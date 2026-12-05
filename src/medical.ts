@@ -34,6 +34,7 @@
 // bleeding / healing / infection exactly like Zomboid fast-forward.
 
 import type { ZombieType } from './zombies';
+import { firstAidHealMult } from './skills';
 
 export type BodyPart = 'torso' | 'armL' | 'armR' | 'legL' | 'legR';
 
@@ -280,8 +281,9 @@ export function isBandageDirty(w: Wound): boolean {
   return w.bandaged && w.dirt >= MED.dirtyAt;
 }
 
-/** Healing rate (% per game-hour) for a wound in its current state. */
-export function healRatePerHour(w: Wound): number {
+/** Healing rate (% per game-hour) for a wound in its current state.
+ * GĐ7: First Aid speeds it up (+8% per level). */
+export function healRatePerHour(w: Wound, firstAidLevel = 0): number {
   if (w.type === 'fracture') {
     return w.splinted ? 100 / MED.healHours.fracture : 0; // never heals without a splint
   }
@@ -291,7 +293,7 @@ export function healRatePerHour(w: Wound): number {
   if (w.stitched) rate *= MED.stitchHealMult;
   if (w.disinfected) rate *= MED.disinfectHealMult;
   if (isBandageDirty(w)) rate *= 0.5;
-  return rate;
+  return rate * firstAidHealMult(firstAidLevel);
 }
 
 /** Bandage a wound: stops the bleeding, healing starts. False if it cannot be bandaged. */
@@ -445,8 +447,14 @@ export interface MedicalTick {
  * wounds heal (or get infected), fractures only heal with a splint.
  * Healed wounds are removed. The caller applies `hpDelta` to the
  * player's health (negative via damagePlayer, positive as a heal).
+ * GĐ7: `firstAidLevel` speeds healing (+8% per level).
  */
-export function tickMedical(s: MedicalState, gmin: number, nowMin: number): MedicalTick {
+export function tickMedical(
+  s: MedicalState,
+  gmin: number,
+  nowMin: number,
+  firstAidLevel = 0,
+): MedicalTick {
   if (gmin <= 0) return { hpDelta: 0 };
   const hours = gmin / 60;
   let hpDelta = 0;
@@ -475,7 +483,7 @@ export function tickMedical(s: MedicalState, gmin: number, nowMin: number): Medi
     // healing (bandaged / stitched / splinted only, never while infected)
     // snap to 100: (100/36) * 12 three times is 99.999... in floating
     // point, and a wound stuck at 99.999% would never heal
-    w.heal = Math.min(100, w.heal + healRatePerHour(w) * hours);
+    w.heal = Math.min(100, w.heal + healRatePerHour(w, firstAidLevel) * hours);
     if (w.heal > 100 - 1e-6) w.heal = 100;
   }
   // healed wounds are gone

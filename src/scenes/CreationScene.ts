@@ -1,0 +1,301 @@
+// GĐ7 — Character creation screen (kiểu Project Zomboid).
+// Shown before every new character: pick an occupation, balance
+// positive/negative traits (Zomboid point system — the total must be
+// >= 0 to start), pick shirt / headband colours, then start.
+// The choice is stored in the game registry ('character'); MapScene
+// reads it in create() and rebuilds the run from it. Death -> "Chơi
+// lại" restarts with the SAME character (registry persists across
+// scene.restart); "Nhân vật mới" comes back here.
+
+import Phaser from 'phaser';
+import {
+  ACCENT_COLORS,
+  OCCUPATIONS,
+  SHIRT_COLORS,
+  SKILL_NAME,
+  TRAITS,
+  defaultCharacter,
+  pointsOf,
+  randomCharacter,
+  toggleTrait,
+  traitsValid,
+  traitById,
+  type CharacterChoice,
+  type Occupation,
+  type Trait,
+} from '../skills';
+
+export class CreationScene extends Phaser.Scene {
+  private occIdx = 2; // carpenter (good all-rounder)
+  private traitIds: string[] = [];
+  private shirtIdx = 0;
+  private accentIdx = 0;
+  private ui: Phaser.GameObjects.Container | null = null;
+
+  constructor() {
+    super({ key: 'CreationScene' });
+  }
+
+  create(): void {
+    // restore a previous choice when coming back from a death
+    // (registry keeps the last character), else the default
+    const prev = this.registry.get('character') as CharacterChoice | undefined;
+    if (prev) {
+      this.occIdx = Math.max(0, OCCUPATIONS.findIndex((o) => o.id === prev.occupationId));
+      this.traitIds = [...prev.traitIds];
+      this.shirtIdx = Math.max(0, SHIRT_COLORS.findIndex((s) => s.color === prev.shirtColor));
+      this.accentIdx = Math.max(0, ACCENT_COLORS.findIndex((s) => s.color === prev.accentColor));
+    } else {
+      const d = defaultCharacter();
+      this.occIdx = OCCUPATIONS.findIndex((o) => o.id === d.occupationId);
+      this.traitIds = [...d.traitIds];
+      this.shirtIdx = 0;
+      this.accentIdx = 0;
+    }
+    this.buildUi();
+    const kb = this.input.keyboard;
+    if (kb) {
+      kb.on('keydown-ENTER', () => this.startGame());
+      kb.on('keydown-R', () => this.randomize());
+    }
+    const onResize = (): void => this.buildUi();
+    this.scale.on('resize', onResize);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.scale.off('resize', onResize);
+    });
+  }
+
+  private get points(): number {
+    return pointsOf(this.traitIds);
+  }
+
+  private get canStart(): boolean {
+    return traitsValid(this.traitIds);
+  }
+
+  private randomize(): void {
+    const c = randomCharacter(Math.random);
+    this.occIdx = Math.max(0, OCCUPATIONS.findIndex((o) => o.id === c.occupationId));
+    this.traitIds = [...c.traitIds];
+    this.shirtIdx = Math.max(0, SHIRT_COLORS.findIndex((s) => s.color === c.shirtColor));
+    this.accentIdx = Math.max(0, ACCENT_COLORS.findIndex((s) => s.color === c.accentColor));
+    this.buildUi();
+  }
+
+  private startGame(): void {
+    if (!this.canStart) return;
+    const choice: CharacterChoice = {
+      occupationId: OCCUPATIONS[this.occIdx].id,
+      traitIds: [...this.traitIds],
+      shirtColor: SHIRT_COLORS[this.shirtIdx].color,
+      accentColor: ACCENT_COLORS[this.accentIdx].color,
+    };
+    this.registry.set('character', choice);
+    this.scene.start('MapScene');
+  }
+
+  /** (Re)build the whole creation UI (destroy + recreate, like the panels). */
+  private buildUi(): void {
+    if (this.ui) this.ui.destroy();
+    const W = this.scale.width;
+    const H = this.scale.height;
+    const c = this.add.container(0, 0).setScrollFactor(0).setDepth(10);
+    this.ui = c;
+    const mkText = (
+      x: number,
+      y: number,
+      text: string,
+      style: { fontSize?: string; color?: string; backgroundColor?: string },
+    ): Phaser.GameObjects.Text =>
+      this.add
+        .text(x, y, text, {
+          fontFamily: 'monospace',
+          fontSize: style.fontSize ?? '14px',
+          color: style.color ?? '#ffffff',
+          backgroundColor: style.backgroundColor,
+          padding: { x: 6, y: 3 },
+        })
+        .setScrollFactor(0);
+    const mkBtn = (
+      x: number,
+      y: number,
+      label: string,
+      cb: () => void,
+      enabled: boolean,
+    ): Phaser.GameObjects.Text => {
+      const b = mkText(x, y, label, {
+        fontSize: '16px',
+        backgroundColor: enabled ? '#4a6a8a' : '#555555',
+        color: enabled ? '#ffffff' : '#aaaaaa',
+      });
+      b.setInteractive({ useHandCursor: true });
+      b.on('pointerdown', cb);
+      c.add(b);
+      return b;
+    };
+
+    // background
+    c.add(this.add.rectangle(0, 0, W, H, 0x1a1d18, 1).setOrigin(0, 0));
+    c.add(mkText(30, 18, 'TẠO NHÂN VẬT — Ngày tận thế ở Hà Nội', { fontSize: '24px', color: '#ffd75e' }));
+    c.add(
+      mkText(30, 52, 'Chọn nghề, cân bằng đặc điểm (điểm phải >= 0 mới bắt đầu được), rồi ra đường sống sót.', {
+        fontSize: '13px',
+        color: '#aaaaaa',
+      }),
+    );
+
+    const colW = Math.floor((W - 90) / 3);
+    const colX = [30, 30 + colW + 15, 30 + 2 * (colW + 15)];
+    const topY = 96;
+
+    // --- left: occupations -------------------------------------------------
+    c.add(mkText(colX[0], topY, 'NGHỀ NGHIỆP', { fontSize: '16px', color: '#9ac8e0' }));
+    let y = topY + 30;
+    const ROW_H = 52;
+    OCCUPATIONS.forEach((o: Occupation, idx: number) => {
+      if (idx === this.occIdx) {
+        c.add(this.add.rectangle(colX[0] - 6, y - 4, colW + 12, ROW_H, 0x3a5a7a, 0.9).setOrigin(0, 0));
+      }
+      const skills = Object.entries(o.skills)
+        .map(([id, lv]) => `${SKILL_NAME[id as keyof typeof SKILL_NAME]} ${lv}`)
+        .join(', ');
+      const t = mkText(colX[0], y, o.name, { fontSize: '15px', color: idx === this.occIdx ? '#ffd75e' : '#ffffff' });
+      t.setInteractive({ useHandCursor: true });
+      t.on('pointerdown', () => {
+        this.occIdx = idx;
+        this.buildUi();
+      });
+      c.add(t);
+      c.add(mkText(colX[0], y + 20, `${o.desc}  [${skills}]`, { fontSize: '12px', color: '#bbbbbb' }));
+      y += ROW_H;
+    });
+
+    // --- middle: traits ------------------------------------------------------
+    c.add(mkText(colX[1], topY, 'ĐẶC ĐIỂM', { fontSize: '16px', color: '#9ac8e0' }));
+    const pts = this.points;
+    c.add(
+      mkText(colX[1], topY + 30, `Điểm: ${pts >= 0 ? '+' : ''}${pts}${pts >= 0 ? '  (đủ điểm để bắt đầu)' : '  (cần thêm đặc điểm xấu!)'}`, {
+        fontSize: '14px',
+        color: pts >= 0 ? '#8ab84a' : '#ff6666',
+      }),
+    );
+    const drawTraits = (title: string, list: Trait[], y0: number): number => {
+      let yy = y0;
+      c.add(mkText(colX[1], yy, title, { fontSize: '13px', color: '#9ac8e0' }));
+      yy += 22;
+      for (const t of list) {
+        const on = this.traitIds.includes(t.id);
+        if (on) {
+          c.add(this.add.rectangle(colX[1] - 6, yy - 4, colW + 12, 40, 0x3a5a7a, 0.9).setOrigin(0, 0));
+        }
+        const cost = t.cost > 0 ? `+${t.cost}` : `${t.cost}`;
+        const row = mkText(colX[1], yy, `${on ? '[x] ' : '[ ] '}${t.name} (${cost})`, {
+          fontSize: '14px',
+          color: on ? '#ffd75e' : t.kind === 'good' ? '#a8d88a' : '#e0a8a8',
+        });
+        row.setInteractive({ useHandCursor: true });
+        row.on('pointerdown', () => {
+          this.traitIds = toggleTrait(this.traitIds, t.id);
+          this.buildUi();
+        });
+        c.add(row);
+        c.add(mkText(colX[1] + 16, yy + 18, t.desc, { fontSize: '11px', color: '#bbbbbb' }));
+        yy += 42;
+      }
+      return yy;
+    };
+    let ty = topY + 56;
+    ty = drawTraits('Tốt (tốn điểm)', TRAITS.filter((t) => t.kind === 'good'), ty);
+    ty += 8;
+    drawTraits('Xấu (cho điểm)', TRAITS.filter((t) => t.kind === 'bad'), ty);
+
+    // --- right: appearance + preview + buttons -------------------------------
+    c.add(mkText(colX[2], topY, 'NGOẠI HÌNH', { fontSize: '16px', color: '#9ac8e0' }));
+    let ay = topY + 30;
+    c.add(mkText(colX[2], ay, 'Áo:', { fontSize: '14px' }));
+    ay += 24;
+    SHIRT_COLORS.forEach((s, idx: number) => {
+      const sw = this.add
+        .rectangle(colX[2] + idx * 64, ay, 52, 26, s.color, 1)
+        .setOrigin(0, 0)
+        .setStrokeStyle(idx === this.shirtIdx ? 3 : 1, idx === this.shirtIdx ? 0xffd75e : 0x888888)
+        .setInteractive({ useHandCursor: true });
+      sw.on('pointerdown', () => {
+        this.shirtIdx = idx;
+        this.buildUi();
+      });
+      c.add(sw);
+      c.add(mkText(colX[2] + idx * 64, ay + 30, s.name, { fontSize: '11px', color: '#bbbbbb' }));
+    });
+    ay += 56;
+    c.add(mkText(colX[2], ay, 'Khăn / thắt lưng:', { fontSize: '14px' }));
+    ay += 24;
+    ACCENT_COLORS.forEach((s, idx: number) => {
+      const sw = this.add
+        .rectangle(colX[2] + idx * 64, ay, 52, 26, s.color, 1)
+        .setOrigin(0, 0)
+        .setStrokeStyle(idx === this.accentIdx ? 3 : 1, idx === this.accentIdx ? 0xffd75e : 0x888888)
+        .setInteractive({ useHandCursor: true });
+      sw.on('pointerdown', () => {
+        this.accentIdx = idx;
+        this.buildUi();
+      });
+      c.add(sw);
+      c.add(mkText(colX[2] + idx * 64, ay + 30, s.name, { fontSize: '11px', color: '#bbbbbb' }));
+    });
+    // preview: the ninja in the chosen colours (same shapes as MapScene.drawPlayer)
+    ay += 64;
+    c.add(mkText(colX[2], ay, 'Nhân vật của bạn:', { fontSize: '14px' }));
+    const px = colX[2] + 60;
+    const py = ay + 90;
+    const g = this.add.graphics();
+    const shirt = SHIRT_COLORS[this.shirtIdx].color;
+    const accent = ACCENT_COLORS[this.accentIdx].color;
+    g.fillStyle(0x000000, 0.25);
+    g.fillEllipse(px, py - 1, 26, 8);
+    g.fillStyle(0x2e2e38, 1); // legs + hood
+    g.fillRect(px - 8, py - 18, 6, 16);
+    g.fillRect(px + 2, py - 18, 6, 16);
+    g.fillStyle(shirt, 1); // body
+    g.fillRect(px - 10, py - 38, 20, 22);
+    g.fillStyle(accent, 1); // sash
+    g.fillRect(px - 10, py - 24, 20, 4);
+    g.fillStyle(0x2e2e38, 1); // head
+    g.fillRect(px - 10, py - 56, 20, 18);
+    g.fillStyle(0xe0a878, 1); // face
+    g.fillRect(px - 6, py - 50, 12, 8);
+    g.fillStyle(accent, 1); // headband + tail
+    g.fillRect(px - 10, py - 56, 20, 4);
+    g.fillRect(px - 16, py - 54, 6, 4);
+    g.fillStyle(0x1a1a22, 1); // katana at the hip
+    g.fillRect(px + 10, py - 30, 4, 16);
+    c.add(g);
+    const occ = OCCUPATIONS[this.occIdx];
+    const skillSummary = Object.entries(occ.skills)
+      .map(([id, lv]) => `${SKILL_NAME[id as keyof typeof SKILL_NAME]} ${lv}`)
+      .join(', ');
+    c.add(mkText(colX[2], py + 16, `Nghề: ${occ.name}`, { fontSize: '14px', color: '#ffd75e' }));
+    c.add(mkText(colX[2], py + 38, `Kỹ năng đầu: ${skillSummary}`, { fontSize: '12px', color: '#bbbbbb' }));
+    const traitNames = this.traitIds.map((id) => traitById(id)?.name ?? id).join(', ') || 'không có';
+    c.add(mkText(colX[2], py + 58, `Đặc điểm: ${traitNames}`, { fontSize: '12px', color: '#bbbbbb' }));
+
+    // buttons
+    const by = H - 70;
+    mkBtn(colX[2], by, 'Ngẫu nhiên [R]', () => this.randomize(), true);
+    mkBtn(colX[2] + 190, by, 'BẮT ĐẦU [Enter]', () => this.startGame(), this.canStart);
+    if (!this.canStart) {
+      c.add(
+        mkText(colX[2], by + 34, 'Chưa đủ điểm — thêm đặc điểm xấu (hoặc bỏ bớt đặc điểm tốt).', {
+          fontSize: '12px',
+          color: '#ff6666',
+        }),
+      );
+    }
+    c.add(
+      mkText(30, H - 30, 'Chuột: chọn  |  Enter: bắt đầu  |  R: ngẫu nhiên  |  Chết là hết — nhân vật mới mỗi lần chơi lại.', {
+        fontSize: '12px',
+        color: '#888888',
+      }),
+    );
+  }
+}

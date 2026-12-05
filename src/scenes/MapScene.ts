@@ -147,6 +147,34 @@ import {
   worstUnsplintedFracture,
   type MedicalState,
 } from '../medical';
+// GĐ7: skills / occupations / traits / character creation / panic / sneaking
+import {
+  MAX_SKILL_LEVEL,
+  PANIC,
+  SKILL_NAME,
+  SKILL_XP,
+  bestSkill,
+  buildCharacter,
+  carpentryTimeMult,
+  carryCapacity,
+  cookingHungerMult,
+  defaultCharacter,
+  fitnessFatigueMult,
+  fitnessRegenMult,
+  gainXp,
+  isCookedFood,
+  lightfootedHearMult,
+  panicDamageMult,
+  plankHpForLevel,
+  skillLevel,
+  sneakDetectionMult,
+  sprintSpeedMult,
+  strengthDamageMult,
+  xpForNext,
+  type CharacterBuild,
+  type CharacterChoice,
+  type SkillId,
+} from '../skills';
 
 // --- palette (muted pixel-art, Zomboid-ish) -------------------------------
 const C = {
@@ -439,6 +467,15 @@ export class MapScene extends Phaser.Scene {
   private healthPanelRect = { x: 0, y: 0, w: 0, h: 0 };
   private healthWoundCount = 0; // wounds shown in the open panel (refresh on change)
   private deathCause: string | null = null; // shown on the game-over screen
+  // --- GĐ7: skills / character / traits / panic / sneaking ---
+  private character!: CharacterBuild;
+  private sneaking = false;
+  private panic = 0;
+  private skillsOpen = false;
+  private skillsPanel: Phaser.GameObjects.Container | null = null;
+  private skillsPanelRect = { x: 0, y: 0, w: 0, h: 0 };
+  private shirtColor = 0x3a3a44;
+  private accentColor = 0xc02828;
   // drag-to-pan: camera target in iso screen coords; freeCam = camera panned
   // away from the player (stays until the player moves with WASD/arrows)
   private camTarget = { x: 0, y: 0 };
@@ -547,6 +584,30 @@ export class MapScene extends Phaser.Scene {
     this.healthPanel = null;
     this.healthWoundCount = 0;
     this.deathCause = null;
+    // GĐ7: fresh character — the creation choice comes from the registry
+    // (CreationScene wrote it; scene.restart() keeps it, so "Chơi lại"
+    // replays the SAME character; "Nhân vật mới" goes back to creation).
+    // Starting skills / traits come from the occupation + traits; the
+    // katana stays the universal starting weapon, the occupation kit
+    // is handed out on top of it.
+    const choice =
+      (this.registry.get('character') as CharacterChoice | undefined) ?? defaultCharacter();
+    this.character = buildCharacter(choice);
+    this.sneaking = false;
+    this.panic = 0;
+    this.skillsOpen = false;
+    this.skillsPanel = null;
+    this.skillsPanelRect = { x: 0, y: 0, w: 0, h: 0 };
+    this.shirtColor = this.character.choice.shirtColor;
+    this.accentColor = this.character.choice.accentColor;
+    this.inventory.baseCapacity = carryCapacity(
+      skillLevel(this.character.skills, 'strength'),
+      this.character.effects.has('strong'),
+      this.character.effects.has('weak'),
+    );
+    for (const [id, count] of this.character.occupation.items) {
+      for (let i = 0; i < count; i++) this.inventory.add(makeItem(id));
+    }
     // area density + horde-centre candidates are pure functions of the
     // map: compute once per run (cheap, ~5k ops) for spawn weighting,
     // horde placement and migration targets
@@ -617,7 +678,7 @@ export class MapScene extends Phaser.Scene {
     const kb = this.input.keyboard;
     if (kb) {
       this.keys = kb.addKeys(
-        'W,A,S,D,UP,DOWN,LEFT,RIGHT,ZERO,SHIFT,J,ONE,TWO,E,I,TAB,ESC,U,Q,X,ENTER,C,B,N,F,G,V,H,K,R,P,T,Y,L',
+        'W,A,S,D,UP,DOWN,LEFT,RIGHT,ZERO,SHIFT,J,ONE,TWO,E,I,TAB,ESC,U,Q,X,ENTER,C,B,N,F,G,V,H,K,R,P,T,Y,L,M',
       ) as Record<string, Phaser.Input.Keyboard.Key>;
     }
     this.input.on('wheel', (_p: Phaser.Input.Pointer, _o: unknown[], _dx: number, dy: number) => {
@@ -739,6 +800,8 @@ export class MapScene extends Phaser.Scene {
       if (this.plotOpen) this.buildPlotPanel();
       // GĐ6: re-centre the health panel on resize
       if (this.healthOpen) this.buildHealthPanel();
+      // GĐ7: re-centre the skills panel on resize
+      if (this.skillsOpen) this.buildSkillsPanel();
       if (this.sleeping) this.showSleepOverlay();
     };
     this.scale.on('resize', onResize);
@@ -1097,13 +1160,27 @@ export class MapScene extends Phaser.Scene {
     } else if (this.player.moving) {
       this.fatigue = Math.max(0, this.fatigue - SURVIVAL.fatigueDrainPerMin * gmin);
       if (this.player.running) {
-        this.fatigue = Math.max(0, this.fatigue - SURVIVAL.runFatigueDrainPerMin * gmin);
+        // GĐ7: Fitness makes running less tiring; Athletic helps more,
+        // Unfit makes it worse
+        this.fatigue = Math.max(
+          0,
+          this.fatigue -
+            SURVIVAL.runFatigueDrainPerMin *
+              gmin *
+              fitnessFatigueMult(skillLevel(this.character.skills, 'fitness')) *
+              this.character.effects.fatigueDrainMult,
+        );
       }
     } else {
       // standing still rests: fatigue slowly comes back
+      // GĐ7: Fitness + Athletic recover faster
       this.fatigue = Math.min(
         SURVIVAL.maxFatigue,
-        this.fatigue + SURVIVAL.idleFatigueRegenPerMin * gmin,
+        this.fatigue +
+          SURVIVAL.idleFatigueRegenPerMin *
+            gmin *
+            fitnessRegenMult(skillLevel(this.character.skills, 'fitness')) *
+            this.character.effects.fatigueRegenMult,
       );
     }
     // GĐ4: a lit torch burns down while equipped (360 game-minutes);
@@ -1136,7 +1213,13 @@ export class MapScene extends Phaser.Scene {
   private tickMedical(dt: number): void {
     const gmin = dt * SURVIVAL.minPerRealSec * (this.sleeping ? SLEEP.timeMult : 1);
     if (gmin <= 0) return;
-    const res = tickMedical(this.medical, gmin, this.clockMin);
+    // GĐ7: First Aid speeds wound healing (+8% per level)
+    const res = tickMedical(
+      this.medical,
+      gmin,
+      this.clockMin,
+      skillLevel(this.character.skills, 'firstAid'),
+    );
     // the smell radius follows the bleeding state (GĐ3 wired it up)
     this.bleeding = isBleeding(this.medical);
     let hpDelta = res.hpDelta;
@@ -1175,6 +1258,7 @@ export class MapScene extends Phaser.Scene {
       else if (this.cookOpen) this.closeCook();
       else if (this.plotOpen) this.closePlot();
       else if (this.healthOpen) this.closeHealth();
+      else if (this.skillsOpen) this.closeSkills();
       else this.interact();
     }
     if (
@@ -1187,6 +1271,7 @@ export class MapScene extends Phaser.Scene {
         if (this.cookOpen) this.closeCook();
         if (this.plotOpen) this.closePlot();
         if (this.healthOpen) this.closeHealth();
+        if (this.skillsOpen) this.closeSkills();
         this.openInventory();
       }
     }
@@ -1197,6 +1282,7 @@ export class MapScene extends Phaser.Scene {
         if (this.cookOpen) this.closeCook();
         if (this.plotOpen) this.closePlot();
         if (this.healthOpen) this.closeHealth();
+        if (this.skillsOpen) this.closeSkills();
         this.openCraft();
       }
     }
@@ -1209,8 +1295,31 @@ export class MapScene extends Phaser.Scene {
         if (this.craftOpen) this.closeCraft();
         if (this.cookOpen) this.closeCook();
         if (this.plotOpen) this.closePlot();
+        if (this.skillsOpen) this.closeSkills();
         this.openHealth();
       }
+    }
+    // GĐ7: K = skills panel. When the health panel is open, K still
+    // stitches a wound (the health panel owns K there).
+    if (Phaser.Input.Keyboard.JustDown(this.keys.K)) {
+      if (this.skillsOpen) this.closeSkills();
+      else if (
+        !this.healthOpen &&
+        !this.invOpen &&
+        !this.craftOpen &&
+        !this.cookOpen &&
+        !this.plotOpen
+      ) {
+        this.openSkills();
+      }
+    }
+    // GĐ7: M = toggle sneak (slower, harder to spot; cannot run while
+    // sneaking — Shift does nothing until you stand back up)
+    if (Phaser.Input.Keyboard.JustDown(this.keys.M)) {
+      this.sneaking = !this.sneaking;
+      this.showNotice(
+        this.sneaking ? 'Đang lén lút (chậm hơn, khó bị phát hiện)' : 'Hết lén lút',
+      );
     }
     if (Phaser.Input.Keyboard.JustDown(this.keys.B)) this.tryBarricade();
     if (Phaser.Input.Keyboard.JustDown(this.keys.N)) this.tryUnbarricade();
@@ -1232,6 +1341,7 @@ export class MapScene extends Phaser.Scene {
     if (Phaser.Input.Keyboard.JustDown(this.keys.ESC) && this.cookOpen) this.closeCook();
     if (Phaser.Input.Keyboard.JustDown(this.keys.ESC) && this.plotOpen) this.closePlot();
     if (Phaser.Input.Keyboard.JustDown(this.keys.ESC) && this.healthOpen) this.closeHealth();
+    if (Phaser.Input.Keyboard.JustDown(this.keys.ESC) && this.skillsOpen) this.closeSkills();
     if (this.invOpen) {
       if (Phaser.Input.Keyboard.JustDown(this.keys.U)) this.useSelected();
       if (Phaser.Input.Keyboard.JustDown(this.keys.Q)) this.equipSelected();
@@ -1293,6 +1403,14 @@ export class MapScene extends Phaser.Scene {
     const def = itemDef(inst);
     if (def.kind === 'food' || def.kind === 'drink') {
       const ev = eatValues(def, inst, this.clockMin, Math.random);
+      // GĐ7: Cooking — food the player cooked restores more hunger
+      // (+5% per Cooking level, applied to the final (possibly stale)
+      // hunger value)
+      if (isCookedFood(def.id) && ev.hunger > 0) {
+        ev.hunger = Math.round(
+          ev.hunger * cookingHungerMult(skillLevel(this.character.skills, 'cooking')),
+        );
+      }
       if (ev.hunger) this.hunger = Math.min(SURVIVAL.maxHunger, this.hunger + ev.hunger);
       if (ev.thirst) this.thirst = Math.min(SURVIVAL.maxThirst, this.thirst + ev.thirst);
       if (ev.poisoned) {
@@ -1333,6 +1451,9 @@ export class MapScene extends Phaser.Scene {
       }
       if (applyBandage(m, w.id)) {
         this.inventory.removeItem(inst);
+        // GĐ7: treating a wound trains First Aid; Hemophobic panics at blood
+        this.gainSkillXp('firstAid', SKILL_XP.firstAidPerTreat);
+        if (this.character.effects.has('hemophobic')) this.addPanic(30);
         this.showNotice(`Đã băng: ${woundLabel(w)}`);
       }
     } else if (inst.defId === 'alcohol') {
@@ -1343,6 +1464,8 @@ export class MapScene extends Phaser.Scene {
       }
       if (disinfect(m, w.id)) {
         this.inventory.removeItem(inst);
+        this.gainSkillXp('firstAid', SKILL_XP.firstAidPerTreat);
+        if (this.character.effects.has('hemophobic')) this.addPanic(30);
         this.showNotice(`Đã khử trùng: ${woundLabel(w)}`);
       }
     } else if (inst.defId === 'suture') {
@@ -1353,6 +1476,8 @@ export class MapScene extends Phaser.Scene {
       }
       if (stitch(m, w.id)) {
         this.inventory.removeItem(inst);
+        this.gainSkillXp('firstAid', SKILL_XP.firstAidPerTreat);
+        if (this.character.effects.has('hemophobic')) this.addPanic(30);
         this.showNotice(
           `Đã khâu: ${woundLabel(w)}${w.disinfected ? '' : ' (chưa khử trùng — dễ nhiễm trùng!)'}`,
         );
@@ -1365,6 +1490,8 @@ export class MapScene extends Phaser.Scene {
       }
       if (splint(m, w.id)) {
         this.inventory.removeItem(inst);
+        this.gainSkillXp('firstAid', SKILL_XP.firstAidPerTreat);
+        if (this.character.effects.has('hemophobic')) this.addPanic(30);
         this.showNotice(`Đã nẹp: ${woundLabel(w)}`);
       }
     } else if (inst.defId === 'painkillers') {
@@ -1434,8 +1561,13 @@ export class MapScene extends Phaser.Scene {
     if (this.timed && len > 0) this.cancelTimed('Đã di chuyển — công việc bị ngắt');
     // GĐ1: Shift = run (6.5 m/s, louder); no fatigue left = slow (x0.6)
     // GĐ2: cannot run at >=90% load; heavy loads slow the walk (Zomboid)
+    // GĐ7: cannot run while sneaking; Sprinting + traits speed the run
     this.player.running =
-      this.player.moving && k.SHIFT.isDown && this.fatigue > 0 && this.inventory.canRun();
+      this.player.moving &&
+      k.SHIFT.isDown &&
+      !this.sneaking &&
+      this.fatigue > 0 &&
+      this.inventory.canRun();
     if (!this.player.moving) return;
     dx /= len;
     dy /= len;
@@ -1443,7 +1575,14 @@ export class MapScene extends Phaser.Scene {
     this.faceDir.x = dx;
     this.faceDir.y = dy;
     this.player.walkPhase += dt * (this.player.running ? 15 : 11);
-    let speed = this.player.running ? SURVIVAL.runSpeed : PLAYER_SPEED;
+    let speed =
+      this.player.running
+        ? SURVIVAL.runSpeed *
+          sprintSpeedMult(skillLevel(this.character.skills, 'sprinting')) *
+          this.character.effects.runSpeedMult
+        : PLAYER_SPEED;
+    // GĐ7: sneaking is slow (x0.55) — quieter, harder to spot
+    if (this.sneaking) speed *= 0.55;
     if (this.fatigue <= 0) speed *= SURVIVAL.fatigueSlowMult;
     speed *= this.inventory.speedMult();
     // GĐ6: wounded legs / fractures / pain slow the player (Zomboid)
@@ -1457,24 +1596,41 @@ export class MapScene extends Phaser.Scene {
     // clamp to map bounds
     this.player.x = Phaser.Math.Clamp(this.player.x, this.mapBBox.minX, this.mapBBox.maxX);
     this.player.y = Phaser.Math.Clamp(this.player.y, this.mapBBox.minY, this.mapBBox.maxY);
+    // GĐ7: XP by doing — running trains Fitness + Sprinting, moving
+    // while sneaking trains Sneaking
+    if (this.player.running) {
+      this.gainSkillXp('fitness', dt * SKILL_XP.fitnessPerSec);
+      this.gainSkillXp('sprinting', dt * SKILL_XP.sprintingPerSec);
+    } else if (this.sneaking) {
+      this.gainSkillXp('sneaking', dt * SKILL_XP.sneakingPerSec);
+    }
   }
 
   // --- GĐ1+GĐ2: combat -------------------------------------------------------
-  /** Current weapon stats: equipped weapon, or bare hands if none / broken. */
+  /** Current weapon stats: equipped weapon, or bare hands if none / broken.
+   * GĐ7: Strength adds +5% damage per level; Strong/Weak shift it further. */
   private weaponStats(): { damage: number; range: number; cooldown: number; knockback: number } {
+    const dmgMult =
+      strengthDamageMult(skillLevel(this.character.skills, 'strength')) *
+      this.character.effects.damageMult;
     const w = this.equippedWeapon;
     if (w) {
       const def = itemDef(w);
       if (def.kind === 'weapon' && !isBroken(w)) {
         return {
-          damage: def.damage ?? BARE_HANDS.damage,
+          damage: (def.damage ?? BARE_HANDS.damage) * dmgMult,
           range: def.range ?? BARE_HANDS.range,
           cooldown: def.cooldown ?? BARE_HANDS.cooldown,
           knockback: def.knockback ?? BARE_HANDS.knockback,
         };
       }
     }
-    return BARE_HANDS;
+    return {
+      damage: BARE_HANDS.damage * dmgMult,
+      range: BARE_HANDS.range,
+      cooldown: BARE_HANDS.cooldown,
+      knockback: BARE_HANDS.knockback,
+    };
   }
 
   /** Swing the equipped weapon: 120-degree arc in front, durability wears.
@@ -1501,7 +1657,17 @@ export class MapScene extends Phaser.Scene {
       const dot = d < 0.01 ? 1 : (dx * fx + dy * fy) / d;
       if (dot < SURVIVAL.attackArcCos) continue;
       // GĐ6: pain weakens the swing
-      z.hp -= ws.damage * damageMult(this.medical);
+      // GĐ7: panic weakens it too (Brave less, Cowardly more); a landed
+      // hit trains Strength (+XP per kill)
+      z.hp -=
+        ws.damage *
+        damageMult(this.medical) *
+        panicDamageMult(
+          this.panic,
+          this.character.effects.has('brave'),
+          this.character.effects.has('cowardly'),
+        );
+      this.gainSkillXp('strength', SKILL_XP.strengthPerHit);
       hitSomething = true;
       // knockback away from the player (blocked by walls/water)
       const kx = dx / (d || 1);
@@ -1514,6 +1680,7 @@ export class MapScene extends Phaser.Scene {
         z.state = 'dying';
         z.deathT = 0;
         this.kills++;
+        this.gainSkillXp('strength', SKILL_XP.strengthPerKill);
       }
     }
     // GĐ2: durability — a landed hit wears the weapon down; at 0 it breaks
@@ -1560,6 +1727,8 @@ export class MapScene extends Phaser.Scene {
     const msgs: string[] = [];
     if (roll.wound) {
       addWound(this.medical, roll.wound, roll.part, this.clockMin, Math.random);
+      // GĐ7: Hemophobic — your own blood spikes panic
+      if (this.character.effects.has('hemophobic')) this.addPanic(30);
       msgs.push(
         roll.wound === 'bite'
           ? 'Bị zombie CẮN! (nhiễm trùng — không chữa được)'
@@ -1587,6 +1756,8 @@ export class MapScene extends Phaser.Scene {
     const w = this.scale.width;
     const h = this.scale.height;
     const { day, hour, minute } = clockParts(this.clockMin);
+    // GĐ7: the gravestone names the occupation + best skill
+    const best = bestSkill(this.character.skills);
     const panel = this.add
       .rectangle(0, 0, w, h, 0x0a0a0a, 0.78)
       .setOrigin(0, 0)
@@ -1608,6 +1779,8 @@ export class MapScene extends Phaser.Scene {
         h / 2,
         [
           `Sống sót: ${day} ngày — chết lúc ${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`,
+          `Nghề: ${this.character.occupation.name}`,
+          `Kỹ năng cao nhất: ${SKILL_NAME[best.id]} cấp ${best.level}`,
           `Zombie đã giết: ${this.kills}`,
           `Đói: ${Math.round(this.hunger)}   Khát: ${Math.round(this.thirst)}`,
           // GĐ6: the Knox infection is a named cause of death
@@ -1631,8 +1804,71 @@ export class MapScene extends Phaser.Scene {
       .setDepth(2001)
       .setInteractive({ useHandCursor: true });
     btn.on('pointerdown', () => this.scene.restart());
+    // GĐ7: "Nhân vật mới" — back to the creation screen
+    const newCharBtn = this.add
+      .text(w / 2, h / 2 + 150, '✦  Nhân vật mới  (N)', {
+        fontFamily: 'monospace',
+        fontSize: '20px',
+        color: '#ffffff',
+        backgroundColor: '#2a5a8a',
+        padding: { x: 18, y: 10 },
+      })
+      .setOrigin(0.5)
+      .setScrollFactor(0)
+      .setDepth(2001)
+      .setInteractive({ useHandCursor: true });
+    newCharBtn.on('pointerdown', () => this.scene.start('CreationScene'));
     // R also restarts
     this.input.keyboard?.once('keydown-R', () => this.scene.restart());
+    this.input.keyboard?.once('keydown-N', () => this.scene.start('CreationScene'));
+  }
+
+  // --- GĐ7: skills / panic --------------------------------------------
+  /** Add XP to a skill (Fast/Slow Learner applied). On level-up: notice,
+   * refresh the open skills panel, and re-derive carry capacity
+   * (Strength adds +1 kg per level). */
+  private gainSkillXp(id: SkillId, amount: number): void {
+    const gained = gainXp(this.character.skills, id, amount, this.character.effects.xpMult);
+    if (gained > 0) {
+      const lv = this.character.skills[id].level;
+      this.showNotice(`${SKILL_NAME[id]} lên cấp ${lv}!`);
+      if (id === 'strength') {
+        this.inventory.baseCapacity = carryCapacity(
+          lv,
+          this.character.effects.has('strong'),
+          this.character.effects.has('weak'),
+        );
+      }
+      if (this.skillsOpen) this.buildSkillsPanel();
+    }
+  }
+
+  /** Spike panic (Hemophobic: blood / wound treatment). */
+  private addPanic(n: number): void {
+    this.panic = Math.min(100, this.panic + n);
+  }
+
+  /** Panic (Zomboid): a chasing zombie within 10m raises it — Brave
+   * halves the rise, Cowardly raises it 1.5x; it decays when safe.
+   * Sleeping players do not panic. */
+  private tickPanic(dt: number): void {
+    if (this.sleeping || this.gameOver) return;
+    let near = false;
+    for (const z of this.zombies) {
+      if (z.state !== 'chase') continue;
+      if (Math.hypot(z.x - this.player.x, z.y - this.player.y) <= PANIC.range) {
+        near = true;
+        break;
+      }
+    }
+    if (near) {
+      this.panic = Math.min(
+        100,
+        this.panic + PANIC.risePerSec * this.character.effects.panicRiseMult * dt,
+      );
+    } else {
+      this.panic = Math.max(0, this.panic - PANIC.decayPerSec * dt);
+    }
   }
 
   // --- GĐ3: zombie AI — senses (sight cone + LOS, hearing, smell),
@@ -1800,7 +2036,8 @@ export class MapScene extends Phaser.Scene {
   /** GĐ4: a zombie smashes a door: planks absorb the hits, then the door. */
   private attackDoor(bIdx: number, dmg: number): void {
     const s = this.barricadeOf(bIdx);
-    const r = applyDoorDamage(s, dmg);
+    // GĐ7: planks are tougher with Carpentry (30 + 3/level)
+    const r = applyDoorDamage(s, dmg, plankHpForLevel(skillLevel(this.character.skills, 'carpentry')));
     const door = this.getDoor(bIdx);
     this.emitNoise('break', door.mid.x, door.mid.y);
     const dPlayer = Math.hypot(door.mid.x - this.player.x, door.mid.y - this.player.y);
@@ -1856,6 +2093,16 @@ export class MapScene extends Phaser.Scene {
       h.cy = moved.y;
     }
 
+    // GĐ7: sneaking shrinks sight/hearing; Lightfooted quiets footsteps.
+    // The pure sense functions take fixed radii, so the scene passes an
+    // "effective distance" (d / mult): d < r*mult  <=>  d/mult < r.
+    const sneakMult = sneakDetectionMult(
+      this.sneaking,
+      skillLevel(this.character.skills, 'sneaking'),
+    );
+    const hearMult = lightfootedHearMult(skillLevel(this.character.skills, 'lightfooted'));
+    let minZombieDist = Infinity;
+
     for (const z of this.zombies) {
       if (z.state === 'dying') {
         z.deathT += dt;
@@ -1867,6 +2114,7 @@ export class MapScene extends Phaser.Scene {
       const dx = px - z.x;
       const dy = py - z.y;
       const d = Math.hypot(dx, dy);
+      if (d < minZombieDist) minZombieDist = d;
       const sight = sightRangeOf(z.type, night);
 
       // --- senses: smell and hearing are NOT blocked by walls (Zomboid);
@@ -1874,16 +2122,16 @@ export class MapScene extends Phaser.Scene {
       let perceived = false;
       if (canSmell(z.type, d, this.bleeding)) {
         perceived = true;
-      } else if (canHear(z.type, d, this.player.moving, this.player.running)) {
+      } else if (canHear(z.type, d / (sneakMult * hearMult), this.player.moving, this.player.running)) {
         perceived = true;
-      } else if (d < sight) {
+      } else if (d / sneakMult < sight) {
         const inCone = inSightCone(dx, dy, z.faceX, z.faceY, z.type);
-        if (inCone || d < stats.rearSight) {
+        if (inCone || d / sneakMult < stats.rearSight) {
           if (z.losT <= 0) {
             z.los = this.losBlocked(z.x, z.y, px, py);
             z.losT = POP.losCacheTime;
           }
-          if (canSee(z.type, night, d, inCone, z.los)) perceived = true;
+          if (canSee(z.type, night, d / sneakMult, inCone, z.los)) perceived = true;
         }
       }
       if (perceived) {
@@ -2040,6 +2288,16 @@ export class MapScene extends Phaser.Scene {
         }
       }
     }
+
+    // GĐ7: walking (not running, not sneaking) near zombies trains
+    // Lightfooted; a chasing zombie up close raises panic (it decays
+    // when safe — the panic weakens melee damage, see attack()).
+    if (!this.sleeping && this.player.moving && !this.player.running && !this.sneaking) {
+      if (minZombieDist < SKILL_XP.lightfootedRange) {
+        this.gainSkillXp('lightfooted', dt * SKILL_XP.lightfootedPerSec);
+      }
+    }
+    this.tickPanic(dt);
 
     // separation: zombies shove each other apart so they don't stack
     const alive = this.zombies.filter((z) => z.state !== 'dying');
@@ -2395,6 +2653,7 @@ export class MapScene extends Phaser.Scene {
     this.closeCook();
     this.closePlot();
     this.closeHealth();
+    this.closeSkills();
     this.placing = null;
     this.timed = null;
     this.hideTimedUi();
@@ -2402,10 +2661,15 @@ export class MapScene extends Phaser.Scene {
     this.sleeping = false;
   }
 
-  /** Any overlay panel open (inventory / craft / cook / plot / health)? */
+  /** Any overlay panel open (inventory / craft / cook / plot / health / skills)? */
   private anyPanelOpen(): boolean {
     return (
-      this.invOpen || this.craftOpen || this.cookOpen || this.plotOpen !== null || this.healthOpen
+      this.invOpen ||
+      this.craftOpen ||
+      this.cookOpen ||
+      this.plotOpen !== null ||
+      this.healthOpen ||
+      this.skillsOpen
     );
   }
 
@@ -2417,7 +2681,8 @@ export class MapScene extends Phaser.Scene {
       on(this.craftPanelRect) ||
       on(this.cookPanelRect) ||
       on(this.plotPanelRect) ||
-      on(this.healthPanelRect)
+      on(this.healthPanelRect) ||
+      on(this.skillsPanelRect)
     );
   }
 
@@ -2714,6 +2979,9 @@ export class MapScene extends Phaser.Scene {
       return;
     }
     removeDefs(this.inventory, need, 1);
+    // GĐ7: treating a wound trains First Aid; Hemophobic panics at blood
+    this.gainSkillXp('firstAid', SKILL_XP.firstAidPerTreat);
+    if (this.character.effects.has('hemophobic')) this.addPanic(30);
     this.showNotice(
       action === 'stitch' && !w.disinfected
         ? `Đã khâu: ${woundLabel(w)} (chưa khử trùng — dễ nhiễm trùng!)`
@@ -2859,6 +3127,95 @@ export class MapScene extends Phaser.Scene {
     );
     // keep the wound count in sync for the per-tick refresh check
     this.healthWoundCount = wounds.length;
+  }
+
+  // --- GĐ7: skills panel [K] ---------------------------------------------------
+  private openSkills(): void {
+    this.skillsOpen = true;
+    this.buildSkillsPanel();
+  }
+
+  private closeSkills(): void {
+    if (!this.skillsOpen) return;
+    this.skillsOpen = false;
+    if (this.skillsPanel) {
+      this.skillsPanel.destroy(true);
+      this.skillsPanel = null;
+    }
+    this.skillsPanelRect = { x: 0, y: 0, w: 0, h: 0 };
+  }
+
+  private buildSkillsPanel(): void {
+    if (this.skillsPanel) this.skillsPanel.destroy(true);
+    const c = this.add.container(0, 0);
+    c.setScrollFactor(0);
+    c.setDepth(200);
+    const W = 420;
+    const H = 30 + 11 * 27 + 20 + 16;
+    const x0 = Math.max(8, (this.scale.width - W) / 2);
+    const y0 = Math.max(8, (this.scale.height - H) / 2);
+    c.add(this.add.rectangle(x0, y0, W, H, 0x14181d, 0.97).setOrigin(0));
+    c.add(this.add.rectangle(x0, y0, W, H).setStrokeStyle(1, 0x888888).setOrigin(0));
+    c.add(this.add.text(x0 + 12, y0 + 8, 'Kỹ năng [K]', { fontSize: '15px', color: '#ffffff' }));
+    c.add(
+      this.add.text(x0 + W - 12, y0 + 8, 'X', { fontSize: '14px', color: '#cccccc' })
+        .setOrigin(1, 0)
+        .setInteractive({ useHandCursor: true })
+        .on('pointerdown', () => this.closeSkills()),
+    );
+    const skillIds: SkillId[] = [
+      'strength',
+      'fitness',
+      'sprinting',
+      'sneaking',
+      'carpentry',
+      'cooking',
+      'firstAid',
+      'farming',
+      'fishing',
+      'lightfooted',
+    ];
+    const effects: Record<SkillId, (lv: number) => string> = {
+      strength: (lv) => `+${lv}kg túi, +${lv * 5}% sát thương`,
+      fitness: (lv) => `chạy mệt ít hơn ${Math.round((1 - fitnessFatigueMult(lv)) * 100)}%, hồi mệt nhanh ${Math.round((fitnessRegenMult(lv) - 1) * 100)}%`,
+      sprinting: (lv) => `chạy nhanh +${Math.round((sprintSpeedMult(lv) - 1) * 100)}%`,
+      sneaking: (lv) => `phát hiện còn ${Math.round(sneakDetectionMult(true, lv) * 100)}% khi lén lút`,
+      carpentry: (lv) => `chắn/xây nhanh ${Math.round((1 - carpentryTimeMult(lv)) * 100)}%, ván ${plankHpForLevel(lv)} HP`,
+      cooking: (lv) => `đồ nấu no hơn +${Math.round((cookingHungerMult(lv) - 1) * 100)}%`,
+      firstAid: (lv) => `vết thương hồi nhanh ${Math.round((1 - 1 / (1 + 0.08 * lv)) * 100)}%`,
+      farming: (lv) => `cây lớn nhanh ${Math.round((1 - 1 / (1 + 0.07 * lv)) * 100)}%, thu hoạch +${Math.floor(lv / 3)}`,
+      fishing: (lv) => `tỉ lệ cắn cao hơn +${lv * 3}%`,
+      lightfooted: (lv) => `tiếng bước chân ${Math.round(lightfootedHearMult(lv) * 100)}%`,
+    };
+    skillIds.forEach((id, i) => {
+      const st = this.character.skills[id];
+      const y = y0 + 34 + i * 27;
+      c.add(this.add.text(x0 + 12, y, `${SKILL_NAME[id]}`, { fontSize: '13px', color: '#e8e8e8' }));
+      c.add(
+        this.add.text(x0 + 108, y, `Cấp ${st.level}`, {
+          fontSize: '13px',
+          color: st.level > 0 ? '#8ad4ff' : '#888888',
+        }),
+      );
+      const barX = x0 + 172;
+      c.add(this.add.rectangle(barX, y + 6, 100, 9, 0x333333).setOrigin(0, 0.5));
+      if (st.level >= MAX_SKILL_LEVEL) {
+        c.add(this.add.rectangle(barX, y + 6, 100, 9, 0x2a6a3a).setOrigin(0, 0.5));
+        c.add(this.add.text(barX + 106, y, 'TỐI ĐA', { fontSize: '12px', color: '#7ad47a' }));
+      } else {
+        const pct = Math.min(1, st.xp / xpForNext(st.level));
+        c.add(this.add.rectangle(barX, y + 6, 100 * pct, 9, 0x4a8ac2).setOrigin(0, 0.5));
+        c.add(this.add.text(barX + 106, y, effects[id](st.level), { fontSize: '12px', color: '#aaaaaa' }));
+      }
+    });
+    c.add(
+      this.add.text(x0 + 12, y0 + H - 22, 'Lên cấp bằng cách làm việc: đánh, chạy, lén lút, chế tạo, nấu, chữa thương, trồng, câu cá', {
+        fontSize: '12px',
+        color: '#888888',
+      }),
+    );
+    this.skillsPanel = c;
+    this.skillsPanelRect = { x: x0, y: y0, w: W, h: H };
   }
 
   // --- GĐ4: crafting / carpentry / safehouse --------------------------------
@@ -3022,6 +3379,20 @@ export class MapScene extends Phaser.Scene {
       this.showNotice('Đang làm việc khác — đợi xong đã');
       return false;
     }
+    // GĐ7: carpentry work is faster with Carpentry skill / Handy, slower
+    // with Clumsy (cooking / fishing / foraging times are unchanged)
+    if (
+      a.kind === 'barricade' ||
+      a.kind === 'unbarricade' ||
+      a.kind === 'build' ||
+      a.kind === 'dismantle'
+    ) {
+      const m =
+        carpentryTimeMult(skillLevel(this.character.skills, 'carpentry')) *
+        this.character.effects.craftTimeMult;
+      a.total *= m;
+      a.left *= m;
+    }
     this.timed = a;
     this.timedText.setVisible(true);
     this.drawTimedUi();
@@ -3103,6 +3474,14 @@ export class MapScene extends Phaser.Scene {
       this.showNotice(
         `Đã chế tạo: ${made}${leftovers.length ? ' — túi đầy, đồ rơi xuống đất' : ''}`,
       );
+      // GĐ7: XP by doing — cooking a dish, wooden crafts, splint-making
+      if (a.kind === 'cook') {
+        this.gainSkillXp('cooking', SKILL_XP.cookingPerDish);
+      } else if (a.recipeId === 'spear' || a.recipeId === 'torch') {
+        this.gainSkillXp('carpentry', SKILL_XP.carpentryCraft);
+      } else if (a.recipeId === 'splint') {
+        this.gainSkillXp('firstAid', SKILL_XP.firstAidPerSplintCraft);
+      }
       if (this.invOpen) this.buildPanel();
       if (this.craftOpen) this.buildCraftPanel();
       if (this.cookOpen) this.buildCookPanel();
@@ -3113,8 +3492,15 @@ export class MapScene extends Phaser.Scene {
         return;
       }
       const hour = (this.clockMin % SURVIVAL.minutesPerDay) / 60;
-      const caught = rollCatch(Math.random, hour);
+      // GĐ7: Fishing skill (+3% per level) and Outdoorsman (+10%)
+      const caught = rollCatch(
+        Math.random,
+        hour,
+        skillLevel(this.character.skills, 'fishing'),
+        this.character.effects.fishingBonus,
+      );
       if (!caught) {
+        this.gainSkillXp('fishing', SKILL_XP.fishingCast);
         this.showNotice('Không cắn câu...');
         return;
       }
@@ -3129,6 +3515,7 @@ export class MapScene extends Phaser.Scene {
         });
         this.showNotice(`Câu được: ${ITEM_DEFS[caught].name} — túi đầy, cá rơi xuống đất`);
       }
+      this.gainSkillXp('fishing', SKILL_XP.fishingCatch);
       if (this.invOpen) this.buildPanel();
     } else if (a.kind === 'dismantle' && a.bIdx !== undefined && a.furnId) {
       const it = this.getInterior(a.bIdx);
@@ -3158,6 +3545,7 @@ export class MapScene extends Phaser.Scene {
       this.showNotice(
         `Đã phá: ${FURNITURE_NAME[f.kind]} (+${y.planks} ván${y.nails ? `, +${y.nails} đinh` : ''}${dropped ? ` — ${dropped} món rơi xuống đất (túi đầy)` : ''})`,
       );
+      this.gainSkillXp('carpentry', SKILL_XP.carpentryDismantle);
       if (this.invOpen) this.buildPanel();
     } else if (a.kind === 'barricade' && a.bIdx !== undefined) {
       const s = this.barricadeOf(a.bIdx);
@@ -3178,14 +3566,17 @@ export class MapScene extends Phaser.Scene {
       }
       removeDefs(this.inventory, 'plank', 1);
       removeDefs(this.inventory, 'nails', BARRICADE.nailsPerPlank);
-      addPlank(s);
+      // GĐ7: planks are tougher with Carpentry (30 + 3/level)
+      addPlank(s, plankHpForLevel(skillLevel(this.character.skills, 'carpentry')));
       const door = this.getDoor(a.bIdx);
       this.emitNoise('dismantle', door.mid.x, door.mid.y); // hammering
       this.showNotice(`Đã chắn ván (${s.planks}/${BARRICADE.maxPlanks})`);
+      this.gainSkillXp('carpentry', SKILL_XP.carpentryBarricade);
       if (this.invOpen) this.buildPanel();
     } else if (a.kind === 'unbarricade' && a.bIdx !== undefined) {
       const s = this.barricadeOf(a.bIdx);
-      if (!removePlank(s)) {
+      // GĐ7: a removed plank keeps the Carpentry-toughened HP
+      if (!removePlank(s, plankHpForLevel(skillLevel(this.character.skills, 'carpentry')))) {
         this.showNotice('Cửa chưa được chắn');
         return;
       }
@@ -3201,6 +3592,7 @@ export class MapScene extends Phaser.Scene {
       } else {
         this.showNotice(`Đã gỡ 1 ván (${s.planks} còn lại)`);
       }
+      this.gainSkillXp('carpentry', SKILL_XP.carpentryUnbarricade);
       if (this.invOpen) this.buildPanel();
     } else if (
       a.kind === 'build' &&
@@ -3224,9 +3616,12 @@ export class MapScene extends Phaser.Scene {
       consumeIngredients(r, this.inventory);
       this.built.push({ x: a.bx, y: a.by, kind: a.buildKind, loot: [] });
       this.showNotice(`Đã xây: ${r.name}`);
+      this.gainSkillXp('carpentry', SKILL_XP.carpentryBuild);
       if (this.invOpen) this.buildPanel();
     } else if (a.kind === 'forage') {
-      const res = forageRoll(Math.random);
+      // GĐ7: Outdoorsman gets a second forage roll (better forager)
+      let res = forageRoll(Math.random);
+      if (!res && this.character.effects.has('outdoorsman')) res = forageRoll(Math.random);
       if (!res) {
         this.showNotice('Không tìm thấy gì ăn được');
         return;
@@ -3261,6 +3656,7 @@ export class MapScene extends Phaser.Scene {
       }
       this.plots.set(plotKey(a.bx, a.by), freshPlot(a.bx, a.by));
       this.showNotice('Đã đào luống (E: trồng / tưới / thu hoạch)');
+      this.gainSkillXp('farming', SKILL_XP.farmingDig);
     } else if (a.kind === 'worms') {
       if (countOfDef(this.inventory, 'trowel') < 1) {
         this.showNotice('Xẻng tay đã mất — đào thất bại');
@@ -3285,11 +3681,13 @@ export class MapScene extends Phaser.Scene {
   }
 
   // --- GĐ5: cooking / farming / fishing / foraging -------------------------
-  /** Advance all farm plots by dt real seconds (game-minutes). */
+  /** Advance all farm plots by dt real seconds (game-minutes).
+   * GĐ7: Farming speeds growth (+7% per level). */
   private tickPlots(dt: number): void {
     if (this.plots.size === 0) return;
     const gmin = dt * SURVIVAL.minPerRealSec * (this.sleeping ? SLEEP.timeMult : 1);
-    for (const p of this.plots.values()) tickPlot(p, gmin);
+    const farmLv = skillLevel(this.character.skills, 'farming');
+    for (const p of this.plots.values()) tickPlot(p, gmin, farmLv);
   }
 
   /** Metres to the nearest lake edge (0 = standing in the water). */
@@ -3766,6 +4164,7 @@ export class MapScene extends Phaser.Scene {
       p.dryDays = 0;
       p.dead = false;
       this.showNotice(`Đã trồng ${CROPS[cid].name} (chín sau ${CROPS[cid].growthDays} ngày)`);
+      this.gainSkillXp('farming', SKILL_XP.farmingPlant);
       this.buildPlotPanel();
     } else if (a.act === 'water') {
       const can = this.nearestCan();
@@ -3777,11 +4176,13 @@ export class MapScene extends Phaser.Scene {
       p.water = Math.min(FARM.maxWater, p.water + FARM.waterPerUnit);
       p.dryDays = 0;
       this.showNotice(`Đã tưới (đất ${Math.round(p.water)}%, bình còn ${can.water}/${itemDef(can).waterCap})`);
+      this.gainSkillXp('farming', SKILL_XP.farmingWater);
       this.buildPlotPanel();
     } else if (a.act === 'harvest') {
       if (!p.crop || !isMature(p)) return;
       const cid = p.crop;
-      const n = harvestYield(cid, Math.random);
+      // GĐ7: Farming adds +1 yield per 3 levels
+      const n = harvestYield(cid, Math.random, skillLevel(this.character.skills, 'farming'));
       const foodId = CROP_FOOD[cid];
       let dropped = 0;
       for (let i = 0; i < n; i++) {
@@ -3796,6 +4197,7 @@ export class MapScene extends Phaser.Scene {
       this.showNotice(
         `Thu hoạch: ${CROPS[cid].name} x${n}${dropped ? ` — ${dropped} món rơi xuống đất (túi đầy)` : ''}`,
       );
+      this.gainSkillXp('farming', SKILL_XP.farmingHarvest);
       this.buildPlotPanel();
     } else if (a.act === 'clear') {
       p.crop = null;
@@ -4756,11 +5158,11 @@ export class MapScene extends Phaser.Scene {
     g.fillStyle(0x2e2e38, 1);
     g.fillRect(sx - 4 + swing * 0.5, sy - 9, 3, 8);
     g.fillRect(sx + 1 - swing * 0.5, sy - 9, 3, 8);
-    // body
-    g.fillStyle(0x3a3a44, 1);
+    // body (GĐ7: shirt colour from the character's appearance)
+    g.fillStyle(this.shirtColor, 1);
     g.fillRect(sx - 5, sy - 19 - bob, 10, 11);
     // red sash
-    g.fillStyle(0xc02828, 1);
+    g.fillStyle(this.accentColor, 1);
     g.fillRect(sx - 5, sy - 12 - bob, 10, 2);
     // head (hood)
     g.fillStyle(0x2e2e38, 1);
@@ -4769,7 +5171,7 @@ export class MapScene extends Phaser.Scene {
     g.fillStyle(0xe0a878, 1);
     g.fillRect(sx - 3 + f, sy - 25 - bob, 6, 4);
     // red headband + tail (trails behind)
-    g.fillStyle(0xc02828, 1);
+    g.fillStyle(this.accentColor, 1);
     g.fillRect(sx - 5, sy - 28 - bob, 10, 2);
     g.fillRect(sx - 5 - f * 3, sy - 27 - bob, 3, 2);
     // katana at the hip
@@ -4984,8 +5386,8 @@ export class MapScene extends Phaser.Scene {
       `Duong: ${this.streetName || '—'}`,
       `Nha: ${this.map.meta.counts.buildings}  Duong: ${this.map.meta.counts.roads}  Ho: ${this.map.meta.counts.water}  POI: ${this.map.meta.counts.pois}`,
       `WASD: di chuyen  |  Shift: chay  |  J / click: chem  |  1: an  2: uong`,
-      `E: mo cua / luc do / nhat do / ngu (giuong) / nau an (bep) / cau ca / hai luom  |  I: tui do  |  C: che tao  |  H: suc khoe`,
-      `B: chan cua  N: go van  |  F: pha do  |  G: dao luong (can cuoc)  |  V: dao giun (can xeng tay)`,
+      `E: mo cua / luc do / nhat do / ngu (giuong) / nau an (bep) / cau ca / hai luom  |  I: tui do  |  C: che tao  |  H: suc khoe  |  K: ky nang`,
+      `B: chan cua  N: go van  |  F: pha do  |  G: dao luong (can cuoc)  |  V: dao giun (can xeng tay)  |  M: len lut`,
       `Lan chuot: zoom  |  0: reset zoom`,
     ];
     // GĐ2: prompt for the nearest interactable
@@ -4999,6 +5401,10 @@ export class MapScene extends Phaser.Scene {
     if (this.placing) lines.push(`> Dang dat: ${this.placing.buildKind === 'wall' ? 'tuong go' : this.placing.buildKind === 'floor' ? 'san go' : 'thung go'} — Enter: xay, Esc: huy`);
     if (this.timed) lines.push(`> ${this.timed.label}...`);
     if (this.currentBuilding >= 0) lines.push('Dang o trong nha');
+    // GĐ7: sneak + panic status
+    if (this.sneaking) lines.push('Dang len lut — di chuyen cham, kho bi phat hien');
+    if (this.panic >= PANIC.showAt) lines.push(`HOANG SO (${Math.round(this.panic)}) — sat thuong giam`);
+    else if (this.panic >= 1) lines.push(`Hoang so: ${Math.round(this.panic)}`);
     this.hud.setText(lines.join('\n'));
     // GĐ2: survival bars as drawn rectangles (top-right panel)
     const px = this.scale.width - 240;
@@ -5011,7 +5417,7 @@ export class MapScene extends Phaser.Scene {
       ['Khát', this.thirst, SURVIVAL.maxThirst, 0x3a8ad0],
       ['Mệt', this.fatigue, SURVIVAL.maxFatigue, 0x8a7ad0],
     ];
-    const infoLines = 8; // GĐ5: added the seeds/plots line; GĐ6: wounds + status
+    const infoLines = 9; // GĐ5: added the seeds/plots line; GĐ6: wounds + status; GĐ7: occupation + best skill
     const g = this.statsGfx;
     g.clear();
     g.fillStyle(0x000000, 0.55);
@@ -5048,9 +5454,12 @@ export class MapScene extends Phaser.Scene {
         : isFoodPoisoned(this.medical, this.clockMin)
           ? 'Ngộ độc thực phẩm'
           : 'Sức khỏe: ổn';
+    // GĐ7: occupation + best skill in the right-hand info block
+    const best = bestSkill(this.character.skills);
     this.statsInfo.setPosition(this.scale.width - 10, py + 12 + stats.length * 22);
     this.statsInfo.setText(
       [
+        `${this.character.occupation.name}  •  ${SKILL_NAME[best.id]} cấp ${best.level}`,
         `Đồ ăn: ${foodN}   Nước: ${waterN}`,
         `Ván: ${plankN}   Đinh: ${nailN}`,
         `Túi: ${w.toFixed(1)}/${cap.toFixed(1)} kg${w / cap >= 0.9 ? '  (NẶNG)' : ''}`,

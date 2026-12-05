@@ -1,0 +1,599 @@
+// GĐ7 — Kỹ năng & tạo nhân vật (kiểu Project Zomboid).
+// Pure TypeScript (no Phaser) so it can be unit-checked from node.
+//
+// Zomboid rules followed here:
+// - Skills 0-10, XP earned BY DOING (Zomboid: you level by using the
+//   skill, not by spending points). XP to go from level n to n+1 is
+//   100*(n+1) (Zomboid's curve: 100, 200, 300, ...). Level 10 is the cap.
+// - Occupations give starting skill levels (Zomboid: e.g. Carpenter
+//   starts at Carpentry 3, Chef at Cooking 3) plus a couple of starting
+//   items that fit the job. The ninja's katana stays the universal
+//   starting weapon (the character's signature weapon — the scene still
+//   hands it out on top of the occupation kit).
+// - Traits use Zomboid's point system: positive traits COST points
+//   (negative values), negative traits GIVE points (positive values),
+//   and the total must be >= 0 to start. Costs are Zomboid's own
+//   (Strong 6, Athletic 10, Fast Learner 6, Brave 4, Handy 4,
+//   Outdoorsman 2, Weak 6, Unfit 6, Slow Learner 6, Cowardly 4,
+//   Hemophobic 4, Clumsy 4).
+// - Every trait has a REAL mechanical effect (not a label): Strong/Weak
+//   change carry weight and melee damage, Athletic/Unfit change run
+//   speed and fatigue, Fast/Slow Learner change ALL XP gain, Brave/
+//   Cowardly change the panic system, Handy/Clumsy change timed-action
+//   speed, Outdoorsman gives fishing/farming skill and bite chance,
+//   Hemophobic spikes panic when blood is involved (getting wounded or
+//   treating a wound).
+// - Panic (Zomboid): zombies chasing you up close raise panic; panic
+//   weakens melee damage. It decays when you are safe. Brave halves
+//   both the rise and the damage penalty; Cowardly raises both.
+// - Sneaking (Zomboid: hold/toggle to sneak, slower but harder to
+//   spot): while sneaking, zombie sight/hearing ranges shrink, and
+//   moving while sneaking earns Sneaking XP. Lightfooted (Zomboid:
+//   quieter footsteps) shrinks the hearing ranges further and levels
+//   up by walking near zombies.
+// - Skill effects are Zomboid-plausible and deliberately modest
+//   (+5% damage per Strength level, +1 kg carry per level, +2% run
+//   speed per Sprinting level, -5% craft time per Carpentry level,
+//   +8% healing speed per First Aid level, +7% crop growth per
+//   Farming level, +3% catch chance per Fishing level...). All numbers
+//   are recorded in SKILL_XP / the effect functions below.
+
+export type SkillId =
+  | 'strength'
+  | 'fitness'
+  | 'sprinting'
+  | 'sneaking'
+  | 'carpentry'
+  | 'cooking'
+  | 'firstAid'
+  | 'farming'
+  | 'fishing'
+  | 'lightfooted';
+
+export const SKILL_IDS: SkillId[] = [
+  'strength',
+  'fitness',
+  'sprinting',
+  'sneaking',
+  'carpentry',
+  'cooking',
+  'firstAid',
+  'farming',
+  'fishing',
+  'lightfooted',
+];
+
+export const SKILL_NAME: Record<SkillId, string> = {
+  strength: 'Sức mạnh',
+  fitness: 'Thể lực',
+  sprinting: 'Chạy nhanh',
+  sneaking: 'Lén lút',
+  carpentry: 'Nghề mộc',
+  cooking: 'Nấu ăn',
+  firstAid: 'Sơ cứu',
+  farming: 'Nông nghiệp',
+  fishing: 'Câu cá',
+  lightfooted: 'Bước nhẹ',
+};
+
+/** One-line effect text shown in the skills panel (per level). */
+export const SKILL_EFFECT: Record<SkillId, string> = {
+  strength: '+1 kg sức mang, +5% sát thương cận chiến / cấp',
+  fitness: 'Chạy ít mệt hơn 5%, hồi mệt nhanh hơn 10% / cấp',
+  sprinting: '+2% tốc độ chạy / cấp',
+  sneaking: 'Zombie khó phát hiện hơn khi lén lút / cấp',
+  carpentry: 'Chế tạo / đóng ván nhanh hơn 5%, ván chắn chắc hơn / cấp',
+  cooking: 'Đồ ăn nấu no hơn 5% / cấp',
+  firstAid: 'Vết thương hồi nhanh hơn 8% / cấp',
+  farming: 'Cây lớn nhanh hơn 7%, thu hoạch nhiều hơn / cấp',
+  fishing: '+3% tỉ lệ cắn câu / cấp',
+  lightfooted: 'Bước chân êm hơn, zombie khó nghe thấy / cấp',
+};
+
+export const MAX_SKILL_LEVEL = 10;
+
+export interface SkillProgress {
+  level: number;
+  /** XP toward the next level (0 at a fresh level) */
+  xp: number;
+}
+
+export type SkillsState = Record<SkillId, SkillProgress>;
+
+export function freshSkills(): SkillsState {
+  const s = {} as SkillsState;
+  for (const id of SKILL_IDS) s[id] = { level: 0, xp: 0 };
+  return s;
+}
+
+/** XP needed to go from `level` to `level + 1` (100, 200, 300, ...). */
+export function xpForNext(level: number): number {
+  if (level >= MAX_SKILL_LEVEL) return Infinity;
+  return 100 * (level + 1);
+}
+
+export function skillLevel(s: SkillsState, id: SkillId): number {
+  return s[id]?.level ?? 0;
+}
+
+/**
+ * Add XP to a skill (amount is multiplied by `xpMult` — Fast/Slow
+ * Learner). Returns how many levels were gained (0 when none). Levels
+ * cap at 10; leftover XP past the cap is discarded.
+ */
+export function gainXp(
+  s: SkillsState,
+  id: SkillId,
+  amount: number,
+  xpMult = 1,
+): number {
+  const sk = s[id];
+  if (!sk || sk.level >= MAX_SKILL_LEVEL || amount <= 0) return 0;
+  let gained = 0;
+  sk.xp += amount * xpMult;
+  while (sk.level < MAX_SKILL_LEVEL && sk.xp >= xpForNext(sk.level)) {
+    sk.xp -= xpForNext(sk.level);
+    sk.level++;
+    gained++;
+  }
+  if (sk.level >= MAX_SKILL_LEVEL) sk.xp = 0;
+  return gained;
+}
+
+// --- XP earned by doing ------------------------------------------------------
+// (Zomboid-plausible pacing: ~6 zombie kills for Strength 1, ~10
+// crafted walls for Carpentry 1, ~9 cooked dishes for Cooking 1.)
+export const SKILL_XP = {
+  strengthPerHit: 4, // XP per landed melee hit
+  strengthPerKill: 8, // XP bonus per zombie killed
+  fitnessPerSec: 0.15, // XP per real second of running
+  sprintingPerSec: 0.25, // XP per real second of running
+  sneakingPerSec: 0.3, // XP per real second of moving while sneaking
+  lightfootedPerSec: 0.25, // XP per real second of walking near zombies
+  lightfootedRange: 30, // m: a zombie within this counts for Lightfooted
+  carpentryCraft: 5, // XP per wooden craft (spear / torch)
+  carpentryBuild: 10, // XP per built wall / floor / crate
+  carpentryBarricade: 8, // XP per plank hammered on
+  carpentryUnbarricade: 6, // XP per plank pried off
+  carpentryDismantle: 6, // XP per dismantled furniture
+  cookingPerDish: 12, // XP per cooked recipe
+  firstAidPerTreat: 10, // XP per wound treatment / medicine taken
+  firstAidPerSplintCraft: 5, // XP for crafting a splint
+  farmingDig: 6, // XP per dug plot
+  farmingPlant: 8, // XP per planted seed
+  farmingWater: 3, // XP per watering
+  farmingHarvest: 10, // XP per harvest
+  fishingCatch: 12, // XP per caught fish
+  fishingCast: 2, // XP per empty cast (practice)
+} as const;
+
+// --- skill effects -------------------------------------------------------------
+// (All take the skill level; trait bonuses are applied by the scene on
+// top via the TraitEffects helpers below.)
+
+export const BASE_CARRY_KG = 12; // Zomboid default, no bag
+
+/** Carry capacity in kg (Strength +1 kg/level, Strong +4, Weak -4). */
+export function carryCapacity(strengthLevel: number, strong: boolean, weak: boolean): number {
+  return BASE_CARRY_KG + strengthLevel + (strong ? 4 : 0) - (weak ? 4 : 0);
+}
+
+/** Melee damage multiplier from Strength (+5% / level). */
+export function strengthDamageMult(strengthLevel: number): number {
+  return 1 + 0.05 * strengthLevel;
+}
+
+/** Run-speed multiplier from Sprinting (+2% / level). */
+export function sprintSpeedMult(sprintingLevel: number): number {
+  return 1 + 0.02 * sprintingLevel;
+}
+
+/** Fatigue drained while running: -5% / Fitness level (floor x0.5). */
+export function fitnessFatigueMult(fitnessLevel: number): number {
+  return Math.max(0.5, 1 - 0.05 * fitnessLevel);
+}
+
+/** Fatigue recovered while standing still: +10% / Fitness level. */
+export function fitnessRegenMult(fitnessLevel: number): number {
+  return 1 + 0.1 * fitnessLevel;
+}
+
+/**
+ * Zombie detection multiplier while sneaking: level 0 sneaking already
+ * hides you a lot (x0.6), each level shaves 0.02 more (floor x0.4).
+ * Not sneaking = 1 (no effect).
+ */
+export function sneakDetectionMult(sneaking: boolean, sneakingLevel: number): number {
+  if (!sneaking) return 1;
+  return Math.max(0.4, 0.6 - 0.02 * sneakingLevel);
+}
+
+/** Hearing-range multiplier from Lightfooted (-4% / level, floor x0.6). */
+export function lightfootedHearMult(lightfootedLevel: number): number {
+  return Math.max(0.6, 1 - 0.04 * lightfootedLevel);
+}
+
+/** Timed-action speed for carpentry work: -5% / level (floor x0.5). */
+export function carpentryTimeMult(carpentryLevel: number): number {
+  return Math.max(0.5, 1 - 0.05 * carpentryLevel);
+}
+
+/** HP of one barricade plank: 30 base + 3 per Carpentry level. */
+export function plankHpForLevel(carpentryLevel: number): number {
+  return 30 + 3 * carpentryLevel;
+}
+
+/** Hunger restored by cooked food: +5% / Cooking level. */
+export function cookingHungerMult(cookingLevel: number): number {
+  return 1 + 0.05 * cookingLevel;
+}
+
+/** Wound healing speed: +8% / First Aid level. */
+export function firstAidHealMult(firstAidLevel: number): number {
+  return 1 + 0.08 * firstAidLevel;
+}
+
+/** Crop growth speed: +7% / Farming level. */
+export function farmingGrowthMult(farmingLevel: number): number {
+  return 1 + 0.07 * farmingLevel;
+}
+
+/** Extra crop yield: +1 per 3 Farming levels. */
+export function farmingYieldBonus(farmingLevel: number): number {
+  return Math.floor(farmingLevel / 3);
+}
+
+/** Catch chance from Fishing level: +3% / level (before the 0.85 cap). */
+export function fishingLevelBonus(fishingLevel: number): number {
+  return 0.03 * fishingLevel;
+}
+
+// --- panic (Zomboid) -------------------------------------------------------------
+export const PANIC = {
+  /** panic gained per real second with a chasing zombie within range */
+  risePerSec: 8,
+  /** panic lost per real second when safe */
+  decayPerSec: 15,
+  /** zombies this close (and chasing) raise panic */
+  range: 10,
+  /** melee damage penalty at 100 panic (Brave 0.10, Cowardly 0.30) */
+  damagePenalty: 0.2,
+  braveDamagePenalty: 0.1,
+  cowardlyDamagePenalty: 0.3,
+  /** panic shown in the HUD from this level up */
+  showAt: 25,
+} as const;
+
+/** Melee damage multiplier at the current panic level. */
+export function panicDamageMult(panic: number, brave: boolean, cowardly: boolean): number {
+  const penalty = brave ? PANIC.braveDamagePenalty : cowardly ? PANIC.cowardlyDamagePenalty : PANIC.damagePenalty;
+  return 1 - penalty * Math.max(0, Math.min(1, panic / 100));
+}
+
+// --- occupations ---------------------------------------------------------------
+export interface Occupation {
+  id: string;
+  name: string;
+  desc: string;
+  /** starting skill levels (Zomboid: e.g. Carpenter starts Carpentry 3) */
+  skills: Partial<Record<SkillId, number>>;
+  /** starting items: [item id, count] (on top of the katana) */
+  items: [string, number][];
+}
+
+export const OCCUPATIONS: Occupation[] = [
+  {
+    id: 'firefighter',
+    name: 'Lính cứu hỏa',
+    desc: 'Khỏe, bền bỉ. Bắt đầu với rìu cứu hỏa.',
+    skills: { strength: 2, fitness: 1 },
+    items: [['axe', 1]],
+  },
+  {
+    id: 'police',
+    name: 'Cảnh sát',
+    desc: 'Nhanh nhẹn, quen đánh nhau. Bắt đầu với gậy.',
+    skills: { strength: 1, fitness: 1, sprinting: 1 },
+    items: [['bat', 1]],
+  },
+  {
+    id: 'carpenter',
+    name: 'Thợ mộc',
+    desc: 'Đóng ván, xây nhà nhanh. Bắt đầu với búa + cưa.',
+    skills: { carpentry: 3 },
+    items: [
+      ['hammer', 1],
+      ['saw', 1],
+    ],
+  },
+  {
+    id: 'chef',
+    name: 'Đầu bếp',
+    desc: 'Nấu ăn ngon, đồ ăn no hơn. Bắt đầu với dao bếp + đồ hộp.',
+    skills: { cooking: 3 },
+    items: [
+      ['knife', 1],
+      ['canned_food', 2],
+    ],
+  },
+  {
+    id: 'nurse',
+    name: 'Y tá',
+    desc: 'Băng bó, chữa thương giỏi. Bắt đầu với băng + bông cồn.',
+    skills: { firstAid: 3 },
+    items: [
+      ['bandage', 3],
+      ['alcohol', 1],
+    ],
+  },
+  {
+    id: 'farmer',
+    name: 'Nông dân',
+    desc: 'Trồng trọt, thu hoạch nhiều. Bắt đầu với cuốc + hạt giống.',
+    skills: { farming: 3 },
+    items: [
+      ['hoe', 1],
+      ['seeds_cabbage', 1],
+      ['seeds_carrot', 1],
+    ],
+  },
+  {
+    id: 'fisherman',
+    name: 'Ngư dân',
+    desc: 'Câu cá giỏi. Bắt đầu với cần câu + giun.',
+    skills: { fishing: 3 },
+    items: [
+      ['fishing_rod', 1],
+      ['worm', 2],
+    ],
+  },
+];
+
+export function occupationById(id: string): Occupation | undefined {
+  return OCCUPATIONS.find((o) => o.id === id);
+}
+
+// --- traits ----------------------------------------------------------------------
+export interface Trait {
+  id: string;
+  name: string;
+  desc: string;
+  /** point cost: NEGATIVE = a good trait (it costs points), POSITIVE =
+   * a bad trait (it gives points). The total must be >= 0 to start. */
+  cost: number;
+  kind: 'good' | 'bad';
+}
+
+export const TRAITS: Trait[] = [
+  // good (Zomboid costs)
+  { id: 'strong', name: 'Khỏe mạnh', desc: '+4 kg sức mang, +10% sát thương cận chiến', cost: -6, kind: 'good' },
+  { id: 'athletic', name: 'Thể thao', desc: 'Chạy nhanh hơn 5%, mệt chậm hơn 20%, hồi mệt nhanh hơn 20%', cost: -10, kind: 'good' },
+  { id: 'fastLearner', name: 'Học nhanh', desc: '+30% kinh nghiệm mọi kỹ năng', cost: -6, kind: 'good' },
+  { id: 'brave', name: 'Dũng cảm', desc: 'Hoảng sợ chậm hơn, sát thương ít giảm khi hoảng', cost: -4, kind: 'good' },
+  { id: 'handy', name: 'Khéo tay', desc: 'Chế tạo / đóng ván nhanh hơn 15%, +1 Nghề mộc', cost: -4, kind: 'good' },
+  { id: 'outdoorsman', name: 'Dân dã', desc: '+1 Câu cá, +1 Nông nghiệp, +10% tỉ lệ cắn câu', cost: -2, kind: 'good' },
+  // bad (Zomboid values)
+  { id: 'weak', name: 'Yếu ớt', desc: '-4 kg sức mang, -10% sát thương cận chiến', cost: 6, kind: 'bad' },
+  { id: 'unfit', name: 'Thể lực kém', desc: 'Chạy chậm hơn 5%, mệt nhanh hơn 25%', cost: 6, kind: 'bad' },
+  { id: 'slowLearner', name: 'Học chậm', desc: '-30% kinh nghiệm mọi kỹ năng', cost: 6, kind: 'bad' },
+  { id: 'cowardly', name: 'Nhát gan', desc: 'Hoảng sợ nhanh hơn, sát thương giảm nhiều khi hoảng', cost: 4, kind: 'bad' },
+  { id: 'hemophobic', name: 'Sợ máu', desc: 'Hoảng sợ khi bị thương / băng bó vết thương', cost: 4, kind: 'bad' },
+  { id: 'clumsy', name: 'Vụng về', desc: 'Chế tạo / đóng ván chậm hơn 15%', cost: 4, kind: 'bad' },
+];
+
+export function traitById(id: string): Trait | undefined {
+  return TRAITS.find((t) => t.id === id);
+}
+
+/** Total points of the chosen traits (must be >= 0 to start). */
+export function pointsOf(traitIds: string[]): number {
+  let total = 0;
+  for (const id of traitIds) total += traitById(id)?.cost ?? 0;
+  return total;
+}
+
+/** True when the trait set is a legal start (points >= 0, no duplicates, all known). */
+export function traitsValid(traitIds: string[]): boolean {
+  if (new Set(traitIds).size !== traitIds.length) return false;
+  if (traitIds.some((id) => !traitById(id))) return false;
+  return pointsOf(traitIds) >= 0;
+}
+
+/** Opposites (Zomboid: you cannot be both Strong and Weak, etc.). */
+export const TRAIT_OPPOSITES: Record<string, string> = {
+  strong: 'weak',
+  weak: 'strong',
+  athletic: 'unfit',
+  unfit: 'athletic',
+  fastLearner: 'slowLearner',
+  slowLearner: 'fastLearner',
+  brave: 'cowardly',
+  cowardly: 'brave',
+  handy: 'clumsy',
+  clumsy: 'handy',
+};
+
+/**
+ * Toggle a trait in the set: turning one on removes its opposite
+ * (Zomboid: opposites are mutually exclusive). Returns the new list.
+ */
+export function toggleTrait(traitIds: string[], id: string): string[] {
+  if (traitIds.includes(id)) return traitIds.filter((t) => t !== id);
+  const opp = TRAIT_OPPOSITES[id];
+  const out = opp ? traitIds.filter((t) => t !== opp) : [...traitIds];
+  out.push(id);
+  return out;
+}
+
+// --- character ---------------------------------------------------------------------
+export interface CharacterChoice {
+  occupationId: string;
+  traitIds: string[];
+  /** shirt colour (hex, e.g. 0x3a3a44) */
+  shirtColor: number;
+  /** headband / sash colour (hex) */
+  accentColor: number;
+}
+
+/** Appearance choices (the code-drawn ninja's palette). */
+export const SHIRT_COLORS: { color: number; name: string }[] = [
+  { color: 0x3a3a44, name: 'Xám' },
+  { color: 0x2a4a6a, name: 'Xanh dương' },
+  { color: 0x6a2a2a, name: 'Đỏ đậm' },
+  { color: 0x3a5a2a, name: 'Xanh lá' },
+];
+
+export const ACCENT_COLORS: { color: number; name: string }[] = [
+  { color: 0xc02828, name: 'Đỏ' },
+  { color: 0xe0a020, name: 'Vàng' },
+  { color: 0x2a8a5a, name: 'Xanh lá' },
+];
+
+export function defaultCharacter(): CharacterChoice {
+  return {
+    occupationId: 'carpenter',
+    traitIds: [],
+    shirtColor: SHIRT_COLORS[0].color,
+    accentColor: ACCENT_COLORS[0].color,
+  };
+}
+
+/** All the trait-derived multipliers for a run (computed once per run). */
+export interface TraitEffects {
+  /** XP multiplier (Fast Learner 1.3, Slow Learner 0.7) */
+  xpMult: number;
+  /** melee damage multiplier (Strong 1.10, Weak 0.90) */
+  damageMult: number;
+  /** run-speed multiplier (Athletic 1.05, Unfit 0.95) */
+  runSpeedMult: number;
+  /** fatigue-drain multiplier while running (Athletic 0.8, Unfit 1.25) */
+  fatigueDrainMult: number;
+  /** fatigue-regen multiplier while resting (Athletic 1.2) */
+  fatigueRegenMult: number;
+  /** timed-action speed for carpentry work (Handy 0.85, Clumsy 1.15) */
+  craftTimeMult: number;
+  /** panic rise multiplier (Brave 0.5, Cowardly 1.5) */
+  panicRiseMult: number;
+  /** extra fishing chance (Outdoorsman +0.10) */
+  fishingBonus: number;
+  has: (id: string) => boolean;
+}
+
+export function traitEffects(traitIds: string[]): TraitEffects {
+  const has = (id: string): boolean => traitIds.includes(id);
+  return {
+    xpMult: has('fastLearner') ? 1.3 : has('slowLearner') ? 0.7 : 1,
+    damageMult: has('strong') ? 1.1 : has('weak') ? 0.9 : 1,
+    runSpeedMult: has('athletic') ? 1.05 : has('unfit') ? 0.95 : 1,
+    fatigueDrainMult: has('athletic') ? 0.8 : has('unfit') ? 1.25 : 1,
+    fatigueRegenMult: has('athletic') ? 1.2 : 1,
+    craftTimeMult: has('handy') ? 0.85 : has('clumsy') ? 1.15 : 1,
+    panicRiseMult: has('brave') ? 0.5 : has('cowardly') ? 1.5 : 1,
+    fishingBonus: has('outdoorsman') ? 0.1 : 0,
+    has,
+  };
+}
+
+export interface CharacterBuild {
+  choice: CharacterChoice;
+  occupation: Occupation;
+  skills: SkillsState;
+  effects: TraitEffects;
+}
+
+/**
+ * Starting skill levels: occupation levels + trait bonuses (Handy +1
+ * Carpentry, Outdoorsman +1 Fishing / +1 Farming), taking the max when
+ * both give the same skill (a Carpenter with Handy stays at 3).
+ */
+export function startingSkills(occupationId: string, traitIds: string[]): SkillsState {
+  const s = freshSkills();
+  const occ = occupationById(occupationId);
+  if (occ) {
+    for (const [id, lv] of Object.entries(occ.skills)) {
+      s[id as SkillId].level = Math.max(s[id as SkillId].level, lv ?? 0);
+    }
+  }
+  if (traitIds.includes('handy')) s.carpentry.level = Math.max(s.carpentry.level, 1);
+  if (traitIds.includes('outdoorsman')) {
+    s.fishing.level = Math.max(s.fishing.level, 1);
+    s.farming.level = Math.max(s.farming.level, 1);
+  }
+  return s;
+}
+
+/** Build the full run character from a creation choice. */
+export function buildCharacter(choice: CharacterChoice): CharacterBuild {
+  const occupation = occupationById(choice.occupationId) ?? OCCUPATIONS[2]; // carpenter fallback
+  return {
+    choice: { ...choice, occupationId: occupation.id, traitIds: [...choice.traitIds] },
+    occupation,
+    skills: startingSkills(occupation.id, choice.traitIds),
+    effects: traitEffects(choice.traitIds),
+  };
+}
+
+/**
+ * A random legal character (for the "Ngẫu nhiên" button): a random
+ * occupation, then random traits until the points balance out (>= 0).
+ * `rng` is injectable so the check script can seed it.
+ */
+export function randomCharacter(rng: () => number): CharacterChoice {
+  const occupationId = OCCUPATIONS[Math.floor(rng() * OCCUPATIONS.length)].id;
+  const traitIds: string[] = [];
+  // shuffle the traits, then take a random handful, topping up with
+  // bad traits until the points are legal (a fresh character must be
+  // startable — never negative)
+  const shuffled = [...TRAITS].sort(() => rng() - 0.5);
+  const want = 1 + Math.floor(rng() * 4); // 1-4 traits
+  for (const t of shuffled) {
+    if (traitIds.length >= want) break;
+    // opposites are mutually exclusive (Zomboid) — skip a trait whose
+    // opposite was already picked
+    const opp = TRAIT_OPPOSITES[t.id];
+    if (opp && traitIds.includes(opp)) continue;
+    traitIds.push(t.id);
+  }
+  const bad = shuffled.filter((t) => t.kind === 'bad');
+  let guard = 0;
+  while (pointsOf(traitIds) < 0 && guard < bad.length) {
+    const t = bad[guard++];
+    if (traitIds.includes(t.id)) continue;
+    const opp = TRAIT_OPPOSITES[t.id];
+    if (opp && traitIds.includes(opp)) continue;
+    traitIds.push(t.id);
+  }
+  // safety net: with opposites blocked, the bad traits left may not
+  // cover a very expensive good pick — drop the priciest good trait
+  // until the points balance out (a fresh character must be startable)
+  while (pointsOf(traitIds) < 0) {
+    const good = traitIds.filter((id) => traitById(id)?.kind === 'good');
+    if (good.length === 0) break;
+    const worst = good.reduce((a, b) =>
+      (traitById(a)?.cost ?? 0) < (traitById(b)?.cost ?? 0) ? a : b,
+    );
+    traitIds.splice(traitIds.indexOf(worst), 1);
+  }
+  return {
+    occupationId,
+    traitIds,
+    shirtColor: SHIRT_COLORS[Math.floor(rng() * SHIRT_COLORS.length)].color,
+    accentColor: ACCENT_COLORS[Math.floor(rng() * ACCENT_COLORS.length)].color,
+  };
+}
+
+/** The highest skill (for the death screen: "Kỹ năng cao nhất"). */
+export function bestSkill(s: SkillsState): { id: SkillId; level: number } {
+  let best: SkillId = 'strength';
+  for (const id of SKILL_IDS) {
+    if (s[id].level > s[best].level) best = id;
+  }
+  return { id: best, level: s[best].level };
+}
+
+/** Food ids that count as "cooked" (Cooking bonus applies when eaten). */
+export const COOKED_FOOD_IDS = new Set(['cooked_rice', 'soup', 'fish_cooked', 'canned_heated']);
+
+export function isCookedFood(defId: string): boolean {
+  return COOKED_FOOD_IDS.has(defId);
+}

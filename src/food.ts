@@ -28,6 +28,7 @@
 
 import type { ItemDef, ItemInstance } from './items';
 import type { Recipe } from './crafting';
+import { farmingGrowthMult, farmingYieldBonus, fishingLevelBonus } from './skills';
 
 // --- freshness / eating ------------------------------------------------------
 export const FRESH = {
@@ -231,8 +232,9 @@ export function growthMult(water: number): number {
 /**
  * Advance one plot by `gmin` in-game minutes: soil dries, the crop
  * grows (rate set by water), and a plant left dry for 3 days dies.
+ * GĐ7: Farming speeds growth (+7% per level).
  */
-export function tickPlot(p: Plot, gmin: number): void {
+export function tickPlot(p: Plot, gmin: number, farmingLevel = 0): void {
   const dayFrac = gmin / 1440;
   p.water = Math.max(0, p.water - FARM.waterDrainPerDay * dayFrac);
   if (!p.crop || p.dead) return;
@@ -242,7 +244,10 @@ export function tickPlot(p: Plot, gmin: number): void {
     return;
   }
   p.dryDays = 0;
-  p.progress = Math.min(1, p.progress + (dayFrac / CROPS[p.crop].growthDays) * growthMult(p.water));
+  p.progress = Math.min(
+    1,
+    p.progress + (dayFrac / CROPS[p.crop].growthDays) * growthMult(p.water) * farmingGrowthMult(farmingLevel),
+  );
 }
 
 /** Growth stage 0 (seed) .. 4 (mature) for drawing. */
@@ -254,9 +259,11 @@ export function isMature(p: Plot): boolean {
   return !!p.crop && !p.dead && p.progress >= 1;
 }
 
-export function harvestYield(cropId: CropId, rng: () => number): number {
+/** Harvest yield: the crop's range, +1 per 3 Farming levels (GĐ7). */
+export function harvestYield(cropId: CropId, rng: () => number, farmingLevel = 0): number {
   const c = CROPS[cropId];
-  return c.yieldMin + Math.floor(rng() * (c.yieldMax - c.yieldMin + 1));
+  const bonus = farmingYieldBonus(farmingLevel);
+  return c.yieldMin + bonus + Math.floor(rng() * (c.yieldMax - c.yieldMin + 1));
 }
 
 /** One-line state for the interact prompt / plot panel. */
@@ -321,13 +328,26 @@ export function isGoodFishingHour(hour: number): boolean {
   );
 }
 
-export function fishChance(hour: number): number {
-  return FISHING.baseChance + (isGoodFishingHour(hour) ? FISHING.dawnDuskBonus : 0);
+/** Catch chance: base 35% (+20% at dawn/dusk), +3% per Fishing level
+ * (GĐ7) + any extra bonus (e.g. Outdoorsman +10%), capped at 85%. */
+export function fishChance(hour: number, fishingLevel = 0, extraChance = 0): number {
+  return Math.min(
+    0.85,
+    FISHING.baseChance +
+      (isGoodFishingHour(hour) ? FISHING.dawnDuskBonus : 0) +
+      fishingLevelBonus(fishingLevel) +
+      extraChance,
+  );
 }
 
 /** One cast: null = no bite; otherwise the caught fish's item id. */
-export function rollCatch(rng: () => number, hour: number): string | null {
-  if (rng() >= fishChance(hour)) return null;
+export function rollCatch(
+  rng: () => number,
+  hour: number,
+  fishingLevel = 0,
+  extraChance = 0,
+): string | null {
+  if (rng() >= fishChance(hour, fishingLevel, extraChance)) return null;
   let roll = rng();
   for (const f of FISH) {
     roll -= f.w;

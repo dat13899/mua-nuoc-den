@@ -1,8 +1,11 @@
 import Phaser from 'phaser';
+import { CreationScene } from './scenes/CreationScene';
 import { MapScene } from './scenes/MapScene';
 
 // Prototype: real map around Ho Hoang Cau (Hanoi), isometric pixel art.
 // 1 game unit = 1 meter. Map data: public/maps/hoang-cau.json (from OSM).
+// GĐ7: the game starts at the character creation screen; MapScene reads
+// the chosen occupation / traits / appearance from the registry.
 const config: Phaser.Types.Core.GameConfig = {
   type: Phaser.AUTO,
   parent: 'game',
@@ -13,7 +16,7 @@ const config: Phaser.Types.Core.GameConfig = {
     width: '100%',
     height: '100%',
   },
-  scene: [MapScene],
+  scene: [CreationScene, MapScene],
 };
 
 const game = new Phaser.Game(config);

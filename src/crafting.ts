@@ -273,29 +273,32 @@ export function freshBarricade(): BarricadeState {
   return { planks: 0, plankHp: BARRICADE.plankHp, doorHp: BARRICADE.doorHp };
 }
 
-/** Add one plank (fails when the door is already at the max). */
-export function addPlank(s: BarricadeState): boolean {
+/** Add one plank (fails when the door is already at the max).
+ * GĐ7: `plankHp` is the plank's HP — Carpentry raises it (30 + 3/level). */
+export function addPlank(s: BarricadeState, plankHp: number = BARRICADE.plankHp): boolean {
   if (s.planks >= BARRICADE.maxPlanks) return false;
   s.planks++;
-  s.plankHp = BARRICADE.plankHp;
+  s.plankHp = plankHp;
   return true;
 }
 
 /** Remove one plank (fails when there is none). Nails are lost. */
-export function removePlank(s: BarricadeState): boolean {
+export function removePlank(s: BarricadeState, plankHp: number = BARRICADE.plankHp): boolean {
   if (s.planks <= 0) return false;
   s.planks--;
-  if (s.planks > 0) s.plankHp = BARRICADE.plankHp;
+  if (s.planks > 0) s.plankHp = plankHp;
   return true;
 }
 
 /**
  * A zombie bangs on the door: planks absorb damage first, then the door.
  * Returns what broke (a plank, the door, or nothing yet).
+ * GĐ7: `plankHp` is the full HP of a fresh plank (Carpentry bonus).
  */
 export function applyDoorDamage(
   s: BarricadeState,
   dmg: number,
+  plankHp: number = BARRICADE.plankHp,
 ): { plankBroken: boolean; doorBroken: boolean } {
   if (s.doorHp <= 0) return { plankBroken: false, doorBroken: true }; // already broken — no-op
   if (s.planks > 0) {
@@ -304,7 +307,7 @@ export function applyDoorDamage(
       s.planks--;
       // the hit is consumed by the plank: no overflow onto the next
       // plank or the door (each hit damages one plank at most)
-      s.plankHp = s.planks > 0 ? BARRICADE.plankHp : 0;
+      s.plankHp = s.planks > 0 ? plankHp : 0;
       return { plankBroken: true, doorBroken: false };
     }
     return { plankBroken: false, doorBroken: false };
