@@ -881,6 +881,10 @@ export class MapScene extends Phaser.Scene {
     // GĐ2: clicks on the inventory panel are NOT drags / attacks.
     // GĐ4: a click while asleep wakes the player instead of dragging.
     this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
+      // fix1: đang tạm dừng thì tap màn hình không làm gì cả (không
+      // drag map, không đánh, không pinch) — chỉ nút trên bảng TẠM DỪNG
+      // (interactive riêng) mới được bấm.
+      if (this.paused) return;
       if (this.sleeping) {
         this.wakeUp('Đã dậy');
         return;
@@ -1132,20 +1136,35 @@ export class MapScene extends Phaser.Scene {
     }
     // Mobile (M0–M4): touch overlay — hiện trên thiết bị cảm ứng, hoặc
     // khi ép bật trong Cài đặt (MenuScene). Ẩn mặc định trên desktop.
-    this.touchSettings = loadTouchSettings();
-    this.touchControlsOn = shouldShowTouchControls(
-      this.touchSettings,
-      this.sys.game.device.input.touch || 'ontouchstart' in window,
-    );
+    // fix1: đọc lại cài đặt mỗi lần vào game (áp dụng live, xem
+    // refreshTouchSettings) + truyền khả năng cảm ứng thật cho overlay.
+    this.refreshTouchSettings();
     this.touchOverlay = new TouchOverlay(this, {
       vinput: this.vinput,
       settings: () => this.touchSettings,
+      hasTouch: () => this.hasTouchDevice(),
       getContext: () => this.getTouchContext(),
       toWorld: (sx, sy) => this.screenToUiPoint(sx, sy),
       worldScale: () => 1 / (this.cameras.main.zoom || 1),
     });
     this.touchOverlay.create();
     this.updateHud();
+  }
+
+  /** Thiết bị thật có cảm ứng không — dùng chung cho overlay +
+   *  touchControlsOn (không hard-code true: desktop ở chế độ auto
+   *  phải ẩn nút cảm ứng). */
+  private hasTouchDevice(): boolean {
+    return this.sys.game.device.input.touch || 'ontouchstart' in window;
+  }
+
+  /** Đọc lại cài đặt cảm ứng từ localStorage + tính lại touchControlsOn.
+   *  Gọi khi vào game (create) và mỗi lần refresh HUD (150ms) để cài đặt
+   *  đổi trong Cài đặt áp dụng LIVE, không cần tải lại trang: thanh gợi
+   *  ý ẩn/hiện, bảng stats gọn/rộng và overlay tự theo ngay. */
+  private refreshTouchSettings(): void {
+    this.touchSettings = loadTouchSettings();
+    this.touchControlsOn = shouldShowTouchControls(this.touchSettings, this.hasTouchDevice());
   }
 
   // --- setup ---------------------------------------------------------------
@@ -2092,22 +2111,30 @@ export class MapScene extends Phaser.Scene {
     if (this.keyJustDown('G')) this.tryDigPlot();
     if (this.keyJustDown('V')) this.tryDigWorms();
     // GĐ4: placement mode — Enter places the ghost tile, Esc cancels
+    // fix1: đọc cạnh ESC đúng 1 lần/frame vào biến cục bộ. VirtualInput
+    // .justPressed() TIÊU THỤ cạnh ngay lần đọc đầu (khác JustDown của
+    // bàn phím vật lý — đọc nhiều lần trong 1 frame vẫn true), nên đọc
+    // ESC 8 lần như trước làm nút II cảm ứng KHÔNG BAO GIỜ tạm dừng
+    // được: cạnh bị ăn ở lần kiểm tra đóng túi đầu tiên, lần kiểm tra
+    // tạm dừng cuối không còn thấy gì. Đọc 1 lần rồi dùng chung biến
+    // thì cảm ứng y hệt bàn phím (kể cả chuỗi đóng bảng -> tạm dừng).
+    const esc = this.keyJustDown('ESC');
     if (this.placing) {
       if (this.keyJustDown('ENTER')) this.tryPlaceBuild();
-      if (this.keyJustDown('ESC')) {
+      if (esc) {
         this.placing = null;
         this.showNotice('Đã hủy xây dựng');
       }
     }
-    if (this.keyJustDown('ESC') && this.invOpen) this.closeInventory();
-    if (this.keyJustDown('ESC') && this.craftOpen) this.closeCraft();
-    if (this.keyJustDown('ESC') && this.cookOpen) this.closeCook();
-    if (this.keyJustDown('ESC') && this.plotOpen) this.closePlot();
-    if (this.keyJustDown('ESC') && this.healthOpen) this.closeHealth();
-    if (this.keyJustDown('ESC') && this.skillsOpen) this.closeSkills();
+    if (esc && this.invOpen) this.closeInventory();
+    if (esc && this.craftOpen) this.closeCraft();
+    if (esc && this.cookOpen) this.closeCook();
+    if (esc && this.plotOpen) this.closePlot();
+    if (esc && this.healthOpen) this.closeHealth();
+    if (esc && this.skillsOpen) this.closeSkills();
     // GĐ10: Esc with nothing open pauses the game (Save & quit to menu)
     if (
-      this.keyJustDown('ESC') &&
+      esc &&
       !this.invOpen &&
       !this.craftOpen &&
       !this.cookOpen &&
@@ -2777,9 +2804,12 @@ export class MapScene extends Phaser.Scene {
       if (this.invOpen) this.closeInventory();
       else this.openInventory();
     }
-    if (this.keyJustDown('ESC') && this.invOpen) this.closeInventory();
+    // fix1: ESC đọc đúng 1 lần/frame (xem handleUseKeys) — đọc 2 lần
+    // thì cạnh của nút II cảm ứng bị ăn ở lần đầu, không tạm dừng được.
+    const esc = this.keyJustDown('ESC');
+    if (esc && this.invOpen) this.closeInventory();
     // GĐ10: Esc while driving (no panel open) pauses the game
-    if (this.keyJustDown('ESC') && !this.invOpen) this.togglePause();
+    if (esc && !this.invOpen) this.togglePause();
   }
 
   /** E on foot next to a car: get in (key / glovebox / hotwired only). */
@@ -3083,6 +3113,10 @@ export class MapScene extends Phaser.Scene {
    * GĐ6: pain weakens the swing (Zomboid). */
   private attack(): void {
     if (this.gameOver) return;
+    // fix1: tap chạm màn hình gọi attack() từ event handler (không qua
+    // update), nên phải chặn ở đây — nếu không, tap khi đang tạm dừng
+    // vẫn chém + gây ồn dù đồng hồ đã đứng yên.
+    if (this.paused) return;
     // GĐ4: attacking cancels a timed action (you stop to fight)
     if (this.timed) this.cancelTimed('Đã tấn công — công việc bị ngắt');
     if (this.attackCd > 0) return;
@@ -7789,6 +7823,9 @@ export class MapScene extends Phaser.Scene {
 
   // --- HUD ---------------------------------------------------------------
   private updateHud(): void {
+    // fix1: cài đặt cảm ứng áp dụng live (đổi trong Cài đặt rồi vào
+    // game là có hiệu lực; đổi giữa chừng cũng theo trong 150ms).
+    this.refreshTouchSettings();
     if (!this.hud || !this.map) return;
     const { lat, lon } = this.toLatLon(this.player.x, this.player.y);
     this.streetName = this.findStreet();

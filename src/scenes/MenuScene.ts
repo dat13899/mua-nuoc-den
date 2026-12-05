@@ -181,6 +181,10 @@ export class MenuScene extends Phaser.Scene {
     c.add(mkText(colX, y, 'Độ khó:', { fontSize: '16px', color: '#9ac8e0' }));
     y += 30;
     let dx = colX;
+    // fix1: đo chiều cao thật của nút độ khó — nút cao ~46px (chữ 16px
+    // + padding dọc 13px mỗi bên) mà trước đây y chỉ +30 nên dòng mô
+    // tả độ khó nằm CHỒNG lên đáy nút (~0px). Chừa thêm 10px.
+    let diffBtnH = 0;
     for (const id of DIFFICULTY_IDS) {
       const d = difficultyById(id);
       const sel = this.difficulty === id;
@@ -199,9 +203,10 @@ export class MenuScene extends Phaser.Scene {
         this.buildUi();
       });
       c.add(b);
+      diffBtnH = Math.max(diffBtnH, b.height);
       dx += 110;
     }
-    y += 30;
+    y += diffBtnH + 10;
     const desc = mkText(colX, y, difficultyById(this.difficulty).desc, { fontSize: '14px', color: '#dddddd' });
     if (W < 760) desc.setWordWrapWidth(W - 40);
     c.add(desc);

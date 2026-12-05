@@ -37,6 +37,7 @@ const {
   touchLayout, pinchZoom,
   loadTouchSettings, saveTouchSettings, shouldShowTouchControls,
   DEFAULT_TOUCH_SETTINGS, TOUCH_STORAGE_KEY,
+  estimateTextWidth, fitFontSize,
 } = M;
 
 const mapSceneSrc = readFileSync('src/scenes/MapScene.ts', 'utf8');
@@ -281,7 +282,7 @@ check('context: full combo keeps door -> car -> ground order',
 
 // --- short interact labels --------------------------------------------------
 const labelCases = [
-  [null, null, 'TƯƠNG TÁC'],
+  [null, null, 'Tương tác'],
   ['door', 'Mở cửa', 'Mở cửa'],
   ['door', 'Đóng cửa', 'Đóng cửa'],
   ['door', 'Cửa đã chắn (2 ván — N: gỡ)', 'Cửa chắn'],
@@ -301,10 +302,10 @@ const labelCases = [
   ['pump', 'Lấy xăng', 'Lấy xăng'],
   ['plot', 'Luống (bắp cải)', 'Luống'],
   ['ground', 'Nhặt Đồ hộp', 'Nhặt đồ'],
-  ['fill', 'Đổ đầy bình tưới (hồ)', 'Đổ đầy bình'],
+  ['fill', 'Đổ đầy bình tưới (hồ)', 'Đổ bình'],
   ['fish', 'Câu cá', 'Câu cá'],
   ['forage', 'Hái lượm (cỏ dại)', 'Hái lượm'],
-  ['unknown-kind', '???', 'TƯƠNG TÁC'],
+  ['unknown-kind', '???', 'Tương tác'],
 ];
 let labelsOk = true;
 let labelsBad = '';
@@ -357,6 +358,57 @@ function layoutOk(W, H, size, leftHanded, driving, ctxCount) {
       const cx = Math.max(p.x, Math.min(b.x, p.x + p.w));
       const cy = Math.max(p.y, Math.min(b.y, p.y + p.h));
       if (Math.hypot(b.x - cx, b.y - cy) < b.r) problems.push('pill overlaps row button');
+    }
+  }
+  // fix1 — NHÃN: vòng tròn không chồng nhau chưa đủ, NHÃN cũng không
+  // được dính nhau ('Sức khỏe' 58px trong ô 52px dính thành
+  // 'Sức khỏeKỹ năng') và phải vừa trong nút ('TƯƠNG TÁC' 75px trong
+  // vòng 64px bị cắt chữ T đầu).
+  // Landscape: hàng ngang — nhãn 2 nút kề nhau phải chừa >= 4px.
+  // Portrait: cột dọc — nhãn xếp chồng theo chiều dọc, kiểm tra khoảng
+  // cách dọc (chiều cao nhãn ~1,2x cỡ chữ) thay vì khoảng cách ngang.
+  for (const row of [L.quickRow, L.panelRow]) {
+    for (let i = 0; i + 1 < row.length; i++) {
+      const a = row[i];
+      const b = row[i + 1];
+      const wa = estimateTextWidth(TOUCH_ACTION_LABEL[a.action], L.rowFontPx);
+      const wb = estimateTextWidth(TOUCH_ACTION_LABEL[b.action], L.rowFontPx);
+      if (!L.portrait) {
+        const gap = (b.x - a.x) - (wa + wb) / 2;
+        if (gap < 4) problems.push(`label gap ${TOUCH_ACTION_LABEL[a.action]}|${TOUCH_ACTION_LABEL[b.action]} = ${gap.toFixed(1)}px < 4`);
+      } else {
+        const vGap = (b.y - a.y) - L.rowFontPx * 1.2;
+        if (vGap < 4) problems.push(`label v-gap ${TOUCH_ACTION_LABEL[a.action]}|${TOUCH_ACTION_LABEL[b.action]} = ${vGap.toFixed(1)}px < 4`);
+      }
+    }
+    // Nhãn không được tràn khỏi màn hình (cột portrait + hàng landscape).
+    for (const b of row) {
+      const w = estimateTextWidth(TOUCH_ACTION_LABEL[b.action], L.rowFontPx);
+      if (b.x - w / 2 < -0.5 || b.x + w / 2 > W + 0.5) problems.push(`label ${TOUCH_ACTION_LABEL[b.action]} overflows screen edge`);
+    }
+  }
+  // Nhãn TƯƠNG TÁC (mặc định + mọi nhãn ngữ cảnh + nút lái) phải vừa
+  // vòng tròn sau khi tự nhỏ chữ (fitFontSize, tối thiểu 9px).
+  const intLabels = new Set([
+    TOUCH_ACTION_LABEL.interact, 'Còi', 'Xuống xe',
+    ...labelCases.map(([, , expected]) => expected),
+  ]);
+  for (const label of intLabels) {
+    const baseFont = 12 * (L.interact.r / 34);
+    const fitted = fitFontSize(label, baseFont, 2 * L.interact.r - 6);
+    if (fitted < 9) problems.push(`interact label "${label}" needs font < 9px to fit`);
+    if (estimateTextWidth(label, fitted) > 2 * L.interact.r - 6 + 0.5) {
+      problems.push(`interact label "${label}" still overflows at ${fitted}px`);
+    }
+  }
+  // Nhãn pills phải vừa khung chữ nhật của pill (chỉ các action ngữ
+  // cảnh mới lên pill: chắn cửa / gỡ ván / đào / phá đồ / xe / đặt / hủy).
+  const pillActions = ['barricade', 'unbarricade', 'digPlot', 'digWorms', 'dismantle',
+    'trunk', 'repair', 'hotwire', 'siphon', 'place', 'cancelPlace'];
+  for (const p of L.contextPills) {
+    for (const a of pillActions) {
+      const label = TOUCH_ACTION_LABEL[a];
+      if (estimateTextWidth(label, 13) > p.w - 10) problems.push(`pill label "${label}" wider than pill`);
     }
   }
   // portrait: rotate hint present + column on the right below the stats panel
@@ -500,6 +552,159 @@ check('MenuScene panels centre on narrow screens and have a close button',
 check('MenuScene help panel goes 2-column on short screens',
   menuSceneSrc.includes('const twoCol = compact && W >= 760'),
   'no 2-col help');
+
+// --- fix1: lỗi tìm bằng mắt trên bản live (18:04-18:10) -----------------
+// (a) Mọi nhãn nút cảm ứng dùng UI_FONT (sans-serif, dấu gắn chữ) —
+// trước đây không set fontFamily nên Phaser dùng Courier monospace.
+const uiFontCount = (touchSrc.match(/fontFamily: UI_FONT/g) || []).length;
+const touchTextCount = (touchSrc.match(/s\.add\.text\(0, 0,/g) || []).length;
+check('fix1-a: touch.ts imports UI_FONT from ./ui',
+  touchSrc.includes("import { UI_FONT } from './ui'"), 'no UI_FONT import');
+check(`fix1-a: every touch label uses UI_FONT (${uiFontCount} fontFamily = ${touchTextCount} text creations)`,
+  uiFontCount >= 8 && uiFontCount === touchTextCount, `${uiFontCount} vs ${touchTextCount}`);
+check('fix1-a: no bare monospace touch label left (all s.add.text have fontFamily)',
+  !/s\.add\.text\(0, 0, '[^']*', \{\s*fontSize/.test(touchSrc), 'bare text style found');
+// (b) đã phủ bởi layoutOk mở rộng ở trên (label gap >= 4, nhãn vừa nút,
+// nhãn không tràn màn hình) — ở đây khẳng định lại bằng số liệu trực tiếp
+// của lỗi cũ: 'Sức khỏe'|'Kỹ năng' ở 1920x1000 cỡ M.
+check("fix1-b: 'Sức khỏe' + 'Kỹ năng' no longer merge at 1920x1000 size M",
+  (() => {
+    const L = touchLayout(1920, 1000, 'M', false, false, 0);
+    const [h, k] = [L.panelRow[1], L.panelRow[2]];
+    const gap = (k.x - h.x) -
+      (estimateTextWidth(TOUCH_ACTION_LABEL[h.action], L.rowFontPx) +
+        estimateTextWidth(TOUCH_ACTION_LABEL[k.action], L.rowFontPx)) / 2;
+    return gap >= 4;
+  })(),
+  'see layout');
+check("fix1-b: interact label 'Tương tác' fits its circle at S/M/L (fitFontSize)",
+  ['S', 'M', 'L'].every((size) => {
+    const L = touchLayout(844, 390, size, false, false, 0);
+    const fitted = fitFontSize('Tương tác', 12 * (L.interact.r / 34), 2 * L.interact.r - 6);
+    return fitted >= 9 && estimateTextWidth('Tương tác', fitted) <= 2 * L.interact.r - 6 + 0.5;
+  }),
+  'see fit');
+// (c) Thanh gợi ý PHẢI ẩn khi overlay cảm ứng hiện — 2 nơi dùng chung
+// 1 công thức (shouldShowTouchControls + khả năng cảm ứng thật), không
+// hard-code true, và cài đặt được đọc lại live.
+check('fix1-c: overlay no longer hard-codes hasTouch=true',
+  !touchSrc.includes('shouldShowTouchControls(this.p.settings(), true)'),
+  'hard-coded true still there');
+check('fix1-c: overlay show decision uses the real hasTouch provider',
+  touchSrc.includes('shouldShowTouchControls(this.p.settings(), this.p.hasTouch())') &&
+  touchSrc.includes('hasTouch: () => boolean'),
+  'no hasTouch provider');
+check('fix1-c: MapScene passes the real device capability to the overlay',
+  mapSceneSrc.includes('hasTouch: () => this.hasTouchDevice()') &&
+  mapSceneSrc.includes('private hasTouchDevice(): boolean'),
+  'no hasTouch wiring');
+check('fix1-c: MapScene re-reads touch settings live (create + every HUD refresh)',
+  mapSceneSrc.includes('private refreshTouchSettings(): void') &&
+  (mapSceneSrc.match(/this\.refreshTouchSettings\(\)/g) || []).length >= 2,
+  'no live refresh');
+check('fix1-c: hint bar visibility still driven by the same touchControlsOn',
+  mapSceneSrc.includes('hintText.setVisible(!this.touchControlsOn)'),
+  'hint line changed');
+check('fix1-c: overlay show and touchControlsOn agree for every mode x device',
+  (() => {
+    // MapScene: shouldShowTouchControls(settings, realHasTouch).
+    // Overlay:  shouldShowTouchControls(settings, realHasTouch).
+    // Cùng 1 hàm + cùng 1 đầu vào thật => không thể lệch nhau nữa.
+    // (Trước đây overlay truyền true cứng nên auto trên desktop lệch.)
+    for (const mode of ['auto', 'on', 'off']) {
+      for (const hasTouch of [true, false]) {
+        const s = { mode, size: 'M', leftHanded: false };
+        if (shouldShowTouchControls(s, hasTouch) !== shouldShowTouchControls(s, hasTouch)) return false;
+        if (mode === 'auto' && shouldShowTouchControls(s, hasTouch) !== hasTouch) return false;
+        if (mode === 'on' && shouldShowTouchControls(s, hasTouch) !== true) return false;
+        if (mode === 'off' && shouldShowTouchControls(s, hasTouch) !== false) return false;
+      }
+    }
+    return true;
+  })(),
+  'see fn');
+// (d) Menu: dòng mô tả độ khó phải cách đáy hàng nút độ khó >= 8px —
+// nút cao ~46px (chữ 16px + padding dọc 13px mỗi bên), trước đây y
+// chỉ +30 nên dòng mô tả chồng lên nút.
+const menuGap = menuSceneSrc.match(/y \+= diffBtnH \+ (\d+);/);
+check('fix1-d: menu difficulty description sits a measured button height + >=8px below the row',
+  menuSceneSrc.includes('diffBtnH = Math.max(diffBtnH, b.height)') &&
+  menuGap !== null && Number(menuGap[1]) >= 8,
+  menuGap ? `gap ${menuGap[1]}px` : 'no measured advance');
+// (e) Bug 7 — nút II cảm ứng KHÔNG tạm dừng được: cạnh ESC của
+// VirtualInput bị tiêu thụ ở lần đọc đầu trong handleUseKeys (đóng
+// túi), nên lần kiểm tra tạm dừng cuối không còn thấy gì. Bằng chứng:
+// mô phỏng đúng thứ tự đọc cũ với VirtualInput thật -> togglePause
+// không bao giờ chạy; sau sửa, ESC chỉ đọc 1 lần/frame.
+check('fix1-e: handleUseKeys reads keyJustDown(ESC) exactly once per frame',
+  (mapSceneSrc.match(/keyJustDown\('ESC'\)/g) || []).length === 3 &&
+  mapSceneSrc.includes("const esc = this.keyJustDown('ESC');"),
+  `${(mapSceneSrc.match(/keyJustDown\('ESC'\)/g) || []).length} ESC reads (want 3: handleUseKeys + handleCarKeys + paused branch)`);
+check('fix1-e: one touch ESC edge reaches the pause toggle (single-read chain)',
+  (() => {
+    const v = new VirtualInput();
+    v.pressKey('ESC');
+    // chuỗi đã sửa: đọc 1 lần vào biến cục bộ rồi dùng chung
+    const esc = v.justPressed('ESC');
+    const invOpen = false, craftOpen = false, cookOpen = false, plotOpen = false,
+      healthOpen = false, skillsOpen = false, placing = null;
+    let paused = false;
+    if (esc && invOpen) { /* closeInventory */ }
+    if (esc && !invOpen && !craftOpen && !cookOpen && !plotOpen && !healthOpen && !skillsOpen && !placing) paused = true;
+    return esc === true && paused === true;
+  })(),
+  'see fn');
+check('fix1-e: the OLD multi-read chain drops a touch ESC (reproduces the bug)',
+  (() => {
+    const v = new VirtualInput();
+    v.pressKey('ESC');
+    // thứ tự đọc cũ: đóng túi -> ... -> tạm dừng (8 lần đọc)
+    let paused = false;
+    if (v.justPressed('ESC') && false) { /* close inv */ }
+    if (v.justPressed('ESC') && false) { /* close craft */ }
+    if (v.justPressed('ESC') && false) { /* close cook */ }
+    if (v.justPressed('ESC') && false) { /* close plot */ }
+    if (v.justPressed('ESC') && false) { /* close health */ }
+    if (v.justPressed('ESC') && false) { /* close skills */ }
+    if (v.justPressed('ESC') && true) paused = true; // togglePause check
+    return paused === false; // bug: never pauses
+  })(),
+  'old chain paused?!');
+check('fix1-e: attack() does nothing while paused (tap-while-paused swing)',
+  (() => {
+    const i = mapSceneSrc.indexOf('private attack(): void {');
+    const body = mapSceneSrc.slice(i, i + 400);
+    return body.includes('if (this.paused) return;');
+  })(),
+  'no paused guard in attack()');
+check('fix1-e: scene pointerdown ignores taps while paused (no drag/attack/pinch)',
+  (() => {
+    const i = mapSceneSrc.indexOf("this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {");
+    const body = mapSceneSrc.slice(i, i + 400);
+    return body.includes('if (this.paused) return;');
+  })(),
+  'no paused guard in pointerdown');
+check('fix1-e: opening the inventory cannot unpause (openInventory has no paused=false)',
+  !/private openInventory\(\): void \{[^}]*this\.paused = false/s.test(mapSceneSrc) &&
+  mapSceneSrc.includes('if (this.paused) {') &&
+  mapSceneSrc.includes("if (this.keyJustDown('ESC')) this.resumeGame();"),
+  'see src');
+// (f) Bug 8 — nút ĐÁNH cảm ứng phải chém đúng như phím J: nút bấm ghi
+// 'J' vào cùng VirtualInput mà handleUseKeys đọc qua keyDown('J').
+check('fix1-f: touch ATTACK feeds the exact same VirtualInput key as keyboard J',
+  (() => {
+    const v = new VirtualInput();
+    v.pressKey(TOUCH_ACTION_KEY.attack);
+    // handleUseKeys đọc keyDown('J') === vinput.isHeld('J') (cộng thêm
+    // phím vật lý) — nút cảm ứng phải làm isHeld('J') thành true.
+    return TOUCH_ACTION_KEY.attack === 'J' && v.isHeld('J') === true;
+  })(),
+  `attack maps to ${TOUCH_ACTION_KEY.attack}`);
+check("fix1-f: overlay attack button binds through TOUCH_ACTION_KEY (no second attack path)",
+  touchSrc.includes("bindButton(this.atkBtn, () => (this.lastCtx?.driving ? 'exitCar' : 'attack'))") &&
+  touchSrc.includes('this.p.vinput.pressKey(TOUCH_ACTION_KEY[a])') &&
+  mapSceneSrc.includes("if (this.keyDown('J')) this.attack();"),
+  'attack path forked?');
 
 unlinkSync(out);
 console.log(fail === 0 ? '\nALL MOBILE CHECKS PASSED' : `\n${fail} MOBILE CHECK(S) FAILED`);

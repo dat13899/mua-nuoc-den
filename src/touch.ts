@@ -5,6 +5,7 @@
 // pinch) đều export để scripts/check_mobile.mjs kiểm chứng được mà không
 // cần Phaser runtime (file này chỉ `import type Phaser`).
 import type Phaser from 'phaser';
+import { UI_FONT } from './ui';
 
 // ---------------------------------------------------------------------------
 // Cài đặt cảm ứng (localStorage)
@@ -206,10 +207,13 @@ export const TOUCH_ACTION_KEY: Record<TouchActionId, string> = {
   cancelPlace: 'ESC',
 };
 
-/** Nhãn ngắn hiện trên nút (tiếng Việt, tối đa ~8 ký tự để vừa nút tròn). */
+/** Nhãn ngắn hiện trên nút (tiếng Việt, tối đa ~8 ký tự để vừa nút tròn).
+ *  Nhãn mặc định của TƯƠNG TÁC là 'Tương tác' (chữ thường) thay vì
+ *  'TƯƠNG TÁC' viết hoa — viết hoa rộng hơn ~15% nên tràn khỏi vòng tròn
+ *  (74px trong vòng 64px, chữ T đầu bị cắt nửa). */
 export const TOUCH_ACTION_LABEL: Record<TouchActionId, string> = {
   attack: 'ĐÁNH',
-  interact: 'TƯƠNG TÁC',
+  interact: 'Tương tác',
   run: 'CHẠY',
   eat: 'Ăn',
   drink: 'Uống',
@@ -321,9 +325,11 @@ export function contextButtons(ctx: TouchContext): TouchActionId[] {
   return out;
 }
 
-/** Nhãn ngắn cho nút TƯƠNG TÁC theo prompt tương tác hiện tại của game. */
+/** Nhãn ngắn cho nút TƯƠNG TÁC theo prompt tương tác hiện tại của game.
+ *  Mọi nhãn phải vừa vòng tròn nút (xem fitFontSize) — nhãn dài nhất
+ *  'Đổ đầy bình' (79px ở 12px) đã rút thành 'Đổ bình'. */
 export function shortInteractLabel(kind: string | null, label: string | null): string {
-  if (!kind) return 'TƯƠNG TÁC';
+  if (!kind) return 'Tương tác';
   switch (kind) {
     case 'door': {
       if (label && label.includes('Đóng cửa')) return 'Đóng cửa';
@@ -347,10 +353,10 @@ export function shortInteractLabel(kind: string | null, label: string | null): s
     case 'pump': return 'Lấy xăng';
     case 'plot': return 'Luống';
     case 'ground': return 'Nhặt đồ';
-    case 'fill': return 'Đổ đầy bình';
+    case 'fill': return 'Đổ bình';
     case 'fish': return 'Câu cá';
     case 'forage': return 'Hái lượm';
-    default: return 'TƯƠNG TÁC';
+    default: return 'Tương tác';
   }
 }
 
@@ -375,6 +381,10 @@ export interface TouchLayout {
   quickRow: { action: TouchActionId; x: number; y: number; r: number }[];
   /** Hàng nút panel: Túi/Sức khỏe/Kỹ năng/Chế tạo/Tạm dừng. */
   panelRow: { action: TouchActionId; x: number; y: number; r: number }[];
+  /** Cỡ chữ (px màn hình) cho nhãn 2 hàng nút — overlay nhân thêm 1/zoom
+   *  (worldScale) khi vẽ, nên đây là cỡ chữ HIỂN THỊ, không phải cỡ font
+   *  Phaser. Cả 2 hàng dùng chung 1 cỡ (lấy theo hàng dài nhãn nhất). */
+  rowFontPx: number;
   /** Nút ngữ cảnh (pills) — xếp hàng, wrap tối đa 2 hàng. */
   contextPills: PillPos[];
   /** Gợi ý xoay máy (chỉ portrait): vị trí chữ. */
@@ -401,6 +411,30 @@ function sizeScale(size: TouchSize): number {
   return size === 'S' ? 0.85 : size === 'L' ? 1.15 : 1;
 }
 
+/** Ước lượng chiều rộng chữ (px màn hình) — để kiểm tra nhãn có vừa
+ *  nút không mà không cần đo thật trên canvas. Hệ số bảo thủ (chữ hoa
+ *  0,74em, chữ thường/chữ số 0,58em, khoảng trắng 0,30em); đã đối chiếu
+ *  với lỗi thật: 'Sức khỏe' ở 12px ước lượng 58,1px (nhãn dính nhau
+ *  khi ô chỉ 52px), 'TƯƠNG TÁC' 74,6px trong vòng tròn 64px. */
+export function estimateTextWidth(text: string, fontPx: number): number {
+  let em = 0;
+  for (const ch of text) {
+    em += ch === ' ' ? 0.30 : /[A-ZÀ-ỸĐ]/.test(ch) ? 0.74 : 0.58;
+  }
+  return em * fontPx;
+}
+
+/** Thu nhỏ cỡ chữ cho tới khi nhãn vừa maxWidth (không nhỏ hơn minFontPx).
+ *  Trả về cỡ chữ dùng được (px màn hình). Dùng cho nhãn nút tròn — nhãn
+ *  dài ('Uống nước', 'Tương tác') tự nhỏ chữ thay vì tràn khỏi vòng. */
+export function fitFontSize(
+  text: string, baseFontPx: number, maxWidthPx: number, minFontPx = 9,
+): number {
+  let px = baseFontPx;
+  while (px > minFontPx && estimateTextWidth(text, px) > maxWidthPx) px -= 0.5;
+  return px;
+}
+
 /** Tính layout nút cảm ứng cho 1 khung hình. Toàn bộ tọa độ là px màn hình
  *  (gốc trên-trái); overlay sẽ đổi sang tọa độ world qua camera transform. */
 export function touchLayout(
@@ -413,7 +447,10 @@ export function touchLayout(
   const joyR = 52 * s;
   const runR = 26 * s;
   const atkR = 38 * s;
-  const intR = 32 * s;
+  // Nút TƯƠNG TÁC: r 34 (đường kính 68) thay vì 32 — nhãn 'Tương tác'
+  // ở 12px rộng ~67px, vòng 64px cũ cắt chữ T đầu; vòng mới + fitFontSize
+  // (tự nhỏ chữ tới 9px) chứa được mọi nhãn ngữ cảnh.
+  const intR = 34 * s;
   const smallR = 24 * s;
   const btnR = 20 * s;
   const pillH = 38 * s;
@@ -445,6 +482,15 @@ export function touchLayout(
   const panelRow: TouchLayout['panelRow'] = [];
   const contextPills: PillPos[] = [];
   let rotateHint: { x: number; y: number } | null = null;
+  // Cỡ chữ chung cho cả 2 hàng nút (px màn hình). Ô của mỗi nút rộng ít
+  // nhất bằng đường kính nút, và ít nhất bằng chiều rộng nhãn + 8px —
+  // nhãn 2 nút kề nhau không bao giờ dính (lỗi cũ: 'Sức khỏe' 58px
+  // trong ô 52px nên dính thành 'Sức khỏeKỹ năng').
+  let rowFontPx = 12 * (btnR / 20);
+  const cellsFor = (actions: TouchActionId[], fontPx: number): number[] =>
+    actions.map((a) => Math.max(2 * btnR, estimateTextWidth(TOUCH_ACTION_LABEL[a], fontPx) + 8));
+  const rowTotal = (actions: TouchActionId[], fontPx: number, gap: number): number =>
+    cellsFor(actions, fontPx).reduce((sum, c) => sum + c, 0) + (actions.length - 1) * gap;
 
   if (!portrait) {
     // --- Landscape: 2 hàng nút xếp chồng ở đáy-giữa, pills phía trên. ---
@@ -456,18 +502,23 @@ export function touchLayout(
     const cx = (lo + hi) / 2;
     const availW = Math.max(0, hi - lo - 16);
 
+    // Hẹp quá thì thu chữ trước (tối thiểu 10px) rồi mới thu khoảng cách.
+    while (
+      rowFontPx > 10 &&
+      (rowTotal(QUICK_ACTIONS, rowFontPx, 12) > availW ||
+        rowTotal(PANEL_ACTIONS, rowFontPx, 12) > availW)
+    ) {
+      rowFontPx -= 0.5;
+    }
     const layRow = (actions: TouchActionId[], y: number, target: TouchLayout['quickRow']) => {
-      const gap = 12;
-      let total = actions.length * 2 * btnR + (actions.length - 1) * gap;
-      let g = gap;
-      if (total > availW) {
-        g = Math.max(4, (availW - actions.length * 2 * btnR) / (actions.length - 1));
-        total = actions.length * 2 * btnR + (actions.length - 1) * g;
-      }
-      let x = cx - total / 2 + btnR;
-      for (const a of actions) {
-        target.push({ action: a, x, y, r: btnR });
-        x += 2 * btnR + g;
+      const cells = cellsFor(actions, rowFontPx);
+      const sum = cells.reduce((s, c) => s + c, 0);
+      const gap = Math.min(12, Math.max(4, (availW - sum) / Math.max(1, actions.length - 1)));
+      const total = sum + (actions.length - 1) * gap;
+      let x = cx - total / 2;
+      for (let i = 0; i < actions.length; i++) {
+        target.push({ action: actions[i], x: x + cells[i] / 2, y, r: btnR });
+        x += cells[i] + gap;
       }
     };
     const quickY = H - m - btnR;
@@ -537,7 +588,7 @@ export function touchLayout(
 
   return {
     portrait, joystick, run, attack, interact, headlights, refuel,
-    quickRow, panelRow, contextPills, rotateHint, statsBottom,
+    quickRow, panelRow, contextPills, rotateHint, statsBottom, rowFontPx,
   };
 }
 
@@ -559,6 +610,12 @@ export interface TouchOverlayProviders {
   vinput: VirtualInput;
   settings: () => TouchSettings;
   getContext: () => TouchContext;
+  /** Thiết bị thật có cảm ứng không — PHẢI là khả năng thật của máy,
+   *  không được hard-code true: desktop ở chế độ auto phải ẨN nút cảm
+   *  ứng (lỗi cũ: overlay hard-code true nên hiện nút trên desktop auto,
+   *  trong khi MapScene tính touchControlsOn=false nên thanh gợi ý vẫn
+   *  hiện — 2 lớp đè nhau). */
+  hasTouch: () => boolean;
   /** Đổi tọa độ màn hình -> tọa độ world của UI scrollFactor(0)
    *  (camera zoom biến đổi quanh tâm viewport — xem MapScene.screenToUiPoint). */
   toWorld: (sx: number, sy: number) => { x: number; y: number };
@@ -608,31 +665,34 @@ export class TouchOverlay {
       return o;
     };
 
+    // Mọi nhãn nút dùng UI_FONT (sans-serif, dấu tiếng Việt gắn chữ) —
+    // mặc định Phaser là Courier monospace, dấu tách khỏi chữ.
     this.joyBase = mk(s.add.circle(0, 0, 52, 0x1a1f1a, 0.45).setStrokeStyle(2, 0x8a8f8a, 0.8));
     this.joyKnob = mk(s.add.circle(0, 0, 22, 0x9aa89a, 0.65));
     this.runBtn = mk(s.add.circle(0, 0, 26, 0x2a332a, 0.6).setStrokeStyle(2, 0x8a8f8a, 0.8));
-    this.runLabel = mk(s.add.text(0, 0, 'CHẠY', { fontSize: '13px', color: '#e8e8e8' }).setOrigin(0.5));
+    this.runLabel = mk(s.add.text(0, 0, 'CHẠY', { fontFamily: UI_FONT, fontSize: '13px', color: '#e8e8e8' }).setOrigin(0.5));
     this.atkBtn = mk(s.add.circle(0, 0, 38, 0x5a1f1f, 0.65).setStrokeStyle(2, 0xd8a0a0, 0.9));
-    this.atkLabel = mk(s.add.text(0, 0, 'ĐÁNH', { fontSize: '15px', color: '#ffd8d8' }).setOrigin(0.5));
+    this.atkLabel = mk(s.add.text(0, 0, 'ĐÁNH', { fontFamily: UI_FONT, fontSize: '15px', color: '#ffd8d8' }).setOrigin(0.5));
     this.intBtn = mk(s.add.circle(0, 0, 32, 0x1f3a5a, 0.65).setStrokeStyle(2, 0xa0c8d8, 0.9));
-    this.intLabel = mk(s.add.text(0, 0, 'TƯƠNG TÁC', { fontSize: '12px', color: '#d8ecff' }).setOrigin(0.5));
+    this.intLabel = mk(s.add.text(0, 0, 'Tương tác', { fontFamily: UI_FONT, fontSize: '12px', color: '#d8ecff' }).setOrigin(0.5));
     this.lightBtn = mk(s.add.circle(0, 0, 24, 0x2a332a, 0.6).setStrokeStyle(2, 0x8a8f8a, 0.8));
-    this.lightLabel = mk(s.add.text(0, 0, 'Đèn', { fontSize: '12px', color: '#e8e8e8' }).setOrigin(0.5));
+    this.lightLabel = mk(s.add.text(0, 0, 'Đèn', { fontFamily: UI_FONT, fontSize: '12px', color: '#e8e8e8' }).setOrigin(0.5));
     this.fuelBtn = mk(s.add.circle(0, 0, 24, 0x2a332a, 0.6).setStrokeStyle(2, 0x8a8f8a, 0.8));
-    this.fuelLabel = mk(s.add.text(0, 0, 'Đổ xăng', { fontSize: '11px', color: '#e8e8e8' }).setOrigin(0.5));
+    this.fuelLabel = mk(s.add.text(0, 0, 'Đổ xăng', { fontFamily: UI_FONT, fontSize: '11px', color: '#e8e8e8' }).setOrigin(0.5));
 
     for (let i = 0; i < 9; i++) {
       const bg = mk(s.add.circle(0, 0, 20, 0x2a332a, 0.6).setStrokeStyle(1.5, 0x8a8f8a, 0.8));
-      const label = mk(s.add.text(0, 0, '', { fontSize: '12px', color: '#e8e8e8' }).setOrigin(0.5));
+      const label = mk(s.add.text(0, 0, '', { fontFamily: UI_FONT, fontSize: '12px', color: '#e8e8e8' }).setOrigin(0.5));
       this.rowBtns.push({ bg, label, action: 'eat' });
     }
     for (let i = 0; i < MAX_CONTEXT_PILLS; i++) {
       const bg = mk(s.add.rectangle(0, 0, 108, 38, 0x3a2f1a, 0.75).setStrokeStyle(1.5, 0xd8c090, 0.9));
-      const label = mk(s.add.text(0, 0, '', { fontSize: '13px', color: '#ffe8b8' }).setOrigin(0.5));
+      const label = mk(s.add.text(0, 0, '', { fontFamily: UI_FONT, fontSize: '13px', color: '#ffe8b8' }).setOrigin(0.5));
       this.pillBgs.push(bg);
       this.pillLabels.push(label);
     }
     this.rotateText = mk(s.add.text(0, 0, 'Xoay ngang điện thoại để chơi', {
+      fontFamily: UI_FONT,
       fontSize: '14px', color: '#ffe8b8', backgroundColor: 'rgba(8,10,8,0.85)',
       padding: { x: 10, y: 6 },
     }).setOrigin(0.5, 0));
@@ -749,7 +809,10 @@ export class TouchOverlay {
     if (!c) return;
     const ctx = this.p.getContext();
     this.lastCtx = ctx;
-    const show = shouldShowTouchControls(this.p.settings(), true)
+    // Quyết định hiện/ẩn dùng ĐÚNG 1 công thức với touchControlsOn của
+    // MapScene (shouldShowTouchControls + khả năng cảm ứng thật) — 2 nơi
+    // không được tự tính khác nhau nữa (lỗi cũ: overlay hard-code true).
+    const show = shouldShowTouchControls(this.p.settings(), this.p.hasTouch())
       && !ctx.paused && !ctx.gameOver && !ctx.sleeping;
     if (show !== this.visible) this.setVisible(show);
     if (!show) return;
@@ -809,16 +872,18 @@ export class TouchOverlay {
     }
     // Nút CHẠY: sáng lên khi toggle đang bật.
     setCircle(this.runBtn, L.run, this.p.vinput.runToggle ? 0x4a6a2a : 0x2a332a);
-    setText(this.runLabel, L.run.x, L.run.y, 13 * (L.run.r / 26), 'CHẠY');
-    // Cụm phải: lái xe đổi nhãn/đổi nút nhỏ.
+    setText(this.runLabel, L.run.x, L.run.y,
+      fitFontSize('CHẠY', 13 * (L.run.r / 26), 2 * L.run.r - 6), 'CHẠY');
+    // Cụm phải: lái xe đổi nhãn/đổi nút nhỏ. Nhãn TƯƠNG TÁC tự nhỏ chữ
+    // cho vừa vòng tròn (xem fitFontSize) thay vì tràn ra ngoài.
+    const atkStr = ctx.driving ? 'Xuống xe' : 'ĐÁNH';
     setCircle(this.atkBtn, L.attack, ctx.driving ? 0x2a332a : 0x5a1f1f);
-    setText(this.atkLabel, L.attack.x, L.attack.y, 15 * (L.attack.r / 38), ctx.driving ? 'Xuống xe' : 'ĐÁNH');
+    setText(this.atkLabel, L.attack.x, L.attack.y,
+      fitFontSize(atkStr, 15 * (L.attack.r / 38), 2 * L.attack.r - 6), atkStr);
+    const intStr = ctx.driving ? 'Còi' : shortInteractLabel(ctx.interactKind, ctx.interactLabel);
     setCircle(this.intBtn, L.interact, ctx.driving ? 0x5a4a1f : 0x1f3a5a);
-    setText(
-      this.intLabel, L.interact.x, L.interact.y,
-      12 * (L.interact.r / 32),
-      ctx.driving ? 'Còi' : shortInteractLabel(ctx.interactKind, ctx.interactLabel),
-    );
+    setText(this.intLabel, L.interact.x, L.interact.y,
+      fitFontSize(intStr, 12 * (L.interact.r / 34), 2 * L.interact.r - 6), intStr);
     // Nút nhỏ khi lái: đèn pha + đổ xăng (ẩn khi đi bộ).
     const showDrive = ctx.driving && L.headlights && L.refuel;
     this.lightBtn?.setVisible(!!showDrive);
@@ -827,12 +892,15 @@ export class TouchOverlay {
     this.fuelLabel?.setVisible(!!showDrive);
     if (showDrive && L.headlights && L.refuel) {
       setCircle(this.lightBtn, L.headlights, 0x2a332a);
-      setText(this.lightLabel, L.headlights.x, L.headlights.y, 12, 'Đèn');
+      setText(this.lightLabel, L.headlights.x, L.headlights.y,
+        fitFontSize('Đèn', 12, 2 * L.headlights.r - 6), 'Đèn');
       setCircle(this.fuelBtn, L.refuel, 0x2a332a);
-      setText(this.fuelLabel, L.refuel.x, L.refuel.y, 11, 'Đổ xăng');
+      setText(this.fuelLabel, L.refuel.x, L.refuel.y,
+        fitFontSize('Đổ xăng', 11, 2 * L.refuel.r - 6), 'Đổ xăng');
     }
 
     // Hàng nút nhanh + panel: gán action theo layout rồi đặt vị trí.
+    // Cỡ chữ lấy từ layout (rowFontPx — đã tính theo nhãn dài nhất).
     const rows = [...L.quickRow, ...L.panelRow];
     for (let i = 0; i < this.rowBtns.length; i++) {
       const b = this.rowBtns[i];
@@ -849,7 +917,7 @@ export class TouchOverlay {
       b.bg.setPosition(w.x, w.y);
       b.bg.setRadius(def.r * ws);
       b.label.setPosition(w.x, w.y);
-      b.label.setFontSize(Math.max(10, Math.round(12 * (def.r / 20) * ws)));
+      b.label.setFontSize(Math.max(10, Math.round(L.rowFontPx * ws)));
       const label = TOUCH_ACTION_LABEL[def.action];
       if (b.label.text !== label) b.label.setText(label);
       // Lén: sáng lên khi đang lén.
@@ -873,8 +941,9 @@ export class TouchOverlay {
       bg.setPosition(w.x, w.y);
       bg.setSize(def.w * ws, def.h * ws);
       label.setPosition(w.x, w.y);
-      label.setFontSize(Math.max(10, Math.round(13 * (def.h / 38) * ws)));
       const text = TOUCH_ACTION_LABEL[action];
+      // Nhãn pill tự nhỏ chữ cho vừa khung (khung hẹp nhất ở cỡ S).
+      label.setFontSize(Math.max(10, Math.round(fitFontSize(text, 13 * (def.h / 38), def.w - 10) * ws)));
       if (label.text !== text) label.setText(text);
       // Tap pill được MapScene xử lý qua hitPillAction() (xem create()).
     }
