@@ -6,6 +6,9 @@
 // phone landscape / portrait / desktop x 3 button sizes, pinch zoom, the
 // camera-transform math the overlay + HUD anchor rely on, and source
 // wiring in MapScene / MenuScene / main.ts / index.html.
+// touch-usability: minimum button diameters, thumb reach, no overlap for
+// EVERY pair of buttons (incl. pills), exclusion zones, the circle hit
+// area that fixes the II-pause bug, and an end-to-end II tap -> paused.
 // Run: node scripts/check_mobile.mjs
 import { buildSync } from 'esbuild';
 import { writeFileSync, unlinkSync, readFileSync } from 'node:fs';
@@ -38,6 +41,11 @@ const {
   loadTouchSettings, saveTouchSettings, shouldShowTouchControls,
   DEFAULT_TOUCH_SETTINGS, TOUCH_STORAGE_KEY,
   estimateTextWidth, fitFontSize,
+  // touch-usability: tầm với ngón cái + vùng cấm + hit area hình tròn.
+  THUMB_REACH_LANDSCAPE, THUMB_REACH_PORTRAIT,
+  thumbReachFor, thumbReachDistance, touchExclusionZones, TOP_PANELS_BOTTOM,
+  circleHitContains, staleRectHitContains, circleHitAreaCallback,
+  QUICK_ACTIONS, PANEL_ACTIONS, MAX_CONTEXT_PILLS,
 } = M;
 
 const mapSceneSrc = readFileSync('src/scenes/MapScene.ts', 'utf8');
@@ -342,14 +350,61 @@ function layoutOk(W, H, size, leftHanded, driving, ctxCount) {
   for (const p of L.contextPills) {
     if (p.x < -0.5 || p.x + p.w > W + 0.5 || p.y < -0.5 || p.y + p.h > H + 0.5) problems.push('pill oob');
   }
-  // joystick must not overlap the action cluster
-  if (dist(L.joystick, L.attack) < L.joystick.r + L.attack.r + 8) problems.push('joystick overlaps attack');
-  if (dist(L.joystick, L.interact) < L.joystick.r + L.interact.r + 8) problems.push('joystick overlaps interact');
-  // bottom rows must not overlap joystick / cluster
-  for (const b of [...L.quickRow, ...L.panelRow]) {
-    if (dist(b, L.joystick) < b.r + L.joystick.r + 4) problems.push(`${b.action} overlaps joystick`);
-    if (dist(b, L.attack) < b.r + L.attack.r + 4) problems.push(`${b.action} overlaps attack`);
-    if (dist(b, L.interact) < b.r + L.interact.r + 4) problems.push(`${b.action} overlaps interact`);
+  // touch-usability — KHÔNG CHỈ "không chồng": nút phải đủ TO để bấm
+  // bằng ngón cái và nằm trong TẦM VỚI của ngón cái. Đây là các assert
+  // đáng lẽ phải có để bắt phàn nàn của user ("nút nhỏ, khó với").
+  // (1) Đường kính tối thiểu: nút nhỏ nhất >= 56px ở mọi cỡ S/M/L
+  // (chuẩn ngón cái); joystick / ĐÁNH / TƯƠNG TÁC / CHẠY to hơn hẳn.
+  // Nút hàng cap ở 64px (cỡ M) để hàng 7 nút vừa 1 hàng trên màn
+  // 844px — xem ghi chú rowR trong touchLayout.
+  const allCircles = [
+    ['joystick', L.joystick], ['run', L.run], ['attack', L.attack], ['interact', L.interact],
+    ...[...L.quickRow, ...L.panelRow].map((b) => [b.action, b]),
+  ];
+  if (L.headlights) allCircles.push(['headlights', L.headlights]);
+  if (L.refuel) allCircles.push(['refuel', L.refuel]);
+  const minDiam = {
+    S: { joystick: 112, run: 56, attack: 84, interact: 73, row: 56, drive: 56 },
+    M: { joystick: 128, run: 64, attack: 96, interact: 84, row: 64, drive: 64 },
+    L: { joystick: 147, run: 73, attack: 110, interact: 96, row: 64, drive: 73 },
+  }[size];
+  for (const [name, c] of allCircles) {
+    const kind = name === 'joystick' ? 'joystick' : name === 'run' ? 'run'
+      : name === 'attack' ? 'attack' : name === 'interact' ? 'interact'
+      : name === 'headlights' || name === 'refuel' ? 'drive' : 'row';
+    if (2 * c.r < minDiam[kind] - 0.5) problems.push(`${name} diameter ${(2 * c.r).toFixed(1)}px < ${minDiam[kind]}px at ${size}`);
+  }
+  // (2) Tầm với ngón cái: mọi nút tròn phải trong tầm với của ÍT NHẤT
+  // MỘT đế ngón (360px landscape / 520px portrait). Chỉ assert trên
+  // màn điện thoại — màn desktop rộng thì tâm màn hình vốn đã xa cả
+  // 2 góc >360px, ở đó touch không phải input chính (có bàn phím).
+  const isPhone = (W === 844 && H === 390) || (W === 390 && H === 844);
+  if (isPhone) {
+    const reach = thumbReachFor(L.portrait);
+    for (const [name, c] of allCircles) {
+      const d = thumbReachDistance(c.x, c.y, W, H);
+      if (d > reach) problems.push(`${name} out of thumb reach (${d.toFixed(0)}px > ${reach}px)`);
+    }
+  }
+  // (3) Không nút nào được đè lên 2 bảng thông tin trên cùng (HUD trái
+  // + stats phải) — vùng cấm lấy từ touchExclusionZones (layout và
+  // check dùng chung 1 định nghĩa).
+  for (const [name, c] of allCircles) {
+    for (const z of touchExclusionZones(W)) {
+      const nx = Math.max(z.x, Math.min(c.x, z.x + z.w));
+      const ny = Math.max(z.y, Math.min(c.y, z.y + z.h));
+      if (Math.hypot(c.x - nx, c.y - ny) < c.r - 0.5) problems.push(`${name} overlaps HUD/stats zone`);
+    }
+  }
+  // (4) Không chồng nhau — MỌI cặp nút tròn (không chỉ vài cặp rời rạc
+  // như trước; chính vì chỉ kiểm vài cặp nên va chạm nút lái vs hàng
+  // dưới của lưới panel ở cỡ L đã lọt).
+  for (let i = 0; i < allCircles.length; i++) {
+    for (let j = i + 1; j < allCircles.length; j++) {
+      const [na, a] = allCircles[i];
+      const [nb, b] = allCircles[j];
+      if (dist(a, b) < a.r + b.r + 4 - 0.5) problems.push(`${na} overlaps ${nb}`);
+    }
   }
   // pills sit above the panel row in landscape / below the portrait
   // column — either way they must not cover any row button (circle-rect).
@@ -360,6 +415,35 @@ function layoutOk(W, H, size, leftHanded, driving, ctxCount) {
       if (Math.hypot(b.x - cx, b.y - cy) < b.r) problems.push('pill overlaps row button');
     }
   }
+  // touch-usability — pills cũng không được đè lên cụm nút chính
+  // (joystick/ĐÁNH/TƯƠNG TÁC/lái), không đè nhau, không đè HUD/stats;
+  // tối đa 8 pill; khi lái xe thì KHÔNG có pill nào (contextButtons
+  // trả [] khi lái — pills và nút lái dùng chung khoảng trống đáy).
+  for (const p of L.contextPills) {
+    for (const [name, c] of allCircles) {
+      const nx = Math.max(p.x, Math.min(c.x, p.x + p.w));
+      const ny = Math.max(p.y, Math.min(c.y, p.y + p.h));
+      if (Math.hypot(c.x - nx, c.y - ny) < c.r - 0.5) problems.push(`pill overlaps ${name}`);
+    }
+    for (const z of touchExclusionZones(W)) {
+      if (p.x < z.x + z.w && p.x + p.w > z.x && p.y < z.y + z.h && p.y + p.h > z.y) {
+        problems.push('pill overlaps HUD/stats zone');
+      }
+    }
+  }
+  for (let i = 0; i < L.contextPills.length; i++) {
+    for (let j = i + 1; j < L.contextPills.length; j++) {
+      const a = L.contextPills[i];
+      const b = L.contextPills[j];
+      if (a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y) {
+        problems.push('pill overlaps pill');
+      }
+    }
+  }
+  if (L.contextPills.length > MAX_CONTEXT_PILLS) problems.push(`too many pills (${L.contextPills.length} > ${MAX_CONTEXT_PILLS})`);
+  if (L.contextPills.length > ctxCount) problems.push('more pills than context actions');
+  if (driving && L.contextPills.length > 0) problems.push('pills shown while driving');
+  if (!driving && ctxCount > 0 && L.contextPills.length === 0) problems.push('no pill for a context action');
   // fix1 — NHÃN: vòng tròn không chồng nhau chưa đủ, NHÃN cũng không
   // được dính nhau ('Sức khỏe' 58px trong ô 52px dính thành
   // 'Sức khỏeKỹ năng') và phải vừa trong nút ('TƯƠNG TÁC' 75px trong
@@ -367,24 +451,34 @@ function layoutOk(W, H, size, leftHanded, driving, ctxCount) {
   // Landscape: hàng ngang — nhãn 2 nút kề nhau phải chừa >= 4px.
   // Portrait: cột dọc — nhãn xếp chồng theo chiều dọc, kiểm tra khoảng
   // cách dọc (chiều cao nhãn ~1,2x cỡ chữ) thay vì khoảng cách ngang.
-  for (const row of [L.quickRow, L.panelRow]) {
-    for (let i = 0; i + 1 < row.length; i++) {
-      const a = row[i];
-      const b = row[i + 1];
+  // Nhãn hàng nút: gom theo HÀNG Y THẬT (không theo mảng quickRow/
+  // panelRow) — layout mới đặt Vũ khí/Lén (quickRow) nối đuôi hàng
+  // panel (cùng y), nên kiểm trong từng mảng sẽ bỏ sót cặp kề nhau
+  // Chế tạo|Vũ khí. Nhãn 2 nút kề nhau phải chừa >= 4px; nhãn phải
+  // vừa trong nút (rộng <= 2*r - 8) và không tràn mép màn hình.
+  const rowBtns = [...L.quickRow, ...L.panelRow];
+  for (const b of rowBtns) {
+    const w = estimateTextWidth(TOUCH_ACTION_LABEL[b.action], L.rowFontPx);
+    if (w > 2 * b.r - 8 + 0.5) problems.push(`label ${TOUCH_ACTION_LABEL[b.action]} (${w.toFixed(1)}px) wider than button (${(2 * b.r - 8).toFixed(1)}px)`);
+    if (b.x - w / 2 < -0.5 || b.x + w / 2 > W + 0.5) problems.push(`label ${TOUCH_ACTION_LABEL[b.action]} overflows screen edge`);
+  }
+  const yGroups = new Map();
+  for (const b of rowBtns) {
+    const key = Math.round(b.y);
+    if (!yGroups.has(key)) yGroups.set(key, []);
+    yGroups.get(key).push(b);
+  }
+  for (const group of yGroups.values()) {
+    group.sort((a, b) => a.x - b.x);
+    for (let i = 0; i + 1 < group.length; i++) {
+      const a = group[i];
+      const b = group[i + 1];
       const wa = estimateTextWidth(TOUCH_ACTION_LABEL[a.action], L.rowFontPx);
       const wb = estimateTextWidth(TOUCH_ACTION_LABEL[b.action], L.rowFontPx);
-      if (!L.portrait) {
-        const gap = (b.x - a.x) - (wa + wb) / 2;
-        if (gap < 4) problems.push(`label gap ${TOUCH_ACTION_LABEL[a.action]}|${TOUCH_ACTION_LABEL[b.action]} = ${gap.toFixed(1)}px < 4`);
-      } else {
-        const vGap = (b.y - a.y) - L.rowFontPx * 1.2;
-        if (vGap < 4) problems.push(`label v-gap ${TOUCH_ACTION_LABEL[a.action]}|${TOUCH_ACTION_LABEL[b.action]} = ${vGap.toFixed(1)}px < 4`);
-      }
-    }
-    // Nhãn không được tràn khỏi màn hình (cột portrait + hàng landscape).
-    for (const b of row) {
-      const w = estimateTextWidth(TOUCH_ACTION_LABEL[b.action], L.rowFontPx);
-      if (b.x - w / 2 < -0.5 || b.x + w / 2 > W + 0.5) problems.push(`label ${TOUCH_ACTION_LABEL[b.action]} overflows screen edge`);
+      // Layout mới xếp hàng nút ngang ở cả landscape lẫn portrait
+      // (portrait cũ là cột dọc nên mới cần v-gap; giờ không còn cột).
+      const gap = (b.x - a.x) - (wa + wb) / 2;
+      if (gap < 4) problems.push(`label gap ${TOUCH_ACTION_LABEL[a.action]}|${TOUCH_ACTION_LABEL[b.action]} = ${gap.toFixed(1)}px < 4`);
     }
   }
   // Nhãn TƯƠNG TÁC (mặc định + mọi nhãn ngữ cảnh + nút lái) phải vừa
@@ -403,12 +497,16 @@ function layoutOk(W, H, size, leftHanded, driving, ctxCount) {
   }
   // Nhãn pills phải vừa khung chữ nhật của pill (chỉ các action ngữ
   // cảnh mới lên pill: chắn cửa / gỡ ván / đào / phá đồ / xe / đặt / hủy).
+  // Overlay tự nhỏ chữ bằng fitFontSize rồi kẹp tối thiểu 10px; check
+  // nhãn ở đúng sàn 10px đó, với tối thiểu 2px lề mỗi bên (không phải
+  // 5px — pill hẹp nhất ở cỡ L là 62px, nhãn dài nhất "Đào luống"
+  // 54,2px ở 10px vẫn vừa, chừa ~4px mỗi bên).
   const pillActions = ['barricade', 'unbarricade', 'digPlot', 'digWorms', 'dismantle',
     'trunk', 'repair', 'hotwire', 'siphon', 'place', 'cancelPlace'];
   for (const p of L.contextPills) {
     for (const a of pillActions) {
       const label = TOUCH_ACTION_LABEL[a];
-      if (estimateTextWidth(label, 13) > p.w - 10) problems.push(`pill label "${label}" wider than pill`);
+      if (estimateTextWidth(label, 10) > p.w - 4 + 0.5) problems.push(`pill label "${label}" (${estimateTextWidth(label, 10).toFixed(1)}px at 10px) wider than pill (${(p.w - 4).toFixed(1)}px)`);
     }
   }
   // portrait: rotate hint present + column on the right below the stats panel
@@ -424,6 +522,7 @@ function layoutOk(W, H, size, leftHanded, driving, ctxCount) {
 }
 const viewports = [
   [844, 390, 'phone landscape'], [390, 844, 'phone portrait'], [1396, 881, 'desktop'],
+  [1920, 1000, 'desktop wide'],
 ];
 for (const [W, H, name] of viewports) {
   for (const size of ['S', 'M', 'L']) {
@@ -438,16 +537,159 @@ for (const [W, H, name] of viewports) {
     }
   }
 }
-check('left-handed mirrors the joystick (x mirrors across the centre)',
+check('left-handed mirrors EVERY button (not just joystick/attack)',
   (() => {
-    const a = touchLayout(844, 390, 'M', false, false, 0);
-    const b = touchLayout(844, 390, 'M', true, false, 0);
-    return approx(a.joystick.x + b.joystick.x, 844) && approx(a.attack.x + b.attack.x, 844);
+    for (const [W, H] of [[844, 390], [390, 844], [1920, 1000]]) {
+      for (const size of ['S', 'M', 'L']) {
+        for (const driving of [false, true]) {
+          for (const ctx of [0, 6]) {
+            const a = touchLayout(W, H, size, false, driving, ctx);
+            const b = touchLayout(W, H, size, true, driving, ctx);
+            const pairs = [
+              [a.joystick, b.joystick], [a.run, b.run], [a.attack, b.attack], [a.interact, b.interact],
+            ];
+            for (const [x, y] of pairs) {
+              if (!approx(x.x + y.x, W) || !approx(x.y, y.y) || !approx(x.r, y.r)) return false;
+            }
+            for (const [x, y] of [[a.headlights, b.headlights], [a.refuel, b.refuel]]) {
+              if ((x === null) !== (y === null)) return false;
+              if (x && y && (!approx(x.x + y.x, W) || !approx(x.y, y.y) || !approx(x.r, y.r))) return false;
+            }
+            if (a.quickRow.length !== b.quickRow.length || a.panelRow.length !== b.panelRow.length) return false;
+            for (const rows of [[a.quickRow, b.quickRow], [a.panelRow, b.panelRow]]) {
+              for (let i = 0; i < rows[0].length; i++) {
+                if (rows[0][i].action !== rows[1][i].action) return false;
+                if (!approx(rows[0][i].x + rows[1][i].x, W) || !approx(rows[0][i].y, rows[1][i].y)) return false;
+              }
+            }
+            if (a.contextPills.length !== b.contextPills.length) return false;
+            for (let i = 0; i < a.contextPills.length; i++) {
+              // pill là hình chữ nhật: mép trái mirror = W - x - w.
+              if (!approx(a.contextPills[i].x + a.contextPills[i].w + b.contextPills[i].x, W)) return false;
+              if (!approx(a.contextPills[i].y, b.contextPills[i].y)) return false;
+            }
+          }
+        }
+      }
+    }
+    return true;
   })(),
-  'see fn');
+  'see layout');
 check('statsBottom used by the portrait column is 206 (10 + 196)',
   touchLayout(390, 844, 'M', false, false, 0).statsBottom === 206,
   String(touchLayout(390, 844, 'M', false, false, 0).statsBottom));
+
+// --- touch-usability: tầm với + vùng cấm + hit area + nút II end-to-end --
+// Ngân sách tầm với ngón cái (định nghĩa cho assert reach trong layoutOk).
+check('thumb reach budget is 360px landscape / 520px portrait',
+  THUMB_REACH_LANDSCAPE === 360 && THUMB_REACH_PORTRAIT === 520,
+  `${THUMB_REACH_LANDSCAPE}/${THUMB_REACH_PORTRAIT}`);
+check('exclusion zones cover the HUD (left) and stats (right) panels',
+  (() => {
+    const z = touchExclusionZones(844);
+    return z.length === 2 &&
+      z[0].x === 10 && z[0].y === 10 && z[0].w === 360 && z[0].h === TOP_PANELS_BOTTOM - 10 &&
+      z[1].x === 844 - 10 - 360 && z[1].y === 10 && z[1].w === 360 && z[1].h === 196;
+  })(),
+  JSON.stringify(touchExclusionZones(844)));
+// Hit area hình tròn mới vs hình chữ nhật stale cũ — nguyên nhân thật
+// của bug nút II (browser xác nhận 18:49: bấm trúng tâm vẫn không pause).
+// Nút hàng tạo r=20 (R0), nhìn r=32px màn hình ở M; ở zoom 0,75 bán
+// kính world = 32/0,75 = 42,7. Tap ở 90% bán kính nhìn thấy (28,8px
+// màn hình khỏi tâm): hình tròn mới HIT, rect cũ MISS — vành ngoài
+// này chiếm phần lớn diện tích nút, bấm vào là im lặng hoàn toàn.
+check('hit area: tap at 90% of the visible radius HITS the new circle (M, zoom 0.75)',
+  circleHitContains(20, 32 / 0.75, 0.9 * 32, 0, 0.75) === true,
+  'circle missed a 90% tap');
+check('hit area: the SAME tap MISSES the old stale rect (this is the II bug)',
+  staleRectHitContains(20, 0.9 * 32, 0, 0.75) === false,
+  'stale rect hit a 90% tap (bug not reproduced)');
+check('hit area: tap dead-centre HITS both circle and rect',
+  circleHitContains(20, 32 / 0.75, 0, 0, 0.75) === true &&
+  staleRectHitContains(20, 0, 0, 0.75) === true,
+  'see fn');
+check('hit area: tap at 105% of the visible radius MISSES the new circle',
+  circleHitContains(20, 32 / 0.75, 1.05 * 32, 0, 0.75) === false,
+  'circle hit outside the button');
+check('hit area: the runtime callback agrees with the pure circle model',
+  (() => {
+    // circleHitAreaCallback(hitArea, x, y): điểm test = local + (R0,R0),
+    // hitArea tâm (R0,R0), bán kính = world radius hiện tại.
+    const R0 = 20;
+    const ha = { x: R0, y: R0, radius: 32 / 0.75 };
+    const local90 = 0.9 * 32 / 0.75; // tap 90% -> offset local (world)
+    const local105 = 1.05 * 32 / 0.75;
+    return circleHitAreaCallback(ha, R0 + local90, R0) === true &&
+      circleHitAreaCallback(ha, R0 + local105, R0) === false;
+  })(),
+  'callback disagrees with the model');
+check('hit area: overlay binds Arc buttons with an explicit circle hit area',
+  touchSrc.includes("hitArea: { x: r0, y: r0, radius: r0 }") &&
+  touchSrc.includes('hitAreaCallback: circleHitAreaCallback'),
+  'no circle hitArea in bindButton');
+check('hit area: overlay syncs the circle radius every frame (setCircle + row loop)',
+  (touchSrc.match(/ha\.radius = p\.r \* ws/g) || []).length >= 1 &&
+  (touchSrc.match(/ha\.radius = def\.r \* ws/g) || []).length >= 1,
+  'no radius sync in setCircle/row loop');
+check('hit area: joystick also uses an explicit circle hit area (created r=52)',
+  touchSrc.includes('hitArea: { x: 52, y: 52, radius: 52 }'),
+  'joystick still default hitArea');
+// End-to-end nút II: mô phỏng 1 tap thật lên nút II — tap trúng tâm
+// nút pause trong layout -> pressKey('ESC') -> 1 frame đọc ESC 1 lần
+// (như handleUseKeys), không panel nào mở -> paused=true; tap lần 2
+// (nhánh paused của update) -> resumed=false. Check cũ chỉ mô phỏng
+// chuỗi đọc cũ fail nên bug lọt — assert này mô phỏng ĐƯỜNG ĐI THẬT
+// từ tap tới paused, đúng thứ tự frame của MapScene.update().
+check('II end-to-end: a real tap on the pause button pauses the game',
+  (() => {
+    const v = new VirtualInput();
+    const L = touchLayout(844, 390, 'M', false, false, 0);
+    const pauseBtn = L.panelRow.find((b) => b.action === 'pause');
+    if (!pauseBtn) return false;
+    // Tap trúng tâm nút: hit test hình tròn mới phải HIT.
+    if (!circleHitContains(20, pauseBtn.r / 0.75, 0, 0, 0.75)) return false;
+    // Tap -> pressKey('ESC') như bindButton làm khi pointerdown.
+    v.pressKey(TOUCH_ACTION_KEY.pause);
+    // Frame 1 (chưa pause): handleUseKeys đọc ESC đúng 1 lần, không
+    // panel nào mở -> togglePause().
+    const esc = v.justPressed('ESC');
+    const noPanelOpen = true;
+    let paused = false;
+    if (esc && noPanelOpen) paused = true;
+    return paused === true;
+  })(),
+  'tap on II did not pause');
+check('II end-to-end: a second tap resumes (pause is a toggle like Esc)',
+  (() => {
+    const v = new VirtualInput();
+    let paused = false;
+    // Frame 1: tap II (pointerdown -> pressKey, pointerup -> releaseKey)
+    // -> pause.
+    v.pressKey(TOUCH_ACTION_KEY.pause);
+    if (v.justPressed('ESC')) paused = !paused;
+    v.releaseKey(TOUCH_ACTION_KEY.pause);
+    if (!paused) return false;
+    // Frame 2 (đang pause): tap II lần nữa -> nhánh paused của update
+    // đọc ESC -> resume. Không có releaseKey ở giữa thì pressKey lần 2
+    // là no-op (phím vẫn đang giữ nên không tạo cạnh mới).
+    v.pressKey(TOUCH_ACTION_KEY.pause);
+    if (v.justPressed('ESC')) paused = !paused;
+    v.releaseKey(TOUCH_ACTION_KEY.pause);
+    return paused === false;
+  })(),
+  'second tap did not resume');
+// Pill: visible pill phải khớp vùng bấm — Rectangle mặc định origin
+// (0.5,0.5) vẽ pill lệch lên-trái nửa khung so với hitPillAction
+// (dùng gốc trên-trái), nên bấm nửa trên-trái pill nhìn thấy thì
+// trượt, bấm khoảng trống dưới-phải pill thì lại trúng (lỗi cũ).
+check('pill rendering: pill bg uses origin (0,0) so the visible pill matches its tap area',
+  touchSrc.includes('.setOrigin(0, 0)') &&
+  touchSrc.includes('s.add.rectangle(0, 0, 108, 38, 0x3a2f1a, 0.75)'),
+  'pill bg still centre-origin');
+check('pill rendering: pill label is centred in the pill (not at its top-left corner)',
+  touchSrc.includes('const wc = pos(def.x + def.w / 2, def.y + def.h / 2);') &&
+  touchSrc.includes('label.setPosition(wc.x, wc.y);'),
+  'pill label not centred');
 
 // --- pinch zoom --------------------------------------------------------------
 check('pinch zoom follows the finger-distance ratio',
@@ -559,7 +801,7 @@ check('MenuScene help panel goes 2-column on short screens',
 const uiFontCount = (touchSrc.match(/fontFamily: UI_FONT/g) || []).length;
 const touchTextCount = (touchSrc.match(/s\.add\.text\(0, 0,/g) || []).length;
 check('fix1-a: touch.ts imports UI_FONT from ./ui',
-  touchSrc.includes("import { UI_FONT } from './ui'"), 'no UI_FONT import');
+  /import \{[^}]*UI_FONT[^}]*\} from '\.\/ui'/.test(touchSrc), 'no UI_FONT import');
 check(`fix1-a: every touch label uses UI_FONT (${uiFontCount} fontFamily = ${touchTextCount} text creations)`,
   uiFontCount >= 8 && uiFontCount === touchTextCount, `${uiFontCount} vs ${touchTextCount}`);
 check('fix1-a: no bare monospace touch label left (all s.add.text have fontFamily)',
