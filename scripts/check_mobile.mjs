@@ -186,9 +186,10 @@ const EXPECTED_MAP = {
   trunk: 'T', repair: 'R', hotwire: 'L', siphon: 'F',
   headlights: 'L', horn: 'Q', exitCar: 'E', refuel: 'F',
   place: 'ENTER', cancelPlace: 'ESC',
+  reload: 'R', clearJam: 'R', // GĐ11: gun reload / jam-clear (both = R)
 };
-check('mapping table has every touch action (27 actions)',
-  Object.keys(TOUCH_ACTION_KEY).length === 27, String(Object.keys(TOUCH_ACTION_KEY).length));
+check('mapping table has every touch action (29 actions: 27 + reload/clearJam, GĐ11)',
+  Object.keys(TOUCH_ACTION_KEY).length === 29, String(Object.keys(TOUCH_ACTION_KEY).length));
 let mapOk = true;
 let mapBad = '';
 for (const [action, key] of Object.entries(EXPECTED_MAP)) {

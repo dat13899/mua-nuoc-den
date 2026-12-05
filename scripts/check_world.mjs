@@ -327,14 +327,19 @@ const changed = execSync('git diff --name-only master', { encoding: 'utf8' })
   .split('\n')
   .map((s) => s.trim())
   .filter(Boolean);
+// GĐ11: items.ts / skills.ts / audio.ts are NOT in this list any more —
+// the firearms feature intentionally changed them (gun + ammo defs and
+// loot tables, Aiming/Reloading, synthesised gun sounds), and those
+// changes are covered by scripts/check_firearms.mjs instead. Everything
+// else that carries gameplay numbers is still protected here.
 const protectedFiles = [
-  'src/zombies.ts', 'src/survival.ts', 'src/items.ts', 'src/food.ts',
-  'src/medical.ts', 'src/skills.ts', 'src/weather.ts', 'src/vehicles.ts',
-  'src/crafting.ts', 'src/difficulty.ts', 'src/audio.ts', 'src/save.ts',
+  'src/zombies.ts', 'src/survival.ts', 'src/food.ts',
+  'src/medical.ts', 'src/weather.ts', 'src/vehicles.ts',
+  'src/crafting.ts', 'src/difficulty.ts', 'src/save.ts',
   'src/interior.ts', 'public/maps/hoang-cau.json',
 ];
 const touched = protectedFiles.filter((f) => changed.includes(f));
-check('no gameplay-number file changed (zombies/survival/items/food/medical/skills/weather/vehicles/crafting/difficulty/audio/save/interior/map)', touched.length === 0, touched.join(', '));
+check('no gameplay-number file changed (zombies/survival/food/medical/weather/vehicles/crafting/difficulty/save/interior/map; items/skills/audio are GĐ11, see check_firearms)', touched.length === 0, touched.join(', '));
 
 unlinkSync(out);
 console.log(fail === 0 ? '\nALL WORLD CHECKS PASSED' : `\n${fail} WORLD CHECK(S) FAILED`);

@@ -174,7 +174,8 @@ export type TouchActionId =
   | 'barricade' | 'unbarricade' | 'digPlot' | 'digWorms' | 'dismantle'
   | 'trunk' | 'repair' | 'hotwire' | 'siphon'
   | 'headlights' | 'horn' | 'exitCar' | 'refuel'
-  | 'place' | 'cancelPlace';
+  | 'place' | 'cancelPlace'
+  | 'reload' | 'clearJam'; // GĐ11: gun reload / jam-clear (both = R)
 
 /** Phím PC tương ứng của mỗi nút cảm ứng (code trong this.keys của MapScene). */
 export const TOUCH_ACTION_KEY: Record<TouchActionId, string> = {
@@ -205,6 +206,11 @@ export const TOUCH_ACTION_KEY: Record<TouchActionId, string> = {
   refuel: 'F',
   place: 'ENTER',
   cancelPlace: 'ESC',
+  // GĐ11: both gun actions are the R key — the scene decides by gun
+  // state (jammed -> clear the jam, else reload); the pill shows the
+  // one that applies (see contextButtons).
+  reload: 'R',
+  clearJam: 'R',
 };
 
 /** Nhãn ngắn hiện trên nút (tiếng Việt, tối đa ~8 ký tự để vừa nút tròn).
@@ -239,6 +245,8 @@ export const TOUCH_ACTION_LABEL: Record<TouchActionId, string> = {
   refuel: 'Đổ xăng',
   place: 'Đặt',
   cancelPlace: 'Hủy',
+  reload: 'Nạp đạn',
+  clearJam: 'Thông nòng',
 };
 
 /** Nút nào giữ (held, vd ĐÁNH giữ để chém liên tục) và nút nào chỉ nhấn cạnh. */
@@ -270,6 +278,8 @@ export const TOUCH_ACTION_HELD: Record<TouchActionId, boolean> = {
   refuel: false,
   place: false,
   cancelPlace: false,
+  reload: false,
+  clearJam: false,
 };
 
 // ---------------------------------------------------------------------------
@@ -302,6 +312,12 @@ export interface TouchContext {
   nearCar: boolean;
   /** Xe gần nhất bị khóa và người chơi không có chìa. */
   nearCarLockedNoKey: boolean;
+  /** GĐ11: súng đang cầm cần nạp đạn (băng chưa đầy + còn đạn trong
+   * túi) — pill "Nạp đạn" hiện khi đúng. */
+  canReload: boolean;
+  /** GĐ11: súng đang cầm bị kẹt — pill "Thông nòng" hiện thay cho
+   * "Nạp đạn" (kẹt thì nạp cũng vô ích). */
+  gunJammed: boolean;
 }
 
 /** Tối đa 4 ván chắn 1 cửa (BARRICADE.maxPlanks trong crafting.ts). */
@@ -312,6 +328,11 @@ export function contextButtons(ctx: TouchContext): TouchActionId[] {
   if (ctx.driving || ctx.paused || ctx.gameOver || ctx.sleeping || ctx.panelOpen) return [];
   if (ctx.placing) return ['place', 'cancelPlace'];
   const out: TouchActionId[] = [];
+  // GĐ11: reload / jam-clear first — when your gun is empty or jammed
+  // in a fight, it is the most urgent action; a jammed gun shows
+  // "Thông nòng" instead of "Nạp đạn" (reloading a jammed gun is useless).
+  if (ctx.gunJammed) out.push('clearJam');
+  else if (ctx.canReload) out.push('reload');
   if (ctx.doorPlanks !== null && ctx.doorPlanks < MAX_PLANKS_PER_DOOR) out.push('barricade');
   if (ctx.doorPlanks !== null && ctx.doorPlanks > 0) out.push('unbarricade');
   if (ctx.canDismantle) out.push('dismantle');

@@ -91,9 +91,14 @@ check('MapScene anchors the hint bar at screen (W/2, H-8)',
   mapSceneSrc.includes('screenToUiPoint(this.scale.width / 2, this.scale.height - 8)') &&
   /const hintPt = this\.screenToUiPoint\(this\.scale\.width \/ 2, this\.scale\.height - 8\);\s*\n\s*this\.hintText\.setPosition\(hintPt\.x, hintPt\.y\);/.test(mapSceneSrc),
   'hint anchor missing');
-check('MapScene never CALLS getWorldPoint for UI (wrong: it adds camera scroll; the word only appears in comments explaining why)',
-  !/\.getWorldPoint\(/.test(mapSceneSrc),
-  'getWorldPoint call present');
+// GĐ11: ONE getWorldPoint call is allowed — shoot() converts the mouse
+// pointer to a WORLD point to aim the gun. That is the correct use (the
+// anchor rule bans it only for UI positioning, where it adds camera
+// scroll); any second call, or a call anywhere else, still fails.
+const gwpCalls = mapSceneSrc.match(/\.getWorldPoint\([^)]*\)/g) ?? [];
+check('MapScene never CALLS getWorldPoint for UI (the one exception: shoot() aiming at a world point)',
+  gwpCalls.length === 1 && gwpCalls[0] === '.getWorldPoint(p.x, p.y)',
+  JSON.stringify(gwpCalls));
 check('no naive corner positions left (hud setPosition(HUD_X, HUD_Y), stats px = W-panelW-10, hint setPosition(W/2, H-8))',
   !mapSceneSrc.includes('this.hud.setPosition(HUD_X, HUD_Y)') &&
   !mapSceneSrc.includes('const px = this.scale.width - panelW - 10;') &&

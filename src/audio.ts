@@ -275,6 +275,39 @@ export class SoundFX {
     this.noise(0.1, 'lowpass', 500, 0.12);
   }
 
+  /** GĐ11: gunshot — a sharp crack (pistol / rifle) or a deep boom
+   * (shotgun). Loud by design: the sound IS the tradeoff (60m). */
+  gunshot(kind: 'pistol' | 'shotgun' | 'rifle'): void {
+    if (kind === 'shotgun') {
+      this.noise(0.35, 'lowpass', 900, 0.6);
+      this.tone('sine', 120, 40, 0.3, 0.5);
+    } else if (kind === 'rifle') {
+      this.noise(0.22, 'bandpass', 2500, 0.5, 600);
+      this.tone('square', 180, 50, 0.18, 0.35);
+    } else {
+      this.noise(0.14, 'highpass', 1500, 0.5);
+      this.tone('square', 220, 60, 0.12, 0.3);
+    }
+  }
+
+  /** GĐ11: dry click — pulling the trigger on an empty magazine. */
+  dryClick(): void {
+    this.tone('square', 1200, 900, 0.03, 0.08);
+    this.noise(0.03, 'highpass', 3000, 0.06);
+  }
+
+  /** GĐ11: reload — two metallic clicks (mag out, mag in). */
+  reloadClick(): void {
+    this.tone('square', 900, 700, 0.04, 0.08);
+    this.tone('square', 700, 500, 0.04, 0.08, 0.15);
+  }
+
+  /** GĐ11: clearing a jam — racking the slide. */
+  jamClear(): void {
+    this.noise(0.12, 'bandpass', 2000, 0.1);
+    this.tone('square', 500, 300, 0.08, 0.1, 0.1);
+  }
+
   /** UI click. */
   click(): void {
     this.tone('square', 660, 520, 0.05, 0.05);

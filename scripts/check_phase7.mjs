@@ -71,12 +71,14 @@ check('carpenter starts Carpentry 3, chef Cooking 3, nurse First Aid 3, farmer F
   occupationById('nurse').skills.firstAid === 3 &&
   occupationById('farmer').skills.farming === 3 &&
   occupationById('fisherman').skills.fishing === 3, '');
-check('firefighter starts Strength 2 + Fitness 1; police Strength 1 + Fitness 1 + Sprinting 1',
+check('firefighter starts Strength 2 + Fitness 1; police Strength 1 + Fitness 1 + Sprinting 1 + Aiming 1 + Reloading 1 (GĐ11)',
   occupationById('firefighter').skills.strength === 2 &&
   occupationById('firefighter').skills.fitness === 1 &&
   occupationById('police').skills.strength === 1 &&
   occupationById('police').skills.fitness === 1 &&
-  occupationById('police').skills.sprinting === 1, '');
+  occupationById('police').skills.sprinting === 1 &&
+  occupationById('police').skills.aiming === 1 &&
+  occupationById('police').skills.reloading === 1, '');
 check('every occupation starting item exists in ITEM_DEFS (real item ids)',
   OCCUPATIONS.every((o) => o.items.every(([id]) => !!ITEM_DEFS[id])),
   JSON.stringify(OCCUPATIONS.flatMap((o) => o.items.map(([id]) => id).filter((id) => !ITEM_DEFS[id]))));
@@ -264,8 +266,8 @@ check('gainXp: zero / negative XP gains nothing',
 check('skillLevel reads the level (0 default, 3 after carpenter start)',
   skillLevel(freshSkills(), 'carpentry') === 0 &&
   skillLevel(buildCharacter(defaultCharacter()).skills, 'carpentry') === 3, '');
-check('MAX_SKILL_LEVEL is 10; 11 skills (GĐ9 adds Mechanics); SKILL_XP pacing values all positive',
-  MAX_SKILL_LEVEL === 10 && SKILL_IDS.length === 11 && SKILL_IDS.includes('mechanics') &&
+check('MAX_SKILL_LEVEL is 10; 13 skills (GĐ11 adds Aiming + Reloading); SKILL_XP pacing values all positive',
+  MAX_SKILL_LEVEL === 10 && SKILL_IDS.length === 13 && SKILL_IDS.includes('aiming') && SKILL_IDS.includes('reloading') &&
   Object.values(SKILL_XP).every((v) => typeof v === 'number' && v > 0), '');
 check('SKILL_XP pacing: ~6 kills to Strength 1 (2 hits x 4 + 8 per kill = 16/kill)',
   SKILL_XP.strengthPerHit === 4 && SKILL_XP.strengthPerKill === 8 &&

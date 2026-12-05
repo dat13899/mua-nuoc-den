@@ -49,7 +49,9 @@ export type SkillId =
   | 'farming'
   | 'fishing'
   | 'lightfooted'
-  | 'mechanics';
+  | 'mechanics'
+  | 'aiming'
+  | 'reloading';
 
 export const SKILL_IDS: SkillId[] = [
   'strength',
@@ -63,6 +65,8 @@ export const SKILL_IDS: SkillId[] = [
   'fishing',
   'lightfooted',
   'mechanics',
+  'aiming', // GĐ11
+  'reloading', // GĐ11
 ];
 
 export const SKILL_NAME: Record<SkillId, string> = {
@@ -77,6 +81,8 @@ export const SKILL_NAME: Record<SkillId, string> = {
   fishing: 'Câu cá',
   lightfooted: 'Bước nhẹ',
   mechanics: 'Cơ khí',
+  aiming: 'Ngắm bắn',
+  reloading: 'Nạp đạn',
 };
 
 /** One-line effect text shown in the skills panel (per level). */
@@ -92,6 +98,8 @@ export const SKILL_EFFECT: Record<SkillId, string> = {
   fishing: '+3% tỉ lệ cắn câu / cấp',
   lightfooted: 'Bước chân êm hơn, zombie khó nghe thấy / cấp',
   mechanics: 'Sửa xe nhiều hơn +2/cấp, câu dây dễ hơn, sửa nhanh hơn / cấp',
+  aiming: '+4% tỉ lệ trúng, +2% chí mạng / cấp',
+  reloading: 'Nạp đạn / thông nòng nhanh hơn 5% / cấp',
 };
 
 export const MAX_SKILL_LEVEL = 10;
@@ -173,6 +181,11 @@ export const SKILL_XP = {
   mechanicsTire: 6, // GĐ9: XP per tire change
   mechanicsHotwire: 8, // GĐ9: XP per successful hotwire
   mechanicsSiphon: 2, // GĐ9: XP per siphon
+  aimingPerShot: 2, // GĐ11: XP per trigger pull (practice)
+  aimingPerHit: 4, // GĐ11: XP per landed shot / pellet
+  aimingPerKill: 8, // GĐ11: XP bonus per zombie killed with a gun
+  reloadingPerReload: 5, // GĐ11: XP per completed reload
+  reloadingPerClear: 5, // GĐ11: XP per cleared jam
 } as const;
 
 // --- skill effects -------------------------------------------------------------
@@ -256,6 +269,25 @@ export function fishingLevelBonus(fishingLevel: number): number {
   return 0.03 * fishingLevel;
 }
 
+// --- GĐ11: aiming / reloading -------------------------------------------
+// (Zomboid: Aiming is the whole game for a shooter — +4% hit chance
+// per level on top of the gun's base accuracy; a headshot crit is 2x
+// damage. Reloading makes reloads and jam-clears faster.)
+/** Hit-chance bonus from Aiming (+4% / level). */
+export function aimingHitBonus(aimingLevel: number): number {
+  return 0.04 * aimingLevel;
+}
+
+/** Headshot crit chance: 5% at Aiming 0, +2% / level, cap 25%. */
+export function aimingCritChance(aimingLevel: number): number {
+  return Math.min(0.25, 0.05 + 0.02 * aimingLevel);
+}
+
+/** Reload / jam-clear time multiplier: -5% / Reloading level (floor x0.5). */
+export function reloadTimeMult(reloadingLevel: number): number {
+  return Math.max(0.5, 1 - 0.05 * reloadingLevel);
+}
+
 // --- GĐ9: mechanics -----------------------------------------------------------
 // (Zomboid: hotwiring needs Electrical 1 + Mechanics 2 — this game has
 // no Electrical skill, so the gate is Mechanics 1 and the chance rises
@@ -314,8 +346,10 @@ export const OCCUPATIONS: Occupation[] = [
   {
     id: 'police',
     name: 'Cảnh sát',
-    desc: 'Nhanh nhẹn, quen đánh nhau. Bắt đầu với gậy.',
-    skills: { strength: 1, fitness: 1, sprinting: 1 },
+    desc: 'Nhanh nhẹn, quen đánh nhau và dùng súng. Bắt đầu với gậy.',
+    // GĐ11: a police officer starts with Aiming 1 + Reloading 1
+    // (Zomboid: Police Officer starts with Aiming 1, Reloading 1)
+    skills: { strength: 1, fitness: 1, sprinting: 1, aiming: 1, reloading: 1 },
     items: [['bat', 1]],
   },
   {

@@ -61,6 +61,30 @@ export interface ItemDef {
   warmth?: number;
   /** GĐ8: raincoat — rain does not soak the wearer */
   waterproof?: boolean;
+  // --- GĐ11: firearms (ballistics live in firearms.ts; these fields
+  // are the gun's stats, like damage/range/cooldown are for melee) ---
+  /** this item is a gun (has a magazine + an ammo type) */
+  isGun?: boolean;
+  /** ammo item id the gun loads ('ammo_9mm' / 'ammo_shell' / 'ammo_308') */
+  ammoId?: string;
+  /** rounds the magazine holds */
+  magSize?: number;
+  /** seconds to reload (base, before the Reloading skill) */
+  reloadTime?: number;
+  /** pellets per trigger pull (1 except the shotgun's 6) */
+  pellets?: number;
+  /** half-angle of the pellet cone, degrees (shotgun only) */
+  spreadDeg?: number;
+  /** base hit chance at or inside the optimal range (0..1) */
+  accuracy?: number;
+  /** metres: no distance penalty inside this range */
+  optimalRange?: number;
+  /** condition (0-100) lost per shot fired */
+  wearPerShot?: number;
+  /** stackable item (ammo): one instance holds a whole stack (count),
+   * like a box of rounds — the inventory has no stack model, so a
+   * stack is one instance with count > 1 */
+  stackable?: boolean;
 }
 
 // --- item catalogue (weights / values are Zomboid-plausible) --------------
@@ -157,6 +181,16 @@ export const ITEM_DEFS: Record<string, ItemDef> = {
   axe: { id: 'axe', name: 'Rìu', kind: 'weapon', weight: 1.5, damage: 28, range: 1.7, cooldown: 0.9, durability: 80, knockback: 1.8 },
   spear: { id: 'spear', name: 'Giáo gỗ', kind: 'weapon', weight: 1.0, damage: 18, range: 2.2, cooldown: 0.8, durability: 20, knockback: 1.0 },
   torch: { id: 'torch', name: 'Đuốc', kind: 'weapon', weight: 0.5, damage: 6, range: 1.4, cooldown: 0.5, durability: 100, knockback: 0.5, burnPerMin: 100 / 360, light: 0.25 },
+  // --- GĐ11: firearms (Zomboid: M9 pistol / pump shotgun / hunting
+  // rifle — powerful, loud, ammo scarce). `range` is the max range
+  // (the shot cannot reach past it); `damage` is per shot — per
+  // PELLET for the shotgun. Ballistics live in firearms.ts.
+  pistol_9mm: { id: 'pistol_9mm', name: 'Súng lục 9mm', kind: 'weapon', weight: 1.0, damage: 35, range: 25, cooldown: 0.35, isGun: true, ammoId: 'ammo_9mm', magSize: 15, reloadTime: 2.0, pellets: 1, spreadDeg: 0, accuracy: 0.55, optimalRange: 8, wearPerShot: 0.4 },
+  shotgun_12g: { id: 'shotgun_12g', name: 'Súng săn 12 ly', kind: 'weapon', weight: 3.0, damage: 12, range: 15, cooldown: 0.9, isGun: true, ammoId: 'ammo_shell', magSize: 6, reloadTime: 2.8, pellets: 6, spreadDeg: 12, accuracy: 0.7, optimalRange: 5, wearPerShot: 0.6 },
+  rifle_308: { id: 'rifle_308', name: 'Súng trường .308', kind: 'weapon', weight: 3.5, damage: 70, range: 60, cooldown: 1.1, isGun: true, ammoId: 'ammo_308', magSize: 5, reloadTime: 2.8, pellets: 1, spreadDeg: 0, accuracy: 0.8, optimalRange: 20, wearPerShot: 0.3 },
+  ammo_9mm: { id: 'ammo_9mm', name: 'Đạn 9mm', kind: 'misc', weight: 0.01, stackable: true },
+  ammo_shell: { id: 'ammo_shell', name: 'Đạn 12 ly', kind: 'misc', weight: 0.02, stackable: true },
+  ammo_308: { id: 'ammo_308', name: 'Đạn .308', kind: 'misc', weight: 0.02, stackable: true },
   // --- GĐ9: car parts — engine repair (car_parts), body repair
   // (scrap_metal), flat-tire replacement (spare_tire). Found in car
   // trunks, on shelves / desks / counters, and in garages.
@@ -178,11 +212,28 @@ export interface ItemInstance {
   /** GĐ8: game-minutes this item spent in a POWERED fridge (food ages
    * 4x slower while cold — see freshnessOf in food.ts) */
   fridgeMin?: number;
+  /** GĐ11: rounds currently in a gun's magazine (guns only) */
+  ammo?: number;
+  /** GĐ11: the gun is jammed — it cannot fire until cleared (R) */
+  jammed?: boolean;
+  /** GĐ11: stack size for stackable items (ammo): how many rounds
+   * this one instance holds. Undefined = 1 (every non-ammo item). */
+  count?: number;
 }
 
-export function makeItem(defId: string, bornMin?: number): ItemInstance {
+export function makeItem(defId: string, bornMin?: number, count = 1): ItemInstance {
   const def = ITEM_DEFS[defId];
-  return { defId, condition: 100, bornMin, water: def?.waterCap ? 0 : undefined, fridgeMin: 0 };
+  return {
+    defId,
+    condition: 100,
+    bornMin,
+    water: def?.waterCap ? 0 : undefined,
+    fridgeMin: 0,
+    // GĐ11: a fresh gun starts with an empty magazine, unjammed
+    ammo: def?.isGun ? 0 : undefined,
+    jammed: def?.isGun ? false : undefined,
+    count: count > 1 ? count : undefined,
+  };
 }
 
 export function itemDef(inst: ItemInstance): ItemDef {
@@ -244,7 +295,8 @@ export class Inventory {
 
   get weight(): number {
     let w = 0;
-    for (const it of this.items) w += itemDef(it).weight;
+    // GĐ11: a stack counts as count x its unit weight (ammo stacks)
+    for (const it of this.items) w += itemDef(it).weight * (it.count ?? 1);
     // round to 2 decimals: sums of 0.1-0.3 kg weights drift by ~1e-15,
     // which would flip the 50%/75%/90% encumbrance bands at exact bounds
     return Math.round(w * 100) / 100;
@@ -268,13 +320,14 @@ export class Inventory {
     return this.loadFrac < 0.9;
   }
 
-  canAdd(def: ItemDef): boolean {
-    return this.weight + def.weight <= this.capacity + 1e-9;
+  canAdd(def: ItemDef, count = 1): boolean {
+    // GĐ11: a stack's weight is count x unit weight
+    return this.weight + def.weight * count <= this.capacity + 1e-9;
   }
 
   /** Add an item; false = would exceed capacity (item NOT added). */
   add(inst: ItemInstance): boolean {
-    if (!this.canAdd(itemDef(inst))) return false;
+    if (!this.canAdd(itemDef(inst), inst.count ?? 1)) return false;
     this.items.push(inst);
     return true;
   }
@@ -345,7 +398,7 @@ interface LootEntry {
   max: number;
 }
 
-interface LootTable {
+export interface LootTable {
   countMin: number;
   countMax: number;
   /** chance the container is completely empty (Zomboid: many are) */
@@ -412,6 +465,10 @@ export const LOOT_TABLES: Record<ContainerType, LootTable> = {
       { id: 'jacket', w: 2, min: 1, max: 1 },
       { id: 'sweater', w: 1.5, min: 1, max: 1 },
       { id: 'raincoat', w: 1, min: 1, max: 1 },
+      // GĐ11: a rare pistol / a few rounds hidden in a wardrobe
+      // (Zomboid: guns are rare in houses — ~1-2% per wardrobe)
+      { id: 'pistol_9mm', w: 0.2, min: 1, max: 1 },
+      { id: 'ammo_9mm', w: 0.5, min: 4, max: 8 },
     ],
   },
   shelf: {
@@ -438,6 +495,9 @@ export const LOOT_TABLES: Record<ContainerType, LootTable> = {
       { id: 'stick', w: 2, min: 1, max: 2 },
       { id: 'lighter', w: 1, min: 1, max: 1 },
       { id: 'axe', w: 0.5, min: 1, max: 1 },
+      // GĐ11: a box of rounds on a shelf (rare)
+      { id: 'ammo_9mm', w: 0.3, min: 4, max: 8 },
+      { id: 'ammo_shell', w: 0.2, min: 2, max: 4 },
       // GĐ5: garden + fishing gear on the shelf
       { id: 'seeds_cabbage', w: 1, min: 1, max: 1 },
       { id: 'seeds_carrot', w: 1, min: 1, max: 1 },
@@ -489,6 +549,8 @@ export const LOOT_TABLES: Record<ContainerType, LootTable> = {
       // GĐ9: car parts on the counter
       { id: 'car_parts', w: 0.5, min: 1, max: 1 },
       { id: 'scrap_metal', w: 1, min: 1, max: 2 },
+      // GĐ11: a few rounds left on a shop counter (rare)
+      { id: 'ammo_9mm', w: 0.3, min: 4, max: 8 },
     ],
   },
   desk: {
@@ -511,6 +573,10 @@ export const LOOT_TABLES: Record<ContainerType, LootTable> = {
       { id: 'lighter', w: 1, min: 1, max: 1 },
       { id: 'axe', w: 0.3, min: 1, max: 1 },
       { id: 'plank', w: 0.5, min: 1, max: 1 },
+      // GĐ11: a pistol / a few rounds in a desk drawer (rare)
+      { id: 'pistol_9mm', w: 0.15, min: 1, max: 1 },
+      { id: 'ammo_9mm', w: 0.4, min: 4, max: 8 },
+      { id: 'ammo_308', w: 0.2, min: 2, max: 4 },
       // GĐ5
       { id: 'trowel', w: 1, min: 1, max: 1 },
       { id: 'seeds_carrot', w: 0.5, min: 1, max: 1 },
@@ -546,8 +612,39 @@ export const LOOT_TABLES: Record<ContainerType, LootTable> = {
       // GĐ10: the baseball bat (was in no loot table) — the previous
       // owner kept one in the trunk
       { id: 'bat', w: 0.5, min: 1, max: 1 },
+      // GĐ11: the previous owner sometimes kept a gun in the trunk
+      // (rare — Zomboid: car trunks are a real gun source)
+      { id: 'pistol_9mm', w: 0.3, min: 1, max: 1 },
+      { id: 'shotgun_12g', w: 0.15, min: 1, max: 1 },
+      { id: 'ammo_9mm', w: 0.5, min: 4, max: 8 },
+      { id: 'ammo_shell', w: 0.3, min: 2, max: 4 },
     ],
   },
+};
+
+/**
+ * GĐ11: police-station loot (used INSTEAD of the container's normal
+ * table when the building is a police station — see
+ * policeBuildingIndices in firearms.ts). The police are THE gun
+ * source on this map: ~1 pistol per station, a shotgun now and then,
+ * a rifle rarely, plus boxes of rounds. No gun store exists in the
+ * OSM data, so this table carries the whole firearm economy.
+ */
+export const POLICE_LOOT: LootTable = {
+  countMin: 1,
+  countMax: 3,
+  emptyChance: 0.2,
+  entries: [
+    { id: 'pistol_9mm', w: 3, min: 1, max: 1 },
+    { id: 'shotgun_12g', w: 1, min: 1, max: 1 },
+    { id: 'rifle_308', w: 0.5, min: 1, max: 1 },
+    { id: 'ammo_9mm', w: 5, min: 4, max: 12 },
+    { id: 'ammo_shell', w: 3, min: 2, max: 6 },
+    { id: 'ammo_308', w: 2, min: 2, max: 6 },
+    { id: 'bat', w: 1, min: 1, max: 1 },
+    { id: 'bandage', w: 1, min: 1, max: 2 },
+    { id: 'radio', w: 1, min: 1, max: 1 },
+  ],
 };
 
 /**
@@ -555,9 +652,19 @@ export const LOOT_TABLES: Record<ContainerType, LootTable> = {
  * can pass a seeded RNG (deterministic per run) or Math.random.
  * `bornMin` stamps every rolled item with its creation time (GĐ5
  * freshness: items rot from the moment they are looted).
+ * `tableOverride` (GĐ11): roll from a different table than the
+ * container's own — the police-station table replaces the normal one.
+ * Stackable items (ammo) roll as ONE instance holding the whole stack
+ * (count); a rolled gun is loaded half the time (1..magSize rounds in
+ * the magazine — Zomboid: a found gun is sometimes loaded).
  */
-export function rollLoot(type: ContainerType, rng: () => number, bornMin?: number): ItemInstance[] {
-  const t = LOOT_TABLES[type];
+export function rollLoot(
+  type: ContainerType,
+  rng: () => number,
+  bornMin?: number,
+  tableOverride?: LootTable,
+): ItemInstance[] {
+  const t = tableOverride ?? LOOT_TABLES[type];
   if (rng() < t.emptyChance) return [];
   const count = t.countMin + Math.floor(rng() * (t.countMax - t.countMin + 1));
   const totalW = t.entries.reduce((s, e) => s + e.w, 0);
@@ -573,7 +680,20 @@ export function rollLoot(type: ContainerType, rng: () => number, bornMin?: numbe
       }
     }
     const n = picked.min + Math.floor(rng() * (picked.max - picked.min + 1));
-    for (let k = 0; k < n; k++) out.push(makeItem(picked.id, bornMin));
+    const def = ITEM_DEFS[picked.id];
+    if (def?.stackable) {
+      // one instance holding the whole stack (ammo)
+      out.push(makeItem(picked.id, bornMin, n));
+      continue;
+    }
+    for (let k = 0; k < n; k++) {
+      const inst = makeItem(picked.id, bornMin);
+      if (def?.isGun && def.magSize) {
+        // GĐ11: a found gun is loaded half the time
+        inst.ammo = rng() < 0.5 ? 1 + Math.floor(rng() * def.magSize) : 0;
+      }
+      out.push(inst);
+    }
   }
   return out;
 }

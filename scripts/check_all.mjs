@@ -55,5 +55,12 @@ if (world.status !== 0) {
   failed = true;
   console.log(`!! check_world.mjs FAILED (exit ${world.status})`);
 }
+// Firearms check (GĐ11 — not a numbered phase)
+console.log('\n=== check_firearms.mjs ===');
+const firearms = spawnSync(process.execPath, ['scripts/check_firearms.mjs'], { stdio: 'inherit' });
+if (firearms.status !== 0) {
+  failed = true;
+  console.log(`!! check_firearms.mjs FAILED (exit ${firearms.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

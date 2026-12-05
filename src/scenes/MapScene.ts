@@ -6,6 +6,7 @@ import {
   CONTAINER_NAME,
   ITEM_DEFS,
   Inventory,
+  POLICE_LOOT,
   isBroken,
   itemDef,
   makeItem,
@@ -210,6 +211,8 @@ import {
   PANIC,
   SKILL_NAME,
   SKILL_XP,
+  aimingCritChance,
+  aimingHitBonus,
   bestSkill,
   buildCharacter,
   carpentryTimeMult,
@@ -218,11 +221,13 @@ import {
   defaultCharacter,
   fitnessFatigueMult,
   fitnessRegenMult,
+  freshSkills,
   gainXp,
   isCookedFood,
   lightfootedHearMult,
   panicDamageMult,
   plankHpForLevel,
+  reloadTimeMult,
   skillLevel,
   sneakDetectionMult,
   sprintSpeedMult,
@@ -232,7 +237,28 @@ import {
   type CharacterChoice,
   type SkillId,
 } from '../skills';
-// GĐ10: difficulty presets / synthesized sound / save-load / rendering helpers
+// GĐ11: firearms — guns, ammo, ballistics (Zomboid: powerful, loud,
+// ammo scarce). All pure logic lives in firearms.ts; the scene only
+// wires it to input / rendering / noise / timed actions.
+import {
+  ammoRounds,
+  autoAimTarget,
+  clearJamTime,
+  consumeRounds,
+  critChance,
+  damageAtRange,
+  gunAmmo,
+  gunNeedsReload,
+  hitChance,
+  isGunInst,
+  jamChance,
+  magSpace,
+  pelletDirection,
+  pelletHitChance,
+  policeBuildingIndices,
+  reloadTimeFor,
+  selectShotTarget,
+} from '../firearms';
 import { DIFFICULTY, difficultyById, lootCountScaled, zombieCountScaled, type DifficultyDef } from '../difficulty';
 import { SoundFX, loadAudioSettings } from '../audio';
 import {
@@ -450,8 +476,9 @@ interface OpenContainer {
 // GĐ5 adds cook / fish / forage / dig (plot) / worms.
 // GĐ8 adds watch (TV).
 // GĐ9 adds siphon / hotwire / repair / refuel / pumpfill (cars + fuel).
+// GĐ11 adds reload / clearJam (guns).
 interface TimedAction {
-  kind: 'craft' | 'dismantle' | 'barricade' | 'unbarricade' | 'build' | 'cook' | 'fish' | 'forage' | 'dig' | 'worms' | 'watch' | 'siphon' | 'hotwire' | 'repair' | 'refuel' | 'pumpfill';
+  kind: 'craft' | 'dismantle' | 'barricade' | 'unbarricade' | 'build' | 'cook' | 'fish' | 'forage' | 'dig' | 'worms' | 'watch' | 'siphon' | 'hotwire' | 'repair' | 'refuel' | 'pumpfill' | 'reload' | 'clearJam';
   label: string;
   total: number; // s
   left: number; // s
@@ -468,6 +495,7 @@ interface TimedAction {
   repairWhat?: 'engine' | 'body' | 'tire'; // GĐ9: what a repair fixes
   pumpIdx?: number; // GĐ9: fuel pump the action uses
   refuelUnits?: number; // GĐ9: units to pump (refuel / pumpfill)
+  gun?: ItemInstance; // GĐ11: the gun being reloaded / unjammed
 }
 
 // GĐ4: something the player built (wall / floor / crate), 1m x 1m tile.
@@ -524,6 +552,12 @@ export class MapScene extends Phaser.Scene {
   private kills = 0;
   private attackCd = 0;
   private swingT = 0; // s left of the slash-arc effect
+  // GĐ11: gunshot tracer / muzzle flash (same pattern as the slash arc)
+  private shotT = 0; // s left of the tracer effect
+  private shotFrom = { x: 0, y: 0 };
+  private shotTo = { x: 0, y: 0 };
+  private lastGunNoticeAt = 0; // ms: throttles the jam / empty notices (J is held)
+  private policeBuildings: Set<number> = new Set(); // GĐ11: buildings with a police armoury
   private flashA = 0; // red damage-flash alpha (decays)
   private gameOver = false;
   // --- GĐ3: hordes / noise / population ---
@@ -743,8 +777,13 @@ export class MapScene extends Phaser.Scene {
     this.kills = 0;
     this.attackCd = 0;
     this.swingT = 0;
+    this.shotT = 0;
+    this.lastGunNoticeAt = 0;
     this.flashA = 0;
     this.gameOver = false;
+    // GĐ11: which buildings are police stations (armoury loot) — fixed
+    // per map, computed once from the POI data (see firearms.ts)
+    this.policeBuildings = policeBuildingIndices(this.map);
     // GĐ2: fresh run state — new run seed (loot differs per run),
     // empty inventory except the starting katana, all doors closed,
     // no interiors generated yet, no panel open
@@ -1494,6 +1533,7 @@ export class MapScene extends Phaser.Scene {
         this.updateZombies(dt);
         if (this.attackCd > 0) this.attackCd -= dt;
         if (this.swingT > 0) this.swingT -= dt;
+        if (this.shotT > 0) this.shotT -= dt; // GĐ11: tracer fades
       } else {
         this.movePlayer(dt);
         this.handleUseKeys();
@@ -1545,6 +1585,7 @@ export class MapScene extends Phaser.Scene {
         }
         if (this.attackCd > 0) this.attackCd -= dt;
         if (this.swingT > 0) this.swingT -= dt;
+        if (this.shotT > 0) this.shotT -= dt; // GĐ11: tracer fades
       }
     }
     // GĐ10: autosave every in-game hour (not while asleep — waking up
@@ -2135,9 +2176,19 @@ export class MapScene extends Phaser.Scene {
     }
     // GĐ9: car actions on foot (only when no panel is open):
     // T = open the trunk, R = repair, L = hotwire a locked car
+    // GĐ11: R precedence (documented, tested in check_firearms.mjs):
+    //   1. health panel open -> R removes a bandage (handled in the
+    //      healthOpen block below; this block is gated on !anyPanelOpen,
+    //      so a panel always wins over car/gun)
+    //   2. standing near a car -> R repairs the car
+    //   3. otherwise -> R reloads the equipped gun (or clears a jam);
+    //      with no gun equipped it keeps the old repair hint.
     if (!this.anyPanelOpen() && !this.placing) {
       if (this.keyJustDown('T')) this.tryOpenTrunk();
-      if (this.keyJustDown('R')) this.tryRepair();
+      if (this.keyJustDown('R')) {
+        if (this.nearestCarIdx() !== null) this.tryRepair();
+        else this.tryReload();
+      }
       if (this.keyJustDown('L')) this.tryHotwire();
     }
     // GĐ5: G = dig a farm plot (needs a hoe, on grass); V = dig for worms
@@ -2489,6 +2540,12 @@ export class MapScene extends Phaser.Scene {
       canDismantle: this.nearestDismantle !== null,
       nearCar: carIdx !== null,
       nearCarLockedNoKey: car !== null && car.locked && !car.hasKey,
+      // GĐ11: gun pills — "Thông nòng" when jammed, "Nạp đạn" when the
+      // magazine is not full and there are rounds in the bag
+      canReload: gunNeedsReload(this.equippedWeapon)
+        ? ammoRounds(this.inventory, itemDef(this.equippedWeapon!).ammoId ?? '') > 0
+        : false,
+      gunJammed: isGunInst(this.equippedWeapon) && (this.equippedWeapon?.jammed ?? false),
     };
   }
 
@@ -3151,6 +3208,16 @@ export class MapScene extends Phaser.Scene {
     // update), nên phải chặn ở đây — nếu không, tap khi đang tạm dừng
     // vẫn chém + gây ồn dù đồng hồ đã đứng yên.
     if (this.paused) return;
+    // GĐ11: a gun fires instead of swinging — the melee path below is
+    // byte-identical to before when a melee weapon is equipped.
+    // (test a local copy: isGunInst is a type guard, and testing
+    // this.equippedWeapon directly would narrow the field to null in
+    // the rest of attack(), breaking the durability block below)
+    const gun = this.equippedWeapon;
+    if (isGunInst(gun)) {
+      this.shoot();
+      return;
+    }
     // GĐ4: attacking cancels a timed action (you stop to fight)
     if (this.timed) this.cancelTimed('Đã tấn công — công việc bị ngắt');
     if (this.attackCd > 0) return;
@@ -3216,6 +3283,211 @@ export class MapScene extends Phaser.Scene {
           if (this.invOpen) this.buildPanel();
         }
       }
+    }
+  }
+
+  /** Throttled gun notice (J / ĐÁNH is held, so shoot() runs every
+   * frame — an unthrottled "Hết đạn" would spam the notice line). */
+  private gunNotice(msg: string): boolean {
+    const now = typeof performance !== 'undefined' ? performance.now() : 0;
+    if (now - this.lastGunNoticeAt < 1000) return false;
+    this.lastGunNoticeAt = now;
+    this.showNotice(msg);
+    return true;
+  }
+
+  // --- GĐ11: shooting -----------------------------------------------------
+  /**
+   * Fire the equipped gun (J / click / ĐÁNH). Zomboid rules:
+   * - Aim: PC aims at the mouse pointer (world); touch auto-aims at
+   *   the nearest zombie in range (see autoAimTarget — it does NOT
+   *   fire on empty air, a round is too precious to waste on a tap).
+   * - One trigger pull = one round (one shell for the shotgun); each
+   *   pellet rolls its own hit chance and damage.
+   * - A shot is LOUD: 60m gunshot noise (GĐ3) — it solves one fight
+   *   and starts the next one.
+   * - A reload / jam-clear in progress cannot be shot through: holding
+   *   J must not cancel the reload you just started (moving cancels
+   *   timed actions, like every other timed action).
+   */
+  private shoot(): void {
+    const w = this.equippedWeapon;
+    if (!w || !isGunInst(w)) return;
+    const def = itemDef(w);
+    if (this.timed && (this.timed.kind === 'reload' || this.timed.kind === 'clearJam')) return;
+    if (this.timed) this.cancelTimed('Đã tấn công — công việc bị ngắt');
+    if (this.attackCd > 0) return;
+    if (w.jammed) {
+      if (this.gunNotice('Súng bị kẹt! Bấm R để thông nòng')) this.sfx.dryClick();
+      return;
+    }
+    if (gunAmmo(w) <= 0) {
+      if (this.gunNotice('Hết đạn trong băng — bấm R nạp đạn')) this.sfx.dryClick();
+      return;
+    }
+    const maxRange = def.range ?? 25;
+    // --- aim ---
+    let ax = this.faceDir.x;
+    let ay = this.faceDir.y;
+    if (this.touchControlsOn) {
+      const t = autoAimTarget(
+        this.player.x,
+        this.player.y,
+        this.faceDir.x,
+        this.faceDir.y,
+        maxRange,
+        this.zombies.map((z) => ({ x: z.x, y: z.y, alive: z.state !== 'dying' })),
+        (x1, y1, x2, y2) => this.losBlocked(x1, y1, x2, y2),
+      );
+      if (!t) {
+        this.gunNotice('Không có mục tiêu trong tầm bắn');
+        return;
+      }
+      const dx = t.x - this.player.x;
+      const dy = t.y - this.player.y;
+      const d = Math.hypot(dx, dy) || 1;
+      ax = dx / d;
+      ay = dy / d;
+    } else {
+      const p = this.input.activePointer;
+      const wp = this.cameras.main.getWorldPoint(p.x, p.y);
+      const dx = wp.x - this.player.x;
+      const dy = wp.y - this.player.y;
+      const d = Math.hypot(dx, dy);
+      if (d > 0.01) {
+        ax = dx / d;
+        ay = dy / d;
+      }
+    }
+    this.faceDir.x = ax;
+    this.faceDir.y = ay;
+    // --- fire one round ---
+    this.attackCd = def.cooldown ?? 0.5;
+    w.ammo = gunAmmo(w) - 1;
+    const aimingLv = skillLevel(this.character.skills, 'aiming');
+    const moving = this.player.moving;
+    this.gainSkillXp('aiming', SKILL_XP.aimingPerShot);
+    const pellets = def.pellets ?? 1;
+    let impact = { x: this.player.x + ax * maxRange, y: this.player.y + ay * maxRange };
+    let hitSomething = false; // the tracer stops at the first zombie hit
+    for (let pi = 0; pi < pellets; pi++) {
+      let pdx = ax;
+      let pdy = ay;
+      if (pellets > 1) {
+        const d = pelletDirection(ax, ay, def.spreadDeg ?? 0, Math.random);
+        pdx = d.x;
+        pdy = d.y;
+      }
+      const tgt = selectShotTarget(
+        this.player.x,
+        this.player.y,
+        pdx,
+        pdy,
+        maxRange,
+        this.zombies.map((z) => ({ x: z.x, y: z.y, alive: z.state !== 'dying' })),
+        (x1, y1, x2, y2) => this.losBlocked(x1, y1, x2, y2),
+      );
+      if (!tgt) continue;
+      const chance =
+        pellets > 1
+          ? pelletHitChance(def, tgt.dist, aimingLv, moving, this.panic)
+          : hitChance(def, tgt.dist, aimingLv, moving, this.panic);
+      if (Math.random() >= chance) continue; // the pellet flies past
+      const z = this.zombies[tgt.idx];
+      const crit = Math.random() < critChance(aimingLv);
+      const dmg = damageAtRange(def, tgt.dist) * (crit ? 2 : 1);
+      z.hp -= dmg;
+      this.gainSkillXp('aiming', SKILL_XP.aimingPerHit);
+      this.sfx.hit();
+      // knockback away from the player (blocked by walls/water)
+      const kx = (z.x - this.player.x) / (tgt.dist || 1);
+      const ky = (z.y - this.player.y) / (tgt.dist || 1);
+      const nx = z.x + kx * 0.5;
+      if (!this.isBlocked(nx, z.y)) z.x = nx;
+      const ny = z.y + ky * 0.5;
+      if (!this.isBlocked(z.x, ny)) z.y = ny;
+      if (z.hp <= 0) {
+        z.state = 'dying';
+        z.deathT = 0;
+        this.kills++;
+        this.sfx.zombieDeath();
+        this.gainSkillXp('aiming', SKILL_XP.aimingPerKill);
+      }
+      if (!hitSomething) {
+        hitSomething = true;
+        impact = { x: z.x, y: z.y };
+      }
+    }
+    // --- muzzle flash + tracer, noise, sound, wear ---
+    this.shotT = 0.12;
+    this.shotFrom = { x: this.player.x, y: this.player.y };
+    this.shotTo = impact;
+    // GĐ3: a gunshot carries 60m — every zombie in the neighbourhood
+    // investigates the shot
+    this.emitNoise('gunshot', this.player.x, this.player.y);
+    this.sfx.gunshot(
+      w.defId === 'shotgun_12g' ? 'shotgun' : w.defId === 'rifle_308' ? 'rifle' : 'pistol',
+    );
+    w.condition = Math.max(0, w.condition - (def.wearPerShot ?? 0.4));
+    if (w.condition <= 0) {
+      this.showNotice(`${def.name} đã hỏng!`);
+      this.equippedWeapon = null;
+    } else if (Math.random() < jamChance(w.condition)) {
+      w.jammed = true;
+      this.showNotice('Súng bị kẹt! Bấm R để thông nòng');
+      this.sfx.dryClick();
+    }
+    if (this.invOpen) this.buildPanel();
+  }
+
+  /**
+   * R with a gun equipped: clear a jam, or start a reload (timed
+   * action — moving / being hit cancels it, like every timed action).
+   * With no gun equipped it keeps the old R behaviour (the repair
+   * hint) so players without guns see no change.
+   */
+  private tryReload(): void {
+    const w = this.equippedWeapon;
+    if (!w || !isGunInst(w)) {
+      this.showNotice('Đứng gần xe để sửa (trong 3m)');
+      return;
+    }
+    const def = itemDef(w);
+    const reloadingLv = skillLevel(this.character.skills, 'reloading');
+    if (w.jammed) {
+      const secs = clearJamTime(reloadingLv);
+      if (
+        this.startTimed({
+          kind: 'clearJam',
+          label: 'Đang thông nòng súng',
+          total: secs,
+          left: secs,
+          gun: w,
+        })
+      ) {
+        this.sfx.jamClear();
+      }
+      return;
+    }
+    if (magSpace(w) <= 0) {
+      this.showNotice('Băng đạn đã đầy');
+      return;
+    }
+    if (ammoRounds(this.inventory, def.ammoId ?? '') <= 0) {
+      this.showNotice(`Không có ${ITEM_DEFS[def.ammoId ?? '']?.name ?? 'đạn'} trong túi`);
+      return;
+    }
+    const secs = reloadTimeFor(def, reloadingLv);
+    if (
+      this.startTimed({
+        kind: 'reload',
+        label: `Đang nạp đạn (${def.name})`,
+        total: secs,
+        left: secs,
+        gun: w,
+      })
+    ) {
+      this.sfx.reloadClick();
     }
   }
 
@@ -3425,7 +3697,11 @@ export class MapScene extends Phaser.Scene {
     // skills: the character was already built from the saved choice in
     // create(); overwrite the XP/levels with the saved ones and
     // re-derive carry capacity (Strength adds +1 kg per level).
-    this.character.skills = r.skills;
+    // GĐ11: merge over freshSkills() — a save made before Aiming /
+    // Reloading existed has no entries for them, and buildSkillsPanel
+    // reads skills[id] for all 13 ids (an undefined entry would crash
+    // the panel on load).
+    this.character.skills = { ...freshSkills(), ...r.skills };
     this.inventory.baseCapacity = carryCapacity(
       skillLevel(this.character.skills, 'strength'),
       this.character.effects.has('strong'),
@@ -4515,7 +4791,11 @@ export class MapScene extends Phaser.Scene {
 
   /** Loot for a container: rolled once per run (seeded), then kept.
    * Keyed by the furniture's STABLE id (GĐ4): the old index-based key
-   * shifted whenever a piece of furniture was dismantled. */
+   * shifted whenever a piece of furniture was dismantled.
+   * GĐ11: a container inside a police station rolls from the police
+   * armoury table (POLICE_LOOT) instead of its normal table — the
+   * police are THE gun source on this map (no gun store in the OSM
+   * data); the difficulty padding rolls the same table. */
   private lootFor(bIdx: number, furnId: string): ItemInstance[] {
     const key = `${bIdx}:${furnId}`;
     let items = this.containerLoot.get(key);
@@ -4525,9 +4805,10 @@ export class MapScene extends Phaser.Scene {
       const type: ContainerType = f?.container ?? 'desk';
       const n = Number(furnId.slice(1)) || 0;
       const seed = (this.runSeed ^ (bIdx * 7919) ^ (n * 104729)) >>> 0;
+      const override = this.policeBuildings.has(bIdx) ? POLICE_LOOT : undefined;
       // GĐ5: stamp the loot with the current clock — perishables rot
       // from the moment they are looted, not from the run start.
-      items = rollLoot(type, mulberry32(seed), this.clockMin);
+      items = rollLoot(type, mulberry32(seed), this.clockMin, override);
       // GĐ10: difficulty — loot rarity (Easy finds more, Hard finds
       // less). Trim random items, or pad by rolling the same table
       // again; an empty roll stays empty.
@@ -4535,7 +4816,7 @@ export class MapScene extends Phaser.Scene {
       const rng2 = mulberry32((seed ^ 0x5f3759df) >>> 0);
       while (items.length > target) items.splice(Math.floor(rng2() * items.length), 1);
       while (items.length < target) {
-        const extra = rollLoot(type, rng2, this.clockMin);
+        const extra = rollLoot(type, rng2, this.clockMin, override);
         if (extra.length === 0) break;
         items.push(...extra.slice(0, target - items.length));
       }
@@ -4761,8 +5042,23 @@ export class MapScene extends Phaser.Scene {
   private itemLabel(inst: ItemInstance): string {
     const def = itemDef(inst);
     let s = `${def.name}  ${def.weight.toFixed(1)}kg`;
-    if (def.kind === 'weapon') {
-      s += isBroken(inst) ? '  (Hỏng)' : `  (${Math.round(inst.condition)}%)`;
+    // GĐ11: a stack shows its size (ammo) — the weight above is the
+    // unit weight; the total is count x unit (see Inventory.weight)
+    if (inst.count && inst.count > 1) s += `  (×${inst.count})`;
+    // GĐ11: a gun shows its magazine ("7/15") and a jam ("(KẸT!)").
+    // It does NOT show the generic weapon condition % or the
+    // "[Đang dùng]" marker: the HUD gun line (visible whenever a gun
+    // is equipped) already shows the equipped gun's name, magazine
+    // AND condition — repeating all three suffixes here would push
+    // the longest gun label past the 330px column (check_ui).
+    if (def.isGun) {
+      s += `  (${gunAmmo(inst)}/${def.magSize ?? 0})`;
+      if (inst.jammed) s += '  (KẸT!)';
+    } else {
+      if (def.kind === 'weapon') {
+        s += isBroken(inst) ? '  (Hỏng)' : `  (${Math.round(inst.condition)}%)`;
+      }
+      if (this.equippedWeapon === inst) s += '  [Đang dùng]';
     }
     // GĐ5: freshness state for perishables; water level for the can
     // GĐ8: freshness accounts for time spent in a powered fridge
@@ -4771,7 +5067,6 @@ export class MapScene extends Phaser.Scene {
       if (st) s += `  (${st})`;
     }
     if (def.waterCap) s += `  (Nước ${inst.water ?? 0}/${def.waterCap})`;
-    if (this.equippedWeapon === inst) s += '  [Đang dùng]';
     if (this.inventory.wornBackpack === inst) s += '  [Đang đeo]';
     // GĐ8: the worn outer layer (jacket / sweater / raincoat)
     if (this.inventory.wornOuter === inst) s += '  [Đang mặc]';
@@ -5161,7 +5456,23 @@ export class MapScene extends Phaser.Scene {
     // overflowed onto the grass and clipped), 14px text, wrapped
     // descriptions that can never leave the panel, 14px XP bars.
     const W = SKILLS_PANEL_W;
-    const H = 44 + 11 * SKILLS_ROW_H + 52;
+    const skillIds: SkillId[] = [
+      'strength',
+      'fitness',
+      'sprinting',
+      'sneaking',
+      'carpentry',
+      'cooking',
+      'firstAid',
+      'farming',
+      'fishing',
+      'lightfooted',
+      'mechanics', // GĐ9
+      'aiming', // GĐ11
+      'reloading', // GĐ11
+    ];
+    // GĐ11: the panel grows with the skill list (was hardcoded 11 rows)
+    const H = 44 + skillIds.length * SKILLS_ROW_H + 52;
     const x0 = Math.max(8, (this.scale.width - W) / 2);
     const y0 = Math.max(8, (this.scale.height - H) / 2);
     c.add(this.add.rectangle(x0, y0, W, H, 0x14181d, 0.97).setOrigin(0));
@@ -5179,19 +5490,6 @@ export class MapScene extends Phaser.Scene {
       .setInteractive({ useHandCursor: true })
       .on('pointerdown', () => this.closeSkills());
     c.add(closeBtn);
-    const skillIds: SkillId[] = [
-      'strength',
-      'fitness',
-      'sprinting',
-      'sneaking',
-      'carpentry',
-      'cooking',
-      'firstAid',
-      'farming',
-      'fishing',
-      'lightfooted',
-      'mechanics', // GĐ9
-    ];
     const effects: Record<SkillId, (lv: number) => string> = {
       strength: (lv) => `+${lv}kg túi, +${lv * 5}% sát thương`,
       fitness: (lv) => `chạy mệt ít hơn ${Math.round((1 - fitnessFatigueMult(lv)) * 100)}%, hồi mệt nhanh ${Math.round((fitnessRegenMult(lv) - 1) * 100)}%`,
@@ -5204,6 +5502,8 @@ export class MapScene extends Phaser.Scene {
       fishing: (lv) => `tỉ lệ cắn cao hơn +${lv * 3}%`,
       lightfooted: (lv) => `tiếng bước chân ${Math.round(lightfootedHearMult(lv) * 100)}%`,
       mechanics: (lv) => `câu dây ${Math.round(hotwireChance(lv) * 100)}%, sửa nhanh ${Math.round((1 - mechanicsTimeMult(lv)) * 100)}%`,
+      aiming: (lv) => `tỉ lệ trúng +${Math.round(aimingHitBonus(lv) * 100)}%, chí mạng ${Math.round(aimingCritChance(lv) * 100)}%`,
+      reloading: (lv) => `nạp đạn nhanh ${Math.round((1 - reloadTimeMult(lv)) * 100)}%`,
     };
     skillIds.forEach((id, i) => {
       const st = this.character.skills[id];
@@ -5247,7 +5547,7 @@ export class MapScene extends Phaser.Scene {
       }
     });
     c.add(
-      this.add.text(x0 + 16, y0 + H - 44, 'Lên cấp bằng cách làm việc: đánh, chạy, lén lút, chế tạo, nấu, chữa thương, trồng trọt, câu cá, sửa xe.', {
+      this.add.text(x0 + 16, y0 + H - 44, 'Lên cấp bằng cách làm việc: đánh, chạy, lén lút, chế tạo, nấu, chữa thương, trồng trọt, câu cá, sửa xe, bắn súng, nạp đạn.', {
         fontFamily: UI_FONT,
         fontSize: `${SKILLS_FONT_PX}px`,
         color: '#aaaaaa',
@@ -5489,6 +5789,36 @@ export class MapScene extends Phaser.Scene {
 
   /** Finish a timed action: re-validate, then apply its effects. */
   private completeTimed(a: TimedAction): void {
+    // GĐ11: reload / jam-clear — the gun must still be in the inventory
+    // (dropping / equipping away mid-reload is possible through the
+    // panel while the timed action runs; the identity check is on the
+    // object reference, not the def id — a second gun of the same kind
+    // is NOT the one that was being reloaded).
+    if (a.kind === 'reload' || a.kind === 'clearJam') {
+      const gun = a.gun;
+      if (!gun || !this.inventory.items.includes(gun)) {
+        this.showNotice('Súng không còn trong túi — nạp đạn thất bại');
+        return;
+      }
+      if (a.kind === 'clearJam') {
+        gun.jammed = false;
+        this.gainSkillXp('reloading', SKILL_XP.reloadingPerClear);
+        this.showNotice('Đã thông nòng — súng bắn được rồi');
+        this.sfx.jamClear();
+      } else {
+        const def = itemDef(gun);
+        const need = magSpace(gun);
+        const moved = consumeRounds(this.inventory, def.ammoId ?? '', need);
+        gun.ammo = gunAmmo(gun) + moved;
+        this.gainSkillXp('reloading', SKILL_XP.reloadingPerReload);
+        this.showNotice(
+          moved > 0 ? `Đã nạp đạn (${gunAmmo(gun)}/${def.magSize ?? 0})` : 'Không còn đạn để nạp',
+        );
+        this.sfx.reloadClick();
+      }
+      if (this.invOpen) this.buildPanel();
+      return;
+    }
     if ((a.kind === 'craft' || a.kind === 'cook') && (a.recipeId || a.cookId)) {
       const r = a.kind === 'craft' ? recipeById(a.recipeId!) : cookRecipeById(a.cookId!);
       if (!r) return;
@@ -7241,6 +7571,8 @@ export class MapScene extends Phaser.Scene {
     }
     // GĐ1: katana slash arc, drawn on top while the swing lasts
     if (this.swingT > 0) this.drawSlash(g);
+    // GĐ11: gunshot tracer + muzzle flash, drawn on top while it lasts
+    if (this.shotT > 0) this.drawShot(g);
   }
 
   /** GĐ4: a built wall (extruded box, 2.2m) or a storage crate (0.9m box). */
@@ -8284,6 +8616,22 @@ export class MapScene extends Phaser.Scene {
   }
 
   // white slash arc in front of the player, in the facing direction
+  // --- GĐ11: gunshot tracer + muzzle flash --------------------------------
+  /** Tracer line from the muzzle to the impact point + a flash at the
+   * muzzle. Same decay pattern as the slash arc (shotT, 0.12s). */
+  private drawShot(g: Phaser.GameObjects.Graphics): void {
+    const a = Math.max(0.15, this.shotT / 0.12);
+    const from = worldToScreen(this.shotFrom.x, this.shotFrom.y, 0);
+    const to = worldToScreen(this.shotTo.x, this.shotTo.y, 0);
+    g.lineStyle(2, 0xffe9a8, 0.9 * a);
+    g.beginPath();
+    g.moveTo(Math.round(from.x), Math.round(from.y) - 14);
+    g.lineTo(Math.round(to.x), Math.round(to.y) - 14);
+    g.strokePath();
+    g.fillStyle(0xfff2c0, 0.95 * a);
+    g.fillCircle(Math.round(from.x), Math.round(from.y) - 14, 6 * a + 2);
+  }
+
   private drawSlash(g: Phaser.GameObjects.Graphics): void {
     const p = worldToScreen(this.player.x, this.player.y, 0);
     const sx = Math.round(p.x);
@@ -8347,6 +8695,18 @@ export class MapScene extends Phaser.Scene {
     }
     // GĐ2: prompt for the nearest interactable
     if (this.nearestInteract) lines.push(`> E: ${this.nearestInteract.label}`);
+    // GĐ11: the equipped gun's magazine (ammo is the whole point of a
+    // gun — the player must see it without opening the bag). The line
+    // also carries the condition % and is the equipped-gun marker, so
+    // the inventory label can stay short (see itemLabel).
+    if (isGunInst(this.equippedWeapon)) {
+      const g = this.equippedWeapon;
+      const gd = itemDef(g);
+      const reserve = ammoRounds(this.inventory, gd.ammoId ?? '');
+      lines.push(
+        `Súng: ${gd.name} — ${gunAmmo(g)}/${gd.magSize ?? 0} viên (${Math.round(g.condition)}%)${g.jammed ? '  (KẸT! Bấm R thông nòng)' : ''}  |  Dự trữ: ${reserve} viên`,
+      );
+    }
     // GĐ4: dismantle / barricade prompts
     if (this.nearestDismantle) lines.push(`> F: ${this.nearestDismantle.label}`);
     if (this.nearestBarricade) {
@@ -8389,10 +8749,14 @@ export class MapScene extends Phaser.Scene {
     // its x does not drift, but its y does).
     const hintPt = this.screenToUiPoint(this.scale.width / 2, this.scale.height - 8);
     this.hintText.setPosition(hintPt.x, hintPt.y);
+    // GĐ11: with a gun equipped, J is "bắn" and R is "nạp đạn" — the
+    // hint bar says so (it lies otherwise: "J chém" while holding a gun).
     this.hintText.setText(
       this.driving
         ? 'W ga · S phanh/lùi · A/D lái · E xuống xe · L đèn pha · F đổ xăng · I túi đồ'
-        : 'WASD di chuyển · Shift chạy · J chém · 1 ăn · 2 uống · E tương tác · I túi đồ · C chế tạo · H sức khỏe · K kỹ năng · M lén lút · Lăn chuột zoom',
+        : isGunInst(this.equippedWeapon)
+          ? 'WASD di chuyển · Shift chạy · J bắn · R nạp đạn · 1 ăn · 2 uống · E tương tác · I túi đồ · C chế tạo · H sức khỏe · K kỹ năng · M lén lút · Lăn chuột zoom'
+          : 'WASD di chuyển · Shift chạy · J chém · 1 ăn · 2 uống · E tương tác · I túi đồ · C chế tạo · H sức khỏe · K kỹ năng · M lén lút · Lăn chuột zoom',
     );
     // GĐ2: survival bars as drawn rectangles (top-right panel).
     // UI polish: 360px wide, left-aligned, taller bars (200x16), and

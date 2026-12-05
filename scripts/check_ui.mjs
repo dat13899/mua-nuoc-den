@@ -129,7 +129,7 @@ check('skills: longest level-10 effect fits one line', (() => {
   const s = 'chạy mệt ít hơn 50%, hồi mệt nhanh 100%';
   return estW(s) < SKILLS_PANEL_W - 370 - 16;
 })(), estW('chạy mệt ít hơn 50%, hồi mệt nhanh 100%'));
-check('skills: all 11 skill names are real (no misread row)', Object.keys(SKILL_NAME).length === 11 && SKILL_NAME.lightfooted === 'Bước nhẹ', JSON.stringify(SKILL_NAME));
+check('skills: all 13 skill names are real (no misread row; GĐ11 adds Aiming + Reloading)', Object.keys(SKILL_NAME).length === 13 && SKILL_NAME.lightfooted === 'Bước nhẹ' && SKILL_NAME.aiming === 'Ngắm bắn' && SKILL_NAME.reloading === 'Nạp đạn', JSON.stringify(SKILL_NAME));
 
 // --- inventory / health panels --------------------------------------------
 check('inv: panel width >= 680px', INV_PANEL_W >= 680, INV_PANEL_W);
@@ -139,14 +139,23 @@ check('inv: row height 26px', PANEL_ROW_H === 26, PANEL_ROW_H);
 check('health: height fits content (no fixed 440)', !/const W = HEALTH_PANEL_W;\n\s*const H = 440/.test(mapScene) && mapScene.includes('const H = 204 + statusH + woundH'), '');
 check('health: footer split in two lines', mapScene.includes("'P giảm đau, T kháng sinh'") && !/Chuột: chọn vết thương.*P giảm đau, T kháng sinh/.test(mapScene), '');
 check('inv: longest item label fits its 330px column', (() => {
-  // worst case: longest name + weight + durability + freshness + water + status
+  // worst case per item kind, mirroring itemLabel() exactly:
+  // - guns show mag + jam only (no condition %, no [Đang dùng] — the
+  //   HUD gun line carries those, see itemLabel; a jammed gun is
+  //   always < 50% condition, so (100%) + (KẸT!) never co-occur)
+  // - other weapons show (100%) + [Đang dùng]; ammo shows its stack
   let worst = '';
   for (const def of Object.values(ITEM_DEFS)) {
     let s = `${def.name}  ${def.weight.toFixed(1)}kg`;
-    if (def.kind === 'weapon') s += '  (100%)';
-    if (def.shelfLifeMin) s += '  (Hơi ôi)';
-    if (def.waterCap) s += '  (Nước 4/4)';
-    s += '  [Đang dùng]';
+    if (def.stackable) s += '  (×99)';
+    if (def.isGun) {
+      s += `  (0/${def.magSize})  (KẸT!)`;
+    } else {
+      if (def.kind === 'weapon') s += '  (100%)';
+      if (def.shelfLifeMin) s += '  (Hơi ôi)';
+      if (def.waterCap) s += '  (Nước 4/4)';
+      s += '  [Đang dùng]';
+    }
     if (s.length > worst.length) worst = s;
   }
   return estW(worst) < 330;
