@@ -97,5 +97,12 @@ if (eyefix4.status !== 0) {
   failed = true;
   console.log(`!! check_eyefix4.mjs FAILED (exit ${eyefix4.status})`);
 }
+// e2e audit (GĐ10 flows: pause/continue/permadeath/autosave/corrupt saves)
+console.log('\n=== check_e2e.mjs ===');
+const e2e = spawnSync(process.execPath, ['scripts/check_e2e.mjs'], { stdio: 'inherit' });
+if (e2e.status !== 0) {
+  failed = true;
+  console.log(`!! check_e2e.mjs FAILED (exit ${e2e.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

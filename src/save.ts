@@ -18,7 +18,7 @@
 // shapes in collectSaveData() and back in applySaveData().
 
 import type { ItemInstance } from './items';
-import { Inventory } from './items';
+import { Inventory, ITEM_DEFS } from './items';
 import type { MedicalState } from './medical';
 import type { SkillsState, CharacterChoice } from './skills';
 import type { CarState } from './vehicles';
@@ -125,6 +125,13 @@ export interface InventorySave {
   wornBackpack: number;
   wornOuter: number;
   equippedWeapon: number;
+  /** e2e-audit: base carry capacity (kg) at save time. It is derived
+   * from Strength + strong/weak traits, and the scene re-derives it on
+   * load — persisting it here makes the round-trip exact even if the
+   * scene applies the derived value to the wrong inventory object
+   * (see MapScene.applySaveData). Optional: old saves do not have it
+   * and fall back to the 12 kg default. */
+  baseCapacity?: number;
 }
 
 export interface RunSave {
@@ -187,6 +194,7 @@ export function serializeInventory(inv: Inventory, equippedWeapon: ItemInstance 
     wornBackpack: idx(inv.wornBackpack),
     wornOuter: idx(inv.wornOuter),
     equippedWeapon: idx(equippedWeapon),
+    baseCapacity: inv.baseCapacity,
   };
 }
 
@@ -196,6 +204,11 @@ export function deserializeInventory(data: InventorySave): {
   equippedWeapon: ItemInstance | null;
 } {
   const inv = new Inventory();
+  // e2e-audit: restore the saved carry capacity (old saves have no
+  // field and keep the 12 kg default — the scene re-derives it).
+  if (typeof data.baseCapacity === 'number' && Number.isFinite(data.baseCapacity)) {
+    inv.baseCapacity = data.baseCapacity;
+  }
   inv.items = data.items.map((it) => ({ ...it }));
   const at = (i: number): ItemInstance | null =>
     i >= 0 && i < inv.items.length ? inv.items[i] : null;
@@ -223,7 +236,100 @@ function isStr(v: unknown): v is string {
 
 function isItemArray(v: unknown): v is ItemInstance[] {
   if (!Array.isArray(v)) return false;
-  return v.every((it) => isObj(it) && isStr(it.defId) && isNum(it.condition));
+  // e2e-audit: the def must be KNOWN — itemDef() returns undefined
+  // for an unknown def and the HUD weight read (itemDef(it).weight)
+  // would throw on load, bricking the run on a hand-edited save.
+  return v.every((it) => isObj(it) && isStr(it.defId) && ITEM_DEFS[it.defId] !== undefined && isNum(it.condition));
+}
+
+/** Every entry is a non-null object (spread-safe in applySaveData). */
+function isObjectArray(v: unknown): boolean {
+  return Array.isArray(v) && v.every((e) => isObj(e));
+}
+
+/** Every entry is a [key, value] pair (Map-safe in applySaveData —
+ * the Map constructor throws on a non-iterable entry). */
+function isPairArray(v: unknown): v is [unknown, unknown][] {
+  return Array.isArray(v) && v.every((e) => Array.isArray(e) && e.length === 2);
+}
+
+/**
+ * Skills: every entry is { level: number, xp: number }.
+ * applySaveData merges the saved skills over freshSkills(); a
+ * non-object entry would break gainXp / the skills panel on load.
+ */
+function isSkillMap(v: unknown): boolean {
+  if (!isObj(v)) return false;
+  return Object.values(v).every((s) => isObj(s) && isNum(s.level) && isNum(s.xp));
+}
+
+/**
+ * Wounds: every entry is an object with a string type. isBleeding()
+ * reads w.type — a null entry would throw inside applySaveData.
+ */
+function isWoundArray(v: unknown): boolean {
+  return Array.isArray(v) && v.every((w) => isObj(w) && isStr(w.type));
+}
+
+/** Zombies: every entry carries the numeric fields the zombie tick
+ * reads (a null / partial entry would corrupt the run with NaN). */
+function isZombieArray(v: unknown): boolean {
+  return (
+    Array.isArray(v) &&
+    v.every((z) => isObj(z) && isNum(z.x) && isNum(z.y) && isNum(z.hp) && isNum(z.maxHp))
+  );
+}
+
+/** Hordes: every entry is an object with numeric centre coordinates. */
+function isHordeArray(v: unknown): boolean {
+  return Array.isArray(v) && v.every((h) => isObj(h) && isNum(h.cx) && isNum(h.cy));
+}
+
+/** Pickups: every entry is an object with numeric position + def id. */
+function isPickupArray(v: unknown): boolean {
+  return Array.isArray(v) && v.every((p) => isObj(p) && isNum(p.x) && isNum(p.y) && isStr(p.defId));
+}
+
+/** Ground items: every entry is an object with a valid item. */
+function isGroundItemArray(v: unknown): boolean {
+  return (
+    Array.isArray(v) &&
+    v.every((g) => isObj(g) && isNum(g.x) && isNum(g.y) && isObj(g.item) && isItemArray([g.item]))
+  );
+}
+
+/** Cars: every entry is an object with an item array trunk
+ * (applySaveData does c.trunk.map — a missing trunk would throw). */
+function isCarArray(v: unknown): boolean {
+  return Array.isArray(v) && v.every((c) => isObj(c) && isItemArray(c.trunk));
+}
+
+/** Built objects: every entry is an object with an item array loot
+ * (applySaveData does b.loot.map — a missing loot would throw). */
+function isBuiltArray(v: unknown): boolean {
+  return Array.isArray(v) && v.every((b) => isObj(b) && isItemArray(b.loot));
+}
+
+/** Container loot: [key, items[]] pairs with valid items. */
+function isContainerLoot(v: unknown): boolean {
+  return isPairArray(v) && v.every(([, items]) => isItemArray(items));
+}
+
+/** Map pairs whose values must be objects (interiors / plots /
+ * barricades — a null value would break the code that reads them). */
+function isPairObjectArray(v: unknown): boolean {
+  return isPairArray(v) && v.every(([, val]) => isObj(val));
+}
+
+/**
+ * GĐ12 helicopter: optional (old saves do not have it). When present
+ * it must carry the numeric schedule + a null-or-object flight.
+ */
+function isHelicopter(v: unknown): boolean {
+  if (v === undefined) return true;
+  if (!isObj(v)) return false;
+  if (!isNum(v.nextEventMin) || !isNum(v.nextEventIndex) || !isBool(v.warned)) return false;
+  return v.flight === null || isObj(v.flight);
 }
 
 /**
@@ -243,28 +349,40 @@ export function validateSave(data: unknown): SaveData | null {
   const nums: unknown[] = [p.x, p.y, p.facing, p.health, p.hunger, p.thirst, p.fatigue, p.bodyTemp, p.wetness, p.panic];
   if (!nums.every(isNum) || !isBool(p.sneaking)) return null;
   if (!isObj(r.character) || !isStr(r.character.occupationId) || !Array.isArray(r.character.traitIds)) return null;
-  if (!isObj(r.skills) || !isObj(r.medical) || !Array.isArray(r.medical.wounds)) return null;
+  // e2e-audit: entry-level validation. applySaveData dereferences
+  // these entries unsafely (c.trunk.map, b.loot.map, w.type, ...), so
+  // a shape-valid save with a broken entry must be discarded here —
+  // never loaded into a crash. A well-formed save always passes.
+  if (!isSkillMap(r.skills)) return null;
+  if (!isObj(r.medical) || !isWoundArray(r.medical.wounds)) return null;
   if (!isObj(r.inventory) || !isItemArray(r.inventory.items)) return null;
   if (!isNum(r.inventory.wornBackpack) || !isNum(r.inventory.wornOuter) || !isNum(r.inventory.equippedWeapon)) {
     return null;
   }
   if (
-    !Array.isArray(r.zombies) ||
-    !Array.isArray(r.hordes) ||
-    !Array.isArray(r.pickups) ||
-    !Array.isArray(r.groundItems) ||
-    !Array.isArray(r.containerLoot) ||
-    !Array.isArray(r.doorOpen) ||
-    !Array.isArray(r.interiors) ||
-    !Array.isArray(r.barricades) ||
-    !Array.isArray(r.built) ||
-    !Array.isArray(r.plots) ||
-    !Array.isArray(r.generators) ||
-    !Array.isArray(r.cars) ||
-    !Array.isArray(r.fuelPumps)
+    r.inventory.baseCapacity !== undefined &&
+    (!isNum(r.inventory.baseCapacity) || r.inventory.baseCapacity < 0)
   ) {
     return null;
   }
+  if (
+    !isZombieArray(r.zombies) ||
+    !isHordeArray(r.hordes) ||
+    !isPickupArray(r.pickups) ||
+    !isGroundItemArray(r.groundItems) ||
+    !isContainerLoot(r.containerLoot) ||
+    !isPairArray(r.doorOpen) ||
+    !isPairObjectArray(r.interiors) ||
+    !isPairObjectArray(r.barricades) ||
+    !isBuiltArray(r.built) ||
+    !isPairObjectArray(r.plots) ||
+    !isObjectArray(r.generators) ||
+    !isCarArray(r.cars) ||
+    !isObjectArray(r.fuelPumps)
+  ) {
+    return null;
+  }
+  if (!isHelicopter(r.helicopter)) return null;
   if (!isNum(r.driving) || !isBool(r.radioOn) || !isNum(r.radioMin) || !isNum(r.lastForecastDay)) return null;
   return data as unknown as SaveData;
 }
