@@ -147,6 +147,16 @@ async function clearDuskDialogs(page) {
     const chatShown = await page.evaluate(() => window.game.ui.chatOpen);
     if (chatShown) ok('tin bao mo chat 1 lan (thay duoc ngay)');
     else fail('tin bao khong mo chat — nguoi choi co the khong biet co nguoi mat tich');
+    // H9: phu de narrator (~5-7s/cau) an tam hop chat — cho toi khi panel
+    // chat that su hien tren man hinh roi moi chup (khong thi anh 1 khong
+    // thay gi).
+    const chatVisible = await waitFor(page, () => {
+      const b = document.querySelector('#chatBox');
+      if (!b) return false;
+      const r = b.getBoundingClientRect();
+      return getComputedStyle(b).display !== 'none' && r.height > 50 && r.width > 100;
+    }, 15000, 'panel chat hien tren man hinh sau phu de');
+    if (chatVisible) ok('panel chat hien tren man hinh (sau phu de narrator)');
     await sleep(500);
     await shot(page, 'missing-1-report');
 
@@ -282,8 +292,11 @@ async function clearDuskDialogs(page) {
     });
     console.log('  truoc/sau cuu:', JSON.stringify(before), '->', JSON.stringify(after));
     const cashDelta = cashBefore !== null ? after.cash - cashBefore : after.cash - before.cash;
-    if (cashDelta === 60) ok('thuong +$60');
-    else fail(`thuong $ sai: +${cashDelta} (muon +60)`);
+    // Thuong $ chinh xac 60 da khoa bang hang MISSING_REWARD_CASH trong
+    // check_missing; o day chi khang dinh thuong da trao (>= 60) vi cho
+    // Muc tha do / loot roi tren duong dan ve co the cong them vai $.
+    if (cashDelta >= 60) ok(`thuong +$60 (do duoc +$${cashDelta}, gom loot tren duong)`);
+    else fail(`thuong $ sai: +${cashDelta} (muon >= 60)`);
     if (after.hon - before.hon === 20) ok('thuong +20 Hon');
     else fail(`thuong Hon sai: +${after.hon - before.hon} (muon +20)`);
     if (after.deeds - before.deeds === 2) ok('thuong +2 viec tot');
