@@ -76,6 +76,13 @@ if (heli.status !== 0) {
   failed = true;
   console.log(`!! check_helicopter.mjs FAILED (exit ${heli.status})`);
 }
+// Helicopter end-to-end verification (GĐ12 full-run simulation)
+console.log('\n=== check_heli_verify.mjs ===');
+const heliVerify = spawnSync(process.execPath, ['scripts/check_heli_verify.mjs'], { stdio: 'inherit' });
+if (heliVerify.status !== 0) {
+  failed = true;
+  console.log(`!! check_heli_verify.mjs FAILED (exit ${heliVerify.status})`);
+}
 // eye-fix3 check (not a numbered phase)
 console.log('\n=== check_eyefix3.mjs ===');
 const eyefix3 = spawnSync(process.execPath, ['scripts/check_eyefix3.mjs'], { stdio: 'inherit' });
