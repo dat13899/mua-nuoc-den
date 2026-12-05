@@ -735,8 +735,8 @@ check('5 source: the player is drawn exactly once, inside the depth-sorted items
 check('6 source: getTouchContext maps nearestBarricade -> doorPlanks',
   mapSceneSrc.includes('doorPlanks: this.nearestBarricade ? this.nearestBarricade.planks : null'),
   'doorPlanks wiring missing');
-check('6 source: updateInteract sets nearestBarricade within 2.2m of a door',
-  mapSceneSrc.includes('if (d < 2.2 && (!this.nearestBarricade || d < this.nearestBarricade.dist))'),
+check('6 source: updateInteract sets nearestBarricade within DOOR_REACH of a door opening',
+  mapSceneSrc.includes('if (d < DOOR_REACH && (!this.nearestBarricade || d < this.nearestBarricade.dist))'),
   'nearestBarricade range missing');
 check('6 source: pressing barricade without materials shows what is missing (not silent)',
   mapSceneSrc.includes("this.showNotice('Cần búa để chắn cửa')") &&

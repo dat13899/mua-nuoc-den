@@ -18,6 +18,8 @@ import {
 import {
   computeDoor,
   distToBoundary,
+  distToDoorOpening,
+  DOOR_REACH,
   generateInterior,
   isFurnitureBlocked,
   isInteriorWallBlocked,
@@ -4586,7 +4588,10 @@ export class MapScene extends Phaser.Scene {
     const consider = (c: Interactable): void => {
       if (!best || c.dist < best.dist) best = c;
     };
-    // doors of nearby buildings (within 2.2m of the door)
+    // doors of nearby buildings (within DOOR_REACH of the door opening —
+    // eye-fix4: measured to the opening segment, not the midpoint, because
+    // in isometric view a player visually "at the door" is 2-3.8m from
+    // the midpoint in world units)
     const cx = Math.floor(px / CELL);
     const cy = Math.floor(py / CELL);
     for (let gx = cx - 1; gx <= cx + 1; gx++) {
@@ -4595,8 +4600,8 @@ export class MapScene extends Phaser.Scene {
         if (!list) continue;
         for (const i of list) {
           const door = this.getDoor(i);
-          const d = Math.hypot(door.mid.x - px, door.mid.y - py);
-          if (d < 2.2) {
+          const d = distToDoorOpening(px, py, door);
+          if (d < DOOR_REACH) {
             consider({
               kind: 'door',
               label: this.isDoorBroken(i)
@@ -4761,15 +4766,16 @@ export class MapScene extends Phaser.Scene {
         consider({ kind: 'plot', label: plotLabel(p), dist: d, plot: key });
       }
     }
-    // GĐ4: barricade prompt (B/N) — nearest door within 2.2m
+    // GĐ4: barricade prompt (B/N) — nearest door within DOOR_REACH of
+    // its opening (same eye-fix4 trigger as the door interact above)
     for (let gx = cx - 1; gx <= cx + 1; gx++) {
       for (let gy = cy - 1; gy <= cy + 1; gy++) {
         const list = this.buildingGrid.get(this.gridKey(gx, gy));
         if (!list) continue;
         for (const i of list) {
           const door = this.getDoor(i);
-          const d = Math.hypot(door.mid.x - px, door.mid.y - py);
-          if (d < 2.2 && (!this.nearestBarricade || d < this.nearestBarricade.dist)) {
+          const d = distToDoorOpening(px, py, door);
+          if (d < DOOR_REACH && (!this.nearestBarricade || d < this.nearestBarricade.dist)) {
             this.nearestBarricade = { bIdx: i, planks: this.doorPlanks(i), dist: d };
           }
         }
@@ -8538,13 +8544,14 @@ export class MapScene extends Phaser.Scene {
         const a4 = worldToScreen(p.x - 1.2 * s, p.y + 0.9 * s, 1.5);
         g.fillStyle(p.color, 1);
         g.fillPoints([a1, a2, a3, a4], true);
-        g.lineStyle(1, 0xd8d8c8, 0.6);
-        const s1 = worldToScreen(p.x - 0.4 * s, p.y - 0.9 * s, 1.5);
-        const s2 = worldToScreen(p.x - 0.4 * s, p.y + 0.9 * s, 1.5);
-        const s3 = worldToScreen(p.x + 0.4 * s, p.y - 0.9 * s, 1.5);
-        const s4 = worldToScreen(p.x + 0.4 * s, p.y + 0.9 * s, 1.5);
-        g.lineBetween(s1.x, s1.y, s2.x, s2.y);
-        g.lineBetween(s3.x, s3.y, s4.x, s4.y);
+        // eye-fix4: 4 light stripes across the awning (was 2 thin ones —
+        // the awning read as a solid colour slab at street level).
+        g.lineStyle(2, 0xd8d8c8, 0.8);
+        for (const off of [-0.9, -0.3, 0.3, 0.9]) {
+          const s1 = worldToScreen(p.x + off * s, p.y - 0.9 * s, 1.5);
+          const s2 = worldToScreen(p.x + off * s, p.y + 0.9 * s, 1.5);
+          g.lineBetween(s1.x, s1.y, s2.x, s2.y);
+        }
         // goods on the counter (3 coloured dots)
         const goods = [0xc8a848, 0x7a3a2a, 0x4a6a3a];
         for (let i = 0; i < 3; i++) {

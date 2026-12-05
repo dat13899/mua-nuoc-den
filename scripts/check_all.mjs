@@ -83,5 +83,12 @@ if (eyefix3.status !== 0) {
   failed = true;
   console.log(`!! check_eyefix3.mjs FAILED (exit ${eyefix3.status})`);
 }
+// eye-fix4 check (not a numbered phase)
+console.log('\n=== check_eyefix4.mjs ===');
+const eyefix4 = spawnSync(process.execPath, ['scripts/check_eyefix4.mjs'], { stdio: 'inherit' });
+if (eyefix4.status !== 0) {
+  failed = true;
+  console.log(`!! check_eyefix4.mjs FAILED (exit ${eyefix4.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

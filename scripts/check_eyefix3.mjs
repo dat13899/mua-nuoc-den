@@ -14,6 +14,9 @@
 // (3) "Chắn cửa" pill: the trigger (door midpoint < 2.2m) is reachable
 //     from real play — a reachable standing point exists for every
 //     sampled door — and the pill chain (doorPlanks -> barricade) holds.
+//     (eye-fix4 widened the live trigger to DOOR_REACH=4.0m to the door
+//     OPENING; the 2.2m reachability below is the stronger property and
+//     still holds, so this section is unchanged.)
 // (4) Wheel zoom: NOT A GAME BUG — Phaser defaults preventDefaultWheel to
 //     true, the game does not override it, and index.html has no overlay
 //     over the canvas; a plain wheel cannot zoom the page.
@@ -362,8 +365,8 @@ check('3 pill chain: doorPlanks=4 (max) offers no more barricade',
   !contextButtons(baseCtx({ doorPlanks: 4 })).includes('barricade'), 'barricade offered at max planks');
 check('3 pill chain: no door nearby offers no barricade',
   !contextButtons(baseCtx({ doorPlanks: null })).includes('barricade'), 'barricade offered with no door');
-check('3 source: nearestBarricade is set within 2.2m of a door midpoint',
-  mapSceneSrc.includes('if (d < 2.2 && (!this.nearestBarricade || d < this.nearestBarricade.dist))'), 'barricade range missing');
+check('3 source: nearestBarricade is set within DOOR_REACH of a door opening',
+  mapSceneSrc.includes('if (d < DOOR_REACH && (!this.nearestBarricade || d < this.nearestBarricade.dist))'), 'barricade range missing');
 check('3 source: getTouchContext wires doorPlanks from nearestBarricade',
   mapSceneSrc.includes('doorPlanks: this.nearestBarricade ? this.nearestBarricade.planks : null'), 'doorPlanks wiring missing');
 

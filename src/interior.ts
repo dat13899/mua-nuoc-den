@@ -24,6 +24,16 @@ import type { ContainerType } from './items';
 export const WALL_HALF = 0.25; // m: half-thickness of the wall band
 export const DOOR_HALF_W = 0.7; // m: half-width of the door passage (1.4m door)
 export const DOOR_DEPTH = 0.6; // m: passage reaches 0.6m in/out of the wall
+// eye-fix4: door interact / barricade trigger radius (m), measured to
+// the door OPENING segment (distToDoorOpening below), not the midpoint.
+// Why 4m: in isometric view a player who is visually "right at the door"
+// (character centre ~30px below the door's drawn centre on screen) is
+// 2.0-3.8m from the midpoint in world units — the screen-to-world
+// mapping inflates vertical screen gaps (a 30px straight-down screen gap
+// is ~3.5m in world) and the door is drawn ~1m up the wall. The old
+// 2.2m-to-midpoint trigger missed 75% of human approaches (eye-fix4
+// probe: 5/20 doors near the spawn); 4.0m to the opening covers 20/20.
+export const DOOR_REACH = 4.0;
 export const FURN_BLOCK = 0.15; // m: furniture collision margin
 export const WALL_BLOCK = 0.15; // m: interior-wall collision margin
 export const DOORWAY_W = 1.2; // m: gap in interior divider walls
@@ -84,6 +94,18 @@ export function pointInDoorPassage(x: number, y: number, door: DoorInfo): boolea
   const along = dx * door.ux + dy * door.uy; // along the edge
   const out = dx * door.nx + dy * door.ny; // outward along the normal
   return Math.abs(along) < DOOR_HALF_W && out > -DOOR_DEPTH && out < DOOR_DEPTH;
+}
+
+/** Distance from a point to the door OPENING — the 1.4m segment centred
+ *  on the door midpoint along the wall edge. A doorway is an opening,
+ *  not a point: standing beside the opening (but off its centre) is
+ *  still standing at the door. */
+export function distToDoorOpening(x: number, y: number, door: DoorInfo): number {
+  const ax = door.mid.x - door.ux * DOOR_HALF_W;
+  const ay = door.mid.y - door.uy * DOOR_HALF_W;
+  const bx = door.mid.x + door.ux * DOOR_HALF_W;
+  const by = door.mid.y + door.uy * DOOR_HALF_W;
+  return distToSegment(x, y, ax, ay, bx, by);
 }
 
 /** Distance from a point to the footprint boundary (min over edges). */

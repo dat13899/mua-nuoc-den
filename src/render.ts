@@ -720,39 +720,54 @@ export function scatterProps(map: GameMap, trees: TreeSpot[], seed = 20261211): 
   // eye-fix3: tighter spot for stalls / benches / billboards — the 200m
   // cluster lets a long segment carry a prop to ~208m, but the task wants
   // these few showpieces within ~150m of the spawn. Reject spots beyond
-  // 150m so the tries land inside the radius.
-  const nearSegs = clusterSegs.filter(({ r, s }) => {
-    const mx = (r.pts[s][0] + r.pts[s + 1][0]) / 2;
-    const my = (r.pts[s][1] + r.pts[s + 1][1]) / 2;
-    return Math.hypot(mx - spawn.x, my - spawn.y) < 150;
-  });
-  const nearSpot = (): { x: number; y: number; angle: number; w: number } | null => {
-    if (nearSegs.length === 0) return null;
-    const { r, s } = nearSegs[Math.floor(rnd() * nearSegs.length)];
-    const [x1, y1] = r.pts[s];
-    const [x2, y2] = r.pts[s + 1];
-    const len = Math.hypot(x2 - x1, y2 - y1);
-    if (len < 2) return null;
-    const t = rnd();
-    const bx = x1 + (x2 - x1) * t;
-    const by = y1 + (y2 - y1) * t;
-    const nx = -(y2 - y1) / len;
-    const ny = (x2 - x1) / len;
-    const side = rnd() < 0.5 ? 1 : -1;
-    const off = r.w / 2 + 2.6 + rnd() * 1.4;
-    const spot = { x: bx + nx * off * side, y: by + ny * off * side, angle: Math.atan2(y2 - y1, x2 - x1), w: r.w };
-    return Math.hypot(spot.x - spawn.x, spot.y - spawn.y) <= 150 ? spot : null;
+  // the radius so the tries land inside it.
+  // eye-fix4: stalls get an even tighter 60m spot — at 150m they landed
+  // 74-119m out (none in the starting viewport, and the browser's walks
+  // never reached them); 60m is a short walk from the spawn in any
+  // direction. Benches/billboards stay at 150m (the eye-check found
+  // those already).
+  type Spot = { x: number; y: number; angle: number; w: number } | null;
+  const nearSpotFn = (radius: number) => {
+    const segs = clusterSegs.filter(({ r, s }) => {
+      const mx = (r.pts[s][0] + r.pts[s + 1][0]) / 2;
+      const my = (r.pts[s][1] + r.pts[s + 1][1]) / 2;
+      return Math.hypot(mx - spawn.x, my - spawn.y) < radius;
+    });
+    return (): Spot => {
+      if (segs.length === 0) return null;
+      const { r, s } = segs[Math.floor(rnd() * segs.length)];
+      const [x1, y1] = r.pts[s];
+      const [x2, y2] = r.pts[s + 1];
+      const len = Math.hypot(x2 - x1, y2 - y1);
+      if (len < 2) return null;
+      const t = rnd();
+      const bx = x1 + (x2 - x1) * t;
+      const by = y1 + (y2 - y1) * t;
+      const nx = -(y2 - y1) / len;
+      const ny = (x2 - x1) / len;
+      const side = rnd() < 0.5 ? 1 : -1;
+      const off = r.w / 2 + 2.6 + rnd() * 1.4;
+      const spot = { x: bx + nx * off * side, y: by + ny * off * side, angle: Math.atan2(y2 - y1, x2 - x1), w: r.w };
+      return Math.hypot(spot.x - spawn.x, spot.y - spawn.y) <= radius ? spot : null;
+    };
   };
+  const nearSpot = nearSpotFn(150);
+  const nearSpot60 = nearSpotFn(60);
   const tryCluster = (
     kind: PropKind, color: () => number, s: () => number,
     target: number, bandClear: boolean,
     spotFn: () => { x: number; y: number; angle: number; w: number } | null = clusterSpot,
+    // eye-fix4: keep same-kind showpieces apart (the old 150m stall pass
+    // put 2 of 3 stalls 8m apart in the SW, wasting the coverage).
+    minSameSep = 0,
   ): void => {
     let tries = 0;
     while (counts[kind] < target && tries < target * 80) {
       tries++;
       const spot = spotFn();
       if (!spot) continue;
+      if (minSameSep > 0 && out.some((p) => p.kind === kind
+        && Math.hypot(p.x - spot.x, p.y - spot.y) < minSameSep)) continue;
       place(kind, spot.x, spot.y, spot.angle + (rnd() - 0.5) * 0.3, color(), s(), 2, bandClear);
     }
   };
@@ -765,9 +780,13 @@ export function scatterProps(map: GameMap, trees: TreeSpot[], seed = 20261211): 
   // eye-fix3: a few stalls / benches / billboards on the starting
   // streets (same road-edge spots + placement rules as the rest of the
   // cluster; the global passes below top the totals up elsewhere).
-  // These three use the tighter 150m spot so they are actually near the
-  // spawn, not just somewhere in the 200m cluster.
-  tryCluster('stall', () => AWNING_COLORS[Math.floor(rnd() * AWNING_COLORS.length)], () => 1, SPAWN_CLUSTER_TARGETS.stall ?? 0, true, nearSpot);
+  // Benches/billboards use the tighter 150m spot so they are actually
+  // near the spawn, not just somewhere in the 200m cluster. Stalls use
+  // the eye-fix4 60m spot + 25m separation + a bigger scale (the old
+  // 150m stalls landed 74-119m out, none in the starting viewport, and
+  // 2 of 3 sat 8m apart — the browser walked the spawn streets and
+  // still saw 0 stalls).
+  tryCluster('stall', () => AWNING_COLORS[Math.floor(rnd() * AWNING_COLORS.length)], () => 1.15, SPAWN_CLUSTER_TARGETS.stall ?? 0, true, nearSpot60, 25);
   tryCluster('bench', () => 0x7a5a3a, () => 1, SPAWN_CLUSTER_TARGETS.bench ?? 0, true, nearSpot);
   tryCluster('billboard', () => BILLBOARD_COLORS[Math.floor(rnd() * BILLBOARD_COLORS.length)], () => 1, SPAWN_CLUSTER_TARGETS.billboard ?? 0, true, nearSpot);
 
