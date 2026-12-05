@@ -4,3 +4,4 @@ export * from '../src/items';
 export * from '../src/interior';
 export * from '../src/survival';
 export * from '../src/iso';
+export * from '../src/zombies';

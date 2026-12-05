@@ -48,7 +48,6 @@ export const SURVIVAL = {
   zombieAttackRange: 1.2, // m
   zombieAttackCooldown: 1.2, // s
   zombieAttackDamage: 10,
-  zombieSpawnMinDist: 60, // m from the player spawn
   zombieDeathFade: 2.0, // s a corpse stays before disappearing
   // --- clock (Zomboid default day length: 1 real hour = 1 game day) ---
   startMinutes: 9 * 60, // Day 1, 09:00

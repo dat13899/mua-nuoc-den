@@ -33,6 +33,32 @@ import {
   screenToWorld,
   worldToScreen,
 } from '../iso';
+import {
+  canHear,
+  canSee,
+  canSmell,
+  densityAt,
+  driftTowards,
+  buildDensityGrid,
+  DENSITY_CELL,
+  inSightCone,
+  nextHordeTarget,
+  pickHordeCenters,
+  pickRespawnPoint,
+  respawnBatch,
+  rollZombieType,
+  segmentBlockedByPolys,
+  segmentBlockedByWalls,
+  sightRangeOf,
+  spawnAcceptProb,
+  hordeCenterCandidates,
+  NOISE_RADIUS,
+  POP,
+  ZOMBIE_TYPES,
+  type HordeCandidate,
+  type NoiseKind,
+  type ZombieType,
+} from '../zombies';
 
 // --- palette (muted pixel-art, Zomboid-ish) -------------------------------
 const C = {
@@ -90,24 +116,61 @@ const CELL = 100; // spatial grid cell, meters
 const PLAYER_SPEED = SURVIVAL.walkSpeed; // m/s (brisk walk; real 1.4 m/s is too slow to play)
 
 // GĐ1 — zombie shambler (code-drawn pixel zombie, greenish skin, arms out)
+// GĐ3 — three types (shambler / runner / crawler), hordes, senses with
+// line-of-sight, investigate state (noise / last-seen).
 interface Zombie {
   x: number;
   y: number;
   hp: number;
   maxHp: number;
-  speed: number; // wander speed (chase = speed * 2.2)
-  state: 'wander' | 'chase' | 'dying';
+  type: ZombieType;
+  walk: number; // wander speed (type walk * ±10% variance)
+  chase: number; // chase speed (type chase * ±10% variance)
+  horde: number; // horde index, -1 = scattered (no horde)
+  state: 'wander' | 'chase' | 'investigate' | 'dying';
   targetX: number;
   targetY: number;
   retarget: number; // s until a new wander target
   attackCd: number; // s until it can bite again
-  stuck: number; // s spent blocked while chasing
-  lastDist: number;
+  stuck: number; // s accumulated while barely moving (blocked by a wall)
+  stuckX: number; // position at the last anti-stuck window check
+  stuckY: number;
+  stuckT: number; // s since the last anti-stuck window check
   phase: number; // walk-cycle phase (shamble sway)
   shirt: number; // tattered shirt colour
   pants: number;
   seed: number;
   deathT: number; // s since death (corpse fade)
+  // GĐ3: senses
+  faceX: number; // facing unit vector (sight cone)
+  faceY: number;
+  losT: number; // s until the cached LOS result is re-tested
+  los: boolean; // cached: is the sight line to the player blocked?
+  lastSeenX: number; // where the player was last seen/heard/smelled
+  lastSeenY: number;
+  loseT: number; // s the player has been unperceived while chasing
+  invX: number; // investigate target (noise / last seen)
+  invY: number;
+  invT: number; // s spent looking around at the investigate target
+}
+
+// GĐ3: a horde — a group of zombies anchored to a busy place, slowly
+// migrating across the map (Zomboid: hordes wander between areas).
+interface Horde {
+  cx: number; // current centre (drifts toward the target)
+  cy: number;
+  tx: number; // migration target
+  ty: number;
+  retarget: number; // s until a new migration target is picked
+  radius: number; // wander radius around the centre
+}
+
+// GĐ3: a noise event — zombies that hear it investigate the location.
+interface NoiseEvent {
+  x: number;
+  y: number;
+  radius: number;
+  t: number; // s left before the event expires
 }
 
 interface Pickup {
@@ -177,6 +240,13 @@ export class MapScene extends Phaser.Scene {
   private swingT = 0; // s left of the slash-arc effect
   private flashA = 0; // red damage-flash alpha (decays)
   private gameOver = false;
+  // --- GĐ3: hordes / noise / population ---
+  private hordes: Horde[] = [];
+  private noises: NoiseEvent[] = [];
+  private density = new Map<string, number>();
+  private hordeCandidates: HordeCandidate[] = [];
+  private respawnT = 0; // s until the next respawn check
+  private bleeding = false; // GĐ6 will set this (wounds extend smell range)
   // --- GĐ2: inventory / doors / interiors / loot ---
   private inventory = new Inventory();
   private equippedWeapon: ItemInstance | null = null; // null = bare hands
@@ -272,6 +342,16 @@ export class MapScene extends Phaser.Scene {
     this.nearestInteract = null;
     this.notice = '';
     this.noticeT = 0;
+    // GĐ3: fresh horde / noise / population state
+    this.hordes = [];
+    this.noises = [];
+    this.respawnT = POP.respawnInterval;
+    this.bleeding = false;
+    // area density + horde-centre candidates are pure functions of the
+    // map: compute once per run (cheap, ~5k ops) for spawn weighting,
+    // horde placement and migration targets
+    this.density = buildDensityGrid(this.map);
+    this.hordeCandidates = hordeCenterCandidates(this.map);
     this.spawnZombies();
     this.spawnPickups();
 
@@ -504,47 +584,128 @@ export class MapScene extends Phaser.Scene {
     this.player.y = best.y;
   }
 
-  // --- GĐ1: zombies + pickups ----------------------------------------------
-  private spawnZombies(): void {
-    const rnd = mulberry32((Date.now() % 2147483647) >>> 0);
+  // --- GĐ3: zombies — hordes + density-weighted spawns -----------------------
+  /** One zombie of a rolled type, with ±10% speed/HP variance. */
+  private makeZombie(
+    x: number,
+    y: number,
+    horde: number,
+    rng: () => number,
+    night: boolean,
+  ): Zombie {
+    const type = rollZombieType(rng, night);
+    const stats = ZOMBIE_TYPES[type];
+    const variance = 0.9 + rng() * 0.2;
     const shirts = [0x5a5a4a, 0x6a4a3a, 0x4a5a6a, 0x7a6a5a, 0x3a4a3a];
     const pants = [0x2e2e38, 0x3a3230, 0x2a2a30];
-    let placed = 0;
-    let guard = 0;
-    while (placed < SURVIVAL.zombieCount && guard < SURVIVAL.zombieCount * 40) {
-      guard++;
-      const r = this.map.roads[Math.floor(rnd() * this.map.roads.length)];
-      const seg = Math.floor(rnd() * (r.pts.length - 1));
-      const t = rnd();
+    const a = rng() * Math.PI * 2;
+    return {
+      x,
+      y,
+      hp: stats.hp * variance,
+      maxHp: stats.hp * variance,
+      type,
+      walk: stats.walkSpeed * variance,
+      chase: stats.chaseSpeed * variance,
+      horde,
+      state: 'wander',
+      targetX: x,
+      targetY: y,
+      retarget: rng() * 4,
+      attackCd: 0,
+      stuck: 0,
+      stuckX: x,
+      stuckY: y,
+      stuckT: 0,
+      phase: rng() * Math.PI * 2,
+      shirt: shirts[Math.floor(rng() * shirts.length)],
+      pants: pants[Math.floor(rng() * pants.length)],
+      seed: rng() * 1000,
+      deathT: 0,
+      faceX: Math.cos(a),
+      faceY: Math.sin(a),
+      losT: 0,
+      los: false,
+      lastSeenX: x,
+      lastSeenY: y,
+      loseT: 0,
+      invX: x,
+      invY: y,
+      invT: 0,
+    };
+  }
+
+  /** A walkable point within `radius` of (cx, cy), or null after `tries`. */
+  private pointNear(
+    cx: number,
+    cy: number,
+    radius: number,
+    rng: () => number,
+    tries = 20,
+  ): { x: number; y: number } | null {
+    for (let i = 0; i < tries; i++) {
+      const a = rng() * Math.PI * 2;
+      const r = radius * (0.3 + rng() * 0.7);
+      const x = cx + Math.cos(a) * r;
+      const y = cy + Math.sin(a) * r;
+      if (Math.hypot(x - this.player.x, y - this.player.y) < POP.spawnMinPlayerDist) continue;
+      if (this.isBlocked(x, y)) continue;
+      if (this.insideBuilding(x, y) >= 0) continue;
+      return { x, y };
+    }
+    return null;
+  }
+
+  /** A road point (GĐ1 style), or null after `tries`. */
+  private roadPoint(rng: () => number, tries = 40): { x: number; y: number } | null {
+    for (let i = 0; i < tries; i++) {
+      const r = this.map.roads[Math.floor(rng() * this.map.roads.length)];
+      const seg = Math.floor(rng() * (r.pts.length - 1));
+      const t = rng();
       const x = r.pts[seg][0] + (r.pts[seg + 1][0] - r.pts[seg][0]) * t;
       const y = r.pts[seg][1] + (r.pts[seg + 1][1] - r.pts[seg][1]) * t;
-      const dx = x - this.player.x;
-      const dy = y - this.player.y;
-      if (Math.hypot(dx, dy) < SURVIVAL.zombieSpawnMinDist) continue;
+      if (Math.hypot(x - this.player.x, y - this.player.y) < POP.spawnMinPlayerDist) continue;
       if (this.isBlocked(x, y)) continue;
-      // GĐ2: never spawn inside a building (footprints are hollow now)
       if (this.insideBuilding(x, y) >= 0) continue;
-      const variance = 0.9 + rnd() * 0.2; // ±10% speed/HP
-      this.zombies.push({
-        x,
-        y,
-        hp: SURVIVAL.zombieHp * variance,
-        maxHp: SURVIVAL.zombieHp * variance,
-        speed: SURVIVAL.zombieWalkSpeed * variance,
-        state: 'wander',
-        targetX: x,
-        targetY: y,
-        retarget: rnd() * 4,
-        attackCd: 0,
-        stuck: 0,
-        lastDist: Infinity,
-        phase: rnd() * Math.PI * 2,
-        shirt: shirts[Math.floor(rnd() * shirts.length)],
-        pants: pants[Math.floor(rnd() * pants.length)],
-        seed: rnd() * 1000,
-        deathT: 0,
-      });
-      placed++;
+      return { x, y };
+    }
+    return null;
+  }
+
+  private spawnZombies(): void {
+    const rng = mulberry32((Date.now() % 2147483647) >>> 0);
+    const night = false; // spawn is at 09:00, day one
+    // --- hordes: clustered at busy places (shops, schools, restaurants)
+    const centres = pickHordeCenters(this.map, rng);
+    for (const c of centres) {
+      const h: Horde = {
+        cx: c.x,
+        cy: c.y,
+        tx: c.x,
+        ty: c.y,
+        retarget: POP.migrateMin + rng() * (POP.migrateMax - POP.migrateMin),
+        radius: POP.hordeRadius,
+      };
+      const hi = this.hordes.length;
+      this.hordes.push(h);
+      const n = POP.hordeMin + Math.floor(rng() * (POP.hordeMax - POP.hordeMin + 1));
+      for (let i = 0; i < n; i++) {
+        const p = this.pointNear(c.x, c.y, POP.hordeRadius, rng) ?? this.roadPoint(rng);
+        if (!p) continue; // map corner with nowhere walkable: skip, respawn fills in
+        this.zombies.push(this.makeZombie(p.x, p.y, hi, rng, night));
+      }
+    }
+    // --- scattered: density-weighted road points up to the initial count.
+    // Busy areas accept readily; quiet streets still get some zombies
+    // (accept floor 0.15) so no area is ever completely empty.
+    let guard = 0;
+    while (this.zombies.length < POP.initial && guard < POP.initial * 40) {
+      guard++;
+      const p = this.roadPoint(rng);
+      if (!p) continue;
+      const d = densityAt(this.density, DENSITY_CELL, p.x, p.y);
+      if (rng() > spawnAcceptProb(d)) continue;
+      this.zombies.push(this.makeZombie(p.x, p.y, -1, rng, night));
     }
   }
 
@@ -808,6 +969,8 @@ export class MapScene extends Phaser.Scene {
     const ws = this.weaponStats();
     this.attackCd = ws.cooldown;
     this.swingT = SURVIVAL.swingTime;
+    // GĐ3: swinging a weapon makes noise (8m) — zombies nearby investigate
+    this.emitNoise('swing', this.player.x, this.player.y);
     const fx = this.faceDir.x;
     const fy = this.faceDir.y;
     let hitSomething = false;
@@ -915,15 +1078,180 @@ export class MapScene extends Phaser.Scene {
     this.input.keyboard?.once('keydown-R', () => this.scene.restart());
   }
 
-  // --- GĐ1: zombie AI ---------------------------------------------------------
+  // --- GĐ3: zombie AI — senses (sight cone + LOS, hearing, smell),
+  // noise investigation, hordes that migrate, respawn trickle --------------
+  /** Emit a noise event (swing / door slam / gunshot): zombies in range
+   * investigate the location. Kept short-lived (5s) and capped. */
+  private emitNoise(kind: NoiseKind, x: number, y: number): void {
+    this.noises.push({ x, y, radius: NOISE_RADIUS[kind], t: 5 });
+    if (this.noises.length > 12) this.noises.shift();
+  }
+
+  /** Buildings whose bbox overlaps the segment's bbox (broad phase). */
+  private buildingsNearSegment(
+    x1: number,
+    y1: number,
+    x2: number,
+    y2: number,
+  ): MapBuilding[] {
+    const minX = Math.min(x1, x2);
+    const maxX = Math.max(x1, x2);
+    const minY = Math.min(y1, y2);
+    const maxY = Math.max(y1, y2);
+    const out: MapBuilding[] = [];
+    const seen = new Set<number>();
+    const cx0 = Math.floor(minX / CELL);
+    const cx1 = Math.floor(maxX / CELL);
+    const cy0 = Math.floor(minY / CELL);
+    const cy1 = Math.floor(maxY / CELL);
+    for (let gx = cx0; gx <= cx1; gx++) {
+      for (let gy = cy0; gy <= cy1; gy++) {
+        const list = this.buildingGrid.get(this.gridKey(gx, gy));
+        if (!list) continue;
+        for (const i of list) {
+          if (seen.has(i)) continue;
+          seen.add(i);
+          const bb = polyBBox(this.map.buildings[i].poly);
+          if (bb.maxX < minX || bb.minX > maxX || bb.maxY < minY || bb.minY > maxY) continue;
+          out.push(this.map.buildings[i]);
+        }
+      }
+    }
+    return out;
+  }
+
+  /**
+   * True if the sight line between two points is blocked by a building.
+   * Both endpoints inside the SAME building see each other unless an
+   * interior divider wall crosses the line (same-room visibility).
+   */
+  private losBlocked(x1: number, y1: number, x2: number, y2: number): boolean {
+    const near = this.buildingsNearSegment(x1, y1, x2, y2);
+    if (near.length === 0) return false;
+    // both inside the same building: only interior walls can block
+    const b1 = this.insideBuilding(x1, y1);
+    const b2 = this.insideBuilding(x2, y2);
+    if (b1 >= 0 && b1 === b2) {
+      const it = this.interiors.get(b1);
+      if (it && segmentBlockedByWalls(x1, y1, x2, y2, it.walls)) return true;
+      return false;
+    }
+    return segmentBlockedByPolys(
+      x1,
+      y1,
+      x2,
+      y2,
+      near.map((b) => b.poly),
+    );
+  }
+
+  /** True if a world point is inside the camera's current view (+margin). */
+  private isPlayerInView(x: number, y: number): boolean {
+    const view = this.cameras.main.worldView;
+    const s = worldToScreen(x, y, 0);
+    const m = 20; // px margin: never spawn just off-screen either
+    return s.x >= view.left - m && s.x <= view.right + m && s.y >= view.top - m && s.y <= view.bottom + m;
+  }
+
+  /** Respawn trickle: refill toward the population cap, never in view. */
+  private respawnZombies(dt: number, night: boolean): void {
+    this.respawnT -= dt;
+    if (this.respawnT > 0) return;
+    this.respawnT = POP.respawnInterval;
+    const alive = this.zombies.filter((z) => z.state !== 'dying').length;
+    const n = respawnBatch(alive, POP.cap);
+    if (n === 0) return;
+    const rng = Math.random;
+    for (let i = 0; i < n; i++) {
+      // candidates: rings around the horde centres (they migrate in from
+      // the neighbourhood) + a few random road points as a fallback
+      const cands: { x: number; y: number }[] = [];
+      const shuffled = [...this.hordes].sort(() => rng() - 0.5);
+      for (const h of shuffled.slice(0, 3)) {
+        for (let t = 0; t < 4; t++) {
+          const a = rng() * Math.PI * 2;
+          const r = POP.hordeRadius + 5 + rng() * 25;
+          const x = h.cx + Math.cos(a) * r;
+          const y = h.cy + Math.sin(a) * r;
+          if (!this.isBlocked(x, y) && this.insideBuilding(x, y) < 0) cands.push({ x, y });
+        }
+      }
+      for (let t = 0; t < 4; t++) {
+        const p = this.roadPoint(rng);
+        if (p) cands.push(p);
+      }
+      const p = pickRespawnPoint(rng, cands, this.player.x, this.player.y, (x, y) =>
+        this.isPlayerInView(x, y),
+      );
+      if (!p) continue; // player can see everything nearby: try next tick
+      // the respawned zombie joins the nearest horde (or stays scattered)
+      let hi = -1;
+      let best = Infinity;
+      this.hordes.forEach((h, idx) => {
+        const d = Math.hypot(h.cx - p.x, h.cy - p.y);
+        if (d < best) {
+          best = d;
+          hi = idx;
+        }
+      });
+      if (best > 120) hi = -1;
+      this.zombies.push(this.makeZombie(p.x, p.y, hi, rng, night));
+    }
+  }
+
+  /** Switch a zombie to investigate a point (noise / last seen spot),
+   * resetting all the timers that belong to the new target. */
+  private startInvestigate(z: Zombie, x: number, y: number): void {
+    z.state = 'investigate';
+    z.invX = x;
+    z.invY = y;
+    z.invT = 0;
+    z.loseT = 0;
+    z.stuck = 0;
+    z.stuckX = z.x;
+    z.stuckY = z.y;
+    z.stuckT = 0;
+  }
+
   private updateZombies(dt: number): void {
     const hour = (this.clockMin % SURVIVAL.minutesPerDay) / 60;
     const night = isNight(hour);
-    const sight = night ? SURVIVAL.zombieSightNight : SURVIVAL.zombieSight;
-    const speedMult = night ? SURVIVAL.zombieNightSpeedMult : 1;
     const px = this.player.x;
     const py = this.player.y;
-    const hearR = this.player.running ? SURVIVAL.zombieHearRun : SURVIVAL.zombieHearWalk;
+
+    // GĐ3: respawn trickle first (before iterating the array)
+    this.respawnZombies(dt, night);
+
+    // GĐ3: noise events expire
+    for (const n of this.noises) n.t -= dt;
+    this.noises = this.noises.filter((n) => n.t > 0);
+
+    // GĐ3: horde migration — centres drift toward their target; on
+    // arrival (or timer expiry) pick a new nearby busy target
+    for (const h of this.hordes) {
+      h.retarget -= dt;
+      const arrived = Math.hypot(h.tx - h.cx, h.ty - h.cy) < 2;
+      if (h.retarget <= 0 || arrived) {
+        const t = nextHordeTarget(Math.random, h.cx, h.cy, this.hordeCandidates);
+        // don't migrate into a wall or a lake: retry a few times, else stay
+        let ok = false;
+        for (let tries = 0; tries < 3 && !ok; tries++) {
+          const cand =
+            tries === 0
+              ? t
+              : nextHordeTarget(Math.random, h.cx, h.cy, this.hordeCandidates);
+          if (!this.isBlocked(cand.x, cand.y) && this.insideBuilding(cand.x, cand.y) < 0) {
+            h.tx = cand.x;
+            h.ty = cand.y;
+            ok = true;
+          }
+        }
+        h.retarget = POP.migrateMin + Math.random() * (POP.migrateMax - POP.migrateMin);
+      }
+      const moved = driftTowards(h.cx, h.cy, h.tx, h.ty, POP.migrateSpeed, dt);
+      h.cx = moved.x;
+      h.cy = moved.y;
+    }
 
     for (const z of this.zombies) {
       if (z.state === 'dying') {
@@ -931,56 +1259,124 @@ export class MapScene extends Phaser.Scene {
         continue;
       }
       if (z.attackCd > 0) z.attackCd -= dt;
+      if (z.losT > 0) z.losT -= dt;
+      const stats = ZOMBIE_TYPES[z.type];
       const dx = px - z.x;
       const dy = py - z.y;
       const d = Math.hypot(dx, dy);
+      const sight = sightRangeOf(z.type, night);
 
-      // senses: sight (distance only in GĐ1, no line-of-sight) or hearing
-      if (z.state !== 'chase' && (d < sight || (this.player.moving && d < hearR))) {
-        z.state = 'chase';
-        z.stuck = 0;
-        z.lastDist = d;
-      } else if (z.state === 'chase' && d > sight * 1.6) {
-        z.state = 'wander';
-        z.retarget = 0;
+      // --- senses: smell and hearing are NOT blocked by walls (Zomboid);
+      // sight needs the cone AND a clear line (LOS cached 0.25s).
+      let perceived = false;
+      if (canSmell(z.type, d, this.bleeding)) {
+        perceived = true;
+      } else if (canHear(z.type, d, this.player.moving, this.player.running)) {
+        perceived = true;
+      } else if (d < sight) {
+        const inCone = inSightCone(dx, dy, z.faceX, z.faceY, z.type);
+        if (inCone || d < stats.rearSight) {
+          if (z.losT <= 0) {
+            z.los = this.losBlocked(z.x, z.y, px, py);
+            z.losT = POP.losCacheTime;
+          }
+          if (canSee(z.type, night, d, inCone, z.los)) perceived = true;
+        }
+      }
+      if (perceived) {
+        z.lastSeenX = px;
+        z.lastSeenY = py;
+        z.loseT = 0;
+        if (z.state !== 'chase') {
+          z.state = 'chase';
+          z.stuck = 0;
+          z.stuckX = z.x;
+          z.stuckY = z.y;
+          z.stuckT = 0;
+        }
+      } else if (z.state === 'chase') {
+        // lost the player: keep hunting the last seen spot for a while
+        z.loseT += dt;
+        if (z.loseT > POP.loseSightAfter) {
+          this.startInvestigate(z, z.lastSeenX, z.lastSeenY);
+        }
+      } else if (z.state !== 'investigate') {
+        // wandering zombie hears a noise: go look at it
+        for (const n of this.noises) {
+          if (Math.hypot(n.x - z.x, n.y - z.y) < n.radius) {
+            this.startInvestigate(z, n.x, n.y);
+            break;
+          }
+        }
+      } else {
+        // already investigating: a closer noise re-targets it
+        for (const n of this.noises) {
+          const nd = Math.hypot(n.x - z.x, n.y - z.y);
+          const cur = Math.hypot(z.invX - z.x, z.invY - z.y);
+          if (nd < n.radius && nd < cur) {
+            this.startInvestigate(z, n.x, n.y);
+            break;
+          }
+        }
       }
 
+      // --- movement ---
       let mx = 0;
       let my = 0;
       let speed = 0;
       if (z.state === 'chase') {
-        // attack when close enough
-        if (d < SURVIVAL.zombieAttackRange && z.attackCd <= 0) {
-          z.attackCd = SURVIVAL.zombieAttackCooldown;
-          this.damagePlayer(SURVIVAL.zombieAttackDamage, true);
+        // attack when close enough (per-type damage / cooldown / range)
+        if (d < stats.attackRange && z.attackCd <= 0) {
+          z.attackCd = stats.attackCooldown;
+          this.damagePlayer(stats.attackDamage, true);
         }
-        speed = SURVIVAL.zombieChaseSpeed * speedMult * (z.speed / SURVIVAL.zombieWalkSpeed);
+        speed = z.chase * (night ? SURVIVAL.zombieNightSpeedMult : 1);
         mx = dx / (d || 1);
         my = dy / (d || 1);
-        // anti-stuck: not getting closer while chasing -> wander a while
-        if (d > z.lastDist - 0.05) z.stuck += dt;
-        else z.stuck = 0;
-        z.lastDist = d;
-        if (z.stuck > 1.5) {
-          z.state = 'wander';
-          z.retarget = 0;
-          z.stuck = 0;
+      } else if (z.state === 'investigate') {
+        const ix = z.invX - z.x;
+        const iy = z.invY - z.y;
+        const id = Math.hypot(ix, iy);
+        if (id > POP.investigateArrive) {
+          // walk to the noise / last-seen spot
+          speed = z.walk * (night ? SURVIVAL.zombieNightSpeedMult : 1);
+          mx = ix / id;
+          my = iy / id;
+        } else {
+          // arrived: stand and look around, then give up and wander
+          z.invT += dt;
+          const look = z.phase + z.invT * 0.8;
+          z.faceX = Math.cos(look);
+          z.faceY = Math.sin(look);
+          if (z.invT > POP.investigateLook) {
+            z.state = 'wander';
+            z.retarget = 0;
+          }
         }
       } else {
-        // wander: drift to a random nearby point, retarget every few seconds
+        // wander: horde members stay near their (migrating) centre,
+        // scattered zombies drift to random nearby points (GĐ1)
         z.retarget -= dt;
         if (z.retarget <= 0) {
-          const a = Math.random() * Math.PI * 2;
-          const r = 8 + Math.random() * 20;
-          z.targetX = z.x + Math.cos(a) * r;
-          z.targetY = z.y + Math.sin(a) * r;
+          const h = z.horde >= 0 ? this.hordes[z.horde] : null;
+          if (h) {
+            const a = Math.random() * Math.PI * 2;
+            const r = Math.random() * h.radius;
+            z.targetX = h.cx + Math.cos(a) * r;
+            z.targetY = h.cy + Math.sin(a) * r;
+          } else {
+            const a = Math.random() * Math.PI * 2;
+            const r = 8 + Math.random() * 20;
+            z.targetX = z.x + Math.cos(a) * r;
+            z.targetY = z.y + Math.sin(a) * r;
+          }
           z.retarget = 3 + Math.random() * 4;
         }
         const tx = z.targetX - z.x;
         const ty = z.targetY - z.y;
         const td = Math.hypot(tx, ty);
         if (td > 1) {
-          speed = z.speed * speedMult;
+          speed = z.walk * (night ? SURVIVAL.zombieNightSpeedMult : 1);
           mx = tx / td;
           my = ty / td;
         }
@@ -988,6 +1384,8 @@ export class MapScene extends Phaser.Scene {
 
       if (speed > 0) {
         z.phase += dt * (z.state === 'chase' ? 7 : 4);
+        z.faceX = mx;
+        z.faceY = my;
         const step = speed * dt;
         const nx = z.x + mx * step;
         if (!this.isBlocked(nx, z.y)) z.x = nx;
@@ -995,6 +1393,32 @@ export class MapScene extends Phaser.Scene {
         if (!this.isBlocked(z.x, ny)) z.y = ny;
         z.x = Phaser.Math.Clamp(z.x, this.mapBBox.minX, this.mapBBox.maxX);
         z.y = Phaser.Math.Clamp(z.y, this.mapBBox.minY, this.mapBBox.maxY);
+        // anti-stuck (chase + investigate): measure ACTUAL displacement
+        // over 0.5s windows. A zombie outrun by the player still moves
+        // (no false trigger); a zombie pressed against a wall does not.
+        // (A crawler moves 0.45 m/s = 0.22m per window, so the 0.1m
+        // threshold never trips on a slow-but-moving zombie.)
+        // Chase -> investigate the last seen spot; investigate -> give
+        // up and wander (the target is unreachable, e.g. inside a house).
+        if (z.state === 'chase' || z.state === 'investigate') {
+          z.stuckT += dt;
+          if (z.stuckT >= 0.5) {
+            const moved = Math.hypot(z.x - z.stuckX, z.y - z.stuckY);
+            if (moved < 0.1) z.stuck += 0.5;
+            else z.stuck = 0;
+            z.stuckX = z.x;
+            z.stuckY = z.y;
+            z.stuckT = 0;
+          }
+          // never give up while in biting range (it is attacking, not stuck)
+          if (z.stuck > 1.5 && z.state === 'chase' && d >= stats.attackRange) {
+            this.startInvestigate(z, z.lastSeenX, z.lastSeenY);
+          } else if (z.stuck > 6 && z.state === 'investigate') {
+            z.state = 'wander';
+            z.retarget = 0;
+            z.stuck = 0;
+          }
+        }
       }
     }
 
@@ -1137,9 +1561,15 @@ export class MapScene extends Phaser.Scene {
         return;
       }
       this.doorOpen.set(bIdx, false);
+      // GĐ3: slamming a door shut is loud (15m)
+      const door = this.getDoor(bIdx);
+      this.emitNoise('door', door.mid.x, door.mid.y);
       this.showNotice('Đã đóng cửa');
     } else {
       this.doorOpen.set(bIdx, true);
+      // GĐ3: opening a door (creak + thud) also carries (15m)
+      const door = this.getDoor(bIdx);
+      this.emitNoise('door', door.mid.x, door.mid.y);
       this.showNotice('Đã mở cửa');
     }
   }
@@ -2016,6 +2446,10 @@ export class MapScene extends Phaser.Scene {
   }
 
   // --- GĐ1: zombie / pickup / slash drawing ----------------------------------
+  // GĐ3: three types, each with its own silhouette:
+  // shambler — hunched, arms reaching out (GĐ1 look);
+  // runner — leaning forward, arms pumping at its sides, wide stride;
+  // crawler — flat on the ground, pulling itself forward with its arms.
   private drawZombie(g: Phaser.GameObjects.Graphics, z: Zombie, alpha: number): void {
     const p = worldToScreen(z.x, z.y, 0);
     const sx = Math.round(p.x);
@@ -2033,6 +2467,33 @@ export class MapScene extends Phaser.Scene {
       g.fillRect(sx + 8, sy - 5, 5, 4);
       return;
     }
+    if (z.type === 'crawler') {
+      this.drawCrawler(g, z, alpha, sx, sy, sway);
+    } else if (z.type === 'runner') {
+      this.drawRunner(g, z, alpha, sx, sy, sway);
+    } else {
+      this.drawShambler(g, z, alpha, sx, sy, sway);
+    }
+    // HP bar when hurt (all types)
+    if (z.hp < z.maxHp) {
+      const w = 14;
+      const frac = Math.max(0, z.hp / z.maxHp);
+      const barY = z.type === 'crawler' ? sy - 15 : sy - 33;
+      g.fillStyle(0x1a1a1a, 0.8 * alpha);
+      g.fillRect(sx - w / 2, barY, w, 3);
+      g.fillStyle(0xcc2222, alpha);
+      g.fillRect(sx - w / 2, barY, w * frac, 3);
+    }
+  }
+
+  private drawShambler(
+    g: Phaser.GameObjects.Graphics,
+    z: Zombie,
+    alpha: number,
+    sx: number,
+    sy: number,
+    sway: number,
+  ): void {
     // shadow
     g.fillStyle(C.shadow, 0.25 * alpha);
     g.fillEllipse(sx, sy - 1, 13, 4);
@@ -2057,15 +2518,78 @@ export class MapScene extends Phaser.Scene {
     g.fillRect(sx - 4, sy - 25, 2, 2);
     g.fillRect(sx + 2, sy - 25, 2, 2);
     g.fillRect(sx - 3, sy - 21, 6, 1); // dark mouth
-    // HP bar when hurt
-    if (z.hp < z.maxHp) {
-      const w = 14;
-      const frac = Math.max(0, z.hp / z.maxHp);
-      g.fillStyle(0x1a1a1a, 0.8 * alpha);
-      g.fillRect(sx - w / 2, sy - 33, w, 3);
-      g.fillStyle(0xcc2222, alpha);
-      g.fillRect(sx - w / 2, sy - 33, w * frac, 3);
-    }
+  }
+
+  private drawRunner(
+    g: Phaser.GameObjects.Graphics,
+    z: Zombie,
+    alpha: number,
+    sx: number,
+    sy: number,
+    sway: number,
+  ): void {
+    // shadow
+    g.fillStyle(C.shadow, 0.25 * alpha);
+    g.fillEllipse(sx, sy - 1, 14, 4);
+    // legs: wide running stride (bigger swing than the shambler)
+    g.fillStyle(z.pants, alpha);
+    g.fillRect(sx - 5 + sway, sy - 9, 3, 8);
+    g.fillRect(sx + 2 - sway, sy - 9, 3, 8);
+    // body: leaning forward (drawn 2px toward the facing direction)
+    const lean = Math.sign(z.faceX) || 1;
+    g.fillStyle(z.shirt, alpha);
+    g.fillRect(sx - 5 + lean, sy - 19, 10, 11);
+    g.fillStyle(0x2a2a2a, 0.6 * alpha);
+    g.fillRect(sx - 5 + lean, sy - 12, 10, 1); // tear
+    // arms pumping at the sides (not reaching out — it is running)
+    g.fillStyle(0x8ea592, alpha);
+    g.fillRect(sx - 8 + lean, sy - 18 + sway * 0.5, 3, 6);
+    g.fillRect(sx + 5 + lean, sy - 18 - sway * 0.5, 3, 6);
+    // head: pale green-grey, sunken dark eyes, mouth open
+    g.fillStyle(0x8ea592, alpha);
+    g.fillRect(sx - 5 + lean, sy - 28, 10, 9);
+    g.fillStyle(0x1a1a1a, alpha);
+    g.fillRect(sx - 4 + lean, sy - 25, 2, 2);
+    g.fillRect(sx + 2 + lean, sy - 25, 2, 2);
+    g.fillRect(sx - 3 + lean, sy - 21, 6, 2); // open mouth
+  }
+
+  private drawCrawler(
+    g: Phaser.GameObjects.Graphics,
+    z: Zombie,
+    alpha: number,
+    sx: number,
+    sy: number,
+    sway: number,
+  ): void {
+    // low profile: ~10px tall, easy to miss in grass / at night.
+    // Parts are defined in "forward" coords (head toward +x) and mirrored
+    // around sx when the crawler moves the other way: the mirror of a
+    // rect at forward offset o with width w is at (-o - w).
+    const dir = z.faceX < 0 ? -1 : 1;
+    const rx = (o: number, w: number): number => (dir === 1 ? sx + o : sx - o - w);
+    // shadow
+    g.fillStyle(C.shadow, 0.25 * alpha);
+    g.fillEllipse(sx, sy - 1, 16, 4);
+    // trailing legs (dragging behind, one bent)
+    g.fillStyle(z.pants, alpha);
+    g.fillRect(rx(-10, 8), sy - 4, 8, 3);
+    g.fillRect(rx(-8, 7), sy - 1, 7, 3);
+    // body flat on the ground, shirt torn
+    g.fillStyle(z.shirt, alpha);
+    g.fillRect(rx(-4, 12), sy - 6, 12, 5);
+    g.fillStyle(0x2a2a2a, 0.6 * alpha);
+    g.fillRect(rx(-2, 8), sy - 4, 8, 1); // tear
+    // arms pulling forward (alternating with the crawl cycle)
+    g.fillStyle(0x8ea592, alpha);
+    g.fillRect(rx(6, 6), sy - 7 + sway * 0.3, 6, 2);
+    g.fillRect(rx(6, 6), sy - 4 - sway * 0.3, 6, 2);
+    // head low at the front, eyes forward
+    g.fillStyle(0x8ea592, alpha);
+    g.fillRect(rx(10, 6), sy - 8, 6, 5);
+    g.fillStyle(0x1a1a1a, alpha);
+    g.fillRect(rx(14, 1), sy - 7, 1, 1);
+    g.fillRect(rx(14, 1), sy - 5, 1, 1);
   }
 
   private drawPickup(g: Phaser.GameObjects.Graphics, p: Pickup): void {
@@ -2140,7 +2664,7 @@ export class MapScene extends Phaser.Scene {
       ['Khát', this.thirst, SURVIVAL.maxThirst, 0x3a8ad0],
       ['Mệt', this.fatigue, SURVIVAL.maxFatigue, 0x8a7ad0],
     ];
-    const infoLines = 3;
+    const infoLines = 4;
     const g = this.statsGfx;
     g.clear();
     g.fillStyle(0x000000, 0.55);
@@ -2159,12 +2683,14 @@ export class MapScene extends Phaser.Scene {
     const waterN = this.inventory.countOf('drink');
     const w = this.inventory.weight;
     const cap = this.inventory.capacity;
+    const aliveN = this.zombies.filter((z) => z.state !== 'dying').length;
     this.statsInfo.setPosition(this.scale.width - 10, py + 12 + stats.length * 22);
     this.statsInfo.setText(
       [
         `Đồ ăn: ${foodN}   Nước: ${waterN}`,
         `Túi: ${w.toFixed(1)}/${cap.toFixed(1)} kg${w / cap >= 0.9 ? '  (NẶNG)' : ''}`,
         `Zombie giết: ${this.kills}`,
+        `Zombie còn: ${aliveN}/${POP.cap}`,
       ].join('\n'),
     );
     // GĐ2: transient notice line (centred at the top)
