@@ -118,5 +118,12 @@ if (zombieDensity.status !== 0) {
   failed = true;
   console.log(`!! check_zombie_density.mjs FAILED (exit ${zombieDensity.status})`);
 }
+// eye-fix6 check (not a numbered phase)
+console.log('\n=== check_eyefix6.mjs ===');
+const eyefix6 = spawnSync(process.execPath, ['scripts/check_eyefix6.mjs'], { stdio: 'inherit' });
+if (eyefix6.status !== 0) {
+  failed = true;
+  console.log(`!! check_eyefix6.mjs FAILED (exit ${eyefix6.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

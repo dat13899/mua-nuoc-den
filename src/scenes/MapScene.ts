@@ -7750,7 +7750,17 @@ export class MapScene extends Phaser.Scene {
             sMaxY = Math.max(sMaxY, s.y);
           }
         }
-        if (pScreen.x >= sMinX && pScreen.x <= sMaxX && pScreen.y >= sMinY - 30 && pScreen.y <= sMaxY) {
+        // eye-fix6: the X range gets the same 30px margin as the top
+        // (sMinY - 30). Without it the fade MISSED the east/west ends
+        // of a north wall: the player's screen X sits just outside the
+        // building's X range there (probe: 131/1629 hug positions did
+        // not fade, e.g. b1399 at (23.78, 31.72) — pScreen.x 0.9px past
+        // sMaxX), so the roof was drawn SOLID right next to the player
+        // and the player read as standing on it. The margin closes the
+        // corner gap; it only extends the trigger ~2m, and the depth
+        // test (depth > pDepth) still requires the building to be in
+        // front of the player.
+        if (pScreen.x >= sMinX - 30 && pScreen.x <= sMaxX + 30 && pScreen.y >= sMinY - 30 && pScreen.y <= sMaxY) {
           // eye-fix2: the roof fade was 0.35 — so faint the player read
           // as standing ON the roof instead of behind a faded building
           // (eye-check). 0.5 keeps the player visible through the roof
@@ -7768,8 +7778,21 @@ export class MapScene extends Phaser.Scene {
           // roof (walls stay at 0.5, still reading as an occluder) so
           // the player stands on visible grass behind the house — the
           // same "no roof" treatment as the interior cutaway.
+          // eye-fix6: hiding the roof was STILL not enough. The faded
+          // WALLS (pale beige at 0.5 over green grass = grey-green /
+          // olive #919b6b — exactly the "roof" colour the browser
+          // reported) still covered the player's WHOLE sprite: probe
+          // 107 wall-hits along b1399's north wall alone, feet to
+          // head, all from the house's own faded walls, and a large
+          // grey-green surface drawn OVER the player reads as a roof
+          // under them. So a faded building is now drawn BEFORE the
+          // player (depth just below the player's): the player is
+          // always on top of a faded building, visibly standing on
+          // grass in front of it, and the faded walls read as a
+          // transparent house behind them. The roof stays hidden.
           alpha = 0.5;
           hideRoof = true;
+          depth = pDepth - 0.5;
         }
       }
       items.push({ depth, b, bi: i, alpha, hideRoof });
