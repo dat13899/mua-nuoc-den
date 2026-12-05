@@ -81,6 +81,7 @@ assert.ok(game.includes("this.bumpRequest('USE', 1, undefined, undefined, undefi
 assert.ok(game.includes('onlyMissing?: MissingQuestId'), 'bumpRequest co tham so onlyMissing');
 assert.ok(game.includes("if (r.missingUnlockId) {\n        this.completeMissingQuest(r);"), 'bumpRequest dispatch sang completeMissingQuest');
 assert.ok(game.includes("this.missing.ambush.includes(z)"), 'chi quai vay moi dem vao M2');
+assert.ok(game.includes('if (m.ambush.includes(z)) continue;'), 'quai vay khong giet duoc nguoi mat tich (chi quai lac moi giet)');
 assert.ok(game.includes("this.addHon(MISSING_REWARD_HON, 'rescue')"), 'thuong Hon qua addHon source rescue');
 assert.ok(game.includes("applyFolkXp(f, MISSING_REWARD_FOLK_XP)"), 'dan duoc cuu +XP qua applyFolkXp');
 

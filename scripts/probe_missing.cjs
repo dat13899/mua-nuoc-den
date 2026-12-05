@@ -203,7 +203,8 @@ async function clearDuskDialogs(page) {
       return g.missing ? { state: g.missing.state, step: g.missing.step } : null;
     });
     if (scared && scared.state === 'LOST' && scared.step === 2) ok('lai gan luc bay con song: chua theo (LOST, M2)');
-    else fail(`nguoi mat tich theo som: ${JSON.stringify(scared)}`);
+    else fail(`nguoi mat tich theo som hoac da mat: ${JSON.stringify(scared)}`);
+    if (!scared) throw new Error('su kien mat giua chung (nguoi mat tich bien mat)');
     await shot(page, 'missing-3-ambush');
 
     // --- Buoc 5: giet het bay quai -> M2 xong, M3 giao ---

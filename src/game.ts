@@ -9084,9 +9084,15 @@ export class Game {
         return;
       }
     }
-    // Quai cham vao nguoi mat tich (30) thi mat — nhu lostKid chet.
+    // Quai cham vao nguoi mat tich (30) thi mat — nhu lostKid chet. NGOAI
+    // TRU quai vay: bay quai spawn vong quanh nguoi mat tich (120-200) roi
+    // di ve phia nguoi choi — duong di cua chung de dang lot trong 30 cua
+    // nan nhan, giet chet ho truoc khi nguoi choi kip danh (probe missing-2:
+    // Bac Tam chet ngay khi bay vua spawn). Bay vay de danh nguoi choi,
+    // chi quai lac moi giet duoc nguoi mat tich (luc dan ve van nguy hiem).
     for (const z of this.zombieGrid.queryInto(m.x, m.y, MISSING_DEATH_RADIUS, this.scratchTrap)) {
       if (z.isDead || z.emergeTimer > 0) continue;
+      if (m.ambush.includes(z)) continue;
       const name = folkName(m.folkId);
       if (body) body.state = 'TAKEN';
       this.diary.noteTaken();
