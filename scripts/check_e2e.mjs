@@ -22,7 +22,13 @@
 // save with a null wound / car without a trunk / unknown item def
 // used to crash on load), and the inventory round-trips
 // baseCapacity so a continued run keeps its Strength-derived carry
-// capacity. Run: node scripts/check_e2e.mjs
+// capacity. Fixes in MapScene.ts (parent, after the audit): the
+// carryCapacity assignment in applySaveData now runs AFTER the
+// inventory swap (it used to set baseCapacity on the old object,
+// which the swap then discarded — Continue always loaded at 12 kg),
+// and create() resets lastAutosaveHour to -1 for a fresh run (the
+// "Chơi lại" restart used to inherit the dead run's watermark and
+// delay its first autosave by up to an hour). Run: node scripts/check_e2e.mjs
 import { buildSync } from 'esbuild';
 import { unlinkSync, readFileSync } from 'node:fs';
 
@@ -129,6 +135,18 @@ check('a: applySaveData restores player/skills/inventory/medical/zombies/cars/dr
   return ['this.clockMin = r.clockMin', 'this.kills = r.kills', 'this.player.x = r.player.x', 'deserializeInventory', 'this.zombies = r.zombies', 'this.cars = r.cars', 'this.driving =', 'this.radioOn = r.radioOn'].every((s) => body.includes(s));
 })(), '');
 check('a: applySaveData does not autosave immediately after loading', scene.includes('do not autosave immediately after loading') && scene.includes('this.lastAutosaveHour = day * 24 + hour'), '');
+check('a: applySaveData sets baseCapacity AFTER swapping in the deserialized inventory (not on the discarded old object)', (() => {
+  const i = scene.indexOf('private applySaveData');
+  const body = scene.slice(i, i + 6000);
+  const swap = body.indexOf('this.inventory = inventory;');
+  const cap = body.indexOf('this.inventory.baseCapacity = carryCapacity(');
+  return swap > 0 && cap > swap;
+})(), '');
+check('d: create() resets lastAutosaveHour to -1 for a fresh run (no delayed first autosave after "Chơi lại")', (() => {
+  const i = scene.indexOf('create(): void {');
+  const body = scene.slice(i, i + 8000);
+  return body.includes('this.lastAutosaveHour = -1;');
+})(), '');
 check('a: saveSummary is exact (day + hh:mm + kills)', saveSummary(sampleSave()) === 'Ngày 1 11:17 — 5 zombie đã giết', saveSummary(sampleSave()));
 check('a: saveSummary counts days correctly (day 2)', saveSummary({ ...sampleSave(), run: { ...sampleSave().run, clockMin: 1440 + 60, kills: 0 } }) === 'Ngày 2 01:00 — 0 zombie đã giết', '');
 check('a: write -> read round-trips the whole run (skills/inventory/zombies/cars/heli)', (() => {

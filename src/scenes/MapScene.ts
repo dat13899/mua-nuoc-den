@@ -814,6 +814,12 @@ export class MapScene extends Phaser.Scene {
     this.lastGunNoticeAt = 0;
     this.flashA = 0;
     this.gameOver = false;
+    // e2e-audit: reset the autosave watermark for a fresh run — after
+    // scene.restart() ("Chơi lại") it kept the dead run's last autosave
+    // hour, so a restarted run that died in the 09:00 hour would not
+    // autosave until 10:00. (Continued runs set it again in
+    // applySaveData, which runs after create().)
+    this.lastAutosaveHour = -1;
     // GĐ11: which buildings are police stations (armoury loot) — fixed
     // per map, computed once from the POI data (see firearms.ts)
     this.policeBuildings = policeBuildingIndices(this.map);
@@ -3794,13 +3800,18 @@ export class MapScene extends Phaser.Scene {
     // reads skills[id] for all 13 ids (an undefined entry would crash
     // the panel on load).
     this.character.skills = { ...freshSkills(), ...r.skills };
+    const { inventory, equippedWeapon } = deserializeInventory(r.inventory);
+    this.inventory = inventory;
+    // e2e-audit: baseCapacity MUST be set on the NEW inventory (the line
+    // above replaces the object) — setting it before the swap silently
+    // discarded it, so Continue always loaded at the 12 kg default.
+    // Re-derived from skills/traits (source of truth); for new saves
+    // deserializeInventory already round-trips it and this agrees.
     this.inventory.baseCapacity = carryCapacity(
       skillLevel(this.character.skills, 'strength'),
       this.character.effects.has('strong'),
       this.character.effects.has('weak'),
     );
-    const { inventory, equippedWeapon } = deserializeInventory(r.inventory);
-    this.inventory = inventory;
     this.equippedWeapon = equippedWeapon;
     // medical: merge over a fresh state so a hand-edited save missing a
     // field cannot break the tick (validateSave only checks the shape).
