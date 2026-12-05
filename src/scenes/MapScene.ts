@@ -7852,13 +7852,24 @@ export class MapScene extends Phaser.Scene {
       );
     }
     // Anchor to the true corner every frame (guards against any drift).
-    this.hud.setPosition(HUD_X, HUD_Y);
+    // scrollFactor(0) objects are STILL scaled about the viewport centre
+    // by the camera zoom, so a naive (10,10) renders at ~(247,132) at
+    // zoom 0.75 on 1920x1000. screenToUiPoint inverts that transform.
+    // NOTE: getWorldPoint() is the WRONG tool here — it adds the camera
+    // scroll, which only applies to world objects (sf=1); for sf=0 UI it
+    // would render at S + zoom*scroll (see check_anchor.mjs).
+    const hudPt = this.screenToUiPoint(HUD_X, HUD_Y);
+    this.hud.setPosition(hudPt.x, hudPt.y);
     this.hud.setText(lines.join('\n'));
     // UI polish: bottom hint bar (controls on foot / while driving).
     // Mobile: ẩn khi bật touch (nó liệt kê phím PC, vô dụng trên cảm ứng;
     // nút cảm ứng đã thay thế các phím đó).
     this.hintText.setVisible(!this.touchControlsOn);
-    this.hintText.setPosition(this.scale.width / 2, this.scale.height - 8);
+    // Anchor the bar's bottom edge 8px above the true screen bottom
+    // (same zoom-centre transform as the HUD; the text is centred so
+    // its x does not drift, but its y does).
+    const hintPt = this.screenToUiPoint(this.scale.width / 2, this.scale.height - 8);
+    this.hintText.setPosition(hintPt.x, hintPt.y);
     this.hintText.setText(
       this.driving
         ? 'W ga · S phanh/lùi · A/D lái · E xuống xe · L đèn pha · F đổ xăng · I túi đồ'
@@ -7870,8 +7881,14 @@ export class MapScene extends Phaser.Scene {
     // old code hard-coded 9 lines and the last one clipped, and the
     // right-aligned long lines overflowed the left edge.
     const panelW = STATS_PANEL_W;
-    const px = this.scale.width - panelW - 10;
-    const py = 10;
+    // Anchor the panel's TOP-RIGHT corner at screen (W-10, 10): the
+    // panel's right edge is what must sit at the screen's right margin,
+    // so the top-left is the anchor minus the panel width (same
+    // zoom-centre transform as the HUD — all children/gfx below use
+    // px/py as their base, so the whole panel shifts as one rigid group).
+    const statsAnchor = this.screenToUiPoint(this.scale.width - 10, 10);
+    const px = statsAnchor.x - panelW;
+    const py = statsAnchor.y;
     const barX = px + 64;
     const barW = STATS_BAR_W;
     const stats: [string, number, number, number][] = [
