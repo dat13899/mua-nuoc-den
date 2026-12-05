@@ -9,3 +9,4 @@ export * from '../src/crafting';
 export * from '../src/food';
 export * from '../src/medical';
 export * from '../src/skills';
+export * from '../src/weather';

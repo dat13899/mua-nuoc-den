@@ -69,18 +69,22 @@ export function clockParts(totalMinutes: number): { day: number; hour: number; m
   return { day, hour: Math.floor(inDay / 60), minute: Math.floor(inDay % 60) };
 }
 
-/** Night is 21:00–05:00. */
-export function isNight(hour: number): boolean {
-  return hour >= 21 || hour < 5;
+/** Night is sunset–sunrise (GĐ8: seasonal — summer 21:00-05:00, winter 17:00-07:00). */
+export function isNight(hour: number, sunrise = 5, sunset = 21): boolean {
+  return hour >= sunset || hour < sunrise;
 }
 
-/** Darkness overlay alpha (0 = full day, 0.55 = full night). */
-export function darknessAt(hour: number): number {
+/**
+ * Darkness overlay alpha (0 = full day, 0.55 = full night).
+ * GĐ8: sunrise/sunset are seasonal (defaults = summer, the old fixed
+ * hours). Dawn is sunrise..sunrise+1, dusk is sunset-3..sunset.
+ */
+export function darknessAt(hour: number, sunrise = 5, sunset = 21): number {
   const n = SURVIVAL.nightDarkness;
-  if (hour >= 6 && hour < 18) return 0;
-  if (hour >= 18 && hour < 21) return ((hour - 18) / 3) * n;
-  if (hour >= 21 || hour < 5) return n;
-  return n * (1 - (hour - 5)); // 05:00–06:00 dawn ramp
+  if (hour >= sunrise + 1 && hour < sunset - 3) return 0;
+  if (hour >= sunset - 3 && hour < sunset) return ((hour - (sunset - 3)) / 3) * n;
+  if (hour >= sunset || hour < sunrise) return n;
+  return n * (1 - (hour - sunrise)); // sunrise..sunrise+1 dawn ramp
 }
 
 /** "Ngày 1 | 09:00 Ban ngày" — plain text only, no sun/moon glyphs (GĐ2). */

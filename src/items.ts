@@ -57,6 +57,10 @@ export interface ItemDef {
   shelfLifeMin?: number;
   /** GĐ5: watering can — how many water units it holds (4 in Zomboid) */
   waterCap?: number;
+  /** GĐ8: clothing warmth (insulation points, 0 = no protection) */
+  warmth?: number;
+  /** GĐ8: raincoat — rain does not soak the wearer */
+  waterproof?: boolean;
 }
 
 // --- item catalogue (weights / values are Zomboid-plausible) --------------
@@ -117,7 +121,19 @@ export const ITEM_DEFS: Record<string, ItemDef> = {
   screwdriver: { id: 'screwdriver', name: 'Tua vít', kind: 'tool', weight: 0.2 },
   book: { id: 'book', name: 'Sách', kind: 'misc', weight: 0.5 },
   cloth: { id: 'cloth', name: 'Vải vụn', kind: 'misc', weight: 0.1 },
-  tshirt: { id: 'tshirt', name: 'Áo thun', kind: 'clothing', weight: 0.3 },
+  // GĐ8: warm clothing (wardrobe loot) + generator fuel + radio gear.
+  // Zomboid-plausible: a sweater insulates best, a jacket is a good
+  // all-rounder, a raincoat is thin but keeps you dry; a t-shirt is
+  // barely warm. A generator is heavy (8 kg) and rare; gasoline is
+  // 1 unit per can; a radio needs batteries (1 per 6 game-hours).
+  tshirt: { id: 'tshirt', name: 'Áo thun', kind: 'clothing', weight: 0.3, warmth: 0.5 },
+  jacket: { id: 'jacket', name: 'Áo khoác', kind: 'clothing', weight: 0.8, warmth: 2 },
+  sweater: { id: 'sweater', name: 'Áo len', kind: 'clothing', weight: 0.6, warmth: 3 },
+  raincoat: { id: 'raincoat', name: 'Áo mưa', kind: 'clothing', weight: 0.5, warmth: 1, waterproof: true },
+  gasoline: { id: 'gasoline', name: 'Xăng', kind: 'misc', weight: 1.0 },
+  battery: { id: 'battery', name: 'Pin', kind: 'misc', weight: 0.1 },
+  radio: { id: 'radio', name: 'Radio', kind: 'misc', weight: 0.4 },
+  generator: { id: 'generator', name: 'Máy phát điện', kind: 'misc', weight: 8.0 },
   backpack_school: { id: 'backpack_school', name: 'Ba lô học sinh', kind: 'backpack', weight: 0.5, capacity: 14 },
   backpack_hiking: { id: 'backpack_hiking', name: 'Ba lô leo núi', kind: 'backpack', weight: 1.0, capacity: 20 },
   duffel: { id: 'duffel', name: 'Túi du lịch', kind: 'backpack', weight: 1.2, capacity: 25 },
@@ -147,11 +163,14 @@ export interface ItemInstance {
   bornMin?: number;
   /** GĐ5: water units currently in a watering can (0..waterCap) */
   water?: number;
+  /** GĐ8: game-minutes this item spent in a POWERED fridge (food ages
+   * 4x slower while cold — see freshnessOf in food.ts) */
+  fridgeMin?: number;
 }
 
 export function makeItem(defId: string, bornMin?: number): ItemInstance {
   const def = ITEM_DEFS[defId];
-  return { defId, condition: 100, bornMin, water: def?.waterCap ? 0 : undefined };
+  return { defId, condition: 100, bornMin, water: def?.waterCap ? 0 : undefined, fridgeMin: 0 };
 }
 
 export function itemDef(inst: ItemInstance): ItemDef {
@@ -182,6 +201,29 @@ export class Inventory {
   baseCapacity = 12; // kg, Zomboid default
   /** the worn backpack (must also be an entry of `items`) */
   wornBackpack: ItemInstance | null = null;
+  /** GĐ8: the worn outer layer (jacket / sweater / raincoat) — also an
+   * entry of `items`. Only one outer layer can be worn at a time. */
+  wornOuter: ItemInstance | null = null;
+
+  /** Total warmth: 0.5 for the clothes you start in + the worn outer layer. */
+  warmth(): number {
+    const outer = this.wornOuter ? (itemDef(this.wornOuter).warmth ?? 0) : 0;
+    return 0.5 + outer;
+  }
+
+  /** Is the worn outer layer waterproof (raincoat)? */
+  waterproof(): boolean {
+    return this.wornOuter ? (itemDef(this.wornOuter).waterproof ?? false) : false;
+  }
+
+  /** Wear a clothing item as the outer layer (must be in the inventory). */
+  equipOuter(inst: ItemInstance | null): void {
+    if (inst && itemDef(inst).kind === 'clothing' && this.items.includes(inst)) {
+      this.wornOuter = inst;
+    } else if (!inst) {
+      this.wornOuter = null;
+    }
+  }
 
   get capacity(): number {
     const extra = this.wornBackpack ? (itemDef(this.wornBackpack).capacity ?? 0) : 0;
@@ -229,6 +271,7 @@ export class Inventory {
     if (index < 0 || index >= this.items.length) return null;
     const [it] = this.items.splice(index, 1);
     if (this.wornBackpack === it) this.wornBackpack = null;
+    if (this.wornOuter === it) this.wornOuter = null;
     return it;
   }
 
@@ -344,6 +387,10 @@ export const LOOT_TABLES: Record<ContainerType, LootTable> = {
       { id: 'backpack_school', w: 1, min: 1, max: 1 },
       { id: 'backpack_hiking', w: 0.4, min: 1, max: 1 },
       { id: 'duffel', w: 0.2, min: 1, max: 1 },
+      // GĐ8: warm clothing in the wardrobe
+      { id: 'jacket', w: 2, min: 1, max: 1 },
+      { id: 'sweater', w: 1.5, min: 1, max: 1 },
+      { id: 'raincoat', w: 1, min: 1, max: 1 },
     ],
   },
   shelf: {
@@ -377,6 +424,11 @@ export const LOOT_TABLES: Record<ContainerType, LootTable> = {
       { id: 'trowel', w: 1, min: 1, max: 1 },
       { id: 'watering_can', w: 1, min: 1, max: 1 },
       { id: 'worm', w: 1, min: 1, max: 2 },
+      // GĐ8: generator fuel + radio gear on the shelf (generator: very rare)
+      { id: 'gasoline', w: 0.5, min: 1, max: 1 },
+      { id: 'battery', w: 1.5, min: 1, max: 2 },
+      { id: 'radio', w: 1, min: 1, max: 1 },
+      { id: 'generator', w: 0.2, min: 1, max: 1 },
     ],
   },
   counter: {
@@ -402,6 +454,10 @@ export const LOOT_TABLES: Record<ContainerType, LootTable> = {
       { id: 'fishing_rod', w: 0.3, min: 1, max: 1 },
       { id: 'worm', w: 1, min: 1, max: 2 },
       { id: 'vegetables', w: 1, min: 1, max: 1 },
+      // GĐ8: radio gear on the counter
+      { id: 'battery', w: 1, min: 1, max: 2 },
+      { id: 'radio', w: 0.5, min: 1, max: 1 },
+      { id: 'gasoline', w: 0.3, min: 1, max: 1 },
     ],
   },
   desk: {
@@ -427,6 +483,11 @@ export const LOOT_TABLES: Record<ContainerType, LootTable> = {
       // GĐ5
       { id: 'trowel', w: 1, min: 1, max: 1 },
       { id: 'seeds_carrot', w: 0.5, min: 1, max: 1 },
+      // GĐ8: radio gear on the desk
+      { id: 'battery', w: 1.5, min: 1, max: 2 },
+      { id: 'radio', w: 1, min: 1, max: 1 },
+      { id: 'gasoline', w: 0.3, min: 1, max: 1 },
+      { id: 'generator', w: 0.1, min: 1, max: 1 },
     ],
   },
 };

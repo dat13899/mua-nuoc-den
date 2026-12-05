@@ -114,12 +114,15 @@ export interface Furniture {
    * of OTHER furniture — container loot is keyed by it (GĐ4 fix: the
    * old index-based key shifted when a piece was removed). */
   id: string;
-  kind: 'bed' | 'table' | 'fridge' | 'cupboard' | 'wardrobe' | 'shelf' | 'counter' | 'desk' | 'stove'; // GĐ5: stove
+  kind: 'bed' | 'table' | 'fridge' | 'cupboard' | 'wardrobe' | 'shelf' | 'counter' | 'desk' | 'stove' | 'sink' | 'tv'; // GĐ5: stove; GĐ8: sink + tv
   x: number; // centre, metres
   y: number;
   w: number; // footprint, metres
   h: number;
   container?: ContainerType;
+  /** GĐ8: a stove is either electric (needs power) or gas (works
+   * without power) — 25% of stoves are gas, fixed per building. */
+  gas?: boolean;
 }
 
 export interface Room {
@@ -154,6 +157,8 @@ const FURN: Record<string, FurnSpec> = {
   counter: { kind: 'counter', w: 2.0, h: 0.6, container: 'counter' },
   desk: { kind: 'desk', w: 1.2, h: 0.6, container: 'desk' },
   stove: { kind: 'stove', w: 0.9, h: 0.6 }, // GĐ5: cooking station (not a container)
+  sink: { kind: 'sink', w: 0.8, h: 0.5 }, // GĐ8: tap — drink when water is on
+  tv: { kind: 'tv', w: 1.2, h: 0.5 }, // GĐ8: television — Life and Living shows
 };
 
 function rectsOverlap(
@@ -266,7 +271,18 @@ export function generateInterior(b: MapBuilding, seed: number, door: DoorInfo): 
       if (furniture.some((f) => rectsOverlap(cand, f, 0.3))) continue;
       // stable id: index at generation time — never changes when another
       // piece is dismantled (GĐ4)
-      furniture.push({ id: `f${furniture.length}`, kind: spec.kind, x: cx, y: cy, w, h, container: spec.container });
+      // GĐ8: 25% of stoves are gas (work without power); the rest are
+      // electric. Fixed per building (seeded rng), like the layout.
+      furniture.push({
+        id: `f${furniture.length}`,
+        kind: spec.kind,
+        x: cx,
+        y: cy,
+        w,
+        h,
+        container: spec.container,
+        gas: spec.kind === 'stove' ? rng() < 0.25 : undefined,
+      });
       return true;
     }
     return false;
@@ -299,11 +315,14 @@ export function generateInterior(b: MapBuilding, seed: number, door: DoorInfo): 
     tryPlace(kitchen, FURN.cupboard);
     tryPlace(kitchen, FURN.stove);
     tryPlace(kitchen, FURN.table);
+    // GĐ8: the kitchen gets a sink (tap water), the living room a TV
+    tryPlace(kitchen, FURN.sink);
     tryPlace(bedroom, FURN.bed);
     tryPlace(bedroom, FURN.wardrobe);
     if (rng() < 0.6) tryPlace(bedroom, FURN.desk);
     tryPlace(living, FURN.table);
     tryPlace(living, FURN.shelf);
+    tryPlace(living, FURN.tv);
     if (rooms.length === 1) {
       // studio: everything in the one room
       tryPlace(rooms[0], FURN.fridge);

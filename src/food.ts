@@ -28,6 +28,7 @@
 
 import type { ItemDef, ItemInstance } from './items';
 import type { Recipe } from './crafting';
+import { fridgeEffectiveAge } from './weather';
 import { farmingGrowthMult, farmingYieldBonus, fishingLevelBonus } from './skills';
 
 // --- freshness / eating ------------------------------------------------------
@@ -42,11 +43,18 @@ export const FRESH = {
 /**
  * Freshness 0..100 of a perishable item. Non-perishables (no shelf life)
  * and items without a birth minute (legacy) are always fresh.
+ * GĐ8: `fridgeMin` = minutes the item spent in a POWERED fridge —
+ * fridge time ages the food 4x slower (fridgeEffectiveAge).
  */
-export function freshnessOf(def: ItemDef, bornMin: number | undefined, nowMin: number): number {
+export function freshnessOf(
+  def: ItemDef,
+  bornMin: number | undefined,
+  nowMin: number,
+  fridgeMin = 0,
+): number {
   if (!def.shelfLifeMin) return 100;
   if (bornMin === undefined) return 100;
-  const age = nowMin - bornMin;
+  const age = fridgeEffectiveAge(nowMin - bornMin, fridgeMin);
   if (age <= 0) return 100;
   return Math.max(0, 100 - (age / def.shelfLifeMin) * 100);
 }
@@ -82,7 +90,7 @@ export function eatValues(
   let hpDelta = 0;
   let poisoned = false;
   if (def.kind === 'food') {
-    const f = freshnessOf(def, inst.bornMin, nowMin);
+    const f = freshnessOf(def, inst.bornMin, nowMin, inst.fridgeMin);
     if (f <= 0) {
       hunger = 0;
       thirst = 0;
@@ -233,8 +241,9 @@ export function growthMult(water: number): number {
  * Advance one plot by `gmin` in-game minutes: soil dries, the crop
  * grows (rate set by water), and a plant left dry for 3 days dies.
  * GĐ7: Farming speeds growth (+7% per level).
+ * GĐ8: `seasonMult` is 0 in winter — frozen ground, nothing grows.
  */
-export function tickPlot(p: Plot, gmin: number, farmingLevel = 0): void {
+export function tickPlot(p: Plot, gmin: number, farmingLevel = 0, seasonMult = 1): void {
   const dayFrac = gmin / 1440;
   p.water = Math.max(0, p.water - FARM.waterDrainPerDay * dayFrac);
   if (!p.crop || p.dead) return;
@@ -246,7 +255,11 @@ export function tickPlot(p: Plot, gmin: number, farmingLevel = 0): void {
   p.dryDays = 0;
   p.progress = Math.min(
     1,
-    p.progress + (dayFrac / CROPS[p.crop].growthDays) * growthMult(p.water) * farmingGrowthMult(farmingLevel),
+    p.progress +
+      (dayFrac / CROPS[p.crop].growthDays) *
+        growthMult(p.water) *
+        farmingGrowthMult(farmingLevel) *
+        seasonMult,
   );
 }
 

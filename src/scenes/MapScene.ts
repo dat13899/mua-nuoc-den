@@ -118,6 +118,36 @@ import {
   type NoiseKind,
   type ZombieType,
 } from '../zombies';
+// GĐ8: weather / seasons / body temperature / power / water / generator / radio / TV
+import {
+  COLLECTOR,
+  GENERATOR,
+  RADIO,
+  SEASON_NAME,
+  SEASON_PARAMS,
+  TV_XP,
+  WEATHER,
+  WEATHER_NAME,
+  ambientTemp,
+  bodyStatus,
+  bodyTempTarget,
+  collectorGainPerHour,
+  dateOfDay,
+  forecastText,
+  genDayWeather,
+  isPowerOn,
+  isWaterOn,
+  nextTvShow,
+  rollShutoffs,
+  seasonOf,
+  tickBodyTemp,
+  tickWetness,
+  tvShowAt,
+  weatherAt,
+  type Season,
+  type WeatherKind,
+  type WeatherSeg,
+} from '../weather';
 // GĐ6: wounds / first aid / Knox infection / pain / food poisoning
 import {
   MED,
@@ -315,7 +345,12 @@ type InteractKind =
   | 'plot'
   | 'fish'
   | 'fill'
-  | 'forage';
+  | 'forage'
+  // GĐ8: sink (tap), tv (watch), collector (rain barrel), generator
+  | 'sink'
+  | 'tv'
+  | 'collector'
+  | 'generator';
 
 interface Interactable {
   kind: InteractKind;
@@ -331,6 +366,9 @@ interface Interactable {
   crate?: number;
   // GĐ5: farm plot key ("x,y")
   plot?: string;
+  // GĐ8: built rain collector / placed generator (index into this.built / this.generators)
+  collector?: number;
+  generator?: number;
 }
 
 interface OpenContainer {
@@ -341,8 +379,9 @@ interface OpenContainer {
 // GĐ4: a timed action (craft / dismantle / barricade / build) — the game
 // does NOT pause while it runs; moving or being hit cancels it.
 // GĐ5 adds cook / fish / forage / dig (plot) / worms.
+// GĐ8 adds watch (TV).
 interface TimedAction {
-  kind: 'craft' | 'dismantle' | 'barricade' | 'unbarricade' | 'build' | 'cook' | 'fish' | 'forage' | 'dig' | 'worms';
+  kind: 'craft' | 'dismantle' | 'barricade' | 'unbarricade' | 'build' | 'cook' | 'fish' | 'forage' | 'dig' | 'worms' | 'watch';
   label: string;
   total: number; // s
   left: number; // s
@@ -353,15 +392,27 @@ interface TimedAction {
   buildKind?: BuildKind;
   bx?: number;
   by?: number;
+  tvSkill?: SkillId; // GĐ8: skill a TV show trains
+  tvStartMin?: number; // GĐ8: clock minute watching started (for partial XP)
 }
 
 // GĐ4: something the player built (wall / floor / crate), 1m x 1m tile.
 // Crates hold their own loot (same container UI as furniture).
+// GĐ8: rain collectors hold water units (0..COLLECTOR.cap).
 interface Built {
   x: number;
   y: number;
   kind: BuildKind;
   loot: ItemInstance[]; // only crates use this
+  water?: number; // only collectors use this
+}
+
+// GĐ8: a placed generator (not a Built — it is an item the player put down).
+interface Generator {
+  x: number;
+  y: number;
+  fuel: number; // gasoline units (0..GENERATOR.fuelCap)
+  on: boolean;
 }
 
 interface SegRef {
@@ -440,7 +491,7 @@ export class MapScene extends Phaser.Scene {
   private timed: TimedAction | null = null;
   private timedText!: Phaser.GameObjects.Text;
   private timedGfx!: Phaser.GameObjects.Graphics;
-  private placing: { buildKind: BuildKind; recipeId: string } | null = null;
+  private placing: { buildKind: BuildKind; recipeId: string; genItem?: ItemInstance } | null = null;
   private sleeping = false;
   private sleepWakeMin = 0;
   private sleepOverlay: Phaser.GameObjects.Container | null = null;
@@ -476,6 +527,25 @@ export class MapScene extends Phaser.Scene {
   private skillsPanelRect = { x: 0, y: 0, w: 0, h: 0 };
   private shirtColor = 0x3a3a44;
   private accentColor = 0xc02828;
+
+  // --- GĐ8: weather / temperature / power / water / generator / radio / TV ---
+  private weatherCache = new Map<number, WeatherSeg[]>(); // day -> seeded weather timeline
+  private shutoffs = { powerDay: 31, waterDay: 31 }; // rolled once per run
+  private powerAnnounced = false; // shutoff notice shown once
+  private waterAnnounced = false;
+  private powerWarned = false; // radio warning the day before the power cut
+  private waterWarned = false;
+  private wetness = 0; // 0..100 (rain soaks, indoors dries)
+  private bodyTemp = 37; // °C core temperature
+  private generators: Generator[] = [];
+  private genNoiseT = 0; // s until the next generator-noise re-emit
+  private radioOn = false;
+  private radioMin = 0; // game-minutes listened on the current battery
+  private broadcast = ''; // last radio broadcast text (shown in the HUD)
+  private lastForecastDay = 0; // the day the 09:00 forecast last aired
+  private weatherGfx!: Phaser.GameObjects.Graphics; // rain / snow / fog overlay
+  private rainDrops: { x: number; y: number; len: number; speed: number }[] = [];
+  private snowFlakes: { x: number; y: number; r: number; speed: number; sway: number }[] = [];
   // drag-to-pan: camera target in iso screen coords; freeCam = camera panned
   // away from the player (stays until the player moves with WASD/arrows)
   private camTarget = { x: 0, y: 0 };
@@ -608,6 +678,26 @@ export class MapScene extends Phaser.Scene {
     for (const [id, count] of this.character.occupation.items) {
       for (let i = 0; i < count; i++) this.inventory.add(makeItem(id));
     }
+    // GĐ8: fresh weather / power / water / generator / radio state.
+    // The shutoff days are rolled once per run (Zomboid sandbox 0-30
+    // days); the weather timeline is seeded per day from the run seed,
+    // so the radio forecast for tomorrow is always right.
+    this.weatherCache = new Map();
+    this.shutoffs = rollShutoffs(mulberry32(this.runSeed));
+    this.powerAnnounced = false;
+    this.waterAnnounced = false;
+    this.powerWarned = false;
+    this.waterWarned = false;
+    this.wetness = 0;
+    this.bodyTemp = 37;
+    this.generators = [];
+    this.genNoiseT = 0;
+    this.radioOn = false;
+    this.radioMin = 0;
+    this.broadcast = '';
+    this.lastForecastDay = 0;
+    this.rainDrops = [];
+    this.snowFlakes = [];
     // area density + horde-centre candidates are pure functions of the
     // map: compute once per run (cheap, ~5k ops) for spawn weighting,
     // horde placement and migration targets
@@ -786,6 +876,9 @@ export class MapScene extends Phaser.Scene {
       .setScrollFactor(0)
       .setDepth(600)
       .setAlpha(0);
+    // GĐ8: weather overlay (rain streaks / snow / fog) — above the
+    // night overlay, below the panels (1500)
+    this.weatherGfx = this.add.graphics().setScrollFactor(0).setDepth(700);
     // resize listener lives on the global Scale Manager: remove it on
     // scene shutdown, or a restart would stack a stale listener per run
     const onResize = (size: Phaser.Structs.Size): void => {
@@ -1056,6 +1149,10 @@ export class MapScene extends Phaser.Scene {
           this.wakeUp('Đã dậy');
         } else {
           this.tickClock(dt);
+          // GĐ8: weather / wetness / body temperature / shutoffs /
+          // generator fuel / radio battery (before tickStats, so the
+          // cold/heat drain multipliers apply to this frame's drains)
+          this.tickWeather(dt);
           this.tickStats(dt);
           // GĐ5: crops keep growing while asleep (time passes)
           this.tickPlots(dt);
@@ -1069,6 +1166,9 @@ export class MapScene extends Phaser.Scene {
         this.movePlayer(dt);
         this.handleUseKeys();
         this.tickClock(dt);
+        // GĐ8: weather / wetness / body temperature / shutoffs /
+        // generator fuel / radio battery (before tickStats)
+        this.tickWeather(dt);
         this.tickStats(dt);
         this.tickPlots(dt);
         // GĐ6: wounds / infection / pain tick with the clock (game-minutes)
@@ -1125,14 +1225,28 @@ export class MapScene extends Phaser.Scene {
     this.cameras.main.centerOn(this.camTarget.x, this.camTarget.y);
     // GĐ1: night darkness + damage flash decay
     // GĐ4: an equipped torch cuts the darkness (its light value)
+    // GĐ8: seasonal day length + overcast darkening + pitch-dark
+    // interiors at night without power (Zomboid: no lights after the cut)
     const hour = (this.clockMin % SURVIVAL.minutesPerDay) / 60;
     const light = this.equippedWeapon ? (itemDef(this.equippedWeapon).light ?? 0) : 0;
-    this.nightRect.setAlpha(this.gameOver ? 0.6 : Math.max(0, darknessAt(hour) - light));
+    const { sunrise, sunset } = SEASON_PARAMS[this.currentSeason()];
+    const weather = this.currentWeather();
+    let dark = darknessAt(hour, sunrise, sunset) + WEATHER[weather].darkAdd;
+    if (
+      this.currentBuilding >= 0 &&
+      !this.isBuildingPowered(this.currentBuilding) &&
+      isNight(hour, sunrise, sunset)
+    ) {
+      dark += 0.2;
+    }
+    this.nightRect.setAlpha(this.gameOver ? 0.6 : Math.min(0.75, Math.max(0, dark - light)));
     if (this.flashA > 0) {
       this.flashA = Math.max(0, this.flashA - dt * 1.8);
       this.flashRect.setAlpha(this.flashA);
     }
     this.draw();
+    // GĐ8: rain / snow / fog overlay (cheap streaks + dots, screen-fixed)
+    this.drawWeather(dt);
     this.hudTimer += delta;
     if (this.hudTimer > 150) {
       this.hudTimer = 0;
@@ -1151,14 +1265,16 @@ export class MapScene extends Phaser.Scene {
     // whatever the day length is); while asleep the clock runs 10x, so
     // the drains run 10x faster in real time too (GĐ4)
     const gmin = dt * SURVIVAL.minPerRealSec * (this.sleeping ? SLEEP.timeMult : 1);
+    // GĐ8: cold makes you tired faster, heat makes you thirsty faster
+    const body = bodyStatus(this.bodyTemp);
     this.hunger = Math.max(0, this.hunger - SURVIVAL.hungerDrainPerMin * gmin);
-    this.thirst = Math.max(0, this.thirst - SURVIVAL.thirstDrainPerMin * gmin);
+    this.thirst = Math.max(0, this.thirst - SURVIVAL.thirstDrainPerMin * gmin * body.thirstMult);
     if (this.sleeping) {
       // asleep: fatigue comes back fast; fully rested = wake up
       this.fatigue = Math.min(SURVIVAL.maxFatigue, this.fatigue + SLEEP.restorePerMin * gmin);
       if (this.fatigue >= SURVIVAL.maxFatigue) this.wakeUp('Đã ngủ đủ giấc');
     } else if (this.player.moving) {
-      this.fatigue = Math.max(0, this.fatigue - SURVIVAL.fatigueDrainPerMin * gmin);
+      this.fatigue = Math.max(0, this.fatigue - SURVIVAL.fatigueDrainPerMin * gmin * body.fatigueMult);
       if (this.player.running) {
         // GĐ7: Fitness makes running less tiring; Athletic helps more,
         // Unfit makes it worse
@@ -1167,6 +1283,7 @@ export class MapScene extends Phaser.Scene {
           this.fatigue -
             SURVIVAL.runFatigueDrainPerMin *
               gmin *
+              body.fatigueMult *
               fitnessFatigueMult(skillLevel(this.character.skills, 'fitness')) *
               this.character.effects.fatigueDrainMult,
         );
@@ -1203,6 +1320,288 @@ export class MapScene extends Phaser.Scene {
     if (this.hunger <= 0) drain += SURVIVAL.starveHpPerHour;
     if (this.thirst <= 0) drain += SURVIVAL.starveHpPerHour;
     if (drain > 0) this.damagePlayer((drain / 60) * gmin, false);
+  }
+
+  // --- GĐ8: weather / temperature / power / water / generator / radio ---
+  /** Season of the current in-game day (day 1 = 9 July, summer). */
+  private currentSeason(): Season {
+    const { day } = clockParts(this.clockMin);
+    return seasonOf(dateOfDay(day).month);
+  }
+
+  /** Seeded weather timeline for one day (generated on demand, cached). */
+  private weatherSegsFor(day: number): WeatherSeg[] {
+    let segs = this.weatherCache.get(day);
+    if (!segs) {
+      const season = seasonOf(dateOfDay(day).month);
+      const prev = day > 1 ? this.weatherSegsFor(day - 1) : null;
+      const prevKind: WeatherKind = prev ? prev[prev.length - 1].kind : 'clear';
+      segs = genDayWeather(season, prevKind, mulberry32((this.runSeed ^ (day * 2654435761)) >>> 0));
+      this.weatherCache.set(day, segs);
+    }
+    return segs;
+  }
+
+  /** Weather right now, from the seeded timeline. */
+  private currentWeather(): WeatherKind {
+    const { day } = clockParts(this.clockMin);
+    return weatherAt(this.weatherSegsFor(day), this.clockMin % SURVIVAL.minutesPerDay);
+  }
+
+  /** Is the grid power still on today? */
+  private isPowerOnNow(): boolean {
+    return isPowerOn(clockParts(this.clockMin).day, this.shutoffs.powerDay);
+  }
+
+  /** Is the tap water still running today? */
+  private isWaterOnNow(): boolean {
+    return isWaterOn(clockParts(this.clockMin).day, this.shutoffs.waterDay);
+  }
+
+  /** Is this building powered — grid power, or a running generator within 20m? */
+  private isBuildingPowered(bIdx: number): boolean {
+    if (this.isPowerOnNow()) return true;
+    const b = this.map.buildings[bIdx];
+    if (!b) return false;
+    const c = polyCentroid(b.poly);
+    for (const g of this.generators) {
+      if (g.on && Math.hypot(g.x - c.x, g.y - c.y) <= GENERATOR.radius) return true;
+    }
+    return false;
+  }
+
+  /** Nearest stove furniture to the player in this building (if any). */
+  private nearestStove(bIdx: number): Furniture | null {
+    const it = this.interiors.get(bIdx);
+    if (!it) return null;
+    let best: Furniture | null = null;
+    let bestD = Infinity;
+    for (const f of it.furniture) {
+      if (f.kind !== 'stove') continue;
+      const d = Math.hypot(f.x - this.player.x, f.y - this.player.y);
+      if (d < bestD) {
+        bestD = d;
+        best = f;
+      }
+    }
+    return best;
+  }
+
+  /** Can this stove cook right now? Gas stoves always work; electric
+   * stoves need the building powered (grid or generator). */
+  private stoveWorks(bIdx: number): boolean {
+    const stove = this.nearestStove(bIdx);
+    if (!stove) return false;
+    if (stove.gas) return true;
+    return this.isBuildingPowered(bIdx);
+  }
+
+  /** One-line forecast for a day, from its seeded weather timeline. */
+  private forecastFor(day: number): string {
+    const season = seasonOf(dateOfDay(day).month);
+    return forecastText(this.weatherSegsFor(day), season);
+  }
+
+  /**
+   * Per-frame weather tick (game-minutes, so sleeping at 10x also
+   * soaks / freezes / drains the generator — Zomboid fast-forward):
+   * shutoff notices + radio warnings, the 09:00 forecast, wetness,
+   * body temperature (cold / heat drains), radio battery, generator
+   * fuel + noise, rain collectors, fridge aging.
+   */
+  private tickWeather(dt: number): void {
+    const gmin = dt * SURVIVAL.minPerRealSec * (this.sleeping ? SLEEP.timeMult : 1);
+    if (gmin <= 0) return;
+    const { day, hour } = clockParts(this.clockMin);
+    const season = this.currentSeason();
+    const weather = this.currentWeather();
+
+    // --- power / water shutoffs (once per run, at the day boundary) ---
+    if (!this.powerAnnounced && !this.isPowerOnNow()) {
+      this.powerAnnounced = true;
+      this.showNotice('ĐÃ MẤT ĐIỆN! Bếp điện, đèn và tủ lạnh ngừng hoạt động.');
+      if (this.radioOn) this.broadcast = 'KHẨN CẤP: lưới điện đã ngừng hoạt động trên toàn khu vực.';
+    }
+    if (!this.waterAnnounced && !this.isWaterOnNow()) {
+      this.waterAnnounced = true;
+      this.showNotice('ĐÃ MẤT NƯỚC! Vòi nước không còn chảy — dùng nước đóng chai hoặc hứng nước mưa.');
+      if (this.radioOn) this.broadcast = 'KHẨN CẤP: hệ thống cấp nước đã ngừng hoạt động.';
+    }
+    // --- radio warnings the day before a shutoff (09:00, radio on) ---
+    if (this.radioOn) {
+      if (!this.powerWarned && day === this.shutoffs.powerDay - 1 && hour >= 9) {
+        this.powerWarned = true;
+        this.broadcast = 'CẢNH BÁO: lưới điện sẽ ngừng hoạt động vào ngày mai. Hãy chuẩn bị máy phát điện.';
+        this.showNotice(`Radio — ${this.broadcast}`);
+      }
+      if (!this.waterWarned && day === this.shutoffs.waterDay - 1 && hour >= 9) {
+        this.waterWarned = true;
+        this.broadcast = 'CẢNH BÁO: hệ thống cấp nước sẽ ngừng hoạt động vào ngày mai. Hãy tích trữ nước.';
+        this.showNotice(`Radio — ${this.broadcast}`);
+      }
+      // --- 09:00 daily weather forecast ---
+      if (hour >= 9 && this.lastForecastDay !== day) {
+        this.lastForecastDay = day;
+        this.broadcast = `Dự báo thời tiết ngày mai: ${this.forecastFor(day + 1)}.`;
+        this.showNotice(`Radio — ${this.broadcast}`);
+      }
+    }
+
+    // --- wetness + body temperature ---
+    const indoors = this.currentBuilding >= 0;
+    this.wetness = tickWetness(
+      this.wetness,
+      weather,
+      indoors,
+      this.inventory.waterproof(),
+      gmin,
+    );
+    const ambient = ambientTemp(season, hour, weather);
+    const nearHeat =
+      !!this.equippedWeapon && (itemDef(this.equippedWeapon).light ?? 0) > 0;
+    const target = bodyTempTarget(
+      ambient,
+      this.wetness,
+      this.inventory.warmth(),
+      indoors,
+      nearHeat,
+      this.player.running,
+    );
+    this.bodyTemp = tickBodyTemp(this.bodyTemp, target, gmin);
+    const body = bodyStatus(this.bodyTemp);
+    if (body.hpDrainPerHour > 0) {
+      this.damagePlayer((body.hpDrainPerHour / 60) * gmin, false);
+    }
+
+    // --- radio battery: 1 battery per 6 game-hours of listening ---
+    if (this.radioOn) {
+      this.radioMin += gmin;
+      while (this.radioMin >= RADIO.batteryMin) {
+        this.radioMin -= RADIO.batteryMin;
+        const batt = this.inventory.items.find((it) => it.defId === 'battery');
+        if (batt) {
+          this.inventory.removeItem(batt);
+          if (this.invOpen) this.buildPanel();
+        } else {
+          this.radioOn = false;
+          this.broadcast = '';
+          this.showNotice('Radio hết pin!');
+          break;
+        }
+      }
+    }
+
+    // --- generators: burn fuel, hum (noise every 5s), die when dry ---
+    let anyGenOn = false;
+    for (const g of this.generators) {
+      if (!g.on) continue;
+      anyGenOn = true;
+      g.fuel = Math.max(0, g.fuel - (GENERATOR.usePerHour * gmin) / 60);
+      if (g.fuel <= 0) {
+        g.on = false;
+        this.showNotice('Máy phát điện hết xăng!');
+      }
+    }
+    if (anyGenOn) {
+      this.genNoiseT -= dt;
+      if (this.genNoiseT <= 0) {
+        this.genNoiseT = 5;
+        for (const g of this.generators) {
+          if (g.on) this.emitNoise('generator', g.x, g.y);
+        }
+      }
+    }
+
+    // --- rain collectors gather water while it rains ---
+    const gain = collectorGainPerHour(weather);
+    if (gain > 0) {
+      for (const b of this.built) {
+        if (b.kind !== 'collector') continue;
+        b.water = Math.min(COLLECTOR.cap, (b.water ?? 0) + (gain * gmin) / 60);
+      }
+    }
+
+    // --- fridge aging: food in a POWERED fridge ages 4x slower ---
+    if (this.containerLoot.size > 0) {
+      for (const [key, items] of this.containerLoot) {
+        const sep = key.indexOf(':');
+        const bIdx = Number(key.slice(0, sep));
+        const furnId = key.slice(sep + 1);
+        const it = this.interiors.get(bIdx);
+        const f = it?.furniture.find((x) => x.id === furnId);
+        if (!f || f.container !== 'fridge') continue;
+        if (!this.isBuildingPowered(bIdx)) continue;
+        for (const inst of items) {
+          inst.fridgeMin = (inst.fridgeMin ?? 0) + gmin;
+        }
+      }
+    }
+  }
+
+  /** Rain streaks / snow dots / fog tint, drawn screen-fixed each frame. */
+  private drawWeather(dt: number): void {
+    const g = this.weatherGfx;
+    if (!g) return;
+    g.clear();
+    const w = this.scale.width;
+    const h = this.scale.height;
+    const weather = this.currentWeather();
+    if (weather === 'rain_light' || weather === 'rain_heavy') {
+      const n = weather === 'rain_heavy' ? 70 : 40;
+      const speed = weather === 'rain_heavy' ? 900 : 600;
+      while (this.rainDrops.length < n) {
+        this.rainDrops.push({
+          x: Math.random() * w,
+          y: Math.random() * h,
+          len: 10 + Math.random() * 8,
+          speed: speed * (0.8 + Math.random() * 0.4),
+        });
+      }
+      this.rainDrops.length = n;
+      g.lineStyle(1, 0x9ab8d0, 0.55);
+      for (const d of this.rainDrops) {
+        d.y += d.speed * dt;
+        d.x -= d.speed * dt * 0.25;
+        if (d.y > h + 20) {
+          d.y = -20;
+          d.x = Math.random() * (w + 100);
+        }
+        if (d.x < -20) d.x = w + 10;
+        g.lineBetween(d.x, d.y, d.x + d.len * 0.25, d.y + d.len);
+      }
+    } else {
+      this.rainDrops.length = 0;
+    }
+    if (weather === 'snow') {
+      const n = 45;
+      while (this.snowFlakes.length < n) {
+        this.snowFlakes.push({
+          x: Math.random() * w,
+          y: Math.random() * h,
+          r: 1 + Math.random() * 2,
+          speed: 40 + Math.random() * 40,
+          sway: Math.random() * Math.PI * 2,
+        });
+      }
+      this.snowFlakes.length = n;
+      g.fillStyle(0xffffff, 0.85);
+      for (const f of this.snowFlakes) {
+        f.y += f.speed * dt;
+        f.sway += dt;
+        const x = f.x + Math.sin(f.sway) * 12;
+        if (f.y > h + 4) {
+          f.y = -4;
+          f.x = Math.random() * w;
+        }
+        g.fillCircle(x, f.y, f.r);
+      }
+    } else {
+      this.snowFlakes.length = 0;
+    }
+    if (weather === 'fog') {
+      g.fillStyle(0xb8c0c8, 0.18);
+      g.fillRect(0, 0, w, h);
+    }
   }
 
   // GĐ6: wounds / infection / pain tick with the clock (game-minutes, so
@@ -1378,7 +1777,7 @@ export class MapScene extends Phaser.Scene {
     for (const it of this.inventory.items) {
       if (itemDef(it).kind !== kind) continue;
       if (!inst) inst = it;
-      if (kind === 'food' && freshnessOf(itemDef(it), it.bornMin, this.clockMin) > 0) {
+      if (kind === 'food' && freshnessOf(itemDef(it), it.bornMin, this.clockMin, it.fridgeMin) > 0) {
         inst = it;
         break;
       }
@@ -1430,6 +1829,33 @@ export class MapScene extends Phaser.Scene {
       this.inventory.removeItem(inst);
     } else if (def.kind === 'medical') {
       this.useMedical(inst);
+    } else if (inst.defId === 'radio') {
+      // GĐ8: a portable radio runs on batteries (1 per 6 game-hours).
+      // Toggle it on/off from the inventory; the 09:00 forecast and
+      // shutoff warnings only air while it is on.
+      if (this.radioOn) {
+        this.radioOn = false;
+        this.broadcast = '';
+        this.showNotice('Đã tắt radio');
+      } else if (countOfDef(this.inventory, 'battery') > 0) {
+        this.radioOn = true;
+        this.radioMin = 0;
+        this.broadcast = 'Radio đã bật — bản tin thời tiết lúc 09:00.';
+        this.showNotice('Đã bật radio (dùng pin)');
+      } else {
+        this.showNotice('Radio cần pin — tìm pin trong nhà rồi bật lại.');
+      }
+    } else if (inst.defId === 'generator') {
+      // GĐ8: place the generator on the ground (outdoors, like a build).
+      // It must be outside (carbon monoxide) and near a building to
+      // power anything — the ghost tile shows whether the spot is legal.
+      if (this.timed) {
+        this.showNotice('Đang làm việc khác — đợi xong đã');
+        return;
+      }
+      this.closeInventory();
+      this.placing = { buildKind: 'generator', recipeId: 'generator', genItem: inst };
+      this.showNotice('Đặt máy phát điện: chọn chỗ ngoài trời gần nhà, Enter để đặt, Esc để hủy');
     } else {
       this.showNotice(`${def.name} không dùng trực tiếp được`);
       return;
@@ -2055,7 +2481,13 @@ export class MapScene extends Phaser.Scene {
 
   private updateZombies(dt: number): void {
     const hour = (this.clockMin % SURVIVAL.minutesPerDay) / 60;
-    const night = isNight(hour);
+    // GĐ8: seasonal night (winter nights start at 17:00) + weather —
+    // rain/fog cut zombie sight, rain muffles footsteps
+    const { sunrise, sunset } = SEASON_PARAMS[this.currentSeason()];
+    const night = isNight(hour, sunrise, sunset);
+    const weather = this.currentWeather();
+    const weatherVisMult = WEATHER[weather].visMult;
+    const weatherHearMult = WEATHER[weather].hearMult;
     const px = this.player.x;
     const py = this.player.y;
 
@@ -2122,16 +2554,16 @@ export class MapScene extends Phaser.Scene {
       let perceived = false;
       if (canSmell(z.type, d, this.bleeding)) {
         perceived = true;
-      } else if (canHear(z.type, d / (sneakMult * hearMult), this.player.moving, this.player.running)) {
+      } else if (canHear(z.type, d / (sneakMult * hearMult * weatherHearMult), this.player.moving, this.player.running)) {
         perceived = true;
-      } else if (d / sneakMult < sight) {
+      } else if (d / (sneakMult * weatherVisMult) < sight) {
         const inCone = inSightCone(dx, dy, z.faceX, z.faceY, z.type);
-        if (inCone || d / sneakMult < stats.rearSight) {
+        if (inCone || d / (sneakMult * weatherVisMult) < stats.rearSight) {
           if (z.losT <= 0) {
             z.los = this.losBlocked(z.x, z.y, px, py);
             z.losT = POP.losCacheTime;
           }
-          if (canSee(z.type, night, d / sneakMult, inCone, z.los)) perceived = true;
+          if (canSee(z.type, night, d / (sneakMult * weatherVisMult), inCone, z.los)) perceived = true;
         }
       }
       if (perceived) {
@@ -2426,6 +2858,27 @@ export class MapScene extends Phaser.Scene {
             furn: f.id,
           });
         }
+        // GĐ8: sink (tap water) + TV (Life and Living shows)
+        if (f.kind === 'sink' && d < 2) {
+          consider({
+            kind: 'sink',
+            label: this.isWaterOnNow() ? 'Uống nước vòi' : 'Vòi nước đã cạn (mất nước)',
+            dist: d,
+            building: this.currentBuilding,
+            furn: f.id,
+          });
+        }
+        if (f.kind === 'tv' && d < 2) {
+          const hour = (this.clockMin % SURVIVAL.minutesPerDay) / 60;
+          const show = tvShowAt(hour);
+          consider({
+            kind: 'tv',
+            label: show ? `Xem ti vi: ${show.name}` : 'Ti vi (không có chương trình)',
+            dist: d,
+            building: this.currentBuilding,
+            furn: f.id,
+          });
+        }
         // GĐ4: dismantling (F) — nearest dismantlable piece in reach
         if (d < 2 && DISMANTLE_PLANKS[f.kind] !== null) {
           if (!this.nearestDismantle || d < this.nearestDismantle.dist) {
@@ -2446,6 +2899,32 @@ export class MapScene extends Phaser.Scene {
       if (d < 2) {
         consider({ kind: 'crate', label: 'Mở thùng gỗ', dist: d, crate: bi });
       }
+    });
+    // GĐ8: rain collectors (within 2m) — take a bottle or fill the can
+    this.built.forEach((b, bi) => {
+      if (b.kind !== 'collector') return;
+      const d = Math.hypot(b.x - px, b.y - py);
+      if (d >= 2) return;
+      const water = b.water ?? 0;
+      const can = this.nearestCan();
+      if (water <= 0) {
+        consider({ kind: 'collector', label: 'Thùng hứng nước mưa (trống)', dist: d, collector: bi });
+      } else if (can && (can.water ?? 0) < (itemDef(can).waterCap ?? 0)) {
+        consider({ kind: 'collector', label: 'Đổ đầy bình tưới (thùng mưa)', dist: d, collector: bi });
+      } else {
+        consider({ kind: 'collector', label: `Lấy nước mưa (chai) — còn ${Math.floor(water)}`, dist: d, collector: bi });
+      }
+    });
+    // GĐ8: placed generators (within 2m) — add fuel / switch on-off
+    this.generators.forEach((g, gi) => {
+      const d = Math.hypot(g.x - px, g.y - py);
+      if (d >= 2) return;
+      const label = g.on
+        ? `Máy phát điện: ĐANG CHẠY (xăng ${g.fuel.toFixed(1)}/${GENERATOR.fuelCap}) — E: tắt`
+        : g.fuel > 0
+          ? `Máy phát điện: TẮT (xăng ${g.fuel.toFixed(1)}) — E: bật`
+          : 'Máy phát điện: hết xăng — E: đổ xăng (cần xăng trong túi)';
+      consider({ kind: 'generator', label, dist: d, generator: gi });
     });
     // GĐ5: farm plots (within 2m) open with E
     for (const [key, p] of this.plots) {
@@ -2519,6 +2998,20 @@ export class MapScene extends Phaser.Scene {
       this.fillCan();
     } else if (t.kind === 'forage') {
       this.tryForage();
+    } else if (t.kind === 'sink') {
+      // GĐ8: drink from the tap (+25 thirst) — dead after the water shutoff
+      if (!this.isWaterOnNow()) {
+        this.showNotice('Không còn nước máy — mất nước rồi! Dùng nước đóng chai hoặc hứng nước mưa.');
+        return;
+      }
+      this.thirst = Math.min(SURVIVAL.maxThirst, this.thirst + 25);
+      this.showNotice('Đã uống nước vòi (+25 khát)');
+    } else if (t.kind === 'tv' && t.building !== undefined) {
+      this.tryWatchTv(t.building);
+    } else if (t.kind === 'collector' && t.collector !== undefined) {
+      this.useCollector(t.collector);
+    } else if (t.kind === 'generator' && t.generator !== undefined) {
+      this.useGenerator(t.generator);
     } else if (t.kind === 'crate' && t.crate !== undefined) {
       this.openCrateAt(t.crate);
     } else if (t.kind === 'ground' && t.ground) {
@@ -2530,6 +3023,110 @@ export class MapScene extends Phaser.Scene {
         this.showNotice('Túi đã đầy — không nhặt được');
       }
     }
+  }
+
+  // --- GĐ8: TV / rain collector / generator interactions -----------------
+  /** E at a TV: watch the current Life-and-Living show (timed action),
+   * or a notice telling when the next show airs. */
+  private tryWatchTv(bIdx: number): void {
+    if (this.timed) {
+      this.showNotice('Đang làm việc khác — đợi xong đã');
+      return;
+    }
+    if (!this.isBuildingPowered(bIdx)) {
+      this.showNotice('Ti vi không có điện — cần máy phát điện hoặc chờ có điện lại.');
+      return;
+    }
+    const hour = (this.clockMin % SURVIVAL.minutesPerDay) / 60;
+    const show = tvShowAt(hour);
+    if (!show) {
+      const next = nextTvShow(hour);
+      this.showNotice(`Hiện không có chương trình. Chương trình tiếp theo: ${next.name} lúc ${next.hour}:00.`);
+      return;
+    }
+    // the show runs 1 game-hour (60 min = 150 real seconds at 0.4 min/s)
+    const endMin = (Math.floor(this.clockMin / 60) + 1) * 60;
+    const leftMin = endMin - this.clockMin;
+    const totalSec = leftMin / SURVIVAL.minPerRealSec;
+    this.startTimed({
+      kind: 'watch',
+      label: `Đang xem: ${show.name}`,
+      total: totalSec,
+      left: totalSec,
+      tvSkill: show.skill as SkillId,
+      tvStartMin: this.clockMin,
+    });
+  }
+
+  /** XP for watching a TV show: 15 for a full hour, proportional if cut short. */
+  private grantWatchXp(skill: SkillId, startMin: number): void {
+    const watched = Math.min(60, Math.max(0, this.clockMin - startMin));
+    const xp = Math.round((TV_XP * watched) / 60);
+    if (xp > 0) {
+      this.gainSkillXp(skill, xp);
+      this.showNotice(`Đã xem ti vi: +${xp} XP ${SKILL_NAME[skill]}`);
+    }
+  }
+
+  /** E at a rain collector: fill the watering can, else take a bottle. */
+  private useCollector(idx: number): void {
+    const b = this.built[idx];
+    if (!b || b.kind !== 'collector') return;
+    const water = b.water ?? 0;
+    if (water <= 0) {
+      this.showNotice('Thùng hứng nước mưa đang trống — chờ trời mưa.');
+      return;
+    }
+    const can = this.nearestCan();
+    if (can && (can.water ?? 0) < (itemDef(can).waterCap ?? 0)) {
+      const need = (itemDef(can).waterCap ?? 0) - (can.water ?? 0);
+      const take = Math.min(need, water);
+      can.water = (can.water ?? 0) + take;
+      b.water = water - take;
+      this.showNotice(`Đã đổ đầy bình tưới (${take} đơn vị nước mưa)`);
+      if (this.plotOpen) this.buildPlotPanel();
+      return;
+    }
+    const bottle = makeItem('water', this.clockMin);
+    if (!this.inventory.add(bottle)) {
+      this.showNotice('Túi đã đầy — không lấy được chai nước');
+      return;
+    }
+    b.water = water - 1;
+    this.showNotice('Đã lấy 1 chai nước mưa');
+    if (this.invOpen) this.buildPanel();
+  }
+
+  /** E at a generator: pour in all the gasoline carried (up to the cap)
+   * and switch it on; E again switches it off. */
+  private useGenerator(idx: number): void {
+    const g = this.generators[idx];
+    if (!g) return;
+    if (g.on) {
+      g.on = false;
+      this.showNotice('Đã tắt máy phát điện');
+      return;
+    }
+    // off: pour every gasoline can carried into the tank (up to the cap)
+    let poured = 0;
+    while (g.fuel < GENERATOR.fuelCap) {
+      const gas = this.inventory.items.find((it) => it.defId === 'gasoline');
+      if (!gas) break;
+      this.inventory.removeItem(gas);
+      g.fuel += 1;
+      poured++;
+    }
+    if (poured > 0) {
+      this.showNotice(`Đã đổ ${poured} xăng vào máy phát (${g.fuel.toFixed(1)}/${GENERATOR.fuelCap})`);
+      if (this.invOpen) this.buildPanel();
+    }
+    if (g.fuel <= 0) {
+      this.showNotice('Máy phát hết xăng — cần xăng trong túi để đổ.');
+      return;
+    }
+    g.on = true;
+    this.genNoiseT = 0; // hum immediately (zombies will hear it)
+    this.showNotice('Đã bật máy phát điện — nhà trong vòng 20m có điện trở lại (nhưng ồn, zombie sẽ nghe thấy!)');
   }
 
   private toggleDoor(bIdx: number): void {
@@ -2708,6 +3305,16 @@ export class MapScene extends Phaser.Scene {
     } else if (def.kind === 'backpack') {
       this.inventory.equipBackpack(inst);
       this.showNotice(`Đã đeo: ${def.name} (+${def.capacity} kg)`);
+    } else if (def.kind === 'clothing') {
+      // GĐ8: wear as the outer layer (one at a time); selecting the
+      // worn one again takes it off. Warmth protects against the cold.
+      if (this.inventory.wornOuter === inst) {
+        this.inventory.equipOuter(null);
+        this.showNotice(`Đã cởi: ${def.name}`);
+      } else {
+        this.inventory.equipOuter(inst);
+        this.showNotice(`Đã mặc: ${def.name} (+${def.warmth ?? 0} ấm${def.waterproof ? ', chống mưa' : ''})`);
+      }
     } else {
       this.showNotice(`${def.name} không trang bị được`);
       return;
@@ -2767,13 +3374,17 @@ export class MapScene extends Phaser.Scene {
       s += isBroken(inst) ? '  (Hỏng)' : `  (${Math.round(inst.condition)}%)`;
     }
     // GĐ5: freshness state for perishables; water level for the can
+    // GĐ8: freshness accounts for time spent in a powered fridge
     if (def.shelfLifeMin) {
-      const st = freshnessState(freshnessOf(def, inst.bornMin, this.clockMin));
+      const st = freshnessState(freshnessOf(def, inst.bornMin, this.clockMin, inst.fridgeMin));
       if (st) s += `  (${st})`;
     }
     if (def.waterCap) s += `  (Nước ${inst.water ?? 0}/${def.waterCap})`;
     if (this.equippedWeapon === inst) s += '  [Đang dùng]';
     if (this.inventory.wornBackpack === inst) s += '  [Đang đeo]';
+    // GĐ8: the worn outer layer (jacket / sweater / raincoat)
+    if (this.inventory.wornOuter === inst) s += '  [Đang mặc]';
+    if (inst.defId === 'radio' && this.radioOn) s += '  [Đang bật]';
     return s;
   }
 
@@ -3401,6 +4012,10 @@ export class MapScene extends Phaser.Scene {
 
   private cancelTimed(reason: string): void {
     if (!this.timed) return;
+    // GĐ8: stopping mid-show still teaches something (proportional XP)
+    if (this.timed.kind === 'watch' && this.timed.tvSkill && this.timed.tvStartMin !== undefined) {
+      this.grantWatchXp(this.timed.tvSkill, this.timed.tvStartMin);
+    }
     this.timed = null;
     this.hideTimedUi();
     this.showNotice(reason);
@@ -3601,6 +4216,38 @@ export class MapScene extends Phaser.Scene {
       a.by !== undefined &&
       a.buildKind
     ) {
+      // GĐ8: a generator is an item, not a recipe — it is consumed from
+      // the inventory and placed on the ground (fuel 0, switched off)
+      if (a.buildKind === 'generator') {
+        const v = this.buildValidity(a.bx, a.by);
+        if (!v.ok) {
+          this.showNotice(`Không đặt được: ${v.reason}`);
+          return;
+        }
+        const gen = this.inventory.items.find((it) => it.defId === 'generator');
+        if (!gen) {
+          this.showNotice('Máy phát đã mất — đặt thất bại');
+          return;
+        }
+        this.inventory.removeItem(gen);
+        this.generators.push({ x: a.bx, y: a.by, fuel: 0, on: false });
+        // warn if no building is close enough to be powered
+        let nearHouse = false;
+        for (const b of this.map.buildings) {
+          const c = polyCentroid(b.poly);
+          if (Math.hypot(c.x - a.bx, c.y - a.by) <= GENERATOR.radius) {
+            nearHouse = true;
+            break;
+          }
+        }
+        this.showNotice(
+          nearHouse
+            ? 'Đã đặt máy phát điện — bấm E gần nó để đổ xăng và bật.'
+            : 'Đã đặt máy phát điện — nhưng không có nhà nào trong vòng 20m, nó sẽ không cấp điện cho nhà nào.',
+        );
+        if (this.invOpen) this.buildPanel();
+        return;
+      }
       const r = recipeById(a.recipeId);
       if (!r) return;
       // re-validate the tile (a zombie may have wandered onto it)
@@ -3614,10 +4261,20 @@ export class MapScene extends Phaser.Scene {
         return;
       }
       consumeIngredients(r, this.inventory);
-      this.built.push({ x: a.bx, y: a.by, kind: a.buildKind, loot: [] });
+      // GĐ8: a rain collector starts empty (0 water units)
+      this.built.push({
+        x: a.bx,
+        y: a.by,
+        kind: a.buildKind,
+        loot: [],
+        water: a.buildKind === 'collector' ? 0 : undefined,
+      });
       this.showNotice(`Đã xây: ${r.name}`);
       this.gainSkillXp('carpentry', SKILL_XP.carpentryBuild);
       if (this.invOpen) this.buildPanel();
+    } else if (a.kind === 'watch' && a.tvSkill && a.tvStartMin !== undefined) {
+      // GĐ8: finished watching a TV show — full-show XP
+      this.grantWatchXp(a.tvSkill, a.tvStartMin);
     } else if (a.kind === 'forage') {
       // GĐ7: Outdoorsman gets a second forage roll (better forager)
       let res = forageRoll(Math.random);
@@ -3687,7 +4344,9 @@ export class MapScene extends Phaser.Scene {
     if (this.plots.size === 0) return;
     const gmin = dt * SURVIVAL.minPerRealSec * (this.sleeping ? SLEEP.timeMult : 1);
     const farmLv = skillLevel(this.character.skills, 'farming');
-    for (const p of this.plots.values()) tickPlot(p, gmin, farmLv);
+    // GĐ8: frozen ground — nothing grows in winter (the soil still dries)
+    const seasonMult = this.currentSeason() === 'winter' ? 0 : 1;
+    for (const p of this.plots.values()) tickPlot(p, gmin, farmLv, seasonMult);
   }
 
   /** Metres to the nearest lake edge (0 = standing in the water). */
@@ -3958,19 +4617,39 @@ export class MapScene extends Phaser.Scene {
     }
     const sel = COOK_RECIPES[this.cookSel];
     const chk = sel ? canCraft(sel, this.inventory) : { ok: false, missing: [] as string[] };
+    // GĐ8: an electric stove is dead after the power shutoff (unless a
+    // generator powers the building); a gas stove always works.
+    const stove = this.cookStove >= 0 ? this.nearestStove(this.cookStove) : null;
+    const stoveWorks = this.cookStove >= 0 && this.stoveWorks(this.cookStove);
+    const stoveLine = !stove
+      ? 'Không tìm thấy bếp'
+      : stove.gas
+        ? 'Bếp ga — không cần điện'
+        : this.isBuildingPowered(this.cookStove)
+          ? 'Bếp điện — có điện'
+          : 'Bếp điện — MẤT ĐIỆN, không nấu được (cần máy phát điện hoặc bếp ga)';
     const btnY = H - 64;
     if (sel) {
+      const canCook = chk.ok && stoveWorks;
       const btn = mkText(16, btnY, 'Nấu [Enter]', {
         fontSize: '14px',
-        backgroundColor: chk.ok ? '#4a6a8a' : '#555555',
+        backgroundColor: canCook ? '#4a6a8a' : '#555555',
       });
       btn.setInteractive({ useHandCursor: true });
       btn.on('pointerdown', () => this.cookSelected());
       c.add(btn);
       if (!chk.ok) {
         c.add(mkText(150, btnY, `Thiếu: ${chk.missing.join(', ')}`, { fontSize: '13px', color: '#e08a8a' }));
+      } else if (!stoveWorks) {
+        c.add(mkText(150, btnY, 'Bếp mất điện!', { fontSize: '13px', color: '#e08a8a' }));
       }
     }
+    c.add(
+      mkText(16, H - 44, stoveLine, {
+        fontSize: '12px',
+        color: stoveWorks ? '#c8e0a8' : '#e08a8a',
+      }),
+    );
     c.add(
       mkText(16, H - 26, 'Chuột: chọn món  |  Enter: nấu  |  Esc: đóng  |  Đồ nấu chín no hơn đồ sống', {
         fontSize: '12px',
@@ -3994,6 +4673,12 @@ export class MapScene extends Phaser.Scene {
     }
     if (this.cookStove < 0 || !this.cookStoveNear(this.cookStove, 2.5)) {
       this.showNotice('Phải đứng gần bếp để nấu');
+      return;
+    }
+    // GĐ8: an electric stove is dead after the power shutoff (unless a
+    // generator powers the building); a gas stove always works.
+    if (!this.stoveWorks(this.cookStove)) {
+      this.showNotice('Bếp điện không có điện — cần máy phát điện, hoặc tìm bếp ga.');
       return;
     }
     this.startTimed({
@@ -4384,6 +5069,31 @@ export class MapScene extends Phaser.Scene {
   /** Enter in placement mode: start building on the ghost tile. */
   private tryPlaceBuild(): void {
     if (!this.placing) return;
+    // GĐ8: a generator is an item, not a recipe — no ingredients to
+    // check, just the placement timer (the item is consumed on completion)
+    if (this.placing.buildKind === 'generator') {
+      if (this.timed) {
+        this.showNotice('Đang làm việc khác — đợi xong đã');
+        return;
+      }
+      const g = this.ghostTile();
+      const v = this.buildValidity(g.x, g.y);
+      if (!v.ok) {
+        this.showNotice(`Không đặt được: ${v.reason}`);
+        return;
+      }
+      this.startTimed({
+        kind: 'build',
+        label: 'Đặt máy phát điện',
+        total: BUILD_TIME_SEC,
+        left: BUILD_TIME_SEC,
+        recipeId: 'generator',
+        buildKind: 'generator',
+        bx: g.x,
+        by: g.y,
+      });
+      return;
+    }
     const r = recipeById(this.placing.recipeId);
     if (!r) return;
     const chk = canCraft(r, this.inventory);
@@ -4733,6 +5443,8 @@ export class MapScene extends Phaser.Scene {
       gi?: GroundItem;
       /** GĐ4: a built wall or crate */
       bl?: Built;
+      /** GĐ8: a placed generator */
+      gen?: Generator;
       alpha: number;
     }[] = [];
     const seen = new Set<number>();
@@ -4825,6 +5537,11 @@ export class MapScene extends Phaser.Scene {
       if (bl.x < wMinX || bl.x > wMaxX || bl.y < wMinY || bl.y > wMaxY) continue;
       items.push({ depth: bl.x + bl.y, bl, alpha: 1 });
     }
+    // GĐ8: placed generators join the depth sort
+    for (const gen of this.generators) {
+      if (gen.x < wMinX || gen.x > wMaxX || gen.y < wMinY || gen.y > wMaxY) continue;
+      items.push({ depth: gen.x + gen.y, gen, alpha: 1 });
+    }
     items.sort((a, b2) => a.depth - b2.depth);
     for (const it of items) {
       if (it.b && it.part === 'floor') this.drawInteriorFloor(g, it.b, it.bi ?? -1);
@@ -4835,6 +5552,7 @@ export class MapScene extends Phaser.Scene {
       else if (it.f) this.drawFurniture(g, it.f);
       else if (it.gi) this.drawGroundItem(g, it.gi);
       else if (it.bl) this.drawBuilt(g, it.bl);
+      else if (it.gen) this.drawGenerator(g, it.gen);
       else this.drawPlayer(g);
     }
     // GĐ4: placement ghost — the tile in front of the player
@@ -4868,8 +5586,27 @@ export class MapScene extends Phaser.Scene {
   private drawBuilt(g: Phaser.GameObjects.Graphics, bl: Built): void {
     if (bl.kind === 'wall') {
       this.drawBox(g, bl.x, bl.y, 1, 1, 2.2, 0xa08050, 0x7a6040);
+    } else if (bl.kind === 'collector') {
+      // GĐ8: rain barrel — brown barrel + a blue dot showing the water level
+      this.drawBox(g, bl.x, bl.y, 0.9, 0.9, 1.0, 0x6a4a2a, 0x4a3018);
+      const frac = (bl.water ?? 0) / COLLECTOR.cap;
+      if (frac > 0) {
+        const p = worldToScreen(bl.x, bl.y, 1.05);
+        g.fillStyle(0x3a8ad0, 0.9);
+        g.fillCircle(Math.round(p.x), Math.round(p.y), Math.max(2, 6 * frac));
+      }
     } else {
       this.drawBox(g, bl.x, bl.y, 0.9, 0.9, 0.9, 0x9a7a4a, 0x6a5232);
+    }
+  }
+
+  /** GĐ8: a placed generator — grey box, green light dot while running. */
+  private drawGenerator(g: Phaser.GameObjects.Graphics, gen: Generator): void {
+    this.drawBox(g, gen.x, gen.y, 0.9, 0.7, 0.7, 0x8a8a92, 0x5a5a62);
+    if (gen.on) {
+      const p = worldToScreen(gen.x, gen.y, 0.75);
+      g.fillStyle(0x4aff4a, 1);
+      g.fillCircle(Math.round(p.x), Math.round(p.y), 3);
     }
   }
 
@@ -5120,7 +5857,16 @@ export class MapScene extends Phaser.Scene {
         break;
       case 'stove':
         // GĐ5: dark stove box + two burner dots
-        this.drawBox(g, f.x, f.y, f.w, f.h, 0.9, 0x3a3a3e, 0x1a1a1a);
+        // GĐ8: a gas stove has a blue-grey top (works without power)
+        this.drawBox(g, f.x, f.y, f.w, f.h, 0.9, f.gas ? 0x3a4a5e : 0x3a3a3e, 0x1a1a1a);
+        break;
+      case 'sink':
+        // GĐ8: pale basin (tap water)
+        this.drawBox(g, f.x, f.y, f.w, f.h, 0.7, 0xb8c8d0, 0x7a8a98);
+        break;
+      case 'tv':
+        // GĐ8: dark screen on a stand
+        this.drawBox(g, f.x, f.y, f.w, f.h, 1.1, 0x1a1a22, 0x3a3a48);
         break;
     }
   }
@@ -5389,7 +6135,22 @@ export class MapScene extends Phaser.Scene {
       `E: mo cua / luc do / nhat do / ngu (giuong) / nau an (bep) / cau ca / hai luom  |  I: tui do  |  C: che tao  |  H: suc khoe  |  K: ky nang`,
       `B: chan cua  N: go van  |  F: pha do  |  G: dao luong (can cuoc)  |  V: dao giun (can xeng tay)  |  M: len lut`,
       `Lan chuot: zoom  |  0: reset zoom`,
+      `Radio: chon radio trong tui do + Enter de bat/tat  |  Ti vi: E gan ti vi de xem  |  May phat: dung tu tui do de dat`,
     ];
+    // GĐ8: weather / temperature / wetness / power / water / radio
+    const { day } = clockParts(this.clockMin);
+    const season = this.currentSeason();
+    const weather = this.currentWeather();
+    const hourNow = (this.clockMin % SURVIVAL.minutesPerDay) / 60;
+    const ambient = ambientTemp(season, hourNow, weather);
+    const { dayOfMonth, month } = dateOfDay(day);
+    const body = bodyStatus(this.bodyTemp);
+    lines.push(
+      `Ngay ${dayOfMonth}/${month} (${SEASON_NAME[season]})  |  Thoi tiet: ${WEATHER_NAME[weather]} ${Math.round(ambient)}°C  |  Uot ${Math.round(this.wetness)}%  |  Than nhiet ${this.bodyTemp.toFixed(1)}°C${body.label ? ` (${body.label})` : ''}`,
+    );
+    lines.push(
+      `Dien: ${this.isPowerOnNow() ? 'CO' : 'MAT'}  |  Nuoc: ${this.isWaterOnNow() ? 'CO' : 'MAT'}${this.radioOn ? `  |  Radio: BAT — ${this.broadcast || 'dang phat'}` : ''}`,
+    );
     // GĐ2: prompt for the nearest interactable
     if (this.nearestInteract) lines.push(`> E: ${this.nearestInteract.label}`);
     // GĐ4: dismantle / barricade prompts
@@ -5398,7 +6159,7 @@ export class MapScene extends Phaser.Scene {
       const n = this.doorPlanks(this.nearestBarricade.bIdx);
       lines.push(n > 0 ? `> N: Gỡ ván (${n} ván)` : '> B: Chắn cửa (cần búa + ván + đinh)');
     }
-    if (this.placing) lines.push(`> Dang dat: ${this.placing.buildKind === 'wall' ? 'tuong go' : this.placing.buildKind === 'floor' ? 'san go' : 'thung go'} — Enter: xay, Esc: huy`);
+    if (this.placing) lines.push(`> Dang dat: ${this.placing.buildKind === 'wall' ? 'tuong go' : this.placing.buildKind === 'floor' ? 'san go' : this.placing.buildKind === 'crate' ? 'thung go' : this.placing.buildKind === 'collector' ? 'thung hung nuoc mua' : 'may phat dien'} — Enter: xay, Esc: huy`);
     if (this.timed) lines.push(`> ${this.timed.label}...`);
     if (this.currentBuilding >= 0) lines.push('Dang o trong nha');
     // GĐ7: sneak + panic status

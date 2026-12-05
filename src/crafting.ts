@@ -34,7 +34,7 @@
 import { Inventory, itemDef, makeItem, type ItemInstance } from './items';
 import type { Furniture } from './interior';
 
-export type BuildKind = 'wall' | 'floor' | 'crate';
+export type BuildKind = 'wall' | 'floor' | 'crate' | 'collector' | 'generator';
 
 export interface Ingredient {
   id: string;
@@ -146,6 +146,23 @@ export const RECIPES: Recipe[] = [
     ],
     buildKind: 'crate',
   },
+  {
+    // GĐ8: rain-collector barrel (Zomboid: 4 planks + 4 nails + a
+    // waterproof liner — here a bed sheet stands in for the garbage
+    // bag). Must be placed OUTSIDE (open sky) to catch rain; it holds
+    // 40 water units and fills the watering can / bottles.
+    id: 'build_collector',
+    name: 'Thùng hứng nước mưa',
+    timeSec: 10,
+    ingredients: [
+      { id: 'plank', count: 4, consumed: true },
+      { id: 'nails', count: 4, consumed: true },
+      { id: 'sheet', count: 1, consumed: true },
+      { id: 'hammer', count: 1, consumed: false },
+      { id: 'saw', count: 1, consumed: false },
+    ],
+    buildKind: 'collector',
+  },
 ];
 
 export function recipeById(id: string): Recipe | undefined {
@@ -228,6 +245,8 @@ export const FURNITURE_NAME: Record<Furniture['kind'], string> = {
   counter: 'Quầy',
   desk: 'Bàn làm việc',
   stove: 'Bếp', // GĐ5: cooking station
+  sink: 'Bồn rửa', // GĐ8: tap
+  tv: 'Ti vi', // GĐ8: television
 };
 
 /** Planks a piece of furniture breaks down into (null = cannot dismantle). */
@@ -241,6 +260,8 @@ export const DISMANTLE_PLANKS: Record<Furniture['kind'], number | null> = {
   counter: 2,
   desk: 2,
   stove: null, // GĐ5: fixed appliance, like the fridge
+  sink: null, // GĐ8: fixed plumbing
+  tv: 1, // GĐ8: a TV breaks down into 1 plank (light electronics)
 };
 
 /** Dismantle yield: planks (fixed per kind) + 1 nail half the time. */
