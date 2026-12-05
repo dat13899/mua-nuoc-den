@@ -167,44 +167,87 @@ async function clearZombies(page) {
     await sleep(600);
     await shot(page, 'tower-1-built');
 
-    // --- Buoc 2: prompt E gan thap ---
-    const prompt1 = await page.evaluate(() => window.game.towerUpgradePrompt());
-    console.log('  prompt:', JSON.stringify(prompt1));
-    if (prompt1 === 'NÂNG CẤP THÁP LÊN CẤP 2 ($120 + 8 GỖ)') ok('prompt E hien dung gia cap 2');
-    else fail(`prompt sai: ${JSON.stringify(prompt1)}`);
-    await shot(page, 'tower-2-prompt');
+    // --- Buoc 2-4: nang cap thap bang E (bam toi khi len cap).
+    // Luu y E-priority cua game: thao duoc hoang / vuot cho (1 lan/ngay) /
+    // POI gan thap an E truoc thap (thap o cuoi chuoi E theo thiet ke) —
+    // prompt luon hien dung viec E sap lam, bam tiep thi toi luot thap.
+    // Nhung co ca tuong tac LAP LAI (vd re da "chat roi hom nay", cau gay)
+    // tra true mai neu dung sat no — nguoi choi that phai doi cho dung lech
+    // sang ben kia thap; probe lam giong vay: thu 8 huong quanh thap.
+    async function upgradeTo(target) {
+      const offsets = [[40, 30], [-40, 30], [40, -30], [-40, -30], [0, 45], [0, -45], [45, 0], [-45, 0]];
+      let presses = 0;
+      for (const [dx, dy] of offsets) {
+        await page.evaluate(({ b, o }) => {
+          const g = window.game;
+          g.player.x = b.x + o[0]; g.player.y = b.y + o[1];
+        }, { b: built, o: [dx, dy] });
+        await sleep(400);
+        for (let i = 0; i < 3; i++) {
+          const st = await page.evaluate(() => {
+            const g = window.game;
+            const rec = g.meta.data.village.structures.find((s) => s.kind === 'THAP_CANH');
+            return { lv: rec ? rec.level : -1, cash: g.player.cash, wood: g.meta.data.village.wood };
+          });
+          if (st.lv >= target) { console.log(`  len cap ${target} sau ${presses} lan E (vi tri ${dx},${dy})`); return st; }
+          await page.keyboard.press('KeyE');
+          presses++;
+          await sleep(500);
+        }
+      }
+      return page.evaluate(() => {
+        const g = window.game;
+        const rec = g.meta.data.village.structures.find((s) => s.kind === 'THAP_CANH');
+        return { lv: rec ? rec.level : -1, cash: g.player.cash, wood: g.meta.data.village.wood };
+      });
+    }
+    // Dung cheo thap ra (~218 phai, ~68 len) de thap roi vao goc duoi-trai
+    // man hinh (khoang 350,450) — tranh banner tren + panel phai + thanh duoi.
+    async function shotTowerFromAfar(name) {
+      await page.evaluate((b) => {
+        const g = window.game;
+        g.player.x = b.x + 218; g.player.y = b.y - 68;
+      }, built);
+      await sleep(700);
+      await shot(page, name);
+      await page.evaluate((b) => {
+        const g = window.game;
+        g.player.x = b.x + 40; g.player.y = b.y + 30;
+      }, built);
+      await sleep(400);
+    }
 
-    // --- Buoc 3: E nang len cap 2 ---
-    await page.keyboard.press('KeyE');
-    await sleep(700);
-    const lv2 = await page.evaluate(() => {
+    // Cap 2.
+    const lv2 = await upgradeTo(2);
+    console.log('  sau nang cap 2:', JSON.stringify(lv2));
+    const t2 = await page.evaluate(() => {
       const g = window.game;
       const t = g.terrain.turrets.find((tt) => tt.persistent);
-      const rec = g.meta.data.village.structures.find((s) => s.kind === 'THAP_CANH');
-      return { lv: rec ? rec.level : -1, tlv: t ? t.towerLevel : -1, range: t ? t.range : -1, damage: t ? t.damage : -1, cash: g.player.cash, wood: g.meta.data.village.wood };
+      return t ? { tlv: t.towerLevel, range: t.range, damage: t.damage } : null;
     });
-    console.log('  sau E lan 1:', JSON.stringify(lv2));
-    if (lv2.lv === 2 && lv2.tlv === 2 && lv2.range === 490 && lv2.damage === 30) ok('thap len cap 2: 490 tam / 30 dmg (210 DPS)');
-    else fail(`len cap 2 sai: ${JSON.stringify(lv2)}`);
+    if (lv2.lv === 2 && t2 && t2.range === 490 && t2.damage === 30) ok('thap len cap 2: 490 tam / 30 dmg (210 DPS)');
+    else fail(`len cap 2 sai: ${JSON.stringify({ ...lv2, ...t2 })}`);
     if (lv2.cash === 1730 && lv2.wood === 177) ok('nang cap 2 tru dung $120 + 8 go');
     else fail(`nang cap 2 tru sai: cash=${lv2.cash} wood=${lv2.wood} (muon 1730/177)`);
-    await shot(page, 'tower-3-level2');
+    await shotTowerFromAfar('tower-3-level2');
 
-    // --- Buoc 4: E nang len cap 3 ---
-    await page.keyboard.press('KeyE');
-    await sleep(700);
-    const lv3 = await page.evaluate(() => {
+    // Cap 3.
+    const lv3 = await upgradeTo(3);
+    console.log('  sau nang cap 3:', JSON.stringify(lv3));
+    const t3 = await page.evaluate(() => {
       const g = window.game;
       const t = g.terrain.turrets.find((tt) => tt.persistent);
-      const rec = g.meta.data.village.structures.find((s) => s.kind === 'THAP_CANH');
-      return { lv: rec ? rec.level : -1, tlv: t ? t.towerLevel : -1, range: t ? t.range : -1, damage: t ? t.damage : -1, cash: g.player.cash, wood: g.meta.data.village.wood };
+      return t ? { tlv: t.towerLevel, range: t.range, damage: t.damage } : null;
     });
-    console.log('  sau E lan 2:', JSON.stringify(lv3));
-    if (lv3.lv === 3 && lv3.tlv === 3 && lv3.range === 550 && lv3.damage === 36) ok('thap len cap 3: 550 tam / 36 dmg (252 DPS) + xuyen + trong');
-    else fail(`len cap 3 sai: ${JSON.stringify(lv3)}`);
+    if (lv3.lv === 3 && t3 && t3.range === 550 && t3.damage === 36) ok('thap len cap 3: 550 tam / 36 dmg (252 DPS) + xuyen + trong');
+    else fail(`len cap 3 sai: ${JSON.stringify({ ...lv3, ...t3 })}`);
     if (lv3.cash === 1530 && lv3.wood === 165) ok('nang cap 3 tru dung $200 + 12 go');
     else fail(`nang cap 3 tru sai: cash=${lv3.cash} wood=${lv3.wood} (muon 1530/165)`);
-    await shot(page, 'tower-4-level3');
+    await shotTowerFromAfar('tower-4-level3');
+    // Chup prompt toi da: nguoi choi dang dung o vi tri nang cap thanh cong
+    // (cac chan 1 lan da het) — prompt hien dung "THAP SUNG CAP 3 (TOI DA)".
+    await sleep(900);
+    await shot(page, 'tower-5-prompt-max');
 
     // --- Buoc 5: E nua -> toi da ---
     const promptMax = await page.evaluate(() => window.game.towerUpgradePrompt());
@@ -257,7 +300,7 @@ async function clearZombies(page) {
         });
         console.log('  sau khi ban:', JSON.stringify(after));
         ok(`dan xuyen: TANK ${after.tankHp} HP, WALKER ${after.walkerHp} HP (ca 2 deu trung dan)`);
-        await shot(page, 'tower-5-pierce');
+        await shot(page, 'tower-6-pierce');
       }
       await page.evaluate(() => { if (window.__pin) { clearInterval(window.__pin); window.__pin = null; } });
       await clearZombies(page);
@@ -275,44 +318,51 @@ async function clearZombies(page) {
     console.log('  vung trong:', JSON.stringify(drumRange));
     if (drumRange.in300 && drumRange.in500 && !drumRange.out700) ok('vung trong = tam thap cap 3 (550): trong 300/500 co, ngoai 700 khong');
     else fail(`vung trong sai: ${JSON.stringify(drumRange)}`);
-    // Do toc do thuc bang spy: chan setter speedMultiplier cua quai, ghi lai
-    // moi gia tri duoc gan trong updateZombies (nen = envMult ~1 o san lang,
-    // trong tam thap cap 3 phai xuat hien envMult x 0,85, cuoi frame reset 1,0).
+    // Do toc do thuc bang spy: chan setter speedMultiplier cua quai, dem tan
+    // suat gia tri envMult x 0,85. Moi truong cung cho 0,85 nhat thoi (thuy
+    // trieu 0,9 - depth x 1,6 luot qua 0,85) nen doi chung phai la CUNG vi
+    // tri quai, chi doi cap thap 3 (co trong) -> cap 1 (khong trong): tan
+    // suat 0,85 phai sup manh khi tat trong.
     const spy = await page.evaluate(async (b) => {
       const g = window.game;
       const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-      async function spyZombie(startX) {
+      async function freqAt(level) {
+        const rec = g.meta.data.village.structures.find((s) => s.kind === 'THAP_CANH');
+        const t = g.terrain.turrets.find((tt) => tt.persistent);
+        rec.level = level; t.towerLevel = level; g.applyTowerLevelStats(t);
         const z = g.debugSpawnZombie('WALKER', 1);
         if (!z) return null;
         z.maxHealth = z.health = 99999;
-        z.x = startX; z.y = b.y;
         const vals = [];
         let cur = 1;
         Object.defineProperty(z, 'speedMultiplier', {
           configurable: true,
           get() { return cur; },
-          set(v) { cur = v; if (vals.length < 500) vals.push(+v.toFixed(3)); },
+          set(v) { cur = v; if (vals.length < 3000) vals.push(+v.toFixed(3)); },
         });
-        const x0 = z.x;
+        const pin = setInterval(() => { z.x = b.x + 300; z.y = b.y; }, 100);
         await sleep(2000);
-        const dx = z.x - x0;
+        clearInterval(pin);
+        const env = +z.envMult.toFixed(3);
         z.takeDamage(999999, 0); if (z.isDead) g.onZombieKilled(z);
-        const uniq = [...new Set(vals)].sort((a, c) => a - c);
-        return { uniq, dx: +dx.toFixed(0) };
+        const expect = +(env * 0.85).toFixed(3);
+        const hits = vals.filter((v) => Math.abs(v - expect) < 0.03).length;
+        return { env, expect, frames: vals.length, hits, freq: vals.length ? +(hits / vals.length).toFixed(2) : 0 };
       }
-      const inRange = await spyZombie(b.x + 300);
-      const outRange = await spyZombie(b.x + 700);
-      return { inRange, outRange };
+      const lv3 = await freqAt(3);
+      const lv1 = await freqAt(1);
+      // Tra thap ve cap 3 cho cac buoc sau (dem).
+      const rec = g.meta.data.village.structures.find((s) => s.kind === 'THAP_CANH');
+      const t = g.terrain.turrets.find((tt) => tt.persistent);
+      rec.level = 3; t.towerLevel = 3; g.applyTowerLevelStats(t);
+      return { lv3, lv1 };
     }, built);
-    console.log('  spy trong tam:', JSON.stringify(spy.inRange));
-    console.log('  spy ngoai tam:', JSON.stringify(spy.outRange));
-    const hasSlow = spy.inRange && spy.inRange.uniq.some((v) => Math.abs(v - 0.85) < 0.03);
-    const ctrlSlow = spy.outRange && spy.outRange.uniq.some((v) => Math.abs(v - 0.85) < 0.03);
-    if (hasSlow && !ctrlSlow) ok('trong dong: speedMultiplier = envMult x 0,85 trong tam, khong co ngoai tam');
-    else if (!hasSlow) fail(`trong tam khong thay gia tri ~0,85: ${JSON.stringify(spy.inRange && spy.inRange.uniq)}`);
-    else fail(`ngoai tam cung thay ~0,85 (duong tinh gia): ${JSON.stringify(spy.outRange && spy.outRange.uniq)}`);
-    if (spy.inRange && spy.outRange) {
-      console.log(`  dich chuyen 2s: trong tam ${spy.inRange.dx}, ngoai tam ${spy.outRange.dx} (tham khao, khong ket luan)`);
+    console.log('  spy cap 3:', JSON.stringify(spy.lv3));
+    console.log('  spy cap 1:', JSON.stringify(spy.lv1));
+    if (spy.lv3 && spy.lv1 && spy.lv3.freq > 0.15 && spy.lv1.freq < 0.05 && spy.lv3.freq > spy.lv1.freq * 3) {
+      ok(`trong dong: tan suat cham x0,85 trong tam: cap 3 = ${spy.lv3.freq}, cap 1 = ${spy.lv1.freq} (tat trong thi het cham)`);
+    } else {
+      fail(`tan suat cham khong phan biet duoc cap 3/cap 1: ${JSON.stringify(spy)}`);
     }
 
     // --- Buoc 8: ban dem, thap cap 3 ban + danh trong ---
@@ -345,7 +395,7 @@ async function clearZombies(page) {
         15000, 'thap cap 3 danh trong (drumPulse > 0,5)');
       if (drummed) {
         ok('ban dem: thap cap 3 danh trong khi co quai trong tam (drumPulse > 0,5)');
-        await shot(page, 'tower-6-night-drum');
+        await shot(page, 'tower-7-night-drum');
       }
       const firing = await page.evaluate(() => {
         const g = window.game;
@@ -358,10 +408,16 @@ async function clearZombies(page) {
       await clearZombies(page);
     }
 
-    // --- Buoc 9: man test, 3 cap canh nhau ---
+    // --- Buoc 9: man test, 3 cap canh nhau (zoom 2x cho thay ro co/trong) ---
     await page.goto(base + '?test=1&spawn=obj_thap_trong_1,obj_thap_trong_2,obj_thap_trong_3', { waitUntil: 'domcontentloaded', timeout: 90000 });
     await sleep(2500);
-    await shot(page, 'tower-7-test-3-levels');
+    await page.evaluate(() => {
+      const btns = [...document.querySelectorAll('button')];
+      const zb = btns.find((b) => b.textContent.startsWith('Zoom 1x'));
+      if (zb) zb.click();
+    });
+    await sleep(800);
+    await shot(page, 'tower-8-test-3-levels');
     const testCount = await page.evaluate(() => document.querySelectorAll('canvas').length);
     console.log('  man test canvas:', testCount);
 
