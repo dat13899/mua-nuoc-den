@@ -335,11 +335,15 @@ const changed = execSync('git diff --name-only master', { encoding: 'utf8' })
 // GĐ12: save.ts is NOT in this list any more either — the helicopter
 // event intentionally extends RunSave (the HelicopterSave field), and
 // that is covered by scripts/check_helicopter.mjs instead.
+// eye-fix3: interior.ts is NOT in this list any more either — the fix
+// adds ONLY the substepped-movement helper (moveAxisSeparated,
+// MOVE_SUBSTEP_MAX); no wall/door/interior number changed, and the
+// movement is covered by scripts/check_eyefix3.mjs instead.
 const protectedFiles = [
   'src/zombies.ts', 'src/survival.ts', 'src/food.ts',
   'src/medical.ts', 'src/weather.ts', 'src/vehicles.ts',
   'src/crafting.ts', 'src/difficulty.ts',
-  'src/interior.ts', 'public/maps/hoang-cau.json',
+  'public/maps/hoang-cau.json',
 ];
 const touched = protectedFiles.filter((f) => changed.includes(f));
 check('no gameplay-number file changed (zombies/survival/food/medical/weather/vehicles/crafting/difficulty/save/interior/map; items/skills/audio are GĐ11, see check_firearms)', touched.length === 0, touched.join(', '));

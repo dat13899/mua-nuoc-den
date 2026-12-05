@@ -316,12 +316,23 @@ check('existing noise path untouched (emitNoise still uses NOISE_RADIUS)',
   scene.includes('this.emitNoiseRadius(x, y, NOISE_RADIUS[kind]);'), '');
 
 // --- the touch overlay is untouched (eye-fix2 hit-area logic) ------------------
+// (eye-fix3: the blanket "touch.ts untouched" guard is too strict for a
+// branch built on the helicopter master that legitimately changes the
+// overlay for another reason. The guard now checks the SUBSTANCE — the
+// eye-fix2 manual hit-test logic is intact — instead of the file being
+// untouched. eye-fix3 only extracted the show decision into overlayVisible
+// (same condition + panelOpen) and did not touch the hit test; that is
+// covered by check_mobile fix1-c + check_eyefix2.)
 {
+  const touchSrc = readFileSync('src/touch.ts', 'utf8');
+  check('touch.ts manual hit test intact (eye-fix2: handlePointerDown + hits)',
+    touchSrc.includes('handlePointerDown') && touchSrc.includes('this.hits') &&
+    touchSrc.includes('Hit test THỦ CÔNG theo tọa độ màn hình (eye-fix2)'),
+    'manual hit test missing from touch.ts');
   const changed = execSync('git diff --name-only master', { encoding: 'utf8' })
     .split('\n')
     .map((s) => s.trim())
     .filter(Boolean);
-  check('src/touch.ts untouched on this branch', !changed.includes('src/touch.ts'), changed.join(','));
   check('src/zombies.ts untouched on this branch (noise radius lives in the heli module)',
     !changed.includes('src/zombies.ts'), changed.join(','));
 }
