@@ -23,6 +23,13 @@
 //     walks never reached them) and 2 of 3 sat 8m apart. The fix puts
 //     them within 60m of the spawn, >=25m apart, slightly bigger, with
 //     a properly striped awning.
+//     eye-fix5 update: the 60m stalls were inside the 0.75 viewport but
+//     NOT inside it at the 1.5x zoom the browser inspects with, so the
+//     browser still saw 0 at spawn. The stalls are now within 30m
+//     (>=15m apart — 25m does not fit 3 stalls in the thin lens of
+//     valid road-edge spots within 30m left by the 25m-from-centre
+//     exclusion); the real visibility proof is the viewport math in
+//     check_eyefix5 (0.75 AND 1.5x, with margins).
 // (3) Zombie count denominator /90 (and /40 at 09:00) — NOT A BUG: the
 //     HUD template is `Zombie còn: ${aliveN}/${POP.cap}` with POP.cap=80
 //     (a constant, never difficulty-scaled); the browser misread "80" as
@@ -314,8 +321,8 @@ if (typeof distToDoorOpening === 'function') {
   for (let i = 0; i < stalls.length; i++) for (let j = i + 1; j < stalls.length; j++) {
     minSep = Math.min(minSep, Math.hypot(stalls[i].x - stalls[j].x, stalls[i].y - stalls[j].y));
   }
-  check('2 the near-spawn stalls are spread >=25m apart (old code: 2 sat 8m apart)',
-    stalls.length === 3 && minSep >= 25, `min separation ${minSep.toFixed(1)}m`);
+  check('2 the near-spawn stalls are spread >=15m apart (old code: 2 sat 8m apart; eye-fix5: 25m does not fit 3 stalls in the 30m lens)',
+    stalls.length === 3 && minSep >= 15, `min separation ${minSep.toFixed(1)}m`);
   // In the drawn set for the spawn viewport (camera on the spawn, zoom
   // 0.75, 1920x1000): screen offset within the frame.
   const sp = worldToScreen(spawn.x, spawn.y, 0);
@@ -329,9 +336,9 @@ if (typeof distToDoorOpening === 'function') {
   check('2 near-spawn stalls are the bigger cluster ones (s >= 1.1)',
     stalls.length === 3 && stalls.every((p) => p.s >= 1.1),
     `scales ${stalls.map((p) => p.s).join('/')}`);
-  check('2 source: stalls use the 60m spot + 25m separation',
-    renderSrc.includes('nearSpot60') && renderSrc.includes("tryCluster('stall'")
-    && renderSrc.includes('nearSpot60, 25'),
+  check('2 source: stalls use the 30m spot + 15m separation (eye-fix5: was 60m + 25m)',
+    renderSrc.includes('nearSpot30') && renderSrc.includes("tryCluster('stall'")
+    && renderSrc.includes('nearSpot30, 15'),
     'stall cluster still uses the 150m spot');
   check('2 source: the stall awning has 4 stripes (not 2 thin ones)',
     mapSceneSrc.includes('for (const off of [-0.9, -0.3, 0.3, 0.9])'),

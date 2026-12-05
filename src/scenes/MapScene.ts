@@ -7656,6 +7656,10 @@ export class MapScene extends Phaser.Scene {
       tree?: TreeSpot;
       /** world variety: a solid street prop (bike / stall / bin / ...) */
       prop?: StreetProp;
+      /** eye-fix5: this building is drawn FADED (the player is behind
+       * it and it covers them) — hide its roof, so the player cannot
+       * read as standing ON the roof (see the fade branch below). */
+      hideRoof?: boolean;
       alpha: number;
     }[] = [];
     const seen = new Set<number>();
@@ -7682,6 +7686,8 @@ export class MapScene extends Phaser.Scene {
       for (const [x, y] of b.poly) depth = Math.max(depth, x + y);
       // does this building (in front of the player) cover the player?
       let alpha = 1;
+      // eye-fix5: a faded building hides its roof (see below).
+      let hideRoof = false;
       if (i === this.currentBuilding) {
         // GĐ2: inside this building — split it into TWO draw items:
         // the floor draws FIRST (smallest depth) so it never covers the
@@ -7714,10 +7720,22 @@ export class MapScene extends Phaser.Scene {
           // (the Zomboid design) while the building still reads as an
           // occluder. The fade TRIGGER itself is proven correct by the
           // geometric test in check_eyefix2 (0 holes over ~28k positions).
+          // eye-fix5: 0.5 was NOT enough — the browser still read the
+          // player as standing ON the roof when pressed against the
+          // NORTH wall (reproduced 87/90 walks at b1400, 106/110 at
+          // b1399, 59/59 in a 60-building sample; the wall itself never
+          // lets the player in — 0 entries — and the interior cutaway
+          // works when a door is open, so the cause is the faded roof
+          // itself: a horizontal surface drawn under the player sprite
+          // reads as a floor. A faded building therefore hides its
+          // roof (walls stay at 0.5, still reading as an occluder) so
+          // the player stands on visible grass behind the house — the
+          // same "no roof" treatment as the interior cutaway.
           alpha = 0.5;
+          hideRoof = true;
         }
       }
-      items.push({ depth, b, bi: i, alpha });
+      items.push({ depth, b, bi: i, alpha, hideRoof });
     }
     // GĐ9: the player figure is NOT drawn while driving — they are
     // inside the car (the car itself is in the depth sort below)
@@ -7786,7 +7804,7 @@ export class MapScene extends Phaser.Scene {
     for (const it of items) {
       if (it.b && it.part === 'floor') this.drawInteriorFloor(g, it.b, it.bi ?? -1);
       else if (it.b && it.part === 'walls') this.drawInteriorWalls(g, it.b, it.bi ?? -1, it.alpha);
-      else if (it.b) this.drawBuilding(g, it.b, it.bi ?? -1, it.alpha);
+      else if (it.b) this.drawBuilding(g, it.b, it.bi ?? -1, it.alpha, it.hideRoof ?? false);
       else if (it.z) this.drawZombie(g, it.z, it.alpha);
       else if (it.p) this.drawPickup(g, it.p);
       else if (it.f) this.drawFurniture(g, it.f);
@@ -7903,7 +7921,14 @@ export class MapScene extends Phaser.Scene {
     g.fillPoints([p1, p2, p3, p4], true);
   }
 
-  private drawBuilding(g: Phaser.GameObjects.Graphics, b: MapBuilding, bIdx: number, alpha: number): void {
+  /** eye-fix5: `hideRoof` — set when the building is drawn faded (the
+   *  player is behind it and it covers them): the roof is not drawn at
+   *  all, so the player cannot read as standing on it. Walls / details
+   *  / door / flag still draw (faded), so the building still reads as
+   *  an occluder in front of the player. Same idea as the interior
+   *  cutaway (player inside -> no roof). The water tank sits ON the
+   *  roof, so it is hidden too (it would float otherwise). */
+  private drawBuilding(g: Phaser.GameObjects.Graphics, b: MapBuilding, bIdx: number, alpha: number, hideRoof = false): void {
     const h = b.h;
     const c = polyCentroid(b.poly);
     // world variety: deterministic detail (windows, signs, awnings,
@@ -7949,23 +7974,28 @@ export class MapScene extends Phaser.Scene {
       walls.sort((a, b2) => b2.len - a.len);
       this.drawWallDetails(g, b, bIdx, detail, walls[0], alpha);
     }
-    // roof (top face) + darker edge — gable / parapet / flat by detail
-    const roofColor = roofColorFor(b.cat, bIdx);
-    const corners = detail.roofStyle === 'gable' ? rectCorners(b.poly) : null;
-    if (corners) {
-      this.drawGableRoof(g, b, bIdx, corners, roofColor, alpha);
-    } else {
-      g.fillStyle(roofColor, alpha);
-      g.fillPoints(b.poly.map(([x, y]) => worldToScreen(x, y, h)), true);
-      g.lineStyle(detail.roofStyle === 'parapet' ? 2.5 : 1, C.roofEdge, (detail.roofStyle === 'parapet' ? 0.7 : 0.45) * alpha);
-      this.strokeWorldPoly(g, b.poly, h);
-    }
-    // water tank on the roof (Hanoi roofs are full of them)
-    if (detail.waterTank) {
-      const bb = polyBBox(b.poly);
-      const tx = Math.min(Math.max(c.x - 1.5, bb.minX + 1.2), bb.maxX - 1.2);
-      const ty = Math.min(Math.max(c.y - 1.5, bb.minY + 1.2), bb.maxY - 1.2);
-      this.drawBox(g, tx, ty, 1.2, 1.2, 1.0, 0x1a1a1e, 0x2a2a2a, alpha, h);
+    // roof (top face) + darker edge — gable / parapet / flat by detail.
+    // eye-fix5: hidden when the building is faded (hideRoof) — a faded
+    // horizontal roof surface under the player sprite reads as a floor
+    // the player is standing on.
+    if (!hideRoof) {
+      const roofColor = roofColorFor(b.cat, bIdx);
+      const corners = detail.roofStyle === 'gable' ? rectCorners(b.poly) : null;
+      if (corners) {
+        this.drawGableRoof(g, b, bIdx, corners, roofColor, alpha);
+      } else {
+        g.fillStyle(roofColor, alpha);
+        g.fillPoints(b.poly.map(([x, y]) => worldToScreen(x, y, h)), true);
+        g.lineStyle(detail.roofStyle === 'parapet' ? 2.5 : 1, C.roofEdge, (detail.roofStyle === 'parapet' ? 0.7 : 0.45) * alpha);
+        this.strokeWorldPoly(g, b.poly, h);
+      }
+      // water tank on the roof (Hanoi roofs are full of them)
+      if (detail.waterTank) {
+        const bb = polyBBox(b.poly);
+        const tx = Math.min(Math.max(c.x - 1.5, bb.minX + 1.2), bb.maxX - 1.2);
+        const ty = Math.min(Math.max(c.y - 1.5, bb.minY + 1.2), bb.maxY - 1.2);
+        this.drawBox(g, tx, ty, 1.2, 1.2, 1.0, 0x1a1a1e, 0x2a2a2a, alpha, h);
+      }
     }
     // school flag on the front-most corner
     if (detail.flag) {

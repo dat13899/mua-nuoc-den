@@ -727,11 +727,25 @@ export function scatterProps(map: GameMap, trees: TreeSpot[], seed = 20261211): 
   // direction. Benches/billboards stay at 150m (the eye-check found
   // those already).
   type Spot = { x: number; y: number; angle: number; w: number } | null;
-  const nearSpotFn = (radius: number) => {
+  // `offMin/offSpan` — the road-edge offset band (metres past the road
+  // half-width). The default 2.6-4.0m suits small props (bike r=0.45,
+  // bin r=0.3), but a stall (r=0.9) must clear the parked-car band,
+  // which ends at half-width + 2.45m + r = half-width + 3.35m — so
+  // only 46% of default offsets clear a stall's own road, and near a
+  // junction the crossing road's band rejects most of the rest. That
+  // is why the 30m stall cluster placed only 1 of 3 stalls (the other
+  // two slots were topped up far away by the global pass).
+  const nearSpotFn = (radius: number, offMin = 2.6, offSpan = 1.4) => {
+    // eye-fix5: filter segments by CLOSEST APPROACH to the spawn, not
+    // by midpoint. The midpoint filter excluded long segments that pass
+    // right by the spawn — the spawn road itself (78,-6)-(17,5) has its
+    // midpoint 31m out, so it was out of the 30m pool even though it
+    // runs through the spawn, leaving only one 12m segment (too short
+    // for 3 stalls 15m apart, so only 1 placed).
     const segs = clusterSegs.filter(({ r, s }) => {
-      const mx = (r.pts[s][0] + r.pts[s + 1][0]) / 2;
-      const my = (r.pts[s][1] + r.pts[s + 1][1]) / 2;
-      return Math.hypot(mx - spawn.x, my - spawn.y) < radius;
+      const [x1, y1] = r.pts[s];
+      const [x2, y2] = r.pts[s + 1];
+      return distToSegment(spawn.x, spawn.y, x1, y1, x2, y2) < radius;
     });
     return (): Spot => {
       if (segs.length === 0) return null;
@@ -746,13 +760,25 @@ export function scatterProps(map: GameMap, trees: TreeSpot[], seed = 20261211): 
       const nx = -(y2 - y1) / len;
       const ny = (x2 - x1) / len;
       const side = rnd() < 0.5 ? 1 : -1;
-      const off = r.w / 2 + 2.6 + rnd() * 1.4;
+      const off = r.w / 2 + offMin + rnd() * offSpan;
       const spot = { x: bx + nx * off * side, y: by + ny * off * side, angle: Math.atan2(y2 - y1, x2 - x1), w: r.w };
       return Math.hypot(spot.x - spawn.x, spot.y - spawn.y) <= radius ? spot : null;
     };
   };
   const nearSpot = nearSpotFn(150);
-  const nearSpot60 = nearSpotFn(60);
+  // eye-fix5: stalls use the 30m spot, not 60m. The 60m stalls
+  // (36.7/41.1/54.1m) were geometrically inside the 0.75 spawn
+  // viewport, but the browser inspects at 1.5x zoom (and a phone
+  // viewport is smaller still): at 1.5x the north stall fell just
+  // beyond the top edge, the south one off the left edge, and the
+  // east one sat in the bottom-right corner under the touch buttons
+  // — so the browser saw 0 stalls at spawn and found only 1 within
+  // 60m on foot. 30m keeps every stall inside the viewport at 0.75
+  // AND at 1.5x (verified by the viewport math in check_eyefix5).
+  // Stalls also use a wider road-edge offset (3.6-4.6m past the
+  // half-width, clearing the parked-car band with margin — see
+  // nearSpotFn) so the cluster can actually place all 3.
+  const nearSpot30 = nearSpotFn(30, 3.6, 1.0);
   const tryCluster = (
     kind: PropKind, color: () => number, s: () => number,
     target: number, bandClear: boolean,
@@ -782,11 +808,14 @@ export function scatterProps(map: GameMap, trees: TreeSpot[], seed = 20261211): 
   // cluster; the global passes below top the totals up elsewhere).
   // Benches/billboards use the tighter 150m spot so they are actually
   // near the spawn, not just somewhere in the 200m cluster. Stalls use
-  // the eye-fix4 60m spot + 25m separation + a bigger scale (the old
-  // 150m stalls landed 74-119m out, none in the starting viewport, and
-  // 2 of 3 sat 8m apart — the browser walked the spawn streets and
-  // still saw 0 stalls).
-  tryCluster('stall', () => AWNING_COLORS[Math.floor(rnd() * AWNING_COLORS.length)], () => 1.15, SPAWN_CLUSTER_TARGETS.stall ?? 0, true, nearSpot60, 25);
+  // the eye-fix5 30m spot + 15m separation + a bigger scale (the old
+  // 60m stalls landed 37-54m out — inside the 0.75 viewport, but
+  // outside it at the 1.5x zoom the browser inspects with, and outside
+  // a phone viewport too — so the browser saw 0 stalls at spawn).
+  // 15m separation, not 25m: the 25m-from-map-centre exclusion leaves
+  // only a thin lens of valid road-edge spots within 30m of the spawn,
+  // and 25m apart does not fit 3 stalls in it (only 1 placed).
+  tryCluster('stall', () => AWNING_COLORS[Math.floor(rnd() * AWNING_COLORS.length)], () => 1.15, SPAWN_CLUSTER_TARGETS.stall ?? 0, true, nearSpot30, 15);
   tryCluster('bench', () => 0x7a5a3a, () => 1, SPAWN_CLUSTER_TARGETS.bench ?? 0, true, nearSpot);
   tryCluster('billboard', () => BILLBOARD_COLORS[Math.floor(rnd() * BILLBOARD_COLORS.length)], () => 1, SPAWN_CLUSTER_TARGETS.billboard ?? 0, true, nearSpot);
 

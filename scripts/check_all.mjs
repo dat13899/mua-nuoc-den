@@ -104,5 +104,12 @@ if (e2e.status !== 0) {
   failed = true;
   console.log(`!! check_e2e.mjs FAILED (exit ${e2e.status})`);
 }
+// eye-fix5 check (not a numbered phase)
+console.log('\n=== check_eyefix5.mjs ===');
+const eyefix5 = spawnSync(process.execPath, ['scripts/check_eyefix5.mjs'], { stdio: 'inherit' });
+if (eyefix5.status !== 0) {
+  failed = true;
+  console.log(`!! check_eyefix5.mjs FAILED (exit ${eyefix5.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);
