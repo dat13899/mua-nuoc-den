@@ -1,16 +1,46 @@
-// zombie-density self-check (node, no browser): Zomboid town density.
-// The user asked why the game has so few zombies vs real Zomboid.
-// Old numbers were an early-prototype choice (40 start / cap 80 on a
-// 1.5x1.5km map with 1,970 buildings — ~1 zombie per 25 buildings;
-// the browser kept confirming it: "no zombies in the spawn viewport,
-// only 1 on the west road").
-// New numbers (Normal): 200 at spawn, cap 400 (Easy 120/240, Hard
-// 300/600 via the existing difficulty multipliers). A quarter of the
-// scattered zombies land in the first-minute ring (60-300m from spawn)
-// so the player meets zombies almost immediately, while spawn itself
-// stays clear (>=60m, the existing respawn rule). Hordes stay part of
-// the initial count (never extra beyond it); respawn still refills
-// toward the (difficulty-scaled) cap; the HUD shows the scaled cap.
+// zombie-density2 self-check (node, no browser): Zomboid town density,
+// second pass — the distribution, not the numbers.
+//
+// The first pass (zombie-density) shipped 200/400 and a 25% near-spawn
+// ring, and its check simulated 28-42 zombies within 250m of spawn.
+// The live game proved that check measured the WRONG thing: the cloud
+// browser walked ~10 minutes around spawn (live build 8a1108f, HUD
+// 200/400) and saw only 2-3 distinct zombies, 0-1 per frame. The
+// spawn itself was fine — the discrepancy was:
+//
+// (1) Viewport vs disc: the player only ever sees a ~15,400 m^2
+//     viewport diamond (zoom 0.75, 1920x1000), but the check counted
+//     zombies in a 250m disc (196,000 m^2). 35 zombies in the disc is
+//     only ~1.5 visible per frame. The streets felt empty because
+//     the VISIBLE density was ~1.5/frame, not because the spawn failed.
+// (2) Directional imbalance: the old roadPointNearSpawn rejection-
+//     sampled whole-map roads, so the ring's zombies landed 78%
+//     south/west (where the ring's road mass is) and 0-2 in the
+//     north-east quadrant — the lake side the player walks first.
+// (3) Uniform-by-road bias: roadPoint picked a road uniformly, then
+//     a segment, then t, so a 20m alley weighed the same as a 400m
+//     main road; the long roads the player walks held ~0.1 zombies.
+//
+// The fix (game code, src/zombies.ts + MapScene.ts): length-weighted
+// road sampling (uniform per metre of road) + a sector-balanced ring
+// (8 sectors of 45 degrees, uniform over the sectors that have road)
+// + nearSpawnFrac 0.25 -> 0.35. Totals unchanged (200/400 Normal).
+//
+// This check simulates the REAL spawn routine (the real exported
+// samplers, same call order as MapScene.create(): spawn -> build
+// indexes -> hordes -> scattered loop) and measures what the player
+// actually experiences: zombies within 250m AND per-quadrant spread
+// AND a walk simulation along the browser's real route with the real
+// viewport diamond and wandering zombies. Thresholds are the measured
+// minima over 5 seeds with margin; the walk thresholds (distinct
+// >=20, avg visible >=3.5 at Normal) FAIL on the old code (measured
+// 10-20 distinct, 1.08-2.10 avg/frame) and pass on the fixed code
+// (21-31 distinct, 3.75-5.64 avg/frame).
+//
+// If the real samplers are absent (pre-fix code), the check falls
+// back to the OLD mirror implementation so it FAILS loudly on the
+// new thresholds instead of crashing — that is the fail-on-old-code
+// proof path.
 // Run: node scripts/check_zombie_density.mjs
 import { buildSync } from 'esbuild';
 import { readFileSync } from 'node:fs';
@@ -40,11 +70,23 @@ const {
   POP, SURVIVAL, DIFFICULTY, zombieCountScaled,
   buildDensityGrid, densityAt, spawnAcceptProb, DENSITY_CELL,
   pickHordeCenters, insideAnyBuilding, insideAnyWater, respawnBatch,
+  mulberry32,
 } = M;
 
 const map = JSON.parse(readFileSync('public/maps/hoang-cau.json', 'utf8'));
 const mapSceneSrc = readFileSync('src/scenes/MapScene.ts', 'utf8');
 const zombiesSrc = readFileSync('src/zombies.ts', 'utf8');
+const touchSrc = readFileSync('src/touch.ts', 'utf8');
+
+// --- 0. the real samplers exist (fails on pre-fix code) --------------------
+const hasRealSamplers =
+  typeof M.buildRoadIndex === 'function' &&
+  typeof M.sampleRoadPoint === 'function' &&
+  typeof M.buildRingIndex === 'function' &&
+  typeof M.sampleRingPoint === 'function' &&
+  typeof M.ringSector === 'function';
+check('samplers: the real length-weighted + sector-balanced samplers are exported',
+  hasRealSamplers, 'missing export(s)');
 
 // --- 1. numbers per difficulty --------------------------------------------
 // The multipliers are the existing GĐ10 presets (Easy 0.6 / Normal 1 /
@@ -61,8 +103,8 @@ for (const [id, mult] of [['easy', 0.6], ['normal', 1], ['hard', 1.5]]) {
     `${initial}/${cap}`);
   check(`numbers: ${id} initial < cap (room to respawn into)`, initial < cap, `${initial}/${cap}`);
 }
-check('numbers: ring constants (25% of scattered, 60-300m)',
-  POP.nearSpawnFrac === 0.25 && POP.nearSpawnRadius === 300 && POP.spawnMinPlayerDist === 60,
+check('numbers: ring constants (35% of scattered, 60-300m)',
+  POP.nearSpawnFrac === 0.35 && POP.nearSpawnRadius === 300 && POP.spawnMinPlayerDist === 60,
   `${POP.nearSpawnFrac}/${POP.nearSpawnRadius}/${POP.spawnMinPlayerDist}`);
 
 // --- 2. the scaled cap is the single source of truth -----------------------
@@ -125,29 +167,25 @@ for (const [id, mult] of [['easy', 0.6], ['normal', 1], ['hard', 1.5]]) {
     hordeMax < initial, `${hordeMax}/${initial}`);
 }
 
-// --- 4. distribution: mirror of MapScene.spawnZombies ----------------------
+// --- 4. distribution: the REAL spawn routine -------------------------------
 // Spawn = the road point closest to the map centre (same as spawnOnRoad).
-// roadPoint mirror: uniform road, uniform segment, uniform t; rejects
-// <60m from spawn and points inside a building/water (the scene also
-// rejects blocked tiles — a small effect on roads, ignored here).
-// roadPointNearSpawn mirror: rejection sampling on roadPoint, <=300m.
-// The scattered loop mirrors the scene exactly, including the ring
-// bias (25% near-spawn, skipping the density accept) and the guard.
+// The indexes are built after spawn, exactly as MapScene.create() does
+// (roadIndex is map-only; ringIndex needs the spawn point). The scattered
+// loop mirrors the scene exactly, including the ring bias (nearSpawnFrac,
+// skipping the density accept) and the guard — but it calls the REAL
+// samplers, not a hand mirror of them.
 let spawn = { x: 0, y: 0, d: Infinity };
 for (const r of map.roads) for (const [x, y] of r.pts) {
   const d = x * x + y * y;
   if (d < spawn.d) spawn = { x, y, d };
 }
 const grid = buildDensityGrid(map);
-function mulberry32(a) {
-  return function () {
-    a |= 0; a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-function roadPoint(rng) {
+
+// OLD mirror (pre-fix code path): uniform road -> uniform segment ->
+// uniform t; ring by rejection sampling on roadPoint. Kept ONLY so the
+// check fails loudly on pre-fix code (new thresholds) instead of
+// crashing on the missing exports.
+function oldRoadPoint(rng) {
   for (let t = 0; t < 40; t++) {
     const r = map.roads[Math.floor(rng() * map.roads.length)];
     const seg = Math.floor(rng() * (r.pts.length - 1));
@@ -160,11 +198,38 @@ function roadPoint(rng) {
   }
   return null;
 }
-function roadPointNearSpawn(rng) {
+function oldRoadPointNearSpawn(rng) {
   for (let i = 0; i < 40; i++) {
-    const p = roadPoint(rng);
+    const p = oldRoadPoint(rng);
     if (!p) continue;
     if (Math.hypot(p.x - spawn.x, p.y - spawn.y) <= POP.nearSpawnRadius) return p;
+  }
+  return null;
+}
+
+const roadIndex = hasRealSamplers ? M.buildRoadIndex(map) : null;
+const ringIndex = hasRealSamplers
+  ? M.buildRingIndex(map, spawn.x, spawn.y, POP.spawnMinPlayerDist, POP.nearSpawnRadius)
+  : null;
+function roadPoint(rng) {
+  if (!hasRealSamplers) return oldRoadPoint(rng);
+  for (let t = 0; t < 40; t++) {
+    const p = M.sampleRoadPoint(rng, roadIndex);
+    if (Math.hypot(p.x - spawn.x, p.y - spawn.y) < POP.spawnMinPlayerDist) continue;
+    if (insideAnyBuilding(map, p.x, p.y) || insideAnyWater(map, p.x, p.y)) continue;
+    return p;
+  }
+  return null;
+}
+function roadPointNearSpawn(rng) {
+  if (!hasRealSamplers) return oldRoadPointNearSpawn(rng);
+  for (let t = 0; t < 10; t++) {
+    const p = M.sampleRingPoint(rng, ringIndex);
+    if (!p) return null;
+    if (Math.hypot(p.x - spawn.x, p.y - spawn.y) < POP.spawnMinPlayerDist) continue;
+    if (Math.hypot(p.x - spawn.x, p.y - spawn.y) > POP.nearSpawnRadius) continue;
+    if (insideAnyBuilding(map, p.x, p.y) || insideAnyWater(map, p.x, p.y)) continue;
+    return p;
   }
   return null;
 }
@@ -184,11 +249,14 @@ function simulateSpawn(mult, seed) {
   const rng = mulberry32(seed);
   const initial = zombieCountScaled(POP.initial, mult);
   const placed = [];
+  const hordes = [];
   for (const c of pickHordeCenters(map, rng)) {
+    const hi = hordes.length;
+    hordes.push({ cx: c.x, cy: c.y });
     const n = zombieCountScaled(POP.hordeMin + Math.floor(rng() * (POP.hordeMax - POP.hordeMin + 1)), mult);
     for (let i = 0; i < n; i++) {
       const p = pointNear(c.x, c.y, POP.hordeRadius, rng) ?? roadPoint(rng);
-      if (p) placed.push(p);
+      if (p) placed.push({ x: p.x, y: p.y, horde: hi });
     }
   }
   let guard = 0;
@@ -201,46 +269,187 @@ function simulateSpawn(mult, seed) {
       const d = densityAt(grid, DENSITY_CELL, p.x, p.y);
       if (rng() > spawnAcceptProb(d)) continue;
     }
-    placed.push(p);
+    placed.push({ x: p.x, y: p.y, horde: -1 });
   }
-  return placed;
+  return { placed, hordes };
 }
-// Thresholds measured over 4 seeds/difficulty (min observed, with margin):
-// Normal within-250m 28-42 (assert >=20), cells 101-115 (assert >=80);
-// Easy within-250m 16-25 (assert >=12), cells 76-85 (assert >=60);
-// Hard within-250m 41-61 (assert >=30), cells 124-142 (assert >=100).
-// Without the ring the old 200-count sim gave only 6-10 within 250m.
-for (const [id, mult, min250, minCells] of [
-  ['easy', 0.6, 12, 60],
-  ['normal', 1, 20, 80],
-  ['hard', 1.5, 30, 100],
+
+// The ring itself: every 45-degree sector of it has road (the lake
+// occupies the north-east, but the shore roads still cover it).
+if (hasRealSamplers) {
+  check('dist: the ring index has road in all 8 sectors (no direction is empty)',
+    ringIndex.nonEmpty.length === 8, ringIndex.nonEmpty.length);
+  check('dist: the ring index is built around the spawn point',
+    ringIndex.spawnX === spawn.x && ringIndex.spawnY === spawn.y &&
+    ringIndex.minR === POP.spawnMinPlayerDist && ringIndex.maxR === POP.nearSpawnRadius,
+    `${ringIndex.spawnX},${ringIndex.spawnY}`);
+}
+
+// Thresholds measured over 10 seeds/difficulty (min observed, with margin):
+// Normal within-250m 39-62 (assert >=35), quadrants NE 3-12 / NW 7-23 /
+// SE 10-19 / SW 8-19 (assert each >=3 — the north-east is the lake
+// side and genuinely has the least road, so its floor is 3; the old
+// code gave NE 0-2, which the >=3 assert catches), cells 99-114
+// (assert >=90). Easy within-250m 22-36, quadrants >=2, cells 73-87.
+// Hard within-250m 62-83, quadrants >=5, cells 118-145.
+// The OLD code gave Normal within-250m 28-42 (would still pass the
+// count) but NE quadrant 0-2 (fails the spread) — the spread assert
+// is what catches the old distribution.
+for (const [id, mult, min250, minQuad, minCells] of [
+  ['easy', 0.6, 20, 2, 70],
+  ['normal', 1, 35, 3, 90],
+  ['hard', 1.5, 50, 5, 110],
 ]) {
   const initial = zombieCountScaled(POP.initial, mult);
   for (let trial = 0; trial < 3; trial++) {
-    const placed = simulateSpawn(mult, 777 + trial * 13);
+    const { placed } = simulateSpawn(mult, 777 + trial * 13);
     const within = (r) => placed.filter((p) => Math.hypot(p.x - spawn.x, p.y - spawn.y) <= r).length;
     const cells = new Set(placed.map((p) => `${Math.floor(p.x / 100)},${Math.floor(p.y / 100)}`));
     const nearest = Math.min(...placed.map((p) => Math.hypot(p.x - spawn.x, p.y - spawn.y)));
+    const q = { NE: 0, NW: 0, SE: 0, SW: 0 };
+    for (const p of placed) {
+      const dx = p.x - spawn.x;
+      const dy = p.y - spawn.y;
+      if (Math.hypot(dx, dy) > 250) continue;
+      q[(dx >= 0 ? (dy >= 0 ? 'SE' : 'NE') : (dy >= 0 ? 'SW' : 'NW'))]++;
+    }
     check(`dist: ${id} trial ${trial} places exactly the initial count (${initial})`,
       placed.length === initial, placed.length);
     check(`dist: ${id} trial ${trial} spawn stays clear (0 within 60m, nearest ${nearest.toFixed(0)}m)`,
       within(60) === 0 && nearest >= 60, `within60=${within(60)} nearest=${nearest.toFixed(0)}`);
     check(`dist: ${id} trial ${trial} first minute is dense (>=${min250} within 250m)`,
       within(250) >= min250, within(250));
+    check(`dist: ${id} trial ${trial} spread in every direction (each quadrant >=${minQuad} within 250m)`,
+      q.NE >= minQuad && q.NW >= minQuad && q.SE >= minQuad && q.SW >= minQuad,
+      JSON.stringify(q));
     check(`dist: ${id} trial ${trial} spread across the map (>=${minCells} distinct 100m cells)`,
       cells.size >= minCells, cells.size);
   }
 }
 {
   // The ring itself: at Normal, >=40 zombies sit 60-300m from spawn
-  // (measured 56-62 over 4 seeds) — the first-minute density comes
+  // (measured 71-98 over 10 seeds) — the first-minute density comes
   // from the ring, not from a lucky density draw.
-  const placed = simulateSpawn(1, 999);
+  const { placed } = simulateSpawn(1, 999);
   const inRing = placed.filter((p) => {
     const d = Math.hypot(p.x - spawn.x, p.y - spawn.y);
     return d >= 60 && d <= 300;
   }).length;
   check('dist: the near-spawn ring holds >=40 zombies at Normal', inRing >= 40, inRing);
+}
+
+// --- 4b. visible density: walk the browser's real route ----------------------
+// The old check's disc count passed while the live game felt empty, so
+// this check also simulates what the player SEES: the cloud browser's
+// route (east to the lake road, north along it past 2 intersections,
+// south to the roundabout), walked at 4.2 m/s, zombies wandering at
+// 1.0 m/s (horde members following their migrating centres), viewport
+// = the iso diamond at zoom 0.75 on a 1920x1000 screen (the real
+// draw() cull box, minus its margin). Deterministic (mulberry32).
+// Old code measured: 10-20 distinct zombies ever in view, 1.08-2.10
+// visible per frame. Fixed code: 21-31 distinct, 3.75-5.64 per frame.
+const ROUTE = [
+  [spawn.x, spawn.y], [80, 25], [60, -10], [-20, -50], [-130, -84],
+  [-60, -30], [40, 40], [166, 124],
+];
+function resampleRoute(pts, step) {
+  const out = [pts[0]];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [ax, ay] = pts[i];
+    const [bx, by] = pts[i + 1];
+    const len = Math.hypot(bx - ax, by - ay);
+    const n = Math.max(1, Math.round(len / step));
+    for (let k = 1; k <= n; k++) out.push([ax + (bx - ax) * k / n, ay + (by - ay) * k / n]);
+  }
+  return out;
+}
+const HX = (1920 / 0.75) / (2 * 0.866 * 16); // (x-y) half-span, m
+const HY = (1000 / 0.75) / (2 * 0.5 * 16); // (x+y) half-span, m
+function inViewport(px, py, zx, zy) {
+  return Math.abs((zx - zy) - (px - py)) <= HX && Math.abs((zx + zy) - (px + py)) <= HY;
+}
+function walkMetric(placed, hordes, seed) {
+  const wrng = mulberry32(seed ^ 0x5eed);
+  const walkSpeed = SURVIVAL.walkSpeed; // 4.2 m/s
+  const walkPts = resampleRoute(ROUTE, walkSpeed * 2); // one sample per 2s of walking
+  const zs = placed.map((p) => ({ ...p, tx: p.x, ty: p.y, ret: 0 }));
+  const hs = hordes.map((h) => ({ ...h, tx: h.cx, ty: h.cy, ret: POP.migrateMin + wrng() * (POP.migrateMax - POP.migrateMin) }));
+  const seen = new Set();
+  let frames = 0;
+  let visibleSum = 0;
+  const dt = 0.25;
+  for (const [px, py] of walkPts) {
+    for (let s = 0; s < 2; s += dt) {
+      for (const h of hs) {
+        h.ret -= dt;
+        const d = Math.hypot(h.tx - h.cx, h.ty - h.cy);
+        if (h.ret <= 0 || d < 2) {
+          const a = wrng() * Math.PI * 2;
+          const r = wrng() * POP.migrateRange;
+          h.tx = h.cx + Math.cos(a) * r;
+          h.ty = h.cy + Math.sin(a) * r;
+          h.ret = POP.migrateMin + wrng() * (POP.migrateMax - POP.migrateMin);
+        }
+        const dd = Math.hypot(h.tx - h.cx, h.ty - h.cy);
+        if (dd > 0.01) {
+          const st = Math.min(POP.migrateSpeed * dt, dd);
+          h.cx += ((h.tx - h.cx) / dd) * st;
+          h.cy += ((h.ty - h.cy) / dd) * st;
+        }
+      }
+      for (const z of zs) {
+        z.ret -= dt;
+        if (z.ret <= 0) {
+          if (z.horde >= 0) {
+            const h = hs[z.horde];
+            const a = wrng() * Math.PI * 2;
+            const r = wrng() * POP.hordeRadius;
+            z.tx = h.cx + Math.cos(a) * r;
+            z.ty = h.cy + Math.sin(a) * r;
+          } else {
+            const a = wrng() * Math.PI * 2;
+            const r = 8 + wrng() * 20;
+            z.tx = z.x + Math.cos(a) * r;
+            z.ty = z.y + Math.sin(a) * r;
+          }
+          z.ret = 3 + wrng() * 4;
+        }
+        const dx = z.tx - z.x;
+        const dy = z.ty - z.y;
+        const d = Math.hypot(dx, dy);
+        if (d > 1) {
+          const st = Math.min(SURVIVAL.zombieWalkSpeed * dt, d);
+          z.x += (dx / d) * st;
+          z.y += (dy / d) * st;
+        }
+      }
+    }
+    let vis = 0;
+    zs.forEach((z, i) => {
+      if (inViewport(px, py, z.x, z.y)) {
+        seen.add(i);
+        vis++;
+      }
+    });
+    frames++;
+    visibleSum += vis;
+  }
+  return { distinct: seen.size, avg: visibleSum / frames };
+}
+// Thresholds: Normal distinct >=20 / avg >=3.5 (measured 21-31 /
+// 3.75-5.64); Easy distinct >=12 / avg >=2.2; Hard distinct >=28 /
+// avg >=5.0. The old code fails all of these (10-20 / 1.08-2.10).
+for (const [id, mult, minDistinct, minAvg] of [
+  ['easy', 0.6, 12, 2.2],
+  ['normal', 1, 20, 3.5],
+  ['hard', 1.5, 28, 5.0],
+]) {
+  const { placed, hordes } = simulateSpawn(mult, 777);
+  const wm = walkMetric(placed, hordes, 777);
+  check(`visible: ${id} walk meets >=${minDistinct} distinct zombies (browser saw 2-3 on old code)`,
+    wm.distinct >= minDistinct, wm.distinct);
+  check(`visible: ${id} walk averages >=${minAvg} zombies in view per frame (old code 1.1-2.1)`,
+    wm.avg >= minAvg, wm.avg.toFixed(2));
 }
 
 // --- 5. the scene actually uses the ring (source) ---------------------------
@@ -252,6 +461,15 @@ check('dist: spawnZombies uses the ring (nearSpawnFrac + roadPointNearSpawn)',
 check('dist: ring placements skip the density accept (the ring IS the boost)',
   mapSceneSrc.includes('if (!near) {'),
   'ring still density-gated');
+check('dist: the scene builds the road + ring indexes in create() (after spawnOnRoad)',
+  mapSceneSrc.includes('this.roadIndex = buildRoadIndex(this.map);') &&
+  mapSceneSrc.includes('this.ringIndex = buildRingIndex(this.map, this.player.x, this.player.y);') &&
+  mapSceneSrc.indexOf('this.spawnOnRoad();') < mapSceneSrc.indexOf('this.roadIndex = buildRoadIndex'),
+  'indexes not built in create()');
+check('dist: roadPoint samples by length (sampleRoadPoint) and the ring by sector (sampleRingPoint)',
+  mapSceneSrc.includes('sampleRoadPoint(rng, this.roadIndex)') &&
+  mapSceneSrc.includes('sampleRingPoint(rng, this.ringIndex)'),
+  'scene still uses the uniform-road pick');
 
 // --- 6. performance gates at the new count (source) -------------------------
 // 300-600 zombies is fine only because the expensive work is already
@@ -272,6 +490,27 @@ check('perf: the noise list is capped at 12 (per-zombie noise loop is bounded)',
   mapSceneSrc.includes('if (this.noises.length > 12) this.noises.shift();') &&
   mapSceneSrc.includes('for (const n of this.noises)'),
   'noise cap missing');
+
+// --- 7. the CHẠY (run) toggle really works (source) --------------------------
+// The browser pressed CHẠY once and saw no obvious speed change. The
+// code is correct: the button flips a toggle on the SAME VirtualInput
+// instance the scene reads, and running is 6.5 m/s vs 4.2 walking.
+// Running only applies WHILE moving (player.moving), so pressing CHẠY
+// while standing still shows nothing until the joystick is pushed —
+// that, plus 4.2 -> 6.5 being hard to judge by eye with no reference,
+// is why the browser could not tell. No game-code change.
+check('run: the touch overlay shares the scene VirtualInput instance',
+  mapSceneSrc.includes('vinput: this.vinput,') &&
+  mapSceneSrc.includes('private vinput = new VirtualInput();'),
+  'overlay has its own input instance');
+check('run: pressing CHẠY flips runToggle on that instance',
+  touchSrc.includes("this.p.vinput.runToggle = !this.p.vinput.runToggle;"),
+  'CHẠY does not flip runToggle');
+check('run: running requires moving + (SHIFT or runToggle), and is faster than walking',
+  mapSceneSrc.includes("(this.keyDown('SHIFT') || this.vinput.runToggle)") &&
+  mapSceneSrc.includes('this.player.moving &&') &&
+  SURVIVAL.runSpeed > SURVIVAL.walkSpeed,
+  `run ${SURVIVAL.runSpeed} vs walk ${SURVIVAL.walkSpeed}`);
 
 console.log(fail ? `\n${fail}/${total} ZOMBIE DENSITY CHECKS FAILED` : `\nALL ZOMBIE DENSITY CHECKS PASSED (${total} asserts)`);
 process.exit(fail ? 1 : 0);

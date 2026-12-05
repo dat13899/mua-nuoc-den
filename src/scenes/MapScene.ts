@@ -104,6 +104,10 @@ import {
   densityAt,
   driftTowards,
   buildDensityGrid,
+  buildRoadIndex,
+  buildRingIndex,
+  sampleRoadPoint,
+  sampleRingPoint,
   DENSITY_CELL,
   inSightCone,
   insideAnyWater,
@@ -123,6 +127,8 @@ import {
   ZOMBIE_TYPES,
   type HordeCandidate,
   type NoiseKind,
+  type RingIndex,
+  type RoadIndex,
   type ZombieType,
 } from '../zombies';
 // GĐ9: vehicles — cars, driving, fuel, hotwiring, mechanics, trunks
@@ -581,6 +587,12 @@ export class MapScene extends Phaser.Scene {
   private noises: NoiseEvent[] = [];
   private density = new Map<string, number>();
   private hordeCandidates: HordeCandidate[] = [];
+  // zombie-density2: length-weighted road index (pure function of the
+  // map) + sector-balanced near-spawn ring index (needs the spawn
+  // point); both built in create() after spawnOnRoad(), used by
+  // roadPoint / roadPointNearSpawn.
+  private roadIndex: RoadIndex | null = null;
+  private ringIndex: RingIndex | null = null;
   private respawnT = 0; // s until the next respawn check
   /** Effective population cap for this run: POP.cap scaled by the
    * difficulty preset (Easy 240 / Normal 400 / Hard 600). The HUD,
@@ -988,6 +1000,12 @@ export class MapScene extends Phaser.Scene {
     // horde placement and migration targets
     this.density = buildDensityGrid(this.map);
     this.hordeCandidates = hordeCenterCandidates(this.map);
+    // zombie-density2: road samplers — the length-weighted road index
+    // (map-only) and the sector-balanced ring index (needs the spawn
+    // point, already set by spawnOnRoad() above). Built before
+    // spawnZombies() so the first spawns use them.
+    this.roadIndex = buildRoadIndex(this.map);
+    this.ringIndex = buildRingIndex(this.map, this.player.x, this.player.y);
     this.spawnZombies();
     this.spawnPickups();
     // GĐ9: parked cars along the roadsides (seeded per run, so the
@@ -1440,18 +1458,33 @@ export class MapScene extends Phaser.Scene {
     return null;
   }
 
-  /** A road point (GĐ1 style), or null after `tries`. */
+  /**
+   * A road point (GĐ1 style), or null after `tries`.
+   * zombie-density2: length-weighted (sampleRoadPoint) — uniform per
+   * metre of road, so a 400m main road gets its fair share instead
+   * of weighing the same as a 20m alley (the old uniform-road pick
+   * starved the long roads the player actually walks). The rejections
+   * are unchanged: >=60m from the player, not blocked, not inside a
+   * building. (The road index is built in create(); the fallback to
+   * the old uniform pick only exists if it somehow is not.)
+   */
   private roadPoint(rng: () => number, tries = 40): { x: number; y: number } | null {
     for (let i = 0; i < tries; i++) {
-      const r = this.map.roads[Math.floor(rng() * this.map.roads.length)];
-      const seg = Math.floor(rng() * (r.pts.length - 1));
-      const t = rng();
-      const x = r.pts[seg][0] + (r.pts[seg + 1][0] - r.pts[seg][0]) * t;
-      const y = r.pts[seg][1] + (r.pts[seg + 1][1] - r.pts[seg][1]) * t;
-      if (Math.hypot(x - this.player.x, y - this.player.y) < POP.spawnMinPlayerDist) continue;
-      if (this.isBlocked(x, y)) continue;
-      if (this.insideBuilding(x, y) >= 0) continue;
-      return { x, y };
+      const p = this.roadIndex
+        ? sampleRoadPoint(rng, this.roadIndex)
+        : (() => {
+            const r = this.map.roads[Math.floor(rng() * this.map.roads.length)];
+            const seg = Math.floor(rng() * (r.pts.length - 1));
+            const t = rng();
+            return {
+              x: r.pts[seg][0] + (r.pts[seg + 1][0] - r.pts[seg][0]) * t,
+              y: r.pts[seg][1] + (r.pts[seg + 1][1] - r.pts[seg][1]) * t,
+            };
+          })();
+      if (Math.hypot(p.x - this.player.x, p.y - this.player.y) < POP.spawnMinPlayerDist) continue;
+      if (this.isBlocked(p.x, p.y)) continue;
+      if (this.insideBuilding(p.x, p.y) >= 0) continue;
+      return p;
     }
     return null;
   }
@@ -1460,16 +1493,26 @@ export class MapScene extends Phaser.Scene {
    * A road point in the first-minute ring around spawn (60-300m out),
    * or null after `tries`. The player is at spawn while spawnZombies
    * runs, so roadPoint's >=60m rule is the clear radius and the
-   * <=300m check below is the ring's outer edge. Rejection sampling
-   * on roadPoint (the ring holds ~15% of the map's roads, so 40
-   * tries almost always find one); null just means this draw falls
-   * back to a far point in the caller.
+   * <=300m check below is the ring's outer edge.
+   * zombie-density2: sector-balanced (sampleRingPoint) instead of
+   * rejection-sampling the whole map — the old version drew from
+   * whole-map roads, so the ring's zombies landed 78% south/west
+   * (where the ring's road mass is) and ~0-2 in the north-east
+   * quadrant, the lake side the player walks first. The ring index
+   * picks a random 45-degree sector first, so every direction around
+   * spawn gets zombies. Null just means this draw falls back to a
+   * far point in the caller.
    */
-  private roadPointNearSpawn(rng: () => number, tries = 40): { x: number; y: number } | null {
+  private roadPointNearSpawn(rng: () => number, tries = 10): { x: number; y: number } | null {
+    if (!this.ringIndex) return null;
     for (let i = 0; i < tries; i++) {
-      const p = this.roadPoint(rng);
-      if (!p) continue;
-      if (Math.hypot(p.x - this.player.x, p.y - this.player.y) <= POP.nearSpawnRadius) return p;
+      const p = sampleRingPoint(rng, this.ringIndex);
+      if (!p) return null;
+      if (Math.hypot(p.x - this.player.x, p.y - this.player.y) < POP.spawnMinPlayerDist) continue;
+      if (Math.hypot(p.x - this.player.x, p.y - this.player.y) > POP.nearSpawnRadius) continue;
+      if (this.isBlocked(p.x, p.y)) continue;
+      if (this.insideBuilding(p.x, p.y) >= 0) continue;
+      return p;
     }
     return null;
   }
@@ -1505,10 +1548,10 @@ export class MapScene extends Phaser.Scene {
     // Busy areas accept readily; quiet streets still get some zombies
     // (accept floor 0.15) so no area is ever completely empty.
     // GĐ10: difficulty — the initial population scales with the preset.
-    // zombie-density: a quarter of the scattered zombies land in the
-    // first-minute ring (60-300m from spawn, roadPointNearSpawn) and
-    // skip the density accept — the ring IS the density boost, so the
-    // player meets zombies almost immediately even though the lake
+    // zombie-density: POP.nearSpawnFrac of the scattered zombies land
+    // in the first-minute ring (60-300m from spawn, roadPointNearSpawn)
+    // and skip the density accept — the ring IS the density boost, so
+    // the player meets zombies almost immediately even though the lake
     // shore right at spawn is a low-density cell. The rest spread
     // across the whole map by density as before.
     const initial = zombieCountScaled(POP.initial, this.difficulty.zombieCountMult);

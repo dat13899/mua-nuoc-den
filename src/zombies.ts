@@ -305,8 +305,15 @@ export const POP = {
   /** fraction of scattered spawns placed on roads 60-300m from spawn
    * (the first-minute ring): the player meets zombies almost
    * immediately, but spawn itself stays clear (roadPoint already
-   * rejects <60m). The rest spread across the whole map by density. */
-  nearSpawnFrac: 0.25,
+   * rejects <60m). The rest spread across the whole map by density.
+   * zombie-density2: was 0.25 — measured on the live map, 0.25 put
+   * only ~1.5 zombies in the player's viewport per frame (the check
+   * counted zombies in a 250m disc, but the player only ever sees a
+   * ~15,000 m^2 viewport diamond, so the streets felt empty even
+   * though the disc count was right). 0.35 lifts the visible count
+   * to ~4-5 per frame while keeping the map-wide spread; the total
+   * stays POP.initial (200 Normal), so the far map is thinner. */
+  nearSpawnFrac: 0.35,
   /** outer radius of the near-spawn ring (m) */
   nearSpawnRadius: 300,
   /** horde centres on the map */
@@ -567,6 +574,151 @@ export function densityAt(grid: Map<string, number>, cellSize: number, x: number
  * busy areas spawn readily, quiet streets still get some zombies. */
 export function spawnAcceptProb(density: number): number {
   return Math.max(0.15, Math.min(1, density / 6));
+}
+
+// --- road sampling: length-weighted + sector-balanced ring ------------------
+// zombie-density2: the old roadPoint picked a road UNIFORMLY, then a
+// segment, then t — so a 20m alley weighed the same as a 400m main
+// road. Zombies piled into the dense alley grid and the long roads
+// the player actually walks held ~0.1 zombies each; and
+// roadPointNearSpawn rejection-sampled the whole map, so the ring's
+// zombies landed 78% south/west (where the ring's road mass is) and
+// ~0-2 in the north-east quadrant, the lake side the player walks
+// first. Both defects were invisible to the old check, which counted
+// zombies in a 250m disc instead of what the player can see.
+// The fix: sample road points by LENGTH (uniform per metre of road)
+// and sample the near-spawn ring sector-balanced (8 sectors of 45
+// degrees, uniform over the sectors that have road), so every
+// direction around spawn — including the lake shore — gets zombies.
+
+/** One road segment, with its endpoints and length. */
+export interface RoadSegment {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  len: number;
+}
+
+/** Length-weighted index over every road segment of the map. */
+export interface RoadIndex {
+  segs: RoadSegment[];
+  /** cum[i] = total length of segs[0..i-1]; cum.length = segs.length + 1 */
+  cum: number[];
+  total: number;
+}
+
+/** Build the length-weighted road index (pure function of the map). */
+export function buildRoadIndex(map: GameMap): RoadIndex {
+  const segs: RoadSegment[] = [];
+  const cum: number[] = [0];
+  for (const r of map.roads) {
+    for (let s = 0; s < r.pts.length - 1; s++) {
+      const [x1, y1] = r.pts[s];
+      const [x2, y2] = r.pts[s + 1];
+      const len = Math.hypot(x2 - x1, y2 - y1);
+      if (len <= 0) continue;
+      segs.push({ x1, y1, x2, y2, len });
+      cum.push(cum[cum.length - 1] + len);
+    }
+  }
+  return { segs, cum, total: cum[cum.length - 1] };
+}
+
+/** Length-weighted segment pick: binary search on the cumulative lengths. */
+function pickLengthWeighted(rng: () => number, segs: RoadSegment[], cum: number[], total: number): RoadSegment {
+  const u = rng() * total;
+  let lo = 0;
+  let hi = segs.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (cum[mid + 1] < u) lo = mid + 1;
+    else hi = mid;
+  }
+  return segs[lo];
+}
+
+/** A uniform point per metre of road (length-weighted), anywhere on the map. */
+export function sampleRoadPoint(rng: () => number, index: RoadIndex): { x: number; y: number } {
+  const s = pickLengthWeighted(rng, index.segs, index.cum, index.total);
+  const t = rng();
+  return { x: s.x1 + (s.x2 - s.x1) * t, y: s.y1 + (s.y2 - s.y1) * t };
+}
+
+/** Which 45-degree sector (0-7) a bearing from spawn falls in. */
+export function ringSector(dx: number, dy: number): number {
+  const a = Math.atan2(dy, dx); // -PI..PI
+  return Math.floor(((a + Math.PI) / (Math.PI / 4)) % 8);
+}
+
+/** Ring segments grouped by sector, each sector length-weighted. */
+export interface RingIndex {
+  sectors: { segs: RoadSegment[]; cum: number[]; total: number }[];
+  /** sector indices that actually have road in the ring */
+  nonEmpty: number[];
+  spawnX: number;
+  spawnY: number;
+  minR: number;
+  maxR: number;
+}
+
+/**
+ * Build the near-spawn ring index: road segments whose MIDPOINT is
+ * minR-maxR from spawn, grouped into 8 sectors by bearing. A segment
+ * is assigned by its midpoint; the sampled point is verified against
+ * the ring by the caller (a long segment can straddle the edge).
+ */
+export function buildRingIndex(
+  map: GameMap,
+  spawnX: number,
+  spawnY: number,
+  minR: number = POP.spawnMinPlayerDist,
+  maxR: number = POP.nearSpawnRadius,
+): RingIndex {
+  const sectors = Array.from({ length: 8 }, () => ({ segs: [] as RoadSegment[], cum: [0], total: 0 }));
+  for (const r of map.roads) {
+    for (let s = 0; s < r.pts.length - 1; s++) {
+      const [x1, y1] = r.pts[s];
+      const [x2, y2] = r.pts[s + 1];
+      const mx = (x1 + x2) / 2 - spawnX;
+      const my = (y1 + y2) / 2 - spawnY;
+      const d = Math.hypot(mx, my);
+      if (d < minR || d > maxR) continue;
+      const len = Math.hypot(x2 - x1, y2 - y1);
+      if (len <= 0) continue;
+      const sec = sectors[ringSector(mx, my)];
+      sec.segs.push({ x1, y1, x2, y2, len });
+      sec.cum.push(sec.cum[sec.cum.length - 1] + len);
+      sec.total += len;
+    }
+  }
+  const nonEmpty = sectors.map((s, i) => (s.total > 0 ? i : -1)).filter((i) => i >= 0);
+  return { sectors, nonEmpty, spawnX, spawnY, minR, maxR };
+}
+
+/**
+ * A road point in the first-minute ring, sector-balanced: pick a
+ * random sector that has road, then a length-weighted point inside
+ * it. Returns null when the ring has no road at all (or after the
+ * retries — a long segment straddling the ring edge can put the
+ * sampled point outside minR-maxR). The caller still verifies the
+ * point (blocked / inside a building) like any road point.
+ */
+export function sampleRingPoint(rng: () => number, ring: RingIndex): { x: number; y: number } | null {
+  if (ring.nonEmpty.length === 0) return null;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const si = ring.nonEmpty[Math.floor(rng() * ring.nonEmpty.length)];
+    const sec = ring.sectors[si];
+    for (let t = 0; t < 8; t++) {
+      const s = pickLengthWeighted(rng, sec.segs, sec.cum, sec.total);
+      const u = rng();
+      const x = s.x1 + (s.x2 - s.x1) * u;
+      const y = s.y1 + (s.y2 - s.y1) * u;
+      const d = Math.hypot(x - ring.spawnX, y - ring.spawnY);
+      if (d >= ring.minR && d <= ring.maxR) return { x, y };
+    }
+  }
+  return null;
 }
 
 // --- horde migration -----------------------------------------------------------
