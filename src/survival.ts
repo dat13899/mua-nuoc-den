@@ -58,6 +58,7 @@ export const SURVIVAL = {
   // --- pickups ---
   foodCount: 12,
   waterCount: 12,
+  stickCount: 6, // GĐ4: branches on the ground (crafting material)
   pickupRadius: 1.5, // m: walk-over radius
 } as const;
 

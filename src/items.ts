@@ -47,6 +47,10 @@ export interface ItemDef {
   heal?: number;
   /** backpack: extra kg when worn */
   capacity?: number;
+  /** torch: condition lost per game-minute while equipped (burns out) */
+  burnPerMin?: number;
+  /** torch: how much night darkness it cuts while equipped (0..0.55) */
+  light?: number;
 }
 
 // --- item catalogue (weights / values are Zomboid-plausible) --------------
@@ -69,6 +73,20 @@ export const ITEM_DEFS: Record<string, ItemDef> = {
   backpack_school: { id: 'backpack_school', name: 'Ba lô học sinh', kind: 'backpack', weight: 0.5, capacity: 14 },
   backpack_hiking: { id: 'backpack_hiking', name: 'Ba lô leo núi', kind: 'backpack', weight: 1.0, capacity: 20 },
   duffel: { id: 'duffel', name: 'Túi du lịch', kind: 'backpack', weight: 1.2, capacity: 25 },
+  // --- GĐ4: carpentry + crafting ---
+  // Zomboid-plausible: a fire axe hits hard but swings slow and is very
+  // durable; a wooden spear has reach but snaps easily; a torch is a
+  // weak club that burns out (360 game-minutes = 6 game-hours) and cuts
+  // the night darkness while held.
+  saw: { id: 'saw', name: 'Cưa', kind: 'tool', weight: 0.7 },
+  nails: { id: 'nails', name: 'Đinh', kind: 'misc', weight: 0.1 },
+  plank: { id: 'plank', name: 'Ván gỗ', kind: 'misc', weight: 1.0 },
+  stick: { id: 'stick', name: 'Cành cây', kind: 'weapon', weight: 0.4, damage: 8, range: 1.4, cooldown: 0.5, durability: 10, knockback: 0.6 },
+  sheet: { id: 'sheet', name: 'Ga trải giường', kind: 'misc', weight: 0.5 },
+  lighter: { id: 'lighter', name: 'Bật lửa', kind: 'tool', weight: 0.1 },
+  axe: { id: 'axe', name: 'Rìu', kind: 'weapon', weight: 1.5, damage: 28, range: 1.7, cooldown: 0.9, durability: 80, knockback: 1.8 },
+  spear: { id: 'spear', name: 'Giáo gỗ', kind: 'weapon', weight: 1.0, damage: 18, range: 2.2, cooldown: 0.8, durability: 20, knockback: 1.0 },
+  torch: { id: 'torch', name: 'Đuốc', kind: 'weapon', weight: 0.5, damage: 6, range: 1.4, cooldown: 0.5, durability: 100, knockback: 0.5, burnPerMin: 100 / 360, light: 0.25 },
 };
 
 export interface ItemInstance {
@@ -239,6 +257,8 @@ export const LOOT_TABLES: Record<ContainerType, LootTable> = {
       { id: 'water', w: 2, min: 1, max: 1 },
       { id: 'knife', w: 2, min: 1, max: 1 },
       { id: 'bread', w: 2, min: 1, max: 1 },
+      { id: 'lighter', w: 1, min: 1, max: 1 },
+      { id: 'nails', w: 1, min: 2, max: 4 },
     ],
   },
   wardrobe: {
@@ -248,6 +268,7 @@ export const LOOT_TABLES: Record<ContainerType, LootTable> = {
     entries: [
       { id: 'cloth', w: 5, min: 1, max: 3 },
       { id: 'tshirt', w: 3, min: 1, max: 1 },
+      { id: 'sheet', w: 3, min: 1, max: 2 },
       { id: 'backpack_school', w: 1, min: 1, max: 1 },
       { id: 'backpack_hiking', w: 0.4, min: 1, max: 1 },
       { id: 'duffel', w: 0.2, min: 1, max: 1 },
@@ -264,6 +285,12 @@ export const LOOT_TABLES: Record<ContainerType, LootTable> = {
       { id: 'bandage', w: 2, min: 1, max: 2 },
       { id: 'alcohol', w: 2, min: 1, max: 1 },
       { id: 'chips', w: 2, min: 1, max: 1 },
+      { id: 'saw', w: 1, min: 1, max: 1 },
+      { id: 'nails', w: 3, min: 2, max: 6 },
+      { id: 'plank', w: 1, min: 1, max: 2 },
+      { id: 'stick', w: 2, min: 1, max: 2 },
+      { id: 'lighter', w: 1, min: 1, max: 1 },
+      { id: 'axe', w: 0.5, min: 1, max: 1 },
     ],
   },
   counter: {
@@ -276,6 +303,9 @@ export const LOOT_TABLES: Record<ContainerType, LootTable> = {
       { id: 'canned_food', w: 2, min: 1, max: 1 },
       { id: 'screwdriver', w: 1, min: 1, max: 1 },
       { id: 'bandage', w: 1, min: 1, max: 1 },
+      { id: 'stick', w: 1, min: 1, max: 1 },
+      { id: 'lighter', w: 1, min: 1, max: 1 },
+      { id: 'nails', w: 1, min: 2, max: 4 },
     ],
   },
   desk: {
@@ -288,6 +318,12 @@ export const LOOT_TABLES: Record<ContainerType, LootTable> = {
       { id: 'bandage', w: 1, min: 1, max: 1 },
       { id: 'chips', w: 2, min: 1, max: 1 },
       { id: 'water', w: 1, min: 1, max: 1 },
+      { id: 'saw', w: 1, min: 1, max: 1 },
+      { id: 'nails', w: 2, min: 2, max: 4 },
+      { id: 'stick', w: 2, min: 1, max: 1 },
+      { id: 'lighter', w: 1, min: 1, max: 1 },
+      { id: 'axe', w: 0.3, min: 1, max: 1 },
+      { id: 'plank', w: 0.5, min: 1, max: 1 },
     ],
   },
 };

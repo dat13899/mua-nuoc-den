@@ -1,0 +1,361 @@
+// GĐ4 — Crafting, carpentry, barricades, building, sleep.
+// Pure TypeScript (no Phaser) so it can be unit-checked from node.
+//
+// Zomboid rules followed here:
+// - Crafting takes real seconds (the game does NOT pause — you stand
+//   still and are vulnerable; moving or being hit interrupts it).
+// - Sheet -> 4 ripped sheets -> bandage (Zomboid: 1 sheet rips into 4
+//   ripped sheets; 1 ripped sheet makes 1 bandage). A t-shirt rips into
+//   2. A wooden spear is a branch sharpened with a kitchen knife (the
+//   knife is a TOOL — it is kept, not consumed). A torch is a branch +
+//   ripped sheet, lit with a lighter (lighter is a tool, kept).
+// - Carpentry: dismantling furniture needs a HAMMER in the inventory
+//   (Zomboid: most furniture needs a hammer to dismantle); an AXE in
+//   the inventory speeds it up. Fridges cannot be dismantled (too heavy
+//   an appliance — Zomboid lets you move them, not break them down).
+//   A container must be emptied before it can be dismantled.
+// - Barricade: 1 plank + 2 nails per plank, hammer required, max 4
+//   planks per door (Zomboid). A barricaded door cannot be opened until
+//   the planks are removed (hammer required, nails are lost — Zomboid
+//   returns the planks, not the nails).
+// - Doors have HP (100): zombies that can smell/see the player through
+//   a closed door bang on it; planks absorb the damage first (30 HP
+//   each), then the door itself. A broken door stays open for good.
+// - Building: a wooden wall is 3 planks + 2 nails, a floor 1 plank +
+//   1 nail, a crate 4 planks + 4 nails; walls and crates need a SAW as
+//   well as a hammer (planks must be cut to size). Everything is placed
+//   on a 1m grid tile in front of the player.
+// - Sleep: you can only fall asleep when tired (fatigue <= 50, i.e.
+//   ~8 game-hours awake). Sleeping restores fatigue fast and runs the
+//   clock 10x faster (Zomboid fast-forwards sleep); you wake at 07:00
+//   (or after a 4-hour nap in the daytime), when fully rested, when
+//   attacked, or when a barricade is smashed nearby.
+
+import { Inventory, itemDef, makeItem, type ItemInstance } from './items';
+import type { Furniture } from './interior';
+
+export type BuildKind = 'wall' | 'floor' | 'crate';
+
+export interface Ingredient {
+  id: string;
+  count: number;
+  /** false = a tool: must be present, but is NOT consumed */
+  consumed: boolean;
+}
+
+export interface Recipe {
+  id: string;
+  name: string;
+  /** real seconds the craft/build takes (game does not pause) */
+  timeSec: number;
+  ingredients: Ingredient[];
+  /** crafted item (absent for build recipes — the result is a placed object) */
+  result?: { id: string; count: number };
+  buildKind?: BuildKind;
+}
+
+export const RECIPES: Recipe[] = [
+  {
+    id: 'rip_sheet',
+    name: 'Xé ga trải giường',
+    timeSec: 3,
+    ingredients: [{ id: 'sheet', count: 1, consumed: true }],
+    result: { id: 'cloth', count: 4 },
+  },
+  {
+    id: 'rip_tshirt',
+    name: 'Xé áo thun',
+    timeSec: 3,
+    ingredients: [{ id: 'tshirt', count: 1, consumed: true }],
+    result: { id: 'cloth', count: 2 },
+  },
+  {
+    id: 'bandage',
+    name: 'Băng gạc',
+    timeSec: 4,
+    ingredients: [{ id: 'cloth', count: 1, consumed: true }],
+    result: { id: 'bandage', count: 1 },
+  },
+  {
+    id: 'spear',
+    name: 'Giáo gỗ',
+    timeSec: 8,
+    ingredients: [
+      { id: 'stick', count: 1, consumed: true },
+      { id: 'knife', count: 1, consumed: false },
+    ],
+    result: { id: 'spear', count: 1 },
+  },
+  {
+    id: 'torch',
+    name: 'Đuốc',
+    timeSec: 6,
+    ingredients: [
+      { id: 'stick', count: 1, consumed: true },
+      { id: 'cloth', count: 1, consumed: true },
+      { id: 'lighter', count: 1, consumed: false },
+    ],
+    result: { id: 'torch', count: 1 },
+  },
+  {
+    id: 'build_wall',
+    name: 'Tường gỗ',
+    timeSec: 3,
+    ingredients: [
+      { id: 'plank', count: 3, consumed: true },
+      { id: 'nails', count: 2, consumed: true },
+      { id: 'hammer', count: 1, consumed: false },
+      { id: 'saw', count: 1, consumed: false },
+    ],
+    buildKind: 'wall',
+  },
+  {
+    id: 'build_floor',
+    name: 'Sàn gỗ',
+    timeSec: 3,
+    ingredients: [
+      { id: 'plank', count: 1, consumed: true },
+      { id: 'nails', count: 1, consumed: true },
+      { id: 'hammer', count: 1, consumed: false },
+    ],
+    buildKind: 'floor',
+  },
+  {
+    id: 'build_crate',
+    name: 'Thùng gỗ (chứa đồ)',
+    timeSec: 3,
+    ingredients: [
+      { id: 'plank', count: 4, consumed: true },
+      { id: 'nails', count: 4, consumed: true },
+      { id: 'hammer', count: 1, consumed: false },
+      { id: 'saw', count: 1, consumed: false },
+    ],
+    buildKind: 'crate',
+  },
+];
+
+export function recipeById(id: string): Recipe | undefined {
+  return RECIPES.find((r) => r.id === id);
+}
+
+/** How many instances of a given item definition the inventory holds. */
+export function countOfDef(inv: Inventory, defId: string): number {
+  let n = 0;
+  for (const it of inv.items) if (it.defId === defId) n++;
+  return n;
+}
+
+export function hasTool(inv: Inventory, defId: string): boolean {
+  return countOfDef(inv, defId) > 0;
+}
+
+/** Remove `count` instances of `defId` from the inventory (assumes they exist). */
+export function removeDefs(inv: Inventory, defId: string, count: number): void {
+  let left = count;
+  for (let i = inv.items.length - 1; i >= 0 && left > 0; i--) {
+    if (inv.items[i].defId === defId) {
+      inv.removeAt(i);
+      left--;
+    }
+  }
+}
+
+/**
+ * Can this recipe be made right now? `missing` lists what is short, in
+ * human-readable form ("Ván gỗ 1/3", "Búa (cần có)").
+ */
+export function canCraft(recipe: Recipe, inv: Inventory): { ok: boolean; missing: string[] } {
+  const missing: string[] = [];
+  for (const ing of recipe.ingredients) {
+    const have = countOfDef(inv, ing.id);
+    const def = itemDef({ defId: ing.id, condition: 100 });
+    if (ing.consumed) {
+      if (have < ing.count) missing.push(`${def.name} ${have}/${ing.count}`);
+    } else if (have < 1) {
+      missing.push(`${def.name} (cần có)`);
+    }
+  }
+  return { ok: missing.length === 0, missing };
+}
+
+/** Remove the consumed ingredients (tools stay). Call only after canCraft. */
+export function consumeIngredients(recipe: Recipe, inv: Inventory): void {
+  for (const ing of recipe.ingredients) {
+    if (ing.consumed) removeDefs(inv, ing.id, ing.count);
+  }
+}
+
+/**
+ * Add the recipe's result items to the inventory. Returns the items that
+ * did NOT fit (the caller drops them on the ground).
+ */
+export function grantResult(recipe: Recipe, inv: Inventory): ItemInstance[] {
+  const leftovers: ItemInstance[] = [];
+  if (!recipe.result) return leftovers;
+  for (let i = 0; i < recipe.result.count; i++) {
+    const inst = makeItem(recipe.result.id);
+    if (!inv.add(inst)) leftovers.push(inst);
+  }
+  return leftovers;
+}
+
+// --- dismantling -------------------------------------------------------------
+export const DISMANTLE_TIME_SEC = 10; // s (hammer)
+export const DISMANTLE_TIME_AXE_SEC = 6; // s (axe in the inventory speeds it up)
+
+export const FURNITURE_NAME: Record<Furniture['kind'], string> = {
+  bed: 'Giường',
+  table: 'Bàn',
+  fridge: 'Tủ lạnh',
+  cupboard: 'Tủ bếp',
+  wardrobe: 'Tủ quần áo',
+  shelf: 'Kệ',
+  counter: 'Quầy',
+  desk: 'Bàn làm việc',
+};
+
+/** Planks a piece of furniture breaks down into (null = cannot dismantle). */
+export const DISMANTLE_PLANKS: Record<Furniture['kind'], number | null> = {
+  bed: 3,
+  table: 2,
+  fridge: null, // too heavy an appliance to break down
+  cupboard: 2,
+  wardrobe: 3,
+  shelf: 2,
+  counter: 2,
+  desk: 2,
+};
+
+/** Dismantle yield: planks (fixed per kind) + 1 nail half the time. */
+export function dismantleYield(
+  kind: Furniture['kind'],
+  rng: () => number,
+): { planks: number; nails: number } | null {
+  const planks = DISMANTLE_PLANKS[kind];
+  if (planks === null) return null;
+  return { planks, nails: rng() < 0.5 ? 1 : 0 };
+}
+
+// --- barricades / doors --------------------------------------------------------
+export const BARRICADE = {
+  maxPlanks: 4, // per door (Zomboid)
+  nailsPerPlank: 2,
+  plankHp: 30, // one plank takes 3 shambler bites (10 dmg) to break
+  doorHp: 100, // an unbarricaded door takes 10 shambler bites to break
+  addTimeSec: 3, // hammering one plank on
+  removeTimeSec: 2, // prying one plank off
+} as const;
+
+export interface BarricadeState {
+  planks: number;
+  plankHp: number; // HP of the current (outermost) plank
+  doorHp: number;
+}
+
+export function freshBarricade(): BarricadeState {
+  return { planks: 0, plankHp: BARRICADE.plankHp, doorHp: BARRICADE.doorHp };
+}
+
+/** Add one plank (fails when the door is already at the max). */
+export function addPlank(s: BarricadeState): boolean {
+  if (s.planks >= BARRICADE.maxPlanks) return false;
+  s.planks++;
+  s.plankHp = BARRICADE.plankHp;
+  return true;
+}
+
+/** Remove one plank (fails when there is none). Nails are lost. */
+export function removePlank(s: BarricadeState): boolean {
+  if (s.planks <= 0) return false;
+  s.planks--;
+  if (s.planks > 0) s.plankHp = BARRICADE.plankHp;
+  return true;
+}
+
+/**
+ * A zombie bangs on the door: planks absorb damage first, then the door.
+ * Returns what broke (a plank, the door, or nothing yet).
+ */
+export function applyDoorDamage(
+  s: BarricadeState,
+  dmg: number,
+): { plankBroken: boolean; doorBroken: boolean } {
+  if (s.doorHp <= 0) return { plankBroken: false, doorBroken: true }; // already broken — no-op
+  if (s.planks > 0) {
+    s.plankHp -= dmg;
+    if (s.plankHp <= 0) {
+      s.planks--;
+      // the hit is consumed by the plank: no overflow onto the next
+      // plank or the door (each hit damages one plank at most)
+      s.plankHp = s.planks > 0 ? BARRICADE.plankHp : 0;
+      return { plankBroken: true, doorBroken: false };
+    }
+    return { plankBroken: false, doorBroken: false };
+  }
+  s.doorHp = Math.max(0, s.doorHp - dmg);
+  return { plankBroken: false, doorBroken: s.doorHp <= 0 };
+}
+
+// --- building ------------------------------------------------------------------
+export const BUILD_TIME_SEC = 3; // s to raise one wall / floor / crate
+
+/** A built object occupies a 1m x 1m tile (Zomboid walls are tile-based). */
+export const BUILT_TILE = 1.0; // m
+
+export interface BuildWorld {
+  isWater(x: number, y: number): boolean;
+  isInsideBuilding(x: number, y: number): boolean;
+  /** another built object within `r` metres? */
+  builtNear(x: number, y: number, r: number): boolean;
+  /** the player or a zombie within `r` metres? */
+  actorNear(x: number, y: number, r: number): boolean;
+  inBounds(x: number, y: number): boolean;
+}
+
+/** Is this tile a legal place to build? Pure, so the check script can test it. */
+export function canBuildAt(
+  x: number,
+  y: number,
+  world: BuildWorld,
+): { ok: boolean; reason: string } {
+  if (!world.inBounds(x, y)) return { ok: false, reason: 'Ngoài bản đồ' };
+  if (world.isWater(x, y)) return { ok: false, reason: 'Không xây được trên mặt nước' };
+  if (world.isInsideBuilding(x, y)) return { ok: false, reason: 'Không xây được trong nhà' };
+  if (world.builtNear(x, y, 0.9)) return { ok: false, reason: 'Chỗ này đã có đồ xây rồi' };
+  if (world.actorNear(x, y, 0.8)) return { ok: false, reason: 'Có người / zombie đứng ở đó' };
+  return { ok: true, reason: '' };
+}
+
+// --- sleep ---------------------------------------------------------------------
+export const SLEEP = {
+  /** fatigue must be at or below this to fall asleep (~8 game-hours awake) */
+  tiredThreshold: 50,
+  /** fatigue restored per game-minute while asleep (100 in ~400 min) */
+  restorePerMin: 0.25,
+  /** the clock runs this many times faster while asleep (Zomboid fast-forward) */
+  timeMult: 10,
+  /** wake-up hour when sleeping at night */
+  wakeHour: 7,
+  /** daytime nap length (game-hours) */
+  napHours: 4,
+} as const;
+
+export function canSleep(fatigue: number): boolean {
+  return fatigue <= SLEEP.tiredThreshold;
+}
+
+/**
+ * Absolute in-game minutes to wake at: 07:00 if it is evening/night,
+ * otherwise 4 game-hours from now (a daytime nap).
+ */
+export function sleepWakeAt(clockMin: number): number {
+  const day = Math.floor(clockMin / 1440);
+  const inDay = clockMin % 1440;
+  const hour = inDay / 60;
+  if (hour >= 18 || hour < SLEEP.wakeHour) {
+    // wake at 07:00 — today if it is before 07:00, tomorrow otherwise
+    const targetDay = hour < SLEEP.wakeHour ? day : day + 1;
+    return targetDay * 1440 + SLEEP.wakeHour * 60;
+  }
+  return clockMin + SLEEP.napHours * 60;
+}

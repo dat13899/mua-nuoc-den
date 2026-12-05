@@ -4,6 +4,7 @@ import { SURVIVAL, barFrac, clockLabel, clockParts, darknessAt, isNight } from '
 import {
   BARE_HANDS,
   CONTAINER_NAME,
+  ITEM_DEFS,
   Inventory,
   isBroken,
   itemDef,
@@ -24,6 +25,34 @@ import {
   type Furniture,
   type Interior,
 } from '../interior';
+import {
+  BARRICADE,
+  BUILD_TIME_SEC,
+  DISMANTLE_PLANKS,
+  DISMANTLE_TIME_AXE_SEC,
+  DISMANTLE_TIME_SEC,
+  FURNITURE_NAME,
+  RECIPES,
+  SLEEP,
+  addPlank,
+  applyDoorDamage,
+  canBuildAt,
+  canCraft,
+  canSleep,
+  consumeIngredients,
+  countOfDef,
+  dismantleYield,
+  freshBarricade,
+  grantResult,
+  hasTool,
+  recipeById,
+  removeDefs,
+  removePlank,
+  sleepWakeAt,
+  type BarricadeState,
+  type BuildKind,
+  type Recipe,
+} from '../crafting';
 import {
   distToSegment,
   mulberry32,
@@ -176,7 +205,7 @@ interface NoiseEvent {
 interface Pickup {
   x: number;
   y: number;
-  kind: 'food' | 'water';
+  defId: string; // item to give (canned_food / water / stick, GĐ4)
   taken: boolean;
 }
 
@@ -187,7 +216,7 @@ interface GroundItem {
   item: ItemInstance;
 }
 
-type InteractKind = 'door' | 'container' | 'ground';
+type InteractKind = 'door' | 'container' | 'ground' | 'bed' | 'crate';
 
 interface Interactable {
   kind: InteractKind;
@@ -195,15 +224,41 @@ interface Interactable {
   dist: number;
   // door
   building?: number;
-  // container (furniture index inside the building's interior)
-  furn?: number;
+  // container (stable furniture id inside the building's interior, GĐ4)
+  furn?: string;
   // ground item
   ground?: GroundItem;
+  // built crate (index into this.built, GĐ4)
+  crate?: number;
 }
 
 interface OpenContainer {
   building: number;
-  furn: number;
+  furn: string; // stable furniture id (GĐ4 — index shifted on dismantle)
+}
+
+// GĐ4: a timed action (craft / dismantle / barricade / build) — the game
+// does NOT pause while it runs; moving or being hit cancels it.
+interface TimedAction {
+  kind: 'craft' | 'dismantle' | 'barricade' | 'unbarricade' | 'build';
+  label: string;
+  total: number; // s
+  left: number; // s
+  recipeId?: string;
+  bIdx?: number;
+  furnId?: string;
+  buildKind?: BuildKind;
+  bx?: number;
+  by?: number;
+}
+
+// GĐ4: something the player built (wall / floor / crate), 1m x 1m tile.
+// Crates hold their own loot (same container UI as furniture).
+interface Built {
+  x: number;
+  y: number;
+  kind: BuildKind;
+  loot: ItemInstance[]; // only crates use this
 }
 
 interface SegRef {
@@ -271,6 +326,24 @@ export class MapScene extends Phaser.Scene {
   private pointerDownX = 0;
   private pointerDownY = 0;
   private pointerDownButton = false;
+  // --- GĐ4: crafting / carpentry / safehouse ---
+  private barricades = new Map<number, BarricadeState>();
+  private built: Built[] = [];
+  private craftOpen = false;
+  private craftSel = 0;
+  private craftPanel: Phaser.GameObjects.Container | null = null;
+  private craftPanelRect = { x: 0, y: 0, w: 0, h: 0 };
+  private openCrate: number | null = null;
+  private timed: TimedAction | null = null;
+  private timedText!: Phaser.GameObjects.Text;
+  private timedGfx!: Phaser.GameObjects.Graphics;
+  private placing: { buildKind: BuildKind; recipeId: string } | null = null;
+  private sleeping = false;
+  private sleepWakeMin = 0;
+  private sleepOverlay: Phaser.GameObjects.Container | null = null;
+  private sleepText!: Phaser.GameObjects.Text;
+  private nearestDismantle: { bIdx: number; furnId: string; label: string; dist: number } | null = null;
+  private nearestBarricade: { bIdx: number; planks: number; dist: number } | null = null;
   // drag-to-pan: camera target in iso screen coords; freeCam = camera panned
   // away from the player (stays until the player moves with WASD/arrows)
   private camTarget = { x: 0, y: 0 };
@@ -347,6 +420,21 @@ export class MapScene extends Phaser.Scene {
     this.noises = [];
     this.respawnT = POP.respawnInterval;
     this.bleeding = false;
+    // GĐ4: fresh crafting / carpentry / safehouse state
+    this.barricades = new Map();
+    this.built = [];
+    this.craftOpen = false;
+    this.craftSel = 0;
+    this.craftPanel = null;
+    this.craftPanelRect = { x: 0, y: 0, w: 0, h: 0 };
+    this.openCrate = null;
+    this.timed = null;
+    this.placing = null;
+    this.sleeping = false;
+    this.sleepWakeMin = 0;
+    this.sleepOverlay = null;
+    this.nearestDismantle = null;
+    this.nearestBarricade = null;
     // area density + horde-centre candidates are pure functions of the
     // map: compute once per run (cheap, ~5k ops) for spawn weighting,
     // horde placement and migration targets
@@ -369,8 +457,13 @@ export class MapScene extends Phaser.Scene {
     // While dragging (or after, until the player moves) the camera stays
     // where it was dragged instead of snapping back to the player.
     // GĐ2: clicks on the inventory panel are NOT drags / attacks.
+    // GĐ4: a click while asleep wakes the player instead of dragging.
     this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
-      if (this.invOpen && this.pointerOnPanel(pointer.x, pointer.y)) return;
+      if (this.sleeping) {
+        this.wakeUp('Đã dậy');
+        return;
+      }
+      if ((this.invOpen || this.craftOpen) && this.pointerOnPanel(pointer.x, pointer.y)) return;
       if (!pointer.leftButtonDown() && !pointer.wasTouch) return;
       this.dragging = true;
       this.freeCam = true;
@@ -393,7 +486,7 @@ export class MapScene extends Phaser.Scene {
     const endDrag = (pointer: Phaser.Input.Pointer): void => {
       // quick tap without dragging = attack (mouse left-click or touch tap)
       // GĐ2: taps on the inventory panel never attack
-      if (this.invOpen && this.pointerOnPanel(pointer.x, pointer.y)) {
+      if ((this.invOpen || this.craftOpen) && this.pointerOnPanel(pointer.x, pointer.y)) {
         this.pointerDownButton = false;
         this.dragging = false;
         return;
@@ -411,7 +504,7 @@ export class MapScene extends Phaser.Scene {
     const kb = this.input.keyboard;
     if (kb) {
       this.keys = kb.addKeys(
-        'W,A,S,D,UP,DOWN,LEFT,RIGHT,ZERO,SHIFT,J,ONE,TWO,E,I,TAB,ESC,U,Q,X,ENTER',
+        'W,A,S,D,UP,DOWN,LEFT,RIGHT,ZERO,SHIFT,J,ONE,TWO,E,I,TAB,ESC,U,Q,X,ENTER,C,B,N,F',
       ) as Record<string, Phaser.Input.Keyboard.Key>;
     }
     this.input.on('wheel', (_p: Phaser.Input.Pointer, _o: unknown[], _dx: number, dy: number) => {
@@ -479,6 +572,32 @@ export class MapScene extends Phaser.Scene {
       .setScrollFactor(0)
       .setDepth(1002)
       .setVisible(false);
+    // GĐ4: timed-action progress bar (screen-fixed, above the panels)
+    this.timedGfx = this.add.graphics().setScrollFactor(0).setDepth(1501);
+    this.timedText = this.add
+      .text(0, 0, '', {
+        fontFamily: 'monospace',
+        fontSize: '15px',
+        color: '#ffffff',
+        backgroundColor: 'rgba(0,0,0,0.65)',
+        padding: { x: 10, y: 6 },
+      })
+      .setOrigin(0.5, 0)
+      .setScrollFactor(0)
+      .setDepth(1502)
+      .setVisible(false);
+    // GĐ4: sleep overlay text (the dark overlay is built on sleep start)
+    this.sleepText = this.add
+      .text(0, 0, '', {
+        fontFamily: 'monospace',
+        fontSize: '18px',
+        color: '#ffffff',
+        align: 'center',
+      })
+      .setOrigin(0.5)
+      .setScrollFactor(0)
+      .setDepth(801)
+      .setVisible(false);
     // GĐ1: night darkness overlay (screen-fixed, below the HUD)
     this.nightRect = this.add
       .rectangle(0, 0, this.scale.width, this.scale.height, 0x0a0a20)
@@ -500,6 +619,9 @@ export class MapScene extends Phaser.Scene {
       this.flashRect.setSize(size.width, size.height);
       // GĐ2: re-centre the inventory panel on resize
       if (this.invOpen) this.buildPanel();
+      // GĐ4: re-centre the crafting panel / sleep overlay on resize
+      if (this.craftOpen) this.buildCraftPanel();
+      if (this.sleeping) this.showSleepOverlay();
     };
     this.scale.on('resize', onResize);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
@@ -711,10 +833,12 @@ export class MapScene extends Phaser.Scene {
 
   private spawnPickups(): void {
     const rnd = mulberry32(((Date.now() % 2147483647) >>> 0) ^ 0x9e3779b9);
-    const kinds: ('food' | 'water')[] = [];
-    for (let i = 0; i < SURVIVAL.foodCount; i++) kinds.push('food');
-    for (let i = 0; i < SURVIVAL.waterCount; i++) kinds.push('water');
-    for (const kind of kinds) {
+    const defIds: string[] = [];
+    for (let i = 0; i < SURVIVAL.foodCount; i++) defIds.push('canned_food');
+    for (let i = 0; i < SURVIVAL.waterCount; i++) defIds.push('water');
+    // GĐ4: branches on the ground (crafting material)
+    for (let i = 0; i < SURVIVAL.stickCount; i++) defIds.push('stick');
+    for (const defId of defIds) {
       let placed = false;
       for (let tries = 0; tries < 30 && !placed; tries++) {
         const r = this.map.roads[Math.floor(rnd() * this.map.roads.length)];
@@ -730,7 +854,7 @@ export class MapScene extends Phaser.Scene {
         if (this.isBlocked(x, y)) continue;
         // GĐ2: keep road pickups outside buildings (they are walk-over items)
         if (this.insideBuilding(x, y) >= 0) continue;
-        this.pickups.push({ x, y, kind, taken: false });
+        this.pickups.push({ x, y, defId, taken: false });
         placed = true;
       }
     }
@@ -741,26 +865,49 @@ export class MapScene extends Phaser.Scene {
     if (!this.map || !this.keys) return;
     const dt = Math.min(delta / 1000, 0.05);
     if (!this.gameOver) {
-      this.movePlayer(dt);
-      this.handleUseKeys();
-      this.tickClock(dt);
-      this.tickStats(dt);
-      this.updateZombies(dt);
-      this.updatePickups();
-      this.updateInteract();
-      // GĐ2: walking away from an open container closes the loot panel
-      if (this.openContainer) {
-        const it = this.interiors.get(this.openContainer.building);
-        const furn = it?.furniture[this.openContainer.furn];
-        if (furn) {
-          const d = Math.hypot(furn.x - this.player.x, furn.y - this.player.y);
-          if (d > 3.5) this.closeInventory();
+      if (this.sleeping) {
+        // GĐ4: asleep — the clock runs 10x faster, zombies keep coming,
+        // any key wakes the player (pointerdown wakes too, see create).
+        // JustDown only fires on a fresh press (no key-repeat), so the E
+        // press that started the sleep cannot wake the player again.
+        const anyKey = Object.values(this.keys).some((k) => Phaser.Input.Keyboard.JustDown(k));
+        if (anyKey) {
+          this.wakeUp('Đã dậy');
         } else {
-          this.closeInventory();
+          this.tickClock(dt);
+          this.tickStats(dt);
+          this.updateZombies(dt);
+          this.updateSleepWake();
         }
+      } else {
+        this.movePlayer(dt);
+        this.handleUseKeys();
+        this.tickClock(dt);
+        this.tickStats(dt);
+        this.tickTimed(dt);
+        this.updateZombies(dt);
+        this.updatePickups();
+        this.updateInteract();
+        // GĐ2: walking away from an open container closes the loot panel
+        // GĐ4: same for a built crate (stable furniture id, not index)
+        if (this.openContainer) {
+          const it = this.interiors.get(this.openContainer.building);
+          const furn = it?.furniture.find((f) => f.id === this.openContainer!.furn);
+          if (furn) {
+            const d = Math.hypot(furn.x - this.player.x, furn.y - this.player.y);
+            if (d > 3.5) this.closeInventory();
+          } else {
+            this.closeInventory();
+          }
+        } else if (this.openCrate !== null) {
+          const c = this.built[this.openCrate];
+          if (!c || Math.hypot(c.x - this.player.x, c.y - this.player.y) > 3.5) {
+            this.closeInventory();
+          }
+        }
+        if (this.attackCd > 0) this.attackCd -= dt;
+        if (this.swingT > 0) this.swingT -= dt;
       }
-      if (this.attackCd > 0) this.attackCd -= dt;
-      if (this.swingT > 0) this.swingT -= dt;
     }
     if (this.noticeT > 0) {
       this.noticeT -= dt;
@@ -778,8 +925,10 @@ export class MapScene extends Phaser.Scene {
     // (manual scrollX/scrollY assignment did not move the render)
     this.cameras.main.centerOn(this.camTarget.x, this.camTarget.y);
     // GĐ1: night darkness + damage flash decay
+    // GĐ4: an equipped torch cuts the darkness (its light value)
     const hour = (this.clockMin % SURVIVAL.minutesPerDay) / 60;
-    this.nightRect.setAlpha(this.gameOver ? 0.6 : darknessAt(hour));
+    const light = this.equippedWeapon ? (itemDef(this.equippedWeapon).light ?? 0) : 0;
+    this.nightRect.setAlpha(this.gameOver ? 0.6 : Math.max(0, darknessAt(hour) - light));
     if (this.flashA > 0) {
       this.flashA = Math.max(0, this.flashA - dt * 1.8);
       this.flashRect.setAlpha(this.flashA);
@@ -793,17 +942,23 @@ export class MapScene extends Phaser.Scene {
   }
 
   // GĐ2: 1 real second = 0.4 in-game minutes (Zomboid: 1 real hour = 1 day)
+  // GĐ4: while asleep the clock runs 10x faster (Zomboid fast-forward)
   private tickClock(dt: number): void {
-    this.clockMin += dt * SURVIVAL.minPerRealSec;
+    this.clockMin += dt * SURVIVAL.minPerRealSec * (this.sleeping ? SLEEP.timeMult : 1);
   }
 
   private tickStats(dt: number): void {
     // drains are per GAME minute (so they last the same game-hours
-    // whatever the day length is)
-    const gmin = dt * SURVIVAL.minPerRealSec;
+    // whatever the day length is); while asleep the clock runs 10x, so
+    // the drains run 10x faster in real time too (GĐ4)
+    const gmin = dt * SURVIVAL.minPerRealSec * (this.sleeping ? SLEEP.timeMult : 1);
     this.hunger = Math.max(0, this.hunger - SURVIVAL.hungerDrainPerMin * gmin);
     this.thirst = Math.max(0, this.thirst - SURVIVAL.thirstDrainPerMin * gmin);
-    if (this.player.moving) {
+    if (this.sleeping) {
+      // asleep: fatigue comes back fast; fully rested = wake up
+      this.fatigue = Math.min(SURVIVAL.maxFatigue, this.fatigue + SLEEP.restorePerMin * gmin);
+      if (this.fatigue >= SURVIVAL.maxFatigue) this.wakeUp('Đã ngủ đủ giấc');
+    } else if (this.player.moving) {
       this.fatigue = Math.max(0, this.fatigue - SURVIVAL.fatigueDrainPerMin * gmin);
       if (this.player.running) {
         this.fatigue = Math.max(0, this.fatigue - SURVIVAL.runFatigueDrainPerMin * gmin);
@@ -814,6 +969,21 @@ export class MapScene extends Phaser.Scene {
         SURVIVAL.maxFatigue,
         this.fatigue + SURVIVAL.idleFatigueRegenPerMin * gmin,
       );
+    }
+    // GĐ4: a lit torch burns down while equipped (360 game-minutes);
+    // when it burns out it is gone
+    const w = this.equippedWeapon;
+    if (w) {
+      const burn = itemDef(w).burnPerMin;
+      if (burn) {
+        w.condition = Math.max(0, w.condition - burn * gmin);
+        if (w.condition <= 0) {
+          this.inventory.removeItem(w);
+          this.equippedWeapon = null;
+          this.showNotice('Đuốc đã tắt');
+          if (this.invOpen) this.buildPanel();
+        }
+      }
     }
     // starving / dehydrated: health drains (3 HP per game-hour per empty stat)
     let drain = 0;
@@ -827,12 +997,15 @@ export class MapScene extends Phaser.Scene {
   // I/Tab = inventory; Esc = close panel; U/Q/X/Enter = panel actions.
   // The game does NOT pause while the inventory is open (Zomboid-style:
   // zombies keep coming — opening your bag mid-fight is a real risk).
+  // GĐ4: C = crafting panel; B = barricade a door; N = remove a plank;
+  // F = dismantle furniture; Enter/Esc in placement mode = place/cancel.
   private handleUseKeys(): void {
     if (this.keys.J.isDown) this.attack();
     if (Phaser.Input.Keyboard.JustDown(this.keys.ONE)) this.quickUse('food');
     if (Phaser.Input.Keyboard.JustDown(this.keys.TWO)) this.quickUse('drink');
     if (Phaser.Input.Keyboard.JustDown(this.keys.E)) {
       if (this.invOpen) this.closeInventory();
+      else if (this.craftOpen) this.closeCraft();
       else this.interact();
     }
     if (
@@ -840,14 +1013,39 @@ export class MapScene extends Phaser.Scene {
       Phaser.Input.Keyboard.JustDown(this.keys.TAB)
     ) {
       if (this.invOpen) this.closeInventory();
-      else this.openInventory();
+      else {
+        if (this.craftOpen) this.closeCraft();
+        this.openInventory();
+      }
+    }
+    if (Phaser.Input.Keyboard.JustDown(this.keys.C)) {
+      if (this.craftOpen) this.closeCraft();
+      else {
+        if (this.invOpen) this.closeInventory();
+        this.openCraft();
+      }
+    }
+    if (Phaser.Input.Keyboard.JustDown(this.keys.B)) this.tryBarricade();
+    if (Phaser.Input.Keyboard.JustDown(this.keys.N)) this.tryUnbarricade();
+    if (Phaser.Input.Keyboard.JustDown(this.keys.F)) this.tryDismantle();
+    // GĐ4: placement mode — Enter places the ghost tile, Esc cancels
+    if (this.placing) {
+      if (Phaser.Input.Keyboard.JustDown(this.keys.ENTER)) this.tryPlaceBuild();
+      if (Phaser.Input.Keyboard.JustDown(this.keys.ESC)) {
+        this.placing = null;
+        this.showNotice('Đã hủy xây dựng');
+      }
     }
     if (Phaser.Input.Keyboard.JustDown(this.keys.ESC) && this.invOpen) this.closeInventory();
+    if (Phaser.Input.Keyboard.JustDown(this.keys.ESC) && this.craftOpen) this.closeCraft();
     if (this.invOpen) {
       if (Phaser.Input.Keyboard.JustDown(this.keys.U)) this.useSelected();
       if (Phaser.Input.Keyboard.JustDown(this.keys.Q)) this.equipSelected();
       if (Phaser.Input.Keyboard.JustDown(this.keys.X)) this.dropSelected();
       if (Phaser.Input.Keyboard.JustDown(this.keys.ENTER)) this.transferSelected();
+    }
+    if (this.craftOpen) {
+      if (Phaser.Input.Keyboard.JustDown(this.keys.ENTER)) this.craftSelected();
     }
   }
 
@@ -920,6 +1118,8 @@ export class MapScene extends Phaser.Scene {
     }
     const len = Math.hypot(dx, dy);
     this.player.moving = len > 0;
+    // GĐ4: moving cancels a timed action (crafting / dismantling / ...)
+    if (this.timed && len > 0) this.cancelTimed('Đã di chuyển — công việc bị ngắt');
     // GĐ1: Shift = run (6.5 m/s, louder); no fatigue left = slow (x0.6)
     // GĐ2: cannot run at >=90% load; heavy loads slow the walk (Zomboid)
     this.player.running =
@@ -965,7 +1165,10 @@ export class MapScene extends Phaser.Scene {
 
   /** Swing the equipped weapon: 120-degree arc in front, durability wears. */
   private attack(): void {
-    if (this.gameOver || this.attackCd > 0) return;
+    if (this.gameOver) return;
+    // GĐ4: attacking cancels a timed action (you stop to fight)
+    if (this.timed) this.cancelTimed('Đã tấn công — công việc bị ngắt');
+    if (this.attackCd > 0) return;
     const ws = this.weaponStats();
     this.attackCd = ws.cooldown;
     this.swingT = SURVIVAL.swingTime;
@@ -1015,6 +1218,10 @@ export class MapScene extends Phaser.Scene {
 
   private damagePlayer(amount: number, flash: boolean): void {
     if (this.gameOver) return;
+    // GĐ4: being bitten interrupts a timed action and wakes a sleeper
+    // (starvation damage does not — flash is false for it)
+    if (flash && this.timed) this.cancelTimed('Bị tấn công — công việc bị ngắt!');
+    if (flash && this.sleeping) this.wakeUp('Bị zombie cắn — tỉnh dậy!');
     this.health -= amount;
     if (flash) {
       this.flashA = 0.35;
@@ -1028,7 +1235,7 @@ export class MapScene extends Phaser.Scene {
 
   private die(): void {
     this.gameOver = true;
-    this.closeInventory(); // GĐ2: the loot panel must not stay open over death
+    this.closeAllOverlays(); // GĐ2/GĐ4: no panel / sleep / timed action over death
     const w = this.scale.width;
     const h = this.scale.height;
     const { day, hour, minute } = clockParts(this.clockMin);
@@ -1213,6 +1420,52 @@ export class MapScene extends Phaser.Scene {
     z.stuckT = 0;
   }
 
+  /**
+   * GĐ4: the closed door a chasing zombie is banging on, if any. The
+   * zombie must be within 1.6m of the door and on the opposite side of
+   * this building's walls from the player (a zombie on the same side
+   * just chases — there is no wall between them).
+   */
+  private doorAttackFor(z: Zombie): { bIdx: number; door: DoorInfo } | null {
+    const pIn = this.insideBuilding(this.player.x, this.player.y);
+    const cx = Math.floor(z.x / CELL);
+    const cy = Math.floor(z.y / CELL);
+    for (let gx = cx - 1; gx <= cx + 1; gx++) {
+      for (let gy = cy - 1; gy <= cy + 1; gy++) {
+        const list = this.buildingGrid.get(this.gridKey(gx, gy));
+        if (!list) continue;
+        for (const bIdx of list) {
+          if (this.isDoorOpen(bIdx) || this.isDoorBroken(bIdx)) continue;
+          const door = this.getDoor(bIdx);
+          if (Math.hypot(door.mid.x - z.x, door.mid.y - z.y) > 1.6) continue;
+          const zIn = this.insideBuilding(z.x, z.y);
+          if ((zIn === bIdx) === (pIn === bIdx)) continue;
+          return { bIdx, door };
+        }
+      }
+    }
+    return null;
+  }
+
+  /** GĐ4: a zombie smashes a door: planks absorb the hits, then the door. */
+  private attackDoor(bIdx: number, dmg: number): void {
+    const s = this.barricadeOf(bIdx);
+    const r = applyDoorDamage(s, dmg);
+    const door = this.getDoor(bIdx);
+    this.emitNoise('break', door.mid.x, door.mid.y);
+    const dPlayer = Math.hypot(door.mid.x - this.player.x, door.mid.y - this.player.y);
+    if (r.plankBroken) {
+      if (dPlayer < 25) {
+        this.showNotice(s.planks > 0 ? 'Zombie phá vỡ một tấm ván chắn!' : 'Zombie phá hết ván chắn cửa!');
+      }
+      if (this.sleeping && dPlayer < 15) this.wakeUp('Tiếng phá cửa đánh thức bạn!');
+    }
+    if (r.doorBroken) {
+      if (dPlayer < 25) this.showNotice('Cửa đã bị phá vỡ!');
+      if (this.sleeping && dPlayer < 15) this.wakeUp('Tiếng phá cửa đánh thức bạn!');
+    }
+  }
+
   private updateZombies(dt: number): void {
     const hour = (this.clockMin % SURVIVAL.minutesPerDay) / 60;
     const night = isNight(hour);
@@ -1324,13 +1577,28 @@ export class MapScene extends Phaser.Scene {
       let mx = 0;
       let my = 0;
       let speed = 0;
+      // GĐ4: a chasing zombie next to a closed door bangs on it (planks
+      // first, then the door) instead of standing stuck at the wall
+      let attackingDoor = false;
       if (z.state === 'chase') {
+        const doorHit = this.doorAttackFor(z);
+        if (doorHit && z.attackCd <= 0) {
+          z.attackCd = stats.attackCooldown;
+          this.attackDoor(doorHit.bIdx, stats.attackDamage);
+          attackingDoor = true;
+          // face the door while banging on it
+          const ddx = doorHit.door.mid.x - z.x;
+          const ddy = doorHit.door.mid.y - z.y;
+          const dd = Math.hypot(ddx, ddy) || 1;
+          z.faceX = ddx / dd;
+          z.faceY = ddy / dd;
+        }
         // attack when close enough (per-type damage / cooldown / range)
-        if (d < stats.attackRange && z.attackCd <= 0) {
+        if (!attackingDoor && d < stats.attackRange && z.attackCd <= 0) {
           z.attackCd = stats.attackCooldown;
           this.damagePlayer(stats.attackDamage, true);
         }
-        speed = z.chase * (night ? SURVIVAL.zombieNightSpeedMult : 1);
+        speed = attackingDoor ? 0 : z.chase * (night ? SURVIVAL.zombieNightSpeedMult : 1);
         mx = dx / (d || 1);
         my = dy / (d || 1);
       } else if (z.state === 'investigate') {
@@ -1459,7 +1727,7 @@ export class MapScene extends Phaser.Scene {
       if (p.taken) continue;
       const d = Math.hypot(p.x - this.player.x, p.y - this.player.y);
       if (d < SURVIVAL.pickupRadius) {
-        const inst = makeItem(p.kind === 'food' ? 'canned_food' : 'water');
+        const inst = makeItem(p.defId);
         if (this.inventory.add(inst)) {
           p.taken = true;
         } else if (this.noticeT <= 0) {
@@ -1479,6 +1747,9 @@ export class MapScene extends Phaser.Scene {
       this.currentBuilding = bIdx;
       if (bIdx >= 0) this.getInterior(bIdx); // generate on first entry
     }
+    // GĐ4: context targets are recomputed every frame
+    this.nearestDismantle = null;
+    this.nearestBarricade = null;
     const px = this.player.x;
     const py = this.player.y;
     let best: Interactable | null = null;
@@ -1498,7 +1769,13 @@ export class MapScene extends Phaser.Scene {
           if (d < 2.2) {
             consider({
               kind: 'door',
-              label: this.isDoorOpen(i) ? 'Đóng cửa' : 'Mở cửa',
+              label: this.isDoorBroken(i)
+                ? 'Cửa đã hỏng'
+                : this.doorPlanks(i) > 0
+                  ? `Cửa đã chắn (${this.doorPlanks(i)} ván — N: gỡ)`
+                  : this.isDoorOpen(i)
+                    ? 'Đóng cửa'
+                    : 'Mở cửa',
               dist: d,
               building: i,
             });
@@ -1506,22 +1783,64 @@ export class MapScene extends Phaser.Scene {
         }
       }
     }
-    // containers in the building the player is inside (within 2m)
+    // containers + beds in the building the player is inside (within 2m)
     if (this.currentBuilding >= 0) {
       const it = this.getInterior(this.currentBuilding);
-      it.furniture.forEach((f, fi) => {
-        if (!f.container) return;
+      for (const f of it.furniture) {
         const d = Math.hypot(f.x - px, f.y - py);
-        if (d < 2) {
+        if (f.container && d < 2) {
           consider({
             kind: 'container',
             label: `Lục ${CONTAINER_NAME[f.container]}`,
             dist: d,
             building: this.currentBuilding,
-            furn: fi,
+            furn: f.id,
           });
         }
-      });
+        // GĐ4: beds are for sleeping (E)
+        if (f.kind === 'bed' && d < 2) {
+          consider({
+            kind: 'bed',
+            label: 'Ngủ (giường)',
+            dist: d,
+            building: this.currentBuilding,
+            furn: f.id,
+          });
+        }
+        // GĐ4: dismantling (F) — nearest dismantlable piece in reach
+        if (d < 2 && DISMANTLE_PLANKS[f.kind] !== null) {
+          if (!this.nearestDismantle || d < this.nearestDismantle.dist) {
+            this.nearestDismantle = {
+              bIdx: this.currentBuilding,
+              furnId: f.id,
+              label: `Phá ${FURNITURE_NAME[f.kind]}`,
+              dist: d,
+            };
+          }
+        }
+      }
+    }
+    // GĐ4: built crates (within 2m) open with E
+    this.built.forEach((b, bi) => {
+      if (b.kind !== 'crate') return;
+      const d = Math.hypot(b.x - px, b.y - py);
+      if (d < 2) {
+        consider({ kind: 'crate', label: 'Mở thùng gỗ', dist: d, crate: bi });
+      }
+    });
+    // GĐ4: barricade prompt (B/N) — nearest door within 2.2m
+    for (let gx = cx - 1; gx <= cx + 1; gx++) {
+      for (let gy = cy - 1; gy <= cy + 1; gy++) {
+        const list = this.buildingGrid.get(this.gridKey(gx, gy));
+        if (!list) continue;
+        for (const i of list) {
+          const door = this.getDoor(i);
+          const d = Math.hypot(door.mid.x - px, door.mid.y - py);
+          if (d < 2.2 && (!this.nearestBarricade || d < this.nearestBarricade.dist)) {
+            this.nearestBarricade = { bIdx: i, planks: this.doorPlanks(i), dist: d };
+          }
+        }
+      }
     }
     // dropped items on the ground (within 1.5m)
     for (const g of this.groundItems) {
@@ -1533,7 +1852,7 @@ export class MapScene extends Phaser.Scene {
     this.nearestInteract = best;
   }
 
-  /** Press E: door / container / ground item (nearest wins). */
+  /** Press E: door / container / ground item / bed / crate (nearest wins). */
   private interact(): void {
     const t = this.nearestInteract;
     if (!t) return;
@@ -1541,6 +1860,10 @@ export class MapScene extends Phaser.Scene {
       this.toggleDoor(t.building);
     } else if (t.kind === 'container' && t.building !== undefined && t.furn !== undefined) {
       this.openContainerAt(t.building, t.furn);
+    } else if (t.kind === 'bed') {
+      this.trySleep();
+    } else if (t.kind === 'crate' && t.crate !== undefined) {
+      this.openCrateAt(t.crate);
     } else if (t.kind === 'ground' && t.ground) {
       const g = t.ground;
       if (this.inventory.add(g.item)) {
@@ -1553,6 +1876,16 @@ export class MapScene extends Phaser.Scene {
   }
 
   private toggleDoor(bIdx: number): void {
+    // GĐ4: a barricaded door cannot be opened until the planks are
+    // removed; a broken door stays open for good
+    if (this.doorPlanks(bIdx) > 0) {
+      this.showNotice('Cửa đã chắn ván — gỡ ván [N] trước');
+      return;
+    }
+    if (this.isDoorBroken(bIdx)) {
+      this.showNotice('Cửa đã hỏng');
+      return;
+    }
     if (this.isDoorOpen(bIdx)) {
       // cannot shut a door on someone standing in the doorway
       // (player or zombie) — Zomboid doors need a clear swing
@@ -1574,24 +1907,28 @@ export class MapScene extends Phaser.Scene {
     }
   }
 
-  /** Loot for a container: rolled once per run (seeded), then kept. */
-  private lootFor(bIdx: number, furnIdx: number): ItemInstance[] {
-    const key = `${bIdx}:${furnIdx}`;
+  /** Loot for a container: rolled once per run (seeded), then kept.
+   * Keyed by the furniture's STABLE id (GĐ4): the old index-based key
+   * shifted whenever a piece of furniture was dismantled. */
+  private lootFor(bIdx: number, furnId: string): ItemInstance[] {
+    const key = `${bIdx}:${furnId}`;
     let items = this.containerLoot.get(key);
     if (!items) {
       const it = this.getInterior(bIdx);
-      const f = it.furniture[furnIdx];
-      const type: ContainerType = f.container ?? 'desk';
-      const seed = (this.runSeed ^ (bIdx * 7919) ^ (furnIdx * 104729)) >>> 0;
+      const f = it.furniture.find((x) => x.id === furnId);
+      const type: ContainerType = f?.container ?? 'desk';
+      const n = Number(furnId.slice(1)) || 0;
+      const seed = (this.runSeed ^ (bIdx * 7919) ^ (n * 104729)) >>> 0;
       items = rollLoot(type, mulberry32(seed));
       this.containerLoot.set(key, items);
     }
     return items;
   }
 
-  private openContainerAt(bIdx: number, furnIdx: number): void {
-    this.lootFor(bIdx, furnIdx); // roll now (first open)
-    this.openContainer = { building: bIdx, furn: furnIdx };
+  private openContainerAt(bIdx: number, furnId: string): void {
+    this.lootFor(bIdx, furnId); // roll now (first open)
+    this.openContainer = { building: bIdx, furn: furnId };
+    this.openCrate = null;
     this.invOpen = true;
     this.selPanel = 'cont';
     this.selIndex = 0;
@@ -1599,8 +1936,39 @@ export class MapScene extends Phaser.Scene {
     this.buildPanel();
   }
 
+  /** GĐ4: open a built crate (same two-column panel as furniture). */
+  private openCrateAt(crateIdx: number): void {
+    this.openCrate = crateIdx;
+    this.openContainer = null;
+    this.invOpen = true;
+    this.selPanel = 'cont';
+    this.selIndex = 0;
+    this.scrollOffset = 0;
+    this.buildPanel();
+  }
+
+  /** Items of the currently open container (furniture or built crate). */
+  private containerItems(): ItemInstance[] | null {
+    if (this.openContainer) return this.lootFor(this.openContainer.building, this.openContainer.furn);
+    if (this.openCrate !== null) return this.built[this.openCrate]?.loot ?? null;
+    return null;
+  }
+
+  /** Title of the currently open container (right column of the panel). */
+  private containerTitle(): string {
+    if (this.openContainer) {
+      const it = this.getInterior(this.openContainer.building);
+      const f = it.furniture.find((x) => x.id === this.openContainer!.furn);
+      return f?.container ? CONTAINER_NAME[f.container] : 'Container';
+    }
+    if (this.openCrate !== null) return 'Thùng gỗ';
+    return 'Container';
+  }
+
   private openInventory(): void {
     this.openContainer = null;
+    this.openCrate = null;
+    this.placing = null; // GĐ4: opening the bag cancels placement mode
     this.invOpen = true;
     this.selPanel = 'inv';
     this.selIndex = 0;
@@ -1611,6 +1979,7 @@ export class MapScene extends Phaser.Scene {
   private closeInventory(): void {
     this.invOpen = false;
     this.openContainer = null;
+    this.openCrate = null;
     if (this.panel) {
       this.panel.destroy();
       this.panel = null;
@@ -1618,9 +1987,22 @@ export class MapScene extends Phaser.Scene {
     this.panelRect = { x: 0, y: 0, w: 0, h: 0 };
   }
 
+  /** Close every overlay (inventory, crafting, placement, sleep, timed). */
+  private closeAllOverlays(): void {
+    this.closeInventory();
+    this.closeCraft();
+    this.placing = null;
+    this.timed = null;
+    this.hideTimedUi();
+    if (this.sleeping) this.hideSleepOverlay();
+    this.sleeping = false;
+  }
+
   private pointerOnPanel(x: number, y: number): boolean {
     const r = this.panelRect;
-    return r.w > 0 && x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
+    if (r.w > 0 && x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) return true;
+    const c = this.craftPanelRect;
+    return c.w > 0 && x >= c.x && x <= c.x + c.w && y >= c.y && y <= c.y + c.h;
   }
 
   // --- GĐ2: inventory panel --------------------------------------------------
@@ -1671,24 +2053,24 @@ export class MapScene extends Phaser.Scene {
 
   /** Enter: move the selected item to the other panel (or use it). */
   private transferSelected(): void {
-    if (this.selPanel === 'cont' && this.openContainer) {
-      const items = this.lootFor(this.openContainer.building, this.openContainer.furn);
-      const inst = items[this.selIndex];
+    const contItems = this.containerItems();
+    if (this.selPanel === 'cont' && contItems) {
+      const inst = contItems[this.selIndex];
       if (!inst) return;
       if (!this.inventory.add(inst)) {
         this.showNotice('Túi đã đầy — không lấy được');
         return;
       }
-      items.splice(this.selIndex, 1);
+      contItems.splice(this.selIndex, 1);
       this.showNotice(`Đã lấy: ${itemDef(inst).name}`);
-      this.selIndex = Math.max(0, Math.min(this.selIndex, items.length - 1));
+      this.selIndex = Math.max(0, Math.min(this.selIndex, contItems.length - 1));
       this.buildPanel();
-    } else if (this.selPanel === 'inv' && this.openContainer) {
+    } else if (this.selPanel === 'inv' && contItems) {
       const inst = this.inventory.items[this.selIndex];
       if (!inst) return;
       if (this.equippedWeapon === inst) this.equippedWeapon = null;
       this.inventory.removeItem(inst);
-      this.lootFor(this.openContainer.building, this.openContainer.furn).push(inst);
+      contItems.push(inst);
       this.showNotice(`Đã cất: ${itemDef(inst).name}`);
       this.selIndex = Math.max(0, Math.min(this.selIndex, this.inventory.items.length - 1));
       this.buildPanel();
@@ -1748,6 +2130,8 @@ export class MapScene extends Phaser.Scene {
     closeBtn.setInteractive({ useHandCursor: true });
     closeBtn.on('pointerdown', () => this.closeInventory());
     c.add(closeBtn);
+    // GĐ4: the open container's items (furniture container or built crate)
+    const contItems = this.containerItems();
     // columns
     const ROW_H = 22;
     const VISIBLE = 13;
@@ -1776,7 +2160,7 @@ export class MapScene extends Phaser.Scene {
         t.on('pointerdown', () => {
           this.selPanel = panel;
           // clamp the selection to this column's rows
-          const maxIdx = panel === 'inv' ? this.inventory.items.length - 1 : this.openContainer ? this.lootFor(this.openContainer.building, this.openContainer.furn).length - 1 : -1;
+          const maxIdx = panel === 'inv' ? this.inventory.items.length - 1 : (this.containerItems()?.length ?? 0) - 1;
           this.selIndex = Math.max(0, Math.min(idx, Math.max(0, maxIdx)));
           this.buildPanel();
         });
@@ -1794,16 +2178,8 @@ export class MapScene extends Phaser.Scene {
       }
     };
     drawRows(leftX, 'Đồ mang theo', inv.items.map((it) => this.itemLabel(it)), 'inv');
-    if (this.openContainer) {
-      const it = this.getInterior(this.openContainer.building);
-      const f = it.furniture[this.openContainer.furn];
-      const items = this.lootFor(this.openContainer.building, this.openContainer.furn);
-      drawRows(
-        rightX,
-        f.container ? CONTAINER_NAME[f.container] : 'Container',
-        items.map((item) => this.itemLabel(item)),
-        'cont',
-      );
+    if (contItems) {
+      drawRows(rightX, this.containerTitle(), contItems.map((item) => this.itemLabel(item)), 'cont');
     } else {
       c.add(mkText(rightX, 40, 'Container', { fontSize: '14px', color: '#9ac8e0' }));
       c.add(mkText(rightX, rowsY, '(Mở bằng phím E khi đứng\ngần tủ / kệ trong nhà)', { fontSize: '13px', color: '#888888' }));
@@ -1831,9 +2207,9 @@ export class MapScene extends Phaser.Scene {
         }
         mkBtn(bx, 'Bỏ [X]', () => this.dropSelected());
         bx += 76;
-        if (this.openContainer) mkBtn(bx, 'Cất [Enter]', () => this.transferSelected());
+        if (contItems) mkBtn(bx, 'Cất [Enter]', () => this.transferSelected());
       }
-    } else if (this.selPanel === 'cont' && this.openContainer) {
+    } else if (this.selPanel === 'cont' && contItems) {
       mkBtn(leftX, 'Lấy [Enter]', () => this.transferSelected());
     }
     c.add(
@@ -1842,6 +2218,551 @@ export class MapScene extends Phaser.Scene {
         color: '#aaaaaa',
       }),
     );
+  }
+
+  // --- GĐ4: crafting / carpentry / safehouse --------------------------------
+
+  // -- crafting panel --
+  private openCraft(): void {
+    this.closeInventory();
+    this.placing = null;
+    this.craftOpen = true;
+    this.craftSel = 0;
+    this.buildCraftPanel();
+  }
+
+  private closeCraft(): void {
+    this.craftOpen = false;
+    if (this.craftPanel) {
+      this.craftPanel.destroy();
+      this.craftPanel = null;
+    }
+    this.craftPanelRect = { x: 0, y: 0, w: 0, h: 0 };
+  }
+
+  /** One recipe row's ingredient status, e.g. "Ván gỗ 2/3, Đinh 2/2, Búa ✓". */
+  private recipeLine(r: Recipe): string {
+    const parts: string[] = [];
+    for (const ing of r.ingredients) {
+      const have = countOfDef(this.inventory, ing.id);
+      const name = ITEM_DEFS[ing.id].name;
+      parts.push(ing.consumed ? `${name} ${have}/${ing.count}` : `${name} ${have > 0 ? '✓' : '✗'}`);
+    }
+    return parts.join(', ');
+  }
+
+  private buildCraftPanel(): void {
+    if (this.craftPanel) this.craftPanel.destroy();
+    const W = 620;
+    const H = 440;
+    const px = Math.round((this.scale.width - W) / 2);
+    const py = Math.round((this.scale.height - H) / 2);
+    this.craftPanelRect = { x: px, y: py, w: W, h: H };
+    const c = this.add.container(px, py).setScrollFactor(0).setDepth(1500);
+    this.craftPanel = c;
+    const mkText = (
+      x: number,
+      y: number,
+      text: string,
+      style: { fontSize?: string; color?: string; backgroundColor?: string },
+    ): Phaser.GameObjects.Text =>
+      this.add
+        .text(x, y, text, {
+          fontFamily: 'monospace',
+          fontSize: style.fontSize ?? '14px',
+          color: style.color ?? '#ffffff',
+          backgroundColor: style.backgroundColor,
+          padding: { x: 6, y: 3 },
+        })
+        .setScrollFactor(0);
+    c.add(this.add.rectangle(0, 0, W, H, 0x141414, 0.96).setOrigin(0, 0));
+    c.add(this.add.rectangle(0, 0, W, H).setOrigin(0, 0).setStrokeStyle(2, 0x8a8a8a));
+    c.add(mkText(16, 12, 'Chế tạo & Xây dựng  [C]', { fontSize: '16px', color: '#ffd75e' }));
+    const closeBtn = mkText(W - 110, 12, 'Đóng [C]', { fontSize: '14px', backgroundColor: '#8a3a26' });
+    closeBtn.setInteractive({ useHandCursor: true });
+    closeBtn.on('pointerdown', () => this.closeCraft());
+    c.add(closeBtn);
+    // recipe rows: craft first, then build
+    const ROW_H = 30;
+    let y = 48;
+    const drawSection = (title: string, list: Recipe[]): void => {
+      c.add(mkText(16, y, title, { fontSize: '14px', color: '#9ac8e0' }));
+      y += 24;
+      for (const r of list) {
+        const idx = RECIPES.indexOf(r);
+        const chk = canCraft(r, this.inventory);
+        if (idx === this.craftSel) {
+          c.add(this.add.rectangle(12, y - 2, W - 24, ROW_H, 0x3a5a7a, 0.9).setOrigin(0, 0));
+        }
+        const t = mkText(16, y + 4, r.name, { fontSize: '14px', color: chk.ok ? '#ffffff' : '#888888' });
+        t.setInteractive({ useHandCursor: true });
+        t.on('pointerdown', () => {
+          this.craftSel = idx;
+          this.buildCraftPanel();
+        });
+        c.add(t);
+        c.add(
+          mkText(190, y + 4, this.recipeLine(r), {
+            fontSize: '13px',
+            color: chk.ok ? '#c8e0a8' : '#c08a8a',
+          }),
+        );
+        c.add(mkText(520, y + 4, `${r.timeSec}s`, { fontSize: '13px', color: '#aaaaaa' }));
+        y += ROW_H;
+      }
+    };
+    drawSection('Chế tạo', RECIPES.filter((r) => !r.buildKind));
+    y += 6;
+    drawSection('Xây dựng (chọn rồi đặt vị trí)', RECIPES.filter((r) => r.buildKind));
+    // selected recipe + action
+    const sel = RECIPES[this.craftSel];
+    const chk = sel ? canCraft(sel, this.inventory) : { ok: false, missing: [] as string[] };
+    const btnY = H - 64;
+    if (sel) {
+      const label = sel.buildKind ? 'Xây [Enter]' : 'Chế tạo [Enter]';
+      const btn = mkText(16, btnY, label, {
+        fontSize: '14px',
+        backgroundColor: chk.ok ? '#4a6a8a' : '#555555',
+      });
+      btn.setInteractive({ useHandCursor: true });
+      btn.on('pointerdown', () => this.craftSelected());
+      c.add(btn);
+      if (!chk.ok) {
+        c.add(mkText(150, btnY, `Thiếu: ${chk.missing.join(', ')}`, { fontSize: '13px', color: '#e08a8a' }));
+      } else if (sel.buildKind) {
+        c.add(
+          mkText(150, btnY, 'Đóng panel rồi đặt vị trí trước mặt, Enter để xây', {
+            fontSize: '13px',
+            color: '#aaaaaa',
+          }),
+        );
+      }
+    }
+    c.add(
+      mkText(16, H - 26, 'Chuột: chọn công thức  |  Enter: chế tạo/xây  |  Esc: đóng', {
+        fontSize: '12px',
+        color: '#aaaaaa',
+      }),
+    );
+  }
+
+  /** Enter (or the button) on the selected recipe. */
+  private craftSelected(): void {
+    const r = RECIPES[this.craftSel];
+    if (!r) return;
+    const chk = canCraft(r, this.inventory);
+    if (!chk.ok) {
+      this.showNotice(`Thiếu: ${chk.missing.join(', ')}`);
+      return;
+    }
+    if (this.timed) {
+      this.showNotice('Đang làm việc khác — đợi xong đã');
+      return;
+    }
+    if (r.buildKind) {
+      // placement mode: the panel closes, a ghost follows the player
+      this.closeCraft();
+      this.placing = { buildKind: r.buildKind, recipeId: r.id };
+      this.showNotice(`Đặt ${r.name}: di chuyển để chọn vị trí, Enter để xây, Esc để hủy`);
+    } else {
+      this.startTimed({
+        kind: 'craft',
+        label: `Chế tạo: ${r.name}`,
+        total: r.timeSec,
+        left: r.timeSec,
+        recipeId: r.id,
+      });
+    }
+  }
+
+  // -- timed actions (craft / dismantle / barricade / build) --
+  private startTimed(a: TimedAction): boolean {
+    if (this.timed) {
+      this.showNotice('Đang làm việc khác — đợi xong đã');
+      return false;
+    }
+    this.timed = a;
+    this.timedText.setVisible(true);
+    this.drawTimedUi();
+    return true;
+  }
+
+  private cancelTimed(reason: string): void {
+    if (!this.timed) return;
+    this.timed = null;
+    this.hideTimedUi();
+    this.showNotice(reason);
+  }
+
+  private tickTimed(dt: number): void {
+    if (!this.timed) return;
+    this.timed.left -= dt;
+    this.drawTimedUi();
+    if (this.timed.left <= 0) {
+      const done = this.timed;
+      this.timed = null;
+      this.hideTimedUi();
+      this.completeTimed(done);
+    }
+  }
+
+  private drawTimedUi(): void {
+    const a = this.timed;
+    if (!a) return;
+    const w = 260;
+    const h = 14;
+    const x = (this.scale.width - w) / 2;
+    const y = this.scale.height - 90;
+    const frac = Math.max(0, Math.min(1, 1 - a.left / a.total));
+    const g = this.timedGfx;
+    g.clear();
+    g.fillStyle(0x000000, 0.65);
+    g.fillRect(x - 8, y - 26, w + 16, 44);
+    g.fillStyle(0x222222, 0.9);
+    g.fillRect(x, y, w, h);
+    g.fillStyle(0x8ab84a, 1);
+    g.fillRect(x, y, Math.round(w * frac), h);
+    this.timedText.setPosition(this.scale.width / 2, y - 24);
+    this.timedText.setText(`${a.label} — ${Math.round(frac * 100)}%`);
+  }
+
+  private hideTimedUi(): void {
+    this.timedGfx.clear();
+    this.timedText.setVisible(false);
+  }
+
+  /** Finish a timed action: re-validate, then apply its effects. */
+  private completeTimed(a: TimedAction): void {
+    if (a.kind === 'craft' && a.recipeId) {
+      const r = recipeById(a.recipeId);
+      if (!r) return;
+      // re-validate: the player could not move, but the panel lets them
+      // drop items mid-craft — if the ingredients are gone, fail cleanly
+      if (!canCraft(r, this.inventory).ok) {
+        this.showNotice('Nguyên liệu không còn đủ — chế tạo thất bại');
+        return;
+      }
+      consumeIngredients(r, this.inventory);
+      const leftovers = grantResult(r, this.inventory);
+      for (const it of leftovers) {
+        this.groundItems.push({
+          x: this.player.x + this.faceDir.x * 0.8,
+          y: this.player.y + this.faceDir.y * 0.8,
+          item: it,
+        });
+      }
+      const made = r.result ? ITEM_DEFS[r.result.id].name : r.name;
+      this.showNotice(
+        `Đã chế tạo: ${made}${leftovers.length ? ' — túi đầy, đồ rơi xuống đất' : ''}`,
+      );
+      if (this.invOpen) this.buildPanel();
+      if (this.craftOpen) this.buildCraftPanel();
+    } else if (a.kind === 'dismantle' && a.bIdx !== undefined && a.furnId) {
+      const it = this.getInterior(a.bIdx);
+      const idx = it.furniture.findIndex((f) => f.id === a.furnId);
+      if (idx < 0) return; // already gone (should not happen)
+      const f = it.furniture[idx];
+      // a container must still be empty (the player cannot move while
+      // dismantling, but re-check anyway — loot is precious)
+      if (f.container && this.lootFor(a.bIdx, a.furnId).length > 0) {
+        this.showNotice('Tủ còn đồ — lấy hết đồ ra trước');
+        return;
+      }
+      it.furniture.splice(idx, 1);
+      const y = dismantleYield(f.kind, Math.random);
+      if (!y) return; // fridge etc. — cannot happen (F is blocked for it)
+      let dropped = 0;
+      const gained: ItemInstance[] = [];
+      for (let i = 0; i < y.planks; i++) gained.push(makeItem('plank'));
+      for (let i = 0; i < y.nails; i++) gained.push(makeItem('nails'));
+      for (const g of gained) {
+        if (!this.inventory.add(g)) {
+          this.groundItems.push({ x: f.x, y: f.y, item: g });
+          dropped++;
+        }
+      }
+      this.emitNoise('dismantle', f.x, f.y);
+      this.showNotice(
+        `Đã phá: ${FURNITURE_NAME[f.kind]} (+${y.planks} ván${y.nails ? `, +${y.nails} đinh` : ''}${dropped ? ` — ${dropped} món rơi xuống đất (túi đầy)` : ''})`,
+      );
+      if (this.invOpen) this.buildPanel();
+    } else if (a.kind === 'barricade' && a.bIdx !== undefined) {
+      const s = this.barricadeOf(a.bIdx);
+      if (s.doorHp <= 0) {
+        this.showNotice('Cửa đã hỏng — không chắn được nữa');
+        return;
+      }
+      if (s.planks >= BARRICADE.maxPlanks) {
+        this.showNotice('Cửa đã chắn kín rồi');
+        return;
+      }
+      if (
+        countOfDef(this.inventory, 'plank') < 1 ||
+        countOfDef(this.inventory, 'nails') < BARRICADE.nailsPerPlank
+      ) {
+        this.showNotice('Không còn đủ ván / đinh');
+        return;
+      }
+      removeDefs(this.inventory, 'plank', 1);
+      removeDefs(this.inventory, 'nails', BARRICADE.nailsPerPlank);
+      addPlank(s);
+      const door = this.getDoor(a.bIdx);
+      this.emitNoise('dismantle', door.mid.x, door.mid.y); // hammering
+      this.showNotice(`Đã chắn ván (${s.planks}/${BARRICADE.maxPlanks})`);
+      if (this.invOpen) this.buildPanel();
+    } else if (a.kind === 'unbarricade' && a.bIdx !== undefined) {
+      const s = this.barricadeOf(a.bIdx);
+      if (!removePlank(s)) {
+        this.showNotice('Cửa chưa được chắn');
+        return;
+      }
+      const plank = makeItem('plank');
+      if (!this.inventory.add(plank)) {
+        const door = this.getDoor(a.bIdx);
+        this.groundItems.push({
+          x: door.mid.x + door.nx * 1.2,
+          y: door.mid.y + door.ny * 1.2,
+          item: plank,
+        });
+        this.showNotice(`Đã gỡ 1 ván (${s.planks} còn lại) — túi đầy, ván rơi xuống đất`);
+      } else {
+        this.showNotice(`Đã gỡ 1 ván (${s.planks} còn lại)`);
+      }
+      if (this.invOpen) this.buildPanel();
+    } else if (
+      a.kind === 'build' &&
+      a.recipeId &&
+      a.bx !== undefined &&
+      a.by !== undefined &&
+      a.buildKind
+    ) {
+      const r = recipeById(a.recipeId);
+      if (!r) return;
+      // re-validate the tile (a zombie may have wandered onto it)
+      const v = this.buildValidity(a.bx, a.by);
+      if (!v.ok) {
+        this.showNotice(`Không xây được: ${v.reason}`);
+        return;
+      }
+      if (!canCraft(r, this.inventory).ok) {
+        this.showNotice('Nguyên liệu không còn đủ — xây thất bại');
+        return;
+      }
+      consumeIngredients(r, this.inventory);
+      this.built.push({ x: a.bx, y: a.by, kind: a.buildKind, loot: [] });
+      this.showNotice(`Đã xây: ${r.name}`);
+      if (this.invOpen) this.buildPanel();
+    }
+  }
+
+  // -- barricade / dismantle / build actions (B / N / F / placement) --
+  private tryBarricade(): void {
+    const t = this.nearestBarricade;
+    if (!t) {
+      this.showNotice('Không có cửa nào gần đây để chắn');
+      return;
+    }
+    if (this.timed) {
+      this.showNotice('Đang làm việc khác — đợi xong đã');
+      return;
+    }
+    const s = this.barricadeOf(t.bIdx);
+    if (s.doorHp <= 0) {
+      this.showNotice('Cửa đã hỏng — không chắn được');
+      return;
+    }
+    if (s.planks >= BARRICADE.maxPlanks) {
+      this.showNotice(`Cửa đã chắn kín (${BARRICADE.maxPlanks} ván)`);
+      return;
+    }
+    if (!hasTool(this.inventory, 'hammer')) {
+      this.showNotice('Cần búa để chắn cửa');
+      return;
+    }
+    if (countOfDef(this.inventory, 'plank') < 1) {
+      this.showNotice('Cần 1 ván gỗ');
+      return;
+    }
+    if (countOfDef(this.inventory, 'nails') < BARRICADE.nailsPerPlank) {
+      this.showNotice(`Cần ${BARRICADE.nailsPerPlank} đinh`);
+      return;
+    }
+    this.startTimed({
+      kind: 'barricade',
+      label: 'Chắn cửa (đóng ván)',
+      total: BARRICADE.addTimeSec,
+      left: BARRICADE.addTimeSec,
+      bIdx: t.bIdx,
+    });
+  }
+
+  private tryUnbarricade(): void {
+    const t = this.nearestBarricade;
+    if (!t) {
+      this.showNotice('Không có cửa nào gần đây để gỡ ván');
+      return;
+    }
+    if (this.timed) {
+      this.showNotice('Đang làm việc khác — đợi xong đã');
+      return;
+    }
+    const s = this.barricadeOf(t.bIdx);
+    if (s.planks <= 0) {
+      this.showNotice('Cửa chưa được chắn');
+      return;
+    }
+    if (!hasTool(this.inventory, 'hammer')) {
+      this.showNotice('Cần búa để gỡ ván');
+      return;
+    }
+    this.startTimed({
+      kind: 'unbarricade',
+      label: 'Gỡ ván chắn cửa',
+      total: BARRICADE.removeTimeSec,
+      left: BARRICADE.removeTimeSec,
+      bIdx: t.bIdx,
+    });
+  }
+
+  private tryDismantle(): void {
+    const t = this.nearestDismantle;
+    if (!t) {
+      this.showNotice('Không có đồ nào phá được gần đây');
+      return;
+    }
+    if (this.timed) {
+      this.showNotice('Đang làm việc khác — đợi xong đã');
+      return;
+    }
+    if (!hasTool(this.inventory, 'hammer')) {
+      this.showNotice('Cần búa để phá đồ');
+      return;
+    }
+    const it = this.getInterior(t.bIdx);
+    const f = it.furniture.find((x) => x.id === t.furnId);
+    if (!f) return;
+    if (f.container && this.lootFor(t.bIdx, t.furnId).length > 0) {
+      this.showNotice('Tủ còn đồ — lấy hết đồ ra trước');
+      return;
+    }
+    const time = countOfDef(this.inventory, 'axe') > 0 ? DISMANTLE_TIME_AXE_SEC : DISMANTLE_TIME_SEC;
+    this.startTimed({
+      kind: 'dismantle',
+      label: `Phá: ${FURNITURE_NAME[f.kind]}`,
+      total: time,
+      left: time,
+      bIdx: t.bIdx,
+      furnId: t.furnId,
+    });
+  }
+
+  /** The 1m tile in front of the player (placement ghost), grid-snapped. */
+  private ghostTile(): { x: number; y: number } {
+    return {
+      x: Math.floor(this.player.x + this.faceDir.x * 1.5) + 0.5,
+      y: Math.floor(this.player.y + this.faceDir.y * 1.5) + 0.5,
+    };
+  }
+
+  /** GĐ4: is this tile a legal build spot right now? */
+  private buildValidity(x: number, y: number): { ok: boolean; reason: string } {
+    return canBuildAt(x, y, {
+      isWater: (wx, wy) => this.map.water.some((w) => pointInPoly(wx, wy, w.poly)),
+      isInsideBuilding: (wx, wy) => this.insideBuilding(wx, wy) >= 0,
+      builtNear: (wx, wy, r) => this.built.some((b) => Math.hypot(b.x - wx, b.y - wy) < r),
+      actorNear: (wx, wy, r) =>
+        Math.hypot(this.player.x - wx, this.player.y - wy) < r ||
+        this.zombies.some((z) => z.state !== 'dying' && Math.hypot(z.x - wx, z.y - wy) < r),
+      inBounds: (wx, wy) =>
+        wx >= this.mapBBox.minX &&
+        wx <= this.mapBBox.maxX &&
+        wy >= this.mapBBox.minY &&
+        wy <= this.mapBBox.maxY,
+    });
+  }
+
+  /** Enter in placement mode: start building on the ghost tile. */
+  private tryPlaceBuild(): void {
+    if (!this.placing) return;
+    const r = recipeById(this.placing.recipeId);
+    if (!r) return;
+    const chk = canCraft(r, this.inventory);
+    if (!chk.ok) {
+      this.showNotice(`Thiếu: ${chk.missing.join(', ')}`);
+      return;
+    }
+    if (this.timed) {
+      this.showNotice('Đang làm việc khác — đợi xong đã');
+      return;
+    }
+    const g = this.ghostTile();
+    const v = this.buildValidity(g.x, g.y);
+    if (!v.ok) {
+      this.showNotice(`Không xây được: ${v.reason}`);
+      return;
+    }
+    this.startTimed({
+      kind: 'build',
+      label: `Xây: ${r.name}`,
+      total: BUILD_TIME_SEC,
+      left: BUILD_TIME_SEC,
+      recipeId: r.id,
+      buildKind: this.placing.buildKind,
+      bx: g.x,
+      by: g.y,
+    });
+  }
+
+  // -- sleep --
+  private trySleep(): void {
+    if (this.timed) {
+      this.showNotice('Đang làm việc khác — đợi xong đã');
+      return;
+    }
+    if (!canSleep(this.fatigue)) {
+      this.showNotice(
+        `Chưa buồn ngủ (mệt ${Math.round(this.fatigue)}/100 — cần ≤ ${SLEEP.tiredThreshold})`,
+      );
+      return;
+    }
+    const near = this.zombies.some(
+      (z) => z.state !== 'dying' && Math.hypot(z.x - this.player.x, z.y - this.player.y) < 10,
+    );
+    this.sleeping = true;
+    this.sleepWakeMin = sleepWakeAt(this.clockMin);
+    this.showSleepOverlay();
+    if (near) this.showNotice('Có zombie gần đây — ngủ sẽ nguy hiểm!');
+  }
+
+  private wakeUp(reason: string): void {
+    if (!this.sleeping) return;
+    this.sleeping = false;
+    this.hideSleepOverlay();
+    this.showNotice(reason);
+  }
+
+  private updateSleepWake(): void {
+    if (!this.sleeping) return;
+    if (this.clockMin >= this.sleepWakeMin) this.wakeUp('Đã ngủ dậy');
+  }
+
+  private showSleepOverlay(): void {
+    if (this.sleepOverlay) this.sleepOverlay.destroy();
+    const w = this.scale.width;
+    const h = this.scale.height;
+    const c = this.add.container(0, 0).setScrollFactor(0).setDepth(800);
+    c.add(this.add.rectangle(0, 0, w, h, 0x05050a, 0.72).setOrigin(0, 0));
+    this.sleepOverlay = c;
+    this.sleepText.setPosition(w / 2, h / 2);
+    this.sleepText.setVisible(true);
+  }
+
+  private hideSleepOverlay(): void {
+    if (this.sleepOverlay) {
+      this.sleepOverlay.destroy();
+      this.sleepOverlay = null;
+    }
+    this.sleepText.setVisible(false);
   }
 
   // --- GĐ2: doors / interiors / collision -----------------------------------
@@ -1877,6 +2798,24 @@ export class MapScene extends Phaser.Scene {
 
   private isDoorOpen(bIdx: number): boolean {
     return this.doorOpen.get(bIdx) ?? false;
+  }
+
+  // --- GĐ4: barricades / door HP -------------------------------------------
+  private barricadeOf(bIdx: number): BarricadeState {
+    let s = this.barricades.get(bIdx);
+    if (!s) {
+      s = freshBarricade();
+      this.barricades.set(bIdx, s);
+    }
+    return s;
+  }
+
+  private doorPlanks(bIdx: number): number {
+    return this.barricadeOf(bIdx).planks;
+  }
+
+  private isDoorBroken(bIdx: number): boolean {
+    return this.barricadeOf(bIdx).doorHp <= 0;
   }
 
   /** Lazy interior generation (first time the player enters the building). */
@@ -1935,7 +2874,9 @@ export class MapScene extends Phaser.Scene {
           // only gap, and only while the door is open)
           if (distToBoundary(x, y, b) < 0.25) {
             const door = this.getDoor(i);
-            if (!(this.isDoorOpen(i) && pointInDoorPassage(x, y, door))) return true;
+            // GĐ4: a broken door's passage is open for good
+            const open = this.isDoorOpen(i) || this.isDoorBroken(i);
+            if (!(open && pointInDoorPassage(x, y, door))) return true;
           }
           // interior walls + furniture (only for generated interiors)
           const it = this.interiors.get(i);
@@ -1945,6 +2886,11 @@ export class MapScene extends Phaser.Scene {
           }
         }
       }
+    }
+    // GĐ4: built walls and crates block movement (floors do not)
+    for (const bl of this.built) {
+      if (bl.kind === 'floor') continue;
+      if (Math.abs(x - bl.x) < 0.65 && Math.abs(y - bl.y) < 0.65) return true;
     }
     // water (few polygons: check all)
     for (const w of this.map.water) {
@@ -2043,6 +2989,23 @@ export class MapScene extends Phaser.Scene {
       g.lineBetween(s1.x, s1.y, s2.x, s2.y);
     }
 
+    // GĐ4: built floors (background pass — they never occlude anything)
+    for (const bl of this.built) {
+      if (bl.kind !== 'floor') continue;
+      if (bl.x < wMinX || bl.x > wMaxX || bl.y < wMinY || bl.y > wMaxY) continue;
+      this.fillWorldPoly(
+        g,
+        [
+          [bl.x - 0.5, bl.y - 0.5],
+          [bl.x + 0.5, bl.y - 0.5],
+          [bl.x + 0.5, bl.y + 0.5],
+          [bl.x - 0.5, bl.y + 0.5],
+        ],
+        0x8a6a3a,
+        0,
+      );
+    }
+
     // buildings + player + zombies + pickups, depth-sorted by (x + y).
     // A building in front of the player that covers the player's screen
     // position is drawn faded (Zomboid-style roof fade) so the player
@@ -2062,6 +3025,8 @@ export class MapScene extends Phaser.Scene {
       p?: Pickup;
       f?: Furniture;
       gi?: GroundItem;
+      /** GĐ4: a built wall or crate */
+      bl?: Built;
       alpha: number;
     }[] = [];
     const seen = new Set<number>();
@@ -2148,6 +3113,12 @@ export class MapScene extends Phaser.Scene {
       if (gi.x < wMinX || gi.x > wMaxX || gi.y < wMinY || gi.y > wMaxY) continue;
       items.push({ depth: gi.x + gi.y, gi, alpha: 1 });
     }
+    // GĐ4: built walls and crates join the depth sort
+    for (const bl of this.built) {
+      if (bl.kind === 'floor') continue;
+      if (bl.x < wMinX || bl.x > wMaxX || bl.y < wMinY || bl.y > wMaxY) continue;
+      items.push({ depth: bl.x + bl.y, bl, alpha: 1 });
+    }
     items.sort((a, b2) => a.depth - b2.depth);
     for (const it of items) {
       if (it.b && it.part === 'floor') this.drawInteriorFloor(g, it.b, it.bi ?? -1);
@@ -2157,10 +3128,43 @@ export class MapScene extends Phaser.Scene {
       else if (it.p) this.drawPickup(g, it.p);
       else if (it.f) this.drawFurniture(g, it.f);
       else if (it.gi) this.drawGroundItem(g, it.gi);
+      else if (it.bl) this.drawBuilt(g, it.bl);
       else this.drawPlayer(g);
+    }
+    // GĐ4: placement ghost — the tile in front of the player
+    if (this.placing) {
+      const gh = this.ghostTile();
+      const ok = this.buildValidity(gh.x, gh.y).ok;
+      const color = ok ? 0x4aff4a : 0xff4a4a;
+      const p1 = worldToScreen(gh.x - 0.5, gh.y - 0.5, 0);
+      const p2 = worldToScreen(gh.x + 0.5, gh.y - 0.5, 0);
+      const p3 = worldToScreen(gh.x + 0.5, gh.y + 0.5, 0);
+      const p4 = worldToScreen(gh.x - 0.5, gh.y + 0.5, 0);
+      g.fillStyle(color, 0.35);
+      g.fillPoints([p1, p2, p3, p4], true);
+      g.lineStyle(2, color, 0.9);
+      g.strokePoints([p1, p2, p3, p4], true);
+      // a faint preview of the height for walls
+      if (this.placing.buildKind === 'wall') {
+        const t1 = worldToScreen(gh.x - 0.5, gh.y - 0.5, 2.2);
+        const t2 = worldToScreen(gh.x + 0.5, gh.y - 0.5, 2.2);
+        g.lineStyle(1, color, 0.5);
+        g.lineBetween(p1.x, p1.y, t1.x, t1.y);
+        g.lineBetween(p2.x, p2.y, t2.x, t2.y);
+        g.lineBetween(t1.x, t1.y, t2.x, t2.y);
+      }
     }
     // GĐ1: katana slash arc, drawn on top while the swing lasts
     if (this.swingT > 0) this.drawSlash(g);
+  }
+
+  /** GĐ4: a built wall (extruded box, 2.2m) or a storage crate (0.9m box). */
+  private drawBuilt(g: Phaser.GameObjects.Graphics, bl: Built): void {
+    if (bl.kind === 'wall') {
+      this.drawBox(g, bl.x, bl.y, 1, 1, 2.2, 0xa08050, 0x7a6040);
+    } else {
+      this.drawBox(g, bl.x, bl.y, 0.9, 0.9, 0.9, 0x9a7a4a, 0x6a5232);
+    }
   }
 
   private fillWorldPoly(
@@ -2279,6 +3283,9 @@ export class MapScene extends Phaser.Scene {
   private drawDoor(g: Phaser.GameObjects.Graphics, bIdx: number, doorH = 2.1): void {
     const door = this.getDoor(bIdx);
     const open = this.isDoorOpen(bIdx);
+    // GĐ4: planks nailed across the door + a door smashed by zombies
+    const planks = this.doorPlanks(bIdx);
+    const broken = this.isDoorBroken(bIdx);
     if (door.nx + door.ny <= 0.05) {
       // far wall: threshold on the floor at the passage (always visible)
       const ax = door.mid.x - door.ux * 0.7 - door.nx * 0.6;
@@ -2289,11 +3296,16 @@ export class MapScene extends Phaser.Scene {
       const cy = door.mid.y + door.uy * 0.7 + door.ny * 0.6;
       const dx = door.mid.x - door.ux * 0.7 + door.nx * 0.6;
       const dy = door.mid.y - door.uy * 0.7 + door.ny * 0.6;
-      g.fillStyle(open ? 0x8a6a3a : 0x5a3a22, 1);
+      // GĐ4: the threshold changes colour when the door is barricaded
+      g.fillStyle(broken || open ? 0x8a6a3a : planks > 0 ? 0xc8a040 : 0x5a3a22, 1);
       g.fillPoints(
         [worldToScreen(ax, ay, 0), worldToScreen(bx, by, 0), worldToScreen(cx, cy, 0), worldToScreen(dx, dy, 0)],
         true,
       );
+      return;
+    }
+    if (broken) {
+      // GĐ4: no panel — the doorway is open for good
       return;
     }
     if (!open) {
@@ -2310,6 +3322,18 @@ export class MapScene extends Phaser.Scene {
       g.fillPoints([p1, p2, p3, p4], true);
       g.lineStyle(1, 0x2a1a0a, 0.8);
       g.strokePoints([p1, p2, p3, p4], true);
+      // GĐ4: planks nailed across the door (one bar per plank)
+      for (let i = 0; i < planks; i++) {
+        const h0 = 0.45 + i * 0.4;
+        const q1 = worldToScreen(ax, ay, h0);
+        const q2 = worldToScreen(bx, by, h0);
+        const q3 = worldToScreen(bx, by, h0 + 0.16);
+        const q4 = worldToScreen(ax, ay, h0 + 0.16);
+        g.fillStyle(0xc8a040, 1);
+        g.fillPoints([q1, q2, q3, q4], true);
+        g.lineStyle(1, 0x6a4a1a, 0.8);
+        g.strokePoints([q1, q2, q3, q4], true);
+      }
     } else {
       // open: panel swung outward from the hinge (perpendicular to the wall)
       const hx = door.mid.x - door.ux * 0.7;
@@ -2598,12 +3622,18 @@ export class MapScene extends Phaser.Scene {
     const sy = Math.round(s.y);
     g.fillStyle(C.shadow, 0.2);
     g.fillEllipse(sx, sy - 1, 8, 3);
-    if (p.kind === 'food') {
+    if (p.defId === 'canned_food') {
       // canned food: brown-red can with a light lid
       g.fillStyle(0x8a3a26, 1);
       g.fillRect(sx - 3, sy - 6, 6, 5);
       g.fillStyle(0xd8c8a8, 1);
       g.fillRect(sx - 3, sy - 6, 6, 1);
+    } else if (p.defId === 'stick') {
+      // GĐ4: a branch lying on the ground (thin brown stick)
+      g.fillStyle(0x6a4a2a, 1);
+      g.fillRect(sx - 5, sy - 5, 10, 2);
+      g.fillStyle(0x8a6a3a, 1);
+      g.fillRect(sx - 5, sy - 5, 4, 2);
     } else {
       // water bottle: blue body + white cap
       g.fillStyle(0x2f6a8a, 1);
@@ -2646,11 +3676,19 @@ export class MapScene extends Phaser.Scene {
       `Duong: ${this.streetName || '—'}`,
       `Nha: ${this.map.meta.counts.buildings}  Duong: ${this.map.meta.counts.roads}  Ho: ${this.map.meta.counts.water}  POI: ${this.map.meta.counts.pois}`,
       `WASD: di chuyen  |  Shift: chay  |  J / click: chem  |  1: an  2: uong`,
-      `E: mo cua / luc do / nhat do  |  I: tui do  |  Keo chuot: xem xung quanh`,
-      `Lan chuot: zoom  |  0: reset zoom`,
+      `E: mo cua / luc do / nhat do / ngu (giuong)  |  I: tui do  |  C: che tao`,
+      `B: chan cua  N: go van  |  F: pha do  |  Lan chuot: zoom  |  0: reset zoom`,
     ];
     // GĐ2: prompt for the nearest interactable
     if (this.nearestInteract) lines.push(`> E: ${this.nearestInteract.label}`);
+    // GĐ4: dismantle / barricade prompts
+    if (this.nearestDismantle) lines.push(`> F: ${this.nearestDismantle.label}`);
+    if (this.nearestBarricade) {
+      const n = this.doorPlanks(this.nearestBarricade.bIdx);
+      lines.push(n > 0 ? `> N: Gỡ ván (${n} ván)` : '> B: Chắn cửa (cần búa + ván + đinh)');
+    }
+    if (this.placing) lines.push(`> Dang dat: ${this.placing.buildKind === 'wall' ? 'tuong go' : this.placing.buildKind === 'floor' ? 'san go' : 'thung go'} — Enter: xay, Esc: huy`);
+    if (this.timed) lines.push(`> ${this.timed.label}...`);
     if (this.currentBuilding >= 0) lines.push('Dang o trong nha');
     this.hud.setText(lines.join('\n'));
     // GĐ2: survival bars as drawn rectangles (top-right panel)
@@ -2664,7 +3702,7 @@ export class MapScene extends Phaser.Scene {
       ['Khát', this.thirst, SURVIVAL.maxThirst, 0x3a8ad0],
       ['Mệt', this.fatigue, SURVIVAL.maxFatigue, 0x8a7ad0],
     ];
-    const infoLines = 4;
+    const infoLines = 5;
     const g = this.statsGfx;
     g.clear();
     g.fillStyle(0x000000, 0.55);
@@ -2681,6 +3719,8 @@ export class MapScene extends Phaser.Scene {
     });
     const foodN = this.inventory.countOf('food');
     const waterN = this.inventory.countOf('drink');
+    const plankN = countOfDef(this.inventory, 'plank');
+    const nailN = countOfDef(this.inventory, 'nails');
     const w = this.inventory.weight;
     const cap = this.inventory.capacity;
     const aliveN = this.zombies.filter((z) => z.state !== 'dying').length;
@@ -2688,11 +3728,18 @@ export class MapScene extends Phaser.Scene {
     this.statsInfo.setText(
       [
         `Đồ ăn: ${foodN}   Nước: ${waterN}`,
+        `Ván: ${plankN}   Đinh: ${nailN}`,
         `Túi: ${w.toFixed(1)}/${cap.toFixed(1)} kg${w / cap >= 0.9 ? '  (NẶNG)' : ''}`,
         `Zombie giết: ${this.kills}`,
         `Zombie còn: ${aliveN}/${POP.cap}`,
       ].join('\n'),
     );
+    // GĐ4: while sleeping, the overlay shows the clock (updates here)
+    if (this.sleeping) {
+      this.sleepText.setText(
+        `Đang ngủ...\n${clockLabel(this.clockMin)}\n(bấm phím bất kỳ để dậy)`,
+      );
+    }
     // GĐ2: transient notice line (centred at the top)
     if (this.noticeT > 0 && this.notice) {
       this.noticeText.setPosition(this.scale.width / 2, 8);

@@ -110,6 +110,10 @@ export function isWallBlocked(x: number, y: number, b: MapBuilding, door: DoorIn
 
 // --- interiors -------------------------------------------------------------
 export interface Furniture {
+  /** stable id within the building (f0, f1, ...): survives dismantling
+   * of OTHER furniture — container loot is keyed by it (GĐ4 fix: the
+   * old index-based key shifted when a piece was removed). */
+  id: string;
   kind: 'bed' | 'table' | 'fridge' | 'cupboard' | 'wardrobe' | 'shelf' | 'counter' | 'desk';
   x: number; // centre, metres
   y: number;
@@ -259,7 +263,9 @@ export function generateInterior(b: MapBuilding, seed: number, door: DoorInfo): 
       if (rectsOverlap(cand, doorKeepOut, 0)) continue;
       if (doorwayKeepOuts.some((g) => rectsOverlap(cand, g, 0))) continue;
       if (furniture.some((f) => rectsOverlap(cand, f, 0.3))) continue;
-      furniture.push({ kind: spec.kind, x: cx, y: cy, w, h, container: spec.container });
+      // stable id: index at generation time — never changes when another
+      // piece is dismantled (GĐ4)
+      furniture.push({ id: `f${furniture.length}`, kind: spec.kind, x: cx, y: cy, w, h, container: spec.container });
       return true;
     }
     return false;
