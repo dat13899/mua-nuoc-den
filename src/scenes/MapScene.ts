@@ -77,6 +77,13 @@ export class MapScene extends Phaser.Scene {
   private keys!: Record<string, Phaser.Input.Keyboard.Key>;
   private player = { x: 0, y: 0, moving: false, walkPhase: 0, facing: 1 };
   private zoom = 0.55; // default: city-readable (1m ~ 9px); wheel to zoom
+  // drag-to-pan: camera target in iso screen coords; freeCam = camera panned
+  // away from the player (stays until the player moves with WASD/arrows)
+  private camTarget = { x: 0, y: 0 };
+  private dragging = false;
+  private dragStart = { x: 0, y: 0 };
+  private dragCamStart = { x: 0, y: 0 };
+  private freeCam = false;
   private hudTimer = 0;
   private streetName = '';
   private mapBBox = { minX: -800, minY: -850, maxX: 800, maxY: 850 };
@@ -113,6 +120,32 @@ export class MapScene extends Phaser.Scene {
     // snap the camera onto the player immediately (no startFollow lerp drift)
     const spawn = worldToScreen(this.player.x, this.player.y, 0);
     cam.centerOn(spawn.x, spawn.y);
+    this.camTarget.x = spawn.x;
+    this.camTarget.y = spawn.y;
+
+    // drag-to-pan: grab the map and drag to look around (mouse + touch).
+    // While dragging (or after, until the player moves) the camera stays
+    // where it was dragged instead of snapping back to the player.
+    this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
+      if (!pointer.leftButtonDown() && !pointer.wasTouch) return;
+      this.dragging = true;
+      this.freeCam = true;
+      this.dragStart.x = pointer.x;
+      this.dragStart.y = pointer.y;
+      this.dragCamStart.x = this.camTarget.x;
+      this.dragCamStart.y = this.camTarget.y;
+    });
+    this.input.on('pointermove', (pointer: Phaser.Input.Pointer) => {
+      if (!this.dragging) return;
+      const z = this.cameras.main.zoom;
+      this.camTarget.x = this.dragCamStart.x - (pointer.x - this.dragStart.x) / z;
+      this.camTarget.y = this.dragCamStart.y - (pointer.y - this.dragStart.y) / z;
+    });
+    const endDrag = (): void => {
+      this.dragging = false;
+    };
+    this.input.on('pointerup', endDrag);
+    this.input.on('pointerupoutside', endDrag);
 
     const kb = this.input.keyboard;
     if (kb) {
@@ -220,16 +253,44 @@ export class MapScene extends Phaser.Scene {
     if (!this.map || !this.keys) return;
     const dt = Math.min(delta / 1000, 0.05);
     this.movePlayer(dt);
-    const p = worldToScreen(this.player.x, this.player.y, 0);
-    // camera: centre on the player every frame via the official API
+    // moving with WASD/arrows snaps the camera back to the player
+    if (this.player.moving) this.freeCam = false;
+    if (!this.freeCam && !this.dragging) {
+      const p = worldToScreen(this.player.x, this.player.y, 0);
+      this.camTarget.x = p.x;
+      this.camTarget.y = p.y;
+    }
+    this.clampCamTarget();
+    // camera: centre on the target every frame via the official API
     // (manual scrollX/scrollY assignment did not move the render)
-    this.cameras.main.centerOn(p.x, p.y);
+    this.cameras.main.centerOn(this.camTarget.x, this.camTarget.y);
     this.draw();
     this.hudTimer += delta;
     if (this.hudTimer > 150) {
       this.hudTimer = 0;
       this.updateHud();
     }
+  }
+
+  // keep the camera centre inside the map (expanded by half the viewport)
+  // so dragging cannot pan into the void outside the city
+  private clampCamTarget(): void {
+    const { minX, minY, maxX, maxY } = this.mapBBox;
+    const corners = [
+      worldToScreen(minX, minY, 0),
+      worldToScreen(maxX, minY, 0),
+      worldToScreen(minX, maxY, 0),
+      worldToScreen(maxX, maxY, 0),
+    ];
+    const sx0 = Math.min(...corners.map((c) => c.x));
+    const sx1 = Math.max(...corners.map((c) => c.x));
+    const sy0 = Math.min(...corners.map((c) => c.y));
+    const sy1 = Math.max(...corners.map((c) => c.y));
+    const cam = this.cameras.main;
+    const hw = this.scale.width / 2 / cam.zoom;
+    const hh = this.scale.height / 2 / cam.zoom;
+    this.camTarget.x = Phaser.Math.Clamp(this.camTarget.x, sx0 - hw, sx1 + hw);
+    this.camTarget.y = Phaser.Math.Clamp(this.camTarget.y, sy0 - hh, sy1 + hh);
   }
 
   private movePlayer(dt: number): void {
@@ -547,7 +608,7 @@ export class MapScene extends Phaser.Scene {
         `Vi tri: ${lat.toFixed(5)}, ${lon.toFixed(5)}  (x ${this.player.x.toFixed(0)}m, y ${this.player.y.toFixed(0)}m)`,
         `Duong: ${this.streetName || '—'}`,
         `Nha: ${this.map.meta.counts.buildings}  Duong: ${this.map.meta.counts.roads}  Ho: ${this.map.meta.counts.water}  POI: ${this.map.meta.counts.pois}`,
-        `WASD / mui ten: di chuyen  |  Lan chuot: zoom  |  0: reset zoom`,
+        `WASD / mui ten: di chuyen  |  Keo chuot: xem xung quanh  |  Lan chuot: zoom  |  0: reset zoom`,
       ].join('\n'),
     );
   }
