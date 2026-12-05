@@ -12299,7 +12299,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     const tree = this.banyans.find((b) => Math.hypot(b.x - p.x, (b.y - p.y) * 1.3) < BANYAN_REACH + 20);
     if (tree && !this.dayCycle.isNight) {
       if (tree.cutDay === this.nightNumber) {
+        // Y tuong 10 — da chat hom nay chi la thong bao, khong nuot E: E phai
+        // roi xuong tuong tac sau (vd nang cap thap dung sat cay da), giong
+        // cach meo Mun chi nuot E khi con viec that (Y tuong 9).
         this.particles.spawnFloatingText('Rễ mới chặt hôm nay, mai quay lại', p.x, p.y - 40, '#94a3b8', 11);
+        return false;
       } else {
         tree.cutDay = this.nightNumber;
         this.village.res.TRE += 2;
@@ -12330,15 +12334,18 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     // buoc xay hoac cau da xong (de POI thang khi chua xay).
     if (this.tryBridgeBuild()) return true;
     if (this.nearBridgeSite() && !this.dayCycle.isNight && !this.bridgeDone()) {
+      // Y tuong 10 — chi la thong bao (chua toi buoc xay), khong nuot E: E
+      // phai roi xuong tuong tac sau (vd nang cap thap dung sat dau cau).
       const cur = this.currentBridgeId();
       this.particles.spawnFloatingText(
         cur ? `Cầu gãy — làm quest ${cur} trước đã (xem bảng nhờ việc)` : 'Cầu gãy — nghe Ông Ba kể chuyện bên bếp lửa trước đã',
         p.x, p.y - 60, '#c8b890', 12);
-      return true;
+      return false;
     }
     if (this.nearBridgeSite() && !this.dayCycle.isNight && this.bridgeDone()) {
+      // Y tuong 10 — chi la thong bao (cau da xong), khong nuot E.
       this.particles.spawnFloatingText('Cầu gỗ ra bến đã lành — đi lại chắc chân, ghe thương nhân ghé thường hơn', p.x, p.y - 60, '#c8b890', 12);
-      return true;
+      return false;
     }
     // Vong 19 — va xuong ben do: xuong bi niu thung thi sang sau E va 1 tre moi cho do duoc
     if (this.hasSkiff && this.atPierEnd() && !this.dayCycle.isNight && this.ferryDamaged) {
