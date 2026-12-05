@@ -1,7 +1,7 @@
 // Nhờ việc: every morning two villagers ask for a small favour that pulls you into one of the
 // village's systems (the paddies, the fish traps, the tombs, the market, the ducks, the night fight).
 // Finish one before the next dawn and they pay you back.
-import type { BridgeQuestId, FarmUnlockId, UnlockQuestId } from './types';
+import type { BridgeQuestId, FarmUnlockId, MissingQuestId, UnlockQuestId } from './types';
 import { BRIDGE_WOOD_GOAL } from './bridge';
 
 export type RequestKind = 'HARVEST' | 'FISH' | 'TOMB' | 'MARKET' | 'CRATE' | 'KILLS' | 'DUCKS' | 'STRANGER'
@@ -27,6 +27,8 @@ export interface VillageRequest {
   farmUnlockId?: FarmUnlockId;
   /** Id buoc cau C0..C4 (chi co o quest cau — nhu farmUnlockId cua N0..N9). */
   bridgeUnlockId?: BridgeQuestId;
+  /** Id buoc mat tich M0..M3 (chi co o quest mat tich — nhu bridgeUnlockId). */
+  missingUnlockId?: MissingQuestId;
 }
 
 /** Dinh nghia 1 buoc chuoi mo khoa NPC/POI (plan npc-poi-mo-dan muc 1). */
@@ -183,6 +185,67 @@ export function bridgeQuestReady(def: BridgeQuestDef, night: number, hasThoRole:
   if (night < def.minNight) return false;
   if (def.needs === 'tho' && !hasThoRole) return false;
   return true;
+}
+
+// ------------------------------------------------------------------ IDEA-MISSING: chuoi quest M0-M3
+// Tim nguoi mat tich: thinh thoang 1 dan lang (uu tien Dan thuong — dang
+// ranh) di lam xa khong ve. Nguoi choi lan theo dau vet (do roi) -> giai
+// cuu khoi bay quai -> dan ve lang. LAP LAI duoc (khac C0-C4 mot lan):
+// moi su kien chay lai M0-M3 tu dau, cach nhau it nhat 3 dem. Tai dung
+// co che lostKid (LOST -> FOLLOW khi lai gan, ve lang trong ban kinh
+// village*0.35, quai cham vao (30) thi mat) + co che stranded (E cuu).
+// Text thuc te duoc build dong o game.ts (ten nguoi + huong + do roi).
+
+/** Dinh nghia 1 buoc chuoi mat tich M0..M3 (nhu BridgeQuestDef). */
+export interface MissingQuestDef {
+  id: MissingQuestId;
+  /** Ten buoc (hien trong chu noi luc giao quest). */
+  title: string;
+  kind: RequestKind;
+  goal: number;
+  /** Dem toi thieu moi giao (2 = binh minh sau dem 2, ngay 3 — giua game). */
+  minNight: number;
+}
+
+/** Thu tu trong mang = thu tu mo; M2 goal duoc set dong theo so quai vay. */
+export const MISSING_QUEST_DEFS: MissingQuestDef[] = [
+  { id: 'M0', title: 'Người mất tích', kind: 'USE', goal: 1, minNight: 2 },
+  { id: 'M1', title: 'Lần theo dấu', kind: 'USE', goal: 1, minNight: 2 },
+  { id: 'M2', title: 'Giải cứu', kind: 'KILLS', goal: 4, minNight: 2 },
+  { id: 'M3', title: 'Đưa về làng', kind: 'USE', goal: 1, minNight: 2 },
+];
+
+/** Xac suat su kien mat tich moi binh minh (35%, nhu lostKid 40% luc chieu). */
+export const MISSING_CHANCE = 0.35;
+/** Dem toi thieu giua 2 su kien mat tich (tinh tu dem su kien truoc ket thuc). */
+export const MISSING_COOLDOWN_NIGHTS = 3;
+/** So dan toi thieu con song moi co su kien (lang qua it nguoi thi khong mat them). */
+export const MISSING_MIN_FOLK_ALIVE = 3;
+/** Khoang cach tu lang toi cho nguoi mat tich (600-1100, nhu lostKid/strandFamily). */
+export const MISSING_DIST_MIN = 600;
+export const MISSING_DIST_MAX = 1100;
+/** M0 xong khi nguoi choi toi trong 150 cua dau vet. */
+export const MISSING_CLUE_RADIUS = 150;
+/** M1: E xem dau vet trong 60. */
+export const MISSING_CLUE_USE_RADIUS = 60;
+/** Nguoi mat tich theo ve khi nguoi choi toi trong 40 (nhu lostKid). */
+export const MISSING_FOLLOW_RADIUS = 40;
+/** Quai cham vao nguoi mat tich trong 30 thi mat (nhu lostKid). */
+export const MISSING_DEATH_RADIUS = 30;
+/** Bay quai vay: 4 con co ban, +1 tu dem 5, +1 tu dem 10 (toi da 6). */
+export function missingAmbushCount(night: number): number {
+  return 4 + (night >= 5 ? 1 : 0) + (night >= 10 ? 1 : 0);
+}
+/** Thuong hoan thanh chuoi: $60 + 20 Hon + 25 EXP + 2 viec tot + dan +6 XP. */
+export const MISSING_REWARD_CASH = 60;
+export const MISSING_REWARD_HON = 20;
+export const MISSING_REWARD_XP = 25;
+export const MISSING_REWARD_DEEDS = 2;
+export const MISSING_REWARD_FOLK_XP = 6;
+
+/** Dieu kien giao buoc mat tich da du (chi dem — tan suat do game.ts roll). */
+export function missingQuestReady(def: MissingQuestDef, night: number): boolean {
+  return night >= def.minNight;
 }
 
 const TEMPLATES: Omit<VillageRequest, 'progress' | 'done'>[] = [

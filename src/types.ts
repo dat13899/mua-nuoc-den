@@ -653,6 +653,11 @@ export type FarmUnlockId = 'N0' | 'N1' | 'N2' | 'N3' | 'N4' | 'N5' | 'N6' | 'N7'
 /** Id quest xay cau go ra ben (chuoi C0..C4, idea-bridge): C0 nghe ke,
  *  C1 gom go, C2 nho tho sua, C3 dung khung cau, C4 lop mat cau. */
 export type BridgeQuestId = 'C0' | 'C1' | 'C2' | 'C3' | 'C4';
+
+/** Id quest tim nguoi mat tich (chuoi M0..M3, idea-missing): M0 tin bao,
+ *  M1 lan theo dau vet, M2 giai cuu (giet quai vay), M3 dua ve lang.
+ *  Chuoi LAP LAI duoc (khac C0-C4 mot lan): moi su kien chay lai M0-M3. */
+export type MissingQuestId = 'M0' | 'M1' | 'M2' | 'M3';
 /** Loai thuc the farm dat tren grid san lang (placeMode, tra tien luc xac nhan) */
 export type FarmKind = 'RUONG' | 'AO_NUOI' | 'CHUONG_GA' | 'CHUONG_VIT' | 'CHUONG_TRAU' | 'BEP_NAU';
 /** 4 loai cay farm (plan muc 1.2) */

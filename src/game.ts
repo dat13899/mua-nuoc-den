@@ -39,6 +39,7 @@ import {
   type FarmSaveData,
   type FarmUnlockId,
   type BridgeQuestId,
+  type MissingQuestId,
 } from './types';
 import { cellProblem, clampToRect, computePlacementBonuses, enumeratePlazaCells, nearestCell, nearestCellAny, placeBonusFor, type BonusAnchors, type PlacementBonusResult, type PlazaCell } from './plaza_grid';
 import { Bullet } from './bullet';
@@ -217,7 +218,7 @@ import { renderNest as renderWaspNest, renderSwarm, type Nest as WaspNest, type 
 import { MELEE, MELEE_ORDER, renderSwing, type MeleeId } from './melee';
 import { FOLK, FOLK_ORDER, type FolkId } from './folk_bosses';
 import { placeVillagers, updateVillagers, drawPerson, drawPersonReflection, drawKidSprite, drawMilitiaSprite, makeLook, newVillager, setCrowdSheet, type Villager, type Door, type Job } from './villagers';
-import { rollRequests, UNLOCK_QUEST_DEFS, nextUnlockId, unlockQuestReady, FARM_QUEST_DEFS, nextFarmId, farmQuestReady, BRIDGE_QUEST_DEFS, nextBridgeId, bridgeQuestReady, type UnlockQuestCtx, type VillageRequest, type RequestKind } from './requests';
+import { rollRequests, UNLOCK_QUEST_DEFS, nextUnlockId, unlockQuestReady, FARM_QUEST_DEFS, nextFarmId, farmQuestReady, BRIDGE_QUEST_DEFS, nextBridgeId, bridgeQuestReady, MISSING_QUEST_DEFS, MISSING_CHANCE, MISSING_COOLDOWN_NIGHTS, MISSING_MIN_FOLK_ALIVE, MISSING_DIST_MIN, MISSING_DIST_MAX, MISSING_CLUE_RADIUS, MISSING_CLUE_USE_RADIUS, MISSING_FOLLOW_RADIUS, MISSING_DEATH_RADIUS, missingAmbushCount, MISSING_REWARD_CASH, MISSING_REWARD_HON, MISSING_REWARD_XP, MISSING_REWARD_DEEDS, MISSING_REWARD_FOLK_XP, missingQuestReady, type UnlockQuestCtx, type VillageRequest, type RequestKind } from './requests';
 import { BRIDGE_DECK_COST, BRIDGE_FRAME_COST, bridgePierStart, drawBridgeOverlay, type BridgeStage } from './bridge';
 import { placeFlock, updateDucks, renderDuck, renderPen, inPen, fenceBlocks, gateSpan, roostSpot, type Duck, type Pen } from './ducks';
 import { gatherMarket, gatherMerchantBoat, isMerchantNight, renderMarketBoat, renderMarketBoatReflection, MARKET_GOODS, type MarketBoat } from './market';
@@ -1216,6 +1217,30 @@ export class Game {
   /** Vong 17 — day tre hoc chu o san lang: chieu day 1 lan/ngay, +1 cong duc, bot 10 so */
   private teachDay = -1;
   private lostKid: { x: number; y: number; state: 'LOST' | 'FOLLOW'; name: string } | null = null;
+  /** IDEA-MISSING — nguoi mat tich (chuoi quest M0-M3, lap lai duoc): 1 dan
+   *  lang di lam xa khong ve. Tai dung co che lostKid (LOST -> FOLLOW khi
+   *  lai gan, ve lang trong ban kinh village*0.35, quai cham vao (30) thi
+   *  mat) + co che stranded (E xem dau vet). Body runtime cua dan duoc
+   *  dong bo vi tri theo missing.x/y moi khung (sau updatePeople). */
+  private missing: {
+    folkId: number;
+    /** Buoc hien tai 0..3 (M0..M3). */
+    step: 0 | 1 | 2 | 3;
+    /** Vi tri dau vet (do roi) + da xem chua. */
+    clueX: number; clueY: number; clueFound: boolean;
+    /** Vi tri nguoi mat tich + trang thai. */
+    x: number; y: number; state: 'LOST' | 'FOLLOW';
+    /** Bay quai vay quanh (spawn khi nguoi choi toi trong 450) + da spawn chua. */
+    ambush: Zombie[]; ambushSpawned: boolean;
+    /** Dem bat dau su kien (de tinh cooldown + so quai vay). */
+    night: number;
+    /** Ly do di xa + do roi + noi lan cuoi thay (de build text quest). */
+    errand: string; lostItem: string; place: string;
+    /** Da hien chu "so qua" khi lai gan luc bay quai con song (1 lan/5s). */
+    scaredT: number;
+  } | null = null;
+  /** Dem toi thieu cho su kien mat tich tiep theo (set +3 khi su kien ket thuc). */
+  private missingCooldownUntil = 0;
   /** Người đi lạc trong sương: sáng sương mù có người lạ lạc ngoài đồng, dắt về làng trước trưa thì được thưởng */
   private wanderer: { x: number; y: number; state: 'LOST' | 'FOLLOW'; name: string } | null = null;
   private wandererDay = -1;
@@ -3151,6 +3176,9 @@ export class Game {
       this.coupletDoors = [];
       if (this.lostKid) this.lostKid = null;
       if (this.wanderer) this.wanderer = null;
+      // IDEA-MISSING: su kien mat tich dang do ma chua cuu xong thi ket thuc
+      // luc binh minh (tu mo ve, khong thuong) — truoc khi roll requests moi.
+      this.failMissingAtDawn();
       if (this.hoMay && !this.hoMay.dead) this.hoMay = null;
       this.stranger = null;
       this.village.regrow();
@@ -3170,8 +3198,11 @@ export class Game {
       this.issueUnlockQuest();
       this.issueFarmQuest();
       this.issueBridgeQuest();
+      // IDEA-MISSING: roll su kien mat tich moi sau khi roll requests
+      // (chi binh minh, tu dem 2, 35% — xem maybeStartMissing).
+      this.maybeStartMissing();
       this.refreshBridgeWoodProgress();
-      const dailyFirst = this.requests.find((r) => !r.unlockId && !r.farmUnlockId && !r.bridgeUnlockId);
+      const dailyFirst = this.requests.find((r) => !r.unlockId && !r.farmUnlockId && !r.bridgeUnlockId && !r.missingUnlockId);
       if (dailyFirst) this.particles.spawnFloatingText(`${dailyFirst.who} nhờ: ${dailyFirst.text}`, this.player.x, this.player.y - 90, '#f0d8a0', 11);
       if (this.pen) {
         const pen = this.pen;
@@ -6325,6 +6356,9 @@ export class Game {
     this.crafts.clear();
     this.kids = [];
     this.lostKid = null;
+    // IDEA-MISSING: reset su kien mat tich + cooldown khi bat dau run moi.
+    this.missing = null;
+    this.missingCooldownUntil = 0;
     this.wanderer = null;
     this.wandererDay = -1;
     this.hoMay = null;
@@ -8759,6 +8793,314 @@ export class Game {
     if (cq?.bridgeUnlockId === 'C3') return this.player.cash >= BRIDGE_FRAME_COST.cash && this.meta.data.village.wood >= BRIDGE_FRAME_COST.wood ? `DỰNG KHUNG CẦU ($${BRIDGE_FRAME_COST.cash} + ${BRIDGE_FRAME_COST.wood} GỖ)` : `DỰNG KHUNG CẦU (CẦN $${BRIDGE_FRAME_COST.cash} + ${BRIDGE_FRAME_COST.wood} GỖ)`;
     if (cq?.bridgeUnlockId === 'C4') return this.player.cash >= BRIDGE_DECK_COST.cash && this.meta.data.village.wood >= BRIDGE_DECK_COST.wood ? `LỢP MẶT CẦU ($${BRIDGE_DECK_COST.cash} + ${BRIDGE_DECK_COST.wood} GỖ)` : `LỢP MẶT CẦU (CẦN $${BRIDGE_DECK_COST.cash} + ${BRIDGE_DECK_COST.wood} GỖ)`;
     return null;
+  }
+
+  // ------------------------------------------------------- IDEA-MISSING: chuoi quest M0-M3
+  // Tim nguoi mat tich — lap lai duoc, moi su kien chay lai M0-M3 tu dau.
+  // Tai dung co che lostKid (LOST -> FOLLOW, ve lang trong village*0.35,
+  // quai cham vao thi mat) + co che stranded (E cuu) + mau quest cau
+  // (issue/complete/bump theo id). Trang thai su kien chi o runtime
+  // (this.missing); het su kien (xong/that bai) thi xoa, cooldown 3 dem.
+  /** Quest mat tich dang lam (chua xong), undefined neu khong co. */
+  private activeMissingQuest(): VillageRequest | undefined {
+    return this.requests.find((r) => r.missingUnlockId && !r.done);
+  }
+  /** Huong tu lang toi diem (x, y) — 8 huong, de goi ten noi lan cuoi thay. */
+  private missingDirection(x: number, y: number): string {
+    const d = this.terrain.delta;
+    if (!d) return 'ngoài đồng';
+    const ang = Math.atan2(y - d.village.y, x - d.village.x);
+    const deg = ((ang * 180) / Math.PI + 360) % 360;
+    // y+ = nam (toa do man hinh): 0 dong, 45 dong-nam, 90 nam, 135 tay-nam,
+    // 180 tay, 225 tay-bac, 270 bac, 315 dong-bac.
+    if (deg < 22.5 || deg >= 337.5) return 'bến sông phía đông';
+    if (deg < 67.5) return 'gò đất phía đông-nam';
+    if (deg < 112.5) return 'bãi bồi phía nam';
+    if (deg < 157.5) return 'rẫy tre phía tây-nam';
+    if (deg < 202.5) return 'rừng đước phía tây';
+    if (deg < 247.5) return 'bờ kênh phía tây-bắc';
+    if (deg < 292.5) return 'đồng lúa phía bắc';
+    return 'bãi cỏ phía đông-bắc';
+  }
+  /** Text quest mat tich theo buoc (ten + viec + noi + do roi dong). */
+  private missingQuestText(id: MissingQuestId): string {
+    const m = this.missing;
+    if (!m) return '';
+    const name = folkName(m.folkId);
+    switch (id) {
+      case 'M0': return `${name} ${m.errand} không về — lần cuối thấy ở ${m.place}. Tới đó tìm dấu vết (chấm vàng trên bản đồ)`;
+      case 'M1': return `Xem kỹ ${m.lostItem} ${name} để lại ở dấu vết (bấm E) — dấu chân sẽ chỉ hướng đi`;
+      case 'M2': return `Giết hết Người Chìm vây quanh ${name} (${missingAmbushCount(m.night)} con) — rồi lại gần cho ${name} theo về`;
+      case 'M3': return `Dẫn ${name} về tới sân làng (đi theo như trẻ lạc, coi chừng Người Chìm dọc đường)`;
+    }
+  }
+  /** Giao buoc mat tich ke tiep (1 quest dang lam toi da; buoc tu xong thi
+   *  hoan thanh ngay roi xet buoc sau — nhu C1 du go truoc khi giao). */
+  private issueMissingQuest(): void {
+    const m = this.missing;
+    if (!m || this.activeMissingQuest()) return;
+    const id = (['M0', 'M1', 'M2', 'M3'] as MissingQuestId[])[m.step];
+    const def = MISSING_QUEST_DEFS.find((d) => d.id === id);
+    if (!def || !missingQuestReady(def, this.nightNumber)) return;
+    const goal = id === 'M2' ? missingAmbushCount(m.night) : def.goal;
+    // M2: quai vay da chet truoc khi giao (nguoi choi danh truoc) thi dem
+    // san — nhu C1 du go truoc khi giao.
+    const progress = id === 'M2' ? m.ambush.filter((z) => z.isDead).length : 0;
+    const req: VillageRequest = { kind: def.kind, who: 'Bà Ngoại', text: this.missingQuestText(id), goal, progress, reward: { cash: 0 }, done: false, missingUnlockId: id };
+    if (progress >= goal) {
+      this.completeMissingQuest(req);
+      return;
+    }
+    this.requests.unshift(req);
+    this.particles.spawnFloatingText(`🔦 Tìm người mất tích: ${def.title} — ${req.text}`, this.player.x, this.player.y - 90, '#ffd27a', 12);
+  }
+  /** Xong 1 buoc mat tich: sang buoc ke (M3 xong thi tra thuong chuoi). */
+  private completeMissingQuest(r: VillageRequest): void {
+    r.done = true;
+    const m = this.missing;
+    if (!m || !r.missingUnlockId) return;
+    const id = r.missingUnlockId;
+    if (id === 'M3') {
+      this.finishMissingRescue();
+      return;
+    }
+    m.step = (m.step + 1) as 0 | 1 | 2 | 3;
+    this.sound.playAchievement();
+    this.ui.showEventBanner(`🔦 Tìm người mất tích: ${this.missingStepText(id)}`, 4500);
+    this.issueMissingQuest();
+  }
+  private missingStepText(doneId: MissingQuestId): string {
+    const m = this.missing;
+    const name = m ? folkName(m.folkId) : 'người mất tích';
+    switch (doneId) {
+      case 'M0': return `Tới được chỗ ${name} mất tích — tìm dấu vết để lại quanh đây`;
+      case 'M1': return `Dấu chân dẫn về phía ${name} đang trốn — tới đó, coi chừng Người Chìm vây quanh`;
+      case 'M2': return `Giết sạch bầy vây quanh — lại gần ${name} để dẫn về làng`;
+      case 'M3': return '';
+    }
+  }
+  /** Thuong hoan thanh chuoi: $60 + 20 Hon + 25 EXP + 2 viec tot + dan +6 XP
+   *  (len cap 2 neu dang cap 1 — nhu thuong "than thiet" tang cap dan). */
+  private finishMissingRescue(): void {
+    const m = this.missing;
+    if (!m) return;
+    const folkId = m.folkId;
+    const name = folkName(folkId);
+    this.missing = null;
+    this.missingCooldownUntil = this.nightNumber + MISSING_COOLDOWN_NIGHTS;
+    this.player.cash += MISSING_REWARD_CASH;
+    this.addHon(MISSING_REWARD_HON, 'rescue');
+    this.gainXp(MISSING_REWARD_XP);
+    for (let i = 0; i < MISSING_REWARD_DEEDS; i++) this.addDeed();
+    const v = this.meta.data.village;
+    const f = v.folk.find((x) => x.id === folkId);
+    let levelNote = '';
+    if (f) {
+      const r = applyFolkXp(f, MISSING_REWARD_FOLK_XP);
+      v.folk[v.folk.indexOf(f)] = r.folk;
+      if (r.leveledUp) levelNote = `, ${name} lên cấp ${r.folk.level}`;
+      this.meta.save();
+    }
+    this.sound.playAchievement();
+    this.ui.showEventBanner(`🤗 Đưa ${name} về tới làng an toàn! +$${MISSING_REWARD_CASH}, +${MISSING_REWARD_HON} Hồn, +${MISSING_REWARD_XP} EXP${levelNote}.`, 6000);
+    this.particles.spawnFloatingText(`Đưa ${name} về làng an toàn! +$${MISSING_REWARD_CASH} · +${MISSING_REWARD_HON} Hồn${levelNote}`, this.player.x, this.player.y - 90, '#9fe8a8', 13);
+  }
+  /** Binh minh: neu su kien dang do ma chua cuu xong thi ket thuc — nguoi
+   *  mat tich tu mo ve luc rang sang (khong thuong, khong mat dan), nhu
+   *  lostKid bi xoa luc binh minh. Body duoc dua ve lang + tha. */
+  private failMissingAtDawn(): void {
+    const m = this.missing;
+    if (!m) return;
+    const name = folkName(m.folkId);
+    const body = this.folkVillager(m.folkId);
+    if (body) {
+      const d = this.terrain.delta;
+      const spot = d ? this.drySpotNear(d.village.x, d.village.y + 40, body.x, body.y) : { x: body.x, y: body.y };
+      body.x = spot.x; body.y = spot.y;
+      body.state = 'OUT';
+    }
+    this.missing = null;
+    this.missingCooldownUntil = this.nightNumber + MISSING_COOLDOWN_NIGHTS;
+    // Xoa quest mat tich dang lam (neu co) — chuoi that bai, khong thuong.
+    this.requests = this.requests.filter((r) => !r.missingUnlockId);
+    this.ui.showEventBanner(`🌅 ${name} tự mò về lúc rạng sáng, mệt lử — lần sau đừng đi xa một mình.`, 5000);
+  }
+  /** Binh minh: roll su kien mat tich moi (35%, tu dem 2, >=3 dan con song,
+   *  khong trung Dem Boss/Vua dem toi, cach su kien truoc it nhat 3 dem).
+   *  Uu tien dan Dan thuong (dang ranh), fallback bat ky dan con song.
+   *  force=true: bo qua dieu kien dem/roll (chi dung cho debug/probe). */
+  private maybeStartMissing(force = false): void {
+    if (this.missing) return;
+    if (!force) {
+      if (this.nightNumber < 2) return;
+      if (this.nightNumber < this.missingCooldownUntil) return;
+      if (this.endless && isBossNight(this.nightNumber + 1)) return;
+      if (Math.random() > MISSING_CHANCE) return;
+    }
+    const v = this.meta.data.village;
+    const live = v.folk.filter((f) => {
+      const b = this.folkVillager(f.id);
+      return b && b.state !== 'TAKEN';
+    });
+    if (live.length < MISSING_MIN_FOLK_ALIVE) return;
+    const idle = live.filter((f) => f.role === 'DAN_THUONG');
+    const pool = idle.length ? idle : live;
+    const pick = pool[Math.floor(Math.random() * pool.length)];
+    const d = this.terrain.delta;
+    if (!d) return;
+    // Cho nguoi mat tich: 600-1100 tu lang, dat kho (nhu lostKid/strandFamily).
+    let px = 0; let py = 0; let found = false;
+    for (let k = 0; k < 200 && !found; k++) {
+      const a = Math.random() * Math.PI * 2;
+      const rr = MISSING_DIST_MIN + Math.random() * (MISSING_DIST_MAX - MISSING_DIST_MIN);
+      const x = d.village.x + Math.cos(a) * rr;
+      const y = d.village.y + Math.sin(a) * rr * 0.8;
+      if (d.depthAt(x, y) > 0 || x < 300 || y < 400 || x > d.worldW - 300 || y > d.worldH - 300) continue;
+      if (d.inHouse(x, y, 50) || d.onPath(x, y, 12)) continue;
+      px = x; py = y; found = true;
+    }
+    if (!found) return;
+    // Dau vet: ~45% duong tu lang toi nguoi mat tich (+ jitter 60), dat kho.
+    let cx = d.village.x + (px - d.village.x) * 0.45;
+    let cy = d.village.y + (py - d.village.y) * 0.45;
+    for (let k = 0; k < 40; k++) {
+      const jx = cx + (Math.random() - 0.5) * 120;
+      const jy = cy + (Math.random() - 0.5) * 120;
+      if (d.depthAt(jx, jy) <= 0 && !d.inHouse(jx, jy, 40)) { cx = jx; cy = jy; break; }
+    }
+    const errands = ['đi câu đêm', 'đi hái lá', 'đi thăm lờ', 'đi kiếm củi'];
+    const items = ['chiếc nón lá', 'giỏ cá', 'chiếc khăn rằn', 'đôi dép'];
+    const body = this.folkVillager(pick.id);
+    if (body) {
+      body.x = px; body.y = py;
+      body.state = 'OUT';
+      body.act = 'IDLE';
+      body.moving = false;
+    }
+    this.missing = {
+      folkId: pick.id, step: 0,
+      clueX: Math.round(cx), clueY: Math.round(cy), clueFound: false,
+      x: Math.round(px), y: Math.round(py), state: 'LOST',
+      ambush: [], ambushSpawned: false, night: this.nightNumber,
+      errand: errands[Math.floor(Math.random() * errands.length)],
+      lostItem: items[Math.floor(Math.random() * items.length)],
+      place: this.missingDirection(px, py),
+      scaredT: 0,
+    };
+    this.sound.playBossRoar();
+    this.ui.showEventBanner(`🔦 ${folkName(pick.id)} ${this.missing.errand} không về! Lần cuối thấy ở ${this.missing.place} — ra đó tìm dấu vết (chấm vàng trên bản đồ).`, 6500);
+    this.issueMissingQuest();
+  }
+  /** Bay quai vay: spawn khi nguoi choi toi trong 450 cua nguoi mat tich
+   *  (de bay khoi tan truoc khi nguoi choi toi). 4 con co ban, +1 tu dem 5,
+   *  +1 tu dem 10; tu dem 8 co 1 Runner. No ra khoi nuoc (emergeTimer 0.8). */
+  private spawnMissingAmbush(): void {
+    const m = this.missing;
+    if (!m || m.ambushSpawned) return;
+    m.ambushSpawned = true;
+    const n = missingAmbushCount(m.night);
+    const hasRunner = m.night >= 8;
+    for (let k = 0; k < n; k++) {
+      const a = (k / n) * Math.PI * 2 + Math.random() * 0.6;
+      const rr = 120 + Math.random() * 80;
+      const type = hasRunner && k === 0 ? ZombieType.RUNNER : ZombieType.WALKER;
+      const z = new Zombie(this.spawner.nextZombieId++, m.x + Math.cos(a) * rr, m.y + Math.sin(a) * rr, type, 1);
+      z.emergeTimer = 0.8;
+      this.zombies.push(z);
+      m.ambush.push(z);
+    }
+    this.particles.spawnFloatingText(`Có tiếng gầm — Người Chìm vây quanh ${folkName(m.folkId)}!`, m.x, m.y - 60, '#ff9a7a', 12);
+  }
+  /** E xem dau vet (chi khi M1 dang lam + dung trong 60): xem xong thi lo
+   *  vi tri nguoi mat tich (cham do tren ban do + mui ten do) + giao M2.
+   *  Tra false khi khong phai buoc xem (de E roi xuong tuong tac sau). */
+  private tryMissingClue(): boolean {
+    const m = this.missing;
+    if (!m || m.step !== 1 || m.clueFound) return false;
+    if (Math.hypot(m.clueX - this.player.x, m.clueY - this.player.y) > MISSING_CLUE_USE_RADIUS) return false;
+    m.clueFound = true;
+    this.sound.playPickup();
+    this.particles.spawnFloatingText(`Xem ${m.lostItem} — dấu chân dẫn về phía ${folkName(m.folkId)} đang trốn! (chấm đỏ trên bản đồ)`, this.player.x, this.player.y - 60, '#ffd27a', 12);
+    this.bumpRequest('USE', 1, undefined, undefined, undefined, 'M1');
+    return true;
+  }
+  /** Prompt xem dau vet (chi khi M1 dang lam + dung trong 60). */
+  private missingCluePrompt(): string | null {
+    const m = this.missing;
+    if (!m || m.step !== 1 || m.clueFound) return null;
+    if (Math.hypot(m.clueX - this.player.x, m.clueY - this.player.y) > MISSING_CLUE_USE_RADIUS) return null;
+    return `XEM ${m.lostItem.toUpperCase()} ĐỂ LẠI`;
+  }
+  /** Cap nhat moi khung: dong bo body dan theo missing.x/y (sau
+   *  updatePeople), M0 (toi gan dau vet), bay quai (toi gan nguoi), FOLLOW
+   *  (dan ve lang), chet (quai cham vao). Goi sau updateKids. */
+  private updateMissing(dt: number): void {
+    const m = this.missing;
+    if (!m) return;
+    const body = this.folkVillager(m.folkId);
+    // M0: toi trong 150 cua dau vet thi xong (tim thay dau moi).
+    if (m.step === 0 && Math.hypot(m.clueX - this.player.x, m.clueY - this.player.y) < MISSING_CLUE_RADIUS) {
+      this.bumpRequest('USE', 1, undefined, undefined, undefined, 'M0');
+    }
+    // Bay quai spawn khi nguoi choi toi trong 450 cua nguoi mat tich.
+    if (!m.ambushSpawned && Math.hypot(m.x - this.player.x, m.y - this.player.y) < 450) {
+      this.spawnMissingAmbush();
+    }
+    // Nguoi mat tich chi theo ve khi bay quai da chet het (buoc M2 xong,
+    // tuc step >= 3) + nguoi choi toi trong 40. Con bay thi "so qua".
+    const ambushAlive = m.ambush.some((z) => !z.isDead);
+    if (m.state === 'LOST' && m.step >= 3 && Math.hypot(m.x - this.player.x, m.y - this.player.y) < MISSING_FOLLOW_RADIUS) {
+      m.state = 'FOLLOW';
+      this.particles.spawnFloatingText(`Kiếm được ${folkName(m.folkId)} rồi! Theo chú về nè`, m.x, m.y - 40, '#9fe8a8', 12);
+    } else if (m.state === 'LOST' && m.step < 3 && ambushAlive && Math.hypot(m.x - this.player.x, m.y - this.player.y) < 120) {
+      m.scaredT -= dt;
+      if (m.scaredT <= 0) {
+        m.scaredT = 5;
+        this.particles.spawnFloatingText(`${folkName(m.folkId)} run rẩy nấp sau bụi — giết hết Người Chìm vây quanh đã!`, m.x, m.y - 40, '#ff9a7a', 11);
+      }
+    }
+    if (m.state === 'FOLLOW') {
+      const p = this.player;
+      const tx = p.x - 24;
+      const ty = p.y + 10;
+      const dd = Math.hypot(tx - m.x, ty - m.y);
+      if (dd > 20) {
+        const step = this.stepDry(m.x, m.y, tx, ty, Math.min(dd * 3, 230) * dt);
+        if (step) {
+          m.x = step.x;
+          m.y = step.y;
+        } else if (dd > 700) {
+          m.x = tx;
+          m.y = ty;
+        }
+      }
+      const v = this.terrain.delta?.village;
+      if (v && Math.hypot(m.x - v.x, m.y - v.y) < v.r * 0.35) {
+        this.bumpRequest('USE', 1, undefined, undefined, undefined, 'M3');
+        return;
+      }
+    }
+    // Quai cham vao nguoi mat tich (30) thi mat — nhu lostKid chet.
+    for (const z of this.zombieGrid.queryInto(m.x, m.y, MISSING_DEATH_RADIUS, this.scratchTrap)) {
+      if (z.isDead || z.emergeTimer > 0) continue;
+      const name = folkName(m.folkId);
+      if (body) body.state = 'TAKEN';
+      this.diary.noteTaken();
+      this.fear = Math.min(100, this.fear + 25);
+      this.sound.playBossRoar();
+      this.ui.showEventBanner(`💔 Người Chìm tới trước... ${name} không bao giờ về nữa.`, 5000);
+      this.requests = this.requests.filter((r) => !r.missingUnlockId);
+      this.missing = null;
+      this.missingCooldownUntil = this.nightNumber + MISSING_COOLDOWN_NIGHTS + 1;
+      return;
+    }
+    // Dong bo body dan theo vi tri su kien (sau updatePeople de thang).
+    if (body && body.state !== 'TAKEN') {
+      body.x = m.x;
+      body.y = m.y;
+      body.act = m.state === 'FOLLOW' ? 'WALK' : 'IDLE';
+      body.moving = m.state === 'FOLLOW';
+    }
   }
 
   /** Y tuong 10 — Nang cap thap trong.
@@ -17258,7 +17600,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
   }
 
   /** Something a villager asked for just happened */
-  private bumpRequest(k: RequestKind, n = 1, onlyUnlock?: UnlockQuestId, onlyFarm?: FarmUnlockId, onlyBridge?: BridgeQuestId) {
+  private bumpRequest(k: RequestKind, n = 1, onlyUnlock?: UnlockQuestId, onlyFarm?: FarmUnlockId, onlyBridge?: BridgeQuestId, onlyMissing?: MissingQuestId) {
     for (const r of this.requests) {
       if (r.done) continue;
       // Farm P5: quest farm chi dem khi goi dung id (onlyFarm) — dem theo
@@ -17271,6 +17613,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         // IDEA-BRIDGE: quest cau chi dem khi goi dung id (onlyBridge) — dem
         // theo kind tho se cong nham (vd TALK o bep lua cong ca U0 lan C0).
         if (!onlyBridge || r.bridgeUnlockId !== onlyBridge) continue;
+      } else if (r.missingUnlockId) {
+        // IDEA-MISSING: quest mat tich chi dem khi goi dung id (onlyMissing)
+        // — dem theo kind tho se cong nham (vd USE o dau vet cong ca M0
+        // lan M1; KILLS thuong cong vao M2).
+        if (!onlyMissing || r.missingUnlockId !== onlyMissing) continue;
       } else {
         if (r.kind !== k) continue;
         // NPC/POI P3: chi dem cho quest mo khoa chi dinh (U1 gieng vs U2 da mai, U7 Ba Tu vs U8 Chu Sau).
@@ -17286,6 +17633,12 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       // IDEA-BRIDGE: quest cau khong tra $/XP/viec tot nhu nho viec le.
       if (r.bridgeUnlockId) {
         this.completeBridgeQuest(r);
+        continue;
+      }
+      // IDEA-MISSING: quest mat tich khong tra $/XP/viec tot nhu nho viec
+      // le — chuoi tu xu ly buoc ke + thuong o finishMissingRescue.
+      if (r.missingUnlockId) {
+        this.completeMissingQuest(r);
         continue;
       }
       // NPC/POI P3: quest mo khoa khong tra $/XP/viec tot nhu nho viec le.
@@ -18303,6 +18656,14 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       if (spot) dot(spot.x, spot.y, blink ? '#ffd040' : '#fff0a0', s + 2);
     }
     if (this.rainbowFoot) dot(this.rainbowFoot.x, this.rainbowFoot.y, blink ? '#ffe080' : '#ff80c0', s + 3);
+    // IDEA-MISSING: dau vet = cham vang nhap nhay (M0-M1); nguoi mat tich
+    // = cham do nhap nhay (sau khi xem dau vet, M2-M3).
+    if (this.missing && this.missing.step <= 1 && !this.missing.clueFound && blink) {
+      dot(this.missing.clueX, this.missing.clueY, '#ffd040', s + 2);
+    }
+    if (this.missing && this.missing.clueFound && blink) {
+      dot(this.missing.x, this.missing.y, '#ff5040', s + 2);
+    }
     // Vong 22 — cai thien C: ban do hien them ruong muoi, gio tam, con cat
     if (this.saltField) dot(this.saltField.x, this.saltField.y, '#f2f0e8', s);
     // Vong 23 — cai thien E: ban do hien them du du, bui chuoi, cay so dua, cay du, ghe thu mua rau
@@ -19619,6 +19980,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       this.sound.updateCampfire(dt, nearestFire);
     }
     this.updateKids(dt);
+    // IDEA-MISSING: cap nhat su kien mat tich (sau updatePeople + updateKids
+    // de dong bo body dan thang).
+    this.updateMissing(dt);
     if (this.councilPending > 0) {
       this.councilPending -= dt;
       if (this.councilPending <= 0 && this.state === GameState.PLAYING) this.offerCouncil();
@@ -20722,6 +21086,10 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     // cau neu de tryBuyLivestock chay truoc (probe bridge). Chi kich khi
     // dung o dau cau + ban ngay + dang lam C3/C4 nen khong chan chuong farm.
     if (this.tryBridgeBuild()) return;
+    // IDEA-MISSING: xem dau vet (M1) uu tien truoc ghe giong/delta — dau
+    // vet o ngoai dong co the gan tuong tac hoang; chi kich khi dung trong
+    // 60 cua dau vet + dang lam M1 nen khong chan tuong tac khac.
+    if (this.tryMissingClue()) return;
     // IDEA-BRIDGE: cau ca o dau cau uu tien hon ghe giong + POI GAUGE —
     // khong thi khong bao gio cau duoc o ben (ghe trong 190 + GAUGE cach
     // dau cau 40). Chi kich khi da co xuong + co diem cau + khong phai luot do.
@@ -21074,6 +21442,17 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     this.fogSpawned = false;
     this.fogMistlings = [];
     return true;
+  }
+
+  /**
+   * DEV-only: kich hoat ngay su kien mat tich (bo qua roll 35% + dieu kien
+   * dem, dung de chup anh kiem chung chuoi M0-M3 bang Playwright). Tra ve
+   * true neu kich hoat duoc (co >=3 dan con song).
+   */
+  debugStartMissing(): boolean {
+    if (!import.meta.env.DEV) return false;
+    this.maybeStartMissing(true);
+    return this.missing !== null;
   }
 
   /**
@@ -22628,7 +23007,7 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
    * (thuong 1, manh 5, boss 20) qua honForKill roi moi goi day. _source chi de
    * doc duoc nguon o cho goi (khong doi luat).
    */
-  private addHon(n: number, _source: 'kill' | 'dawn' | 'level' | 'king' | 'poi' | 'dig'): void {
+  private addHon(n: number, _source: 'kill' | 'dawn' | 'level' | 'king' | 'poi' | 'dig' | 'rescue'): void {
     if (n <= 0) return;
     this.meta.data.meta.hon += n;
     this.honEarnedRun += n;
@@ -22725,6 +23104,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       }
       if (this.dare?.kind === 'KILLS') this.dare.n++;
       this.bumpRequest('KILLS');
+      // IDEA-MISSING: chi quai vay moi dem vao M2 (giet quai thuong ngoai
+      // dong khong dem) — quai vay nam trong missing.ambush.
+      if (this.missing && this.missing.step === 2 && this.missing.ambush.includes(z)) {
+        this.bumpRequest('KILLS', 1, undefined, undefined, undefined, 'M2');
+      }
       if (++this.nightKillsTold % 40 === 0) this.narrator.say('KILLS');
     }
     if (this.terrain.delta && z.type !== ZombieType.BOSS) {
@@ -23501,6 +23885,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       // choi dung o dau cau de xay thi prompt phai hien viec xay, khong phai
       // POI NOTE gan do. Dat sau nhanh farm (E uu tien farm truoc cau).
       const promptBridge = this.bridgeBuildPrompt();
+      // IDEA-MISSING: prompt xem dau vet (M1) — khong bi promptPoi chan
+      // (dau vet o ngoai dong), khop thu tu E (xem dau vet truoc ghe giong).
+      const promptMissingClue = this.missingCluePrompt();
       // Y tuong 10 — prompt nang cap thap (tinh truoc, dung o cuoi chuoi).
       const promptTower = this.towerUpgradePrompt();
       // IDEA-BRIDGE — prompt cau ca o dau cau (khong bi ghe giong/GAUGE chan).
@@ -23549,6 +23936,11 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
         // ben) — khop thu tu E (xay cau truoc mua gia suc).
         const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
         this.promptScreen = { label: promptBridge, x: s.x, y: s.y };
+      } else if (promptMissingClue) {
+        // IDEA-MISSING: prompt xem dau vet thang prompt ghe giong — khop
+        // thu tu E (xem dau vet truoc mua gia suc).
+        const s = this.camera.worldToScreen(this.player.x, this.player.y - 70);
+        this.promptScreen = { label: promptMissingClue, x: s.x, y: s.y };
       } else if (promptPierFish) {
         // IDEA-BRIDGE: prompt cau ca o dau cau thang prompt ghe giong/GAUGE
         // — khop thu tu E (cau o ben truoc mua gia suc).
@@ -26012,6 +26404,21 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     }
   }
 
+  /** IDEA-MISSING — dau "?" vang tren dau vet (M0-M1, chua xem) + dau "!"
+   *  vang tren dau nguoi mat tich dang LOST (sau khi xem dau vet, M2-M3),
+   *  mau meo Mun "?" / cho Muc "!" (renderCatChip/renderDogChip). */
+  private renderMissingMarkers(o: TextOverlay) {
+    const m = this.missing;
+    if (!m) return;
+    if (m.step <= 1 && !m.clueFound) {
+      const s = this.camera.worldToScreen(m.clueX, m.clueY - 52);
+      o.text('?', s.x, s.y, '#ffd24a', 6, 1, 'center');
+    } else if (m.clueFound && m.state === 'LOST') {
+      const s = this.camera.worldToScreen(m.x, m.y - 52);
+      o.text('!', s.x, s.y, '#ffd24a', 6, 1, 'center');
+    }
+  }
+
   /** Materials strip (bottom left) and, in build mode, the blueprint bar */
   // H2: ham cat dong HUD cu da xoa cung dong bep canvas (chi dung o do).
   private renderVillageHud(o: TextOverlay) {
@@ -26071,6 +26478,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     this.renderFpsLine(o);
     this.renderDogChip(o);
     this.renderCatChip(o);
+    // IDEA-MISSING: dau "?" / "!" tren dau vet / nguoi mat tich.
+    this.renderMissingMarkers(o);
     const ch = this.character;
     // H1-3 (P9-1b): CAP o H-52u chi cach dong FPS (H-46u) 6u nen dong
     // "CẤP n · +x điểm · bấm B" de len chu FPS o 844x390 — doi len H-60u.
@@ -26574,6 +26983,10 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (boss) drawMarker(boss.x, boss.y, '#d94a38');
     if (this.treasure) drawMarker(this.treasure.x, this.treasure.y, '#f0c040');
     if (this.stranded) drawMarker(this.stranded.x, this.stranded.y, '#5ad0ff');
+    // IDEA-MISSING: dau vet = mui ten vang (M0-M1); nguoi mat tich = mui
+    // ten do (sau khi xem dau vet, M2-M3).
+    if (this.missing && this.missing.step <= 1 && !this.missing.clueFound) drawMarker(this.missing.clueX, this.missing.clueY, '#ffd040');
+    if (this.missing && this.missing.clueFound) drawMarker(this.missing.x, this.missing.y, '#ff5040');
   }
 
   private renderCrosshair(ctx: CanvasRenderingContext2D, virtW: number, virtH: number) {
