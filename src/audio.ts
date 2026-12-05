@@ -1494,6 +1494,43 @@ export class SoundManager {
     this.thump(t, 300, 140, 0.06, 0.08);
   }
 
+  /** Polish P1: tieng nau an rieng — xeo tren bep (lop noise LP quet
+   *  5000->1500 Hz 0,9s + 5 tach lanh + ting E6 nhe bao mon xong).
+   *  Thiet ke bang chirp (sounds/polish_p1.cx.js; chirp do peak
+   *  -12,74 dBFS). Truoc day cook() dung chung playAchievement; tu gio
+   *  chi thanh tich that moi dung playAchievement. Do full-chain that:
+   *  peak mean -10,30 dBFS (ngang playEat -10,31; playCoin -12,79;
+   *  playAchievement -9,91) — can bang voi SFX xung quanh. */
+  playCookSizzle() {
+    if (this.isMuted) return;
+    this.init();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.burst(t, 0.9, 0.28, 'lowpass', 5000, 0.7, 1500);
+    for (const [off, f] of [[0.08, 2600], [0.22, 2900], [0.41, 2400], [0.58, 3100], [0.74, 2700]] as const) {
+      this.burst(t + off, 0.03, 0.12, 'bandpass', f, 2);
+    }
+    this.thump(t + 0.85, 1318.5, 1318.5 * 1.02, 0.25, 0.08, 'triangle');
+  }
+
+  /** Polish P1: tieng nhat trung rieng — 1 tieng "cop" tram nhe
+   *  (sine 340->150 Hz) + 2 tieng chim chich (glide 2,8->3,6 va
+   *  3,2->3,9 kHz), phan biet voi tieng tien playCoin (arpeggio
+   *  660/880/1320) va tieng gat playHarvest. Thiet ke bang chirp
+   *  (sounds/polish_p1.cx.js; chirp do peak -13,89 dBFS). Do full-chain
+   *  that: peak mean -11,57 dBFS (playCoin -12,79; playHarvest -12,06;
+   *  playAchievement -9,91) — can bang voi SFX xung quanh. */
+  playEggPickup() {
+    if (this.isMuted) return;
+    this.init();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.thump(t, 340, 150, 0.08, 0.22);
+    this.playClick(t, 1250, 0.1);
+    this.playGlide(t + 0.09, 2800, 3600, 0.07, 0.05, 'sine');
+    this.playGlide(t + 0.18, 3200, 3900, 0.07, 0.045, 'sine');
+  }
+
   /** R-C#5: tieng tho sua nha — 1 tieng go nho (ban nho cua playBuildPlace),
    *  chan 0,8s trong ham de nhieu tho cung sua khong thanh buc tuong
    *  tieng on. Chi goi khi tho dang sua that (xem updateFolkBuilder). */

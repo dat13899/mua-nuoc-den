@@ -65,4 +65,19 @@ assert.strictEqual(count(crops, /ctx\.sound\.playHarvest\(\);/g), 7, 'crops phai
 assert.strictEqual(count(crops, /ctx\.sound\.playEat\(\);/g), 5, 'crops phai co dung 5 cho an dung playEat');
 assert.strictEqual(count(crops, /ctx\.sound\.playPickup\(\);/g), 5, 'crops chi giu 5 cho ban/gieo dung playPickup');
 
+// Polish P1: SFX nau an + nhat trung rieng (khong dung chung
+// playAchievement / playPickup nua). Peak do full-chain that, mean 3 lan:
+// cookSizzle -10,30 / eggPickup -11,57 dBFS (playCoin -12,79;
+// playAchievement -9,91; playHarvest -12,06) — khoa bang gain goc o day.
+const cxP1 = read('sounds/polish_p1.cx.js');
+must(cxP1, /sfx\("cook_sizzle"/, 'thieu thiet ke chirp cook_sizzle');
+must(cxP1, /sfx\("egg_pickup"/, 'thieu thiet ke chirp egg_pickup');
+must(audio, /playCookSizzle\(\) \{/, 'SoundManager thieu playCookSizzle');
+must(audio, /playEggPickup\(\) \{/, 'SoundManager thieu playEggPickup');
+must(audio, /this\.burst\(t, 0\.9, 0\.28, 'lowpass', 5000, 0\.7, 1500\)/, 'playCookSizzle lop xeo phai 0,28 + LP 5000->1500 de peak ~-10 dBFS');
+must(audio, /this\.thump\(t, 340, 150, 0\.08, 0\.22\)/, 'playEggPickup tieng cop phai 340->150Hz 0,22 de peak ~-11,6 dBFS');
+must(game, /this\.sound\.playCookSizzle\(\);\n\s*this\.particles\.spawnSmokePuff\(p\.x, p\.y - 30\);/, 'cook() phai xeo + khoi bep thay cho playAchievement');
+mustNot(game, /private cook\(\)[\s\S]{0,600}this\.sound\.playAchievement\(\);/, 'cook() khong duoc dung playAchievement nua');
+assert.strictEqual(count(game, /this\.sound\.playEggPickup\(\);/g), 4, 'game phai co dung 4 cho nhat trung dung playEggPickup (chuong ga / trung rua / COLLECT / trung hoang)');
+
 console.log('rescan_audio OK');

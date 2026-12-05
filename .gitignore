@@ -2,3 +2,7 @@ node_modules/
 dist/
 .wrangler/
 __pycache__/
+
+# Chirp build intermediates (WAV renders + preview PNGs); game tong hop
+# am thanh bang Web Audio, khong load file nay (xem sounds/polish_p1.cx.js).
+sounds/out/

@@ -1644,6 +1644,9 @@ export class Game {
     // A#15: giam chop sang — set/no chi doi mau nhe thay vi chop trang.
     this.reduceFlash = s.reduceFlash ?? false;
     this.lighting.reduceFlash = this.reduceFlash;
+    // P0: flash do bi thuong + pulse mau thap tren HUD cung ton trong co
+    // giam chop sang (ui.setReduceFlash).
+    this.ui.setReduceFlash(this.reduceFlash);
     // A428: toggle giam chop sang phu ca flash set toan man hinh trong weather.
     this.weather.setReduceFlash(this.reduceFlash);
     this.glCompositor?.setEnabled(s.glPostFxEnabled);
@@ -1711,6 +1714,12 @@ export class Game {
       this.gainXp(50); // H6: mở thành tích mới +50 EXP (nguồn 9).
       this.sound.playAchievement();
       this.ui.showAchievementToast(ach);
+      // P1 polish: mo khoa phai "no" ra — vong sang + tia lua + flash nhe
+      // tai vi tri nguoi choi (dung san spawnBlessingFx / spawnSparks /
+      // triggerImpulse, khong he particle moi). Nhe hon len cap 1 nac.
+      this.particles.spawnBlessingFx(this.player.x, this.player.y, false);
+      this.particles.spawnSparks(this.player.x, this.player.y - 20, 10);
+      this.glCompositor.triggerImpulse(0.22);
     }
   }
 
@@ -4220,7 +4229,8 @@ export class Game {
     if (hc && !this.dayCycle.isNight && Math.hypot(hc.x - this.player.x, hc.y - this.player.y) < 60) {
       if (hc.eggs > 0) {
         this.pantry.TRUNG += hc.eggs;
-        this.sound.playPickup();
+        // Polish P1: thu trung chuong ga co SFX rieng (khong dung chung playPickup).
+        this.sound.playEggPickup();
         this.particles.spawnFloatingText(`Thu ${hc.eggs} trứng gà vô bếp (đang có ${this.pantry.TRUNG} trứng — nấu ăn được rồi)`, hc.x, hc.y - 60, '#f0ead8', 11);
         hc.eggs = 0;
       } else if (hc.fedDay === this.nightNumber) {
@@ -4546,7 +4556,8 @@ export class Game {
       const n = 3 + Math.floor(Math.random() * 3);
       this.pantry.TRUNG += n;
       this.player.grime.mud = Math.min(1, this.player.grime.mud + 0.2);
-      this.sound.playPickup();
+      // Polish P1: boi trung rua cung la nhat trung (SFX rieng).
+      this.sound.playEggPickup();
       this.particles.spawnFloatingText(`Bới được ${n} trứng rùa dưới bùn, đem về bếp`, tn.x, tn.y - 40, '#f0e0b0', 11);
       return true;
     }
@@ -7712,6 +7723,12 @@ export class Game {
       this.meta.save();
       // C#4: len cap co jingle rieng (playAchievement chi cho thanh tich that).
       this.sound.playLevelUp();
+      // P1 polish: len cap phai "no" ra — vong sang + tia lua + flash nhe
+      // tai vi tri nguoi choi (dung san spawnBlessingFx / spawnSparks /
+      // triggerImpulse, khong he particle moi). Impulse 0,25 = nhe, khong choi.
+      this.particles.spawnBlessingFx(this.player.x, this.player.y, false);
+      this.particles.spawnSparks(this.player.x, this.player.y - 20, 14);
+      this.glCompositor.triggerImpulse(0.25);
       this.particles.spawnFloatingText(`LÊN CẤP ${c.level}! +${up * 3} điểm · bấm B`, this.player.x, this.player.y - 70, '#ffd070', 14);
     }
     this.syncExpBar();
@@ -8479,6 +8496,9 @@ export class Game {
         return;
       }
       this.requests.unshift(req);
+      // P1 polish: quest moi co toast noi bat (them phan hoi thi giac, khong
+      // doi noi dung quest) — chu noi cu giu nguyen ben duoi.
+      this.ui.showQuestToast(def.title, `${def.who} nhờ: ${def.text}`);
       this.particles.spawnFloatingText(`🔓 Mở khóa mới: ${def.title} — ${def.who} nhờ ${def.text}`, this.player.x, this.player.y - 90, '#ffd27a', 12);
       return;
     }
@@ -8572,6 +8592,8 @@ export class Game {
       return;
     }
     this.requests.unshift(req);
+    // P1 polish: quest farm moi cung co toast nhu chuoi U.
+    this.ui.showQuestToast(def.title, `${def.who} nhờ: ${def.text}`);
     this.particles.spawnFloatingText(`🔓 Farm mới: ${def.title} — ${def.who} nhờ ${def.text}`, this.player.x, this.player.y - 90, '#ffd27a', 12);
   }
   /** Xong 1 quest farm: mo khoa + thong bao (khong $/XP/viec tot nhu nho viec le; N9 tang 1 bua hiem nhu U10). */
@@ -10866,7 +10888,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       { fear: this.fear, heat: this.heat, hunger: this.hunger, resolve: this.resolve, leeches: this.leeches, hidden: this.hidden, pantry: this.pantry }
     );
     // H5: icon an da deo duoi banh skill (bi dong).
-    this.ui.setSkillCharms(this.village.charms.map((c) => CHARMS[c].name));
+    // P1-tooltip: truyen ca ten + mo ta de ui gan data-tip cho tung an.
+    this.ui.setSkillCharms(this.village.charms.map((c) => ({ name: CHARMS[c].name, desc: CHARMS[c].desc })));
   }
 
   /**
@@ -14863,7 +14886,8 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           if (!got) { say('Chưa có trứng để thu', '#c8b890'); return; }
           this.pantry.TRUNG += got.eggs;
           this.saveFarmData(got.farm);
-          this.sound.playPickup();
+          // Polish P1: thu trung chuong co SFX rieng (khong dung chung playPickup).
+          this.sound.playEggPickup();
           say(`Thu ${got.eggs} trứng vô bếp (đang có ${this.pantry.TRUNG} trứng)`, '#f0ead8');
         } else if (id === 'SELL_EGGS') {
           const sold = sellCoopEggs(this.farmData(), kind);
@@ -16161,7 +16185,10 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     p.health = Math.min(p.maxHealth, p.health + dish.hp);
     this.heat = Math.max(0, this.heat - dish.cool);
     this.fear = Math.max(0, this.fear - dish.calm);
-    this.sound.playAchievement();
+    // Polish P1: nau an co SFX xeo rieng + khoi boc o bep (truoc day dung
+    // chung playAchievement — chi thanh tich that moi dung sting do).
+    this.sound.playCookSizzle();
+    this.particles.spawnSmokePuff(p.x, p.y - 30);
     // Audit 2.6: mon co buff nhom thi ap cho dem nay (mon sau cung nhom ghi de mon truoc).
     const buff = dishBuffFor(dish);
     if (buff) {
@@ -19617,7 +19644,9 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
           this.particles.spawnFloatingText('Trứng vàng! Bán được $50', eggs[i].x, eggs[i].y - 24, '#ffd24a', 12);
         } else {
           this.pantry.TRUNG += 1;
-          this.sound.playPickup();
+          // Polish P1: luom trung hoang co SFX rieng (trung vang van giu
+          // playPickup vi do la tien $50).
+          this.sound.playEggPickup();
           this.particles.spawnFloatingText('Lượm một trứng, cất vô bếp', eggs[i].x, eggs[i].y - 24, '#f0e8d8', 11);
         }
         eggs.splice(i, 1);
