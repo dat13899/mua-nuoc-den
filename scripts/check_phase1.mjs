@@ -27,8 +27,9 @@ const { SURVIVAL, darknessAt, isNight, clockParts, clockLabel } = S;
 // --- clock ---
 check('start is Day 1 09:00', JSON.stringify(clockParts(540)) === '{"day":1,"hour":9,"minute":0}', JSON.stringify(clockParts(540)));
 check('1440 min later is Day 2 09:00', JSON.stringify(clockParts(1980)) === '{"day":2,"hour":9,"minute":0}', JSON.stringify(clockParts(1980)));
-check('label Day 1 09:00', clockLabel(540) === 'Ngày 1 | 09:00 ☀ Ban ngày', clockLabel(540));
-check('label Day 1 23:30 night', clockLabel(1410) === 'Ngày 1 | 23:30 ☾ Đêm', clockLabel(1410));
+check('label Day 1 09:00', clockLabel(540) === 'Ngày 1 | 09:00 Ban ngày', clockLabel(540));
+check('label Day 1 23:30 night', clockLabel(1410) === 'Ngày 1 | 23:30 Đêm', clockLabel(1410));
+check('no sun/moon/block glyphs in labels', !/[☀☾█░]/.test(clockLabel(540) + clockLabel(1410)), clockLabel(540));
 check('isNight 22 true / 12 false', isNight(22) === true && isNight(12) === false, `${isNight(22)}/${isNight(12)}`);
 
 // --- darkness curve ---
@@ -39,14 +40,21 @@ check('darkness 19:30 ~= 0.275', approx(darknessAt(19.5), 0.275), darknessAt(19.
 check('darkness 05:30 ~= 0.275', approx(darknessAt(5.5), 0.275), darknessAt(5.5));
 check('darkness 06:00 = 0', darknessAt(6) === 0, darknessAt(6));
 
-// --- drains (per real second = per in-game minute) ---
-const hungerSecs = 100 / SURVIVAL.hungerDrain; // ~840s = 14 game-hours
-const thirstSecs = 100 / SURVIVAL.thirstDrain; // ~600s = 10 game-hours
-const fatigueSecs = 100 / SURVIVAL.fatigueDrain; // ~960s = 16 game-hours
-check('hunger lasts ~14 game-hours (840s)', approx(hungerSecs, 840, 1), hungerSecs);
-check('thirst lasts ~10 game-hours (600s)', approx(thirstSecs, 600, 1), thirstSecs);
-check('fatigue lasts ~16 game-hours (960s)', approx(fatigueSecs, 960, 1), fatigueSecs);
-check('one empty stat kills in ~33 real min (2000s)', approx(100 / SURVIVAL.starveHealthDrain, 2000, 1), 100 / SURVIVAL.starveHealthDrain);
+// --- day length (GĐ2: Zomboid default 1 real hour = 1 game day) ---
+check('1 real second = 0.4 game-minutes', approx(SURVIVAL.minPerRealSec, 0.4), SURVIVAL.minPerRealSec);
+check('day length = 3600 real seconds', SURVIVAL.dayLengthRealSec === 3600, SURVIVAL.dayLengthRealSec);
+check('1440 game-min / 0.4 = 3600 real sec per day', approx(SURVIVAL.minutesPerDay / SURVIVAL.minPerRealSec, 3600), SURVIVAL.minutesPerDay / SURVIVAL.minPerRealSec);
+
+// --- drains (per GAME minute; real seconds = game-min / 0.4) ---
+const hungerGameMin = 100 / SURVIVAL.hungerDrainPerMin; // 840 game-min = 14 game-hours
+const thirstGameMin = 100 / SURVIVAL.thirstDrainPerMin; // 600 = 10 game-hours
+const fatigueGameMin = 100 / SURVIVAL.fatigueDrainPerMin; // 960 = 16 game-hours
+check('hunger lasts 14 game-hours (840 game-min)', approx(hungerGameMin, 840, 1), hungerGameMin);
+check('thirst lasts 10 game-hours (600 game-min)', approx(thirstGameMin, 600, 1), thirstGameMin);
+check('fatigue lasts 16 game-hours (960 game-min)', approx(fatigueGameMin, 960, 1), fatigueGameMin);
+check('hunger lasts 2100 real sec at 0.4 min/s', approx(hungerGameMin / SURVIVAL.minPerRealSec, 2100, 1), hungerGameMin / SURVIVAL.minPerRealSec);
+check('thirst lasts 1500 real sec', approx(thirstGameMin / SURVIVAL.minPerRealSec, 1500, 1), thirstGameMin / SURVIVAL.minPerRealSec);
+check('one empty stat kills in ~33.3 game-hours (5000 real s)', approx(100 / (SURVIVAL.starveHpPerHour / 60) / SURVIVAL.minPerRealSec, 5000, 1), 100 / (SURVIVAL.starveHpPerHour / 60) / SURVIVAL.minPerRealSec);
 
 // --- combat ---
 check('katana kills a zombie in 2 hits (50/25)', SURVIVAL.zombieHp / SURVIVAL.attackDamage === 2, SURVIVAL.zombieHp / SURVIVAL.attackDamage);

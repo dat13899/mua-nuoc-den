@@ -1,6 +1,29 @@
 import Phaser from 'phaser';
 import type { GameMap, MapBuilding } from '../mapData';
-import { SURVIVAL, clockLabel, clockParts, darknessAt, isNight } from '../survival';
+import { SURVIVAL, barFrac, clockLabel, clockParts, darknessAt, isNight } from '../survival';
+import {
+  BARE_HANDS,
+  CONTAINER_NAME,
+  Inventory,
+  isBroken,
+  itemDef,
+  makeItem,
+  rollLoot,
+  wearPerHit,
+  type ContainerType,
+  type ItemInstance,
+} from '../items';
+import {
+  computeDoor,
+  distToBoundary,
+  generateInterior,
+  isFurnitureBlocked,
+  isInteriorWallBlocked,
+  pointInDoorPassage,
+  type DoorInfo,
+  type Furniture,
+  type Interior,
+} from '../interior';
 import {
   distToSegment,
   mulberry32,
@@ -94,6 +117,32 @@ interface Pickup {
   taken: boolean;
 }
 
+// GĐ2: an item dropped on the ground (X = drop, or a road pickup not taken)
+interface GroundItem {
+  x: number;
+  y: number;
+  item: ItemInstance;
+}
+
+type InteractKind = 'door' | 'container' | 'ground';
+
+interface Interactable {
+  kind: InteractKind;
+  label: string;
+  dist: number;
+  // door
+  building?: number;
+  // container (furniture index inside the building's interior)
+  furn?: number;
+  // ground item
+  ground?: GroundItem;
+}
+
+interface OpenContainer {
+  building: number;
+  furn: number;
+}
+
 interface SegRef {
   road: number;
   seg: number;
@@ -103,7 +152,11 @@ export class MapScene extends Phaser.Scene {
   private map!: GameMap;
   private gfx!: Phaser.GameObjects.Graphics;
   private hud!: Phaser.GameObjects.Text;
-  private statsHud!: Phaser.GameObjects.Text;
+  private statsGfx!: Phaser.GameObjects.Graphics;
+  private statsLabels: Phaser.GameObjects.Text[] = [];
+  private statsValues: Phaser.GameObjects.Text[] = [];
+  private statsInfo!: Phaser.GameObjects.Text;
+  private noticeText!: Phaser.GameObjects.Text;
   private nightRect!: Phaser.GameObjects.Rectangle;
   private flashRect!: Phaser.GameObjects.Rectangle;
   private keys!: Record<string, Phaser.Input.Keyboard.Key>;
@@ -119,13 +172,31 @@ export class MapScene extends Phaser.Scene {
   private clockMin: number = SURVIVAL.startMinutes; // Day 1, 09:00
   private zombies: Zombie[] = [];
   private pickups: Pickup[] = [];
-  private foodCount = 0;
-  private waterCount = 0;
   private kills = 0;
   private attackCd = 0;
   private swingT = 0; // s left of the slash-arc effect
   private flashA = 0; // red damage-flash alpha (decays)
   private gameOver = false;
+  // --- GĐ2: inventory / doors / interiors / loot ---
+  private inventory = new Inventory();
+  private equippedWeapon: ItemInstance | null = null; // null = bare hands
+  private runSeed = 0;
+  private interiors = new Map<number, Interior>();
+  private doorCache = new Map<number, DoorInfo>();
+  private doorOpen = new Map<number, boolean>();
+  private containerLoot = new Map<string, ItemInstance[]>();
+  private groundItems: GroundItem[] = [];
+  private currentBuilding = -1; // building the player is standing inside (-1 = outside)
+  private invOpen = false;
+  private openContainer: OpenContainer | null = null;
+  private selPanel: 'inv' | 'cont' = 'inv';
+  private selIndex = 0;
+  private scrollOffset = 0;
+  private panel: Phaser.GameObjects.Container | null = null;
+  private panelRect = { x: 0, y: 0, w: 0, h: 0 };
+  private nearestInteract: Interactable | null = null;
+  private notice = '';
+  private noticeT = 0; // s left to show the notice
   private pointerDownAt = 0;
   private pointerDownX = 0;
   private pointerDownY = 0;
@@ -173,13 +244,34 @@ export class MapScene extends Phaser.Scene {
     this.clockMin = SURVIVAL.startMinutes;
     this.zombies = [];
     this.pickups = [];
-    this.foodCount = 0;
-    this.waterCount = 0;
     this.kills = 0;
     this.attackCd = 0;
     this.swingT = 0;
     this.flashA = 0;
     this.gameOver = false;
+    // GĐ2: fresh run state — new run seed (loot differs per run),
+    // empty inventory except the starting katana, all doors closed,
+    // no interiors generated yet, no panel open
+    this.runSeed = (Date.now() % 2147483647) >>> 0;
+    this.inventory = new Inventory();
+    const katana = makeItem('katana');
+    this.inventory.add(katana);
+    this.equippedWeapon = katana;
+    this.interiors = new Map();
+    this.doorCache = new Map();
+    this.doorOpen = new Map();
+    this.containerLoot = new Map();
+    this.groundItems = [];
+    this.currentBuilding = -1;
+    this.invOpen = false;
+    this.openContainer = null;
+    this.selPanel = 'inv';
+    this.selIndex = 0;
+    this.scrollOffset = 0;
+    this.panel = null;
+    this.nearestInteract = null;
+    this.notice = '';
+    this.noticeT = 0;
     this.spawnZombies();
     this.spawnPickups();
 
@@ -196,7 +288,9 @@ export class MapScene extends Phaser.Scene {
     // drag-to-pan: grab the map and drag to look around (mouse + touch).
     // While dragging (or after, until the player moves) the camera stays
     // where it was dragged instead of snapping back to the player.
+    // GĐ2: clicks on the inventory panel are NOT drags / attacks.
     this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
+      if (this.invOpen && this.pointerOnPanel(pointer.x, pointer.y)) return;
       if (!pointer.leftButtonDown() && !pointer.wasTouch) return;
       this.dragging = true;
       this.freeCam = true;
@@ -218,6 +312,12 @@ export class MapScene extends Phaser.Scene {
     });
     const endDrag = (pointer: Phaser.Input.Pointer): void => {
       // quick tap without dragging = attack (mouse left-click or touch tap)
+      // GĐ2: taps on the inventory panel never attack
+      if (this.invOpen && this.pointerOnPanel(pointer.x, pointer.y)) {
+        this.pointerDownButton = false;
+        this.dragging = false;
+        return;
+      }
       if (this.pointerDownButton && this.time.now - this.pointerDownAt < 350) {
         const moved = Math.hypot(pointer.x - this.pointerDownX, pointer.y - this.pointerDownY);
         if (moved < 8) this.attack();
@@ -230,12 +330,17 @@ export class MapScene extends Phaser.Scene {
 
     const kb = this.input.keyboard;
     if (kb) {
-      this.keys = kb.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT,ZERO,SHIFT,J,ONE,TWO') as Record<
-        string,
-        Phaser.Input.Keyboard.Key
-      >;
+      this.keys = kb.addKeys(
+        'W,A,S,D,UP,DOWN,LEFT,RIGHT,ZERO,SHIFT,J,ONE,TWO,E,I,TAB,ESC,U,Q,X,ENTER',
+      ) as Record<string, Phaser.Input.Keyboard.Key>;
     }
     this.input.on('wheel', (_p: Phaser.Input.Pointer, _o: unknown[], _dx: number, dy: number) => {
+      // GĐ2: wheel scrolls the inventory panel while it is open
+      if (this.invOpen) {
+        this.scrollOffset = Math.max(0, this.scrollOffset + (dy > 0 ? 1 : -1));
+        this.buildPanel();
+        return;
+      }
       this.zoom = Phaser.Math.Clamp(this.zoom * (dy > 0 ? 0.9 : 1.11), 0.4, 2.5);
       cam.setZoom(this.zoom);
     });
@@ -250,18 +355,50 @@ export class MapScene extends Phaser.Scene {
       })
       .setScrollFactor(0)
       .setDepth(1000);
-    // GĐ1: survival bars (top-right) — updated with the HUD
-    this.statsHud = this.add
-      .text(0, 10, '', {
+    // GĐ2: survival bars drawn as rectangles (GĐ1 used █/░ text, which
+    // renders as boxes on some fonts). Bars live in statsGfx; labels and
+    // numbers are small Text objects aligned to the bars.
+    this.statsGfx = this.add.graphics().setScrollFactor(0).setDepth(1000);
+    const statNames = ['Máu', 'Đói', 'Khát', 'Mệt'];
+    this.statsLabels = [];
+    this.statsValues = [];
+    for (const name of statNames) {
+      this.statsLabels.push(
+        this.add
+          .text(0, 0, name, { fontFamily: 'monospace', fontSize: '13px', color: '#ffffff' })
+          .setScrollFactor(0)
+          .setDepth(1001),
+      );
+      this.statsValues.push(
+        this.add
+          .text(0, 0, '', { fontFamily: 'monospace', fontSize: '13px', color: '#ffffff' })
+          .setScrollFactor(0)
+          .setDepth(1001),
+      );
+    }
+    this.statsInfo = this.add
+      .text(0, 0, '', {
         fontFamily: 'monospace',
-        fontSize: '14px',
+        fontSize: '13px',
         color: '#ffffff',
-        backgroundColor: 'rgba(0,0,0,0.55)',
-        padding: { x: 8, y: 6 },
+        align: 'right',
       })
       .setOrigin(1, 0)
       .setScrollFactor(0)
-      .setDepth(1000);
+      .setDepth(1001);
+    // GĐ2: transient notice line (e.g. "Túi đã đầy", "Katana đã hỏng!")
+    this.noticeText = this.add
+      .text(0, 0, '', {
+        fontFamily: 'monospace',
+        fontSize: '15px',
+        color: '#ffd75e',
+        backgroundColor: 'rgba(0,0,0,0.6)',
+        padding: { x: 10, y: 6 },
+      })
+      .setOrigin(0.5, 0)
+      .setScrollFactor(0)
+      .setDepth(1002)
+      .setVisible(false);
     // GĐ1: night darkness overlay (screen-fixed, below the HUD)
     this.nightRect = this.add
       .rectangle(0, 0, this.scale.width, this.scale.height, 0x0a0a20)
@@ -281,6 +418,8 @@ export class MapScene extends Phaser.Scene {
     const onResize = (size: Phaser.Structs.Size): void => {
       this.nightRect.setSize(size.width, size.height);
       this.flashRect.setSize(size.width, size.height);
+      // GĐ2: re-centre the inventory panel on resize
+      if (this.invOpen) this.buildPanel();
     };
     this.scale.on('resize', onResize);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
@@ -383,6 +522,8 @@ export class MapScene extends Phaser.Scene {
       const dy = y - this.player.y;
       if (Math.hypot(dx, dy) < SURVIVAL.zombieSpawnMinDist) continue;
       if (this.isBlocked(x, y)) continue;
+      // GĐ2: never spawn inside a building (footprints are hollow now)
+      if (this.insideBuilding(x, y) >= 0) continue;
       const variance = 0.9 + rnd() * 0.2; // ±10% speed/HP
       this.zombies.push({
         x,
@@ -426,6 +567,8 @@ export class MapScene extends Phaser.Scene {
         const x = bx + Math.cos(a) * off;
         const y = by + Math.sin(a) * off;
         if (this.isBlocked(x, y)) continue;
+        // GĐ2: keep road pickups outside buildings (they are walk-over items)
+        if (this.insideBuilding(x, y) >= 0) continue;
         this.pickups.push({ x, y, kind, taken: false });
         placed = true;
       }
@@ -443,8 +586,24 @@ export class MapScene extends Phaser.Scene {
       this.tickStats(dt);
       this.updateZombies(dt);
       this.updatePickups();
+      this.updateInteract();
+      // GĐ2: walking away from an open container closes the loot panel
+      if (this.openContainer) {
+        const it = this.interiors.get(this.openContainer.building);
+        const furn = it?.furniture[this.openContainer.furn];
+        if (furn) {
+          const d = Math.hypot(furn.x - this.player.x, furn.y - this.player.y);
+          if (d > 3.5) this.closeInventory();
+        } else {
+          this.closeInventory();
+        }
+      }
       if (this.attackCd > 0) this.attackCd -= dt;
       if (this.swingT > 0) this.swingT -= dt;
+    }
+    if (this.noticeT > 0) {
+      this.noticeT -= dt;
+      if (this.noticeT <= 0) this.notice = '';
     }
     // moving with WASD/arrows snaps the camera back to the player
     if (this.player.moving) this.freeCam = false;
@@ -472,44 +631,97 @@ export class MapScene extends Phaser.Scene {
     }
   }
 
-  // 1 real second = 1 in-game minute
+  // GĐ2: 1 real second = 0.4 in-game minutes (Zomboid: 1 real hour = 1 day)
   private tickClock(dt: number): void {
-    this.clockMin += dt;
+    this.clockMin += dt * SURVIVAL.minPerRealSec;
   }
 
   private tickStats(dt: number): void {
-    this.hunger = Math.max(0, this.hunger - SURVIVAL.hungerDrain * dt);
-    this.thirst = Math.max(0, this.thirst - SURVIVAL.thirstDrain * dt);
+    // drains are per GAME minute (so they last the same game-hours
+    // whatever the day length is)
+    const gmin = dt * SURVIVAL.minPerRealSec;
+    this.hunger = Math.max(0, this.hunger - SURVIVAL.hungerDrainPerMin * gmin);
+    this.thirst = Math.max(0, this.thirst - SURVIVAL.thirstDrainPerMin * gmin);
     if (this.player.moving) {
-      this.fatigue = Math.max(0, this.fatigue - SURVIVAL.fatigueDrain * dt);
+      this.fatigue = Math.max(0, this.fatigue - SURVIVAL.fatigueDrainPerMin * gmin);
       if (this.player.running) {
-        this.fatigue = Math.max(0, this.fatigue - SURVIVAL.runFatigueDrain * dt);
+        this.fatigue = Math.max(0, this.fatigue - SURVIVAL.runFatigueDrainPerMin * gmin);
       }
     } else {
       // standing still rests: fatigue slowly comes back
       this.fatigue = Math.min(
         SURVIVAL.maxFatigue,
-        this.fatigue + SURVIVAL.idleFatigueRegen * dt,
+        this.fatigue + SURVIVAL.idleFatigueRegenPerMin * gmin,
       );
     }
-    // starving / dehydrated: health drains
+    // starving / dehydrated: health drains (3 HP per game-hour per empty stat)
     let drain = 0;
-    if (this.hunger <= 0) drain += SURVIVAL.starveHealthDrain;
-    if (this.thirst <= 0) drain += SURVIVAL.starveHealthDrain;
-    if (drain > 0) this.damagePlayer(drain * dt, false);
+    if (this.hunger <= 0) drain += SURVIVAL.starveHpPerHour;
+    if (this.thirst <= 0) drain += SURVIVAL.starveHpPerHour;
+    if (drain > 0) this.damagePlayer((drain / 60) * gmin, false);
   }
 
-  // 1 = eat canned food, 2 = drink water (J or click = katana attack)
+  // GĐ2: J = attack with the equipped weapon; 1/2 = quick eat/drink from
+  // the inventory; E = interact (door / container / ground item);
+  // I/Tab = inventory; Esc = close panel; U/Q/X/Enter = panel actions.
+  // The game does NOT pause while the inventory is open (Zomboid-style:
+  // zombies keep coming — opening your bag mid-fight is a real risk).
   private handleUseKeys(): void {
     if (this.keys.J.isDown) this.attack();
-    if (Phaser.Input.Keyboard.JustDown(this.keys.ONE) && this.foodCount > 0) {
-      this.foodCount--;
-      this.hunger = Math.min(SURVIVAL.maxHunger, this.hunger + SURVIVAL.foodRestore);
+    if (Phaser.Input.Keyboard.JustDown(this.keys.ONE)) this.quickUse('food');
+    if (Phaser.Input.Keyboard.JustDown(this.keys.TWO)) this.quickUse('drink');
+    if (Phaser.Input.Keyboard.JustDown(this.keys.E)) {
+      if (this.invOpen) this.closeInventory();
+      else this.interact();
     }
-    if (Phaser.Input.Keyboard.JustDown(this.keys.TWO) && this.waterCount > 0) {
-      this.waterCount--;
-      this.thirst = Math.min(SURVIVAL.maxThirst, this.thirst + SURVIVAL.waterRestore);
+    if (
+      Phaser.Input.Keyboard.JustDown(this.keys.I) ||
+      Phaser.Input.Keyboard.JustDown(this.keys.TAB)
+    ) {
+      if (this.invOpen) this.closeInventory();
+      else this.openInventory();
     }
+    if (Phaser.Input.Keyboard.JustDown(this.keys.ESC) && this.invOpen) this.closeInventory();
+    if (this.invOpen) {
+      if (Phaser.Input.Keyboard.JustDown(this.keys.U)) this.useSelected();
+      if (Phaser.Input.Keyboard.JustDown(this.keys.Q)) this.equipSelected();
+      if (Phaser.Input.Keyboard.JustDown(this.keys.X)) this.dropSelected();
+      if (Phaser.Input.Keyboard.JustDown(this.keys.ENTER)) this.transferSelected();
+    }
+  }
+
+  /** Eat the first food / drink the first water in the inventory. */
+  private quickUse(kind: 'food' | 'drink'): void {
+    const inst = this.inventory.firstOf(kind);
+    if (!inst) {
+      this.showNotice(kind === 'food' ? 'Không có đồ ăn trong túi' : 'Không có nước trong túi');
+      return;
+    }
+    this.useItem(inst);
+  }
+
+  /** Apply an item's effect and remove it from the inventory. */
+  private useItem(inst: ItemInstance): void {
+    const def = itemDef(inst);
+    if (def.kind === 'food' || def.kind === 'drink') {
+      if (def.hunger) this.hunger = Math.min(SURVIVAL.maxHunger, this.hunger + def.hunger);
+      if (def.thirst) this.thirst = Math.min(SURVIVAL.maxThirst, this.thirst + def.thirst);
+      this.inventory.removeItem(inst);
+      this.showNotice(`Đã ăn: ${def.name}`);
+    } else if (def.kind === 'medical') {
+      if (def.heal) this.health = Math.min(SURVIVAL.maxHealth, this.health + def.heal);
+      this.inventory.removeItem(inst);
+      this.showNotice(`Đã dùng: ${def.name} (+${def.heal} máu)`);
+    } else {
+      this.showNotice(`${def.name} không dùng trực tiếp được`);
+      return;
+    }
+    if (this.invOpen) this.buildPanel();
+  }
+
+  private showNotice(text: string): void {
+    this.notice = text;
+    this.noticeT = 3;
   }
 
   // keep the camera centre inside the map (expanded by half the viewport)
@@ -548,7 +760,9 @@ export class MapScene extends Phaser.Scene {
     const len = Math.hypot(dx, dy);
     this.player.moving = len > 0;
     // GĐ1: Shift = run (6.5 m/s, louder); no fatigue left = slow (x0.6)
-    this.player.running = this.player.moving && k.SHIFT.isDown && this.fatigue > 0;
+    // GĐ2: cannot run at >=90% load; heavy loads slow the walk (Zomboid)
+    this.player.running =
+      this.player.moving && k.SHIFT.isDown && this.fatigue > 0 && this.inventory.canRun();
     if (!this.player.moving) return;
     dx /= len;
     dy /= len;
@@ -558,6 +772,7 @@ export class MapScene extends Phaser.Scene {
     this.player.walkPhase += dt * (this.player.running ? 15 : 11);
     let speed = this.player.running ? SURVIVAL.runSpeed : PLAYER_SPEED;
     if (this.fatigue <= 0) speed *= SURVIVAL.fatigueSlowMult;
+    speed *= this.inventory.speedMult();
     const step = speed * dt;
     // axis-separated movement so the player slides along walls
     const nx = this.player.x + dx * step;
@@ -569,34 +784,68 @@ export class MapScene extends Phaser.Scene {
     this.player.y = Phaser.Math.Clamp(this.player.y, this.mapBBox.minY, this.mapBBox.maxY);
   }
 
-  // --- GĐ1: combat + damage + death -----------------------------------------
-  /** Katana swing: 120-degree arc in front, 2m range, 25 dmg, knockback. */
+  // --- GĐ1+GĐ2: combat -------------------------------------------------------
+  /** Current weapon stats: equipped weapon, or bare hands if none / broken. */
+  private weaponStats(): { damage: number; range: number; cooldown: number; knockback: number } {
+    const w = this.equippedWeapon;
+    if (w) {
+      const def = itemDef(w);
+      if (def.kind === 'weapon' && !isBroken(w)) {
+        return {
+          damage: def.damage ?? BARE_HANDS.damage,
+          range: def.range ?? BARE_HANDS.range,
+          cooldown: def.cooldown ?? BARE_HANDS.cooldown,
+          knockback: def.knockback ?? BARE_HANDS.knockback,
+        };
+      }
+    }
+    return BARE_HANDS;
+  }
+
+  /** Swing the equipped weapon: 120-degree arc in front, durability wears. */
   private attack(): void {
     if (this.gameOver || this.attackCd > 0) return;
-    this.attackCd = SURVIVAL.attackCooldown;
+    const ws = this.weaponStats();
+    this.attackCd = ws.cooldown;
     this.swingT = SURVIVAL.swingTime;
     const fx = this.faceDir.x;
     const fy = this.faceDir.y;
+    let hitSomething = false;
     for (const z of this.zombies) {
       if (z.state === 'dying') continue;
       const dx = z.x - this.player.x;
       const dy = z.y - this.player.y;
       const d = Math.hypot(dx, dy);
-      if (d > SURVIVAL.attackRange) continue;
+      if (d > ws.range) continue;
       const dot = d < 0.01 ? 1 : (dx * fx + dy * fy) / d;
       if (dot < SURVIVAL.attackArcCos) continue;
-      z.hp -= SURVIVAL.attackDamage;
+      z.hp -= ws.damage;
+      hitSomething = true;
       // knockback away from the player (blocked by walls/water)
       const kx = dx / (d || 1);
       const ky = dy / (d || 1);
-      const nx = z.x + kx * SURVIVAL.attackKnockback;
+      const nx = z.x + kx * ws.knockback;
       if (!this.isBlocked(nx, z.y)) z.x = nx;
-      const ny = z.y + ky * SURVIVAL.attackKnockback;
+      const ny = z.y + ky * ws.knockback;
       if (!this.isBlocked(z.x, ny)) z.y = ny;
       if (z.hp <= 0) {
         z.state = 'dying';
         z.deathT = 0;
         this.kills++;
+      }
+    }
+    // GĐ2: durability — a landed hit wears the weapon down; at 0 it breaks
+    // mid-fight and the player drops to bare hands until they equip another.
+    const w = this.equippedWeapon;
+    if (w && hitSomething) {
+      const def = itemDef(w);
+      if (def.kind === 'weapon') {
+        w.condition = Math.max(0, w.condition - wearPerHit(def));
+        if (w.condition <= 0) {
+          this.showNotice(`${def.name} đã hỏng!`);
+          this.equippedWeapon = null;
+          if (this.invOpen) this.buildPanel();
+        }
       }
     }
   }
@@ -616,6 +865,7 @@ export class MapScene extends Phaser.Scene {
 
   private die(): void {
     this.gameOver = true;
+    this.closeInventory(); // GĐ2: the loot panel must not stay open over death
     const w = this.scale.width;
     const h = this.scale.height;
     const { day, hour, minute } = clockParts(this.clockMin);
@@ -779,19 +1029,439 @@ export class MapScene extends Phaser.Scene {
   }
 
   private updatePickups(): void {
+    // GĐ2: road pickups go straight into the inventory (weight-checked);
+    // if the bag is full the item stays on the ground.
     for (const p of this.pickups) {
       if (p.taken) continue;
       const d = Math.hypot(p.x - this.player.x, p.y - this.player.y);
       if (d < SURVIVAL.pickupRadius) {
-        p.taken = true;
-        if (p.kind === 'food') this.foodCount++;
-        else this.waterCount++;
+        const inst = makeItem(p.kind === 'food' ? 'canned_food' : 'water');
+        if (this.inventory.add(inst)) {
+          p.taken = true;
+        } else if (this.noticeT <= 0) {
+          this.showNotice('Túi đã đầy — không nhặt được');
+        }
+      }
+    }
+    // GĐ2: dropped items are picked up with E (see updateInteract);
+    // nothing to do here for them.
+  }
+
+  // --- GĐ2: interaction (E) --------------------------------------------------
+  /** Recompute the building the player is inside + the nearest E-target. */
+  private updateInteract(): void {
+    const bIdx = this.insideBuilding(this.player.x, this.player.y);
+    if (bIdx !== this.currentBuilding) {
+      this.currentBuilding = bIdx;
+      if (bIdx >= 0) this.getInterior(bIdx); // generate on first entry
+    }
+    const px = this.player.x;
+    const py = this.player.y;
+    let best: Interactable | null = null;
+    const consider = (c: Interactable): void => {
+      if (!best || c.dist < best.dist) best = c;
+    };
+    // doors of nearby buildings (within 2.2m of the door)
+    const cx = Math.floor(px / CELL);
+    const cy = Math.floor(py / CELL);
+    for (let gx = cx - 1; gx <= cx + 1; gx++) {
+      for (let gy = cy - 1; gy <= cy + 1; gy++) {
+        const list = this.buildingGrid.get(this.gridKey(gx, gy));
+        if (!list) continue;
+        for (const i of list) {
+          const door = this.getDoor(i);
+          const d = Math.hypot(door.mid.x - px, door.mid.y - py);
+          if (d < 2.2) {
+            consider({
+              kind: 'door',
+              label: this.isDoorOpen(i) ? 'Đóng cửa' : 'Mở cửa',
+              dist: d,
+              building: i,
+            });
+          }
+        }
+      }
+    }
+    // containers in the building the player is inside (within 2m)
+    if (this.currentBuilding >= 0) {
+      const it = this.getInterior(this.currentBuilding);
+      it.furniture.forEach((f, fi) => {
+        if (!f.container) return;
+        const d = Math.hypot(f.x - px, f.y - py);
+        if (d < 2) {
+          consider({
+            kind: 'container',
+            label: `Lục ${CONTAINER_NAME[f.container]}`,
+            dist: d,
+            building: this.currentBuilding,
+            furn: fi,
+          });
+        }
+      });
+    }
+    // dropped items on the ground (within 1.5m)
+    for (const g of this.groundItems) {
+      const d = Math.hypot(g.x - px, g.y - py);
+      if (d < 1.5) {
+        consider({ kind: 'ground', label: `Nhặt ${itemDef(g.item).name}`, dist: d, ground: g });
+      }
+    }
+    this.nearestInteract = best;
+  }
+
+  /** Press E: door / container / ground item (nearest wins). */
+  private interact(): void {
+    const t = this.nearestInteract;
+    if (!t) return;
+    if (t.kind === 'door' && t.building !== undefined) {
+      this.toggleDoor(t.building);
+    } else if (t.kind === 'container' && t.building !== undefined && t.furn !== undefined) {
+      this.openContainerAt(t.building, t.furn);
+    } else if (t.kind === 'ground' && t.ground) {
+      const g = t.ground;
+      if (this.inventory.add(g.item)) {
+        this.groundItems = this.groundItems.filter((x) => x !== g);
+        this.showNotice(`Nhặt: ${itemDef(g.item).name}`);
+      } else {
+        this.showNotice('Túi đã đầy — không nhặt được');
       }
     }
   }
 
-  private isBlocked(x: number, y: number): boolean {
-    // buildings near the point
+  private toggleDoor(bIdx: number): void {
+    if (this.isDoorOpen(bIdx)) {
+      // cannot shut a door on someone standing in the doorway
+      // (player or zombie) — Zomboid doors need a clear swing
+      if (!this.doorPassageClear(bIdx)) {
+        this.showNotice('Cửa bị chặn!');
+        return;
+      }
+      this.doorOpen.set(bIdx, false);
+      this.showNotice('Đã đóng cửa');
+    } else {
+      this.doorOpen.set(bIdx, true);
+      this.showNotice('Đã mở cửa');
+    }
+  }
+
+  /** Loot for a container: rolled once per run (seeded), then kept. */
+  private lootFor(bIdx: number, furnIdx: number): ItemInstance[] {
+    const key = `${bIdx}:${furnIdx}`;
+    let items = this.containerLoot.get(key);
+    if (!items) {
+      const it = this.getInterior(bIdx);
+      const f = it.furniture[furnIdx];
+      const type: ContainerType = f.container ?? 'desk';
+      const seed = (this.runSeed ^ (bIdx * 7919) ^ (furnIdx * 104729)) >>> 0;
+      items = rollLoot(type, mulberry32(seed));
+      this.containerLoot.set(key, items);
+    }
+    return items;
+  }
+
+  private openContainerAt(bIdx: number, furnIdx: number): void {
+    this.lootFor(bIdx, furnIdx); // roll now (first open)
+    this.openContainer = { building: bIdx, furn: furnIdx };
+    this.invOpen = true;
+    this.selPanel = 'cont';
+    this.selIndex = 0;
+    this.scrollOffset = 0;
+    this.buildPanel();
+  }
+
+  private openInventory(): void {
+    this.openContainer = null;
+    this.invOpen = true;
+    this.selPanel = 'inv';
+    this.selIndex = 0;
+    this.scrollOffset = 0;
+    this.buildPanel();
+  }
+
+  private closeInventory(): void {
+    this.invOpen = false;
+    this.openContainer = null;
+    if (this.panel) {
+      this.panel.destroy();
+      this.panel = null;
+    }
+    this.panelRect = { x: 0, y: 0, w: 0, h: 0 };
+  }
+
+  private pointerOnPanel(x: number, y: number): boolean {
+    const r = this.panelRect;
+    return r.w > 0 && x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
+  }
+
+  // --- GĐ2: inventory panel --------------------------------------------------
+  private useSelected(): void {
+    if (this.selPanel !== 'inv') return;
+    const inst = this.inventory.items[this.selIndex];
+    if (inst) this.useItem(inst);
+  }
+
+  private equipSelected(): void {
+    if (this.selPanel !== 'inv') return;
+    const inst = this.inventory.items[this.selIndex];
+    if (!inst) return;
+    const def = itemDef(inst);
+    if (def.kind === 'weapon') {
+      if (isBroken(inst)) {
+        this.showNotice(`${def.name} đã hỏng, không dùng được`);
+        return;
+      }
+      this.equippedWeapon = inst;
+      this.showNotice(`Đã cầm: ${def.name}`);
+    } else if (def.kind === 'backpack') {
+      this.inventory.equipBackpack(inst);
+      this.showNotice(`Đã đeo: ${def.name} (+${def.capacity} kg)`);
+    } else {
+      this.showNotice(`${def.name} không trang bị được`);
+      return;
+    }
+    this.buildPanel();
+  }
+
+  private dropSelected(): void {
+    if (this.selPanel !== 'inv') return;
+    const inst = this.inventory.items[this.selIndex];
+    if (!inst) return;
+    if (this.equippedWeapon === inst) this.equippedWeapon = null;
+    this.inventory.removeItem(inst);
+    // drop at the player's feet, slightly towards the facing direction
+    this.groundItems.push({
+      x: this.player.x + this.faceDir.x * 0.8,
+      y: this.player.y + this.faceDir.y * 0.8,
+      item: inst,
+    });
+    this.showNotice(`Đã bỏ: ${itemDef(inst).name}`);
+    this.selIndex = Math.max(0, Math.min(this.selIndex, this.inventory.items.length - 1));
+    this.buildPanel();
+  }
+
+  /** Enter: move the selected item to the other panel (or use it). */
+  private transferSelected(): void {
+    if (this.selPanel === 'cont' && this.openContainer) {
+      const items = this.lootFor(this.openContainer.building, this.openContainer.furn);
+      const inst = items[this.selIndex];
+      if (!inst) return;
+      if (!this.inventory.add(inst)) {
+        this.showNotice('Túi đã đầy — không lấy được');
+        return;
+      }
+      items.splice(this.selIndex, 1);
+      this.showNotice(`Đã lấy: ${itemDef(inst).name}`);
+      this.selIndex = Math.max(0, Math.min(this.selIndex, items.length - 1));
+      this.buildPanel();
+    } else if (this.selPanel === 'inv' && this.openContainer) {
+      const inst = this.inventory.items[this.selIndex];
+      if (!inst) return;
+      if (this.equippedWeapon === inst) this.equippedWeapon = null;
+      this.inventory.removeItem(inst);
+      this.lootFor(this.openContainer.building, this.openContainer.furn).push(inst);
+      this.showNotice(`Đã cất: ${itemDef(inst).name}`);
+      this.selIndex = Math.max(0, Math.min(this.selIndex, this.inventory.items.length - 1));
+      this.buildPanel();
+    } else if (this.selPanel === 'inv') {
+      this.useSelected();
+    }
+  }
+
+  private itemLabel(inst: ItemInstance): string {
+    const def = itemDef(inst);
+    let s = `${def.name}  ${def.weight.toFixed(1)}kg`;
+    if (def.kind === 'weapon') {
+      s += isBroken(inst) ? '  (Hỏng)' : `  (${Math.round(inst.condition)}%)`;
+    }
+    if (this.equippedWeapon === inst) s += '  [Đang dùng]';
+    if (this.inventory.wornBackpack === inst) s += '  [Đang đeo]';
+    return s;
+  }
+
+  /** (Re)build the whole inventory panel from current state. */
+  private buildPanel(): void {
+    if (this.panel) this.panel.destroy();
+    const W = 620;
+    const H = 440;
+    const px = Math.round((this.scale.width - W) / 2);
+    const py = Math.round((this.scale.height - H) / 2);
+    this.panelRect = { x: px, y: py, w: W, h: H };
+    const c = this.add.container(px, py).setScrollFactor(0).setDepth(1500);
+    this.panel = c;
+    const mkText = (
+      x: number,
+      y: number,
+      text: string,
+      style: { fontSize?: string; color?: string; backgroundColor?: string },
+    ): Phaser.GameObjects.Text =>
+      this.add
+        .text(x, y, text, {
+          fontFamily: 'monospace',
+          fontSize: style.fontSize ?? '14px',
+          color: style.color ?? '#ffffff',
+          backgroundColor: style.backgroundColor,
+          padding: { x: 6, y: 3 },
+        })
+        .setScrollFactor(0);
+    // background + frame
+    c.add(this.add.rectangle(0, 0, W, H, 0x141414, 0.96).setOrigin(0, 0));
+    c.add(this.add.rectangle(0, 0, W, H).setOrigin(0, 0).setStrokeStyle(2, 0x8a8a8a));
+    // title + close
+    const inv = this.inventory;
+    c.add(
+      mkText(16, 12, `Túi đồ — ${inv.weight.toFixed(1)}/${inv.capacity.toFixed(1)} kg`, {
+        fontSize: '16px',
+        color: '#ffd75e',
+      }),
+    );
+    const closeBtn = mkText(W - 110, 12, 'Đóng [I]', { fontSize: '14px', backgroundColor: '#8a3a26' });
+    closeBtn.setInteractive({ useHandCursor: true });
+    closeBtn.on('pointerdown', () => this.closeInventory());
+    c.add(closeBtn);
+    // columns
+    const ROW_H = 22;
+    const VISIBLE = 13;
+    const rowsY = 66;
+    const colW = 280;
+    const leftX = 16;
+    const rightX = 330;
+    const drawRows = (
+      x0: number,
+      title: string,
+      rows: string[],
+      panel: 'inv' | 'cont',
+    ): void => {
+      c.add(mkText(x0, 40, title, { fontSize: '14px', color: '#9ac8e0' }));
+      const start =
+        this.selPanel === panel ? Math.max(0, Math.min(this.scrollOffset, Math.max(0, rows.length - VISIBLE))) : 0;
+      const shown = rows.slice(start, start + VISIBLE);
+      shown.forEach((row, i) => {
+        const idx = start + i;
+        const y = rowsY + i * ROW_H;
+        if (this.selPanel === panel && idx === this.selIndex) {
+          c.add(this.add.rectangle(x0 - 4, y - 2, colW + 8, ROW_H, 0x3a5a7a, 0.9).setOrigin(0, 0));
+        }
+        const t = mkText(x0, y, row, { fontSize: '13px' });
+        t.setInteractive({ useHandCursor: true });
+        t.on('pointerdown', () => {
+          this.selPanel = panel;
+          // clamp the selection to this column's rows
+          const maxIdx = panel === 'inv' ? this.inventory.items.length - 1 : this.openContainer ? this.lootFor(this.openContainer.building, this.openContainer.furn).length - 1 : -1;
+          this.selIndex = Math.max(0, Math.min(idx, Math.max(0, maxIdx)));
+          this.buildPanel();
+        });
+        c.add(t);
+      });
+      if (rows.length === 0) {
+        c.add(mkText(x0, rowsY, '(Trống)', { fontSize: '13px', color: '#888888' }));
+      } else if (rows.length - start > VISIBLE) {
+        c.add(
+          mkText(x0, rowsY + VISIBLE * ROW_H, `... ${rows.length - start - VISIBLE} món nữa (lăn chuột)`, {
+            fontSize: '12px',
+            color: '#888888',
+          }),
+        );
+      }
+    };
+    drawRows(leftX, 'Đồ mang theo', inv.items.map((it) => this.itemLabel(it)), 'inv');
+    if (this.openContainer) {
+      const it = this.getInterior(this.openContainer.building);
+      const f = it.furniture[this.openContainer.furn];
+      const items = this.lootFor(this.openContainer.building, this.openContainer.furn);
+      drawRows(
+        rightX,
+        f.container ? CONTAINER_NAME[f.container] : 'Container',
+        items.map((item) => this.itemLabel(item)),
+        'cont',
+      );
+    } else {
+      c.add(mkText(rightX, 40, 'Container', { fontSize: '14px', color: '#9ac8e0' }));
+      c.add(mkText(rightX, rowsY, '(Mở bằng phím E khi đứng\ngần tủ / kệ trong nhà)', { fontSize: '13px', color: '#888888' }));
+    }
+    // action buttons for the selected inventory row
+    const btnY = rowsY + VISIBLE * ROW_H + 8;
+    const mkBtn = (x: number, label: string, cb: () => void): void => {
+      const b = mkText(x, btnY, label, { fontSize: '13px', backgroundColor: '#4a6a8a' });
+      b.setInteractive({ useHandCursor: true });
+      b.on('pointerdown', cb);
+      c.add(b);
+    };
+    if (this.selPanel === 'inv') {
+      const inst = inv.items[this.selIndex];
+      if (inst) {
+        const def = itemDef(inst);
+        let bx = leftX;
+        if (def.kind === 'food' || def.kind === 'drink' || def.kind === 'medical') {
+          mkBtn(bx, 'Dùng [U]', () => this.useSelected());
+          bx += 92;
+        }
+        if (def.kind === 'weapon' || def.kind === 'backpack') {
+          mkBtn(bx, 'Trang bị [Q]', () => this.equipSelected());
+          bx += 116;
+        }
+        mkBtn(bx, 'Bỏ [X]', () => this.dropSelected());
+        bx += 76;
+        if (this.openContainer) mkBtn(bx, 'Cất [Enter]', () => this.transferSelected());
+      }
+    } else if (this.selPanel === 'cont' && this.openContainer) {
+      mkBtn(leftX, 'Lấy [Enter]', () => this.transferSelected());
+    }
+    c.add(
+      mkText(16, H - 26, 'Chuột: chọn  |  Lăn chuột: cuộn  |  U dùng, Q trang bị, X bỏ, Enter lấy/cất', {
+        fontSize: '12px',
+        color: '#aaaaaa',
+      }),
+    );
+  }
+
+  // --- GĐ2: doors / interiors / collision -----------------------------------
+  /** Distance from a point to the nearest road segment (via the road grid). */
+  private nearestRoadDist(x: number, y: number): number {
+    const cx = Math.floor(x / CELL);
+    const cy = Math.floor(y / CELL);
+    let best = Infinity;
+    for (let gx = cx - 1; gx <= cx + 1; gx++) {
+      for (let gy = cy - 1; gy <= cy + 1; gy++) {
+        const list = this.roadGrid.get(this.gridKey(gx, gy));
+        if (!list) continue;
+        for (const s of list) {
+          const r = this.map.roads[s.road];
+          const [x1, y1] = r.pts[s.seg];
+          const [x2, y2] = r.pts[s.seg + 1];
+          best = Math.min(best, distToSegment(x, y, x1, y1, x2, y2));
+        }
+      }
+    }
+    return best;
+  }
+
+  /** Cached door for a building (deterministic: front edge = nearest road). */
+  private getDoor(bIdx: number): DoorInfo {
+    let d = this.doorCache.get(bIdx);
+    if (!d) {
+      d = computeDoor(this.map.buildings[bIdx], (x, y) => this.nearestRoadDist(x, y));
+      this.doorCache.set(bIdx, d);
+    }
+    return d;
+  }
+
+  private isDoorOpen(bIdx: number): boolean {
+    return this.doorOpen.get(bIdx) ?? false;
+  }
+
+  /** Lazy interior generation (first time the player enters the building). */
+  private getInterior(bIdx: number): Interior {
+    let it = this.interiors.get(bIdx);
+    if (!it) {
+      // seed = building index: same layout every run (Zomboid's map is fixed)
+      it = generateInterior(this.map.buildings[bIdx], 1000003 + bIdx * 7919, this.getDoor(bIdx));
+      this.interiors.set(bIdx, it);
+    }
+    return it;
+  }
+
+  /** Is the point inside any building footprint (ignoring walls)? */
+  private insideBuilding(x: number, y: number): number {
     const cx = Math.floor(x / CELL);
     const cy = Math.floor(y / CELL);
     for (let gx = cx - 1; gx <= cx + 1; gx++) {
@@ -799,7 +1469,50 @@ export class MapScene extends Phaser.Scene {
         const list = this.buildingGrid.get(this.gridKey(gx, gy));
         if (!list) continue;
         for (const i of list) {
-          if (pointInPoly(x, y, this.map.buildings[i].poly)) return true;
+          if (pointInPoly(x, y, this.map.buildings[i].poly)) return i;
+        }
+      }
+    }
+    return -1;
+  }
+
+  /** True if nothing (player or zombie) is standing in the door passage. */
+  private doorPassageClear(bIdx: number): boolean {
+    const door = this.getDoor(bIdx);
+    if (pointInDoorPassage(this.player.x, this.player.y, door)) return false;
+    for (const z of this.zombies) {
+      if (z.state !== 'dying' && pointInDoorPassage(z.x, z.y, door)) return false;
+    }
+    return true;
+  }
+
+  private isBlocked(x: number, y: number): boolean {
+    // GĐ2: buildings are hollow shells — only their walls block, plus
+    // interior walls/furniture of generated interiors. A door that is
+    // open leaves a gap in the wall band (players AND zombies can pass).
+    const cx = Math.floor(x / CELL);
+    const cy = Math.floor(y / CELL);
+    for (let gx = cx - 1; gx <= cx + 1; gx++) {
+      for (let gy = cy - 1; gy <= cy + 1; gy++) {
+        const list = this.buildingGrid.get(this.gridKey(gx, gy));
+        if (!list) continue;
+        for (const i of list) {
+          const b = this.map.buildings[i];
+          // quick reject: further than the wall band from the bbox
+          const bb = polyBBox(b.poly);
+          if (x < bb.minX - 1 || x > bb.maxX + 1 || y < bb.minY - 1 || y > bb.maxY + 1) continue;
+          // wall band (one distance computation; the door passage is the
+          // only gap, and only while the door is open)
+          if (distToBoundary(x, y, b) < 0.25) {
+            const door = this.getDoor(i);
+            if (!(this.isDoorOpen(i) && pointInDoorPassage(x, y, door))) return true;
+          }
+          // interior walls + furniture (only for generated interiors)
+          const it = this.interiors.get(i);
+          if (it) {
+            if (isInteriorWallBlocked(x, y, it.walls)) return true;
+            if (isFurnitureBlocked(x, y, it.furniture)) return true;
+          }
         }
       }
     }
@@ -904,9 +1617,23 @@ export class MapScene extends Phaser.Scene {
     // A building in front of the player that covers the player's screen
     // position is drawn faded (Zomboid-style roof fade) so the player
     // is never hidden behind a wall/roof.
+    // GĐ2: the building the player is inside is drawn WITHOUT its roof
+    // (cut walls + floor + furniture visible), and its furniture joins
+    // the depth-sorted draw list.
     const pScreen = worldToScreen(this.player.x, this.player.y, 0);
     const pDepth = this.player.x + this.player.y;
-    const items: { depth: number; b?: MapBuilding; z?: Zombie; p?: Pickup; alpha: number }[] = [];
+    const items: {
+      depth: number;
+      b?: MapBuilding;
+      bi?: number;
+      /** GĐ2: inside a building — 'floor' draws first, 'walls' last */
+      part?: 'floor' | 'walls';
+      z?: Zombie;
+      p?: Pickup;
+      f?: Furniture;
+      gi?: GroundItem;
+      alpha: number;
+    }[] = [];
     const seen = new Set<number>();
     for (let cx = x0; cx <= x1; cx++) {
       for (let cy = y0; cy <= y1; cy++) {
@@ -931,6 +1658,17 @@ export class MapScene extends Phaser.Scene {
       for (const [x, y] of b.poly) depth = Math.max(depth, x + y);
       // does this building (in front of the player) cover the player?
       let alpha = 1;
+      if (i === this.currentBuilding) {
+        // GĐ2: inside this building — split it into TWO draw items:
+        // the floor draws FIRST (smallest depth) so it never covers the
+        // furniture/player, and the cut walls + door draw LAST (largest
+        // depth) so they correctly occlude things behind them.
+        let minD = Infinity;
+        for (const [x, y] of b.poly) minD = Math.min(minD, x + y);
+        items.push({ depth: minD, b, bi: i, alpha: 1, part: 'floor' });
+        items.push({ depth, b, bi: i, alpha: 1, part: 'walls' });
+        continue;
+      }
       if (depth > pDepth) {
         let sMinX = Infinity;
         let sMinY = Infinity;
@@ -949,7 +1687,7 @@ export class MapScene extends Phaser.Scene {
           alpha = 0.35;
         }
       }
-      items.push({ depth, b, alpha });
+      items.push({ depth, b, bi: i, alpha });
     }
     items.push({ depth: pDepth, alpha: 1 });
     // GĐ1: zombies + pickups in view (depth-sorted with the rest)
@@ -966,11 +1704,29 @@ export class MapScene extends Phaser.Scene {
       if (p.x < wMinX || p.x > wMaxX || p.y < wMinY || p.y > wMaxY) continue;
       items.push({ depth: p.x + p.y, p, alpha: 1 });
     }
+    // GĐ2: furniture of the building the player is inside + dropped items
+    if (this.currentBuilding >= 0) {
+      const it = this.interiors.get(this.currentBuilding);
+      if (it) {
+        for (const f of it.furniture) {
+          if (f.x < wMinX || f.x > wMaxX || f.y < wMinY || f.y > wMaxY) continue;
+          items.push({ depth: f.x + f.y, f, alpha: 1 });
+        }
+      }
+    }
+    for (const gi of this.groundItems) {
+      if (gi.x < wMinX || gi.x > wMaxX || gi.y < wMinY || gi.y > wMaxY) continue;
+      items.push({ depth: gi.x + gi.y, gi, alpha: 1 });
+    }
     items.sort((a, b2) => a.depth - b2.depth);
     for (const it of items) {
-      if (it.b) this.drawBuilding(g, it.b, it.alpha);
+      if (it.b && it.part === 'floor') this.drawInteriorFloor(g, it.b, it.bi ?? -1);
+      else if (it.b && it.part === 'walls') this.drawInteriorWalls(g, it.b, it.bi ?? -1, it.alpha);
+      else if (it.b) this.drawBuilding(g, it.b, it.bi ?? -1, it.alpha);
       else if (it.z) this.drawZombie(g, it.z, it.alpha);
       else if (it.p) this.drawPickup(g, it.p);
+      else if (it.f) this.drawFurniture(g, it.f);
+      else if (it.gi) this.drawGroundItem(g, it.gi);
       else this.drawPlayer(g);
     }
     // GĐ1: katana slash arc, drawn on top while the swing lasts
@@ -1015,7 +1771,7 @@ export class MapScene extends Phaser.Scene {
     g.fillPoints([p1, p2, p3, p4], true);
   }
 
-  private drawBuilding(g: Phaser.GameObjects.Graphics, b: MapBuilding, alpha: number): void {
+  private drawBuilding(g: Phaser.GameObjects.Graphics, b: MapBuilding, bIdx: number, alpha: number): void {
     const h = b.h;
     const c = polyCentroid(b.poly);
     // walls: for each edge, if its outward normal faces the viewer (+x/+y), draw the quad
@@ -1044,6 +1800,184 @@ export class MapScene extends Phaser.Scene {
     g.fillPoints(b.poly.map(([x, y]) => worldToScreen(x, y, h)), true);
     g.lineStyle(1, C.roofEdge, 0.45 * alpha);
     this.strokeWorldPoly(g, b.poly, h);
+    if (bIdx >= 0) this.drawDoor(g, bIdx);
+  }
+
+  /** GĐ2: interior floor (drawn FIRST, smallest depth) + room dividers. */
+  private drawInteriorFloor(g: Phaser.GameObjects.Graphics, b: MapBuilding, bIdx: number): void {
+    this.fillWorldPoly(g, b.poly, 0xa89880, 0);
+    const it = this.interiors.get(bIdx);
+    if (it) {
+      g.lineStyle(2, 0x4a3a2a, 0.9);
+      for (const [x1, y1, x2, y2] of it.walls) {
+        const s1 = worldToScreen(x1, y1, 0);
+        const s2 = worldToScreen(x2, y2, 0);
+        g.lineBetween(s1.x, s1.y, s2.x, s2.y);
+      }
+    }
+  }
+
+  /** GĐ2: interior cut walls (1.2m, Zomboid cutaway) + door (drawn LAST). */
+  private drawInteriorWalls(g: Phaser.GameObjects.Graphics, b: MapBuilding, bIdx: number, alpha: number): void {
+    const c = polyCentroid(b.poly);
+    const wallH = 1.2;
+    for (let i = 0; i < b.poly.length; i++) {
+      const [x1, y1] = b.poly[i];
+      const [x2, y2] = b.poly[(i + 1) % b.poly.length];
+      if (x1 === x2 && y1 === y2) continue;
+      const mx = (x1 + x2) / 2 - c.x;
+      const my = (y1 + y2) / 2 - c.y;
+      const nLen = Math.hypot(mx, my);
+      if (nLen < 0.01) continue;
+      const nx = mx / nLen;
+      const ny = my / nLen;
+      if (nx + ny <= 0.05) continue; // faces away from the viewer
+      const color = Math.abs(nx) >= Math.abs(ny) ? WALL_E[b.cat] ?? WALL_E.house : WALL_S[b.cat] ?? WALL_S.house;
+      const a = worldToScreen(x1, y1, 0);
+      const b2 = worldToScreen(x2, y2, 0);
+      const c2 = worldToScreen(x2, y2, wallH);
+      const d2 = worldToScreen(x1, y1, wallH);
+      g.fillStyle(color, alpha);
+      g.fillPoints([a, b2, c2, d2], true);
+    }
+    this.drawDoor(g, bIdx, 1.2);
+  }
+
+  /** Door on the front wall: brown panel; swung outward when open.
+   * If the door's wall faces away from the viewer, draw a floor
+   * threshold instead (a wall panel there would float on the roof). */
+  private drawDoor(g: Phaser.GameObjects.Graphics, bIdx: number, doorH = 2.1): void {
+    const door = this.getDoor(bIdx);
+    const open = this.isDoorOpen(bIdx);
+    if (door.nx + door.ny <= 0.05) {
+      // far wall: threshold on the floor at the passage (always visible)
+      const ax = door.mid.x - door.ux * 0.7 - door.nx * 0.6;
+      const ay = door.mid.y - door.uy * 0.7 - door.ny * 0.6;
+      const bx = door.mid.x + door.ux * 0.7 - door.nx * 0.6;
+      const by = door.mid.y + door.uy * 0.7 - door.ny * 0.6;
+      const cx = door.mid.x + door.ux * 0.7 + door.nx * 0.6;
+      const cy = door.mid.y + door.uy * 0.7 + door.ny * 0.6;
+      const dx = door.mid.x - door.ux * 0.7 + door.nx * 0.6;
+      const dy = door.mid.y - door.uy * 0.7 + door.ny * 0.6;
+      g.fillStyle(open ? 0x8a6a3a : 0x5a3a22, 1);
+      g.fillPoints(
+        [worldToScreen(ax, ay, 0), worldToScreen(bx, by, 0), worldToScreen(cx, cy, 0), worldToScreen(dx, dy, 0)],
+        true,
+      );
+      return;
+    }
+    if (!open) {
+      // closed: panel on the wall face (1.4m wide, 2.1m high)
+      const ax = door.mid.x - door.ux * 0.7;
+      const ay = door.mid.y - door.uy * 0.7;
+      const bx = door.mid.x + door.ux * 0.7;
+      const by = door.mid.y + door.uy * 0.7;
+      const p1 = worldToScreen(ax, ay, 0);
+      const p2 = worldToScreen(bx, by, 0);
+      const p3 = worldToScreen(bx, by, doorH);
+      const p4 = worldToScreen(ax, ay, doorH);
+      g.fillStyle(0x5a3a22, 1);
+      g.fillPoints([p1, p2, p3, p4], true);
+      g.lineStyle(1, 0x2a1a0a, 0.8);
+      g.strokePoints([p1, p2, p3, p4], true);
+    } else {
+      // open: panel swung outward from the hinge (perpendicular to the wall)
+      const hx = door.mid.x - door.ux * 0.7;
+      const hy = door.mid.y - door.uy * 0.7;
+      const ex = hx + door.nx * 1.4;
+      const ey = hy + door.ny * 1.4;
+      const p1 = worldToScreen(hx, hy, 0);
+      const p2 = worldToScreen(ex, ey, 0);
+      const p3 = worldToScreen(ex, ey, doorH);
+      const p4 = worldToScreen(hx, hy, doorH);
+      g.fillStyle(0x6a4526, 1);
+      g.fillPoints([p1, p2, p3, p4], true);
+      g.lineStyle(1, 0x2a1a0a, 0.8);
+      g.strokePoints([p1, p2, p3, p4], true);
+    }
+  }
+
+  /** Small extruded box for a piece of furniture (top + 2 viewer-facing sides). */
+  private drawBox(
+    g: Phaser.GameObjects.Graphics,
+    cx: number,
+    cy: number,
+    w: number,
+    h: number,
+    height: number,
+    topColor: number,
+    sideColor: number,
+  ): void {
+    const x0 = cx - w / 2;
+    const x1 = cx + w / 2;
+    const y0 = cy - h / 2;
+    const y1 = cy + h / 2;
+    // top face
+    g.fillStyle(topColor, 1);
+    g.fillPoints(
+      [worldToScreen(x0, y0, height), worldToScreen(x1, y0, height), worldToScreen(x1, y1, height), worldToScreen(x0, y1, height)],
+      true,
+    );
+    // +x face
+    g.fillStyle(sideColor, 1);
+    g.fillPoints(
+      [worldToScreen(x1, y0, 0), worldToScreen(x1, y1, 0), worldToScreen(x1, y1, height), worldToScreen(x1, y0, height)],
+      true,
+    );
+    // +y face
+    g.fillStyle(sideColor, 0.85);
+    g.fillPoints(
+      [worldToScreen(x0, y1, 0), worldToScreen(x1, y1, 0), worldToScreen(x1, y1, height), worldToScreen(x0, y1, height)],
+      true,
+    );
+  }
+
+  private drawFurniture(g: Phaser.GameObjects.Graphics, f: Furniture): void {
+    switch (f.kind) {
+      case 'bed':
+        this.drawBox(g, f.x, f.y, f.w, f.h, 0.5, 0xd8d0c0, 0x6a4a3a);
+        break;
+      case 'table':
+        this.drawBox(g, f.x, f.y, f.w, f.h, 0.8, 0x8a6a4a, 0x5a3a2a);
+        break;
+      case 'fridge':
+        this.drawBox(g, f.x, f.y, f.w, f.h, 1.8, 0xd8e0e8, 0x9ab0c0);
+        break;
+      case 'cupboard':
+        this.drawBox(g, f.x, f.y, f.w, f.h, 1.6, 0x7a5a3a, 0x5a3a2a);
+        break;
+      case 'wardrobe':
+        this.drawBox(g, f.x, f.y, f.w, f.h, 2.0, 0x5a3a2a, 0x3a2418);
+        break;
+      case 'shelf':
+        this.drawBox(g, f.x, f.y, f.w, f.h, 1.6, 0x8a8a7a, 0x5a5a4a);
+        break;
+      case 'counter':
+        this.drawBox(g, f.x, f.y, f.w, f.h, 1.0, 0xc0b090, 0x8a7a60);
+        break;
+      case 'desk':
+        this.drawBox(g, f.x, f.y, f.w, f.h, 0.8, 0x9a7a5a, 0x6a4a3a);
+        break;
+    }
+  }
+
+  private drawGroundItem(g: Phaser.GameObjects.Graphics, gi: GroundItem): void {
+    const def = itemDef(gi.item);
+    const color =
+      def.kind === 'food'
+        ? 0x8a3a26
+        : def.kind === 'drink'
+          ? 0x2f6a8a
+          : def.kind === 'weapon'
+            ? 0xc0c0c0
+            : def.kind === 'medical'
+              ? 0xe0e0e0
+              : def.kind === 'backpack'
+                ? 0x4a6a3a
+                : def.kind === 'clothing'
+                  ? 0x7a6a8a
+                  : 0xa89880;
+    this.drawBox(g, gi.x, gi.y, 0.5, 0.4, 0.25, color, color);
   }
 
   private drawPlayer(g: Phaser.GameObjects.Graphics): void {
@@ -1176,39 +2110,71 @@ export class MapScene extends Phaser.Scene {
   }
 
   // --- HUD ---------------------------------------------------------------
-  private bar(label: string, value: number, max: number): string {
-    const filled = Math.max(0, Math.min(10, Math.round((value / max) * 10)));
-    return `${label} [${'█'.repeat(filled)}${'░'.repeat(10 - filled)}] ${Math.round(value)}`;
-  }
-
   private updateHud(): void {
     if (!this.hud || !this.map) return;
     const { lat, lon } = this.toLatLon(this.player.x, this.player.y);
     const fps = Math.round(this.game.loop.actualFps);
     this.streetName = this.findStreet();
-    this.hud.setText(
+    const lines = [
+      `Ho Hoang Cau, Ha Noi  |  1:1 (1m = 1m)  |  FPS ${fps}`,
+      `${clockLabel(this.clockMin)}`,
+      `Vi tri: ${lat.toFixed(5)}, ${lon.toFixed(5)}  (x ${this.player.x.toFixed(0)}m, y ${this.player.y.toFixed(0)}m)`,
+      `Duong: ${this.streetName || '—'}`,
+      `Nha: ${this.map.meta.counts.buildings}  Duong: ${this.map.meta.counts.roads}  Ho: ${this.map.meta.counts.water}  POI: ${this.map.meta.counts.pois}`,
+      `WASD: di chuyen  |  Shift: chay  |  J / click: chem  |  1: an  2: uong`,
+      `E: mo cua / luc do / nhat do  |  I: tui do  |  Keo chuot: xem xung quanh`,
+      `Lan chuot: zoom  |  0: reset zoom`,
+    ];
+    // GĐ2: prompt for the nearest interactable
+    if (this.nearestInteract) lines.push(`> E: ${this.nearestInteract.label}`);
+    if (this.currentBuilding >= 0) lines.push('Dang o trong nha');
+    this.hud.setText(lines.join('\n'));
+    // GĐ2: survival bars as drawn rectangles (top-right panel)
+    const px = this.scale.width - 240;
+    const py = 10;
+    const barX = px + 56;
+    const barW = 118;
+    const stats: [string, number, number, number][] = [
+      ['Máu', this.health, SURVIVAL.maxHealth, 0xe04a3a],
+      ['Đói', this.hunger, SURVIVAL.maxHunger, 0xe08a2a],
+      ['Khát', this.thirst, SURVIVAL.maxThirst, 0x3a8ad0],
+      ['Mệt', this.fatigue, SURVIVAL.maxFatigue, 0x8a7ad0],
+    ];
+    const infoLines = 3;
+    const g = this.statsGfx;
+    g.clear();
+    g.fillStyle(0x000000, 0.55);
+    g.fillRect(px, py, 230, 12 + stats.length * 22 + infoLines * 19 + 8);
+    stats.forEach(([_label, value, max, color], i) => {
+      const y = py + 12 + i * 22;
+      this.statsLabels[i].setPosition(px + 8, y);
+      this.statsValues[i].setPosition(px + 180, y);
+      this.statsValues[i].setText(String(Math.round(value)));
+      g.fillStyle(0x222222, 0.9);
+      g.fillRect(barX, y + 2, barW, 12);
+      g.fillStyle(color, 1);
+      g.fillRect(barX, y + 2, Math.round(barW * barFrac(value, max)), 12);
+    });
+    const foodN = this.inventory.countOf('food');
+    const waterN = this.inventory.countOf('drink');
+    const w = this.inventory.weight;
+    const cap = this.inventory.capacity;
+    this.statsInfo.setPosition(this.scale.width - 10, py + 12 + stats.length * 22);
+    this.statsInfo.setText(
       [
-        `Ho Hoang Cau, Ha Noi  |  1:1 (1m = 1m)  |  FPS ${fps}`,
-        `${clockLabel(this.clockMin)}`,
-        `Vi tri: ${lat.toFixed(5)}, ${lon.toFixed(5)}  (x ${this.player.x.toFixed(0)}m, y ${this.player.y.toFixed(0)}m)`,
-        `Duong: ${this.streetName || '—'}`,
-        `Nha: ${this.map.meta.counts.buildings}  Duong: ${this.map.meta.counts.roads}  Ho: ${this.map.meta.counts.water}  POI: ${this.map.meta.counts.pois}`,
-        `WASD: di chuyen  |  Shift: chay  |  J / click: chem  |  1: an  2: uong`,
-        `Keo chuot: xem xung quanh  |  Lan chuot: zoom  |  0: reset zoom`,
-      ].join('\n'),
-    );
-    // GĐ1: survival bars + inventory + kills (top-right)
-    this.statsHud.setPosition(this.scale.width - 10, 10);
-    this.statsHud.setText(
-      [
-        this.bar('Máu  ', this.health, SURVIVAL.maxHealth),
-        this.bar('Đói  ', this.hunger, SURVIVAL.maxHunger),
-        this.bar('Khát ', this.thirst, SURVIVAL.maxThirst),
-        this.bar('Mệt  ', this.fatigue, SURVIVAL.maxFatigue),
-        `Đồ ăn: ${this.foodCount}   Nước: ${this.waterCount}`,
+        `Đồ ăn: ${foodN}   Nước: ${waterN}`,
+        `Túi: ${w.toFixed(1)}/${cap.toFixed(1)} kg${w / cap >= 0.9 ? '  (NẶNG)' : ''}`,
         `Zombie giết: ${this.kills}`,
       ].join('\n'),
     );
+    // GĐ2: transient notice line (centred at the top)
+    if (this.noticeT > 0 && this.notice) {
+      this.noticeText.setPosition(this.scale.width / 2, 8);
+      this.noticeText.setText(this.notice);
+      this.noticeText.setVisible(true);
+    } else {
+      this.noticeText.setVisible(false);
+    }
   }
 
   private toLatLon(x: number, y: number): { lat: number; lon: number } {

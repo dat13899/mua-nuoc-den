@@ -1,0 +1,319 @@
+// GĐ2 — Items, inventory (Zomboid-style, weight-based) and loot tables.
+// Pure TypeScript (no Phaser) so it can be unit-checked from node.
+//
+// Zomboid rules followed here:
+// - Carry capacity: 12 kg base (Zomboid default, no bag). Backpacks add:
+//   school bag +14, hiking bag +20, duffel bag +25 (Zomboid values).
+// - Every item is an instance (no stacking, like Zomboid). Weapons have a
+//   Condition 0-100; each landed hit wears it down; at 0 it is broken and
+//   unusable (bare hands: 5 dmg, 1.2m, 0.6s — Zomboid punch is weak).
+// - Weight / encumbrance: 50-75% load -> walk x0.95, 75-100% -> x0.9,
+//   and you cannot run at >=90% load. Taking an item that would exceed
+//   capacity is refused ("Túi đã đầy") — a playability guard; Zomboid
+//   itself lets you exceed it with penalties, but the brief requires a
+//   hard "full" state.
+// - Loot is rolled per container on first open, seeded by runSeed so it is
+//   stable inside one run and different across runs (Zomboid randomises
+//   loot per game start; house layouts are fixed, loot is not).
+
+import { SURVIVAL } from './survival';
+
+export type ItemKind =
+  | 'food'
+  | 'drink'
+  | 'weapon'
+  | 'tool'
+  | 'medical'
+  | 'backpack'
+  | 'clothing'
+  | 'misc';
+
+export interface ItemDef {
+  id: string;
+  name: string;
+  kind: ItemKind;
+  /** kg (Zomboid-plausible) */
+  weight: number;
+  /** food/drink: +hunger / +thirst when used */
+  hunger?: number;
+  thirst?: number;
+  /** weapon */
+  damage?: number;
+  range?: number; // m
+  cooldown?: number; // s between swings
+  durability?: number; // hits before it breaks (condition 100 -> 0)
+  knockback?: number; // m
+  /** medical: HP when used */
+  heal?: number;
+  /** backpack: extra kg when worn */
+  capacity?: number;
+}
+
+// --- item catalogue (weights / values are Zomboid-plausible) --------------
+export const ITEM_DEFS: Record<string, ItemDef> = {
+  canned_food: { id: 'canned_food', name: 'Đồ hộp', kind: 'food', weight: 0.6, hunger: SURVIVAL.foodRestore },
+  chips: { id: 'chips', name: 'Bim bim', kind: 'food', weight: 0.3, hunger: 12 },
+  bread: { id: 'bread', name: 'Bánh mì', kind: 'food', weight: 0.5, hunger: 18 },
+  apple: { id: 'apple', name: 'Táo', kind: 'food', weight: 0.2, hunger: 8, thirst: 4 },
+  water: { id: 'water', name: 'Chai nước', kind: 'drink', weight: 1.0, thirst: SURVIVAL.waterRestore },
+  knife: { id: 'knife', name: 'Dao bếp', kind: 'weapon', weight: 0.3, damage: 12, range: 1.4, cooldown: 0.35, durability: 30, knockback: 0.8 },
+  hammer: { id: 'hammer', name: 'Búa', kind: 'weapon', weight: 0.9, damage: 18, range: 1.6, cooldown: 0.6, durability: 60, knockback: 1.2 },
+  bat: { id: 'bat', name: 'Gậy bóng chày', kind: 'weapon', weight: 1.2, damage: 20, range: 1.8, cooldown: 0.7, durability: 25, knockback: 1.6 },
+  katana: { id: 'katana', name: 'Katana', kind: 'weapon', weight: 1.5, damage: SURVIVAL.attackDamage, range: SURVIVAL.attackRange, cooldown: SURVIVAL.attackCooldown, durability: 50, knockback: SURVIVAL.attackKnockback },
+  bandage: { id: 'bandage', name: 'Băng gạc', kind: 'medical', weight: 0.1, heal: 15 },
+  alcohol: { id: 'alcohol', name: 'Bông cồn', kind: 'medical', weight: 0.1, heal: 5 },
+  screwdriver: { id: 'screwdriver', name: 'Tua vít', kind: 'tool', weight: 0.2 },
+  book: { id: 'book', name: 'Sách', kind: 'misc', weight: 0.5 },
+  cloth: { id: 'cloth', name: 'Vải vụn', kind: 'misc', weight: 0.1 },
+  tshirt: { id: 'tshirt', name: 'Áo thun', kind: 'clothing', weight: 0.3 },
+  backpack_school: { id: 'backpack_school', name: 'Ba lô học sinh', kind: 'backpack', weight: 0.5, capacity: 14 },
+  backpack_hiking: { id: 'backpack_hiking', name: 'Ba lô leo núi', kind: 'backpack', weight: 1.0, capacity: 20 },
+  duffel: { id: 'duffel', name: 'Túi du lịch', kind: 'backpack', weight: 1.2, capacity: 25 },
+};
+
+export interface ItemInstance {
+  defId: string;
+  /** weapon condition 0-100; 100 for everything else */
+  condition: number;
+}
+
+export function makeItem(defId: string): ItemInstance {
+  return { defId, condition: 100 };
+}
+
+export function itemDef(inst: ItemInstance): ItemDef {
+  return ITEM_DEFS[inst.defId];
+}
+
+/** Condition lost per landed hit for a weapon (100 / durability hits). */
+export function wearPerHit(def: ItemDef): number {
+  return def.durability ? 100 / def.durability : 0;
+}
+
+export function isBroken(inst: ItemInstance): boolean {
+  const def = itemDef(inst);
+  return def.kind === 'weapon' && inst.condition <= 0;
+}
+
+/** Bare-hands attack (Zomboid punch: weak, short reach). */
+export const BARE_HANDS: { damage: number; range: number; cooldown: number; knockback: number } = {
+  damage: 5,
+  range: 1.2,
+  cooldown: 0.6,
+  knockback: 0.5,
+};
+
+// --- inventory -------------------------------------------------------------
+export class Inventory {
+  items: ItemInstance[] = [];
+  baseCapacity = 12; // kg, Zomboid default
+  /** the worn backpack (must also be an entry of `items`) */
+  wornBackpack: ItemInstance | null = null;
+
+  get capacity(): number {
+    const extra = this.wornBackpack ? (itemDef(this.wornBackpack).capacity ?? 0) : 0;
+    return this.baseCapacity + extra;
+  }
+
+  get weight(): number {
+    let w = 0;
+    for (const it of this.items) w += itemDef(it).weight;
+    // round to 2 decimals: sums of 0.1-0.3 kg weights drift by ~1e-15,
+    // which would flip the 50%/75%/90% encumbrance bands at exact bounds
+    return Math.round(w * 100) / 100;
+  }
+
+  /** 0..1+ fraction of capacity used */
+  get loadFrac(): number {
+    return this.weight / this.capacity;
+  }
+
+  /** Zomboid encumbrance: heavier load = slower walk. */
+  speedMult(): number {
+    const f = this.loadFrac;
+    if (f >= 0.75) return 0.9;
+    if (f >= 0.5) return 0.95;
+    return 1;
+  }
+
+  /** Cannot run (Shift) when carrying >= 90% of capacity. */
+  canRun(): boolean {
+    return this.loadFrac < 0.9;
+  }
+
+  canAdd(def: ItemDef): boolean {
+    return this.weight + def.weight <= this.capacity + 1e-9;
+  }
+
+  /** Add an item; false = would exceed capacity (item NOT added). */
+  add(inst: ItemInstance): boolean {
+    if (!this.canAdd(itemDef(inst))) return false;
+    this.items.push(inst);
+    return true;
+  }
+
+  removeAt(index: number): ItemInstance | null {
+    if (index < 0 || index >= this.items.length) return null;
+    const [it] = this.items.splice(index, 1);
+    if (this.wornBackpack === it) this.wornBackpack = null;
+    return it;
+  }
+
+  removeItem(inst: ItemInstance): boolean {
+    const i = this.items.indexOf(inst);
+    if (i < 0) return false;
+    this.removeAt(i);
+    return true;
+  }
+
+  /** First item of a kind (for the 1/2 quick-use keys). */
+  firstOf(kind: ItemKind): ItemInstance | null {
+    for (const it of this.items) if (itemDef(it).kind === kind) return it;
+    return null;
+  }
+
+  countOf(kind: ItemKind): number {
+    let n = 0;
+    for (const it of this.items) if (itemDef(it).kind === kind) n++;
+    return n;
+  }
+
+  /** Wearing a backpack only counts if it is actually in the inventory. */
+  equipBackpack(inst: ItemInstance | null): void {
+    if (inst && itemDef(inst).kind === 'backpack' && this.items.includes(inst)) {
+      this.wornBackpack = inst;
+    } else if (!inst) {
+      this.wornBackpack = null;
+    }
+  }
+}
+
+// --- loot tables -----------------------------------------------------------
+export type ContainerType = 'fridge' | 'cupboard' | 'wardrobe' | 'shelf' | 'counter' | 'desk';
+
+export const CONTAINER_NAME: Record<ContainerType, string> = {
+  fridge: 'Tủ lạnh',
+  cupboard: 'Tủ bếp',
+  wardrobe: 'Tủ quần áo',
+  shelf: 'Kệ',
+  counter: 'Quầy',
+  desk: 'Bàn làm việc',
+};
+
+interface LootEntry {
+  id: string;
+  /** relative weight */
+  w: number;
+  min: number;
+  max: number;
+}
+
+interface LootTable {
+  countMin: number;
+  countMax: number;
+  /** chance the container is completely empty (Zomboid: many are) */
+  emptyChance: number;
+  entries: LootEntry[];
+}
+
+export const LOOT_TABLES: Record<ContainerType, LootTable> = {
+  fridge: {
+    countMin: 2,
+    countMax: 4,
+    emptyChance: 0.05,
+    entries: [
+      { id: 'canned_food', w: 5, min: 1, max: 2 },
+      { id: 'water', w: 5, min: 1, max: 2 },
+      { id: 'chips', w: 2, min: 1, max: 1 },
+      { id: 'bread', w: 2, min: 1, max: 1 },
+      { id: 'apple', w: 2, min: 1, max: 2 },
+    ],
+  },
+  cupboard: {
+    countMin: 1,
+    countMax: 3,
+    emptyChance: 0.1,
+    entries: [
+      { id: 'canned_food', w: 4, min: 1, max: 2 },
+      { id: 'chips', w: 3, min: 1, max: 1 },
+      { id: 'water', w: 2, min: 1, max: 1 },
+      { id: 'knife', w: 2, min: 1, max: 1 },
+      { id: 'bread', w: 2, min: 1, max: 1 },
+    ],
+  },
+  wardrobe: {
+    countMin: 1,
+    countMax: 3,
+    emptyChance: 0.15,
+    entries: [
+      { id: 'cloth', w: 5, min: 1, max: 3 },
+      { id: 'tshirt', w: 3, min: 1, max: 1 },
+      { id: 'backpack_school', w: 1, min: 1, max: 1 },
+      { id: 'backpack_hiking', w: 0.4, min: 1, max: 1 },
+      { id: 'duffel', w: 0.2, min: 1, max: 1 },
+    ],
+  },
+  shelf: {
+    countMin: 1,
+    countMax: 3,
+    emptyChance: 0.1,
+    entries: [
+      { id: 'book', w: 4, min: 1, max: 2 },
+      { id: 'hammer', w: 1, min: 1, max: 1 },
+      { id: 'screwdriver', w: 2, min: 1, max: 1 },
+      { id: 'bandage', w: 2, min: 1, max: 2 },
+      { id: 'alcohol', w: 2, min: 1, max: 1 },
+      { id: 'chips', w: 2, min: 1, max: 1 },
+    ],
+  },
+  counter: {
+    countMin: 1,
+    countMax: 3,
+    emptyChance: 0.15,
+    entries: [
+      { id: 'chips', w: 3, min: 1, max: 2 },
+      { id: 'water', w: 2, min: 1, max: 1 },
+      { id: 'canned_food', w: 2, min: 1, max: 1 },
+      { id: 'screwdriver', w: 1, min: 1, max: 1 },
+      { id: 'bandage', w: 1, min: 1, max: 1 },
+    ],
+  },
+  desk: {
+    countMin: 0,
+    countMax: 2,
+    emptyChance: 0.25,
+    entries: [
+      { id: 'book', w: 3, min: 1, max: 1 },
+      { id: 'screwdriver', w: 2, min: 1, max: 1 },
+      { id: 'bandage', w: 1, min: 1, max: 1 },
+      { id: 'chips', w: 2, min: 1, max: 1 },
+      { id: 'water', w: 1, min: 1, max: 1 },
+    ],
+  },
+};
+
+/**
+ * Roll loot for one container. `rng` is a () => [0,1) function, so callers
+ * can pass a seeded RNG (deterministic per run) or Math.random.
+ */
+export function rollLoot(type: ContainerType, rng: () => number): ItemInstance[] {
+  const t = LOOT_TABLES[type];
+  if (rng() < t.emptyChance) return [];
+  const count = t.countMin + Math.floor(rng() * (t.countMax - t.countMin + 1));
+  const totalW = t.entries.reduce((s, e) => s + e.w, 0);
+  const out: ItemInstance[] = [];
+  for (let i = 0; i < count; i++) {
+    let roll = rng() * totalW;
+    let picked: LootEntry = t.entries[0];
+    for (const e of t.entries) {
+      roll -= e.w;
+      if (roll <= 0) {
+        picked = e;
+        break;
+      }
+    }
+    const n = picked.min + Math.floor(rng() * (picked.max - picked.min + 1));
+    for (let k = 0; k < n; k++) out.push(makeItem(picked.id));
+  }
+  return out;
+}

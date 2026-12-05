@@ -1,0 +1,385 @@
+// GĐ2 — Doors, hollow-building collision and procedural interiors.
+// Pure TypeScript (no Phaser) so it can be unit-checked from node.
+//
+// A building is a hollow shell: only its walls block movement (a 0.5m band
+// around the footprint boundary), not the whole footprint — that is what
+// lets the player walk inside through a door. The door sits on the wall
+// edge closest to a road (the "front"), and is a 1.4m-wide gap in the wall
+// band while it is open. Closed doors block players and zombies alike
+// (Zomboid: zombies cannot open closed doors, they only walk through
+// doors that are already open).
+//
+// Interiors are generated from the footprint bbox + building category,
+// deterministically per building (Zomboid house layouts are fixed per
+// map; only the LOOT is re-rolled per run). Every generated element is
+// validated with point-in-polygon so nothing lands outside oddly-shaped
+// footprints. Rooms are split along the longer axis; divider walls have a
+// 1.2m doorway gap; furniture is placed against room edges and blocks
+// movement; containers are furniture with a loot type.
+
+import type { MapBuilding } from './mapData';
+import { distToSegment, mulberry32, pointInPoly, polyBBox } from './iso';
+import type { ContainerType } from './items';
+
+export const WALL_HALF = 0.25; // m: half-thickness of the wall band
+export const DOOR_HALF_W = 0.7; // m: half-width of the door passage (1.4m door)
+export const DOOR_DEPTH = 0.6; // m: passage reaches 0.6m in/out of the wall
+export const FURN_BLOCK = 0.15; // m: furniture collision margin
+export const WALL_BLOCK = 0.15; // m: interior-wall collision margin
+export const DOORWAY_W = 1.2; // m: gap in interior divider walls
+
+export interface DoorInfo {
+  /** wall edge the door sits on: (x1, y1, x2, y2) */
+  edge: [number, number, number, number];
+  /** midpoint of the edge */
+  mid: { x: number; y: number };
+  /** outward unit normal (points away from the building centroid) */
+  nx: number;
+  ny: number;
+  /** unit vector along the edge */
+  ux: number;
+  uy: number;
+}
+
+/** The door sits on the wall edge whose midpoint is closest to a road. */
+export function computeDoor(b: MapBuilding, nearestRoadDist: (x: number, y: number) => number): DoorInfo {
+  let best = { d: Infinity, i: 0 };
+  for (let i = 0; i < b.poly.length; i++) {
+    const [x1, y1] = b.poly[i];
+    const [x2, y2] = b.poly[(i + 1) % b.poly.length];
+    if (x1 === x2 && y1 === y2) continue;
+    const mx = (x1 + x2) / 2;
+    const my = (y1 + y2) / 2;
+    const d = nearestRoadDist(mx, my);
+    if (d < best.d) best = { d, i };
+  }
+  const [x1, y1] = b.poly[best.i];
+  const [x2, y2] = b.poly[(best.i + 1) % b.poly.length];
+  const mid = { x: (x1 + x2) / 2, y: (y1 + y2) / 2 };
+  const elen = Math.hypot(x2 - x1, y2 - y1) || 1;
+  const ux = (x2 - x1) / elen;
+  const uy = (y2 - y1) / elen;
+  // outward normal: perpendicular to the edge, pointing away from centroid
+  let cx = 0;
+  let cy = 0;
+  for (const [x, y] of b.poly) {
+    cx += x;
+    cy += y;
+  }
+  cx /= b.poly.length;
+  cy /= b.poly.length;
+  let nx = -uy;
+  let ny = ux;
+  if ((mid.x - cx) * nx + (mid.y - cy) * ny < 0) {
+    nx = -nx;
+    ny = -ny;
+  }
+  return { edge: [x1, y1, x2, y2], mid, nx, ny, ux, uy };
+}
+
+/** True if the point is inside the door passage rectangle (straddles the wall). */
+export function pointInDoorPassage(x: number, y: number, door: DoorInfo): boolean {
+  const dx = x - door.mid.x;
+  const dy = y - door.mid.y;
+  const along = dx * door.ux + dy * door.uy; // along the edge
+  const out = dx * door.nx + dy * door.ny; // outward along the normal
+  return Math.abs(along) < DOOR_HALF_W && out > -DOOR_DEPTH && out < DOOR_DEPTH;
+}
+
+/** Distance from a point to the footprint boundary (min over edges). */
+export function distToBoundary(x: number, y: number, b: MapBuilding): number {
+  let best = Infinity;
+  for (let i = 0; i < b.poly.length; i++) {
+    const [x1, y1] = b.poly[i];
+    const [x2, y2] = b.poly[(i + 1) % b.poly.length];
+    best = Math.min(best, distToSegment(x, y, x1, y1, x2, y2));
+  }
+  return best;
+}
+
+/**
+ * Is the point blocked by this building's walls?
+ * - Outside the wall band: free. Inside the band: blocked,
+ *   EXCEPT inside the door passage while the door is open.
+ */
+export function isWallBlocked(x: number, y: number, b: MapBuilding, door: DoorInfo, doorOpen: boolean): boolean {
+  if (distToBoundary(x, y, b) >= WALL_HALF) return false;
+  if (doorOpen && pointInDoorPassage(x, y, door)) return false;
+  return true;
+}
+
+// --- interiors -------------------------------------------------------------
+export interface Furniture {
+  kind: 'bed' | 'table' | 'fridge' | 'cupboard' | 'wardrobe' | 'shelf' | 'counter' | 'desk';
+  x: number; // centre, metres
+  y: number;
+  w: number; // footprint, metres
+  h: number;
+  container?: ContainerType;
+}
+
+export interface Room {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  label: string;
+}
+
+export interface Interior {
+  rooms: Room[];
+  /** divider walls, already cut at their doorway gaps (segments) */
+  walls: [number, number, number, number][];
+  furniture: Furniture[];
+}
+
+interface FurnSpec {
+  kind: Furniture['kind'];
+  w: number;
+  h: number;
+  container?: ContainerType;
+}
+
+const FURN: Record<string, FurnSpec> = {
+  bed: { kind: 'bed', w: 2.0, h: 1.0 },
+  table: { kind: 'table', w: 1.5, h: 0.8 },
+  fridge: { kind: 'fridge', w: 0.8, h: 0.8, container: 'fridge' },
+  cupboard: { kind: 'cupboard', w: 1.0, h: 0.5, container: 'cupboard' },
+  wardrobe: { kind: 'wardrobe', w: 1.2, h: 0.6, container: 'wardrobe' },
+  shelf: { kind: 'shelf', w: 1.5, h: 0.5, container: 'shelf' },
+  counter: { kind: 'counter', w: 2.0, h: 0.6, container: 'counter' },
+  desk: { kind: 'desk', w: 1.2, h: 0.6, container: 'desk' },
+};
+
+function rectsOverlap(
+  a: { x: number; y: number; w: number; h: number },
+  b: { x: number; y: number; w: number; h: number },
+  margin: number,
+): boolean {
+  return (
+    Math.abs(a.x - b.x) * 2 < a.w + b.w + margin * 2 &&
+    Math.abs(a.y - b.y) * 2 < a.h + b.h + margin * 2
+  );
+}
+
+/**
+ * Generate an interior for one building. Deterministic per building
+ * (seed = building index): same layout every run, like Zomboid's fixed
+ * map. `door` is needed so furniture never blocks the entrance.
+ */
+export function generateInterior(b: MapBuilding, seed: number, door: DoorInfo): Interior {
+  const rng = mulberry32(seed);
+  const bb = polyBBox(b.poly);
+  const bw = bb.maxX - bb.minX;
+  const bh = bb.maxY - bb.minY;
+  const area = bw * bh;
+  const cat = b.cat;
+  const horizontal = bw >= bh; // split along the longer axis
+  const long = horizontal ? bw : bh;
+
+  // --- rooms ---
+  const rooms: Room[] = [];
+  const walls: [number, number, number, number][] = [];
+  const doorwayKeepOuts: { x: number; y: number; w: number; h: number }[] = [];
+  const isShop = cat === 'commercial' || cat === 'industrial';
+  const isSchool = cat === 'school';
+  if (isShop || area < 30 || long < 7) {
+    // open plan: one big room (shop floor / warehouse / studio)
+    rooms.push({
+      x: bb.minX,
+      y: bb.minY,
+      w: bw,
+      h: bh,
+      label: isShop ? 'Cửa hàng' : 'Phòng',
+    });
+  } else if (long < 14) {
+    // two rooms
+    const cut = (horizontal ? bb.minX : bb.minY) + long * (0.4 + rng() * 0.2);
+    rooms.push(roomA(bb, horizontal, cut, isSchool ? 'Lớp học' : 'Phòng khách'));
+    rooms.push(roomB(bb, horizontal, cut, isSchool ? 'Lớp học' : 'Phòng ngủ'));
+    const d = dividerWall(bb, horizontal, cut, rng);
+    walls.push(...d.segs);
+    doorwayKeepOuts.push(d.gap);
+  } else {
+    // three rooms
+    const cut1 = (horizontal ? bb.minX : bb.minY) + long * (0.28 + rng() * 0.08);
+    const cut2 = (horizontal ? bb.minX : bb.minY) + long * (0.62 + rng() * 0.08);
+    rooms.push(roomA(bb, horizontal, cut1, 'Phòng khách'));
+    rooms.push(roomMid(bb, horizontal, cut1, cut2, isSchool ? 'Lớp học' : 'Bếp'));
+    rooms.push(roomB(bb, horizontal, cut2, 'Phòng ngủ'));
+    const d1 = dividerWall(bb, horizontal, cut1, rng);
+    const d2 = dividerWall(bb, horizontal, cut2, rng);
+    walls.push(...d1.segs, ...d2.segs);
+    doorwayKeepOuts.push(d1.gap, d2.gap);
+  }
+
+  // --- furniture ---
+  const furniture: Furniture[] = [];
+  const doorKeepOut = { x: door.mid.x, y: door.mid.y, w: 3.0, h: 3.0 };
+
+  const tryPlace = (room: Room, spec: FurnSpec): boolean => {
+    // candidate spots: against the room edges, seeded jitter
+    for (let t = 0; t < 8; t++) {
+      const edge = Math.floor(rng() * 4); // 0=N 1=S 2=W 3=E
+      const along = 0.15 + rng() * 0.7; // fraction along the edge
+      let cx = 0;
+      let cy = 0;
+      let w = spec.w;
+      let h = spec.h;
+      if (edge === 0) {
+        cx = room.x + room.w * along;
+        cy = room.y + h / 2 + 0.3;
+      } else if (edge === 1) {
+        cx = room.x + room.w * along;
+        cy = room.y + room.h - h / 2 - 0.3;
+      } else if (edge === 2) {
+        cx = room.x + w / 2 + 0.3;
+        cy = room.y + room.h * along;
+        const tmp = w;
+        w = h;
+        h = tmp;
+      } else {
+        cx = room.x + room.w - w / 2 - 0.3;
+        cy = room.y + room.h * along;
+        const tmp = w;
+        w = h;
+        h = tmp;
+      }
+      // must fit inside the room and inside the real footprint
+      if (cx - w / 2 < room.x + 0.2 || cx + w / 2 > room.x + room.w - 0.2) continue;
+      if (cy - h / 2 < room.y + 0.2 || cy + h / 2 > room.y + room.h - 0.2) continue;
+      if (!pointInPoly(cx, cy, b.poly)) continue;
+      if (
+        !pointInPoly(cx - w / 2 + 0.1, cy - h / 2 + 0.1, b.poly) ||
+        !pointInPoly(cx + w / 2 - 0.1, cy + h / 2 - 0.1, b.poly)
+      ) {
+        continue;
+      }
+      const cand = { x: cx, y: cy, w, h };
+      if (rectsOverlap(cand, doorKeepOut, 0)) continue;
+      if (doorwayKeepOuts.some((g) => rectsOverlap(cand, g, 0))) continue;
+      if (furniture.some((f) => rectsOverlap(cand, f, 0.3))) continue;
+      furniture.push({ kind: spec.kind, x: cx, y: cy, w, h, container: spec.container });
+      return true;
+    }
+    return false;
+  };
+
+  const roomByLabel = (label: string): Room | undefined => rooms.find((r) => r.label === label);
+  const anyRoom = (): Room => rooms[Math.floor(rng() * rooms.length)];
+
+  if (isShop) {
+    const shop = rooms[0];
+    const nShelves = 2 + Math.floor(rng() * 3); // 2-4 shelves
+    for (let i = 0; i < nShelves; i++) tryPlace(shop, FURN.shelf);
+    tryPlace(shop, FURN.counter);
+    if (rng() < 0.5) tryPlace(shop, FURN.desk);
+  } else if (isSchool) {
+    for (const r of rooms) {
+      const nDesks = 1 + Math.floor(rng() * 2);
+      for (let i = 0; i < nDesks; i++) tryPlace(r, FURN.desk);
+      tryPlace(r, FURN.shelf);
+    }
+  } else {
+    // house / apartments
+    const kitchen = roomByLabel('Bếp') ?? anyRoom();
+    const bedroom = roomByLabel('Phòng ngủ') ?? anyRoom();
+    const living = roomByLabel('Phòng khách') ?? anyRoom();
+    tryPlace(kitchen, FURN.fridge);
+    tryPlace(kitchen, FURN.cupboard);
+    tryPlace(kitchen, FURN.table);
+    tryPlace(bedroom, FURN.bed);
+    tryPlace(bedroom, FURN.wardrobe);
+    if (rng() < 0.6) tryPlace(bedroom, FURN.desk);
+    tryPlace(living, FURN.table);
+    tryPlace(living, FURN.shelf);
+    if (rooms.length === 1) {
+      // studio: everything in the one room
+      tryPlace(rooms[0], FURN.fridge);
+      tryPlace(rooms[0], FURN.cupboard);
+    }
+  }
+  return { rooms, walls, furniture };
+}
+
+function roomA(
+  bb: { minX: number; minY: number; maxX: number; maxY: number },
+  horizontal: boolean,
+  cut: number,
+  label: string,
+): Room {
+  return horizontal
+    ? { x: bb.minX, y: bb.minY, w: cut - bb.minX, h: bb.maxY - bb.minY, label }
+    : { x: bb.minX, y: bb.minY, w: bb.maxX - bb.minX, h: cut - bb.minY, label };
+}
+
+function roomB(
+  bb: { minX: number; minY: number; maxX: number; maxY: number },
+  horizontal: boolean,
+  cut: number,
+  label: string,
+): Room {
+  return horizontal
+    ? { x: cut, y: bb.minY, w: bb.maxX - cut, h: bb.maxY - bb.minY, label }
+    : { x: bb.minX, y: cut, w: bb.maxX - bb.minX, h: bb.maxY - cut, label };
+}
+
+function roomMid(
+  bb: { minX: number; minY: number; maxX: number; maxY: number },
+  horizontal: boolean,
+  cut1: number,
+  cut2: number,
+  label: string,
+): Room {
+  return horizontal
+    ? { x: cut1, y: bb.minY, w: cut2 - cut1, h: bb.maxY - bb.minY, label }
+    : { x: bb.minX, y: cut1, w: bb.maxX - bb.minX, h: cut2 - cut1, label };
+}
+
+/** Divider wall across the bbox at `cut`, with a doorway gap. */
+function dividerWall(
+  bb: { minX: number; minY: number; maxX: number; maxY: number },
+  horizontal: boolean,
+  cut: number,
+  rng: () => number,
+): { segs: [number, number, number, number][]; gap: { x: number; y: number; w: number; h: number } } {
+  const cross0 = horizontal ? bb.minY : bb.minX;
+  const cross1 = horizontal ? bb.maxY : bb.maxX;
+  const gapCentre = cross0 + (cross1 - cross0) * (0.3 + rng() * 0.4);
+  const g0 = gapCentre - DOORWAY_W / 2;
+  const g1 = gapCentre + DOORWAY_W / 2;
+  // keep-out rect around the doorway so furniture never blocks the passage
+  const gap = horizontal
+    ? { x: cut, y: gapCentre, w: 1.8, h: DOORWAY_W + 0.6 }
+    : { x: gapCentre, y: cut, w: DOORWAY_W + 0.6, h: 1.8 };
+  if (horizontal) {
+    // vertical wall at x = cut, from minY..g0 and g1..maxY
+    return { segs: [[cut, cross0, cut, g0], [cut, g1, cut, cross1]], gap };
+  }
+  return { segs: [[cross0, cut, g0, cut], [g1, cut, cross1, cut]], gap };
+}
+
+/** Blocked by an interior divider wall (within WALL_BLOCK of a segment)? */
+export function isInteriorWallBlocked(
+  x: number,
+  y: number,
+  walls: [number, number, number, number][],
+): boolean {
+  for (const [x1, y1, x2, y2] of walls) {
+    if (distToSegment(x, y, x1, y1, x2, y2) < WALL_BLOCK) return true;
+  }
+  return false;
+}
+
+/** Blocked by a piece of furniture (point inside its footprint + margin)? */
+export function isFurnitureBlocked(x: number, y: number, furniture: Furniture[]): boolean {
+  for (const f of furniture) {
+    if (
+      Math.abs(x - f.x) < f.w / 2 + FURN_BLOCK &&
+      Math.abs(y - f.y) < f.h / 2 + FURN_BLOCK
+    ) {
+      return true;
+    }
+  }
+  return false;
+}

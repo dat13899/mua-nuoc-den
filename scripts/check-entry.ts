@@ -1,0 +1,6 @@
+// Entry point for the GĐ2 node self-check: re-exports the pure modules so
+// esbuild can bundle them into one file. Not part of the game itself.
+export * from '../src/items';
+export * from '../src/interior';
+export * from '../src/survival';
+export * from '../src/iso';
