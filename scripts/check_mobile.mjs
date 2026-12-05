@@ -899,7 +899,11 @@ check('fix1-c: overlay no longer hard-codes hasTouch=true',
   !touchSrc.includes('shouldShowTouchControls(this.p.settings(), true)'),
   'hard-coded true still there');
 check('fix1-c: overlay show decision uses the real hasTouch provider',
-  touchSrc.includes('shouldShowTouchControls(this.p.settings(), this.p.hasTouch())') &&
+  // eye-fix3: the show decision moved into overlayVisible (src/touch.ts)
+  // — update() passes the real provider to it, and the helper passes it
+  // on to shouldShowTouchControls (no hard-coded true anywhere).
+  touchSrc.includes('overlayVisible(this.p.settings(), this.p.hasTouch(), ctx)') &&
+  touchSrc.includes('shouldShowTouchControls(settings, hasTouch)') &&
   touchSrc.includes('hasTouch: () => boolean'),
   'no hasTouch provider');
 check('fix1-c: MapScene passes the real device capability to the overlay',

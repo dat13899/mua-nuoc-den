@@ -535,6 +535,11 @@ export const PROP_TARGETS: Record<PropKind, number> = {
  *  ~45 m along major roads, were visible.) */
 export const SPAWN_CLUSTER_TARGETS: Partial<Record<PropKind, number>> = {
   bike: 10, bicycle: 4, bin: 8, bush: 12, tuft: 24, litter: 16,
+  // eye-fix3: stalls / benches / billboards were 0 near the spawn (the
+  // global passes put them by markets / lakes / major roads, none of
+  // which is guaranteed near the spawn) — reserve a few of the global
+  // totals for the starting streets so they feel lived-in.
+  stall: 3, bench: 3, billboard: 2,
 };
 /** Cap for the major-road walk pass (set above the counts the walk can
  *  place at its step/rejection rate, so the walk covers ALL major roads
@@ -712,14 +717,41 @@ export function scatterProps(map: GameMap, trees: TreeSpot[], seed = 20261211): 
     const off = r.w / 2 + 2.6 + rnd() * 1.4;
     return { x: bx + nx * off * side, y: by + ny * off * side, angle: Math.atan2(y2 - y1, x2 - x1), w: r.w };
   };
+  // eye-fix3: tighter spot for stalls / benches / billboards — the 200m
+  // cluster lets a long segment carry a prop to ~208m, but the task wants
+  // these few showpieces within ~150m of the spawn. Reject spots beyond
+  // 150m so the tries land inside the radius.
+  const nearSegs = clusterSegs.filter(({ r, s }) => {
+    const mx = (r.pts[s][0] + r.pts[s + 1][0]) / 2;
+    const my = (r.pts[s][1] + r.pts[s + 1][1]) / 2;
+    return Math.hypot(mx - spawn.x, my - spawn.y) < 150;
+  });
+  const nearSpot = (): { x: number; y: number; angle: number; w: number } | null => {
+    if (nearSegs.length === 0) return null;
+    const { r, s } = nearSegs[Math.floor(rnd() * nearSegs.length)];
+    const [x1, y1] = r.pts[s];
+    const [x2, y2] = r.pts[s + 1];
+    const len = Math.hypot(x2 - x1, y2 - y1);
+    if (len < 2) return null;
+    const t = rnd();
+    const bx = x1 + (x2 - x1) * t;
+    const by = y1 + (y2 - y1) * t;
+    const nx = -(y2 - y1) / len;
+    const ny = (x2 - x1) / len;
+    const side = rnd() < 0.5 ? 1 : -1;
+    const off = r.w / 2 + 2.6 + rnd() * 1.4;
+    const spot = { x: bx + nx * off * side, y: by + ny * off * side, angle: Math.atan2(y2 - y1, x2 - x1), w: r.w };
+    return Math.hypot(spot.x - spawn.x, spot.y - spawn.y) <= 150 ? spot : null;
+  };
   const tryCluster = (
     kind: PropKind, color: () => number, s: () => number,
     target: number, bandClear: boolean,
+    spotFn: () => { x: number; y: number; angle: number; w: number } | null = clusterSpot,
   ): void => {
     let tries = 0;
     while (counts[kind] < target && tries < target * 80) {
       tries++;
-      const spot = clusterSpot();
+      const spot = spotFn();
       if (!spot) continue;
       place(kind, spot.x, spot.y, spot.angle + (rnd() - 0.5) * 0.3, color(), s(), 2, bandClear);
     }
@@ -730,6 +762,14 @@ export function scatterProps(map: GameMap, trees: TreeSpot[], seed = 20261211): 
   tryCluster('bush', () => BUSH_COLORS[Math.floor(rnd() * BUSH_COLORS.length)], () => 0.8 + rnd() * 0.7, SPAWN_CLUSTER_TARGETS.bush ?? 0, false);
   tryCluster('tuft', () => 0x5d8347, () => 0.8 + rnd() * 0.5, SPAWN_CLUSTER_TARGETS.tuft ?? 0, false);
   tryCluster('litter', () => LITTER_COLORS[Math.floor(rnd() * LITTER_COLORS.length)], () => 1, SPAWN_CLUSTER_TARGETS.litter ?? 0, false);
+  // eye-fix3: a few stalls / benches / billboards on the starting
+  // streets (same road-edge spots + placement rules as the rest of the
+  // cluster; the global passes below top the totals up elsewhere).
+  // These three use the tighter 150m spot so they are actually near the
+  // spawn, not just somewhere in the 200m cluster.
+  tryCluster('stall', () => AWNING_COLORS[Math.floor(rnd() * AWNING_COLORS.length)], () => 1, SPAWN_CLUSTER_TARGETS.stall ?? 0, true, nearSpot);
+  tryCluster('bench', () => 0x7a5a3a, () => 1, SPAWN_CLUSTER_TARGETS.bench ?? 0, true, nearSpot);
+  tryCluster('billboard', () => BILLBOARD_COLORS[Math.floor(rnd() * BILLBOARD_COLORS.length)], () => 1, SPAWN_CLUSTER_TARGETS.billboard ?? 0, true, nearSpot);
 
   // --- eye-fix2: major-road walk — bikes/bins/bushes/tufts/litter -----
   // every ~55m (solid) / ~35m (ground) along primary/secondary/tertiary

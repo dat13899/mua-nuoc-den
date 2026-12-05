@@ -39,6 +39,25 @@ export const INV_PANEL_W = 720;
 export const HEALTH_PANEL_W = 720;
 export const PANEL_ROW_H = 26;
 
+/**
+ * eye-fix3: fit a panel into the screen (portrait fallback). The game is
+ * landscape-first, but a panel opened in portrait must still be closable:
+ * its "Đóng" button sits at the panel's top-right, so a panel wider than
+ * the screen puts the button off-screen. Returns the scale (1 in
+ * landscape / on wide screens) plus the centred on-screen rect. The
+ * caller sets the container's scale to `fit` and stores `rect` for
+ * pointerOnPanel. Scaling keeps the panel's layout intact (columns,
+ * rows, buttons) — only the text gets smaller in portrait.
+ */
+export function fitPanelRect(
+  screenW: number, screenH: number, panelW: number, panelH: number,
+): { fit: number; x: number; y: number; w: number; h: number } {
+  const fit = Math.min(1, (screenW - 16) / panelW, (screenH - 16) / panelH);
+  const w = panelW * fit;
+  const h = panelH * fit;
+  return { fit, x: Math.round((screenW - w) / 2), y: Math.round((screenH - h) / 2), w, h };
+}
+
 /** Default world zoom — the player (~27 world px tall) must read clearly. */
 export const DEFAULT_ZOOM = 0.75;
 /** Hero scale for the code-drawn ninja (1 = to world scale). */

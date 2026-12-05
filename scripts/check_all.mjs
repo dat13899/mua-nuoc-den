@@ -76,5 +76,12 @@ if (heli.status !== 0) {
   failed = true;
   console.log(`!! check_helicopter.mjs FAILED (exit ${heli.status})`);
 }
+// eye-fix3 check (not a numbered phase)
+console.log('\n=== check_eyefix3.mjs ===');
+const eyefix3 = spawnSync(process.execPath, ['scripts/check_eyefix3.mjs'], { stdio: 'inherit' });
+if (eyefix3.status !== 0) {
+  failed = true;
+  console.log(`!! check_eyefix3.mjs FAILED (exit ${eyefix3.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

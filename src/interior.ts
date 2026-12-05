@@ -108,6 +108,42 @@ export function isWallBlocked(x: number, y: number, b: MapBuilding, door: DoorIn
   return true;
 }
 
+// --- eye-fix3: substepped movement (anti-tunnelling) ---------------------
+/** Longest single axis-step allowed: well under the 0.5m wall band, so a
+ *  low-FPS frame (dt up to ~0.25s, run step 1.6m+) can never jump a wall.
+ *  At 60 FPS the run step is ~0.11m < 0.2m, so the fast path is a single
+ *  substep and behaviour is identical to the old single-step move. */
+export const MOVE_SUBSTEP_MAX = 0.2;
+
+/** Axis-separated movement with substepping: the (dx, dy) direction is
+ *  applied in slices of at most MOVE_SUBSTEP_MAX metres, each slice
+ *  checked against `isBlocked` — the same slide-along-walls behaviour
+ *  as the old single-step move, but a frame can no longer leap the
+ *  0.5m wall band (eye-fix3: the player could walk through a closed
+ *  wall at ~10 FPS — run step 0.65m > 0.5m band; the probe found
+ *  960/62900 run approaches entered a building with doors closed at
+ *  dt=0.1, and 0 at dt<=0.05). `dx, dy` need not be unit length;
+ *  `step` is the total distance to travel along (dx, dy). The X move
+ *  runs first, then Y — exactly the old order, just sliced, so at
+ *  60 FPS (n=1) the result is bit-identical to the old code.
+ *  Returns [x, y]. */
+export function moveAxisSeparated(
+  x: number, y: number, dx: number, dy: number, step: number,
+  isBlocked: (x: number, y: number) => boolean,
+): [number, number] {
+  const n = Math.max(1, Math.ceil(step / MOVE_SUBSTEP_MAX));
+  const s = step / n;
+  for (let i = 0; i < n; i++) {
+    const nx = x + dx * s;
+    if (!isBlocked(nx, y)) x = nx;
+  }
+  for (let i = 0; i < n; i++) {
+    const ny = y + dy * s;
+    if (!isBlocked(x, ny)) y = ny;
+  }
+  return [x, y];
+}
+
 // --- interiors -------------------------------------------------------------
 export interface Furniture {
   /** stable id within the building (f0, f1, ...): survives dismantling

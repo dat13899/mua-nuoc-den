@@ -21,6 +21,7 @@ import {
   generateInterior,
   isFurnitureBlocked,
   isInteriorWallBlocked,
+  moveAxisSeparated,
   pointInDoorPassage,
   type DoorInfo,
   type Furniture,
@@ -326,6 +327,7 @@ import {
   STATS_PANEL_W,
   STATS_ROW_H,
   UI_FONT,
+  fitPanelRect,
 } from '../ui';
 // Mobile (M0–M4): touch controls — bàn phím + cảm ứng cùng ghi vào một
 // VirtualInput (src/touch.ts); MapScene chỉ đọc VirtualInput nên không có
@@ -2666,11 +2668,15 @@ export class MapScene extends Phaser.Scene {
     // GĐ6: wounded legs / fractures / pain slow the player (Zomboid)
     speed *= speedMult(this.medical);
     const step = speed * dt;
-    // axis-separated movement so the player slides along walls
-    const nx = this.player.x + dx * step;
-    if (!this.isBlocked(nx, this.player.y)) this.player.x = nx;
-    const ny = this.player.y + dy * step;
-    if (!this.isBlocked(this.player.x, ny)) this.player.y = ny;
+    // eye-fix3: substepped axis-separated movement so the player slides
+    // along walls AND cannot jump the 0.5m wall band on a low-FPS frame
+    // (a single 0.65m run step at dt=0.1 used to tunnel through a
+    // closed wall — the player ended up inside the footprint, which
+    // reads as "standing on the roof").
+    const [mx, my] = moveAxisSeparated(this.player.x, this.player.y, dx, dy, step,
+      (x, y) => this.isBlocked(x, y));
+    this.player.x = mx;
+    this.player.y = my;
     // clamp to map bounds
     this.player.x = Phaser.Math.Clamp(this.player.x, this.mapBBox.minX, this.mapBBox.maxX);
     this.player.y = Phaser.Math.Clamp(this.player.y, this.mapBBox.minY, this.mapBBox.maxY);
@@ -3331,10 +3337,12 @@ export class MapScene extends Phaser.Scene {
       // knockback away from the player (blocked by walls/water)
       const kx = dx / (d || 1);
       const ky = dy / (d || 1);
-      const nx = z.x + kx * ws.knockback;
-      if (!this.isBlocked(nx, z.y)) z.x = nx;
-      const ny = z.y + ky * ws.knockback;
-      if (!this.isBlocked(z.x, ny)) z.y = ny;
+      // eye-fix3: substepped — a 0.5m knockback is exactly the wall
+      // band width, so it could push a zombie through a wall.
+      const [zx1, zy1] = moveAxisSeparated(z.x, z.y, kx, ky, ws.knockback,
+        (x, y) => this.isBlocked(x, y));
+      z.x = zx1;
+      z.y = zy1;
       if (z.hp <= 0) {
         z.state = 'dying';
         z.deathT = 0;
@@ -3476,10 +3484,11 @@ export class MapScene extends Phaser.Scene {
       // knockback away from the player (blocked by walls/water)
       const kx = (z.x - this.player.x) / (tgt.dist || 1);
       const ky = (z.y - this.player.y) / (tgt.dist || 1);
-      const nx = z.x + kx * 0.5;
-      if (!this.isBlocked(nx, z.y)) z.x = nx;
-      const ny = z.y + ky * 0.5;
-      if (!this.isBlocked(z.x, ny)) z.y = ny;
+      // eye-fix3: substepped (see the melee knockback above).
+      const [zx2, zy2] = moveAxisSeparated(z.x, z.y, kx, ky, 0.5,
+        (x, y) => this.isBlocked(x, y));
+      z.x = zx2;
+      z.y = zy2;
       if (z.hp <= 0) {
         z.state = 'dying';
         z.deathT = 0;
@@ -4462,10 +4471,12 @@ export class MapScene extends Phaser.Scene {
         z.faceX = mx;
         z.faceY = my;
         const step = speed * dt;
-        const nx = z.x + mx * step;
-        if (!this.isBlocked(nx, z.y)) z.x = nx;
-        const ny = z.y + my * step;
-        if (!this.isBlocked(z.x, ny)) z.y = ny;
+        // eye-fix3: same substepping as the player — a runner at very
+        // low FPS could otherwise jump the wall band too.
+        const [zx, zy] = moveAxisSeparated(z.x, z.y, mx, my, step,
+          (x, y) => this.isBlocked(x, y));
+        z.x = zx;
+        z.y = zy;
         z.x = Phaser.Math.Clamp(z.x, this.mapBBox.minX, this.mapBBox.maxX);
         z.y = Phaser.Math.Clamp(z.y, this.mapBBox.minY, this.mapBBox.maxY);
         // anti-stuck (chase + investigate): measure ACTUAL displacement
@@ -5283,10 +5294,11 @@ export class MapScene extends Phaser.Scene {
     // into 280px columns and clipped.
     const W = INV_PANEL_W;
     const H = 440;
-    const px = Math.round((this.scale.width - W) / 2);
-    const py = Math.round((this.scale.height - H) / 2);
-    this.panelRect = { x: px, y: py, w: W, h: H };
-    const c = this.add.container(px, py).setScrollFactor(0).setDepth(1500);
+    // eye-fix3: scale-to-fit so the panel (and its "Đóng" button) stays
+    // on-screen in portrait; 1 in landscape.
+    const fit = fitPanelRect(this.scale.width, this.scale.height, W, H);
+    this.panelRect = { x: fit.x, y: fit.y, w: fit.w, h: fit.h };
+    const c = this.add.container(fit.x, fit.y).setScrollFactor(0).setDepth(1500).setScale(fit.fit);
     this.panel = c;
     const mkText = (
       x: number,
@@ -5512,10 +5524,10 @@ export class MapScene extends Phaser.Scene {
     const statusH = Math.max(1, statuses.length) * 24;
     const woundH = Math.max(1, wounds.length) * PANEL_ROW_H;
     const H = 204 + statusH + woundH;
-    const px = Math.round((this.scale.width - W) / 2);
-    const py = Math.round((this.scale.height - H) / 2);
-    this.healthPanelRect = { x: px, y: py, w: W, h: H };
-    const c = this.add.container(px, py).setScrollFactor(0).setDepth(1500);
+    // eye-fix3: scale-to-fit (see buildPanel).
+    const fit = fitPanelRect(this.scale.width, this.scale.height, W, H);
+    this.healthPanelRect = { x: fit.x, y: fit.y, w: fit.w, h: fit.h };
+    const c = this.add.container(fit.x, fit.y).setScrollFactor(0).setDepth(1500).setScale(fit.fit);
     this.healthPanel = c;
     const mkText = (
       x: number,
@@ -5656,7 +5668,13 @@ export class MapScene extends Phaser.Scene {
     // UI polish: 780px wide (was 420 — the description column
     // overflowed onto the grass and clipped), 14px text, wrapped
     // descriptions that can never leave the panel, 14px XP bars.
-    const W = SKILLS_PANEL_W;
+    // eye-fix3: portrait — clamp the width to the screen (780px on a
+    // 500px phone put the "Đóng" button off-screen and the touch
+    // buttons over the last rows). When narrow, drop the per-skill
+    // effect column (name / level / XP bar still fit); the touch
+    // overlay is hidden while a panel is open, so the rows are clear.
+    const W = Math.min(SKILLS_PANEL_W, this.scale.width - 16);
+    const narrow = W < SKILLS_PANEL_W;
     const skillIds: SkillId[] = [
       'strength',
       'fitness',
@@ -5737,14 +5755,18 @@ export class MapScene extends Phaser.Scene {
       } else {
         const pct = Math.min(1, st.xp / xpForNext(st.level));
         c.add(this.add.rectangle(barX, y + 8, SKILLS_BAR_W * pct, SKILLS_BAR_H, 0x4a8ac2).setOrigin(0, 0.5));
-        c.add(
-          this.add.text(barX + SKILLS_BAR_W + 10, y, effects[id](st.level), {
-            fontFamily: UI_FONT,
-            fontSize: `${SKILLS_FONT_PX}px`,
-            color: '#cccccc',
-            wordWrap: { width: W - (SKILLS_BAR_W + 10) - 220 - 16 },
-          }),
-        );
+        // eye-fix3: no room for the effect column on a narrow panel —
+        // it would wrap into the next row; the level + XP bar stay.
+        if (!narrow) {
+          c.add(
+            this.add.text(barX + SKILLS_BAR_W + 10, y, effects[id](st.level), {
+              fontFamily: UI_FONT,
+              fontSize: `${SKILLS_FONT_PX}px`,
+              color: '#cccccc',
+              wordWrap: { width: W - (SKILLS_BAR_W + 10) - 220 - 16 },
+            }),
+          );
+        }
       }
     });
     c.add(
@@ -5794,10 +5816,10 @@ export class MapScene extends Phaser.Scene {
     if (this.craftPanel) this.craftPanel.destroy();
     const W = 620;
     const H = 440;
-    const px = Math.round((this.scale.width - W) / 2);
-    const py = Math.round((this.scale.height - H) / 2);
-    this.craftPanelRect = { x: px, y: py, w: W, h: H };
-    const c = this.add.container(px, py).setScrollFactor(0).setDepth(1500);
+    // eye-fix3: scale-to-fit (see buildPanel).
+    const fit = fitPanelRect(this.scale.width, this.scale.height, W, H);
+    this.craftPanelRect = { x: fit.x, y: fit.y, w: fit.w, h: fit.h };
+    const c = this.add.container(fit.x, fit.y).setScrollFactor(0).setDepth(1500).setScale(fit.fit);
     this.craftPanel = c;
     const mkText = (
       x: number,
@@ -6630,10 +6652,10 @@ export class MapScene extends Phaser.Scene {
     if (this.cookPanel) this.cookPanel.destroy();
     const W = 620;
     const H = 440;
-    const px = Math.round((this.scale.width - W) / 2);
-    const py = Math.round((this.scale.height - H) / 2);
-    this.cookPanelRect = { x: px, y: py, w: W, h: H };
-    const c = this.add.container(px, py).setScrollFactor(0).setDepth(1500);
+    // eye-fix3: scale-to-fit (see buildPanel).
+    const fit = fitPanelRect(this.scale.width, this.scale.height, W, H);
+    this.cookPanelRect = { x: fit.x, y: fit.y, w: fit.w, h: fit.h };
+    const c = this.add.container(fit.x, fit.y).setScrollFactor(0).setDepth(1500).setScale(fit.fit);
     this.cookPanel = c;
     const mkText = (
       x: number,
@@ -6829,10 +6851,10 @@ export class MapScene extends Phaser.Scene {
     this.plotActions = this.plotActionsFor(p);
     const W = 520;
     const H = 340;
-    const px = Math.round((this.scale.width - W) / 2);
-    const py = Math.round((this.scale.height - H) / 2);
-    this.plotPanelRect = { x: px, y: py, w: W, h: H };
-    const c = this.add.container(px, py).setScrollFactor(0).setDepth(1500);
+    // eye-fix3: scale-to-fit (see buildPanel).
+    const fit = fitPanelRect(this.scale.width, this.scale.height, W, H);
+    this.plotPanelRect = { x: fit.x, y: fit.y, w: fit.w, h: fit.h };
+    const c = this.add.container(fit.x, fit.y).setScrollFactor(0).setDepth(1500).setScale(fit.fit);
     this.plotPanel = c;
     const mkText = (
       x: number,

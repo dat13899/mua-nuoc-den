@@ -63,6 +63,22 @@ export function shouldShowTouchControls(s: TouchSettings, hasTouch: boolean): bo
   return hasTouch;
 }
 
+/**
+ * Whether the touch overlay is shown for this game context (pure, so the
+ * eye-fix3 check can assert it). The overlay hides when a panel is open —
+ * the panel is the top layer (depth 1500/200) and the touch buttons would
+ * otherwise sit on top of it (portrait: the panel row covered the last
+ * two skill rows). Every panel has its own "Đóng" button, so hiding the
+ * overlay never traps the player; it also releases held keys (setVisible)
+ * and the scene routes taps to the panel instead of the overlay.
+ */
+export function overlayVisible(
+  settings: TouchSettings, hasTouch: boolean, ctx: TouchContext,
+): boolean {
+  return shouldShowTouchControls(settings, hasTouch)
+    && !ctx.paused && !ctx.gameOver && !ctx.sleeping && !ctx.panelOpen;
+}
+
 // ---------------------------------------------------------------------------
 // VirtualInput — trạng thái input chung (bàn phím + cảm ứng cùng ghi vào)
 // ---------------------------------------------------------------------------
@@ -1151,10 +1167,9 @@ export class TouchOverlay {
     const ctx = this.p.getContext();
     this.lastCtx = ctx;
     // Quyết định hiện/ẩn dùng ĐÚNG 1 công thức với touchControlsOn của
-    // MapScene (shouldShowTouchControls + khả năng cảm ứng thật) — 2 nơi
-    // không được tự tính khác nhau nữa (lỗi cũ: overlay hard-code true).
-    const show = shouldShowTouchControls(this.p.settings(), this.p.hasTouch())
-      && !ctx.paused && !ctx.gameOver && !ctx.sleeping;
+    // MapScene (overlayVisible — xem src/touch.ts) — 2 nơi không được tự
+    // tính khác nhau nữa (lỗi cũ: overlay hard-code true).
+    const show = overlayVisible(this.p.settings(), this.p.hasTouch(), ctx);
     if (show !== this.visible) this.setVisible(show);
     if (!show) return;
 
