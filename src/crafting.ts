@@ -52,6 +52,8 @@ export interface Recipe {
   /** crafted item (absent for build recipes — the result is a placed object) */
   result?: { id: string; count: number };
   buildKind?: BuildKind;
+  /** GĐ5: cooking recipes need a stove nearby */
+  needsStove?: boolean;
 }
 
 export const RECIPES: Recipe[] = [
@@ -187,13 +189,14 @@ export function consumeIngredients(recipe: Recipe, inv: Inventory): void {
 
 /**
  * Add the recipe's result items to the inventory. Returns the items that
- * did NOT fit (the caller drops them on the ground).
+ * did NOT fit (the caller drops them on the ground). `bornMin` stamps
+ * the results with their creation time (GĐ5 freshness).
  */
-export function grantResult(recipe: Recipe, inv: Inventory): ItemInstance[] {
+export function grantResult(recipe: Recipe, inv: Inventory, bornMin?: number): ItemInstance[] {
   const leftovers: ItemInstance[] = [];
   if (!recipe.result) return leftovers;
   for (let i = 0; i < recipe.result.count; i++) {
-    const inst = makeItem(recipe.result.id);
+    const inst = makeItem(recipe.result.id, bornMin);
     if (!inv.add(inst)) leftovers.push(inst);
   }
   return leftovers;
@@ -212,6 +215,7 @@ export const FURNITURE_NAME: Record<Furniture['kind'], string> = {
   shelf: 'Kệ',
   counter: 'Quầy',
   desk: 'Bàn làm việc',
+  stove: 'Bếp', // GĐ5: cooking station
 };
 
 /** Planks a piece of furniture breaks down into (null = cannot dismantle). */
@@ -224,6 +228,7 @@ export const DISMANTLE_PLANKS: Record<Furniture['kind'], number | null> = {
   shelf: 2,
   counter: 2,
   desk: 2,
+  stove: null, // GĐ5: fixed appliance, like the fridge
 };
 
 /** Dismantle yield: planks (fixed per kind) + 1 nail half the time. */

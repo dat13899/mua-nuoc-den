@@ -53,6 +53,36 @@ import {
   type BuildKind,
   type Recipe,
 } from '../crafting';
+// GĐ5: cooking / freshness / farming / fishing / foraging
+import {
+  COOK_RECIPES,
+  CROP_IDS,
+  CROPS,
+  CROP_FOOD,
+  FARM,
+  FISHING,
+  FORAGE,
+  canDigAt,
+  cookRecipeById,
+  digWormsRoll,
+  eatValues,
+  forageRoll,
+  freshPlot,
+  freshnessOf,
+  freshnessState,
+  growthStage,
+  growthMult,
+  harvestYield,
+  isGoodFishingHour,
+  isMature,
+  plotKey,
+  plotLabel,
+  rollCatch,
+  tickPlot,
+  type CropId,
+  type Plot,
+  type PlotWorld,
+} from '../food';
 import {
   distToSegment,
   mulberry32,
@@ -216,7 +246,19 @@ interface GroundItem {
   item: ItemInstance;
 }
 
-type InteractKind = 'door' | 'container' | 'ground' | 'bed' | 'crate';
+type InteractKind =
+  | 'door'
+  | 'container'
+  | 'ground'
+  | 'bed'
+  | 'crate'
+  // GĐ5: stove (cook), plot (farm panel), fish / fill (lake shore),
+  // forage (grass)
+  | 'stove'
+  | 'plot'
+  | 'fish'
+  | 'fill'
+  | 'forage';
 
 interface Interactable {
   kind: InteractKind;
@@ -230,6 +272,8 @@ interface Interactable {
   ground?: GroundItem;
   // built crate (index into this.built, GĐ4)
   crate?: number;
+  // GĐ5: farm plot key ("x,y")
+  plot?: string;
 }
 
 interface OpenContainer {
@@ -239,12 +283,14 @@ interface OpenContainer {
 
 // GĐ4: a timed action (craft / dismantle / barricade / build) — the game
 // does NOT pause while it runs; moving or being hit cancels it.
+// GĐ5 adds cook / fish / forage / dig (plot) / worms.
 interface TimedAction {
-  kind: 'craft' | 'dismantle' | 'barricade' | 'unbarricade' | 'build';
+  kind: 'craft' | 'dismantle' | 'barricade' | 'unbarricade' | 'build' | 'cook' | 'fish' | 'forage' | 'dig' | 'worms';
   label: string;
   total: number; // s
   left: number; // s
   recipeId?: string;
+  cookId?: string; // GĐ5: cooking recipe id
   bIdx?: number;
   furnId?: string;
   buildKind?: BuildKind;
@@ -344,6 +390,18 @@ export class MapScene extends Phaser.Scene {
   private sleepText!: Phaser.GameObjects.Text;
   private nearestDismantle: { bIdx: number; furnId: string; label: string; dist: number } | null = null;
   private nearestBarricade: { bIdx: number; planks: number; dist: number } | null = null;
+  // --- GĐ5: cooking / farming / fishing / foraging ---
+  private plots = new Map<string, Plot>();
+  private cookOpen = false;
+  private cookSel = 0;
+  private cookPanel: Phaser.GameObjects.Container | null = null;
+  private cookPanelRect = { x: 0, y: 0, w: 0, h: 0 };
+  private cookStove = -1; // building whose stove the cook panel belongs to
+  private plotOpen: string | null = null; // plot key ("x,y")
+  private plotSel = 0;
+  private plotPanel: Phaser.GameObjects.Container | null = null;
+  private plotPanelRect = { x: 0, y: 0, w: 0, h: 0 };
+  private plotActions: { label: string; act: string; arg?: string }[] = [];
   // drag-to-pan: camera target in iso screen coords; freeCam = camera panned
   // away from the player (stays until the player moves with WASD/arrows)
   private camTarget = { x: 0, y: 0 };
@@ -435,6 +493,16 @@ export class MapScene extends Phaser.Scene {
     this.sleepOverlay = null;
     this.nearestDismantle = null;
     this.nearestBarricade = null;
+    // GĐ5: fresh cooking / farming state
+    this.plots = new Map();
+    this.cookOpen = false;
+    this.cookSel = 0;
+    this.cookPanel = null;
+    this.cookStove = -1;
+    this.plotOpen = null;
+    this.plotSel = 0;
+    this.plotPanel = null;
+    this.plotActions = [];
     // area density + horde-centre candidates are pure functions of the
     // map: compute once per run (cheap, ~5k ops) for spawn weighting,
     // horde placement and migration targets
@@ -463,7 +531,7 @@ export class MapScene extends Phaser.Scene {
         this.wakeUp('Đã dậy');
         return;
       }
-      if ((this.invOpen || this.craftOpen) && this.pointerOnPanel(pointer.x, pointer.y)) return;
+      if (this.anyPanelOpen() && this.pointerOnPanel(pointer.x, pointer.y)) return;
       if (!pointer.leftButtonDown() && !pointer.wasTouch) return;
       this.dragging = true;
       this.freeCam = true;
@@ -486,7 +554,8 @@ export class MapScene extends Phaser.Scene {
     const endDrag = (pointer: Phaser.Input.Pointer): void => {
       // quick tap without dragging = attack (mouse left-click or touch tap)
       // GĐ2: taps on the inventory panel never attack
-      if ((this.invOpen || this.craftOpen) && this.pointerOnPanel(pointer.x, pointer.y)) {
+      // GĐ5: same for the cooking / plot panels
+      if (this.anyPanelOpen() && this.pointerOnPanel(pointer.x, pointer.y)) {
         this.pointerDownButton = false;
         this.dragging = false;
         return;
@@ -504,7 +573,7 @@ export class MapScene extends Phaser.Scene {
     const kb = this.input.keyboard;
     if (kb) {
       this.keys = kb.addKeys(
-        'W,A,S,D,UP,DOWN,LEFT,RIGHT,ZERO,SHIFT,J,ONE,TWO,E,I,TAB,ESC,U,Q,X,ENTER,C,B,N,F',
+        'W,A,S,D,UP,DOWN,LEFT,RIGHT,ZERO,SHIFT,J,ONE,TWO,E,I,TAB,ESC,U,Q,X,ENTER,C,B,N,F,G,V',
       ) as Record<string, Phaser.Input.Keyboard.Key>;
     }
     this.input.on('wheel', (_p: Phaser.Input.Pointer, _o: unknown[], _dx: number, dy: number) => {
@@ -621,6 +690,9 @@ export class MapScene extends Phaser.Scene {
       if (this.invOpen) this.buildPanel();
       // GĐ4: re-centre the crafting panel / sleep overlay on resize
       if (this.craftOpen) this.buildCraftPanel();
+      // GĐ5: re-centre the cooking / plot panels on resize
+      if (this.cookOpen) this.buildCookPanel();
+      if (this.plotOpen) this.buildPlotPanel();
       if (this.sleeping) this.showSleepOverlay();
     };
     this.scale.on('resize', onResize);
@@ -876,6 +948,8 @@ export class MapScene extends Phaser.Scene {
         } else {
           this.tickClock(dt);
           this.tickStats(dt);
+          // GĐ5: crops keep growing while asleep (time passes)
+          this.tickPlots(dt);
           this.updateZombies(dt);
           this.updateSleepWake();
         }
@@ -884,6 +958,7 @@ export class MapScene extends Phaser.Scene {
         this.handleUseKeys();
         this.tickClock(dt);
         this.tickStats(dt);
+        this.tickPlots(dt);
         this.tickTimed(dt);
         this.updateZombies(dt);
         this.updatePickups();
@@ -903,6 +978,16 @@ export class MapScene extends Phaser.Scene {
           const c = this.built[this.openCrate];
           if (!c || Math.hypot(c.x - this.player.x, c.y - this.player.y) > 3.5) {
             this.closeInventory();
+          }
+        }
+        // GĐ5: walking away from the stove / plot closes its panel
+        if (this.cookOpen && this.cookStove >= 0 && !this.cookStoveNear(this.cookStove, 3.5)) {
+          this.closeCook();
+        }
+        if (this.plotOpen) {
+          const p = this.plots.get(this.plotOpen);
+          if (!p || Math.hypot(p.x - this.player.x, p.y - this.player.y) > 3.5) {
+            this.closePlot();
           }
         }
         if (this.attackCd > 0) this.attackCd -= dt;
@@ -1006,6 +1091,8 @@ export class MapScene extends Phaser.Scene {
     if (Phaser.Input.Keyboard.JustDown(this.keys.E)) {
       if (this.invOpen) this.closeInventory();
       else if (this.craftOpen) this.closeCraft();
+      else if (this.cookOpen) this.closeCook();
+      else if (this.plotOpen) this.closePlot();
       else this.interact();
     }
     if (
@@ -1015,6 +1102,8 @@ export class MapScene extends Phaser.Scene {
       if (this.invOpen) this.closeInventory();
       else {
         if (this.craftOpen) this.closeCraft();
+        if (this.cookOpen) this.closeCook();
+        if (this.plotOpen) this.closePlot();
         this.openInventory();
       }
     }
@@ -1022,12 +1111,18 @@ export class MapScene extends Phaser.Scene {
       if (this.craftOpen) this.closeCraft();
       else {
         if (this.invOpen) this.closeInventory();
+        if (this.cookOpen) this.closeCook();
+        if (this.plotOpen) this.closePlot();
         this.openCraft();
       }
     }
     if (Phaser.Input.Keyboard.JustDown(this.keys.B)) this.tryBarricade();
     if (Phaser.Input.Keyboard.JustDown(this.keys.N)) this.tryUnbarricade();
     if (Phaser.Input.Keyboard.JustDown(this.keys.F)) this.tryDismantle();
+    // GĐ5: G = dig a farm plot (needs a hoe, on grass); V = dig for worms
+    // (needs a trowel, on grass)
+    if (Phaser.Input.Keyboard.JustDown(this.keys.G)) this.tryDigPlot();
+    if (Phaser.Input.Keyboard.JustDown(this.keys.V)) this.tryDigWorms();
     // GĐ4: placement mode — Enter places the ghost tile, Esc cancels
     if (this.placing) {
       if (Phaser.Input.Keyboard.JustDown(this.keys.ENTER)) this.tryPlaceBuild();
@@ -1038,6 +1133,8 @@ export class MapScene extends Phaser.Scene {
     }
     if (Phaser.Input.Keyboard.JustDown(this.keys.ESC) && this.invOpen) this.closeInventory();
     if (Phaser.Input.Keyboard.JustDown(this.keys.ESC) && this.craftOpen) this.closeCraft();
+    if (Phaser.Input.Keyboard.JustDown(this.keys.ESC) && this.cookOpen) this.closeCook();
+    if (Phaser.Input.Keyboard.JustDown(this.keys.ESC) && this.plotOpen) this.closePlot();
     if (this.invOpen) {
       if (Phaser.Input.Keyboard.JustDown(this.keys.U)) this.useSelected();
       if (Phaser.Input.Keyboard.JustDown(this.keys.Q)) this.equipSelected();
@@ -1047,11 +1144,27 @@ export class MapScene extends Phaser.Scene {
     if (this.craftOpen) {
       if (Phaser.Input.Keyboard.JustDown(this.keys.ENTER)) this.craftSelected();
     }
+    if (this.cookOpen) {
+      if (Phaser.Input.Keyboard.JustDown(this.keys.ENTER)) this.cookSelected();
+    }
+    if (this.plotOpen) {
+      if (Phaser.Input.Keyboard.JustDown(this.keys.ENTER)) this.plotSelected();
+    }
   }
 
-  /** Eat the first food / drink the first water in the inventory. */
+  /** Eat the first food / drink the first water in the inventory.
+   * GĐ5: quick-eat skips rotten food when a fresh one exists (Zomboid
+   * warns you before eating rotten food — the panel lets you choose). */
   private quickUse(kind: 'food' | 'drink'): void {
-    const inst = this.inventory.firstOf(kind);
+    let inst: ItemInstance | null = null;
+    for (const it of this.inventory.items) {
+      if (itemDef(it).kind !== kind) continue;
+      if (!inst) inst = it;
+      if (kind === 'food' && freshnessOf(itemDef(it), it.bornMin, this.clockMin) > 0) {
+        inst = it;
+        break;
+      }
+    }
     if (!inst) {
       this.showNotice(kind === 'food' ? 'Không có đồ ăn trong túi' : 'Không có nước trong túi');
       return;
@@ -1059,14 +1172,23 @@ export class MapScene extends Phaser.Scene {
     this.useItem(inst);
   }
 
-  /** Apply an item's effect and remove it from the inventory. */
+  /** Apply an item's effect and remove it from the inventory.
+   * GĐ5: food goes through eatValues — freshness scales the hunger,
+   * rotten food poisons, mushrooms can be poisonous. */
   private useItem(inst: ItemInstance): void {
     const def = itemDef(inst);
     if (def.kind === 'food' || def.kind === 'drink') {
-      if (def.hunger) this.hunger = Math.min(SURVIVAL.maxHunger, this.hunger + def.hunger);
-      if (def.thirst) this.thirst = Math.min(SURVIVAL.maxThirst, this.thirst + def.thirst);
+      const ev = eatValues(def, inst, this.clockMin, Math.random);
+      if (ev.hunger) this.hunger = Math.min(SURVIVAL.maxHunger, this.hunger + ev.hunger);
+      if (ev.thirst) this.thirst = Math.min(SURVIVAL.maxThirst, this.thirst + ev.thirst);
+      if (ev.hpDelta < 0) this.damagePlayer(-ev.hpDelta, true);
+      else if (ev.hpDelta > 0) this.health = Math.min(SURVIVAL.maxHealth, this.health + ev.hpDelta);
       this.inventory.removeItem(inst);
-      this.showNotice(`Đã ăn: ${def.name}`);
+      this.showNotice(
+        ev.poisoned
+          ? `Ăn phải đồ hỏng/nấm độc! (${ev.hpDelta} máu)`
+          : `Đã ăn: ${def.name}${ev.hunger > 0 && ev.hunger < (def.hunger ?? 0) ? ' (hơi ôi, ít no hơn)' : ''}`,
+      );
     } else if (def.kind === 'medical') {
       if (def.heal) this.health = Math.min(SURVIVAL.maxHealth, this.health + def.heal);
       this.inventory.removeItem(inst);
@@ -1727,7 +1849,7 @@ export class MapScene extends Phaser.Scene {
       if (p.taken) continue;
       const d = Math.hypot(p.x - this.player.x, p.y - this.player.y);
       if (d < SURVIVAL.pickupRadius) {
-        const inst = makeItem(p.defId);
+        const inst = makeItem(p.defId, this.clockMin);
         if (this.inventory.add(inst)) {
           p.taken = true;
         } else if (this.noticeT <= 0) {
@@ -1807,6 +1929,16 @@ export class MapScene extends Phaser.Scene {
             furn: f.id,
           });
         }
+        // GĐ5: stoves are for cooking (E opens the cook panel)
+        if (f.kind === 'stove' && d < 2) {
+          consider({
+            kind: 'stove',
+            label: 'Nấu ăn (bếp)',
+            dist: d,
+            building: this.currentBuilding,
+            furn: f.id,
+          });
+        }
         // GĐ4: dismantling (F) — nearest dismantlable piece in reach
         if (d < 2 && DISMANTLE_PLANKS[f.kind] !== null) {
           if (!this.nearestDismantle || d < this.nearestDismantle.dist) {
@@ -1828,6 +1960,13 @@ export class MapScene extends Phaser.Scene {
         consider({ kind: 'crate', label: 'Mở thùng gỗ', dist: d, crate: bi });
       }
     });
+    // GĐ5: farm plots (within 2m) open with E
+    for (const [key, p] of this.plots) {
+      const d = Math.hypot(p.x - px, p.y - py);
+      if (d < 2) {
+        consider({ kind: 'plot', label: plotLabel(p), dist: d, plot: key });
+      }
+    }
     // GĐ4: barricade prompt (B/N) — nearest door within 2.2m
     for (let gx = cx - 1; gx <= cx + 1; gx++) {
       for (let gy = cy - 1; gy <= cy + 1; gy++) {
@@ -1849,6 +1988,27 @@ export class MapScene extends Phaser.Scene {
         consider({ kind: 'ground', label: `Nhặt ${itemDef(g.item).name}`, dist: d, ground: g });
       }
     }
+    // GĐ5: lake shore (within 2.5m of the water edge) — refill the
+    // watering can if it needs water, otherwise fish (needs a rod).
+    // Foraging is the fallback E-action on grass, only when nothing
+    // else is in reach (so E never steals a door/container press).
+    const wd = this.waterDist(px, py);
+    if (wd > 0 && wd < 2.5) {
+      const can = this.nearestCan();
+      if (can && (can.water ?? 0) < (itemDef(can).waterCap ?? 0)) {
+        consider({ kind: 'fill', label: 'Đổ đầy bình tưới (hồ)', dist: wd });
+      } else if (countOfDef(this.inventory, 'fishing_rod') > 0) {
+        const hour = (this.clockMin % SURVIVAL.minutesPerDay) / 60;
+        consider({
+          kind: 'fish',
+          label: isGoodFishingHour(hour) ? 'Câu cá (giờ cá cắn tốt)' : 'Câu cá',
+          dist: wd,
+        });
+      }
+    }
+    if (!best && this.isGrassSpot(px, py)) {
+      consider({ kind: 'forage', label: 'Hái lượm (cỏ dại)', dist: 1.6 });
+    }
     this.nearestInteract = best;
   }
 
@@ -1862,6 +2022,16 @@ export class MapScene extends Phaser.Scene {
       this.openContainerAt(t.building, t.furn);
     } else if (t.kind === 'bed') {
       this.trySleep();
+    } else if (t.kind === 'stove' && t.building !== undefined) {
+      this.openCook(t.building);
+    } else if (t.kind === 'plot' && t.plot) {
+      this.openPlot(t.plot);
+    } else if (t.kind === 'fish') {
+      this.tryFish();
+    } else if (t.kind === 'fill') {
+      this.fillCan();
+    } else if (t.kind === 'forage') {
+      this.tryForage();
     } else if (t.kind === 'crate' && t.crate !== undefined) {
       this.openCrateAt(t.crate);
     } else if (t.kind === 'ground' && t.ground) {
@@ -1919,7 +2089,9 @@ export class MapScene extends Phaser.Scene {
       const type: ContainerType = f?.container ?? 'desk';
       const n = Number(furnId.slice(1)) || 0;
       const seed = (this.runSeed ^ (bIdx * 7919) ^ (n * 104729)) >>> 0;
-      items = rollLoot(type, mulberry32(seed));
+      // GĐ5: stamp the loot with the current clock — perishables rot
+      // from the moment they are looted, not from the run start.
+      items = rollLoot(type, mulberry32(seed), this.clockMin);
       this.containerLoot.set(key, items);
     }
     return items;
@@ -1991,6 +2163,8 @@ export class MapScene extends Phaser.Scene {
   private closeAllOverlays(): void {
     this.closeInventory();
     this.closeCraft();
+    this.closeCook();
+    this.closePlot();
     this.placing = null;
     this.timed = null;
     this.hideTimedUi();
@@ -1998,11 +2172,15 @@ export class MapScene extends Phaser.Scene {
     this.sleeping = false;
   }
 
+  /** Any overlay panel open (inventory / craft / cook / plot)? */
+  private anyPanelOpen(): boolean {
+    return this.invOpen || this.craftOpen || this.cookOpen || this.plotOpen !== null;
+  }
+
   private pointerOnPanel(x: number, y: number): boolean {
-    const r = this.panelRect;
-    if (r.w > 0 && x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) return true;
-    const c = this.craftPanelRect;
-    return c.w > 0 && x >= c.x && x <= c.x + c.w && y >= c.y && y <= c.y + c.h;
+    const on = (r: { x: number; y: number; w: number; h: number }): boolean =>
+      r.w > 0 && x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
+    return on(this.panelRect) || on(this.craftPanelRect) || on(this.cookPanelRect) || on(this.plotPanelRect);
   }
 
   // --- GĐ2: inventory panel --------------------------------------------------
@@ -2085,6 +2263,12 @@ export class MapScene extends Phaser.Scene {
     if (def.kind === 'weapon') {
       s += isBroken(inst) ? '  (Hỏng)' : `  (${Math.round(inst.condition)}%)`;
     }
+    // GĐ5: freshness state for perishables; water level for the can
+    if (def.shelfLifeMin) {
+      const st = freshnessState(freshnessOf(def, inst.bornMin, this.clockMin));
+      if (st) s += `  (${st})`;
+    }
+    if (def.waterCap) s += `  (Nước ${inst.water ?? 0}/${def.waterCap})`;
     if (this.equippedWeapon === inst) s += '  [Đang dùng]';
     if (this.inventory.wornBackpack === inst) s += '  [Đang đeo]';
     return s;
@@ -2433,9 +2617,16 @@ export class MapScene extends Phaser.Scene {
 
   /** Finish a timed action: re-validate, then apply its effects. */
   private completeTimed(a: TimedAction): void {
-    if (a.kind === 'craft' && a.recipeId) {
-      const r = recipeById(a.recipeId);
+    if ((a.kind === 'craft' || a.kind === 'cook') && (a.recipeId || a.cookId)) {
+      const r = a.kind === 'craft' ? recipeById(a.recipeId!) : cookRecipeById(a.cookId!);
       if (!r) return;
+      // GĐ5: cooking must still be at the stove (the player could not
+      // move, but the stove could have been dismantled — stoves cannot
+      // be dismantled, so this is a belt-and-braces check)
+      if (a.kind === 'cook' && a.bIdx !== undefined && !this.cookStoveNear(a.bIdx, 2.5)) {
+        this.showNotice('Phải đứng gần bếp để nấu');
+        return;
+      }
       // re-validate: the player could not move, but the panel lets them
       // drop items mid-craft — if the ingredients are gone, fail cleanly
       if (!canCraft(r, this.inventory).ok) {
@@ -2443,7 +2634,7 @@ export class MapScene extends Phaser.Scene {
         return;
       }
       consumeIngredients(r, this.inventory);
-      const leftovers = grantResult(r, this.inventory);
+      const leftovers = grantResult(r, this.inventory, this.clockMin);
       for (const it of leftovers) {
         this.groundItems.push({
           x: this.player.x + this.faceDir.x * 0.8,
@@ -2457,6 +2648,31 @@ export class MapScene extends Phaser.Scene {
       );
       if (this.invOpen) this.buildPanel();
       if (this.craftOpen) this.buildCraftPanel();
+      if (this.cookOpen) this.buildCookPanel();
+    } else if (a.kind === 'fish') {
+      // the rod must still be there (the bait was consumed on the cast)
+      if (countOfDef(this.inventory, 'fishing_rod') < 1) {
+        this.showNotice('Cần câu đã mất — câu thất bại');
+        return;
+      }
+      const hour = (this.clockMin % SURVIVAL.minutesPerDay) / 60;
+      const caught = rollCatch(Math.random, hour);
+      if (!caught) {
+        this.showNotice('Không cắn câu...');
+        return;
+      }
+      const inst = makeItem(caught, this.clockMin);
+      if (this.inventory.add(inst)) {
+        this.showNotice(`Câu được: ${ITEM_DEFS[caught].name}!`);
+      } else {
+        this.groundItems.push({
+          x: this.player.x + this.faceDir.x * 0.8,
+          y: this.player.y + this.faceDir.y * 0.8,
+          item: inst,
+        });
+        this.showNotice(`Câu được: ${ITEM_DEFS[caught].name} — túi đầy, cá rơi xuống đất`);
+      }
+      if (this.invOpen) this.buildPanel();
     } else if (a.kind === 'dismantle' && a.bIdx !== undefined && a.furnId) {
       const it = this.getInterior(a.bIdx);
       const idx = it.furniture.findIndex((f) => f.id === a.furnId);
@@ -2552,6 +2768,631 @@ export class MapScene extends Phaser.Scene {
       this.built.push({ x: a.bx, y: a.by, kind: a.buildKind, loot: [] });
       this.showNotice(`Đã xây: ${r.name}`);
       if (this.invOpen) this.buildPanel();
+    } else if (a.kind === 'forage') {
+      const res = forageRoll(Math.random);
+      if (!res) {
+        this.showNotice('Không tìm thấy gì ăn được');
+        return;
+      }
+      let dropped = 0;
+      for (let i = 0; i < res.count; i++) {
+        const inst = makeItem(res.id, this.clockMin);
+        if (!this.inventory.add(inst)) {
+          this.groundItems.push({
+            x: this.player.x + this.faceDir.x * 0.8,
+            y: this.player.y + this.faceDir.y * 0.8,
+            item: inst,
+          });
+          dropped++;
+        }
+      }
+      this.showNotice(
+        `Hái được: ${ITEM_DEFS[res.id].name} x${res.count}${dropped ? ` — ${dropped} món rơi xuống đất (túi đầy)` : ''}`,
+      );
+      if (this.invOpen) this.buildPanel();
+    } else if (a.kind === 'dig' && a.bx !== undefined && a.by !== undefined) {
+      if (countOfDef(this.inventory, 'hoe') < 1) {
+        this.showNotice('Cuốc đã mất — đào thất bại');
+        return;
+      }
+      // re-validate the tile (another plot could have been dug there —
+      // the player cannot move while digging, so this is belt-and-braces)
+      const v = canDigAt(a.bx, a.by, this.plotWorld());
+      if (!v.ok) {
+        this.showNotice(`Không đào được: ${v.reason}`);
+        return;
+      }
+      this.plots.set(plotKey(a.bx, a.by), freshPlot(a.bx, a.by));
+      this.showNotice('Đã đào luống (E: trồng / tưới / thu hoạch)');
+    } else if (a.kind === 'worms') {
+      if (countOfDef(this.inventory, 'trowel') < 1) {
+        this.showNotice('Xẻng tay đã mất — đào thất bại');
+        return;
+      }
+      const n = digWormsRoll(Math.random);
+      if (n <= 0) {
+        this.showNotice('Không đào được giun');
+        return;
+      }
+      let dropped = 0;
+      for (let i = 0; i < n; i++) {
+        const inst = makeItem('worm', this.clockMin);
+        if (!this.inventory.add(inst)) {
+          this.groundItems.push({ x: this.player.x, y: this.player.y, item: inst });
+          dropped++;
+        }
+      }
+      this.showNotice(`Đào được ${n} giun${dropped ? ` — ${dropped} con rơi xuống đất (túi đầy)` : ''}`);
+      if (this.invOpen) this.buildPanel();
+    }
+  }
+
+  // --- GĐ5: cooking / farming / fishing / foraging -------------------------
+  /** Advance all farm plots by dt real seconds (game-minutes). */
+  private tickPlots(dt: number): void {
+    if (this.plots.size === 0) return;
+    const gmin = dt * SURVIVAL.minPerRealSec * (this.sleeping ? SLEEP.timeMult : 1);
+    for (const p of this.plots.values()) tickPlot(p, gmin);
+  }
+
+  /** Metres to the nearest lake edge (0 = standing in the water). */
+  private waterDist(x: number, y: number): number {
+    let best = Infinity;
+    for (const w of this.map.water) {
+      if (pointInPoly(x, y, w.poly)) return 0;
+      for (let i = 0; i < w.poly.length; i++) {
+        const [x1, y1] = w.poly[i];
+        const [x2, y2] = w.poly[(i + 1) % w.poly.length];
+        best = Math.min(best, distToSegment(x, y, x1, y1, x2, y2));
+      }
+    }
+    return best;
+  }
+
+  /** Metres from the road SURFACE edge (negative = on the road). */
+  private roadEdgeDist(x: number, y: number): number {
+    const cx = Math.floor(x / CELL);
+    const cy = Math.floor(y / CELL);
+    let best = Infinity;
+    for (let gx = cx - 1; gx <= cx + 1; gx++) {
+      for (let gy = cy - 1; gy <= cy + 1; gy++) {
+        const list = this.roadGrid.get(this.gridKey(gx, gy));
+        if (!list) continue;
+        for (const s of list) {
+          const r = this.map.roads[s.road];
+          const [x1, y1] = r.pts[s.seg];
+          const [x2, y2] = r.pts[s.seg + 1];
+          best = Math.min(best, distToSegment(x, y, x1, y1, x2, y2) - r.w / 2);
+        }
+      }
+    }
+    return best;
+  }
+
+  /** Grass you can forage / dig on: not water, not a building, not a
+   * road, not a built tile, not an existing plot. */
+  private isGrassSpot(x: number, y: number): boolean {
+    if (this.waterDist(x, y) <= 0) return false;
+    if (this.insideBuilding(x, y) >= 0) return false;
+    if (this.roadEdgeDist(x, y) < 0.5) return false;
+    if (this.built.some((b) => Math.hypot(b.x - x, b.y - y) < 0.9)) return false;
+    for (const p of this.plots.values()) {
+      if (Math.hypot(p.x - x, p.y - y) < 0.9) return false;
+    }
+    return true;
+  }
+
+  /** The world view canDigAt needs (shared by tryDigPlot + completeTimed). */
+  private plotWorld(): PlotWorld {
+    return {
+      isWater: (wx, wy) => this.map.water.some((w) => pointInPoly(wx, wy, w.poly)),
+      isInsideBuilding: (wx, wy) => this.insideBuilding(wx, wy) >= 0,
+      roadEdgeDist: (wx, wy) => this.roadEdgeDist(wx, wy),
+      builtNear: (wx, wy, r) => this.built.some((b) => Math.hypot(b.x - wx, b.y - wy) < r),
+      plotNear: (wx, wy, r) =>
+        [...this.plots.values()].some((p) => Math.hypot(p.x - wx, p.y - wy) < r),
+      inBounds: (wx, wy) =>
+        wx >= this.mapBBox.minX && wx <= this.mapBBox.maxX && wy >= this.mapBBox.minY && wy <= this.mapBBox.maxY,
+    };
+  }
+
+  /** First watering can with water left, else the first can, else null. */
+  private nearestCan(): ItemInstance | null {
+    let any: ItemInstance | null = null;
+    for (const it of this.inventory.items) {
+      if (!itemDef(it).waterCap) continue;
+      if ((it.water ?? 0) > 0) return it;
+      if (!any) any = it;
+    }
+    return any;
+  }
+
+  /** Refill the watering can at a lake shore (instant, E action). */
+  private fillCan(): void {
+    const can = this.nearestCan();
+    if (!can) {
+      this.showNotice('Không có bình tưới trong túi');
+      return;
+    }
+    const cap = itemDef(can).waterCap ?? 0;
+    if ((can.water ?? 0) >= cap) {
+      this.showNotice('Bình tưới đã đầy');
+      return;
+    }
+    can.water = cap;
+    this.showNotice(`Đã đổ đầy bình tưới (${cap}/${cap})`);
+    if (this.invOpen) this.buildPanel();
+  }
+
+  /** Start fishing: rod + worms required, bait is consumed on the cast
+   * (Zomboid — the worm on the hook is gone even if you cancel). */
+  private tryFish(): void {
+    if (this.timed) {
+      this.showNotice('Đang làm việc khác — đợi xong đã');
+      return;
+    }
+    if (countOfDef(this.inventory, 'fishing_rod') < 1) {
+      this.showNotice('Cần có cần câu để câu cá');
+      return;
+    }
+    if (countOfDef(this.inventory, 'worm') < 1) {
+      this.showNotice('Cần giun làm mồi (đào bằng xẻng tay [V] trên cỏ)');
+      return;
+    }
+    removeDefs(this.inventory, 'worm', 1);
+    this.startTimed({
+      kind: 'fish',
+      label: 'Câu cá...',
+      total: FISHING.castTimeSec,
+      left: FISHING.castTimeSec,
+    });
+  }
+
+  /** Start foraging on a grass spot (8s, Zomboid: forage takes time). */
+  private tryForage(): void {
+    if (this.timed) {
+      this.showNotice('Đang làm việc khác — đợi xong đã');
+      return;
+    }
+    this.startTimed({
+      kind: 'forage',
+      label: 'Hái lượm...',
+      total: FORAGE.timeSec,
+      left: FORAGE.timeSec,
+    });
+  }
+
+  /** Dig a 1x1m farm plot on the ghost tile in front of the player. */
+  private tryDigPlot(): void {
+    if (this.timed) {
+      this.showNotice('Đang làm việc khác — đợi xong đã');
+      return;
+    }
+    if (!hasTool(this.inventory, 'hoe')) {
+      this.showNotice('Cần cuốc để đào luống');
+      return;
+    }
+    const t = this.ghostTile();
+    const v = canDigAt(t.x, t.y, this.plotWorld());
+    if (!v.ok) {
+      this.showNotice(`Không đào được: ${v.reason}`);
+      return;
+    }
+    this.startTimed({
+      kind: 'dig',
+      label: 'Đào luống...',
+      total: FARM.digTimeSec,
+      left: FARM.digTimeSec,
+      bx: t.x,
+      by: t.y,
+    });
+  }
+
+  /** Dig for worms with a trowel (bait for fishing). */
+  private tryDigWorms(): void {
+    if (this.timed) {
+      this.showNotice('Đang làm việc khác — đợi xong đã');
+      return;
+    }
+    if (!hasTool(this.inventory, 'trowel')) {
+      this.showNotice('Cần xẻng tay để đào giun');
+      return;
+    }
+    if (!this.isGrassSpot(this.player.x, this.player.y)) {
+      this.showNotice('Phải đứng trên cỏ (xa đường, xa nhà) để đào giun');
+      return;
+    }
+    this.startTimed({
+      kind: 'worms',
+      label: 'Đào giun...',
+      total: FORAGE.digWormsTimeSec,
+      left: FORAGE.digWormsTimeSec,
+    });
+  }
+
+  // -- cooking panel (E at a stove) -----------------------------------------
+  private openCook(bIdx: number): void {
+    this.closeInventory();
+    this.closeCraft();
+    this.closePlot();
+    this.cookOpen = true;
+    this.cookStove = bIdx;
+    this.cookSel = 0;
+    this.buildCookPanel();
+  }
+
+  private closeCook(): void {
+    this.cookOpen = false;
+    this.cookStove = -1;
+    if (this.cookPanel) {
+      this.cookPanel.destroy();
+      this.cookPanel = null;
+    }
+    this.cookPanelRect = { x: 0, y: 0, w: 0, h: 0 };
+  }
+
+  /** Is the player still near a stove in this building? */
+  private cookStoveNear(bIdx: number, maxDist: number): boolean {
+    const it = this.interiors.get(bIdx);
+    if (!it) return false;
+    for (const f of it.furniture) {
+      if (f.kind !== 'stove') continue;
+      if (Math.hypot(f.x - this.player.x, f.y - this.player.y) < maxDist) return true;
+    }
+    return false;
+  }
+
+  private buildCookPanel(): void {
+    if (this.cookPanel) this.cookPanel.destroy();
+    const W = 620;
+    const H = 440;
+    const px = Math.round((this.scale.width - W) / 2);
+    const py = Math.round((this.scale.height - H) / 2);
+    this.cookPanelRect = { x: px, y: py, w: W, h: H };
+    const c = this.add.container(px, py).setScrollFactor(0).setDepth(1500);
+    this.cookPanel = c;
+    const mkText = (
+      x: number,
+      y: number,
+      text: string,
+      style: { fontSize?: string; color?: string; backgroundColor?: string },
+    ): Phaser.GameObjects.Text =>
+      this.add
+        .text(x, y, text, {
+          fontFamily: 'monospace',
+          fontSize: style.fontSize ?? '14px',
+          color: style.color ?? '#ffffff',
+          backgroundColor: style.backgroundColor,
+          padding: { x: 6, y: 3 },
+        })
+        .setScrollFactor(0);
+    c.add(this.add.rectangle(0, 0, W, H, 0x141414, 0.96).setOrigin(0, 0));
+    c.add(this.add.rectangle(0, 0, W, H).setOrigin(0, 0).setStrokeStyle(2, 0x8a8a8a));
+    c.add(mkText(16, 12, 'Nấu ăn (bếp)  [E]', { fontSize: '16px', color: '#ffd75e' }));
+    const closeBtn = mkText(W - 110, 12, 'Đóng [E]', { fontSize: '14px', backgroundColor: '#8a3a26' });
+    closeBtn.setInteractive({ useHandCursor: true });
+    closeBtn.on('pointerdown', () => this.closeCook());
+    c.add(closeBtn);
+    const ROW_H = 30;
+    let y = 48;
+    c.add(mkText(16, y, 'Công thức', { fontSize: '14px', color: '#9ac8e0' }));
+    y += 24;
+    for (let idx = 0; idx < COOK_RECIPES.length; idx++) {
+      const r = COOK_RECIPES[idx];
+      const chk = canCraft(r, this.inventory);
+      if (idx === this.cookSel) {
+        c.add(this.add.rectangle(12, y - 2, W - 24, ROW_H, 0x3a5a7a, 0.9).setOrigin(0, 0));
+      }
+      const t = mkText(16, y + 4, r.name, { fontSize: '14px', color: chk.ok ? '#ffffff' : '#888888' });
+      t.setInteractive({ useHandCursor: true });
+      t.on('pointerdown', () => {
+        this.cookSel = idx;
+        this.buildCookPanel();
+      });
+      c.add(t);
+      c.add(
+        mkText(190, y + 4, this.recipeLine(r), {
+          fontSize: '13px',
+          color: chk.ok ? '#c8e0a8' : '#c08a8a',
+        }),
+      );
+      const out = r.result ? ITEM_DEFS[r.result.id].name : '';
+      c.add(mkText(430, y + 4, `→ ${out}`, { fontSize: '13px', color: '#c8e0a8' }));
+      c.add(mkText(560, y + 4, `${r.timeSec}s`, { fontSize: '13px', color: '#aaaaaa' }));
+      y += ROW_H;
+    }
+    const sel = COOK_RECIPES[this.cookSel];
+    const chk = sel ? canCraft(sel, this.inventory) : { ok: false, missing: [] as string[] };
+    const btnY = H - 64;
+    if (sel) {
+      const btn = mkText(16, btnY, 'Nấu [Enter]', {
+        fontSize: '14px',
+        backgroundColor: chk.ok ? '#4a6a8a' : '#555555',
+      });
+      btn.setInteractive({ useHandCursor: true });
+      btn.on('pointerdown', () => this.cookSelected());
+      c.add(btn);
+      if (!chk.ok) {
+        c.add(mkText(150, btnY, `Thiếu: ${chk.missing.join(', ')}`, { fontSize: '13px', color: '#e08a8a' }));
+      }
+    }
+    c.add(
+      mkText(16, H - 26, 'Chuột: chọn món  |  Enter: nấu  |  Esc: đóng  |  Đồ nấu chín no hơn đồ sống', {
+        fontSize: '12px',
+        color: '#aaaaaa',
+      }),
+    );
+  }
+
+  /** Enter (or the button) on the selected cooking recipe. */
+  private cookSelected(): void {
+    const r = COOK_RECIPES[this.cookSel];
+    if (!r) return;
+    const chk = canCraft(r, this.inventory);
+    if (!chk.ok) {
+      this.showNotice(`Thiếu: ${chk.missing.join(', ')}`);
+      return;
+    }
+    if (this.timed) {
+      this.showNotice('Đang làm việc khác — đợi xong đã');
+      return;
+    }
+    if (this.cookStove < 0 || !this.cookStoveNear(this.cookStove, 2.5)) {
+      this.showNotice('Phải đứng gần bếp để nấu');
+      return;
+    }
+    this.startTimed({
+      kind: 'cook',
+      label: `Nấu: ${r.name}`,
+      total: r.timeSec,
+      left: r.timeSec,
+      cookId: r.id,
+      bIdx: this.cookStove,
+    });
+  }
+
+  // -- farm plot panel (E at a plot) ------------------------------------------
+  private openPlot(key: string): void {
+    this.closeInventory();
+    this.closeCraft();
+    this.closeCook();
+    this.plotOpen = key;
+    this.plotSel = 0;
+    this.buildPlotPanel();
+  }
+
+  private closePlot(): void {
+    this.plotOpen = null;
+    if (this.plotPanel) {
+      this.plotPanel.destroy();
+      this.plotPanel = null;
+    }
+    this.plotPanelRect = { x: 0, y: 0, w: 0, h: 0 };
+    this.plotActions = [];
+  }
+
+  /** Actions available for this plot right now (rebuilt with the panel). */
+  private plotActionsFor(p: Plot): { label: string; act: string; arg?: string }[] {
+    const acts: { label: string; act: string; arg?: string }[] = [];
+    if (p.dead) {
+      acts.push({ label: 'Dọn cây chết', act: 'clear' });
+    } else if (!p.crop) {
+      for (const cid of CROP_IDS) {
+        const n = countOfDef(this.inventory, CROPS[cid].seedId);
+        if (n > 0) {
+          acts.push({
+            label: `Trồng ${CROPS[cid].name} (hạt: ${n}, ${CROPS[cid].growthDays} ngày)`,
+            act: 'plant',
+            arg: cid,
+          });
+        }
+      }
+      if (acts.length === 0) {
+        acts.push({ label: 'Không có hạt giống trong túi', act: 'none' });
+      }
+      acts.push({ label: 'Nhổ luống (xóa)', act: 'remove' });
+    } else if (isMature(p)) {
+      acts.push({ label: `Thu hoạch ${CROPS[p.crop].name}`, act: 'harvest' });
+      acts.push({ label: 'Nhổ cây', act: 'clear' });
+    } else {
+      const can = this.nearestCan();
+      if (can && (can.water ?? 0) > 0) {
+        acts.push({
+          label: `Tưới nước (bình còn ${can.water}/${itemDef(can).waterCap})`,
+          act: 'water',
+        });
+      } else {
+        acts.push({ label: 'Tưới nước (bình hết nước — đổ đầy ở hồ)', act: 'none' });
+      }
+      acts.push({ label: 'Nhổ cây', act: 'clear' });
+    }
+    return acts;
+  }
+
+  private buildPlotPanel(): void {
+    if (this.plotPanel) this.plotPanel.destroy();
+    const p = this.plotOpen ? this.plots.get(this.plotOpen) : undefined;
+    if (!p) {
+      this.closePlot();
+      return;
+    }
+    this.plotActions = this.plotActionsFor(p);
+    const W = 520;
+    const H = 340;
+    const px = Math.round((this.scale.width - W) / 2);
+    const py = Math.round((this.scale.height - H) / 2);
+    this.plotPanelRect = { x: px, y: py, w: W, h: H };
+    const c = this.add.container(px, py).setScrollFactor(0).setDepth(1500);
+    this.plotPanel = c;
+    const mkText = (
+      x: number,
+      y: number,
+      text: string,
+      style: { fontSize?: string; color?: string; backgroundColor?: string },
+    ): Phaser.GameObjects.Text =>
+      this.add
+        .text(x, y, text, {
+          fontFamily: 'monospace',
+          fontSize: style.fontSize ?? '14px',
+          color: style.color ?? '#ffffff',
+          backgroundColor: style.backgroundColor,
+          padding: { x: 6, y: 3 },
+        })
+        .setScrollFactor(0);
+    c.add(this.add.rectangle(0, 0, W, H, 0x141414, 0.96).setOrigin(0, 0));
+    c.add(this.add.rectangle(0, 0, W, H).setOrigin(0, 0).setStrokeStyle(2, 0x8a8a8a));
+    c.add(mkText(16, 12, 'Luống trồng  [E]', { fontSize: '16px', color: '#ffd75e' }));
+    const closeBtn = mkText(W - 110, 12, 'Đóng [E]', { fontSize: '14px', backgroundColor: '#8a3a26' });
+    closeBtn.setInteractive({ useHandCursor: true });
+    closeBtn.on('pointerdown', () => this.closePlot());
+    c.add(closeBtn);
+    // state
+    const stateLines = [plotLabel(p)];
+    if (p.crop && !p.dead && !isMature(p)) {
+      stateLines.push(
+        `Giai đoạn ${growthStage(p) + 1}/5 — ${CROPS[p.crop].name} (${CROPS[p.crop].growthDays} ngày để chín)`,
+      );
+      if (p.water <= 0) stateLines.push(`Đất khô! Cây không lớn, khô ${Math.floor(p.dryDays)} ngày (chết sau ${FARM.dryDeathDays} ngày)`);
+      else stateLines.push(`Đất ẩm ${Math.round(p.water)}% (tốc độ lớn x${growthMult(p.water)})`);
+    }
+    if (p.dead) stateLines.push('Cây đã chết vì khô — dọn đi rồi trồng lại.');
+    stateLines.forEach((line, i) => {
+      c.add(mkText(16, 44 + i * 20, line, { fontSize: '13px', color: '#c8e0a8' }));
+    });
+    // actions
+    const ROW_H = 30;
+    let y = 44 + stateLines.length * 20 + 14;
+    c.add(mkText(16, y, 'Hành động', { fontSize: '14px', color: '#9ac8e0' }));
+    y += 24;
+    this.plotActions.forEach((a, idx) => {
+      if (idx === this.plotSel) {
+        c.add(this.add.rectangle(12, y - 2, W - 24, ROW_H, 0x3a5a7a, 0.9).setOrigin(0, 0));
+      }
+      const t = mkText(16, y + 4, a.label, {
+        fontSize: '14px',
+        color: a.act === 'none' ? '#888888' : '#ffffff',
+      });
+      t.setInteractive({ useHandCursor: true });
+      t.on('pointerdown', () => {
+        this.plotSel = idx;
+        this.plotSelected();
+      });
+      c.add(t);
+      y += ROW_H;
+    });
+    c.add(
+      mkText(16, H - 26, 'Chuột / Enter: chọn  |  Esc: đóng  |  Tưới 1 đơn vị = +50 nước', {
+        fontSize: '12px',
+        color: '#aaaaaa',
+      }),
+    );
+  }
+
+  /** Enter (or a click) on the selected plot action. */
+  private plotSelected(): void {
+    const p = this.plotOpen ? this.plots.get(this.plotOpen) : undefined;
+    if (!p) {
+      this.closePlot();
+      return;
+    }
+    const a = this.plotActions[this.plotSel];
+    if (!a || a.act === 'none') return;
+    if (a.act === 'plant' && a.arg) {
+      const cid = a.arg as CropId;
+      if (countOfDef(this.inventory, CROPS[cid].seedId) < 1) {
+        this.showNotice('Không còn hạt giống này');
+        return;
+      }
+      removeDefs(this.inventory, CROPS[cid].seedId, 1);
+      p.crop = cid;
+      p.progress = 0;
+      p.dryDays = 0;
+      p.dead = false;
+      this.showNotice(`Đã trồng ${CROPS[cid].name} (chín sau ${CROPS[cid].growthDays} ngày)`);
+      this.buildPlotPanel();
+    } else if (a.act === 'water') {
+      const can = this.nearestCan();
+      if (!can || (can.water ?? 0) <= 0) {
+        this.showNotice('Bình tưới hết nước — đổ đầy ở hồ');
+        return;
+      }
+      can.water = (can.water ?? 0) - 1;
+      p.water = Math.min(FARM.maxWater, p.water + FARM.waterPerUnit);
+      p.dryDays = 0;
+      this.showNotice(`Đã tưới (đất ${Math.round(p.water)}%, bình còn ${can.water}/${itemDef(can).waterCap})`);
+      this.buildPlotPanel();
+    } else if (a.act === 'harvest') {
+      if (!p.crop || !isMature(p)) return;
+      const cid = p.crop;
+      const n = harvestYield(cid, Math.random);
+      const foodId = CROP_FOOD[cid];
+      let dropped = 0;
+      for (let i = 0; i < n; i++) {
+        const inst = makeItem(foodId, this.clockMin);
+        if (!this.inventory.add(inst)) {
+          this.groundItems.push({ x: p.x, y: p.y, item: inst });
+          dropped++;
+        }
+      }
+      p.crop = null;
+      p.progress = 0;
+      this.showNotice(
+        `Thu hoạch: ${CROPS[cid].name} x${n}${dropped ? ` — ${dropped} món rơi xuống đất (túi đầy)` : ''}`,
+      );
+      this.buildPlotPanel();
+    } else if (a.act === 'clear') {
+      p.crop = null;
+      p.progress = 0;
+      p.dryDays = 0;
+      p.dead = false;
+      this.showNotice('Đã nhổ cây');
+      this.buildPlotPanel();
+    } else if (a.act === 'remove') {
+      this.plots.delete(this.plotOpen!);
+      this.showNotice('Đã nhổ luống');
+      this.closePlot();
+    }
+    if (this.invOpen) this.buildPanel();
+  }
+
+  /** Draw one farm plot: tilled soil + sprouts by growth stage. */
+  private drawPlot(g: Phaser.GameObjects.Graphics, p: Plot): void {
+    this.fillWorldPoly(
+      g,
+      [
+        [p.x - 0.5, p.y - 0.5],
+        [p.x + 0.5, p.y - 0.5],
+        [p.x + 0.5, p.y + 0.5],
+        [p.x - 0.5, p.y + 0.5],
+      ],
+      p.water > 0 ? 0x4a3220 : 0x6a4a2a,
+      0,
+    );
+    const stage = growthStage(p);
+    const c = worldToScreen(p.x, p.y, 0);
+    const sx = Math.round(c.x);
+    const sy = Math.round(c.y);
+    if (p.dead) {
+      // withered plant: grey-brown cross
+      g.lineStyle(1, 0x8a7a5a, 1);
+      g.lineBetween(sx - 5, sy - 8, sx + 5, sy - 2);
+      g.lineBetween(sx + 5, sy - 8, sx - 5, sy - 2);
+      return;
+    }
+    if (!p.crop || stage === 0) return; // bare soil / just-planted seed
+    const h = 2 + stage * 2; // sprout height grows with the stage
+    const green =
+      p.crop === 'cabbage' ? 0x7ac85a : p.crop === 'carrot' ? 0x5aa84a : p.crop === 'potato' ? 0x6ab84a : 0x4a9a4a;
+    g.fillStyle(green, 1);
+    g.fillRect(sx - 6, sy - 4 - h, 3, h);
+    g.fillRect(sx - 1, sy - 4 - h, 3, h);
+    g.fillRect(sx + 4, sy - 4 - h, 3, h);
+    if (stage === 4) {
+      // mature crop: coloured dots (cabbage head / tomato fruit)
+      const dot = p.crop === 'tomato' ? 0xd03a2a : p.crop === 'carrot' ? 0xe08a2a : 0xc8e08a;
+      g.fillStyle(dot, 1);
+      g.fillRect(sx - 3, sy - 6 - h, 2, 2);
+      g.fillRect(sx + 2, sy - 5 - h, 2, 2);
     }
   }
 
@@ -2943,6 +3784,12 @@ export class MapScene extends Phaser.Scene {
       this.fillWorldPoly(g, w.poly, C.water, 0);
       g.lineStyle(1, C.waterEdge, 0.8);
       this.strokeWorldPoly(g, w.poly, 0);
+    }
+
+    // GĐ5: farm plots (tilled soil + sprouts)
+    for (const p of this.plots.values()) {
+      if (p.x < wMinX - 1 || p.x > wMaxX + 1 || p.y < wMinY - 1 || p.y > wMaxY + 1) continue;
+      this.drawPlot(g, p);
     }
 
     // roads (segments in view, via grid)
@@ -3412,6 +4259,10 @@ export class MapScene extends Phaser.Scene {
       case 'desk':
         this.drawBox(g, f.x, f.y, f.w, f.h, 0.8, 0x9a7a5a, 0x6a4a3a);
         break;
+      case 'stove':
+        // GĐ5: dark stove box + two burner dots
+        this.drawBox(g, f.x, f.y, f.w, f.h, 0.9, 0x3a3a3e, 0x1a1a1a);
+        break;
     }
   }
 
@@ -3676,8 +4527,9 @@ export class MapScene extends Phaser.Scene {
       `Duong: ${this.streetName || '—'}`,
       `Nha: ${this.map.meta.counts.buildings}  Duong: ${this.map.meta.counts.roads}  Ho: ${this.map.meta.counts.water}  POI: ${this.map.meta.counts.pois}`,
       `WASD: di chuyen  |  Shift: chay  |  J / click: chem  |  1: an  2: uong`,
-      `E: mo cua / luc do / nhat do / ngu (giuong)  |  I: tui do  |  C: che tao`,
-      `B: chan cua  N: go van  |  F: pha do  |  Lan chuot: zoom  |  0: reset zoom`,
+      `E: mo cua / luc do / nhat do / ngu (giuong) / nau an (bep) / cau ca / hai luom  |  I: tui do  |  C: che tao`,
+      `B: chan cua  N: go van  |  F: pha do  |  G: dao luong (can cuoc)  |  V: dao giun (can xeng tay)`,
+      `Lan chuot: zoom  |  0: reset zoom`,
     ];
     // GĐ2: prompt for the nearest interactable
     if (this.nearestInteract) lines.push(`> E: ${this.nearestInteract.label}`);
@@ -3702,7 +4554,7 @@ export class MapScene extends Phaser.Scene {
       ['Khát', this.thirst, SURVIVAL.maxThirst, 0x3a8ad0],
       ['Mệt', this.fatigue, SURVIVAL.maxFatigue, 0x8a7ad0],
     ];
-    const infoLines = 5;
+    const infoLines = 6; // GĐ5: added the seeds/plots line
     const g = this.statsGfx;
     g.clear();
     g.fillStyle(0x000000, 0.55);
@@ -3724,6 +4576,8 @@ export class MapScene extends Phaser.Scene {
     const w = this.inventory.weight;
     const cap = this.inventory.capacity;
     const aliveN = this.zombies.filter((z) => z.state !== 'dying').length;
+    // GĐ5: seeds + plots in the right-hand info block
+    const seedN = CROP_IDS.reduce((s, cid) => s + countOfDef(this.inventory, CROPS[cid].seedId), 0);
     this.statsInfo.setPosition(this.scale.width - 10, py + 12 + stats.length * 22);
     this.statsInfo.setText(
       [
@@ -3732,6 +4586,7 @@ export class MapScene extends Phaser.Scene {
         `Túi: ${w.toFixed(1)}/${cap.toFixed(1)} kg${w / cap >= 0.9 ? '  (NẶNG)' : ''}`,
         `Zombie giết: ${this.kills}`,
         `Zombie còn: ${aliveN}/${POP.cap}`,
+        `Hạt: ${seedN}   Luống: ${this.plots.size}`,
       ].join('\n'),
     );
     // GĐ4: while sleeping, the overlay shows the clock (updates here)

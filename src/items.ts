@@ -26,7 +26,8 @@ export type ItemKind =
   | 'medical'
   | 'backpack'
   | 'clothing'
-  | 'misc';
+  | 'misc'
+  | 'seed'; // GĐ5: seed packets (planted, not eaten)
 
 export interface ItemDef {
   id: string;
@@ -51,14 +52,50 @@ export interface ItemDef {
   burnPerMin?: number;
   /** torch: how much night darkness it cuts while equipped (0..0.55) */
   light?: number;
+  /** GĐ5: game-minutes until this perishable food is fully rotten
+   * (absent = non-perishable, never spoils). 1 in-game day = 1440. */
+  shelfLifeMin?: number;
+  /** GĐ5: watering can — how many water units it holds (4 in Zomboid) */
+  waterCap?: number;
 }
 
 // --- item catalogue (weights / values are Zomboid-plausible) --------------
 export const ITEM_DEFS: Record<string, ItemDef> = {
   canned_food: { id: 'canned_food', name: 'Đồ hộp', kind: 'food', weight: 0.6, hunger: SURVIVAL.foodRestore },
-  chips: { id: 'chips', name: 'Bim bim', kind: 'food', weight: 0.3, hunger: 12 },
-  bread: { id: 'bread', name: 'Bánh mì', kind: 'food', weight: 0.5, hunger: 18 },
-  apple: { id: 'apple', name: 'Táo', kind: 'food', weight: 0.2, hunger: 8, thirst: 4 },
+  chips: { id: 'chips', name: 'Bim bim', kind: 'food', weight: 0.3, hunger: 12, shelfLifeMin: 30 * 1440 },
+  bread: { id: 'bread', name: 'Bánh mì', kind: 'food', weight: 0.5, hunger: 18, shelfLifeMin: 3 * 1440 },
+  apple: { id: 'apple', name: 'Táo', kind: 'food', weight: 0.2, hunger: 8, thirst: 4, shelfLifeMin: 2 * 1440 },
+  // --- GĐ5: cooking ingredients, farm produce, fish, forage ---
+  // Zomboid-plausible: raw rice is barely edible, cooked rice is a
+  // staple; canned beans never spoil; raw fish spoils in a day, cooked
+  // food in two; potatoes keep a week, other crops ~4 days.
+  rice: { id: 'rice', name: 'Gạo', kind: 'food', weight: 0.5, hunger: 5, shelfLifeMin: 60 * 1440 },
+  vegetables: { id: 'vegetables', name: 'Rau củ', kind: 'food', weight: 0.3, hunger: 10, shelfLifeMin: 4 * 1440 },
+  canned_beans: { id: 'canned_beans', name: 'Đậu hộp', kind: 'food', weight: 0.5, hunger: 20 },
+  fish_roach: { id: 'fish_roach', name: 'Cá rô', kind: 'food', weight: 0.5, hunger: 15, shelfLifeMin: 1440 },
+  fish_carp: { id: 'fish_carp', name: 'Cá chép', kind: 'food', weight: 1.2, hunger: 25, shelfLifeMin: 1440 },
+  fish_catfish: { id: 'fish_catfish', name: 'Cá trê', kind: 'food', weight: 1.8, hunger: 35, shelfLifeMin: 1440 },
+  fish_cooked: { id: 'fish_cooked', name: 'Cá nướng', kind: 'food', weight: 0.6, hunger: 25, shelfLifeMin: 2 * 1440 },
+  cooked_rice: { id: 'cooked_rice', name: 'Cơm', kind: 'food', weight: 0.4, hunger: 35, shelfLifeMin: 2 * 1440 },
+  soup: { id: 'soup', name: 'Canh rau', kind: 'food', weight: 0.7, hunger: 30, thirst: 15, shelfLifeMin: 2 * 1440 },
+  canned_heated: { id: 'canned_heated', name: 'Đồ hộp đã hâm', kind: 'food', weight: 0.6, hunger: 35, shelfLifeMin: 2 * 1440 },
+  berries: { id: 'berries', name: 'Quả dại', kind: 'food', weight: 0.2, hunger: 6, shelfLifeMin: 2 * 1440 },
+  mushroom: { id: 'mushroom', name: 'Nấm', kind: 'food', weight: 0.2, hunger: 8, shelfLifeMin: 2 * 1440 },
+  herbs: { id: 'herbs', name: 'Thảo mộc', kind: 'food', weight: 0.1, hunger: 4, shelfLifeMin: 5 * 1440 },
+  cabbage: { id: 'cabbage', name: 'Bắp cải', kind: 'food', weight: 0.4, hunger: 18, shelfLifeMin: 4 * 1440 },
+  carrot: { id: 'carrot', name: 'Cà rốt', kind: 'food', weight: 0.2, hunger: 10, shelfLifeMin: 4 * 1440 },
+  potato: { id: 'potato', name: 'Khoai tây', kind: 'food', weight: 0.3, hunger: 15, shelfLifeMin: 7 * 1440 },
+  tomato: { id: 'tomato', name: 'Cà chua', kind: 'food', weight: 0.3, hunger: 12, shelfLifeMin: 4 * 1440 },
+  // --- GĐ5: farming / fishing tools ---
+  hoe: { id: 'hoe', name: 'Cuốc', kind: 'tool', weight: 1.5 },
+  trowel: { id: 'trowel', name: 'Xẻng tay', kind: 'tool', weight: 0.3 },
+  watering_can: { id: 'watering_can', name: 'Bình tưới', kind: 'tool', weight: 0.5, waterCap: 4 },
+  fishing_rod: { id: 'fishing_rod', name: 'Cần câu', kind: 'tool', weight: 0.8 },
+  worm: { id: 'worm', name: 'Giun', kind: 'misc', weight: 0.05 },
+  seeds_cabbage: { id: 'seeds_cabbage', name: 'Hạt bắp cải', kind: 'seed', weight: 0.05 },
+  seeds_carrot: { id: 'seeds_carrot', name: 'Hạt cà rốt', kind: 'seed', weight: 0.05 },
+  seeds_potato: { id: 'seeds_potato', name: 'Hạt khoai tây', kind: 'seed', weight: 0.05 },
+  seeds_tomato: { id: 'seeds_tomato', name: 'Hạt cà chua', kind: 'seed', weight: 0.05 },
   water: { id: 'water', name: 'Chai nước', kind: 'drink', weight: 1.0, thirst: SURVIVAL.waterRestore },
   knife: { id: 'knife', name: 'Dao bếp', kind: 'weapon', weight: 0.3, damage: 12, range: 1.4, cooldown: 0.35, durability: 30, knockback: 0.8 },
   hammer: { id: 'hammer', name: 'Búa', kind: 'weapon', weight: 0.9, damage: 18, range: 1.6, cooldown: 0.6, durability: 60, knockback: 1.2 },
@@ -93,10 +130,17 @@ export interface ItemInstance {
   defId: string;
   /** weapon condition 0-100; 100 for everything else */
   condition: number;
+  /** GĐ5: clock minute (absolute in-game minutes) this item was
+   * created (looted / cooked / harvested / caught). Freshness is
+   * derived from it; undefined = legacy item, treated as fresh. */
+  bornMin?: number;
+  /** GĐ5: water units currently in a watering can (0..waterCap) */
+  water?: number;
 }
 
-export function makeItem(defId: string): ItemInstance {
-  return { defId, condition: 100 };
+export function makeItem(defId: string, bornMin?: number): ItemInstance {
+  const def = ITEM_DEFS[defId];
+  return { defId, condition: 100, bornMin, water: def?.waterCap ? 0 : undefined };
 }
 
 export function itemDef(inst: ItemInstance): ItemDef {
@@ -245,6 +289,10 @@ export const LOOT_TABLES: Record<ContainerType, LootTable> = {
       { id: 'chips', w: 2, min: 1, max: 1 },
       { id: 'bread', w: 2, min: 1, max: 1 },
       { id: 'apple', w: 2, min: 1, max: 2 },
+      // GĐ5: fresh produce in the fridge
+      { id: 'vegetables', w: 2, min: 1, max: 2 },
+      { id: 'berries', w: 1, min: 1, max: 1 },
+      { id: 'tomato', w: 1, min: 1, max: 2 },
     ],
   },
   cupboard: {
@@ -259,6 +307,14 @@ export const LOOT_TABLES: Record<ContainerType, LootTable> = {
       { id: 'bread', w: 2, min: 1, max: 1 },
       { id: 'lighter', w: 1, min: 1, max: 1 },
       { id: 'nails', w: 1, min: 2, max: 4 },
+      // GĐ5: dry goods + seed packets in the kitchen cupboard
+      { id: 'rice', w: 3, min: 1, max: 2 },
+      { id: 'canned_beans', w: 2, min: 1, max: 1 },
+      { id: 'vegetables', w: 1, min: 1, max: 1 },
+      { id: 'seeds_cabbage', w: 0.5, min: 1, max: 1 },
+      { id: 'seeds_carrot', w: 0.5, min: 1, max: 1 },
+      { id: 'seeds_potato', w: 0.5, min: 1, max: 1 },
+      { id: 'seeds_tomato', w: 0.5, min: 1, max: 1 },
     ],
   },
   wardrobe: {
@@ -291,6 +347,16 @@ export const LOOT_TABLES: Record<ContainerType, LootTable> = {
       { id: 'stick', w: 2, min: 1, max: 2 },
       { id: 'lighter', w: 1, min: 1, max: 1 },
       { id: 'axe', w: 0.5, min: 1, max: 1 },
+      // GĐ5: garden + fishing gear on the shelf
+      { id: 'seeds_cabbage', w: 1, min: 1, max: 1 },
+      { id: 'seeds_carrot', w: 1, min: 1, max: 1 },
+      { id: 'seeds_potato', w: 1, min: 1, max: 1 },
+      { id: 'seeds_tomato', w: 1, min: 1, max: 1 },
+      { id: 'hoe', w: 0.5, min: 1, max: 1 },
+      { id: 'fishing_rod', w: 0.5, min: 1, max: 1 },
+      { id: 'trowel', w: 1, min: 1, max: 1 },
+      { id: 'watering_can', w: 1, min: 1, max: 1 },
+      { id: 'worm', w: 1, min: 1, max: 2 },
     ],
   },
   counter: {
@@ -306,6 +372,12 @@ export const LOOT_TABLES: Record<ContainerType, LootTable> = {
       { id: 'stick', w: 1, min: 1, max: 1 },
       { id: 'lighter', w: 1, min: 1, max: 1 },
       { id: 'nails', w: 1, min: 2, max: 4 },
+      // GĐ5
+      { id: 'seeds_cabbage', w: 0.5, min: 1, max: 1 },
+      { id: 'seeds_carrot', w: 0.5, min: 1, max: 1 },
+      { id: 'fishing_rod', w: 0.3, min: 1, max: 1 },
+      { id: 'worm', w: 1, min: 1, max: 2 },
+      { id: 'vegetables', w: 1, min: 1, max: 1 },
     ],
   },
   desk: {
@@ -324,6 +396,9 @@ export const LOOT_TABLES: Record<ContainerType, LootTable> = {
       { id: 'lighter', w: 1, min: 1, max: 1 },
       { id: 'axe', w: 0.3, min: 1, max: 1 },
       { id: 'plank', w: 0.5, min: 1, max: 1 },
+      // GĐ5
+      { id: 'trowel', w: 1, min: 1, max: 1 },
+      { id: 'seeds_carrot', w: 0.5, min: 1, max: 1 },
     ],
   },
 };
@@ -331,8 +406,10 @@ export const LOOT_TABLES: Record<ContainerType, LootTable> = {
 /**
  * Roll loot for one container. `rng` is a () => [0,1) function, so callers
  * can pass a seeded RNG (deterministic per run) or Math.random.
+ * `bornMin` stamps every rolled item with its creation time (GĐ5
+ * freshness: items rot from the moment they are looted).
  */
-export function rollLoot(type: ContainerType, rng: () => number): ItemInstance[] {
+export function rollLoot(type: ContainerType, rng: () => number, bornMin?: number): ItemInstance[] {
   const t = LOOT_TABLES[type];
   if (rng() < t.emptyChance) return [];
   const count = t.countMin + Math.floor(rng() * (t.countMax - t.countMin + 1));
@@ -349,7 +426,7 @@ export function rollLoot(type: ContainerType, rng: () => number): ItemInstance[]
       }
     }
     const n = picked.min + Math.floor(rng() * (picked.max - picked.min + 1));
-    for (let k = 0; k < n; k++) out.push(makeItem(picked.id));
+    for (let k = 0; k < n; k++) out.push(makeItem(picked.id, bornMin));
   }
   return out;
 }

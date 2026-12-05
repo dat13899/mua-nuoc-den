@@ -1,0 +1,367 @@
+// GĐ5 — Cooking, freshness/spoilage, farming, fishing, foraging.
+// Pure TypeScript (no Phaser) so it can be unit-checked from node.
+//
+// Zomboid rules followed here:
+// - Cooking needs a STOVE (kitchens) and takes real seconds; the game
+//   does not pause (same timed-action pattern as GĐ4 crafting). Cooked
+//   food restores more hunger than its raw ingredients; heating canned
+//   food improves it too (Zomboid: heated food is better).
+// - Freshness: perishable food rots over in-game days (shelf life per
+//   item, in ITEM_DEFS). Stale food (< 50% fresh) restores half hunger;
+//   rotten food (0%) restores nothing and gives food poisoning (-8 HP,
+//   instant for now — the full illness system is GĐ6). Non-perishables
+//   (canned food, water) never spoil. Freshness is DERIVED from the
+//   item's bornMin (clock minute it was looted/cooked/harvested), so no
+//   per-frame ticking is needed.
+// - Farming: dig a 1x1m plot on grass with a hoe (5s); plant seeds;
+//   water with a watering can (4 units, +50 water per unit, refilled at
+//   lakes); crops grow over in-game days at a rate set by soil water
+//   (Zomboid: plants need water to grow); 3 dry days in a row kill the
+//   plant. Growth times are Zomboid's: cabbage 7d, carrot 10d, potato
+//   12d, tomato 14d. Yields are 2-4 per plant.
+// - Fishing: rod + worms at a lake shore (20s per cast, bait consumed
+//   on the cast — Zomboid); dawn (05-08) and dusk (17-20) bite better
+//   (+20% on the 35% base chance). Three fish, weighted by size.
+// - Foraging: on grass away from roads/buildings (8s); berries,
+//   mushrooms (15% chance a mushroom is poisonous, -5 HP), herbs, or
+//   nothing. Digging for worms needs a trowel (5s, 1-3 worms).
+
+import type { ItemDef, ItemInstance } from './items';
+import type { Recipe } from './crafting';
+
+// --- freshness / eating ------------------------------------------------------
+export const FRESH = {
+  staleBelow: 50, // % fresh below which food is stale
+  staleHungerMult: 0.5, // stale food restores half hunger/thirst
+  poisonHp: 8, // HP lost from eating rotten food
+  mushroomPoisonChance: 0.15,
+  mushroomPoisonHp: 5,
+} as const;
+
+/**
+ * Freshness 0..100 of a perishable item. Non-perishables (no shelf life)
+ * and items without a birth minute (legacy) are always fresh.
+ */
+export function freshnessOf(def: ItemDef, bornMin: number | undefined, nowMin: number): number {
+  if (!def.shelfLifeMin) return 100;
+  if (bornMin === undefined) return 100;
+  const age = nowMin - bornMin;
+  if (age <= 0) return 100;
+  return Math.max(0, 100 - (age / def.shelfLifeMin) * 100);
+}
+
+/** Display state for a freshness value. */
+export function freshnessState(frac: number): '' | 'Hơi ôi' | 'Đã hỏng' {
+  if (frac <= 0) return 'Đã hỏng';
+  if (frac < FRESH.staleBelow) return 'Hơi ôi';
+  return '';
+}
+
+export interface EatResult {
+  hunger: number;
+  thirst: number;
+  /** negative = damage (food poisoning) */
+  hpDelta: number;
+  poisoned: boolean;
+}
+
+/**
+ * What eating/drinking this item does right now. Drinks never spoil.
+ * Rotten food: no hunger, food poisoning. Stale food: half value.
+ * Mushrooms: 15% chance the mushroom itself is poisonous (-5 HP).
+ */
+export function eatValues(
+  def: ItemDef,
+  inst: ItemInstance,
+  nowMin: number,
+  rng: () => number,
+): EatResult {
+  let hunger = def.hunger ?? 0;
+  let thirst = def.thirst ?? 0;
+  let hpDelta = 0;
+  let poisoned = false;
+  if (def.kind === 'food') {
+    const f = freshnessOf(def, inst.bornMin, nowMin);
+    if (f <= 0) {
+      hunger = 0;
+      thirst = 0;
+      hpDelta = -FRESH.poisonHp;
+      poisoned = true;
+    } else if (f < FRESH.staleBelow) {
+      hunger = Math.round(hunger * FRESH.staleHungerMult);
+      thirst = Math.round(thirst * FRESH.staleHungerMult);
+    }
+    if (def.id === 'mushroom' && !poisoned && rng() < FRESH.mushroomPoisonChance) {
+      hpDelta = -FRESH.mushroomPoisonHp;
+      poisoned = true;
+    }
+  }
+  return { hunger, thirst, hpDelta, poisoned };
+}
+
+// --- cooking -------------------------------------------------------------------
+export const COOK_RECIPES: Recipe[] = [
+  {
+    id: 'cook_rice',
+    name: 'Nấu cơm',
+    timeSec: 10,
+    needsStove: true,
+    ingredients: [
+      { id: 'rice', count: 1, consumed: true },
+      { id: 'water', count: 1, consumed: true },
+    ],
+    result: { id: 'cooked_rice', count: 1 },
+  },
+  {
+    id: 'cook_soup',
+    name: 'Nấu canh rau',
+    timeSec: 15,
+    needsStove: true,
+    ingredients: [
+      { id: 'vegetables', count: 1, consumed: true },
+      { id: 'water', count: 1, consumed: true },
+    ],
+    result: { id: 'soup', count: 1 },
+  },
+  {
+    id: 'cook_roach',
+    name: 'Nướng cá rô',
+    timeSec: 12,
+    needsStove: true,
+    ingredients: [{ id: 'fish_roach', count: 1, consumed: true }],
+    result: { id: 'fish_cooked', count: 1 },
+  },
+  {
+    id: 'cook_carp',
+    name: 'Nướng cá chép',
+    timeSec: 12,
+    needsStove: true,
+    ingredients: [{ id: 'fish_carp', count: 1, consumed: true }],
+    result: { id: 'fish_cooked', count: 1 },
+  },
+  {
+    id: 'cook_catfish',
+    name: 'Nướng cá trê',
+    timeSec: 12,
+    needsStove: true,
+    ingredients: [{ id: 'fish_catfish', count: 1, consumed: true }],
+    result: { id: 'fish_cooked', count: 2 }, // big fish = two portions
+  },
+  {
+    id: 'cook_canned',
+    name: 'Hâm nóng đồ hộp',
+    timeSec: 8,
+    needsStove: true,
+    ingredients: [{ id: 'canned_food', count: 1, consumed: true }],
+    result: { id: 'canned_heated', count: 1 },
+  },
+];
+
+export function cookRecipeById(id: string): Recipe | undefined {
+  return COOK_RECIPES.find((r) => r.id === id);
+}
+
+// --- farming -------------------------------------------------------------------
+export type CropId = 'cabbage' | 'carrot' | 'potato' | 'tomato';
+
+export interface CropDef {
+  id: CropId;
+  name: string;
+  seedId: string;
+  /** in-game days from seed to mature (Zomboid values) */
+  growthDays: number;
+  yieldMin: number;
+  yieldMax: number;
+}
+
+export const CROPS: Record<CropId, CropDef> = {
+  cabbage: { id: 'cabbage', name: 'Bắp cải', seedId: 'seeds_cabbage', growthDays: 7, yieldMin: 2, yieldMax: 3 },
+  carrot: { id: 'carrot', name: 'Cà rốt', seedId: 'seeds_carrot', growthDays: 10, yieldMin: 2, yieldMax: 4 },
+  potato: { id: 'potato', name: 'Khoai tây', seedId: 'seeds_potato', growthDays: 12, yieldMin: 2, yieldMax: 4 },
+  tomato: { id: 'tomato', name: 'Cà chua', seedId: 'seeds_tomato', growthDays: 14, yieldMin: 2, yieldMax: 3 },
+};
+
+export const CROP_IDS: CropId[] = ['cabbage', 'carrot', 'potato', 'tomato'];
+
+/** The food item a harvested crop becomes. */
+export const CROP_FOOD: Record<CropId, string> = {
+  cabbage: 'cabbage',
+  carrot: 'carrot',
+  potato: 'potato',
+  tomato: 'tomato',
+};
+
+export const FARM = {
+  digTimeSec: 5, // s to dig one 1x1m plot with a hoe
+  waterPerUnit: 50, // one watering-can unit adds 50 water (0-100)
+  waterDrainPerDay: 20, // soil dries by 20 per in-game day
+  dryDeathDays: 3, // consecutive dry days kill the plant
+  maxWater: 100,
+} as const;
+
+export interface Plot {
+  x: number; // tile centre, metres (integer + 0.5)
+  y: number;
+  crop: CropId | null;
+  /** 0..1 growth (1 = mature) */
+  progress: number;
+  /** 0..100 soil water */
+  water: number;
+  /** consecutive in-game days with water == 0 */
+  dryDays: number;
+  dead: boolean;
+}
+
+export function freshPlot(x: number, y: number): Plot {
+  return { x, y, crop: null, progress: 0, water: 0, dryDays: 0, dead: false };
+}
+
+export function plotKey(x: number, y: number): string {
+  return `${x},${y}`;
+}
+
+/** Growth speed by soil water (Zomboid: dry soil barely grows). */
+export function growthMult(water: number): number {
+  if (water >= 50) return 1;
+  if (water >= 25) return 0.7;
+  if (water > 0) return 0.3;
+  return 0;
+}
+
+/**
+ * Advance one plot by `gmin` in-game minutes: soil dries, the crop
+ * grows (rate set by water), and a plant left dry for 3 days dies.
+ */
+export function tickPlot(p: Plot, gmin: number): void {
+  const dayFrac = gmin / 1440;
+  p.water = Math.max(0, p.water - FARM.waterDrainPerDay * dayFrac);
+  if (!p.crop || p.dead) return;
+  if (p.water <= 0) {
+    p.dryDays += dayFrac;
+    if (p.dryDays >= FARM.dryDeathDays) p.dead = true;
+    return;
+  }
+  p.dryDays = 0;
+  p.progress = Math.min(1, p.progress + (dayFrac / CROPS[p.crop].growthDays) * growthMult(p.water));
+}
+
+/** Growth stage 0 (seed) .. 4 (mature) for drawing. */
+export function growthStage(p: Plot): number {
+  return Math.min(4, Math.floor(p.progress * 5));
+}
+
+export function isMature(p: Plot): boolean {
+  return !!p.crop && !p.dead && p.progress >= 1;
+}
+
+export function harvestYield(cropId: CropId, rng: () => number): number {
+  const c = CROPS[cropId];
+  return c.yieldMin + Math.floor(rng() * (c.yieldMax - c.yieldMin + 1));
+}
+
+/** One-line state for the interact prompt / plot panel. */
+export function plotLabel(p: Plot): string {
+  if (p.dead) return 'Luống: cây đã chết — dọn đi';
+  if (!p.crop) return 'Luống trống (trồng hạt)';
+  const c = CROPS[p.crop];
+  if (isMature(p)) return `Luống: ${c.name} — đã chín, thu hoạch được`;
+  return `Luống: ${c.name} ${Math.round(p.progress * 100)}% — nước ${Math.round(p.water)}%`;
+}
+
+export interface PlotWorld {
+  isWater(x: number, y: number): boolean;
+  isInsideBuilding(x: number, y: number): boolean;
+  /** metres from the road surface edge (negative = on the road) */
+  roadEdgeDist(x: number, y: number): number;
+  builtNear(x: number, y: number, r: number): boolean;
+  plotNear(x: number, y: number, r: number): boolean;
+  inBounds(x: number, y: number): boolean;
+}
+
+/** Is this tile a legal place to dig a farm plot? Pure, so the check script can test it. */
+export function canDigAt(x: number, y: number, world: PlotWorld): { ok: boolean; reason: string } {
+  if (!world.inBounds(x, y)) return { ok: false, reason: 'Ngoài bản đồ' };
+  if (world.isWater(x, y)) return { ok: false, reason: 'Không đào được trên mặt nước' };
+  if (world.isInsideBuilding(x, y)) return { ok: false, reason: 'Không đào được trong nhà' };
+  if (world.roadEdgeDist(x, y) < 0.5) return { ok: false, reason: 'Không đào được trên đường' };
+  if (world.builtNear(x, y, 0.9)) return { ok: false, reason: 'Chỗ này đã có đồ xây rồi' };
+  if (world.plotNear(x, y, 0.9)) return { ok: false, reason: 'Chỗ này đã có luống rồi' };
+  return { ok: true, reason: '' };
+}
+
+// --- fishing -------------------------------------------------------------------
+export const FISHING = {
+  castTimeSec: 20, // s per cast (timed action)
+  baseChance: 0.35, // base catch chance per cast
+  dawnDuskBonus: 0.2, // extra chance at dawn / dusk (Zomboid)
+  dawnStart: 5,
+  dawnEnd: 8, // 05:00-08:00
+  duskStart: 17,
+  duskEnd: 20, // 17:00-20:00
+} as const;
+
+export interface FishDef {
+  id: string;
+  name: string;
+  /** relative weight in the catch roll */
+  w: number;
+  hunger: number;
+}
+
+export const FISH: FishDef[] = [
+  { id: 'fish_roach', name: 'Cá rô', w: 0.5, hunger: 15 },
+  { id: 'fish_carp', name: 'Cá chép', w: 0.3, hunger: 25 },
+  { id: 'fish_catfish', name: 'Cá trê', w: 0.2, hunger: 35 },
+];
+
+export function isGoodFishingHour(hour: number): boolean {
+  return (
+    (hour >= FISHING.dawnStart && hour < FISHING.dawnEnd) ||
+    (hour >= FISHING.duskStart && hour < FISHING.duskEnd)
+  );
+}
+
+export function fishChance(hour: number): number {
+  return FISHING.baseChance + (isGoodFishingHour(hour) ? FISHING.dawnDuskBonus : 0);
+}
+
+/** One cast: null = no bite; otherwise the caught fish's item id. */
+export function rollCatch(rng: () => number, hour: number): string | null {
+  if (rng() >= fishChance(hour)) return null;
+  let roll = rng();
+  for (const f of FISH) {
+    roll -= f.w;
+    if (roll <= 0) return f.id;
+  }
+  return FISH[0].id;
+}
+
+// --- foraging / worms ------------------------------------------------------------
+export const FORAGE = {
+  timeSec: 8, // s to forage one grass spot
+  digWormsTimeSec: 5, // s to dig for worms with a trowel
+  wormChance: 0.75, // chance digging finds any worms at all
+} as const;
+
+export interface ForageResult {
+  id: string;
+  count: number;
+}
+
+/**
+ * One forage attempt: 40% berries 1-2, 25% mushrooms 1-2, 15% herbs 1,
+ * 20% nothing edible found.
+ */
+export function forageRoll(rng: () => number): ForageResult | null {
+  const r = rng();
+  if (r < 0.4) return { id: 'berries', count: 1 + Math.floor(rng() * 2) };
+  if (r < 0.65) return { id: 'mushroom', count: 1 + Math.floor(rng() * 2) };
+  if (r < 0.8) return { id: 'herbs', count: 1 };
+  return null;
+}
+
+/** Digging for worms: 0 (nothing) or 1-3 worms. */
+export function digWormsRoll(rng: () => number): number {
+  if (rng() >= FORAGE.wormChance) return 0;
+  return 1 + Math.floor(rng() * 3);
+}

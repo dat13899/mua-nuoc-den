@@ -114,7 +114,7 @@ export interface Furniture {
    * of OTHER furniture — container loot is keyed by it (GĐ4 fix: the
    * old index-based key shifted when a piece was removed). */
   id: string;
-  kind: 'bed' | 'table' | 'fridge' | 'cupboard' | 'wardrobe' | 'shelf' | 'counter' | 'desk';
+  kind: 'bed' | 'table' | 'fridge' | 'cupboard' | 'wardrobe' | 'shelf' | 'counter' | 'desk' | 'stove'; // GĐ5: stove
   x: number; // centre, metres
   y: number;
   w: number; // footprint, metres
@@ -153,6 +153,7 @@ const FURN: Record<string, FurnSpec> = {
   shelf: { kind: 'shelf', w: 1.5, h: 0.5, container: 'shelf' },
   counter: { kind: 'counter', w: 2.0, h: 0.6, container: 'counter' },
   desk: { kind: 'desk', w: 1.2, h: 0.6, container: 'desk' },
+  stove: { kind: 'stove', w: 0.9, h: 0.6 }, // GĐ5: cooking station (not a container)
 };
 
 function rectsOverlap(
@@ -288,11 +289,15 @@ export function generateInterior(b: MapBuilding, seed: number, door: DoorInfo): 
     }
   } else {
     // house / apartments
-    const kitchen = roomByLabel('Bếp') ?? anyRoom();
+    // GĐ5: the kitchen (or the living room in a 2-room house) gets the
+    // stove — every house can cook. The stove is NOT a container and
+    // cannot be dismantled (fixed appliance, like the fridge).
+    const kitchen = roomByLabel('Bếp') ?? roomByLabel('Phòng khách') ?? anyRoom();
     const bedroom = roomByLabel('Phòng ngủ') ?? anyRoom();
     const living = roomByLabel('Phòng khách') ?? anyRoom();
     tryPlace(kitchen, FURN.fridge);
     tryPlace(kitchen, FURN.cupboard);
+    tryPlace(kitchen, FURN.stove);
     tryPlace(kitchen, FURN.table);
     tryPlace(bedroom, FURN.bed);
     tryPlace(bedroom, FURN.wardrobe);
