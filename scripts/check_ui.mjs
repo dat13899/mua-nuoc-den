@@ -165,8 +165,16 @@ check('menu: subtitle is 16px', /Sinh tồn zombie kiểu Project Zomboid — b�
 check('menu: footer note is 16px', /Chết là hết — lưu tự động mỗi giờ trong game; chết thì mất luôn bản lưu\.', \{\s*fontSize: '16px'/.test(menu), '');
 check('menu: difficulty description is 14px', /difficultyById\(this\.difficulty\)\.desc, \{ fontSize: '14px'/.test(menu), '');
 check('menu: unselected difficulty has a lighter backing', menu.includes("backgroundColor: sel ? '#3a5a7a' : '#3d3d3d'"), '');
-check('menu: content column widened (cx - 200)', menu.includes('cx - 200') && !menu.includes('cx - 150'), '');
-check('menu: help/settings panels moved right (cx + 250)', menu.includes('cx + 250'), '');
+check('menu: content column is ~800px wide, centred (colW/colX + fixed-size buttons)',
+  // Menu-width fix: buttons are Text objects, so cx-200 only shifted the
+  // column — the column is now colW = min(800, W-40) with setFixedSize.
+  menu.includes('const colW = Math.min(800, W - 40);') &&
+  menu.includes('const colX = Math.floor((W - colW) / 2);') &&
+  menu.includes('b.setFixedSize(colW, 0);') && !menu.includes('cx - 200'), '');
+check('menu: help/settings panels sit beside the column when there is room, else centred overlay (placePanel)',
+  menu.includes('const placePanel = (panelW: number)') &&
+  menu.includes('closeBtn(hx + panelW - 70, hy - 4, hp.side)') &&
+  menu.includes('closeBtn(sx + panelW - 70, sy - 4, sp.side)'), '');
 
 // --- player visibility ------------------------------------------------------
 check('player: default zoom >= 0.7', DEFAULT_ZOOM >= 0.7, DEFAULT_ZOOM);

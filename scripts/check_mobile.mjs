@@ -493,7 +493,8 @@ check('MenuScene main buttons are >= 44px tall (18px font + 12px vertical paddin
   menuSceneSrc.includes('b.setPadding(16, 12)'),
   'mkBtn padding missing');
 check('MenuScene panels centre on narrow screens and have a close button',
-  menuSceneSrc.includes('narrow ? Math.floor((W - panelW) / 2)') &&
+  menuSceneSrc.includes('const placePanel = (panelW: number)') &&
+  menuSceneSrc.includes('Math.floor((W - panelW) / 2)') &&
   menuSceneSrc.includes('✕ Đóng'),
   'no responsive panels');
 check('MenuScene help panel goes 2-column on short screens',
