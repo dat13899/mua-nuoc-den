@@ -85,7 +85,12 @@ check('hud: debug lines only inside the debug block', (() => {
   const defBlock = before.slice(hudStart).replace(/\/\/.*/g, '');
   return !/FPS|Vị trí:|Nhà:/.test(defBlock) && /FPS/.test(mapScene.slice(i, i + 600));
 })(), '');
-check('hud: anchored to the true corner every frame', mapScene.includes('this.hud.setPosition(HUD_X, HUD_Y)'), '');
+check('hud: anchored to the true corner every frame',
+  // Anchor fix: the container is placed through screenToUiPoint (the
+  // camera zoom scales sf=0 objects about the viewport centre, so a
+  // naive setPosition(HUD_X, HUD_Y) drifted to ~(247,132) at zoom 0.75).
+  mapScene.includes('this.hud.setPosition(hudPt.x, hudPt.y)') &&
+  mapScene.includes('screenToUiPoint(HUD_X, HUD_Y)'), '');
 check('hud: gameplay lines carry diacritics', mapScene.includes('Hồ Hoàng Cầu, Hà Nội') && mapScene.includes('Đường:') && mapScene.includes('Thời tiết:') && mapScene.includes('Thân nhiệt'), '');
 check('hud: bottom hint bar exists (on foot + driving)', mapScene.includes('this.hintText') && mapScene.includes('WASD di chuyển') && mapScene.includes('W ga · S phanh/lùi'), '');
 check('hud: hint bar fits 1396px', estW('WASD di chuyển · Shift chạy · J chém · 1 ăn · 2 uống · E tương tác · I túi đồ · C chế tạo · H sức khỏe · K kỹ năng · M lén lút · Lăn chuột zoom') < 1396, '');
