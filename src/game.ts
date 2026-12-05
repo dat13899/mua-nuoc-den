@@ -8992,7 +8992,11 @@ export class Game {
       scaredT: 0,
     };
     this.sound.playBossRoar();
-    this.ui.showEventBanner(`🔦 ${folkName(pick.id)} ${this.missing.errand} không về! Lần cuối thấy ở ${this.missing.place} — ra đó tìm dấu vết (chấm vàng trên bản đồ).`, 6500);
+    // Tin bao mat tich mo chat 1 lan (openChat=true — co che tin quan trong
+    // cua game): chat mac dinh thu gon + chu noi o dau nguoi choi de bi
+    // panel binh minh (#intermissionBar) che nen nguoi choi co the khong
+    // biet co nguoi mat tich; mo chat thi thay ngay tin bao + huong di.
+    this.ui.showEventBanner(`🔦 ${folkName(pick.id)} ${this.missing.errand} không về! Lần cuối thấy ở ${this.missing.place} — ra đó tìm dấu vết (chấm vàng trên bản đồ).`, 6500, true);
     this.issueMissingQuest();
   }
   /** Bay quai vay: spawn khi nguoi choi toi trong 450 cua nguoi mat tich

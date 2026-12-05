@@ -82,6 +82,7 @@ assert.ok(game.includes('onlyMissing?: MissingQuestId'), 'bumpRequest co tham so
 assert.ok(game.includes("if (r.missingUnlockId) {\n        this.completeMissingQuest(r);"), 'bumpRequest dispatch sang completeMissingQuest');
 assert.ok(game.includes("this.missing.ambush.includes(z)"), 'chi quai vay moi dem vao M2');
 assert.ok(game.includes('if (m.ambush.includes(z)) continue;'), 'quai vay khong giet duoc nguoi mat tich (chi quai lac moi giet)');
+assert.ok(game.includes('không về! Lần cuối thấy ở ${this.missing.place} — ra đó tìm dấu vết (chấm vàng trên bản đồ).`, 6500, true);'), 'tin bao mat tich mo chat 1 lan (openChat — chat thu gon + chu noi bi panel binh minh che)');
 assert.ok(game.includes("this.addHon(MISSING_REWARD_HON, 'rescue')"), 'thuong Hon qua addHon source rescue');
 assert.ok(game.includes("applyFolkXp(f, MISSING_REWARD_FOLK_XP)"), 'dan duoc cuu +XP qua applyFolkXp');
 

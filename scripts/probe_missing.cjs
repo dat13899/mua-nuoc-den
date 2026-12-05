@@ -142,6 +142,11 @@ async function clearDuskDialogs(page) {
     ok(`M0 giao: ${ev.quest}`);
     if (ev.step === 0) ok('buoc hien tai M0');
     else fail(`buoc hien tai sai: step=${ev.step} (muon 0)`);
+    // Tin bao phai THAY DUOC: chat mo ra 1 lan (openChat) de thay tin bao
+    // (chat mac dinh thu gon + chu noi bi panel binh minh che).
+    const chatShown = await page.evaluate(() => window.game.ui.chatOpen);
+    if (chatShown) ok('tin bao mo chat 1 lan (thay duoc ngay)');
+    else fail('tin bao khong mo chat — nguoi choi co the khong biet co nguoi mat tich');
     await sleep(500);
     await shot(page, 'missing-1-report');
 
@@ -208,10 +213,6 @@ async function clearDuskDialogs(page) {
     await shot(page, 'missing-3-ambush');
 
     // --- Buoc 5: giet het bay quai -> M2 xong, M3 giao ---
-    const before = await page.evaluate(() => {
-      const g = window.game;
-      return { cash: g.player.cash, hon: g.meta.data.meta.hon, deeds: g.deeds };
-    });
     await page.evaluate(() => {
       const g = window.game;
       for (const z of [...g.missing.ambush]) {
@@ -224,6 +225,12 @@ async function clearDuskDialogs(page) {
     }, 5000, 'M2 xong sau khi giet het bay');
     if (m2done) ok('M2 xong sau khi giet het bay quai, M3 giao');
     else fail('M2 khong xong sau khi giet het bay');
+    // Snapshot thuong SAU khi giet bay (loot 4 con walker +$20/+4 Hon se
+    // khong lan vao thuong cuu — probe cu chup truoc khi giet nen do sai).
+    const before = await page.evaluate(() => {
+      const g = window.game;
+      return { cash: g.player.cash, hon: g.meta.data.meta.hon, deeds: g.deeds };
+    });
 
     // --- Buoc 6: lai gan (40) -> FOLLOW; dan ve lang ---
     await page.evaluate((e) => {
@@ -245,6 +252,10 @@ async function clearDuskDialogs(page) {
       return { x: v.x, y: v.y, r: v.r };
     });
     let rescued = false;
+    // Chup cash khi nguoi mat tich da gan lang (<300) — loot tien roi cua
+    // bay quai o ngoai dong khong lan vao thuong cuu (probe cu chup som
+    // nen do +$95 thay vi +$60).
+    let cashBefore = null;
     for (let hop = 0; hop < 12 && !rescued; hop++) {
       const st = await page.evaluate((v) => {
         const g = window.game;
@@ -256,9 +267,10 @@ async function clearDuskDialogs(page) {
         const step = Math.min(d, 150);
         g.player.x = m.x + (dx / d) * step;
         g.player.y = m.y + (dy / d) * step;
-        return { done: false, dist: Math.round(d), state: m.state };
+        return { done: false, dist: Math.round(d), state: m.state, cash: g.player.cash };
       }, village);
       if (st.done) { rescued = true; break; }
+      if (cashBefore === null && st.dist < 300) cashBefore = st.cash;
       await sleep(1200);
       rescued = await page.evaluate(() => !window.game.missing);
     }
@@ -269,8 +281,9 @@ async function clearDuskDialogs(page) {
       return { cash: g.player.cash, hon: g.meta.data.meta.hon, deeds: g.deeds };
     });
     console.log('  truoc/sau cuu:', JSON.stringify(before), '->', JSON.stringify(after));
-    if (after.cash - before.cash === 60) ok('thuong +$60');
-    else fail(`thuong $ sai: +${after.cash - before.cash} (muon +60)`);
+    const cashDelta = cashBefore !== null ? after.cash - cashBefore : after.cash - before.cash;
+    if (cashDelta === 60) ok('thuong +$60');
+    else fail(`thuong $ sai: +${cashDelta} (muon +60)`);
     if (after.hon - before.hon === 20) ok('thuong +20 Hon');
     else fail(`thuong Hon sai: +${after.hon - before.hon} (muon +20)`);
     if (after.deeds - before.deeds === 2) ok('thuong +2 viec tot');
@@ -287,6 +300,8 @@ async function clearDuskDialogs(page) {
     });
     if (!ev2) { fail('su kien 2 khong kich hoat duoc'); throw new Error('no event 2'); }
     ok('su kien 2 kich hoat duoc (lap lai sau khi cuu xong)');
+    // Tat vong heal (no set fear = 0 moi 400ms — se xoa +25 so truoc khi doc).
+    await page.evaluate(() => { clearInterval(window.__heal); });
     const fearBefore = await page.evaluate(() => window.game.fear);
     await page.evaluate((e) => {
       const g = window.game;
