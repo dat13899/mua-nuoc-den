@@ -48,5 +48,12 @@ if (display.status !== 0) {
   failed = true;
   console.log(`!! check_display.mjs FAILED (exit ${display.status})`);
 }
+// World-variety check (not a numbered phase)
+console.log('\n=== check_world.mjs ===');
+const world = spawnSync(process.execPath, ['scripts/check_world.mjs'], { stdio: 'inherit' });
+if (world.status !== 0) {
+  failed = true;
+  console.log(`!! check_world.mjs FAILED (exit ${world.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

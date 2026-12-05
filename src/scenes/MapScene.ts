@@ -245,7 +245,22 @@ import {
   type RunSave,
   type SaveData,
 } from '../save';
-import { roofColorFor, roadJointRadii, scatterTrees, TREE_CELL, wallColorFor, type TreeSpot } from '../render';
+import {
+  PROP_CELL,
+  computeShopfronts,
+  darken,
+  houseDetailFor,
+  rectCorners,
+  roofColorFor,
+  roadJointRadii,
+  scatterProps,
+  scatterTrees,
+  TREE_CELL,
+  wallColorFor,
+  type HouseDetail,
+  type StreetProp,
+  type TreeSpot,
+} from '../render';
 // UI polish: every UI text uses the system sans stack (Vietnamese
 // diacritics render attached) — see src/ui.ts.
 import {
@@ -630,6 +645,11 @@ export class MapScene extends Phaser.Scene {
   /** deterministic trees on grass (GĐ10 graphics debt) */
   private trees: TreeSpot[] = [];
   private treeGrid = new Map<string, TreeSpot[]>();
+  /** world variety: deterministic street props + their collision grid */
+  private props: StreetProp[] = [];
+  private propGrid = new Map<string, StreetProp[]>();
+  /** building index -> 'shop' | 'hospital' (shopfront look) */
+  private shopfronts = new Map<number, 'shop' | 'hospital'>();
   /** s until the next zombie groan may play (throttled) */
   private groanT = 0;
   /** last applied rain-sound level (0..1), to avoid redundant calls */
@@ -692,11 +712,25 @@ export class MapScene extends Phaser.Scene {
     this.trees = scatterTrees(this.map);
     this.treeGrid = new Map();
     for (const t of this.trees) {
-      const k = `${Math.floor(t.x / 100)},${Math.floor(t.y / 100)}`;
+      // FIX (world-variety): the grid was built with /100 but treesNear
+      // looks up with TREE_CELL (= 50), so the lookup found 0/180 trees
+      // and trunks never blocked movement. Build with TREE_CELL.
+      const k = `${Math.floor(t.x / TREE_CELL)},${Math.floor(t.y / TREE_CELL)}`;
       const list = this.treeGrid.get(k);
       if (list) list.push(t);
       else this.treeGrid.set(k, [t]);
     }
+    // world variety: street props + shopfront looks (deterministic)
+    this.props = scatterProps(this.map, this.trees);
+    this.propGrid = new Map();
+    for (const p of this.props) {
+      if (p.r <= 0) continue; // walk-through decorations need no grid
+      const k = `${Math.floor(p.x / PROP_CELL)},${Math.floor(p.y / PROP_CELL)}`;
+      const list = this.propGrid.get(k);
+      if (list) list.push(p);
+      else this.propGrid.set(k, [p]);
+    }
+    this.shopfronts = computeShopfronts(this.map);
     this.spawnOnRoad();
     // GĐ1: fresh run state (scene.restart() re-runs create, so this resets)
     this.health = SURVIVAL.maxHealth;
@@ -6823,6 +6857,12 @@ export class MapScene extends Phaser.Scene {
         if (Math.hypot(x - t.x, y - t.y) < 0.5) return true;
       }
     }
+    // world variety: solid street props block movement (bikes, stalls,
+    // bins, benches, lamps, billboards); ground props (bushes, tufts,
+    // puddles, litter) have r = 0 and never block
+    for (const p of this.propsNear(x, y, 2)) {
+      if (Math.hypot(x - p.x, y - p.y) < p.r) return true;
+    }
     // water (few polygons: check all)
     for (const w of this.map.water) {
       if (pointInPoly(x, y, w.poly)) return true;
@@ -6841,6 +6881,22 @@ export class MapScene extends Phaser.Scene {
     for (let cx = x0; cx <= x1; cx++) {
       for (let cy = y0; cy <= y1; cy++) {
         const cell = this.treeGrid.get(`${cx},${cy}`);
+        if (cell) out.push(...cell);
+      }
+    }
+    return out;
+  }
+
+  /** World variety: solid street props within `radius` metres of (x, y). */
+  private propsNear(x: number, y: number, radius: number): StreetProp[] {
+    const out: StreetProp[] = [];
+    const x0 = Math.floor((x - radius) / PROP_CELL);
+    const x1 = Math.floor((x + radius) / PROP_CELL);
+    const y0 = Math.floor((y - radius) / PROP_CELL);
+    const y1 = Math.floor((y + radius) / PROP_CELL);
+    for (let cx = x0; cx <= x1; cx++) {
+      for (let cy = y0; cy <= y1; cy++) {
+        const cell = this.propGrid.get(`${cx},${cy}`);
         if (cell) out.push(...cell);
       }
     }
@@ -6960,6 +7016,15 @@ export class MapScene extends Phaser.Scene {
       g.lineBetween(s1.x, s1.y, s2.x, s2.y);
     }
 
+    // world variety: ground props (bushes, grass tufts, puddles,
+    // litter) — AFTER the roads so puddles on the road stay visible;
+    // solid props join the depth sort below, like trees
+    for (const p of this.props) {
+      if (p.r > 0) continue;
+      if (p.x < wMinX - 2 || p.x > wMaxX + 2 || p.y < wMinY - 2 || p.y > wMaxY + 2) continue;
+      this.drawProp(g, p);
+    }
+
     // GĐ4: built floors (background pass — they never occlude anything)
     for (const bl of this.built) {
       if (bl.kind !== 'floor') continue;
@@ -7005,6 +7070,8 @@ export class MapScene extends Phaser.Scene {
       pump?: { x: number; y: number; poiIdx: number; supply: number };
       /** GĐ10: a tree (deterministic scatter on grass) */
       tree?: TreeSpot;
+      /** world variety: a solid street prop (bike / stall / bin / ...) */
+      prop?: StreetProp;
       alpha: number;
     }[] = [];
     const seen = new Set<number>();
@@ -7118,6 +7185,13 @@ export class MapScene extends Phaser.Scene {
       if (t.x < wMinX - 3 || t.x > wMaxX + 3 || t.y < wMinY - 3 || t.y > wMaxY + 3) continue;
       items.push({ depth: t.x + t.y, tree: t, alpha: 1 });
     }
+    // world variety: solid street props join the depth sort (they
+    // occlude like trees); ground props were drawn in the ground pass
+    for (const p of this.props) {
+      if (p.r <= 0) continue;
+      if (p.x < wMinX - 3 || p.x > wMaxX + 3 || p.y < wMinY - 3 || p.y > wMaxY + 3) continue;
+      items.push({ depth: p.x + p.y, prop: p, alpha: 1 });
+    }
     items.sort((a, b2) => a.depth - b2.depth);
     for (const it of items) {
       if (it.b && it.part === 'floor') this.drawInteriorFloor(g, it.b, it.bi ?? -1);
@@ -7132,6 +7206,7 @@ export class MapScene extends Phaser.Scene {
       else if (it.car) this.drawCar(g, it.car);
       else if (it.pump) this.drawPump(g, it.pump);
       else if (it.tree) this.drawTree(g, it.tree);
+      else if (it.prop) this.drawProp(g, it.prop);
       else this.drawPlayer(g);
     }
     // GĐ9: headlight cone at night (lights on, driving) — a warm wedge
@@ -7237,7 +7312,21 @@ export class MapScene extends Phaser.Scene {
   private drawBuilding(g: Phaser.GameObjects.Graphics, b: MapBuilding, bIdx: number, alpha: number): void {
     const h = b.h;
     const c = polyCentroid(b.poly);
+    // world variety: deterministic detail (windows, signs, awnings,
+    // balconies, roof shapes) — same spec every run for a given house
+    const detail: HouseDetail = houseDetailFor(bIdx, b, this.shopfronts.get(bIdx) ?? null);
     // walls: for each edge, if its outward normal faces the viewer (+x/+y), draw the quad
+    interface FacingWall {
+      x1: number;
+      y1: number;
+      x2: number;
+      y2: number;
+      len: number;
+      nx: number;
+      ny: number;
+      dir: 'E' | 'S';
+    }
+    const walls: FacingWall[] = [];
     for (let i = 0; i < b.poly.length; i++) {
       const [x1, y1] = b.poly[i];
       const [x2, y2] = b.poly[(i + 1) % b.poly.length];
@@ -7249,23 +7338,275 @@ export class MapScene extends Phaser.Scene {
       const nx = mx / nLen;
       const ny = my / nLen;
       if (nx + ny <= 0.05) continue; // faces away from the viewer
+      walls.push({ x1, y1, x2, y2, len: Math.hypot(x2 - x1, y2 - y1), nx, ny, dir: Math.abs(nx) >= Math.abs(ny) ? 'E' : 'S' });
+    }
+    for (const w of walls) {
       // GĐ10: wall colour varies per building (same hue, S face shaded)
-      const color = wallColorFor(b.cat, bIdx, Math.abs(nx) >= Math.abs(ny) ? 'E' : 'S');
-      const a = worldToScreen(x1, y1, 0);
-      const b2 = worldToScreen(x2, y2, 0);
-      const c2 = worldToScreen(x2, y2, h);
-      const d2 = worldToScreen(x1, y1, h);
+      const color = wallColorFor(b.cat, bIdx, w.dir);
+      const a = worldToScreen(w.x1, w.y1, 0);
+      const b2 = worldToScreen(w.x2, w.y2, 0);
+      const c2 = worldToScreen(w.x2, w.y2, h);
+      const d2 = worldToScreen(w.x1, w.y1, h);
       g.fillStyle(color, alpha);
       g.fillPoints([a, b2, c2, d2], true);
     }
-    // roof (top face) + darker edge
-    // GĐ10: roof colour varies per building within its category
+    // details go on the longest facing wall only (call budget)
+    if (walls.length > 0) {
+      walls.sort((a, b2) => b2.len - a.len);
+      this.drawWallDetails(g, b, bIdx, detail, walls[0], alpha);
+    }
+    // roof (top face) + darker edge — gable / parapet / flat by detail
     const roofColor = roofColorFor(b.cat, bIdx);
-    g.fillStyle(roofColor, alpha);
-    g.fillPoints(b.poly.map(([x, y]) => worldToScreen(x, y, h)), true);
-    g.lineStyle(1, C.roofEdge, 0.45 * alpha);
-    this.strokeWorldPoly(g, b.poly, h);
+    const corners = detail.roofStyle === 'gable' ? rectCorners(b.poly) : null;
+    if (corners) {
+      this.drawGableRoof(g, b, bIdx, corners, roofColor, alpha);
+    } else {
+      g.fillStyle(roofColor, alpha);
+      g.fillPoints(b.poly.map(([x, y]) => worldToScreen(x, y, h)), true);
+      g.lineStyle(detail.roofStyle === 'parapet' ? 2.5 : 1, C.roofEdge, (detail.roofStyle === 'parapet' ? 0.7 : 0.45) * alpha);
+      this.strokeWorldPoly(g, b.poly, h);
+    }
+    // water tank on the roof (Hanoi roofs are full of them)
+    if (detail.waterTank) {
+      const bb = polyBBox(b.poly);
+      const tx = Math.min(Math.max(c.x - 1.5, bb.minX + 1.2), bb.maxX - 1.2);
+      const ty = Math.min(Math.max(c.y - 1.5, bb.minY + 1.2), bb.maxY - 1.2);
+      this.drawBox(g, tx, ty, 1.2, 1.2, 1.0, 0x1a1a1e, 0x2a2a2a, alpha, h);
+    }
+    // school flag on the front-most corner
+    if (detail.flag) {
+      let fx = b.poly[0][0];
+      let fy = b.poly[0][1];
+      for (const [x, y] of b.poly) {
+        if (x + y > fx + fy) {
+          fx = x;
+          fy = y;
+        }
+      }
+      const base = worldToScreen(fx, fy, 0);
+      const top = worldToScreen(fx, fy, h + 2.5);
+      g.lineStyle(1, 0x3a3a3a, alpha);
+      g.lineBetween(base.x, base.y, top.x, top.y);
+      g.fillStyle(0x8a2a2a, alpha);
+      g.fillRect(top.x, top.y - 8, 14, 9);
+      g.fillStyle(0xc8b860, alpha);
+      g.fillRect(top.x + 3, top.y - 5, 4, 4);
+    }
     if (bIdx >= 0) this.drawDoor(g, bIdx);
+  }
+
+  /**
+   * World variety: windows / AC / sign band + awning / balconies +
+   * laundry on ONE wall (the longest facing wall). All quads sit on
+   * the wall plane, drawn after the wall so they overdraw correctly.
+   */
+  private drawWallDetails(
+    g: Phaser.GameObjects.Graphics,
+    b: MapBuilding,
+    bIdx: number,
+    detail: HouseDetail,
+    wall: { x1: number; y1: number; x2: number; y2: number; len: number; nx: number; ny: number },
+    alpha: number,
+  ): void {
+    const h = b.h;
+    const at = (t: number, z: number): { x: number; y: number } =>
+      worldToScreen(wall.x1 + (wall.x2 - wall.x1) * t, wall.y1 + (wall.y2 - wall.y1) * t, z);
+    // the door's position along this wall (windows keep off the doorway)
+    let doorT = -1;
+    const door = this.getDoor(bIdx);
+    const ex = wall.x2 - wall.x1;
+    const ey = wall.y2 - wall.y1;
+    const len2 = ex * ex + ey * ey;
+    if (len2 > 0.01) {
+      const t = ((door.mid.x - wall.x1) * ex + (door.mid.y - wall.y1) * ey) / len2;
+      const px = wall.x1 + ex * t;
+      const py = wall.y1 + ey * t;
+      if (t >= -0.05 && t <= 1.05 && Math.hypot(door.mid.x - px, door.mid.y - py) < 0.4) doorT = t;
+    }
+    // windows (green Hanoi shutters or dark glass), up to 3 per row
+    const winColor = detail.greenShutters ? 0x2a5a3a : 0x23232e;
+    const winCount = Math.max(1, Math.min(3, Math.floor(wall.len / 3.2)));
+    const winHalf = 0.45 / wall.len;
+    for (let row = 0; row < detail.windowRows; row++) {
+      const z0 = 1.5 + row * 2.1;
+      const z1 = Math.min(z0 + 1.1, h - 0.2);
+      if (z1 <= z0 + 0.3) continue;
+      for (let i = 0; i < winCount; i++) {
+        const t = (i + 0.5) / winCount;
+        if (doorT >= 0 && Math.abs(t - doorT) < 0.12) continue;
+        g.fillStyle(winColor, alpha);
+        g.fillPoints([at(t - winHalf, z0), at(t + winHalf, z0), at(t + winHalf, z1), at(t - winHalf, z1)], true);
+      }
+    }
+    // AC units under windows (small pale boxes)
+    for (let i = 0; i < detail.acUnits; i++) {
+      const t =
+        winCount >= 2 ? (i === 0 ? 1 / (2 * winCount) : 3 / (2 * winCount)) : i === 0 ? 0.3 : 0.7;
+      if (doorT >= 0 && Math.abs(t - doorT) < 0.12) continue; // keep off the doorway
+      const half = 0.25 / wall.len;
+      g.fillStyle(0x8a8a80, alpha);
+      g.fillPoints([at(t - half, 0.6), at(t + half, 0.6), at(t + half, 0.95), at(t - half, 0.95)], true);
+    }
+    // sign band (shop / school / hospital) + awning
+    if (detail.signBand) {
+      const z0 = Math.min(2.5, h * 0.55);
+      const z1 = Math.min(3.1, h * 0.85);
+      if (z1 > z0 + 0.2) {
+        g.fillStyle(detail.signColor, alpha);
+        g.fillPoints([at(0.1, z0), at(0.9, z0), at(0.9, z1), at(0.1, z1)], true);
+        if (detail.hospital) {
+          // red cross on a white band
+          const cz = (z0 + z1) / 2;
+          g.fillStyle(0x8a2a2a, alpha);
+          g.fillPoints([at(0.47, z0 + 0.08), at(0.53, z0 + 0.08), at(0.53, z1 - 0.08), at(0.47, z1 - 0.08)], true);
+          g.fillPoints([at(0.38, cz - 0.09), at(0.62, cz - 0.09), at(0.62, cz + 0.09), at(0.38, cz + 0.09)], true);
+        } else {
+          // lettering dashes (fake text — 4 short marks)
+          const dashColor = detail.signColor === 0x8a2a2a || detail.signColor === 0x2a6a6a ? 0xe8e4d8 : 0x2a2a2a;
+          g.fillStyle(dashColor, alpha);
+          for (const tt of [0.22, 0.4, 0.58, 0.76]) {
+            const hw = 0.15 / wall.len;
+            const dz = (z1 - z0) * 0.28;
+            const cz = (z0 + z1) / 2;
+            g.fillPoints([at(tt - hw, cz - dz), at(tt + hw, cz - dz), at(tt + hw, cz + dz), at(tt - hw, cz + dz)], true);
+          }
+        }
+      }
+      if (detail.awning) {
+        const zt = Math.min(2.5, h * 0.55) - 0.15; // just under the sign band
+        if (zt > 1.2) {
+          const o = (t: number, z: number): { x: number; y: number } =>
+            worldToScreen(
+              wall.x1 + (wall.x2 - wall.x1) * t + wall.nx * 0.9,
+              wall.y1 + (wall.y2 - wall.y1) * t + wall.ny * 0.9,
+              z,
+            );
+          g.fillStyle(detail.awning, alpha);
+          g.fillPoints([at(0.05, zt), at(0.95, zt), o(0.95, zt - 0.3), o(0.05, zt - 0.3)], true);
+          g.lineStyle(1, 0xd8d8c8, 0.5 * alpha);
+          for (const tt of [0.3, 0.7]) {
+            const p1 = at(tt, zt);
+            const p2 = o(tt, zt - 0.3);
+            g.lineBetween(p1.x, p1.y, p2.x, p2.y);
+          }
+        }
+      }
+    }
+    // balconies (apartments) + laundry on the first balcony
+    for (let f = 0; f < detail.balconies; f++) {
+      const z = 3 * (f + 1);
+      if (z + 0.7 > h) break;
+      const t0 = 0.2;
+      const t1 = 0.8;
+      const o = (t: number, zz: number): { x: number; y: number } =>
+        worldToScreen(
+          wall.x1 + (wall.x2 - wall.x1) * t + wall.nx * 0.7,
+          wall.y1 + (wall.y2 - wall.y1) * t + wall.ny * 0.7,
+          zz,
+        );
+      g.fillStyle(0x8a8a80, alpha);
+      g.fillPoints([at(t0, z), at(t1, z), o(t1, z), o(t0, z)], true);
+      g.lineStyle(1, 0x3a3a3a, 0.9 * alpha);
+      const o0 = o(t0, z);
+      const o1 = o(t1, z);
+      const o0t = o(t0, z + 0.7);
+      const o1t = o(t1, z + 0.7);
+      g.lineBetween(o0.x, o0.y, o0t.x, o0t.y);
+      g.lineBetween(o1.x, o1.y, o1t.x, o1t.y);
+      g.lineBetween(o0t.x, o0t.y, o1t.x, o1t.y);
+      if (detail.laundry && f === 0) {
+        const l0 = o(0.2, z + 0.45);
+        const l1 = o(0.8, z + 0.45);
+        g.lineStyle(1, 0x6a6a5a, 0.9 * alpha);
+        g.lineBetween(l0.x, l0.y, l1.x, l1.y);
+        const laundryColors = [0xe8e8e0, 0xa8c8d8, 0xc8a868];
+        for (let li = 0; li < 3; li++) {
+          const tt = 0.35 + li * 0.15;
+          const hw = 0.12 / wall.len;
+          g.fillStyle(laundryColors[li], alpha);
+          g.fillPoints([o(tt - hw, z + 0.45), o(tt + hw, z + 0.45), o(tt + hw, z + 0.05), o(tt - hw, z + 0.05)], true);
+        }
+      }
+    }
+  }
+
+  /**
+   * World variety: pitched (gable) roof for rectangular houses — two
+   * slopes (the front one in the roof colour, the back one shaded) +
+   * the gable-end triangles in wall colour + a ridge line.
+   */
+  private drawGableRoof(
+    g: Phaser.GameObjects.Graphics,
+    b: MapBuilding,
+    bIdx: number,
+    corners: [number, number][],
+    roofColor: number,
+    alpha: number,
+  ): void {
+    const h = b.h;
+    const c = polyCentroid(b.poly);
+    const [p0, p1, p2, p3] = corners;
+    const len = (a: [number, number], d: [number, number]): number => Math.hypot(d[0] - a[0], d[1] - a[1]);
+    const mid = (a: [number, number], d: [number, number]): [number, number] => [(a[0] + d[0]) / 2, (a[1] + d[1]) / 2];
+    const ridgeZ = h + 1.1;
+    // the two long edges + the ridge endpoints (midpoints of the short
+    // edges); rA touches sA's far end, rB touches sA's near end
+    let sA: [[number, number], [number, number]];
+    let sB: [[number, number], [number, number]];
+    let rA: [number, number];
+    let rB: [number, number];
+    if (len(p0, p1) >= len(p1, p2)) {
+      sA = [p0, p1];
+      sB = [p2, p3];
+      rA = mid(p1, p2);
+      rB = mid(p3, p0);
+    } else {
+      sA = [p1, p2];
+      sB = [p3, p0];
+      rA = mid(p2, p3);
+      rB = mid(p0, p1);
+    }
+    const rMid = mid(rA, rB);
+    const aMid = mid(sA[0], sA[1]);
+    const front = aMid[0] - rMid[0] + (aMid[1] - rMid[1]) > 0;
+    const darkRoof = darken(roofColor, 0.78);
+    const slope = (e: [[number, number], [number, number]], r1: [number, number], r2: [number, number], col: number): void => {
+      g.fillStyle(col, alpha);
+      g.fillPoints(
+        [
+          worldToScreen(e[0][0], e[0][1], h),
+          worldToScreen(e[1][0], e[1][1], h),
+          worldToScreen(r1[0], r1[1], ridgeZ),
+          worldToScreen(r2[0], r2[1], ridgeZ),
+        ],
+        true,
+      );
+    };
+    slope(sA, rA, rB, front ? roofColor : darkRoof);
+    slope(sB, rB, rA, front ? darkRoof : roofColor);
+    // ridge line
+    const rp1 = worldToScreen(rA[0], rA[1], ridgeZ);
+    const rp2 = worldToScreen(rB[0], rB[1], ridgeZ);
+    g.lineStyle(1, C.roofEdge, 0.45 * alpha);
+    g.lineBetween(rp1.x, rp1.y, rp2.x, rp2.y);
+    // gable-end triangles (wall colour, only the facing ones)
+    const tri = (e0: [number, number], e1: [number, number], apex: [number, number]): void => {
+      const mx = (e0[0] + e1[0]) / 2 - c.x;
+      const my = (e0[1] + e1[1]) / 2 - c.y;
+      if (mx + my <= 0.05) return;
+      const col = wallColorFor(b.cat, bIdx, Math.abs(mx) >= Math.abs(my) ? 'E' : 'S');
+      g.fillStyle(col, alpha);
+      g.fillPoints(
+        [
+          worldToScreen(e0[0], e0[1], h),
+          worldToScreen(e1[0], e1[1], h),
+          worldToScreen(apex[0], apex[1], ridgeZ),
+        ],
+        true,
+      );
+    };
+    tri(sA[1], sB[0], rA);
+    tri(sB[1], sA[0], rB);
   }
 
   /** GĐ2: interior floor (drawn FIRST, smallest depth) + room dividers. */
@@ -7475,27 +7816,29 @@ export class MapScene extends Phaser.Scene {
     height: number,
     topColor: number,
     sideColor: number,
+    alpha = 1,
+    z0 = 0,
   ): void {
     const x0 = cx - w / 2;
     const x1 = cx + w / 2;
     const y0 = cy - h / 2;
     const y1 = cy + h / 2;
     // top face
-    g.fillStyle(topColor, 1);
+    g.fillStyle(topColor, alpha);
     g.fillPoints(
-      [worldToScreen(x0, y0, height), worldToScreen(x1, y0, height), worldToScreen(x1, y1, height), worldToScreen(x0, y1, height)],
+      [worldToScreen(x0, y0, z0 + height), worldToScreen(x1, y0, z0 + height), worldToScreen(x1, y1, z0 + height), worldToScreen(x0, y1, z0 + height)],
       true,
     );
     // +x face
-    g.fillStyle(sideColor, 1);
+    g.fillStyle(sideColor, alpha);
     g.fillPoints(
-      [worldToScreen(x1, y0, 0), worldToScreen(x1, y1, 0), worldToScreen(x1, y1, height), worldToScreen(x1, y0, height)],
+      [worldToScreen(x1, y0, z0), worldToScreen(x1, y1, z0), worldToScreen(x1, y1, z0 + height), worldToScreen(x1, y0, z0 + height)],
       true,
     );
     // +y face
-    g.fillStyle(sideColor, 0.85);
+    g.fillStyle(sideColor, 0.85 * alpha);
     g.fillPoints(
-      [worldToScreen(x0, y1, 0), worldToScreen(x1, y1, 0), worldToScreen(x1, y1, height), worldToScreen(x0, y1, height)],
+      [worldToScreen(x0, y1, z0), worldToScreen(x1, y1, z0), worldToScreen(x1, y1, z0 + height), worldToScreen(x0, y1, z0 + height)],
       true,
     );
   }
@@ -7578,6 +7921,145 @@ export class MapScene extends Phaser.Scene {
     g.fillEllipse(c.x, c.y + 3, rx * 2, ry * 2);
     g.fillStyle(0x557a3e, 1);
     g.fillEllipse(c.x, c.y, rx * 2, ry * 2);
+  }
+
+  /**
+   * World variety: draw one street prop. All shapes are cheap Graphics
+   * primitives (a few fills/lines each); solid props join the depth
+   * sort, ground props are drawn in the ground pass.
+   */
+  private drawProp(g: Phaser.GameObjects.Graphics, p: StreetProp): void {
+    const px = PX_PER_M;
+    const s = p.s;
+    const base = worldToScreen(p.x, p.y, 0);
+    switch (p.kind) {
+      case 'bike':
+      case 'bicycle': {
+        // parked two-wheeler: a slim wedge along its angle (the body)
+        // + two wheel dots. Bikes are bigger / darker, bicycles slimmer.
+        const len = p.kind === 'bike' ? 0.95 : 0.8;
+        const c = Math.cos(p.angle);
+        const sn = Math.sin(p.angle);
+        const f = worldToScreen(p.x + c * len * s, p.y + sn * len * s, 0);
+        const bk = worldToScreen(p.x - c * len * s, p.y - sn * len * s, 0);
+        const top = worldToScreen(p.x, p.y, (p.kind === 'bike' ? 0.75 : 0.6) * s);
+        g.fillStyle(p.color, 1);
+        g.fillPoints([f, bk, top], true);
+        g.fillStyle(0x1a1a1a, 1);
+        g.fillCircle(f.x, f.y, 2.2);
+        g.fillCircle(bk.x, bk.y, 2.2);
+        break;
+      }
+      case 'stall': {
+        // market stall: a low box + a striped awning quad + goods dots
+        this.drawBox(g, p.x, p.y, 2.2 * s, 1.4 * s, 0.9, 0x8a7a5a, 0x6a5a4a);
+        const a1 = worldToScreen(p.x - 1.2 * s, p.y - 0.9 * s, 1.5);
+        const a2 = worldToScreen(p.x + 1.2 * s, p.y - 0.9 * s, 1.5);
+        const a3 = worldToScreen(p.x + 1.2 * s, p.y + 0.9 * s, 1.5);
+        const a4 = worldToScreen(p.x - 1.2 * s, p.y + 0.9 * s, 1.5);
+        g.fillStyle(p.color, 1);
+        g.fillPoints([a1, a2, a3, a4], true);
+        g.lineStyle(1, 0xd8d8c8, 0.6);
+        const s1 = worldToScreen(p.x - 0.4 * s, p.y - 0.9 * s, 1.5);
+        const s2 = worldToScreen(p.x - 0.4 * s, p.y + 0.9 * s, 1.5);
+        const s3 = worldToScreen(p.x + 0.4 * s, p.y - 0.9 * s, 1.5);
+        const s4 = worldToScreen(p.x + 0.4 * s, p.y + 0.9 * s, 1.5);
+        g.lineBetween(s1.x, s1.y, s2.x, s2.y);
+        g.lineBetween(s3.x, s3.y, s4.x, s4.y);
+        // goods on the counter (3 coloured dots)
+        const goods = [0xc8a848, 0x7a3a2a, 0x4a6a3a];
+        for (let i = 0; i < 3; i++) {
+          const gp = worldToScreen(p.x - 0.6 * s + i * 0.6 * s, p.y, 0.95);
+          g.fillStyle(goods[i], 1);
+          g.fillCircle(gp.x, gp.y, 2.4);
+        }
+        break;
+      }
+      case 'bin':
+        this.drawBox(g, p.x, p.y, 0.5, 0.5, 0.8, 0x3a3a3e, 0x2a2a2a);
+        break;
+      case 'bench': {
+        // seat + backrest (back away from the water, p.angle is the
+        // long axis; the bench faces angle - 90 deg)
+        this.drawBox(g, p.x, p.y, 1.8 * s, 0.6, 0.45, 0x7a5a3a, 0x5a3a2a);
+        const cA = Math.cos(p.angle);
+        const sA = Math.sin(p.angle);
+        const fA = p.angle - Math.PI / 2;
+        const fx = Math.cos(fA);
+        const fy = Math.sin(fA);
+        const bl = worldToScreen(p.x - cA * 0.9 - fx * 0.3, p.y - sA * 0.9 - fy * 0.3, 0.45);
+        const br = worldToScreen(p.x + cA * 0.9 - fx * 0.3, p.y + sA * 0.9 - fy * 0.3, 0.45);
+        const tr = worldToScreen(p.x + cA * 0.9 - fx * 0.3, p.y + sA * 0.9 - fy * 0.3, 0.95);
+        const tl = worldToScreen(p.x - cA * 0.9 - fx * 0.3, p.y - sA * 0.9 - fy * 0.3, 0.95);
+        g.fillStyle(0x6a4a2a, 1);
+        g.fillPoints([bl, br, tr, tl], true);
+        break;
+      }
+      case 'lamp': {
+        // pole + warm lamp head (no real light yet — just the head dot)
+        const top = worldToScreen(p.x, p.y, 3.5);
+        g.lineStyle(2, 0x3a3a3a, 1);
+        g.lineBetween(base.x, base.y, top.x, top.y);
+        g.fillStyle(0xe8c860, 1);
+        g.fillCircle(top.x, top.y, 2.5);
+        break;
+      }
+      case 'billboard': {
+        // a board on a pole, facing along the road
+        const c = Math.cos(p.angle);
+        const sn = Math.sin(p.angle);
+        const top = worldToScreen(p.x, p.y, 1.2);
+        g.lineStyle(2, 0x3a3a3a, 1);
+        g.lineBetween(base.x, base.y, top.x, top.y);
+        const b1 = worldToScreen(p.x - c * 1.1, p.y - sn * 1.1, 1.2);
+        const b2 = worldToScreen(p.x + c * 1.1, p.y + sn * 1.1, 1.2);
+        const b3 = worldToScreen(p.x + c * 1.1, p.y + sn * 1.1, 2.6);
+        const b4 = worldToScreen(p.x - c * 1.1, p.y - sn * 1.1, 2.6);
+        g.fillStyle(p.color, 1);
+        g.fillPoints([b1, b2, b3, b4], true);
+        g.lineStyle(1, 0xe8e4d8, 0.8);
+        const l1 = worldToScreen(p.x - c * 0.7, p.y - sn * 0.7, 1.9);
+        const l2 = worldToScreen(p.x + c * 0.7, p.y + sn * 0.7, 1.9);
+        g.lineBetween(l1.x, l1.y, l2.x, l2.y);
+        break;
+      }
+      case 'bush': {
+        const c = worldToScreen(p.x, p.y, 0.4);
+        const rx = 1.1 * s * px * 1.1;
+        const ry = rx * 0.577;
+        g.fillStyle(0x2e4a22, 1);
+        g.fillEllipse(c.x, c.y + 3, rx * 2, ry * 2);
+        g.fillStyle(p.color, 1);
+        g.fillEllipse(c.x, c.y, rx * 1.6, ry * 1.6);
+        break;
+      }
+      case 'tuft': {
+        // one grass tuft: a small diamond on the ground
+        const d = 0.3 * s;
+        g.fillStyle(p.color, 1);
+        g.fillPoints(
+          [
+            worldToScreen(p.x, p.y - d, 0),
+            worldToScreen(p.x + d, p.y, 0),
+            worldToScreen(p.x, p.y + d, 0),
+            worldToScreen(p.x - d, p.y, 0),
+          ],
+          true,
+        );
+        break;
+      }
+      case 'puddle': {
+        const rx = 1.3 * s * px;
+        const ry = rx * 0.577;
+        g.fillStyle(p.color, 0.7);
+        g.fillEllipse(base.x, base.y, rx * 2, ry * 2);
+        break;
+      }
+      case 'litter':
+        g.fillStyle(p.color, 1);
+        g.fillRect(base.x - 2, base.y - 1.5, 4, 3);
+        break;
+    }
   }
 
   private drawPlayer(g: Phaser.GameObjects.Graphics): void {

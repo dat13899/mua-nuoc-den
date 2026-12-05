@@ -14,8 +14,9 @@
 // 3. Tree scatter: deterministic trees on grass, away from buildings,
 //    water, roads and the spawn area.
 
-import { PX_PER_M, mulberry32, distToSegment } from './iso';
+import { PX_PER_M, distToSegment, mulberry32, pointInPoly, polyBBox } from './iso';
 import type { GameMap } from './mapData';
+import { computeDoor } from './interior';
 import { insideAnyBuilding, insideAnyWater } from './zombies';
 
 const COS30 = Math.cos(Math.PI / 6); // 0.866
@@ -36,20 +37,26 @@ export function darken(color: number, f: number): number {
 }
 
 // --- building colours --------------------------------------------------------
+// World variety: wider palettes so streets stop reading as identical
+// boxes. Still muted / Zomboid-ish (no channel > 0xe0 — the GĐ10
+// check enforces it). The Hanoi yellow-ochre wall (0xc8a848) is the
+// signature tube-house colour from the Old Quarter reference photos
+// (~/workspace/pilot-previews/hanoi-street-ref/tube-houses.jpg:
+// yellow/cream walls, green shutters, big shop signs).
 const ROOF_PALETTES: Record<string, number[]> = {
-  // houses: red-brown / brown / grey-brown / dark red / ochre (muted)
-  house: [0xa85a40, 0x8a4a38, 0x7a5a44, 0x6a5a4a, 0x9a6a3a],
-  apartments: [0x6a6a72, 0x5a6a72, 0x7a6a5a],
-  commercial: [0x4a6a8a, 0x5a5a5a, 0x3a5a6a],
-  school: [0x8a4a4a, 0x7a5a4a],
-  industrial: [0x5a5a5a, 0x4a4a48],
+  // houses: red-brown / brown / grey-brown / dark red / ochre / terracotta / slate / moss
+  house: [0xa85a40, 0x8a4a38, 0x7a5a44, 0x6a5a4a, 0x9a6a3a, 0xb06038, 0x4a4a52, 0x5a6a4a],
+  apartments: [0x6a6a72, 0x5a6a72, 0x7a6a5a, 0x4a5a6a, 0x8a7a6a],
+  commercial: [0x4a6a8a, 0x5a5a5a, 0x3a5a6a, 0x6a4a3a],
+  school: [0x8a4a4a, 0x7a5a4a, 0x5a6a8a],
+  industrial: [0x5a5a5a, 0x4a4a48, 0x6a5a4a],
 };
 
 const WALL_PALETTES: Record<string, number[]> = {
-  house: [0xd8c8a8, 0xc8b89a, 0xd0c0a0, 0xcfc0a8, 0xc4b49a],
-  apartments: [0xc8b8a0, 0xb8b0a0, 0xc0b8a8],
-  commercial: [0xd0d0c8, 0xc0c8c8, 0xccc8b8],
-  school: [0xd8c8b0, 0xc8b8a8],
+  house: [0xd8c8a8, 0xc8b89a, 0xd0c0a0, 0xcfc0a8, 0xc4b49a, 0xc8a848, 0xd8b878, 0xb8a888],
+  apartments: [0xc8b8a0, 0xb8b0a0, 0xc0b8a8, 0xd0c8b8],
+  commercial: [0xd0d0c8, 0xc0c8c8, 0xccc8b8, 0xd8c8a8],
+  school: [0xd8c8b0, 0xc8b8a8, 0xd8c8a8],
   industrial: [0xb0b0a8, 0xa8a8a0],
 };
 
@@ -159,6 +166,626 @@ export function scatterTrees(map: GameMap, seed = 20261210, target = 180): TreeS
     }
     if (tooClose) continue;
     out.push({ x, y, r: 1.6 + rnd() * 1.4, color: TREE_COLORS[Math.floor(rnd() * TREE_COLORS.length)] });
+  }
+  return out;
+}
+
+// --- world variety: house details -------------------------------------------
+// Deterministic per-building detail (a hash, not random) so a house
+// never changes look between runs. Drawn by MapScene.drawBuilding.
+
+/** Awning colours (muted green / dark red / navy / ochre). */
+export const AWNING_COLORS = [0x3a6a4a, 0x7a3a2a, 0x2a4a6a, 0x8a6a2a];
+/** Shop sign-band colours (off-white / teal / dark red). */
+const SIGN_COLORS = [0xe8e4d8, 0x2a6a6a, 0x8a2a2a];
+
+export interface HouseDetail {
+  /** flat slab / pitched gable (rectangular footprints only) / flat + parapet rim */
+  roofStyle: 'flat' | 'gable' | 'parapet';
+  /** window rows on the facing walls (1, or 2 for taller houses) */
+  windowRows: 1 | 2;
+  /** green louvered shutters (Hanoi) vs dark glass */
+  greenShutters: boolean;
+  /** black rooftop water tank (Hanoi roofs are full of them) */
+  waterTank: boolean;
+  /** AC units under windows (0..2) */
+  acUnits: number;
+  /** balcony floors (apartments only) */
+  balconies: number;
+  /** laundry hanging on a balcony */
+  laundry: boolean;
+  /** shop / school / hospital sign band on the front wall */
+  signBand: boolean;
+  /** sign band colour */
+  signColor: number;
+  /** awning colour (shops only, 0 = none) */
+  awning: number;
+  /** school flag pole on the front corner */
+  flag: boolean;
+  /** hospital: white band + red cross (instead of a shop sign) */
+  hospital: boolean;
+}
+
+/** The 4 distinct corners of a rectangular footprint, or null. OSM
+ * footprints repeat the first point to close the way, so a rectangle
+ * usually arrives as 5 points (p0..p3, p0) — a bare length check
+ * (=== 4) would match almost nothing (3 of 1970 buildings). */
+export function rectCorners(poly: [number, number][]): [number, number][] | null {
+  const closed =
+    poly.length > 1 &&
+    poly[0][0] === poly[poly.length - 1][0] &&
+    poly[0][1] === poly[poly.length - 1][1];
+  const n = closed ? poly.length - 1 : poly.length;
+  if (n !== 4) return null;
+  return poly.slice(0, 4) as [number, number][];
+}
+
+/** Deterministic detail for one building. `shopfront` comes from
+ * computeShopfronts (a nearby shop / hospital POI). */
+export function houseDetailFor(
+  bIdx: number,
+  b: { poly: [number, number][]; h: number; cat: string },
+  shopfront: 'shop' | 'hospital' | null,
+): HouseDetail {
+  const rnd = mulberry32((bIdx * 2654435761) >>> 0);
+  const bb = polyBBox(b.poly);
+  const w = bb.maxX - bb.minX;
+  const d = bb.maxY - bb.minY;
+  const aspect = Math.max(w, d) / Math.max(1, Math.min(w, d));
+  let roofStyle: HouseDetail['roofStyle'] = 'flat';
+  if (rectCorners(b.poly) && aspect >= 1.35 && b.h <= 8 && rnd() < 0.55) roofStyle = 'gable';
+  else if (b.h >= 9) roofStyle = 'parapet';
+  const hospital = shopfront === 'hospital';
+  const shop = b.cat === 'commercial' || shopfront === 'shop';
+  const balconies =
+    b.cat === 'apartments' && b.h >= 6 ? Math.min(2, Math.floor(b.h / 3) - 1) : 0;
+  return {
+    roofStyle,
+    windowRows: b.h >= 5.5 ? 2 : 1,
+    greenShutters: rnd() < 0.4,
+    waterTank: b.h >= 5 && rnd() < 0.35,
+    acUnits: b.h >= 3 ? (rnd() < 0.5 ? 1 + (rnd() < 0.4 ? 1 : 0) : 0) : 0,
+    balconies,
+    laundry: balconies > 0 && rnd() < 0.5,
+    signBand: b.cat === 'commercial' || b.cat === 'school' || shopfront !== null,
+    signColor: hospital
+      ? 0xf0f0e8
+      : b.cat === 'school'
+        ? 0xc8b860
+        : SIGN_COLORS[Math.floor(rnd() * SIGN_COLORS.length)],
+    awning: shop ? AWNING_COLORS[Math.floor(rnd() * AWNING_COLORS.length)] : 0,
+    flag: b.cat === 'school',
+    hospital,
+  };
+}
+
+// --- shopfront matching ------------------------------------------------------
+// A building reads as a shop when it IS commercial, or when a shop /
+// hospital POI sits on or just outside its footprint (POIs are points;
+// a restaurant POI usually falls inside the shop's footprint).
+
+const SHOP_POI_KINDS = new Set([
+  'restaurant', 'cafe', 'fast_food', 'convenience', 'supermarket', 'clothes',
+  'books', 'shoes', 'chemist', 'mobile_phone', 'computer', 'beauty',
+  'hairdresser', 'massage', 'toys', 'furniture', 'bicycle', 'motorcycle',
+  'car', 'food_court', 'beverages', 'wine', 'biergarten', 'marketplace',
+]);
+
+/** distance from a point to a bbox (0 when inside it) */
+function distToBBox(x: number, y: number, bb: { minX: number; minY: number; maxX: number; maxY: number }): number {
+  const dx = Math.max(bb.minX - x, 0, x - bb.maxX);
+  const dy = Math.max(bb.minY - y, 0, y - bb.maxY);
+  return Math.hypot(dx, dy);
+}
+
+/** Map building index -> 'shop' | 'hospital' for buildings that read
+ * as a shopfront. Deterministic; computed once per run. */
+export function computeShopfronts(map: GameMap): Map<number, 'shop' | 'hospital'> {
+  const out = new Map<number, 'shop' | 'hospital'>();
+  const CELL = 50;
+  const poiGrid = new Map<string, typeof map.pois>();
+  for (const p of map.pois) {
+    const k = `${Math.floor(p.x / CELL)},${Math.floor(p.y / CELL)}`;
+    const l = poiGrid.get(k);
+    if (l) l.push(p);
+    else poiGrid.set(k, [p]);
+  }
+  for (let i = 0; i < map.buildings.length; i++) {
+    const b = map.buildings[i];
+    if (b.cat === 'commercial') {
+      out.set(i, 'shop');
+      continue;
+    }
+    const bb = polyBBox(b.poly);
+    const cx = (bb.minX + bb.maxX) / 2;
+    const cy = (bb.minY + bb.maxY) / 2;
+    let found: 'shop' | 'hospital' | null = null;
+    for (let gx = Math.floor(cx / CELL) - 1; gx <= Math.floor(cx / CELL) + 1; gx++) {
+      for (let gy = Math.floor(cy / CELL) - 1; gy <= Math.floor(cy / CELL) + 1; gy++) {
+        for (const p of poiGrid.get(`${gx},${gy}`) ?? []) {
+          if (distToBBox(p.x, p.y, bb) > 9) continue;
+          if (p.kind === 'hospital') found = 'hospital';
+          else if (SHOP_POI_KINDS.has(p.kind) && found === null) found = 'shop';
+        }
+      }
+    }
+    if (found) out.set(i, found);
+  }
+  return out;
+}
+
+// --- spatial helpers (shared by the prop scatter) ----------------------------
+
+/** Generic point grid: build once, query a radius around (x, y). */
+function buildPointGrid<T extends { x: number; y: number }>(pts: T[], cell: number): Map<string, T[]> {
+  const grid = new Map<string, T[]>();
+  for (const p of pts) {
+    const k = `${Math.floor(p.x / cell)},${Math.floor(p.y / cell)}`;
+    const l = grid.get(k);
+    if (l) l.push(p);
+    else grid.set(k, [p]);
+  }
+  return grid;
+}
+
+function queryPointGrid<T extends { x: number; y: number }>(
+  grid: Map<string, T[]>,
+  cell: number,
+  x: number,
+  y: number,
+  radius: number,
+): T[] {
+  const out: T[] = [];
+  const x0 = Math.floor((x - radius) / cell);
+  const x1 = Math.floor((x + radius) / cell);
+  const y0 = Math.floor((y - radius) / cell);
+  const y1 = Math.floor((y + radius) / cell);
+  for (let cx = x0; cx <= x1; cx++) {
+    for (let cy = y0; cy <= y1; cy++) {
+      const l = grid.get(`${cx},${cy}`);
+      if (l) out.push(...l);
+    }
+  }
+  return out;
+}
+
+interface RoadSeg {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  w: number;
+  angle: number;
+}
+
+/** Road segments indexed by cell, so "near a road?" only looks nearby. */
+function buildRoadGrid(map: GameMap, cell: number): Map<string, RoadSeg[]> {
+  const grid = new Map<string, RoadSeg[]>();
+  for (const r of map.roads) {
+    for (let i = 0; i < r.pts.length - 1; i++) {
+      const [x1, y1] = r.pts[i];
+      const [x2, y2] = r.pts[i + 1];
+      const seg: RoadSeg = { x1, y1, x2, y2, w: r.w, angle: Math.atan2(y2 - y1, x2 - x1) };
+      const loX = Math.floor(Math.min(x1, x2) / cell);
+      const hiX = Math.floor(Math.max(x1, x2) / cell);
+      const loY = Math.floor(Math.min(y1, y2) / cell);
+      const hiY = Math.floor(Math.max(y1, y2) / cell);
+      for (let cx = loX; cx <= hiX; cx++) {
+        for (let cy = loY; cy <= hiY; cy++) {
+          const k = `${cx},${cy}`;
+          const l = grid.get(k);
+          if (l) l.push(seg);
+          else grid.set(k, [seg]);
+        }
+      }
+    }
+  }
+  return grid;
+}
+
+/** Segments whose bbox overlaps the (x±radius, y±radius) square (deduped). */
+function queryRoadGrid(grid: Map<string, RoadSeg[]>, cell: number, x: number, y: number, radius: number): RoadSeg[] {
+  const out: RoadSeg[] = [];
+  const seen = new Set<RoadSeg>();
+  const x0 = Math.floor((x - radius) / cell);
+  const x1 = Math.floor((x + radius) / cell);
+  const y0 = Math.floor((y - radius) / cell);
+  const y1 = Math.floor((y + radius) / cell);
+  for (let cx = x0; cx <= x1; cx++) {
+    for (let cy = y0; cy <= y1; cy++) {
+      for (const s of grid.get(`${cx},${cy}`) ?? []) {
+        if (!seen.has(s)) {
+          seen.add(s);
+          out.push(s);
+        }
+      }
+    }
+  }
+  return out;
+}
+
+/** { distance to the nearest road centreline, that road's width } */
+function roadDistAt(grid: Map<string, RoadSeg[]>, cell: number, x: number, y: number): { dist: number; w: number } {
+  let best = Infinity;
+  let w = 0;
+  for (const s of queryRoadGrid(grid, cell, x, y, 60)) {
+    const d = distToSegment(x, y, s.x1, s.y1, s.x2, s.y2);
+    if (d < best) {
+      best = d;
+      w = s.w;
+    }
+  }
+  return { dist: best, w };
+}
+
+/** True when (x, y) is clear of every nearby road's parked-car band:
+ * cars park at half-width + 1.3m with half-width up to 1.15m, so the
+ * band ends at half-width + 2.45m; a prop of radius r must sit at
+ * least that far (plus its own radius) from every centreline, or a
+ * parked car could spawn on top of it. */
+function roadBandClear(grid: Map<string, RoadSeg[]>, cell: number, x: number, y: number, r: number): boolean {
+  for (const s of queryRoadGrid(grid, cell, x, y, 8)) {
+    if (distToSegment(x, y, s.x1, s.y1, s.x2, s.y2) < s.w / 2 + 2.45 + r) return false;
+  }
+  return true;
+}
+
+/** Buildings indexed by footprint bbox (CELL cells) for cheap
+ * inside-building tests during scatter (a linear scan over 1970
+ * buildings per candidate would be ~50M ops). */
+function buildBuildingGrid(map: GameMap, cell: number): Map<string, number[]> {
+  const grid = new Map<string, number[]>();
+  for (let i = 0; i < map.buildings.length; i++) {
+    const bb = polyBBox(map.buildings[i].poly);
+    for (let cx = Math.floor(bb.minX / cell); cx <= Math.floor(bb.maxX / cell); cx++) {
+      for (let cy = Math.floor(bb.minY / cell); cy <= Math.floor(bb.maxY / cell); cy++) {
+        const k = `${cx},${cy}`;
+        const l = grid.get(k);
+        if (l) l.push(i);
+        else grid.set(k, [i]);
+      }
+    }
+  }
+  return grid;
+}
+
+function insideBuildingAt(grid: Map<string, number[]>, map: GameMap, cell: number, x: number, y: number): boolean {
+  const cx = Math.floor(x / cell);
+  const cy = Math.floor(y / cell);
+  for (let gx = cx - 1; gx <= cx + 1; gx++) {
+    for (let gy = cy - 1; gy <= cy + 1; gy++) {
+      for (const i of grid.get(`${gx},${gy}`) ?? []) {
+        if (pointInPoly(x, y, map.buildings[i].poly)) return true;
+      }
+    }
+  }
+  return false;
+}
+
+/** Door approach points: 1.5m outside each building's door, i.e. the
+ * spot a person stands to open it. Props must keep clear of these so
+ * no door is ever blocked. Mirrors MapScene.getDoor (computeDoor). */
+export function doorApproachPoints(map: GameMap): { x: number; y: number }[] {
+  const rGrid = buildRoadGrid(map, 50);
+  const nearestRoadDist = (x: number, y: number): number => {
+    let best = Infinity;
+    for (const s of queryRoadGrid(rGrid, 50, x, y, 60)) {
+      best = Math.min(best, distToSegment(x, y, s.x1, s.y1, s.x2, s.y2));
+    }
+    return best;
+  };
+  const out: { x: number; y: number }[] = [];
+  for (const b of map.buildings) {
+    const d = computeDoor(b, nearestRoadDist);
+    out.push({ x: d.mid.x + d.nx * 1.5, y: d.mid.y + d.ny * 1.5 });
+  }
+  return out;
+}
+
+/** The spawn road point (mirrors MapScene.spawnOnRoad: the road vertex
+ * nearest the map centre). Props keep 6m clear of it. */
+export function spawnRoadPoint(map: GameMap): { x: number; y: number } {
+  let best = { d: Infinity, x: 0, y: 0 };
+  for (const r of map.roads) {
+    for (const [x, y] of r.pts) {
+      const d = x * x + y * y;
+      if (d < best.d) best = { d, x, y };
+    }
+  }
+  return { x: best.x, y: best.y };
+}
+
+// --- street props ------------------------------------------------------------
+// Deterministic scatter (fixed seed) so the streets never change
+// between runs. Reference: the Hanoi photos — motorbikes parked dense
+// along both sidewalks, market stalls with striped awnings, blue
+// plastic stools, bins, benches by the lakes, street lamps, billboards,
+// bushes, grass tufts, puddles, litter.
+
+export type PropKind =
+  | 'bike' | 'bicycle' | 'stall' | 'bin' | 'bench' | 'lamp' | 'billboard'
+  | 'bush' | 'tuft' | 'puddle' | 'litter';
+
+export interface StreetProp {
+  kind: PropKind;
+  x: number;
+  y: number;
+  /** facing angle (radians; road direction for road-edge props) */
+  angle: number;
+  /** collision radius in metres (0 = walk-through decoration) */
+  r: number;
+  /** colour variant (muted palette) */
+  color: number;
+  /** size scale */
+  s: number;
+}
+
+/** Prop spatial-grid cell (m) — shared with MapScene's propsNear(). */
+export const PROP_CELL = 50;
+
+export const PROP_TARGETS: Record<PropKind, number> = {
+  bike: 70, bicycle: 24, stall: 14, bin: 45, bench: 16, lamp: 55,
+  billboard: 10, bush: 70, tuft: 160, puddle: 30, litter: 90,
+};
+
+/** Collision radius per kind (0 = decoration, never blocks). */
+export const PROP_RADIUS: Record<PropKind, number> = {
+  bike: 0.45, bicycle: 0.35, stall: 0.9, bin: 0.3, bench: 0.5, lamp: 0.25,
+  billboard: 0.4, bush: 0, tuft: 0, puddle: 0, litter: 0,
+};
+
+const BIKE_COLORS = [0x1a1a1e, 0xd8d8d0, 0x8a2a2a, 0x3a3a4a, 0x8a8a8a];
+const BILLBOARD_COLORS = [0x2a4a6a, 0x8a2a2a, 0x2a6a4a];
+const BUSH_COLORS = [0x3d5c2e, 0x4a6a3a, 0x55703f];
+const LITTER_COLORS = [0xd8d8c8, 0x6a8aaa, 0xc89848];
+
+/**
+ * Scatter street props. Placement rules (all deterministic):
+ * - never inside a building or water, never within 25m of the map
+ *   centre or 6m of the spawn road point;
+ * - solid props keep 2m clear of every door approach point (so no
+ *   door is blocked), 1.5m clear of tree trunks, and don't overlap
+ *   each other (centre distance >= sum of radii + 0.3m);
+ * - road-edge props (bike / bicycle / bin / lamp / billboard) sit
+ *   2.6-4.0m outside the road centreline — and clear of EVERY nearby
+ *   road's parked-car band (a crossing road's band counts too: cars
+ *   park at half-width + 1.3m, half-width up to 1.15m, so the band
+ *   ends at half-width + 2.45m, plus the prop's own radius);
+ * - stalls sit near market / supermarket / convenience POIs, benches
+ *   by the lakes, puddles mostly on the road surface.
+ */
+export function scatterProps(map: GameMap, trees: TreeSpot[], seed = 20261211): StreetProp[] {
+  const rnd = mulberry32(seed);
+  const bGrid = buildBuildingGrid(map, 100);
+  const rGrid = buildRoadGrid(map, 50);
+  const doorGrid = buildPointGrid(doorApproachPoints(map), 50);
+  const treeGrid = buildPointGrid(trees, 50);
+  const solidGrid = new Map<string, StreetProp[]>();
+  const out: StreetProp[] = [];
+  const counts: Record<PropKind, number> = {
+    bike: 0, bicycle: 0, stall: 0, bin: 0, bench: 0, lamp: 0,
+    billboard: 0, bush: 0, tuft: 0, puddle: 0, litter: 0,
+  };
+  const spawn = spawnRoadPoint(map);
+  const xs = map.buildings.flatMap((b) => b.poly.map((p) => p[0]));
+  const ys = map.buildings.flatMap((b) => b.poly.map((p) => p[1]));
+  const minX = Math.min(...xs) - 40;
+  const maxX = Math.max(...xs) + 40;
+  const minY = Math.min(...ys) - 40;
+  const maxY = Math.max(...ys) + 40;
+
+  const insideB = (x: number, y: number): boolean => insideBuildingAt(bGrid, map, 100, x, y);
+  const insideW = (x: number, y: number): boolean => insideAnyWater(map, x, y);
+  const clearOf = (x: number, y: number, doorClear: number): boolean => {
+    if (Math.hypot(x, y) < 25) return false;
+    if (Math.hypot(x - spawn.x, y - spawn.y) < 6) return false;
+    if (insideB(x, y) || insideW(x, y)) return false;
+    for (const d of queryPointGrid(doorGrid, 50, x, y, doorClear)) {
+      if (Math.hypot(d.x - x, d.y - y) < doorClear) return false;
+    }
+    for (const t of queryPointGrid(treeGrid, 50, x, y, 1.5)) {
+      if (Math.hypot(t.x - x, t.y - y) < 1.5) return false;
+    }
+    return true;
+  };
+  const solidClear = (x: number, y: number, r: number): boolean => {
+    for (const p of queryPointGrid(solidGrid, 5, x, y, 3)) {
+      if (Math.hypot(p.x - x, p.y - y) < p.r + r + 0.3) return false;
+    }
+    return true;
+  };
+  const place = (
+    kind: PropKind, x: number, y: number, angle: number,
+    color: number, s: number, doorClear: number, bandClear = false,
+  ): boolean => {
+    const r = PROP_RADIUS[kind];
+    if (!clearOf(x, y, doorClear)) return false;
+    // solid props must also clear every nearby road's parked-car band
+    if (bandClear && !roadBandClear(rGrid, 50, x, y, r)) return false;
+    if (r > 0 && !solidClear(x, y, r)) return false;
+    const prop: StreetProp = { kind, x, y, angle, r, color, s };
+    out.push(prop);
+    counts[kind]++;
+    if (r > 0) {
+      const k = `${Math.floor(x / 5)},${Math.floor(y / 5)}`;
+      const l = solidGrid.get(k);
+      if (l) l.push(prop);
+      else solidGrid.set(k, [prop]);
+    }
+    return true;
+  };
+  const roadDist = (x: number, y: number): { dist: number; w: number } => roadDistAt(rGrid, 50, x, y);
+
+  // --- road-edge spot: a point offset from a random road segment -------
+  const roadPool = (minW: number, types?: Set<string>): { pts: [number, number][]; w: number }[] =>
+    map.roads.filter((r) => r.w >= minW && (!types || types.has(r.type)) && r.pts.length >= 2);
+  const edgeSpot = (
+    pool: { pts: [number, number][]; w: number }[],
+  ): { x: number; y: number; angle: number; w: number } | null => {
+    if (pool.length === 0) return null;
+    const r = pool[Math.floor(rnd() * pool.length)];
+    const s = Math.floor(rnd() * (r.pts.length - 1));
+    const [x1, y1] = r.pts[s];
+    const [x2, y2] = r.pts[s + 1];
+    const len = Math.hypot(x2 - x1, y2 - y1);
+    if (len < 2) return null;
+    const t = rnd();
+    const bx = x1 + (x2 - x1) * t;
+    const by = y1 + (y2 - y1) * t;
+    const nx = -(y2 - y1) / len;
+    const ny = (x2 - x1) / len;
+    const side = rnd() < 0.5 ? 1 : -1;
+    const off = r.w / 2 + 2.6 + rnd() * 1.4;
+    return { x: bx + nx * off * side, y: by + ny * off * side, angle: Math.atan2(y2 - y1, x2 - x1), w: r.w };
+  };
+
+  // --- lamps: every ~45m along major roads, alternating sides ---------
+  const MAJOR = new Set(['primary', 'secondary', 'tertiary']);
+  for (const r of map.roads) {
+    if (!MAJOR.has(r.type) || r.w < 5) continue;
+    let acc = 22 + rnd() * 10; // first lamp part-way along the road
+    let side = rnd() < 0.5 ? 1 : -1;
+    for (let s = 0; s < r.pts.length - 1 && counts.lamp < PROP_TARGETS.lamp; s++) {
+      const [x1, y1] = r.pts[s];
+      const [x2, y2] = r.pts[s + 1];
+      const len = Math.hypot(x2 - x1, y2 - y1);
+      if (len < 1) continue;
+      const dx = (x2 - x1) / len;
+      const dy = (y2 - y1) / len;
+      const nx = -dy;
+      const ny = dx;
+      let d = acc;
+      while (d < len && counts.lamp < PROP_TARGETS.lamp) {
+        const px = x1 + dx * d + nx * (r.w / 2 + 2.8) * side;
+        const py = y1 + dy * d + ny * (r.w / 2 + 2.8) * side;
+        place('lamp', px, py, Math.atan2(dy, dx), 0x3a3a3a, 1, 2, true);
+        d += 45 + rnd() * 10;
+        side = -side;
+      }
+      acc = d - len;
+    }
+  }
+
+  // --- road-edge props: bikes / bicycles / bins / billboards -----------
+  const edgePool = roadPool(3);
+  const billPool = roadPool(5, new Set(['primary', 'secondary']));
+  const tryKind = (
+    kind: PropKind,
+    color: () => number,
+    s: () => number,
+    pool: { pts: [number, number][]; w: number }[],
+  ): void => {
+    let tries = 0;
+    while (counts[kind] < PROP_TARGETS[kind] && tries < PROP_TARGETS[kind] * 60) {
+      tries++;
+      const spot = edgeSpot(pool);
+      if (!spot) continue;
+      place(kind, spot.x, spot.y, spot.angle + (rnd() - 0.5) * 0.3, color(), s(), 2, true);
+    }
+  };
+  tryKind('bike', () => BIKE_COLORS[Math.floor(rnd() * BIKE_COLORS.length)], () => 0.9 + rnd() * 0.25, edgePool);
+  tryKind('bicycle', () => BIKE_COLORS[Math.floor(rnd() * BIKE_COLORS.length)], () => 0.9 + rnd() * 0.2, edgePool);
+  tryKind('bin', () => 0x3a3a3e, () => 1, edgePool);
+  tryKind('billboard', () => BILLBOARD_COLORS[Math.floor(rnd() * BILLBOARD_COLORS.length)], () => 1, billPool);
+
+  // --- stalls: near market / supermarket / convenience POIs -------------
+  const stallBases: { x: number; y: number }[] = [];
+  for (const p of map.pois) {
+    if (p.kind === 'marketplace' || p.kind === 'supermarket' || p.kind === 'convenience') {
+      stallBases.push({ x: p.x, y: p.y });
+    }
+  }
+  for (const b of map.buildings) {
+    if (b.cat === 'commercial') {
+      const bb = polyBBox(b.poly);
+      stallBases.push({ x: (bb.minX + bb.maxX) / 2, y: (bb.minY + bb.maxY) / 2 });
+    }
+  }
+  {
+    let tries = 0;
+    while (counts.stall < PROP_TARGETS.stall && tries < PROP_TARGETS.stall * 80 && stallBases.length > 0) {
+      tries++;
+      const base = stallBases[Math.floor(rnd() * stallBases.length)];
+      const a = rnd() * Math.PI * 2;
+      const d = 2 + rnd() * 3;
+      const x = base.x + Math.cos(a) * d;
+      const y = base.y + Math.sin(a) * d;
+      const rd = roadDist(x, y);
+      if (rd.dist < rd.w / 2 + 0.5) continue; // stalls sit off the road
+      place('stall', x, y, rnd() * Math.PI * 2, AWNING_COLORS[Math.floor(rnd() * AWNING_COLORS.length)], 1, 2, true);
+    }
+  }
+
+  // --- benches: by the lakes --------------------------------------------
+  {
+    const verts: { x: number; y: number; cx: number; cy: number }[] = [];
+    for (const w of map.water) {
+      const bb = polyBBox(w.poly);
+      const cx = (bb.minX + bb.maxX) / 2;
+      const cy = (bb.minY + bb.maxY) / 2;
+      for (const [x, y] of w.poly) verts.push({ x, y, cx, cy });
+    }
+    let tries = 0;
+    while (counts.bench < PROP_TARGETS.bench && tries < PROP_TARGETS.bench * 80 && verts.length > 0) {
+      tries++;
+      const v = verts[Math.floor(rnd() * verts.length)];
+      const a = Math.atan2(v.y - v.cy, v.x - v.cx);
+      const d = 2 + rnd() * 2;
+      const x = v.x + Math.cos(a) * d;
+      const y = v.y + Math.sin(a) * d;
+      const rd = roadDist(x, y);
+      if (rd.dist < rd.w / 2 + 0.5) continue;
+      place('bench', x, y, a + Math.PI / 2, 0x7a5a3a, 1, 2, true);
+    }
+  }
+
+  // --- ground props: bushes / tufts / puddles / litter ------------------
+  const randomPoint = (): { x: number; y: number } => ({
+    x: minX + rnd() * (maxX - minX),
+    y: minY + rnd() * (maxY - minY),
+  });
+  const tryGround = (kind: PropKind, color: () => number, s: () => number): void => {
+    let tries = 0;
+    while (counts[kind] < PROP_TARGETS[kind] && tries < PROP_TARGETS[kind] * 60) {
+      tries++;
+      const { x, y } = randomPoint();
+      const rd = roadDist(x, y);
+      if (rd.dist < rd.w / 2 + 0.3) continue; // off the road surface
+      place(kind, x, y, rnd() * Math.PI * 2, color(), s(), 0.8);
+    }
+  };
+  tryGround('bush', () => BUSH_COLORS[Math.floor(rnd() * BUSH_COLORS.length)], () => 0.8 + rnd() * 0.7);
+  tryGround('tuft', () => 0x5d8347, () => 0.8 + rnd() * 0.5);
+  tryGround('litter', () => LITTER_COLORS[Math.floor(rnd() * LITTER_COLORS.length)], () => 1);
+  // puddles: 60% on the road surface, 40% on grass near a road
+  {
+    let tries = 0;
+    while (counts.puddle < PROP_TARGETS.puddle && tries < PROP_TARGETS.puddle * 60) {
+      tries++;
+      if (rnd() < 0.6) {
+        // on the road surface: a point on a random segment, offset
+        // sideways by less than half the road width
+        const r = edgePool[Math.floor(rnd() * edgePool.length)];
+        const sIdx = Math.floor(rnd() * (r.pts.length - 1));
+        const [x1, y1] = r.pts[sIdx];
+        const [x2, y2] = r.pts[sIdx + 1];
+        const len = Math.hypot(x2 - x1, y2 - y1);
+        if (len < 2) continue;
+        const tt = rnd();
+        const bx = x1 + (x2 - x1) * tt;
+        const by = y1 + (y2 - y1) * tt;
+        const sgn = rnd() < 0.5 ? 1 : -1;
+        const off = rnd() * (r.w / 2 - 0.6) * sgn;
+        const px = bx + (-(y2 - y1) / len) * off;
+        const py = by + ((x2 - x1) / len) * off;
+        place('puddle', px, py, 0, 0x4a7a9a, 0.8 + rnd() * 0.8, 1.5);
+      } else {
+        const { x, y } = randomPoint();
+        const rd = roadDist(x, y);
+        if (rd.dist < rd.w / 2 + 0.5 || rd.dist > rd.w / 2 + 3) continue;
+        place('puddle', x, y, 0, 0x4a7a9a, 0.8 + rnd() * 0.8, 1.5);
+      }
+    }
   }
   return out;
 }
