@@ -101,8 +101,19 @@ export const ITEM_DEFS: Record<string, ItemDef> = {
   hammer: { id: 'hammer', name: 'Búa', kind: 'weapon', weight: 0.9, damage: 18, range: 1.6, cooldown: 0.6, durability: 60, knockback: 1.2 },
   bat: { id: 'bat', name: 'Gậy bóng chày', kind: 'weapon', weight: 1.2, damage: 20, range: 1.8, cooldown: 0.7, durability: 25, knockback: 1.6 },
   katana: { id: 'katana', name: 'Katana', kind: 'weapon', weight: 1.5, damage: SURVIVAL.attackDamage, range: SURVIVAL.attackRange, cooldown: SURVIVAL.attackCooldown, durability: 50, knockback: SURVIVAL.attackKnockback },
-  bandage: { id: 'bandage', name: 'Băng gạc', kind: 'medical', weight: 0.1, heal: 15 },
-  alcohol: { id: 'alcohol', name: 'Bông cồn', kind: 'medical', weight: 0.1, heal: 5 },
+  // --- GĐ6: medical — bandage/alcohol are now WOUND treatments, not
+  // instant heals (see src/medical.ts). A bandage stops bleeding and
+  // starts healing the wound; alcohol disinfects it. Painkillers clear
+  // pain for ~6 game-hours; antibiotics clear NORMAL wound infection
+  // over a 12-hour course (they do NOT cure the Knox infection).
+  // Suture needle stitches lacerations/bites. Splint is crafted
+  // (plank + cloth, see crafting.ts) and splints a fractured leg.
+  bandage: { id: 'bandage', name: 'Băng gạc', kind: 'medical', weight: 0.1 },
+  alcohol: { id: 'alcohol', name: 'Bông cồn', kind: 'medical', weight: 0.1 },
+  suture: { id: 'suture', name: 'Kim khâu', kind: 'medical', weight: 0.1 },
+  painkillers: { id: 'painkillers', name: 'Thuốc giảm đau', kind: 'medical', weight: 0.1 },
+  antibiotics: { id: 'antibiotics', name: 'Kháng sinh', kind: 'medical', weight: 0.1 },
+  splint: { id: 'splint', name: 'Nẹp gỗ', kind: 'medical', weight: 0.5 },
   screwdriver: { id: 'screwdriver', name: 'Tua vít', kind: 'tool', weight: 0.2 },
   book: { id: 'book', name: 'Sách', kind: 'misc', weight: 0.5 },
   cloth: { id: 'cloth', name: 'Vải vụn', kind: 'misc', weight: 0.1 },
@@ -308,6 +319,11 @@ export const LOOT_TABLES: Record<ContainerType, LootTable> = {
       { id: 'lighter', w: 1, min: 1, max: 1 },
       { id: 'nails', w: 1, min: 2, max: 4 },
       // GĐ5: dry goods + seed packets in the kitchen cupboard
+      // GĐ6: first-aid supplies in the cupboard
+      { id: 'bandage', w: 1, min: 1, max: 1 },
+      { id: 'alcohol', w: 1, min: 1, max: 1 },
+      { id: 'painkillers', w: 0.5, min: 1, max: 1 },
+      { id: 'antibiotics', w: 0.5, min: 1, max: 1 },
       { id: 'rice', w: 3, min: 1, max: 2 },
       { id: 'canned_beans', w: 2, min: 1, max: 1 },
       { id: 'vegetables', w: 1, min: 1, max: 1 },
@@ -340,6 +356,10 @@ export const LOOT_TABLES: Record<ContainerType, LootTable> = {
       { id: 'screwdriver', w: 2, min: 1, max: 1 },
       { id: 'bandage', w: 2, min: 1, max: 2 },
       { id: 'alcohol', w: 2, min: 1, max: 1 },
+      // GĐ6: first-aid supplies on the shelf
+      { id: 'suture', w: 1.5, min: 1, max: 1 },
+      { id: 'painkillers', w: 1.5, min: 1, max: 1 },
+      { id: 'antibiotics', w: 1.5, min: 1, max: 1 },
       { id: 'chips', w: 2, min: 1, max: 1 },
       { id: 'saw', w: 1, min: 1, max: 1 },
       { id: 'nails', w: 3, min: 2, max: 6 },
@@ -369,6 +389,10 @@ export const LOOT_TABLES: Record<ContainerType, LootTable> = {
       { id: 'canned_food', w: 2, min: 1, max: 1 },
       { id: 'screwdriver', w: 1, min: 1, max: 1 },
       { id: 'bandage', w: 1, min: 1, max: 1 },
+      // GĐ6: first-aid supplies on the counter
+      { id: 'suture', w: 1, min: 1, max: 1 },
+      { id: 'painkillers', w: 1, min: 1, max: 1 },
+      { id: 'antibiotics', w: 1, min: 1, max: 1 },
       { id: 'stick', w: 1, min: 1, max: 1 },
       { id: 'lighter', w: 1, min: 1, max: 1 },
       { id: 'nails', w: 1, min: 2, max: 4 },
@@ -388,6 +412,10 @@ export const LOOT_TABLES: Record<ContainerType, LootTable> = {
       { id: 'book', w: 3, min: 1, max: 1 },
       { id: 'screwdriver', w: 2, min: 1, max: 1 },
       { id: 'bandage', w: 1, min: 1, max: 1 },
+      // GĐ6: first-aid supplies on the desk
+      { id: 'suture', w: 0.5, min: 1, max: 1 },
+      { id: 'painkillers', w: 0.5, min: 1, max: 1 },
+      { id: 'antibiotics', w: 0.5, min: 1, max: 1 },
       { id: 'chips', w: 2, min: 1, max: 1 },
       { id: 'water', w: 1, min: 1, max: 1 },
       { id: 'saw', w: 1, min: 1, max: 1 },

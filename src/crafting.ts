@@ -79,6 +79,18 @@ export const RECIPES: Recipe[] = [
     result: { id: 'bandage', count: 1 },
   },
   {
+    // GĐ6: a splint (Zomboid: 1 plank + 2 ripped sheets) — splints a
+    // fractured leg so it can heal (without one it never heals).
+    id: 'splint',
+    name: 'Nẹp gỗ',
+    timeSec: 5,
+    ingredients: [
+      { id: 'plank', count: 1, consumed: true },
+      { id: 'cloth', count: 2, consumed: true },
+    ],
+    result: { id: 'splint', count: 1 },
+  },
+  {
     id: 'spear',
     name: 'Giáo gỗ',
     timeSec: 8,

@@ -87,9 +87,9 @@ check('rollLoot only returns known defs (all 6 container types)',
     }), '');
 
 // --- recipes ------------------------------------------------------------------
-check('8 recipes: 5 craft + 3 build',
-  RECIPES.length === 8 &&
-  RECIPES.filter((r) => !r.buildKind).length === 5 &&
+check('9 recipes: 6 craft + 3 build (GĐ6 adds the splint)',
+  RECIPES.length === 9 &&
+  RECIPES.filter((r) => !r.buildKind).length === 6 &&
   RECIPES.filter((r) => r.buildKind).length === 3, RECIPES.length);
 const bandage = recipeById('bandage');
 check('bandage: 1 cloth -> 1 bandage, 4s',

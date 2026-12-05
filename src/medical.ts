@@ -1,0 +1,579 @@
+// GĐ6 — Y tế & thương tích (kiểu Project Zomboid).
+// Pure TypeScript (no Phaser) so it can be unit-checked from node.
+//
+// Zomboid rules followed here (numbers are Zomboid's where the game
+// documents them; the rest are Zomboid-plausible and marked as such):
+// - A landed zombie hit rolls a wound: scratch / laceration / bite.
+//   The wound can infect the player with the Knox infection: bite =
+//   100%, laceration = 25%, scratch = 7% (Zomboid's documented odds).
+//   A bite is a death sentence: the infection kills in 2-3 days and
+//   CANNOT be cured (antibiotics only treat normal wound infections).
+// - Bleeding: scratches bleed slowly, lacerations faster, bites fastest.
+//   A bandage stops the bleeding; a stitched wound does not bleed.
+//   Bleeding also extends the zombie smell radius (12m, wired in the
+//   scene via isBleeding -> zombies.ts canSmell).
+// - Bandages get dirty over time: a dirty bandage heals half as fast
+//   and lets the wound get infected; it can be removed and replaced.
+// - Wound infection (NOT the Knox infection): a wound left open or
+//   under a dirty bandage slowly gets infected; an infected wound does
+//   not heal and drains HP. Disinfectant (alcohol wipes) clears it and
+//   prevents it; antibiotics clear it over the course of treatment.
+// - Fractures: a heavy hit (runners especially) can break a leg. A
+//   fractured leg slows movement a lot and NEVER heals without a splint
+//   (plank + ripped sheets, Zomboid's splint recipe); splinted, it
+//   heals over ~3 days.
+// - Pain: wounds hurt; pain slows movement and weakens attacks.
+//   Painkillers clear pain for ~6 game-hours.
+// - Food poisoning (GĐ5): rotten food / poisonous mushrooms now give a
+//   "poisoned" status instead of an instant HP hit — nausea, HP drains
+//   slowly for hours, rest is the only treatment.
+// - HP regeneration: with no bleeding wounds and hunger/thirst above
+//   50, health slowly comes back (+1 HP / game-hour, Zomboid-like).
+// All time is in GAME minutes (1 game day = 1440); the scene converts
+// real seconds to game minutes, so sleeping (10x clock) accelerates
+// bleeding / healing / infection exactly like Zomboid fast-forward.
+
+import type { ZombieType } from './zombies';
+
+export type BodyPart = 'torso' | 'armL' | 'armR' | 'legL' | 'legR';
+
+export const BODY_PART_NAME: Record<BodyPart, string> = {
+  torso: 'Ngực',
+  armL: 'Tay trái',
+  armR: 'Tay phải',
+  legL: 'Chân trái',
+  legR: 'Chân phải',
+};
+
+export type WoundType = 'scratch' | 'laceration' | 'bite' | 'fracture';
+
+export const WOUND_NAME: Record<WoundType, string> = {
+  scratch: 'Trầy xước',
+  laceration: 'Rách sâu',
+  bite: 'Bị cắn',
+  fracture: 'Gãy xương',
+};
+
+/** A wound on one body part. `heal` 0..100; 100 = healed (removed). */
+export interface Wound {
+  id: number;
+  part: BodyPart;
+  type: WoundType;
+  /** absolute in-game minutes when inflicted */
+  startMin: number;
+  /** 0..100 healing progress */
+  heal: number;
+  bandaged: boolean;
+  /** 0..100 dirt on the bandage (100 = filthy); only while bandaged */
+  dirt: number;
+  disinfected: boolean;
+  stitched: boolean;
+  splinted: boolean; // fractures only
+  /** 0..100 normal wound infection severity (>= 50 = infected) */
+  infection: number;
+}
+
+export interface KnoxState {
+  /** absolute in-game minutes of the infecting wound */
+  startMin: number;
+  /** absolute in-game minutes when the infection kills */
+  deathMin: number;
+}
+
+export interface MedicalState {
+  wounds: Wound[];
+  nextWoundId: number;
+  /** 0..100 current pain (derived from wounds, suppressed by painkillers) */
+  pain: number;
+  /** game-minutes until painkillers wear off (0 = none active) */
+  painkillerUntilMin: number;
+  /** game-minutes until the antibiotic course ends (0 = none active) */
+  antibioticsUntilMin: number;
+  /** the Knox (zombie) infection — null = not infected */
+  knox: KnoxState | null;
+  /** game-minutes until food poisoning ends (0 = none) */
+  foodPoisonUntilMin: number;
+}
+
+export function freshMedical(): MedicalState {
+  return {
+    wounds: [],
+    nextWoundId: 1,
+    pain: 0,
+    painkillerUntilMin: 0,
+    antibioticsUntilMin: 0,
+    knox: null,
+    foodPoisonUntilMin: 0,
+  };
+}
+
+// --- tuning --------------------------------------------------------------------
+export const MED = {
+  // --- wound roll on a landed zombie hit (Zomboid-plausible) ---
+  /** chance a landed hit causes no wound at all (just damage / a shove) */
+  noWoundChance: { shambler: 0.25, runner: 0.15, crawler: 0.35 } as Record<ZombieType, number>,
+  /** wound-type distribution GIVEN a wound occurs */
+  woundType: {
+    shambler: { scratch: 0.6, laceration: 0.25, bite: 0.15 },
+    runner: { scratch: 0.45, laceration: 0.3, bite: 0.25 },
+    crawler: { scratch: 0.7, laceration: 0.2, bite: 0.1 },
+  } as Record<ZombieType, { scratch: number; laceration: number; bite: number }>,
+  /** chance the hit ALSO fractures a leg (runners hit hard — Zomboid knockdowns) */
+  fractureChance: { shambler: 0.08, runner: 0.15, crawler: 0.05 } as Record<ZombieType, number>,
+  /** body-part weights for a wound (head is never wounded by a bite) */
+  partWeight: { torso: 0.3, armL: 0.2, armR: 0.2, legL: 0.15, legR: 0.15 } as Record<BodyPart, number>,
+  // --- Knox infection odds GIVEN the wound type (Zomboid's documented odds) ---
+  knoxChance: { scratch: 0.07, laceration: 0.25, bite: 1.0 } as Record<
+    'scratch' | 'laceration' | 'bite',
+    number
+  >,
+  /** Knox kills 48-72 game-hours after infection (Zomboid: death in 2-3 days) */
+  knoxDeathHoursMin: 48,
+  knoxDeathHoursMax: 72,
+  /** Knox HP drain per game-hour by stage (hours since infection) */
+  knoxDrainPerHour: [
+    { untilHour: 12, hp: 0 }, // incubation: no symptoms
+    { untilHour: 24, hp: 0.5 }, // fever starts
+    { untilHour: 36, hp: 1.5 }, // worsening
+    { untilHour: Infinity, hp: 3 }, // terminal
+  ] as { untilHour: number; hp: number }[],
+  // --- bleeding: HP lost per game-hour while the wound is open ---
+  bleedPerHour: { scratch: 1, laceration: 3, bite: 5, fracture: 0 } as Record<WoundType, number>,
+  // --- healing: game-hours for a bandaged/stitched wound to fully heal ---
+  healHours: { scratch: 12, laceration: 24, bite: 36, fracture: 72 } as Record<WoundType, number>,
+  /** disinfected wounds heal this much faster */
+  disinfectHealMult: 1.5,
+  /** stitched wounds heal this much faster than bandaged ones */
+  stitchHealMult: 1.2,
+  /** a bandage is "dirty" at this dirt level: healing halved, infection risk up */
+  dirtyAt: 70,
+  /** dirt gained per game-hour on a bandage (100 = filthy after ~24h) */
+  dirtPerHour: 100 / 24,
+  /** stitching an undisinfcted wound jumps its infection by this much */
+  stitchDirtyInfection: 30,
+  // --- normal wound infection: severity gained per game-hour ---
+  infectionPerHour: { open: 4, cleanBandage: 0.5, dirtyBandage: 2, stitched: 0.5 } as const,
+  /** infection >= this: the wound is infected (no healing, HP drain) */
+  infectedAt: 50,
+  /** HP drained per game-hour by an infected wound */
+  infectedDrainPerHour: 1,
+  /** antibiotics clear wound infection this fast (severity / game-hour) */
+  antibioticsClearPerHour: 10,
+  /** antibiotic course length (game-hours) */
+  antibioticsHours: 12,
+  /** painkillers suppress pain for this many game-hours */
+  painkillerHours: 6,
+  // --- pain: contribution of each wound (infected wounds hurt more) ---
+  painOf: { scratch: 10, laceration: 25, bite: 35, fracture: 40 } as Record<WoundType, number>,
+  infectedPainBonus: 15,
+  /** pain >= these levels slows movement / weakens attacks */
+  painSlowAt: 50,
+  painHeavyAt: 75,
+  painSpeedMult: 0.9, // pain >= 50
+  painHeavySpeedMult: 0.8, // pain >= 75
+  painDamageMult: 0.85, // pain >= 50
+  painHeavyDamageMult: 0.7, // pain >= 75
+  /** a wounded leg slows movement; a fractured leg slows it a lot */
+  legWoundSpeedMult: 0.9,
+  fractureSpeedMult: 0.5,
+  /** overall speed multiplier never goes below this */
+  minSpeedMult: 0.3,
+  // --- food poisoning (GĐ5): hours + HP drain per game-hour ---
+  foodPoisonHours: { rotten: 12, mushroom: 8 } as const,
+  foodPoisonDrainPerHour: 1,
+  // --- HP regen: +HP / game-hour when fed + hydrated and not bleeding ---
+  regenPerHour: 1,
+  regenHungerAbove: 50,
+  regenThirstAbove: 50,
+} as const;
+
+// --- wound rolls ---------------------------------------------------------------
+export interface HitWound {
+  /** null = the hit caused no wound (just damage) */
+  wound: 'scratch' | 'laceration' | 'bite' | null;
+  part: BodyPart;
+  /** the hit also fractured a leg (separate from the wound) */
+  fracture: boolean;
+  fracturePart: BodyPart | null;
+}
+
+/** Roll what a landed zombie hit does (wound type + part + fracture). */
+export function rollHitWound(ztype: ZombieType, rng: () => number): HitWound {
+  const part = rollPart(rng);
+  const fracture = rng() < MED.fractureChance[ztype];
+  const fracturePart: BodyPart | null = fracture ? (rng() < 0.5 ? 'legL' : 'legR') : null;
+  if (rng() < MED.noWoundChance[ztype]) {
+    return { wound: null, part, fracture, fracturePart };
+  }
+  const t = MED.woundType[ztype];
+  const r = rng();
+  const wound = r < t.scratch ? 'scratch' : r < t.scratch + t.laceration ? 'laceration' : 'bite';
+  return { wound, part, fracture, fracturePart };
+}
+
+function rollPart(rng: () => number): BodyPart {
+  const parts: BodyPart[] = ['torso', 'armL', 'armR', 'legL', 'legR'];
+  const total = parts.reduce((s, p) => s + MED.partWeight[p], 0);
+  let r = rng() * total;
+  for (const p of parts) {
+    r -= MED.partWeight[p];
+    if (r <= 0) return p;
+  }
+  return 'torso';
+}
+
+// --- wounds ----------------------------------------------------------------------
+/**
+ * Add a wound to the state. Bites / lacerations / scratches can start the
+ * Knox infection (bite 100%, laceration 25%, scratch 7% — Zomboid).
+ * Returns the created wound (or null when `type` is 'none').
+ * `rng` decides the Knox roll and (for bites) the exact death time.
+ */
+export function addWound(
+  s: MedicalState,
+  type: WoundType,
+  part: BodyPart,
+  nowMin: number,
+  rng: () => number,
+): Wound {
+  const w: Wound = {
+    id: s.nextWoundId++,
+    part,
+    type,
+    startMin: nowMin,
+    heal: 0,
+    bandaged: false,
+    dirt: 0,
+    disinfected: false,
+    stitched: false,
+    splinted: false,
+    infection: 0,
+  };
+  s.wounds.push(w);
+  if (type !== 'fracture' && !s.knox && rng() < MED.knoxChance[type]) {
+    const deathHours = MED.knoxDeathHoursMin + rng() * (MED.knoxDeathHoursMax - MED.knoxDeathHoursMin);
+    s.knox = { startMin: nowMin, deathMin: nowMin + deathHours * 60 };
+  }
+  recomputePain(s, nowMin);
+  return w;
+}
+
+/** HP lost per game-hour while this wound is open (bandaged/stitched = 0). */
+export function bleedRatePerHour(w: Wound): number {
+  if (w.type === 'fracture') return 0;
+  if (w.bandaged || w.stitched) return 0;
+  return MED.bleedPerHour[w.type];
+}
+
+/** True if any wound is actively bleeding (drives the smell radius). */
+export function isBleeding(s: MedicalState): boolean {
+  return s.wounds.some((w) => bleedRatePerHour(w) > 0);
+}
+
+/** True if the wound's normal infection has taken hold. */
+export function isWoundInfected(w: Wound): boolean {
+  return w.infection >= MED.infectedAt;
+}
+
+/** True if the bandage on this wound is dirty. */
+export function isBandageDirty(w: Wound): boolean {
+  return w.bandaged && w.dirt >= MED.dirtyAt;
+}
+
+/** Healing rate (% per game-hour) for a wound in its current state. */
+export function healRatePerHour(w: Wound): number {
+  if (w.type === 'fracture') {
+    return w.splinted ? 100 / MED.healHours.fracture : 0; // never heals without a splint
+  }
+  if (!w.bandaged && !w.stitched) return 0; // open wounds do not heal
+  if (isWoundInfected(w)) return 0; // an infected wound does not heal
+  let rate = 100 / MED.healHours[w.type];
+  if (w.stitched) rate *= MED.stitchHealMult;
+  if (w.disinfected) rate *= MED.disinfectHealMult;
+  if (isBandageDirty(w)) rate *= 0.5;
+  return rate;
+}
+
+/** Bandage a wound: stops the bleeding, healing starts. False if it cannot be bandaged. */
+export function applyBandage(s: MedicalState, woundId: number): boolean {
+  const w = s.wounds.find((x) => x.id === woundId);
+  if (!w || w.type === 'fracture' || w.bandaged || w.stitched) return false;
+  w.bandaged = true;
+  w.dirt = 0;
+  return true;
+}
+
+/** Remove a bandage (dirty, to replace it): the wound bleeds again. */
+export function removeBandage(s: MedicalState, woundId: number): boolean {
+  const w = s.wounds.find((x) => x.id === woundId);
+  if (!w || !w.bandaged) return false;
+  w.bandaged = false;
+  w.dirt = 0;
+  return true;
+}
+
+/** Disinfect a wound: clears normal infection and prevents new infection. */
+export function disinfect(s: MedicalState, woundId: number): boolean {
+  const w = s.wounds.find((x) => x.id === woundId);
+  if (!w || w.type === 'fracture' || w.disinfected) return false;
+  w.disinfected = true;
+  w.infection = 0;
+  return true;
+}
+
+/**
+ * Stitch a laceration / bite: bleeding stops at once, no bandage needed.
+ * Stitching an undisinfcted wound is risky (+30 infection — Zomboid).
+ * Scratches and fractures cannot be stitched.
+ */
+export function stitch(s: MedicalState, woundId: number): boolean {
+  const w = s.wounds.find((x) => x.id === woundId);
+  if (!w || (w.type !== 'laceration' && w.type !== 'bite') || w.stitched) return false;
+  w.stitched = true;
+  w.bandaged = false;
+  w.dirt = 0;
+  if (!w.disinfected) w.infection = Math.min(100, w.infection + MED.stitchDirtyInfection);
+  return true;
+}
+
+/** Splint a fractured leg: it starts healing (over ~3 days). */
+export function splint(s: MedicalState, woundId: number): boolean {
+  const w = s.wounds.find((x) => x.id === woundId);
+  if (!w || w.type !== 'fracture' || w.splinted) return false;
+  w.splinted = true;
+  return true;
+}
+
+/** Painkillers: pain drops to 0 for ~6 game-hours. */
+export function takePainkillers(s: MedicalState, nowMin: number): void {
+  s.painkillerUntilMin = nowMin + MED.painkillerHours * 60;
+  s.pain = 0;
+}
+
+/** Antibiotics: a 12-hour course that clears NORMAL wound infection.
+ * It does NOT touch the Knox infection (nothing does). */
+export function takeAntibiotics(s: MedicalState, nowMin: number): void {
+  s.antibioticsUntilMin = nowMin + MED.antibioticsHours * 60;
+}
+
+/** Food poisoning from rotten food (12h) or a poisonous mushroom (8h). */
+export function addFoodPoisoning(s: MedicalState, nowMin: number, kind: 'rotten' | 'mushroom'): void {
+  const hours = MED.foodPoisonHours[kind];
+  const until = nowMin + hours * 60;
+  // eating more bad food while poisoned extends it (never shortens it)
+  s.foodPoisonUntilMin = Math.max(s.foodPoisonUntilMin, until);
+}
+
+/** True while the food-poisoning status is active. */
+export function isFoodPoisoned(s: MedicalState, nowMin: number): boolean {
+  return s.foodPoisonUntilMin > nowMin;
+}
+
+// --- pain / speed / damage ---------------------------------------------------------
+/** Pain contribution of one wound. */
+export function woundPain(w: Wound): number {
+  return MED.painOf[w.type] + (isWoundInfected(w) ? MED.infectedPainBonus : 0);
+}
+
+/** Recompute pain from the wounds (0 while painkillers are active). */
+export function recomputePain(s: MedicalState, nowMin: number): void {
+  if (s.painkillerUntilMin > nowMin) {
+    s.pain = 0;
+    return;
+  }
+  let p = 0;
+  for (const w of s.wounds) p += woundPain(w);
+  s.pain = Math.min(100, p);
+}
+
+/** Movement speed multiplier from wounds + pain (1 = unhurt). */
+export function speedMult(s: MedicalState): number {
+  let m = 1;
+  for (const w of s.wounds) {
+    if (w.type === 'fracture') m *= MED.fractureSpeedMult;
+    else if (w.part === 'legL' || w.part === 'legR') m *= MED.legWoundSpeedMult;
+  }
+  if (s.pain >= MED.painHeavyAt) m *= MED.painHeavySpeedMult;
+  else if (s.pain >= MED.painSlowAt) m *= MED.painSpeedMult;
+  return Math.max(MED.minSpeedMult, m);
+}
+
+/** Attack damage multiplier from pain (1 = no pain). */
+export function damageMult(s: MedicalState): number {
+  if (s.pain >= MED.painHeavyAt) return MED.painHeavyDamageMult;
+  if (s.pain >= MED.painSlowAt) return MED.painDamageMult;
+  return 1;
+}
+
+// --- Knox infection ------------------------------------------------------------------
+export type KnoxStage = 'none' | 'incubation' | 'fever' | 'dying';
+
+/** Knox stage by hours since infection (for the UI). */
+export function knoxStage(s: MedicalState, nowMin: number): KnoxStage {
+  if (!s.knox) return 'none';
+  const h = (nowMin - s.knox.startMin) / 60;
+  if (h < 12) return 'incubation';
+  if (h < 36) return 'fever';
+  return 'dying';
+}
+
+/** HP drain per game-hour from the Knox infection at this moment. */
+export function knoxDrainPerHour(s: MedicalState, nowMin: number): number {
+  if (!s.knox) return 0;
+  const h = (nowMin - s.knox.startMin) / 60;
+  for (const stage of MED.knoxDrainPerHour) {
+    if (h < stage.untilHour) return stage.hp;
+  }
+  return 3;
+}
+
+/** True when the Knox infection's time is up — the player dies. */
+export function knoxDeathDue(s: MedicalState, nowMin: number): boolean {
+  return !!s.knox && nowMin >= s.knox.deathMin;
+}
+
+// --- per-tick update -------------------------------------------------------------------
+export interface MedicalTick {
+  /** HP change this tick: negative = damage, positive = regeneration */
+  hpDelta: number;
+}
+
+/**
+ * Advance the medical state by `gmin` game-minutes (now = `nowMin`).
+ * Bleeding / infected wounds / Knox / food poisoning drain HP; a fed,
+ * hydrated, non-bleeding player slowly regenerates. Bandages get dirty,
+ * wounds heal (or get infected), fractures only heal with a splint.
+ * Healed wounds are removed. The caller applies `hpDelta` to the
+ * player's health (negative via damagePlayer, positive as a heal).
+ */
+export function tickMedical(s: MedicalState, gmin: number, nowMin: number): MedicalTick {
+  if (gmin <= 0) return { hpDelta: 0 };
+  const hours = gmin / 60;
+  let hpDelta = 0;
+  const antibioticsActive = s.antibioticsUntilMin > nowMin;
+
+  for (const w of s.wounds) {
+    // bleeding drains HP
+    hpDelta -= bleedRatePerHour(w) * hours;
+    // an infected wound drains HP
+    if (isWoundInfected(w)) hpDelta -= MED.infectedDrainPerHour * hours;
+    // bandages get dirty over time
+    if (w.bandaged) w.dirt = Math.min(100, w.dirt + MED.dirtPerHour * hours);
+    // normal wound infection: grows when the wound is open or dirty,
+    // shrinks while antibiotics are running. Fractures are not open
+    // wounds — a broken bone cannot get a wound infection.
+    if (w.type !== 'fracture' && !w.disinfected) {
+      let gain: number;
+      if (!w.bandaged && !w.stitched) gain = MED.infectionPerHour.open;
+      else if (w.stitched) gain = MED.infectionPerHour.stitched;
+      else gain = isBandageDirty(w) ? MED.infectionPerHour.dirtyBandage : MED.infectionPerHour.cleanBandage;
+      w.infection = Math.max(0, Math.min(100, w.infection + gain * hours));
+    }
+    if (w.type !== 'fracture' && antibioticsActive) {
+      w.infection = Math.max(0, w.infection - MED.antibioticsClearPerHour * hours);
+    }
+    // healing (bandaged / stitched / splinted only, never while infected)
+    // snap to 100: (100/36) * 12 three times is 99.999... in floating
+    // point, and a wound stuck at 99.999% would never heal
+    w.heal = Math.min(100, w.heal + healRatePerHour(w) * hours);
+    if (w.heal > 100 - 1e-6) w.heal = 100;
+  }
+  // healed wounds are gone
+  s.wounds = s.wounds.filter((w) => w.heal < 100);
+
+  // Knox infection: fever drain, growing with the stage
+  hpDelta -= knoxDrainPerHour(s, nowMin) * hours;
+  // food poisoning: nausea, slow HP drain while it lasts
+  if (isFoodPoisoned(s, nowMin)) hpDelta -= MED.foodPoisonDrainPerHour * hours;
+  // (HP regeneration lives in regenPerTick — it needs hunger/thirst,
+  // which the scene passes in; see below)
+  recomputePain(s, nowMin);
+  return { hpDelta };
+}
+
+/**
+ * HP regeneration for the tick: +1 HP / game-hour when the player is fed
+ * and hydrated and has no bleeding wound. The scene adds this on top of
+ * tickMedical's hpDelta (it needs hunger/thirst, which live in the scene).
+ */
+export function regenPerTick(s: MedicalState, gmin: number, hunger: number, thirst: number): number {
+  if (isBleeding(s)) return 0;
+  if (hunger <= MED.regenHungerAbove || thirst <= MED.regenThirstAbove) return 0;
+  return (MED.regenPerHour * gmin) / 60;
+}
+
+// --- display ---------------------------------------------------------------------------
+/** One-line state for a wound row in the health panel. */
+export function woundLabel(w: Wound): string {
+  const part = BODY_PART_NAME[w.part];
+  const name = WOUND_NAME[w.type];
+  if (w.type === 'fracture') {
+    return `${name} — ${part} (${w.splinted ? 'đã nẹp' : 'CHƯA nẹp'}, hồi ${Math.round(w.heal)}%)`;
+  }
+  const bits: string[] = [];
+  if (w.stitched) bits.push('đã khâu');
+  else if (w.bandaged) bits.push(isBandageDirty(w) ? `băng BẨN (${Math.round(w.dirt)}%)` : 'đang băng');
+  else bits.push('CHẢY MÁU');
+  if (w.disinfected) bits.push('đã khử trùng');
+  if (isWoundInfected(w)) bits.push('NHIỄM TRÙNG');
+  bits.push(`hồi ${Math.round(w.heal)}%`);
+  return `${name} — ${part} (${bits.join(', ')})`;
+}
+
+/** Status lines for the HUD / health panel (bleeding, pain, fever...). */
+export function statusLines(s: MedicalState, nowMin: number): string[] {
+  const out: string[] = [];
+  if (s.knox) {
+    const stage = knoxStage(s, nowMin);
+    const hoursLeft = Math.max(0, (s.knox.deathMin - nowMin) / 60);
+    out.push(
+      stage === 'incubation'
+        ? 'NHIỄM TRÙNG ZOMBIE — ủ bệnh (không chữa được)'
+        : stage === 'fever'
+          ? `NHIỄM TRÙNG ZOMBIE — đang sốt (không chữa được, còn ~${Math.round(hoursLeft)} giờ)`
+          : `NHIỄM TRÙNG ZOMBIE — nguy kịch (không chữa được, còn ~${Math.round(hoursLeft)} giờ)`,
+    );
+  }
+  if (isBleeding(s)) out.push('Đang chảy máu! (zombie ngửi thấy từ xa)');
+  if (s.pain >= MED.painHeavyAt) out.push(`Đau dữ dội (${Math.round(s.pain)}) — đi chậm, đánh yếu`);
+  else if (s.pain >= MED.painSlowAt) out.push(`Đau (${Math.round(s.pain)}) — đi chậm hơn`);
+  else if (s.pain > 0) out.push(`Đau nhẹ (${Math.round(s.pain)})`);
+  if (isFoodPoisoned(s, nowMin)) out.push('Ngộ độc thực phẩm (buồn nôn)');
+  const infected = s.wounds.filter((w) => isWoundInfected(w)).length;
+  if (infected > 0) out.push(`Vết thương nhiễm trùng x${infected} — cần khử trùng / kháng sinh`);
+  return out;
+}
+
+/** The worst unbandaged bleeding wound (quick-use bandage target), if any. */
+export function worstOpenWound(s: MedicalState): Wound | null {
+  let best: Wound | null = null;
+  for (const w of s.wounds) {
+    if (w.type === 'fracture' || w.bandaged || w.stitched) continue;
+    if (!best || MED.bleedPerHour[w.type] > MED.bleedPerHour[best.type]) best = w;
+  }
+  return best;
+}
+
+/** The worst wound that still needs disinfecting, if any. */
+export function worstUndisinfectedWound(s: MedicalState): Wound | null {
+  for (const w of s.wounds) {
+    if (w.type !== 'fracture' && !w.disinfected) return w;
+  }
+  return null;
+}
+
+/** The worst unstitched laceration / bite, if any. */
+export function worstStitchableWound(s: MedicalState): Wound | null {
+  for (const w of s.wounds) {
+    if ((w.type === 'laceration' || w.type === 'bite') && !w.stitched) return w;
+  }
+  return null;
+}
+
+/** The worst unsplinted fracture, if any. */
+export function worstUnsplintedFracture(s: MedicalState): Wound | null {
+  for (const w of s.wounds) {
+    if (w.type === 'fracture' && !w.splinted) return w;
+  }
+  return null;
+}

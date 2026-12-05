@@ -7,3 +7,4 @@ export * from '../src/iso';
 export * from '../src/zombies';
 export * from '../src/crafting';
 export * from '../src/food';
+export * from '../src/medical';

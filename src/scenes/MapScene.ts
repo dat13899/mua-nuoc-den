@@ -118,6 +118,35 @@ import {
   type NoiseKind,
   type ZombieType,
 } from '../zombies';
+// GĐ6: wounds / first aid / Knox infection / pain / food poisoning
+import {
+  MED,
+  addFoodPoisoning,
+  addWound,
+  applyBandage,
+  damageMult,
+  disinfect,
+  freshMedical,
+  isBleeding,
+  isFoodPoisoned,
+  knoxDeathDue,
+  regenPerTick,
+  removeBandage,
+  rollHitWound,
+  speedMult,
+  splint,
+  statusLines,
+  stitch,
+  takeAntibiotics,
+  takePainkillers,
+  tickMedical,
+  woundLabel,
+  worstOpenWound,
+  worstStitchableWound,
+  worstUndisinfectedWound,
+  worstUnsplintedFracture,
+  type MedicalState,
+} from '../medical';
 
 // --- palette (muted pixel-art, Zomboid-ish) -------------------------------
 const C = {
@@ -402,6 +431,14 @@ export class MapScene extends Phaser.Scene {
   private plotPanel: Phaser.GameObjects.Container | null = null;
   private plotPanelRect = { x: 0, y: 0, w: 0, h: 0 };
   private plotActions: { label: string; act: string; arg?: string }[] = [];
+  // --- GĐ6: medical — wounds / first aid / Knox infection / pain ---
+  private medical: MedicalState = freshMedical();
+  private healthOpen = false;
+  private healthSel = 0;
+  private healthPanel: Phaser.GameObjects.Container | null = null;
+  private healthPanelRect = { x: 0, y: 0, w: 0, h: 0 };
+  private healthWoundCount = 0; // wounds shown in the open panel (refresh on change)
+  private deathCause: string | null = null; // shown on the game-over screen
   // drag-to-pan: camera target in iso screen coords; freeCam = camera panned
   // away from the player (stays until the player moves with WASD/arrows)
   private camTarget = { x: 0, y: 0 };
@@ -503,6 +540,13 @@ export class MapScene extends Phaser.Scene {
     this.plotSel = 0;
     this.plotPanel = null;
     this.plotActions = [];
+    // GĐ6: fresh medical state — no wounds, no infection, no pain
+    this.medical = freshMedical();
+    this.healthOpen = false;
+    this.healthSel = 0;
+    this.healthPanel = null;
+    this.healthWoundCount = 0;
+    this.deathCause = null;
     // area density + horde-centre candidates are pure functions of the
     // map: compute once per run (cheap, ~5k ops) for spawn weighting,
     // horde placement and migration targets
@@ -573,7 +617,7 @@ export class MapScene extends Phaser.Scene {
     const kb = this.input.keyboard;
     if (kb) {
       this.keys = kb.addKeys(
-        'W,A,S,D,UP,DOWN,LEFT,RIGHT,ZERO,SHIFT,J,ONE,TWO,E,I,TAB,ESC,U,Q,X,ENTER,C,B,N,F,G,V',
+        'W,A,S,D,UP,DOWN,LEFT,RIGHT,ZERO,SHIFT,J,ONE,TWO,E,I,TAB,ESC,U,Q,X,ENTER,C,B,N,F,G,V,H,K,R,P,T,Y,L',
       ) as Record<string, Phaser.Input.Keyboard.Key>;
     }
     this.input.on('wheel', (_p: Phaser.Input.Pointer, _o: unknown[], _dx: number, dy: number) => {
@@ -693,6 +737,8 @@ export class MapScene extends Phaser.Scene {
       // GĐ5: re-centre the cooking / plot panels on resize
       if (this.cookOpen) this.buildCookPanel();
       if (this.plotOpen) this.buildPlotPanel();
+      // GĐ6: re-centre the health panel on resize
+      if (this.healthOpen) this.buildHealthPanel();
       if (this.sleeping) this.showSleepOverlay();
     };
     this.scale.on('resize', onResize);
@@ -950,6 +996,9 @@ export class MapScene extends Phaser.Scene {
           this.tickStats(dt);
           // GĐ5: crops keep growing while asleep (time passes)
           this.tickPlots(dt);
+          // GĐ6: wounds bleed / heal / infect while asleep too (Zomboid:
+          // you can bleed out or die of the infection in your sleep)
+          this.tickMedical(dt);
           this.updateZombies(dt);
           this.updateSleepWake();
         }
@@ -959,6 +1008,8 @@ export class MapScene extends Phaser.Scene {
         this.tickClock(dt);
         this.tickStats(dt);
         this.tickPlots(dt);
+        // GĐ6: wounds / infection / pain tick with the clock (game-minutes)
+        this.tickMedical(dt);
         this.tickTimed(dt);
         this.updateZombies(dt);
         this.updatePickups();
@@ -1077,6 +1128,36 @@ export class MapScene extends Phaser.Scene {
     if (drain > 0) this.damagePlayer((drain / 60) * gmin, false);
   }
 
+  // GĐ6: wounds / infection / pain tick with the clock (game-minutes, so
+  // sleeping at 10x also accelerates bleeding and healing — Zomboid
+  // fast-forward). Bleeding / Knox / food poisoning drain HP through
+  // damagePlayer (no flash, like starvation); a fed, hydrated,
+  // non-bleeding player slowly regenerates.
+  private tickMedical(dt: number): void {
+    const gmin = dt * SURVIVAL.minPerRealSec * (this.sleeping ? SLEEP.timeMult : 1);
+    if (gmin <= 0) return;
+    const res = tickMedical(this.medical, gmin, this.clockMin);
+    // the smell radius follows the bleeding state (GĐ3 wired it up)
+    this.bleeding = isBleeding(this.medical);
+    let hpDelta = res.hpDelta;
+    hpDelta += regenPerTick(this.medical, gmin, this.hunger, this.thirst);
+    if (hpDelta < 0) this.damagePlayer(-hpDelta, false);
+    else if (hpDelta > 0) this.health = Math.min(SURVIVAL.maxHealth, this.health + hpDelta);
+    // the Knox infection kills on its own clock (2-3 days) even at full HP
+    if (!this.gameOver && knoxDeathDue(this.medical, this.clockMin)) {
+      this.deathCause = 'Nhiễm trùng zombie';
+      this.damagePlayer(SURVIVAL.maxHealth + 1, false);
+    }
+    // a wound may have healed away — refresh the open health panel then
+    // (only on a count change, never every frame: rebuilding the panel
+    // each frame would destroy the text under the mouse)
+    if (this.healthOpen && this.medical.wounds.length !== this.healthWoundCount) {
+      this.healthWoundCount = this.medical.wounds.length;
+      this.healthSel = Math.max(0, Math.min(this.healthSel, this.medical.wounds.length - 1));
+      this.buildHealthPanel();
+    }
+  }
+
   // GĐ2: J = attack with the equipped weapon; 1/2 = quick eat/drink from
   // the inventory; E = interact (door / container / ground item);
   // I/Tab = inventory; Esc = close panel; U/Q/X/Enter = panel actions.
@@ -1093,6 +1174,7 @@ export class MapScene extends Phaser.Scene {
       else if (this.craftOpen) this.closeCraft();
       else if (this.cookOpen) this.closeCook();
       else if (this.plotOpen) this.closePlot();
+      else if (this.healthOpen) this.closeHealth();
       else this.interact();
     }
     if (
@@ -1104,6 +1186,7 @@ export class MapScene extends Phaser.Scene {
         if (this.craftOpen) this.closeCraft();
         if (this.cookOpen) this.closeCook();
         if (this.plotOpen) this.closePlot();
+        if (this.healthOpen) this.closeHealth();
         this.openInventory();
       }
     }
@@ -1113,7 +1196,20 @@ export class MapScene extends Phaser.Scene {
         if (this.invOpen) this.closeInventory();
         if (this.cookOpen) this.closeCook();
         if (this.plotOpen) this.closePlot();
+        if (this.healthOpen) this.closeHealth();
         this.openCraft();
+      }
+    }
+    // GĐ6: H = health panel (body / wounds / treatments); the game does
+    // NOT pause while it is open — same as the inventory (Zomboid)
+    if (Phaser.Input.Keyboard.JustDown(this.keys.H)) {
+      if (this.healthOpen) this.closeHealth();
+      else {
+        if (this.invOpen) this.closeInventory();
+        if (this.craftOpen) this.closeCraft();
+        if (this.cookOpen) this.closeCook();
+        if (this.plotOpen) this.closePlot();
+        this.openHealth();
       }
     }
     if (Phaser.Input.Keyboard.JustDown(this.keys.B)) this.tryBarricade();
@@ -1135,11 +1231,23 @@ export class MapScene extends Phaser.Scene {
     if (Phaser.Input.Keyboard.JustDown(this.keys.ESC) && this.craftOpen) this.closeCraft();
     if (Phaser.Input.Keyboard.JustDown(this.keys.ESC) && this.cookOpen) this.closeCook();
     if (Phaser.Input.Keyboard.JustDown(this.keys.ESC) && this.plotOpen) this.closePlot();
+    if (Phaser.Input.Keyboard.JustDown(this.keys.ESC) && this.healthOpen) this.closeHealth();
     if (this.invOpen) {
       if (Phaser.Input.Keyboard.JustDown(this.keys.U)) this.useSelected();
       if (Phaser.Input.Keyboard.JustDown(this.keys.Q)) this.equipSelected();
       if (Phaser.Input.Keyboard.JustDown(this.keys.X)) this.dropSelected();
       if (Phaser.Input.Keyboard.JustDown(this.keys.ENTER)) this.transferSelected();
+    }
+    // GĐ6: health panel actions — U bandage, L disinfect, K stitch,
+    // R remove bandage, Y splint a fracture, P painkillers, T antibiotics
+    if (this.healthOpen) {
+      if (Phaser.Input.Keyboard.JustDown(this.keys.U)) this.treatSelected('bandage');
+      if (Phaser.Input.Keyboard.JustDown(this.keys.L)) this.treatSelected('disinfect');
+      if (Phaser.Input.Keyboard.JustDown(this.keys.K)) this.treatSelected('stitch');
+      if (Phaser.Input.Keyboard.JustDown(this.keys.R)) this.treatSelected('removeBandage');
+      if (Phaser.Input.Keyboard.JustDown(this.keys.Y)) this.treatSelected('splint');
+      if (Phaser.Input.Keyboard.JustDown(this.keys.P)) this.useHealthMedicine('painkillers');
+      if (Phaser.Input.Keyboard.JustDown(this.keys.T)) this.useHealthMedicine('antibiotics');
     }
     if (this.craftOpen) {
       if (Phaser.Input.Keyboard.JustDown(this.keys.ENTER)) this.craftSelected();
@@ -1174,30 +1282,112 @@ export class MapScene extends Phaser.Scene {
 
   /** Apply an item's effect and remove it from the inventory.
    * GĐ5: food goes through eatValues — freshness scales the hunger,
-   * rotten food poisons, mushrooms can be poisonous. */
+   * rotten food poisons, mushrooms can be poisonous.
+   * GĐ6: poisoning is now a STATUS (nausea, slow HP drain for hours),
+   * not an instant HP hit. Medical items treat wounds (bandage stops
+   * bleeding, alcohol disinfects, suture stitches, splint splints,
+   * painkillers clear pain, antibiotics clear normal wound infection)
+   * — they are routed by item id, and are NOT consumed when there is
+   * nothing for them to treat. */
   private useItem(inst: ItemInstance): void {
     const def = itemDef(inst);
     if (def.kind === 'food' || def.kind === 'drink') {
       const ev = eatValues(def, inst, this.clockMin, Math.random);
       if (ev.hunger) this.hunger = Math.min(SURVIVAL.maxHunger, this.hunger + ev.hunger);
       if (ev.thirst) this.thirst = Math.min(SURVIVAL.maxThirst, this.thirst + ev.thirst);
-      if (ev.hpDelta < 0) this.damagePlayer(-ev.hpDelta, true);
-      else if (ev.hpDelta > 0) this.health = Math.min(SURVIVAL.maxHealth, this.health + ev.hpDelta);
+      if (ev.poisoned) {
+        // GĐ6: rotten food / poisonous mushroom = food poisoning status
+        // (12h / 8h, -1 HP per game-hour, nausea) — rest is the cure
+        const kind = def.id === 'mushroom' ? 'mushroom' : 'rotten';
+        addFoodPoisoning(this.medical, this.clockMin, kind);
+        this.showNotice('Bị ngộ độc thực phẩm! (buồn nôn — nghỉ ngơi sẽ khỏi)');
+      } else if (ev.hpDelta > 0) {
+        this.health = Math.min(SURVIVAL.maxHealth, this.health + ev.hpDelta);
+        this.showNotice(
+          `Đã ăn: ${def.name}${ev.hunger > 0 && ev.hunger < (def.hunger ?? 0) ? ' (hơi ôi, ít no hơn)' : ''}`,
+        );
+      } else {
+        this.showNotice(`Đã ăn: ${def.name}`);
+      }
       this.inventory.removeItem(inst);
-      this.showNotice(
-        ev.poisoned
-          ? `Ăn phải đồ hỏng/nấm độc! (${ev.hpDelta} máu)`
-          : `Đã ăn: ${def.name}${ev.hunger > 0 && ev.hunger < (def.hunger ?? 0) ? ' (hơi ôi, ít no hơn)' : ''}`,
-      );
     } else if (def.kind === 'medical') {
-      if (def.heal) this.health = Math.min(SURVIVAL.maxHealth, this.health + def.heal);
-      this.inventory.removeItem(inst);
-      this.showNotice(`Đã dùng: ${def.name} (+${def.heal} máu)`);
+      this.useMedical(inst);
     } else {
       this.showNotice(`${def.name} không dùng trực tiếp được`);
       return;
     }
     if (this.invOpen) this.buildPanel();
+  }
+
+  /** Use a medical item on the worst wound that needs it (quick use).
+   * Returns false (and does NOT consume the item) when there is nothing
+   * for it to treat. The health panel (H) treats a CHOSEN wound. */
+  private useMedical(inst: ItemInstance): void {
+    const def = itemDef(inst);
+    const m = this.medical;
+    if (inst.defId === 'bandage') {
+      const w = worstOpenWound(m);
+      if (!w) {
+        this.showNotice('Không có vết thương hở cần băng');
+        return;
+      }
+      if (applyBandage(m, w.id)) {
+        this.inventory.removeItem(inst);
+        this.showNotice(`Đã băng: ${woundLabel(w)}`);
+      }
+    } else if (inst.defId === 'alcohol') {
+      const w = worstUndisinfectedWound(m);
+      if (!w) {
+        this.showNotice('Không có vết thương cần khử trùng');
+        return;
+      }
+      if (disinfect(m, w.id)) {
+        this.inventory.removeItem(inst);
+        this.showNotice(`Đã khử trùng: ${woundLabel(w)}`);
+      }
+    } else if (inst.defId === 'suture') {
+      const w = worstStitchableWound(m);
+      if (!w) {
+        this.showNotice('Không có vết rách / vết cắn cần khâu');
+        return;
+      }
+      if (stitch(m, w.id)) {
+        this.inventory.removeItem(inst);
+        this.showNotice(
+          `Đã khâu: ${woundLabel(w)}${w.disinfected ? '' : ' (chưa khử trùng — dễ nhiễm trùng!)'}`,
+        );
+      }
+    } else if (inst.defId === 'splint') {
+      const w = worstUnsplintedFracture(m);
+      if (!w) {
+        this.showNotice('Không có xương gãy cần nẹp');
+        return;
+      }
+      if (splint(m, w.id)) {
+        this.inventory.removeItem(inst);
+        this.showNotice(`Đã nẹp: ${woundLabel(w)}`);
+      }
+    } else if (inst.defId === 'painkillers') {
+      if (m.pain <= 0) {
+        this.showNotice('Đang không đau — không cần thuốc giảm đau');
+        return;
+      }
+      takePainkillers(m, this.clockMin);
+      this.inventory.removeItem(inst);
+      this.showNotice('Đã uống thuốc giảm đau (hết đau ~6 giờ)');
+    } else if (inst.defId === 'antibiotics') {
+      takeAntibiotics(m, this.clockMin);
+      this.inventory.removeItem(inst);
+      this.showNotice(
+        m.knox
+          ? 'Đã uống kháng sinh (trị vết thương nhiễm trùng — KHÔNG chữa được nhiễm trùng zombie)'
+          : 'Đã uống kháng sinh (đang trị vết thương nhiễm trùng, 12 giờ)',
+      );
+    } else {
+      this.showNotice(`${def.name} không dùng trực tiếp được`);
+      return;
+    }
+    if (this.healthOpen) this.buildHealthPanel();
   }
 
   private showNotice(text: string): void {
@@ -1256,6 +1446,8 @@ export class MapScene extends Phaser.Scene {
     let speed = this.player.running ? SURVIVAL.runSpeed : PLAYER_SPEED;
     if (this.fatigue <= 0) speed *= SURVIVAL.fatigueSlowMult;
     speed *= this.inventory.speedMult();
+    // GĐ6: wounded legs / fractures / pain slow the player (Zomboid)
+    speed *= speedMult(this.medical);
     const step = speed * dt;
     // axis-separated movement so the player slides along walls
     const nx = this.player.x + dx * step;
@@ -1285,7 +1477,8 @@ export class MapScene extends Phaser.Scene {
     return BARE_HANDS;
   }
 
-  /** Swing the equipped weapon: 120-degree arc in front, durability wears. */
+  /** Swing the equipped weapon: 120-degree arc in front, durability wears.
+   * GĐ6: pain weakens the swing (Zomboid). */
   private attack(): void {
     if (this.gameOver) return;
     // GĐ4: attacking cancels a timed action (you stop to fight)
@@ -1307,7 +1500,8 @@ export class MapScene extends Phaser.Scene {
       if (d > ws.range) continue;
       const dot = d < 0.01 ? 1 : (dx * fx + dy * fy) / d;
       if (dot < SURVIVAL.attackArcCos) continue;
-      z.hp -= ws.damage;
+      // GĐ6: pain weakens the swing
+      z.hp -= ws.damage * damageMult(this.medical);
       hitSomething = true;
       // knockback away from the player (blocked by walls/water)
       const kx = dx / (d || 1);
@@ -1355,6 +1549,38 @@ export class MapScene extends Phaser.Scene {
     }
   }
 
+  // GĐ6: a landed zombie hit deals its damage AND rolls a wound
+  // (scratch / laceration / bite — Zomboid; a bite is the Knox death
+  // sentence). A heavy hit can also fracture a leg. The wound is
+  // reported so the player knows what happened.
+  private zombieHit(z: Zombie, dmg: number): void {
+    this.damagePlayer(dmg, true);
+    if (this.gameOver) return;
+    const roll = rollHitWound(z.type, Math.random);
+    const msgs: string[] = [];
+    if (roll.wound) {
+      addWound(this.medical, roll.wound, roll.part, this.clockMin, Math.random);
+      msgs.push(
+        roll.wound === 'bite'
+          ? 'Bị zombie CẮN! (nhiễm trùng — không chữa được)'
+          : roll.wound === 'laceration'
+            ? 'Bị rách sâu!'
+            : 'Bị trầy xước!',
+      );
+    }
+    if (roll.fracture && roll.fracturePart) {
+      const already = this.medical.wounds.some(
+        (w) => w.type === 'fracture' && w.part === roll.fracturePart,
+      );
+      if (!already) {
+        addWound(this.medical, 'fracture', roll.fracturePart, this.clockMin, Math.random);
+        msgs.push('Gãy chân! (cần nẹp gỗ)');
+      }
+    }
+    this.bleeding = isBleeding(this.medical);
+    if (msgs.length > 0) this.showNotice(msgs.join(' '));
+  }
+
   private die(): void {
     this.gameOver = true;
     this.closeAllOverlays(); // GĐ2/GĐ4: no panel / sleep / timed action over death
@@ -1384,6 +1610,8 @@ export class MapScene extends Phaser.Scene {
           `Sống sót: ${day} ngày — chết lúc ${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`,
           `Zombie đã giết: ${this.kills}`,
           `Đói: ${Math.round(this.hunger)}   Khát: ${Math.round(this.thirst)}`,
+          // GĐ6: the Knox infection is a named cause of death
+          ...(this.deathCause ? [`Nguyên nhân: ${this.deathCause}`] : []),
         ].join('\n'),
         { fontFamily: 'monospace', fontSize: '18px', color: '#ffffff', align: 'center' },
       )
@@ -1716,9 +1944,10 @@ export class MapScene extends Phaser.Scene {
           z.faceY = ddy / dd;
         }
         // attack when close enough (per-type damage / cooldown / range)
+        // GĐ6: a hit also rolls a wound (scratch / laceration / bite)
         if (!attackingDoor && d < stats.attackRange && z.attackCd <= 0) {
           z.attackCd = stats.attackCooldown;
-          this.damagePlayer(stats.attackDamage, true);
+          this.zombieHit(z, stats.attackDamage);
         }
         speed = attackingDoor ? 0 : z.chase * (night ? SURVIVAL.zombieNightSpeedMult : 1);
         mx = dx / (d || 1);
@@ -2165,6 +2394,7 @@ export class MapScene extends Phaser.Scene {
     this.closeCraft();
     this.closeCook();
     this.closePlot();
+    this.closeHealth();
     this.placing = null;
     this.timed = null;
     this.hideTimedUi();
@@ -2172,15 +2402,23 @@ export class MapScene extends Phaser.Scene {
     this.sleeping = false;
   }
 
-  /** Any overlay panel open (inventory / craft / cook / plot)? */
+  /** Any overlay panel open (inventory / craft / cook / plot / health)? */
   private anyPanelOpen(): boolean {
-    return this.invOpen || this.craftOpen || this.cookOpen || this.plotOpen !== null;
+    return (
+      this.invOpen || this.craftOpen || this.cookOpen || this.plotOpen !== null || this.healthOpen
+    );
   }
 
   private pointerOnPanel(x: number, y: number): boolean {
     const on = (r: { x: number; y: number; w: number; h: number }): boolean =>
       r.w > 0 && x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
-    return on(this.panelRect) || on(this.craftPanelRect) || on(this.cookPanelRect) || on(this.plotPanelRect);
+    return (
+      on(this.panelRect) ||
+      on(this.craftPanelRect) ||
+      on(this.cookPanelRect) ||
+      on(this.plotPanelRect) ||
+      on(this.healthPanelRect)
+    );
   }
 
   // --- GĐ2: inventory panel --------------------------------------------------
@@ -2402,6 +2640,225 @@ export class MapScene extends Phaser.Scene {
         color: '#aaaaaa',
       }),
     );
+  }
+
+  // --- GĐ6: health panel (body / wounds / first aid) -----------------------
+  private openHealth(): void {
+    this.openContainer = null;
+    this.openCrate = null;
+    this.placing = null;
+    this.healthOpen = true;
+    this.healthSel = 0;
+    this.healthWoundCount = this.medical.wounds.length;
+    this.buildHealthPanel();
+  }
+
+  private closeHealth(): void {
+    this.healthOpen = false;
+    if (this.healthPanel) {
+      this.healthPanel.destroy();
+      this.healthPanel = null;
+    }
+    this.healthPanelRect = { x: 0, y: 0, w: 0, h: 0 };
+  }
+
+  /** Treat the selected wound (consumes the item from the inventory). */
+  private treatSelected(
+    action: 'bandage' | 'disinfect' | 'stitch' | 'removeBandage' | 'splint',
+  ): void {
+    const w = this.medical.wounds[this.healthSel];
+    if (!w) {
+      this.showNotice('Không có vết thương nào');
+      return;
+    }
+    const m = this.medical;
+    if (action === 'removeBandage') {
+      if (removeBandage(m, w.id)) {
+        this.showNotice('Đã gỡ băng — vết thương chảy máu trở lại!');
+        this.buildHealthPanel();
+      } else {
+        this.showNotice('Vết thương này không có băng để gỡ');
+      }
+      return;
+    }
+    const need = action === 'bandage' ? 'bandage' : action === 'disinfect' ? 'alcohol' : action === 'stitch' ? 'suture' : 'splint';
+    if (countOfDef(this.inventory, need) <= 0) {
+      this.showNotice(`Không có ${ITEM_DEFS[need].name} trong túi`);
+      return;
+    }
+    let ok = false;
+    if (action === 'bandage') ok = applyBandage(m, w.id);
+    else if (action === 'disinfect') ok = disinfect(m, w.id);
+    else if (action === 'stitch') ok = stitch(m, w.id);
+    else if (action === 'splint') ok = splint(m, w.id);
+    if (!ok) {
+      const why =
+        action === 'bandage'
+          ? w.type === 'fracture'
+            ? 'Gãy xương không băng được — cần nẹp'
+            : w.stitched
+              ? 'Vết thương đã khâu, không cần băng'
+              : 'Vết thương đã được băng rồi'
+          : action === 'disinfect'
+            ? w.type === 'fracture'
+              ? 'Gãy xương không khử trùng được'
+              : 'Vết thương đã khử trùng rồi'
+            : action === 'stitch'
+              ? w.type !== 'laceration' && w.type !== 'bite'
+                ? 'Chỉ khâu được vết rách / vết cắn'
+                : 'Vết thương đã khâu rồi'
+              : w.type !== 'fracture'
+                ? 'Chỉ nẹp được xương gãy'
+                : 'Đã nẹp rồi';
+      this.showNotice(why);
+      return;
+    }
+    removeDefs(this.inventory, need, 1);
+    this.showNotice(
+      action === 'stitch' && !w.disinfected
+        ? `Đã khâu: ${woundLabel(w)} (chưa khử trùng — dễ nhiễm trùng!)`
+        : `Đã chữa: ${woundLabel(w)}`,
+    );
+    this.buildHealthPanel();
+  }
+
+  /** Take painkillers / antibiotics from the inventory (panel shortcut). */
+  private useHealthMedicine(kind: 'painkillers' | 'antibiotics'): void {
+    const inst = this.inventory.items.find((it) => it.defId === kind);
+    if (!inst) {
+      this.showNotice(`Không có ${ITEM_DEFS[kind].name} trong túi`);
+      return;
+    }
+    this.useMedical(inst);
+  }
+
+  /** (Re)build the health panel from current state. */
+  private buildHealthPanel(): void {
+    if (this.healthPanel) this.healthPanel.destroy();
+    const W = 620;
+    const H = 440;
+    const px = Math.round((this.scale.width - W) / 2);
+    const py = Math.round((this.scale.height - H) / 2);
+    this.healthPanelRect = { x: px, y: py, w: W, h: H };
+    const c = this.add.container(px, py).setScrollFactor(0).setDepth(1500);
+    this.healthPanel = c;
+    const mkText = (
+      x: number,
+      y: number,
+      text: string,
+      style: { fontSize?: string; color?: string; backgroundColor?: string },
+    ): Phaser.GameObjects.Text =>
+      this.add
+        .text(x, y, text, {
+          fontFamily: 'monospace',
+          fontSize: style.fontSize ?? '14px',
+          color: style.color ?? '#ffffff',
+          backgroundColor: style.backgroundColor,
+          padding: { x: 6, y: 3 },
+        })
+        .setScrollFactor(0);
+    c.add(this.add.rectangle(0, 0, W, H, 0x141414, 0.96).setOrigin(0, 0));
+    c.add(this.add.rectangle(0, 0, W, H).setOrigin(0, 0).setStrokeStyle(2, 0x8a8a8a));
+    c.add(
+      mkText(16, 12, `Sức khỏe — Máu ${Math.round(this.health)}/${SURVIVAL.maxHealth}`, {
+        fontSize: '16px',
+        color: '#ffd75e',
+      }),
+    );
+    const closeBtn = mkText(W - 110, 12, 'Đóng [H]', { fontSize: '14px', backgroundColor: '#8a3a26' });
+    closeBtn.setInteractive({ useHandCursor: true });
+    closeBtn.on('pointerdown', () => this.closeHealth());
+    c.add(closeBtn);
+    // status lines (Knox infection / bleeding / pain / poisoning)
+    const statuses = statusLines(this.medical, this.clockMin);
+    let y = 44;
+    if (statuses.length === 0) {
+      c.add(mkText(16, y, 'Khỏe mạnh — không có vết thương.', { fontSize: '13px', color: '#7ad07a' }));
+      y += 22;
+    } else {
+      for (const line of statuses) {
+        const bad = line.startsWith('NHIỄM') || line.includes('chảy máu') || line.includes('nguy kịch');
+        c.add(mkText(16, y, line, { fontSize: '13px', color: bad ? '#ff6a5a' : '#ffd75e' }));
+        y += 22;
+      }
+    }
+    // wound rows (click to select)
+    y += 6;
+    c.add(mkText(16, y, 'Vết thương:', { fontSize: '14px', color: '#9ac8e0' }));
+    y += 24;
+    const ROW_H = 22;
+    const wounds = this.medical.wounds;
+    if (wounds.length === 0) {
+      c.add(mkText(16, y, '(Không có vết thương)', { fontSize: '13px', color: '#888888' }));
+      y += 24;
+    } else {
+      wounds.forEach((w, i) => {
+        if (i === this.healthSel) {
+          c.add(this.add.rectangle(12, y - 2, W - 24, ROW_H, 0x3a5a7a, 0.9).setOrigin(0, 0));
+        }
+        const t = mkText(16, y, woundLabel(w), { fontSize: '13px' });
+        t.setInteractive({ useHandCursor: true });
+        t.on('pointerdown', () => {
+          this.healthSel = i;
+          this.buildHealthPanel();
+        });
+        c.add(t);
+        y += ROW_H;
+      });
+    }
+    // treatment buttons for the selected wound + medicines
+    const btnY = y + 10;
+    const mkBtn = (x: number, label: string, cb: () => void): void => {
+      const b = mkText(x, btnY, label, { fontSize: '13px', backgroundColor: '#4a6a8a' });
+      b.setInteractive({ useHandCursor: true });
+      b.on('pointerdown', cb);
+      c.add(b);
+    };
+    let bx = 16;
+    const w = wounds[this.healthSel];
+    if (w) {
+      if (!w.bandaged && !w.stitched && w.type !== 'fracture') {
+        mkBtn(bx, `Băng [U] (${countOfDef(this.inventory, 'bandage')})`, () => this.treatSelected('bandage'));
+        bx += 128;
+      }
+      if (!w.disinfected && w.type !== 'fracture') {
+        mkBtn(bx, `Khử trùng [L] (${countOfDef(this.inventory, 'alcohol')})`, () => this.treatSelected('disinfect'));
+        bx += 168;
+      }
+      if ((w.type === 'laceration' || w.type === 'bite') && !w.stitched) {
+        mkBtn(bx, `Khâu [K] (${countOfDef(this.inventory, 'suture')})`, () => this.treatSelected('stitch'));
+        bx += 128;
+      }
+      if (w.bandaged) {
+        mkBtn(bx, 'Gỡ băng [R]', () => this.treatSelected('removeBandage'));
+        bx += 116;
+      }
+      if (w.type === 'fracture' && !w.splinted) {
+        mkBtn(bx, `Nẹp [Y] (${countOfDef(this.inventory, 'splint')})`, () => this.treatSelected('splint'));
+        bx += 128;
+      }
+    }
+    const btnY2 = btnY + 30;
+    const mkBtn2 = (x: number, label: string, cb: () => void): void => {
+      const b = mkText(x, btnY2, label, { fontSize: '13px', backgroundColor: '#6a4a8a' });
+      b.setInteractive({ useHandCursor: true });
+      b.on('pointerdown', cb);
+      c.add(b);
+    };
+    mkBtn2(16, `Thuốc giảm đau [P] (${countOfDef(this.inventory, 'painkillers')})`, () =>
+      this.useHealthMedicine('painkillers'),
+    );
+    mkBtn2(232, `Kháng sinh [T] (${countOfDef(this.inventory, 'antibiotics')})`, () =>
+      this.useHealthMedicine('antibiotics'),
+    );
+    c.add(
+      mkText(16, H - 26, 'Chuột: chọn vết thương  |  U băng, L khử trùng, K khâu, R gỡ băng, Y nẹp, P giảm đau, T kháng sinh', {
+        fontSize: '12px',
+        color: '#aaaaaa',
+      }),
+    );
+    // keep the wound count in sync for the per-tick refresh check
+    this.healthWoundCount = wounds.length;
   }
 
   // --- GĐ4: crafting / carpentry / safehouse --------------------------------
@@ -4527,7 +4984,7 @@ export class MapScene extends Phaser.Scene {
       `Duong: ${this.streetName || '—'}`,
       `Nha: ${this.map.meta.counts.buildings}  Duong: ${this.map.meta.counts.roads}  Ho: ${this.map.meta.counts.water}  POI: ${this.map.meta.counts.pois}`,
       `WASD: di chuyen  |  Shift: chay  |  J / click: chem  |  1: an  2: uong`,
-      `E: mo cua / luc do / nhat do / ngu (giuong) / nau an (bep) / cau ca / hai luom  |  I: tui do  |  C: che tao`,
+      `E: mo cua / luc do / nhat do / ngu (giuong) / nau an (bep) / cau ca / hai luom  |  I: tui do  |  C: che tao  |  H: suc khoe`,
       `B: chan cua  N: go van  |  F: pha do  |  G: dao luong (can cuoc)  |  V: dao giun (can xeng tay)`,
       `Lan chuot: zoom  |  0: reset zoom`,
     ];
@@ -4554,7 +5011,7 @@ export class MapScene extends Phaser.Scene {
       ['Khát', this.thirst, SURVIVAL.maxThirst, 0x3a8ad0],
       ['Mệt', this.fatigue, SURVIVAL.maxFatigue, 0x8a7ad0],
     ];
-    const infoLines = 6; // GĐ5: added the seeds/plots line
+    const infoLines = 8; // GĐ5: added the seeds/plots line; GĐ6: wounds + status
     const g = this.statsGfx;
     g.clear();
     g.fillStyle(0x000000, 0.55);
@@ -4578,6 +5035,19 @@ export class MapScene extends Phaser.Scene {
     const aliveN = this.zombies.filter((z) => z.state !== 'dying').length;
     // GĐ5: seeds + plots in the right-hand info block
     const seedN = CROP_IDS.reduce((s, cid) => s + countOfDef(this.inventory, CROPS[cid].seedId), 0);
+    // GĐ6: wounds + medical status in the right-hand info block
+    const woundN = this.medical.wounds.length;
+    const woundLine =
+      woundN === 0
+        ? 'Vết thương: không'
+        : `Vết thương: ${woundN}${this.bleeding ? ' (CHẢY MÁU!)' : ''}`;
+    const medLine = this.medical.knox
+      ? 'NHIỄM TRÙNG ZOMBIE!'
+      : this.medical.pain >= MED.painSlowAt
+        ? `Đau ${Math.round(this.medical.pain)}`
+        : isFoodPoisoned(this.medical, this.clockMin)
+          ? 'Ngộ độc thực phẩm'
+          : 'Sức khỏe: ổn';
     this.statsInfo.setPosition(this.scale.width - 10, py + 12 + stats.length * 22);
     this.statsInfo.setText(
       [
@@ -4587,6 +5057,8 @@ export class MapScene extends Phaser.Scene {
         `Zombie giết: ${this.kills}`,
         `Zombie còn: ${aliveN}/${POP.cap}`,
         `Hạt: ${seedN}   Luống: ${this.plots.size}`,
+        woundLine,
+        medLine,
       ].join('\n'),
     );
     // GĐ4: while sleeping, the overlay shows the clock (updates here)
