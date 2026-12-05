@@ -5,7 +5,7 @@
 // pinch) đều export để scripts/check_mobile.mjs kiểm chứng được mà không
 // cần Phaser runtime (file này chỉ `import type Phaser`).
 import type Phaser from 'phaser';
-import { UI_FONT } from './ui';
+import { UI_FONT, STATS_PANEL_W } from './ui';
 
 // ---------------------------------------------------------------------------
 // Cài đặt cảm ứng (localStorage)
@@ -393,8 +393,8 @@ export interface TouchLayout {
   statsBottom: number;
 }
 
-const QUICK_ACTIONS: TouchActionId[] = ['eat', 'drink', 'weapon', 'sneak'];
-const PANEL_ACTIONS: TouchActionId[] = ['inventory', 'health', 'skills', 'craft', 'pause'];
+export const QUICK_ACTIONS: TouchActionId[] = ['eat', 'drink', 'weapon', 'sneak'];
+export const PANEL_ACTIONS: TouchActionId[] = ['inventory', 'health', 'skills', 'craft', 'pause'];
 
 /** Các dòng info của bảng stats khi bật touch (chỉ giữ 3 dòng gọn).
  *  Chỉ số theo mảng info[] trong MapScene.updateHud():
@@ -408,7 +408,12 @@ export function touchStatsPanelHeight(): number {
 }
 
 function sizeScale(size: TouchSize): number {
-  return size === 'S' ? 0.85 : size === 'L' ? 1.15 : 1;
+  // S mới (0,88) vẫn to hơn S cũ (0,85) vì bán kính gốc đã tăng hẳn:
+  // nút nhỏ nhất đường kính 56px ở S (chuẩn ngón cái), 64px ở M,
+  // 74px ở L. Mặc định M mới to hơn L cũ ở mọi nút (joy 64 > 59,8;
+  // ĐÁNH 48 > 43,7; nút hàng 32 > 23) — user phàn nàn "nút nhỏ" là
+  // vì ngay cả L cũ, nút hàng cũng chỉ ~46px đường kính.
+  return size === 'S' ? 0.88 : size === 'L' ? 1.15 : 1;
 }
 
 /** Ước lượng chiều rộng chữ (px màn hình) — để kiểm tra nhãn có vừa
@@ -435,8 +440,120 @@ export function fitFontSize(
   return px;
 }
 
+// ---------------------------------------------------------------------------
+// Tầm với ngón cái + vùng cấm (HUD/stats) — layout và check dùng chung.
+// ---------------------------------------------------------------------------
+/** Đế ngón cái (nơi ngón gắn vào bàn tay) nằm cách góc dưới ~100px vào
+ *  trong và ~24px lên trên khi cầm máy ngang 2 tay. Tầm với thoải mái
+ *  ~360px từ đế ngón (ngón cái dài ~65mm — nút giữa hàng panel ở màn
+ *  844px cách đế ngón xa nhất ~345px nên ngân sách 360px vừa đủ);
+ *  màn dọc hẹp nên ngón đi dọc mép được xa hơn (~520px, ~62% chiều
+ *  cao màn). Mọi nút tròn phải nằm trong tầm với của ÍT NHẤT MỘT
+ *  đế ngón. Ngân sách này chỉ áp cho màn điện thoại — màn desktop
+ *  rộng (1396/1920px) thì tâm màn hình vốn đã xa cả 2 góc >360px,
+ *  ở đó touch không phải input chính (có bàn phím) nên không assert. */
+export const THUMB_BASE_INSET_X = 100;
+export const THUMB_BASE_INSET_Y = 24;
+export const THUMB_REACH_LANDSCAPE = 360;
+export const THUMB_REACH_PORTRAIT = 520;
+export function thumbReachFor(portrait: boolean): number {
+  return portrait ? THUMB_REACH_PORTRAIT : THUMB_REACH_LANDSCAPE;
+}
+/** Khoảng cách (px màn hình) từ tâm nút tới đế ngón gần nhất. */
+export function thumbReachDistance(x: number, y: number, W: number, H: number): number {
+  const ly = H - THUMB_BASE_INSET_Y;
+  return Math.min(
+    Math.hypot(x - THUMB_BASE_INSET_X, y - ly),
+    Math.hypot(x - (W - THUMB_BASE_INSET_X), y - ly),
+  );
+}
+
+/** Mép dưới của 2 bảng thông tin trên cùng (HUD trái + stats phải).
+ *  HUD: y 10, tối đa ~10 dòng 15px ≈ 190px; stats: y 10, cao 196px.
+ *  Nút cảm ứng không được đè lên 2 vùng này (lấy max = 210 để an toàn). */
+export const TOP_PANELS_BOTTOM = 210;
+/** Vùng cấm (HUD trái + stats phải) cho 1 màn hình rộng W. */
+export function touchExclusionZones(W: number): { x: number; y: number; w: number; h: number }[] {
+  return [
+    { x: 10, y: 10, w: 360, h: TOP_PANELS_BOTTOM - 10 }, // HUD trái
+    { x: W - 10 - STATS_PANEL_W, y: 10, w: STATS_PANEL_W, h: touchStatsPanelHeight() }, // stats phải
+  ];
+}
+
+// ---------------------------------------------------------------------------
+// Vùng bấm (hit area) của nút tròn — bug nút II (xem TouchOverlay).
+// ---------------------------------------------------------------------------
+/** Phaser tạo hit area lúc setInteractive() từ kích thước LÚC TẠO
+ *  (Rectangle 0,0,2*R0,2*R0) rồi không bao giờ cập nhật, trong khi
+ *  overlay gọi setRadius() mỗi frame để nút to theo layout/zoom.
+ *  Hậu quả: nút nhìn to (hàng nút tạo r=20, nhìn r=32px màn hình ở M)
+ *  nhưng chỉ bấm được trong hình vuông ±15px quanh tâm (rect 40×40
+ *  world = 30×30px màn hình ở zoom 0,75) — vành ngoài của nút bấm
+ *  vào là im lặng (không pause, không drag, không chém — hitTest thủ
+ *  công vẫn chặn drag nên user tưởng nút chết). Đây là nguyên nhân
+ *  thật của bug nút II không tạm dừng được (browser xác nhận 18:49).
+ *  Cách sửa đúng: hit area là HÌNH TRÒN tâm displayOrigin (R0,R0),
+ *  bán kính = bán kính HIỆN TẠI (đồng bộ mỗi frame trong setCircle
+ *  + vòng hàng nút, qua object thuần { x, y, radius } vì touch.ts
+ *  chỉ import type Phaser). 2 hàm thuần dưới đây mô phỏng đúng hit
+ *  test của Phaser để check Node kiểm chứng được (không cần Phaser):
+ *  điểm local = offset màn hình / zoom; điểm test = local + (R0,R0). */
+export function circleHitContains(
+  _creationRadius: number, currentRadius: number,
+  dxScreen: number, dyScreen: number, zoom: number,
+): boolean {
+  const lx = dxScreen / zoom;
+  const ly = dyScreen / zoom;
+  return lx * lx + ly * ly <= currentRadius * currentRadius;
+}
+/** Hit test của hình chữ nhật CŨ (stale) — dùng để chứng minh bug:
+ *  Rectangle(0,0,2*R0,2*R0), điểm test = local + (R0,R0). */
+export function staleRectHitContains(
+  creationRadius: number, dxScreen: number, dyScreen: number, zoom: number,
+): boolean {
+  const tx = dxScreen / zoom + creationRadius;
+  const ty = dyScreen / zoom + creationRadius;
+  return tx >= 0 && tx <= 2 * creationRadius && ty >= 0 && ty <= 2 * creationRadius;
+}
+
+/** Callback hit area hình tròn cho nút Arc — dùng với setInteractive()
+ *  thay cho Phaser.Geom.Circle.Contains (touch.ts chỉ `import type
+ *  Phaser` nên không tạo được Geom lúc runtime; hitArea là object
+ *  thuần { x, y, radius }, tâm = displayOrigin (R0, R0), radius được
+ *  đồng bộ mỗi frame trong setCircle). Điểm (x, y) Phaser truyền vào
+ *  đã là local + displayOrigin, nên trừ tâm ra là offset khỏi tâm nút. */
+export function circleHitAreaCallback(
+  hitArea: { x: number; y: number; radius: number },
+  x: number, y: number,
+): boolean {
+  const dx = x - hitArea.x;
+  const dy = y - hitArea.y;
+  return dx * dx + dy * dy <= hitArea.radius * hitArea.radius;
+}
+
 /** Tính layout nút cảm ứng cho 1 khung hình. Toàn bộ tọa độ là px màn hình
- *  (gốc trên-trái); overlay sẽ đổi sang tọa độ world qua camera transform. */
+ *  (gốc trên-trái); overlay sẽ đổi sang tọa độ world qua camera transform.
+ *
+ *  THIẾT KẾ MỚI (touch-usability, sau khi user chơi trên điện thoại thật
+ *  và chê "nút nhỏ, khó với"): bỏ hẳn cụm 9 nút ở ĐÁY-GIỮA (ngoài tầm
+ *  với cả 2 ngón cái) — chia nút ra 2 cụm ngón cái 2 bên:
+ *  - Ngón trái: joystick góc dưới-trái + CHẠY cạnh nó.
+ *  - Ngón phải: ĐÁNH (to nhất, góc dưới-phải) + TƯƠNG TÁC cạnh nó +
+ *    4 nút nhanh (Ăn/Uống ở đáy, trái TƯƠNG TÁC; Vũ khí/Lén nối vào
+ *    đuôi hàng panel, cùng hàng y).
+ *  - Hàng panel (Túi/Sức khỏe/Kỹ năng/Chế tạo/II): 1 hàng ngang phía
+ *    trên đáy, bên phải CHẠY, dưới HUD/stats — mỗi nút cách 1 đế ngón
+ *    <= 360px (tầm với thoải mái). Nút hàng cap ở 64px đường kính
+ *    (cỡ M) để hàng 7 nút vừa 1 hàng trên màn 844px — nếu to hơn thì
+ *    phải gập thành lưới 3+2, mà hàng dưới của lưới lại đè nút lái.
+ *    (Code vẫn giữ nhánh lưới cho màn hẹp hơn nữa, nhưng với cap này
+ *    nó không kích hoạt ở các viewport đã kiểm.)
+ *  - Nút lái (Đèn/Đổ xăng) + pills ngữ cảnh dùng chung khoảng trống
+ *    đáy giữa CHẠY và nút nhanh trái nhất — 2 thứ không bao giờ hiện
+ *    cùng lúc (contextButtons trả [] khi lái), nên không đụng nhau.
+ *  Mọi tọa độ tính từ bán kính (tham số theo cỡ S/M/L) nên S/M/L đều
+ *  vừa, không hard-code vị trí tuyệt đối. Tính tay phải trước rồi
+ *  mirror (x -> W - x) nếu tay trái — mọi nút đều mirror. */
 export function touchLayout(
   W: number, H: number, size: TouchSize, leftHanded: boolean,
   driving: boolean, contextCount: number,
@@ -444,139 +561,238 @@ export function touchLayout(
   const s = sizeScale(size);
   const m = 14; // lề ngoài
   const portrait = H > W;
-  const joyR = 52 * s;
-  const runR = 26 * s;
-  const atkR = 38 * s;
-  // Nút TƯƠNG TÁC: r 34 (đường kính 68) thay vì 32 — nhãn 'Tương tác'
-  // ở 12px rộng ~67px, vòng 64px cũ cắt chữ T đầu; vòng mới + fitFontSize
-  // (tự nhỏ chữ tới 9px) chứa được mọi nhãn ngữ cảnh.
-  const intR = 34 * s;
-  const smallR = 24 * s;
-  const btnR = 20 * s;
-  const pillH = 38 * s;
+  const joyR = 64 * s;
+  const runR = 32 * s;
+  const atkR = 48 * s;
+  const intR = 42 * s;
+  // Nút hàng nhanh + panel: KHÔNG scale theo L (cap ở cỡ M = 32, đường
+  // kính 64px). Nếu rowR = 36,8 ở L, hàng panel 7 nút dài ~563px không
+  // vừa khoảng trống giữa 2 cụm trên màn 844px → phải gập thành lưới
+  // 3+2, mà hàng dưới của lưới lại đè lên nút lái (Đèn/Đổ xăng) ở
+  // đáy. Cap 64px vẫn to gấp rưỡi nút hàng cũ ở L (46px) và vừa 1
+  // hàng trên mọi màn hình điện thoại; nút chính (joystick/ĐÁNH/
+  // TƯƠNG TÁC/CHẠY/lái) vẫn to lên ở L.
+  const rowR = 32 * Math.min(s, 1);
+  const smallR = 32 * s; // nút lái (đèn/đổ xăng)
+  const pillHBase = 40 * s;
+  const pillWBase = 112 * s;
   const statsBottom = 10 + touchStatsPanelHeight();
 
-  // Joystick góc dưới-trái (hoặc phải nếu tay trái), nút CHẠY cạnh nó về phía giữa.
-  const joyX = leftHanded ? W - m - joyR : m + joyR;
-  const joyY = H - m - joyR;
-  const runX = joyX + (leftHanded ? -1 : 1) * (joyR + 10 + runR);
-  const joystick: CirclePos = { x: joyX, y: joyY, r: joyR };
-  const run: CirclePos = { x: runX, y: joyY, r: runR };
+  // Cỡ chữ hàng nút: lớn nhất để nhãn dài nhất vừa nút (2*rowR - 8).
+  // Nhãn dài nhất trong 9 nút hàng là 'Sức khỏe' (~4,5em).
+  const rowLabels = [...QUICK_ACTIONS, ...PANEL_ACTIONS].map((a) => TOUCH_ACTION_LABEL[a]);
+  const longestRowLabel = rowLabels.reduce((a, b) =>
+    (estimateTextWidth(a, 13) >= estimateTextWidth(b, 13) ? a : b));
+  let rowFontPx = 13;
+  while (rowFontPx > 9 && estimateTextWidth(longestRowLabel, rowFontPx) > 2 * rowR - 8) rowFontPx -= 0.5;
 
-  // Cụm nút phải: ĐÁNH to nhất + TƯƠNG TÁC (lái xe: Xuống xe + Còi).
-  const side = leftHanded ? 1 : -1;
-  const atkX = leftHanded ? m + atkR : W - m - atkR;
-  const atkY = H - m - atkR;
-  const intX = atkX + side * (atkR + 10 + intR);
-  const intY = H - m - intR;
-  const attack: CirclePos = { x: atkX, y: atkY, r: atkR };
-  const interact: CirclePos = { x: intX, y: intY, r: intR };
-  const headlights: CirclePos | null = driving
-    ? { x: atkX, y: atkY - atkR - 10 - smallR, r: smallR }
-    : null;
-  const refuel: CirclePos | null = driving
-    ? { x: intX, y: intY - intR - 10 - smallR, r: smallR }
-    : null;
-
+  // --- Tính tay phải trước (mirror ở cuối nếu tay trái). ---
+  let joystick: CirclePos;
+  let run: CirclePos;
+  let attack: CirclePos;
+  let interact: CirclePos;
+  let headlights: CirclePos | null = null;
+  let refuel: CirclePos | null = null;
   const quickRow: TouchLayout['quickRow'] = [];
   const panelRow: TouchLayout['panelRow'] = [];
   const contextPills: PillPos[] = [];
   let rotateHint: { x: number; y: number } | null = null;
-  // Cỡ chữ chung cho cả 2 hàng nút (px màn hình). Ô của mỗi nút rộng ít
-  // nhất bằng đường kính nút, và ít nhất bằng chiều rộng nhãn + 8px —
-  // nhãn 2 nút kề nhau không bao giờ dính (lỗi cũ: 'Sức khỏe' 58px
-  // trong ô 52px nên dính thành 'Sức khỏeKỹ năng').
-  let rowFontPx = 12 * (btnR / 20);
-  const cellsFor = (actions: TouchActionId[], fontPx: number): number[] =>
-    actions.map((a) => Math.max(2 * btnR, estimateTextWidth(TOUCH_ACTION_LABEL[a], fontPx) + 8));
-  const rowTotal = (actions: TouchActionId[], fontPx: number, gap: number): number =>
-    cellsFor(actions, fontPx).reduce((sum, c) => sum + c, 0) + (actions.length - 1) * gap;
 
   if (!portrait) {
-    // --- Landscape: 2 hàng nút xếp chồng ở đáy-giữa, pills phía trên. ---
-    // Khoảng trống giữa nút CHẠY và cụm nút phải.
-    const runEdge = leftHanded ? runX - runR : runX + runR;
-    const clusterEdge = leftHanded ? intX + intR : intX - intR;
-    const lo = Math.min(runEdge, clusterEdge);
-    const hi = Math.max(runEdge, clusterEdge);
-    const cx = (lo + hi) / 2;
-    const availW = Math.max(0, hi - lo - 16);
+    // --- Landscape: 2 cụm ngón cái + hàng panel trên đáy. ---
+    const joyX = m + joyR;
+    const joyY = H - m - joyR;
+    const runX = joyX + joyR + 10 + runR;
+    const runY = joyY;
+    joystick = { x: joyX, y: joyY, r: joyR };
+    run = { x: runX, y: runY, r: runR };
+    const atkX = W - m - atkR;
+    const atkY = H - m - atkR;
+    const intX = atkX - atkR - 12 - intR;
+    const intY = H - m - intR;
+    attack = { x: atkX, y: atkY, r: atkR };
+    interact = { x: intX, y: intY, r: intR };
 
-    // Hẹp quá thì thu chữ trước (tối thiểu 10px) rồi mới thu khoảng cách.
-    while (
-      rowFontPx > 10 &&
-      (rowTotal(QUICK_ACTIONS, rowFontPx, 12) > availW ||
-        rowTotal(PANEL_ACTIONS, rowFontPx, 12) > availW)
-    ) {
-      rowFontPx -= 0.5;
-    }
-    const layRow = (actions: TouchActionId[], y: number, target: TouchLayout['quickRow']) => {
-      const cells = cellsFor(actions, rowFontPx);
-      const sum = cells.reduce((s, c) => s + c, 0);
-      const gap = Math.min(12, Math.max(4, (availW - sum) / Math.max(1, actions.length - 1)));
-      const total = sum + (actions.length - 1) * gap;
-      let x = cx - total / 2;
-      for (let i = 0; i < actions.length; i++) {
-        target.push({ action: actions[i], x: x + cells[i] / 2, y, r: btnR });
-        x += cells[i] + gap;
+    // Hàng nhanh: Ăn/Uống ở đáy (trái TƯƠNG TÁC, gần ngón phải nhất).
+    const qBottomY = H - m - rowR;
+    const q1x = intX - intR - 10 - rowR; // Ăn
+    const q2x = q1x - 2 * rowR - 10; // Uống
+    quickRow.push(
+      { action: 'eat', x: q1x, y: qBottomY, r: rowR },
+      { action: 'drink', x: q2x, y: qBottomY, r: rowR },
+    );
+
+    // Hàng panel: y = max(dưới HUD/stats, trên đáy) — màn cao thì bám
+    // đáy (trong tầm với), màn thấp thì bám dưới HUD. Khoảng cách dưới
+    // HUD chỉ +2px (không phải +6) để hàng panel đủ xa nút TƯƠNG TÁC
+    // ở đáy: màn 390px cỡ L mà +6 thì nút Vũ khí (đuôi hàng panel)
+    // chỉ cách TƯƠNG TÁC 1,3px — gần như chạm nhau.
+    const panelY = Math.max(TOP_PANELS_BOTTOM + 2 + rowR, H - m - 2 * joyR - 12 - rowR);
+    const panelX0 = runX + runR + 2 + rowR;
+    const panelGap = 2 * rowR + 8;
+    // 1 hàng nếu vừa (5 panel + 2 nhanh nối đuôi không đè ĐÁNH/TƯƠNG
+    // TÁC); không vừa (cỡ L màn hẹp) thì gập thành lưới 3+2.
+    const singleRight = panelX0 + 4 * panelGap;
+    const q3xSingle = singleRight + panelGap;
+    const q4xSingle = q3xSingle + panelGap;
+    const clears = (x: number, y: number, r: number, c: CirclePos): boolean =>
+      Math.hypot(x - c.x, y - c.y) >= r + c.r + 4;
+    const singleOk =
+      clears(q4xSingle, panelY, rowR, attack) && clears(q4xSingle, panelY, rowR, interact) &&
+      q4xSingle + rowR <= W - m;
+    if (singleOk) {
+      for (let i = 0; i < PANEL_ACTIONS.length; i++) {
+        panelRow.push({ action: PANEL_ACTIONS[i], x: panelX0 + i * panelGap, y: panelY, r: rowR });
       }
-    };
-    const quickY = H - m - btnR;
-    const panelY = H - m - 3 * btnR - 10;
-    layRow(QUICK_ACTIONS, quickY, quickRow);
-    layRow(PANEL_ACTIONS, panelY, panelRow);
+      quickRow.push(
+        { action: 'weapon', x: q3xSingle, y: panelY, r: rowR },
+        { action: 'sneak', x: q4xSingle, y: panelY, r: rowR },
+      );
+    } else {
+      // Lưới 3+2: 3 panel trên + 2 panel dưới; 2 nhanh nối đuôi hàng trên.
+      const topXs = [0, 1, 2].map((i) => panelX0 + i * panelGap);
+      for (let i = 0; i < 3; i++) {
+        panelRow.push({ action: PANEL_ACTIONS[i], x: topXs[i], y: panelY, r: rowR });
+      }
+      const bottomY = panelY + panelGap;
+      for (let i = 0; i < 2; i++) {
+        panelRow.push({ action: PANEL_ACTIONS[3 + i], x: panelX0 + i * panelGap, y: bottomY, r: rowR });
+      }
+      const q3x = topXs[2] + panelGap;
+      const q4x = q3x + panelGap;
+      quickRow.push(
+        { action: 'weapon', x: q3x, y: panelY, r: rowR },
+        { action: 'sneak', x: q4x, y: panelY, r: rowR },
+      );
+    }
 
-    // Pills ngữ cảnh: hàng ngang căn giữa, wrap tối đa 2 hàng, phía trên panel row.
-    if (contextCount > 0) {
-      const pillW = 108 * s;
-      const gap = 8;
-      const perRow = Math.max(1, Math.floor((availW + gap) / (pillW + gap)));
-      const rows = Math.ceil(contextCount / perRow);
-      const rowH = pillH + 6;
-      // Hàng cuối cùng kết thúc cách mép trên của panel row 8px.
-      const topY = panelY - btnR - 8 - pillH - (rows - 1) * rowH;
-      for (let i = 0; i < contextCount; i++) {
-        const row = Math.floor(i / perRow);
-        const inRow = Math.min(perRow, contextCount - row * perRow);
-        const col = i % perRow;
-        const rowW = inRow * pillW + (inRow - 1) * gap;
+    // Khoảng trống đáy giữa CHẠY và nút nhanh trái nhất (q2): nút lái
+    // (khi lái) và pills (khi đi bộ) dùng chung — không bao giờ cùng lúc.
+    const gapL = runX + runR + 8;
+    const gapR = q2x - rowR - 8;
+    const gapCx = (gapL + gapR) / 2;
+    if (driving) {
+      headlights = { x: gapCx - smallR - 8, y: qBottomY, r: smallR };
+      refuel = { x: gapCx + smallR + 8, y: qBottomY, r: smallR };
+    }
+    // Pills: 2 hàng dưới hàng panel (lưới thì lấy hàng dưới cùng),
+    // tối đa 2/hàng (3/hàng nếu đủ rộng), nhãn vừa khung.
+    if (!driving && contextCount > 0) {
+      const panelBottom = Math.max(...panelRow.map((b) => b.y + b.r));
+      const availH = (H - 4) - (panelBottom + 6);
+      const gapW = gapR - gapL;
+      const pillH = Math.min(pillHBase, Math.max(28, (availH - 6) / 2));
+      if (gapW >= 110 && availH >= pillH + 4) {
+        let perRow = contextCount <= 2 ? contextCount : contextCount <= 4 ? 2 : 3;
+        let pillW = Math.min(pillWBase, (gapW - (perRow - 1) * 8) / perRow);
+        // Hẹp quá không đủ chỗ cho nhãn (>= 62px) thì về 2/hàng, tối đa 4.
+        if (pillW < 62) {
+          perRow = 2;
+          pillW = Math.min(pillWBase, (gapW - 8) / 2);
+        }
+        const shown = Math.min(contextCount, perRow * 2);
+        for (let i = 0; i < shown; i++) {
+          const row = Math.floor(i / perRow);
+          const inRow = Math.min(perRow, shown - row * perRow);
+          const col = i % perRow;
+          const rowW = inRow * pillW + (inRow - 1) * 8;
+          contextPills.push({
+            x: gapCx - rowW / 2 + col * (pillW + 8),
+            // PillPos.y là MÉP TRÊN (khớp hitPillAction + cách render sau
+            // khi setOrigin(0,0)) — không cộng pillH/2 như tâm.
+            y: panelBottom + 6 + row * (pillH + 6),
+            w: pillW,
+            h: pillH,
+            action: 'place', // action thật được gán lúc render (xem TouchOverlay)
+          });
+        }
+      } else {
+        // Cỡ L trên màn hẹp: khoảng trống đáy không đủ chỗ cho pill —
+        // đặt 1 pill duy nhất ở góc trên-phải (dưới bảng stats, trên
+        // ĐÁNH). Các action còn lại vẫn bấm được qua nút TƯƠNG TÁC (E)
+        // cho action chính; 5+ pills cùng lúc vốn đã hiếm (cần xe +
+        // cửa cùng trong tầm).
+        const pillH = Math.min(pillHBase, 40);
+        const pillW = Math.min(pillWBase, W - 2 * m);
         contextPills.push({
-          x: cx - rowW / 2 + col * (pillW + gap),
-          y: topY + row * rowH,
+          x: Math.min(atkX - pillW / 2, W - m - pillW),
+          // y là mép trên (xem ghi chú ở pills đáy).
+          y: TOP_PANELS_BOTTOM + 4,
           w: pillW,
           h: pillH,
-          action: 'place', // action thật được gán lúc render (xem TouchOverlay)
+          action: 'place',
         });
       }
     }
   } else {
-    // --- Portrait: quick+panel thành cột dọc cạnh phải dưới bảng stats. ---
-    const colX = W - m - btnR;
-    let y = statsBottom + 12 + btnR;
-    for (const a of [...QUICK_ACTIONS, ...PANEL_ACTIONS]) {
-      (QUICK_ACTIONS.includes(a) ? quickRow : panelRow).push({ action: a, x: colX, y, r: btnR });
-      y += 2 * btnR + 6;
+    // --- Portrait: cụm đáy 2 tầng + 2 hàng ngang trên. ---
+    const joyX = m + joyR;
+    const joyY = H - m - joyR;
+    joystick = { x: joyX, y: joyY, r: joyR };
+    // CHẠY ở trên joystick (hàng đáy hẹp, không đủ 4 nút 1 hàng).
+    const runX = joyX;
+    const runY = joyY - joyR - 10 - runR;
+    run = { x: runX, y: runY, r: runR };
+    const atkX = W - m - atkR;
+    const atkY = H - m - atkR;
+    attack = { x: atkX, y: atkY, r: atkR };
+    // TƯƠNG TÁC ở trên ĐÁNH.
+    const intX = atkX;
+    const intY = atkY - atkR - 12 - intR;
+    interact = { x: intX, y: intY, r: intR };
+    if (driving) {
+      // Đèn/Đổ xăng ở giữa (trái TƯƠNG TÁC/ĐÁNH, phải CHẠY/joystick).
+      const midX = (joyX + joyR + atkX - atkR) / 2;
+      headlights = { x: midX, y: intY, r: smallR };
+      refuel = { x: midX, y: atkY, r: smallR };
     }
-    // Pills: hàng ngang, giới hạn trong khoảng TRÁI của cột nút phải
-    // (không đè lên cột), mép dưới cách cụm nút 10px, wrap tối đa 3 hàng.
-    if (contextCount > 0) {
-      const pillW = 100 * s;
-      const gap = 8;
-      const pillAreaRight = colX - btnR - 12;
-      const pillAreaW = pillAreaRight - m;
-      const perRow = Math.max(1, Math.floor((pillAreaW + gap) / (pillW + gap)));
-      const rows = Math.ceil(contextCount / perRow);
-      const rowH = pillH + 6;
-      const clusterTop = Math.min(joyY - joyR, atkY - atkR);
-      const bottomY = clusterTop - 10 - pillH;
-      for (let i = 0; i < contextCount; i++) {
+    // Hàng nhanh: 1 hàng ngang trên tầng 2 (CHẠY/TƯƠNG TÁC).
+    const secondTop = Math.min(runY - runR, intY - intR);
+    const quickY = secondTop - 12 - rowR;
+    const qPitch = 2 * rowR + 8;
+    const qX0 = m + rowR;
+    for (let i = 0; i < QUICK_ACTIONS.length; i++) {
+      quickRow.push({ action: QUICK_ACTIONS[i], x: qX0 + i * qPitch, y: quickY, r: rowR });
+    }
+    // Hàng panel: 1 hàng nếu vừa, không thì lưới 3+2 (cỡ L màn hẹp).
+    const panelGap = 2 * rowR + 8;
+    const panelX0 = m + rowR;
+    const panelSingleY = quickY - 2 * rowR - 10;
+    const singleFits = panelX0 + 4 * panelGap + rowR <= W - m;
+    if (singleFits) {
+      for (let i = 0; i < PANEL_ACTIONS.length; i++) {
+        panelRow.push({ action: PANEL_ACTIONS[i], x: panelX0 + i * panelGap, y: panelSingleY, r: rowR });
+      }
+    } else {
+      // Lưới: hàng dưới ngay trên hàng nhanh, hàng trên ở trên nữa.
+      const bottomY = quickY - 2 * rowR - 10;
+      const topY = bottomY - panelGap;
+      for (let i = 0; i < 3; i++) {
+        panelRow.push({ action: PANEL_ACTIONS[i], x: panelX0 + i * panelGap, y: topY, r: rowR });
+      }
+      for (let i = 0; i < 2; i++) {
+        panelRow.push({ action: PANEL_ACTIONS[3 + i], x: panelX0 + i * panelGap, y: bottomY, r: rowR });
+      }
+    }
+    // Pills: trên hàng panel (lưới thì lấy hàng trên cùng), tối đa
+    // 3/hàng (2/hàng nếu pill to), 2 hàng, căn giữa màn hình.
+    if (!driving && contextCount > 0) {
+      const panelTop = Math.min(...panelRow.map((b) => b.y - b.r));
+      const pillH = pillHBase;
+      const pillW = pillWBase;
+      const perRow = Math.max(1, Math.floor((W - 2 * m + 8) / (pillW + 8)));
+      const shown = Math.min(contextCount, perRow * 2);
+      const rows = Math.ceil(shown / perRow);
+      for (let i = 0; i < shown; i++) {
         const row = Math.floor(i / perRow);
-        const inRow = Math.min(perRow, contextCount - row * perRow);
+        const inRow = Math.min(perRow, shown - row * perRow);
         const col = i % perRow;
-        const rowW = inRow * pillW + (inRow - 1) * gap;
+        const rowW = inRow * pillW + (inRow - 1) * 8;
         contextPills.push({
-          x: m + (pillAreaW - rowW) / 2 + col * (pillW + gap),
-          y: bottomY - (rows - 1 - row) * rowH,
+          x: (W - rowW) / 2 + col * (pillW + 8),
+          // y là mép trên: hàng pill dưới cùng kết thúc cách mép trên
+          // của hàng panel 12px (panelTop - 12 = đáy pill dưới cùng).
+          y: panelTop - 12 - pillH - (rows - 1 - row) * (pillH + 6),
           w: pillW,
           h: pillH,
           action: 'place',
@@ -586,11 +802,29 @@ export function touchLayout(
     rotateHint = { x: W / 2, y: statsBottom + 8 };
   }
 
-  return {
+  const L: TouchLayout = {
     portrait, joystick, run, attack, interact, headlights, refuel,
     quickRow, panelRow, contextPills, rotateHint, statsBottom, rowFontPx,
   };
+  // Tay trái: mirror toàn bộ (x -> W - x; pill là hình chữ nhật nên
+  // mép trái mirror = W - x - w). Mọi nút đều mirror nên check "tay
+  // trái mirror tay phải" đúng với từng nút.
+  if (!leftHanded) return L;
+  return {
+    ...L,
+    joystick: { ...L.joystick, x: W - L.joystick.x },
+    run: { ...L.run, x: W - L.run.x },
+    attack: { ...L.attack, x: W - L.attack.x },
+    interact: { ...L.interact, x: W - L.interact.x },
+    headlights: L.headlights ? { ...L.headlights, x: W - L.headlights.x } : null,
+    refuel: L.refuel ? { ...L.refuel, x: W - L.refuel.x } : null,
+    quickRow: L.quickRow.map((b) => ({ ...b, x: W - b.x })),
+    panelRow: L.panelRow.map((b) => ({ ...b, x: W - b.x })),
+    contextPills: L.contextPills.map((p) => ({ ...p, x: W - p.x - p.w })),
+    rotateHint: L.rotateHint ? { x: W - L.rotateHint.x, y: L.rotateHint.y } : null,
+  };
 }
+
 
 /** Pinch zoom: tỉ lệ khoảng cách 2 ngón, clamp như lăn chuột (0,4–2,5). */
 export function pinchZoom(prevDist: number, dist: number, zoom: number): number {
@@ -602,7 +836,7 @@ export function pinchZoom(prevDist: number, dist: number, zoom: number): number 
 // TouchOverlay — vẽ + xử lý nút cảm ứng (Phaser, chỉ import type)
 // ---------------------------------------------------------------------------
 
-const MAX_CONTEXT_PILLS = 8;
+export const MAX_CONTEXT_PILLS = 8;
 
 interface ScreenHit { kind: 'circle' | 'rect'; x: number; y: number; r?: number; w?: number; h?: number }
 
@@ -686,7 +920,11 @@ export class TouchOverlay {
       this.rowBtns.push({ bg, label, action: 'eat' });
     }
     for (let i = 0; i < MAX_CONTEXT_PILLS; i++) {
-      const bg = mk(s.add.rectangle(0, 0, 108, 38, 0x3a2f1a, 0.75).setStrokeStyle(1.5, 0xd8c090, 0.9));
+      // PillPos dùng gốc TRÊN-TRÁI (khớp hitPillAction) — Rectangle mặc
+      // định origin (0.5, 0.5) sẽ vẽ pill lệch lên-trái nửa khung so
+      // với vùng bấm (lỗi cũ: bấm nửa trên-trái của pill nhìn thấy thì
+      // trượt, bấm khoảng trống dưới-phải pill thì lại trúng).
+      const bg = mk(s.add.rectangle(0, 0, 108, 38, 0x3a2f1a, 0.75).setStrokeStyle(1.5, 0xd8c090, 0.9).setOrigin(0, 0));
       const label = mk(s.add.text(0, 0, '', { fontFamily: UI_FONT, fontSize: '13px', color: '#ffe8b8' }).setOrigin(0.5));
       this.pillBgs.push(bg);
       this.pillLabels.push(label);
@@ -698,7 +936,13 @@ export class TouchOverlay {
     }).setOrigin(0.5, 0));
 
     // --- Input: joystick kéo, nút bấm. ---
-    this.joyBase.setInteractive({ useHandCursor: false });
+    // Joystick cũng dùng hit area hình tròn tường minh (tạo r=52, nút
+    // nhìn to hơn khi layout to — hit area mặc định sẽ stale như nút II).
+    this.joyBase.setInteractive({
+      hitArea: { x: 52, y: 52, radius: 52 },
+      hitAreaCallback: circleHitAreaCallback,
+      useHandCursor: false,
+    });
     this.joyBase.on('pointerdown', (ptr: Phaser.Input.Pointer) => {
       this.joyPointerId = ptr.id;
       this.updateJoystickFromPointer(ptr);
@@ -722,7 +966,22 @@ export class TouchOverlay {
     ) => {
       // Action được đọc LÚC BẤM (getter) vì nút ĐÁNH/TƯƠNG TÁC và hàng nút
       // đổi action theo trạng thái lái xe / layout — bind cố định sẽ sai.
-      obj.setInteractive({ useHandCursor: true });
+      // Hit area HÌNH TRÒN tường minh (tâm displayOrigin = (r0, r0)) thay
+      // vì mặc định Rectangle từ kích thước lúc tạo — setRadius() mỗi
+      // frame không cập nhật hit area mặc định nên nút nhìn to mà bấm
+      // trượt ở vành ngoài (bug nút II). Chỉ Arc mới có .radius; mọi
+      // nút bind ở đây đều là Arc (pill là Rectangle, không bind ở đây).
+      const arc = obj as Phaser.GameObjects.Arc;
+      if (typeof arc.radius === 'number') {
+        const r0 = arc.radius;
+        obj.setInteractive({
+          hitArea: { x: r0, y: r0, radius: r0 },
+          hitAreaCallback: circleHitAreaCallback,
+          useHandCursor: true,
+        });
+      } else {
+        obj.setInteractive({ useHandCursor: true });
+      }
       obj.on('pointerdown', () => {
         if (isToggleRun) {
           this.p.vinput.runToggle = !this.p.vinput.runToggle;
@@ -850,6 +1109,13 @@ export class TouchOverlay {
       const w = pos(p.x, p.y);
       o.setPosition(w.x, w.y);
       o.setRadius(p.r * ws);
+      // Đồng bộ hit area hình tròn với bán kính HIỆN TẠI (world) — nếu
+      // không, hit area giữ bán kính lúc tạo và nút bấm trượt ở vành
+      // ngoài (bug nút II: nút II tạo r=20, nhìn r=26,7 world ở zoom
+      // 0,75 mà chỉ bấm được ±15px quanh tâm). hitArea là object thuần
+      // { x, y, radius } đặt trong bindButton (tâm = displayOrigin).
+      const ha = (o.input as { hitArea?: { radius?: number } } | null)?.hitArea;
+      if (ha && typeof ha.radius === 'number') ha.radius = p.r * ws;
       o.setFillStyle(fill, o.fillAlpha);
     };
     const setText = (t: Phaser.GameObjects.Text | null, sx: number, sy: number, fontPx: number, str: string) => {
@@ -916,6 +1182,10 @@ export class TouchOverlay {
       const w = pos(def.x, def.y);
       b.bg.setPosition(w.x, w.y);
       b.bg.setRadius(def.r * ws);
+      // Đồng bộ hit area hình tròn như setCircle (nút hàng cũng là Arc
+      // bind qua bindButton, tạo r=20 — không sync thì bấm trượt vành).
+      const ha = (b.bg.input as { hitArea?: { radius?: number } } | null)?.hitArea;
+      if (ha && typeof ha.radius === 'number') ha.radius = def.r * ws;
       b.label.setPosition(w.x, w.y);
       b.label.setFontSize(Math.max(10, Math.round(L.rowFontPx * ws)));
       const label = TOUCH_ACTION_LABEL[def.action];
@@ -940,7 +1210,10 @@ export class TouchOverlay {
       const w = pos(def.x, def.y);
       bg.setPosition(w.x, w.y);
       bg.setSize(def.w * ws, def.h * ws);
-      label.setPosition(w.x, w.y);
+      // Nhãn ở GIỮA pill (bg giờ origin (0,0) nên góc trên-trái là
+      // (def.x, def.y), tâm là +w/2, +h/2).
+      const wc = pos(def.x + def.w / 2, def.y + def.h / 2);
+      label.setPosition(wc.x, wc.y);
       const text = TOUCH_ACTION_LABEL[action];
       // Nhãn pill tự nhỏ chữ cho vừa khung (khung hẹp nhất ở cỡ S).
       label.setFontSize(Math.max(10, Math.round(fitFontSize(text, 13 * (def.h / 38), def.w - 10) * ws)));
