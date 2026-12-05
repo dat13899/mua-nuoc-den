@@ -17,3 +17,4 @@ export * from '../src/save'; // GĐ10
 export * from '../src/render'; // GĐ10
 export * from '../src/ui'; // UI polish (font + panel constants)
 export * from '../src/touch'; // Mobile (joystick / layout / context — pure, không kéo Phaser runtime)
+export * from '../src/display'; // HiDPI (DPR cap + backing size — pure, không kéo Phaser runtime)

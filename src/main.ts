@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { MenuScene } from './scenes/MenuScene';
 import { CreationScene } from './scenes/CreationScene';
 import { MapScene } from './scenes/MapScene';
+import { installDisplayScale } from './display';
 
 // Prototype: real map around Ho Hoang Cau (Hanoi), isometric pixel art.
 // 1 game unit = 1 meter. Map data: public/maps/hoang-cau.json (from OSM).
@@ -27,4 +28,9 @@ const config: Phaser.Types.Core.GameConfig = {
 };
 
 const game = new Phaser.Game(config);
+// HiDPI: render the canvas backing store at min(devicePixelRatio, 2)x the
+// CSS size (phones are DPR 2-3; without this the browser upscales a
+// CSS-sized canvas and everything looks soft). Game coordinates stay in
+// CSS pixels — see src/display.ts for the mechanism and its boundaries.
+installDisplayScale(game);
 void game;

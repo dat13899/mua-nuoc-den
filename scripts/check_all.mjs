@@ -41,5 +41,12 @@ if (anchor.status !== 0) {
   failed = true;
   console.log(`!! check_anchor.mjs FAILED (exit ${anchor.status})`);
 }
+// HiDPI display scaling check (not a numbered phase)
+console.log('\n=== check_display.mjs ===');
+const display = spawnSync(process.execPath, ['scripts/check_display.mjs'], { stdio: 'inherit' });
+if (display.status !== 0) {
+  failed = true;
+  console.log(`!! check_display.mjs FAILED (exit ${display.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);
