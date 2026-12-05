@@ -23095,6 +23095,13 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
     if (this.character) this.gainXp(Math.max(2, z.config.cashValue * 0.6));
     if (this.terrain.delta && Math.hypot(z.x - this.player.x, z.y - this.player.y) < 80) this.player.grime.blood = Math.min(1, this.player.grime.blood + 0.04);
     this.events.emit('zombie-killed', { zombie: z, fromBarrel });
+    // IDEA-MISSING: chi quai vay moi dem vao M2 (giet quai thuong ngoai
+    // dong khong dem) — quai vay nam trong missing.ambush. PHAI o ngoai
+    // khoi isNight ben duoi: su kien mat tich chay BAN NGAY, kill ban ngay
+    // van phai dem (probe missing-3: M2 khong xong vi hook nam trong khoi dem).
+    if (this.missing && this.missing.step === 2 && this.missing.ambush.includes(z)) {
+      this.bumpRequest('KILLS', 1, undefined, undefined, undefined, 'M2');
+    }
     if (this.terrain.delta && this.dayCycle.isNight) {
       this.diary.noteKill();
       // Audit 11.3: boss dem bi ha -> nhat ky dem nay co cau bien the.
@@ -23114,11 +23121,6 @@ ${this.diary.summary(this.people.filter((v) => v.state !== 'TAKEN').length, this
       }
       if (this.dare?.kind === 'KILLS') this.dare.n++;
       this.bumpRequest('KILLS');
-      // IDEA-MISSING: chi quai vay moi dem vao M2 (giet quai thuong ngoai
-      // dong khong dem) — quai vay nam trong missing.ambush.
-      if (this.missing && this.missing.step === 2 && this.missing.ambush.includes(z)) {
-        this.bumpRequest('KILLS', 1, undefined, undefined, undefined, 'M2');
-      }
       if (++this.nightKillsTold % 40 === 0) this.narrator.say('KILLS');
     }
     if (this.terrain.delta && z.type !== ZombieType.BOSS) {
