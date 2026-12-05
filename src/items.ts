@@ -101,6 +101,12 @@ export const ITEM_DEFS: Record<string, ItemDef> = {
   seeds_potato: { id: 'seeds_potato', name: 'Hạt khoai tây', kind: 'seed', weight: 0.05 },
   seeds_tomato: { id: 'seeds_tomato', name: 'Hạt cà chua', kind: 'seed', weight: 0.05 },
   water: { id: 'water', name: 'Chai nước', kind: 'drink', weight: 1.0, thirst: SURVIVAL.waterRestore },
+  // GĐ10: rainwater from the rain barrel is NOT clean — it must be
+  // boiled at a stove first (recipe 'boil_rainwater' in food.ts).
+  // Drinking it raw gives only a little thirst and food poisoning
+  // (Zomboid: dirty water makes you sick). It is still fine for the
+  // watering can (plants do not care).
+  rainwater: { id: 'rainwater', name: 'Nước mưa (chưa đun)', kind: 'drink', weight: 1.0, thirst: 0 },
   knife: { id: 'knife', name: 'Dao bếp', kind: 'weapon', weight: 0.3, damage: 12, range: 1.4, cooldown: 0.35, durability: 30, knockback: 0.8 },
   hammer: { id: 'hammer', name: 'Búa', kind: 'weapon', weight: 0.9, damage: 18, range: 1.6, cooldown: 0.6, durability: 60, knockback: 1.2 },
   bat: { id: 'bat', name: 'Gậy bóng chày', kind: 'weapon', weight: 1.2, damage: 20, range: 1.8, cooldown: 0.7, durability: 25, knockback: 1.6 },
@@ -426,6 +432,9 @@ export const LOOT_TABLES: Record<ContainerType, LootTable> = {
       { id: 'saw', w: 1, min: 1, max: 1 },
       { id: 'nails', w: 3, min: 2, max: 6 },
       { id: 'plank', w: 1, min: 1, max: 2 },
+      // GĐ10: the baseball bat was defined but in NO loot table
+      // (dead content) — a shelf is where a house keeps one
+      { id: 'bat', w: 1, min: 1, max: 1 },
       { id: 'stick', w: 2, min: 1, max: 2 },
       { id: 'lighter', w: 1, min: 1, max: 1 },
       { id: 'axe', w: 0.5, min: 1, max: 1 },
@@ -534,6 +543,9 @@ export const LOOT_TABLES: Record<ContainerType, LootTable> = {
       { id: 'cloth', w: 1, min: 1, max: 1 },
       { id: 'book', w: 0.5, min: 1, max: 1 },
       { id: 'bandage', w: 0.5, min: 1, max: 1 },
+      // GĐ10: the baseball bat (was in no loot table) — the previous
+      // owner kept one in the trunk
+      { id: 'bat', w: 0.5, min: 1, max: 1 },
     ],
   },
 };

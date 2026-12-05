@@ -164,6 +164,17 @@ export const COOK_RECIPES: Recipe[] = [
     ingredients: [{ id: 'canned_food', count: 1, consumed: true }],
     result: { id: 'canned_heated', count: 1 },
   },
+  // GĐ10: rainwater from the rain barrel is not drinkable raw — boil
+  // it at a stove into clean water (Zomboid: dirty water must be
+  // boiled; drinking it raw poisons you — see useItem in MapScene).
+  {
+    id: 'boil_rainwater',
+    name: 'Đun nước mưa',
+    timeSec: 5,
+    needsStove: true,
+    ingredients: [{ id: 'rainwater', count: 1, consumed: true }],
+    result: { id: 'water', count: 1 },
+  },
 ];
 
 export function cookRecipeById(id: string): Recipe | undefined {

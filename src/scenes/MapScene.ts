@@ -84,6 +84,7 @@ import {
   type PlotWorld,
 } from '../food';
 import {
+  PX_PER_M,
   distToSegment,
   mulberry32,
   pointInPoly,
@@ -126,6 +127,7 @@ import {
   VEHICLES,
   bodyRepairAmount,
   carCorners,
+  carTopSpeed,
   carWrecked,
   distToCarRect,
   driveStep,
@@ -230,6 +232,20 @@ import {
   type CharacterChoice,
   type SkillId,
 } from '../skills';
+// GĐ10: difficulty presets / synthesized sound / save-load / rendering helpers
+import { DIFFICULTY, difficultyById, lootCountScaled, zombieCountScaled, type DifficultyDef } from '../difficulty';
+import { SoundFX, loadAudioSettings } from '../audio';
+import {
+  SAVE_VERSION,
+  deleteSave,
+  deserializeInventory,
+  saveSummary,
+  serializeInventory,
+  writeSave,
+  type RunSave,
+  type SaveData,
+} from '../save';
+import { roofColorFor, roadJointRadii, scatterTrees, TREE_CELL, wallColorFor, type TreeSpot } from '../render';
 
 // --- palette (muted pixel-art, Zomboid-ish) -------------------------------
 const C = {
@@ -242,45 +258,8 @@ const C = {
   roadSmall: 0x44443e,
   footway: 0x8a8578,
   centreLine: 0xc8b860,
-  roofHouse: 0xa85a40,
-  roofApart: 0x6a6a72,
-  roofCom: 0x4a6a8a,
-  roofSchool: 0x8a4a4a,
-  roofInd: 0x5a5a5a,
-  wallHouseE: 0xd8c8a8,
-  wallHouseS: 0xb09a7e,
-  wallApartE: 0xc8b8a0,
-  wallApartS: 0xa08a76,
-  wallComE: 0xd0d0c8,
-  wallComS: 0xa8a8a0,
-  wallSchoolE: 0xd8c8b0,
-  wallSchoolS: 0xb09a82,
-  wallIndE: 0xb0b0a8,
-  wallIndS: 0x888880,
   roofEdge: 0x000000,
   shadow: 0x000000,
-};
-
-const ROOF: Record<string, number> = {
-  house: C.roofHouse,
-  apartments: C.roofApart,
-  commercial: C.roofCom,
-  school: C.roofSchool,
-  industrial: C.roofInd,
-};
-const WALL_E: Record<string, number> = {
-  house: C.wallHouseE,
-  apartments: C.wallApartE,
-  commercial: C.wallComE,
-  school: C.wallSchoolE,
-  industrial: C.wallIndE,
-};
-const WALL_S: Record<string, number> = {
-  house: C.wallHouseS,
-  apartments: C.wallApartS,
-  commercial: C.wallComS,
-  school: C.wallSchoolS,
-  industrial: C.wallIndS,
 };
 
 const CELL = 100; // spatial grid cell, meters
@@ -474,7 +453,7 @@ export class MapScene extends Phaser.Scene {
   private player = { x: 0, y: 0, moving: false, running: false, walkPhase: 0, facing: 1 };
   // attack facing in world coords (unit vector); updated from movement
   private faceDir = { x: 1, y: 0 };
-  private zoom = 0.55; // default: city-readable (1m ~ 9px); wheel to zoom
+  private zoom = 0.65; // default: city-readable (GĐ10: was 0.55 — the player was hard to see); wheel to zoom
   // --- GĐ1: survival stats / clock / combat ---
   private health: number = SURVIVAL.maxHealth;
   private hunger: number = SURVIVAL.maxHunger;
@@ -586,6 +565,25 @@ export class MapScene extends Phaser.Scene {
   private rainDrops: { x: number; y: number; len: number; speed: number }[] = [];
   private snowFlakes: { x: number; y: number; r: number; speed: number; sway: number }[] = [];
 
+  // --- GĐ10: difficulty / sound / save-load / pause / trees --------------
+  private difficulty: DifficultyDef = DIFFICULTY.normal;
+  private sfx = new SoundFX(loadAudioSettings());
+  /** in-game hour key of the last autosave (day*24+hour); -1 = none yet */
+  private lastAutosaveHour = -1;
+  /** the save this run was loaded from (null = fresh run) */
+  private loadedSave: SaveData | null = null;
+  private paused = false;
+  private pausePanel: Phaser.GameObjects.Container | null = null;
+  /** deterministic trees on grass (GĐ10 graphics debt) */
+  private trees: TreeSpot[] = [];
+  private treeGrid = new Map<string, TreeSpot[]>();
+  /** s until the next zombie groan may play (throttled) */
+  private groanT = 0;
+  /** last applied rain-sound level (0..1), to avoid redundant calls */
+  private rainLevel = -1;
+  /** whether the engine loop is currently running (for start/stop) */
+  private engineSoundOn = false;
+
   // --- GĐ9: vehicles --------------------------------------------------------
   private cars: CarState[] = [];
   /** the car the player is currently driving (null = on foot) */
@@ -633,6 +631,19 @@ export class MapScene extends Phaser.Scene {
     this.map = data;
     this.buildGrids();
     this.buildGrassPatches();
+    // GĐ10: reload audio settings (the menu may have changed them
+    // after this scene was constructed at game boot)
+    this.sfx.reloadSettings();
+    // GĐ10: deterministic trees on grass (graphics debt) + their
+    // collision grid (a tree trunk blocks movement, like in Zomboid)
+    this.trees = scatterTrees(this.map);
+    this.treeGrid = new Map();
+    for (const t of this.trees) {
+      const k = `${Math.floor(t.x / 100)},${Math.floor(t.y / 100)}`;
+      const list = this.treeGrid.get(k);
+      if (list) list.push(t);
+      else this.treeGrid.set(k, [t]);
+    }
     this.spawnOnRoad();
     // GĐ1: fresh run state (scene.restart() re-runs create, so this resets)
     this.health = SURVIVAL.maxHealth;
@@ -713,8 +724,24 @@ export class MapScene extends Phaser.Scene {
     // Starting skills / traits come from the occupation + traits; the
     // katana stays the universal starting weapon, the occupation kit
     // is handed out on top of it.
+    // GĐ10: difficulty comes from the menu (registry 'difficulty',
+    // default Normal). A continued run overrides the character with
+    // the SAVED one (registry 'character' may hold an older run's
+    // character) and is applied at the end of create(), after the
+    // fresh spawns (applySaveData overwrites them).
+    this.difficulty = difficultyById(this.registry.get('difficulty') as string | undefined);
+    const saved = this.registry.get('continueSave') as SaveData | undefined;
+    this.loadedSave = saved ?? null;
+    this.registry.remove('continueSave'); // apply once — scene.restart() must not re-apply it
+    // GĐ10: a continued run keeps its ORIGINAL seed — shutoffs, car
+    // spawns and the weather timeline are all derived from it, so the
+    // seed must be swapped in BEFORE they are rolled below.
+    if (this.loadedSave) this.runSeed = this.loadedSave.run.runSeed;
     const choice =
-      (this.registry.get('character') as CharacterChoice | undefined) ?? defaultCharacter();
+      this.loadedSave?.run.character ??
+      (this.registry.get('character') as CharacterChoice | undefined) ??
+      defaultCharacter();
+    if (this.loadedSave) this.registry.set('character', this.loadedSave.run.character);
     this.character = buildCharacter(choice);
     this.sneaking = false;
     this.panic = 0;
@@ -980,6 +1007,17 @@ export class MapScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.scale.off('resize', onResize);
     });
+    // GĐ10: audio unlock (browsers block audio before a gesture) +
+    // ambient music pad; a continued run is applied here, AFTER the
+    // fresh spawns above (applySaveData overwrites zombies / cars /
+    // loot / plots with the saved state).
+    this.input.on('pointerdown', () => this.sfx.unlock());
+    this.input.keyboard?.on('keydown', () => this.sfx.unlock());
+    this.sfx.startMusic();
+    if (this.loadedSave) {
+      this.applySaveData(this.loadedSave);
+      this.showNotice(`Đã tải bản lưu — ${saveSummary(this.loadedSave)}`);
+    }
     this.updateHud();
   }
 
@@ -1077,8 +1115,9 @@ export class MapScene extends Phaser.Scene {
     return {
       x,
       y,
-      hp: stats.hp * variance,
-      maxHp: stats.hp * variance,
+      // GĐ10: difficulty — Hard zombies have more HP, Easy fewer
+      hp: stats.hp * variance * this.difficulty.zombieHpMult,
+      maxHp: stats.hp * variance * this.difficulty.zombieHpMult,
       type,
       walk: stats.walkSpeed * variance,
       chase: stats.chaseSpeed * variance,
@@ -1164,7 +1203,11 @@ export class MapScene extends Phaser.Scene {
       };
       const hi = this.hordes.length;
       this.hordes.push(h);
-      const n = POP.hordeMin + Math.floor(rng() * (POP.hordeMax - POP.hordeMin + 1));
+      // GĐ10: difficulty — horde size scales with the population multiplier
+      const n = zombieCountScaled(
+        POP.hordeMin + Math.floor(rng() * (POP.hordeMax - POP.hordeMin + 1)),
+        this.difficulty.zombieCountMult,
+      );
       for (let i = 0; i < n; i++) {
         const p = this.pointNear(c.x, c.y, POP.hordeRadius, rng) ?? this.roadPoint(rng);
         if (!p) continue; // map corner with nowhere walkable: skip, respawn fills in
@@ -1174,8 +1217,10 @@ export class MapScene extends Phaser.Scene {
     // --- scattered: density-weighted road points up to the initial count.
     // Busy areas accept readily; quiet streets still get some zombies
     // (accept floor 0.15) so no area is ever completely empty.
+    // GĐ10: difficulty — the initial population scales with the preset.
+    const initial = zombieCountScaled(POP.initial, this.difficulty.zombieCountMult);
     let guard = 0;
-    while (this.zombies.length < POP.initial && guard < POP.initial * 40) {
+    while (this.zombies.length < initial && guard < initial * 40) {
       guard++;
       const p = this.roadPoint(rng);
       if (!p) continue;
@@ -1218,6 +1263,12 @@ export class MapScene extends Phaser.Scene {
   update(_time: number, delta: number): void {
     if (!this.map || !this.keys) return;
     const dt = Math.min(delta / 1000, 0.05);
+    // GĐ10: paused — the world freezes; Esc resumes (the pause panel
+    // is a display-list overlay, so it stays visible while frozen)
+    if (this.paused) {
+      if (Phaser.Input.Keyboard.JustDown(this.keys.ESC)) this.resumeGame();
+      return;
+    }
     if (!this.gameOver) {
       if (this.sleeping) {
         // GĐ4: asleep — the clock runs 10x faster, zombies keep coming,
@@ -1311,6 +1362,18 @@ export class MapScene extends Phaser.Scene {
         if (this.swingT > 0) this.swingT -= dt;
       }
     }
+    // GĐ10: autosave every in-game hour (not while asleep — waking up
+    // triggers it once) + ambient audio (footsteps / groans / rain /
+    // engine loop)
+    if (!this.gameOver && !this.sleeping) {
+      const { day, hour } = clockParts(this.clockMin);
+      const hourKey = day * 24 + hour;
+      if (hourKey !== this.lastAutosaveHour) {
+        this.lastAutosaveHour = hourKey;
+        this.saveGame();
+      }
+    }
+    this.tickAmbientAudio(dt);
     if (this.noticeT > 0) {
       this.noticeT -= dt;
       if (this.noticeT <= 0) this.notice = '';
@@ -1361,6 +1424,54 @@ export class MapScene extends Phaser.Scene {
     }
   }
 
+  // --- GĐ10: ambient audio (footsteps / zombie groans / rain / engine) ---
+  /** Per-frame ambience. All sounds are throttled inside SoundFX;
+   * this only decides WHAT should be audible right now. */
+  private tickAmbientAudio(dt: number): void {
+    if (this.gameOver) return;
+    // footsteps while walking / running (SoundFX throttles the rate)
+    if (this.player.moving && !this.driving && !this.sleeping) {
+      this.sfx.footstep(this.player.running);
+    }
+    // zombie groans: a chasing zombie within 25m, at most one groan
+    // per 2.5s (a horde must not become a drone)
+    this.groanT -= dt;
+    if (this.groanT <= 0) {
+      let near = false;
+      for (const z of this.zombies) {
+        if (z.state !== 'chase') continue;
+        if (Math.hypot(z.x - this.player.x, z.y - this.player.y) <= 25) {
+          near = true;
+          break;
+        }
+      }
+      if (near) {
+        this.sfx.groan();
+        this.groanT = 2.5;
+      } else {
+        this.groanT = 0.5; // re-check soon
+      }
+    }
+    // rain ambience follows the weather (0 = dry, 0.5 = light, 1 = heavy)
+    const w = this.currentWeather();
+    const level = w === 'rain_light' ? 0.5 : w === 'rain_heavy' ? 1 : 0;
+    if (level !== this.rainLevel) {
+      this.rainLevel = level;
+      this.sfx.setRainLevel(level);
+    }
+    // engine loop follows the driven car (pitch rises with speed)
+    if (this.driving && this.driving.started) {
+      if (!this.engineSoundOn) {
+        this.sfx.engineStart();
+        this.engineSoundOn = true;
+      }
+      this.sfx.setEngineSpeed(Math.abs(this.driving.speed), carTopSpeed(this.driving));
+    } else if (this.engineSoundOn) {
+      this.sfx.engineStop();
+      this.engineSoundOn = false;
+    }
+  }
+
   // GĐ2: 1 real second = 0.4 in-game minutes (Zomboid: 1 real hour = 1 day)
   // GĐ4: while asleep the clock runs 10x faster (Zomboid fast-forward)
   private tickClock(dt: number): void {
@@ -1374,8 +1485,8 @@ export class MapScene extends Phaser.Scene {
     const gmin = dt * SURVIVAL.minPerRealSec * (this.sleeping ? SLEEP.timeMult : 1);
     // GĐ8: cold makes you tired faster, heat makes you thirsty faster
     const body = bodyStatus(this.bodyTemp);
-    this.hunger = Math.max(0, this.hunger - SURVIVAL.hungerDrainPerMin * gmin);
-    this.thirst = Math.max(0, this.thirst - SURVIVAL.thirstDrainPerMin * gmin * body.thirstMult);
+    this.hunger = Math.max(0, this.hunger - SURVIVAL.hungerDrainPerMin * gmin * this.difficulty.drainMult);
+    this.thirst = Math.max(0, this.thirst - SURVIVAL.thirstDrainPerMin * gmin * body.thirstMult * this.difficulty.drainMult);
     if (this.sleeping) {
       // asleep: fatigue comes back fast; fully rested = wake up
       this.fatigue = Math.min(SURVIVAL.maxFatigue, this.fatigue + SLEEP.restorePerMin * gmin);
@@ -1862,6 +1973,19 @@ export class MapScene extends Phaser.Scene {
     if (Phaser.Input.Keyboard.JustDown(this.keys.ESC) && this.plotOpen) this.closePlot();
     if (Phaser.Input.Keyboard.JustDown(this.keys.ESC) && this.healthOpen) this.closeHealth();
     if (Phaser.Input.Keyboard.JustDown(this.keys.ESC) && this.skillsOpen) this.closeSkills();
+    // GĐ10: Esc with nothing open pauses the game (Save & quit to menu)
+    if (
+      Phaser.Input.Keyboard.JustDown(this.keys.ESC) &&
+      !this.invOpen &&
+      !this.craftOpen &&
+      !this.cookOpen &&
+      !this.plotOpen &&
+      !this.healthOpen &&
+      !this.skillsOpen &&
+      !this.placing
+    ) {
+      this.togglePause();
+    }
     if (this.invOpen) {
       if (Phaser.Input.Keyboard.JustDown(this.keys.U)) this.useSelected();
       if (Phaser.Input.Keyboard.JustDown(this.keys.Q)) this.equipSelected();
@@ -1921,6 +2045,18 @@ export class MapScene extends Phaser.Scene {
    * nothing for them to treat. */
   private useItem(inst: ItemInstance): void {
     const def = itemDef(inst);
+    // GĐ10: raw rainwater is dirty — a little thirst, then food
+    // poisoning (Zomboid: unclean water makes you sick). Boil it at a
+    // stove first (recipe 'Đun nước mưa').
+    if (inst.defId === 'rainwater') {
+      this.thirst = Math.min(SURVIVAL.maxThirst, this.thirst + 10);
+      addFoodPoisoning(this.medical, this.clockMin, 'rotten');
+      this.sfx.drink();
+      this.showNotice('Nước mưa chưa đun — uống vào bị ngộ độc! Đun sôi ở bếp trước.');
+      this.inventory.removeItem(inst);
+      if (this.invOpen) this.buildPanel();
+      return;
+    }
     if (def.kind === 'food' || def.kind === 'drink') {
       const ev = eatValues(def, inst, this.clockMin, Math.random);
       // GĐ7: Cooking — food the player cooked restores more hunger
@@ -1947,6 +2083,9 @@ export class MapScene extends Phaser.Scene {
       } else {
         this.showNotice(`Đã ăn: ${def.name}`);
       }
+      // GĐ10: eating / drinking sounds
+      if (def.kind === 'drink') this.sfx.drink();
+      else this.sfx.eat();
       this.inventory.removeItem(inst);
     } else if (def.kind === 'medical') {
       this.useMedical(inst);
@@ -2099,8 +2238,8 @@ export class MapScene extends Phaser.Scene {
     if (k.W.isDown || k.UP.isDown) dy -= 1;
     if (k.S.isDown || k.DOWN.isDown) dy += 1;
     if (k.ZERO.isDown) {
-      this.zoom = 0.55;
-      this.cameras.main.setZoom(0.55);
+      this.zoom = 0.65;
+      this.cameras.main.setZoom(0.65);
     }
     const len = Math.hypot(dx, dy);
     this.player.moving = len > 0;
@@ -2378,6 +2517,8 @@ export class MapScene extends Phaser.Scene {
       z.state = 'dying';
       z.deathT = 0;
       this.kills++;
+      // GĐ10: the death groan (run over)
+      this.sfx.zombieDeath();
     }
     if (speed > VEHICLES.joltSpeed) this.damagePlayer(VEHICLES.joltDamage, true);
     if (
@@ -2426,6 +2567,8 @@ export class MapScene extends Phaser.Scene {
       this.driving.lights = !this.driving.lights;
       this.showNotice(this.driving.lights ? 'Đã bật đèn pha' : 'Đã tắt đèn pha');
     }
+    // GĐ10: Q honks the horn while driving (Zomboid's horn)
+    if (Phaser.Input.Keyboard.JustDown(this.keys.Q) && this.driving) this.sfx.horn();
     if (Phaser.Input.Keyboard.JustDown(this.keys.F)) this.tryRefuel();
     if (
       Phaser.Input.Keyboard.JustDown(this.keys.I) ||
@@ -2435,6 +2578,8 @@ export class MapScene extends Phaser.Scene {
       else this.openInventory();
     }
     if (Phaser.Input.Keyboard.JustDown(this.keys.ESC) && this.invOpen) this.closeInventory();
+    // GĐ10: Esc while driving (no panel open) pauses the game
+    if (Phaser.Input.Keyboard.JustDown(this.keys.ESC) && !this.invOpen) this.togglePause();
   }
 
   /** E on foot next to a car: get in (key / glovebox / hotwired only). */
@@ -2744,6 +2889,8 @@ export class MapScene extends Phaser.Scene {
     const ws = this.weaponStats();
     this.attackCd = ws.cooldown;
     this.swingT = SURVIVAL.swingTime;
+    // GĐ10: the swing whoosh (a hit lands its own thud below)
+    this.sfx.swing();
     // GĐ3: swinging a weapon makes noise (8m) — zombies nearby investigate
     this.emitNoise('swing', this.player.x, this.player.y);
     const fx = this.faceDir.x;
@@ -2770,6 +2917,8 @@ export class MapScene extends Phaser.Scene {
         );
       this.gainSkillXp('strength', SKILL_XP.strengthPerHit);
       hitSomething = true;
+      // GĐ10: the hit thud
+      this.sfx.hit();
       // knockback away from the player (blocked by walls/water)
       const kx = dx / (d || 1);
       const ky = dy / (d || 1);
@@ -2781,6 +2930,8 @@ export class MapScene extends Phaser.Scene {
         z.state = 'dying';
         z.deathT = 0;
         this.kills++;
+        // GĐ10: the death groan
+        this.sfx.zombieDeath();
         this.gainSkillXp('strength', SKILL_XP.strengthPerKill);
       }
     }
@@ -2809,7 +2960,8 @@ export class MapScene extends Phaser.Scene {
     this.health -= amount;
     if (flash) {
       this.flashA = 0.35;
-      this.cameras.main.shake(120, 0.01);
+      // GĐ10: screen shake is a setting (menu) — the flash stays
+      if (this.sfx.shake) this.cameras.main.shake(120, 0.01);
     }
     if (this.health <= 0) {
       this.health = 0;
@@ -2827,7 +2979,7 @@ export class MapScene extends Phaser.Scene {
     const roll = rollHitWound(z.type, Math.random);
     const msgs: string[] = [];
     if (roll.wound) {
-      addWound(this.medical, roll.wound, roll.part, this.clockMin, Math.random);
+      addWound(this.medical, roll.wound, roll.part, this.clockMin, Math.random, this.difficulty.knoxMult);
       // GĐ7: Hemophobic — your own blood spikes panic
       if (this.character.effects.has('hemophobic')) this.addPanic(30);
       msgs.push(
@@ -2853,6 +3005,9 @@ export class MapScene extends Phaser.Scene {
 
   private die(): void {
     this.gameOver = true;
+    // GĐ10: permadeath — the dead run's save is gone for good
+    deleteSave();
+    this.sfx.stopAllLoops();
     this.closeAllOverlays(); // GĐ2/GĐ4: no panel / sleep / timed action over death
     const w = this.scale.width;
     const h = this.scale.height;
@@ -2922,6 +3077,191 @@ export class MapScene extends Phaser.Scene {
     // R also restarts
     this.input.keyboard?.once('keydown-R', () => this.scene.restart());
     this.input.keyboard?.once('keydown-N', () => this.scene.start('CreationScene'));
+  }
+
+  // --- GĐ10: save / load / pause -------------------------------------------
+  /** Gather the whole run into a plain, JSON-safe document. */
+  private collectSaveData(): RunSave {
+    return {
+      runSeed: this.runSeed,
+      clockMin: this.clockMin,
+      kills: this.kills,
+      player: {
+        x: this.player.x,
+        y: this.player.y,
+        facing: this.player.facing,
+        health: this.health,
+        hunger: this.hunger,
+        thirst: this.thirst,
+        fatigue: this.fatigue,
+        bodyTemp: this.bodyTemp,
+        wetness: this.wetness,
+        panic: this.panic,
+        sneaking: this.sneaking,
+      },
+      character: this.character.choice,
+      skills: this.character.skills,
+      inventory: serializeInventory(this.inventory, this.equippedWeapon),
+      medical: this.medical,
+      zombies: this.zombies.map((z) => ({ ...z })),
+      hordes: this.hordes.map((h) => ({ ...h })),
+      pickups: this.pickups.map((p) => ({ ...p })),
+      groundItems: this.groundItems.map((g) => ({ x: g.x, y: g.y, item: { ...g.item } })),
+      containerLoot: [...this.containerLoot.entries()].map(([k, v]) => [k, v.map((it) => ({ ...it }))] as [string, ItemInstance[]]),
+      doorOpen: [...this.doorOpen.entries()].map(([k, v]) => [String(k), v] as [string, boolean]),
+      interiors: [...this.interiors.entries()],
+      barricades: [...this.barricades.entries()].map(([k, v]) => [String(k), { ...v }] as [string, BarricadeState]),
+      built: this.built.map((b) => ({ x: b.x, y: b.y, kind: b.kind, loot: b.loot.map((it) => ({ ...it })), water: b.water })),
+      plots: [...this.plots.entries()],
+      generators: this.generators.map((g) => ({ ...g })),
+      cars: this.cars.map((c) => ({ ...c, trunk: c.trunk.map((it) => ({ ...it })) })),
+      driving: this.driving ? this.cars.indexOf(this.driving) : -1,
+      fuelPumps: this.fuelPumps.map((p) => ({ ...p })),
+      radioOn: this.radioOn,
+      radioMin: this.radioMin,
+      lastForecastDay: this.lastForecastDay,
+    };
+  }
+
+  /** Write the current run to localStorage (Zomboid: autosave every
+   * in-game hour + on quit-to-menu; never while dead). */
+  private saveGame(): void {
+    if (this.gameOver) return;
+    writeSave({
+      version: SAVE_VERSION,
+      savedAt: Date.now(),
+      difficulty: this.difficulty.id,
+      run: this.collectSaveData(),
+    });
+  }
+
+  /** Restore a validated save over the fresh state (called once at
+   * the end of create(), after the fresh spawns). Weather, shutoffs
+   * and the weather timeline are NOT stored — they are re-derived
+   * from runSeed, so they match the original run exactly. */
+  private applySaveData(d: SaveData): void {
+    const r = d.run;
+    this.clockMin = r.clockMin;
+    this.kills = r.kills;
+    this.player.x = r.player.x;
+    this.player.y = r.player.y;
+    this.player.facing = r.player.facing;
+    this.health = r.player.health;
+    this.hunger = r.player.hunger;
+    this.thirst = r.player.thirst;
+    this.fatigue = r.player.fatigue;
+    this.bodyTemp = r.player.bodyTemp;
+    this.wetness = r.player.wetness;
+    this.panic = r.player.panic;
+    this.sneaking = r.player.sneaking;
+    // skills: the character was already built from the saved choice in
+    // create(); overwrite the XP/levels with the saved ones and
+    // re-derive carry capacity (Strength adds +1 kg per level).
+    this.character.skills = r.skills;
+    this.inventory.baseCapacity = carryCapacity(
+      skillLevel(this.character.skills, 'strength'),
+      this.character.effects.has('strong'),
+      this.character.effects.has('weak'),
+    );
+    const { inventory, equippedWeapon } = deserializeInventory(r.inventory);
+    this.inventory = inventory;
+    this.equippedWeapon = equippedWeapon;
+    // medical: merge over a fresh state so a hand-edited save missing a
+    // field cannot break the tick (validateSave only checks the shape).
+    this.medical = { ...freshMedical(), ...r.medical };
+    this.bleeding = isBleeding(this.medical);
+    this.zombies = r.zombies.map((z) => ({ ...z, type: z.type as ZombieType, state: z.state as Zombie['state'] }));
+    this.hordes = r.hordes.map((h) => ({ ...h }));
+    this.pickups = r.pickups.map((p) => ({ ...p }));
+    this.groundItems = r.groundItems.map((g) => ({ x: g.x, y: g.y, item: { ...g.item } }));
+    this.containerLoot = new Map(r.containerLoot.map(([k, v]) => [k, v.map((it) => ({ ...it }))] as [string, ItemInstance[]]));
+    this.doorOpen = new Map(r.doorOpen.map(([k, v]) => [Number(k), v] as [number, boolean]));
+    this.interiors = new Map(r.interiors);
+    this.barricades = new Map(r.barricades.map(([k, v]) => [Number(k), { ...v }] as [number, BarricadeState]));
+    this.built = r.built.map((b) => ({ x: b.x, y: b.y, kind: b.kind as BuildKind, loot: b.loot.map((it) => ({ ...it })), water: b.water }));
+    this.plots = new Map(r.plots);
+    this.generators = r.generators.map((g) => ({ ...g }));
+    this.cars = r.cars.map((c) => ({ ...c, trunk: c.trunk.map((it) => ({ ...it })) }));
+    this.driving = r.driving >= 0 && r.driving < this.cars.length ? this.cars[r.driving] : null;
+    this.fuelPumps = r.fuelPumps.map((p) => ({ ...p }));
+    this.radioOn = r.radioOn;
+    this.radioMin = r.radioMin;
+    this.lastForecastDay = r.lastForecastDay;
+    // do not autosave immediately after loading
+    const { day, hour } = clockParts(this.clockMin);
+    this.lastAutosaveHour = day * 24 + hour;
+    // snap the camera onto the loaded position (create() centred it on
+    // the FRESH spawn)
+    const spawn = worldToScreen(this.player.x, this.player.y, 0);
+    this.cameras.main.centerOn(spawn.x, spawn.y);
+    this.camTarget.x = spawn.x;
+    this.camTarget.y = spawn.y;
+  }
+
+  /** Esc with no panel open: pause overlay (Save & quit to menu). */
+  private togglePause(): void {
+    if (this.gameOver || this.sleeping) return;
+    if (this.paused) {
+      this.resumeGame();
+      return;
+    }
+    this.paused = true;
+    const w = this.scale.width;
+    const h = this.scale.height;
+    const c = this.add.container(0, 0).setScrollFactor(0).setDepth(1900);
+    this.pausePanel = c;
+    c.add(this.add.rectangle(0, 0, w, h, 0x0a0a0a, 0.6).setOrigin(0, 0));
+    c.add(
+      this.add
+        .text(w / 2, h / 2 - 60, 'TẠM DỪNG', { fontFamily: 'monospace', fontSize: '36px', color: '#ffffff' })
+        .setOrigin(0.5)
+        .setScrollFactor(0),
+    );
+    const quitBtn = this.add
+      .text(w / 2, h / 2 + 10, 'Lưu & về menu  (Q)', {
+        fontFamily: 'monospace',
+        fontSize: '20px',
+        color: '#ffffff',
+        backgroundColor: '#4a6a8a',
+        padding: { x: 16, y: 10 },
+      })
+      .setOrigin(0.5)
+      .setScrollFactor(0)
+      .setInteractive({ useHandCursor: true });
+    quitBtn.on('pointerdown', () => this.quitToMenu());
+    c.add(quitBtn);
+    const resumeBtn = this.add
+      .text(w / 2, h / 2 + 70, 'Tiếp tục chơi  (Esc)', {
+        fontFamily: 'monospace',
+        fontSize: '20px',
+        color: '#ffffff',
+        backgroundColor: '#555555',
+        padding: { x: 16, y: 10 },
+      })
+      .setOrigin(0.5)
+      .setScrollFactor(0)
+      .setInteractive({ useHandCursor: true });
+    resumeBtn.on('pointerdown', () => this.resumeGame());
+    c.add(resumeBtn);
+    this.input.keyboard?.once('keydown-Q', () => {
+      if (this.paused) this.quitToMenu();
+    });
+  }
+
+  private resumeGame(): void {
+    this.paused = false;
+    if (this.pausePanel) {
+      this.pausePanel.destroy();
+      this.pausePanel = null;
+    }
+  }
+
+  /** Save the run and go back to the main menu. */
+  private quitToMenu(): void {
+    this.saveGame();
+    this.sfx.stopAllLoops();
+    this.resumeGame();
+    this.scene.start('MenuScene');
   }
 
   // --- GĐ7: skills / panic --------------------------------------------
@@ -3053,7 +3393,8 @@ export class MapScene extends Phaser.Scene {
     if (this.respawnT > 0) return;
     this.respawnT = POP.respawnInterval;
     const alive = this.zombies.filter((z) => z.state !== 'dying').length;
-    const n = respawnBatch(alive, POP.cap);
+    // GĐ10: difficulty — the respawn trickle scales with the population preset
+    const n = zombieCountScaled(respawnBatch(alive, POP.cap), this.difficulty.zombieCountMult);
     if (n === 0) return;
     const rng = Math.random;
     for (let i = 0; i < n; i++) {
@@ -3310,11 +3651,13 @@ export class MapScene extends Phaser.Scene {
             const dc = distToCarRect(z.x, z.y, this.driving);
             if (dc < stats.attackRange) {
               z.attackCd = stats.attackCooldown;
-              this.zombieAttackCar(z, stats.attackDamage);
+              // GĐ10: difficulty — bite damage on the car scales too
+              this.zombieAttackCar(z, stats.attackDamage * this.difficulty.zombieDamageMult);
             }
           } else if (d < stats.attackRange) {
             z.attackCd = stats.attackCooldown;
-            this.zombieHit(z, stats.attackDamage);
+            // GĐ10: difficulty — bite damage scales with the preset
+            this.zombieHit(z, stats.attackDamage * this.difficulty.zombieDamageMult);
           }
         }
         speed = attackingDoor ? 0 : z.chase * (night ? SURVIVAL.zombieNightSpeedMult : 1);
@@ -3822,13 +4165,15 @@ export class MapScene extends Phaser.Scene {
       if (this.plotOpen) this.buildPlotPanel();
       return;
     }
-    const bottle = makeItem('water', this.clockMin);
+    // GĐ10: the collector gives RAINWATER now, not clean water — it
+    // must be boiled at a stove first (see useItem + 'Đun nước mưa').
+    const bottle = makeItem('rainwater', this.clockMin);
     if (!this.inventory.add(bottle)) {
       this.showNotice('Túi đã đầy — không lấy được chai nước');
       return;
     }
     b.water = water - 1;
-    this.showNotice('Đã lấy 1 chai nước mưa');
+    this.showNotice('Đã lấy 1 chai nước mưa (cần đun sôi trước khi uống)');
     if (this.invOpen) this.buildPanel();
   }
 
@@ -3886,12 +4231,16 @@ export class MapScene extends Phaser.Scene {
       // GĐ3: slamming a door shut is loud (15m)
       const door = this.getDoor(bIdx);
       this.emitNoise('door', door.mid.x, door.mid.y);
+      // GĐ10: the slam
+      this.sfx.door(false);
       this.showNotice('Đã đóng cửa');
     } else {
       this.doorOpen.set(bIdx, true);
       // GĐ3: opening a door (creak + thud) also carries (15m)
       const door = this.getDoor(bIdx);
       this.emitNoise('door', door.mid.x, door.mid.y);
+      // GĐ10: the creak
+      this.sfx.door(true);
       this.showNotice('Đã mở cửa');
     }
   }
@@ -3911,6 +4260,17 @@ export class MapScene extends Phaser.Scene {
       // GĐ5: stamp the loot with the current clock — perishables rot
       // from the moment they are looted, not from the run start.
       items = rollLoot(type, mulberry32(seed), this.clockMin);
+      // GĐ10: difficulty — loot rarity (Easy finds more, Hard finds
+      // less). Trim random items, or pad by rolling the same table
+      // again; an empty roll stays empty.
+      const target = lootCountScaled(items.length, this.difficulty.lootMult);
+      const rng2 = mulberry32((seed ^ 0x5f3759df) >>> 0);
+      while (items.length > target) items.splice(Math.floor(rng2() * items.length), 1);
+      while (items.length < target) {
+        const extra = rollLoot(type, rng2, this.clockMin);
+        if (extra.length === 0) break;
+        items.push(...extra.slice(0, target - items.length));
+      }
       this.containerLoot.set(key, items);
     }
     return items;
@@ -3925,6 +4285,8 @@ export class MapScene extends Phaser.Scene {
     this.selPanel = 'cont';
     this.selIndex = 0;
     this.scrollOffset = 0;
+    // GĐ10: the loot rustle
+    this.sfx.rustle();
     this.buildPanel();
   }
 
@@ -3997,6 +4359,12 @@ export class MapScene extends Phaser.Scene {
     this.closePlot();
     this.closeHealth();
     this.closeSkills();
+    // GĐ10: the pause overlay is an overlay too
+    if (this.pausePanel) {
+      this.pausePanel.destroy();
+      this.pausePanel = null;
+    }
+    this.paused = false;
     this.placing = null;
     this.timed = null;
     this.hideTimedUi();
@@ -4846,6 +5214,8 @@ export class MapScene extends Phaser.Scene {
       this.showNotice(
         `Đã chế tạo: ${made}${leftovers.length ? ' — túi đầy, đồ rơi xuống đất' : ''}`,
       );
+      // GĐ10: the craft knock
+      this.sfx.craftDone();
       // GĐ7: XP by doing — cooking a dish, wooden crafts, splint-making
       if (a.kind === 'cook') {
         this.gainSkillXp('cooking', SKILL_XP.cookingPerDish);
@@ -4914,6 +5284,8 @@ export class MapScene extends Phaser.Scene {
         }
       }
       this.emitNoise('dismantle', f.x, f.y);
+      // GĐ10: the dismantle knock
+      this.sfx.knock();
       this.showNotice(
         `Đã phá: ${FURNITURE_NAME[f.kind]} (+${y.planks} ván${y.nails ? `, +${y.nails} đinh` : ''}${dropped ? ` — ${dropped} món rơi xuống đất (túi đầy)` : ''})`,
       );
@@ -4940,6 +5312,8 @@ export class MapScene extends Phaser.Scene {
       removeDefs(this.inventory, 'nails', BARRICADE.nailsPerPlank);
       // GĐ7: planks are tougher with Carpentry (30 + 3/level)
       addPlank(s, plankHpForLevel(skillLevel(this.character.skills, 'carpentry')));
+      // GĐ10: the barricade knock
+      this.sfx.knock();
       const door = this.getDoor(a.bIdx);
       this.emitNoise('dismantle', door.mid.x, door.mid.y); // hammering
       this.showNotice(`Đã chắn ván (${s.planks}/${BARRICADE.maxPlanks})`);
@@ -6173,11 +6547,34 @@ export class MapScene extends Phaser.Scene {
       if (bl.kind === 'floor') continue;
       if (Math.abs(x - bl.x) < 0.65 && Math.abs(y - bl.y) < 0.65) return true;
     }
+    // GĐ10: tree trunks block movement (0.5m radius, grid lookup)
+    if (this.treeGrid) {
+      for (const t of this.treesNear(x, y, 2)) {
+        if (Math.hypot(x - t.x, y - t.y) < 0.5) return true;
+      }
+    }
     // water (few polygons: check all)
     for (const w of this.map.water) {
       if (pointInPoly(x, y, w.poly)) return true;
     }
     return false;
+  }
+
+  /** GĐ10: trees within `radius` metres of (x, y) via the tree grid. */
+  private treesNear(x: number, y: number, radius: number): TreeSpot[] {
+    const out: TreeSpot[] = [];
+    if (!this.treeGrid) return out;
+    const x0 = Math.floor((x - radius) / TREE_CELL);
+    const x1 = Math.floor((x + radius) / TREE_CELL);
+    const y0 = Math.floor((y - radius) / TREE_CELL);
+    const y1 = Math.floor((y + radius) / TREE_CELL);
+    for (let cx = x0; cx <= x1; cx++) {
+      for (let cy = y0; cy <= y1; cy++) {
+        const cell = this.treeGrid.get(`${cx},${cy}`);
+        if (cell) out.push(...cell);
+      }
+    }
+    return out;
   }
 
   // --- rendering ---------------------------------------------------------------
@@ -6258,6 +6655,23 @@ export class MapScene extends Phaser.Scene {
       const [bx, by] = r.pts[si + 1];
       this.fillRoadSegment(g, ax, ay, bx, by, r.w, roadColor(r.type));
     }
+    // GĐ10: road joints — a filled ellipse at every vertex caps the
+    // corner gap between two segment quads (the GĐ0 "vết nối hở ở góc
+    // cua"). Deduplicated per vertex+width so a crossing draws once.
+    const joints = new Map<string, { x: number; y: number; w: number; color: number }>();
+    for (const key of segs) {
+      const [ri, si] = key.split(':').map(Number);
+      const r = this.map.roads[ri];
+      for (const [jx, jy] of [r.pts[si], r.pts[si + 1]] as [number, number][]) {
+        joints.set(`${jx},${jy}:${r.w}`, { x: jx, y: jy, w: r.w, color: roadColor(r.type) });
+      }
+    }
+    for (const j of joints.values()) {
+      const p = worldToScreen(j.x, j.y, 0);
+      const { rx, ry } = roadJointRadii(j.w);
+      g.fillStyle(j.color, 1);
+      g.fillEllipse(p.x, p.y, rx * 2, ry * 2);
+    }
     // centre lines on major roads
     g.lineStyle(1, C.centreLine, 0.85);
     for (const key of segs) {
@@ -6319,6 +6733,8 @@ export class MapScene extends Phaser.Scene {
       /** GĐ9: a parked / driven car, a gas-station pump */
       car?: CarState;
       pump?: { x: number; y: number; poiIdx: number; supply: number };
+      /** GĐ10: a tree (deterministic scatter on grass) */
+      tree?: TreeSpot;
       alpha: number;
     }[] = [];
     const seen = new Set<number>();
@@ -6427,6 +6843,11 @@ export class MapScene extends Phaser.Scene {
       if (pump.x < wMinX || pump.x > wMaxX || pump.y < wMinY || pump.y > wMaxY) continue;
       items.push({ depth: pump.x + pump.y, pump, alpha: 1 });
     }
+    // GĐ10: trees join the depth sort (they occlude like buildings)
+    for (const t of this.trees) {
+      if (t.x < wMinX - 3 || t.x > wMaxX + 3 || t.y < wMinY - 3 || t.y > wMaxY + 3) continue;
+      items.push({ depth: t.x + t.y, tree: t, alpha: 1 });
+    }
     items.sort((a, b2) => a.depth - b2.depth);
     for (const it of items) {
       if (it.b && it.part === 'floor') this.drawInteriorFloor(g, it.b, it.bi ?? -1);
@@ -6440,6 +6861,7 @@ export class MapScene extends Phaser.Scene {
       else if (it.gen) this.drawGenerator(g, it.gen);
       else if (it.car) this.drawCar(g, it.car);
       else if (it.pump) this.drawPump(g, it.pump);
+      else if (it.tree) this.drawTree(g, it.tree);
       else this.drawPlayer(g);
     }
     // GĐ9: headlight cone at night (lights on, driving) — a warm wedge
@@ -6557,7 +6979,8 @@ export class MapScene extends Phaser.Scene {
       const nx = mx / nLen;
       const ny = my / nLen;
       if (nx + ny <= 0.05) continue; // faces away from the viewer
-      const color = Math.abs(nx) >= Math.abs(ny) ? WALL_E[b.cat] ?? WALL_E.house : WALL_S[b.cat] ?? WALL_S.house;
+      // GĐ10: wall colour varies per building (same hue, S face shaded)
+      const color = wallColorFor(b.cat, bIdx, Math.abs(nx) >= Math.abs(ny) ? 'E' : 'S');
       const a = worldToScreen(x1, y1, 0);
       const b2 = worldToScreen(x2, y2, 0);
       const c2 = worldToScreen(x2, y2, h);
@@ -6566,7 +6989,8 @@ export class MapScene extends Phaser.Scene {
       g.fillPoints([a, b2, c2, d2], true);
     }
     // roof (top face) + darker edge
-    const roofColor = ROOF[b.cat] ?? ROOF.house;
+    // GĐ10: roof colour varies per building within its category
+    const roofColor = roofColorFor(b.cat, bIdx);
     g.fillStyle(roofColor, alpha);
     g.fillPoints(b.poly.map(([x, y]) => worldToScreen(x, y, h)), true);
     g.lineStyle(1, C.roofEdge, 0.45 * alpha);
@@ -6603,7 +7027,8 @@ export class MapScene extends Phaser.Scene {
       const nx = mx / nLen;
       const ny = my / nLen;
       if (nx + ny <= 0.05) continue; // faces away from the viewer
-      const color = Math.abs(nx) >= Math.abs(ny) ? WALL_E[b.cat] ?? WALL_E.house : WALL_S[b.cat] ?? WALL_S.house;
+      // GĐ10: wall colour varies per building (same hue, S face shaded)
+      const color = wallColorFor(b.cat, bIdx, Math.abs(nx) >= Math.abs(ny) ? 'E' : 'S');
       const a = worldToScreen(x1, y1, 0);
       const b2 = worldToScreen(x2, y2, 0);
       const c2 = worldToScreen(x2, y2, wallH);
@@ -6866,6 +7291,25 @@ export class MapScene extends Phaser.Scene {
     this.drawBox(g, gi.x, gi.y, 0.5, 0.4, 0.25, color, color);
   }
 
+  // --- GĐ10: a tree (trunk + canopy ellipse, shaded like the iso view)
+  private drawTree(g: Phaser.GameObjects.Graphics, t: TreeSpot): void {
+    const px = PX_PER_M;
+    // trunk: 1.2m tall, dark brown
+    const base = worldToScreen(t.x, t.y, 0);
+    const top = worldToScreen(t.x, t.y, 1.2);
+    g.lineStyle(2, 0x4a3423, 1);
+    g.lineBetween(base.x, base.y, top.x, top.y);
+    // canopy: an iso ellipse at ~4m, radius scales with the tree size;
+    // a darker lower ellipse gives it depth
+    const c = worldToScreen(t.x, t.y, 4);
+    const rx = t.r * px * 1.1;
+    const ry = rx * 0.577;
+    g.fillStyle(0x3d5c2e, 1);
+    g.fillEllipse(c.x, c.y + 3, rx * 2, ry * 2);
+    g.fillStyle(0x557a3e, 1);
+    g.fillEllipse(c.x, c.y, rx * 2, ry * 2);
+  }
+
   private drawPlayer(g: Phaser.GameObjects.Graphics): void {
     const p = worldToScreen(this.player.x, this.player.y, 0);
     const sx = Math.round(p.x);
@@ -6873,6 +7317,13 @@ export class MapScene extends Phaser.Scene {
     const f = this.player.facing;
     const swing = this.player.moving ? Math.sin(this.player.walkPhase) * 2 : 0;
     const bob = this.player.moving ? Math.abs(Math.sin(this.player.walkPhase)) * 1 : 0;
+    // GĐ10: a pale ring on the ground under the player (the GĐ0
+    // complaint: the ninja was hard to spot at the default zoom).
+    // Drawn under the shadow, sized in world metres so it scales
+    // with the zoom.
+    const ringR = 0.55 * PX_PER_M;
+    g.lineStyle(1.5, 0xf0e8d0, 0.85);
+    g.strokeEllipse(sx, sy - 1, ringR * 2, ringR * 2 * 0.577);
     // shadow
     g.fillStyle(C.shadow, 0.25);
     g.fillEllipse(sx, sy - 1, 13, 4);

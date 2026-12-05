@@ -236,6 +236,9 @@ export function addWound(
   part: BodyPart,
   nowMin: number,
   rng: () => number,
+  /** GĐ10: difficulty — Knox time-to-death multiplier (Easy 1.25x
+   * slower, Hard 0.75x faster). Default 1 = Normal. */
+  knoxMult = 1,
 ): Wound {
   const w: Wound = {
     id: s.nextWoundId++,
@@ -253,7 +256,7 @@ export function addWound(
   s.wounds.push(w);
   if (type !== 'fracture' && !s.knox && rng() < MED.knoxChance[type]) {
     const deathHours = MED.knoxDeathHoursMin + rng() * (MED.knoxDeathHoursMax - MED.knoxDeathHoursMin);
-    s.knox = { startMin: nowMin, deathMin: nowMin + deathHours * 60 };
+    s.knox = { startMin: nowMin, deathMin: nowMin + deathHours * 60 * knoxMult };
   }
   recomputePain(s, nowMin);
   return w;

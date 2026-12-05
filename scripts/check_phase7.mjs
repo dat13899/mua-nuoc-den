@@ -423,8 +423,8 @@ check('MapScene death screen shows occupation + best skill + "Nhân vật mới"
   mapScene.includes("scene.start('CreationScene')"), '');
 check('MapScene draws the ninja in the chosen shirt / accent colours',
   mapScene.includes('this.shirtColor') && mapScene.includes('this.accentColor'), '');
-check('main.ts boots CreationScene before MapScene',
-  mainTs.includes('CreationScene') && mainTs.includes('scene: [CreationScene, MapScene]'), '');
+check('main.ts boots MenuScene -> CreationScene -> MapScene (GĐ10 menu first)',
+  mainTs.includes('MenuScene') && mainTs.includes('scene: [MenuScene, CreationScene, MapScene]'), '');
 check('CreationScene enforces the point rule (pointsOf / traitsValid) and random + start',
   creation.includes('pointsOf') && creation.includes('traitsValid') &&
   creation.includes('randomCharacter') && creation.includes("registry.set('character'"), '');

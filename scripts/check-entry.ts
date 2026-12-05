@@ -11,3 +11,7 @@ export * from '../src/medical';
 export * from '../src/skills';
 export * from '../src/weather';
 export * from '../src/vehicles'; // GĐ9
+export * from '../src/difficulty'; // GĐ10
+export * from '../src/audio'; // GĐ10
+export * from '../src/save'; // GĐ10
+export * from '../src/render'; // GĐ10

@@ -150,8 +150,9 @@ check('eatValues: cooked rice (shelf 2d) rots after 2 days, canned never does',
   })(), '');
 
 // --- cooking recipes --------------------------------------------------------------
-check('6 cook recipes, all need a stove',
-  COOK_RECIPES.length === 6 && COOK_RECIPES.every((r) => r.needsStove === true), COOK_RECIPES.length);
+// GĐ10: a 7th recipe (boil rainwater) joined the original 6
+check('7 cook recipes (6 GĐ5 + boil rainwater GĐ10), all need a stove',
+  COOK_RECIPES.length === 7 && COOK_RECIPES.every((r) => r.needsStove === true), COOK_RECIPES.length);
 check('cook rice: 1 rice + 1 water -> 1 cooked rice, 10s',
   (() => {
     const r = cookRecipeById('cook_rice');
