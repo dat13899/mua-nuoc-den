@@ -26,6 +26,7 @@ import type { Plot } from './food';
 import type { Interior } from './interior';
 import type { BarricadeState } from './crafting';
 import type { DifficultyId } from './difficulty';
+import type { HeliFlightState } from './helicopter';
 
 export const SAVE_VERSION = 1;
 export const SAVE_KEY = 'zomboid-hanoi-save-v1';
@@ -91,6 +92,20 @@ export interface GeneratorSave {
   on: boolean;
 }
 
+/** GĐ12: helicopter event schedule + in-progress flight. Optional —
+ * saves from before this feature do not have it (the scene migrates
+ * by rolling the schedule forward from the run seed). */
+export interface HelicopterSave {
+  /** absolute game-minute the next event starts */
+  nextEventMin: number;
+  /** event index (0 = first event of the run) */
+  nextEventIndex: number;
+  /** the day-before radio warning already aired for the pending event */
+  warned: boolean;
+  /** the flight in progress, null when no event is running */
+  flight: HeliFlightState | null;
+}
+
 export interface PickupSave {
   x: number;
   y: number;
@@ -151,6 +166,8 @@ export interface RunSave {
   radioOn: boolean;
   radioMin: number;
   lastForecastDay: number;
+  /** GĐ12: helicopter event (optional — old saves do not have it) */
+  helicopter?: HelicopterSave;
 }
 
 export interface SaveData {

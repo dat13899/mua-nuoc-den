@@ -19,3 +19,4 @@ export * from '../src/ui'; // UI polish (font + panel constants)
 export * from '../src/touch'; // Mobile (joystick / layout / context — pure, không kéo Phaser runtime)
 export * from '../src/display'; // HiDPI (DPR cap + backing size — pure, không kéo Phaser runtime)
 export * from '../src/firearms'; // GĐ11
+export * from '../src/helicopter'; // GĐ12

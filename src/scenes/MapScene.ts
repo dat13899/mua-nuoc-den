@@ -176,6 +176,20 @@ import {
   type WeatherKind,
   type WeatherSeg,
 } from '../weather';
+// GĐ12: helicopter event — schedule, flight, noise, rotor sound
+import {
+  HELI,
+  createFlight,
+  deserializeFlight,
+  eventStartMin,
+  nextEventAfter,
+  rollEventDay,
+  rollFlightParams,
+  rotorLevel,
+  serializeFlight,
+  updateFlight,
+  type HeliFlightState,
+} from '../helicopter';
 // GĐ6: wounds / first aid / Knox infection / pain / food poisoning
 import {
   MED,
@@ -660,6 +674,24 @@ export class MapScene extends Phaser.Scene {
   private radioMin = 0; // game-minutes listened on the current battery
   private broadcast = ''; // last radio broadcast text (shown in the HUD)
   private lastForecastDay = 0; // the day the 09:00 forecast last aired
+  // --- GĐ12: helicopter event -------------------------------------------
+  /** absolute game-minute the next event starts (rolled from runSeed) */
+  private heliNextMin = 0;
+  /** event index (0 = first event of the run) */
+  private heliNextIndex = 0;
+  /** the day-before radio warning already aired for the pending event */
+  private heliWarned = false;
+  /** the flight in progress (null = no event running) */
+  private heliFlight: HeliFlightState | null = null;
+  /** real s since the last helicopter noise re-emit */
+  private heliNoiseT = 0;
+  /** where the last helicopter noise was emitted */
+  private heliNoiseX = 0;
+  private heliNoiseY = 0;
+  /** visual rotor spin (advances with real dt) */
+  private heliRotorAngle = 0;
+  /** last applied rotor-sound level (quantised, to avoid redundant calls) */
+  private heliLevel = -1;
   private weatherGfx!: Phaser.GameObjects.Graphics; // rain / snow / fog overlay
   private rainDrops: { x: number; y: number; len: number; speed: number }[] = [];
   private snowFlakes: { x: number; y: number; r: number; speed: number; sway: number }[] = [];
@@ -891,6 +923,16 @@ export class MapScene extends Phaser.Scene {
     this.waterAnnounced = false;
     this.powerWarned = false;
     this.waterWarned = false;
+    // GĐ12: helicopter event schedule — first event day 6-9 (seeded by
+    // runSeed, so it is stable per run); repeats roll when one ends.
+    // applySaveData overwrites this for a loaded run.
+    const heliFirst = nextEventAfter(this.runSeed, 1);
+    this.heliNextIndex = heliFirst.index;
+    this.heliNextMin = eventStartMin(heliFirst.day, heliFirst.hour);
+    this.heliWarned = false;
+    this.heliFlight = null;
+    this.heliNoiseT = 0;
+    this.heliLevel = -1;
     this.wetness = 0;
     this.bodyTemp = 37;
     this.generators = [];
@@ -1502,6 +1544,7 @@ export class MapScene extends Phaser.Scene {
           // generator fuel / radio battery (before tickStats, so the
           // cold/heat drain multipliers apply to this frame's drains)
           this.tickWeather(dt);
+          this.tickHelicopter(dt); // GĐ12: helicopter event (flies while asleep too)
           this.tickStats(dt);
           // GĐ5: crops keep growing while asleep (time passes)
           this.tickPlots(dt);
@@ -1520,6 +1563,7 @@ export class MapScene extends Phaser.Scene {
         this.handleCarKeys();
         this.tickClock(dt);
         this.tickWeather(dt);
+        this.tickHelicopter(dt); // GĐ12: helicopter event (flies while driving too)
         this.tickStats(dt);
         this.tickPlots(dt);
         this.tickMedical(dt);
@@ -1535,6 +1579,7 @@ export class MapScene extends Phaser.Scene {
         // GĐ8: weather / wetness / body temperature / shutoffs /
         // generator fuel / radio battery (before tickStats)
         this.tickWeather(dt);
+        this.tickHelicopter(dt); // GĐ12: helicopter event
         this.tickStats(dt);
         this.tickPlots(dt);
         // GĐ6: wounds / infection / pain tick with the clock (game-minutes)
@@ -1882,6 +1927,18 @@ export class MapScene extends Phaser.Scene {
         this.lastForecastDay = day;
         this.broadcast = `Dự báo thời tiết ngày mai: ${this.forecastFor(day + 1)}.`;
         this.showNotice(`Radio — ${this.broadcast}`);
+      }
+      // --- GĐ12: helicopter warning the day before the event (09:00,
+      // radio on) — after the forecast so the warning (not the routine
+      // forecast) is what the HUD radio line shows that day ---
+      if (!this.heliWarned && this.heliFlight === null) {
+        const eventDay = Math.floor(this.heliNextMin / 1440) + 1;
+        if (day === eventDay - 1 && hour >= 9) {
+          this.heliWarned = true;
+          this.broadcast =
+            'CẢNH BÁO: trực thăng sẽ bay qua khu vực vào ngày mai. Tiếng ồn sẽ thu hút rất nhiều zombie — hãy chuẩn bị.';
+          this.showNotice(`Radio — ${this.broadcast}`);
+        }
       }
     }
 
@@ -3677,6 +3734,13 @@ export class MapScene extends Phaser.Scene {
       radioOn: this.radioOn,
       radioMin: this.radioMin,
       lastForecastDay: this.lastForecastDay,
+      // GĐ12: helicopter event schedule + in-progress flight
+      helicopter: {
+        nextEventMin: this.heliNextMin,
+        nextEventIndex: this.heliNextIndex,
+        warned: this.heliWarned,
+        flight: this.heliFlight ? serializeFlight(this.heliFlight) : null,
+      },
     };
   }
 
@@ -3748,6 +3812,29 @@ export class MapScene extends Phaser.Scene {
     this.radioOn = r.radioOn;
     this.radioMin = r.radioMin;
     this.lastForecastDay = r.lastForecastDay;
+    // GĐ12: helicopter schedule + in-progress flight. A save from
+    // before this feature has no helicopter field — migrate by rolling
+    // the schedule forward to the first event not in the past (the
+    // event starts at once if its hour already passed today).
+    if (r.helicopter) {
+      this.heliNextMin = r.helicopter.nextEventMin;
+      this.heliNextIndex = r.helicopter.nextEventIndex;
+      this.heliWarned = r.helicopter.warned;
+      this.heliFlight = deserializeFlight(r.helicopter.flight);
+      if (this.heliFlight) {
+        this.heliNoiseX = this.heliFlight.x;
+        this.heliNoiseY = this.heliFlight.y;
+        this.heliNoiseT = HELI.noiseReEmitSec; // roar immediately on resume
+      }
+    } else {
+      const { day } = clockParts(this.clockMin);
+      const next = nextEventAfter(this.runSeed, day);
+      this.heliNextIndex = next.index;
+      this.heliNextMin = eventStartMin(next.day, next.hour);
+      this.heliWarned = false;
+      this.heliFlight = null;
+    }
+    this.heliLevel = -1;
     // do not autosave immediately after loading
     const { day, hour } = clockParts(this.clockMin);
     this.lastAutosaveHour = day * 24 + hour;
@@ -3881,8 +3968,93 @@ export class MapScene extends Phaser.Scene {
   /** Emit a noise event (swing / door slam / gunshot): zombies in range
    * investigate the location. Kept short-lived (5s) and capped. */
   private emitNoise(kind: NoiseKind, x: number, y: number): void {
-    this.noises.push({ x, y, radius: NOISE_RADIUS[kind], t: 5 });
+    this.emitNoiseRadius(x, y, NOISE_RADIUS[kind]);
+  }
+
+  /** Emit a noise with an explicit radius — the helicopter's 200m roar
+   * is not one of the fixed NoiseKind radii in zombies.ts, but it is
+   * the same NoiseEvent shape, so updateZombies investigates it through
+   * the existing path (no second attraction system). */
+  private emitNoiseRadius(x: number, y: number, radius: number): void {
+    this.noises.push({ x, y, radius, t: 5 });
     if (this.noises.length > 12) this.noises.shift();
+  }
+
+  // --- GĐ12: helicopter event ---------------------------------------------
+  /** Start the pending event: roll the flight (deterministic per run),
+   * announce it, and roar immediately (the first noise event). */
+  private startHelicopterEvent(): void {
+    const params = rollFlightParams(this.runSeed, this.heliNextIndex, this.mapBBox);
+    this.heliFlight = createFlight(
+      params.entry,
+      { x: this.player.x, y: this.player.y },
+      this.mapBBox,
+      params.circleMin,
+      params.dir,
+    );
+    this.heliNoiseT = 0;
+    this.heliNoiseX = this.heliFlight.x;
+    this.heliNoiseY = this.heliFlight.y;
+    this.emitNoiseRadius(this.heliFlight.x, this.heliFlight.y, HELI.noiseRadius);
+    this.broadcast = 'Trực thăng đang bay qua khu vực! Tiếng ồn sẽ thu hút rất nhiều zombie.';
+    this.showNotice(this.broadcast);
+  }
+
+  /** End the event: silence the rotor, warn the player the area stays
+   * hot, and schedule the next event (10-20 days after this one). */
+  private endHelicopterEvent(): void {
+    this.heliFlight = null;
+    this.sfx.setHeliLevel(0);
+    this.heliLevel = -1;
+    this.showNotice('Trực thăng đã bay đi. Zombie vẫn còn lảng vảng quanh khu vực — cẩn thận.');
+    const startDay = Math.floor(this.heliNextMin / 1440) + 1;
+    const next = rollEventDay(this.runSeed, this.heliNextIndex + 1, startDay);
+    this.heliNextIndex += 1;
+    this.heliNextMin = eventStartMin(next.day, next.hour);
+    this.heliWarned = false;
+  }
+
+  /**
+   * Per-frame helicopter tick (game-minutes, so sleeping at 10x also
+   * flies the helicopter 10x faster in real time — Zomboid fast-forward):
+   * start the pending event when its hour arrives, advance the flight,
+   * re-emit the roar along the flight path, and follow the rotor sound.
+   */
+  private tickHelicopter(dt: number): void {
+    const gmin = dt * SURVIVAL.minPerRealSec * (this.sleeping ? SLEEP.timeMult : 1);
+    if (gmin <= 0) return;
+    // start the pending event when its hour arrives (">=" — a loaded
+    // old save whose event hour already passed starts at once)
+    if (this.heliFlight === null && this.clockMin >= this.heliNextMin) {
+      this.startHelicopterEvent();
+    }
+    if (this.heliFlight === null) return;
+    const f = this.heliFlight;
+    const status = updateFlight(f, gmin, this.player.x, this.player.y);
+    // rotor: continuous huge noise along the flight path. Re-emit when
+    // the helicopter has moved 100m OR 4 real seconds passed (distance
+    // keeps the coverage continuous while asleep at 10x, when it moves
+    // 300 m/s in real time and a pure timer would leave gaps).
+    this.heliNoiseT += dt;
+    const moved = Math.hypot(f.x - this.heliNoiseX, f.y - this.heliNoiseY);
+    if (this.heliNoiseT >= HELI.noiseReEmitSec || moved >= HELI.noiseReEmitDist) {
+      this.heliNoiseT = 0;
+      this.heliNoiseX = f.x;
+      this.heliNoiseY = f.y;
+      this.emitNoiseRadius(f.x, f.y, HELI.noiseRadius);
+    }
+    // rotor spin (visual) + sound level (distance to the player).
+    // Quantised to 0.05 steps so the gain is not re-ramped every frame.
+    this.heliRotorAngle += dt * 28;
+    const dist = Math.hypot(f.x - this.player.x, f.y - this.player.y);
+    const level = Math.round(rotorLevel(dist) * 20) / 20;
+    if (level !== this.heliLevel) {
+      this.heliLevel = level;
+      this.sfx.setHeliLevel(level);
+    }
+    if (status === 'done') {
+      this.endHelicopterEvent();
+    }
   }
 
   /** Buildings whose bbox overlaps the segment's bbox (broad phase). */
@@ -7386,6 +7558,18 @@ export class MapScene extends Phaser.Scene {
       this.drawProp(g, p);
     }
 
+    // GĐ12: helicopter ground shadow — a dark ellipse under the flying
+    // helicopter so the player can track it (only over the map itself;
+    // outside the map there is no ground to shadow)
+    if (this.heliFlight) {
+      const f = this.heliFlight;
+      if (f.x >= wMinX - 10 && f.x <= wMaxX + 10 && f.y >= wMinY - 10 && f.y <= wMaxY + 10) {
+        const sp = worldToScreen(f.x, f.y, 0);
+        g.fillStyle(0x000000, 0.25);
+        g.fillEllipse(Math.round(sp.x), Math.round(sp.y), 84, 42);
+      }
+    }
+
     // GĐ4: built floors (background pass — they never occlude anything)
     for (const bl of this.built) {
       if (bl.kind !== 'floor') continue;
@@ -7610,6 +7794,8 @@ export class MapScene extends Phaser.Scene {
     if (this.swingT > 0) this.drawSlash(g);
     // GĐ11: gunshot tracer + muzzle flash, drawn on top while it lasts
     if (this.shotT > 0) this.drawShot(g);
+    // GĐ12: helicopter body (in the air, above the roofs) + its rotor
+    if (this.heliFlight) this.drawHelicopter(g);
   }
 
   /** GĐ4: a built wall (extruded box, 2.2m) or a storage crate (0.9m box). */
@@ -8662,6 +8848,65 @@ export class MapScene extends Phaser.Scene {
   // --- GĐ11: gunshot tracer + muzzle flash --------------------------------
   /** Tracer line from the muzzle to the impact point + a flash at the
    * muzzle. Same decay pattern as the slash arc (shotT, 0.12s). */
+  /** GĐ12: the helicopter, drawn on top (it flies above the roofs).
+   * Code-drawn (no images): a military-green fuselage with a tail
+   * boom, cockpit window and skids, plus a blurred rotor disc with
+   * two spinning blades. The body sits HELI.altitude above its ground
+   * shadow, so it reads as flying, not parked. */
+  private drawHelicopter(g: Phaser.GameObjects.Graphics): void {
+    const f = this.heliFlight;
+    if (!f) return;
+    // cull: skip when the body is far outside the camera view
+    const view = this.cameras.main.worldView;
+    const c = worldToScreen(f.x, f.y, HELI.altitude);
+    const cx = Math.round(c.x);
+    const cy = Math.round(c.y);
+    if (cx < view.left - 120 || cx > view.right + 120 || cy < view.top - 120 || cy > view.bottom + 120) return;
+    // heading (world) -> screen direction (same trick as drawSlash)
+    const d0 = worldToScreen(0, 0, 0);
+    const d1 = worldToScreen(Math.cos(f.heading), Math.sin(f.heading), 0);
+    const ang = Math.atan2(d1.y - d0.y, d1.x - d0.x);
+    const ux = Math.cos(ang);
+    const uy = Math.sin(ang);
+    // rotor disc (blur) + two spinning blades (screen-space ellipse,
+    // squashed to match the disc's aspect ratio)
+    g.fillStyle(0x222222, 0.18);
+    g.fillEllipse(cx, cy - 6, 96, 30);
+    const b1 = this.heliRotorAngle;
+    const b2 = b1 + Math.PI / 2;
+    g.lineStyle(3, 0x1a1a1a, 0.85);
+    g.beginPath();
+    g.moveTo(cx - Math.cos(b1) * 46, cy - 6 - Math.sin(b1) * 14);
+    g.lineTo(cx + Math.cos(b1) * 46, cy - 6 + Math.sin(b1) * 14);
+    g.moveTo(cx - Math.cos(b2) * 46, cy - 6 - Math.sin(b2) * 14);
+    g.lineTo(cx + Math.cos(b2) * 46, cy - 6 + Math.sin(b2) * 14);
+    g.strokePath();
+    // tail boom (behind the body, opposite the heading) + tail fin
+    const tx = cx - ux * 34;
+    const ty = cy - uy * 34;
+    g.lineStyle(5, 0x3d4a33, 1);
+    g.beginPath();
+    g.moveTo(cx - ux * 8, cy - uy * 8);
+    g.lineTo(tx, ty);
+    g.strokePath();
+    g.fillStyle(0x3d4a33, 1);
+    g.fillCircle(Math.round(tx), Math.round(ty) - 6, 4);
+    // fuselage: a dark-green ellipse along the heading, lighter top
+    g.fillStyle(0x4a5a3a, 1);
+    g.fillEllipse(cx, cy, 44, 22);
+    g.fillStyle(0x5a6a4a, 1);
+    g.fillEllipse(cx + Math.round(ux * 6), cy + Math.round(uy * 6) - 2, 26, 14);
+    // cockpit window (front, toward the heading)
+    g.fillStyle(0x9fc4d8, 1);
+    g.fillEllipse(cx + Math.round(ux * 16), cy + Math.round(uy * 16) - 2, 10, 8);
+    // skids
+    g.lineStyle(2, 0x222222, 0.9);
+    g.beginPath();
+    g.moveTo(cx - 14, cy + 12);
+    g.lineTo(cx + 14, cy + 12);
+    g.strokePath();
+  }
+
   private drawShot(g: Phaser.GameObjects.Graphics): void {
     const a = Math.max(0.15, this.shotT / 0.12);
     const from = worldToScreen(this.shotFrom.x, this.shotFrom.y, 0);

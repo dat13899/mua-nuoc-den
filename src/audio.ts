@@ -130,6 +130,7 @@ export class SoundFX {
       for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
       if (this.musicOn) this.startMusicLoop();
       if (this.pendingRain > 0) this.setRainLevel(this.pendingRain);
+      if (this.pendingHeli > 0) this.setHeliLevel(this.pendingHeli);
     } catch {
       this.ctx = null;
       this.master = null;
@@ -418,6 +419,84 @@ export class SoundFX {
 
   private pendingRain = 0;
 
+  // --- helicopter rotor (looped) -------------------------------------------
+  private heliNodes: {
+    src: AudioBufferSourceNode;
+    osc: OscillatorNode;
+    gain: GainNode;
+    lfo: OscillatorNode;
+  } | null = null;
+  private heliLevel = 0;
+  private pendingHeli = 0;
+
+  /** Last applied rotor level (0..1) — the scene sets it from the
+   * player's distance to the helicopter. */
+  get rotorLevel(): number {
+    return this.heliLevel;
+  }
+
+  private startRotorLoop(): void {
+    if (!this.ctx || !this.master || !this.noiseBuf || this.heliNodes) return;
+    try {
+      // chopped noise (the blade slap) + a low drone, through one gain
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuf;
+      src.loop = true;
+      const f = this.ctx.createBiquadFilter();
+      f.type = 'lowpass';
+      f.frequency.value = 320;
+      const osc = this.ctx.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.value = 48;
+      const g = this.ctx.createGain();
+      g.gain.value = 0;
+      // LFO chops the gain ~11x per second (the rotor beat)
+      const lfo = this.ctx.createOscillator();
+      lfo.type = 'sine';
+      lfo.frequency.value = 11;
+      const lfoGain = this.ctx.createGain();
+      lfoGain.gain.value = 0.45;
+      lfo.connect(lfoGain);
+      lfoGain.connect(g.gain);
+      src.connect(f);
+      osc.connect(f);
+      f.connect(g).connect(this.master);
+      src.start();
+      osc.start();
+      lfo.start();
+      this.heliNodes = { src, osc, gain: g, lfo };
+    } catch {
+      /* audio is best-effort */
+    }
+  }
+
+  /** Rotor loudness: 0 = silent (stops the loop), 1 = directly overhead.
+   * Call when the helicopter's distance changes (cheap: a gain ramp).
+   * A no-op in node (no AudioContext) — the level is still recorded. */
+  setHeliLevel(level: number): void {
+    const lv = clamp01(level);
+    this.heliLevel = lv;
+    if (!this.ctx) {
+      this.pendingHeli = lv;
+      return;
+    }
+    if (lv > 0 && !this.heliNodes) this.startRotorLoop();
+    if (this.heliNodes) {
+      this.heliNodes.gain.gain.setTargetAtTime(lv * 0.22, this.ctx.currentTime, 0.3);
+      if (lv <= 0) {
+        try {
+          const stopAt = this.ctx.currentTime + 0.6;
+          this.heliNodes.src.stop(stopAt);
+          this.heliNodes.osc.stop(stopAt);
+          this.heliNodes.lfo.stop(stopAt);
+        } catch {
+          /* already stopped */
+        }
+        this.heliNodes = null;
+      }
+    }
+  }
+
   // --- ambient music pad -------------------------------------------------------
   /** A very quiet, slow, moody pad (Zomboid's menu music is a slow
    * piano; in-game ambience is near-silent). Two detuned triangle
@@ -485,11 +564,12 @@ export class SoundFX {
     this.applyMaster();
   }
 
-  /** Stop every looped sound (engine / rain / music) — call on death
-   * and when leaving to the menu. */
+  /** Stop every looped sound (engine / rain / helicopter / music) — call
+   * on death and when leaving to the menu. */
   stopAllLoops(): void {
     this.engineStop();
     this.stopMusic();
+    this.setHeliLevel(0);
     if (this.rainNodes && this.ctx) {
       try {
         this.rainNodes.gain.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.1);

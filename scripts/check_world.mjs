@@ -332,10 +332,13 @@ const changed = execSync('git diff --name-only master', { encoding: 'utf8' })
 // loot tables, Aiming/Reloading, synthesised gun sounds), and those
 // changes are covered by scripts/check_firearms.mjs instead. Everything
 // else that carries gameplay numbers is still protected here.
+// GĐ12: save.ts is NOT in this list any more either — the helicopter
+// event intentionally extends RunSave (the HelicopterSave field), and
+// that is covered by scripts/check_helicopter.mjs instead.
 const protectedFiles = [
   'src/zombies.ts', 'src/survival.ts', 'src/food.ts',
   'src/medical.ts', 'src/weather.ts', 'src/vehicles.ts',
-  'src/crafting.ts', 'src/difficulty.ts', 'src/save.ts',
+  'src/crafting.ts', 'src/difficulty.ts',
   'src/interior.ts', 'public/maps/hoang-cau.json',
 ];
 const touched = protectedFiles.filter((f) => changed.includes(f));

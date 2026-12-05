@@ -69,5 +69,12 @@ if (eyefix2.status !== 0) {
   failed = true;
   console.log(`!! check_eyefix2.mjs FAILED (exit ${eyefix2.status})`);
 }
+// Helicopter event check (GĐ12 — not a numbered phase)
+console.log('\n=== check_helicopter.mjs ===');
+const heli = spawnSync(process.execPath, ['scripts/check_helicopter.mjs'], { stdio: 'inherit' });
+if (heli.status !== 0) {
+  failed = true;
+  console.log(`!! check_helicopter.mjs FAILED (exit ${heli.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);
