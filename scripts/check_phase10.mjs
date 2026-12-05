@@ -46,6 +46,7 @@ const {
   SAVE_VERSION, SAVE_KEY, validateSave, readSave, writeSave, deleteSave, hasSave, discardBadSave, saveSummary,
   serializeInventory, deserializeInventory,
   roofColorFor, wallColorFor, roadJointRadii, scatterTrees,
+  DEFAULT_ZOOM,
   mulberry32, distToSegment,
 } = M;
 
@@ -345,7 +346,7 @@ check('render: trees keep 2.5m clear of roads', (() => {
 check('render: MapScene draws trees in the depth sort and blocks on trunks', scene.includes('drawTree(g, it.tree)') && scene.includes('treesNear(x, y, 2)'), '');
 
 // --- graphics: player readability ------------------------------------------------
-check('render: default zoom raised from 0.55 to 0.65', scene.includes('private zoom = 0.65') && !scene.includes('private zoom = 0.55'), '');
+check('render: default zoom raised from 0.55 to 0.75 (UI polish: was 0.65)', DEFAULT_ZOOM === 0.75 && scene.includes('private zoom = DEFAULT_ZOOM') && !scene.includes('private zoom = 0.55'), '');
 check('render: a pale ring is drawn under the player', scene.includes('strokeEllipse(sx, sy - 1, ringR * 2'), '');
 
 // --- rainwater boiling (GĐ8 debt) ------------------------------------------------

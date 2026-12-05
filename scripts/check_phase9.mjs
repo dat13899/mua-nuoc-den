@@ -389,7 +389,7 @@ check('MapScene HUD shows the driving status (speed, fuel, engine, body, lights)
   scene.includes('Xăng: ${gasN} can') && scene.includes('Phụ tùng: ${carPartsN}'), '');
 check('MapScene skills panel lists Mechanics (11 skills) with its hotwire/repair effect line',
   scene.includes("'mechanics', // GĐ9") && scene.includes('hotwireChance(lv)') &&
-  scene.includes('30 + 12 * 27'), '');
+  scene.includes('44 + 11 * SKILLS_ROW_H + 52'), '');
 check('MapScene headlights cut the night darkness by 0.3 while driving with the lights on',
   scene.includes('this.driving.lights') && scene.includes('dark -= 0.3'), '');
 check('MapScene interact: cars (E to enter) and pumps (E to fill cans) join the nearest-interactable prompt — outdoors only (no reaching a car through a house wall)',

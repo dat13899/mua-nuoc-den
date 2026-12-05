@@ -20,5 +20,12 @@ for (const s of scripts) {
     console.log(`!! ${s} FAILED (exit ${r.status})`);
   }
 }
+// UI/HUD readability check (not a numbered phase)
+console.log('\n=== check_ui.mjs ===');
+const ui = spawnSync(process.execPath, ['scripts/check_ui.mjs'], { stdio: 'inherit' });
+if (ui.status !== 0) {
+  failed = true;
+  console.log(`!! check_ui.mjs FAILED (exit ${ui.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

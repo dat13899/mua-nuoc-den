@@ -1,0 +1,175 @@
+// UI/HUD readability self-check (node, no browser): bundles src/ui.ts
+// and src/skills.ts / src/items.ts with esbuild and asserts the UI
+// polish fixes — sans font with proper Vietnamese diacritics, minimum
+// 14px text everywhere, no panel overflow (skills / stats / inventory /
+// health), debug lines hidden by default (F9), HUD anchored to the
+// corner, bottom hint bar, creation-screen swatch spacing + 2x preview,
+// menu sizes/contrast, player scale + default zoom. Run: node scripts/check_ui.mjs
+import { buildSync } from 'esbuild';
+import { writeFileSync, unlinkSync, readFileSync } from 'node:fs';
+
+const out = '/tmp/ui-bundle.mjs';
+buildSync({
+  entryPoints: ['scripts/check-entry.ts'],
+  bundle: true,
+  format: 'esm',
+  outfile: out,
+  logLevel: 'silent',
+});
+const M = await import(out);
+
+let fail = 0;
+const check = (name, cond, got) => {
+  if (cond) console.log(` OK  ${name}`);
+  else {
+    fail++;
+    console.log(`FAIL  ${name} (got ${got})`);
+  }
+};
+
+const {
+  UI_FONT,
+  UI_MIN_FONT_PX,
+  HUD_FONT_PX,
+  HUD_BG,
+  HINT_FONT_PX,
+  STATS_PANEL_W,
+  STATS_BAR_W,
+  STATS_BAR_H,
+  STATS_ROW_H,
+  STATS_FONT_PX,
+  SKILLS_PANEL_W,
+  SKILLS_ROW_H,
+  SKILLS_FONT_PX,
+  SKILLS_BAR_W,
+  SKILLS_BAR_H,
+  INV_PANEL_W,
+  HEALTH_PANEL_W,
+  PANEL_ROW_H,
+  DEFAULT_ZOOM,
+  PLAYER_DRAW_SCALE,
+  ITEM_DEFS,
+  SKILL_NAME,
+} = M;
+
+const mapScene = readFileSync('src/scenes/MapScene.ts', 'utf8');
+const creation = readFileSync('src/scenes/CreationScene.ts', 'utf8');
+const menu = readFileSync('src/scenes/MenuScene.ts', 'utf8');
+const scenes = [mapScene, creation, menu];
+
+// Conservative width estimate for 14px sans text: 7.5px per char
+// (real average is ~6.8px, so this leaves margin).
+const estW = (s) => s.length * 7.5;
+
+// --- font: diacritics-safe sans stack, no monospace anywhere -------------
+check('ui: font is a sans stack (Segoe UI / Roboto / Arial)', /Segoe UI/.test(UI_FONT) && /Roboto/.test(UI_FONT) && /Arial/.test(UI_FONT), UI_FONT);
+check('ui: font has no monospace/Courier', !/monospace|Courier/i.test(UI_FONT), UI_FONT);
+check('ui: minimum font size is 14px', UI_MIN_FONT_PX === 14, UI_MIN_FONT_PX);
+for (const [name, src] of [['MapScene', mapScene], ['CreationScene', creation], ['MenuScene', menu]]) {
+  check(`ui: no monospace fontFamily left in ${name}`, !/fontFamily:\s*['"]monospace['"]/.test(src) && !/Courier/.test(src), '');
+  const sizes = [...src.matchAll(/fontSize:\s*'(\d+)px'/g)].map((m) => Number(m[1]));
+  check(`ui: every fontSize in ${name} is >= 14px (${sizes.length} sites)`, sizes.length > 0 && sizes.every((s) => s >= 14), `min ${Math.min(...sizes)}`);
+}
+
+// --- top-left HUD: no debug by default, anchored, hint bar ----------------
+check('hud: font >= 14px', HUD_FONT_PX >= 14, HUD_FONT_PX);
+check('hud: backing is near-opaque (>= 0.85)', /rgba\(8,10,8,0\.9[0-9]\)/.test(HUD_BG), HUD_BG);
+check('hud: debug overlay exists behind F9', mapScene.includes("keydown-F9") && mapScene.includes('this.debugHud'), '');
+check('hud: debug lines only inside the debug block', (() => {
+  const i = mapScene.indexOf('if (this.debugHud)');
+  if (i < 0) return false;
+  const before = mapScene.slice(0, i);
+  // the default HUD lines are built before the debug block; strip
+  // comments first (the explanatory comment above the block mentions FPS)
+  const hudStart = before.lastIndexOf('const lines = [');
+  const defBlock = before.slice(hudStart).replace(/\/\/.*/g, '');
+  return !/FPS|Vị trí:|Nhà:/.test(defBlock) && /FPS/.test(mapScene.slice(i, i + 600));
+})(), '');
+check('hud: anchored to the true corner every frame', mapScene.includes('this.hud.setPosition(HUD_X, HUD_Y)'), '');
+check('hud: gameplay lines carry diacritics', mapScene.includes('Hồ Hoàng Cầu, Hà Nội') && mapScene.includes('Đường:') && mapScene.includes('Thời tiết:') && mapScene.includes('Thân nhiệt'), '');
+check('hud: bottom hint bar exists (on foot + driving)', mapScene.includes('this.hintText') && mapScene.includes('WASD di chuyển') && mapScene.includes('W ga · S phanh/lùi'), '');
+check('hud: hint bar fits 1396px', estW('WASD di chuyển · Shift chạy · J chém · 1 ăn · 2 uống · E tương tác · I túi đồ · C chế tạo · H sức khỏe · K kỹ năng · M lén lút · Lăn chuột zoom') < 1396, '');
+check('hud: hint bar font >= 14px', HINT_FONT_PX >= 14, HINT_FONT_PX);
+
+// --- top-right stats panel: wide, left-aligned, height from content ------
+check('stats: panel width >= 320px', STATS_PANEL_W >= 320, STATS_PANEL_W);
+check('stats: bars >= 160x14px', STATS_BAR_W >= 160 && STATS_BAR_H >= 14, `${STATS_BAR_W}x${STATS_BAR_H}`);
+check('stats: row height >= 24px, font >= 14px', STATS_ROW_H >= 24 && STATS_FONT_PX >= 14, `${STATS_ROW_H}/${STATS_FONT_PX}`);
+check('stats: info text is left-aligned (no right-origin)', mapScene.includes('this.statsInfo.setPosition(px + 12') && !/statsInfo[\s\S]{0,200}setOrigin\(1, 0\)/.test(mapScene), '');
+check('stats: panel height computed from the real info lines', mapScene.includes('info.length * infoLineH'), '');
+check('stats: longest info line fits the panel (worst counts)', (() => {
+  const lines = [
+    'Lính cứu hỏa  •  Nghề mộc cấp 10',
+    'Đồ ăn: 99   Nước: 99',
+    'Ván: 99 Đinh: 99 Phụ tùng: 99 Lốp dự: 99',
+    'Túi: 37.0/37.0 kg  (NẶNG)   Xăng: 99 can',
+    'Zombie giết: 999',
+    'Zombie còn: 80/80',
+    'Hạt: 99   Luống: 99',
+    'Vết thương: 9 (CHẢY MÁU!)',
+    'NHIỄM TRÙNG ZOMBIE!',
+  ];
+  const worst = Math.max(...lines.map(estW));
+  return worst < STATS_PANEL_W - 24;
+})(), '');
+
+// --- skills panel: wide, wrapped descriptions, real close button ----------
+check('skills: panel width >= 700px', SKILLS_PANEL_W >= 700, SKILLS_PANEL_W);
+check('skills: rows 30px, font 14px, bars 140x14', SKILLS_ROW_H === 30 && SKILLS_FONT_PX === 14 && SKILLS_BAR_W === 140 && SKILLS_BAR_H === 14, `${SKILLS_ROW_H}/${SKILLS_FONT_PX}/${SKILLS_BAR_W}x${SKILLS_BAR_H}`);
+check('skills: description column uses wordWrap', /wordWrap: \{ width: W - \(SKILLS_BAR_W \+ 10\) - 220 - 16 \}/.test(mapScene), '');
+check('skills: real close button (not a bare X)', mapScene.includes("'Đóng [K]'") && !/this\.add\.text\(x0 \+ W - 12, y0 \+ 8, 'X'/.test(mapScene), '');
+check('skills: footer is wrapped inside the panel', /wordWrap: \{ width: W - 32 \}/.test(mapScene), '');
+check('skills: longest level-10 effect fits one line', (() => {
+  // the fitness effect is the longest description in the panel
+  const s = 'chạy mệt ít hơn 50%, hồi mệt nhanh 100%';
+  return estW(s) < SKILLS_PANEL_W - 370 - 16;
+})(), estW('chạy mệt ít hơn 50%, hồi mệt nhanh 100%'));
+check('skills: all 11 skill names are real (no misread row)', Object.keys(SKILL_NAME).length === 11 && SKILL_NAME.lightfooted === 'Bước nhẹ', JSON.stringify(SKILL_NAME));
+
+// --- inventory / health panels --------------------------------------------
+check('inv: panel width >= 680px', INV_PANEL_W >= 680, INV_PANEL_W);
+check('health: panel width >= 680px', HEALTH_PANEL_W >= 680, HEALTH_PANEL_W);
+check('inv: no English "Container" string left', !/'Container'/.test(mapScene) && mapScene.includes('Tủ chứa đồ'), '');
+check('inv: row height 26px', PANEL_ROW_H === 26, PANEL_ROW_H);
+check('health: height fits content (no fixed 440)', !/const W = HEALTH_PANEL_W;\n\s*const H = 440/.test(mapScene) && mapScene.includes('const H = 204 + statusH + woundH'), '');
+check('health: footer split in two lines', mapScene.includes("'P giảm đau, T kháng sinh'") && !/Chuột: chọn vết thương.*P giảm đau, T kháng sinh/.test(mapScene), '');
+check('inv: longest item label fits its 330px column', (() => {
+  // worst case: longest name + weight + durability + freshness + water + status
+  let worst = '';
+  for (const def of Object.values(ITEM_DEFS)) {
+    let s = `${def.name}  ${def.weight.toFixed(1)}kg`;
+    if (def.kind === 'weapon') s += '  (100%)';
+    if (def.shelfLifeMin) s += '  (Hơi ôi)';
+    if (def.waterCap) s += '  (Nước 4/4)';
+    s += '  [Đang dùng]';
+    if (s.length > worst.length) worst = s;
+  }
+  return estW(worst) < 330;
+})(), '');
+check('inv: craft/cook/plot rows are 14px too', !/fontSize: '1[0-3]px'/.test(mapScene), '');
+
+// --- character creation ----------------------------------------------------
+check('creation: swatches 84px apart (labels cannot touch)', creation.includes('idx * 84') && !creation.includes('idx * 64'), '');
+check('creation: colour labels centred under swatches', /setOrigin\(0\.5, 0\)/.test(creation), '');
+check('creation: preview is 2x (was ~56px tall)', creation.includes('const PS = 2'), '');
+check('creation: occupation descriptions wrap inside the column', creation.includes('wordWrap: { width: colW - 10 }'), '');
+check('creation: trait descriptions are 14px', /t\.desc, \{\s*fontSize: '14px'/.test(creation), '');
+
+// --- main menu --------------------------------------------------------------
+check('menu: subtitle is 16px', /Sinh tồn zombie kiểu Project Zomboid — bản đồ thật Hồ Hoàng Cầu, Hà Nội', \{\s*fontSize: '16px'/.test(menu), '');
+check('menu: footer note is 16px', /Chết là hết — lưu tự động mỗi giờ trong game; chết thì mất luôn bản lưu\.', \{\s*fontSize: '16px'/.test(menu), '');
+check('menu: difficulty description is 14px', /difficultyById\(this\.difficulty\)\.desc, \{ fontSize: '14px'/.test(menu), '');
+check('menu: unselected difficulty has a lighter backing', menu.includes("backgroundColor: sel ? '#3a5a7a' : '#3d3d3d'"), '');
+check('menu: content column widened (cx - 200)', menu.includes('cx - 200') && !menu.includes('cx - 150'), '');
+check('menu: help/settings panels moved right (cx + 250)', menu.includes('cx + 250'), '');
+
+// --- player visibility ------------------------------------------------------
+check('player: default zoom >= 0.7', DEFAULT_ZOOM >= 0.7, DEFAULT_ZOOM);
+check('player: hero drawn larger than world scale (>= 1.2x)', PLAYER_DRAW_SCALE >= 1.2, PLAYER_DRAW_SCALE);
+check('player: drawPlayer uses the scale', mapScene.includes('const S = PLAYER_DRAW_SCALE'), '');
+check('player: on-screen height at default zoom is >= 24px', 28 * PLAYER_DRAW_SCALE * DEFAULT_ZOOM >= 24, `${28 * PLAYER_DRAW_SCALE * DEFAULT_ZOOM}px`);
+check('player: zoom reset uses the same default', mapScene.includes('this.zoom = DEFAULT_ZOOM') && mapScene.includes('setZoom(DEFAULT_ZOOM)'), '');
+
+unlinkSync(out);
+console.log(fail === 0 ? '\nUI CHECK ALL OK' : `\nUI CHECK FAILED (${fail} failures)`);
+process.exit(fail === 0 ? 0 : 1);

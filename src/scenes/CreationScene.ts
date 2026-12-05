@@ -242,7 +242,7 @@ export class CreationScene extends Phaser.Scene {
         this.buildUi();
       });
       c.add(sw);
-      const lbl = mkText(colX[2] + idx * 84 + 26, ay + 30, s.name, { fontSize: '13px', color: '#cccccc' });
+      const lbl = mkText(colX[2] + idx * 84 + 26, ay + 30, s.name, { fontSize: '14px', color: '#cccccc' });
       lbl.setOrigin(0.5, 0);
       c.add(lbl);
     });
@@ -260,7 +260,7 @@ export class CreationScene extends Phaser.Scene {
         this.buildUi();
       });
       c.add(sw);
-      const lbl = mkText(colX[2] + idx * 84 + 26, ay + 30, s.name, { fontSize: '13px', color: '#cccccc' });
+      const lbl = mkText(colX[2] + idx * 84 + 26, ay + 30, s.name, { fontSize: '14px', color: '#cccccc' });
       lbl.setOrigin(0.5, 0);
       c.add(lbl);
     });
@@ -315,15 +315,15 @@ export class CreationScene extends Phaser.Scene {
     if (!this.canStart) {
       c.add(
         mkText(colX[2], by + 34, 'Chưa đủ điểm — thêm đặc điểm xấu (hoặc bỏ bớt đặc điểm tốt).', {
-          fontSize: '12px',
+          fontSize: '14px',
           color: '#ff6666',
         }),
       );
     }
     c.add(
       mkText(30, H - 30, 'Chuột: chọn  |  Enter: bắt đầu  |  R: ngẫu nhiên  |  Chết là hết — nhân vật mới mỗi lần chơi lại.', {
-        fontSize: '12px',
-        color: '#888888',
+        fontSize: '14px',
+        color: '#aaaaaa',
       }),
     );
   }

@@ -4372,7 +4372,7 @@ export class MapScene extends Phaser.Scene {
       const c = this.cars[this.openCar];
       return c ? `Cốp xe (${CAR_TYPES[c.type].name})` : 'Cốp xe';
     }
-    return 'Container';
+    return 'Tủ chứa đồ';
   }
 
   private openInventory(): void {
@@ -7757,7 +7757,7 @@ export class MapScene extends Phaser.Scene {
     const info = [
       `${this.character.occupation.name}  •  ${SKILL_NAME[best.id]} cấp ${best.level}`,
       `Đồ ăn: ${foodN}   Nước: ${waterN}`,
-      `Ván: ${plankN}   Đinh: ${nailN}   Phụ tùng: ${carPartsN}   Lốp dự: ${spareN}`,
+      `Ván: ${plankN} Đinh: ${nailN} Phụ tùng: ${carPartsN} Lốp dự: ${spareN}`,
       `Túi: ${w.toFixed(1)}/${cap.toFixed(1)} kg${w / cap >= 0.9 ? '  (NẶNG)' : ''}   Xăng: ${gasN} can`,
       `Zombie giết: ${this.kills}`,
       `Zombie còn: ${aliveN}/${POP.cap}`,

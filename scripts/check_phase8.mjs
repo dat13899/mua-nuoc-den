@@ -326,8 +326,8 @@ check('MapScene generator: fuel burns per game-hour, powers a 20m radius, hums n
   mapScene.includes('GENERATOR.usePerHour') && mapScene.includes('isBuildingPowered(') &&
   mapScene.includes("emitNoise('generator'"), '');
 check('MapScene HUD shows the date/season, weather + temperature, wetness, body temperature, power/water and radio',
-  mapScene.includes('Thoi tiet:') && mapScene.includes('Than nhiet') &&
-  mapScene.includes('Dien:') && mapScene.includes('Nuoc:'), '');
+  mapScene.includes('Thời tiết:') && mapScene.includes('Thân nhiệt') &&
+  mapScene.includes('Điện:') && mapScene.includes('Nước:'), '');
 check('MapScene draws the sink, TV, rain collector and generator',
   mapScene.includes('drawGenerator') && mapScene.includes("case 'sink'") &&
   mapScene.includes("case 'tv'") && mapScene.includes("bl.kind === 'collector'"), '');

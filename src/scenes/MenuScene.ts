@@ -131,14 +131,14 @@ export class MenuScene extends Phaser.Scene {
     c.add(mkText(cx, 40, 'SỐNG SÓT Ở HÀ NỘI', { fontSize: '36px', color: '#ffd75e' }).setOrigin(0.5, 0));
     c.add(
       mkText(cx, 90, 'Sinh tồn zombie kiểu Project Zomboid — bản đồ thật Hồ Hoàng Cầu, Hà Nội', {
-        fontSize: '14px',
-        color: '#aaaaaa',
+        fontSize: '16px',
+        color: '#cccccc',
       }).setOrigin(0.5, 0),
     );
     if (this.badSaveDiscarded) {
       c.add(
         mkText(cx, 118, 'Lưu cũ không tương thích với bản này nên đã xóa — chơi mới nhé.', {
-          fontSize: '13px',
+          fontSize: '14px',
           color: '#ff8888',
         }).setOrigin(0.5, 0),
       );
@@ -147,19 +147,21 @@ export class MenuScene extends Phaser.Scene {
     let y = 160;
     const save = readSave();
     if (save) {
-      mkBtn(cx - 150, y, `▶  Tiếp tục — ${saveSummary(save)}`, () => this.continueGame());
+      mkBtn(cx - 200, y, `▶  Tiếp tục — ${saveSummary(save)}`, () => this.continueGame());
       y += 52;
     }
-    c.add(mkText(cx - 150, y, 'Độ khó:', { fontSize: '16px', color: '#9ac8e0' }));
+    c.add(mkText(cx - 200, y, 'Độ khó:', { fontSize: '16px', color: '#9ac8e0' }));
     y += 30;
-    let dx = cx - 150;
+    let dx = cx - 200;
     for (const id of DIFFICULTY_IDS) {
       const d = difficultyById(id);
       const sel = this.difficulty === id;
       const b = mkText(dx, y, `${sel ? '[x] ' : '[ ] '}${d.name}`, {
         fontSize: '16px',
         color: sel ? '#ffd75e' : '#ffffff',
-        backgroundColor: sel ? '#3a5a7a' : '#2a2a2a',
+        // UI polish: the unselected option was grey-on-dark-grey and
+        // much harder to read than the selected one — lighten its backing.
+        backgroundColor: sel ? '#3a5a7a' : '#3d3d3d',
       });
       b.setInteractive({ useHandCursor: true });
       b.on('pointerdown', () => {
@@ -170,17 +172,17 @@ export class MenuScene extends Phaser.Scene {
       dx += 110;
     }
     y += 30;
-    c.add(mkText(cx - 150, y, difficultyById(this.difficulty).desc, { fontSize: '12px', color: '#bbbbbb' }));
+    c.add(mkText(cx - 200, y, difficultyById(this.difficulty).desc, { fontSize: '14px', color: '#dddddd' }));
     y += 40;
-    mkBtn(cx - 150, y, '▶  Chơi mới  [Enter]', () => this.startNewGame());
+    mkBtn(cx - 200, y, '▶  Chơi mới  [Enter]', () => this.startNewGame());
     y += 52;
-    mkBtn(cx - 150, y, 'Hướng dẫn', () => {
+    mkBtn(cx - 200, y, 'Hướng dẫn', () => {
       this.showHelp = !this.showHelp;
       this.showSettings = false;
       this.buildUi();
     });
     y += 52;
-    mkBtn(cx - 150, y, 'Cài đặt', () => {
+    mkBtn(cx - 200, y, 'Cài đặt', () => {
       this.showSettings = !this.showSettings;
       this.showHelp = false;
       this.buildUi();
@@ -188,17 +190,17 @@ export class MenuScene extends Phaser.Scene {
 
     if (this.showHelp) {
       const hy = 160;
-      const hx = cx + 190;
-      c.add(this.add.rectangle(hx - 10, hy - 10, 360, CONTROLS.length * 24 + 40, 0x222222, 0.95).setOrigin(0, 0));
+      const hx = cx + 250;
+      c.add(this.add.rectangle(hx - 10, hy - 10, 360, CONTROLS.length * 26 + 40, 0x222222, 0.95).setOrigin(0, 0));
       c.add(mkText(hx, hy, 'ĐIỀU KHIỂN', { fontSize: '16px', color: '#9ac8e0' }));
       CONTROLS.forEach(([k, v], i) => {
-        c.add(mkText(hx, hy + 28 + i * 24, `${k} — ${v}`, { fontSize: '13px', color: '#dddddd' }));
+        c.add(mkText(hx, hy + 28 + i * 26, `${k} — ${v}`, { fontSize: '14px', color: '#dddddd' }));
       });
     }
 
     if (this.showSettings) {
       const sy = 160;
-      const sx = cx + 190;
+      const sx = cx + 250;
       c.add(this.add.rectangle(sx - 10, sy - 10, 360, 190, 0x222222, 0.95).setOrigin(0, 0));
       c.add(mkText(sx, sy, 'CÀI ĐẶT', { fontSize: '16px', color: '#9ac8e0' }));
       c.add(mkText(sx, sy + 30, `Âm lượng: ${Math.round(this.settings.volume * 100)}%`, { fontSize: '14px' }));
@@ -240,13 +242,13 @@ export class MenuScene extends Phaser.Scene {
         this.buildUi();
       });
       c.add(shake);
-      c.add(mkText(sx, sy + 126, 'Âm lượng / tắt tiếng áp dụng ngay khi vào game.', { fontSize: '12px', color: '#888888' }));
+      c.add(mkText(sx, sy + 126, 'Âm lượng / tắt tiếng áp dụng ngay khi vào game.', { fontSize: '14px', color: '#aaaaaa' }));
     }
 
     c.add(
       mkText(cx, H - 30, 'Chết là hết — lưu tự động mỗi giờ trong game; chết thì mất luôn bản lưu.', {
-        fontSize: '12px',
-        color: '#888888',
+        fontSize: '16px',
+        color: '#aaaaaa',
       }).setOrigin(0.5, 0),
     );
   }

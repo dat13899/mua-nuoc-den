@@ -15,3 +15,4 @@ export * from '../src/difficulty'; // GĐ10
 export * from '../src/audio'; // GĐ10
 export * from '../src/save'; // GĐ10
 export * from '../src/render'; // GĐ10
+export * from '../src/ui'; // UI polish (font + panel constants)
