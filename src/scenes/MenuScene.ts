@@ -100,7 +100,19 @@ export class MenuScene extends Phaser.Scene {
     // tràn; màn hẹp thì panel Help/Settings căn giữa thay vì đặt cạnh
     // cột menu (cạnh phải không còn chỗ).
     const compact = H < 500;
-    const narrow = W < 1100;
+    // Fix cột menu hẹp: nút là Text nên trước đây rộng = độ dài chữ
+    // (~400-500px) — đổi cx-200 chỉ dịch trái chứ không nới rộng.
+    // Giờ cột rộng ~800px (căn giữa, chừa lề 40px trên màn hẹp) và nút
+    // có chiều rộng cố định bằng setFixedSize trong mkBtn.
+    const colW = Math.min(800, W - 40);
+    const colX = Math.floor((W - colW) / 2);
+    // Panel Help/Settings: đặt cạnh cột menu nếu còn chỗ, không thì căn
+    // giữa (che menu — khi đó cần nút ✕ Đóng riêng).
+    const placePanel = (panelW: number): { x: number; side: boolean } => {
+      const sideX = colX + colW + 40;
+      if (sideX + panelW <= W - 20) return { x: sideX, side: true };
+      return { x: Math.floor((W - panelW) / 2), side: false };
+    };
     const mkText = (
       x: number,
       y: number,
@@ -131,6 +143,10 @@ export class MenuScene extends Phaser.Scene {
       b.setInteractive({ useHandCursor: true });
       // Mobile: nút chính cao >= 44px để bấm bằng ngón tay.
       b.setPadding(16, 12);
+      // Cột menu rộng 800px: nút có chiều rộng cố định (Text.setFixedSize
+      // với height 0 giữ chiều cao tự nhiên); nhãn căn trái trong thanh
+      // nút, vùng bấm phủ hết chiều rộng cột.
+      b.setFixedSize(colW, 0);
       if (enabled) b.on('pointerdown', cb);
       c.add(b);
       return b;
@@ -159,12 +175,12 @@ export class MenuScene extends Phaser.Scene {
     let y = compact ? 96 : 160;
     const save = readSave();
     if (save) {
-      mkBtn(cx - 200, y, `▶  Tiếp tục — ${saveSummary(save)}`, () => this.continueGame());
+      mkBtn(colX, y, `▶  Tiếp tục — ${saveSummary(save)}`, () => this.continueGame());
       y += 52;
     }
-    c.add(mkText(cx - 200, y, 'Độ khó:', { fontSize: '16px', color: '#9ac8e0' }));
+    c.add(mkText(colX, y, 'Độ khó:', { fontSize: '16px', color: '#9ac8e0' }));
     y += 30;
-    let dx = cx - 200;
+    let dx = colX;
     for (const id of DIFFICULTY_IDS) {
       const d = difficultyById(id);
       const sel = this.difficulty === id;
@@ -186,28 +202,29 @@ export class MenuScene extends Phaser.Scene {
       dx += 110;
     }
     y += 30;
-    const desc = mkText(cx - 200, y, difficultyById(this.difficulty).desc, { fontSize: '14px', color: '#dddddd' });
+    const desc = mkText(colX, y, difficultyById(this.difficulty).desc, { fontSize: '14px', color: '#dddddd' });
     if (W < 760) desc.setWordWrapWidth(W - 40);
     c.add(desc);
     y += 40;
-    mkBtn(cx - 200, y, '▶  Chơi mới  [Enter]', () => this.startNewGame());
+    mkBtn(colX, y, '▶  Chơi mới  [Enter]', () => this.startNewGame());
     y += 52;
-    mkBtn(cx - 200, y, 'Hướng dẫn', () => {
+    mkBtn(colX, y, 'Hướng dẫn', () => {
       this.showHelp = !this.showHelp;
       this.showSettings = false;
       this.buildUi();
     });
     y += 52;
-    mkBtn(cx - 200, y, 'Cài đặt', () => {
+    mkBtn(colX, y, 'Cài đặt', () => {
       this.showSettings = !this.showSettings;
       this.showHelp = false;
       this.buildUi();
     });
 
     // Mobile: panel che mất nút menu bên dưới nên cần nút đóng riêng
-    // (chỉ khi panel căn giữa trên màn hẹp; desktop panel nằm cạnh menu).
-    const closeBtn = (px: number, py: number): void => {
-      if (!narrow) return;
+    // (chỉ khi panel là overlay căn giữa; panel đặt cạnh cột menu thì
+    // nút menu vẫn bấm được để tắt).
+    const closeBtn = (px: number, py: number, side: boolean): void => {
+      if (side) return;
       const x = mkText(px, py, '✕ Đóng', { fontSize: '16px', backgroundColor: '#4a6a8a' });
       x.setInteractive({ useHandCursor: true });
       x.setPadding(10, 10);
@@ -223,13 +240,14 @@ export class MenuScene extends Phaser.Scene {
       // Mobile: màn thấp thì bảng 2 cột cho gọn chiều cao.
       const twoCol = compact && W >= 760;
       const panelW = twoCol ? 700 : 360;
-      const hx = narrow ? Math.floor((W - panelW) / 2) : cx + 250;
+      const hp = placePanel(panelW);
+      const hx = hp.x;
       const hy = compact ? 96 : 160;
       const rows = twoCol ? Math.ceil(CONTROLS.length / 2) : CONTROLS.length;
       const panelH = rows * 26 + 40;
       c.add(this.add.rectangle(hx - 10, hy - 10, panelW, panelH, 0x222222, 0.95).setOrigin(0, 0));
       c.add(mkText(hx, hy, 'ĐIỀU KHIỂN', { fontSize: '16px', color: '#9ac8e0' }));
-      closeBtn(hx + panelW - 70, hy - 4);
+      closeBtn(hx + panelW - 70, hy - 4, hp.side);
       CONTROLS.forEach(([k, v], i) => {
         const col = twoCol ? Math.floor(i / rows) : 0;
         const row = twoCol ? i % rows : i;
@@ -239,11 +257,12 @@ export class MenuScene extends Phaser.Scene {
 
     if (this.showSettings) {
       const panelW = 360;
-      const sx = narrow ? Math.floor((W - panelW) / 2) : cx + 250;
+      const sp = placePanel(panelW);
+      const sx = sp.x;
       const sy = compact ? 96 : 160;
       c.add(this.add.rectangle(sx - 10, sy - 10, panelW, 284, 0x222222, 0.95).setOrigin(0, 0));
       c.add(mkText(sx, sy, 'CÀI ĐẶT', { fontSize: '16px', color: '#9ac8e0' }));
-      closeBtn(sx + panelW - 70, sy - 4);
+      closeBtn(sx + panelW - 70, sy - 4, sp.side);
       c.add(mkText(sx, sy + 30, `Âm lượng: ${Math.round(this.settings.volume * 100)}%`, { fontSize: '14px' }));
       const minus = mkText(sx + 200, sy + 30, '[-]', { fontSize: '14px', backgroundColor: '#4a6a8a' });
       minus.setInteractive({ useHandCursor: true });

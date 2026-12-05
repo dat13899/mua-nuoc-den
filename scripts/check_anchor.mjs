@@ -107,5 +107,64 @@ check('screenToUiPoint helper exists with the scroll-free formula',
   mapSceneSrc.includes('(sx - cam.width / 2) / z + cam.width / 2'),
   'helper missing');
 
+// --- menu content column: ~800px wide on desktop, centred ------------------
+// Root cause of the narrow column: menu buttons are Phaser Text objects,
+// so their width = text length (~400-500px) — moving cx-150 to cx-200
+// only shifted the column left, it never widened it. The fix gives the
+// buttons a fixed width (Text.setFixedSize) equal to the column width.
+const menuSceneSrc = readFileSync('src/scenes/MenuScene.ts', 'utf8');
+check('menu column is ~800px wide on desktop (min(800, W-40)), centred',
+  menuSceneSrc.includes('const colW = Math.min(800, W - 40);') &&
+  menuSceneSrc.includes('const colX = Math.floor((W - colW) / 2);'),
+  'colW/colX missing');
+check('menu buttons get the fixed column width (setFixedSize), not text width',
+  menuSceneSrc.includes('b.setFixedSize(colW, 0);'),
+  'no setFixedSize');
+check('no cx-200 column offset left in MenuScene',
+  !menuSceneSrc.includes('cx - 200'),
+  'cx - 200 remains');
+const colGeom = (W) => {
+  const colW = Math.min(800, W - 40);
+  const colX = Math.floor((W - colW) / 2);
+  return { colW, colX };
+};
+let colOk = true;
+let colBad = '';
+for (const [W, wantW] of [[1920, 800], [1396, 800], [844, 800], [390, 350]]) {
+  const { colW, colX } = colGeom(W);
+  if (colW !== wantW || colX < 0 || colX + colW > W || (W >= 840 && colW !== 800)) {
+    colOk = false; colBad = `W=${W}: colW=${colW} colX=${colX}`;
+  }
+}
+check('menu column geometry: 800px centred on desktop, full-width minus margin on phones',
+  colOk, colBad);
+// Widest button ("Tiếp tục — <save summary>") must fit with margin:
+// 18px font, ~10px/char conservative estimate, minus 32px button padding.
+const estW18 = (s) => s.length * 10;
+const longestSummary = '▶  Tiếp tục — Ngày 365, 23:59, 9999 zombie đã giết';
+check('widest button (long save summary) fits inside the 800px column with margin',
+  estW18(longestSummary) + 32 < 800,
+  `${estW18(longestSummary) + 32}px vs 800px`);
+// Help/Settings panels: beside the column only when there is room,
+// otherwise centred overlay (with a close button). At 1396px the 800px
+// column leaves no room beside it, so panels become overlays there.
+const placePanel = (W, panelW) => {
+  const { colW, colX } = colGeom(W);
+  const sideX = colX + colW + 40;
+  if (sideX + panelW <= W - 20) return { x: sideX, side: true };
+  return { x: Math.floor((W - panelW) / 2), side: false };
+};
+check('panels sit beside the column on very wide screens (1920px)',
+  placePanel(1920, 360).side === true && placePanel(1920, 360).x === 1400,
+  JSON.stringify(placePanel(1920, 360)));
+check('panels become centred overlays at 1396px (800px column leaves no room beside it)',
+  placePanel(1396, 360).side === false && placePanel(1396, 360).x === Math.floor((1396 - 360) / 2),
+  JSON.stringify(placePanel(1396, 360)));
+check('MenuScene places panels with placePanel + shows a close button for overlays',
+  menuSceneSrc.includes('const placePanel = (panelW: number)') &&
+  menuSceneSrc.includes('closeBtn(hx + panelW - 70, hy - 4, hp.side)') &&
+  menuSceneSrc.includes('closeBtn(sx + panelW - 70, sy - 4, sp.side)'),
+  'placePanel/closeBtn wiring missing');
+
 console.log(fail === 0 ? '\nALL ANCHOR CHECKS PASSED' : `\n${fail} ANCHOR CHECK(S) FAILED`);
 process.exit(fail === 0 ? 0 : 1);
