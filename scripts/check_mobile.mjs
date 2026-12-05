@@ -7,8 +7,10 @@
 // camera-transform math the overlay + HUD anchor rely on, and source
 // wiring in MapScene / MenuScene / main.ts / index.html.
 // touch-usability: minimum button diameters, thumb reach, no overlap for
-// EVERY pair of buttons (incl. pills), exclusion zones, the circle hit
-// area that fixes the II-pause bug, and an end-to-end II tap -> paused.
+// EVERY pair of buttons (incl. pills), exclusion zones, the MANUAL
+// screen-space hit test that fixes the II-pause bug (eye-fix2 — the
+// Phaser per-object circle hitArea sync did NOT take effect in the live
+// build), and an end-to-end II tap -> paused through the real overlay.
 // Run: node scripts/check_mobile.mjs
 import { buildSync } from 'esbuild';
 import { writeFileSync, unlinkSync, readFileSync } from 'node:fs';
@@ -46,6 +48,7 @@ const {
   thumbReachFor, thumbReachDistance, touchExclusionZones, TOP_PANELS_BOTTOM,
   circleHitContains, staleRectHitContains, circleHitAreaCallback,
   QUICK_ACTIONS, PANEL_ACTIONS, MAX_CONTEXT_PILLS,
+  TouchOverlay,
 } = M;
 
 const mapSceneSrc = readFileSync('src/scenes/MapScene.ts', 'utf8');
@@ -595,10 +598,13 @@ check('exclusion zones cover the HUD (left) and stats (right) panels',
   JSON.stringify(touchExclusionZones(844)));
 // Hit area hình tròn mới vs hình chữ nhật stale cũ — nguyên nhân thật
 // của bug nút II (browser xác nhận 18:49: bấm trúng tâm vẫn không pause).
-// Nút hàng tạo r=20 (R0), nhìn r=32px màn hình ở M; ở zoom 0,75 bán
-// kính world = 32/0,75 = 42,7. Tap ở 90% bán kính nhìn thấy (28,8px
-// màn hình khỏi tâm): hình tròn mới HIT, rect cũ MISS — vành ngoài
-// này chiếm phần lớn diện tích nút, bấm vào là im lặng hoàn toàn.
+// Các helper thuần này CHỈ còn là bản ghi hồi quy của bug cũ (game không
+// dùng nữa — eye-fix2 chuyển sang hit test thủ công theo tọa độ màn hình,
+// xem check_eyefix2.mjs); chúng vẫn phải đúng vì chúng mô tả hình học thật
+// của đường hitArea Phaser. Nút hàng tạo r=20 (R0), nhìn r=32px màn hình
+// ở M; ở zoom 0,75 bán kính world = 32/0,75 = 42,7. Tap ở 90% bán kính
+// nhìn thấy (28,8px màn hình khỏi tâm): hình tròn mới HIT, rect cũ MISS —
+// vành ngoài này chiếm phần lớn diện tích nút, bấm vào là im lặng hoàn toàn.
 check('hit area: tap at 90% of the visible radius HITS the new circle (M, zoom 0.75)',
   circleHitContains(20, 32 / 0.75, 0.9 * 32, 0, 0.75) === true,
   'circle missed a 90% tap');
@@ -624,33 +630,78 @@ check('hit area: the runtime callback agrees with the pure circle model',
       circleHitAreaCallback(ha, R0 + local105, R0) === false;
   })(),
   'callback disagrees with the model');
-check('hit area: overlay binds Arc buttons with an explicit circle hit area',
-  touchSrc.includes("hitArea: { x: r0, y: r0, radius: r0 }") &&
-  touchSrc.includes('hitAreaCallback: circleHitAreaCallback'),
-  'no circle hitArea in bindButton');
-check('hit area: overlay syncs the circle radius every frame (setCircle + row loop)',
-  (touchSrc.match(/ha\.radius = p\.r \* ws/g) || []).length >= 1 &&
-  (touchSrc.match(/ha\.radius = def\.r \* ws/g) || []).length >= 1,
-  'no radius sync in setCircle/row loop');
-check('hit area: joystick also uses an explicit circle hit area (created r=52)',
-  touchSrc.includes('hitArea: { x: 52, y: 52, radius: 52 }'),
-  'joystick still default hitArea');
-// End-to-end nút II: mô phỏng 1 tap thật lên nút II — tap trúng tâm
-// nút pause trong layout -> pressKey('ESC') -> 1 frame đọc ESC 1 lần
-// (như handleUseKeys), không panel nào mở -> paused=true; tap lần 2
-// (nhánh paused của update) -> resumed=false. Check cũ chỉ mô phỏng
-// chuỗi đọc cũ fail nên bug lọt — assert này mô phỏng ĐƯỜNG ĐI THẬT
-// từ tap tới paused, đúng thứ tự frame của MapScene.update().
+check('hit area: overlay does NOT use Phaser per-object hitArea any more (eye-fix2)',
+  !/\.setInteractive\(/.test(touchSrc) &&
+  !touchSrc.includes('hitArea: { x: r0, y: r0, radius: r0 }') &&
+  !touchSrc.includes('ha.radius = p.r * ws') &&
+  !touchSrc.includes('ha.radius = def.r * ws'),
+  'Phaser hitArea path still present in touch.ts');
+check('hit area: overlay resolves taps manually (handlePointerDown + screen-space hits)',
+  touchSrc.includes('handlePointerDown(ptr: PointerLike)') &&
+  touchSrc.includes('hitAction(sx: number, sy: number)') &&
+  mapSceneSrc.includes('if (this.touchOverlay.handlePointerDown(pointer)) return;'),
+  'manual hit test wiring missing');
+// End-to-end nút II qua ĐƯỜNG ĐI THẬT (eye-fix2): tap thật lên nút II
+// qua TouchOverlay.handlePointerDown (hit test thủ công theo tọa độ màn
+// hình) -> pressKey('ESC') -> 1 frame đọc ESC 1 lần (như handleUseKeys),
+// không panel nào mở -> paused=true; tap lần 2 -> resume. Check cũ chỉ
+// mô phỏng bằng circleHitContains thuần nên bug lọt — mô hình thuần PASS
+// trong khi nút live vẫn hỏng ở vành. Overlay "rỗng" (không cần Phaser
+// scene — constructor chỉ dựng visual) để gọi đúng method thật.
+// (Bản đầy đủ: mọi zoom, tap chéo, đa chạm, xem check_eyefix2.mjs.)
+const buildHits = (L, actions, driving) => {
+  const hits = [
+    { kind: 'circle', x: L.joystick.x, y: L.joystick.y, r: L.joystick.r, joystick: true },
+    { kind: 'circle', x: L.run.x, y: L.run.y, r: L.run.r, action: 'run' },
+    { kind: 'circle', x: L.attack.x, y: L.attack.y, r: L.attack.r, action: driving ? 'exitCar' : 'attack' },
+    { kind: 'circle', x: L.interact.x, y: L.interact.y, r: L.interact.r, action: driving ? 'horn' : 'interact' },
+  ];
+  for (const b of [...L.quickRow, ...L.panelRow]) {
+    hits.push({ kind: 'circle', x: b.x, y: b.y, r: b.r, action: b.action });
+  }
+  for (let i = 0; i < L.contextPills.length; i++) {
+    const pl = L.contextPills[i];
+    hits.push({ kind: 'rect', x: pl.x, y: pl.y, w: pl.w, h: pl.h, action: actions[i] });
+  }
+  return hits;
+};
+const makeHollowOverlay = (v, L, actions, ctx) => {
+  const o = Object.create(TouchOverlay.prototype);
+  o.p = {
+    vinput: v,
+    settings: () => ({ mode: 'on', size: 'M', leftHanded: false }),
+    getContext: () => ctx,
+    hasTouch: () => true,
+    toWorld: (sx, sy) => ({ x: sx, y: sy }),
+    worldScale: () => 1,
+  };
+  o.hits = buildHits(L, actions, ctx.driving);
+  o.lastLayout = L;
+  o.lastActions = actions;
+  o.lastCtx = ctx;
+  o.visible = true;
+  o.container = { setVisible() {} };
+  o.joyPointerId = -1;
+  o.activePresses = new Map();
+  o.rowBtns = [];
+  return o;
+};
+const pauseCtx = {
+  driving: false, paused: false, gameOver: false, sleeping: false,
+  panelOpen: false, placing: false, sneaking: false,
+  interactKind: null, interactLabel: null, doorPlanks: null,
+  canDigPlot: false, canDigWorms: false, canDismantle: false,
+  nearCar: false, nearCarLockedNoKey: false,
+};
 check('II end-to-end: a real tap on the pause button pauses the game',
   (() => {
     const v = new VirtualInput();
     const L = touchLayout(844, 390, 'M', false, false, 0);
     const pauseBtn = L.panelRow.find((b) => b.action === 'pause');
     if (!pauseBtn) return false;
-    // Tap trúng tâm nút: hit test hình tròn mới phải HIT.
-    if (!circleHitContains(20, pauseBtn.r / 0.75, 0, 0, 0.75)) return false;
-    // Tap -> pressKey('ESC') như bindButton làm khi pointerdown.
-    v.pressKey(TOUCH_ACTION_KEY.pause);
+    const o = makeHollowOverlay(v, L, [], pauseCtx);
+    // Tap trúng tâm nút qua handlePointerDown thật.
+    if (!o.handlePointerDown({ id: 1, x: pauseBtn.x, y: pauseBtn.y })) return false;
     // Frame 1 (chưa pause): handleUseKeys đọc ESC đúng 1 lần, không
     // panel nào mở -> togglePause().
     const esc = v.justPressed('ESC');
@@ -660,22 +711,37 @@ check('II end-to-end: a real tap on the pause button pauses the game',
     return paused === true;
   })(),
   'tap on II did not pause');
+check('II end-to-end: a tap at 90% of the visible radius also pauses (the old bug)',
+  (() => {
+    const v = new VirtualInput();
+    const L = touchLayout(844, 390, 'M', false, false, 0);
+    const pauseBtn = L.panelRow.find((b) => b.action === 'pause');
+    if (!pauseBtn) return false;
+    const o = makeHollowOverlay(v, L, [], pauseCtx);
+    if (!o.handlePointerDown({ id: 1, x: pauseBtn.x + 0.9 * pauseBtn.r, y: pauseBtn.y })) return false;
+    return v.justPressed('ESC') === true;
+  })(),
+  'tap at 90% did not pause');
 check('II end-to-end: a second tap resumes (pause is a toggle like Esc)',
   (() => {
     const v = new VirtualInput();
+    const L = touchLayout(844, 390, 'M', false, false, 0);
+    const pauseBtn = L.panelRow.find((b) => b.action === 'pause');
+    if (!pauseBtn) return false;
+    const o = makeHollowOverlay(v, L, [], pauseCtx);
     let paused = false;
     // Frame 1: tap II (pointerdown -> pressKey, pointerup -> releaseKey)
     // -> pause.
-    v.pressKey(TOUCH_ACTION_KEY.pause);
+    o.handlePointerDown({ id: 1, x: pauseBtn.x, y: pauseBtn.y });
     if (v.justPressed('ESC')) paused = !paused;
-    v.releaseKey(TOUCH_ACTION_KEY.pause);
+    o.handlePointerUp({ id: 1, x: pauseBtn.x, y: pauseBtn.y });
     if (!paused) return false;
     // Frame 2 (đang pause): tap II lần nữa -> nhánh paused của update
     // đọc ESC -> resume. Không có releaseKey ở giữa thì pressKey lần 2
     // là no-op (phím vẫn đang giữ nên không tạo cạnh mới).
-    v.pressKey(TOUCH_ACTION_KEY.pause);
+    o.handlePointerDown({ id: 1, x: pauseBtn.x, y: pauseBtn.y });
     if (v.justPressed('ESC')) paused = !paused;
-    v.releaseKey(TOUCH_ACTION_KEY.pause);
+    o.handlePointerUp({ id: 1, x: pauseBtn.x, y: pauseBtn.y });
     return paused === false;
   })(),
   'second tap did not resume');
@@ -752,10 +818,9 @@ check('index.html locks viewport scaling and disables touch scrolling',
 check('MapScene creates the TouchOverlay and updates it every frame',
   mapSceneSrc.includes('new TouchOverlay(this') && mapSceneSrc.includes('touchOverlay?.update()'),
   'no overlay wiring');
-check('MapScene guards pointerdown with overlay hitTest + pill action',
-  mapSceneSrc.includes('touchOverlay.hitTest(pointer.x, pointer.y)') &&
-  mapSceneSrc.includes('touchOverlay.hitPillAction(pointer.x, pointer.y)'),
-  'no hitTest guard');
+check('MapScene guards pointerdown with the overlay manual hit test (eye-fix2)',
+  mapSceneSrc.includes('if (this.touchOverlay.handlePointerDown(pointer)) return;'),
+  'no handlePointerDown guard');
 check('MapScene tracks a second finger for pinch zoom',
   mapSceneSrc.includes('mapPointers') && mapSceneSrc.includes('pinchZoom('),
   'no pinch tracking');
@@ -944,8 +1009,11 @@ check('fix1-f: touch ATTACK feeds the exact same VirtualInput key as keyboard J'
   })(),
   `attack maps to ${TOUCH_ACTION_KEY.attack}`);
 check("fix1-f: overlay attack button binds through TOUCH_ACTION_KEY (no second attack path)",
-  touchSrc.includes("bindButton(this.atkBtn, () => (this.lastCtx?.driving ? 'exitCar' : 'attack'))") &&
-  touchSrc.includes('this.p.vinput.pressKey(TOUCH_ACTION_KEY[a])') &&
+  // eye-fix2: no more per-button bindButton — every button goes through
+  // pressButton -> pressKey(TOUCH_ACTION_KEY[action]); the attack hit
+  // carries 'attack' (or 'exitCar' while driving) in the hits list.
+  touchSrc.includes('this.p.vinput.pressKey(TOUCH_ACTION_KEY[action])') &&
+  touchSrc.includes("action: driving ? 'exitCar' : 'attack'") &&
   mapSceneSrc.includes("if (this.keyDown('J')) this.attack();"),
   'attack path forked?');
 

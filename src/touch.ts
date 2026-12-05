@@ -504,21 +504,35 @@ export function touchExclusionZones(W: number): { x: number; y: number; w: numbe
 // ---------------------------------------------------------------------------
 // Vùng bấm (hit area) của nút tròn — bug nút II (xem TouchOverlay).
 // ---------------------------------------------------------------------------
-/** Phaser tạo hit area lúc setInteractive() từ kích thước LÚC TẠO
- *  (Rectangle 0,0,2*R0,2*R0) rồi không bao giờ cập nhật, trong khi
- *  overlay gọi setRadius() mỗi frame để nút to theo layout/zoom.
- *  Hậu quả: nút nhìn to (hàng nút tạo r=20, nhìn r=32px màn hình ở M)
- *  nhưng chỉ bấm được trong hình vuông ±15px quanh tâm (rect 40×40
- *  world = 30×30px màn hình ở zoom 0,75) — vành ngoài của nút bấm
- *  vào là im lặng (không pause, không drag, không chém — hitTest thủ
- *  công vẫn chặn drag nên user tưởng nút chết). Đây là nguyên nhân
- *  thật của bug nút II không tạm dừng được (browser xác nhận 18:49).
- *  Cách sửa đúng: hit area là HÌNH TRÒN tâm displayOrigin (R0,R0),
- *  bán kính = bán kính HIỆN TẠI (đồng bộ mỗi frame trong setCircle
- *  + vòng hàng nút, qua object thuần { x, y, radius } vì touch.ts
- *  chỉ import type Phaser). 2 hàm thuần dưới đây mô phỏng đúng hit
- *  test của Phaser để check Node kiểm chứng được (không cần Phaser):
- *  điểm local = offset màn hình / zoom; điểm test = local + (R0,R0). */
+/** LỊCH SỬ BUG NÚT II (đọc trước khi đụng vào hit test):
+ *  - Gốc: Phaser tạo hit area lúc setInteractive() từ kích thước LÚC TẠO
+ *    (Rectangle 0,0,2*R0,2*R0) rồi không cập nhật, trong khi overlay gọi
+ *    setRadius() mỗi frame để nút to theo layout/zoom — nút nhìn to
+ *    (hàng nút tạo r=20, nhìn r=32px màn hình ở M) nhưng chỉ bấm được
+ *    trong hình vuông ±15px quanh tâm.
+ *  - touch-usability sửa bằng hit area HÌNH TRÒN tường minh
+ *    ({x:R0,y:R0,radius:R0} + circleHitAreaCallback) và đồng bộ
+ *    ha.radius = def.r*ws mỗi frame. Trên giấy + mô phỏng thuần đều ĐÚNG.
+ *  - NHƯNG browser kiểm live 19:50–20:00 vẫn thấy nút II chỉ bấm được
+ *    ở tâm (tap cách tâm 17/26/37px đều trượt; vùng chạm hiệu dụng
+ *    ~7–17px ≈ bán kính lúc tạo 20 local × zoom 0,75). Parent chạy
+ *    ĐÚNG ĐƯỜNG INPUT THẬT của Phaser 3.90 trong Node (real
+ *    InputManager.hitTest + BaseCamera.getWorldPoint + Transform +
+ *    CreateInteractiveObject) và chứng minh: với ha.radius=20 thì đúng
+ *    y hệt browser (tâm HIT, 17/26/37px MISS); với ha.radius=42,67
+ *    (đã đồng bộ) thì tap 90% bán kính HIT; đổi radius trên CÙNG object
+ *    có hiệu lực ngay. Tức đường Phaser + việc đổi radius VỀ LÝ THUYẾT
+ *    đều đúng, nhưng trong build live việc đồng bộ KHÔNG có tác dụng —
+ *    nguyên nhân runtime không quan sát được (không chạy được Chrome
+ *    headless trên VM để debug live).
+ *  - KẾT LUẬN (eye-fix2): KHÔNG TIN đường hitArea của Phaser nữa. Nút/
+ *    joystick KHÔNG dùng setInteractive; mọi tap được giải quyết bằng
+ *    HIT TEST THỦ CÔNG theo tọa độ màn hình (TouchOverlay.handlePointerDown
+ *    + `hits` — đúng tọa độ user thấy, bán kính hiện tại từ layout).
+ *    3 hàm thuần dưới đây GIỮ LẠI chỉ để check Node tái hiện bug cũ
+ *    bằng đường Phaser thật (xem check_eyefix2.mjs) — game không dùng
+ *    chúng nữa. Điểm local = offset màn hình / zoom; điểm test =
+ *    local + (R0,R0). */
 export function circleHitContains(
   _creationRadius: number, currentRadius: number,
   dxScreen: number, dyScreen: number, zoom: number,
@@ -537,12 +551,11 @@ export function staleRectHitContains(
   return tx >= 0 && tx <= 2 * creationRadius && ty >= 0 && ty <= 2 * creationRadius;
 }
 
-/** Callback hit area hình tròn cho nút Arc — dùng với setInteractive()
- *  thay cho Phaser.Geom.Circle.Contains (touch.ts chỉ `import type
- *  Phaser` nên không tạo được Geom lúc runtime; hitArea là object
- *  thuần { x, y, radius }, tâm = displayOrigin (R0, R0), radius được
- *  đồng bộ mỗi frame trong setCircle). Điểm (x, y) Phaser truyền vào
- *  đã là local + displayOrigin, nên trừ tâm ra là offset khỏi tâm nút. */
+/** Callback hit area hình tròn cho nút Arc — CHỈ dùng trong check Node
+ *  (tái hiện đường Phaser thật, xem check_eyefix2.mjs); game KHÔNG dùng
+ *  setInteractive cho nút cảm ứng nữa (hit test thủ công, xem
+ *  TouchOverlay.handlePointerDown). Điểm (x, y) Phaser truyền vào đã là
+ *  local + displayOrigin, nên trừ tâm ra là offset khỏi tâm nút. */
 export function circleHitAreaCallback(
   hitArea: { x: number; y: number; radius: number },
   x: number, y: number,
@@ -859,7 +872,13 @@ export function pinchZoom(prevDist: number, dist: number, zoom: number): number 
 
 export const MAX_CONTEXT_PILLS = 8;
 
-interface ScreenHit { kind: 'circle' | 'rect'; x: number; y: number; r?: number; w?: number; h?: number }
+/** Hit test THỦ CÔNG theo tọa độ màn hình (eye-fix2): sau 2 lần sửa
+ *  đường hitArea của Phaser mà nút II vẫn chỉ bấm được ở tâm (xem
+ *  hitAreaNote bên dưới), nút/joystick KHÔNG dùng setInteractive nữa —
+ *  mọi tap được giải quyết ở đây, trong đúng tọa độ màn hình user thấy,
+ *  qua `hits` (tọa độ màn hình, bán kính hiện tại từ layout). `action`
+ *  là nút bấm tại hit đó; `joystick` = vòng joystick (kéo analog). */
+interface ScreenHit { kind: 'circle' | 'rect'; x: number; y: number; r?: number; w?: number; h?: number; action?: TouchActionId; joystick?: boolean }
 
 export interface TouchOverlayProviders {
   vinput: VirtualInput;
@@ -878,6 +897,11 @@ export interface TouchOverlayProviders {
   worldScale: () => number;
 }
 
+/** Con trỏ (chuột/cảm ứng) tối thiểu cần cho hit test thủ công — chỉ
+ *  cần id + tọa độ màn hình, không cần object Phaser đầy đủ (để check
+ *  Node gọi được handlePointerDown/Up với con trỏ giả). */
+export interface PointerLike { id: number; x: number; y: number }
+
 export class TouchOverlay {
   private scene: Phaser.Scene;
   private p: TouchOverlayProviders;
@@ -885,6 +909,11 @@ export class TouchOverlay {
   private visible = false;
   private hits: ScreenHit[] = [];
   private joyPointerId = -1;
+  /** Các lần bấm nút đang giữ, theo id con trỏ (đa chạm: tay trái giữ
+   *  joystick, tay phải bấm ĐÁNH cùng lúc). Nhả phím chỉ khi không còn
+   *  con trỏ nào giữ cùng action (tránh 2 ngón bấm 1 nút rồi nhả 1 ngón
+   *  làm mất lần bấm của ngón còn lại). */
+  private activePresses = new Map<number, TouchActionId>();
   private joyBase: Phaser.GameObjects.Arc | null = null;
   private joyKnob: Phaser.GameObjects.Arc | null = null;
   private runBtn: Phaser.GameObjects.Arc | null = null;
@@ -956,87 +985,113 @@ export class TouchOverlay {
       padding: { x: 10, y: 6 },
     }).setOrigin(0.5, 0));
 
-    // --- Input: joystick kéo, nút bấm. ---
-    // Joystick cũng dùng hit area hình tròn tường minh (tạo r=52, nút
-    // nhìn to hơn khi layout to — hit area mặc định sẽ stale như nút II).
-    this.joyBase.setInteractive({
-      hitArea: { x: 52, y: 52, radius: 52 },
-      hitAreaCallback: circleHitAreaCallback,
-      useHandCursor: false,
-    });
-    this.joyBase.on('pointerdown', (ptr: Phaser.Input.Pointer) => {
-      this.joyPointerId = ptr.id;
-      this.updateJoystickFromPointer(ptr);
-    });
+    // --- Input THỦ CÔNG theo tọa độ màn hình (eye-fix2) ---
+    // Nút/joystick KHÔNG dùng setInteractive của Phaser nữa (xem ghi chú
+    // bug nút II ở đầu file: đường hitArea của Phaser đã làm nút II chỉ
+    // bấm được ở tâm dù đã đồng bộ radius). Mọi tap được giải quyết ở
+    // handlePointerDown() — MapScene gọi nó trong pointerdown của scene —
+    // qua `hits` (tọa độ màn hình, bán kính hiện tại từ layout). Joystick
+    // kéo vẫn dùng pointermove của scene (theo joyPointerId); nhả nút/
+    // joystick dùng pointerup/pointerupoutside của scene.
     s.input.on('pointermove', (ptr: Phaser.Input.Pointer) => {
       if (ptr.id === this.joyPointerId) this.updateJoystickFromPointer(ptr);
     });
-    const endJoy = (ptr: Phaser.Input.Pointer) => {
-      if (ptr.id === this.joyPointerId) {
-        this.joyPointerId = -1;
-        this.p.vinput.setJoystick(0, 0, false);
-      }
-    };
-    s.input.on('pointerup', endJoy);
-    s.input.on('pointerupoutside', endJoy);
-
-    const bindButton = (
-      obj: Phaser.GameObjects.Arc | Phaser.GameObjects.Rectangle,
-      getAction: () => TouchActionId,
-      isToggleRun = false,
-    ) => {
-      // Action được đọc LÚC BẤM (getter) vì nút ĐÁNH/TƯƠNG TÁC và hàng nút
-      // đổi action theo trạng thái lái xe / layout — bind cố định sẽ sai.
-      // Hit area HÌNH TRÒN tường minh (tâm displayOrigin = (r0, r0)) thay
-      // vì mặc định Rectangle từ kích thước lúc tạo — setRadius() mỗi
-      // frame không cập nhật hit area mặc định nên nút nhìn to mà bấm
-      // trượt ở vành ngoài (bug nút II). Chỉ Arc mới có .radius; mọi
-      // nút bind ở đây đều là Arc (pill là Rectangle, không bind ở đây).
-      const arc = obj as Phaser.GameObjects.Arc;
-      if (typeof arc.radius === 'number') {
-        const r0 = arc.radius;
-        obj.setInteractive({
-          hitArea: { x: r0, y: r0, radius: r0 },
-          hitAreaCallback: circleHitAreaCallback,
-          useHandCursor: true,
-        });
-      } else {
-        obj.setInteractive({ useHandCursor: true });
-      }
-      obj.on('pointerdown', () => {
-        if (isToggleRun) {
-          this.p.vinput.runToggle = !this.p.vinput.runToggle;
-          return;
-        }
-        const a = getAction();
-        this.p.vinput.pressKey(TOUCH_ACTION_KEY[a]);
-        (obj as Phaser.GameObjects.Arc).setScale(0.9);
-      });
-      const release = () => {
-        if (isToggleRun) return;
-        // Edge press vẫn được giữ qua pressedAt/consumed nên nhả phím ở đây
-        // không làm mất lần bấm (chỉ dọn trạng thái held).
-        this.p.vinput.releaseKey(TOUCH_ACTION_KEY[getAction()]);
-        (obj as Phaser.GameObjects.Arc).setScale(1);
-      };
-      obj.on('pointerup', release);
-      obj.on('pointerupoutside', release);
-    };
-    if (this.runBtn) bindButton(this.runBtn, () => 'run', true);
-    if (this.atkBtn) bindButton(this.atkBtn, () => (this.lastCtx?.driving ? 'exitCar' : 'attack'));
-    if (this.intBtn) bindButton(this.intBtn, () => (this.lastCtx?.driving ? 'horn' : 'interact'));
-    if (this.lightBtn) bindButton(this.lightBtn, () => 'headlights');
-    if (this.fuelBtn) bindButton(this.fuelBtn, () => 'refuel');
-    for (const b of this.rowBtns) bindButton(b.bg, () => b.action);
-    // Pills ngữ cảnh KHÔNG bind ở đây: danh sách pills đổi theo context,
-    // MapScene xử lý tap qua hitPillAction() (hit area Phaser của Rectangle
-    // không theo kịp setSize đổi mỗi frame).
+    const endPress = (ptr: Phaser.Input.Pointer) => this.handlePointerUp(ptr);
+    s.input.on('pointerup', endPress);
+    s.input.on('pointerupoutside', endPress);
 
     c.setVisible(false);
   }
 
+  /** Nút tròn (Arc) đang hiển thị action này — để bấm/nút có phản hồi
+   *  thu nhỏ (setScale 0.9). Action của nút ĐÁNH/TƯƠNG TÁC đổi theo
+   *  trạng thái lái xe; hàng nút đổi action theo layout — đọc LÚC BẤM. */
+  private bgForAction(action: TouchActionId): Phaser.GameObjects.Arc | null {
+    const driving = this.lastCtx?.driving ?? false;
+    if (action === 'run') return this.runBtn;
+    if (action === (driving ? 'exitCar' : 'attack')) return this.atkBtn;
+    if (action === (driving ? 'horn' : 'interact')) return this.intBtn;
+    if (action === 'headlights') return this.lightBtn;
+    if (action === 'refuel') return this.fuelBtn;
+    for (const b of this.rowBtns) if (b.action === action) return b.bg;
+    return null;
+  }
+
+  /** Bấm 1 nút cảm ứng (gọi từ handlePointerDown). CHẠY là toggle (bấm
+   *  là đổi trạng thái, không có nhả); các nút khác là pressKey + thu
+   *  nhỏ nút làm phản hồi. */
+  pressButton(action: TouchActionId): void {
+    if (action === 'run') {
+      this.p.vinput.runToggle = !this.p.vinput.runToggle;
+      return;
+    }
+    this.p.vinput.pressKey(TOUCH_ACTION_KEY[action]);
+    this.bgForAction(action)?.setScale(0.9);
+  }
+
+  /** Nhả 1 nút cảm ứng (gọi từ handlePointerUp). Edge press vẫn được
+   *  giữ qua pressedAt/consumed nên nhả phím ở đây không làm mất lần
+   *  bấm (chỉ dọn trạng thái held). */
+  releaseButton(action: TouchActionId): void {
+    if (action === 'run') return;
+    this.p.vinput.releaseKey(TOUCH_ACTION_KEY[action]);
+    this.bgForAction(action)?.setScale(1);
+  }
+
+  /** Giải quyết 1 tap (tọa độ màn hình) thành action — trả null nếu
+   *  tap không trúng nút/joystick/pill nào. Pill được kiểm trước (nó
+   *  là mục tiêu nhỏ, ngữ cảnh); joystick và nút không chồng nhau nên
+   *  thứ tự giữa chúng không quan trọng. Dùng `hits` của frame gần
+   *  nhất (update() dựng lại mỗi frame theo layout hiện tại). */
+  hitAction(sx: number, sy: number): { kind: 'joystick' } | { kind: 'button'; action: TouchActionId } | null {
+    const pill = this.hitPillAction(sx, sy);
+    if (pill) return { kind: 'button', action: pill };
+    for (const h of this.hits) {
+      if (h.kind !== 'circle') continue;
+      if (Math.hypot(sx - h.x, sy - h.y) > (h.r ?? 0)) continue;
+      if (h.joystick) return { kind: 'joystick' };
+      if (h.action) return { kind: 'button', action: h.action };
+    }
+    return null;
+  }
+
+  /** Xử lý pointerdown của scene cho overlay cảm ứng. Trả true nếu tap
+   *  đã được overlay "ăn" (pill/nút/joystick) — MapScene KHÔNG được
+   *  coi đó là drag/đánh nữa; false nếu tap rơi ra ngoài overlay (scene
+   *  xử lý như drag/pinch/tap-đánh bình thường). */
+  handlePointerDown(ptr: PointerLike): boolean {
+    if (!this.visible || !this.container) return false;
+    const hit = this.hitAction(ptr.x, ptr.y);
+    if (!hit) return false;
+    if (hit.kind === 'joystick') {
+      this.joyPointerId = ptr.id;
+      this.updateJoystickFromPointer(ptr);
+      return true;
+    }
+    this.pressButton(hit.action);
+    this.activePresses.set(ptr.id, hit.action);
+    return true;
+  }
+
+  /** Xử lý pointerup/pointerupoutside của scene cho overlay cảm ứng.
+   *  Nhả nút theo id con trỏ (đa chạm: mỗi ngón giữ 1 nút riêng); chỉ
+   *  nhả phím khi không còn ngón nào giữ cùng action. Idempotent —
+   *  gọi 2 lần cũng không sao. */
+  handlePointerUp(ptr: PointerLike): void {
+    if (ptr.id === this.joyPointerId) {
+      this.joyPointerId = -1;
+      this.p.vinput.setJoystick(0, 0, false);
+    }
+    const action = this.activePresses.get(ptr.id);
+    if (action === undefined) return;
+    this.activePresses.delete(ptr.id);
+    let stillHeld = false;
+    for (const a of this.activePresses.values()) if (a === action) { stillHeld = true; break; }
+    if (!stillHeld) this.releaseButton(action);
+  }
+
   /** Cập nhật joystick từ vị trí con trỏ (tọa độ màn hình -> vector analog). */
-  private updateJoystickFromPointer(ptr: Phaser.Input.Pointer): void {
+  private updateJoystickFromPointer(ptr: PointerLike): void {
     const L = this.lastLayout;
     if (!L) return;
     const dx = (ptr.x - L.joystick.x) / L.joystick.r;
@@ -1077,9 +1132,15 @@ export class TouchOverlay {
   setVisible(v: boolean): void {
     this.visible = v;
     this.container?.setVisible(v);
-    if (!v && this.joyPointerId !== -1) {
-      this.joyPointerId = -1;
-      this.p.vinput.setJoystick(0, 0, false);
+    if (!v) {
+      if (this.joyPointerId !== -1) {
+        this.joyPointerId = -1;
+        this.p.vinput.setJoystick(0, 0, false);
+      }
+      // Overlay ẩn (tạm dừng/game over/ngủ) thì nhả hết nút đang giữ —
+      // không để phím ảo kẹt ở trạng thái held.
+      for (const a of new Set(this.activePresses.values())) this.releaseButton(a);
+      this.activePresses.clear();
     }
   }
 
@@ -1109,20 +1170,25 @@ export class TouchOverlay {
     const toW = this.p.toWorld;
     const pos = (sx: number, sy: number) => toW(sx, sy);
 
-    // Hit rects (tọa độ màn hình) để MapScene chặn drag/đánh.
+    // Hit rects (tọa độ màn hình) — vừa để MapScene chặn drag/đánh, vừa
+    // là nguồn DUY NHẤT cho hit test thủ công (handlePointerDown): mỗi
+    // hit mang theo action của nó (joystick riêng 1 cờ). Bán kính lấy
+    // từ layout HIỆN TẠI nên tap ở vành ngoài nút vẫn trúng (bug nút II).
+    const driving = ctx.driving;
     this.hits = [
-      { kind: 'circle', x: L.joystick.x, y: L.joystick.y, r: L.joystick.r },
-      { kind: 'circle', x: L.run.x, y: L.run.y, r: L.run.r },
-      { kind: 'circle', x: L.attack.x, y: L.attack.y, r: L.attack.r },
-      { kind: 'circle', x: L.interact.x, y: L.interact.y, r: L.interact.r },
+      { kind: 'circle', x: L.joystick.x, y: L.joystick.y, r: L.joystick.r, joystick: true },
+      { kind: 'circle', x: L.run.x, y: L.run.y, r: L.run.r, action: 'run' },
+      { kind: 'circle', x: L.attack.x, y: L.attack.y, r: L.attack.r, action: driving ? 'exitCar' : 'attack' },
+      { kind: 'circle', x: L.interact.x, y: L.interact.y, r: L.interact.r, action: driving ? 'horn' : 'interact' },
     ];
-    if (L.headlights) this.hits.push({ kind: 'circle', x: L.headlights.x, y: L.headlights.y, r: L.headlights.r });
-    if (L.refuel) this.hits.push({ kind: 'circle', x: L.refuel.x, y: L.refuel.y, r: L.refuel.r });
+    if (L.headlights) this.hits.push({ kind: 'circle', x: L.headlights.x, y: L.headlights.y, r: L.headlights.r, action: 'headlights' });
+    if (L.refuel) this.hits.push({ kind: 'circle', x: L.refuel.x, y: L.refuel.y, r: L.refuel.r, action: 'refuel' });
     for (const b of [...L.quickRow, ...L.panelRow]) {
-      this.hits.push({ kind: 'circle', x: b.x, y: b.y, r: b.r });
+      this.hits.push({ kind: 'circle', x: b.x, y: b.y, r: b.r, action: b.action });
     }
-    for (const pl of L.contextPills) {
-      this.hits.push({ kind: 'rect', x: pl.x, y: pl.y, w: pl.w, h: pl.h });
+    for (let i = 0; i < L.contextPills.length; i++) {
+      const pl = L.contextPills[i];
+      this.hits.push({ kind: 'rect', x: pl.x, y: pl.y, w: pl.w, h: pl.h, action: actions[i] });
     }
 
     const setCircle = (o: Phaser.GameObjects.Arc | null, p: CirclePos, fill: number) => {
@@ -1130,13 +1196,8 @@ export class TouchOverlay {
       const w = pos(p.x, p.y);
       o.setPosition(w.x, w.y);
       o.setRadius(p.r * ws);
-      // Đồng bộ hit area hình tròn với bán kính HIỆN TẠI (world) — nếu
-      // không, hit area giữ bán kính lúc tạo và nút bấm trượt ở vành
-      // ngoài (bug nút II: nút II tạo r=20, nhìn r=26,7 world ở zoom
-      // 0,75 mà chỉ bấm được ±15px quanh tâm). hitArea là object thuần
-      // { x, y, radius } đặt trong bindButton (tâm = displayOrigin).
-      const ha = (o.input as { hitArea?: { radius?: number } } | null)?.hitArea;
-      if (ha && typeof ha.radius === 'number') ha.radius = p.r * ws;
+      // KHÔNG còn đồng bộ hitArea Phaser ở đây (eye-fix2): nút không
+      // dùng setInteractive nữa, hit test thủ công dùng `hits` ở trên.
       o.setFillStyle(fill, o.fillAlpha);
     };
     const setText = (t: Phaser.GameObjects.Text | null, sx: number, sy: number, fontPx: number, str: string) => {
@@ -1203,10 +1264,9 @@ export class TouchOverlay {
       const w = pos(def.x, def.y);
       b.bg.setPosition(w.x, w.y);
       b.bg.setRadius(def.r * ws);
-      // Đồng bộ hit area hình tròn như setCircle (nút hàng cũng là Arc
-      // bind qua bindButton, tạo r=20 — không sync thì bấm trượt vành).
-      const ha = (b.bg.input as { hitArea?: { radius?: number } } | null)?.hitArea;
-      if (ha && typeof ha.radius === 'number') ha.radius = def.r * ws;
+      // (eye-fix2) Không đồng bộ hitArea Phaser nữa — nút không dùng
+      // setInteractive; hit test thủ công dùng `hits` (đã gán action
+      // cho hàng nút ở trên).
       b.label.setPosition(w.x, w.y);
       b.label.setFontSize(Math.max(10, Math.round(L.rowFontPx * ws)));
       const label = TOUCH_ACTION_LABEL[def.action];

@@ -317,14 +317,12 @@ import {
 // VirtualInput (src/touch.ts); MapScene chỉ đọc VirtualInput nên không có
 // 2 đường logic riêng.
 import {
-  TOUCH_ACTION_KEY,
   TOUCH_STATS_INFO_INDEXES,
   TouchOverlay,
   VirtualInput,
   loadTouchSettings,
   pinchZoom,
   shouldShowTouchControls,
-  type TouchActionId,
   type TouchContext,
   type TouchSettings,
 } from '../touch';
@@ -599,7 +597,6 @@ export class MapScene extends Phaser.Scene {
   private touchControlsOn = false;
   private mapPointers = new Map<number, { x: number; y: number }>();
   private pinchPrevDist = 0;
-  private activePillAction: TouchActionId | null = null;
   // --- GĐ4: crafting / carpentry / safehouse ---
   private barricades = new Map<number, BarricadeState>();
   private built: Built[] = [];
@@ -964,16 +961,13 @@ export class MapScene extends Phaser.Scene {
       }
       if (this.anyPanelOpen() && this.pointerOnPanel(pointer.x, pointer.y)) return;
       if (!pointer.leftButtonDown() && !pointer.wasTouch) return;
-      // Mobile: tap lên nút/joystick cảm ứng không phải là drag/đánh;
-      // tap lên pill ngữ cảnh thì bấm phím PC tương ứng của nó.
+      // Mobile (eye-fix2): tap lên nút/joystick/pill cảm ứng được giải
+      // quyết bằng hit test thủ công theo tọa độ màn hình
+      // (TouchOverlay.handlePointerDown) — KHÔNG dùng hitArea của Phaser
+      // nữa (bug nút II: chỉ bấm được ở tâm dù đã đồng bộ radius).
+      // Trả true = overlay đã "ăn" tap (không drag/đánh nữa).
       if (this.touchControlsOn && this.touchOverlay?.isVisible()) {
-        const pill = this.touchOverlay.hitPillAction(pointer.x, pointer.y);
-        if (pill) {
-          this.vinput.pressKey(TOUCH_ACTION_KEY[pill]);
-          this.activePillAction = pill;
-          return;
-        }
-        if (this.touchOverlay.hitTest(pointer.x, pointer.y)) return;
+        if (this.touchOverlay.handlePointerDown(pointer)) return;
       }
       // Mobile: ngón thứ 2 hủy drag và bắt đầu pinch zoom.
       this.mapPointers.set(pointer.id, { x: pointer.x, y: pointer.y });
@@ -1016,11 +1010,8 @@ export class MapScene extends Phaser.Scene {
       this.camTarget.y = this.dragCamStart.y - (pointer.y - this.dragStart.y) / z;
     });
     const endDrag = (pointer: Phaser.Input.Pointer): void => {
-      // Mobile: nhả phím của pill ngữ cảnh (nếu vừa bấm) + dọn pinch.
-      if (this.activePillAction) {
-        this.vinput.releaseKey(TOUCH_ACTION_KEY[this.activePillAction]);
-        this.activePillAction = null;
-      }
+      // Mobile: dọn pinch. (Nhả phím nút/pill cảm ứng do overlay tự làm
+      // trong handlePointerUp — eye-fix2.)
       this.mapPointers.delete(pointer.id);
       if (this.mapPointers.size < 2) this.pinchPrevDist = 0;
       // quick tap without dragging = attack (mouse left-click or touch tap)
@@ -1176,9 +1167,9 @@ export class MapScene extends Phaser.Scene {
     this.weatherGfx = this.add.graphics().setScrollFactor(0).setDepth(700);
     // resize listener lives on the global Scale Manager: remove it on
     // scene shutdown, or a restart would stack a stale listener per run
-    const onResize = (size: Phaser.Structs.Size): void => {
-      this.nightRect.setSize(size.width, size.height);
-      this.flashRect.setSize(size.width, size.height);
+    const onResize = (_size: Phaser.Structs.Size): void => {
+      // eye-fix2: lớp phủ toàn màn hình bố cục lại theo zoom/kích thước mới.
+      this.layoutDimOverlays();
       // GĐ2: re-centre the inventory panel on resize
       if (this.invOpen) this.buildPanel();
       // GĐ4: re-centre the crafting panel / sleep overlay on resize
@@ -1485,6 +1476,9 @@ export class MapScene extends Phaser.Scene {
     // Mobile: overlay cảm ứng cập nhật mỗi frame, kể cả khi pause (để tự
     // ẩn khi pause/game over/ngủ — updateHud chỉ chạy mỗi 150ms).
     this.touchOverlay?.update();
+    // eye-fix2: lớp phủ toàn màn hình (đêm/mưa/tạm dừng/ngủ) phải phủ
+    // kín viewport ở mọi zoom — gọi mỗi frame, kể cả khi pause.
+    this.layoutDimOverlays();
     // GĐ10: paused — the world freezes; Esc resumes (the pause panel
     // is a display-list overlay, so it stays visible while frozen)
     if (this.paused) {
@@ -2515,6 +2509,29 @@ export class MapScene extends Phaser.Scene {
       x: (sx - cam.width / 2) / z + cam.width / 2,
       y: (sy - cam.height / 2) / z + cam.height / 2,
     };
+  }
+
+  /** Bố cục các lớp phủ toàn màn hình (eye-fix2): object scrollFactor(0)
+   *  VẪN bị camera zoom biến đổi quanh tâm viewport (screen =
+   *  zoom*(P-centre)+centre — đúng hiệu ứng đã sửa cho HUD bằng
+   *  screenToUiPoint), nên rect (0,0,w,h) na ná chỉ phủ phần giữa màn
+   *  hình (ở zoom 0,75 chỉ phủ 75% ở giữa — browser thấy mảng tối mưa/
+   *  tạm dừng nằm giữa màn hình). Sửa: đặt các lớp phủ ở tọa độ UI-world
+   *  qua screenToUiPoint + scale 1/zoom, sao cho local (0,0)-(w,h) của
+   *  chúng ánh xạ 1:1 ra viewport ở mọi zoom. Gọi mỗi frame trong
+   *  update() (zoom đổi qua pinch/lăn chuột bất cứ lúc nào) và khi
+   *  resize/tạo panel. Bao gồm cả lớp tối ngủ (cùng mẫu (0,0,w,h)). */
+  private layoutDimOverlays(): void {
+    const z = this.cameras.main.zoom || 1;
+    const w = this.scale.width;
+    const h = this.scale.height;
+    const tl = this.screenToUiPoint(0, 0);
+    const inv = 1 / z;
+    if (this.nightRect) this.nightRect.setPosition(tl.x, tl.y).setSize(w * inv, h * inv);
+    if (this.flashRect) this.flashRect.setPosition(tl.x, tl.y).setSize(w * inv, h * inv);
+    if (this.weatherGfx) this.weatherGfx.setPosition(tl.x, tl.y).setScale(inv);
+    if (this.pausePanel) this.pausePanel.setPosition(tl.x, tl.y).setScale(inv);
+    if (this.sleepOverlay) this.sleepOverlay.setPosition(tl.x, tl.y).setScale(inv);
   }
 
   /** Trạng thái game cho overlay cảm ứng (nút ngữ cảnh + nhãn TƯƠNG TÁC). */
@@ -3787,6 +3804,9 @@ export class MapScene extends Phaser.Scene {
       .setInteractive({ useHandCursor: true });
     resumeBtn.on('pointerdown', () => this.resumeGame());
     c.add(resumeBtn);
+    // eye-fix2: bố cục lại ngay (container scale 1/zoom + vị trí tl) để
+    // lớp tối phủ kín màn hình và chữ/nút nằm đúng giữa ở mọi zoom.
+    this.layoutDimOverlays();
     this.input.keyboard?.once('keydown-Q', () => {
       if (this.paused) this.quitToMenu();
     });
@@ -3938,7 +3958,16 @@ export class MapScene extends Phaser.Scene {
     this.respawnT = POP.respawnInterval;
     const alive = this.zombies.filter((z) => z.state !== 'dying').length;
     // GĐ10: difficulty — the respawn trickle scales with the population preset
-    const n = zombieCountScaled(respawnBatch(alive, POP.cap), this.difficulty.zombieCountMult);
+    // eye-fix2: the batch is scaled AFTER the cap check, so on Hard (x1.5)
+    // a batch of 1 at alive=79 became 2 and pushed the total to 81 — over
+    // the cap the HUD shows (POP.cap = 80). Clamp so alive never exceeds it.
+    const n = Math.max(
+      0,
+      Math.min(
+        zombieCountScaled(respawnBatch(alive, POP.cap), this.difficulty.zombieCountMult),
+        POP.cap - alive,
+      ),
+    );
     if (n === 0) return;
     const rng = Math.random;
     for (let i = 0; i < n; i++) {
@@ -7034,6 +7063,8 @@ export class MapScene extends Phaser.Scene {
     this.sleepOverlay = c;
     this.sleepText.setPosition(w / 2, h / 2);
     this.sleepText.setVisible(true);
+    // eye-fix2: lớp tối ngủ cũng phải phủ kín màn hình ở mọi zoom.
+    this.layoutDimOverlays();
   }
 
   private hideSleepOverlay(): void {
@@ -7454,7 +7485,13 @@ export class MapScene extends Phaser.Scene {
           }
         }
         if (pScreen.x >= sMinX && pScreen.x <= sMaxX && pScreen.y >= sMinY - 30 && pScreen.y <= sMaxY) {
-          alpha = 0.35;
+          // eye-fix2: the roof fade was 0.35 — so faint the player read
+          // as standing ON the roof instead of behind a faded building
+          // (eye-check). 0.5 keeps the player visible through the roof
+          // (the Zomboid design) while the building still reads as an
+          // occluder. The fade TRIGGER itself is proven correct by the
+          // geometric test in check_eyefix2 (0 holes over ~28k positions).
+          alpha = 0.5;
         }
       }
       items.push({ depth, b, bi: i, alpha });
@@ -8267,19 +8304,21 @@ export class MapScene extends Phaser.Scene {
     switch (p.kind) {
       case 'bike':
       case 'bicycle': {
-        // parked two-wheeler: a slim wedge along its angle (the body)
+        // parked two-wheeler: a trapezoid body (handlebar + seat tops,
+        // eye-fix2: the old single-apex triangle read as a thin sliver)
         // + two wheel dots. Bikes are bigger / darker, bicycles slimmer.
         const len = p.kind === 'bike' ? 0.95 : 0.8;
         const c = Math.cos(p.angle);
         const sn = Math.sin(p.angle);
         const f = worldToScreen(p.x + c * len * s, p.y + sn * len * s, 0);
         const bk = worldToScreen(p.x - c * len * s, p.y - sn * len * s, 0);
-        const top = worldToScreen(p.x, p.y, (p.kind === 'bike' ? 0.75 : 0.6) * s);
+        const frontTop = worldToScreen(p.x + c * len * 0.7 * s, p.y + sn * len * 0.7 * s, (p.kind === 'bike' ? 0.75 : 0.6) * s);
+        const rearTop = worldToScreen(p.x - c * len * 0.7 * s, p.y - sn * len * 0.7 * s, (p.kind === 'bike' ? 0.7 : 0.55) * s);
         g.fillStyle(p.color, 1);
-        g.fillPoints([f, bk, top], true);
+        g.fillPoints([f, bk, rearTop, frontTop], true);
         g.fillStyle(0x1a1a1a, 1);
-        g.fillCircle(f.x, f.y, 2.2);
-        g.fillCircle(bk.x, bk.y, 2.2);
+        g.fillCircle(f.x, f.y, 3);
+        g.fillCircle(bk.x, bk.y, 3);
         break;
       }
       case 'stall': {
@@ -8308,7 +8347,9 @@ export class MapScene extends Phaser.Scene {
         break;
       }
       case 'bin':
-        this.drawBox(g, p.x, p.y, 0.5, 0.5, 0.8, 0x3a3a3e, 0x2a2a2a);
+        // eye-fix2: drawn a little bigger than its 0.3m collision radius
+        // (the old 0.5m box was ~6px on screen — invisible at street level).
+        this.drawBox(g, p.x, p.y, 0.7, 0.7, 0.9, 0x3a3a3e, 0x2a2a2a);
         break;
       case 'bench': {
         // seat + backrest (back away from the water, p.angle is the
@@ -8366,8 +8407,9 @@ export class MapScene extends Phaser.Scene {
         break;
       }
       case 'tuft': {
-        // one grass tuft: a small diamond on the ground
-        const d = 0.3 * s;
+        // one grass tuft: a small diamond on the ground (eye-fix2: 0.3m
+        // was ~7px wide — bumped to 0.45m so tufts read at street level).
+        const d = 0.45 * s;
         g.fillStyle(p.color, 1);
         g.fillPoints(
           [
@@ -8388,8 +8430,9 @@ export class MapScene extends Phaser.Scene {
         break;
       }
       case 'litter':
+        // eye-fix2: 4x3px was below the notice threshold — 7x5px.
         g.fillStyle(p.color, 1);
-        g.fillRect(base.x - 2, base.y - 1.5, 4, 3);
+        g.fillRect(base.x - 3.5, base.y - 2.5, 7, 5);
         break;
     }
   }

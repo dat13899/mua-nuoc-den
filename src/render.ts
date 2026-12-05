@@ -524,8 +524,24 @@ export interface StreetProp {
 export const PROP_CELL = 50;
 
 export const PROP_TARGETS: Record<PropKind, number> = {
-  bike: 70, bicycle: 24, stall: 14, bin: 45, bench: 16, lamp: 55,
-  billboard: 10, bush: 70, tuft: 160, puddle: 30, litter: 90,
+  bike: 176, bicycle: 36, stall: 20, bin: 171, bench: 24, lamp: 55,
+  billboard: 14, bush: 192, tuft: 207, puddle: 40, litter: 197,
+};
+
+/** eye-fix2: props clustered where the player actually walks — the
+ *  spawn area and the major roads. (The old targets spread 584 props
+ *  over 126 km of road = 1 road-edge prop per ~850 m, so a player
+ *  walking 100-200 m of street saw none; only lamps, placed every
+ *  ~45 m along major roads, were visible.) */
+export const SPAWN_CLUSTER_TARGETS: Partial<Record<PropKind, number>> = {
+  bike: 10, bicycle: 4, bin: 8, bush: 12, tuft: 24, litter: 16,
+};
+/** Cap for the major-road walk pass (set above the counts the walk can
+ *  place at its step/rejection rate, so the walk covers ALL major roads
+ *  instead of filling the cap on the first few; the global passes below
+ *  top the rest up over all roads). */
+export const MAJOR_ROAD_TARGETS: Partial<Record<PropKind, number>> = {
+  bike: 130, bin: 130, bush: 180, tuft: 180, litter: 180,
 };
 
 /** Collision radius per kind (0 = decoration, never blocks). */
@@ -663,6 +679,136 @@ export function scatterProps(map: GameMap, trees: TreeSpot[], seed = 20261211): 
         side = -side;
       }
       acc = d - len;
+    }
+  }
+
+  // --- eye-fix2: spawn cluster — props along the roads near the spawn --
+  // (every player starts here; the old scatter left 4 props within 60m
+  // of the spawn, so the first streets looked empty). Same place() rules
+  // as everywhere else (door/tree/road-band clearance, 6m spawn clear).
+  // Segments are pre-filtered to those within 200m of the spawn, so
+  // every try lands in range (a random road+segment pick mostly missed).
+  const clusterSegs: { r: { pts: [number, number][]; w: number }; s: number }[] = [];
+  for (const r of map.roads) {
+    for (let s = 0; s < r.pts.length - 1; s++) {
+      const mx = (r.pts[s][0] + r.pts[s + 1][0]) / 2;
+      const my = (r.pts[s][1] + r.pts[s + 1][1]) / 2;
+      if (Math.hypot(mx - spawn.x, my - spawn.y) < 200) clusterSegs.push({ r, s });
+    }
+  }
+  const clusterSpot = (): { x: number; y: number; angle: number; w: number } | null => {
+    if (clusterSegs.length === 0) return null;
+    const { r, s } = clusterSegs[Math.floor(rnd() * clusterSegs.length)];
+    const [x1, y1] = r.pts[s];
+    const [x2, y2] = r.pts[s + 1];
+    const len = Math.hypot(x2 - x1, y2 - y1);
+    if (len < 2) return null;
+    const t = rnd();
+    const bx = x1 + (x2 - x1) * t;
+    const by = y1 + (y2 - y1) * t;
+    const nx = -(y2 - y1) / len;
+    const ny = (x2 - x1) / len;
+    const side = rnd() < 0.5 ? 1 : -1;
+    const off = r.w / 2 + 2.6 + rnd() * 1.4;
+    return { x: bx + nx * off * side, y: by + ny * off * side, angle: Math.atan2(y2 - y1, x2 - x1), w: r.w };
+  };
+  const tryCluster = (
+    kind: PropKind, color: () => number, s: () => number,
+    target: number, bandClear: boolean,
+  ): void => {
+    let tries = 0;
+    while (counts[kind] < target && tries < target * 80) {
+      tries++;
+      const spot = clusterSpot();
+      if (!spot) continue;
+      place(kind, spot.x, spot.y, spot.angle + (rnd() - 0.5) * 0.3, color(), s(), 2, bandClear);
+    }
+  };
+  tryCluster('bike', () => BIKE_COLORS[Math.floor(rnd() * BIKE_COLORS.length)], () => 0.9 + rnd() * 0.25, SPAWN_CLUSTER_TARGETS.bike ?? 0, true);
+  tryCluster('bicycle', () => BIKE_COLORS[Math.floor(rnd() * BIKE_COLORS.length)], () => 0.9 + rnd() * 0.2, SPAWN_CLUSTER_TARGETS.bicycle ?? 0, true);
+  tryCluster('bin', () => 0x3a3a3e, () => 1, SPAWN_CLUSTER_TARGETS.bin ?? 0, true);
+  tryCluster('bush', () => BUSH_COLORS[Math.floor(rnd() * BUSH_COLORS.length)], () => 0.8 + rnd() * 0.7, SPAWN_CLUSTER_TARGETS.bush ?? 0, false);
+  tryCluster('tuft', () => 0x5d8347, () => 0.8 + rnd() * 0.5, SPAWN_CLUSTER_TARGETS.tuft ?? 0, false);
+  tryCluster('litter', () => LITTER_COLORS[Math.floor(rnd() * LITTER_COLORS.length)], () => 1, SPAWN_CLUSTER_TARGETS.litter ?? 0, false);
+
+  // --- eye-fix2: major-road walk — bikes/bins/bushes/tufts/litter -----
+  // every ~55m (solid) / ~35m (ground) along primary/secondary/tertiary
+  // roads, alternating sides — the same density trick that made lamps
+  // the only props the eye-check could actually see. Capped at
+  // MAJOR_ROAD_TARGETS (above what the walk can place, so it covers all
+  // major roads); the global passes below top the rest up over all roads.
+  {
+    const cap = (kind: PropKind): number => MAJOR_ROAD_TARGETS[kind] ?? 0;
+    for (const r of map.roads) {
+      if (!MAJOR.has(r.type) || r.w < 5) continue;
+      let accSolid = 20 + rnd() * 15;
+      let accGround = 12 + rnd() * 10;
+      let side = rnd() < 0.5 ? 1 : -1;
+      let solidAlt = false; // bike <-> bin
+      let groundAlt = 0; // bush -> tuft -> litter
+      for (let s = 0; s < r.pts.length - 1; s++) {
+        const [x1, y1] = r.pts[s];
+        const [x2, y2] = r.pts[s + 1];
+        const len = Math.hypot(x2 - x1, y2 - y1);
+        if (len < 1) continue;
+        const dx = (x2 - x1) / len;
+        const dy = (y2 - y1) / len;
+        const nx = -dy;
+        const ny = dx;
+        // Try to place at distance `at` along this segment, `offBase` (+
+        // jitter) metres from the road edge on `sideSign`; retry once 4m
+        // further along with a fresh offset if the spot is rejected
+        // (building frontage / door / parked-car band — the walk only
+        // visits each position once, so a single rejection would
+        // otherwise leave a gap in the street).
+        const walkPlace = (
+          kind: PropKind, at: number, offBase: number, offJit: number,
+          sideSign: number, angle: number, color: number, sc: number,
+          doorClear: number, bandClear: boolean,
+        ): void => {
+          for (const da of [0, 4]) {
+            const a = at + da;
+            if (a >= len) return;
+            const off = offBase + rnd() * offJit;
+            const px = x1 + dx * a + nx * off * sideSign;
+            const py = y1 + dy * a + ny * off * sideSign;
+            if (place(kind, px, py, angle, color, sc, doorClear, bandClear)) return;
+          }
+        };
+        let d = accSolid;
+        while (d < len) {
+          const kind: PropKind = solidAlt ? 'bin' : 'bike';
+          if (counts[kind] < cap(kind)) {
+            walkPlace(
+              kind, d, r.w / 2 + 2.6, 1.4, side,
+              Math.atan2(dy, dx) + (rnd() - 0.5) * 0.3,
+              kind === 'bike' ? BIKE_COLORS[Math.floor(rnd() * BIKE_COLORS.length)] : 0x3a3a3e,
+              kind === 'bike' ? 0.9 + rnd() * 0.25 : 1, 2, true,
+            );
+          }
+          solidAlt = !solidAlt;
+          side = -side;
+          d += 55 + rnd() * 8;
+        }
+        accSolid = d - len;
+        let g = accGround;
+        while (g < len) {
+          const kind: PropKind = groundAlt === 0 ? 'bush' : groundAlt === 1 ? 'tuft' : 'litter';
+          if (counts[kind] < cap(kind)) {
+            walkPlace(
+              kind, g, r.w / 2 + 3.8, 2, -side, rnd() * Math.PI * 2,
+              kind === 'bush' ? BUSH_COLORS[Math.floor(rnd() * BUSH_COLORS.length)]
+                : kind === 'tuft' ? 0x5d8347
+                : LITTER_COLORS[Math.floor(rnd() * LITTER_COLORS.length)],
+              kind === 'bush' ? 0.8 + rnd() * 0.7 : kind === 'tuft' ? 0.8 + rnd() * 0.5 : 1,
+              0.8, false,
+            );
+          }
+          groundAlt = (groundAlt + 1) % 3;
+          g += 35 + rnd() * 8;
+        }
+        accGround = g - len;
+      }
     }
   }
 

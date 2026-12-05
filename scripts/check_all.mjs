@@ -62,5 +62,12 @@ if (firearms.status !== 0) {
   failed = true;
   console.log(`!! check_firearms.mjs FAILED (exit ${firearms.status})`);
 }
+// eye-fix2 check (not a numbered phase)
+console.log('\n=== check_eyefix2.mjs ===');
+const eyefix2 = spawnSync(process.execPath, ['scripts/check_eyefix2.mjs'], { stdio: 'inherit' });
+if (eyefix2.status !== 0) {
+  failed = true;
+  console.log(`!! check_eyefix2.mjs FAILED (exit ${eyefix2.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);
