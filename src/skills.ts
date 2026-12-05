@@ -48,7 +48,8 @@ export type SkillId =
   | 'firstAid'
   | 'farming'
   | 'fishing'
-  | 'lightfooted';
+  | 'lightfooted'
+  | 'mechanics';
 
 export const SKILL_IDS: SkillId[] = [
   'strength',
@@ -61,6 +62,7 @@ export const SKILL_IDS: SkillId[] = [
   'farming',
   'fishing',
   'lightfooted',
+  'mechanics',
 ];
 
 export const SKILL_NAME: Record<SkillId, string> = {
@@ -74,6 +76,7 @@ export const SKILL_NAME: Record<SkillId, string> = {
   farming: 'Nông nghiệp',
   fishing: 'Câu cá',
   lightfooted: 'Bước nhẹ',
+  mechanics: 'Cơ khí',
 };
 
 /** One-line effect text shown in the skills panel (per level). */
@@ -88,6 +91,7 @@ export const SKILL_EFFECT: Record<SkillId, string> = {
   farming: 'Cây lớn nhanh hơn 7%, thu hoạch nhiều hơn / cấp',
   fishing: '+3% tỉ lệ cắn câu / cấp',
   lightfooted: 'Bước chân êm hơn, zombie khó nghe thấy / cấp',
+  mechanics: 'Sửa xe nhiều hơn +2/cấp, câu dây dễ hơn, sửa nhanh hơn / cấp',
 };
 
 export const MAX_SKILL_LEVEL = 10;
@@ -165,6 +169,10 @@ export const SKILL_XP = {
   farmingHarvest: 10, // XP per harvest
   fishingCatch: 12, // XP per caught fish
   fishingCast: 2, // XP per empty cast (practice)
+  mechanicsRepair: 10, // GĐ9: XP per engine / body repair
+  mechanicsTire: 6, // GĐ9: XP per tire change
+  mechanicsHotwire: 8, // GĐ9: XP per successful hotwire
+  mechanicsSiphon: 2, // GĐ9: XP per siphon
 } as const;
 
 // --- skill effects -------------------------------------------------------------
@@ -247,6 +255,20 @@ export function farmingYieldBonus(farmingLevel: number): number {
 export function fishingLevelBonus(fishingLevel: number): number {
   return 0.03 * fishingLevel;
 }
+
+// --- GĐ9: mechanics -----------------------------------------------------------
+// (Zomboid: hotwiring needs Electrical 1 + Mechanics 2 — this game has
+// no Electrical skill, so the gate is Mechanics 1 and the chance rises
+// with the level. Repairs restore more and take less time as you level.)
+// GĐ9: the Mechanics math lives in vehicles.ts (single source of truth);
+// re-exported here so skill consumers have one import site.
+export {
+  canHotwire,
+  hotwireChance,
+  mechanicsTimeMult,
+  engineRepairAmount,
+  bodyRepairAmount,
+} from './vehicles';
 
 // --- panic (Zomboid) -------------------------------------------------------------
 export const PANIC = {
@@ -345,6 +367,16 @@ export const OCCUPATIONS: Occupation[] = [
     items: [
       ['fishing_rod', 1],
       ['worm', 2],
+    ],
+  },
+  {
+    id: 'mechanic',
+    name: 'Thợ sửa xe',
+    desc: 'Sửa xe, câu dây giỏi. Bắt đầu với phụ tùng + tua vít.',
+    skills: { mechanics: 3 },
+    items: [
+      ['car_parts', 2],
+      ['screwdriver', 1],
     ],
   },
 ];

@@ -151,6 +151,12 @@ export const ITEM_DEFS: Record<string, ItemDef> = {
   axe: { id: 'axe', name: 'Rìu', kind: 'weapon', weight: 1.5, damage: 28, range: 1.7, cooldown: 0.9, durability: 80, knockback: 1.8 },
   spear: { id: 'spear', name: 'Giáo gỗ', kind: 'weapon', weight: 1.0, damage: 18, range: 2.2, cooldown: 0.8, durability: 20, knockback: 1.0 },
   torch: { id: 'torch', name: 'Đuốc', kind: 'weapon', weight: 0.5, damage: 6, range: 1.4, cooldown: 0.5, durability: 100, knockback: 0.5, burnPerMin: 100 / 360, light: 0.25 },
+  // --- GĐ9: car parts — engine repair (car_parts), body repair
+  // (scrap_metal), flat-tire replacement (spare_tire). Found in car
+  // trunks, on shelves / desks / counters, and in garages.
+  car_parts: { id: 'car_parts', name: 'Phụ tùng xe', kind: 'misc', weight: 1.5 },
+  scrap_metal: { id: 'scrap_metal', name: 'Kim loại phế liệu', kind: 'misc', weight: 1.0 },
+  spare_tire: { id: 'spare_tire', name: 'Lốp dự phòng', kind: 'misc', weight: 3.5 },
 };
 
 export interface ItemInstance {
@@ -267,6 +273,14 @@ export class Inventory {
     return true;
   }
 
+  /** How many more units of a definition fit by weight (0 if none).
+   * GĐ9: siphoning / pump-filling gasoline is capped by this. */
+  roomForDef(defId: string): number {
+    const def = ITEM_DEFS[defId];
+    if (!def || def.weight <= 0) return 0;
+    return Math.max(0, Math.floor((this.capacity - this.weight + 1e-9) / def.weight));
+  }
+
   removeAt(index: number): ItemInstance | null {
     if (index < 0 || index >= this.items.length) return null;
     const [it] = this.items.splice(index, 1);
@@ -305,7 +319,7 @@ export class Inventory {
 }
 
 // --- loot tables -----------------------------------------------------------
-export type ContainerType = 'fridge' | 'cupboard' | 'wardrobe' | 'shelf' | 'counter' | 'desk';
+export type ContainerType = 'fridge' | 'cupboard' | 'wardrobe' | 'shelf' | 'counter' | 'desk' | 'trunk';
 
 export const CONTAINER_NAME: Record<ContainerType, string> = {
   fridge: 'Tủ lạnh',
@@ -314,6 +328,7 @@ export const CONTAINER_NAME: Record<ContainerType, string> = {
   shelf: 'Kệ',
   counter: 'Quầy',
   desk: 'Bàn làm việc',
+  trunk: 'Cốp xe',
 };
 
 interface LootEntry {
@@ -429,6 +444,10 @@ export const LOOT_TABLES: Record<ContainerType, LootTable> = {
       { id: 'battery', w: 1.5, min: 1, max: 2 },
       { id: 'radio', w: 1, min: 1, max: 1 },
       { id: 'generator', w: 0.2, min: 1, max: 1 },
+      // GĐ9: car parts on the shelf
+      { id: 'car_parts', w: 1, min: 1, max: 1 },
+      { id: 'scrap_metal', w: 2, min: 1, max: 2 },
+      { id: 'spare_tire', w: 0.3, min: 1, max: 1 },
     ],
   },
   counter: {
@@ -458,6 +477,9 @@ export const LOOT_TABLES: Record<ContainerType, LootTable> = {
       { id: 'battery', w: 1, min: 1, max: 2 },
       { id: 'radio', w: 0.5, min: 1, max: 1 },
       { id: 'gasoline', w: 0.3, min: 1, max: 1 },
+      // GĐ9: car parts on the counter
+      { id: 'car_parts', w: 0.5, min: 1, max: 1 },
+      { id: 'scrap_metal', w: 1, min: 1, max: 2 },
     ],
   },
   desk: {
@@ -488,6 +510,30 @@ export const LOOT_TABLES: Record<ContainerType, LootTable> = {
       { id: 'radio', w: 1, min: 1, max: 1 },
       { id: 'gasoline', w: 0.3, min: 1, max: 1 },
       { id: 'generator', w: 0.1, min: 1, max: 1 },
+      // GĐ9: car parts on the desk
+      { id: 'car_parts', w: 0.5, min: 1, max: 1 },
+      { id: 'scrap_metal', w: 1, min: 1, max: 2 },
+    ],
+  },
+  // --- GĐ9: car trunk — rolled once at car spawn (see vehicles.ts).
+  // A trunk is often empty; when it is not, it holds fuel, parts or
+  // whatever the previous owner left behind.
+  trunk: {
+    countMin: 1,
+    countMax: 3,
+    emptyChance: 0.4,
+    entries: [
+      { id: 'gasoline', w: 2, min: 1, max: 1 },
+      { id: 'car_parts', w: 2, min: 1, max: 1 },
+      { id: 'scrap_metal', w: 2, min: 1, max: 1 },
+      { id: 'spare_tire', w: 0.8, min: 1, max: 1 },
+      { id: 'canned_food', w: 1, min: 1, max: 1 },
+      { id: 'water', w: 1, min: 1, max: 1 },
+      { id: 'hammer', w: 0.5, min: 1, max: 1 },
+      { id: 'screwdriver', w: 1, min: 1, max: 1 },
+      { id: 'cloth', w: 1, min: 1, max: 1 },
+      { id: 'book', w: 0.5, min: 1, max: 1 },
+      { id: 'bandage', w: 0.5, min: 1, max: 1 },
     ],
   },
 };

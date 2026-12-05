@@ -51,15 +51,20 @@ const {
 } = M;
 
 // --- occupations ---------------------------------------------------------------
-check('7 occupations, each with 1-3 starting skill levels and >= 1 item',
-  OCCUPATIONS.length === 7 &&
+// GĐ9: +1 occupation (mechanic) — 8 total
+check('8 occupations, each with 1-3 starting skill levels and >= 1 item',
+  OCCUPATIONS.length === 8 &&
   OCCUPATIONS.every((o) => {
     const lvs = Object.values(o.skills);
     return lvs.length >= 1 && lvs.every((lv) => lv >= 1 && lv <= 3) && o.items.length >= 1;
   }), JSON.stringify(OCCUPATIONS.map((o) => [o.id, o.skills, o.items])));
-check('occupation ids: firefighter / police / carpenter / chef / nurse / farmer / fisherman',
-  ['firefighter', 'police', 'carpenter', 'chef', 'nurse', 'farmer', 'fisherman']
+check('occupation ids: firefighter / police / carpenter / chef / nurse / farmer / fisherman / mechanic (GĐ9)',
+  ['firefighter', 'police', 'carpenter', 'chef', 'nurse', 'farmer', 'fisherman', 'mechanic']
     .every((id) => !!occupationById(id)), '');
+check('mechanic starts Mechanics 3 with car parts + screwdriver (GĐ9)',
+  occupationById('mechanic').skills.mechanics === 3 &&
+  occupationById('mechanic').items.some(([id]) => id === 'car_parts') &&
+  occupationById('mechanic').items.some(([id]) => id === 'screwdriver'), '');
 check('carpenter starts Carpentry 3, chef Cooking 3, nurse First Aid 3, farmer Farming 3, fisherman Fishing 3',
   occupationById('carpenter').skills.carpentry === 3 &&
   occupationById('chef').skills.cooking === 3 &&
@@ -259,8 +264,8 @@ check('gainXp: zero / negative XP gains nothing',
 check('skillLevel reads the level (0 default, 3 after carpenter start)',
   skillLevel(freshSkills(), 'carpentry') === 0 &&
   skillLevel(buildCharacter(defaultCharacter()).skills, 'carpentry') === 3, '');
-check('MAX_SKILL_LEVEL is 10; 10 skills; SKILL_XP pacing values all positive',
-  MAX_SKILL_LEVEL === 10 && SKILL_IDS.length === 10 &&
+check('MAX_SKILL_LEVEL is 10; 11 skills (GĐ9 adds Mechanics); SKILL_XP pacing values all positive',
+  MAX_SKILL_LEVEL === 10 && SKILL_IDS.length === 11 && SKILL_IDS.includes('mechanics') &&
   Object.values(SKILL_XP).every((v) => typeof v === 'number' && v > 0), '');
 check('SKILL_XP pacing: ~6 kills to Strength 1 (2 hits x 4 + 8 per kill = 16/kill)',
   SKILL_XP.strengthPerHit === 4 && SKILL_XP.strengthPerKill === 8 &&

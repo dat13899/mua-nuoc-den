@@ -10,3 +10,4 @@ export * from '../src/food';
 export * from '../src/medical';
 export * from '../src/skills';
 export * from '../src/weather';
+export * from '../src/vehicles'; // GĐ9

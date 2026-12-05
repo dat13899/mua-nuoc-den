@@ -273,7 +273,7 @@ export function canSmell(type: ZombieType, dist: number, bleeding: boolean): boo
 }
 
 // --- noise -------------------------------------------------------------------
-export type NoiseKind = 'swing' | 'door' | 'gunshot' | 'dismantle' | 'break' | 'generator';
+export type NoiseKind = 'swing' | 'door' | 'gunshot' | 'dismantle' | 'break' | 'generator' | 'car' | 'crash';
 
 /** How far a noise carries (m). Gunshot is defined now so a future gun
  * (or a car backfire) can plug into the same system. */
@@ -284,6 +284,8 @@ export const NOISE_RADIUS: Record<NoiseKind, number> = {
   dismantle: 20, // smashing furniture / hammering a barricade (GĐ4)
   break: 25, // a zombie smashing through planks / a door (GĐ4)
   generator: 30, // GĐ8: a running generator hums across the street
+  car: 25, // GĐ9: a running car engine (re-emitted while driving)
+  crash: 30, // GĐ9: running over a zombie / hitting a wall or another car
 };
 
 /** True if a zombie at `dist` from the noise hears it. */

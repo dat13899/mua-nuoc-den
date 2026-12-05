@@ -117,7 +117,7 @@ for (let s = 0; s < 200; s++) {
 }
 check('wardrobe can contain a backpack', wardrobeBag, '');
 check('shelf can contain a hammer', shelfWeapon, '');
-check('loot tables exist for all 6 container types', Object.keys(LOOT_TABLES).length === 6, Object.keys(LOOT_TABLES).length);
+check('loot tables exist for all 7 container types (GĐ9 adds trunk)', Object.keys(LOOT_TABLES).length === 7, Object.keys(LOOT_TABLES).length);
 
 // --- doors + hollow-wall collision ---
 const house = { poly: [[0, 0], [12, 0], [12, 8], [0, 8]], h: 3, cat: 'house', type: 'house' };

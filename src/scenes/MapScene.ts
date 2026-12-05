@@ -101,6 +101,8 @@ import {
   buildDensityGrid,
   DENSITY_CELL,
   inSightCone,
+  insideAnyWater,
+  nearestRoadPoint,
   nextHordeTarget,
   pickHordeCenters,
   pickRespawnPoint,
@@ -118,6 +120,29 @@ import {
   type NoiseKind,
   type ZombieType,
 } from '../zombies';
+// GĐ9: vehicles — cars, driving, fuel, hotwiring, mechanics, trunks
+import {
+  CAR_TYPES,
+  VEHICLES,
+  bodyRepairAmount,
+  carCorners,
+  carWrecked,
+  distToCarRect,
+  driveStep,
+  engineRepairAmount,
+  fuelForDistance,
+  hotwireChance,
+  mechanicsTimeMult,
+  pointInCar,
+  runOverBodyDamage,
+  runOverDamage,
+  spawnCars,
+  trunkCapacity,
+  trunkWeight,
+  type CarState,
+  type CarType,
+  type DriveInput,
+} from '../vehicles';
 // GĐ8: weather / seasons / body temperature / power / water / generator / radio / TV
 import {
   COLLECTOR,
@@ -287,6 +312,9 @@ interface Zombie {
   pants: number;
   seed: number;
   deathT: number; // s since death (corpse fade)
+  // GĐ9: run-over cooldown — a zombie hit by a car cannot be hit again
+  // for 1s (the car has already passed it)
+  carHitCd: number;
   // GĐ3: senses
   faceX: number; // facing unit vector (sight cone)
   faceY: number;
@@ -350,7 +378,10 @@ type InteractKind =
   | 'sink'
   | 'tv'
   | 'collector'
-  | 'generator';
+  | 'generator'
+  // GĐ9: car (enter), pump (gas station)
+  | 'car'
+  | 'pump';
 
 interface Interactable {
   kind: InteractKind;
@@ -369,6 +400,9 @@ interface Interactable {
   // GĐ8: built rain collector / placed generator (index into this.built / this.generators)
   collector?: number;
   generator?: number;
+  // GĐ9: car index (into this.cars) / fuel-pump index (into this.fuelPumps)
+  car?: number;
+  pump?: number;
 }
 
 interface OpenContainer {
@@ -380,8 +414,9 @@ interface OpenContainer {
 // does NOT pause while it runs; moving or being hit cancels it.
 // GĐ5 adds cook / fish / forage / dig (plot) / worms.
 // GĐ8 adds watch (TV).
+// GĐ9 adds siphon / hotwire / repair / refuel / pumpfill (cars + fuel).
 interface TimedAction {
-  kind: 'craft' | 'dismantle' | 'barricade' | 'unbarricade' | 'build' | 'cook' | 'fish' | 'forage' | 'dig' | 'worms' | 'watch';
+  kind: 'craft' | 'dismantle' | 'barricade' | 'unbarricade' | 'build' | 'cook' | 'fish' | 'forage' | 'dig' | 'worms' | 'watch' | 'siphon' | 'hotwire' | 'repair' | 'refuel' | 'pumpfill';
   label: string;
   total: number; // s
   left: number; // s
@@ -394,6 +429,10 @@ interface TimedAction {
   by?: number;
   tvSkill?: SkillId; // GĐ8: skill a TV show trains
   tvStartMin?: number; // GĐ8: clock minute watching started (for partial XP)
+  carIdx?: number; // GĐ9: car the timed action works on
+  repairWhat?: 'engine' | 'body' | 'tire'; // GĐ9: what a repair fixes
+  pumpIdx?: number; // GĐ9: fuel pump the action uses
+  refuelUnits?: number; // GĐ9: units to pump (refuel / pumpfill)
 }
 
 // GĐ4: something the player built (wall / floor / crate), 1m x 1m tile.
@@ -546,6 +585,20 @@ export class MapScene extends Phaser.Scene {
   private weatherGfx!: Phaser.GameObjects.Graphics; // rain / snow / fog overlay
   private rainDrops: { x: number; y: number; len: number; speed: number }[] = [];
   private snowFlakes: { x: number; y: number; r: number; speed: number; sway: number }[] = [];
+
+  // --- GĐ9: vehicles --------------------------------------------------------
+  private cars: CarState[] = [];
+  /** the car the player is currently driving (null = on foot) */
+  private driving: CarState | null = null;
+  /** index of the car whose trunk is open in the inventory panel */
+  private openCar: number | null = null;
+  /** s until the next engine-noise re-emit while driving */
+  private carNoiseT = 0;
+  /** gas stations: real OSM `amenity=fuel` POIs, nudged to the nearest
+   * road when the POI point itself is inside a building */
+  private fuelPumps: { x: number; y: number; poiIdx: number; supply: number }[] = [];
+  /** pump the driven car is stopped next to (for the F refuel prompt) */
+  private nearPumpIdx: number | null = null;
   // drag-to-pan: camera target in iso screen coords; freeCam = camera panned
   // away from the player (stays until the player moves with WASD/arrows)
   private camTarget = { x: 0, y: 0 };
@@ -698,6 +751,29 @@ export class MapScene extends Phaser.Scene {
     this.lastForecastDay = 0;
     this.rainDrops = [];
     this.snowFlakes = [];
+    // GĐ9: fresh vehicle state — cars are re-rolled per run (seeded),
+    // gas stations start with a full 500-unit supply each
+    this.cars = [];
+    this.driving = null;
+    this.openCar = null;
+    this.carNoiseT = 0;
+    this.nearPumpIdx = null;
+    this.fuelPumps = [];
+    for (let i = 0; i < this.map.pois.length; i++) {
+      const p = this.map.pois[i];
+      if (p.kind !== 'fuel') continue;
+      // the POI point itself can sit inside a building footprint (one
+      // of the four stations does) — nudge it to the nearest road so
+      // the player can actually reach the pump
+      let px = p.x;
+      let py = p.y;
+      if (this.insideBuilding(px, py) >= 0 || insideAnyWater(this.map, px, py)) {
+        const rp = nearestRoadPoint(this.map, px, py);
+        px = rp.x;
+        py = rp.y;
+      }
+      this.fuelPumps.push({ x: px, y: py, poiIdx: i, supply: VEHICLES.stationSupply });
+    }
     // area density + horde-centre candidates are pure functions of the
     // map: compute once per run (cheap, ~5k ops) for spawn weighting,
     // horde placement and migration targets
@@ -705,6 +781,9 @@ export class MapScene extends Phaser.Scene {
     this.hordeCandidates = hordeCenterCandidates(this.map);
     this.spawnZombies();
     this.spawnPickups();
+    // GĐ9: parked cars along the roadsides (seeded per run, so the
+    // layout is stable inside one run and different across runs)
+    this.cars = spawnCars(this.map, mulberry32(this.runSeed ^ 0xca29), this.player.x, this.player.y);
 
     this.gfx = this.add.graphics();
     const cam = this.cameras.main;
@@ -1018,6 +1097,7 @@ export class MapScene extends Phaser.Scene {
       pants: pants[Math.floor(rng() * pants.length)],
       seed: rng() * 1000,
       deathT: 0,
+      carHitCd: 0,
       faceX: Math.cos(a),
       faceY: Math.sin(a),
       losT: 0,
@@ -1162,6 +1242,22 @@ export class MapScene extends Phaser.Scene {
           this.updateZombies(dt);
           this.updateSleepWake();
         }
+      } else if (this.driving) {
+        // GĐ9: driving — the car is the movement, E exits, L toggles
+        // the headlights. The clock / weather / stats / wounds / zombies
+        // keep ticking (Zomboid: the world does not wait for you).
+        // No looting, attacking or timed work from the driver's seat.
+        this.driveCar(dt);
+        this.handleCarKeys();
+        this.tickClock(dt);
+        this.tickWeather(dt);
+        this.tickStats(dt);
+        this.tickPlots(dt);
+        this.tickMedical(dt);
+        this.tickTimed(dt);
+        this.updateZombies(dt);
+        if (this.attackCd > 0) this.attackCd -= dt;
+        if (this.swingT > 0) this.swingT -= dt;
       } else {
         this.movePlayer(dt);
         this.handleUseKeys();
@@ -1191,6 +1287,13 @@ export class MapScene extends Phaser.Scene {
         } else if (this.openCrate !== null) {
           const c = this.built[this.openCrate];
           if (!c || Math.hypot(c.x - this.player.x, c.y - this.player.y) > 3.5) {
+            this.closeInventory();
+          }
+        } else if (this.openCar !== null) {
+          // GĐ9: walking away from the car closes its trunk panel
+          // (distance to the car's body, not its centre)
+          const c = this.cars[this.openCar];
+          if (!c || distToCarRect(this.player.x, this.player.y, c) > 3.5) {
             this.closeInventory();
           }
         }
@@ -1238,6 +1341,10 @@ export class MapScene extends Phaser.Scene {
       isNight(hour, sunrise, sunset)
     ) {
       dark += 0.2;
+    }
+    // GĐ9: headlights cut the night darkness while driving
+    if (this.driving && this.driving.lights && isNight(hour, sunrise, sunset)) {
+      dark -= 0.3;
     }
     this.nightRect.setAlpha(this.gameOver ? 0.6 : Math.min(0.75, Math.max(0, dark - light)));
     if (this.flashA > 0) {
@@ -1722,7 +1829,21 @@ export class MapScene extends Phaser.Scene {
     }
     if (Phaser.Input.Keyboard.JustDown(this.keys.B)) this.tryBarricade();
     if (Phaser.Input.Keyboard.JustDown(this.keys.N)) this.tryUnbarricade();
-    if (Phaser.Input.Keyboard.JustDown(this.keys.F)) this.tryDismantle();
+    // GĐ9: F dismantles furniture indoors — outdoors it siphons fuel
+    // from the nearest car (only when no panel is open; indoors with
+    // nothing to dismantle it keeps the old dismantle notice)
+    if (Phaser.Input.Keyboard.JustDown(this.keys.F)) {
+      if (this.nearestDismantle) this.tryDismantle();
+      else if (!this.anyPanelOpen() && this.currentBuilding < 0) this.trySiphon();
+      else if (!this.anyPanelOpen()) this.tryDismantle();
+    }
+    // GĐ9: car actions on foot (only when no panel is open):
+    // T = open the trunk, R = repair, L = hotwire a locked car
+    if (!this.anyPanelOpen() && !this.placing) {
+      if (Phaser.Input.Keyboard.JustDown(this.keys.T)) this.tryOpenTrunk();
+      if (Phaser.Input.Keyboard.JustDown(this.keys.R)) this.tryRepair();
+      if (Phaser.Input.Keyboard.JustDown(this.keys.L)) this.tryHotwire();
+    }
     // GĐ5: G = dig a farm plot (needs a hoe, on grass); V = dig for worms
     // (needs a trowel, on grass)
     if (Phaser.Input.Keyboard.JustDown(this.keys.G)) this.tryDigPlot();
@@ -2030,6 +2151,560 @@ export class MapScene extends Phaser.Scene {
     } else if (this.sneaking) {
       this.gainSkillXp('sneaking', dt * SKILL_XP.sneakingPerSec);
     }
+  }
+
+  // --- GĐ9: vehicles ---------------------------------------------------------
+  /** The car the player is standing next to (within 3.2m of its BODY —
+   * a truck is 6.5m long, so its centre can be 3.25m away while the
+   * player stands at its bumper). Returns null indoors — you cannot
+   * reach a car through a house wall. */
+  private nearestCarIdx(): number | null {
+    if (this.currentBuilding >= 0) return null;
+    let best = -1;
+    let bestD = Infinity;
+    for (let i = 0; i < this.cars.length; i++) {
+      const c = this.cars[i];
+      const d = distToCarRect(this.player.x, this.player.y, c);
+      if (d < 3.2 && d < bestD) {
+        best = i;
+        bestD = d;
+      }
+    }
+    return best >= 0 ? best : null;
+  }
+
+  /** Fuel pump within 6m of a point (gas station), or null. */
+  private pumpNear(x: number, y: number, maxDist: number): number | null {
+    for (let i = 0; i < this.fuelPumps.length; i++) {
+      const p = this.fuelPumps[i];
+      if (Math.hypot(p.x - x, p.y - y) < maxDist) return i;
+    }
+    return null;
+  }
+
+  /** Try to start the engine (first throttle press). False = it did not
+   * start this frame (no fuel, dead engine, or a failed crank). */
+  private tryStartEngine(car: CarState): boolean {
+    if (car.started) return true;
+    if (car.fuel <= 0) {
+      this.showNotice('Xe hết xăng — không nổ máy được');
+      return false;
+    }
+    if (car.engine <= 0) {
+      this.showNotice('Động cơ đã chết — xe này không chạy được nữa');
+      return false;
+    }
+    // a worn engine sometimes fails to crank (30% below 20 condition)
+    if (car.engine < VEHICLES.startFailBelow && Math.random() < VEHICLES.startFailChance) {
+      this.emitNoise('car', car.x, car.y);
+      this.showNotice('Động cơ không nổ — thử lại (động cơ yếu)');
+      return false;
+    }
+    car.started = true;
+    this.carNoiseT = 0; // the engine hum is heard immediately
+    this.showNotice('Động cơ đã nổ — lái đi!');
+    return true;
+  }
+
+  /** Sample points of a car's footprint: 4 corners + 4 edge midpoints +
+   * the centre (a long car can straddle a thin wall with clear corners). */
+  private carRectPoints(car: { x: number; y: number; angle: number; type: CarType }): [number, number][] {
+    const corners = carCorners(car);
+    const mid = (a: [number, number], b: [number, number]): [number, number] => [
+      (a[0] + b[0]) / 2,
+      (a[1] + b[1]) / 2,
+    ];
+    return [
+      ...corners,
+      mid(corners[0], corners[1]),
+      mid(corners[1], corners[2]),
+      mid(corners[2], corners[3]),
+      mid(corners[3], corners[0]),
+      [car.x, car.y],
+    ];
+  }
+
+  /**
+   * Try to move the car to the driven step. Returns what (if anything)
+   * stopped it. On 'ok' the car state is updated; on a hit the car
+   * stays where it was (the caller applies the damage).
+   */
+  private tryMoveCar(
+    car: CarState,
+    step: { x: number; y: number; angle: number; speed: number },
+  ): { hit: 'ok' | 'wall' | 'car'; other?: CarState } {
+    const probe: CarState = { ...car, x: step.x, y: step.y, angle: step.angle };
+    // other cars: any corner of the probe inside another car's footprint
+    for (const other of this.cars) {
+      if (other === car) continue;
+      if (Math.abs(other.x - step.x) > 8 || Math.abs(other.y - step.y) > 8) continue;
+      for (const [px, py] of carCorners(probe)) {
+        if (pointInCar(px, py, other, 0)) return { hit: 'car', other };
+      }
+    }
+    // walls / water / built things (the driven car itself is ignored)
+    for (const [px, py] of this.carRectPoints(probe)) {
+      if (this.isBlocked(px, py, car)) return { hit: 'wall' };
+    }
+    car.x = step.x;
+    car.y = step.y;
+    car.angle = step.angle;
+    car.speed = step.speed;
+    return { hit: 'ok' };
+  }
+
+  /** One driving frame: input -> kinematics -> collision -> fuel -> noise. */
+  private driveCar(dt: number): void {
+    const car = this.driving;
+    if (!car) return;
+    if (carWrecked(car)) {
+      this.wreckCar(car);
+      return;
+    }
+    const k = this.keys;
+    const input: DriveInput = {
+      throttle: k.W.isDown || k.UP.isDown,
+      brake: k.S.isDown || k.DOWN.isDown,
+      steer: (k.A.isDown || k.LEFT.isDown ? -1 : 0) + (k.D.isDown || k.RIGHT.isDown ? 1 : 0),
+    };
+    // first throttle press tries to start the engine
+    if (input.throttle && !car.started && !this.tryStartEngine(car)) {
+      this.syncPlayerToCar(car);
+      return;
+    }
+    const step = driveStep(car, input, dt);
+    // rolling away cancels a timed action (refuelling while moving)
+    if (this.timed && Math.abs(step.speed) > 0.5) {
+      this.cancelTimed('Xe đã di chuyển — công việc bị ngắt');
+    }
+    const oldX = car.x;
+    const oldY = car.y;
+    const res = this.tryMoveCar(car, step);
+    if (res.hit === 'wall' || res.hit === 'car') {
+      const s = Math.abs(step.speed);
+      car.speed = 0;
+      if (s > 1) {
+        if (res.hit === 'wall') {
+          car.body -= VEHICLES.wallCrashPerSpeed * s;
+          this.emitNoise('crash', car.x, car.y);
+          this.showNotice(`Đâm vào tường! Thân xe còn ${Math.max(0, Math.round(car.body))}%`);
+        } else {
+          const dmg = VEHICLES.carCrashBase + VEHICLES.carCrashPerSpeed * s;
+          car.body -= dmg;
+          if (res.other) res.other.body = Math.max(0, res.other.body - dmg / 2);
+          this.emitNoise('crash', car.x, car.y);
+          this.showNotice(`Đâm vào xe khác! Thân xe còn ${Math.max(0, Math.round(car.body))}%`);
+        }
+        if (s > VEHICLES.joltSpeed) this.damagePlayer(VEHICLES.joltDamage, true);
+        if (car.body <= 0) {
+          this.wreckCar(car); // throws the player out; no sync after it
+          return;
+        }
+        if (car.body < VEHICLES.lowBodyWarnAt && !car.lowWarned) {
+          car.lowWarned = true;
+          this.showNotice('Xe đang hỏng nặng — sửa ngay không sẽ thành đống sắt!');
+        }
+      }
+    } else {
+      // actually driven: burn fuel for the distance
+      if (step.moved > 0) car.fuel = Math.max(0, car.fuel - fuelForDistance(step.moved));
+    }
+    // idling burns a little fuel too; an empty tank stalls the engine
+    if (car.started) {
+      car.fuel = Math.max(0, car.fuel - VEHICLES.fuelIdlePerSec * dt);
+      if (car.fuel <= 0) {
+        car.started = false;
+        car.speed = 0;
+        this.showNotice('Xe hết xăng — động cơ tắt!');
+      }
+    }
+    // engine hum attracts zombies (re-emitted while driving)
+    this.carNoiseT -= dt;
+    if (car.started && Math.abs(car.speed) > 1 && this.carNoiseT <= 0) {
+      this.emitNoise('car', car.x, car.y);
+      this.carNoiseT = 5;
+    }
+    // run over zombies in the car's path (new rect + the midpoint rect,
+    // so a fast car cannot tunnel through a zombie between frames)
+    if (Math.abs(car.speed) > 2) this.checkRunOver(car, oldX, oldY);
+    // a run-over may have wrecked the car (the player was thrown out)
+    if (!this.driving) return;
+    // the pump next to the stopped car (for the F refuel prompt)
+    this.nearPumpIdx =
+      Math.abs(car.speed) < 0.5 ? this.pumpNear(car.x, car.y, 6) : null;
+    this.syncPlayerToCar(car);
+  }
+
+  /** The player rides where the car is (camera, senses and HUD follow). */
+  private syncPlayerToCar(car: CarState): void {
+    this.player.x = car.x;
+    this.player.y = car.y;
+    this.player.moving = Math.abs(car.speed) > 0.5;
+    this.player.running = false;
+    this.faceDir.x = Math.cos(car.angle);
+    this.faceDir.y = Math.sin(car.angle);
+    if (Math.cos(car.angle) !== 0) this.player.facing = Math.cos(car.angle) > 0 ? 1 : -1;
+  }
+
+  /** Zombies caught under the car (new rect + midpoint rect). */
+  private checkRunOver(car: CarState, oldX: number, oldY: number): void {
+    const midProbe: CarState = { ...car, x: (car.x + oldX) / 2, y: (car.y + oldY) / 2 };
+    for (const z of this.zombies) {
+      if (z.state === 'dying' || z.carHitCd > 0) continue;
+      if (!pointInCar(z.x, z.y, car, 0.4) && !pointInCar(z.x, z.y, midProbe, 0.4)) continue;
+      this.runOverZombie(z, car);
+    }
+  }
+
+  /** One zombie run over: damage scales with speed, the car takes body
+   * damage too, it is loud, and a hard hit can flatten a tire. */
+  private runOverZombie(z: Zombie, car: CarState): void {
+    const speed = Math.abs(car.speed);
+    z.hp -= runOverDamage(speed);
+    z.carHitCd = 1;
+    car.body -= runOverBodyDamage(speed);
+    this.emitNoise('crash', z.x, z.y);
+    // knock the zombie out of the car's path (sideways)
+    const px = -Math.sin(car.angle);
+    const py = Math.cos(car.angle);
+    const side = (z.x - car.x) * px + (z.y - car.y) * py >= 0 ? 1 : -1;
+    const nx = z.x + px * side * 2;
+    const ny = z.y + py * side * 2;
+    if (!this.isBlocked(nx, ny, car)) {
+      z.x = nx;
+      z.y = ny;
+    }
+    if (z.hp <= 0 && z.state !== 'dying') {
+      z.state = 'dying';
+      z.deathT = 0;
+      this.kills++;
+    }
+    if (speed > VEHICLES.joltSpeed) this.damagePlayer(VEHICLES.joltDamage, true);
+    if (
+      speed > VEHICLES.tireFlatSpeed &&
+      car.flatTires < 4 &&
+      Math.random() < VEHICLES.tireFlatChance
+    ) {
+      car.flatTires++;
+      this.showNotice('Lốp xe bị xì! (cần lốp dự phòng để thay)');
+    }
+    if (car.body <= 0) {
+      this.wreckCar(car);
+    } else if (car.body < VEHICLES.lowBodyWarnAt && !car.lowWarned) {
+      car.lowWarned = true;
+      this.showNotice('Xe đang hỏng nặng — sửa ngay không sẽ thành đống sắt!');
+    }
+  }
+
+  /** A zombie bites the CAR (not the player) while the player drives. */
+  private zombieAttackCar(_z: Zombie, dmg: number): void {
+    const car = this.driving;
+    if (!car) return;
+    car.body -= dmg;
+    if (car.body <= 0) {
+      this.wreckCar(car);
+    } else if (car.body < VEHICLES.lowBodyWarnAt && !car.lowWarned) {
+      car.lowWarned = true;
+      this.showNotice('Zombie đang phá xe! Thân xe còn dưới 30% — sửa hoặc bỏ xe!');
+    }
+  }
+
+  /** Body 0: the car is a wreck — the player is thrown out. */
+  private wreckCar(car: CarState): void {
+    car.body = 0;
+    car.started = false;
+    car.speed = 0;
+    this.showNotice('Xe đã hỏng hoàn toàn — bạn bị hất ra ngoài!');
+    if (this.driving === car) this.exitCar(true);
+  }
+
+  /** Keys while driving: E exit, L headlights, F refuel at a pump,
+   * I/Tab inventory, Esc close. No attacking or looting from the seat. */
+  private handleCarKeys(): void {
+    if (Phaser.Input.Keyboard.JustDown(this.keys.E)) this.exitCar(false);
+    if (Phaser.Input.Keyboard.JustDown(this.keys.L) && this.driving) {
+      this.driving.lights = !this.driving.lights;
+      this.showNotice(this.driving.lights ? 'Đã bật đèn pha' : 'Đã tắt đèn pha');
+    }
+    if (Phaser.Input.Keyboard.JustDown(this.keys.F)) this.tryRefuel();
+    if (
+      Phaser.Input.Keyboard.JustDown(this.keys.I) ||
+      Phaser.Input.Keyboard.JustDown(this.keys.TAB)
+    ) {
+      if (this.invOpen) this.closeInventory();
+      else this.openInventory();
+    }
+    if (Phaser.Input.Keyboard.JustDown(this.keys.ESC) && this.invOpen) this.closeInventory();
+  }
+
+  /** E on foot next to a car: get in (key / glovebox / hotwired only). */
+  private enterCar(idx: number): void {
+    const car = this.cars[idx];
+    if (!car) return;
+    if (carWrecked(car)) {
+      this.showNotice('Xe đã hỏng hoàn toàn — không lái được nữa');
+      return;
+    }
+    if (car.locked && !car.hasKey) {
+      this.showNotice('Xe đã khóa — cần chìa khóa hoặc câu dây [L] (cần Cơ khí 1)');
+      return;
+    }
+    if (this.timed) this.cancelTimed('Đã lên xe — công việc bị ngắt');
+    this.closeAllOverlays();
+    // the on-foot prompts go stale while driving (updateInteract does
+    // not run in the car) — clear them so the HUD shows driving keys
+    this.nearestInteract = null;
+    this.nearestDismantle = null;
+    this.nearestBarricade = null;
+    // a glovebox key is found the first time you get in
+    if (car.keyKind === 'glovebox' && !car.hasKey) {
+      car.hasKey = true;
+      this.showNotice('Tìm thấy chìa khóa trong hộc đựng găng!');
+    }
+    this.driving = car;
+    this.syncPlayerToCar(car);
+    this.showNotice(
+      `Đã lên xe (${CAR_TYPES[car.type].name}) — W ga, S phanh/lùi, A/D lái, E xuống xe, L đèn`,
+    );
+  }
+
+  /** E while driving: get out (only when stopped). `forced` = wreck. */
+  private exitCar(forced: boolean): void {
+    const car = this.driving;
+    if (!car) return;
+    if (!forced && Math.abs(car.speed) >= 0.5) {
+      this.showNotice('Xe đang chạy — dừng hẳn rồi hãy xuống');
+      return;
+    }
+    if (this.timed) this.cancelTimed('Đã xuống xe — công việc bị ngắt');
+    // step out on the driver's side; try the other side, then the rear
+    // / front, then the diagonals (the spots clear the longest car,
+    // 6.5m, and the widest, 2.3m)
+    const fx = Math.cos(car.angle);
+    const fy = Math.sin(car.angle);
+    const px = -fy;
+    const py = fx;
+    const spots: [number, number][] = [
+      [car.x + px * 2.5, car.y + py * 2.5],
+      [car.x - px * 2.5, car.y - py * 2.5],
+      [car.x - fx * 4, car.y - fy * 4],
+      [car.x + fx * 4, car.y + fy * 4],
+      [car.x + px * 2.5 + fx * 2, car.y + py * 2.5 + fy * 2],
+      [car.x - px * 2.5 - fx * 2, car.y - py * 2.5 - fy * 2],
+      [car.x + px * 2.5 - fx * 2, car.y + py * 2.5 - fy * 2],
+      [car.x - px * 2.5 + fx * 2, car.y - py * 2.5 + fy * 2],
+    ];
+    let placed = false;
+    for (const [sx, sy] of spots) {
+      if (!this.isBlocked(sx, sy, car)) {
+        this.player.x = sx;
+        this.player.y = sy;
+        placed = true;
+        break;
+      }
+    }
+    if (!placed && !forced) {
+      this.showNotice('Không có chỗ xuống xe — xe kẹt sát tường');
+      return;
+    }
+    if (!placed) {
+      // wrecked and boxed in: drop the player on the nearest road point
+      // (the car itself is a solid obstacle — standing inside its
+      // footprint would trap the player)
+      const rp = nearestRoadPoint(this.map, car.x, car.y);
+      this.player.x = rp.x;
+      this.player.y = rp.y;
+    }
+    // the engine turns off when you get out (Zomboid keeps it running,
+    // but an idling car would burn fuel and attract zombies forever)
+    car.started = false;
+    car.speed = 0;
+    this.driving = null;
+    this.nearPumpIdx = null;
+    this.player.moving = false;
+    this.faceDir.x = fx;
+    this.faceDir.y = fy;
+    if (!forced) this.showNotice('Đã xuống xe');
+  }
+
+  /** T near a car: open its trunk in the inventory panel. */
+  private tryOpenTrunk(): void {
+    const idx = this.nearestCarIdx();
+    if (idx === null) {
+      this.showNotice('Đứng gần xe để mở cốp (trong 3m)');
+      return;
+    }
+    this.openCar = idx;
+    this.openContainer = null;
+    this.openCrate = null;
+    this.invOpen = true;
+    this.selPanel = 'cont';
+    this.selIndex = 0;
+    this.scrollOffset = 0;
+    this.buildPanel();
+  }
+
+  /** L near a locked car: hotwire it (Mechanics 1+, 15s, chance by level). */
+  private tryHotwire(): void {
+    const idx = this.nearestCarIdx();
+    if (idx === null) {
+      this.showNotice('Đứng gần xe để câu dây (trong 3m)');
+      return;
+    }
+    const car = this.cars[idx];
+    if (carWrecked(car)) {
+      this.showNotice('Xe đã hỏng hoàn toàn — câu dây cũng vô ích');
+      return;
+    }
+    if (!car.locked || car.hasKey) {
+      this.showNotice('Xe này không khóa — lên xe bằng E là đi được');
+      return;
+    }
+    const lv = skillLevel(this.character.skills, 'mechanics');
+    if (lv < 1) {
+      this.showNotice('Cần Cơ khí cấp 1 mới câu dây được (sửa xe để lên cấp)');
+      return;
+    }
+    const secs = VEHICLES.hotwireTimeSec * mechanicsTimeMult(lv);
+    const chance = Math.round(hotwireChance(lv) * 100);
+    this.startTimed({
+      kind: 'hotwire',
+      label: `Đang câu dây (${chance}% thành công)`,
+      total: secs,
+      left: secs,
+      carIdx: idx,
+    });
+  }
+
+  /** F near a car: siphon fuel into gasoline cans (20s, up to 10 units). */
+  private trySiphon(): void {
+    const idx = this.nearestCarIdx();
+    if (idx === null) {
+      this.showNotice('Đứng gần xe để hút xăng (trong 3m)');
+      return;
+    }
+    const car = this.cars[idx];
+    if (car.fuel <= 0) {
+      this.showNotice('Xe này không còn xăng để hút');
+      return;
+    }
+    const secs = VEHICLES.siphonTimeSec * mechanicsTimeMult(skillLevel(this.character.skills, 'mechanics'));
+    this.startTimed({
+      kind: 'siphon',
+      label: 'Đang hút xăng',
+      total: secs,
+      left: secs,
+      carIdx: idx,
+    });
+  }
+
+  /** R near a car: repair the most damaged system you have parts for
+   * (engine first, then a flat tire, then the body). */
+  private tryRepair(): void {
+    const idx = this.nearestCarIdx();
+    if (idx === null) {
+      this.showNotice('Đứng gần xe để sửa (trong 3m)');
+      return;
+    }
+    const car = this.cars[idx];
+    if (carWrecked(car)) {
+      this.showNotice('Xe đã hỏng hoàn toàn — không sửa được nữa');
+      return;
+    }
+    const lv = skillLevel(this.character.skills, 'mechanics');
+    const m = mechanicsTimeMult(lv);
+    if (car.engine < 100 && countOfDef(this.inventory, 'car_parts') >= 1) {
+      const secs = VEHICLES.repairEngineTimeSec * m;
+      this.startTimed({
+        kind: 'repair',
+        label: `Đang sửa động cơ (+${engineRepairAmount(lv)}%)`,
+        total: secs,
+        left: secs,
+        carIdx: idx,
+        repairWhat: 'engine',
+      });
+      return;
+    }
+    if (car.flatTires > 0 && countOfDef(this.inventory, 'spare_tire') >= 1) {
+      const secs = VEHICLES.repairTireTimeSec * m;
+      this.startTimed({
+        kind: 'repair',
+        label: 'Đang thay lốp',
+        total: secs,
+        left: secs,
+        carIdx: idx,
+        repairWhat: 'tire',
+      });
+      return;
+    }
+    if (car.body < 100 && countOfDef(this.inventory, 'scrap_metal') >= VEHICLES.scrapPerBodyRepair) {
+      const secs = VEHICLES.repairBodyTimeSec * m;
+      this.startTimed({
+        kind: 'repair',
+        label: `Đang sửa thân xe (+${bodyRepairAmount(lv)}%)`,
+        total: secs,
+        left: secs,
+        carIdx: idx,
+        repairWhat: 'body',
+      });
+      return;
+    }
+    // nothing to fix (or nothing to fix it with) — say which
+    if (car.engine < 100) this.showNotice('Sửa động cơ cần 1 Phụ tùng xe trong túi');
+    else if (car.flatTires > 0) this.showNotice('Thay lốp cần 1 Lốp dự phòng trong túi');
+    else if (car.body < 100) this.showNotice(`Sửa thân xe cần ${VEHICLES.scrapPerBodyRepair} Kim loại phế liệu trong túi`);
+    else this.showNotice('Xe này còn tốt — không có gì để sửa');
+  }
+
+  /** F while driving, stopped next to a pump: refuel the car. */
+  private tryRefuel(): void {
+    const car = this.driving;
+    if (!car) return;
+    if (this.nearPumpIdx === null) {
+      this.showNotice('Dừng xe cạnh trạm xăng (trong 6m) mới đổ được');
+      return;
+    }
+    const pump = this.fuelPumps[this.nearPumpIdx];
+    if (!pump || pump.supply <= 0) {
+      this.showNotice('Trạm xăng này đã cạn');
+      return;
+    }
+    const cap = CAR_TYPES[car.type].fuelCap;
+    const need = Math.floor(cap - car.fuel);
+    if (need <= 0) {
+      this.showNotice('Bình xăng đã đầy');
+      return;
+    }
+    const units = Math.min(need, Math.floor(pump.supply));
+    const secs = Math.max(2, Math.ceil(units / 10) * VEHICLES.refuelSecPer10);
+    this.startTimed({
+      kind: 'refuel',
+      label: `Đang đổ xăng (${units}L)`,
+      total: secs,
+      left: secs,
+      carIdx: this.cars.indexOf(car),
+      pumpIdx: this.nearPumpIdx,
+      refuelUnits: units,
+    });
+  }
+
+  /** E on foot at a pump: fill gasoline cans from the station supply. */
+  private fillAtPump(pumpIdx: number): void {
+    const pump = this.fuelPumps[pumpIdx];
+    if (!pump) return;
+    if (pump.supply <= 0) {
+      this.showNotice('Trạm xăng này đã cạn');
+      return;
+    }
+    const secs = VEHICLES.pumpFillTimeSec;
+    this.startTimed({
+      kind: 'pumpfill',
+      label: 'Đang lấy xăng (can)',
+      total: secs,
+      left: secs,
+      pumpIdx,
+      refuelUnits: Math.min(VEHICLES.pumpFillUnits, Math.floor(pump.supply)),
+    });
   }
 
   // --- GĐ1+GĐ2: combat -------------------------------------------------------
@@ -2542,6 +3217,7 @@ export class MapScene extends Phaser.Scene {
       }
       if (z.attackCd > 0) z.attackCd -= dt;
       if (z.losT > 0) z.losT -= dt;
+      if (z.carHitCd > 0) z.carHitCd -= dt; // GĐ9: run-over cooldown
       const stats = ZOMBIE_TYPES[z.type];
       const dx = px - z.x;
       const dy = py - z.y;
@@ -2625,9 +3301,21 @@ export class MapScene extends Phaser.Scene {
         }
         // attack when close enough (per-type damage / cooldown / range)
         // GĐ6: a hit also rolls a wound (scratch / laceration / bite)
-        if (!attackingDoor && d < stats.attackRange && z.attackCd <= 0) {
-          z.attackCd = stats.attackCooldown;
-          this.zombieHit(z, stats.attackDamage);
+        // GĐ9: while the player drives, the zombie bites the CAR — the
+        // range is measured to the car's footprint, not its centre (a
+        // zombie at the front bumper is 2.4m from the centre but can
+        // still reach the car)
+        if (!attackingDoor && z.attackCd <= 0) {
+          if (this.driving) {
+            const dc = distToCarRect(z.x, z.y, this.driving);
+            if (dc < stats.attackRange) {
+              z.attackCd = stats.attackCooldown;
+              this.zombieAttackCar(z, stats.attackDamage);
+            }
+          } else if (d < stats.attackRange) {
+            z.attackCd = stats.attackCooldown;
+            this.zombieHit(z, stats.attackDamage);
+          }
         }
         speed = attackingDoor ? 0 : z.chase * (night ? SURVIVAL.zombieNightSpeedMult : 1);
         mx = dx / (d || 1);
@@ -2710,7 +3398,9 @@ export class MapScene extends Phaser.Scene {
             z.stuckT = 0;
           }
           // never give up while in biting range (it is attacking, not stuck)
-          if (z.stuck > 1.5 && z.state === 'chase' && d >= stats.attackRange) {
+          // GĐ9: while driving, the biting range is to the car's body
+          const biteDist = this.driving ? distToCarRect(z.x, z.y, this.driving) : d;
+          if (z.stuck > 1.5 && z.state === 'chase' && biteDist >= stats.attackRange) {
             this.startInvestigate(z, z.lastSeenX, z.lastSeenY);
           } else if (z.stuck > 6 && z.state === 'investigate') {
             z.state = 'wander';
@@ -2926,6 +3616,45 @@ export class MapScene extends Phaser.Scene {
           : 'Máy phát điện: hết xăng — E: đổ xăng (cần xăng trong túi)';
       consider({ kind: 'generator', label, dist: d, generator: gi });
     });
+    // GĐ9: cars (E to get in) + fuel pumps (E to fill cans from the station)
+    // — outdoors only; a car parked against a house wall cannot be
+    // reached from inside the house
+    if (this.currentBuilding < 0) {
+      let carBest = -1;
+      let carBestD = Infinity;
+      for (let i = 0; i < this.cars.length; i++) {
+        const c = this.cars[i];
+        const d = distToCarRect(this.player.x, this.player.y, c);
+        if (d < 3.2 && d < carBestD) {
+          carBest = i;
+          carBestD = d;
+        }
+      }
+      if (carBest >= 0) {
+        const c = this.cars[carBest];
+        const locked = c.locked && !c.hasKey;
+        const label = carWrecked(c)
+          ? `Xe hỏng (${CAR_TYPES[c.type].name})`
+          : locked
+            ? `Xe khóa (${CAR_TYPES[c.type].name}) — [E] lên xe · [L] câu dây · [T] cốp · [R] sửa · [F] hút xăng`
+            : `Xe ${CAR_TYPES[c.type].name} — [E] lên xe · [T] cốp · [R] sửa · [F] hút xăng`;
+        consider({ kind: 'car', label, dist: carBestD, car: carBest });
+      }
+      const pIdx = this.pumpNear(px, py, 3);
+      if (pIdx !== null) {
+        const p = this.fuelPumps[pIdx];
+        const d = Math.hypot(p.x - px, p.y - py);
+        consider({
+          kind: 'pump',
+          label:
+            p.supply > 0
+              ? `Trạm xăng (còn ${Math.floor(p.supply)}L) — [E] lấy xăng vào can`
+              : 'Trạm xăng đã cạn',
+          dist: d,
+          pump: pIdx,
+        });
+      }
+    }
     // GĐ5: farm plots (within 2m) open with E
     for (const [key, p] of this.plots) {
       const d = Math.hypot(p.x - px, p.y - py);
@@ -3012,6 +3741,12 @@ export class MapScene extends Phaser.Scene {
       this.useCollector(t.collector);
     } else if (t.kind === 'generator' && t.generator !== undefined) {
       this.useGenerator(t.generator);
+    } else if (t.kind === 'car' && t.car !== undefined) {
+      // GĐ9: E gets in the car (locked without a key = refused)
+      this.enterCar(t.car);
+    } else if (t.kind === 'pump' && t.pump !== undefined) {
+      // GĐ9: E fills gasoline cans from the station supply (10s, 5 units)
+      this.fillAtPump(t.pump);
     } else if (t.kind === 'crate' && t.crate !== undefined) {
       this.openCrateAt(t.crate);
     } else if (t.kind === 'ground' && t.ground) {
@@ -3185,6 +3920,7 @@ export class MapScene extends Phaser.Scene {
     this.lootFor(bIdx, furnId); // roll now (first open)
     this.openContainer = { building: bIdx, furn: furnId };
     this.openCrate = null;
+    this.openCar = null; // GĐ9: only one container at a time
     this.invOpen = true;
     this.selPanel = 'cont';
     this.selIndex = 0;
@@ -3196,6 +3932,7 @@ export class MapScene extends Phaser.Scene {
   private openCrateAt(crateIdx: number): void {
     this.openCrate = crateIdx;
     this.openContainer = null;
+    this.openCar = null; // GĐ9: only one container at a time
     this.invOpen = true;
     this.selPanel = 'cont';
     this.selIndex = 0;
@@ -3203,10 +3940,13 @@ export class MapScene extends Phaser.Scene {
     this.buildPanel();
   }
 
-  /** Items of the currently open container (furniture or built crate). */
+  /** Items of the currently open container (furniture, built crate, or
+   * GĐ9: a car's trunk — the trunk array lives on the car itself, so
+   * items persist with the car for the whole run). */
   private containerItems(): ItemInstance[] | null {
     if (this.openContainer) return this.lootFor(this.openContainer.building, this.openContainer.furn);
     if (this.openCrate !== null) return this.built[this.openCrate]?.loot ?? null;
+    if (this.openCar !== null) return this.cars[this.openCar]?.trunk ?? null;
     return null;
   }
 
@@ -3218,12 +3958,17 @@ export class MapScene extends Phaser.Scene {
       return f?.container ? CONTAINER_NAME[f.container] : 'Container';
     }
     if (this.openCrate !== null) return 'Thùng gỗ';
+    if (this.openCar !== null) {
+      const c = this.cars[this.openCar];
+      return c ? `Cốp xe (${CAR_TYPES[c.type].name})` : 'Cốp xe';
+    }
     return 'Container';
   }
 
   private openInventory(): void {
     this.openContainer = null;
     this.openCrate = null;
+    this.openCar = null; // GĐ9: the bag alone has no container
     this.placing = null; // GĐ4: opening the bag cancels placement mode
     this.invOpen = true;
     this.selPanel = 'inv';
@@ -3236,6 +3981,7 @@ export class MapScene extends Phaser.Scene {
     this.invOpen = false;
     this.openContainer = null;
     this.openCrate = null;
+    this.openCar = null; // GĐ9
     if (this.panel) {
       this.panel.destroy();
       this.panel = null;
@@ -3356,6 +4102,15 @@ export class MapScene extends Phaser.Scene {
     } else if (this.selPanel === 'inv' && contItems) {
       const inst = this.inventory.items[this.selIndex];
       if (!inst) return;
+      // GĐ9: a car's trunk has a weight limit by type — furniture
+      // containers and built crates are unbounded (as before)
+      if (this.openCar !== null) {
+        const car = this.cars[this.openCar];
+        if (car && trunkWeight(car) + itemDef(inst).weight > trunkCapacity(car.type) + 1e-9) {
+          this.showNotice('Cốp xe đã đầy — không cất thêm được');
+          return;
+        }
+      }
       if (this.equippedWeapon === inst) this.equippedWeapon = null;
       this.inventory.removeItem(inst);
       contItems.push(inst);
@@ -3762,7 +4517,7 @@ export class MapScene extends Phaser.Scene {
     c.setScrollFactor(0);
     c.setDepth(200);
     const W = 420;
-    const H = 30 + 11 * 27 + 20 + 16;
+    const H = 30 + 12 * 27 + 20 + 16; // GĐ9: 11 skills (was 10)
     const x0 = Math.max(8, (this.scale.width - W) / 2);
     const y0 = Math.max(8, (this.scale.height - H) / 2);
     c.add(this.add.rectangle(x0, y0, W, H, 0x14181d, 0.97).setOrigin(0));
@@ -3785,6 +4540,7 @@ export class MapScene extends Phaser.Scene {
       'farming',
       'fishing',
       'lightfooted',
+      'mechanics', // GĐ9
     ];
     const effects: Record<SkillId, (lv: number) => string> = {
       strength: (lv) => `+${lv}kg túi, +${lv * 5}% sát thương`,
@@ -3797,6 +4553,7 @@ export class MapScene extends Phaser.Scene {
       farming: (lv) => `cây lớn nhanh ${Math.round((1 - 1 / (1 + 0.07 * lv)) * 100)}%, thu hoạch +${Math.floor(lv / 3)}`,
       fishing: (lv) => `tỉ lệ cắn cao hơn +${lv * 3}%`,
       lightfooted: (lv) => `tiếng bước chân ${Math.round(lightfootedHearMult(lv) * 100)}%`,
+      mechanics: (lv) => `câu dây ${Math.round(hotwireChance(lv) * 100)}%, sửa nhanh ${Math.round((1 - mechanicsTimeMult(lv)) * 100)}%`,
     };
     skillIds.forEach((id, i) => {
       const st = this.character.skills[id];
@@ -3820,7 +4577,7 @@ export class MapScene extends Phaser.Scene {
       }
     });
     c.add(
-      this.add.text(x0 + 12, y0 + H - 22, 'Lên cấp bằng cách làm việc: đánh, chạy, lén lút, chế tạo, nấu, chữa thương, trồng, câu cá', {
+      this.add.text(x0 + 12, y0 + H - 22, 'Lên cấp bằng cách làm việc: đánh, chạy, lén lút, chế tạo, nấu, chữa thương, trồng, câu cá, sửa xe', {
         fontSize: '12px',
         color: '#888888',
       }),
@@ -4333,6 +5090,110 @@ export class MapScene extends Phaser.Scene {
         }
       }
       this.showNotice(`Đào được ${n} giun${dropped ? ` — ${dropped} con rơi xuống đất (túi đầy)` : ''}`);
+      if (this.invOpen) this.buildPanel();
+    } else if (a.kind === 'hotwire' && a.carIdx !== undefined) {
+      // GĐ9: hotwire — roll the chance by Mechanics level; a failure
+      // makes noise (the alarm / sparking attracts zombies)
+      const car = this.cars[a.carIdx];
+      if (!car) return;
+      const lv = skillLevel(this.character.skills, 'mechanics');
+      if (Math.random() < hotwireChance(lv)) {
+        car.hasKey = true; // now you know how to start it
+        this.gainSkillXp('mechanics', SKILL_XP.mechanicsHotwire);
+        this.showNotice('Câu dây thành công — xe đã nổ máy được (lên xe bằng E)');
+      } else {
+        this.emitNoise('car', car.x, car.y);
+        this.showNotice('Câu dây thất bại — tiếng động thu hút zombie!');
+      }
+    } else if (a.kind === 'siphon' && a.carIdx !== undefined) {
+      // GĐ9: siphon — up to 10 fuel units into gasoline cans (each can
+      // is a stack of 10 units, 1.0 kg per unit, so only take what fits)
+      const car = this.cars[a.carIdx];
+      if (!car) return;
+      const room = this.inventory.roomForDef('gasoline');
+      const units = Math.min(VEHICLES.siphonUnits, Math.floor(car.fuel), room);
+      if (units <= 0) {
+        this.showNotice(
+          car.fuel <= 0 ? 'Xe này không còn xăng để hút' : 'Túi đã đầy — không hút thêm xăng được',
+        );
+        return;
+      }
+      car.fuel -= units;
+      for (let i = 0; i < units; i++) this.inventory.add(makeItem('gasoline', this.clockMin));
+      this.gainSkillXp('mechanics', SKILL_XP.mechanicsSiphon);
+      this.showNotice(`Đã hút ${units} xăng từ xe (còn ${Math.floor(car.fuel)} trong bình)`);
+      if (this.invOpen) this.buildPanel();
+    } else if (a.kind === 'repair' && a.carIdx !== undefined && a.repairWhat) {
+      // GĐ9: repair — the part is consumed first, then the condition
+      // rises by an amount that scales with Mechanics level
+      const car = this.cars[a.carIdx];
+      if (!car) return;
+      const lv = skillLevel(this.character.skills, 'mechanics');
+      if (a.repairWhat === 'engine') {
+        if (countOfDef(this.inventory, 'car_parts') < 1) {
+          this.showNotice('Phụ tùng xe đã mất — sửa thất bại');
+          return;
+        }
+        removeDefs(this.inventory, 'car_parts', 1);
+        const gain = engineRepairAmount(lv);
+        car.engine = Math.min(100, car.engine + gain);
+        this.showNotice(`Đã sửa động cơ +${gain}% (giờ ${Math.round(car.engine)}%)`);
+      } else if (a.repairWhat === 'tire') {
+        if (countOfDef(this.inventory, 'spare_tire') < 1) {
+          this.showNotice('Lốp dự phòng đã mất — thay thất bại');
+          return;
+        }
+        removeDefs(this.inventory, 'spare_tire', 1);
+        car.flatTires = Math.max(0, car.flatTires - 1);
+        this.showNotice('Đã thay lốp mới — xe chạy lại như cũ');
+      } else {
+        if (countOfDef(this.inventory, 'scrap_metal') < VEHICLES.scrapPerBodyRepair) {
+          this.showNotice('Kim loại phế liệu đã mất — sửa thất bại');
+          return;
+        }
+        removeDefs(this.inventory, 'scrap_metal', VEHICLES.scrapPerBodyRepair);
+        const gain = bodyRepairAmount(lv);
+        car.body = Math.min(100, car.body + gain);
+        this.showNotice(`Đã sửa thân xe +${gain}% (giờ ${Math.round(car.body)}%)`);
+      }
+      this.gainSkillXp('mechanics', SKILL_XP.mechanicsRepair);
+      if (this.invOpen) this.buildPanel();
+    } else if (a.kind === 'refuel' && a.carIdx !== undefined && a.pumpIdx !== undefined) {
+      // GĐ9: refuel at a pump — the car's tank fills from the station
+      // supply (the player cannot move while fuelling, but the pump
+      // could have run dry — re-check both sides)
+      const car = this.cars[a.carIdx];
+      const pump = this.fuelPumps[a.pumpIdx];
+      if (!car || !pump) return;
+      const want = a.refuelUnits ?? 0;
+      const have = Math.floor(pump.supply);
+      const cap = CAR_TYPES[car.type].fuelCap;
+      const units = Math.min(want, have, Math.floor(cap - car.fuel));
+      if (units <= 0) {
+        this.showNotice('Không đổ được xăng — bình đầy hoặc trạm đã cạn');
+        return;
+      }
+      car.fuel += units;
+      pump.supply -= units;
+      this.showNotice(
+        `Đã đổ ${units}L xăng (bình xe ${Math.floor(car.fuel)}/${cap}L, trạm còn ${Math.floor(pump.supply)}L)`,
+      );
+    } else if (a.kind === 'pumpfill' && a.pumpIdx !== undefined) {
+      // GĐ9: fill gasoline cans from the station (up to 5 units, 1 kg each)
+      const pump = this.fuelPumps[a.pumpIdx];
+      if (!pump) return;
+      const want = a.refuelUnits ?? 0;
+      const room = this.inventory.roomForDef('gasoline');
+      const units = Math.min(want, Math.floor(pump.supply), room);
+      if (units <= 0) {
+        this.showNotice(
+          pump.supply <= 0 ? 'Trạm xăng này đã cạn' : 'Túi đã đầy — không lấy thêm xăng được',
+        );
+        return;
+      }
+      pump.supply -= units;
+      for (let i = 0; i < units; i++) this.inventory.add(makeItem('gasoline', this.clockMin));
+      this.showNotice(`Đã lấy ${units} xăng từ trạm (trạm còn ${Math.floor(pump.supply)}L)`);
       if (this.invOpen) this.buildPanel();
     }
   }
@@ -5265,7 +6126,17 @@ export class MapScene extends Phaser.Scene {
     return true;
   }
 
-  private isBlocked(x: number, y: number): boolean {
+  private isBlocked(x: number, y: number, ignoreCar?: CarState): boolean {
+    // GĐ9: cars are solid obstacles for everyone on foot (a parked
+    // car's footprint blocks pedestrians and zombies, who must walk
+    // around it); the DRIVEN car itself is ignored via `ignoreCar`
+    for (const c of this.cars) {
+      if (c === ignoreCar) continue;
+      // 6m AABB reject — the cars list is small but this runs per
+      // zombie per frame, so keep the cheap check first
+      if (Math.abs(c.x - x) > 6 || Math.abs(c.y - y) > 6) continue;
+      if (pointInCar(x, y, c, 0.15)) return true;
+    }
     // GĐ2: buildings are hollow shells — only their walls block, plus
     // interior walls/furniture of generated interiors. A door that is
     // open leaves a gap in the wall band (players AND zombies can pass).
@@ -5445,6 +6316,9 @@ export class MapScene extends Phaser.Scene {
       bl?: Built;
       /** GĐ8: a placed generator */
       gen?: Generator;
+      /** GĐ9: a parked / driven car, a gas-station pump */
+      car?: CarState;
+      pump?: { x: number; y: number; poiIdx: number; supply: number };
       alpha: number;
     }[] = [];
     const seen = new Set<number>();
@@ -5502,7 +6376,9 @@ export class MapScene extends Phaser.Scene {
       }
       items.push({ depth, b, bi: i, alpha });
     }
-    items.push({ depth: pDepth, alpha: 1 });
+    // GĐ9: the player figure is NOT drawn while driving — they are
+    // inside the car (the car itself is in the depth sort below)
+    if (!this.driving) items.push({ depth: pDepth, alpha: 1 });
     // GĐ1: zombies + pickups in view (depth-sorted with the rest)
     for (const z of this.zombies) {
       if (z.x < wMinX - 5 || z.x > wMaxX + 5 || z.y < wMinY - 5 || z.y > wMaxY + 5) continue;
@@ -5542,6 +6418,15 @@ export class MapScene extends Phaser.Scene {
       if (gen.x < wMinX || gen.x > wMaxX || gen.y < wMinY || gen.y > wMaxY) continue;
       items.push({ depth: gen.x + gen.y, gen, alpha: 1 });
     }
+    // GĐ9: cars + gas-station pumps join the depth sort
+    for (const car of this.cars) {
+      if (car.x < wMinX - 5 || car.x > wMaxX + 5 || car.y < wMinY - 5 || car.y > wMaxY + 5) continue;
+      items.push({ depth: car.x + car.y, car, alpha: 1 });
+    }
+    for (const pump of this.fuelPumps) {
+      if (pump.x < wMinX || pump.x > wMaxX || pump.y < wMinY || pump.y > wMaxY) continue;
+      items.push({ depth: pump.x + pump.y, pump, alpha: 1 });
+    }
     items.sort((a, b2) => a.depth - b2.depth);
     for (const it of items) {
       if (it.b && it.part === 'floor') this.drawInteriorFloor(g, it.b, it.bi ?? -1);
@@ -5553,7 +6438,16 @@ export class MapScene extends Phaser.Scene {
       else if (it.gi) this.drawGroundItem(g, it.gi);
       else if (it.bl) this.drawBuilt(g, it.bl);
       else if (it.gen) this.drawGenerator(g, it.gen);
+      else if (it.car) this.drawCar(g, it.car);
+      else if (it.pump) this.drawPump(g, it.pump);
       else this.drawPlayer(g);
+    }
+    // GĐ9: headlight cone at night (lights on, driving) — a warm wedge
+    // ahead of the car, drawn after everything so it reads as light
+    if (this.driving && this.driving.lights) {
+      const hour = (this.clockMin % SURVIVAL.minutesPerDay) / 60;
+      const { sunrise, sunset } = SEASON_PARAMS[this.currentSeason()];
+      if (isNight(hour, sunrise, sunset)) this.drawHeadlights(g, this.driving);
     }
     // GĐ4: placement ghost — the tile in front of the player
     if (this.placing) {
@@ -5795,6 +6689,88 @@ export class MapScene extends Phaser.Scene {
   }
 
   /** Small extruded box for a piece of furniture (top + 2 viewer-facing sides). */
+  // --- GĐ9: vehicle rendering -----------------------------------------------
+  /** A car as a rotated box: body colour top + darker sides, a dark
+   * windshield, yellow headlights when the lights are on, and a body
+   * that darkens as it takes damage (wrecked cars look scorched). */
+  private drawCar(g: Phaser.GameObjects.Graphics, car: CarState): void {
+    const t = CAR_TYPES[car.type];
+    const fx = Math.cos(car.angle);
+    const fy = Math.sin(car.angle);
+    const px = -fy;
+    const py = fx;
+    const hl = t.length / 2;
+    const hw = t.width / 2;
+    const h = 1.1; // body height (m)
+    // the four top corners, rotated with the car
+    const corner = (a: number, b: number): { x: number; y: number } =>
+      worldToScreen(car.x + fx * a + px * b, car.y + fy * a + py * b, h);
+    const top = [corner(hl, hw), corner(hl, -hw), corner(-hl, -hw), corner(-hl, hw)];
+    // +x side and +y side (the two faces the iso camera sees)
+    const side = (a1: number, b1: number, a2: number, b2: number): void => {
+      const p1 = worldToScreen(car.x + fx * a1 + px * b1, car.y + fy * a1 + py * b1, 0);
+      const p2 = worldToScreen(car.x + fx * a2 + px * b2, car.y + fy * a2 + py * b2, 0);
+      const p3 = worldToScreen(car.x + fx * a2 + px * b2, car.y + fy * a2 + py * b2, h);
+      const p4 = worldToScreen(car.x + fx * a1 + px * b1, car.y + fy * a1 + py * b1, h);
+      g.fillPoints([p1, p2, p3, p4], true);
+    };
+    // damage darkens the body (wrecked = scorched black)
+    const dmg = car.body <= 0 ? 0.25 : 1 - (1 - car.body / 100) * 0.6;
+    const shade = (c: number): number => {
+      const r = Math.round(((c >> 16) & 0xff) * dmg);
+      const gg = Math.round(((c >> 8) & 0xff) * dmg);
+      const b = Math.round((c & 0xff) * dmg);
+      return (r << 16) | (gg << 8) | b;
+    };
+    // top face in the body colour, then the two camera-facing sides
+    g.fillStyle(shade(car.color), 1);
+    g.fillPoints(top, true);
+    // the two faces the iso camera sees: the edges whose outward normal
+    // faces +x+y (the viewer side). A rotated box has 4 edge faces;
+    // picking the two camera-facing ones keeps it solid from any angle.
+    const faces: [number, number, number, number][] = [];
+    if (fx + fy >= 0) faces.push([hl, -hw, hl, hw]); // front face (+forward)
+    else faces.push([-hl, hw, -hl, -hw]); // rear face
+    if (px + py >= 0) faces.push([-hl, hw, hl, hw]); // +side face
+    else faces.push([hl, -hw, -hl, -hw]); // -side face
+    g.fillStyle(shade(car.color) & 0x7f7f7f, 1);
+    for (const [a1, b1, a2, b2] of faces) side(a1, b1, a2, b2);
+    // windshield (dark strip near the front) + roof
+    const ws = [corner(hl * 0.55, hw * 0.8), corner(hl * 0.55, -hw * 0.8), corner(hl * 0.15, -hw * 0.8), corner(hl * 0.15, hw * 0.8)];
+    g.fillStyle(0x1a2530, 0.9);
+    g.fillPoints(ws, true);
+    // headlights: two yellow dots at the front when the lights are on,
+    // dark dots otherwise
+    const hlCol = car.lights ? 0xffe9a8 : 0x333333;
+    for (const s of [-0.6, 0.6]) {
+      const p = worldToScreen(car.x + fx * (hl + 0.05) + px * (hw * s), car.y + fy * (hl + 0.05) + py * (hw * s), 0.5);
+      g.fillStyle(hlCol, 1);
+      g.fillCircle(Math.round(p.x), Math.round(p.y), 2.5);
+    }
+  }
+
+  /** A gas-station pump: a small red box with a white top. */
+  private drawPump(g: Phaser.GameObjects.Graphics, pump: { x: number; y: number; poiIdx: number; supply: number }): void {
+    this.drawBox(g, pump.x, pump.y, 0.9, 0.9, 1.6, 0xd43a2a, 0x8a2418);
+    const p = worldToScreen(pump.x, pump.y, 1.7);
+    g.fillStyle(0xffffff, 0.9);
+    g.fillCircle(Math.round(p.x), Math.round(p.y), 2);
+  }
+
+  /** Headlight cone at night: a warm wedge from the front of the car,
+   * 14m long, ±0.35 rad — drawn over the world, under the HUD. */
+  private drawHeadlights(g: Phaser.GameObjects.Graphics, car: CarState): void {
+    const fx = Math.cos(car.angle);
+    const fy = Math.sin(car.angle);
+    const spread = 0.35;
+    const len = 14;
+    const left = worldToScreen(car.x + fx * len + -fy * len * Math.tan(spread), car.y + fy * len + fx * len * Math.tan(spread), 0);
+    const right = worldToScreen(car.x + fx * len - -fy * len * Math.tan(spread), car.y + fy * len - fx * len * Math.tan(spread), 0);
+    const tip = worldToScreen(car.x + fx * 1.5, car.y + fy * 1.5, 0);
+    g.fillStyle(0xffe9a8, 0.14);
+    g.fillPoints([tip, left, right], true);
+  }
+
   private drawBox(
     g: Phaser.GameObjects.Graphics,
     cx: number,
@@ -6151,6 +7127,18 @@ export class MapScene extends Phaser.Scene {
     lines.push(
       `Dien: ${this.isPowerOnNow() ? 'CO' : 'MAT'}  |  Nuoc: ${this.isWaterOnNow() ? 'CO' : 'MAT'}${this.radioOn ? `  |  Radio: BAT — ${this.broadcast || 'dang phat'}` : ''}`,
     );
+    // GĐ9: driving status + keys (the car replaces the on-foot key hints)
+    if (this.driving) {
+      const car = this.driving;
+      const t = CAR_TYPES[car.type];
+      const kmh = Math.round(Math.abs(car.speed) * 3.6);
+      lines.push(
+        `Xe: ${t.name} — ${kmh} km/h  |  Xăng ${Math.floor(car.fuel)}/${t.fuelCap}L  |  Động cơ ${Math.round(car.engine)}%  |  Thân xe ${Math.round(car.body)}%${car.flatTires > 0 ? `  |  Lốp xì: ${car.flatTires}` : ''}  |  ${car.started ? 'Máy nổ' : 'Máy tắt'}  |  Đèn: ${car.lights ? 'BẬT' : 'tắt'}`,
+      );
+      lines.push(
+        'W: ga  |  S: phanh/lùi  |  A/D: lái  |  E: xuống xe  |  L: đèn pha  |  F: đổ xăng (gần trạm)  |  I: túi đồ',
+      );
+    }
     // GĐ2: prompt for the nearest interactable
     if (this.nearestInteract) lines.push(`> E: ${this.nearestInteract.label}`);
     // GĐ4: dismantle / barricade prompts
@@ -6217,13 +7205,18 @@ export class MapScene extends Phaser.Scene {
           : 'Sức khỏe: ổn';
     // GĐ7: occupation + best skill in the right-hand info block
     const best = bestSkill(this.character.skills);
+    // GĐ9: car supplies in the right-hand info block (folded into the
+    // existing lines so the panel does not grow)
+    const gasN = countOfDef(this.inventory, 'gasoline');
+    const carPartsN = countOfDef(this.inventory, 'car_parts');
+    const spareN = countOfDef(this.inventory, 'spare_tire');
     this.statsInfo.setPosition(this.scale.width - 10, py + 12 + stats.length * 22);
     this.statsInfo.setText(
       [
         `${this.character.occupation.name}  •  ${SKILL_NAME[best.id]} cấp ${best.level}`,
         `Đồ ăn: ${foodN}   Nước: ${waterN}`,
-        `Ván: ${plankN}   Đinh: ${nailN}`,
-        `Túi: ${w.toFixed(1)}/${cap.toFixed(1)} kg${w / cap >= 0.9 ? '  (NẶNG)' : ''}`,
+        `Ván: ${plankN}   Đinh: ${nailN}   Phụ tùng: ${carPartsN}   Lốp dự: ${spareN}`,
+        `Túi: ${w.toFixed(1)}/${cap.toFixed(1)} kg${w / cap >= 0.9 ? '  (NẶNG)' : ''}   Xăng: ${gasN} can`,
         `Zombie giết: ${this.kills}`,
         `Zombie còn: ${aliveN}/${POP.cap}`,
         `Hạt: ${seedN}   Luống: ${this.plots.size}`,
