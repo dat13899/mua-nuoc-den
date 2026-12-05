@@ -339,8 +339,14 @@ const changed = execSync('git diff --name-only master', { encoding: 'utf8' })
 // adds ONLY the substepped-movement helper (moveAxisSeparated,
 // MOVE_SUBSTEP_MAX); no wall/door/interior number changed, and the
 // movement is covered by scripts/check_eyefix3.mjs instead.
+// zombie-density: zombies.ts / survival.ts are NOT in this list any
+// more either — the density change intentionally raises the population
+// (200 start / cap 400 Normal, difficulty-scaled) and adds the
+// near-spawn ring; nothing else in those files changed, and the
+// numbers + distribution are covered by
+// scripts/check_zombie_density.mjs instead.
 const protectedFiles = [
-  'src/zombies.ts', 'src/survival.ts', 'src/food.ts',
+  'src/food.ts',
   'src/medical.ts', 'src/weather.ts', 'src/vehicles.ts',
   'src/crafting.ts', 'src/difficulty.ts',
   'public/maps/hoang-cau.json',

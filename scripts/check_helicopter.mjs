@@ -6,7 +6,6 @@
 // audio safety. Run: node scripts/check_helicopter.mjs
 import { buildSync } from 'esbuild';
 import { readFileSync, existsSync } from 'node:fs';
-import { execSync } from 'node:child_process';
 
 const out = '/tmp/helicopter-bundle.mjs';
 buildSync({
@@ -222,8 +221,8 @@ check('noise re-emit: distance OR time trigger (covers the 10x sleep fast-forwar
     !heliSrc.includes("from './zombies'") && !heliSrc.includes('makeZombie(') &&
     !heliSrc.includes('respawnBatch('), '');
 }
-check('respawn at the cap is 0 (the trickle never exceeds POP.cap = 80)',
-  respawnBatch(80, POP.cap) === 0 && respawnBatch(79, POP.cap) === 1, `${respawnBatch(80, POP.cap)}/${respawnBatch(79, POP.cap)}`);
+check('respawn at the cap is 0 (the trickle never exceeds POP.cap = 400)',
+  respawnBatch(400, POP.cap) === 0 && respawnBatch(399, POP.cap) === 1, `${respawnBatch(400, POP.cap)}/${respawnBatch(399, POP.cap)}`);
 
 // --- zombies linger after the event -----------------------------------------
 check('zombies are only ever removed as corpses (investigate / wander stay)',
@@ -329,12 +328,16 @@ check('existing noise path untouched (emitNoise still uses NOISE_RADIUS)',
     touchSrc.includes('handlePointerDown') && touchSrc.includes('this.hits') &&
     touchSrc.includes('Hit test THỦ CÔNG theo tọa độ màn hình (eye-fix2)'),
     'manual hit test missing from touch.ts');
-  const changed = execSync('git diff --name-only master', { encoding: 'utf8' })
-    .split('\n')
-    .map((s) => s.trim())
-    .filter(Boolean);
-  check('src/zombies.ts untouched on this branch (noise radius lives in the heli module)',
-    !changed.includes('src/zombies.ts'), changed.join(','));
+  // zombie-density: the blanket "zombies.ts untouched" guard became a
+  // substance check (eye-fix3 precedent) — the density branch changes
+  // ONLY the population numbers in zombies.ts, and the heli module's
+  // real concern is the noise radii, so pin those instead.
+  check('zombies.ts noise radii unchanged (the heli module owns noise radius)',
+    NOISE_RADIUS.swing === 8 && NOISE_RADIUS.door === 15 &&
+    NOISE_RADIUS.gunshot === 60 && NOISE_RADIUS.dismantle === 20 &&
+    NOISE_RADIUS.break === 25 && NOISE_RADIUS.generator === 30 &&
+    NOISE_RADIUS.car === 25 && NOISE_RADIUS.crash === 30,
+    JSON.stringify(NOISE_RADIUS));
 }
 
 console.log(fail === 0 ? '\nALL HELICOPTER CHECKS PASSED' : `\n${fail} HELICOPTER CHECK(S) FAILED`);

@@ -31,11 +31,12 @@
 //     exclusion); the real visibility proof is the viewport math in
 //     check_eyefix5 (0.75 AND 1.5x, with margins).
 // (3) Zombie count denominator /90 (and /40 at 09:00) — NOT A BUG: the
-//     HUD template is `Zombie còn: ${aliveN}/${POP.cap}` with POP.cap=80
-//     (a constant, never difficulty-scaled); the browser misread "80" as
-//     "40"/"90" (it misread /80 as /60 once before). No code change;
-//     the assertions below pin the template + cap so a real regression
-//     is caught.
+//     HUD template is `Zombie còn: ${aliveN}/${this.popCap}` with the
+//     cap difficulty-scaled (zombie-density: Easy 240 / Normal 400 /
+//     Hard 600); the browser misread the denominator as "40"/"90" (it
+//     misread /80 as /60 once before, when the cap was 80). No code
+//     change for the misread itself; the assertions below pin the
+//     template + scaled cap so a real regression is caught.
 // Run: node scripts/check_eyefix4.mjs
 import { buildSync } from 'esbuild';
 import { readFileSync } from 'node:fs';
@@ -346,17 +347,17 @@ if (typeof distToDoorOpening === 'function') {
 }
 
 // --- (3) zombie count denominator: NOT A BUG -------------------------------
-check('3 the HUD has exactly one "Zombie còn" line and its denominator is POP.cap',
+check('3 the HUD has exactly one "Zombie còn" line and its denominator is this.popCap',
   (mapSceneSrc.match(/Zombie còn:/g) || []).length === 1
-  && mapSceneSrc.includes('`Zombie còn: ${aliveN}/${POP.cap}`'),
+  && mapSceneSrc.includes('`Zombie còn: ${aliveN}/${this.popCap}`'),
   'HUD zombie line missing or different');
-check('3 POP.cap is the constant 80 (the only cap value)',
-  POP.cap === 80 && zombiesSrc.includes('cap: 80'),
+check('3 POP.cap is the Normal base cap 400 (scaled by difficulty in the scene)',
+  POP.cap === 400 && zombiesSrc.includes('cap: 400'),
   `POP.cap=${POP.cap}`);
-check('3 the cap is never difficulty-scaled (scaling applies to the initial count / respawn batch, not the cap)',
-  !mapSceneSrc.includes('zombieCountScaled(POP.cap')
-  && !zombiesSrc.includes('zombieCountScaled(POP.cap'),
-  'cap is scaled somewhere');
+check('3 the cap IS difficulty-scaled via popCap (zombie-density: Easy 240 / Normal 400 / Hard 600)',
+  mapSceneSrc.includes('zombieCountScaled(POP.cap, this.difficulty.zombieCountMult)') &&
+  mapSceneSrc.includes('`Zombie còn: ${aliveN}/${this.popCap}`'),
+  'cap scaling missing');
 
 console.log(fail ? `\n${fail}/${total} EYE-FIX4 CHECKS FAILED` : `\nALL EYE-FIX4 CHECKS PASSED (${total} asserts)`);
 process.exit(fail ? 1 : 0);

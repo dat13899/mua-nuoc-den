@@ -546,57 +546,61 @@ check('3 source: small props drawn bigger (litter 7x5, tuft 0.45m, bin 0.7m, bik
   mapSceneSrc.includes('g.fillCircle(f.x, f.y, 3);'),
   'bigger draws missing');
 
-// === ITEM 4: zombie count — the HUD denominator is 80, not 60 =============
-// POP.cap is the single hard cap (80); the HUD shows `aliveN/${POP.cap}`.
-// The browser's "/60" is a misread of "/80" and the "6" a misread of "56":
-// the count can only change by +2 per 8s respawn tick or -1 per kill, so a
-// 44-drop in one 150ms HUD refresh is impossible. The one REAL wart found
-// while investigating: on Hard (x1.5) the batch was scaled AFTER the cap
-// check, so alive=79 + batch 1 -> 2 pushed the total to 81. Fixed by
-// clamping the spawned count so alive never exceeds POP.cap.
-check('4 zombie: POP.cap is 80 (the only cap value)', POP.cap === 80, POP.cap);
-check('4 zombie: the HUD denominator is POP.cap (source, not a literal 60)',
-  mapSceneSrc.includes('`Zombie còn: ${aliveN}/${POP.cap}`'),
-  'HUD denominator is not POP.cap');
+// === ITEM 4: zombie count — the HUD denominator is the scaled cap =======
+// POP.cap is the Normal base cap (400); the HUD shows `aliveN/${this.popCap}`
+// where popCap scales it by difficulty (Easy 240 / Normal 400 / Hard 600).
+// The browser's "/60" is a misread of the denominator (it misread /80 as
+// /60 once before, when the cap was 80): the count can only change by
+// +2 per 8s respawn tick or -1 per kill, so a 44-drop in one 150ms HUD
+// refresh is impossible. The one REAL wart found while investigating:
+// on Hard (x1.5) the batch was scaled AFTER the cap check, so alive=cap-1
+// + batch 1 -> 2 pushed the total over the cap. Fixed by clamping the
+// spawned count so alive never exceeds the (scaled) cap.
+check('4 zombie: POP.cap is 400 (the Normal base cap value)', POP.cap === 400, POP.cap);
+check('4 zombie: the HUD denominator is this.popCap (source, not a literal 60)',
+  mapSceneSrc.includes('`Zombie còn: ${aliveN}/${this.popCap}`'),
+  'HUD denominator is not this.popCap');
 check('4 zombie: respawnBatch returns 0/1/2 only (never a big jump)',
-  [0, 1, 2, 5, 10, 19, 20, 21, 40, 79, 80, 81, 100].every((a) => {
+  [0, 1, 2, 5, 10, 19, 20, 21, 40, 79, 99, 100, 101, 399, 400, 401, 500].every((a) => {
     const n = respawnBatch(a, POP.cap);
     return n === 0 || n === 1 || n === 2;
   }),
   'respawnBatch out of range');
-check('4 zombie: respawnBatch is 0 at/above the cap, 2 only when low (< 25%)',
-  respawnBatch(80, POP.cap) === 0 && respawnBatch(100, POP.cap) === 0 &&
-  respawnBatch(19, POP.cap) === 2 && respawnBatch(20, POP.cap) === 1 &&
-  respawnBatch(79, POP.cap) === 1,
+check('4 zombie: respawnBatch is 0 at/above the cap, 2 only when low (< 25% of 400 = 100)',
+  respawnBatch(400, POP.cap) === 0 && respawnBatch(500, POP.cap) === 0 &&
+  respawnBatch(99, POP.cap) === 2 && respawnBatch(100, POP.cap) === 1 &&
+  respawnBatch(399, POP.cap) === 1,
   'respawnBatch thresholds wrong');
 {
   // The MapScene respawn clamp (same formula as the fixed code): n =
   // max(0, min(scaled batch, cap - alive)) — alive + n never exceeds cap.
-  const clampedRespawn = (alive, mult) => Math.max(0, Math.min(
-    zombieCountScaled(respawnBatch(alive, POP.cap), mult), POP.cap - alive));
+  // The cap here is the difficulty-scaled popCap, not the raw POP.cap.
+  const clampedRespawn = (alive, mult, cap) => Math.max(0, Math.min(
+    zombieCountScaled(respawnBatch(alive, cap), mult), cap - alive));
   // The clamp: n <= max(0, cap - alive) always, so respawn never ADDS
   // beyond the cap (if alive is already over the cap — impossible in
   // practice — n is 0 and the count does not grow).
   for (const mult of [0.6, 1, 1.5]) {
-    for (let alive = 0; alive <= 100; alive++) {
-      const n = clampedRespawn(alive, mult);
-      if (n > Math.max(0, POP.cap - alive)) {
+    const cap = zombieCountScaled(POP.cap, mult);
+    for (let alive = 0; alive <= cap; alive++) {
+      const n = clampedRespawn(alive, mult, cap);
+      if (n > Math.max(0, cap - alive)) {
         check(`4 zombie: respawn never adds beyond the cap (alive=${alive}, mult=${mult})`, false, `n=${n}`);
       }
-      if (alive < POP.cap && alive + n > POP.cap) {
+      if (alive < cap && alive + n > cap) {
         check(`4 zombie: respawn never overshoots the cap (alive=${alive}, mult=${mult})`, false, `alive+n=${alive + n}`);
       }
     }
   }
-  check('4 zombie: respawn never overshoots the cap at any alive/mult (0.6/1/1.5)', true, '');
-  check('4 zombie: Hard x1.5 at alive=79 spawns 1 (was 2 -> 81, over the cap)',
-    clampedRespawn(79, 1.5) === 1, clampedRespawn(79, 1.5));
+  check('4 zombie: respawn never overshoots the scaled cap at any alive/mult (0.6/1/1.5)', true, '');
+  check('4 zombie: Hard x1.5 at alive=cap-1 spawns 1 (was 2 -> over the cap)',
+    clampedRespawn(599, 1.5, 600) === 1, clampedRespawn(599, 1.5, 600));
   check('4 zombie: no respawn at the cap on any difficulty',
-    clampedRespawn(80, 0.6) === 0 && clampedRespawn(80, 1) === 0 && clampedRespawn(80, 1.5) === 0,
+    clampedRespawn(240, 0.6, 240) === 0 && clampedRespawn(400, 1, 400) === 0 && clampedRespawn(600, 1.5, 600) === 0,
     'respawn at cap');
 }
-check('4 source: respawnZombies clamps the scaled batch to cap - alive',
-  mapSceneSrc.includes('POP.cap - alive,'),
+check('4 source: respawnZombies clamps the scaled batch to cap - alive (via the popCap local)',
+  mapSceneSrc.includes('const cap = this.popCap;') && mapSceneSrc.includes('cap - alive,'),
   'respawn clamp missing in MapScene');
 
 // === ITEM 5: depth sort / roof fade — the trigger is provably correct =====

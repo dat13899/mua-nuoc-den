@@ -111,5 +111,12 @@ if (eyefix5.status !== 0) {
   failed = true;
   console.log(`!! check_eyefix5.mjs FAILED (exit ${eyefix5.status})`);
 }
+// zombie-density check (Zomboid town density: 200 start / cap 400 Normal)
+console.log('\n=== check_zombie_density.mjs ===');
+const zombieDensity = spawnSync(process.execPath, ['scripts/check_zombie_density.mjs'], { stdio: 'inherit' });
+if (zombieDensity.status !== 0) {
+  failed = true;
+  console.log(`!! check_zombie_density.mjs FAILED (exit ${zombieDensity.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

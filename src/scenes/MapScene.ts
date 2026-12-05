@@ -582,6 +582,13 @@ export class MapScene extends Phaser.Scene {
   private density = new Map<string, number>();
   private hordeCandidates: HordeCandidate[] = [];
   private respawnT = 0; // s until the next respawn check
+  /** Effective population cap for this run: POP.cap scaled by the
+   * difficulty preset (Easy 240 / Normal 400 / Hard 600). The HUD,
+   * respawn and every cap check use this — never POP.cap directly
+   * (that is only the Normal base value). */
+  private get popCap(): number {
+    return zombieCountScaled(POP.cap, this.difficulty.zombieCountMult);
+  }
   private bleeding = false; // GĐ6 will set this (wounds extend smell range)
   // --- GĐ2: inventory / doors / interiors / loot ---
   private inventory = new Inventory();
@@ -1449,6 +1456,24 @@ export class MapScene extends Phaser.Scene {
     return null;
   }
 
+  /**
+   * A road point in the first-minute ring around spawn (60-300m out),
+   * or null after `tries`. The player is at spawn while spawnZombies
+   * runs, so roadPoint's >=60m rule is the clear radius and the
+   * <=300m check below is the ring's outer edge. Rejection sampling
+   * on roadPoint (the ring holds ~15% of the map's roads, so 40
+   * tries almost always find one); null just means this draw falls
+   * back to a far point in the caller.
+   */
+  private roadPointNearSpawn(rng: () => number, tries = 40): { x: number; y: number } | null {
+    for (let i = 0; i < tries; i++) {
+      const p = this.roadPoint(rng);
+      if (!p) continue;
+      if (Math.hypot(p.x - this.player.x, p.y - this.player.y) <= POP.nearSpawnRadius) return p;
+    }
+    return null;
+  }
+
   private spawnZombies(): void {
     const rng = mulberry32((Date.now() % 2147483647) >>> 0);
     const night = false; // spawn is at 09:00, day one
@@ -1480,14 +1505,23 @@ export class MapScene extends Phaser.Scene {
     // Busy areas accept readily; quiet streets still get some zombies
     // (accept floor 0.15) so no area is ever completely empty.
     // GĐ10: difficulty — the initial population scales with the preset.
+    // zombie-density: a quarter of the scattered zombies land in the
+    // first-minute ring (60-300m from spawn, roadPointNearSpawn) and
+    // skip the density accept — the ring IS the density boost, so the
+    // player meets zombies almost immediately even though the lake
+    // shore right at spawn is a low-density cell. The rest spread
+    // across the whole map by density as before.
     const initial = zombieCountScaled(POP.initial, this.difficulty.zombieCountMult);
     let guard = 0;
     while (this.zombies.length < initial && guard < initial * 40) {
       guard++;
-      const p = this.roadPoint(rng);
+      const near = rng() < POP.nearSpawnFrac;
+      const p = near ? this.roadPointNearSpawn(rng) : this.roadPoint(rng);
       if (!p) continue;
-      const d = densityAt(this.density, DENSITY_CELL, p.x, p.y);
-      if (rng() > spawnAcceptProb(d)) continue;
+      if (!near) {
+        const d = densityAt(this.density, DENSITY_CELL, p.x, p.y);
+        if (rng() > spawnAcceptProb(d)) continue;
+      }
       this.zombies.push(this.makeZombie(p.x, p.y, -1, rng, night));
     }
   }
@@ -4153,13 +4187,16 @@ export class MapScene extends Phaser.Scene {
     const alive = this.zombies.filter((z) => z.state !== 'dying').length;
     // GĐ10: difficulty — the respawn trickle scales with the population preset
     // eye-fix2: the batch is scaled AFTER the cap check, so on Hard (x1.5)
-    // a batch of 1 at alive=79 became 2 and pushed the total to 81 — over
-    // the cap the HUD shows (POP.cap = 80). Clamp so alive never exceeds it.
+    // a batch of 1 at alive=cap-1 became 2 and pushed the total over the
+    // cap the HUD shows. Clamp so alive never exceeds it.
+    // zombie-density: the cap is the difficulty-scaled popCap (Easy 240 /
+    // Normal 400 / Hard 600), not the raw POP.cap base value.
+    const cap = this.popCap;
     const n = Math.max(
       0,
       Math.min(
-        zombieCountScaled(respawnBatch(alive, POP.cap), this.difficulty.zombieCountMult),
-        POP.cap - alive,
+        zombieCountScaled(respawnBatch(alive, cap), this.difficulty.zombieCountMult),
+        cap - alive,
       ),
     );
     if (n === 0) return;
@@ -9173,7 +9210,7 @@ export class MapScene extends Phaser.Scene {
       `Ván: ${plankN} Đinh: ${nailN} Phụ tùng: ${carPartsN} Lốp dự: ${spareN}`,
       `Túi: ${w.toFixed(1)}/${cap.toFixed(1)} kg${w / cap >= 0.9 ? '  (NẶNG)' : ''}   Xăng: ${gasN} can`,
       `Zombie giết: ${this.kills}`,
-      `Zombie còn: ${aliveN}/${POP.cap}`,
+      `Zombie còn: ${aliveN}/${this.popCap}`,
       `Hạt: ${seedN}   Luống: ${this.plots.size}`,
       woundLine,
       medLine,

@@ -64,7 +64,7 @@ check('night chase 2.2*1.18 ~= 2.6', approx(SURVIVAL.zombieChaseSpeed * SURVIVAL
 check('run 6.5 > night chase 2.6', SURVIVAL.runSpeed > SURVIVAL.zombieChaseSpeed * SURVIVAL.zombieNightSpeedMult, SURVIVAL.runSpeed);
 
 // --- pickups / counts ---
-check('40 zombies + 12 food + 12 water', SURVIVAL.zombieCount === 40 && SURVIVAL.foodCount === 12 && SURVIVAL.waterCount === 12, `${SURVIVAL.zombieCount}/${SURVIVAL.foodCount}/${SURVIVAL.waterCount}`);
+check('200 zombies + 12 food + 12 water', SURVIVAL.zombieCount === 200 && SURVIVAL.foodCount === 12 && SURVIVAL.waterCount === 12, `${SURVIVAL.zombieCount}/${SURVIVAL.foodCount}/${SURVIVAL.waterCount}`);
 check('food +30 hunger, water +40 thirst', SURVIVAL.foodRestore === 30 && SURVIVAL.waterRestore === 40, `${SURVIVAL.foodRestore}/${SURVIVAL.waterRestore}`);
 
 unlinkSync(out);

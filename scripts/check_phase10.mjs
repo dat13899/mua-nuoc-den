@@ -361,7 +361,7 @@ check('rainwater: drinking it raw poisons the player (and warns)', scene.include
 // --- balance ----------------------------------------------------------------------
 check('balance: the baseball bat is lootable now (shelf + trunk — was dead content)', LOOT_TABLES.shelf.entries.some((e) => e.id === 'bat') && LOOT_TABLES.trunk.entries.some((e) => e.id === 'bat'), '');
 check('balance: day-1 road pickups exist (12 food + 12 water, Zomboid day-1 scavenge)', SURVIVAL.foodCount === 12 && SURVIVAL.waterCount === 12, `${SURVIVAL.foodCount}/${SURVIVAL.waterCount}`);
-check('balance: zombie numbers in range (40 start, cap 80 — Zomboid sparse start)', SURVIVAL.zombieCount === 40, SURVIVAL.zombieCount);
+check('balance: zombie numbers in range (200 start, cap 400 — Zomboid town density)', SURVIVAL.zombieCount === 200, SURVIVAL.zombieCount);
 check('balance: katana still kills a shambler in 2 hits (25 dmg vs 50 HP)', SURVIVAL.attackDamage * 2 >= SURVIVAL.zombieHp, `${SURVIVAL.attackDamage * 2} vs ${SURVIVAL.zombieHp}`);
 check('balance: hunger/thirst last a Zomboid day (14h / 10h of game time)', approx(SURVIVAL.hungerDrainPerMin, 100 / (14 * 60)) && approx(SURVIVAL.thirstDrainPerMin, 100 / (10 * 60)), '');
 

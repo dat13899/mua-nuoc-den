@@ -297,8 +297,18 @@ export function noiseHeard(dist: number, kind: NoiseKind): boolean {
 export const POP = {
   /** zombies alive at the start of a run (GĐ1 count, kept) */
   initial: SURVIVAL.zombieCount,
-  /** hard cap on living zombies (performance + balance) */
-  cap: 80,
+  /** hard cap on living zombies at Normal difficulty (performance +
+   * balance). The scene scales it by the difficulty preset
+   * (Easy 240 / Normal 400 / Hard 600) — see MapScene.popCap; the
+   * HUD, respawn and every cap check use that, never this raw value. */
+  cap: 400,
+  /** fraction of scattered spawns placed on roads 60-300m from spawn
+   * (the first-minute ring): the player meets zombies almost
+   * immediately, but spawn itself stays clear (roadPoint already
+   * rejects <60m). The rest spread across the whole map by density. */
+  nearSpawnFrac: 0.25,
+  /** outer radius of the near-spawn ring (m) */
+  nearSpawnRadius: 300,
   /** horde centres on the map */
   hordeCount: 10,
   /** zombies in one horde at spawn */

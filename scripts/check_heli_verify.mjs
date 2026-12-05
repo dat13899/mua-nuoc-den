@@ -13,8 +13,8 @@
 //   - tickHelicopter: start at clockMin >= heliNextMin, updateFlight per
 //     game-minute, noise re-emit on 100m moved OR 4 real seconds, rotor
 //     level from rotorLevel(dist), end schedules the next event
-//   - population: 40 initial zombies, respawn trickle 1 per 8 real seconds
-//     via respawnBatch (cap 80) — the ONLY population change in the sim
+//   - population: 200 initial zombies, respawn trickle 1 per 8 real seconds
+//     via respawnBatch (cap POP.cap) — the ONLY population change in the sim
 // Run: node scripts/check_heli_verify.mjs
 import { buildSync } from 'esbuild';
 
@@ -354,7 +354,7 @@ check('run: second event starts 09:00-12:00 like the first',
   e2 && e2.hour >= 9 && e2.hour <= 12, e2 && e2.hour);
 
 // --- (d) population: attracted, never spawned ----------------------------------
-check('run: alive never exceeds POP.cap = 80 over the whole run',
+check('run: alive never exceeds POP.cap over the whole run',
   run.maxAlive <= POP.cap, `maxAlive=${run.maxAlive}`);
 check('run: the roar is heard — zombies investigate during both flights',
   e1 && e1.heard.size > 0 && e2 && e2.heard.size > 0, `${e1 && e1.heard.size}/${e2 && e2.heard.size}`);

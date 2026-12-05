@@ -36,7 +36,10 @@ export const SURVIVAL = {
   attackKnockback: 1.5, // m
   swingTime: 0.25, // s the slash arc is drawn
   // --- zombie (shambler) ---
-  zombieCount: 40,
+  // zombie-density: Zomboid town density, not the early-prototype 40.
+  // Normal starts with 200 zombies on the streets (Easy 120 / Hard 300
+  // via the difficulty multiplier); the cap is POP.cap in zombies.ts.
+  zombieCount: 200,
   zombieHp: 50,
   zombieWalkSpeed: 1.0, // m/s
   zombieChaseSpeed: 2.2, // m/s

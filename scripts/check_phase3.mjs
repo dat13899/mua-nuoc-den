@@ -173,9 +173,9 @@ check('noiseHeard: swing 7m yes / 9m no; door 14m yes; gunshot 59m yes / 61m no'
   noiseHeard(61, 'gunshot') === false, '');
 
 // --- population constants ----------------------------------------------------------
-check('POP: initial 40 = SURVIVAL.zombieCount, cap 80 > initial',
-  POP.initial === SURVIVAL.zombieCount && POP.initial === 40 && POP.cap === 80, `${POP.initial}/${POP.cap}`);
-check('POP: 10 hordes x 2-3 = 20-30 zombies, fits the initial 40',
+check('POP: initial 200 = SURVIVAL.zombieCount, cap 400 > initial',
+  POP.initial === SURVIVAL.zombieCount && POP.initial === 200 && POP.cap === 400, `${POP.initial}/${POP.cap}`);
+check('POP: 10 hordes x 2-3 = 20-30 zombies, fits the initial 200',
   POP.hordeCount * POP.hordeMin >= 20 && POP.hordeCount * POP.hordeMax <= POP.initial, '');
 check('POP: migrate 60-120s, drift 0.5 m/s, range 250m, lose sight 3s, look 2.5s',
   POP.migrateMin === 60 && POP.migrateMax === 120 && POP.migrateSpeed === 0.5 &&
@@ -200,8 +200,8 @@ check('nextHordeTarget: no candidate nearby -> random point within 150m',
 
 // --- respawn ---------------------------------------------------------------------------
 check('respawnBatch: 0 at cap, 1 near cap, 2 when below 25% of cap',
-  respawnBatch(80) === 0 && respawnBatch(79) === 1 && respawnBatch(79, 80) === 1 &&
-  respawnBatch(19) === 2 && respawnBatch(20) === 1, `${respawnBatch(80)}/${respawnBatch(79)}/${respawnBatch(19)}`);
+  respawnBatch(400) === 0 && respawnBatch(399) === 1 && respawnBatch(399, 400) === 1 &&
+  respawnBatch(99) === 2 && respawnBatch(100) === 1, `${respawnBatch(400)}/${respawnBatch(399)}/${respawnBatch(99)}`);
 const inViewHalf = (x, y) => x > 0; // right half is "in view"
 const rp = pickRespawnPoint(mulberry32(3), [{ x: 100, y: 0 }, { x: -100, y: 0 }, { x: 30, y: 0 }], 0, 0, inViewHalf);
 check('pickRespawnPoint: picks the only valid point (far + out of view)',
