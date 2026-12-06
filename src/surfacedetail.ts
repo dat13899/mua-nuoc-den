@@ -28,6 +28,12 @@
 //    wall faces (drawn after the ground layer) would paint over them:
 //    one entry per detail in the items list + drawSurfaceDetail(gg, d)
 //    in the dispatch.
+//
+// Grime placement rule (GĐ16 grime fix): the iso camera looks from the
+// south, so ground on the NORTH side of a house is hidden behind the
+// house itself — grime is only scattered on visible wall faces
+// (south / east / west, see isVisibleWallFace). North-facing grime
+// (44 of 160 before the fix) was drawn but invisible even at max zoom.
 
 import { PX_PER_M, distToSegment, mulberry32, pointInPoly, polyBBox, worldToScreen } from './iso';
 import type { GameMap, MapBuilding } from './mapData';
@@ -174,6 +180,19 @@ function edgeNormal(
     ny = -ny;
   }
   return { nx, ny, ux, uy };
+}
+
+/**
+ * Is this outward wall normal on a face the iso camera can see? The
+ * camera looks from the south, so a face is visible when its outward
+ * normal points south (ny > 0) or east / west (x-dominant). A north
+ * face — normal pointing in -y and y-dominant — is hidden behind the
+ * house: ground just outside it is occluded by the wall itself. A
+ * 45° diagonal north face (|ny| == |nx|) counts as hidden — it is not
+ * x-dominant. Used by the grime scatter (and exported for the check).
+ */
+export function isVisibleWallFace(n: { nx: number; ny: number }): boolean {
+  return !(n.ny < 0 && Math.abs(n.ny) >= Math.abs(n.nx));
 }
 
 // --- spatial indexes (same pattern as render.ts) ------------------------------
@@ -693,6 +712,9 @@ export function scatterSurfaceDetails(map: GameMap, seed = SURFACE_SEED): Surfac
       if (x1 === x2 && y1 === y2) continue;
       const t = 0.05 + rnd() * 0.9;
       const n = edgeNormal(b.poly, ei);
+      // GĐ16 grime fix: skip north faces — ground there is hidden
+      // behind the house from the iso camera (see isVisibleWallFace).
+      if (!isVisibleWallFace(n)) continue;
       const off = 0.1 + rnd() * 0.3;
       const px = x1 + (x2 - x1) * t + n.nx * off;
       const py = y1 + (y2 - y1) * t + n.ny * off;
@@ -725,6 +747,9 @@ export function scatterSurfaceDetails(map: GameMap, seed = SURFACE_SEED): Surfac
       if (x1 === x2 && y1 === y2) continue;
       const t = 0.05 + rnd() * 0.9;
       const n = edgeNormal(b.poly, ei);
+      // GĐ16 grime fix: skip north faces — ground there is hidden
+      // behind the house from the iso camera (see isVisibleWallFace).
+      if (!isVisibleWallFace(n)) continue;
       const off = 0.1 + rnd() * 0.3;
       const px = x1 + (x2 - x1) * t + n.nx * off;
       const py = y1 + (y2 - y1) * t + n.ny * off;

@@ -50,6 +50,7 @@ const {
   drawSurfaceDetail,
   wetFactor,
   nearestRoad,
+  isVisibleWallFace,
   SURFACE_TARGETS,
   SURFACE_TOTAL_CAP,
   SURFACE_TOTAL_MIN,
@@ -164,6 +165,98 @@ for (const d of details) {
 }
 check('wall kinds sit on their building wall (<= 0.6m from an edge)', wallFar === 0, wallFar);
 check('AC boxes + signs keep 1.5m clear of door approach points', wallNearDoor === 0, wallNearDoor);
+
+// --- grime: only on wall faces the iso camera can see -----------------------
+// (GĐ16 grime fix: the camera looks from the south, so ground on the
+// north side of a house is hidden behind the house — 44 of 160 grime
+// were north-facing before the fix, including the nearest one to the
+// spawn at 10.9m, which is why eye-checks saw clean walls even at max
+// zoom. The outward normal is recomputed from the footprint here —
+// the same method as the investigation — not trusted from the detail.)
+{
+  // isVisibleWallFace truth table (incl. the parent's exact measured
+  // normal 0.08,-1.00 and the 45° diagonal, which counts as hidden).
+  // Guarded: old code has no such export, so it must FAIL, not crash.
+  check('isVisibleWallFace: S/E/W visible, N hidden (incl. 45° N diagonal)',
+    typeof isVisibleWallFace === 'function' &&
+    isVisibleWallFace({ nx: 0, ny: 1 }) && isVisibleWallFace({ nx: 1, ny: 0 }) &&
+    isVisibleWallFace({ nx: -1, ny: 0 }) && !isVisibleWallFace({ nx: 0, ny: -1 }) &&
+    !isVisibleWallFace({ nx: 0.71, ny: -0.71 }) && isVisibleWallFace({ nx: 0.71, ny: 0.71 }) &&
+    !isVisibleWallFace({ nx: 0.08, ny: -1 }),
+    typeof isVisibleWallFace === 'function' ? '' : 'export missing');
+  const edgeNormalOf = (poly, i) => {
+    const [x1, y1] = poly[i];
+    const [x2, y2] = poly[(i + 1) % poly.length];
+    const len = Math.hypot(x2 - x1, y2 - y1) || 1;
+    const ux = (x2 - x1) / len;
+    const uy = (y2 - y1) / len;
+    let cx = 0;
+    let cy = 0;
+    for (const [x, y] of poly) { cx += x; cy += y; }
+    cx /= poly.length; cy /= poly.length;
+    const mx = (x1 + x2) / 2;
+    const my = (y1 + y2) / 2;
+    let nx = -uy;
+    let ny = ux;
+    if ((mx - cx) * nx + (my - cy) * ny < 0) { nx = -nx; ny = -ny; }
+    return { nx, ny };
+  };
+  const nearestEdgeNormal = (poly, x, y) => {
+    let best = null;
+    for (let i = 0; i < poly.length; i++) {
+      const d = distToSegment(x, y, poly[i][0], poly[i][1], poly[(i + 1) % poly.length][0], poly[(i + 1) % poly.length][1]);
+      if (!best || d < best.d) best = { d, i };
+    }
+    return edgeNormalOf(poly, best.i);
+  };
+  // north (hidden) = normal points in -y and is y-dominant
+  const isNorthFace = (nx, ny) => ny < 0 && Math.abs(ny) >= Math.abs(nx);
+  const grime = details.filter((d) => d.kind === 'grime');
+  let northGrime = 0;
+  const sides = { north: 0, south: 0, east: 0, west: 0 };
+  for (const g of grime) {
+    const n = nearestEdgeNormal(map.buildings[g.b1].poly, g.x, g.y);
+    if (isNorthFace(n.nx, n.ny)) { northGrime++; sides.north++; }
+    else if (n.ny > 0 && Math.abs(n.ny) >= Math.abs(n.nx)) sides.south++;
+    else if (n.nx > 0) sides.east++;
+    else sides.west++;
+  }
+  check('grime: total still 160 (redistributed, not added)', grime.length === 160, grime.length);
+  check('grime: 0 on hidden north faces (was 44 of 160)', northGrime === 0,
+    `${northGrime} north of ${grime.length} (S${sides.south}/E${sides.east}/W${sides.west})`);
+  // the stored normal must agree with the recomputed one (same face);
+  // classified by the local rule so old code (no export) still fails
+  // cleanly instead of crashing.
+  let storedMismatch = 0;
+  for (const g of grime) {
+    if (isNorthFace(g.nx, g.ny)) storedMismatch++;
+  }
+  check('grime: every stored outward normal is a visible face', storedMismatch === 0, storedMismatch);
+  // spawn = road point nearest the map centre, as MapScene.spawnOnRoad
+  let spawn = { x: 0, y: 0 };
+  {
+    let best = Infinity;
+    for (const r of map.roads) {
+      for (const [x, y] of r.pts) {
+        const d = x * x + y * y;
+        if (d < best) { best = d; spawn = { x, y }; }
+      }
+    }
+  }
+  let nearestVisible = Infinity;
+  let nearestAny = Infinity;
+  let nearestAnyNorth = false;
+  for (const g of grime) {
+    const d = Math.hypot(g.x - spawn.x, g.y - spawn.y);
+    const n = nearestEdgeNormal(map.buildings[g.b1].poly, g.x, g.y);
+    if (d < nearestAny) { nearestAny = d; nearestAnyNorth = isNorthFace(n.nx, n.ny); }
+    if (!isNorthFace(n.nx, n.ny)) nearestVisible = Math.min(nearestVisible, d);
+  }
+  check('grime: nearest visible-side patch to the spawn < 15m (was 21.5m)',
+    nearestVisible < 15, `${nearestVisible.toFixed(1)}m`);
+  check('grime: nearest patch to the spawn is on a visible face (was north)',
+    !nearestAnyNorth, `${nearestAny.toFixed(1)}m, north=${nearestAnyNorth}`);
+}
 
 // --- ground kinds (crack / litter / puddle): on/near a road or a market --------
 // ("near a road" means on the road surface or within 2m of its edge,
