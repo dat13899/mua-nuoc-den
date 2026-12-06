@@ -319,5 +319,12 @@ if (gd26.status !== 0) {
   failed = true;
   console.log(`!! check_gd26_ui_icons_moodles.mjs FAILED (exit ${gd26.status})`);
 }
+// GĐ27 map details, clipped river, bridges, crosswalks, streetscape & rich Paper Map check
+console.log('\n=== check_gd27_map_details.mjs ===');
+const gd27 = spawnSync(process.execPath, ['scripts/check_gd27_map_details.mjs'], { stdio: 'inherit' });
+if (gd27.status !== 0) {
+  failed = true;
+  console.log(`!! check_gd27_map_details.mjs FAILED (exit ${gd27.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

@@ -52,3 +52,4 @@ export * from '../src/worldSprites'; // GĐ24: Hanoi 1993 survivor, 4 car types,
 export * from '../src/vfx'; // GĐ25: blood decals, combat/gun/glass VFX & ambient particles (pure)
 export * from '../src/itemIcons'; // GĐ26 (1/2): item icon badges (pure)
 export * from '../src/moodles'; // GĐ26 (2/2): Zomboid Moodles computation (pure)
+export * from '../src/mapDetails'; // GĐ27: clipped water, bridges, crosswalks, Hanoi 1993 streetscape & map labels (pure)

@@ -301,6 +301,13 @@ import {
 // GĐ26: item icon badges, Zomboid Moodles & desktop quick hotbar
 import { itemIconSpec } from '../itemIcons';
 import { computeMoodles } from '../moodles';
+// GĐ27: clipped lakes/river, bridges, crosswalks, Hanoi 1993 streetscape & landmark signs
+import {
+  buildHanoiMapDetails,
+  visualBuildingHeight,
+  type HanoiMapDetailCache,
+  type HanoiStreetProp,
+} from '../mapDetails';
 // GĐ13: corpse loot — dead zombies leave lootable bodies
 import {
   CORPSE_KEY_RADIUS,
@@ -1171,6 +1178,9 @@ export class MapScene extends Phaser.Scene {
   private moodleContainer: Phaser.GameObjects.Container | null = null;
   private hotbarContainer: Phaser.GameObjects.Container | null = null;
   private lastMoodleHotbarSig = '';
+  // --- GĐ27: Hanoi 1993 rich map details, bridges, crosswalks & nearby landmark sign ---
+  private mapDetails: HanoiMapDetailCache | null = null;
+  private landmarkBannerText: Phaser.GameObjects.Text | null = null;
   // --- GĐ5: cooking / farming / fishing / foraging ---
   private plots = new Map<string, Plot>();
   private cookOpen = false;
@@ -1368,6 +1378,9 @@ export class MapScene extends Phaser.Scene {
     this.props = scatterProps(this.map, this.trees);
     // GĐ16: surface details (deterministic scatter)
     this.surface = scatterSurfaceDetails(this.map);
+    // GĐ27: clipped water/river, bridges, crosswalks, Hanoi 1993 streetscape & landmark pins
+    this.cachedStreetPoles = null;
+    this.mapDetails = buildHanoiMapDetails(this.map, this.mapBBox, this.getStreetPoles());
     this.propGrid = new Map();
     for (const p of this.props) {
       if (p.r <= 0) continue; // walk-through decorations need no grid
@@ -1621,6 +1634,18 @@ export class MapScene extends Phaser.Scene {
     this.moodleContainer = null;
     this.hotbarContainer = null;
     this.lastMoodleHotbarSig = '';
+    this.landmarkBannerText = this.add
+      .text(0, 0, '', {
+        fontFamily: UI_FONT,
+        fontSize: '14px',
+        color: '#f4e6b8',
+        backgroundColor: 'rgba(20,24,20,0.9)',
+        padding: { x: 10, y: 4 },
+      })
+      .setOrigin(0.5, 0)
+      .setScrollFactor(0)
+      .setDepth(1045)
+      .setVisible(false);
     // GĐ17–GĐ18: reset multi-story, windows, FOV & fog state on scene.restart()
     this.playerFloor = 0;
     this.windowStates.clear();
@@ -3838,6 +3863,7 @@ export class MapScene extends Phaser.Scene {
     if (this.worldMapPanel) this.worldMapPanel.setPosition(tl.x, tl.y).setScale(inv);
     if (this.moodleContainer) this.moodleContainer.setPosition(tl.x, tl.y).setScale(inv);
     if (this.hotbarContainer) this.hotbarContainer.setPosition(tl.x, tl.y).setScale(inv);
+    if (this.landmarkBannerText) this.placeUi(this.landmarkBannerText, w / 2, 12);
   }
 
   /** Place a scrollFactor(0) UI object at a SCREEN point at true size:
@@ -3920,6 +3946,7 @@ export class MapScene extends Phaser.Scene {
       this.worldMapPanel,
       this.moodleContainer,
       this.hotbarContainer,
+      this.landmarkBannerText,
       this.pausePanel,
       this.sleepOverlay,
       this.deathPanel,
@@ -10619,10 +10646,11 @@ export class MapScene extends Phaser.Scene {
     // drawn on the grass base and under water/roads/buildings
     if (this.worldCover) drawWorldCover(g, this.worldCover, { minX: wMinX, minY: wMinY, maxX: wMaxX, maxY: wMaxY });
 
-    // water (with GĐ23 animated lake shimmer & raindrop rings)
+    // water (with GĐ23 animated lake shimmer & raindrop rings + GĐ27 clipped polygons & lakeside railing)
     const isRainingNow = this.currentWeather() === 'rain_light' || this.currentWeather() === 'rain_heavy';
-    for (let wi = 0; wi < this.map.water.length; wi++) {
-      const w = this.map.water[wi];
+    const waterList = this.mapDetails ? this.mapDetails.clippedWater : this.map.water;
+    for (let wi = 0; wi < waterList.length; wi++) {
+      const w = waterList[wi];
       const bb = polyBBox(w.poly);
       if (bb.maxX < wMinX || bb.minX > wMaxX || bb.maxY < wMinY || bb.minY > wMaxY) continue;
       this.fillWorldPoly(g, w.poly, C.water, 0);
@@ -10650,8 +10678,13 @@ export class MapScene extends Phaser.Scene {
           }
         }
       }
-      g.lineStyle(1, C.waterEdge, 0.8);
+      g.lineStyle(1.5, C.waterEdge, 0.9);
       this.strokeWorldPoly(g, w.poly, 0);
+      // GĐ27: iron lakeside promenade railing around Hồ Hoàng Cầu & Hồ Thành Công
+      if (w.name === 'Hồ Hoàng Cầu' || w.name === 'Hồ Thành Công') {
+        g.lineStyle(1, 0x62706c, 0.72);
+        this.strokeWorldPoly(g, w.poly, 0.55);
+      }
     }
     if (this.groundGrainTile) {
       this.groundGrainTile.tilePositionX = cam.scrollX * (cam.zoom || 1);
@@ -10678,17 +10711,44 @@ export class MapScene extends Phaser.Scene {
       }
     }
     const roadColor = (t: string): number =>
-      t === 'footway' || t === 'path' || t === 'steps' || t === 'cycleway'
-        ? C.footway
-        : t === 'service'
-          ? C.roadSmall
-          : C.road;
+      t === 'construction'
+        ? 0x7a6850
+        : t === 'steps'
+          ? 0x848278
+          : t === 'footway' || t === 'path' || t === 'cycleway'
+            ? C.footway
+            : t === 'service'
+              ? C.roadSmall
+              : C.road;
     for (const key of segs) {
       const [ri, si] = key.split(':').map(Number);
       const r = this.map.roads[ri];
       const [ax, ay] = r.pts[si];
       const [bx, by] = r.pts[si + 1];
       this.fillRoadSegment(g, ax, ay, bx, by, r.w, roadColor(r.type));
+      // GĐ27: road-type details — stone stair treads (steps) & hazard barriers (construction)
+      if (r.type === 'steps') {
+        const len = Math.hypot(bx - ax, by - ay);
+        const steps = Math.min(12, Math.max(2, Math.floor(len / 0.9)));
+        const dx = (bx - ax) / (len || 1);
+        const dy = (by - ay) / (len || 1);
+        const nx = -dy * (r.w * 0.48);
+        const ny = dx * (r.w * 0.48);
+        g.lineStyle(1, 0x4e4c46, 0.85);
+        for (let st = 1; st < steps; st++) {
+          const t = st / steps;
+          const sx = ax + (bx - ax) * t;
+          const sy = ay + (by - ay) * t;
+          const p1 = worldToScreen(sx - nx, sy - ny, 0);
+          const p2 = worldToScreen(sx + nx, sy + ny, 0);
+          g.lineBetween(p1.x, p1.y, p2.x, p2.y);
+        }
+      } else if (r.type === 'construction') {
+        g.lineStyle(2, 0xe07828, 0.8);
+        const p1 = worldToScreen(ax, ay, 0.15);
+        const p2 = worldToScreen(bx, by, 0.15);
+        g.lineBetween(p1.x, p1.y, p2.x, p2.y);
+      }
     }
     // GĐ10: road joints — a filled ellipse at every vertex caps the
     // corner gap between two segment quads (the GĐ0 "vết nối hở ở góc
@@ -10723,6 +10783,58 @@ export class MapScene extends Phaser.Scene {
       const s1 = worldToScreen(mx1, my1, 0);
       const s2 = worldToScreen(mx2, my2, 0);
       g.lineBetween(s1.x, s1.y, s2.x, s2.y);
+    }
+    // GĐ27: zebra crosswalks at major intersections & concrete bridges with railings over Tô Lịch river
+    if (this.mapDetails) {
+      for (const cw of this.mapDetails.crosswalks) {
+        if (cw.x < wMinX - 8 || cw.x > wMaxX + 8 || cw.y < wMinY - 8 || cw.y > wMaxY + 8) continue;
+        const dx = Math.cos(cw.angle);
+        const dy = Math.sin(cw.angle);
+        const nx = -dy;
+        const ny = dx;
+        g.lineStyle(2, 0xd8d4c4, 0.68);
+        for (let s = -2; s <= 2; s++) {
+          const ox = cw.x + nx * (s * (cw.w * 0.18));
+          const oy = cw.y + ny * (s * (cw.w * 0.18));
+          const p1 = worldToScreen(ox - dx * 1.3, oy - dy * 1.3, 0);
+          const p2 = worldToScreen(ox + dx * 1.3, oy + dy * 1.3, 0);
+          g.lineBetween(p1.x, p1.y, p2.x, p2.y);
+        }
+      }
+      for (const br of this.mapDetails.bridges) {
+        if (
+          Math.max(br.ax, br.bx) < wMinX - 8 ||
+          Math.min(br.ax, br.bx) > wMaxX + 8 ||
+          Math.max(br.ay, br.by) < wMinY - 8 ||
+          Math.min(br.ay, br.by) > wMaxY + 8
+        ) continue;
+        const len = Math.hypot(br.bx - br.ax, br.by - br.ay) || 1;
+        const nx = (-(br.by - br.ay) / len) * (br.w * 0.54);
+        const ny = ((br.bx - br.ax) / len) * (br.w * 0.54);
+        g.lineStyle(2, 0x9aa09a, 0.92);
+        for (const side of [-1, 1]) {
+          const a0 = worldToScreen(br.ax + nx * side, br.ay + ny * side, 0.85);
+          const b0 = worldToScreen(br.bx + nx * side, br.by + ny * side, 0.85);
+          g.lineBetween(a0.x, a0.y, b0.x, b0.y);
+        }
+      }
+      for (const hp of this.mapDetails.props) {
+        if (hp.x < wMinX - 6 || hp.x > wMaxX + 6 || hp.y < wMinY - 6 || hp.y > wMaxY + 6) continue;
+        this.drawHanoiStreetProp(g, gTop, hp);
+      }
+      // Overhead Hanoi 1993 power lines connecting adjacent utility poles
+      gTop.lineStyle(1, 0x1a1e22, 0.42);
+      for (const sp of this.mapDetails.powerSpans) {
+        if (
+          Math.max(sp.ax, sp.bx) < wMinX - 10 ||
+          Math.min(sp.ax, sp.bx) > wMaxX + 10 ||
+          Math.max(sp.ay, sp.by) < wMinY - 10 ||
+          Math.min(sp.ay, sp.by) > wMaxY + 10
+        ) continue;
+        const p1 = worldToScreen(sp.ax, sp.ay, 4.5);
+        const p2 = worldToScreen(sp.bx, sp.by, 4.5);
+        gTop.lineBetween(p1.x, p1.y, p2.x, p2.y);
+      }
     }
 
     // world variety: ground props (bushes, grass tufts, puddles,
@@ -11336,7 +11448,7 @@ export class MapScene extends Phaser.Scene {
    *  cutaway (player inside -> no roof). The water tank sits ON the
    *  roof, so it is hidden too (it would float otherwise). */
   private drawBuilding(g: Phaser.GameObjects.Graphics, b: MapBuilding, bIdx: number, alpha: number, hideRoof = false): void {
-    const h = b.h;
+    const h = visualBuildingHeight(b.h);
     const c = polyCentroid(b.poly);
     // GĐ22: directional ground shadow cast by the sun (high/medium quality, daytime only)
     if (this.gfxPreset.sunShadows && alpha > 0.5) {
@@ -12218,6 +12330,80 @@ export class MapScene extends Phaser.Scene {
     }
   }
 
+  /** GĐ27: Render authentic Hanoi 1993 streetscape props (benches, trà đá, market tarps, shrine gates, manholes, traffic lights). */
+  private drawHanoiStreetProp(
+    g: Phaser.GameObjects.Graphics,
+    gTop: Phaser.GameObjects.Graphics,
+    p: HanoiStreetProp,
+  ): void {
+    const base = worldToScreen(p.x, p.y, 0);
+    const sx = Math.round(base.x);
+    const sy = Math.round(base.y);
+    if (p.kind === 'manhole') {
+      g.fillStyle(0x2c3032, 0.85);
+      g.fillEllipse(sx, sy, 10, 6);
+      g.lineStyle(1, 0x52585c, 0.75);
+      g.strokeEllipse(sx, sy, 10, 6);
+    } else if (p.kind === 'bench') {
+      g.fillStyle(0x101414, 0.28);
+      g.fillEllipse(sx, sy + 2, 18, 7);
+      g.fillStyle(0xc4c0b4, 1);
+      g.fillRect(sx - 8, sy - 5, 16, 4);
+      g.fillStyle(0x8e8a7e, 1);
+      g.fillRect(sx - 6, sy - 1, 3, 3);
+      g.fillRect(sx + 3, sy - 1, 3, 3);
+    } else if (p.kind === 'tea_stall') {
+      // Quán trà đá vỉa hè: low wooden table + green thermos + plastic stools
+      g.fillStyle(0x6e4e32, 1);
+      g.fillRect(sx - 6, sy - 4, 12, 6);
+      g.fillStyle(0x2a7a4a, 1);
+      g.fillRect(sx - 2, sy - 8, 3, 5); // phích Rạng Đông on table
+      g.fillStyle(0x3272b8, 1);
+      g.fillRect(sx - 11, sy - 1, 4, 3);
+      g.fillStyle(0xc84638, 1);
+      g.fillRect(sx + 7, sy - 1, 4, 3);
+    } else if (p.kind === 'market_tarp') {
+      // Sạp chợ có bạt che xanh/đỏ/lục trên 4 cọc
+      const top = worldToScreen(p.x, p.y, 2.2);
+      g.lineStyle(1, 0x5c4832, 0.9);
+      g.lineBetween(sx - 12, sy, Math.round(top.x) - 12, Math.round(top.y));
+      g.lineBetween(sx + 12, sy, Math.round(top.x) + 12, Math.round(top.y));
+      gTop.fillStyle(p.color, 0.88);
+      gTop.fillRect(Math.round(top.x) - 14, Math.round(top.y) - 6, 28, 12);
+      gTop.lineStyle(1, 0x1e2226, 0.7);
+      gTop.strokeRect(Math.round(top.x) - 14, Math.round(top.y) - 6, 28, 12);
+    } else if (p.kind === 'traffic_light') {
+      const top = worldToScreen(p.x, p.y, 3.6);
+      gTop.lineStyle(2, 0x383e42, 1);
+      gTop.lineBetween(sx, sy, Math.round(top.x), Math.round(top.y));
+      gTop.fillStyle(0x222628, 1);
+      gTop.fillRect(Math.round(top.x) - 3, Math.round(top.y) - 10, 6, 12);
+      if (this.isPowerOnNow()) {
+        const phase = Math.floor(this.gfxClockSec * 0.4) % 3;
+        const col = phase === 0 ? 0xe84838 : phase === 1 ? 0xf0c040 : 0x48d868;
+        gTop.fillStyle(col, 1);
+        gTop.fillCircle(Math.round(top.x), Math.round(top.y) - 8 + phase * 3.5, 1.8);
+      }
+    } else if (p.kind === 'transformer') {
+      g.fillStyle(0x5a645e, 1);
+      g.fillRect(sx - 6, sy - 11, 12, 11);
+      g.fillStyle(0xe8c438, 1);
+      g.fillRect(sx - 2, sy - 7, 4, 4);
+    } else if (p.kind === 'shrine_gate') {
+      // Cổng Đình / Chùa Hà Nội mái ngói đỏ cong
+      const top = worldToScreen(p.x, p.y, 2.8);
+      const tx = Math.round(top.x);
+      const ty = Math.round(top.y);
+      g.fillStyle(0xc8a458, 1);
+      g.fillRect(sx - 13, ty, 4, sy - ty);
+      g.fillRect(sx + 9, ty, 4, sy - ty);
+      gTop.fillStyle(0x9e2e22, 1);
+      gTop.fillRect(tx - 17, ty - 7, 34, 8);
+      gTop.fillStyle(0xd8b454, 1);
+      gTop.fillRect(tx - 10, ty - 10, 20, 4);
+    }
+  }
+
   /** GĐ26: Rebuild Zomboid-style Moodles (right rail below stats) & desktop quick hotbar when state changes. */
   private updateMoodlesAndHotbar(): void {
     const W = this.scale.width;
@@ -12740,23 +12926,29 @@ export class MapScene extends Phaser.Scene {
     }
 
     const mg = this.add.graphics();
-    // Paper background + real roads + lakes
+    // Paper background + clipped real lakes/river + color-coded roads
     mg.fillStyle(0x2a251c, 1);
     mg.fillRect(mapRect.x, mapRect.y, mapRect.w, mapRect.h);
-    mg.fillStyle(0x284e62, 0.85);
-    for (const water of this.map.water) {
+    mg.fillStyle(0x284e62, 0.88);
+    const mapWaters = this.mapDetails ? this.mapDetails.clippedWater : this.map.water;
+    for (const water of mapWaters) {
       const pts = water.poly.map(([wx, wy]) => {
         const pt = worldToMapPixel(wx, wy, this.mapBBox, mapRect);
         return new Phaser.Geom.Point(pt.px, pt.py);
       });
       mg.fillPoints(pts, true);
     }
-    mg.lineStyle(1, 0x7a705a, 0.65);
     for (const road of this.map.roads) {
       if (road.type !== 'primary' && road.type !== 'secondary' && road.type !== 'tertiary' && road.type !== 'residential') continue;
+      const major = road.type === 'primary' || road.type === 'secondary';
+      mg.lineStyle(major ? 2 : 1, major ? 0xa49474 : 0x6e6654, major ? 0.85 : 0.55);
       for (let i = 0; i < road.pts.length - 1; i++) {
         const a = worldToMapPixel(road.pts[i][0], road.pts[i][1], this.mapBBox, mapRect);
         const b = worldToMapPixel(road.pts[i + 1][0], road.pts[i + 1][1], this.mapBBox, mapRect);
+        if (
+          a.px < mapRect.x || a.px > mapRect.x + mapRect.w || a.py < mapRect.y || a.py > mapRect.y + mapRect.h ||
+          b.px < mapRect.x || b.px > mapRect.x + mapRect.w || b.py < mapRect.y || b.py > mapRect.y + mapRect.h
+        ) continue;
         mg.lineBetween(a.px, a.py, b.px, b.py);
       }
     }
@@ -12765,6 +12957,41 @@ export class MapScene extends Phaser.Scene {
     mg.fillStyle(0x52e078, 1);
     mg.fillCircle(pl.px, pl.py, 4);
     c.add(mg);
+
+    // GĐ27: Real lake names, major street names & iconic Hoàng Cầu landmark pins on the Paper Map
+    if (this.mapDetails) {
+      for (const wl of this.mapDetails.waterLabels) {
+        const pt = worldToMapPixel(wl.x, wl.y, this.mapBBox, mapRect);
+        c.add(
+          this.add.text(pt.px, pt.py, wl.name, {
+            fontFamily: UI_FONT,
+            fontSize: '14px',
+            color: '#9ad4ec',
+          }).setOrigin(0.5),
+        );
+      }
+      for (const sl of this.mapDetails.streetLabels.slice(0, 8)) {
+        const pt = worldToMapPixel(sl.x, sl.y, this.mapBBox, mapRect);
+        c.add(
+          this.add.text(pt.px, pt.py, sl.name, {
+            fontFamily: UI_FONT,
+            fontSize: '14px',
+            color: '#cfc4a4',
+          }).setOrigin(0.5),
+        );
+      }
+      for (const lp of this.mapDetails.landmarkPins) {
+        if (lp.category !== 'hospital' && lp.category !== 'police' && lp.category !== 'market' && lp.category !== 'worship' && lp.category !== 'cinema') continue;
+        const pt = worldToMapPixel(lp.x, lp.y, this.mapBBox, mapRect);
+        c.add(
+          this.add.text(pt.px, pt.py, lp.icon, {
+            fontFamily: UI_FONT,
+            fontSize: '14px',
+            color: lp.color,
+          }).setOrigin(0.5),
+        );
+      }
+    }
 
     // Draw notes + safehouse pins
     for (const note of this.mapNotes) {
@@ -13931,6 +14158,23 @@ export class MapScene extends Phaser.Scene {
     // (same zoom-centre transform as the HUD; the text is centred so
     // its x does not drift, but its y does).
     this.updateMoodlesAndHotbar();
+    // GĐ27: nearby vintage landmark signboard when passing iconic Hoàng Cầu places
+    if (this.landmarkBannerText && this.mapDetails) {
+      let nearPin: { icon: string; name: string } | null = null;
+      let bestD = 26;
+      for (const lp of this.mapDetails.landmarkPins) {
+        const d = Math.hypot(lp.x - this.player.x, lp.y - this.player.y);
+        if (d < bestD) {
+          bestD = d;
+          nearPin = lp;
+        }
+      }
+      if (nearPin && !this.portraitMode && !this.anyPanelOpen() && !this.gameOver) {
+        this.landmarkBannerText.setText(`${nearPin.icon} ${nearPin.name}`).setVisible(true);
+      } else {
+        this.landmarkBannerText.setVisible(false);
+      }
+    }
     const hintPt = this.screenToUiPoint(this.scale.width / 2, this.scale.height - 8);
     this.hintText.setPosition(hintPt.x, hintPt.y);
     this.hintText.setScale(invZ);
