@@ -700,6 +700,7 @@ import {
 // toàn màn hình (probeSafeInsets / resolveSafeInsets).
 import { wheelRoute } from '../controls';
 import { ZERO_INSETS, resolveSafeInsets, type SafeInsets } from '../safearea';
+import { getEffectiveDpr } from '../display';
 
 // --- palette (muted pixel-art, Zomboid-ish) -------------------------------
 const C = {
@@ -1158,6 +1159,7 @@ export class MapScene extends Phaser.Scene {
   private gfxPreset: GraphicsPreset = graphicsPreset('high');
   private lightmapRt: Phaser.GameObjects.RenderTexture | null = null;
   private lightmapScale = 0.5;
+  private atmosphereRect: Phaser.GameObjects.Rectangle | null = null;
   private lightStamp: Phaser.GameObjects.Image | null = null;
   private vignetteImg: Phaser.GameObjects.Image | null = null;
   private dangerVignetteImg: Phaser.GameObjects.Image | null = null;
@@ -2060,6 +2062,14 @@ export class MapScene extends Phaser.Scene {
       if (this.healthOpen) this.buildHealthPanel();
       // GĐ7: re-centre the skills panel on resize
       if (this.skillsOpen) this.buildSkillsPanel();
+      if (this.worldMapOpen) {
+        this.closeWorldMap();
+        this.openWorldMap();
+      }
+      if (this.paused) {
+        this.resumeGame();
+        this.togglePause();
+      }
       if (this.sleeping) this.showSleepOverlay();
       // portrait-fix: run LAST — a rotation rebuilds open panels
       // above, and they must be hidden again in the same tick.
@@ -2639,7 +2649,7 @@ export class MapScene extends Phaser.Scene {
     this.nightRect.setAlpha(
       this.gameOver
         ? 0.6
-        : this.gfxPreset.lightmap && this.lightmapRt
+        : this.gfxPreset.lightmap && (this.lightmapRt || this.atmosphereRect)
           ? 0
           : Math.min(0.75, Math.max(0, dark - light)),
     );
@@ -3802,6 +3812,9 @@ export class MapScene extends Phaser.Scene {
     if (this.lightmapRt) {
       const s = this.lightmapScale;
       this.lightmapRt.setPosition(tl.x, tl.y).setScale(inv / s);
+    }
+    if (this.atmosphereRect) {
+      this.atmosphereRect.setPosition(tl.x, tl.y).setSize(w * inv, h * inv);
     }
     if (this.vignetteImg) {
       this.vignetteImg.setPosition(tl.x, tl.y).setDisplaySize(w * inv, h * inv);
@@ -12624,15 +12637,36 @@ export class MapScene extends Phaser.Scene {
       }
     }
     this.lightmapScale = this.gfxPreset.lightmapScale;
-    const rtW = Math.max(64, Math.ceil(this.scale.width * this.lightmapScale));
-    const rtH = Math.max(64, Math.ceil(this.scale.height * this.lightmapScale));
-    this.lightmapRt = this.add
-      .renderTexture(0, 0, rtW, rtH)
-      .setOrigin(0, 0)
-      .setScrollFactor(0)
-      .setDepth(505)
-      .setBlendMode(Phaser.BlendModes.MULTIPLY)
-      .setVisible(this.gfxPreset.lightmap);
+    // Mobile / HiDPI (DPR > 1): display.ts keeps renderer.width/height in CSS px
+    // while scaling the default framebuffer by DPR. Binding an offscreen WebGL
+    // RenderTexture framebuffer on DPR > 1 phones resets gl.viewport/scissor to
+    // CSS size and breaks layout! So on DPR > 1 or touch devices we use a
+    // zero-framebuffer MULTIPLY atmosphere rectangle + soft additive light pools.
+    const canUseRt =
+      this.gfxPreset.lightmap &&
+      !this.hasTouchDevice() &&
+      getEffectiveDpr(typeof window !== 'undefined' ? window : undefined) <= 1;
+    if (canUseRt) {
+      const rtW = Math.max(64, Math.ceil(this.scale.width * this.lightmapScale));
+      const rtH = Math.max(64, Math.ceil(this.scale.height * this.lightmapScale));
+      this.lightmapRt = this.add
+        .renderTexture(0, 0, rtW, rtH)
+        .setOrigin(0, 0)
+        .setScrollFactor(0)
+        .setDepth(505)
+        .setBlendMode(Phaser.BlendModes.MULTIPLY)
+        .setVisible(true);
+      this.atmosphereRect = null;
+    } else {
+      this.lightmapRt = null;
+      this.atmosphereRect = this.add
+        .rectangle(0, 0, this.scale.width, this.scale.height, 0xffffff)
+        .setOrigin(0, 0)
+        .setScrollFactor(0)
+        .setDepth(505)
+        .setBlendMode(Phaser.BlendModes.MULTIPLY)
+        .setVisible(this.gfxPreset.lightmap);
+    }
     this.lightStamp = this.make.image({ key: 'gfx_light_radial', add: false }).setOrigin(0.5, 0.5);
     this.vignetteImg = this.add
       .image(0, 0, 'gfx_vignette')
@@ -12698,6 +12732,14 @@ export class MapScene extends Phaser.Scene {
             rt.draw(stamp, rx, ry);
           }
         }
+      }
+    } else if (this.atmosphereRect) {
+      if (!this.gfxPreset.lightmap) {
+        this.atmosphereRect.setVisible(false);
+      } else {
+        const indoorUnpowered = this.currentBuilding >= 0 && !this.isBuildingPowered(this.currentBuilding);
+        const atm = ambientAtmosphere(hour, this.currentWeather(), indoorUnpowered, sunrise, sunset);
+        this.atmosphereRect.setVisible(true).setFillStyle(atm.hex, 1);
       }
     }
 
@@ -12872,25 +12914,26 @@ export class MapScene extends Phaser.Scene {
     this.worldMapOpen = true;
     const w = this.scale.width;
     const h = this.scale.height;
-    const pw = Math.min(680, w - 40);
-    const ph = Math.min(480, h - 50);
+    const compact = w < 620 || h < 440;
+    const pw = Math.min(680, w - (compact ? 20 : 40));
+    const ph = Math.min(480, h - (compact ? 20 : 50));
     const px = Math.round((w - pw) * 0.5);
     const py = Math.round((h - ph) * 0.5);
-    const mapRect = { x: px + 18, y: py + 76, w: pw - 36, h: ph - 122 };
+    const mapRect = { x: px + 14, y: py + 74, w: pw - 28, h: ph - 114 };
     this.worldMapPanelRect = { x: px, y: py, w: pw, h: ph };
 
     const c = this.add.container(0, 0).setScrollFactor(0).setDepth(1800);
     this.worldMapPanel = c;
     c.add(this.add.rectangle(px, py, pw, ph, 0x1e1b15, 0.96).setOrigin(0, 0).setStrokeStyle(2, 0x9c8e70));
     c.add(
-      this.add.text(px + 18, py + 12, 'BẢN ĐỒ HOÀNG CẦU (1993)', {
+      this.add.text(px + 14, py + 12, compact ? 'BẢN ĐỒ HOÀNG CẦU' : 'BẢN ĐỒ HOÀNG CẦU (1993)', {
         fontFamily: UI_FONT,
         fontSize: '16px',
         color: '#e8dfc4',
       }),
     );
     const closeBtn = this.add
-      .text(px + pw - 18, py + 10, 'Đóng (P)', {
+      .text(px + pw - 14, py + 10, 'Đóng (P)', {
         fontFamily: UI_FONT,
         fontSize: '14px',
         color: '#ffffff',
@@ -12904,11 +12947,12 @@ export class MapScene extends Phaser.Scene {
 
     // Icon picker bar so player can pick marker symbols cleanly
     const pickIcons: MapMarkerIcon[] = ['base', 'looted', 'danger', 'fuel', 'med'];
-    let ix = px + 18;
+    let ix = px + 14;
     for (const ic of pickIcons) {
       const sel = this.worldMapIcon === ic;
+      const lbl = compact ? MAP_MARKER_SYMBOL[ic] : `${MAP_MARKER_SYMBOL[ic]} ${MAP_MARKER_LABEL[ic]}`;
       const btn = this.add
-        .text(ix, py + 42, `${MAP_MARKER_SYMBOL[ic]} ${MAP_MARKER_LABEL[ic]}`, {
+        .text(ix, py + 42, lbl, {
           fontFamily: UI_FONT,
           fontSize: '14px',
           color: sel ? '#16140f' : '#d8d0be',
@@ -13032,11 +13076,18 @@ export class MapScene extends Phaser.Scene {
     c.add(hit);
 
     c.add(
-      this.add.text(px + 18, py + ph - 32, 'Click trái: ghim (cần Bút chì) | Click phải: xóa (cần Cục tẩy) | P / Esc: đóng', {
-        fontFamily: UI_FONT,
-        fontSize: '14px',
-        color: '#b8ae98',
-      }),
+      this.add.text(
+        px + 14,
+        py + ph - 30,
+        compact
+          ? 'Chạm bản đồ: ghim (cần Bút chì) | Bấm Đóng để thoát'
+          : 'Click trái: ghim (cần Bút chì) | Click phải: xóa (cần Cục tẩy) | P / Esc: đóng',
+        {
+          fontFamily: UI_FONT,
+          fontSize: '14px',
+          color: '#b8ae98',
+        },
+      ),
     );
     this.layoutDimOverlays();
   }
@@ -14169,7 +14220,7 @@ export class MapScene extends Phaser.Scene {
           nearPin = lp;
         }
       }
-      if (nearPin && !this.portraitMode && !this.anyPanelOpen() && !this.gameOver) {
+      if (nearPin && !this.portraitMode && !this.anyPanelOpen() && !this.gameOver && !this.touchControlsOn && this.scale.width >= 1060) {
         this.landmarkBannerText.setText(`${nearPin.icon} ${nearPin.name}`).setVisible(true);
       } else {
         this.landmarkBannerText.setVisible(false);

@@ -5,9 +5,22 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <title>Game Sinh Tồn Zombie — Ho Hoang Cau (prototype)</title>
     <style>
-      html, body { margin: 0; height: 100%; background: #20241f; overflow: hidden; }
-      #game { width: 100%; height: 100%; touch-action: none; }
-      #game canvas { display: block; touch-action: none; }
+      html, body {
+        margin: 0;
+        padding: 0;
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100dvh;
+        background: #20241f;
+        overflow: hidden;
+        overscroll-behavior: none;
+        user-select: none;
+        -webkit-user-select: none;
+        -webkit-touch-callout: none;
+      }
+      #game { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; }
+      #game canvas { display: block; width: 100%; height: 100%; touch-action: none; }
     </style>
   </head>
   <body>

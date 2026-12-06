@@ -17,9 +17,7 @@ import { loadTouchSettings, saveTouchSettings, type TouchSettings } from '../tou
 import {
   loadGraphicsSettings,
   saveGraphicsSettings,
-  graphicsQualityLabel,
   nextGraphicsQuality,
-  playerStyleLabel,
   type GraphicsSettings,
 } from '../graphicsSettings';
 // controls-rework: bảng phím đầy đủ là nguồn duy nhất (src/controls.ts)
@@ -339,7 +337,9 @@ export class MenuScene extends Phaser.Scene {
         this.buildUi();
       });
       c.add(mute);
-      const gfxBtn = mkText(sx + 165, sy + 62, `Đồ họa: ${graphicsQualityLabel(this.gfxSettings.quality)}`, {
+      const gfxShort =
+        this.gfxSettings.quality === 'low' ? 'Thấp' : this.gfxSettings.quality === 'medium' ? 'TB' : 'Cao';
+      const gfxBtn = mkText(sx + 165, sy + 62, `Đồ họa: ${gfxShort}`, {
         fontSize: '14px',
         backgroundColor: '#3f6a52',
       });
@@ -363,7 +363,8 @@ export class MenuScene extends Phaser.Scene {
         this.buildUi();
       });
       c.add(shake);
-      const styleBtn = mkText(sx + 185, sy + 94, `NV: ${playerStyleLabel(this.gfxSettings.playerStyle)}`, {
+      const styleShort = this.gfxSettings.playerStyle === 'ninja' ? 'Ninja' : '1993';
+      const styleBtn = mkText(sx + 185, sy + 94, `NV: ${styleShort}`, {
         fontSize: '14px',
         backgroundColor: '#5a5a3a',
       });

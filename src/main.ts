@@ -33,4 +33,15 @@ const game = new Phaser.Game(config);
 // CSS-sized canvas and everything looks soft). Game coordinates stay in
 // CSS pixels — see src/display.ts for the mechanism and its boundaries.
 installDisplayScale(game);
+// Mobile browsers (iOS Safari / Android Chrome): refresh Phaser scale whenever
+// the dynamic address bar collapses/expands or the phone finishes rotating.
+if (typeof window !== 'undefined') {
+  const refreshScale = (): void => {
+    window.requestAnimationFrame(() => game.scale.refresh());
+  };
+  window.visualViewport?.addEventListener('resize', refreshScale);
+  window.addEventListener('orientationchange', () => {
+    window.setTimeout(refreshScale, 120);
+  });
+}
 void game;
