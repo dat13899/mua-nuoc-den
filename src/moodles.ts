@@ -13,7 +13,9 @@ export type MoodleId =
   | 'hot'
   | 'heavy'
   | 'bored'
-  | 'unhappy';
+  | 'unhappy'
+  | 'stressed'
+  | 'uncomfortable';
 
 export interface MoodleBadge {
   id: MoodleId;
@@ -38,6 +40,10 @@ export interface MoodleInput {
   boredom?: number;
   /** GĐ54: Unhappiness 0..100 (optional — absent = no unhappy badge) */
   unhappiness?: number;
+  /** GĐ55: Stress 0..100 (optional — absent = no stressed badge) */
+  stress?: number;
+  /** GĐ55: Discomfort 0..100 (optional — absent = no uncomfortable badge) */
+  discomfort?: number;
 }
 
 export const MOODLE_MAX_SHOWN = 6;
@@ -108,17 +114,34 @@ export function computeMoodles(inp: MoodleInput): MoodleBadge[] {
     else if (ul === 3) push('unhappy', '😞', 'Buồn rầu', 3);
     else if (ul === 4) push('unhappy', '😞', 'Tuyệt vọng', 3);
   }
+  // GĐ55: Stress & Discomfort (thresholds + labels from stressLevel /
+  // discomfortLevel below; each has 4 B42 rungs, the 4th shows as
+  // severity 3 — the badge type only has 1..3, same as GĐ54's unhappy).
+  if (inp.stress !== undefined) {
+    const sl = stressLevel(inp.stress);
+    if (sl === 1) push('stressed', '😰', 'Hơi căng thẳng', 1);
+    else if (sl === 2) push('stressed', '😰', 'Bồn chồn', 2);
+    else if (sl === 3) push('stressed', '😰', 'Căng thẳng', 3);
+    else if (sl === 4) push('stressed', '😰', 'Sắp sụp đổ', 3);
+  }
+  if (inp.discomfort !== undefined) {
+    const dl = discomfortLevel(inp.discomfort);
+    if (dl === 1) push('uncomfortable', '😖', 'Hơi khó chịu', 1);
+    else if (dl === 2) push('uncomfortable', '😖', 'Khó chịu', 2);
+    else if (dl === 3) push('uncomfortable', '😖', 'Rất khó chịu', 3);
+    else if (dl === 4) push('uncomfortable', '😖', 'Cực kỳ khó chịu', 3);
+  }
 
   out.sort((a, b) => b.severity - a.severity);
   return out.slice(0, MOODLE_MAX_SHOWN);
 }
 
 // --- GĐ54: Boredom & Unhappiness (Zomboid B42 mental moodles) -----------
-// AUDIT (GĐ54): GĐ26 shipped 10 moodles — hungry, thirsty, tired, panic,
-// pain, bleeding, wet, cold, hot, heavy. Zomboid B42's mental set also
-// has Bored, Unhappy, Stressed and Uncomfortable; this phase adds the
-// first two. Stressed and Uncomfortable are STILL MISSING (future work:
-// stress from combat/blood, discomfort from heavy/wet clothing).
+// AUDIT (GĐ54, updated GĐ55): GĐ26 shipped 10 moodles — hungry, thirsty,
+// tired, panic, pain, bleeding, wet, cold, hot, heavy. Zomboid B42's
+// mental set also has Bored, Unhappy, Stressed and Uncomfortable; GĐ54
+// added the first two, GĐ55 adds the last two below — the B42 mental
+// set is now COMPLETE (14 moodles total).
 //
 // Sources (checked 2026-12-07): projectzom.com/mood.html (B42.22) and
 // pzfans.com (B42.20.4/42.21):
@@ -139,15 +162,50 @@ export function computeMoodles(inp: MoodleInput): MoodleBadge[] {
 //   for either moodle. B42 gives neither (a common myth); the only
 //   mechanical effects are the boredom→unhappiness feed and the
 //   timed-action slowdown, both implemented below.
+//
+// --- GĐ55: Stress & Discomfort (the last two B42 mental moodles) ---------
+// Sources (checked 2026-12-07): projectzom.com/mood.html (B42.22),
+// pzfans.com B42.20.4 "What Causes Discomfort" + "Moodles Guide
+// (Build 42.19)", help.freakhosting.com "Stress and Panic":
+// - Stress levels: Tense 25 / Agitated 50 / Stressed Out 75 /
+//   At Breaking Point 90. Effects (one source, projectzom): from
+//   Agitated up, ~10% less melee damage per level and worse gun
+//   accuracy; chronic stress pushes unhappiness up from level 2
+//   (same feed as boredom). Causes: zombies nearby / hammering on
+//   doors and windows, the Sick moodle, discomfort, night terrors,
+//   fear of the Knox infection, nicotine withdrawal (no Smoker trait
+//   in this game — skipped), blood on a Hemophobic (no blood-covered
+//   state in this game — skipped). Cures: fix the cause, read, rest
+//   somewhere safe (the safe-decay below), cigarettes (skipped),
+//   alcohol briefly (no alcohol items — skipped), petting animals
+//   (none in this game — skipped).
+// - Discomfort levels: A Little Uncomfortable 20 / Uncomfortable 40 /
+//   Very Uncomfortable 60 / Extremely Uncomfortable 80. NO stated
+//   direct penalty — it pushes stress and unhappiness (stronger at
+//   each level, no published figures; the feeds below use the same
+//   0.08/min-per-level-over-1 rate as the boredom feed). Causes:
+//   bulky armor and masks (no DiscomfortModifier clothing items in
+//   this game — skipped), wet clothes, being too hot or cold, a bad
+//   sleeping surface (no bed-quality tracking — skipped), dragging a
+//   corpse (no corpse-dragging — skipped), being overloaded (carried
+//   load and vehicle overload — carried load is implemented below).
+//   Cures: dry off, fix temperature, drop weight — all implemented
+//   as the decay below (discomfort is condition-driven, so it clears
+//   fast once the cause is gone).
 
-/** Stateful mood: two 0..100 meters evolving over game-minutes. */
+/** Stateful mood: four 0..100 meters evolving over game-minutes
+ * (GĐ54: boredom + unhappiness; GĐ55: stress + discomfort). */
 export interface MoodState {
   boredom: number;
   unhappiness: number;
+  /** GĐ55: stress 0..100 */
+  stress: number;
+  /** GĐ55: discomfort 0..100 */
+  discomfort: number;
 }
 
 export function freshMoodState(): MoodState {
-  return { boredom: 0, unhappiness: 0 };
+  return { boredom: 0, unhappiness: 0, stress: 0, discomfort: 0 };
 }
 
 function clampMood(v: number): number {
@@ -183,11 +241,52 @@ export const MOOD = {
   /** Finishing a book / TV show / VHS tape (B42 entertainment). */
   entertainmentBoredomRelief: 25,
   entertainmentUnhappinessRelief: 15,
+  /** GĐ55: entertainment also calms stress (B42: reading lowers
+   * stress) — the same finished book / TV show / VHS tape. */
+  entertainmentStressRelief: 10,
   /** Finishing an exercise set (B42: exercise alleviates boredom). */
   exerciseBoredomRelief: 15,
   exerciseUnhappinessRelief: 5,
   /** Any other finished timed action (B42: varied work). */
   workBoredomRelief: 5,
+  // --- GĐ55: Stress drift per game-minute -------------------------------
+  /** A zombie chasing you within 10m (same range as the panic tick):
+   * ~31 game-minutes of continuous chase to reach Tense. Stress is
+   * the slow-burning danger meter — panic (8/sec) is the acute one. */
+  stressChasePerMin: 0.8,
+  /** The Knox infection (B42: fear of infection — the classic reason
+   * for being "stressed for no reason"). Never goes away on its own. */
+  stressKnoxPerMin: 0.3,
+  /** An infected wound (infection >= 50 — the closest in-game
+   * equivalent of B42's Sick moodle, listed as a stress cause). */
+  stressWoundInfectedPerMin: 0.2,
+  /** An open bleeding wound is a stressful situation (approximation —
+   * B42 lists "stressful situations" as a cause without a figure,
+   * same justification as GĐ54's pain feed into unhappiness). */
+  stressBleedingPerMin: 0.2,
+  /** Discomfort at level 2+ feeds stress (B42: discomfort is listed
+   * as a stress cause; rate mirrors the boredom feed). */
+  discomfortStressFeedPerMin: 0.1,
+  /** Stress fades when the causes are gone (B42: rest somewhere safe). */
+  stressDecayPerMin: 0.3,
+  // --- GĐ55: Discomfort drift per game-minute ---------------------------
+  /** Wet clothes: soaked (>= 75) builds fast, damp (>= 40) slower. */
+  discomfortWetSoakedPerMin: 0.5,
+  discomfortWetDampPerMin: 0.25,
+  /** Out of the comfort band (same bands as the cold/hot moodles):
+   * severe (<= 35.4C or >= 38.6C) builds faster than mild. */
+  discomfortTempSeverePerMin: 0.5,
+  discomfortTempMildPerMin: 0.3,
+  /** Carrying too much (>= 0.95 overloaded, >= 0.8 heavy — same bands
+   * as the heavy moodle). */
+  discomfortOverloadPerMin: 0.3,
+  discomfortHeavyPerMin: 0.15,
+  /** Discomfort is condition-driven: it clears fast once you dry off,
+   * warm up / cool down, or drop the weight. */
+  discomfortDecayPerMin: 0.5,
+  /** Discomfort at level 2+ feeds unhappiness (B42: "raises Unhappy
+   * over time" — same rate as the boredom feed, no published figure). */
+  discomfortUnhappyFeedPerMin: 0.08,
 } as const;
 
 /** Boredom level 0..3 (B42 thresholds 25/50/75; its 4th rung at 90
@@ -213,12 +312,64 @@ export function unhappyTimedMult(level: number): number {
   return 1 + Math.max(0, Math.min(4, level)) / 4;
 }
 
+// --- GĐ55: Stress & Discomfort levels + combat effects -------------------
+
+/** Stress level 0..4 (B42 thresholds 25/50/75/90). */
+export function stressLevel(v: number): 0 | 1 | 2 | 3 | 4 {
+  if (v >= 90) return 4;
+  if (v >= 75) return 3;
+  if (v >= 50) return 2;
+  if (v >= 25) return 1;
+  return 0;
+}
+
+/** Discomfort level 0..4 (B42 thresholds 20/40/60/80). */
+export function discomfortLevel(v: number): 0 | 1 | 2 | 3 | 4 {
+  if (v >= 80) return 4;
+  if (v >= 60) return 3;
+  if (v >= 40) return 2;
+  if (v >= 20) return 1;
+  return 0;
+}
+
+/** Melee damage multiplier from stress (B42, one source: about 10%
+ * less melee damage per level from Agitated up — level 1 is free). */
+export function stressMeleeMult(level: number): number {
+  const lv = Math.max(0, Math.min(4, level));
+  return 1 - 0.1 * Math.max(0, lv - 1);
+}
+
+/** Flat hit-chance penalty from stress, applied in firearms.ts
+ * (B42: "worse gun accuracy" from Agitated up, no published figure —
+ * approximated at −5% per level from level 2, same shape as the
+ * melee penalty). */
+export function stressGunPenalty(level: number): number {
+  const lv = Math.max(0, Math.min(4, level));
+  return 0.05 * Math.max(0, lv - 1);
+}
+
 export interface MoodTickInput {
   moving: boolean;
   indoors: boolean;
   radioOn: boolean;
   /** 0..100 (medical pain) */
   pain: number;
+  // --- GĐ55: stress + discomfort drivers (all optional — absent =
+  // the driver is off, so GĐ54-era callers keep working unchanged) ---
+  /** A zombie is chasing the player within 10m (same range as panic). */
+  nearChase?: boolean;
+  /** The player carries the Knox (zombie) infection. */
+  knox?: boolean;
+  /** Any wound has infection >= 50 (the Sick moodle's stand-in). */
+  woundInfected?: boolean;
+  /** Any wound is open and bleeding. */
+  bleeding?: boolean;
+  /** 0..100 wetness (wet clothes drive discomfort). */
+  wetness?: number;
+  /** Body temperature in C (out of band drives discomfort). */
+  bodyTemp?: number;
+  /** Carried weight / capacity (overload drives discomfort). */
+  loadRatio?: number;
 }
 
 /**
@@ -227,11 +378,21 @@ export interface MoodTickInput {
  * left on halves the rise. Boredom at level 2+ feeds unhappiness, and
  * severe pain does too; unhappiness slowly recovers once the causes
  * are gone. Returns a NEW state (the scene assigns it).
+ *
+ * GĐ55: discomfort is condition-driven (wet / too hot or cold /
+ * overloaded build it; it clears fast once the cause is gone) and
+ * at level 2+ feeds both stress and unhappiness. Stress builds
+ * while danger lasts (chase, Knox infection, infected or bleeding
+ * wounds) and fades when safe; at level 2+ it also feeds
+ * unhappiness. Unhappiness only recovers once boredom, stress and
+ * discomfort are all back to level 0 and pain is low.
  */
 export function tickMood(state: MoodState, inp: MoodTickInput, gmin: number): MoodState {
   if (gmin <= 0) return state;
   let boredom = state.boredom;
   let unhappiness = state.unhappiness;
+  let stress = state.stress ?? 0;
+  let discomfort = state.discomfort ?? 0;
   if (inp.moving) {
     boredom -= MOOD.boredomMovingReliefPerMin * gmin;
   } else {
@@ -243,9 +404,41 @@ export function tickMood(state: MoodState, inp: MoodTickInput, gmin: number): Mo
   const bl = boredomLevel(boredom);
   if (bl >= 2) unhappiness += MOOD.boredomFeedPerMin * (bl - 1) * gmin;
   if (inp.pain >= 60) unhappiness += MOOD.painFeedPerMin * gmin;
-  if (bl === 0 && inp.pain < 25) unhappiness -= MOOD.unhappinessDecayPerMin * gmin;
+
+  // --- GĐ55: discomfort (condition-driven) ------------------------------
+  const wetness = inp.wetness ?? 0;
+  const bodyTemp = inp.bodyTemp ?? 37;
+  const loadRatio = inp.loadRatio ?? 0;
+  let discomfortRise = 0;
+  if (wetness >= 75) discomfortRise += MOOD.discomfortWetSoakedPerMin;
+  else if (wetness >= 40) discomfortRise += MOOD.discomfortWetDampPerMin;
+  if (bodyTemp <= 35.4 || bodyTemp >= 38.6) discomfortRise += MOOD.discomfortTempSeverePerMin;
+  else if (bodyTemp <= 36.2 || bodyTemp >= 37.9) discomfortRise += MOOD.discomfortTempMildPerMin;
+  if (loadRatio >= 0.95) discomfortRise += MOOD.discomfortOverloadPerMin;
+  else if (loadRatio >= 0.8) discomfortRise += MOOD.discomfortHeavyPerMin;
+  if (discomfortRise > 0) discomfort += discomfortRise * gmin;
+  else discomfort -= MOOD.discomfortDecayPerMin * gmin;
+  discomfort = clampMood(discomfort);
+  const dl = discomfortLevel(discomfort);
+
+  // --- GĐ55: stress (sustained danger) ----------------------------------
+  let stressRise = 0;
+  if (inp.nearChase) stressRise += MOOD.stressChasePerMin;
+  if (inp.knox) stressRise += MOOD.stressKnoxPerMin;
+  if (inp.woundInfected) stressRise += MOOD.stressWoundInfectedPerMin;
+  if (inp.bleeding) stressRise += MOOD.stressBleedingPerMin;
+  if (dl >= 2) stressRise += MOOD.discomfortStressFeedPerMin * (dl - 1);
+  if (stressRise > 0) stress += stressRise * gmin;
+  else stress -= MOOD.stressDecayPerMin * gmin;
+  stress = clampMood(stress);
+  const sl = stressLevel(stress);
+
+  // --- unhappiness feeds + recovery --------------------------------------
+  if (sl >= 2) unhappiness += MOOD.boredomFeedPerMin * (sl - 1) * gmin;
+  if (dl >= 2) unhappiness += MOOD.discomfortUnhappyFeedPerMin * (dl - 1) * gmin;
+  if (bl === 0 && sl === 0 && dl === 0 && inp.pain < 25) unhappiness -= MOOD.unhappinessDecayPerMin * gmin;
   unhappiness = clampMood(unhappiness);
-  return { boredom, unhappiness };
+  return { boredom, unhappiness, stress, discomfort };
 }
 
 /** What kind of stimulation a finished timed action was. */
@@ -263,20 +456,29 @@ export function stimulusForTimedKind(kind: string): StimulusKind {
  * Apply the relief from finishing a timed action. Entertainment
  * (book / TV show / VHS tape) relieves both meters the most,
  * exercise next, other work a little (B42: entertainment, varied work).
+ * GĐ55: entertainment also calms stress (B42: reading lowers stress);
+ * exercise and plain work do not touch stress.
  */
 export function noteStimulus(state: MoodState, kind: StimulusKind): MoodState {
   let boredom = state.boredom;
   let unhappiness = state.unhappiness;
+  let stress = state.stress ?? 0;
   if (kind === 'read' || kind === 'watch' || kind === 'watchVhs') {
     boredom -= MOOD.entertainmentBoredomRelief;
     unhappiness -= MOOD.entertainmentUnhappinessRelief;
+    stress -= MOOD.entertainmentStressRelief;
   } else if (kind === 'exercise') {
     boredom -= MOOD.exerciseBoredomRelief;
     unhappiness -= MOOD.exerciseUnhappinessRelief;
   } else {
     boredom -= MOOD.workBoredomRelief;
   }
-  return { boredom: clampMood(boredom), unhappiness: clampMood(unhappiness) };
+  return {
+    boredom: clampMood(boredom),
+    unhappiness: clampMood(unhappiness),
+    stress: clampMood(stress),
+    discomfort: state.discomfort ?? 0,
+  };
 }
 
 /**
@@ -303,18 +505,28 @@ export function noteEaten(
 export interface MoodSave {
   boredom: number;
   unhappiness: number;
+  /** GĐ55: stress 0..100 (optional — GĐ54-era saves do not have it). */
+  stress?: number;
+  /** GĐ55: discomfort 0..100 (optional — GĐ54-era saves do not have it). */
+  discomfort?: number;
 }
 
 /** Sanitize a loaded save blob into a valid state (old saves have no field → fresh). */
 export function moodFromSave(v: unknown): MoodState {
   const out = freshMoodState();
   if (!v || typeof v !== 'object') return out;
-  const o = v as { boredom?: unknown; unhappiness?: unknown };
+  const o = v as { boredom?: unknown; unhappiness?: unknown; stress?: unknown; discomfort?: unknown };
   if (typeof o.boredom === 'number' && Number.isFinite(o.boredom)) {
     out.boredom = Math.max(0, Math.min(100, o.boredom));
   }
   if (typeof o.unhappiness === 'number' && Number.isFinite(o.unhappiness)) {
     out.unhappiness = Math.max(0, Math.min(100, o.unhappiness));
+  }
+  if (typeof o.stress === 'number' && Number.isFinite(o.stress)) {
+    out.stress = Math.max(0, Math.min(100, o.stress));
+  }
+  if (typeof o.discomfort === 'number' && Number.isFinite(o.discomfort)) {
+    out.discomfort = Math.max(0, Math.min(100, o.discomfort));
   }
   return out;
 }

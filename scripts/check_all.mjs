@@ -533,5 +533,18 @@ if (moodles2.status !== 0) {
   failed = true;
   console.log(`!! check_moodles2.mjs FAILED (exit ${moodles2.status})`);
 }
+// GĐ55 Moodles 3: Stress & Discomfort (the last two B42 mental
+// moodles — the set is now complete) — stress thresholds 25/50/75/90
+// weaken melee ~10%/level from Agitated, worsen gun accuracy 5%/
+// level from Agitated, feed unhappiness from level 2; discomfort
+// thresholds 20/40/60/80 have no direct penalty, feed stress +
+// unhappiness from level 2; both decay when the cause is gone;
+// entertainment calms stress; saved (GĐ54-era 2-field saves load).
+console.log('\n=== check_moodles3.mjs ===');
+const moodles3 = spawnSync(process.execPath, ['scripts/check_moodles3.mjs'], { stdio: 'inherit' });
+if (moodles3.status !== 0) {
+  failed = true;
+  console.log(`!! check_moodles3.mjs FAILED (exit ${moodles3.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

@@ -277,7 +277,10 @@ check('scene: tickMood is called in the driving + walking branches (not sleeping
 })(), '');
 check('scene: tickMood reads indoors via insideBuilding + radio + pain', (() => {
   const i = scene.indexOf('private tickMood');
-  const body = scene.slice(i, i + 600);
+  // GĐ55: the nearChase loop sits between the method start and the
+  // tickMood(...) call, so `pain:` moved to +615 — past the old 600
+  // window. Widen to 1400 (the whole method); code is unchanged.
+  const body = scene.slice(i, i + 1400);
   return body.includes('insideBuilding(this.player.x, this.player.y) >= 0') && body.includes('radioOn: this.radioOn') && body.includes('pain: this.medical.pain');
 })(), '');
 check('scene: completing a timed action notes the stimulus', scene.includes('this.mood = noteStimulus(this.mood, stimulusForTimedKind(a.kind));'), '');

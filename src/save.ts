@@ -636,18 +636,25 @@ function isWeight(v: unknown): boolean {
  * is discarded with the whole save, like every other corrupt field.
  * (The scene's moodFromSave clamps again on load, so a hand-edited
  * save inside the valid range still cannot break the tick.)
+ * GĐ55: stress + discomfort are optional too — GĐ54-era saves have
+ * no such fields and must still validate; when present they must
+ * also be numbers 0..100.
  */
 function isMood(v: unknown): boolean {
   if (v === undefined) return true;
   if (!isObj(v)) return false;
-  const o = v as { boredom?: unknown; unhappiness?: unknown };
+  const o = v as { boredom?: unknown; unhappiness?: unknown; stress?: unknown; discomfort?: unknown };
+  const inRange = (x: unknown): boolean =>
+    x === undefined || (isNum(x) && (x as number) >= 0 && (x as number) <= 100);
   return (
     isNum(o.boredom) &&
     (o.boredom as number) >= 0 &&
     (o.boredom as number) <= 100 &&
     isNum(o.unhappiness) &&
     (o.unhappiness as number) >= 0 &&
-    (o.unhappiness as number) <= 100
+    (o.unhappiness as number) <= 100 &&
+    inRange(o.stress) &&
+    inRange(o.discomfort)
   );
 }
 

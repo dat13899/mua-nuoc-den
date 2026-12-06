@@ -310,6 +310,8 @@ import {
   noteEaten,
   noteStimulus,
   stimulusForTimedKind,
+  stressLevel,
+  stressMeleeMult,
   tickMood,
   unhappyTimedMult,
   unhappinessLevel,
@@ -5671,7 +5673,10 @@ export class MapScene extends Phaser.Scene {
           this.panic,
           this.character.effects.has('brave'),
           this.character.effects.has('cowardly'),
-        );
+        ) *
+        // GĐ55: stress weakens the swing from Agitated up (B42: ~10%
+        // less melee damage per level — stressMeleeMult in moodles.ts).
+        stressMeleeMult(stressLevel(this.mood.stress));
       const spRes = damageAgainstSpecial(this.zombieSpecials.get(z), rawDmg, fromBehind, false);
       z.hp -= spRes.dmg;
       if (spRes.armoredBlock) this.showNotice('Giáp chống bạo động chắn đòn trực diện — hãy vòng sau lưng!');
@@ -5851,8 +5856,8 @@ export class MapScene extends Phaser.Scene {
       if (!tgt) continue;
       const chance =
         pellets > 1
-          ? pelletHitChance(def, tgt.dist, aimingLv, moving, this.panic)
-          : hitChance(def, tgt.dist, aimingLv, moving, this.panic);
+          ? pelletHitChance(def, tgt.dist, aimingLv, moving, this.panic, stressLevel(this.mood.stress))
+          : hitChance(def, tgt.dist, aimingLv, moving, this.panic, stressLevel(this.mood.stress));
       if (Math.random() >= chance) continue; // the pellet flies past
       const z = this.zombies[tgt.idx];
       const crit = Math.random() < critChance(aimingLv);
@@ -6244,9 +6249,12 @@ export class MapScene extends Phaser.Scene {
         lastDay: this.weight.lastDay,
       },
       // GĐ54: mood — boredom + unhappiness 0..100
+      // GĐ55: + stress + discomfort 0..100
       mood: {
         boredom: this.mood.boredom,
         unhappiness: this.mood.unhappiness,
+        stress: this.mood.stress,
+        discomfort: this.mood.discomfort,
       },
       // GĐ17: modified windows & upper-floor sheet ropes
       windows: [...this.windowStates.entries()].map(([key, state]) => ({ key, state: { ...state } })),
@@ -6700,15 +6708,35 @@ export class MapScene extends Phaser.Scene {
   // like panic, which also skips the sleeping branch). Driving and
   // riding count as moving; standing around indoors builds boredom
   // fastest, a radio left on halves the rise.
+  // GĐ55: the same tick also drives Stress (a chasing zombie within
+  // 10m — same range as panic, so a zombie hammering on your door
+  // counts too — the Knox infection, an infected or bleeding wound)
+  // and Discomfort (wet clothes, out-of-band body temperature,
+  // carried overload). Both feed unhappiness from level 2.
   private tickMood(dt: number): void {
     if (this.sleeping || this.gameOver) return;
     const gmin = dt * SURVIVAL.minPerRealSec;
     if (gmin <= 0) return;
+    let nearChase = false;
+    for (const z of this.zombies) {
+      if (z.state !== 'chase') continue;
+      if (Math.hypot(z.x - this.player.x, z.y - this.player.y) <= PANIC.range) {
+        nearChase = true;
+        break;
+      }
+    }
     this.mood = tickMood(this.mood, {
       moving: this.player.moving || !!this.driving || !!this.ridingBike,
       indoors: this.insideBuilding(this.player.x, this.player.y) >= 0,
       radioOn: this.radioOn,
       pain: this.medical.pain,
+      nearChase,
+      knox: this.medical.knox !== null,
+      woundInfected: this.medical.wounds.some((w) => w.infection >= 50),
+      bleeding: this.medical.wounds.some((w) => !w.bandaged && w.type !== 'fracture'),
+      wetness: this.wetness,
+      bodyTemp: this.bodyTemp,
+      loadRatio: this.inventory.capacity > 0 ? this.inventory.weight / this.inventory.capacity : 0,
     }, gmin);
   }
 
@@ -15086,6 +15114,8 @@ export class MapScene extends Phaser.Scene {
       loadRatio: this.inventory.capacity > 0 ? this.inventory.weight / this.inventory.capacity : 0,
       boredom: this.mood.boredom,
       unhappiness: this.mood.unhappiness,
+      stress: this.mood.stress,
+      discomfort: this.mood.discomfort,
     });
     const showMoodles = !hideAll && (!this.touchControlsOn || H >= 520) && moodles.length > 0;
     const showHotbar = !hideAll && !this.touchControlsOn && W >= 960;
