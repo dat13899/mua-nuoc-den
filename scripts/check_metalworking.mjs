@@ -127,7 +127,7 @@ check('SKILL_XP metalworking pacing is positive (~10 plates / ~9 welds to level 
     100 / metalworkingWeldRepair <= 10
   );
 })(), JSON.stringify({ b: SKILL_XP.metalworkingBarricade, w: SKILL_XP.metalworkingWeldRepair }));
-check('no skill books for Metalworking (like the other non-learnable skills)', !BOOK_SKILLS.includes('metalworking') && !ITEM_DEFS[bookDefId('metalworking', 1)], '');
+check('no skill books for Metalworking yet (GĐ13 books cover 8 skills; the brief does not add the 5 volumes)', !BOOK_SKILLS.includes('metalworking') && !ITEM_DEFS[bookDefId('metalworking', 1)], '');
 
 // --- steel plates: twice a wooden plank, fewer per door ---------------------
 check('METAL constants: max 2 plates/door, 2 sheets + 1 gas per plate, 1 sheet back on removal', (() => {
