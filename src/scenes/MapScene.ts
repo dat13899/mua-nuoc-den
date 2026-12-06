@@ -131,6 +131,15 @@ import {
   type RoadIndex,
   type ZombieType,
 } from '../zombies';
+// GĐ13: corpse loot — dead zombies leave lootable bodies
+import {
+  CORPSE_KEY_RADIUS,
+  CORPSE_LOOT_REACH,
+  corpseTitle,
+  rollCorpseLoot,
+  sweepCorpses,
+  type Corpse,
+} from '../corpses';
 // GĐ9: vehicles — cars, driving, fuel, hotwiring, mechanics, trunks
 import {
   CAR_TYPES,
@@ -464,7 +473,9 @@ type InteractKind =
   | 'generator'
   // GĐ9: car (enter), pump (gas station)
   | 'car'
-  | 'pump';
+  | 'pump'
+  // GĐ13: corpse (loot a dead zombie — same container panel)
+  | 'corpse';
 
 interface Interactable {
   kind: InteractKind;
@@ -486,6 +497,9 @@ interface Interactable {
   // GĐ9: car index (into this.cars) / fuel-pump index (into this.fuelPumps)
   car?: number;
   pump?: number;
+  // GĐ13: corpse id (stable id into this.corpses — never an index,
+  // rot/cap removal shifts indices)
+  corpse?: number;
 }
 
 interface OpenContainer {
@@ -642,6 +656,17 @@ export class MapScene extends Phaser.Scene {
   private craftPanel: Phaser.GameObjects.Container | null = null;
   private craftPanelRect = { x: 0, y: 0, w: 0, h: 0 };
   private openCrate: number | null = null;
+  // --- GĐ13: corpse loot — dead zombies leave lootable bodies. The
+  // corpses live in their own array (NOT in this.zombies): they are
+  // never counted as living zombies, never targeted, never pulled
+  // by noise. openCorpse is a stable corpse ID, not an index — rot
+  // and cap removal shift indices, ids do not.
+  private corpses: Corpse[] = [];
+  private corpseNextId = 1;
+  private openCorpse: number | null = null;
+  /** loot-roll RNG, seeded from runSeed in create() (deterministic
+   * per run — the loot itself is saved, so the RNG state is not) */
+  private corpseRng: () => number = Math.random;
   private timed: TimedAction | null = null;
   private timedText!: Phaser.GameObjects.Text;
   private timedGfx!: Phaser.GameObjects.Graphics;
@@ -855,6 +880,10 @@ export class MapScene extends Phaser.Scene {
     this.doorOpen = new Map();
     this.containerLoot = new Map();
     this.groundItems = [];
+    // GĐ13: fresh corpse state — no bodies from the last run
+    this.corpses = [];
+    this.corpseNextId = 1;
+    this.openCorpse = null;
     this.currentBuilding = -1;
     this.invOpen = false;
     this.openContainer = null;
@@ -921,6 +950,9 @@ export class MapScene extends Phaser.Scene {
     // spawns and the weather timeline are all derived from it, so the
     // seed must be swapped in BEFORE they are rolled below.
     if (this.loadedSave) this.runSeed = this.loadedSave.run.runSeed;
+    // GĐ13: corpse loot rolls are deterministic per run (seeded from
+    // the final runSeed — after the continued-run override above)
+    this.corpseRng = mulberry32((this.runSeed ^ 0x434f5250) >>> 0);
     const choice =
       this.loadedSave?.run.character ??
       (this.registry.get('character') as CharacterChoice | undefined) ??
@@ -1696,6 +1728,12 @@ export class MapScene extends Phaser.Scene {
           // (distance to the car's body, not its centre)
           const c = this.cars[this.openCar];
           if (!c || distToCarRect(this.player.x, this.player.y, c) > 3.5) {
+            this.closeInventory();
+          }
+        } else if (this.openCorpse !== null) {
+          // GĐ13: walking away from the corpse closes its loot panel
+          const c = this.corpses.find((x) => x.id === this.openCorpse);
+          if (!c || Math.hypot(c.x - this.player.x, c.y - this.player.y) > 3.5) {
             this.closeInventory();
           }
         }
@@ -2968,6 +3006,64 @@ export class MapScene extends Phaser.Scene {
     if (Math.cos(car.angle) !== 0) this.player.facing = Math.cos(car.angle) > 0 ? 1 : -1;
   }
 
+  /** GĐ13: one zombie dies — exactly once. Sets the dying state,
+   * counts the kill, plays the groan, and leaves a lootable CORPSE
+   * on the ground (the corpse is a separate body, not a zombie: it
+   * is never counted, targeted or pulled by noise). All three death
+   * paths (melee / run over / shot) go through here, so no death
+   * can skip the corpse — or double-count the kill. */
+  private killZombie(z: Zombie): void {
+    if (z.state === 'dying') return;
+    z.state = 'dying';
+    z.deathT = 0;
+    this.kills++;
+    // GĐ10: the death groan
+    this.sfx.zombieDeath();
+    this.spawnCorpse(z);
+  }
+
+  /** GĐ13: leave a corpse where the zombie died, with its loot roll
+   * made ONCE here (never re-rolled on open). The car key goes to
+   * the nearest ELIGIBLE car: locked, key not in the ignition, key
+   * not yet found, within CORPSE_KEY_RADIUS — a car that is already
+   * open or already keyed needs no key, so no key drops for it. */
+  private spawnCorpse(z: Zombie): void {
+    let carIdx: number | null = null;
+    let bestD = CORPSE_KEY_RADIUS;
+    for (let i = 0; i < this.cars.length; i++) {
+      const c = this.cars[i];
+      if (!c.locked || c.keyKind === 'ignition' || c.hasKey) continue;
+      const d = distToCarRect(z.x, z.y, c);
+      if (d < bestD) {
+        bestD = d;
+        carIdx = i;
+      }
+    }
+    this.corpses.push({
+      id: this.corpseNextId++,
+      x: z.x,
+      y: z.y,
+      type: z.type,
+      shirt: z.shirt,
+      pants: z.pants,
+      seed: z.seed,
+      bornMin: this.clockMin,
+      loot: rollCorpseLoot(z.type, this.corpseRng, carIdx),
+    });
+    // the cap is enforced by the sweep (oldest rots first)
+    this.applyCorpseSweep();
+  }
+
+  /** GĐ13: rot + cap sweep. If the corpse the player is looting rots
+   * away, the panel closes safely instead of pointing at a gone body. */
+  private applyCorpseSweep(): void {
+    const s = sweepCorpses(this.corpses, this.clockMin);
+    if (this.openCorpse !== null && s.removedIds.includes(this.openCorpse)) {
+      this.closeInventory();
+    }
+    this.corpses = s.kept;
+  }
+
   /** Zombies caught under the car (new rect + midpoint rect). */
   private checkRunOver(car: CarState, oldX: number, oldY: number): void {
     const midProbe: CarState = { ...car, x: (car.x + oldX) / 2, y: (car.y + oldY) / 2 };
@@ -2996,13 +3092,7 @@ export class MapScene extends Phaser.Scene {
       z.x = nx;
       z.y = ny;
     }
-    if (z.hp <= 0 && z.state !== 'dying') {
-      z.state = 'dying';
-      z.deathT = 0;
-      this.kills++;
-      // GĐ10: the death groan (run over)
-      this.sfx.zombieDeath();
-    }
+    if (z.hp <= 0) this.killZombie(z); // GĐ13: leaves a corpse
     if (speed > VEHICLES.joltSpeed) this.damagePlayer(VEHICLES.joltDamage, true);
     if (
       speed > VEHICLES.tireFlatSpeed &&
@@ -3075,6 +3165,15 @@ export class MapScene extends Phaser.Scene {
     if (carWrecked(car)) {
       this.showNotice('Xe đã hỏng hoàn toàn — không lái được nữa');
       return;
+    }
+    // GĐ13: a car key looted from a corpse unlocks ITS car (the key
+    // stays on the key ring — Zomboid keys are kept, not consumed)
+    if (car.locked && !car.hasKey) {
+      const key = this.inventory.items.find((it) => it.defId === 'car_key' && it.carIdx === idx);
+      if (key) {
+        car.hasKey = true;
+        this.showNotice('Mở khóa bằng chìa khóa tìm được trên xác zombie');
+      }
     }
     if (car.locked && !car.hasKey) {
       this.showNotice('Xe đã khóa — cần chìa khóa hoặc câu dây [L] (cần Cơ khí 1)');
@@ -3429,11 +3528,7 @@ export class MapScene extends Phaser.Scene {
       z.x = zx1;
       z.y = zy1;
       if (z.hp <= 0) {
-        z.state = 'dying';
-        z.deathT = 0;
-        this.kills++;
-        // GĐ10: the death groan
-        this.sfx.zombieDeath();
+        this.killZombie(z); // GĐ13: leaves a corpse
         this.gainSkillXp('strength', SKILL_XP.strengthPerKill);
       }
     }
@@ -3575,10 +3670,7 @@ export class MapScene extends Phaser.Scene {
       z.x = zx2;
       z.y = zy2;
       if (z.hp <= 0) {
-        z.state = 'dying';
-        z.deathT = 0;
-        this.kills++;
-        this.sfx.zombieDeath();
+        this.killZombie(z); // GĐ13: leaves a corpse
         this.gainSkillXp('aiming', SKILL_XP.aimingPerKill);
       }
       if (!hitSomething) {
@@ -3822,6 +3914,8 @@ export class MapScene extends Phaser.Scene {
       built: this.built.map((b) => ({ x: b.x, y: b.y, kind: b.kind, loot: b.loot.map((it) => ({ ...it })), water: b.water })),
       plots: [...this.plots.entries()],
       generators: this.generators.map((g) => ({ ...g })),
+      // GĐ13: corpses with their (possibly partly looted) loot
+      corpses: this.corpses.map((c) => ({ ...c, loot: c.loot.map((it) => ({ ...it })) })),
       cars: this.cars.map((c) => ({ ...c, trunk: c.trunk.map((it) => ({ ...it })) })),
       driving: this.driving ? this.cars.indexOf(this.driving) : -1,
       fuelPumps: this.fuelPumps.map((p) => ({ ...p })),
@@ -3905,6 +3999,16 @@ export class MapScene extends Phaser.Scene {
     this.built = r.built.map((b) => ({ x: b.x, y: b.y, kind: b.kind as BuildKind, loot: b.loot.map((it) => ({ ...it })), water: b.water }));
     this.plots = new Map(r.plots);
     this.generators = r.generators.map((g) => ({ ...g }));
+    // GĐ13: corpses (old saves have no field — start empty). Rotten
+    // corpses are swept at once, so a body that died 12+ game-hours
+    // before the save is not resurrected by loading.
+    this.corpses = (r.corpses ?? []).map((c) => ({
+      ...c,
+      type: c.type as Corpse['type'],
+      loot: c.loot.map((it) => ({ ...it })),
+    }));
+    this.corpseNextId = this.corpses.reduce((m, c) => Math.max(m, c.id), 0) + 1;
+    this.applyCorpseSweep();
     this.cars = r.cars.map((c) => ({ ...c, trunk: c.trunk.map((it) => ({ ...it })) }));
     this.driving = r.driving >= 0 && r.driving < this.cars.length ? this.cars[r.driving] : null;
     this.fuelPumps = r.fuelPumps.map((p) => ({ ...p }));
@@ -4641,6 +4745,9 @@ export class MapScene extends Phaser.Scene {
     this.zombies = this.zombies.filter(
       (z) => z.state !== 'dying' || z.deathT < SURVIVAL.zombieDeathFade,
     );
+    // GĐ13: corpses rot (12 game-hours) / cap — the sweep also closes
+    // the loot panel when the open corpse rots away
+    this.applyCorpseSweep();
   }
 
   private updatePickups(): void {
@@ -4827,7 +4934,12 @@ export class MapScene extends Phaser.Scene {
       }
       if (carBest >= 0) {
         const c = this.cars[carBest];
-        const locked = c.locked && !c.hasKey;
+        // GĐ13: a corpse-looted key for this car counts as having the
+        // key (entering then works — see enterCar)
+        const hasKey =
+          c.hasKey ||
+          this.inventory.items.some((it) => it.defId === 'car_key' && it.carIdx === carBest);
+        const locked = c.locked && !hasKey;
         const label = carWrecked(c)
           ? `Xe hỏng (${CAR_TYPES[c.type].name})`
           : locked
@@ -4879,6 +4991,14 @@ export class MapScene extends Phaser.Scene {
         consider({ kind: 'ground', label: `Nhặt ${itemDef(g.item).name}`, dist: d, ground: g });
       }
     }
+    // GĐ13: corpses (within CORPSE_LOOT_REACH) — loot with E, the
+    // same as a furniture container (the panel is shared)
+    for (const c of this.corpses) {
+      const d = Math.hypot(c.x - px, c.y - py);
+      if (d < CORPSE_LOOT_REACH) {
+        consider({ kind: 'corpse', label: 'Lục xác', dist: d, corpse: c.id });
+      }
+    }
     // GĐ5: lake shore (within 2.5m of the water edge) — refill the
     // watering can if it needs water, otherwise fish (needs a rod).
     // Foraging is the fallback E-action on grass, only when nothing
@@ -4911,6 +5031,8 @@ export class MapScene extends Phaser.Scene {
       this.toggleDoor(t.building);
     } else if (t.kind === 'container' && t.building !== undefined && t.furn !== undefined) {
       this.openContainerAt(t.building, t.furn);
+    } else if (t.kind === 'corpse' && t.corpse !== undefined) {
+      this.openCorpseAt(t.corpse);
     } else if (t.kind === 'bed') {
       this.trySleep();
     } else if (t.kind === 'stove' && t.building !== undefined) {
@@ -5160,6 +5282,25 @@ export class MapScene extends Phaser.Scene {
     this.buildPanel();
   }
 
+  /** GĐ13: open a corpse (same two-column panel as furniture / a
+   * crate / a trunk — the loot lives on the corpse itself, so it
+   * persists with the body for the whole run, across save/load). */
+  private openCorpseAt(id: number): void {
+    const c = this.corpses.find((x) => x.id === id);
+    if (!c) return;
+    this.openCorpse = id;
+    this.openContainer = null;
+    this.openCrate = null;
+    this.openCar = null; // GĐ9: only one container at a time
+    this.invOpen = true;
+    this.selPanel = 'cont';
+    this.selIndex = 0;
+    this.scrollOffset = 0;
+    // GĐ10: the loot rustle
+    this.sfx.rustle();
+    this.buildPanel();
+  }
+
   /** Items of the currently open container (furniture, built crate, or
    * GĐ9: a car's trunk — the trunk array lives on the car itself, so
    * items persist with the car for the whole run). */
@@ -5167,6 +5308,9 @@ export class MapScene extends Phaser.Scene {
     if (this.openContainer) return this.lootFor(this.openContainer.building, this.openContainer.furn);
     if (this.openCrate !== null) return this.built[this.openCrate]?.loot ?? null;
     if (this.openCar !== null) return this.cars[this.openCar]?.trunk ?? null;
+    // GĐ13: a corpse's loot (null when the body rotted away mid-panel —
+    // the sweep closes the panel, this is the belt-and-braces guard)
+    if (this.openCorpse !== null) return this.corpses.find((c) => c.id === this.openCorpse)?.loot ?? null;
     return null;
   }
 
@@ -5181,6 +5325,10 @@ export class MapScene extends Phaser.Scene {
     if (this.openCar !== null) {
       const c = this.cars[this.openCar];
       return c ? `Cốp xe (${CAR_TYPES[c.type].name})` : 'Cốp xe';
+    }
+    if (this.openCorpse !== null) {
+      const c = this.corpses.find((x) => x.id === this.openCorpse);
+      return c ? corpseTitle(c.type) : 'Xác zombie';
     }
     return 'Tủ chứa đồ';
   }
@@ -5202,6 +5350,7 @@ export class MapScene extends Phaser.Scene {
     this.openContainer = null;
     this.openCrate = null;
     this.openCar = null; // GĐ9
+    this.openCorpse = null; // GĐ13
     if (this.panel) {
       this.panel.destroy();
       this.panel = null;
@@ -5368,6 +5517,12 @@ export class MapScene extends Phaser.Scene {
         s += isBroken(inst) ? '  (Hỏng)' : `  (${Math.round(inst.condition)}%)`;
       }
       if (this.equippedWeapon === inst) s += '  [Đang dùng]';
+    }
+    // GĐ13: a car key shows which car it opens (the car type — the
+    // key item itself is the same for every car)
+    if (inst.defId === 'car_key' && inst.carIdx !== undefined) {
+      const c = this.cars[inst.carIdx];
+      if (c) s += `  (${CAR_TYPES[c.type].name})`;
     }
     // GĐ5: freshness state for perishables; water level for the can
     // GĐ8: freshness accounts for time spent in a powered fridge
@@ -7722,6 +7877,9 @@ export class MapScene extends Phaser.Scene {
       /** GĐ2: inside a building — 'floor' draws first, 'walls' last */
       part?: 'floor' | 'walls';
       z?: Zombie;
+      /** GĐ13: a corpse lying on the ground (drawn like a zombie,
+       * but it is a body — never a target) */
+      corpse?: Corpse;
       p?: Pickup;
       f?: Furniture;
       gi?: GroundItem;
@@ -7844,6 +8002,13 @@ export class MapScene extends Phaser.Scene {
     // inside the car (the car itself is in the depth sort below)
     if (!this.driving) items.push({ depth: pDepth, alpha: 1 });
     // GĐ1: zombies + pickups in view (depth-sorted with the rest)
+    // GĐ13: corpses lie on the ground — pushed BEFORE the zombies so
+    // a dying zombie fades onto its own corpse (the sort is stable,
+    // equal depth keeps insertion order, so no pop when it vanishes)
+    for (const c of this.corpses) {
+      if (c.x < wMinX - 5 || c.x > wMaxX + 5 || c.y < wMinY - 5 || c.y > wMaxY + 5) continue;
+      items.push({ depth: c.x + c.y, corpse: c, alpha: 1 });
+    }
     for (const z of this.zombies) {
       if (z.x < wMinX - 5 || z.x > wMaxX + 5 || z.y < wMinY - 5 || z.y > wMaxY + 5) continue;
       const a =
@@ -7909,6 +8074,7 @@ export class MapScene extends Phaser.Scene {
       else if (it.b && it.part === 'walls') this.drawInteriorWalls(g, it.b, it.bi ?? -1, it.alpha);
       else if (it.b) this.drawBuilding(g, it.b, it.bi ?? -1, it.alpha, it.hideRoof ?? false);
       else if (it.z) this.drawZombie(g, it.z, it.alpha);
+      else if (it.corpse) this.drawCorpse(g, it.corpse);
       else if (it.p) this.drawPickup(g, it.p);
       else if (it.f) this.drawFurniture(g, it.f);
       else if (it.gi) this.drawGroundItem(g, it.gi);
@@ -8848,6 +9014,31 @@ export class MapScene extends Phaser.Scene {
   // shambler — hunched, arms reaching out (GĐ1 look);
   // runner — leaning forward, arms pumping at its sides, wide stride;
   // crawler — flat on the ground, pulling itself forward with its arms.
+  /** GĐ13: a corpse on the ground — the same lying body the dying
+   * zombie fades into (shirt / pants / grey-green head), plus a
+   * blood pool so it reads as a body, never as a living zombie.
+   * The head lies on the side the zombie's seed picks, so bodies
+   * do not all look identical. */
+  private drawCorpse(g: Phaser.GameObjects.Graphics, c: Corpse): void {
+    const p = worldToScreen(c.x, c.y, 0);
+    const sx = Math.round(p.x);
+    const sy = Math.round(p.y);
+    const flip = c.seed % 2 < 1 ? 1 : -1;
+    // blood pool under the body
+    g.fillStyle(0x5a1414, 0.55);
+    g.fillEllipse(sx, sy, 22, 8);
+    // shadow
+    g.fillStyle(0x000000, 0.2);
+    g.fillEllipse(sx, sy - 1, 16, 5);
+    // lying body: shirt torso + pants legs + dead grey-green head
+    g.fillStyle(c.shirt, 1);
+    g.fillRect(sx - 8, sy - 6, 16, 5);
+    g.fillStyle(c.pants, 1);
+    g.fillRect(sx - 8, sy - 1, 16, 3);
+    g.fillStyle(0x8ea592, 1);
+    g.fillRect(sx + 8 * flip, sy - 5, 5, 4);
+  }
+
   private drawZombie(g: Phaser.GameObjects.Graphics, z: Zombie, alpha: number): void {
     const p = worldToScreen(z.x, z.y, 0);
     const sx = Math.round(p.x);

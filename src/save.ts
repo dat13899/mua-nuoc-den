@@ -92,6 +92,21 @@ export interface GeneratorSave {
   on: boolean;
 }
 
+/** GĐ13: a corpse on the ground — position + what it was + its
+ * (possibly partly looted) loot + when it died (rot is measured
+ * from bornMin, so the round-trip must preserve it exactly). */
+export interface CorpseSave {
+  id: number;
+  x: number;
+  y: number;
+  type: string;
+  shirt: number;
+  pants: number;
+  seed: number;
+  bornMin: number;
+  loot: ItemInstance[];
+}
+
 /** GĐ12: helicopter event schedule + in-progress flight. Optional —
  * saves from before this feature do not have it (the scene migrates
  * by rolling the schedule forward from the run seed). */
@@ -167,6 +182,9 @@ export interface RunSave {
   plots: [string, Plot][];
   generators: GeneratorSave[];
   cars: CarState[];
+  /** GĐ13: corpses with their loot (optional — saves from before
+   * this feature do not have it; the scene starts empty then). */
+  corpses?: CorpseSave[];
   /** index into cars, -1 = on foot */
   driving: number;
   fuelPumps: { x: number; y: number; poiIdx: number; supply: number }[];
@@ -310,6 +328,28 @@ function isBuiltArray(v: unknown): boolean {
   return Array.isArray(v) && v.every((b) => isObj(b) && isItemArray(b.loot));
 }
 
+/** GĐ13 corpses: optional (old saves do not have the field). When
+ * present, every entry carries a numeric position + id + bornMin
+ * and a valid loot array (applySaveData spreads the loot into the
+ * live corpse — a broken entry would corrupt the corpse tick). */
+function isCorpseArray(v: unknown): boolean {
+  if (v === undefined) return true;
+  if (!Array.isArray(v)) return false;
+  return v.every(
+    (c) =>
+      isObj(c) &&
+      isNum(c.id) &&
+      isNum(c.x) &&
+      isNum(c.y) &&
+      isStr(c.type) &&
+      isNum(c.shirt) &&
+      isNum(c.pants) &&
+      isNum(c.seed) &&
+      isNum(c.bornMin) &&
+      isItemArray(c.loot),
+  );
+}
+
 /** Container loot: [key, items[]] pairs with valid items. */
 function isContainerLoot(v: unknown): boolean {
   return isPairArray(v) && v.every(([, items]) => isItemArray(items));
@@ -383,6 +423,7 @@ export function validateSave(data: unknown): SaveData | null {
     return null;
   }
   if (!isHelicopter(r.helicopter)) return null;
+  if (!isCorpseArray(r.corpses)) return null;
   if (!isNum(r.driving) || !isBool(r.radioOn) || !isNum(r.radioMin) || !isNum(r.lastForecastDay)) return null;
   return data as unknown as SaveData;
 }

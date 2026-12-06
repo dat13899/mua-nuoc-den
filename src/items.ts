@@ -197,6 +197,10 @@ export const ITEM_DEFS: Record<string, ItemDef> = {
   car_parts: { id: 'car_parts', name: 'Phụ tùng xe', kind: 'misc', weight: 1.5 },
   scrap_metal: { id: 'scrap_metal', name: 'Kim loại phế liệu', kind: 'misc', weight: 1.0 },
   spare_tire: { id: 'spare_tire', name: 'Lốp dự phòng', kind: 'misc', weight: 3.5 },
+  // --- GĐ13: a car key looted from a corpse (Zomboid: the dead
+  // often carry the key to the car they drove). The key's car is
+  // stored on the instance (carIdx) — see rollCorpseLoot.
+  car_key: { id: 'car_key', name: 'Chìa khóa xe', kind: 'misc', weight: 0.05 },
 };
 
 export interface ItemInstance {
@@ -219,6 +223,11 @@ export interface ItemInstance {
   /** GĐ11: stack size for stackable items (ammo): how many rounds
    * this one instance holds. Undefined = 1 (every non-ammo item). */
   count?: number;
+  /** GĐ13: a car key looted from a corpse — the index into the
+   * scene's cars array of the car this key unlocks (undefined =
+   * not a car key). The key stays on the key ring: it is never
+   * consumed, it just sets that car's hasKey when you get in. */
+  carIdx?: number;
 }
 
 export function makeItem(defId: string, bornMin?: number, count = 1): ItemInstance {
