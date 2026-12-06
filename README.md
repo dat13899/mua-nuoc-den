@@ -14,7 +14,7 @@ Chơi ngay: **https://game.btdat.io.vn/**
 ## Công nghệ
 
 - **Phaser 3.90 + TypeScript + Vite**, render isometric.
-- Nhân vật chính: sprite pixel art ninja (PixelLab, 8 hướng, đi/chạy/idle).
+- Nhân vật chính, zombie 3 loại, xe 2 bánh và vũ khí cầm tay: sprite pixel art 8 hướng (zero-GC sprite pool, có cờ rollback).
 - Âm thanh tổng hợp bằng Web Audio (không file nhạc ngoài).
 - Save/load bằng localStorage, autosave mỗi giờ trong game; chết là mất save (permadeath).
 
@@ -27,7 +27,7 @@ npm run build   # tsc + vite build -> dist/
 node scripts/check_all.mjs   # chạy toàn bộ check script, phải ra "ALL PHASE CHECKS PASSED"
 ```
 
-Push lên `master` → GitHub Actions tự build (`npm ci` → `npm run build`) và deploy bằng Wrangler lên https://game.btdat.io.vn/.
+Push lên `master` → GitHub Actions tự build (`npm ci` → `npm run build` → `node scripts/check_all.mjs`) và deploy bằng Wrangler lên https://game.btdat.io.vn/.
 
 ## Hệ thống gameplay
 
@@ -47,9 +47,10 @@ Push lên `master` → GitHub Actions tự build (`npm ci` → `npm run build`) 
 - Báo động nhà: ~20% nhà có báo động, hú 30 phút, ồn 100 m, chỉ nổ khi nhà có điện.
 
 ### Chế tạo, xây dựng, nông trại
-- **22 công thức** (14 chế tạo + 8 xây dựng): chắn cửa tối đa 4 ván, hàn tấm thép lên cửa, xây tile 1×1 m, lửa trại, molotov, lều...
+- **23 công thức** (15 chế tạo + 8 xây dựng, gồm dây vải thoát hiểm `sheet_rope`): chắn cửa/cửa sổ tối đa 4 ván, hàn tấm thép lên cửa, xây tile 1×1 m, lửa trại, molotov, lều...
 - Trồng 4 loại cây, câu cá, hái lượm, nấu ăn (bếp + công thức), bẫy thú (dây/lồng, chuột/chim/thỏ/sóc).
-- Xe: 4 loại, 48 xe trên map, lái/cốp/sửa/hút xăng/câu dây; 4 trạm xăng thật từ POI OSM.
+- Ô tô: 4 loại, 48 xe trên map, lái/cốp/sửa/hút xăng/câu dây; 4 trạm xăng thật từ POI OSM.
+- Xe 2 bánh Hà Nội 1993 (GĐ19): Xe đạp Phượng Hoàng (không tốn xăng, không ồn), Honda Cub 81 và xe máy Minsk — luồn được ngõ nhỏ 1,2 m, có đổ xăng bằng can xăng (`F` hoặc dùng từ túi), vật lý ngã xe khi tông tường hoặc bị zombie kéo.
 
 ### Súng
 - Pistol 9 mm / shotgun 12 ly / rifle .308; độ chính xác theo kỹ năng Aiming + khoảng cách + di chuyển + hoảng sợ; ồn 60 m; kẹt súng khi độ bền <50.
@@ -73,14 +74,21 @@ Push lên `master` → GitHub Actions tự build (`npm ci` → `npm run build`) 
 - **770 chi tiết bề mặt**: rác, vết nứt, vũng nước (to/đậm hơn khi mưa), bẩn/rêu chân tường (chỉ đặt ở mặt tường nhìn thấy được), cột điện, dây phơi, máy lạnh, biển hiệu.
 - Mọi thứ tương tác được: tủ/tủ lạnh/cốp lục được, cửa chắn/phá được, đèn/bếp/giường/TV/radio dùng thật.
 
+### Cửa sổ, Đa tầng, Tầm nhìn, Hà Nội 1993 & Meta-World (GĐ17–GĐ21)
+- **Cửa sổ & Đa tầng (GĐ17)**: mở/đập kính/dọn kính/trèo cửa sổ, đóng ván cửa sổ, đi cầu thang lên nhiều tầng trong nhà cao tầng, buộc dây vải thoát hiểm (`sheet_rope`) để leo lên/tụt xuống.
+- **Tầm nhìn FOV & Ánh sáng động (GĐ18)**: nón nhìn 110° bị tường che khuất, sương mù khám phá, vòng sóng âm cảnh báo zombie khuất tầm nhìn, nguồn sáng động từ đèn pin, lửa trại, đèn xe và đèn đường khi có điện.
+- **Bản sắc Hà Nội 1993 (GĐ19)**: địa danh đặc trưng (chợ dân sinh, khu tập thể, trạm y tế/hiệu thuốc, tiệm sửa xe máy, đồn công an, trường học) cùng vật phẩm bản địa (Áo mưa cánh dơi, Cao Sao Vàng, Phích nước Rạng Đông, Mì tôm Miliket).
+- **Bản đồ giấy, Nhà trú ẩn & Legacy World (GĐ20)**: nhấn `P` mở Bản đồ giấy Hoàng Cầu (ghim bằng Bút chì, xóa bằng Cục tẩy, đọc Bản đồ ghi chú để mở khóa 5 Nhà trú ẩn đóng ván có nhật ký); sau khi chết có thể chọn **"Tiếp tục thế giới cũ (nhân vật mới)"** để quay lại căn cứ và tìm xác zombie nhân vật cũ.
+- **Sprite 8 hướng & Hiệu năng (GĐ21)**: sprite sheet 8 hướng cho zombie (shambler/runner/crawler), xe 2 bánh và vũ khí cầm tay với zero-GC object pool.
+
 ## Điều khiển (chuẩn Project Zomboid B42)
 
 | Nhóm | Phím |
 |---|---|
 | Di chuyển | WASD / mũi tên; Shift giữ = chạy; Alt = chạy nước rút; C = lén (toggle); Ctrl giữ = đi chậm |
 | Chiến đấu | Chuột trái / J = đánh; Space = xô; chuột phải / Ctrl = ngắm; R = nạp đạn (ưu tiên: gỡ băng > sửa xe > nạp đạn); Q = hét |
-| Tương tác | E = tương tác/mở cửa/lên xe; F = phá đồ/hút xăng; T = cốp xe; Z = chắn cửa; N = gỡ ván; O = hàn thép; G = cuốc đất; V = đào giun |
-| Bảng | I / Tab = túi đồ; H = sức khỏe; L = kỹ năng; B = chế tạo; M = bản đồ; 1/2 = ăn/uống nhanh |
+| Tương tác | E = tương tác/mở cửa/cửa sổ/cầu thang/lên xe; F = phá đồ/đập-dọn kính/đổ-hút xăng; T = cốp xe; M = câu dây xe; Z = chắn cửa/cửa sổ; N = gỡ ván; O = hàn thép; G = cuốc đất; V = đào giun |
+| Bảng | I / Tab = túi đồ; H = sức khỏe; L = kỹ năng; B = chế tạo; P = bản đồ giấy; 1/2 = ăn/uống nhanh |
 | Hệ thống | Esc = tạm dừng/menu; lăn chuột = zoom; 0 = reset zoom; F9 = debug |
 
 Phím cố định theo mẫu Zomboid, chưa đổi được trong game (xem màn "Điều khiển" trong Cài đặt).
@@ -120,6 +128,15 @@ src/
   blocks.ts          14 block + dân số, chia zombie/loot
   worldcover.ts      phủ kín mặt đất
   surfacedetail.ts   chi tiết bề mặt
+  windows.ts         cửa sổ (mở, đập/dọn kính, trèo, đóng ván)
+  floors.ts          đa tầng, cầu thang, dây vải thoát hiểm
+  vision.ts          nón tầm nhìn FOV, fog, ánh sáng động, sóng âm
+  twowheel.ts        xe 2 bánh Hà Nội 1993 (xe đạp, Cub 81, Minsk)
+  landmarks.ts       địa danh & loot đặc trưng Hà Nội 1993
+  worldmap.ts        bản đồ giấy Hoàng Cầu & ghi chú bút chì
+  safehouse.ts       nhà trú ẩn đóng ván & bản đồ ghi chú
+  legacy.ts          thế giới chia sẻ khi chơi lại nhân vật mới
+  sprites8.ts        sprite 8 hướng & zero-GC sprite pool
   touch.ts           điều khiển cảm ứng
   safearea.ts        safe area điện thoại
   controls.ts        bảng phím (single source of truth)

@@ -117,6 +117,14 @@ check('wiring: MapScene preloads & pools zombie, bike and weapon sprites',
   scene.includes('acquireZombieSprite(') &&
   scene.includes('flushUnusedPooledSprites('),
 );
+check('regression: weaponHandSprite hides when driving/riding, restart resets GĐ17–20, worldMap Esc/zoom/dt wired',
+  scene.includes('this.weaponHandSprite?.setVisible(false);') &&
+  scene.includes('if (esc && this.worldMapOpen) this.closeWorldMap();') &&
+  scene.includes('if (this.worldMapPanel) this.worldMapPanel.setPosition(tl.x, tl.y).setScale(inv);') &&
+  scene.includes('this.draw(dt);') &&
+  scene.includes('this.windowStates.clear();') &&
+  scene.includes('this.exploredCells.clear();'),
+);
 
 console.log(fail ? `\n${fail} GĐ21 CHECK(S) FAILED (of ${total})` : `\nALL GĐ21 CHECKS PASSED (${total} asserts)`);
 process.exit(fail ? 1 : 0);

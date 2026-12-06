@@ -55,7 +55,7 @@ export const SAFEHOUSE_LOOT: LootTable = {
     { id: 'ao_mua', w: 2, min: 1, max: 1 },
     { id: 'cao_sao_vang', w: 2, min: 1, max: 1 },
     { id: 'nails', w: 3, min: 4, max: 8 },
-    { id: 'gas_can', w: 2, min: 1, max: 1 },
+    { id: 'gasoline', w: 2, min: 1, max: 1 },
   ],
 };
 

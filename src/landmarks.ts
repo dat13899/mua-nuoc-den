@@ -120,7 +120,7 @@ export const HANOI_CLINIC_LOOT: LootTable = {
   entries: [
     { id: 'bandage', w: 5, min: 1, max: 3 },
     { id: 'cao_sao_vang', w: 4, min: 1, max: 2 },
-    { id: 'disinfectant', w: 3, min: 1, max: 1 },
+    { id: 'alcohol', w: 3, min: 1, max: 1 },
     { id: 'antibiotics', w: 2, min: 1, max: 1 },
     { id: 'painkillers', w: 3, min: 1, max: 2 },
     { id: 'suture', w: 2, min: 1, max: 1 },
@@ -134,7 +134,7 @@ export const HANOI_BIKESHOP_LOOT: LootTable = {
   entries: [
     { id: 'car_parts', w: 4, min: 1, max: 2 },
     { id: 'scrap_metal', w: 4, min: 1, max: 2 },
-    { id: 'gas_can', w: 2, min: 1, max: 1 },
+    { id: 'gasoline', w: 2, min: 1, max: 1 },
     { id: 'ao_mua', w: 2, min: 1, max: 1 },
     { id: 'hammer', w: 2, min: 1, max: 1 },
     { id: 'screwdriver', w: 2, min: 1, max: 1 },

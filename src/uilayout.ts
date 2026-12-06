@@ -207,6 +207,15 @@ export interface DrivingHudData {
   lights: boolean;
 }
 
+export interface BikeHudData {
+  name: string;
+  kmh: number;
+  isMotor: boolean;
+  fuel: number;
+  fuelCap: number;
+  body: number; // 0..100
+}
+
 export interface WorldHudData {
   /** `Hồ Hoàng Cầu, Hà Nội · Ngày 1 | 09:00` (location + clock — the
    *  clockLabel 'Ban ngày/Đêm' suffix is dropped here: it does not
@@ -227,6 +236,10 @@ export interface WorldHudData {
   broadcast: string;
   gun: GunHudData | null;
   driving: DrivingHudData | null;
+  /** GĐ19: active two-wheeler (bicycle / Cub 81 / Minsk). */
+  bike?: BikeHudData | null;
+  /** GĐ17: current building floor index (0 = ground, 1 = Tầng 2...). */
+  floor?: number;
 }
 
 /** One gun line, compact enough for the 340px zone (the old line was
@@ -259,14 +272,28 @@ export function drivingLines(d: DrivingHudData): string[] {
  *  second at speed). Every line is truncated to maxTextW as a safety
  *  net — the builders above keep them short, so truncation only ever
  *  bites the 40-char road name and the 108-char radio broadcast. */
+export function bikeLines(b: BikeHudData): string[] {
+  if (!b.isMotor) {
+    return [
+      `Xe: ${b.name} — ${b.kmh} km/h`,
+      `Độ bền ${Math.round(b.body)}% · Xe đạp · E: xuống xe`,
+    ];
+  }
+  return [
+    `Xe: ${b.name} — ${b.kmh} km/h`,
+    `Xăng ${b.fuel.toFixed(1)}/${b.fuelCap}L · Độ bền ${Math.round(b.body)}% · E: xuống`,
+  ];
+}
+
 export function worldClusterLines(
   d: WorldHudData,
   fontPx: number,
   maxTextW: number = WORLD_CLUSTER_MAX_TEXT_W,
 ): string[] {
+  const floorTag = d.floor && d.floor > 0 ? ` · Tầng ${d.floor + 1}` : '';
   const lines: string[] = [
     d.locationClock,
-    ...(d.driving ? [] : [`Đường: ${d.street || '—'}`]),
+    ...(d.driving || d.bike ? [] : [`Đường: ${d.street || '—'}${floorTag}`]),
     `Thời tiết: ${d.weather} ${Math.round(d.tempC)}°C · ${d.season}`,
     `Ướt ${Math.round(d.wetness)}% · Thân nhiệt ${d.bodyTemp.toFixed(1)}°C (${d.date})`,
   ];
@@ -275,6 +302,7 @@ export function worldClusterLines(
   if (d.radioOn) lines.push(`Radio: BẬT — ${d.broadcast || 'đang phát'}`);
   if (d.gun) lines.push(gunLine(d.gun));
   if (d.driving) lines.push(...drivingLines(d.driving));
+  else if (d.bike) lines.push(...bikeLines(d.bike));
   return lines.map((l) => truncateToWidth(l, fontPx, maxTextW));
 }
 
@@ -301,6 +329,8 @@ export interface CtxHudData {
   barricade: { planks: number; metal: number } | null;
   placingLabel: string | null; // buildKind label while placing
   inside: boolean;
+  /** GĐ17: current building floor index (0 = ground, 1 = Tầng 2...). */
+  floor?: number;
   sneaking: boolean;
   panic: number; // 0..100
 }
@@ -319,7 +349,7 @@ export function contextStripLines(d: CtxHudData): string[] {
   if (d.dismantleLabel) lines.push(`> F: ${d.dismantleLabel}`);
   if (d.barricade) lines.push(barricadeLine(d.barricade));
   if (d.placingLabel) lines.push(`> Đang đặt: ${d.placingLabel} — Enter: xây, Esc: hủy`);
-  if (d.inside) lines.push('Đang ở trong nhà');
+  if (d.inside) lines.push(d.floor && d.floor > 0 ? `Đang ở trong nhà · Tầng ${d.floor + 1}` : 'Đang ở trong nhà');
   if (d.sneaking) lines.push('Đang lén lút — di chuyển chậm, khó bị phát hiện');
   if (d.panic >= PANIC.showAt) lines.push(`HOẢNG SỢ (${Math.round(d.panic)}) — sát thương giảm`);
   else if (d.panic >= 1) lines.push(`Hoảng sợ: ${Math.round(d.panic)}`);

@@ -215,6 +215,7 @@ import {
 // GĐ20: paper world map annotations, survivor safehouses & shared-world legacy respawn
 import {
   MAP_MARKER_COLOR,
+  MAP_MARKER_LABEL,
   MAP_MARKER_SYMBOL,
   addMapNote,
   mapPixelToWorld,
@@ -1091,6 +1092,7 @@ export class MapScene extends Phaser.Scene {
   private legacyZombies: LegacyZombie[] = [];
   private worldMapOpen = false;
   private worldMapPanel: Phaser.GameObjects.Container | null = null;
+  private worldMapPanelRect = { x: 0, y: 0, w: 0, h: 0 };
   private worldMapIcon: MapMarkerIcon = 'base';
   // --- GĐ21: zero-GC sprite pools for zombies, bikes & held weapon overlay ---
   private zombieSpritePool: Phaser.GameObjects.Image[] = [];
@@ -1532,11 +1534,27 @@ export class MapScene extends Phaser.Scene {
     // GĐ9: parked cars along the roadsides (seeded per run, so the
     // layout is stable inside one run and different across runs)
     this.cars = spawnCars(this.map, mulberry32(this.runSeed ^ 0xca29), this.player.x, this.player.y);
+    // GĐ17–GĐ18: reset multi-story, windows, FOV & fog state on scene.restart()
+    this.playerFloor = 0;
+    this.windowStates.clear();
+    this.windowsCache.clear();
+    this.stairwellsCache.clear();
+    this.sheetRopes = [];
+    this.nearestWindow = null;
+    this.exploredCells.clear();
+    this.soundRipples = [];
+    this.cachedStreetPoles = null;
+    this.cachedOccluders = [];
+    this.occluderTick = 0;
+    this.exploreTick = 0;
     // GĐ19: Hanoi 1993 two-wheelers (bicycle / Cub 81 / Minsk) + landmarks
     this.bikes = spawnHanoiBikes(this.map, this.runSeed, 32);
     this.ridingBike = null;
     this.landmarksByBuilding = new Map(classifyHanoiLandmarks(this.map).map((lm) => [lm.bIdx, lm]));
     // GĐ20: survivor safehouses (pre-barricaded doors) + optional shared-world legacy restore
+    this.worldMapOpen = false;
+    this.worldMapPanel = null;
+    this.worldMapPanelRect = { x: 0, y: 0, w: 0, h: 0 };
     this.mapNotes = [];
     this.mapNoteNextId = 1;
     this.safehouses = pickSafehouses(this.map, this.runSeed, 5);
@@ -2505,7 +2523,7 @@ export class MapScene extends Phaser.Scene {
     }
     // PIXELLAB TRIAL: the idle clock only runs while standing still
     if (!this.player.moving) this.ninjaIdleT += dt;
-    this.draw();
+    this.draw(dt);
     // GĐ8: rain / snow / fog overlay (cheap streaks + dots, screen-fixed)
     this.drawWeather(dt);
     this.hudTimer += delta;
@@ -3156,6 +3174,7 @@ export class MapScene extends Phaser.Scene {
     if (this.keyJustDown('F')) {
       if (this.nearestDismantle) this.tryDismantle();
       else if (!this.anyPanelOpen() && this.nearestWindow) this.tryWindowSecondaryAction();
+      else if (!this.anyPanelOpen() && this.tryRefuelNearestBike()) { /* refueled motorbike */ }
       else if (!this.anyPanelOpen() && this.currentBuilding < 0) this.trySiphon();
       else if (!this.anyPanelOpen()) this.tryDismantle();
     }
@@ -3204,6 +3223,7 @@ export class MapScene extends Phaser.Scene {
     if (esc && this.plotOpen) this.closePlot();
     if (esc && this.healthOpen) this.closeHealth();
     if (esc && this.skillsOpen) this.closeSkills();
+    if (esc && this.worldMapOpen) this.closeWorldMap();
     // GĐ10: Esc with nothing open pauses the game (Save & quit to menu)
     if (
       esc &&
@@ -3213,6 +3233,7 @@ export class MapScene extends Phaser.Scene {
       !this.plotOpen &&
       !this.healthOpen &&
       !this.skillsOpen &&
+      !this.worldMapOpen &&
       !this.placing
     ) {
       this.togglePause();
@@ -3443,6 +3464,13 @@ export class MapScene extends Phaser.Scene {
       });
       this.sfx.swing(); // throw whoosh
       this.showNotice('Bom xăng vỡ — lửa bùng lên!');
+    } else if (inst.defId === 'gasoline') {
+      if (this.tryRefuelNearestBike(inst)) {
+        if (this.invOpen) this.buildPanel();
+        return;
+      }
+      this.showNotice('Đứng gần xe máy (Cub 81 / Minsk) để đổ xăng, hoặc mang lại gần máy phát điện');
+      return;
     } else if (inst.defId === 'plank') {
       // GĐ14: a plank used near a campfire is fuel for it (+1
       // game-hour). Anywhere else a plank is just a crafting
@@ -3537,6 +3565,13 @@ export class MapScene extends Phaser.Scene {
           ? 'Đã uống kháng sinh (trị vết thương nhiễm trùng — KHÔNG chữa được nhiễm trùng zombie)'
           : 'Đã uống kháng sinh (đang trị vết thương nhiễm trùng, 12 giờ)',
       );
+    } else if (inst.defId === 'cao_sao_vang') {
+      this.health = Math.min(SURVIVAL.maxHealth, this.health + (def.heal ?? 6));
+      this.panic = Math.max(0, this.panic - 20);
+      m.pain = Math.max(0, m.pain - 15);
+      if (this.bodyTemp < 36.8) this.bodyTemp = Math.min(36.8, this.bodyTemp + 0.3);
+      this.inventory.removeItem(inst);
+      this.showNotice('Đã thoa Cao Sao Vàng (+6 máu, dịu đau & giảm hoảng sợ)');
     } else {
       this.showNotice(`${def.name} không dùng trực tiếp được`);
       return;
@@ -3686,6 +3721,7 @@ export class MapScene extends Phaser.Scene {
     // fit scale (its width is clamped to the screen, see
     // buildSkillsPanel).
     if (this.skillsPanel) this.skillsPanel.setPosition(tl.x, tl.y).setScale(inv);
+    if (this.worldMapPanel) this.worldMapPanel.setPosition(tl.x, tl.y).setScale(inv);
   }
 
   /** Place a scrollFactor(0) UI object at a SCREEN point at true size:
@@ -3765,6 +3801,7 @@ export class MapScene extends Phaser.Scene {
       this.plotPanel,
       this.healthPanel,
       this.skillsPanel,
+      this.worldMapPanel,
       this.pausePanel,
       this.sleepOverlay,
       this.deathPanel,
@@ -3789,8 +3826,8 @@ export class MapScene extends Phaser.Scene {
       panelOpen: this.anyPanelOpen(),
       placing: this.placing !== null,
       sneaking: this.sneaking,
-      interactKind: this.nearestInteract?.kind ?? null,
-      interactLabel: this.nearestInteract?.label ?? null,
+      interactKind: this.ridingBike ? 'bike' : (this.nearestInteract?.kind ?? null),
+      interactLabel: this.ridingBike ? 'Xuống xe' : (this.nearestInteract?.label ?? null),
       doorPlanks: this.nearestBarricade ? this.nearestBarricade.planks : null,
       // GĐ14: steel plates on the nearest door (for the Hàn cửa / Gỡ thép pills)
       doorMetal: this.nearestBarricade ? this.nearestBarricade.metal : null,
@@ -5520,12 +5557,28 @@ export class MapScene extends Phaser.Scene {
     c.add(this.add.rectangle(0, 0, w, h, 0x0a0a0a, 0.6).setOrigin(0, 0));
     c.add(
       this.add
-        .text(w / 2, h / 2 - 60, 'TẠM DỪNG', { fontFamily: UI_FONT, fontSize: '36px', color: '#ffffff' })
+        .text(w / 2, h / 2 - 90, 'TẠM DỪNG', { fontFamily: UI_FONT, fontSize: '36px', color: '#ffffff' })
         .setOrigin(0.5)
         .setScrollFactor(0),
     );
+    const mapBtn = this.add
+      .text(w / 2, h / 2 - 20, 'Bản đồ Hoàng Cầu  (P)', {
+        fontFamily: UI_FONT,
+        fontSize: '20px',
+        color: '#ffffff',
+        backgroundColor: '#5a6a42',
+        padding: { x: 16, y: 10 },
+      })
+      .setOrigin(0.5)
+      .setScrollFactor(0)
+      .setInteractive({ useHandCursor: true });
+    mapBtn.on('pointerdown', () => {
+      this.resumeGame();
+      this.openWorldMap();
+    });
+    c.add(mapBtn);
     const quitBtn = this.add
-      .text(w / 2, h / 2 + 10, 'Lưu & về menu  (Q)', {
+      .text(w / 2, h / 2 + 36, 'Lưu & về menu  (Q)', {
         fontFamily: UI_FONT,
         fontSize: '20px',
         color: '#ffffff',
@@ -5538,7 +5591,7 @@ export class MapScene extends Phaser.Scene {
     quitBtn.on('pointerdown', () => this.quitToMenu());
     c.add(quitBtn);
     const resumeBtn = this.add
-      .text(w / 2, h / 2 + 70, 'Tiếp tục chơi  (Esc)', {
+      .text(w / 2, h / 2 + 92, 'Tiếp tục chơi  (Esc)', {
         fontFamily: UI_FONT,
         fontSize: '20px',
         color: '#ffffff',
@@ -6091,6 +6144,15 @@ export class MapScene extends Phaser.Scene {
             z.attackCd = stats.attackCooldown;
             // GĐ10: difficulty — bite damage scales with the preset
             this.zombieHit(z, stats.attackDamage * this.difficulty.zombieDamageMult);
+            // GĐ19: zombies grabbing a slow two-wheeler can knock the rider off
+            if (this.ridingBike) {
+              const grab = checkTwoWheelFall(this.ridingBike.speed, 'zombie_grab', () => Math.random());
+              if (grab.fell) {
+                this.ridingBike.speed = 0;
+                this.ridingBike = null;
+                this.showNotice('Bị zombie kéo ngã khỏi xe!');
+              }
+            }
           }
         }
         speed = attackingDoor ? 0 : z.chase * (night ? SURVIVAL.zombieNightSpeedMult : 1);
@@ -7278,7 +7340,8 @@ export class MapScene extends Phaser.Scene {
       on(this.cookPanelRect) ||
       on(this.plotPanelRect) ||
       on(this.healthPanelRect) ||
-      on(this.skillsPanelRect)
+      on(this.skillsPanelRect) ||
+      on(this.worldMapPanelRect)
     );
   }
 
@@ -10360,7 +10423,7 @@ export class MapScene extends Phaser.Scene {
   }
 
   // --- rendering ---------------------------------------------------------------
-  private draw(): void {
+  private draw(dt = 1 / 60): void {
     const g = this.gfx;
     // PIXELLAB TRIAL: top world layer (see the sorted loop below)
     const gTop = this.gfxTop;
@@ -10689,12 +10752,12 @@ export class MapScene extends Phaser.Scene {
       hasFlash,
       hasTorch,
     );
-    this.occluderTick -= 1 / 60;
+    this.occluderTick -= dt;
     if (this.occluderTick <= 0) {
       this.cachedOccluders = this.collectNearbyOccluders(this.player.x, this.player.y, visRange + 6);
       this.occluderTick = 0.12;
     }
-    this.exploreTick -= 1 / 60;
+    this.exploreTick -= dt;
     if (this.exploreTick <= 0) {
       markExploredAround(
         this.exploredCells,
@@ -10858,7 +10921,7 @@ export class MapScene extends Phaser.Scene {
       if (isNight(hour, sunrise, sunset)) this.drawHeadlights(gTop, this.driving);
     }
     // GĐ18: dynamic light pools (flashlight, campfire, headlights, powered streetlights) & sound ripples
-    this.drawDynamicLightingAndRipples(gTop, hourVis, visRange, hasFlash, hasTorch);
+    this.drawDynamicLightingAndRipples(gTop, hourVis, visRange, hasFlash, hasTorch, dt);
     // GĐ21: hide unused pooled sprites so zero stale frames linger
     this.flushUnusedPooledSprites();
     // GĐ4: placement ghost — the tile in front of the player
@@ -11833,6 +11896,7 @@ export class MapScene extends Phaser.Scene {
     visRange: number,
     hasFlash: boolean,
     hasTorch: boolean,
+    dt = 1 / 60,
   ): void {
     // 1) Faint directional vision-cone outline so player feels the 110-deg cone clearly
     const poly = castVisionPolygon(
@@ -11852,7 +11916,7 @@ export class MapScene extends Phaser.Scene {
     // 2) Unseen zombie sound ripples
     for (let i = this.soundRipples.length - 1; i >= 0; i--) {
       const rp = this.soundRipples[i];
-      rp.ageSec += 1 / 60;
+      rp.ageSec += dt;
       if (rp.ageSec >= rp.maxAgeSec) {
         this.soundRipples.splice(i, 1);
         continue;
@@ -11940,10 +12004,10 @@ export class MapScene extends Phaser.Scene {
       return;
     }
     const st = BIKE_TYPES[bk.type];
-    const up = this.keyDown('W') || this.keyDown('UP');
-    const down = this.keyDown('S') || this.keyDown('DOWN');
-    const left = this.keyDown('A') || this.keyDown('LEFT');
-    const right = this.keyDown('D') || this.keyDown('RIGHT');
+    const mv = this.moveVector();
+    const up = mv.y < -0.25;
+    const down = mv.y > 0.25;
+    const steer = Math.abs(mv.x) > 0.15 ? mv.x : 0;
 
     const top = bikeTopSpeed(bk, this.fatigue);
     if (up) bk.speed = Math.min(top, bk.speed + st.accel * dt);
@@ -11953,8 +12017,8 @@ export class MapScene extends Phaser.Scene {
       bk.speed = Math.abs(bk.speed) <= drag ? 0 : bk.speed - Math.sign(bk.speed) * drag;
     }
 
-    if (Math.abs(bk.speed) > 0.3) {
-      const steer = (right ? 1 : 0) - (left ? 1 : 0);
+    this.player.moving = Math.abs(bk.speed) > 0.3;
+    if (this.player.moving) {
       bk.angle += steer * 2.4 * dt * (bk.speed >= 0 ? 1 : -1);
       const dist = Math.abs(bk.speed * dt);
       const nx = bk.x + Math.cos(bk.angle) * bk.speed * dt;
@@ -11986,6 +12050,36 @@ export class MapScene extends Phaser.Scene {
         }
       }
     }
+  }
+
+  /** GĐ19: Refuel a nearby Cub 81 / Minsk using a gasoline can from inventory (F or useItem). */
+  private tryRefuelNearestBike(gasInst?: ItemInstance): boolean {
+    let best: BikeState | null = null;
+    let bestD = 2.6;
+    for (const bk of this.bikes) {
+      if (bk.type === 'bicycle') continue;
+      const d = Math.hypot(bk.x - this.player.x, bk.y - this.player.y);
+      if (d < bestD) {
+        bestD = d;
+        best = bk;
+      }
+    }
+    if (!best) return false;
+    const cap = BIKE_TYPES[best.type].fuelCap;
+    if (best.fuel >= cap - 0.05) {
+      if (gasInst) this.showNotice(`${BIKE_TYPES[best.type].name} đã đầy xăng rồi`);
+      return Boolean(gasInst);
+    }
+    const can = gasInst ?? this.inventory.items.find((it) => it.defId === 'gasoline');
+    if (!can) {
+      this.showNotice(`Cần can xăng để đổ cho ${BIKE_TYPES[best.type].name}`);
+      return true;
+    }
+    const added = Math.min(cap - best.fuel, 10);
+    best.fuel = Math.min(cap, best.fuel + added);
+    this.inventory.removeItem(can);
+    this.showNotice(`Đã đổ ${added.toFixed(1)}L xăng vào ${BIKE_TYPES[best.type].name} (${best.fuel.toFixed(1)}/${cap}L)`);
+    return true;
   }
 
   private drawBike(g: Phaser.GameObjects.Graphics, bk: BikeState): void {
@@ -12035,18 +12129,54 @@ export class MapScene extends Phaser.Scene {
     const ph = Math.min(480, h - 50);
     const px = Math.round((w - pw) * 0.5);
     const py = Math.round((h - ph) * 0.5);
-    const mapRect = { x: px + 18, y: py + 44, w: pw - 36, h: ph - 92 };
+    const mapRect = { x: px + 18, y: py + 76, w: pw - 36, h: ph - 122 };
+    this.worldMapPanelRect = { x: px, y: py, w: pw, h: ph };
 
     const c = this.add.container(0, 0).setScrollFactor(0).setDepth(1800);
     this.worldMapPanel = c;
     c.add(this.add.rectangle(px, py, pw, ph, 0x1e1b15, 0.96).setOrigin(0, 0).setStrokeStyle(2, 0x9c8e70));
     c.add(
-      this.add.text(px + 18, py + 12, 'BẢN ĐỒ HOÀNG CẦU (1993) — Click để ghim ghi chú (cần Bút chì)', {
+      this.add.text(px + 18, py + 12, 'BẢN ĐỒ HOÀNG CẦU (1993)', {
         fontFamily: UI_FONT,
-        fontSize: '14px',
+        fontSize: '16px',
         color: '#e8dfc4',
       }),
     );
+    const closeBtn = this.add
+      .text(px + pw - 18, py + 10, 'Đóng (P)', {
+        fontFamily: UI_FONT,
+        fontSize: '14px',
+        color: '#ffffff',
+        backgroundColor: '#5a3a32',
+        padding: { x: 8, y: 4 },
+      })
+      .setOrigin(1, 0)
+      .setInteractive({ useHandCursor: true });
+    closeBtn.on('pointerdown', () => this.closeWorldMap());
+    c.add(closeBtn);
+
+    // Icon picker bar so player can pick marker symbols cleanly
+    const pickIcons: MapMarkerIcon[] = ['base', 'looted', 'danger', 'fuel', 'med'];
+    let ix = px + 18;
+    for (const ic of pickIcons) {
+      const sel = this.worldMapIcon === ic;
+      const btn = this.add
+        .text(ix, py + 42, `${MAP_MARKER_SYMBOL[ic]} ${MAP_MARKER_LABEL[ic]}`, {
+          fontFamily: UI_FONT,
+          fontSize: '14px',
+          color: sel ? '#16140f' : '#d8d0be',
+          backgroundColor: sel ? '#d8c27a' : '#2e291f',
+          padding: { x: 6, y: 3 },
+        })
+        .setInteractive({ useHandCursor: true });
+      btn.on('pointerdown', () => {
+        this.worldMapIcon = ic;
+        this.closeWorldMap();
+        this.openWorldMap();
+      });
+      c.add(btn);
+      ix += btn.width + 6;
+    }
 
     const mg = this.add.graphics();
     // Paper background + real roads + lakes
@@ -12120,6 +12250,7 @@ export class MapScene extends Phaser.Scene {
         color: '#b8ae98',
       }),
     );
+    this.layoutDimOverlays();
   }
 
   private closeWorldMap(): void {
@@ -12127,6 +12258,7 @@ export class MapScene extends Phaser.Scene {
       this.worldMapPanel.destroy();
       this.worldMapPanel = null;
     }
+    this.worldMapPanelRect = { x: 0, y: 0, w: 0, h: 0 };
     this.worldMapOpen = false;
   }
 
@@ -12565,6 +12697,7 @@ export class MapScene extends Phaser.Scene {
     if (!sp) return;
     if (this.driving) {
       sp.setVisible(false);
+      this.weaponHandSprite?.setVisible(false);
       return;
     }
     const p = worldToScreen(this.player.x, this.player.y, 0);
@@ -12577,7 +12710,7 @@ export class MapScene extends Phaser.Scene {
     // GĐ21: align held-weapon pixel overlay with equipped weapon & 8-dir facing
     if (this.weaponHandSprite) {
       const w = this.equippedWeapon;
-      if (w && !isBroken(w)) {
+      if (w && !isBroken(w) && !this.ridingBike) {
         const wd = itemDef(w);
         this.weaponHandSprite.setTexture(
           WEAPON_HAND_SHEET.key,
@@ -13029,6 +13162,17 @@ export class MapScene extends Phaser.Scene {
               lights: this.driving.lights,
             }
           : null,
+        bike: this.ridingBike
+          ? {
+              name: BIKE_TYPES[this.ridingBike.type].name,
+              kmh: Math.round(Math.abs(this.ridingBike.speed) * 3.6),
+              isMotor: this.ridingBike.type !== 'bicycle',
+              fuel: this.ridingBike.fuel,
+              fuelCap: BIKE_TYPES[this.ridingBike.type].fuelCap,
+              body: this.ridingBike.body,
+            }
+          : null,
+        floor: this.playerFloor,
       },
       hudFont,
       worldMaxTextW(this.scale.width),
@@ -13064,6 +13208,7 @@ export class MapScene extends Phaser.Scene {
                       : 'máy phát điện'
         : null,
       inside: this.currentBuilding >= 0,
+      floor: this.playerFloor,
       sneaking: this.sneaking,
       panic: this.panic,
     });

@@ -120,6 +120,10 @@ check('landmarks: market / clinic / bike_shop provide valid loot tables',
   landmarkLootTable('clinic') !== null &&
   landmarkLootTable('bike_shop') !== null,
 );
+const allLandmarkEntriesValid = ['market', 'clinic', 'bike_shop'].every((k) =>
+  landmarkLootTable(k).entries.every((e) => Boolean(ITEM_DEFS[e.id])),
+);
+check('landmarks: every loot entry ID exists in ITEM_DEFS (no runtime undefined crash)', allLandmarkEntriesValid);
 check('items: Hanoi 1993 cultural items exist (ao_mua / cao_sao_vang / phich_rang_dong / mi_miliket)',
   Boolean(ITEM_DEFS.ao_mua?.waterproof) &&
   Boolean(ITEM_DEFS.cao_sao_vang) &&
@@ -134,6 +138,12 @@ check('wiring: MapScene integrates Hanoi two-wheelers & landmarks',
   scene.includes('spawnHanoiBikes(') &&
   scene.includes('classifyHanoiLandmarks(') &&
   scene.includes('drawBike('),
+);
+check('wiring: Cao Sao Vàng handled in useMedical, motorbike refuel + zombie grab + joystick wired',
+  scene.includes("inst.defId === 'cao_sao_vang'") &&
+  scene.includes('tryRefuelNearestBike(') &&
+  scene.includes("checkTwoWheelFall(this.ridingBike.speed, 'zombie_grab'") &&
+  scene.includes('const mv = this.moveVector();'),
 );
 
 console.log(fail ? `\n${fail} GĐ19 CHECK(S) FAILED (of ${total})` : `\nALL GĐ19 CHECKS PASSED (${total} asserts)`);

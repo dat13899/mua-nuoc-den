@@ -79,7 +79,10 @@ check('safehouses: deterministic for same seed', JSON.stringify(houses) === JSON
 const rev = revealNextSafehouse(houses, notes, 2);
 check('annotated_map: reveals next safehouse and pins safehouse marker on paper map',
   rev.safehouse !== null && rev.safehouse.revealed && notes.some((n) => n.icon === 'safehouse'));
-check('safehouse loot: rich non-empty survivor cache', SAFEHOUSE_LOOT.emptyChance === 0 && SAFEHOUSE_LOOT.entries.length >= 8);
+check('safehouse loot: rich non-empty survivor cache & all entry IDs exist in ITEM_DEFS',
+  SAFEHOUSE_LOOT.emptyChance === 0 &&
+  SAFEHOUSE_LOOT.entries.length >= 8 &&
+  SAFEHOUSE_LOOT.entries.every((e) => Boolean(ITEM_DEFS[e.id])));
 
 // --- 3. Shared-world Legacy Respawn ---
 const dummyRun = {
@@ -124,8 +127,12 @@ check('legacy: preserves clock, built base, map notes, safehouses & converts dea
 );
 
 // --- 4. Items, Controls & MapScene wiring ---
-check('items: pen, eraser & annotated_map defined',
-  Boolean(ITEM_DEFS.pen) && Boolean(ITEM_DEFS.eraser) && Boolean(ITEM_DEFS.annotated_map));
+const itemsSrc = readFileSync('src/items.ts', 'utf8');
+check('items: pen, eraser & annotated_map defined and reachable in LOOT_TABLES',
+  Boolean(ITEM_DEFS.pen) && Boolean(ITEM_DEFS.eraser) && Boolean(ITEM_DEFS.annotated_map) &&
+  itemsSrc.includes("{ id: 'pen'") &&
+  itemsSrc.includes("{ id: 'eraser'") &&
+  itemsSrc.includes("{ id: 'annotated_map'"));
 check('controls: P bound to paper map & documented in ALLOWED_CODE_SHARING',
   PC_CONTROL_ROWS.some((r) => r.codes.includes('P') && r.ctx === 'world') &&
   Array.isArray(ALLOWED_CODE_SHARING.P) && ALLOWED_CODE_SHARING.P.length === 2);

@@ -621,6 +621,9 @@ export const LOOT_TABLES: Record<ContainerType, LootTable> = {
       { id: 'seeds_carrot', w: 0.5, min: 1, max: 1 },
       { id: 'seeds_potato', w: 0.5, min: 1, max: 1 },
       { id: 'seeds_tomato', w: 0.5, min: 1, max: 1 },
+      // GĐ19: Hanoi 1993 kitchen staples
+      { id: 'mi_miliket', w: 2.0, min: 1, max: 2 },
+      { id: 'phich_rang_dong', w: 0.6, min: 1, max: 1 },
     ],
   },
   wardrobe: {
@@ -638,6 +641,7 @@ export const LOOT_TABLES: Record<ContainerType, LootTable> = {
       { id: 'jacket', w: 2, min: 1, max: 1 },
       { id: 'sweater', w: 1.5, min: 1, max: 1 },
       { id: 'raincoat', w: 1, min: 1, max: 1 },
+      { id: 'ao_mua', w: 1.2, min: 1, max: 1 },
       // GĐ14: sewing supplies in the wardrobe (Zomboid: bedrooms keep
       // sewing kits) — needle, thread and ripped fabric for tailoring
       { id: 'needle', w: 1.5, min: 1, max: 1 },
@@ -714,6 +718,10 @@ export const LOOT_TABLES: Record<ContainerType, LootTable> = {
       // GĐ15: rope + net on the shelf (trap materials)
       { id: 'rope', w: 1.5, min: 1, max: 2 },
       { id: 'net', w: 0.8, min: 1, max: 1 },
+      // GĐ20: stationery + annotated survivor maps on house shelves
+      { id: 'pen', w: 1.2, min: 1, max: 1 },
+      { id: 'eraser', w: 0.8, min: 1, max: 1 },
+      { id: 'annotated_map', w: 0.35, min: 1, max: 1 },
     ],
   },
   counter: {
@@ -761,6 +769,11 @@ export const LOOT_TABLES: Record<ContainerType, LootTable> = {
       { id: 'net', w: 0.5, min: 1, max: 1 },
       // GĐ11: a few rounds left on a shop counter (rare)
       { id: 'ammo_9mm', w: 0.3, min: 4, max: 8 },
+      // GĐ19–GĐ20: Hanoi 1993 items + map annotation supplies
+      { id: 'cao_sao_vang', w: 0.8, min: 1, max: 1 },
+      { id: 'mi_miliket', w: 1.0, min: 1, max: 2 },
+      { id: 'pen', w: 1.2, min: 1, max: 1 },
+      { id: 'annotated_map', w: 0.35, min: 1, max: 1 },
     ],
   },
   desk: {
@@ -813,6 +826,11 @@ export const LOOT_TABLES: Record<ContainerType, LootTable> = {
       { id: 'thread', w: 0.5, min: 1, max: 1 },
       // GĐ15: rope in a desk drawer (trap materials)
       { id: 'rope', w: 0.8, min: 1, max: 1 },
+      // GĐ19–GĐ20: stationery + annotated survivor maps in desk drawers
+      { id: 'cao_sao_vang', w: 0.8, min: 1, max: 1 },
+      { id: 'pen', w: 2.0, min: 1, max: 1 },
+      { id: 'eraser', w: 1.5, min: 1, max: 1 },
+      { id: 'annotated_map', w: 0.5, min: 1, max: 1 },
     ],
   },
   // --- GĐ9: car trunk — rolled once at car spawn (see vehicles.ts).
