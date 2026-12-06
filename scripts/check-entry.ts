@@ -33,3 +33,4 @@ export * from '../src/ninjapix'; // PIXELLAB TRIAL: ninja sprite swap (direction
 export * from '../src/controls'; // controls-rework: bảng phím chuẩn Zomboid + layout panel Điều khiển (pure)
 export * from '../src/safearea'; // uiux-fix (5): vùng an toàn màn hình — notch / home indicator (pure)
 export * from '../src/uilayout'; // uiux-hud: unified screen-space UI layout (scale, clusters, panels — pure)
+export * from '../src/surfacedetail'; // GĐ16 (3/3): surface detail — litter / cracks / puddles / grime / poles / laundry / AC / signs (pure)

@@ -225,5 +225,13 @@ if (uiux.status !== 0) {
   failed = true;
   console.log(`!! check_uiux.mjs FAILED (exit ${uiux.status})`);
 }
+// GĐ16 (3/3) surface-detail check (seeded ground + wall dressing:
+// litter / cracks / puddles / grime / poles / laundry / AC / signs)
+console.log('\n=== check_surfacedetail.mjs ===');
+const surfacedetail = spawnSync(process.execPath, ['scripts/check_surfacedetail.mjs'], { stdio: 'inherit' });
+if (surfacedetail.status !== 0) {
+  failed = true;
+  console.log(`!! check_surfacedetail.mjs FAILED (exit ${surfacedetail.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);
