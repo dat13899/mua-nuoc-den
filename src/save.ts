@@ -28,6 +28,7 @@ import type { BarricadeState } from './crafting';
 import type { DifficultyId } from './difficulty';
 import type { HeliFlightState } from './helicopter';
 import type { LootedContainer } from './lootRespawn';
+import type { Campfire } from './fire';
 
 export const SAVE_VERSION = 1;
 export const SAVE_KEY = 'zomboid-hanoi-save-v1';
@@ -235,6 +236,11 @@ export interface RunSave {
     read: Partial<Record<string, number>>;
     progress: Record<string, number>;
   };
+  /** GĐ14: campfires (optional — old saves do not have it; the scene
+   * starts with none). Fire pools and burning corpses are TRANSIENT
+   * (10 real seconds) and are never saved — a load never resurrects
+   * a fire that already burned out. */
+  campfires?: Campfire[];
 }
 
 export interface SaveData {
@@ -494,6 +500,26 @@ function isBooks(v: unknown): boolean {
 }
 
 /**
+ * GĐ14 campfires: optional (old saves do not have the field). When
+ * present, every entry carries a numeric id + position + fuel and a
+ * boolean lit flag (applySaveData re-derives the next id from max+1).
+ */
+function isCampfireArray(v: unknown): boolean {
+  if (v === undefined) return true;
+  if (!Array.isArray(v)) return false;
+  return v.every(
+    (c) =>
+      isObj(c) &&
+      isNum(c.id) &&
+      isNum(c.x) &&
+      isNum(c.y) &&
+      isNum(c.fuelMin) &&
+      isBool(c.lit) &&
+      isNum(c.rainMin),
+  );
+}
+
+/**
  * Validate an unknown parsed value as a save of the CURRENT version.
  * Returns the save, or null when it is missing / corrupt / from an
  * older version (the caller then discards it cleanly with a notice).
@@ -550,6 +576,7 @@ export function validateSave(data: unknown): SaveData | null {
   if (!isCorpseArray(r.corpses)) return null;
   if (!isSensorArray(r.sensors)) return null;
   if (!isBooks(r.books)) return null;
+  if (!isCampfireArray(r.campfires)) return null;
   if (!isNum(r.driving) || !isBool(r.radioOn) || !isNum(r.radioMin) || !isNum(r.lastForecastDay)) return null;
   return data as unknown as SaveData;
 }

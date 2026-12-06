@@ -26,3 +26,4 @@ export * from '../src/corpses'; // GĐ13: corpse loot
 export * from '../src/books'; // GĐ13: skill books
 export * from '../src/electrical'; // GĐ14: electrical skill
 export * from '../src/metalworking'; // GĐ14: metalworking (welding)
+export * from '../src/fire'; // GĐ14: fire — campfires, molotov pools, burning corpses

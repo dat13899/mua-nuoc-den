@@ -184,6 +184,13 @@ export const ITEM_DEFS: Record<string, ItemDef> = {
   stick: { id: 'stick', name: 'Cành cây', kind: 'weapon', weight: 0.4, damage: 8, range: 1.4, cooldown: 0.5, durability: 10, knockback: 0.6 },
   sheet: { id: 'sheet', name: 'Ga trải giường', kind: 'misc', weight: 0.5 },
   lighter: { id: 'lighter', name: 'Bật lửa', kind: 'tool', weight: 0.1 },
+  // --- GĐ14: fire — matches light campfires / corpses like a lighter
+  // (a matchbox is a tool, kept, not consumed); an empty glass bottle
+  // + liquor + a rag wick + a lighter make a molotov (see crafting.ts).
+  matches: { id: 'matches', name: 'Diêm', kind: 'tool', weight: 0.1 },
+  bottle: { id: 'bottle', name: 'Chai thủy tinh', kind: 'misc', weight: 0.3 },
+  liquor: { id: 'liquor', name: 'Rượu mạnh', kind: 'drink', weight: 0.7, thirst: 10 },
+  molotov: { id: 'molotov', name: 'Bom xăng (Molotov)', kind: 'misc', weight: 0.8 },
   axe: { id: 'axe', name: 'Rìu', kind: 'weapon', weight: 1.5, damage: 28, range: 1.7, cooldown: 0.9, durability: 80, knockback: 1.8 },
   spear: { id: 'spear', name: 'Giáo gỗ', kind: 'weapon', weight: 1.0, damage: 18, range: 2.2, cooldown: 0.8, durability: 20, knockback: 1.0 },
   torch: { id: 'torch', name: 'Đuốc', kind: 'weapon', weight: 0.5, damage: 6, range: 1.4, cooldown: 0.5, durability: 100, knockback: 0.5, burnPerMin: 100 / 360, light: 0.25 },
@@ -523,6 +530,9 @@ export const LOOT_TABLES: Record<ContainerType, LootTable> = {
       { id: 'chips', w: 2, min: 1, max: 1 },
       { id: 'bread', w: 2, min: 1, max: 1 },
       { id: 'apple', w: 2, min: 1, max: 2 },
+      // GĐ14: liquor + empty bottles in the fridge
+      { id: 'liquor', w: 2, min: 1, max: 1 },
+      { id: 'bottle', w: 1, min: 1, max: 1 },
       // GĐ5: fresh produce in the fridge
       { id: 'vegetables', w: 2, min: 1, max: 2 },
       { id: 'berries', w: 1, min: 1, max: 1 },
@@ -540,6 +550,10 @@ export const LOOT_TABLES: Record<ContainerType, LootTable> = {
       { id: 'knife', w: 2, min: 1, max: 1 },
       { id: 'bread', w: 2, min: 1, max: 1 },
       { id: 'lighter', w: 1, min: 1, max: 1 },
+      // GĐ14: matches + bottles + liquor in the kitchen cupboard
+      { id: 'matches', w: 1, min: 1, max: 1 },
+      { id: 'bottle', w: 1, min: 1, max: 1 },
+      { id: 'liquor', w: 1, min: 1, max: 1 },
       { id: 'nails', w: 1, min: 2, max: 4 },
       // GĐ5: dry goods + seed packets in the kitchen cupboard
       // GĐ6: first-aid supplies in the cupboard
@@ -600,6 +614,10 @@ export const LOOT_TABLES: Record<ContainerType, LootTable> = {
       { id: 'bat', w: 1, min: 1, max: 1 },
       { id: 'stick', w: 2, min: 1, max: 2 },
       { id: 'lighter', w: 1, min: 1, max: 1 },
+      // GĐ14: matches + bottles + liquor on the shelf
+      { id: 'matches', w: 1, min: 1, max: 1 },
+      { id: 'bottle', w: 1, min: 1, max: 1 },
+      { id: 'liquor', w: 0.5, min: 1, max: 1 },
       { id: 'axe', w: 0.5, min: 1, max: 1 },
       // GĐ11: a box of rounds on a shelf (rare)
       { id: 'ammo_9mm', w: 0.3, min: 4, max: 8 },
@@ -649,6 +667,10 @@ export const LOOT_TABLES: Record<ContainerType, LootTable> = {
       { id: 'antibiotics', w: 1, min: 1, max: 1 },
       { id: 'stick', w: 1, min: 1, max: 1 },
       { id: 'lighter', w: 1, min: 1, max: 1 },
+      // GĐ14: matches + bottles + liquor on the counter
+      { id: 'matches', w: 1, min: 1, max: 1 },
+      { id: 'bottle', w: 1, min: 1, max: 1 },
+      { id: 'liquor', w: 1, min: 1, max: 1 },
       { id: 'nails', w: 1, min: 2, max: 4 },
       // GĐ5
       { id: 'seeds_cabbage', w: 0.5, min: 1, max: 1 },
@@ -691,6 +713,9 @@ export const LOOT_TABLES: Record<ContainerType, LootTable> = {
       { id: 'nails', w: 2, min: 2, max: 4 },
       { id: 'stick', w: 2, min: 1, max: 1 },
       { id: 'lighter', w: 1, min: 1, max: 1 },
+      // GĐ14: matches + bottles in a desk drawer
+      { id: 'matches', w: 1, min: 1, max: 1 },
+      { id: 'bottle', w: 0.5, min: 1, max: 1 },
       { id: 'axe', w: 0.3, min: 1, max: 1 },
       { id: 'plank', w: 0.5, min: 1, max: 1 },
       // GĐ11: a pistol / a few rounds in a desk drawer (rare)

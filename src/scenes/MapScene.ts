@@ -356,6 +356,33 @@ import {
   metalworkingTimeMult,
   weldBodyRepairAmount,
 } from '../metalworking';
+// GĐ14: fire — campfires, molotov pools, burning corpses
+import {
+  CAMPFIRE_FUEL_PER_PLANK_MIN,
+  CAMPFIRE_LIGHT,
+  CAMPFIRE_RADIUS,
+  CAMPFIRE_REACH,
+  CAMPFIRE_RELIGHT_SEC,
+  CORPSE_BURN_SEC,
+  CORPSE_BURN_TIME_SEC,
+  FIRE_DPS,
+  MOLOTOV_POOL_RADIUS,
+  MOLOTOV_POOL_SEC,
+  MOLOTOV_RANGE,
+  canStartFire,
+  freshCampfire,
+  hasFireSource,
+  isWetWeather,
+  molotovLanding,
+  nearestCampfire,
+  nearestLitCampfire,
+  poolContains,
+  tickBurnTimes,
+  tickCampfires,
+  tickPools,
+  type Campfire,
+  type FirePool,
+} from '../fire';
 import { SoundFX, loadAudioSettings } from '../audio';
 import {
   SAVE_VERSION,
@@ -543,7 +570,11 @@ type InteractKind =
   | 'car'
   | 'pump'
   // GĐ13: corpse (loot a dead zombie — same container panel)
-  | 'corpse';
+  | 'corpse'
+  // GĐ14: campfire (cook on it / relight it), burnCorpse (burn a
+  // looted-out corpse with a lighter / matches)
+  | 'campfire'
+  | 'burnCorpse';
 
 interface Interactable {
   kind: InteractKind;
@@ -568,6 +599,8 @@ interface Interactable {
   // GĐ13: corpse id (stable id into this.corpses — never an index,
   // rot/cap removal shifts indices)
   corpse?: number;
+  // GĐ14: campfire id (stable id into this.campfires)
+  campfire?: number;
 }
 
 interface OpenContainer {
@@ -583,8 +616,10 @@ interface OpenContainer {
 // GĐ11 adds reload / clearJam (guns).
 // GĐ13 adds read (skill books — pages already read are kept, the
 // next read resumes from there; see cancelTimed / completeTimed).
+// GĐ14 adds burnCorpse (burn a looted-out corpse, 5s) and relight
+// (relight an unlit campfire, 3s).
 interface TimedAction {
-  kind: 'craft' | 'dismantle' | 'barricade' | 'unbarricade' | 'barricadeMetal' | 'unbarricadeMetal' | 'build' | 'cook' | 'fish' | 'forage' | 'dig' | 'worms' | 'watch' | 'siphon' | 'hotwire' | 'repair' | 'refuel' | 'pumpfill' | 'reload' | 'clearJam' | 'read' | 'repairGen';
+  kind: 'craft' | 'dismantle' | 'barricade' | 'unbarricade' | 'barricadeMetal' | 'unbarricadeMetal' | 'build' | 'cook' | 'fish' | 'forage' | 'dig' | 'worms' | 'watch' | 'siphon' | 'hotwire' | 'repair' | 'refuel' | 'pumpfill' | 'reload' | 'clearJam' | 'read' | 'repairGen' | 'burnCorpse' | 'relight';
   label: string;
   total: number; // s
   left: number; // s
@@ -604,6 +639,8 @@ interface TimedAction {
   gun?: ItemInstance; // GĐ11: the gun being reloaded / unjammed
   book?: ItemInstance; // GĐ13: the skill book being read
   genIdx?: number; // GĐ14: generator the repair works on
+  corpseId?: number; // GĐ14: the corpse being burned
+  campfireId?: number; // GĐ14: the campfire being relit / cooked on
 }
 
 // GĐ4: something the player built (wall / floor / crate), 1m x 1m tile.
@@ -753,6 +790,17 @@ export class MapScene extends Phaser.Scene {
   /** loot-roll RNG, seeded from runSeed in create() (deterministic
    * per run — the loot itself is saved, so the RNG state is not) */
   private corpseRng: () => number = Math.random;
+  // --- GĐ14: fire — campfires (saved), molotov pools (transient,
+  // 10 real seconds) and burning corpses (corpse id -> real seconds
+  // left). Pools and burning corpses are never saved: a load never
+  // resurrects a fire that already burned out.
+  private campfires: Campfire[] = [];
+  private campfireNextId = 1;
+  private firePools: FirePool[] = [];
+  private firePoolNextId = 1;
+  private burningCorpses = new Map<number, number>();
+  /** the campfire the cook panel is cooking on (null = a stove) */
+  private cookFireId: number | null = null;
   private timed: TimedAction | null = null;
   private timedText!: Phaser.GameObjects.Text;
   private timedGfx!: Phaser.GameObjects.Graphics;
@@ -999,6 +1047,14 @@ export class MapScene extends Phaser.Scene {
     this.corpses = [];
     this.corpseNextId = 1;
     this.openCorpse = null;
+    // GĐ14: fresh fire state — no fires from the last run (pools and
+    // burning corpses are transient anyway; campfires are saved)
+    this.campfires = [];
+    this.campfireNextId = 1;
+    this.firePools = [];
+    this.firePoolNextId = 1;
+    this.burningCorpses = new Map();
+    this.cookFireId = null;
     this.currentBuilding = -1;
     this.invOpen = false;
     this.openContainer = null;
@@ -1877,6 +1933,10 @@ export class MapScene extends Phaser.Scene {
         if (this.cookOpen && this.cookStove >= 0 && !this.cookStoveNear(this.cookStove, 3.5)) {
           this.closeCook();
         }
+        // GĐ14: walking away from the campfire closes its cook panel
+        if (this.cookOpen && this.cookFireId !== null && !this.cookFireNear(this.cookFireId, 3.5)) {
+          this.closeCook();
+        }
         if (this.plotOpen) {
           const p = this.plots.get(this.plotOpen);
           if (!p || Math.hypot(p.x - this.player.x, p.y - this.player.y) > 3.5) {
@@ -1920,7 +1980,11 @@ export class MapScene extends Phaser.Scene {
     // GĐ8: seasonal day length + overcast darkening + pitch-dark
     // interiors at night without power (Zomboid: no lights after the cut)
     const hour = (this.clockMin % SURVIVAL.minutesPerDay) / 60;
-    const light = this.equippedWeapon ? (itemDef(this.equippedWeapon).light ?? 0) : 0;
+    let light = this.equippedWeapon ? (itemDef(this.equippedWeapon).light ?? 0) : 0;
+    // GĐ14: a burning campfire nearby cuts the night darkness too
+    if (nearestLitCampfire(this.campfires, this.player.x, this.player.y, CAMPFIRE_RADIUS)) {
+      light += CAMPFIRE_LIGHT;
+    }
     const { sunrise, sunset } = SEASON_PARAMS[this.currentSeason()];
     const weather = this.currentWeather();
     let dark = darknessAt(hour, sunrise, sunset) + WEATHER[weather].darkAdd;
@@ -2216,8 +2280,11 @@ export class MapScene extends Phaser.Scene {
       gmin,
     );
     const ambient = ambientTemp(season, hour, weather);
+    // GĐ14: a burning campfire within its radius warms the player
+    // (same radius as its light — bodyTempTarget counts nearHeat)
     const nearHeat =
-      !!this.equippedWeapon && (itemDef(this.equippedWeapon).light ?? 0) > 0;
+      (!!this.equippedWeapon && (itemDef(this.equippedWeapon).light ?? 0) > 0) ||
+      nearestLitCampfire(this.campfires, this.player.x, this.player.y, CAMPFIRE_RADIUS) !== null;
     const target = bodyTempTarget(
       ambient,
       this.wetness,
@@ -2278,6 +2345,19 @@ export class MapScene extends Phaser.Scene {
           if (g.on) this.emitNoise('generator', g.x, g.y);
         }
       }
+    }
+
+    // --- GĐ14: campfires burn fuel (1 plank / game-hour) and rain
+    // puts them out after CAMPFIRE_RAIN_MIN minutes in the wet. The
+    // tick runs on game-minutes, so sleeping at 10x burns the fire
+    // 10x faster — a fire left burning while you sleep can be dead
+    // (or rained out) by morning. Unlit campfires stay put (they can
+    // be relit while they still have fuel).
+    const out = tickCampfires(this.campfires, gmin, isWetWeather(weather));
+    for (const e of out) {
+      this.showNotice(
+        e.reason === 'fuel' ? 'Lửa trại đã tắt — hết củi!' : 'Lửa trại bị mưa dập tắt!',
+      );
     }
 
     // --- GĐ13: house alarms — a wailing alarm re-emits its 100m noise
@@ -2778,6 +2858,59 @@ export class MapScene extends Phaser.Scene {
       const left = totalSec * (1 - done);
       const label = done > 0 ? `Đọc ${def.name} (tiếp tục ${Math.round(done * 100)}%)` : `Đọc ${def.name}`;
       this.startTimed({ kind: 'read', label, total: totalSec, left, book: inst });
+    } else if (inst.defId === 'molotov') {
+      // GĐ14: throw the molotov in the facing direction — it shatters
+      // into a 3m fire pool for 10 seconds. Fire can only land
+      // outdoors on dry land (a throw at an indoor wall fizzles — the
+      // house never burns), and the fire cap gates the throw (the
+      // molotov is kept when refused).
+      if (this.timed) {
+        this.showNotice('Đang làm việc khác — đợi xong đã');
+        return;
+      }
+      if (!this.fireCapOpen()) {
+        this.showNotice('Quá nhiều đám lửa đang cháy — không ném được lúc này');
+        return;
+      }
+      const landing = molotovLanding(
+        this.player.x,
+        this.player.y,
+        this.faceDir.x,
+        this.faceDir.y,
+        MOLOTOV_RANGE,
+        {
+          isInsideBuilding: (x, y) => this.insideBuilding(x, y) >= 0,
+          isWater: (x, y) => this.map.water.some((w) => pointInPoly(x, y, w.poly)),
+        },
+      );
+      if (!landing) {
+        this.showNotice('Không ném được vào trong nhà — lửa không cháy trong nhà');
+        return;
+      }
+      this.inventory.removeItem(inst);
+      this.firePools.push({
+        id: this.firePoolNextId++,
+        x: landing.x,
+        y: landing.y,
+        r: MOLOTOV_POOL_RADIUS,
+        leftSec: MOLOTOV_POOL_SEC,
+      });
+      this.sfx.swing(); // throw whoosh
+      this.showNotice('Bom xăng vỡ — lửa bùng lên!');
+    } else if (inst.defId === 'plank') {
+      // GĐ14: a plank used near a campfire is fuel for it (+1
+      // game-hour). Anywhere else a plank is just a crafting
+      // ingredient — it does nothing on its own.
+      const cf = nearestCampfire(this.campfires, this.player.x, this.player.y, CAMPFIRE_REACH);
+      if (!cf) {
+        this.showNotice(`${def.name} không dùng trực tiếp được`);
+        return;
+      }
+      this.inventory.removeItem(inst);
+      cf.fuelMin += CAMPFIRE_FUEL_PER_PLANK_MIN;
+      this.showNotice(
+        `Đã thêm củi vào lửa trại (+1 giờ — còn khoảng ${Math.floor(cf.fuelMin / 60)} giờ)`,
+      );
     } else {
       this.showNotice(`${def.name} không dùng trực tiếp được`);
       return;
@@ -3375,6 +3508,129 @@ export class MapScene extends Phaser.Scene {
       this.closeInventory();
     }
     this.corpses = s.kept;
+  }
+
+  // --- GĐ14: fire -----------------------------------------------------------
+  /** Lit campfires right now (unlit ones do not count toward the cap). */
+  private litCampfireCount(): number {
+    let n = 0;
+    for (const cf of this.campfires) if (cf.lit) n++;
+    return n;
+  }
+
+  /** Is there room for one more fire under the FIRE_MAX cap? */
+  private fireCapOpen(): boolean {
+    return canStartFire(this.litCampfireCount(), this.firePools.length, this.burningCorpses.size);
+  }
+
+  /**
+   * Tick the real-time fires (molotov pools + burning corpses).
+   * Called from updateZombies, which runs in all three update
+   * branches (walking / driving / sleeping) — a pool burns down even
+   * while the player sleeps. Anything standing in a pool — zombie or
+   * player — takes FIRE_DPS per second; a zombie that dies in the
+   * fire leaves a corpse like any other death. A burning corpse that
+   * finishes is gone (and its loot panel closes if it was open).
+   */
+  private tickFirePools(dt: number): void {
+    this.firePools = tickPools(this.firePools, dt);
+    const doneBurning = tickBurnTimes(this.burningCorpses, dt);
+    for (const id of doneBurning) {
+      const idx = this.corpses.findIndex((c) => c.id === id);
+      if (idx >= 0) this.corpses.splice(idx, 1);
+      if (this.openCorpse === id) this.closeInventory();
+    }
+    if (this.firePools.length === 0) return;
+    for (const z of this.zombies) {
+      if (z.state === 'dying') continue;
+      if (this.firePools.some((p) => poolContains(p, z.x, z.y))) {
+        z.hp -= FIRE_DPS * dt;
+        if (z.hp <= 0) this.killZombie(z);
+      }
+    }
+    if (this.firePools.some((p) => poolContains(p, this.player.x, this.player.y))) {
+      if (this.sleeping) this.wakeUp('Bị lửa cháy — tỉnh dậy!');
+      // flash is false: fire damage does not interrupt a timed
+      // action the way a bite does (the player can walk out of it)
+      this.damagePlayer(FIRE_DPS * dt, false);
+    }
+  }
+
+  /** E on an unlit campfire: relight it (3s) while it still has fuel. */
+  private tryRelight(cf: Campfire): void {
+    if (this.timed) {
+      this.showNotice('Đang làm việc khác — đợi xong đã');
+      return;
+    }
+    if (cf.fuelMin <= 0) {
+      this.showNotice('Lửa trại hết củi — dùng ván gỗ trong túi gần lửa trại để thêm củi');
+      return;
+    }
+    if (!hasFireSource((id) => countOfDef(this.inventory, id))) {
+      this.showNotice('Cần bật lửa hoặc diêm để nhóm lửa trại');
+      return;
+    }
+    if (!this.fireCapOpen()) {
+      this.showNotice('Quá nhiều đám lửa đang cháy — không nhóm được lúc này');
+      return;
+    }
+    this.startTimed({
+      kind: 'relight',
+      label: 'Nhóm lửa trại',
+      total: CAMPFIRE_RELIGHT_SEC,
+      left: CAMPFIRE_RELIGHT_SEC,
+      campfireId: cf.id,
+    });
+  }
+
+  /** E on a looted-out corpse with a fire source: burn it (5s). The
+   * corpse burns 10 real seconds and is gone. */
+  private startBurnCorpse(id: number): void {
+    if (this.timed) {
+      this.showNotice('Đang làm việc khác — đợi xong đã');
+      return;
+    }
+    const c = this.corpses.find((x) => x.id === id);
+    if (!c || this.burningCorpses.has(id)) return;
+    if (c.loot.length > 0) {
+      this.showNotice('Xác vẫn còn đồ — lục hết rồi đốt sau');
+      return;
+    }
+    if (!hasFireSource((x) => countOfDef(this.inventory, x))) {
+      this.showNotice('Cần bật lửa hoặc diêm để đốt xác');
+      return;
+    }
+    if (!this.fireCapOpen()) {
+      this.showNotice('Quá nhiều đám lửa đang cháy — không đốt được lúc này');
+      return;
+    }
+    this.startTimed({
+      kind: 'burnCorpse',
+      label: 'Đốt xác zombie',
+      total: CORPSE_BURN_TIME_SEC,
+      left: CORPSE_BURN_TIME_SEC,
+      corpseId: id,
+    });
+  }
+
+  /** E on a burning campfire: open the cook panel on the fire (the
+   * campfire counts as a stove — same recipes as food.ts). */
+  private openCookFire(cf: Campfire): void {
+    this.closeInventory();
+    this.closeCraft();
+    this.closePlot();
+    this.cookOpen = true;
+    this.cookStove = -1;
+    this.cookFireId = cf.id;
+    this.cookSel = 0;
+    this.buildCookPanel();
+  }
+
+  /** Is the player still near the campfire the cook panel belongs to? */
+  private cookFireNear(id: number, maxDist: number): boolean {
+    const cf = this.campfires.find((x) => x.id === id);
+    if (!cf || !cf.lit) return false;
+    return Math.hypot(cf.x - this.player.x, cf.y - this.player.y) < maxDist;
   }
 
   /** Zombies caught under the car (new rect + midpoint rect). */
@@ -4276,6 +4532,9 @@ export class MapScene extends Phaser.Scene {
       sensors: this.sensors.map((s) => ({ ...s })),
       // GĐ13: corpses with their (possibly partly looted) loot
       corpses: this.corpses.map((c) => ({ ...c, loot: c.loot.map((it) => ({ ...it })) })),
+      // GĐ14: campfires (lit state + fuel + rain exposure — the pool
+      // and burning-corpse fires are transient and not saved)
+      campfires: this.campfires.map((c) => ({ ...c })),
       cars: this.cars.map((c) => ({ ...c, trunk: c.trunk.map((it) => ({ ...it })) })),
       driving: this.driving ? this.cars.indexOf(this.driving) : -1,
       fuelPumps: this.fuelPumps.map((p) => ({ ...p })),
@@ -4407,6 +4666,14 @@ export class MapScene extends Phaser.Scene {
     }));
     this.corpseNextId = this.corpses.reduce((m, c) => Math.max(m, c.id), 0) + 1;
     this.applyCorpseSweep();
+    // GĐ14: campfires (old saves have no field — start with none).
+    // A saved campfire keeps its fuel/lit state; pools and burning
+    // corpses are transient and never come back from a load.
+    this.campfires = (r.campfires ?? []).map((c) => ({ ...c }));
+    this.campfireNextId = this.campfires.reduce((m, c) => Math.max(m, c.id), 0) + 1;
+    this.firePools = [];
+    this.burningCorpses = new Map();
+    this.cookFireId = null;
     this.cars = r.cars.map((c) => ({ ...c, trunk: c.trunk.map((it) => ({ ...it })) }));
     this.driving = r.driving >= 0 && r.driving < this.cars.length ? this.cars[r.driving] : null;
     this.fuelPumps = r.fuelPumps.map((p) => ({ ...p }));
@@ -4892,6 +5159,10 @@ export class MapScene extends Phaser.Scene {
     for (const n of this.noises) n.t -= dt;
     this.noises = this.noises.filter((n) => n.t > 0);
 
+    // GĐ14: molotov pools burn down + damage whatever stands in them;
+    // burning corpses finish and vanish
+    this.tickFirePools(dt);
+
     // GĐ3: horde migration — centres drift toward their target; on
     // arrival (or timer expiry) pick a new nearby busy target
     for (const h of this.hordes) {
@@ -5350,6 +5621,28 @@ export class MapScene extends Phaser.Scene {
               : 'Máy phát điện: hết xăng — E: đổ xăng (cần xăng trong túi)';
       consider({ kind: 'generator', label, dist: d, generator: gi });
     });
+    // GĐ14: campfires (within CAMPFIRE_REACH) — E cooks on a burning
+    // fire, relights an unlit one that still has fuel, or (out of
+    // fuel) hints that wood must be added from the inventory first.
+    for (const cf of this.campfires) {
+      const d = Math.hypot(cf.x - px, cf.y - py);
+      if (d >= CAMPFIRE_REACH) continue;
+      if (cf.lit) {
+        consider({
+          kind: 'campfire',
+          label:
+            cf.fuelMin < 30
+              ? 'Lửa trại sắp tắt — E: nấu ăn · thêm củi (ván gỗ)'
+              : 'Lửa trại — E: nấu ăn',
+          dist: d,
+          campfire: cf.id,
+        });
+      } else if (cf.fuelMin > 0) {
+        consider({ kind: 'campfire', label: 'Lửa trại (đã tắt) — E: nhóm lại', dist: d, campfire: cf.id });
+      } else {
+        consider({ kind: 'campfire', label: 'Lửa trại (hết củi) — dùng ván gỗ để thêm củi', dist: d, campfire: cf.id });
+      }
+    }
     // GĐ9: cars (E to get in) + fuel pumps (E to fill cans from the station)
     // — outdoors only; a car parked against a house wall cannot be
     // reached from inside the house
@@ -5424,11 +5717,18 @@ export class MapScene extends Phaser.Scene {
       }
     }
     // GĐ13: corpses (within CORPSE_LOOT_REACH) — loot with E, the
-    // same as a furniture container (the panel is shared)
+    // same as a furniture container (the panel is shared).
+    // GĐ14: a looted-out corpse with a fire source in the inventory
+    // offers burning instead (E burns it, 5s timed action). A
+    // burning corpse offers nothing — it is already on fire.
     for (const c of this.corpses) {
       const d = Math.hypot(c.x - px, c.y - py);
-      if (d < CORPSE_LOOT_REACH) {
+      if (d >= CORPSE_LOOT_REACH) continue;
+      if (this.burningCorpses.has(c.id)) continue;
+      if (c.loot.length > 0) {
         consider({ kind: 'corpse', label: 'Lục xác', dist: d, corpse: c.id });
+      } else if (hasFireSource((id) => countOfDef(this.inventory, id))) {
+        consider({ kind: 'burnCorpse', label: 'Đốt xác', dist: d, corpse: c.id });
       }
     }
     // GĐ5: lake shore (within 2.5m of the water edge) — refill the
@@ -5465,6 +5765,16 @@ export class MapScene extends Phaser.Scene {
       this.openContainerAt(t.building, t.furn);
     } else if (t.kind === 'corpse' && t.corpse !== undefined) {
       this.openCorpseAt(t.corpse);
+    } else if (t.kind === 'burnCorpse' && t.corpse !== undefined) {
+      // GĐ14: burn a looted-out corpse (timed action)
+      this.startBurnCorpse(t.corpse);
+    } else if (t.kind === 'campfire' && t.campfire !== undefined) {
+      // GĐ14: a burning campfire cooks; an unlit one relights (or
+      // tells the player it needs wood first)
+      const cf = this.campfires.find((x) => x.id === t.campfire);
+      if (!cf) return;
+      if (cf.lit) this.openCookFire(cf);
+      else this.tryRelight(cf);
     } else if (t.kind === 'bed') {
       this.trySleep();
     } else if (t.kind === 'stove' && t.building !== undefined) {
@@ -7049,6 +7359,12 @@ export class MapScene extends Phaser.Scene {
         this.showNotice('Phải đứng gần bếp để nấu');
         return;
       }
+      // GĐ14: cooking on a campfire must still be at a LIT campfire
+      // (rain or an empty fuel stock can put it out mid-cook)
+      if (a.kind === 'cook' && a.campfireId !== undefined && !this.cookFireNear(a.campfireId, 2.5)) {
+        this.showNotice('Lửa trại đã tắt — không nấu được nữa');
+        return;
+      }
       // re-validate: the player could not move, but the panel lets them
       // drop items mid-craft — if the ingredients are gone, fail cleanly
       if (!canCraft(r, this.inventory, this.character.skills).ok) {
@@ -7316,6 +7632,32 @@ export class MapScene extends Phaser.Scene {
         if (this.invOpen) this.buildPanel();
         return;
       }
+      // GĐ14: a campfire is not a Built — it lives in this.campfires
+      // (fuel + lit state) and the fire cap gates it (refused = the
+      // ingredients are NOT consumed, like every other failed build).
+      if (a.buildKind === 'campfire') {
+        const rc = recipeById(a.recipeId);
+        if (!rc) return;
+        const vc = this.buildValidity(a.bx, a.by);
+        if (!vc.ok) {
+          this.showNotice(`Không xây được: ${vc.reason}`);
+          return;
+        }
+        if (!this.fireCapOpen()) {
+          this.showNotice('Quá nhiều đám lửa đang cháy — không dựng lửa trại được lúc này');
+          return;
+        }
+        if (!canCraft(rc, this.inventory).ok) {
+          this.showNotice('Nguyên liệu không còn đủ — xây thất bại');
+          return;
+        }
+        consumeIngredients(rc, this.inventory);
+        this.campfires.push(freshCampfire(this.campfireNextId++, a.bx, a.by));
+        this.showNotice('Đã dựng lửa trại — cháy được khoảng 4 giờ, thêm ván gỗ để giữ lửa');
+        this.gainSkillXp('carpentry', SKILL_XP.carpentryBuild);
+        if (this.invOpen) this.buildPanel();
+        return;
+      }
       const r = recipeById(a.recipeId);
       if (!r) return;
       // re-validate the tile (a zombie may have wandered onto it)
@@ -7340,6 +7682,49 @@ export class MapScene extends Phaser.Scene {
       this.showNotice(`Đã xây: ${r.name}`);
       this.gainSkillXp('carpentry', SKILL_XP.carpentryBuild);
       if (this.invOpen) this.buildPanel();
+    } else if (a.kind === 'burnCorpse' && a.corpseId !== undefined) {
+      // GĐ14: burning a corpse — the corpse must still be there,
+      // still unburned, and the player must still carry a fire source
+      // (the lighter could have been dropped mid-action through the
+      // panel). The loot check is not repeated here: the interact
+      // only offers burning a looted-out corpse, and taking loot out
+      // of a burning corpse is impossible anyway.
+      const c = this.corpses.find((x) => x.id === a.corpseId);
+      if (!c || this.burningCorpses.has(a.corpseId)) return;
+      if (!hasFireSource((id) => countOfDef(this.inventory, id))) {
+        this.showNotice('Không còn bật lửa/diêm — đốt xác thất bại');
+        return;
+      }
+      if (!this.fireCapOpen()) {
+        this.showNotice('Quá nhiều đám lửa đang cháy — không đốt được lúc này');
+        return;
+      }
+      if (this.openCorpse === a.corpseId) this.closeInventory();
+      this.burningCorpses.set(a.corpseId, CORPSE_BURN_SEC);
+      this.showNotice('Xác zombie đang cháy — sẽ cháy hết trong 10 giây');
+      return;
+    } else if (a.kind === 'relight' && a.campfireId !== undefined) {
+      // GĐ14: relighting a campfire — it must still be there, still
+      // unlit, still have fuel, and the player must still carry a
+      // fire source.
+      const cf = this.campfires.find((x) => x.id === a.campfireId);
+      if (!cf || cf.lit) return;
+      if (cf.fuelMin <= 0) {
+        this.showNotice('Lửa trại hết củi — nhóm lửa thất bại');
+        return;
+      }
+      if (!hasFireSource((id) => countOfDef(this.inventory, id))) {
+        this.showNotice('Không còn bật lửa/diêm — nhóm lửa thất bại');
+        return;
+      }
+      if (!this.fireCapOpen()) {
+        this.showNotice('Quá nhiều đám lửa đang cháy — không nhóm được lúc này');
+        return;
+      }
+      cf.lit = true;
+      cf.rainMin = 0;
+      this.showNotice('Đã nhóm lại lửa trại');
+      return;
     } else if (a.kind === 'watch' && a.tvSkill && a.tvStartMin !== undefined) {
       // GĐ8: finished watching a TV show — full-show XP
       this.grantWatchXp(a.tvSkill, a.tvStartMin);
@@ -7764,6 +8149,7 @@ export class MapScene extends Phaser.Scene {
   private closeCook(): void {
     this.cookOpen = false;
     this.cookStove = -1;
+    this.cookFireId = null; // GĐ14: a campfire cook panel closes too
     if (this.cookPanel) {
       this.cookPanel.destroy();
       this.cookPanel = null;
@@ -7808,7 +8194,13 @@ export class MapScene extends Phaser.Scene {
         .setScrollFactor(0);
     c.add(this.add.rectangle(0, 0, W, H, 0x141414, 0.96).setOrigin(0, 0));
     c.add(this.add.rectangle(0, 0, W, H).setOrigin(0, 0).setStrokeStyle(2, 0x8a8a8a));
-    c.add(mkText(16, 12, 'Nấu ăn (bếp)  [E]', { fontSize: '16px', color: '#ffd75e' }));
+    // GĐ14: the same panel cooks on a campfire (no power needed)
+    c.add(
+      mkText(16, 12, this.cookFireId !== null ? 'Nấu ăn (lửa trại)  [E]' : 'Nấu ăn (bếp)  [E]', {
+        fontSize: '16px',
+        color: '#ffd75e',
+      }),
+    );
     const closeBtn = mkText(W - 110, 12, 'Đóng [E]', { fontSize: '14px', backgroundColor: '#8a3a26' });
     closeBtn.setInteractive({ useHandCursor: true });
     closeBtn.on('pointerdown', () => this.closeCook());
@@ -7845,15 +8237,21 @@ export class MapScene extends Phaser.Scene {
     const chk = sel ? canCraft(sel, this.inventory) : { ok: false, missing: [] as string[] };
     // GĐ8: an electric stove is dead after the power shutoff (unless a
     // generator powers the building); a gas stove always works.
+    // GĐ14: a campfire needs no power — it IS the stove, so it counts
+    // as working (the button guard below uses stoveWorks).
     const stove = this.cookStove >= 0 ? this.nearestStove(this.cookStove) : null;
-    const stoveWorks = this.cookStove >= 0 && this.stoveWorks(this.cookStove);
-    const stoveLine = !stove
-      ? 'Không tìm thấy bếp'
-      : stove.gas
-        ? 'Bếp ga — không cần điện'
-        : this.isBuildingPowered(this.cookStove)
-          ? 'Bếp điện — có điện'
-          : 'Bếp điện — MẤT ĐIỆN, không nấu được (cần máy phát điện hoặc bếp ga)';
+    const stoveWorks =
+      this.cookFireId !== null || (this.cookStove >= 0 && this.stoveWorks(this.cookStove));
+    const stoveLine =
+      this.cookFireId !== null
+        ? 'Lửa trại — nấu được, không cần điện'
+        : !stove
+          ? 'Không tìm thấy bếp'
+          : stove.gas
+            ? 'Bếp ga — không cần điện'
+            : this.isBuildingPowered(this.cookStove)
+              ? 'Bếp điện — có điện'
+              : 'Bếp điện — MẤT ĐIỆN, không nấu được (cần máy phát điện hoặc bếp ga)';
     const btnY = H - 64;
     if (sel) {
       const canCook = chk.ok && stoveWorks;
@@ -7895,6 +8293,23 @@ export class MapScene extends Phaser.Scene {
     }
     if (this.timed) {
       this.showNotice('Đang làm việc khác — đợi xong đã');
+      return;
+    }
+    // GĐ14: cooking on a campfire needs no power — just a lit fire
+    // within reach (a stove still needs the stove checks below).
+    if (this.cookFireId !== null) {
+      if (!this.cookFireNear(this.cookFireId, 2.5)) {
+        this.showNotice('Phải đứng gần lửa trại để nấu');
+        return;
+      }
+      this.startTimed({
+        kind: 'cook',
+        label: `Nấu: ${r.name}`,
+        total: r.timeSec,
+        left: r.timeSec,
+        cookId: r.id,
+        campfireId: this.cookFireId,
+      });
       return;
     }
     if (this.cookStove < 0 || !this.cookStoveNear(this.cookStove, 2.5)) {
@@ -8349,7 +8764,11 @@ export class MapScene extends Phaser.Scene {
     return canBuildAt(x, y, {
       isWater: (wx, wy) => this.map.water.some((w) => pointInPoly(wx, wy, w.poly)),
       isInsideBuilding: (wx, wy) => this.insideBuilding(wx, wy) >= 0,
-      builtNear: (wx, wy, r) => this.built.some((b) => Math.hypot(b.x - wx, b.y - wy) < r),
+      // GĐ14: campfires count as built objects here — no wall (or
+      // second campfire) on top of a campfire
+      builtNear: (wx, wy, r) =>
+        this.built.some((b) => Math.hypot(b.x - wx, b.y - wy) < r) ||
+        this.campfires.some((c) => Math.hypot(c.x - wx, c.y - wy) < r),
       actorNear: (wx, wy, r) =>
         Math.hypot(this.player.x - wx, this.player.y - wy) < r ||
         this.zombies.some((z) => z.state !== 'dying' && Math.hypot(z.x - wx, z.y - wy) < r),
@@ -8848,6 +9267,9 @@ export class MapScene extends Phaser.Scene {
       bl?: Built;
       /** GĐ8: a placed generator */
       gen?: Generator;
+      /** GĐ14: a campfire (lit or unlit) / a molotov fire pool */
+      fire?: Campfire;
+      pool?: FirePool;
       /** GĐ9: a parked / driven car, a gas-station pump */
       car?: CarState;
       pump?: { x: number; y: number; poiIdx: number; supply: number };
@@ -9008,6 +9430,17 @@ export class MapScene extends Phaser.Scene {
       if (gen.x < wMinX || gen.x > wMaxX || gen.y < wMinY || gen.y > wMaxY) continue;
       items.push({ depth: gen.x + gen.y, gen, alpha: 1 });
     }
+    // GĐ14: campfires + molotov pools join the depth sort (a pool is
+    // ground fire — it draws under anything standing in it, like a
+    // blood pool under a corpse)
+    for (const cf of this.campfires) {
+      if (cf.x < wMinX || cf.x > wMaxX || cf.y < wMinY || cf.y > wMaxY) continue;
+      items.push({ depth: cf.x + cf.y, fire: cf, alpha: 1 });
+    }
+    for (const p of this.firePools) {
+      if (p.x < wMinX - p.r || p.x > wMaxX + p.r || p.y < wMinY - p.r || p.y > wMaxY + p.r) continue;
+      items.push({ depth: p.x + p.y - 0.01, pool: p, alpha: 1 });
+    }
     // GĐ9: cars + gas-station pumps join the depth sort
     for (const car of this.cars) {
       if (car.x < wMinX - 5 || car.x > wMaxX + 5 || car.y < wMinY - 5 || car.y > wMaxY + 5) continue;
@@ -9041,6 +9474,8 @@ export class MapScene extends Phaser.Scene {
       else if (it.gi) this.drawGroundItem(g, it.gi);
       else if (it.bl) this.drawBuilt(g, it.bl);
       else if (it.gen) this.drawGenerator(g, it.gen);
+      else if (it.fire) this.drawCampfire(g, it.fire);
+      else if (it.pool) this.drawFirePool(g, it.pool);
       else if (it.car) this.drawCar(g, it.car);
       else if (it.pump) this.drawPump(g, it.pump);
       else if (it.tree) this.drawTree(g, it.tree);
@@ -9110,6 +9545,75 @@ export class MapScene extends Phaser.Scene {
       const p = worldToScreen(gen.x, gen.y, 0.75);
       g.fillStyle(0x4aff4a, 1);
       g.fillCircle(Math.round(p.x), Math.round(p.y), 3);
+    }
+  }
+
+  /** GĐ14: one flickering flame at screen (sx, sy), `size` px tall.
+   * The flicker is driven by the scene clock so every flame dances
+   * at a different phase (seeded by position). */
+  private drawFlame(
+    g: Phaser.GameObjects.Graphics,
+    sx: number,
+    sy: number,
+    size: number,
+    seed: number,
+  ): void {
+    const t = this.time.now / 90 + seed;
+    const f = 0.8 + 0.2 * Math.sin(t * 2.3) + 0.1 * Math.sin(t * 5.7);
+    const h = size * f;
+    // outer orange flame + inner yellow core
+    g.fillStyle(0xe86a1a, 0.95);
+    g.fillEllipse(sx, sy - h * 0.4, size * 0.7, h);
+    g.fillStyle(0xf8c832, 0.95);
+    g.fillEllipse(sx, sy - h * 0.25, size * 0.4, h * 0.55);
+  }
+
+  /** GĐ14: a campfire — stone ring + crossed logs, flames + warm glow
+   * while lit; cold stones + logs when out. */
+  private drawCampfire(g: Phaser.GameObjects.Graphics, cf: Campfire): void {
+    const p = worldToScreen(cf.x, cf.y, 0);
+    const sx = Math.round(p.x);
+    const sy = Math.round(p.y);
+    // stone ring
+    g.fillStyle(0x6a6a6a, 1);
+    g.fillEllipse(sx, sy, 20, 8);
+    g.fillStyle(0x3a2a1a, 1);
+    g.fillEllipse(sx, sy, 15, 6);
+    // crossed logs
+    g.fillStyle(0x5a3a1a, 1);
+    g.fillRect(sx - 6, sy - 3, 12, 3);
+    g.fillRect(sx - 6, sy - 1, 12, 3);
+    if (!cf.lit) return;
+    // warm glow on the ground (subtle — the real light is the
+    // CAMPFIRE_LIGHT darkness cut in the update loop)
+    g.fillStyle(0xe86a1a, 0.1);
+    g.fillEllipse(sx, sy, 46, 18);
+    this.drawFlame(g, sx, sy, 14, cf.x * 3.1 + cf.y * 1.7);
+  }
+
+  /** GĐ14: a molotov fire pool — scorched ground + flames scattered
+   * across the disc (positions are deterministic from the pool id,
+   * so the flames do not jump around between frames). */
+  private drawFirePool(g: Phaser.GameObjects.Graphics, pool: FirePool): void {
+    const p0 = worldToScreen(pool.x, pool.y, 0);
+    const p1 = worldToScreen(pool.x + pool.r, pool.y, 0);
+    const rx = Math.abs(p1.x - p0.x);
+    const sx = Math.round(p0.x);
+    const sy = Math.round(p0.y);
+    // scorch
+    g.fillStyle(0x2a1408, 0.55);
+    g.fillEllipse(sx, sy, rx * 2, rx * 0.8);
+    // flames: centre + 4 around the disc
+    const spots: [number, number, number][] = [
+      [0, 0, 16],
+      [-0.5, -0.2, 12],
+      [0.5, -0.2, 12],
+      [-0.35, 0.3, 11],
+      [0.4, 0.3, 11],
+    ];
+    for (let i = 0; i < spots.length; i++) {
+      const [ox, oy, size] = spots[i];
+      this.drawFlame(g, sx + ox * rx, sy + oy * rx * 0.4, size, pool.id * 7.3 + i * 2.1);
     }
   }
 
@@ -9998,6 +10502,11 @@ export class MapScene extends Phaser.Scene {
     g.fillRect(sx - 8, sy - 1, 16, 3);
     g.fillStyle(0x8ea592, 1);
     g.fillRect(sx + 8 * flip, sy - 5, 5, 4);
+    // GĐ14: a burning corpse — flames over the body
+    if (this.burningCorpses.has(c.id)) {
+      this.drawFlame(g, sx - 3, sy, 13, c.id * 5.1);
+      this.drawFlame(g, sx + 4, sy, 11, c.id * 5.1 + 2.4);
+    }
   }
 
   private drawZombie(g: Phaser.GameObjects.Graphics, z: Zombie, alpha: number): void {
@@ -10033,6 +10542,10 @@ export class MapScene extends Phaser.Scene {
       g.fillRect(sx - w / 2, barY, w, 3);
       g.fillStyle(0xcc2222, alpha);
       g.fillRect(sx - w / 2, barY, w * frac, 3);
+    }
+    // GĐ14: a zombie standing in a molotov pool is on fire
+    if (this.firePools.some((p) => poolContains(p, z.x, z.y))) {
+      this.drawFlame(g, sx, sy - 6, 13, z.seed * 3.7);
     }
   }
 
@@ -10334,7 +10847,7 @@ export class MapScene extends Phaser.Scene {
       else if (n > 0) lines.push(`> N: Gỡ ván (${n} ván)`);
       else lines.push('> B: Chắn cửa (cần búa + ván + đinh)  |  O: Hàn cửa thép (Kim khí 1 + mỏ hàn + tấm kim loại + bình gas)');
     }
-    if (this.placing) lines.push(`> Đang đặt: ${this.placing.buildKind === 'wall' ? 'tường gỗ' : this.placing.buildKind === 'floor' ? 'sàn gỗ' : this.placing.buildKind === 'crate' ? 'thùng gỗ' : this.placing.buildKind === 'collector' ? 'thùng hứng nước mưa' : 'máy phát điện'} — Enter: xây, Esc: hủy`);
+    if (this.placing) lines.push(`> Đang đặt: ${this.placing.buildKind === 'wall' ? 'tường gỗ' : this.placing.buildKind === 'floor' ? 'sàn gỗ' : this.placing.buildKind === 'crate' ? 'thùng gỗ' : this.placing.buildKind === 'collector' ? 'thùng hứng nước mưa' : this.placing.buildKind === 'campfire' ? 'lửa trại' : 'máy phát điện'} — Enter: xây, Esc: hủy`);
     if (this.timed) lines.push(`> ${this.timed.label}...`);
     if (this.currentBuilding >= 0) lines.push('Đang ở trong nhà');
     // GĐ7: sneak + panic status

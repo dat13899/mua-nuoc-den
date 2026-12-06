@@ -35,7 +35,7 @@ import { Inventory, itemDef, makeItem, type ItemInstance } from './items';
 import type { Furniture } from './interior';
 import { SKILL_NAME, type SkillId, type SkillsState } from './skills';
 
-export type BuildKind = 'wall' | 'floor' | 'crate' | 'collector' | 'generator';
+export type BuildKind = 'wall' | 'floor' | 'crate' | 'collector' | 'generator' | 'campfire';
 
 export interface Ingredient {
   id: string;
@@ -244,6 +244,49 @@ export const RECIPES: Recipe[] = [
       { id: 'saw', count: 1, consumed: false },
     ],
     buildKind: 'collector',
+  },
+  {
+    // GĐ14: campfire (Zomboid: campfire kit + a fire source). Built
+    // OUTDOORS only (canBuildAt blocks indoors) — 4 planks are the
+    // construction AND the initial fuel (4 game-hours of fire; see
+    // fire.ts). Two recipes because a recipe has no OR-ingredients:
+    // a lighter or a box of matches lights it. The timed build is
+    // BUILD_TIME_SEC (3s) like every other build.
+    id: 'build_campfire',
+    name: 'Lửa trại (bật lửa)',
+    timeSec: 3,
+    ingredients: [
+      { id: 'plank', count: 4, consumed: true },
+      { id: 'lighter', count: 1, consumed: false },
+    ],
+    buildKind: 'campfire',
+  },
+  {
+    id: 'build_campfire_m',
+    name: 'Lửa trại (diêm)',
+    timeSec: 3,
+    ingredients: [
+      { id: 'plank', count: 4, consumed: true },
+      { id: 'matches', count: 1, consumed: false },
+    ],
+    buildKind: 'campfire',
+  },
+  {
+    // GĐ14: molotov cocktail (Zomboid: bottle + alcohol + rag wick,
+    // lit with a lighter). The bottle is the fuel, the liquor is the
+    // flammable liquid, the cloth is the wick; the lighter is a tool
+    // (kept). Thrown from the inventory (useItem) — it shatters into
+    // a 3m fire pool for 10 seconds (see fire.ts).
+    id: 'molotov',
+    name: 'Bom xăng (Molotov)',
+    timeSec: 5,
+    ingredients: [
+      { id: 'bottle', count: 1, consumed: true },
+      { id: 'liquor', count: 1, consumed: true },
+      { id: 'cloth', count: 1, consumed: true },
+      { id: 'lighter', count: 1, consumed: false },
+    ],
+    result: { id: 'molotov', count: 1 },
   },
 ];
 

@@ -150,7 +150,9 @@ check('dying zombies still fade out after zombieDeathFade (the body settles, the
 // --- 4. E / pill opens the shared container panel ---------------------------
 check('updateInteract offers a corpse within reach ("Lục xác")',
   scene.includes("consider({ kind: 'corpse', label: 'Lục xác', dist: d, corpse: c.id })") &&
-  scene.includes('if (d < CORPSE_LOOT_REACH)'),
+  // GĐ14: the reach guard is now an early continue (the same loop
+  // also offers burning a looted-out corpse — see check_fire.mjs)
+  scene.includes('if (d >= CORPSE_LOOT_REACH) continue;'),
   'corpse interact missing');
 check('interact() E dispatches a corpse to openCorpseAt',
   scene.includes("} else if (t.kind === 'corpse' && t.corpse !== undefined) {") &&
@@ -175,7 +177,9 @@ check('walking away from a corpse closes its panel (>3.5m)',
   scene.includes('Math.hypot(c.x - this.player.x, c.y - this.player.y) > 3.5'),
   'walk-away close missing');
 check('the corpse interact kind is declared (no stray string)',
-  scene.includes("| 'corpse';") && scene.includes('corpse?: number;'),
+  // GĐ14: InteractKind now continues with 'campfire' / 'burnCorpse'
+  // after 'corpse', so the union no longer ends on 'corpse'
+  scene.includes("| 'corpse'") && scene.includes('corpse?: number;'),
   'corpse kind not declared');
 
 // --- 5. a corpse is NOT a living zombie ---------------------------------------

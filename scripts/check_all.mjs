@@ -175,5 +175,12 @@ if (metalworking.status !== 0) {
   failed = true;
   console.log(`!! check_metalworking.mjs FAILED (exit ${metalworking.status})`);
 }
+// GĐ14 fire check (campfires / molotovs / burning corpses — fire never spreads)
+console.log('\n=== check_fire.mjs ===');
+const fire = spawnSync(process.execPath, ['scripts/check_fire.mjs'], { stdio: 'inherit' });
+if (fire.status !== 0) {
+  failed = true;
+  console.log(`!! check_fire.mjs FAILED (exit ${fire.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);
