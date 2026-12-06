@@ -1,3 +1,8 @@
 {
-  "zones": ["hoang_cau", "pho_co", "ga_hanoi"]
+  "zones": [
+    "hoang_cau",
+    "pho_co",
+    "ga_hanoi",
+    "bach_mai"
+  ]
 }

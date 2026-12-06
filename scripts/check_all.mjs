@@ -445,5 +445,12 @@ if (gd44.status !== 0) {
   failed = true;
   console.log(`!! check_gd44_painted_world.mjs FAILED (exit ${gd44.status})`);
 }
+// GĐ45a Bạch Mai zone: real OSM data, manifest, south portal & return portals, hospital medical loot check
+console.log('\n=== check_bachmai.mjs ===');
+const bachmai = spawnSync(process.execPath, ['scripts/check_bachmai.mjs'], { stdio: 'inherit' });
+if (bachmai.status !== 0) {
+  failed = true;
+  console.log(`!! check_bachmai.mjs FAILED (exit ${bachmai.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);
