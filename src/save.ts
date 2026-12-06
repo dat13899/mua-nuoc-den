@@ -39,6 +39,7 @@ import type { ExerciseSave } from './exercise';
 import type { WeightSave } from './weight';
 import type { MoodSave } from './moodles';
 import type { SmokingSave } from './smoking';
+import type { SleepSave } from './sleep';
 import { COMPOST, type CompostBin } from './compost';
 
 export const SAVE_VERSION = 1;
@@ -299,6 +300,9 @@ export interface RunSave {
    * do not have it; the scene starts fresh, Smokers count as just
    * smoked at load). */
   smoking?: SmokingSave;
+  /** GĐ58: sleep — consecutive rough nights (optional — old saves do
+   * not have it; the scene starts at 0). */
+  sleep?: SleepSave;
 }
 
 export interface SaveData {
@@ -682,6 +686,19 @@ function isSmoking(v: unknown): boolean {
 }
 
 /**
+ * GĐ58 sleep: optional (old saves do not have it). When present it must
+ * be { roughNights: integer >= 0 }. A malformed entry is discarded
+ * with the whole save, like every other corrupt field. (The scene's
+ * sleepFromSave clamps again on load.)
+ */
+function isSleep(v: unknown): boolean {
+  if (v === undefined) return true;
+  if (!isObj(v)) return false;
+  const o = v as { roughNights?: unknown };
+  return isNum(o.roughNights) && Number.isInteger(o.roughNights) && (o.roughNights as number) >= 0;
+}
+
+/**
  * GĐ45 VHS tapes: optional (old saves do not have it). When present
  * it must be { watched, progress } with boolean watched flags and
  * progress fractions (0..1). A malformed entry is discarded with
@@ -814,6 +831,7 @@ export function validateSave(data: unknown): SaveData | null {
   if (!isWeight(r.weight)) return null;
   if (!isMood(r.mood)) return null;
   if (!isSmoking(r.smoking)) return null;
+  if (!isSleep(r.sleep)) return null;
   if (!isCampfireArray(r.campfires)) return null;
   if (!isTrapArray(r.traps)) return null;
   if (!isNum(r.driving) || !isBool(r.radioOn) || !isNum(r.radioMin) || !isNum(r.lastForecastDay)) return null;

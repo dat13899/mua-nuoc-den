@@ -589,5 +589,18 @@ if (carparts.status !== 0) {
   failed = true;
   console.log(`!! check_carparts.mjs FAILED (exit ${carparts.status})`);
 }
+// GĐ58 sleep quality (Zomboid B42: good bed −1h, average ±0, bad bed
+// +1h, floor/ground ×0.7; poor surfaces reduce recovery and can leave
+// you sore in the neck): hotel beds are the good ones, ordinary beds
+// are Average, floor indoors / ground outdoors restore ×0.7 and heal
+// ×0.7/×0.6; sore chance 25%/35% (+5% per consecutive rough night,
+// cap +15%), sore pain 15 for 6 game-hours (painkillers suppress it);
+// rough-night counter in the save (old saves load at 0).
+console.log('\n=== check_sleep.mjs ===');
+const sleep = spawnSync(process.execPath, ['scripts/check_sleep.mjs'], { stdio: 'inherit' });
+if (sleep.status !== 0) {
+  failed = true;
+  console.log(`!! check_sleep.mjs FAILED (exit ${sleep.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

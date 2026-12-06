@@ -78,3 +78,4 @@ export * from '../src/weight'; // GĐ51: weight — cân nặng theo calo, Thi�
 export * from '../src/compost'; // GĐ52: compost — ủ phân + bón phân cho luống (pure)
 export * from '../src/smoking'; // GĐ56: smoking — thuốc lá giải stress, cai thuốc của Smoker (pure)
 export * from '../src/carparts'; // GĐ57: carparts — ắc-quy / gai lốp / phanh từng xe (pure)
+export * from '../src/sleep'; // GĐ58: sleep — chất lượng giấc ngủ theo chỗ ngủ (pure)

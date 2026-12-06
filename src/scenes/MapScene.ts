@@ -561,6 +561,7 @@ import {
 import {
   MED,
   addFoodPoisoning,
+  addSoreness,
   addWound,
   applyBandage,
   damageMult,
@@ -718,6 +719,19 @@ import {
   withdrawalStressPerMin,
   type SmokingState,
 } from '../smoking';
+// GĐ58: sleep quality by surface (Zomboid B42: good bed −1h, average
+// ±0, bad bed +1h, floor/ground ×0.7; poor surfaces reduce recovery
+// and can leave you sore in the neck). Pure logic in sleep.ts; the
+// scene only wires the spot classification, the restore/heal
+// multipliers, the wake-up sore roll and save.
+import {
+  SLEEP_SPOTS,
+  classifySleepSpot,
+  rollWakeSore,
+  roughNightsAfterWake,
+  sleepFromSave,
+  type SleepSpotKind,
+} from '../sleep';
 // GĐ52: compost — rotten food + dry leaves in a composter bin become
 // compost in 7 days; compost fertilizes farm plots (+30% growth, +1
 // yield). Pure logic in compost.ts; the scene only wires the bin,
@@ -1044,6 +1058,8 @@ type InteractKind =
   | 'container'
   | 'ground'
   | 'bed'
+  // GĐ58: sleep on the floor / ground (no bed nearby, tired)
+  | 'sleepFloor'
   | 'crate'
   // GĐ5: stove (cook), plot (farm panel), fish / fill (lake shore),
   // forage (grass)
@@ -1399,6 +1415,10 @@ export class MapScene extends Phaser.Scene {
   // GĐ56: smoking — last smoke + total smoked (a Smoker's withdrawal
   // clock; pure state in smoking.ts)
   private smoking: SmokingState = freshSmokingState();
+  // GĐ58: sleep quality — spot kind for the current sleep (goodBed /
+  // bed / floor / ground) + consecutive rough nights (save)
+  private sleepSpot: SleepSpotKind = 'bed';
+  private roughNights = 0;
   // GĐ51: weight — kilos + today's calories + last settled day
   private weight: WeightState = freshWeightState();
   private placing: { buildKind: BuildKind; recipeId: string; genItem?: ItemInstance } | null = null;
@@ -1780,6 +1800,11 @@ export class MapScene extends Phaser.Scene {
     // GĐ51: weight — a fresh run starts at 80 kg with an empty calorie
     // tally for day 1 (a continued run restores it in applySaveData)
     this.weight = freshWeightState();
+    // GĐ58: sleep quality — a fresh run has no rough nights and no
+    // sleep spot yet (a continued run restores roughNights in
+    // applySaveData; the spot is re-classified on the next sleep)
+    this.sleepSpot = 'bed';
+    this.roughNights = 0;
     // GĐ54: mood — a fresh run is neither bored nor unhappy (a continued
     // run restores it in applySaveData)
     this.mood = freshMoodState();
@@ -3249,8 +3274,15 @@ export class MapScene extends Phaser.Scene {
     this.hunger = Math.max(0, this.hunger - SURVIVAL.hungerDrainPerMin * gmin * this.difficulty.drainMult);
     this.thirst = Math.max(0, this.thirst - SURVIVAL.thirstDrainPerMin * gmin * body.thirstMult * this.difficulty.drainMult);
     if (this.sleeping) {
-      // asleep: fatigue comes back fast; fully rested = wake up
-      this.fatigue = Math.min(SURVIVAL.maxFatigue, this.fatigue + SLEEP.restorePerMin * gmin);
+      // asleep: fatigue comes back fast; fully rested = wake up.
+      // GĐ58: sleep quality — a good bed restores faster, floor /
+      // ground slower (B42 floor ×0.7), so a rough night can end at
+      // 07:00 still tired.
+      const restoreMult = SLEEP_SPOTS[this.sleepSpot].restoreMult;
+      this.fatigue = Math.min(
+        SURVIVAL.maxFatigue,
+        this.fatigue + SLEEP.restorePerMin * restoreMult * gmin,
+      );
       if (this.fatigue >= SURVIVAL.maxFatigue) this.wakeUp('Đã ngủ đủ giấc');
     } else if (this.player.moving) {
       this.fatigue = Math.max(0, this.fatigue - SURVIVAL.fatigueDrainPerMin * gmin * body.fatigueMult);
@@ -3729,17 +3761,23 @@ export class MapScene extends Phaser.Scene {
     // GĐ7: First Aid speeds wound healing (+8% per level)
     // GĐ15: Fast Healer multiplies the healing rate (x1.3)
     // GĐ51: underweight heals slower (a starved body mends slowly)
+    // GĐ58: sleep quality — wounds + regen heal faster on a good bed,
+    // slower on the floor / ground (only while asleep; awake = ×1).
+    const sleepHealMult = this.sleeping ? SLEEP_SPOTS[this.sleepSpot].healMult : 1;
     const res = tickMedical(
       this.medical,
       gmin,
       this.clockMin,
       skillLevel(this.character.skills, 'firstAid'),
-      this.character.effects.healMult * weightHealMult(this.weight.kg),
+      this.character.effects.healMult * weightHealMult(this.weight.kg) * sleepHealMult,
     );
     // the smell radius follows the bleeding state (GĐ3 wired it up)
     this.bleeding = isBleeding(this.medical);
     let hpDelta = res.hpDelta;
-    hpDelta += regenPerTick(this.medical, gmin, this.hunger, this.thirst) * weightHealMult(this.weight.kg);
+    hpDelta +=
+      regenPerTick(this.medical, gmin, this.hunger, this.thirst) *
+      weightHealMult(this.weight.kg) *
+      sleepHealMult;
     if (hpDelta < 0) this.damagePlayer(-hpDelta, false);
     else if (hpDelta > 0) this.health = Math.min(SURVIVAL.maxHealth, this.health + hpDelta);
     // the Knox infection kills on its own clock (2-3 days) even at full HP
@@ -6399,6 +6437,8 @@ export class MapScene extends Phaser.Scene {
         lastSmokeMin: this.smoking.lastSmokeMin,
         smoked: this.smoking.smoked,
       },
+      // GĐ58: sleep — consecutive rough nights
+      sleep: { roughNights: this.roughNights },
       // GĐ17: modified windows & upper-floor sheet ropes
       windows: [...this.windowStates.entries()].map(([key, state]) => ({ key, state: { ...state } })),
       sheetRopes: this.sheetRopes.map((rp) => ({ ...rp })),
@@ -6517,6 +6557,10 @@ export class MapScene extends Phaser.Scene {
     if (this.character.effects.has('smoker') && this.smoking.lastSmokeMin === null) {
       this.smoking = { ...this.smoking, lastSmokeMin: this.clockMin };
     }
+    // GĐ58: sleep — old saves have no `sleep` field and load at 0
+    // rough nights; a stored state is sanitized by sleepFromSave
+    // (clamps to a non-negative integer).
+    this.roughNights = sleepFromSave(r.sleep).roughNights;
     const { inventory, equippedWeapon } = deserializeInventory(r.inventory);
     this.inventory = inventory;
     // e2e-audit: baseCapacity MUST be set on the NEW inventory (the line
@@ -8055,6 +8099,27 @@ export class MapScene extends Phaser.Scene {
     if (!best && this.isGrassSpot(px, py)) {
       consider({ kind: 'forage', label: 'Hái lượm (cỏ dại)', dist: 1.6 });
     }
+    // GĐ58: sleep on the floor / ground — only when nothing else is
+    // nearby and actually tired (canSleep); the bed pill (dist < 2)
+    // always wins near a bed, and forage wins on grass like it does
+    // for exercise (step off the grass to sleep). dist 998 beats the
+    // exercise pill (999): a tired player needs sleep more than a
+    // workout, and exercise is still reachable with key 3 (GĐ53).
+    // Never in water / driving / on a bike, like exercise.
+    if (
+      !best &&
+      !this.driving &&
+      !this.ridingBike &&
+      !this.sleeping &&
+      canSleep(this.fatigue) &&
+      !this.map.water.some((w) => pointInPoly(px, py, w.poly))
+    ) {
+      consider({
+        kind: 'sleepFloor',
+        label: this.currentBuilding >= 0 ? 'Ngủ (sàn nhà)' : 'Ngủ (ngoài trời)',
+        dist: 998,
+      });
+    }
     // GĐ47: exercise — only when nothing else is nearby (dist 999
     // loses to every real interactable, so it never steals a door /
     // container / TV pill), and never while driving, riding a bike,
@@ -8122,7 +8187,7 @@ export class MapScene extends Phaser.Scene {
       } else {
         this.removeTrap(trap);
       }
-    } else if (t.kind === 'bed') {
+    } else if (t.kind === 'bed' || t.kind === 'sleepFloor') {
       this.trySleep();
     } else if (t.kind === 'stove' && t.building !== undefined) {
       this.openCook(t.building);
@@ -12145,17 +12210,50 @@ export class MapScene extends Phaser.Scene {
     const near = this.zombies.some(
       (z) => z.state !== 'dying' && Math.hypot(z.x - this.player.x, z.y - this.player.y) < 10,
     );
+    // GĐ58: sleep quality — the spot follows the position: a bed within
+    // 2m (hotel beds are the good ones), otherwise the floor indoors
+    // or the ground outdoors.
+    this.sleepSpot = classifySleepSpot({
+      nearBed: this.nearBedFurniture(),
+      insideBuilding: this.currentBuilding >= 0,
+      hotelBed:
+        this.currentBuilding >= 0 && this.map.buildings[this.currentBuilding]?.type === 'hotel',
+    });
     this.sleeping = true;
     this.sleepWakeMin = sleepWakeAt(this.clockMin);
     this.showSleepOverlay();
+    const spot = SLEEP_SPOTS[this.sleepSpot];
+    this.showNotice(`Ngủ trên ${spot.label} — ${spot.detail}`);
     if (near) this.showNotice('Có zombie gần đây — ngủ sẽ nguy hiểm!');
+  }
+
+  /** A bed within the 2m interact reach (same check as the bed pill). */
+  private nearBedFurniture(): boolean {
+    if (this.currentBuilding < 0) return false;
+    const it = this.getInterior(this.currentBuilding);
+    for (const f of it.furniture) {
+      if (f.kind === 'bed' && Math.hypot(f.x - this.player.x, f.y - this.player.y) < 2) return true;
+    }
+    return false;
   }
 
   private wakeUp(reason: string): void {
     if (!this.sleeping) return;
     this.sleeping = false;
     this.hideSleepOverlay();
-    this.showNotice(reason);
+    // GĐ58: only a NATURAL wake (fully rested, or the 07:00 / nap timer)
+    // can end a rough night — being woken by a bite, a fire or a
+    // break-in cuts the sleep short, so no sore roll and no counter.
+    let note = reason;
+    if (reason === 'Đã ngủ đủ giấc' || reason === 'Đã ngủ dậy') {
+      const spot = SLEEP_SPOTS[this.sleepSpot];
+      if (rollWakeSore(this.sleepSpot, this.roughNights, Math.random)) {
+        addSoreness(this.medical, this.clockMin, spot.sorePain, spot.soreHours);
+        note = `${reason} — cổ đau nhức vì ngủ chỗ cứng`;
+      }
+      this.roughNights = roughNightsAfterWake(this.sleepSpot, this.roughNights);
+    }
+    this.showNotice(note);
   }
 
   private updateSleepWake(): void {
@@ -17487,9 +17585,10 @@ export class MapScene extends Phaser.Scene {
     this.statsInfo.setPosition(ip.x, ip.y).setScale(invZ);
     this.statsInfo.setText(info.join('\n'));
     // GĐ4: while sleeping, the overlay shows the clock (updates here)
+    // GĐ58: and the spot, so the player knows why the night is rough
     if (this.sleeping) {
       this.sleepText.setText(
-        `Đang ngủ...\n${clockLabel(this.clockMin)}\n(bấm phím bất kỳ để dậy)`,
+        `Đang ngủ (${SLEEP_SPOTS[this.sleepSpot].label})...\n${clockLabel(this.clockMin)}\n(bấm phím bất kỳ để dậy)`,
       );
     }
     // GĐ2: transient notice line. uiux-hud: it sits in the gap between

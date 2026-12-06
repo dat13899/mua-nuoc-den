@@ -94,6 +94,12 @@ export interface MedicalState {
   knox: KnoxState | null;
   /** game-minutes until food poisoning ends (0 = none) */
   foodPoisonUntilMin: number;
+  /** GĐ58: sore neck from a rough night — pain + until-min (0 = none).
+   * Not a wound: it never bleeds or infects, it just hurts until it
+   * wears off (B42: poor sleep surfaces can leave you sore in the neck). */
+  sorePain: number;
+  /** game-minutes until the soreness wears off (0 = none) */
+  soreUntilMin: number;
 }
 
 export function freshMedical(): MedicalState {
@@ -105,6 +111,8 @@ export function freshMedical(): MedicalState {
     antibioticsUntilMin: 0,
     knox: null,
     foodPoisonUntilMin: 0,
+    sorePain: 0,
+    soreUntilMin: 0,
   };
 }
 
@@ -416,7 +424,19 @@ export function recomputePain(s: MedicalState, nowMin: number): void {
   }
   let p = 0;
   for (const w of s.wounds) p += woundPain(w);
+  // GĐ58: a sore neck from sleeping on a hard surface hurts too
+  // (painkillers suppress it like any other pain, above).
+  if (s.soreUntilMin > nowMin) p += s.sorePain;
   s.pain = Math.min(100, p);
+}
+
+/**
+ * GĐ58: wake up with a sore neck after a rough night (B42: poor surfaces
+ * can leave you sore in the neck). The pain lasts `hours` game-hours.
+ */
+export function addSoreness(s: MedicalState, nowMin: number, pain: number, hours: number): void {
+  s.sorePain = pain;
+  s.soreUntilMin = nowMin + hours * 60;
 }
 
 /** Movement speed multiplier from wounds + pain (1 = unhurt). */
@@ -579,6 +599,8 @@ export function statusLines(s: MedicalState, nowMin: number): string[] {
   if (s.pain >= MED.painHeavyAt) out.push(`Đau dữ dội (${Math.round(s.pain)}) — đi chậm, đánh yếu`);
   else if (s.pain >= MED.painSlowAt) out.push(`Đau (${Math.round(s.pain)}) — đi chậm hơn`);
   else if (s.pain > 0) out.push(`Đau nhẹ (${Math.round(s.pain)})`);
+  // GĐ58: say WHY the neck hurts, so the player can fix the cause (find a bed)
+  if (s.soreUntilMin > nowMin) out.push('Đau cổ (ngủ chỗ cứng — hồi sau vài giờ)');
   if (isFoodPoisoned(s, nowMin)) out.push('Ngộ độc thực phẩm (buồn nôn)');
   const infected = s.wounds.filter((w) => isWoundInfected(w)).length;
   if (infected > 0) out.push(`Vết thương nhiễm trùng x${infected} — cần khử trùng / kháng sinh`);

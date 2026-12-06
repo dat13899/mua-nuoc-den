@@ -433,7 +433,10 @@ check('scene: sore arms/legs lower effective Strength in weaponStats', (() => {
 })(), '');
 check('scene: sore core/full lower effective Fitness in run drain + idle regen', (() => {
   const i = scene.indexOf('private tickStats');
-  const body = scene.slice(i, i + 2600);
+  // window 2600 -> 3200 (GĐ58): the sleep-quality restore block in the
+  // sleeping branch pushed fitnessRegenMult past the old window; the
+  // game code is unchanged (the line is still in tickStats).
+  const body = scene.slice(i, i + 3200);
   return (
     body.includes("effectiveSkillLevel(skillLevel(this.character.skills, 'fitness'), 'fitness', this.exercise, this.clockMin)") &&
     body.includes('fitnessFatigueMult(') &&
