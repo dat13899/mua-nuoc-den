@@ -479,10 +479,13 @@ export function healthPanelLayout(
   statusCount: number,
   woundCount: number,
 ): { panelH: number; visibleWounds: number; scrollable: boolean } {
+  // GĐ63: +30 for the third medicine button row (beta blockers /
+  // sleeping pills / antidepressants, btnY3 = btnY + 60) — the footer
+  // still clears it by the same 24px as the two-row layout did.
   const statusH = Math.max(1, statusCount) * 24;
-  const fullH = 204 + statusH + Math.max(1, woundCount) * 26;
+  const fullH = 234 + statusH + Math.max(1, woundCount) * 26;
   const panelH = Math.min(fullH, screenH - 16);
-  const visibleWounds = Math.max(1, Math.floor((panelH - 204 - statusH) / 26));
+  const visibleWounds = Math.max(1, Math.floor((panelH - 234 - statusH) / 26));
   return { panelH, visibleWounds, scrollable: woundCount > visibleWounds };
 }
 

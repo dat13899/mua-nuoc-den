@@ -436,7 +436,10 @@ check('scene: sore core/full lower effective Fitness in run drain + idle regen',
   // window 2600 -> 3200 (GĐ58): the sleep-quality restore block in the
   // sleeping branch pushed fitnessRegenMult past the old window; the
   // game code is unchanged (the line is still in tickStats).
-  const body = scene.slice(i, i + 3200);
+  // window 3200 -> 3800 (GĐ63): the antidepressant sleep drain + the
+  // sleeping-pill restore in the sleeping branch pushed
+  // fitnessRegenMult to offset 3230; the game code is unchanged.
+  const body = scene.slice(i, i + 3800);
   return (
     body.includes("effectiveSkillLevel(skillLevel(this.character.skills, 'fitness'), 'fitness', this.exercise, this.clockMin)") &&
     body.includes('fitnessFatigueMult(') &&

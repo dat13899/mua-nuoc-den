@@ -168,6 +168,12 @@ export const ITEM_DEFS: Record<string, ItemDef> = {
   suture: { id: 'suture', name: 'Kim khâu', kind: 'medical', weight: 0.1 },
   painkillers: { id: 'painkillers', name: 'Thuốc giảm đau', kind: 'medical', weight: 0.1 },
   antibiotics: { id: 'antibiotics', name: 'Kháng sinh', kind: 'medical', weight: 0.1 },
+  // GĐ63: psychiatric medicines (B42 — 10 doses/bottle, weight 0.2
+  // each; see meds.ts). Beta blockers drain panic, sleeping pills
+  // induce sleep, antidepressants slowly drain unhappiness.
+  betablockers: { id: 'betablockers', name: 'Thuốc chẹn beta', kind: 'medical', weight: 0.2 },
+  sleeping_pills: { id: 'sleeping_pills', name: 'Thuốc ngủ', kind: 'medical', weight: 0.2 },
+  antidepressants: { id: 'antidepressants', name: 'Thuốc chống trầm cảm', kind: 'medical', weight: 0.2 },
   splint: { id: 'splint', name: 'Nẹp gỗ', kind: 'medical', weight: 0.5 },
   screwdriver: { id: 'screwdriver', name: 'Tua vít', kind: 'tool', weight: 0.2 },
   book: { id: 'book', name: 'Sách', kind: 'misc', weight: 0.5 },
@@ -736,6 +742,11 @@ export const LOOT_TABLES: Record<ContainerType, LootTable> = {
       { id: 'alcohol', w: 1, min: 1, max: 1 },
       { id: 'painkillers', w: 0.5, min: 1, max: 1 },
       { id: 'antibiotics', w: 0.5, min: 1, max: 1 },
+      // GĐ63: psychiatric medicines in the kitchen cupboard (rarer
+      // than painkillers — medicine cabinets are their real home)
+      { id: 'betablockers', w: 0.5, min: 1, max: 1 },
+      { id: 'sleeping_pills', w: 0.5, min: 1, max: 1 },
+      { id: 'antidepressants', w: 0.5, min: 1, max: 1 },
       { id: 'rice', w: 3, min: 1, max: 2 },
       { id: 'canned_beans', w: 2, min: 1, max: 1 },
       { id: 'vegetables', w: 1, min: 1, max: 1 },
@@ -789,6 +800,11 @@ export const LOOT_TABLES: Record<ContainerType, LootTable> = {
       { id: 'suture', w: 1.5, min: 1, max: 1 },
       { id: 'painkillers', w: 1.5, min: 1, max: 1 },
       { id: 'antibiotics', w: 1.5, min: 1, max: 1 },
+      // GĐ63: psychiatric medicines on the shelf (same weight as the
+      // other first-aid supplies here)
+      { id: 'betablockers', w: 1.5, min: 1, max: 1 },
+      { id: 'sleeping_pills', w: 1.5, min: 1, max: 1 },
+      { id: 'antidepressants', w: 1.5, min: 1, max: 1 },
       { id: 'chips', w: 2, min: 1, max: 1 },
       { id: 'saw', w: 1, min: 1, max: 1 },
       { id: 'nails', w: 3, min: 2, max: 6 },
@@ -866,6 +882,10 @@ export const LOOT_TABLES: Record<ContainerType, LootTable> = {
       { id: 'suture', w: 1, min: 1, max: 1 },
       { id: 'painkillers', w: 1, min: 1, max: 1 },
       { id: 'antibiotics', w: 1, min: 1, max: 1 },
+      // GĐ63: psychiatric medicines on the counter
+      { id: 'betablockers', w: 1, min: 1, max: 1 },
+      { id: 'sleeping_pills', w: 1, min: 1, max: 1 },
+      { id: 'antidepressants', w: 1, min: 1, max: 1 },
       { id: 'stick', w: 1, min: 1, max: 1 },
       { id: 'lighter', w: 1, min: 1, max: 1 },
       // GĐ56: cigarettes on the counter (shop counters are a classic
@@ -919,6 +939,10 @@ export const LOOT_TABLES: Record<ContainerType, LootTable> = {
       { id: 'suture', w: 0.5, min: 1, max: 1 },
       { id: 'painkillers', w: 0.5, min: 1, max: 1 },
       { id: 'antibiotics', w: 0.5, min: 1, max: 1 },
+      // GĐ63: psychiatric medicines in the desk drawer
+      { id: 'betablockers', w: 0.5, min: 1, max: 1 },
+      { id: 'sleeping_pills', w: 0.5, min: 1, max: 1 },
+      { id: 'antidepressants', w: 0.5, min: 1, max: 1 },
       { id: 'chips', w: 2, min: 1, max: 1 },
       { id: 'water', w: 1, min: 1, max: 1 },
       { id: 'saw', w: 1, min: 1, max: 1 },

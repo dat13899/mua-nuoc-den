@@ -651,5 +651,17 @@ if (press.status !== 0) {
   failed = true;
   console.log(`!! check_press.mjs FAILED (exit ${press.status})`);
 }
+// GĐ63 Meds: beta blockers (panic drain −4,050/h + new-panic cut 30%/
+// dose, max 4, ~1h, sleeping ends it), sleeping pills (drowsiness
+// 0.3 fatigue/min for 4h + ×1.5 sleep restore, re-dose refreshes,
+// no overdose death), antidepressants (~2h delay, then −5
+// unhappiness/hour for 12h; re-dose while active extends with no new
+// delay); loot in cupboards/shelves/counters/desks/clinics; save/load.
+console.log('\n=== check_meds.mjs ===');
+const meds = spawnSync(process.execPath, ['scripts/check_meds.mjs'], { stdio: 'inherit' });
+if (meds.status !== 0) {
+  failed = true;
+  console.log(`!! check_meds.mjs FAILED (exit ${meds.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

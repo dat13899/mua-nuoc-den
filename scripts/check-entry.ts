@@ -78,6 +78,7 @@ export * from '../src/weight'; // GĐ51: weight — cân nặng theo calo, Thi�
 export * from '../src/compost'; // GĐ52: compost — ủ phân + bón phân cho luống (pure)
 export * from '../src/smoking'; // GĐ56: smoking — thuốc lá giải stress, cai thuốc của Smoker (pure)
 export * from '../src/carparts'; // GĐ57: carparts — ắc-quy / gai lốp / phanh từng xe (pure)
+export * from '../src/meds'; // GĐ63: meds — beta-blocker / thuốc ngủ / thuốc chống trầm cảm (pure)
 export * from '../src/sleep'; // GĐ58: sleep — chất lượng giấc ngủ theo chỗ ngủ (pure)
 export * from '../src/blood'; // GĐ60: blood — dính máu + Sợ máu (pure)
 export * from '../src/foodpoison'; // GĐ61: foodpoison — thang đo ngộ độc thực phẩm kiểu Zomboid B42 (pure)

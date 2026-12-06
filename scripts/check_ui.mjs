@@ -147,7 +147,11 @@ check('inv: row height 26px', PANEL_ROW_H === 26, PANEL_ROW_H);
 // GĐ51: the Health panel now draws a weight line in the status area,
 // so the layout call counts max(1, statuses) + 1 rows — the formula
 // itself (204 + statusH + wounds*26) is unchanged.
-check('health: height fits content (no fixed 440)', !/const W = HEALTH_PANEL_W;\n\s*const H = 440/.test(mapScene) && mapScene.includes('healthPanelLayout(this.scale.height, Math.max(1, statuses.length) + 1 + (wLine ? 1 : 0) + (bLine ? 1 : 0), wounds.length)') && uiLayout.includes('const fullH = 204 + statusH + Math.max(1, woundCount) * 26'), '');
+// GĐ63: the panel grew a third medicine button row (beta / sleep /
+// antidepressant), so the formula is now 234 + statusH + wounds*26,
+// and the layout call counts the active-drug lines too
+// (+ medLines.length).
+check('health: height fits content (no fixed 440)', !/const W = HEALTH_PANEL_W;\n\s*const H = 440/.test(mapScene) && mapScene.includes('healthPanelLayout(this.scale.height, Math.max(1, statuses.length) + 1 + (wLine ? 1 : 0) + (bLine ? 1 : 0) + medLines.length, wounds.length)') && uiLayout.includes('const fullH = 234 + statusH + Math.max(1, woundCount) * 26'), '');
 check('health: footer split in two lines', mapScene.includes("'P giảm đau, T kháng sinh'") && !/Chuột: chọn vết thương.*P giảm đau, T kháng sinh/.test(mapScene), '');
 check('inv: longest item label fits its 330px column', (() => {
   // worst case per item kind, mirroring itemLabel() exactly:

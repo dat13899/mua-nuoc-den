@@ -336,7 +336,10 @@ check('scene: weight lowers effective Fitness in run drain + idle regen', (() =>
 })(), '');
 check('scene: Health panel shows the weight line (layout counts its row)', (() => {
   const i = scene.indexOf('private buildHealthPanel');
-  const body = scene.slice(i, i + 4000);
+  // window 4000 -> 4600 (GĐ63): the med-lines block in the status area
+  // pushed the weight-line draw to offset 4093; the game code is
+  // unchanged (the line is still drawn right after the statuses).
+  const body = scene.slice(i, i + 4600);
   return body.includes('weightLine(this.weight.kg)') && body.includes('Math.max(1, statuses.length) + 1');
 })(), '');
 check('scene: collectSaveData persists weight (kg + kcalToday + lastDay)', (() => {

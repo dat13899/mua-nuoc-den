@@ -259,16 +259,20 @@ for (const [H, wantMax] of [[881, 0], [390, 10]]) {
     JSON.stringify(L));
 }
 // Health: wound rows scroll when there are more than fit.
+// GĐ63: the panel grew 30px for the third medicine button row
+// (beta / sleep / antidepressant), so fullH is 234 + statusH +
+// wounds*26 — the 390px cases now show fewer wound rows (the panel
+// still caps at 374 and the rows still scroll).
 {
   const L = M.healthPanelLayout(390, 3, 5);
-  check('health 390px, 3 statuses + 5 wounds: panel capped at 374, 3 wounds visible, scrollable',
-    L.panelH === 374 && L.visibleWounds === 3 && L.scrollable === true, JSON.stringify(L));
+  check('health 390px, 3 statuses + 5 wounds: panel capped at 374, 2 wounds visible, scrollable',
+    L.panelH === 374 && L.visibleWounds === 2 && L.scrollable === true, JSON.stringify(L));
   const L2 = M.healthPanelLayout(881, 3, 5);
-  check('health 881px, 3 statuses + 5 wounds: full 406px panel, all 5 visible, no scroll',
-    L2.panelH === 406 && L2.visibleWounds === 5 && L2.scrollable === false, JSON.stringify(L2));
+  check('health 881px, 3 statuses + 5 wounds: full 436px panel, all 5 visible, no scroll',
+    L2.panelH === 436 && L2.visibleWounds === 5 && L2.scrollable === false, JSON.stringify(L2));
   const L3 = M.healthPanelLayout(390, 1, 5);
-  check('health 390px, 1 status + 5 wounds: 358px panel, all 5 visible',
-    L3.panelH === 358 && L3.visibleWounds === 5 && L3.scrollable === false, JSON.stringify(L3));
+  check('health 390px, 1 status + 5 wounds: 374px panel, 4 wounds visible, scrollable',
+    L3.panelH === 374 && L3.visibleWounds === 4 && L3.scrollable === true, JSON.stringify(L3));
 }
 
 // --- stats severity colours --------------------------------------------------

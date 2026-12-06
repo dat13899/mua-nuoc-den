@@ -156,9 +156,10 @@ export function computeMoodles(inp: MoodleInput): MoodleBadge[] {
 //   are NOT slowed. Raises: boredom/stress at level 2+, bad food,
 //   smoker withdrawal (no Smoker trait in this game — skipped).
 //   Lowers: books/comics, good food, alcohol (no alcohol items in this
-//   game — skipped), antidepressants (none — skipped), washing off
-//   dirt/blood (GĐ60 added blood washing: −2 unhappiness per wash),
-//   petting animals (none).
+//   game — skipped), antidepressants (GĐ63 added them — slow drain
+//   after a ~2h delay, see meds.ts), washing off dirt/blood (GĐ60
+//   added blood washing: −2 unhappiness per wash), petting animals
+//   (none).
 // - Deliberately NOT implemented: an XP penalty or a healing penalty
 //   for either moodle. B42 gives neither (a common myth); the only
 //   mechanical effects are the boredom→unhappiness feed and the
@@ -388,6 +389,10 @@ export interface MoodTickInput {
    * scene computes it from blood.ts; 0 / absent for non-Hemophobic
    * characters and for clean ones). */
   bloodFearPerMin?: number;
+  /** GĐ63: antidepressant unhappiness drain per game-minute (NEGATIVE
+   * when active — the scene computes it from meds.ts; 0 / absent when
+   * no antidepressant is running or it is still in its ~2h delay). */
+  antidepPerMin?: number;
 }
 
 /**
@@ -464,6 +469,12 @@ export function tickMood(state: MoodState, inp: MoodTickInput, gmin: number): Mo
   // --- unhappiness feeds + recovery --------------------------------------
   if (sl >= 2) unhappiness += MOOD.boredomFeedPerMin * (sl - 1) * gmin;
   if (dl >= 2) unhappiness += MOOD.discomfortUnhappyFeedPerMin * (dl - 1) * gmin;
+  // GĐ63: antidepressants drain unhappiness while the drug is active
+  // (B42: gradual reduction over a sustained period, after a ~2h
+  // delay; the rate comes from meds.ts — negative when active, 0
+  // otherwise). Unlike the recovery below, the drug works even while
+  // the causes persist — that is the point of taking it.
+  if (inp.antidepPerMin) unhappiness += inp.antidepPerMin * gmin;
   if (bl === 0 && sl === 0 && dl === 0 && inp.pain < 25) unhappiness -= MOOD.unhappinessDecayPerMin * gmin;
   unhappiness = clampMood(unhappiness);
   return { boredom, unhappiness, stress, discomfort };

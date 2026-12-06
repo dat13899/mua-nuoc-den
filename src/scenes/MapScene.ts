@@ -778,6 +778,26 @@ import {
   type BloodState,
   type KillCause,
 } from '../blood';
+// GĐ63: psychiatric medicines (Zomboid B42: beta blockers drain panic,
+// sleeping pills induce sleep, antidepressants slowly drain
+// unhappiness). Pure logic in meds.ts; the scene only wires the
+// use-item path, the panic / mood / sleep ticks, the health-panel
+// lines + buttons and save.
+import {
+  antidepUnhappinessPerMin,
+  betaPanicDrainPerMin,
+  betaPanicGainMult,
+  clearBetaBlocker,
+  freshMedsState,
+  medsFromSave,
+  medsLines,
+  sleepPillDrowsinessPerMin,
+  sleepPillRestoreMult,
+  takeAntidepressant,
+  takeBetaBlocker,
+  takeSleepingPill,
+  type MedsState,
+} from '../meds';
 // GĐ52: compost — rotten food + dry leaves in a composter bin become
 // compost in 7 days; compost fertilizes farm plots (+30% growth, +1
 // yield). Pure logic in compost.ts; the scene only wires the bin,
@@ -1478,6 +1498,10 @@ export class MapScene extends Phaser.Scene {
   // GĐ60: blood on the body 0..100 (melee kills up close + own
   // wounds splash it on; only washing takes it off)
   private blood: BloodState = freshBloodState();
+  // GĐ63: psychiatric medicines — beta-blocker doses + duration,
+  // sleeping-pill drowsiness, antidepressant delay + drain window
+  // (pure state in meds.ts)
+  private meds: MedsState = freshMedsState();
   // GĐ58: sleep quality — spot kind for the current sleep (goodBed /
   // bed / floor / ground) + consecutive rough nights (save)
   private sleepSpot: SleepSpotKind = 'bed';
@@ -3369,12 +3393,23 @@ export class MapScene extends Phaser.Scene {
       // GĐ58: sleep quality — a good bed restores faster, floor /
       // ground slower (B42 floor ×0.7), so a rough night can end at
       // 07:00 still tired.
-      const restoreMult = SLEEP_SPOTS[this.sleepSpot].restoreMult;
+      // GĐ63: a sleeping pill deepens sleep (×1.5 restore while the
+      // pill is active — see meds.ts).
+      const restoreMult =
+        SLEEP_SPOTS[this.sleepSpot].restoreMult * sleepPillRestoreMult(this.meds, this.clockMin);
       this.fatigue = Math.min(
         SURVIVAL.maxFatigue,
         this.fatigue + SLEEP.restorePerMin * restoreMult * gmin,
       );
       if (this.fatigue >= SURVIVAL.maxFatigue) this.wakeUp('Đã ngủ đủ giấc', true);
+      // GĐ63: antidepressants keep working while asleep (a timed drug
+      // effect, not a mood drift — tickMood skips sleep, so the drain
+      // is applied here; the window itself is game-minutes, so it
+      // still expires on schedule).
+      const ad = antidepUnhappinessPerMin(this.meds, this.clockMin);
+      if (ad < 0) {
+        this.mood = { ...this.mood, unhappiness: Math.max(0, this.mood.unhappiness + ad * gmin) };
+      }
     } else if (this.player.moving) {
       this.fatigue = Math.max(0, this.fatigue - SURVIVAL.fatigueDrainPerMin * gmin * body.fatigueMult);
       if (this.player.running) {
@@ -3417,6 +3452,14 @@ export class MapScene extends Phaser.Scene {
             ) *
             this.character.effects.fatigueRegenMult,
       );
+    }
+    // GĐ63: sleeping-pill drowsiness — fatigue drains faster while
+    // awake (B42: sleeping pills raise Fatigue to induce sleep). It
+    // applies whether moving or standing still, so the pill can push
+    // a rested player below the sleep threshold (canSleep ≤ 50).
+    if (!this.sleeping) {
+      const drowsy = sleepPillDrowsinessPerMin(this.meds, this.clockMin);
+      if (drowsy > 0) this.fatigue = Math.max(0, this.fatigue - drowsy * gmin);
     }
     // GĐ4: a lit torch burns down while equipped (360 game-minutes);
     // when it burns out it is gone. GĐ14: a flashlight burns its
@@ -4516,6 +4559,35 @@ export class MapScene extends Phaser.Scene {
         m.knox
           ? 'Đã uống kháng sinh (trị vết thương nhiễm trùng — KHÔNG chữa được nhiễm trùng zombie)'
           : 'Đã uống kháng sinh (đang trị vết thương nhiễm trùng, 12 giờ)',
+      );
+    } else if (inst.defId === 'betablockers') {
+      // GĐ63: beta-blocker — drains panic fast + cuts new panic gain
+      // (B42: panic only, NOT stress or unhappiness). Taking it before
+      // a fight is a legit Zomboid tactic, so it works at panic 0 too.
+      const doses = takeBetaBlocker(this.meds, this.clockMin);
+      this.inventory.removeItem(inst);
+      this.showNotice(
+        doses > 1
+          ? `Đã uống thuốc chẹn beta — liều ${doses}/4 (hoảng sợ giảm nhanh trong ~1 giờ)`
+          : 'Đã uống thuốc chẹn beta (hoảng sợ giảm nhanh trong ~1 giờ)',
+      );
+    } else if (inst.defId === 'sleeping_pills') {
+      // GĐ63: sleeping pill — drowsiness for ~4 game-hours (fatigue
+      // drains faster while awake) + deeper sleep (×1.5 restore).
+      // Re-dosing only refreshes the window (see meds.ts overdose note).
+      takeSleepingPill(this.meds, this.clockMin);
+      this.inventory.removeItem(inst);
+      this.showNotice('Đã uống thuốc ngủ (buồn ngủ trong ~4 giờ — ngủ lúc này hồi mệt nhanh hơn)');
+    } else if (inst.defId === 'antidepressants') {
+      // GĐ63: antidepressant — slow unhappiness drain after a ~2h
+      // delay; a re-dose while active extends the window with no new
+      // delay (B42: "extra pills reset the timer").
+      const res = takeAntidepressant(this.meds, this.clockMin);
+      this.inventory.removeItem(inst);
+      this.showNotice(
+        res === 'extended'
+          ? 'Đã uống thuốc chống trầm cảm (kéo dài tác dụng thêm 12 giờ)'
+          : 'Đã uống thuốc chống trầm cảm (chờ ~2 giờ mới bắt đầu có tác dụng)',
       );
     } else if (inst.defId === 'cao_sao_vang') {
       this.health = Math.min(SURVIVAL.maxHealth, this.health + (def.heal ?? 6));
@@ -6644,6 +6716,15 @@ export class MapScene extends Phaser.Scene {
       sleep: { roughNights: this.roughNights },
       // GĐ60: blood — blood on the body 0..100
       blood: { level: this.blood.level },
+      // GĐ63: psychiatric medicines — beta doses + duration, sleeping
+      // pill drowsiness, antidepressant delay + drain window
+      meds: {
+        betaUntilMin: this.meds.betaUntilMin,
+        betaDoses: this.meds.betaDoses,
+        sleepPillUntilMin: this.meds.sleepPillUntilMin,
+        antidepActiveFromMin: this.meds.antidepActiveFromMin,
+        antidepUntilMin: this.meds.antidepUntilMin,
+      },
       // GĐ17: modified windows & upper-floor sheet ropes
       windows: [...this.windowStates.entries()].map(([key, state]) => ({ key, state: { ...state } })),
       sheetRopes: this.sheetRopes.map((rp) => ({ ...rp })),
@@ -6779,6 +6860,10 @@ export class MapScene extends Phaser.Scene {
     // at 0; a stored state is sanitized by bloodFromSave (clamps
     // 0..100).
     this.blood = bloodFromSave(r.blood);
+    // GĐ63: psychiatric medicines — old saves have no `meds` field
+    // and load fresh (no drug active); a stored state is sanitized
+    // by medsFromSave (minutes >= 0, beta doses 0..4).
+    this.meds = medsFromSave(r.meds);
     const { inventory, equippedWeapon } = deserializeInventory(r.inventory);
     this.inventory = inventory;
     // e2e-audit: baseCapacity MUST be set on the NEW inventory (the line
@@ -7122,12 +7207,26 @@ export class MapScene extends Phaser.Scene {
       }
     }
     if (near) {
+      // GĐ63: beta blockers cut NEW panic gain (B42: −30% per dose,
+      // stacking to 4 doses — see meds.ts).
       this.panic = Math.min(
         100,
-        this.panic + PANIC.risePerSec * this.character.effects.panicRiseMult * dt,
+        this.panic +
+          PANIC.risePerSec *
+            this.character.effects.panicRiseMult *
+            betaPanicGainMult(this.meds, this.clockMin) *
+            dt,
       );
     } else {
       this.panic = Math.max(0, this.panic - PANIC.decayPerSec * dt);
+    }
+    // GĐ63: beta blockers drain panic while active (B42: −4,050 /
+    // game-hour, zomboiddb) — a drug effect, so it applies whether or
+    // not a zombie is near. Sleeping ends the effect (cleared in
+    // startSleep), and tickPanic never runs while asleep anyway.
+    const betaDrain = betaPanicDrainPerMin(this.meds, this.clockMin);
+    if (betaDrain > 0) {
+      this.panic = Math.max(0, this.panic - betaDrain * SURVIVAL.minPerRealSec * dt);
     }
   }
 
@@ -7176,6 +7275,10 @@ export class MapScene extends Phaser.Scene {
       bloodFearPerMin: this.character.effects.has('hemophobic')
         ? bloodFearPerMin(this.blood.level)
         : 0,
+      // GĐ63: antidepressant unhappiness drain (negative while the
+      // drug is active, 0 in its ~2h delay or when inactive — the
+      // rate comes from meds.ts)
+      antidepPerMin: antidepUnhappinessPerMin(this.meds, this.clockMin),
     }, gmin);
   }
 
@@ -10081,8 +10184,12 @@ export class MapScene extends Phaser.Scene {
     this.buildHealthPanel();
   }
 
-  /** Take painkillers / antibiotics from the inventory (panel shortcut). */
-  private useHealthMedicine(kind: 'painkillers' | 'antibiotics'): void {
+  /** Take painkillers / antibiotics / psychiatric medicines from the
+   * inventory (panel shortcut). GĐ63: the three psychiatric medicines
+   * use the same path — their effect starts in useMedical. */
+  private useHealthMedicine(
+    kind: 'painkillers' | 'antibiotics' | 'betablockers' | 'sleeping_pills' | 'antidepressants',
+  ): void {
     const inst = this.inventory.items.find((it) => it.defId === kind);
     if (!inst) {
       this.showNotice(`Không có ${ITEM_DEFS[kind].name} trong túi`);
@@ -10110,12 +10217,16 @@ export class MapScene extends Phaser.Scene {
     // GĐ60: blood — one line when bloody (the layout counts it, like
     // the weight / withdrawal lines above).
     const bLine = bloodLine(this.blood.level);
+    // GĐ63: psychiatric medicines — one line per active drug (the
+    // layout counts them, like weight / withdrawal / blood).
+    const medLines = medsLines(this.meds, this.clockMin);
     // GĐ51: the weight line takes one status row of its own — the
     // layout counts max(1, statuses) + 1 rows, matching what is drawn
     // below (the "Khỏe mạnh" line when there are no statuses + weight).
     // GĐ56: +1 more row when the withdrawal line is shown.
     // GĐ60: +1 more row when the blood line is shown.
-    const L = healthPanelLayout(this.scale.height, Math.max(1, statuses.length) + 1 + (wLine ? 1 : 0) + (bLine ? 1 : 0), wounds.length);
+    // GĐ63: +1 row per active-drug line (medLines.length).
+    const L = healthPanelLayout(this.scale.height, Math.max(1, statuses.length) + 1 + (wLine ? 1 : 0) + (bLine ? 1 : 0) + medLines.length, wounds.length);
     const H = L.panelH;
     const visibleWounds = L.visibleWounds;
     // clamp the scroll when wounds healed while scrolled down
@@ -10187,6 +10298,12 @@ export class MapScene extends Phaser.Scene {
     // above, like weight / withdrawal)
     if (bLine) {
       c.add(mkText(16, y, bLine, { fontSize: '14px', color: '#ff9a7a' }));
+      y += 24;
+    }
+    // GĐ63: psychiatric medicines — one line per active drug
+    // (counted in the layout above, like weight / withdrawal / blood)
+    for (const line of medLines) {
+      c.add(mkText(16, y, line, { fontSize: '14px', color: '#9ac8e0' }));
       y += 24;
     }
     // wound rows (click to select) — only the visible slice is drawn;
@@ -10264,6 +10381,24 @@ export class MapScene extends Phaser.Scene {
     );
     mkBtn2(232, `Kháng sinh [T] (${countOfDef(this.inventory, 'antibiotics')})`, () =>
       this.useHealthMedicine('antibiotics'),
+    );
+    // GĐ63: psychiatric medicines — a third button row (the layout
+    // constant in healthPanelLayout counts 3 medicine rows now).
+    const btnY3 = btnY + 60;
+    const mkBtn3 = (x: number, label: string, cb: () => void): void => {
+      const b = mkText(x, btnY3, label, { fontSize: '14px', backgroundColor: '#6a4a8a' });
+      b.setInteractive({ useHandCursor: true });
+      b.on('pointerdown', cb);
+      c.add(b);
+    };
+    mkBtn3(16, `Thuốc chẹn beta (${countOfDef(this.inventory, 'betablockers')})`, () =>
+      this.useHealthMedicine('betablockers'),
+    );
+    mkBtn3(216, `Thuốc ngủ (${countOfDef(this.inventory, 'sleeping_pills')})`, () =>
+      this.useHealthMedicine('sleeping_pills'),
+    );
+    mkBtn3(360, `Chống trầm cảm (${countOfDef(this.inventory, 'antidepressants')})`, () =>
+      this.useHealthMedicine('antidepressants'),
     );
     // UI polish: footer split in two lines — the old single line was
     // ~105 chars and ran past the panel's right edge.
@@ -12840,6 +12975,10 @@ export class MapScene extends Phaser.Scene {
    * `alarmHour` is the wake hour picked on the alarm panel, or null
    * for the default 07:00 / 4-hour nap. */
   private startSleep(alarmHour: number | null): void {
+    // GĐ63: sleeping ends the beta-blocker effect (B42 — "Sleeping
+    // ends the effect"). The sleeping pill and the antidepressant keep
+    // running — only beta blockers end on sleep.
+    this.meds = clearBetaBlocker(this.meds);
     const near = this.zombies.some(
       (z) => z.state !== 'dying' && Math.hypot(z.x - this.player.x, z.y - this.player.y) < 10,
     );

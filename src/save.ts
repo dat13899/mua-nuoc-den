@@ -41,6 +41,7 @@ import type { MoodSave } from './moodles';
 import type { SmokingSave } from './smoking';
 import type { SleepSave } from './sleep';
 import type { BloodSave } from './blood';
+import type { MedsSave } from './meds';
 import { COMPOST, type CompostBin } from './compost';
 
 export const SAVE_VERSION = 1;
@@ -321,6 +322,10 @@ export interface RunSave {
   /** GĐ60: blood — blood on the body 0..100 (optional — old saves do
    * not have it; the scene starts clean at 0). */
   blood?: BloodSave;
+  /** GĐ63: psychiatric medicines — beta-blocker doses + duration,
+   * sleeping-pill drowsiness, antidepressant delay + drain window
+   * (optional — old saves do not have it; the scene starts fresh). */
+  meds?: MedsSave;
 }
 
 export interface SaveData {
@@ -717,6 +722,34 @@ function isBlood(v: unknown): boolean {
 }
 
 /**
+ * GĐ63 meds: optional (old saves do not have it). When present it must
+ * be { betaUntilMin, betaDoses, sleepPillUntilMin, antidepActiveFromMin,
+ * antidepUntilMin } with finite non-negative minutes and betaDoses an
+ * integer 0..4. A malformed entry is discarded with the whole save,
+ * like every other corrupt field. (The scene's medsFromSave clamps
+ * again on load.)
+ */
+function isMeds(v: unknown): boolean {
+  if (v === undefined) return true;
+  if (!isObj(v)) return false;
+  const o = v as {
+    betaUntilMin?: unknown;
+    betaDoses?: unknown;
+    sleepPillUntilMin?: unknown;
+    antidepActiveFromMin?: unknown;
+    antidepUntilMin?: unknown;
+  };
+  const mins = [o.betaUntilMin, o.sleepPillUntilMin, o.antidepActiveFromMin, o.antidepUntilMin];
+  if (!mins.every((m) => isNum(m) && (m as number) >= 0)) return false;
+  return (
+    isNum(o.betaDoses) &&
+    Number.isInteger(o.betaDoses) &&
+    (o.betaDoses as number) >= 0 &&
+    (o.betaDoses as number) <= 4
+  );
+}
+
+/**
  * GĐ58 sleep: optional (old saves do not have it). When present it must
  * be { roughNights: integer >= 0 }. A malformed entry is discarded
  * with the whole save, like every other corrupt field. (The scene's
@@ -888,6 +921,7 @@ export function validateSave(data: unknown): SaveData | null {
   if (!isSmoking(r.smoking)) return null;
   if (!isSleep(r.sleep)) return null;
   if (!isBlood(r.blood)) return null;
+  if (!isMeds(r.meds)) return null;
   if (!isCampfireArray(r.campfires)) return null;
   if (!isTrapArray(r.traps)) return null;
   if (!isNum(r.driving) || !isBool(r.radioOn) || !isNum(r.radioMin) || !isNum(r.lastForecastDay)) return null;

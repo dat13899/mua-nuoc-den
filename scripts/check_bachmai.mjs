@@ -104,8 +104,12 @@ check('loot: Bệnh viện Bạch Mai is classified as a clinic landmark (neares
 check('loot: zone is a medical hub — at least 10 clinic landmarks (measured 21)',
   clinics.length >= 10, clinics.length);
 const clinicTable = landmarkLootTable('clinic');
-const MEDICAL_IDS = new Set(['bandage', 'cao_sao_vang', 'alcohol', 'antibiotics', 'painkillers', 'suture']);
-check('loot: clinic table is medical-only (bandage/alcohol/antibiotics/painkillers/suture/Cao Sao Vàng)',
+// GĐ63: the clinic table now also carries the three psychiatric
+// medicines (beta blockers / sleeping pills / antidepressants) —
+// still medical-only, still no Knox serum (that stays in the GĐ39
+// bio-lab vault).
+const MEDICAL_IDS = new Set(['bandage', 'cao_sao_vang', 'alcohol', 'antibiotics', 'painkillers', 'suture', 'betablockers', 'sleeping_pills', 'antidepressants']);
+check('loot: clinic table is medical-only (bandage/alcohol/antibiotics/painkillers/suture/Cao Sao Vàng + GĐ63 psych meds)',
   !!clinicTable && clinicTable.entries.length > 0 &&
   clinicTable.entries.every((e) => MEDICAL_IDS.has(e.id)),
   clinicTable ? clinicTable.entries.map((e) => e.id).join(',') : 'no table');

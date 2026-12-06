@@ -123,6 +123,11 @@ export const HANOI_CLINIC_LOOT: LootTable = {
     { id: 'alcohol', w: 3, min: 1, max: 1 },
     { id: 'antibiotics', w: 2, min: 1, max: 1 },
     { id: 'painkillers', w: 3, min: 1, max: 2 },
+    // GĐ63: psychiatric medicines — clinics / pharmacies are their
+    // real home in Zomboid (medical boxes, medicine cabinets)
+    { id: 'betablockers', w: 1.5, min: 1, max: 1 },
+    { id: 'sleeping_pills', w: 1.5, min: 1, max: 1 },
+    { id: 'antidepressants', w: 1.5, min: 1, max: 1 },
     { id: 'suture', w: 2, min: 1, max: 1 },
   ],
 };
