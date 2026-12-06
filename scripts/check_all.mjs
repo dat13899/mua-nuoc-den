@@ -709,5 +709,20 @@ if (clothing.status !== 0) {
   failed = true;
   console.log(`!! check_clothing.mjs FAILED (exit ${clothing.status})`);
 }
+// GĐ67 Heavy load: Strength XP did not exist for carrying — melee
+// (4/hit, 8/kill) and exercise sets (10 XP / 25 s) were the only
+// sources. Now moving on foot at over 50% of the carry limit builds
+// Strength (B42: "carrying more than 50% of the carry capacity" —
+// pzwiki / pzfans / eso-ui; no published rate, so 0.15 / 0.30 /
+// 0.40 XP per real second by load tier, calibrated to the game's
+// other movement XP), through gainSkillXp like exercise. Standing
+// still, driving and cycling earn nothing; a one-time hint shows
+// per carrying session. No new save field — XP lives in SkillsState.
+console.log('\n=== check_heavyload.mjs ===');
+const heavyload = spawnSync(process.execPath, ['scripts/check_heavyload.mjs'], { stdio: 'inherit' });
+if (heavyload.status !== 0) {
+  failed = true;
+  console.log(`!! check_heavyload.mjs FAILED (exit ${heavyload.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

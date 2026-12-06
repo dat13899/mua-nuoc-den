@@ -835,6 +835,11 @@ import {
 // (raincoat 100%, áo mưa cánh dơi 80%), totals shown in the
 // Health panel. Pure logic in clothing.ts.
 import { clothingLine } from '../clothing';
+// GĐ67: Strength XP from carrying heavy loads (Zomboid B42) —
+// moving on foot at over 50% of the carry limit builds Strength
+// (0.15 / 0.30 / 0.40 XP per real second by load tier). Pure logic
+// in heavyload.ts.
+import { HEAVYLOAD_NOTICE, heavyLoadStrengthPerSec } from '../heavyload';
 // GĐ52: compost — rotten food + dry leaves in a composter bin become
 // compost in 7 days; compost fertilizes farm plots (+30% growth, +1
 // yield). Pure logic in compost.ts; the scene only wires the bin,
@@ -1456,6 +1461,9 @@ export class MapScene extends Phaser.Scene {
   private nearestInteract: Interactable | null = null;
   private notice = '';
   private noticeT = 0; // s left to show the notice
+  // GĐ67: the heavy-load hint was already shown this carrying
+  // session (reset when the load drops back under 50%).
+  private heavyLoadNoticed = false;
   private pointerDownAt = 0;
   private pointerDownX = 0;
   private pointerDownY = 0;
@@ -5089,6 +5097,23 @@ export class MapScene extends Phaser.Scene {
       this.gainSkillXp('sprinting', dt * SKILL_XP.sprintingPerSec);
     } else if (this.sneaking) {
       this.gainSkillXp('sneaking', dt * SKILL_XP.sneakingPerSec);
+    }
+    // GĐ67: carrying more than half the carry limit builds Strength
+    // while moving (B42 — see heavyload.ts). movePlayer only runs on
+    // foot (driving uses driveCar, cycling uses rideTwoWheeler) and
+    // returns early with no movement input, so standing still,
+    // driving and cycling earn nothing. The hint shows once per
+    // carrying session (the flag resets when the load drops back
+    // under the threshold).
+    const heavyPerSec = heavyLoadStrengthPerSec(this.inventory.loadFrac);
+    if (heavyPerSec > 0) {
+      this.gainSkillXp('strength', dt * heavyPerSec);
+      if (!this.heavyLoadNoticed) {
+        this.heavyLoadNoticed = true;
+        this.showNotice(HEAVYLOAD_NOTICE);
+      }
+    } else {
+      this.heavyLoadNoticed = false;
     }
   }
 
