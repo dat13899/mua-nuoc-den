@@ -293,9 +293,9 @@ check('loot: MapScene lootFor() uses POLICE_LOOT inside police buildings',
   scene.includes('this.policeBuildings = policeBuildingIndices(this.map)'), '');
 
 // --- skills ---------------------------------------------------------------------
-check('16 skills: Aiming + Reloading added (SKILL_IDS, SKILL_NAME); GĐ14 adds Electrical + Metalworking + Tailoring',
-  SKILL_IDS.length === 16 && SKILL_IDS.includes('aiming') && SKILL_IDS.includes('reloading') && SKILL_IDS.includes('electrical') && SKILL_IDS.includes('metalworking') && SKILL_IDS.includes('tailoring') &&
-  SKILL_NAME.aiming === 'Ngắm bắn' && SKILL_NAME.reloading === 'Nạp đạn' && SKILL_NAME.electrical === 'Điện' && SKILL_NAME.metalworking === 'Kim khí' && SKILL_NAME.tailoring === 'May vá', JSON.stringify(SKILL_IDS));
+check('17 skills: Aiming + Reloading added (SKILL_IDS, SKILL_NAME); GĐ14 adds Electrical + Metalworking + Tailoring, GĐ15 adds Trapping',
+  SKILL_IDS.length === 17 && SKILL_IDS.includes('aiming') && SKILL_IDS.includes('reloading') && SKILL_IDS.includes('electrical') && SKILL_IDS.includes('metalworking') && SKILL_IDS.includes('tailoring') && SKILL_IDS.includes('trapping') &&
+  SKILL_NAME.aiming === 'Ngắm bắn' && SKILL_NAME.reloading === 'Nạp đạn' && SKILL_NAME.electrical === 'Điện' && SKILL_NAME.metalworking === 'Kim khí' && SKILL_NAME.tailoring === 'May vá' && SKILL_NAME.trapping === 'Bẫy thú', JSON.stringify(SKILL_IDS));
 check('skill XP: aiming per shot 2 / hit 4 / kill 8; reloading per reload 5 / clear 5',
   SKILL_XP.aimingPerShot === 2 && SKILL_XP.aimingPerHit === 4 && SKILL_XP.aimingPerKill === 8 &&
   SKILL_XP.reloadingPerReload === 5 && SKILL_XP.reloadingPerClear === 5, '');

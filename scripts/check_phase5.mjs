@@ -150,9 +150,10 @@ check('eatValues: cooked rice (shelf 2d) rots after 2 days, canned never does',
   })(), '');
 
 // --- cooking recipes --------------------------------------------------------------
-// GĐ10: a 7th recipe (boil rainwater) joined the original 6
-check('7 cook recipes (6 GĐ5 + boil rainwater GĐ10), all need a stove',
-  COOK_RECIPES.length === 7 && COOK_RECIPES.every((r) => r.needsStove === true), COOK_RECIPES.length);
+// GĐ10: a 7th recipe (boil rainwater) joined the original 6;
+// GĐ15: an 8th (roast trapped game) joined it
+check('8 cook recipes (6 GĐ5 + boil rainwater GĐ10 + roast game GĐ15), all need a stove',
+  COOK_RECIPES.length === 8 && COOK_RECIPES.every((r) => r.needsStove === true), COOK_RECIPES.length);
 check('cook rice: 1 rice + 1 water -> 1 cooked rice, 10s',
   (() => {
     const r = cookRecipeById('cook_rice');

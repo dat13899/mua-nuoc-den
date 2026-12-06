@@ -398,6 +398,23 @@ import {
   type Campfire,
   type FirePool,
 } from '../fire';
+// GĐ15: trapping — snares / cage traps, bait, catch rolls
+import {
+  BAIT_TIME_SEC,
+  TRAP_KIND_NAME,
+  TRAP_MAX,
+  TRAP_REACH,
+  TRAP_SITE_BONUS,
+  TRAP_SITE_RADIUS,
+  canTrapAt,
+  freshTrap,
+  trapAnimalById,
+  trapCatchChance,
+  trapCheckInterval,
+  trapSiteBonus,
+  tickTraps,
+  type Trap,
+} from '../trapping';
 import { SoundFX, loadAudioSettings } from '../audio';
 import {
   SAVE_VERSION,
@@ -589,7 +606,9 @@ type InteractKind =
   // GĐ14: campfire (cook on it / relight it), burnCorpse (burn a
   // looted-out corpse with a lighter / matches)
   | 'campfire'
-  | 'burnCorpse';
+  | 'burnCorpse'
+  // GĐ15: trap (bait it / collect the animal / take it down)
+  | 'trap';
 
 interface Interactable {
   kind: InteractKind;
@@ -616,6 +635,8 @@ interface Interactable {
   corpse?: number;
   // GĐ14: campfire id (stable id into this.campfires)
   campfire?: number;
+  // GĐ15: trap id (stable id into this.traps)
+  trap?: number;
 }
 
 interface OpenContainer {
@@ -635,8 +656,9 @@ interface OpenContainer {
 // (relight an unlit campfire, 3s).
 // GĐ14 adds mend / line (tailoring — the garment being mended or
 // lined; the target must still be in the inventory on completion).
+// GĐ15 adds baitTrap (bait a trap with a worm / vegetables, 3s).
 interface TimedAction {
-  kind: 'craft' | 'dismantle' | 'barricade' | 'unbarricade' | 'barricadeMetal' | 'unbarricadeMetal' | 'build' | 'cook' | 'fish' | 'forage' | 'dig' | 'worms' | 'watch' | 'siphon' | 'hotwire' | 'repair' | 'refuel' | 'pumpfill' | 'reload' | 'clearJam' | 'read' | 'repairGen' | 'burnCorpse' | 'relight' | 'mend' | 'line';
+  kind: 'craft' | 'dismantle' | 'barricade' | 'unbarricade' | 'barricadeMetal' | 'unbarricadeMetal' | 'build' | 'cook' | 'fish' | 'forage' | 'dig' | 'worms' | 'watch' | 'siphon' | 'hotwire' | 'repair' | 'refuel' | 'pumpfill' | 'reload' | 'clearJam' | 'read' | 'repairGen' | 'burnCorpse' | 'relight' | 'mend' | 'line' | 'baitTrap';
   label: string;
   total: number; // s
   left: number; // s
@@ -659,6 +681,8 @@ interface TimedAction {
   corpseId?: number; // GĐ14: the corpse being burned
   campfireId?: number; // GĐ14: the campfire being relit / cooked on
   target?: ItemInstance; // GĐ14: the garment being mended / lined
+  trapId?: number; // GĐ15: the trap being baited
+  baitId?: string; // GĐ15: the bait item id ('worm' | 'vegetables')
 }
 
 // GĐ4: something the player built (wall / floor / crate), 1m x 1m tile.
@@ -819,6 +843,11 @@ export class MapScene extends Phaser.Scene {
   private burningCorpses = new Map<number, number>();
   /** the campfire the cook panel is cooking on (null = a stove) */
   private cookFireId: number | null = null;
+  // --- GĐ15: trapping — snares / cage traps (saved). The catch-roll
+  // RNG is seeded from runSeed in create(), like corpseRng.
+  private traps: Trap[] = [];
+  private trapNextId = 1;
+  private trapRng: () => number = Math.random;
   private timed: TimedAction | null = null;
   private timedText!: Phaser.GameObjects.Text;
   private timedGfx!: Phaser.GameObjects.Graphics;
@@ -1069,6 +1098,9 @@ export class MapScene extends Phaser.Scene {
     // burning corpses are transient anyway; campfires are saved)
     this.campfires = [];
     this.campfireNextId = 1;
+    // GĐ15: traps are saved too — a fresh run starts with none
+    this.traps = [];
+    this.trapNextId = 1;
     this.firePools = [];
     this.firePoolNextId = 1;
     this.burningCorpses = new Map();
@@ -1143,6 +1175,8 @@ export class MapScene extends Phaser.Scene {
     // GĐ13: corpse loot rolls are deterministic per run (seeded from
     // the final runSeed — after the continued-run override above)
     this.corpseRng = mulberry32((this.runSeed ^ 0x434f5250) >>> 0);
+    // GĐ15: trap catch rolls (seeded per run, like the corpse loot)
+    this.trapRng = mulberry32((this.runSeed ^ 0x74726170) >>> 0);
     const choice =
       this.loadedSave?.run.character ??
       (this.registry.get('character') as CharacterChoice | undefined) ??
@@ -2380,6 +2414,16 @@ export class MapScene extends Phaser.Scene {
       this.showNotice(
         e.reason === 'fuel' ? 'Lửa trại đã tắt — hết củi!' : 'Lửa trại bị mưa dập tắt!',
       );
+    }
+
+    // --- GĐ15: traps roll their catch check on game-minutes, so
+    // sleeping at 10x fast-forwards the wait too — a baited trap can
+    // hold an animal by morning. The roll happens at most once per
+    // tick even when the clock jumped far past the check time.
+    const trapLv = skillLevel(this.character.skills, 'trapping');
+    const caught = tickTraps(this.traps, this.clockMin, trapLv, (x, y) => this.trapSiteBonusAt(x, y), this.trapRng);
+    for (const c of caught) {
+      this.showNotice(`Bẫy của bạn bắt được ${trapAnimalById(c.animal).name}!`);
     }
 
     // --- GĐ13: house alarms — a wailing alarm re-emits its 100m noise
@@ -3637,6 +3681,76 @@ export class MapScene extends Phaser.Scene {
     });
   }
 
+  /** GĐ15: E on an unbaited trap with bait in the inventory — bait it
+   * (3s timed action; worms first, vegetables as the fallback bait). */
+  private startBaitTrap(t: Trap): void {
+    if (this.timed) {
+      this.showNotice('Đang làm việc khác — đợi xong đã');
+      return;
+    }
+    if (t.caught || t.bait) return;
+    const baitId = countOfDef(this.inventory, 'worm') > 0 ? 'worm' : 'vegetables';
+    if (countOfDef(this.inventory, baitId) < 1) {
+      this.showNotice('Cần giun hoặc rau củ để làm mồi');
+      return;
+    }
+    this.startTimed({
+      kind: 'baitTrap',
+      label: 'Đặt mồi cho bẫy',
+      total: BAIT_TIME_SEC,
+      left: BAIT_TIME_SEC,
+      trapId: t.id,
+      baitId,
+    });
+  }
+
+  /** GĐ15: E on a trap holding an animal — take the meat out (the
+   * trap stays, unbaited, ready for fresh bait). Meat that does not
+   * fit in the inventory drops on the ground, like a craft result.
+   * The catch XP (+10, +1 per Trapping level) is granted here — the
+   * player-facing moment of taking the animal out. */
+  private collectTrap(t: Trap): void {
+    if (!t.caught) return;
+    const animal = trapAnimalById(t.caught);
+    const lv = skillLevel(this.character.skills, 'trapping');
+    for (let i = 0; i < animal.meat; i++) {
+      const inst = makeItem('meat_raw', this.clockMin);
+      if (!this.inventory.add(inst)) {
+        this.groundItems.push({ x: t.x, y: t.y, item: inst });
+      }
+    }
+    t.caught = null;
+    t.bait = null;
+    t.nextCheckMin = this.clockMin + trapCheckInterval(lv);
+    this.showNotice(`Lấy được ${animal.meat} thịt ${animal.name} từ bẫy!`);
+    this.gainSkillXp('trapping', SKILL_XP.trappingCatch + lv);
+    if (this.invOpen) this.buildPanel();
+  }
+
+  /** GĐ15: E on an unbaited trap with no bait to set — take the trap
+   * down and get its materials back (rope + stick / planks + rope +
+   * net), like dismantling furniture. */
+  private removeTrap(t: Trap): void {
+    const back: string[] = t.kind === 'snare' ? ['rope', 'stick'] : ['plank', 'plank', 'rope', 'net'];
+    for (const id of back) {
+      const inst = makeItem(id);
+      if (!this.inventory.add(inst)) {
+        this.groundItems.push({ x: t.x, y: t.y, item: inst });
+      }
+    }
+    this.traps = this.traps.filter((x) => x.id !== t.id);
+    this.showNotice(`Đã dỡ ${TRAP_KIND_NAME[t.kind]} — lấy lại nguyên liệu`);
+    if (this.invOpen) this.buildPanel();
+  }
+
+  /** GĐ15: spot bonus for a trap at (x, y) — near trees or near water
+   * is a better spot (see trapping.ts). */
+  private trapSiteBonusAt(x: number, y: number): number {
+    const trees = this.treesNear(x, y, TRAP_SITE_RADIUS).length > 0;
+    const water = this.waterDist(x, y) <= TRAP_SITE_RADIUS;
+    return trapSiteBonus(trees, water);
+  }
+
   /** E on a burning campfire: open the cook panel on the fire (the
    * campfire counts as a stove — same recipes as food.ts). */
   private openCookFire(cf: Campfire): void {
@@ -4575,6 +4689,8 @@ export class MapScene extends Phaser.Scene {
       // GĐ14: campfires (lit state + fuel + rain exposure — the pool
       // and burning-corpse fires are transient and not saved)
       campfires: this.campfires.map((c) => ({ ...c })),
+      // GĐ15: traps (kind / bait / next check / caught animal)
+      traps: this.traps.map((t) => ({ ...t })),
       cars: this.cars.map((c) => ({ ...c, trunk: c.trunk.map((it) => ({ ...it })) })),
       driving: this.driving ? this.cars.indexOf(this.driving) : -1,
       fuelPumps: this.fuelPumps.map((p) => ({ ...p })),
@@ -4714,6 +4830,10 @@ export class MapScene extends Phaser.Scene {
     this.firePools = [];
     this.burningCorpses = new Map();
     this.cookFireId = null;
+    // GĐ15: traps (old saves have no field — start with none). A
+    // saved trap keeps its bait / next check / caught animal.
+    this.traps = (r.traps ?? []).map((t) => ({ ...t }));
+    this.trapNextId = this.traps.reduce((m, t) => Math.max(m, t.id), 0) + 1;
     this.cars = r.cars.map((c) => ({ ...c, trunk: c.trunk.map((it) => ({ ...it })) }));
     this.driving = r.driving >= 0 && r.driving < this.cars.length ? this.cars[r.driving] : null;
     this.fuelPumps = r.fuelPumps.map((p) => ({ ...p }));
@@ -5683,6 +5803,30 @@ export class MapScene extends Phaser.Scene {
         consider({ kind: 'campfire', label: 'Lửa trại (hết củi) — dùng ván gỗ để thêm củi', dist: d, campfire: cf.id });
       }
     }
+    // GĐ15: traps (within TRAP_REACH) — E baits an unbaited trap (when
+    // the player carries bait), collects a caught animal, or takes an
+    // unbaited trap down when there is no bait to set. A baited trap
+    // that is still waiting only shows its state (E reminds the
+    // player to come back later — see interact()).
+    for (const t of this.traps) {
+      const d = Math.hypot(t.x - px, t.y - py);
+      if (d >= TRAP_REACH) continue;
+      const kindName = TRAP_KIND_NAME[t.kind];
+      if (t.caught) {
+        consider({
+          kind: 'trap',
+          label: `${kindName}: có ${trapAnimalById(t.caught).name} — E: lấy thịt`,
+          dist: d,
+          trap: t.id,
+        });
+      } else if (t.bait) {
+        consider({ kind: 'trap', label: `${kindName} (đã đặt mồi) — đang chờ thú...`, dist: d, trap: t.id });
+      } else if (countOfDef(this.inventory, 'worm') > 0 || countOfDef(this.inventory, 'vegetables') > 0) {
+        consider({ kind: 'trap', label: `${kindName} (chưa có mồi) — E: đặt mồi`, dist: d, trap: t.id });
+      } else {
+        consider({ kind: 'trap', label: `${kindName} (chưa có mồi) — E: dỡ bẫy`, dist: d, trap: t.id });
+      }
+    }
     // GĐ9: cars (E to get in) + fuel pumps (E to fill cans from the station)
     // — outdoors only; a car parked against a house wall cannot be
     // reached from inside the house
@@ -5815,6 +5959,19 @@ export class MapScene extends Phaser.Scene {
       if (!cf) return;
       if (cf.lit) this.openCookFire(cf);
       else this.tryRelight(cf);
+    } else if (t.kind === 'trap' && t.trap !== undefined) {
+      // GĐ15: a caught trap gives meat, an unbaited one is baited
+      // (when the player carries bait) or taken down, a baited one
+      // is still waiting for its next check
+      const trap = this.traps.find((x) => x.id === t.trap);
+      if (!trap) return;
+      if (trap.caught) this.collectTrap(trap);
+      else if (trap.bait) this.showNotice('Bẫy đã đặt mồi — quay lại kiểm tra sau vài giờ');
+      else if (countOfDef(this.inventory, 'worm') > 0 || countOfDef(this.inventory, 'vegetables') > 0) {
+        this.startBaitTrap(trap);
+      } else {
+        this.removeTrap(trap);
+      }
     } else if (t.kind === 'bed') {
       this.trySleep();
     } else if (t.kind === 'stove' && t.building !== undefined) {
@@ -7029,6 +7186,7 @@ export class MapScene extends Phaser.Scene {
       'electrical', // GĐ14
       'metalworking', // GĐ14
       'tailoring', // GĐ14
+      'trapping', // GĐ15
     ];
     // GĐ11: the panel grows with the skill list (was hardcoded 11 rows)
     const H = 44 + skillIds.length * SKILLS_ROW_H + 52;
@@ -7068,6 +7226,10 @@ export class MapScene extends Phaser.Scene {
       electrical: (lv) => `câu dây ${Math.round(hotwireChance(lv) * 100)}% bằng Điện, sửa máy phát +${genRepairAmount(lv)}`,
       metalworking: (lv) => `tấm thép ${metalPlateHpForLevel(lv)} HP, hàn xe +${weldBodyRepairAmount(lv)}%`,
       tailoring: (lv) => `vá +${mendRestore(lv)} độ bền, lót +1 ấm, túi vải +8kg`,
+      // GĐ15: the range is the catch chance with no spot bonus vs
+      // both bonuses (trees + water); the wait is the check interval
+      trapping: (lv) =>
+        `bắt ${Math.round(trapCatchChance(lv, 0) * 100)}%–${Math.round(trapCatchChance(lv, TRAP_SITE_BONUS * 2) * 100)}%, chờ ${trapCheckInterval(lv)} phút`,
     };
     skillIds.forEach((id, i) => {
       const st = this.character.skills[id];
@@ -7832,6 +7994,46 @@ export class MapScene extends Phaser.Scene {
         if (this.invOpen) this.buildPanel();
         return;
       }
+      // GĐ15: a trap is not a Built — it lives in this.traps (kind /
+      // bait / next check / caught animal). Placement is re-validated
+      // with the trap rule (no road, no other trap on the tile) and
+      // the TRAP_MAX cap gates it (refused = the ingredients are NOT
+      // consumed, like every other failed build).
+      if (a.buildKind === 'trap_snare' || a.buildKind === 'trap_cage') {
+        const rc = recipeById(a.recipeId);
+        if (!rc) return;
+        const vt = this.trapValidity(a.bx, a.by);
+        if (!vt.ok) {
+          this.showNotice(`Không đặt bẫy được: ${vt.reason}`);
+          return;
+        }
+        if (this.traps.length >= TRAP_MAX) {
+          this.showNotice(`Đã đặt tối đa ${TRAP_MAX} bẫy — dỡ bớt một cái rồi đặt tiếp`);
+          return;
+        }
+        if (!canCraft(rc, this.inventory).ok) {
+          this.showNotice('Nguyên liệu không còn đủ — đặt bẫy thất bại');
+          return;
+        }
+        consumeIngredients(rc, this.inventory);
+        const trapLv = skillLevel(this.character.skills, 'trapping');
+        this.traps.push(
+          freshTrap(
+            this.trapNextId++,
+            a.bx,
+            a.by,
+            a.buildKind === 'trap_snare' ? 'snare' : 'cage',
+            this.clockMin,
+            trapLv,
+          ),
+        );
+        this.showNotice(
+          `Đã đặt ${a.buildKind === 'trap_snare' ? 'bẫy dây' : 'bẫy lồng'} — đặt mồi (giun/rau) rồi chờ thú tới`,
+        );
+        this.gainSkillXp('trapping', SKILL_XP.trappingPlace);
+        if (this.invOpen) this.buildPanel();
+        return;
+      }
       const r = recipeById(a.recipeId);
       if (!r) return;
       // re-validate the tile (a zombie may have wandered onto it)
@@ -7898,6 +8100,25 @@ export class MapScene extends Phaser.Scene {
       cf.lit = true;
       cf.rainMin = 0;
       this.showNotice('Đã nhóm lại lửa trại');
+      return;
+    } else if (a.kind === 'baitTrap' && a.trapId !== undefined && a.baitId) {
+      // GĐ15: baiting a trap — the trap must still be there and
+      // unbaited, and the bait must still be in the inventory (it
+      // could have been eaten or dropped mid-action through the
+      // panel). The next catch roll is scheduled from now.
+      const t = this.traps.find((x) => x.id === a.trapId);
+      if (!t || t.caught || t.bait) return;
+      if (countOfDef(this.inventory, a.baitId) < 1) {
+        this.showNotice('Mồi đã mất — đặt mồi thất bại');
+        return;
+      }
+      removeDefs(this.inventory, a.baitId, 1);
+      t.bait = a.baitId;
+      t.nextCheckMin = this.clockMin + trapCheckInterval(skillLevel(this.character.skills, 'trapping'));
+      this.showNotice(
+        `Đã đặt mồi (${a.baitId === 'worm' ? 'giun' : 'rau củ'}) cho bẫy — quay lại kiểm tra sau vài giờ`,
+      );
+      if (this.invOpen) this.buildPanel();
       return;
     } else if (a.kind === 'watch' && a.tvSkill && a.tvStartMin !== undefined) {
       // GĐ8: finished watching a TV show — full-show XP
@@ -8942,9 +9163,35 @@ export class MapScene extends Phaser.Scene {
       isInsideBuilding: (wx, wy) => this.insideBuilding(wx, wy) >= 0,
       // GĐ14: campfires count as built objects here — no wall (or
       // second campfire) on top of a campfire
+      // GĐ15: traps count too — no wall on top of a trap
       builtNear: (wx, wy, r) =>
         this.built.some((b) => Math.hypot(b.x - wx, b.y - wy) < r) ||
-        this.campfires.some((c) => Math.hypot(c.x - wx, c.y - wy) < r),
+        this.campfires.some((c) => Math.hypot(c.x - wx, c.y - wy) < r) ||
+        this.traps.some((t) => Math.hypot(t.x - wx, t.y - wy) < r),
+      actorNear: (wx, wy, r) =>
+        Math.hypot(this.player.x - wx, this.player.y - wy) < r ||
+        this.zombies.some((z) => z.state !== 'dying' && Math.hypot(z.x - wx, z.y - wy) < r),
+      inBounds: (wx, wy) =>
+        wx >= this.mapBBox.minX &&
+        wx <= this.mapBBox.maxX &&
+        wy >= this.mapBBox.minY &&
+        wy <= this.mapBBox.maxY,
+    });
+  }
+
+  /** GĐ15: is this tile a legal trap spot right now? A trap needs
+   * open ground — the normal build rule (see buildValidity) plus no
+   * road and no other trap on the tile (canTrapAt in trapping.ts). */
+  private trapValidity(x: number, y: number): { ok: boolean; reason: string } {
+    return canTrapAt(x, y, {
+      isWater: (wx, wy) => this.map.water.some((w) => pointInPoly(wx, wy, w.poly)),
+      isInsideBuilding: (wx, wy) => this.insideBuilding(wx, wy) >= 0,
+      roadEdgeDist: (wx, wy) => this.roadEdgeDist(wx, wy),
+      builtNear: (wx, wy, r) =>
+        this.built.some((b) => Math.hypot(b.x - wx, b.y - wy) < r) ||
+        this.campfires.some((c) => Math.hypot(c.x - wx, c.y - wy) < r) ||
+        this.traps.some((t) => Math.hypot(t.x - wx, t.y - wy) < r),
+      trapNear: (wx, wy, r) => this.traps.some((t) => Math.hypot(t.x - wx, t.y - wy) < r),
       actorNear: (wx, wy, r) =>
         Math.hypot(this.player.x - wx, this.player.y - wy) < r ||
         this.zombies.some((z) => z.state !== 'dying' && Math.hypot(z.x - wx, z.y - wy) < r),
@@ -8996,9 +9243,12 @@ export class MapScene extends Phaser.Scene {
       return;
     }
     const g = this.ghostTile();
-    const v = this.buildValidity(g.x, g.y);
+    // GĐ15: traps use the trap rule (no road, no other trap on the
+    // tile) instead of the plain build rule
+    const isTrapKind = this.placing.buildKind === 'trap_snare' || this.placing.buildKind === 'trap_cage';
+    const v = isTrapKind ? this.trapValidity(g.x, g.y) : this.buildValidity(g.x, g.y);
     if (!v.ok) {
-      this.showNotice(`Không xây được: ${v.reason}`);
+      this.showNotice(isTrapKind ? `Không đặt bẫy được: ${v.reason}` : `Không xây được: ${v.reason}`);
       return;
     }
     this.startTimed({
@@ -9446,6 +9696,8 @@ export class MapScene extends Phaser.Scene {
       /** GĐ14: a campfire (lit or unlit) / a molotov fire pool */
       fire?: Campfire;
       pool?: FirePool;
+      /** GĐ15: a trap (snare / cage — baited or holding an animal) */
+      trap?: Trap;
       /** GĐ9: a parked / driven car, a gas-station pump */
       car?: CarState;
       pump?: { x: number; y: number; poiIdx: number; supply: number };
@@ -9617,6 +9869,11 @@ export class MapScene extends Phaser.Scene {
       if (p.x < wMinX - p.r || p.x > wMaxX + p.r || p.y < wMinY - p.r || p.y > wMaxY + p.r) continue;
       items.push({ depth: p.x + p.y - 0.01, pool: p, alpha: 1 });
     }
+    // GĐ15: traps join the depth sort
+    for (const t of this.traps) {
+      if (t.x < wMinX || t.x > wMaxX || t.y < wMinY || t.y > wMaxY) continue;
+      items.push({ depth: t.x + t.y, trap: t, alpha: 1 });
+    }
     // GĐ9: cars + gas-station pumps join the depth sort
     for (const car of this.cars) {
       if (car.x < wMinX - 5 || car.x > wMaxX + 5 || car.y < wMinY - 5 || car.y > wMaxY + 5) continue;
@@ -9652,6 +9909,7 @@ export class MapScene extends Phaser.Scene {
       else if (it.gen) this.drawGenerator(g, it.gen);
       else if (it.fire) this.drawCampfire(g, it.fire);
       else if (it.pool) this.drawFirePool(g, it.pool);
+      else if (it.trap) this.drawTrap(g, it.trap);
       else if (it.car) this.drawCar(g, it.car);
       else if (it.pump) this.drawPump(g, it.pump);
       else if (it.tree) this.drawTree(g, it.tree);
@@ -9668,7 +9926,9 @@ export class MapScene extends Phaser.Scene {
     // GĐ4: placement ghost — the tile in front of the player
     if (this.placing) {
       const gh = this.ghostTile();
-      const ok = this.buildValidity(gh.x, gh.y).ok;
+      // GĐ15: traps validate with the trap rule (no road / no trap)
+      const isTrapKind = this.placing.buildKind === 'trap_snare' || this.placing.buildKind === 'trap_cage';
+      const ok = isTrapKind ? this.trapValidity(gh.x, gh.y).ok : this.buildValidity(gh.x, gh.y).ok;
       const color = ok ? 0x4aff4a : 0xff4a4a;
       const p1 = worldToScreen(gh.x - 0.5, gh.y - 0.5, 0);
       const p2 = worldToScreen(gh.x + 0.5, gh.y - 0.5, 0);
@@ -9790,6 +10050,50 @@ export class MapScene extends Phaser.Scene {
     for (let i = 0; i < spots.length; i++) {
       const [ox, oy, size] = spots[i];
       this.drawFlame(g, sx + ox * rx, sy + oy * rx * 0.4, size, pool.id * 7.3 + i * 2.1);
+    }
+  }
+
+  /** GĐ15: a trap — a snare is a rope loop + a bent stick, a cage is
+   * a wire box. Bait shows as a small green morsel; a caught animal
+   * shows as a grey-brown body (a rabbit gets long ears, a bird a
+   * yellow beak), so the player can see at a glance that the trap
+   * needs collecting. */
+  private drawTrap(g: Phaser.GameObjects.Graphics, t: Trap): void {
+    const p = worldToScreen(t.x, t.y, 0);
+    const sx = Math.round(p.x);
+    const sy = Math.round(p.y);
+    if (t.kind === 'snare') {
+      // bent stick + rope loop lying on the ground
+      g.lineStyle(2, 0x6a4a2a, 1);
+      g.lineBetween(sx - 8, sy + 2, sx + 8, sy - 4);
+      g.lineStyle(1, 0xc8b890, 1);
+      g.strokeEllipse(sx, sy + 1, 12, 5);
+    } else {
+      // wire cage: box outline + mesh lines
+      g.lineStyle(1, 0x9aa0a8, 1);
+      g.strokeRect(sx - 9, sy - 12, 18, 12);
+      g.lineBetween(sx - 3, sy - 12, sx - 3, sy);
+      g.lineBetween(sx + 3, sy - 12, sx + 3, sy);
+      g.lineBetween(sx - 9, sy - 6, sx + 9, sy - 6);
+    }
+    if (t.caught) {
+      const animal = trapAnimalById(t.caught);
+      g.fillStyle(0x8a7a5a, 1);
+      if (animal.id === 'rabbit') {
+        g.fillEllipse(sx, sy - 4, 12, 8);
+        g.fillRect(sx - 4, sy - 12, 2, 7);
+        g.fillRect(sx + 2, sy - 12, 2, 7);
+      } else if (animal.id === 'bird') {
+        g.fillEllipse(sx, sy - 5, 9, 6);
+        g.fillStyle(0xe8a020, 1);
+        g.fillRect(sx + 3, sy - 6, 3, 2);
+      } else {
+        g.fillEllipse(sx, sy - 3, 10, 6);
+      }
+    } else if (t.bait) {
+      // bait: a small green morsel in the middle of the trap
+      g.fillStyle(0x5a8a3a, 1);
+      g.fillEllipse(sx, sy - 2, 4, 3);
     }
   }
 
@@ -11023,7 +11327,7 @@ export class MapScene extends Phaser.Scene {
       else if (n > 0) lines.push(`> N: Gỡ ván (${n} ván)`);
       else lines.push('> B: Chắn cửa (cần búa + ván + đinh)  |  O: Hàn cửa thép (Kim khí 1 + mỏ hàn + tấm kim loại + bình gas)');
     }
-    if (this.placing) lines.push(`> Đang đặt: ${this.placing.buildKind === 'wall' ? 'tường gỗ' : this.placing.buildKind === 'floor' ? 'sàn gỗ' : this.placing.buildKind === 'crate' ? 'thùng gỗ' : this.placing.buildKind === 'collector' ? 'thùng hứng nước mưa' : this.placing.buildKind === 'campfire' ? 'lửa trại' : 'máy phát điện'} — Enter: xây, Esc: hủy`);
+    if (this.placing) lines.push(`> Đang đặt: ${this.placing.buildKind === 'wall' ? 'tường gỗ' : this.placing.buildKind === 'floor' ? 'sàn gỗ' : this.placing.buildKind === 'crate' ? 'thùng gỗ' : this.placing.buildKind === 'collector' ? 'thùng hứng nước mưa' : this.placing.buildKind === 'campfire' ? 'lửa trại' : this.placing.buildKind === 'trap_snare' ? 'bẫy dây' : this.placing.buildKind === 'trap_cage' ? 'bẫy lồng' : 'máy phát điện'} — Enter: xây, Esc: hủy`);
     if (this.timed) lines.push(`> ${this.timed.label}...`);
     if (this.currentBuilding >= 0) lines.push('Đang ở trong nhà');
     // GĐ7: sneak + panic status

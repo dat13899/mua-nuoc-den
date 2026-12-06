@@ -387,7 +387,7 @@ check('MapScene draws cars (rotated box, damage darkening, headlights) + pumps +
 check('MapScene HUD shows the driving status (speed, fuel, engine, body, lights) + driving keys, and fuel/parts/spare tires in the info block',
   scene.includes('Xe: ${t.name}') && scene.includes('W: ga') &&
   scene.includes('Xăng: ${gasN} can') && scene.includes('Phụ tùng: ${carPartsN}'), '');
-check('MapScene skills panel lists Mechanics (16 skills, GĐ11 adds Aiming + Reloading, GĐ14 adds Electrical + Metalworking + Tailoring) with its hotwire/repair effect line',
+check('MapScene skills panel lists Mechanics (17 skills, GĐ11 adds Aiming + Reloading, GĐ14 adds Electrical + Metalworking + Tailoring, GĐ15 adds Trapping) with its hotwire/repair effect line',
   scene.includes("'mechanics', // GĐ9") && scene.includes('hotwireChance(lv)') &&
   scene.includes('44 + skillIds.length * SKILLS_ROW_H + 52'), '');
 check('MapScene headlights cut the night darkness by 0.3 while driving with the lights on',

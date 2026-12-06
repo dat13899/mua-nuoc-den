@@ -196,5 +196,12 @@ if (traits.status !== 0) {
   failed = true;
   console.log(`!! check_traits.mjs FAILED (exit ${traits.status})`);
 }
+// GĐ15 trapping check (bẫy thú: snare / cage, bait, catch rolls, raw meat, save/load)
+console.log('\n=== check_trapping.mjs ===');
+const trapping = spawnSync(process.execPath, ['scripts/check_trapping.mjs'], { stdio: 'inherit' });
+if (trapping.status !== 0) {
+  failed = true;
+  console.log(`!! check_trapping.mjs FAILED (exit ${trapping.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

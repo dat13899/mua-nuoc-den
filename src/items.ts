@@ -191,6 +191,13 @@ export const ITEM_DEFS: Record<string, ItemDef> = {
   bottle: { id: 'bottle', name: 'Chai thủy tinh', kind: 'misc', weight: 0.3 },
   liquor: { id: 'liquor', name: 'Rượu mạnh', kind: 'drink', weight: 0.7, thirst: 10 },
   molotov: { id: 'molotov', name: 'Bom xăng (Molotov)', kind: 'misc', weight: 0.8 },
+  // --- GĐ15: trapping — rope + net are the trap materials (loot in
+  // houses / car trunks); raw meat comes out of a caught animal and
+  // must be cooked (eating it raw risks food poisoning, see food.ts).
+  rope: { id: 'rope', name: 'Dây thừng', kind: 'misc', weight: 0.3 },
+  net: { id: 'net', name: 'Lưới', kind: 'misc', weight: 0.4 },
+  meat_raw: { id: 'meat_raw', name: 'Thịt sống', kind: 'food', weight: 0.5, hunger: 5, shelfLifeMin: 1440 },
+  meat_cooked: { id: 'meat_cooked', name: 'Thịt nướng', kind: 'food', weight: 0.6, hunger: 25, shelfLifeMin: 2 * 1440 },
   axe: { id: 'axe', name: 'Rìu', kind: 'weapon', weight: 1.5, damage: 28, range: 1.7, cooldown: 0.9, durability: 80, knockback: 1.8 },
   spear: { id: 'spear', name: 'Giáo gỗ', kind: 'weapon', weight: 1.0, damage: 18, range: 2.2, cooldown: 0.8, durability: 20, knockback: 1.0 },
   torch: { id: 'torch', name: 'Đuốc', kind: 'weapon', weight: 0.5, damage: 6, range: 1.4, cooldown: 0.5, durability: 100, knockback: 0.5, burnPerMin: 100 / 360, light: 0.25 },
@@ -297,6 +304,7 @@ const BOOK_SKILL_VN: Record<SkillId, string> = {
   electrical: 'Điện', // GĐ15: now has books (added to BOOK_SKILLS)
   metalworking: 'Kim khí', // GĐ15: now has books (added to BOOK_SKILLS)
   tailoring: 'May vá',
+  trapping: 'Bẫy thú', // GĐ15 (no books for it — see BOOK_SKILLS)
 };
 
 for (const skill of BOOK_SKILLS) {
@@ -692,6 +700,9 @@ export const LOOT_TABLES: Record<ContainerType, LootTable> = {
       { id: 'needle', w: 1, min: 1, max: 1 },
       { id: 'thread', w: 1.5, min: 1, max: 2 },
       { id: 'ripped_fabric', w: 1, min: 1, max: 1 },
+      // GĐ15: rope + net on the shelf (trap materials)
+      { id: 'rope', w: 1.5, min: 1, max: 2 },
+      { id: 'net', w: 0.8, min: 1, max: 1 },
     ],
   },
   counter: {
@@ -734,6 +745,9 @@ export const LOOT_TABLES: Record<ContainerType, LootTable> = {
       { id: 'radio_parts', w: 0.5, min: 1, max: 1 },
       // GĐ14: a metal sheet on the counter (garage workbench)
       { id: 'metal_sheet', w: 0.5, min: 1, max: 1 },
+      // GĐ15: rope + net on the counter (trap materials)
+      { id: 'rope', w: 1, min: 1, max: 1 },
+      { id: 'net', w: 0.5, min: 1, max: 1 },
       // GĐ11: a few rounds left on a shop counter (rare)
       { id: 'ammo_9mm', w: 0.3, min: 4, max: 8 },
     ],
@@ -786,6 +800,8 @@ export const LOOT_TABLES: Record<ContainerType, LootTable> = {
       // GĐ14: a needle / thread in a desk drawer now and then
       { id: 'needle', w: 0.5, min: 1, max: 1 },
       { id: 'thread', w: 0.5, min: 1, max: 1 },
+      // GĐ15: rope in a desk drawer (trap materials)
+      { id: 'rope', w: 0.8, min: 1, max: 1 },
     ],
   },
   // --- GĐ9: car trunk — rolled once at car spawn (see vehicles.ts).
@@ -823,6 +839,9 @@ export const LOOT_TABLES: Record<ContainerType, LootTable> = {
       // GĐ14: electrical parts in the trunk (garage spares)
       { id: 'wire', w: 1, min: 1, max: 1 },
       { id: 'bulb', w: 0.5, min: 1, max: 1 },
+      // GĐ15: rope + net in the trunk (trap materials)
+      { id: 'rope', w: 1, min: 1, max: 1 },
+      { id: 'net', w: 0.5, min: 1, max: 1 },
     ],
   },
 };

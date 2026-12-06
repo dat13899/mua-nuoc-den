@@ -105,7 +105,7 @@ function tornJacket(condition) {
 }
 
 // --- 1. the skill itself ---------------------------------------------------
-check('tailoring is a registered skill (16 skills total: 13 + Electrical + Metalworking + Tailoring)', SKILL_IDS.includes('tailoring') && SKILL_IDS.includes('electrical') && SKILL_IDS.includes('metalworking') && SKILL_IDS.length === 16, `${SKILL_IDS.length} skills`);
+check('tailoring is a registered skill (17 skills total: 13 + Electrical + Metalworking + Tailoring + Trapping)', SKILL_IDS.includes('tailoring') && SKILL_IDS.includes('electrical') && SKILL_IDS.includes('metalworking') && SKILL_IDS.includes('trapping') && SKILL_IDS.length === 17, `${SKILL_IDS.length} skills`);
 check('tailoring name is May vá', SKILL_NAME.tailoring === 'May vá', SKILL_NAME.tailoring);
 check('tailoring has a panel effect line', typeof SKILL_EFFECT.tailoring === 'string' && SKILL_EFFECT.tailoring.length > 0, SKILL_EFFECT.tailoring);
 check('fresh skills start tailoring at 0/0', (() => {

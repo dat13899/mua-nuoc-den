@@ -446,7 +446,7 @@ check('a burning corpse draws flames; a zombie in a pool draws flames',
   scene.includes('if (this.firePools.some((p) => poolContains(p, z.x, z.y))) {'),
   'no burning flames in drawCorpse/drawZombie');
 check('crafting.ts adds the campfire build kind + the 3 fire recipes',
-  craftSrc.includes("type BuildKind = 'wall' | 'floor' | 'crate' | 'collector' | 'generator' | 'campfire';") &&
+  craftSrc.includes("type BuildKind = 'wall' | 'floor' | 'crate' | 'collector' | 'generator' | 'campfire' | 'trap_snare' | 'trap_cage';") &&
   craftSrc.includes("id: 'build_campfire'") &&
   craftSrc.includes("id: 'build_campfire_m'") &&
   craftSrc.includes("id: 'molotov'"),

@@ -54,7 +54,8 @@ export type SkillId =
   | 'reloading'
   | 'electrical' // GĐ14
   | 'metalworking' // GĐ14
-  | 'tailoring'; // GĐ14
+  | 'tailoring' // GĐ14
+  | 'trapping'; // GĐ15
 
 export const SKILL_IDS: SkillId[] = [
   'strength',
@@ -73,6 +74,7 @@ export const SKILL_IDS: SkillId[] = [
   'electrical', // GĐ14
   'metalworking', // GĐ14
   'tailoring', // GĐ14
+  'trapping', // GĐ15
 ];
 
 export const SKILL_NAME: Record<SkillId, string> = {
@@ -92,6 +94,7 @@ export const SKILL_NAME: Record<SkillId, string> = {
   electrical: 'Điện',
   metalworking: 'Kim khí', // GĐ14
   tailoring: 'May vá',
+  trapping: 'Bẫy thú', // GĐ15
 };
 
 /** One-line effect text shown in the skills panel (per level). */
@@ -112,6 +115,7 @@ export const SKILL_EFFECT: Record<SkillId, string> = {
   electrical: 'Câu dây bằng Điện, chế đèn pin/radio/cảm biến, sửa máy phát nhanh hơn / cấp',
   metalworking: 'Hàn tấm thép chắc hơn, sửa thân xe bằng kim loại / cấp', // GĐ14
   tailoring: 'Vá đồ nhanh hơn 5%, vá chắc hơn / cấp',
+  trapping: 'Bẫy thú: bắt dễ hơn 3%/cấp, chờ ít hơn, bắt được thú to hơn', // GĐ15
 };
 
 export const MAX_SKILL_LEVEL = 10;
@@ -210,6 +214,8 @@ export const SKILL_XP = {
   tailoringPerMend: 10, // GĐ14: XP per mended garment
   tailoringPerLine: 15, // GĐ14: XP per lined garment
   tailoringPerBag: 15, // GĐ14: XP per sewn cloth bag
+  trappingPlace: 5, // GĐ15: XP per placed trap
+  trappingCatch: 10, // GĐ15: XP per collected animal (the scene adds +1 per level on top)
 } as const;
 
 // --- skill effects -------------------------------------------------------------
@@ -788,7 +794,7 @@ export function bestSkill(s: SkillsState): { id: SkillId; level: number } {
 }
 
 /** Food ids that count as "cooked" (Cooking bonus applies when eaten). */
-export const COOKED_FOOD_IDS = new Set(['cooked_rice', 'soup', 'fish_cooked', 'canned_heated']);
+export const COOKED_FOOD_IDS = new Set(['cooked_rice', 'soup', 'fish_cooked', 'canned_heated', 'meat_cooked']);
 
 export function isCookedFood(defId: string): boolean {
   return COOKED_FOOD_IDS.has(defId);

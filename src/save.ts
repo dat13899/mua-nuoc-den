@@ -29,6 +29,7 @@ import type { DifficultyId } from './difficulty';
 import type { HeliFlightState } from './helicopter';
 import type { LootedContainer } from './lootRespawn';
 import type { Campfire } from './fire';
+import type { Trap, TrapAnimalId } from './trapping';
 
 export const SAVE_VERSION = 1;
 export const SAVE_KEY = 'zomboid-hanoi-save-v1';
@@ -241,6 +242,12 @@ export interface RunSave {
    * (10 real seconds) and are never saved — a load never resurrects
    * a fire that already burned out. */
   campfires?: Campfire[];
+  /** GĐ15: traps (optional — old saves do not have it; the scene
+   * starts with none). A trap saves its kind / bait / next check /
+   * caught animal — a load resumes the wait exactly where it was.
+   * A trap with no bait and no catch saves as exactly that: a load
+   * never invents an animal. */
+  traps?: Trap[];
 }
 
 export interface SaveData {
@@ -519,6 +526,34 @@ function isCampfireArray(v: unknown): boolean {
   );
 }
 
+/** Valid caught animals (a trap holds one animal id, or none). */
+const TRAP_ANIMALS: TrapAnimalId[] = ['mouse', 'bird', 'rabbit', 'squirrel'];
+
+/**
+ * GĐ15 traps: optional (old saves do not have the field). When
+ * present, every entry carries a numeric id + position, a known kind,
+ * a bait that is null / worm / vegetables, numeric placed + next-check
+ * minutes, and a caught animal that is null or a known animal id
+ * (applySaveData re-derives the next id from max+1 — a broken entry
+ * would corrupt the trap tick and the interact prompt).
+ */
+function isTrapArray(v: unknown): boolean {
+  if (v === undefined) return true;
+  if (!Array.isArray(v)) return false;
+  return v.every(
+    (t) =>
+      isObj(t) &&
+      isNum(t.id) &&
+      isNum(t.x) &&
+      isNum(t.y) &&
+      (t.kind === 'snare' || t.kind === 'cage') &&
+      (t.bait === null || t.bait === 'worm' || t.bait === 'vegetables') &&
+      isNum(t.placedMin) &&
+      isNum(t.nextCheckMin) &&
+      (t.caught === null || (isStr(t.caught) && TRAP_ANIMALS.includes(t.caught as TrapAnimalId))),
+  );
+}
+
 /**
  * Validate an unknown parsed value as a save of the CURRENT version.
  * Returns the save, or null when it is missing / corrupt / from an
@@ -577,6 +612,7 @@ export function validateSave(data: unknown): SaveData | null {
   if (!isSensorArray(r.sensors)) return null;
   if (!isBooks(r.books)) return null;
   if (!isCampfireArray(r.campfires)) return null;
+  if (!isTrapArray(r.traps)) return null;
   if (!isNum(r.driving) || !isBool(r.radioOn) || !isNum(r.radioMin) || !isNum(r.lastForecastDay)) return null;
   return data as unknown as SaveData;
 }

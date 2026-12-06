@@ -38,6 +38,9 @@ export const FRESH = {
   poisonHp: 8, // HP lost from eating rotten food
   mushroomPoisonChance: 0.15,
   mushroomPoisonHp: 5,
+  /** GĐ15: raw meat is risky even when fresh (Zomboid: raw meat can
+   * make you sick) — a 50% chance of food poisoning, same -8 HP */
+  meatRawPoisonChance: 0.5,
 } as const;
 
 /**
@@ -104,6 +107,12 @@ export function eatValues(
       hpDelta = -FRESH.mushroomPoisonHp;
       poisoned = true;
     }
+    // GĐ15: raw meat — even fresh, half the time it poisons you
+    // (Zomboid: cook it first). Rotten meat already poisoned above.
+    if (def.id === 'meat_raw' && !poisoned && rng() < FRESH.meatRawPoisonChance) {
+      hpDelta = -FRESH.poisonHp;
+      poisoned = true;
+    }
   }
   return { hunger, thirst, hpDelta, poisoned };
 }
@@ -147,6 +156,16 @@ export const COOK_RECIPES: Recipe[] = [
     needsStove: true,
     ingredients: [{ id: 'fish_carp', count: 1, consumed: true }],
     result: { id: 'fish_cooked', count: 1 },
+  },
+  {
+    // GĐ15: roast trapped game (Zomboid: raw meat must be cooked —
+    // a rabbit gives a proper meal, mice and birds a small one).
+    id: 'cook_meat',
+    name: 'Nướng thịt thú',
+    timeSec: 12,
+    needsStove: true,
+    ingredients: [{ id: 'meat_raw', count: 1, consumed: true }],
+    result: { id: 'meat_cooked', count: 1 },
   },
   {
     id: 'cook_catfish',

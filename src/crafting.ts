@@ -35,7 +35,7 @@ import { Inventory, itemDef, makeItem, type ItemInstance } from './items';
 import type { Furniture } from './interior';
 import { SKILL_NAME, type SkillId, type SkillsState } from './skills';
 
-export type BuildKind = 'wall' | 'floor' | 'crate' | 'collector' | 'generator' | 'campfire';
+export type BuildKind = 'wall' | 'floor' | 'crate' | 'collector' | 'generator' | 'campfire' | 'trap_snare' | 'trap_cage';
 
 export interface Ingredient {
   id: string;
@@ -315,6 +315,34 @@ export const RECIPES: Recipe[] = [
       { id: 'lighter', count: 1, consumed: false },
     ],
     result: { id: 'molotov', count: 1 },
+  },
+  {
+    // GĐ15: snare trap (Zomboid: twine + a stick — catches ground
+    // animals: mice, rabbits, squirrels). Placed outdoors on open
+    // ground (not on roads / indoors / water — see canTrapAt in
+    // trapping.ts). Bait it with a worm or vegetables afterwards.
+    id: 'build_snare',
+    name: 'Bẫy dây',
+    timeSec: 3,
+    ingredients: [
+      { id: 'rope', count: 1, consumed: true },
+      { id: 'stick', count: 1, consumed: true },
+    ],
+    buildKind: 'trap_snare',
+  },
+  {
+    // GĐ15: cage trap (Zomboid: a cage — also catches birds). Costs
+    // more (planks + rope + net) but is the only trap that catches
+    // birds, and it holds squirrels better than a snare.
+    id: 'build_cage',
+    name: 'Bẫy lồng',
+    timeSec: 3,
+    ingredients: [
+      { id: 'plank', count: 2, consumed: true },
+      { id: 'rope', count: 1, consumed: true },
+      { id: 'net', count: 1, consumed: true },
+    ],
+    buildKind: 'trap_cage',
   },
 ];
 

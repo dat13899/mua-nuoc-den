@@ -313,8 +313,8 @@ check('gainXp: zero / negative XP gains nothing',
 check('skillLevel reads the level (0 default, 3 after carpenter start)',
   skillLevel(freshSkills(), 'carpentry') === 0 &&
   skillLevel(buildCharacter(defaultCharacter()).skills, 'carpentry') === 3, '');
-check('MAX_SKILL_LEVEL is 10; 16 skills (GĐ11 adds Aiming + Reloading, GĐ14 adds Electrical + Metalworking + Tailoring); SKILL_XP pacing values all positive',
-  MAX_SKILL_LEVEL === 10 && SKILL_IDS.length === 16 && SKILL_IDS.includes('aiming') && SKILL_IDS.includes('reloading') && SKILL_IDS.includes('electrical') && SKILL_IDS.includes('metalworking') && SKILL_IDS.includes('tailoring') &&
+check('MAX_SKILL_LEVEL is 10; 17 skills (GĐ11 adds Aiming + Reloading, GĐ14 adds Electrical + Metalworking + Tailoring, GĐ15 adds Trapping); SKILL_XP pacing values all positive',
+  MAX_SKILL_LEVEL === 10 && SKILL_IDS.length === 17 && SKILL_IDS.includes('aiming') && SKILL_IDS.includes('reloading') && SKILL_IDS.includes('electrical') && SKILL_IDS.includes('metalworking') && SKILL_IDS.includes('tailoring') && SKILL_IDS.includes('trapping') &&
   Object.values(SKILL_XP).every((v) => typeof v === 'number' && v > 0), '');
 check('SKILL_XP pacing: ~6 kills to Strength 1 (2 hits x 4 + 8 per kill = 16/kill)',
   SKILL_XP.strengthPerHit === 4 && SKILL_XP.strengthPerKill === 8 &&
@@ -354,10 +354,10 @@ check('Farming: growth +7%/level (x1.7 at 10), yield +1 per 3 levels (0 / 1 / 3)
   farmingYieldBonus(0) === 0 && farmingYieldBonus(3) === 1 && farmingYieldBonus(10) === 3, '');
 check('Fishing: +3% catch per level (0.03 / 0.30 at 10)',
   approx(fishingLevelBonus(0), 0) && approx(fishingLevelBonus(10), 0.3), '');
-check('isCookedFood: cooked_rice / soup / fish_cooked / canned_heated yes; canned_beans / apple no',
+check('isCookedFood: cooked_rice / soup / fish_cooked / canned_heated / meat_cooked yes; canned_beans / apple no',
   isCookedFood('cooked_rice') && isCookedFood('soup') && isCookedFood('fish_cooked') &&
-  isCookedFood('canned_heated') && !isCookedFood('canned_beans') && !isCookedFood('apple') &&
-  COOKED_FOOD_IDS.size === 4, '');
+  isCookedFood('canned_heated') && isCookedFood('meat_cooked') && !isCookedFood('canned_beans') && !isCookedFood('apple') &&
+  COOKED_FOOD_IDS.size === 5, '');
 
 // --- skill effects wired into GĐ4/5/6 systems ---------------------------------------
 check('GĐ4 barricade: addPlank with Carpentry 10 plank HP 60 survives 5 shambler hits (10 dmg each)',
