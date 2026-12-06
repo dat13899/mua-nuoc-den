@@ -34,6 +34,7 @@
 import { Inventory, itemDef, makeItem, type ItemInstance } from './items';
 import type { Furniture } from './interior';
 import { SKILL_NAME, type SkillId, type SkillsState } from './skills';
+import { magazineTitle, type MagazinesRead } from './press';
 
 export type BuildKind = 'wall' | 'floor' | 'crate' | 'collector' | 'generator' | 'campfire' | 'trap_snare' | 'trap_cage' | 'composter';
 
@@ -63,6 +64,13 @@ export interface Recipe {
   /** GĐ14: a metalworking recipe (welding torch + gas) — the craft
    * runs faster with Metalworking and grants Metalworking XP */
   metalwork?: boolean;
+  /** GĐ71: a magazine-taught recipe — only learnable by reading
+   * that skill's magazine (vanilla B42: recipe magazines unlock
+   * recipes skill levels alone do not give you). The authoritative
+   * skill -> recipe-ids table is MAGAZINE_RECIPES in press.ts; this
+   * field must agree with it (check_press asserts both directions).
+   * Absent = anyone can learn it from skill level alone. */
+  magazine?: SkillId;
 }
 
 export const RECIPES: Recipe[] = [
@@ -371,6 +379,192 @@ export const RECIPES: Recipe[] = [
     ],
     result: { id: 'sheet_rope', count: 1 },
   },
+  // ── GĐ71: magazine-taught recipes (vanilla recipe magazines). ──
+  // One entry per recipe in MAGAZINE_RECIPES (press.ts) — the
+  // `magazine` field must agree with that table; check_press asserts
+  // it. The magazine IS the gate, so skill requirements stay modest
+  // (except where vanilla asks for one).
+  {
+    // Wilderness Survival — fire-hardened spear (vanilla): a spear
+    // hardened in the fire (the lighter is the tool, kept).
+    id: 'spear_fire',
+    name: 'Giáo lửa',
+    timeSec: 8,
+    ingredients: [
+      { id: 'spear', count: 1, consumed: true },
+      { id: 'lighter', count: 1, consumed: false },
+    ],
+    result: { id: 'spear_fire', count: 1 },
+    magazine: 'carpentry',
+  },
+  {
+    // Wilderness Survival — herbal poultice (vanilla: grind herbs
+    // into a poultice; bandages + disinfects a wound in one step).
+    id: 'poultice_herb',
+    name: 'Thuốc đắp thảo mộc',
+    timeSec: 6,
+    ingredients: [
+      { id: 'herbs', count: 1, consumed: true },
+      { id: 'cloth', count: 1, consumed: true },
+    ],
+    result: { id: 'poultice', count: 1 },
+    magazine: 'firstAid',
+  },
+  {
+    // Farmers Guide — self-chosen (Hanoi adaptation: the vanilla
+    // scarecrow needs bird pests and barbed wire is already a colony
+    // trap from raw wire, so the slot is a quick compost that trades
+    // leaves for time — 5:1 against the composter bin's 1:1 in 7 days).
+    id: 'compost_quick',
+    name: 'Ủ phân nhanh',
+    timeSec: 10,
+    ingredients: [{ id: 'dry_leaves', count: 5, consumed: true }],
+    result: { id: 'compost', count: 1 },
+    magazine: 'farming',
+  },
+  {
+    // Angler USA — a fishing rod from a stick + wire + thread
+    // (vanilla: the rod recipe).
+    id: 'rod_craft',
+    name: 'Cần câu tự chế',
+    timeSec: 10,
+    ingredients: [
+      { id: 'stick', count: 1, consumed: true },
+      { id: 'wire', count: 1, consumed: true },
+      { id: 'thread', count: 1, consumed: true },
+    ],
+    result: { id: 'fishing_rod', count: 1 },
+    magazine: 'fishing',
+  },
+  {
+    // Angler USA — rod repair (vanilla): re-string a broken rod with
+    // wire; the old rod is consumed and a fresh 100% rod comes out.
+    id: 'rod_repair',
+    name: 'Sửa cần câu',
+    timeSec: 8,
+    ingredients: [
+      { id: 'fishing_rod', count: 1, consumed: true },
+      { id: 'wire', count: 1, consumed: true },
+    ],
+    result: { id: 'fishing_rod', count: 1 },
+    magazine: 'fishing',
+  },
+  {
+    // Self-chosen garage equipment (Hanoi adaptation: vanilla has no
+    // mechanics-magazine recipe that fits this game's repair system,
+    // which already covers engine/body/tires/battery/brakes).
+    id: 'fire_extinguisher',
+    name: 'Bình chữa cháy',
+    timeSec: 8,
+    ingredients: [
+      { id: 'metal_sheet', count: 1, consumed: true },
+      { id: 'gas_canister', count: 1, consumed: true },
+    ],
+    result: { id: 'fire_extinguisher', count: 1 },
+    magazine: 'mechanics',
+  },
+  {
+    // Self-chosen improvised firearm (Hanoi 1993 — vanilla has no
+    // craftable gun; Aiming 1 keeps it from being a day-1 weapon).
+    id: 'zip_gun',
+    name: 'Súng lục tự chế',
+    timeSec: 15,
+    ingredients: [
+      { id: 'pipe', count: 1, consumed: true },
+      { id: 'nails', count: 2, consumed: true },
+    ],
+    result: { id: 'zip_gun', count: 1 },
+    skillReq: { skill: 'aiming', level: 1 },
+    magazine: 'aiming',
+  },
+  {
+    // Vanilla "Saw off Shotgun" — a shotgun + a saw (the saw is the
+    // tool, kept); the shotgun is consumed into the sawn-off version.
+    id: 'shotgun_sawed',
+    name: 'Súng săn cưa nòng',
+    timeSec: 10,
+    ingredients: [
+      { id: 'shotgun_12g', count: 1, consumed: true },
+      { id: 'saw', count: 1, consumed: false },
+    ],
+    result: { id: 'shotgun_sawed', count: 1 },
+    magazine: 'reloading',
+  },
+  {
+    // "How to Use Generators" — self-chosen extension (vanilla only
+    // teaches connecting a generator): assemble one from parts.
+    id: 'generator_craft',
+    name: 'Máy phát điện tự chế',
+    timeSec: 30,
+    ingredients: [
+      { id: 'metal_sheet', count: 2, consumed: true },
+      { id: 'car_parts', count: 2, consumed: true },
+      { id: 'wire', count: 2, consumed: true },
+      { id: 'battery', count: 1, consumed: true },
+    ],
+    result: { id: 'generator', count: 1 },
+    skillReq: { skill: 'electrical', level: 2 },
+    magazine: 'electrical',
+  },
+  {
+    // Smithing titles — forged steel knife (vanilla: the smithing
+    // magazines teach forged blades; the weld needs torch + gas).
+    id: 'knife_steel',
+    name: 'Dao thép rèn',
+    timeSec: 12,
+    ingredients: [
+      { id: 'metal_sheet', count: 1, consumed: true },
+      { id: 'gas_canister', count: 1, consumed: true },
+      { id: 'welding_torch', count: 1, consumed: false },
+    ],
+    result: { id: 'knife_steel', count: 1 },
+    metalwork: true,
+    magazine: 'metalworking',
+  },
+  {
+    // Smithing titles — forged steel axe.
+    id: 'axe_steel',
+    name: 'Rìu thép rèn',
+    timeSec: 15,
+    ingredients: [
+      { id: 'metal_sheet', count: 1, consumed: true },
+      { id: 'stick', count: 1, consumed: true },
+      { id: 'gas_canister', count: 1, consumed: true },
+      { id: 'welding_torch', count: 1, consumed: false },
+    ],
+    result: { id: 'axe_steel', count: 1 },
+    metalwork: true,
+    magazine: 'metalworking',
+  },
+  {
+    // Self-chosen (vanilla has no tailoring magazine; magazine armour
+    // needs an armour system this game does not have): a sleeping bag
+    // that makes any spot sleep like a bed.
+    id: 'sleeping_bag',
+    name: 'Túi ngủ',
+    timeSec: 20,
+    ingredients: [
+      { id: 'cloth', count: 4, consumed: true },
+      { id: 'thread', count: 2, consumed: true },
+    ],
+    result: { id: 'sleeping_bag', count: 1 },
+    skillReq: { skill: 'tailoring', level: 2 },
+    magazine: 'tailoring',
+  },
+  {
+    // Self-chosen tailoring recipe: knit a sweater from thread +
+    // cloth (the sweater def already existed as loot).
+    id: 'sweater_knit',
+    name: 'Áo len đan tay',
+    timeSec: 20,
+    ingredients: [
+      { id: 'thread', count: 4, consumed: true },
+      { id: 'cloth', count: 2, consumed: true },
+    ],
+    result: { id: 'sweater', count: 1 },
+    skillReq: { skill: 'tailoring', level: 1 },
+    magazine: 'tailoring',
+  },
 ];
 
 export function recipeById(id: string): Recipe | undefined {
@@ -405,15 +599,26 @@ export function removeDefs(inv: Inventory, defId: string, count: number): void {
   }
 }
 
+/** GĐ71: is this recipe locked behind a magazine? */
+export function isMagazineLocked(recipe: Recipe, read?: MagazinesRead): boolean {
+  if (!recipe.magazine) return false;
+  return !read?.[recipe.magazine];
+}
+
 /**
- * Can this recipe be made right now? `missing` lists what is short, in
+ * GĐ71 — Can this recipe be made right now? `missing` lists what is short, in
  * human-readable form ("Ván gỗ 1/3", "Búa (cần có)"). `skills` is
  * optional — without it a skill-gated recipe reports its requirement
  * as missing (the safe default: the requirement cannot be proven met);
  * when passed, an unmet requirement lists like a missing ingredient.
+ * `magazinesRead` is optional — without it a magazine-taught recipe
+ * reports the magazine as missing (safe default: unread).
  */
-export function canCraft(recipe: Recipe, inv: Inventory, skills?: SkillsState): { ok: boolean; missing: string[] } {
+export function canCraft(recipe: Recipe, inv: Inventory, skills?: SkillsState, magazinesRead?: MagazinesRead): { ok: boolean; missing: string[] } {
   const missing: string[] = [];
+  if (recipe.magazine && !magazinesRead?.[recipe.magazine]) {
+    missing.push(`Đọc ${magazineTitle(recipe.magazine)} trước`);
+  }
   if (recipe.skillReq && !skillReqMet(recipe, skills)) {
     missing.push(
       `${SKILL_NAME[recipe.skillReq.skill]} cấp ${recipe.skillReq.level} (đang cấp ${skills?.[recipe.skillReq.skill]?.level ?? 0})`,

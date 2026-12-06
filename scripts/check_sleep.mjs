@@ -252,10 +252,10 @@ const trySleepIdx = scene.indexOf('private trySleep()');
 check(
   'scene: trySleep classifies the spot (nearBed + hotel) and announces it',
   trySleepIdx >= 0 &&
-    scene.slice(trySleepIdx, trySleepIdx + 2500).includes('classifySleepSpot') &&
-    scene.slice(trySleepIdx, trySleepIdx + 2500).includes('nearBedFurniture') &&
-    scene.slice(trySleepIdx, trySleepIdx + 2500).includes("type === 'hotel'") &&
-    scene.slice(trySleepIdx, trySleepIdx + 2500).includes('Ngủ trên'),
+    scene.slice(trySleepIdx, trySleepIdx + 3200).includes('classifySleepSpot') && // GĐ71: the sleeping-bag lines pushed the announcement past 2500
+    scene.slice(trySleepIdx, trySleepIdx + 3200).includes('nearBedFurniture') &&
+    scene.slice(trySleepIdx, trySleepIdx + 3200).includes("type === 'hotel'") &&
+    scene.slice(trySleepIdx, trySleepIdx + 3200).includes('Ngủ trên'),
   trySleepIdx,
 );
 check(

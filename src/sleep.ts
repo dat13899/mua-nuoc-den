@@ -102,11 +102,15 @@ export interface SleepSpotCtx {
   insideBuilding: boolean;
   /** the bed is in a hotel (raw OSM building tag 'hotel') */
   hotelBed: boolean;
+  /** GĐ71: carrying a sleeping bag (magazine recipe) — the bag is
+   * spread under you, so the spot sleeps like a bed. */
+  hasSleepingBag?: boolean;
 }
 
 /** Pick the sleep spot from the player's position. */
 export function classifySleepSpot(ctx: SleepSpotCtx): SleepSpotKind {
   if (ctx.nearBed) return ctx.hotelBed ? 'goodBed' : 'bed';
+  if (ctx.hasSleepingBag) return 'bed';
   return ctx.insideBuilding ? 'floor' : 'ground';
 }
 

@@ -210,6 +210,35 @@ export const COOK_RECIPES: Recipe[] = [
     ingredients: [{ id: 'rainwater', count: 1, consumed: true }],
     result: { id: 'water', count: 1 },
   },
+  // ── GĐ71: magazine-taught cooking recipes (Tạp chí Nấu ăn ngon). ──
+  // Self-chosen Hanoi dishes (vanilla has no cooking magazine, but
+  // the "magazine teaches a recipe" pattern is vanilla). The
+  // `magazine` field must agree with MAGAZINE_RECIPES (press.ts).
+  {
+    id: 'cook_fish_soup',
+    name: 'Canh cá chua',
+    timeSec: 15,
+    needsStove: true,
+    ingredients: [
+      { id: 'fish_roach', count: 1, consumed: true },
+      { id: 'vegetables', count: 1, consumed: true },
+      { id: 'water', count: 1, consumed: true },
+    ],
+    result: { id: 'fish_soup', count: 1 },
+    magazine: 'cooking',
+  },
+  {
+    id: 'cook_fried_rice',
+    name: 'Cơm rang',
+    timeSec: 12,
+    needsStove: true,
+    ingredients: [
+      { id: 'rice', count: 1, consumed: true },
+      { id: 'vegetables', count: 1, consumed: true },
+    ],
+    result: { id: 'fried_rice', count: 1 },
+    magazine: 'cooking',
+  },
 ];
 
 export function cookRecipeById(id: string): Recipe | undefined {

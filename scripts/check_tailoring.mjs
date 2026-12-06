@@ -512,8 +512,8 @@ check('scene: wearing a garment shows its effective warmth',
 check('scene: inventory labels show torn condition and lining',
   scene.includes('(rách ${') && scene.includes('(Đã lót)'), '');
 check('scene: craft panel + craft start pass skills to canCraft (skill gate)',
-  scene.includes('canCraft(r, this.inventory, this.character.skills)') &&
-  scene.includes('canCraft(sel, this.inventory, this.character.skills)'), '');
+  scene.includes('canCraft(r, this.inventory, this.character.skills, this.magazinesRead)') &&
+  scene.includes('canCraft(sel, this.inventory, this.character.skills, this.magazinesRead)'), '');
 check('check_all wires the tailoring check', checkAll.includes('check_tailoring.mjs'), '');
 
 console.log(`\n${fail === 0 ? 'ALL TAILORING CHECKS PASSED' : `${fail} TAILORING CHECK(S) FAILED`} (${total} asserts)`);

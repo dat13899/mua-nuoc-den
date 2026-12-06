@@ -151,6 +151,36 @@ export function poolContains(pool: FirePool, x: number, y: number): boolean {
   return Math.hypot(pool.x - x, pool.y - y) <= pool.r;
 }
 
+/**
+ * GĐ71 — fire extinguisher (magazine recipe). Uses per canister:
+ * 5, the same "uses" counter the gun cleaning kit uses
+ * (ItemInstance.uses). The extinguisher only puts out molotov fire
+ * pools — campfires and burning corpses are deliberate fires, not
+ * something you spray away.
+ */
+export const EXTINGUISHER_USES = 5;
+/** Reach of the extinguisher: the nearest pool within this many metres. */
+export const EXTINGUISHER_RANGE_M = 3;
+
+/** The nearest fire pool within range of (x, y), or null. */
+export function nearestPoolInRange(pools: FirePool[], x: number, y: number, rangeM: number = EXTINGUISHER_RANGE_M): FirePool | null {
+  let best: FirePool | null = null;
+  let bestD = rangeM;
+  for (const p of pools) {
+    const d = Math.hypot(p.x - x, p.y - y) - p.r;
+    if (d <= bestD) {
+      bestD = d;
+      best = p;
+    }
+  }
+  return best;
+}
+
+/** Put out one pool (returns the pools without it). */
+export function extinguishPool(pools: FirePool[], pool: FirePool): FirePool[] {
+  return pools.filter((p) => p.id !== pool.id);
+}
+
 export interface FireWorld {
   isInsideBuilding(x: number, y: number): boolean;
   isWater(x: number, y: number): boolean;

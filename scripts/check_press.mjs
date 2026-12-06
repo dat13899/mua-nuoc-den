@@ -4,12 +4,17 @@ import { pathToFileURL as __checkFileURL } from 'node:url';
 // GĐ62 press self-check (node, no browser): bundles src/press.ts,
 // src/items.ts, src/skills.ts, src/moodles.ts and src/save.ts with
 // esbuild and asserts the Zomboid press rules — one newspaper read
-// once for boredom relief (no XP), 11 skill magazines read once for
-// flat 25 XP (cap level 3, NO book x3), an alarm clock that wakes you
-// at a picked hour (04:00-10:00, Zomboid 3h/16h sleep bounds, 15m
-// ring noise), loot rarity (shelf / desk / school), and save/load of
-// the read flags + progress + alarm hour — plus the scene wiring
-// (source checks).
+// once for boredom relief (no XP), 11 skill magazines, an alarm clock
+// that wakes you at a picked hour (04:00-10:00, Zomboid 3h/16h sleep
+// bounds, 15m ring noise), loot rarity (shelf / desk / school), and
+// save/load of the read flags + progress + alarm hour — plus the scene
+// wiring (source checks).
+// GĐ71 REWORK — magazines are vanilla RECIPE magazines now: reading
+// one teaches 1-2 new recipes (15 total) and gives NO XP. The flat
+// 25 XP of GĐ62 was the mod convention (W Patrick's Skill Literature),
+// not vanilla — MAGAZINE_XP / MAGAZINE_MAX_LEVEL / magazineXpFor are
+// gone, and this check FAILS on the old code (the recipe table and
+// the magazine field on the new recipes do not exist there).
 // Run: node scripts/check_press.mjs
 import { buildSync } from 'esbuild';
 import { readFileSync } from 'node:fs';
@@ -56,8 +61,11 @@ const {
   ALARM_MIN_SLEEP_MIN,
   ALARM_MAX_SLEEP_MIN,
   ALARM_NOISE_RADIUS,
+  MAGAZINE_RECIPES,
   magazineTitle,
   magazineSkillOf,
+  recipesTaughtBy,
+  magazineForRecipe,
   freshMagazinesRead,
   isMagazineRead,
   markMagazineRead,
@@ -77,7 +85,9 @@ const {
   SCHOOL_LOOT,
   rollLoot,
   makeItem,
+  Inventory,
   // skills.ts
+  SKILL_XP,
   gainXp,
   freshSkills,
   // survival.ts
@@ -89,6 +99,27 @@ const {
   freshMoodState,
   // itemIcons.ts
   itemIconSpec,
+  // crafting.ts
+  RECIPES,
+  recipeById,
+  canCraft,
+  isMagazineLocked,
+  // food.ts
+  COOK_RECIPES,
+  cookRecipeById,
+  // medical.ts
+  freshMedical,
+  addWound,
+  applyPoultice,
+  applyBandage,
+  // sleep.ts
+  classifySleepSpot,
+  SLEEP_SPOTS,
+  // fire.ts
+  nearestPoolInRange,
+  extinguishPool,
+  EXTINGUISHER_USES,
+  EXTINGUISHER_RANGE_M,
   // save.ts
   SAVE_VERSION,
   validateSave,
@@ -101,20 +132,21 @@ const saveSrc = readFileSync('src/save.ts', 'utf8');
 
 // --- the model: constants -----------------------------------------------
 // Newspaper: a short 10-minute read (self-chosen — a newspaper is
-// quicker than a 20-40 minute book volume). Magazine: 25 XP = 1/4 of
-// a VHS tape's 100 (brief), 20 minutes (between a newspaper and a
-// book volume). Alarm clock: Zomboid B42 — settable alarm, "The alarm
-// also wakes you"; 15-tile ring; sleep never < 3h, never > 16h.
+// quicker than a 20-40 minute book volume). Magazine: 20 minutes
+// (between a newspaper and a book volume). Alarm clock: Zomboid B42 —
+// settable alarm, "The alarm also wakes you"; 15-tile ring; sleep
+// never < 3h, never > 16h.
 check('NEWSPAPER_READ_MIN is 10 game-minutes (short read, less than a 20-40 min book volume)', NEWSPAPER_READ_MIN === 10, NEWSPAPER_READ_MIN);
-check('MAGAZINE_XP is 25 (1/4 of a VHS tape = 100)', MAGAZINE_XP === 25, MAGAZINE_XP);
 check('MAGAZINE_READ_MIN is 20 game-minutes (between a newspaper and a book volume)', MAGAZINE_READ_MIN === 20, MAGAZINE_READ_MIN);
-check('MAGAZINE_MAX_LEVEL is 3 (B42 Maximum Media XP Level, same as VHS)', MAGAZINE_MAX_LEVEL === 3, MAGAZINE_MAX_LEVEL);
 check('alarm hour range is 04:00-10:00, default 07:00 (the game wake hour)', ALARM_HOUR_MIN === 4 && ALARM_HOUR_MAX === 10 && ALARM_DEFAULT_HOUR === 7, `${ALARM_HOUR_MIN}-${ALARM_HOUR_MAX} def ${ALARM_DEFAULT_HOUR}`);
 check('Zomboid sleep bounds: never < 3h, never > 16h asleep', ALARM_MIN_SLEEP_MIN === 180 && ALARM_MAX_SLEEP_MIN === 960, `${ALARM_MIN_SLEEP_MIN}/${ALARM_MAX_SLEEP_MIN}`);
 check('ALARM_NOISE_RADIUS is 15m (Zomboid: alarm clock sound radius 15 tiles)', ALARM_NOISE_RADIUS === 15, ALARM_NOISE_RADIUS);
 check('read times convert to real seconds via minPerRealSec (10 min = 25s, 20 min = 50s)', (() => {
   return SURVIVAL.minPerRealSec === 0.4 && NEWSPAPER_READ_MIN / SURVIVAL.minPerRealSec === 25 && MAGAZINE_READ_MIN / SURVIVAL.minPerRealSec === 50;
 })(), '');
+// GĐ71: the flat-XP exports are GONE — a magazine gives no XP at all
+// (vanilla recipe magazines). This assert fails on the GĐ62 code.
+check('GĐ71: no flat magazine XP — MAGAZINE_XP / MAGAZINE_MAX_LEVEL / magazineXpFor no longer exist', MAGAZINE_XP === undefined && MAGAZINE_MAX_LEVEL === undefined && magazineXpFor === undefined, `${MAGAZINE_XP}/${MAGAZINE_MAX_LEVEL}/${typeof magazineXpFor}`);
 
 // --- the 11 magazine items ------------------------------------------------
 check('MAGAZINE_SKILLS is exactly the 11 learnable skills (same list as books/VHS)', JSON.stringify(MAGAZINE_SKILLS) === JSON.stringify(BOOK_SKILLS), MAGAZINE_SKILLS.join(','));
@@ -193,35 +225,279 @@ check('item icons exist for the new kinds + the clock (GĐ45 lesson: Record<Item
   );
 })(), '');
 
-// --- XP rules: flat once, capped at level 3, no book x3 --------------------
-check('magazineXpFor is 25 at levels 0-2 unread', (() => {
-  const r = freshMagazinesRead();
-  return [0, 1, 2].every((lv) => magazineXpFor('carpentry', lv, r) === 25);
+// --- GĐ71: the magazine -> recipe table ------------------------------------
+// 11 magazines teach 15 new recipes (13 craft + 2 cook). Every recipe
+// id must exist, carry the matching `magazine` field, and be NEW —
+// none of the 24 pre-GĐ71 recipes may be magazine-locked.
+const MAGAZINE_RECIPE_IDS = Object.values(MAGAZINE_RECIPES).flat();
+check('MAGAZINE_RECIPES covers all 11 magazine skills', MAGAZINE_SKILLS.every((s) => Array.isArray(MAGAZINE_RECIPES[s]) && MAGAZINE_RECIPES[s].length >= 1), '');
+check('MAGAZINE_RECIPES teaches 15 recipes in total (11 magazines -> 1-2 each)', MAGAZINE_RECIPE_IDS.length === 15, MAGAZINE_RECIPE_IDS.length);
+check('every magazine teaches 1-2 recipes (no empty, no 3+)', MAGAZINE_SKILLS.every((s) => MAGAZINE_RECIPES[s].length >= 1 && MAGAZINE_RECIPES[s].length <= 2), '');
+check('no recipe is taught by two magazines', new Set(MAGAZINE_RECIPE_IDS).size === MAGAZINE_RECIPE_IDS.length, '');
+check('every taught recipe exists in RECIPES or COOK_RECIPES', MAGAZINE_RECIPE_IDS.every((id) => recipeById(id) || cookRecipeById(id)), '');
+check('every taught recipe carries the matching magazine field (both directions)', (() => {
+  for (const skill of MAGAZINE_SKILLS) {
+    for (const id of MAGAZINE_RECIPES[skill]) {
+      const r = recipeById(id) || cookRecipeById(id);
+      if (!r || r.magazine !== skill) return false;
+    }
+  }
+  // and no other recipe claims a magazine field
+  const all = [...RECIPES, ...COOK_RECIPES];
+  return all.filter((r) => r.magazine).every((r) => MAGAZINE_RECIPE_IDS.includes(r.id));
 })(), '');
-check('magazineXpFor is 0 at level 3+ (B42 media cap)', (() => {
-  const r = freshMagazinesRead();
-  return [3, 4, 10].every((lv) => magazineXpFor('carpentry', lv, r) === 0);
+check('exactly 15 recipes are magazine-locked (13 craft + 2 cook) — the 24 pre-GĐ71 recipes and the 9 pre-GĐ71 cook recipes are all open', (() => {
+  const locked = [...RECIPES, ...COOK_RECIPES].filter((r) => r.magazine);
+  return locked.length === 15 && locked.every((r) => MAGAZINE_RECIPE_IDS.includes(r.id));
 })(), '');
-check('magazineXpFor is 0 when already read (re-reads give nothing)', (() => {
-  const r = freshMagazinesRead();
-  markMagazineRead(r, 'cooking');
-  return [0, 1, 2].every((lv) => magazineXpFor('cooking', lv, r) === 0);
+check('recipesTaughtBy returns a copy per skill (mutating it does not corrupt the table)', (() => {
+  const a = recipesTaughtBy('cooking');
+  if (a.length !== 2 || !a.includes('cook_fish_soup') || !a.includes('cook_fried_rice')) return false;
+  a.push('bogus');
+  return recipesTaughtBy('cooking').length === 2;
 })(), '');
-check('a magazine for one skill does not pay another skill', (() => {
-  const r = freshMagazinesRead();
-  markMagazineRead(r, 'cooking');
-  return magazineXpFor('carpentry', 0, r) === 25 && magazineXpFor('cooking', 0, r) === 0;
-})(), '');
+check('magazineForRecipe round-trips: recipe -> skill -> table', MAGAZINE_RECIPE_IDS.every((id) => {
+  const skill = magazineForRecipe(id);
+  return skill !== null && MAGAZINE_RECIPES[skill].includes(id);
+}) && magazineForRecipe('bandage') === null && magazineForRecipe('cook_rice') === null && magazineForRecipe('bogus') === null, '');
 check('fresh run has read no magazines; mark/is are per-skill flags', (() => {
   const r = freshMagazinesRead();
   if (MAGAZINE_SKILLS.some((s) => isMagazineRead(r, s))) return false;
   markMagazineRead(r, 'fishing');
   return isMagazineRead(r, 'fishing') && !isMagazineRead(r, 'farming') && !isMagazineRead(r, 'cooking');
 })(), '');
-check('25 XP at level 0 is a quarter of a level (gainXp: 25 of xpForNext(0) = 100)', (() => {
+
+// --- GĐ71: each new recipe — ingredients, skill, time ----------------------
+// [id, skill, timeSec, skillReq level or null, needsStove, ingredients:
+//  [defId, count, consumed]]
+const RECIPE_SPECS = [
+  ['spear_fire', 'carpentry', 8, null, false, [['spear', 1, true], ['lighter', 1, false]]],
+  ['poultice_herb', 'firstAid', 6, null, false, [['herbs', 1, true], ['cloth', 1, true]]],
+  ['compost_quick', 'farming', 10, null, false, [['dry_leaves', 5, true]]],
+  ['rod_craft', 'fishing', 10, null, false, [['stick', 1, true], ['wire', 1, true], ['thread', 1, true]]],
+  ['rod_repair', 'fishing', 8, null, false, [['fishing_rod', 1, true], ['wire', 1, true]]],
+  ['fire_extinguisher', 'mechanics', 8, null, false, [['metal_sheet', 1, true], ['gas_canister', 1, true]]],
+  ['zip_gun', 'aiming', 15, 1, false, [['pipe', 1, true], ['nails', 2, true]]],
+  ['shotgun_sawed', 'reloading', 10, null, false, [['shotgun_12g', 1, true], ['saw', 1, false]]],
+  ['generator_craft', 'electrical', 30, 2, false, [['metal_sheet', 2, true], ['car_parts', 2, true], ['wire', 2, true], ['battery', 1, true]]],
+  ['knife_steel', 'metalworking', 12, null, false, [['metal_sheet', 1, true], ['gas_canister', 1, true], ['welding_torch', 1, false]]],
+  ['axe_steel', 'metalworking', 15, null, false, [['metal_sheet', 1, true], ['stick', 1, true], ['gas_canister', 1, true], ['welding_torch', 1, false]]],
+  ['sleeping_bag', 'tailoring', 20, 2, false, [['cloth', 4, true], ['thread', 2, true]]],
+  ['sweater_knit', 'tailoring', 20, 1, false, [['thread', 4, true], ['cloth', 2, true]]],
+  ['cook_fish_soup', 'cooking', 15, null, true, [['fish_roach', 1, true], ['vegetables', 1, true], ['water', 1, true]]],
+  ['cook_fried_rice', 'cooking', 12, null, true, [['rice', 1, true], ['vegetables', 1, true]]],
+];
+for (const [id, skill, timeSec, reqLv, needsStove, ings] of RECIPE_SPECS) {
+  check(`GĐ71 recipe ${id}: ${skill}, ${timeSec}s, correct ingredients/tools/skillReq/stove`, (() => {
+    const r = recipeById(id) || cookRecipeById(id);
+    if (!r) return false;
+    if (r.magazine !== skill) return false;
+    if (r.timeSec !== timeSec) return false;
+    if (Boolean(r.needsStove) !== needsStove) return false;
+    if (reqLv === null) {
+      if (r.skillReq) return false;
+    } else if (!r.skillReq || r.skillReq.skill !== skill || r.skillReq.level !== reqLv) return false;
+    if (r.ingredients.length !== ings.length) return false;
+    return ings.every(([iid, count, consumed]) =>
+      r.ingredients.some((i) => i.id === iid && i.count === count && i.consumed === consumed));
+  })(), '');
+}
+check('the two forged blades are metalwork recipes (torch + gas, Metalworking XP)', (() => {
+  const k = recipeById('knife_steel');
+  const a = recipeById('axe_steel');
+  return k?.metalwork === true && a?.metalwork === true;
+})(), '');
+check('rod_repair consumes the old rod and returns a fresh one (same def, 100% condition via makeItem)', (() => {
+  const r = recipeById('rod_repair');
+  return r?.result?.id === 'fishing_rod' && r?.result?.count === 1 && makeItem('fishing_rod').condition === 100;
+})(), '');
+
+// --- GĐ71: gating — unread = locked, read = craftable ----------------------
+function invWith(...ids) {
+  const inv = new Inventory();
+  for (const id of ids) inv.add(makeItem(id));
+  return inv;
+}
+function skillsAt(levels) {
   const s = freshSkills();
-  const gained = gainXp(s, 'carpentry', 25);
-  return gained === 0 && s.carpentry.level === 0 && s.carpentry.xp === 25;
+  for (const [skill, lv] of Object.entries(levels)) s[skill].level = lv;
+  return s;
+}
+check('isMagazineLocked: magazine recipes locked unread, open after reading; old recipes never locked', (() => {
+  const unread = freshMagazinesRead();
+  const read = freshMagazinesRead();
+  markMagazineRead(read, 'carpentry');
+  return (
+    isMagazineLocked(recipeById('spear_fire'), unread) === true &&
+    isMagazineLocked(recipeById('spear_fire'), read) === false &&
+    isMagazineLocked(recipeById('spear_fire'), undefined) === true &&
+    isMagazineLocked(recipeById('bandage'), unread) === false &&
+    isMagazineLocked(cookRecipeById('cook_fish_soup'), unread) === true &&
+    isMagazineLocked(cookRecipeById('cook_rice'), unread) === false
+  );
+})(), '');
+check('canCraft refuses an unread magazine recipe and names the magazine', (() => {
+  const inv = invWith('spear', 'lighter');
+  const chk = canCraft(recipeById('spear_fire'), inv, skillsAt({}), freshMagazinesRead());
+  return chk.ok === false && chk.missing.some((m) => m.includes('Tạp chí Nghề mộc'));
+})(), '');
+check('canCraft allows the same recipe once the magazine is read (ingredients present)', (() => {
+  const inv = invWith('spear', 'lighter');
+  const read = freshMagazinesRead();
+  markMagazineRead(read, 'carpentry');
+  return canCraft(recipeById('spear_fire'), inv, skillsAt({}), read).ok === true;
+})(), '');
+check('canCraft still refuses when ingredients are missing even after reading', (() => {
+  const read = freshMagazinesRead();
+  markMagazineRead(read, 'carpentry');
+  const chk = canCraft(recipeById('spear_fire'), new Inventory(), skillsAt({}), read);
+  return chk.ok === false && chk.missing.some((m) => m.includes('Giáo gỗ'));
+})(), '');
+check('canCraft enforces the skill requirement on magazine recipes too (zip gun needs Aiming 1, generator Electrical 2)', (() => {
+  const read = freshMagazinesRead();
+  markMagazineRead(read, 'aiming');
+  markMagazineRead(read, 'electrical');
+  const zipNoSkill = canCraft(recipeById('zip_gun'), invWith('pipe', 'nails', 'nails'), skillsAt({ aiming: 0 }), read);
+  const zipOk = canCraft(recipeById('zip_gun'), invWith('pipe', 'nails', 'nails'), skillsAt({ aiming: 1 }), read);
+  const genNoSkill = canCraft(recipeById('generator_craft'), invWith('metal_sheet', 'metal_sheet', 'car_parts', 'car_parts', 'wire', 'wire', 'battery'), skillsAt({ electrical: 1 }), read);
+  const genOk = canCraft(recipeById('generator_craft'), invWith('metal_sheet', 'metal_sheet', 'car_parts', 'car_parts', 'wire', 'wire', 'battery'), skillsAt({ electrical: 2 }), read);
+  return zipNoSkill.ok === false && zipOk.ok === true && genNoSkill.ok === false && genOk.ok === true;
+})(), '');
+check('canCraft allows the cook recipes once the cooking magazine is read (stove is a scene check, not a canCraft check)', (() => {
+  const read = freshMagazinesRead();
+  markMagazineRead(read, 'cooking');
+  const soup = canCraft(cookRecipeById('cook_fish_soup'), invWith('fish_roach', 'vegetables', 'water'), skillsAt({}), read);
+  const rice = canCraft(cookRecipeById('cook_fried_rice'), invWith('rice', 'vegetables'), skillsAt({}), read);
+  return soup.ok === true && rice.ok === true;
+})(), '');
+
+// --- GĐ71: the new item defs ------------------------------------------------
+check('new weapon defs: spear_fire / zip_gun / shotgun_sawed / knife_steel / axe_steel', (() => {
+  const sf = ITEM_DEFS.spear_fire;
+  const zg = ITEM_DEFS.zip_gun;
+  const ss = ITEM_DEFS.shotgun_sawed;
+  const ks = ITEM_DEFS.knife_steel;
+  const as = ITEM_DEFS.axe_steel;
+  return (
+    sf?.kind === 'weapon' && sf.damage === 22 && sf.range === 2.3 && sf.durability === 30 && sf.weight === 1.0 &&
+    zg?.kind === 'weapon' && zg.isGun === true && zg.ammoId === 'ammo_9mm' && zg.magSize === 1 && zg.damage === 20 && zg.range === 10 && zg.wearPerShot === 2.0 &&
+    ss?.kind === 'weapon' && ss.isGun === true && ss.ammoId === 'ammo_shell' && ss.magSize === 2 && ss.damage === 12 && ss.pellets === 8 && ss.spreadDeg === 20 && ss.range === 10 &&
+    ks?.kind === 'weapon' && ks.damage === 18 && ks.durability === 60 && ks.weight === 0.5 &&
+    as?.kind === 'weapon' && as.damage === 34 && as.durability === 120 && as.weight === 1.8
+  );
+})(), '');
+check('new misc/medical defs: poultice (medical 0.1), fire_extinguisher (misc 2.0), sleeping_bag (misc 1.5)', (() => {
+  return (
+    ITEM_DEFS.poultice?.kind === 'medical' && ITEM_DEFS.poultice?.weight === 0.1 &&
+    ITEM_DEFS.fire_extinguisher?.kind === 'misc' && ITEM_DEFS.fire_extinguisher?.weight === 2.0 &&
+    ITEM_DEFS.sleeping_bag?.kind === 'misc' && ITEM_DEFS.sleeping_bag?.weight === 1.5
+  );
+})(), '');
+check('new food defs: fish_soup (hunger 40, thirst 10, 2-day shelf), fried_rice (hunger 45, 2-day shelf)', (() => {
+  const fs = ITEM_DEFS.fish_soup;
+  const fr = ITEM_DEFS.fried_rice;
+  return (
+    fs?.kind === 'food' && fs.hunger === 40 && fs.thirst === 10 && fs.shelfLifeMin === 2 * 1440 &&
+    fr?.kind === 'food' && fr.hunger === 45 && fr.shelfLifeMin === 2 * 1440
+  );
+})(), '');
+check('the new craft results are NEVER looted (no loot table / school entry mentions them)', (() => {
+  const ids = ['spear_fire', 'poultice', 'fire_extinguisher', 'zip_gun', 'shotgun_sawed', 'knife_steel', 'axe_steel', 'sleeping_bag', 'fish_soup', 'fried_rice'];
+  const allEntries = [...Object.values(LOOT_TABLES).flatMap((t) => t.entries), ...SCHOOL_LOOT.entries];
+  return ids.every((id) => !allEntries.some((e) => e.id === id));
+})(), '');
+check('crafting the new recipes trains the right skill (SKILL_XP constants exist)', (() => {
+  return (
+    SKILL_XP.farmingCompost === 6 &&
+    SKILL_XP.fishingCraft === 5 &&
+    SKILL_XP.mechanicsCraft === 5 &&
+    SKILL_XP.aimingCraft === 5 &&
+    SKILL_XP.reloadingCraft === 5
+  );
+})(), '');
+
+// --- GĐ71: the poultice — bandage + disinfect in one step -------------------
+check('applyPoultice bandages AND disinfects a laceration in one step (infection cleared)', (() => {
+  const m = freshMedical();
+  const w = addWound(m, 'laceration', 'torso', 0, () => 0.99); // rng 0.99: no Knox roll
+  w.infection = 40;
+  if (applyPoultice(m, w.id) !== true) return false;
+  return w.bandaged === true && w.disinfected === true && w.infection === 0 && w.dirt === 0;
+})(), '');
+check('applyPoultice works on a burn (bandageable like any burn) but NOT on a fracture or an already-bandaged / stitched wound', (() => {
+  const m = freshMedical();
+  const burn = addWound(m, 'burn', 'armL', 0, () => 0.99);
+  const frac = addWound(m, 'fracture', 'legL', 0, () => 0.99);
+  const cut = addWound(m, 'laceration', 'armR', 0, () => 0.99);
+  applyBandage(m, cut.id);
+  const stitched = addWound(m, 'bite', 'legR', 0, () => 0.99);
+  // stitch it first via the medical module's own stitch? stitch lives in medical.ts — use the wound flags directly:
+  stitched.stitched = true;
+  return (
+    applyPoultice(m, burn.id) === true &&
+    applyPoultice(m, frac.id) === false &&
+    applyPoultice(m, cut.id) === false &&
+    applyPoultice(m, stitched.id) === false &&
+    applyPoultice(m, 9999) === false
+  );
+})(), '');
+check('a plain bandage does NOT disinfect (the poultice is the only one-step bandage+disinfect)', (() => {
+  const m = freshMedical();
+  const w = addWound(m, 'laceration', 'torso', 0, () => 0.99);
+  w.infection = 30;
+  applyBandage(m, w.id);
+  return w.bandaged === true && w.disinfected === false && w.infection === 30;
+})(), '');
+
+// --- GĐ71: the sleeping bag — any spot sleeps like a bed --------------------
+check('classifySleepSpot: outdoors + sleeping bag = bed (no sore neck, full restore)', (() => {
+  const spot = classifySleepSpot({ nearBed: false, insideBuilding: false, hotelBed: false, hasSleepingBag: true });
+  return spot === 'bed' && SLEEP_SPOTS[spot].soreChance === 0 && SLEEP_SPOTS[spot].restoreMult === 1;
+})(), '');
+check('classifySleepSpot: indoors floor + sleeping bag = bed; without the bag it stays floor', (() => {
+  const withBag = classifySleepSpot({ nearBed: false, insideBuilding: true, hotelBed: false, hasSleepingBag: true });
+  const noBag = classifySleepSpot({ nearBed: false, insideBuilding: true, hotelBed: false });
+  return withBag === 'bed' && noBag === 'floor';
+})(), '');
+check('classifySleepSpot: a real bed still wins over the bag (hotel bed = goodBed)', (() => {
+  const hotel = classifySleepSpot({ nearBed: true, insideBuilding: true, hotelBed: true, hasSleepingBag: true });
+  const plain = classifySleepSpot({ nearBed: true, insideBuilding: true, hotelBed: false, hasSleepingBag: true });
+  return hotel === 'goodBed' && plain === 'bed';
+})(), '');
+check('classifySleepSpot: no bag, no bed = floor indoors / ground outdoors (unchanged)', (() => {
+  return (
+    classifySleepSpot({ nearBed: false, insideBuilding: true, hotelBed: false }) === 'floor' &&
+    classifySleepSpot({ nearBed: false, insideBuilding: false, hotelBed: false }) === 'ground'
+  );
+})(), '');
+
+// --- GĐ71: the fire extinguisher — 5 uses, 3m, molotov pools only ----------
+check('EXTINGUISHER_USES is 5 and EXTINGUISHER_RANGE_M is 3', EXTINGUISHER_USES === 5 && EXTINGUISHER_RANGE_M === 3, `${EXTINGUISHER_USES}/${EXTINGUISHER_RANGE_M}`);
+check('nearestPoolInRange finds the nearest pool whose edge is within 3m (inside a pool counts)', (() => {
+  const pools = [
+    { id: 1, x: 10, y: 0, r: 3, leftSec: 10 },
+    { id: 2, x: 100, y: 0, r: 3, leftSec: 10 },
+  ];
+  // player at (0,0): pool 1 edge is 7m away — out of range
+  if (nearestPoolInRange(pools, 0, 0) !== null) return false;
+  // player at (5,0): pool 1 edge is 2m away — in range
+  if (nearestPoolInRange(pools, 5, 0)?.id !== 1) return false;
+  // player inside pool 2: edge distance is negative — in range
+  if (nearestPoolInRange(pools, 100, 0)?.id !== 2) return false;
+  // nearest wins when two pools are in range
+  const two = [
+    { id: 1, x: 4, y: 0, r: 1, leftSec: 10 },
+    { id: 2, x: 2, y: 0, r: 1, leftSec: 10 },
+  ];
+  return nearestPoolInRange(two, 0, 0)?.id === 2;
+})(), '');
+check('extinguishPool removes only that pool (the rest keep burning)', (() => {
+  const pools = [
+    { id: 1, x: 10, y: 0, r: 3, leftSec: 10 },
+    { id: 2, x: 20, y: 0, r: 3, leftSec: 10 },
+  ];
+  const out = extinguishPool(pools, pools[0]);
+  return out.length === 1 && out[0].id === 2 && pools.length === 2;
 })(), '');
 
 // --- newspaper relief: boredom first, never XP -----------------------------
@@ -455,6 +731,21 @@ check('pressFromSave sanitizes: bad flags dropped, progress clamped, out-of-rang
     p.alarmHour === null
   );
 })(), '');
+// GĐ71: an old save that read a magazine under GĐ62's flat-XP rules
+// loads with the read flag intact — so the recipes it teaches are
+// unlocked at once, with no re-read needed (the scene gates on the
+// same flag, not on XP earned).
+check('GĐ71: an old save with a magazine already read unlocks its recipes on load (flag -> recipes, no re-read)', (() => {
+  const old = sampleSave(); // magazinesRead.carpentry === true, read under GĐ62
+  const back = validateSave(old);
+  if (back === null) return false;
+  const p = pressFromSave(back.run.press);
+  return (
+    isMagazineRead(p.magazinesRead, 'carpentry') === true &&
+    isMagazineLocked(recipeById('spear_fire'), p.magazinesRead) === false &&
+    canCraft(recipeById('spear_fire'), invWith('spear', 'lighter'), skillsAt({}), p.magazinesRead).ok === true
+  );
+})(), '');
 
 // --- scene wiring (source checks) -------------------------------------------
 check('scene: TimedAction has readPress/readMagazine kinds with a press reference', /kind: .*'readPress'.*'readMagazine'/.test(scene) && /press\?: ItemInstance; \/\/ GĐ62/.test(scene), '');
@@ -468,14 +759,14 @@ check('scene: a newspaper already read is refused', (() => {
   const body = scene.slice(i, i + 600);
   return body.includes('if (this.newspaperRead)') && body.includes('Đã đọc tờ báo này rồi');
 })(), '');
-check('scene: using a magazine starts a readMagazine timed action (20 min, capped at level 3)', (() => {
+check('scene: using a magazine starts a readMagazine timed action (20 min, NO level cap — any level can learn the recipes)', (() => {
   const i = scene.indexOf("def.kind === 'magazine'");
   const body = scene.slice(i, i + 1600);
   return (
     body.includes("kind: 'readMagazine'") &&
     body.includes('MAGAZINE_READ_MIN / SURVIVAL.minPerRealSec') &&
-    body.includes('lv >= MAGAZINE_MAX_LEVEL') &&
-    body.includes('isMagazineRead(this.magazinesRead, skill)')
+    body.includes('isMagazineRead(this.magazinesRead, skill)') &&
+    !body.includes('MAGAZINE_MAX_LEVEL')
   );
 })(), '');
 check('scene: using an alarm clock from the inventory explains the alarm is set at bedtime', scene.includes('Đồng hồ báo thức — đặt giờ dậy lúc đi ngủ'), '');
@@ -493,20 +784,92 @@ check('scene: completing a newspaper read marks it read and clears progress (no 
     body.includes('!this.inventory.items.includes(paper)')
   );
 })(), '');
-check('scene: completing a magazine read marks it read and grants flat XP through gainSkillXp with skipBook (NO book x3)', (() => {
+check('scene: completing a magazine read marks it read, lists the recipes learned, and gives NO XP (no gainSkillXp in that branch)', (() => {
   const i = scene.indexOf("a.kind === 'readMagazine'");
-  const body = scene.slice(i, i + 1800);
+  // the block ends at the next timed-action branch — slice exactly to
+  // it, so the exercise branch below (which DOES grant XP) cannot
+  // leak into this check.
+  const end = scene.indexOf('// GĐ47: finishing one exercise set', i);
+  const body = scene.slice(i, end);
   return (
     body.includes('markMagazineRead(this.magazinesRead, skill)') &&
-    body.includes('magazineXpFor(skill, lv, this.magazinesRead)') &&
-    body.includes('this.gainSkillXp(skill, xp, true)') &&
-    body.includes('delete this.pressProgress[mag.defId]')
+    body.includes('recipesTaughtBy(skill)') &&
+    body.includes('học được công thức') &&
+    body.includes('delete this.pressProgress[mag.defId]') &&
+    !body.includes('gainSkillXp')
   );
 })(), '');
-check('scene: gainSkillXp has a skipBook flag that drops the book multiplier to 1', (() => {
+check('scene: after a magazine read the craft AND cook panels rebuild so the new recipes show up', (() => {
+  const i = scene.indexOf("a.kind === 'readMagazine'");
+  const body = scene.slice(i, i + 1800);
+  return body.includes('if (this.craftOpen) this.buildCraftPanel();') && body.includes('if (this.cookOpen) this.buildCookPanel();');
+})(), '');
+check('scene: gainSkillXp still has a skipBook flag (VHS uses it — the book multiplier drops to 1)', (() => {
   const i = scene.indexOf('private gainSkillXp');
   const body = scene.slice(i, i + 600);
   return body.includes('skipBook = false') && body.includes('skipBook ? 1 : bookXpMultiplier');
+})(), '');
+check('scene: the craft panel hides magazine-locked recipes (isMagazineLocked filter)', (() => {
+  const i = scene.indexOf('private buildCraftPanel');
+  const body = scene.slice(i, i + 1400);
+  return body.includes('isMagazineLocked(r, this.magazinesRead)');
+})(), '');
+check('scene: the cook panel hides magazine-locked recipes (isMagazineLocked filter)', (() => {
+  const i = scene.indexOf('private buildCookPanel');
+  const body = scene.slice(i, i + 1400);
+  return body.includes('isMagazineLocked(r, this.magazinesRead)');
+})(), '');
+check('scene: craft/cook selection passes the read magazines into canCraft (the missing list names the magazine)', (() => {
+  return (
+    scene.includes('canCraft(r, this.inventory, this.character.skills, this.magazinesRead)') &&
+    scene.includes('canCraft(sel, this.inventory, this.character.skills, this.magazinesRead)')
+  );
+})(), '');
+check('scene: crafting a magazine recipe trains its skill (XP chain covers the 13 craft recipes)', (() => {
+  const i = scene.indexOf("a.recipeId === 'spear'");
+  const body = scene.slice(i, i + 3200);
+  return (
+    body.includes("a.recipeId === 'spear_fire'") &&
+    body.includes("a.recipeId === 'poultice_herb'") &&
+    body.includes("a.recipeId === 'compost_quick'") &&
+    body.includes("a.recipeId === 'rod_craft'") &&
+    body.includes("a.recipeId === 'fire_extinguisher'") &&
+    body.includes("a.recipeId === 'zip_gun'") &&
+    body.includes("a.recipeId === 'shotgun_sawed'") &&
+    body.includes("a.recipeId === 'generator_craft'") &&
+    body.includes("a.recipeId === 'sleeping_bag'") &&
+    body.includes("a.recipeId === 'sweater_knit'")
+  );
+})(), '');
+check('scene: the health panel offers Đắp thuốc when a poultice is carried (button next to Băng)', (() => {
+  const i = scene.indexOf('private buildHealthPanel');
+  const body = scene.slice(i, i + 9000);
+  return body.includes("`Đắp thuốc (${countOfDef(this.inventory, 'poultice')})`") && body.includes("this.treatSelected('poultice')");
+})(), '');
+check("scene: treatSelected handles 'poultice' via applyPoultice (bandage + disinfect in one step)", (() => {
+  const i = scene.indexOf('private treatSelected');
+  const body = scene.slice(i, i + 4200);
+  return body.includes("'poultice'") && body.includes('applyPoultice(m, w.id)') && body.includes("action === 'poultice' ? 'poultice'");
+})(), '');
+check('scene: using a fire extinguisher sprays the nearest pool within 3m and spends one use (5 per canister)', (() => {
+  const i = scene.indexOf("inst.defId === 'fire_extinguisher'");
+  const body = scene.slice(i, i + 1600);
+  return (
+    body.includes('nearestPoolInRange(this.firePools, this.player.x, this.player.y)') &&
+    body.includes('extinguishPool(this.firePools, pool)') &&
+    body.includes('inst.uses = usesLeft - 1') &&
+    body.includes('EXTINGUISHER_USES')
+  );
+})(), '');
+check('scene: startSleep counts a carried sleeping bag when classifying the spot', (() => {
+  const i = scene.indexOf('private startSleep');
+  const body = scene.slice(i, i + 1600);
+  return body.includes("hasSleepingBag: countOfDef(this.inventory, 'sleeping_bag') > 0");
+})(), '');
+check('scene: the inventory label shows the extinguisher uses left (like the gun cleaning kit)', (() => {
+  const i = scene.indexOf('private itemLabel');
+  const body = scene.slice(i, i + 5600); // GĐ71: the extinguisher label sits after the cleaning-kit label
+  return body.includes("inst.defId === 'fire_extinguisher'") && body.includes('(còn ${left} lần)');
 })(), '');
 check('scene: inventory panel offers Đọc [U] for newspapers and magazines', (() => {
   const i = scene.indexOf("def.kind === 'newspaper' || def.kind === 'magazine'");
@@ -514,7 +877,7 @@ check('scene: inventory panel offers Đọc [U] for newspapers and magazines', (
 })(), '');
 check('scene: item labels show read status for newspapers and magazines', (() => {
   const i = scene.indexOf('private itemLabel');
-  const body = scene.slice(i, i + 5000); // GĐ62: the newspaper/magazine labels sit after the VHS block; GĐ70: rod-condition label widened itemLabel
+  const body = scene.slice(i, i + 5600); // GĐ62: the newspaper/magazine labels sit after the VHS block; GĐ70: rod-condition label widened itemLabel; GĐ71: extinguisher label widened it again
   return body.includes("def.kind === 'newspaper'") && body.includes("def.kind === 'magazine'") && body.includes('this.pressProgress[inst.defId]');
 })(), '');
 check('scene: trySleep opens the alarm picker at night when the player carries a clock', (() => {

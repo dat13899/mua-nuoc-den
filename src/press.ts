@@ -1,8 +1,8 @@
 // GĐ62 — Newspapers, skill magazines & alarm clocks (Project Zomboid).
+// GĐ71 — Magazines reworked to vanilla recipe magazines (see below).
 // Pure TypeScript (no Phaser) so it can be unit-checked from node.
 //
-// Zomboid grounding — read the notes, because one of the three items
-// below is NOT vanilla:
+// Zomboid grounding:
 // - NEWSPAPER: vanilla B41/B42 literature. Magazines and newspapers
 //   "are only good for reducing your boredom, not your depression"
 //   (Steam community guide), and the PZWiki magazine pages say
@@ -11,19 +11,28 @@
 //   −10 boredom / −5 unhappiness / −5 stress — a short 10-minute
 //   read, less than this game's book / TV / VHS entertainment relief
 //   (−25/−15/−10 in moodles.ts). Read once; re-reads do nothing.
-// - MAGAZINE: HONEST NOTE — vanilla B42 magazines are RECIPE
-//   magazines (Magazine: Herbalist / The Farmers Guide / The Hunter
-//   ...) that teach recipes and ease boredom/stress; there is NO
-//   vanilla magazine that grants flat skill XP. Flat-XP "skill
-//   literature" is the popular mod convention (W Patrick's Skill
-//   Literature). This phase implements the briefed design anyway —
-//   one magazine per learnable skill, read once for a small flat XP
-//   (25 = 1/4 of a VHS tape's 100), capped at level 3 (the same B42
-//   Maximum Media XP Level as VHS), and NOT multiplied by the book
-//   ×3 (a deliberate choice: unlike VHS, where B42 multiplies media
-//   XP by the book multiplier, a magazine stays the small flat
-//   reward). The vanilla distinction is recorded here so a later
-//   phase can rework magazines into recipe magazines if wanted.
+// - MAGAZINE (GĐ71, vanilla rework): vanilla B42 magazines are
+//   RECIPE magazines — reading one teaches recipes that skill levels
+//   alone do not give you (projectzom.com/magazines.html, B42.22;
+//   wiki.eso-ui.com magazine pages). The vanilla titles behind this
+//   game's 11 skill magazines: Wilderness Survival (Herbalist +
+//   poultices, stone blade, fire-hardened spear), The Farmers Guide
+//   (scarecrow, barbed wire), Angler USA (fishing rod, rod repair,
+//   chum, fishing net), The Hunter / Small Game Hunting (snare, cage
+//   and box traps), How to Use Generators (connecting/running
+//   generators), The Cheapskate's John Spiral (aerosol/flame/pipe
+//   bombs), and the smithing titles (Everyday Smithing, Modern
+//   Blacksmithing at Home, Medieval Armory — forged blades). Each
+//   magazine in this game teaches 1–2 NEW recipes (see
+//   MAGAZINE_RECIPES below) that exist nowhere else — reading is the
+//   only way to learn them, exactly like vanilla. GĐ62 briefly gave
+//   magazines a flat 25 XP per read (the popular mod convention, W
+//   Patrick's Skill Literature); GĐ71 removes that — magazines give
+//   NO XP, only recipes + the usual boredom/stress relief. Where a
+//   vanilla recipe has no equivalent in this game's mechanics
+//   (scarecrow needs bird pests, barbed wire is already a colony
+//   trap built from raw wire, chum needs a bait system), the slot is
+//   filled with a Hanoi-1993 adaptation marked self-chosen below.
 // - ALARM CLOCK: B42 (projectzom.com/alarms, B42.22) — alarm clocks
 //   and digital watches have a settable alarm, and "The alarm also
 //   wakes you." Item data: an alarm clock weighs 1.0, sits on bedside
@@ -41,14 +50,58 @@ import { MAGAZINE_SKILLS, MAGAZINE_TITLES, magazineDefId } from './items';
 /** Game-minutes to read one newspaper (short read — self-chosen). */
 export const NEWSPAPER_READ_MIN = 10;
 
-/** Flat XP for finishing one magazine (1/4 of a VHS tape — see header). */
-export const MAGAZINE_XP = 25;
-
 /** Game-minutes to read one magazine (between a newspaper and a book volume). */
 export const MAGAZINE_READ_MIN = 20;
 
-/** B42 media cap, same as VHS: no media XP for a skill at/above this level. */
-export const MAGAZINE_MAX_LEVEL = 3;
+/**
+ * GĐ71 — what each skill's magazine teaches. The recipe ids here
+ * MUST match Recipe.magazine in crafting.ts / food.ts (COOK_RECIPES)
+ * — check_press asserts both directions. Vanilla grounding per
+ * magazine (see the header): carpentry ← Wilderness Survival
+ * (fire-hardened spear); cooking ← Hanoi dishes (self-chosen — B42
+ * has no cooking magazine, but the pattern "magazine teaches a
+ * recipe" is vanilla); firstAid ← Wilderness Survival (grind herbs
+ * into poultices); farming ← Farmers Guide (self-chosen: no bird
+ * pests / barbed wire is already a colony trap, so the slot is a
+ * quick-compost recipe); fishing ← Angler USA (rod + rod repair);
+ * mechanics ← garage equipment (self-chosen: a fire extinguisher —
+ * vanilla has no mechanics-magazine recipe that fits this game's
+ * repair system, which already covers engine/body/tires/battery/
+ * brakes); aiming ← improvised firearm (self-chosen Hanoi 1993);
+ * reloading ← vanilla "Saw off Shotgun" (shotgun + saw); electrical
+ * ← "How to Use Generators" (self-chosen extension: assemble a
+ * generator from parts — vanilla only teaches connecting one);
+ * metalworking ← smithing titles (forged blades); tailoring ←
+ * self-chosen (vanilla has no tailoring magazine; magazine armour
+ * needs an armour system this game does not have).
+ */
+export const MAGAZINE_RECIPES: Partial<Record<SkillId, string[]>> = {
+  carpentry: ['spear_fire'],
+  cooking: ['cook_fish_soup', 'cook_fried_rice'],
+  firstAid: ['poultice_herb'],
+  farming: ['compost_quick'],
+  fishing: ['rod_craft', 'rod_repair'],
+  mechanics: ['fire_extinguisher'],
+  aiming: ['zip_gun'],
+  reloading: ['shotgun_sawed'],
+  electrical: ['generator_craft'],
+  metalworking: ['knife_steel', 'axe_steel'],
+  tailoring: ['sleeping_bag', 'sweater_knit'],
+};
+
+/** Recipe ids taught by one skill's magazine (a copy — never mutate). */
+export function recipesTaughtBy(skill: SkillId): string[] {
+  return [...(MAGAZINE_RECIPES[skill] ?? [])];
+}
+
+/** Which skill's magazine teaches this recipe, or null (a recipe
+ *  anyone can learn from skill level alone). */
+export function magazineForRecipe(recipeId: string): SkillId | null {
+  for (const skill of MAGAZINE_SKILLS) {
+    if (MAGAZINE_RECIPES[skill]?.includes(recipeId)) return skill;
+  }
+  return null;
+}
 
 /** Alarm clock: settable wake-hour range (brief; default = the game's 07:00 wakeHour). */
 export const ALARM_HOUR_MIN = 4;
@@ -96,17 +149,6 @@ export function isMagazineRead(read: MagazinesRead, skill: SkillId): boolean {
 /** Mark a skill's magazine read (mutates the record, like markVhsWatched). */
 export function markMagazineRead(read: MagazinesRead, skill: SkillId): void {
   read[skill] = true;
-}
-
-/**
- * XP for finishing a magazine: MAGAZINE_XP, unless the magazine was
- * already read (re-reads give nothing) or the skill is at/above the
- * media cap (B42: level 3).
- */
-export function magazineXpFor(skill: SkillId, level: number, read: MagazinesRead): number {
-  if (isMagazineRead(read, skill)) return 0;
-  if (level >= MAGAZINE_MAX_LEVEL) return 0;
-  return MAGAZINE_XP;
 }
 
 /**

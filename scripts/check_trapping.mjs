@@ -292,8 +292,8 @@ check('site bonus: trees +15%, water +15%, both +30%, neither 0',
     meat.ingredients.some((i) => i.id === 'meat_raw' && i.count === 1) &&
     meat.result?.id === 'meat_cooked' && meat.result?.count === 1,
     meat ? JSON.stringify(meat) : 'missing');
-  check('9 cook recipes now (7 GĐ5 + boil rainwater + roast game)', // GĐ70: roast crucian carp (cá diếc) joins the GĐ5 fish recipes
-    COOK_RECIPES.length === 9, COOK_RECIPES.length);
+  check('11 cook recipes now (7 GĐ5 + boil rainwater + roast game + 2 magazine recipes GĐ71)', // GĐ70: roast crucian carp (cá diếc) joins the GĐ5 fish recipes
+    COOK_RECIPES.length === 11, COOK_RECIPES.length);
 }
 check('new item defs exist with the right kind/values',
   ITEM_DEFS.rope?.kind === 'misc' && ITEM_DEFS.rope?.weight === 0.3 &&

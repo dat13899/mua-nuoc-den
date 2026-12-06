@@ -188,19 +188,24 @@ export const SKILL_XP = {
   firstAidPerTreat: 10, // XP per wound treatment / medicine taken
   firstAidPerSplintCraft: 5, // XP for crafting a splint
   farmingDig: 6, // XP per dug plot
+  farmingCompost: 6, // GĐ71: XP per quick-compost batch (magazine recipe)
   farmingPlant: 8, // XP per planted seed
   farmingWater: 3, // XP per watering
   farmingHarvest: 10, // XP per harvest
   fishingCatch: 12, // XP per caught fish
+  fishingCraft: 5, // GĐ71: XP per crafted / repaired rod (magazine recipe)
   fishingCast: 2, // XP per empty cast (practice)
   mechanicsRepair: 10, // GĐ9: XP per engine / body repair
+  mechanicsCraft: 5, // GĐ71: XP per crafted fire extinguisher (magazine recipe)
   mechanicsTire: 6, // GĐ9: XP per tire change
   mechanicsHotwire: 8, // GĐ9: XP per successful hotwire
   mechanicsSiphon: 2, // GĐ9: XP per siphon
   aimingPerShot: 2, // GĐ11: XP per trigger pull (practice)
+  aimingCraft: 5, // GĐ71: XP per crafted zip gun (magazine recipe)
   aimingPerHit: 4, // GĐ11: XP per landed shot / pellet
   aimingPerKill: 8, // GĐ11: XP bonus per zombie killed with a gun
   reloadingPerReload: 5, // GĐ11: XP per completed reload
+  reloadingCraft: 5, // GĐ71: XP per sawn-off shotgun (magazine recipe)
   reloadingPerClear: 5, // GĐ11: XP per cleared jam
   electricalCraft: 5, // GĐ14: XP per electrical craft (flashlight / radio / sensor)
   electricalHotwire: 8, // GĐ14: XP per successful hotwire via Electrical

@@ -462,6 +462,27 @@ export function applyBandage(s: MedicalState, woundId: number): boolean {
   return true;
 }
 
+/**
+ * GĐ71 — apply a herbal poultice (vanilla Wilderness Survival:
+ * grind plantain / comfrey / wild garlic into a poultice). One step
+ * does what bandage + disinfect do together: the wound is bandaged
+ * (bleeding stops, healing starts) AND disinfected (existing
+ * infection cleared, no new infection, heal ×1.5 via the
+ * disinfected flag — see healRate). Same guard as applyBandage: no
+ * fractures, no already-bandaged / already-stitched wounds. Burns
+ * can be bandaged (applyBandage allows them), so a poultice works
+ * on them too. The poultice item itself is consumed by the scene.
+ */
+export function applyPoultice(s: MedicalState, woundId: number): boolean {
+  const w = s.wounds.find((x) => x.id === woundId);
+  if (!w || w.type === 'fracture' || w.bandaged || w.stitched) return false;
+  w.bandaged = true;
+  w.dirt = 0;
+  w.disinfected = true;
+  w.infection = 0;
+  return true;
+}
+
 /** Remove a bandage (dirty, to replace it): the wound bleeds again. */
 export function removeBandage(s: MedicalState, woundId: number): boolean {
   const w = s.wounds.find((x) => x.id === woundId);

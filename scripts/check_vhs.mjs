@@ -464,7 +464,7 @@ check('scene: completing a tape watch routes XP through gainSkillXp (book multip
 check('scene: using a tape from the inventory points at the TV', scene.includes('Băng VHS xem trên ti vi'), '');
 check('scene: item labels show watched status for tapes', (() => {
   const i = scene.indexOf('private itemLabel');
-  const body = scene.slice(i, i + 4600); // GĐ57: the car-battery charge label widened itemLabel; GĐ69: gun-condition + kit labels widened it again; GĐ70: rod-condition label widened it once more
+  const body = scene.slice(i, i + 5600); // GĐ57: the car-battery charge label widened itemLabel; GĐ69: gun-condition + kit labels widened it again; GĐ70: rod-condition label widened it once more; GĐ71: extinguisher label widened it again
   return body.includes('(Đã xem)') && body.includes('this.vhsProgress[inst.defId]');
 })(), '');
 check('scene: create() resets vhsWatched + vhsProgress for a fresh run', (() => {

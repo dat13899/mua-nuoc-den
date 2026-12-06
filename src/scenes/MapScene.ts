@@ -53,6 +53,7 @@ import {
   freshBarricade,
   grantResult,
   hasTool,
+  isMagazineLocked, // GĐ71
   recipeById,
   removeDefs,
   removeMetalPlate, // GĐ14
@@ -569,6 +570,7 @@ import {
   addSoreness,
   addWound,
   applyBandage,
+  applyPoultice, // GĐ71
   damageMult,
   disinfect,
   disinfectWithAlcohol,
@@ -676,22 +678,21 @@ import {
   type VhsWatched,
 } from '../vhs';
 // GĐ62: newspapers, skill magazines & alarm clocks (Zomboid: papers
-// ease boredom; magazines are recipe literature in vanilla — the flat
-// XP here is the briefed design, see press.ts; alarm clocks wake you).
+// ease boredom; magazines are recipe literature in vanilla — GĐ71
+// reworked them to teach recipes, no XP; alarm clocks wake you).
 import {
   ALARM_DEFAULT_HOUR,
   ALARM_HOUR_MAX,
   ALARM_HOUR_MIN,
   ALARM_NOISE_RADIUS,
-  MAGAZINE_MAX_LEVEL,
   MAGAZINE_READ_MIN,
   NEWSPAPER_READ_MIN,
   alarmWakeAt,
   freshMagazinesRead,
   isMagazineRead,
-  magazineXpFor,
   markMagazineRead,
   pressFromSave,
+  recipesTaughtBy,
   type MagazinesRead,
 } from '../press';
 // GĐ47: exercise (Zomboid: push-ups / sit-ups / burpees / squats train
@@ -922,17 +923,20 @@ import {
   CAMPFIRE_RELIGHT_SEC,
   CORPSE_BURN_SEC,
   CORPSE_BURN_TIME_SEC,
+  EXTINGUISHER_USES, // GĐ71
   FIRE_DPS,
   MOLOTOV_POOL_RADIUS,
   MOLOTOV_POOL_SEC,
   MOLOTOV_RANGE,
   canStartFire,
+  extinguishPool, // GĐ71
   freshCampfire,
   hasFireSource,
   isWetWeather,
   molotovLanding,
   nearestCampfire,
   nearestLitCampfire,
+  nearestPoolInRange, // GĐ71
   poolContains,
   tickBurnTimes,
   tickCampfires,
@@ -2550,7 +2554,9 @@ export class MapScene extends Phaser.Scene {
         }
         // uiux-hud: the cook list scrolls the same way as the craft list.
         case 'cook': {
-          const L = cookPanelLayout(this.scale.height, COOK_RECIPES.length);
+          // GĐ71: the scroll clamp uses the visible (unlocked) count.
+          const cookList = COOK_RECIPES.filter((r) => !isMagazineLocked(r, this.magazinesRead));
+          const L = cookPanelLayout(this.scale.height, cookList.length);
           this.cookScrollPx = Phaser.Math.Clamp(this.cookScrollPx + (dy > 0 ? 30 : -30), 0, L.maxScrollPx);
           this.buildCookPanel();
           return;
@@ -4541,18 +4547,15 @@ export class MapScene extends Phaser.Scene {
       const label = done > 0 ? `Đọc ${def.name} (tiếp tục ${Math.round(done * 100)}%)` : `Đọc ${def.name}`;
       this.startTimed({ kind: 'readPress', label, total: totalSec, left, press: inst });
     } else if (def.kind === 'magazine' && def.magazineSkill !== undefined) {
-      // GĐ62: read a skill magazine once (timed action, like a book).
-      // Flat XP (25 = 1/4 of a VHS tape), capped at level 3, never
-      // multiplied by the book ×3 (see press.ts header for the vanilla
-      // note — vanilla magazines teach recipes, not XP).
+      // GĐ62 + GĐ71: read a skill magazine once (timed action, like a
+      // book). Vanilla B42: a magazine teaches 1–2 recipes (see
+      // MAGAZINE_RECIPES in press.ts) — NO XP, only recipes + the
+      // usual boredom/stress relief (see the 'readMagazine' stimulus
+      // in moodles.ts). There is no level cap on reading: any level
+      // can learn the recipes.
       const skill = def.magazineSkill;
       if (isMagazineRead(this.magazinesRead, skill)) {
         this.showNotice('Đã đọc tạp chí này rồi — không cần đọc lại');
-        return;
-      }
-      const lv = skillLevel(this.character.skills, skill);
-      if (lv >= MAGAZINE_MAX_LEVEL) {
-        this.showNotice(`Đã đạt cấp ${MAGAZINE_MAX_LEVEL} ${SKILL_NAME[skill]} rồi — tạp chí không thêm XP`);
         return;
       }
       const totalSec = MAGAZINE_READ_MIN / SURVIVAL.minPerRealSec;
@@ -4560,6 +4563,26 @@ export class MapScene extends Phaser.Scene {
       const left = totalSec * (1 - done);
       const label = done > 0 ? `Đọc ${def.name} (tiếp tục ${Math.round(done * 100)}%)` : `Đọc ${def.name}`;
       this.startTimed({ kind: 'readMagazine', label, total: totalSec, left, press: inst });
+    } else if (inst.defId === 'fire_extinguisher') {
+      // GĐ71: spray the nearest molotov fire pool within 3m — one
+      // use per spray (5 per canister, like the gun cleaning kit).
+      // Campfires and burning corpses are deliberate fires, not
+      // something you spray away.
+      const pool = nearestPoolInRange(this.firePools, this.player.x, this.player.y);
+      if (!pool) {
+        this.showNotice('Không có vũng lửa nào trong 3m — bình chữa cháy chỉ dập lửa Molotov');
+        return;
+      }
+      const usesLeft = typeof inst.uses === 'number' && Number.isFinite(inst.uses) ? Math.max(0, Math.floor(inst.uses)) : EXTINGUISHER_USES;
+      if (usesLeft <= 0) {
+        this.showNotice('Bình chữa cháy đã hết — chế bình mới (Tạp chí Xe máy)');
+        return;
+      }
+      this.firePools = extinguishPool(this.firePools, pool);
+      inst.uses = usesLeft - 1;
+      if (inst.uses <= 0) this.inventory.removeItem(inst);
+      this.showNotice(inst.uses > 0 ? `Đã dập vũng lửa (bình còn ${inst.uses} lần)` : 'Đã dập vũng lửa — bình chữa cháy đã hết');
+      return;
     } else if (inst.defId === 'alarm_clock') {
       // GĐ62: the alarm is set at bedtime, not from the inventory —
       // carry the clock, then pick a wake hour when you go to sleep.
@@ -10155,6 +10178,15 @@ export class MapScene extends Phaser.Scene {
     if (inst.defId === GUNCLEAN_KIT_ID) {
       s += `  (còn ${kitUsesLeft(inst)} lần)`;
     }
+    // GĐ71: a fire extinguisher shows its remaining sprays (5 per
+    // canister, like the cleaning kit above).
+    if (inst.defId === 'fire_extinguisher') {
+      const left =
+        typeof inst.uses === 'number' && Number.isFinite(inst.uses)
+          ? Math.max(0, Math.floor(inst.uses))
+          : EXTINGUISHER_USES;
+      s += `  (còn ${left} lần)`;
+    }
     // GĐ70: a worn rod shows its condition (the number a catch
     // wears down by 5 — at 0 the rod snaps). Only when < 100, like
     // a worn gun, so a mint rod's label is unchanged.
@@ -10415,7 +10447,7 @@ export class MapScene extends Phaser.Scene {
 
   /** Treat the selected wound (consumes the item from the inventory). */
   private treatSelected(
-    action: 'bandage' | 'disinfect' | 'disinfectAlcohol' | 'stitch' | 'removeBandage' | 'splint',
+    action: 'bandage' | 'disinfect' | 'disinfectAlcohol' | 'stitch' | 'removeBandage' | 'splint' | 'poultice',
   ): void {
     const w = this.medical.wounds[this.healthSel];
     if (!w) {
@@ -10457,7 +10489,7 @@ export class MapScene extends Phaser.Scene {
       this.buildHealthPanel();
       return;
     }
-    const need = action === 'bandage' ? 'bandage' : action === 'disinfect' ? 'alcohol' : action === 'stitch' ? 'suture' : 'splint';
+    const need = action === 'bandage' ? 'bandage' : action === 'disinfect' ? 'alcohol' : action === 'stitch' ? 'suture' : action === 'poultice' ? 'poultice' : 'splint';
     if (countOfDef(this.inventory, need) <= 0) {
       this.showNotice(`Không có ${ITEM_DEFS[need].name} trong túi`);
       return;
@@ -10467,6 +10499,7 @@ export class MapScene extends Phaser.Scene {
     else if (action === 'disinfect') ok = disinfect(m, w.id);
     else if (action === 'stitch') ok = stitch(m, w.id);
     else if (action === 'splint') ok = splint(m, w.id);
+    else if (action === 'poultice') ok = applyPoultice(m, w.id);
     if (!ok) {
       const why =
         action === 'bandage'
@@ -10483,6 +10516,12 @@ export class MapScene extends Phaser.Scene {
               ? w.type !== 'laceration' && w.type !== 'bite'
                 ? 'Chỉ khâu được vết rách / vết cắn'
                 : 'Vết thương đã khâu rồi'
+              : action === 'poultice'
+                ? w.type === 'fracture'
+                  ? 'Gãy xương không đắp thuốc được — cần nẹp'
+                  : w.stitched
+                    ? 'Vết thương đã khâu, không cần đắp thuốc'
+                    : 'Vết thương đã được băng rồi'
               : w.type !== 'fracture'
                 ? 'Chỉ nẹp được xương gãy'
                 : 'Đã nẹp rồi';
@@ -10496,7 +10535,9 @@ export class MapScene extends Phaser.Scene {
     this.showNotice(
       action === 'stitch' && !w.disinfected
         ? `Đã khâu: ${woundLabel(w)} (chưa khử trùng — dễ nhiễm trùng!)`
-        : `Đã chữa: ${woundLabel(w)}`,
+        : action === 'poultice'
+          ? `Đã đắp thuốc thảo mộc: ${woundLabel(w)} (đã băng + khử trùng)`
+          : `Đã chữa: ${woundLabel(w)}`,
     );
     this.buildHealthPanel();
   }
@@ -10688,6 +10729,13 @@ export class MapScene extends Phaser.Scene {
       if (!w.bandaged && !w.stitched && w.type !== 'fracture') {
         mkBtn(bx, `Băng [U] (${countOfDef(this.inventory, 'bandage')})`, () => this.treatSelected('bandage'));
         bx += 128;
+        // GĐ71: a herbal poultice (magazine recipe) bandages AND
+        // disinfects in one step — like the "Khử trùng bằng rượu"
+        // button below, no shortcut key of its own.
+        if (countOfDef(this.inventory, 'poultice') > 0) {
+          mkBtn(bx, `Đắp thuốc (${countOfDef(this.inventory, 'poultice')})`, () => this.treatSelected('poultice'));
+          bx += 140;
+        }
       }
       if (!w.disinfected && w.type !== 'fracture') {
         mkBtn(bx, `Khử trùng [L] (${countOfDef(this.inventory, 'alcohol')})`, () => this.treatSelected('disinfect'));
@@ -10985,13 +11033,16 @@ export class MapScene extends Phaser.Scene {
   private buildCraftPanel(): void {
     if (this.craftPanel) this.craftPanel.destroy();
     const W = 620;
-    // uiux-hud: the height adapts to the screen and the 22-recipe
+    // uiux-hud: the height adapts to the screen and the 37-recipe
     // list scrolls by pixels (craftScrollPx) inside the view between
     // the title and the action button — the old fixed 440px panel
     // drew rows down to y=762, past the button and the panel's own
     // background (the last ~10 rows rendered on the map).
-    const craftList = RECIPES.filter((r) => !r.buildKind);
-    const buildList = RECIPES.filter((r) => r.buildKind);
+    // GĐ71: magazine-taught recipes only show once their magazine
+    // has been read (vanilla: the recipe is unknown until you read
+    // the magazine) — locked ones are hidden, not greyed out.
+    const craftList = RECIPES.filter((r) => !r.buildKind && !isMagazineLocked(r, this.magazinesRead));
+    const buildList = RECIPES.filter((r) => r.buildKind && !isMagazineLocked(r, this.magazinesRead));
     const L = craftPanelLayout(this.scale.height, craftList.length, buildList.length);
     const H = L.panelH;
     // clamp the scroll when a resize shrank the view
@@ -11055,7 +11106,7 @@ export class MapScene extends Phaser.Scene {
       }
       const r = item.r;
       const idx = RECIPES.indexOf(r);
-      const chk = canCraft(r, this.inventory, this.character.skills);
+      const chk = canCraft(r, this.inventory, this.character.skills, this.magazinesRead);
       if (y + ROW_H > viewTop && y < viewBottom) {
         if (idx === this.craftSel) {
           c.add(this.add.rectangle(12, y - 2, W - 24, ROW_H, 0x3a5a7a, 0.9).setOrigin(0, 0));
@@ -11079,7 +11130,7 @@ export class MapScene extends Phaser.Scene {
     }
     // selected recipe + action
     const sel = RECIPES[this.craftSel];
-    const chk = sel ? canCraft(sel, this.inventory, this.character.skills) : { ok: false, missing: [] as string[] };
+    const chk = sel ? canCraft(sel, this.inventory, this.character.skills, this.magazinesRead) : { ok: false, missing: [] as string[] };
     if (sel) {
       const label = sel.buildKind ? 'Xây [Enter]' : 'Chế tạo [Enter]';
       const btn = mkText(16, btnY, label, {
@@ -11112,7 +11163,7 @@ export class MapScene extends Phaser.Scene {
   private craftSelected(): void {
     const r = RECIPES[this.craftSel];
     if (!r) return;
-    const chk = canCraft(r, this.inventory, this.character.skills);
+    const chk = canCraft(r, this.inventory, this.character.skills, this.magazinesRead);
     if (!chk.ok) {
       this.showNotice(`Thiếu: ${chk.missing.join(', ')}`);
       return;
@@ -11411,9 +11462,14 @@ export class MapScene extends Phaser.Scene {
       if (this.invOpen) this.buildPanel();
       return;
     }
-    // GĐ62: finishing a skill magazine — flat XP once (25), capped at
-    // level 3, NOT multiplied by the book ×3 (see press.ts). The
-    // magazine is NOT consumed; what is remembered is the skill read.
+    // GĐ62 + GĐ71: finishing a skill magazine — vanilla B42: the
+    // magazine teaches 1–2 recipes (see MAGAZINE_RECIPES in press.ts)
+    // and gives NO XP. The magazine is NOT consumed; what is
+    // remembered is the skill read — and because the recipes are
+    // unlocked from that flag, an old save that read the magazine
+    // under GĐ62's flat-XP rules learns the recipes at once on load,
+    // with no re-read needed. The craft / cook panels are rebuilt so
+    // the new recipes show up immediately.
     if (a.kind === 'readMagazine') {
       const mag = a.press;
       const def = mag ? itemDef(mag) : undefined;
@@ -11422,21 +11478,13 @@ export class MapScene extends Phaser.Scene {
         return;
       }
       const skill = def.magazineSkill;
-      const lv = skillLevel(this.character.skills, skill);
-      const xp = magazineXpFor(skill, lv, this.magazinesRead);
       markMagazineRead(this.magazinesRead, skill);
       delete this.pressProgress[mag.defId];
-      if (xp > 0) {
-        // the notice shows the effective XP (Fast/Slow Learner applies;
-        // the book multiplier does NOT — skipBook, see press.ts).
-        const effXp = Math.round(xp * this.character.effects.xpMult);
-        this.gainSkillXp(skill, xp, true);
-        this.showNotice(`Đã đọc xong ${def.name}: +${effXp} XP ${SKILL_NAME[skill]}`);
-      } else {
-        this.showNotice(`Đã đọc xong ${def.name} — nhưng đã đạt cấp ${MAGAZINE_MAX_LEVEL} nên không thêm XP.`);
-      }
+      const learned = recipesTaughtBy(skill).map((id) => (recipeById(id) ?? cookRecipeById(id))?.name ?? id);
+      this.showNotice(`Đã đọc xong ${def.name} — học được công thức: ${learned.join(', ')}`);
       if (this.invOpen) this.buildPanel();
-      if (this.skillsOpen) this.buildSkillsPanel();
+      if (this.craftOpen) this.buildCraftPanel();
+      if (this.cookOpen) this.buildCookPanel();
       return;
     }
     // GĐ47: finishing one exercise set — XP goes through gainSkillXp
@@ -11561,7 +11609,7 @@ export class MapScene extends Phaser.Scene {
       }
       // re-validate: the player could not move, but the panel lets them
       // drop items mid-craft — if the ingredients are gone, fail cleanly
-      if (!canCraft(r, this.inventory, this.character.skills).ok) {
+      if (!canCraft(r, this.inventory, this.character.skills, this.magazinesRead).ok) {
         this.showNotice('Nguyên liệu không còn đủ — chế tạo thất bại');
         return;
       }
@@ -11583,16 +11631,37 @@ export class MapScene extends Phaser.Scene {
       // GĐ7: XP by doing — cooking a dish, wooden crafts, splint-making
       if (a.kind === 'cook') {
         this.gainSkillXp('cooking', SKILL_XP.cookingPerDish);
-      } else if (a.recipeId === 'spear' || a.recipeId === 'torch') {
+      } else if (a.recipeId === 'spear' || a.recipeId === 'torch' || a.recipeId === 'spear_fire') {
+        // GĐ71: the fire-hardened spear trains Carpentry like the
+        // wooden spear (magazine recipe, carpentryCraft).
         this.gainSkillXp('carpentry', SKILL_XP.carpentryCraft);
-      } else if (a.recipeId === 'splint') {
+      } else if (a.recipeId === 'splint' || a.recipeId === 'poultice_herb') {
+        // GĐ71: the herbal poultice trains First Aid like a splint
+        // (magazine recipe).
         this.gainSkillXp('firstAid', SKILL_XP.firstAidPerSplintCraft);
+      } else if (a.recipeId === 'compost_quick') {
+        // GĐ71: quick-composting trains Farming (magazine recipe).
+        this.gainSkillXp('farming', SKILL_XP.farmingCompost);
+      } else if (a.recipeId === 'rod_craft' || a.recipeId === 'rod_repair') {
+        // GĐ71: rod crafting / repair trains Fishing (magazine recipe).
+        this.gainSkillXp('fishing', SKILL_XP.fishingCraft);
+      } else if (a.recipeId === 'fire_extinguisher') {
+        // GĐ71: building an extinguisher trains Mechanics (magazine recipe).
+        this.gainSkillXp('mechanics', SKILL_XP.mechanicsCraft);
+      } else if (a.recipeId === 'zip_gun') {
+        // GĐ71: building a zip gun trains Aiming (magazine recipe).
+        this.gainSkillXp('aiming', SKILL_XP.aimingCraft);
+      } else if (a.recipeId === 'shotgun_sawed') {
+        // GĐ71: sawing off a shotgun trains Reloading (magazine recipe).
+        this.gainSkillXp('reloading', SKILL_XP.reloadingCraft);
       } else if (
         a.recipeId === 'flashlight' ||
         a.recipeId === 'hand_radio' ||
+        a.recipeId === 'generator_craft' ||
         a.recipeId === 'motion_sensor'
       ) {
-        // GĐ14: electrical crafts train Electrical
+        // GĐ14: electrical crafts train Electrical (GĐ71: the
+        // generator is a magazine recipe, same XP as a radio).
         this.gainSkillXp('electrical', SKILL_XP.electricalCraft);
       } else if (r.metalwork) {
         // GĐ14: forging a metal weapon teaches Metalworking
@@ -11615,7 +11684,9 @@ export class MapScene extends Phaser.Scene {
           }
         }
         this.gainSkillXp('tailoring', SKILL_XP.tailoringPerRip);
-      } else if (a.recipeId === 'sew_bag') {
+      } else if (a.recipeId === 'sew_bag' || a.recipeId === 'sleeping_bag' || a.recipeId === 'sweater_knit') {
+        // GĐ71: the sleeping bag and the knitted sweater train
+        // Tailoring like a sewn bag (magazine recipes).
         this.gainSkillXp('tailoring', SKILL_XP.tailoringPerBag);
       }
       if (this.invOpen) this.buildPanel();
@@ -12580,7 +12651,10 @@ export class MapScene extends Phaser.Scene {
     // fit-scaled to 0.85 on a 390px-tall screen (14px text at 11.9px)
     // and its 8 recipes need 264px of content, 10px more than the
     // 374px panel's 254px view.
-    const L = cookPanelLayout(this.scale.height, COOK_RECIPES.length);
+    // GĐ71: magazine-taught recipes only show once their magazine
+    // has been read (same as the craft panel).
+    const cookList = COOK_RECIPES.filter((r) => !isMagazineLocked(r, this.magazinesRead));
+    const L = cookPanelLayout(this.scale.height, cookList.length);
     const H = L.panelH;
     this.cookScrollPx = Math.max(0, Math.min(this.cookScrollPx, L.maxScrollPx));
     // eye-fix3: scale-to-fit (see buildPanel).
@@ -12632,9 +12706,9 @@ export class MapScene extends Phaser.Scene {
       c.add(mkText(16, y, 'Công thức', { fontSize: '14px', color: '#9ac8e0' }));
     }
     y += 24;
-    for (let idx = 0; idx < COOK_RECIPES.length; idx++) {
-      const r = COOK_RECIPES[idx];
-      const chk = canCraft(r, this.inventory);
+    for (const r of cookList) {
+      const idx = COOK_RECIPES.indexOf(r);
+      const chk = canCraft(r, this.inventory, this.character.skills, this.magazinesRead);
       if (y + ROW_H > viewTop && y < viewBottom) {
         if (idx === this.cookSel) {
           c.add(this.add.rectangle(12, y - 2, W - 24, ROW_H, 0x3a5a7a, 0.9).setOrigin(0, 0));
@@ -12659,7 +12733,7 @@ export class MapScene extends Phaser.Scene {
       y += ROW_H;
     }
     const sel = COOK_RECIPES[this.cookSel];
-    const chk = sel ? canCraft(sel, this.inventory) : { ok: false, missing: [] as string[] };
+    const chk = sel ? canCraft(sel, this.inventory, this.character.skills, this.magazinesRead) : { ok: false, missing: [] as string[] };
     // GĐ8: an electric stove is dead after the power shutoff (unless a
     // generator powers the building); a gas stove always works.
     // GĐ14: a campfire needs no power — it IS the stove, so it counts
@@ -12710,7 +12784,7 @@ export class MapScene extends Phaser.Scene {
   private cookSelected(): void {
     const r = COOK_RECIPES[this.cookSel];
     if (!r) return;
-    const chk = canCraft(r, this.inventory);
+    const chk = canCraft(r, this.inventory, this.character.skills, this.magazinesRead);
     if (!chk.ok) {
       this.showNotice(`Thiếu: ${chk.missing.join(', ')}`);
       return;
@@ -13306,7 +13380,7 @@ export class MapScene extends Phaser.Scene {
     }
     const r = recipeById(this.placing.recipeId);
     if (!r) return;
-    const chk = canCraft(r, this.inventory);
+    const chk = canCraft(r, this.inventory, this.character.skills, this.magazinesRead);
     if (!chk.ok) {
       this.showNotice(`Thiếu: ${chk.missing.join(', ')}`);
       return;
@@ -13374,12 +13448,14 @@ export class MapScene extends Phaser.Scene {
     );
     // GĐ58: sleep quality — the spot follows the position: a bed within
     // 2m (hotel beds are the good ones), otherwise the floor indoors
-    // or the ground outdoors.
+    // or the ground outdoors. GĐ71: a sleeping bag in the inventory
+    // makes any spot sleep like a bed (magazine recipe).
     this.sleepSpot = classifySleepSpot({
       nearBed: this.nearBedFurniture(),
       insideBuilding: this.currentBuilding >= 0,
       hotelBed:
         this.currentBuilding >= 0 && this.map.buildings[this.currentBuilding]?.type === 'hotel',
+      hasSleepingBag: countOfDef(this.inventory, 'sleeping_bag') > 0,
     });
     this.sleepAlarmHour = alarmHour;
     if (alarmHour !== null) this.alarmHour = alarmHour;
@@ -13388,10 +13464,12 @@ export class MapScene extends Phaser.Scene {
       alarmHour !== null ? alarmWakeAt(this.clockMin, alarmHour) : sleepWakeAt(this.clockMin);
     this.showSleepOverlay();
     const spot = SLEEP_SPOTS[this.sleepSpot];
+    // GĐ71: say the bag is doing the work when there is no real bed.
+    const bagged = !this.nearBedFurniture() && countOfDef(this.inventory, 'sleeping_bag') > 0;
     this.showNotice(
       alarmHour !== null
-        ? `Ngủ trên ${spot.label} — báo thức ${String(alarmHour).padStart(2, '0')}:00`
-        : `Ngủ trên ${spot.label} — ${spot.detail}`,
+        ? `Ngủ trên ${spot.label} — báo thức ${String(alarmHour).padStart(2, '0')}:00${bagged ? ' (túi ngủ)' : ''}`
+        : `Ngủ trên ${spot.label} — ${spot.detail}${bagged ? ' (nhờ túi ngủ)' : ''}`,
     );
     if (near) this.showNotice('Có zombie gần đây — ngủ sẽ nguy hiểm!');
   }

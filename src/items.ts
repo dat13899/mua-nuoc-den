@@ -252,6 +252,20 @@ export const ITEM_DEFS: Record<string, ItemDef> = {
   // item, like the mod kits; vanilla B42 has no cleaning action, see
   // gunclean.ts). 10 cleans per kit, 0.5 kg.
   gun_cleaning_kit: { id: 'gun_cleaning_kit', name: 'Bộ vệ sinh súng', kind: 'misc', weight: 0.5 },
+  // --- GĐ71: magazine-recipe results (vanilla recipe magazines). ---
+  // All of these are crafted, never looted — the magazine is the only
+  // way to learn them. Uses: fire_extinguisher 5 uses per canister
+  // (ItemInstance.uses, like the gun cleaning kit).
+  spear_fire: { id: 'spear_fire', name: 'Giáo lửa', kind: 'weapon', weight: 1.0, damage: 22, range: 2.3, cooldown: 0.8, durability: 30, knockback: 1.1 },
+  poultice: { id: 'poultice', name: 'Thuốc đắp thảo mộc', kind: 'medical', weight: 0.1 },
+  fire_extinguisher: { id: 'fire_extinguisher', name: 'Bình chữa cháy', kind: 'misc', weight: 2.0 },
+  zip_gun: { id: 'zip_gun', name: 'Súng lục tự chế', kind: 'weapon', weight: 0.8, damage: 20, range: 10, cooldown: 1.5, isGun: true, ammoId: 'ammo_9mm', magSize: 1, reloadTime: 3.0, pellets: 1, spreadDeg: 0, accuracy: 0.4, optimalRange: 4, wearPerShot: 2.0 },
+  shotgun_sawed: { id: 'shotgun_sawed', name: 'Súng săn cưa nòng', kind: 'weapon', weight: 2.2, damage: 12, range: 10, cooldown: 1.0, isGun: true, ammoId: 'ammo_shell', magSize: 2, reloadTime: 2.8, pellets: 8, spreadDeg: 20, accuracy: 0.6, optimalRange: 3, wearPerShot: 0.8 },
+  knife_steel: { id: 'knife_steel', name: 'Dao thép rèn', kind: 'weapon', weight: 0.5, damage: 18, range: 1.5, cooldown: 0.3, durability: 60, knockback: 0.9 },
+  axe_steel: { id: 'axe_steel', name: 'Rìu thép rèn', kind: 'weapon', weight: 1.8, damage: 34, range: 1.8, cooldown: 0.85, durability: 120, knockback: 2.0 },
+  sleeping_bag: { id: 'sleeping_bag', name: 'Túi ngủ', kind: 'misc', weight: 1.5 },
+  fish_soup: { id: 'fish_soup', name: 'Canh cá chua', kind: 'food', weight: 0.7, hunger: 40, thirst: 10, shelfLifeMin: 2 * 1440 },
+  fried_rice: { id: 'fried_rice', name: 'Cơm rang', kind: 'food', weight: 0.5, hunger: 45, shelfLifeMin: 2 * 1440 },
   // --- GĐ9: car parts — engine repair (car_parts), body repair
   // (scrap_metal), flat-tire replacement (spare_tire). Found in car
   // trunks, on shelves / desks / counters, and in garages.

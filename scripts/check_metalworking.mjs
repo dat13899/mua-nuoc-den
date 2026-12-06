@@ -309,9 +309,9 @@ check('crafting a pipe consumes the sheet + gas, keeps the torch, grants the pip
   const ids = inv.items.map((it) => it.defId);
   return left.length === 0 && ids.includes('welding_torch') && ids.includes('pipe') && !ids.includes('metal_sheet') && !ids.includes('gas_canister');
 })(), '');
-check('the two forged weapons are the only metalwork recipes', (() => {
+check('the four metalwork recipes are pipe + metal spear + the two GĐ71 forged blades', (() => {
   const mw = RECIPES.filter((r) => r.metalwork).map((r) => r.id);
-  return JSON.stringify(mw.sort()) === JSON.stringify(['metal_spear', 'pipe']);
+  return JSON.stringify(mw.sort()) === JSON.stringify(['axe_steel', 'knife_steel', 'metal_spear', 'pipe']);
 })(), RECIPES.filter((r) => r.metalwork).map((r) => r.id).join(','));
 
 // --- loot: workshops are THE welding source ----------------------------------
@@ -545,7 +545,7 @@ check('scene: completing a weld consumes sheet + gas, restores the weld amount, 
 })(), '');
 check('scene: forging a metal weapon teaches Metalworking (not Carpentry)', (() => {
   const i = scene.indexOf("if ((a.kind === 'craft' || a.kind === 'cook') && (a.recipeId || a.cookId))");
-  const body = scene.slice(i, i + 3200);
+  const body = scene.slice(i, i + 4800); // GĐ71: the magazine-recipe XP branches pushed the metalwork branch past 3200
   return body.includes('r.metalwork') && body.includes("gainSkillXp('metalworking', SKILL_XP.metalworkingCraft)");
 })(), '');
 check('scene: welding work runs faster with Metalworking (startTimed)', (() => {
@@ -628,8 +628,8 @@ check('touch: Gỡ ván pill hides while steel is on the door (N cuts steel firs
   return btns.includes('unbarricadeMetal') && !btns.includes('unbarricade');
 })(), '');
 check('touch: MAX_METAL_PLATES_PER_DOOR is 2 (matches BARRICADE.maxMetalPlates)', MAX_METAL_PLATES_PER_DOOR === 2 && MAX_METAL_PLATES_PER_DOOR === BARRICADE.maxMetalPlates, '');
-check('crafting.ts: only the two forged weapons are flagged metalwork', (() => {
-  return craftingSrc.includes("metalwork: true") && (craftingSrc.match(/metalwork: true/g) || []).length === 2;
+check('crafting.ts: the four metalwork recipes are flagged metalwork (pipe + metal spear + 2 GĐ71 forged blades)', (() => {
+  return craftingSrc.includes("metalwork: true") && (craftingSrc.match(/metalwork: true/g) || []).length === 4;
 })(), '');
 
 console.log(`\n${fail === 0 ? 'ALL METALWORKING CHECKS PASSED' : `${fail} METALWORKING CHECK(S) FAILED`} (${total} asserts)`);

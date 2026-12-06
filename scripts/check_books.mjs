@@ -450,7 +450,7 @@ check('scene: lootFor uses SCHOOL_LOOT for shelf/desk inside a school building',
 check('scene: inventory shows a Đọc [U] button for books', scene.includes("mkBtn(bx, 'Đọc [U]'"), '');
 check('scene: item labels show read status for books', (() => {
   const i = scene.indexOf('private itemLabel');
-  const body = scene.slice(i, i + 4200); // GĐ69: the gun-condition + kit labels widened itemLabel
+  const body = scene.slice(i, i + 5600); // GĐ69: the gun-condition + kit labels widened itemLabel; GĐ71: the extinguisher label widened it again
   return body.includes('(Đã đọc)') && body.includes('Math.round(done * 100)');
 })(), '');
 check('scene: skills panel shows the x3 marker for boosted skills', scene.includes('activeBookVolume(this.booksRead, id, st.level)') && scene.includes("'×3 sách'"), '');

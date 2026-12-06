@@ -380,8 +380,8 @@ check('scene: electrical crafts grant Electrical XP on completion',
   scene.includes("a.recipeId === 'flashlight'") && scene.includes("a.recipeId === 'hand_radio'") &&
   scene.includes("a.recipeId === 'motion_sensor'") && scene.includes("gainSkillXp('electrical', SKILL_XP.electricalCraft)"), '');
 check('scene: craft panel + craft start pass the skills into canCraft (gate is enforced)',
-  count(scene, 'canCraft(r, this.inventory, this.character.skills)') >= 3 &&
-  count(scene, 'canCraft(sel, this.inventory, this.character.skills)') >= 1, '');
+  count(scene, 'canCraft(r, this.inventory, this.character.skills, this.magazinesRead)') >= 3 &&
+  count(scene, 'canCraft(sel, this.inventory, this.character.skills, this.magazinesRead)') >= 1, '');
 check('scene: skills panel lists Electrical (15 rows) with its effect line',
   scene.includes("'electrical', // GĐ14") && scene.includes('sửa máy phát +${genRepairAmount(lv)}'), '');
 check('scene: generator wear ticks in tickWeather (wear 1/hour, breaks at 0)',
