@@ -139,5 +139,12 @@ if (lootRespawn.status !== 0) {
   failed = true;
   console.log(`!! check_loot_respawn.mjs FAILED (exit ${lootRespawn.status})`);
 }
+// GĐ13 corpse-loot check (dead zombies leave lootable corpses)
+console.log('\n=== check_corpse_loot.mjs ===');
+const corpseLoot = spawnSync(process.execPath, ['scripts/check_corpse_loot.mjs'], { stdio: 'inherit' });
+if (corpseLoot.status !== 0) {
+  failed = true;
+  console.log(`!! check_corpse_loot.mjs FAILED (exit ${corpseLoot.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

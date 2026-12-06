@@ -22,3 +22,4 @@ export * from '../src/firearms'; // GĐ11
 export * from '../src/helicopter'; // GĐ12
 export * from '../src/alarms'; // GĐ13
 export * from '../src/lootRespawn'; // GĐ13: loot respawn (container refill)
+export * from '../src/corpses'; // GĐ13: corpse loot
