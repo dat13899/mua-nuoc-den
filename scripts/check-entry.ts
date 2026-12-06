@@ -76,3 +76,4 @@ export * from '../src/erosion'; // GĐ46: erosion — hoang hóa theo ngày đã
 export * from '../src/exercise'; // GĐ47: exercise — hít đất / gập bụng / burpee / squat (pure)
 export * from '../src/weight'; // GĐ51: weight — cân nặng theo calo, Thiếu cân / Thừa cân (pure)
 export * from '../src/compost'; // GĐ52: compost — ủ phân + bón phân cho luống (pure)
+export * from '../src/smoking'; // GĐ56: smoking — thuốc lá giải stress, cai thuốc của Smoker (pure)

@@ -38,6 +38,7 @@ import type { Safehouse } from './safehouse';
 import type { ExerciseSave } from './exercise';
 import type { WeightSave } from './weight';
 import type { MoodSave } from './moodles';
+import type { SmokingSave } from './smoking';
 import { COMPOST, type CompostBin } from './compost';
 
 export const SAVE_VERSION = 1;
@@ -294,6 +295,10 @@ export interface RunSave {
   /** GĐ54: mood — boredom + unhappiness 0..100 (optional — old saves
    * do not have it; the scene starts at 0/0). */
   mood?: MoodSave;
+  /** GĐ56: smoking — last smoke + total smoked (optional — old saves
+   * do not have it; the scene starts fresh, Smokers count as just
+   * smoked at load). */
+  smoking?: SmokingSave;
 }
 
 export interface SaveData {
@@ -659,6 +664,24 @@ function isMood(v: unknown): boolean {
 }
 
 /**
+ * GĐ56 smoking: optional (old saves do not have it). When present it
+ * must be { lastSmokeMin: number >= 0 | null, smoked: integer >= 0 }.
+ * A malformed entry is discarded with the whole save, like every
+ * other corrupt field. (The scene's smokingFromSave clamps again on
+ * load, so a hand-edited save inside the valid range still cannot
+ * break the withdrawal tick.)
+ */
+function isSmoking(v: unknown): boolean {
+  if (v === undefined) return true;
+  if (!isObj(v)) return false;
+  const o = v as { lastSmokeMin?: unknown; smoked?: unknown };
+  const lastOk =
+    o.lastSmokeMin === null ||
+    (isNum(o.lastSmokeMin) && (o.lastSmokeMin as number) >= 0);
+  return lastOk && isNum(o.smoked) && Number.isInteger(o.smoked) && (o.smoked as number) >= 0;
+}
+
+/**
  * GĐ45 VHS tapes: optional (old saves do not have it). When present
  * it must be { watched, progress } with boolean watched flags and
  * progress fractions (0..1). A malformed entry is discarded with
@@ -790,6 +813,7 @@ export function validateSave(data: unknown): SaveData | null {
   if (!isExercise(r.exercise)) return null;
   if (!isWeight(r.weight)) return null;
   if (!isMood(r.mood)) return null;
+  if (!isSmoking(r.smoking)) return null;
   if (!isCampfireArray(r.campfires)) return null;
   if (!isTrapArray(r.traps)) return null;
   if (!isNum(r.driving) || !isBool(r.radioOn) || !isNum(r.radioMin) || !isNum(r.lastForecastDay)) return null;

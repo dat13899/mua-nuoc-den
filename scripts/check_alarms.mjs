@@ -318,7 +318,8 @@ check('save: applySaveData restores alarms + resumes the wail at once',
     // 7000 chars from the method start (the wail-resume line sits at ~7020).
     // GĐ45: the VHS restore block pushed them further (wail-resume at ~7980).
     // GĐ51: the weight restore block pushed them past 9000 (wail-resume at ~9060).
-    const body = scene.slice(i, i + 10000);
+    // GĐ56: the smoking restore block pushed them past 10000 (wail-resume at ~10066).
+    const body = scene.slice(i, i + 11000);
     return body.includes('this.alarms = deserializeAlarms(r.alarms, this.clockMin)') &&
       body.includes('this.alarmNoiseT = 0;') &&
       body.includes('this.sfx.setAlarmLevel(this.alarmLevelFor(this.alarms.active.bIdx));');

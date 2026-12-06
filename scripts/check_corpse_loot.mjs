@@ -82,7 +82,7 @@ check('corpse titles by type', corpseTitle('shambler') === 'Xác zombie' && corp
 const N = 20000;
 function rates(type, carIdx) {
   const rng = mulberry32(0xC0FFEE);
-  const counts = { carKey: 0, food: 0, medical: 0, ammo: 0, weapon: 0, nothing: 0 };
+  const counts = { carKey: 0, food: 0, medical: 0, ammo: 0, weapon: 0, nothing: 0, cigarettes: 0 };
   let keyIdxOk = true;
   let maxLen = 0;
   let badDef = 0;
@@ -95,10 +95,16 @@ function rates(type, carIdx) {
     }
     const first = loot[0];
     if (!ITEM_DEFS[first.defId]) badDef++;
+    // GĐ56: cigarettes are tracked on their own (they roll out of the
+    // food category, so they also count toward `food` below)
+    if (first.defId === 'cigarettes') counts.cigarettes++;
     if (first.defId === 'car_key') {
       counts.carKey++;
       if (first.carIdx !== carIdx) keyIdxOk = false;
-    } else if (ITEM_DEFS[first.defId].kind === 'food' || first.defId === 'water') counts.food++;
+    } else if (ITEM_DEFS[first.defId].kind === 'food' || first.defId === 'water' || first.defId === 'cigarettes') counts.food++;
+    // GĐ56: cigarettes roll out of the FOOD category (the dead carry
+    // what they had on them) — they count as food-category loot here,
+    // not as "nothing" (their kind is 'misc', not 'food').
     else if (ITEM_DEFS[first.defId].kind === 'medical') counts.medical++;
     else if (first.defId.startsWith('ammo_')) counts.ammo++;
     else if (ITEM_DEFS[first.defId].kind === 'weapon') counts.weapon++;
@@ -112,6 +118,7 @@ function rates(type, carIdx) {
 const sham = rates('shambler', 7);
 check('shambler: car key ~15% when a car is near', sham.pct.carKey > 0.12 && sham.pct.carKey < 0.18, sham.pct.carKey.toFixed(3));
 check('shambler: food ~30%', sham.pct.food > 0.26 && sham.pct.food < 0.34, sham.pct.food.toFixed(3));
+check('shambler: cigarettes ~5% (GĐ56: food category x 3/19 of food rolls)', sham.pct.cigarettes > 0.03 && sham.pct.cigarettes < 0.07, sham.pct.cigarettes.toFixed(3));
 check('shambler: medical ~20%', sham.pct.medical > 0.16 && sham.pct.medical < 0.24, sham.pct.medical.toFixed(3));
 check('shambler: ammo ~10%', sham.pct.ammo > 0.07 && sham.pct.ammo < 0.13, sham.pct.ammo.toFixed(3));
 check('shambler: weapon ~3% (rare)', sham.pct.weapon > 0.015 && sham.pct.weapon < 0.05, sham.pct.weapon.toFixed(3));

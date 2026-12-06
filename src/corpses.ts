@@ -134,6 +134,9 @@ const FOOD_PICKS: SubPick[] = [
   { id: 'bread', w: 3, min: 1, max: 1 },
   { id: 'apple', w: 2, min: 1, max: 2 },
   { id: 'water', w: 3, min: 1, max: 1 },
+  // GĐ56: the dead carry what they had on them — a smoker's pockets
+  // often hold a few cigarettes (stackable: 1-2 smokes, not a pack)
+  { id: 'cigarettes', w: 3, min: 1, max: 2 },
 ];
 
 const MEDICAL_PICKS: SubPick[] = [

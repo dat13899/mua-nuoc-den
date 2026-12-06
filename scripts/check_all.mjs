@@ -559,5 +559,19 @@ if (invest53.status !== 0) {
   failed = true;
   console.log(`!! check_invest53.mjs FAILED (exit ${invest53.status})`);
 }
+// GĐ56 Smoking: cigarettes (stackable, 20/pack) + lighter (reused
+// from GĐ14) — loot on shelves/counters/desks/trunks/police stations/
+// corpses; a 2-game-minute timed smoke calms a Smoker's stress -5 and
+// unhappiness -5 (B42) and does nothing for a non-smoker (no
+// addiction); a Smoker's stress climbs after 2h smoke-free, ramping
+// 0.1 -> 0.3/min to a ~13h peak; Smoker trait +3 points, exclusive
+// with Athletic, starts with a pack + a lighter; blocked while
+// driving / in water / chased; saved (old saves load fresh).
+console.log('\n=== check_smoking.mjs ===');
+const smoking = spawnSync(process.execPath, ['scripts/check_smoking.mjs'], { stdio: 'inherit' });
+if (smoking.status !== 0) {
+  failed = true;
+  console.log(`!! check_smoking.mjs FAILED (exit ${smoking.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

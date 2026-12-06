@@ -139,10 +139,10 @@ check('GĐ15: every occupation kit + katana fits the 12 kg base capacity (Invent
   }), JSON.stringify(OCCUPATIONS.map((o) => [o.id, o.items.reduce((w, [id, n]) => w + ITEM_DEFS[id].weight * n, 0)])));
 
 // --- traits: point system ------------------------------------------------------
-check('21 traits: 11 good (cost < 0) + 10 bad (cost > 0)',
-  TRAITS.length === 21 &&
+check('22 traits: 11 good (cost < 0) + 11 bad (cost > 0) — GĐ56 added Smoker',
+  TRAITS.length === 22 &&
   TRAITS.filter((t) => t.kind === 'good').length === 11 &&
-  TRAITS.filter((t) => t.kind === 'bad').length === 10 &&
+  TRAITS.filter((t) => t.kind === 'bad').length === 11 &&
   TRAITS.every((t) => (t.kind === 'good') === (t.cost < 0)), '');
 check('trait costs are Zomboid values (Strong -6, Athletic -10, Fast Learner -6, Brave -4, Handy -4, Outdoorsman -2; GĐ15: Keen Eyesight -2, Keen Hearing -6, Thick Skinned -6, Fast Healer -6, Graceful -4)',
   traitById('strong').cost === -6 && traitById('athletic').cost === -10 &&
@@ -181,13 +181,14 @@ check('toggleTrait: Handy -> Clumsy drops Handy; Hemophobic has no opposite',
     return JSON.stringify(t) === JSON.stringify(['clumsy']) &&
       toggleTrait(['hemophobic'], 'weak').length === 2;
   })(), '');
-check('TRAIT_OPPOSITES covers the 9 pairs (GĐ15 adds Keen Eyesight/Short Sighted, Keen Hearing/Deaf, Thick/Thin Skinned, Outdoorsman/Prone to Illness; no Hard of Hearing — Clumsy is used instead)',
-  Object.keys(TRAIT_OPPOSITES).length === 18 &&
+check('TRAIT_OPPOSITES covers the 9 pairs + Smoker/Athletic one-way (GĐ15 adds Keen Eyesight/Short Sighted, Keen Hearing/Deaf, Thick/Thin Skinned, Outdoorsman/Prone to Illness; no Hard of Hearing — Clumsy is used instead; GĐ56 adds Smoker -> Athletic)',
+  Object.keys(TRAIT_OPPOSITES).length === 19 &&
   TRAIT_OPPOSITES.strong === 'weak' && TRAIT_OPPOSITES.athletic === 'unfit' &&
   TRAIT_OPPOSITES.fastLearner === 'slowLearner' && TRAIT_OPPOSITES.brave === 'cowardly' &&
   TRAIT_OPPOSITES.handy === 'clumsy' &&
   TRAIT_OPPOSITES.keenEyesight === 'poorEyesight' && TRAIT_OPPOSITES.keenHearing === 'deaf' &&
   TRAIT_OPPOSITES.thickSkinned === 'thinSkinned' && TRAIT_OPPOSITES.outdoorsman === 'sickly' &&
+  TRAIT_OPPOSITES.smoker === 'athletic' &&
   !traitById('hardOfHearing'), '');
 
 // --- trait effects (real mechanics) ---------------------------------------------

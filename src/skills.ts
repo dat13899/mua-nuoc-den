@@ -550,6 +550,11 @@ export const TRAITS: Trait[] = [
   { id: 'deaf', name: 'Tai điếc', desc: 'Không nghe được tiếng zombie rên', cost: 6, kind: 'bad' },
   { id: 'thinSkinned', name: 'Da mỏng', desc: 'Vết thương nặng hơn khi bị cắn/cào', cost: 6, kind: 'bad' },
   { id: 'sickly', name: 'Hay ốm', desc: 'Dễ bị lạnh, thân nhiệt tụt nhanh hơn', cost: 4, kind: 'bad' },
+  // GĐ56: Smoker (Zomboid B42: +3 points, mutually exclusive with
+  // Athletic — "Unhappiness rises when tobacco is not smoked. Stress
+  // and unhappiness decrease after smoking tobacco."). The withdrawal
+  // loop lives in smoking.ts; the scene checks has('smoker') directly.
+  { id: 'smoker', name: 'Nghiện thuốc', desc: 'Hút thuốc giải stress; lâu không hút thì stress tăng dần. Bắt đầu với thuốc lá + bật lửa', cost: 3, kind: 'bad' },
 ];
 
 export function traitById(id: string): Trait | undefined {
@@ -591,6 +596,11 @@ export const TRAIT_OPPOSITES: Record<string, string> = {
   thinSkinned: 'thickSkinned',
   outdoorsman: 'sickly',
   sickly: 'outdoorsman',
+  // GĐ56: Smoker is mutually exclusive with Athletic (Zomboid B42).
+  // Athletic already pairs with Unfit, so this is declared one-way —
+  // toggleTrait also drops any trait that lists the new one as ITS
+  // opposite, so both directions stay exclusive.
+  smoker: 'athletic',
 };
 
 /**
@@ -600,7 +610,15 @@ export const TRAIT_OPPOSITES: Record<string, string> = {
 export function toggleTrait(traitIds: string[], id: string): string[] {
   if (traitIds.includes(id)) return traitIds.filter((t) => t !== id);
   const opp = TRAIT_OPPOSITES[id];
-  const out = opp ? traitIds.filter((t) => t !== opp) : [...traitIds];
+  // GĐ56: opposites are declared one-way (Smoker lists Athletic, but
+  // Athletic already lists Unfit — and Unfit ALSO lists Athletic, so
+  // a single find() would return 'unfit' and miss 'smoker') — drop
+  // EVERY trait that lists this one as ITS opposite, so exclusivity
+  // works both ways.
+  const reverses = Object.keys(TRAIT_OPPOSITES).filter((k) => TRAIT_OPPOSITES[k] === id);
+  let out = [...traitIds];
+  if (opp) out = out.filter((t) => t !== opp);
+  for (const r of reverses) out = out.filter((t) => t !== r);
   out.push(id);
   return out;
 }

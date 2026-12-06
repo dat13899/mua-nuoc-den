@@ -191,6 +191,11 @@ export const ITEM_DEFS: Record<string, ItemDef> = {
   stick: { id: 'stick', name: 'Cành cây', kind: 'weapon', weight: 0.4, damage: 8, range: 1.4, cooldown: 0.5, durability: 10, knockback: 0.6 },
   sheet: { id: 'sheet', name: 'Ga trải giường', kind: 'misc', weight: 0.5 },
   lighter: { id: 'lighter', name: 'Bật lửa', kind: 'tool', weight: 0.1 },
+  // --- GĐ56: smoking — a cigarette pack is a stackable item whose
+  // `count` is the cigarettes left (same stack model as ammo): one
+  // cigarette weighs 0.01 kg, a full pack of 20 weighs 0.2 kg
+  // (Zomboid B42). Smokers smoke it to calm stress (see smoking.ts).
+  cigarettes: { id: 'cigarettes', name: 'Gói thuốc lá', kind: 'misc', weight: 0.01, stackable: true },
   // --- GĐ14: fire — matches light campfires / corpses like a lighter
   // (a matchbox is a tool, kept, not consumed); an empty glass bottle
   // + liquor + a rag wick + a lighter make a molotov (see crafting.ts).
@@ -724,6 +729,9 @@ export const LOOT_TABLES: Record<ContainerType, LootTable> = {
       { id: 'bat', w: 1, min: 1, max: 1 },
       { id: 'stick', w: 2, min: 1, max: 2 },
       { id: 'lighter', w: 1, min: 1, max: 1 },
+      // GĐ56: cigarettes on the shelf (Zomboid: desks, counters,
+      // shelves, car gloveboxes) — a found pack holds 5-20 smokes
+      { id: 'cigarettes', w: 1.5, min: 5, max: 20 },
       // GĐ14: matches + bottles + liquor on the shelf
       { id: 'matches', w: 1, min: 1, max: 1 },
       { id: 'bottle', w: 1, min: 1, max: 1 },
@@ -788,6 +796,9 @@ export const LOOT_TABLES: Record<ContainerType, LootTable> = {
       { id: 'antibiotics', w: 1, min: 1, max: 1 },
       { id: 'stick', w: 1, min: 1, max: 1 },
       { id: 'lighter', w: 1, min: 1, max: 1 },
+      // GĐ56: cigarettes on the counter (shop counters are a classic
+      // tobacco spot in Zomboid) — a found pack holds 5-20 smokes
+      { id: 'cigarettes', w: 1.5, min: 5, max: 20 },
       // GĐ14: matches + bottles + liquor on the counter
       { id: 'matches', w: 1, min: 1, max: 1 },
       { id: 'bottle', w: 1, min: 1, max: 1 },
@@ -842,6 +853,9 @@ export const LOOT_TABLES: Record<ContainerType, LootTable> = {
       { id: 'nails', w: 2, min: 2, max: 4 },
       { id: 'stick', w: 2, min: 1, max: 1 },
       { id: 'lighter', w: 1, min: 1, max: 1 },
+      // GĐ56: cigarettes in a desk drawer (Zomboid: desks are a
+      // common cigarette spot) — a found pack holds 5-20 smokes
+      { id: 'cigarettes', w: 1.5, min: 5, max: 20 },
       // GĐ14: matches + bottles in a desk drawer
       { id: 'matches', w: 1, min: 1, max: 1 },
       { id: 'bottle', w: 0.5, min: 1, max: 1 },
@@ -913,6 +927,9 @@ export const LOOT_TABLES: Record<ContainerType, LootTable> = {
       { id: 'shotgun_12g', w: 0.15, min: 1, max: 1 },
       { id: 'ammo_9mm', w: 0.5, min: 4, max: 8 },
       { id: 'ammo_shell', w: 0.3, min: 2, max: 4 },
+      // GĐ56: the previous owner left cigarettes in the trunk
+      // (Zomboid: car seats and gloveboxes) — 5-20 smokes a pack
+      { id: 'cigarettes', w: 1, min: 5, max: 20 },
       // GĐ14: electrical parts in the trunk (garage spares)
       { id: 'wire', w: 1, min: 1, max: 1 },
       { id: 'bulb', w: 0.5, min: 1, max: 1 },
@@ -1005,6 +1022,8 @@ export const POLICE_LOOT: LootTable = {
     { id: 'ammo_9mm', w: 5, min: 4, max: 12 },
     { id: 'ammo_shell', w: 3, min: 2, max: 6 },
     { id: 'ammo_308', w: 2, min: 2, max: 6 },
+    // GĐ56: cops smoke — cigarettes in the station (5-20 smokes a pack)
+    { id: 'cigarettes', w: 2, min: 5, max: 20 },
     { id: 'bat', w: 1, min: 1, max: 1 },
     { id: 'bandage', w: 1, min: 1, max: 2 },
     { id: 'radio', w: 1, min: 1, max: 1 },

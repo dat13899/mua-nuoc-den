@@ -45,10 +45,11 @@ const seqRng = (values) => {
 };
 
 // --- the 9 new traits ----------------------------------------------------------
-check('21 traits total: 11 good + 10 bad (was 12: 6 + 6)',
-  TRAITS.length === 21 &&
+// GĐ56: +1 bad trait (Smoker) → 22 traits total: 11 good + 11 bad
+check('22 traits total: 11 good + 11 bad (was 21: 11 + 10; GĐ56 added Smoker)',
+  TRAITS.length === 22 &&
   TRAITS.filter((t) => t.kind === 'good').length === 11 &&
-  TRAITS.filter((t) => t.kind === 'bad').length === 10, TRAITS.length);
+  TRAITS.filter((t) => t.kind === 'bad').length === 11, TRAITS.length);
 check('new good costs (Zomboid: Keen Eyesight -2, Keen Hearing -6, Fast Healer -6, Graceful -4; Thick Skinned -8 clamped to -6)',
   traitById('keenEyesight').cost === -2 && traitById('keenHearing').cost === -6 &&
   traitById('thickSkinned').cost === -6 && traitById('fastHealer').cost === -6 &&
@@ -56,12 +57,17 @@ check('new good costs (Zomboid: Keen Eyesight -2, Keen Hearing -6, Fast Healer -
 check('new bad costs (Short Sighted +2, Prone to Illness +4; Thin Skinned +8 and Deaf +12 clamped to +6)',
   traitById('poorEyesight').cost === 2 && traitById('sickly').cost === 4 &&
   traitById('thinSkinned').cost === 6 && traitById('deaf').cost === 6, '');
-check('opposites: 9 pairs, symmetric, toggleTrait drops the opposite',
-  Object.keys(TRAIT_OPPOSITES).length === 18 &&
+check('opposites: 9 pairs + Smoker/Athletic one-way (19 entries), toggleTrait drops the opposite both ways',
+  Object.keys(TRAIT_OPPOSITES).length === 19 &&
   TRAIT_OPPOSITES.keenEyesight === 'poorEyesight' && TRAIT_OPPOSITES.poorEyesight === 'keenEyesight' &&
   TRAIT_OPPOSITES.keenHearing === 'deaf' && TRAIT_OPPOSITES.deaf === 'keenHearing' &&
   TRAIT_OPPOSITES.thickSkinned === 'thinSkinned' && TRAIT_OPPOSITES.thinSkinned === 'thickSkinned' &&
   TRAIT_OPPOSITES.outdoorsman === 'sickly' && TRAIT_OPPOSITES.sickly === 'outdoorsman' &&
+  // GĐ56: Smoker is mutually exclusive with Athletic (B42), declared
+  // one-way — the toggleTrait reverse lookup makes both directions drop
+  TRAIT_OPPOSITES.smoker === 'athletic' &&
+  JSON.stringify(toggleTrait(['athletic'], 'smoker')) === JSON.stringify(['smoker']) &&
+  JSON.stringify(toggleTrait(['smoker'], 'athletic')) === JSON.stringify(['athletic']) &&
   JSON.stringify(toggleTrait(['keenHearing'], 'deaf')) === JSON.stringify(['deaf']) &&
   JSON.stringify(toggleTrait(['sickly'], 'outdoorsman')) === JSON.stringify(['outdoorsman']), '');
 check('points: Keen Hearing needs a +6 bad trait to balance (Deaf / Weak / Unfit)',

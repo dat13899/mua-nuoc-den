@@ -370,6 +370,9 @@ export interface MoodTickInput {
   bodyTemp?: number;
   /** Carried weight / capacity (overload drives discomfort). */
   loadRatio?: number;
+  /** GĐ56: nicotine-withdrawal stress per game-minute (Smoker only —
+   * the scene computes it from smoking.ts; 0 / absent for non-smokers). */
+  withdrawalPerMin?: number;
 }
 
 /**
@@ -428,6 +431,12 @@ export function tickMood(state: MoodState, inp: MoodTickInput, gmin: number): Mo
   if (inp.woundInfected) stressRise += MOOD.stressWoundInfectedPerMin;
   if (inp.bleeding) stressRise += MOOD.stressBleedingPerMin;
   if (dl >= 2) stressRise += MOOD.discomfortStressFeedPerMin * (dl - 1);
+  // GĐ56: nicotine withdrawal (Smoker only — the scene passes the
+  // rate from smoking.ts; it feeds the same stress meter, and from
+  // stress level 2 the existing feed below pushes unhappiness too,
+  // exactly like B42's "once stress gets high enough, unhappiness
+  // starts to rise too").
+  if (inp.withdrawalPerMin) stressRise += inp.withdrawalPerMin;
   if (stressRise > 0) stress += stressRise * gmin;
   else stress -= MOOD.stressDecayPerMin * gmin;
   stress = clampMood(stress);

@@ -689,6 +689,23 @@ import {
   weightSpeedMult,
   type WeightState,
 } from '../weight';
+// GĐ56: smoking (Zomboid B42: cigarettes calm a Smoker's stress,
+// withdrawal builds stress after ~2h smoke-free, peaking ~13h).
+// Pure logic in smoking.ts; the scene only wires the use-item
+// timed action, the withdrawal driver, the health-panel line, the
+// Smoker starting kit and save.
+import {
+  SMOKING,
+  canSmoke,
+  cigaretteCount,
+  consumeCigarette,
+  freshSmokingState,
+  noteSmoked,
+  smokingFromSave,
+  withdrawalLine,
+  withdrawalStressPerMin,
+  type SmokingState,
+} from '../smoking';
 // GĐ52: compost — rotten food + dry leaves in a composter bin become
 // compost in 7 days; compost fertilizes farm plots (+30% growth, +1
 // yield). Pure logic in compost.ts; the scene only wires the bin,
@@ -1127,7 +1144,7 @@ interface OpenContainer {
 // squats — the exercise being trained; reps done are kept on cancel
 // like books).
 interface TimedAction {
-  kind: 'craft' | 'dismantle' | 'barricade' | 'unbarricade' | 'barricadeMetal' | 'unbarricadeMetal' | 'build' | 'cook' | 'fish' | 'forage' | 'dig' | 'worms' | 'watch' | 'siphon' | 'hotwire' | 'repair' | 'refuel' | 'pumpfill' | 'reload' | 'clearJam' | 'read' | 'repairGen' | 'burnCorpse' | 'relight' | 'mend' | 'line' | 'baitTrap' | 'watchVhs' | 'exercise' | 'leaves';
+  kind: 'craft' | 'dismantle' | 'barricade' | 'unbarricade' | 'barricadeMetal' | 'unbarricadeMetal' | 'build' | 'cook' | 'fish' | 'forage' | 'dig' | 'worms' | 'watch' | 'siphon' | 'hotwire' | 'repair' | 'refuel' | 'pumpfill' | 'reload' | 'clearJam' | 'read' | 'repairGen' | 'burnCorpse' | 'relight' | 'mend' | 'line' | 'baitTrap' | 'watchVhs' | 'exercise' | 'leaves' | 'smoke';
   label: string;
   total: number; // s
   left: number; // s
@@ -1367,6 +1384,9 @@ export class MapScene extends Phaser.Scene {
   private exercise: ExerciseState = freshExerciseState();
   // GĐ54: mood — Boredom & Unhappiness (B42 mental moodles; pure state in moodles.ts)
   private mood: MoodState = freshMoodState();
+  // GĐ56: smoking — last smoke + total smoked (a Smoker's withdrawal
+  // clock; pure state in smoking.ts)
+  private smoking: SmokingState = freshSmokingState();
   // GĐ51: weight — kilos + today's calories + last settled day
   private weight: WeightState = freshWeightState();
   private placing: { buildKind: BuildKind; recipeId: string; genItem?: ItemInstance } | null = null;
@@ -1751,6 +1771,10 @@ export class MapScene extends Phaser.Scene {
     // GĐ54: mood — a fresh run is neither bored nor unhappy (a continued
     // run restores it in applySaveData)
     this.mood = freshMoodState();
+    // GĐ56: smoking — a fresh run never smoked (a continued run
+    // restores it in applySaveData; a Smoker loading an old save
+    // counts as just smoked, see applySaveData)
+    this.smoking = freshSmokingState();
     // e2e-audit: reset the autosave watermark for a fresh run — after
     // scene.restart() ("Chơi lại") it kept the dead run's last autosave
     // hour, so a restarted run that died in the 09:00 hour would not
@@ -1889,6 +1913,12 @@ export class MapScene extends Phaser.Scene {
     );
     for (const [id, count] of this.character.occupation.items) {
       for (let i = 0; i < count; i++) this.inventory.add(makeItem(id));
+    }
+    // GĐ56: a Smoker starts with a pack of cigarettes + a lighter
+    // (Zomboid: Smokers start with cigarettes and a lighter).
+    if (this.character.effects.has('smoker')) {
+      this.inventory.add(makeItem('cigarettes', undefined, SMOKING.packSize));
+      this.inventory.add(makeItem('lighter'));
     }
     // GĐ8: fresh weather / power / water / generator / radio state.
     // The shutoff days are rolled once per run (Zomboid sandbox 0-30
@@ -4119,6 +4149,10 @@ export class MapScene extends Phaser.Scene {
       const left = totalSec * (1 - done);
       const label = done > 0 ? `Đọc ${def.name} (tiếp tục ${Math.round(done * 100)}%)` : `Đọc ${def.name}`;
       this.startTimed({ kind: 'read', label, total: totalSec, left, book: inst });
+    } else if (inst.defId === 'cigarettes') {
+      // GĐ56: light one cigarette (timed action — see trySmoke). The
+      // pack is stackable: the label already shows (×N) cigarettes left.
+      this.trySmoke();
     } else if (def.kind === 'vhs') {
       // GĐ45: a tape only plays on a TV — use E at a powered TV
       // (tryWatchTv), not from the inventory.
@@ -6266,6 +6300,11 @@ export class MapScene extends Phaser.Scene {
         stress: this.mood.stress,
         discomfort: this.mood.discomfort,
       },
+      // GĐ56: smoking — last smoke + total smoked
+      smoking: {
+        lastSmokeMin: this.smoking.lastSmokeMin,
+        smoked: this.smoking.smoked,
+      },
       // GĐ17: modified windows & upper-floor sheet ropes
       windows: [...this.windowStates.entries()].map(([key, state]) => ({ key, state: { ...state } })),
       sheetRopes: this.sheetRopes.map((rp) => ({ ...rp })),
@@ -6375,6 +6414,15 @@ export class MapScene extends Phaser.Scene {
     // GĐ54: mood — old saves have no `mood` field and load at 0/0; a
     // stored state is sanitized by moodFromSave (clamps 0..100).
     this.mood = moodFromSave(r.mood);
+    // GĐ56: smoking — old saves have no `smoking` field and load
+    // fresh (never smoked); a Smoker in that case counts as just
+    // smoked at load, so withdrawal does not start the moment a
+    // continued run resumes. A stored state is sanitized by
+    // smokingFromSave (lastSmokeMin >= 0, smoked >= 0).
+    this.smoking = smokingFromSave(r.smoking);
+    if (this.character.effects.has('smoker') && this.smoking.lastSmokeMin === null) {
+      this.smoking = { ...this.smoking, lastSmokeMin: this.clockMin };
+    }
     const { inventory, equippedWeapon } = deserializeInventory(r.inventory);
     this.inventory = inventory;
     // e2e-audit: baseCapacity MUST be set on the NEW inventory (the line
@@ -6747,6 +6795,11 @@ export class MapScene extends Phaser.Scene {
       wetness: this.wetness,
       bodyTemp: this.bodyTemp,
       loadRatio: this.inventory.capacity > 0 ? this.inventory.weight / this.inventory.capacity : 0,
+      // GĐ56: nicotine withdrawal (Smoker only — the rate comes from
+      // smoking.ts; non-smokers pass 0 and never withdraw)
+      withdrawalPerMin: this.character.effects.has('smoker')
+        ? withdrawalStressPerMin(this.smoking.lastSmokeMin, this.clockMin)
+        : 0,
     }, gmin);
   }
 
@@ -8068,6 +8121,54 @@ export class MapScene extends Phaser.Scene {
     this.openExercisePanel();
   }
 
+  /** U / click on a cigarette pack: light one as a short timed action.
+   * Needs a flame (lighter or matches — Zomboid: cigarettes need a
+   * light source) and the same danger blocks as exercise (driving /
+   * in water / chased). The cigarette is lit — and consumed — when
+   * the smoke starts: stopping mid-smoke wastes it (there is no
+   * half-smoked cigarette to resume, unlike a book's pages).
+   */
+  private trySmoke(): void {
+    if (this.timed) {
+      this.showNotice('Đang làm việc khác — đợi xong đã');
+      return;
+    }
+    if (cigaretteCount(this.inventory) <= 0) {
+      this.showNotice('Hết thuốc lá rồi — tìm thêm ở bàn, quầy, cốp xe hoặc xác zombie');
+      return;
+    }
+    if (!hasFireSource((id) => countOfDef(this.inventory, id))) {
+      this.showNotice('Cần bật lửa hoặc diêm để hút thuốc');
+      return;
+    }
+    // chased: any zombie in 'chase' state within 20m (same range as
+    // tryExercise's block check)
+    let chased = false;
+    for (const z of this.zombies) {
+      if (z.state !== 'chase') continue;
+      if (Math.hypot(z.x - this.player.x, z.y - this.player.y) <= 20) {
+        chased = true;
+        break;
+      }
+    }
+    const chk = canSmoke({
+      driving: this.driving !== null || this.ridingBike !== null,
+      inWater: this.map.water.some((w) => pointInPoly(this.player.x, this.player.y, w.poly)),
+      chased,
+    });
+    if (!chk.ok) {
+      this.showNotice(chk.reason ?? 'Không hút được lúc này');
+      return;
+    }
+    if (!consumeCigarette(this.inventory)) {
+      this.showNotice('Hết thuốc lá rồi');
+      return;
+    }
+    if (this.invOpen) this.buildPanel();
+    const total = SMOKING.smokeMinutes / SURVIVAL.minPerRealSec;
+    this.startTimed({ kind: 'smoke', label: 'Hút thuốc', total, left: total });
+  }
+
   /** Centered chooser panel: 4 exercises, each showing its skill, XP and soreness state. */
   private openExercisePanel(): void {
     this.closeAllOverlays();
@@ -9312,10 +9413,15 @@ export class MapScene extends Phaser.Scene {
     // the panel (see healthPanelLayout in uilayout.ts).
     const statuses = statusLines(this.medical, this.clockMin);
     const wounds = this.medical.wounds;
+    // GĐ56: nicotine withdrawal — a Smoker past the smoke-free delay
+    // shows one line of its own (the layout counts it, like the
+    // weight line below).
+    const wLine = withdrawalLine(this.smoking, this.clockMin, this.character.effects.has('smoker'));
     // GĐ51: the weight line takes one status row of its own — the
     // layout counts max(1, statuses) + 1 rows, matching what is drawn
     // below (the "Khỏe mạnh" line when there are no statuses + weight).
-    const L = healthPanelLayout(this.scale.height, Math.max(1, statuses.length) + 1, wounds.length);
+    // GĐ56: +1 more row when the withdrawal line is shown.
+    const L = healthPanelLayout(this.scale.height, Math.max(1, statuses.length) + 1 + (wLine ? 1 : 0), wounds.length);
     const H = L.panelH;
     const visibleWounds = L.visibleWounds;
     // clamp the scroll when wounds healed while scrolled down
@@ -9377,6 +9483,12 @@ export class MapScene extends Phaser.Scene {
       }),
     );
     y += 24;
+    // GĐ56: nicotine withdrawal — one line when a Smoker is past the
+    // smoke-free delay (counted in the layout above, like weight)
+    if (wLine) {
+      c.add(mkText(16, y, wLine, { fontSize: '14px', color: '#ff9a7a' }));
+      y += 24;
+    }
     // wound rows (click to select) — only the visible slice is drawn;
     // the rest scrolls with the wheel (healthScroll, in rows).
     y += 6;
@@ -10088,6 +10200,25 @@ export class MapScene extends Phaser.Scene {
       else if (wasSore) msg += ' — cơ đang căng nên tập chỉ được một nửa XP';
       this.showNotice(msg);
       if (this.skillsOpen) this.buildSkillsPanel();
+      return;
+    }
+    // GĐ56: finishing a cigarette — the smoke was lit (and consumed)
+    // when it started, so completion only applies the relief and
+    // resets the withdrawal clock. Smokers get −5 stress and −5
+    // unhappiness (B42); non-smokers get nothing from nicotine (and
+    // do not become addicted). The timed-action stimulus at the top
+    // of completeTimed already applied the small boredom relief for
+    // doing something (like any other finished timed action).
+    if (a.kind === 'smoke') {
+      const isSmoker = this.character.effects.has('smoker');
+      this.smoking = { lastSmokeMin: this.clockMin, smoked: this.smoking.smoked + 1 };
+      if (isSmoker) {
+        this.mood = noteSmoked(this.mood, true);
+        this.showNotice(`Đã hút xong 1 điếu — stress −${SMOKING.stressRelief}, buồn bã −${SMOKING.unhappinessRelief} (còn ${cigaretteCount(this.inventory)} điếu)`);
+      } else {
+        this.showNotice(`Đã hút xong 1 điếu — không phải người nghiện nên thuốc không giúp gì (còn ${cigaretteCount(this.inventory)} điếu)`);
+      }
+      if (this.invOpen) this.buildPanel();
       return;
     }
     // GĐ14: mending / lining a garment — the garment must still be in
