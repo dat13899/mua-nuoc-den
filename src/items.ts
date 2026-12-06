@@ -29,6 +29,7 @@ export type ItemKind =
   | 'clothing'
   | 'misc'
   | 'book' // GĐ13: skill books (readable, see src/books.ts)
+  | 'vhs' // GĐ45: VHS skill tapes (watchable on a powered TV, see src/vhs.ts)
   | 'seed'; // GĐ5: seed packets (planted, not eaten)
 
 export interface ItemDef {
@@ -91,6 +92,8 @@ export interface ItemDef {
   bookSkill?: SkillId;
   /** GĐ13: skill book — volume 1..5 (Beginner … Master) */
   bookVolume?: number;
+  /** GĐ45: VHS tape — which skill this tape teaches */
+  vhsSkill?: SkillId;
 }
 
 // --- item catalogue (weights / values are Zomboid-plausible) --------------
@@ -341,6 +344,44 @@ for (const skill of BOOK_SKILLS) {
       bookVolume: v,
     };
   }
+}
+
+// --- GĐ45: VHS skill tapes (Zomboid: one tape per learnable skill) -----
+// Same 11 learnable skills as books (see books.ts for why the other
+// 5 have none). Titles are short show names so the longest label
+// ("Băng VHS: Dạy nấu ăn  0.3kg  (Đã xem 100%)", 41 chars) still
+// fits the 330px inventory column (7.5px/char — see check_vhs).
+/** Show names for the tapes (the title is `Băng VHS: <show>`). */
+export const VHS_TITLES: Partial<Record<SkillId, string>> = {
+  carpentry: 'Nghề mộc',
+  cooking: 'Dạy nấu ăn',
+  firstAid: 'Sơ cứu',
+  farming: 'Trồng rau',
+  fishing: 'Câu cá',
+  mechanics: 'Sửa xe máy',
+  aiming: 'Bắn súng',
+  reloading: 'Nạp đạn',
+  electrical: 'Điện',
+  metalworking: 'Hàn xì',
+  tailoring: 'May vá',
+};
+
+/** Skills that have VHS tapes (Zomboid: the learnable ones). */
+export const VHS_SKILLS: SkillId[] = [...BOOK_SKILLS];
+
+/** Item def id for one tape: `vhs_<skill>`. */
+export function vhsDefId(skill: SkillId): string {
+  return `vhs_${skill}`;
+}
+
+for (const skill of VHS_SKILLS) {
+  ITEM_DEFS[vhsDefId(skill)] = {
+    id: vhsDefId(skill),
+    name: `Băng VHS: ${VHS_TITLES[skill]}`,
+    kind: 'vhs',
+    weight: 0.3,
+    vhsSkill: skill,
+  };
 }
 
 export interface ItemInstance {
@@ -903,6 +944,24 @@ LOOT_TABLES.shelf.entries.push(...bookLootEntries([1.2, 0.8, 0.5, 0.3, 0.15]));
 LOOT_TABLES.desk.entries.push(...bookLootEntries([0.8, 0.5, 0.3, 0.2, 0.1]));
 
 /**
+ * GĐ45: VHS tapes in loot. Tapes live where TVs live: on shelves
+ * (living room / TV stand) and desks, plus school libraries
+ * (SCHOOL_LOOT). One tape per skill, so the weight is per tape:
+ * 0.8 on a shelf is rarer than a vol-1 book (1.2) but commoner than
+ * a vol-5 book (0.15) — VHS cassettes were common in 1993 living
+ * rooms, just rarer than books. No video rental store exists in
+ * the OSM data, so there is no dedicated tape table (Zomboid's Hit
+ * Vids stores have no Hanoi equivalent here).
+ */
+function vhsLootEntries(weight: number): LootEntry[] {
+  return VHS_SKILLS.map((skill) => ({ id: vhsDefId(skill), w: weight, min: 1, max: 1 }));
+}
+
+// Tapes on the shelf and on the desk (rarer than books per title).
+LOOT_TABLES.shelf.entries.push(...vhsLootEntries(0.8));
+LOOT_TABLES.desk.entries.push(...vhsLootEntries(0.5));
+
+/**
  * GĐ13: school loot (used INSTEAD of the container's normal table
  * when the container is a shelf/desk inside a school building — see
  * MapScene.lootFor). 48 schools on the map; their shelves and desks
@@ -914,6 +973,8 @@ export const SCHOOL_LOOT: LootTable = {
   emptyChance: 0.15,
   entries: [
     ...bookLootEntries([2.5, 1.8, 1.2, 0.8, 0.5]),
+    // GĐ45: school libraries are the best tape source, like books
+    ...vhsLootEntries(2.0),
     { id: 'book', w: 2, min: 1, max: 2 },
     { id: 'backpack_school', w: 1, min: 1, max: 1 },
     { id: 'chips', w: 1, min: 1, max: 1 },

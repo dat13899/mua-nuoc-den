@@ -153,6 +153,13 @@ if (books.status !== 0) {
   failed = true;
   console.log(`!! check_books.mjs FAILED (exit ${books.status})`);
 }
+// GĐ45 VHS skill tapes check (1 tape per learnable skill, flat XP once, powered TV)
+console.log('\n=== check_vhs.mjs ===');
+const vhs = spawnSync(process.execPath, ['scripts/check_vhs.mjs'], { stdio: 'inherit' });
+if (vhs.status !== 0) {
+  failed = true;
+  console.log(`!! check_vhs.mjs FAILED (exit ${vhs.status})`);
+}
 // portrait-fix check (portrait = clean rotate prompt, not a playable layout)
 console.log('\n=== check_portrait.mjs ===');
 const portrait = spawnSync(process.execPath, ['scripts/check_portrait.mjs'], { stdio: 'inherit' });

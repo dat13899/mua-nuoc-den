@@ -40,6 +40,7 @@ const KIND_ICONS: Record<ItemKind, ItemIconSpec> = {
   backpack: { badge: '🎒', color: '#98b478' },
   clothing: { badge: '🧥', color: '#88a8c8' },
   book: { badge: '📖', color: '#b898d8' },
+  vhs: { badge: '📼', color: '#78a8d8' }, // GĐ45: VHS skill tapes
   seed: { badge: '🌱', color: '#78b858' },
   misc: { badge: '▪', color: '#a8a898' },
 };

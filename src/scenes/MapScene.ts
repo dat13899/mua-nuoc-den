@@ -620,6 +620,19 @@ import {
   markBookRead,
   type BooksRead,
 } from '../books';
+// GĐ45: VHS skill tapes (Zomboid: one tape per learnable skill, flat
+// XP once, needs a powered TV). Pure logic in vhs.ts; the scene only
+// wires it to the TV flow (timed action), XP and save.
+import {
+  VHS_MAX_LEVEL,
+  VHS_WATCH_MIN,
+  firstUnwatchedVhs,
+  freshVhsWatched,
+  isVhsWatched,
+  markVhsWatched,
+  vhsXpFor,
+  type VhsWatched,
+} from '../vhs';
 // GĐ11: firearms — guns, ammo, ballistics (Zomboid: powerful, loud,
 // ammo scarce). All pure logic lives in firearms.ts; the scene only
 // wires it to input / rendering / noise / timed actions.
@@ -1017,8 +1030,10 @@ interface OpenContainer {
 // GĐ14 adds mend / line (tailoring — the garment being mended or
 // lined; the target must still be in the inventory on completion).
 // GĐ15 adds baitTrap (bait a trap with a worm / vegetables, 3s).
+// GĐ45 adds watchVhs (watch a VHS skill tape on a powered TV —
+// the tape being watched; progress is kept on cancel like books).
 interface TimedAction {
-  kind: 'craft' | 'dismantle' | 'barricade' | 'unbarricade' | 'barricadeMetal' | 'unbarricadeMetal' | 'build' | 'cook' | 'fish' | 'forage' | 'dig' | 'worms' | 'watch' | 'siphon' | 'hotwire' | 'repair' | 'refuel' | 'pumpfill' | 'reload' | 'clearJam' | 'read' | 'repairGen' | 'burnCorpse' | 'relight' | 'mend' | 'line' | 'baitTrap';
+  kind: 'craft' | 'dismantle' | 'barricade' | 'unbarricade' | 'barricadeMetal' | 'unbarricadeMetal' | 'build' | 'cook' | 'fish' | 'forage' | 'dig' | 'worms' | 'watch' | 'siphon' | 'hotwire' | 'repair' | 'refuel' | 'pumpfill' | 'reload' | 'clearJam' | 'read' | 'repairGen' | 'burnCorpse' | 'relight' | 'mend' | 'line' | 'baitTrap' | 'watchVhs';
   label: string;
   total: number; // s
   left: number; // s
@@ -1037,6 +1052,7 @@ interface TimedAction {
   refuelUnits?: number; // GĐ9: units to pump (refuel / pumpfill)
   gun?: ItemInstance; // GĐ11: the gun being reloaded / unjammed
   book?: ItemInstance; // GĐ13: the skill book being read
+  vhs?: ItemInstance; // GĐ45: the VHS tape being watched
   genIdx?: number; // GĐ14: generator the repair works on
   corpseId?: number; // GĐ14: the corpse being burned
   campfireId?: number; // GĐ14: the campfire being relit / cooked on
@@ -1247,6 +1263,9 @@ export class MapScene extends Phaser.Scene {
   // Both are run state: reset in create(), saved in collectSaveData().
   private booksRead: BooksRead = freshBooksRead();
   private readProgress: Record<string, number> = {};
+  // GĐ45: VHS tapes — which skills' tapes were watched + interrupted-watch progress
+  private vhsWatched: VhsWatched = freshVhsWatched();
+  private vhsProgress: Record<string, number> = {};
   private placing: { buildKind: BuildKind; recipeId: string; genItem?: ItemInstance } | null = null;
   private sleeping = false;
   private sleepWakeMin = 0;
@@ -1603,6 +1622,10 @@ export class MapScene extends Phaser.Scene {
     // run restores them in applySaveData, which runs after create()).
     this.booksRead = freshBooksRead();
     this.readProgress = {};
+    // GĐ45: VHS tapes — a fresh run has watched nothing (a continued
+    // run restores them in applySaveData, which runs after create()).
+    this.vhsWatched = freshVhsWatched();
+    this.vhsProgress = {};
     // e2e-audit: reset the autosave watermark for a fresh run — after
     // scene.restart() ("Chơi lại") it kept the dead run's last autosave
     // hour, so a restarted run that died in the 09:00 hour would not
@@ -3876,6 +3899,11 @@ export class MapScene extends Phaser.Scene {
       const left = totalSec * (1 - done);
       const label = done > 0 ? `Đọc ${def.name} (tiếp tục ${Math.round(done * 100)}%)` : `Đọc ${def.name}`;
       this.startTimed({ kind: 'read', label, total: totalSec, left, book: inst });
+    } else if (def.kind === 'vhs') {
+      // GĐ45: a tape only plays on a TV — use E at a powered TV
+      // (tryWatchTv), not from the inventory.
+      this.showNotice('Băng VHS xem trên ti vi — đứng gần ti vi có điện rồi bấm E');
+      return;
     } else if (inst.defId === 'molotov') {
       // GĐ14: throw the molotov in the facing direction — it shatters
       // into a 3m fire pool for 10 seconds. Fire can only land
@@ -5949,6 +5977,11 @@ export class MapScene extends Phaser.Scene {
         read: { ...this.booksRead },
         progress: { ...this.readProgress },
       },
+      // GĐ45: VHS tapes — tapes watched + interrupted-watch progress
+      vhs: {
+        watched: { ...this.vhsWatched },
+        progress: { ...this.vhsProgress },
+      },
       // GĐ17: modified windows & upper-floor sheet ropes
       windows: [...this.windowStates.entries()].map(([key, state]) => ({ key, state: { ...state } })),
       sheetRopes: this.sheetRopes.map((rp) => ({ ...rp })),
@@ -6018,6 +6051,24 @@ export class MapScene extends Phaser.Scene {
       for (const [defId, frac] of Object.entries(r.books.progress)) {
         if (typeof frac === 'number' && Number.isFinite(frac)) {
           this.readProgress[defId] = Math.max(0, Math.min(1, frac));
+        }
+      }
+    }
+    // GĐ45: VHS tapes — old saves have no `vhs` field and load
+    // with nothing watched (validateSave allows the field to be
+    // absent). Watched flags are booleans; progress is clamped
+    // to 0..1.
+    this.vhsWatched = freshVhsWatched();
+    if (r.vhs?.watched) {
+      for (const [skill, v] of Object.entries(r.vhs.watched)) {
+        if (v === true) this.vhsWatched[skill as SkillId] = true;
+      }
+    }
+    this.vhsProgress = {};
+    if (r.vhs?.progress) {
+      for (const [defId, frac] of Object.entries(r.vhs.progress)) {
+        if (typeof frac === 'number' && Number.isFinite(frac)) {
+          this.vhsProgress[defId] = Math.max(0, Math.min(1, frac));
         }
       }
     }
@@ -7253,9 +7304,18 @@ export class MapScene extends Phaser.Scene {
         if (f.kind === 'tv' && d < 2) {
           const hour = (this.clockMin % SURVIVAL.minutesPerDay) / 60;
           const show = tvShowAt(hour);
+          // GĐ45: no show on — offer the first unwatched tape in the
+          // inventory instead (the tape plays on any powered TV).
+          const tape = !show
+            ? firstUnwatchedVhs(
+                this.inventory.items.map((it) => it.defId),
+                this.vhsWatched,
+                (skill) => skillLevel(this.character.skills, skill) < VHS_MAX_LEVEL,
+              )
+            : null;
           consider({
             kind: 'tv',
-            label: show ? `Xem ti vi: ${show.name}` : 'Ti vi (không có chương trình)',
+            label: show ? `Xem ti vi: ${show.name}` : tape ? `Xem ${tape.title}` : 'Ti vi (không có chương trình)',
             dist: d,
             building: this.currentBuilding,
             furn: f.id,
@@ -7583,6 +7643,29 @@ export class MapScene extends Phaser.Scene {
     const hour = (this.clockMin % SURVIVAL.minutesPerDay) / 60;
     const show = tvShowAt(hour);
     if (!show) {
+      // GĐ45: no show on — watch the first unwatched tape in the
+      // inventory instead (Zomboid: tapes play on any TV with
+      // power). A show airing takes priority: tapes can wait an
+      // hour, a live show cannot. Tapes the player cannot gain XP
+      // from (already watched, or skill at the media cap) are
+      // never offered — firstUnwatchedVhs skips them.
+      const tape = firstUnwatchedVhs(
+        this.inventory.items.map((it) => it.defId),
+        this.vhsWatched,
+        (skill) => skillLevel(this.character.skills, skill) < VHS_MAX_LEVEL,
+      );
+      if (tape) {
+        const inst = this.inventory.items.find((it) => it.defId === tape.defId);
+        const def = inst ? itemDef(inst) : undefined;
+        if (inst && def?.vhsSkill !== undefined) {
+          const totalSec = VHS_WATCH_MIN / SURVIVAL.minPerRealSec;
+          const done = this.vhsProgress[inst.defId] ?? 0;
+          const left = totalSec * (1 - done);
+          const label = done > 0 ? `Xem ${def.name} (tiếp tục ${Math.round(done * 100)}%)` : `Xem ${def.name}`;
+          this.startTimed({ kind: 'watchVhs', label, total: totalSec, left, vhs: inst });
+          return;
+        }
+      }
       const next = nextTvShow(hour);
       this.showNotice(`Hiện không có chương trình. Chương trình tiếp theo: ${next.name} lúc ${next.hour}:00.`);
       return;
@@ -8339,6 +8422,15 @@ export class MapScene extends Phaser.Scene {
       else {
         const done = this.readProgress[inst.defId] ?? 0;
         if (done > 0) s += `  (Đã đọc ${Math.round(done * 100)}%)`;
+      }
+    }
+    // GĐ45: a VHS tape shows whether it has been watched, or how
+    // much of it was watched before the watch was interrupted.
+    if (def.kind === 'vhs' && def.vhsSkill !== undefined) {
+      if (isVhsWatched(this.vhsWatched, def.vhsSkill)) s += '  (Đã xem)';
+      else {
+        const done = this.vhsProgress[inst.defId] ?? 0;
+        if (done > 0) s += `  (Đã xem ${Math.round(done * 100)}%)`;
       }
     }
     return s;
@@ -9202,6 +9294,14 @@ export class MapScene extends Phaser.Scene {
       if (frac > 0) this.readProgress[this.timed.book.defId] = frac;
       if (this.invOpen) this.buildPanel();
     }
+    // GĐ45: stopping mid-tape keeps the minutes already watched
+    // (like a book's pages) — the next watch resumes from this
+    // fraction. No XP is granted until the tape finishes.
+    if (this.timed.kind === 'watchVhs' && this.timed.vhs) {
+      const frac = Math.max(0, Math.min(1, 1 - this.timed.left / this.timed.total));
+      if (frac > 0) this.vhsProgress[this.timed.vhs.defId] = frac;
+      if (this.invOpen) this.buildPanel();
+    }
     this.timed = null;
     this.hideTimedUi();
     this.showNotice(reason);
@@ -9302,6 +9402,39 @@ export class MapScene extends Phaser.Scene {
         this.showNotice(`Đã đọc xong ${bookTitle(skill, volume)} — sẽ nhân ${BOOK_XP_MULTIPLIER} kinh nghiệm khi đạt cấp ${lo}–${hi}.`);
       } else {
         this.showNotice(`Đã đọc xong ${bookTitle(skill, volume)} — nhưng đã vượt cấp của nó rồi.`);
+      }
+      if (this.invOpen) this.buildPanel();
+      if (this.skillsOpen) this.buildSkillsPanel();
+      return;
+    }
+    // GĐ45: finishing a VHS tape — the tape must still be in the
+    // inventory (dropping it mid-watch is possible through the panel
+    // while the timed action runs; the identity check is on the
+    // object reference, like books). The tape is NOT consumed
+    // (Zomboid: you keep it); what is remembered is that this
+    // skill's tape was watched. XP is flat (VHS_XP) via gainSkillXp
+    // — the book multiplier still applies (Zomboid B42: media XP is
+    // multiplied by book multipliers) — and stops at the media cap.
+    if (a.kind === 'watchVhs') {
+      const tape = a.vhs;
+      const def = tape ? itemDef(tape) : undefined;
+      if (!tape || !def || !this.inventory.items.includes(tape) || def.vhsSkill === undefined) {
+        this.showNotice('Băng không còn trong túi — xem thất bại');
+        return;
+      }
+      const skill = def.vhsSkill;
+      const lv = skillLevel(this.character.skills, skill);
+      const xp = vhsXpFor(skill, lv, this.vhsWatched);
+      markVhsWatched(this.vhsWatched, skill);
+      delete this.vhsProgress[tape.defId];
+      if (xp > 0) {
+        // the notice shows the effective XP (Fast/Slow Learner and
+        // the book multiplier are applied inside gainSkillXp).
+        const effXp = Math.round(xp * this.character.effects.xpMult * bookXpMultiplier(this.booksRead, skill, lv));
+        this.gainSkillXp(skill, xp);
+        this.showNotice(`Đã xem xong ${def.name}: +${effXp} XP ${SKILL_NAME[skill]}`);
+      } else {
+        this.showNotice(`Đã xem xong ${def.name} — nhưng đã đạt cấp ${VHS_MAX_LEVEL} nên không thêm XP.`);
       }
       if (this.invOpen) this.buildPanel();
       if (this.skillsOpen) this.buildSkillsPanel();
@@ -13405,6 +13538,7 @@ export class MapScene extends Phaser.Scene {
         inv: serializeInventory(this.inventory, this.equippedWeapon),
         kills: this.kills,
         booksRead: { ...this.booksRead },
+        vhsWatched: { ...this.vhsWatched },
         milestones: [...this.unlockedMilestones],
         extraction: { ...this.extraction },
         challengeMode: this.challengeMode,
@@ -13439,6 +13573,7 @@ export class MapScene extends Phaser.Scene {
           inv: ReturnType<typeof serializeInventory>;
           kills: number;
           booksRead: BooksRead;
+          vhsWatched: VhsWatched;
           milestones: string[];
           extraction: ExtractionState;
           challengeMode: ChallengeModeId;
@@ -13460,6 +13595,7 @@ export class MapScene extends Phaser.Scene {
     this.equippedWeapon = restored.equippedWeapon;
     this.kills = tr.kills;
     this.booksRead = { ...tr.booksRead };
+    this.vhsWatched = { ...tr.vhsWatched };
     this.unlockedMilestones = new Set(tr.milestones);
     this.extraction = { ...tr.extraction };
     this.challengeMode = tr.challengeMode;

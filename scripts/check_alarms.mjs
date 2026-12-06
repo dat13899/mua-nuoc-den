@@ -316,7 +316,8 @@ check('save: applySaveData restores alarms + resumes the wail at once',
     const i = scene.indexOf('private applySaveData');
     // GĐ14: sensors + campfires pushed the alarm-restore lines past
     // 7000 chars from the method start (the wail-resume line sits at ~7020).
-    const body = scene.slice(i, i + 8000);
+    // GĐ45: the VHS restore block pushed them further (wail-resume at ~7980).
+    const body = scene.slice(i, i + 9000);
     return body.includes('this.alarms = deserializeAlarms(r.alarms, this.clockMin)') &&
       body.includes('this.alarmNoiseT = 0;') &&
       body.includes('this.sfx.setAlarmLevel(this.alarmLevelFor(this.alarms.active.bIdx));');

@@ -244,6 +244,14 @@ export interface RunSave {
     read: Partial<Record<string, number>>;
     progress: Record<string, number>;
   };
+  /** GĐ45: VHS tapes (optional — old saves do not have it).
+   * `watched` is the per-skill flag of tapes watched (see vhs.ts);
+   * `progress` is the fraction watched (0..1) per tape def id, kept
+   * when a watch is interrupted. Old saves load with nothing watched. */
+  vhs?: {
+    watched: Partial<Record<string, boolean>>;
+    progress: Record<string, number>;
+  };
   /** GĐ14: campfires (optional — old saves do not have it; the scene
    * starts with none). Fire pools and burning corpses are TRANSIENT
    * (10 real seconds) and are never saved — a load never resurrects
@@ -527,6 +535,21 @@ function isBooks(v: unknown): boolean {
 }
 
 /**
+ * GĐ45 VHS tapes: optional (old saves do not have it). When present
+ * it must be { watched, progress } with boolean watched flags and
+ * progress fractions (0..1). A malformed entry is discarded with
+ * the whole save, like every other corrupt field.
+ */
+function isVhs(v: unknown): boolean {
+  if (v === undefined) return true;
+  if (!isObj(v)) return false;
+  if (!isObj(v.watched) || !isObj(v.progress)) return false;
+  const watchedOk = Object.values(v.watched).every((b) => isBool(b));
+  const progOk = Object.values(v.progress).every((p) => isNum(p) && p >= 0 && p <= 1);
+  return watchedOk && progOk;
+}
+
+/**
  * GĐ14 campfires: optional (old saves do not have the field). When
  * present, every entry carries a numeric id + position + fuel and a
  * boolean lit flag (applySaveData re-derives the next id from max+1).
@@ -631,6 +654,7 @@ export function validateSave(data: unknown): SaveData | null {
   if (!isCorpseArray(r.corpses)) return null;
   if (!isSensorArray(r.sensors)) return null;
   if (!isBooks(r.books)) return null;
+  if (!isVhs(r.vhs)) return null;
   if (!isCampfireArray(r.campfires)) return null;
   if (!isTrapArray(r.traps)) return null;
   if (!isNum(r.driving) || !isBool(r.radioOn) || !isNum(r.radioMin) || !isNum(r.lastForecastDay)) return null;
