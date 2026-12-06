@@ -30,6 +30,7 @@ import {
   defaultCharacter,
   pointsOf,
   randomCharacter,
+  startingWeightKg,
   toggleTrait,
   traitsValid,
   traitById,
@@ -37,6 +38,7 @@ import {
   type Occupation,
   type Trait,
 } from '../skills';
+import { WEIGHT_BAND_NAME, weightBand } from '../weight';
 // uiux-hud: the columns scroll (wheel + drag) on short screens —
 // see creationScrollLayout in uilayout.ts.
 import { creationScrollLayout } from '../uilayout';
@@ -461,8 +463,17 @@ export class CreationScene extends Phaser.Scene {
     cols.add(mkText(colX[2], py + 16, `Nghề: ${occ.name}`, { fontSize: '14px', color: '#ffd75e' }));
     cols.add(mkText(colX[2], py + 38, `Kỹ năng đầu: ${skillSummary}`, { fontSize: '14px', color: '#cccccc' }));
     const traitNames = this.traitIds.map((id) => traitById(id)?.name ?? id).join(', ') || 'không có';
+    // GĐ59: show the starting weight the traits set (no weight trait
+    // → 80 kg; Underweight 55 / Overweight 105 / Obese 110 kg) plus
+    // its band, so the player sees the penalty before starting. The
+    // weight line rides in the SAME text object as the trait line —
+    // one mkText, so a long trait list wrapping to 2 lines can never
+    // overlap it.
+    const startKg = startingWeightKg(this.traitIds);
+    const startBand = weightBand(startKg);
+    const bandNote = startBand === 'normal' ? '' : ` — ${WEIGHT_BAND_NAME[startBand]}`;
     cols.add(
-      mkText(colX[2], py + 58, `Đặc điểm: ${traitNames}`, {
+      mkText(colX[2], py + 58, `Đặc điểm: ${traitNames}\nCân nặng khởi đầu: ${startKg} kg${bandNote}`, {
         fontSize: '14px',
         color: '#cccccc',
         wordWrap: { width: colW },

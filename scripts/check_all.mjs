@@ -602,5 +602,20 @@ if (sleep.status !== 0) {
   failed = true;
   console.log(`!! check_sleep.mjs FAILED (exit ${sleep.status})`);
 }
+// GĐ59 weight traits (Zomboid B41 selectable form — B42 made these
+// dynamic states, but this game's trait system is point-based):
+// Underweight +6 / Overweight +6 / Obese +10, mutually exclusive as
+// one group; starting weights 55 / 105 / 110 kg (B41 starts 70/90/
+// 105 would sit in this game's normal 60–100 band and be free
+// points, so the starts are the smallest band-correct values inside
+// Zomboid's documented presence ranges); Obese does NOT exclude
+// Athletic (B42.18 game-files table); fresh run starts at the trait
+// weight, old saves load at 80 kg.
+console.log('\n=== check_weighttraits.mjs ===');
+const weighttraits = spawnSync(process.execPath, ['scripts/check_weighttraits.mjs'], { stdio: 'inherit' });
+if (weighttraits.status !== 0) {
+  failed = true;
+  console.log(`!! check_weighttraits.mjs FAILED (exit ${weighttraits.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

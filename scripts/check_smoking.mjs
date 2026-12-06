@@ -112,10 +112,10 @@ check('Smoker is mutually exclusive with Athletic (B42) both ways',
   TRAIT_OPPOSITES.smoker === 'athletic' &&
   JSON.stringify(toggleTrait(['athletic'], 'smoker')) === JSON.stringify(['smoker']) &&
   JSON.stringify(toggleTrait(['smoker'], 'athletic')) === JSON.stringify(['athletic']), '');
-check('22 traits total (11 good + 11 bad) — Smoker is the 22nd',
-  TRAITS.length === 22 &&
+check('25 traits total (11 good + 14 bad) — GĐ59 added the weight trio after Smoker',
+  TRAITS.length === 25 &&
   TRAITS.filter((t) => t.kind === 'good').length === 11 &&
-  TRAITS.filter((t) => t.kind === 'bad').length === 11, TRAITS.length);
+  TRAITS.filter((t) => t.kind === 'bad').length === 14, TRAITS.length);
 check('Smoker starting kit is wired in the scene (pack of 20 + lighter)',
   scene.includes("this.character.effects.has('smoker')") &&
   scene.includes("makeItem('cigarettes', undefined, SMOKING.packSize)") &&

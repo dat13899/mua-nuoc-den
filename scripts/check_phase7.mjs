@@ -139,10 +139,10 @@ check('GĐ15: every occupation kit + katana fits the 12 kg base capacity (Invent
   }), JSON.stringify(OCCUPATIONS.map((o) => [o.id, o.items.reduce((w, [id, n]) => w + ITEM_DEFS[id].weight * n, 0)])));
 
 // --- traits: point system ------------------------------------------------------
-check('22 traits: 11 good (cost < 0) + 11 bad (cost > 0) — GĐ56 added Smoker',
-  TRAITS.length === 22 &&
+check('25 traits: 11 good (cost < 0) + 14 bad (cost > 0) — GĐ59 added the weight trio',
+  TRAITS.length === 25 &&
   TRAITS.filter((t) => t.kind === 'good').length === 11 &&
-  TRAITS.filter((t) => t.kind === 'bad').length === 11 &&
+  TRAITS.filter((t) => t.kind === 'bad').length === 14 &&
   TRAITS.every((t) => (t.kind === 'good') === (t.cost < 0)), '');
 check('trait costs are Zomboid values (Strong -6, Athletic -10, Fast Learner -6, Brave -4, Handy -4, Outdoorsman -2; GĐ15: Keen Eyesight -2, Keen Hearing -6, Thick Skinned -6, Fast Healer -6, Graceful -4)',
   traitById('strong').cost === -6 && traitById('athletic').cost === -10 &&

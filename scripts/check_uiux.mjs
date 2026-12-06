@@ -303,15 +303,20 @@ check('menu: compact mode is H<500 with 46px steps, 12px padding (buttons stay >
 
 // --- creation scroll -----------------------------------------------------------
 {
+  // GĐ59: 14 bad traits (was 11) → the trait column runs 3 rows
+  // taller: content bottom 856 → 1042 (traitBottom = 96+56+22 +
+  // 14×62). The columns scroll, so taller content is fine as long as
+  // maxScroll covers it — at 1000px scrolling is now needed too.
   const L = M.creationScrollLayout(390);
-  check('creation 390px: content bottom 856 (traits), max scroll 536 covers it exactly',
-    L.contentBottom === 856 && L.maxScroll === 536 && L.contentBottom - L.maxScroll === L.viewBottom,
+  check('creation 390px: content bottom 1042 (traits), max scroll 722 covers it exactly',
+    L.contentBottom === 1042 && L.maxScroll === 722 && L.contentBottom - L.maxScroll === L.viewBottom,
     JSON.stringify(L));
   const L2 = M.creationScrollLayout(881);
-  check('creation 881px: max scroll 45 (traits need 856, view ends at 811)',
-    L2.maxScroll === 45, JSON.stringify(L2));
+  check('creation 881px: max scroll 231 (traits need 1042, view ends at 811)',
+    L2.maxScroll === 231, JSON.stringify(L2));
   const L3 = M.creationScrollLayout(1000);
-  check('creation 1000px: no scroll needed', L3.maxScroll === 0, JSON.stringify(L3));
+  check('creation 1000px: max scroll 112 (traits need 1042, view ends at 930)',
+    L3.maxScroll === 112, JSON.stringify(L3));
 }
 
 // --- no font below 14px in the three scenes -------------------------------------

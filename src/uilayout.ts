@@ -581,8 +581,11 @@ export function creationScrollLayout(screenH: number): {
   const bad = TRAITS.filter((t) => t.kind === 'bad').length;
   const occBottom = CREATION_TOP_Y + 30 + OCCUPATIONS.length * CREATION_OCC_ROW_H;
   const traitBottom = CREATION_TOP_Y + 56 + 22 + Math.max(good, bad) * CREATION_TRAIT_ROW_H;
-  // Right column: swatch rows + preview (py = ay+150) + 3 summary lines.
-  const rightBottom = CREATION_TOP_Y + 30 + 24 + 56 + 24 + 64 + 150 + 58 + 40;
+  // Right column: swatch rows + preview (py = ay+150) + summary lines
+  // (Nghề / Kỹ năng / Đặc điểm + Cân nặng khởi đầu — GĐ59 added the
+  // weight line inside the trait text object, so the summary can span
+  // 3 lines ≈ 60px below the py+58 trait line).
+  const rightBottom = CREATION_TOP_Y + 30 + 24 + 56 + 24 + 64 + 150 + 58 + 60;
   const contentBottom = Math.max(occBottom, traitBottom, rightBottom);
   const viewTop = CREATION_TOP_Y;
   const viewBottom = screenH - CREATION_BUTTONS_Y;

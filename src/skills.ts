@@ -347,6 +347,10 @@ export {
   bodyRepairAmount,
 } from './vehicles';
 
+// GĐ59: the default starting weight (80 kg) lives in weight.ts; the
+// weight traits override it via startingWeightKg below.
+import { WEIGHT } from './weight';
+
 // --- GĐ14: electrical -----------------------------------------------------------
 // (Zomboid: Electrical is the wiring skill — hotwire by either skill,
 // build radios, repair generators. The math lives in electrical.ts;
@@ -555,6 +559,40 @@ export const TRAITS: Trait[] = [
   // and unhappiness decrease after smoking tobacco."). The withdrawal
   // loop lives in smoking.ts; the scene checks has('smoker') directly.
   { id: 'smoker', name: 'Nghiện thuốc', desc: 'Hút thuốc giải stress; lâu không hút thì stress tăng dần. Bắt đầu với thuốc lá + bật lửa', cost: 3, kind: 'bad' },
+  // GĐ59: weight traits — the B41 SELECTABLE form. B41: Underweight
+  // +6 (start 70 kg, present 65–75), Overweight +6 (start 90 kg,
+  // present 85–100), Obese +10 (start 105 kg, present 100+). B42
+  // reworked these into DYNAMIC weight states (Low / High / Very
+  // High Weight, cost 0 — pzfans B42.19: Low Weight start 70, High
+  // Weight start 95 from Slow Metabolism, Very High Weight start
+  // 105) with Fast/Slow Metabolism (−2) as the selectable picks —
+  // but this game's trait system is point-based, so the B41
+  // selectable form is kept and the points are the B41 values.
+  // The starting weights below are NOT the literal B41 starts: this
+  // game's weight bands (GĐ51) are under <60 kg / normal 60–100 /
+  // over >100 kg, so B41's 70/90 kg would sit in the normal band and
+  // the traits would be free points. The starts below are the
+  // smallest band-correct values inside Zomboid's documented
+  // presence ranges: Underweight 55 kg (Very Underweight is present
+  // 50–65 kg), Overweight 105 kg and Obese 110 kg (Obese is present
+  // 100+ kg; the brief's "~110 kg" example). Each trait therefore
+  // starts in its penalised band and the band penalty lifts as
+  // weight returns to normal through eating / dieting.
+  // Obese keeps the true +10 (not clamped to the +6 ceiling GĐ15
+  // used for Deaf/Thin Skinned): the weight-band penalty IS the
+  // trait's whole effect here, and Obese starts 5 kg deeper in the
+  // over band than Overweight — 5+ more days of dieting to reach
+  // normal — so the extra 4 points are paid for in game.
+  // Exclusivity: the three are one group (one body, one weight) —
+  // see TRAIT_EXCLUSIVE_GROUPS below. Obese does NOT exclude
+  // Athletic: the B42.18 exclusion table checked against the game
+  // files (zap-hosting trait calculator) lists Athletic as exclusive
+  // with Fit, Unfit, Out of Shape and Smoker only; only the extreme
+  // Very Low Weight state (start 60, not a trait here) blocks
+  // Athletic (pzfans B42.19).
+  { id: 'underweight', name: 'Thiếu cân', desc: 'Bắt đầu ở 55 kg — Thiếu cân (Sức mạnh −1, Thể lực −1, hồi máu chậm) cho tới khi ăn lên đủ cân', cost: 6, kind: 'bad' },
+  { id: 'overweight', name: 'Thừa cân', desc: 'Bắt đầu ở 105 kg — Thừa cân (Thể lực −1, chạy chậm 10%, mệt nhanh) cho tới khi ăn kiêng về đủ cân', cost: 6, kind: 'bad' },
+  { id: 'obese', name: 'Béo phì', desc: 'Bắt đầu ở 110 kg — Thừa cân nặng (Thể lực −1, chạy chậm 10%, mệt nhanh) cho tới khi giảm cân', cost: 10, kind: 'bad' },
 ];
 
 export function traitById(id: string): Trait | undefined {
@@ -603,6 +641,43 @@ export const TRAIT_OPPOSITES: Record<string, string> = {
   smoker: 'athletic',
 };
 
+/** Mutually-exclusive trait GROUPS (more than a pair — pick at most
+ * one per group). Zomboid groups weight the same way: one body, one
+ * weight — Underweight / Overweight / Obese cannot combine. A plain
+ * TRAIT_OPPOSITES pair cannot express a trio (one key, one value),
+ * so groups live here and toggleTrait + randomCharacter honour them. */
+export const TRAIT_EXCLUSIVE_GROUPS: string[][] = [
+  ['underweight', 'overweight', 'obese'],
+];
+
+/** True when two traits cannot be taken together (opposite pair or
+ * same exclusive group). */
+export function traitsConflict(a: string, b: string): boolean {
+  if (a === b) return false;
+  if (TRAIT_OPPOSITES[a] === b || TRAIT_OPPOSITES[b] === a) return true;
+  return TRAIT_EXCLUSIVE_GROUPS.some((g) => g.includes(a) && g.includes(b));
+}
+
+/**
+ * Starting weight in kg for a trait set (GĐ59 — the grounding is in
+ * the trait comments above). No weight trait → the Zomboid default
+ * 80 kg. The first weight trait wins (the trio is mutually
+ * exclusive, so at most one is ever present).
+ */
+export const TRAIT_START_WEIGHT_KG: Record<string, number> = {
+  underweight: 55,
+  overweight: 105,
+  obese: 110,
+};
+
+export function startingWeightKg(traitIds: string[]): number {
+  for (const id of traitIds) {
+    const kg = TRAIT_START_WEIGHT_KG[id];
+    if (typeof kg === 'number') return kg;
+  }
+  return WEIGHT.startKg;
+}
+
 /**
  * Toggle a trait in the set: turning one on removes its opposite
  * (Zomboid: opposites are mutually exclusive). Returns the new list.
@@ -619,6 +694,11 @@ export function toggleTrait(traitIds: string[], id: string): string[] {
   let out = [...traitIds];
   if (opp) out = out.filter((t) => t !== opp);
   for (const r of reverses) out = out.filter((t) => t !== r);
+  // GĐ59: exclusive groups — drop every other member of any group
+  // this trait belongs to (the weight trio: one body, one weight).
+  for (const group of TRAIT_EXCLUSIVE_GROUPS) {
+    if (group.includes(id)) out = out.filter((t) => t === id || !group.includes(t));
+  }
   out.push(id);
   return out;
 }
@@ -769,9 +849,11 @@ export function randomCharacter(rng: () => number): CharacterChoice {
   for (const t of shuffled) {
     if (traitIds.length >= want) break;
     // opposites are mutually exclusive (Zomboid) — skip a trait whose
-    // opposite was already picked
+    // opposite was already picked (GĐ59: same for exclusive groups —
+    // the weight trio)
     const opp = TRAIT_OPPOSITES[t.id];
     if (opp && traitIds.includes(opp)) continue;
+    if (traitIds.some((x) => traitsConflict(t.id, x))) continue;
     traitIds.push(t.id);
   }
   const bad = shuffled.filter((t) => t.kind === 'bad');
@@ -781,6 +863,7 @@ export function randomCharacter(rng: () => number): CharacterChoice {
     if (traitIds.includes(t.id)) continue;
     const opp = TRAIT_OPPOSITES[t.id];
     if (opp && traitIds.includes(opp)) continue;
+    if (traitIds.some((x) => traitsConflict(t.id, x))) continue;
     traitIds.push(t.id);
   }
   // safety net: with opposites blocked, the bad traits left may not

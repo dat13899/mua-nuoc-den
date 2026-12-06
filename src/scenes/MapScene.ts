@@ -616,6 +616,7 @@ import {
   skillLevel,
   sneakDetectionMult,
   sprintSpeedMult,
+  startingWeightKg,
   strengthDamageMult,
   tailoringTimeMult,
   xpForNext,
@@ -1936,6 +1937,11 @@ export class MapScene extends Phaser.Scene {
       defaultCharacter();
     if (this.loadedSave) this.registry.set('character', this.loadedSave.run.character);
     this.character = buildCharacter(choice);
+    // GĐ59: weight traits set the starting weight (Underweight 55 /
+    // Overweight 105 / Obese 110 kg — the GĐ51 band penalty applies
+    // from day one); a continued run restores the saved kilos in
+    // applySaveData, which runs after create().
+    this.weight = freshWeightState(startingWeightKg(this.character.choice.traitIds));
     this.sneaking = false;
     this.panic = 0;
     this.skillsOpen = false;

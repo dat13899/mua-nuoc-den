@@ -46,10 +46,12 @@ const seqRng = (values) => {
 
 // --- the 9 new traits ----------------------------------------------------------
 // GĐ56: +1 bad trait (Smoker) → 22 traits total: 11 good + 11 bad
-check('22 traits total: 11 good + 11 bad (was 21: 11 + 10; GĐ56 added Smoker)',
-  TRAITS.length === 22 &&
+// GĐ59: +3 bad traits (Underweight / Overweight / Obese) → 25 traits
+// total: 11 good + 14 bad
+check('25 traits total: 11 good + 14 bad (was 22: 11 + 11; GĐ59 added the weight trio)',
+  TRAITS.length === 25 &&
   TRAITS.filter((t) => t.kind === 'good').length === 11 &&
-  TRAITS.filter((t) => t.kind === 'bad').length === 11, TRAITS.length);
+  TRAITS.filter((t) => t.kind === 'bad').length === 14, TRAITS.length);
 check('new good costs (Zomboid: Keen Eyesight -2, Keen Hearing -6, Fast Healer -6, Graceful -4; Thick Skinned -8 clamped to -6)',
   traitById('keenEyesight').cost === -2 && traitById('keenHearing').cost === -6 &&
   traitById('thickSkinned').cost === -6 && traitById('fastHealer').cost === -6 &&

@@ -148,8 +148,11 @@ export interface WeightState {
   lastDay: number;
 }
 
-export function freshWeightState(): WeightState {
-  return { kg: WEIGHT.startKg, kcalToday: 0, lastDay: 1 };
+export function freshWeightState(startKg: number = WEIGHT.startKg): WeightState {
+  // GĐ59: weight traits override the start (Underweight 55 /
+  // Overweight 105 / Obese 110 kg — startingWeightKg in skills.ts);
+  // the clamp keeps any caller honest, as always.
+  return { kg: Math.max(WEIGHT.minKg, Math.min(WEIGHT.maxKg, startKg)), kcalToday: 0, lastDay: 1 };
 }
 
 /** Record food eaten: adds its calories to today's tally. */
