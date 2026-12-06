@@ -455,6 +455,13 @@ import {
   type StreetProp,
   type TreeSpot,
 } from '../render';
+import {
+  drawSurfaceDetail,
+  drawSurfaceDetails,
+  scatterSurfaceDetails,
+  wetFactor,
+  type SurfaceDetail,
+} from '../surfacedetail';
 // UI polish: every UI text uses the system sans stack (Vietnamese
 // diacritics render attached) — see src/ui.ts.
 import {
@@ -1030,6 +1037,9 @@ export class MapScene extends Phaser.Scene {
   private treeGrid = new Map<string, TreeSpot[]>();
   /** world variety: deterministic street props + their collision grid */
   private props: StreetProp[] = [];
+  /** GĐ16: surface details (seeded scatter — litter/cracks/puddles/
+   * grime/poles/laundry/AC/signs), drawn in two layers (see draw()) */
+  private surface: SurfaceDetail[] = [];
   private propGrid = new Map<string, StreetProp[]>();
   /** building index -> 'shop' | 'hospital' (shopfront look) */
   private shopfronts = new Map<number, 'shop' | 'hospital'>();
@@ -1111,6 +1121,8 @@ export class MapScene extends Phaser.Scene {
     }
     // world variety: street props + shopfront looks (deterministic)
     this.props = scatterProps(this.map, this.trees);
+    // GĐ16: surface details (deterministic scatter)
+    this.surface = scatterSurfaceDetails(this.map);
     this.propGrid = new Map();
     for (const p of this.props) {
       if (p.r <= 0) continue; // walk-through decorations need no grid
@@ -10040,6 +10052,10 @@ export class MapScene extends Phaser.Scene {
       this.drawProp(g, p);
     }
 
+    // GĐ16: surface details — ground layer (litter/cracks/puddles/
+    // grime), drawn after ground props so they sit on the ground
+    drawSurfaceDetails(g, this.surface, { minX: wMinX, maxX: wMaxX, minY: wMinY, maxY: wMaxY }, wetFactor(this.currentWeather()), 'ground');
+
     // GĐ12: helicopter ground shadow — a dark ellipse under the flying
     // helicopter so the player can track it (only over the map itself;
     // outside the map there is no ground to shadow)
@@ -10107,6 +10123,8 @@ export class MapScene extends Phaser.Scene {
       tree?: TreeSpot;
       /** world variety: a solid street prop (bike / stall / bin / ...) */
       prop?: StreetProp;
+      /** GĐ16: a raised surface detail (pole / laundry / AC / sign) */
+      sd?: SurfaceDetail;
       /** eye-fix5: this building is drawn FADED (the player is behind
        * it and it covers them) — hide its roof, so the player cannot
        * read as standing ON the roof (see the fade branch below). */
@@ -10297,6 +10315,13 @@ export class MapScene extends Phaser.Scene {
       if (p.x < wMinX - 3 || p.x > wMaxX + 3 || p.y < wMinY - 3 || p.y > wMaxY + 3) continue;
       items.push({ depth: p.x + p.y, prop: p, alpha: 1 });
     }
+    // GĐ16: surface details — raised layer (poles/laundry/AC/signs)
+    // join the depth sort like solid props
+    for (const d of this.surface) {
+      if (d.kind !== 'pole' && d.kind !== 'laundry' && d.kind !== 'ac' && d.kind !== 'sign') continue;
+      if (d.x < wMinX - 3 || d.x > wMaxX + 3 || d.y < wMinY - 3 || d.y > wMaxY + 3) continue;
+      items.push({ depth: d.x + d.y, sd: d, alpha: 1 });
+    }
     items.sort((a, b2) => a.depth - b2.depth);
     for (const it of items) {
       // PIXELLAB TRIAL: two world layers keep the Y-sort exact — items
@@ -10321,6 +10346,7 @@ export class MapScene extends Phaser.Scene {
       else if (it.pump) this.drawPump(gg, it.pump);
       else if (it.tree) this.drawTree(gg, it.tree);
       else if (it.prop) this.drawProp(gg, it.prop);
+      else if (it.sd) drawSurfaceDetail(gg, it.sd, wetFactor(this.currentWeather()));
       else this.drawPlayer(gg);
     }
     // GĐ9: headlight cone at night (lights on, driving) — a warm wedge
