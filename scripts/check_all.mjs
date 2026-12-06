@@ -503,5 +503,14 @@ if (uifix49.status !== 0) {
   failed = true;
   console.log(`!! check_uifix49.mjs FAILED (exit ${uifix49.status})`);
 }
+// GĐ51 Weight: body weight follows daily calories (80 kg start,
+// 35–140 clamp); under/overweight cut effective Strength/Fitness,
+// speed, fatigue and healing; settled once per game-day; saved.
+console.log('\n=== check_weight.mjs ===');
+const weight = spawnSync(process.execPath, ['scripts/check_weight.mjs'], { stdio: 'inherit' });
+if (weight.status !== 0) {
+  failed = true;
+  console.log(`!! check_weight.mjs FAILED (exit ${weight.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

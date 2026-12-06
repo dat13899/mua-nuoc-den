@@ -74,3 +74,4 @@ export * from '../src/zomboidLighting'; // GĐ42: Zomboid raycasted FOV shadow s
 export * from '../src/zomboidSprites'; // GĐ43: Zomboid 2:1 isometric furniture & street props sprite atlases (pure)
 export * from '../src/erosion'; // GĐ46: erosion — hoang hóa theo ngày đã sống (pure)
 export * from '../src/exercise'; // GĐ47: exercise — hít đất / gập bụng / burpee / squat (pure)
+export * from '../src/weight'; // GĐ51: weight — cân nặng theo calo, Thiếu cân / Thừa cân (pure)

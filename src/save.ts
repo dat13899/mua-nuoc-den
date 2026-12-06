@@ -36,6 +36,7 @@ import type { BikeState } from './twowheel';
 import type { MapNote } from './worldmap';
 import type { Safehouse } from './safehouse';
 import type { ExerciseSave } from './exercise';
+import type { WeightSave } from './weight';
 
 export const SAVE_VERSION = 1;
 export const SAVE_KEY = 'zomboid-hanoi-save-v1';
@@ -283,6 +284,9 @@ export interface RunSave {
   /** GĐ47: exercise — muscle strain + interrupted-set progress
    * (optional — old saves do not have it; the scene starts fresh). */
   exercise?: ExerciseSave;
+  /** GĐ51: weight — kilos + today's calories + last settled day
+   * (optional — old saves do not have it; the scene starts at 80 kg). */
+  weight?: WeightSave;
 }
 
 export interface SaveData {
@@ -572,6 +576,29 @@ function isExercise(v: unknown): boolean {
 }
 
 /**
+ * GĐ51 weight: optional (old saves do not have it). When present it
+ * must be { kg 35..140, kcalToday >= 0, lastDay >= 1 }. A malformed
+ * entry is discarded with the whole save, like every other corrupt
+ * field. (The scene's weightFromSave clamps again on load, so a
+ * hand-edited save inside the valid range still cannot break the tick.)
+ */
+function isWeight(v: unknown): boolean {
+  if (v === undefined) return true;
+  if (!isObj(v)) return false;
+  const o = v as { kg?: unknown; kcalToday?: unknown; lastDay?: unknown };
+  return (
+    isNum(o.kg) &&
+    (o.kg as number) >= 35 &&
+    (o.kg as number) <= 140 &&
+    isNum(o.kcalToday) &&
+    (o.kcalToday as number) >= 0 &&
+    isNum(o.lastDay) &&
+    (o.lastDay as number) >= 1 &&
+    Number.isInteger(o.lastDay as number)
+  );
+}
+
+/**
  * GĐ45 VHS tapes: optional (old saves do not have it). When present
  * it must be { watched, progress } with boolean watched flags and
  * progress fractions (0..1). A malformed entry is discarded with
@@ -701,6 +728,7 @@ export function validateSave(data: unknown): SaveData | null {
   if (!isBooks(r.books)) return null;
   if (!isVhs(r.vhs)) return null;
   if (!isExercise(r.exercise)) return null;
+  if (!isWeight(r.weight)) return null;
   if (!isCampfireArray(r.campfires)) return null;
   if (!isTrapArray(r.traps)) return null;
   if (!isNum(r.driving) || !isBool(r.radioOn) || !isNum(r.radioMin) || !isNum(r.lastForecastDay)) return null;

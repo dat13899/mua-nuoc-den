@@ -144,7 +144,10 @@ check('inv: panel width >= 680px', INV_PANEL_W >= 680, INV_PANEL_W);
 check('health: panel width >= 680px', HEALTH_PANEL_W >= 680, HEALTH_PANEL_W);
 check('inv: no English "Container" string left', !/'Container'/.test(mapScene) && mapScene.includes('Tủ chứa đồ'), '');
 check('inv: row height 26px', PANEL_ROW_H === 26, PANEL_ROW_H);
-check('health: height fits content (no fixed 440)', !/const W = HEALTH_PANEL_W;\n\s*const H = 440/.test(mapScene) && mapScene.includes('healthPanelLayout(this.scale.height, statuses.length, wounds.length)') && uiLayout.includes('const fullH = 204 + statusH + Math.max(1, woundCount) * 26'), '');
+// GĐ51: the Health panel now draws a weight line in the status area,
+// so the layout call counts max(1, statuses) + 1 rows — the formula
+// itself (204 + statusH + wounds*26) is unchanged.
+check('health: height fits content (no fixed 440)', !/const W = HEALTH_PANEL_W;\n\s*const H = 440/.test(mapScene) && mapScene.includes('healthPanelLayout(this.scale.height, Math.max(1, statuses.length) + 1, wounds.length)') && uiLayout.includes('const fullH = 204 + statusH + Math.max(1, woundCount) * 26'), '');
 check('health: footer split in two lines', mapScene.includes("'P giảm đau, T kháng sinh'") && !/Chuột: chọn vết thương.*P giảm đau, T kháng sinh/.test(mapScene), '');
 check('inv: longest item label fits its 330px column', (() => {
   // worst case per item kind, mirroring itemLabel() exactly:

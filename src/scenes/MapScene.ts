@@ -655,6 +655,24 @@ import {
   type ExerciseId,
   type ExerciseState,
 } from '../exercise';
+// GĐ51: weight (Zomboid: 80 kg start, 35–140 clamp, calories in/out
+// move it slowly; under/overweight cut effective Strength/Fitness,
+// speed, fatigue and healing). Pure logic in weight.ts; the scene
+// only wires eating, the midnight settle, the penalties and save.
+import {
+  WEIGHT,
+  addKcal,
+  effectiveLevelWithWeight,
+  freshWeightState,
+  tickDay,
+  weightBand,
+  weightFatigueDrainMult,
+  weightFromSave,
+  weightHealMult,
+  weightLine,
+  weightSpeedMult,
+  type WeightState,
+} from '../weight';
 // GĐ11: firearms — guns, ammo, ballistics (Zomboid: powerful, loud,
 // ammo scarce). All pure logic lives in firearms.ts; the scene only
 // wires it to input / rendering / noise / timed actions.
@@ -1307,6 +1325,8 @@ export class MapScene extends Phaser.Scene {
   private vhsProgress: Record<string, number> = {};
   // GĐ47: exercise — muscle strain + interrupted-set progress (reps done)
   private exercise: ExerciseState = freshExerciseState();
+  // GĐ51: weight — kilos + today's calories + last settled day
+  private weight: WeightState = freshWeightState();
   private placing: { buildKind: BuildKind; recipeId: string; genItem?: ItemInstance } | null = null;
   private sleeping = false;
   private sleepWakeMin = 0;
@@ -1683,6 +1703,9 @@ export class MapScene extends Phaser.Scene {
     // GĐ47: exercise — a fresh run has no muscle strain and no
     // half-finished set (a continued run restores them in applySaveData)
     this.exercise = freshExerciseState();
+    // GĐ51: weight — a fresh run starts at 80 kg with an empty calorie
+    // tally for day 1 (a continued run restores it in applySaveData)
+    this.weight = freshWeightState();
     // e2e-audit: reset the autosave watermark for a fresh run — after
     // scene.restart() ("Chơi lại") it kept the dead run's last autosave
     // hour, so a restarted run that died in the 09:00 hour would not
@@ -3103,6 +3126,28 @@ export class MapScene extends Phaser.Scene {
     // GĐ46: erosion stage follows the day survived — rebuild the
     // stage-filtered ground layer when the stage changes.
     if (erosionStage(clockParts(this.clockMin).day) !== this.erosionStage) this.rebuildErosion();
+    // GĐ51: weight is settled once per game-day (at midnight). Days
+    // slept through count as 0 kcal eaten (tickDay handles the jump).
+    // A band change is worth a notice — and carry capacity follows the
+    // EFFECTIVE Strength (weight penalty), like the level-up hook does.
+    const day = clockParts(this.clockMin).day;
+    if (day !== this.weight.lastDay) {
+      const bandBefore = weightBand(this.weight.kg);
+      this.weight = tickDay(this.weight, day);
+      const bandAfter = weightBand(this.weight.kg);
+      if (bandAfter !== bandBefore) {
+        this.showNotice(
+          bandAfter === 'normal'
+            ? `Cân nặng đã về mức bình thường (${this.weight.kg.toFixed(1).replace('.', ',')} kg)`
+            : `${weightLine(this.weight.kg)}`,
+        );
+      }
+      this.inventory.baseCapacity = carryCapacity(
+        effectiveLevelWithWeight(skillLevel(this.character.skills, 'strength'), 'strength', this.weight.kg),
+        this.character.effects.has('strong'),
+        this.character.effects.has('weak'),
+      );
+    }
   }
 
   private tickStats(dt: number): void {
@@ -3131,9 +3176,15 @@ export class MapScene extends Phaser.Scene {
               gmin *
               body.fatigueMult *
               fitnessFatigueMult(
-                effectiveSkillLevel(skillLevel(this.character.skills, 'fitness'), 'fitness', this.exercise, this.clockMin),
+                effectiveLevelWithWeight(
+                  effectiveSkillLevel(skillLevel(this.character.skills, 'fitness'), 'fitness', this.exercise, this.clockMin),
+                  'fitness',
+                  this.weight.kg,
+                ),
               ) *
-              this.character.effects.fatigueDrainMult,
+              this.character.effects.fatigueDrainMult *
+              // GĐ51: overweight tires faster while running (extra kilos)
+              weightFatigueDrainMult(this.weight.kg),
         );
       }
     } else {
@@ -3146,7 +3197,11 @@ export class MapScene extends Phaser.Scene {
           SURVIVAL.idleFatigueRegenPerMin *
             gmin *
             fitnessRegenMult(
-              effectiveSkillLevel(skillLevel(this.character.skills, 'fitness'), 'fitness', this.exercise, this.clockMin),
+              effectiveLevelWithWeight(
+                effectiveSkillLevel(skillLevel(this.character.skills, 'fitness'), 'fitness', this.exercise, this.clockMin),
+                'fitness',
+                this.weight.kg,
+              ),
             ) *
             this.character.effects.fatigueRegenMult,
       );
@@ -3584,17 +3639,18 @@ export class MapScene extends Phaser.Scene {
     if (gmin <= 0) return;
     // GĐ7: First Aid speeds wound healing (+8% per level)
     // GĐ15: Fast Healer multiplies the healing rate (x1.3)
+    // GĐ51: underweight heals slower (a starved body mends slowly)
     const res = tickMedical(
       this.medical,
       gmin,
       this.clockMin,
       skillLevel(this.character.skills, 'firstAid'),
-      this.character.effects.healMult,
+      this.character.effects.healMult * weightHealMult(this.weight.kg),
     );
     // the smell radius follows the bleeding state (GĐ3 wired it up)
     this.bleeding = isBleeding(this.medical);
     let hpDelta = res.hpDelta;
-    hpDelta += regenPerTick(this.medical, gmin, this.hunger, this.thirst);
+    hpDelta += regenPerTick(this.medical, gmin, this.hunger, this.thirst) * weightHealMult(this.weight.kg);
     if (hpDelta < 0) this.damagePlayer(-hpDelta, false);
     else if (hpDelta > 0) this.health = Math.min(SURVIVAL.maxHealth, this.health + hpDelta);
     // the Knox infection kills on its own clock (2-3 days) even at full HP
@@ -3885,6 +3941,11 @@ export class MapScene extends Phaser.Scene {
       }
       if (ev.hunger) this.hunger = Math.min(SURVIVAL.maxHunger, this.hunger + ev.hunger);
       if (ev.thirst) this.thirst = Math.min(SURVIVAL.maxThirst, this.thirst + ev.thirst);
+      // GĐ51: weight — the calories of the item EATEN count, not the
+      // hunger restored (hunger caps at 100, but Zomboid lets you eat
+      // past full — that is how weight is gained). Rotten food restores
+      // 0 hunger so it adds 0 kcal; drinks restore 0 hunger too.
+      if (ev.hunger > 0) this.weight = addKcal(this.weight, ev.hunger * WEIGHT.kcalPerHunger);
       if (ev.poisoned) {
         // GĐ6: rotten food / poisonous mushroom = food poisoning status
         // (12h / 8h, -1 HP per game-hour, nausea) — rest is the cure
@@ -4480,6 +4541,8 @@ export class MapScene extends Phaser.Scene {
     speed *= speedMult(this.medical);
     // GĐ47: sore muscles slow the player a little (Zomboid muscle strain)
     speed *= soreSpeedMult(this.exercise, this.clockMin);
+    // GĐ51: overweight slows every step (carrying the extra kilos)
+    speed *= weightSpeedMult(this.weight.kg);
     // GĐ38: Hanoi monsoon floodwater slows wading (or speeds up if carrying a rubber boat)
     if (this.typhoon && this.currentBuilding < 0) {
       const fDepth = waterDepthAt(this.typhoon, this.player.x, this.player.y);
@@ -5418,7 +5481,11 @@ export class MapScene extends Phaser.Scene {
   private weaponStats(): { damage: number; range: number; cooldown: number; knockback: number } {
     const dmgMult =
       strengthDamageMult(
-        effectiveSkillLevel(skillLevel(this.character.skills, 'strength'), 'strength', this.exercise, this.clockMin),
+        effectiveLevelWithWeight(
+          effectiveSkillLevel(skillLevel(this.character.skills, 'strength'), 'strength', this.exercise, this.clockMin),
+          'strength',
+          this.weight.kg,
+        ),
       ) * this.character.effects.damageMult;
     const w = this.equippedWeapon;
     if (w) {
@@ -6091,6 +6158,12 @@ export class MapScene extends Phaser.Scene {
         strain: { ...this.exercise.strain },
         progress: { ...this.exercise.progress },
       },
+      // GĐ51: weight — kilos + today's calories + last settled day
+      weight: {
+        kg: this.weight.kg,
+        kcalToday: this.weight.kcalToday,
+        lastDay: this.weight.lastDay,
+      },
       // GĐ17: modified windows & upper-floor sheet ropes
       windows: [...this.windowStates.entries()].map(([key, state]) => ({ key, state: { ...state } })),
       sheetRopes: this.sheetRopes.map((rp) => ({ ...rp })),
@@ -6193,6 +6266,10 @@ export class MapScene extends Phaser.Scene {
     // fresh (no strain, no half-finished set); a stored state is
     // sanitized by exerciseFromSave (clamps strain 0..100, progress 0..1).
     this.exercise = exerciseFromSave(r.exercise);
+    // GĐ51: weight — old saves have no `weight` field and load at
+    // 80 kg with an empty calorie tally; a stored state is sanitized
+    // by weightFromSave (clamps 35..140 kg, lastDay >= 1).
+    this.weight = weightFromSave(r.weight);
     const { inventory, equippedWeapon } = deserializeInventory(r.inventory);
     this.inventory = inventory;
     // e2e-audit: baseCapacity MUST be set on the NEW inventory (the line
@@ -6200,8 +6277,10 @@ export class MapScene extends Phaser.Scene {
     // discarded it, so Continue always loaded at the 12 kg default.
     // Re-derived from skills/traits (source of truth); for new saves
     // deserializeInventory already round-trips it and this agrees.
+    // GĐ51: carry follows the EFFECTIVE Strength (weight penalty) —
+    // a loaded underweight run carries 1 kg less per lost level.
     this.inventory.baseCapacity = carryCapacity(
-      skillLevel(this.character.skills, 'strength'),
+      effectiveLevelWithWeight(skillLevel(this.character.skills, 'strength'), 'strength', this.weight.kg),
       this.character.effects.has('strong'),
       this.character.effects.has('weak'),
     );
@@ -6482,7 +6561,8 @@ export class MapScene extends Phaser.Scene {
       this.showNotice(`${SKILL_NAME[id]} lên cấp ${lv}!`);
       if (id === 'strength') {
         this.inventory.baseCapacity = carryCapacity(
-          lv,
+          // GĐ51: carry follows the EFFECTIVE Strength (weight penalty)
+          effectiveLevelWithWeight(lv, 'strength', this.weight.kg),
           this.character.effects.has('strong'),
           this.character.effects.has('weak'),
         );
@@ -8997,7 +9077,10 @@ export class MapScene extends Phaser.Scene {
     // the panel (see healthPanelLayout in uilayout.ts).
     const statuses = statusLines(this.medical, this.clockMin);
     const wounds = this.medical.wounds;
-    const L = healthPanelLayout(this.scale.height, statuses.length, wounds.length);
+    // GĐ51: the weight line takes one status row of its own — the
+    // layout counts max(1, statuses) + 1 rows, matching what is drawn
+    // below (the "Khỏe mạnh" line when there are no statuses + weight).
+    const L = healthPanelLayout(this.scale.height, Math.max(1, statuses.length) + 1, wounds.length);
     const H = L.panelH;
     const visibleWounds = L.visibleWounds;
     // clamp the scroll when wounds healed while scrolled down
@@ -9051,6 +9134,14 @@ export class MapScene extends Phaser.Scene {
         y += 24;
       }
     }
+    // GĐ51: weight — always one line, right after the statuses
+    c.add(
+      mkText(16, y, weightLine(this.weight.kg), {
+        fontSize: '14px',
+        color: weightBand(this.weight.kg) === 'normal' ? '#7ad07a' : '#ff9a7a',
+      }),
+    );
+    y += 24;
     // wound rows (click to select) — only the visible slice is drawn;
     // the rest scrolls with the wheel (healthScroll, in rows).
     y += 6;
