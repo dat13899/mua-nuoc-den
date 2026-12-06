@@ -404,6 +404,26 @@ import {
   type SiegeState,
   type SpecialInfectedKind,
 } from '../siege';
+// GĐ41–GĐ43: Zomboid 2.5D Architecture/AO, Raycasted FOV Shadow Shroud & 2:1 Iso Sprite Atlases
+import {
+  buildingZomboidDetail,
+  roadCurbStyle,
+  zomboidInteriorFloorSpec,
+} from '../zomboidTextures';
+import {
+  buildClippedLightBeam,
+  buildFovShadowQuads,
+  fovShroudAlpha,
+  wetAsphaltSheenAlpha,
+} from '../zomboidLighting';
+import {
+  FURNITURE_SHEET,
+  PROPS_SHEET,
+  USE_ZOMBOID_ATLAS,
+  builtAtlasFrame,
+  furnitureAtlasFrame,
+  propAtlasFrame,
+} from '../zomboidSprites';
 // GĐ13: corpse loot — dead zombies leave lootable bodies
 import {
   CORPSE_KEY_RADIUS,
@@ -1281,9 +1301,15 @@ export class MapScene extends Phaser.Scene {
   private carSpritePool: Phaser.GameObjects.Image[] = [];
   private treeSpritePool: Phaser.GameObjects.Image[] = [];
   private corpseSpritePool: Phaser.GameObjects.Image[] = [];
+  private furnSpritePool: Phaser.GameObjects.Image[] = [];
+  private propSpritePool: Phaser.GameObjects.Image[] = [];
   private cPoolUsed = 0;
   private tPoolUsed = 0;
   private kPoolUsed = 0;
+  private fPoolUsed = 0;
+  private pPoolUsed = 0;
+  // --- GĐ42: zero-framebuffer Zomboid FOV shadow shroud graphics layer ---
+  private fovGfx: Phaser.GameObjects.Graphics | null = null;
   // --- GĐ25: blood decals & combat/ambient VFX particles ---
   private bloodDecals: BloodDecal[] = [];
   private vfxParticles: VfxParticle[] = [];
@@ -1488,6 +1514,11 @@ export class MapScene extends Phaser.Scene {
       this.load.spritesheet(CAR_SHEET.key, CAR_SHEET.path, { frameWidth: CAR_SHEET.frameW, frameHeight: CAR_SHEET.frameH });
       this.load.spritesheet(TREE_SHEET.key, TREE_SHEET.path, { frameWidth: TREE_SHEET.frameW, frameHeight: TREE_SHEET.frameH });
       this.load.spritesheet(CORPSE_SHEET.key, CORPSE_SHEET.path, { frameWidth: CORPSE_SHEET.frameW, frameHeight: CORPSE_SHEET.frameH });
+    }
+    // GĐ43: Zomboid 2:1 isometric furniture & street/base props atlases
+    if (USE_ZOMBOID_ATLAS) {
+      this.load.spritesheet(FURNITURE_SHEET.key, FURNITURE_SHEET.path, { frameWidth: FURNITURE_SHEET.frameW, frameHeight: FURNITURE_SHEET.frameH });
+      this.load.spritesheet(PROPS_SHEET.key, PROPS_SHEET.path, { frameWidth: PROPS_SHEET.frameW, frameHeight: PROPS_SHEET.frameH });
     }
   }
 
@@ -1881,6 +1912,8 @@ export class MapScene extends Phaser.Scene {
     // place: items with depth <= the player's draw in gfx (below the
     // sprite), items after the player draw in gfxTop (above it).
     this.gfxTop = this.add.graphics().setDepth(2);
+    // GĐ42: world-space raycasted FOV shadow shroud (above world sprites, below HUD/night lighting)
+    this.fovGfx = this.add.graphics().setDepth(3.2);
     if (USE_PIXELLAB_NINJA) {
       this.ninjaSprite = this.add
         .image(0, 0, NINJA_SHEETS.idle.key)
@@ -1895,6 +1928,8 @@ export class MapScene extends Phaser.Scene {
     this.carSpritePool = [];
     this.treeSpritePool = [];
     this.corpseSpritePool = [];
+    this.furnSpritePool = [];
+    this.propSpritePool = [];
     this.weaponHandSprite =
       USE_PIXEL_SPRITES && this.textures.exists(WEAPON_HAND_SHEET.key)
         ? this.add
@@ -11180,11 +11215,14 @@ export class MapScene extends Phaser.Scene {
     const m = 80; // cull margin, px
     g.clear();
     gTop.clear();
+    this.fovGfx?.clear();
     this.zPoolUsed = 0;
     this.bPoolUsed = 0;
     this.cPoolUsed = 0;
     this.tPoolUsed = 0;
     this.kPoolUsed = 0;
+    this.fPoolUsed = 0;
+    this.pPoolUsed = 0;
 
     // world bbox of the view (invert iso at the 4 corners)
     const c1 = screenToWorld(view.left - m, view.top - m);
@@ -11293,12 +11331,24 @@ export class MapScene extends Phaser.Scene {
             : t === 'service'
               ? C.roadSmall
               : C.road;
+    const wetSheen = wetAsphaltSheenAlpha(this.currentWeather(), this.typhoon?.floodLevel ?? 0);
     for (const key of segs) {
       const [ri, si] = key.split(':').map(Number);
       const r = this.map.roads[ri];
       const [ax, ay] = r.pts[si];
       const [bx, by] = r.pts[si + 1];
+      const curb = roadCurbStyle(r.type);
+      if (curb.hasCurb && curb.curbWidthM > 0) {
+        this.fillRoadSegment(g, ax, ay, bx, by, r.w + curb.curbWidthM * 2, curb.curbColor);
+      }
       this.fillRoadSegment(g, ax, ay, bx, by, r.w, roadColor(r.type));
+      // GĐ42: wet-asphalt specular rain sheen on paved Hanoi roads
+      if (wetSheen > 0.02 && curb.wetReflectivity >= 0.7) {
+        const s1 = worldToScreen(ax, ay, 0.02);
+        const s2 = worldToScreen(bx, by, 0.02);
+        g.lineStyle(Math.max(1.5, r.w * 0.35), 0x8eb4cc, wetSheen * curb.wetReflectivity * 0.55);
+        g.lineBetween(s1.x, s1.y, s2.x, s2.y);
+      }
       // GĐ27: road-type details — stone stair treads (steps) & hazard barriers (construction)
       if (r.type === 'steps') {
         const len = Math.hypot(bx - ax, by - ay);
@@ -11844,7 +11894,29 @@ export class MapScene extends Phaser.Scene {
   private drawBuilt(g: Phaser.GameObjects.Graphics, bl: Built): void {
     if (bl.kind === 'wall') {
       this.drawBox(g, bl.x, bl.y, 1, 1, 2.2, 0xa08050, 0x7a6040);
-    } else if (bl.kind === 'collector') {
+      return;
+    }
+    const fr = builtAtlasFrame(bl.kind);
+    if (USE_ZOMBOID_ATLAS && this.gfxPreset.worldSprites && fr >= 0 && this.textures.exists(PROPS_SHEET.key)) {
+      const p = worldToScreen(bl.x, bl.y, 0);
+      const sp = this.acquirePropSprite();
+      const depth = bl.x + bl.y > this.player.x + this.player.y ? 1.46 : 0.63;
+      sp.setFrame(fr)
+        .setPosition(Math.round(p.x), Math.round(p.y))
+        .setScale(PROPS_SHEET.scale * 0.88)
+        .setDepth(depth)
+        .setVisible(true);
+      if (bl.kind === 'collector') {
+        const frac = (bl.water ?? 0) / COLLECTOR.cap;
+        if (frac > 0) {
+          const wp = worldToScreen(bl.x, bl.y, 1.05);
+          g.fillStyle(0x48a8e8, 0.9);
+          g.fillCircle(Math.round(wp.x), Math.round(wp.y), Math.max(2, 5 * frac));
+        }
+      }
+      return;
+    }
+    if (bl.kind === 'collector') {
       // GĐ8: rain barrel — brown barrel + a blue dot showing the water level
       this.drawBox(g, bl.x, bl.y, 0.9, 0.9, 1.0, 0x6a4a2a, 0x4a3018);
       const frac = (bl.water ?? 0) / COLLECTOR.cap;
@@ -11860,7 +11932,19 @@ export class MapScene extends Phaser.Scene {
 
   /** GĐ8: a placed generator — grey box, green light dot while running. */
   private drawGenerator(g: Phaser.GameObjects.Graphics, gen: Generator): void {
-    this.drawBox(g, gen.x, gen.y, 0.9, 0.7, 0.7, 0x8a8a92, 0x5a5a62);
+    const fr = builtAtlasFrame('generator');
+    if (USE_ZOMBOID_ATLAS && this.gfxPreset.worldSprites && fr >= 0 && this.textures.exists(PROPS_SHEET.key)) {
+      const p = worldToScreen(gen.x, gen.y, 0);
+      const sp = this.acquirePropSprite();
+      const depth = gen.x + gen.y > this.player.x + this.player.y ? 1.46 : 0.63;
+      sp.setFrame(fr)
+        .setPosition(Math.round(p.x), Math.round(p.y))
+        .setScale(PROPS_SHEET.scale * 0.92)
+        .setDepth(depth)
+        .setVisible(true);
+    } else {
+      this.drawBox(g, gen.x, gen.y, 0.9, 0.7, 0.7, 0x8a8a92, 0x5a5a62);
+    }
     if (gen.on) {
       const p = worldToScreen(gen.x, gen.y, 0.75);
       g.fillStyle(0x4aff4a, 1);
@@ -12068,7 +12152,17 @@ export class MapScene extends Phaser.Scene {
       if (nx + ny <= 0.05) continue; // faces away from the viewer
       walls.push({ x1, y1, x2, y2, len: Math.hypot(x2 - x1, y2 - y1), nx, ny, dir: Math.abs(nx) >= Math.abs(ny) ? 'E' : 'S' });
     }
+    const zSpec = buildingZomboidDetail(bIdx, b.cat, h);
     for (const w of walls) {
+      // GĐ41: grounded Ambient Occlusion contact shadow apron along wall foot
+      if (alpha > 0.5) {
+        const ao1 = worldToScreen(w.x1, w.y1, 0);
+        const ao2 = worldToScreen(w.x2, w.y2, 0);
+        const ao3 = worldToScreen(w.x2 + w.nx * 0.7, w.y2 + w.ny * 0.7, 0);
+        const ao4 = worldToScreen(w.x1 + w.nx * 0.7, w.y1 + w.ny * 0.7, 0);
+        g.fillStyle(0x0c0e10, zSpec.aoAlpha * alpha);
+        g.fillPoints([ao1, ao2, ao3, ao4], true);
+      }
       // GĐ10: wall colour varies per building (same hue, S face shaded)
       const color = wallColorFor(b.cat, bIdx, w.dir);
       const a = worldToScreen(w.x1, w.y1, 0);
@@ -12077,6 +12171,20 @@ export class MapScene extends Phaser.Scene {
       const d2 = worldToScreen(w.x1, w.y1, h);
       g.fillStyle(color, alpha);
       g.fillPoints([a, b2, c2, d2], true);
+      // GĐ41: damp mossy grime plinth at wall base + dark roof eaves shadow strip
+      if (alpha > 0.5) {
+        const p1 = worldToScreen(w.x1, w.y1, zSpec.plinthHeightM);
+        const p2 = worldToScreen(w.x2, w.y2, zSpec.plinthHeightM);
+        g.fillStyle(zSpec.plinthColor, 0.34 * alpha);
+        g.fillPoints([a, b2, p2, p1], true);
+        const e1 = worldToScreen(w.x1, w.y1, Math.max(0.4, h - 0.35));
+        const e2 = worldToScreen(w.x2, w.y2, Math.max(0.4, h - 0.35));
+        g.fillStyle(0x141618, 0.24 * alpha);
+        g.fillPoints([e1, e2, c2, d2], true);
+        // Subtle vertical wall corner edge crease (Zomboid architectural ink)
+        g.lineStyle(1, 0x1e201e, 0.35 * alpha);
+        g.lineBetween(a.x, a.y, d2.x, d2.y);
+      }
     }
     // details go on the longest facing wall only (call budget)
     const arch = buildingArchSpec(bIdx, b.cat, h);
@@ -12128,6 +12236,23 @@ export class MapScene extends Phaser.Scene {
       } else {
         g.fillStyle(roofColor, alpha);
         g.fillPoints(b.poly.map(([x, y]) => worldToScreen(x, y, h)), true);
+        // GĐ41: Zomboid corrugated metal ribs / terracotta tile rows / concrete roof coping
+        if (alpha > 0.6 && this.gfxSettings.quality !== 'low') {
+          const bbR = polyBBox(b.poly);
+          const spanX = bbR.maxX - bbR.minX;
+          const spanY = bbR.maxY - bbR.minY;
+          if (spanX >= 3 && spanY >= 3 && spanX <= 42 && spanY <= 42) {
+            g.lineStyle(1, zSpec.roofPatternColor, zSpec.roofStyle === 'corrugated_metal' ? 0.3 : 0.22);
+            const step = Math.max(zSpec.roofPatternSpacingM, spanX / 6);
+            for (let rx = bbR.minX + step; rx < bbR.maxX - 0.5; rx += step) {
+              const pTop = worldToScreen(rx, bbR.minY + 0.5, h);
+              const pBot = worldToScreen(rx, bbR.maxY - 0.5, h);
+              if (pointInPoly(rx, (bbR.minY + bbR.maxY) * 0.5, b.poly)) {
+                g.lineBetween(pTop.x, pTop.y, pBot.x, pBot.y);
+              }
+            }
+          }
+        }
         g.lineStyle(detail.roofStyle === 'parapet' ? 2.5 : 1, C.roofEdge, (detail.roofStyle === 'parapet' ? 0.7 : 0.45) * alpha);
         this.strokeWorldPoly(g, b.poly, h);
       }
@@ -12378,17 +12503,40 @@ export class MapScene extends Phaser.Scene {
     tri(sB[1], sA[0], rB);
   }
 
-  /** GĐ2: interior floor (drawn FIRST, smallest depth) + room dividers. */
+  /** GĐ2 + GĐ41: Hanoi 1993 patterned interior floor (gạch bông / terrazzo / wood) + AO border + room dividers. */
   private drawInteriorFloor(g: Phaser.GameObjects.Graphics, b: MapBuilding, bIdx: number): void {
-    this.fillWorldPoly(g, b.poly, 0xa89880, 0);
-    // GĐ23: subtle 1993 Hanoi "gạch bông" patterned floor grid inside buildings
+    const fl = zomboidInteriorFloorSpec(b.cat, bIdx);
+    this.fillWorldPoly(g, b.poly, fl.primaryColor, 0);
     const bb = polyBBox(b.poly);
-    g.lineStyle(1, 0x867662, 0.32);
-    for (let gx = Math.ceil(bb.minX); gx < bb.maxX; gx += 1.5) {
+    const step = fl.tileSizeM;
+    // Checkered 1993 gạch bông alternate tiles (clamped count for crisp 60 FPS)
+    if (fl.pattern === 'bong_checkered' && bb.maxX - bb.minX <= 36 && bb.maxY - bb.minY <= 36) {
+      g.fillStyle(fl.secondaryColor, 0.65);
+      for (let gx = Math.floor(bb.minX); gx < bb.maxX; gx += step) {
+        for (let gy = Math.floor(bb.minY); gy < bb.maxY; gy += step) {
+          if ((Math.floor(gx / step) + Math.floor(gy / step)) % 2 !== 0) continue;
+          if (!pointInPoly(gx + step * 0.5, gy + step * 0.5, b.poly)) continue;
+          g.fillPoints(
+            [
+              worldToScreen(gx, gy, 0),
+              worldToScreen(gx + step, gy, 0),
+              worldToScreen(gx + step, gy + step, 0),
+              worldToScreen(gx, gy + step, 0),
+            ],
+            true,
+          );
+        }
+      }
+    }
+    g.lineStyle(1, fl.groutColor, 0.34);
+    for (let gx = Math.ceil(bb.minX); gx < bb.maxX; gx += step) {
       const s1 = worldToScreen(gx, bb.minY, 0);
       const s2 = worldToScreen(gx, bb.maxY, 0);
       g.lineBetween(s1.x, s1.y, s2.x, s2.y);
     }
+    // Interior wall-floor Ambient Occlusion shadow outline
+    g.lineStyle(3, 0x161412, 0.36);
+    this.strokeWorldPoly(g, b.poly, 0);
     const it = this.interiors.get(bIdx);
     if (it) {
       g.lineStyle(2, 0x4a3a2a, 0.9);
@@ -12832,18 +12980,53 @@ export class MapScene extends Phaser.Scene {
     hasTorch: boolean,
     dt = 1 / 60,
   ): void {
-    // 1) Faint directional vision-cone outline so player feels the 110-deg cone clearly
+    // 1) GĐ42: Signature Project Zomboid raycasted FOV shadow shroud (zero-framebuffer, 60 FPS on HiDPI mobile!)
     const poly = castVisionPolygon(
       this.player.x,
       this.player.y,
       this.faceDir.x,
       this.faceDir.y,
-      Math.min(visRange, 18),
+      Math.min(visRange, 22),
       this.cachedOccluders,
-      28,
+      this.gfxSettings.quality === 'low' ? 20 : 32,
     );
     if (poly.length >= 3) {
-      gTop.lineStyle(1, 0x9ec4d8, 0.1);
+      if (this.fovGfx && !this.driving && !this.sleeping) {
+        const { sunrise: srFov, sunset: ssFov } = SEASON_PARAMS[this.currentSeason()];
+        const shroudA = fovShroudAlpha(hour, this.currentWeather(), this.currentBuilding >= 0, srFov, ssFov);
+        const quads = buildFovShadowQuads(this.player.x, this.player.y, poly, 175);
+        this.fovGfx.fillStyle(0x0c131a, shroudA);
+        for (let qi = 0; qi < quads.length; qi++) {
+          const q = quads[qi];
+          this.fovGfx.fillPoints(
+            [
+              worldToScreen(q[0].x, q[0].y, 0),
+              worldToScreen(q[1].x, q[1].y, 0),
+              worldToScreen(q[2].x, q[2].y, 0),
+              worldToScreen(q[3].x, q[3].y, 0),
+            ],
+            true,
+          );
+        }
+      }
+      // GĐ42: wall-clipped warm flashlight beam so light NEVER bleeds through brick walls
+      if (hasFlash || hasTorch) {
+        const beamPts = buildClippedLightBeam(
+          this.player.x,
+          this.player.y,
+          this.faceDir.x,
+          this.faceDir.y,
+          hasFlash ? 16 : 8,
+          hasFlash ? 0.38 : 0.7,
+          this.cachedOccluders,
+          12,
+        );
+        if (beamPts.length >= 3) {
+          gTop.fillStyle(hasFlash ? 0xfff0b8 : 0xffaa52, hasFlash ? 0.16 : 0.12);
+          gTop.fillPoints(beamPts.map((pt) => worldToScreen(pt.x, pt.y, 0.08)), true);
+        }
+      }
+      gTop.lineStyle(1, 0x9ec4d8, 0.09);
       gTop.strokePoints(poly.map((p) => worldToScreen(p.x, p.y, 0.05)), true);
     }
 
@@ -14891,6 +15074,18 @@ export class MapScene extends Phaser.Scene {
   }
 
   private drawFurniture(g: Phaser.GameObjects.Graphics, f: Furniture): void {
+    const fr = furnitureAtlasFrame(f.kind);
+    if (USE_ZOMBOID_ATLAS && this.gfxPreset.worldSprites && fr >= 0 && this.textures.exists(FURNITURE_SHEET.key)) {
+      const p = worldToScreen(f.x, f.y, 0);
+      const sp = this.acquireFurnSprite();
+      const depth = f.x + f.y > this.player.x + this.player.y ? 1.48 : 0.64;
+      sp.setFrame(fr)
+        .setPosition(Math.round(p.x), Math.round(p.y))
+        .setScale(FURNITURE_SHEET.scale)
+        .setDepth(depth)
+        .setVisible(true);
+      return;
+    }
     switch (f.kind) {
       case 'bed':
         this.drawBox(g, f.x, f.y, f.w, f.h, 0.5, 0xd8d0c0, 0x6a4a3a);
@@ -14995,6 +15190,18 @@ export class MapScene extends Phaser.Scene {
     const px = PX_PER_M;
     const s = p.s;
     const base = worldToScreen(p.x, p.y, 0);
+    // GĐ43: Zomboid 2:1 isometric sprite atlas for Hanoi street props (stall, bin, bench, lamp, billboard)
+    const pFr = propAtlasFrame(p.kind);
+    if (USE_ZOMBOID_ATLAS && this.gfxPreset.worldSprites && pFr >= 0 && this.textures.exists(PROPS_SHEET.key)) {
+      const sp = this.acquirePropSprite();
+      const depth = p.x + p.y > this.player.x + this.player.y ? 1.5 : 0.61;
+      sp.setFrame(pFr)
+        .setPosition(Math.round(base.x), Math.round(base.y))
+        .setScale(PROPS_SHEET.scale * Math.max(0.8, Math.min(1.25, s)))
+        .setDepth(depth)
+        .setVisible(true);
+      return;
+    }
     switch (p.kind) {
       case 'bike':
       case 'bicycle': {
@@ -15332,6 +15539,34 @@ export class MapScene extends Phaser.Scene {
     return this.corpseSpritePool[this.kPoolUsed++];
   }
 
+  private acquireFurnSprite(): Phaser.GameObjects.Image {
+    const needed = this.fPoolUsed + 1;
+    const cap = computePoolCap(needed, this.furnSpritePool.length, 64);
+    while (this.furnSpritePool.length < cap) {
+      const img = this.add
+        .image(0, 0, FURNITURE_SHEET.key, 0)
+        .setOrigin(FURNITURE_SHEET.originX, FURNITURE_SHEET.originY)
+        .setScale(FURNITURE_SHEET.scale)
+        .setVisible(false);
+      this.furnSpritePool.push(img);
+    }
+    return this.furnSpritePool[this.fPoolUsed++];
+  }
+
+  private acquirePropSprite(): Phaser.GameObjects.Image {
+    const needed = this.pPoolUsed + 1;
+    const cap = computePoolCap(needed, this.propSpritePool.length, 96);
+    while (this.propSpritePool.length < cap) {
+      const img = this.add
+        .image(0, 0, PROPS_SHEET.key, 0)
+        .setOrigin(PROPS_SHEET.originX, PROPS_SHEET.originY)
+        .setScale(PROPS_SHEET.scale)
+        .setVisible(false);
+      this.propSpritePool.push(img);
+    }
+    return this.propSpritePool[this.pPoolUsed++];
+  }
+
   private flushUnusedPooledSprites(): void {
     for (let i = this.zPoolUsed; i < this.zombieSpritePool.length; i++) {
       this.zombieSpritePool[i].setVisible(false);
@@ -15347,6 +15582,12 @@ export class MapScene extends Phaser.Scene {
     }
     for (let i = this.kPoolUsed; i < this.corpseSpritePool.length; i++) {
       this.corpseSpritePool[i].setVisible(false);
+    }
+    for (let i = this.fPoolUsed; i < this.furnSpritePool.length; i++) {
+      this.furnSpritePool[i].setVisible(false);
+    }
+    for (let i = this.pPoolUsed; i < this.propSpritePool.length; i++) {
+      this.propSpritePool[i].setVisible(false);
     }
   }
 

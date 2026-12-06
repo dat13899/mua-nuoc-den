@@ -94,6 +94,11 @@ Push lên `master` → GitHub Actions tự build (`npm ci` → `npm run build` �
 - **Hầm Trú Ẩn Thời Chiến 1972, Cống Ngầm & Huyết Thanh Knox (GĐ39)**: nắp hầm bê tông B52 dưới sân khu tập thể/trường học để trú bão & hồi thể lực, cặp nắp cống ngầm nối xuyên hai đầu quận để thoát vòng vây, và **Kho Hóa Nghiệm Dịch Tễ** chứa **Huyết thanh Knox** (chữa dứt điểm nếu tiêm trong 6 giờ vàng hoặc kéo dài mạng sống thêm 36 giờ).
 - **Đêm Công Thành 7 Ngày & 3 Biến Thể Zombie Đặc Biệt (GĐ40)**: mỗi 7 ngày từ 21:00 đến 05:00 sáng hôm sau (Ngày 7, 14, 21...), còi báo động hú gọi các đợt công thành thẳng vào Thành trì cùng 3 zombie đặc biệt: **Cơ động Giáp Chống Bạo Động** (chắn 75% sát thương trực diện, yếu khi đánh lén sau lưng), **Zombie Gào Thét** (rú vang kéo bầy 80 m) và **Xác Phòng Dịch Bạch Mai** (nổ đám khí hóa chất độc gây ho & cay mắt).
 
+### Đại Tu Đồ Họa 2.5D Chuẩn Project Zomboid — 60 FPS Web & Mobile (GĐ41–GĐ43)
+- **Kiến trúc, Đường sá & Ambient Occlusion (GĐ41)**: bóng tiếp xúc chân tường (AO), chân tường ẩm rêu, diềm mái đổ bóng, vân mái ngói/mái tôn sóng, bó vỉa bê tông hai bên đường lớn và sàn gạch bông ca-rô / đá mài terrazzo Hà Nội 1993 khi bước vào trong nhà.
+- **Tầm nhìn FOV Đổ Bóng Tường & Đèn Pin Cắt Bóng (GĐ42)**: lớp bóng khuất tầm nhìn (zero-framebuffer, 60 FPS an toàn trên điện thoại HiDPI) phủ xám lạnh ngoài nón nhìn 110° và sau lưng tường nhà, tia đèn pin/đuốc bị tường gạch chặn bóng thật, cùng mặt đường nhựa ánh ướt khi mưa bão.
+- **Bộ Sprite Atlas Isometric 2:1 (GĐ43)**: thay thế toàn bộ nội thất hộp màu (`furniture-iso.png`: giường chiếu cói/chăn con công, tủ lạnh Liên Xô, bếp gas, bàn trà, TV CRT có ăng-ten, tủ chạn, kệ sách...) và đồ phố/căn cứ (`props-iso.png`: quán trà đá bạt sọc, ghế đá, cột đèn đường, bảng tin tổ dân phố, thùng gỗ nan chéo Zomboid, thùng mưa, máy phát điện) bằng sprite atlas zero-GC pool.
+
 ## Điều khiển (chuẩn Project Zomboid B42)
 
 | Nhóm | Phím |

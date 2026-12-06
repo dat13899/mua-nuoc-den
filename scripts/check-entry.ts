@@ -68,3 +68,6 @@ export * from '../src/colony'; // GĐ37: Living Colony safehouse claiming, NPC j
 export * from '../src/typhoon'; // GĐ38: Hanoi Typhoon, lightning & urban floodwaters (pure)
 export * from '../src/bunkers'; // GĐ39: 1972 B52 shelters, sewer escape tunnels & Bach Mai Knox Serum (pure)
 export * from '../src/siege'; // GĐ40: Red Alert Siege Nights & 3 Hanoi special infected (pure)
+export * from '../src/zomboidTextures'; // GĐ41: Zomboid 2.5D AO, textured roofs/walls, curbs & 1993 tile floors (pure)
+export * from '../src/zomboidLighting'; // GĐ42: Zomboid raycasted FOV shadow shroud & wall-clipped light beams (pure)
+export * from '../src/zomboidSprites'; // GĐ43: Zomboid 2:1 isometric furniture & street props sprite atlases (pure)

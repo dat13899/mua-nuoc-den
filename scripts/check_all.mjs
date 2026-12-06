@@ -417,5 +417,26 @@ if (gd40.status !== 0) {
   failed = true;
   console.log(`!! check_gd40_siege_specials.mjs FAILED (exit ${gd40.status})`);
 }
+// GĐ41 Zomboid 2.5D architecture AO, damp plinths, roofs, road curbs & 1993 tile floors check
+console.log('\n=== check_gd41_zomboid_arch.mjs ===');
+const gd41 = spawnSync(process.execPath, ['scripts/check_gd41_zomboid_arch.mjs'], { stdio: 'inherit' });
+if (gd41.status !== 0) {
+  failed = true;
+  console.log(`!! check_gd41_zomboid_arch.mjs FAILED (exit ${gd41.status})`);
+}
+// GĐ42 Zomboid raycasted FOV shadow shroud, wall-clipped flashlight beam & wet rain sheen check
+console.log('\n=== check_gd42_zomboid_fov.mjs ===');
+const gd42 = spawnSync(process.execPath, ['scripts/check_gd42_zomboid_fov.mjs'], { stdio: 'inherit' });
+if (gd42.status !== 0) {
+  failed = true;
+  console.log(`!! check_gd42_zomboid_fov.mjs FAILED (exit ${gd42.status})`);
+}
+// GĐ43 Zomboid 2:1 isometric furniture & street/base props PNG sprite atlases check
+console.log('\n=== check_gd43_zomboid_atlas.mjs ===');
+const gd43 = spawnSync(process.execPath, ['scripts/check_gd43_zomboid_atlas.mjs'], { stdio: 'inherit' });
+if (gd43.status !== 0) {
+  failed = true;
+  console.log(`!! check_gd43_zomboid_atlas.mjs FAILED (exit ${gd43.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);
