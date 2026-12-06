@@ -235,6 +235,11 @@ export const ITEM_DEFS: Record<string, ItemDef> = {
   net: { id: 'net', name: 'Lưới', kind: 'misc', weight: 0.4 },
   meat_raw: { id: 'meat_raw', name: 'Thịt sống', kind: 'food', weight: 0.5, hunger: 5, shelfLifeMin: 1440 },
   meat_cooked: { id: 'meat_cooked', name: 'Thịt nướng', kind: 'food', weight: 0.6, hunger: 25, shelfLifeMin: 2 * 1440 },
+  // --- GĐ74: rabbit hide — a butchered rabbit gives 1 small hide
+  // (B42: "Butcher a rabbit by hand and you still get a small hide.
+  // Keep it for rabbit leather"). Sewn into a small pouch (see
+  // crafting.ts `sew_rabbit_pouch`); the hide itself is just material.
+  rabbit_hide: { id: 'rabbit_hide', name: 'Da thỏ', kind: 'misc', weight: 0.2 },
   axe: { id: 'axe', name: 'Rìu', kind: 'weapon', weight: 1.5, damage: 28, range: 1.7, cooldown: 0.9, durability: 80, knockback: 1.8 },
   spear: { id: 'spear', name: 'Giáo gỗ', kind: 'weapon', weight: 1.0, damage: 18, range: 2.2, cooldown: 0.8, durability: 20, knockback: 1.0 },
   torch: { id: 'torch', name: 'Đuốc', kind: 'weapon', weight: 0.5, damage: 6, range: 1.4, cooldown: 0.5, durability: 100, knockback: 0.5, burnPerMin: 100 / 360, light: 0.25 },
@@ -316,6 +321,10 @@ export const ITEM_DEFS: Record<string, ItemDef> = {
   thread: { id: 'thread', name: 'Chỉ may', kind: 'misc', weight: 0.05 },
   ripped_fabric: { id: 'ripped_fabric', name: 'Vải rách', kind: 'misc', weight: 0.2 },
   bag_cloth: { id: 'bag_cloth', name: 'Túi vải', kind: 'backpack', weight: 0.4, capacity: 8 },
+  // --- GĐ74: rabbit-hide pouch — 1 hide + 1 thread, Tailoring 1
+  // (see crafting.ts). +4 kg: half a cloth bag, a rabbit hide is
+  // small — but it is the only bag a hunter can sew from the field.
+  bag_hide: { id: 'bag_hide', name: 'Túi da thỏ', kind: 'backpack', weight: 0.3, capacity: 4 },
   // --- GĐ17: windows & multi-story escape ---
   sheet_rope: { id: 'sheet_rope', name: 'Dây vải thoát hiểm', kind: 'tool', weight: 0.6 },
   // --- GĐ19: Hanoi 1993 cultural survival items ---

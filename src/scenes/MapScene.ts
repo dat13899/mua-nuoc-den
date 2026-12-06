@@ -106,6 +106,22 @@ import {
 // GĐ70: rod wear per catch, XP by fish size, size adjective for the
 // catch notice (the fishing model itself lives in food.ts).
 import { FISHING_XP_BY_SIZE, sizeAdjective, wearRod } from '../fishing';
+// GĐ74: live rabbits — flee/wander step, spawn picker, butcher yield
+// (pure; the scene owns the rabbit list + drawing + timed action).
+import {
+  RABBIT_BUTCHER_TIME_SEC,
+  RABBIT_CARCASS_CAP,
+  RABBIT_COUNT_PER_ZONE,
+  RABBIT_HP,
+  RABBIT_RESPAWN_INTERVAL_SEC,
+  RABBIT_RESPAWN_MIN_PLAYER_DIST,
+  butcherRabbitYield,
+  findButcherKnife,
+  pickRabbitSpawn,
+  tickRabbit,
+  type Rabbit,
+  type RabbitCarcass,
+} from '../animals';
 // PIXELLAB TRIAL: sprite swap for the code-drawn ninja (see ninjapix.ts)
 import {
   NINJA_ORIGIN_X,
@@ -1256,6 +1272,8 @@ type InteractKind =
   | 'burnCorpse'
   // GĐ15: trap (bait it / collect the animal / take it down)
   | 'trap'
+  // GĐ74: butcher a dead rabbit (needs a knife — timed action)
+  | 'butcher'
   // GĐ17: windows, multi-story stairwells & sheet ropes
   | 'window'
   | 'stairs'
@@ -1304,6 +1322,8 @@ interface Interactable {
   campfire?: number;
   // GĐ15: trap id (stable id into this.traps)
   trap?: number;
+  // GĐ74: rabbit carcass id (stable id into this.rabbitCarcasses)
+  rabbitCarcass?: number;
   // GĐ17: window index / sheet rope key
   winIdx?: number;
   ropeKey?: string;
@@ -1342,7 +1362,7 @@ interface OpenContainer {
 // squats — the exercise being trained; reps done are kept on cancel
 // like books).
 interface TimedAction {
-  kind: 'craft' | 'dismantle' | 'barricade' | 'unbarricade' | 'barricadeMetal' | 'unbarricadeMetal' | 'build' | 'cook' | 'fish' | 'forage' | 'dig' | 'worms' | 'watch' | 'siphon' | 'hotwire' | 'repair' | 'refuel' | 'pumpfill' | 'reload' | 'clearJam' | 'read' | 'repairGen' | 'burnCorpse' | 'relight' | 'mend' | 'line' | 'baitTrap' | 'watchVhs' | 'exercise' | 'leaves' | 'smoke' | 'wash' | 'readPress' | 'readMagazine' | 'cleanGun' | 'smashCarWindow' | 'removeWindow' | 'installWindow';
+  kind: 'craft' | 'dismantle' | 'barricade' | 'unbarricade' | 'barricadeMetal' | 'unbarricadeMetal' | 'build' | 'cook' | 'fish' | 'forage' | 'dig' | 'worms' | 'watch' | 'siphon' | 'hotwire' | 'repair' | 'refuel' | 'pumpfill' | 'reload' | 'clearJam' | 'read' | 'repairGen' | 'burnCorpse' | 'relight' | 'mend' | 'line' | 'baitTrap' | 'watchVhs' | 'exercise' | 'leaves' | 'smoke' | 'wash' | 'readPress' | 'readMagazine' | 'cleanGun' | 'smashCarWindow' | 'removeWindow' | 'installWindow' | 'butcher';
   label: string;
   total: number; // s
   left: number; // s
@@ -1373,6 +1393,7 @@ interface TimedAction {
   target?: ItemInstance; // GĐ14: the garment being mended / lined
   trapId?: number; // GĐ15: the trap being baited
   baitId?: string; // GĐ15: the bait item id ('worm' | 'vegetables')
+  rabbitCarcassId?: number; // GĐ74: the rabbit carcass being butchered
 }
 
 // GĐ4: something the player built (wall / floor / crate), 1m x 1m tile.
@@ -1578,6 +1599,16 @@ export class MapScene extends Phaser.Scene {
   private traps: Trap[] = [];
   private trapNextId = 1;
   private trapRng: () => number = Math.random;
+  // --- GĐ74: live rabbits (NOT saved — ambient wildlife: a fresh
+  // full population spawns per zone on create/load, and a trickle
+  // tops it back up in play; see animals.ts). Carcasses are not
+  // saved either — an unbutchered carcass simply is not there after
+  // a load, like a fire pool that already burned out.
+  private rabbits: Rabbit[] = [];
+  private rabbitCarcasses: RabbitCarcass[] = [];
+  private rabbitNextId = 1;
+  private rabbitNoticed = false;
+  private rabbitRespawnT = 0;
   private timed: TimedAction | null = null;
   private timedText!: Phaser.GameObjects.Text;
   private timedGfx!: Phaser.GameObjects.Graphics;
@@ -2257,6 +2288,7 @@ export class MapScene extends Phaser.Scene {
     this.roadIndex = buildRoadIndex(this.map);
     this.ringIndex = buildRingIndex(this.map, this.player.x, this.player.y);
     this.spawnZombies();
+    this.spawnRabbits();
     this.spawnPickups();
     // GĐ9: parked cars along the roadsides (seeded per run, so the
     // layout is stable inside one run and different across runs)
@@ -3140,6 +3172,150 @@ export class MapScene extends Phaser.Scene {
       if (!p) continue;
       this.zombies.push(this.makeZombie(p.x, p.y, -1, rng, night));
     }
+  }
+
+  // --- GĐ74: live rabbits -------------------------------------------------
+  /** Spawn the zone's rabbits on grass (parks / lawns / lake shores —
+   * isGrassSpot already excludes water, buildings and roads), at
+   * least RABBIT_SPAWN_MIN_PLAYER_DIST from the player. A zone with
+   * no acceptable grass in range simply gets fewer rabbits — the
+   * quota is never filled by spawning on a road or in a lake. */
+  private spawnRabbits(): void {
+    this.rabbits = [];
+    this.rabbitCarcasses = [];
+    this.rabbitNoticed = false;
+    this.rabbitRespawnT = RABBIT_RESPAWN_INTERVAL_SEC;
+    const bb = this.mapBBox;
+    for (let i = 0; i < RABBIT_COUNT_PER_ZONE; i++) {
+      const p = pickRabbitSpawn(
+        () => ({
+          x: bb.minX + Math.random() * (bb.maxX - bb.minX),
+          y: bb.minY + Math.random() * (bb.maxY - bb.minY),
+        }),
+        (x, y) => this.isGrassSpot(x, y),
+        this.player.x,
+        this.player.y,
+      );
+      if (!p) continue;
+      this.rabbits.push({
+        id: this.rabbitNextId++,
+        x: p.x,
+        y: p.y,
+        hp: RABBIT_HP,
+        state: 'wander',
+        tx: p.x,
+        ty: p.y,
+        retarget: 0,
+        phase: Math.random() * 6.28,
+        seed: Math.random(),
+        fleeT: 0,
+        calmT: 0,
+      });
+    }
+  }
+
+  /** Per-frame rabbit tick (called from updateZombies, which runs in
+   * all three update branches — walking / driving / sleeping — so a
+   * rabbit flees a passing car just as it flees a walking player).
+   * Fleeing is driven by the pure tickRabbit step; the scene only
+   * owns the notice + the respawn trickle. */
+  private updateRabbits(dt: number): void {
+    const sneaking = this.sneaking;
+    for (const r of this.rabbits) {
+      const fled = tickRabbit(
+        r,
+        dt,
+        this.player.x,
+        this.player.y,
+        sneaking,
+        this.zombies,
+        (x, y) => this.isBlocked(x, y),
+      );
+      if (fled && !this.rabbitNoticed) {
+        this.rabbitNoticed = true;
+        this.showNotice('Có thỏ!');
+      }
+    }
+    // respawn trickle: top the population back up, out of sight
+    this.rabbitRespawnT -= dt;
+    if (this.rabbitRespawnT <= 0) {
+      this.rabbitRespawnT = RABBIT_RESPAWN_INTERVAL_SEC;
+      if (this.rabbits.length < RABBIT_COUNT_PER_ZONE) {
+        const bb = this.mapBBox;
+        const p = pickRabbitSpawn(
+          () => ({
+            x: bb.minX + Math.random() * (bb.maxX - bb.minX),
+            y: bb.minY + Math.random() * (bb.maxY - bb.minY),
+          }),
+          (x, y) => this.isGrassSpot(x, y),
+          this.player.x,
+          this.player.y,
+          RABBIT_RESPAWN_MIN_PLAYER_DIST,
+        );
+        if (p) {
+          this.rabbits.push({
+            id: this.rabbitNextId++,
+            x: p.x,
+            y: p.y,
+            hp: RABBIT_HP,
+            state: 'wander',
+            tx: p.x,
+            ty: p.y,
+            retarget: 0,
+            phase: Math.random() * 6.28,
+            seed: Math.random(),
+            fleeT: 0,
+            calmT: 0,
+          });
+        }
+      }
+    }
+  }
+
+  /** Kill a rabbit (melee / shot / run over): it leaves a carcass to
+   * butcher — NOT a GĐ13 zombie corpse (no loot roll, no rot). The
+   * carcass cap drops the oldest one when a new one arrives. */
+  private killRabbit(r: Rabbit, cause: 'melee' | 'shot' | 'runover'): void {
+    this.rabbits = this.rabbits.filter((x) => x.id !== r.id);
+    this.rabbitCarcasses.push({ id: this.rabbitNextId++, x: r.x, y: r.y, bornMin: this.clockMin });
+    if (this.rabbitCarcasses.length > RABBIT_CARCASS_CAP) this.rabbitCarcasses.shift();
+    spawnBloodBurst(
+      this.vfxParticles,
+      this.bloodDecals,
+      r.x,
+      r.y,
+      this.faceDir.x,
+      this.faceDir.y,
+      4,
+      this.gfxPreset.particlesMax,
+      this.gfxPreset.decalsMax,
+    );
+    this.showNotice(
+      cause === 'runover' ? 'Xe cán chết một con thỏ!' : 'Thỏ chết — xẻ thịt lấy thịt và da (cần dao)',
+    );
+  }
+
+  /** Start butchering a rabbit carcass (E on the pill): needs a sharp
+   * knife in the bag; an 8s timed action pays 2 raw meat + 1 hide
+   * on completion (see completeTimed 'butcher'). */
+  private tryButcher(carcassId: number): void {
+    if (this.timed) {
+      this.showNotice('Đang làm việc khác — đợi xong đã');
+      return;
+    }
+    const c = this.rabbitCarcasses.find((x) => x.id === carcassId);
+    if (!c) return;
+    if (!findButcherKnife((id) => countOfDef(this.inventory, id) > 0)) {
+      this.showNotice('Cần dao (Dao bếp / Dao thép) để xẻ thịt thỏ');
+      return;
+    }
+    this.startTimed({
+      kind: 'butcher',
+      label: 'Xẻ thịt thỏ...',
+      total: RABBIT_BUTCHER_TIME_SEC,
+      left: RABBIT_BUTCHER_TIME_SEC,
+      rabbitCarcassId: carcassId,
+    });
   }
 
   private spawnPickups(): void {
@@ -5789,6 +5965,13 @@ export class MapScene extends Phaser.Scene {
       if (!pointInCar(z.x, z.y, car, 0.4) && !pointInCar(z.x, z.y, midProbe, 0.4)) continue;
       this.runOverZombie(z, car);
     }
+    // GĐ74: a rabbit under the car dies too (no body damage, no
+    // noise, no tire wear — a rabbit is not a zombie; it usually
+    // flees before the car reaches it).
+    for (const r of [...this.rabbits]) {
+      if (!pointInCar(r.x, r.y, car, 0.4) && !pointInCar(r.x, r.y, midProbe, 0.4)) continue;
+      this.killRabbit(r, 'runover');
+    }
   }
 
   /** One zombie run over: damage scales with speed, the car takes body
@@ -6455,13 +6638,17 @@ export class MapScene extends Phaser.Scene {
     const prof = weaponCombatProfile(this.equippedWeapon && !isBroken(this.equippedWeapon) ? this.equippedWeapon.defId : null);
     const effRange = ws.range + prof.rangeBonusM;
     // GĐ28: mobile touch soft auto-aim toward the nearest living zombie in melee reach
+    // GĐ74: rabbits join the auto-aim list (same shape, same range)
     if (this.touchControlsOn) {
       const aim = pickAutoAimTarget(
         this.player.x,
         this.player.y,
         this.faceDir.x,
         this.faceDir.y,
-        this.zombies.map((zb) => ({ x: zb.x, y: zb.y, alive: zb.state !== 'dying' })),
+        [
+          ...this.zombies.map((zb) => ({ x: zb.x, y: zb.y, alive: zb.state !== 'dying' })),
+          ...this.rabbits.map((rb) => ({ x: rb.x, y: rb.y, alive: true })),
+        ],
         effRange + 1.2,
       );
       if (aim.snapped) {
@@ -6562,6 +6749,46 @@ export class MapScene extends Phaser.Scene {
             this.equippedWeapon && !isBroken(this.equippedWeapon) ? this.equippedWeapon.defId : null,
           ),
         );
+        this.gainSkillXp('strength', SKILL_XP.strengthPerKill);
+      }
+    }
+    // GĐ74: the same swing can hit rabbits — same arc / range /
+    // damage chain as zombies (no backstab, no special-infected
+    // rules), and a rabbit hit counts toward maxTargets and wears
+    // the weapon like a zombie hit. A rabbit does not fight back:
+    // a non-lethal hit just makes it flee harder (it already flees
+    // anything this close — see tickRabbit).
+    for (const r of this.rabbits) {
+      if (hitsLanded >= prof.maxTargets) break;
+      const dx = r.x - this.player.x;
+      const dy = r.y - this.player.y;
+      const d = Math.hypot(dx, dy);
+      if (d > effRange) continue;
+      const dot = d < 0.01 ? 1 : (dx * fx + dy * fy) / d;
+      if (dot < SURVIVAL.attackArcCos) continue;
+      const rawDmg =
+        ws.damage *
+        damageMult(this.medical) *
+        panicDamageMult(
+          this.panic,
+          this.character.effects.has('brave'),
+          this.character.effects.has('cowardly'),
+        ) *
+        stressMeleeMult(stressLevel(this.mood.stress)) *
+        drunkMeleeMult(drunkLevel(this.alcohol.level));
+      r.hp -= rawDmg;
+      this.gainSkillXp('strength', SKILL_XP.strengthPerHit);
+      hitSomething = true;
+      hitsLanded++;
+      this.sfx.hit();
+      const kx = dx / (d || 1);
+      const ky = dy / (d || 1);
+      const [rx1, ry1] = moveAxisSeparated(r.x, r.y, kx, ky, ws.knockback,
+        (x, y) => this.isBlocked(x, y));
+      r.x = rx1;
+      r.y = ry1;
+      if (r.hp <= 0) {
+        this.killRabbit(r, 'melee');
         this.gainSkillXp('strength', SKILL_XP.strengthPerKill);
       }
     }
@@ -6667,7 +6894,10 @@ export class MapScene extends Phaser.Scene {
         this.faceDir.x,
         this.faceDir.y,
         maxRange,
-        this.zombies.map((z) => ({ x: z.x, y: z.y, alive: z.state !== 'dying' })),
+        [
+          ...this.zombies.map((z) => ({ x: z.x, y: z.y, alive: z.state !== 'dying' })),
+          ...this.rabbits.map((r) => ({ x: r.x, y: r.y, alive: true })),
+        ],
         (x1, y1, x2, y2) => this.losBlocked(x1, y1, x2, y2),
       );
       if (!t) {
@@ -6715,7 +6945,14 @@ export class MapScene extends Phaser.Scene {
         pdx,
         pdy,
         maxRange,
-        this.zombies.map((z) => ({ x: z.x, y: z.y, alive: z.state !== 'dying' })),
+        // GĐ74: rabbits are appended after the zombies — tgt.idx <
+        // zombies.length is a zombie, otherwise a rabbit (idx -
+        // zombies.length). The combined list is built fresh per
+        // pellet, so the offset is always current.
+        [
+          ...this.zombies.map((z) => ({ x: z.x, y: z.y, alive: z.state !== 'dying' })),
+          ...this.rabbits.map((r) => ({ x: r.x, y: r.y, alive: true })),
+        ],
         (x1, y1, x2, y2) => this.losBlocked(x1, y1, x2, y2),
       );
       if (!tgt) continue;
@@ -6724,27 +6961,53 @@ export class MapScene extends Phaser.Scene {
           ? pelletHitChance(def, tgt.dist, aimingLv, moving, this.panic, stressLevel(this.mood.stress), drunkLevel(this.alcohol.level))
           : hitChance(def, tgt.dist, aimingLv, moving, this.panic, stressLevel(this.mood.stress), drunkLevel(this.alcohol.level));
       if (Math.random() >= chance) continue; // the pellet flies past
-      const z = this.zombies[tgt.idx];
       const crit = Math.random() < critChance(aimingLv);
       const dmg = damageAtRange(def, tgt.dist) * (crit ? 2 : 1);
-      z.hp -= dmg;
-      this.gainSkillXp('aiming', SKILL_XP.aimingPerHit);
-      this.sfx.hit();
-      // knockback away from the player (blocked by walls/water)
-      const kx = (z.x - this.player.x) / (tgt.dist || 1);
-      const ky = (z.y - this.player.y) / (tgt.dist || 1);
-      // eye-fix3: substepped (see the melee knockback above).
-      const [zx2, zy2] = moveAxisSeparated(z.x, z.y, kx, ky, 0.5,
-        (x, y) => this.isBlocked(x, y));
-      z.x = zx2;
-      z.y = zy2;
-      if (z.hp <= 0) {
-        this.killZombie(z, 'shot'); // GĐ13: leaves a corpse
-        this.gainSkillXp('aiming', SKILL_XP.aimingPerKill);
-      }
-      if (!hitSomething) {
-        hitSomething = true;
-        impact = { x: z.x, y: z.y };
+      if (tgt.idx < this.zombies.length) {
+        const z = this.zombies[tgt.idx];
+        z.hp -= dmg;
+        this.gainSkillXp('aiming', SKILL_XP.aimingPerHit);
+        this.sfx.hit();
+        // knockback away from the player (blocked by walls/water)
+        const kx = (z.x - this.player.x) / (tgt.dist || 1);
+        const ky = (z.y - this.player.y) / (tgt.dist || 1);
+        // eye-fix3: substepped (see the melee knockback above).
+        const [zx2, zy2] = moveAxisSeparated(z.x, z.y, kx, ky, 0.5,
+          (x, y) => this.isBlocked(x, y));
+        z.x = zx2;
+        z.y = zy2;
+        if (z.hp <= 0) {
+          this.killZombie(z, 'shot'); // GĐ13: leaves a corpse
+          this.gainSkillXp('aiming', SKILL_XP.aimingPerKill);
+        }
+        if (!hitSomething) {
+          hitSomething = true;
+          impact = { x: z.x, y: z.y };
+        }
+      } else {
+        // GĐ74: the pellet hit a rabbit — same damage / aiming XP
+        // as a zombie hit; a wounded rabbit keeps fleeing (B42: a
+        // shot animal flees, it does not drop on the spot), and a
+        // dead one leaves a carcass to butcher.
+        const r = this.rabbits[tgt.idx - this.zombies.length];
+        if (!r) continue;
+        r.hp -= dmg;
+        this.gainSkillXp('aiming', SKILL_XP.aimingPerHit);
+        this.sfx.hit();
+        const kx = (r.x - this.player.x) / (tgt.dist || 1);
+        const ky = (r.y - this.player.y) / (tgt.dist || 1);
+        const [rx2, ry2] = moveAxisSeparated(r.x, r.y, kx, ky, 0.5,
+          (x, y) => this.isBlocked(x, y));
+        r.x = rx2;
+        r.y = ry2;
+        if (r.hp <= 0) {
+          this.killRabbit(r, 'shot');
+          this.gainSkillXp('aiming', SKILL_XP.aimingPerKill);
+        }
+        if (!hitSomething) {
+          hitSomething = true;
+          impact = { x: r.x, y: r.y };
+        }
       }
     }
     // --- muzzle flash + tracer, noise, sound, wear ---
@@ -8036,6 +8299,10 @@ export class MapScene extends Phaser.Scene {
   }
 
   private updateZombies(dt: number): void {
+    // GĐ74: rabbits tick here too — updateZombies runs in all three
+    // update branches (walking / driving / sleeping), so a rabbit
+    // flees a passing car just as it flees a walking player.
+    this.updateRabbits(dt);
     const hour = (this.clockMin % SURVIVAL.minutesPerDay) / 60;
     // GĐ8: seasonal night (winter nights start at 17:00) + weather —
     // rain/fog cut zombie sight, rain muffles footsteps
@@ -8933,6 +9200,23 @@ export class MapScene extends Phaser.Scene {
         consider({ kind: 'burnCorpse', label: 'Đốt xác', dist: d, corpse: c.id });
       }
     }
+    // GĐ74: rabbit carcasses (within 2m) — butcher with E. The pill
+    // wins over the generic grass pills (dist d - 0.5, like the wash
+    // pill) but loses to doors / containers / corpses, which carry
+    // their real distance. Like the GĐ70 fish pill it stays visible
+    // without a knife and says so — pressing it still runs
+    // tryButcher, which notices "Cần dao...".
+    for (const c of this.rabbitCarcasses) {
+      const d = Math.hypot(c.x - px, c.y - py);
+      if (d >= 2) continue;
+      const hasKnife = findButcherKnife((id) => countOfDef(this.inventory, id) > 0) !== null;
+      consider({
+        kind: 'butcher',
+        label: hasKnife ? 'Xẻ thịt thỏ' : 'Xẻ thịt thỏ (cần dao)',
+        dist: d - 0.5,
+        rabbitCarcass: c.id,
+      });
+    }
     // GĐ5: lake shore (within 2.5m of the water edge) — refill the
     // watering can if it needs water, otherwise fish (needs a rod).
     // Foraging is the fallback E-action on grass, only when nothing
@@ -9043,6 +9327,10 @@ export class MapScene extends Phaser.Scene {
     } else if (t.kind === 'burnCorpse' && t.corpse !== undefined) {
       // GĐ14: burn a looted-out corpse (timed action)
       this.startBurnCorpse(t.corpse);
+    } else if (t.kind === 'butcher' && t.rabbitCarcass !== undefined) {
+      // GĐ74: butcher a dead rabbit (knife check + timed action run
+      // inside tryButcher)
+      this.tryButcher(t.rabbitCarcass);
     } else if (t.kind === 'campfire' && t.campfire !== undefined) {
       // GĐ14: a burning campfire cooks; an unlit one relights (or
       // tells the player it needs wood first)
@@ -11614,6 +11902,34 @@ export class MapScene extends Phaser.Scene {
           (res.jamAfter < res.jamBefore ? ' (kẹt ít hơn)' : '') +
           (res.usesLeft <= 0 ? ' — bộ vệ sinh đã hết!' : ''),
       );
+      if (this.invOpen) this.buildPanel();
+      return;
+    }
+    // GĐ74: butchering a rabbit — the carcass must still be there
+    // (a second butcher action on the same carcass is impossible —
+    // the pill only offers the nearest carcass, and completion
+    // removes it — but a load / zone hop between start and finish
+    // drops the carcass, so re-validate). Yield is flat (2 meat +
+    // 1 hide, see animals.ts); a full bag drops the overflow at
+    // your feet instead of losing it (same rule as trap collection
+    // and window-pane stripping). No XP: the game has no Butchering
+    // skill (B42 does); the hunt itself already paid Aiming /
+    // Strength XP on the kill.
+    if (a.kind === 'butcher') {
+      const c = this.rabbitCarcasses.find((x) => x.id === a.rabbitCarcassId);
+      if (!c) {
+        this.showNotice('Xác thỏ không còn ở đây — xẻ thịt thất bại');
+        return;
+      }
+      this.rabbitCarcasses = this.rabbitCarcasses.filter((x) => x.id !== c.id);
+      const y = butcherRabbitYield();
+      for (let i = 0; i < y.meat; i++) {
+        const inst = makeItem('meat_raw', this.clockMin);
+        if (!this.inventory.add(inst)) this.groundItems.push({ x: c.x, y: c.y, item: inst });
+      }
+      const hide = makeItem('rabbit_hide', this.clockMin);
+      if (!this.inventory.add(hide)) this.groundItems.push({ x: c.x, y: c.y, item: hide });
+      this.showNotice(`Xẻ được ${y.meat} thịt thỏ + ${y.hide} da thỏ — nấu thịt lên mà ăn!`);
       if (this.invOpen) this.buildPanel();
       return;
     }
@@ -14417,6 +14733,9 @@ export class MapScene extends Phaser.Scene {
       pool?: FirePool;
       /** GĐ15: a trap (snare / cage — baited or holding an animal) */
       trap?: Trap;
+      /** GĐ74: a live rabbit / a butcherable rabbit carcass */
+      rabbit?: Rabbit;
+      rabbitCarcass?: RabbitCarcass;
       /** GĐ9: a parked / driven car, a gas-station pump */
       car?: CarState;
       /** GĐ19: Hanoi two-wheeler */
@@ -14606,6 +14925,47 @@ export class MapScene extends Phaser.Scene {
           : 1;
       items.push({ depth: z.x + z.y, z, alpha: a });
     }
+    // GĐ74: live rabbits join the depth sort (same FOV test as
+    // zombies — a rabbit behind a wall or behind your back is not
+    // drawn; the hop bob lives in drawRabbit, not in the sort)
+    for (const r of this.rabbits) {
+      if (r.x < wMinX - 5 || r.x > wMaxX + 5 || r.y < wMinY - 5 || r.y > wMaxY + 5) continue;
+      if (!isEntityVisibleOnFloor(0, this.playerFloor)) continue;
+      if (
+        !canPlayerSeePoint(
+          this.player.x,
+          this.player.y,
+          this.faceDir.x,
+          this.faceDir.y,
+          r.x,
+          r.y,
+          visRange,
+          this.cachedOccluders,
+        )
+      ) {
+        continue;
+      }
+      items.push({ depth: r.x + r.y, rabbit: r, alpha: 1 });
+    }
+    // GĐ74: rabbit carcasses (flat on the ground, like corpses)
+    for (const c of this.rabbitCarcasses) {
+      if (c.x < wMinX - 5 || c.x > wMaxX + 5 || c.y < wMinY - 5 || c.y > wMaxY + 5) continue;
+      if (
+        !canPlayerSeePoint(
+          this.player.x,
+          this.player.y,
+          this.faceDir.x,
+          this.faceDir.y,
+          c.x,
+          c.y,
+          visRange,
+          this.cachedOccluders,
+        )
+      ) {
+        continue;
+      }
+      items.push({ depth: c.x + c.y, rabbitCarcass: c, alpha: 1 });
+    }
     for (const p of this.pickups) {
       if (p.taken) continue;
       if (p.x < wMinX || p.x > wMaxX || p.y < wMinY || p.y > wMaxY) continue;
@@ -14702,6 +15062,8 @@ export class MapScene extends Phaser.Scene {
       else if (it.b && it.part === 'walls') this.drawInteriorWalls(gg, it.b, it.bi ?? -1, it.alpha);
       else if (it.b) this.drawBuilding(gg, it.b, it.bi ?? -1, it.alpha, it.hideRoof ?? false);
       else if (it.z) this.drawZombie(gg, it.z, it.alpha);
+      else if (it.rabbit) this.drawRabbit(gg, it.rabbit, it.alpha);
+      else if (it.rabbitCarcass) this.drawRabbitCarcass(gg, it.rabbitCarcass);
       else if (it.corpse) this.drawCorpse(gg, it.corpse);
       else if (it.p) this.drawPickup(gg, it.p);
       else if (it.f) this.drawFurniture(gg, it.f);
@@ -18718,6 +19080,53 @@ export class MapScene extends Phaser.Scene {
       g.fillStyle(badgeCol, 0.92 * alpha);
       g.fillCircle(sx, sy - 37, 3.5);
     }
+  }
+
+  // --- GĐ74: rabbits (code-drawn, like zombies — no new sprite) -----
+  /** A live rabbit: grey-brown body ~0.5m long, long ears, white
+   * tail puff. Hops while fleeing (phase-driven vertical bob — the
+   * phase advances with distance covered in tickRabbit); wanders
+   * with a slow bob. Small on purpose: a rabbit is ~1/3 the height
+   * of a zombie, readable at a glance but never mistaken for one. */
+  private drawRabbit(g: Phaser.GameObjects.Graphics, r: Rabbit, alpha: number): void {
+    const p = worldToScreen(r.x, r.y, 0);
+    const sx = Math.round(p.x);
+    const sy = Math.round(p.y);
+    const hop = r.state === 'flee' ? Math.abs(Math.sin(r.phase)) * 3 : Math.abs(Math.sin(r.phase)) * 1;
+    const dir = Math.sin(r.seed * 11) > 0 ? 1 : -1;
+    // shadow
+    g.fillStyle(0x000000, 0.22 * alpha);
+    g.fillEllipse(sx, sy - 1, 12, 4);
+    // body (grey-brown)
+    g.fillStyle(0x8a7a63, alpha);
+    g.fillEllipse(sx, sy - 4 - hop, 12, 7);
+    // head
+    g.fillStyle(0x9a8a72, alpha);
+    g.fillCircle(sx + 5 * dir, sy - 6 - hop, 3.5);
+    // ears (long, upright — the rabbit silhouette)
+    g.fillStyle(0x8a7a63, alpha);
+    g.fillRect(sx + 3 * dir - 1, sy - 13 - hop, 2, 6);
+    g.fillRect(sx + 6 * dir - 1, sy - 13 - hop, 2, 6);
+    // white tail puff
+    g.fillStyle(0xe8e2d4, alpha);
+    g.fillCircle(sx - 6 * dir, sy - 4 - hop, 2);
+  }
+
+  /** A dead rabbit: flat on the ground with a small blood pool, like
+   * a tiny corpse — the player butchers it with E (pill "Xẻ thịt
+   * thỏ"), it is never looted like a zombie corpse. */
+  private drawRabbitCarcass(g: Phaser.GameObjects.Graphics, c: RabbitCarcass): void {
+    const p = worldToScreen(c.x, c.y, 0);
+    const sx = Math.round(p.x);
+    const sy = Math.round(p.y);
+    g.fillStyle(0x5a1414, 0.5);
+    g.fillEllipse(sx, sy, 12, 5);
+    g.fillStyle(0x000000, 0.2);
+    g.fillEllipse(sx, sy - 1, 10, 3);
+    g.fillStyle(0x8a7a63, 1);
+    g.fillEllipse(sx, sy - 2, 10, 4);
+    g.fillStyle(0x9a8a72, 1);
+    g.fillCircle(sx + 5, sy - 3, 3);
   }
 
   private drawShambler(

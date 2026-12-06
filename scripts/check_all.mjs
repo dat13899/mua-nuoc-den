@@ -793,5 +793,15 @@ if (windowrepair.status !== 0) {
   failed = true;
   console.log(`!! check_windowrepair.mjs FAILED (exit ${windowrepair.status})`);
 }
+// GĐ74 Animals: live rabbits (B42) — spawn on grass, flee people /
+// zombies at 5.5 m/s, 10 HP, butcher with a knife for 2 meat + 1 hide
+// (the hide sews into a +4 kg pouch); traps stay abstract, rabbits
+// are ambient wildlife and are never saved.
+console.log('\n=== check_animals.mjs ===');
+const animals = spawnSync(process.execPath, ['scripts/check_animals.mjs'], { stdio: 'inherit' });
+if (animals.status !== 0) {
+  failed = true;
+  console.log(`!! check_animals.mjs FAILED (exit ${animals.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

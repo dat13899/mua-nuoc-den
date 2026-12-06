@@ -115,6 +115,21 @@ export const RECIPES: Recipe[] = [
     skillReq: { skill: 'tailoring', level: 2 },
   },
   {
+    // GĐ74: sew a rabbit-hide pouch (Tailoring 1) — 1 rabbit hide +
+    // 1 thread. The hide is small, so the pouch only holds +4 kg
+    // (half a cloth bag), but it is the only bag a hunter can sew
+    // from the field — the hide's real use, not a reserve item.
+    id: 'sew_rabbit_pouch',
+    name: 'May túi da thỏ',
+    timeSec: 15,
+    ingredients: [
+      { id: 'rabbit_hide', count: 1, consumed: true },
+      { id: 'thread', count: 1, consumed: true },
+    ],
+    result: { id: 'bag_hide', count: 1 },
+    skillReq: { skill: 'tailoring', level: 1 },
+  },
+  {
     id: 'bandage',
     name: 'Băng gạc',
     timeSec: 4,

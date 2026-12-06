@@ -92,3 +92,4 @@ export * from '../src/gunclean'; // GĐ69: gunclean — bộ vệ sinh súng, la
 export * from '../src/fishing'; // GĐ70: fishing — mồi giun, mòn cần, loài cá theo cấp/giờ/mùa (pure)
 export * from '../src/carwindows'; // GĐ72: car windows — kính xe: đập kính vào xe khóa, zombie đập kính cắn người trong xe (pure)
 export * from '../src/windowrepair'; // GĐ73: window repair — tháo kính xe hỏng + lắp kính mới (tua vít + Cơ khí 3, B42) (pure)
+export * from '../src/animals'; // GĐ74: animals — thỏ hoang sống, chạy trốn, xẻ thịt lấy thịt + da (pure)
