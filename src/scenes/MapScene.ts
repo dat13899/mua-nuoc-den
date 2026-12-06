@@ -199,6 +199,18 @@ import {
   updateFlight,
   type HeliFlightState,
 } from '../helicopter';
+// GĐ13: house burglar alarms — seeded flags, trigger, tick, save shape
+import {
+  ALARM,
+  alarmHearLevel,
+  alarmShouldTrigger,
+  alarmTick,
+  deserializeAlarms,
+  freshAlarmState,
+  isHouseAlarmed,
+  serializeAlarms,
+  type AlarmState,
+} from '../alarms';
 // GĐ6: wounds / first aid / Knox infection / pain / food poisoning
 import {
   MED,
@@ -715,6 +727,11 @@ export class MapScene extends Phaser.Scene {
   private heliRotorAngle = 0;
   /** last applied rotor-sound level (quantised, to avoid redundant calls) */
   private heliLevel = -1;
+  // --- GĐ13: house burglar alarms ----------------------------------------
+  /** triggered houses (spent) + the alarm currently wailing, if any */
+  private alarms: AlarmState = freshAlarmState();
+  /** real s until the next alarm-noise re-emit */
+  private alarmNoiseT = 0;
   private weatherGfx!: Phaser.GameObjects.Graphics; // rain / snow / fog overlay
   private rainDrops: { x: number; y: number; len: number; speed: number }[] = [];
   private snowFlakes: { x: number; y: number; r: number; speed: number; sway: number }[] = [];
@@ -853,6 +870,11 @@ export class MapScene extends Phaser.Scene {
     this.interiors = new Map();
     this.doorCache = new Map();
     this.doorOpen = new Map();
+    // GĐ13: fresh alarm state — no house spent, no siren wailing
+    // (applySaveData, below, restores a loaded run's alarms)
+    this.alarms = freshAlarmState();
+    this.alarmNoiseT = 0;
+    this.sfx.setAlarmLevel(0);
     this.containerLoot = new Map();
     this.groundItems = [];
     this.currentBuilding = -1;
@@ -2091,6 +2113,29 @@ export class MapScene extends Phaser.Scene {
         for (const g of this.generators) {
           if (g.on) this.emitNoise('generator', g.x, g.y);
         }
+      }
+    }
+
+    // --- GĐ13: house alarms — a wailing alarm re-emits its 100m noise
+    // every 5 real seconds (noise events live 5s, so the attraction
+    // stays continuous) and the siren follows the player's distance
+    // to the house. The tick runs on game-minutes, so sleeping at 10x
+    // also runs the alarm down 10x faster — zombies gather on the
+    // house while the player sleeps through it. Independent of the
+    // helicopter: both noises share the same investigate path.
+    if (this.alarms.active) {
+      const tick = alarmTick(this.alarms, this.clockMin);
+      if (tick === 'ended') {
+        this.sfx.setAlarmLevel(0);
+        this.showNotice('Còi báo động đã tắt.');
+      } else {
+        this.alarmNoiseT -= dt;
+        if (this.alarmNoiseT <= 0) {
+          this.alarmNoiseT = ALARM.reEmitSec;
+          const door = this.getDoor(this.alarms.active.bIdx);
+          this.emitNoise('alarm', door.mid.x, door.mid.y);
+        }
+        this.sfx.setAlarmLevel(this.alarmLevelFor(this.alarms.active.bIdx));
       }
     }
 
@@ -3835,6 +3880,8 @@ export class MapScene extends Phaser.Scene {
         warned: this.heliWarned,
         flight: this.heliFlight ? serializeFlight(this.heliFlight) : null,
       },
+      // GĐ13: house alarms — spent houses + the alarm currently wailing
+      alarms: serializeAlarms(this.alarms),
     };
   }
 
@@ -3934,6 +3981,14 @@ export class MapScene extends Phaser.Scene {
       this.heliFlight = null;
     }
     this.heliLevel = -1;
+    // GĐ13: house alarms. A save from before this feature has no
+    // alarms field — fresh state (flags re-derived from the run seed,
+    // nothing triggered). An active alarm resumes wailing at once.
+    this.alarms = deserializeAlarms(r.alarms, this.clockMin);
+    if (this.alarms.active) {
+      this.alarmNoiseT = 0; // wail immediately on resume
+      this.sfx.setAlarmLevel(this.alarmLevelFor(this.alarms.active.bIdx));
+    }
     // do not autosave immediately after loading
     const { day, hour } = clockParts(this.clockMin);
     this.lastAutosaveHour = day * 24 + hour;
@@ -5095,7 +5150,49 @@ export class MapScene extends Phaser.Scene {
       // GĐ10: the creak
       this.sfx.door(true);
       this.showNotice('Đã mở cửa');
+      // GĐ13: opening the door of an alarmed house from outside may
+      // set off its burglar alarm (power + first entry only)
+      this.maybeTriggerAlarm(bIdx);
     }
+  }
+
+  /**
+   * GĐ13: try to set off this house's burglar alarm. Called only when
+   * the player OPENS a closed door with E — the only entry path in
+   * the game (there is no window-breaking / force-entry action).
+   * The player gets no warning: an alarmed house looks exactly like
+   * any other from outside. Once triggered the alarm is spent.
+   */
+  private maybeTriggerAlarm(bIdx: number): void {
+    const playerInside = this.insideBuilding(this.player.x, this.player.y) === bIdx;
+    if (
+      !alarmShouldTrigger({
+        alarmed: isHouseAlarmed(this.runSeed, bIdx),
+        triggered: this.alarms.triggered.has(bIdx),
+        doorWasOpen: false, // toggleDoor only reaches here from closed
+        playerInside,
+        powered: this.isBuildingPowered(bIdx),
+      })
+    ) {
+      return;
+    }
+    this.alarms.triggered.add(bIdx);
+    this.alarms.active = { bIdx, endMin: this.clockMin + ALARM.durationMin };
+    this.alarmNoiseT = 0; // wail immediately (next tick re-emits)
+    const door = this.getDoor(bIdx);
+    // the noise source is the HOUSE (door), not the player — zombies
+    // investigate the house even if the player runs away at once
+    this.emitNoise('alarm', door.mid.x, door.mid.y);
+    this.sfx.setAlarmLevel(this.alarmLevelFor(bIdx));
+    this.showNotice('BÁO ĐỘNG! Còi báo động hú vang — zombie khắp khu phố sẽ kéo tới!');
+  }
+
+  /** Siren loudness for the active alarm: full at the door, silent
+   * beyond ALARM.hearDist. */
+  private alarmLevelFor(bIdx: number): number {
+    const door = this.getDoor(bIdx);
+    const d = Math.hypot(door.mid.x - this.player.x, door.mid.y - this.player.y);
+    return alarmHearLevel(d);
   }
 
   /** Loot for a container: rolled once per run (seeded), then kept.
@@ -9142,6 +9239,10 @@ export class MapScene extends Phaser.Scene {
     lines.push(
       `Điện: ${this.isPowerOnNow() ? 'CÓ' : 'MẤT'}  |  Nước: ${this.isWaterOnNow() ? 'CÓ' : 'MẤT'}${this.radioOn ? `  |  Radio: BẬT — ${this.broadcast || 'đang phát'}` : ''}`,
     );
+    // GĐ13: a wailing house alarm gets its own warning line while it sounds
+    if (this.alarms.active) {
+      lines.push('BÁO ĐỘNG! Còi báo động đang hú — zombie khắp khu phố đang kéo tới!');
+    }
     // GĐ9: driving status + keys (the car replaces the on-foot key hints)
     if (this.driving) {
       const car = this.driving;

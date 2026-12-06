@@ -106,6 +106,17 @@ export interface HelicopterSave {
   flight: HeliFlightState | null;
 }
 
+/** GĐ13: house burglar alarms. Optional — saves from before this
+ * feature do not have it (the scene starts fresh: flags are
+ * re-derived from the run seed, nothing triggered). */
+export interface AlarmSave {
+  /** house indices whose alarm has already gone off (spent) */
+  triggered: number[];
+  /** the alarm currently wailing (null = none); endMin is the
+   * absolute game-minute the siren stops */
+  active: { bIdx: number; endMin: number } | null;
+}
+
 export interface PickupSave {
   x: number;
   y: number;
@@ -175,6 +186,8 @@ export interface RunSave {
   lastForecastDay: number;
   /** GĐ12: helicopter event (optional — old saves do not have it) */
   helicopter?: HelicopterSave;
+  /** GĐ13: house alarms (optional — old saves do not have it) */
+  alarms?: AlarmSave;
 }
 
 export interface SaveData {
@@ -333,6 +346,20 @@ function isHelicopter(v: unknown): boolean {
 }
 
 /**
+ * GĐ13 house alarms: optional (old saves do not have it). When
+ * present it must carry a number array of spent houses + a
+ * null-or-object active alarm with numeric house + end minute.
+ */
+function isAlarms(v: unknown): boolean {
+  if (v === undefined) return true;
+  if (!isObj(v)) return false;
+  if (!Array.isArray(v.triggered) || !v.triggered.every(isNum)) return false;
+  if (v.active === null) return true;
+  if (!isObj(v.active)) return false;
+  return isNum(v.active.bIdx) && isNum(v.active.endMin);
+}
+
+/**
  * Validate an unknown parsed value as a save of the CURRENT version.
  * Returns the save, or null when it is missing / corrupt / from an
  * older version (the caller then discards it cleanly with a notice).
@@ -383,6 +410,7 @@ export function validateSave(data: unknown): SaveData | null {
     return null;
   }
   if (!isHelicopter(r.helicopter)) return null;
+  if (!isAlarms(r.alarms)) return null;
   if (!isNum(r.driving) || !isBool(r.radioOn) || !isNum(r.radioMin) || !isNum(r.lastForecastDay)) return null;
   return data as unknown as SaveData;
 }

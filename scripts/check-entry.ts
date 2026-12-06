@@ -20,3 +20,4 @@ export * from '../src/touch'; // Mobile (joystick / layout / context — pure, k
 export * from '../src/display'; // HiDPI (DPR cap + backing size — pure, không kéo Phaser runtime)
 export * from '../src/firearms'; // GĐ11
 export * from '../src/helicopter'; // GĐ12
+export * from '../src/alarms'; // GĐ13

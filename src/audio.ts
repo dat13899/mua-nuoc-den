@@ -131,6 +131,7 @@ export class SoundFX {
       if (this.musicOn) this.startMusicLoop();
       if (this.pendingRain > 0) this.setRainLevel(this.pendingRain);
       if (this.pendingHeli > 0) this.setHeliLevel(this.pendingHeli);
+      if (this.pendingAlarm > 0) this.setAlarmLevel(this.pendingAlarm);
     } catch {
       this.ctx = null;
       this.master = null;
@@ -497,6 +498,74 @@ export class SoundFX {
     }
   }
 
+  // --- house burglar alarm siren (looped) ---------------------------------
+  private alarmNodes: { osc: OscillatorNode; lfo: OscillatorNode; gain: GainNode } | null = null;
+  private alarmLevel = 0;
+  private pendingAlarm = 0;
+
+  /** Last applied siren level (0..1) — the scene sets it from the
+   * player's distance to the alarmed house. */
+  get sirenLevel(): number {
+    return this.alarmLevel;
+  }
+
+  private startAlarmLoop(): void {
+    if (!this.ctx || !this.master || this.alarmNodes) return;
+    try {
+      // two-tone "nee-naw" siren: a square wave whose pitch is swung
+      // between ~620 and ~880 Hz by a slow square LFO (0.7 Hz)
+      const osc = this.ctx.createOscillator();
+      osc.type = 'square';
+      osc.frequency.value = 750;
+      const f = this.ctx.createBiquadFilter();
+      f.type = 'lowpass';
+      f.frequency.value = 1200;
+      const g = this.ctx.createGain();
+      g.gain.value = 0;
+      const lfo = this.ctx.createOscillator();
+      lfo.type = 'square';
+      lfo.frequency.value = 0.7;
+      const lfoGain = this.ctx.createGain();
+      lfoGain.gain.value = 130;
+      lfo.connect(lfoGain);
+      lfoGain.connect(osc.frequency);
+      osc.connect(f);
+      f.connect(g).connect(this.master);
+      osc.start();
+      lfo.start();
+      this.alarmNodes = { osc, lfo, gain: g };
+    } catch {
+      /* audio is best-effort */
+    }
+  }
+
+  /** Siren loudness: 0 = silent (stops the loop), 1 = at the door.
+   * The level goes through the master gain, so volume / mute apply
+   * exactly like every other sound. A no-op in node (no
+   * AudioContext) — the level is still recorded. */
+  setAlarmLevel(level: number): void {
+    const lv = clamp01(level);
+    this.alarmLevel = lv;
+    if (!this.ctx) {
+      this.pendingAlarm = lv;
+      return;
+    }
+    if (lv > 0 && !this.alarmNodes) this.startAlarmLoop();
+    if (this.alarmNodes) {
+      this.alarmNodes.gain.gain.setTargetAtTime(lv * 0.16, this.ctx.currentTime, 0.3);
+      if (lv <= 0) {
+        try {
+          const stopAt = this.ctx.currentTime + 0.6;
+          this.alarmNodes.osc.stop(stopAt);
+          this.alarmNodes.lfo.stop(stopAt);
+        } catch {
+          /* already stopped */
+        }
+        this.alarmNodes = null;
+      }
+    }
+  }
+
   // --- ambient music pad -------------------------------------------------------
   /** A very quiet, slow, moody pad (Zomboid's menu music is a slow
    * piano; in-game ambience is near-silent). Two detuned triangle
@@ -564,12 +633,13 @@ export class SoundFX {
     this.applyMaster();
   }
 
-  /** Stop every looped sound (engine / rain / helicopter / music) — call
-   * on death and when leaving to the menu. */
+  /** Stop every looped sound (engine / rain / helicopter / alarm /
+   * music) — call on death and when leaving to the menu. */
   stopAllLoops(): void {
     this.engineStop();
     this.stopMusic();
     this.setHeliLevel(0);
+    this.setAlarmLevel(0);
     if (this.rainNodes && this.ctx) {
       try {
         this.rainNodes.gain.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.1);
