@@ -78,9 +78,9 @@ const saveSrc = readFileSync('src/save.ts', 'utf8');
 // --- the 5-volume model ------------------------------------------------------
 check('BOOK_XP_MULTIPLIER is 3 (Zomboid)', BOOK_XP_MULTIPLIER === 3, BOOK_XP_MULTIPLIER);
 check(
-  'BOOK_SKILLS is exactly the 8 learnable skills (no Strength/Fitness/Sprinting/Sneaking/Lightfooted)',
+  'BOOK_SKILLS is exactly the 11 learnable skills (no Strength/Fitness/Sprinting/Sneaking/Lightfooted; GĐ15 adds Electrical/Metalworking/Tailoring)',
   JSON.stringify(BOOK_SKILLS) ===
-    JSON.stringify(['carpentry', 'cooking', 'firstAid', 'farming', 'fishing', 'mechanics', 'aiming', 'reloading']),
+    JSON.stringify(['carpentry', 'cooking', 'firstAid', 'farming', 'fishing', 'mechanics', 'aiming', 'reloading', 'electrical', 'metalworking', 'tailoring']),
   BOOK_SKILLS.join(','),
 );
 check(
@@ -107,9 +107,9 @@ check('reading time converts to real seconds via minPerRealSec (vol 1 = 50s, vol
   return SURVIVAL.minPerRealSec === 0.4 && bookReadMinutes(1) / SURVIVAL.minPerRealSec === 50 && bookReadMinutes(5) / SURVIVAL.minPerRealSec === 100;
 })(), '');
 
-// --- the 40 book items -------------------------------------------------------
+// --- the 55 book items -------------------------------------------------------
 const bookDefIds = Object.keys(ITEM_DEFS).filter((id) => id.startsWith('book_'));
-check('exactly 40 skill-book defs exist (8 skills x 5 volumes)', bookDefIds.length === 40, bookDefIds.length);
+check('exactly 55 skill-book defs exist (11 skills x 5 volumes)', bookDefIds.length === 55, bookDefIds.length);
 check('every book def has kind book, weight 0.4, matching bookSkill/bookVolume, and the right title', (() => {
   for (const skill of BOOK_SKILLS) {
     for (let v = 1; v <= 5; v++) {
@@ -122,6 +122,16 @@ check('every book def has kind book, weight 0.4, matching bookSkill/bookVolume, 
     }
   }
   return true;
+})(), '');
+check('GĐ15: titles for the 3 new skills show the range (Sách Điện 1–2, Sách Kim khí 9–10, Sách May vá 5–6)', (() => {
+  return (
+    bookTitle('electrical', 1) === 'Sách Điện 1–2' &&
+    bookTitle('metalworking', 5) === 'Sách Kim khí 9–10' &&
+    bookTitle('tailoring', 3) === 'Sách May vá 5–6' &&
+    ITEM_DEFS[bookDefId('tailoring', 3)]?.name === 'Sách May vá 5–6' &&
+    ITEM_DEFS[bookDefId('electrical', 5)]?.bookSkill === 'electrical' &&
+    ITEM_DEFS[bookDefId('metalworking', 1)]?.bookVolume === 1
+  );
 })(), '');
 check('no books for the 5 non-learnable skills', (() => {
   for (const skill of ['strength', 'fitness', 'sprinting', 'sneaking', 'lightfooted']) {
@@ -181,6 +191,15 @@ check('a book for one skill does not boost another skill', (() => {
   markBookRead(read, 'cooking', 1);
   return bookXpMultiplier(read, 'carpentry', 0) === 1 && bookXpMultiplier(read, 'cooking', 0) === 3;
 })(), '');
+check('GĐ15: vol 1 of a new skill boosts x3 at levels 0-1, x1 at 2+ (Electrical)', (() => {
+  const read = freshBooksRead();
+  markBookRead(read, 'electrical', 1);
+  return bookXpMultiplier(read, 'electrical', 0) === 3 && bookXpMultiplier(read, 'electrical', 1) === 3 && bookXpMultiplier(read, 'electrical', 2) === 1;
+})(), '');
+check('GĐ15: a fresh run has read none of the 3 new skills\' volumes (old saves load as unread)', (() => {
+  const read = freshBooksRead();
+  return ['electrical', 'metalworking', 'tailoring'].every((s) => [1, 2, 3, 4, 5].every((v) => !isBookRead(read, s, v)));
+})(), '');
 check('all 5 volumes read: x3 at every level 0-9, x1 at 10', (() => {
   const read = freshBooksRead();
   for (let v = 1; v <= 5; v++) markBookRead(read, 'farming', v);
@@ -212,11 +231,11 @@ function tableBookWeight(table) {
   }
   return { book, total };
 }
-check('shelf table contains all 40 book ids', (() => {
+check('shelf table contains all 55 book ids', (() => {
   const ids = new Set(LOOT_TABLES.shelf.entries.map((e) => e.id));
   return BOOK_SKILLS.every((s) => [1, 2, 3, 4, 5].every((v) => ids.has(bookDefId(s, v))));
 })(), '');
-check('desk table contains all 40 book ids', (() => {
+check('desk table contains all 55 book ids', (() => {
   const ids = new Set(LOOT_TABLES.desk.entries.map((e) => e.id));
   return BOOK_SKILLS.every((s) => [1, 2, 3, 4, 5].every((v) => ids.has(bookDefId(s, v))));
 })(), '');
@@ -342,6 +361,14 @@ function sampleSave() {
   };
 }
 check('a save WITH books validates', validateSave(sampleSave()) !== null, '');
+check('a save with the 3 new skills in books.read validates (validator does not whitelist skills)', (() => {
+  const s = sampleSave();
+  s.run.books.read.electrical = 31;
+  s.run.books.read.metalworking = 1;
+  s.run.books.read.tailoring = 2;
+  s.run.books.progress.book_electrical_1 = 0.25;
+  return validateSave(s) !== null;
+})(), '');
 check('a save WITHOUT books still validates (old save)', (() => {
   const old = sampleSave();
   delete old.run.books;

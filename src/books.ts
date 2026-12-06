@@ -22,9 +22,11 @@
 //   It is a timed action: moving or being hit cancels it, but the
 //   pages already read are kept (progress is a fraction per book
 //   item, saved with the run) and the next read resumes from there.
-// - Only the 8 learnable skills have books. Zomboid has no books for
+// - Only the 11 learnable skills have books. Zomboid has no books for
 //   Strength / Fitness / Sprinting / Sneaking / Lightfooted (they are
-//   trained by doing, not by reading), and neither do we.
+//   trained by doing, not by reading), and neither do we. GĐ15 adds
+//   the 3 GĐ14 skills (Electrical, Metalworking, Tailoring) to the
+//   original 8 — same 5 volumes, same rules, no new mechanics.
 
 import { SKILL_NAME, type SkillId } from './skills';
 

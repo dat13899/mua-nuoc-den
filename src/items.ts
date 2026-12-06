@@ -252,8 +252,10 @@ export const ITEM_DEFS: Record<string, ItemDef> = {
 // (books.ts imports SKILL_NAME from skills.ts). The mechanics live in
 // src/books.ts; the names/ids below are the single source of truth
 // for the item side (the check asserts they agree with books.ts).
-// Skills with books: the 8 learnable ones. Zomboid has no books for
-// Strength / Fitness / Sprinting / Sneaking / Lightfooted.
+// Skills with books: the 11 learnable ones. Zomboid has no books for
+// Strength / Fitness / Sprinting / Sneaking / Lightfooted. GĐ15 adds
+// the 3 GĐ14 skills (Electrical / Metalworking / Tailoring) — the
+// GĐ14 agents explicitly left their 5 volumes for this workstream.
 /** Skills that have books (Zomboid: the learnable ones). */
 export const BOOK_SKILLS: SkillId[] = [
   'carpentry',
@@ -264,6 +266,9 @@ export const BOOK_SKILLS: SkillId[] = [
   'mechanics',
   'aiming',
   'reloading',
+  'electrical', // GĐ15
+  'metalworking', // GĐ15
+  'tailoring', // GĐ15
 ];
 
 /** Vietnamese volume names (Zomboid: Beginner / Intermediate / Advanced / Expert / Master). */
@@ -289,8 +294,8 @@ const BOOK_SKILL_VN: Record<SkillId, string> = {
   mechanics: 'Cơ khí',
   aiming: 'Ngắm bắn',
   reloading: 'Nạp đạn',
-  electrical: 'Điện', // GĐ14: the name exists for titles; no books (BOOK_SKILLS unchanged)
-  metalworking: 'Kim khí', // GĐ14 (no books for it — see BOOK_SKILLS)
+  electrical: 'Điện', // GĐ15: now has books (added to BOOK_SKILLS)
+  metalworking: 'Kim khí', // GĐ15: now has books (added to BOOK_SKILLS)
   tailoring: 'May vá',
 };
 
@@ -825,8 +830,8 @@ export const LOOT_TABLES: Record<ContainerType, LootTable> = {
 /**
  * GĐ13: skill books in loot. Books live on shelves and desks
  * (Zomboid: bookshelves, living rooms, bedrooms); higher volumes are
- * rarer. Weights are per-book — with 8 skills the whole set adds up:
- * shelf vol-1 books total 8 x 1.2, so a shelf roll finds *some* book
+ * rarer. Weights are per-book — with 11 skills the whole set adds up:
+ * shelf vol-1 books total 11 x 1.2, so a shelf roll finds *some* book
  * fairly often but a specific title stays rare. Schools (SCHOOL_LOOT,
  * used instead of the container's normal table — see MapScene.lootFor)
  * are THE book source: every volume is weighted up there.
