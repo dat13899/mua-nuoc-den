@@ -850,8 +850,11 @@ check('MenuScene has the 3 touch settings rows (mode / size / left-handed)',
 check('MenuScene persists touch settings on change',
   menuSceneSrc.includes('saveTouchSettings(this.touchSettings)'),
   'no persist');
-check('MenuScene settings box grew 190 -> 316 for the touch rows + Controls button',
-  menuSceneSrc.includes('panelW, 316,') || menuSceneSrc.includes(', 316, 0x222222'),
+// Merged: content-derived height 288 — touch rows + Controls button
+// (sy+222) + note (sy+254, ends ~sy+271) + bottom pad; at 844x390
+// (sy=72) the box bottom is 350 < footerTop 364.
+check('MenuScene settings box height 288 fits touch rows + Controls button + note',
+  menuSceneSrc.includes('panelW, 288,') || menuSceneSrc.includes(', 288, 0x222222'),
   'box still 190?');
 check('MenuScene main buttons are >= 44px tall (18px font + 12px vertical padding)',
   menuSceneSrc.includes('b.setPadding(16, 12)'),
@@ -943,11 +946,15 @@ check('fix1-c: overlay show and touchControlsOn agree for every mode x device',
 // (d) Menu: dòng mô tả độ khó phải cách đáy hàng nút độ khó >= 8px —
 // nút cao ~46px (chữ 16px + padding dọc 13px mỗi bên), trước đây y
 // chỉ +30 nên dòng mô tả chồng lên nút.
-const menuGap = menuSceneSrc.match(/y \+= diffBtnH \+ (\d+);/);
+// uiux-hud: the gap now comes from menuLayout().diffGap (8px
+// compact, 10px desktop); the scene still advances by the measured
+// button height + that gap.
+const menuLayoutSrc = readFileSync('src/uilayout.ts', 'utf8');
 check('fix1-d: menu difficulty description sits a measured button height + >=8px below the row',
   menuSceneSrc.includes('diffBtnH = Math.max(diffBtnH, b.height)') &&
-  menuGap !== null && Number(menuGap[1]) >= 8,
-  menuGap ? `gap ${menuGap[1]}px` : 'no measured advance');
+  menuSceneSrc.includes('y += diffBtnH + ml.diffGap;') &&
+  menuLayoutSrc.includes('const diffGap = compact ? 8 : 10;'),
+  'no measured advance');
 // (e) Bug 7 — nút II cảm ứng KHÔNG tạm dừng được: cạnh ESC của
 // VirtualInput bị tiêu thụ ở lần đọc đầu trong handleUseKeys (đóng
 // túi), nên lần kiểm tra tạm dừng cuối không còn thấy gì. Bằng chứng:

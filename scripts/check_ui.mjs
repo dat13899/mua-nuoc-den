@@ -56,6 +56,11 @@ const mapScene = readFileSync('src/scenes/MapScene.ts', 'utf8');
 const creation = readFileSync('src/scenes/CreationScene.ts', 'utf8');
 const menu = readFileSync('src/scenes/MenuScene.ts', 'utf8');
 const scenes = [mapScene, creation, menu];
+// uiux-hud: the HUD line builders moved to src/uilayout.ts (the scene
+// passes data, the module formats the lines) — the gameplay strings
+// live there now, so diacritics / hint checks search both sources.
+const uiLayout = readFileSync('src/uilayout.ts', 'utf8');
+const hudSrc = mapScene + uiLayout;
 
 // Conservative width estimate for 14px sans text: 7.5px per char
 // (real average is ~6.8px, so this leaves margin).
@@ -91,8 +96,8 @@ check('hud: anchored to the true corner every frame',
   // naive setPosition(HUD_X, HUD_Y) drifted to ~(247,132) at zoom 0.75).
   mapScene.includes('this.hud.setPosition(hudPt.x, hudPt.y)') &&
   mapScene.includes('screenToUiPoint(HUD_X, HUD_Y)'), '');
-check('hud: gameplay lines carry diacritics', mapScene.includes('Hồ Hoàng Cầu, Hà Nội') && mapScene.includes('Đường:') && mapScene.includes('Thời tiết:') && mapScene.includes('Thân nhiệt'), '');
-check('hud: bottom hint bar exists (on foot + driving)', mapScene.includes('this.hintText') && mapScene.includes('WASD di chuyển') && mapScene.includes('W ga · S phanh/lùi'), '');
+check('hud: gameplay lines carry diacritics', hudSrc.includes('Hồ Hoàng Cầu, Hà Nội') && hudSrc.includes('Đường:') && hudSrc.includes('Thời tiết:') && hudSrc.includes('Thân nhiệt'), '');
+check('hud: bottom hint bar exists (on foot + driving)', mapScene.includes('this.hintText') && hudSrc.includes('WASD di chuyển') && hudSrc.includes('W ga · S phanh/lùi'), '');
 check('hud: hint bar fits 1396px', estW('WASD di chuyển · Shift chạy · J chém · 1 ăn · 2 uống · E tương tác · I túi đồ · B chế tạo · H sức khỏe · L kỹ năng · C lén lút · Lăn chuột zoom') < 1396, '');
 check('hud: hint bar font >= 14px', HINT_FONT_PX >= 14, HINT_FONT_PX);
 
@@ -100,7 +105,7 @@ check('hud: hint bar font >= 14px', HINT_FONT_PX >= 14, HINT_FONT_PX);
 check('stats: panel width >= 320px', STATS_PANEL_W >= 320, STATS_PANEL_W);
 check('stats: bars >= 160x14px', STATS_BAR_W >= 160 && STATS_BAR_H >= 14, `${STATS_BAR_W}x${STATS_BAR_H}`);
 check('stats: row height >= 24px, font >= 14px', STATS_ROW_H >= 24 && STATS_FONT_PX >= 14, `${STATS_ROW_H}/${STATS_FONT_PX}`);
-check('stats: info text is left-aligned (no right-origin)', mapScene.includes('this.statsInfo.setPosition(px + 12') && !/statsInfo[\s\S]{0,200}setOrigin\(1, 0\)/.test(mapScene), '');
+check('stats: info text is left-aligned (no right-origin)', mapScene.includes('screenToUiPoint(px + 12, py + 12 + stats.length * STATS_ROW_H + 8)') && !/statsInfo[\s\S]{0,200}setOrigin\(1, 0\)/.test(mapScene), '');
 check('stats: panel height computed from the real info lines', mapScene.includes('info.length * infoLineH'), '');
 check('stats: longest info line fits the panel (worst counts)', (() => {
   const lines = [
@@ -136,7 +141,7 @@ check('inv: panel width >= 680px', INV_PANEL_W >= 680, INV_PANEL_W);
 check('health: panel width >= 680px', HEALTH_PANEL_W >= 680, HEALTH_PANEL_W);
 check('inv: no English "Container" string left', !/'Container'/.test(mapScene) && mapScene.includes('Tủ chứa đồ'), '');
 check('inv: row height 26px', PANEL_ROW_H === 26, PANEL_ROW_H);
-check('health: height fits content (no fixed 440)', !/const W = HEALTH_PANEL_W;\n\s*const H = 440/.test(mapScene) && mapScene.includes('const H = 204 + statusH + woundH'), '');
+check('health: height fits content (no fixed 440)', !/const W = HEALTH_PANEL_W;\n\s*const H = 440/.test(mapScene) && mapScene.includes('healthPanelLayout(this.scale.height, statuses.length, wounds.length)') && uiLayout.includes('const fullH = 204 + statusH + Math.max(1, woundCount) * 26'), '');
 check('health: footer split in two lines', mapScene.includes("'P giảm đau, T kháng sinh'") && !/Chuột: chọn vết thương.*P giảm đau, T kháng sinh/.test(mapScene), '');
 check('inv: longest item label fits its 330px column', (() => {
   // worst case per item kind, mirroring itemLabel() exactly:

@@ -40,6 +40,8 @@ const {
   ammoRounds, consumeRounds, policeBuildingIndices,
 } = M;
 const scene = readFileSync('src/scenes/MapScene.ts', 'utf8');
+// uiux-hud: HUD/panel geometry lives in src/uilayout.ts now.
+const uiLayoutSrc = readFileSync('src/uilayout.ts', 'utf8');
 const map = JSON.parse(readFileSync('public/maps/hoang-cau.json', 'utf8'));
 
 // --- gun + ammo defs ----------------------------------------------------------
@@ -304,8 +306,12 @@ check('police starts Aiming 1 + Reloading 1 (Zomboid) on top of Strength/Fitness
   occupationById('police').skills.strength === 1, '');
 check('freshSkills() has aiming + reloading at level 0 (old saves merge cleanly)',
   freshSkills().aiming.level === 0 && freshSkills().reloading.level === 0, '');
+// uiux-hud: the height formula moved to skillsPanelLayout() in
+// uilayout.ts (one-col height still grows with the skill list; the
+// panel folds to two columns when one column would overflow).
 check('skills panel: height grows with the skill list (14 rows, not hardcoded 11)',
-  scene.includes('const H = 44 + skillIds.length * SKILLS_ROW_H + 52') &&
+  uiLayoutSrc.includes('const oneColH = 44 + skillCount * SKILLS_ROW_H + 52') &&
+  scene.includes('skillsPanelLayout(this.scale.width, this.scale.height, skillIds.length)') &&
   scene.includes("'aiming', // GĐ11") && scene.includes("'reloading', // GĐ11") &&
   scene.includes("'tailoring', // GĐ14"), '');
 check('skills panel: footer mentions shooting + reloading',
@@ -435,10 +441,14 @@ check('scene: shoot() is wired (muzzle flash + tracer, sound, wear, jam roll, HU
 check('scene: tracer drawn next to the slash arc; shotT decays in both update branches',
   scene.includes('if (this.shotT > 0) this.drawShot(gTop);') &&
   (scene.match(/if \(this\.shotT > 0\) this\.shotT -= dt;/g) || []).length === 2, '');
+// uiux-hud: the gun HUD line moved to gunLine() in src/uilayout.ts
+// (new format: name — mag/size (cond%) · Dự trữ N, no 'Súng: '
+// prefix, no 'viên' — the scene passes gun data, the module formats).
 check('scene: HUD shows the gun magazine + condition + reserve; hint bar says "J bắn · R nạp đạn" with a gun',
-  scene.includes('Súng: ${gd.name} — ${gunAmmo(g)}/${gd.magSize ?? 0} viên (${Math.round(g.condition)}%)') &&
-  scene.includes('Dự trữ: ${reserve} viên') &&
-  scene.includes('J bắn · R nạp đạn'), '');
+  scene.includes('gun:') && scene.includes('gunAmmo(gun)') && scene.includes('ammoRounds(this.inventory, gd.ammoId') &&
+  uiLayoutSrc.includes('`${g.name} — ${g.mag}/${g.magSize} (${Math.round(g.cond)}%) · Dự trữ ${g.reserve}`') &&
+  uiLayoutSrc.includes('KẸT! Bấm R') &&
+  uiLayoutSrc.includes('J bắn · R nạp đạn'), '');
 check('scene: itemLabel shows the magazine (7/15), a jam (KẸT!) and a stack (×N)',
   scene.includes("s += `  (${gunAmmo(inst)}/${def.magSize ?? 0})`;") &&
   scene.includes("if (inst.jammed) s += '  (KẸT!)';") &&

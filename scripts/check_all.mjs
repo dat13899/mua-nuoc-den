@@ -217,5 +217,13 @@ if (controls.status !== 0) {
   failed = true;
   console.log(`!! check_controls.mjs FAILED (exit ${controls.status})`);
 }
+// uiux-hud check (unified screen-space UI layout: scale, clusters,
+// panels, zoom independence — not a numbered phase)
+console.log('\n=== check_uiux.mjs ===');
+const uiux = spawnSync(process.execPath, ['scripts/check_uiux.mjs'], { stdio: 'inherit' });
+if (uiux.status !== 0) {
+  failed = true;
+  console.log(`!! check_uiux.mjs FAILED (exit ${uiux.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

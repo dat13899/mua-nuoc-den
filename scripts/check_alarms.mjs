@@ -199,8 +199,11 @@ check('scene: alarm ticks inside tickWeather (runs while walking, driving AND sl
   '');
 check('scene: tickWeather is called in all 3 update branches (walk/drive/sleep)',
   count(scene, 'this.tickWeather(dt);') === 3, String(count(scene, 'this.tickWeather(dt);')));
+// uiux-hud: the alarm line moved to contextStripLines() in
+// src/uilayout.ts (the scene passes alarm: active !== null).
+const uiLayoutSrc = readFileSync('src/uilayout.ts', 'utf8');
 check('scene: HUD shows a BÁO ĐỘNG! line while an alarm wails',
-  scene.includes("if (this.alarms.active) {") && scene.includes('BÁO ĐỘNG! Còi báo động đang hú'),
+  scene.includes('alarm: this.alarms.active !== null') && uiLayoutSrc.includes('BÁO ĐỘNG! Còi báo động đang hú'),
   '');
 check('scene: player-built structures can never trip an alarm (toggleDoor only takes map-building indices)',
   count(scene, 'this.toggleDoor(') === 1 && scene.includes('this.toggleDoor(t.building)'),

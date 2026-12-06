@@ -143,25 +143,38 @@ if (hasPure) {
 }
 
 // --- the bug, documented from the real layout math ---------------------------
-// These asserts describe the OLD broken portrait geometry (the HUD /
-// creation layout itself is unchanged — the fix hides it in portrait
-// instead of reflowing it). They pin the numbers the browser reported.
-const hudLines = [
-  'Hồ Hoàng Cầu, Hà Nội',
-  'Ngày 1 | 09:00 Ban ngày',
-  'Đường: Ngõ 245 Phố Đặng Tiến Đông',
-  'Ngày 9/7 (Mùa hè)  |  Thời tiết: Nhiều mây 26°C  |  Ướt 0%  |  Thân nhiệt 37.0°C',
-  'Điện: CÓ  |  Nước: CÓ  |  Radio: BẬT — đang phát',
-  '> E: Mở cửa',
-  'Súng: Súng lục 9mm — 15/15 viên (100%)  |  Dự trữ: 30 viên',
-  'Xe: Sedan — 60 km/h  |  Xăng 40/50L  |  Động cơ 90%  |  Thân xe 85%  |  Máy nổ  |  Đèn: BẬT',
-];
-const hudW = Math.max(...hudLines.map((l) => M.estimateTextWidth(l, HUD_FONT_PX))) + 20; // + padding x10*2
-check('bug doc: HUD block is wider than a 390px portrait screen (truncation)',
-  hudW > 390, hudW);
-const statsLeft390 = 390 - 10 - STATS_PANEL_W;
-check('bug doc: HUD and stats panel overlap at 390px (both start at y=10)',
-  10 + hudW > statsLeft390, `HUD right ${10 + hudW} vs stats left ${statsLeft390}`);
+// These asserts describe why portrait STILL needs the rotate prompt
+// after the uiux-hud rework: the world cluster is capped at 360px
+// now (it used to be ~600px of un-wrapped lines), but at 390px it
+// still overlaps the 360px stats panel (both start at y=10), the
+// compact hint bar (664px) and the context strip are far wider than
+// the screen, and the creation swatches still run off the right edge.
+// The fix hides all of it in portrait instead of reflowing it.
+const worstWorld = {
+  locationClock: 'Hồ Hoàng Cầu, Hà Nội · Ngày 365 | 23:59',
+  street: 'Tập Thể Bộ Công An, Ngõ 31 Phố Hoàng Cầu',
+  weather: 'Trời quang',
+  tempC: -5,
+  season: 'Mùa xuân',
+  date: '31/12',
+  wetness: 100,
+  bodyTemp: 33,
+  bodyLabel: 'Hạ thân nhiệt!',
+  power: false,
+  water: false,
+  radioOn: true,
+  broadcast: 'CẢNH BÁO: trực thăng sẽ bay qua khu vực vào ngày mai, hãy tránh xa cửa sổ và chuẩn bị sẵn sàng',
+  gun: { name: 'Súng trường .308', mag: 5, magSize: 5, cond: 100, jammed: false, reserve: 99 },
+  driving: { name: 'Xe tải', kmh: 120, started: true, fuel: 40, fuelCap: 40, engine: 100, body: 100, flatTires: 4, lights: true },
+};
+const margin390 = M.uiMargin(M.uiScaleFor(390, 844));
+const worldLines = M.worldClusterLines(worstWorld, HUD_FONT_PX, M.worldMaxTextW(390));
+const worldRect = M.worldClusterRect(worldLines, HUD_FONT_PX, margin390);
+check('bug doc: world cluster is capped at 360px wide (was ~600px of un-wrapped lines)',
+  worldRect.w <= 360, worldRect.w);
+const statsLeft390 = 390 - margin390 - STATS_PANEL_W;
+check('bug doc: world cluster and stats panel still overlap at 390px (both start at y=10)',
+  worldRect.x + worldRect.w > statsLeft390, `world right ${worldRect.x + worldRect.w} vs stats left ${statsLeft390}`);
 // Creation screen columns (CreationScene.buildUi: colW = (W-90)/3).
 const { SHIRT_COLORS } = M;
 for (const W of [390, 360]) {
@@ -173,16 +186,20 @@ for (const W of [390, 360]) {
   check(`bug doc: creation BẮT ĐẦU button (x=${colX2 + 190}) is off-screen at ${W}px`,
     colX2 + 190 > W, colX2 + 190);
 }
-// Hint bar: one long un-wrapped line.
-const hintLine = 'WASD di chuyển · Shift chạy · J chém · 1 ăn · 2 uống · E tương tác · I túi đồ · B chế tạo · H sức khỏe · L kỹ năng · C lén lút · Lăn chuột zoom';
+// Hint bar: the compact variant (under 1100px) is still far wider
+// than a 390px portrait screen.
+const hintLine = M.hintBarText(false, false, 390);
 const hintW = M.estimateTextWidth(hintLine, 14) + 24;
 check('bug doc: hint bar line is wider than a 390px portrait screen',
   hintW > 390, hintW);
 
 // --- landscape is untouched --------------------------------------------------
+const margin1396 = M.uiMargin(M.uiScaleFor(1396, 881));
+const worldRect1396 = M.worldClusterRect(M.worldClusterLines(worstWorld, HUD_FONT_PX, M.worldMaxTextW(1396)), HUD_FONT_PX, margin1396);
 check('landscape: HUD block fits 1396px with the stats panel clear of it',
-  hudW < 1396 && 10 + hudW < 1396 - 10 - STATS_PANEL_W, hudW);
-check('landscape: hint bar line fits 1396px', hintW < 1396, hintW);
+  worldRect1396.w < 1396 && worldRect1396.x + worldRect1396.w < 1396 - margin1396 - STATS_PANEL_W, worldRect1396.w);
+const hintLine1396 = M.hintBarText(false, false, 1396);
+check('landscape: hint bar line fits 1396px', M.estimateTextWidth(hintLine1396, 14) + 24 < 1396, M.estimateTextWidth(hintLine1396, 14) + 24);
 {
   const W = 1396;
   const colW = Math.floor((W - 90) / 3);

@@ -593,7 +593,10 @@ check('scene: skills panel lists Metalworking (15 rows) with the plate-HP effect
   return body.includes("'metalworking'") && eff > 0 && scene.slice(eff, eff + 200).includes('metalPlateHpForLevel(lv)');
 })(), '');
 check('scene: touch context carries doorMetal for the weld pills', scene.includes('doorMetal: this.nearestBarricade ? this.nearestBarricade.metal : null'), '');
-check('scene: hint bar shows the O weld hint when no barricade is on the door', scene.includes('O: Hàn cửa thép'), '');
+// uiux-hud: the barricade prompts moved to barricadeLine() in
+// src/uilayout.ts (the scene passes planks/metal counts).
+const uiLayoutSrc = readFileSync('src/uilayout.ts', 'utf8');
+check('scene: hint bar shows the O weld hint when no barricade is on the door', uiLayoutSrc.includes('O: Hàn cửa thép'), '');
 check('touch: barricadeMetal is O / Hàn cửa, unbarricadeMetal is N / Gỡ thép', (() => {
   return (
     TOUCH_ACTION_KEY.barricadeMetal === 'O' &&

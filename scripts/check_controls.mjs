@@ -60,6 +60,7 @@ const scene = readFileSync('src/scenes/MapScene.ts', 'utf8');
 const menu = readFileSync('src/scenes/MenuScene.ts', 'utf8');
 const touchSrc = readFileSync('src/touch.ts', 'utf8');
 const controlsSrc = readFileSync('src/controls.ts', 'utf8');
+const uiLayoutSrc = readFileSync('src/uilayout.ts', 'utf8'); // uiux-hud: hint bar strings live in hintBarText()
 
 // --- 1. Bảng phím: toàn vẹn ----------------------------------------------
 check('table: 6 groups in order', (() => {
@@ -154,8 +155,10 @@ check('wiring: old single-use keys are gone (M/K/B/C/Z read exactly once each, L
   `M=${(scene.match(/keyJustDown\('M'\)/g) || []).length} K=${(scene.match(/keyJustDown\('K'\)/g) || []).length} B=${(scene.match(/keyJustDown\('B'\)/g) || []).length} C=${(scene.match(/keyJustDown\('C'\)/g) || []).length} Z=${(scene.match(/keyJustDown\('Z'\)/g) || []).length} L=${(scene.match(/keyJustDown\('L'\)/g) || []).length}`);
 
 // --- 3. Hint bar -----------------------------------------------------------
-const hintLines = [...scene.matchAll(/'((?:WASD|W ga)[^']*)'/g)].map((m) => m[1]);
-check('hint: 3 hint bar strings found (on foot x2 + driving)', hintLines.length === 3, String(hintLines.length));
+// uiux-hud: the hint strings moved from the inline MapScene ternary into
+// hintBarText() in src/uilayout.ts (full + compact variants) — search both.
+const hintLines = [...(scene + uiLayoutSrc).matchAll(/'((?:WASD|W ga)[^']*)'/g)].map((m) => m[1]);
+check('hint: 5 hint bar strings found in hintBarText (driving + gun/on-foot compact/full)', hintLines.length === 5, String(hintLines.length));
 check('hint: new keys in the hint bar (B craft, L skills, C sneak)',
   hintLines.some((h) => h.includes('B chế tạo')) && hintLines.some((h) => h.includes('L kỹ năng')) &&
   hintLines.some((h) => h.includes('C lén lút')), hintLines.join(' // '));

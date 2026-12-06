@@ -83,9 +83,17 @@ check('MapScene anchors the HUD container through screenToUiPoint(HUD_X, HUD_Y)'
   mapSceneSrc.includes('screenToUiPoint(HUD_X, HUD_Y)') &&
   /const hudPt = this\.screenToUiPoint\(HUD_X, HUD_Y\);\s*\n\s*this\.hud\.setPosition\(hudPt\.x, hudPt\.y\);/.test(mapSceneSrc),
   'HUD anchor missing');
-check('MapScene anchors the stats panel by its TOP-RIGHT corner (screen W-10)',
-  mapSceneSrc.includes('screenToUiPoint(this.scale.width - 10, 10)') &&
-  mapSceneSrc.includes('const px = statsAnchor.x - panelW;'),
+check('MapScene anchors the stats panel in SCREEN coords (right edge at W-margin) and draws it through a tl+inv gfx',
+  // uiux-hud: the old anchor (screenToUiPoint(W-10,10) minus panelW)
+  // kept the panel's position but NOT its size at zoom != 1 — the
+  // bars rendered 200*zoom px wide and the labels drifted from them.
+  // Now px/py are screen pixels, the gfx object sits at the viewport
+  // top-left with scale 1/zoom, and the labels are placed through
+  // screenToUiPoint from the same screen coords.
+  mapSceneSrc.includes('const px = this.scale.width - margin - panelW;') &&
+  mapSceneSrc.includes('const lp = this.screenToUiPoint(px + 12, y + 2);') &&
+  mapSceneSrc.includes('this.statsGfx.setPosition(tl.x, tl.y).setScale(inv);') &&
+  mapSceneSrc.includes('this.uiStatsRect = statsPanelRect(this.scale.width, margin, panelW, info.length);'),
   'stats anchor missing');
 check('MapScene anchors the hint bar at screen (W/2, H-8)',
   mapSceneSrc.includes('screenToUiPoint(this.scale.width / 2, this.scale.height - 8)') &&

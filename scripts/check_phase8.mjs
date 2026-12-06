@@ -325,9 +325,12 @@ check('MapScene radio: toggling needs a battery and the 09:00 forecast only airs
 check('MapScene generator: fuel burns per game-hour, powers a 20m radius, hums noise every 5s',
   mapScene.includes('GENERATOR.usePerHour') && mapScene.includes('isBuildingPowered(') &&
   mapScene.includes("emitNoise('generator'"), '');
+// uiux-hud: the HUD line builders moved to src/uilayout.ts (the scene
+// passes data, the module formats the lines) — search both sources.
+const uiLayoutSrc = readFileSync('src/uilayout.ts', 'utf8');
 check('MapScene HUD shows the date/season, weather + temperature, wetness, body temperature, power/water and radio',
-  mapScene.includes('Thời tiết:') && mapScene.includes('Thân nhiệt') &&
-  mapScene.includes('Điện:') && mapScene.includes('Nước:'), '');
+  (mapScene + uiLayoutSrc).includes('Thời tiết:') && (mapScene + uiLayoutSrc).includes('Thân nhiệt') &&
+  (mapScene + uiLayoutSrc).includes('Điện:') && (mapScene + uiLayoutSrc).includes('Nước:'), '');
 check('MapScene draws the sink, TV, rain collector and generator',
   mapScene.includes('drawGenerator') && mapScene.includes("case 'sink'") &&
   mapScene.includes("case 'tv'") && mapScene.includes("bl.kind === 'collector'"), '');

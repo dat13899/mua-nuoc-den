@@ -18,6 +18,10 @@ import { loadTouchSettings, saveTouchSettings, type TouchSettings } from '../tou
 // — màn "Điều khiển" trong Cài đặt + bảng ở "Hướng dẫn" đều render
 // từ đây, không hard-code bảng phím ở 2 nơi nữa.
 import { CONTROL_GROUPS, controlPanelLayout } from '../controls';
+// uiux-hud: the menu's vertical budget (compact steps on short
+// screens) lives in uilayout.ts so the check can prove the column +
+// footer fit at every screen height.
+import { menuLayout } from '../uilayout';
 
 export class MenuScene extends Phaser.Scene {
   private difficulty: DifficultyId = 'normal';
@@ -115,7 +119,12 @@ export class MenuScene extends Phaser.Scene {
     // Mobile: màn hình thấp (điện thoại ngang) thì gọn lại để nút không
     // tràn; màn hẹp thì panel Help/Settings căn giữa thay vì đặt cạnh
     // cột menu (cạnh phải không còn chỗ).
-    const compact = H < 500;
+    // uiux-hud: the vertical budget (startY / button steps / padding)
+    // comes from menuLayout — at 844x390 the old 52px steps pushed
+    // the last button to y=424, past the footer at 360 and off-screen.
+    const save = readSave();
+    const ml = menuLayout(H, !!save);
+    const compact = ml.compact;
     // Fix cột menu hẹp: nút là Text nên trước đây rộng = độ dài chữ
     // (~400-500px) — đổi cx-200 chỉ dịch trái chứ không nới rộng.
     // Giờ cột rộng ~800px (căn giữa, chừa lề 40px trên màn hẹp) và nút
@@ -158,6 +167,9 @@ export class MenuScene extends Phaser.Scene {
       });
       b.setInteractive({ useHandCursor: true });
       // Mobile: nút chính cao >= 44px để bấm bằng ngón tay.
+      // Mobile: nút chính cao >= 44px để bấm bằng ngón tay (18px
+      // chữ + padding dọc 12px — giữ 12px cả ở compact, xem
+      // menuLayout: chỗ tiết kiệm nằm ở bước nút và khoảng cách).
       b.setPadding(16, 12);
       // Cột menu rộng 800px: nút có chiều rộng cố định (Text.setFixedSize
       // với height 0 giữ chiều cao tự nhiên); nhãn căn trái trong thanh
@@ -170,7 +182,7 @@ export class MenuScene extends Phaser.Scene {
 
     c.add(this.add.rectangle(0, 0, W, H, 0x14161a, 1).setOrigin(0, 0));
     const cx = Math.floor(W / 2);
-    const titleY = compact ? 16 : 40;
+    const titleY = ml.titleY;
     const subY = compact ? 52 : 90;
     c.add(mkText(cx, titleY, 'SỐNG SÓT Ở HÀ NỘI', { fontSize: compact ? '30px' : '36px', color: '#ffd75e' }).setOrigin(0.5, 0));
     const subtitle = mkText(cx, subY, 'Sinh tồn zombie kiểu Project Zomboid — bản đồ thật Hồ Hoàng Cầu, Hà Nội', {
@@ -188,14 +200,17 @@ export class MenuScene extends Phaser.Scene {
       );
     }
 
-    let y = compact ? 96 : 160;
-    const save = readSave();
+    // uiux-hud: when the bad-save notice shows on a compact screen
+    // it sits at y=76..94, so the column starts 24px lower (the
+    // notice can only show when there is NO save to continue, so the
+    // shifted column still ends before the footer — see check_uiux).
+    let y = ml.startY + (this.badSaveDiscarded && compact ? 24 : 0);
     if (save) {
       mkBtn(colX, y, `▶  Tiếp tục — ${saveSummary(save)}`, () => this.continueGame());
-      y += 52;
+      y += ml.btnStep;
     }
     c.add(mkText(colX, y, 'Độ khó:', { fontSize: '16px', color: '#9ac8e0' }));
-    y += 30;
+    y += compact ? 24 : 30;
     let dx = colX;
     // fix1: đo chiều cao thật của nút độ khó — nút cao ~46px (chữ 16px
     // + padding dọc 13px mỗi bên) mà trước đây y chỉ +30 nên dòng mô
@@ -222,20 +237,20 @@ export class MenuScene extends Phaser.Scene {
       diffBtnH = Math.max(diffBtnH, b.height);
       dx += 110;
     }
-    y += diffBtnH + 10;
+    y += diffBtnH + ml.diffGap;
     const desc = mkText(colX, y, difficultyById(this.difficulty).desc, { fontSize: '14px', color: '#dddddd' });
     if (W < 760) desc.setWordWrapWidth(W - 40);
     c.add(desc);
-    y += 40;
+    y += compact ? 28 : 40;
     mkBtn(colX, y, '▶  Chơi mới  [Enter]', () => this.startNewGame());
-    y += 52;
+    y += ml.btnStep;
     mkBtn(colX, y, 'Hướng dẫn', () => {
       this.showHelp = !this.showHelp;
       this.showSettings = false;
       this.showControls = false;
       this.buildUi();
     });
-    y += 52;
+    y += ml.btnStep;
     mkBtn(colX, y, 'Cài đặt', () => {
       this.showSettings = !this.showSettings;
       this.showHelp = false;
@@ -275,8 +290,11 @@ export class MenuScene extends Phaser.Scene {
       const panelW = 360;
       const sp = placePanel(panelW);
       const sx = sp.x;
-      const sy = compact ? 96 : 160;
-      c.add(this.add.rectangle(sx - 10, sy - 10, panelW, 316, 0x222222, 0.95).setOrigin(0, 0));
+      const sy = ml.startY;
+      // Merged: content-derived height 288 — rows end at the sy+254
+      // note (~sy+271) + bottom pad, incl. the Controls button at
+      // sy+222; at 844x390 (sy=72) the box bottom is 350 < footerTop 364.
+      c.add(this.add.rectangle(sx - 10, sy - 10, panelW, 288, 0x222222, 0.95).setOrigin(0, 0));
       c.add(mkText(sx, sy, 'CÀI ĐẶT', { fontSize: '16px', color: '#9ac8e0' }));
       closeBtn(sx + panelW - 70, sy - 4, sp.side);
       c.add(mkText(sx, sy + 30, `Âm lượng: ${Math.round(this.settings.volume * 100)}%`, { fontSize: '14px' }));
@@ -370,8 +388,11 @@ export class MenuScene extends Phaser.Scene {
       fontSize: '16px',
       color: '#aaaaaa',
     }).setOrigin(0.5, 0);
-    if (W < 760) {
-      // Màn hẹp: wrap 2 dòng, neo đáy thay vì tràn 2 bên.
+    if (W < 760 || compact) {
+      // Màn hẹp: wrap 2 dòng, neo đáy thay vì tràn 2 bên. Compact
+      // (điện thoại ngang): neo đáy luôn, để footer không đè lên cột
+      // nút — footer 14px neo đáy chiếm H-26..H-8, cột nút kết thúc
+      // trước đó (xem menuLayout.endY / footerTop).
       footer.setWordWrapWidth(W - 40);
       footer.setFontSize(14);
       footer.setOrigin(0.5, 1);

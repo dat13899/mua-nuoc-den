@@ -384,12 +384,19 @@ check('MapScene isBlocked treats cars as solid obstacles (pedestrians + zombies 
 check('MapScene draws cars (rotated box, damage darkening, headlights) + pumps + the headlight cone at night, and hides the ninja while driving',
   scene.includes('drawCar(gg, it.car)') && scene.includes('drawPump(gg, it.pump)') &&
   scene.includes('drawHeadlights') && scene.includes('if (!this.driving) items.push({ depth: pDepth'), '');
+// uiux-hud: the driving status lines moved to drivingLines() in
+// src/uilayout.ts (the scene passes driving data); the driving-keys
+// line is gone — the hint bar carries the keys (hintBarText, driving).
+const uiLayoutSrc = readFileSync('src/uilayout.ts', 'utf8');
 check('MapScene HUD shows the driving status (speed, fuel, engine, body, lights) + driving keys, and fuel/parts/spare tires in the info block',
-  scene.includes('Xe: ${t.name}') && scene.includes('W: ga') &&
+  scene.includes('driving: this.driving') && uiLayoutSrc.includes('Xe: ${d.name} — ${d.kmh} km/h') &&
+  uiLayoutSrc.includes('Xăng ${Math.floor(d.fuel)}/${d.fuelCap}L') && uiLayoutSrc.includes('W ga · S phanh/lùi') &&
   scene.includes('Xăng: ${gasN} can') && scene.includes('Phụ tùng: ${carPartsN}'), '');
+// uiux-hud: the panel height formula moved to skillsPanelLayout()
+// in uilayout.ts (one-col height still grows with the skill list).
 check('MapScene skills panel lists Mechanics (17 skills, GĐ11 adds Aiming + Reloading, GĐ14 adds Electrical + Metalworking + Tailoring, GĐ15 adds Trapping) with its hotwire/repair effect line',
   scene.includes("'mechanics', // GĐ9") && scene.includes('hotwireChance(lv)') &&
-  scene.includes('44 + skillIds.length * SKILLS_ROW_H + 52'), '');
+  uiLayoutSrc.includes('const oneColH = 44 + skillCount * SKILLS_ROW_H + 52'), '');
 check('MapScene headlights cut the night darkness by 0.3 while driving with the lights on',
   scene.includes('this.driving.lights') && scene.includes('dark -= 0.3'), '');
 check('MapScene interact: cars (E to enter) and pumps (E to fill cans) join the nearest-interactable prompt — outdoors only (no reaching a car through a house wall)',

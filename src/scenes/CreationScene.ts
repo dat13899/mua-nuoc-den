@@ -37,6 +37,9 @@ import {
   type Occupation,
   type Trait,
 } from '../skills';
+// uiux-hud: the columns scroll (wheel + drag) on short screens —
+// see creationScrollLayout in uilayout.ts.
+import { creationScrollLayout } from '../uilayout';
 
 export class CreationScene extends Phaser.Scene {
   private occIdx = 2; // carpenter (good all-rounder)
@@ -51,6 +54,10 @@ export class CreationScene extends Phaser.Scene {
   // read the field, never a stale local.
   private previewSprite: Phaser.GameObjects.Image | null = null;
   private previewIdleT = 0;
+  // uiux-hud: column scroll (px) + the sub-container the three
+  // columns live in (title / buttons / footer stay fixed in `ui`).
+  private creationScroll = 0;
+  private colsContainer: Phaser.GameObjects.Container | null = null;
 
   constructor() {
     super({ key: 'CreationScene' });
@@ -116,6 +123,35 @@ export class CreationScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.scale.off('resize', onResize);
     });
+    // uiux-hud: the columns scroll (wheel + drag on empty background)
+    // — the columns are taller than a landscape phone (traits end
+    // at y=856, buttons sit at H-70).
+    this.input.on('wheel', (_p: Phaser.Input.Pointer, _o: unknown[], _dx: number, dy: number) => {
+      if (isPortrait(this.scale.width, this.scale.height)) return;
+      const max = creationScrollLayout(this.scale.height).maxScroll;
+      this.creationScroll = Phaser.Math.Clamp(this.creationScroll + (dy > 0 ? 40 : -40), 0, max);
+      this.colsContainer?.setY(-this.creationScroll);
+    });
+    let dragY: number | null = null;
+    let dragScroll = 0;
+    this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
+      if (isPortrait(this.scale.width, this.scale.height)) return;
+      // drag only when the press hits no interactive object (a row /
+      // swatch / button) — otherwise the click owns the pointer.
+      if (this.input.hitTestPointer(p).length === 0) {
+        dragY = p.y;
+        dragScroll = this.creationScroll;
+      }
+    });
+    this.input.on('pointermove', (p: Phaser.Input.Pointer) => {
+      if (dragY === null || !p.isDown) return;
+      const max = creationScrollLayout(this.scale.height).maxScroll;
+      this.creationScroll = Phaser.Math.Clamp(dragScroll - (p.y - dragY), 0, max);
+      this.colsContainer?.setY(-this.creationScroll);
+    });
+    this.input.on('pointerup', () => {
+      dragY = null;
+    });
   }
 
   private get points(): number {
@@ -169,6 +205,13 @@ export class CreationScene extends Phaser.Scene {
     const H = this.scale.height;
     const c = this.add.container(0, 0).setScrollFactor(0).setDepth(10);
     this.ui = c;
+    // uiux-hud: the three columns (occupations end y=764, traits
+    // y=856) live in a sub-container that scrolls while the title,
+    // buttons and footer stay fixed (see creationScrollLayout).
+    this.creationScroll = Math.min(this.creationScroll, creationScrollLayout(H).maxScroll);
+    const cols = this.add.container(0, 0);
+    c.add(cols);
+    this.colsContainer = cols;
     const mkText = (
       x: number,
       y: number,
@@ -218,12 +261,12 @@ export class CreationScene extends Phaser.Scene {
     const topY = 96;
 
     // --- left: occupations -------------------------------------------------
-    c.add(mkText(colX[0], topY, 'NGHỀ NGHIỆP', { fontSize: '16px', color: '#9ac8e0' }));
+    cols.add(mkText(colX[0], topY, 'NGHỀ NGHIỆP', { fontSize: '16px', color: '#9ac8e0' }));
     let y = topY + 30;
     const ROW_H = 58; // UI polish: was 52 — the 14px description wraps to 2 lines
     OCCUPATIONS.forEach((o: Occupation, idx: number) => {
       if (idx === this.occIdx) {
-        c.add(this.add.rectangle(colX[0] - 6, y - 4, colW + 12, ROW_H, 0x3a5a7a, 0.9).setOrigin(0, 0));
+        cols.add(this.add.rectangle(colX[0] - 6, y - 4, colW + 12, ROW_H, 0x3a5a7a, 0.9).setOrigin(0, 0));
       }
       const skills = Object.entries(o.skills)
         .map(([id, lv]) => `${SKILL_NAME[id as keyof typeof SKILL_NAME]} ${lv}`)
@@ -234,8 +277,8 @@ export class CreationScene extends Phaser.Scene {
         this.occIdx = idx;
         this.buildUi();
       });
-      c.add(t);
-      c.add(
+      cols.add(t);
+      cols.add(
         mkText(colX[0], y + 20, `${o.desc}  [${skills}]`, {
           fontSize: '14px',
           color: '#cccccc',
@@ -246,9 +289,9 @@ export class CreationScene extends Phaser.Scene {
     });
 
     // --- middle: traits ------------------------------------------------------
-    c.add(mkText(colX[1], topY, 'ĐẶC ĐIỂM', { fontSize: '16px', color: '#9ac8e0' }));
+    cols.add(mkText(colX[1], topY, 'ĐẶC ĐIỂM', { fontSize: '16px', color: '#9ac8e0' }));
     const pts = this.points;
-    c.add(
+    cols.add(
       mkText(colX[1], topY + 30, `Điểm: ${pts >= 0 ? '+' : ''}${pts}${pts >= 0 ? '  (đủ điểm để bắt đầu)' : '  (cần thêm đặc điểm xấu!)'}`, {
         fontSize: '14px',
         color: pts >= 0 ? '#8ab84a' : '#ff6666',
@@ -262,12 +305,12 @@ export class CreationScene extends Phaser.Scene {
     const TRAIT_ROW_H = 62;
     const drawTraits = (title: string, list: Trait[], x: number, w: number, y0: number): number => {
       let yy = y0;
-      c.add(mkText(x, yy, title, { fontSize: '14px', color: '#9ac8e0' }));
+      cols.add(mkText(x, yy, title, { fontSize: '14px', color: '#9ac8e0' }));
       yy += 22;
       for (const t of list) {
         const on = this.traitIds.includes(t.id);
         if (on) {
-          c.add(this.add.rectangle(x - 6, yy - 4, w + 12, TRAIT_ROW_H, 0x3a5a7a, 0.9).setOrigin(0, 0));
+          cols.add(this.add.rectangle(x - 6, yy - 4, w + 12, TRAIT_ROW_H, 0x3a5a7a, 0.9).setOrigin(0, 0));
         }
         const cost = t.cost > 0 ? `+${t.cost}` : `${t.cost}`;
         const row = mkText(x, yy, `${on ? '[x] ' : '[ ] '}${t.name} (${cost})`, {
@@ -279,8 +322,8 @@ export class CreationScene extends Phaser.Scene {
           this.traitIds = toggleTrait(this.traitIds, t.id);
           this.buildUi();
         });
-        c.add(row);
-        c.add(
+        cols.add(row);
+        cols.add(
           mkText(x + 16, yy + 20, t.desc, {
             fontSize: '14px',
             color: '#cccccc',
@@ -299,9 +342,9 @@ export class CreationScene extends Phaser.Scene {
     // UI polish: swatches 84px apart (was 64 — the 11px labels
     // "Xanh dương" and "Đỏ đậm" touched into one word); labels 13px,
     // centred under each swatch.
-    c.add(mkText(colX[2], topY, 'NGOẠI HÌNH', { fontSize: '16px', color: '#9ac8e0' }));
+    cols.add(mkText(colX[2], topY, 'NGOẠI HÌNH', { fontSize: '16px', color: '#9ac8e0' }));
     let ay = topY + 30;
-    c.add(mkText(colX[2], ay, 'Áo:', { fontSize: '14px' }));
+    cols.add(mkText(colX[2], ay, 'Áo:', { fontSize: '14px' }));
     ay += 24;
     SHIRT_COLORS.forEach((s, idx: number) => {
       const sw = this.add
@@ -313,13 +356,13 @@ export class CreationScene extends Phaser.Scene {
         this.shirtIdx = idx;
         this.buildUi();
       });
-      c.add(sw);
+      cols.add(sw);
       const lbl = mkText(colX[2] + idx * 84 + 26, ay + 30, s.name, { fontSize: '14px', color: '#cccccc' });
       lbl.setOrigin(0.5, 0);
-      c.add(lbl);
+      cols.add(lbl);
     });
     ay += 56;
-    c.add(mkText(colX[2], ay, 'Khăn / thắt lưng:', { fontSize: '14px' }));
+    cols.add(mkText(colX[2], ay, 'Khăn / thắt lưng:', { fontSize: '14px' }));
     ay += 24;
     ACCENT_COLORS.forEach((s, idx: number) => {
       const sw = this.add
@@ -331,10 +374,10 @@ export class CreationScene extends Phaser.Scene {
         this.accentIdx = idx;
         this.buildUi();
       });
-      c.add(sw);
+      cols.add(sw);
       const lbl = mkText(colX[2] + idx * 84 + 26, ay + 30, s.name, { fontSize: '14px', color: '#cccccc' });
       lbl.setOrigin(0.5, 0);
-      c.add(lbl);
+      cols.add(lbl);
     });
     // preview: PIXELLAB FIX — the sprite (south idle, breathing via
     // update()) instead of the code-drawn ninja. The old graphics
@@ -344,7 +387,7 @@ export class CreationScene extends Phaser.Scene {
     // are fixed (charcoal/red), as in-game.
     // UI polish: 2x bigger (was ~56px tall, almost no detail visible).
     ay += 64;
-    c.add(mkText(colX[2], ay, 'Nhân vật của bạn:', { fontSize: '14px' }));
+    cols.add(mkText(colX[2], ay, 'Nhân vật của bạn:', { fontSize: '14px' }));
     const px = colX[2] + 60;
     const py = ay + 150;
     const PS = 2;
@@ -352,7 +395,7 @@ export class CreationScene extends Phaser.Scene {
       const g = this.add.graphics();
       g.fillStyle(0x000000, 0.25);
       g.fillEllipse(px, py - 2, 26 * PS, 8 * PS);
-      c.add(g);
+      cols.add(g);
       // south row (2) at 2x: figure 56*2 = 112px tall, feet on py —
       // the same size + footing as the old 2x preview.
       this.previewIdleT = 0;
@@ -360,7 +403,7 @@ export class CreationScene extends Phaser.Scene {
         .image(px, py, NINJA_SHEETS.idle.key, ninjaFrameIndex('idle', 2, 0))
         .setOrigin(NINJA_ORIGIN_X, NINJA_ORIGIN_Y)
         .setScale(PS);
-      c.add(this.previewSprite);
+      cols.add(this.previewSprite);
     } else {
       this.previewSprite = null;
       const g = this.add.graphics();
@@ -384,16 +427,16 @@ export class CreationScene extends Phaser.Scene {
       g.fillRect(px - 16 * PS, py - 54 * PS, 6 * PS, 4 * PS);
       g.fillStyle(0x1a1a22, 1); // katana at the hip
       g.fillRect(px + 10 * PS, py - 30 * PS, 4 * PS, 16 * PS);
-      c.add(g);
+      cols.add(g);
     }
     const occ = OCCUPATIONS[this.occIdx];
     const skillSummary = Object.entries(occ.skills)
       .map(([id, lv]) => `${SKILL_NAME[id as keyof typeof SKILL_NAME]} ${lv}`)
       .join(', ');
-    c.add(mkText(colX[2], py + 16, `Nghề: ${occ.name}`, { fontSize: '14px', color: '#ffd75e' }));
-    c.add(mkText(colX[2], py + 38, `Kỹ năng đầu: ${skillSummary}`, { fontSize: '14px', color: '#cccccc' }));
+    cols.add(mkText(colX[2], py + 16, `Nghề: ${occ.name}`, { fontSize: '14px', color: '#ffd75e' }));
+    cols.add(mkText(colX[2], py + 38, `Kỹ năng đầu: ${skillSummary}`, { fontSize: '14px', color: '#cccccc' }));
     const traitNames = this.traitIds.map((id) => traitById(id)?.name ?? id).join(', ') || 'không có';
-    c.add(
+    cols.add(
       mkText(colX[2], py + 58, `Đặc điểm: ${traitNames}`, {
         fontSize: '14px',
         color: '#cccccc',
@@ -419,6 +462,9 @@ export class CreationScene extends Phaser.Scene {
         color: '#aaaaaa',
       }),
     );
+    // uiux-hud: re-apply the column scroll after a rebuild (a row /
+    // swatch click rebuilds the whole UI — the scroll must survive it).
+    cols.setY(-this.creationScroll);
     // portrait-fix: hide the columns / show the rotate prompt as needed.
     this.applyRotateState();
   }

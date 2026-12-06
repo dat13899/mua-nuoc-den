@@ -480,10 +480,40 @@ import {
   STATS_PANEL_W,
   STATS_ROW_H,
   UI_FONT,
+  estimateTextWidth,
   fitPanelRect,
   isPortrait,
   rotateOverlayLayout,
 } from '../ui';
+// uiux-hud: unified screen-space UI layout (scale, clusters, panel
+// reflow — pure; see src/uilayout.ts). MapScene builds HUD data and
+// hands it to the builders; the geometry lives there, not inline.
+import {
+  TOP_ZONE_BOTTOM,
+  contextStripLines,
+  contextStripRect,
+  cookPanelLayout,
+  craftPanelLayout,
+  healthPanelLayout,
+  hintBarRect,
+  hintBarText,
+  invPanelHeight,
+  invVisibleRows,
+  isStatCritical,
+  skillsPanelLayout,
+  statBarColor,
+  statsPanelRect,
+  truncateToWidth,
+  uiFontPx,
+  uiLineH,
+  uiMargin,
+  uiScaleFor,
+  worldClusterLines,
+  worldClusterRect,
+  worldMaxTextW,
+  type Rect,
+  type StatId,
+} from '../uilayout';
 // portrait-fix: one clean full-screen "please rotate" prompt in portrait.
 import { RotateOverlay } from '../rotateOverlay';
 // Mobile (M0–M4): touch controls — bàn phím + cảm ứng cùng ghi vào một
@@ -737,6 +767,24 @@ export class MapScene extends Phaser.Scene {
   private hud!: Phaser.GameObjects.Text;
   // UI polish: bottom hint bar (controls) + debug overlay (F9 — off by default)
   private hintText!: Phaser.GameObjects.Text;
+  // uiux-hud: context strip (bottom-centre, above the hint bar,
+  // desktop only) — the `> E:` / panic / alarm lines that used to
+  // bloat the top-left HUD. Touch hides it (the pills are the prompts).
+  private ctxText!: Phaser.GameObjects.Text;
+  // uiux-hud: screen-space rects of the HUD clusters, computed by
+  // updateHud() (content) and applied by layoutDimOverlays() (every
+  // frame, so a zoom/resize is picked up immediately).
+  private uiWorldRect: Rect = { x: 0, y: 0, w: 0, h: 0 };
+  private uiStatsRect: Rect = { x: 0, y: 0, w: 0, h: 0 };
+  private uiHintRect: Rect = { x: 0, y: 0, w: 0, h: 0 };
+  private uiCtxRect: Rect = { x: 0, y: 0, w: 0, h: 0 };
+  private uiNoticeRect: Rect = { x: 0, y: 0, w: 0, h: 0 };
+  // uiux-hud: craft list scroll (px) + health wound scroll (rows) —
+  // the panels reflow instead of shrinking their text (see uilayout).
+  // Cook scrolls the same way (its 8 recipes need 264px of content).
+  private craftScrollPx = 0;
+  private cookScrollPx = 0;
+  private healthScroll = 0;
   private debugHud = false;
   // portrait-fix: the rotate prompt (depth 5000, above everything) and
   // whether the screen is currently portrait; the death screen lives in
@@ -1430,6 +1478,40 @@ export class MapScene extends Phaser.Scene {
         this.buildPanel();
         return;
       }
+      // uiux-hud: wheel scrolls the craft list (px) / wound list
+      // (rows) while those panels are open — the panels reflow
+      // instead of shrinking their text.
+      if (this.craftOpen) {
+        const L = craftPanelLayout(
+          this.scale.height,
+          RECIPES.filter((r) => !r.buildKind).length,
+          RECIPES.filter((r) => r.buildKind).length,
+        );
+        this.craftScrollPx = Phaser.Math.Clamp(this.craftScrollPx + (dy > 0 ? 30 : -30), 0, L.maxScrollPx);
+        this.buildCraftPanel();
+        return;
+      }
+      if (this.healthOpen) {
+        const L = healthPanelLayout(
+          this.scale.height,
+          statusLines(this.medical, this.clockMin).length,
+          this.medical.wounds.length,
+        );
+        this.healthScroll = Phaser.Math.Clamp(
+          this.healthScroll + (dy > 0 ? 1 : -1),
+          0,
+          Math.max(0, this.medical.wounds.length - L.visibleWounds),
+        );
+        this.buildHealthPanel();
+        return;
+      }
+      // uiux-hud: the cook list scrolls the same way as the craft list.
+      if (this.cookOpen) {
+        const L = cookPanelLayout(this.scale.height, COOK_RECIPES.length);
+        this.cookScrollPx = Phaser.Math.Clamp(this.cookScrollPx + (dy > 0 ? 30 : -30), 0, L.maxScrollPx);
+        this.buildCookPanel();
+        return;
+      }
       this.zoom = Phaser.Math.Clamp(this.zoom * (dy > 0 ? 0.9 : 1.11), 0.4, 2.5);
       cam.setZoom(this.zoom);
     });
@@ -1459,6 +1541,21 @@ export class MapScene extends Phaser.Scene {
       .setOrigin(0.5, 1)
       .setScrollFactor(0)
       .setDepth(1000);
+    // uiux-hud: context strip — the transient `> E:` / panic / alarm
+    // prompts, bottom-centre above the hint bar (desktop only; touch
+    // has the pills). Same font size as the HUD (15px base).
+    this.ctxText = this.add
+      .text(0, 0, '', {
+        fontFamily: UI_FONT,
+        fontSize: `${HUD_FONT_PX}px`,
+        color: '#ffffff',
+        backgroundColor: HINT_BG,
+        padding: { x: 12, y: 7 },
+      })
+      .setOrigin(0.5, 1)
+      .setScrollFactor(0)
+      .setDepth(1000)
+      .setVisible(false);
     // GĐ2: survival bars drawn as rectangles (GĐ1 used █/░ text, which
     // renders as boxes on some fonts). Bars live in statsGfx; labels and
     // numbers are small Text objects aligned to the bars.
@@ -1550,6 +1647,10 @@ export class MapScene extends Phaser.Scene {
     const onResize = (_size: Phaser.Structs.Size): void => {
       // eye-fix2: lớp phủ toàn màn hình bố cục lại theo zoom/kích thước mới.
       this.layoutDimOverlays();
+      // uiux-hud: refresh the HUD cluster rects at once (the 150ms
+      // timer would otherwise leave the HUD placed with the old
+      // screen's rects for a few frames after a resize/rotation).
+      this.updateHud();
       // GĐ2: re-centre the inventory panel on resize
       if (this.invOpen) this.buildPanel();
       // GĐ4: re-centre the crafting panel / sleep overlay on resize
@@ -3216,6 +3317,75 @@ export class MapScene extends Phaser.Scene {
     if (this.weatherGfx) this.weatherGfx.setPosition(tl.x, tl.y).setScale(inv);
     if (this.pausePanel) this.pausePanel.setPosition(tl.x, tl.y).setScale(inv);
     if (this.sleepOverlay) this.sleepOverlay.setPosition(tl.x, tl.y).setScale(inv);
+    // uiux-hud: every screen-space UI object renders at true size at
+    // any zoom (position through screenToUiPoint + scale 1/zoom — the
+    // same transform as the dim overlays above, applied centrally so
+    // no HUD element or panel can drift when the zoom changes). The
+    // cluster rects come from updateHud(); the panel rects are stored
+    // at build time. This is the fix for the zoom-0.75 bug: panels
+    // used to render at 0.75x because their container scale was the
+    // fit scale only, with no 1/zoom compensation.
+    if (this.hud) this.placeUi(this.hud, HUD_X, HUD_Y);
+    if (this.ctxText && this.uiCtxRect.w > 0) {
+      this.placeUi(this.ctxText, w / 2, this.uiCtxRect.y + this.uiCtxRect.h);
+    }
+    if (this.hintText) this.placeUi(this.hintText, w / 2, h - 8);
+    if (this.noticeText && this.uiNoticeRect.w > 0) {
+      this.placeUi(this.noticeText, this.uiNoticeRect.x + this.uiNoticeRect.w / 2, this.uiNoticeRect.y);
+    }
+    if (this.statsGfx) this.statsGfx.setPosition(tl.x, tl.y).setScale(inv);
+    if (this.uiStatsRect.w > 0) {
+      const sr = this.uiStatsRect;
+      const barX = sr.x + 64;
+      this.statsLabels.forEach((t, i) =>
+        this.placeUi(t, sr.x + 12, sr.y + 12 + i * STATS_ROW_H + 2),
+      );
+      this.statsValues.forEach((t, i) =>
+        this.placeUi(t, barX + STATS_BAR_W + 10, sr.y + 12 + i * STATS_ROW_H + 2),
+      );
+      if (this.statsInfo) {
+        this.placeUi(this.statsInfo, sr.x + 12, sr.y + 12 + 4 * STATS_ROW_H + 8);
+      }
+    }
+    if (this.timedGfx) this.timedGfx.setPosition(tl.x, tl.y).setScale(inv);
+    if (this.timedText) this.placeUi(this.timedText, w / 2, h - 90 - 24);
+    if (this.sleepText) this.placeUi(this.sleepText, w / 2, h / 2);
+    if (this.deathPanel) this.deathPanel.setPosition(tl.x, tl.y).setScale(inv);
+    if (this.panel) this.placeUiPanel(this.panel, this.panelRect, INV_PANEL_W);
+    if (this.healthPanel) this.placeUiPanel(this.healthPanel, this.healthPanelRect, HEALTH_PANEL_W);
+    if (this.craftPanel) this.placeUiPanel(this.craftPanel, this.craftPanelRect, 620);
+    if (this.cookPanel) this.placeUiPanel(this.cookPanel, this.cookPanelRect, 620);
+    if (this.plotPanel) this.placeUiPanel(this.plotPanel, this.plotPanelRect, 520);
+    // The skills panel's children sit at absolute screen coords in a
+    // (0,0) container, so it needs the plain tl+inv transform, not a
+    // fit scale (its width is clamped to the screen, see
+    // buildSkillsPanel).
+    if (this.skillsPanel) this.skillsPanel.setPosition(tl.x, tl.y).setScale(inv);
+  }
+
+  /** Place a scrollFactor(0) UI object at a SCREEN point at true size:
+   *  position through screenToUiPoint + scale 1/zoom. The object's
+   *  origin is its anchor (top-left for (0,0), bottom-centre for
+   *  (0.5,1), centre for (0.5)), so the caller passes the anchor's
+   *  screen coords. */
+  private placeUi(
+    obj: { setPosition(x: number, y: number): unknown; setScale(x: number, y?: number): unknown },
+    sx: number,
+    sy: number,
+  ): void {
+    const p = this.screenToUiPoint(sx, sy);
+    obj.setPosition(p.x, p.y);
+    obj.setScale(1 / (this.cameras.main.zoom || 1));
+  }
+
+  /** Place a fit-scaled panel container: its design rect (fit.w x
+   *  fit.h at designW) renders at exactly fit.w x fit.h on screen —
+   *  the container scale is fit / zoom, not fit alone. */
+  private placeUiPanel(c: Phaser.GameObjects.Container, rect: Rect, designW: number): void {
+    if (rect.w <= 0) return;
+    const p = this.screenToUiPoint(rect.x, rect.y);
+    c.setPosition(p.x, p.y);
+    c.setScale(rect.w / designW / (this.cameras.main.zoom || 1));
   }
 
   /** Portrait = clean rotate state (portrait-fix). In portrait the
@@ -3257,6 +3427,7 @@ export class MapScene extends Phaser.Scene {
     );
     this.hud.setVisible(!portrait);
     this.hintText.setVisible(!portrait && !this.touchControlsOn);
+    this.ctxText.setVisible(!portrait && !this.touchControlsOn && this.uiCtxRect.w > 0);
     this.statsGfx.setVisible(!portrait);
     for (const t of this.statsLabels) t.setVisible(!portrait);
     for (const t of this.statsValues) t.setVisible(!portrait);
@@ -6825,13 +6996,21 @@ export class MapScene extends Phaser.Scene {
     // UI polish: 720px wide (was 620), 26px rows, 14px text — the old
     // 13px monospace rows crammed name + weight + durability + status
     // into 280px columns and clipped.
+    // uiux-hud: the height adapts to the screen (min(440, H-16)) and
+    // the visible row count follows it (12 rows at 881px, 9 at 390px)
+    // instead of shrinking the panel — the text stays 14px.
     const W = INV_PANEL_W;
-    const H = 440;
+    const H = invPanelHeight(this.scale.height);
     // eye-fix3: scale-to-fit so the panel (and its "Đóng" button) stays
     // on-screen in portrait; 1 in landscape.
     const fit = fitPanelRect(this.scale.width, this.scale.height, W, H);
     this.panelRect = { x: fit.x, y: fit.y, w: fit.w, h: fit.h };
-    const c = this.add.container(fit.x, fit.y).setScrollFactor(0).setDepth(1500).setScale(fit.fit);
+    const zp = this.screenToUiPoint(fit.x, fit.y);
+    const c = this.add
+      .container(zp.x, zp.y)
+      .setScrollFactor(0)
+      .setDepth(1500)
+      .setScale(fit.fit / (this.cameras.main.zoom || 1));
     this.panel = c;
     const mkText = (
       x: number,
@@ -6867,7 +7046,7 @@ export class MapScene extends Phaser.Scene {
     const contItems = this.containerItems();
     // columns
     const ROW_H = PANEL_ROW_H;
-    const VISIBLE = 12;
+    const VISIBLE = invVisibleRows(H);
     const rowsY = 66;
     const colW = 330;
     const leftX = 16;
@@ -6978,6 +7157,7 @@ export class MapScene extends Phaser.Scene {
     this.placing = null;
     this.healthOpen = true;
     this.healthSel = 0;
+    this.healthScroll = 0;
     this.healthWoundCount = this.medical.wounds.length;
     this.buildHealthPanel();
   }
@@ -7070,15 +7250,26 @@ export class MapScene extends Phaser.Scene {
     const W = HEALTH_PANEL_W;
     // UI polish: height fits the content (was a fixed 440 — with no
     // wounds most of the panel was dead black space). 14px text.
+    // uiux-hud: the height still follows the content, but the wound
+    // list is capped to what fits the screen — extra wounds scroll
+    // (wheel, healthScroll) at full 14px text instead of shrinking
+    // the panel (see healthPanelLayout in uilayout.ts).
     const statuses = statusLines(this.medical, this.clockMin);
     const wounds = this.medical.wounds;
-    const statusH = Math.max(1, statuses.length) * 24;
-    const woundH = Math.max(1, wounds.length) * PANEL_ROW_H;
-    const H = 204 + statusH + woundH;
+    const L = healthPanelLayout(this.scale.height, statuses.length, wounds.length);
+    const H = L.panelH;
+    const visibleWounds = L.visibleWounds;
+    // clamp the scroll when wounds healed while scrolled down
+    this.healthScroll = Math.max(0, Math.min(this.healthScroll, Math.max(0, wounds.length - visibleWounds)));
     // eye-fix3: scale-to-fit (see buildPanel).
     const fit = fitPanelRect(this.scale.width, this.scale.height, W, H);
     this.healthPanelRect = { x: fit.x, y: fit.y, w: fit.w, h: fit.h };
-    const c = this.add.container(fit.x, fit.y).setScrollFactor(0).setDepth(1500).setScale(fit.fit);
+    const zp = this.screenToUiPoint(fit.x, fit.y);
+    const c = this.add
+      .container(zp.x, zp.y)
+      .setScrollFactor(0)
+      .setDepth(1500)
+      .setScale(fit.fit / (this.cameras.main.zoom || 1));
     this.healthPanel = c;
     const mkText = (
       x: number,
@@ -7119,16 +7310,24 @@ export class MapScene extends Phaser.Scene {
         y += 24;
       }
     }
-    // wound rows (click to select)
+    // wound rows (click to select) — only the visible slice is drawn;
+    // the rest scrolls with the wheel (healthScroll, in rows).
     y += 6;
-    c.add(mkText(16, y, 'Vết thương:', { fontSize: '14px', color: '#9ac8e0' }));
+    const scrollable = L.scrollable;
+    c.add(
+      mkText(16, y, scrollable ? 'Vết thương: (lăn chuột để xem thêm)' : 'Vết thương:', {
+        fontSize: '14px',
+        color: '#9ac8e0',
+      }),
+    );
     y += 24;
     const ROW_H = PANEL_ROW_H;
     if (wounds.length === 0) {
       c.add(mkText(16, y, '(Không có vết thương)', { fontSize: '14px', color: '#aaaaaa' }));
       y += ROW_H;
     } else {
-      wounds.forEach((w, i) => {
+      wounds.slice(this.healthScroll, this.healthScroll + visibleWounds).forEach((w, j) => {
+        const i = this.healthScroll + j;
         if (i === this.healthSel) {
           c.add(this.add.rectangle(12, y - 2, W - 24, ROW_H, 0x3a5a7a, 0.9).setOrigin(0, 0));
         }
@@ -7225,7 +7424,6 @@ export class MapScene extends Phaser.Scene {
     // effect column (name / level / XP bar still fit); the touch
     // overlay is hidden while a panel is open, so the rows are clear.
     const W = Math.min(SKILLS_PANEL_W, this.scale.width - 16);
-    const narrow = W < SKILLS_PANEL_W;
     const skillIds: SkillId[] = [
       'strength',
       'fitness',
@@ -7245,10 +7443,24 @@ export class MapScene extends Phaser.Scene {
       'tailoring', // GĐ14
       'trapping', // GĐ15
     ];
-    // GĐ11: the panel grows with the skill list (was hardcoded 11 rows)
-    const H = 44 + skillIds.length * SKILLS_ROW_H + 52;
+    // uiux-hud: two columns when one column would overflow the screen
+    // (844x390: 17 rows need 606px, only 374 available — the old
+    // panel's bottom rows + footer were unreachable). The effect
+    // column is dropped whenever narrow (see skillsPanelLayout in
+    // uilayout.ts); 'TỐI ĐA' is dropped in 2-col mode too — it would
+    // run 36px into the next column (the full green bar + 'Cấp 10'
+    // already say max).
+    const L = skillsPanelLayout(this.scale.width, this.scale.height, skillIds.length);
+    const H = L.H;
+    const cols = L.cols;
+    const rowsPerCol = L.rowsPerCol;
+    const narrow = L.narrow;
     const x0 = Math.max(8, (this.scale.width - W) / 2);
     const y0 = Math.max(8, (this.scale.height - H) / 2);
+    // GĐ11: the panel grows with the skill list (was hardcoded 11 rows)
+    // — and folds to two columns when one column would overflow the
+    // screen (see the layout above).
+    const colW = cols === 2 ? (W - 32 - 16) / 2 : W - 32;
     c.add(this.add.rectangle(x0, y0, W, H, 0x14181d, 0.97).setOrigin(0));
     c.add(this.add.rectangle(x0, y0, W, H).setStrokeStyle(1, 0x888888).setOrigin(0));
     c.add(this.add.text(x0 + 16, y0 + 10, 'Kỹ năng [L]', { fontFamily: UI_FONT, fontSize: '16px', color: '#ffffff' }));
@@ -7288,18 +7500,20 @@ export class MapScene extends Phaser.Scene {
       trapping: (lv) =>
         `bắt ${Math.round(trapCatchChance(lv, 0) * 100)}%–${Math.round(trapCatchChance(lv, TRAP_SITE_BONUS * 2) * 100)}%, chờ ${trapCheckInterval(lv)} phút`,
     };
-    skillIds.forEach((id, i) => {
+    // One skill row, drawn at (x, y) where x is the column's name
+    // column. In 1-col mode x = x0+16, so the offsets below reproduce
+    // the old absolute coords exactly (level x0+160, bar x0+220).
+    const drawSkillRow = (id: SkillId, x: number, y: number): void => {
       const st = this.character.skills[id];
-      const y = y0 + 44 + i * SKILLS_ROW_H;
       c.add(
-        this.add.text(x0 + 16, y, `${SKILL_NAME[id]}`, {
+        this.add.text(x, y, `${SKILL_NAME[id]}`, {
           fontFamily: UI_FONT,
           fontSize: '15px',
           color: '#e8e8e8',
         }),
       );
       c.add(
-        this.add.text(x0 + 160, y, `Cấp ${st.level}`, {
+        this.add.text(x + 144, y, `Cấp ${st.level}`, {
           fontFamily: UI_FONT,
           fontSize: `${SKILLS_FONT_PX}px`,
           color: st.level > 0 ? '#8ad4ff' : '#aaaaaa',
@@ -7312,24 +7526,28 @@ export class MapScene extends Phaser.Scene {
       // see which skills are boosted.
       if (activeBookVolume(this.booksRead, id, st.level) !== null) {
         c.add(
-          this.add.text(x0 + 160, y + 15, '×3 sách', {
+          this.add.text(x + 144, y + 15, '×3 sách', {
             fontFamily: UI_FONT,
             fontSize: '14px',
             color: '#7ad47a',
           }),
         );
       }
-      const barX = x0 + 220;
+      const barX = x + 204;
       c.add(this.add.rectangle(barX, y + 8, SKILLS_BAR_W, SKILLS_BAR_H, 0x333333).setOrigin(0, 0.5));
       if (st.level >= MAX_SKILL_LEVEL) {
         c.add(this.add.rectangle(barX, y + 8, SKILLS_BAR_W, SKILLS_BAR_H, 0x2a6a3a).setOrigin(0, 0.5));
-        c.add(
-          this.add.text(barX + SKILLS_BAR_W + 10, y, 'TỐI ĐA', {
-            fontFamily: UI_FONT,
-            fontSize: `${SKILLS_FONT_PX}px`,
-            color: '#7ad47a',
-          }),
-        );
+        // uiux-hud: 'TỐI ĐA' only in 1-col mode (see the layout note
+        // above — in 2-col it would overlap the next column).
+        if (cols === 1) {
+          c.add(
+            this.add.text(barX + SKILLS_BAR_W + 10, y, 'TỐI ĐA', {
+              fontFamily: UI_FONT,
+              fontSize: `${SKILLS_FONT_PX}px`,
+              color: '#7ad47a',
+            }),
+          );
+        }
       } else {
         const pct = Math.min(1, st.xp / xpForNext(st.level));
         c.add(this.add.rectangle(barX, y + 8, SKILLS_BAR_W * pct, SKILLS_BAR_H, 0x4a8ac2).setOrigin(0, 0.5));
@@ -7346,6 +7564,13 @@ export class MapScene extends Phaser.Scene {
           );
         }
       }
+    };
+    skillIds.forEach((id, i) => {
+      const col = Math.floor(i / rowsPerCol);
+      const row = i % rowsPerCol;
+      const x = x0 + 16 + col * (colW + 16);
+      const y = y0 + 44 + row * SKILLS_ROW_H;
+      drawSkillRow(id, x, y);
     });
     c.add(
       this.add.text(x0 + 16, y0 + H - 44, 'Lên cấp bằng cách làm việc: đánh, chạy, lén lút, chế tạo, nấu, chữa thương, trồng trọt, câu cá, sửa xe, bắn súng, nạp đạn. Đọc sách đúng cấp cho ×3 kinh nghiệm (×3 sách).', {
@@ -7367,6 +7592,7 @@ export class MapScene extends Phaser.Scene {
     this.placing = null;
     this.craftOpen = true;
     this.craftSel = 0;
+    this.craftScrollPx = 0;
     this.buildCraftPanel();
   }
 
@@ -7399,11 +7625,26 @@ export class MapScene extends Phaser.Scene {
   private buildCraftPanel(): void {
     if (this.craftPanel) this.craftPanel.destroy();
     const W = 620;
-    const H = 440;
+    // uiux-hud: the height adapts to the screen and the 22-recipe
+    // list scrolls by pixels (craftScrollPx) inside the view between
+    // the title and the action button — the old fixed 440px panel
+    // drew rows down to y=762, past the button and the panel's own
+    // background (the last ~10 rows rendered on the map).
+    const craftList = RECIPES.filter((r) => !r.buildKind);
+    const buildList = RECIPES.filter((r) => r.buildKind);
+    const L = craftPanelLayout(this.scale.height, craftList.length, buildList.length);
+    const H = L.panelH;
+    // clamp the scroll when a resize shrank the view
+    this.craftScrollPx = Math.max(0, Math.min(this.craftScrollPx, L.maxScrollPx));
     // eye-fix3: scale-to-fit (see buildPanel).
     const fit = fitPanelRect(this.scale.width, this.scale.height, W, H);
     this.craftPanelRect = { x: fit.x, y: fit.y, w: fit.w, h: fit.h };
-    const c = this.add.container(fit.x, fit.y).setScrollFactor(0).setDepth(1500).setScale(fit.fit);
+    const zp = this.screenToUiPoint(fit.x, fit.y);
+    const c = this.add
+      .container(zp.x, zp.y)
+      .setScrollFactor(0)
+      .setDepth(1500)
+      .setScale(fit.fit / (this.cameras.main.zoom || 1));
     this.craftPanel = c;
     const mkText = (
       x: number,
@@ -7427,15 +7668,35 @@ export class MapScene extends Phaser.Scene {
     closeBtn.setInteractive({ useHandCursor: true });
     closeBtn.on('pointerdown', () => this.closeCraft());
     c.add(closeBtn);
-    // recipe rows: craft first, then build
+    // recipe rows: craft first, then build — only rows intersecting
+    // the scroll view [48, btnY) are drawn, scrolled by craftScrollPx.
+    // A row cut off at the view's bottom edge is the scroll affordance.
     const ROW_H = 30;
-    let y = 48;
-    const drawSection = (title: string, list: Recipe[]): void => {
-      c.add(mkText(16, y, title, { fontSize: '14px', color: '#9ac8e0' }));
-      y += 24;
-      for (const r of list) {
-        const idx = RECIPES.indexOf(r);
-        const chk = canCraft(r, this.inventory, this.character.skills);
+    const btnY = H - 64;
+    const viewTop = 48;
+    const viewBottom = btnY - 8;
+    type CraftItem = { kind: 'header'; title: string } | { kind: 'recipe'; r: Recipe };
+    const items: CraftItem[] = [
+      { kind: 'header', title: 'Chế tạo' },
+      ...craftList.map((r) => ({ kind: 'recipe', r }) as CraftItem),
+      { kind: 'header', title: 'Xây dựng (chọn rồi đặt vị trí)' },
+      ...buildList.map((r) => ({ kind: 'recipe', r }) as CraftItem),
+    ];
+    let y = viewTop - this.craftScrollPx;
+    for (const item of items) {
+      if (item.kind === 'header') {
+        // 6px gap before the build section (part of the content height)
+        const gap = item.title.startsWith('Xây dựng') ? 6 : 0;
+        if (y + 24 + gap > viewTop && y < viewBottom) {
+          c.add(mkText(16, y + gap, item.title, { fontSize: '14px', color: '#9ac8e0' }));
+        }
+        y += 24 + gap;
+        continue;
+      }
+      const r = item.r;
+      const idx = RECIPES.indexOf(r);
+      const chk = canCraft(r, this.inventory, this.character.skills);
+      if (y + ROW_H > viewTop && y < viewBottom) {
         if (idx === this.craftSel) {
           c.add(this.add.rectangle(12, y - 2, W - 24, ROW_H, 0x3a5a7a, 0.9).setOrigin(0, 0));
         }
@@ -7453,16 +7714,12 @@ export class MapScene extends Phaser.Scene {
           }),
         );
         c.add(mkText(520, y + 4, `${r.timeSec}s`, { fontSize: '14px', color: '#aaaaaa' }));
-        y += ROW_H;
       }
-    };
-    drawSection('Chế tạo', RECIPES.filter((r) => !r.buildKind));
-    y += 6;
-    drawSection('Xây dựng (chọn rồi đặt vị trí)', RECIPES.filter((r) => r.buildKind));
+      y += ROW_H;
+    }
     // selected recipe + action
     const sel = RECIPES[this.craftSel];
     const chk = sel ? canCraft(sel, this.inventory, this.character.skills) : { ok: false, missing: [] as string[] };
-    const btnY = H - 64;
     if (sel) {
       const label = sel.buildKind ? 'Xây [Enter]' : 'Chế tạo [Enter]';
       const btn = mkText(16, btnY, label, {
@@ -7614,7 +7871,9 @@ export class MapScene extends Phaser.Scene {
     g.fillRect(x, y, w, h);
     g.fillStyle(0x8ab84a, 1);
     g.fillRect(x, y, Math.round(w * frac), h);
-    this.timedText.setPosition(this.scale.width / 2, y - 24);
+    // uiux-hud: the text position is owned by layoutDimOverlays()
+    // (placeUi — screen coords + 1/zoom); the naive setPosition here
+    // used to fight it every frame while a timed action ran.
     this.timedText.setText(`${a.label} — ${Math.round(frac * 100)}%`);
   }
 
@@ -8597,6 +8856,7 @@ export class MapScene extends Phaser.Scene {
     this.cookOpen = true;
     this.cookStove = bIdx;
     this.cookSel = 0;
+    this.cookScrollPx = 0;
     this.buildCookPanel();
   }
 
@@ -8625,11 +8885,23 @@ export class MapScene extends Phaser.Scene {
   private buildCookPanel(): void {
     if (this.cookPanel) this.cookPanel.destroy();
     const W = 620;
-    const H = 440;
+    // uiux-hud: the height adapts to the screen and the recipe list
+    // scrolls by pixels (cookScrollPx) — the old fixed 440px panel
+    // fit-scaled to 0.85 on a 390px-tall screen (14px text at 11.9px)
+    // and its 8 recipes need 264px of content, 10px more than the
+    // 374px panel's 254px view.
+    const L = cookPanelLayout(this.scale.height, COOK_RECIPES.length);
+    const H = L.panelH;
+    this.cookScrollPx = Math.max(0, Math.min(this.cookScrollPx, L.maxScrollPx));
     // eye-fix3: scale-to-fit (see buildPanel).
     const fit = fitPanelRect(this.scale.width, this.scale.height, W, H);
     this.cookPanelRect = { x: fit.x, y: fit.y, w: fit.w, h: fit.h };
-    const c = this.add.container(fit.x, fit.y).setScrollFactor(0).setDepth(1500).setScale(fit.fit);
+    const zp = this.screenToUiPoint(fit.x, fit.y);
+    const c = this.add
+      .container(zp.x, zp.y)
+      .setScrollFactor(0)
+      .setDepth(1500)
+      .setScale(fit.fit / (this.cameras.main.zoom || 1));
     this.cookPanel = c;
     const mkText = (
       x: number,
@@ -8659,32 +8931,41 @@ export class MapScene extends Phaser.Scene {
     closeBtn.setInteractive({ useHandCursor: true });
     closeBtn.on('pointerdown', () => this.closeCook());
     c.add(closeBtn);
+    // recipe rows — only rows intersecting the scroll view [48, btnY)
+    // are drawn, scrolled by cookScrollPx (same pattern as crafting).
     const ROW_H = 30;
-    let y = 48;
-    c.add(mkText(16, y, 'Công thức', { fontSize: '14px', color: '#9ac8e0' }));
+    const btnY = H - 64;
+    const viewTop = 48;
+    const viewBottom = btnY - 8;
+    let y = viewTop - this.cookScrollPx;
+    if (y + 24 > viewTop && y < viewBottom) {
+      c.add(mkText(16, y, 'Công thức', { fontSize: '14px', color: '#9ac8e0' }));
+    }
     y += 24;
     for (let idx = 0; idx < COOK_RECIPES.length; idx++) {
       const r = COOK_RECIPES[idx];
       const chk = canCraft(r, this.inventory);
-      if (idx === this.cookSel) {
-        c.add(this.add.rectangle(12, y - 2, W - 24, ROW_H, 0x3a5a7a, 0.9).setOrigin(0, 0));
+      if (y + ROW_H > viewTop && y < viewBottom) {
+        if (idx === this.cookSel) {
+          c.add(this.add.rectangle(12, y - 2, W - 24, ROW_H, 0x3a5a7a, 0.9).setOrigin(0, 0));
+        }
+        const t = mkText(16, y + 4, r.name, { fontSize: '14px', color: chk.ok ? '#ffffff' : '#888888' });
+        t.setInteractive({ useHandCursor: true });
+        t.on('pointerdown', () => {
+          this.cookSel = idx;
+          this.buildCookPanel();
+        });
+        c.add(t);
+        c.add(
+          mkText(190, y + 4, this.recipeLine(r), {
+            fontSize: '14px',
+            color: chk.ok ? '#c8e0a8' : '#c08a8a',
+          }),
+        );
+        const out = r.result ? ITEM_DEFS[r.result.id].name : '';
+        c.add(mkText(430, y + 4, `→ ${out}`, { fontSize: '14px', color: '#c8e0a8' }));
+        c.add(mkText(560, y + 4, `${r.timeSec}s`, { fontSize: '14px', color: '#aaaaaa' }));
       }
-      const t = mkText(16, y + 4, r.name, { fontSize: '14px', color: chk.ok ? '#ffffff' : '#888888' });
-      t.setInteractive({ useHandCursor: true });
-      t.on('pointerdown', () => {
-        this.cookSel = idx;
-        this.buildCookPanel();
-      });
-      c.add(t);
-      c.add(
-        mkText(190, y + 4, this.recipeLine(r), {
-          fontSize: '14px',
-          color: chk.ok ? '#c8e0a8' : '#c08a8a',
-        }),
-      );
-      const out = r.result ? ITEM_DEFS[r.result.id].name : '';
-      c.add(mkText(430, y + 4, `→ ${out}`, { fontSize: '14px', color: '#c8e0a8' }));
-      c.add(mkText(560, y + 4, `${r.timeSec}s`, { fontSize: '14px', color: '#aaaaaa' }));
       y += ROW_H;
     }
     const sel = COOK_RECIPES[this.cookSel];
@@ -8706,7 +8987,6 @@ export class MapScene extends Phaser.Scene {
             : this.isBuildingPowered(this.cookStove)
               ? 'Bếp điện — có điện'
               : 'Bếp điện — MẤT ĐIỆN, không nấu được (cần máy phát điện hoặc bếp ga)';
-    const btnY = H - 64;
     if (sel) {
       const canCook = chk.ok && stoveWorks;
       const btn = mkText(16, btnY, 'Nấu [Enter]', {
@@ -8857,7 +9137,12 @@ export class MapScene extends Phaser.Scene {
     // eye-fix3: scale-to-fit (see buildPanel).
     const fit = fitPanelRect(this.scale.width, this.scale.height, W, H);
     this.plotPanelRect = { x: fit.x, y: fit.y, w: fit.w, h: fit.h };
-    const c = this.add.container(fit.x, fit.y).setScrollFactor(0).setDepth(1500).setScale(fit.fit);
+    const zp = this.screenToUiPoint(fit.x, fit.y);
+    const c = this.add
+      .container(zp.x, zp.y)
+      .setScrollFactor(0)
+      .setDepth(1500)
+      .setScale(fit.fit / (this.cameras.main.zoom || 1));
     this.plotPanel = c;
     const mkText = (
       x: number,
@@ -11367,80 +11652,119 @@ export class MapScene extends Phaser.Scene {
     if (!this.hud || !this.map) return;
     const { lat, lon } = this.toLatLon(this.player.x, this.player.y);
     this.streetName = this.findStreet();
-    // UI polish: gameplay info only, with diacritics. Debug data
-    // (FPS / coordinates / map counts) is behind F9; the shortcut
-    // lines moved to the bottom hint bar.
-    const lines = [
-      `Hồ Hoàng Cầu, Hà Nội`,
-      `${clockLabel(this.clockMin)}`,
-      `Đường: ${this.streetName || '—'}`,
-    ];
+    // uiux-hud: the HUD is two clusters. The WORLD cluster (top-left)
+    // carries location / clock / weather / power / water / radio /
+    // driving / gun — built by worldClusterLines so every line is
+    // short by construction and the cluster fits the 360x200 zone at
+    // every screen size (see uilayout.ts). The CONTEXT strip
+    // (bottom-centre, desktop only) carries the transient prompts
+    // (interact / barricade / placing / sneak / panic / alarm) that
+    // used to bloat the top-left block. The driving-keys line is gone
+    // (it duplicated the hint bar); the timed line is gone (it
+    // duplicated the timed progress bar). Debug data stays behind F9.
+    const scale = uiScaleFor(this.scale.width, this.scale.height);
+    const margin = uiMargin(scale);
+    const hudFont = uiFontPx(HUD_FONT_PX, scale);
     // GĐ8: weather / temperature / wetness / power / water / radio
-    const { day } = clockParts(this.clockMin);
+    const { day, hour, minute } = clockParts(this.clockMin);
     const season = this.currentSeason();
     const weather = this.currentWeather();
     const hourNow = (this.clockMin % SURVIVAL.minutesPerDay) / 60;
     const ambient = ambientTemp(season, hourNow, weather);
     const { dayOfMonth, month } = dateOfDay(day);
     const body = bodyStatus(this.bodyTemp);
-    lines.push(
-      `Ngày ${dayOfMonth}/${month} (${SEASON_NAME[season]})  |  Thời tiết: ${WEATHER_NAME[weather]} ${Math.round(ambient)}°C  |  Ướt ${Math.round(this.wetness)}%  |  Thân nhiệt ${this.bodyTemp.toFixed(1)}°C${body.label ? ` (${body.label})` : ''}`,
+    const hh = String(hour).padStart(2, '0');
+    const mm = String(minute).padStart(2, '0');
+    const gun = isGunInst(this.equippedWeapon) ? this.equippedWeapon : null;
+    const gd = gun ? itemDef(gun) : null;
+    const worldLines = worldClusterLines(
+      {
+        locationClock: `Hồ Hoàng Cầu, Hà Nội · Ngày ${day} | ${hh}:${mm}`,
+        street: this.streetName,
+        weather: WEATHER_NAME[weather],
+        tempC: Math.round(ambient),
+        season: SEASON_NAME[season],
+        date: `${dayOfMonth}/${month}`,
+        wetness: Math.round(this.wetness),
+        bodyTemp: this.bodyTemp,
+        bodyLabel: body.label,
+        power: this.isPowerOnNow(),
+        water: this.isWaterOnNow(),
+        radioOn: this.radioOn,
+        broadcast: this.broadcast,
+        // GĐ11: the equipped gun's magazine (ammo is the whole point
+        // of a gun — the player must see it without opening the bag).
+        gun:
+          gun && gd
+            ? {
+                name: gd.name,
+                mag: gunAmmo(gun),
+                magSize: gd.magSize ?? 0,
+                cond: Math.round(gun.condition),
+                jammed: gun.jammed ?? false,
+                reserve: ammoRounds(this.inventory, gd.ammoId ?? ''),
+              }
+            : null,
+        // GĐ9: driving status (the car replaces the on-foot key hints)
+        driving: this.driving
+          ? {
+              name: CAR_TYPES[this.driving.type].name,
+              kmh: Math.round(Math.abs(this.driving.speed) * 3.6),
+              started: this.driving.started,
+              fuel: Math.floor(this.driving.fuel),
+              fuelCap: CAR_TYPES[this.driving.type].fuelCap,
+              engine: Math.round(this.driving.engine),
+              body: Math.round(this.driving.body),
+              flatTires: this.driving.flatTires,
+              lights: this.driving.lights,
+            }
+          : null,
+      },
+      hudFont,
+      worldMaxTextW(this.scale.width),
     );
-    lines.push(
-      `Điện: ${this.isPowerOnNow() ? 'CÓ' : 'MẤT'}  |  Nước: ${this.isWaterOnNow() ? 'CÓ' : 'MẤT'}${this.radioOn ? `  |  Radio: BẬT — ${this.broadcast || 'đang phát'}` : ''}`,
-    );
-    // GĐ13: a wailing house alarm gets its own warning line while it sounds
-    if (this.alarms.active) {
-      lines.push('BÁO ĐỘNG! Còi báo động đang hú — zombie khắp khu phố đang kéo tới!');
-    }
-    // GĐ9: driving status + keys (the car replaces the on-foot key hints)
-    if (this.driving) {
-      const car = this.driving;
-      const t = CAR_TYPES[car.type];
-      const kmh = Math.round(Math.abs(car.speed) * 3.6);
-      lines.push(
-        `Xe: ${t.name} — ${kmh} km/h  |  Xăng ${Math.floor(car.fuel)}/${t.fuelCap}L  |  Động cơ ${Math.round(car.engine)}%  |  Thân xe ${Math.round(car.body)}%${car.flatTires > 0 ? `  |  Lốp xì: ${car.flatTires}` : ''}  |  ${car.started ? 'Máy nổ' : 'Máy tắt'}  |  Đèn: ${car.lights ? 'BẬT' : 'tắt'}`,
-      );
-      lines.push(
-        'W: ga  |  S: phanh/lùi  |  A/D: lái  |  E: xuống xe  |  L: đèn pha  |  F: đổ xăng (gần trạm)  |  I: túi đồ',
-      );
-    }
-    // GĐ2: prompt for the nearest interactable
-    if (this.nearestInteract) lines.push(`> E: ${this.nearestInteract.label}`);
-    // GĐ11: the equipped gun's magazine (ammo is the whole point of a
-    // gun — the player must see it without opening the bag). The line
-    // also carries the condition % and is the equipped-gun marker, so
-    // the inventory label can stay short (see itemLabel).
-    if (isGunInst(this.equippedWeapon)) {
-      const g = this.equippedWeapon;
-      const gd = itemDef(g);
-      const reserve = ammoRounds(this.inventory, gd.ammoId ?? '');
-      lines.push(
-        `Súng: ${gd.name} — ${gunAmmo(g)}/${gd.magSize ?? 0} viên (${Math.round(g.condition)}%)${g.jammed ? '  (KẸT! Bấm R thông nòng)' : ''}  |  Dự trữ: ${reserve} viên`,
-      );
-    }
-    // GĐ4: dismantle / barricade prompts
-    if (this.nearestDismantle) lines.push(`> F: ${this.nearestDismantle.label}`);
-    if (this.nearestBarricade) {
-      const n = this.doorPlanks(this.nearestBarricade.bIdx);
-      const m = this.doorMetal(this.nearestBarricade.bIdx);
-      // GĐ14: steel is the outermost layer — N cuts it off first
-      if (m > 0) lines.push(`> N: Gỡ thép (${m} tấm)`);
-      else if (n > 0) lines.push(`> N: Gỡ ván (${n} ván)`);
-      else lines.push('> Z: Chắn cửa (cần búa + ván + đinh)  |  O: Hàn cửa thép (Kim khí 1 + mỏ hàn + tấm kim loại + bình gas)');
-    }
-    if (this.placing) lines.push(`> Đang đặt: ${this.placing.buildKind === 'wall' ? 'tường gỗ' : this.placing.buildKind === 'floor' ? 'sàn gỗ' : this.placing.buildKind === 'crate' ? 'thùng gỗ' : this.placing.buildKind === 'collector' ? 'thùng hứng nước mưa' : this.placing.buildKind === 'campfire' ? 'lửa trại' : this.placing.buildKind === 'trap_snare' ? 'bẫy dây' : this.placing.buildKind === 'trap_cage' ? 'bẫy lồng' : 'máy phát điện'} — Enter: xây, Esc: hủy`);
-    if (this.timed) lines.push(`> ${this.timed.label}...`);
-    if (this.currentBuilding >= 0) lines.push('Đang ở trong nhà');
-    // GĐ7: sneak + panic status
-    if (this.sneaking) lines.push('Đang lén lút — di chuyển chậm, khó bị phát hiện');
-    if (this.panic >= PANIC.showAt) lines.push(`HOẢNG SỢ (${Math.round(this.panic)}) — sát thương giảm`);
-    else if (this.panic >= 1) lines.push(`Hoảng sợ: ${Math.round(this.panic)}`);
+    // Context strip data (transient prompts — desktop only).
+    // NOTE: no timed line here — the timed progress bar already
+    // shows the action label + %, so the text line would duplicate it.
+    const ctxLines = contextStripLines({
+      alarm: this.alarms.active !== null,
+      interactLabel: this.nearestInteract?.label ?? null,
+      dismantleLabel: this.nearestDismantle?.label ?? null,
+      barricade: this.nearestBarricade
+        ? {
+            planks: this.doorPlanks(this.nearestBarricade.bIdx),
+            metal: this.doorMetal(this.nearestBarricade.bIdx),
+          }
+        : null,
+      placingLabel: this.placing
+        ? this.placing.buildKind === 'wall'
+          ? 'tường gỗ'
+          : this.placing.buildKind === 'floor'
+            ? 'sàn gỗ'
+            : this.placing.buildKind === 'crate'
+              ? 'thùng gỗ'
+              : this.placing.buildKind === 'collector'
+                ? 'thùng hứng nước mưa'
+                : this.placing.buildKind === 'campfire'
+                  ? 'lửa trại'
+                  : this.placing.buildKind === 'trap_snare'
+                    ? 'bẫy dây'
+                    : this.placing.buildKind === 'trap_cage'
+                      ? 'bẫy lồng'
+                      : 'máy phát điện'
+        : null,
+      inside: this.currentBuilding >= 0,
+      sneaking: this.sneaking,
+      panic: this.panic,
+    });
     // UI polish: debug overlay (F9, off by default) — FPS, coordinates,
-    // map counts. Never shown by default.
+    // map counts. Never shown by default. Appended to the displayed
+    // text only, never to the cluster rect (the zone is for the
+    // default HUD; debug may overflow it).
+    const debugLines: string[] = [];
     if (this.debugHud) {
       const fps = Math.round(this.game.loop.actualFps);
-      lines.push(
+      debugLines.push(
         `FPS ${fps}  |  1:1 (1m = 1m)`,
         `Vị trí: ${lat.toFixed(5)}, ${lon.toFixed(5)}  (x ${this.player.x.toFixed(0)}m, y ${this.player.y.toFixed(0)}m)`,
         `Nhà: ${this.map.meta.counts.buildings}  Đường: ${this.map.meta.counts.roads}  Hồ: ${this.map.meta.counts.water}  POI: ${this.map.meta.counts.pois}`,
@@ -11453,48 +11777,61 @@ export class MapScene extends Phaser.Scene {
     // NOTE: getWorldPoint() is the WRONG tool here — it adds the camera
     // scroll, which only applies to world objects (sf=1); for sf=0 UI it
     // would render at S + zoom*scroll (see check_anchor.mjs).
+    // uiux-hud: the cluster rects are stored for layoutDimOverlays(),
+    // which re-places every UI object each frame (position through
+    // screenToUiPoint + scale 1/zoom — the size no longer depends on
+    // the camera zoom). The setPosition/setScale calls below keep the
+    // objects right on this refresh too.
+    const invZ = 1 / (this.cameras.main.zoom || 1);
+    this.uiWorldRect = worldClusterRect(worldLines, hudFont, margin);
+    this.hud.setFontSize(hudFont);
     const hudPt = this.screenToUiPoint(HUD_X, HUD_Y);
     this.hud.setPosition(hudPt.x, hudPt.y);
-    this.hud.setText(lines.join('\n'));
+    this.hud.setScale(invZ);
+    this.hud.setText([...worldLines, ...debugLines].join('\n'));
+    // uiux-hud: context strip — the transient prompts, bottom-centre
+    // above the hint bar, desktop only (touch has the pills instead).
+    this.ctxText.setFontSize(hudFont);
+    this.ctxText.setText(ctxLines.join('\n'));
+    this.ctxText.setVisible(ctxLines.length > 0 && !this.touchControlsOn);
     // UI polish: bottom hint bar (controls on foot / while driving).
     // Mobile: ẩn khi bật touch (nó liệt kê phím PC, vô dụng trên cảm ứng;
     // nút cảm ứng đã thay thế các phím đó).
+    const hintFont = uiFontPx(HINT_FONT_PX, scale);
+    this.hintText.setFontSize(hintFont);
     this.hintText.setVisible(!this.touchControlsOn);
     // Anchor the bar's bottom edge 8px above the true screen bottom
     // (same zoom-centre transform as the HUD; the text is centred so
     // its x does not drift, but its y does).
     const hintPt = this.screenToUiPoint(this.scale.width / 2, this.scale.height - 8);
     this.hintText.setPosition(hintPt.x, hintPt.y);
+    this.hintText.setScale(invZ);
     // GĐ11: with a gun equipped, J is "bắn" and R is "nạp đạn" — the
     // hint bar says so (it lies otherwise: "J chém" while holding a gun).
-    this.hintText.setText(
-      this.driving
-        ? 'W ga · S phanh/lùi · A/D lái · E xuống xe · L đèn pha · F đổ xăng · I túi đồ'
-        : isGunInst(this.equippedWeapon)
-          ? 'WASD di chuyển · Shift chạy · J bắn · R nạp đạn · 1 ăn · 2 uống · E tương tác · I túi đồ · B chế tạo · H sức khỏe · L kỹ năng · C lén lút · Lăn chuột zoom'
-          : 'WASD di chuyển · Shift chạy · J chém · 1 ăn · 2 uống · E tương tác · I túi đồ · B chế tạo · H sức khỏe · L kỹ năng · C lén lút · Lăn chuột zoom',
-    );
+    this.hintText.setText(hintBarText(this.driving !== null, gun !== null, this.scale.width));
+    this.uiHintRect = hintBarRect(this.hintText.text, hintFont, this.scale.width, this.scale.height);
+    this.uiCtxRect = contextStripRect(ctxLines, hudFont, this.scale.width, this.uiHintRect.y, margin);
     // GĐ2: survival bars as drawn rectangles (top-right panel).
     // UI polish: 360px wide, left-aligned, taller bars (200x16), and
     // the panel height is computed from the ACTUAL info lines — the
     // old code hard-coded 9 lines and the last one clipped, and the
     // right-aligned long lines overflowed the left edge.
+    // uiux-hud: the panel is drawn in SCREEN coordinates now (the gfx
+    // object sits at the viewport top-left with scale 1/zoom, see
+    // layoutDimOverlays) — px/py are screen pixels, the bars render
+    // at exactly 200x16 at any camera zoom, and each bar's colour
+    // follows the severity of its stat (see statBarColor in
+    // uilayout.ts: a critical value turns its bar and number red).
     const panelW = STATS_PANEL_W;
-    // Anchor the panel's TOP-RIGHT corner at screen (W-10, 10): the
-    // panel's right edge is what must sit at the screen's right margin,
-    // so the top-left is the anchor minus the panel width (same
-    // zoom-centre transform as the HUD — all children/gfx below use
-    // px/py as their base, so the whole panel shifts as one rigid group).
-    const statsAnchor = this.screenToUiPoint(this.scale.width - 10, 10);
-    const px = statsAnchor.x - panelW;
-    const py = statsAnchor.y;
+    const px = this.scale.width - margin - panelW;
+    const py = margin;
     const barX = px + 64;
     const barW = STATS_BAR_W;
-    const stats: [string, number, number, number][] = [
-      ['Máu', this.health, SURVIVAL.maxHealth, 0xe04a3a],
-      ['Đói', this.hunger, SURVIVAL.maxHunger, 0xe08a2a],
-      ['Khát', this.thirst, SURVIVAL.maxThirst, 0x3a8ad0],
-      ['Mệt', this.fatigue, SURVIVAL.maxFatigue, 0x8a7ad0],
+    const stats: [string, number, number, StatId][] = [
+      ['Máu', this.health, SURVIVAL.maxHealth, 'health'],
+      ['Đói', this.hunger, SURVIVAL.maxHunger, 'hunger'],
+      ['Khát', this.thirst, SURVIVAL.maxThirst, 'thirst'],
+      ['Mệt', this.fatigue, SURVIVAL.maxFatigue, 'fatigue'],
     ];
     const foodN = this.inventory.countOf('food');
     const waterN = this.inventory.countOf('drink');
@@ -11544,21 +11881,28 @@ export class MapScene extends Phaser.Scene {
       : infoFull;
     const infoLineH = 20;
     const panelH = 12 + stats.length * STATS_ROW_H + 8 + info.length * infoLineH + 12;
+    this.uiStatsRect = statsPanelRect(this.scale.width, margin, panelW, info.length);
     const g = this.statsGfx;
     g.clear();
     g.fillStyle(0x000000, 0.92);
     g.fillRect(px, py, panelW, panelH);
-    stats.forEach(([_label, value, max, color], i) => {
+    stats.forEach(([_label, value, max, id], i) => {
       const y = py + 12 + i * STATS_ROW_H;
-      this.statsLabels[i].setPosition(px + 12, y + 2);
-      this.statsValues[i].setPosition(barX + barW + 10, y + 2);
+      const frac = barFrac(value, max);
+      const barColor = statBarColor(id, frac);
+      const lp = this.screenToUiPoint(px + 12, y + 2);
+      this.statsLabels[i].setPosition(lp.x, lp.y).setScale(invZ);
+      const vp = this.screenToUiPoint(barX + barW + 10, y + 2);
+      this.statsValues[i].setPosition(vp.x, vp.y).setScale(invZ);
       this.statsValues[i].setText(String(Math.round(value)));
+      this.statsValues[i].setColor(isStatCritical(id, frac) ? '#ff6a5a' : '#ffffff');
       g.fillStyle(0x222222, 0.9);
       g.fillRect(barX, y + 2, barW, STATS_BAR_H);
-      g.fillStyle(color, 1);
-      g.fillRect(barX, y + 2, Math.round(barW * barFrac(value, max)), STATS_BAR_H);
+      g.fillStyle(barColor, 1);
+      g.fillRect(barX, y + 2, Math.round(barW * frac), STATS_BAR_H);
     });
-    this.statsInfo.setPosition(px + 12, py + 12 + stats.length * STATS_ROW_H + 8);
+    const ip = this.screenToUiPoint(px + 12, py + 12 + stats.length * STATS_ROW_H + 8);
+    this.statsInfo.setPosition(ip.x, ip.y).setScale(invZ);
     this.statsInfo.setText(info.join('\n'));
     // GĐ4: while sleeping, the overlay shows the clock (updates here)
     if (this.sleeping) {
@@ -11566,13 +11910,28 @@ export class MapScene extends Phaser.Scene {
         `Đang ngủ...\n${clockLabel(this.clockMin)}\n(bấm phím bất kỳ để dậy)`,
       );
     }
-    // GĐ2: transient notice line (centred at the top)
+    // GĐ2: transient notice line. uiux-hud: it sits in the gap between
+    // the world cluster and the stats panel (centred, y=8); when the
+    // message is too long for that gap it drops below the top zone
+    // (y = 216) where it has the full width — it never overlaps either
+    // cluster (see check_uiux.mjs).
+    const noticeFont = uiFontPx(HUD_FONT_PX, scale);
     if (this.noticeT > 0 && this.notice) {
-      this.noticeText.setPosition(this.scale.width / 2, 8);
-      this.noticeText.setText(this.notice);
+      this.noticeText.setFontSize(noticeFont);
+      const gapW = this.uiStatsRect.x - (HUD_X + this.uiWorldRect.w) - 20;
+      const fullW = estimateTextWidth(this.notice, noticeFont);
+      const below = fullW > gapW;
+      const text = below
+        ? truncateToWidth(this.notice, noticeFont, this.scale.width - 2 * margin)
+        : this.notice;
+      this.noticeText.setText(text);
+      const textW = estimateTextWidth(text, noticeFont);
+      const ny = below ? TOP_ZONE_BOTTOM + 6 : 8;
+      this.uiNoticeRect = { x: (this.scale.width - textW) / 2, y: ny, w: textW, h: uiLineH(noticeFont) };
       this.noticeText.setVisible(true);
     } else {
       this.noticeText.setVisible(false);
+      this.uiNoticeRect = { x: 0, y: 0, w: 0, h: 0 };
     }
     // portrait-fix: the HUD refresh re-sets hint/notice visibility
     // above — re-apply the rotate state last so portrait stays clean.
