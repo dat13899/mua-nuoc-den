@@ -64,3 +64,7 @@ export * from '../src/zones'; // GĐ35: multi-zone registry, manifest gating & b
 export * from '../src/netProtocol'; // GĐ36 (1/3): Co-op 2–4p wire protocol & room codes (pure)
 export * from '../src/coopRoom'; // GĐ36 (2/3): Co-op room state machine (pure)
 export * from '../src/netClient'; // GĐ36 (3/3): Co-op WebSocket client wrapper (pure)
+export * from '../src/colony'; // GĐ37: Living Colony safehouse claiming, NPC jobs & perimeter traps (pure)
+export * from '../src/typhoon'; // GĐ38: Hanoi Typhoon, lightning & urban floodwaters (pure)
+export * from '../src/bunkers'; // GĐ39: 1972 B52 shelters, sewer escape tunnels & Bach Mai Knox Serum (pure)
+export * from '../src/siege'; // GĐ40: Red Alert Siege Nights & 3 Hanoi special infected (pure)

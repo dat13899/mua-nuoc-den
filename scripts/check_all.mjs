@@ -389,5 +389,33 @@ if (gd36.status !== 0) {
   failed = true;
   console.log(`!! check_gd36_coop_protocol.mjs FAILED (exit ${gd36.status})`);
 }
+// GĐ37 Living Colony safehouse claiming, NPC jobs & perimeter defense traps check
+console.log('\n=== check_gd37_colony.mjs ===');
+const gd37 = spawnSync(process.execPath, ['scripts/check_gd37_colony.mjs'], { stdio: 'inherit' });
+if (gd37.status !== 0) {
+  failed = true;
+  console.log(`!! check_gd37_colony.mjs FAILED (exit ${gd37.status})`);
+}
+// GĐ38 Hanoi Typhoon, lightning & urban floodwaters / motorbike stall check
+console.log('\n=== check_gd38_typhoon_flood.mjs ===');
+const gd38 = spawnSync(process.execPath, ['scripts/check_gd38_typhoon_flood.mjs'], { stdio: 'inherit' });
+if (gd38.status !== 0) {
+  failed = true;
+  console.log(`!! check_gd38_typhoon_flood.mjs FAILED (exit ${gd38.status})`);
+}
+// GĐ39 1972 B52 wartime bunkers, sewer escape hatches & Knox suppressant serum check
+console.log('\n=== check_gd39_bunkers_bachmai.mjs ===');
+const gd39 = spawnSync(process.execPath, ['scripts/check_gd39_bunkers_bachmai.mjs'], { stdio: 'inherit' });
+if (gd39.status !== 0) {
+  failed = true;
+  console.log(`!! check_gd39_bunkers_bachmai.mjs FAILED (exit ${gd39.status})`);
+}
+// GĐ40 Red Alert Siege Nights & 3 Hanoi special infected mutations check
+console.log('\n=== check_gd40_siege_specials.mjs ===');
+const gd40 = spawnSync(process.execPath, ['scripts/check_gd40_siege_specials.mjs'], { stdio: 'inherit' });
+if (gd40.status !== 0) {
+  failed = true;
+  console.log(`!! check_gd40_siege_specials.mjs FAILED (exit ${gd40.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

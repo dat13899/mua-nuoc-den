@@ -359,6 +359,51 @@ import {
 } from '../zones';
 import { CoopClient, makeBrowserCoopSocket } from '../netClient';
 import { QUICK_CHATS, type QuickChatId } from '../netProtocol';
+// GĐ37–GĐ40: Big Update — Living Colony, Hanoi Typhoon & Floods, 1972 Bunkers & Knox Serum, Red Alert Siege & Special Infected
+import {
+  COLONY_JOB_LABEL,
+  DEFENSE_TRAP_DEFS,
+  assignNpcJob,
+  claimBuildingAsSafehouse,
+  freshColonyState,
+  getNpcJob,
+  isInsideColonySafeZone,
+  nextColonyJob,
+  placeDefenseTrap,
+  stepDefenseTraps,
+  tickColonyHourly,
+  type ColonyState,
+  type DefenseTrapKind,
+} from '../colony';
+import {
+  TYPHOON_PHASE_LABEL,
+  bikeStallInFlood,
+  floodSpeedMult,
+  initTyphoonState,
+  tickTyphoon,
+  waterDepthAt,
+  type TyphoonState,
+} from '../typhoon';
+import {
+  applyKnoxSerum,
+  linkedSewerExit,
+  nearestBunker,
+  spawnHanoiBunkers,
+  type WartimeBunker,
+} from '../bunkers';
+import {
+  SPECIAL_INFECTED_DEFS,
+  damageAgainstSpecial,
+  freshSiegeState,
+  isSiegeNight,
+  rollSpecialInfected,
+  siegeNumberForDay,
+  siegeWaveBudget,
+  spawnToxicCloud,
+  tickGasClouds,
+  type SiegeState,
+  type SpecialInfectedKind,
+} from '../siege';
 // GĐ13: corpse loot — dead zombies leave lootable bodies
 import {
   CORPSE_KEY_RADIUS,
@@ -886,7 +931,9 @@ type InteractKind =
   | 'radio_station'
   // GĐ35–GĐ36: Hanoi highway zone portal & Co-op teammate first-aid
   | 'zone_portal'
-  | 'coop_heal';
+  | 'coop_heal'
+  // GĐ39: 1972 wartime B52 shelter, sewer escape hatch & Bio-Lab vault
+  | 'wartime_bunker';
 
 interface Interactable {
   kind: InteractKind;
@@ -925,6 +972,8 @@ interface Interactable {
   // GĐ35–GĐ36: target Hanoi zone / teammate player id
   portalTo?: ZoneId;
   coopTargetId?: number;
+  // GĐ39: wartime bunker / sewer hatch / biolab vault id
+  bunkerId?: number;
 }
 
 interface OpenContainer {
@@ -1267,6 +1316,16 @@ export class MapScene extends Phaser.Scene {
   private zoneTravelling = false;
   private coopClient: CoopClient | null = null;
   private coopChatIdx = 0;
+  // --- GĐ37–GĐ40: Living Colony, Typhoon & Floods, 1972 Bunkers & Red Alert Siege ---
+  private colony: ColonyState = freshColonyState();
+  private typhoon!: TyphoonState;
+  private bunkers: WartimeBunker[] = [];
+  private siege: SiegeState = freshSiegeState();
+  private zombieSpecials = new WeakMap<Zombie, SpecialInfectedKind>();
+  private screamerCd = new WeakMap<Zombie, number>();
+  private colonyPanelOpen = false;
+  private colonyPanel: Phaser.GameObjects.Container | null = null;
+  private colonyPanelRect = { x: 0, y: 0, w: 0, h: 0 };
   // --- GĐ5: cooking / farming / fishing / foraging ---
   private plots = new Map<string, Plot>();
   private cookOpen = false;
@@ -1780,6 +1839,16 @@ export class MapScene extends Phaser.Scene {
     this.zoneTravelling = false;
     this.zoneManifest = parseManifest(this.cache.json.get('zones_manifest'));
     this.zonePortals = findZonePortals(this.map, this.zoneManifest, this.currentZone);
+    // GĐ37–GĐ40: initialize Living Colony, Hanoi Typhoon/Floods, 1972 Bunkers & Siege state
+    this.colony = freshColonyState();
+    this.typhoon = initTyphoonState(this.map, this.runSeed);
+    this.bunkers = spawnHanoiBunkers(this.map, this.runSeed);
+    this.siege = freshSiegeState();
+    this.zombieSpecials = new WeakMap<Zombie, SpecialInfectedKind>();
+    this.screamerCd = new WeakMap<Zombie, number>();
+    this.colonyPanelOpen = false;
+    this.colonyPanel = null;
+    this.colonyPanelRect = { x: 0, y: 0, w: 0, h: 0 };
     // GĐ20: survivor safehouses (pre-barricaded doors) + optional shared-world legacy restore
     this.worldMapOpen = false;
     this.worldMapPanel = null;
@@ -2386,6 +2455,16 @@ export class MapScene extends Phaser.Scene {
       invT: 0,
     };
     this.zombieRoles.set(zObj, role);
+    // GĐ40: rare special infected mutations (riot armored / screamer / hazmat bloater)
+    const dayNow = clockParts(this.clockMin).day;
+    const spKind = rollSpecialInfected(dayNow, role === 'doctor', role === 'police', rng());
+    if (spKind) {
+      const spDef = SPECIAL_INFECTED_DEFS[spKind];
+      zObj.hp = Math.round(zObj.hp * spDef.hpMult);
+      zObj.maxHp = zObj.hp;
+      zObj.shirt = spDef.tint;
+      this.zombieSpecials.set(zObj, spKind);
+    }
     return zObj;
   }
 
@@ -2732,6 +2811,7 @@ export class MapScene extends Phaser.Scene {
       }
     }
     this.tickAmbientAudio(dt);
+    this.tickBigUpdateSystems(dt);
     if (this.coopClient && this.coopClient.state === 'open') {
       this.coopClient.sendPos(
         this.time.now,
@@ -3313,6 +3393,26 @@ export class MapScene extends Phaser.Scene {
       g.fillStyle(0xb8c0c8, 0.18);
       g.fillRect(0, 0, w, h);
     }
+    // GĐ38: Hanoi Typhoon storm rain streaks + white lightning flashes
+    if (this.typhoon && (this.typhoon.phase === 'landfall' || this.typhoon.lightningFlash > 0.02)) {
+      if (this.typhoon.phase === 'landfall') {
+        g.lineStyle(1.5, 0xa8cbe0, 0.55);
+        for (let i = 0; i < 36; i++) {
+          const sx = ((i * 97 + this.gfxClockSec * 520) % (w + 160)) - 80;
+          const sy = ((i * 73 + this.gfxClockSec * 840) % (h + 120)) - 60;
+          g.lineBetween(sx, sy, sx - 18, sy + 26);
+        }
+      }
+      if (this.typhoon.lightningFlash > 0.02) {
+        g.fillStyle(0xeef6ff, Math.min(0.55, this.typhoon.lightningFlash * 0.55));
+        g.fillRect(0, 0, w, h);
+      }
+    }
+    // GĐ40: Hazmat Bloater toxic cloud cough haze
+    if (this.siege && this.siege.coughTimerSec > 0) {
+      g.fillStyle(0xa8c832, 0.16);
+      g.fillRect(0, 0, w, h);
+    }
   }
 
   // GĐ6: wounds / infection / pain tick with the clock (game-minutes, so
@@ -3863,6 +3963,11 @@ export class MapScene extends Phaser.Scene {
       if (this.bodyTemp < 36.8) this.bodyTemp = Math.min(36.8, this.bodyTemp + 0.3);
       this.inventory.removeItem(inst);
       this.showNotice('Đã thoa Cao Sao Vàng (+6 máu, dịu đau & giảm hoảng sợ)');
+    } else if (inst.defId === 'knox_serum') {
+      const sr = applyKnoxSerum(m, this.clockMin);
+      this.health = Math.min(SURVIVAL.maxHealth, this.health + sr.healHp);
+      this.inventory.removeItem(inst);
+      this.showNotice(sr.message);
     } else {
       this.showNotice(`${def.name} không dùng trực tiếp được`);
       return;
@@ -4206,6 +4311,13 @@ export class MapScene extends Phaser.Scene {
     speed *= this.inventory.speedMult();
     // GĐ6: wounded legs / fractures / pain slow the player (Zomboid)
     speed *= speedMult(this.medical);
+    // GĐ38: Hanoi monsoon floodwater slows wading (or speeds up if carrying a rubber boat)
+    if (this.typhoon && this.currentBuilding < 0) {
+      const fDepth = waterDepthAt(this.typhoon, this.player.x, this.player.y);
+      if (fDepth >= 0.15) {
+        speed *= floodSpeedMult(fDepth, countOfDef(this.inventory, 'rubber_boat') > 0);
+      }
+    }
     // controls-rework: bước đi tỉ lệ với độ nghiêng joystick (nghiêng
     // nhẹ = đi chậm — đúng ý đồ "analog giữ nguyên độ lớn" của
     // moveVector; trước đây len bị bỏ qua nên nghiêng nhẹ vẫn đi hết
@@ -4458,6 +4570,11 @@ export class MapScene extends Phaser.Scene {
       this.gfxPreset.decalsMax,
     );
     this.spawnCorpse(z);
+    // GĐ40: Hazmat Bloater bursts into a toxic disinfectant cloud on death
+    if (this.zombieSpecials.get(z) === 'hazmat_bloater') {
+      spawnToxicCloud(this.siege.gasClouds, z.x, z.y);
+      this.showNotice('Xác Phòng Dịch nổ tung khí hóa chất độc hại — lùi ra xa!');
+    }
   }
 
   /** GĐ13: leave a corpse where the zombie died, with its loot roll
@@ -5216,13 +5333,12 @@ export class MapScene extends Phaser.Scene {
       // GĐ7: panic weakens it too (Brave less, Cowardly more); a landed
       // hit trains Strength (+XP per kill)
       // GĐ29: sneaking behind a zombie with a knife triggers a stealth backstab
+      const fromBehind = isBehindZombie(this.player.x, this.player.y, z.x, z.y, z.faceX, z.faceY);
       const backstab =
-        this.sneaking &&
-        prof.stealthBackstabMult > 1 &&
-        isBehindZombie(this.player.x, this.player.y, z.x, z.y, z.faceX, z.faceY)
+        this.sneaking && prof.stealthBackstabMult > 1 && fromBehind
           ? prof.stealthBackstabMult
           : 1;
-      z.hp -=
+      const rawDmg =
         ws.damage *
         backstab *
         damageMult(this.medical) *
@@ -5231,7 +5347,10 @@ export class MapScene extends Phaser.Scene {
           this.character.effects.has('brave'),
           this.character.effects.has('cowardly'),
         );
-      if (backstab >= 2) this.showNotice('Đâm lén chí mạng từ phía sau!');
+      const spRes = damageAgainstSpecial(this.zombieSpecials.get(z), rawDmg, fromBehind, false);
+      z.hp -= spRes.dmg;
+      if (spRes.armoredBlock) this.showNotice('Giáp chống bạo động chắn đòn trực diện — hãy vòng sau lưng!');
+      else if (backstab >= 2) this.showNotice('Đâm lén chí mạng từ phía sau!');
       this.gainSkillXp('strength', SKILL_XP.strengthPerHit);
       hitSomething = true;
       hitsLanded++;
@@ -6002,12 +6121,12 @@ export class MapScene extends Phaser.Scene {
         .setScrollFactor(0),
     );
     const mapBtn = this.add
-      .text(w / 2, h / 2 - 20, 'Bản đồ Hoàng Cầu  (P)', {
+      .text(w / 2, h / 2 - 28, 'Bản đồ Hoàng Cầu  (P)', {
         fontFamily: UI_FONT,
-        fontSize: '20px',
+        fontSize: '18px',
         color: '#ffffff',
         backgroundColor: '#5a6a42',
-        padding: { x: 16, y: 10 },
+        padding: { x: 16, y: 8 },
       })
       .setOrigin(0.5)
       .setScrollFactor(0)
@@ -6017,13 +6136,34 @@ export class MapScene extends Phaser.Scene {
       this.openWorldMap();
     });
     c.add(mapBtn);
+    const colonyBtn = this.add
+      .text(
+        w / 2,
+        h / 2 + 16,
+        this.colony.claimedBuilding !== null ? `Thành trì: ${this.colony.name} & Bẫy` : 'Lập Thành trì / Đặt bẫy căn cứ',
+        {
+          fontFamily: UI_FONT,
+          fontSize: '18px',
+          color: '#ffe082',
+          backgroundColor: '#48563a',
+          padding: { x: 14, y: 8 },
+        },
+      )
+      .setOrigin(0.5)
+      .setScrollFactor(0)
+      .setInteractive({ useHandCursor: true });
+    colonyBtn.on('pointerdown', () => {
+      this.resumeGame();
+      this.openColonyPanel();
+    });
+    c.add(colonyBtn);
     const quitBtn = this.add
-      .text(w / 2, h / 2 + 36, 'Lưu & về menu  (Q)', {
+      .text(w / 2, h / 2 + 62, 'Lưu & về menu  (Q)', {
         fontFamily: UI_FONT,
-        fontSize: '20px',
+        fontSize: '18px',
         color: '#ffffff',
         backgroundColor: '#4a6a8a',
-        padding: { x: 16, y: 10 },
+        padding: { x: 16, y: 8 },
       })
       .setOrigin(0.5)
       .setScrollFactor(0)
@@ -6031,12 +6171,12 @@ export class MapScene extends Phaser.Scene {
     quitBtn.on('pointerdown', () => this.quitToMenu());
     c.add(quitBtn);
     const resumeBtn = this.add
-      .text(w / 2, h / 2 + 92, 'Tiếp tục chơi  (Esc)', {
+      .text(w / 2, h / 2 + 106, 'Tiếp tục chơi  (Esc)', {
         fontFamily: UI_FONT,
-        fontSize: '20px',
+        fontSize: '18px',
         color: '#ffffff',
         backgroundColor: '#555555',
-        padding: { x: 16, y: 10 },
+        padding: { x: 16, y: 8 },
       })
       .setOrigin(0.5)
       .setScrollFactor(0)
@@ -6351,6 +6491,7 @@ export class MapScene extends Phaser.Scene {
         this.isPlayerInView(x, y),
       );
       if (!p) continue; // player can see everything nearby: try next tick
+      if (isInsideColonySafeZone(this.colony, p.x, p.y)) continue;
       // the respawned zombie joins the nearest horde (or stays scattered)
       let hi = -1;
       let best = Infinity;
@@ -6538,6 +6679,17 @@ export class MapScene extends Phaser.Scene {
       if (perceived) {
         z.lastSeenX = px;
         z.lastSeenY = py;
+        // GĐ40: Screamer emits an 80m alarm shriek pulling nearby zombies if not eliminated quickly
+        if (this.zombieSpecials.get(z) === 'screamer') {
+          const cd = (this.screamerCd.get(z) ?? 0) - dt;
+          if (cd <= 0) {
+            this.screamerCd.set(z, 14);
+            this.emitNoiseRadius(z.x, z.y, SPECIAL_INFECTED_DEFS.screamer.screamRadiusM);
+            this.showNotice('Zombie Gào Thét rú vang — kéo bầy bán kính 80m lao tới!');
+          } else {
+            this.screamerCd.set(z, cd);
+          }
+        }
         z.loseT = 0;
         if (z.state !== 'chase') {
           z.state = 'chase';
@@ -6957,6 +7109,24 @@ export class MapScene extends Phaser.Scene {
         portalTo: nearPortal.to,
       });
     }
+    // GĐ39: 1972 Wartime B52 Shelter / Underground Sewer Hatch / Bio-Lab Vault
+    const nearBunk = nearestBunker(this.bunkers, px, py, 3.6);
+    if (nearBunk) {
+      const bLabel =
+        nearBunk.kind === 'sewer_hatch'
+          ? `Xuống ${nearBunk.name}`
+          : nearBunk.kind === 'biolab_vault'
+            ? nearBunk.looted
+              ? `${nearBunk.name} (đã lấy Huyết thanh)`
+              : `Mở ${nearBunk.name} (Huyết thanh Knox)`
+            : `Vào ${nearBunk.name} (trú bão / nghỉ ngơi)`;
+      consider({
+        kind: 'wartime_bunker',
+        label: bLabel,
+        dist: Math.hypot(nearBunk.x - px, nearBunk.y - py),
+        bunkerId: nearBunk.id,
+      });
+    }
     // GĐ36: Bandage / heal a wounded Co-op teammate within 3.6m reach
     if (
       this.coopClient &&
@@ -7264,6 +7434,8 @@ export class MapScene extends Phaser.Scene {
       void this.travelToZone(t.portalTo);
     } else if (t.kind === 'coop_heal' && t.coopTargetId !== undefined) {
       this.healCoopPeer(t.coopTargetId);
+    } else if (t.kind === 'wartime_bunker' && t.bunkerId !== undefined) {
+      this.interactWartimeBunker(t.bunkerId);
     } else if (t.kind === 'container' && t.building !== undefined && t.furn !== undefined) {
       this.openContainerAt(t.building, t.furn);
     } else if (t.kind === 'corpse' && t.corpse !== undefined) {
@@ -7865,6 +8037,7 @@ export class MapScene extends Phaser.Scene {
     this.closeSkills();
     this.closeWorldMap();
     this.closeNpcDialog();
+    this.closeColonyPanel();
     // GĐ10: the pause overlay is an overlay too
     if (this.pausePanel) {
       this.pausePanel.destroy();
@@ -7889,6 +8062,7 @@ export class MapScene extends Phaser.Scene {
       this.skillsOpen ||
       this.worldMapOpen ||
       this.npcDialogOpen ||
+      this.colonyPanelOpen ||
       this.victoryOpen
     );
   }
@@ -7904,7 +8078,8 @@ export class MapScene extends Phaser.Scene {
       on(this.healthPanelRect) ||
       on(this.skillsPanelRect) ||
       on(this.worldMapPanelRect) ||
-      on(this.npcDialogRect)
+      on(this.npcDialogRect) ||
+      on(this.colonyPanelRect)
     );
   }
 
@@ -11626,6 +11801,8 @@ export class MapScene extends Phaser.Scene {
     this.drawNpcsAndExtraction(g, gTop, wMinX, wMaxX, wMinY, wMaxY);
     // GĐ36: draw connected Co-op teammates in world space
     this.drawCoopPeers(g, gTop, wMinX, wMaxX, wMinY, wMaxY);
+    // GĐ37–GĐ40: draw flood basins, colony perimeter/traps, 1972 wartime bunkers & toxic clouds
+    this.drawBigUpdateWorld(g, gTop, wMinX, wMaxX, wMinY, wMaxY);
     // GĐ21: hide unused pooled sprites so zero stale frames linger
     this.flushUnusedPooledSprites();
     // GĐ4: placement ghost — the tile in front of the player
@@ -13071,6 +13248,379 @@ export class MapScene extends Phaser.Scene {
     this.showNotice(`Đã sang ${ZONES[this.currentZone].name} — ${ZONES[this.currentZone].blurb}`);
   }
 
+  // --- GĐ37–GĐ40: Living Colony, Typhoon/Flood, 1972 Bunkers & Red Alert Siege ---
+  private tickBigUpdateSystems(dt: number): void {
+    if (this.gameOver) return;
+    const { day, hour } = clockParts(this.clockMin);
+
+    // 1) GĐ37: Perimeter defense traps + hourly NPC colony jobs
+    if (this.colony.traps.length > 0) {
+      const res = stepDefenseTraps(
+        this.colony.traps,
+        this.zombies.map((z) => ({ x: z.x, y: z.y, alive: z.state !== 'dying' })),
+        dt,
+      );
+      for (const h of res.hits) {
+        const zb = this.zombies[h.zIdx];
+        if (!zb || zb.state === 'dying') continue;
+        zb.hp -= h.dmg;
+        if (zb.hp <= 0) this.killZombie(zb);
+      }
+      if (res.alarms.length > 0) {
+        this.sfx.hit();
+        this.showNotice('CẢNH BÁO! Dây chuông lon sữa Ông Thọ rung — zombie đang tiến sát Thành trì!');
+      }
+      if (res.brokenCount > 0) {
+        this.colony.traps = this.colony.traps.filter((t) => t.hp > 0);
+      }
+    }
+    const recruitedIds = this.npcs.filter((n) => n.recruited && n.hp > 0).map((n) => n.id);
+    const inBase =
+      this.colony.claimedBuilding !== null &&
+      (this.currentBuilding === this.colony.claimedBuilding ||
+        Math.hypot(this.player.x - this.colony.centerX, this.player.y - this.colony.centerY) <= this.colony.safeRadiusM);
+    const hourly = tickColonyHourly(this.colony, recruitedIds, this.clockMin, inBase);
+    if (hourly) {
+      if (hourly.wateredPlots) {
+        for (const p of this.plots.values()) p.water = Math.min(100, p.water + 40);
+      }
+      if (hourly.repairedBarricade && this.colony.claimedBuilding !== null) {
+        const bs = this.barricadeOf(this.colony.claimedBuilding);
+        if (bs.planks > 0) bs.plankHp = Math.min(60, bs.plankHp + 20);
+      }
+      if (hourly.healedPlayerHp > 0 && this.health < SURVIVAL.maxHealth) {
+        this.health = Math.min(SURVIVAL.maxHealth, this.health + hourly.healedPlayerHp);
+        this.showNotice(`Y tá Thành trì đã chăm sóc vết thương (+${hourly.healedPlayerHp} Máu)`);
+      }
+      if (hourly.guardCount > 0 && this.colony.claimedBuilding !== null) {
+        for (const z of this.zombies) {
+          if (z.state === 'dying') continue;
+          if (Math.hypot(z.x - this.colony.centerX, z.y - this.colony.centerY) <= 16) {
+            z.hp -= 28 * hourly.guardCount;
+            if (z.hp <= 0) this.killZombie(z);
+          }
+        }
+      }
+    }
+
+    // 2) GĐ38: Hanoi Typhoon & Urban Floods
+    if (this.typhoon) {
+      const ev = tickTyphoon(this.typhoon, day, hour, this.currentWeather(), dt, Math.random);
+      if (ev.phaseChanged && ev.phaseChanged !== 'calm') {
+        this.showNotice(
+          ev.phaseChanged === 'landfall'
+            ? 'CẢNH BÁO KHẨN: SIÊU BÃO BẮC BỘ ĐỔ BỘ HÀ NỘI! Phố trũng bắt đầu ngập sâu — tìm hầm B52 hoặc nhà kín!'
+            : `Thời tiết Hà Nội: ${TYPHOON_PHASE_LABEL[ev.phaseChanged]}`,
+        );
+      }
+      if (ev.thunder) {
+        this.emitNoiseRadius(this.player.x, this.player.y, 45);
+      }
+    }
+
+    // 3) GĐ40: Red Alert Siege Nights (Day 7, 14, 21...) & Toxic Gas Clouds
+    const siegeNow = isSiegeNight(day, hour);
+    if (siegeNow && !this.siege.active && this.siege.lastSiegeDayStarted !== day) {
+      const num = siegeNumberForDay(day, hour);
+      this.siege.active = true;
+      this.siege.siegeNumber = num;
+      this.siege.wavesRemaining = 3;
+      this.siege.nextWaveSec = 4;
+      this.siege.lastSiegeDayStarted = day;
+      this.showNotice(`ĐÊM BÁO ĐỘNG ĐỎ #${num}! Còi tầm hú vang — bầy zombie đang công thành tới rạng sáng!`);
+    } else if (!siegeNow && this.siege.active) {
+      this.siege.active = false;
+      this.siege.survivedCount++;
+      this.showNotice(`BÌNH MINH! Bạn đã trụ vững qua Đêm Công Thành #${this.siege.siegeNumber}!`);
+    }
+    if (this.siege.active && this.siege.wavesRemaining > 0) {
+      this.siege.nextWaveSec -= dt;
+      if (this.siege.nextWaveSec <= 0) {
+        this.siege.wavesRemaining--;
+        this.siege.nextWaveSec = 45;
+        const budget = siegeWaveBudget(this.siege.siegeNumber);
+        const tgtX = this.colony.claimedBuilding !== null ? this.colony.centerX : this.player.x;
+        const tgtY = this.colony.claimedBuilding !== null ? this.colony.centerY : this.player.y;
+        const rng = mulberry32(((this.runSeed ^ (day * 997) ^ (this.siege.wavesRemaining * 37)) >>> 0));
+        const aliveN = this.zombies.filter((z) => z.state !== 'dying').length;
+        const spawnN = Math.min(budget.count, Math.max(0, this.popCap + 24 - aliveN));
+        for (let i = 0; i < spawnN; i++) {
+          const ang = (i / Math.max(1, spawnN)) * Math.PI * 2 + rng() * 0.4;
+          const sx = tgtX + Math.cos(ang) * (54 + rng() * 14);
+          const sy = tgtY + Math.sin(ang) * (54 + rng() * 14);
+          if (this.isBlocked(sx, sy) || this.insideBuilding(sx, sy) >= 0) continue;
+          const zb = this.makeZombie(sx, sy, -1, rng, true);
+          if (i < budget.specials.length) {
+            const spK = budget.specials[i];
+            const spDef = SPECIAL_INFECTED_DEFS[spK];
+            zb.hp = Math.round(zb.maxHp * spDef.hpMult);
+            zb.maxHp = zb.hp;
+            zb.shirt = spDef.tint;
+            this.zombieSpecials.set(zb, spK);
+          }
+          this.startInvestigate(zb, tgtX, tgtY);
+          this.zombies.push(zb);
+        }
+        this.showNotice(`Đợt công thành mới (${spawnN} xác sống) đang áp sát!`);
+      }
+    }
+    if (this.siege.coughTimerSec > 0) this.siege.coughTimerSec = Math.max(0, this.siege.coughTimerSec - dt);
+    if (this.siege.gasClouds.length > 0) {
+      const gRes = tickGasClouds(this.siege.gasClouds, this.player.x, this.player.y, dt);
+      if (gRes.inhaled) {
+        if (this.siege.coughTimerSec <= 0.1) {
+          this.emitNoiseRadius(this.player.x, this.player.y, 18);
+          this.showNotice('Hít phải khí khử trùng độc hại — ho sặc sụa và cay mắt!');
+        }
+        this.siege.coughTimerSec = 5;
+        this.panic = Math.min(100, this.panic + dt * 14);
+      }
+    }
+  }
+
+  private interactWartimeBunker(bunkerId: number): void {
+    const bk = this.bunkers.find((b) => b.id === bunkerId);
+    if (!bk) return;
+    if (bk.kind === 'sewer_hatch') {
+      const dest = linkedSewerExit(this.bunkers, bk);
+      if (!dest) return;
+      this.player.x = dest.x;
+      this.player.y = dest.y;
+      const sp = worldToScreen(dest.x, dest.y, 0);
+      this.cameras.main.centerOn(sp.x, sp.y);
+      this.camTarget.x = sp.x;
+      this.camTarget.y = sp.y;
+      this.clockMin += 12;
+      this.fatigue = Math.max(0, this.fatigue - 6);
+      this.showNotice(`Đã luồn cống ngầm thoát hiểm sang ${dest.name}!`);
+      return;
+    }
+    if (bk.kind === 'biolab_vault') {
+      if (bk.looted) {
+        this.showNotice(`${bk.name} đã được lục sạch.`);
+        return;
+      }
+      bk.looted = true;
+      this.inventory.add(makeItem('knox_serum', this.clockMin));
+      this.inventory.add(makeItem('rubber_boat', this.clockMin));
+      this.inventory.add(makeItem('antibiotics', this.clockMin));
+      this.showNotice(`Đã mở ${bk.name}! Nhận Huyết thanh Knox + Xuồng cao su vượt bão + Kháng sinh!`);
+      return;
+    }
+    // b52_shelter: wartime concrete bunker shelters from typhoon/hordes, dries wetness, restores fatigue & calms panic
+    this.clockMin += 60;
+    this.wetness = 0;
+    this.panic = Math.max(0, this.panic - 45);
+    this.fatigue = Math.min(SURVIVAL.maxFatigue, this.fatigue + 25);
+    this.showNotice(`Đã trú ẩn 1 giờ trong ${bk.name} (khô ráo, +25 thể lực, bình tĩnh lại).`);
+  }
+
+  private openColonyPanel(): void {
+    if (this.colonyPanelOpen) return;
+    this.closeAllOverlays();
+    this.colonyPanelOpen = true;
+    const w = this.scale.width;
+    const h = this.scale.height;
+    const pw = Math.min(500, w - 24);
+    const ph = Math.min(340, h - 24);
+    const px = Math.round((w - pw) * 0.5);
+    const py = Math.round((h - ph) * 0.5);
+    this.colonyPanelRect = { x: px, y: py, w: pw, h: ph };
+    const c = this.add.container(0, 0).setScrollFactor(0).setDepth(1820);
+    this.colonyPanel = c;
+    c.add(this.add.rectangle(px, py, pw, ph, 0x191f1a, 0.96).setOrigin(0, 0).setStrokeStyle(2, 0x7eb888));
+    c.add(
+      this.add.text(px + 14, py + 12, 'THÀNH TRÌ HÀ NỘI & PHÒNG THỦ CĂN CỨ', {
+        fontFamily: UI_FONT,
+        fontSize: '16px',
+        color: '#ffe082',
+      }),
+    );
+    const closeBtn = this.add
+      .text(px + pw - 14, py + 10, 'Đóng', {
+        fontFamily: UI_FONT,
+        fontSize: '14px',
+        color: '#ffffff',
+        backgroundColor: '#7a3830',
+        padding: { x: 8, y: 4 },
+      })
+      .setOrigin(1, 0)
+      .setInteractive({ useHandCursor: true });
+    closeBtn.on('pointerdown', () => this.closeColonyPanel());
+    c.add(closeBtn);
+
+    const statusStr =
+      this.colony.claimedBuilding !== null
+        ? `Căn cứ hiện tại: ${this.colony.name} (Vùng an toàn 28m · ${this.colony.traps.length} bẫy)`
+        : 'Chưa có Thành trì — hãy đứng trong một ngôi nhà thật để cắm cờ chiếm căn cứ!';
+    c.add(
+      this.add.text(px + 14, py + 44, statusStr, {
+        fontFamily: UI_FONT,
+        fontSize: '14px',
+        color: '#d8e8d8',
+        wordWrap: { width: pw - 28 },
+      }),
+    );
+
+    const claimBtn = this.add
+      .text(px + 14, py + 86, this.currentBuilding >= 0 ? '★ Cắm cờ chiếm tòa nhà này làm Thành trì' : '★ (Hãy bước vào trong một tòa nhà để chiếm)', {
+        fontFamily: UI_FONT,
+        fontSize: '14px',
+        color: this.currentBuilding >= 0 ? '#162016' : '#aaaaaa',
+        backgroundColor: this.currentBuilding >= 0 ? '#7effb2' : '#333333',
+        padding: { x: 10, y: 6 },
+      })
+      .setInteractive({ useHandCursor: true });
+    claimBtn.on('pointerdown', () => {
+      if (this.currentBuilding < 0) {
+        this.showNotice('Hãy bước vào bên trong một ngôi nhà để tuyên bố Thành trì!');
+        return;
+      }
+      const b = this.map.buildings[this.currentBuilding];
+      const ctr = b ? polyCentroid(b.poly) : { x: this.player.x, y: this.player.y };
+      claimBuildingAsSafehouse(this.colony, this.currentBuilding, ctr.x, ctr.y, `Thành trì ${ZONES[this.currentZone].name}`);
+      this.showNotice(`Đã lập ${this.colony.name}! Zombie sẽ không tự hồi sinh trong bán kính 28m.`);
+      this.closeColonyPanel();
+    });
+    c.add(claimBtn);
+
+    const trapKinds: DefenseTrapKind[] = ['bamboo_spikes', 'barbed_wire', 'tin_alarm'];
+    let ty = py + 132;
+    for (const tk of trapKinds) {
+      const def = DEFENSE_TRAP_DEFS[tk];
+      const costText = def.cost.map(([id, n]) => `${n} ${ITEM_DEFS[id]?.name ?? id}`).join(' + ');
+      const can = def.cost.every(([id, n]) => countOfDef(this.inventory, id) >= n);
+      const btn = this.add
+        .text(px + 14, ty, `Đặt ${def.name} (${costText})`, {
+          fontFamily: UI_FONT,
+          fontSize: '14px',
+          color: can ? '#e8ffe8' : '#9a9a9a',
+          backgroundColor: can ? '#2f5438' : '#2a2a2a',
+          padding: { x: 10, y: 6 },
+        })
+        .setInteractive({ useHandCursor: true });
+      btn.on('pointerdown', () => {
+        if (!def.cost.every(([id, n]) => countOfDef(this.inventory, id) >= n)) {
+          this.showNotice(`Thiếu nguyên liệu đặt ${def.name} (cần ${costText})`);
+          return;
+        }
+        for (const [id, n] of def.cost) removeDefs(this.inventory, id, n);
+        placeDefenseTrap(this.colony, tk, this.player.x + this.faceDir.x * 1.4, this.player.y + this.faceDir.y * 1.4);
+        this.showNotice(`Đã đặt ${def.name} bảo vệ vòng ngoài!`);
+        this.closeColonyPanel();
+      });
+      c.add(btn);
+      ty += 42;
+    }
+
+    const stormLine = `Bão: ${TYPHOON_PHASE_LABEL[this.typhoon?.phase ?? 'calm']} · Đêm Công Thành: Ngày 7, 14, 21 (21:00)`;
+    c.add(
+      this.add.text(px + 14, py + ph - 32, stormLine, {
+        fontFamily: UI_FONT,
+        fontSize: '14px',
+        color: '#a8d4f0',
+      }),
+    );
+    this.layoutDimOverlays();
+  }
+
+  private closeColonyPanel(): void {
+    if (this.colonyPanel) {
+      this.colonyPanel.destroy();
+      this.colonyPanel = null;
+    }
+    this.colonyPanelRect = { x: 0, y: 0, w: 0, h: 0 };
+    this.colonyPanelOpen = false;
+  }
+
+  private drawBigUpdateWorld(
+    g: Phaser.GameObjects.Graphics,
+    gTop: Phaser.GameObjects.Graphics,
+    wMinX: number,
+    wMaxX: number,
+    wMinY: number,
+    wMaxY: number,
+  ): void {
+    // 1) GĐ38: Shimmering urban floodwater basins when floodLevel > 0.05
+    if (this.typhoon && this.typhoon.floodLevel > 0.05) {
+      const fl = this.typhoon.floodLevel;
+      for (const fz of this.typhoon.zones) {
+        if (fz.x + fz.rx < wMinX || fz.x - fz.rx > wMaxX || fz.y + fz.ry < wMinY || fz.y - fz.ry > wMaxY) continue;
+        const p = worldToScreen(fz.x, fz.y, 0);
+        g.fillStyle(0x2d5e7a, Math.min(0.42, fl * 0.42));
+        g.fillEllipse(Math.round(p.x), Math.round(p.y), Math.round(fz.rx * PX_PER_M * 1.4), Math.round(fz.ry * PX_PER_M * 0.72));
+      }
+    }
+
+    // 2) GĐ37: Claimed Safehouse banner + perimeter defense traps
+    if (this.colony.claimedBuilding !== null) {
+      const cx = this.colony.centerX;
+      const cy = this.colony.centerY;
+      if (cx >= wMinX - 30 && cx <= wMaxX + 30 && cy >= wMinY - 30 && cy <= wMaxY + 30) {
+        const sp = worldToScreen(cx, cy, 0.1);
+        gTop.lineStyle(2, 0x52ff9a, 0.45);
+        gTop.strokeEllipse(sp.x, sp.y, 120, 62);
+      }
+    }
+    for (const tr of this.colony.traps) {
+      if (tr.x < wMinX - 4 || tr.x > wMaxX + 4 || tr.y < wMinY - 4 || tr.y > wMaxY + 4) continue;
+      const p = worldToScreen(tr.x, tr.y, 0);
+      const sx = Math.round(p.x);
+      const sy = Math.round(p.y);
+      if (tr.kind === 'bamboo_spikes') {
+        gTop.lineStyle(2, 0xb89648, 0.95);
+        gTop.lineBetween(sx - 6, sy + 2, sx - 3, sy - 8);
+        gTop.lineBetween(sx, sy + 3, sx, sy - 9);
+        gTop.lineBetween(sx + 6, sy + 2, sx + 3, sy - 8);
+      } else if (tr.kind === 'barbed_wire') {
+        gTop.lineStyle(1.5, 0x9aa4b0, 0.95);
+        gTop.strokeEllipse(sx - 4, sy - 2, 10, 7);
+        gTop.strokeEllipse(sx + 4, sy - 2, 10, 7);
+      } else {
+        gTop.lineStyle(1.5, 0xe8d068, 0.95);
+        gTop.lineBetween(sx - 10, sy - 4, sx + 10, sy - 4);
+        gTop.fillStyle(0xd8e0e8, 1);
+        gTop.fillRect(sx - 2, sy - 6, 4, 6);
+      }
+    }
+
+    // 3) GĐ39: 1972 Wartime B52 Concrete Bunkers, Sewer Manholes & Bio-Lab Vault
+    for (const bk of this.bunkers) {
+      if (bk.x < wMinX - 8 || bk.x > wMaxX + 8 || bk.y < wMinY - 8 || bk.y > wMaxY + 8) continue;
+      const p = worldToScreen(bk.x, bk.y, 0);
+      const sx = Math.round(p.x);
+      const sy = Math.round(p.y);
+      if (bk.kind === 'b52_shelter') {
+        g.fillStyle(0x6e6a60, 1);
+        g.fillEllipse(sx, sy, 26, 14);
+        g.fillStyle(0x282622, 1);
+        g.fillEllipse(sx, sy, 14, 7);
+        gTop.lineStyle(1.5, 0xe0cf88, 0.8);
+        gTop.strokeEllipse(sx, sy, 28, 15);
+      } else if (bk.kind === 'sewer_hatch') {
+        g.fillStyle(0x3a4854, 1);
+        g.fillEllipse(sx, sy, 20, 10);
+        gTop.lineStyle(1.5, 0x72c8ff, 0.85);
+        gTop.strokeEllipse(sx, sy, 22, 12);
+      } else {
+        const pulse = 0.6 + 0.35 * Math.sin(this.gfxClockSec * 4.5);
+        gTop.fillStyle(bk.looted ? 0x555555 : 0xd83a3a, 0.9);
+        gTop.fillRect(sx - 8, sy - 10, 16, 12);
+        gTop.lineStyle(2, 0xff8a8a, pulse);
+        gTop.strokeEllipse(sx, sy, 34, 18);
+      }
+    }
+
+    // 4) GĐ40: Hazmat Bloater toxic clouds
+    for (const gc of this.siege.gasClouds) {
+      if (gc.x < wMinX - 8 || gc.x > wMaxX + 8 || gc.y < wMinY - 8 || gc.y > wMaxY + 8) continue;
+      const p = worldToScreen(gc.x, gc.y, 0.2);
+      const rad = gc.r * PX_PER_M;
+      gTop.fillStyle(0x9ec832, Math.min(0.36, (gc.leftSec / 12) * 0.42));
+      gTop.fillEllipse(Math.round(p.x), Math.round(p.y), Math.round(rad * 1.9), Math.round(rad * 1.0));
+    }
+  }
+
   private openNpcDialog(npc: NpcState): void {
     this.closeAllOverlays();
     this.npcDialogOpen = true;
@@ -13155,14 +13705,34 @@ export class MapScene extends Phaser.Scene {
         npc.ai = 'guard';
         this.showNotice(`${npc.name} sẽ đứng canh khu vực này.`);
       } else {
-        for (const other of this.npcs) other.recruited = false;
         npc.recruited = true;
         npc.ai = 'follow';
-        this.showNotice(`${npc.name} đã gia nhập đi cùng bạn!`);
+        this.showNotice(`${npc.name} đã gia nhập nhóm của bạn!`);
       }
       this.closeNpcDialog();
+      this.openNpcDialog(npc);
     });
     c.add(recBtn);
+    if (npc.recruited) {
+      const curJob = getNpcJob(this.colony, npc.id);
+      const jobBtn = this.add
+        .text(px + 250, ry + 8, `Việc: ${COLONY_JOB_LABEL[curJob]} ▸`, {
+          fontFamily: UI_FONT,
+          fontSize: '14px',
+          color: '#ffe082',
+          backgroundColor: '#3c543e',
+          padding: { x: 8, y: 6 },
+        })
+        .setInteractive({ useHandCursor: true });
+      jobBtn.on('pointerdown', () => {
+        const nextJ = assignNpcJob(this.colony, npc.id, nextColonyJob(curJob));
+        npc.ai = nextJ === 'follow' ? 'follow' : 'guard';
+        this.showNotice(`Đã phân công ${npc.name}: ${COLONY_JOB_LABEL[nextJ]}`);
+        this.closeNpcDialog();
+        this.openNpcDialog(npc);
+      });
+      c.add(jobBtn);
+    }
 
     // Ask intel (advances Extraction Stage 1 or reveals Safehouse!)
     const intelBtn = this.add
@@ -13808,6 +14378,15 @@ export class MapScene extends Phaser.Scene {
       const corners = bikeCorners({ x: nx, y: ny, angle: bk.angle, type: bk.type });
       const blocked = corners.some(([cx, cy]) => this.insideBuilding(cx, cy) >= 0 || insideAnyWater(this.map, cx, cy));
       if (!blocked) {
+        // GĐ38: Deep monsoon floodwater stalls Cub 81 / Minsk exhaust (bicycle still rolls)
+        const floodD = this.typhoon ? waterDepthAt(this.typhoon, nx, ny) : 0;
+        if (bikeStallInFlood(bk.type, floodD)) {
+          bk.speed = 0;
+          bk.started = false;
+          this.ridingBike = null;
+          this.showNotice(`Nước ngập ${(floodD * 100).toFixed(0)}cm làm sặc bô ${BIKE_TYPES[bk.type].name}! Hãy dắt bộ hoặc dùng Xe đạp / Xuồng cao su.`);
+          return;
+        }
         bk.x = nx;
         bk.y = ny;
         this.player.x = nx;
@@ -14018,6 +14597,34 @@ export class MapScene extends Phaser.Scene {
             color: '#ffd268',
             backgroundColor: '#1a160d',
             padding: { x: 3, y: 1 },
+          })
+          .setOrigin(0.5),
+      );
+    }
+    // GĐ37–GĐ39: Claimed Safehouse & 1972 Wartime Bunkers / Bio-Lab Vault pins on Paper Map
+    if (this.colony.claimedBuilding !== null) {
+      const cp = worldToMapPixel(this.colony.centerX, this.colony.centerY, this.mapBBox, mapRect);
+      c.add(
+        this.add
+          .text(cp.px, cp.py, `★ ${this.colony.name}`, {
+            fontFamily: UI_FONT,
+            fontSize: '14px',
+            color: '#7effb2',
+            backgroundColor: '#142218',
+            padding: { x: 3, y: 1 },
+          })
+          .setOrigin(0.5),
+      );
+    }
+    for (const bk of this.bunkers) {
+      const bp = worldToMapPixel(bk.x, bk.y, this.mapBBox, mapRect);
+      const tag = bk.kind === 'biolab_vault' ? '✚ Dịch tễ' : bk.kind === 'sewer_hatch' ? '◎ Cống' : '▲ B52';
+      c.add(
+        this.add
+          .text(bp.px, bp.py, tag, {
+            fontFamily: UI_FONT,
+            fontSize: '14px',
+            color: bk.kind === 'biolab_vault' ? '#ff8a8a' : bk.kind === 'sewer_hatch' ? '#8ad8ff' : '#d8cfa8',
           })
           .setOrigin(0.5),
       );
@@ -14838,6 +15445,13 @@ export class MapScene extends Phaser.Scene {
     // GĐ14: a zombie standing in a molotov pool is on fire
     if (this.firePools.some((p) => poolContains(p, z.x, z.y))) {
       this.drawFlame(g, sx, sy - 6, 13, z.seed * 3.7);
+    }
+    // GĐ40: Special Infected tactical silhouette indicator above head
+    const spKind = this.zombieSpecials.get(z);
+    if (spKind) {
+      const badgeCol = spKind === 'riot_armored' ? 0x52a8ff : spKind === 'screamer' ? 0xffb832 : 0xb8ee38;
+      g.fillStyle(badgeCol, 0.92 * alpha);
+      g.fillCircle(sx, sy - 37, 3.5);
     }
   }
 

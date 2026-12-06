@@ -261,6 +261,9 @@ export const ITEM_DEFS: Record<string, ItemDef> = {
   pen: { id: 'pen', name: 'Bút chì', kind: 'tool', weight: 0.05 },
   eraser: { id: 'eraser', name: 'Cục tẩy', kind: 'tool', weight: 0.05 },
   annotated_map: { id: 'annotated_map', name: 'Bản đồ ghi chú', kind: 'misc', weight: 0.1 },
+  // --- GĐ38–GĐ39: Monsoon rubber raft & Bach Mai Knox suppressant serum ---
+  rubber_boat: { id: 'rubber_boat', name: 'Xuồng cao su', kind: 'misc', weight: 2.2 },
+  knox_serum: { id: 'knox_serum', name: 'Huyết thanh Knox', kind: 'medical', weight: 0.3, heal: 30 },
 };
 
 // --- GĐ13: skill books (Zomboid: 5 volumes per learnable skill) -------

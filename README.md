@@ -88,6 +88,12 @@ Push lên `master` → GitHub Actions tự build (`npm ci` → `npm run build` �
 - **Hà Nội Đa Quận tỉ lệ 1:1 (GĐ35)**: mở rộng dữ liệu OpenStreetMap thật sang **Phố Cổ – Hồ Gươm** (10.865 nhà, 1.672 đường, 2.462 POI) và **Ga Hà Nội – Lê Duẩn** (3.011 nhà, 1.751 đường, 1.219 POI) nối với **Hoàng Cầu – Đống Đa** qua các cổng chuyển vùng trên trục đường biên giới thật (`Phố Tây Sơn`, `Đường La Thành`, `Phố Tràng Thi`, `Phố Khâm Thiên`...), giữ nguyên nhân vật/túi đồ/kỹ năng và sương mù khám phá từng quận.
 - **Co-op 2–4 người chơi (GĐ36)**: tạo/vào phòng mã 4 ký tự ngay từ Menu (`Co-op 2–4`), đồng bộ vị trí, máu, hướng nhìn, băng bó sơ cứu đồng đội ở cự ly gần và chat nhanh chiến thuật; tự động chạy qua Cloudflare Durable Objects (`worker/wrangler.coop.jsonc`) hoặc fallback đa tab (`BroadcastChannel`) khi chơi thử cục bộ mà không ảnh hưởng chế độ chơi đơn.
 
+### Đại Bản Cập Nhật: Mùa Bão Bắc Bộ & Thành Trì Hà Nội 1993 (GĐ37–GĐ40)
+- **Thành Trì Sống & Phòng Thủ Căn Cứ (GĐ37)**: cắm cờ tuyên bố bất kỳ tòa nhà thật nào thành Thành trì (ngăn zombie hồi sinh trong bán kính 28 m), phân công việc cho NPC chiêu mộ (Đi theo bảo vệ, Canh gác căn cứ, Chăm vườn & nước, Trực Y tế, Gia cố cửa ván) và đặt bẫy vòng ngoài (**Chông tre vót nhọn**, **Hàng rào kẽm gai**, **Chuông lon sữa Ông Thọ**).
+- **Siêu Bão Bắc Bộ & Ngập Úng Phố Hà Nội (GĐ38)**: chu kỳ bão đổ bộ kèm tia chớp sáng đêm và ngập úng theo vùng trũng ven hồ/đường lớn; lội nước sâu làm chậm bước đi, xe máy Cub 81 / Minsk bị sặc bô chết máy ở đoạn ngập ≥ 35 cm (trong khi xe đạp Phượng Hoàng và **Xuồng cao su** vượt ngập an toàn).
+- **Hầm Trú Ẩn Thời Chiến 1972, Cống Ngầm & Huyết Thanh Knox (GĐ39)**: nắp hầm bê tông B52 dưới sân khu tập thể/trường học để trú bão & hồi thể lực, cặp nắp cống ngầm nối xuyên hai đầu quận để thoát vòng vây, và **Kho Hóa Nghiệm Dịch Tễ** chứa **Huyết thanh Knox** (chữa dứt điểm nếu tiêm trong 6 giờ vàng hoặc kéo dài mạng sống thêm 36 giờ).
+- **Đêm Công Thành 7 Ngày & 3 Biến Thể Zombie Đặc Biệt (GĐ40)**: mỗi 7 ngày từ 21:00 đến 05:00 sáng hôm sau (Ngày 7, 14, 21...), còi báo động hú gọi các đợt công thành thẳng vào Thành trì cùng 3 zombie đặc biệt: **Cơ động Giáp Chống Bạo Động** (chắn 75% sát thương trực diện, yếu khi đánh lén sau lưng), **Zombie Gào Thét** (rú vang kéo bầy 80 m) và **Xác Phòng Dịch Bạch Mai** (nổ đám khí hóa chất độc gây ho & cay mắt).
+
 ## Điều khiển (chuẩn Project Zomboid B42)
 
 | Nhóm | Phím |
