@@ -141,14 +141,14 @@ check('ambientTemp: summer noon clear ~30.5C (base 27 + diurnal swing), winter m
 
 // --- wetness / body temperature ------------------------------------------------------
 check('tickWetness: light rain +2/min, heavy +4/min, snow +1/min, dry indoors -1.5/min, dry outdoors -0.5/min, raincoat blocks rain',
-  approx(tickWetness(0, 'rain_light', false, false, 10), 20) &&
-  approx(tickWetness(0, 'rain_heavy', false, false, 10), 40) &&
-  approx(tickWetness(0, 'snow', false, false, 10), 10) &&
-  approx(tickWetness(50, 'clear', true, false, 10), 35) &&
-  approx(tickWetness(50, 'clear', false, false, 10), 45) &&
-  approx(tickWetness(50, 'rain_heavy', false, true, 10), 50), '');
+  approx(tickWetness(0, 'rain_light', false, 0, 10), 20) &&
+  approx(tickWetness(0, 'rain_heavy', false, 0, 10), 40) &&
+  approx(tickWetness(0, 'snow', false, 0, 10), 10) &&
+  approx(tickWetness(50, 'clear', true, 0, 10), 35) &&
+  approx(tickWetness(50, 'clear', false, 0, 10), 45) &&
+  approx(tickWetness(50, 'rain_heavy', false, 1, 10), 50), '');
 check('tickWetness clamps 0-100',
-  tickWetness(99, 'rain_heavy', false, false, 10) === 100 && tickWetness(1, 'clear', true, false, 10) === 0, '');
+  tickWetness(99, 'rain_heavy', false, 0, 10) === 100 && tickWetness(1, 'clear', true, 0, 10) === 0, '');
 check('bodyTempTarget: 20C dry no clothes => 37C; 0C soaked no clothes => 23.5C; sweater (+3) at 0C soaked => 28C',
   approx(bodyTempTarget(20, 0, 0, false, false, false), 37) &&
   approx(bodyTempTarget(0, 100, 0, false, false, false), 23.5) &&
@@ -253,7 +253,7 @@ check('nextTvShow: at 07:00 the next show is 12:00 carpentry; at 19:00 it wraps 
 check('clothing items: jacket warmth 2 (0.8kg), sweater warmth 3 (0.6kg), raincoat warmth 1 + waterproof (0.5kg), tshirt warmth 0.5',
   ITEM_DEFS.jacket?.warmth === 2 && ITEM_DEFS.jacket?.weight === 0.8 &&
   ITEM_DEFS.sweater?.warmth === 3 && ITEM_DEFS.sweater?.weight === 0.6 &&
-  ITEM_DEFS.raincoat?.warmth === 1 && ITEM_DEFS.raincoat?.waterproof === true &&
+  ITEM_DEFS.raincoat?.warmth === 1 && ITEM_DEFS.raincoat?.waterproof === 100 &&
   ITEM_DEFS.raincoat?.weight === 0.5 && ITEM_DEFS.tshirt?.warmth === 0.5,
   JSON.stringify([ITEM_DEFS.jacket, ITEM_DEFS.sweater, ITEM_DEFS.raincoat]));
 check('gasoline 1.0kg, battery 0.1kg, radio 0.4kg, generator 8.0kg — all exist as lootable items',

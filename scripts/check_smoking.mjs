@@ -167,7 +167,8 @@ check('withdrawal line shows for a Smoker in withdrawal, hidden otherwise',
   withdrawalLine({ lastSmokeMin: 0, smoked: 1 }, 300, false) === null, '');
 check('health panel shows the withdrawal line when it exists (layout counts it)',
   scene.includes('withdrawalLine(this.smoking, this.clockMin') &&
-  scene.includes('Math.max(1, statuses.length) + 1 + (wLine ? 1 : 0)'), '');
+  // GĐ66: +1 more row for the always-shown clothing totals line
+  scene.includes('Math.max(1, statuses.length) + 1 + 1 + (wLine ? 1 : 0)'), '');
 
 // --- danger blocks --------------------------------------------------------------
 check('canSmoke blocks driving / in water / chased, allows a safe smoke',

@@ -85,3 +85,4 @@ export * from '../src/foodpoison'; // GĐ61: foodpoison — thang đo ngộ đ�
 export * from '../src/press'; // GĐ62: press — báo / tạp chí kỹ năng / đồng hồ báo thức (pure)
 export * from '../src/zonetransfer'; // GĐ64: zone transfer — character slice a district hop must carry (pure)
 export * from '../src/alcohol'; // GĐ65: alcohol — rượu bia, thang say, khử trùng bằng rượu mạnh (pure)
+export * from '../src/clothing'; // GĐ66: clothing — giữ ấm / chống nước theo mức, phạt nóng khi mặc dày (pure)

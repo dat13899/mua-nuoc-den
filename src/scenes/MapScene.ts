@@ -830,6 +830,11 @@ import {
   restoreTransferCharacter,
   type ZoneTransferCharacter,
 } from '../zonetransfer';
+// GĐ66: clothing insulation & water resistance (Zomboid B42) —
+// warmth traps heat in summer, water resistance is graded
+// (raincoat 100%, áo mưa cánh dơi 80%), totals shown in the
+// Health panel. Pure logic in clothing.ts.
+import { clothingLine } from '../clothing';
 // GĐ52: compost — rotten food + dry leaves in a composter bin become
 // compost in 7 days; compost fertilizes farm plots (+30% growth, +1
 // yield). Pure logic in compost.ts; the scene only wires the bin,
@@ -3689,7 +3694,9 @@ export class MapScene extends Phaser.Scene {
       this.wetness,
       weather,
       indoors,
-      this.inventory.waterproof(),
+      // GĐ66: graded water resistance (0..1) — a raincoat keeps you
+      // dry, an áo mưa cánh dơi lets 20% of the rain through.
+      this.inventory.waterResist() / 100,
       gmin,
     );
     const ambient = ambientTemp(season, hour, weather);
@@ -9834,7 +9841,7 @@ export class MapScene extends Phaser.Scene {
         // less, lined clothes more — see effectiveWarmth).
         const warm = effectiveWarmth(def, inst);
         this.showNotice(
-          `Đã mặc: ${def.name} (+${Math.round(warm * 10) / 10} ấm${def.waterproof ? ', chống mưa' : ''}${inst.condition < 100 ? `, rách ${Math.round(inst.condition)}%` : ''}${inst.lined ? ', đã lót' : ''})`,
+          `Đã mặc: ${def.name} (+${Math.round(warm * 10) / 10} ấm${def.waterproof ? `, chống mưa ${def.waterproof}%` : ''}${inst.condition < 100 ? `, rách ${Math.round(inst.condition)}%` : ''}${inst.lined ? ', đã lót' : ''})`,
         );
       }
     } else {
@@ -10362,7 +10369,8 @@ export class MapScene extends Phaser.Scene {
     // GĐ60: +1 more row when the blood line is shown.
     // GĐ63: +1 row per active-drug line (medLines.length).
     // GĐ65: +1 more row when the drunk line is shown.
-    const L = healthPanelLayout(this.scale.height, Math.max(1, statuses.length) + 1 + (wLine ? 1 : 0) + (bLine ? 1 : 0) + (dLine ? 1 : 0) + medLines.length, wounds.length);
+    // GĐ66: +1 more row for the clothing totals line (always shown).
+    const L = healthPanelLayout(this.scale.height, Math.max(1, statuses.length) + 1 + 1 + (wLine ? 1 : 0) + (bLine ? 1 : 0) + (dLine ? 1 : 0) + medLines.length, wounds.length);
     const H = L.panelH;
     const visibleWounds = L.visibleWounds;
     // clamp the scroll when wounds healed while scrolled down
@@ -10421,6 +10429,15 @@ export class MapScene extends Phaser.Scene {
       mkText(16, y, weightLine(this.weight.kg), {
         fontSize: '14px',
         color: weightBand(this.weight.kg) === 'normal' ? '#7ad07a' : '#ff9a7a',
+      }),
+    );
+    y += 24;
+    // GĐ66: clothing totals — always one line, right after weight
+    // (counted in the layout above, like weight)
+    c.add(
+      mkText(16, y, clothingLine(this.inventory.warmth(), this.inventory.waterResist()), {
+        fontSize: '14px',
+        color: '#c8c8c8',
       }),
     );
     y += 24;

@@ -695,5 +695,19 @@ if (alcohol.status !== 0) {
   failed = true;
   console.log(`!! check_alcohol.mjs FAILED (exit ${alcohol.status})`);
 }
+// GĐ66 Clothing: warmth already kept you warm in the cold (GĐ8) and
+// waterproof was a boolean (raincoat / áo mưa blocked rain 100%).
+// Now water resistance is graded (raincoat 100%, áo mưa cánh dơi
+// 80%, torn layers leak more), warmth traps heat above 30°C ambient
+// (a sweater in a 32°C midday makes you 'Nóng', a t-shirt does
+// not — B42: "wear less clothing"), and the Health panel shows the
+// totals line "Giữ ấm: X — Chống nước: Y%". No new save field — the
+// worn outer layer was already serialized.
+console.log('\n=== check_clothing.mjs ===');
+const clothing = spawnSync(process.execPath, ['scripts/check_clothing.mjs'], { stdio: 'inherit' });
+if (clothing.status !== 0) {
+  failed = true;
+  console.log(`!! check_clothing.mjs FAILED (exit ${clothing.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

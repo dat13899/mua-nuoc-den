@@ -64,8 +64,11 @@ export interface ItemDef {
   waterCap?: number;
   /** GĐ8: clothing warmth (insulation points, 0 = no protection) */
   warmth?: number;
-  /** GĐ8: raincoat — rain does not soak the wearer */
-  waterproof?: boolean;
+  /** GĐ66: water resistance of this garment, 0..100 % (was a
+   * boolean before GĐ66 — Zomboid gives every garment a Water
+   * Resistance %; raincoat 100 = rain never soaks, áo mưa cánh dơi
+   * 80 = wetting slowed by 80%). */
+  waterproof?: number;
   // --- GĐ11: firearms (ballistics live in firearms.ts; these fields
   // are the gun's stats, like damage/range/cooldown are for melee) ---
   /** this item is a gun (has a magazine + an ammo type) */
@@ -186,7 +189,7 @@ export const ITEM_DEFS: Record<string, ItemDef> = {
   tshirt: { id: 'tshirt', name: 'Áo thun', kind: 'clothing', weight: 0.3, warmth: 0.5 },
   jacket: { id: 'jacket', name: 'Áo khoác', kind: 'clothing', weight: 0.8, warmth: 2 },
   sweater: { id: 'sweater', name: 'Áo len', kind: 'clothing', weight: 0.6, warmth: 3 },
-  raincoat: { id: 'raincoat', name: 'Áo mưa', kind: 'clothing', weight: 0.5, warmth: 1, waterproof: true },
+  raincoat: { id: 'raincoat', name: 'Áo mưa', kind: 'clothing', weight: 0.5, warmth: 1, waterproof: 100 },
   gasoline: { id: 'gasoline', name: 'Xăng', kind: 'misc', weight: 1.0 },
   battery: { id: 'battery', name: 'Pin', kind: 'misc', weight: 0.1 },
   radio: { id: 'radio', name: 'Radio', kind: 'misc', weight: 0.4 },
@@ -292,7 +295,7 @@ export const ITEM_DEFS: Record<string, ItemDef> = {
   // --- GĐ17: windows & multi-story escape ---
   sheet_rope: { id: 'sheet_rope', name: 'Dây vải thoát hiểm', kind: 'tool', weight: 0.6 },
   // --- GĐ19: Hanoi 1993 cultural survival items ---
-  ao_mua: { id: 'ao_mua', name: 'Áo mưa cánh dơi', kind: 'clothing', weight: 0.4, waterproof: true, warmth: 0.2 },
+  ao_mua: { id: 'ao_mua', name: 'Áo mưa cánh dơi', kind: 'clothing', weight: 0.4, waterproof: 80, warmth: 0.2 },
   cao_sao_vang: { id: 'cao_sao_vang', name: 'Cao Sao Vàng', kind: 'medical', weight: 0.05, heal: 6 },
   phich_rang_dong: { id: 'phich_rang_dong', name: 'Phích nước Rạng Đông', kind: 'drink', weight: 1.2, thirst: 50 },
   mi_miliket: { id: 'mi_miliket', name: 'Mì tôm Miliket', kind: 'food', weight: 0.15, hunger: 22 },
@@ -540,6 +543,18 @@ export function effectiveWarmth(def: ItemDef, inst: ItemInstance): number {
   if (base <= 0) return 0;
   return (base * Math.max(0, Math.min(100, inst.condition))) / 100;
 }
+
+/**
+ * GĐ66: effective water resistance (0..100 %) of a worn garment.
+ * Like warmth, a torn layer leaks more — scaled by condition
+ * (a raincoat at 50% condition only resists 50% of the rain).
+ * Lining does not affect waterproofing (it only adds warmth).
+ */
+export function effectiveWaterResist(def: ItemDef, inst: ItemInstance): number {
+  const base = def.waterproof ?? 0;
+  if (base <= 0) return 0;
+  return (base * Math.max(0, Math.min(100, inst.condition))) / 100;
+}
 export function wearPerHit(def: ItemDef): number {
   return def.durability ? 100 / def.durability : 0;
 }
@@ -575,9 +590,17 @@ export class Inventory {
     return 0.5 + outer;
   }
 
-  /** Is the worn outer layer waterproof (raincoat)? */
+  /** GĐ66: effective water resistance (0..100 %) of the worn outer
+   * layer — raincoat 100, áo mưa cánh dơi 80, everything else 0
+   * (torn layers leak more, see effectiveWaterResist). */
+  waterResist(): number {
+    return this.wornOuter ? effectiveWaterResist(itemDef(this.wornOuter), this.wornOuter) : 0;
+  }
+
+  /** Is the worn outer layer fully waterproof (raincoat at full condition)?
+   * Kept for the old binary call sites — the graded value is waterResist(). */
   waterproof(): boolean {
-    return this.wornOuter ? (itemDef(this.wornOuter).waterproof ?? false) : false;
+    return this.waterResist() >= 100;
   }
 
   /** Wear a clothing item as the outer layer (must be in the inventory). */

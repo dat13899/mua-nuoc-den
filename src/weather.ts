@@ -20,6 +20,8 @@
 //   of listening); TVs need power and air Life-and-Living shows at
 //   06:00 / 12:00 / 18:00 (watching trains the matching skill).
 
+import { heatPenaltyC } from './clothing';
+
 export type WeatherKind = 'clear' | 'cloudy' | 'rain_light' | 'rain_heavy' | 'fog' | 'snow';
 
 export const WEATHER_NAME: Record<WeatherKind, string> = {
@@ -213,19 +215,21 @@ export function ambientTemp(season: Season, hour: number, weather: WeatherKind):
 }
 
 // --- wetness / body temperature --------------------------------------------------
-/** Wetness 0..100 after `gmin` game-minutes. Rain soaks (a raincoat blocks it); indoors dries fast. */
+/** Wetness 0..100 after `gmin` game-minutes. Rain soaks (water
+ * resistance slows it: 1.0 = a raincoat, fully dry; 0.8 = áo mưa
+ * cánh dơi, 20% of the rain still gets through — GĐ66 graded the
+ * old boolean, which blocked rain 100% for both); indoors dries fast. */
 export function tickWetness(
   wetness: number,
   weather: WeatherKind,
   indoors: boolean,
-  waterproof: boolean,
+  waterResist: number,
   gmin: number,
 ): number {
   const p = WEATHER[weather];
   if (indoors) return Math.max(0, wetness - 1.5 * gmin);
   if (p.wetPerMin > 0) {
-    if (waterproof) return wetness;
-    return Math.min(100, wetness + p.wetPerMin * gmin);
+    return Math.min(100, wetness + p.wetPerMin * (1 - waterResist) * gmin);
   }
   return Math.max(0, wetness - 0.5 * gmin);
 }
@@ -234,6 +238,11 @@ export function tickWetness(
  * Target core temperature (°C). Insulation can only bring you back to
  * 37 — it never warms you above it. Heat only bites above 30°C ambient
  * (plus +1 while running in the heat).
+ * GĐ66: warmth ALSO traps heat above 30°C (heatPenaltyC — a sweater
+ * in a 32°C midday pushes the target up; a t-shirt does not). Before
+ * GĐ66 the heat branch ignored clothing entirely, so a sweater was
+ * as cool as bare skin in summer — the opposite of Zomboid
+ * ("wear less clothing" is the Hyperthermia level-1 tip, B42).
  * GĐ15 `coldResist`: Outdoorsman +1.5 (≈ one extra warmth point
  * against the cold), Prone to Illness -1.5 (the cold bites harder).
  */
@@ -246,7 +255,8 @@ export function bodyTempTarget(
   running: boolean,
   coldResist = 0,
 ): number {
-  if (ambient > 30) return 37 + (ambient - 30) * 0.3 + (running ? 1 : 0);
+  if (ambient > 30)
+    return 37 + (ambient - 30) * 0.3 + (running ? 1 : 0) + heatPenaltyC(warmth);
   const coldStress = Math.max(
     0,
     (15 - ambient) * 0.5 + wetness * 0.06 - warmth * 1.5 - (indoors ? 1.5 : 0) - (nearHeat ? 2 : 0) - coldResist,
