@@ -203,6 +203,16 @@ export const ITEM_DEFS: Record<string, ItemDef> = {
   car_parts: { id: 'car_parts', name: 'Phụ tùng xe', kind: 'misc', weight: 1.5 },
   scrap_metal: { id: 'scrap_metal', name: 'Kim loại phế liệu', kind: 'misc', weight: 1.0 },
   spare_tire: { id: 'spare_tire', name: 'Lốp dự phòng', kind: 'misc', weight: 3.5 },
+  // --- GĐ14: metalworking — welding kit + forged weapons (Zomboid:
+  // a propane tank feeds the blow torch; sheet metal is the raw
+  // material for plates, body welds and forged weapons. A steel pipe
+  // hits harder and lasts far longer than a baseball bat; a forged
+  // metal spear out-reaches and out-damages the wooden one.)
+  metal_sheet: { id: 'metal_sheet', name: 'Tấm kim loại', kind: 'misc', weight: 1.0 },
+  gas_canister: { id: 'gas_canister', name: 'Bình gas', kind: 'misc', weight: 2.0 },
+  welding_torch: { id: 'welding_torch', name: 'Mỏ hàn', kind: 'tool', weight: 1.0 },
+  pipe: { id: 'pipe', name: 'Ống tuýp', kind: 'weapon', weight: 1.3, damage: 22, range: 1.7, cooldown: 0.7, durability: 40, knockback: 1.4 },
+  metal_spear: { id: 'metal_spear', name: 'Giáo kim loại', kind: 'weapon', weight: 1.4, damage: 24, range: 2.4, cooldown: 0.85, durability: 35, knockback: 1.2 },
   // --- GĐ13: a car key looted from a corpse (Zomboid: the dead
   // often carry the key to the car they drove). The key's car is
   // stored on the instance (carIdx) — see rollCorpseLoot.
@@ -265,6 +275,7 @@ const BOOK_SKILL_VN: Record<SkillId, string> = {
   aiming: 'Ngắm bắn',
   reloading: 'Nạp đạn',
   electrical: 'Điện', // GĐ14: the name exists for titles; no books (BOOK_SKILLS unchanged)
+  metalworking: 'Kim khí', // GĐ14 (no books for it — see BOOK_SKILLS)
 };
 
 for (const skill of BOOK_SKILLS) {
@@ -616,6 +627,10 @@ export const LOOT_TABLES: Record<ContainerType, LootTable> = {
       { id: 'wire', w: 2, min: 1, max: 2 },
       { id: 'bulb', w: 1.5, min: 1, max: 2 },
       { id: 'radio_parts', w: 1, min: 1, max: 1 },
+      // GĐ14: welding kit on the shelf (a house garage keeps tools)
+      { id: 'metal_sheet', w: 1, min: 1, max: 2 },
+      { id: 'gas_canister', w: 0.5, min: 1, max: 1 },
+      { id: 'welding_torch', w: 0.3, min: 1, max: 1 },
     ],
   },
   counter: {
@@ -652,6 +667,8 @@ export const LOOT_TABLES: Record<ContainerType, LootTable> = {
       { id: 'wire', w: 1.5, min: 1, max: 2 },
       { id: 'bulb', w: 1, min: 1, max: 1 },
       { id: 'radio_parts', w: 0.5, min: 1, max: 1 },
+      // GĐ14: a metal sheet on the counter (garage workbench)
+      { id: 'metal_sheet', w: 0.5, min: 1, max: 1 },
       // GĐ11: a few rounds left on a shop counter (rare)
       { id: 'ammo_9mm', w: 0.3, min: 4, max: 8 },
     ],
@@ -695,6 +712,9 @@ export const LOOT_TABLES: Record<ContainerType, LootTable> = {
       { id: 'wire', w: 2, min: 1, max: 2 },
       { id: 'bulb', w: 1.5, min: 1, max: 2 },
       { id: 'radio_parts', w: 1, min: 1, max: 1 },
+      // GĐ14: welding kit on the desk
+      { id: 'metal_sheet', w: 0.5, min: 1, max: 1 },
+      { id: 'gas_canister', w: 0.3, min: 1, max: 1 },
     ],
   },
   // --- GĐ9: car trunk — rolled once at car spawn (see vehicles.ts).
@@ -709,6 +729,10 @@ export const LOOT_TABLES: Record<ContainerType, LootTable> = {
       { id: 'car_parts', w: 2, min: 1, max: 1 },
       { id: 'scrap_metal', w: 2, min: 1, max: 1 },
       { id: 'spare_tire', w: 0.8, min: 1, max: 1 },
+      // GĐ14: a mechanic's trunk — sheet metal, gas, sometimes a torch
+      { id: 'metal_sheet', w: 1, min: 1, max: 1 },
+      { id: 'gas_canister', w: 0.5, min: 1, max: 1 },
+      { id: 'welding_torch', w: 0.5, min: 1, max: 1 },
       { id: 'canned_food', w: 1, min: 1, max: 1 },
       { id: 'water', w: 1, min: 1, max: 1 },
       { id: 'hammer', w: 0.5, min: 1, max: 1 },
@@ -797,6 +821,34 @@ export const POLICE_LOOT: LootTable = {
     { id: 'bat', w: 1, min: 1, max: 1 },
     { id: 'bandage', w: 1, min: 1, max: 2 },
     { id: 'radio', w: 1, min: 1, max: 1 },
+  ],
+};
+
+/**
+ * GĐ14: workshop loot (used INSTEAD of the container's normal table
+ * when the container is a shelf/desk/counter inside a workshop
+ * building — commercial or industrial, see isWorkshopBuilding in
+ * metalworking.ts — and in lootFor's refill twin). This map has 23
+ * commercial + 0 industrial buildings, so workshops are THE welding
+ * source: sheet metal, gas, torches, plus the usual garage tools.
+ * A steel pipe sometimes lies on the bench (a found one, not forged).
+ */
+export const WORKSHOP_LOOT: LootTable = {
+  countMin: 1,
+  countMax: 3,
+  emptyChance: 0.1,
+  entries: [
+    { id: 'metal_sheet', w: 5, min: 1, max: 2 },
+    { id: 'gas_canister', w: 3, min: 1, max: 1 },
+    { id: 'welding_torch', w: 2, min: 1, max: 1 },
+    { id: 'scrap_metal', w: 3, min: 1, max: 2 },
+    { id: 'car_parts', w: 2, min: 1, max: 1 },
+    { id: 'hammer', w: 1, min: 1, max: 1 },
+    { id: 'saw', w: 1, min: 1, max: 1 },
+    { id: 'screwdriver', w: 2, min: 1, max: 1 },
+    { id: 'nails', w: 2, min: 2, max: 4 },
+    { id: 'pipe', w: 1, min: 1, max: 1 },
+    { id: 'plank', w: 1, min: 1, max: 1 },
   ],
 };
 

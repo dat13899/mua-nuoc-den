@@ -193,6 +193,7 @@ export type TouchActionId =
   | 'eat' | 'drink' | 'weapon' | 'sneak'
   | 'inventory' | 'health' | 'skills' | 'craft' | 'pause'
   | 'barricade' | 'unbarricade' | 'digPlot' | 'digWorms' | 'dismantle'
+  | 'barricadeMetal' | 'unbarricadeMetal' // GĐ14: weld / cut steel plates
   | 'trunk' | 'repair' | 'hotwire' | 'siphon'
   | 'headlights' | 'horn' | 'exitCar' | 'refuel'
   | 'place' | 'cancelPlace'
@@ -214,6 +215,11 @@ export const TOUCH_ACTION_KEY: Record<TouchActionId, string> = {
   pause: 'ESC',
   barricade: 'B',
   unbarricade: 'N',
+  // GĐ14: O welds a steel plate on (N cuts the outermost layer off —
+  // steel first when there is any, wood otherwise: the scene decides,
+  // like R decides repair / reload / clearJam).
+  barricadeMetal: 'O',
+  unbarricadeMetal: 'N',
   digPlot: 'G',
   digWorms: 'V',
   dismantle: 'F',
@@ -253,6 +259,8 @@ export const TOUCH_ACTION_LABEL: Record<TouchActionId, string> = {
   pause: 'II',
   barricade: 'Chắn cửa',
   unbarricade: 'Gỡ ván',
+  barricadeMetal: 'Hàn cửa', // GĐ14
+  unbarricadeMetal: 'Gỡ thép', // GĐ14
   digPlot: 'Đào luống',
   digWorms: 'Đào giun',
   dismantle: 'Phá đồ',
@@ -286,6 +294,8 @@ export const TOUCH_ACTION_HELD: Record<TouchActionId, boolean> = {
   pause: false,
   barricade: false,
   unbarricade: false,
+  barricadeMetal: false, // GĐ14
+  unbarricadeMetal: false, // GĐ14
   digPlot: false,
   digWorms: false,
   dismantle: false,
@@ -325,6 +335,8 @@ export interface TouchContext {
   interactLabel: string | null;
   /** Số ván đang chắn cửa gần nhất; null nếu không gần cửa nào. */
   doorPlanks: number | null;
+  /** GĐ14: số tấm thép đang chắn cửa gần nhất; null nếu không gần cửa nào. */
+  doorMetal: number | null;
   /** Đứng trên cỏ + có cuốc + ô đất đào được (canDigAt). */
   canDigPlot: boolean;
   /** Đứng trên cỏ + có xẻng tay. */
@@ -345,6 +357,8 @@ export interface TouchContext {
 
 /** Tối đa 4 ván chắn 1 cửa (BARRICADE.maxPlanks trong crafting.ts). */
 export const MAX_PLANKS_PER_DOOR = 4;
+/** GĐ14: tối đa 2 tấm thép chắn 1 cửa (BARRICADE.maxMetalPlates). */
+export const MAX_METAL_PLATES_PER_DOOR = 2;
 
 /** Nút ngữ cảnh hiện theo điều kiện — thứ tự: cửa, xe, mặt đất. */
 export function contextButtons(ctx: TouchContext): TouchActionId[] {
@@ -357,7 +371,11 @@ export function contextButtons(ctx: TouchContext): TouchActionId[] {
   if (ctx.gunJammed) out.push('clearJam');
   else if (ctx.canReload) out.push('reload');
   if (ctx.doorPlanks !== null && ctx.doorPlanks < MAX_PLANKS_PER_DOOR) out.push('barricade');
-  if (ctx.doorPlanks !== null && ctx.doorPlanks > 0) out.push('unbarricade');
+  // GĐ14: steel is the outermost layer — N cuts it off first, so the
+  // 'Gỡ ván' pill only shows when there is no steel on the door.
+  if (ctx.doorMetal !== null && ctx.doorMetal < MAX_METAL_PLATES_PER_DOOR) out.push('barricadeMetal');
+  if (ctx.doorMetal !== null && ctx.doorMetal > 0) out.push('unbarricadeMetal');
+  else if (ctx.doorPlanks !== null && ctx.doorPlanks > 0) out.push('unbarricade');
   if (ctx.canDismantle) out.push('dismantle');
   if (ctx.nearCar) {
     out.push('trunk', 'repair');

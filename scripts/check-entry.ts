@@ -25,3 +25,4 @@ export * from '../src/lootRespawn'; // GĐ13: loot respawn (container refill)
 export * from '../src/corpses'; // GĐ13: corpse loot
 export * from '../src/books'; // GĐ13: skill books
 export * from '../src/electrical'; // GĐ14: electrical skill
+export * from '../src/metalworking'; // GĐ14: metalworking (welding)

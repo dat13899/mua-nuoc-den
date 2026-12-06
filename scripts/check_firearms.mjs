@@ -293,9 +293,9 @@ check('loot: MapScene lootFor() uses POLICE_LOOT inside police buildings',
   scene.includes('this.policeBuildings = policeBuildingIndices(this.map)'), '');
 
 // --- skills ---------------------------------------------------------------------
-check('13 skills: Aiming + Reloading added (SKILL_IDS, SKILL_NAME)',
-  SKILL_IDS.length === 14 && SKILL_IDS.includes('aiming') && SKILL_IDS.includes('reloading') && SKILL_IDS.includes('electrical') &&
-  SKILL_NAME.aiming === 'Ngắm bắn' && SKILL_NAME.reloading === 'Nạp đạn', JSON.stringify(SKILL_IDS));
+check('15 skills: Aiming + Reloading added (SKILL_IDS, SKILL_NAME); GĐ14 adds Electrical + Metalworking',
+  SKILL_IDS.length === 15 && SKILL_IDS.includes('aiming') && SKILL_IDS.includes('reloading') && SKILL_IDS.includes('electrical') && SKILL_IDS.includes('metalworking') &&
+  SKILL_NAME.aiming === 'Ngắm bắn' && SKILL_NAME.reloading === 'Nạp đạn' && SKILL_NAME.electrical === 'Điện' && SKILL_NAME.metalworking === 'Kim khí', JSON.stringify(SKILL_IDS));
 check('skill XP: aiming per shot 2 / hit 4 / kill 8; reloading per reload 5 / clear 5',
   SKILL_XP.aimingPerShot === 2 && SKILL_XP.aimingPerHit === 4 && SKILL_XP.aimingPerKill === 8 &&
   SKILL_XP.reloadingPerReload === 5 && SKILL_XP.reloadingPerClear === 5, '');
@@ -354,10 +354,11 @@ check('melee unchanged: swing arc / durability path still runs for melee weapons
   scene.includes('private attack(): void') && scene.includes('this.swingT = SURVIVAL.swingTime'), '');
 
 // --- touch ------------------------------------------------------------------------
-check('touch: reload + clearJam map to R (29 actions total, old 27 kept)',
-  Object.keys(TOUCH_ACTION_KEY).length === 29 && TOUCH_ACTION_KEY.reload === 'R' &&
+check('touch: reload + clearJam map to R (31 actions total, old 27 kept, GĐ14 adds barricadeMetal/unbarricadeMetal)',
+  Object.keys(TOUCH_ACTION_KEY).length === 31 && TOUCH_ACTION_KEY.reload === 'R' &&
   TOUCH_ACTION_KEY.clearJam === 'R' && TOUCH_ACTION_KEY.attack === 'J' &&
-  TOUCH_ACTION_KEY.inventory === 'I' && TOUCH_ACTION_KEY.pause === 'ESC', '');
+  TOUCH_ACTION_KEY.inventory === 'I' && TOUCH_ACTION_KEY.pause === 'ESC' &&
+  TOUCH_ACTION_KEY.barricadeMetal === 'O' && TOUCH_ACTION_KEY.unbarricadeMetal === 'N', '');
 check('touch: pill labels "Nạp đạn" / "Thông nòng", both instant (not held)',
   TOUCH_ACTION_LABEL.reload === 'Nạp đạn' && TOUCH_ACTION_LABEL.clearJam === 'Thông nòng' &&
   TOUCH_ACTION_HELD.reload === false && TOUCH_ACTION_HELD.clearJam === false, '');

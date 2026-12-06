@@ -52,7 +52,8 @@ export type SkillId =
   | 'mechanics'
   | 'aiming'
   | 'reloading'
-  | 'electrical'; // GĐ14
+  | 'electrical' // GĐ14
+  | 'metalworking'; // GĐ14
 
 export const SKILL_IDS: SkillId[] = [
   'strength',
@@ -69,6 +70,7 @@ export const SKILL_IDS: SkillId[] = [
   'aiming', // GĐ11
   'reloading', // GĐ11
   'electrical', // GĐ14
+  'metalworking', // GĐ14
 ];
 
 export const SKILL_NAME: Record<SkillId, string> = {
@@ -86,6 +88,7 @@ export const SKILL_NAME: Record<SkillId, string> = {
   aiming: 'Ngắm bắn',
   reloading: 'Nạp đạn',
   electrical: 'Điện',
+  metalworking: 'Kim khí', // GĐ14
 };
 
 /** One-line effect text shown in the skills panel (per level). */
@@ -104,6 +107,7 @@ export const SKILL_EFFECT: Record<SkillId, string> = {
   aiming: '+4% tỉ lệ trúng, +2% chí mạng / cấp',
   reloading: 'Nạp đạn / thông nòng nhanh hơn 5% / cấp',
   electrical: 'Câu dây bằng Điện, chế đèn pin/radio/cảm biến, sửa máy phát nhanh hơn / cấp',
+  metalworking: 'Hàn tấm thép chắc hơn, sửa thân xe bằng kim loại / cấp', // GĐ14
 };
 
 export const MAX_SKILL_LEVEL = 10;
@@ -194,6 +198,10 @@ export const SKILL_XP = {
   electricalHotwire: 8, // GĐ14: XP per successful hotwire via Electrical
   electricalRepair: 10, // GĐ14: XP per generator repair
   electricalSensor: 5, // GĐ14: XP per placed motion sensor
+  metalworkingBarricade: 10, // GĐ14: XP per steel plate welded on
+  metalworkingUnbarricade: 6, // GĐ14: XP per steel plate cut off
+  metalworkingWeldRepair: 12, // GĐ14: XP per welded body repair
+  metalworkingCraft: 8, // GĐ14: XP per forged metal weapon
 } as const;
 
 // --- skill effects -------------------------------------------------------------

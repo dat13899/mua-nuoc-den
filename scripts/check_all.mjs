@@ -168,5 +168,12 @@ if (electrical.status !== 0) {
   failed = true;
   console.log(`!! check_electrical.mjs FAILED (exit ${electrical.status})`);
 }
+// GĐ14 metalworking check (welding: steel plates, body welds, forged weapons)
+console.log('\n=== check_metalworking.mjs ===');
+const metalworking = spawnSync(process.execPath, ['scripts/check_metalworking.mjs'], { stdio: 'inherit' });
+if (metalworking.status !== 0) {
+  failed = true;
+  console.log(`!! check_metalworking.mjs FAILED (exit ${metalworking.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

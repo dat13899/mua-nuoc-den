@@ -178,7 +178,8 @@ check('VirtualInput joystick: set + read back through the same dead-zone/clamp',
 
 // --- button -> PC key mapping -----------------------------------------------
 // Keys registered in MapScene.create(): 'W,A,S,D,UP,DOWN,LEFT,RIGHT,ZERO,
-// SHIFT,J,ONE,TWO,E,I,TAB,ESC,U,Q,X,ENTER,C,B,N,F,G,V,H,K,R,P,T,Y,L,M,F9'
+// SHIFT,J,ONE,TWO,E,I,TAB,ESC,U,Q,X,ENTER,C,B,N,F,G,V,H,K,R,P,T,Y,L,M,F9,O'
+// (GĐ14 adds O for the metal barricade)
 const keysMatch = mapSceneSrc.match(/addKeys\(\s*'([^']+)'/);
 const registeredKeys = keysMatch ? keysMatch[1].split(',') : [];
 const EXPECTED_MAP = {
@@ -186,13 +187,14 @@ const EXPECTED_MAP = {
   eat: 'ONE', drink: 'TWO', weapon: 'Q', sneak: 'M',
   inventory: 'I', health: 'H', skills: 'K', craft: 'C', pause: 'ESC',
   barricade: 'B', unbarricade: 'N', digPlot: 'G', digWorms: 'V', dismantle: 'F',
+  barricadeMetal: 'O', unbarricadeMetal: 'N', // GĐ14: weld / cut steel plates (N cuts the outermost layer first)
   trunk: 'T', repair: 'R', hotwire: 'L', siphon: 'F',
   headlights: 'L', horn: 'Q', exitCar: 'E', refuel: 'F',
   place: 'ENTER', cancelPlace: 'ESC',
   reload: 'R', clearJam: 'R', // GĐ11: gun reload / jam-clear (both = R)
 };
-check('mapping table has every touch action (29 actions: 27 + reload/clearJam, GĐ11)',
-  Object.keys(TOUCH_ACTION_KEY).length === 29, String(Object.keys(TOUCH_ACTION_KEY).length));
+check('mapping table has every touch action (31 actions: 27 + reload/clearJam, GĐ11 + barricadeMetal/unbarricadeMetal, GĐ14)',
+  Object.keys(TOUCH_ACTION_KEY).length === 31, String(Object.keys(TOUCH_ACTION_KEY).length));
 let mapOk = true;
 let mapBad = '';
 for (const [action, key] of Object.entries(EXPECTED_MAP)) {

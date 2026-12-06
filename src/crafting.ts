@@ -58,6 +58,9 @@ export interface Recipe {
   /** GĐ14: minimum skill level to attempt the recipe (shown as a
    * missing requirement when the player is below it). */
   skillReq?: { skill: SkillId; level: number };
+  /** GĐ14: a metalworking recipe (welding torch + gas) — the craft
+   * runs faster with Metalworking and grants Metalworking XP */
+  metalwork?: boolean;
 }
 
 export const RECIPES: Recipe[] = [
@@ -157,6 +160,38 @@ export const RECIPES: Recipe[] = [
     ],
     result: { id: 'motion_sensor', count: 1 },
     skillReq: { skill: 'electrical', level: 5 },
+  },
+  {
+    // GĐ14: a steel pipe (Zomboid: the metal pipe — a straight upgrade
+    // over the baseball bat: harder, far more durable). Forged from a
+    // sheet: the torch is the tool, the gas is consumed by the weld.
+    id: 'pipe',
+    name: 'Ống tuýp',
+    timeSec: 10,
+    ingredients: [
+      { id: 'metal_sheet', count: 1, consumed: true },
+      { id: 'gas_canister', count: 1, consumed: true },
+      { id: 'welding_torch', count: 1, consumed: false },
+    ],
+    result: { id: 'pipe', count: 1 },
+    metalwork: true,
+  },
+  {
+    // GĐ14: a forged metal spear — a steel tip welded onto a shaft
+    // (the wooden spear is stick + knife; this one is sheet + stick
+    // + weld). Longer reach and harder hitting than the wooden spear,
+    // and it does not snap as fast.
+    id: 'metal_spear',
+    name: 'Giáo kim loại',
+    timeSec: 12,
+    ingredients: [
+      { id: 'metal_sheet', count: 1, consumed: true },
+      { id: 'stick', count: 1, consumed: true },
+      { id: 'gas_canister', count: 1, consumed: true },
+      { id: 'welding_torch', count: 1, consumed: false },
+    ],
+    result: { id: 'metal_spear', count: 1 },
+    metalwork: true,
   },
   {
     id: 'build_wall',
@@ -337,16 +372,32 @@ export const BARRICADE = {
   doorHp: 100, // an unbarricaded door takes 10 shambler bites to break
   addTimeSec: 3, // hammering one plank on
   removeTimeSec: 2, // prying one plank off
+  // GĐ14: steel plates (Zomboid metal barricades) — twice a plank's
+  // HP, half as many fit, 2 sheets + a gas canister per plate
+  metalPlateHp: 60,
+  maxMetalPlates: 2,
+  metalSheetsPerPlate: 2,
 } as const;
 
 export interface BarricadeState {
   planks: number;
   plankHp: number; // HP of the current (outermost) plank
   doorHp: number;
+  /** GĐ14: welded steel plates (the OUTERMOST layer — zombies break
+   * them before the wood, and they are cut off before the wood) */
+  metal: number;
+  /** HP of the current (outermost) steel plate */
+  metalHp: number;
 }
 
 export function freshBarricade(): BarricadeState {
-  return { planks: 0, plankHp: BARRICADE.plankHp, doorHp: BARRICADE.doorHp };
+  return {
+    planks: 0,
+    plankHp: BARRICADE.plankHp,
+    doorHp: BARRICADE.doorHp,
+    metal: 0,
+    metalHp: BARRICADE.metalPlateHp,
+  };
 }
 
 /** Add one plank (fails when the door is already at the max).
@@ -367,16 +418,49 @@ export function removePlank(s: BarricadeState, plankHp: number = BARRICADE.plank
 }
 
 /**
- * A zombie bangs on the door: planks absorb damage first, then the door.
- * Returns what broke (a plank, the door, or nothing yet).
+ * GĐ14: weld one steel plate onto the door (fails at the max).
+ * `metalHp` is the plate's HP — Metalworking raises it (60 + 6/level).
+ */
+export function addMetalPlate(s: BarricadeState, metalHp: number = BARRICADE.metalPlateHp): boolean {
+  if (s.metal >= BARRICADE.maxMetalPlates) return false;
+  s.metal++;
+  s.metalHp = metalHp;
+  return true;
+}
+
+/** GĐ14: cut one steel plate off (fails when there is none). */
+export function removeMetalPlate(s: BarricadeState, metalHp: number = BARRICADE.metalPlateHp): boolean {
+  if (s.metal <= 0) return false;
+  s.metal--;
+  if (s.metal > 0) s.metalHp = metalHp;
+  return true;
+}
+
+/**
+ * A zombie bangs on the door: steel plates absorb the damage first
+ * (they are the outermost layer), then planks, then the door.
+ * Returns what broke (a plate, a plank, the door, or nothing yet).
  * GĐ7: `plankHp` is the full HP of a fresh plank (Carpentry bonus).
+ * GĐ14: `metalHp` is the full HP of a fresh plate (Metalworking bonus).
  */
 export function applyDoorDamage(
   s: BarricadeState,
   dmg: number,
   plankHp: number = BARRICADE.plankHp,
-): { plankBroken: boolean; doorBroken: boolean } {
-  if (s.doorHp <= 0) return { plankBroken: false, doorBroken: true }; // already broken — no-op
+  metalHp: number = BARRICADE.metalPlateHp,
+): { metalBroken: boolean; plankBroken: boolean; doorBroken: boolean } {
+  if (s.doorHp <= 0) return { metalBroken: false, plankBroken: false, doorBroken: true }; // already broken — no-op
+  if (s.metal > 0) {
+    s.metalHp -= dmg;
+    if (s.metalHp <= 0) {
+      s.metal--;
+      // the hit is consumed by the plate: no overflow onto the next
+      // plate, the planks or the door (each hit damages one layer at most)
+      s.metalHp = s.metal > 0 ? metalHp : 0;
+      return { metalBroken: true, plankBroken: false, doorBroken: false };
+    }
+    return { metalBroken: false, plankBroken: false, doorBroken: false };
+  }
   if (s.planks > 0) {
     s.plankHp -= dmg;
     if (s.plankHp <= 0) {
@@ -384,12 +468,12 @@ export function applyDoorDamage(
       // the hit is consumed by the plank: no overflow onto the next
       // plank or the door (each hit damages one plank at most)
       s.plankHp = s.planks > 0 ? plankHp : 0;
-      return { plankBroken: true, doorBroken: false };
+      return { metalBroken: false, plankBroken: true, doorBroken: false };
     }
-    return { plankBroken: false, doorBroken: false };
+    return { metalBroken: false, plankBroken: false, doorBroken: false };
   }
   s.doorHp = Math.max(0, s.doorHp - dmg);
-  return { plankBroken: false, doorBroken: s.doorHp <= 0 };
+  return { metalBroken: false, plankBroken: false, doorBroken: s.doorHp <= 0 };
 }
 
 // --- building ------------------------------------------------------------------

@@ -8,6 +8,7 @@ import {
   Inventory,
   POLICE_LOOT,
   SCHOOL_LOOT,
+  WORKSHOP_LOOT, // GĐ14: welding gear in workshops
   isBroken,
   itemDef,
   makeItem,
@@ -39,6 +40,7 @@ import {
   FURNITURE_NAME,
   RECIPES,
   SLEEP,
+  addMetalPlate, // GĐ14
   addPlank,
   applyDoorDamage,
   canBuildAt,
@@ -52,6 +54,7 @@ import {
   hasTool,
   recipeById,
   removeDefs,
+  removeMetalPlate, // GĐ14
   removePlank,
   sleepWakeAt,
   type BarricadeState,
@@ -343,6 +346,16 @@ import {
   refillTargetCount,
   type LootedContainer,
 } from '../lootRespawn';
+// GĐ14: metalworking — welding (steel plates, body welds, forged weapons)
+import {
+  METAL,
+  canWeldPlate,
+  canWeldRepair,
+  isWorkshopBuilding,
+  metalPlateHpForLevel,
+  metalworkingTimeMult,
+  weldBodyRepairAmount,
+} from '../metalworking';
 import { SoundFX, loadAudioSettings } from '../audio';
 import {
   SAVE_VERSION,
@@ -571,7 +584,7 @@ interface OpenContainer {
 // GĐ13 adds read (skill books — pages already read are kept, the
 // next read resumes from there; see cancelTimed / completeTimed).
 interface TimedAction {
-  kind: 'craft' | 'dismantle' | 'barricade' | 'unbarricade' | 'build' | 'cook' | 'fish' | 'forage' | 'dig' | 'worms' | 'watch' | 'siphon' | 'hotwire' | 'repair' | 'refuel' | 'pumpfill' | 'reload' | 'clearJam' | 'read' | 'repairGen';
+  kind: 'craft' | 'dismantle' | 'barricade' | 'unbarricade' | 'barricadeMetal' | 'unbarricadeMetal' | 'build' | 'cook' | 'fish' | 'forage' | 'dig' | 'worms' | 'watch' | 'siphon' | 'hotwire' | 'repair' | 'refuel' | 'pumpfill' | 'reload' | 'clearJam' | 'read' | 'repairGen';
   label: string;
   total: number; // s
   left: number; // s
@@ -585,7 +598,7 @@ interface TimedAction {
   tvSkill?: SkillId; // GĐ8: skill a TV show trains
   tvStartMin?: number; // GĐ8: clock minute watching started (for partial XP)
   carIdx?: number; // GĐ9: car the timed action works on
-  repairWhat?: 'engine' | 'body' | 'tire'; // GĐ9: what a repair fixes
+  repairWhat?: 'engine' | 'body' | 'tire' | 'weldBody'; // GĐ9: what a repair fixes (GĐ14: weldBody = metalworking body weld)
   pumpIdx?: number; // GĐ9: fuel pump the action uses
   refuelUnits?: number; // GĐ9: units to pump (refuel / pumpfill)
   gun?: ItemInstance; // GĐ11: the gun being reloaded / unjammed
@@ -754,7 +767,7 @@ export class MapScene extends Phaser.Scene {
   private sleepOverlay: Phaser.GameObjects.Container | null = null;
   private sleepText!: Phaser.GameObjects.Text;
   private nearestDismantle: { bIdx: number; furnId: string; label: string; dist: number } | null = null;
-  private nearestBarricade: { bIdx: number; planks: number; dist: number } | null = null;
+  private nearestBarricade: { bIdx: number; planks: number; metal: number; dist: number } | null = null;
   // --- GĐ5: cooking / farming / fishing / foraging ---
   private plots = new Map<string, Plot>();
   private cookOpen = false;
@@ -1253,7 +1266,7 @@ export class MapScene extends Phaser.Scene {
     const kb = this.input.keyboard;
     if (kb) {
       this.keys = kb.addKeys(
-        'W,A,S,D,UP,DOWN,LEFT,RIGHT,ZERO,SHIFT,J,ONE,TWO,E,I,TAB,ESC,U,Q,X,ENTER,C,B,N,F,G,V,H,K,R,P,T,Y,L,M,F9',
+        'W,A,S,D,UP,DOWN,LEFT,RIGHT,ZERO,SHIFT,J,ONE,TWO,E,I,TAB,ESC,U,Q,X,ENTER,C,B,N,F,G,V,H,K,R,P,T,Y,L,M,F9,O',
       ) as Record<string, Phaser.Input.Keyboard.Key>;
       // UI polish: F9 toggles the debug overlay (FPS / position / map counts)
       kb.on('keydown-F9', () => {
@@ -2523,6 +2536,8 @@ export class MapScene extends Phaser.Scene {
       );
     }
     if (this.keyJustDown('B')) this.tryBarricade();
+    // GĐ14: O welds a steel plate onto the door (Metalworking 1+)
+    if (this.keyJustDown('O')) this.tryBarricadeMetal();
     if (this.keyJustDown('N')) this.tryUnbarricade();
     // GĐ9: F dismantles furniture indoors — outdoors it siphons fuel
     // from the nearest car (only when no panel is open; indoors with
@@ -3028,6 +3043,8 @@ export class MapScene extends Phaser.Scene {
       interactKind: this.nearestInteract?.kind ?? null,
       interactLabel: this.nearestInteract?.label ?? null,
       doorPlanks: this.nearestBarricade ? this.nearestBarricade.planks : null,
+      // GĐ14: steel plates on the nearest door (for the Hàn cửa / Gỡ thép pills)
+      doorMetal: this.nearestBarricade ? this.nearestBarricade.metal : null,
       canDigPlot:
         hasTool(this.inventory, 'hoe') && canDigAt(ghost.x, ghost.y, this.plotWorld()).ok,
       canDigWorms:
@@ -3668,6 +3685,29 @@ export class MapScene extends Phaser.Scene {
       });
       return;
     }
+    // GĐ14: welding the body (Metalworking 2+) restores more than a
+    // scrap patch and is offered first when the kit is there — the
+    // weld costs a sheet + a gas canister, the scrap repair stays as
+    // the cheap fallback when there is no welding kit.
+    const mw = skillLevel(this.character.skills, 'metalworking');
+    if (
+      car.body < 100 &&
+      canWeldRepair(mw) &&
+      hasTool(this.inventory, 'welding_torch') &&
+      countOfDef(this.inventory, 'metal_sheet') >= METAL.sheetsPerWeldRepair &&
+      countOfDef(this.inventory, 'gas_canister') >= METAL.gasPerWeld
+    ) {
+      const secs = VEHICLES.repairBodyTimeSec * metalworkingTimeMult(mw);
+      this.startTimed({
+        kind: 'repair',
+        label: `Đang hàn thân xe (+${weldBodyRepairAmount(mw)}%)`,
+        total: secs,
+        left: secs,
+        carIdx: idx,
+        repairWhat: 'weldBody',
+      });
+      return;
+    }
     if (car.body < 100 && countOfDef(this.inventory, 'scrap_metal') >= VEHICLES.scrapPerBodyRepair) {
       const secs = VEHICLES.repairBodyTimeSec * m;
       this.startTimed({
@@ -3683,7 +3723,10 @@ export class MapScene extends Phaser.Scene {
     // nothing to fix (or nothing to fix it with) — say which
     if (car.engine < 100) this.showNotice('Sửa động cơ cần 1 Phụ tùng xe trong túi');
     else if (car.flatTires > 0) this.showNotice('Thay lốp cần 1 Lốp dự phòng trong túi');
-    else if (car.body < 100) this.showNotice(`Sửa thân xe cần ${VEHICLES.scrapPerBodyRepair} Kim loại phế liệu trong túi`);
+    else if (car.body < 100)
+      this.showNotice(
+        `Sửa thân xe cần ${VEHICLES.scrapPerBodyRepair} Kim loại phế liệu, hoặc hàn (Kim khí 2 + mỏ hàn + tấm kim loại + bình gas)`,
+      );
     else this.showNotice('Xe này còn tốt — không có gì để sửa');
   }
 
@@ -4292,8 +4335,8 @@ export class MapScene extends Phaser.Scene {
     // re-derive carry capacity (Strength adds +1 kg per level).
     // GĐ11: merge over freshSkills() — a save made before Aiming /
     // Reloading existed has no entries for them, and buildSkillsPanel
-    // reads skills[id] for all 13 ids (an undefined entry would crash
-    // the panel on load).
+    // reads skills[id] for all 14 ids (an undefined entry would crash
+    // the panel on load). GĐ14 adds Metalworking the same way.
     this.character.skills = { ...freshSkills(), ...r.skills };
     // GĐ13: skill books — old saves have no `books` field and load
     // with nothing read (validateSave allows the field to be absent).
@@ -4797,14 +4840,27 @@ export class MapScene extends Phaser.Scene {
     return null;
   }
 
-  /** GĐ4: a zombie smashes a door: planks absorb the hits, then the door. */
+  /** GĐ4: a zombie smashes a door: steel plates absorb the hits first,
+   * then planks, then the door. */
   private attackDoor(bIdx: number, dmg: number): void {
     const s = this.barricadeOf(bIdx);
     // GĐ7: planks are tougher with Carpentry (30 + 3/level)
-    const r = applyDoorDamage(s, dmg, plankHpForLevel(skillLevel(this.character.skills, 'carpentry')));
+    // GĐ14: plates are tougher with Metalworking (60 + 6/level)
+    const r = applyDoorDamage(
+      s,
+      dmg,
+      plankHpForLevel(skillLevel(this.character.skills, 'carpentry')),
+      metalPlateHpForLevel(skillLevel(this.character.skills, 'metalworking')),
+    );
     const door = this.getDoor(bIdx);
     this.emitNoise('break', door.mid.x, door.mid.y);
     const dPlayer = Math.hypot(door.mid.x - this.player.x, door.mid.y - this.player.y);
+    if (r.metalBroken) {
+      if (dPlayer < 25) {
+        this.showNotice(s.metal > 0 ? 'Zombie phá vỡ một tấm thép chắn!' : 'Zombie phá hết thép chắn cửa!');
+      }
+      if (this.sleeping && dPlayer < 15) this.wakeUp('Tiếng phá cửa đánh thức bạn!');
+    }
     if (r.plankBroken) {
       if (dPlayer < 25) {
         this.showNotice(s.planks > 0 ? 'Zombie phá vỡ một tấm ván chắn!' : 'Zombie phá hết ván chắn cửa!');
@@ -5355,7 +5411,7 @@ export class MapScene extends Phaser.Scene {
           const door = this.getDoor(i);
           const d = distToDoorOpening(px, py, door);
           if (d < DOOR_REACH && (!this.nearestBarricade || d < this.nearestBarricade.dist)) {
-            this.nearestBarricade = { bIdx: i, planks: this.doorPlanks(i), dist: d };
+            this.nearestBarricade = { bIdx: i, planks: this.doorPlanks(i), metal: this.doorMetal(i), dist: d };
           }
         }
       }
@@ -5615,6 +5671,11 @@ export class MapScene extends Phaser.Scene {
   private toggleDoor(bIdx: number): void {
     // GĐ4: a barricaded door cannot be opened until the planks are
     // removed; a broken door stays open for good
+    // GĐ14: steel plates bar the door too (they are cut off first)
+    if (this.doorMetal(bIdx) > 0) {
+      this.showNotice('Cửa đã chắn thép — gỡ tấm thép [N] trước');
+      return;
+    }
     if (this.doorPlanks(bIdx) > 0) {
       this.showNotice('Cửa đã chắn ván — gỡ ván [N] trước');
       return;
@@ -5707,7 +5768,10 @@ export class MapScene extends Phaser.Scene {
    * data); the difficulty padding rolls the same table.
    * GĐ13: a shelf/desk inside a school rolls from the school table
    * (SCHOOL_LOOT) — schools are THE book source (48 on the map);
-   * other containers in a school keep their normal table. */
+   * other containers in a school keep their normal table.
+   * GĐ14: a shelf/desk/counter inside a workshop (commercial /
+   * industrial) rolls from the workshop table (WORKSHOP_LOOT) —
+   * workshops are THE welding-gear source (23 commercial on the map). */
   private lootFor(bIdx: number, furnId: string): ItemInstance[] {
     const key = lootKey(bIdx, furnId);
     let items = this.containerLoot.get(key);
@@ -5719,8 +5783,15 @@ export class MapScene extends Phaser.Scene {
       const isSchool = this.map.buildings[bIdx]?.cat === 'school';
       // GĐ11: police buildings loot guns/ammo (exact line pinned by
       // check_firearms). GĐ13: schools loot books from shelf/desk.
+      // GĐ14: workshops loot welding gear from shelf/desk/counter.
       let override = this.policeBuildings.has(bIdx) ? POLICE_LOOT : undefined;
       if (!override && isSchool && (type === 'shelf' || type === 'desk')) override = SCHOOL_LOOT;
+      if (
+        !override &&
+        isWorkshopBuilding(this.map.buildings[bIdx]?.cat ?? '') &&
+        (type === 'shelf' || type === 'desk' || type === 'counter')
+      )
+        override = WORKSHOP_LOOT;
       // GĐ5: stamp the loot with the current clock — perishables rot
       // from the moment they are looted, not from the run start.
       items = rollLoot(type, mulberry32(seed), this.clockMin, override);
@@ -5803,7 +5874,22 @@ export class MapScene extends Phaser.Scene {
       return;
     }
     const type = f.container;
-    const override = this.policeBuildings.has(parsed.bIdx) ? POLICE_LOOT : undefined;
+    // GĐ14: the refill rolls from the SAME table as the first roll
+    // (police / school / workshop) — GĐ13's refill only knew the
+    // police table, so a school shelf refilled from its normal table.
+    let override = this.policeBuildings.has(parsed.bIdx) ? POLICE_LOOT : undefined;
+    if (
+      !override &&
+      this.map.buildings[parsed.bIdx]?.cat === 'school' &&
+      (type === 'shelf' || type === 'desk')
+    )
+      override = SCHOOL_LOOT;
+    if (
+      !override &&
+      isWorkshopBuilding(this.map.buildings[parsed.bIdx]?.cat ?? '') &&
+      (type === 'shelf' || type === 'desk' || type === 'counter')
+    )
+      override = WORKSHOP_LOOT;
     const rng = mulberry32(refillSeed(this.containerSeed(parsed.bIdx, parsed.furnId), this.clockMin));
     let items = rollLoot(type, rng, this.clockMin, override);
     // 60% of the normal roll, then the difficulty loot multiplier —
@@ -6525,6 +6611,7 @@ export class MapScene extends Phaser.Scene {
       'aiming', // GĐ11
       'reloading', // GĐ11
       'electrical', // GĐ14
+      'metalworking', // GĐ14
     ];
     // GĐ11: the panel grows with the skill list (was hardcoded 11 rows)
     const H = 44 + skillIds.length * SKILLS_ROW_H + 52;
@@ -6562,6 +6649,7 @@ export class MapScene extends Phaser.Scene {
       // GĐ14: the hotwire chance shown is the Electrical path (the
       // effective level is the higher of the two skills).
       electrical: (lv) => `câu dây ${Math.round(hotwireChance(lv) * 100)}% bằng Điện, sửa máy phát +${genRepairAmount(lv)}`,
+      metalworking: (lv) => `tấm thép ${metalPlateHpForLevel(lv)} HP, hàn xe +${weldBodyRepairAmount(lv)}%`,
     };
     skillIds.forEach((id, i) => {
       const st = this.character.skills[id];
@@ -6815,6 +6903,18 @@ export class MapScene extends Phaser.Scene {
       a.total *= m;
       a.left *= m;
     }
+    // GĐ14: welding work is faster with Metalworking (plates on/off);
+    // a forged weapon also runs faster (the recipe is flagged metalwork)
+    if (a.kind === 'barricadeMetal' || a.kind === 'unbarricadeMetal') {
+      const m = metalworkingTimeMult(skillLevel(this.character.skills, 'metalworking'));
+      a.total *= m;
+      a.left *= m;
+    }
+    if (a.kind === 'craft' && a.recipeId && recipeById(a.recipeId)?.metalwork) {
+      const m = metalworkingTimeMult(skillLevel(this.character.skills, 'metalworking'));
+      a.total *= m;
+      a.left *= m;
+    }
     this.timed = a;
     this.timedText.setVisible(true);
     this.drawTimedUi();
@@ -6984,6 +7084,9 @@ export class MapScene extends Phaser.Scene {
       ) {
         // GĐ14: electrical crafts train Electrical
         this.gainSkillXp('electrical', SKILL_XP.electricalCraft);
+      } else if (r.metalwork) {
+        // GĐ14: forging a metal weapon teaches Metalworking
+        this.gainSkillXp('metalworking', SKILL_XP.metalworkingCraft);
       }
       if (this.invOpen) this.buildPanel();
       if (this.craftOpen) this.buildCraftPanel();
@@ -7108,6 +7211,71 @@ export class MapScene extends Phaser.Scene {
         this.showNotice(`Đã gỡ 1 ván (${s.planks} còn lại)`);
       }
       this.gainSkillXp('carpentry', SKILL_XP.carpentryUnbarricade);
+      if (this.invOpen) this.buildPanel();
+    } else if (a.kind === 'barricadeMetal' && a.bIdx !== undefined) {
+      // GĐ14: weld a steel plate on — re-validate everything (the
+      // player could not move, but the panel lets them drop items
+      // mid-weld; a zombie could also have broken the door meanwhile)
+      const s = this.barricadeOf(a.bIdx);
+      const mw = skillLevel(this.character.skills, 'metalworking');
+      if (s.doorHp <= 0) {
+        this.showNotice('Cửa đã hỏng — không hàn được nữa');
+        return;
+      }
+      if (s.metal >= BARRICADE.maxMetalPlates) {
+        this.showNotice('Cửa đã hàn kín rồi');
+        return;
+      }
+      if (!canWeldPlate(mw)) {
+        this.showNotice('Hàn cửa thép cần Kim khí cấp 1');
+        return;
+      }
+      if (!hasTool(this.inventory, 'welding_torch')) {
+        this.showNotice('Mỏ hàn đã mất — hàn thất bại');
+        return;
+      }
+      if (
+        countOfDef(this.inventory, 'metal_sheet') < BARRICADE.metalSheetsPerPlate ||
+        countOfDef(this.inventory, 'gas_canister') < METAL.gasPerWeld
+      ) {
+        this.showNotice('Không còn đủ tấm kim loại / bình gas');
+        return;
+      }
+      removeDefs(this.inventory, 'metal_sheet', BARRICADE.metalSheetsPerPlate);
+      removeDefs(this.inventory, 'gas_canister', METAL.gasPerWeld);
+      // GĐ14: plates are tougher with Metalworking (60 + 6/level)
+      addMetalPlate(s, metalPlateHpForLevel(mw));
+      this.sfx.knock();
+      const door = this.getDoor(a.bIdx);
+      this.emitNoise('dismantle', door.mid.x, door.mid.y); // welding
+      this.showNotice(`Đã hàn tấm thép (${s.metal}/${BARRICADE.maxMetalPlates}, ${metalPlateHpForLevel(mw)} HP)`);
+      this.gainSkillXp('metalworking', SKILL_XP.metalworkingBarricade);
+      if (this.invOpen) this.buildPanel();
+    } else if (a.kind === 'unbarricadeMetal' && a.bIdx !== undefined) {
+      // GĐ14: cut a steel plate off — the torch must still be there;
+      // one sheet comes back (the other was consumed by the weld)
+      const s = this.barricadeOf(a.bIdx);
+      if (!hasTool(this.inventory, 'welding_torch')) {
+        this.showNotice('Mỏ hàn đã mất — gỡ thép thất bại');
+        return;
+      }
+      if (!removeMetalPlate(s, metalPlateHpForLevel(skillLevel(this.character.skills, 'metalworking')))) {
+        this.showNotice('Cửa chưa được hàn thép');
+        return;
+      }
+      const sheet = makeItem('metal_sheet');
+      if (!this.inventory.add(sheet)) {
+        const door = this.getDoor(a.bIdx);
+        this.groundItems.push({
+          x: door.mid.x + door.nx * 1.2,
+          y: door.mid.y + door.ny * 1.2,
+          item: sheet,
+        });
+        this.showNotice(`Đã gỡ 1 tấm thép (${s.metal} còn lại) — túi đầy, tấm kim loại rơi xuống đất`);
+      } else {
+        this.showNotice(`Đã gỡ 1 tấm thép (${s.metal} còn lại, +1 tấm kim loại)`);
+      }
+      this.gainSkillXp('metalworking', SKILL_XP.metalworkingUnbarricade);
       if (this.invOpen) this.buildPanel();
     } else if (
       a.kind === 'build' &&
@@ -7314,6 +7482,30 @@ export class MapScene extends Phaser.Scene {
         removeDefs(this.inventory, 'spare_tire', 1);
         car.flatTires = Math.max(0, car.flatTires - 1);
         this.showNotice('Đã thay lốp mới — xe chạy lại như cũ');
+      } else if (a.repairWhat === 'weldBody') {
+        // GĐ14: weld the body — re-validate the kit (torch + sheet +
+        // gas) and the level; the weld restores more than a scrap patch
+        const mw = skillLevel(this.character.skills, 'metalworking');
+        if (!canWeldRepair(mw)) {
+          this.showNotice('Hàn thân xe cần Kim khí cấp 2');
+          return;
+        }
+        if (!hasTool(this.inventory, 'welding_torch')) {
+          this.showNotice('Mỏ hàn đã mất — hàn thất bại');
+          return;
+        }
+        if (
+          countOfDef(this.inventory, 'metal_sheet') < METAL.sheetsPerWeldRepair ||
+          countOfDef(this.inventory, 'gas_canister') < METAL.gasPerWeld
+        ) {
+          this.showNotice('Tấm kim loại / bình gas đã mất — hàn thất bại');
+          return;
+        }
+        removeDefs(this.inventory, 'metal_sheet', METAL.sheetsPerWeldRepair);
+        removeDefs(this.inventory, 'gas_canister', METAL.gasPerWeld);
+        const gain = weldBodyRepairAmount(mw);
+        car.body = Math.min(100, car.body + gain);
+        this.showNotice(`Đã hàn thân xe +${gain}% (giờ ${Math.round(car.body)}%)`);
       } else {
         if (countOfDef(this.inventory, 'scrap_metal') < VEHICLES.scrapPerBodyRepair) {
           this.showNotice('Kim loại phế liệu đã mất — sửa thất bại');
@@ -7324,7 +7516,12 @@ export class MapScene extends Phaser.Scene {
         car.body = Math.min(100, car.body + gain);
         this.showNotice(`Đã sửa thân xe +${gain}% (giờ ${Math.round(car.body)}%)`);
       }
-      this.gainSkillXp('mechanics', SKILL_XP.mechanicsRepair);
+      // GĐ14: a weld teaches Metalworking, a scrap patch Mechanics
+      if (a.repairWhat === 'weldBody') {
+        this.gainSkillXp('metalworking', SKILL_XP.metalworkingWeldRepair);
+      } else {
+        this.gainSkillXp('mechanics', SKILL_XP.mechanicsRepair);
+      }
       if (this.invOpen) this.buildPanel();
     } else if (a.kind === 'refuel' && a.carIdx !== undefined && a.pumpIdx !== undefined) {
       // GĐ9: refuel at a pump — the car's tank fills from the station
@@ -8010,6 +8207,57 @@ export class MapScene extends Phaser.Scene {
     });
   }
 
+  /**
+   * GĐ14: O near a door — weld a steel plate onto it (Metalworking 1+).
+   * Costs 2 metal sheets + 1 gas canister (the weld consumes propane);
+   * the welding torch is the tool (kept, not consumed). Max 2 plates
+   * per door; one plate is 60 + 6/level HP — twice a wooden plank.
+   */
+  private tryBarricadeMetal(): void {
+    const t = this.nearestBarricade;
+    if (!t) {
+      this.showNotice('Không có cửa nào gần đây để hàn thép');
+      return;
+    }
+    if (this.timed) {
+      this.showNotice('Đang làm việc khác — đợi xong đã');
+      return;
+    }
+    const s = this.barricadeOf(t.bIdx);
+    if (s.doorHp <= 0) {
+      this.showNotice('Cửa đã hỏng — không hàn được nữa');
+      return;
+    }
+    if (s.metal >= BARRICADE.maxMetalPlates) {
+      this.showNotice(`Cửa đã hàn kín (${BARRICADE.maxMetalPlates} tấm thép)`);
+      return;
+    }
+    const mw = skillLevel(this.character.skills, 'metalworking');
+    if (!canWeldPlate(mw)) {
+      this.showNotice('Hàn cửa thép cần Kim khí cấp 1');
+      return;
+    }
+    if (!hasTool(this.inventory, 'welding_torch')) {
+      this.showNotice('Cần mỏ hàn để hàn thép');
+      return;
+    }
+    if (countOfDef(this.inventory, 'metal_sheet') < BARRICADE.metalSheetsPerPlate) {
+      this.showNotice(`Cần ${BARRICADE.metalSheetsPerPlate} tấm kim loại`);
+      return;
+    }
+    if (countOfDef(this.inventory, 'gas_canister') < METAL.gasPerWeld) {
+      this.showNotice('Cần 1 bình gas để hàn');
+      return;
+    }
+    this.startTimed({
+      kind: 'barricadeMetal',
+      label: 'Hàn tấm thép lên cửa',
+      total: METAL.weldTimeSec,
+      left: METAL.weldTimeSec,
+      bIdx: t.bIdx,
+    });
+  }
+
   private tryUnbarricade(): void {
     const t = this.nearestBarricade;
     if (!t) {
@@ -8021,6 +8269,24 @@ export class MapScene extends Phaser.Scene {
       return;
     }
     const s = this.barricadeOf(t.bIdx);
+    // GĐ14: steel is the outermost layer — it is cut off first (the
+    // torch is the tool; a wood plank cannot be reached under steel).
+    // Cutting a plate off returns 1 sheet (the other was consumed by
+    // the weld); the gas is gone for good.
+    if (s.metal > 0) {
+      if (!hasTool(this.inventory, 'welding_torch')) {
+        this.showNotice('Cần mỏ hàn để gỡ tấm thép');
+        return;
+      }
+      this.startTimed({
+        kind: 'unbarricadeMetal',
+        label: 'Gỡ tấm thép khỏi cửa',
+        total: METAL.unplateTimeSec,
+        left: METAL.unplateTimeSec,
+        bIdx: t.bIdx,
+      });
+      return;
+    }
     if (s.planks <= 0) {
       this.showNotice('Cửa chưa được chắn');
       return;
@@ -8248,11 +8514,21 @@ export class MapScene extends Phaser.Scene {
       s = freshBarricade();
       this.barricades.set(bIdx, s);
     }
+    // GĐ14: saves from before steel plates have no metal fields — a
+    // missing field is 0 plates at full HP (a loaded barricade is
+    // still exactly the wood it was; nothing is invented).
+    if (s.metal === undefined) s.metal = 0;
+    if (s.metalHp === undefined) s.metalHp = BARRICADE.metalPlateHp;
     return s;
   }
 
   private doorPlanks(bIdx: number): number {
     return this.barricadeOf(bIdx).planks;
+  }
+
+  /** GĐ14: steel plates on this door (0 when there are none). */
+  private doorMetal(bIdx: number): number {
+    return this.barricadeOf(bIdx).metal;
   }
 
   private isDoorBroken(bIdx: number): boolean {
@@ -10052,7 +10328,11 @@ export class MapScene extends Phaser.Scene {
     if (this.nearestDismantle) lines.push(`> F: ${this.nearestDismantle.label}`);
     if (this.nearestBarricade) {
       const n = this.doorPlanks(this.nearestBarricade.bIdx);
-      lines.push(n > 0 ? `> N: Gỡ ván (${n} ván)` : '> B: Chắn cửa (cần búa + ván + đinh)');
+      const m = this.doorMetal(this.nearestBarricade.bIdx);
+      // GĐ14: steel is the outermost layer — N cuts it off first
+      if (m > 0) lines.push(`> N: Gỡ thép (${m} tấm)`);
+      else if (n > 0) lines.push(`> N: Gỡ ván (${n} ván)`);
+      else lines.push('> B: Chắn cửa (cần búa + ván + đinh)  |  O: Hàn cửa thép (Kim khí 1 + mỏ hàn + tấm kim loại + bình gas)');
     }
     if (this.placing) lines.push(`> Đang đặt: ${this.placing.buildKind === 'wall' ? 'tường gỗ' : this.placing.buildKind === 'floor' ? 'sàn gỗ' : this.placing.buildKind === 'crate' ? 'thùng gỗ' : this.placing.buildKind === 'collector' ? 'thùng hứng nước mưa' : 'máy phát điện'} — Enter: xây, Esc: hủy`);
     if (this.timed) lines.push(`> ${this.timed.label}...`);
