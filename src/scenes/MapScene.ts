@@ -424,6 +424,9 @@ import {
   furnitureAtlasFrame,
   propAtlasFrame,
 } from '../zomboidSprites';
+// GĐ44: 60 FPS Chunked Painted Terrain & Per-Building Painted Texture Cache (Real Zomboid Art)
+import { TerrainChunkManager, ZOMBOID_MAT_TEXTURES } from '../terrainChunks';
+import { BuildingTextureCache } from '../buildingCache';
 // GĐ13: corpse loot — dead zombies leave lootable bodies
 import {
   CORPSE_KEY_RADIUS,
@@ -1310,6 +1313,13 @@ export class MapScene extends Phaser.Scene {
   private pPoolUsed = 0;
   // --- GĐ42: zero-framebuffer Zomboid FOV shadow shroud graphics layer ---
   private fovGfx: Phaser.GameObjects.Graphics | null = null;
+  // --- GĐ44: 60 FPS Chunked Painted Terrain & Per-Building Painted Texture Cache ---
+  private terrainChunks: TerrainChunkManager | null = null;
+  private buildingCache: BuildingTextureCache | null = null;
+  private doorUnderGfx: Phaser.GameObjects.Graphics | null = null;
+  private doorOverGfx: Phaser.GameObjects.Graphics | null = null;
+  private currentItemDepth = 0.5;
+  private currentItemAfterPlayer = false;
   // --- GĐ25: blood decals & combat/ambient VFX particles ---
   private bloodDecals: BloodDecal[] = [];
   private vfxParticles: VfxParticle[] = [];
@@ -1519,6 +1529,10 @@ export class MapScene extends Phaser.Scene {
     if (USE_ZOMBOID_ATLAS) {
       this.load.spritesheet(FURNITURE_SHEET.key, FURNITURE_SHEET.path, { frameWidth: FURNITURE_SHEET.frameW, frameHeight: FURNITURE_SHEET.frameH });
       this.load.spritesheet(PROPS_SHEET.key, PROPS_SHEET.path, { frameWidth: PROPS_SHEET.frameW, frameHeight: PROPS_SHEET.frameH });
+    }
+    // GĐ44: real painted seamless Project Zomboid material textures (grass, asphalt, sidewalk, water, roofs, plaster, gạch bông)
+    for (const tex of Object.values(ZOMBOID_MAT_TEXTURES)) {
+      this.load.image(tex.key, tex.path);
     }
   }
 
@@ -1914,6 +1928,13 @@ export class MapScene extends Phaser.Scene {
     this.gfxTop = this.add.graphics().setDepth(2);
     // GĐ42: world-space raycasted FOV shadow shroud (above world sprites, below HUD/night lighting)
     this.fovGfx = this.add.graphics().setDepth(3.2);
+    // GĐ44: Chunked Painted Terrain & Per-Building Painted Texture Cache + door overlays
+    this.terrainChunks?.destroy();
+    this.buildingCache?.destroy();
+    this.terrainChunks = new TerrainChunkManager(this);
+    this.buildingCache = new BuildingTextureCache(this);
+    this.doorUnderGfx = this.add.graphics().setDepth(0.94);
+    this.doorOverGfx = this.add.graphics().setDepth(2.94);
     if (USE_PIXELLAB_NINJA) {
       this.ninjaSprite = this.add
         .image(0, 0, NINJA_SHEETS.idle.key)
@@ -2302,6 +2323,10 @@ export class MapScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.scale.off('resize', onResize);
       this.coopClient?.disconnect();
+      this.terrainChunks?.destroy();
+      this.terrainChunks = null;
+      this.buildingCache?.destroy();
+      this.buildingCache = null;
     });
     // GĐ10: audio unlock (browsers block audio before a gesture) +
     // ambient music pad; a continued run is applied here, AFTER the
@@ -11216,6 +11241,8 @@ export class MapScene extends Phaser.Scene {
     g.clear();
     gTop.clear();
     this.fovGfx?.clear();
+    this.doorUnderGfx?.clear();
+    this.doorOverGfx?.clear();
     this.zPoolUsed = 0;
     this.bPoolUsed = 0;
     this.cPoolUsed = 0;
@@ -11223,6 +11250,20 @@ export class MapScene extends Phaser.Scene {
     this.kPoolUsed = 0;
     this.fPoolUsed = 0;
     this.pPoolUsed = 0;
+
+    // GĐ44: 60 FPS Chunked Painted Terrain (real Zomboid grass/asphalt/sidewalk/water textures!)
+    const chunksReady =
+      this.terrainChunks !== null &&
+      this.terrainChunks.update(view, {
+        map: this.map,
+        worldCover: this.worldCover,
+        mapDetails: this.mapDetails,
+        roadGrid: this.roadGrid,
+        cellSize: CELL,
+      });
+    if (this.groundGrainTile) {
+      this.groundGrainTile.setVisible(!chunksReady && this.gfxSettings.quality !== 'low');
+    }
 
     // world bbox of the view (invert iso at the 4 corners)
     const c1 = screenToWorld(view.left - m, view.top - m);
@@ -11234,28 +11275,30 @@ export class MapScene extends Phaser.Scene {
     const wMinY = Math.min(c1.y, c2.y, c3.y, c4.y);
     const wMaxY = Math.max(c1.y, c2.y, c3.y, c4.y);
 
-    // ground: grass base over the whole map bbox
-    this.fillWorldPoly(g, [
-      [this.mapBBox.minX, this.mapBBox.minY],
-      [this.mapBBox.maxX, this.mapBBox.minY],
-      [this.mapBBox.maxX, this.mapBBox.maxY],
-      [this.mapBBox.minX, this.mapBBox.maxY],
-    ], C.grass, 0);
-
-    // grass patches in view
-    for (const p of this.grassPatches) {
-      if (p.x < wMinX || p.x > wMaxX || p.y < wMinY || p.y > wMaxY) continue;
+    if (!chunksReady) {
+      // ground: grass base over the whole map bbox
       this.fillWorldPoly(g, [
-        [p.x, p.y],
-        [p.x + p.w, p.y],
-        [p.x + p.w, p.y + p.h],
-        [p.x, p.y + p.h],
-      ], p.c, 0);
-    }
+        [this.mapBBox.minX, this.mapBBox.minY],
+        [this.mapBBox.maxX, this.mapBBox.minY],
+        [this.mapBBox.maxX, this.mapBBox.maxY],
+        [this.mapBBox.minX, this.mapBBox.maxY],
+      ], C.grass, 0);
 
-    // GĐ16: ground cover — sidewalk/alley/yard/park/market/site,
-    // drawn on the grass base and under water/roads/buildings
-    if (this.worldCover) drawWorldCover(g, this.worldCover, { minX: wMinX, minY: wMinY, maxX: wMaxX, maxY: wMaxY });
+      // grass patches in view
+      for (const p of this.grassPatches) {
+        if (p.x < wMinX || p.x > wMaxX || p.y < wMinY || p.y > wMaxY) continue;
+        this.fillWorldPoly(g, [
+          [p.x, p.y],
+          [p.x + p.w, p.y],
+          [p.x + p.w, p.y + p.h],
+          [p.x, p.y + p.h],
+        ], p.c, 0);
+      }
+
+      // GĐ16: ground cover — sidewalk/alley/yard/park/market/site,
+      // drawn on the grass base and under water/roads/buildings
+      if (this.worldCover) drawWorldCover(g, this.worldCover, { minX: wMinX, minY: wMinY, maxX: wMaxX, maxY: wMaxY });
+    }
 
     // water (with GĐ23 animated lake shimmer & raindrop rings + GĐ27 clipped polygons & lakeside railing)
     const isRainingNow = this.currentWeather() === 'rain_light' || this.currentWeather() === 'rain_heavy';
@@ -11264,7 +11307,7 @@ export class MapScene extends Phaser.Scene {
       const w = waterList[wi];
       const bb = polyBBox(w.poly);
       if (bb.maxX < wMinX || bb.minX > wMaxX || bb.maxY < wMinY || bb.minY > wMaxY) continue;
-      this.fillWorldPoly(g, w.poly, C.water, 0);
+      if (!chunksReady) this.fillWorldPoly(g, w.poly, C.water, 0);
       if (this.gfxPreset.waterRipples) {
         const step = 11;
         const xStart = Math.max(bb.minX + 3, Math.floor(wMinX / step) * step);
@@ -11338,10 +11381,12 @@ export class MapScene extends Phaser.Scene {
       const [ax, ay] = r.pts[si];
       const [bx, by] = r.pts[si + 1];
       const curb = roadCurbStyle(r.type);
-      if (curb.hasCurb && curb.curbWidthM > 0) {
-        this.fillRoadSegment(g, ax, ay, bx, by, r.w + curb.curbWidthM * 2, curb.curbColor);
+      if (!chunksReady) {
+        if (curb.hasCurb && curb.curbWidthM > 0) {
+          this.fillRoadSegment(g, ax, ay, bx, by, r.w + curb.curbWidthM * 2, curb.curbColor);
+        }
+        this.fillRoadSegment(g, ax, ay, bx, by, r.w, roadColor(r.type));
       }
-      this.fillRoadSegment(g, ax, ay, bx, by, r.w, roadColor(r.type));
       // GĐ42: wet-asphalt specular rain sheen on paved Hanoi roads
       if (wetSheen > 0.02 && curb.wetReflectivity >= 0.7) {
         const s1 = worldToScreen(ax, ay, 0.02);
@@ -11376,36 +11421,38 @@ export class MapScene extends Phaser.Scene {
     // GĐ10: road joints — a filled ellipse at every vertex caps the
     // corner gap between two segment quads (the GĐ0 "vết nối hở ở góc
     // cua"). Deduplicated per vertex+width so a crossing draws once.
-    const joints = new Map<string, { x: number; y: number; w: number; color: number }>();
-    for (const key of segs) {
-      const [ri, si] = key.split(':').map(Number);
-      const r = this.map.roads[ri];
-      for (const [jx, jy] of [r.pts[si], r.pts[si + 1]] as [number, number][]) {
-        joints.set(`${jx},${jy}:${r.w}`, { x: jx, y: jy, w: r.w, color: roadColor(r.type) });
+    if (!chunksReady) {
+      const joints = new Map<string, { x: number; y: number; w: number; color: number }>();
+      for (const key of segs) {
+        const [ri, si] = key.split(':').map(Number);
+        const r = this.map.roads[ri];
+        for (const [jx, jy] of [r.pts[si], r.pts[si + 1]] as [number, number][]) {
+          joints.set(`${jx},${jy}:${r.w}`, { x: jx, y: jy, w: r.w, color: roadColor(r.type) });
+        }
       }
-    }
-    for (const j of joints.values()) {
-      const p = worldToScreen(j.x, j.y, 0);
-      const { rx, ry } = roadJointRadii(j.w);
-      g.fillStyle(j.color, 1);
-      g.fillEllipse(p.x, p.y, rx * 2, ry * 2);
-    }
-    // centre lines on major roads
-    g.lineStyle(1, C.centreLine, 0.85);
-    for (const key of segs) {
-      const [ri, si] = key.split(':').map(Number);
-      const r = this.map.roads[ri];
-      if (r.type !== 'primary' && r.type !== 'secondary' && r.type !== 'tertiary') continue;
-      const [ax, ay] = r.pts[si];
-      const [bx, by] = r.pts[si + 1];
-      // dashed: draw only the middle 55% of each segment
-      const mx1 = ax + (bx - ax) * 0.22;
-      const my1 = ay + (by - ay) * 0.22;
-      const mx2 = ax + (bx - ax) * 0.78;
-      const my2 = ay + (by - ay) * 0.78;
-      const s1 = worldToScreen(mx1, my1, 0);
-      const s2 = worldToScreen(mx2, my2, 0);
-      g.lineBetween(s1.x, s1.y, s2.x, s2.y);
+      for (const j of joints.values()) {
+        const p = worldToScreen(j.x, j.y, 0);
+        const { rx, ry } = roadJointRadii(j.w);
+        g.fillStyle(j.color, 1);
+        g.fillEllipse(p.x, p.y, rx * 2, ry * 2);
+      }
+      // centre lines on major roads
+      g.lineStyle(1, C.centreLine, 0.85);
+      for (const key of segs) {
+        const [ri, si] = key.split(':').map(Number);
+        const r = this.map.roads[ri];
+        if (r.type !== 'primary' && r.type !== 'secondary' && r.type !== 'tertiary') continue;
+        const [ax, ay] = r.pts[si];
+        const [bx, by] = r.pts[si + 1];
+        // dashed: draw only the middle 55% of each segment
+        const mx1 = ax + (bx - ax) * 0.22;
+        const my1 = ay + (by - ay) * 0.22;
+        const mx2 = ax + (bx - ax) * 0.78;
+        const my2 = ay + (by - ay) * 0.78;
+        const s1 = worldToScreen(mx1, my1, 0);
+        const s2 = worldToScreen(mx2, my2, 0);
+        g.lineBetween(s1.x, s1.y, s2.x, s2.y);
+      }
     }
     // GĐ27: zebra crosswalks at major intersections & concrete bridges with railings over Tô Lịch river
     if (this.mapDetails) {
@@ -11809,7 +11856,13 @@ export class MapScene extends Phaser.Scene {
       items.push({ depth: d.x + d.y, sd: d, alpha: 1 });
     }
     items.sort((a, b2) => a.depth - b2.depth);
-    for (const it of items) {
+    this.buildingCache?.beginFrame();
+    const totalItems = Math.max(1, items.length);
+    for (let itemIdx = 0; itemIdx < items.length; itemIdx++) {
+      const it = items[itemIdx];
+      const normOrder = itemIdx / totalItems;
+      this.currentItemAfterPlayer = it.depth > pDepth;
+      this.currentItemDepth = this.currentItemAfterPlayer ? 2.05 + normOrder * 0.82 : 0.05 + normOrder * 0.82;
       // PIXELLAB TRIAL: two world layers keep the Y-sort exact — items
       // at or before the player's depth draw below the sprite (gfx),
       // items after the player draw above it (gfxTop). The order is
@@ -11836,6 +11889,7 @@ export class MapScene extends Phaser.Scene {
       else if (it.sd) drawSurfaceDetail(gg, it.sd, wetFactor(this.currentWeather()));
       else this.drawPlayer(gg);
     }
+    this.buildingCache?.endFrame();
     // GĐ9: headlight cone at night (lights on, driving) — a warm wedge
     // ahead of the car, drawn after everything so it reads as light
     if (this.driving && this.driving.lights) {
@@ -11900,11 +11954,10 @@ export class MapScene extends Phaser.Scene {
     if (USE_ZOMBOID_ATLAS && this.gfxPreset.worldSprites && fr >= 0 && this.textures.exists(PROPS_SHEET.key)) {
       const p = worldToScreen(bl.x, bl.y, 0);
       const sp = this.acquirePropSprite();
-      const depth = bl.x + bl.y > this.player.x + this.player.y ? 1.46 : 0.63;
       sp.setFrame(fr)
         .setPosition(Math.round(p.x), Math.round(p.y))
         .setScale(PROPS_SHEET.scale * 0.88)
-        .setDepth(depth)
+        .setDepth(this.currentItemDepth)
         .setVisible(true);
       if (bl.kind === 'collector') {
         const frac = (bl.water ?? 0) / COLLECTOR.cap;
@@ -11936,11 +11989,10 @@ export class MapScene extends Phaser.Scene {
     if (USE_ZOMBOID_ATLAS && this.gfxPreset.worldSprites && fr >= 0 && this.textures.exists(PROPS_SHEET.key)) {
       const p = worldToScreen(gen.x, gen.y, 0);
       const sp = this.acquirePropSprite();
-      const depth = gen.x + gen.y > this.player.x + this.player.y ? 1.46 : 0.63;
       sp.setFrame(fr)
         .setPosition(Math.round(p.x), Math.round(p.y))
         .setScale(PROPS_SHEET.scale * 0.92)
-        .setDepth(depth)
+        .setDepth(this.currentItemDepth)
         .setVisible(true);
     } else {
       this.drawBox(g, gen.x, gen.y, 0.9, 0.7, 0.7, 0x8a8a92, 0x5a5a62);
@@ -12123,6 +12175,19 @@ export class MapScene extends Phaser.Scene {
         g.fillStyle(0x0b0e12, sh.alpha * alpha);
         g.fillPoints(sPts, true);
       }
+    }
+    // GĐ44: 60 FPS LRU painted texture building cache (real painted plaster walls + clay-tile/concrete roofs!)
+    if (
+      !hideRoof &&
+      bIdx >= 0 &&
+      this.buildingCache &&
+      this.buildingCache.drawCached(b, bIdx, this.shopfronts.get(bIdx) ?? null, alpha, hideRoof, this.currentItemDepth)
+    ) {
+      // Interactive door & windows still draw live on top of the cached painted building sprite
+      const doorG = this.currentItemAfterPlayer ? (this.doorOverGfx ?? g) : (this.doorUnderGfx ?? g);
+      this.drawDoor(doorG, bIdx);
+      this.drawWindows(doorG, bIdx, alpha);
+      return;
     }
     // world variety: deterministic detail (windows, signs, awnings,
     // balconies, roof shapes) — same spec every run for a given house
@@ -14950,10 +15015,9 @@ export class MapScene extends Phaser.Scene {
     if (USE_WORLD_SPRITES && this.gfxPreset.worldSprites && this.textures.exists(CAR_SHEET.key)) {
       const p = worldToScreen(car.x, car.y, 0);
       const sp = this.acquireCarSprite();
-      const depth = car.x + car.y > this.player.x + this.player.y ? 1.45 : 0.65;
       sp.setFrame(carSpriteFrame(car.angle, car.type))
         .setPosition(Math.round(p.x), Math.round(p.y))
-        .setDepth(depth)
+        .setDepth(this.currentItemDepth)
         .setTint(car.body <= 0 ? 0x3a3a3a : car.color)
         .setAlpha(1)
         .setVisible(true);
@@ -15078,11 +15142,10 @@ export class MapScene extends Phaser.Scene {
     if (USE_ZOMBOID_ATLAS && this.gfxPreset.worldSprites && fr >= 0 && this.textures.exists(FURNITURE_SHEET.key)) {
       const p = worldToScreen(f.x, f.y, 0);
       const sp = this.acquireFurnSprite();
-      const depth = f.x + f.y > this.player.x + this.player.y ? 1.48 : 0.64;
       sp.setFrame(fr)
         .setPosition(Math.round(p.x), Math.round(p.y))
         .setScale(FURNITURE_SHEET.scale)
-        .setDepth(depth)
+        .setDepth(this.currentItemDepth)
         .setVisible(true);
       return;
     }
@@ -15154,13 +15217,12 @@ export class MapScene extends Phaser.Scene {
       g.fillStyle(0x0b0e12, 0.24);
       g.fillEllipse(Math.round(base.x), Math.round(base.y), Math.round(t.r * PX_PER_M * 1.9), Math.round(t.r * PX_PER_M * 0.95));
       const sp = this.acquireTreeSprite();
-      const depth = t.x + t.y > this.player.x + this.player.y ? 1.55 : 0.62;
-      const sc = Math.max(0.72, Math.min(1.35, (t.r / 2.2) * TREE_SHEET.scale));
+      const sc = Math.max(0.78, Math.min(1.42, (t.r / 2.1) * TREE_SHEET.scale));
       sp.setFrame(treeVariantCol(t.x, t.y))
         .setPosition(Math.round(base.x), Math.round(base.y))
         .setScale(sc)
         .setRotation(treeWindSwayRad(this.gfxClockSec, this.currentWeather(), t.x, t.y))
-        .setDepth(depth)
+        .setDepth(this.currentItemDepth)
         .setVisible(true);
       return;
     }
@@ -15194,11 +15256,10 @@ export class MapScene extends Phaser.Scene {
     const pFr = propAtlasFrame(p.kind);
     if (USE_ZOMBOID_ATLAS && this.gfxPreset.worldSprites && pFr >= 0 && this.textures.exists(PROPS_SHEET.key)) {
       const sp = this.acquirePropSprite();
-      const depth = p.x + p.y > this.player.x + this.player.y ? 1.5 : 0.61;
       sp.setFrame(pFr)
         .setPosition(Math.round(base.x), Math.round(base.y))
-        .setScale(PROPS_SHEET.scale * Math.max(0.8, Math.min(1.25, s)))
-        .setDepth(depth)
+        .setScale(PROPS_SHEET.scale * Math.max(0.85, Math.min(1.3, s)))
+        .setDepth(this.currentItemDepth)
         .setVisible(true);
       return;
     }
@@ -15664,7 +15725,7 @@ export class MapScene extends Phaser.Scene {
       sp.setPosition(sx, sy);
       sp.setAlpha(alpha);
       sp.setTint(z.shirt);
-      sp.setDepth(z.x + z.y <= this.player.x + this.player.y ? 0.85 : 2.15);
+      sp.setDepth(this.currentItemDepth);
       sp.setVisible(true);
     } else if (z.type === 'crawler') {
       this.drawCrawler(g, z, alpha, sx, sy, sway);

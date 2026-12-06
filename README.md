@@ -98,6 +98,7 @@ Push lên `master` → GitHub Actions tự build (`npm ci` → `npm run build` �
 - **Kiến trúc, Đường sá & Ambient Occlusion (GĐ41)**: bóng tiếp xúc chân tường (AO), chân tường ẩm rêu, diềm mái đổ bóng, vân mái ngói/mái tôn sóng, bó vỉa bê tông hai bên đường lớn và sàn gạch bông ca-rô / đá mài terrazzo Hà Nội 1993 khi bước vào trong nhà.
 - **Tầm nhìn FOV Đổ Bóng Tường & Đèn Pin Cắt Bóng (GĐ42)**: lớp bóng khuất tầm nhìn (zero-framebuffer, 60 FPS an toàn trên điện thoại HiDPI) phủ xám lạnh ngoài nón nhìn 110° và sau lưng tường nhà, tia đèn pin/đuốc bị tường gạch chặn bóng thật, cùng mặt đường nhựa ánh ướt khi mưa bão.
 - **Bộ Sprite Atlas Isometric 2:1 (GĐ43)**: thay thế toàn bộ nội thất hộp màu (`furniture-iso.png`: giường chiếu cói/chăn con công, tủ lạnh Liên Xô, bếp gas, bàn trà, TV CRT có ăng-ten, tủ chạn, kệ sách...) và đồ phố/căn cứ (`props-iso.png`: quán trà đá bạt sọc, ghế đá, cột đèn đường, bảng tin tổ dân phố, thùng gỗ nan chéo Zomboid, thùng mưa, máy phát điện) bằng sprite atlas zero-GC pool.
+- **Texture Vẽ Tay Thật & Bộ Cache Chunk 60 FPS (GĐ44)**: thay toàn bộ nền cỏ, nhựa đường, vỉa hè, mặt hồ, tường vôi tróc gạch, mái ngói đỏ & mái bê tông phẳng bằng **8 texture vẽ tay liền mạch chuẩn Project Zomboid** (`public/assets/textures/tex-*.png`) kết hợp **Chunked Terrain Cache 512×512** (`TerrainChunkManager`) và **Per-Building Painted Texture Cache** (`BuildingTextureCache`) cùng bộ cây cổ thụ Hà Nội, quán trà đá, thùng gỗ & nội thất 1993 vẽ tay sắc nét.
 
 ## Điều khiển (chuẩn Project Zomboid B42)
 

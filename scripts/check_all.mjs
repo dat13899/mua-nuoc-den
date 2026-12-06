@@ -438,5 +438,12 @@ if (gd43.status !== 0) {
   failed = true;
   console.log(`!! check_gd43_zomboid_atlas.mjs FAILED (exit ${gd43.status})`);
 }
+// GĐ44 Real painted Zomboid material textures, chunked terrain & building texture cache check
+console.log('\n=== check_gd44_painted_world.mjs ===');
+const gd44 = spawnSync(process.execPath, ['scripts/check_gd44_painted_world.mjs'], { stdio: 'inherit' });
+if (gd44.status !== 0) {
+  failed = true;
+  console.log(`!! check_gd44_painted_world.mjs FAILED (exit ${gd44.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);
