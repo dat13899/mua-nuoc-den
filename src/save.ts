@@ -35,6 +35,7 @@ import type { SheetRope } from './floors';
 import type { BikeState } from './twowheel';
 import type { MapNote } from './worldmap';
 import type { Safehouse } from './safehouse';
+import type { ExerciseSave } from './exercise';
 
 export const SAVE_VERSION = 1;
 export const SAVE_KEY = 'zomboid-hanoi-save-v1';
@@ -279,6 +280,9 @@ export interface RunSave {
   /** GĐ20: paper map annotations & safehouses — optional for old saves */
   mapNotes?: MapNote[];
   safehouses?: Safehouse[];
+  /** GĐ47: exercise — muscle strain + interrupted-set progress
+   * (optional — old saves do not have it; the scene starts fresh). */
+  exercise?: ExerciseSave;
 }
 
 export interface SaveData {
@@ -538,6 +542,36 @@ function isBooks(v: unknown): boolean {
 }
 
 /**
+ * GĐ47 exercise: optional (old saves do not have it). When present
+ * it must be { strain, progress } with strain entries { value 0..100,
+ * atMin >= 0 } and progress fractions (0..1). A malformed entry is
+ * discarded with the whole save, like every other corrupt field.
+ */
+function isExercise(v: unknown): boolean {
+  if (v === undefined) return true;
+  if (!isObj(v)) return false;
+  if (!isObj(v.strain) || !isObj(v.progress)) return false;
+  const strainOk = Object.entries(v.strain).every(
+    ([k, s]) =>
+      (k === 'arms' || k === 'legs' || k === 'core' || k === 'full') &&
+      isObj(s) &&
+      isNum((s as { value?: unknown }).value) &&
+      ((s as { value?: unknown }).value as number) >= 0 &&
+      ((s as { value?: unknown }).value as number) <= 100 &&
+      isNum((s as { atMin?: unknown }).atMin) &&
+      ((s as { atMin?: unknown }).atMin as number) >= 0,
+  );
+  const progOk = Object.entries(v.progress).every(
+    ([k, p]) =>
+      (k === 'pushups' || k === 'situps' || k === 'burpees' || k === 'squats') &&
+      isNum(p) &&
+      p >= 0 &&
+      p <= 1,
+  );
+  return strainOk && progOk;
+}
+
+/**
  * GĐ45 VHS tapes: optional (old saves do not have it). When present
  * it must be { watched, progress } with boolean watched flags and
  * progress fractions (0..1). A malformed entry is discarded with
@@ -666,6 +700,7 @@ export function validateSave(data: unknown): SaveData | null {
   if (!isSensorArray(r.sensors)) return null;
   if (!isBooks(r.books)) return null;
   if (!isVhs(r.vhs)) return null;
+  if (!isExercise(r.exercise)) return null;
   if (!isCampfireArray(r.campfires)) return null;
   if (!isTrapArray(r.traps)) return null;
   if (!isNum(r.driving) || !isBool(r.radioOn) || !isNum(r.radioMin) || !isNum(r.lastForecastDay)) return null;

@@ -633,6 +633,27 @@ import {
   vhsXpFor,
   type VhsWatched,
 } from '../vhs';
+// GĐ47: exercise (Zomboid: push-ups / sit-ups / burpees / squats train
+// Strength & Fitness, with muscle strain on over-exertion). Pure logic
+// in exercise.ts; the scene only wires the pill / timed action / save.
+import {
+  EXERCISE,
+  EXERCISES,
+  MUSCLE_NAME,
+  addSetStrain,
+  canExercise,
+  canStartSet,
+  effectiveSkillLevel,
+  exerciseFromSave,
+  exerciseXpFor,
+  freshExerciseState,
+  isSore,
+  setSeconds,
+  soreSpeedMult,
+  strainAt,
+  type ExerciseId,
+  type ExerciseState,
+} from '../exercise';
 // GĐ11: firearms — guns, ammo, ballistics (Zomboid: powerful, loud,
 // ammo scarce). All pure logic lives in firearms.ts; the scene only
 // wires it to input / rendering / noise / timed actions.
@@ -980,7 +1001,9 @@ type InteractKind =
   | 'zone_portal'
   | 'coop_heal'
   // GĐ39: 1972 wartime B52 shelter, sewer escape hatch & Bio-Lab vault
-  | 'wartime_bunker';
+  | 'wartime_bunker'
+  // GĐ47: exercise (context pill when nothing else is nearby)
+  | 'exercise';
 
 interface Interactable {
   kind: InteractKind;
@@ -1043,8 +1066,11 @@ interface OpenContainer {
 // GĐ15 adds baitTrap (bait a trap with a worm / vegetables, 3s).
 // GĐ45 adds watchVhs (watch a VHS skill tape on a powered TV —
 // the tape being watched; progress is kept on cancel like books).
+// GĐ47 adds exercise (one set of push-ups / sit-ups / burpees /
+// squats — the exercise being trained; reps done are kept on cancel
+// like books).
 interface TimedAction {
-  kind: 'craft' | 'dismantle' | 'barricade' | 'unbarricade' | 'barricadeMetal' | 'unbarricadeMetal' | 'build' | 'cook' | 'fish' | 'forage' | 'dig' | 'worms' | 'watch' | 'siphon' | 'hotwire' | 'repair' | 'refuel' | 'pumpfill' | 'reload' | 'clearJam' | 'read' | 'repairGen' | 'burnCorpse' | 'relight' | 'mend' | 'line' | 'baitTrap' | 'watchVhs';
+  kind: 'craft' | 'dismantle' | 'barricade' | 'unbarricade' | 'barricadeMetal' | 'unbarricadeMetal' | 'build' | 'cook' | 'fish' | 'forage' | 'dig' | 'worms' | 'watch' | 'siphon' | 'hotwire' | 'repair' | 'refuel' | 'pumpfill' | 'reload' | 'clearJam' | 'read' | 'repairGen' | 'burnCorpse' | 'relight' | 'mend' | 'line' | 'baitTrap' | 'watchVhs' | 'exercise';
   label: string;
   total: number; // s
   left: number; // s
@@ -1064,6 +1090,7 @@ interface TimedAction {
   gun?: ItemInstance; // GĐ11: the gun being reloaded / unjammed
   book?: ItemInstance; // GĐ13: the skill book being read
   vhs?: ItemInstance; // GĐ45: the VHS tape being watched
+  exerciseId?: ExerciseId; // GĐ47: the exercise being trained (one set)
   genIdx?: number; // GĐ14: generator the repair works on
   corpseId?: number; // GĐ14: the corpse being burned
   campfireId?: number; // GĐ14: the campfire being relit / cooked on
@@ -1277,6 +1304,8 @@ export class MapScene extends Phaser.Scene {
   // GĐ45: VHS tapes — which skills' tapes were watched + interrupted-watch progress
   private vhsWatched: VhsWatched = freshVhsWatched();
   private vhsProgress: Record<string, number> = {};
+  // GĐ47: exercise — muscle strain + interrupted-set progress (reps done)
+  private exercise: ExerciseState = freshExerciseState();
   private placing: { buildKind: BuildKind; recipeId: string; genItem?: ItemInstance } | null = null;
   private sleeping = false;
   private sleepWakeMin = 0;
@@ -1370,6 +1399,10 @@ export class MapScene extends Phaser.Scene {
   private npcDialogOpen = false;
   private npcDialogPanel: Phaser.GameObjects.Container | null = null;
   private npcDialogRect = { x: 0, y: 0, w: 0, h: 0 };
+  // GĐ47: exercise chooser panel (same centered-panel pattern as the
+  // NPC dialog — opened from the 'Tập thể dục' context pill)
+  private exercisePanelOpen = false;
+  private exercisePanel: Phaser.GameObjects.Container | null = null;
   private extraction!: ExtractionState;
   private challengeMode: ChallengeModeId = 'standard';
   private victoryOpen = false;
@@ -1646,6 +1679,9 @@ export class MapScene extends Phaser.Scene {
     // run restores them in applySaveData, which runs after create()).
     this.vhsWatched = freshVhsWatched();
     this.vhsProgress = {};
+    // GĐ47: exercise — a fresh run has no muscle strain and no
+    // half-finished set (a continued run restores them in applySaveData)
+    this.exercise = freshExerciseState();
     // e2e-audit: reset the autosave watermark for a fresh run — after
     // scene.restart() ("Chơi lại") it kept the dead run's last autosave
     // hour, so a restarted run that died in the 09:00 hour would not
@@ -3085,26 +3121,32 @@ export class MapScene extends Phaser.Scene {
       this.fatigue = Math.max(0, this.fatigue - SURVIVAL.fatigueDrainPerMin * gmin * body.fatigueMult);
       if (this.player.running) {
         // GĐ7: Fitness makes running less tiring; Athletic helps more,
-        // Unfit makes it worse
+        // Unfit makes it worse. GĐ47: sore core / whole body counts as
+        // one Fitness level less (muscle strain — effective level).
         this.fatigue = Math.max(
           0,
           this.fatigue -
             SURVIVAL.runFatigueDrainPerMin *
               gmin *
               body.fatigueMult *
-              fitnessFatigueMult(skillLevel(this.character.skills, 'fitness')) *
+              fitnessFatigueMult(
+                effectiveSkillLevel(skillLevel(this.character.skills, 'fitness'), 'fitness', this.exercise, this.clockMin),
+              ) *
               this.character.effects.fatigueDrainMult,
         );
       }
     } else {
       // standing still rests: fatigue slowly comes back
-      // GĐ7: Fitness + Athletic recover faster
+      // GĐ7: Fitness + Athletic recover faster (GĐ47: sore core / whole
+      // body recovers as one Fitness level less)
       this.fatigue = Math.min(
         SURVIVAL.maxFatigue,
         this.fatigue +
           SURVIVAL.idleFatigueRegenPerMin *
             gmin *
-            fitnessRegenMult(skillLevel(this.character.skills, 'fitness')) *
+            fitnessRegenMult(
+              effectiveSkillLevel(skillLevel(this.character.skills, 'fitness'), 'fitness', this.exercise, this.clockMin),
+            ) *
             this.character.effects.fatigueRegenMult,
       );
     }
@@ -3726,6 +3768,7 @@ export class MapScene extends Phaser.Scene {
     if (esc && this.skillsOpen) this.closeSkills();
     if (esc && this.worldMapOpen) this.closeWorldMap();
     if (esc && this.npcDialogOpen) this.closeNpcDialog();
+    if (esc && this.exercisePanelOpen) this.closeExercisePanel();
     // GĐ10: Esc with nothing open pauses the game (Save & quit to menu)
     if (
       esc &&
@@ -3737,6 +3780,7 @@ export class MapScene extends Phaser.Scene {
       !this.skillsOpen &&
       !this.worldMapOpen &&
       !this.npcDialogOpen &&
+      !this.exercisePanelOpen &&
       !this.victoryOpen &&
       !this.placing
     ) {
@@ -4256,6 +4300,7 @@ export class MapScene extends Phaser.Scene {
     if (this.skillsPanel) this.skillsPanel.setPosition(tl.x, tl.y).setScale(inv);
     if (this.worldMapPanel) this.worldMapPanel.setPosition(tl.x, tl.y).setScale(inv);
     if (this.npcDialogPanel) this.npcDialogPanel.setPosition(tl.x, tl.y).setScale(inv);
+    if (this.exercisePanel) this.exercisePanel.setPosition(tl.x, tl.y).setScale(inv);
     if (this.victoryPanel) this.victoryPanel.setPosition(tl.x, tl.y).setScale(inv);
     if (this.moodleContainer) this.moodleContainer.setPosition(tl.x, tl.y).setScale(inv);
     if (this.hotbarContainer) this.hotbarContainer.setPosition(tl.x, tl.y).setScale(inv);
@@ -4432,6 +4477,8 @@ export class MapScene extends Phaser.Scene {
     speed *= this.inventory.speedMult();
     // GĐ6: wounded legs / fractures / pain slow the player (Zomboid)
     speed *= speedMult(this.medical);
+    // GĐ47: sore muscles slow the player a little (Zomboid muscle strain)
+    speed *= soreSpeedMult(this.exercise, this.clockMin);
     // GĐ38: Hanoi monsoon floodwater slows wading (or speeds up if carrying a rubber boat)
     if (this.typhoon && this.currentBuilding < 0) {
       const fDepth = waterDepthAt(this.typhoon, this.player.x, this.player.y);
@@ -5347,11 +5394,13 @@ export class MapScene extends Phaser.Scene {
 
   // --- GĐ1+GĐ2: combat -------------------------------------------------------
   /** Current weapon stats: equipped weapon, or bare hands if none / broken.
-   * GĐ7: Strength adds +5% damage per level; Strong/Weak shift it further. */
+   * GĐ7: Strength adds +5% damage per level; Strong/Weak shift it further.
+   * GĐ47: sore arms / legs count as one Strength level less (muscle strain). */
   private weaponStats(): { damage: number; range: number; cooldown: number; knockback: number } {
     const dmgMult =
-      strengthDamageMult(skillLevel(this.character.skills, 'strength')) *
-      this.character.effects.damageMult;
+      strengthDamageMult(
+        effectiveSkillLevel(skillLevel(this.character.skills, 'strength'), 'strength', this.exercise, this.clockMin),
+      ) * this.character.effects.damageMult;
     const w = this.equippedWeapon;
     if (w) {
       const def = itemDef(w);
@@ -6017,6 +6066,12 @@ export class MapScene extends Phaser.Scene {
         watched: { ...this.vhsWatched },
         progress: { ...this.vhsProgress },
       },
+      // GĐ47: exercise — muscle strain + interrupted-set progress
+      // (strain entries are plain { value, atMin } — JSON-safe as-is)
+      exercise: {
+        strain: { ...this.exercise.strain },
+        progress: { ...this.exercise.progress },
+      },
       // GĐ17: modified windows & upper-floor sheet ropes
       windows: [...this.windowStates.entries()].map(([key, state]) => ({ key, state: { ...state } })),
       sheetRopes: this.sheetRopes.map((rp) => ({ ...rp })),
@@ -6115,6 +6170,10 @@ export class MapScene extends Phaser.Scene {
         }
       }
     }
+    // GĐ47: exercise — old saves have no `exercise` field and load
+    // fresh (no strain, no half-finished set); a stored state is
+    // sanitized by exerciseFromSave (clamps strain 0..100, progress 0..1).
+    this.exercise = exerciseFromSave(r.exercise);
     const { inventory, equippedWeapon } = deserializeInventory(r.inventory);
     this.inventory = inventory;
     // e2e-audit: baseCapacity MUST be set on the NEW inventory (the line
@@ -7571,6 +7630,18 @@ export class MapScene extends Phaser.Scene {
     if (!best && this.isGrassSpot(px, py)) {
       consider({ kind: 'forage', label: 'Hái lượm (cỏ dại)', dist: 1.6 });
     }
+    // GĐ47: exercise — only when nothing else is nearby (dist 999
+    // loses to every real interactable, so it never steals a door /
+    // container / TV pill), and never while driving, riding a bike,
+    // or standing in water (those are hard blocks in canExercise).
+    if (
+      !best &&
+      !this.driving &&
+      !this.ridingBike &&
+      !this.map.water.some((w) => pointInPoly(px, py, w.poly))
+    ) {
+      consider({ kind: 'exercise', label: 'Tập thể dục', dist: 999 });
+    }
     this.nearestInteract = best;
   }
 
@@ -7648,6 +7719,10 @@ export class MapScene extends Phaser.Scene {
       this.showNotice('Đã uống nước vòi (+25 khát)');
     } else if (t.kind === 'tv' && t.building !== undefined) {
       this.tryWatchTv(t.building);
+    } else if (t.kind === 'exercise') {
+      // GĐ47: open the exercise chooser (the full block checks —
+      // chased / wounded / exhausted — run inside tryExercise)
+      this.tryExercise();
     } else if (t.kind === 'collector' && t.collector !== undefined) {
       this.useCollector(t.collector);
     } else if (t.kind === 'generator' && t.generator !== undefined) {
@@ -7669,6 +7744,152 @@ export class MapScene extends Phaser.Scene {
         this.showNotice('Túi đã đầy — không nhặt được');
       }
     }
+  }
+
+  // --- GĐ47: exercise (Zomboid: train Strength / Fitness with
+  // push-ups / sit-ups / burpees / squats) --------------------------------
+  /** E on the 'Tập thể dục' pill: run the block checks, then open the chooser. */
+  private tryExercise(): void {
+    if (this.timed) {
+      this.showNotice('Đang làm việc khác — đợi xong đã');
+      return;
+    }
+    if (this.exercisePanelOpen) {
+      this.closeExercisePanel();
+      return;
+    }
+    // chased: any zombie in 'chase' state within 20m (same range the
+    // groan code uses for "danger close by")
+    let chased = false;
+    for (const z of this.zombies) {
+      if (z.state !== 'chase') continue;
+      if (Math.hypot(z.x - this.player.x, z.y - this.player.y) <= 20) {
+        chased = true;
+        break;
+      }
+    }
+    const chk = canExercise({
+      fatigue: this.fatigue,
+      driving: this.driving !== null || this.ridingBike !== null,
+      inWater: this.map.water.some((w) => pointInPoly(this.player.x, this.player.y, w.poly)),
+      severelyWounded:
+        isBleeding(this.medical) ||
+        worstUnsplintedFracture(this.medical) !== null ||
+        this.medical.pain >= MED.painSlowAt,
+      chased,
+    });
+    if (!chk.ok) {
+      this.showNotice(chk.reason ?? 'Không tập được lúc này');
+      return;
+    }
+    this.openExercisePanel();
+  }
+
+  /** Centered chooser panel: 4 exercises, each showing its skill, XP and soreness state. */
+  private openExercisePanel(): void {
+    this.closeAllOverlays();
+    this.exercisePanelOpen = true;
+    const w = this.scale.width;
+    const h = this.scale.height;
+    const pw = Math.min(480, w - 24);
+    const ph = 250;
+    const px = Math.round((w - pw) / 2);
+    const py = Math.round((h - ph) / 2);
+    const c = this.add.container(0, 0).setScrollFactor(0).setDepth(1810);
+    this.exercisePanel = c;
+    c.add(this.add.rectangle(0, 0, w, h, 0x0a0a0a, 0.6).setOrigin(0, 0));
+    c.add(this.add.rectangle(px, py, pw, ph, 0x1b201c, 0.96).setOrigin(0, 0).setStrokeStyle(2, 0x82a488));
+    c.add(
+      this.add.text(px + 14, py + 12, 'Tập thể dục', {
+        fontFamily: UI_FONT,
+        fontSize: '16px',
+        color: '#ffe082',
+      }),
+    );
+    c.add(
+      this.add.text(px + 14, py + 34, '10 lần/lượt · tập quá sức gây căng cơ (nghỉ vài giờ là hết)', {
+        fontFamily: UI_FONT,
+        fontSize: '14px',
+        color: '#b8c8b8',
+      }),
+    );
+    const closeBtn = this.add
+      .text(px + pw - 14, py + 10, 'Đóng [Esc]', {
+        fontFamily: UI_FONT,
+        fontSize: '14px',
+        color: '#ffffff',
+        backgroundColor: '#7a3830',
+        padding: { x: 8, y: 4 },
+      })
+      .setOrigin(1, 0)
+      .setInteractive({ useHandCursor: true });
+    closeBtn.on('pointerdown', () => this.closeExercisePanel());
+    c.add(closeBtn);
+    let ry = py + 62;
+    for (const id of ['pushups', 'squats', 'situps', 'burpees'] as ExerciseId[]) {
+      const def = EXERCISES[id];
+      const sore = isSore(this.exercise, def.muscle, this.clockMin);
+      const strain = Math.round(strainAt(this.exercise, def.muscle, this.clockMin));
+      const done = this.exercise.progress[id] ?? 0;
+      const blocked = canStartSet(this.exercise, id, this.clockMin);
+      const xp = exerciseXpFor(id, this.exercise, this.clockMin);
+      let suffix = `+${xp} XP ${SKILL_NAME[def.skill]}`;
+      if (sore) suffix += ` · ${MUSCLE_NAME[def.muscle]} đang căng (XP một nửa)`;
+      if (done > 0) suffix += ` · đang tập dở ${Math.round(done * 100)}%`;
+      if (!blocked.ok) suffix = `${MUSCLE_NAME[def.muscle]} quá căng (căng ${strain}/100) — nghỉ đã`;
+      const row = this.add
+        .text(px + 14, ry, `${def.name} — ${suffix}`, {
+          fontFamily: UI_FONT,
+          fontSize: '15px',
+          color: blocked.ok ? '#ffffff' : '#888888',
+          backgroundColor: blocked.ok ? '#48563a' : '#3a3a3a',
+          padding: { x: 10, y: 7 },
+        })
+        .setInteractive({ useHandCursor: true });
+      row.on('pointerdown', () => {
+        const chk2 = canStartSet(this.exercise, id, this.clockMin);
+        if (!chk2.ok) {
+          this.showNotice(chk2.reason ?? 'Không tập được');
+          return;
+        }
+        this.closeExercisePanel();
+        this.startExerciseSet(id);
+      });
+      c.add(row);
+      ry += 42;
+    }
+    c.add(
+      this.add.text(px + 14, ry + 2, 'Mệt -6/lượt · 25 giây/lượt · ngắt khi di chuyển/bị đánh', {
+        fontFamily: UI_FONT,
+        fontSize: '14px',
+        color: '#b8c8b8',
+      }),
+    );
+  }
+
+  private closeExercisePanel(): void {
+    if (this.exercisePanel) {
+      this.exercisePanel.destroy();
+      this.exercisePanel = null;
+    }
+    this.exercisePanelOpen = false;
+  }
+
+  /** Start one set (resuming from the reps already done, if any). */
+  private startExerciseSet(id: ExerciseId): void {
+    const def = EXERCISES[id];
+    const chk = canStartSet(this.exercise, id, this.clockMin);
+    if (!chk.ok) {
+      this.showNotice(chk.reason ?? 'Không tập được');
+      return;
+    }
+    const done = this.exercise.progress[id] ?? 0;
+    const { total, left } = setSeconds(done);
+    const label =
+      done > 0
+        ? `Tập ${def.name} (tiếp tục ${Math.round(done * 100)}%)`
+        : `Tập ${def.name} (${EXERCISE.repsPerSet} lần)`;
+    this.startTimed({ kind: 'exercise', label, total, left, exerciseId: id });
   }
 
   // --- GĐ8: TV / rain collector / generator interactions -----------------
@@ -8224,6 +8445,7 @@ export class MapScene extends Phaser.Scene {
     this.closeWorldMap();
     this.closeNpcDialog();
     this.closeColonyPanel();
+    this.closeExercisePanel();
     // GĐ10: the pause overlay is an overlay too
     if (this.pausePanel) {
       this.pausePanel.destroy();
@@ -8249,6 +8471,7 @@ export class MapScene extends Phaser.Scene {
       this.worldMapOpen ||
       this.npcDialogOpen ||
       this.colonyPanelOpen ||
+      this.exercisePanelOpen ||
       this.victoryOpen
     );
   }
@@ -9345,6 +9568,13 @@ export class MapScene extends Phaser.Scene {
       if (frac > 0) this.vhsProgress[this.timed.vhs.defId] = frac;
       if (this.invOpen) this.buildPanel();
     }
+    // GĐ47: stopping mid-set keeps the reps already done (like a
+    // book's pages) — the next set resumes from this fraction. No XP
+    // is granted until the set finishes.
+    if (this.timed.kind === 'exercise' && this.timed.exerciseId) {
+      const frac = Math.max(0, Math.min(1, 1 - this.timed.left / this.timed.total));
+      if (frac > 0) this.exercise.progress[this.timed.exerciseId] = frac;
+    }
     this.timed = null;
     this.hideTimedUi();
     this.showNotice(reason);
@@ -9480,6 +9710,26 @@ export class MapScene extends Phaser.Scene {
         this.showNotice(`Đã xem xong ${def.name} — nhưng đã đạt cấp ${VHS_MAX_LEVEL} nên không thêm XP.`);
       }
       if (this.invOpen) this.buildPanel();
+      if (this.skillsOpen) this.buildSkillsPanel();
+      return;
+    }
+    // GĐ47: finishing one exercise set — XP goes through gainSkillXp
+    // (Fast/Slow Learner applies; there are no books for Strength /
+    // Fitness, so the book multiplier is always 1 here, as in Zomboid).
+    // The set costs fatigue and strains its muscle group; the reps
+    // already done are cleared (a new set starts from 0).
+    if (a.kind === 'exercise' && a.exerciseId) {
+      const def = EXERCISES[a.exerciseId];
+      const xp = exerciseXpFor(a.exerciseId, this.exercise, this.clockMin);
+      const wasSore = isSore(this.exercise, def.muscle, this.clockMin);
+      this.gainSkillXp(def.skill, xp);
+      this.fatigue = Math.max(0, this.fatigue - EXERCISE.fatiguePerSet);
+      const { becameSore } = addSetStrain(this.exercise, def.muscle, this.clockMin);
+      delete this.exercise.progress[a.exerciseId];
+      let msg = `Đã tập xong 1 lượt ${def.name}: +${xp} XP ${SKILL_NAME[def.skill]} (mệt -${EXERCISE.fatiguePerSet})`;
+      if (becameSore) msg += ` — ${MUSCLE_NAME[def.muscle]} bị căng cơ, nghỉ ngơi vài giờ!`;
+      else if (wasSore) msg += ' — cơ đang căng nên tập chỉ được một nửa XP';
+      this.showNotice(msg);
       if (this.skillsOpen) this.buildSkillsPanel();
       return;
     }

@@ -73,3 +73,4 @@ export * from '../src/zomboidTextures'; // GĐ41: Zomboid 2.5D AO, textured roof
 export * from '../src/zomboidLighting'; // GĐ42: Zomboid raycasted FOV shadow shroud & wall-clipped light beams (pure)
 export * from '../src/zomboidSprites'; // GĐ43: Zomboid 2:1 isometric furniture & street props sprite atlases (pure)
 export * from '../src/erosion'; // GĐ46: erosion — hoang hóa theo ngày đã sống (pure)
+export * from '../src/exercise'; // GĐ47: exercise — hít đất / gập bụng / burpee / squat (pure)

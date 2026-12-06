@@ -467,5 +467,14 @@ if (erosion.status !== 0) {
   failed = true;
   console.log(`!! check_erosion.mjs FAILED (exit ${erosion.status})`);
 }
+// GĐ47 Exercise: push-ups / sit-ups / burpees / squats train Strength
+// & Fitness (XP per set, fatigue cost, muscle strain + soreness,
+// block conditions, interrupted-set progress, save round-trip)
+console.log('\n=== check_exercise.mjs ===');
+const exercise = spawnSync(process.execPath, ['scripts/check_exercise.mjs'], { stdio: 'inherit' });
+if (exercise.status !== 0) {
+  failed = true;
+  console.log(`!! check_exercise.mjs FAILED (exit ${exercise.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

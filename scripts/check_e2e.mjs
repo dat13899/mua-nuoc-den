@@ -136,7 +136,9 @@ check('a: applySaveData restores player/skills/inventory/medical/zombies/cars/dr
   const i = scene.indexOf('private applySaveData');
   // GĐ45: the VHS restore block pushed the cars/driving/radio lines
   // past 6000 chars from the method start (radioOn sits at ~6490).
-  const body = scene.slice(i, i + 7000);
+  // GĐ47: the exercise restore block pushed radioOn past 7000 (7199),
+  // so the window grows again — same precedent, code is unchanged.
+  const body = scene.slice(i, i + 8000);
   return ['this.clockMin = r.clockMin', 'this.kills = r.kills', 'this.player.x = r.player.x', 'deserializeInventory', 'this.zombies = r.zombies', 'this.cars = r.cars', 'this.driving =', 'this.radioOn = r.radioOn'].every((s) => body.includes(s));
 })(), '');
 check('a: applySaveData does not autosave immediately after loading', scene.includes('do not autosave immediately after loading') && scene.includes('this.lastAutosaveHour = day * 24 + hour'), '');
