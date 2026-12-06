@@ -60,6 +60,7 @@ export const PC_CONTROL_ROWS: ControlRow[] = [
   { group: 'Chiến đấu', key: 'J / Click chuột', codes: ['J'], action: 'Chém / Bắn', ctx: 'world', note: 'Giữ J để chém liên tục' },
   { group: 'Chiến đấu', key: 'R', codes: ['R'], action: 'Nạp đạn / Sửa / Thông nòng', ctx: 'world', note: 'Gần xe: sửa xe; súng kẹt: thông nòng' },
   { group: 'Chiến đấu', key: '1 / 2', codes: ['ONE', 'TWO'], action: 'Ăn / Uống nhanh', ctx: 'world' },
+  { group: 'Chiến đấu', key: '3', codes: ['THREE'], action: 'Tập thể dục', ctx: 'world' },
   // --- Tương tác & Xây dựng ---
   { group: 'Tương tác & Xây dựng', key: 'E', codes: ['E'], action: 'Tương tác / Đóng bảng', ctx: 'world' },
   { group: 'Tương tác & Xây dựng', key: 'Z', codes: ['Z'], action: 'Chắn cửa', ctx: 'world', note: 'Cần búa + ván + đinh' },

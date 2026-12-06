@@ -181,10 +181,10 @@ check('VirtualInput joystick: set + read back through the same dead-zone/clamp',
 
 // --- button -> PC key mapping -----------------------------------------------
 // Keys registered in MapScene.create(): 'W,A,S,D,UP,DOWN,LEFT,RIGHT,ZERO,
-// SHIFT,J,ONE,TWO,E,I,TAB,ESC,U,Q,X,ENTER,C,B,N,F,G,V,H,K,R,P,T,Y,L,M,F9,O,Z'
+// SHIFT,J,SPACE,ONE,TWO,THREE,E,I,TAB,ESC,U,Q,X,ENTER,C,B,N,F,G,V,H,K,R,P,T,Y,L,M,F9,O,Z'
 // (GĐ14 adds O for the metal barricade; controls-rework adds Z for the
 // wooden barricade and remaps sneak M->C, craft C->B, skills K->L,
-// hotwire L->M — see src/controls.ts)
+// hotwire L->M — see src/controls.ts; GĐ53 adds THREE for exercise)
 const keysMatch = mapSceneSrc.match(/addKeys\(\s*'([^']+)'/);
 const registeredKeys = keysMatch ? keysMatch[1].split(',') : [];
 const EXPECTED_MAP = {

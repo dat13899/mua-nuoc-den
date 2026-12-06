@@ -157,23 +157,28 @@ export const MOVE_SUBSTEP_MAX = 0.2;
  *  is bit-identical to the old code; the slide itself is substepped
  *  at MOVE_SUBSTEP_MAX and every landing is checked, so it cannot
  *  jump the band either.
+ *  GĐ53: the GĐ50 slide does NOT cover building corners. The
+ *  probe-sum tangent is skewed ~11° at a corner (the blocked arc
+ *  wraps the vertex), so the tangent slide cuts into the band, and
+ *  the only free directions have dot <= 0 against the intent, so
+ *  the compass candidates (dot > 0.15) never try them — a probe on
+ *  the real map sticks in 19–26% of corner approaches (doors: 0%).
+ *  The corner fallback below retries the remaining compass
+ *  directions (0 <= dot <= 0.15) at full step, but ONLY when a
+ *  lookahead proves the slide leads somewhere the intent can go
+ *  (cornerEscapeLeadsOut): sliding along a wall head-on never
+ *  unblocks the intent, so a head-on push still stops dead (test 3),
+ *  while sliding around a corner tip frees the intended direction
+ *  within ~0.3m. The fallback cannot tunnel: slideStep substeps
+ *  and checks every landing, and the lookahead only reads.
  *  Returns [x, y]. */
 export function moveAxisSeparated(
   x: number, y: number, dx: number, dy: number, step: number,
   isBlocked: (x: number, y: number) => boolean,
 ): [number, number] {
-  const n = Math.max(1, Math.ceil(step / MOVE_SUBSTEP_MAX));
-  const s = step / n;
   const ox = x;
   const oy = y;
-  for (let i = 0; i < n; i++) {
-    const nx = x + dx * s;
-    if (!isBlocked(nx, y)) x = nx;
-  }
-  for (let i = 0; i < n; i++) {
-    const ny = y + dy * s;
-    if (!isBlocked(x, ny)) y = ny;
-  }
+  [x, y] = axisMove(x, y, dx, dy, step, isBlocked);
   // GĐ50 — wall slide: only when the move made NO progress at all.
   // (A partial move means one axis was free, i.e. the old code already
   // slid along that axis; adding a slide on top would double-count
@@ -205,6 +210,49 @@ export function moveAxisSeparated(
         break;
       }
     }
+    // GĐ53 — corner fallback (see header comment): the remaining
+    // compass directions (perpendicular to the intent, dot 0..0.15)
+    // at full step, but only when the lookahead proves the slide
+    // rounds a corner (the intended direction becomes walkable).
+    // Backward directions (dot < 0) are never tried: sliding away
+    // from the wall trivially "unblocks" the intent by giving the
+    // player room to walk back into it.
+    if (x === ox && y === oy) {
+      const rest: [number, number, number][] = [];
+      for (const [px, py] of WALL_SLIDE_PROBE_DIRS) {
+        const dot = dx * px + dy * py;
+        if (dot >= 0 && dot <= 0.15) rest.push([px, py, dot]);
+      }
+      rest.sort((a, b) => b[2] - a[2]);
+      for (const [tx, ty] of rest) {
+        if (!cornerEscapeLeadsOut(x, y, dx, dy, step, tx, ty, isBlocked)) continue;
+        const [nx2, ny2] = slideStep(x, y, tx, ty, step, isBlocked);
+        if (nx2 !== x || ny2 !== y) {
+          x = nx2;
+          y = ny2;
+          break;
+        }
+      }
+    }
+  }
+  return [x, y];
+}
+
+/** The X-then-Y substepped axis move, without any slide: the shared
+ *  core of moveAxisSeparated and the GĐ53 corner lookahead. */
+function axisMove(
+  x: number, y: number, dx: number, dy: number, step: number,
+  isBlocked: (x: number, y: number) => boolean,
+): [number, number] {
+  const n = Math.max(1, Math.ceil(step / MOVE_SUBSTEP_MAX));
+  const s = step / n;
+  for (let i = 0; i < n; i++) {
+    const nx = x + dx * s;
+    if (!isBlocked(nx, y)) x = nx;
+  }
+  for (let i = 0; i < n; i++) {
+    const ny = y + dy * s;
+    if (!isBlocked(x, ny)) y = ny;
   }
   return [x, y];
 }
@@ -276,6 +324,44 @@ function slideStep(
     } else break;
   }
   return [x, y];
+}
+
+// --- GĐ53: corner-escape lookahead ------------------------------------------
+/** How far the corner lookahead simulates the slide: rounding a
+ *  corner tip frees the intended direction within ~0.3m (measured
+ *  on the traced pocket); sliding along a straight wall never does,
+ *  however far it goes. */
+export const CORNER_ESCAPE_LOOKAHEAD = 0.5;
+/** Max simulated slide steps (one step = one frame's slide). */
+const CORNER_ESCAPE_MAX_STEPS = 8;
+
+/** GĐ53: does sliding along (tx, ty) from a dead stop lead around
+ *  a corner — i.e. does the intended direction (dx, dy) become
+ *  walkable (the plain axis move makes progress) from some point
+ *  along the slide? Simulates the slide in frame-sized steps (up to
+ *  CORNER_ESCAPE_LOOKAHEAD) and tests the intent at each step.
+ *  Read-only: it never moves the player, it only probes isBlocked.
+ *  Head-on into a wall: sliding along the wall never unblocks the
+ *  intent, so this returns false and the player stays stopped.
+ *  Around a corner tip: the intent frees up once past the vertex. */
+function cornerEscapeLeadsOut(
+  x: number, y: number, dx: number, dy: number, step: number,
+  tx: number, ty: number,
+  isBlocked: (x: number, y: number) => boolean,
+): boolean {
+  let px = x;
+  let py = y;
+  let travelled = 0;
+  for (let i = 0; i < CORNER_ESCAPE_MAX_STEPS && travelled < CORNER_ESCAPE_LOOKAHEAD; i++) {
+    const [nx, ny] = slideStep(px, py, tx, ty, step, isBlocked);
+    if (nx === px && ny === py) return false; // slide exhausted
+    travelled += Math.hypot(nx - px, ny - py);
+    px = nx;
+    py = ny;
+    const [ax, ay] = axisMove(px, py, dx, dy, step, isBlocked);
+    if (ax !== px || ay !== py) return true;
+  }
+  return false;
 }
 
 // --- interiors -------------------------------------------------------------

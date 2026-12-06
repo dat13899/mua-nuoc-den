@@ -546,5 +546,18 @@ if (moodles3.status !== 0) {
   failed = true;
   console.log(`!! check_moodles3.mjs FAILED (exit ${moodles3.status})`);
 }
+// GĐ53 Invest: the three eye-check failures — (1) paper-map Close
+// button: scrollFactor is NOT inherited through a Phaser Container,
+// so every interactive child of a scrollFactor(0) panel needs its
+// own setScrollFactor(0) (verified by a verbatim hitTest replay);
+// (2) wall slide through the JOYSTICK path at building corners
+// (lookahead-validated corner fallback); (3) exercise reachable by
+// key 3 (the pill loses to foraging on grass by design).
+console.log('\n=== check_invest53.mjs ===');
+const invest53 = spawnSync(process.execPath, ['scripts/check_invest53.mjs'], { stdio: 'inherit' });
+if (invest53.status !== 0) {
+  failed = true;
+  console.log(`!! check_invest53.mjs FAILED (exit ${invest53.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

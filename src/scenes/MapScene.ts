@@ -2232,7 +2232,7 @@ export class MapScene extends Phaser.Scene {
     const kb = this.input.keyboard;
     if (kb) {
       this.keys = kb.addKeys(
-        'W,A,S,D,UP,DOWN,LEFT,RIGHT,ZERO,SHIFT,J,SPACE,ONE,TWO,E,I,TAB,ESC,U,Q,X,ENTER,C,B,N,F,G,V,H,K,R,P,T,Y,L,M,F9,O,Z',
+        'W,A,S,D,UP,DOWN,LEFT,RIGHT,ZERO,SHIFT,J,SPACE,ONE,TWO,THREE,E,I,TAB,ESC,U,Q,X,ENTER,C,B,N,F,G,V,H,K,R,P,T,Y,L,M,F9,O,Z',
       ) as Record<string, Phaser.Input.Keyboard.Key>;
       // UI polish: F9 toggles the debug overlay (FPS / position / map counts)
       kb.on('keydown-F9', () => {
@@ -3730,6 +3730,16 @@ export class MapScene extends Phaser.Scene {
     if (this.keyDown('J')) this.attack();
     if (this.keyJustDown('ONE')) this.quickUse('food');
     if (this.keyJustDown('TWO')) this.quickUse('drink');
+    // GĐ53: phím riêng cho tập thể dục — pill "Tập thể dục" chỉ hiện
+    // khi không có interactable nào gần hơn (dist 999) nên trên cỏ
+    // hái lượm luôn thắng, pill gần như không bao giờ thấy được.
+    // 3 cùng hàng phím nhanh 1=Ăn / 2=Uống. Toggle như I/B: bấm
+    // lại khi panel đang mở thì đóng; panel khác đang mở thì thôi
+    // (như toggle bản đồ P).
+    if (this.keyJustDown('THREE')) {
+      if (this.exercisePanelOpen) this.closeExercisePanel();
+      else if (!this.anyPanelOpen()) this.tryExercise();
+    }
     if (this.keyJustDown('E')) {
       if (this.invOpen) this.closeInventory();
       else if (this.craftOpen) this.closeCraft();
@@ -8095,6 +8105,7 @@ export class MapScene extends Phaser.Scene {
         padding: { x: 8, y: 4 },
       })
       .setOrigin(1, 0)
+      .setScrollFactor(0) // GĐ53: con interactive của container SF0 vẫn cần SF0 riêng (hit-test dùng SF của object, không kế thừa)
       .setInteractive({ useHandCursor: true });
     closeBtn.on('pointerdown', () => this.closeExercisePanel());
     c.add(closeBtn);
@@ -8118,7 +8129,8 @@ export class MapScene extends Phaser.Scene {
           backgroundColor: blocked.ok ? '#48563a' : '#3a3a3a',
           padding: { x: 10, y: 7 },
         })
-        .setInteractive({ useHandCursor: true });
+        .setInteractive({ useHandCursor: true })
+        .setScrollFactor(0); // GĐ53: SF0 riêng cho con interactive (xem closeBtn panel này)
       row.on('pointerdown', () => {
         const chk2 = canStartSet(this.exercise, id, this.clockMin);
         if (!chk2.ok) {
@@ -14562,6 +14574,7 @@ export class MapScene extends Phaser.Scene {
         padding: { x: 8, y: 4 },
       })
       .setOrigin(1, 0)
+      .setScrollFactor(0) // GĐ53: SF0 riêng cho con interactive (hit-test không kế thừa SF của container)
       .setInteractive({ useHandCursor: true });
     closeBtn.on('pointerdown', () => this.closeColonyPanel());
     c.add(closeBtn);
@@ -14587,7 +14600,8 @@ export class MapScene extends Phaser.Scene {
         backgroundColor: this.currentBuilding >= 0 ? '#7effb2' : '#333333',
         padding: { x: 10, y: 6 },
       })
-      .setInteractive({ useHandCursor: true });
+      .setInteractive({ useHandCursor: true })
+      .setScrollFactor(0); // GĐ53: SF0 riêng cho con interactive
     claimBtn.on('pointerdown', () => {
       if (this.currentBuilding < 0) {
         this.showNotice('Hãy bước vào bên trong một ngôi nhà để tuyên bố Thành trì!');
@@ -14615,7 +14629,8 @@ export class MapScene extends Phaser.Scene {
           backgroundColor: can ? '#2f5438' : '#2a2a2a',
           padding: { x: 10, y: 6 },
         })
-        .setInteractive({ useHandCursor: true });
+        .setInteractive({ useHandCursor: true })
+        .setScrollFactor(0); // GĐ53: SF0 riêng cho con interactive
       btn.on('pointerdown', () => {
         if (!def.cost.every(([id, n]) => countOfDef(this.inventory, id) >= n)) {
           this.showNotice(`Thiếu nguyên liệu đặt ${def.name} (cần ${costText})`);
@@ -14767,6 +14782,7 @@ export class MapScene extends Phaser.Scene {
         padding: { x: 8, y: 4 },
       })
       .setOrigin(1, 0)
+      .setScrollFactor(0) // GĐ53: SF0 riêng cho con interactive (hit-test không kế thừa SF của container)
       .setInteractive({ useHandCursor: true });
     closeBtn.on('pointerdown', () => this.closeNpcDialog());
     c.add(closeBtn);
@@ -14785,7 +14801,8 @@ export class MapScene extends Phaser.Scene {
           backgroundColor: can ? '#2f5238' : '#2a2a2a',
           padding: { x: 8, y: 6 },
         })
-        .setInteractive({ useHandCursor: true });
+        .setInteractive({ useHandCursor: true })
+        .setScrollFactor(0); // GĐ53: SF0 riêng cho con interactive
       row.on('pointerdown', () => {
         if (countOfDef(this.inventory, ofr.wantId) < ofr.wantQty) {
           this.showNotice(`Cần ${ofr.wantQty} ${wantName} để đổi!`);
@@ -14815,7 +14832,8 @@ export class MapScene extends Phaser.Scene {
         backgroundColor: '#3a5a7a',
         padding: { x: 10, y: 6 },
       })
-      .setInteractive({ useHandCursor: true });
+      .setInteractive({ useHandCursor: true })
+      .setScrollFactor(0); // GĐ53: SF0 riêng cho con interactive
     recBtn.on('pointerdown', () => {
       if (npc.recruited) {
         npc.recruited = false;
@@ -14840,7 +14858,8 @@ export class MapScene extends Phaser.Scene {
           backgroundColor: '#3c543e',
           padding: { x: 8, y: 6 },
         })
-        .setInteractive({ useHandCursor: true });
+        .setInteractive({ useHandCursor: true })
+        .setScrollFactor(0); // GĐ53: SF0 riêng cho con interactive
       jobBtn.on('pointerdown', () => {
         const nextJ = assignNpcJob(this.colony, npc.id, nextColonyJob(curJob));
         npc.ai = nextJ === 'follow' ? 'follow' : 'guard';
@@ -14860,7 +14879,8 @@ export class MapScene extends Phaser.Scene {
         backgroundColor: '#4e482c',
         padding: { x: 10, y: 6 },
       })
-      .setInteractive({ useHandCursor: true });
+      .setInteractive({ useHandCursor: true })
+      .setScrollFactor(0); // GĐ53: SF0 riêng cho con interactive
     intelBtn.on('pointerdown', () => {
       if (!npc.sharedIntel) {
         npc.sharedIntel = true;
@@ -14970,6 +14990,7 @@ export class MapScene extends Phaser.Scene {
         padding: { x: 16, y: 8 },
       })
       .setOrigin(0.5)
+      .setScrollFactor(0) // GĐ53: SF0 riêng cho con interactive (hit-test không kế thừa SF của container)
       .setInteractive({ useHandCursor: true });
     contBtn.on('pointerdown', () => {
       this.victoryOpen = false;
@@ -14986,6 +15007,7 @@ export class MapScene extends Phaser.Scene {
         padding: { x: 16, y: 8 },
       })
       .setOrigin(0.5)
+      .setScrollFactor(0) // GĐ53: SF0 riêng cho con interactive
       .setInteractive({ useHandCursor: true });
     menuBtn.on('pointerdown', () => this.quitToMenu());
     c.add(menuBtn);
@@ -15182,6 +15204,7 @@ export class MapScene extends Phaser.Scene {
           .rectangle(sx, y0, slotW, 28, 0x181c18, 0.88)
           .setOrigin(0, 0)
           .setStrokeStyle(1, 0x5c685c)
+          .setScrollFactor(0) // GĐ53: SF0 riêng cho con interactive (hit-test không kế thừa SF của container)
           .setInteractive({ useHandCursor: true });
         bg.on('pointerdown', sl.onClick);
         hc.add(bg);
@@ -15639,14 +15662,15 @@ export class MapScene extends Phaser.Scene {
         backgroundColor: '#5a3a32',
         padding: { x: 8, y: 4 },
       })
-      .setOrigin(1, 0);
-    // GĐ49: hit area rõ ràng, đệm 12px mỗi phía — nhãn chỉ ~72x22px nên
-    // bấm lệch vài px là rơi vào nền panel (không tương tác, không đóng)
-    // hoặc vào hàng chọn icon phía dưới (nút icon đóng RỒI mở lại bản
-    // đồ ngay nên trông như bấm Đóng không có tác dụng). Vùng đệm chồng
-    // lên hàng icon vẫn thuộc về nút icon (thêm sau nên thắng topOnly),
-    // còn lại đều trúng Đóng. Handler pointerdown vốn đã đúng, lỗi là
-    // mục tiêu quá nhỏ — không phải thiếu handler.
+      .setOrigin(1, 0)
+      .setScrollFactor(0);
+    // GĐ53: NGUYÊN NHÂN THẬT nút Đóng bấm không ăn (chẩn đoán "mục
+    // tiêu nhỏ" của GĐ49 là SAI — bấm đúng tâm nút cũng trượt):
+    // scrollFactor KHÔNG kế thừa qua Container: container này SF0
+    // nhưng con vẫn SF1 (mặc định) nên hit-test lệch đúng bằng camera
+    // scroll, trong khi render nhân tạm 1x0=0 nên nút vẽ đúng chỗ.
+    // Sửa: mọi con interactive đều .setScrollFactor(0). Hit area đệm
+    // Rectangle(-12...) của GĐ49 giữ nguyên, không phải vấn đề.
     closeBtn.setInteractive({
       hitArea: new Phaser.Geom.Rectangle(-12, -12, closeBtn.width + 24, closeBtn.height + 24),
       hitAreaCallback: Phaser.Geom.Rectangle.Contains,
@@ -15669,7 +15693,8 @@ export class MapScene extends Phaser.Scene {
           backgroundColor: sel ? '#d8c27a' : '#2e291f',
           padding: { x: 6, y: 3 },
         })
-        .setInteractive({ useHandCursor: true });
+        .setInteractive({ useHandCursor: true })
+        .setScrollFactor(0); // GĐ53: con của container SF0 vẫn cần SF0 riêng (hit-test dùng SF của object)
       btn.on('pointerdown', () => {
         this.worldMapIcon = ic;
         this.closeWorldMap();
@@ -15812,7 +15837,7 @@ export class MapScene extends Phaser.Scene {
       );
     }
 
-    const hit = this.add.rectangle(mapRect.x, mapRect.y, mapRect.w, mapRect.h, 0x000000, 0).setOrigin(0, 0).setInteractive({ useHandCursor: true });
+    const hit = this.add.rectangle(mapRect.x, mapRect.y, mapRect.w, mapRect.h, 0x000000, 0).setOrigin(0, 0).setScrollFactor(0).setInteractive({ useHandCursor: true }); // GĐ53: SF0 (xem ghi chú ở closeBtn)
     hit.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
       const worldPt = mapPixelToWorld(pointer.x, pointer.y, this.mapBBox, mapRect);
       if (pointer.rightButtonDown()) {
