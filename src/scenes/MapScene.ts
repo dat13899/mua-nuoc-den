@@ -366,7 +366,11 @@ import {
   STATS_ROW_H,
   UI_FONT,
   fitPanelRect,
+  isPortrait,
+  rotateOverlayLayout,
 } from '../ui';
+// portrait-fix: one clean full-screen "please rotate" prompt in portrait.
+import { RotateOverlay } from '../rotateOverlay';
 // Mobile (M0–M4): touch controls — bàn phím + cảm ứng cùng ghi vào một
 // VirtualInput (src/touch.ts); MapScene chỉ đọc VirtualInput nên không có
 // 2 đường logic riêng.
@@ -586,6 +590,12 @@ export class MapScene extends Phaser.Scene {
   // UI polish: bottom hint bar (controls) + debug overlay (F9 — off by default)
   private hintText!: Phaser.GameObjects.Text;
   private debugHud = false;
+  // portrait-fix: the rotate prompt (depth 5000, above everything) and
+  // whether the screen is currently portrait; the death screen lives in
+  // its own container so it can hide in portrait like the panels.
+  private rotateOverlay: RotateOverlay | null = null;
+  private portraitMode = false;
+  private deathPanel: Phaser.GameObjects.Container | null = null;
   private statsGfx!: Phaser.GameObjects.Graphics;
   private statsLabels: Phaser.GameObjects.Text[] = [];
   private statsValues: Phaser.GameObjects.Text[] = [];
@@ -955,6 +965,7 @@ export class MapScene extends Phaser.Scene {
     this.sleeping = false;
     this.sleepWakeMin = 0;
     this.sleepOverlay = null;
+    this.deathPanel = null;
     this.nearestDismantle = null;
     this.nearestBarricade = null;
     // GĐ5: fresh cooking / farming state
@@ -1107,6 +1118,10 @@ export class MapScene extends Phaser.Scene {
       // drag map, không đánh, không pinch) — chỉ nút trên bảng TẠM DỪNG
       // (interactive riêng) mới được bấm.
       if (this.paused) return;
+      // portrait-fix: no drag / tap-attack / touch-button handling in
+      // portrait — the rotate prompt is the only thing on screen (its
+      // dim also swallows taps on anything underneath via topOnly).
+      if (this.portraitMode) return;
       if (this.sleeping) {
         this.wakeUp('Đã dậy');
         return;
@@ -1196,6 +1211,8 @@ export class MapScene extends Phaser.Scene {
       });
     }
     this.input.on('wheel', (_p: Phaser.Input.Pointer, _o: unknown[], _dx: number, dy: number) => {
+      // portrait-fix: no zoom/scroll in portrait.
+      if (this.portraitMode) return;
       // GĐ2: wheel scrolls the inventory panel while it is open
       if (this.invOpen) {
         this.scrollOffset = Math.max(0, this.scrollOffset + (dy > 0 ? 1 : -1));
@@ -1334,6 +1351,9 @@ export class MapScene extends Phaser.Scene {
       // GĐ7: re-centre the skills panel on resize
       if (this.skillsOpen) this.buildSkillsPanel();
       if (this.sleeping) this.showSleepOverlay();
+      // portrait-fix: run LAST — a rotation rebuilds open panels
+      // above, and they must be hidden again in the same tick.
+      this.updateRotateOverlay();
     };
     this.scale.on('resize', onResize);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
@@ -1364,6 +1384,9 @@ export class MapScene extends Phaser.Scene {
       worldScale: () => 1 / (this.cameras.main.zoom || 1),
     });
     this.touchOverlay.create();
+    // portrait-fix: the rotate prompt (depth 5000, above HUD/panels/
+    // touch overlay). Created here, driven by updateRotateOverlay().
+    this.rotateOverlay = new RotateOverlay(this, 5000);
     this.updateHud();
   }
 
@@ -1677,6 +1700,9 @@ export class MapScene extends Phaser.Scene {
   update(_time: number, delta: number): void {
     if (!this.map || !this.keys) return;
     const dt = Math.min(delta / 1000, 0.05);
+    // portrait-fix: the rotate state is re-applied every frame (runs
+    // even when paused — the HUD refresh below does not).
+    this.updateRotateOverlay();
     // Mobile: overlay cảm ứng cập nhật mỗi frame, kể cả khi pause (để tự
     // ẩn khi pause/game over/ngủ — updateHud chỉ chạy mỗi 150ms).
     this.touchOverlay?.update();
@@ -2721,6 +2747,12 @@ export class MapScene extends Phaser.Scene {
   // --- Mobile (M0): shared input — keyboard + touch write into one VirtualInput
   /** Phím đang giữ không (bàn phím vật lý OR phím ảo cảm ứng). */
   private keyDown(code: string): boolean {
+    // portrait-fix: no movement / actions in portrait — the rotate
+    // prompt is the only thing on screen. (Gating here, not by
+    // disabling scene input, so no key can get stuck held across a
+    // rotation: Phaser keeps tracking keys and they read true again
+    // the moment the phone is back in landscape.)
+    if (this.portraitMode) return false;
     const k = this.keys[code];
     return this.vinput.isHeld(code) || (k ? k.isDown : false);
   }
@@ -2729,6 +2761,7 @@ export class MapScene extends Phaser.Scene {
    *  của Phaser, cảm ứng dùng VirtualInput consume-on-read (hết hạn sau
    *  500ms nếu không ai đọc) — semantics giống nhau nên 1 đường code dùng chung. */
   private keyJustDown(code: string): boolean {
+    if (this.portraitMode) return false;
     const k = this.keys[code];
     return this.vinput.justPressed(code) || (k ? Phaser.Input.Keyboard.JustDown(k) : false);
   }
@@ -2785,6 +2818,65 @@ export class MapScene extends Phaser.Scene {
     if (this.sleepOverlay) this.sleepOverlay.setPosition(tl.x, tl.y).setScale(inv);
   }
 
+  /** Portrait = clean rotate state (portrait-fix). In portrait the
+   *  game shows ONE centred rotate prompt (depth 5000) and hides
+   *  everything that would overlap or truncate: the HUD (its long
+   *  un-wrapped lines are ~600px wide on a 390px screen), the stats
+   *  panel, the hint bar, the notice, and every open panel / pause /
+   *  sleep / death screen. The prompt's own dim is interactive and
+   *  topmost, so with Phaser's default topOnly it also swallows taps
+   *  on anything underneath. Rotating back to landscape restores
+   *  everything exactly as it was — visibility is re-applied here on
+   *  every call, so a panel rebuilt while portrait (resize rebuilds
+   *  open panels) is hidden again immediately. Called at the top of
+   *  update() (runs even when paused), at the end of updateHud() (the
+   *  150ms HUD refresh re-sets hint/notice visibility), and on
+   *  resize. */
+  private updateRotateOverlay(): void {
+    if (!this.hud || !this.map) return;
+    const W = this.scale.width;
+    const H = this.scale.height;
+    const portrait = isPortrait(W, H);
+    if (portrait !== this.portraitMode) {
+      if (portrait) {
+        // Entering portrait: drop any drag/pinch in progress — the
+        // scene pointer handler returns early in portrait, so a stale
+        // drag would otherwise resume on rotate-back.
+        this.dragging = false;
+        this.mapPointers.clear();
+        this.pinchPrevDist = 0;
+        this.pointerDownButton = false;
+      }
+      this.portraitMode = portrait;
+    }
+    const z = this.cameras.main.zoom || 1;
+    this.rotateOverlay?.update(
+      rotateOverlayLayout(W, H),
+      (sx, sy) => this.screenToUiPoint(sx, sy),
+      1 / z,
+    );
+    this.hud.setVisible(!portrait);
+    this.hintText.setVisible(!portrait && !this.touchControlsOn);
+    this.statsGfx.setVisible(!portrait);
+    for (const t of this.statsLabels) t.setVisible(!portrait);
+    for (const t of this.statsValues) t.setVisible(!portrait);
+    this.statsInfo.setVisible(!portrait);
+    this.noticeText.setVisible(!portrait && this.noticeT > 0 && !!this.notice);
+    for (const p of [
+      this.panel,
+      this.craftPanel,
+      this.cookPanel,
+      this.plotPanel,
+      this.healthPanel,
+      this.skillsPanel,
+      this.pausePanel,
+      this.sleepOverlay,
+      this.deathPanel,
+    ]) {
+      p?.setVisible(!portrait);
+    }
+  }
+
   /** Trạng thái game cho overlay cảm ứng (nút ngữ cảnh + nhãn TƯƠNG TÁC). */
   private getTouchContext(): TouchContext {
     const carIdx = this.nearestCarIdx();
@@ -2795,6 +2887,9 @@ export class MapScene extends Phaser.Scene {
       paused: this.paused,
       gameOver: this.gameOver,
       sleeping: this.sleeping,
+      // portrait-fix: the touch overlay hides in portrait (the rotate
+      // prompt replaces it).
+      portrait: isPortrait(this.scale.width, this.scale.height),
       panelOpen: this.anyPanelOpen(),
       placing: this.placing !== null,
       sneaking: this.sneaking,
@@ -3883,13 +3978,20 @@ export class MapScene extends Phaser.Scene {
     const { day, hour, minute } = clockParts(this.clockMin);
     // GĐ7: the gravestone names the occupation + best skill
     const best = bestSkill(this.character.skills);
-    const panel = this.add
-      .rectangle(0, 0, w, h, 0x0a0a0a, 0.78)
-      .setOrigin(0, 0)
-      .setScrollFactor(0)
-      .setDepth(2000);
-    void panel;
-    this.add
+    // portrait-fix: the death screen lives in one container (depth
+    // 2000) so it can hide in portrait like the panels — its buttons
+    // must not be tappable through the rotate dim.
+    const dc = this.add.container(0, 0).setScrollFactor(0).setDepth(2000);
+    this.deathPanel = dc;
+    dc.add(
+      this.add
+        .rectangle(0, 0, w, h, 0x0a0a0a, 0.78)
+        .setOrigin(0, 0)
+        .setScrollFactor(0)
+        .setDepth(2000),
+    );
+    dc.add(
+      this.add
       .text(w / 2, h / 2 - 70, 'BẠN ĐÃ CHẾT', {
         fontFamily: UI_FONT,
         fontSize: '42px',
@@ -3897,8 +3999,10 @@ export class MapScene extends Phaser.Scene {
       })
       .setOrigin(0.5)
       .setScrollFactor(0)
-      .setDepth(2001);
-    this.add
+      .setDepth(2001),
+    );
+    dc.add(
+      this.add
       .text(
         w / 2,
         h / 2,
@@ -3915,7 +4019,8 @@ export class MapScene extends Phaser.Scene {
       )
       .setOrigin(0.5)
       .setScrollFactor(0)
-      .setDepth(2001);
+      .setDepth(2001),
+    );
     const btn = this.add
       .text(w / 2, h / 2 + 90, '▶  Chơi lại  (R)', {
         fontFamily: UI_FONT,
@@ -3928,6 +4033,7 @@ export class MapScene extends Phaser.Scene {
       .setScrollFactor(0)
       .setDepth(2001)
       .setInteractive({ useHandCursor: true });
+    dc.add(btn);
     btn.on('pointerdown', () => this.scene.restart());
     // GĐ7: "Nhân vật mới" — back to the creation screen
     const newCharBtn = this.add
@@ -3942,6 +4048,7 @@ export class MapScene extends Phaser.Scene {
       .setScrollFactor(0)
       .setDepth(2001)
       .setInteractive({ useHandCursor: true });
+    dc.add(newCharBtn);
     newCharBtn.on('pointerdown', () => this.scene.start('CreationScene'));
     // R also restarts
     this.input.keyboard?.once('keydown-R', () => this.scene.restart());
@@ -9746,6 +9853,9 @@ export class MapScene extends Phaser.Scene {
     } else {
       this.noticeText.setVisible(false);
     }
+    // portrait-fix: the HUD refresh re-sets hint/notice visibility
+    // above — re-apply the rotate state last so portrait stays clean.
+    this.updateRotateOverlay();
   }
 
   private toLatLon(x: number, y: number): { lat: number; lon: number } {

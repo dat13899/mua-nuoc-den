@@ -8,7 +8,8 @@
 // game never bricks on a bad save (see save.ts).
 
 import Phaser from 'phaser';
-import { UI_FONT } from '../ui';
+import { UI_FONT, isPortrait, rotateOverlayLayout } from '../ui';
+import { RotateOverlay } from '../rotateOverlay';
 import { DIFFICULTY_IDS, difficultyById, type DifficultyId } from '../difficulty';
 import { discardBadSave, readSave, saveSummary } from '../save';
 import { loadAudioSettings, saveAudioSettings, type AudioSettings } from '../audio';
@@ -41,6 +42,8 @@ export class MenuScene extends Phaser.Scene {
   private showSettings = false;
   private badSaveDiscarded = false;
   private ui: Phaser.GameObjects.Container | null = null;
+  // portrait-fix: the rotate prompt (depth 100, above the ui container).
+  private rotateOverlay: RotateOverlay | null = null;
 
   constructor() {
     super({ key: 'MenuScene' });
@@ -50,10 +53,17 @@ export class MenuScene extends Phaser.Scene {
     this.badSaveDiscarded = discardBadSave();
     this.settings = loadAudioSettings();
     this.touchSettings = loadTouchSettings();
+    // portrait-fix: the rotate prompt lives outside `ui` (buildUi
+    // destroys + recreates `ui`, the overlay must survive that).
+    this.rotateOverlay = new RotateOverlay(this, 100);
     this.buildUi();
     const kb = this.input.keyboard;
     if (kb) {
-      kb.on('keydown-ENTER', () => this.startNewGame());
+      // portrait-fix: Enter does nothing in portrait — the prompt
+      // says rotate first.
+      kb.on('keydown-ENTER', () => {
+        if (!isPortrait(this.scale.width, this.scale.height)) this.startNewGame();
+      });
       kb.on('keydown-ESC', () => {
         if (this.showHelp || this.showSettings) {
           this.showHelp = false;
@@ -88,6 +98,20 @@ export class MenuScene extends Phaser.Scene {
 
   private persistSettings(): void {
     saveAudioSettings(this.settings);
+  }
+
+  /** portrait-fix: in portrait the menu is replaced by ONE centred
+   *  rotate prompt — the whole menu UI is hidden (hiding the container
+   *  also blocks its buttons: Phaser skips invisible objects in
+   *  hitTest). Rotating back shows the menu exactly as it was; no
+   *  rebuild needed. Called at the end of buildUi() (which runs on
+   *  every resize). */
+  private applyRotateState(): void {
+    const W = this.scale.width;
+    const H = this.scale.height;
+    const portrait = isPortrait(W, H);
+    this.ui?.setVisible(!portrait);
+    this.rotateOverlay?.update(rotateOverlayLayout(W, H), (x, y) => ({ x, y }), 1);
   }
 
   private buildUi(): void {
@@ -353,5 +377,7 @@ export class MenuScene extends Phaser.Scene {
       footer.setPosition(cx, H - 8);
     }
     c.add(footer);
+    // portrait-fix: hide the menu / show the rotate prompt as needed.
+    this.applyRotateState();
   }
 }

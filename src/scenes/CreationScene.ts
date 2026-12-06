@@ -8,7 +8,8 @@
 // scene.restart); "Nhân vật mới" comes back here.
 
 import Phaser from 'phaser';
-import { UI_FONT } from '../ui';
+import { UI_FONT, isPortrait, rotateOverlayLayout } from '../ui';
+import { RotateOverlay } from '../rotateOverlay';
 import {
   ACCENT_COLORS,
   OCCUPATIONS,
@@ -32,6 +33,8 @@ export class CreationScene extends Phaser.Scene {
   private shirtIdx = 0;
   private accentIdx = 0;
   private ui: Phaser.GameObjects.Container | null = null;
+  // portrait-fix: the rotate prompt (depth 100, above the ui container).
+  private rotateOverlay: RotateOverlay | null = null;
 
   constructor() {
     super({ key: 'CreationScene' });
@@ -54,10 +57,21 @@ export class CreationScene extends Phaser.Scene {
       this.accentIdx = 0;
     }
     this.buildUi();
+    // portrait-fix: the rotate prompt lives outside `ui` (buildUi
+    // destroys + recreates `ui`, the overlay must survive that).
+    this.rotateOverlay = new RotateOverlay(this, 100);
+    this.applyRotateState();
     const kb = this.input.keyboard;
     if (kb) {
-      kb.on('keydown-ENTER', () => this.startGame());
-      kb.on('keydown-R', () => this.randomize());
+      // portrait-fix: Enter/R do nothing in portrait — the prompt
+      // says rotate first; starting in portrait would only land on
+      // MapScene's own rotate prompt.
+      kb.on('keydown-ENTER', () => {
+        if (!isPortrait(this.scale.width, this.scale.height)) this.startGame();
+      });
+      kb.on('keydown-R', () => {
+        if (!isPortrait(this.scale.width, this.scale.height)) this.randomize();
+      });
     }
     const onResize = (): void => this.buildUi();
     this.scale.on('resize', onResize);
@@ -93,6 +107,21 @@ export class CreationScene extends Phaser.Scene {
     };
     this.registry.set('character', choice);
     this.scene.start('MapScene');
+  }
+
+  /** portrait-fix: in portrait the 3-column layout (100px columns at
+   *  390px, swatch row + buttons off the right edge) is replaced by
+   *  ONE centred rotate prompt — the whole creation UI is hidden
+   *  (hiding the container also blocks its buttons: Phaser skips
+   *  invisible objects in hitTest). Rotating back shows the UI exactly
+   *  as it was; no rebuild needed. Called at the end of buildUi()
+   *  (which runs on every resize) and after creating the overlay. */
+  private applyRotateState(): void {
+    const W = this.scale.width;
+    const H = this.scale.height;
+    const portrait = isPortrait(W, H);
+    this.ui?.setVisible(!portrait);
+    this.rotateOverlay?.update(rotateOverlayLayout(W, H), (x, y) => ({ x, y }), 1);
   }
 
   /** (Re)build the whole creation UI (destroy + recreate, like the panels). */
@@ -326,5 +355,7 @@ export class CreationScene extends Phaser.Scene {
         color: '#aaaaaa',
       }),
     );
+    // portrait-fix: hide the columns / show the rotate prompt as needed.
+    this.applyRotateState();
   }
 }

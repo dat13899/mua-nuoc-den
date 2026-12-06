@@ -62,3 +62,78 @@ export function fitPanelRect(
 export const DEFAULT_ZOOM = 0.75;
 /** Hero scale for the code-drawn ninja (1 = to world scale). */
 export const PLAYER_DRAW_SCALE = 1.3;
+
+/** Ước lượng chiều rộng chữ (px màn hình) — để kiểm tra nhãn có vừa
+ *  nút/khung không mà không cần đo thật trên canvas. Hệ số bảo thủ
+ *  (chữ hoa 0,74em, chữ thường/chữ số 0,58em, khoảng trắng 0,30em); đã
+ *  đối chiếu với lỗi thật: 'Sức khỏe' ở 12px ước lượng 58,1px (nhãn
+ *  dính nhau khi ô chỉ 52px), 'TƯƠNG TÁC' 74,6px trong vòng tròn 64px.
+ *  (Moved here from src/touch.ts — the rotate-prompt layout below
+ *  needs it too, and touch.ts already imports from this file.) */
+export function estimateTextWidth(text: string, fontPx: number): number {
+  let em = 0;
+  for (const ch of text) {
+    em += ch === ' ' ? 0.30 : /[A-ZÀ-ỸĐ]/.test(ch) ? 0.74 : 0.58;
+  }
+  return em * fontPx;
+}
+
+// ---------------------------------------------------------------------------
+// Portrait = "please rotate" state (portrait-fix)
+// ---------------------------------------------------------------------------
+// The game is landscape-first. In portrait (height > width) the HUD
+// (long un-wrapped lines), the 360px stats panel, the hint bar and the
+// 3-column creation screen all overflow / overlap: at 390px the HUD's
+// weather line alone is ~600px wide and the stats panel (x 20..380)
+// sits on top of it, and the creation screen's swatch row
+// (4 x 84px from x=260) runs off the right edge. Portrait is therefore
+// NOT a playable layout — it is one clean full-screen rotate prompt,
+// with everything else hidden. Landscape is untouched.
+
+/** True when the screen is portrait (height > width). Square counts as landscape. */
+export function isPortrait(W: number, H: number): boolean {
+  return H > W;
+}
+
+/** Rotate-prompt title (one line) and subtitle. */
+export const ROTATE_TITLE = 'Xoay ngang điện thoại để chơi';
+export const ROTATE_SUB = 'Xoay điện thoại sang ngang để tiếp tục';
+
+export interface RotateOverlayLayout {
+  /** False in landscape — the prompt is hidden, nothing else changes. */
+  visible: boolean;
+  /** Full-screen dim (screen px, origin top-left). */
+  dim: { x: number; y: number; w: number; h: number };
+  /** Title rect (centred; w/h include the text padding). */
+  title: { cx: number; cy: number; w: number; h: number; fontPx: number };
+  /** Subtitle rect (centred, below the title). */
+  sub: { cx: number; cy: number; w: number; h: number; fontPx: number };
+}
+
+/**
+ * Pure layout of the portrait rotate prompt. The title uses the
+ * largest font (20px down to 14px, the readability floor) whose
+ * rendered width (text + 28px padding) fits the screen with 16px
+ * margin on each side; the title + subtitle block is centred
+ * vertically. In landscape the layout is invisible (visible=false)
+ * and the caller must change nothing else.
+ */
+export function rotateOverlayLayout(W: number, H: number): RotateOverlayLayout {
+  const visible = isPortrait(W, H);
+  let fontPx = 20;
+  while (fontPx > UI_MIN_FONT_PX && estimateTextWidth(ROTATE_TITLE, fontPx) + 28 > W - 32) fontPx -= 0.5;
+  const titleW = Math.ceil(estimateTextWidth(ROTATE_TITLE, fontPx)) + 28;
+  const titleH = Math.ceil(fontPx * 1.5) + 16;
+  const subFontPx = 14;
+  const subW = Math.ceil(estimateTextWidth(ROTATE_SUB, subFontPx)) + 24;
+  const subH = Math.ceil(subFontPx * 1.5) + 12;
+  const gap = 14;
+  const blockH = titleH + gap + subH;
+  const top = Math.round((H - blockH) / 2);
+  return {
+    visible,
+    dim: { x: 0, y: 0, w: W, h: H },
+    title: { cx: W / 2, cy: top + titleH / 2, w: titleW, h: titleH, fontPx },
+    sub: { cx: W / 2, cy: top + titleH + gap + subH / 2, w: subW, h: subH, fontPx: subFontPx },
+  };
+}

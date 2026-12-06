@@ -1,0 +1,241 @@
+// portrait-fix self-check (node, no browser): the portrait layout bugs
+// found by the device-browser eye-check on the user's Android phone
+// (00:25-00:30, live master 10d7055).
+//
+// The bugs (portrait, e.g. 390x844):
+// (1) The "Xoay ngang điện thoại để chơi" hint showed in the middle of
+//     the screen, but the top HUD lines still rendered around it,
+//     truncated at the screen edge ("Hồ Hoàng Cầu, H...", "Ngày 1 |
+//     09:00 Ba...", "Đường: Ngõ 245 Đ...", "Ngày 9/7 (Mùa hè...",
+//     "> E: Hái lượm (cò..."). The HUD's long un-wrapped lines are
+//     ~600px wide and the 360px stats panel sits on top of them.
+// (2) The character creation screen overlapped in portrait: 100px
+//     columns, the 4x84px swatch row running off the right edge
+//     (x=260..596 on a 390px screen), the BẮT ĐẦU button at x=450.
+// The fix: portrait is a clean "please rotate" state — ONE centred
+// full-screen prompt (src/ui.ts rotateOverlayLayout + src/
+// rotateOverlay.ts), everything else hidden (HUD / stats / hint /
+// notice / panels / pause / sleep / death in MapScene; the whole ui
+// container in CreationScene / MenuScene), the touch overlay hidden
+// via the portrait gate in overlayVisible, and scene input gated on
+// portrait. Landscape is untouched.
+//
+// This check computes the layout from the REAL code/values (pure
+// functions via check-entry.ts, same pattern as check_mobile.mjs) at
+// portrait (390x844, 360x740) and landscape (1920x1000, 1396x881),
+// documents the old broken geometry from the real constants, and
+// asserts the wiring in source. It FAILS on the old code (the pure
+// functions + wiring do not exist there).
+// Run: node scripts/check_portrait.mjs
+import { buildSync } from 'esbuild';
+import { writeFileSync, unlinkSync, readFileSync, existsSync } from 'node:fs';
+
+const out = '/tmp/portrait-bundle.mjs';
+buildSync({
+  entryPoints: ['scripts/check-entry.ts'],
+  bundle: true,
+  format: 'esm',
+  outfile: out,
+  logLevel: 'silent',
+});
+const M = await import(out);
+
+let fail = 0;
+const check = (name, cond, got) => {
+  if (cond) console.log(` OK  ${name}`);
+  else {
+    fail++;
+    console.log(`FAIL  ${name} (got ${got})`);
+  }
+};
+
+const mapSceneSrc = readFileSync('src/scenes/MapScene.ts', 'utf8');
+const creationSrc = readFileSync('src/scenes/CreationScene.ts', 'utf8');
+const menuSrc = readFileSync('src/scenes/MenuScene.ts', 'utf8');
+const touchSrc = readFileSync('src/touch.ts', 'utf8');
+const uiSrc = readFileSync('src/ui.ts', 'utf8');
+// New file — absent on old code; read tolerantly so the check FAILs
+// cleanly there instead of crashing with ENOENT.
+const rotateSrc = existsSync('src/rotateOverlay.ts') ? readFileSync('src/rotateOverlay.ts', 'utf8') : '';
+
+// --- the fix exists at all (fails on old code) ------------------------------
+check('portrait-fix: isPortrait exported from src/ui.ts',
+  typeof M.isPortrait === 'function', typeof M.isPortrait);
+check('portrait-fix: rotateOverlayLayout exported from src/ui.ts',
+  typeof M.rotateOverlayLayout === 'function', typeof M.rotateOverlayLayout);
+check('portrait-fix: src/rotateOverlay.ts exists and builds the prompt',
+  rotateSrc.includes('class RotateOverlay') && rotateSrc.includes('ROTATE_TITLE'),
+  'no RotateOverlay');
+
+const hasPure = typeof M.isPortrait === 'function' && typeof M.rotateOverlayLayout === 'function';
+const {
+  isPortrait, rotateOverlayLayout, ROTATE_TITLE, ROTATE_SUB,
+  estimateTextWidth, HUD_FONT_PX, STATS_PANEL_W, UI_MIN_FONT_PX,
+} = M;
+
+if (hasPure) {
+  // --- isPortrait -----------------------------------------------------------
+  check('isPortrait: 390x844 is portrait', isPortrait(390, 844) === true, isPortrait(390, 844));
+  check('isPortrait: 360x740 is portrait', isPortrait(360, 740) === true, isPortrait(360, 740));
+  check('isPortrait: 1920x1000 is landscape', isPortrait(1920, 1000) === false, isPortrait(1920, 1000));
+  check('isPortrait: 1396x881 is landscape', isPortrait(1396, 881) === false, isPortrait(1396, 881));
+  check('isPortrait: 844x390 (phone landscape) is landscape', isPortrait(844, 390) === false, isPortrait(844, 390));
+  check('isPortrait: square 1000x1000 counts as landscape', isPortrait(1000, 1000) === false, isPortrait(1000, 1000));
+
+  // --- rotate prompt layout, portrait ----------------------------------------
+  for (const [W, H] of [[390, 844], [360, 740]]) {
+    const L = rotateOverlayLayout(W, H);
+    check(`rotate prompt ${W}x${H}: visible in portrait`, L.visible === true, L.visible);
+    check(`rotate prompt ${W}x${H}: dim covers the full screen`,
+      L.dim.x === 0 && L.dim.y === 0 && L.dim.w === W && L.dim.h === H, JSON.stringify(L.dim));
+    const t = L.title;
+    check(`rotate prompt ${W}x${H}: title inside screen with >=8px margin`,
+      t.cx - t.w / 2 >= 8 && t.cx + t.w / 2 <= W - 8 && t.cy - t.h / 2 >= 8 && t.cy + t.h / 2 <= H - 8,
+      JSON.stringify(t));
+    check(`rotate prompt ${W}x${H}: title centred horizontally`,
+      Math.abs(t.cx - W / 2) <= 1, t.cx);
+    check(`rotate prompt ${W}x${H}: title font >= ${UI_MIN_FONT_PX}px (readable)`,
+      t.fontPx >= UI_MIN_FONT_PX, t.fontPx);
+    check(`rotate prompt ${W}x${H}: title rendered width fits with 16px margin each side`,
+      estimateTextWidth(ROTATE_TITLE, t.fontPx) + 28 <= W - 32,
+      `${estimateTextWidth(ROTATE_TITLE, t.fontPx) + 28} > ${W - 32}`);
+    const s = L.sub;
+    check(`rotate prompt ${W}x${H}: subtitle inside screen with >=8px margin`,
+      s.cx - s.w / 2 >= 8 && s.cx + s.w / 2 <= W - 8 && s.cy - s.h / 2 >= 8 && s.cy + s.h / 2 <= H - 8,
+      JSON.stringify(s));
+    check(`rotate prompt ${W}x${H}: subtitle centred horizontally`,
+      Math.abs(s.cx - W / 2) <= 1, s.cx);
+    check(`rotate prompt ${W}x${H}: subtitle below the title, no overlap`,
+      s.cy - s.h / 2 >= t.cy + t.h / 2 + 8, `${s.cy - s.h / 2} vs ${t.cy + t.h / 2}`);
+    check(`rotate prompt ${W}x${H}: subtitle rendered width fits`,
+      estimateTextWidth(ROTATE_SUB, s.fontPx) + 24 <= W - 32,
+      `${estimateTextWidth(ROTATE_SUB, s.fontPx) + 24} > ${W - 32}`);
+    const blockTop = t.cy - t.h / 2;
+    const blockBottom = s.cy + s.h / 2;
+    check(`rotate prompt ${W}x${H}: title+subtitle block vertically centred`,
+      Math.abs((blockTop + blockBottom) / 2 - H / 2) <= 60, (blockTop + blockBottom) / 2);
+  }
+
+  // --- rotate prompt layout, landscape (prompt hidden, nothing else changes) --
+  for (const [W, H] of [[1920, 1000], [1396, 881]]) {
+    check(`rotate prompt ${W}x${H}: hidden in landscape`,
+      rotateOverlayLayout(W, H).visible === false, rotateOverlayLayout(W, H).visible);
+  }
+
+  // --- touch overlay hides in portrait (behaviour, fails on old code) --------
+  const settings = { mode: 'on', size: 'M', leftHanded: false };
+  const baseCtx = {
+    driving: false, paused: false, gameOver: false, sleeping: false,
+    panelOpen: false, placing: false, sneaking: false,
+    interactKind: null, interactLabel: null, doorPlanks: null,
+    canDigPlot: false, canDigWorms: false, canDismantle: false,
+    nearCar: false, nearCarLockedNoKey: false, portrait: true,
+  };
+  check('overlayVisible: hidden in portrait even with touch on',
+    M.overlayVisible(settings, true, baseCtx) === false,
+    M.overlayVisible(settings, true, baseCtx));
+  check('overlayVisible: shown in landscape with touch on (unchanged)',
+    M.overlayVisible(settings, true, { ...baseCtx, portrait: false }) === true,
+    M.overlayVisible(settings, true, { ...baseCtx, portrait: false }));
+  check('overlayVisible: still hidden when paused in landscape (unchanged)',
+    M.overlayVisible(settings, true, { ...baseCtx, portrait: false, paused: true }) === false,
+    'shown while paused');
+}
+
+// --- the bug, documented from the real layout math ---------------------------
+// These asserts describe the OLD broken portrait geometry (the HUD /
+// creation layout itself is unchanged — the fix hides it in portrait
+// instead of reflowing it). They pin the numbers the browser reported.
+const hudLines = [
+  'Hồ Hoàng Cầu, Hà Nội',
+  'Ngày 1 | 09:00 Ban ngày',
+  'Đường: Ngõ 245 Phố Đặng Tiến Đông',
+  'Ngày 9/7 (Mùa hè)  |  Thời tiết: Nhiều mây 26°C  |  Ướt 0%  |  Thân nhiệt 37.0°C',
+  'Điện: CÓ  |  Nước: CÓ  |  Radio: BẬT — đang phát',
+  '> E: Mở cửa',
+  'Súng: Súng lục 9mm — 15/15 viên (100%)  |  Dự trữ: 30 viên',
+  'Xe: Sedan — 60 km/h  |  Xăng 40/50L  |  Động cơ 90%  |  Thân xe 85%  |  Máy nổ  |  Đèn: BẬT',
+];
+const hudW = Math.max(...hudLines.map((l) => M.estimateTextWidth(l, HUD_FONT_PX))) + 20; // + padding x10*2
+check('bug doc: HUD block is wider than a 390px portrait screen (truncation)',
+  hudW > 390, hudW);
+const statsLeft390 = 390 - 10 - STATS_PANEL_W;
+check('bug doc: HUD and stats panel overlap at 390px (both start at y=10)',
+  10 + hudW > statsLeft390, `HUD right ${10 + hudW} vs stats left ${statsLeft390}`);
+// Creation screen columns (CreationScene.buildUi: colW = (W-90)/3).
+const { SHIRT_COLORS } = M;
+for (const W of [390, 360]) {
+  const colW = Math.floor((W - 90) / 3);
+  const colX2 = 30 + 2 * (colW + 15);
+  const swatchRight = colX2 + SHIRT_COLORS.length * 84;
+  check(`bug doc: creation swatch row runs off the right edge at ${W}px`,
+    swatchRight > W, swatchRight);
+  check(`bug doc: creation BẮT ĐẦU button (x=${colX2 + 190}) is off-screen at ${W}px`,
+    colX2 + 190 > W, colX2 + 190);
+}
+// Hint bar: one long un-wrapped line.
+const hintLine = 'WASD di chuyển · Shift chạy · J chém · 1 ăn · 2 uống · E tương tác · I túi đồ · C chế tạo · H sức khỏe · K kỹ năng · M lén lút · Lăn chuột zoom';
+const hintW = M.estimateTextWidth(hintLine, 14) + 24;
+check('bug doc: hint bar line is wider than a 390px portrait screen',
+  hintW > 390, hintW);
+
+// --- landscape is untouched --------------------------------------------------
+check('landscape: HUD block fits 1396px with the stats panel clear of it',
+  hudW < 1396 && 10 + hudW < 1396 - 10 - STATS_PANEL_W, hudW);
+check('landscape: hint bar line fits 1396px', hintW < 1396, hintW);
+{
+  const W = 1396;
+  const colW = Math.floor((W - 90) / 3);
+  const colX2 = 30 + 2 * (colW + 15);
+  const swatchRight = colX2 + SHIRT_COLORS.length * 84;
+  check('landscape: creation swatch row fits at 1396px', swatchRight <= W, swatchRight);
+  const btnW = M.estimateTextWidth('BẮT ĐẦU [Enter]', 16) + 12;
+  check('landscape: creation BẮT ĐẦU button fits at 1396px',
+    colX2 + 190 + btnW <= W, colX2 + 190 + btnW);
+}
+
+// --- wiring in source (fails on old code) -------------------------------------
+check('wiring: MapScene drives the rotate overlay',
+  mapSceneSrc.includes('new RotateOverlay(this, 5000)') &&
+  mapSceneSrc.includes('private updateRotateOverlay(): void') &&
+  mapSceneSrc.includes('this.rotateOverlay?.update('),
+  'no RotateOverlay wiring in MapScene');
+check('wiring: MapScene hides HUD/stats/hint/panels in portrait',
+  mapSceneSrc.includes('this.hud.setVisible(!portrait)') &&
+  mapSceneSrc.includes('this.hintText.setVisible(!portrait && !this.touchControlsOn)') &&
+  mapSceneSrc.includes('this.statsGfx.setVisible(!portrait)') &&
+  mapSceneSrc.includes('this.deathPanel,'),
+  'HUD/panels not hidden in portrait');
+check('wiring: MapScene gates scene input on portrait',
+  mapSceneSrc.includes('if (this.portraitMode) return;') &&
+  mapSceneSrc.includes('if (this.portraitMode) return false;'),
+  'input not gated on portrait');
+check('wiring: MapScene passes portrait to the touch context',
+  mapSceneSrc.includes('portrait: isPortrait(this.scale.width, this.scale.height)'),
+  'no portrait in getTouchContext');
+check('wiring: touch overlay hides in portrait (overlayVisible gate)',
+  touchSrc.includes('&& !ctx.portrait') && touchSrc.includes('portrait: boolean;'),
+  'no portrait gate in overlayVisible');
+check('wiring: rotate dim is interactive (swallows taps via topOnly)',
+  rotateSrc.includes('.setInteractive(') && rotateSrc.includes('topOnly'),
+  'dim not interactive');
+check('wiring: rotate dim is above every UI layer',
+  rotateSrc.includes('setDepth(depth)') && mapSceneSrc.includes('new RotateOverlay(this, 5000)'),
+  'dim depth not topmost');
+check('wiring: CreationScene hides its UI in portrait + shows the prompt',
+  creationSrc.includes('this.ui?.setVisible(!portrait)') &&
+  creationSrc.includes('private applyRotateState(): void') &&
+  creationSrc.includes('new RotateOverlay(this, 100)'),
+  'no rotate state in CreationScene');
+check('wiring: MenuScene hides its UI in portrait + shows the prompt',
+  menuSrc.includes('this.ui?.setVisible(!portrait)') &&
+  menuSrc.includes('private applyRotateState(): void') &&
+  menuSrc.includes('new RotateOverlay(this, 100)'),
+  'no rotate state in MenuScene');
+check('wiring: old touch rotate hint is superseded (overlay hidden in portrait)',
+  touchSrc.includes('the MapScene prompt'),
+  'overlay hint not marked superseded');
+
+unlinkSync(out);
+console.log(fail === 0 ? `\nPORTRAIT CHECKS PASSED` : `\nPORTRAIT CHECKS FAILED (${fail} failures)`);
+process.exit(fail === 0 ? 0 : 1);

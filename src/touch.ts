@@ -5,7 +5,7 @@
 // pinch) đều export để scripts/check_mobile.mjs kiểm chứng được mà không
 // cần Phaser runtime (file này chỉ `import type Phaser`).
 import type Phaser from 'phaser';
-import { UI_FONT, STATS_PANEL_W } from './ui';
+import { UI_FONT, STATS_PANEL_W, estimateTextWidth } from './ui';
 
 // ---------------------------------------------------------------------------
 // Cài đặt cảm ứng (localStorage)
@@ -76,7 +76,12 @@ export function overlayVisible(
   settings: TouchSettings, hasTouch: boolean, ctx: TouchContext,
 ): boolean {
   return shouldShowTouchControls(settings, hasTouch)
-    && !ctx.paused && !ctx.gameOver && !ctx.sleeping && !ctx.panelOpen;
+    && !ctx.paused && !ctx.gameOver && !ctx.sleeping && !ctx.panelOpen
+    // portrait-fix: in portrait the game shows ONE rotate prompt and
+    // nothing else — the touch buttons/joystick are hidden with the
+    // rest of the UI (the overlay's own rotate hint is superseded by
+    // the MapScene prompt, which is centred and covers the screen).
+    && !ctx.portrait;
 }
 
 // ---------------------------------------------------------------------------
@@ -307,6 +312,8 @@ export interface TouchContext {
   driving: boolean;
   paused: boolean;
   gameOver: boolean;
+  /** Màn hình đang dọc (H > W) — overlay ẩn, hiện gợi ý xoay máy. */
+  portrait: boolean;
   sleeping: boolean;
   /** Có panel nào (túi/sức khỏe/kỹ năng/chế tạo/nấu/luống...) đang mở không. */
   panelOpen: boolean;
@@ -451,19 +458,6 @@ function sizeScale(size: TouchSize): number {
   // ĐÁNH 48 > 43,7; nút hàng 32 > 23) — user phàn nàn "nút nhỏ" là
   // vì ngay cả L cũ, nút hàng cũng chỉ ~46px đường kính.
   return size === 'S' ? 0.88 : size === 'L' ? 1.15 : 1;
-}
-
-/** Ước lượng chiều rộng chữ (px màn hình) — để kiểm tra nhãn có vừa
- *  nút không mà không cần đo thật trên canvas. Hệ số bảo thủ (chữ hoa
- *  0,74em, chữ thường/chữ số 0,58em, khoảng trắng 0,30em); đã đối chiếu
- *  với lỗi thật: 'Sức khỏe' ở 12px ước lượng 58,1px (nhãn dính nhau
- *  khi ô chỉ 52px), 'TƯƠNG TÁC' 74,6px trong vòng tròn 64px. */
-export function estimateTextWidth(text: string, fontPx: number): number {
-  let em = 0;
-  for (const ch of text) {
-    em += ch === ' ' ? 0.30 : /[A-ZÀ-ỸĐ]/.test(ch) ? 0.74 : 0.58;
-  }
-  return em * fontPx;
 }
 
 /** Thu nhỏ cỡ chữ cho tới khi nhãn vừa maxWidth (không nhỏ hơn minFontPx).

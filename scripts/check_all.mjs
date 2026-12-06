@@ -146,5 +146,12 @@ if (corpseLoot.status !== 0) {
   failed = true;
   console.log(`!! check_corpse_loot.mjs FAILED (exit ${corpseLoot.status})`);
 }
+// portrait-fix check (portrait = clean rotate prompt, not a playable layout)
+console.log('\n=== check_portrait.mjs ===');
+const portrait = spawnSync(process.execPath, ['scripts/check_portrait.mjs'], { stdio: 'inherit' });
+if (portrait.status !== 0) {
+  failed = true;
+  console.log(`!! check_portrait.mjs FAILED (exit ${portrait.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);
