@@ -201,6 +201,60 @@ export interface ControlPanelLayout {
   /** Bề rộng 1 cột (để check đo dòng dài nhất có vừa không). */
   colW: number;
   lines: string[];
+  /** Các cột đã chia theo nhóm (mỗi cột là danh sách dòng hiển thị,
+   *  bắt đầu bằng tiêu đề nhóm) — MenuScene render theo cột này. */
+  columns: string[][];
+  /** Có vẽ dòng ghi chú cuối panel không — màn thấp bỏ để đủ chỗ cho
+   *  17 hàng/cột (xem controlPanelLayout). */
+  showNote: boolean;
+}
+
+/**
+ * Chia các nhóm (tiêu đề + hàng) thành cột mà KHÔNG BAO GIỜ tách tiêu
+ * đề nhóm khỏi các mục của nó:
+ * - Nhóm vừa thì gói nguyên vào cột hiện tại.
+ * - Nhóm không vừa: nếu cột còn chỗ cho tiêu đề + ít nhất 2 hàng thì
+ *   bắt đầu nhóm ở đó (điền đầy cột), phần còn lại sang cột mới với
+ *   tiêu đề LẶP LẠI ở đầu; nếu không đủ chỗ thì chuyển nguyên nhóm
+ *   sang cột mới.
+ * - Cột không bao giờ bắt đầu giữa nhóm mà thiếu tiêu đề, và tiêu đề
+ *   không bao giờ bị bỏ lại cuối cột với <2 hàng theo sau.
+ * Thuần, test được — check_controls quét mọi cột để chứng minh. */
+export function packControlColumns(
+  groups: { header: string; rows: string[] }[],
+  rowsPerCol: number,
+): string[][] {
+  const rpc = Math.max(2, rowsPerCol);
+  const cols: string[][] = [[]];
+  for (const g of groups) {
+    let i = 0; // số hàng đã đặt
+    let first = true;
+    while (first || i < g.rows.length) {
+      const cur = cols[cols.length - 1];
+      const space = rpc - cur.length;
+      const remaining = g.rows.length - i;
+      if (1 + remaining <= space) {
+        // Cả phần còn lại của nhóm vừa cột hiện tại.
+        cur.push(g.header, ...g.rows.slice(i));
+        i = g.rows.length;
+        first = false;
+      } else if (space >= 3 || cur.length === 0) {
+        // Bắt đầu / tiếp tục nhóm ở đây: tiêu đề + nhiều hàng nhất có
+        // thể (ít nhất 1 hàng — cột rỗng luôn đặt được, nên vòng lặp
+        // luôn tiến triển và không bao giờ kẹt).
+        const take = Math.min(remaining, space - 1);
+        cur.push(g.header, ...g.rows.slice(i, i + take));
+        i += take;
+        first = false;
+        if (i < g.rows.length) cols.push([]);
+      } else {
+        // Cột còn <3 chỗ: không đủ tiêu đề + 2 hàng — chuyển nguyên
+        // nhóm sang cột mới (tiêu đề không bị bỏ lại cuối cột).
+        cols.push([]);
+      }
+    }
+  }
+  return cols.filter((c) => c.length > 0);
 }
 
 /** Tính layout panel Điều khiển cho 1 khung hình.
@@ -208,8 +262,13 @@ export interface ControlPanelLayout {
  *    readability của dự án: không chữ nào dưới 14px), panel rộng
  *    900px, đặt ở y=160 (như panel Help/Cài đặt) — 66 dòng vừa 881px.
  *  - Màn thấp (H < 500, điện thoại ngang): panel tràn từ y=8, hàng
- *    18px, chữ 14px, chia tab (tab 'pc' = 47 dòng / 3 cột, tab
- *    'touch' = 19 dòng / 2 cột) — 3 cột vẫn vừa 390px. */
+ *    18px, chữ 14px, chia tab (tab 'pc' = 47 dòng + tiêu đề lặp /
+ *    3 cột, tab 'touch' = 19 dòng + tiêu đề lặp / 2 cột).
+ *  - uiux-fix (3b): cột chia theo NHÓM (packControlColumns) thay vì
+ *    cắt đều theo số học — cột không bao giờ bắt đầu giữa nhóm mà
+ *    thiếu tiêu đề. Màn thấp BỎ dòng ghi chú cuối panel (showNote =
+ *    false) để rowsPerCol lên 17 — với 16 hàng/cột thì 47 dòng PC
+ *    cần 4 cột và dòng dài nhất (252px) không vừa cột 196px. */
 export function controlPanelLayout(
   W: number, H: number, includeTouch: boolean, tab: 'pc' | 'touch' = 'pc',
 ): ControlPanelLayout {
@@ -223,14 +282,24 @@ export function controlPanelLayout(
   const fontPx = 14;
   const panelW = compact ? W - 40 : Math.min(900, W - 40);
   const panelY = compact ? 8 : 160;
-  // Chiều cao panel = tiêu đề (28) + các hàng + ghi chú cuối (20) +
-  // lề dưới (8) + hàng tab (30, chỉ màn thấp); số hàng mỗi cột =
-  // tối đa vừa chiều cao còn lại của màn hình.
+  // Chiều cao panel = tiêu đề (28) + các hàng + ghi chú cuối (20, chỉ
+  // desktop) + lề dưới (8) + hàng tab (30, chỉ màn thấp); số hàng mỗi
+  // cột = tối đa vừa chiều cao còn lại của màn hình.
   const tabH = compact ? 30 : 0;
-  const rowsPerCol = Math.max(1, Math.floor((H - 8 - panelY - 56 - tabH) / rowH));
-  const cols = Math.max(1, Math.ceil(lines.length / rowsPerCol));
-  const shownRows = Math.ceil(lines.length / cols);
-  const panelH = shownRows * rowH + 56 + tabH;
+  const overhead = compact ? 36 : 56;
+  const rowsPerCol = Math.max(1, Math.floor((H - 8 - panelY - overhead - tabH) / rowH));
+  const pcGroups = groupedControlRows().map((g) => ({
+    header: g.header,
+    rows: g.rows.map((r) => `${r.key} — ${r.action}`),
+  }));
+  const touchGroup = { header: 'Cảm ứng', rows: touchLines().slice(1) };
+  const groups = compact
+    ? (tab === 'touch' ? [touchGroup] : pcGroups)
+    : (includeTouch ? [...pcGroups, touchGroup] : pcGroups);
+  const columns = packControlColumns(groups, rowsPerCol);
+  const cols = columns.length;
+  const shownRows = Math.max(...columns.map((c) => c.length));
+  const panelH = shownRows * rowH + overhead + tabH;
   return {
     compact,
     cols,
@@ -243,5 +312,38 @@ export function controlPanelLayout(
     panelY,
     colW: (panelW - 20) / cols,
     lines,
+    columns,
+    showNote: !compact,
   };
+}
+
+// ---------------------------------------------------------------------------
+// Định tuyến lăn chuột (thuần — MapScene dùng, check kiểm chứng)
+// ---------------------------------------------------------------------------
+
+/** Đích của 1 lần lăn chuột trong MapScene. */
+export type WheelTarget = 'inv' | 'craft' | 'health' | 'cook' | 'swallow' | 'zoom';
+
+/**
+ * Lăn chuột đi đâu? Panel cuộn được (túi đồ / chế tạo / sức khỏe /
+ * nấu ăn) thì cuộn panel đó; MỌI panel khác đang mở (kỹ năng, luống)
+ * hoặc đang tạm dừng thì NUỐT wheel (không zoom camera); còn lại mới
+ * zoom camera.
+ *
+ * uiux-fix (4): trước đây nhánh zoom là "mặc định rơi xuống cuối" —
+ * khi panel Kỹ năng / Luống mở, wheel vẫn zoom camera, nên đóng
+ * panel xong camera đã thu nhỏ mà không trở lại mức lúc spawn (và
+ * scene.restart() sau khi chết cũng không reset zoom — xem MapScene).
+ * Thứ tự ưu tiên ở đây phải khớp y hệt handler wheel trong MapScene.
+ */
+export function wheelRoute(p: {
+  invOpen: boolean; craftOpen: boolean; healthOpen: boolean; cookOpen: boolean;
+  skillsOpen: boolean; plotOpen: boolean; paused: boolean;
+}): WheelTarget {
+  if (p.invOpen) return 'inv';
+  if (p.craftOpen) return 'craft';
+  if (p.healthOpen) return 'health';
+  if (p.cookOpen) return 'cook';
+  if (p.skillsOpen || p.plotOpen || p.paused) return 'swallow';
+  return 'zoom';
 }

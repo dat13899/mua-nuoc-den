@@ -242,7 +242,11 @@ check('1 NEW move with doors open enters ONLY via a door passage',
 }
 // The game actually uses the helper for the player + zombies + knockback.
 check('1 source: movePlayer uses moveAxisSeparated',
-  mapSceneSrc.includes('moveAxisSeparated(this.player.x, this.player.y, dx, dy, step,'), 'player move not substepped');
+  mapSceneSrc.includes('moveAxisSeparated(this.player.x, this.player.y, dx / len, dy / len, step,'), 'player move not substepped');
+// uiux-fix (1): the player call passes a UNIT direction (dx/len, dy/len)
+// — the old unnormalized call double-counted |v| (speed x len^2).
+check('1 source: movePlayer passes a unit direction, not the raw vector',
+  !mapSceneSrc.includes('moveAxisSeparated(this.player.x, this.player.y, dx, dy, step,'), 'raw vector still passed');
 check('1 source: zombie movement uses moveAxisSeparated',
   mapSceneSrc.includes('moveAxisSeparated(z.x, z.y, mx, my, step,'), 'zombie move not substepped');
 check('1 source: knockbacks use moveAxisSeparated (0.5m = exactly the band width)',

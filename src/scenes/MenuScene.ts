@@ -294,7 +294,8 @@ export class MenuScene extends Phaser.Scene {
       // Merged: content-derived height 288 — rows end at the sy+254
       // note (~sy+271) + bottom pad, incl. the Controls button at
       // sy+222; at 844x390 (sy=72) the box bottom is 350 < footerTop 364.
-      c.add(this.add.rectangle(sx - 10, sy - 10, panelW, 288, 0x222222, 0.95).setOrigin(0, 0));
+      // uiux-fix (3a): nền đặc như panel Điều khiển (0,95 lộ chữ sau).
+      c.add(this.add.rectangle(sx - 10, sy - 10, panelW, 288, 0x222222, 1).setOrigin(0, 0));
       c.add(mkText(sx, sy, 'CÀI ĐẶT', { fontSize: '16px', color: '#9ac8e0' }));
       closeBtn(sx + panelW - 70, sy - 4, sp.side);
       c.add(mkText(sx, sy + 30, `Âm lượng: ${Math.round(this.settings.volume * 100)}%`, { fontSize: '14px' }));
@@ -423,7 +424,11 @@ export class MenuScene extends Phaser.Scene {
     const L = controlPanelLayout(W, H, includeTouch, this.controlsTab);
     const px = L.panelX;
     const py = L.panelY;
-    c.add(this.add.rectangle(px - 10, py - 10, L.panelW, L.panelH, 0x222222, 0.95).setOrigin(0, 0));
+    // uiux-fix (3a): nền panel PHẢI đặc (alpha 1) — 0,95 để lộ 5%
+    // chữ menu phía sau (thấy mờ "Độ khó", "[ ] Khó"...). Rect đã phủ
+    // kín nội dung (px-10..px+panelW-10, py-10..py+panelH-10), chỉ
+    // sai alpha.
+    c.add(this.add.rectangle(px - 10, py - 10, L.panelW, L.panelH, 0x222222, 1).setOrigin(0, 0));
     c.add(mkText(px, py, 'ĐIỀU KHIỂN', { fontSize: '16px', color: '#9ac8e0' }));
     const close = mkText(px + L.panelW - 70, py - 4, '✕ Đóng', { fontSize: '16px', backgroundColor: '#4a6a8a' });
     close.setInteractive({ useHandCursor: true });
@@ -457,21 +462,26 @@ export class MenuScene extends Phaser.Scene {
       y += 30;
     }
     const headers = new Set<string>([...CONTROL_GROUPS, 'Cảm ứng']);
-    const perCol = Math.ceil(L.lines.length / L.cols);
-    for (let col = 0; col < L.cols; col++) {
-      for (let r = 0; r < perCol; r++) {
-        const i = col * perCol + r;
-        if (i >= L.lines.length) break;
-        const line = L.lines[i];
+    // uiux-fix (3b): render theo cột đã chia theo nhóm (L.columns) —
+    // không cắt đều theo số học nữa (cột cũ bắt đầu giữa nhóm mà thiếu
+    // tiêu đề, vd mục Sức khỏe ở đầu cột 2).
+    for (let col = 0; col < L.columns.length; col++) {
+      const colLines = L.columns[col];
+      for (let r = 0; r < colLines.length; r++) {
+        const line = colLines[r];
         c.add(mkText(px + col * L.colW, y + r * L.rowH, line, {
           fontSize: `${L.fontPx}px`,
           color: headers.has(line) ? '#9ac8e0' : '#dddddd',
         }));
       }
     }
-    c.add(mkText(px, py + L.panelH - 24, 'Phím cố định theo mẫu Project Zomboid — chưa đổi được trong game.', {
-      fontSize: '14px',
-      color: '#aaaaaa',
-    }));
+    // uiux-fix (3b): màn thấp bỏ dòng ghi chú (đủ chỗ cho 17 hàng/cột
+    // — xem controlPanelLayout); desktop vẫn hiện.
+    if (L.showNote) {
+      c.add(mkText(px, py + L.panelH - 24, 'Phím cố định theo mẫu Project Zomboid — chưa đổi được trong game.', {
+        fontSize: '14px',
+        color: '#aaaaaa',
+      }));
+    }
   }
 }

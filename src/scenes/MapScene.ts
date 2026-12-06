@@ -529,6 +529,10 @@ import {
   type TouchContext,
   type TouchSettings,
 } from '../touch';
+// uiux-fix (4): định tuyến lăn chuột thuần (wheelRoute) + (5) vùng an
+// toàn màn hình (probeSafeInsets / resolveSafeInsets).
+import { wheelRoute } from '../controls';
+import { ZERO_INSETS, resolveSafeInsets, type SafeInsets } from '../safearea';
 
 // --- palette (muted pixel-art, Zomboid-ish) -------------------------------
 const C = {
@@ -877,6 +881,10 @@ export class MapScene extends Phaser.Scene {
   private vinput = new VirtualInput();
   private touchSettings: TouchSettings = loadTouchSettings();
   private touchOverlay: TouchOverlay | null = null;
+  // uiux-fix (5): vùng an toàn màn hình thật (notch / home indicator /
+  // mép cử chỉ) — probe từ trình duyệt trong create(), fallback bảo
+  // thủ theo thiết bị; overlay đọc qua providers mỗi frame.
+  private safeInsets: SafeInsets = ZERO_INSETS;
   private touchControlsOn = false;
   private mapPointers = new Map<number, { x: number; y: number }>();
   private pinchPrevDist = 0;
@@ -1359,6 +1367,11 @@ export class MapScene extends Phaser.Scene {
         .setVisible(false);
     }
     const cam = this.cameras.main;
+    // uiux-fix (4): reset zoom về mặc định mỗi lần create — field
+    // initializer chỉ chạy lúc construct, còn scene.restart() sau khi
+    // chết dùng lại instance nên zoom cũ (đã bị wheel đổi lén khi
+    // panel mở) giữ nguyên qua lần chơi mới.
+    this.zoom = DEFAULT_ZOOM;
     cam.setZoom(this.zoom);
     cam.setBackgroundColor('#20241f');
     // snap the camera onto the player immediately (no startFollow lerp drift)
@@ -1457,6 +1470,18 @@ export class MapScene extends Phaser.Scene {
     };
     this.input.on('pointerup', endDrag);
     this.input.on('pointerupoutside', endDrag);
+    // uiux-fix (2): pointercancel — OS ngắt touch (cuộc gọi đến, cử
+    // chỉ hệ thống) thì Phaser bắn pointercancel chứ không bắn
+    // pointerup; không đăng ký thì drag camera / tap kẹt lại. Nhả
+    // pointercancel KHÔNG được tính là tap-đánh (không gọi attack —
+    // endDrag chỉ attack khi pointerup thật và <350ms; ở đây ta chỉ
+    // dọn trạng thái drag/pinch).
+    this.input.on('pointercancel', (pointer: Phaser.Input.Pointer): void => {
+      this.mapPointers.delete(pointer.id);
+      if (this.mapPointers.size < 2) this.pinchPrevDist = 0;
+      this.pointerDownButton = false;
+      this.dragging = false;
+    });
 
     const kb = this.input.keyboard;
     if (kb) {
@@ -1472,48 +1497,62 @@ export class MapScene extends Phaser.Scene {
     this.input.on('wheel', (_p: Phaser.Input.Pointer, _o: unknown[], _dx: number, dy: number) => {
       // portrait-fix: no zoom/scroll in portrait.
       if (this.portraitMode) return;
-      // GĐ2: wheel scrolls the inventory panel while it is open
-      if (this.invOpen) {
-        this.scrollOffset = Math.max(0, this.scrollOffset + (dy > 0 ? 1 : -1));
-        this.buildPanel();
-        return;
+      // uiux-fix (4): định tuyến qua wheelRoute (src/controls.ts) —
+      // panel Kỹ năng / Luống / tạm dừng NUỐT wheel; trước đây chúng
+      // rơi xuống nhánh zoom camera ở cuối, làm camera thu nhỏ lén
+      // sau khi đóng panel (và không trở lại mức cũ).
+      switch (wheelRoute({
+        invOpen: this.invOpen, craftOpen: this.craftOpen, healthOpen: this.healthOpen,
+        cookOpen: this.cookOpen, skillsOpen: this.skillsOpen,
+        plotOpen: this.plotOpen !== null, paused: this.paused,
+      })) {
+        // GĐ2: wheel scrolls the inventory panel while it is open
+        case 'inv': {
+          this.scrollOffset = Math.max(0, this.scrollOffset + (dy > 0 ? 1 : -1));
+          this.buildPanel();
+          return;
+        }
+        // uiux-hud: wheel scrolls the craft list (px) / wound list
+        // (rows) while those panels are open — the panels reflow
+        // instead of shrinking their text.
+        case 'craft': {
+          const L = craftPanelLayout(
+            this.scale.height,
+            RECIPES.filter((r) => !r.buildKind).length,
+            RECIPES.filter((r) => r.buildKind).length,
+          );
+          this.craftScrollPx = Phaser.Math.Clamp(this.craftScrollPx + (dy > 0 ? 30 : -30), 0, L.maxScrollPx);
+          this.buildCraftPanel();
+          return;
+        }
+        case 'health': {
+          const L = healthPanelLayout(
+            this.scale.height,
+            statusLines(this.medical, this.clockMin).length,
+            this.medical.wounds.length,
+          );
+          this.healthScroll = Phaser.Math.Clamp(
+            this.healthScroll + (dy > 0 ? 1 : -1),
+            0,
+            Math.max(0, this.medical.wounds.length - L.visibleWounds),
+          );
+          this.buildHealthPanel();
+          return;
+        }
+        // uiux-hud: the cook list scrolls the same way as the craft list.
+        case 'cook': {
+          const L = cookPanelLayout(this.scale.height, COOK_RECIPES.length);
+          this.cookScrollPx = Phaser.Math.Clamp(this.cookScrollPx + (dy > 0 ? 30 : -30), 0, L.maxScrollPx);
+          this.buildCookPanel();
+          return;
+        }
+        case 'swallow':
+          return;
+        case 'zoom':
+          this.zoom = Phaser.Math.Clamp(this.zoom * (dy > 0 ? 0.9 : 1.11), 0.4, 2.5);
+          cam.setZoom(this.zoom);
+          return;
       }
-      // uiux-hud: wheel scrolls the craft list (px) / wound list
-      // (rows) while those panels are open — the panels reflow
-      // instead of shrinking their text.
-      if (this.craftOpen) {
-        const L = craftPanelLayout(
-          this.scale.height,
-          RECIPES.filter((r) => !r.buildKind).length,
-          RECIPES.filter((r) => r.buildKind).length,
-        );
-        this.craftScrollPx = Phaser.Math.Clamp(this.craftScrollPx + (dy > 0 ? 30 : -30), 0, L.maxScrollPx);
-        this.buildCraftPanel();
-        return;
-      }
-      if (this.healthOpen) {
-        const L = healthPanelLayout(
-          this.scale.height,
-          statusLines(this.medical, this.clockMin).length,
-          this.medical.wounds.length,
-        );
-        this.healthScroll = Phaser.Math.Clamp(
-          this.healthScroll + (dy > 0 ? 1 : -1),
-          0,
-          Math.max(0, this.medical.wounds.length - L.visibleWounds),
-        );
-        this.buildHealthPanel();
-        return;
-      }
-      // uiux-hud: the cook list scrolls the same way as the craft list.
-      if (this.cookOpen) {
-        const L = cookPanelLayout(this.scale.height, COOK_RECIPES.length);
-        this.cookScrollPx = Phaser.Math.Clamp(this.cookScrollPx + (dy > 0 ? 30 : -30), 0, L.maxScrollPx);
-        this.buildCookPanel();
-        return;
-      }
-      this.zoom = Phaser.Math.Clamp(this.zoom * (dy > 0 ? 0.9 : 1.11), 0.4, 2.5);
-      cam.setZoom(this.zoom);
     });
 
     // UI polish: near-opaque backing (the map must not bleed through),
@@ -1645,6 +1684,11 @@ export class MapScene extends Phaser.Scene {
     // resize listener lives on the global Scale Manager: remove it on
     // scene shutdown, or a restart would stack a stale listener per run
     const onResize = (_size: Phaser.Structs.Size): void => {
+      // uiux-fix (5): xoay máy đổi hướng insets — probe lại (overlay
+      // đọc qua providers ở frame sau).
+      this.safeInsets = resolveSafeInsets(
+        this.hasTouchDevice(), this.scale.width, this.scale.height,
+      );
       // eye-fix2: lớp phủ toàn màn hình bố cục lại theo zoom/kích thước mới.
       this.layoutDimOverlays();
       // uiux-hud: refresh the HUD cluster rects at once (the 150ms
@@ -1687,6 +1731,13 @@ export class MapScene extends Phaser.Scene {
     // fix1: đọc lại cài đặt mỗi lần vào game (áp dụng live, xem
     // refreshTouchSettings) + truyền khả năng cảm ứng thật cho overlay.
     this.refreshTouchSettings();
+    // uiux-fix (5): probe safe-area thật của thiết bị (env() cần
+    // viewport-fit=cover — xem index.html); không đọc được thì fallback
+    // bảo thủ theo loại thiết bị. Probe lại mỗi lần resize (xoay máy
+    // đổi hướng insets).
+    this.safeInsets = resolveSafeInsets(
+      this.hasTouchDevice(), this.scale.width, this.scale.height,
+    );
     this.touchOverlay = new TouchOverlay(this, {
       vinput: this.vinput,
       settings: () => this.touchSettings,
@@ -1694,6 +1745,7 @@ export class MapScene extends Phaser.Scene {
       getContext: () => this.getTouchContext(),
       toWorld: (sx, sy) => this.screenToUiPoint(sx, sy),
       worldScale: () => 1 / (this.cameras.main.zoom || 1),
+      safeInsets: () => this.safeInsets,
     });
     this.touchOverlay.create();
     // portrait-fix: the rotate prompt (depth 5000, above HUD/panels/
@@ -3538,7 +3590,12 @@ export class MapScene extends Phaser.Scene {
     // (a single 0.65m run step at dt=0.1 used to tunnel through a
     // closed wall — the player ended up inside the footprint, which
     // reads as "standing on the roof").
-    const [mx, my] = moveAxisSeparated(this.player.x, this.player.y, dx, dy, step,
+    // uiux-fix (1): truyền HƯỚNG ĐƠN VỊ (dx/len, dy/len) — hàm này
+    // dịch chuyển dx*s mỗi substep, nên truyền vector chưa chuẩn hóa
+    // là nhân |v| thêm lần nữa: step đã = speed*dt*len, tốc độ hiệu
+    // dụng thành speed×len² (nghiêng 23% chỉ đi 0,23 m/s — đọc như
+    // đứng yên). Bàn phím không đổi (len = 1).
+    const [mx, my] = moveAxisSeparated(this.player.x, this.player.y, dx / len, dy / len, step,
       (x, y) => this.isBlocked(x, y));
     this.player.x = mx;
     this.player.y = my;

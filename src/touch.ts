@@ -6,6 +6,7 @@
 // cần Phaser runtime (file này chỉ `import type Phaser`).
 import type Phaser from 'phaser';
 import { UI_FONT, STATS_PANEL_W, estimateTextWidth } from './ui';
+import { edgeMargin, ZERO_INSETS, type SafeInsets } from './safearea';
 
 // ---------------------------------------------------------------------------
 // Cài đặt cảm ứng (localStorage)
@@ -627,9 +628,17 @@ export function circleHitAreaCallback(
 export function touchLayout(
   W: number, H: number, size: TouchSize, leftHanded: boolean,
   driving: boolean, contextCount: number,
+  insets: SafeInsets = ZERO_INSETS,
 ): TouchLayout {
   const s = sizeScale(size);
-  const m = 14; // lề ngoài
+  // uiux-fix (5): lề ngoài theo safe-area của thiết bị thay cho 14px cố
+  // định. mSide lấy max 2 bên để mirror tay trái vẫn an toàn (nút
+  // mirror sang bên kia không lấn vào vùng cấm); mBottom lấy inset
+  // dưới (home indicator / thanh cử chỉ). Không có nút nào neo mép
+  // trên (HUD/stats do MapScene vẽ, không thuộc overlay này) nên
+  // không cần mTop riêng — assert safe-area vẫn kiểm mép trên.
+  const mSide = edgeMargin(Math.max(insets.left, insets.right));
+  const mBottom = edgeMargin(insets.bottom);
   const portrait = H > W;
   const joyR = 64 * s;
   const runR = 32 * s;
@@ -673,21 +682,24 @@ export function touchLayout(
 
   if (!portrait) {
     // --- Landscape: 2 cụm ngón cái + hàng panel trên đáy. ---
-    const joyX = m + joyR;
-    const joyY = H - m - joyR;
+    const joyX = mSide + joyR;
+    const joyY = H - mBottom - joyR;
     const runX = joyX + joyR + 10 + runR;
     const runY = joyY;
     joystick = { x: joyX, y: joyY, r: joyR };
     run = { x: runX, y: runY, r: runR };
-    const atkX = W - m - atkR;
-    const atkY = H - m - atkR;
+    const atkX = W - mSide - atkR;
+    const atkY = H - mBottom - atkR;
     const intX = atkX - atkR - 12 - intR;
-    const intY = H - m - intR;
+    const intY = H - mBottom - intR;
     attack = { x: atkX, y: atkY, r: atkR };
     interact = { x: intX, y: intY, r: intR };
 
     // Hàng nhanh: Ăn/Uống ở đáy (trái TƯƠNG TÁC, gần ngón phải nhất).
-    const qBottomY = H - m - rowR;
+    // uiux-fix (5): đáy hàng dùng max(rowR, smallR) — nút lái (Đèn/
+    // Đổ xăng, r = smallR) to hơn nút hàng ở cỡ L (36,8 > 32px); lấy
+    // rowR thì mép dưới nút lái lấn vào vùng an toàn dưới.
+    const qBottomY = H - mBottom - Math.max(rowR, smallR);
     const q1x = intX - intR - 10 - rowR; // Ăn
     const q2x = q1x - 2 * rowR - 10; // Uống
     quickRow.push(
@@ -700,27 +712,44 @@ export function touchLayout(
     // HUD chỉ +2px (không phải +6) để hàng panel đủ xa nút TƯƠNG TÁC
     // ở đáy: màn 390px cỡ L mà +6 thì nút Vũ khí (đuôi hàng panel)
     // chỉ cách TƯƠNG TÁC 1,3px — gần như chạm nhau.
-    const panelY = Math.max(TOP_PANELS_BOTTOM + 2 + rowR, H - m - 2 * joyR - 12 - rowR);
+    const panelY = Math.max(TOP_PANELS_BOTTOM + 2 + rowR, H - mBottom - 2 * joyR - 12 - rowR);
     const panelX0 = runX + runR + 2 + rowR;
-    const panelGap = 2 * rowR + 8;
     // 1 hàng nếu vừa (5 panel + 2 nhanh nối đuôi không đè ĐÁNH/TƯƠNG
-    // TÁC); không vừa (cỡ L màn hẹp) thì gập thành lưới 3+2.
-    const singleRight = panelX0 + 4 * panelGap;
-    const q3xSingle = singleRight + panelGap;
-    const q4xSingle = q3xSingle + panelGap;
+    // TÁC); không vừa thì gập thành lưới 3+2. Thử khe chuẩn (8px) rồi
+    // khe hẹp (4px) trước khi gập — màn hẹp + insets bên lớn (iPhone
+    // ngang 44px) thì khe chuẩn không vừa ở cỡ L. Khi lái, đuôi nhanh
+    // (Vũ khí/Lén) ẨN — 2 nút đó không dùng được trên xe, và giữ
+    // chúng thì hàng không vừa, lưới hàng dưới lại đè lên nút lái
+    // (Đèn/Đổ xăng) ở đáy.
     const clears = (x: number, y: number, r: number, c: CirclePos): boolean =>
       Math.hypot(x - c.x, y - c.y) >= r + c.r + 4;
-    const singleOk =
-      clears(q4xSingle, panelY, rowR, attack) && clears(q4xSingle, panelY, rowR, interact) &&
-      q4xSingle + rowR <= W - m;
+    let panelGap = 2 * rowR + 8;
+    let singleOk = false;
+    for (const g of [2 * rowR + 8, 2 * rowR + 4]) {
+      const lastX = panelX0 + 4 * g;
+      const tailEndX = lastX + 2 * g;
+      const rowOk =
+        clears(lastX, panelY, rowR, attack) && clears(lastX, panelY, rowR, interact) &&
+        lastX + rowR <= W - mSide;
+      const tailOk = driving ||
+        (clears(tailEndX, panelY, rowR, attack) && clears(tailEndX, panelY, rowR, interact) &&
+          tailEndX + rowR <= W - mSide);
+      if (rowOk && tailOk) {
+        panelGap = g;
+        singleOk = true;
+        break;
+      }
+    }
     if (singleOk) {
       for (let i = 0; i < PANEL_ACTIONS.length; i++) {
         panelRow.push({ action: PANEL_ACTIONS[i], x: panelX0 + i * panelGap, y: panelY, r: rowR });
       }
-      quickRow.push(
-        { action: 'weapon', x: q3xSingle, y: panelY, r: rowR },
-        { action: 'sneak', x: q4xSingle, y: panelY, r: rowR },
-      );
+      if (!driving) {
+        quickRow.push(
+          { action: 'weapon', x: panelX0 + 5 * panelGap, y: panelY, r: rowR },
+          { action: 'sneak', x: panelX0 + 6 * panelGap, y: panelY, r: rowR },
+        );
+      }
     } else {
       // Lưới 3+2: 3 panel trên + 2 panel dưới; 2 nhanh nối đuôi hàng trên.
       const topXs = [0, 1, 2].map((i) => panelX0 + i * panelGap);
@@ -745,14 +774,24 @@ export function touchLayout(
     const gapR = q2x - rowR - 8;
     const gapCx = (gapL + gapR) / 2;
     if (driving) {
-      headlights = { x: gapCx - smallR - 8, y: qBottomY, r: smallR };
-      refuel = { x: gapCx + smallR + 8, y: qBottomY, r: smallR };
+      // uiux-fix (5): nút lái phải vừa khoảng trống đáy — ở cỡ L +
+      // insets bên lớn, cặp nút (r = smallR) rộng hơn khoảng trống
+      // (cần 4*smallR+16, chỉ có ~142px) nên Đổ xăng đè lên nút
+      // Uống. Co nút lái lại vừa khoảng trống (sàn 22px = đường kính
+      // 44px, vẫn đạt chuẩn nút chạm); màn thường không chạm sàn
+      // này nên cỡ nút không đổi.
+      const driveR = Math.min(smallR, Math.max(22, (gapR - gapL - 16) / 4));
+      headlights = { x: gapCx - driveR - 8, y: qBottomY, r: driveR };
+      refuel = { x: gapCx + driveR + 8, y: qBottomY, r: driveR };
     }
     // Pills: 2 hàng dưới hàng panel (lưới thì lấy hàng dưới cùng),
     // tối đa 2/hàng (3/hàng nếu đủ rộng), nhãn vừa khung.
     if (!driving && contextCount > 0) {
       const panelBottom = Math.max(...panelRow.map((b) => b.y + b.r));
-      const availH = (H - 4) - (panelBottom + 6);
+      // uiux-fix (5): đáy khoảng trống là mép an toàn dưới (H -
+      // mBottom), không phải H - 4 — pill hàng 2 trước đây lấn vào
+      // vùng home indicator / thanh cử chỉ.
+      const availH = (H - mBottom) - (panelBottom + 6);
       const gapW = gapR - gapL;
       const pillH = Math.min(pillHBase, Math.max(28, (availH - 6) / 2));
       if (gapW >= 110 && availH >= pillH + 4) {
@@ -786,9 +825,9 @@ export function touchLayout(
         // cho action chính; 5+ pills cùng lúc vốn đã hiếm (cần xe +
         // cửa cùng trong tầm).
         const pillH = Math.min(pillHBase, 44);
-        const pillW = Math.min(pillWBase, W - 2 * m);
+        const pillW = Math.min(pillWBase, W - 2 * mSide);
         contextPills.push({
-          x: Math.min(atkX - pillW / 2, W - m - pillW),
+          x: Math.min(atkX - pillW / 2, W - mSide - pillW),
           // y là mép trên (xem ghi chú ở pills đáy).
           y: TOP_PANELS_BOTTOM + 4,
           w: pillW,
@@ -799,15 +838,15 @@ export function touchLayout(
     }
   } else {
     // --- Portrait: cụm đáy 2 tầng + 2 hàng ngang trên. ---
-    const joyX = m + joyR;
-    const joyY = H - m - joyR;
+    const joyX = mSide + joyR;
+    const joyY = H - mBottom - joyR;
     joystick = { x: joyX, y: joyY, r: joyR };
     // CHẠY ở trên joystick (hàng đáy hẹp, không đủ 4 nút 1 hàng).
     const runX = joyX;
     const runY = joyY - joyR - 10 - runR;
     run = { x: runX, y: runY, r: runR };
-    const atkX = W - m - atkR;
-    const atkY = H - m - atkR;
+    const atkX = W - mSide - atkR;
+    const atkY = H - mBottom - atkR;
     attack = { x: atkX, y: atkY, r: atkR };
     // TƯƠNG TÁC ở trên ĐÁNH.
     const intX = atkX;
@@ -823,15 +862,15 @@ export function touchLayout(
     const secondTop = Math.min(runY - runR, intY - intR);
     const quickY = secondTop - 12 - rowR;
     const qPitch = 2 * rowR + 8;
-    const qX0 = m + rowR;
+    const qX0 = mSide + rowR;
     for (let i = 0; i < QUICK_ACTIONS.length; i++) {
       quickRow.push({ action: QUICK_ACTIONS[i], x: qX0 + i * qPitch, y: quickY, r: rowR });
     }
     // Hàng panel: 1 hàng nếu vừa, không thì lưới 3+2 (cỡ L màn hẹp).
     const panelGap = 2 * rowR + 8;
-    const panelX0 = m + rowR;
+    const panelX0 = mSide + rowR;
     const panelSingleY = quickY - 2 * rowR - 10;
-    const singleFits = panelX0 + 4 * panelGap + rowR <= W - m;
+    const singleFits = panelX0 + 4 * panelGap + rowR <= W - mSide;
     if (singleFits) {
       for (let i = 0; i < PANEL_ACTIONS.length; i++) {
         panelRow.push({ action: PANEL_ACTIONS[i], x: panelX0 + i * panelGap, y: panelSingleY, r: rowR });
@@ -853,7 +892,7 @@ export function touchLayout(
       const panelTop = Math.min(...panelRow.map((b) => b.y - b.r));
       const pillH = pillHBase;
       const pillW = pillWBase;
-      const perRow = Math.max(1, Math.floor((W - 2 * m + 8) / (pillW + 8)));
+      const perRow = Math.max(1, Math.floor((W - 2 * mSide + 8) / (pillW + 8)));
       const shown = Math.min(contextCount, perRow * 2);
       const rows = Math.ceil(shown / perRow);
       for (let i = 0; i < shown; i++) {
@@ -934,6 +973,10 @@ export interface TouchOverlayProviders {
   toWorld: (sx: number, sy: number) => { x: number; y: number };
   /** Tỉ lệ world/px màn hình = 1/zoom (để nút giữ đúng kích thước trên màn hình). */
   worldScale: () => number;
+  /** Vùng an toàn màn hình thật (notch / home indicator / mép cử chỉ)
+   *  — MapScene probe từ trình duyệt, fallback bảo thủ theo thiết bị.
+   *  Trả 0 trên desktop (không có vùng cấm hệ thống). */
+  safeInsets: () => SafeInsets;
 }
 
 /** Con trỏ (chuột/cảm ứng) tối thiểu cần cho hit test thủ công — chỉ
@@ -1038,6 +1081,11 @@ export class TouchOverlay {
     const endPress = (ptr: Phaser.Input.Pointer) => this.handlePointerUp(ptr);
     s.input.on('pointerup', endPress);
     s.input.on('pointerupoutside', endPress);
+    // uiux-fix (2): pointercancel — OS ngắt touch (cuộc gọi đến,
+    // notification, cử chỉ hệ thống) thì Phaser bắn pointercancel chứ
+    // KHÔNG bắn pointerup; không đăng ký sự kiện này thì vector
+    // joystick kẹt lại và nhân vật tự đi. Cùng handler với pointerup.
+    s.input.on('pointercancel', endPress);
 
     c.setVisible(false);
   }
@@ -1202,7 +1250,7 @@ export class TouchOverlay {
     const settings = this.p.settings();
     const actions = contextButtons(ctx);
     this.lastActions = actions;
-    const L = touchLayout(W, H, settings.size, settings.leftHanded, ctx.driving, actions.length);
+    const L = touchLayout(W, H, settings.size, settings.leftHanded, ctx.driving, actions.length, this.p.safeInsets());
     this.lastLayout = L;
     const ws = this.p.worldScale();
     const toW = this.p.toWorld;

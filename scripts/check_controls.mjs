@@ -32,8 +32,9 @@ let fail = 0;
 let total = 0;
 // Fail-on-old: code cũ chưa có src/controls.ts (module không export
 // bảng phím) thì check này phải FAIL rõ ràng, không crash khó đọc.
-if (!M.PC_CONTROL_ROWS || !M.controlPanelLayout) {
-  console.log('FAIL  controls module missing (old code has no src/controls.ts)');
+if (!M.PC_CONTROL_ROWS || !M.controlPanelLayout || !M.packControlColumns ||
+  !M.wheelRoute || !M.probeSafeInsets || !M.resolveSafeInsets) {
+  console.log('FAIL  controls module missing (old code has no src/controls.ts / packControlColumns / wheelRoute / src/safearea.ts)');
   console.log('\n1 CONTROLS CHECKS FAILED (of 1)');
   process.exit(1);
 }
@@ -385,6 +386,238 @@ check('joystick grab: tap at 90% of the visible radius still grabs (old behaviou
   const hit = o.hitAction(L.joystick.x + 0.9 * L.joystick.r, L.joystick.y);
   return hit !== null && hit.kind === 'joystick';
 })(), '');
+
+// --- 10. uiux-fix: 5 lỗi sau kiểm bằng mắt -------------------------------
+const {
+  packControlColumns, wheelRoute, moveAxisSeparated, joystickVector,
+  JOYSTICK_DEAD_ZONE, probeSafeInsets, detectPlatform, fallbackInsets,
+  resolveSafeInsets, edgeMargin, ZERO_INSETS,
+} = M;
+const indexHtml = readFileSync('index.html', 'utf8');
+
+// (1) Joystick nghiêng nhẹ không đi — nguyên nhân gốc: movePlayer truyền
+// vector chưa chuẩn hóa vào moveAxisSeparated (dịch chuyển dx*s mỗi
+// substep), trong khi step = speed*dt*len đã nhân len 1 lần → tốc độ
+// hiệu dụng speed×len². Mô phỏng TOÀN CHUỖI (offset con trỏ ->
+// joystickVector -> step -> moveAxisSeparated, isBlocked = never) trên
+// map trống: sau 1s phải đi đúng speed×len, không phải speed×len².
+{
+  const speed = M.SURVIVAL.walkSpeed; // 4.2 m/s
+  const sim = (len, normalized) => {
+    const v = joystickVector(len, 0);
+    const l = Math.hypot(v.x, v.y);
+    const dt = 1 / 60;
+    let x = 0; let y = 0;
+    for (let i = 0; i < 60; i++) {
+      const step = speed * dt * l;
+      const d = normalized ? [v.x / l, v.y / l] : [v.x, v.y];
+      [x, y] = moveAxisSeparated(x, y, d[0], d[1], step, () => false);
+    }
+    return x;
+  };
+  for (const len of [0.234, 0.641, 0.875, 1.0]) {
+    const got = sim(len, true);
+    check(`analog full-chain: tilt ${(len * 100).toFixed(0)}% walks ${speed * len} m/s (got ${got.toFixed(3)} m in 1s)`,
+      approx(got, speed * len, 1e-6), got.toFixed(4));
+    const old = sim(len, false);
+    if (len < 1) {
+      check(`analog full-chain: OLD unnormalized path at ${(len * 100).toFixed(0)}% would only walk ${(speed * len * len).toFixed(2)} m/s (got ${old.toFixed(3)} m) — the check distinguishes old from new`,
+        approx(old, speed * len * len, 1e-6) && Math.abs(old - got) > 0.1, old.toFixed(4));
+    } else {
+      check('analog full-chain: at 100% tilt old and new paths agree (len = 1)',
+        approx(old, got, 1e-6), old.toFixed(4));
+    }
+  }
+  check('analog full-chain: dead zone 0.15 still applies (tilt 10% = no movement)',
+    joystickVector(0.1, 0).x === 0 && joystickVector(0.1, 0).y === 0, '');
+  check('analog full-chain: MapScene passes a UNIT direction to moveAxisSeparated',
+    scene.includes('dx / len, dy / len, step,'), '');
+  check('analog full-chain: keyboard path unchanged (len = 1, unit direction is a no-op)',
+    scene.includes('const step = speed * dt * len;'), '');
+}
+
+// (2) Kẹt vector khi thả joystick ở mép — pointercancel.
+check('pointercancel: TouchOverlay registers pointercancel -> endPress (source)',
+  touchSrc.includes("s.input.on('pointercancel', endPress)"), '');
+check('pointercancel: MapScene registers pointercancel for the camera drag (source)',
+  scene.includes("this.input.on('pointercancel'"), '');
+check('pointercancel: the MapScene cancel handler only clears state, never attacks (source)', (() => {
+  const i = scene.indexOf("this.input.on('pointercancel'");
+  return i >= 0 && !scene.slice(i, i + 400).includes('this.attack()');
+})(), '');
+check('pointercancel: handlePointerUp clears a held joystick (hollow overlay)', (() => {
+  const v = new VirtualInput();
+  const L = touchLayout(844, 390, 'M', false, false, 0);
+  const o = makeHollowOverlay(v, L, [], idleCtx);
+  o.joyPointerId = 7;
+  v.setJoystick(0.5, 0, true);
+  o.handlePointerUp({ id: 7 });
+  return !v.joystickActive && v.joystickVector().x === 0 && v.joystickVector().y === 0;
+})(), '');
+check('pointercancel: a DIFFERENT pointer id does not release the joystick (hollow overlay)', (() => {
+  const v = new VirtualInput();
+  const L = touchLayout(844, 390, 'M', false, false, 0);
+  const o = makeHollowOverlay(v, L, [], idleCtx);
+  o.joyPointerId = 7;
+  v.setJoystick(0.5, 0, true);
+  o.handlePointerUp({ id: 9 });
+  return v.joystickActive;
+})(), '');
+
+// (3) Bảng Điều khiển/Hướng dẫn: nền đặc + cột theo nhóm.
+{
+  const headers = new Set([...CONTROL_GROUPS, 'Cảm ứng']);
+  const flatNoRepeat = (cols) => {
+    const out = [];
+    const seenHeader = new Set();
+    for (const c of cols) for (const l of c) {
+      if (headers.has(l)) {
+        if (seenHeader.has(l) && out[out.length - 1] !== l) {
+          // tiêu đề lặp ở đầu cột tiếp nối — bỏ qua lần lặp
+          continue;
+        }
+        seenHeader.add(l);
+      }
+      out.push(l);
+    }
+    return out;
+  };
+  // packControlColumns trên nhóm tổng hợp: tách đúng chỗ, lặp tiêu đề.
+  const packed = packControlColumns(
+    [{ header: 'A', rows: ['a1', 'a2', 'a3', 'a4', 'a5'] }, { header: 'B', rows: ['b1', 'b2'] }],
+    4,
+  );
+  check('columns: synthetic pack splits groups with the header repeated (A 5 rows, B 2 rows, 4/col)',
+    packed.length === 3 && packed[0][0] === 'A' && packed[1][0] === 'A' && packed[2][0] === 'B' &&
+    packed.every((c) => c.length <= 4), JSON.stringify(packed));
+  for (const [W, H, tab] of [[1920, 1000, 'pc'], [1396, 881, 'pc'], [844, 390, 'pc'], [844, 390, 'touch']]) {
+    const L = controlPanelLayout(W, H, true, tab);
+    const tag = `${W}x${H} tab ${tab}`;
+    check(`columns ${tag}: column count matches layout (${L.columns.length} cols)`,
+      L.columns.length === L.cols, `${L.columns.length} vs ${L.cols}`);
+    check(`columns ${tag}: every column starts with a group header`,
+      L.columns.every((c) => headers.has(c[0])), L.columns.map((c) => c[0]).join(','));
+    check(`columns ${tag}: no header is orphaned at a column bottom (header always followed by >= 1 row)`,
+      L.columns.every((c) => c.length >= 2 && !headers.has(c[c.length - 1])), '');
+    check(`columns ${tag}: no column exceeds rowsPerCol (${L.rowsPerCol})`,
+      L.columns.every((c) => c.length <= L.rowsPerCol), String(Math.max(...L.columns.map((c) => c.length))));
+    check(`columns ${tag}: flat columns (minus repeated headers) equal the line list in order`,
+      JSON.stringify(flatNoRepeat(L.columns)) === JSON.stringify(L.lines), '');
+    const badLine = lineFits({ lines: L.columns.flat(), fontPx: L.fontPx, colW: L.colW });
+    check(`columns ${tag}: every column line fits its column (colW ${Math.round(L.colW)}px)`,
+      badLine === null, badLine ?? '');
+    check(`columns ${tag}: note ${L.compact ? 'hidden' : 'shown'} on ${L.compact ? 'compact' : 'desktop'} (showNote=${L.showNote})`,
+      L.showNote === !L.compact, String(L.showNote));
+  }
+}
+check('columns: MenuScene renders from L.columns (no arithmetic perCol split)',
+  menu.includes('L.columns') && !menu.includes('perCol'), '');
+check('columns: controls panel rect is fully opaque (alpha 1, was 0.95)',
+  (menu.match(/0x222222, 1\)/g) || []).length === 2 && !menu.includes('0x222222, 0.95'), '');
+
+// (4) Camera zoom: wheel không đổi zoom khi panel mở; restart reset zoom.
+{
+  const F = (o) => wheelRoute({ invOpen: false, craftOpen: false, healthOpen: false, cookOpen: false, skillsOpen: false, plotOpen: false, paused: false, ...o });
+  check('wheel: nothing open -> zoom', F({}) === 'zoom', F({}));
+  check('wheel: inventory open -> inv (not zoom)', F({ invOpen: true }) === 'inv', F({ invOpen: true }));
+  check('wheel: craft open -> craft', F({ craftOpen: true }) === 'craft', F({ craftOpen: true }));
+  check('wheel: health open -> health', F({ healthOpen: true }) === 'health', F({ healthOpen: true }));
+  check('wheel: cook open -> cook', F({ cookOpen: true }) === 'cook', F({ cookOpen: true }));
+  check('wheel: skills open -> swallow (was zoom)', F({ skillsOpen: true }) === 'swallow', F({ skillsOpen: true }));
+  check('wheel: plot open -> swallow (was zoom)', F({ plotOpen: true }) === 'swallow', F({ plotOpen: true }));
+  check('wheel: paused -> swallow (was zoom)', F({ paused: true }) === 'swallow', F({ paused: true }));
+  check('wheel: scrollable panel wins over a swallowed one (inv + skills -> inv)',
+    F({ invOpen: true, skillsOpen: true }) === 'inv', F({ invOpen: true, skillsOpen: true }));
+  check('wheel: MapScene routes through wheelRoute (source)',
+    scene.includes('wheelRoute({') && scene.includes("case 'swallow':") && scene.includes("case 'zoom':"), '');
+  check('wheel: create() resets zoom to DEFAULT_ZOOM before cam.setZoom (restart after death)',
+    scene.includes('this.zoom = DEFAULT_ZOOM;\n    cam.setZoom(this.zoom);'), '');
+}
+
+// (5) Safe zone cho nút trên điện thoại.
+check('safe-area: probe returns all zeros without a DOM (Node)',
+  JSON.stringify(probeSafeInsets()) === JSON.stringify(ZERO_INSETS), JSON.stringify(probeSafeInsets()));
+check('safe-area: detectPlatform (iOS / Android / desktop)',
+  detectPlatform('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15') === 'ios' &&
+  detectPlatform('Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36') === 'android' &&
+  detectPlatform('Mozilla/5.0 (Windows NT 10.0; Win64; x64)') === 'desktop' &&
+  detectPlatform('') === 'desktop', '');
+check('safe-area: fallback insets are conservative per device + orientation',
+  JSON.stringify(fallbackInsets('ios', true)) === JSON.stringify({ top: 44, right: 0, bottom: 34, left: 0 }) &&
+  JSON.stringify(fallbackInsets('ios', false)) === JSON.stringify({ top: 0, right: 44, bottom: 21, left: 44 }) &&
+  JSON.stringify(fallbackInsets('android', true)) === JSON.stringify({ top: 28, right: 0, bottom: 24, left: 0 }) &&
+  JSON.stringify(fallbackInsets('android', false)) === JSON.stringify({ top: 0, right: 0, bottom: 16, left: 0 }) &&
+  JSON.stringify(fallbackInsets('desktop', true)) === JSON.stringify(ZERO_INSETS), '');
+check('safe-area: resolveSafeInsets — no touch means zero; probe wins; else fallback',
+  JSON.stringify(resolveSafeInsets(false, 390, 844, 'ios')) === JSON.stringify(ZERO_INSETS) &&
+  JSON.stringify(resolveSafeInsets(true, 390, 844, 'ios')) === JSON.stringify({ top: 44, right: 0, bottom: 34, left: 0 }) &&
+  JSON.stringify(resolveSafeInsets(true, 844, 390, 'ios')) === JSON.stringify({ top: 0, right: 44, bottom: 21, left: 44 }) &&
+  JSON.stringify(resolveSafeInsets(true, 390, 844, 'ios', { top: 50, right: 0, bottom: 20, left: 0 })) === JSON.stringify({ top: 50, right: 0, bottom: 20, left: 0 }), '');
+check('safe-area: edgeMargin never goes below the 14px base margin',
+  edgeMargin(0) === 14 && edgeMargin(44) === 44 && edgeMargin(10) === 14, '');
+check('safe-area: index.html has viewport-fit=cover (env() needs it to read real insets)',
+  indexHtml.includes('viewport-fit=cover'), '');
+check('safe-area: MapScene probes insets and passes them to the overlay (source)',
+  scene.includes('resolveSafeInsets(') && scene.includes('safeInsets: () => this.safeInsets'), '');
+check('safe-area: touchLayout accepts insets (source)',
+  touchSrc.includes('insets: SafeInsets = ZERO_INSETS'), '');
+check('safe-area: zero insets change nothing (regression — layout identical to the old 6-arg call)',
+  JSON.stringify(touchLayout(844, 390, 'M', false, false, 2)) ===
+  JSON.stringify(touchLayout(844, 390, 'M', false, false, 2, ZERO_INSETS)) &&
+  JSON.stringify(touchLayout(390, 844, 'M', false, false, 2)) ===
+  JSON.stringify(touchLayout(390, 844, 'M', false, false, 2, ZERO_INSETS)), '');
+check('safe-area: hint bar needs no safe-area (hidden while touch controls are on, source)',
+  scene.includes('this.hintText.setVisible(!portrait && !this.touchControlsOn)'), '');
+{
+  // Mọi nút + pill nằm TRỌN trong vùng an toàn (không lấn notch /
+  // home indicator / mép cử chỉ), không chồng nhau, ở cả 2 hướng
+  // màn + 2 tay + 3 cỡ nút, với insets thật của iOS/Android.
+  const insetsCases = [
+    [390, 844, { top: 44, right: 0, bottom: 34, left: 0 }], // iPhone dọc
+    [844, 390, { top: 0, right: 44, bottom: 21, left: 44 }], // iPhone ngang
+    [844, 390, { top: 0, right: 0, bottom: 16, left: 0 }], // Android ngang
+    [390, 844, { top: 28, right: 0, bottom: 24, left: 0 }], // Android dọc
+  ];
+  for (const [W, H, ins] of insetsCases) {
+    for (const size of ['S', 'M', 'L']) {
+      for (const leftHanded of [false, true]) {
+        for (const driving of [false, true]) {
+          for (const ctxCount of [0, 2, 6]) {
+            const L = touchLayout(W, H, size, leftHanded, driving, ctxCount, ins);
+            const circles = circlesOf(L, driving);
+            const tag = `${W}x${H} ${size} ${leftHanded ? 'left' : 'right'} ${driving ? 'driving' : 'on-foot'} ctx${ctxCount}`;
+            check(`safe-area ${tag}: every button fully inside the safe rect`, (() => {
+              for (const c of circles) {
+                if (c.x - c.r < ins.left - 0.001 || c.x + c.r > W - ins.right + 0.001 ||
+                  c.y - c.r < ins.top - 0.001 || c.y + c.r > H - ins.bottom + 0.001) return false;
+              }
+              return true;
+            })(), '');
+            check(`safe-area ${tag}: every pill fully inside the safe rect`, (() => {
+              for (const p of L.contextPills) {
+                if (p.x < ins.left - 0.001 || p.x + p.w > W - ins.right + 0.001 ||
+                  p.y < ins.top - 0.001 || p.y + p.h > H - ins.bottom + 0.001) return false;
+              }
+              return true;
+            })(), '');
+            check(`safe-area ${tag}: no two buttons overlap`, (() => {
+              for (let i = 0; i < circles.length; i++) {
+                for (let j = i + 1; j < circles.length; j++) {
+                  const a = circles[i];
+                  const b = circles[j];
+                  const ra = a.r + (a.joy ? JOYSTICK_GRAB_EXTRA : 0);
+                  const rb = b.r + (b.joy ? JOYSTICK_GRAB_EXTRA : 0);
+                  if (Math.hypot(a.x - b.x, a.y - b.y) < ra + rb - 0.001) return false;
+                }
+              }
+              return true;
+            })(), '');
+          }
+        }
+      }
+    }
+  }
+}
 
 console.log(fail === 0 ? `\nALL CONTROLS CHECKS PASSED (${total} asserts)` : `\n${fail} CONTROLS CHECKS FAILED (of ${total})`);
 process.exit(fail === 0 ? 0 : 1);
