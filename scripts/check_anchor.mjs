@@ -165,10 +165,10 @@ check('panels sit beside the column on very wide screens (1920px)',
 check('panels become centred overlays at 1396px (800px column leaves no room beside it)',
   placePanel(1396, 360).side === false && placePanel(1396, 360).x === Math.floor((1396 - 360) / 2),
   JSON.stringify(placePanel(1396, 360)));
-check('MenuScene places panels with placePanel + shows a close button for overlays',
+check('MenuScene places the settings panel with placePanel + shows a close button for overlays (controls/help use the shared Controls panel with its own ✕ Đóng)',
   menuSceneSrc.includes('const placePanel = (panelW: number)') &&
-  menuSceneSrc.includes('closeBtn(hx + panelW - 70, hy - 4, hp.side)') &&
-  menuSceneSrc.includes('closeBtn(sx + panelW - 70, sy - 4, sp.side)'),
+  menuSceneSrc.includes('closeBtn(sx + panelW - 70, sy - 4, sp.side)') &&
+  menuSceneSrc.includes('renderControlsPanel(c, mkText, false)'),
   'placePanel/closeBtn wiring missing');
 
 console.log(fail === 0 ? '\nALL ANCHOR CHECKS PASSED' : `\n${fail} ANCHOR CHECK(S) FAILED`);

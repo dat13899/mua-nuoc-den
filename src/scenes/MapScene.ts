@@ -1413,7 +1413,7 @@ export class MapScene extends Phaser.Scene {
     const kb = this.input.keyboard;
     if (kb) {
       this.keys = kb.addKeys(
-        'W,A,S,D,UP,DOWN,LEFT,RIGHT,ZERO,SHIFT,J,ONE,TWO,E,I,TAB,ESC,U,Q,X,ENTER,C,B,N,F,G,V,H,K,R,P,T,Y,L,M,F9,O',
+        'W,A,S,D,UP,DOWN,LEFT,RIGHT,ZERO,SHIFT,J,ONE,TWO,E,I,TAB,ESC,U,Q,X,ENTER,C,B,N,F,G,V,H,K,R,P,T,Y,L,M,F9,O,Z',
       ) as Record<string, Phaser.Input.Keyboard.Key>;
       // UI polish: F9 toggles the debug overlay (FPS / position / map counts)
       kb.on('keydown-F9', () => {
@@ -2649,8 +2649,12 @@ export class MapScene extends Phaser.Scene {
   // I/Tab = inventory; Esc = close panel; U/Q/X/Enter = panel actions.
   // The game does NOT pause while the inventory is open (Zomboid-style:
   // zombies keep coming — opening your bag mid-fight is a real risk).
-  // GĐ4: C = crafting panel; B = barricade a door; N = remove a plank;
+  // GĐ4: B = crafting panel (Zomboid B); Z = barricade a door (game-only
+  // key — Zomboid has no barricade key); N = remove a plank;
   // F = dismantle furniture; Enter/Esc in placement mode = place/cancel.
+  // controls-rework: C = sneak toggle (Zomboid C), L = skills panel
+  // (Zomboid L), M = hotwire (freed when sneak moved off M).
+  // Bảng phím đầy đủ: src/controls.ts (màn Điều khiển trong Cài đặt).
   private handleUseKeys(): void {
     if (this.keyDown('J')) this.attack();
     if (this.keyJustDown('ONE')) this.quickUse('food');
@@ -2678,7 +2682,9 @@ export class MapScene extends Phaser.Scene {
         this.openInventory();
       }
     }
-    if (this.keyJustDown('C')) {
+    // controls-rework: B = crafting panel (Zomboid B — moved off C so
+    // C can be sneak, like Zomboid).
+    if (this.keyJustDown('B')) {
       if (this.craftOpen) this.closeCraft();
       else {
         if (this.invOpen) this.closeInventory();
@@ -2702,9 +2708,10 @@ export class MapScene extends Phaser.Scene {
         this.openHealth();
       }
     }
-    // GĐ7: K = skills panel. When the health panel is open, K still
-    // stitches a wound (the health panel owns K there).
-    if (this.keyJustDown('K')) {
+    // GĐ7: L = skills panel (Zomboid L). When the health panel is open,
+    // L still disinfects a wound (the health panel owns L there — same
+    // panel-wins pattern as R); when driving, L is the headlights.
+    if (this.keyJustDown('L')) {
       if (this.skillsOpen) this.closeSkills();
       else if (
         !this.healthOpen &&
@@ -2716,15 +2723,17 @@ export class MapScene extends Phaser.Scene {
         this.openSkills();
       }
     }
-    // GĐ7: M = toggle sneak (slower, harder to spot; cannot run while
-    // sneaking — Shift does nothing until you stand back up)
-    if (this.keyJustDown('M')) {
+    // GĐ7: C = toggle sneak (Zomboid C; slower, harder to spot; cannot
+    // run while sneaking — Shift does nothing until you stand back up)
+    if (this.keyJustDown('C')) {
       this.sneaking = !this.sneaking;
       this.showNotice(
         this.sneaking ? 'Đang lén lút (chậm hơn, khó bị phát hiện)' : 'Hết lén lút',
       );
     }
-    if (this.keyJustDown('B')) this.tryBarricade();
+    // controls-rework: Z = barricade a door (game-only key — Zomboid
+    // has no barricade key; Z is the only free letter, next to WASD).
+    if (this.keyJustDown('Z')) this.tryBarricade();
     // GĐ14: O welds a steel plate onto the door (Metalworking 1+)
     if (this.keyJustDown('O')) this.tryBarricadeMetal();
     if (this.keyJustDown('N')) this.tryUnbarricade();
@@ -2737,7 +2746,9 @@ export class MapScene extends Phaser.Scene {
       else if (!this.anyPanelOpen()) this.tryDismantle();
     }
     // GĐ9: car actions on foot (only when no panel is open):
-    // T = open the trunk, R = repair, L = hotwire a locked car
+    // T = open the trunk, R = repair, M = hotwire a locked car
+    // (controls-rework: hotwire moved L -> M so L can be the skills
+    // panel, like Zomboid — M was freed when sneak moved to C)
     // GĐ11: R precedence (documented, tested in check_firearms.mjs):
     //   1. health panel open -> R removes a bandage (handled in the
     //      healthOpen block below; this block is gated on !anyPanelOpen,
@@ -2751,7 +2762,7 @@ export class MapScene extends Phaser.Scene {
         if (this.nearestCarIdx() !== null) this.tryRepair();
         else this.tryReload();
       }
-      if (this.keyJustDown('L')) this.tryHotwire();
+      if (this.keyJustDown('M')) this.tryHotwire();
     }
     // GĐ5: G = dig a farm plot (needs a hoe, on grass); V = dig for worms
     // (needs a trowel, on grass)
@@ -3345,7 +3356,12 @@ export class MapScene extends Phaser.Scene {
     speed *= this.inventory.speedMult();
     // GĐ6: wounded legs / fractures / pain slow the player (Zomboid)
     speed *= speedMult(this.medical);
-    const step = speed * dt;
+    // controls-rework: bước đi tỉ lệ với độ nghiêng joystick (nghiêng
+    // nhẹ = đi chậm — đúng ý đồ "analog giữ nguyên độ lớn" của
+    // moveVector; trước đây len bị bỏ qua nên nghiêng nhẹ vẫn đi hết
+    // tốc độ). Bàn phím trả vector đã chuẩn hóa (len = 1 khi di
+    // chuyển) nên không đổi; len = 0 đã return ở trên.
+    const step = speed * dt * len;
     // eye-fix3: substepped axis-separated movement so the player slides
     // along walls AND cannot jump the 0.5m wall band on a low-FPS frame
     // (a single 0.65m run step at dt=0.1 used to tunnel through a
@@ -3924,7 +3940,7 @@ export class MapScene extends Phaser.Scene {
       }
     }
     if (car.locked && !car.hasKey) {
-      this.showNotice('Xe đã khóa — cần chìa khóa hoặc câu dây [L] (cần Cơ khí 1)');
+      this.showNotice('Xe đã khóa — cần chìa khóa hoặc câu dây [M] (cần Cơ khí 1)');
       return;
     }
     if (this.timed) this.cancelTimed('Đã lên xe — công việc bị ngắt');
@@ -5893,7 +5909,7 @@ export class MapScene extends Phaser.Scene {
         const label = carWrecked(c)
           ? `Xe hỏng (${CAR_TYPES[c.type].name})`
           : locked
-            ? `Xe khóa (${CAR_TYPES[c.type].name}) — [E] lên xe · [L] câu dây · [T] cốp · [R] sửa · [F] hút xăng`
+            ? `Xe khóa (${CAR_TYPES[c.type].name}) — [E] lên xe · [M] câu dây · [T] cốp · [R] sửa · [F] hút xăng`
             : `Xe ${CAR_TYPES[c.type].name} — [E] lên xe · [T] cốp · [R] sửa · [F] hút xăng`;
         consider({ kind: 'car', label, dist: carBestD, car: carBest });
       }
@@ -7179,7 +7195,7 @@ export class MapScene extends Phaser.Scene {
     this.healthWoundCount = wounds.length;
   }
 
-  // --- GĐ7: skills panel [K] ---------------------------------------------------
+  // --- GĐ7: skills panel [L] ---------------------------------------------------
   private openSkills(): void {
     this.skillsOpen = true;
     this.buildSkillsPanel();
@@ -7235,9 +7251,9 @@ export class MapScene extends Phaser.Scene {
     const y0 = Math.max(8, (this.scale.height - H) / 2);
     c.add(this.add.rectangle(x0, y0, W, H, 0x14181d, 0.97).setOrigin(0));
     c.add(this.add.rectangle(x0, y0, W, H).setStrokeStyle(1, 0x888888).setOrigin(0));
-    c.add(this.add.text(x0 + 16, y0 + 10, 'Kỹ năng [K]', { fontFamily: UI_FONT, fontSize: '16px', color: '#ffffff' }));
+    c.add(this.add.text(x0 + 16, y0 + 10, 'Kỹ năng [L]', { fontFamily: UI_FONT, fontSize: '16px', color: '#ffffff' }));
     const closeBtn = this.add
-      .text(x0 + W - 16, y0 + 10, 'Đóng [K]', {
+      .text(x0 + W - 16, y0 + 10, 'Đóng [L]', {
         fontFamily: UI_FONT,
         fontSize: `${SKILLS_FONT_PX}px`,
         color: '#ffffff',
@@ -7406,8 +7422,8 @@ export class MapScene extends Phaser.Scene {
         .setScrollFactor(0);
     c.add(this.add.rectangle(0, 0, W, H, 0x141414, 0.96).setOrigin(0, 0));
     c.add(this.add.rectangle(0, 0, W, H).setOrigin(0, 0).setStrokeStyle(2, 0x8a8a8a));
-    c.add(mkText(16, 12, 'Chế tạo & Xây dựng  [C]', { fontSize: '16px', color: '#ffd75e' }));
-    const closeBtn = mkText(W - 110, 12, 'Đóng [C]', { fontSize: '14px', backgroundColor: '#8a3a26' });
+    c.add(mkText(16, 12, 'Chế tạo & Xây dựng  [B]', { fontSize: '16px', color: '#ffd75e' }));
+    const closeBtn = mkText(W - 110, 12, 'Đóng [B]', { fontSize: '14px', backgroundColor: '#8a3a26' });
     closeBtn.setInteractive({ useHandCursor: true });
     closeBtn.on('pointerdown', () => this.closeCraft());
     c.add(closeBtn);
@@ -11411,7 +11427,7 @@ export class MapScene extends Phaser.Scene {
       // GĐ14: steel is the outermost layer — N cuts it off first
       if (m > 0) lines.push(`> N: Gỡ thép (${m} tấm)`);
       else if (n > 0) lines.push(`> N: Gỡ ván (${n} ván)`);
-      else lines.push('> B: Chắn cửa (cần búa + ván + đinh)  |  O: Hàn cửa thép (Kim khí 1 + mỏ hàn + tấm kim loại + bình gas)');
+      else lines.push('> Z: Chắn cửa (cần búa + ván + đinh)  |  O: Hàn cửa thép (Kim khí 1 + mỏ hàn + tấm kim loại + bình gas)');
     }
     if (this.placing) lines.push(`> Đang đặt: ${this.placing.buildKind === 'wall' ? 'tường gỗ' : this.placing.buildKind === 'floor' ? 'sàn gỗ' : this.placing.buildKind === 'crate' ? 'thùng gỗ' : this.placing.buildKind === 'collector' ? 'thùng hứng nước mưa' : this.placing.buildKind === 'campfire' ? 'lửa trại' : this.placing.buildKind === 'trap_snare' ? 'bẫy dây' : this.placing.buildKind === 'trap_cage' ? 'bẫy lồng' : 'máy phát điện'} — Enter: xây, Esc: hủy`);
     if (this.timed) lines.push(`> ${this.timed.label}...`);
@@ -11455,8 +11471,8 @@ export class MapScene extends Phaser.Scene {
       this.driving
         ? 'W ga · S phanh/lùi · A/D lái · E xuống xe · L đèn pha · F đổ xăng · I túi đồ'
         : isGunInst(this.equippedWeapon)
-          ? 'WASD di chuyển · Shift chạy · J bắn · R nạp đạn · 1 ăn · 2 uống · E tương tác · I túi đồ · C chế tạo · H sức khỏe · K kỹ năng · M lén lút · Lăn chuột zoom'
-          : 'WASD di chuyển · Shift chạy · J chém · 1 ăn · 2 uống · E tương tác · I túi đồ · C chế tạo · H sức khỏe · K kỹ năng · M lén lút · Lăn chuột zoom',
+          ? 'WASD di chuyển · Shift chạy · J bắn · R nạp đạn · 1 ăn · 2 uống · E tương tác · I túi đồ · B chế tạo · H sức khỏe · L kỹ năng · C lén lút · Lăn chuột zoom'
+          : 'WASD di chuyển · Shift chạy · J chém · 1 ăn · 2 uống · E tương tác · I túi đồ · B chế tạo · H sức khỏe · L kỹ năng · C lén lút · Lăn chuột zoom',
     );
     // GĐ2: survival bars as drawn rectangles (top-right panel).
     // UI polish: 360px wide, left-aligned, taller bars (200x16), and

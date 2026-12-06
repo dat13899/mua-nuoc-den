@@ -210,5 +210,12 @@ if (ninjapix.status !== 0) {
   failed = true;
   console.log(`!! check_ninjapix.mjs FAILED (exit ${ninjapix.status})`);
 }
+// Controls rework check (Zomboid-standard key bindings, Controls screen, touch best practice)
+console.log('\n=== check_controls.mjs ===');
+const controls = spawnSync(process.execPath, ['scripts/check_controls.mjs'], { stdio: 'inherit' });
+if (controls.status !== 0) {
+  failed = true;
+  console.log(`!! check_controls.mjs FAILED (exit ${controls.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

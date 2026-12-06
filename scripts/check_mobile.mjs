@@ -178,17 +178,19 @@ check('VirtualInput joystick: set + read back through the same dead-zone/clamp',
 
 // --- button -> PC key mapping -----------------------------------------------
 // Keys registered in MapScene.create(): 'W,A,S,D,UP,DOWN,LEFT,RIGHT,ZERO,
-// SHIFT,J,ONE,TWO,E,I,TAB,ESC,U,Q,X,ENTER,C,B,N,F,G,V,H,K,R,P,T,Y,L,M,F9,O'
-// (GĐ14 adds O for the metal barricade)
+// SHIFT,J,ONE,TWO,E,I,TAB,ESC,U,Q,X,ENTER,C,B,N,F,G,V,H,K,R,P,T,Y,L,M,F9,O,Z'
+// (GĐ14 adds O for the metal barricade; controls-rework adds Z for the
+// wooden barricade and remaps sneak M->C, craft C->B, skills K->L,
+// hotwire L->M — see src/controls.ts)
 const keysMatch = mapSceneSrc.match(/addKeys\(\s*'([^']+)'/);
 const registeredKeys = keysMatch ? keysMatch[1].split(',') : [];
 const EXPECTED_MAP = {
   attack: 'J', interact: 'E', run: 'SHIFT',
-  eat: 'ONE', drink: 'TWO', weapon: 'Q', sneak: 'M',
-  inventory: 'I', health: 'H', skills: 'K', craft: 'C', pause: 'ESC',
-  barricade: 'B', unbarricade: 'N', digPlot: 'G', digWorms: 'V', dismantle: 'F',
+  eat: 'ONE', drink: 'TWO', weapon: 'Q', sneak: 'C',
+  inventory: 'I', health: 'H', skills: 'L', craft: 'B', pause: 'ESC',
+  barricade: 'Z', unbarricade: 'N', digPlot: 'G', digWorms: 'V', dismantle: 'F',
   barricadeMetal: 'O', unbarricadeMetal: 'N', // GĐ14: weld / cut steel plates (N cuts the outermost layer first)
-  trunk: 'T', repair: 'R', hotwire: 'L', siphon: 'F',
+  trunk: 'T', repair: 'R', hotwire: 'M', siphon: 'F',
   headlights: 'L', horn: 'Q', exitCar: 'E', refuel: 'F',
   place: 'ENTER', cancelPlace: 'ESC',
   reload: 'R', clearJam: 'R', // GĐ11: gun reload / jam-clear (both = R)
@@ -848,8 +850,8 @@ check('MenuScene has the 3 touch settings rows (mode / size / left-handed)',
 check('MenuScene persists touch settings on change',
   menuSceneSrc.includes('saveTouchSettings(this.touchSettings)'),
   'no persist');
-check('MenuScene settings box grew 190 -> 284 for the touch rows',
-  menuSceneSrc.includes('panelW, 284,') || menuSceneSrc.includes(', 284, 0x222222'),
+check('MenuScene settings box grew 190 -> 316 for the touch rows + Controls button',
+  menuSceneSrc.includes('panelW, 316,') || menuSceneSrc.includes(', 316, 0x222222'),
   'box still 190?');
 check('MenuScene main buttons are >= 44px tall (18px font + 12px vertical padding)',
   menuSceneSrc.includes('b.setPadding(16, 12)'),
@@ -859,9 +861,10 @@ check('MenuScene panels centre on narrow screens and have a close button',
   menuSceneSrc.includes('Math.floor((W - panelW) / 2)') &&
   menuSceneSrc.includes('✕ Đóng'),
   'no responsive panels');
-check('MenuScene help panel goes 2-column on short screens',
-  menuSceneSrc.includes('const twoCol = compact && W >= 760'),
-  'no 2-col help');
+check('MenuScene help panel uses the shared Controls panel (adaptive columns, tabbed on short screens)',
+  menuSceneSrc.includes('renderControlsPanel(c, mkText, false)') &&
+  menuSceneSrc.includes("from '../controls'"),
+  'no shared Controls panel');
 
 // --- fix1: lỗi tìm bằng mắt trên bản live (18:04-18:10) -----------------
 // (a) Mọi nhãn nút cảm ứng dùng UI_FONT (sans-serif, dấu gắn chữ) —

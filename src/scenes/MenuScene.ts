@@ -14,25 +14,10 @@ import { DIFFICULTY_IDS, difficultyById, type DifficultyId } from '../difficulty
 import { discardBadSave, readSave, saveSummary } from '../save';
 import { loadAudioSettings, saveAudioSettings, type AudioSettings } from '../audio';
 import { loadTouchSettings, saveTouchSettings, type TouchSettings } from '../touch';
-
-const CONTROLS: [string, string][] = [
-  ['WASD / Mũi tên', 'Di chuyển'],
-  ['Shift', 'Chạy (ồn hơn, tốn mệt)'],
-  ['J / Click chuột', 'Chém vũ khí'],
-  ['E', 'Tương tác (cửa, tủ, bếp, xe...)'],
-  ['I / Tab', 'Túi đồ'],
-  ['H', 'Sức khỏe (băng bó, khâu, nẹp)'],
-  ['K', 'Kỹ năng'],
-  ['M', 'Lén lút'],
-  ['C', 'Chế tạo'],
-  ['G', 'Cuốc đất (cần cuốc)'],
-  ['V', 'Đào giun (cần xẻng tay)'],
-  ['1 / 2', 'Ăn / Uống nhanh'],
-  ['Q', 'Còi xe (khi đang lái)'],
-  ['Esc', 'Đóng bảng / Tạm dừng'],
-  ['Lăn chuột', 'Zoom'],
-  ['Kéo chuột', 'Xem xung quanh'],
-];
+// controls-rework: bảng phím đầy đủ là nguồn duy nhất (src/controls.ts)
+// — màn "Điều khiển" trong Cài đặt + bảng ở "Hướng dẫn" đều render
+// từ đây, không hard-code bảng phím ở 2 nơi nữa.
+import { CONTROL_GROUPS, controlPanelLayout } from '../controls';
 
 export class MenuScene extends Phaser.Scene {
   private difficulty: DifficultyId = 'normal';
@@ -40,6 +25,12 @@ export class MenuScene extends Phaser.Scene {
   private touchSettings: TouchSettings = loadTouchSettings();
   private showHelp = false;
   private showSettings = false;
+  // controls-rework: màn "Điều khiển" trong Cài đặt (bảng phím đầy đủ
+  // PC + cảm ứng, chỉ liệt kê — chưa đổi được phím trong game).
+  private showControls = false;
+  // Màn thấp (H < 500): panel Điều khiển chia 2 tab vì không đủ chỗ
+  // hiện cả PC + cảm ứng cùng lúc.
+  private controlsTab: 'pc' | 'touch' = 'pc';
   private badSaveDiscarded = false;
   private ui: Phaser.GameObjects.Container | null = null;
   // portrait-fix: the rotate prompt (depth 100, above the ui container).
@@ -65,9 +56,10 @@ export class MenuScene extends Phaser.Scene {
         if (!isPortrait(this.scale.width, this.scale.height)) this.startNewGame();
       });
       kb.on('keydown-ESC', () => {
-        if (this.showHelp || this.showSettings) {
+        if (this.showHelp || this.showSettings || this.showControls) {
           this.showHelp = false;
           this.showSettings = false;
+          this.showControls = false;
           this.buildUi();
         }
       });
@@ -240,12 +232,14 @@ export class MenuScene extends Phaser.Scene {
     mkBtn(colX, y, 'Hướng dẫn', () => {
       this.showHelp = !this.showHelp;
       this.showSettings = false;
+      this.showControls = false;
       this.buildUi();
     });
     y += 52;
     mkBtn(colX, y, 'Cài đặt', () => {
       this.showSettings = !this.showSettings;
       this.showHelp = false;
+      this.showControls = false;
       this.buildUi();
     });
 
@@ -266,22 +260,15 @@ export class MenuScene extends Phaser.Scene {
     };
 
     if (this.showHelp) {
-      // Mobile: màn thấp thì bảng 2 cột cho gọn chiều cao.
-      const twoCol = compact && W >= 760;
-      const panelW = twoCol ? 700 : 360;
-      const hp = placePanel(panelW);
-      const hx = hp.x;
-      const hy = compact ? 96 : 160;
-      const rows = twoCol ? Math.ceil(CONTROLS.length / 2) : CONTROLS.length;
-      const panelH = rows * 26 + 40;
-      c.add(this.add.rectangle(hx - 10, hy - 10, panelW, panelH, 0x222222, 0.95).setOrigin(0, 0));
-      c.add(mkText(hx, hy, 'ĐIỀU KHIỂN', { fontSize: '16px', color: '#9ac8e0' }));
-      closeBtn(hx + panelW - 70, hy - 4, hp.side);
-      CONTROLS.forEach(([k, v], i) => {
-        const col = twoCol ? Math.floor(i / rows) : 0;
-        const row = twoCol ? i % rows : i;
-        c.add(mkText(hx + col * 350, hy + 28 + row * 26, `${k} — ${v}`, { fontSize: '14px', color: '#dddddd' }));
-      });
+      // controls-rework: bảng phím đầy đủ (PC, theo nhóm) — cùng nguồn
+      // với màn Điều khiển trong Cài đặt (src/controls.ts).
+      this.renderControlsPanel(c, mkText, false);
+    }
+
+    if (this.showControls) {
+      // controls-rework: màn "Điều khiển" trong Cài đặt — bảng đầy đủ
+      // PC + cảm ứng, chỉ liệt kê (chưa đổi được phím trong game).
+      this.renderControlsPanel(c, mkText, true);
     }
 
     if (this.showSettings) {
@@ -289,7 +276,7 @@ export class MenuScene extends Phaser.Scene {
       const sp = placePanel(panelW);
       const sx = sp.x;
       const sy = compact ? 96 : 160;
-      c.add(this.add.rectangle(sx - 10, sy - 10, panelW, 284, 0x222222, 0.95).setOrigin(0, 0));
+      c.add(this.add.rectangle(sx - 10, sy - 10, panelW, 316, 0x222222, 0.95).setOrigin(0, 0));
       c.add(mkText(sx, sy, 'CÀI ĐẶT', { fontSize: '16px', color: '#9ac8e0' }));
       closeBtn(sx + panelW - 70, sy - 4, sp.side);
       c.add(mkText(sx, sy + 30, `Âm lượng: ${Math.round(this.settings.volume * 100)}%`, { fontSize: '14px' }));
@@ -362,7 +349,21 @@ export class MenuScene extends Phaser.Scene {
       touchRow(sy + 190, `Tay trái (đổi bên nút): ${this.touchSettings.leftHanded ? 'BẬT' : 'TẮT'}`, () => {
         this.touchSettings.leftHanded = !this.touchSettings.leftHanded;
       });
-      c.add(mkText(sx, sy + 222, 'Âm lượng / tắt tiếng áp dụng ngay khi vào game.', { fontSize: '14px', color: '#aaaaaa' }));
+      // controls-rework: mở màn "Điều khiển" (bảng phím đầy đủ PC +
+      // cảm ứng, chỉ liệt kê — chưa đổi được phím trong game).
+      const controlsBtn = mkText(sx, sy + 222, 'Điều khiển: Xem bảng phím [PC + cảm ứng]', {
+        fontSize: '14px',
+        backgroundColor: '#4a6a8a',
+      });
+      controlsBtn.setInteractive({ useHandCursor: true });
+      controlsBtn.setPadding(10, 8);
+      controlsBtn.on('pointerdown', () => {
+        this.showControls = true;
+        this.showSettings = false;
+        this.buildUi();
+      });
+      c.add(controlsBtn);
+      c.add(mkText(sx, sy + 254, 'Âm lượng / tắt tiếng áp dụng ngay khi vào game.', { fontSize: '14px', color: '#aaaaaa' }));
     }
 
     const footer = mkText(cx, H - 30, 'Chết là hết — lưu tự động mỗi giờ trong game; chết thì mất luôn bản lưu.', {
@@ -379,5 +380,77 @@ export class MenuScene extends Phaser.Scene {
     c.add(footer);
     // portrait-fix: hide the menu / show the rotate prompt as needed.
     this.applyRotateState();
+  }
+
+  /** Vẽ panel bảng phím đầy đủ (dùng chung cho "Hướng dẫn" và màn
+   *  "Điều khiển" trong Cài đặt — cùng nguồn src/controls.ts).
+   *  includeTouch=false: chỉ PC (Hướng dẫn); true: PC + cảm ứng.
+   *  Màn thấp (H < 500): panel tràn từ y=8, chia tab [Bàn phím] /
+   *  [Cảm ứng] vì không đủ chỗ hiện cả 2 cùng lúc. */
+  private renderControlsPanel(
+    c: Phaser.GameObjects.Container,
+    mkText: (
+      x: number,
+      y: number,
+      text: string,
+      style: { fontSize?: string; color?: string; backgroundColor?: string },
+    ) => Phaser.GameObjects.Text,
+    includeTouch: boolean,
+  ): void {
+    const W = this.scale.width;
+    const H = this.scale.height;
+    const L = controlPanelLayout(W, H, includeTouch, this.controlsTab);
+    const px = L.panelX;
+    const py = L.panelY;
+    c.add(this.add.rectangle(px - 10, py - 10, L.panelW, L.panelH, 0x222222, 0.95).setOrigin(0, 0));
+    c.add(mkText(px, py, 'ĐIỀU KHIỂN', { fontSize: '16px', color: '#9ac8e0' }));
+    const close = mkText(px + L.panelW - 70, py - 4, '✕ Đóng', { fontSize: '16px', backgroundColor: '#4a6a8a' });
+    close.setInteractive({ useHandCursor: true });
+    close.setPadding(10, 10);
+    close.on('pointerdown', () => {
+      this.showControls = false;
+      this.showHelp = false;
+      this.buildUi();
+    });
+    c.add(close);
+    let y = py + 28;
+    if (L.compact) {
+      // Tab [Bàn phím] / [Cảm ứng] (chỉ màn thấp).
+      const tabBtn = (x: number, label: string, tab: 'pc' | 'touch'): void => {
+        const sel = this.controlsTab === tab;
+        const b = mkText(x, y, label, {
+          fontSize: '14px',
+          backgroundColor: sel ? '#3a5a7a' : '#3d3d3d',
+          color: sel ? '#ffd75e' : '#ffffff',
+        });
+        b.setInteractive({ useHandCursor: true });
+        b.setPadding(8, 6);
+        b.on('pointerdown', () => {
+          this.controlsTab = tab;
+          this.buildUi();
+        });
+        c.add(b);
+      };
+      tabBtn(px, '[Bàn phím]', 'pc');
+      tabBtn(px + 110, '[Cảm ứng]', 'touch');
+      y += 30;
+    }
+    const headers = new Set<string>([...CONTROL_GROUPS, 'Cảm ứng']);
+    const perCol = Math.ceil(L.lines.length / L.cols);
+    for (let col = 0; col < L.cols; col++) {
+      for (let r = 0; r < perCol; r++) {
+        const i = col * perCol + r;
+        if (i >= L.lines.length) break;
+        const line = L.lines[i];
+        c.add(mkText(px + col * L.colW, y + r * L.rowH, line, {
+          fontSize: `${L.fontPx}px`,
+          color: headers.has(line) ? '#9ac8e0' : '#dddddd',
+        }));
+      }
+    }
+    c.add(mkText(px, py + L.panelH - 24, 'Phím cố định theo mẫu Project Zomboid — chưa đổi được trong game.', {
+      fontSize: '14px',
+      color: '#aaaaaa',
+    }));
   }
 }

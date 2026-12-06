@@ -93,7 +93,7 @@ check('hud: anchored to the true corner every frame',
   mapScene.includes('screenToUiPoint(HUD_X, HUD_Y)'), '');
 check('hud: gameplay lines carry diacritics', mapScene.includes('Hồ Hoàng Cầu, Hà Nội') && mapScene.includes('Đường:') && mapScene.includes('Thời tiết:') && mapScene.includes('Thân nhiệt'), '');
 check('hud: bottom hint bar exists (on foot + driving)', mapScene.includes('this.hintText') && mapScene.includes('WASD di chuyển') && mapScene.includes('W ga · S phanh/lùi'), '');
-check('hud: hint bar fits 1396px', estW('WASD di chuyển · Shift chạy · J chém · 1 ăn · 2 uống · E tương tác · I túi đồ · C chế tạo · H sức khỏe · K kỹ năng · M lén lút · Lăn chuột zoom') < 1396, '');
+check('hud: hint bar fits 1396px', estW('WASD di chuyển · Shift chạy · J chém · 1 ăn · 2 uống · E tương tác · I túi đồ · B chế tạo · H sức khỏe · L kỹ năng · C lén lút · Lăn chuột zoom') < 1396, '');
 check('hud: hint bar font >= 14px', HINT_FONT_PX >= 14, HINT_FONT_PX);
 
 // --- top-right stats panel: wide, left-aligned, height from content ------
@@ -122,7 +122,7 @@ check('stats: longest info line fits the panel (worst counts)', (() => {
 check('skills: panel width >= 700px', SKILLS_PANEL_W >= 700, SKILLS_PANEL_W);
 check('skills: rows 30px, font 14px, bars 140x14', SKILLS_ROW_H === 30 && SKILLS_FONT_PX === 14 && SKILLS_BAR_W === 140 && SKILLS_BAR_H === 14, `${SKILLS_ROW_H}/${SKILLS_FONT_PX}/${SKILLS_BAR_W}x${SKILLS_BAR_H}`);
 check('skills: description column uses wordWrap', /wordWrap: \{ width: W - \(SKILLS_BAR_W \+ 10\) - 220 - 16 \}/.test(mapScene), '');
-check('skills: real close button (not a bare X)', mapScene.includes("'Đóng [K]'") && !/this\.add\.text\(x0 \+ W - 12, y0 \+ 8, 'X'/.test(mapScene), '');
+check('skills: real close button (not a bare X)', mapScene.includes("'Đóng [L]'") && !/this\.add\.text\(x0 \+ W - 12, y0 \+ 8, 'X'/.test(mapScene), '');
 check('skills: footer is wrapped inside the panel', /wordWrap: \{ width: W - 32 \}/.test(mapScene), '');
 check('skills: longest level-10 effect fits one line', (() => {
   // the fitness effect is the longest description in the panel
@@ -180,10 +180,12 @@ check('menu: content column is ~800px wide, centred (colW/colX + fixed-size butt
   menu.includes('const colW = Math.min(800, W - 40);') &&
   menu.includes('const colX = Math.floor((W - colW) / 2);') &&
   menu.includes('b.setFixedSize(colW, 0);') && !menu.includes('cx - 200'), '');
-check('menu: help/settings panels sit beside the column when there is room, else centred overlay (placePanel)',
+check('menu: settings panel sits beside the column when there is room, else centred overlay (placePanel); help/controls use the shared Controls panel (renderControlsPanel, always a centred overlay with ✕ Đóng)',
   menu.includes('const placePanel = (panelW: number)') &&
-  menu.includes('closeBtn(hx + panelW - 70, hy - 4, hp.side)') &&
-  menu.includes('closeBtn(sx + panelW - 70, sy - 4, sp.side)'), '');
+  menu.includes('closeBtn(sx + panelW - 70, sy - 4, sp.side)') &&
+  menu.includes('renderControlsPanel(c, mkText, false)') &&
+  menu.includes('renderControlsPanel(c, mkText, true)') &&
+  menu.includes("'✕ Đóng'"), '');
 
 // --- player visibility ------------------------------------------------------
 check('player: default zoom >= 0.7', DEFAULT_ZOOM >= 0.7, DEFAULT_ZOOM);

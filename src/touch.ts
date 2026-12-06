@@ -92,6 +92,12 @@ export function overlayVisible(
 export const EDGE_PRESS_TTL_MS = 500;
 /** Vùng chết joystick (độ lệch < 0,15 coi như không đẩy). */
 export const JOYSTICK_DEAD_ZONE = 0.15;
+/** Dung sai bám joystick: chạm trong vòng base + 8px vẫn bắt joystick
+ *  (ngón hay đáp lệch vành ngoài vòng đế). 8px là mức lớn nhất còn an
+ *  toàn: ở cỡ M, vòng bắt joystick (r+8) cách nút CHẠY 2px (tâm cách
+ *  106px, 72 + 32 = 104); S/L cũng còn dư 2px. Vòng VẼ không đổi — chỉ
+ *  vùng bấm rộng hơn. */
+export const JOYSTICK_GRAB_EXTRA = 8;
 
 interface KeyState {
   held: boolean;
@@ -199,7 +205,9 @@ export type TouchActionId =
   | 'place' | 'cancelPlace'
   | 'reload' | 'clearJam'; // GĐ11: gun reload / jam-clear (both = R)
 
-/** Phím PC tương ứng của mỗi nút cảm ứng (code trong this.keys của MapScene). */
+/** Phím PC tương ứng của mỗi nút cảm ứng (code trong this.keys của MapScene).
+ *  controls-rework: theo bảng phím mới chuẩn Zomboid (xem src/controls.ts) —
+ *  sneak M -> C, skills K -> L, craft C -> B, barricade B -> Z, hotwire L -> M. */
 export const TOUCH_ACTION_KEY: Record<TouchActionId, string> = {
   attack: 'J',
   interact: 'E',
@@ -207,13 +215,13 @@ export const TOUCH_ACTION_KEY: Record<TouchActionId, string> = {
   eat: 'ONE',
   drink: 'TWO',
   weapon: 'Q',
-  sneak: 'M',
+  sneak: 'C',
   inventory: 'I',
   health: 'H',
-  skills: 'K',
-  craft: 'C',
+  skills: 'L',
+  craft: 'B',
   pause: 'ESC',
-  barricade: 'B',
+  barricade: 'Z',
   unbarricade: 'N',
   // GĐ14: O welds a steel plate on (N cuts the outermost layer off —
   // steel first when there is any, wood otherwise: the scene decides,
@@ -225,7 +233,7 @@ export const TOUCH_ACTION_KEY: Record<TouchActionId, string> = {
   dismantle: 'F',
   trunk: 'T',
   repair: 'R',
-  hotwire: 'L',
+  hotwire: 'M',
   siphon: 'F',
   headlights: 'L',
   horn: 'Q',
@@ -636,7 +644,10 @@ export function touchLayout(
   // TƯƠNG TÁC/CHẠY/lái) vẫn to lên ở L.
   const rowR = 32 * Math.min(s, 1);
   const smallR = 32 * s; // nút lái (đèn/đổ xăng)
-  const pillHBase = 40 * s;
+  // controls-rework: pill cao 44px ở cỡ M (nút chạm tối thiểu 44pt —
+  // trước đây 40px; S = 39px, L = 51px). Vẫn vừa khoảng trống đáy ở
+  // màn thấp nhất (844x390: 2 hàng pill cần 44*2+6 = 94px, còn 104px).
+  const pillHBase = 44 * s;
   const pillWBase = 112 * s;
   const statsBottom = 10 + touchStatsPanelHeight();
 
@@ -774,7 +785,7 @@ export function touchLayout(
         // ĐÁNH). Các action còn lại vẫn bấm được qua nút TƯƠNG TÁC (E)
         // cho action chính; 5+ pills cùng lúc vốn đã hiếm (cần xe +
         // cửa cùng trong tầm).
-        const pillH = Math.min(pillHBase, 40);
+        const pillH = Math.min(pillHBase, 44);
         const pillW = Math.min(pillWBase, W - 2 * m);
         contextPills.push({
           x: Math.min(atkX - pillW / 2, W - m - pillW),
@@ -1203,7 +1214,9 @@ export class TouchOverlay {
     // từ layout HIỆN TẠI nên tap ở vành ngoài nút vẫn trúng (bug nút II).
     const driving = ctx.driving;
     this.hits = [
-      { kind: 'circle', x: L.joystick.x, y: L.joystick.y, r: L.joystick.r, joystick: true },
+      // controls-rework: vòng bắt joystick rộng hơn vòng vẽ
+      // JOYSTICK_GRAB_EXTRA (bám ngón) — xem hằng số ở đầu file.
+      { kind: 'circle', x: L.joystick.x, y: L.joystick.y, r: L.joystick.r + JOYSTICK_GRAB_EXTRA, joystick: true },
       { kind: 'circle', x: L.run.x, y: L.run.y, r: L.run.r, action: 'run' },
       { kind: 'circle', x: L.attack.x, y: L.attack.y, r: L.attack.r, action: driving ? 'exitCar' : 'attack' },
       { kind: 'circle', x: L.interact.x, y: L.interact.y, r: L.interact.r, action: driving ? 'horn' : 'interact' },

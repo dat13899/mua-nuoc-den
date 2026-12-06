@@ -30,3 +30,4 @@ export * from '../src/fire'; // GĐ14: fire — campfires, molotov pools, burnin
 export * from '../src/tailoring'; // GĐ14: tailoring (may vá)
 export * from '../src/trapping'; // GĐ15: trapping (bẫy thú)
 export * from '../src/ninjapix'; // PIXELLAB TRIAL: ninja sprite swap (direction map + frame timing — pure)
+export * from '../src/controls'; // controls-rework: bảng phím chuẩn Zomboid + layout panel Điều khiển (pure)

@@ -438,13 +438,14 @@ const mainTs = readFileSync('src/main.ts', 'utf8');
 const creation = readFileSync('src/scenes/CreationScene.ts', 'utf8');
 check('MapScene reads the creation choice from the registry and builds the character',
   mapScene.includes("registry.get('character')") && mapScene.includes('buildCharacter('), '');
-check('MapScene has the skills panel (K): openSkills / closeSkills / buildSkillsPanel',
+check('MapScene has the skills panel (L): openSkills / closeSkills / buildSkillsPanel',
   mapScene.includes('openSkills') && mapScene.includes('closeSkills') &&
   mapScene.includes('buildSkillsPanel') && mapScene.includes('skillsPanel'), '');
-check('MapScene wires sneak (M key, sneaking flag, sneakDetectionMult, lightfootedHearMult)',
-  // Mobile refactor: the M key is now read via the shared keyJustDown('M')
+check('MapScene wires sneak (C key, sneaking flag, sneakDetectionMult, lightfootedHearMult)',
+  // Mobile refactor: the C key is now read via the shared keyJustDown('C')
   // helper (keyboard + touch feed one VirtualInput) instead of raw JustDown.
-  (mapScene.includes('this.keys.M') || mapScene.includes("keyJustDown('M')")) && mapScene.includes('this.sneaking') &&
+  // controls-rework: sneak moved M -> C (Zomboid C).
+  (mapScene.includes('this.keys.C') || mapScene.includes("keyJustDown('C')")) && mapScene.includes('this.sneaking') &&
   mapScene.includes('sneakDetectionMult') && mapScene.includes('lightfootedHearMult'), '');
 check('MapScene wires XP gains (gainSkillXp on hits, kills, running, sneaking, crafting, cooking, treatment, farming, fishing)',
   mapScene.includes('gainSkillXp') &&

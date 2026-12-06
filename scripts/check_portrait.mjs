@@ -174,7 +174,7 @@ for (const W of [390, 360]) {
     colX2 + 190 > W, colX2 + 190);
 }
 // Hint bar: one long un-wrapped line.
-const hintLine = 'WASD di chuyển · Shift chạy · J chém · 1 ăn · 2 uống · E tương tác · I túi đồ · C chế tạo · H sức khỏe · K kỹ năng · M lén lút · Lăn chuột zoom';
+const hintLine = 'WASD di chuyển · Shift chạy · J chém · 1 ăn · 2 uống · E tương tác · I túi đồ · B chế tạo · H sức khỏe · L kỹ năng · C lén lút · Lăn chuột zoom';
 const hintW = M.estimateTextWidth(hintLine, 14) + 24;
 check('bug doc: hint bar line is wider than a 390px portrait screen',
   hintW > 390, hintW);
