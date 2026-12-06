@@ -663,5 +663,21 @@ if (meds.status !== 0) {
   failed = true;
   console.log(`!! check_meds.mjs FAILED (exit ${meds.status})`);
 }
+// GĐ64 Zone transfer: a district hop used to reset the whole
+// character to fresh (create() re-runs on scene.restart() and only
+// runSeed/clock/vitals/medical/skills/inventory/kills/booksRead/
+// vhsWatched/milestones/extraction/challengeMode rode along) —
+// mood, smoking withdrawal, blood, weight, meds, muscle strain,
+// rough nights, press, interrupted-read progress, panic, body temp,
+// wetness, radio and the helicopter schedule + flight are now
+// carried in a `character` slice (pure collect/restore in
+// zonetransfer.ts, sanitized through the save validators); the
+// per-district world state still stays behind by design.
+console.log('\n=== check_zonetransfer.mjs ===');
+const zonetransfer = spawnSync(process.execPath, ['scripts/check_zonetransfer.mjs'], { stdio: 'inherit' });
+if (zonetransfer.status !== 0) {
+  failed = true;
+  console.log(`!! check_zonetransfer.mjs FAILED (exit ${zonetransfer.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

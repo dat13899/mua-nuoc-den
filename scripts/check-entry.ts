@@ -83,3 +83,4 @@ export * from '../src/sleep'; // GĐ58: sleep — chất lượng giấc ngủ t
 export * from '../src/blood'; // GĐ60: blood — dính máu + Sợ máu (pure)
 export * from '../src/foodpoison'; // GĐ61: foodpoison — thang đo ngộ độc thực phẩm kiểu Zomboid B42 (pure)
 export * from '../src/press'; // GĐ62: press — báo / tạp chí kỹ năng / đồng hồ báo thức (pure)
+export * from '../src/zonetransfer'; // GĐ64: zone transfer — character slice a district hop must carry (pure)

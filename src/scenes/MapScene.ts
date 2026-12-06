@@ -798,6 +798,13 @@ import {
   takeSleepingPill,
   type MedsState,
 } from '../meds';
+// GĐ64: zone transfer — the character slice a district hop must
+// carry (create() resets it all to fresh on scene.restart()).
+import {
+  collectTransferCharacter,
+  restoreTransferCharacter,
+  type ZoneTransferCharacter,
+} from '../zonetransfer';
 // GĐ52: compost — rotten food + dry leaves in a composter bin become
 // compost in 7 days; compost fertilizes farm plots (+30% growth, +1
 // yield). Pure logic in compost.ts; the scene only wires the bin,
@@ -15468,6 +15475,41 @@ export class MapScene extends Phaser.Scene {
         milestones: [...this.unlockedMilestones],
         extraction: { ...this.extraction },
         challengeMode: this.challengeMode,
+        // GĐ64: the character slice create() resets to fresh on
+        // scene.restart() — mood, smoking, blood, weight, meds,
+        // exercise, rough nights, press, interrupted-read progress,
+        // panic, body temp, wetness, radio, helicopter schedule +
+        // flight (see zonetransfer.ts for the full audit). Without
+        // this, a district hop silently cured boredom, ended
+        // withdrawal, washed off blood and reset weight to the trait
+        // start. Times are absolute game-minutes, so the +15 min
+        // travel cost above applies to them naturally.
+        character: collectTransferCharacter({
+          mood: this.mood,
+          smoking: this.smoking,
+          blood: this.blood,
+          weight: this.weight,
+          meds: this.meds,
+          exercise: this.exercise,
+          roughNights: this.roughNights,
+          press: {
+            newspaperRead: this.newspaperRead,
+            magazinesRead: { ...this.magazinesRead },
+            progress: { ...this.pressProgress },
+            alarmHour: this.alarmHour,
+          },
+          readProgress: { ...this.readProgress },
+          vhsProgress: { ...this.vhsProgress },
+          panic: this.panic,
+          bodyTemp: this.bodyTemp,
+          wetness: this.wetness,
+          radioOn: this.radioOn,
+          radioMin: this.radioMin,
+          heliNextMin: this.heliNextMin,
+          heliNextIndex: this.heliNextIndex,
+          heliWarned: this.heliWarned,
+          heliFlight: this.heliFlight,
+        }),
       });
       if (to === 'hoang_cau') {
         this.registry.remove('zoneMapOverride');
@@ -15503,6 +15545,7 @@ export class MapScene extends Phaser.Scene {
           milestones: string[];
           extraction: ExtractionState;
           challengeMode: ChallengeModeId;
+          character: ZoneTransferCharacter;
         }
       | undefined;
     if (!tr) return;
@@ -15525,6 +15568,52 @@ export class MapScene extends Phaser.Scene {
     this.unlockedMilestones = new Set(tr.milestones);
     this.extraction = { ...tr.extraction };
     this.challengeMode = tr.challengeMode;
+    // GĐ64: restore the character slice create() reset to fresh
+    // (mood / smoking / blood / weight / meds / exercise / rough
+    // nights / press / read progress / panic / body temp / wetness /
+    // radio / helicopter). Sanitized through the same *FromSave
+    // validators the save loader uses.
+    const ch = restoreTransferCharacter(tr.character);
+    this.mood = ch.mood;
+    this.smoking = ch.smoking;
+    this.blood = ch.blood;
+    this.weight = ch.weight;
+    this.meds = ch.meds;
+    this.exercise = ch.exercise;
+    this.roughNights = ch.roughNights;
+    this.newspaperRead = ch.press.newspaperRead;
+    this.magazinesRead = { ...ch.press.magazinesRead };
+    this.pressProgress = { ...ch.press.progress };
+    this.alarmHour = ch.press.alarmHour;
+    this.readProgress = { ...ch.readProgress };
+    this.vhsProgress = { ...ch.vhsProgress };
+    this.panic = ch.panic;
+    this.bodyTemp = ch.bodyTemp;
+    this.wetness = ch.wetness;
+    this.radioOn = ch.radioOn;
+    this.radioMin = ch.radioMin;
+    this.heliNextMin = ch.heliNextMin;
+    this.heliNextIndex = ch.heliNextIndex;
+    this.heliWarned = ch.heliWarned;
+    this.heliFlight = ch.heliFlight;
+    if (this.heliFlight) {
+      // The flight chases the player live, but its `bounds` (used
+      // for the leave-phase exit point) still point at the old
+      // district — re-anchor them to this district's map.
+      this.heliFlight = { ...this.heliFlight, bounds: { ...this.mapBBox } };
+      this.heliNoiseX = this.heliFlight.x;
+      this.heliNoiseY = this.heliFlight.y;
+    }
+    // Carry capacity follows the EFFECTIVE Strength (weight penalty)
+    // — recompute after weight + skills are restored, like
+    // applySaveData does (the serialized inventory round-trips the
+    // old value, which already agrees, but this keeps the one source
+    // of truth).
+    this.inventory.baseCapacity = carryCapacity(
+      effectiveLevelWithWeight(skillLevel(this.character.skills, 'strength'), 'strength', this.weight.kg),
+      this.character.effects.has('strong'),
+      this.character.effects.has('weak'),
+    );
 
     // Restore per-zone explored fog & paper-map notes if previously visited in this run
     try {
