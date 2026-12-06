@@ -462,6 +462,7 @@ import {
   wetFactor,
   type SurfaceDetail,
 } from '../surfacedetail';
+import { buildWorldCover, drawWorldCover, type WorldCover } from '../worldcover';
 // UI polish: every UI text uses the system sans stack (Vietnamese
 // diacritics render attached) — see src/ui.ts.
 import {
@@ -1040,6 +1041,8 @@ export class MapScene extends Phaser.Scene {
   /** GĐ16: surface details (seeded scatter — litter/cracks/puddles/
    * grime/poles/laundry/AC/signs), drawn in two layers (see draw()) */
   private surface: SurfaceDetail[] = [];
+  /** GĐ16: ground cover layer (sidewalk/alley/yard/park/market/site) */
+  private worldCover: WorldCover | null = null;
   private propGrid = new Map<string, StreetProp[]>();
   /** building index -> 'shop' | 'hospital' (shopfront look) */
   private shopfronts = new Map<number, 'shop' | 'hospital'>();
@@ -1103,6 +1106,8 @@ export class MapScene extends Phaser.Scene {
     this.map = data;
     this.buildGrids();
     this.buildGrassPatches();
+    // GĐ16: ground cover layer (built once at load)
+    this.worldCover = buildWorldCover(this.map);
     // GĐ10: reload audio settings (the menu may have changed them
     // after this scene was constructed at game boot)
     this.sfx.reloadSettings();
@@ -9966,6 +9971,10 @@ export class MapScene extends Phaser.Scene {
         [p.x, p.y + p.h],
       ], p.c, 0);
     }
+
+    // GĐ16: ground cover — sidewalk/alley/yard/park/market/site,
+    // drawn on the grass base and under water/roads/buildings
+    if (this.worldCover) drawWorldCover(g, this.worldCover, { minX: wMinX, minY: wMinY, maxX: wMaxX, maxY: wMaxY });
 
     // water
     for (const w of this.map.water) {
