@@ -673,6 +673,22 @@ import {
   weightSpeedMult,
   type WeightState,
 } from '../weight';
+// GĐ52: compost — rotten food + dry leaves in a composter bin become
+// compost in 7 days; compost fertilizes farm plots (+30% growth, +1
+// yield). Pure logic in compost.ts; the scene only wires the bin,
+// leaf gathering, the plot fertilize action and save.
+import {
+  COMPOST,
+  addCompostInput,
+  canAddCompostInput,
+  compostBinFromSave,
+  compostReadyCount,
+  compostStatus,
+  freshCompostBin,
+  leavesYield,
+  takeCompost,
+  type CompostBin,
+} from '../compost';
 // GĐ11: firearms — guns, ammo, ballistics (Zomboid: powerful, loud,
 // ammo scarce). All pure logic lives in firearms.ts; the scene only
 // wires it to input / rendering / noise / timed actions.
@@ -991,10 +1007,14 @@ type InteractKind =
   | 'fish'
   | 'fill'
   | 'forage'
+  // GĐ52: dry leaves (gather near trees — composter input)
+  | 'leaves'
   // GĐ8: sink (tap), tv (watch), collector (rain barrel), generator
   | 'sink'
   | 'tv'
   | 'collector'
+  // GĐ52: composter bin (rotten food + dry leaves -> compost)
+  | 'composter'
   | 'generator'
   // GĐ9: car (enter), pump (gas station)
   | 'car'
@@ -1040,6 +1060,8 @@ interface Interactable {
   plot?: string;
   // GĐ8: built rain collector / placed generator (index into this.built / this.generators)
   collector?: number;
+  // GĐ52: built composter bin (index into this.built)
+  composter?: number;
   generator?: number;
   // GĐ9: car index (into this.cars) / fuel-pump index (into this.fuelPumps)
   car?: number;
@@ -1089,7 +1111,7 @@ interface OpenContainer {
 // squats — the exercise being trained; reps done are kept on cancel
 // like books).
 interface TimedAction {
-  kind: 'craft' | 'dismantle' | 'barricade' | 'unbarricade' | 'barricadeMetal' | 'unbarricadeMetal' | 'build' | 'cook' | 'fish' | 'forage' | 'dig' | 'worms' | 'watch' | 'siphon' | 'hotwire' | 'repair' | 'refuel' | 'pumpfill' | 'reload' | 'clearJam' | 'read' | 'repairGen' | 'burnCorpse' | 'relight' | 'mend' | 'line' | 'baitTrap' | 'watchVhs' | 'exercise';
+  kind: 'craft' | 'dismantle' | 'barricade' | 'unbarricade' | 'barricadeMetal' | 'unbarricadeMetal' | 'build' | 'cook' | 'fish' | 'forage' | 'dig' | 'worms' | 'watch' | 'siphon' | 'hotwire' | 'repair' | 'refuel' | 'pumpfill' | 'reload' | 'clearJam' | 'read' | 'repairGen' | 'burnCorpse' | 'relight' | 'mend' | 'line' | 'baitTrap' | 'watchVhs' | 'exercise' | 'leaves';
   label: string;
   total: number; // s
   left: number; // s
@@ -1121,12 +1143,14 @@ interface TimedAction {
 // GĐ4: something the player built (wall / floor / crate), 1m x 1m tile.
 // Crates hold their own loot (same container UI as furniture).
 // GĐ8: rain collectors hold water units (0..COLLECTOR.cap).
+// GĐ52: composters hold a compost bin (inputs + ready times).
 interface Built {
   x: number;
   y: number;
   kind: BuildKind;
   loot: ItemInstance[]; // only crates use this
   water?: number; // only collectors use this
+  compost?: CompostBin; // only composters use this
 }
 
 // GĐ8: a placed generator (not a Built — it is an item the player put down).
@@ -3929,6 +3953,17 @@ export class MapScene extends Phaser.Scene {
       if (this.invOpen) this.buildPanel();
       return;
     }
+    // GĐ52: compost is applied from the plot panel, not eaten — and
+    // dry leaves only go into the composter bin. Point at the right
+    // place instead of silently doing nothing.
+    if (inst.defId === 'compost') {
+      this.showNotice('Phân compost: bón cho luống đang trồng — mở luống (E) rồi chọn "Bón phân compost"');
+      return;
+    }
+    if (inst.defId === 'dry_leaves') {
+      this.showNotice('Lá khô: bỏ vào thùng ủ phân (E ở thùng) để ủ thành phân compost');
+      return;
+    }
     if (def.kind === 'food' || def.kind === 'drink') {
       const ev = eatValues(def, inst, this.clockMin, Math.random);
       // GĐ7: Cooking — food the player cooked restores more hunger
@@ -6115,7 +6150,17 @@ export class MapScene extends Phaser.Scene {
       doorOpen: [...this.doorOpen.entries()].map(([k, v]) => [String(k), v] as [string, boolean]),
       interiors: [...this.interiors.entries()],
       barricades: [...this.barricades.entries()].map(([k, v]) => [String(k), { ...v }] as [string, BarricadeState]),
-      built: this.built.map((b) => ({ x: b.x, y: b.y, kind: b.kind, loot: b.loot.map((it) => ({ ...it })), water: b.water })),
+      built: this.built.map((b) => ({
+        x: b.x,
+        y: b.y,
+        kind: b.kind,
+        loot: b.loot.map((it) => ({ ...it })),
+        water: b.water,
+        // GĐ52: composter bin state (inputs + ready times)
+        compost: b.compost
+          ? { inputs: b.compost.inputs.map((i) => ({ ...i })) }
+          : undefined,
+      })),
       plots: [...this.plots.entries()],
       generators: this.generators.map((g) => ({ ...g })),
       // GĐ14: motion sensors placed on doors (position + last alert)
@@ -6304,7 +6349,16 @@ export class MapScene extends Phaser.Scene {
     this.doorOpen = new Map(r.doorOpen.map(([k, v]) => [Number(k), v] as [number, boolean]));
     this.interiors = new Map(r.interiors);
     this.barricades = new Map(r.barricades.map(([k, v]) => [Number(k), { ...v }] as [number, BarricadeState]));
-    this.built = r.built.map((b) => ({ x: b.x, y: b.y, kind: b.kind as BuildKind, loot: b.loot.map((it) => ({ ...it })), water: b.water }));
+    this.built = r.built.map((b) => ({
+      x: b.x,
+      y: b.y,
+      kind: b.kind as BuildKind,
+      loot: b.loot.map((it) => ({ ...it })),
+      water: b.water,
+      // GĐ52: composter bin state (old saves have no field — a
+      // composter from an old save starts with a fresh empty bin).
+      compost: b.kind === 'composter' ? compostBinFromSave(b.compost) : undefined,
+    }));
     this.plots = new Map(r.plots);
     this.generators = r.generators.map((g) => ({ ...g }));
     // GĐ14: motion sensors (old saves have no field — start empty).
@@ -7558,6 +7612,27 @@ export class MapScene extends Phaser.Scene {
         consider({ kind: 'collector', label: `Lấy nước mưa (chai) — còn ${Math.floor(water)}`, dist: d, collector: bi });
       }
     });
+    // GĐ52: composter bins (within 2m) — take ready compost, add
+    // rotten food / dry leaves, or just show the state. E does the
+    // most useful thing first (take > add > info — see useComposter).
+    this.built.forEach((b, bi) => {
+      if (b.kind !== 'composter' || !b.compost) return;
+      const d = Math.hypot(b.x - px, b.y - py);
+      if (d >= 2) return;
+      const st = compostStatus(b.compost, this.clockMin);
+      const input = this.compostInputChoice();
+      let label: string;
+      if (st.ready > 0) {
+        label = `Thùng ủ phân: có ${st.ready} phân compost — E: lấy`;
+      } else if (input && st.inputs < st.cap) {
+        label = `Thùng ủ phân (${st.inputs}/${st.cap}) — E: bỏ ${input.name} vào ủ`;
+      } else if (st.inputs > 0) {
+        label = `Thùng ủ phân (${st.inputs}/${st.cap}) — đang ủ, xong sau ~${st.nextReadyDays} ngày`;
+      } else {
+        label = 'Thùng ủ phân (trống) — cần đồ thối hoặc lá khô';
+      }
+      consider({ kind: 'composter', label, dist: d, composter: bi });
+    });
     // GĐ8: placed generators (within 2m) — add fuel / switch on-off.
     // GĐ14: the label shows the condition; a broken one offers repair.
     this.generators.forEach((g, gi) => {
@@ -7726,6 +7801,13 @@ export class MapScene extends Phaser.Scene {
         });
       }
     }
+    // GĐ52: gather dry leaves near a tree (within 3m, on grass) —
+    // leaves go into the composter. Dist 1.5 beats the forage pill
+    // (1.6) near trees on purpose: when you stand under a tree you
+    // mean to gather leaves; forage still works a step away from it.
+    if (!best && this.isGrassSpot(px, py) && this.treesNear(px, py, COMPOST.leavesRadiusM).length > 0) {
+      consider({ kind: 'leaves', label: 'Nhặt lá khô (gần cây)', dist: 1.5 });
+    }
     if (!best && this.isGrassSpot(px, py)) {
       consider({ kind: 'forage', label: 'Hái lượm (cỏ dại)', dist: 1.6 });
     }
@@ -7808,6 +7890,11 @@ export class MapScene extends Phaser.Scene {
       this.fillCan();
     } else if (t.kind === 'forage') {
       this.tryForage();
+    } else if (t.kind === 'leaves') {
+      // GĐ52: gather dry leaves near a tree (composter input)
+      this.tryGatherLeaves();
+    } else if (t.kind === 'composter' && t.composter !== undefined) {
+      this.useComposter(t.composter);
     } else if (t.kind === 'sink') {
       // GĐ8: drink from the tap (+25 thirst) — dead after the water shutoff
       if (!this.isWaterOnNow()) {
@@ -8055,6 +8142,55 @@ export class MapScene extends Phaser.Scene {
       this.gainSkillXp(skill, xp);
       this.showNotice(`Đã xem ti vi: +${xp} XP ${SKILL_NAME[skill]}`);
     }
+  }
+
+  /** What the player would put into the composter right now: the
+   * first rotten food item in the inventory, else dry leaves, else
+   * null. Rotten food first — it is the primary compost input. */
+  private compostInputChoice(): { kind: 'food' | 'leaves'; name: string; inst: ItemInstance } | null {
+    for (const it of this.inventory.items) {
+      const def = itemDef(it);
+      if (def.kind === 'food' && def.shelfLifeMin && freshnessOf(def, it.bornMin, this.clockMin, it.fridgeMin) <= 0) {
+        return { kind: 'food', name: 'đồ thối', inst: it };
+      }
+    }
+    for (const it of this.inventory.items) {
+      if (it.defId === 'dry_leaves') return { kind: 'leaves', name: 'lá khô', inst: it };
+    }
+    return null;
+  }
+
+  /** E at a composter bin: take ready compost first (if any), else
+   * add rotten food / dry leaves, else show the state. One action
+   * per E press — the pill label always names what E will do. */
+  private useComposter(idx: number): void {
+    const b = this.built[idx];
+    if (!b || b.kind !== 'composter' || !b.compost) return;
+    const st = compostStatus(b.compost, this.clockMin);
+    if (st.ready > 0) {
+      const inst = makeItem('compost', this.clockMin);
+      if (!this.inventory.add(inst)) {
+        this.showNotice('Túi đã đầy — không lấy được phân compost');
+        return;
+      }
+      takeCompost(b.compost, this.clockMin);
+      this.showNotice(`Đã lấy 1 phân compost (còn ${st.ready - 1} trong thùng)`);
+      if (this.invOpen) this.buildPanel();
+      return;
+    }
+    const input = this.compostInputChoice();
+    if (input && canAddCompostInput(b.compost)) {
+      this.inventory.removeItem(input.inst);
+      addCompostInput(b.compost, input.kind, this.clockMin);
+      this.showNotice(`Đã bỏ ${input.name} vào thùng ủ — thành phân sau ${COMPOST.compostDays} ngày`);
+      if (this.invOpen) this.buildPanel();
+      return;
+    }
+    if (!canAddCompostInput(b.compost)) {
+      this.showNotice(`Thùng ủ đã đầy (${st.inputs}/${st.cap}) — chờ phân chín rồi lấy ra`);
+      return;
+    }
+    this.showNotice('Thùng ủ đang trống — cần đồ thối (hỏng 100%) hoặc lá khô (nhặt gần cây)');
   }
 
   /** E at a rain collector: fill the watering can, else take a bottle. */
@@ -10264,12 +10400,14 @@ export class MapScene extends Phaser.Scene {
       }
       consumeIngredients(r, this.inventory);
       // GĐ8: a rain collector starts empty (0 water units)
+      // GĐ52: a composter starts with a fresh empty bin
       this.built.push({
         x: a.bx,
         y: a.by,
         kind: a.buildKind,
         loot: [],
         water: a.buildKind === 'collector' ? 0 : undefined,
+        compost: a.buildKind === 'composter' ? freshCompostBin() : undefined,
       });
       this.showNotice(`Đã xây: ${r.name}`);
       this.gainSkillXp('carpentry', SKILL_XP.carpentryBuild);
@@ -10364,6 +10502,31 @@ export class MapScene extends Phaser.Scene {
       }
       this.showNotice(
         `Hái được: ${ITEM_DEFS[res.id].name} x${res.count}${dropped ? ` — ${dropped} món rơi xuống đất (túi đầy)` : ''}`,
+      );
+      if (this.invOpen) this.buildPanel();
+    } else if (a.kind === 'leaves') {
+      // GĐ52: dry leaves near a tree (composter input) — re-check the
+      // tree at completion: the player cannot move during a timed
+      // action, so this only fails if the tree list changed.
+      if (this.treesNear(this.player.x, this.player.y, COMPOST.leavesRadiusM).length === 0) {
+        this.showNotice('Không còn cây gần đây — nhặt lá thất bại');
+        return;
+      }
+      const n = leavesYield(Math.random);
+      let dropped = 0;
+      for (let i = 0; i < n; i++) {
+        const inst = makeItem('dry_leaves', this.clockMin);
+        if (!this.inventory.add(inst)) {
+          this.groundItems.push({
+            x: this.player.x + this.faceDir.x * 0.8,
+            y: this.player.y + this.faceDir.y * 0.8,
+            item: inst,
+          });
+          dropped++;
+        }
+      }
+      this.showNotice(
+        `Nhặt được: Lá khô x${n}${dropped ? ` — ${dropped} món rơi xuống đất (túi đầy)` : ''} — bỏ vào thùng ủ phân để ủ`,
       );
       if (this.invOpen) this.buildPanel();
     } else if (a.kind === 'dig' && a.bx !== undefined && a.by !== undefined) {
@@ -10701,6 +10864,22 @@ export class MapScene extends Phaser.Scene {
     });
   }
 
+  /** Start gathering dry leaves under a tree (5s — GĐ52 composter
+   * input). Re-validates the tree at completion: the player must
+   * still be near one, like forage re-checks the grass spot. */
+  private tryGatherLeaves(): void {
+    if (this.timed) {
+      this.showNotice('Đang làm việc khác — đợi xong đã');
+      return;
+    }
+    this.startTimed({
+      kind: 'leaves',
+      label: 'Nhặt lá khô...',
+      total: COMPOST.leavesTimeSec,
+      left: COMPOST.leavesTimeSec,
+    });
+  }
+
   /** Dig a 1x1m farm plot on the ghost tile in front of the player. */
   private tryDigPlot(): void {
     if (this.timed) {
@@ -11020,6 +11199,18 @@ export class MapScene extends Phaser.Scene {
       } else {
         acts.push({ label: 'Tưới nước (bình hết nước — đổ đầy ở hồ)', act: 'none' });
       }
+      // GĐ52: fertilize with compost — one compost per crop cycle,
+      // +30% growth and +1 yield at harvest.
+      if (!p.fertilized) {
+        const n = countOfDef(this.inventory, 'compost');
+        acts.push({
+          label:
+            n > 0
+              ? `Bón phân compost (còn ${n}) — lớn nhanh hơn 30%, thu hoạch +1`
+              : 'Bón phân compost (không có phân — ủ đồ thối / lá khô trong thùng ủ)',
+          act: n > 0 ? 'fertilize' : 'none',
+        });
+      }
       acts.push({ label: 'Nhổ cây', act: 'clear' });
     }
     return acts;
@@ -11075,6 +11266,8 @@ export class MapScene extends Phaser.Scene {
       );
       if (p.water <= 0) stateLines.push(`Đất khô! Cây không lớn, khô ${Math.floor(p.dryDays)} ngày (chết sau ${FARM.dryDeathDays} ngày)`);
       else stateLines.push(`Đất ẩm ${Math.round(p.water)}% (tốc độ lớn x${growthMult(p.water)})`);
+      // GĐ52: fertilized state (the +30% is already in the growth rate)
+      if (p.fertilized) stateLines.push('Đã bón phân compost: lớn nhanh hơn 30%, thu hoạch +1');
     }
     if (p.dead) stateLines.push('Cây đã chết vì khô — dọn đi rồi trồng lại.');
     stateLines.forEach((line, i) => {
@@ -11129,8 +11322,23 @@ export class MapScene extends Phaser.Scene {
       p.progress = 0;
       p.dryDays = 0;
       p.dead = false;
+      // GĐ52: a fresh crop starts unfertilized — the previous cycle's
+      // compost was consumed with it.
+      p.fertilized = false;
       this.showNotice(`Đã trồng ${CROPS[cid].name} (chín sau ${CROPS[cid].growthDays} ngày)`);
       this.gainSkillXp('farming', SKILL_XP.farmingPlant);
+      this.buildPlotPanel();
+    } else if (a.act === 'fertilize') {
+      // GĐ52: one compost per crop cycle — +30% growth, +1 yield.
+      if (!p.crop || p.dead || isMature(p) || p.fertilized) return;
+      if (countOfDef(this.inventory, 'compost') < 1) {
+        this.showNotice('Không còn phân compost');
+        return;
+      }
+      removeDefs(this.inventory, 'compost', 1);
+      p.fertilized = true;
+      this.showNotice('Đã bón phân compost — cây lớn nhanh hơn 30%, thu hoạch +1');
+      this.gainSkillXp('farming', SKILL_XP.farmingWater);
       this.buildPlotPanel();
     } else if (a.act === 'water') {
       const can = this.nearestCan();
@@ -11148,7 +11356,9 @@ export class MapScene extends Phaser.Scene {
       if (!p.crop || !isMature(p)) return;
       const cid = p.crop;
       // GĐ7: Farming adds +1 yield per 3 levels
-      const n = harvestYield(cid, Math.random, skillLevel(this.character.skills, 'farming'));
+      // GĐ52: a fertilized plot yields +1 more (the compost is
+      // consumed with the harvest — one compost per crop cycle)
+      const n = harvestYield(cid, Math.random, skillLevel(this.character.skills, 'farming'), p.fertilized === true);
       const foodId = CROP_FOOD[cid];
       let dropped = 0;
       for (let i = 0; i < n; i++) {
@@ -11160,6 +11370,7 @@ export class MapScene extends Phaser.Scene {
       }
       p.crop = null;
       p.progress = 0;
+      p.fertilized = false;
       this.showNotice(
         `Thu hoạch: ${CROPS[cid].name} x${n}${dropped ? ` — ${dropped} món rơi xuống đất (túi đầy)` : ''}`,
       );
@@ -11170,6 +11381,7 @@ export class MapScene extends Phaser.Scene {
       p.progress = 0;
       p.dryDays = 0;
       p.dead = false;
+      p.fertilized = false;
       this.showNotice('Đã nhổ cây');
       this.buildPlotPanel();
     } else if (a.act === 'remove') {
@@ -12507,6 +12719,12 @@ export class MapScene extends Phaser.Scene {
           g.fillCircle(Math.round(wp.x), Math.round(wp.y), Math.max(2, 5 * frac));
         }
       }
+      // GĐ52: composter — a green dot when compost is ready to take
+      if (bl.kind === 'composter' && bl.compost && compostReadyCount(bl.compost, this.clockMin) > 0) {
+        const wp = worldToScreen(bl.x, bl.y, 1.05);
+        g.fillStyle(0x5ac85a, 1);
+        g.fillCircle(Math.round(wp.x), Math.round(wp.y), 4);
+      }
       return;
     }
     if (bl.kind === 'collector') {
@@ -12517,6 +12735,15 @@ export class MapScene extends Phaser.Scene {
         const p = worldToScreen(bl.x, bl.y, 1.05);
         g.fillStyle(0x3a8ad0, 0.9);
         g.fillCircle(Math.round(p.x), Math.round(p.y), Math.max(2, 6 * frac));
+      }
+    } else if (bl.kind === 'composter') {
+      // GĐ52: composter bin — dark green-brown box + a green dot when
+      // compost is ready to take out
+      this.drawBox(g, bl.x, bl.y, 0.9, 0.9, 0.9, 0x5a6a3a, 0x3a4a22);
+      if (bl.compost && compostReadyCount(bl.compost, this.clockMin) > 0) {
+        const p = worldToScreen(bl.x, bl.y, 1.05);
+        g.fillStyle(0x5ac85a, 1);
+        g.fillCircle(Math.round(p.x), Math.round(p.y), 4);
       }
     } else {
       this.drawBox(g, bl.x, bl.y, 0.9, 0.9, 0.9, 0x9a7a4a, 0x6a5232);
@@ -16660,13 +16887,15 @@ export class MapScene extends Phaser.Scene {
               ? 'thùng gỗ'
               : this.placing.buildKind === 'collector'
                 ? 'thùng hứng nước mưa'
-                : this.placing.buildKind === 'campfire'
-                  ? 'lửa trại'
-                  : this.placing.buildKind === 'trap_snare'
-                    ? 'bẫy dây'
-                    : this.placing.buildKind === 'trap_cage'
-                      ? 'bẫy lồng'
-                      : 'máy phát điện'
+                : this.placing.buildKind === 'composter'
+                  ? 'thùng ủ phân'
+                  : this.placing.buildKind === 'campfire'
+                    ? 'lửa trại'
+                    : this.placing.buildKind === 'trap_snare'
+                      ? 'bẫy dây'
+                      : this.placing.buildKind === 'trap_cage'
+                        ? 'bẫy lồng'
+                        : 'máy phát điện'
         : null,
       inside: this.currentBuilding >= 0,
       floor: this.playerFloor,

@@ -512,5 +512,15 @@ if (weight.status !== 0) {
   failed = true;
   console.log(`!! check_weight.mjs FAILED (exit ${weight.status})`);
 }
+// GĐ52 Compost: rotten food + dry leaves in a composter bin become
+// compost in 7 days (Zomboid: 14 — halved, see compost.ts); compost
+// fertilizes a plot (+30% growth, +1 yield, one per crop cycle);
+// leaves gathered 1-2 near trees; bin state rides in the save.
+console.log('\n=== check_compost.mjs ===');
+const compost = spawnSync(process.execPath, ['scripts/check_compost.mjs'], { stdio: 'inherit' });
+if (compost.status !== 0) {
+  failed = true;
+  console.log(`!! check_compost.mjs FAILED (exit ${compost.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

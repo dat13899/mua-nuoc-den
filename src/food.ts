@@ -30,6 +30,8 @@ import type { ItemDef, ItemInstance } from './items';
 import type { Recipe } from './crafting';
 import { fridgeEffectiveAge } from './weather';
 import { farmingGrowthMult, farmingYieldBonus, fishingLevelBonus } from './skills';
+// GĐ52: compost fertilizer — a fertilized plot grows faster + yields more
+import { fertilizerGrowthMult, fertilizerYieldBonus } from './compost';
 
 // --- freshness / eating ------------------------------------------------------
 export const FRESH = {
@@ -249,10 +251,14 @@ export interface Plot {
   /** consecutive in-game days with water == 0 */
   dryDays: number;
   dead: boolean;
+  /** GĐ52: compost fertilizer — one compost per crop cycle, consumed
+   * at harvest (or when the plant is cleared / dies / replanted).
+   * Optional: plots from old saves do not have the field. */
+  fertilized?: boolean;
 }
 
 export function freshPlot(x: number, y: number): Plot {
-  return { x, y, crop: null, progress: 0, water: 0, dryDays: 0, dead: false };
+  return { x, y, crop: null, progress: 0, water: 0, dryDays: 0, dead: false, fertilized: false };
 }
 
 export function plotKey(x: number, y: number): string {
@@ -272,6 +278,7 @@ export function growthMult(water: number): number {
  * grows (rate set by water), and a plant left dry for 3 days dies.
  * GĐ7: Farming speeds growth (+7% per level).
  * GĐ8: `seasonMult` is 0 in winter — frozen ground, nothing grows.
+ * GĐ52: a fertilized plot grows 30% faster (compost).
  */
 export function tickPlot(p: Plot, gmin: number, farmingLevel = 0, seasonMult = 1): void {
   const dayFrac = gmin / 1440;
@@ -289,7 +296,8 @@ export function tickPlot(p: Plot, gmin: number, farmingLevel = 0, seasonMult = 1
       (dayFrac / CROPS[p.crop].growthDays) *
         growthMult(p.water) *
         farmingGrowthMult(farmingLevel) *
-        seasonMult,
+        seasonMult *
+        fertilizerGrowthMult(p.fertilized === true),
   );
 }
 
@@ -302,10 +310,11 @@ export function isMature(p: Plot): boolean {
   return !!p.crop && !p.dead && p.progress >= 1;
 }
 
-/** Harvest yield: the crop's range, +1 per 3 Farming levels (GĐ7). */
-export function harvestYield(cropId: CropId, rng: () => number, farmingLevel = 0): number {
+/** Harvest yield: the crop's range, +1 per 3 Farming levels (GĐ7),
+ * +1 more from a fertilized plot (GĐ52 compost). */
+export function harvestYield(cropId: CropId, rng: () => number, farmingLevel = 0, fertilized = false): number {
   const c = CROPS[cropId];
-  const bonus = farmingYieldBonus(farmingLevel);
+  const bonus = farmingYieldBonus(farmingLevel) + fertilizerYieldBonus(fertilized);
   return c.yieldMin + bonus + Math.floor(rng() * (c.yieldMax - c.yieldMin + 1));
 }
 
@@ -314,8 +323,9 @@ export function plotLabel(p: Plot): string {
   if (p.dead) return 'Luống: cây đã chết — dọn đi';
   if (!p.crop) return 'Luống trống (trồng hạt)';
   const c = CROPS[p.crop];
-  if (isMature(p)) return `Luống: ${c.name} — đã chín, thu hoạch được`;
-  return `Luống: ${c.name} ${Math.round(p.progress * 100)}% — nước ${Math.round(p.water)}%`;
+  const fert = p.fertilized === true ? ' · đã bón phân' : '';
+  if (isMature(p)) return `Luống: ${c.name} — đã chín, thu hoạch được${fert}`;
+  return `Luống: ${c.name} ${Math.round(p.progress * 100)}% — nước ${Math.round(p.water)}%${fert}`;
 }
 
 export interface PlotWorld {

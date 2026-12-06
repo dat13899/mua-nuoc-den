@@ -129,6 +129,10 @@ export const ITEM_DEFS: Record<string, ItemDef> = {
   watering_can: { id: 'watering_can', name: 'Bình tưới', kind: 'tool', weight: 0.5, waterCap: 4 },
   fishing_rod: { id: 'fishing_rod', name: 'Cần câu', kind: 'tool', weight: 0.8 },
   worm: { id: 'worm', name: 'Giun', kind: 'misc', weight: 0.05 },
+  // GĐ52: compost — dry leaves (gathered near trees) go into the
+  // composter with rotten food; finished compost fertilizes plots.
+  dry_leaves: { id: 'dry_leaves', name: 'Lá khô', kind: 'misc', weight: 0.05 },
+  compost: { id: 'compost', name: 'Phân compost', kind: 'misc', weight: 0.5 },
   seeds_cabbage: { id: 'seeds_cabbage', name: 'Hạt bắp cải', kind: 'seed', weight: 0.05 },
   seeds_carrot: { id: 'seeds_carrot', name: 'Hạt cà rốt', kind: 'seed', weight: 0.05 },
   seeds_potato: { id: 'seeds_potato', name: 'Hạt khoai tây', kind: 'seed', weight: 0.05 },

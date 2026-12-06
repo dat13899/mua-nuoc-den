@@ -37,6 +37,7 @@ import type { MapNote } from './worldmap';
 import type { Safehouse } from './safehouse';
 import type { ExerciseSave } from './exercise';
 import type { WeightSave } from './weight';
+import { COMPOST, type CompostBin } from './compost';
 
 export const SAVE_VERSION = 1;
 export const SAVE_KEY = 'zomboid-hanoi-save-v1';
@@ -93,6 +94,8 @@ export interface BuiltSave {
   kind: string;
   loot: ItemInstance[];
   water?: number;
+  /** GĐ52: composter bin state (absent = not a composter / old save) */
+  compost?: CompostBin;
 }
 
 export interface GeneratorSave {
@@ -419,7 +422,10 @@ function isCarArray(v: unknown): boolean {
 /** Built objects: every entry is an object with an item array loot
  * (applySaveData does b.loot.map — a missing loot would throw). */
 function isBuiltArray(v: unknown): boolean {
-  return Array.isArray(v) && v.every((b) => isObj(b) && isItemArray(b.loot));
+  return (
+    Array.isArray(v) &&
+    v.every((b) => isObj(b) && isItemArray(b.loot) && isCompostBin((b as { compost?: unknown }).compost))
+  );
 }
 
 /** GĐ13 corpses: optional (old saves do not have the field). When
@@ -573,6 +579,28 @@ function isExercise(v: unknown): boolean {
       p <= 1,
   );
   return strainOk && progOk;
+}
+
+/**
+ * GĐ52 compost bin: optional (old saves have no compost field on built
+ * entries). When present it must be { inputs: [{ kind 'food'|'leaves',
+ * readyMin a finite number }] } with at most binCap entries. A
+ * malformed entry is discarded with the whole save, like every other
+ * corrupt field. (The scene's compostBinFromSave sanitizes again on
+ * load, so a hand-edited save inside the valid range still cannot
+ * break the bin.)
+ */
+function isCompostBin(v: unknown): boolean {
+  if (v === undefined) return true;
+  if (!isObj(v)) return false;
+  const inputs = (v as { inputs?: unknown }).inputs;
+  if (!Array.isArray(inputs) || inputs.length > COMPOST.binCap) return false;
+  return inputs.every(
+    (i) =>
+      isObj(i) &&
+      ((i as { kind?: unknown }).kind === 'food' || (i as { kind?: unknown }).kind === 'leaves') &&
+      isNum((i as { readyMin?: unknown }).readyMin),
+  );
 }
 
 /**

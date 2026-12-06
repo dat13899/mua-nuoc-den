@@ -467,7 +467,7 @@ check('MapScene wires skill effects (carry, damage, speed, fatigue, carpentry ti
   mapScene.includes('plankHpForLevel(') && mapScene.includes('cookingHungerMult(') &&
   mapScene.includes('skillLevel(this.character.skills, \'firstAid\')') &&
   mapScene.includes('tickPlot(p, gmin, farmLv, seasonMult)') && // GĐ8: winter stops growth
-  mapScene.includes('harvestYield(cid, Math.random, skillLevel(this.character.skills, \'farming\'))') &&
+  mapScene.includes('harvestYield(cid, Math.random, skillLevel(this.character.skills, \'farming\'), p.fertilized === true)') && // GĐ52: fertilizer adds +1 yield
   mapScene.includes('rollCatch('), '');
 check('MapScene wires panic (tickPanic, addPanic, panicDamageMult, Hemophobic +30)',
   mapScene.includes('tickPanic') && mapScene.includes('addPanic(30)') &&

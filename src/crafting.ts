@@ -35,7 +35,7 @@ import { Inventory, itemDef, makeItem, type ItemInstance } from './items';
 import type { Furniture } from './interior';
 import { SKILL_NAME, type SkillId, type SkillsState } from './skills';
 
-export type BuildKind = 'wall' | 'floor' | 'crate' | 'collector' | 'generator' | 'campfire' | 'trap_snare' | 'trap_cage';
+export type BuildKind = 'wall' | 'floor' | 'crate' | 'collector' | 'generator' | 'campfire' | 'trap_snare' | 'trap_cage' | 'composter';
 
 export interface Ingredient {
   id: string;
@@ -272,6 +272,22 @@ export const RECIPES: Recipe[] = [
       { id: 'saw', count: 1, consumed: false },
     ],
     buildKind: 'collector',
+  },
+  {
+    // GĐ52: compost bin (Zomboid: Carpentry 2, 5 planks + 4 nails).
+    // Rotten food + dry leaves go in; 7 days later each input is 1
+    // compost for fertilizing farm plots (see compost.ts).
+    id: 'build_composter',
+    name: 'Thùng ủ phân',
+    timeSec: 10,
+    ingredients: [
+      { id: 'plank', count: 5, consumed: true },
+      { id: 'nails', count: 4, consumed: true },
+      { id: 'hammer', count: 1, consumed: false },
+      { id: 'saw', count: 1, consumed: false },
+    ],
+    buildKind: 'composter',
+    skillReq: { skill: 'carpentry', level: 2 },
   },
   {
     // GĐ14: campfire (Zomboid: campfire kit + a fire source). Built

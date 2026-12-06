@@ -520,7 +520,7 @@ check('placement hint names the traps (bẫy dây / bẫy lồng)',
   scene.includes("'bẫy dây'") && scene.includes("'bẫy lồng'"),
   'no trap hint');
 check('crafting.ts adds the trap build kinds + the 2 trap recipes',
-  craftSrc.includes("type BuildKind = 'wall' | 'floor' | 'crate' | 'collector' | 'generator' | 'campfire' | 'trap_snare' | 'trap_cage';") &&
+  craftSrc.includes("type BuildKind = 'wall' | 'floor' | 'crate' | 'collector' | 'generator' | 'campfire' | 'trap_snare' | 'trap_cage' | 'composter';") && // GĐ52 adds the composter kind
   craftSrc.includes("id: 'build_snare'") &&
   craftSrc.includes("id: 'build_cage'"),
   'crafting.ts trap wiring missing');
