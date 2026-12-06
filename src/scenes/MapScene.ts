@@ -119,14 +119,11 @@ import {
   canHear,
   canSee,
   canSmell,
-  densityAt,
   driftTowards,
-  buildDensityGrid,
   buildRoadIndex,
   buildRingIndex,
   sampleRoadPoint,
   sampleRingPoint,
-  DENSITY_CELL,
   inSightCone,
   insideAnyWater,
   nearestRoadPoint,
@@ -138,7 +135,6 @@ import {
   segmentBlockedByPolys,
   segmentBlockedByWalls,
   sightRangeOf,
-  spawnAcceptProb,
   hordeCenterCandidates,
   NOISE_RADIUS,
   POP,
@@ -149,6 +145,11 @@ import {
   type RoadIndex,
   type ZombieType,
 } from '../zombies';
+// GĐ16 (1/3): real-street blocks + population — zombie/loot allocation
+// by block (densityAt / spawnAcceptProb retired: the block quotas ARE
+// the density model now; the pure grid functions stay exported from
+// zombies.ts and are still covered by check_phase3).
+import { allocateBlockZombies, blockAt, blockLootMult, BLOCK_LIST } from '../blocks';
 // GĐ13: corpse loot — dead zombies leave lootable bodies
 import {
   CORPSE_KEY_RADIUS,
@@ -838,7 +839,10 @@ export class MapScene extends Phaser.Scene {
   // --- GĐ3: hordes / noise / population ---
   private hordes: Horde[] = [];
   private noises: NoiseEvent[] = [];
-  private density = new Map<string, number>();
+  // GĐ16: block id per building (by footprint centroid) — drives the
+  // loot multiplier in lootFor/refillContainer; null = outside every
+  // block (should not happen: blocks partition the domain) or in water.
+  private buildingBlock: (string | null)[] = [];
   private hordeCandidates: HordeCandidate[] = [];
   // zombie-density2: length-weighted road index (pure function of the
   // map) + sector-balanced near-spawn ring index (needs the spawn
@@ -1351,11 +1355,16 @@ export class MapScene extends Phaser.Scene {
       }
       this.fuelPumps.push({ x: px, y: py, poiIdx: i, supply: VEHICLES.stationSupply });
     }
-    // area density + horde-centre candidates are pure functions of the
-    // map: compute once per run (cheap, ~5k ops) for spawn weighting,
-    // horde placement and migration targets
-    this.density = buildDensityGrid(this.map);
+    // horde-centre candidates are a pure function of the map: compute
+    // once per run (cheap) for horde placement and migration targets
     this.hordeCandidates = hordeCenterCandidates(this.map);
+    // GĐ16: block id per building (by footprint centroid) — the loot
+    // multiplier in lootFor/refillContainer reads this, not blockAt
+    // per container (1970 point-in-polygon tests once, not per roll).
+    this.buildingBlock = this.map.buildings.map((b) => {
+      const c = polyCentroid(b.poly);
+      return blockAt(c.x, c.y)?.id ?? null;
+    });
     // zombie-density2: road samplers — the length-weighted road index
     // (map-only) and the sector-balanced ring index (needs the spawn
     // point, already set by spawnOnRoad() above). Built before
@@ -1996,6 +2005,24 @@ export class MapScene extends Phaser.Scene {
     return null;
   }
 
+  /**
+   * GĐ16: a road point inside the given block, or null after `tries`.
+   * Same rejections as roadPoint (>=60m from the player, not blocked,
+   * not inside a building) plus the block membership test (blockAt).
+   * Points in water never belong to a block, so a road point on a
+   * bridge over the river/lake is rejected here too. Null just means
+   * this block's quota spills over to a map-wide point in the caller.
+   */
+  private roadPointInBlock(blockId: string, rng: () => number, tries = 40): { x: number; y: number } | null {
+    for (let i = 0; i < tries; i++) {
+      const p = this.roadPoint(rng);
+      if (!p) return null;
+      if (blockAt(p.x, p.y)?.id !== blockId) continue;
+      return p;
+    }
+    return null;
+  }
+
   private spawnZombies(): void {
     const rng = mulberry32((Date.now() % 2147483647) >>> 0);
     const night = false; // spawn is at 09:00, day one
@@ -2023,27 +2050,46 @@ export class MapScene extends Phaser.Scene {
         this.zombies.push(this.makeZombie(p.x, p.y, hi, rng, night));
       }
     }
-    // --- scattered: density-weighted road points up to the initial count.
-    // Busy areas accept readily; quiet streets still get some zombies
-    // (accept floor 0.15) so no area is ever completely empty.
+    // --- scattered: up to the initial count, in two parts.
     // GĐ10: difficulty — the initial population scales with the preset.
-    // zombie-density: POP.nearSpawnFrac of the scattered zombies land
-    // in the first-minute ring (60-300m from spawn, roadPointNearSpawn)
-    // and skip the density accept — the ring IS the density boost, so
-    // the player meets zombies almost immediately even though the lake
-    // shore right at spawn is a low-density cell. The rest spread
-    // across the whole map by density as before.
+    // (1) First-minute ring: POP.nearSpawnFrac of the scattered
+    // zombies land 60-300m from spawn (roadPointNearSpawn, unchanged)
+    // so the player meets zombies almost immediately even though the
+    // lake shore right at spawn is a low-density cell.
+    // (2) GĐ16 blocks: the rest split by real-street block, by
+    // population share (allocateBlockZombies, largest remainder) —
+    // dense blocks get more zombies, sparse blocks fewer; the total
+    // never changes. The old density-grid accept (densityAt /
+    // spawnAcceptProb on 100m cells) is retired: the block quotas ARE
+    // the density model now, with real street boundaries instead of
+    // grid cells. A quota a block cannot fill (too little road, or
+    // the lake block) spills over to map-wide road points below, so
+    // the total stays exactly `initial`.
     const initial = zombieCountScaled(POP.initial, this.difficulty.zombieCountMult);
+    const ringTarget = Math.round((initial - this.zombies.length) * POP.nearSpawnFrac);
+    let placedRing = 0;
     let guard = 0;
+    while (placedRing < ringTarget && guard < ringTarget * 40 + 40) {
+      guard++;
+      const p = this.roadPointNearSpawn(rng);
+      if (!p) break;
+      this.zombies.push(this.makeZombie(p.x, p.y, -1, rng, night));
+      placedRing++;
+    }
+    const alloc = allocateBlockZombies(initial - this.zombies.length);
+    for (const b of BLOCK_LIST) {
+      const quota = alloc[b.id] ?? 0;
+      for (let i = 0; i < quota; i++) {
+        const p = this.roadPointInBlock(b.id, rng);
+        if (!p) continue; // unfilled quota spills over below
+        this.zombies.push(this.makeZombie(p.x, p.y, -1, rng, night));
+      }
+    }
+    guard = 0;
     while (this.zombies.length < initial && guard < initial * 40) {
       guard++;
-      const near = rng() < POP.nearSpawnFrac;
-      const p = near ? this.roadPointNearSpawn(rng) : this.roadPoint(rng);
+      const p = this.roadPoint(rng);
       if (!p) continue;
-      if (!near) {
-        const d = densityAt(this.density, DENSITY_CELL, p.x, p.y);
-        if (rng() > spawnAcceptProb(d)) continue;
-      }
       this.zombies.push(this.makeZombie(p.x, p.y, -1, rng, night));
     }
   }
@@ -6607,7 +6653,14 @@ export class MapScene extends Phaser.Scene {
       // GĐ10: difficulty — loot rarity (Easy finds more, Hard finds
       // less). Trim random items, or pad by rolling the same table
       // again; an empty roll stays empty.
-      const target = lootCountScaled(items.length, this.difficulty.lootMult);
+      // GĐ16: block — dense blocks roll more per container, sparse
+      // blocks less (blockLootMult, container-weighted mean 1.0, so
+      // the map-wide total moves only by the clamp effect).
+      const blockId = this.buildingBlock[bIdx] ?? null;
+      const target = lootCountScaled(
+        items.length,
+        this.difficulty.lootMult * (blockId ? blockLootMult(blockId) : 1),
+      );
       const rng2 = mulberry32((seed ^ 0x5f3759df) >>> 0);
       while (items.length > target) items.splice(Math.floor(rng2() * items.length), 1);
       while (items.length < target) {
@@ -6702,8 +6755,13 @@ export class MapScene extends Phaser.Scene {
     const rng = mulberry32(refillSeed(this.containerSeed(parsed.bIdx, parsed.furnId), this.clockMin));
     let items = rollLoot(type, rng, this.clockMin, override);
     // 60% of the normal roll, then the difficulty loot multiplier —
-    // the same trim/pad as the first roll in lootFor
-    const target = refillTargetCount(items.length, this.difficulty.lootMult);
+    // the same trim/pad as the first roll in lootFor (GĐ16: the block
+    // multiplier applies to refills too — same container, same block).
+    const blockId = this.buildingBlock[parsed.bIdx] ?? null;
+    const target = refillTargetCount(
+      items.length,
+      this.difficulty.lootMult * (blockId ? blockLootMult(blockId) : 1),
+    );
     while (items.length > target) items.splice(Math.floor(rng() * items.length), 1);
     while (items.length < target) {
       const extra = rollLoot(type, rng, this.clockMin, override);

@@ -241,5 +241,13 @@ if (worldcover.status !== 0) {
   failed = true;
   console.log(`!! check_worldcover.mjs FAILED (exit ${worldcover.status})`);
 }
+// GĐ16 (1/3) blocks check (real-street blocks + population: coverage,
+// allocation, loot simulation, scene wiring)
+console.log('\n=== check_blocks.mjs ===');
+const blocks = spawnSync(process.execPath, ['scripts/check_blocks.mjs'], { stdio: 'inherit' });
+if (blocks.status !== 0) {
+  failed = true;
+  console.log(`!! check_blocks.mjs FAILED (exit ${blocks.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

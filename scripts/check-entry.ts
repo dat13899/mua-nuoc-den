@@ -35,3 +35,4 @@ export * from '../src/safearea'; // uiux-fix (5): vùng an toàn màn hình — 
 export * from '../src/uilayout'; // uiux-hud: unified screen-space UI layout (scale, clusters, panels — pure)
 export * from '../src/surfacedetail'; // GĐ16 (3/3): surface detail — litter / cracks / puddles / grime / poles / laundry / AC / signs (pure)
 export * from '../src/worldcover'; // GĐ16 (2/3): phủ kín map — vỉa hè / ngõ / sân / công viên / chợ / công trường (pure)
+export * from '../src/blocks'; // GĐ16 (1/3): real-street blocks + population (pure)

@@ -37,11 +37,21 @@
 // 10-20 distinct, 1.08-2.10 avg/frame) and pass on the fixed code
 // (21-31 distinct, 3.75-5.64 avg/frame).
 //
-// If the real samplers are absent (pre-fix code), the check falls
-// back to the OLD mirror implementation so it FAILS loudly on the
-// new thresholds instead of crashing — that is the fail-on-old-code
-// proof path.
-// Run: node scripts/check_zombie_density.mjs
+// GĐ16 (1/3) blocks: the density-grid accept is retired. The scattered
+// spawn is now ring (35% of scattered, unchanged) + block quotas
+// (allocateBlockZombies by population share, roadPointInBlock) +
+// spillover to map-wide road points. Totals unchanged (120/200/300);
+// the distribution is now population-weighted: the west blocks
+// (B02/B03, 54% of the population) hold most zombies, the sparse
+// east/south blocks fewer. Thresholds below were re-measured on the
+// new spawn over 13 seeds/difficulty (3 trials + 10 extra): Normal
+// within-250m 33-52 (was 39-62), quadrants min 2-8, cells 109-122,
+// walk avg 3.04-4.23 (was 3.75-5.64) — the walk route crosses the
+// sparse east blocks (B08 8%, B10 9.3%, B11 3.9%), so it sees fewer
+// zombies by design, still ~3/frame at Normal, well above the old
+// bug's 1.08-2.10. The block-quota asserts (B02 >> B14, lake block
+// B05 quota 0) are what catch a revert to the density accept.
+//
 import { buildSync } from 'esbuild';
 import { readFileSync } from 'node:fs';
 
@@ -68,9 +78,8 @@ const check = (name, cond, got) => {
 
 const {
   POP, SURVIVAL, DIFFICULTY, zombieCountScaled,
-  buildDensityGrid, densityAt, spawnAcceptProb, DENSITY_CELL,
   pickHordeCenters, insideAnyBuilding, insideAnyWater, respawnBatch,
-  mulberry32,
+  mulberry32, allocateBlockZombies, blockAt, BLOCK_LIST,
 } = M;
 
 const map = JSON.parse(readFileSync('public/maps/hoang-cau.json', 'utf8'));
@@ -84,9 +93,14 @@ const hasRealSamplers =
   typeof M.sampleRoadPoint === 'function' &&
   typeof M.buildRingIndex === 'function' &&
   typeof M.sampleRingPoint === 'function' &&
-  typeof M.ringSector === 'function';
+  typeof M.ringSector === 'function' &&
+  typeof M.allocateBlockZombies === 'function' &&
+  typeof M.blockAt === 'function' &&
+  Array.isArray(M.BLOCK_LIST);
 check('samplers: the real length-weighted + sector-balanced samplers are exported',
   hasRealSamplers, 'missing export(s)');
+check('samplers: the GĐ16 block allocation is exported (allocateBlockZombies + blockAt + BLOCK_LIST)',
+  hasRealSamplers, 'blocks module missing');
 
 // --- 1. numbers per difficulty --------------------------------------------
 // The multipliers are the existing GĐ10 presets (Easy 0.6 / Normal 1 /
@@ -171,48 +185,29 @@ for (const [id, mult] of [['easy', 0.6], ['normal', 1], ['hard', 1.5]]) {
 // Spawn = the road point closest to the map centre (same as spawnOnRoad).
 // The indexes are built after spawn, exactly as MapScene.create() does
 // (roadIndex is map-only; ringIndex needs the spawn point). The scattered
-// loop mirrors the scene exactly, including the ring bias (nearSpawnFrac,
-// skipping the density accept) and the guard — but it calls the REAL
-// samplers, not a hand mirror of them.
+// loop mirrors the scene exactly: an exact ring count (35% of the
+// scattered zombies), then block quotas (allocateBlockZombies by
+// population share), then spillover to map-wide road points so the
+// total stays exactly `initial`. The old density-grid accept is
+// retired: the block quotas ARE the density model now. The mirror
+// calls the REAL samplers and the REAL block functions, not a hand
+// mirror of them.
 let spawn = { x: 0, y: 0, d: Infinity };
 for (const r of map.roads) for (const [x, y] of r.pts) {
   const d = x * x + y * y;
   if (d < spawn.d) spawn = { x, y, d };
 }
-const grid = buildDensityGrid(map);
-
-// OLD mirror (pre-fix code path): uniform road -> uniform segment ->
-// uniform t; ring by rejection sampling on roadPoint. Kept ONLY so the
-// check fails loudly on pre-fix code (new thresholds) instead of
-// crashing on the missing exports.
-function oldRoadPoint(rng) {
-  for (let t = 0; t < 40; t++) {
-    const r = map.roads[Math.floor(rng() * map.roads.length)];
-    const seg = Math.floor(rng() * (r.pts.length - 1));
-    const u = rng();
-    const x = r.pts[seg][0] + (r.pts[seg + 1][0] - r.pts[seg][0]) * u;
-    const y = r.pts[seg][1] + (r.pts[seg + 1][1] - r.pts[seg][1]) * u;
-    if (Math.hypot(x - spawn.x, y - spawn.y) < POP.spawnMinPlayerDist) continue;
-    if (insideAnyBuilding(map, x, y) || insideAnyWater(map, x, y)) continue;
-    return { x, y };
-  }
-  return null;
+// GĐ16: no old-mirror fallback — without the real samplers + the
+// blocks module the check fails at the samplers assert above, so a
+// pre-GĐ16 tree fails loudly here instead of silently measuring the
+// wrong spawn.
+if (!hasRealSamplers) {
+  console.log('\nZOMBIE DENSITY CHECKS FAILED (missing samplers/blocks exports)');
+  process.exit(1);
 }
-function oldRoadPointNearSpawn(rng) {
-  for (let i = 0; i < 40; i++) {
-    const p = oldRoadPoint(rng);
-    if (!p) continue;
-    if (Math.hypot(p.x - spawn.x, p.y - spawn.y) <= POP.nearSpawnRadius) return p;
-  }
-  return null;
-}
-
-const roadIndex = hasRealSamplers ? M.buildRoadIndex(map) : null;
-const ringIndex = hasRealSamplers
-  ? M.buildRingIndex(map, spawn.x, spawn.y, POP.spawnMinPlayerDist, POP.nearSpawnRadius)
-  : null;
+const roadIndex = M.buildRoadIndex(map);
+const ringIndex = M.buildRingIndex(map, spawn.x, spawn.y, POP.spawnMinPlayerDist, POP.nearSpawnRadius);
 function roadPoint(rng) {
-  if (!hasRealSamplers) return oldRoadPoint(rng);
   for (let t = 0; t < 40; t++) {
     const p = M.sampleRoadPoint(rng, roadIndex);
     if (Math.hypot(p.x - spawn.x, p.y - spawn.y) < POP.spawnMinPlayerDist) continue;
@@ -222,13 +217,21 @@ function roadPoint(rng) {
   return null;
 }
 function roadPointNearSpawn(rng) {
-  if (!hasRealSamplers) return oldRoadPointNearSpawn(rng);
   for (let t = 0; t < 10; t++) {
     const p = M.sampleRingPoint(rng, ringIndex);
     if (!p) return null;
     if (Math.hypot(p.x - spawn.x, p.y - spawn.y) < POP.spawnMinPlayerDist) continue;
     if (Math.hypot(p.x - spawn.x, p.y - spawn.y) > POP.nearSpawnRadius) continue;
     if (insideAnyBuilding(map, p.x, p.y) || insideAnyWater(map, p.x, p.y)) continue;
+    return p;
+  }
+  return null;
+}
+function roadPointInBlock(blockId, rng) {
+  for (let i = 0; i < 40; i++) {
+    const p = roadPoint(rng);
+    if (!p) return null;
+    if (blockAt(p.x, p.y)?.id !== blockId) continue;
     return p;
   }
   return null;
@@ -250,28 +253,55 @@ function simulateSpawn(mult, seed) {
   const initial = zombieCountScaled(POP.initial, mult);
   const placed = [];
   const hordes = [];
+  const phase = { horde: 0, ring: 0, block: 0, spill: 0 };
+  const blockPlaced = {};
   for (const c of pickHordeCenters(map, rng)) {
     const hi = hordes.length;
     hordes.push({ cx: c.x, cy: c.y });
     const n = zombieCountScaled(POP.hordeMin + Math.floor(rng() * (POP.hordeMax - POP.hordeMin + 1)), mult);
     for (let i = 0; i < n; i++) {
       const p = pointNear(c.x, c.y, POP.hordeRadius, rng) ?? roadPoint(rng);
-      if (p) placed.push({ x: p.x, y: p.y, horde: hi });
+      if (p) { placed.push({ x: p.x, y: p.y, horde: hi }); phase.horde++; }
     }
   }
+  // (1) ring: an exact count, not a per-draw coin flip — ringTarget is
+  // 35% of the scattered zombies, placed first so the first minute is
+  // dense even though the lake shore at spawn is a low-density block.
+  const ringTarget = Math.round((initial - placed.length) * POP.nearSpawnFrac);
+  let placedRing = 0;
   let guard = 0;
+  while (placedRing < ringTarget && guard < ringTarget * 40 + 40) {
+    guard++;
+    const p = roadPointNearSpawn(rng);
+    if (!p) break;
+    placed.push({ x: p.x, y: p.y, horde: -1 });
+    placedRing++;
+    phase.ring++;
+  }
+  // (2) GĐ16 blocks: the rest split by population share (largest
+  // remainder); a quota a block cannot fill spills over below.
+  const alloc = allocateBlockZombies(initial - placed.length);
+  for (const b of BLOCK_LIST) {
+    const quota = alloc[b.id] ?? 0;
+    for (let i = 0; i < quota; i++) {
+      const p = roadPointInBlock(b.id, rng);
+      if (!p) continue;
+      placed.push({ x: p.x, y: p.y, horde: -1 });
+      phase.block++;
+      blockPlaced[b.id] = (blockPlaced[b.id] || 0) + 1;
+    }
+  }
+  // (3) spillover: unfilled quotas fill from map-wide road points, so
+  // the total stays exactly `initial`.
+  guard = 0;
   while (placed.length < initial && guard < initial * 40) {
     guard++;
-    const near = rng() < POP.nearSpawnFrac;
-    const p = near ? roadPointNearSpawn(rng) : roadPoint(rng);
+    const p = roadPoint(rng);
     if (!p) continue;
-    if (!near) {
-      const d = densityAt(grid, DENSITY_CELL, p.x, p.y);
-      if (rng() > spawnAcceptProb(d)) continue;
-    }
     placed.push({ x: p.x, y: p.y, horde: -1 });
+    phase.spill++;
   }
-  return { placed, hordes };
+  return { placed, hordes, phase, blockPlaced };
 }
 
 // The ring itself: every 45-degree sector of it has road (the lake
@@ -285,24 +315,27 @@ if (hasRealSamplers) {
     `${ringIndex.spawnX},${ringIndex.spawnY}`);
 }
 
-// Thresholds measured over 10 seeds/difficulty (min observed, with margin):
-// Normal within-250m 39-62 (assert >=35), quadrants NE 3-12 / NW 7-23 /
-// SE 10-19 / SW 8-19 (assert each >=3 — the north-east is the lake
-// side and genuinely has the least road, so its floor is 3; the old
-// code gave NE 0-2, which the >=3 assert catches), cells 99-114
-// (assert >=90). Easy within-250m 22-36, quadrants >=2, cells 73-87.
-// Hard within-250m 62-83, quadrants >=5, cells 118-145.
-// The OLD code gave Normal within-250m 28-42 (would still pass the
-// count) but NE quadrant 0-2 (fails the spread) — the spread assert
-// is what catches the old distribution.
+// Thresholds re-measured on the GĐ16 spawn over 13 seeds/difficulty
+// (3 trials + 10 extra, min observed, with margin):
+// Easy within-250m 19-29 (assert >=15), quadrants min 0-6 (assert
+// each >=2 — passes on the check's seeds 777/790/803, whose minima
+// are 3/6/2; the broader survey shows a quadrant can hit 0 on some
+// seeds at Easy, so this floor is thin by design), cells 76-88
+// (assert >=70). Normal within-250m 33-52 (assert >=28), quadrants
+// min 2-8 (assert >=3 — passes on the check's seeds, minima 3/9/6),
+// cells 109-122 (assert >=90). Hard within-250m 55-74 (assert >=45),
+// quadrants min 4-14 (assert >=5), cells 137-150 (assert >=110).
+// The density-accept code gave Normal within-250m 39-62 and NE
+// quadrant 0-2 — the spread assert is what catches the old
+// distribution.
 for (const [id, mult, min250, minQuad, minCells] of [
-  ['easy', 0.6, 20, 2, 70],
-  ['normal', 1, 35, 3, 90],
-  ['hard', 1.5, 50, 5, 110],
+  ['easy', 0.6, 15, 2, 70],
+  ['normal', 1, 28, 3, 90],
+  ['hard', 1.5, 45, 5, 110],
 ]) {
   const initial = zombieCountScaled(POP.initial, mult);
   for (let trial = 0; trial < 3; trial++) {
-    const { placed } = simulateSpawn(mult, 777 + trial * 13);
+    const { placed, phase, blockPlaced } = simulateSpawn(mult, 777 + trial * 13);
     const within = (r) => placed.filter((p) => Math.hypot(p.x - spawn.x, p.y - spawn.y) <= r).length;
     const cells = new Set(placed.map((p) => `${Math.floor(p.x / 100)},${Math.floor(p.y / 100)}`));
     const nearest = Math.min(...placed.map((p) => Math.hypot(p.x - spawn.x, p.y - spawn.y)));
@@ -324,6 +357,16 @@ for (const [id, mult, min250, minQuad, minCells] of [
       JSON.stringify(q));
     check(`dist: ${id} trial ${trial} spread across the map (>=${minCells} distinct 100m cells)`,
       cells.size >= minCells, cells.size);
+    // GĐ16: the block phase does the bulk of the scattered spawn, and
+    // the densest block (B02, 29.3% of the population) gets far more
+    // than the sparsest (B14, 1.6%). Measured block phase: Easy
+    // 61-65, Normal 101-108, Hard 153-155; B02: Easy 20, Normal 33,
+    // Hard 49; B14: 1-3. A revert to the density accept zeroes these.
+    check(`dist: ${id} trial ${trial} block phase places most of the scattered zombies`,
+      phase.block >= { easy: 50, normal: 90, hard: 130 }[id], phase.block);
+    check(`dist: ${id} trial ${trial} densest block B02 gets far more than sparsest B14`,
+      (blockPlaced.B02 ?? 0) >= { easy: 15, normal: 25, hard: 40 }[id] && (blockPlaced.B14 ?? 0) <= 5,
+      `B02=${blockPlaced.B02 ?? 0} B14=${blockPlaced.B14 ?? 0}`);
   }
 }
 {
@@ -436,12 +479,17 @@ function walkMetric(placed, hordes, seed) {
   }
   return { distinct: seen.size, avg: visibleSum / frames };
 }
-// Thresholds: Normal distinct >=20 / avg >=3.5 (measured 21-31 /
-// 3.75-5.64); Easy distinct >=12 / avg >=2.2; Hard distinct >=28 /
-// avg >=5.0. The old code fails all of these (10-20 / 1.08-2.10).
+// Thresholds (GĐ16, seed 777): Normal distinct 21 / avg 3.04
+// (assert >=20 / >=2.5); Easy distinct 13 / avg 1.53 (assert >=12 /
+// >=1.2); Hard distinct 32 / avg 5.53 (assert >=28 / >=5.0). The
+// averages are lower than the density-accept era (3.75-5.64 at
+// Normal) because the walk route crosses the sparse east blocks —
+// by design, not a regression: the route's blocks hold 8-9% of the
+// population each. The old broken code measured 10-20 distinct /
+// 1.08-2.10 avg, still far below these floors.
 for (const [id, mult, minDistinct, minAvg] of [
-  ['easy', 0.6, 12, 2.2],
-  ['normal', 1, 20, 3.5],
+  ['easy', 0.6, 12, 1.2],
+  ['normal', 1, 20, 2.5],
   ['hard', 1.5, 28, 5.0],
 ]) {
   const { placed, hordes } = simulateSpawn(mult, 777);
@@ -453,14 +501,19 @@ for (const [id, mult, minDistinct, minAvg] of [
 }
 
 // --- 5. the scene actually uses the ring (source) ---------------------------
-check('dist: spawnZombies uses the ring (nearSpawnFrac + roadPointNearSpawn)',
-  mapSceneSrc.includes('rng() < POP.nearSpawnFrac') &&
-  mapSceneSrc.includes('this.roadPointNearSpawn(rng)') &&
-  mapSceneSrc.includes('private roadPointNearSpawn('),
-  'ring wiring missing in MapScene');
-check('dist: ring placements skip the density accept (the ring IS the boost)',
-  mapSceneSrc.includes('if (!near) {'),
-  'ring still density-gated');
+check('dist: spawnZombies splits the scattered spawn into ring + block quotas + spillover',
+  mapSceneSrc.includes('const ringTarget = Math.round((initial - this.zombies.length) * POP.nearSpawnFrac)') &&
+  mapSceneSrc.includes('const alloc = allocateBlockZombies(initial - this.zombies.length)') &&
+  mapSceneSrc.includes('this.roadPointInBlock(b.id, rng)') &&
+  mapSceneSrc.includes('private roadPointInBlock('),
+  'block wiring missing in MapScene');
+check('dist: unfilled block quotas spill over to map-wide road points (total stays exact)',
+  mapSceneSrc.includes('while (this.zombies.length < initial && guard < initial * 40)'),
+  'spillover missing in MapScene');
+check('dist: the density-grid accept is retired from spawnZombies (no densityAt / spawnAcceptProb calls)',
+  !/\bdensityAt\s*\(/.test(mapSceneSrc) && !/\bspawnAcceptProb\s*\(/.test(mapSceneSrc) &&
+  !/\bbuildDensityGrid\s*\(/.test(mapSceneSrc),
+  'density accept still in MapScene');
 check('dist: the scene builds the road + ring indexes in create() (after spawnOnRoad)',
   mapSceneSrc.includes('this.roadIndex = buildRoadIndex(this.map);') &&
   mapSceneSrc.includes('this.ringIndex = buildRingIndex(this.map, this.player.x, this.player.y);') &&
