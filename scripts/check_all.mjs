@@ -132,5 +132,12 @@ if (alarms.status !== 0) {
   failed = true;
   console.log(`!! check_alarms.mjs FAILED (exit ${alarms.status})`);
 }
+// loot-respawn check (GĐ13 — world containers refill 7 game-days after being looted)
+console.log('\n=== check_loot_respawn.mjs ===');
+const lootRespawn = spawnSync(process.execPath, ['scripts/check_loot_respawn.mjs'], { stdio: 'inherit' });
+if (lootRespawn.status !== 0) {
+  failed = true;
+  console.log(`!! check_loot_respawn.mjs FAILED (exit ${lootRespawn.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

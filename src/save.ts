@@ -27,6 +27,7 @@ import type { Interior } from './interior';
 import type { BarricadeState } from './crafting';
 import type { DifficultyId } from './difficulty';
 import type { HeliFlightState } from './helicopter';
+import type { LootedContainer } from './lootRespawn';
 
 export const SAVE_VERSION = 1;
 export const SAVE_KEY = 'zomboid-hanoi-save-v1';
@@ -171,6 +172,13 @@ export interface RunSave {
   pickups: PickupSave[];
   groundItems: GroundItemSave[];
   containerLoot: [string, ItemInstance[]][];
+  /** GĐ13: loot respawn — per world container the game-time it was
+   * last looted (+ the last refill time and its position). Optional:
+   * saves from before this feature do not have it, and migrate as
+   * "never looted" (no container refills until the player loots it
+   * again after the update — the safe migration: no surprise refills
+   * of containers the player only peeked at). */
+  containerLooted?: [string, LootedContainer][];
   doorOpen: [string, boolean][];
   interiors: [number, Interior][];
   barricades: [string, BarricadeState][];
@@ -328,6 +336,23 @@ function isContainerLoot(v: unknown): boolean {
   return isPairArray(v) && v.every(([, items]) => isItemArray(items));
 }
 
+/** GĐ13 loot respawn: optional (old saves do not have it). When
+ * present it is [key, record] pairs; a record carries numeric
+ * lootedAt / x / y and a refilledAt that is null or numeric. */
+function isLootedContainerMap(v: unknown): boolean {
+  if (v === undefined) return true;
+  if (!isPairArray(v)) return false;
+  return v.every(
+    ([key, rec]) =>
+      isStr(key) &&
+      isObj(rec) &&
+      isNum(rec.lootedAt) &&
+      (rec.refilledAt === null || isNum(rec.refilledAt)) &&
+      isNum(rec.x) &&
+      isNum(rec.y),
+  );
+}
+
 /** Map pairs whose values must be objects (interiors / plots /
  * barricades — a null value would break the code that reads them). */
 function isPairObjectArray(v: unknown): boolean {
@@ -398,6 +423,7 @@ export function validateSave(data: unknown): SaveData | null {
     !isPickupArray(r.pickups) ||
     !isGroundItemArray(r.groundItems) ||
     !isContainerLoot(r.containerLoot) ||
+    !isLootedContainerMap(r.containerLooted) ||
     !isPairArray(r.doorOpen) ||
     !isPairObjectArray(r.interiors) ||
     !isPairObjectArray(r.barricades) ||

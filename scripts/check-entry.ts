@@ -21,3 +21,4 @@ export * from '../src/display'; // HiDPI (DPR cap + backing size — pure, khôn
 export * from '../src/firearms'; // GĐ11
 export * from '../src/helicopter'; // GĐ12
 export * from '../src/alarms'; // GĐ13
+export * from '../src/lootRespawn'; // GĐ13: loot respawn (container refill)

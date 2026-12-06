@@ -295,6 +295,15 @@ import {
   selectShotTarget,
 } from '../firearms';
 import { DIFFICULTY, difficultyById, lootCountScaled, zombieCountScaled, type DifficultyDef } from '../difficulty';
+// GĐ13: loot respawn — world containers refill 7 game-days after being looted
+import {
+  canRefill,
+  lootKey,
+  parseLootKey,
+  refillSeed,
+  refillTargetCount,
+  type LootedContainer,
+} from '../lootRespawn';
 import { SoundFX, loadAudioSettings } from '../audio';
 import {
   SAVE_VERSION,
@@ -622,6 +631,11 @@ export class MapScene extends Phaser.Scene {
   private doorCache = new Map<number, DoorInfo>();
   private doorOpen = new Map<number, boolean>();
   private containerLoot = new Map<string, ItemInstance[]>();
+  /** GĐ13: loot respawn — world containers the player has looted,
+   * keyed like containerLoot. Built crates (this.built[].loot) and
+   * car trunks (car.trunk) are NEVER recorded here, so player
+   * storage can never refill. */
+  private containerLooted = new Map<string, LootedContainer>();
   private groundItems: GroundItem[] = [];
   private currentBuilding = -1; // building the player is standing inside (-1 = outside)
   private invOpen = false;
@@ -741,6 +755,9 @@ export class MapScene extends Phaser.Scene {
   private sfx = new SoundFX(loadAudioSettings());
   /** in-game hour key of the last autosave (day*24+hour); -1 = none yet */
   private lastAutosaveHour = -1;
+  /** GĐ13: game-hour watermark for the loot-respawn sweep (same
+   * hourKey as the autosave, but the sweep runs while asleep too). */
+  private lastLootRespawnHour = -1;
   /** the save this run was loaded from (null = fresh run) */
   private loadedSave: SaveData | null = null;
   private paused = false;
@@ -876,6 +893,10 @@ export class MapScene extends Phaser.Scene {
     this.alarmNoiseT = 0;
     this.sfx.setAlarmLevel(0);
     this.containerLoot = new Map();
+    // GĐ13: fresh run — no container has been looted yet, and the
+    // respawn sweep starts from the first game-hour
+    this.containerLooted = new Map();
+    this.lastLootRespawnHour = -1;
     this.groundItems = [];
     this.currentBuilding = -1;
     this.invOpen = false;
@@ -1654,6 +1675,7 @@ export class MapScene extends Phaser.Scene {
           // cold/heat drain multipliers apply to this frame's drains)
           this.tickWeather(dt);
           this.tickHelicopter(dt); // GĐ12: helicopter event (flies while asleep too)
+          this.tickLootRespawn(); // GĐ13: loot respawn (sleeping counts toward the 7 days)
           this.tickStats(dt);
           // GĐ5: crops keep growing while asleep (time passes)
           this.tickPlots(dt);
@@ -1673,6 +1695,7 @@ export class MapScene extends Phaser.Scene {
         this.tickClock(dt);
         this.tickWeather(dt);
         this.tickHelicopter(dt); // GĐ12: helicopter event (flies while driving too)
+        this.tickLootRespawn(); // GĐ13: loot respawn (the clock runs while driving too)
         this.tickStats(dt);
         this.tickPlots(dt);
         this.tickMedical(dt);
@@ -1689,6 +1712,7 @@ export class MapScene extends Phaser.Scene {
         // generator fuel / radio battery (before tickStats)
         this.tickWeather(dt);
         this.tickHelicopter(dt); // GĐ12: helicopter event
+        this.tickLootRespawn(); // GĐ13: loot respawn
         this.tickStats(dt);
         this.tickPlots(dt);
         // GĐ6: wounds / infection / pain tick with the clock (game-minutes)
@@ -3861,6 +3885,8 @@ export class MapScene extends Phaser.Scene {
       pickups: this.pickups.map((p) => ({ ...p })),
       groundItems: this.groundItems.map((g) => ({ x: g.x, y: g.y, item: { ...g.item } })),
       containerLoot: [...this.containerLoot.entries()].map(([k, v]) => [k, v.map((it) => ({ ...it }))] as [string, ItemInstance[]]),
+      // GĐ13: loot respawn — per-container last-loot / last-refill times (+ position)
+      containerLooted: [...this.containerLooted.entries()].map(([k, v]) => [k, { ...v }] as [string, LootedContainer]),
       doorOpen: [...this.doorOpen.entries()].map(([k, v]) => [String(k), v] as [string, boolean]),
       interiors: [...this.interiors.entries()],
       barricades: [...this.barricades.entries()].map(([k, v]) => [String(k), { ...v }] as [string, BarricadeState]),
@@ -3946,6 +3972,13 @@ export class MapScene extends Phaser.Scene {
     this.pickups = r.pickups.map((p) => ({ ...p }));
     this.groundItems = r.groundItems.map((g) => ({ x: g.x, y: g.y, item: { ...g.item } }));
     this.containerLoot = new Map(r.containerLoot.map(([k, v]) => [k, v.map((it) => ({ ...it }))] as [string, ItemInstance[]]));
+    // GĐ13: loot respawn times. A save from before this feature has
+    // no containerLooted field — it migrates as "never looted" (no
+    // container refills until the player loots it again after the
+    // update; see save.ts).
+    this.containerLooted = new Map(
+      (r.containerLooted ?? []).map(([k, v]) => [k, { ...v }] as [string, LootedContainer]),
+    );
     this.doorOpen = new Map(r.doorOpen.map(([k, v]) => [Number(k), v] as [number, boolean]));
     this.interiors = new Map(r.interiors);
     this.barricades = new Map(r.barricades.map(([k, v]) => [Number(k), { ...v }] as [number, BarricadeState]));
@@ -3992,6 +4025,8 @@ export class MapScene extends Phaser.Scene {
     // do not autosave immediately after loading
     const { day, hour } = clockParts(this.clockMin);
     this.lastAutosaveHour = day * 24 + hour;
+    // GĐ13: same for the loot-respawn sweep (no refill burst on Continue)
+    this.lastLootRespawnHour = day * 24 + hour;
     // snap the camera onto the loaded position (create() centred it on
     // the FRESH spawn)
     const spawn = worldToScreen(this.player.x, this.player.y, 0);
@@ -5195,6 +5230,14 @@ export class MapScene extends Phaser.Scene {
     return alarmHearLevel(d);
   }
 
+  /** Deterministic per-run seed for a container's first loot roll
+   * (GĐ2). The refill roll (GĐ13) derives from this seed + the
+   * refill game-time, so every refill re-rolls fresh. */
+  private containerSeed(bIdx: number, furnId: string): number {
+    const n = Number(furnId.slice(1)) || 0;
+    return (this.runSeed ^ (bIdx * 7919) ^ (n * 104729)) >>> 0;
+  }
+
   /** Loot for a container: rolled once per run (seeded), then kept.
    * Keyed by the furniture's STABLE id (GĐ4): the old index-based key
    * shifted whenever a piece of furniture was dismantled.
@@ -5203,14 +5246,13 @@ export class MapScene extends Phaser.Scene {
    * police are THE gun source on this map (no gun store in the OSM
    * data); the difficulty padding rolls the same table. */
   private lootFor(bIdx: number, furnId: string): ItemInstance[] {
-    const key = `${bIdx}:${furnId}`;
+    const key = lootKey(bIdx, furnId);
     let items = this.containerLoot.get(key);
     if (!items) {
       const it = this.getInterior(bIdx);
       const f = it.furniture.find((x) => x.id === furnId);
       const type: ContainerType = f?.container ?? 'desk';
-      const n = Number(furnId.slice(1)) || 0;
-      const seed = (this.runSeed ^ (bIdx * 7919) ^ (n * 104729)) >>> 0;
+      const seed = this.containerSeed(bIdx, furnId);
       const override = this.policeBuildings.has(bIdx) ? POLICE_LOOT : undefined;
       // GĐ5: stamp the loot with the current clock — perishables rot
       // from the moment they are looted, not from the run start.
@@ -5229,6 +5271,86 @@ export class MapScene extends Phaser.Scene {
       this.containerLoot.set(key, items);
     }
     return items;
+  }
+
+  /** GĐ13: record that the player took an item from a world
+   * furniture container — the 7-day respawn timer starts (or
+   * re-starts, if the container was looted before) from this
+   * game-time. Only called for furniture containers (the caller
+   * guards on openContainer); built crates and car trunks never
+   * reach here, so player storage can never refill. */
+  private markContainerLooted(bIdx: number, furnId: string): void {
+    const it = this.getInterior(bIdx);
+    const f = it.furniture.find((x) => x.id === furnId);
+    if (!f) return; // furniture gone — nothing to track
+    const key = lootKey(bIdx, furnId);
+    const prev = this.containerLooted.get(key);
+    this.containerLooted.set(key, {
+      lootedAt: this.clockMin,
+      refilledAt: prev?.refilledAt ?? null,
+      x: f.x,
+      y: f.y,
+    });
+  }
+
+  /** GĐ13: loot-respawn sweep — once per game-hour (runs while asleep
+   * and driving too: the clock is game-time, so sleeping counts
+   * toward the 7 days). A container looted 7+ game-days ago refills
+   * with a fresh reduced roll, but only when the player is far away
+   * (>60m), not in the same building, and the container is not open
+   * — the refill is invisible and fair (Zomboid: loot respawns out
+   * of sight). */
+  private tickLootRespawn(): void {
+    const { day, hour } = clockParts(this.clockMin);
+    const hourKey = day * 24 + hour;
+    if (hourKey === this.lastLootRespawnHour) return;
+    this.lastLootRespawnHour = hourKey;
+    if (this.containerLooted.size === 0) return;
+    const openKey = this.openContainer ? lootKey(this.openContainer.building, this.openContainer.furn) : null;
+    for (const [key, rec] of this.containerLooted) {
+      if (!canRefill(rec, key, this.clockMin, this.player.x, this.player.y, this.currentBuilding, openKey)) continue;
+      this.refillContainer(key, rec);
+    }
+  }
+
+  /** GĐ13: refill one due container with a fresh reduced roll from
+   * its SAME loot table (police stations keep the armoury table).
+   * The refilled roll REPLACES the old contents (leftovers
+   * included) — one refill per loot, nothing stacks. An empty roll
+   * does NOT consume the refill slot (the container stays due and
+   * retries next window), so a container can never brick itself
+   * empty. */
+  private refillContainer(key: string, rec: LootedContainer): void {
+    const parsed = parseLootKey(key);
+    if (!parsed) {
+      this.containerLooted.delete(key);
+      return;
+    }
+    const it = this.getInterior(parsed.bIdx);
+    const f = it.furniture.find((x) => x.id === parsed.furnId);
+    if (!f || !f.container) {
+      // furniture dismantled (or was never a container): drop the
+      // record and its stale loot entry
+      this.containerLooted.delete(key);
+      this.containerLoot.delete(key);
+      return;
+    }
+    const type = f.container;
+    const override = this.policeBuildings.has(parsed.bIdx) ? POLICE_LOOT : undefined;
+    const rng = mulberry32(refillSeed(this.containerSeed(parsed.bIdx, parsed.furnId), this.clockMin));
+    let items = rollLoot(type, rng, this.clockMin, override);
+    // 60% of the normal roll, then the difficulty loot multiplier —
+    // the same trim/pad as the first roll in lootFor
+    const target = refillTargetCount(items.length, this.difficulty.lootMult);
+    while (items.length > target) items.splice(Math.floor(rng() * items.length), 1);
+    while (items.length < target) {
+      const extra = rollLoot(type, rng, this.clockMin, override);
+      if (extra.length === 0) break;
+      items.push(...extra.slice(0, target - items.length));
+    }
+    if (items.length === 0) return; // empty refill: slot stays open, retries next window
+    this.containerLoot.set(key, items);
+    rec.refilledAt = this.clockMin;
   }
 
   private openContainerAt(bIdx: number, furnId: string): void {
@@ -5419,6 +5541,11 @@ export class MapScene extends Phaser.Scene {
         return;
       }
       contItems.splice(this.selIndex, 1);
+      // GĐ13: taking from a WORLD furniture container starts (or
+      // re-starts) its 7-day respawn timer. Crates (openCrate) and
+      // car trunks (openCar) set openContainer to null, so player
+      // storage never reaches here.
+      if (this.openContainer) this.markContainerLooted(this.openContainer.building, this.openContainer.furn);
       this.showNotice(`Đã lấy: ${itemDef(inst).name}`);
       this.selIndex = Math.max(0, Math.min(this.selIndex, contItems.length - 1));
       this.buildPanel();
@@ -6322,6 +6449,14 @@ export class MapScene extends Phaser.Scene {
         return;
       }
       it.furniture.splice(idx, 1);
+      // GĐ13: the furniture is gone — drop its loot state too (the
+      // container can only be dismantled when empty, but a loot
+      // record from an earlier take may still exist)
+      if (f.container) {
+        const cKey = lootKey(a.bIdx, a.furnId);
+        this.containerLooted.delete(cKey);
+        this.containerLoot.delete(cKey);
+      }
       const y = dismantleYield(f.kind, Math.random);
       if (!y) return; // fridge etc. — cannot happen (F is blocked for it)
       let dropped = 0;
