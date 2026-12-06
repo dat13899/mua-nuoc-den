@@ -157,7 +157,8 @@ export function computeMoodles(inp: MoodleInput): MoodleBadge[] {
 //   smoker withdrawal (no Smoker trait in this game — skipped).
 //   Lowers: books/comics, good food, alcohol (no alcohol items in this
 //   game — skipped), antidepressants (none — skipped), washing off
-//   dirt/blood (no hygiene system — skipped), petting animals (none).
+//   dirt/blood (GĐ60 added blood washing: −2 unhappiness per wash),
+//   petting animals (none).
 // - Deliberately NOT implemented: an XP penalty or a healing penalty
 //   for either moodle. B42 gives neither (a common myth); the only
 //   mechanical effects are the boredom→unhappiness feed and the
@@ -174,9 +175,9 @@ export function computeMoodles(inp: MoodleInput): MoodleBadge[] {
 //   (same feed as boredom). Causes: zombies nearby / hammering on
 //   doors and windows, the Sick moodle, discomfort, night terrors,
 //   fear of the Knox infection, nicotine withdrawal (no Smoker trait
-//   in this game — skipped), blood on a Hemophobic (no blood-covered
-//   state in this game — skipped). Cures: fix the cause, read, rest
-//   somewhere safe (the safe-decay below), cigarettes (skipped),
+//   in this game — skipped), blood on a Hemophobic (GĐ60 added the
+//   blood-covered state + the stress feed). Cures: fix the cause, read,
+//   rest somewhere safe (the safe-decay below), cigarettes (skipped),
 //   alcohol briefly (no alcohol items — skipped), petting animals
 //   (none in this game — skipped).
 // - Discomfort levels: A Little Uncomfortable 20 / Uncomfortable 40 /
@@ -247,6 +248,10 @@ export const MOOD = {
   /** Finishing an exercise set (B42: exercise alleviates boredom). */
   exerciseBoredomRelief: 15,
   exerciseUnhappinessRelief: 5,
+  /** GĐ60: washing blood off the body (B42: a body wash removes 2
+   * Unhappiness per dirty/bloody body part cleaned — one body meter
+   * here, so a flat −2 on a wash that actually removed blood). */
+  washBloodUnhappinessRelief: 2,
   /** Any other finished timed action (B42: varied work). */
   workBoredomRelief: 5,
   // --- GĐ55: Stress drift per game-minute -------------------------------
@@ -373,6 +378,10 @@ export interface MoodTickInput {
   /** GĐ56: nicotine-withdrawal stress per game-minute (Smoker only —
    * the scene computes it from smoking.ts; 0 / absent for non-smokers). */
   withdrawalPerMin?: number;
+  /** GĐ60: Hemophobic stress per game-minute from being bloody (the
+   * scene computes it from blood.ts; 0 / absent for non-Hemophobic
+   * characters and for clean ones). */
+  bloodFearPerMin?: number;
 }
 
 /**
@@ -437,6 +446,10 @@ export function tickMood(state: MoodState, inp: MoodTickInput, gmin: number): Mo
   // exactly like B42's "once stress gets high enough, unhappiness
   // starts to rise too").
   if (inp.withdrawalPerMin) stressRise += inp.withdrawalPerMin;
+  // GĐ60: Hemophobic blood fear (same shape as the withdrawal feed —
+  // the scene passes the rate from blood.ts; only Hemophobic
+  // characters ever get a non-zero rate, and only while bloody).
+  if (inp.bloodFearPerMin) stressRise += inp.bloodFearPerMin;
   if (stressRise > 0) stress += stressRise * gmin;
   else stress -= MOOD.stressDecayPerMin * gmin;
   stress = clampMood(stress);
@@ -488,6 +501,15 @@ export function noteStimulus(state: MoodState, kind: StimulusKind): MoodState {
     stress: clampMood(stress),
     discomfort: state.discomfort ?? 0,
   };
+}
+
+/**
+ * Apply the mood effect of washing blood off the body (GĐ60 — B42:
+ * a body wash removes 2 Unhappiness per bloody body part cleaned).
+ * Only call when the wash actually removed blood.
+ */
+export function noteWashedBlood(state: MoodState): MoodState {
+  return { ...state, unhappiness: clampMood(state.unhappiness - MOOD.washBloodUnhappinessRelief) };
 }
 
 /**

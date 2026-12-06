@@ -617,5 +617,16 @@ if (weighttraits.status !== 0) {
   failed = true;
   console.log(`!! check_weighttraits.mjs FAILED (exit ${weighttraits.status})`);
 }
+// GĐ60 Blood: blood on the body from close kills + own wounds, the
+// Hemophobic stress feed (threshold 25, 0.1 -> 0.4/min), washing it
+// off at a sink / rain collector / river (3 game-minutes, −2
+// unhappiness, 1 collector unit); Hemophobic corrected to +5 (B42
+// game files); rain does NOT wash blood off (no source confirms it).
+console.log('\n=== check_blood.mjs ===');
+const blood = spawnSync(process.execPath, ['scripts/check_blood.mjs'], { stdio: 'inherit' });
+if (blood.status !== 0) {
+  failed = true;
+  console.log(`!! check_blood.mjs FAILED (exit ${blood.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

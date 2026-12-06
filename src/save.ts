@@ -40,6 +40,7 @@ import type { WeightSave } from './weight';
 import type { MoodSave } from './moodles';
 import type { SmokingSave } from './smoking';
 import type { SleepSave } from './sleep';
+import type { BloodSave } from './blood';
 import { COMPOST, type CompostBin } from './compost';
 
 export const SAVE_VERSION = 1;
@@ -303,6 +304,9 @@ export interface RunSave {
   /** GĐ58: sleep — consecutive rough nights (optional — old saves do
    * not have it; the scene starts at 0). */
   sleep?: SleepSave;
+  /** GĐ60: blood — blood on the body 0..100 (optional — old saves do
+   * not have it; the scene starts clean at 0). */
+  blood?: BloodSave;
 }
 
 export interface SaveData {
@@ -686,6 +690,19 @@ function isSmoking(v: unknown): boolean {
 }
 
 /**
+ * GĐ60 blood: optional (old saves do not have it). When present it must
+ * be { level: number 0..100 }. A malformed entry is discarded with
+ * the whole save, like every other corrupt field. (The scene's
+ * bloodFromSave clamps again on load.)
+ */
+function isBlood(v: unknown): boolean {
+  if (v === undefined) return true;
+  if (!isObj(v)) return false;
+  const o = v as { level?: unknown };
+  return isNum(o.level) && (o.level as number) >= 0 && (o.level as number) <= 100;
+}
+
+/**
  * GĐ58 sleep: optional (old saves do not have it). When present it must
  * be { roughNights: integer >= 0 }. A malformed entry is discarded
  * with the whole save, like every other corrupt field. (The scene's
@@ -832,6 +849,7 @@ export function validateSave(data: unknown): SaveData | null {
   if (!isMood(r.mood)) return null;
   if (!isSmoking(r.smoking)) return null;
   if (!isSleep(r.sleep)) return null;
+  if (!isBlood(r.blood)) return null;
   if (!isCampfireArray(r.campfires)) return null;
   if (!isTrapArray(r.traps)) return null;
   if (!isNum(r.driving) || !isBool(r.radioOn) || !isNum(r.radioMin) || !isNum(r.lastForecastDay)) return null;

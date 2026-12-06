@@ -151,10 +151,10 @@ check('trait costs are Zomboid values (Strong -6, Athletic -10, Fast Learner -6,
   traitById('keenEyesight').cost === -2 && traitById('keenHearing').cost === -6 &&
   traitById('thickSkinned').cost === -6 && traitById('fastHealer').cost === -6 &&
   traitById('graceful').cost === -4, '');
-check('bad trait values (Weak +6, Unfit +6, Slow Learner +6, Cowardly +4, Hemophobic +4, Clumsy +4; GĐ15: Short Sighted +2, Deaf +6, Thin Skinned +6, Prone to Illness +4)',
+check('bad trait values (Weak +6, Unfit +6, Slow Learner +6, Cowardly +4, Hemophobic +5, Clumsy +4; GĐ15: Short Sighted +2, Deaf +6, Thin Skinned +6, Prone to Illness +4; GĐ60: Hemophobic corrected 4 -> 5 — B42.18/42.22 game files)',
   traitById('weak').cost === 6 && traitById('unfit').cost === 6 &&
   traitById('slowLearner').cost === 6 && traitById('cowardly').cost === 4 &&
-  traitById('hemophobic').cost === 4 && traitById('clumsy').cost === 4 &&
+  traitById('hemophobic').cost === 5 && traitById('clumsy').cost === 4 &&
   traitById('poorEyesight').cost === 2 && traitById('deaf').cost === 6 &&
   traitById('thinSkinned').cost === 6 && traitById('sickly').cost === 4, '');
 check('pointsOf: empty 0, Strong -6, Strong+Weak 0, Strong+Unfit 0',

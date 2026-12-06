@@ -142,8 +142,14 @@ check('crawler: same table as a shambler (no better loot)', Math.abs(crawl.pct.w
 
 // --- 3. one death = one corpse, kill counted once ---------------------------
 check('killZombie is the single death path (melee / run-over / shot all call it)',
-  scene.includes('private killZombie(z: Zombie)') &&
-  scene.includes('this.killZombie(z); // GĐ13: leaves a corpse'),
+  scene.includes('private killZombie(z: Zombie, cause: KillCause') &&
+  // GĐ60: call sites now pass the kill cause (blood splash) — melee
+  // / run-over / shot still go through killZombie, nothing dies
+  // anywhere else.
+  scene.includes("this.killZombie(z, 'runover')") &&
+  scene.includes("this.killZombie(z, 'shot')") &&
+  scene.includes("'melee',") &&
+  scene.includes('isBladedWeapon('),
   'killZombie missing');
 check('kills++ lives only inside killZombie (no double-count path)',
   (scene.match(/this\.kills\+\+/g) || []).length === 1 &&

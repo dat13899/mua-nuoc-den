@@ -79,3 +79,4 @@ export * from '../src/compost'; // GĐ52: compost — ủ phân + bón phân cho
 export * from '../src/smoking'; // GĐ56: smoking — thuốc lá giải stress, cai thuốc của Smoker (pure)
 export * from '../src/carparts'; // GĐ57: carparts — ắc-quy / gai lốp / phanh từng xe (pure)
 export * from '../src/sleep'; // GĐ58: sleep — chất lượng giấc ngủ theo chỗ ngủ (pure)
+export * from '../src/blood'; // GĐ60: blood — dính máu + Sợ máu (pure)

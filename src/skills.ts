@@ -545,7 +545,15 @@ export const TRAITS: Trait[] = [
   { id: 'unfit', name: 'Thể lực kém', desc: 'Chạy chậm hơn 5%, mệt nhanh hơn 25%', cost: 6, kind: 'bad' },
   { id: 'slowLearner', name: 'Học chậm', desc: '-30% kinh nghiệm mọi kỹ năng', cost: 6, kind: 'bad' },
   { id: 'cowardly', name: 'Nhát gan', desc: 'Hoảng sợ nhanh hơn, sát thương giảm nhiều khi hoảng', cost: 4, kind: 'bad' },
-  { id: 'hemophobic', name: 'Sợ máu', desc: 'Hoảng sợ khi bị thương / băng bó vết thương', cost: 4, kind: 'bad' },
+  // GĐ60: Hemophobic is +5 in Zomboid B42 (B42.18 + B42.22 game
+  // files — the GĐ7 value of +4 had no cited basis and is corrected
+  // here). Its panic-on-self-treatment half was already wired in GĐ7
+  // (+30 panic at every bandage/clean/suture site); the stress-
+  // when-bloody half is wired through blood.ts (GĐ60). B42 also makes
+  // it exclusive with Desensitized and forbids treating other
+  // players — this game has neither a Desensitized trait nor a
+  // treat-another-player action, so there is nothing to exclude.
+  { id: 'hemophobic', name: 'Sợ máu', desc: 'Hoảng sợ khi băng bó vết thương; căng thẳng khi dính máu (rửa sạch là hết)', cost: 5, kind: 'bad' },
   { id: 'clumsy', name: 'Vụng về', desc: 'Chế tạo / đóng ván chậm hơn 15%', cost: 4, kind: 'bad' },
   // GĐ15 bad (Thin Skinned is +8 in Zomboid, clamped to the +6 ceiling;
   // Deaf is +12 in Zomboid — a full +12 would buy any two good traits

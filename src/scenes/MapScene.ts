@@ -309,6 +309,7 @@ import {
   moodFromSave,
   noteEaten,
   noteStimulus,
+  noteWashedBlood,
   stimulusForTimedKind,
   stressLevel,
   stressMeleeMult,
@@ -733,6 +734,25 @@ import {
   sleepFromSave,
   type SleepSpotKind,
 } from '../sleep';
+// GĐ60: blood — blood on the body from close kills + own wounds, the
+// Hemophobic stress feed, and washing it off at a water source
+// (Zomboid B42 hygiene: melee combat is the main way blood builds
+// up; sinks / rain collectors / rivers and lakes all wash it off).
+// Pure logic in blood.ts; the scene only wires the kill hooks, the
+// mood tick, the wash pill + timed action and save.
+import {
+  BLOOD,
+  addBlood,
+  bloodFearPerMin,
+  bloodFromSave,
+  bloodGainOnKill,
+  bloodLine,
+  canWashBlood,
+  freshBloodState,
+  isBladedWeapon,
+  type BloodState,
+  type KillCause,
+} from '../blood';
 // GĐ52: compost — rotten food + dry leaves in a composter bin become
 // compost in 7 days; compost fertilizes farm plots (+30% growth, +1
 // yield). Pure logic in compost.ts; the scene only wires the bin,
@@ -1075,6 +1095,8 @@ type InteractKind =
   | 'sink'
   | 'tv'
   | 'collector'
+  // GĐ60: wash blood off at a water source (sink / collector / river)
+  | 'wash'
   // GĐ52: composter bin (rotten food + dry leaves -> compost)
   | 'composter'
   | 'generator'
@@ -1122,6 +1144,8 @@ interface Interactable {
   plot?: string;
   // GĐ8: built rain collector / placed generator (index into this.built / this.generators)
   collector?: number;
+  // GĐ60: wash source for kind 'wash' ('sink' | 'collector' | 'water' — river/lake)
+  washSource?: 'sink' | 'collector' | 'water';
   // GĐ52: built composter bin (index into this.built)
   composter?: number;
   generator?: number;
@@ -1173,7 +1197,7 @@ interface OpenContainer {
 // squats — the exercise being trained; reps done are kept on cancel
 // like books).
 interface TimedAction {
-  kind: 'craft' | 'dismantle' | 'barricade' | 'unbarricade' | 'barricadeMetal' | 'unbarricadeMetal' | 'build' | 'cook' | 'fish' | 'forage' | 'dig' | 'worms' | 'watch' | 'siphon' | 'hotwire' | 'repair' | 'refuel' | 'pumpfill' | 'reload' | 'clearJam' | 'read' | 'repairGen' | 'burnCorpse' | 'relight' | 'mend' | 'line' | 'baitTrap' | 'watchVhs' | 'exercise' | 'leaves' | 'smoke';
+  kind: 'craft' | 'dismantle' | 'barricade' | 'unbarricade' | 'barricadeMetal' | 'unbarricadeMetal' | 'build' | 'cook' | 'fish' | 'forage' | 'dig' | 'worms' | 'watch' | 'siphon' | 'hotwire' | 'repair' | 'refuel' | 'pumpfill' | 'reload' | 'clearJam' | 'read' | 'repairGen' | 'burnCorpse' | 'relight' | 'mend' | 'line' | 'baitTrap' | 'watchVhs' | 'exercise' | 'leaves' | 'smoke' | 'wash';
   label: string;
   total: number; // s
   left: number; // s
@@ -1194,6 +1218,8 @@ interface TimedAction {
   book?: ItemInstance; // GĐ13: the skill book being read
   vhs?: ItemInstance; // GĐ45: the VHS tape being watched
   exerciseId?: ExerciseId; // GĐ47: the exercise being trained (one set)
+  washSource?: 'sink' | 'collector' | 'water'; // GĐ60: wash source (pays 1 collector unit on completion)
+  collectorIdx?: number; // GĐ60: rain collector the wash draws from
   genIdx?: number; // GĐ14: generator the repair works on
   corpseId?: number; // GĐ14: the corpse being burned
   campfireId?: number; // GĐ14: the campfire being relit / cooked on
@@ -1416,6 +1442,9 @@ export class MapScene extends Phaser.Scene {
   // GĐ56: smoking — last smoke + total smoked (a Smoker's withdrawal
   // clock; pure state in smoking.ts)
   private smoking: SmokingState = freshSmokingState();
+  // GĐ60: blood on the body 0..100 (melee kills up close + own
+  // wounds splash it on; only washing takes it off)
+  private blood: BloodState = freshBloodState();
   // GĐ58: sleep quality — spot kind for the current sleep (goodBed /
   // bed / floor / ground) + consecutive rough nights (save)
   private sleepSpot: SleepSpotKind = 'bed';
@@ -1813,6 +1842,9 @@ export class MapScene extends Phaser.Scene {
     // restores it in applySaveData; a Smoker loading an old save
     // counts as just smoked, see applySaveData)
     this.smoking = freshSmokingState();
+    // GĐ60: blood — a fresh run starts clean (a continued run
+    // restores it in applySaveData; old saves load at 0)
+    this.blood = freshBloodState();
     // e2e-audit: reset the autosave watermark for a fresh run — after
     // scene.restart() ("Chơi lại") it kept the dead run's last autosave
     // hour, so a restarted run that died in the 09:00 hour would not
@@ -4976,12 +5008,27 @@ export class MapScene extends Phaser.Scene {
    * on the ground (the corpse is a separate body, not a zombie: it
    * is never counted, targeted or pulled by noise). All three death
    * paths (melee / run over / shot) go through here, so no death
-   * can skip the corpse — or double-count the kill. */
-  private killZombie(z: Zombie): void {
+   * can skip the corpse — or double-count the kill.
+   * GĐ60: `cause` is why it died — only the player's own close
+   * kills splash blood on the player (Zomboid: melee combat is the
+   * main way blood builds up). NPC / guard / siege kills pass the
+   * default 'other' and splash nothing. */
+  private killZombie(z: Zombie, cause: KillCause = 'other', bladed = false): void {
     if (z.state === 'dying') return;
     z.state = 'dying';
     z.deathT = 0;
     this.kills++;
+    // GĐ60: blood on the player from this kill (distance + weapon,
+    // see bloodGainOnKill in blood.ts). A notice fires once per wash
+    // cycle when the blood first gets heavy — a nudge to find water.
+    const bloodBefore = this.blood.level;
+    this.blood.level = addBlood(
+      this.blood.level,
+      bloodGainOnKill(cause, Math.hypot(z.x - this.player.x, z.y - this.player.y), bladed),
+    );
+    if (bloodBefore < BLOOD.noticeThreshold && this.blood.level >= BLOOD.noticeThreshold) {
+      this.showNotice('Người dính đầy máu — tìm nước mà rửa sạch!');
+    }
     // GĐ10: the death groan
     this.sfx.zombieDeath();
     // GĐ25: blood burst + persistent ground splatter
@@ -5089,7 +5136,7 @@ export class MapScene extends Phaser.Scene {
       if (z.state === 'dying') continue;
       if (this.firePools.some((p) => poolContains(p, z.x, z.y))) {
         z.hp -= FIRE_DPS * dt;
-        if (z.hp <= 0) this.killZombie(z);
+        if (z.hp <= 0) this.killZombie(z, 'fire');
       }
     }
     if (this.firePools.some((p) => poolContains(p, this.player.x, this.player.y))) {
@@ -5282,7 +5329,7 @@ export class MapScene extends Phaser.Scene {
     );
     z.x = kx;
     z.y = ky;
-    if (z.hp <= 0) this.killZombie(z); // GĐ13: leaves a corpse
+    if (z.hp <= 0) this.killZombie(z, 'runover'); // GĐ13: leaves a corpse
     if (speed > VEHICLES.joltSpeed) this.damagePlayer(VEHICLES.joltDamage, true);
     if (
       speed > VEHICLES.tireFlatSpeed &&
@@ -5812,7 +5859,7 @@ export class MapScene extends Phaser.Scene {
       this.gainSkillXp('strength', SKILL_XP.strengthPerHit);
       spawnBloodBurst(this.vfxParticles, this.bloodDecals, stompTarget.x, stompTarget.y, this.faceDir.x, this.faceDir.y, 5, this.gfxPreset.particlesMax, this.gfxPreset.decalsMax);
       if (stompTarget.hp <= 0) {
-        this.killZombie(stompTarget);
+        this.killZombie(stompTarget, 'stomp');
         this.showNotice('Giẫm kết liễu xác sống!');
       } else {
         this.showNotice('Giẫm mạnh lên xác sống!');
@@ -5878,7 +5925,15 @@ export class MapScene extends Phaser.Scene {
       z.x = zx1;
       z.y = zy1;
       if (z.hp <= 0) {
-        this.killZombie(z); // GĐ13: leaves a corpse
+        // GĐ60: a melee kill splashes by distance + weapon — bladed
+        // weapons (knife / katana / axe) spray more than blunt ones.
+        this.killZombie(
+          z,
+          'melee',
+          isBladedWeapon(
+            this.equippedWeapon && !isBroken(this.equippedWeapon) ? this.equippedWeapon.defId : null,
+          ),
+        );
         this.gainSkillXp('strength', SKILL_XP.strengthPerKill);
       }
     }
@@ -6056,7 +6111,7 @@ export class MapScene extends Phaser.Scene {
       z.x = zx2;
       z.y = zy2;
       if (z.hp <= 0) {
-        this.killZombie(z); // GĐ13: leaves a corpse
+        this.killZombie(z, 'shot'); // GĐ13: leaves a corpse
         this.gainSkillXp('aiming', SKILL_XP.aimingPerKill);
       }
       if (!hitSomething) {
@@ -6175,6 +6230,9 @@ export class MapScene extends Phaser.Scene {
     const msgs: string[] = [];
     if (roll.wound) {
       addWound(this.medical, roll.wound, roll.part, this.clockMin, Math.random, this.difficulty.knoxMult);
+      // GĐ60: your own blood — a bleeding wound stains the garment
+      // over it (B42 hygiene guide), so the wound adds blood too.
+      this.blood.level = addBlood(this.blood.level, BLOOD.woundBlood);
       // GĐ7: Hemophobic — your own blood spikes panic
       if (this.character.effects.has('hemophobic')) this.addPanic(30);
       // GĐ14: the hit can also tear the outer layer you wear (a bite
@@ -6445,6 +6503,8 @@ export class MapScene extends Phaser.Scene {
       },
       // GĐ58: sleep — consecutive rough nights
       sleep: { roughNights: this.roughNights },
+      // GĐ60: blood — blood on the body 0..100
+      blood: { level: this.blood.level },
       // GĐ17: modified windows & upper-floor sheet ropes
       windows: [...this.windowStates.entries()].map(([key, state]) => ({ key, state: { ...state } })),
       sheetRopes: this.sheetRopes.map((rp) => ({ ...rp })),
@@ -6567,6 +6627,10 @@ export class MapScene extends Phaser.Scene {
     // rough nights; a stored state is sanitized by sleepFromSave
     // (clamps to a non-negative integer).
     this.roughNights = sleepFromSave(r.sleep).roughNights;
+    // GĐ60: blood — old saves have no `blood` field and load clean
+    // at 0; a stored state is sanitized by bloodFromSave (clamps
+    // 0..100).
+    this.blood = bloodFromSave(r.blood);
     const { inventory, equippedWeapon } = deserializeInventory(r.inventory);
     this.inventory = inventory;
     // e2e-audit: baseCapacity MUST be set on the NEW inventory (the line
@@ -6943,6 +7007,12 @@ export class MapScene extends Phaser.Scene {
       // smoking.ts; non-smokers pass 0 and never withdraw)
       withdrawalPerMin: this.character.effects.has('smoker')
         ? withdrawalStressPerMin(this.smoking.lastSmokeMin, this.clockMin)
+        : 0,
+      // GĐ60: Hemophobic blood fear (the rate comes from blood.ts —
+      // 0 below 25 blood; non-Hemophobic characters pass 0 and are
+      // never stressed by blood, only dirty)
+      bloodFearPerMin: this.character.effects.has('hemophobic')
+        ? bloodFearPerMin(this.blood.level)
         : 0,
     }, gmin);
   }
@@ -7849,6 +7919,20 @@ export class MapScene extends Phaser.Scene {
             building: this.currentBuilding,
             furn: f.id,
           });
+          // GĐ60: wash blood off at the tap — only when bloody, and
+          // it wins over drinking (dist −0.5): a bloody player at a
+          // sink means to wash; drinking is still one more E press
+          // away (bottled water works too).
+          if (this.blood.level > 0) {
+            consider({
+              kind: 'wash',
+              label: this.isWaterOnNow() ? 'Rửa máu (vòi nước)' : 'Rửa máu (vòi nước đã cạn)',
+              dist: d - 0.5,
+              building: this.currentBuilding,
+              furn: f.id,
+              washSource: 'sink',
+            });
+          }
         }
         if (f.kind === 'tv' && d < 2) {
           const hour = (this.clockMin % SURVIVAL.minutesPerDay) / 60;
@@ -7904,6 +7988,12 @@ export class MapScene extends Phaser.Scene {
         consider({ kind: 'collector', label: 'Đổ đầy bình tưới (thùng mưa)', dist: d, collector: bi });
       } else {
         consider({ kind: 'collector', label: `Lấy nước mưa (chai) — còn ${Math.floor(water)}`, dist: d, collector: bi });
+      }
+      // GĐ60: wash blood off with rain-barrel water (1 unit per wash)
+      // — only when bloody, and it wins over taking a bottle (dist
+      // −0.5), same priority rule as the sink wash above.
+      if (water > 0 && this.blood.level > 0) {
+        consider({ kind: 'wash', label: 'Rửa máu (thùng nước mưa)', dist: d - 0.5, collector: bi, washSource: 'collector' });
       }
     });
     // GĐ52: composter bins (within 2m) — take ready compost, add
@@ -8095,6 +8185,12 @@ export class MapScene extends Phaser.Scene {
         });
       }
     }
+    // GĐ60: wash blood off in a river / lake (Zomboid: rivers and
+    // lakes are valid wash sources; no water is consumed). wd is 0
+    // while standing in the water, so the check is just wd < 2.5.
+    if (wd < 2.5 && this.blood.level > 0) {
+      consider({ kind: 'wash', label: 'Rửa máu (sông/hồ)', dist: wd - 0.5, washSource: 'water' });
+    }
     // GĐ52: gather dry leaves near a tree (within 3m, on grass) —
     // leaves go into the composter. Dist 1.5 beats the forage pill
     // (1.6) near trees on purpose: when you stand under a tree you
@@ -8218,6 +8314,10 @@ export class MapScene extends Phaser.Scene {
       }
       this.thirst = Math.min(SURVIVAL.maxThirst, this.thirst + 25);
       this.showNotice('Đã uống nước vòi (+25 khát)');
+    } else if (t.kind === 'wash') {
+      // GĐ60: wash the blood off (the source's own water check runs
+      // inside tryWash — a dry tap / empty barrel refuses with a notice)
+      this.tryWash(t.washSource ?? 'water', t.collector);
     } else if (t.kind === 'tv' && t.building !== undefined) {
       this.tryWatchTv(t.building);
     } else if (t.kind === 'exercise') {
@@ -8332,6 +8432,63 @@ export class MapScene extends Phaser.Scene {
     if (this.invOpen) this.buildPanel();
     const total = SMOKING.smokeMinutes / SURVIVAL.minPerRealSec;
     this.startTimed({ kind: 'smoke', label: 'Hút thuốc', total, left: total });
+  }
+
+  /** GĐ60: wash the blood off at a water source (Zomboid: sinks,
+   * rain collectors, wells, rivers and lakes all work; no soap is
+   * needed for the body — soap only speeds it, and this game has no
+   * soap). A short timed action; blood goes to 0 on completion and
+   * unhappiness drops 2 (B42: a body wash removes 2 Unhappiness per
+   * bloody body part cleaned). Blocked while driving / riding, in a
+   * chase, or with no blood to wash; each source needs its own water
+   * (tap = grid water, collector = 1 unit paid on completion like
+   * mend thread, river/lake = free). Rain does NOT wash blood off
+   * (no source confirms it — see blood.ts), so there is no rain
+   * wash to offer here. */
+  private tryWash(source: 'sink' | 'collector' | 'water', collectorIdx?: number): void {
+    if (this.timed) {
+      this.showNotice('Đang làm việc khác — đợi xong đã');
+      return;
+    }
+    // chased: any zombie in 'chase' state within 20m (same range as
+    // trySmoke / tryExercise's block check)
+    let chased = false;
+    for (const z of this.zombies) {
+      if (z.state !== 'chase') continue;
+      if (Math.hypot(z.x - this.player.x, z.y - this.player.y) <= 20) {
+        chased = true;
+        break;
+      }
+    }
+    const chk = canWashBlood({
+      blood: this.blood.level,
+      driving: this.driving !== null || this.ridingBike !== null,
+      chased,
+    });
+    if (!chk.ok) {
+      this.showNotice(chk.reason ?? 'Không rửa được lúc này');
+      return;
+    }
+    if (source === 'sink' && !this.isWaterOnNow()) {
+      this.showNotice('Không còn nước máy — mất nước rồi! Dùng nước đóng chai hoặc hứng nước mưa.');
+      return;
+    }
+    if (source === 'collector') {
+      const b = collectorIdx !== undefined ? this.built[collectorIdx] : undefined;
+      if (!b || b.kind !== 'collector' || (b.water ?? 0) < BLOOD.washCollectorUnits) {
+        this.showNotice('Thùng hứng nước mưa đã hết nước — chờ trời mưa.');
+        return;
+      }
+    }
+    const total = BLOOD.washMinutes / SURVIVAL.minPerRealSec;
+    this.startTimed({
+      kind: 'wash',
+      label: 'Rửa máu',
+      total,
+      left: total,
+      washSource: source,
+      collectorIdx,
+    });
   }
 
   /** Centered chooser panel: 4 exercises, each showing its skill, XP and soreness state. */
@@ -9588,11 +9745,15 @@ export class MapScene extends Phaser.Scene {
     // shows one line of its own (the layout counts it, like the
     // weight line below).
     const wLine = withdrawalLine(this.smoking, this.clockMin, this.character.effects.has('smoker'));
+    // GĐ60: blood — one line when bloody (the layout counts it, like
+    // the weight / withdrawal lines above).
+    const bLine = bloodLine(this.blood.level);
     // GĐ51: the weight line takes one status row of its own — the
     // layout counts max(1, statuses) + 1 rows, matching what is drawn
     // below (the "Khỏe mạnh" line when there are no statuses + weight).
     // GĐ56: +1 more row when the withdrawal line is shown.
-    const L = healthPanelLayout(this.scale.height, Math.max(1, statuses.length) + 1 + (wLine ? 1 : 0), wounds.length);
+    // GĐ60: +1 more row when the blood line is shown.
+    const L = healthPanelLayout(this.scale.height, Math.max(1, statuses.length) + 1 + (wLine ? 1 : 0) + (bLine ? 1 : 0), wounds.length);
     const H = L.panelH;
     const visibleWounds = L.visibleWounds;
     // clamp the scroll when wounds healed while scrolled down
@@ -9658,6 +9819,12 @@ export class MapScene extends Phaser.Scene {
     // smoke-free delay (counted in the layout above, like weight)
     if (wLine) {
       c.add(mkText(16, y, wLine, { fontSize: '14px', color: '#ff9a7a' }));
+      y += 24;
+    }
+    // GĐ60: blood — one line when bloody (counted in the layout
+    // above, like weight / withdrawal)
+    if (bLine) {
+      c.add(mkText(16, y, bLine, { fontSize: '14px', color: '#ff9a7a' }));
       y += 24;
     }
     // wound rows (click to select) — only the visible slice is drawn;
@@ -10389,6 +10556,27 @@ export class MapScene extends Phaser.Scene {
       } else {
         this.showNotice(`Đã hút xong 1 điếu — không phải người nghiện nên thuốc không giúp gì (còn ${cigaretteCount(this.inventory)} điếu)`);
       }
+      if (this.invOpen) this.buildPanel();
+      return;
+    }
+    // GĐ60: finishing a wash — blood goes to 0. The collector pays
+    // 1 unit of rain-barrel water on completion (like mend thread —
+    // an interrupted wash costs nothing and leaves the blood).
+    // Unhappiness drops 2 (B42: a body wash removes 2 Unhappiness
+    // per bloody body part cleaned — one body meter here, flat −2).
+    // The timed-action stimulus at the top of completeTimed already
+    // applied the small boredom relief for doing something.
+    if (a.kind === 'wash') {
+      const wasBloody = this.blood.level > 0;
+      if (a.washSource === 'collector' && a.collectorIdx !== undefined) {
+        const b = this.built[a.collectorIdx];
+        if (b && b.kind === 'collector') {
+          b.water = Math.max(0, (b.water ?? 0) - BLOOD.washCollectorUnits);
+        }
+      }
+      this.blood.level = 0;
+      if (wasBloody) this.mood = noteWashedBlood(this.mood);
+      this.showNotice('Đã rửa sạch máu trên người (−2 buồn bã)');
       if (this.invOpen) this.buildPanel();
       return;
     }
