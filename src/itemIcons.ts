@@ -29,6 +29,7 @@ const SPECIFIC_ICONS: Record<string, ItemIconSpec> = {
   sheet_rope: { badge: '🪢', color: '#c8b894' },
   radio: { badge: '📻', color: '#78b8d8' },
   generator: { badge: '⚡', color: '#e8c048' },
+  alarm_clock: { badge: '⏰', color: '#e8d068' }, // GĐ62: alarm clock
 };
 
 const KIND_ICONS: Record<ItemKind, ItemIconSpec> = {
@@ -41,6 +42,8 @@ const KIND_ICONS: Record<ItemKind, ItemIconSpec> = {
   clothing: { badge: '🧥', color: '#88a8c8' },
   book: { badge: '📖', color: '#b898d8' },
   vhs: { badge: '📼', color: '#78a8d8' }, // GĐ45: VHS skill tapes
+  newspaper: { badge: '📰', color: '#c8b8a8' }, // GĐ62: newspapers
+  magazine: { badge: '📗', color: '#a8c8d8' }, // GĐ62: skill magazines
   seed: { badge: '🌱', color: '#78b858' },
   misc: { badge: '▪', color: '#a8a898' },
 };

@@ -81,3 +81,4 @@ export * from '../src/carparts'; // GĐ57: carparts — ắc-quy / gai lốp / p
 export * from '../src/sleep'; // GĐ58: sleep — chất lượng giấc ngủ theo chỗ ngủ (pure)
 export * from '../src/blood'; // GĐ60: blood — dính máu + Sợ máu (pure)
 export * from '../src/foodpoison'; // GĐ61: foodpoison — thang đo ngộ độc thực phẩm kiểu Zomboid B42 (pure)
+export * from '../src/press'; // GĐ62: press — báo / tạp chí kỹ năng / đồng hồ báo thức (pure)

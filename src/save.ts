@@ -264,6 +264,20 @@ export interface RunSave {
     watched: Partial<Record<string, boolean>>;
     progress: Record<string, number>;
   };
+  /** GĐ62: press — newspapers / skill magazines / alarm clock
+   * (optional — old saves do not have it). `newspaperRead` is the
+   * single newspaper's read flag; `magazinesRead` is the per-skill
+   * flag of magazines read (see press.ts); `progress` is the fraction
+   * read (0..1) per press def id, kept when a read is interrupted;
+   * `alarmHour` is the last wake hour set on the alarm clock
+   * (04:00–10:00, null = no alarm set). Old saves load with nothing
+   * read and no alarm. */
+  press?: {
+    newspaperRead: boolean;
+    magazinesRead: Partial<Record<string, boolean>>;
+    progress: Record<string, number>;
+    alarmHour: number | null;
+  };
   /** GĐ14: campfires (optional — old saves do not have it; the scene
    * starts with none). Fire pools and burning corpses are TRANSIENT
    * (10 real seconds) and are never saved — a load never resurrects
@@ -731,6 +745,29 @@ function isVhs(v: unknown): boolean {
 }
 
 /**
+ * GĐ62 press: optional (old saves do not have it). When present it
+ * must be { newspaperRead, magazinesRead, progress, alarmHour } with
+ * a boolean newspaper flag, boolean magazine flags, progress
+ * fractions (0..1) and an alarm hour of 04:00–10:00 (or null). A
+ * malformed entry is discarded with the whole save, like every other
+ * corrupt field.
+ */
+function isPress(v: unknown): boolean {
+  if (v === undefined) return true;
+  if (!isObj(v)) return false;
+  if (!isBool(v.newspaperRead)) return false;
+  if (!isObj(v.magazinesRead) || !isObj(v.progress)) return false;
+  if (
+    v.alarmHour !== null &&
+    !(isNum(v.alarmHour) && Number.isInteger(v.alarmHour) && v.alarmHour >= 4 && v.alarmHour <= 10)
+  )
+    return false;
+  const readOk = Object.values(v.magazinesRead).every((b) => isBool(b));
+  const progOk = Object.values(v.progress).every((p) => isNum(p) && p >= 0 && p <= 1);
+  return readOk && progOk;
+}
+
+/**
  * GĐ14 campfires: optional (old saves do not have the field). When
  * present, every entry carries a numeric id + position + fuel and a
  * boolean lit flag (applySaveData re-derives the next id from max+1).
@@ -844,6 +881,7 @@ export function validateSave(data: unknown): SaveData | null {
   if (!isSensorArray(r.sensors)) return null;
   if (!isBooks(r.books)) return null;
   if (!isVhs(r.vhs)) return null;
+  if (!isPress(r.press)) return null;
   if (!isExercise(r.exercise)) return null;
   if (!isWeight(r.weight)) return null;
   if (!isMood(r.mood)) return null;

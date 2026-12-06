@@ -141,7 +141,9 @@ check('a: applySaveData restores player/skills/inventory/medical/zombies/cars/dr
   // GĐ54: the mood restore block pushed radioOn past 8000, same story.
   // GĐ60: the blood restore block pushed radioOn past 9000 (9019),
   // same story — widen to 10000.
-  const body = scene.slice(i, i + 10000);
+  // GĐ62: the press restore block pushed radioOn past 10000 (10013),
+  // same story — widen to 11000.
+  const body = scene.slice(i, i + 11000);
   return ['this.clockMin = r.clockMin', 'this.kills = r.kills', 'this.player.x = r.player.x', 'deserializeInventory', 'this.zombies = r.zombies', 'this.cars = r.cars', 'this.driving =', 'this.radioOn = r.radioOn'].every((s) => body.includes(s));
 })(), '');
 check('a: applySaveData does not autosave immediately after loading', scene.includes('do not autosave immediately after loading') && scene.includes('this.lastAutosaveHour = day * 24 + hour'), '');

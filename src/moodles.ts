@@ -252,6 +252,12 @@ export const MOOD = {
    * Unhappiness per dirty/bloody body part cleaned — one body meter
    * here, so a flat −2 on a wash that actually removed blood). */
   washBloodUnhappinessRelief: 2,
+  /** GĐ62: finishing a newspaper / magazine (a short press read —
+   * less than a book's entertainment relief; no published figure,
+   * self-chosen — see press.ts). */
+  pressBoredomRelief: 10,
+  pressUnhappinessRelief: 5,
+  pressStressRelief: 5,
   /** Any other finished timed action (B42: varied work). */
   workBoredomRelief: 5,
   // --- GĐ55: Stress drift per game-minute -------------------------------
@@ -464,12 +470,15 @@ export function tickMood(state: MoodState, inp: MoodTickInput, gmin: number): Mo
 }
 
 /** What kind of stimulation a finished timed action was. */
-export type StimulusKind = 'read' | 'watch' | 'watchVhs' | 'exercise' | 'work';
+export type StimulusKind = 'read' | 'watch' | 'watchVhs' | 'readPress' | 'exercise' | 'work';
 
 /** Map a timed-action kind to its stimulation class (unknown kinds are
  * plain work — doing something beats doing nothing). */
 export function stimulusForTimedKind(kind: string): StimulusKind {
   if (kind === 'read' || kind === 'watch' || kind === 'watchVhs') return kind;
+  // GĐ62: a newspaper and a skill magazine are both short press reads
+  // — the same entertainment class, smaller than a book.
+  if (kind === 'readPress' || kind === 'readMagazine') return 'readPress';
   if (kind === 'exercise') return 'exercise';
   return 'work';
 }
@@ -489,6 +498,12 @@ export function noteStimulus(state: MoodState, kind: StimulusKind): MoodState {
     boredom -= MOOD.entertainmentBoredomRelief;
     unhappiness -= MOOD.entertainmentUnhappinessRelief;
     stress -= MOOD.entertainmentStressRelief;
+  } else if (kind === 'readPress') {
+    // GĐ62: a newspaper / magazine is a short read — less relief than
+    // a book, but the same three meters (see MOOD.press*Relief).
+    boredom -= MOOD.pressBoredomRelief;
+    unhappiness -= MOOD.pressUnhappinessRelief;
+    stress -= MOOD.pressStressRelief;
   } else if (kind === 'exercise') {
     boredom -= MOOD.exerciseBoredomRelief;
     unhappiness -= MOOD.exerciseUnhappinessRelief;

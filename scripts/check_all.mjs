@@ -640,5 +640,16 @@ if (foodpoison.status !== 0) {
   failed = true;
   console.log(`!! check_foodpoison.mjs FAILED (exit ${foodpoison.status})`);
 }
+// GĐ62 Press: newspapers (boredom relief, no XP), skill magazines
+// (flat 25 XP once, cap level 3, NO book x3) and the alarm clock
+// (wake at a picked hour, 04:00-10:00, 3h/16h sleep bounds, 15m ring
+// noise); loot on shelves/desks/schools; save/load of the read flags
+// + progress + alarm hour.
+console.log('\n=== check_press.mjs ===');
+const press = spawnSync(process.execPath, ['scripts/check_press.mjs'], { stdio: 'inherit' });
+if (press.status !== 0) {
+  failed = true;
+  console.log(`!! check_press.mjs FAILED (exit ${press.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

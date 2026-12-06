@@ -30,6 +30,8 @@ export type ItemKind =
   | 'misc'
   | 'book' // GĐ13: skill books (readable, see src/books.ts)
   | 'vhs' // GĐ45: VHS skill tapes (watchable on a powered TV, see src/vhs.ts)
+  | 'newspaper' // GĐ62: newspapers (readable once, see src/press.ts)
+  | 'magazine' // GĐ62: skill magazines (readable once, see src/press.ts)
   | 'seed'; // GĐ5: seed packets (planted, not eaten)
 
 export interface ItemDef {
@@ -94,6 +96,8 @@ export interface ItemDef {
   bookVolume?: number;
   /** GĐ45: VHS tape — which skill this tape teaches */
   vhsSkill?: SkillId;
+  /** GĐ62: skill magazine — which skill this magazine teaches */
+  magazineSkill?: SkillId;
 }
 
 // --- item catalogue (weights / values are Zomboid-plausible) --------------
@@ -400,6 +404,59 @@ for (const skill of VHS_SKILLS) {
     kind: 'vhs',
     weight: 0.3,
     vhsSkill: skill,
+  };
+}
+
+// --- GĐ62: newspapers, skill magazines & alarm clocks ---------------------
+// Newspaper: one generic def (Zomboid's "Newspaper") — a used paper,
+// read once for a little boredom relief (see press.ts). Alarm clock:
+// Zomboid item data — weighs 1.0, sits on bedside tables (shelves /
+// desks here). Magazines: one per learnable skill, like VHS tapes.
+export const NEWSPAPER_DEF_ID = 'newspaper';
+export const ALARM_CLOCK_DEF_ID = 'alarm_clock';
+
+/** Magazine titles (Hanoi 1993 — short, like the VHS show names). */
+export const MAGAZINE_TITLES: Partial<Record<SkillId, string>> = {
+  carpentry: 'Nghề mộc',
+  cooking: 'Nấu ăn ngon',
+  firstAid: 'Sức khỏe',
+  farming: 'Nhà nông',
+  fishing: 'Câu cá',
+  mechanics: 'Xe máy',
+  aiming: 'Bắn súng',
+  reloading: 'Vũ khí',
+  electrical: 'Điện tử',
+  metalworking: 'Cơ khí',
+  tailoring: 'May mặc',
+};
+
+/** Skills that have magazines (Zomboid: the learnable ones). */
+export const MAGAZINE_SKILLS: SkillId[] = [...BOOK_SKILLS];
+
+/** Item def id for one magazine: `magazine_<skill>`. */
+export function magazineDefId(skill: SkillId): string {
+  return `magazine_${skill}`;
+}
+
+ITEM_DEFS[NEWSPAPER_DEF_ID] = {
+  id: NEWSPAPER_DEF_ID,
+  name: 'Báo cũ',
+  kind: 'newspaper',
+  weight: 0.2,
+};
+ITEM_DEFS[ALARM_CLOCK_DEF_ID] = {
+  id: ALARM_CLOCK_DEF_ID,
+  name: 'Đồng hồ báo thức',
+  kind: 'misc',
+  weight: 1.0, // Zomboid: an alarm clock weighs 1.0
+};
+for (const skill of MAGAZINE_SKILLS) {
+  ITEM_DEFS[magazineDefId(skill)] = {
+    id: magazineDefId(skill),
+    name: `Tạp chí ${MAGAZINE_TITLES[skill]}`,
+    kind: 'magazine',
+    weight: 0.3,
+    magazineSkill: skill,
   };
 }
 
@@ -1001,6 +1058,26 @@ LOOT_TABLES.shelf.entries.push(...vhsLootEntries(0.8));
 LOOT_TABLES.desk.entries.push(...vhsLootEntries(0.5));
 
 /**
+ * GĐ62: newspapers, magazines & alarm clocks in loot. Newspapers are
+ * common (a used paper on any shelf/desk — 1.5, a touch commoner than
+ * a vol-1 book at 1.2). Magazines are rarer than books per title
+ * (0.5 on a shelf vs 1.2 for a vol-1 book, 0.8 for a tape) and rarer
+ * still on desks; school libraries stock them like tapes (1.0 vs 2.0
+ * for tapes, 2.5 for vol-1 books). Alarm clocks sit on bedside tables
+ * (shelves/desks, 0.5 — moderately rare).
+ */
+function magazineLootEntries(weight: number): LootEntry[] {
+  return MAGAZINE_SKILLS.map((skill) => ({ id: magazineDefId(skill), w: weight, min: 1, max: 1 }));
+}
+
+LOOT_TABLES.shelf.entries.push({ id: NEWSPAPER_DEF_ID, w: 1.5, min: 1, max: 1 });
+LOOT_TABLES.desk.entries.push({ id: NEWSPAPER_DEF_ID, w: 1.0, min: 1, max: 1 });
+LOOT_TABLES.shelf.entries.push(...magazineLootEntries(0.5));
+LOOT_TABLES.desk.entries.push(...magazineLootEntries(0.3));
+LOOT_TABLES.shelf.entries.push({ id: ALARM_CLOCK_DEF_ID, w: 0.5, min: 1, max: 1 });
+LOOT_TABLES.desk.entries.push({ id: ALARM_CLOCK_DEF_ID, w: 0.5, min: 1, max: 1 });
+
+/**
  * GĐ13: school loot (used INSTEAD of the container's normal table
  * when the container is a shelf/desk inside a school building — see
  * MapScene.lootFor). 48 schools on the map; their shelves and desks
@@ -1014,6 +1091,9 @@ export const SCHOOL_LOOT: LootTable = {
     ...bookLootEntries([2.5, 1.8, 1.2, 0.8, 0.5]),
     // GĐ45: school libraries are the best tape source, like books
     ...vhsLootEntries(2.0),
+    // GĐ62: school libraries stock magazines too (1.0 — rarer than
+    // tapes at 2.0, like books at 2.5 for vol-1)
+    ...magazineLootEntries(1.0),
     { id: 'book', w: 2, min: 1, max: 2 },
     { id: 'backpack_school', w: 1, min: 1, max: 1 },
     { id: 'chips', w: 1, min: 1, max: 1 },

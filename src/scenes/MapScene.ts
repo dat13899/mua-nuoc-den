@@ -671,6 +671,25 @@ import {
   vhsXpFor,
   type VhsWatched,
 } from '../vhs';
+// GĐ62: newspapers, skill magazines & alarm clocks (Zomboid: papers
+// ease boredom; magazines are recipe literature in vanilla — the flat
+// XP here is the briefed design, see press.ts; alarm clocks wake you).
+import {
+  ALARM_DEFAULT_HOUR,
+  ALARM_HOUR_MAX,
+  ALARM_HOUR_MIN,
+  ALARM_NOISE_RADIUS,
+  MAGAZINE_MAX_LEVEL,
+  MAGAZINE_READ_MIN,
+  NEWSPAPER_READ_MIN,
+  alarmWakeAt,
+  freshMagazinesRead,
+  isMagazineRead,
+  magazineXpFor,
+  markMagazineRead,
+  pressFromSave,
+  type MagazinesRead,
+} from '../press';
 // GĐ47: exercise (Zomboid: push-ups / sit-ups / burpees / squats train
 // Strength & Fitness, with muscle strain on over-exertion). Pure logic
 // in exercise.ts; the scene only wires the pill / timed action / save.
@@ -1203,7 +1222,7 @@ interface OpenContainer {
 // squats — the exercise being trained; reps done are kept on cancel
 // like books).
 interface TimedAction {
-  kind: 'craft' | 'dismantle' | 'barricade' | 'unbarricade' | 'barricadeMetal' | 'unbarricadeMetal' | 'build' | 'cook' | 'fish' | 'forage' | 'dig' | 'worms' | 'watch' | 'siphon' | 'hotwire' | 'repair' | 'refuel' | 'pumpfill' | 'reload' | 'clearJam' | 'read' | 'repairGen' | 'burnCorpse' | 'relight' | 'mend' | 'line' | 'baitTrap' | 'watchVhs' | 'exercise' | 'leaves' | 'smoke' | 'wash';
+  kind: 'craft' | 'dismantle' | 'barricade' | 'unbarricade' | 'barricadeMetal' | 'unbarricadeMetal' | 'build' | 'cook' | 'fish' | 'forage' | 'dig' | 'worms' | 'watch' | 'siphon' | 'hotwire' | 'repair' | 'refuel' | 'pumpfill' | 'reload' | 'clearJam' | 'read' | 'repairGen' | 'burnCorpse' | 'relight' | 'mend' | 'line' | 'baitTrap' | 'watchVhs' | 'exercise' | 'leaves' | 'smoke' | 'wash' | 'readPress' | 'readMagazine';
   label: string;
   total: number; // s
   left: number; // s
@@ -1223,6 +1242,7 @@ interface TimedAction {
   gun?: ItemInstance; // GĐ11: the gun being reloaded / unjammed
   book?: ItemInstance; // GĐ13: the skill book being read
   vhs?: ItemInstance; // GĐ45: the VHS tape being watched
+  press?: ItemInstance; // GĐ62: the newspaper / magazine being read
   exerciseId?: ExerciseId; // GĐ47: the exercise being trained (one set)
   washSource?: 'sink' | 'collector' | 'water'; // GĐ60: wash source (pays 1 collector unit on completion)
   collectorIdx?: number; // GĐ60: rain collector the wash draws from
@@ -1441,6 +1461,13 @@ export class MapScene extends Phaser.Scene {
   // GĐ45: VHS tapes — which skills' tapes were watched + interrupted-watch progress
   private vhsWatched: VhsWatched = freshVhsWatched();
   private vhsProgress: Record<string, number> = {};
+  // GĐ62: press — the single newspaper's read flag, per-skill magazine
+  // read flags, interrupted-read progress (like books/VHS), and the
+  // last wake hour set on the alarm clock (null = no alarm).
+  private newspaperRead = false;
+  private magazinesRead: MagazinesRead = freshMagazinesRead();
+  private pressProgress: Record<string, number> = {};
+  private alarmHour: number | null = null;
   // GĐ47: exercise — muscle strain + interrupted-set progress (reps done)
   private exercise: ExerciseState = freshExerciseState();
   // GĐ54: mood — Boredom & Unhappiness (B42 mental moodles; pure state in moodles.ts)
@@ -1460,6 +1487,9 @@ export class MapScene extends Phaser.Scene {
   private placing: { buildKind: BuildKind; recipeId: string; genItem?: ItemInstance } | null = null;
   private sleeping = false;
   private sleepWakeMin = 0;
+  /** GĐ62: the wake hour the alarm clock was set to for this sleep
+   * (null = no alarm — default 07:00 / 4-hour nap). Cleared on wake. */
+  private sleepAlarmHour: number | null = null;
   private sleepOverlay: Phaser.GameObjects.Container | null = null;
   private sleepText!: Phaser.GameObjects.Text;
   private nearestDismantle: { bIdx: number; furnId: string; label: string; dist: number } | null = null;
@@ -1558,6 +1588,10 @@ export class MapScene extends Phaser.Scene {
   // (Zomboid marks it rotten in the tooltip); the pending item is
   // re-checked against the inventory when the player confirms.
   private rottenConfirmOpen = false;
+  // GĐ62: alarm-clock wake-hour picker (same centered-panel pattern —
+  // opened from trySleep when the player carries an alarm clock)
+  private alarmPanelOpen = false;
+  private alarmPanel: Phaser.GameObjects.Container | null = null;
   private rottenConfirmPanel: Phaser.GameObjects.Container | null = null;
   private pendingRotten: ItemInstance | null = null;
   private extraction!: ExtractionState;
@@ -1836,6 +1870,12 @@ export class MapScene extends Phaser.Scene {
     // run restores them in applySaveData, which runs after create()).
     this.vhsWatched = freshVhsWatched();
     this.vhsProgress = {};
+    // GĐ62: press — a fresh run has read nothing and set no alarm (a
+    // continued run restores them in applySaveData, after create()).
+    this.newspaperRead = false;
+    this.magazinesRead = freshMagazinesRead();
+    this.pressProgress = {};
+    this.alarmHour = null;
     // GĐ47: exercise — a fresh run has no muscle strain and no
     // half-finished set (a continued run restores them in applySaveData)
     this.exercise = freshExerciseState();
@@ -1930,6 +1970,7 @@ export class MapScene extends Phaser.Scene {
     this.placing = null;
     this.sleeping = false;
     this.sleepWakeMin = 0;
+    this.sleepAlarmHour = null;
     this.sleepOverlay = null;
     this.deathPanel = null;
     this.nearestDismantle = null;
@@ -3333,7 +3374,7 @@ export class MapScene extends Phaser.Scene {
         SURVIVAL.maxFatigue,
         this.fatigue + SLEEP.restorePerMin * restoreMult * gmin,
       );
-      if (this.fatigue >= SURVIVAL.maxFatigue) this.wakeUp('Đã ngủ đủ giấc');
+      if (this.fatigue >= SURVIVAL.maxFatigue) this.wakeUp('Đã ngủ đủ giấc', true);
     } else if (this.player.moving) {
       this.fatigue = Math.max(0, this.fatigue - SURVIVAL.fatigueDrainPerMin * gmin * body.fatigueMult);
       if (this.player.running) {
@@ -4026,6 +4067,7 @@ export class MapScene extends Phaser.Scene {
     if (esc && this.npcDialogOpen) this.closeNpcDialog();
     if (esc && this.exercisePanelOpen) this.closeExercisePanel();
     if (esc && this.rottenConfirmOpen) this.closeRottenConfirm();
+    if (esc && this.alarmPanelOpen) this.closeAlarmPanel();
     // GĐ10: Esc with nothing open pauses the game (Save & quit to menu)
     if (
       esc &&
@@ -4038,6 +4080,7 @@ export class MapScene extends Phaser.Scene {
       !this.worldMapOpen &&
       !this.npcDialogOpen &&
       !this.exercisePanelOpen &&
+      !this.alarmPanelOpen &&
       !this.victoryOpen &&
       !this.placing
     ) {
@@ -4286,6 +4329,45 @@ export class MapScene extends Phaser.Scene {
       const left = totalSec * (1 - done);
       const label = done > 0 ? `Đọc ${def.name} (tiếp tục ${Math.round(done * 100)}%)` : `Đọc ${def.name}`;
       this.startTimed({ kind: 'read', label, total: totalSec, left, book: inst });
+    } else if (def.kind === 'newspaper') {
+      // GĐ62: read the newspaper once (timed action — moving or being
+      // hit cancels it, but the pages read are kept, like a book).
+      // A newspaper eases boredom (and a little unhappiness/stress —
+      // see the 'readPress' stimulus in moodles.ts), never XP.
+      if (this.newspaperRead) {
+        this.showNotice('Đã đọc tờ báo này rồi — không cần đọc lại');
+        return;
+      }
+      const totalSec = NEWSPAPER_READ_MIN / SURVIVAL.minPerRealSec;
+      const done = this.pressProgress[inst.defId] ?? 0;
+      const left = totalSec * (1 - done);
+      const label = done > 0 ? `Đọc ${def.name} (tiếp tục ${Math.round(done * 100)}%)` : `Đọc ${def.name}`;
+      this.startTimed({ kind: 'readPress', label, total: totalSec, left, press: inst });
+    } else if (def.kind === 'magazine' && def.magazineSkill !== undefined) {
+      // GĐ62: read a skill magazine once (timed action, like a book).
+      // Flat XP (25 = 1/4 of a VHS tape), capped at level 3, never
+      // multiplied by the book ×3 (see press.ts header for the vanilla
+      // note — vanilla magazines teach recipes, not XP).
+      const skill = def.magazineSkill;
+      if (isMagazineRead(this.magazinesRead, skill)) {
+        this.showNotice('Đã đọc tạp chí này rồi — không cần đọc lại');
+        return;
+      }
+      const lv = skillLevel(this.character.skills, skill);
+      if (lv >= MAGAZINE_MAX_LEVEL) {
+        this.showNotice(`Đã đạt cấp ${MAGAZINE_MAX_LEVEL} ${SKILL_NAME[skill]} rồi — tạp chí không thêm XP`);
+        return;
+      }
+      const totalSec = MAGAZINE_READ_MIN / SURVIVAL.minPerRealSec;
+      const done = this.pressProgress[inst.defId] ?? 0;
+      const left = totalSec * (1 - done);
+      const label = done > 0 ? `Đọc ${def.name} (tiếp tục ${Math.round(done * 100)}%)` : `Đọc ${def.name}`;
+      this.startTimed({ kind: 'readMagazine', label, total: totalSec, left, press: inst });
+    } else if (inst.defId === 'alarm_clock') {
+      // GĐ62: the alarm is set at bedtime, not from the inventory —
+      // carry the clock, then pick a wake hour when you go to sleep.
+      this.showNotice('Đồng hồ báo thức — đặt giờ dậy lúc đi ngủ (mang theo trong túi là được)');
+      return;
     } else if (inst.defId === 'cigarettes') {
       // GĐ56: light one cigarette (timed action — see trySmoke). The
       // pack is stackable: the label already shows (×N) cigarettes left.
@@ -6525,6 +6607,14 @@ export class MapScene extends Phaser.Scene {
         watched: { ...this.vhsWatched },
         progress: { ...this.vhsProgress },
       },
+      // GĐ62: press — newspaper read + magazines read + interrupted-read
+      // progress + last alarm hour (old saves have no `press` field).
+      press: {
+        newspaperRead: this.newspaperRead,
+        magazinesRead: { ...this.magazinesRead },
+        progress: { ...this.pressProgress },
+        alarmHour: this.alarmHour,
+      },
       // GĐ47: exercise — muscle strain + interrupted-set progress
       // (strain entries are plain { value, atMin } — JSON-safe as-is)
       exercise: {
@@ -6652,6 +6742,15 @@ export class MapScene extends Phaser.Scene {
         }
       }
     }
+    // GĐ62: press — old saves have no `press` field and load with
+    // nothing read and no alarm; a stored state is sanitized by
+    // pressFromSave (bad flags dropped, progress clamped 0..1,
+    // alarm hour 04:00–10:00 or null).
+    const press = pressFromSave(r.press);
+    this.newspaperRead = press.newspaperRead;
+    this.magazinesRead = { ...press.magazinesRead };
+    this.pressProgress = { ...press.progress };
+    this.alarmHour = press.alarmHour;
     // GĐ47: exercise — old saves have no `exercise` field and load
     // fresh (no strain, no half-finished set); a stored state is
     // sanitized by exerciseFromSave (clamps strain 0..100, progress 0..1).
@@ -6983,9 +7082,11 @@ export class MapScene extends Phaser.Scene {
    * fits the volume's range (bookXpMultiplier — 1 otherwise). The
    * multiplier is read from the level BEFORE the gain (the level the
    * XP is earned at); a level-up inside one gain does not re-check. */
-  private gainSkillXp(id: SkillId, amount: number): void {
+  private gainSkillXp(id: SkillId, amount: number, skipBook = false): void {
     const lv = skillLevel(this.character.skills, id);
-    const bookMult = bookXpMultiplier(this.booksRead, id, lv);
+    // GĐ62: skipBook — a magazine's flat XP is NOT multiplied by the
+    // book ×3 (see press.ts); everything else keeps the book multiplier.
+    const bookMult = skipBook ? 1 : bookXpMultiplier(this.booksRead, id, lv);
     const gained = gainXp(this.character.skills, id, amount, this.character.effects.xpMult * bookMult);
     if (gained > 0) {
       const lv = this.character.skills[id].level;
@@ -8725,6 +8826,100 @@ export class MapScene extends Phaser.Scene {
     this.pendingRotten = null;
   }
 
+  /**
+   * GĐ62: pick a wake hour on the alarm clock (Zomboid: the alarm wakes
+   * you even if you are still tired). Same centered-panel pattern as
+   * the exercise panel; the game does NOT pause while it is open.
+   * Hours 04:00–10:00 (brief) — the "no alarm" row sleeps with the
+   * default 07:00 wake, and the last hour picked is remembered (saved)
+   * and marked. A daytime nap never opens this panel (see trySleep).
+   */
+  private openAlarmPanel(): void {
+    this.closeAllOverlays();
+    this.alarmPanelOpen = true;
+    const w = this.scale.width;
+    const h = this.scale.height;
+    const pw = Math.min(480, w - 24);
+    const rows = ALARM_HOUR_MAX - ALARM_HOUR_MIN + 1; // 7 hours
+    const ph = 118 + rows * 42;
+    const px = Math.round((w - pw) / 2);
+    const py = Math.round((h - ph) / 2);
+    const c = this.add.container(0, 0).setScrollFactor(0).setDepth(1810);
+    this.alarmPanel = c;
+    c.add(this.add.rectangle(0, 0, w, h, 0x0a0a0a, 0.6).setOrigin(0, 0));
+    c.add(this.add.rectangle(px, py, pw, ph, 0x1b201c, 0.96).setOrigin(0, 0).setStrokeStyle(2, 0x82a488));
+    c.add(
+      this.add.text(px + 14, py + 12, 'Đặt báo thức', {
+        fontFamily: UI_FONT,
+        fontSize: '16px',
+        color: '#ffe082',
+      }),
+    );
+    c.add(
+      this.add.text(px + 14, py + 34, 'Dậy đúng giờ dù còn mệt (chuông kêu, zombie nghe thấy)', {
+        fontFamily: UI_FONT,
+        fontSize: '14px',
+        color: '#b8c8b8',
+      }),
+    );
+    const closeBtn = this.add
+      .text(px + pw - 14, py + 10, 'Hủy [Esc]', {
+        fontFamily: UI_FONT,
+        fontSize: '14px',
+        color: '#ffffff',
+        backgroundColor: '#7a3830',
+        padding: { x: 8, y: 4 },
+      })
+      .setOrigin(1, 0)
+      .setScrollFactor(0) // GĐ53: con interactive của container SF0 vẫn cần SF0 riêng (hit-test dùng SF của object, không kế thừa)
+      .setInteractive({ useHandCursor: true });
+    closeBtn.on('pointerdown', () => this.closeAlarmPanel());
+    c.add(closeBtn);
+    let ry = py + 62;
+    for (let hour = ALARM_HOUR_MIN; hour <= ALARM_HOUR_MAX; hour++) {
+      const isDefault = hour === (this.alarmHour ?? ALARM_DEFAULT_HOUR);
+      const row = this.add
+        .text(px + 14, ry, `Dậy lúc ${String(hour).padStart(2, '0')}:00${isDefault ? '  (lần trước)' : ''}`, {
+          fontFamily: UI_FONT,
+          fontSize: '15px',
+          color: '#ffffff',
+          backgroundColor: '#48563a',
+          padding: { x: 10, y: 7 },
+        })
+        .setInteractive({ useHandCursor: true })
+        .setScrollFactor(0); // GĐ53: SF0 riêng cho con interactive (xem closeBtn panel này)
+      row.on('pointerdown', () => {
+        this.closeAlarmPanel();
+        this.startSleep(hour);
+      });
+      c.add(row);
+      ry += 42;
+    }
+    const noAlarm = this.add
+      .text(px + 14, ry, 'Ngủ không báo thức (dậy 07:00)', {
+        fontFamily: UI_FONT,
+        fontSize: '15px',
+        color: '#ffffff',
+        backgroundColor: '#48563a',
+        padding: { x: 10, y: 7 },
+      })
+      .setInteractive({ useHandCursor: true })
+      .setScrollFactor(0); // GĐ53: SF0 riêng cho con interactive (xem closeBtn panel này)
+    noAlarm.on('pointerdown', () => {
+      this.closeAlarmPanel();
+      this.startSleep(null);
+    });
+    c.add(noAlarm);
+  }
+
+  private closeAlarmPanel(): void {
+    if (this.alarmPanel) {
+      this.alarmPanel.destroy();
+      this.alarmPanel = null;
+    }
+    this.alarmPanelOpen = false;
+  }
+
   /** Start one set (resuming from the reps already done, if any). */
   private startExerciseSet(id: ExerciseId): void {
     const def = EXERCISES[id];
@@ -9346,6 +9541,7 @@ export class MapScene extends Phaser.Scene {
     this.closeColonyPanel();
     this.closeExercisePanel();
     this.closeRottenConfirm();
+    this.closeAlarmPanel();
     // GĐ10: the pause overlay is an overlay too
     if (this.pausePanel) {
       this.pausePanel.destroy();
@@ -9373,6 +9569,7 @@ export class MapScene extends Phaser.Scene {
       this.colonyPanelOpen ||
       this.exercisePanelOpen ||
       this.rottenConfirmOpen ||
+      this.alarmPanelOpen ||
       this.victoryOpen
     );
   }
@@ -9606,6 +9803,22 @@ export class MapScene extends Phaser.Scene {
         if (done > 0) s += `  (Đã xem ${Math.round(done * 100)}%)`;
       }
     }
+    // GĐ62: a newspaper / magazine shows whether it has been read, or
+    // how much of it was read before the read was interrupted.
+    if (def.kind === 'newspaper') {
+      if (this.newspaperRead) s += '  (Đã đọc)';
+      else {
+        const done = this.pressProgress[inst.defId] ?? 0;
+        if (done > 0) s += `  (Đã đọc ${Math.round(done * 100)}%)`;
+      }
+    }
+    if (def.kind === 'magazine' && def.magazineSkill !== undefined) {
+      if (isMagazineRead(this.magazinesRead, def.magazineSkill)) s += '  (Đã đọc)';
+      else {
+        const done = this.pressProgress[inst.defId] ?? 0;
+        if (done > 0) s += `  (Đã đọc ${Math.round(done * 100)}%)`;
+      }
+    }
     return s;
   }
 
@@ -9744,6 +9957,11 @@ export class MapScene extends Phaser.Scene {
         }
         // GĐ13: a skill book is "used" by reading it (timed action).
         if (def.kind === 'book') {
+          mkBtn(bx, 'Đọc [U]', () => this.useSelected());
+          bx += 92;
+        }
+        // GĐ62: a newspaper / magazine is "used" by reading it (timed action).
+        if (def.kind === 'newspaper' || def.kind === 'magazine') {
           mkBtn(bx, 'Đọc [U]', () => this.useSelected());
           bx += 92;
         }
@@ -10515,6 +10733,14 @@ export class MapScene extends Phaser.Scene {
       if (frac > 0) this.vhsProgress[this.timed.vhs.defId] = frac;
       if (this.invOpen) this.buildPanel();
     }
+    // GĐ62: stopping mid-newspaper / mid-magazine keeps the pages
+    // already read (like a book) — the next read resumes from this
+    // fraction. No relief / XP is granted until the read finishes.
+    if ((this.timed.kind === 'readPress' || this.timed.kind === 'readMagazine') && this.timed.press) {
+      const frac = Math.max(0, Math.min(1, 1 - this.timed.left / this.timed.total));
+      if (frac > 0) this.pressProgress[this.timed.press.defId] = frac;
+      if (this.invOpen) this.buildPanel();
+    }
     // GĐ47: stopping mid-set keeps the reps already done (like a
     // book's pages) — the next set resumes from this fraction. No XP
     // is granted until the set finishes.
@@ -10659,6 +10885,52 @@ export class MapScene extends Phaser.Scene {
         this.showNotice(`Đã xem xong ${def.name}: +${effXp} XP ${SKILL_NAME[skill]}`);
       } else {
         this.showNotice(`Đã xem xong ${def.name} — nhưng đã đạt cấp ${VHS_MAX_LEVEL} nên không thêm XP.`);
+      }
+      if (this.invOpen) this.buildPanel();
+      if (this.skillsOpen) this.buildSkillsPanel();
+      return;
+    }
+    // GĐ62: finishing the newspaper — the relief (boredom −10,
+    // unhappiness −5, stress −5) was already applied above by
+    // noteStimulus('readPress'); what is remembered is that this one
+    // paper has been read. The paper is NOT consumed (Zomboid: you
+    // keep it) — but a second read does nothing.
+    if (a.kind === 'readPress') {
+      const paper = a.press;
+      const def = paper ? itemDef(paper) : undefined;
+      if (!paper || !def || !this.inventory.items.includes(paper) || def.kind !== 'newspaper') {
+        this.showNotice('Báo không còn trong túi — đọc thất bại');
+        return;
+      }
+      this.newspaperRead = true;
+      delete this.pressProgress[paper.defId];
+      this.showNotice(`Đã đọc xong ${def.name} — đỡ chán hẳn`);
+      if (this.invOpen) this.buildPanel();
+      return;
+    }
+    // GĐ62: finishing a skill magazine — flat XP once (25), capped at
+    // level 3, NOT multiplied by the book ×3 (see press.ts). The
+    // magazine is NOT consumed; what is remembered is the skill read.
+    if (a.kind === 'readMagazine') {
+      const mag = a.press;
+      const def = mag ? itemDef(mag) : undefined;
+      if (!mag || !def || !this.inventory.items.includes(mag) || def.magazineSkill === undefined) {
+        this.showNotice('Tạp chí không còn trong túi — đọc thất bại');
+        return;
+      }
+      const skill = def.magazineSkill;
+      const lv = skillLevel(this.character.skills, skill);
+      const xp = magazineXpFor(skill, lv, this.magazinesRead);
+      markMagazineRead(this.magazinesRead, skill);
+      delete this.pressProgress[mag.defId];
+      if (xp > 0) {
+        // the notice shows the effective XP (Fast/Slow Learner applies;
+        // the book multiplier does NOT — skipBook, see press.ts).
+        const effXp = Math.round(xp * this.character.effects.xpMult);
+        this.gainSkillXp(skill, xp, true);
+        this.showNotice(`Đã đọc xong ${def.name}: +${effXp} XP ${SKILL_NAME[skill]}`);
+      } else {
+        this.showNotice(`Đã đọc xong ${def.name} — nhưng đã đạt cấp ${MAGAZINE_MAX_LEVEL} nên không thêm XP.`);
       }
       if (this.invOpen) this.buildPanel();
       if (this.skillsOpen) this.buildSkillsPanel();
@@ -12551,6 +12823,23 @@ export class MapScene extends Phaser.Scene {
       );
       return;
     }
+    // GĐ62: with an alarm clock in the bag, a night sleep asks for the
+    // wake hour first (Zomboid: the alarm wakes you). A daytime nap
+    // never asks — the alarm hour is a night thing (04:00–10:00), and
+    // a nap is 4 hours by design.
+    const hour = (this.clockMin % 1440) / 60;
+    const isNight = hour >= 18 || hour < SLEEP.wakeHour;
+    if (isNight && countOfDef(this.inventory, 'alarm_clock') > 0) {
+      this.openAlarmPanel();
+      return;
+    }
+    this.startSleep(null);
+  }
+
+  /** Actually fall asleep (the spot follows the position — see GĐ58).
+   * `alarmHour` is the wake hour picked on the alarm panel, or null
+   * for the default 07:00 / 4-hour nap. */
+  private startSleep(alarmHour: number | null): void {
     const near = this.zombies.some(
       (z) => z.state !== 'dying' && Math.hypot(z.x - this.player.x, z.y - this.player.y) < 10,
     );
@@ -12563,11 +12852,18 @@ export class MapScene extends Phaser.Scene {
       hotelBed:
         this.currentBuilding >= 0 && this.map.buildings[this.currentBuilding]?.type === 'hotel',
     });
+    this.sleepAlarmHour = alarmHour;
+    if (alarmHour !== null) this.alarmHour = alarmHour;
     this.sleeping = true;
-    this.sleepWakeMin = sleepWakeAt(this.clockMin);
+    this.sleepWakeMin =
+      alarmHour !== null ? alarmWakeAt(this.clockMin, alarmHour) : sleepWakeAt(this.clockMin);
     this.showSleepOverlay();
     const spot = SLEEP_SPOTS[this.sleepSpot];
-    this.showNotice(`Ngủ trên ${spot.label} — ${spot.detail}`);
+    this.showNotice(
+      alarmHour !== null
+        ? `Ngủ trên ${spot.label} — báo thức ${String(alarmHour).padStart(2, '0')}:00`
+        : `Ngủ trên ${spot.label} — ${spot.detail}`,
+    );
     if (near) this.showNotice('Có zombie gần đây — ngủ sẽ nguy hiểm!');
   }
 
@@ -12581,15 +12877,17 @@ export class MapScene extends Phaser.Scene {
     return false;
   }
 
-  private wakeUp(reason: string): void {
+  private wakeUp(reason: string, natural = false): void {
     if (!this.sleeping) return;
     this.sleeping = false;
     this.hideSleepOverlay();
-    // GĐ58: only a NATURAL wake (fully rested, or the 07:00 / nap timer)
-    // can end a rough night — being woken by a bite, a fire or a
-    // break-in cuts the sleep short, so no sore roll and no counter.
+    this.sleepAlarmHour = null;
+    // GĐ58: only a NATURAL wake (fully rested, or the 07:00 / nap timer
+    // — GĐ62: or the alarm ringing) can end a rough night — being woken
+    // by a bite, a fire or a break-in cuts the sleep short, so no sore
+    // roll and no counter.
     let note = reason;
-    if (reason === 'Đã ngủ đủ giấc' || reason === 'Đã ngủ dậy') {
+    if (natural) {
       const spot = SLEEP_SPOTS[this.sleepSpot];
       if (rollWakeSore(this.sleepSpot, this.roughNights, Math.random)) {
         addSoreness(this.medical, this.clockMin, spot.sorePain, spot.soreHours);
@@ -12602,7 +12900,16 @@ export class MapScene extends Phaser.Scene {
 
   private updateSleepWake(): void {
     if (!this.sleeping) return;
-    if (this.clockMin >= this.sleepWakeMin) this.wakeUp('Đã ngủ dậy');
+    if (this.clockMin >= this.sleepWakeMin) {
+      // GĐ62: the alarm rings when it wakes you (Zomboid: 15 tiles) —
+      // zombies nearby hear it and investigate.
+      if (this.sleepAlarmHour !== null) {
+        this.emitNoiseRadius(this.player.x, this.player.y, ALARM_NOISE_RADIUS);
+        this.wakeUp(`Báo thức reo — đã dậy lúc ${String(this.sleepAlarmHour).padStart(2, '0')}:00`, true);
+      } else {
+        this.wakeUp('Đã ngủ dậy', true);
+      }
+    }
   }
 
   private showSleepOverlay(): void {
@@ -17930,9 +18237,10 @@ export class MapScene extends Phaser.Scene {
     this.statsInfo.setText(info.join('\n'));
     // GĐ4: while sleeping, the overlay shows the clock (updates here)
     // GĐ58: and the spot, so the player knows why the night is rough
+    // GĐ62: and the alarm hour, so the player knows when the clock rings
     if (this.sleeping) {
       this.sleepText.setText(
-        `Đang ngủ (${SLEEP_SPOTS[this.sleepSpot].label})...\n${clockLabel(this.clockMin)}\n(bấm phím bất kỳ để dậy)`,
+        `Đang ngủ (${SLEEP_SPOTS[this.sleepSpot].label})...\n${clockLabel(this.clockMin)}${this.sleepAlarmHour !== null ? ` · báo thức ${String(this.sleepAlarmHour).padStart(2, '0')}:00` : ''}\n(bấm phím bất kỳ để dậy)`,
       );
     }
     // GĐ2: transient notice line. uiux-hud: it sits in the gap between

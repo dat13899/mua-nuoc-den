@@ -267,13 +267,23 @@ check(
 );
 const wakeIdx = scene.indexOf('private wakeUp(');
 check(
-  'scene: wakeUp rolls the sore neck only on natural wakes (fully rested / timer)',
+  'scene: wakeUp rolls the sore neck only on natural wakes (fully rested / timer / alarm)',
   wakeIdx >= 0 &&
     scene.slice(wakeIdx, wakeIdx + 1500).includes('rollWakeSore') &&
     scene.slice(wakeIdx, wakeIdx + 1500).includes('addSoreness') &&
     scene.slice(wakeIdx, wakeIdx + 1500).includes('roughNightsAfterWake') &&
-    scene.slice(wakeIdx, wakeIdx + 1500).includes("reason === 'Đã ngủ đủ giấc'") &&
-    scene.slice(wakeIdx, wakeIdx + 1500).includes("reason === 'Đã ngủ dậy'"),
+    // GĐ62: the natural-wake test moved from string-matching the reason
+    // to an explicit `natural` flag (the alarm wake is natural too, so
+    // its reason no longer matches either old string) — the call sites
+    // pass true for fully-rested / timer / alarm wakes.
+    scene.slice(wakeIdx, wakeIdx + 1500).includes('if (natural)') &&
+    scene.includes("this.wakeUp('Đã ngủ đủ giấc', true)") &&
+    scene.includes("this.wakeUp('Đã ngủ dậy', true)") &&
+    (() => {
+      const u = scene.indexOf('private updateSleepWake');
+      const body = scene.slice(u, u + 900);
+      return body.includes('Báo thức reo') && body.includes(', true);');
+    })(),
   wakeIdx,
 );
 check(
