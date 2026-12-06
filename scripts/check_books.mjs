@@ -432,7 +432,9 @@ check('scene: create() resets booksRead + readProgress for a fresh run', (() => 
 })(), '');
 check('scene: collectSaveData persists books (read + progress)', (() => {
   const i = scene.indexOf('private collectSaveData');
-  const body = scene.slice(i, i + 3000);
+  // GĐ14: generators + sensors + campfires pushed the books block past
+  // 3000 chars from the method start (it sits at ~3060 now).
+  const body = scene.slice(i, i + 4000);
   return body.includes('read: { ...this.booksRead }') && body.includes('progress: { ...this.readProgress }');
 })(), '');
 check('scene: applySaveData restores books, clamping bitmasks to 5 bits and progress to 0..1', (() => {
