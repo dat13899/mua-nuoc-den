@@ -323,6 +323,29 @@ import {
   rollMetaEvent,
 } from '../metaEvents';
 import { findNearestWithin, formatMilestoneBadge } from '../sceneHelpers';
+// GĐ32–GĐ34: Hanoi 1993 NPCs & barter, Escape from Hanoi campaign/challenges, Paper-Doll & zombie roles
+import {
+  NPC_ROLE_LABEL,
+  decideNpcAi,
+  spawnHanoiNpcs,
+  type NpcState,
+} from '../npcs';
+import {
+  CHALLENGE_MODES,
+  RADIO_REPAIR_PARTS,
+  addExtractionIntel,
+  extractionObjectiveText,
+  initExtractionState,
+  victoryRank,
+  type ChallengeModeId,
+  type ExtractionState,
+} from '../campaign';
+import {
+  ZOMBIE_ROLES,
+  pickZombieRoleAt,
+  resolvePaperDoll,
+  type ZombieRole,
+} from '../paperDoll';
 // GĐ13: corpse loot — dead zombies leave lootable bodies
 import {
   CORPSE_KEY_RADIUS,
@@ -602,7 +625,7 @@ import {
   tickTraps,
   type Trap,
 } from '../trapping';
-import { SoundFX, loadAudioSettings } from '../audio';
+import { SoundFX, loadAudioSettings, spatialGain, spatialPan } from '../audio';
 import {
   SAVE_VERSION,
   deleteSave,
@@ -844,7 +867,10 @@ type InteractKind =
   | 'stairs'
   | 'rope'
   // GĐ19: Hanoi two-wheelers (bicycle / Cub 81 / Minsk)
-  | 'bike';
+  | 'bike'
+  // GĐ32–GĐ33: friendly NPC barter/recruit & Extraction Radio Station
+  | 'npc'
+  | 'radio_station';
 
 interface Interactable {
   kind: InteractKind;
@@ -878,6 +904,8 @@ interface Interactable {
   ropeKey?: string;
   // GĐ19: bike index into this.bikes
   bike?: number;
+  // GĐ32: NPC id
+  npcId?: number;
 }
 
 interface OpenContainer {
@@ -1203,6 +1231,16 @@ export class MapScene extends Phaser.Scene {
   private lastMetaSlot = -1;
   private unlockedMilestones = new Set<string>();
   private hasRiddenBike = false;
+  // --- GĐ32–GĐ34: NPCs, Extraction Campaign, Challenge mode & Zombie Professions ---
+  private npcs: NpcState[] = [];
+  private npcDialogOpen = false;
+  private npcDialogPanel: Phaser.GameObjects.Container | null = null;
+  private npcDialogRect = { x: 0, y: 0, w: 0, h: 0 };
+  private extraction!: ExtractionState;
+  private challengeMode: ChallengeModeId = 'standard';
+  private victoryOpen = false;
+  private victoryPanel: Phaser.GameObjects.Container | null = null;
+  private zombieRoles = new WeakMap<Zombie, ZombieRole>();
   // --- GĐ5: cooking / farming / fishing / foraging ---
   private plots = new Map<string, Plot>();
   private cookOpen = false;
@@ -1660,6 +1698,27 @@ export class MapScene extends Phaser.Scene {
     this.lastMetaSlot = Math.floor(this.clockMin / 360);
     this.unlockedMilestones = new Set<string>();
     this.hasRiddenBike = false;
+    this.npcDialogOpen = false;
+    this.npcDialogPanel = null;
+    this.npcDialogRect = { x: 0, y: 0, w: 0, h: 0 };
+    this.victoryOpen = false;
+    this.victoryPanel = null;
+    this.zombieRoles = new WeakMap<Zombie, ZombieRole>();
+    this.challengeMode = (this.registry.get('challengeMode') as ChallengeModeId | undefined) ?? 'standard';
+    this.npcs = spawnHanoiNpcs(this.map, this.runSeed, 8);
+    this.extraction = initExtractionState(this.map);
+    // GĐ33: apply selected challenge mode starting rules (only on fresh runs, not loaded saves)
+    if (!this.loadedSave && this.challengeMode !== 'standard') {
+      const ch = CHALLENGE_MODES[this.challengeMode];
+      this.clockMin = ch.startHour * 60;
+      if (ch.powerOffAtStart) this.shutoffs.powerDay = 1;
+      if (ch.noCars) this.cars = [];
+      if (ch.startWound) addWound(this.medical, 'laceration', 'armL', this.clockMin, () => 1);
+      for (const defId of ch.extraItems) {
+        if (ITEM_DEFS[defId]) this.inventory.add(makeItem(defId, this.clockMin));
+      }
+      this.showNotice(`Chế độ thử thách: ${ch.name} — ${ch.desc}`);
+    }
     this.landmarkBannerText = this.add
       .text(0, 0, '', {
         fontFamily: UI_FONT,
@@ -2250,10 +2309,12 @@ export class MapScene extends Phaser.Scene {
     const type = rollZombieType(rng, night);
     const stats = ZOMBIE_TYPES[type];
     const variance = 0.9 + rng() * 0.2;
+    const role = pickZombieRoleAt(this.map, x, y, rng());
+    const roleSpec = ZOMBIE_ROLES[role];
     const shirts = [0x5a5a4a, 0x6a4a3a, 0x4a5a6a, 0x7a6a5a, 0x3a4a3a];
     const pants = [0x2e2e38, 0x3a3230, 0x2a2a30];
     const a = rng() * Math.PI * 2;
-    return {
+    const zObj: Zombie = {
       x,
       y,
       // GĐ10: difficulty — Hard zombies have more HP, Easy fewer
@@ -2273,8 +2334,8 @@ export class MapScene extends Phaser.Scene {
       stuckY: y,
       stuckT: 0,
       phase: rng() * Math.PI * 2,
-      shirt: shirts[Math.floor(rng() * shirts.length)],
-      pants: pants[Math.floor(rng() * pants.length)],
+      shirt: role === 'civilian' ? shirts[Math.floor(rng() * shirts.length)] : roleSpec.shirtColor,
+      pants: role === 'civilian' ? pants[Math.floor(rng() * pants.length)] : roleSpec.pantsColor,
       seed: rng() * 1000,
       deathT: 0,
       carHitCd: 0,
@@ -2289,6 +2350,8 @@ export class MapScene extends Phaser.Scene {
       invY: y,
       invT: 0,
     };
+    this.zombieRoles.set(zObj, role);
+    return zObj;
   }
 
   /** A walkable point within `radius` of (cx, cy), or null after `tries`. */
@@ -2710,18 +2773,28 @@ export class MapScene extends Phaser.Scene {
     // with Keen Hearing), at most one groan per 2.5s (a horde must
     // not become a drone). Deaf hears nothing (range -1).
     this.groanT -= dt;
-    if (this.groanT <= 0) {
-      let near = false;
-      const groanRange = this.character.effects.has('deaf') ? -1 : this.character.effects.groanRange;
-      for (const z of this.zombies) {
-        if (z.state !== 'chase') continue;
-        if (Math.hypot(z.x - this.player.x, z.y - this.player.y) <= groanRange) {
-          near = true;
-          break;
+    let chaserCount = 0;
+    let closestChaser: Zombie | null = null;
+    let closestChaserD = Infinity;
+    const groanRange = this.character.effects.has('deaf') ? -1 : this.character.effects.groanRange;
+    for (const z of this.zombies) {
+      if (z.state !== 'chase') continue;
+      const zd = Math.hypot(z.x - this.player.x, z.y - this.player.y);
+      if (zd <= groanRange) {
+        chaserCount++;
+        if (zd < closestChaserD) {
+          closestChaserD = zd;
+          closestChaser = z;
         }
       }
-      if (near) {
-        this.sfx.groan();
+    }
+    this.sfx.setIndoorAcoustics(this.currentBuilding >= 0, chaserCount);
+    if (this.groanT <= 0) {
+      if (closestChaser) {
+        const pan = spatialPan(closestChaser.x, closestChaser.y, this.player.x, this.player.y, 22);
+        const gain = spatialGain(closestChaserD, Math.max(25, groanRange));
+        if (Math.abs(pan) < 0.05) this.sfx.groan();
+        else this.sfx.groanAt(pan, gain);
         this.groanT = 2.5;
       } else {
         this.groanT = 0.5; // re-check soon
@@ -3390,6 +3463,7 @@ export class MapScene extends Phaser.Scene {
     if (esc && this.healthOpen) this.closeHealth();
     if (esc && this.skillsOpen) this.closeSkills();
     if (esc && this.worldMapOpen) this.closeWorldMap();
+    if (esc && this.npcDialogOpen) this.closeNpcDialog();
     // GĐ10: Esc with nothing open pauses the game (Save & quit to menu)
     if (
       esc &&
@@ -3400,6 +3474,8 @@ export class MapScene extends Phaser.Scene {
       !this.healthOpen &&
       !this.skillsOpen &&
       !this.worldMapOpen &&
+      !this.npcDialogOpen &&
+      !this.victoryOpen &&
       !this.placing
     ) {
       this.togglePause();
@@ -3478,7 +3554,10 @@ export class MapScene extends Phaser.Scene {
     // GĐ20: reading an annotated survivor map reveals a barricaded Safehouse on the paper map
     if (inst.defId === 'annotated_map') {
       const res = revealNextSafehouse(this.safehouses, this.mapNotes, this.mapNoteNextId++);
-      if (res.safehouse) {
+      const advanced = addExtractionIntel(this.extraction);
+      if (advanced) {
+        this.showNotice(`Đã giải mã tần số sơ tán! Tới ${this.extraction.radioName} sửa đài gọi trực thăng!`);
+      } else if (res.safehouse) {
         this.showNotice(`Đã đánh dấu nhà trú ẩn lên bản đồ (P): ${res.safehouse.title} — "${res.safehouse.diaryEntry}"`);
       } else {
         this.showNotice('Tất cả nhà trú ẩn trên bản đồ Hoàng Cầu đều đã được đánh dấu.');
@@ -3904,6 +3983,8 @@ export class MapScene extends Phaser.Scene {
     // buildSkillsPanel).
     if (this.skillsPanel) this.skillsPanel.setPosition(tl.x, tl.y).setScale(inv);
     if (this.worldMapPanel) this.worldMapPanel.setPosition(tl.x, tl.y).setScale(inv);
+    if (this.npcDialogPanel) this.npcDialogPanel.setPosition(tl.x, tl.y).setScale(inv);
+    if (this.victoryPanel) this.victoryPanel.setPosition(tl.x, tl.y).setScale(inv);
     if (this.moodleContainer) this.moodleContainer.setPosition(tl.x, tl.y).setScale(inv);
     if (this.hotbarContainer) this.hotbarContainer.setPosition(tl.x, tl.y).setScale(inv);
     if (this.landmarkBannerText) this.placeUi(this.landmarkBannerText, w / 2, 12);
@@ -3987,6 +4068,8 @@ export class MapScene extends Phaser.Scene {
       this.healthPanel,
       this.skillsPanel,
       this.worldMapPanel,
+      this.npcDialogPanel,
+      this.victoryPanel,
       this.moodleContainer,
       this.hotbarContainer,
       this.landmarkBannerText,
@@ -4359,6 +4442,14 @@ export class MapScene extends Phaser.Scene {
       bornMin: this.clockMin,
       loot: rollCorpseLoot(z.type, this.corpseRng, carIdx),
     });
+    // GĐ34: zombie profession bonus drop (police -> ammo, doctor -> bandage, worker -> nails, student -> pen)
+    const zRole = this.zombieRoles.get(z);
+    if (zRole) {
+      const spec = ZOMBIE_ROLES[zRole];
+      if (spec.bonusDropId && Math.random() < spec.bonusDropChance && ITEM_DEFS[spec.bonusDropId]) {
+        this.corpses[this.corpses.length - 1].loot.push(makeItem(spec.bonusDropId, this.clockMin));
+      }
+    }
     // the cap is enforced by the sweep (oldest rots first)
     this.applyCorpseSweep();
   }
@@ -6620,6 +6711,9 @@ export class MapScene extends Phaser.Scene {
     // GĐ13: corpses rot (12 game-hours) / cap — the sweep also closes
     // the loot panel when the open corpse rots away
     this.applyCorpseSweep();
+    // GĐ32–GĐ33: tick Hanoi 1993 NPC survivors & Escape from Hanoi extraction defense
+    this.updateNpcs(dt);
+    this.tickExtraction(dt);
   }
 
   private updatePickups(): void {
@@ -6751,6 +6845,33 @@ export class MapScene extends Phaser.Scene {
           label: `Lên ${BIKE_TYPES[bk.type].name}`,
           dist: bd,
           bike: bi,
+        });
+      }
+    }
+    // GĐ32: friendly Hanoi 1993 NPCs within talk/barter reach
+    for (const npc of this.npcs) {
+      if (npc.hp <= 0 || npc.hostile) continue;
+      const nd = Math.hypot(npc.x - px, npc.y - py);
+      if (nd < 2.8) {
+        consider({
+          kind: 'npc',
+          label: `Nói chuyện / Đổi đồ: ${npc.name} (${NPC_ROLE_LABEL[npc.role]})`,
+          dist: nd,
+          npcId: npc.id,
+        });
+      }
+    }
+    // GĐ33: Extraction Radio Station interaction (stages repair_radio / call_heli)
+    if (this.extraction && (this.extraction.stage === 'repair_radio' || this.extraction.stage === 'call_heli')) {
+      const rd = Math.hypot(this.extraction.radioX - px, this.extraction.radioY - py);
+      if (rd < 4.5) {
+        consider({
+          kind: 'radio_station',
+          label:
+            this.extraction.stage === 'repair_radio'
+              ? `Sửa đài phát thanh (${this.extraction.radioName})`
+              : `Phát tín hiệu gọi trực thăng cứu hộ!`,
+          dist: rd,
         });
       }
     }
@@ -7033,6 +7154,11 @@ export class MapScene extends Phaser.Scene {
       this.useSheetRope(t.ropeKey);
     } else if (t.kind === 'bike' && t.bike !== undefined) {
       this.mountBike(t.bike);
+    } else if (t.kind === 'npc' && t.npcId !== undefined) {
+      const npc = this.npcs.find((n) => n.id === t.npcId && n.hp > 0);
+      if (npc) this.openNpcDialog(npc);
+    } else if (t.kind === 'radio_station') {
+      this.interactRadioStation();
     } else if (t.kind === 'container' && t.building !== undefined && t.furn !== undefined) {
       this.openContainerAt(t.building, t.furn);
     } else if (t.kind === 'corpse' && t.corpse !== undefined) {
@@ -7633,6 +7759,7 @@ export class MapScene extends Phaser.Scene {
     this.closeHealth();
     this.closeSkills();
     this.closeWorldMap();
+    this.closeNpcDialog();
     // GĐ10: the pause overlay is an overlay too
     if (this.pausePanel) {
       this.pausePanel.destroy();
@@ -7655,7 +7782,9 @@ export class MapScene extends Phaser.Scene {
       this.plotOpen !== null ||
       this.healthOpen ||
       this.skillsOpen ||
-      this.worldMapOpen
+      this.worldMapOpen ||
+      this.npcDialogOpen ||
+      this.victoryOpen
     );
   }
 
@@ -7669,7 +7798,8 @@ export class MapScene extends Phaser.Scene {
       on(this.plotPanelRect) ||
       on(this.healthPanelRect) ||
       on(this.skillsPanelRect) ||
-      on(this.worldMapPanelRect)
+      on(this.worldMapPanelRect) ||
+      on(this.npcDialogRect)
     );
   }
 
@@ -11387,6 +11517,8 @@ export class MapScene extends Phaser.Scene {
     this.drawDynamicLightingAndRipples(gTop, hourVis, visRange, hasFlash, hasTorch, dt);
     // GĐ25: tick & draw combat/ambient VFX particles (blood, glass, shells, sparks, embers, smoke)
     this.tickAndDrawVfx(gTop, dt);
+    // GĐ32–GĐ33: draw Hanoi 1993 NPCs & Extraction Radio/LZ glowing beacons
+    this.drawNpcsAndExtraction(g, gTop, wMinX, wMaxX, wMinY, wMaxY);
     // GĐ21: hide unused pooled sprites so zero stale frames linger
     this.flushUnusedPooledSprites();
     // GĐ4: placement ghost — the tile in front of the player
@@ -12491,6 +12623,347 @@ export class MapScene extends Phaser.Scene {
         }
       }
     }
+  }
+
+  // --- GĐ32–GĐ33: Hanoi 1993 NPC AI, Barter Dialog & Extraction Campaign -----
+  private updateNpcs(dt: number): void {
+    const { day } = clockParts(this.clockMin);
+    for (const npc of this.npcs) {
+      if (npc.hp <= 0) continue;
+      if (npc.attackCd > 0) npc.attackCd = Math.max(0, npc.attackCd - dt);
+      let nearZ: Zombie | null = null;
+      let nearZD = 12;
+      for (const z of this.zombies) {
+        if (z.state === 'dying') continue;
+        const d = Math.hypot(z.x - npc.x, z.y - npc.y);
+        if (d < nearZD) {
+          nearZD = d;
+          nearZ = z;
+        }
+      }
+      const dp = Math.hypot(this.player.x - npc.x, this.player.y - npc.y);
+      npc.ai = decideNpcAi(npc, day, nearZD, dp);
+      let mx = 0;
+      let my = 0;
+      let spd = 0;
+      if (npc.ai === 'combat' && npc.hostile) {
+        if (dp > 1.7) {
+          mx = (this.player.x - npc.x) / (dp || 1);
+          my = (this.player.y - npc.y) / (dp || 1);
+          spd = 3.2;
+        } else if (npc.attackCd <= 0 && !this.driving) {
+          npc.attackCd = 1.4;
+          this.health = Math.max(0, this.health - 9);
+          this.showNotice(`${npc.name} tấn công bạn!`);
+          if (this.health <= 0) this.die();
+        }
+      } else if (npc.ai === 'combat' && nearZ) {
+        if (nearZD > 1.6) {
+          mx = (nearZ.x - npc.x) / (nearZD || 1);
+          my = (nearZ.y - npc.y) / (nearZD || 1);
+          spd = 3.1;
+        } else if (npc.attackCd <= 0) {
+          npc.attackCd = 1.1;
+          nearZ.hp -= 24;
+          if (nearZ.hp <= 0) this.killZombie(nearZ);
+        }
+      } else if (npc.ai === 'flee' && nearZ) {
+        mx = (npc.x - nearZ.x) / (nearZD || 1);
+        my = (npc.y - nearZ.y) / (nearZD || 1);
+        spd = 3.6;
+      } else if (npc.ai === 'follow' && dp > 3.2) {
+        mx = (this.player.x - npc.x) / (dp || 1);
+        my = (this.player.y - npc.y) / (dp || 1);
+        spd = Math.min(4.8, dp > 10 ? 4.8 : 3.4);
+      }
+      if (spd > 0) {
+        const nx = npc.x + mx * spd * dt;
+        const ny = npc.y + my * spd * dt;
+        if (!this.isBlocked(nx, ny)) {
+          npc.x = nx;
+          npc.y = ny;
+          npc.faceX = mx;
+          npc.faceY = my;
+          npc.walkPhase += dt * 5;
+        }
+      }
+    }
+  }
+
+  private drawNpcsAndExtraction(
+    g: Phaser.GameObjects.Graphics,
+    gTop: Phaser.GameObjects.Graphics,
+    wMinX: number,
+    wMaxX: number,
+    wMinY: number,
+    wMaxY: number,
+  ): void {
+    for (const npc of this.npcs) {
+      if (npc.hp <= 0) continue;
+      if (npc.x < wMinX - 4 || npc.x > wMaxX + 4 || npc.y < wMinY - 4 || npc.y > wMaxY + 4) continue;
+      const p = worldToScreen(npc.x, npc.y, 0);
+      const sx = Math.round(p.x);
+      const sy = Math.round(p.y);
+      g.fillStyle(0x101414, 0.3);
+      g.fillEllipse(sx, sy, 14, 6);
+      gTop.fillStyle(npc.shirtTint, 1);
+      gTop.fillRect(sx - 5, sy - 18, 10, 11);
+      gTop.fillStyle(0x2e3238, 1);
+      gTop.fillRect(sx - 4, sy - 7, 8, 7);
+      gTop.fillStyle(0xe2b488, 1);
+      gTop.fillCircle(sx, sy - 23, 4.5);
+      // Role indicator dot (blue=friendly/recruited, red=bandit)
+      gTop.fillStyle(npc.hostile ? 0xff4444 : npc.recruited ? 0x52e078 : 0x62b8f0, 1);
+      gTop.fillCircle(sx, sy - 31, 3);
+    }
+    // GĐ33: glowing beacon for Radio Station (stages 2-3) or Extraction LZ (stage 4)
+    if (this.extraction) {
+      if (this.extraction.stage === 'repair_radio' || this.extraction.stage === 'call_heli') {
+        const sp = worldToScreen(this.extraction.radioX, this.extraction.radioY, 0.2);
+        const pulse = 0.55 + 0.35 * Math.sin(this.gfxClockSec * 4);
+        gTop.lineStyle(2, 0x62d8ff, pulse);
+        gTop.strokeEllipse(sp.x, sp.y, 56, 30);
+      } else if (this.extraction.stage === 'defend_lz') {
+        const sp = worldToScreen(this.extraction.lzX, this.extraction.lzY, 0.2);
+        const pulse = 0.65 + 0.35 * Math.sin(this.gfxClockSec * 6);
+        gTop.lineStyle(3, 0x52ff7a, pulse);
+        gTop.strokeEllipse(sp.x, sp.y, 110, 58);
+      }
+    }
+  }
+
+  private openNpcDialog(npc: NpcState): void {
+    this.closeAllOverlays();
+    this.npcDialogOpen = true;
+    const w = this.scale.width;
+    const h = this.scale.height;
+    const pw = Math.min(480, w - 24);
+    const ph = Math.min(310, h - 24);
+    const px = Math.round((w - pw) * 0.5);
+    const py = Math.round((h - ph) * 0.5);
+    this.npcDialogRect = { x: px, y: py, w: pw, h: ph };
+    const c = this.add.container(0, 0).setScrollFactor(0).setDepth(1810);
+    this.npcDialogPanel = c;
+    c.add(this.add.rectangle(px, py, pw, ph, 0x1b201c, 0.96).setOrigin(0, 0).setStrokeStyle(2, 0x82a488));
+    c.add(
+      this.add.text(px + 14, py + 12, `${npc.name} (${NPC_ROLE_LABEL[npc.role]})`, {
+        fontFamily: UI_FONT,
+        fontSize: '16px',
+        color: '#ffe082',
+      }),
+    );
+    const closeBtn = this.add
+      .text(px + pw - 14, py + 10, 'Đóng', {
+        fontFamily: UI_FONT,
+        fontSize: '14px',
+        color: '#ffffff',
+        backgroundColor: '#7a3830',
+        padding: { x: 8, y: 4 },
+      })
+      .setOrigin(1, 0)
+      .setInteractive({ useHandCursor: true });
+    closeBtn.on('pointerdown', () => this.closeNpcDialog());
+    c.add(closeBtn);
+
+    let ry = py + 48;
+    for (const ofr of npc.offers) {
+      const giveName = ITEM_DEFS[ofr.giveId]?.name ?? ofr.giveId;
+      const wantName = ITEM_DEFS[ofr.wantId]?.name ?? ofr.wantId;
+      const have = countOfDef(this.inventory, ofr.wantId);
+      const can = have >= ofr.wantQty;
+      const row = this.add
+        .text(px + 14, ry, `Đổi ${ofr.wantQty} ${wantName} → ${ofr.giveQty} ${giveName} (có ${have})`, {
+          fontFamily: UI_FONT,
+          fontSize: '14px',
+          color: can ? '#d8f8d8' : '#9a9a9a',
+          backgroundColor: can ? '#2f5238' : '#2a2a2a',
+          padding: { x: 8, y: 6 },
+        })
+        .setInteractive({ useHandCursor: true });
+      row.on('pointerdown', () => {
+        if (countOfDef(this.inventory, ofr.wantId) < ofr.wantQty) {
+          this.showNotice(`Cần ${ofr.wantQty} ${wantName} để đổi!`);
+          return;
+        }
+        for (let k = 0; k < ofr.wantQty; k++) {
+          const it = this.inventory.items.find((x) => x.defId === ofr.wantId);
+          if (it) this.inventory.removeItem(it);
+        }
+        for (let k = 0; k < ofr.giveQty; k++) {
+          this.inventory.add(makeItem(ofr.giveId, this.clockMin));
+        }
+        this.showNotice(`Đã đổi lấy ${ofr.giveQty} ${giveName}!`);
+        this.closeNpcDialog();
+        this.openNpcDialog(npc);
+      });
+      c.add(row);
+      ry += 38;
+    }
+
+    // Recruit / Guard toggle button
+    const recBtn = this.add
+      .text(px + 14, ry + 8, npc.recruited ? 'Cho đứng canh tại đây' : 'Chiêu mộ đi cùng (Hỗ trợ đánh)', {
+        fontFamily: UI_FONT,
+        fontSize: '14px',
+        color: '#ffffff',
+        backgroundColor: '#3a5a7a',
+        padding: { x: 10, y: 6 },
+      })
+      .setInteractive({ useHandCursor: true });
+    recBtn.on('pointerdown', () => {
+      if (npc.recruited) {
+        npc.recruited = false;
+        npc.ai = 'guard';
+        this.showNotice(`${npc.name} sẽ đứng canh khu vực này.`);
+      } else {
+        for (const other of this.npcs) other.recruited = false;
+        npc.recruited = true;
+        npc.ai = 'follow';
+        this.showNotice(`${npc.name} đã gia nhập đi cùng bạn!`);
+      }
+      this.closeNpcDialog();
+    });
+    c.add(recBtn);
+
+    // Ask intel (advances Extraction Stage 1 or reveals Safehouse!)
+    const intelBtn = this.add
+      .text(px + 14, ry + 48, 'Hỏi tin tức sơ tán / Nhà trú ẩn', {
+        fontFamily: UI_FONT,
+        fontSize: '14px',
+        color: '#ffe082',
+        backgroundColor: '#4e482c',
+        padding: { x: 10, y: 6 },
+      })
+      .setInteractive({ useHandCursor: true });
+    intelBtn.on('pointerdown', () => {
+      if (!npc.sharedIntel) {
+        npc.sharedIntel = true;
+        const adv = addExtractionIntel(this.extraction);
+        this.showNotice(
+          adv
+            ? `${npc.name}: "Tần số sơ tán đã đủ! Tới ${this.extraction.radioName} sửa đài gọi trực thăng!"`
+            : `${npc.name}: "Tôi nghe có tần số cứu hộ quân sự! (${extractionObjectiveText(this.extraction)})"`,
+        );
+      } else {
+        this.showNotice(`${npc.name}: "${extractionObjectiveText(this.extraction)}"`);
+      }
+      this.closeNpcDialog();
+    });
+    c.add(intelBtn);
+    this.layoutDimOverlays();
+  }
+
+  private closeNpcDialog(): void {
+    if (this.npcDialogPanel) {
+      this.npcDialogPanel.destroy();
+      this.npcDialogPanel = null;
+    }
+    this.npcDialogRect = { x: 0, y: 0, w: 0, h: 0 };
+    this.npcDialogOpen = false;
+  }
+
+  private interactRadioStation(): void {
+    const ex = this.extraction;
+    if (!ex) return;
+    if (ex.stage === 'repair_radio') {
+      const rp = countOfDef(this.inventory, 'radio_parts');
+      const wr = countOfDef(this.inventory, 'wire');
+      const bt = countOfDef(this.inventory, 'battery');
+      if (rp < RADIO_REPAIR_PARTS.radio_parts || wr < RADIO_REPAIR_PARTS.wire || bt < RADIO_REPAIR_PARTS.battery) {
+        this.showNotice(
+          `Cần ${RADIO_REPAIR_PARTS.radio_parts} linh kiện radio (có ${rp}), ${RADIO_REPAIR_PARTS.wire} dây điện (có ${wr}), ${RADIO_REPAIR_PARTS.battery} pin (có ${bt})`,
+        );
+        return;
+      }
+      const consume = (id: string, n: number): void => {
+        for (let i = 0; i < n; i++) {
+          const it = this.inventory.items.find((x) => x.defId === id);
+          if (it) this.inventory.removeItem(it);
+        }
+      };
+      consume('radio_parts', RADIO_REPAIR_PARTS.radio_parts);
+      consume('wire', RADIO_REPAIR_PARTS.wire);
+      consume('battery', RADIO_REPAIR_PARTS.battery);
+      ex.stage = 'call_heli';
+      this.showNotice(`Đã sửa xong đài phát thanh! Nhấn E lần nữa để phát tín hiệu gọi trực thăng cứu hộ!`);
+    } else if (ex.stage === 'call_heli') {
+      ex.stage = 'defend_lz';
+      ex.countdownSec = 180;
+      this.emitNoiseRadius(ex.lzX, ex.lzY, 160);
+      this.showNotice(`ĐÃ GỌI TRỰC THĂNG! Chạy ngay tới ${ex.lzName} và cố thủ 3 phút!`);
+    }
+  }
+
+  private tickExtraction(dt: number): void {
+    const ex = this.extraction;
+    if (!ex || ex.stage !== 'defend_lz' || this.gameOver || this.victoryOpen) return;
+    ex.countdownSec = Math.max(0, ex.countdownSec - dt);
+    ex.hordeWaveTick += dt;
+    if (ex.hordeWaveTick >= 20) {
+      ex.hordeWaveTick = 0;
+      this.emitNoiseRadius(ex.lzX, ex.lzY, 140);
+    }
+    const distLz = Math.hypot(this.player.x - ex.lzX, this.player.y - ex.lzY);
+    if (ex.countdownSec <= 0 && distLz <= 18) {
+      ex.stage = 'escaped';
+      this.showVictoryScreen();
+    }
+  }
+
+  private showVictoryScreen(): void {
+    this.closeAllOverlays();
+    this.victoryOpen = true;
+    const { day } = clockParts(this.clockMin);
+    const rank = victoryRank(day, this.kills);
+    const w = this.scale.width;
+    const h = this.scale.height;
+    const c = this.add.container(0, 0).setScrollFactor(0).setDepth(1950);
+    this.victoryPanel = c;
+    c.add(this.add.rectangle(0, 0, w, h, 0x0a140e, 0.85).setOrigin(0, 0));
+    c.add(
+      this.add.text(w / 2, h / 2 - 80, 'ĐÃ THOÁT KHỎI HÀ NỘI!', {
+        fontFamily: UI_FONT,
+        fontSize: '30px',
+        color: '#ffe082',
+      }).setOrigin(0.5),
+    );
+    c.add(
+      this.add.text(
+        w / 2,
+        h / 2 - 24,
+        `Xếp hạng: ${rank}  ·  Sống sót: ${day} ngày  ·  Hạ gục: ${this.kills} xác sống`,
+        { fontFamily: UI_FONT, fontSize: '18px', color: '#e8f4e8' },
+      ).setOrigin(0.5),
+    );
+    const contBtn = this.add
+      .text(w / 2, h / 2 + 34, 'Chơi tiếp Sandbox', {
+        fontFamily: UI_FONT,
+        fontSize: '18px',
+        color: '#ffffff',
+        backgroundColor: '#3a6a4a',
+        padding: { x: 16, y: 8 },
+      })
+      .setOrigin(0.5)
+      .setInteractive({ useHandCursor: true });
+    contBtn.on('pointerdown', () => {
+      this.victoryOpen = false;
+      this.victoryPanel?.destroy();
+      this.victoryPanel = null;
+    });
+    c.add(contBtn);
+    const menuBtn = this.add
+      .text(w / 2, h / 2 + 86, 'Lưu & Về Menu', {
+        fontFamily: UI_FONT,
+        fontSize: '18px',
+        color: '#ffffff',
+        backgroundColor: '#4a6a8a',
+        padding: { x: 16, y: 8 },
+      })
+      .setOrigin(0.5)
+      .setInteractive({ useHandCursor: true });
+    menuBtn.on('pointerdown', () => this.quitToMenu());
+    c.add(menuBtn);
+    this.layoutDimOverlays();
   }
 
   /** GĐ30: Trigger periodic Hanoi 1993 street meta events & unlock survival milestones. */
@@ -13707,6 +14180,19 @@ export class MapScene extends Phaser.Scene {
     // shadow
     g.fillStyle(C.shadow, 0.25);
     g.fillEllipse(sx, sy - 1, 13 * S, 4 * S);
+    // GĐ34: Paper-Doll worn backpack & raincoat/outer jacket subtle silhouette on survivor
+    const doll = resolvePaperDoll(
+      this.inventory.wornOuter ? this.inventory.wornOuter.defId : null,
+      this.inventory.wornBackpack ? this.inventory.wornBackpack.defId : null,
+    );
+    if (doll.backpackColor !== null) {
+      g.fillStyle(doll.backpackColor, 0.92);
+      g.fillRect(Math.round(sx - 6 * S - f * 4), Math.round(sy - 20 * S), Math.round(5 * S), Math.round(9 * S));
+    }
+    if (doll.isCape && doll.outerColor !== null) {
+      g.fillStyle(doll.outerColor, 0.55);
+      g.fillEllipse(Math.round(sx), Math.round(sy - 13 * S), Math.round(18 * S), Math.round(14 * S));
+    }
     // PIXELLAB TRIAL: in sprite mode the ring + shadow above are all
     // drawPlayer does — the body is the sprite image (updateNinjaSprite),
     // drawn between the two world layers. The code-drawn body below
@@ -13763,16 +14249,23 @@ export class MapScene extends Phaser.Scene {
         this.player.walkPhase,
         this.attackCd > 0.25,
       );
+      const doll = resolvePaperDoll(
+        this.inventory.wornOuter ? this.inventory.wornOuter.defId : null,
+        this.inventory.wornBackpack ? this.inventory.wornBackpack.defId : null,
+      );
       sp.setTexture(SURVIVOR_SHEET.key, fr)
         .setOrigin(SURVIVOR_SHEET.originX, SURVIVOR_SHEET.originY)
         .setScale(SURVIVOR_SHEET.scale);
+      if (doll.outerColor !== null) sp.setTint(doll.outerColor);
+      else sp.clearTint();
     } else {
       const anim: NinjaAnim = !this.player.moving ? 'idle' : this.player.running ? 'run' : 'walk';
       const dir = ninjaDirIndex(this.faceDir.x, this.faceDir.y);
       const col = ninjaFrameCol(anim, this.player.walkPhase, this.ninjaIdleT);
       sp.setTexture(NINJA_SHEETS[anim].key, ninjaFrameIndex(anim, dir, col))
         .setOrigin(NINJA_ORIGIN_X, NINJA_ORIGIN_Y)
-        .setScale(NINJA_SCALE);
+        .setScale(NINJA_SCALE)
+        .clearTint();
     }
     sp.setPosition(Math.round(p.x), Math.round(p.y));
     sp.setVisible(true);

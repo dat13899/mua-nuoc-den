@@ -57,3 +57,6 @@ export * from '../src/mobileUx'; // GĐ28: mobile touch soft auto-aim & phone zo
 export * from '../src/combat'; // GĐ29: shove knockdown, ground stomp, multi-hit, backstab & zombie windows (pure)
 export * from '../src/metaEvents'; // GĐ30: Hanoi 1993 meta events & survival milestones (pure)
 export * from '../src/sceneHelpers'; // GĐ31: extracted viewport culling, nearest search & UI formatters (pure)
+export * from '../src/npcs'; // GĐ32: Hanoi 1993 NPC survivors, barter economy & bandit AI (pure)
+export * from '../src/campaign'; // GĐ33: Escape from Hanoi 4-stage extraction & 4 challenge modes (pure)
+export * from '../src/paperDoll'; // GĐ34: Visual Paper-Doll clothing/backpacks & Hanoi zombie professions (pure)

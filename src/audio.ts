@@ -30,6 +30,28 @@ export function clampVolume(v: number): number {
   return clamp01(v);
 }
 
+/** GĐ34: Stereo pan [-1 (left), +1 (right)] for a world sound source relative to the player. */
+export function spatialPan(
+  soundX: number,
+  soundY: number,
+  listenerX: number,
+  listenerY: number,
+  maxPanDistM = 22,
+): number {
+  // In isometric projection, screen-right correlates with (dx - dy)
+  const isoRight = (soundX - listenerX) - (soundY - listenerY);
+  const raw = isoRight / (maxPanDistM || 1);
+  return Math.max(-1, Math.min(1, raw));
+}
+
+/** GĐ34: Distance attenuation gain [0..1] for spatial sounds. */
+export function spatialGain(distM: number, maxDistM = 30): number {
+  if (distM <= 0) return 1;
+  if (distM >= maxDistM) return 0;
+  const f = 1 - distM / maxDistM;
+  return f * f;
+}
+
 /** Read the persisted settings (bad JSON / missing storage = defaults). */
 export function loadAudioSettings(): AudioSettings {
   try {
@@ -637,6 +659,51 @@ export class SoundFX {
   reloadSettings(): void {
     this.settings = loadAudioSettings();
     this.applyMaster();
+  }
+
+  /** GĐ34: Spatialized zombie groan panned left/right and attenuated by distance. */
+  groanAt(pan: number, distGain: number): void {
+    if (!this.ready() || !this.ctx || !this.master || distGain <= 0.03) return;
+    try {
+      const t0 = this.ctx.currentTime;
+      const o = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      o.type = 'sawtooth';
+      const base = 78 + Math.random() * 26;
+      o.frequency.setValueAtTime(base, t0);
+      o.frequency.linearRampToValueAtTime(base * 0.72, t0 + 0.55);
+      const peak = Math.min(0.16, 0.14 * clamp01(distGain));
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.linearRampToValueAtTime(peak, t0 + 0.08);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.6);
+      if (typeof this.ctx.createStereoPanner === 'function') {
+        const panner = this.ctx.createStereoPanner();
+        panner.pan.setValueAtTime(Math.max(-1, Math.min(1, pan)), t0);
+        o.connect(g);
+        g.connect(panner);
+        panner.connect(this.master);
+      } else {
+        o.connect(g);
+        g.connect(this.master);
+      }
+      o.start(t0);
+      o.stop(t0 + 0.65);
+    } catch {
+      /* audio is best-effort */
+    }
+  }
+
+  /** GĐ34: Adjust indoor rain filtering & subtle combat tension acoustics. */
+  setIndoorAcoustics(indoor: boolean, chaseCount: number): void {
+    if (!this.ctx || !this.rainNodes) return;
+    try {
+      // Tin-roof rain inside buildings feels warmer & slightly muffled vs open street
+      const rainTarget = indoor ? 0.035 : 0.065;
+      this.rainNodes.gain.gain.setTargetAtTime(rainTarget, this.ctx.currentTime, 0.25);
+      void chaseCount;
+    } catch {
+      /* audio is best-effort */
+    }
   }
 
   /** Stop every looped sound (engine / rain / helicopter / alarm /

@@ -354,5 +354,26 @@ if (gd31.status !== 0) {
   failed = true;
   console.log(`!! check_gd31_helpers_arch.mjs FAILED (exit ${gd31.status})`);
 }
+// GĐ32 Hanoi 1993 NPC survivors, barter & AI check
+console.log('\n=== check_gd32_npcs_barter.mjs ===');
+const gd32 = spawnSync(process.execPath, ['scripts/check_gd32_npcs_barter.mjs'], { stdio: 'inherit' });
+if (gd32.status !== 0) {
+  failed = true;
+  console.log(`!! check_gd32_npcs_barter.mjs FAILED (exit ${gd32.status})`);
+}
+// GĐ33 Escape from Hanoi extraction campaign & challenge modes check
+console.log('\n=== check_gd33_campaign_challenges.mjs ===');
+const gd33 = spawnSync(process.execPath, ['scripts/check_gd33_campaign_challenges.mjs'], { stdio: 'inherit' });
+if (gd33.status !== 0) {
+  failed = true;
+  console.log(`!! check_gd33_campaign_challenges.mjs FAILED (exit ${gd33.status})`);
+}
+// GĐ34 Paper-Doll clothing/backpacks, zombie professions & Stereo 3D spatial audio check
+console.log('\n=== check_gd34_paperdoll_spatial_audio.mjs ===');
+const gd34 = spawnSync(process.execPath, ['scripts/check_gd34_paperdoll_spatial_audio.mjs'], { stdio: 'inherit' });
+if (gd34.status !== 0) {
+  failed = true;
+  console.log(`!! check_gd34_paperdoll_spatial_audio.mjs FAILED (exit ${gd34.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

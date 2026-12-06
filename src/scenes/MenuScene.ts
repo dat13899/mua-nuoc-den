@@ -20,6 +20,11 @@ import {
   nextGraphicsQuality,
   type GraphicsSettings,
 } from '../graphicsSettings';
+import {
+  CHALLENGE_MODES,
+  nextChallengeMode,
+  type ChallengeModeId,
+} from '../campaign';
 // controls-rework: bảng phím đầy đủ là nguồn duy nhất (src/controls.ts)
 // — màn "Điều khiển" trong Cài đặt + bảng ở "Hướng dẫn" đều render
 // từ đây, không hard-code bảng phím ở 2 nơi nữa.
@@ -31,6 +36,7 @@ import { menuLayout } from '../uilayout';
 
 export class MenuScene extends Phaser.Scene {
   private difficulty: DifficultyId = 'normal';
+  private challengeMode: ChallengeModeId = 'standard';
   private settings: AudioSettings = loadAudioSettings();
   private touchSettings: TouchSettings = loadTouchSettings();
   private gfxSettings: GraphicsSettings = loadGraphicsSettings();
@@ -85,6 +91,7 @@ export class MenuScene extends Phaser.Scene {
 
   private startNewGame(): void {
     this.registry.set('difficulty', this.difficulty);
+    this.registry.set('challengeMode', this.challengeMode);
     this.registry.remove('continueSave');
     this.scene.start('CreationScene');
   }
@@ -218,6 +225,19 @@ export class MenuScene extends Phaser.Scene {
       y += ml.btnStep;
     }
     c.add(mkText(colX, y, 'Độ khó:', { fontSize: '16px', color: '#9ac8e0' }));
+    const modeSpec = CHALLENGE_MODES[this.challengeMode];
+    const modeBtn = mkText(colX + 86, y - 2, `Chế độ: ${modeSpec.shortName} ▸`, {
+      fontSize: '14px',
+      color: '#ffe082',
+      backgroundColor: '#3f5242',
+    });
+    modeBtn.setInteractive({ useHandCursor: true });
+    modeBtn.setPadding(8, 4);
+    modeBtn.on('pointerdown', () => {
+      this.challengeMode = nextChallengeMode(this.challengeMode);
+      this.buildUi();
+    });
+    c.add(modeBtn);
     y += compact ? 24 : 30;
     let dx = colX;
     // fix1: đo chiều cao thật của nút độ khó — nút cao ~46px (chữ 16px
