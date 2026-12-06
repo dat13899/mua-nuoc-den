@@ -87,3 +87,4 @@ export * from '../src/zonetransfer'; // GĐ64: zone transfer — character slice
 export * from '../src/alcohol'; // GĐ65: alcohol — rượu bia, thang say, khử trùng bằng rượu mạnh (pure)
 export * from '../src/clothing'; // GĐ66: clothing — giữ ấm / chống nước theo mức, phạt nóng khi mặc dày (pure)
 export * from '../src/heavyload'; // GĐ67: heavyload — vác nặng khi di chuyển cho XP Sức mạnh (pure)
+export * from '../src/burns'; // GĐ68: burns — đứng trong lửa thì bị bỏng (pure)

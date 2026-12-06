@@ -55,13 +55,14 @@ export const BODY_PART_NAME: Record<BodyPart, string> = {
   legR: 'Chân phải',
 };
 
-export type WoundType = 'scratch' | 'laceration' | 'bite' | 'fracture';
+export type WoundType = 'scratch' | 'laceration' | 'bite' | 'fracture' | 'burn';
 
 export const WOUND_NAME: Record<WoundType, string> = {
   scratch: 'Trầy xước',
   laceration: 'Rách sâu',
   bite: 'Bị cắn',
   fracture: 'Gãy xương',
+  burn: 'Bỏng',
 };
 
 /** A wound on one body part. `heal` 0..100; 100 = healed (removed). */
@@ -81,6 +82,9 @@ export interface Wound {
   splinted: boolean; // fractures only
   /** 0..100 normal wound infection severity (>= 50 = infected) */
   infection: number;
+  /** GĐ68: burn severity 0..100 (the B42 healing timer 50–100) —
+   * burns only; other wounds leave it undefined. */
+  severity?: number;
 }
 
 export interface KnoxState {
@@ -162,9 +166,25 @@ export const MED = {
     { untilHour: Infinity, hp: 3 }, // terminal
   ] as { untilHour: number; hp: number }[],
   // --- bleeding: HP lost per game-hour while the wound is open ---
-  bleedPerHour: { scratch: 1, laceration: 3, bite: 5, fracture: 0 } as Record<WoundType, number>,
+  // GĐ68: burns do NOT bleed (Zomboid: bleeding is a separate state)
+  // — an open burn drains HP through burnDrainPerHour below instead.
+  bleedPerHour: { scratch: 1, laceration: 3, bite: 5, fracture: 0, burn: 0 } as Record<WoundType, number>,
   // --- healing: game-hours for a bandaged/stitched wound to fully heal ---
-  healHours: { scratch: 12, laceration: 24, bite: 36, fracture: 72 } as Record<WoundType, number>,
+  // GĐ68: a burn's heal time IS its severity (B42 timer 50–100 —
+  // bandaged 1.9–3.9 days); healHours.burn is only the fallback when
+  // a burn has no severity stored (e.g. a hand-made save).
+  healHours: { scratch: 12, laceration: 24, bite: 36, fracture: 72, burn: 72 } as Record<WoundType, number>,
+  // --- GĐ68: burns — HP drained per game-hour while the burn is OPEN
+  // (bandaging stops it, like bleeding — Steam guide: "Bandaging the
+  // wound will stop the health loss"). Tiers by severity; the numbers
+  // are self-chosen (B42 only says "severe health loss"): a mild
+  // burn drains like a scratch (1/h), a severe one almost like a
+  // bite (4/h vs 5/h).
+  burnDrainPerHour: { mild: 1, moderate: 2, severe: 4 } as const,
+  /** burn severity >= this: severe (drains 4 HP/h open) */
+  burnSevereAt: 67,
+  /** burn severity >= this: moderate (drains 2 HP/h open) */
+  burnModerateAt: 34,
   /** disinfected wounds heal this much faster */
   disinfectHealMult: 1.5,
   /** GĐ65: rượu mạnh khử trùng yếu hơn bông cồn y tế — nó vẫn
@@ -194,7 +214,10 @@ export const MED = {
   /** painkillers suppress pain for this many game-hours */
   painkillerHours: 6,
   // --- pain: contribution of each wound (infected wounds hurt more) ---
-  painOf: { scratch: 10, laceration: 25, bite: 35, fracture: 40 } as Record<WoundType, number>,
+  // GĐ68: burn pain is severity-scaled (see woundPain) — 30 here is
+  // the base; a 100-severity burn hurts for 50 total (worse than a
+  // bite at 35, on par with a fracture at 40 + infection).
+  painOf: { scratch: 10, laceration: 25, bite: 35, fracture: 40, burn: 30 } as Record<WoundType, number>,
   infectedPainBonus: 15,
   /** pain >= these levels slows movement / weakens attacks */
   painSlowAt: 50,
@@ -308,7 +331,9 @@ export function addWound(
     infection: 0,
   };
   s.wounds.push(w);
-  if (type !== 'fracture' && !s.knox && rng() < MED.knoxChance[type]) {
+  // GĐ68: burns never roll Knox (they are not zombie wounds — B42:
+  // "No Knox risk" on the burn card).
+  if (type !== 'fracture' && type !== 'burn' && !s.knox && rng() < MED.knoxChance[type]) {
     const deathHours = MED.knoxDeathHoursMin + rng() * (MED.knoxDeathHoursMax - MED.knoxDeathHoursMin);
     s.knox = { startMin: nowMin, deathMin: nowMin + deathHours * 60 * knoxMult };
   }
@@ -321,6 +346,67 @@ export function bleedRatePerHour(w: Wound): number {
   if (w.type === 'fracture') return 0;
   if (w.bandaged || w.stitched) return 0;
   return MED.bleedPerHour[w.type];
+}
+
+/** Fallback severity for a burn with no severity stored (a hand-made
+ * save) — the bottom of the B42 timer range. */
+export const BURN_MIN_SEVERITY_FALLBACK = 50;
+
+/**
+ * GĐ68: HP drained per game-hour by an OPEN burn (bandaged = 0 —
+ * "Bandaging the wound will stop the health loss"). Burns do not
+ * bleed, so this is separate from bleedRatePerHour: an open burn
+ * drains health without attracting zombies by smell. Severity tiers
+ * (mild < 34, moderate 34–66, severe >= 67) share the cut points in
+ * burns.ts burnTier().
+ */
+export function burnDrainPerHour(w: Wound): number {
+  if (w.type !== 'burn' || w.bandaged || w.stitched) return 0;
+  const sev = Math.max(0, Math.min(100, w.severity ?? BURN_MIN_SEVERITY_FALLBACK));
+  if (sev >= MED.burnSevereAt) return MED.burnDrainPerHour.severe;
+  if (sev >= MED.burnModerateAt) return MED.burnDrainPerHour.moderate;
+  return MED.burnDrainPerHour.mild;
+}
+
+/**
+ * GĐ68: open a burn wound from fire (or worsen the burn already on
+ * that part — `severity` here is points to ADD to an existing burn,
+ * or the starting severity of a new one). The severity IS the healing
+ * timer (B42: 50–100, regardless of traits); a burn never rolls Knox
+ * and never bleeds. Returns the wound. (Fire exposure normally calls
+ * this through burns.ts applyBurnExposure, which worsens the worst
+ * burn instead of opening one per body part.)
+ */
+export function addBurnWound(
+  s: MedicalState,
+  part: BodyPart,
+  nowMin: number,
+  severity: number,
+): Wound {
+  const sev = Math.max(0, Math.min(100, severity));
+  const existing = s.wounds.find((w) => w.type === 'burn' && w.part === part && w.heal < 100);
+  if (existing) {
+    existing.severity = Math.min(100, (existing.severity ?? 0) + sev);
+    recomputePain(s, nowMin);
+    return existing;
+  }
+  const w: Wound = {
+    id: s.nextWoundId++,
+    part,
+    type: 'burn',
+    startMin: nowMin,
+    heal: 0,
+    bandaged: false,
+    dirt: 0,
+    disinfected: false,
+    stitched: false,
+    splinted: false,
+    infection: 0,
+    severity: sev,
+  };
+  s.wounds.push(w);
+  recomputePain(s, nowMin);
+  return w;
 }
 
 /** True if any wound is actively bleeding (drives the smell radius). */
@@ -348,6 +434,18 @@ export function healRatePerHour(w: Wound, firstAidLevel = 0, healMult = 1): numb
   }
   if (!w.bandaged && !w.stitched) return 0; // open wounds do not heal
   if (isWoundInfected(w)) return 0; // an infected wound does not heal
+  if (w.type === 'burn') {
+    // GĐ68: a burn's heal time IS its severity (B42 timer 50–100:
+    // severity 50 heals in 50 game-hours bandaged, 100 in 100) and
+    // the timer is REGARDLESS of traits — the B42 burn card lists no
+    // Fast / Slow Healer variants, unlike every other wound — so
+    // neither First Aid nor the healer multiplier applies here.
+    // (Deviation, documented: Zomboid open burns heal ~20x slower
+    // instead of not at all; this game models every open wound as
+    // non-healing, and burns follow that rule.)
+    const hours = Math.max(1, Math.min(100, w.severity ?? MED.healHours.burn));
+    return 100 / hours;
+  }
   let rate = 100 / MED.healHours[w.type];
   if (w.stitched) rate *= MED.stitchHealMult;
   if (w.disinfected) rate *= MED.disinfectHealMult;
@@ -492,6 +590,14 @@ export function sanitizeMedical(s: MedicalState): MedicalState {
 // --- pain / speed / damage ---------------------------------------------------------
 /** Pain contribution of one wound. */
 export function woundPain(w: Wound): number {
+  // GĐ68: burn pain scales with severity — "severe pain" in Zomboid:
+  // base 30 + severity/5, so a 50-severity burn hurts for 40 (a
+  // bite is 35, a fracture 40) and a 100-severity burn for 50 (the
+  // pain-slow threshold).
+  if (w.type === 'burn') {
+    return MED.painOf.burn + Math.round((w.severity ?? BURN_MIN_SEVERITY_FALLBACK) / 5) +
+      (isWoundInfected(w) ? MED.infectedPainBonus : 0);
+  }
   return MED.painOf[w.type] + (isWoundInfected(w) ? MED.infectedPainBonus : 0);
 }
 
@@ -604,6 +710,10 @@ export function tickMedical(
   for (const w of s.wounds) {
     // bleeding drains HP
     hpDelta -= bleedRatePerHour(w) * hours;
+    // GĐ68: an open burn drains HP too (no bleeding — burns do not
+    // bleed, and isBleeding stays false so zombies do not smell it);
+    // bandaging stops the drain, like bleeding.
+    hpDelta -= burnDrainPerHour(w) * hours;
     // an infected wound drains HP
     if (isWoundInfected(w)) hpDelta -= MED.infectedDrainPerHour * hours;
     // bandages get dirty over time
@@ -663,6 +773,20 @@ export function woundLabel(w: Wound): string {
   if (w.type === 'fracture') {
     return `${name} — ${part} (${w.splinted ? 'đã nẹp' : 'CHƯA nẹp'}, hồi ${Math.round(w.heal)}%)`;
   }
+  if (w.type === 'burn') {
+    // GĐ68: a burn shows its severity tier (nhẹ / vừa / nặng) so the
+    // player can tell a mild campfire burn from a molotov one.
+    const sev = Math.max(0, Math.min(100, w.severity ?? BURN_MIN_SEVERITY_FALLBACK));
+    const tier = sev >= MED.burnSevereAt ? 'nặng' : sev >= MED.burnModerateAt ? 'vừa' : 'nhẹ';
+    const bits: string[] = [];
+    if (w.stitched) bits.push('đã khâu');
+    else if (w.bandaged) bits.push(isBandageDirty(w) ? `băng BẨN (${Math.round(w.dirt)}%)` : 'đang băng');
+    else bits.push('ĐANG HỞ — mất máu dần');
+    if (w.disinfected) bits.push('đã khử trùng');
+    if (isWoundInfected(w)) bits.push('NHIỄM TRÙNG');
+    bits.push(`hồi ${Math.round(w.heal)}%`);
+    return `${name} ${tier} — ${part} (${bits.join(', ')})`;
+  }
   const bits: string[] = [];
   if (w.stitched) bits.push('đã khâu');
   else if (w.bandaged) bits.push(isBandageDirty(w) ? `băng BẨN (${Math.round(w.dirt)}%)` : 'đang băng');
@@ -688,6 +812,11 @@ export function statusLines(s: MedicalState, nowMin: number): string[] {
     );
   }
   if (isBleeding(s)) out.push('Đang chảy máu! (zombie ngửi thấy từ xa)');
+  // GĐ68: an open burn drains HP without bleeding — tell the player
+  // to bandage it (bandaging stops the drain).
+  if (s.wounds.some((w) => w.type === 'burn' && !w.bandaged)) {
+    out.push('Bỏng đang hở — băng lại để cầm máu (mất máu dần)');
+  }
   if (s.pain >= MED.painHeavyAt) out.push(`Đau dữ dội (${Math.round(s.pain)}) — đi chậm, đánh yếu`);
   else if (s.pain >= MED.painSlowAt) out.push(`Đau (${Math.round(s.pain)}) — đi chậm hơn`);
   else if (s.pain > 0) out.push(`Đau nhẹ (${Math.round(s.pain)})`);

@@ -925,6 +925,17 @@ import {
   type Campfire,
   type FirePool,
 } from '../fire';
+// GĐ68: burns — standing in fire opens / worsens a burn wound (B42:
+// severity 50–100, bandage it; it does not bleed, cannot be
+// stitched). Exposure is accumulated per real second in tickFirePools.
+import {
+  BURN_NOTICE,
+  CAMPFIRE_BURN_DIST,
+  CORPSE_BURN_DIST,
+  applyBurnExposure,
+  burnSeverityPerSec,
+  type BurnSource,
+} from '../burns';
 // GĐ15: trapping — snares / cage traps, bait, catch rolls
 import {
   BAIT_TIME_SEC,
@@ -1508,6 +1519,10 @@ export class MapScene extends Phaser.Scene {
   private firePools: FirePool[] = [];
   private firePoolNextId = 1;
   private burningCorpses = new Map<number, number>();
+  /** GĐ68: fractional burn severity banked while the player stands
+   * in fire (whole points are applied per real second of exposure —
+   * see tickFirePools). Transient, never saved. */
+  private burnPending = 0;
   /** the campfire the cook panel is cooking on (null = a stove) */
   private cookFireId: number | null = null;
   // --- GĐ15: trapping — snares / cage traps (saved). The catch-roll
@@ -5453,6 +5468,16 @@ export class MapScene extends Phaser.Scene {
    * player — takes FIRE_DPS per second; a zombie that dies in the
    * fire leaves a corpse like any other death. A burning corpse that
    * finishes is gone (and its loot panel closes if it was open).
+   * GĐ68: standing in fire also burns the player — a burn wound
+   * (B42: severity 50–100, bandage it, it does not bleed and cannot
+   * be stitched). The pool's flat FIRE_DPS is unchanged (pre-existing);
+   * the burn is the lasting injury on top of it. A lit campfire only
+   * burns within CAMPFIRE_BURN_DIST of its centre (standing on it),
+   * and a burning corpse within CORPSE_BURN_DIST — both are smaller
+   * fires than a molotov pool, so they add severity half as fast.
+   * Driving / cycling protects the player (they are inside a vehicle);
+   * on foot, exposure banks fractional severity and applies whole
+   * points per real second.
    */
   private tickFirePools(dt: number): void {
     this.firePools = tickPools(this.firePools, dt);
@@ -5462,19 +5487,56 @@ export class MapScene extends Phaser.Scene {
       if (idx >= 0) this.corpses.splice(idx, 1);
       if (this.openCorpse === id) this.closeInventory();
     }
-    if (this.firePools.length === 0) return;
-    for (const z of this.zombies) {
-      if (z.state === 'dying') continue;
-      if (this.firePools.some((p) => poolContains(p, z.x, z.y))) {
-        z.hp -= FIRE_DPS * dt;
-        if (z.hp <= 0) this.killZombie(z, 'fire');
+    const inPool = this.firePools.some((p) => poolContains(p, this.player.x, this.player.y));
+    if (this.firePools.length > 0) {
+      for (const z of this.zombies) {
+        if (z.state === 'dying') continue;
+        if (this.firePools.some((p) => poolContains(p, z.x, z.y))) {
+          z.hp -= FIRE_DPS * dt;
+          if (z.hp <= 0) this.killZombie(z, 'fire');
+        }
+      }
+      if (inPool) {
+        if (this.sleeping) this.wakeUp('Bị lửa cháy — tỉnh dậy!');
+        // flash is false: fire damage does not interrupt a timed
+        // action the way a bite does (the player can walk out of it)
+        this.damagePlayer(FIRE_DPS * dt, false);
       }
     }
-    if (this.firePools.some((p) => poolContains(p, this.player.x, this.player.y))) {
-      if (this.sleeping) this.wakeUp('Bị lửa cháy — tỉnh dậy!');
-      // flash is false: fire damage does not interrupt a timed
-      // action the way a bite does (the player can walk out of it)
-      this.damagePlayer(FIRE_DPS * dt, false);
+    // GĐ68: burn exposure — the fiercest fire the player stands in
+    // sets the severity rate (pool > campfire / burning corpse).
+    let source: BurnSource | null = null;
+    if (inPool) source = 'pool';
+    else if (
+      nearestLitCampfire(this.campfires, this.player.x, this.player.y, CAMPFIRE_BURN_DIST) !== null
+    ) {
+      source = 'campfire';
+    } else {
+      for (const id of this.burningCorpses.keys()) {
+        const c = this.corpses.find((x) => x.id === id);
+        if (c && Math.hypot(c.x - this.player.x, c.y - this.player.y) <= CORPSE_BURN_DIST) {
+          source = 'corpse';
+          break;
+        }
+      }
+    }
+    if (source !== null && !this.driving && this.ridingBike === null) {
+      this.burnPending += burnSeverityPerSec(source) * dt;
+      if (this.burnPending >= 1) {
+        const gain = Math.floor(this.burnPending);
+        this.burnPending -= gain;
+        const { isNew } = applyBurnExposure(
+          this.medical,
+          source,
+          gain,
+          this.clockMin,
+          Math.random,
+        );
+        if (isNew) this.showNotice(BURN_NOTICE);
+        this.buildHealthPanel();
+      }
+    } else {
+      this.burnPending = 0;
     }
   }
 

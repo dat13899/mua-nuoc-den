@@ -724,5 +724,20 @@ if (heavyload.status !== 0) {
   failed = true;
   console.log(`!! check_heavyload.mjs FAILED (exit ${heavyload.status})`);
 }
+// GĐ68 Burns: fire used to be a flat HP tax (molotov pools dealt
+// FIRE_DPS 15/s, campfires and burning corpses hurt nobody, and no
+// burn wound existed at all). Now standing in fire opens / worsens
+// a burn wound (B42: severity 50–100, bandaged 1.9–3.9 days, no
+// Knox, no bleeding, cannot be stitched, bandaging stops the HP
+// drain). A lit campfire only burns within 0.6 m of its centre and
+// a burning corpse within 0.7 m, at half the pool's severity rate;
+// driving / cycling protects the player. Burns ride in MedicalState,
+// so no new save field and zone transfer carries them for free.
+console.log('\n=== check_burns.mjs ===');
+const burns = spawnSync(process.execPath, ['scripts/check_burns.mjs'], { stdio: 'inherit' });
+if (burns.status !== 0) {
+  failed = true;
+  console.log(`!! check_burns.mjs FAILED (exit ${burns.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);
