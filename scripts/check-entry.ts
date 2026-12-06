@@ -53,3 +53,7 @@ export * from '../src/vfx'; // GĐ25: blood decals, combat/gun/glass VFX & ambie
 export * from '../src/itemIcons'; // GĐ26 (1/2): item icon badges (pure)
 export * from '../src/moodles'; // GĐ26 (2/2): Zomboid Moodles computation (pure)
 export * from '../src/mapDetails'; // GĐ27: clipped water, bridges, crosswalks, Hanoi 1993 streetscape & map labels (pure)
+export * from '../src/mobileUx'; // GĐ28: mobile touch soft auto-aim & phone zoom (pure)
+export * from '../src/combat'; // GĐ29: shove knockdown, ground stomp, multi-hit, backstab & zombie windows (pure)
+export * from '../src/metaEvents'; // GĐ30: Hanoi 1993 meta events & survival milestones (pure)
+export * from '../src/sceneHelpers'; // GĐ31: extracted viewport culling, nearest search & UI formatters (pure)

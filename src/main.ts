@@ -43,5 +43,11 @@ if (typeof window !== 'undefined') {
   window.addEventListener('orientationchange', () => {
     window.setTimeout(refreshScale, 120);
   });
+  // GĐ28: register PWA service worker for fullscreen home-screen install & offline support
+  if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('/sw.js').catch(() => undefined);
+    });
+  }
 }
 void game;

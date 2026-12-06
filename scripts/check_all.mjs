@@ -326,5 +326,33 @@ if (gd27.status !== 0) {
   failed = true;
   console.log(`!! check_gd27_map_details.mjs FAILED (exit ${gd27.status})`);
 }
+// GĐ28 PWA fullscreen, mobile soft auto-aim & phone zoom check
+console.log('\n=== check_gd28_mobile_pwa.mjs ===');
+const gd28 = spawnSync(process.execPath, ['scripts/check_gd28_mobile_pwa.mjs'], { stdio: 'inherit' });
+if (gd28.status !== 0) {
+  failed = true;
+  console.log(`!! check_gd28_mobile_pwa.mjs FAILED (exit ${gd28.status})`);
+}
+// GĐ29 Zomboid shove knockdown, ground stomp, multi-hit & zombie window climbing check
+console.log('\n=== check_gd29_combat_windows.mjs ===');
+const gd29 = spawnSync(process.execPath, ['scripts/check_gd29_combat_windows.mjs'], { stdio: 'inherit' });
+if (gd29.status !== 0) {
+  failed = true;
+  console.log(`!! check_gd29_combat_windows.mjs FAILED (exit ${gd29.status})`);
+}
+// GĐ30 Hanoi 1993 meta events & survival milestones check
+console.log('\n=== check_gd30_meta_milestones.mjs ===');
+const gd30 = spawnSync(process.execPath, ['scripts/check_gd30_meta_milestones.mjs'], { stdio: 'inherit' });
+if (gd30.status !== 0) {
+  failed = true;
+  console.log(`!! check_gd30_meta_milestones.mjs FAILED (exit ${gd30.status})`);
+}
+// GĐ31 extracted sceneHelpers modularity check
+console.log('\n=== check_gd31_helpers_arch.mjs ===');
+const gd31 = spawnSync(process.execPath, ['scripts/check_gd31_helpers_arch.mjs'], { stdio: 'inherit' });
+if (gd31.status !== 0) {
+  failed = true;
+  console.log(`!! check_gd31_helpers_arch.mjs FAILED (exit ${gd31.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

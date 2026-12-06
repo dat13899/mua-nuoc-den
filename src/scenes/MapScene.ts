@@ -308,6 +308,21 @@ import {
   type HanoiMapDetailCache,
   type HanoiStreetProp,
 } from '../mapDetails';
+// GĐ28–GĐ31: mobile auto-aim/zoom, Zomboid combat & zombie windows, meta events/milestones & sceneHelpers
+import { initialZoomForDevice, pickAutoAimTarget } from '../mobileUx';
+import {
+  isBehindZombie,
+  shoveOutcome,
+  stompDamage,
+  weaponCombatProfile,
+  zombieAttackWindow,
+} from '../combat';
+import {
+  SURVIVAL_MILESTONES,
+  evaluateMilestones,
+  rollMetaEvent,
+} from '../metaEvents';
+import { findNearestWithin, formatMilestoneBadge } from '../sceneHelpers';
 // GĐ13: corpse loot — dead zombies leave lootable bodies
 import {
   CORPSE_KEY_RADIUS,
@@ -1183,6 +1198,11 @@ export class MapScene extends Phaser.Scene {
   // --- GĐ27: Hanoi 1993 rich map details, bridges, crosswalks & nearby landmark sign ---
   private mapDetails: HanoiMapDetailCache | null = null;
   private landmarkBannerText: Phaser.GameObjects.Text | null = null;
+  // --- GĐ29–GĐ30: knockdown timers, Hanoi 1993 meta events & survival milestones ---
+  private zombieDownT = new WeakMap<Zombie, number>();
+  private lastMetaSlot = -1;
+  private unlockedMilestones = new Set<string>();
+  private hasRiddenBike = false;
   // --- GĐ5: cooking / farming / fishing / foraging ---
   private plots = new Map<string, Plot>();
   private cookOpen = false;
@@ -1636,6 +1656,10 @@ export class MapScene extends Phaser.Scene {
     this.moodleContainer = null;
     this.hotbarContainer = null;
     this.lastMoodleHotbarSig = '';
+    this.zombieDownT = new WeakMap<Zombie, number>();
+    this.lastMetaSlot = Math.floor(this.clockMin / 360);
+    this.unlockedMilestones = new Set<string>();
+    this.hasRiddenBike = false;
     this.landmarkBannerText = this.add
       .text(0, 0, '', {
         fontFamily: UI_FONT,
@@ -1727,6 +1751,10 @@ export class MapScene extends Phaser.Scene {
     // panel mở) giữ nguyên qua lần chơi mới.
     this.zoom = DEFAULT_ZOOM;
     cam.setZoom(this.zoom);
+    if (this.hasTouchDevice()) {
+      this.zoom = initialZoomForDevice(true, this.scale.width, DEFAULT_ZOOM);
+      cam.setZoom(this.zoom);
+    }
     cam.setBackgroundColor('#20241f');
     // snap the camera onto the player immediately (no startFollow lerp drift)
     const spawn = worldToScreen(this.player.x, this.player.y, 0);
@@ -1840,7 +1868,7 @@ export class MapScene extends Phaser.Scene {
     const kb = this.input.keyboard;
     if (kb) {
       this.keys = kb.addKeys(
-        'W,A,S,D,UP,DOWN,LEFT,RIGHT,ZERO,SHIFT,J,ONE,TWO,E,I,TAB,ESC,U,Q,X,ENTER,C,B,N,F,G,V,H,K,R,P,T,Y,L,M,F9,O,Z',
+        'W,A,S,D,UP,DOWN,LEFT,RIGHT,ZERO,SHIFT,J,SPACE,ONE,TWO,E,I,TAB,ESC,U,Q,X,ENTER,C,B,N,F,G,V,H,K,R,P,T,Y,L,M,F9,O,Z',
       ) as Record<string, Phaser.Input.Keyboard.Key>;
       // UI polish: F9 toggles the debug overlay (FPS / position / map counts)
       kb.on('keydown-F9', () => {
@@ -3337,6 +3365,8 @@ export class MapScene extends Phaser.Scene {
     // (needs a trowel, on grass)
     if (this.keyJustDown('G')) this.tryDigPlot();
     if (this.keyJustDown('V')) this.tryDigWorms();
+    // GĐ29: Space = shove nearby zombie(s) to knock them down for a zero-wear Ground Stomp
+    if (!this.anyPanelOpen() && !this.placing && this.keyJustDown('SPACE')) this.shove();
     // GĐ4: placement mode — Enter places the ghost tile, Esc cancels
     // fix1: đọc cạnh ESC đúng 1 lần/frame vào biến cục bộ. VirtualInput
     // .justPressed() TIÊU THỤ cạnh ngay lần đọc đầu (khác JustDown của
@@ -4989,6 +5019,43 @@ export class MapScene extends Phaser.Scene {
     if (this.timed) this.cancelTimed('Đã tấn công — công việc bị ngắt');
     if (this.attackCd > 0) return;
     const ws = this.weaponStats();
+    const prof = weaponCombatProfile(this.equippedWeapon && !isBroken(this.equippedWeapon) ? this.equippedWeapon.defId : null);
+    const effRange = ws.range + prof.rangeBonusM;
+    // GĐ28: mobile touch soft auto-aim toward the nearest living zombie in melee reach
+    if (this.touchControlsOn) {
+      const aim = pickAutoAimTarget(
+        this.player.x,
+        this.player.y,
+        this.faceDir.x,
+        this.faceDir.y,
+        this.zombies.map((zb) => ({ x: zb.x, y: zb.y, alive: zb.state !== 'dying' })),
+        effRange + 1.2,
+      );
+      if (aim.snapped) {
+        this.faceDir.x = aim.faceX;
+        this.faceDir.y = aim.faceY;
+      }
+    }
+    // GĐ29: Ground Stomp — if a knocked-down zombie lies right at the player's feet, stomp it (zero weapon wear!)
+    const stompTarget = this.zombies.find(
+      (zb) => zb.state !== 'dying' && (this.zombieDownT.get(zb) ?? 0) > 0 && Math.hypot(zb.x - this.player.x, zb.y - this.player.y) <= 1.65,
+    );
+    if (stompTarget) {
+      this.attackCd = 0.45;
+      this.swingT = SURVIVAL.swingTime;
+      this.sfx.hit();
+      const sDmg = stompDamage(skillLevel(this.character.skills, 'strength'));
+      stompTarget.hp -= sDmg;
+      this.gainSkillXp('strength', SKILL_XP.strengthPerHit);
+      spawnBloodBurst(this.vfxParticles, this.bloodDecals, stompTarget.x, stompTarget.y, this.faceDir.x, this.faceDir.y, 5, this.gfxPreset.particlesMax, this.gfxPreset.decalsMax);
+      if (stompTarget.hp <= 0) {
+        this.killZombie(stompTarget);
+        this.showNotice('Giẫm kết liễu xác sống!');
+      } else {
+        this.showNotice('Giẫm mạnh lên xác sống!');
+      }
+      return;
+    }
     this.attackCd = ws.cooldown;
     this.swingT = SURVIVAL.swingTime;
     // GĐ10: the swing whoosh (a hit lands its own thud below)
@@ -4998,27 +5065,39 @@ export class MapScene extends Phaser.Scene {
     const fx = this.faceDir.x;
     const fy = this.faceDir.y;
     let hitSomething = false;
+    let hitsLanded = 0;
     for (const z of this.zombies) {
       if (z.state === 'dying') continue;
+      if (hitsLanded >= prof.maxTargets) break;
       const dx = z.x - this.player.x;
       const dy = z.y - this.player.y;
       const d = Math.hypot(dx, dy);
-      if (d > ws.range) continue;
+      if (d > effRange) continue;
       const dot = d < 0.01 ? 1 : (dx * fx + dy * fy) / d;
       if (dot < SURVIVAL.attackArcCos) continue;
       // GĐ6: pain weakens the swing
       // GĐ7: panic weakens it too (Brave less, Cowardly more); a landed
       // hit trains Strength (+XP per kill)
+      // GĐ29: sneaking behind a zombie with a knife triggers a stealth backstab
+      const backstab =
+        this.sneaking &&
+        prof.stealthBackstabMult > 1 &&
+        isBehindZombie(this.player.x, this.player.y, z.x, z.y, z.faceX, z.faceY)
+          ? prof.stealthBackstabMult
+          : 1;
       z.hp -=
         ws.damage *
+        backstab *
         damageMult(this.medical) *
         panicDamageMult(
           this.panic,
           this.character.effects.has('brave'),
           this.character.effects.has('cowardly'),
         );
+      if (backstab >= 2) this.showNotice('Đâm lén chí mạng từ phía sau!');
       this.gainSkillXp('strength', SKILL_XP.strengthPerHit);
       hitSomething = true;
+      hitsLanded++;
       // GĐ10: the hit thud
       this.sfx.hit();
       // knockback away from the player (blocked by walls/water)
@@ -5075,6 +5154,42 @@ export class MapScene extends Phaser.Scene {
    *   J must not cancel the reload you just started (moving cancels
    *   timed actions, like every other timed action).
    */
+    // GĐ29: Space = Shove zombie(s) in front to knock them down
+  private shove(): void {
+    if (this.gameOver || this.paused || this.driving || this.attackCd > 0) return;
+    this.attackCd = 0.55;
+    this.sfx.swing();
+    const strLv = skillLevel(this.character.skills, 'strength');
+    let shoved = 0;
+    let downed = 0;
+    for (const z of this.zombies) {
+      if (z.state === 'dying') continue;
+      const dx = z.x - this.player.x;
+      const dy = z.y - this.player.y;
+      const d = Math.hypot(dx, dy);
+      if (d > 1.85) continue;
+      const dot = d < 0.01 ? 1 : (dx * this.faceDir.x + dy * this.faceDir.y) / d;
+      if (dot < 0.2) continue;
+      const res = shoveOutcome(strLv, z.type);
+      const ux = dx / (d || 1);
+      const uy = dy / (d || 1);
+      const nx = z.x + ux * res.pushDistM;
+      const ny = z.y + uy * res.pushDistM;
+      if (!this.isBlocked(nx, ny)) {
+        z.x = nx;
+        z.y = ny;
+      }
+      if (res.knockedDown) {
+        this.zombieDownT.set(z, res.knockdownSec);
+        downed++;
+      }
+      shoved++;
+      if (shoved >= 2) break;
+    }
+    if (downed > 0) this.showNotice('Đã xô ngã zombie! Đánh gần để giẫm kết liễu');
+    else if (shoved > 0) this.showNotice('Đã đẩy lùi zombie!');
+  }
+
   private shoot(): void {
     const w = this.equippedWeapon;
     if (!w || !isGunInst(w)) return;
@@ -5739,6 +5854,16 @@ export class MapScene extends Phaser.Scene {
         .setOrigin(0.5)
         .setScrollFactor(0),
     );
+    c.add(
+      this.add
+        .text(w / 2, h / 2 - 54, formatMilestoneBadge(this.unlockedMilestones.size, SURVIVAL_MILESTONES.length), {
+          fontFamily: UI_FONT,
+          fontSize: '14px',
+          color: '#e8d888',
+        })
+        .setOrigin(0.5)
+        .setScrollFactor(0),
+    );
     const mapBtn = this.add
       .text(w / 2, h / 2 - 20, 'Bản đồ Hoàng Cầu  (P)', {
         fontFamily: UI_FONT,
@@ -6288,6 +6413,12 @@ export class MapScene extends Phaser.Scene {
       let mx = 0;
       let my = 0;
       let speed = 0;
+      // GĐ29: knocked-down zombies lie on the ground and cannot move or bite until recovering
+      const downLeft = this.zombieDownT.get(z) ?? 0;
+      if (downLeft > 0) {
+        this.zombieDownT.set(z, Math.max(0, downLeft - dt));
+        continue;
+      }
       // GĐ4: a chasing zombie next to a closed door bangs on it (planks
       // first, then the door) instead of standing stuck at the wall
       let attackingDoor = false;
@@ -6303,6 +6434,25 @@ export class MapScene extends Phaser.Scene {
           const dd = Math.hypot(ddx, ddy) || 1;
           z.faceX = ddx / dd;
           z.faceY = ddy / dd;
+        } else if (!doorHit && z.attackCd <= 0 && this.currentBuilding >= 0) {
+          // GĐ29: zombies chasing a player indoors bang & smash building windows
+          const wins = this.getWindows(this.currentBuilding);
+          for (const wn of wins) {
+            if (Math.hypot(wn.mid.x - z.x, wn.mid.y - z.y) < 1.55) {
+              const wst = this.getWindowState(this.currentBuilding, wn.winIdx);
+              if (wst.planks > 0 || wst.glass === 'closed') {
+                z.attackCd = stats.attackCooldown;
+                const wr = zombieAttackWindow(wst, stats.attackDamage);
+                if (wr.action === 'smashed_glass') {
+                  spawnGlassBurst(this.vfxParticles, wn.mid.x, wn.mid.y, 7, this.gfxPreset.particlesMax);
+                  this.showNotice('Zombie vừa đập vỡ kính cửa sổ!');
+                }
+                this.emitNoiseRadius(wn.mid.x, wn.mid.y, wr.noiseM);
+                attackingDoor = true;
+              }
+              break;
+            }
+          }
         }
         // attack when close enough (per-type damage / cooldown / range)
         // GĐ6: a hit also rolls a wound (scratch / laceration / bite)
@@ -12343,6 +12493,36 @@ export class MapScene extends Phaser.Scene {
     }
   }
 
+  /** GĐ30: Trigger periodic Hanoi 1993 street meta events & unlock survival milestones. */
+  private tickMetaEventsAndMilestones(): void {
+    if (this.gameOver || this.paused) return;
+    const { day } = clockParts(this.clockMin);
+    const slot = Math.floor(this.clockMin / 360);
+    if (slot > this.lastMetaSlot && slot >= 1) {
+      this.lastMetaSlot = slot;
+      const ev = rollMetaEvent(this.runSeed, day, slot);
+      this.emitNoiseRadius(this.player.x + ev.offsetX, this.player.y + ev.offsetY, ev.noiseM);
+      if (!this.sleeping) this.showNotice(ev.headline);
+    }
+    let barricadedCount = 0;
+    for (const bs of this.barricades.values()) if (bs.planks > 0 || bs.metal > 0) barricadedCount++;
+    for (const ws of this.windowStates.values()) if (ws.planks > 0) barricadedCount++;
+    const done = evaluateMilestones({
+      kills: this.kills,
+      day,
+      rodeBike: this.hasRiddenBike || this.ridingBike !== null,
+      revealedSafehouse: this.safehouses.some((s) => s.revealed),
+      barricadedCount,
+      runningGenerator: this.generators.some((g) => g.on && g.fuel > 0),
+    });
+    for (const id of done) {
+      if (this.unlockedMilestones.has(id)) continue;
+      this.unlockedMilestones.add(id);
+      const def = SURVIVAL_MILESTONES.find((m) => m.id === id);
+      if (def) this.showNotice(`★ Hoàn thành cột mốc (${this.unlockedMilestones.size}/${SURVIVAL_MILESTONES.length}): ${def.title}`);
+    }
+  }
+
   /** GĐ27: Render authentic Hanoi 1993 streetscape props (benches, trà đá, market tarps, shrine gates, manholes, traffic lights). */
   private drawHanoiStreetProp(
     g: Phaser.GameObjects.Graphics,
@@ -12776,6 +12956,7 @@ export class MapScene extends Phaser.Scene {
       return;
     }
     this.ridingBike = bk;
+    this.hasRiddenBike = true;
     bk.started = true;
     this.player.x = bk.x;
     this.player.y = bk.y;
@@ -14211,21 +14392,15 @@ export class MapScene extends Phaser.Scene {
     this.updateMoodlesAndHotbar();
     // GĐ27: nearby vintage landmark signboard when passing iconic Hoàng Cầu places
     if (this.landmarkBannerText && this.mapDetails) {
-      let nearPin: { icon: string; name: string } | null = null;
-      let bestD = 26;
-      for (const lp of this.mapDetails.landmarkPins) {
-        const d = Math.hypot(lp.x - this.player.x, lp.y - this.player.y);
-        if (d < bestD) {
-          bestD = d;
-          nearPin = lp;
-        }
-      }
+      const nearPin = findNearestWithin(this.mapDetails.landmarkPins, this.player.x, this.player.y, 26);
       if (nearPin && !this.portraitMode && !this.anyPanelOpen() && !this.gameOver && !this.touchControlsOn && this.scale.width >= 1060) {
         this.landmarkBannerText.setText(`${nearPin.icon} ${nearPin.name}`).setVisible(true);
       } else {
         this.landmarkBannerText.setVisible(false);
       }
     }
+    // GĐ30: Hanoi 1993 periodic meta events & survival milestones check
+    this.tickMetaEventsAndMilestones();
     const hintPt = this.screenToUiPoint(this.scale.width / 2, this.scale.height - 8);
     this.hintText.setPosition(hintPt.x, hintPt.y);
     this.hintText.setScale(invZ);

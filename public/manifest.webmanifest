@@ -1,0 +1,25 @@
+{
+  "name": "Sinh Tồn Zombie — Hà Nội 1993",
+  "short_name": "Zomboid HN93",
+  "description": "Game sinh tồn zombie kiểu Project Zomboid trên bản đồ thật Hồ Hoàng Cầu, Hà Nội 1:1.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#20241f",
+  "theme_color": "#20241f",
+  "icons": [
+    {
+      "src": "/assets/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/assets/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
