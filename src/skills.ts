@@ -51,7 +51,8 @@ export type SkillId =
   | 'lightfooted'
   | 'mechanics'
   | 'aiming'
-  | 'reloading';
+  | 'reloading'
+  | 'electrical'; // GĐ14
 
 export const SKILL_IDS: SkillId[] = [
   'strength',
@@ -67,6 +68,7 @@ export const SKILL_IDS: SkillId[] = [
   'mechanics',
   'aiming', // GĐ11
   'reloading', // GĐ11
+  'electrical', // GĐ14
 ];
 
 export const SKILL_NAME: Record<SkillId, string> = {
@@ -83,6 +85,7 @@ export const SKILL_NAME: Record<SkillId, string> = {
   mechanics: 'Cơ khí',
   aiming: 'Ngắm bắn',
   reloading: 'Nạp đạn',
+  electrical: 'Điện',
 };
 
 /** One-line effect text shown in the skills panel (per level). */
@@ -100,6 +103,7 @@ export const SKILL_EFFECT: Record<SkillId, string> = {
   mechanics: 'Sửa xe nhiều hơn +2/cấp, câu dây dễ hơn, sửa nhanh hơn / cấp',
   aiming: '+4% tỉ lệ trúng, +2% chí mạng / cấp',
   reloading: 'Nạp đạn / thông nòng nhanh hơn 5% / cấp',
+  electrical: 'Câu dây bằng Điện, chế đèn pin/radio/cảm biến, sửa máy phát nhanh hơn / cấp',
 };
 
 export const MAX_SKILL_LEVEL = 10;
@@ -186,6 +190,10 @@ export const SKILL_XP = {
   aimingPerKill: 8, // GĐ11: XP bonus per zombie killed with a gun
   reloadingPerReload: 5, // GĐ11: XP per completed reload
   reloadingPerClear: 5, // GĐ11: XP per cleared jam
+  electricalCraft: 5, // GĐ14: XP per electrical craft (flashlight / radio / sensor)
+  electricalHotwire: 8, // GĐ14: XP per successful hotwire via Electrical
+  electricalRepair: 10, // GĐ14: XP per generator repair
+  electricalSensor: 5, // GĐ14: XP per placed motion sensor
 } as const;
 
 // --- skill effects -------------------------------------------------------------
@@ -289,9 +297,10 @@ export function reloadTimeMult(reloadingLevel: number): number {
 }
 
 // --- GĐ9: mechanics -----------------------------------------------------------
-// (Zomboid: hotwiring needs Electrical 1 + Mechanics 2 — this game has
-// no Electrical skill, so the gate is Mechanics 1 and the chance rises
-// with the level. Repairs restore more and take less time as you level.)
+// (Zomboid: hotwiring needs Electrical 1 + Mechanics 2 — this game
+// lets either skill open the car (GĐ14 adds the Electrical path);
+// the chance rises with the higher level. Repairs restore more and
+// take less time as you level.)
 // GĐ9: the Mechanics math lives in vehicles.ts (single source of truth);
 // re-exported here so skill consumers have one import site.
 export {
@@ -301,6 +310,17 @@ export {
   engineRepairAmount,
   bodyRepairAmount,
 } from './vehicles';
+
+// --- GĐ14: electrical -----------------------------------------------------------
+// (Zomboid: Electrical is the wiring skill — hotwire by either skill,
+// build radios, repair generators. The math lives in electrical.ts;
+// re-exported here so skill consumers have one import site.)
+export {
+  canHotwireEither,
+  hotwireEffectiveLevel,
+  electricalTimeMult,
+  genRepairAmount,
+} from './electrical';
 
 // --- panic (Zomboid) -------------------------------------------------------------
 export const PANIC = {

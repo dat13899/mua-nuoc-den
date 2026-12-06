@@ -33,6 +33,7 @@
 
 import { Inventory, itemDef, makeItem, type ItemInstance } from './items';
 import type { Furniture } from './interior';
+import { SKILL_NAME, type SkillId, type SkillsState } from './skills';
 
 export type BuildKind = 'wall' | 'floor' | 'crate' | 'collector' | 'generator';
 
@@ -54,6 +55,9 @@ export interface Recipe {
   buildKind?: BuildKind;
   /** GĐ5: cooking recipes need a stove nearby */
   needsStove?: boolean;
+  /** GĐ14: minimum skill level to attempt the recipe (shown as a
+   * missing requirement when the player is below it). */
+  skillReq?: { skill: SkillId; level: number };
 }
 
 export const RECIPES: Recipe[] = [
@@ -110,6 +114,49 @@ export const RECIPES: Recipe[] = [
       { id: 'lighter', count: 1, consumed: false },
     ],
     result: { id: 'torch', count: 1 },
+  },
+  {
+    // GĐ14: flashlight (Zomboid: a flashlight is brighter than a torch
+    // but eats batteries — 1 battery + 1 bulb, Electrical 1).
+    id: 'flashlight',
+    name: 'Đèn pin',
+    timeSec: 8,
+    ingredients: [
+      { id: 'battery', count: 1, consumed: true },
+      { id: 'bulb', count: 1, consumed: true },
+    ],
+    result: { id: 'flashlight', count: 1 },
+    skillReq: { skill: 'electrical', level: 1 },
+  },
+  {
+    // GĐ14: handheld radio (Zomboid: build a radio from parts — the
+    // result is the same `radio` item houses have: 1 battery per
+    // 6 game-hours, 09:00 forecast while on. Electrical 2).
+    id: 'hand_radio',
+    name: 'Radio cầm tay',
+    timeSec: 12,
+    ingredients: [
+      { id: 'radio_parts', count: 1, consumed: true },
+      { id: 'wire', count: 1, consumed: true },
+      { id: 'battery', count: 1, consumed: true },
+    ],
+    result: { id: 'radio', count: 1 },
+    skillReq: { skill: 'electrical', level: 2 },
+  },
+  {
+    // GĐ14: motion sensor (Zomboid: a door sensor built from
+    // electronics — place it on a door from the inventory; it chirps
+    // when a zombie comes within 10m. Electrical 5).
+    id: 'motion_sensor',
+    name: 'Cảm biến chuyển động',
+    timeSec: 10,
+    ingredients: [
+      { id: 'radio_parts', count: 1, consumed: true },
+      { id: 'wire', count: 2, consumed: true },
+      { id: 'battery', count: 1, consumed: true },
+    ],
+    result: { id: 'motion_sensor', count: 1 },
+    skillReq: { skill: 'electrical', level: 5 },
   },
   {
     id: 'build_wall',
@@ -193,9 +240,11 @@ export function removeDefs(inv: Inventory, defId: string, count: number): void {
 
 /**
  * Can this recipe be made right now? `missing` lists what is short, in
- * human-readable form ("Ván gỗ 1/3", "Búa (cần có)").
+ * human-readable form ("Ván gỗ 1/3", "Búa (cần có)"). `skills` is
+ * optional — without it a skill-gated recipe reports its requirement
+ * as missing (the safe default: the requirement cannot be proven met).
  */
-export function canCraft(recipe: Recipe, inv: Inventory): { ok: boolean; missing: string[] } {
+export function canCraft(recipe: Recipe, inv: Inventory, skills?: SkillsState): { ok: boolean; missing: string[] } {
   const missing: string[] = [];
   for (const ing of recipe.ingredients) {
     const have = countOfDef(inv, ing.id);
@@ -204,6 +253,12 @@ export function canCraft(recipe: Recipe, inv: Inventory): { ok: boolean; missing
       if (have < ing.count) missing.push(`${def.name} ${have}/${ing.count}`);
     } else if (have < 1) {
       missing.push(`${def.name} (cần có)`);
+    }
+  }
+  if (recipe.skillReq) {
+    const have = skills?.[recipe.skillReq.skill]?.level ?? 0;
+    if (have < recipe.skillReq.level) {
+      missing.push(`${SKILL_NAME[recipe.skillReq.skill]} cấp ${have}/${recipe.skillReq.level}`);
     }
   }
   return { ok: missing.length === 0, missing };

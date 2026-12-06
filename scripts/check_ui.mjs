@@ -129,7 +129,7 @@ check('skills: longest level-10 effect fits one line', (() => {
   const s = 'chạy mệt ít hơn 50%, hồi mệt nhanh 100%';
   return estW(s) < SKILLS_PANEL_W - 370 - 16;
 })(), estW('chạy mệt ít hơn 50%, hồi mệt nhanh 100%'));
-check('skills: all 13 skill names are real (no misread row; GĐ11 adds Aiming + Reloading)', Object.keys(SKILL_NAME).length === 13 && SKILL_NAME.lightfooted === 'Bước nhẹ' && SKILL_NAME.aiming === 'Ngắm bắn' && SKILL_NAME.reloading === 'Nạp đạn', JSON.stringify(SKILL_NAME));
+check('skills: all 14 skill names are real (no misread row; GĐ11 adds Aiming + Reloading, GĐ14 adds Electrical)', Object.keys(SKILL_NAME).length === 14 && SKILL_NAME.lightfooted === 'Bước nhẹ' && SKILL_NAME.aiming === 'Ngắm bắn' && SKILL_NAME.reloading === 'Nạp đạn' && SKILL_NAME.electrical === 'Điện', JSON.stringify(SKILL_NAME));
 
 // --- inventory / health panels --------------------------------------------
 check('inv: panel width >= 680px', INV_PANEL_W >= 680, INV_PANEL_W);

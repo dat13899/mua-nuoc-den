@@ -9,9 +9,10 @@
 //   speed and fuel tank.
 // - A car needs fuel + a working engine. The key is in the ignition
 //   (starts freely), in the glovebox (found on first entry) or missing
-//   (hotwire: Zomboid needs Electrical 1 + Mechanics 2 — this game has
-//   no Electrical skill, so the rule is Mechanics 1 + a success chance
-//   that rises with Mechanics level; a failed hotwire makes noise).
+//   (hotwire: Zomboid needs Electrical 1 + Mechanics 2 — this game
+//   lets either skill open the car: Mechanics 1 (GĐ9) or Electrical 1
+//   (GĐ14); the chance/time use the higher of the two levels, and a
+//   failed hotwire makes noise).
 // - Fuel: gasoline is 1 unit per can (GĐ8 item, 1.0 kg). Driving burns
 //   fuel per metre; siphoning moves fuel from another car into cans;
 //   gas stations (real OSM `amenity=fuel` POIs) refuel the car directly
@@ -309,8 +310,9 @@ export function driveStep(car: CarState, input: DriveInput, dt: number): DriveSt
 }
 
 // --- hotwire / repair (Mechanics) --------------------------------------------
-/** Hotwiring needs Mechanics 1 (Zomboid: Electrical 1 + Mechanics 2;
- * this game has no Electrical skill, so the gate is Mechanics 1). */
+/** Hotwiring needs Mechanics 1 (GĐ9; GĐ14 adds the Electrical 1 path —
+ * see canHotwireEither in electrical.ts). Kept as-is: check_phase9
+ * pins the single-skill gate. */
 export function canHotwire(mechanicsLevel: number): boolean {
   return mechanicsLevel >= 1;
 }

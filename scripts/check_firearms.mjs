@@ -294,7 +294,7 @@ check('loot: MapScene lootFor() uses POLICE_LOOT inside police buildings',
 
 // --- skills ---------------------------------------------------------------------
 check('13 skills: Aiming + Reloading added (SKILL_IDS, SKILL_NAME)',
-  SKILL_IDS.length === 13 && SKILL_IDS.includes('aiming') && SKILL_IDS.includes('reloading') &&
+  SKILL_IDS.length === 14 && SKILL_IDS.includes('aiming') && SKILL_IDS.includes('reloading') && SKILL_IDS.includes('electrical') &&
   SKILL_NAME.aiming === 'Ngắm bắn' && SKILL_NAME.reloading === 'Nạp đạn', JSON.stringify(SKILL_IDS));
 check('skill XP: aiming per shot 2 / hit 4 / kill 8; reloading per reload 5 / clear 5',
   SKILL_XP.aimingPerShot === 2 && SKILL_XP.aimingPerHit === 4 && SKILL_XP.aimingPerKill === 8 &&

@@ -160,5 +160,13 @@ if (portrait.status !== 0) {
   failed = true;
   console.log(`!! check_portrait.mjs FAILED (exit ${portrait.status})`);
 }
+// GĐ14 electrical check (14th skill: hotwire by either skill, flashlight /
+// handheld radio / motion sensor crafts, generator wear + repair)
+console.log('\n=== check_electrical.mjs ===');
+const electrical = spawnSync(process.execPath, ['scripts/check_electrical.mjs'], { stdio: 'inherit' });
+if (electrical.status !== 0) {
+  failed = true;
+  console.log(`!! check_electrical.mjs FAILED (exit ${electrical.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

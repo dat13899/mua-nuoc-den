@@ -345,14 +345,20 @@ const changed = execSync('git diff --name-only master', { encoding: 'utf8' })
 // near-spawn ring; nothing else in those files changed, and the
 // numbers + distribution are covered by
 // scripts/check_zombie_density.mjs instead.
+// GĐ14: vehicles.ts / crafting.ts are NOT in this list any more either
+// — the electrical feature intentionally changes them (vehicles.ts:
+// comment-only, the hotwire math is untouched and still pinned by
+// check_phase9; crafting.ts: 3 skill-gated recipes + the skillReq
+// gate, covered by scripts/check_phase4.mjs and
+// scripts/check_electrical.mjs instead).
 const protectedFiles = [
   'src/food.ts',
-  'src/medical.ts', 'src/weather.ts', 'src/vehicles.ts',
-  'src/crafting.ts', 'src/difficulty.ts',
+  'src/medical.ts', 'src/weather.ts',
+  'src/difficulty.ts',
   'public/maps/hoang-cau.json',
 ];
 const touched = protectedFiles.filter((f) => changed.includes(f));
-check('no gameplay-number file changed (zombies/survival/food/medical/weather/vehicles/crafting/difficulty/save/interior/map; items/skills/audio are GĐ11, see check_firearms)', touched.length === 0, touched.join(', '));
+check('no gameplay-number file changed (zombies/survival/food/medical/weather/vehicles/crafting/difficulty/save/interior/map; items/skills/audio are GĐ11, see check_firearms; vehicles/crafting are GĐ14, see check_electrical)', touched.length === 0, touched.join(', '));
 
 unlinkSync(out);
 console.log(fail === 0 ? '\nALL WORLD CHECKS PASSED' : `\n${fail} WORLD CHECK(S) FAILED`);

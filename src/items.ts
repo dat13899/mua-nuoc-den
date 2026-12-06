@@ -207,6 +207,17 @@ export const ITEM_DEFS: Record<string, ItemDef> = {
   // often carry the key to the car they drove). The key's car is
   // stored on the instance (carIdx) — see rollCorpseLoot.
   car_key: { id: 'car_key', name: 'Chìa khóa xe', kind: 'misc', weight: 0.05 },
+  // --- GĐ14: electrical (Zomboid: wire / bulbs / radio parts are the
+  // raw materials of the Electrical skill — found on shelves, desks,
+  // counters and in car trunks. A flashlight is a brighter, tighter
+  // light than a torch (0.4 vs 0.25) with the same 6-game-hour charge;
+  // a motion sensor is placed on a door and chirps when a zombie
+  // comes within 10m of it.)
+  wire: { id: 'wire', name: 'Dây điện', kind: 'misc', weight: 0.2 },
+  bulb: { id: 'bulb', name: 'Bóng đèn', kind: 'misc', weight: 0.1 },
+  radio_parts: { id: 'radio_parts', name: 'Linh kiện radio', kind: 'misc', weight: 0.3 },
+  flashlight: { id: 'flashlight', name: 'Đèn pin', kind: 'weapon', weight: 0.4, damage: 4, range: 1.2, cooldown: 0.5, durability: 100, knockback: 0.5, burnPerMin: 100 / 360, light: 0.4 },
+  motion_sensor: { id: 'motion_sensor', name: 'Cảm biến chuyển động', kind: 'misc', weight: 0.5 },
 };
 
 // --- GĐ13: skill books (Zomboid: 5 volumes per learnable skill) -------
@@ -253,6 +264,7 @@ const BOOK_SKILL_VN: Record<SkillId, string> = {
   mechanics: 'Cơ khí',
   aiming: 'Ngắm bắn',
   reloading: 'Nạp đạn',
+  electrical: 'Điện', // GĐ14: the name exists for titles; no books (BOOK_SKILLS unchanged)
 };
 
 for (const skill of BOOK_SKILLS) {
@@ -600,6 +612,10 @@ export const LOOT_TABLES: Record<ContainerType, LootTable> = {
       { id: 'car_parts', w: 1, min: 1, max: 1 },
       { id: 'scrap_metal', w: 2, min: 1, max: 2 },
       { id: 'spare_tire', w: 0.3, min: 1, max: 1 },
+      // GĐ14: electrical parts on the shelf (wire / bulb / radio parts)
+      { id: 'wire', w: 2, min: 1, max: 2 },
+      { id: 'bulb', w: 1.5, min: 1, max: 2 },
+      { id: 'radio_parts', w: 1, min: 1, max: 1 },
     ],
   },
   counter: {
@@ -632,6 +648,10 @@ export const LOOT_TABLES: Record<ContainerType, LootTable> = {
       // GĐ9: car parts on the counter
       { id: 'car_parts', w: 0.5, min: 1, max: 1 },
       { id: 'scrap_metal', w: 1, min: 1, max: 2 },
+      // GĐ14: electrical parts on the counter
+      { id: 'wire', w: 1.5, min: 1, max: 2 },
+      { id: 'bulb', w: 1, min: 1, max: 1 },
+      { id: 'radio_parts', w: 0.5, min: 1, max: 1 },
       // GĐ11: a few rounds left on a shop counter (rare)
       { id: 'ammo_9mm', w: 0.3, min: 4, max: 8 },
     ],
@@ -671,6 +691,10 @@ export const LOOT_TABLES: Record<ContainerType, LootTable> = {
       // GĐ9: car parts on the desk
       { id: 'car_parts', w: 0.5, min: 1, max: 1 },
       { id: 'scrap_metal', w: 1, min: 1, max: 2 },
+      // GĐ14: electrical parts in a desk drawer
+      { id: 'wire', w: 2, min: 1, max: 2 },
+      { id: 'bulb', w: 1.5, min: 1, max: 2 },
+      { id: 'radio_parts', w: 1, min: 1, max: 1 },
     ],
   },
   // --- GĐ9: car trunk — rolled once at car spawn (see vehicles.ts).
@@ -701,6 +725,9 @@ export const LOOT_TABLES: Record<ContainerType, LootTable> = {
       { id: 'shotgun_12g', w: 0.15, min: 1, max: 1 },
       { id: 'ammo_9mm', w: 0.5, min: 4, max: 8 },
       { id: 'ammo_shell', w: 0.3, min: 2, max: 4 },
+      // GĐ14: electrical parts in the trunk (garage spares)
+      { id: 'wire', w: 1, min: 1, max: 1 },
+      { id: 'bulb', w: 0.5, min: 1, max: 1 },
     ],
   },
 };

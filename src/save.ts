@@ -91,6 +91,16 @@ export interface GeneratorSave {
   y: number;
   fuel: number;
   on: boolean;
+  /** GĐ14: condition 0-100 (missing = 100 — a generator that never
+   * wore down, e.g. from an old save, is at full condition). */
+  condition?: number;
+}
+
+/** GĐ14: a motion sensor placed on a door — building index + the last
+ * game-minute it alerted (the 5-minute cooldown is measured from it). */
+export interface SensorSave {
+  bIdx: number;
+  lastAlertMin: number;
 }
 
 /** GĐ13: a corpse on the ground — position + what it was + its
@@ -200,6 +210,9 @@ export interface RunSave {
   built: BuiltSave[];
   plots: [string, Plot][];
   generators: GeneratorSave[];
+  /** GĐ14: motion sensors placed on doors (optional — saves from
+   * before this feature do not have it; the scene starts empty then). */
+  sensors?: SensorSave[];
   cars: CarState[];
   /** GĐ13: corpses with their loot (optional — saves from before
    * this feature do not have it; the scene starts empty then). */
@@ -379,6 +392,37 @@ function isCorpseArray(v: unknown): boolean {
   );
 }
 
+/** GĐ14 generators: every entry is an object with a numeric position +
+ * fuel and a boolean on-flag; condition is optional (old saves do not
+ * have it) but when present must be a number 0-100 (applySaveData
+ * spreads it into the live generator — a broken entry would corrupt
+ * the wear tick and the interact label). */
+function isGeneratorArray(v: unknown): boolean {
+  return (
+    Array.isArray(v) &&
+    v.every(
+      (g) =>
+        isObj(g) &&
+        isNum(g.x) &&
+        isNum(g.y) &&
+        isNum(g.fuel) &&
+        isBool(g.on) &&
+        (g.condition === undefined ||
+          (isNum(g.condition) && g.condition >= 0 && g.condition <= 100)),
+    )
+  );
+}
+
+/** GĐ14 motion sensors: optional (old saves do not have the field).
+ * When present, every entry carries a numeric building index + a
+ * numeric last-alert minute (applySaveData spreads them into the
+ * live sensor list — a broken entry would corrupt the sensor tick). */
+function isSensorArray(v: unknown): boolean {
+  if (v === undefined) return true;
+  if (!Array.isArray(v)) return false;
+  return v.every((s) => isObj(s) && isNum(s.bIdx) && isNum(s.lastAlertMin));
+}
+
 /** Container loot: [key, items[]] pairs with valid items. */
 function isContainerLoot(v: unknown): boolean {
   return isPairArray(v) && v.every(([, items]) => isItemArray(items));
@@ -495,6 +539,7 @@ export function validateSave(data: unknown): SaveData | null {
     !isBuiltArray(r.built) ||
     !isPairObjectArray(r.plots) ||
     !isObjectArray(r.generators) ||
+    !isGeneratorArray(r.generators) ||
     !isCarArray(r.cars) ||
     !isObjectArray(r.fuelPumps)
   ) {
@@ -503,6 +548,7 @@ export function validateSave(data: unknown): SaveData | null {
   if (!isHelicopter(r.helicopter)) return null;
   if (!isAlarms(r.alarms)) return null;
   if (!isCorpseArray(r.corpses)) return null;
+  if (!isSensorArray(r.sensors)) return null;
   if (!isBooks(r.books)) return null;
   if (!isNum(r.driving) || !isBool(r.radioOn) || !isNum(r.radioMin) || !isNum(r.lastForecastDay)) return null;
   return data as unknown as SaveData;

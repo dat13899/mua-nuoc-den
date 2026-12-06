@@ -221,6 +221,18 @@ import {
   serializeAlarms,
   type AlarmState,
 } from '../alarms';
+// GĐ14: electrical — hotwire by either skill, generator wear/repair,
+// motion sensors. Pure logic in electrical.ts; the scene only wires it
+// to input / timed actions / save.
+import {
+  ELECTRICAL,
+  electricalTimeMult,
+  genCondition,
+  genRepairAmount,
+  genWearAfter,
+  scanMotionSensors,
+  type MotionSensor,
+} from '../electrical';
 // GĐ6: wounds / first aid / Knox infection / pain / food poisoning
 import {
   MED,
@@ -260,6 +272,7 @@ import {
   aimingHitBonus,
   bestSkill,
   buildCharacter,
+  canHotwireEither,
   carpentryTimeMult,
   carryCapacity,
   cookingHungerMult,
@@ -268,6 +281,7 @@ import {
   fitnessRegenMult,
   freshSkills,
   gainXp,
+  hotwireEffectiveLevel,
   isCookedFood,
   lightfootedHearMult,
   panicDamageMult,
@@ -557,7 +571,7 @@ interface OpenContainer {
 // GĐ13 adds read (skill books — pages already read are kept, the
 // next read resumes from there; see cancelTimed / completeTimed).
 interface TimedAction {
-  kind: 'craft' | 'dismantle' | 'barricade' | 'unbarricade' | 'build' | 'cook' | 'fish' | 'forage' | 'dig' | 'worms' | 'watch' | 'siphon' | 'hotwire' | 'repair' | 'refuel' | 'pumpfill' | 'reload' | 'clearJam' | 'read';
+  kind: 'craft' | 'dismantle' | 'barricade' | 'unbarricade' | 'build' | 'cook' | 'fish' | 'forage' | 'dig' | 'worms' | 'watch' | 'siphon' | 'hotwire' | 'repair' | 'refuel' | 'pumpfill' | 'reload' | 'clearJam' | 'read' | 'repairGen';
   label: string;
   total: number; // s
   left: number; // s
@@ -576,6 +590,7 @@ interface TimedAction {
   refuelUnits?: number; // GĐ9: units to pump (refuel / pumpfill)
   gun?: ItemInstance; // GĐ11: the gun being reloaded / unjammed
   book?: ItemInstance; // GĐ13: the skill book being read
+  genIdx?: number; // GĐ14: generator the repair works on
 }
 
 // GĐ4: something the player built (wall / floor / crate), 1m x 1m tile.
@@ -590,11 +605,14 @@ interface Built {
 }
 
 // GĐ8: a placed generator (not a Built — it is an item the player put down).
+// GĐ14: `condition` is 0-100 (undefined = 100 — a generator that never
+// wore down, e.g. from an old save). At 0 it stops and needs repair.
 interface Generator {
   x: number;
   y: number;
   fuel: number; // gasoline units (0..GENERATOR.fuelCap)
   on: boolean;
+  condition?: number;
 }
 
 interface SegRef {
@@ -778,6 +796,9 @@ export class MapScene extends Phaser.Scene {
   private bodyTemp = 37; // °C core temperature
   private generators: Generator[] = [];
   private genNoiseT = 0; // s until the next generator-noise re-emit
+  // GĐ14: motion sensors placed on doors + the scan throttle (real s).
+  private sensors: MotionSensor[] = [];
+  private sensorScanT = 0;
   private radioOn = false;
   private radioMin = 0; // game-minutes listened on the current battery
   private broadcast = ''; // last radio broadcast text (shown in the HUD)
@@ -1079,6 +1100,8 @@ export class MapScene extends Phaser.Scene {
     this.wetness = 0;
     this.bodyTemp = 37;
     this.generators = [];
+    this.sensors = [];
+    this.sensorScanT = 0;
     this.genNoiseT = 0;
     this.radioOn = false;
     this.radioMin = 0;
@@ -2009,7 +2032,8 @@ export class MapScene extends Phaser.Scene {
       );
     }
     // GĐ4: a lit torch burns down while equipped (360 game-minutes);
-    // when it burns out it is gone
+    // when it burns out it is gone. GĐ14: a flashlight burns its
+    // charge the same way (1 battery per charge — craft a new one).
     const w = this.equippedWeapon;
     if (w) {
       const burn = itemDef(w).burnPerMin;
@@ -2018,7 +2042,9 @@ export class MapScene extends Phaser.Scene {
         if (w.condition <= 0) {
           this.inventory.removeItem(w);
           this.equippedWeapon = null;
-          this.showNotice('Đuốc đã tắt');
+          this.showNotice(
+            w.defId === 'flashlight' ? 'Đèn pin hết pin — chế cái mới bằng pin + bóng đèn' : 'Đuốc đã tắt',
+          );
           if (this.invOpen) this.buildPanel();
         }
       }
@@ -2221,6 +2247,15 @@ export class MapScene extends Phaser.Scene {
         g.on = false;
         this.showNotice('Máy phát điện hết xăng!');
       }
+      // GĐ14: a running generator wears out (1 condition per
+      // game-hour); at 0 it dies and cannot be restarted until it is
+      // repaired (Electrical 3 + scrap metal + wire).
+      const condBefore = genCondition(g);
+      g.condition = genWearAfter(condBefore, gmin / 60);
+      if (condBefore > 0 && g.condition <= 0) {
+        g.on = false;
+        this.showNotice('Máy phát điện đã hỏng! Cần sửa (Điện 3 + phế liệu + dây điện).');
+      }
     }
     if (anyGenOn) {
       this.genNoiseT -= dt;
@@ -2252,6 +2287,30 @@ export class MapScene extends Phaser.Scene {
           this.emitNoise('alarm', door.mid.x, door.mid.y);
         }
         this.sfx.setAlarmLevel(this.alarmLevelFor(this.alarms.active.bIdx));
+      }
+    }
+
+    // --- GĐ14: motion sensors — scanned once a real second; a sensor
+    // chirps (player-only alert, no zombie noise) when a zombie is
+    // within 10m of its door, at most once per 5 game-minutes per
+    // sensor. The tick runs on game-minutes, so the cooldown is in
+    // game time (sleeping through an alert still spends it).
+    this.sensorScanT -= dt;
+    if (this.sensorScanT <= 0) {
+      this.sensorScanT = ELECTRICAL.sensorScanSec;
+      const fired = scanMotionSensors(
+        this.sensors,
+        this.zombies,
+        (b) => {
+          const d = this.getDoor(b);
+          return { x: d.mid.x, y: d.mid.y };
+        },
+        this.clockMin,
+      );
+      for (const i of fired) {
+        this.sensors[i].lastAlertMin = this.clockMin;
+        this.sfx.beep();
+        this.showNotice('Cảm biến chuyển động: có zombie gần cửa!');
       }
     }
 
@@ -2647,6 +2706,29 @@ export class MapScene extends Phaser.Scene {
         this.showNotice('Đã bật radio (dùng pin)');
       } else {
         this.showNotice('Radio cần pin — tìm pin trong nhà rồi bật lại.');
+      }
+    } else if (inst.defId === 'motion_sensor') {
+      // GĐ14: place the sensor on the nearest door (within 2m of the
+      // opening) — one sensor per door, max 10 placed. It chirps when
+      // a zombie comes within 10m of that door.
+      if (this.sensors.length >= ELECTRICAL.sensorMax) {
+        this.showNotice(`Đã đặt tối đa ${ELECTRICAL.sensorMax} cảm biến`);
+      } else {
+        const bIdx = this.nearestDoorIdx(ELECTRICAL.sensorPlaceReach);
+        if (bIdx === null) {
+          this.showNotice('Đứng gần cửa (trong 2m) để đặt cảm biến');
+        } else if (this.sensors.some((s) => s.bIdx === bIdx)) {
+          this.showNotice('Cửa này đã có cảm biến rồi');
+        } else {
+          this.sensors.push({
+            bIdx,
+            lastAlertMin: this.clockMin - ELECTRICAL.sensorCooldownMin,
+          });
+          this.inventory.removeItem(inst);
+          this.gainSkillXp('electrical', SKILL_XP.electricalSensor);
+          this.showNotice('Đã đặt cảm biến chuyển động ở cửa — nó sẽ kêu khi có zombie trong 10m');
+          if (this.invOpen) this.buildPanel();
+        }
       }
     } else if (inst.defId === 'generator') {
       // GĐ8: place the generator on the ground (outdoors, like a build).
@@ -3488,7 +3570,8 @@ export class MapScene extends Phaser.Scene {
     this.buildPanel();
   }
 
-  /** L near a locked car: hotwire it (Mechanics 1+, 15s, chance by level). */
+  /** L near a locked car: hotwire it (Mechanics 1+ OR Electrical 1+,
+   * 15s, chance by the higher level). */
   private tryHotwire(): void {
     const idx = this.nearestCarIdx();
     if (idx === null) {
@@ -3504,11 +3587,15 @@ export class MapScene extends Phaser.Scene {
       this.showNotice('Xe này không khóa — lên xe bằng E là đi được');
       return;
     }
-    const lv = skillLevel(this.character.skills, 'mechanics');
-    if (lv < 1) {
-      this.showNotice('Cần Cơ khí cấp 1 mới câu dây được (sửa xe để lên cấp)');
+    // GĐ14: either skill opens the car (GĐ9 Mechanics 1, or Zomboid's
+    // Electrical 1); the chance/time use the higher level.
+    const mechLv = skillLevel(this.character.skills, 'mechanics');
+    const elecLv = skillLevel(this.character.skills, 'electrical');
+    if (!canHotwireEither(mechLv, elecLv)) {
+      this.showNotice('Cần Cơ khí cấp 1 hoặc Điện cấp 1 mới câu dây được');
       return;
     }
+    const lv = hotwireEffectiveLevel(mechLv, elecLv);
     const secs = VEHICLES.hotwireTimeSec * mechanicsTimeMult(lv);
     const chance = Math.round(hotwireChance(lv) * 100);
     this.startTimed({
@@ -4142,6 +4229,8 @@ export class MapScene extends Phaser.Scene {
       built: this.built.map((b) => ({ x: b.x, y: b.y, kind: b.kind, loot: b.loot.map((it) => ({ ...it })), water: b.water })),
       plots: [...this.plots.entries()],
       generators: this.generators.map((g) => ({ ...g })),
+      // GĐ14: motion sensors placed on doors (position + last alert)
+      sensors: this.sensors.map((s) => ({ ...s })),
       // GĐ13: corpses with their (possibly partly looted) loot
       corpses: this.corpses.map((c) => ({ ...c, loot: c.loot.map((it) => ({ ...it })) })),
       cars: this.cars.map((c) => ({ ...c, trunk: c.trunk.map((it) => ({ ...it })) })),
@@ -4260,6 +4349,11 @@ export class MapScene extends Phaser.Scene {
     this.built = r.built.map((b) => ({ x: b.x, y: b.y, kind: b.kind as BuildKind, loot: b.loot.map((it) => ({ ...it })), water: b.water }));
     this.plots = new Map(r.plots);
     this.generators = r.generators.map((g) => ({ ...g }));
+    // GĐ14: motion sensors (old saves have no field — start empty).
+    // A sensor whose door no longer exists is dropped, not crashed on.
+    this.sensors = (r.sensors ?? [])
+      .filter((s) => s.bIdx >= 0 && s.bIdx < this.map.buildings.length)
+      .map((s) => ({ ...s }));
     // GĐ13: corpses (old saves have no field — start empty). Rotten
     // corpses are swept at once, so a body that died 12+ game-hours
     // before the save is not resurrected by loading.
@@ -5184,15 +5278,20 @@ export class MapScene extends Phaser.Scene {
         consider({ kind: 'collector', label: `Lấy nước mưa (chai) — còn ${Math.floor(water)}`, dist: d, collector: bi });
       }
     });
-    // GĐ8: placed generators (within 2m) — add fuel / switch on-off
+    // GĐ8: placed generators (within 2m) — add fuel / switch on-off.
+    // GĐ14: the label shows the condition; a broken one offers repair.
     this.generators.forEach((g, gi) => {
       const d = Math.hypot(g.x - px, g.y - py);
       if (d >= 2) return;
-      const label = g.on
-        ? `Máy phát điện: ĐANG CHẠY (xăng ${g.fuel.toFixed(1)}/${GENERATOR.fuelCap}) — E: tắt`
-        : g.fuel > 0
-          ? `Máy phát điện: TẮT (xăng ${g.fuel.toFixed(1)}) — E: bật`
-          : 'Máy phát điện: hết xăng — E: đổ xăng (cần xăng trong túi)';
+      const cond = Math.round(genCondition(g));
+      const label =
+        genCondition(g) <= 0
+          ? 'Máy phát điện: ĐÃ HỎNG — E: sửa (cần Điện 3 + phế liệu + dây điện)'
+          : g.on
+            ? `Máy phát điện: ĐANG CHẠY (xăng ${g.fuel.toFixed(1)}/${GENERATOR.fuelCap}, tình trạng ${cond}%) — E: tắt`
+            : g.fuel > 0
+              ? `Máy phát điện: TẮT (xăng ${g.fuel.toFixed(1)}, tình trạng ${cond}%) — E: bật`
+              : 'Máy phát điện: hết xăng — E: đổ xăng (cần xăng trong túi)';
       consider({ kind: 'generator', label, dist: d, generator: gi });
     });
     // GĐ9: cars (E to get in) + fuel pumps (E to fill cans from the station)
@@ -5429,11 +5528,63 @@ export class MapScene extends Phaser.Scene {
     if (this.invOpen) this.buildPanel();
   }
 
+  /** Nearest building whose door opening is within `reach` metres of
+   * the player (null when none) — GĐ14 sensor placement reuses the
+   * eye-fix4 door-reach test and the updateInteract spatial grid. */
+  private nearestDoorIdx(reach: number): number | null {
+    const px = this.player.x;
+    const py = this.player.y;
+    const cx = Math.floor(px / CELL);
+    const cy = Math.floor(py / CELL);
+    let best: number | null = null;
+    let bestD = Infinity;
+    for (let gx = cx - 1; gx <= cx + 1; gx++) {
+      for (let gy = cy - 1; gy <= cy + 1; gy++) {
+        for (const i of this.buildingGrid.get(this.gridKey(gx, gy)) ?? []) {
+          const d = distToDoorOpening(px, py, this.getDoor(i));
+          if (d < reach && d < bestD) {
+            best = i;
+            bestD = d;
+          }
+        }
+      }
+    }
+    return best;
+  }
+
   /** E at a generator: pour in all the gasoline carried (up to the cap)
    * and switch it on; E again switches it off. */
   private useGenerator(idx: number): void {
     const g = this.generators[idx];
     if (!g) return;
+    // GĐ14: a worn-out generator (condition 0) cannot start — repair it
+    // (Electrical 3 + scrap metal + wire, timed; faster and better by
+    // Electrical level). The parts are consumed when the repair
+    // finishes (like crafting), so dropping them mid-repair fails it.
+    if (genCondition(g) <= 0) {
+      const lv = skillLevel(this.character.skills, 'electrical');
+      if (lv < ELECTRICAL.genRepairMinLevel) {
+        this.showNotice(`Máy phát đã hỏng — cần Điện cấp ${ELECTRICAL.genRepairMinLevel} mới sửa được`);
+        return;
+      }
+      if (countOfDef(this.inventory, 'scrap_metal') < 1 || countOfDef(this.inventory, 'wire') < 1) {
+        this.showNotice('Sửa máy phát cần 1 kim loại phế liệu + 1 dây điện');
+        return;
+      }
+      if (this.timed) {
+        this.showNotice('Đang làm việc khác — đợi xong đã');
+        return;
+      }
+      const secs = ELECTRICAL.genRepairTimeSec * electricalTimeMult(lv);
+      this.startTimed({
+        kind: 'repairGen',
+        label: 'Đang sửa máy phát điện',
+        total: secs,
+        left: secs,
+        genIdx: idx,
+      });
+      return;
+    }
     if (g.on) {
       g.on = false;
       this.showNotice('Đã tắt máy phát điện');
@@ -6373,6 +6524,7 @@ export class MapScene extends Phaser.Scene {
       'mechanics', // GĐ9
       'aiming', // GĐ11
       'reloading', // GĐ11
+      'electrical', // GĐ14
     ];
     // GĐ11: the panel grows with the skill list (was hardcoded 11 rows)
     const H = 44 + skillIds.length * SKILLS_ROW_H + 52;
@@ -6407,6 +6559,9 @@ export class MapScene extends Phaser.Scene {
       mechanics: (lv) => `câu dây ${Math.round(hotwireChance(lv) * 100)}%, sửa nhanh ${Math.round((1 - mechanicsTimeMult(lv)) * 100)}%`,
       aiming: (lv) => `tỉ lệ trúng +${Math.round(aimingHitBonus(lv) * 100)}%, chí mạng ${Math.round(aimingCritChance(lv) * 100)}%`,
       reloading: (lv) => `nạp đạn nhanh ${Math.round((1 - reloadTimeMult(lv)) * 100)}%`,
+      // GĐ14: the hotwire chance shown is the Electrical path (the
+      // effective level is the higher of the two skills).
+      electrical: (lv) => `câu dây ${Math.round(hotwireChance(lv) * 100)}% bằng Điện, sửa máy phát +${genRepairAmount(lv)}`,
     };
     skillIds.forEach((id, i) => {
       const st = this.character.skills[id];
@@ -6507,6 +6662,12 @@ export class MapScene extends Phaser.Scene {
       const name = ITEM_DEFS[ing.id].name;
       parts.push(ing.consumed ? `${name} ${have}/${ing.count}` : `${name} ${have > 0 ? '✓' : '✗'}`);
     }
+    // GĐ14: a skill-gated recipe shows its requirement like an
+    // ingredient (current / required level).
+    if (r.skillReq) {
+      const lv = skillLevel(this.character.skills, r.skillReq.skill);
+      parts.push(`${SKILL_NAME[r.skillReq.skill]} ${lv}/${r.skillReq.level}`);
+    }
     return parts.join(', ');
   }
 
@@ -6549,7 +6710,7 @@ export class MapScene extends Phaser.Scene {
       y += 24;
       for (const r of list) {
         const idx = RECIPES.indexOf(r);
-        const chk = canCraft(r, this.inventory);
+        const chk = canCraft(r, this.inventory, this.character.skills);
         if (idx === this.craftSel) {
           c.add(this.add.rectangle(12, y - 2, W - 24, ROW_H, 0x3a5a7a, 0.9).setOrigin(0, 0));
         }
@@ -6575,7 +6736,7 @@ export class MapScene extends Phaser.Scene {
     drawSection('Xây dựng (chọn rồi đặt vị trí)', RECIPES.filter((r) => r.buildKind));
     // selected recipe + action
     const sel = RECIPES[this.craftSel];
-    const chk = sel ? canCraft(sel, this.inventory) : { ok: false, missing: [] as string[] };
+    const chk = sel ? canCraft(sel, this.inventory, this.character.skills) : { ok: false, missing: [] as string[] };
     const btnY = H - 64;
     if (sel) {
       const label = sel.buildKind ? 'Xây [Enter]' : 'Chế tạo [Enter]';
@@ -6609,7 +6770,7 @@ export class MapScene extends Phaser.Scene {
   private craftSelected(): void {
     const r = RECIPES[this.craftSel];
     if (!r) return;
-    const chk = canCraft(r, this.inventory);
+    const chk = canCraft(r, this.inventory, this.character.skills);
     if (!chk.ok) {
       this.showNotice(`Thiếu: ${chk.missing.join(', ')}`);
       return;
@@ -6790,7 +6951,7 @@ export class MapScene extends Phaser.Scene {
       }
       // re-validate: the player could not move, but the panel lets them
       // drop items mid-craft — if the ingredients are gone, fail cleanly
-      if (!canCraft(r, this.inventory).ok) {
+      if (!canCraft(r, this.inventory, this.character.skills).ok) {
         this.showNotice('Nguyên liệu không còn đủ — chế tạo thất bại');
         return;
       }
@@ -6816,6 +6977,13 @@ export class MapScene extends Phaser.Scene {
         this.gainSkillXp('carpentry', SKILL_XP.carpentryCraft);
       } else if (a.recipeId === 'splint') {
         this.gainSkillXp('firstAid', SKILL_XP.firstAidPerSplintCraft);
+      } else if (
+        a.recipeId === 'flashlight' ||
+        a.recipeId === 'hand_radio' ||
+        a.recipeId === 'motion_sensor'
+      ) {
+        // GĐ14: electrical crafts train Electrical
+        this.gainSkillXp('electrical', SKILL_XP.electricalCraft);
       }
       if (this.invOpen) this.buildPanel();
       if (this.craftOpen) this.buildCraftPanel();
@@ -7067,19 +7235,44 @@ export class MapScene extends Phaser.Scene {
       this.showNotice(`Đào được ${n} giun${dropped ? ` — ${dropped} con rơi xuống đất (túi đầy)` : ''}`);
       if (this.invOpen) this.buildPanel();
     } else if (a.kind === 'hotwire' && a.carIdx !== undefined) {
-      // GĐ9: hotwire — roll the chance by Mechanics level; a failure
-      // makes noise (the alarm / sparking attracts zombies)
+      // GĐ9: hotwire — roll the chance by the higher of Mechanics /
+      // Electrical (GĐ14); a failure makes noise (the alarm / sparking
+      // attracts zombies)
       const car = this.cars[a.carIdx];
       if (!car) return;
-      const lv = skillLevel(this.character.skills, 'mechanics');
+      const mechLv = skillLevel(this.character.skills, 'mechanics');
+      const elecLv = skillLevel(this.character.skills, 'electrical');
+      const lv = hotwireEffectiveLevel(mechLv, elecLv);
       if (Math.random() < hotwireChance(lv)) {
         car.hasKey = true; // now you know how to start it
-        this.gainSkillXp('mechanics', SKILL_XP.mechanicsHotwire);
+        // GĐ14: XP goes to the skill that opened the car (Electrical
+        // when it is the higher one, else the legacy Mechanics path).
+        if (elecLv > mechLv) this.gainSkillXp('electrical', SKILL_XP.electricalHotwire);
+        else this.gainSkillXp('mechanics', SKILL_XP.mechanicsHotwire);
         this.showNotice('Câu dây thành công — xe đã nổ máy được (lên xe bằng E)');
       } else {
         this.emitNoise('car', car.x, car.y);
         this.showNotice('Câu dây thất bại — tiếng động thu hút zombie!');
       }
+    } else if (a.kind === 'repairGen' && a.genIdx !== undefined) {
+      // GĐ14: generator repair — re-validate the parts (they could
+      // have been dropped mid-repair) and that the generator is still
+      // broken (it cannot have been repaired twice at once — there is
+      // only one timed action at a time, but the save could have been
+      // reloaded mid-repair).
+      const g = this.generators[a.genIdx];
+      if (!g || genCondition(g) > 0) return;
+      if (countOfDef(this.inventory, 'scrap_metal') < 1 || countOfDef(this.inventory, 'wire') < 1) {
+        this.showNotice('Nguyên liệu sửa máy phát không còn đủ — sửa thất bại');
+        return;
+      }
+      removeDefs(this.inventory, 'scrap_metal', 1);
+      removeDefs(this.inventory, 'wire', 1);
+      const lv = skillLevel(this.character.skills, 'electrical');
+      g.condition = Math.min(100, genRepairAmount(lv));
+      this.gainSkillXp('electrical', SKILL_XP.electricalRepair);
+      this.showNotice(`Đã sửa máy phát điện (tình trạng ${Math.round(g.condition)}%)`);
+      if (this.invOpen) this.buildPanel();
     } else if (a.kind === 'siphon' && a.carIdx !== undefined) {
       // GĐ9: siphon — up to 10 fuel units into gasoline cans (each can
       // is a stack of 10 units, 1.0 kg per unit, so only take what fits)

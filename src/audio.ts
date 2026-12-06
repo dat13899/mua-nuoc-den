@@ -315,6 +315,12 @@ export class SoundFX {
     this.tone('square', 660, 520, 0.05, 0.05);
   }
 
+  /** Motion-sensor chirp (GĐ14): one short rising beep, clearly
+   * distinct from the UI click (660 Hz) and the door creak. */
+  beep(): void {
+    this.tone('square', 1200, 1560, 0.12, 0.06);
+  }
+
   /** Car horn: two detuned square waves (Zomboid's horn is a
    * two-tone blast). */
   horn(): void {
