@@ -215,6 +215,12 @@ for (const [W, H] of [[1920, 1000], [1396, 881]]) {
   const L = controlPanelLayout(W, H, true);
   check(`panel ${W}x${H}: fits vertically (${L.panelY + L.panelH} <= ${H - 8}, ${L.cols} cols)`,
     L.panelY + L.panelH <= H - 8, `${L.panelY + L.panelH} vs ${H - 8}`);
+  // eye-fix7 (2): the panel's bottom note line (at panelY + panelH - 24,
+  // ~20px tall) must clear the menu footer at H-30 — the old budget let
+  // it overlap the footer by 12px at 1920x1000 (note 962-982 vs footer
+  // 970-996); at 1396x881 the old gap was 1px.
+  check(`panel ${W}x${H}: bottom note clears the menu footer (${L.panelY + L.panelH} <= ${H - 26})`,
+    L.panelY + L.panelH <= H - 26, `${L.panelY + L.panelH} vs ${H - 26}`);
   const badLine = lineFits(L);
   check(`panel ${W}x${H}: every line fits its column (font ${L.fontPx}px, colW ${Math.round(L.colW)}px)`,
     badLine === null, badLine ?? '');
@@ -301,6 +307,38 @@ for (const [W, H] of [[390, 844], [844, 390]]) {
                 { x: c.x - c.r, y: c.y - c.r, w: 2 * c.r, h: 2 * c.r }, z,
               )) return false;
             }
+          }
+          return true;
+        })(), '');
+      }
+    }
+  }
+}
+// --- 8b. Touch: every button/pill fits inside the viewport ------------
+// eye-fix7 (3): the §8 loop only covers phone sizes — nothing asserted
+// viewport fit at desktop size. The eye-check "clipping" at 1920x1000
+// turned out to be the browser's collage sub-frames, not the game
+// (full frames, measured by pixel: joystick ring bottom 986/1000,
+// ĐÁNH ring right 1906/1920 — exactly the layout values), but a real
+// clip at desktop size would have shipped silently, so pin it here.
+for (const [W, H] of [[1920, 1000], [1396, 881]]) {
+  for (const size of ['S', 'M', 'L']) {
+    for (const driving of [false, true]) {
+      for (const ctxCount of [0, 2, 6]) {
+        const L = touchLayout(W, H, size, false, driving, ctxCount, M.ZERO_INSETS);
+        const circles = circlesOf(L, driving);
+        const tag = `${W}x${H} ${size} ${driving ? 'driving' : 'on-foot'} ctx${ctxCount}`;
+        check(`touch ${tag}: every button fully inside the viewport`, (() => {
+          for (const c of circles) {
+            if (c.x - c.r < -0.001 || c.x + c.r > W + 0.001 ||
+              c.y - c.r < -0.001 || c.y + c.r > H + 0.001) return false;
+          }
+          return true;
+        })(), '');
+        check(`touch ${tag}: every pill fully inside the viewport`, (() => {
+          for (const p of L.contextPills) {
+            if (p.x < -0.001 || p.x + p.w > W + 0.001 ||
+              p.y < -0.001 || p.y + p.h > H + 0.001) return false;
           }
           return true;
         })(), '');

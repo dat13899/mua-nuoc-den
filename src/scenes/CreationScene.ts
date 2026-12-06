@@ -117,6 +117,11 @@ export class CreationScene extends Phaser.Scene {
       kb.on('keydown-R', () => {
         if (!isPortrait(this.scale.width, this.scale.height)) this.randomize();
       });
+      // eye-fix7: Esc về menu — trước đây màn tạo nhân vật không có
+      // đường về (Esc không làm gì, cũng không có nút quay lại).
+      kb.on('keydown-ESC', () => {
+        if (!isPortrait(this.scale.width, this.scale.height)) this.backToMenu();
+      });
     }
     const onResize = (): void => this.buildUi();
     this.scale.on('resize', onResize);
@@ -171,6 +176,11 @@ export class CreationScene extends Phaser.Scene {
     this.buildUi();
   }
 
+  /** eye-fix7: Esc / nút Quay lại — về menu chính. */
+  private backToMenu(): void {
+    this.scene.start('MenuScene');
+  }
+
   private startGame(): void {
     if (!this.canStart) return;
     const choice: CharacterChoice = {
@@ -205,6 +215,14 @@ export class CreationScene extends Phaser.Scene {
     const H = this.scale.height;
     const c = this.add.container(0, 0).setScrollFactor(0).setDepth(10);
     this.ui = c;
+    // eye-fix7: the background MUST be added before `cols` — it is
+    // opaque and full-screen, so adding it after `cols` (as uiux-hud
+    // did) hides all three columns behind it: title / buttons / footer
+    // (added later, on top) stay visible while the whole middle goes
+    // black. That is exactly the empty creation screen the eye-check
+    // saw at 1920x1000 (logic still ran underneath — R changed the
+    // occupation, only the drawing was hidden).
+    c.add(this.add.rectangle(0, 0, W, H, 0x1a1d18, 1).setOrigin(0, 0));
     // uiux-hud: the three columns (occupations end y=764, traits
     // y=856) live in a sub-container that scrolls while the title,
     // buttons and footer stay fixed (see creationScrollLayout).
@@ -246,9 +264,16 @@ export class CreationScene extends Phaser.Scene {
       return b;
     };
 
-    // background
-    c.add(this.add.rectangle(0, 0, W, H, 0x1a1d18, 1).setOrigin(0, 0));
     c.add(mkText(30, 18, 'TẠO NHÂN VẬT — Ngày tận thế ở Hà Nội', { fontSize: '24px', color: '#ffd75e' }));
+    // eye-fix7: nút về menu ở góc phải-trên, neo mép phải (cùng hàng
+    // tiêu đề — tiêu đề dài ~500px nên ở 844px vẫn còn chỗ; Esc cũng
+    // về menu).
+    const backBtn = mkText(W - 20, 20, '← Quay lại [Esc]', { fontSize: '14px', backgroundColor: '#4a6a8a' });
+    backBtn.setOrigin(1, 0);
+    backBtn.setInteractive({ useHandCursor: true });
+    backBtn.setPadding(10, 8);
+    backBtn.on('pointerdown', () => this.backToMenu());
+    c.add(backBtn);
     c.add(
       mkText(30, 52, 'Chọn nghề, cân bằng đặc điểm (điểm phải >= 0 mới bắt đầu được), rồi ra đường sống sót.', {
         fontSize: '14px',
@@ -457,7 +482,7 @@ export class CreationScene extends Phaser.Scene {
       );
     }
     c.add(
-      mkText(30, H - 30, 'Chuột: chọn  |  Enter: bắt đầu  |  R: ngẫu nhiên  |  Chết là hết — nhân vật mới mỗi lần chơi lại.', {
+      mkText(30, H - 30, 'Chuột: chọn  |  Enter: bắt đầu  |  R: ngẫu nhiên  |  Esc: quay lại menu  |  Chết là hết — nhân vật mới mỗi lần chơi lại.', {
         fontSize: '14px',
         color: '#aaaaaa',
       }),

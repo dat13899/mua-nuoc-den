@@ -287,7 +287,15 @@ export function controlPanelLayout(
   // cột = tối đa vừa chiều cao còn lại của màn hình.
   const tabH = compact ? 30 : 0;
   const overhead = compact ? 36 : 56;
-  const rowsPerCol = Math.max(1, Math.floor((H - 8 - panelY - overhead - tabH) / rowH));
+  // eye-fix7 (2): chừa vùng footer của menu (footer nằm ở H-30) —
+  // ngân sách cũ (H-8) để panel cao tới mức dòng ghi chú cuối
+  // ("Phím cố định theo mẫu Project Zomboid...") đè lên footer
+  // ("Chết là hết..."): ở 1920x1000 ghi chú ở 962-982, footer ở
+  // 970-996 (chồng 12px); ở 1396x881 khe hở chỉ 1px. Compact giữ
+  // ngân sách cũ: nó không có dòng ghi chú, và 17 hàng/cột là mức
+  // giữ tab PC ở 3 cột.
+  const footerReserve = compact ? 8 : 32;
+  const rowsPerCol = Math.max(1, Math.floor((H - footerReserve - panelY - overhead - tabH) / rowH));
   const pcGroups = groupedControlRows().map((g) => ({
     header: g.header,
     rows: g.rows.map((r) => `${r.key} — ${r.action}`),

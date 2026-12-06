@@ -359,6 +359,23 @@ check('wiring: CreationScene columns scroll (wheel + drag, hitTestPointer)',
   creationSrc.includes('creationScrollLayout(H).maxScroll') &&
   creationSrc.includes('cols.setY(-this.creationScroll)') &&
   creationSrc.includes('hitTestPointer'), '');
+// eye-fix7 (1): the opaque full-screen background MUST be added to the
+// container BEFORE the columns sub-container — uiux-hud added `cols`
+// first, so the background (added later, on top) hid all three columns
+// and the creation screen went black in the middle (title/buttons stayed
+// visible because they are added after the background). Pure geometry
+// asserts cannot catch a z-order bug, so pin the add order in source.
+check('wiring: CreationScene background is added BEFORE the columns container (else the opaque rect hides them)',
+  (() => {
+    const bg = creationSrc.indexOf('c.add(this.add.rectangle(0, 0, W, H, 0x1a1d18, 1)');
+    const cols = creationSrc.indexOf('c.add(cols);');
+    return bg > 0 && cols > 0 && bg < cols;
+  })(), '');
+// eye-fix7 (4): the creation screen must have a way back to the menu
+// (Esc + a Quay lại button) — before this fix Esc did nothing there.
+check('wiring: CreationScene has a way back to the menu (Esc + Quay lại button)',
+  creationSrc.includes("kb.on('keydown-ESC'") && creationSrc.includes('← Quay lại [Esc]') &&
+  creationSrc.includes("this.scene.start('MenuScene')"), '');
 check('wiring: context strip text object exists and hides in portrait',
   mapSceneSrc.includes('private ctxText!') && mapSceneSrc.includes('this.ctxText.setVisible(!portrait'), '');
 
