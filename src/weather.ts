@@ -234,6 +234,8 @@ export function tickWetness(
  * Target core temperature (°C). Insulation can only bring you back to
  * 37 — it never warms you above it. Heat only bites above 30°C ambient
  * (plus +1 while running in the heat).
+ * GĐ15 `coldResist`: Outdoorsman +1.5 (≈ one extra warmth point
+ * against the cold), Prone to Illness -1.5 (the cold bites harder).
  */
 export function bodyTempTarget(
   ambient: number,
@@ -242,11 +244,12 @@ export function bodyTempTarget(
   indoors: boolean,
   nearHeat: boolean,
   running: boolean,
+  coldResist = 0,
 ): number {
   if (ambient > 30) return 37 + (ambient - 30) * 0.3 + (running ? 1 : 0);
   const coldStress = Math.max(
     0,
-    (15 - ambient) * 0.5 + wetness * 0.06 - warmth * 1.5 - (indoors ? 1.5 : 0) - (nearHeat ? 2 : 0),
+    (15 - ambient) * 0.5 + wetness * 0.06 - warmth * 1.5 - (indoors ? 1.5 : 0) - (nearHeat ? 2 : 0) - coldResist,
   );
   return 37 - coldStress;
 }

@@ -395,13 +395,18 @@ export interface ForageResult {
 /**
  * One forage attempt: 40% berries 1-2, 25% mushrooms 1-2, 15% herbs 1,
  * 20% nothing edible found.
+ * GĐ15 `findBonus`: Keen Eyesight (+0.10) / Short Sighted (-0.10)
+ * widens / narrows the success band — the split between berries,
+ * mushrooms and herbs keeps its proportions inside the band.
  */
-export function forageRoll(rng: () => number): ForageResult | null {
+export function forageRoll(rng: () => number, findBonus = 0): ForageResult | null {
+  const success = 0.8 + findBonus; // 0.8 base, 0.9 keen, 0.7 poor
   const r = rng();
-  if (r < 0.4) return { id: 'berries', count: 1 + Math.floor(rng() * 2) };
-  if (r < 0.65) return { id: 'mushroom', count: 1 + Math.floor(rng() * 2) };
-  if (r < 0.8) return { id: 'herbs', count: 1 };
-  return null;
+  if (r >= success) return null;
+  const x = r / success; // 0..1 inside the success band
+  if (x < 0.5) return { id: 'berries', count: 1 + Math.floor(rng() * 2) };
+  if (x < 0.8125) return { id: 'mushroom', count: 1 + Math.floor(rng() * 2) };
+  return { id: 'herbs', count: 1 };
 }
 
 /** Digging for worms: 0 (nothing) or 1-3 worms. */

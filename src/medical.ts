@@ -198,17 +198,43 @@ export interface HitWound {
   fracturePart: BodyPart | null;
 }
 
-/** Roll what a landed zombie hit does (wound type + part + fracture). */
-export function rollHitWound(ztype: ZombieType, rng: () => number): HitWound {
+/**
+ * Roll what a landed zombie hit does (wound type + part + fracture).
+ * GĐ15 `skin`: Thick Skinned (Zomboid: less likely to be scratched or
+ * cut) — the hit is 15% more likely to leave no wound at all, and a
+ * wound that does land is downgraded one step half the time
+ * (bite -> laceration, laceration -> scratch). Thin Skinned is the
+ * mirror: 15% less likely to walk away clean, and a wound upgrades
+ * one step half the time (scratch -> laceration, laceration -> bite).
+ * Fractures are bone, not skin — untouched by either trait.
+ */
+export function rollHitWound(
+  ztype: ZombieType,
+  rng: () => number,
+  skin: 'thick' | 'thin' | 'normal' = 'normal',
+): HitWound {
   const part = rollPart(rng);
   const fracture = rng() < MED.fractureChance[ztype];
   const fracturePart: BodyPart | null = fracture ? (rng() < 0.5 ? 'legL' : 'legR') : null;
-  if (rng() < MED.noWoundChance[ztype]) {
+  const noWound = Math.max(
+    0,
+    Math.min(0.9, MED.noWoundChance[ztype] + (skin === 'thick' ? 0.15 : skin === 'thin' ? -0.15 : 0)),
+  );
+  if (rng() < noWound) {
     return { wound: null, part, fracture, fracturePart };
   }
   const t = MED.woundType[ztype];
   const r = rng();
-  const wound = r < t.scratch ? 'scratch' : r < t.scratch + t.laceration ? 'laceration' : 'bite';
+  let wound: 'scratch' | 'laceration' | 'bite' =
+    r < t.scratch ? 'scratch' : r < t.scratch + t.laceration ? 'laceration' : 'bite';
+  // GĐ15: skin shifts the wound one step (50% of the time)
+  if (skin !== 'normal' && rng() < 0.5) {
+    if (skin === 'thick') {
+      wound = wound === 'bite' ? 'laceration' : wound === 'laceration' ? 'scratch' : 'scratch';
+    } else {
+      wound = wound === 'scratch' ? 'laceration' : wound === 'laceration' ? 'bite' : 'bite';
+    }
+  }
   return { wound, part, fracture, fracturePart };
 }
 
@@ -285,10 +311,12 @@ export function isBandageDirty(w: Wound): boolean {
 }
 
 /** Healing rate (% per game-hour) for a wound in its current state.
- * GĐ7: First Aid speeds it up (+8% per level). */
-export function healRatePerHour(w: Wound, firstAidLevel = 0): number {
+ * GĐ7: First Aid speeds it up (+8% per level).
+ * GĐ15: `healMult` (Fast Healer 1.3) multiplies the final rate. */
+export function healRatePerHour(w: Wound, firstAidLevel = 0, healMult = 1): number {
   if (w.type === 'fracture') {
-    return w.splinted ? 100 / MED.healHours.fracture : 0; // never heals without a splint
+    // GĐ15: Fast Healer speeds fracture healing too (a splint is still required)
+    return w.splinted ? (100 / MED.healHours.fracture) * healMult : 0; // never heals without a splint
   }
   if (!w.bandaged && !w.stitched) return 0; // open wounds do not heal
   if (isWoundInfected(w)) return 0; // an infected wound does not heal
@@ -296,7 +324,7 @@ export function healRatePerHour(w: Wound, firstAidLevel = 0): number {
   if (w.stitched) rate *= MED.stitchHealMult;
   if (w.disinfected) rate *= MED.disinfectHealMult;
   if (isBandageDirty(w)) rate *= 0.5;
-  return rate * firstAidHealMult(firstAidLevel);
+  return rate * firstAidHealMult(firstAidLevel) * healMult;
 }
 
 /** Bandage a wound: stops the bleeding, healing starts. False if it cannot be bandaged. */
@@ -451,12 +479,14 @@ export interface MedicalTick {
  * Healed wounds are removed. The caller applies `hpDelta` to the
  * player's health (negative via damagePlayer, positive as a heal).
  * GĐ7: `firstAidLevel` speeds healing (+8% per level).
+ * GĐ15: `healMult` (Fast Healer 1.3) multiplies the healing rate.
  */
 export function tickMedical(
   s: MedicalState,
   gmin: number,
   nowMin: number,
   firstAidLevel = 0,
+  healMult = 1,
 ): MedicalTick {
   if (gmin <= 0) return { hpDelta: 0 };
   const hours = gmin / 60;
@@ -486,7 +516,7 @@ export function tickMedical(
     // healing (bandaged / stitched / splinted only, never while infected)
     // snap to 100: (100/36) * 12 three times is 99.999... in floating
     // point, and a wound stuck at 99.999% would never heal
-    w.heal = Math.min(100, w.heal + healRatePerHour(w, firstAidLevel) * hours);
+    w.heal = Math.min(100, w.heal + healRatePerHour(w, firstAidLevel, healMult) * hours);
     if (w.heal > 100 - 1e-6) w.heal = 100;
   }
   // healed wounds are gone

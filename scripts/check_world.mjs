@@ -358,14 +358,20 @@ const changed = execSync('git diff --name-only master', { encoding: 'utf8' })
 // scripts/check_fire.mjs instead), and tailoring extends crafting.ts
 // further still (rip_fabric + sew_bag, covered by
 // scripts/check_tailoring.mjs instead); no existing number changed.
+// GĐ15: food.ts / medical.ts / weather.ts are NOT in this list any
+// more either — the traits feature intentionally extends them with
+// OPTIONAL parameters whose defaults keep every old number (food.ts:
+// forageRoll findBonus, base bands unchanged; medical.ts:
+// rollHitWound skin + healRatePerHour/tickMedical healMult;
+// weather.ts: bodyTempTarget coldResist, default 0), all covered by
+// scripts/check_traits.mjs instead; the base numbers are still pinned
+// by check_phase5 / check_phase6 / check_phase8.
 const protectedFiles = [
-  'src/food.ts',
-  'src/medical.ts', 'src/weather.ts',
   'src/difficulty.ts',
   'public/maps/hoang-cau.json',
 ];
 const touched = protectedFiles.filter((f) => changed.includes(f));
-check('no gameplay-number file changed (zombies/survival/food/medical/weather/vehicles/crafting/difficulty/save/interior/map; items/skills/audio are GĐ11, see check_firearms; vehicles/crafting are GĐ14, see check_electrical + check_metalworking + check_fire + check_tailoring)', touched.length === 0, touched.join(', '));
+check('no gameplay-number file changed (zombies/survival/vehicles/crafting/difficulty/save/interior/map; items/skills/audio are GĐ11, see check_firearms; vehicles/crafting are GĐ14, see check_electrical + check_metalworking + check_fire + check_tailoring; food/medical/weather are GĐ15, see check_traits)', touched.length === 0, touched.join(', '));
 
 unlinkSync(out);
 console.log(fail === 0 ? '\nALL WORLD CHECKS PASSED' : `\n${fail} WORLD CHECK(S) FAILED`);

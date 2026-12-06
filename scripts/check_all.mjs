@@ -189,5 +189,12 @@ if (tailoring.status !== 0) {
   failed = true;
   console.log(`!! check_tailoring.mjs FAILED (exit ${tailoring.status})`);
 }
+// GĐ15 traits check (9 new traits: points, opposites, skin/heal/forage/cold/groan hooks, creation layout)
+console.log('\n=== check_traits.mjs ===');
+const traits = spawnSync(process.execPath, ['scripts/check_traits.mjs'], { stdio: 'inherit' });
+if (traits.status !== 0) {
+  failed = true;
+  console.log(`!! check_traits.mjs FAILED (exit ${traits.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

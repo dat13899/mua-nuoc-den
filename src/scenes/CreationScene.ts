@@ -216,17 +216,23 @@ export class CreationScene extends Phaser.Scene {
         color: pts >= 0 ? '#8ab84a' : '#ff6666',
       }),
     );
-    const drawTraits = (title: string, list: Trait[], y0: number): number => {
+    // GĐ15: 21 traits no longer fit one column (21 x 46px overflows
+    // an 881px screen), so good/bad sit side by side in two
+    // sub-columns inside the middle column. Row height 62px fits a
+    // 2-line description at 14px in the ~200px sub-column.
+    const subW = Math.floor((colW - 10) / 2);
+    const TRAIT_ROW_H = 62;
+    const drawTraits = (title: string, list: Trait[], x: number, w: number, y0: number): number => {
       let yy = y0;
-      c.add(mkText(colX[1], yy, title, { fontSize: '14px', color: '#9ac8e0' }));
+      c.add(mkText(x, yy, title, { fontSize: '14px', color: '#9ac8e0' }));
       yy += 22;
       for (const t of list) {
         const on = this.traitIds.includes(t.id);
         if (on) {
-          c.add(this.add.rectangle(colX[1] - 6, yy - 4, colW + 12, 46, 0x3a5a7a, 0.9).setOrigin(0, 0));
+          c.add(this.add.rectangle(x - 6, yy - 4, w + 12, TRAIT_ROW_H, 0x3a5a7a, 0.9).setOrigin(0, 0));
         }
         const cost = t.cost > 0 ? `+${t.cost}` : `${t.cost}`;
-        const row = mkText(colX[1], yy, `${on ? '[x] ' : '[ ] '}${t.name} (${cost})`, {
+        const row = mkText(x, yy, `${on ? '[x] ' : '[ ] '}${t.name} (${cost})`, {
           fontSize: '14px',
           color: on ? '#ffd75e' : t.kind === 'good' ? '#a8d88a' : '#e0a8a8',
         });
@@ -237,20 +243,19 @@ export class CreationScene extends Phaser.Scene {
         });
         c.add(row);
         c.add(
-          mkText(colX[1] + 16, yy + 20, t.desc, {
+          mkText(x + 16, yy + 20, t.desc, {
             fontSize: '14px',
             color: '#cccccc',
-            wordWrap: { width: colW - 16 },
+            wordWrap: { width: w - 16 },
           }),
         );
-        yy += 46;
+        yy += TRAIT_ROW_H;
       }
       return yy;
     };
-    let ty = topY + 56;
-    ty = drawTraits('Tốt (tốn điểm)', TRAITS.filter((t) => t.kind === 'good'), ty);
-    ty += 8;
-    drawTraits('Xấu (cho điểm)', TRAITS.filter((t) => t.kind === 'bad'), ty);
+    const ty = topY + 56;
+    drawTraits('Tốt (tốn điểm)', TRAITS.filter((t) => t.kind === 'good'), colX[1], subW, ty);
+    drawTraits('Xấu (cho điểm)', TRAITS.filter((t) => t.kind === 'bad'), colX[1] + subW + 10, subW, ty);
 
     // --- right: appearance + preview + buttons -------------------------------
     // UI polish: swatches 84px apart (was 64 — the 11px labels

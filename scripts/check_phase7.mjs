@@ -136,19 +136,24 @@ check('GĐ15: every occupation kit + katana fits the 12 kg base capacity (Invent
   }), JSON.stringify(OCCUPATIONS.map((o) => [o.id, o.items.reduce((w, [id, n]) => w + ITEM_DEFS[id].weight * n, 0)])));
 
 // --- traits: point system ------------------------------------------------------
-check('12 traits: 6 good (cost < 0) + 6 bad (cost > 0)',
-  TRAITS.length === 12 &&
-  TRAITS.filter((t) => t.kind === 'good').length === 6 &&
-  TRAITS.filter((t) => t.kind === 'bad').length === 6 &&
+check('21 traits: 11 good (cost < 0) + 10 bad (cost > 0)',
+  TRAITS.length === 21 &&
+  TRAITS.filter((t) => t.kind === 'good').length === 11 &&
+  TRAITS.filter((t) => t.kind === 'bad').length === 10 &&
   TRAITS.every((t) => (t.kind === 'good') === (t.cost < 0)), '');
-check('trait costs are Zomboid values (Strong -6, Athletic -10, Fast Learner -6, Brave -4, Handy -4, Outdoorsman -2)',
+check('trait costs are Zomboid values (Strong -6, Athletic -10, Fast Learner -6, Brave -4, Handy -4, Outdoorsman -2; GĐ15: Keen Eyesight -2, Keen Hearing -6, Thick Skinned -6, Fast Healer -6, Graceful -4)',
   traitById('strong').cost === -6 && traitById('athletic').cost === -10 &&
   traitById('fastLearner').cost === -6 && traitById('brave').cost === -4 &&
-  traitById('handy').cost === -4 && traitById('outdoorsman').cost === -2, '');
-check('bad trait values (Weak +6, Unfit +6, Slow Learner +6, Cowardly +4, Hemophobic +4, Clumsy +4)',
+  traitById('handy').cost === -4 && traitById('outdoorsman').cost === -2 &&
+  traitById('keenEyesight').cost === -2 && traitById('keenHearing').cost === -6 &&
+  traitById('thickSkinned').cost === -6 && traitById('fastHealer').cost === -6 &&
+  traitById('graceful').cost === -4, '');
+check('bad trait values (Weak +6, Unfit +6, Slow Learner +6, Cowardly +4, Hemophobic +4, Clumsy +4; GĐ15: Short Sighted +2, Deaf +6, Thin Skinned +6, Prone to Illness +4)',
   traitById('weak').cost === 6 && traitById('unfit').cost === 6 &&
   traitById('slowLearner').cost === 6 && traitById('cowardly').cost === 4 &&
-  traitById('hemophobic').cost === 4 && traitById('clumsy').cost === 4, '');
+  traitById('hemophobic').cost === 4 && traitById('clumsy').cost === 4 &&
+  traitById('poorEyesight').cost === 2 && traitById('deaf').cost === 6 &&
+  traitById('thinSkinned').cost === 6 && traitById('sickly').cost === 4, '');
 check('pointsOf: empty 0, Strong -6, Strong+Weak 0, Strong+Unfit 0',
   pointsOf([]) === 0 && pointsOf(['strong']) === -6 &&
   pointsOf(['strong', 'weak']) === 0 && pointsOf(['strong', 'unfit']) === 0, '');
@@ -173,11 +178,14 @@ check('toggleTrait: Handy -> Clumsy drops Handy; Hemophobic has no opposite',
     return JSON.stringify(t) === JSON.stringify(['clumsy']) &&
       toggleTrait(['hemophobic'], 'weak').length === 2;
   })(), '');
-check('TRAIT_OPPOSITES covers the 5 pairs (no Hard of Hearing — Clumsy is used instead)',
-  Object.keys(TRAIT_OPPOSITES).length === 10 &&
+check('TRAIT_OPPOSITES covers the 9 pairs (GĐ15 adds Keen Eyesight/Short Sighted, Keen Hearing/Deaf, Thick/Thin Skinned, Outdoorsman/Prone to Illness; no Hard of Hearing — Clumsy is used instead)',
+  Object.keys(TRAIT_OPPOSITES).length === 18 &&
   TRAIT_OPPOSITES.strong === 'weak' && TRAIT_OPPOSITES.athletic === 'unfit' &&
   TRAIT_OPPOSITES.fastLearner === 'slowLearner' && TRAIT_OPPOSITES.brave === 'cowardly' &&
-  TRAIT_OPPOSITES.handy === 'clumsy' && !traitById('hardOfHearing'), '');
+  TRAIT_OPPOSITES.handy === 'clumsy' &&
+  TRAIT_OPPOSITES.keenEyesight === 'poorEyesight' && TRAIT_OPPOSITES.keenHearing === 'deaf' &&
+  TRAIT_OPPOSITES.thickSkinned === 'thinSkinned' && TRAIT_OPPOSITES.outdoorsman === 'sickly' &&
+  !traitById('hardOfHearing'), '');
 
 // --- trait effects (real mechanics) ---------------------------------------------
 check('Strong: +4 kg carry, +10% damage; Weak: -4 kg, -10% damage',

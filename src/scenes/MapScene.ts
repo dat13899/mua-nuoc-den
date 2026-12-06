@@ -2041,14 +2041,16 @@ export class MapScene extends Phaser.Scene {
     if (this.player.moving && !this.driving && !this.sleeping) {
       this.sfx.footstep(this.player.running);
     }
-    // zombie groans: a chasing zombie within 25m, at most one groan
-    // per 2.5s (a horde must not become a drone)
+    // zombie groans: a chasing zombie within groan range (25m, 35m
+    // with Keen Hearing), at most one groan per 2.5s (a horde must
+    // not become a drone). Deaf hears nothing (range -1).
     this.groanT -= dt;
     if (this.groanT <= 0) {
       let near = false;
+      const groanRange = this.character.effects.has('deaf') ? -1 : this.character.effects.groanRange;
       for (const z of this.zombies) {
         if (z.state !== 'chase') continue;
-        if (Math.hypot(z.x - this.player.x, z.y - this.player.y) <= 25) {
+        if (Math.hypot(z.x - this.player.x, z.y - this.player.y) <= groanRange) {
           near = true;
           break;
         }
@@ -2303,6 +2305,7 @@ export class MapScene extends Phaser.Scene {
     const nearHeat =
       (!!this.equippedWeapon && (itemDef(this.equippedWeapon).light ?? 0) > 0) ||
       nearestLitCampfire(this.campfires, this.player.x, this.player.y, CAMPFIRE_RADIUS) !== null;
+    // GĐ15: Outdoorsman (+1.5) / Prone to Illness (-1.5) shift cold stress
     const target = bodyTempTarget(
       ambient,
       this.wetness,
@@ -2310,6 +2313,7 @@ export class MapScene extends Phaser.Scene {
       indoors,
       nearHeat,
       this.player.running,
+      this.character.effects.coldResist,
     );
     this.bodyTemp = tickBodyTemp(this.bodyTemp, target, gmin);
     const body = bodyStatus(this.bodyTemp);
@@ -2526,11 +2530,13 @@ export class MapScene extends Phaser.Scene {
     const gmin = dt * SURVIVAL.minPerRealSec * (this.sleeping ? SLEEP.timeMult : 1);
     if (gmin <= 0) return;
     // GĐ7: First Aid speeds wound healing (+8% per level)
+    // GĐ15: Fast Healer multiplies the healing rate (x1.3)
     const res = tickMedical(
       this.medical,
       gmin,
       this.clockMin,
       skillLevel(this.character.skills, 'firstAid'),
+      this.character.effects.healMult,
     );
     // the smell radius follows the bleeding state (GĐ3 wired it up)
     this.bleeding = isBleeding(this.medical);
@@ -4394,7 +4400,8 @@ export class MapScene extends Phaser.Scene {
   private zombieHit(z: Zombie, dmg: number): void {
     this.damagePlayer(dmg, true);
     if (this.gameOver) return;
-    const roll = rollHitWound(z.type, Math.random);
+    // GĐ15: Thick/Thin Skinned shift the wound roll (skin toughness)
+    const roll = rollHitWound(z.type, Math.random, this.character.effects.skin);
     const msgs: string[] = [];
     if (roll.wound) {
       addWound(this.medical, roll.wound, roll.part, this.clockMin, Math.random, this.difficulty.knoxMult);
@@ -5253,7 +5260,7 @@ export class MapScene extends Phaser.Scene {
       let perceived = false;
       if (canSmell(z.type, d, this.bleeding)) {
         perceived = true;
-      } else if (canHear(z.type, d / (sneakMult * hearMult * weatherHearMult), this.player.moving, this.player.running)) {
+      } else if (canHear(z.type, d / (sneakMult * hearMult * weatherHearMult * this.character.effects.moveNoiseMult), this.player.moving, this.player.running)) {
         perceived = true;
       } else if (d / (sneakMult * weatherVisMult) < sight) {
         const inCone = inSightCone(dx, dy, z.faceX, z.faceY, z.type);
@@ -7897,8 +7904,10 @@ export class MapScene extends Phaser.Scene {
       this.grantWatchXp(a.tvSkill, a.tvStartMin);
     } else if (a.kind === 'forage') {
       // GĐ7: Outdoorsman gets a second forage roll (better forager)
-      let res = forageRoll(Math.random);
-      if (!res && this.character.effects.has('outdoorsman')) res = forageRoll(Math.random);
+      // GĐ15: Keen Eyesight / Short Sighted shift the find chance
+      const findBonus = this.character.effects.forageFindBonus;
+      let res = forageRoll(Math.random, findBonus);
+      if (!res && this.character.effects.has('outdoorsman')) res = forageRoll(Math.random, findBonus);
       if (!res) {
         this.showNotice('Không tìm thấy gì ăn được');
         return;

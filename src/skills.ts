@@ -522,7 +522,14 @@ export const TRAITS: Trait[] = [
   { id: 'fastLearner', name: 'Học nhanh', desc: '+30% kinh nghiệm mọi kỹ năng', cost: -6, kind: 'good' },
   { id: 'brave', name: 'Dũng cảm', desc: 'Hoảng sợ chậm hơn, sát thương ít giảm khi hoảng', cost: -4, kind: 'good' },
   { id: 'handy', name: 'Khéo tay', desc: 'Chế tạo / đóng ván nhanh hơn 15%, +1 Nghề mộc', cost: -4, kind: 'good' },
-  { id: 'outdoorsman', name: 'Dân dã', desc: '+1 Câu cá, +1 Nông nghiệp, +10% tỉ lệ cắn câu', cost: -2, kind: 'good' },
+  { id: 'outdoorsman', name: 'Dân dã', desc: '+1 Câu cá/Nông nghiệp, cắn câu +10%, ít bị lạnh', cost: -2, kind: 'good' },
+  // GĐ15 good (Zomboid costs; Thick Skinned is -8 in Zomboid, clamped
+  // to the -6 ceiling the other good traits use here)
+  { id: 'keenEyesight', name: 'Mắt tinh', desc: 'Tìm đồ khi hái lượm tốt hơn 10%', cost: -2, kind: 'good' },
+  { id: 'keenHearing', name: 'Tai thính', desc: 'Nghe tiếng zombie rên xa hơn (35m)', cost: -6, kind: 'good' },
+  { id: 'thickSkinned', name: 'Da dày', desc: 'Vết thương nhẹ hơn khi bị cắn/cào', cost: -6, kind: 'good' },
+  { id: 'fastHealer', name: 'Hồi phục nhanh', desc: 'Vết thương lành nhanh hơn 30%', cost: -6, kind: 'good' },
+  { id: 'graceful', name: 'Nhẹ nhàng', desc: 'Di chuyển êm hơn, zombie khó nghe thấy', cost: -4, kind: 'good' },
   // bad (Zomboid values)
   { id: 'weak', name: 'Yếu ớt', desc: '-4 kg sức mang, -10% sát thương cận chiến', cost: 6, kind: 'bad' },
   { id: 'unfit', name: 'Thể lực kém', desc: 'Chạy chậm hơn 5%, mệt nhanh hơn 25%', cost: 6, kind: 'bad' },
@@ -530,6 +537,13 @@ export const TRAITS: Trait[] = [
   { id: 'cowardly', name: 'Nhát gan', desc: 'Hoảng sợ nhanh hơn, sát thương giảm nhiều khi hoảng', cost: 4, kind: 'bad' },
   { id: 'hemophobic', name: 'Sợ máu', desc: 'Hoảng sợ khi bị thương / băng bó vết thương', cost: 4, kind: 'bad' },
   { id: 'clumsy', name: 'Vụng về', desc: 'Chế tạo / đóng ván chậm hơn 15%', cost: 4, kind: 'bad' },
+  // GĐ15 bad (Thin Skinned is +8 in Zomboid, clamped to the +6 ceiling;
+  // Deaf is +12 in Zomboid — a full +12 would buy any two good traits
+  // on its own, so it is +6 here like the other big bad traits)
+  { id: 'poorEyesight', name: 'Mắt kém', desc: 'Tìm đồ khi hái lượm kém hơn 10%', cost: 2, kind: 'bad' },
+  { id: 'deaf', name: 'Tai điếc', desc: 'Không nghe được tiếng zombie rên', cost: 6, kind: 'bad' },
+  { id: 'thinSkinned', name: 'Da mỏng', desc: 'Vết thương nặng hơn khi bị cắn/cào', cost: 6, kind: 'bad' },
+  { id: 'sickly', name: 'Hay ốm', desc: 'Dễ bị lạnh, thân nhiệt tụt nhanh hơn', cost: 4, kind: 'bad' },
 ];
 
 export function traitById(id: string): Trait | undefined {
@@ -562,6 +576,15 @@ export const TRAIT_OPPOSITES: Record<string, string> = {
   cowardly: 'brave',
   handy: 'clumsy',
   clumsy: 'handy',
+  // GĐ15 pairs
+  keenEyesight: 'poorEyesight',
+  poorEyesight: 'keenEyesight',
+  keenHearing: 'deaf',
+  deaf: 'keenHearing',
+  thickSkinned: 'thinSkinned',
+  thinSkinned: 'thickSkinned',
+  outdoorsman: 'sickly',
+  sickly: 'outdoorsman',
 };
 
 /**
@@ -627,6 +650,22 @@ export interface TraitEffects {
   panicRiseMult: number;
   /** extra fishing chance (Outdoorsman +0.10) */
   fishingBonus: number;
+  /** movement-noise multiplier for zombie hearing (Graceful 0.75:
+   * the scene divides the zombie's hear distance by this) */
+  moveNoiseMult: number;
+  /** wound-healing rate multiplier (Fast Healer 1.3) */
+  healMult: number;
+  /** cold-stress offset in bodyTempTarget (Outdoorsman +1.5 ≈ one
+   * extra warmth point; Prone to Illness -1.5) */
+  coldResist: number;
+  /** forage find-chance bonus (Keen Eyesight +0.10, Short Sighted -0.10) */
+  forageFindBonus: number;
+  /** groan hearing range in metres (Keen Hearing 35, otherwise 25;
+   * Deaf silences groans entirely — checked via has('deaf')) */
+  groanRange: number;
+  /** skin toughness for wound rolls (Thick Skinned 'thick', Thin
+   * Skinned 'thin', otherwise 'normal') */
+  skin: 'thick' | 'thin' | 'normal';
   has: (id: string) => boolean;
 }
 
@@ -641,6 +680,12 @@ export function traitEffects(traitIds: string[]): TraitEffects {
     craftTimeMult: has('handy') ? 0.85 : has('clumsy') ? 1.15 : 1,
     panicRiseMult: has('brave') ? 0.5 : has('cowardly') ? 1.5 : 1,
     fishingBonus: has('outdoorsman') ? 0.1 : 0,
+    moveNoiseMult: has('graceful') ? 0.75 : 1,
+    healMult: has('fastHealer') ? 1.3 : 1,
+    coldResist: has('outdoorsman') ? 1.5 : has('sickly') ? -1.5 : 0,
+    forageFindBonus: has('keenEyesight') ? 0.1 : has('poorEyesight') ? -0.1 : 0,
+    groanRange: has('keenHearing') ? 35 : 25,
+    skin: has('thickSkinned') ? 'thick' : has('thinSkinned') ? 'thin' : 'normal',
     has,
   };
 }
