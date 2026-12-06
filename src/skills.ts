@@ -457,10 +457,45 @@ export const OCCUPATIONS: Occupation[] = [
     id: 'mechanic',
     name: 'Thợ sửa xe',
     desc: 'Sửa xe, câu dây giỏi. Bắt đầu với phụ tùng + tua vít.',
-    skills: { mechanics: 3 },
+    // GĐ15: Zomboid Mechanic starts Mechanics 3 + Electrical 1
+    // (the old kit had Mechanics 3 only — the Electrical 1 was missing)
+    skills: { mechanics: 3, electrical: 1 },
     items: [
       ['car_parts', 2],
       ['screwdriver', 1],
+    ],
+  },
+  {
+    id: 'electrician',
+    name: 'Thợ điện',
+    desc: 'Đấu dây điện, sửa máy phát giỏi. Bắt đầu với dây điện + bóng đèn.',
+    // GĐ15: Zomboid Electrician starts Electrical 3
+    skills: { electrical: 3 },
+    items: [
+      ['wire', 2],
+      ['bulb', 1],
+    ],
+  },
+  {
+    id: 'metalworker',
+    name: 'Thợ hàn',
+    desc: 'Hàn thép, rèn vũ khí kim loại. Bắt đầu với mỏ hàn + tấm kim loại.',
+    // GĐ15: Zomboid Metalworker starts Metalworking 3
+    skills: { metalworking: 3 },
+    items: [
+      ['welding_torch', 1],
+      ['metal_sheet', 1],
+    ],
+  },
+  {
+    id: 'tailor',
+    name: 'Thợ may',
+    desc: 'Vá đồ, lót ấm, may túi vải. Bắt đầu với kim + chỉ.',
+    // GĐ15: Zomboid Tailor starts Tailoring 3
+    skills: { tailoring: 3 },
+    items: [
+      ['needle', 1],
+      ['thread', 2],
     ],
   },
 ];

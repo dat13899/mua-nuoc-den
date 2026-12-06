@@ -52,25 +52,31 @@ const {
 
 // --- occupations ---------------------------------------------------------------
 // GĐ9: +1 occupation (mechanic) — 8 total
-check('8 occupations, each with 1-3 starting skill levels and >= 1 item',
-  OCCUPATIONS.length === 8 &&
+// GĐ15: +3 occupations (electrician / metalworker / tailor) — 11 total
+// (mechanic already existed, so GĐ15 corrects it in place instead of re-adding it)
+check('11 occupations, each with 1-3 starting skill levels and >= 1 item',
+  OCCUPATIONS.length === 11 &&
   OCCUPATIONS.every((o) => {
     const lvs = Object.values(o.skills);
     return lvs.length >= 1 && lvs.every((lv) => lv >= 1 && lv <= 3) && o.items.length >= 1;
   }), JSON.stringify(OCCUPATIONS.map((o) => [o.id, o.skills, o.items])));
-check('occupation ids: firefighter / police / carpenter / chef / nurse / farmer / fisherman / mechanic (GĐ9)',
-  ['firefighter', 'police', 'carpenter', 'chef', 'nurse', 'farmer', 'fisherman', 'mechanic']
+check('occupation ids: firefighter / police / carpenter / chef / nurse / farmer / fisherman / mechanic (GĐ9) + electrician / metalworker / tailor (GĐ15)',
+  ['firefighter', 'police', 'carpenter', 'chef', 'nurse', 'farmer', 'fisherman', 'mechanic', 'electrician', 'metalworker', 'tailor']
     .every((id) => !!occupationById(id)), '');
-check('mechanic starts Mechanics 3 with car parts + screwdriver (GĐ9)',
+check('mechanic starts Mechanics 3 + Electrical 1 with car parts + screwdriver (GĐ9, GĐ15: Electrical 1 added)',
   occupationById('mechanic').skills.mechanics === 3 &&
+  occupationById('mechanic').skills.electrical === 1 &&
   occupationById('mechanic').items.some(([id]) => id === 'car_parts') &&
   occupationById('mechanic').items.some(([id]) => id === 'screwdriver'), '');
-check('carpenter starts Carpentry 3, chef Cooking 3, nurse First Aid 3, farmer Farming 3, fisherman Fishing 3',
+check('carpenter starts Carpentry 3, chef Cooking 3, nurse First Aid 3, farmer Farming 3, fisherman Fishing 3; GĐ15: electrician Electrical 3, metalworker Metalworking 3, tailor Tailoring 3',
   occupationById('carpenter').skills.carpentry === 3 &&
   occupationById('chef').skills.cooking === 3 &&
   occupationById('nurse').skills.firstAid === 3 &&
   occupationById('farmer').skills.farming === 3 &&
-  occupationById('fisherman').skills.fishing === 3, '');
+  occupationById('fisherman').skills.fishing === 3 &&
+  occupationById('electrician')?.skills.electrical === 3 &&
+  occupationById('metalworker')?.skills.metalworking === 3 &&
+  occupationById('tailor')?.skills.tailoring === 3, '');
 check('firefighter starts Strength 2 + Fitness 1; police Strength 1 + Fitness 1 + Sprinting 1 + Aiming 1 + Reloading 1 (GĐ11)',
   occupationById('firefighter').skills.strength === 2 &&
   occupationById('firefighter').skills.fitness === 1 &&
@@ -88,13 +94,46 @@ check('occupation kits makeItem() cleanly (no unknown id crash)',
       for (let i = 0; i < n; i++) if (makeItem(id).defId !== id) return false;
       return true;
     })), '');
-check('carpenter kit: hammer + saw; fisherman kit: fishing_rod + worm; nurse kit: bandage + alcohol',
+check('carpenter kit: hammer + saw; fisherman kit: fishing_rod + worm; nurse kit: bandage + alcohol; GĐ15: electrician wire + bulb, metalworker welding_torch + metal_sheet, tailor needle + thread',
   occupationById('carpenter').items.some(([id]) => id === 'hammer') &&
   occupationById('carpenter').items.some(([id]) => id === 'saw') &&
   occupationById('fisherman').items.some(([id]) => id === 'fishing_rod') &&
   occupationById('fisherman').items.some(([id]) => id === 'worm') &&
   occupationById('nurse').items.some(([id]) => id === 'bandage') &&
-  occupationById('nurse').items.some(([id]) => id === 'alcohol'), '');
+  occupationById('nurse').items.some(([id]) => id === 'alcohol') &&
+  occupationById('electrician')?.items.some(([id]) => id === 'wire') &&
+  occupationById('electrician')?.items.some(([id]) => id === 'bulb') &&
+  occupationById('metalworker')?.items.some(([id]) => id === 'welding_torch') &&
+  occupationById('metalworker')?.items.some(([id]) => id === 'metal_sheet') &&
+  occupationById('tailor')?.items.some(([id]) => id === 'needle') &&
+  occupationById('tailor')?.items.some(([id]) => id === 'thread'), '');
+
+check('GĐ15: new occupation names (Vietnamese)',
+  occupationById('electrician')?.name === 'Thợ điện' &&
+  occupationById('metalworker')?.name === 'Thợ hàn' &&
+  occupationById('tailor')?.name === 'Thợ may', '');
+check('GĐ15: startingSkills for the new occupations (only the trade skill, nothing else)',
+  startingSkills('electrician', []).electrical.level === 3 &&
+  startingSkills('electrician', []).carpentry.level === 0 &&
+  startingSkills('metalworker', []).metalworking.level === 3 &&
+  startingSkills('metalworker', []).mechanics.level === 0 &&
+  startingSkills('tailor', []).tailoring.level === 3 &&
+  startingSkills('tailor', []).cooking.level === 0, '');
+check('GĐ15: startingSkills(mechanic): Mechanics 3 + Electrical 1, nothing else',
+  startingSkills('mechanic', []).mechanics.level === 3 &&
+  startingSkills('mechanic', []).electrical.level === 1 &&
+  startingSkills('mechanic', []).carpentry.level === 0, '');
+check('GĐ15: buildCharacter(new occupations): occupation id + starting skill',
+  buildCharacter({ occupationId: 'electrician', traitIds: [], shirtColor: 0, accentColor: 0 }).occupation.id === 'electrician' &&
+  buildCharacter({ occupationId: 'electrician', traitIds: [], shirtColor: 0, accentColor: 0 }).skills.electrical.level === 3 &&
+  buildCharacter({ occupationId: 'metalworker', traitIds: [], shirtColor: 0, accentColor: 0 }).skills.metalworking.level === 3 &&
+  buildCharacter({ occupationId: 'tailor', traitIds: [], shirtColor: 0, accentColor: 0 }).skills.tailoring.level === 3 &&
+  buildCharacter({ occupationId: 'mechanic', traitIds: [], shirtColor: 0, accentColor: 0 }).skills.electrical.level === 1, '');
+check('GĐ15: every occupation kit + katana fits the 12 kg base capacity (Inventory.add drops over-capacity items silently)',
+  OCCUPATIONS.every((o) => {
+    const kit = o.items.reduce((w, [id, n]) => w + (ITEM_DEFS[id]?.weight ?? 99) * n, 0);
+    return kit + ITEM_DEFS.katana.weight <= 12;
+  }), JSON.stringify(OCCUPATIONS.map((o) => [o.id, o.items.reduce((w, [id, n]) => w + ITEM_DEFS[id].weight * n, 0)])));
 
 // --- traits: point system ------------------------------------------------------
 check('12 traits: 6 good (cost < 0) + 6 bad (cost > 0)',
