@@ -840,6 +840,18 @@ import { clothingLine } from '../clothing';
 // (0.15 / 0.30 / 0.40 XP per real second by load tier). Pure logic
 // in heavyload.ts.
 import { HEAVYLOAD_NOTICE, heavyLoadStrengthPerSec } from '../heavyload';
+// GĐ69: gun cleaning — a reusable kit restores +20 condition per
+// clean (10 cleans per kit). Pure logic in gunclean.ts; vanilla B42
+// has no cleaning kit (donor-gun repair instead) — see that file.
+import {
+  GUNCLEAN_KIT_ID,
+  GUNCLEAN_RESTORE_PER_CLEAN,
+  GUNCLEAN_TIME_SEC,
+  canCleanGun,
+  cleanGun,
+  findCleaningKit,
+  kitUsesLeft,
+} from '../gunclean';
 // GĐ52: compost — rotten food + dry leaves in a composter bin become
 // compost in 7 days; compost fertilizes farm plots (+30% growth, +1
 // yield). Pure logic in compost.ts; the scene only wires the bin,
@@ -1295,7 +1307,7 @@ interface OpenContainer {
 // squats — the exercise being trained; reps done are kept on cancel
 // like books).
 interface TimedAction {
-  kind: 'craft' | 'dismantle' | 'barricade' | 'unbarricade' | 'barricadeMetal' | 'unbarricadeMetal' | 'build' | 'cook' | 'fish' | 'forage' | 'dig' | 'worms' | 'watch' | 'siphon' | 'hotwire' | 'repair' | 'refuel' | 'pumpfill' | 'reload' | 'clearJam' | 'read' | 'repairGen' | 'burnCorpse' | 'relight' | 'mend' | 'line' | 'baitTrap' | 'watchVhs' | 'exercise' | 'leaves' | 'smoke' | 'wash' | 'readPress' | 'readMagazine';
+  kind: 'craft' | 'dismantle' | 'barricade' | 'unbarricade' | 'barricadeMetal' | 'unbarricadeMetal' | 'build' | 'cook' | 'fish' | 'forage' | 'dig' | 'worms' | 'watch' | 'siphon' | 'hotwire' | 'repair' | 'refuel' | 'pumpfill' | 'reload' | 'clearJam' | 'read' | 'repairGen' | 'burnCorpse' | 'relight' | 'mend' | 'line' | 'baitTrap' | 'watchVhs' | 'exercise' | 'leaves' | 'smoke' | 'wash' | 'readPress' | 'readMagazine' | 'cleanGun';
   label: string;
   total: number; // s
   left: number; // s
@@ -1313,6 +1325,7 @@ interface TimedAction {
   pumpIdx?: number; // GĐ9: fuel pump the action uses
   refuelUnits?: number; // GĐ9: units to pump (refuel / pumpfill)
   gun?: ItemInstance; // GĐ11: the gun being reloaded / unjammed
+  kit?: ItemInstance; // GĐ69: the cleaning kit a cleanGun action uses
   book?: ItemInstance; // GĐ13: the skill book being read
   vhs?: ItemInstance; // GĐ45: the VHS tape being watched
   press?: ItemInstance; // GĐ62: the newspaper / magazine being read
@@ -4160,6 +4173,9 @@ export class MapScene extends Phaser.Scene {
     //   2. standing near a car -> R repairs the car
     //   3. otherwise -> R reloads the equipped gun (or clears a jam);
     //      with no gun equipped it keeps the old repair hint.
+    //   GĐ69: gun CLEANING is deliberately NOT on R — R is the
+    //   combat-urgent chain above; cleaning is maintenance, done from
+    //   the bag panel ("Lau súng") or with U on the kit itself.
     if (!this.anyPanelOpen() && !this.placing) {
       if (this.keyJustDown('T')) this.tryOpenTrunk();
       if (this.keyJustDown('R')) {
@@ -4347,6 +4363,18 @@ export class MapScene extends Phaser.Scene {
         this.showNotice('Say bí tỉ — ngất xỉu, ngủ gục tại chỗ!');
         this.startSleep(null);
       }
+      return;
+    }
+    // GĐ69: using the cleaning kit itself (U) cleans the EQUIPPED
+    // gun — the bag panel's "Lau súng" button cleans any gun in the
+    // bag instead. A kit with no equipped gun does nothing useful.
+    if (inst.defId === GUNCLEAN_KIT_ID) {
+      const gun = this.equippedWeapon;
+      if (!gun || !isGunInst(gun)) {
+        this.showNotice('Trang bị súng trước đã (Q) rồi dùng bộ vệ sinh để lau');
+        return;
+      }
+      this.tryCleanGun(gun);
       return;
     }
     if (def.kind === 'food' || def.kind === 'drink') {
@@ -6596,6 +6624,32 @@ export class MapScene extends Phaser.Scene {
     ) {
       this.sfx.reloadClick();
     }
+  }
+
+  /**
+   * GĐ69: clean a gun with a cleaning kit — a 5s timed action that
+   * restores +20 condition (capped at 100) and spends 1 kit use on
+   * completion. The kit is only spent when the clean FINISHES (like
+   * every timed action, cancelling costs nothing). Deliberately NOT
+   * on the R chain: R is combat-urgent (bandage > car repair >
+   * reload / clear jam); cleaning is maintenance, done from the bag
+   * panel ("Lau súng" button) or with U on the kit itself.
+   */
+  private tryCleanGun(gun: ItemInstance): void {
+    const kit = findCleaningKit(this.inventory);
+    const why = canCleanGun(gun, kit);
+    if (why) {
+      this.showNotice(why);
+      return;
+    }
+    this.startTimed({
+      kind: 'cleanGun',
+      label: `Đang lau súng (+${GUNCLEAN_RESTORE_PER_CLEAN}% độ bền)`,
+      total: GUNCLEAN_TIME_SEC,
+      left: GUNCLEAN_TIME_SEC,
+      gun,
+      kit: kit ?? undefined,
+    });
   }
 
   private damagePlayer(amount: number, flash: boolean): void {
@@ -10046,14 +10100,22 @@ export class MapScene extends Phaser.Scene {
     // unit weight; the total is count x unit (see Inventory.weight)
     if (inst.count && inst.count > 1) s += `  (×${inst.count})`;
     // GĐ11: a gun shows its magazine ("7/15") and a jam ("(KẸT!)").
-    // It does NOT show the generic weapon condition % or the
-    // "[Đang dùng]" marker: the HUD gun line (visible whenever a gun
-    // is equipped) already shows the equipped gun's name, magazine
-    // AND condition — repeating all three suffixes here would push
-    // the longest gun label past the 330px column (check_ui).
+    // It does NOT show the "[Đang dùng]" marker: the HUD gun line
+    // (visible whenever a gun is equipped) already shows the equipped
+    // gun's name, magazine AND condition.
+    // GĐ69: a WORN gun also shows its condition % in the bag — that
+    // is the number cleaning improves, and a spare worn gun's
+    // condition is invisible on the HUD line (which only covers the
+    // equipped gun). Only when < 100, so a mint gun's label is
+    // unchanged — and never together with (KẸT!): a jam only ever
+    // ROLLS below 50% condition, so (KẸT!) already says "worn", and
+    // showing both would push the longest label past the 330px column
+    // (check_ui). Clear the jam (R) and the % reappears (a jammed gun
+    // cleaned back above 50% keeps its jam until cleared).
     if (def.isGun) {
       s += `  (${gunAmmo(inst)}/${def.magSize ?? 0})`;
       if (inst.jammed) s += '  (KẸT!)';
+      else if (inst.condition < 100) s += `  (${Math.round(inst.condition)}%)`;
     } else {
       if (def.kind === 'weapon') {
         s += isBroken(inst) ? '  (Hỏng)' : `  (${Math.round(inst.condition)}%)`;
@@ -10077,6 +10139,10 @@ export class MapScene extends Phaser.Scene {
     // keeps that car's charge).
     if (inst.defId === 'car_battery') {
       s += `  (Sạc ${Math.round(inst.condition)}%)`;
+    }
+    // GĐ69: a cleaning kit shows its remaining cleans.
+    if (inst.defId === GUNCLEAN_KIT_ID) {
+      s += `  (còn ${kitUsesLeft(inst)} lần)`;
     }
     // GĐ5: freshness state for perishables; water level for the can
     // GĐ8: freshness accounts for time spent in a powered fridge
@@ -10285,6 +10351,14 @@ export class MapScene extends Phaser.Scene {
         if (def.kind === 'weapon' || def.kind === 'backpack') {
           mkBtn(bx, 'Trang bị [Q]', () => this.equipSelected());
           bx += 116;
+        }
+        // GĐ69: gun cleaning — the selected gun is worn and a kit is
+        // in the bag. NOT on R: R is the combat-urgent chain (bandage
+        // > car repair > reload / clear jam); cleaning is maintenance,
+        // done here or with U on the kit itself.
+        if (isGunInst(inst) && inst.condition < 100 && findCleaningKit(this.inventory)) {
+          mkBtn(bx, 'Lau súng', () => this.tryCleanGun(inst));
+          bx += 92;
         }
         mkBtn(bx, 'Bỏ [X]', () => this.dropSelected());
         bx += 76;
@@ -11215,6 +11289,28 @@ export class MapScene extends Phaser.Scene {
         );
         this.sfx.reloadClick();
       }
+      if (this.invOpen) this.buildPanel();
+      return;
+    }
+    // GĐ69: cleaning a gun — the gun and the kit must both still be
+    // in the inventory (dropping either mid-clean is possible through
+    // the panel while the timed action runs; the identity check is on
+    // the object reference, like the gun reload above). The kit is
+    // spent only here, on completion — cancelling costs nothing.
+    if (a.kind === 'cleanGun') {
+      const gun = a.gun;
+      const kit = a.kit;
+      if (!gun || !kit || !this.inventory.items.includes(gun) || !this.inventory.items.includes(kit)) {
+        this.showNotice('Súng hoặc bộ vệ sinh không còn trong túi — lau súng thất bại');
+        return;
+      }
+      const res = cleanGun(gun, kit);
+      if (res.usesLeft <= 0) this.inventory.removeItem(kit);
+      this.showNotice(
+        `Đã lau súng — độ bền ${res.before}% → ${res.after}%` +
+          (res.jamAfter < res.jamBefore ? ' (kẹt ít hơn)' : '') +
+          (res.usesLeft <= 0 ? ' — bộ vệ sinh đã hết!' : ''),
+      );
       if (this.invOpen) this.buildPanel();
       return;
     }

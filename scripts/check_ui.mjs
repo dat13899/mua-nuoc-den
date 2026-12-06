@@ -157,21 +157,28 @@ check('health: height fits content (no fixed 440)', !/const W = HEALTH_PANEL_W;\
 check('health: footer split in two lines', mapScene.includes("'P giảm đau, T kháng sinh'") && !/Chuột: chọn vết thương.*P giảm đau, T kháng sinh/.test(mapScene), '');
 check('inv: longest item label fits its 330px column', (() => {
   // worst case per item kind, mirroring itemLabel() exactly:
-  // - guns show mag + jam only (no condition %, no [Đang dùng] — the
-  //   HUD gun line carries those, see itemLabel; a jammed gun is
-  //   always < 50% condition, so (100%) + (KẸT!) never co-occur)
+  // - guns show mag + jam OR condition when worn, never both (GĐ69:
+  //   a jam only rolls below 50% condition, so (KẸT!) already says
+  //   "worn"; the jammed form is the longer of the two) — no
+  //   [Đang dùng] on guns (the HUD gun line carries that)
   // - other weapons show (100%) + [Đang dùng]; ammo shows its stack
+  // - a cleaning kit shows its remaining cleans (GĐ69)
   let worst = '';
   for (const def of Object.values(ITEM_DEFS)) {
     let s = `${def.name}  ${def.weight.toFixed(1)}kg`;
     if (def.stackable) s += '  (×99)';
     if (def.isGun) {
-      s += `  (0/${def.magSize})  (KẸT!)`;
+      s += `  (0/${def.magSize})  (KẸT!)`; // jammed form — longer than the worn (49%) form
     } else {
       if (def.kind === 'weapon') s += '  (100%)';
       if (def.shelfLifeMin) s += '  (Hơi ôi)';
       if (def.waterCap) s += '  (Nước 4/4)';
-      s += '  [Đang dùng]';
+      if (def.id === 'gun_cleaning_kit') s += '  (còn 10 lần)';
+      // GĐ69: [Đang dùng] only ever appears on a melee weapon
+      // (equippedWeapon is always a weapon — see equipSelected); the
+      // old mirror added it to every non-gun def, which over-counted
+      // food / books / kits and broke once the kit suffix existed.
+      if (def.kind === 'weapon') s += '  [Đang dùng]';
     }
     if (s.length > worst.length) worst = s;
   }

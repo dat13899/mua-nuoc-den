@@ -247,6 +247,10 @@ export const ITEM_DEFS: Record<string, ItemDef> = {
   ammo_9mm: { id: 'ammo_9mm', name: 'Đạn 9mm', kind: 'misc', weight: 0.01, stackable: true },
   ammo_shell: { id: 'ammo_shell', name: 'Đạn 12 ly', kind: 'misc', weight: 0.02, stackable: true },
   ammo_308: { id: 'ammo_308', name: 'Đạn .308', kind: 'misc', weight: 0.02, stackable: true },
+  // GĐ69: gun cleaning kit — a reusable kit (oil + cloth + rod in one
+  // item, like the mod kits; vanilla B42 has no cleaning action, see
+  // gunclean.ts). 10 cleans per kit, 0.5 kg.
+  gun_cleaning_kit: { id: 'gun_cleaning_kit', name: 'Bộ vệ sinh súng', kind: 'misc', weight: 0.5 },
   // --- GĐ9: car parts — engine repair (car_parts), body repair
   // (scrap_metal), flat-tire replacement (spare_tire). Found in car
   // trunks, on shelves / desks / counters, and in garages.
@@ -498,6 +502,12 @@ export interface ItemInstance {
   /** GĐ11: stack size for stackable items (ammo): how many rounds
    * this one instance holds. Undefined = 1 (every non-ammo item). */
   count?: number;
+  /** GĐ69: remaining uses of a multi-use kit (gun cleaning kit) —
+   * undefined = a fresh kit (GUNCLEAN_USES_PER_KIT uses). The field
+   * rides on the instance, so save/load carries it for free
+   * (serializeInventory spreads instances wholesale) and old saves
+   * simply have no kits. */
+  uses?: number;
   /** GĐ13: a car key looted from a corpse — the index into the
    * scene's cars array of the car this key unlocks (undefined =
    * not a car key). The key stays on the key ring: it is never
@@ -866,6 +876,9 @@ export const LOOT_TABLES: Record<ContainerType, LootTable> = {
       // GĐ11: a box of rounds on a shelf (rare)
       { id: 'ammo_9mm', w: 0.3, min: 4, max: 8 },
       { id: 'ammo_shell', w: 0.2, min: 2, max: 4 },
+      // GĐ69: a cleaning kit on the shelf — slightly rarer than a box
+      // of rounds (guns are rare, their maintenance rarer still)
+      { id: 'gun_cleaning_kit', w: 0.2, min: 1, max: 1 },
       // GĐ5: garden + fishing gear on the shelf
       { id: 'seeds_cabbage', w: 1, min: 1, max: 1 },
       { id: 'seeds_carrot', w: 1, min: 1, max: 1 },
@@ -965,6 +978,8 @@ export const LOOT_TABLES: Record<ContainerType, LootTable> = {
       { id: 'net', w: 0.5, min: 1, max: 1 },
       // GĐ11: a few rounds left on a shop counter (rare)
       { id: 'ammo_9mm', w: 0.3, min: 4, max: 8 },
+      // GĐ69: a cleaning kit on the counter (same rarity as the rounds)
+      { id: 'gun_cleaning_kit', w: 0.2, min: 1, max: 1 },
       // GĐ19–GĐ20: Hanoi 1993 items + map annotation supplies
       { id: 'cao_sao_vang', w: 0.8, min: 1, max: 1 },
       { id: 'mi_miliket', w: 1.0, min: 1, max: 2 },
@@ -1006,6 +1021,8 @@ export const LOOT_TABLES: Record<ContainerType, LootTable> = {
       { id: 'pistol_9mm', w: 0.15, min: 1, max: 1 },
       { id: 'ammo_9mm', w: 0.4, min: 4, max: 8 },
       { id: 'ammo_308', w: 0.2, min: 2, max: 4 },
+      // GĐ69: a cleaning kit in the desk drawer (same rarity as the rounds)
+      { id: 'gun_cleaning_kit', w: 0.2, min: 1, max: 1 },
       // GĐ5
       { id: 'trowel', w: 1, min: 1, max: 1 },
       { id: 'seeds_carrot', w: 0.5, min: 1, max: 1 },
@@ -1071,6 +1088,8 @@ export const LOOT_TABLES: Record<ContainerType, LootTable> = {
       { id: 'shotgun_12g', w: 0.15, min: 1, max: 1 },
       { id: 'ammo_9mm', w: 0.5, min: 4, max: 8 },
       { id: 'ammo_shell', w: 0.3, min: 2, max: 4 },
+      // GĐ69: ...and sometimes a cleaning kit next to the gun
+      { id: 'gun_cleaning_kit', w: 0.4, min: 1, max: 1 },
       // GĐ56: the previous owner left cigarettes in the trunk
       // (Zomboid: car seats and gloveboxes) — 5-20 smokes a pack
       { id: 'cigarettes', w: 1, min: 5, max: 20 },
@@ -1189,6 +1208,9 @@ export const POLICE_LOOT: LootTable = {
     { id: 'ammo_9mm', w: 5, min: 4, max: 12 },
     { id: 'ammo_shell', w: 3, min: 2, max: 6 },
     { id: 'ammo_308', w: 2, min: 2, max: 6 },
+    // GĐ69: the station armoury keeps cleaning kits — rarer than
+    // rounds (w 5), commoner than a spare rifle (w 0.5)
+    { id: 'gun_cleaning_kit', w: 2, min: 1, max: 1 },
     // GĐ56: cops smoke — cigarettes in the station (5-20 smokes a pack)
     { id: 'cigarettes', w: 2, min: 5, max: 20 },
     { id: 'bat', w: 1, min: 1, max: 1 },
