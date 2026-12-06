@@ -1,3 +1,6 @@
+import { tmpdir as __checkTmpdir } from 'node:os';
+import { join as __checkJoin } from 'node:path';
+import { pathToFileURL as __checkFileURL } from 'node:url';
 // GĐ16 (1/3) blocks check (node, no browser): real-street blocks +
 // population in the game.
 //  - Data: 14 blocks partition the map domain (faces of the named
@@ -26,7 +29,7 @@
 import { buildSync } from 'esbuild';
 import { readFileSync } from 'node:fs';
 
-const out = '/tmp/blocks-bundle.mjs';
+const out = __checkJoin(__checkTmpdir(), 'blocks-bundle.mjs');
 buildSync({
   entryPoints: ['scripts/check-entry.ts'],
   bundle: true,
@@ -34,7 +37,7 @@ buildSync({
   outfile: out,
   logLevel: 'silent',
 });
-const M = await import(out);
+const M = await import(__checkFileURL(out).href);
 
 let fail = 0;
 let total = 0;

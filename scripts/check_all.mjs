@@ -249,5 +249,40 @@ if (blocks.status !== 0) {
   failed = true;
   console.log(`!! check_blocks.mjs FAILED (exit ${blocks.status})`);
 }
+// GĐ17 windows, curtains & multi-story floors check
+console.log('\n=== check_gd17_windows_floors.mjs ===');
+const gd17 = spawnSync(process.execPath, ['scripts/check_gd17_windows_floors.mjs'], { stdio: 'inherit' });
+if (gd17.status !== 0) {
+  failed = true;
+  console.log(`!! check_gd17_windows_floors.mjs FAILED (exit ${gd17.status})`);
+}
+// GĐ18 vision cone occlusion & dynamic night lighting check
+console.log('\n=== check_gd18_vision_light.mjs ===');
+const gd18 = spawnSync(process.execPath, ['scripts/check_gd18_vision_light.mjs'], { stdio: 'inherit' });
+if (gd18.status !== 0) {
+  failed = true;
+  console.log(`!! check_gd18_vision_light.mjs FAILED (exit ${gd18.status})`);
+}
+// GĐ19 Hanoi 1993 two-wheelers & landmarks check
+console.log('\n=== check_gd19_hanoi1993.mjs ===');
+const gd19 = spawnSync(process.execPath, ['scripts/check_gd19_hanoi1993.mjs'], { stdio: 'inherit' });
+if (gd19.status !== 0) {
+  failed = true;
+  console.log(`!! check_gd19_hanoi1993.mjs FAILED (exit ${gd19.status})`);
+}
+// GĐ20 paper map notes, survivor safehouses & shared-world legacy check
+console.log('\n=== check_gd20_meta_world.mjs ===');
+const gd20 = spawnSync(process.execPath, ['scripts/check_gd20_meta_world.mjs'], { stdio: 'inherit' });
+if (gd20.status !== 0) {
+  failed = true;
+  console.log(`!! check_gd20_meta_world.mjs FAILED (exit ${gd20.status})`);
+}
+// GĐ21 8-dir pixel sprites & sprite pooling perf check
+console.log('\n=== check_gd21_sprites_perf.mjs ===');
+const gd21 = spawnSync(process.execPath, ['scripts/check_gd21_sprites_perf.mjs'], { stdio: 'inherit' });
+if (gd21.status !== 0) {
+  failed = true;
+  console.log(`!! check_gd21_sprites_perf.mjs FAILED (exit ${gd21.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

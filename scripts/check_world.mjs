@@ -1,3 +1,6 @@
+import { tmpdir as __checkTmpdir } from 'node:os';
+import { join as __checkJoin } from 'node:path';
+import { pathToFileURL as __checkFileURL } from 'node:url';
 // World-variety self-check (node, no browser): bundles the pure
 // modules via check-entry.ts and asserts the world-variety work:
 // house variety (distinct roof/wall colours actually used, detail
@@ -13,7 +16,7 @@ import { buildSync } from 'esbuild';
 import { writeFileSync, unlinkSync, readFileSync } from 'node:fs';
 import { execSync } from 'node:child_process';
 
-const out = '/tmp/world-bundle.mjs';
+const out = __checkJoin(__checkTmpdir(), 'world-bundle.mjs');
 buildSync({
   entryPoints: ['scripts/check-entry.ts'],
   bundle: true,
@@ -21,7 +24,7 @@ buildSync({
   outfile: out,
   logLevel: 'silent',
 });
-const M = await import(out);
+const M = await import(__checkFileURL(out).href);
 
 let fail = 0;
 const check = (name, cond, got) => {

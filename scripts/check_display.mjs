@@ -1,3 +1,6 @@
+import { tmpdir as __checkTmpdir } from 'node:os';
+import { join as __checkJoin } from 'node:path';
+import { pathToFileURL as __checkFileURL } from 'node:url';
 // HiDPI display scaling self-check (node, no browser): bundles
 // src/display.ts (pure — no Phaser runtime) via check-entry.ts and asserts
 // the DPR cap, the backing-store size math, the GL scissor math the patch
@@ -13,7 +16,7 @@
 import { buildSync } from 'esbuild';
 import { writeFileSync, unlinkSync, readFileSync } from 'node:fs';
 
-const out = '/tmp/display-bundle.mjs';
+const out = __checkJoin(__checkTmpdir(), 'display-bundle.mjs');
 buildSync({
   entryPoints: ['scripts/check-entry.ts'],
   bundle: true,
@@ -21,7 +24,7 @@ buildSync({
   outfile: out,
   logLevel: 'silent',
 });
-const M = await import(out);
+const M = await import(__checkFileURL(out).href);
 
 let fail = 0;
 const check = (name, cond, got) => {

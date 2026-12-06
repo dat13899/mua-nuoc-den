@@ -1,3 +1,6 @@
+import { tmpdir as __checkTmpdir } from 'node:os';
+import { join as __checkJoin } from 'node:path';
+import { pathToFileURL as __checkFileURL } from 'node:url';
 // GĐ12 helicopter END-TO-END verification (node, no browser): drives the
 // REAL src/helicopter.ts functions through a faithful model of the scene's
 // state machine over a full run (day 1 until 3 events have fired) and
@@ -18,7 +21,7 @@
 // Run: node scripts/check_heli_verify.mjs
 import { buildSync } from 'esbuild';
 
-const out = '/tmp/heli-verify-bundle.mjs';
+const out = __checkJoin(__checkTmpdir(), 'heli-verify-bundle.mjs');
 buildSync({
   entryPoints: ['scripts/check-entry.ts'],
   bundle: true,
@@ -26,7 +29,7 @@ buildSync({
   outfile: out,
   logLevel: 'silent',
 });
-const M = await import(out);
+const M = await import(__checkFileURL(out).href);
 
 let fail = 0;
 const check = (name, cond, got) => {

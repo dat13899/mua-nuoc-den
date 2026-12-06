@@ -1,3 +1,6 @@
+import { tmpdir as __checkTmpdir } from 'node:os';
+import { join as __checkJoin } from 'node:path';
+import { pathToFileURL as __checkFileURL } from 'node:url';
 // portrait-fix self-check (node, no browser): the portrait layout bugs
 // found by the device-browser eye-check on the user's Android phone
 // (00:25-00:30, live master 10d7055).
@@ -30,7 +33,7 @@
 import { buildSync } from 'esbuild';
 import { writeFileSync, unlinkSync, readFileSync, existsSync } from 'node:fs';
 
-const out = '/tmp/portrait-bundle.mjs';
+const out = __checkJoin(__checkTmpdir(), 'portrait-bundle.mjs');
 buildSync({
   entryPoints: ['scripts/check-entry.ts'],
   bundle: true,
@@ -38,7 +41,7 @@ buildSync({
   outfile: out,
   logLevel: 'silent',
 });
-const M = await import(out);
+const M = await import(__checkFileURL(out).href);
 
 let fail = 0;
 const check = (name, cond, got) => {

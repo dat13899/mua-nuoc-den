@@ -1,3 +1,6 @@
+import { tmpdir as __checkTmpdir } from 'node:os';
+import { join as __checkJoin } from 'node:path';
+import { pathToFileURL as __checkFileURL } from 'node:url';
 // zombie-density2 self-check (node, no browser): Zomboid town density,
 // second pass — the distribution, not the numbers.
 //
@@ -55,7 +58,7 @@
 import { buildSync } from 'esbuild';
 import { readFileSync } from 'node:fs';
 
-const out = '/tmp/zombie-density-bundle.mjs';
+const out = __checkJoin(__checkTmpdir(), 'zombie-density-bundle.mjs');
 buildSync({
   entryPoints: ['scripts/check-entry.ts'],
   bundle: true,
@@ -63,7 +66,7 @@ buildSync({
   outfile: out,
   logLevel: 'silent',
 });
-const M = await import(out);
+const M = await import(__checkFileURL(out).href);
 
 let fail = 0;
 let total = 0;

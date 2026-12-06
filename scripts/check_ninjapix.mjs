@@ -1,3 +1,6 @@
+import { tmpdir as __checkTmpdir } from 'node:os';
+import { join as __checkJoin } from 'node:path';
+import { pathToFileURL as __checkFileURL } from 'node:url';
 // PIXELLAB NINJA TRIAL self-check (node, no browser): the sprite
 // swap for the code-drawn hero — sheets on disk, direction mapping,
 // frame timing, scene wiring, and the one-line rollback.
@@ -40,7 +43,7 @@
 import { buildSync } from 'esbuild';
 import { readFileSync } from 'node:fs';
 
-const out = '/tmp/ninjapix-bundle.mjs';
+const out = __checkJoin(__checkTmpdir(), 'ninjapix-bundle.mjs');
 buildSync({
   entryPoints: ['scripts/check-entry.ts'],
   bundle: true,
@@ -48,7 +51,7 @@ buildSync({
   outfile: out,
   logLevel: 'silent',
 });
-const M = await import(out);
+const M = await import(__checkFileURL(out).href);
 
 let fail = 0;
 let total = 0;

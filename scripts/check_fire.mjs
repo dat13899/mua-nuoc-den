@@ -1,3 +1,6 @@
+import { tmpdir as __checkTmpdir } from 'node:os';
+import { join as __checkJoin } from 'node:path';
+import { pathToFileURL as __checkFileURL } from 'node:url';
 // GĐ14 fire self-check (node, no browser): campfires, molotovs,
 // burning corpses (Zomboid: a campfire is built outdoors from wood
 // and lit with a lighter/matches; a molotov is a bottle of liquor +
@@ -37,7 +40,7 @@
 import { buildSync } from 'esbuild';
 import { readFileSync } from 'node:fs';
 
-const out = '/tmp/fire-bundle.mjs';
+const out = __checkJoin(__checkTmpdir(), 'fire-bundle.mjs');
 buildSync({
   entryPoints: ['scripts/check-entry.ts'],
   bundle: true,
@@ -45,7 +48,7 @@ buildSync({
   outfile: out,
   logLevel: 'silent',
 });
-const M = await import(out);
+const M = await import(__checkFileURL(out).href);
 
 let fail = 0;
 let total = 0;

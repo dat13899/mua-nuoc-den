@@ -1,3 +1,6 @@
+import { tmpdir as __checkTmpdir } from 'node:os';
+import { join as __checkJoin } from 'node:path';
+import { pathToFileURL as __checkFileURL } from 'node:url';
 // Mobile touch-controls self-check (node, no browser): bundles src/touch.ts
 // (pure — no Phaser runtime) via check-entry.ts and asserts the settings
 // round-trip, VirtualInput edge/consume semantics, joystick vectors,
@@ -15,7 +18,7 @@
 import { buildSync } from 'esbuild';
 import { writeFileSync, unlinkSync, readFileSync } from 'node:fs';
 
-const out = '/tmp/mobile-bundle.mjs';
+const out = __checkJoin(__checkTmpdir(), 'mobile-bundle.mjs');
 buildSync({
   entryPoints: ['scripts/check-entry.ts'],
   bundle: true,
@@ -23,7 +26,7 @@ buildSync({
   outfile: out,
   logLevel: 'silent',
 });
-const M = await import(out);
+const M = await import(__checkFileURL(out).href);
 
 let fail = 0;
 const check = (name, cond, got) => {

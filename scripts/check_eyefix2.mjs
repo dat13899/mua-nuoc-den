@@ -1,3 +1,6 @@
+import { tmpdir as __checkTmpdir } from 'node:os';
+import { join as __checkJoin } from 'node:path';
+import { pathToFileURL as __checkFileURL } from 'node:url';
 // eye-fix2 self-check (node, no browser): verifies the 6 fixes from the
 // parent's cloud-browser eye-check (19:50-20:00, live master e0364bf).
 // (1) II pause button — manual SCREEN-SPACE hit test (the Phaser per-object
@@ -30,7 +33,7 @@ import { buildSync } from 'esbuild';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 
-const out = '/tmp/eyefix2-bundle.mjs';
+const out = __checkJoin(__checkTmpdir(), 'eyefix2-bundle.mjs');
 buildSync({
   entryPoints: ['scripts/check-entry.ts'],
   bundle: true,
@@ -38,7 +41,7 @@ buildSync({
   outfile: out,
   logLevel: 'silent',
 });
-const M = await import(out);
+const M = await import(__checkFileURL(out).href);
 
 let fail = 0;
 let total = 0;

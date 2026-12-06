@@ -30,6 +30,11 @@ import type { HeliFlightState } from './helicopter';
 import type { LootedContainer } from './lootRespawn';
 import type { Campfire } from './fire';
 import type { Trap, TrapAnimalId } from './trapping';
+import type { WindowSave } from './windows';
+import type { SheetRope } from './floors';
+import type { BikeState } from './twowheel';
+import type { MapNote } from './worldmap';
+import type { Safehouse } from './safehouse';
 
 export const SAVE_VERSION = 1;
 export const SAVE_KEY = 'zomboid-hanoi-save-v1';
@@ -189,6 +194,8 @@ export interface RunSave {
     wetness: number;
     panic: number;
     sneaking: boolean;
+    /** GĐ17: walkable floor index (0 = ground floor; absent in old saves = 0) */
+    floor?: number;
   };
   character: CharacterChoice;
   skills: SkillsState;
@@ -248,6 +255,19 @@ export interface RunSave {
    * A trap with no bait and no catch saves as exactly that: a load
    * never invents an animal. */
   traps?: Trap[];
+  /** GĐ17: modified window states (glass / curtain / planks) — optional for old saves */
+  windows?: WindowSave[];
+  /** GĐ17: upper-floor escape sheet ropes — optional for old saves */
+  sheetRopes?: SheetRope[];
+  /** GĐ18: explored 2m fog-of-war cells — optional for old saves */
+  explored?: string[];
+  /** GĐ19: Hanoi 1993 two-wheelers (bicycle / Cub 81 / Minsk) — optional for old saves */
+  bikes?: BikeState[];
+  /** GĐ19: index into bikes, -1 = not riding a two-wheeler */
+  ridingBike?: number;
+  /** GĐ20: paper map annotations & safehouses — optional for old saves */
+  mapNotes?: MapNote[];
+  safehouses?: Safehouse[];
 }
 
 export interface SaveData {

@@ -1,3 +1,6 @@
+import { tmpdir as __checkTmpdir } from 'node:os';
+import { join as __checkJoin } from 'node:path';
+import { pathToFileURL as __checkFileURL } from 'node:url';
 // GĐ13 corpse-loot self-check (node, no browser): dead zombies leave
 // lootable corpses (Zomboid: the dead carry food, bandages, a few
 // rounds, rarely a weapon, sometimes a car key).
@@ -30,7 +33,7 @@
 import { buildSync } from 'esbuild';
 import { readFileSync } from 'node:fs';
 
-const out = '/tmp/corpse-loot-bundle.mjs';
+const out = __checkJoin(__checkTmpdir(), 'corpse-loot-bundle.mjs');
 buildSync({
   entryPoints: ['scripts/check-entry.ts'],
   bundle: true,
@@ -38,7 +41,7 @@ buildSync({
   outfile: out,
   logLevel: 'silent',
 });
-const M = await import(out);
+const M = await import(__checkFileURL(out).href);
 
 let fail = 0;
 let total = 0;

@@ -1,9 +1,12 @@
+import { tmpdir as __checkTmpdir } from 'node:os';
+import { join as __checkJoin } from 'node:path';
+import { pathToFileURL as __checkFileURL } from 'node:url';
 // GĐ1 logic self-check (node, no browser): bundles src/survival.ts with
 // esbuild and asserts the pure helpers + tuning math. Run: node scripts/check_phase1.mjs
 import { buildSync } from 'esbuild';
 import { writeFileSync, unlinkSync } from 'node:fs';
 
-const out = '/tmp/phase1-survival.mjs';
+const out = __checkJoin(__checkTmpdir(), 'phase1-survival.mjs');
 buildSync({
   entryPoints: ['src/survival.ts'],
   bundle: true,
@@ -11,7 +14,7 @@ buildSync({
   outfile: out,
   logLevel: 'silent',
 });
-const S = await import(out);
+const S = await import(__checkFileURL(out).href);
 
 let fail = 0;
 const check = (name, cond, got) => {

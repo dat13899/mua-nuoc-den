@@ -1,3 +1,6 @@
+import { tmpdir as __checkTmpdir } from 'node:os';
+import { join as __checkJoin } from 'node:path';
+import { pathToFileURL as __checkFileURL } from 'node:url';
 // eye-fix6 self-check (node, no browser): verifies the 3 items from the
 // parent's cloud-browser eye-check (23:27-23:56, live master 7af17fa).
 // (1) North-side roof illusion — STILL NOT FIXED on eye-fix5. The browser
@@ -61,7 +64,7 @@
 import { buildSync } from 'esbuild';
 import { readFileSync } from 'node:fs';
 
-const out = '/tmp/eyefix6-bundle.mjs';
+const out = __checkJoin(__checkTmpdir(), 'eyefix6-bundle.mjs');
 buildSync({
   entryPoints: ['scripts/check-entry.ts'],
   bundle: true,
@@ -69,7 +72,7 @@ buildSync({
   outfile: out,
   logLevel: 'silent',
 });
-const M = await import(out);
+const M = await import(__checkFileURL(out).href);
 
 let fail = 0;
 let total = 0;

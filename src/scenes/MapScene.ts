@@ -150,6 +150,110 @@ import {
 // the density model now; the pure grid functions stay exported from
 // zombies.ts and are still covered by check_phase3).
 import { allocateBlockZombies, blockAt, blockLootMult, BLOCK_LIST } from '../blocks';
+// GĐ17: windows, curtains, smashed glass & multi-story stairwells / sheet ropes
+import {
+  WINDOW_REACH,
+  WINDOW_BARRICADE_MAX,
+  addWindowPlank,
+  clearWindowGlass,
+  climbWindowDestination,
+  computeBuildingWindows,
+  distToWindowOpening,
+  freshWindowState,
+  hangWindowCurtain,
+  removeWindowPlank,
+  smashWindow,
+  toggleWindowCurtain,
+  tryOpenWindow,
+  windowBlocksSight,
+  windowCanClimb,
+  windowClimbCutChance,
+  windowKey,
+  type WindowDef,
+  type WindowState,
+} from '../windows';
+import {
+  buildingFloorCount,
+  canClimbSheetRope,
+  computeStairwell,
+  createSheetRope,
+  isEntityVisibleOnFloor,
+  nearStairwell,
+  nextFloorAfterStairs,
+  type SheetRope,
+  type Stairwell,
+} from '../floors';
+// GĐ18: vision cone occlusion, fog of war & dynamic night lighting
+import {
+  canPlayerSeePoint,
+  castVisionPolygon,
+  collectDynamicLights,
+  darknessAfterLights,
+  effectiveVisionRange,
+  markExploredAround,
+  type DynamicLight,
+  type OccluderSeg,
+  type SoundRipple,
+} from '../vision';
+// GĐ19: Hanoi 1993 two-wheelers & Hoàng Cầu landmarks
+import {
+  BIKE_TYPES,
+  bikeCanRide,
+  bikeCorners,
+  bikeFuelForDistance,
+  bikeNoiseRadius,
+  bikeTopSpeed,
+  checkTwoWheelFall,
+  spawnHanoiBikes,
+  type BikeState,
+} from '../twowheel';
+import {
+  classifyHanoiLandmarks,
+  landmarkLootTable,
+  type HanoiLandmark,
+} from '../landmarks';
+// GĐ20: paper world map annotations, survivor safehouses & shared-world legacy respawn
+import {
+  MAP_MARKER_COLOR,
+  MAP_MARKER_SYMBOL,
+  addMapNote,
+  mapPixelToWorld,
+  removeNearestMapNote,
+  worldToMapPixel,
+  type MapMarkerIcon,
+  type MapNote,
+} from '../worldmap';
+import {
+  SAFEHOUSE_LOOT,
+  pickSafehouses,
+  revealNextSafehouse,
+  type Safehouse,
+} from '../safehouse';
+import {
+  buildLegacyWorldFromRun,
+  deleteLegacyWorld,
+  readLegacyWorld,
+  writeLegacyWorld,
+  type LegacyWorldState,
+  type LegacyZombie,
+} from '../legacy';
+// GĐ21: 8-dir deterministic pixel sprite sheets & sprite pooling
+import {
+  BIKE_SHEET,
+  SPRITE8_CELL,
+  SPRITE8_ORIGIN_X,
+  SPRITE8_ORIGIN_Y,
+  SPRITE8_SCALE,
+  USE_PIXEL_SPRITES,
+  WEAPON_HAND_SHEET,
+  ZOMBIE_SHEETS,
+  bikeSpriteFrame,
+  computePoolCap,
+  weaponOverlayFrame,
+  zombieSpriteCol,
+  zombieSpriteDirRow,
+  zombieSpriteFrame,
+} from '../sprites8';
 // GĐ13: corpse loot — dead zombies leave lootable bodies
 import {
   CORPSE_KEY_RADIUS,
@@ -664,7 +768,13 @@ type InteractKind =
   | 'campfire'
   | 'burnCorpse'
   // GĐ15: trap (bait it / collect the animal / take it down)
-  | 'trap';
+  | 'trap'
+  // GĐ17: windows, multi-story stairwells & sheet ropes
+  | 'window'
+  | 'stairs'
+  | 'rope'
+  // GĐ19: Hanoi two-wheelers (bicycle / Cub 81 / Minsk)
+  | 'bike';
 
 interface Interactable {
   kind: InteractKind;
@@ -693,6 +803,11 @@ interface Interactable {
   campfire?: number;
   // GĐ15: trap id (stable id into this.traps)
   trap?: number;
+  // GĐ17: window index / sheet rope key
+  winIdx?: number;
+  ropeKey?: string;
+  // GĐ19: bike index into this.bikes
+  bike?: number;
 }
 
 interface OpenContainer {
@@ -950,6 +1065,39 @@ export class MapScene extends Phaser.Scene {
   private sleepText!: Phaser.GameObjects.Text;
   private nearestDismantle: { bIdx: number; furnId: string; label: string; dist: number } | null = null;
   private nearestBarricade: { bIdx: number; planks: number; metal: number; dist: number } | null = null;
+  // --- GĐ17: windows, curtains, multi-story floors & sheet ropes ---
+  private playerFloor = 0;
+  private windowsCache = new Map<number, WindowDef[]>();
+  private windowStates = new Map<string, WindowState>();
+  private stairwellsCache = new Map<number, Stairwell | null>();
+  private sheetRopes: SheetRope[] = [];
+  private nearestWindow: { bIdx: number; winIdx: number; win: WindowDef; dist: number } | null = null;
+  // --- GĐ18: vision cone occlusion, fog-of-war explored grid & dynamic night lights ---
+  private exploredCells = new Set<string>();
+  private cachedOccluders: OccluderSeg[] = [];
+  private occluderTick = 0;
+  private exploreTick = 0;
+  private soundRipples: SoundRipple[] = [];
+  private cachedStreetPoles: { x: number; y: number }[] | null = null;
+  // --- GĐ19: Hanoi 1993 two-wheelers & Hoàng Cầu landmarks ---
+  private bikes: BikeState[] = [];
+  private ridingBike: BikeState | null = null;
+  private landmarksByBuilding = new Map<number, HanoiLandmark>();
+  // --- GĐ20: paper map annotations, safehouses & shared-world legacy respawn ---
+  private mapNotes: MapNote[] = [];
+  private mapNoteNextId = 1;
+  private safehouses: Safehouse[] = [];
+  private safehouseByBuilding = new Map<number, Safehouse>();
+  private legacyZombies: LegacyZombie[] = [];
+  private worldMapOpen = false;
+  private worldMapPanel: Phaser.GameObjects.Container | null = null;
+  private worldMapIcon: MapMarkerIcon = 'base';
+  // --- GĐ21: zero-GC sprite pools for zombies, bikes & held weapon overlay ---
+  private zombieSpritePool: Phaser.GameObjects.Image[] = [];
+  private bikeSpritePool: Phaser.GameObjects.Image[] = [];
+  private weaponHandSprite: Phaser.GameObjects.Image | null = null;
+  private zPoolUsed = 0;
+  private bPoolUsed = 0;
   // --- GĐ5: cooking / farming / fishing / foraging ---
   private plots = new Map<string, Plot>();
   private cookOpen = false;
@@ -1096,6 +1244,14 @@ export class MapScene extends Phaser.Scene {
       for (const s of Object.values(NINJA_SHEETS)) {
         this.load.spritesheet(s.key, s.url, { frameWidth: 64, frameHeight: 64 });
       }
+    }
+    // GĐ21: 8-direction zombie, bike & held-weapon pixel sprite sheets
+    if (USE_PIXEL_SPRITES) {
+      for (const zs of Object.values(ZOMBIE_SHEETS)) {
+        this.load.spritesheet(zs.key, zs.url, { frameWidth: SPRITE8_CELL, frameHeight: SPRITE8_CELL });
+      }
+      this.load.spritesheet(BIKE_SHEET.key, BIKE_SHEET.url, { frameWidth: SPRITE8_CELL, frameHeight: SPRITE8_CELL });
+      this.load.spritesheet(WEAPON_HAND_SHEET.key, WEAPON_HAND_SHEET.url, { frameWidth: SPRITE8_CELL, frameHeight: SPRITE8_CELL });
     }
   }
 
@@ -1376,6 +1532,29 @@ export class MapScene extends Phaser.Scene {
     // GĐ9: parked cars along the roadsides (seeded per run, so the
     // layout is stable inside one run and different across runs)
     this.cars = spawnCars(this.map, mulberry32(this.runSeed ^ 0xca29), this.player.x, this.player.y);
+    // GĐ19: Hanoi 1993 two-wheelers (bicycle / Cub 81 / Minsk) + landmarks
+    this.bikes = spawnHanoiBikes(this.map, this.runSeed, 32);
+    this.ridingBike = null;
+    this.landmarksByBuilding = new Map(classifyHanoiLandmarks(this.map).map((lm) => [lm.bIdx, lm]));
+    // GĐ20: survivor safehouses (pre-barricaded doors) + optional shared-world legacy restore
+    this.mapNotes = [];
+    this.mapNoteNextId = 1;
+    this.safehouses = pickSafehouses(this.map, this.runSeed, 5);
+    this.safehouseByBuilding = new Map(this.safehouses.map((s) => [s.bIdx, s]));
+    for (const sh of this.safehouses) {
+      const bs = this.barricadeOf(sh.bIdx);
+      if (bs.planks === 0) {
+        addPlank(bs);
+        addPlank(bs);
+        addPlank(bs);
+      }
+    }
+    this.legacyZombies = [];
+    if (this.registry.get('continueLegacyWorld')) {
+      this.registry.set('continueLegacyWorld', false);
+      const leg = readLegacyWorld();
+      if (leg) this.applyLegacyWorld(leg);
+    }
 
     this.gfx = this.add.graphics();
     this.gfx.setDepth(0);
@@ -1392,6 +1571,18 @@ export class MapScene extends Phaser.Scene {
         .setDepth(1)
         .setVisible(false);
     }
+    // GĐ21: reset sprite pools & create held weapon overlay
+    this.zombieSpritePool = [];
+    this.bikeSpritePool = [];
+    this.weaponHandSprite =
+      USE_PIXEL_SPRITES && this.textures.exists(WEAPON_HAND_SHEET.key)
+        ? this.add
+            .image(0, 0, WEAPON_HAND_SHEET.key, 0)
+            .setOrigin(SPRITE8_ORIGIN_X, SPRITE8_ORIGIN_Y)
+            .setScale(SPRITE8_SCALE)
+            .setDepth(1.2)
+            .setVisible(false)
+        : null;
     const cam = this.cameras.main;
     // uiux-fix (4): reset zoom về mặc định mỗi lần create — field
     // initializer chỉ chạy lúc construct, còn scene.restart() sau khi
@@ -2190,7 +2381,8 @@ export class MapScene extends Phaser.Scene {
         if (this.swingT > 0) this.swingT -= dt;
         if (this.shotT > 0) this.shotT -= dt; // GĐ11: tracer fades
       } else {
-        this.movePlayer(dt);
+        if (this.ridingBike) this.rideTwoWheeler(dt);
+        else this.movePlayer(dt);
         this.handleUseKeys();
         this.tickClock(dt);
         // GĐ8: weather / wetness / body temperature / shutoffs /
@@ -2947,6 +3139,11 @@ export class MapScene extends Phaser.Scene {
         this.sneaking ? 'Đang lén lút (chậm hơn, khó bị phát hiện)' : 'Hết lén lút',
       );
     }
+    // GĐ20: P toggles the paper Hoàng Cầu world map when no other panel is open
+    if (this.keyJustDown('P')) {
+      if (this.worldMapOpen) this.closeWorldMap();
+      else if (!this.anyPanelOpen()) this.openWorldMap();
+    }
     // controls-rework: Z = barricade a door (game-only key — Zomboid
     // has no barricade key; Z is the only free letter, next to WASD).
     if (this.keyJustDown('Z')) this.tryBarricade();
@@ -2958,6 +3155,7 @@ export class MapScene extends Phaser.Scene {
     // nothing to dismantle it keeps the old dismantle notice)
     if (this.keyJustDown('F')) {
       if (this.nearestDismantle) this.tryDismantle();
+      else if (!this.anyPanelOpen() && this.nearestWindow) this.tryWindowSecondaryAction();
       else if (!this.anyPanelOpen() && this.currentBuilding < 0) this.trySiphon();
       else if (!this.anyPanelOpen()) this.tryDismantle();
     }
@@ -3086,6 +3284,18 @@ export class MapScene extends Phaser.Scene {
       addFoodPoisoning(this.medical, this.clockMin, 'rotten');
       this.sfx.drink();
       this.showNotice('Nước mưa chưa đun — uống vào bị ngộ độc! Đun sôi ở bếp trước.');
+      this.inventory.removeItem(inst);
+      if (this.invOpen) this.buildPanel();
+      return;
+    }
+    // GĐ20: reading an annotated survivor map reveals a barricaded Safehouse on the paper map
+    if (inst.defId === 'annotated_map') {
+      const res = revealNextSafehouse(this.safehouses, this.mapNotes, this.mapNoteNextId++);
+      if (res.safehouse) {
+        this.showNotice(`Đã đánh dấu nhà trú ẩn lên bản đồ (P): ${res.safehouse.title} — "${res.safehouse.diaryEntry}"`);
+      } else {
+        this.showNotice('Tất cả nhà trú ẩn trên bản đồ Hoàng Cầu đều đã được đánh dấu.');
+      }
       this.inventory.removeItem(inst);
       if (this.invOpen) this.buildPanel();
       return;
@@ -4910,6 +5120,18 @@ export class MapScene extends Phaser.Scene {
     // GĐ10: permadeath — the dead run's save is gone for good
     deleteSave();
     this.sfx.stopAllLoops();
+    // GĐ20: preserve the world state in a separate legacy slot so the player can
+    // optionally create a new survivor in the SAME world and hunt their old zombified self
+    const { day: deathDay } = clockParts(this.clockMin);
+    writeLegacyWorld(
+      buildLegacyWorldFromRun(
+        this.collectSaveData(),
+        this.difficulty.id,
+        deathDay,
+        this.character.occupation.name,
+        this.legacyZombies,
+      ),
+    );
     this.closeAllOverlays(); // GĐ2/GĐ4: no panel / sleep / timed action over death
     const w = this.scale.width;
     const h = this.scale.height;
@@ -4972,7 +5194,28 @@ export class MapScene extends Phaser.Scene {
       .setDepth(2001)
       .setInteractive({ useHandCursor: true });
     dc.add(btn);
-    btn.on('pointerdown', () => this.scene.restart());
+    btn.on('pointerdown', () => {
+      deleteLegacyWorld();
+      this.scene.restart();
+    });
+    // GĐ20: Shared-World Respawn — create a new character inside the SAME world
+    const legacyBtn = this.add
+      .text(w / 2, h / 2 + 205, '♻  Nhân vật mới trong Thế giới này', {
+        fontFamily: UI_FONT,
+        fontSize: '18px',
+        color: '#ffffff',
+        backgroundColor: '#2e6a4a',
+        padding: { x: 16, y: 9 },
+      })
+      .setOrigin(0.5)
+      .setScrollFactor(0)
+      .setDepth(2001)
+      .setInteractive({ useHandCursor: true });
+    dc.add(legacyBtn);
+    legacyBtn.on('pointerdown', () => {
+      this.registry.set('continueLegacyWorld', true);
+      this.scene.start('CreationScene');
+    });
     // GĐ7: "Nhân vật mới" — back to the creation screen
     const newCharBtn = this.add
       .text(w / 2, h / 2 + 150, '✦  Nhân vật mới  (N)', {
@@ -5012,6 +5255,7 @@ export class MapScene extends Phaser.Scene {
         wetness: this.wetness,
         panic: this.panic,
         sneaking: this.sneaking,
+        floor: this.playerFloor,
       },
       character: this.character.choice,
       skills: this.character.skills,
@@ -5059,6 +5303,17 @@ export class MapScene extends Phaser.Scene {
         read: { ...this.booksRead },
         progress: { ...this.readProgress },
       },
+      // GĐ17: modified windows & upper-floor sheet ropes
+      windows: [...this.windowStates.entries()].map(([key, state]) => ({ key, state: { ...state } })),
+      sheetRopes: this.sheetRopes.map((rp) => ({ ...rp })),
+      // GĐ18: explored map cells (capped to keep save compact)
+      explored: [...this.exploredCells].slice(0, 6000),
+      // GĐ19: Hanoi two-wheelers
+      bikes: this.bikes.map((bk) => ({ ...bk, rack: bk.rack.map((it) => ({ ...it })) })),
+      ridingBike: this.ridingBike ? this.bikes.indexOf(this.ridingBike) : -1,
+      // GĐ20: map annotations & safehouses
+      mapNotes: this.mapNotes.map((n) => ({ ...n })),
+      safehouses: this.safehouses.map((s) => ({ ...s })),
     };
   }
 
@@ -5230,6 +5485,24 @@ export class MapScene extends Phaser.Scene {
     this.cameras.main.centerOn(spawn.x, spawn.y);
     this.camTarget.x = spawn.x;
     this.camTarget.y = spawn.y;
+    // GĐ17-20: optional fields migrated safely from old saves
+    this.playerFloor = typeof r.player.floor === 'number' && Number.isFinite(r.player.floor) ? Math.max(0, Math.floor(r.player.floor)) : 0;
+    this.windowStates = new Map((r.windows ?? []).map((w) => [w.key, { ...w.state }]));
+    this.sheetRopes = (r.sheetRopes ?? []).map((rp) => ({ ...rp }));
+    this.exploredCells = new Set(r.explored ?? []);
+    if (r.bikes) {
+      this.bikes = r.bikes.map((bk) => ({ ...bk, rack: bk.rack.map((it) => ({ ...it })) }));
+    }
+    this.ridingBike =
+      typeof r.ridingBike === 'number' && r.ridingBike >= 0 && r.ridingBike < this.bikes.length
+        ? this.bikes[r.ridingBike]
+        : null;
+    this.mapNotes = (r.mapNotes ?? []).map((n) => ({ ...n }));
+    this.mapNoteNextId = this.mapNotes.reduce((m, n) => Math.max(m, n.id), 0) + 1;
+    if (r.safehouses) {
+      this.safehouses = r.safehouses.map((s) => ({ ...s }));
+      this.safehouseByBuilding = new Map(this.safehouses.map((s) => [s.bIdx, s]));
+    }
   }
 
   /** Esc with no panel open: pause overlay (Save & quit to menu). */
@@ -5726,7 +5999,10 @@ export class MapScene extends Phaser.Scene {
       // --- senses: smell and hearing are NOT blocked by walls (Zomboid);
       // sight needs the cone AND a clear line (LOS cached 0.25s).
       let perceived = false;
-      if (canSmell(z.type, d, this.bleeding)) {
+      if (!isEntityVisibleOnFloor(0, this.playerFloor)) {
+        // GĐ17: ground-floor zombies cannot directly reach or spot a player safe upstairs
+        perceived = false;
+      } else if (canSmell(z.type, d, this.bleeding)) {
         perceived = true;
       } else if (canHear(z.type, d / (sneakMult * hearMult * weatherHearMult * this.character.effects.moveNoiseMult), this.player.moving, this.player.running)) {
         perceived = true;
@@ -5986,6 +6262,8 @@ export class MapScene extends Phaser.Scene {
     // GĐ4: context targets are recomputed every frame
     this.nearestDismantle = null;
     this.nearestBarricade = null;
+    this.nearestWindow = null;
+    if (this.currentBuilding < 0 && this.playerFloor > 0) this.playerFloor = 0;
     const px = this.player.x;
     const py = this.player.y;
     let best: Interactable | null = null;
@@ -6019,7 +6297,71 @@ export class MapScene extends Phaser.Scene {
               building: i,
             });
           }
+          // GĐ17: windows on nearby buildings
+          const wins = this.getWindows(i);
+          for (const w of wins) {
+            const wd2 = distToWindowOpening(px, py, w);
+            if (wd2 < WINDOW_REACH) {
+              if (!this.nearestWindow || wd2 < this.nearestWindow.dist) {
+                this.nearestWindow = { bIdx: i, winIdx: w.winIdx, win: w, dist: wd2 };
+              }
+              const wst = this.getWindowState(i, w.winIdx);
+              const label =
+                wst.planks > 0
+                  ? `Cửa sổ đã chắn (${wst.planks} ván — N: gỡ)`
+                  : wst.glass === 'closed'
+                    ? wst.locked && this.currentBuilding !== i
+                      ? 'Cửa sổ bị chốt (F: đập kính)'
+                      : 'Mở cửa sổ'
+                    : wst.glass === 'smashed'
+                      ? 'Trèo cửa sổ kính vỡ! (F: dọn kính)'
+                      : this.playerFloor >= 1 && countOfDef(this.inventory, 'sheet_rope') > 0
+                        ? 'Buộc dây vải thoát hiểm / Trèo'
+                        : 'Trèo qua cửa sổ';
+              consider({ kind: 'window', label, dist: wd2 + 0.15, building: i, winIdx: w.winIdx });
+            }
+          }
         }
+      }
+    }
+    // GĐ17: stairwell inside multi-story building
+    if (this.currentBuilding >= 0) {
+      const stair = this.getStairwell(this.currentBuilding);
+      if (stair && nearStairwell(px, py, stair)) {
+        const nextF = nextFloorAfterStairs(this.playerFloor, stair.maxFloors);
+        consider({
+          kind: 'stairs',
+          label: `Cầu thang: Tầng ${this.playerFloor + 1} → Tầng ${nextF + 1}`,
+          dist: Math.hypot(stair.x - px, stair.y - py),
+          building: this.currentBuilding,
+        });
+      }
+    }
+    // GĐ17: hanging sheet ropes
+    for (const rp of this.sheetRopes) {
+      const dir = canClimbSheetRope(px, py, this.playerFloor, rp);
+      if (dir) {
+        const rx = dir === 'up' ? rp.groundX : rp.topX;
+        const ry = dir === 'up' ? rp.groundY : rp.topY;
+        consider({
+          kind: 'rope',
+          label: dir === 'up' ? `Leo dây vải lên tầng ${rp.topFloor + 1}` : 'Tụt dây vải xuống đất',
+          dist: Math.hypot(rx - px, ry - py),
+          ropeKey: rp.key,
+        });
+      }
+    }
+    // GĐ19: nearby Hanoi two-wheelers
+    for (let bi = 0; bi < this.bikes.length; bi++) {
+      const bk = this.bikes[bi];
+      const bd = Math.hypot(bk.x - px, bk.y - py);
+      if (bd < 2.2) {
+        consider({
+          kind: 'bike',
+          label: `Lên ${BIKE_TYPES[bk.type].name}`,
+          dist: bd,
+          bike: bi,
+        });
       }
     }
     // containers + beds in the building the player is inside (within 2m)
@@ -6293,6 +6635,14 @@ export class MapScene extends Phaser.Scene {
     if (!t) return;
     if (t.kind === 'door' && t.building !== undefined) {
       this.toggleDoor(t.building);
+    } else if (t.kind === 'window' && t.building !== undefined && t.winIdx !== undefined) {
+      this.interactWindow(t.building, t.winIdx);
+    } else if (t.kind === 'stairs' && t.building !== undefined) {
+      this.useStairs(t.building);
+    } else if (t.kind === 'rope' && t.ropeKey) {
+      this.useSheetRope(t.ropeKey);
+    } else if (t.kind === 'bike' && t.bike !== undefined) {
+      this.mountBike(t.bike);
     } else if (t.kind === 'container' && t.building !== undefined && t.furn !== undefined) {
       this.openContainerAt(t.building, t.furn);
     } else if (t.kind === 'corpse' && t.corpse !== undefined) {
@@ -6640,6 +6990,7 @@ export class MapScene extends Phaser.Scene {
       // check_firearms). GĐ13: schools loot books from shelf/desk.
       // GĐ14: workshops loot welding gear from shelf/desk/counter.
       let override = this.policeBuildings.has(bIdx) ? POLICE_LOOT : undefined;
+      if (!override && this.safehouseByBuilding.has(bIdx)) override = SAFEHOUSE_LOOT;
       if (!override && isSchool && (type === 'shelf' || type === 'desk')) override = SCHOOL_LOOT;
       if (
         !override &&
@@ -6647,6 +6998,14 @@ export class MapScene extends Phaser.Scene {
         (type === 'shelf' || type === 'desk' || type === 'counter')
       )
         override = WORKSHOP_LOOT;
+      // GĐ19: Hanoi 1993 landmark loot tables (market / clinic / bike_shop)
+      if (!override) {
+        const lm = this.landmarksByBuilding.get(bIdx);
+        if (lm) {
+          const lmTable = landmarkLootTable(lm.kind);
+          if (lmTable) override = lmTable;
+        }
+      }
       // GĐ5: stamp the loot with the current clock — perishables rot
       // from the moment they are looted, not from the run start.
       items = rollLoot(type, mulberry32(seed), this.clockMin, override);
@@ -6883,6 +7242,7 @@ export class MapScene extends Phaser.Scene {
     this.closePlot();
     this.closeHealth();
     this.closeSkills();
+    this.closeWorldMap();
     // GĐ10: the pause overlay is an overlay too
     if (this.pausePanel) {
       this.pausePanel.destroy();
@@ -6904,7 +7264,8 @@ export class MapScene extends Phaser.Scene {
       this.cookOpen ||
       this.plotOpen !== null ||
       this.healthOpen ||
-      this.skillsOpen
+      this.skillsOpen ||
+      this.worldMapOpen
     );
   }
 
@@ -9456,7 +9817,11 @@ export class MapScene extends Phaser.Scene {
   private tryBarricade(): void {
     const t = this.nearestBarricade;
     if (!t) {
-      this.showNotice('Không có cửa nào gần đây để chắn');
+      if (this.nearestWindow) {
+        this.tryBarricadeWindow(this.nearestWindow.bIdx, this.nearestWindow.winIdx);
+        return;
+      }
+      this.showNotice('Không có cửa hoặc cửa sổ nào gần đây để chắn');
       return;
     }
     if (this.timed) {
@@ -9547,6 +9912,10 @@ export class MapScene extends Phaser.Scene {
   private tryUnbarricade(): void {
     const t = this.nearestBarricade;
     if (!t) {
+      if (this.nearestWindow) {
+        this.tryUnbarricadeWindow(this.nearestWindow.bIdx, this.nearestWindow.winIdx);
+        return;
+      }
       this.showNotice('Không có cửa nào gần đây để gỡ ván');
       return;
     }
@@ -10000,6 +10369,8 @@ export class MapScene extends Phaser.Scene {
     const m = 80; // cull margin, px
     g.clear();
     gTop.clear();
+    this.zPoolUsed = 0;
+    this.bPoolUsed = 0;
 
     // world bbox of the view (invert iso at the 4 corners)
     const c1 = screenToWorld(view.left - m, view.top - m);
@@ -10185,6 +10556,8 @@ export class MapScene extends Phaser.Scene {
       trap?: Trap;
       /** GĐ9: a parked / driven car, a gas-station pump */
       car?: CarState;
+      /** GĐ19: Hanoi two-wheeler */
+      bike?: BikeState;
       pump?: { x: number; y: number; poiIdx: number; supply: number };
       /** GĐ10: a tree (deterministic scatter on grass) */
       tree?: TreeSpot;
@@ -10303,12 +10676,67 @@ export class MapScene extends Phaser.Scene {
     // GĐ13: corpses lie on the ground — pushed BEFORE the zombies so
     // a dying zombie fades onto its own corpse (the sort is stable,
     // equal depth keeps insertion order, so no pop when it vanishes)
+    // GĐ18: compute vision range + wall/curtain occluders for true Zomboid LOS culling
+    const hourVis = (this.clockMin % SURVIVAL.minutesPerDay) / 60;
+    const eqId = this.equippedWeapon && !isBroken(this.equippedWeapon) ? this.equippedWeapon.defId : '';
+    const hasFlash = eqId === 'flashlight';
+    const hasTorch = eqId === 'torch';
+    const visRange = effectiveVisionRange(
+      hourVis,
+      this.currentWeather(),
+      this.character?.effects.has('eagle_eyed') ?? false,
+      this.character?.effects.has('short_sighted') ?? false,
+      hasFlash,
+      hasTorch,
+    );
+    this.occluderTick -= 1 / 60;
+    if (this.occluderTick <= 0) {
+      this.cachedOccluders = this.collectNearbyOccluders(this.player.x, this.player.y, visRange + 6);
+      this.occluderTick = 0.12;
+    }
+    this.exploreTick -= 1 / 60;
+    if (this.exploreTick <= 0) {
+      markExploredAround(
+        this.exploredCells,
+        this.player.x,
+        this.player.y,
+        this.faceDir.x,
+        this.faceDir.y,
+        visRange,
+        this.cachedOccluders,
+      );
+      this.exploreTick = 0.35;
+    }
+
     for (const c of this.corpses) {
       if (c.x < wMinX - 5 || c.x > wMaxX + 5 || c.y < wMinY - 5 || c.y > wMaxY + 5) continue;
+      if (!canPlayerSeePoint(this.player.x, this.player.y, this.faceDir.x, this.faceDir.y, c.x, c.y, visRange, this.cachedOccluders)) {
+        continue;
+      }
       items.push({ depth: c.x + c.y, corpse: c, alpha: 1 });
     }
     for (const z of this.zombies) {
       if (z.x < wMinX - 5 || z.x > wMaxX + 5 || z.y < wMinY - 5 || z.y > wMaxY + 5) continue;
+      if (!isEntityVisibleOnFloor(0, this.playerFloor)) continue;
+      const zVis = canPlayerSeePoint(
+        this.player.x,
+        this.player.y,
+        this.faceDir.x,
+        this.faceDir.y,
+        z.x,
+        z.y,
+        visRange,
+        this.cachedOccluders,
+      );
+      if (!zVis) {
+        // Hidden behind walls or behind player's back: emit subtle sound ripple if close & moving
+        const zd = Math.hypot(z.x - this.player.x, z.y - this.player.y);
+        if (z.state !== 'dying' && zd < 13 && Math.random() < 0.03) {
+          this.soundRipples.push({ x: z.x, y: z.y, radius: 0.4, ageSec: 0, maxAgeSec: 0.65 });
+          if (this.soundRipples.length > 18) this.soundRipples.shift();
+        }
+        continue;
+      }
       const a =
         z.state === 'dying'
           ? Math.max(0, 1 - z.deathT / SURVIVAL.zombieDeathFade)
@@ -10366,6 +10794,11 @@ export class MapScene extends Phaser.Scene {
       if (car.x < wMinX - 5 || car.x > wMaxX + 5 || car.y < wMinY - 5 || car.y > wMaxY + 5) continue;
       items.push({ depth: car.x + car.y, car, alpha: 1 });
     }
+    // GĐ19: Hanoi two-wheelers join depth sort
+    for (const bike of this.bikes) {
+      if (bike.x < wMinX - 3 || bike.x > wMaxX + 3 || bike.y < wMinY - 3 || bike.y > wMaxY + 3) continue;
+      items.push({ depth: bike.x + bike.y, bike, alpha: 1 });
+    }
     for (const pump of this.fuelPumps) {
       if (pump.x < wMinX || pump.x > wMaxX || pump.y < wMinY || pump.y > wMaxY) continue;
       items.push({ depth: pump.x + pump.y, pump, alpha: 1 });
@@ -10410,6 +10843,7 @@ export class MapScene extends Phaser.Scene {
       else if (it.pool) this.drawFirePool(gg, it.pool);
       else if (it.trap) this.drawTrap(gg, it.trap);
       else if (it.car) this.drawCar(gg, it.car);
+      else if (it.bike) this.drawBike(gg, it.bike);
       else if (it.pump) this.drawPump(gg, it.pump);
       else if (it.tree) this.drawTree(gg, it.tree);
       else if (it.prop) this.drawProp(gg, it.prop);
@@ -10423,6 +10857,10 @@ export class MapScene extends Phaser.Scene {
       const { sunrise, sunset } = SEASON_PARAMS[this.currentSeason()];
       if (isNight(hour, sunrise, sunset)) this.drawHeadlights(gTop, this.driving);
     }
+    // GĐ18: dynamic light pools (flashlight, campfire, headlights, powered streetlights) & sound ripples
+    this.drawDynamicLightingAndRipples(gTop, hourVis, visRange, hasFlash, hasTorch);
+    // GĐ21: hide unused pooled sprites so zero stale frames linger
+    this.flushUnusedPooledSprites();
     // GĐ4: placement ghost — the tile in front of the player
     if (this.placing) {
       const gh = this.ghostTile();
@@ -10732,7 +11170,10 @@ export class MapScene extends Phaser.Scene {
       g.fillStyle(0xc8b860, alpha);
       g.fillRect(top.x + 3, top.y - 5, 4, 4);
     }
-    if (bIdx >= 0) this.drawDoor(g, bIdx);
+    if (bIdx >= 0) {
+      this.drawDoor(g, bIdx);
+      this.drawWindows(g, bIdx, alpha);
+    }
   }
 
   /**
@@ -10961,6 +11402,7 @@ export class MapScene extends Phaser.Scene {
         g.lineBetween(s1.x, s1.y, s2.x, s2.y);
       }
     }
+    this.drawStairwell(g, bIdx);
   }
 
   /** GĐ2: interior cut walls (1.2m, Zomboid cutaway) + door (drawn LAST). */
@@ -10988,6 +11430,7 @@ export class MapScene extends Phaser.Scene {
       g.fillPoints([a, b2, c2, d2], true);
     }
     this.drawDoor(g, bIdx, 1.2);
+    this.drawWindows(g, bIdx, alpha, 1.2);
   }
 
   /** Door on the front wall: brown panel; swung outward when open.
@@ -11062,6 +11505,657 @@ export class MapScene extends Phaser.Scene {
       g.lineStyle(1, 0x2a1a0a, 0.8);
       g.strokePoints([p1, p2, p3, p4], true);
     }
+  }
+
+  // --- GĐ17: windows, curtains, stairs & sheet ropes -------------------------
+  private getWindows(bIdx: number): WindowDef[] {
+    let list = this.windowsCache.get(bIdx);
+    if (!list) {
+      const b = this.map.buildings[bIdx];
+      list = b ? computeBuildingWindows(b, bIdx, this.getDoor(bIdx)) : [];
+      this.windowsCache.set(bIdx, list);
+    }
+    return list;
+  }
+
+  private getWindowState(bIdx: number, winIdx: number): WindowState {
+    const key = windowKey(bIdx, winIdx);
+    let st = this.windowStates.get(key);
+    if (!st) {
+      st = freshWindowState(((this.runSeed ^ ((bIdx + 1) * 7919) ^ ((winIdx + 1) * 104729)) >>> 0));
+      this.windowStates.set(key, st);
+    }
+    return st;
+  }
+
+  private getStairwell(bIdx: number): Stairwell | null {
+    if (!this.stairwellsCache.has(bIdx)) {
+      const b = this.map.buildings[bIdx];
+      this.stairwellsCache.set(bIdx, b ? computeStairwell(b, bIdx, this.getDoor(bIdx)) : null);
+    }
+    return this.stairwellsCache.get(bIdx) ?? null;
+  }
+
+  private interactWindow(bIdx: number, winIdx: number): void {
+    const wins = this.getWindows(bIdx);
+    const w = wins[winIdx];
+    if (!w) return;
+    const st = this.getWindowState(bIdx, winIdx);
+    const fromInside = this.currentBuilding === bIdx;
+
+    // On upper floor: if carrying sheet_rope & window open/cleared, attach escape rope
+    if (fromInside && this.playerFloor >= 1 && windowCanClimb(st) && countOfDef(this.inventory, 'sheet_rope') > 0) {
+      const existing = this.sheetRopes.find((r) => r.bIdx === bIdx && r.winIdx === winIdx && r.topFloor === this.playerFloor);
+      if (!existing) {
+        const rope = createSheetRope(bIdx, winIdx, w, this.playerFloor);
+        if (rope) {
+          removeDefs(this.inventory, 'sheet_rope', 1);
+          this.sheetRopes.push(rope);
+          this.showNotice(`Đã buộc dây vải thoát hiểm ở tầng ${this.playerFloor + 1}!`);
+          return;
+        }
+      }
+    }
+
+    if (st.glass === 'closed') {
+      const res = tryOpenWindow(st, fromInside);
+      if (res.ok) {
+        this.showNotice('Đã mở cửa sổ');
+      } else if (res.reason === 'barricaded') {
+        this.showNotice(`Cửa sổ đã chắn ${st.planks} ván (N để gỡ)`);
+      } else if (res.reason === 'locked') {
+        this.showNotice('Cửa sổ bị chốt bên trong — nhấn F để đập vỡ kính (ồn!)');
+      }
+      return;
+    }
+
+    if (!windowCanClimb(st)) {
+      this.showNotice('Không thể trèo qua cửa sổ đang bị chắn');
+      return;
+    }
+
+    // Climb across the wall band (ground floor only, unless sheet rope is used)
+    if (this.playerFloor > 0 && fromInside) {
+      this.showNotice('Đang ở tầng cao — buộc dây vải thoát hiểm (chế tạo từ 2 vải + 1 đinh) trước khi xuống!');
+      return;
+    }
+    const dest = climbWindowDestination(this.player.x, this.player.y, w);
+    this.player.x = dest.x;
+    this.player.y = dest.y;
+    const cutChance = windowClimbCutChance(st);
+    if (cutChance > 0 && Math.random() < cutChance) {
+      // Non-Knox glass shard cut (rng () => 1 prevents zombie infection roll)
+      addWound(this.medical, 'laceration', Math.random() < 0.5 ? 'armR' : 'legR', this.clockMin, () => 1);
+      this.bleeding = isBleeding(this.medical);
+      this.showNotice('Mảnh kính vỡ cắt rách da! Hãy băng bó và dọn kính (F) trước khi trèo.');
+    } else {
+      this.showNotice('Đã trèo qua cửa sổ');
+    }
+  }
+
+  private tryWindowSecondaryAction(): void {
+    const nw = this.nearestWindow;
+    if (!nw) return;
+    const st = this.getWindowState(nw.bIdx, nw.winIdx);
+    const fromInside = this.currentBuilding === nw.bIdx;
+    if (st.glass === 'smashed') {
+      if (clearWindowGlass(st)) {
+        this.showNotice('Đã dọn sạch mảnh kính vỡ trên khung cửa sổ');
+      }
+      return;
+    }
+    if (fromInside && st.curtain !== 'none') {
+      const toggled = toggleWindowCurtain(st);
+      if (toggled.ok) {
+        this.showNotice(toggled.curtain === 'closed' ? 'Đã kéo kín rèm cửa sổ (che tầm nhìn zombie)' : 'Đã mở rèm cửa sổ');
+        return;
+      }
+    }
+    if (fromInside && st.curtain === 'none' && countOfDef(this.inventory, 'cloth') > 0) {
+      removeDefs(this.inventory, 'cloth', 1);
+      hangWindowCurtain(st);
+      this.showNotice('Đã treo rèm vải che kín cửa sổ!');
+      return;
+    }
+    const sm = smashWindow(st);
+    if (sm.smashed) {
+      this.emitNoiseRadius(nw.win.mid.x, nw.win.mid.y, sm.noiseM);
+      this.showNotice(`Đập vỡ kính cửa sổ! Tiếng kính vỡ vang xa ${sm.noiseM}m!`);
+    }
+  }
+
+  private tryBarricadeWindow(bIdx: number, winIdx: number): void {
+    const st = this.getWindowState(bIdx, winIdx);
+    if (st.planks >= WINDOW_BARRICADE_MAX) {
+      this.showNotice(`Cửa sổ đã chắn kín (${WINDOW_BARRICADE_MAX} ván)`);
+      return;
+    }
+    if (!hasTool(this.inventory, 'hammer')) {
+      this.showNotice('Cần búa để chắn cửa sổ');
+      return;
+    }
+    if (countOfDef(this.inventory, 'plank') < 1 || countOfDef(this.inventory, 'nails') < BARRICADE.nailsPerPlank) {
+      this.showNotice(`Cần 1 ván gỗ + ${BARRICADE.nailsPerPlank} đinh để chắn cửa sổ`);
+      return;
+    }
+    removeDefs(this.inventory, 'plank', 1);
+    removeDefs(this.inventory, 'nails', BARRICADE.nailsPerPlank);
+    addWindowPlank(st);
+    this.showNotice(`Đã đóng ván chắn cửa sổ (${st.planks}/${WINDOW_BARRICADE_MAX})`);
+  }
+
+  private tryUnbarricadeWindow(bIdx: number, winIdx: number): void {
+    const st = this.getWindowState(bIdx, winIdx);
+    if (st.planks <= 0) {
+      this.showNotice('Cửa sổ chưa có ván chắn');
+      return;
+    }
+    if (!hasTool(this.inventory, 'hammer')) {
+      this.showNotice('Cần búa để gỡ ván cửa sổ');
+      return;
+    }
+    if (removeWindowPlank(st)) {
+      this.inventory.add(makeItem('plank', this.clockMin));
+      this.showNotice(`Đã gỡ 1 ván khỏi cửa sổ (còn ${st.planks})`);
+    }
+  }
+
+  private useStairs(bIdx: number): void {
+    const stair = this.getStairwell(bIdx);
+    if (!stair) return;
+    const nextF = nextFloorAfterStairs(this.playerFloor, stair.maxFloors);
+    this.playerFloor = nextF;
+    this.showNotice(`Đã di chuyển lên Tầng ${nextF + 1}/${stair.maxFloors}`);
+  }
+
+  private useSheetRope(key: string): void {
+    const rp = this.sheetRopes.find((r) => r.key === key);
+    if (!rp) return;
+    const dir = canClimbSheetRope(this.player.x, this.player.y, this.playerFloor, rp);
+    if (!dir) return;
+    if (dir === 'up') {
+      this.playerFloor = rp.topFloor;
+      this.player.x = rp.topX;
+      this.player.y = rp.topY;
+      this.showNotice(`Đã leo dây vải lên Tầng ${rp.topFloor + 1}`);
+    } else {
+      this.playerFloor = 0;
+      this.player.x = rp.groundX;
+      this.player.y = rp.groundY;
+      this.showNotice('Đã tụt dây vải xuống mặt đất');
+    }
+  }
+
+  private drawWindows(g: Phaser.GameObjects.Graphics, bIdx: number, alpha: number, maxH = 2.1): void {
+    const wins = this.getWindows(bIdx);
+    for (const w of wins) {
+      if (w.nx + w.ny <= 0.05) continue;
+      const st = this.getWindowState(bIdx, w.winIdx);
+      const ax = w.mid.x - w.ux * 0.55;
+      const ay = w.mid.y - w.uy * 0.55;
+      const bx = w.mid.x + w.ux * 0.55;
+      const by = w.mid.y + w.uy * 0.55;
+      const z0 = Math.min(0.85, maxH * 0.4);
+      const z1 = Math.min(1.95, maxH);
+      const p1 = worldToScreen(ax, ay, z0);
+      const p2 = worldToScreen(bx, by, z0);
+      const p3 = worldToScreen(bx, by, z1);
+      const p4 = worldToScreen(ax, ay, z1);
+
+      const paneColor =
+        windowBlocksSight(st) && st.curtain === 'closed'
+          ? 0x8a7d65
+          : st.glass === 'closed'
+            ? 0x5c7c8e
+            : st.glass === 'smashed'
+              ? 0x222a30
+              : 0x1a1e22;
+      g.fillStyle(paneColor, alpha);
+      g.fillPoints([p1, p2, p3, p4], true);
+      g.lineStyle(1, st.glass === 'smashed' ? 0xb8d4e0 : 0x262626, 0.85 * alpha);
+      g.strokePoints([p1, p2, p3, p4], true);
+
+      // Window barricade planks
+      for (let pi = 0; pi < st.planks; pi++) {
+        const hz = z0 + 0.14 + pi * 0.24;
+        if (hz > z1) break;
+        const q1 = worldToScreen(ax, ay, hz);
+        const q2 = worldToScreen(bx, by, hz);
+        const q3 = worldToScreen(bx, by, hz + 0.12);
+        const q4 = worldToScreen(ax, ay, hz + 0.12);
+        g.fillStyle(0xb89040, alpha);
+        g.fillPoints([q1, q2, q3, q4], true);
+      }
+
+      // Hanging sheet rope visual from upper floor
+      const rope = this.sheetRopes.find((r) => r.bIdx === bIdx && r.winIdx === w.winIdx && r.hp > 0);
+      if (rope) {
+        const rTop = worldToScreen(w.mid.x + w.nx * 0.15, w.mid.y + w.ny * 0.15, Math.max(z1, rope.topFloor * 3.0));
+        const rBot = worldToScreen(rope.groundX, rope.groundY, 0);
+        g.lineStyle(2, 0xd4ccb8, alpha);
+        g.lineBetween(rTop.x, rTop.y, rBot.x, rBot.y);
+      }
+    }
+  }
+
+  private drawStairwell(g: Phaser.GameObjects.Graphics, bIdx: number): void {
+    const stair = this.getStairwell(bIdx);
+    if (!stair) return;
+    const hw = stair.w * 0.5;
+    const hh = stair.h * 0.5;
+    this.fillWorldPoly(
+      g,
+      [
+        [stair.x - hw, stair.y - hh],
+        [stair.x + hw, stair.y - hh],
+        [stair.x + hw, stair.y + hh],
+        [stair.x - hw, stair.y + hh],
+      ],
+      0x584c3e,
+      0,
+    );
+    // Stair step lines
+    g.lineStyle(1, 0x262018, 0.9);
+    for (let s = -2; s <= 2; s++) {
+      const sy = stair.y + s * 0.28;
+      const a = worldToScreen(stair.x - hw + 0.1, sy, 0);
+      const b = worldToScreen(stair.x + hw - 0.1, sy, 0);
+      g.lineBetween(a.x, a.y, b.x, b.y);
+    }
+    const floors = buildingFloorCount(this.map.buildings[bIdx]);
+    if (floors > 1 && this.playerFloor > 0) {
+      const a = worldToScreen(stair.x - hw, stair.y - hh, 0);
+      const b = worldToScreen(stair.x + hw, stair.y + hh, 0);
+      g.lineStyle(2, 0xc8a848, 0.7);
+      g.lineBetween(a.x, a.y, b.x, b.y);
+    }
+  }
+
+  // --- GĐ18: vision occluders, dynamic lighting & sound ripples --------------
+  private collectNearbyOccluders(px: number, py: number, rangeM: number): OccluderSeg[] {
+    const out: OccluderSeg[] = [];
+    const span = Math.ceil(rangeM / CELL);
+    const cx = Math.floor(px / CELL);
+    const cy = Math.floor(py / CELL);
+    const seen = new Set<number>();
+    for (let gx = cx - span; gx <= cx + span; gx++) {
+      for (let gy = cy - span; gy <= cy + span; gy++) {
+        const list = this.buildingGrid.get(this.gridKey(gx, gy));
+        if (!list) continue;
+        for (const i of list) seen.add(i);
+      }
+    }
+    for (const i of seen) {
+      const b = this.map.buildings[i];
+      const door = this.getDoor(i);
+      const doorOpen = this.isDoorOpen(i) || this.isDoorBroken(i);
+      const wins = this.getWindows(i);
+      for (let e = 0; e < b.poly.length; e++) {
+        const [x1, y1] = b.poly[e];
+        const [x2, y2] = b.poly[(e + 1) % b.poly.length];
+        if (x1 === x2 && y1 === y2) continue;
+        // Skip blocking the edge if player can see through an open door or uncurtained window on this edge
+        const doorOnEdge =
+          doorOpen &&
+          Math.abs(x1 - door.edge[0]) < 1e-3 &&
+          Math.abs(y1 - door.edge[1]) < 1e-3 &&
+          Math.abs(x2 - door.edge[2]) < 1e-3 &&
+          Math.abs(y2 - door.edge[3]) < 1e-3;
+        if (doorOnEdge) continue;
+        const seeThroughWin = wins.some(
+          (w) => w.edgeIdx === e && !windowBlocksSight(this.getWindowState(i, w.winIdx)),
+        );
+        if (seeThroughWin) continue;
+        out.push({ x1, y1, x2, y2 });
+      }
+      if (i === this.currentBuilding) {
+        const it = this.interiors.get(i);
+        if (it) {
+          for (const [x1, y1, x2, y2] of it.walls) out.push({ x1, y1, x2, y2 });
+        }
+      }
+    }
+    return out;
+  }
+
+  private getStreetPoles(): { x: number; y: number }[] {
+    if (!this.cachedStreetPoles) {
+      this.cachedStreetPoles = this.surface
+        .filter((d) => d.kind === 'pole')
+        .map((d) => ({ x: d.x, y: d.y }));
+    }
+    return this.cachedStreetPoles;
+  }
+
+  private drawDynamicLightingAndRipples(
+    gTop: Phaser.GameObjects.Graphics,
+    hour: number,
+    visRange: number,
+    hasFlash: boolean,
+    hasTorch: boolean,
+  ): void {
+    // 1) Faint directional vision-cone outline so player feels the 110-deg cone clearly
+    const poly = castVisionPolygon(
+      this.player.x,
+      this.player.y,
+      this.faceDir.x,
+      this.faceDir.y,
+      Math.min(visRange, 18),
+      this.cachedOccluders,
+      28,
+    );
+    if (poly.length >= 3) {
+      gTop.lineStyle(1, 0x9ec4d8, 0.1);
+      gTop.strokePoints(poly.map((p) => worldToScreen(p.x, p.y, 0.05)), true);
+    }
+
+    // 2) Unseen zombie sound ripples
+    for (let i = this.soundRipples.length - 1; i >= 0; i--) {
+      const rp = this.soundRipples[i];
+      rp.ageSec += 1 / 60;
+      if (rp.ageSec >= rp.maxAgeSec) {
+        this.soundRipples.splice(i, 1);
+        continue;
+      }
+      const frac = rp.ageSec / rp.maxAgeSec;
+      const rad = (0.4 + frac * 1.4) * PX_PER_M;
+      const sp = worldToScreen(rp.x, rp.y, 0.1);
+      gTop.lineStyle(1.5, 0xd8a858, (1 - frac) * 0.65);
+      gTop.strokeEllipse(sp.x, sp.y, rad * 1.6, rad * 0.9);
+    }
+
+    // 3) Dynamic night light pools (flashlight, campfires, powered streetlights)
+    const { sunrise, sunset } = SEASON_PARAMS[this.currentSeason()];
+    const dark = darknessAt(hour, sunrise, sunset);
+    if (dark <= 0.08) return;
+
+    const activeGens = this.generators.filter((gen) => gen.on && gen.fuel > 0).map((gen) => ({ x: gen.x, y: gen.y }));
+    const lights: DynamicLight[] = collectDynamicLights({
+      px: this.player.x,
+      py: this.player.y,
+      faceX: this.faceDir.x,
+      faceY: this.faceDir.y,
+      flashlightOn: hasFlash,
+      torchOn: hasTorch,
+      cars: this.cars,
+      campfires: this.campfires,
+      firePools: this.firePools,
+      poles: this.getStreetPoles(),
+      hour,
+      gridPowerOn: this.isPowerOnNow(),
+      activeGenerators: activeGens,
+      viewRangeM: 55,
+    });
+
+    for (const l of lights) {
+      if (l.kind === 'headlight') continue; // drawHeadlights handles headlights already
+      const sp = worldToScreen(l.x, l.y, 0.1);
+      const cut = Math.max(0.06, (dark - darknessAfterLights(l.x, l.y, dark, [l])) * 0.48);
+      if (l.kind === 'flashlight' && l.dirX !== undefined && l.dirY !== undefined) {
+        const ang = Math.atan2(l.dirY, l.dirX);
+        const half = 0.44;
+        const p0 = worldToScreen(l.x, l.y, 0.8);
+        const p1 = worldToScreen(l.x + Math.cos(ang - half) * l.radius * 0.65, l.y + Math.sin(ang - half) * l.radius * 0.65, 0.1);
+        const p2 = worldToScreen(l.x + Math.cos(ang + half) * l.radius * 0.65, l.y + Math.sin(ang + half) * l.radius * 0.65, 0.1);
+        gTop.fillStyle(l.color, cut * 0.55);
+        gTop.fillPoints([p0, p1, p2], true);
+      } else {
+        const rx = l.radius * 0.65 * PX_PER_M;
+        const ry = rx * 0.58;
+        gTop.fillStyle(l.color, cut * 0.42);
+        gTop.fillEllipse(sp.x, sp.y, rx * 2, ry * 2);
+      }
+    }
+  }
+
+  // --- GĐ19: Hanoi 1993 two-wheeler riding & rendering -----------------------
+  private mountBike(idx: number): void {
+    const bk = this.bikes[idx];
+    if (!bk) return;
+    if (!bikeCanRide(bk, this.fatigue)) {
+      this.showNotice(
+        bk.type === 'bicycle'
+          ? 'Quá mệt không đạp nổi xe đạp!'
+          : bk.fuel <= 0
+            ? `${BIKE_TYPES[bk.type].name} đã hết xăng!`
+            : `${BIKE_TYPES[bk.type].name} đã hỏng!`,
+      );
+      return;
+    }
+    this.ridingBike = bk;
+    bk.started = true;
+    this.player.x = bk.x;
+    this.player.y = bk.y;
+    this.showNotice(`Đang lái ${BIKE_TYPES[bk.type].name} (E xuống xe, W/S/A/D điều khiển)`);
+  }
+
+  private rideTwoWheeler(dt: number): void {
+    const bk = this.ridingBike;
+    if (!bk) return;
+    if (this.keyJustDown('E') || !bikeCanRide(bk, this.fatigue)) {
+      bk.speed = 0;
+      if (bk.type !== 'bicycle') bk.started = false;
+      this.ridingBike = null;
+      this.showNotice(`Đã xuống ${BIKE_TYPES[bk.type].name}`);
+      return;
+    }
+    const st = BIKE_TYPES[bk.type];
+    const up = this.keyDown('W') || this.keyDown('UP');
+    const down = this.keyDown('S') || this.keyDown('DOWN');
+    const left = this.keyDown('A') || this.keyDown('LEFT');
+    const right = this.keyDown('D') || this.keyDown('RIGHT');
+
+    const top = bikeTopSpeed(bk, this.fatigue);
+    if (up) bk.speed = Math.min(top, bk.speed + st.accel * dt);
+    else if (down) bk.speed = Math.max(-3.5, bk.speed - 11 * dt);
+    else {
+      const drag = 4.5 * dt;
+      bk.speed = Math.abs(bk.speed) <= drag ? 0 : bk.speed - Math.sign(bk.speed) * drag;
+    }
+
+    if (Math.abs(bk.speed) > 0.3) {
+      const steer = (right ? 1 : 0) - (left ? 1 : 0);
+      bk.angle += steer * 2.4 * dt * (bk.speed >= 0 ? 1 : -1);
+      const dist = Math.abs(bk.speed * dt);
+      const nx = bk.x + Math.cos(bk.angle) * bk.speed * dt;
+      const ny = bk.y + Math.sin(bk.angle) * bk.speed * dt;
+      const corners = bikeCorners({ x: nx, y: ny, angle: bk.angle, type: bk.type });
+      const blocked = corners.some(([cx, cy]) => this.insideBuilding(cx, cy) >= 0 || insideAnyWater(this.map, cx, cy));
+      if (!blocked) {
+        bk.x = nx;
+        bk.y = ny;
+        this.player.x = nx;
+        this.player.y = ny;
+        this.faceDir = { x: Math.cos(bk.angle), y: Math.sin(bk.angle) };
+        if (bk.type === 'bicycle') {
+          this.fatigue = Math.max(0, this.fatigue - st.fatiguePerMin * dt * 0.4);
+        } else {
+          bk.fuel = Math.max(0, bk.fuel - bikeFuelForDistance(bk.type, dist));
+        }
+        const noise = bikeNoiseRadius(bk);
+        if (noise > 0) this.emitNoiseRadius(bk.x, bk.y, noise);
+      } else {
+        const fall = checkTwoWheelFall(bk.speed, 'crash', () => Math.random());
+        bk.body = Math.max(0, bk.body - Math.round(Math.abs(bk.speed) * 1.2));
+        bk.speed = 0;
+        if (fall.fell) {
+          this.health = Math.max(1, this.health - fall.damage);
+          if (fall.scratch) addWound(this.medical, 'scratch', 'legL', this.clockMin, () => 1);
+          this.ridingBike = null;
+          this.showNotice('Ngã xe vì tông tường! Trầy xước nhẹ.');
+        }
+      }
+    }
+  }
+
+  private drawBike(g: Phaser.GameObjects.Graphics, bk: BikeState): void {
+    const corners = bikeCorners(bk);
+    // Shadow
+    g.fillStyle(0x101410, 0.45);
+    g.fillPoints(corners.map(([x, y]) => worldToScreen(x, y, 0)), true);
+    if (USE_PIXEL_SPRITES && this.textures.exists(BIKE_SHEET.key)) {
+      const sp = this.acquireBikeSprite();
+      const p = worldToScreen(bk.x, bk.y, 0);
+      sp.setTexture(BIKE_SHEET.key, bikeSpriteFrame(bk.angle, bk.type));
+      sp.setPosition(Math.round(p.x), Math.round(p.y));
+      sp.setDepth(bk.x + bk.y <= this.player.x + this.player.y ? 0.75 : 2.05);
+      sp.setVisible(true);
+      return;
+    }
+    const pts = corners.map(([x, y]) => worldToScreen(x, y, 0.25));
+    const topPts = corners.map(([x, y]) => worldToScreen(x, y, bk.type === 'bicycle' ? 0.85 : 0.95));
+    // Frame / body
+    g.fillStyle(bk.color, 1);
+    g.fillPoints(topPts, true);
+    g.lineStyle(1.5, 0x1a1a1a, 0.9);
+    g.strokePoints(topPts, true);
+    // Wheels at front & rear
+    const fx = Math.cos(bk.angle) * (BIKE_TYPES[bk.type].length * 0.42);
+    const fy = Math.sin(bk.angle) * (BIKE_TYPES[bk.type].length * 0.42);
+    const wF = worldToScreen(bk.x + fx, bk.y + fy, 0.15);
+    const wR = worldToScreen(bk.x - fx, bk.y - fy, 0.15);
+    g.fillStyle(0x181818, 1);
+    g.fillCircle(wF.x, wF.y, 4);
+    g.fillCircle(wR.x, wR.y, 4);
+    // Handlebars highlight
+    const hb = worldToScreen(bk.x + fx * 0.75, bk.y + fy * 0.75, 1.0);
+    g.lineStyle(1.5, 0xc8c8c8, 0.9);
+    g.lineBetween(hb.x - 4, hb.y - 2, hb.x + 4, hb.y + 2);
+    void pts;
+  }
+
+  // --- GĐ20: paper map panel & shared-world legacy restore -------------------
+  private openWorldMap(): void {
+    if (this.worldMapOpen) return;
+    this.closeAllOverlays();
+    this.worldMapOpen = true;
+    const w = this.scale.width;
+    const h = this.scale.height;
+    const pw = Math.min(680, w - 40);
+    const ph = Math.min(480, h - 50);
+    const px = Math.round((w - pw) * 0.5);
+    const py = Math.round((h - ph) * 0.5);
+    const mapRect = { x: px + 18, y: py + 44, w: pw - 36, h: ph - 92 };
+
+    const c = this.add.container(0, 0).setScrollFactor(0).setDepth(1800);
+    this.worldMapPanel = c;
+    c.add(this.add.rectangle(px, py, pw, ph, 0x1e1b15, 0.96).setOrigin(0, 0).setStrokeStyle(2, 0x9c8e70));
+    c.add(
+      this.add.text(px + 18, py + 12, 'BẢN ĐỒ HOÀNG CẦU (1993) — Click để ghim ghi chú (cần Bút chì)', {
+        fontFamily: UI_FONT,
+        fontSize: '14px',
+        color: '#e8dfc4',
+      }),
+    );
+
+    const mg = this.add.graphics();
+    // Paper background + real roads + lakes
+    mg.fillStyle(0x2a251c, 1);
+    mg.fillRect(mapRect.x, mapRect.y, mapRect.w, mapRect.h);
+    mg.fillStyle(0x284e62, 0.85);
+    for (const water of this.map.water) {
+      const pts = water.poly.map(([wx, wy]) => {
+        const pt = worldToMapPixel(wx, wy, this.mapBBox, mapRect);
+        return new Phaser.Geom.Point(pt.px, pt.py);
+      });
+      mg.fillPoints(pts, true);
+    }
+    mg.lineStyle(1, 0x7a705a, 0.65);
+    for (const road of this.map.roads) {
+      if (road.type !== 'primary' && road.type !== 'secondary' && road.type !== 'tertiary' && road.type !== 'residential') continue;
+      for (let i = 0; i < road.pts.length - 1; i++) {
+        const a = worldToMapPixel(road.pts[i][0], road.pts[i][1], this.mapBBox, mapRect);
+        const b = worldToMapPixel(road.pts[i + 1][0], road.pts[i + 1][1], this.mapBBox, mapRect);
+        mg.lineBetween(a.px, a.py, b.px, b.py);
+      }
+    }
+    // Player dot
+    const pl = worldToMapPixel(this.player.x, this.player.y, this.mapBBox, mapRect);
+    mg.fillStyle(0x52e078, 1);
+    mg.fillCircle(pl.px, pl.py, 4);
+    c.add(mg);
+
+    // Draw notes + safehouse pins
+    for (const note of this.mapNotes) {
+      const pt = worldToMapPixel(note.x, note.y, this.mapBBox, mapRect);
+      const col = `#${MAP_MARKER_COLOR[note.icon].toString(16).padStart(6, '0')}`;
+      c.add(
+        this.add.text(pt.px, pt.py, `${MAP_MARKER_SYMBOL[note.icon]} ${note.label}`, {
+          fontFamily: UI_FONT,
+          fontSize: '14px',
+          color: col,
+          backgroundColor: '#14120e',
+          padding: { x: 2, y: 1 },
+        }).setOrigin(0.5),
+      );
+    }
+
+    const hit = this.add.rectangle(mapRect.x, mapRect.y, mapRect.w, mapRect.h, 0x000000, 0).setOrigin(0, 0).setInteractive({ useHandCursor: true });
+    hit.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
+      const worldPt = mapPixelToWorld(pointer.x, pointer.y, this.mapBBox, mapRect);
+      if (pointer.rightButtonDown()) {
+        const rm = removeNearestMapNote(this.mapNotes, worldPt.wx, worldPt.wy, 45, countOfDef(this.inventory, 'eraser') > 0);
+        this.showNotice(rm.ok ? 'Đã tẩy ghi chú khỏi bản đồ' : rm.reason === 'no_eraser' ? 'Cần Cục tẩy để xóa ghi chú' : 'Không có ghi chú gần điểm bấm');
+      } else {
+        const res = addMapNote(
+          this.mapNotes,
+          this.mapNoteNextId++,
+          worldPt.wx,
+          worldPt.wy,
+          this.worldMapIcon,
+          '',
+          countOfDef(this.inventory, 'pen') > 0,
+        );
+        this.showNotice(res.ok ? `Đã ghim ký hiệu lên bản đồ` : 'Cần Bút chì trong túi để đánh dấu bản đồ');
+      }
+      this.closeWorldMap();
+      this.openWorldMap();
+    });
+    c.add(hit);
+
+    c.add(
+      this.add.text(px + 18, py + ph - 32, 'Click trái: ghim (cần Bút chì) | Click phải: xóa (cần Cục tẩy) | P / Esc: đóng', {
+        fontFamily: UI_FONT,
+        fontSize: '14px',
+        color: '#b8ae98',
+      }),
+    );
+  }
+
+  private closeWorldMap(): void {
+    if (this.worldMapPanel) {
+      this.worldMapPanel.destroy();
+      this.worldMapPanel = null;
+    }
+    this.worldMapOpen = false;
+  }
+
+  private applyLegacyWorld(leg: LegacyWorldState): void {
+    this.clockMin = leg.clockMin;
+    this.built = leg.built.map((b) => ({ x: b.x, y: b.y, kind: b.kind as BuildKind, loot: b.loot.map((it) => ({ ...it })), water: b.water }));
+    this.cars = leg.cars.map((c) => ({ ...c, trunk: c.trunk.map((it) => ({ ...it })) }));
+    this.bikes = leg.bikes.map((bk) => ({ ...bk, rack: bk.rack.map((it) => ({ ...it })) }));
+    this.barricades = new Map(leg.barricades.map(([k, v]) => [Number(k), { ...v }] as [number, BarricadeState]));
+    this.doorOpen = new Map(leg.doorOpen.map(([k, v]) => [Number(k), v] as [number, boolean]));
+    this.windowStates = new Map(leg.windows.map((w) => [w.key, { ...w.state }]));
+    this.sheetRopes = leg.sheetRopes.map((r) => ({ ...r }));
+    this.plots = new Map(leg.plots);
+    this.generators = leg.generators.map((g) => ({ ...g }));
+    this.campfires = leg.campfires.map((c) => ({ ...c }));
+    this.traps = leg.traps.map((t) => ({ ...t }));
+    this.mapNotes = leg.mapNotes.map((n) => ({ ...n }));
+    this.mapNoteNextId = this.mapNotes.reduce((m, n) => Math.max(m, n.id), 0) + 1;
+    this.safehouses = leg.safehouses.map((s) => ({ ...s }));
+    this.safehouseByBuilding = new Map(this.safehouses.map((s) => [s.bIdx, s]));
+    this.exploredCells = new Set(leg.explored);
+    this.legacyZombies = leg.legacyZombies.map((lz) => ({ ...lz, gear: lz.gear.map((it) => ({ ...it })) }));
+    // Drop former player's carried gear at their death site so the new survivor can recover it
+    for (const lz of this.legacyZombies) {
+      for (const it of lz.gear) {
+        this.groundItems.push({ x: lz.x, y: lz.y, item: { ...it } });
+      }
+    }
+    this.showNotice(`Kế thừa thế giới cũ (Ngày ${clockParts(this.clockMin).day}) — đồ nhân vật cũ nằm tại nơi tử vong!`);
   }
 
   /** Small extruded box for a piece of furniture (top + 2 viewer-facing sides). */
@@ -11480,6 +12574,59 @@ export class MapScene extends Phaser.Scene {
     sp.setTexture(NINJA_SHEETS[anim].key, ninjaFrameIndex(anim, dir, col));
     sp.setPosition(Math.round(p.x), Math.round(p.y));
     sp.setVisible(true);
+    // GĐ21: align held-weapon pixel overlay with equipped weapon & 8-dir facing
+    if (this.weaponHandSprite) {
+      const w = this.equippedWeapon;
+      if (w && !isBroken(w)) {
+        const wd = itemDef(w);
+        this.weaponHandSprite.setTexture(
+          WEAPON_HAND_SHEET.key,
+          weaponOverlayFrame(this.faceDir.x, this.faceDir.y, w.defId, Boolean(wd.isGun)),
+        );
+        this.weaponHandSprite.setPosition(Math.round(p.x), Math.round(p.y));
+        this.weaponHandSprite.setVisible(true);
+      } else {
+        this.weaponHandSprite.setVisible(false);
+      }
+    }
+  }
+
+  // --- GĐ21: zero-GC sprite pool allocators ----------------------------------
+  private acquireZombieSprite(): Phaser.GameObjects.Image {
+    const needed = this.zPoolUsed + 1;
+    const cap = computePoolCap(needed, this.zombieSpritePool.length);
+    while (this.zombieSpritePool.length < cap) {
+      const img = this.add
+        .image(0, 0, ZOMBIE_SHEETS.shambler.key, 0)
+        .setOrigin(SPRITE8_ORIGIN_X, SPRITE8_ORIGIN_Y)
+        .setScale(SPRITE8_SCALE)
+        .setVisible(false);
+      this.zombieSpritePool.push(img);
+    }
+    return this.zombieSpritePool[this.zPoolUsed++];
+  }
+
+  private acquireBikeSprite(): Phaser.GameObjects.Image {
+    const needed = this.bPoolUsed + 1;
+    const cap = computePoolCap(needed, this.bikeSpritePool.length, 64);
+    while (this.bikeSpritePool.length < cap) {
+      const img = this.add
+        .image(0, 0, BIKE_SHEET.key, 0)
+        .setOrigin(SPRITE8_ORIGIN_X, SPRITE8_ORIGIN_Y)
+        .setScale(SPRITE8_SCALE)
+        .setVisible(false);
+      this.bikeSpritePool.push(img);
+    }
+    return this.bikeSpritePool[this.bPoolUsed++];
+  }
+
+  private flushUnusedPooledSprites(): void {
+    for (let i = this.zPoolUsed; i < this.zombieSpritePool.length; i++) {
+      this.zombieSpritePool[i].setVisible(false);
+    }
+    for (let i = this.bPoolUsed; i < this.bikeSpritePool.length; i++) {
+      this.bikeSpritePool[i].setVisible(false);
+    }
   }
 
   // --- GĐ1: zombie / pickup / slash drawing ----------------------------------
@@ -11534,7 +12681,20 @@ export class MapScene extends Phaser.Scene {
       g.fillRect(sx + 8, sy - 5, 5, 4);
       return;
     }
-    if (z.type === 'crawler') {
+    const sheet = ZOMBIE_SHEETS[z.type];
+    if (USE_PIXEL_SPRITES && sheet && this.textures.exists(sheet.key)) {
+      g.fillStyle(0x000000, 0.28 * alpha);
+      g.fillEllipse(sx, sy, z.type === 'crawler' ? 18 : 13, 5);
+      const sp = this.acquireZombieSprite();
+      const dir = zombieSpriteDirRow(z.faceX, z.faceY);
+      const col = zombieSpriteCol(z.state, z.phase, z.attackCd > 0.7);
+      sp.setTexture(sheet.key, zombieSpriteFrame(dir, col));
+      sp.setPosition(sx, sy);
+      sp.setAlpha(alpha);
+      sp.setTint(z.shirt);
+      sp.setDepth(z.x + z.y <= this.player.x + this.player.y ? 0.85 : 2.15);
+      sp.setVisible(true);
+    } else if (z.type === 'crawler') {
       this.drawCrawler(g, z, alpha, sx, sy, sway);
     } else if (z.type === 'runner') {
       this.drawRunner(g, z, alpha, sx, sy, sway);

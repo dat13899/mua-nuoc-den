@@ -1,3 +1,6 @@
+import { tmpdir as __checkTmpdir } from 'node:os';
+import { join as __checkJoin } from 'node:path';
+import { pathToFileURL as __checkFileURL } from 'node:url';
 // GĐ10 logic self-check (node, no browser): bundles src/difficulty.ts,
 // src/audio.ts, src/save.ts, src/render.ts, src/items.ts, src/food.ts
 // and src/survival.ts with esbuild and asserts the save/load round-trip
@@ -17,7 +20,7 @@ globalThis.localStorage = {
   removeItem: (k) => store.delete(k),
 };
 
-const out = '/tmp/phase10-bundle.mjs';
+const out = __checkJoin(__checkTmpdir(), 'phase10-bundle.mjs');
 buildSync({
   entryPoints: ['scripts/check-entry.ts'],
   bundle: true,
@@ -25,7 +28,7 @@ buildSync({
   outfile: out,
   logLevel: 'silent',
 });
-const M = await import(out);
+const M = await import(__checkFileURL(out).href);
 
 let fail = 0;
 const check = (name, cond, got) => {

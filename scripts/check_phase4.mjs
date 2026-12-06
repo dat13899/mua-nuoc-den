@@ -1,3 +1,6 @@
+import { tmpdir as __checkTmpdir } from 'node:os';
+import { join as __checkJoin } from 'node:path';
+import { pathToFileURL as __checkFileURL } from 'node:url';
 // GĐ4 logic self-check (node, no browser): bundles src/crafting.ts,
 // src/items.ts, src/interior.ts and src/zombies.ts with esbuild and
 // asserts the crafting / carpentry / barricade / build / sleep logic.
@@ -5,7 +8,7 @@
 import { buildSync } from 'esbuild';
 import { writeFileSync, unlinkSync, readFileSync } from 'node:fs';
 
-const out = '/tmp/phase4-bundle.mjs';
+const out = __checkJoin(__checkTmpdir(), 'phase4-bundle.mjs');
 buildSync({
   entryPoints: ['scripts/check-entry.ts'],
   bundle: true,
@@ -13,7 +16,7 @@ buildSync({
   outfile: out,
   logLevel: 'silent',
 });
-const M = await import(out);
+const M = await import(__checkFileURL(out).href);
 
 let fail = 0;
 const check = (name, cond, got) => {
@@ -87,9 +90,9 @@ check('rollLoot only returns known defs (all 6 container types)',
     }), '');
 
 // --- recipes ------------------------------------------------------------------
-check('22 recipes: 14 craft + 8 build (GĐ6 adds the splint, GĐ8 adds the rain collector, GĐ14 adds flashlight / hand radio / motion sensor + pipe / metal spear + molotov + 2 campfire builds + rip_fabric / sew_bag, GĐ15 adds the snare + cage trap builds)',
-  RECIPES.length === 22 &&
-  RECIPES.filter((r) => !r.buildKind).length === 14 &&
+check('23 recipes: 15 craft + 8 build (GĐ6 adds the splint, GĐ8 adds the rain collector, GĐ14 adds flashlight / hand radio / motion sensor + pipe / metal spear + molotov + 2 campfire builds + rip_fabric / sew_bag, GĐ15 adds the snare + cage trap builds, GĐ17 adds sheet_rope)',
+  RECIPES.length === 23 &&
+  RECIPES.filter((r) => !r.buildKind).length === 15 &&
   RECIPES.filter((r) => r.buildKind).length === 8, RECIPES.length);
 const bandage = recipeById('bandage');
 check('bandage: 1 cloth -> 1 bandage, 4s',

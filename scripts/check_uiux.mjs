@@ -1,3 +1,6 @@
+import { tmpdir as __checkTmpdir } from 'node:os';
+import { join as __checkJoin } from 'node:path';
+import { pathToFileURL as __checkFileURL } from 'node:url';
 // uiux-hud self-check (node, no browser): the unified screen-space UI
 // layout (src/uilayout.ts) + its wiring in MapScene / MenuScene /
 // CreationScene. Asserts, at 390x844 (portrait), 844x390, 1396x881 and
@@ -17,7 +20,7 @@
 import { buildSync } from 'esbuild';
 import { writeFileSync, unlinkSync, readFileSync } from 'node:fs';
 
-const out = '/tmp/uiux-bundle.mjs';
+const out = __checkJoin(__checkTmpdir(), 'uiux-bundle.mjs');
 buildSync({
   entryPoints: ['scripts/check-entry.ts'],
   bundle: true,
@@ -25,7 +28,7 @@ buildSync({
   outfile: out,
   logLevel: 'silent',
 });
-const M = await import(out);
+const M = await import(__checkFileURL(out).href);
 
 let fail = 0;
 let total = 0;

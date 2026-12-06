@@ -1,3 +1,6 @@
+import { tmpdir as __checkTmpdir } from 'node:os';
+import { join as __checkJoin } from 'node:path';
+import { pathToFileURL as __checkFileURL } from 'node:url';
 // GĐ7 logic self-check (node, no browser): bundles src/skills.ts,
 // src/items.ts, src/food.ts, src/medical.ts and src/crafting.ts with
 // esbuild and asserts the character-creation / traits / XP / skill-
@@ -6,7 +9,7 @@
 import { buildSync } from 'esbuild';
 import { writeFileSync, unlinkSync, readFileSync } from 'node:fs';
 
-const out = '/tmp/phase7-bundle.mjs';
+const out = __checkJoin(__checkTmpdir(), 'phase7-bundle.mjs');
 buildSync({
   entryPoints: ['scripts/check-entry.ts'],
   bundle: true,
@@ -14,7 +17,7 @@ buildSync({
   outfile: out,
   logLevel: 'silent',
 });
-const M = await import(out);
+const M = await import(__checkFileURL(out).href);
 
 let fail = 0;
 const check = (name, cond, got) => {

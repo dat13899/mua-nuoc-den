@@ -344,6 +344,17 @@ export const RECIPES: Recipe[] = [
     ],
     buildKind: 'trap_cage',
   },
+  {
+    // GĐ17: sheet rope — tie to an upper-floor open window to climb in/out safely
+    id: 'sheet_rope',
+    name: 'Dây vải thoát hiểm',
+    timeSec: 5,
+    ingredients: [
+      { id: 'cloth', count: 2, consumed: true },
+      { id: 'nails', count: 1, consumed: true },
+    ],
+    result: { id: 'sheet_rope', count: 1 },
+  },
 ];
 
 export function recipeById(id: string): Recipe | undefined {

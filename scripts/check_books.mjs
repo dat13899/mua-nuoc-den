@@ -1,3 +1,6 @@
+import { tmpdir as __checkTmpdir } from 'node:os';
+import { join as __checkJoin } from 'node:path';
+import { pathToFileURL as __checkFileURL } from 'node:url';
 // GĐ13 skill-books self-check (node, no browser): bundles src/books.ts,
 // src/items.ts, src/skills.ts and src/save.ts with esbuild and asserts
 // the Zomboid book rules — 5 volumes per learnable skill, x3 XP only
@@ -17,7 +20,7 @@ globalThis.localStorage = {
   clear: () => store.clear(),
 };
 
-const out = '/tmp/books-bundle.mjs';
+const out = __checkJoin(__checkTmpdir(), 'books-bundle.mjs');
 buildSync({
   entryPoints: ['scripts/check-entry.ts'],
   bundle: true,
@@ -25,7 +28,7 @@ buildSync({
   outfile: out,
   logLevel: 'silent',
 });
-const M = await import(out);
+const M = await import(__checkFileURL(out).href);
 
 let fail = 0;
 let total = 0;

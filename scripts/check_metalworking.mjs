@@ -1,3 +1,6 @@
+import { tmpdir as __checkTmpdir } from 'node:os';
+import { join as __checkJoin } from 'node:path';
+import { pathToFileURL as __checkFileURL } from 'node:url';
 // GĐ14 metalworking self-check (node, no browser): bundles src/metalworking.ts,
 // src/skills.ts, src/items.ts, src/crafting.ts and src/save.ts with esbuild and
 // asserts the Zomboid welding rules — the Metalworking skill (0-10, same XP
@@ -17,7 +20,7 @@ globalThis.localStorage = {
   clear: () => store.clear(),
 };
 
-const out = '/tmp/metalworking-bundle.mjs';
+const out = __checkJoin(__checkTmpdir(), 'metalworking-bundle.mjs');
 buildSync({
   entryPoints: ['scripts/check-entry.ts'],
   bundle: true,
@@ -25,7 +28,7 @@ buildSync({
   outfile: out,
   logLevel: 'silent',
 });
-const M = await import(out);
+const M = await import(__checkFileURL(out).href);
 
 let fail = 0;
 let total = 0;

@@ -1,3 +1,6 @@
+import { tmpdir as __checkTmpdir } from 'node:os';
+import { join as __checkJoin } from 'node:path';
+import { pathToFileURL as __checkFileURL } from 'node:url';
 // eye-fix5 self-check (node, no browser): verifies the 3 items from the
 // parent's cloud-browser eye-check (22:43-23:03, live master 47ca732).
 // (1) Player on the roof via the NORTH side (reproduced twice): walking
@@ -49,7 +52,7 @@
 import { buildSync } from 'esbuild';
 import { readFileSync } from 'node:fs';
 
-const out = '/tmp/eyefix5-bundle.mjs';
+const out = __checkJoin(__checkTmpdir(), 'eyefix5-bundle.mjs');
 buildSync({
   entryPoints: ['scripts/check-entry.ts'],
   bundle: true,
@@ -57,7 +60,7 @@ buildSync({
   outfile: out,
   logLevel: 'silent',
 });
-const M = await import(out);
+const M = await import(__checkFileURL(out).href);
 
 let fail = 0;
 let total = 0;

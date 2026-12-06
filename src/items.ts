@@ -250,6 +250,17 @@ export const ITEM_DEFS: Record<string, ItemDef> = {
   thread: { id: 'thread', name: 'Chỉ may', kind: 'misc', weight: 0.05 },
   ripped_fabric: { id: 'ripped_fabric', name: 'Vải rách', kind: 'misc', weight: 0.2 },
   bag_cloth: { id: 'bag_cloth', name: 'Túi vải', kind: 'backpack', weight: 0.4, capacity: 8 },
+  // --- GĐ17: windows & multi-story escape ---
+  sheet_rope: { id: 'sheet_rope', name: 'Dây vải thoát hiểm', kind: 'tool', weight: 0.6 },
+  // --- GĐ19: Hanoi 1993 cultural survival items ---
+  ao_mua: { id: 'ao_mua', name: 'Áo mưa cánh dơi', kind: 'clothing', weight: 0.4, waterproof: true, warmth: 0.2 },
+  cao_sao_vang: { id: 'cao_sao_vang', name: 'Cao Sao Vàng', kind: 'medical', weight: 0.05, heal: 6 },
+  phich_rang_dong: { id: 'phich_rang_dong', name: 'Phích nước Rạng Đông', kind: 'drink', weight: 1.2, thirst: 50 },
+  mi_miliket: { id: 'mi_miliket', name: 'Mì tôm Miliket', kind: 'food', weight: 0.15, hunger: 22 },
+  // --- GĐ20: paper map annotations & annotated safehouse maps ---
+  pen: { id: 'pen', name: 'Bút chì', kind: 'tool', weight: 0.05 },
+  eraser: { id: 'eraser', name: 'Cục tẩy', kind: 'tool', weight: 0.05 },
+  annotated_map: { id: 'annotated_map', name: 'Bản đồ ghi chú', kind: 'misc', weight: 0.1 },
 };
 
 // --- GĐ13: skill books (Zomboid: 5 volumes per learnable skill) -------

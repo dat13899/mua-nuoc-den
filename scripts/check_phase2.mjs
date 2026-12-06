@@ -1,10 +1,13 @@
+import { tmpdir as __checkTmpdir } from 'node:os';
+import { join as __checkJoin } from 'node:path';
+import { pathToFileURL as __checkFileURL } from 'node:url';
 // GĐ2 logic self-check (node, no browser): bundles src/items.ts,
 // src/interior.ts and src/survival.ts with esbuild and asserts the pure
 // helpers + tuning math. Run: node scripts/check_phase2.mjs
 import { buildSync } from 'esbuild';
 import { writeFileSync, unlinkSync } from 'node:fs';
 
-const out = '/tmp/phase2-bundle.mjs';
+const out = __checkJoin(__checkTmpdir(), 'phase2-bundle.mjs');
 buildSync({
   entryPoints: ['scripts/check-entry.ts'],
   bundle: true,
@@ -12,7 +15,7 @@ buildSync({
   outfile: out,
   logLevel: 'silent',
 });
-const M = await import(out);
+const M = await import(__checkFileURL(out).href);
 const I = M; // items + interior + survival are bundled together
 
 let fail = 0;

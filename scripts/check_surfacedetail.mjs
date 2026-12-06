@@ -1,3 +1,6 @@
+import { tmpdir as __checkTmpdir } from 'node:os';
+import { join as __checkJoin } from 'node:path';
+import { pathToFileURL as __checkFileURL } from 'node:url';
 // GĐ16 (3/3) — Surface-detail self-check (node, no browser):
 // bundles the pure modules via check-entry.ts and asserts the surface
 // layer: per-kind counts + total inside the cap, determinism (same
@@ -14,7 +17,7 @@
 import { buildSync } from 'esbuild';
 import { readFileSync } from 'node:fs';
 
-const out = '/tmp/surfacedetail-bundle.mjs';
+const out = __checkJoin(__checkTmpdir(), 'surfacedetail-bundle.mjs');
 buildSync({
   entryPoints: ['scripts/check-entry.ts'],
   bundle: true,
@@ -22,7 +25,7 @@ buildSync({
   outfile: out,
   logLevel: 'silent',
 });
-const M = await import(out);
+const M = await import(__checkFileURL(out).href);
 
 let fail = 0;
 let total = 0;
