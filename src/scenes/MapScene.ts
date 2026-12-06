@@ -112,6 +112,7 @@ import {
   ninjaDirIndex,
   ninjaFrameCol,
   ninjaFrameIndex,
+  slashArcAngleRad,
   type NinjaAnim,
 } from '../ninjapix';
 import {
@@ -11321,7 +11322,16 @@ export class MapScene extends Phaser.Scene {
     // facing (world) -> screen direction
     const d0 = worldToScreen(0, 0, 0);
     const d1 = worldToScreen(this.faceDir.x, this.faceDir.y, 0);
-    const ang = Math.atan2(d1.y - d0.y, d1.x - d0.x);
+    // PIXELLAB FIX: in sprite mode the arc is pinned to the sprite's
+    // displayed row (slashArcAngleRad) — the continuous angle can sit
+    // up to 22.5 deg off a row (15 deg on diagonal facings: the iso
+    // projection puts a world-diagonal at 30 deg on screen while the
+    // sprite shows the 45 deg row), which read as "arc to the east
+    // while the sprite faced south-east". Code-drawn mode keeps the
+    // continuous angle (no 8-way sprite to match there).
+    const ang = USE_PIXELLAB_NINJA
+      ? slashArcAngleRad(this.faceDir.x, this.faceDir.y)
+      : Math.atan2(d1.y - d0.y, d1.x - d0.x);
     const a = Math.max(0.15, this.swingT / SURVIVAL.swingTime);
     g.lineStyle(3, 0xffffff, 0.9 * a);
     g.beginPath();

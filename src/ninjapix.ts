@@ -84,3 +84,28 @@ export function ninjaFrameCol(anim: NinjaAnim, walkPhase: number, idleT: number)
 export function ninjaFrameIndex(anim: NinjaAnim, dirRow: number, col: number): number {
   return dirRow * NINJA_SHEETS[anim].cols + col;
 }
+
+/** Screen angle (radians, 0 = east, + = clockwise / y-down) of the
+ * centre of a sprite row. Rows are 45 deg apart, clockwise from
+ * screen-east (see NINJA_DIRS); normalised to (-PI, PI]. */
+export function ninjaRowAngleRad(dirRow: number): number {
+  let a = (((dirRow % 8) + 8) % 8) * (Math.PI / 4);
+  if (a > Math.PI) a -= 2 * Math.PI;
+  return a;
+}
+
+/** Slash-arc centre angle for a world facing vector, in sprite mode.
+ * ROOT CAUSE of the "arc to the east while the sprite faced south"
+ * eye-check (08:52): drawSlash used the CONTINUOUS screen angle of
+ * faceDir, but the sprite shows only 8 discrete rows. The iso
+ * projection compresses screen-y, so a world-diagonal facing sits at
+ * 30 deg on screen while the sprite shows the 45 deg row — 15 deg
+ * off (22.5 deg worst case over all joystick angles) — and with the
+ * arc's +/-63 deg span its upper end swings up to head height on the
+ * side, which reads as "east" in a still frame. Pinning the arc to
+ * the row the sprite actually shows makes arc and sprite share one
+ * source of truth for facing, so the arc is exactly in front of the
+ * displayed sprite in all 8 directions. */
+export function slashArcAngleRad(faceX: number, faceY: number): number {
+  return ninjaRowAngleRad(ninjaDirIndex(faceX, faceY));
+}

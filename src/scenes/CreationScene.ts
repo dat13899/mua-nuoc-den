@@ -10,6 +10,17 @@
 import Phaser from 'phaser';
 import { UI_FONT, isPortrait, rotateOverlayLayout } from '../ui';
 import { RotateOverlay } from '../rotateOverlay';
+// PIXELLAB FIX: the creation preview shows the sprite (south idle,
+// breathing) instead of the code-drawn ninja — the old graphics
+// preview stays behind USE_PIXELLAB_NINJA for rollback.
+import {
+  NINJA_ORIGIN_X,
+  NINJA_ORIGIN_Y,
+  NINJA_SHEETS,
+  USE_PIXELLAB_NINJA,
+  ninjaFrameCol,
+  ninjaFrameIndex,
+} from '../ninjapix';
 import {
   ACCENT_COLORS,
   OCCUPATIONS,
@@ -35,9 +46,36 @@ export class CreationScene extends Phaser.Scene {
   private ui: Phaser.GameObjects.Container | null = null;
   // portrait-fix: the rotate prompt (depth 100, above the ui container).
   private rotateOverlay: RotateOverlay | null = null;
+  // PIXELLAB FIX: the preview sprite (south idle) + its breath clock.
+  // Rebuilt by buildUi() on every selection change, so update() must
+  // read the field, never a stale local.
+  private previewSprite: Phaser.GameObjects.Image | null = null;
+  private previewIdleT = 0;
 
   constructor() {
     super({ key: 'CreationScene' });
+  }
+
+  preload(): void {
+    // PIXELLAB FIX: the preview needs the idle sheet (same key/url as
+    // MapScene — Phaser dedupes by key if it is already loaded).
+    if (USE_PIXELLAB_NINJA) {
+      this.load.spritesheet(NINJA_SHEETS.idle.key, NINJA_SHEETS.idle.url, {
+        frameWidth: 64,
+        frameHeight: 64,
+      });
+    }
+  }
+
+  update(_time: number, delta: number): void {
+    // PIXELLAB FIX: breathe the preview sprite (same 200ms/frame idle
+    // as in-game); the code-drawn preview is static.
+    if (this.previewSprite) {
+      this.previewIdleT += delta / 1000;
+      this.previewSprite.setFrame(
+        ninjaFrameIndex('idle', 2, ninjaFrameCol('idle', 0, this.previewIdleT)),
+      );
+    }
   }
 
   create(): void {
@@ -298,35 +336,56 @@ export class CreationScene extends Phaser.Scene {
       lbl.setOrigin(0.5, 0);
       c.add(lbl);
     });
-    // preview: the ninja in the chosen colours (same shapes as MapScene.drawPlayer)
+    // preview: PIXELLAB FIX — the sprite (south idle, breathing via
+    // update()) instead of the code-drawn ninja. The old graphics
+    // preview stays behind USE_PIXELLAB_NINJA for rollback. The
+    // shirt/accent swatches above stay on screen, but their colours
+    // no longer change this preview — the sprite's gi/scarf colours
+    // are fixed (charcoal/red), as in-game.
     // UI polish: 2x bigger (was ~56px tall, almost no detail visible).
     ay += 64;
     c.add(mkText(colX[2], ay, 'Nhân vật của bạn:', { fontSize: '14px' }));
     const px = colX[2] + 60;
     const py = ay + 150;
     const PS = 2;
-    const g = this.add.graphics();
-    const shirt = SHIRT_COLORS[this.shirtIdx].color;
-    const accent = ACCENT_COLORS[this.accentIdx].color;
-    g.fillStyle(0x000000, 0.25);
-    g.fillEllipse(px, py - 2, 26 * PS, 8 * PS);
-    g.fillStyle(0x2e2e38, 1); // legs + hood
-    g.fillRect(px - 8 * PS, py - 18 * PS, 6 * PS, 16 * PS);
-    g.fillRect(px + 2 * PS, py - 18 * PS, 6 * PS, 16 * PS);
-    g.fillStyle(shirt, 1); // body
-    g.fillRect(px - 10 * PS, py - 38 * PS, 20 * PS, 22 * PS);
-    g.fillStyle(accent, 1); // sash
-    g.fillRect(px - 10 * PS, py - 24 * PS, 20 * PS, 4 * PS);
-    g.fillStyle(0x2e2e38, 1); // head
-    g.fillRect(px - 10 * PS, py - 56 * PS, 20 * PS, 18 * PS);
-    g.fillStyle(0xe0a878, 1); // face
-    g.fillRect(px - 6 * PS, py - 50 * PS, 12 * PS, 8 * PS);
-    g.fillStyle(accent, 1); // headband + tail
-    g.fillRect(px - 10 * PS, py - 56 * PS, 20 * PS, 4 * PS);
-    g.fillRect(px - 16 * PS, py - 54 * PS, 6 * PS, 4 * PS);
-    g.fillStyle(0x1a1a22, 1); // katana at the hip
-    g.fillRect(px + 10 * PS, py - 30 * PS, 4 * PS, 16 * PS);
-    c.add(g);
+    if (USE_PIXELLAB_NINJA) {
+      const g = this.add.graphics();
+      g.fillStyle(0x000000, 0.25);
+      g.fillEllipse(px, py - 2, 26 * PS, 8 * PS);
+      c.add(g);
+      // south row (2) at 2x: figure 56*2 = 112px tall, feet on py —
+      // the same size + footing as the old 2x preview.
+      this.previewIdleT = 0;
+      this.previewSprite = this.add
+        .image(px, py, NINJA_SHEETS.idle.key, ninjaFrameIndex('idle', 2, 0))
+        .setOrigin(NINJA_ORIGIN_X, NINJA_ORIGIN_Y)
+        .setScale(PS);
+      c.add(this.previewSprite);
+    } else {
+      this.previewSprite = null;
+      const g = this.add.graphics();
+      const shirt = SHIRT_COLORS[this.shirtIdx].color;
+      const accent = ACCENT_COLORS[this.accentIdx].color;
+      g.fillStyle(0x000000, 0.25);
+      g.fillEllipse(px, py - 2, 26 * PS, 8 * PS);
+      g.fillStyle(0x2e2e38, 1); // legs + hood
+      g.fillRect(px - 8 * PS, py - 18 * PS, 6 * PS, 16 * PS);
+      g.fillRect(px + 2 * PS, py - 18 * PS, 6 * PS, 16 * PS);
+      g.fillStyle(shirt, 1); // body
+      g.fillRect(px - 10 * PS, py - 38 * PS, 20 * PS, 22 * PS);
+      g.fillStyle(accent, 1); // sash
+      g.fillRect(px - 10 * PS, py - 24 * PS, 20 * PS, 4 * PS);
+      g.fillStyle(0x2e2e38, 1); // head
+      g.fillRect(px - 10 * PS, py - 56 * PS, 20 * PS, 18 * PS);
+      g.fillStyle(0xe0a878, 1); // face
+      g.fillRect(px - 6 * PS, py - 50 * PS, 12 * PS, 8 * PS);
+      g.fillStyle(accent, 1); // headband + tail
+      g.fillRect(px - 10 * PS, py - 56 * PS, 20 * PS, 4 * PS);
+      g.fillRect(px - 16 * PS, py - 54 * PS, 6 * PS, 4 * PS);
+      g.fillStyle(0x1a1a22, 1); // katana at the hip
+      g.fillRect(px + 10 * PS, py - 30 * PS, 4 * PS, 16 * PS);
+      c.add(g);
+    }
     const occ = OCCUPATIONS[this.occIdx];
     const skillSummary = Object.entries(occ.skills)
       .map(([id, lv]) => `${SKILL_NAME[id as keyof typeof SKILL_NAME]} ${lv}`)
