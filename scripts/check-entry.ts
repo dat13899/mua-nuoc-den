@@ -34,3 +34,4 @@ export * from '../src/controls'; // controls-rework: bảng phím chuẩn Zomboi
 export * from '../src/safearea'; // uiux-fix (5): vùng an toàn màn hình — notch / home indicator (pure)
 export * from '../src/uilayout'; // uiux-hud: unified screen-space UI layout (scale, clusters, panels — pure)
 export * from '../src/surfacedetail'; // GĐ16 (3/3): surface detail — litter / cracks / puddles / grime / poles / laundry / AC / signs (pure)
+export * from '../src/worldcover'; // GĐ16 (2/3): phủ kín map — vỉa hè / ngõ / sân / công viên / chợ / công trường (pure)

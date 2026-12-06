@@ -233,5 +233,13 @@ if (surfacedetail.status !== 0) {
   failed = true;
   console.log(`!! check_surfacedetail.mjs FAILED (exit ${surfacedetail.status})`);
 }
+// GĐ16 (2/3) world-cover check (ground types cover the whole map:
+// sidewalk / alley / yard / park / market / site / grass)
+console.log('\n=== check_worldcover.mjs ===');
+const worldcover = spawnSync(process.execPath, ['scripts/check_worldcover.mjs'], { stdio: 'inherit' });
+if (worldcover.status !== 0) {
+  failed = true;
+  console.log(`!! check_worldcover.mjs FAILED (exit ${worldcover.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);
