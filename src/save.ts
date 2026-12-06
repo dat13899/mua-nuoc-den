@@ -37,6 +37,7 @@ import type { MapNote } from './worldmap';
 import type { Safehouse } from './safehouse';
 import type { ExerciseSave } from './exercise';
 import type { WeightSave } from './weight';
+import type { MoodSave } from './moodles';
 import { COMPOST, type CompostBin } from './compost';
 
 export const SAVE_VERSION = 1;
@@ -290,6 +291,9 @@ export interface RunSave {
   /** GĐ51: weight — kilos + today's calories + last settled day
    * (optional — old saves do not have it; the scene starts at 80 kg). */
   weight?: WeightSave;
+  /** GĐ54: mood — boredom + unhappiness 0..100 (optional — old saves
+   * do not have it; the scene starts at 0/0). */
+  mood?: MoodSave;
 }
 
 export interface SaveData {
@@ -627,6 +631,27 @@ function isWeight(v: unknown): boolean {
 }
 
 /**
+ * GĐ54 mood: optional (old saves do not have it). When present it
+ * must be { boredom 0..100, unhappiness 0..100 }. A malformed entry
+ * is discarded with the whole save, like every other corrupt field.
+ * (The scene's moodFromSave clamps again on load, so a hand-edited
+ * save inside the valid range still cannot break the tick.)
+ */
+function isMood(v: unknown): boolean {
+  if (v === undefined) return true;
+  if (!isObj(v)) return false;
+  const o = v as { boredom?: unknown; unhappiness?: unknown };
+  return (
+    isNum(o.boredom) &&
+    (o.boredom as number) >= 0 &&
+    (o.boredom as number) <= 100 &&
+    isNum(o.unhappiness) &&
+    (o.unhappiness as number) >= 0 &&
+    (o.unhappiness as number) <= 100
+  );
+}
+
+/**
  * GĐ45 VHS tapes: optional (old saves do not have it). When present
  * it must be { watched, progress } with boolean watched flags and
  * progress fractions (0..1). A malformed entry is discarded with
@@ -757,6 +782,7 @@ export function validateSave(data: unknown): SaveData | null {
   if (!isVhs(r.vhs)) return null;
   if (!isExercise(r.exercise)) return null;
   if (!isWeight(r.weight)) return null;
+  if (!isMood(r.mood)) return null;
   if (!isCampfireArray(r.campfires)) return null;
   if (!isTrapArray(r.traps)) return null;
   if (!isNum(r.driving) || !isBool(r.radioOn) || !isNum(r.radioMin) || !isNum(r.lastForecastDay)) return null;

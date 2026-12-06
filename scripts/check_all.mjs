@@ -522,5 +522,16 @@ if (compost.status !== 0) {
   failed = true;
   console.log(`!! check_compost.mjs FAILED (exit ${compost.status})`);
 }
+// GĐ54 Moodles 2: Boredom & Unhappiness (B42 mental moodles) — boredom
+// thresholds 25/50/75 feed unhappiness from level 2 (no direct
+// penalty); unhappiness thresholds 20/45/60/80 slow timed actions
+// 1.25x/1.5x/1.75x/2x; reliefs from books/TV/VHS, exercise, varied
+// work, cooked food; rotten food raises unhappiness; saved.
+console.log('\n=== check_moodles2.mjs ===');
+const moodles2 = spawnSync(process.execPath, ['scripts/check_moodles2.mjs'], { stdio: 'inherit' });
+if (moodles2.status !== 0) {
+  failed = true;
+  console.log(`!! check_moodles2.mjs FAILED (exit ${moodles2.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

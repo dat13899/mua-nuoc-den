@@ -138,7 +138,8 @@ check('a: applySaveData restores player/skills/inventory/medical/zombies/cars/dr
   // past 6000 chars from the method start (radioOn sits at ~6490).
   // GĐ47: the exercise restore block pushed radioOn past 7000 (7199),
   // so the window grows again — same precedent, code is unchanged.
-  const body = scene.slice(i, i + 8000);
+  // GĐ54: the mood restore block pushed radioOn past 8000, same story.
+  const body = scene.slice(i, i + 9000);
   return ['this.clockMin = r.clockMin', 'this.kills = r.kills', 'this.player.x = r.player.x', 'deserializeInventory', 'this.zombies = r.zombies', 'this.cars = r.cars', 'this.driving =', 'this.radioOn = r.radioOn'].every((s) => body.includes(s));
 })(), '');
 check('a: applySaveData does not autosave immediately after loading', scene.includes('do not autosave immediately after loading') && scene.includes('this.lastAutosaveHour = day * 24 + hour'), '');

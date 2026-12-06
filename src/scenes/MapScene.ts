@@ -300,7 +300,21 @@ import {
 } from '../vfx';
 // GĐ26: item icon badges, Zomboid Moodles & desktop quick hotbar
 import { itemIconSpec } from '../itemIcons';
-import { computeMoodles } from '../moodles';
+// GĐ54: Boredom & Unhappiness — the two B42 mental moodles (pure logic
+// in moodles.ts; the scene only wires the tick, the stimulus/eating
+// hooks, the timed-action slowdown and save).
+import {
+  computeMoodles,
+  freshMoodState,
+  moodFromSave,
+  noteEaten,
+  noteStimulus,
+  stimulusForTimedKind,
+  tickMood,
+  unhappyTimedMult,
+  unhappinessLevel,
+  type MoodState,
+} from '../moodles';
 // GĐ27: clipped lakes/river, bridges, crosswalks, Hanoi 1993 streetscape & landmark signs
 import {
   buildHanoiMapDetails,
@@ -1349,6 +1363,8 @@ export class MapScene extends Phaser.Scene {
   private vhsProgress: Record<string, number> = {};
   // GĐ47: exercise — muscle strain + interrupted-set progress (reps done)
   private exercise: ExerciseState = freshExerciseState();
+  // GĐ54: mood — Boredom & Unhappiness (B42 mental moodles; pure state in moodles.ts)
+  private mood: MoodState = freshMoodState();
   // GĐ51: weight — kilos + today's calories + last settled day
   private weight: WeightState = freshWeightState();
   private placing: { buildKind: BuildKind; recipeId: string; genItem?: ItemInstance } | null = null;
@@ -1730,6 +1746,9 @@ export class MapScene extends Phaser.Scene {
     // GĐ51: weight — a fresh run starts at 80 kg with an empty calorie
     // tally for day 1 (a continued run restores it in applySaveData)
     this.weight = freshWeightState();
+    // GĐ54: mood — a fresh run is neither bored nor unhappy (a continued
+    // run restores it in applySaveData)
+    this.mood = freshMoodState();
     // e2e-audit: reset the autosave watermark for a fresh run — after
     // scene.restart() ("Chơi lại") it kept the dead run's last autosave
     // hour, so a restarted run that died in the 09:00 hour would not
@@ -2912,6 +2931,7 @@ export class MapScene extends Phaser.Scene {
         this.tickHelicopter(dt); // GĐ12: helicopter event (flies while driving too)
         this.tickLootRespawn(); // GĐ13: loot respawn (the clock runs while driving too)
         this.tickStats(dt);
+        this.tickMood(dt); // GĐ54: boredom / unhappiness (driving counts as moving)
         this.tickPlots(dt);
         this.tickMedical(dt);
         this.tickTimed(dt);
@@ -2930,6 +2950,7 @@ export class MapScene extends Phaser.Scene {
         this.tickHelicopter(dt); // GĐ12: helicopter event
         this.tickLootRespawn(); // GĐ13: loot respawn
         this.tickStats(dt);
+        this.tickMood(dt); // GĐ54: boredom / unhappiness
         this.tickPlots(dt);
         // GĐ6: wounds / infection / pain tick with the clock (game-minutes)
         this.tickMedical(dt);
@@ -3981,6 +4002,19 @@ export class MapScene extends Phaser.Scene {
       // past full — that is how weight is gained). Rotten food restores
       // 0 hunger so it adds 0 kcal; drinks restore 0 hunger too.
       if (ev.hunger > 0) this.weight = addKcal(this.weight, ev.hunger * WEIGHT.kcalPerHunger);
+      // GĐ54: mood — rotten food makes you sad (B42: bad food), a
+      // cooked meal cheers you up (B42: good food). Rotten food
+      // restores 0 hunger and poisons; a poisonous mushroom is "bad"
+      // but not "rotten". Drinks do not touch the mood (no alcohol
+      // items in this game — B42's cheering drinks are skipped).
+      if (def.kind === 'food') {
+        const fresh = freshnessOf(def, inst.bornMin, this.clockMin, inst.fridgeMin);
+        this.mood = noteEaten(this.mood, {
+          rotten: fresh <= 0,
+          poisoned: ev.poisoned,
+          cooked: isCookedFood(def.id) && ev.hunger > 0,
+        });
+      }
       if (ev.poisoned) {
         // GĐ6: rotten food / poisonous mushroom = food poisoning status
         // (12h / 8h, -1 HP per game-hour, nausea) — rest is the cure
@@ -6209,6 +6243,11 @@ export class MapScene extends Phaser.Scene {
         kcalToday: this.weight.kcalToday,
         lastDay: this.weight.lastDay,
       },
+      // GĐ54: mood — boredom + unhappiness 0..100
+      mood: {
+        boredom: this.mood.boredom,
+        unhappiness: this.mood.unhappiness,
+      },
       // GĐ17: modified windows & upper-floor sheet ropes
       windows: [...this.windowStates.entries()].map(([key, state]) => ({ key, state: { ...state } })),
       sheetRopes: this.sheetRopes.map((rp) => ({ ...rp })),
@@ -6315,6 +6354,9 @@ export class MapScene extends Phaser.Scene {
     // 80 kg with an empty calorie tally; a stored state is sanitized
     // by weightFromSave (clamps 35..140 kg, lastDay >= 1).
     this.weight = weightFromSave(r.weight);
+    // GĐ54: mood — old saves have no `mood` field and load at 0/0; a
+    // stored state is sanitized by moodFromSave (clamps 0..100).
+    this.mood = moodFromSave(r.mood);
     const { inventory, equippedWeapon } = deserializeInventory(r.inventory);
     this.inventory = inventory;
     // e2e-audit: baseCapacity MUST be set on the NEW inventory (the line
@@ -6651,6 +6693,23 @@ export class MapScene extends Phaser.Scene {
     } else {
       this.panic = Math.max(0, this.panic - PANIC.decayPerSec * dt);
     }
+  }
+
+  // GĐ54: Boredom & Unhappiness tick with the clock (game-minutes).
+  // Sleeping never calls this (you cannot get bored in your sleep —
+  // like panic, which also skips the sleeping branch). Driving and
+  // riding count as moving; standing around indoors builds boredom
+  // fastest, a radio left on halves the rise.
+  private tickMood(dt: number): void {
+    if (this.sleeping || this.gameOver) return;
+    const gmin = dt * SURVIVAL.minPerRealSec;
+    if (gmin <= 0) return;
+    this.mood = tickMood(this.mood, {
+      moving: this.player.moving || !!this.driving || !!this.ridingBike,
+      indoors: this.insideBuilding(this.player.x, this.player.y) >= 0,
+      radioOn: this.radioOn,
+      pain: this.medical.pain,
+    }, gmin);
   }
 
   // --- GĐ3: zombie AI — senses (sight cone + LOS, hearing, smell),
@@ -9785,6 +9844,14 @@ export class MapScene extends Phaser.Scene {
       a.total *= m;
       a.left *= m;
     }
+    // GĐ54: Unhappiness slows timed actions (B42: 1 + level/4 — 1.25x
+    // Sad, 1.5x Weepy, 1.75x Miserable, 2x Hopeless). Combat swings are
+    // not timed actions, so they are unaffected.
+    const um = unhappyTimedMult(unhappinessLevel(this.mood.unhappiness));
+    if (um > 1) {
+      a.total *= um;
+      a.left *= um;
+    }
     this.timed = a;
     this.timedText.setVisible(true);
     this.drawTimedUi();
@@ -9867,6 +9934,10 @@ export class MapScene extends Phaser.Scene {
 
   /** Finish a timed action: re-validate, then apply its effects. */
   private completeTimed(a: TimedAction): void {
+    // GĐ54: finishing any timed action is stimulation — books / TV /
+    // VHS relieve boredom (and unhappiness) the most, exercise next,
+    // other work a little (B42: entertainment, varied work).
+    this.mood = noteStimulus(this.mood, stimulusForTimedKind(a.kind));
     // GĐ11: reload / jam-clear — the gun must still be in the inventory
     // (dropping / equipping away mid-reload is possible through the
     // panel while the timed action runs; the identity check is on the
@@ -15013,6 +15084,8 @@ export class MapScene extends Phaser.Scene {
       wetness: this.wetness,
       bodyTemp: this.bodyTemp,
       loadRatio: this.inventory.capacity > 0 ? this.inventory.weight / this.inventory.capacity : 0,
+      boredom: this.mood.boredom,
+      unhappiness: this.mood.unhappiness,
     });
     const showMoodles = !hideAll && (!this.touchControlsOn || H >= 520) && moodles.length > 0;
     const showHotbar = !hideAll && !this.touchControlsOn && W >= 960;
