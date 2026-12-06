@@ -156,7 +156,7 @@ check('eatValues: cooked rice (shelf 2d) rots after 2 days, canned never does',
 // GĐ10: a 7th recipe (boil rainwater) joined the original 6;
 // GĐ15: an 8th (roast trapped game) joined it
 check('8 cook recipes (6 GĐ5 + boil rainwater GĐ10 + roast game GĐ15), all need a stove',
-  COOK_RECIPES.length === 8 && COOK_RECIPES.every((r) => r.needsStove === true), COOK_RECIPES.length);
+  COOK_RECIPES.length === 9 && COOK_RECIPES.every((r) => r.needsStove === true), COOK_RECIPES.length);
 check('cook rice: 1 rice + 1 water -> 1 cooked rice, 10s',
   (() => {
     const r = cookRecipeById('cook_rice');
@@ -334,22 +334,21 @@ check('rollCatch: ~55% caught at dawn over 2000 seeded casts',
     for (let i = 0; i < 2000; i++) if (rollCatch(rng, 6)) caught++;
     return caught > 1000 && caught < 1200;
   })(), '');
-check('rollCatch: species split roughly roach 50 / carp 30 / catfish 20',
+check('rollCatch: species split at level 0 is roach ~59 / dace ~41, no carp or catfish (GĐ70: species gated by level — carp needs 2, catfish 4)',
   (() => {
     const rng = M.mulberry32(11);
-    const n = { fish_roach: 0, fish_carp: 0, fish_catfish: 0 };
+    const n = { fish_roach: 0, fish_dace: 0, fish_carp: 0, fish_catfish: 0 };
     let total = 0;
     for (let i = 0; i < 5000; i++) {
       const c = rollCatch(rng, 12);
       if (c) {
-        n[c]++;
+        n[c.id]++;
         total++;
       }
     }
     const r = n.fish_roach / total;
-    const c = n.fish_carp / total;
-    const t = n.fish_catfish / total;
-    return r > 0.44 && r < 0.56 && c > 0.24 && c < 0.36 && t > 0.15 && t < 0.25;
+    const d = n.fish_dace / total;
+    return r > 0.53 && r < 0.65 && d > 0.35 && d < 0.47 && n.fish_carp === 0 && n.fish_catfish === 0;
   })(), '');
 
 // --- foraging / worms ----------------------------------------------------------------

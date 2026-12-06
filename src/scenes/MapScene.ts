@@ -102,6 +102,9 @@ import {
   screenToWorld,
   worldToScreen,
 } from '../iso';
+// GĐ70: rod wear per catch, XP by fish size, size adjective for the
+// catch notice (the fishing model itself lives in food.ts).
+import { FISHING_XP_BY_SIZE, sizeAdjective, wearRod } from '../fishing';
 // PIXELLAB TRIAL: sprite swap for the code-drawn ninja (see ninjapix.ts)
 import {
   NINJA_ORIGIN_X,
@@ -8698,9 +8701,17 @@ export class MapScene extends Phaser.Scene {
         consider({ kind: 'fill', label: 'Đổ đầy bình tưới (hồ)', dist: wd });
       } else if (countOfDef(this.inventory, 'fishing_rod') > 0) {
         const hour = (this.clockMin % SURVIVAL.minutesPerDay) / 60;
+        // GĐ70: the pill stays visible without bait (so the player
+        // sees WHY they cannot fish) but says so — pressing it still
+        // runs tryFish, which notices "Cần giun làm mồi...".
+        const noBait = countOfDef(this.inventory, 'worm') < 1;
         consider({
           kind: 'fish',
-          label: isGoodFishingHour(hour) ? 'Câu cá (giờ cá cắn tốt)' : 'Câu cá',
+          label: noBait
+            ? 'Câu cá (hết giun)'
+            : isGoodFishingHour(hour)
+              ? 'Câu cá (giờ cá cắn tốt)'
+              : 'Câu cá',
           dist: wd,
         });
       }
@@ -10143,6 +10154,12 @@ export class MapScene extends Phaser.Scene {
     // GĐ69: a cleaning kit shows its remaining cleans.
     if (inst.defId === GUNCLEAN_KIT_ID) {
       s += `  (còn ${kitUsesLeft(inst)} lần)`;
+    }
+    // GĐ70: a worn rod shows its condition (the number a catch
+    // wears down by 5 — at 0 the rod snaps). Only when < 100, like
+    // a worn gun, so a mint rod's label is unchanged.
+    if (inst.defId === 'fishing_rod' && inst.condition < 100) {
+      s += `  (${Math.round(inst.condition)}%)`;
     }
     // GĐ5: freshness state for perishables; water level for the can
     // GĐ8: freshness accounts for time spent in a powered fridge
@@ -11611,30 +11628,52 @@ export class MapScene extends Phaser.Scene {
         return;
       }
       const hour = (this.clockMin % SURVIVAL.minutesPerDay) / 60;
+      // GĐ70: the month matters now — winter (Dec–Feb) cuts the bite
+      // chance x0.8 (B42), and the catch rolls a size by level.
+      const { day } = clockParts(this.clockMin);
+      const month = dateOfDay(day).month;
       // GĐ7: Fishing skill (+3% per level) and Outdoorsman (+10%)
       const caught = rollCatch(
         Math.random,
         hour,
         skillLevel(this.character.skills, 'fishing'),
         this.character.effects.fishingBonus,
+        month,
       );
       if (!caught) {
         this.gainSkillXp('fishing', SKILL_XP.fishingCast);
         this.showNotice('Không cắn câu...');
         return;
       }
-      const inst = makeItem(caught, this.clockMin);
+      // GĐ70: the rod wears per CAUGHT fish (B42 wears the line in
+      // the fight; here line+rod are one rod condition, -5/catch).
+      // At 0 it snaps and leaves the inventory.
+      const rod = this.inventory.items.find((it) => it.defId === 'fishing_rod');
+      let rodBroke = false;
+      if (rod) {
+        const worn = wearRod(rod.condition);
+        rod.condition = worn.condition;
+        if (worn.broken) {
+          this.inventory.removeItem(rod);
+          rodBroke = true;
+        }
+      }
+      const inst = makeItem(caught.id, this.clockMin);
+      const adj = sizeAdjective(caught.size);
+      const caughtName = adj ? `${ITEM_DEFS[caught.id].name} ${adj}` : ITEM_DEFS[caught.id].name;
       if (this.inventory.add(inst)) {
-        this.showNotice(`Câu được: ${ITEM_DEFS[caught].name}!`);
+        this.showNotice(`Câu được: ${caughtName}!${rodBroke ? ' — Cần câu đã gãy!' : ''}`);
       } else {
         this.groundItems.push({
           x: this.player.x + this.faceDir.x * 0.8,
           y: this.player.y + this.faceDir.y * 0.8,
           item: inst,
         });
-        this.showNotice(`Câu được: ${ITEM_DEFS[caught].name} — túi đầy, cá rơi xuống đất`);
+        this.showNotice(`Câu được: ${caughtName} — túi đầy, cá rơi xuống đất${rodBroke ? ' — Cần câu đã gãy!' : ''}`);
       }
-      this.gainSkillXp('fishing', SKILL_XP.fishingCatch);
+      // GĐ70: bigger fish level you faster (B42: XP is twice the
+      // fish's length in cm) — small 12 / medium 18 / big 24.
+      this.gainSkillXp('fishing', FISHING_XP_BY_SIZE[caught.size]);
       if (this.invOpen) this.buildPanel();
     } else if (a.kind === 'dismantle' && a.bIdx !== undefined && a.furnId) {
       const it = this.getInterior(a.bIdx);

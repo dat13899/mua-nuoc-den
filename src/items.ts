@@ -116,6 +116,7 @@ export const ITEM_DEFS: Record<string, ItemDef> = {
   rice: { id: 'rice', name: 'Gạo', kind: 'food', weight: 0.5, hunger: 5, shelfLifeMin: 60 * 1440 },
   vegetables: { id: 'vegetables', name: 'Rau củ', kind: 'food', weight: 0.3, hunger: 10, shelfLifeMin: 4 * 1440 },
   canned_beans: { id: 'canned_beans', name: 'Đậu hộp', kind: 'food', weight: 0.5, hunger: 20 },
+  fish_dace: { id: 'fish_dace', name: 'Cá diếc', kind: 'food', weight: 0.3, hunger: 10, shelfLifeMin: 1440 },
   fish_roach: { id: 'fish_roach', name: 'Cá rô', kind: 'food', weight: 0.5, hunger: 15, shelfLifeMin: 1440 },
   fish_carp: { id: 'fish_carp', name: 'Cá chép', kind: 'food', weight: 1.2, hunger: 25, shelfLifeMin: 1440 },
   fish_catfish: { id: 'fish_catfish', name: 'Cá trê', kind: 'food', weight: 1.8, hunger: 35, shelfLifeMin: 1440 },

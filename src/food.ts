@@ -31,6 +31,13 @@ import type { ItemDef, ItemInstance } from './items';
 import type { Recipe } from './crafting';
 import { fridgeEffectiveAge } from './weather';
 import { farmingGrowthMult, farmingYieldBonus, fishingLevelBonus } from './skills';
+import {
+  levelCapKg,
+  rollFishSize,
+  seasonBiteMult,
+  speciesHourFactor,
+  type FishSize,
+} from './fishing';
 // GĐ52: compost fertilizer — a fertilized plot grows faster + yields more
 import { fertilizerGrowthMult, fertilizerYieldBonus } from './compost';
 
@@ -141,6 +148,14 @@ export const COOK_RECIPES: Recipe[] = [
       { id: 'water', count: 1, consumed: true },
     ],
     result: { id: 'soup', count: 1 },
+  },
+  {
+    id: 'cook_dace',
+    name: 'Nướng cá diếc',
+    timeSec: 12,
+    needsStove: true,
+    ingredients: [{ id: 'fish_dace', count: 1, consumed: true }],
+    result: { id: 'fish_cooked', count: 1 },
   },
   {
     id: 'cook_roach',
@@ -349,6 +364,13 @@ export function canDigAt(x: number, y: number, world: PlotWorld): { ok: boolean;
 }
 
 // --- fishing -------------------------------------------------------------------
+// GĐ70: species are gated by Fishing level (B42: the level caps the
+// heaviest species — see levelCapKg in fishing.ts), their shares shift
+// by hour (catfish bite at night, carp at midday — speciesHourFactor)
+// and winter months cut the bite chance x0.8 (seasonBiteMult). The
+// catch also rolls a size (small/medium/big, odds by level —
+// rollFishSize) that scales the XP, not the item: one def per species
+// keeps cooking / freshness / loot simple.
 export const FISHING = {
   castTimeSec: 20, // s per cast (timed action)
   baseChance: 0.35, // base catch chance per cast
@@ -365,13 +387,27 @@ export interface FishDef {
   /** relative weight in the catch roll */
   w: number;
   hunger: number;
+  /** GĐ70: minimum Fishing level that can hook this species (B42:
+   * every species has a level — e.g. Channel Catfish needs 4). */
+  minLevel: number;
+  /** GĐ70: species maximum weight in kg (B42: the level's cap must
+   * cover it — see levelCapKg in fishing.ts). */
+  maxKg: number;
 }
 
 export const FISH: FishDef[] = [
-  { id: 'fish_roach', name: 'Cá rô', w: 0.5, hunger: 15 },
-  { id: 'fish_carp', name: 'Cá chép', w: 0.3, hunger: 25 },
-  { id: 'fish_catfish', name: 'Cá trê', w: 0.2, hunger: 35 },
+  { id: 'fish_dace', name: 'Cá diếc', w: 0.35, hunger: 10, minLevel: 0, maxKg: 1.0 },
+  { id: 'fish_roach', name: 'Cá rô', w: 0.5, hunger: 15, minLevel: 0, maxKg: 1.4 },
+  { id: 'fish_carp', name: 'Cá chép', w: 0.3, hunger: 25, minLevel: 2, maxKg: 1.9 },
+  { id: 'fish_catfish', name: 'Cá trê', w: 0.2, hunger: 35, minLevel: 4, maxKg: 2.3 },
 ];
+
+/** Species the given Fishing level may hook: level requirement met
+ * and the level's weight cap covers the species maximum. */
+export function availableFish(fishingLevel = 0): FishDef[] {
+  const cap = levelCapKg(fishingLevel);
+  return FISH.filter((f) => f.minLevel <= fishingLevel && f.maxKg <= cap);
+}
 
 export function isGoodFishingHour(hour: number): boolean {
   return (
@@ -381,31 +417,51 @@ export function isGoodFishingHour(hour: number): boolean {
 }
 
 /** Catch chance: base 35% (+20% at dawn/dusk), +3% per Fishing level
- * (GĐ7) + any extra bonus (e.g. Outdoorsman +10%), capped at 85%. */
-export function fishChance(hour: number, fishingLevel = 0, extraChance = 0): number {
+ * (GĐ7) + any extra bonus (e.g. Outdoorsman +10%), capped at 85%.
+ * GĐ70: winter months (Dec–Feb) multiply the chance x0.8 (B42:
+ * winter cuts fish availability ~20%). `month` 0 = unknown, no
+ * season effect (keeps the old call shape working). */
+export function fishChance(hour: number, fishingLevel = 0, extraChance = 0, month = 0): number {
   return Math.min(
     0.85,
-    FISHING.baseChance +
+    (FISHING.baseChance +
       (isGoodFishingHour(hour) ? FISHING.dawnDuskBonus : 0) +
       fishingLevelBonus(fishingLevel) +
-      extraChance,
+      extraChance) *
+      seasonBiteMult(month),
   );
 }
 
-/** One cast: null = no bite; otherwise the caught fish's item id. */
+export interface CatchResult {
+  id: string;
+  size: FishSize;
+}
+
+/** One cast: null = no bite; otherwise the caught fish's item id and
+ * its size (small/medium/big — odds by level, B42). Species are
+ * picked from the level's available fish, weighted by the hour
+ * factor (catfish at night, carp at midday). */
 export function rollCatch(
   rng: () => number,
   hour: number,
   fishingLevel = 0,
   extraChance = 0,
-): string | null {
-  if (rng() >= fishChance(hour, fishingLevel, extraChance)) return null;
-  let roll = rng();
-  for (const f of FISH) {
-    roll -= f.w;
-    if (roll <= 0) return f.id;
+  month = 0,
+): CatchResult | null {
+  if (rng() >= fishChance(hour, fishingLevel, extraChance, month)) return null;
+  const pool = availableFish(fishingLevel);
+  let total = 0;
+  for (const f of pool) total += f.w * speciesHourFactor(f.id, hour);
+  let roll = rng() * total;
+  let picked = pool[0];
+  for (const f of pool) {
+    roll -= f.w * speciesHourFactor(f.id, hour);
+    if (roll <= 0) {
+      picked = f;
+      break;
+    }
   }
-  return FISH[0].id;
+  return { id: picked.id, size: rollFishSize(rng, fishingLevel) };
 }
 
 // --- foraging / worms ------------------------------------------------------------

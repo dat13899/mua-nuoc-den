@@ -407,8 +407,8 @@ check('GĐ5 harvest: cabbage rng 0.99 yields 3 at Farming 0, 4 at Farming 3, 6 a
   harvestYield('cabbage', () => 0.99, 0) === 3 &&
   harvestYield('cabbage', () => 0.99, 3) === 4 &&
   harvestYield('cabbage', () => 0.99, 10) === 6, '');
-check('GĐ5 fishing: fixed roll 0.5 at noon misses at Fishing 0, catches at Fishing 10',
-  rollCatch(() => 0.5, 12, 0) === null && rollCatch(() => 0.5, 12, 10) === 'fish_roach', '');
+check('GĐ5 fishing: fixed roll 0.5 at noon misses at Fishing 0, catches at Fishing 10 (GĐ70: rollCatch now returns { id, size })',
+  rollCatch(() => 0.5, 12, 0) === null && rollCatch(() => 0.5, 12, 10)?.id === 'fish_roach', '');
 check('GĐ5 fishing: Outdoorsman +0.10 turns a 0.4 roll at noon into a catch',
   rollCatch(() => 0.4, 12, 0, 0) === null && rollCatch(() => 0.4, 12, 0, 0.1) !== null, '');
 check('GĐ5 fishing: fishChance caps at 0.85 (dawn + Fishing 10 + Outdoorsman)',
@@ -460,7 +460,7 @@ check('MapScene wires XP gains (gainSkillXp on hits, kills, running, sneaking, c
   mapScene.includes("gainSkillXp('cooking', SKILL_XP.cookingPerDish)") &&
   mapScene.includes("gainSkillXp('firstAid', SKILL_XP.firstAidPerTreat)") &&
   mapScene.includes("gainSkillXp('farming', SKILL_XP.farmingHarvest)") &&
-  mapScene.includes("gainSkillXp('fishing', SKILL_XP.fishingCatch)"), '');
+  mapScene.includes("gainSkillXp('fishing', FISHING_XP_BY_SIZE[caught.size])"), ''); // GĐ70: XP scales by fish size
 check('MapScene wires skill effects (carry, damage, speed, fatigue, carpentry time, plank HP, cooking, healing, growth, yield, catch)',
   mapScene.includes('carryCapacity(') && mapScene.includes('strengthDamageMult(') &&
   mapScene.includes('sprintSpeedMult(') && mapScene.includes('fitnessFatigueMult(') &&

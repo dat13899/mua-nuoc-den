@@ -514,7 +514,7 @@ check('scene: inventory panel offers Đọc [U] for newspapers and magazines', (
 })(), '');
 check('scene: item labels show read status for newspapers and magazines', (() => {
   const i = scene.indexOf('private itemLabel');
-  const body = scene.slice(i, i + 4600); // GĐ62: the newspaper/magazine labels sit after the VHS block
+  const body = scene.slice(i, i + 5000); // GĐ62: the newspaper/magazine labels sit after the VHS block; GĐ70: rod-condition label widened itemLabel
   return body.includes("def.kind === 'newspaper'") && body.includes("def.kind === 'magazine'") && body.includes('this.pressProgress[inst.defId]');
 })(), '');
 check('scene: trySleep opens the alarm picker at night when the player carries a clock', (() => {

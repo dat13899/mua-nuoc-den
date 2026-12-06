@@ -752,5 +752,19 @@ if (gunclean.status !== 0) {
   failed = true;
   console.log(`!! check_gunclean.mjs FAILED (exit ${gunclean.status})`);
 }
+// GĐ70 Fishing: full fishing — rod wears -5 condition per caught
+// fish and snaps at 0; Cá diếc joins as the 4th fish; species are
+// gated by Fishing level via the B42 weight cap (roach/dace at 0,
+// carp at 2, catfish at 4) with size small/medium/big by level
+// (XP 12/18/24); catfish bite at night, carp at midday; winter
+// months cut the bite chance x0.8. Vanilla B42 wears the LINE in
+// the fight, not the rod per catch — the difference is documented
+// in fishing.ts (line+rod abstracted into one rod condition).
+console.log('\n=== check_fishing.mjs ===');
+const fishing = spawnSync(process.execPath, ['scripts/check_fishing.mjs'], { stdio: 'inherit' });
+if (fishing.status !== 0) {
+  failed = true;
+  console.log(`!! check_fishing.mjs FAILED (exit ${fishing.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

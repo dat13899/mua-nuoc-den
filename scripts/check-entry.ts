@@ -89,3 +89,4 @@ export * from '../src/clothing'; // GĐ66: clothing — giữ ấm / chống nư
 export * from '../src/heavyload'; // GĐ67: heavyload — vác nặng khi di chuyển cho XP Sức mạnh (pure)
 export * from '../src/burns'; // GĐ68: burns — đứng trong lửa thì bị bỏng (pure)
 export * from '../src/gunclean'; // GĐ69: gunclean — bộ vệ sinh súng, lau hồi độ bền + giảm kẹt (pure)
+export * from '../src/fishing'; // GĐ70: fishing — mồi giun, mòn cần, loài cá theo cấp/giờ/mùa (pure)
