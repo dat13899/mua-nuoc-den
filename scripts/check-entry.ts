@@ -90,3 +90,4 @@ export * from '../src/heavyload'; // GĐ67: heavyload — vác nặng khi di chu
 export * from '../src/burns'; // GĐ68: burns — đứng trong lửa thì bị bỏng (pure)
 export * from '../src/gunclean'; // GĐ69: gunclean — bộ vệ sinh súng, lau hồi độ bền + giảm kẹt (pure)
 export * from '../src/fishing'; // GĐ70: fishing — mồi giun, mòn cần, loài cá theo cấp/giờ/mùa (pure)
+export * from '../src/carwindows'; // GĐ72: car windows — kính xe: đập kính vào xe khóa, zombie đập kính cắn người trong xe (pure)

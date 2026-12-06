@@ -494,6 +494,18 @@ import {
   canSwapBattery,
   migrateCarParts,
 } from '../carparts';
+// GĐ72: car windows — glass HP, player smash, zombie window attacks
+import {
+  CAR_WINDOW_RAIN_LEAK,
+  CAR_WINDOW_SMASH_NOISE_M,
+  CAR_WINDOW_SMASH_TIME_SEC,
+  breakCarWindow,
+  damageCarWindow,
+  migrateCarWindow,
+  rollSmashCut,
+  smashCutPart,
+  windowBroken,
+} from '../carwindows';
 // GĐ8: weather / seasons / body temperature / power / water / generator / radio / TV
 import {
   COLLECTOR,
@@ -1314,7 +1326,7 @@ interface OpenContainer {
 // squats — the exercise being trained; reps done are kept on cancel
 // like books).
 interface TimedAction {
-  kind: 'craft' | 'dismantle' | 'barricade' | 'unbarricade' | 'barricadeMetal' | 'unbarricadeMetal' | 'build' | 'cook' | 'fish' | 'forage' | 'dig' | 'worms' | 'watch' | 'siphon' | 'hotwire' | 'repair' | 'refuel' | 'pumpfill' | 'reload' | 'clearJam' | 'read' | 'repairGen' | 'burnCorpse' | 'relight' | 'mend' | 'line' | 'baitTrap' | 'watchVhs' | 'exercise' | 'leaves' | 'smoke' | 'wash' | 'readPress' | 'readMagazine' | 'cleanGun';
+  kind: 'craft' | 'dismantle' | 'barricade' | 'unbarricade' | 'barricadeMetal' | 'unbarricadeMetal' | 'build' | 'cook' | 'fish' | 'forage' | 'dig' | 'worms' | 'watch' | 'siphon' | 'hotwire' | 'repair' | 'refuel' | 'pumpfill' | 'reload' | 'clearJam' | 'read' | 'repairGen' | 'burnCorpse' | 'relight' | 'mend' | 'line' | 'baitTrap' | 'watchVhs' | 'exercise' | 'leaves' | 'smoke' | 'wash' | 'readPress' | 'readMagazine' | 'cleanGun' | 'smashCarWindow';
   label: string;
   total: number; // s
   left: number; // s
@@ -3735,13 +3747,23 @@ export class MapScene extends Phaser.Scene {
 
     // --- wetness + body temperature ---
     const indoors = this.currentBuilding >= 0;
+    // GĐ72: a car cabin shelters from the rain while its windows are
+    // intact (dry + less cold stress, like being indoors — before
+    // GĐ72 driving in the rain wet the player like walking); a smashed
+    // window lets half the rain in through the open frame.
+    const clothResist = this.inventory.waterResist() / 100;
+    const inCarDry = this.driving !== null && !windowBroken(this.driving);
+    const wetResist =
+      this.driving !== null && windowBroken(this.driving)
+        ? 1 - (1 - clothResist) * (1 - CAR_WINDOW_RAIN_LEAK)
+        : clothResist;
     this.wetness = tickWetness(
       this.wetness,
       weather,
-      indoors,
+      indoors || inCarDry,
       // GĐ66: graded water resistance (0..1) — a raincoat keeps you
       // dry, an áo mưa cánh dơi lets 20% of the rain through.
-      this.inventory.waterResist() / 100,
+      wetResist,
       gmin,
     );
     const ambient = ambientTemp(season, hour, weather);
@@ -3755,7 +3777,9 @@ export class MapScene extends Phaser.Scene {
       ambient,
       this.wetness,
       this.inventory.warmth(),
-      indoors,
+      // GĐ72: intact car windows shelter from the cold like a roof
+      // (same inCarDry as the wetness call above).
+      indoors || inCarDry,
       nearHeat,
       this.player.running,
       this.character.effects.coldResist,
@@ -5807,6 +5831,34 @@ export class MapScene extends Phaser.Scene {
     }
   }
 
+  /** GĐ72: a zombie attacking a driven car bangs the WINDOW first.
+   * Each hit chips the glass (by the zombie's own bite damage —
+   * shambler 10 = 4 hits, runner 12 = 4, crawler 8 = 5 to break the
+   * 40 HP glass) AND bangs the body (the old zombieAttackCar damage,
+   * kept). Once the glass is smashed the zombie reaches through the
+   * open frame and bites the PLAYER instead (zombieHit — damage +
+   * wound roll, exactly as on foot; Zomboid: "a zombie reaching
+   * through an open frame"). Driving away before the glass breaks
+   * ends the attack — the zombie only hits in bite range. */
+  private zombieAttackDrivenCar(z: Zombie, dmg: number): void {
+    const car = this.driving;
+    if (!car) return;
+    if (windowBroken(car)) {
+      this.zombieHit(z, dmg);
+      return;
+    }
+    const broke = damageCarWindow(car, dmg);
+    this.zombieAttackCar(z, dmg);
+    if (broke) {
+      spawnGlassBurst(this.vfxParticles, car.x, car.y, 9, this.gfxPreset.particlesMax);
+      this.emitNoiseRadius(car.x, car.y, CAR_WINDOW_SMASH_NOISE_M);
+      this.showNotice('Zombie đập vỡ kính xe! Giờ chúng có thể cắn bạn qua khung kính!');
+    } else if (!car.windowWarned) {
+      car.windowWarned = true;
+      this.showNotice('Zombie đang đập kính xe!');
+    }
+  }
+
   /** Body 0: the car is a wreck — the player is thrown out. */
   private wreckCar(car: CarState): void {
     car.body = 0;
@@ -6013,6 +6065,36 @@ export class MapScene extends Phaser.Scene {
       label: `Đang câu dây (${chance}% thành công)`,
       total: secs,
       left: secs,
+      carIdx: idx,
+    });
+  }
+
+  /** E on a locked car with no key: smash a window to get in (Zomboid:
+   * V → "Smash Window" — breaking glass is loud, and bare hands can
+   * get cut). A 3s timed action; on completion the glass breaks, the
+   * door unlocks and the player gets in (hotwire is still needed to
+   * start it). A car whose window is already smashed is entered
+   * directly by enterCar — this only starts when the glass is intact. */
+  private trySmashCarWindow(idx: number): void {
+    const car = this.cars[idx];
+    if (!car) return;
+    if (carWrecked(car)) {
+      this.showNotice('Xe đã hỏng hoàn toàn — đập kính cũng vô ích');
+      return;
+    }
+    if (!car.locked || car.hasKey) {
+      this.showNotice('Xe này không khóa — lên xe bằng E là đi được');
+      return;
+    }
+    if (windowBroken(car)) {
+      this.enterCar(idx);
+      return;
+    }
+    this.startTimed({
+      kind: 'smashCarWindow',
+      label: 'Đang đập kính xe...',
+      total: CAR_WINDOW_SMASH_TIME_SEC,
+      left: CAR_WINDOW_SMASH_TIME_SEC,
       carIdx: idx,
     });
   }
@@ -7230,7 +7312,9 @@ export class MapScene extends Phaser.Scene {
     // saved trap keeps its bait / next check / caught animal.
     this.traps = (r.traps ?? []).map((t) => ({ ...t }));
     this.trapNextId = this.traps.reduce((m, t) => Math.max(m, t.id), 0) + 1;
-    this.cars = r.cars.map((c) => migrateCarParts({ ...c, trunk: c.trunk.map((it) => ({ ...it })) }));
+    this.cars = r.cars.map((c) =>
+      migrateCarWindow(migrateCarParts({ ...c, trunk: c.trunk.map((it) => ({ ...it })) })),
+    );
     this.driving = r.driving >= 0 && r.driving < this.cars.length ? this.cars[r.driving] : null;
     this.fuelPumps = r.fuelPumps.map((p) => ({ ...p }));
     this.radioOn = r.radioOn;
@@ -8056,8 +8140,11 @@ export class MapScene extends Phaser.Scene {
             const dc = distToCarRect(z.x, z.y, this.driving);
             if (dc < stats.attackRange) {
               z.attackCd = stats.attackCooldown;
-              // GĐ10: difficulty — bite damage on the car scales too
-              this.zombieAttackCar(z, stats.attackDamage * this.difficulty.zombieDamageMult);
+              // GĐ10: difficulty — bite damage on the car scales too.
+              // GĐ72: the hit goes to the window first (see
+              // zombieAttackDrivenCar) — through a smashed window the
+              // zombie bites the player, not the car.
+              this.zombieAttackDrivenCar(z, stats.attackDamage * this.difficulty.zombieDamageMult);
             }
           } else if (d < stats.attackRange) {
             z.attackCd = stats.attackCooldown;
@@ -8647,10 +8734,15 @@ export class MapScene extends Phaser.Scene {
           c.hasKey ||
           this.inventory.items.some((it) => it.defId === 'car_key' && it.carIdx === carBest);
         const locked = c.locked && !hasKey;
+        // GĐ72: a locked car offers [E] đập kính (glass intact) or
+        // [E] lên xe (glass already smashed — the door is openable);
+        // a wrecked car keeps its old label.
         const label = carWrecked(c)
           ? `Xe hỏng (${CAR_TYPES[c.type].name})`
           : locked
-            ? `Xe khóa (${CAR_TYPES[c.type].name}) — [E] lên xe · [M] câu dây · [T] cốp · [R] sửa · [F] hút xăng`
+            ? windowBroken(c)
+              ? `Xe khóa (${CAR_TYPES[c.type].name}) — [E] lên xe · [M] câu dây · [T] cốp · [R] sửa · [F] hút xăng`
+              : `Xe khóa (${CAR_TYPES[c.type].name}) — [E] đập kính · [M] câu dây · [T] cốp · [R] sửa · [F] hút xăng`
             : `Xe ${CAR_TYPES[c.type].name} — [E] lên xe · [T] cốp · [R] sửa · [F] hút xăng`;
         consider({ kind: 'car', label, dist: carBestD, car: carBest });
       }
@@ -8883,8 +8975,16 @@ export class MapScene extends Phaser.Scene {
     } else if (t.kind === 'generator' && t.generator !== undefined) {
       this.useGenerator(t.generator);
     } else if (t.kind === 'car' && t.car !== undefined) {
-      // GĐ9: E gets in the car (locked without a key = refused)
-      this.enterCar(t.car);
+      // GĐ9: E gets in the car. GĐ72: a locked car with no key is
+      // opened by smashing a window (timed action) — unless the glass
+      // is already smashed, in which case E gets straight in.
+      const c = this.cars[t.car];
+      const hasKey =
+        !!c &&
+        (c.hasKey ||
+          this.inventory.items.some((it) => it.defId === 'car_key' && it.carIdx === t.car));
+      if (c && c.locked && !hasKey && !windowBroken(c)) this.trySmashCarWindow(t.car);
+      else this.enterCar(t.car);
     } else if (t.kind === 'pump' && t.pump !== undefined) {
       // GĐ9: E fills gasoline cans from the station supply (10s, 5 units)
       this.fillAtPump(t.pump);
@@ -12203,6 +12303,41 @@ export class MapScene extends Phaser.Scene {
         this.emitNoise('car', car.x, car.y);
         this.showNotice('Câu dây thất bại — tiếng động thu hút zombie!');
       }
+    } else if (a.kind === 'smashCarWindow' && a.carIdx !== undefined) {
+      // GĐ72: smash a locked car's window — glass + noise + a possible
+      // bare-hand cut, then the door unlocks and the player gets in
+      // (Zomboid: smash the window, then get in through that door).
+      const car = this.cars[a.carIdx];
+      if (!car || carWrecked(car)) return;
+      if (!car.locked || car.hasKey) {
+        // key found / unlocked mid-smash — just get in
+        this.enterCar(a.carIdx);
+        return;
+      }
+      if (windowBroken(car)) {
+        this.enterCar(a.carIdx);
+        return;
+      }
+      breakCarWindow(car);
+      car.locked = false;
+      spawnGlassBurst(this.vfxParticles, car.x, car.y, 9, this.gfxPreset.particlesMax);
+      this.emitNoiseRadius(car.x, car.y, CAR_WINDOW_SMASH_NOISE_M);
+      // Zomboid: smashing bare-handed can cut you — with a weapon in
+      // hand the glass stays away from your skin. A glass cut never
+      // rolls Knox (rng () => 1, the same trick as the building-glass
+      // climb cut in GĐ17 — glass is not a zombie).
+      if (rollSmashCut(this.equippedWeapon !== null, Math.random)) {
+        const part = smashCutPart(Math.random);
+        addWound(this.medical, 'scratch', part, this.clockMin, () => 1, this.difficulty.knoxMult);
+        this.showNotice(
+          `Đập vỡ kính xe! Tiếng kính vỡ vang xa ${CAR_WINDOW_SMASH_NOISE_M}m — tay bị trầy vì đập bằng tay không!`,
+        );
+      } else {
+        this.showNotice(
+          `Đập vỡ kính xe! Tiếng kính vỡ vang xa ${CAR_WINDOW_SMASH_NOISE_M}m — cửa xe đã mở được!`,
+        );
+      }
+      this.enterCar(a.carIdx);
     } else if (a.kind === 'repairGen' && a.genIdx !== undefined) {
       // GĐ14: generator repair — re-validate the parts (they could
       // have been dropped mid-repair) and that the generator is still
@@ -17623,7 +17758,9 @@ export class MapScene extends Phaser.Scene {
   private applyLegacyWorld(leg: LegacyWorldState): void {
     this.clockMin = leg.clockMin;
     this.built = leg.built.map((b) => ({ x: b.x, y: b.y, kind: b.kind as BuildKind, loot: b.loot.map((it) => ({ ...it })), water: b.water }));
-    this.cars = leg.cars.map((c) => migrateCarParts({ ...c, trunk: c.trunk.map((it) => ({ ...it })) }));
+    this.cars = leg.cars.map((c) =>
+      migrateCarWindow(migrateCarParts({ ...c, trunk: c.trunk.map((it) => ({ ...it })) })),
+    );
     this.bikes = leg.bikes.map((bk) => ({ ...bk, rack: bk.rack.map((it) => ({ ...it })) }));
     this.barricades = new Map(leg.barricades.map(([k, v]) => [Number(k), { ...v }] as [number, BarricadeState]));
     this.doorOpen = new Map(leg.doorOpen.map(([k, v]) => [Number(k), v] as [number, boolean]));
@@ -18713,6 +18850,8 @@ export class MapScene extends Phaser.Scene {
               battery: Math.round(this.driving.battery ?? 100),
               tireWear: Math.round(this.driving.tireWear ?? 100),
               brakes: Math.round(this.driving.brakes ?? 100),
+              // GĐ72: broken car window on the driving HUD
+              windowBroken: windowBroken(this.driving),
               lights: this.driving.lights,
             }
           : null,

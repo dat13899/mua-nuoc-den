@@ -766,5 +766,18 @@ if (fishing.status !== 0) {
   failed = true;
   console.log(`!! check_fishing.mjs FAILED (exit ${fishing.status})`);
 }
+// GĐ72 Car windows: smash a locked car's window to get in (3s timed
+// action, 25m noise like building glass, 25% bare-hand scratch, never
+// Knox, door unlocks); zombies bang the 40 HP glass first (shambler 4
+// hits, runner 4, crawler 5), then bite the driver through the open
+// frame; intact glass keeps the driver dry in the rain, a smashed one
+// lets half the rain in; a broken window cannot be repaired in this
+// phase (a new pane needs Mechanics + a spare — left for later).
+console.log('\n=== check_carwindows.mjs ===');
+const carwindows = spawnSync(process.execPath, ['scripts/check_carwindows.mjs'], { stdio: 'inherit' });
+if (carwindows.status !== 0) {
+  failed = true;
+  console.log(`!! check_carwindows.mjs FAILED (exit ${carwindows.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

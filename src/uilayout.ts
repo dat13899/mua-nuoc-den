@@ -208,6 +208,8 @@ export interface DrivingHudData {
   battery?: number; // 0..100 charge
   tireWear?: number; // 0..100 tread
   brakes?: number; // 0..100
+  // GĐ72: smashed car window — optional so old callers keep working.
+  windowBroken?: boolean;
   lights: boolean;
 }
 
@@ -270,6 +272,9 @@ export function drivingLines(d: DrivingHudData): string[] {
   if ((d.battery ?? 100) < 50) extra.push(`Ắc-quy ${Math.round(d.battery ?? 0)}%`);
   if ((d.tireWear ?? 100) < 50) extra.push(`Gai lốp ${Math.round(d.tireWear ?? 0)}%`);
   if ((d.brakes ?? 100) < 50) extra.push(`Phanh ${Math.round(d.brakes ?? 0)}%`);
+  // GĐ72: a smashed window is always worth a line (rain leaks in,
+  // zombies bite through it) — unlike worn parts it has no % to show.
+  if (d.windowBroken) extra.push('Kính xe: VỠ');
   if (d.lights) extra.push('Đèn: BẬT');
   if (extra.length > 0) out.push(extra.join(' · '));
   return out;

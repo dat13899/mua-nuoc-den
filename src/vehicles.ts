@@ -40,6 +40,8 @@ import {
   tireTopSpeedMult,
   type CarPartState,
 } from './carparts';
+// GĐ72: car windows — one glass state per car (see carwindows.ts).
+import { CAR_WINDOW_HP } from './carwindows';
 
 export type CarType = 'sedan' | 'hatchback' | 'van' | 'truck';
 
@@ -102,6 +104,12 @@ export interface CarState extends CarPartState {
   lights: boolean;
   /** flat tires (0-4): each one cuts top speed 15% */
   flatTires: number;
+  /** GĐ72: car-window glass HP (undefined = old spawn / old save: intact).
+   * 0 = smashed — zombies can bite the driver through the open frame,
+   * rain leaks in while driving. Not repairable in this phase. */
+  windowHp?: number;
+  /** GĐ72: the "zombie đang đập kính xe!" warning already shown once */
+  windowWarned?: boolean;
   /** trunk contents (persist with the car for the run) */
   trunk: ItemInstance[];
   /** body-damage warning already shown (< 30 body) */
@@ -579,6 +587,8 @@ export function spawnCars(
       started: false,
       lights: false,
       flatTires: 0,
+      // GĐ72: windows start intact (old saves migrate in migrateCarWindow).
+      windowHp: CAR_WINDOW_HP,
       trunk: [],
       lowWarned: false,
       color: CAR_COLORS[Math.floor(rng() * CAR_COLORS.length)],
