@@ -97,8 +97,8 @@ const scene = readFileSync('src/scenes/MapScene.ts', 'utf8');
 const touchSrc = readFileSync('src/touch.ts', 'utf8');
 const craftingSrc = readFileSync('src/crafting.ts', 'utf8');
 
-// --- the skill: 14th skill, same XP curve as the other 13 -------------------
-check('SKILL_IDS has 14 skills and includes metalworking', SKILL_IDS.length === 14 && SKILL_IDS.includes('metalworking'), SKILL_IDS.length);
+// --- the skill: 15th skill, same XP curve as the other 14 -------------------
+check('SKILL_IDS has 15 skills and includes metalworking', SKILL_IDS.length === 15 && SKILL_IDS.includes('metalworking'), SKILL_IDS.length);
 check("SKILL_NAME.metalworking is 'Kim khí'", SKILL_NAME.metalworking === 'Kim khí', SKILL_NAME.metalworking);
 check('freshSkills starts Metalworking at 0/0', (() => {
   const s = freshSkills();
@@ -586,7 +586,7 @@ check('scene: the 7-day refill uses the same table as the first roll (workshop i
   const body = scene.slice(i, i + 2500);
   return body.includes('WORKSHOP_LOOT') && body.includes('SCHOOL_LOOT') && body.includes('rollLoot(type, rng, this.clockMin, override)');
 })(), '');
-check('scene: skills panel lists Metalworking (14 rows) with the plate-HP effect line', (() => {
+check('scene: skills panel lists Metalworking (15 rows) with the plate-HP effect line', (() => {
   const i = scene.indexOf('const skillIds: SkillId[]');
   const body = scene.slice(i, i + 420);
   const eff = scene.indexOf('metalworking: (lv) =>');

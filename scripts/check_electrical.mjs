@@ -1,5 +1,5 @@
 // GĐ14 — Electrical skill self-check (node, no browser): bundles the
-// pure modules with esbuild and asserts the 14th skill (registration,
+// pure modules with esbuild and asserts the 15th skill (registration,
 // XP curve, panel), the two hotwire paths (GĐ9 Mechanics kept +
 // Electrical 1), the three electrical recipes (skill gates), the
 // flashlight (brighter than a torch, same 6-hour charge), the
@@ -74,8 +74,8 @@ check('ELECTRICAL.genRepairBase = 30 (+5/level)', ELECTRICAL.genRepairBase === 3
 check('ELECTRICAL.genRepairTimeSec = 30s base', ELECTRICAL.genRepairTimeSec === 30, String(ELECTRICAL.genRepairTimeSec));
 
 // --- skill registration ------------------------------------------------------
-check('14 skills: Electrical added (SKILL_IDS, SKILL_NAME, SKILL_EFFECT)',
-  SKILL_IDS.length === 14 && SKILL_IDS.includes('electrical') &&
+check('15 skills: Electrical added (SKILL_IDS, SKILL_NAME, SKILL_EFFECT)',
+  SKILL_IDS.length === 15 && SKILL_IDS.includes('electrical') &&
   SKILL_NAME.electrical === 'Điện' && typeof SKILL_EFFECT.electrical === 'string' && SKILL_EFFECT.electrical.length > 0,
   JSON.stringify(SKILL_IDS));
 check('freshSkills() starts Electrical at 0/0', (() => {
@@ -379,7 +379,7 @@ check('scene: electrical crafts grant Electrical XP on completion',
 check('scene: craft panel + craft start pass the skills into canCraft (gate is enforced)',
   count(scene, 'canCraft(r, this.inventory, this.character.skills)') >= 3 &&
   count(scene, 'canCraft(sel, this.inventory, this.character.skills)') >= 1, '');
-check('scene: skills panel lists Electrical (14 rows) with its effect line',
+check('scene: skills panel lists Electrical (15 rows) with its effect line',
   scene.includes("'electrical', // GĐ14") && scene.includes('sửa máy phát +${genRepairAmount(lv)}'), '');
 check('scene: generator wear ticks in tickWeather (wear 1/hour, breaks at 0)',
   scene.includes('genWearAfter(condBefore, gmin / 60)') && scene.includes('Máy phát điện đã hỏng!'), '');
