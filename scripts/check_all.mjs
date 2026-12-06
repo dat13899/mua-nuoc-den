@@ -146,6 +146,13 @@ if (corpseLoot.status !== 0) {
   failed = true;
   console.log(`!! check_corpse_loot.mjs FAILED (exit ${corpseLoot.status})`);
 }
+// GĐ13 skill books check (5 volumes per learnable skill, x3 XP in range)
+console.log('\n=== check_books.mjs ===');
+const books = spawnSync(process.execPath, ['scripts/check_books.mjs'], { stdio: 'inherit' });
+if (books.status !== 0) {
+  failed = true;
+  console.log(`!! check_books.mjs FAILED (exit ${books.status})`);
+}
 // portrait-fix check (portrait = clean rotate prompt, not a playable layout)
 console.log('\n=== check_portrait.mjs ===');
 const portrait = spawnSync(process.execPath, ['scripts/check_portrait.mjs'], { stdio: 'inherit' });

@@ -214,6 +214,14 @@ export interface RunSave {
   helicopter?: HelicopterSave;
   /** GĐ13: house alarms (optional — old saves do not have it) */
   alarms?: AlarmSave;
+  /** GĐ13: skill books (optional — old saves do not have it).
+   * `read` is the per-skill bitmask of volumes read (see books.ts);
+   * `progress` is the fraction read (0..1) per book def id, kept when
+   * a read is interrupted. Old saves load with nothing read. */
+  books?: {
+    read: Partial<Record<string, number>>;
+    progress: Record<string, number>;
+  };
 }
 
 export interface SaveData {
@@ -425,6 +433,23 @@ function isAlarms(v: unknown): boolean {
 }
 
 /**
+ * GĐ13 skill books: optional (old saves do not have it). When present
+ * it must be { read, progress } with numeric bitmasks (0..31 — 5
+ * volume bits) and progress fractions (0..1). A malformed entry is
+ * discarded with the whole save, like every other corrupt field.
+ */
+function isBooks(v: unknown): boolean {
+  if (v === undefined) return true;
+  if (!isObj(v)) return false;
+  if (!isObj(v.read) || !isObj(v.progress)) return false;
+  const readOk = Object.values(v.read).every(
+    (b) => isNum(b) && b >= 0 && b <= 31 && Number.isInteger(b),
+  );
+  const progOk = Object.values(v.progress).every((p) => isNum(p) && p >= 0 && p <= 1);
+  return readOk && progOk;
+}
+
+/**
  * Validate an unknown parsed value as a save of the CURRENT version.
  * Returns the save, or null when it is missing / corrupt / from an
  * older version (the caller then discards it cleanly with a notice).
@@ -478,6 +503,7 @@ export function validateSave(data: unknown): SaveData | null {
   if (!isHelicopter(r.helicopter)) return null;
   if (!isAlarms(r.alarms)) return null;
   if (!isCorpseArray(r.corpses)) return null;
+  if (!isBooks(r.books)) return null;
   if (!isNum(r.driving) || !isBool(r.radioOn) || !isNum(r.radioMin) || !isNum(r.lastForecastDay)) return null;
   return data as unknown as SaveData;
 }

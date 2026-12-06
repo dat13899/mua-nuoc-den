@@ -17,6 +17,7 @@
 //   loot per game start; house layouts are fixed, loot is not).
 
 import { SURVIVAL } from './survival';
+import type { SkillId } from './skills';
 
 export type ItemKind =
   | 'food'
@@ -27,6 +28,7 @@ export type ItemKind =
   | 'backpack'
   | 'clothing'
   | 'misc'
+  | 'book' // GĐ13: skill books (readable, see src/books.ts)
   | 'seed'; // GĐ5: seed packets (planted, not eaten)
 
 export interface ItemDef {
@@ -85,6 +87,10 @@ export interface ItemDef {
    * like a box of rounds — the inventory has no stack model, so a
    * stack is one instance with count > 1 */
   stackable?: boolean;
+  /** GĐ13: skill book — which skill this book teaches */
+  bookSkill?: SkillId;
+  /** GĐ13: skill book — volume 1..5 (Beginner … Master) */
+  bookVolume?: number;
 }
 
 // --- item catalogue (weights / values are Zomboid-plausible) --------------
@@ -202,6 +208,74 @@ export const ITEM_DEFS: Record<string, ItemDef> = {
   // stored on the instance (carIdx) — see rollCorpseLoot.
   car_key: { id: 'car_key', name: 'Chìa khóa xe', kind: 'misc', weight: 0.05 },
 };
+
+// --- GĐ13: skill books (Zomboid: 5 volumes per learnable skill) -------
+// The item data lives here (the catalogue) so the defs can be built
+// without an import cycle — skills.ts -> vehicles.ts -> items.ts, so
+// items.ts cannot import the book mechanics from books.ts at runtime
+// (books.ts imports SKILL_NAME from skills.ts). The mechanics live in
+// src/books.ts; the names/ids below are the single source of truth
+// for the item side (the check asserts they agree with books.ts).
+// Skills with books: the 8 learnable ones. Zomboid has no books for
+// Strength / Fitness / Sprinting / Sneaking / Lightfooted.
+/** Skills that have books (Zomboid: the learnable ones). */
+export const BOOK_SKILLS: SkillId[] = [
+  'carpentry',
+  'cooking',
+  'firstAid',
+  'farming',
+  'fishing',
+  'mechanics',
+  'aiming',
+  'reloading',
+];
+
+/** Vietnamese volume names (Zomboid: Beginner / Intermediate / Advanced / Expert / Master). */
+export const BOOK_VOLUME_NAMES = ['Sơ cấp', 'Trung cấp', 'Cao cấp', 'Chuyên gia', 'Bậc thầy'] as const;
+
+/** Item def id for one book: `book_<skill>_<volume>`. */
+export function bookDefId(skill: SkillId, volume: number): string {
+  return `book_${skill}_${volume}`;
+}
+
+/** Vietnamese skill names for the book titles (must match SKILL_NAME in skills.ts). */
+const BOOK_SKILL_VN: Record<SkillId, string> = {
+  strength: 'Sức mạnh',
+  fitness: 'Thể lực',
+  sprinting: 'Chạy nhanh',
+  sneaking: 'Lén lút',
+  carpentry: 'Nghề mộc',
+  cooking: 'Nấu ăn',
+  firstAid: 'Sơ cứu',
+  farming: 'Nông nghiệp',
+  fishing: 'Câu cá',
+  lightfooted: 'Bước nhẹ',
+  mechanics: 'Cơ khí',
+  aiming: 'Ngắm bắn',
+  reloading: 'Nạp đạn',
+};
+
+for (const skill of BOOK_SKILLS) {
+  for (let v = 1; v <= 5; v++) {
+    ITEM_DEFS[bookDefId(skill, v)] = {
+      id: bookDefId(skill, v),
+      // Skill names are duplicated here (not imported from skills.ts)
+      // to keep this module cycle-free — see the note above. The
+      // check asserts every generated name matches SKILL_NAME.
+      // Title shows the level range (2v-1 .. 2v, mirroring
+      // bookVolumeRange in books.ts — the check cross-verifies the
+      // two) instead of the volume name: the range is what the
+      // player needs, and the volume-name form ("Sách Nông nghiệp
+      // — Chuyên gia", 30 chars) overflowed the 330px inventory
+      // label column.
+      name: `Sách ${BOOK_SKILL_VN[skill]} ${2 * v - 1}–${2 * v}`,
+      kind: 'book',
+      weight: 0.4,
+      bookSkill: skill,
+      bookVolume: v,
+    };
+  }
+}
 
 export interface ItemInstance {
   defId: string;
@@ -629,6 +703,49 @@ export const LOOT_TABLES: Record<ContainerType, LootTable> = {
       { id: 'ammo_shell', w: 0.3, min: 2, max: 4 },
     ],
   },
+};
+
+/**
+ * GĐ13: skill books in loot. Books live on shelves and desks
+ * (Zomboid: bookshelves, living rooms, bedrooms); higher volumes are
+ * rarer. Weights are per-book — with 8 skills the whole set adds up:
+ * shelf vol-1 books total 8 x 1.2, so a shelf roll finds *some* book
+ * fairly often but a specific title stays rare. Schools (SCHOOL_LOOT,
+ * used instead of the container's normal table — see MapScene.lootFor)
+ * are THE book source: every volume is weighted up there.
+ */
+function bookLootEntries(weights: [number, number, number, number, number]): LootEntry[] {
+  const out: LootEntry[] = [];
+  for (const skill of BOOK_SKILLS) {
+    for (let v = 1; v <= 5; v++) {
+      out.push({ id: bookDefId(skill, v), w: weights[v - 1], min: 1, max: 1 });
+    }
+  }
+  return out;
+}
+
+// Books on the shelf (the generic 'book' entry above stays — it is a
+// plain book, not a skill book) and on the desk.
+LOOT_TABLES.shelf.entries.push(...bookLootEntries([1.2, 0.8, 0.5, 0.3, 0.15]));
+LOOT_TABLES.desk.entries.push(...bookLootEntries([0.8, 0.5, 0.3, 0.2, 0.1]));
+
+/**
+ * GĐ13: school loot (used INSTEAD of the container's normal table
+ * when the container is a shelf/desk inside a school building — see
+ * MapScene.lootFor). 48 schools on the map; their shelves and desks
+ * are the best place to find skill books (Zomboid: school libraries).
+ */
+export const SCHOOL_LOOT: LootTable = {
+  countMin: 1,
+  countMax: 3,
+  emptyChance: 0.15,
+  entries: [
+    ...bookLootEntries([2.5, 1.8, 1.2, 0.8, 0.5]),
+    { id: 'book', w: 2, min: 1, max: 2 },
+    { id: 'backpack_school', w: 1, min: 1, max: 1 },
+    { id: 'chips', w: 1, min: 1, max: 1 },
+    { id: 'water', w: 1, min: 1, max: 1 },
+  ],
 };
 
 /**

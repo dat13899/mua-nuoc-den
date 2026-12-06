@@ -7,6 +7,7 @@ import {
   ITEM_DEFS,
   Inventory,
   POLICE_LOOT,
+  SCHOOL_LOOT,
   isBroken,
   itemDef,
   makeItem,
@@ -281,6 +282,21 @@ import {
   type CharacterChoice,
   type SkillId,
 } from '../skills';
+// GĐ13: skill books (Zomboid: 5 volumes per learnable skill, x3 XP
+// while your level fits the volume's range). Pure logic in books.ts;
+// the scene only wires it to reading (timed action), XP and save.
+import {
+  BOOK_XP_MULTIPLIER,
+  activeBookVolume,
+  bookReadMinutes,
+  bookTitle,
+  bookVolumeRange,
+  bookXpMultiplier,
+  freshBooksRead,
+  isBookRead,
+  markBookRead,
+  type BooksRead,
+} from '../books';
 // GĐ11: firearms — guns, ammo, ballistics (Zomboid: powerful, loud,
 // ammo scarce). All pure logic lives in firearms.ts; the scene only
 // wires it to input / rendering / noise / timed actions.
@@ -538,8 +554,10 @@ interface OpenContainer {
 // GĐ8 adds watch (TV).
 // GĐ9 adds siphon / hotwire / repair / refuel / pumpfill (cars + fuel).
 // GĐ11 adds reload / clearJam (guns).
+// GĐ13 adds read (skill books — pages already read are kept, the
+// next read resumes from there; see cancelTimed / completeTimed).
 interface TimedAction {
-  kind: 'craft' | 'dismantle' | 'barricade' | 'unbarricade' | 'build' | 'cook' | 'fish' | 'forage' | 'dig' | 'worms' | 'watch' | 'siphon' | 'hotwire' | 'repair' | 'refuel' | 'pumpfill' | 'reload' | 'clearJam';
+  kind: 'craft' | 'dismantle' | 'barricade' | 'unbarricade' | 'build' | 'cook' | 'fish' | 'forage' | 'dig' | 'worms' | 'watch' | 'siphon' | 'hotwire' | 'repair' | 'refuel' | 'pumpfill' | 'reload' | 'clearJam' | 'read';
   label: string;
   total: number; // s
   left: number; // s
@@ -557,6 +575,7 @@ interface TimedAction {
   pumpIdx?: number; // GĐ9: fuel pump the action uses
   refuelUnits?: number; // GĐ9: units to pump (refuel / pumpfill)
   gun?: ItemInstance; // GĐ11: the gun being reloaded / unjammed
+  book?: ItemInstance; // GĐ13: the skill book being read
 }
 
 // GĐ4: something the player built (wall / floor / crate), 1m x 1m tile.
@@ -706,6 +725,11 @@ export class MapScene extends Phaser.Scene {
   private timed: TimedAction | null = null;
   private timedText!: Phaser.GameObjects.Text;
   private timedGfx!: Phaser.GameObjects.Graphics;
+  // GĐ13: skill books — volumes read (bitmask per skill, see books.ts)
+  // and interrupted-read progress (fraction 0..1 per book def id).
+  // Both are run state: reset in create(), saved in collectSaveData().
+  private booksRead: BooksRead = freshBooksRead();
+  private readProgress: Record<string, number> = {};
   private placing: { buildKind: BuildKind; recipeId: string; genItem?: ItemInstance } | null = null;
   private sleeping = false;
   private sleepWakeMin = 0;
@@ -902,6 +926,10 @@ export class MapScene extends Phaser.Scene {
     this.lastGunNoticeAt = 0;
     this.flashA = 0;
     this.gameOver = false;
+    // GĐ13: skill books — a fresh run has read nothing (a continued
+    // run restores them in applySaveData, which runs after create()).
+    this.booksRead = freshBooksRead();
+    this.readProgress = {};
     // e2e-audit: reset the autosave watermark for a fresh run — after
     // scene.restart() ("Chơi lại") it kept the dead run's last autosave
     // hour, so a restarted run that died in the 09:00 hour would not
@@ -2631,6 +2659,28 @@ export class MapScene extends Phaser.Scene {
       this.closeInventory();
       this.placing = { buildKind: 'generator', recipeId: 'generator', genItem: inst };
       this.showNotice('Đặt máy phát điện: chọn chỗ ngoài trời gần nhà, Enter để đặt, Esc để hủy');
+    } else if (def.kind === 'book' && def.bookSkill !== undefined && def.bookVolume !== undefined) {
+      // GĐ13: read a skill book (timed action — moving or being hit
+      // cancels it, but the pages read are kept; see cancelTimed).
+      // The book is NOT consumed. Reading a volume you already read
+      // or already outgrew does nothing (Zomboid: no benefit).
+      const skill = def.bookSkill;
+      const volume = def.bookVolume;
+      if (isBookRead(this.booksRead, skill, volume)) {
+        this.showNotice('Đã đọc quyển này rồi — không cần đọc lại');
+        return;
+      }
+      const lv = skillLevel(this.character.skills, skill);
+      const [, hi] = bookVolumeRange(volume);
+      if (lv + 1 > hi) {
+        this.showNotice(`Đã vượt cấp của ${def.name} rồi — đọc không có tác dụng`);
+        return;
+      }
+      const totalSec = bookReadMinutes(volume) / SURVIVAL.minPerRealSec;
+      const done = this.readProgress[inst.defId] ?? 0;
+      const left = totalSec * (1 - done);
+      const label = done > 0 ? `Đọc ${def.name} (tiếp tục ${Math.round(done * 100)}%)` : `Đọc ${def.name}`;
+      this.startTimed({ kind: 'read', label, total: totalSec, left, book: inst });
     } else {
       this.showNotice(`${def.name} không dùng trực tiếp được`);
       return;
@@ -4109,6 +4159,11 @@ export class MapScene extends Phaser.Scene {
       },
       // GĐ13: house alarms — spent houses + the alarm currently wailing
       alarms: serializeAlarms(this.alarms),
+      // GĐ13: skill books — volumes read + interrupted-read progress
+      books: {
+        read: { ...this.booksRead },
+        progress: { ...this.readProgress },
+      },
     };
   }
 
@@ -4151,6 +4206,25 @@ export class MapScene extends Phaser.Scene {
     // reads skills[id] for all 13 ids (an undefined entry would crash
     // the panel on load).
     this.character.skills = { ...freshSkills(), ...r.skills };
+    // GĐ13: skill books — old saves have no `books` field and load
+    // with nothing read (validateSave allows the field to be absent).
+    // Bitmasks are sanitised to 5 bits; progress is clamped to 0..1.
+    this.booksRead = freshBooksRead();
+    if (r.books?.read) {
+      for (const [skill, bits] of Object.entries(r.books.read)) {
+        if (typeof bits === 'number' && Number.isFinite(bits)) {
+          this.booksRead[skill as keyof BooksRead] = Math.max(0, Math.min(31, Math.floor(bits)));
+        }
+      }
+    }
+    this.readProgress = {};
+    if (r.books?.progress) {
+      for (const [defId, frac] of Object.entries(r.books.progress)) {
+        if (typeof frac === 'number' && Number.isFinite(frac)) {
+          this.readProgress[defId] = Math.max(0, Math.min(1, frac));
+        }
+      }
+    }
     const { inventory, equippedWeapon } = deserializeInventory(r.inventory);
     this.inventory = inventory;
     // e2e-audit: baseCapacity MUST be set on the NEW inventory (the line
@@ -4318,9 +4392,15 @@ export class MapScene extends Phaser.Scene {
   // --- GĐ7: skills / panic --------------------------------------------
   /** Add XP to a skill (Fast/Slow Learner applied). On level-up: notice,
    * refresh the open skills panel, and re-derive carry capacity
-   * (Strength adds +1 kg per level). */
+   * (Strength adds +1 kg per level).
+   * GĐ13: a read skill book multiplies XP x3 while the player's level
+   * fits the volume's range (bookXpMultiplier — 1 otherwise). The
+   * multiplier is read from the level BEFORE the gain (the level the
+   * XP is earned at); a level-up inside one gain does not re-check. */
   private gainSkillXp(id: SkillId, amount: number): void {
-    const gained = gainXp(this.character.skills, id, amount, this.character.effects.xpMult);
+    const lv = skillLevel(this.character.skills, id);
+    const bookMult = bookXpMultiplier(this.booksRead, id, lv);
+    const gained = gainXp(this.character.skills, id, amount, this.character.effects.xpMult * bookMult);
     if (gained > 0) {
       const lv = this.character.skills[id].level;
       this.showNotice(`${SKILL_NAME[id]} lên cấp ${lv}!`);
@@ -5473,7 +5553,10 @@ export class MapScene extends Phaser.Scene {
    * GĐ11: a container inside a police station rolls from the police
    * armoury table (POLICE_LOOT) instead of its normal table — the
    * police are THE gun source on this map (no gun store in the OSM
-   * data); the difficulty padding rolls the same table. */
+   * data); the difficulty padding rolls the same table.
+   * GĐ13: a shelf/desk inside a school rolls from the school table
+   * (SCHOOL_LOOT) — schools are THE book source (48 on the map);
+   * other containers in a school keep their normal table. */
   private lootFor(bIdx: number, furnId: string): ItemInstance[] {
     const key = lootKey(bIdx, furnId);
     let items = this.containerLoot.get(key);
@@ -5482,7 +5565,11 @@ export class MapScene extends Phaser.Scene {
       const f = it.furniture.find((x) => x.id === furnId);
       const type: ContainerType = f?.container ?? 'desk';
       const seed = this.containerSeed(bIdx, furnId);
-      const override = this.policeBuildings.has(bIdx) ? POLICE_LOOT : undefined;
+      const isSchool = this.map.buildings[bIdx]?.cat === 'school';
+      // GĐ11: police buildings loot guns/ammo (exact line pinned by
+      // check_firearms). GĐ13: schools loot books from shelf/desk.
+      let override = this.policeBuildings.has(bIdx) ? POLICE_LOOT : undefined;
+      if (!override && isSchool && (type === 'shelf' || type === 'desk')) override = SCHOOL_LOOT;
       // GĐ5: stamp the loot with the current clock — perishables rot
       // from the moment they are looted, not from the run start.
       items = rollLoot(type, mulberry32(seed), this.clockMin, override);
@@ -5866,6 +5953,15 @@ export class MapScene extends Phaser.Scene {
     // GĐ8: the worn outer layer (jacket / sweater / raincoat)
     if (this.inventory.wornOuter === inst) s += '  [Đang mặc]';
     if (inst.defId === 'radio' && this.radioOn) s += '  [Đang bật]';
+    // GĐ13: a skill book shows whether it has been read, or how much
+    // of it was read before the read was interrupted.
+    if (def.kind === 'book' && def.bookSkill !== undefined && def.bookVolume !== undefined) {
+      if (isBookRead(this.booksRead, def.bookSkill, def.bookVolume)) s += '  (Đã đọc)';
+      else {
+        const done = this.readProgress[inst.defId] ?? 0;
+        if (done > 0) s += `  (Đã đọc ${Math.round(done * 100)}%)`;
+      }
+    }
     return s;
   }
 
@@ -5982,6 +6078,11 @@ export class MapScene extends Phaser.Scene {
         let bx = leftX;
         if (def.kind === 'food' || def.kind === 'drink' || def.kind === 'medical') {
           mkBtn(bx, 'Dùng [U]', () => this.useSelected());
+          bx += 92;
+        }
+        // GĐ13: a skill book is "used" by reading it (timed action).
+        if (def.kind === 'book') {
+          mkBtn(bx, 'Đọc [U]', () => this.useSelected());
           bx += 92;
         }
         if (def.kind === 'weapon' || def.kind === 'backpack') {
@@ -6324,6 +6425,20 @@ export class MapScene extends Phaser.Scene {
           color: st.level > 0 ? '#8ad4ff' : '#aaaaaa',
         }),
       );
+      // GĐ13: a read skill book multiplies this skill's XP x3 while
+      // the level fits the volume's range — shown under the level
+      // (same 14px as every other UI text; the row is 30px tall,
+      // level at y..y+14, marker at y+15..y+29) so the player can
+      // see which skills are boosted.
+      if (activeBookVolume(this.booksRead, id, st.level) !== null) {
+        c.add(
+          this.add.text(x0 + 160, y + 15, '×3 sách', {
+            fontFamily: UI_FONT,
+            fontSize: '14px',
+            color: '#7ad47a',
+          }),
+        );
+      }
       const barX = x0 + 220;
       c.add(this.add.rectangle(barX, y + 8, SKILLS_BAR_W, SKILLS_BAR_H, 0x333333).setOrigin(0, 0.5));
       if (st.level >= MAX_SKILL_LEVEL) {
@@ -6353,7 +6468,7 @@ export class MapScene extends Phaser.Scene {
       }
     });
     c.add(
-      this.add.text(x0 + 16, y0 + H - 44, 'Lên cấp bằng cách làm việc: đánh, chạy, lén lút, chế tạo, nấu, chữa thương, trồng trọt, câu cá, sửa xe, bắn súng, nạp đạn.', {
+      this.add.text(x0 + 16, y0 + H - 44, 'Lên cấp bằng cách làm việc: đánh, chạy, lén lút, chế tạo, nấu, chữa thương, trồng trọt, câu cá, sửa xe, bắn súng, nạp đạn. Đọc sách đúng cấp cho ×3 kinh nghiệm (×3 sách).', {
         fontFamily: UI_FONT,
         fontSize: `${SKILLS_FONT_PX}px`,
         color: '#aaaaaa',
@@ -6551,6 +6666,15 @@ export class MapScene extends Phaser.Scene {
     if (this.timed.kind === 'watch' && this.timed.tvSkill && this.timed.tvStartMin !== undefined) {
       this.grantWatchXp(this.timed.tvSkill, this.timed.tvStartMin);
     }
+    // GĐ13: stopping mid-book keeps the pages already read (Zomboid
+    // keeps your place) — the next read resumes from this fraction.
+    // The fraction is keyed by def id, so it survives dropping the
+    // book and picking it (or another copy) back up, and it is saved.
+    if (this.timed.kind === 'read' && this.timed.book) {
+      const frac = Math.max(0, Math.min(1, 1 - this.timed.left / this.timed.total));
+      if (frac > 0) this.readProgress[this.timed.book.defId] = frac;
+      if (this.invOpen) this.buildPanel();
+    }
     this.timed = null;
     this.hideTimedUi();
     this.showNotice(reason);
@@ -6623,6 +6747,35 @@ export class MapScene extends Phaser.Scene {
         this.sfx.reloadClick();
       }
       if (this.invOpen) this.buildPanel();
+      return;
+    }
+    // GĐ13: reading a skill book — the book must still be in the
+    // inventory (dropping it mid-read is possible through the panel
+    // while the timed action runs; the identity check is on the object
+    // reference, like the gun reload above). The book is NOT consumed
+    // (Zomboid: you keep it); what is remembered is the volume read.
+    if (a.kind === 'read') {
+      const book = a.book;
+      const def = book ? itemDef(book) : undefined;
+      if (!book || !def || !this.inventory.items.includes(book) || def.bookSkill === undefined || def.bookVolume === undefined) {
+        this.showNotice('Sách không còn trong túi — đọc thất bại');
+        return;
+      }
+      const skill = def.bookSkill;
+      const volume = def.bookVolume;
+      markBookRead(this.booksRead, skill, volume);
+      delete this.readProgress[book.defId];
+      const lv = skillLevel(this.character.skills, skill);
+      const [lo, hi] = bookVolumeRange(volume);
+      if (lv + 1 >= lo && lv + 1 <= hi) {
+        this.showNotice(`Đã đọc xong ${bookTitle(skill, volume)} — kinh nghiệm ${SKILL_NAME[skill]} ×${BOOK_XP_MULTIPLIER}!`);
+      } else if (lv + 1 < lo) {
+        this.showNotice(`Đã đọc xong ${bookTitle(skill, volume)} — sẽ nhân ${BOOK_XP_MULTIPLIER} kinh nghiệm khi đạt cấp ${lo}–${hi}.`);
+      } else {
+        this.showNotice(`Đã đọc xong ${bookTitle(skill, volume)} — nhưng đã vượt cấp của nó rồi.`);
+      }
+      if (this.invOpen) this.buildPanel();
+      if (this.skillsOpen) this.buildSkillsPanel();
       return;
     }
     if ((a.kind === 'craft' || a.kind === 'cook') && (a.recipeId || a.cookId)) {
