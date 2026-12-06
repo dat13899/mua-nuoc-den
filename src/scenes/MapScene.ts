@@ -477,6 +477,18 @@ import {
   type CarType,
   type DriveInput,
 } from '../vehicles';
+// GĐ57: per-part car condition — battery / tire tread / brakes
+import {
+  CARPARTS,
+  applyBatterySelfDischarge,
+  applyDriveWear,
+  applyRunOverWear,
+  batteryChargePerSec,
+  batteryStartFailChance,
+  canReplaceBrakes,
+  canSwapBattery,
+  migrateCarParts,
+} from '../carparts';
 // GĐ8: weather / seasons / body temperature / power / water / generator / radio / TV
 import {
   COLLECTOR,
@@ -1158,7 +1170,7 @@ interface TimedAction {
   tvSkill?: SkillId; // GĐ8: skill a TV show trains
   tvStartMin?: number; // GĐ8: clock minute watching started (for partial XP)
   carIdx?: number; // GĐ9: car the timed action works on
-  repairWhat?: 'engine' | 'body' | 'tire' | 'weldBody'; // GĐ9: what a repair fixes (GĐ14: weldBody = metalworking body weld)
+  repairWhat?: 'engine' | 'body' | 'tire' | 'weldBody' | 'battery' | 'brakes'; // GĐ9: what a repair fixes (GĐ14: weldBody = metalworking body weld; GĐ57: battery = swap the car battery, brakes = new brake pads)
   pumpIdx?: number; // GĐ9: fuel pump the action uses
   refuelUnits?: number; // GĐ9: units to pump (refuel / pumpfill)
   gun?: ItemInstance; // GĐ11: the gun being reloaded / unjammed
@@ -4739,6 +4751,21 @@ export class MapScene extends Phaser.Scene {
       this.showNotice('Động cơ đã chết — xe này không chạy được nữa');
       return false;
     }
+    // GĐ57: a dead battery cannot crank at all (even with a good
+    // engine); a weak one sometimes fails (0% at full charge → 50%
+    // at 0% charge). Every crank attempt costs 1% charge, success or
+    // failure — a weak battery dies faster the more you crank it.
+    const battery = car.battery ?? 100;
+    if (battery <= 0) {
+      this.showNotice('Ắc-quy đã chết — cần thay ắc-quy mới (đứng gần xe, bấm R)');
+      return false;
+    }
+    car.battery = Math.max(0, battery - CARPARTS.batteryCrankCost);
+    if (Math.random() < batteryStartFailChance(battery)) {
+      this.emitNoise('car', car.x, car.y);
+      this.showNotice('Ắc-quy yếu — động cơ không nổ (thử lại hoặc thay ắc-quy)');
+      return false;
+    }
     // a worn engine sometimes fails to crank (30% below 20 condition)
     if (car.engine < VEHICLES.startFailBelow && Math.random() < VEHICLES.startFailChance) {
       this.emitNoise('car', car.x, car.y);
@@ -4852,11 +4879,20 @@ export class MapScene extends Phaser.Scene {
       }
     } else {
       // actually driven: burn fuel for the distance
-      if (step.moved > 0) car.fuel = Math.max(0, car.fuel - fuelForDistance(step.moved));
+      if (step.moved > 0) {
+        car.fuel = Math.max(0, car.fuel - fuelForDistance(step.moved));
+        // GĐ57: driving wears the parts — engine + tread wear with
+        // distance, brakes wear while the pedal is down (harder when
+        // braking hard above 15 m/s).
+        applyDriveWear(car, step.moved, input.brake, Math.abs(step.speed), dt);
+      }
     }
     // idling burns a little fuel too; an empty tank stalls the engine
     if (car.started) {
       car.fuel = Math.max(0, car.fuel - VEHICLES.fuelIdlePerSec * dt);
+      // GĐ57: the alternator recharges the battery while the engine
+      // runs (+3%/game-hour — a long drive tops a weak battery up).
+      car.battery = Math.min(100, (car.battery ?? 100) + batteryChargePerSec() * dt);
       if (car.fuel <= 0) {
         car.started = false;
         car.speed = 0;
@@ -5184,6 +5220,9 @@ export class MapScene extends Phaser.Scene {
     z.hp -= runOverDamage(speed);
     z.carHitCd = 1;
     car.body -= runOverBodyDamage(speed);
+    // GĐ57: running something over wears the tread (-1%) and, at speed,
+    // rattles the engine (-1% above 15 m/s).
+    applyRunOverWear(car, speed);
     this.emitNoise('crash', z.x, z.y);
     // knock the zombie out of the car's path (sideways)
     const px = -Math.sin(car.angle);
@@ -5297,6 +5336,14 @@ export class MapScene extends Phaser.Scene {
     if (car.keyKind === 'glovebox' && !car.hasKey) {
       car.hasKey = true;
       this.showNotice('Tìm thấy chìa khóa trong hộc đựng găng!');
+    }
+    // GĐ57: the battery self-discharges while the car sits parked
+    // (0.3%/day) — computed on entry from the day it was last
+    // touched, so a car left for a month has a weak battery.
+    const dayNow = clockParts(this.clockMin).day;
+    const drained = applyBatterySelfDischarge(car, dayNow);
+    if (drained >= 5) {
+      this.showNotice(`Ắc-quy tự xả khi đỗ lâu — còn ${Math.round(car.battery ?? 0)}% sạc`);
     }
     this.driving = car;
     this.syncPlayerToCar(car);
@@ -5455,7 +5502,8 @@ export class MapScene extends Phaser.Scene {
   }
 
   /** R near a car: repair the most damaged system you have parts for
-   * (engine first, then a flat tire, then the body). */
+   * (engine first, then a weak battery, then worn brakes, then a flat
+   * or worn tire, then the body). */
   private tryRepair(): void {
     const idx = this.nearestCarIdx();
     if (idx === null) {
@@ -5481,11 +5529,50 @@ export class MapScene extends Phaser.Scene {
       });
       return;
     }
-    if (car.flatTires > 0 && countOfDef(this.inventory, 'spare_tire') >= 1) {
+    // GĐ57: battery swap — only offered while the battery is weak
+    // (below 50%: swapping a healthy battery wastes the spare) and
+    // the player has a spare car battery + Mechanics 1 + Electrical 1
+    // (B41 install gate). The best-charged spare is fitted.
+    const elec = skillLevel(this.character.skills, 'electrical');
+    if (
+      (car.battery ?? 100) < CARPARTS.batterySwapBelow &&
+      countOfDef(this.inventory, 'car_battery') >= 1 &&
+      canSwapBattery(lv, elec)
+    ) {
+      const secs = CARPARTS.repairBatteryTimeSec * m;
+      this.startTimed({
+        kind: 'repair',
+        label: 'Đang thay ắc-quy',
+        total: secs,
+        left: secs,
+        carIdx: idx,
+        repairWhat: 'battery',
+      });
+      return;
+    }
+    // GĐ57: brake pads — Mechanics 2 (B41); worn pads stop later.
+    if ((car.brakes ?? 100) < 100 && countOfDef(this.inventory, 'brake_pads') >= 1 && canReplaceBrakes(lv)) {
+      const secs = CARPARTS.repairBrakesTimeSec * m;
+      this.startTimed({
+        kind: 'repair',
+        label: 'Đang thay má phanh (phanh lại như mới)',
+        total: secs,
+        left: secs,
+        carIdx: idx,
+        repairWhat: 'brakes',
+      });
+      return;
+    }
+    // GĐ57: a tire change also fixes worn tread — a flat tire first,
+    // otherwise a spare restores the tread to 100%.
+    if (
+      (car.flatTires > 0 || (car.tireWear ?? 100) < 100) &&
+      countOfDef(this.inventory, 'spare_tire') >= 1
+    ) {
       const secs = VEHICLES.repairTireTimeSec * m;
       this.startTimed({
         kind: 'repair',
-        label: 'Đang thay lốp',
+        label: car.flatTires > 0 ? 'Đang thay lốp' : 'Đang thay lốp mới (gai lốp 100%)',
         total: secs,
         left: secs,
         carIdx: idx,
@@ -5528,9 +5615,16 @@ export class MapScene extends Phaser.Scene {
       });
       return;
     }
-    // nothing to fix (or nothing to fix it with) — say which
+    // nothing to fix (or nothing to fix it with) — say which, in the
+    // same priority order as the repairs above
     if (car.engine < 100) this.showNotice('Sửa động cơ cần 1 Phụ tùng xe trong túi');
+    else if ((car.battery ?? 100) < CARPARTS.batterySwapBelow)
+      this.showNotice('Thay ắc-quy cần 1 Ắc-quy xe trong túi + Cơ khí 1 + Điện 1');
+    else if ((car.brakes ?? 100) < 100)
+      this.showNotice('Thay má phanh cần 1 Má phanh trong túi + Cơ khí 2');
     else if (car.flatTires > 0) this.showNotice('Thay lốp cần 1 Lốp dự phòng trong túi');
+    else if ((car.tireWear ?? 100) < 100)
+      this.showNotice('Gai lốp đã mòn — thay lốp mới cần 1 Lốp dự phòng trong túi');
     else if (car.body < 100)
       this.showNotice(
         `Sửa thân xe cần ${VEHICLES.scrapPerBodyRepair} Kim loại phế liệu, hoặc hàn (Kim khí 2 + mỏ hàn + tấm kim loại + bình gas)`,
@@ -6496,7 +6590,7 @@ export class MapScene extends Phaser.Scene {
     // saved trap keeps its bait / next check / caught animal.
     this.traps = (r.traps ?? []).map((t) => ({ ...t }));
     this.trapNextId = this.traps.reduce((m, t) => Math.max(m, t.id), 0) + 1;
-    this.cars = r.cars.map((c) => ({ ...c, trunk: c.trunk.map((it) => ({ ...it })) }));
+    this.cars = r.cars.map((c) => migrateCarParts({ ...c, trunk: c.trunk.map((it) => ({ ...it })) }));
     this.driving = r.driving >= 0 && r.driving < this.cars.length ? this.cars[r.driving] : null;
     this.fuelPumps = r.fuelPumps.map((p) => ({ ...p }));
     this.radioOn = r.radioOn;
@@ -9105,6 +9199,12 @@ export class MapScene extends Phaser.Scene {
       const c = this.cars[inst.carIdx];
       if (c) s += `  (${CAR_TYPES[c.type].name})`;
     }
+    // GĐ57: a car battery shows its charge (the item's condition IS
+    // the charge % — a looted one is 100%, one taken out of a car
+    // keeps that car's charge).
+    if (inst.defId === 'car_battery') {
+      s += `  (Sạc ${Math.round(inst.condition)}%)`;
+    }
     // GĐ5: freshness state for perishables; water level for the can
     // GĐ8: freshness accounts for time spent in a powered fridge
     if (def.shelfLifeMin) {
@@ -10878,14 +10978,76 @@ export class MapScene extends Phaser.Scene {
         const gain = engineRepairAmount(lv);
         car.engine = Math.min(100, car.engine + gain);
         this.showNotice(`Đã sửa động cơ +${gain}% (giờ ${Math.round(car.engine)}%)`);
+      } else if (a.repairWhat === 'battery') {
+        // GĐ57: battery swap — fit the best-charged spare (the spare's
+        // condition IS its charge); the old battery comes back out
+        // with its charge as its condition. Re-validate the kit and
+        // the Mechanics 1 + Electrical 1 gate (B41 install gate).
+        const spares = this.inventory.items
+          .map((it, i) => ({ it, i }))
+          .filter(({ it }) => it.defId === 'car_battery');
+        if (spares.length < 1) {
+          this.showNotice('Ắc-quy xe đã mất — thay thất bại');
+          return;
+        }
+        const elec = skillLevel(this.character.skills, 'electrical');
+        if (!canSwapBattery(lv, elec)) {
+          this.showNotice('Thay ắc-quy cần Cơ khí 1 + Điện 1');
+          return;
+        }
+        spares.sort((a, b) => b.it.condition - a.it.condition);
+        const best = spares[0];
+        this.inventory.removeAt(best.i);
+        const oldCharge = Math.round(car.battery ?? 0);
+        car.battery = Math.round(best.it.condition);
+        car.batteryDay = clockParts(this.clockMin).day;
+        const old = makeItem('car_battery', this.clockMin);
+        old.condition = oldCharge;
+        // the swap is weight-neutral (10kg out, 10kg in), but an
+        // already-overloaded bag still refuses — then the old battery
+        // drops at the player's feet instead of vanishing.
+        if (!this.inventory.add(old)) {
+          this.groundItems.push({
+            x: this.player.x + this.faceDir.x * 0.8,
+            y: this.player.y + this.faceDir.y * 0.8,
+            item: old,
+          });
+          this.showNotice(
+            `Đã thay ắc-quy mới (sạc ${Math.round(car.battery)}%) — túi đầy nên ắc-quy cũ (${oldCharge}%) rơi xuống đất`,
+          );
+        } else {
+          this.showNotice(
+            `Đã thay ắc-quy mới (sạc ${Math.round(car.battery)}%) — ắc-quy cũ (${oldCharge}%) đã cất vào túi`,
+          );
+        }
+      } else if (a.repairWhat === 'brakes') {
+        // GĐ57: new brake pads restore the brakes to 100%.
+        if (countOfDef(this.inventory, 'brake_pads') < 1) {
+          this.showNotice('Má phanh đã mất — thay thất bại');
+          return;
+        }
+        if (!canReplaceBrakes(lv)) {
+          this.showNotice('Thay má phanh cần Cơ khí 2');
+          return;
+        }
+        removeDefs(this.inventory, 'brake_pads', 1);
+        car.brakes = 100;
+        this.showNotice('Đã thay má phanh mới — phanh lại như mới');
       } else if (a.repairWhat === 'tire') {
         if (countOfDef(this.inventory, 'spare_tire') < 1) {
           this.showNotice('Lốp dự phòng đã mất — thay thất bại');
           return;
         }
         removeDefs(this.inventory, 'spare_tire', 1);
-        car.flatTires = Math.max(0, car.flatTires - 1);
-        this.showNotice('Đã thay lốp mới — xe chạy lại như cũ');
+        // GĐ57: a flat tire is replaced first; otherwise the spare
+        // restores the worn tread to 100%.
+        if (car.flatTires > 0) {
+          car.flatTires = Math.max(0, car.flatTires - 1);
+          this.showNotice('Đã thay lốp mới — xe chạy lại như cũ');
+        } else {
+          car.tireWear = 100;
+          this.showNotice('Đã thay lốp mới — gai lốp lại 100%');
+        }
       } else if (a.repairWhat === 'weldBody') {
         // GĐ14: weld the body — re-validate the kit (torch + sheet +
         // gas) and the level; the weld restores more than a scrap patch
@@ -16020,7 +16182,7 @@ export class MapScene extends Phaser.Scene {
   private applyLegacyWorld(leg: LegacyWorldState): void {
     this.clockMin = leg.clockMin;
     this.built = leg.built.map((b) => ({ x: b.x, y: b.y, kind: b.kind as BuildKind, loot: b.loot.map((it) => ({ ...it })), water: b.water }));
-    this.cars = leg.cars.map((c) => ({ ...c, trunk: c.trunk.map((it) => ({ ...it })) }));
+    this.cars = leg.cars.map((c) => migrateCarParts({ ...c, trunk: c.trunk.map((it) => ({ ...it })) }));
     this.bikes = leg.bikes.map((bk) => ({ ...bk, rack: bk.rack.map((it) => ({ ...it })) }));
     this.barricades = new Map(leg.barricades.map(([k, v]) => [Number(k), { ...v }] as [number, BarricadeState]));
     this.doorOpen = new Map(leg.doorOpen.map(([k, v]) => [Number(k), v] as [number, boolean]));
@@ -17106,6 +17268,10 @@ export class MapScene extends Phaser.Scene {
               engine: Math.round(this.driving.engine),
               body: Math.round(this.driving.body),
               flatTires: this.driving.flatTires,
+              // GĐ57: per-part condition on the driving HUD
+              battery: Math.round(this.driving.battery ?? 100),
+              tireWear: Math.round(this.driving.tireWear ?? 100),
+              brakes: Math.round(this.driving.brakes ?? 100),
               lights: this.driving.lights,
             }
           : null,

@@ -229,6 +229,12 @@ export const ITEM_DEFS: Record<string, ItemDef> = {
   car_parts: { id: 'car_parts', name: 'Phụ tùng xe', kind: 'misc', weight: 1.5 },
   scrap_metal: { id: 'scrap_metal', name: 'Kim loại phế liệu', kind: 'misc', weight: 1.0 },
   spare_tire: { id: 'spare_tire', name: 'Lốp dự phòng', kind: 'misc', weight: 3.5 },
+  // GĐ57: per-part car repair — a car battery (charge = the item's
+  // `condition`, see ItemInstance) and brake pads. A looted battery
+  // is always fully charged (condition 100); a battery taken OUT of
+  // a car keeps that car's charge as its condition.
+  car_battery: { id: 'car_battery', name: 'Ắc-quy xe', kind: 'misc', weight: 10 },
+  brake_pads: { id: 'brake_pads', name: 'Má phanh', kind: 'misc', weight: 0.5 },
   // --- GĐ14: metalworking — welding kit + forged weapons (Zomboid:
   // a propane tank feeds the blow torch; sheet metal is the raw
   // material for plates, body welds and forged weapons. A steel pipe
@@ -395,7 +401,9 @@ for (const skill of VHS_SKILLS) {
 
 export interface ItemInstance {
   defId: string;
-  /** weapon condition 0-100; 100 for everything else */
+  /** weapon condition 0-100; 100 for everything else — except a car
+   * battery (GĐ57), whose `condition` IS its charge % (a looted one
+   * is 100; one taken out of a car keeps that car's charge). */
   condition: number;
   /** GĐ5: clock minute (absolute in-game minutes) this item was
    * created (looted / cooked / harvested / caught). Freshness is
@@ -759,6 +767,9 @@ export const LOOT_TABLES: Record<ContainerType, LootTable> = {
       { id: 'car_parts', w: 1, min: 1, max: 1 },
       { id: 'scrap_metal', w: 2, min: 1, max: 2 },
       { id: 'spare_tire', w: 0.3, min: 1, max: 1 },
+      // GĐ57: per-part repair — a spare battery / brake pads on the shelf
+      { id: 'car_battery', w: 0.5, min: 1, max: 1 },
+      { id: 'brake_pads', w: 0.5, min: 1, max: 1 },
       // GĐ14: electrical parts on the shelf (wire / bulb / radio parts)
       { id: 'wire', w: 2, min: 1, max: 2 },
       { id: 'bulb', w: 1.5, min: 1, max: 2 },
@@ -907,6 +918,9 @@ export const LOOT_TABLES: Record<ContainerType, LootTable> = {
       { id: 'car_parts', w: 2, min: 1, max: 1 },
       { id: 'scrap_metal', w: 2, min: 1, max: 1 },
       { id: 'spare_tire', w: 0.8, min: 1, max: 1 },
+      // GĐ57: a trunk sometimes holds a spare battery / brake pads
+      { id: 'car_battery', w: 0.8, min: 1, max: 1 },
+      { id: 'brake_pads', w: 0.8, min: 1, max: 1 },
       // GĐ14: a mechanic's trunk — sheet metal, gas, sometimes a torch
       { id: 'metal_sheet', w: 1, min: 1, max: 1 },
       { id: 'gas_canister', w: 0.5, min: 1, max: 1 },
@@ -1049,6 +1063,9 @@ export const WORKSHOP_LOOT: LootTable = {
     { id: 'welding_torch', w: 2, min: 1, max: 1 },
     { id: 'scrap_metal', w: 3, min: 1, max: 2 },
     { id: 'car_parts', w: 2, min: 1, max: 1 },
+    // GĐ57: a workshop is the best place for a spare battery / brake pads
+    { id: 'car_battery', w: 1.5, min: 1, max: 1 },
+    { id: 'brake_pads', w: 1.5, min: 1, max: 1 },
     { id: 'hammer', w: 1, min: 1, max: 1 },
     { id: 'saw', w: 1, min: 1, max: 1 },
     { id: 'screwdriver', w: 2, min: 1, max: 1 },

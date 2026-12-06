@@ -30,6 +30,16 @@ import { itemDef, rollLoot, type ItemInstance } from './items';
 import type { GameMap } from './mapData';
 import { mulberry32, pointInPoly } from './iso';
 import { insideAnyWater } from './zombies';
+// GĐ57: per-part car condition — battery / tire tread / brakes.
+// carparts.ts is pure and imports nothing from the game, so this
+// import cannot cycle (it only exports numbers + pure functions).
+import {
+  brakeDecelFor,
+  rollCarParts,
+  tireGrip,
+  tireTopSpeedMult,
+  type CarPartState,
+} from './carparts';
 
 export type CarType = 'sedan' | 'hatchback' | 'van' | 'truck';
 
@@ -67,7 +77,7 @@ export const CAR_TYPE_IDS: CarType[] = ['sedan', 'hatchback', 'van', 'truck'];
 /** Where this car's key is (Zomboid: ignition / glovebox / missing). */
 export type CarKeyKind = 'ignition' | 'glovebox' | 'none';
 
-export interface CarState {
+export interface CarState extends CarPartState {
   x: number;
   y: number;
   /** heading, radians (0 = +x east, world coords) */
@@ -180,7 +190,8 @@ export const VEHICLES = {
 export function carTopSpeed(car: CarState): number {
   const t = CAR_TYPES[car.type];
   const engineMult = 0.5 + 0.5 * (car.engine / 100);
-  const tireMult = Math.max(0.25, 1 - 0.15 * car.flatTires);
+  // GĐ57: lốp xì -15% mỗi cái + gai mòn thêm tới -25% (gai mới = như cũ).
+  const tireMult = tireTopSpeedMult(car.flatTires, car.tireWear ?? 100);
   return t.topSpeed * engineMult * tireMult;
 }
 
@@ -195,9 +206,10 @@ export function fuelForDistance(distanceM: number): number {
   return distanceM * VEHICLES.fuelPerMetre;
 }
 
-/** True when the car can move at all (fuel + a living engine + a body). */
+/** True when the car can move at all (fuel + a living engine + a body
+ * + a battery with charge — a dead battery cannot crank, GĐ57). */
 export function carCanDrive(car: CarState): boolean {
-  return car.fuel > 0 && car.engine > 0 && car.body > 0;
+  return car.fuel > 0 && car.engine > 0 && car.body > 0 && (car.battery ?? 100) > 0;
 }
 
 export function carWrecked(car: CarState): boolean {
@@ -353,7 +365,9 @@ export function driveStep(car: CarState, input: DriveInput, dt: number): DriveSt
     speed += carAccel(car) * dt;
   } else if (input.brake) {
     if (speed > 0.5) {
-      speed -= VEHICLES.brakeDecel * dt; // braking
+      // GĐ57: braking force follows the brake pads (10 m/s² with new
+      // pads, 4 m/s² when fully worn — the old constant is the 100% case).
+      speed -= brakeDecelFor(car.brakes ?? 100) * dt; // braking
     } else {
       speed -= carAccel(car) * 0.5 * dt; // reversing (half the forward accel)
     }
@@ -363,8 +377,10 @@ export function driveStep(car: CarState, input: DriveInput, dt: number): DriveSt
   if (speed > 0) speed = Math.max(0, speed - drag * dt);
   else if (speed < 0) speed = Math.min(0, speed + drag * dt);
   speed = Math.max(-VEHICLES.maxReverse, Math.min(top, speed));
-  // steering: less bite at low speed, reversed while backing up
-  const steerFactor = Math.min(1, Math.abs(speed) / VEHICLES.steerFullSpeed);
+  // steering: less bite at low speed, reversed while backing up.
+  // GĐ57: worn tread grips worse (0.7x at 0% tread — the car wallows).
+  const steerFactor =
+    Math.min(1, Math.abs(speed) / VEHICLES.steerFullSpeed) * tireGrip(car.tireWear ?? 100);
   angle += input.steer * VEHICLES.turnRate * steerFactor * Math.sign(speed || 1) * dt;
   const dx = Math.cos(angle) * speed * dt;
   const dy = Math.sin(angle) * speed * dt;
@@ -582,6 +598,14 @@ export function spawnCars(
     const keyKind = rollKeyKind(rng);
     probe.engine = Math.round(30 + rng() * 70);
     probe.body = Math.round(40 + rng() * 60);
+    // GĐ57: per-part condition — older cars are worse (see carparts.ts
+    // for the ranges; a car spawns with a weak battery / worn tread /
+    // worn brakes often enough that the repair loop matters).
+    const parts = rollCarParts(rng);
+    probe.battery = parts.battery;
+    probe.batteryDay = parts.batteryDay;
+    probe.tireWear = parts.tireWear;
+    probe.brakes = parts.brakes;
     probe.fuel = Math.round(rng() * stats.fuelCap * 0.8 * 10) / 10;
     probe.locked = rng() < 0.6;
     probe.keyKind = keyKind;

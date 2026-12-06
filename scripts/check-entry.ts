@@ -77,3 +77,4 @@ export * from '../src/exercise'; // GĐ47: exercise — hít đất / gập bụ
 export * from '../src/weight'; // GĐ51: weight — cân nặng theo calo, Thiếu cân / Thừa cân (pure)
 export * from '../src/compost'; // GĐ52: compost — ủ phân + bón phân cho luống (pure)
 export * from '../src/smoking'; // GĐ56: smoking — thuốc lá giải stress, cai thuốc của Smoker (pure)
+export * from '../src/carparts'; // GĐ57: carparts — ắc-quy / gai lốp / phanh từng xe (pure)

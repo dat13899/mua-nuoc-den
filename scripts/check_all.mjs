@@ -573,5 +573,21 @@ if (smoking.status !== 0) {
   failed = true;
   console.log(`!! check_smoking.mjs FAILED (exit ${smoking.status})`);
 }
+// GĐ57 car parts (battery / tire tread / brakes per car — Zomboid
+// B41): battery 25-90% on spawn (start fails (1-charge/100)*0.5,
+// 1% per crank, -0.3%/parked day, +3%/game-hour driving), tread
+// 40-100% (top speed (1-0.15*flats)*(0.75+0.25*tread/100), grip
+// 0.7+0.3*tread/100, -0.05%/100m, -1%/run-over), brakes 30-100%
+// (decel 4+6*brakes/100 m/s², -0.03%/s braking, -0.06%/s hard
+// braking above 15 m/s), engine -0.02%/100m + -1%/run-over above
+// 15 m/s; repair order engine -> battery (Mech 1 + Elec 1, below
+// 50%) -> brakes (Mech 2) -> tire -> body; old saves load at
+// battery 60 / tread 70 / brakes 70.
+console.log('\n=== check_carparts.mjs ===');
+const carparts = spawnSync(process.execPath, ['scripts/check_carparts.mjs'], { stdio: 'inherit' });
+if (carparts.status !== 0) {
+  failed = true;
+  console.log(`!! check_carparts.mjs FAILED (exit ${carparts.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

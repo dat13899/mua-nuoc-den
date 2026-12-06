@@ -204,6 +204,10 @@ export interface DrivingHudData {
   engine: number; // 0..100
   body: number; // 0..100
   flatTires: number;
+  // GĐ57: per-part condition — optional so old callers keep working.
+  battery?: number; // 0..100 charge
+  tireWear?: number; // 0..100 tread
+  brakes?: number; // 0..100
   lights: boolean;
 }
 
@@ -251,9 +255,9 @@ export function gunLine(g: GunHudData): string {
   return `${g.name} — ${g.mag}/${g.magSize} (${Math.round(g.cond)}%) · Dự trữ ${g.reserve}`;
 }
 
-/** Driving lines (2, or 3 when flat tires / lights need a line). The
- *  old single line was ~600px; the driving-keys line is gone entirely
- *  (it duplicated the hint bar). */
+/** Driving lines (2, or 3 when flat tires / lights / worn parts need
+ * a line). The old single line was ~600px; the driving-keys line is
+ * gone entirely (it duplicated the hint bar). */
 export function drivingLines(d: DrivingHudData): string[] {
   const out = [
     `Xe: ${d.name} — ${d.kmh} km/h · ${d.started ? 'Máy nổ' : 'Máy tắt'}`,
@@ -261,6 +265,11 @@ export function drivingLines(d: DrivingHudData): string[] {
   ];
   const extra: string[] = [];
   if (d.flatTires > 0) extra.push(`Lốp xì: ${d.flatTires}`);
+  // GĐ57: worn parts only get a line when they need attention
+  // (below 50%) — a healthy car keeps the 2-line HUD as before.
+  if ((d.battery ?? 100) < 50) extra.push(`Ắc-quy ${Math.round(d.battery ?? 0)}%`);
+  if ((d.tireWear ?? 100) < 50) extra.push(`Gai lốp ${Math.round(d.tireWear ?? 0)}%`);
+  if ((d.brakes ?? 100) < 50) extra.push(`Phanh ${Math.round(d.brakes ?? 0)}%`);
   if (d.lights) extra.push('Đèn: BẬT');
   if (extra.length > 0) out.push(extra.join(' · '));
   return out;

@@ -521,7 +521,7 @@ check('scene: cutting a plate off returns 1 sheet (the other was consumed by the
 })(), '');
 check('scene: R near a car offers the weld (L2 + torch + sheet + gas) before the scrap patch', (() => {
   const i = scene.indexOf('private tryRepair');
-  const body = scene.slice(i, i + 2600);
+  const body = scene.slice(i, i + 4200); // GĐ57: battery/brakes branches widened tryRepair
   const weldAt = body.indexOf("repairWhat: 'weldBody'");
   const scrapAt = body.indexOf("repairWhat: 'body'");
   return (
