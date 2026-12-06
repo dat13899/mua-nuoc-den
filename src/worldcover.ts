@@ -58,7 +58,9 @@ export const COVER_COLORS: Record<DrawnCoverType, number> = {
   sidewalk: 0x9a9484, // vỉa hè: bê tông xám nhạt, đã mòn
   alley: 0x7a7568, // ngõ: bê tông xám đậm hơn (ngõ Hà Nội tối, ẩm)
   yard: 0x9a6a48, // sân: gạch nung đỏ-nâu (sân nhà ống)
-  park: 0x4a7038, // công viên: cỏ đậm, được chăm (đậm hơn cỏ nền)
+  park: 0x3a6030, // công viên: cỏ đậm, được chăm — GĐ16-visibility: was
+  // 0x4a7038, only slightly darker than base grass (0x6a8f4f), easy to
+  // miss at a glance; this is darker + more saturated (dist 126 vs 86)
   market: 0xb59a68, // chợ: đất nện bụi, vàng nhạt
   site: 0x7a6a4e, // công trường: đất cát thô, sẫm
 };

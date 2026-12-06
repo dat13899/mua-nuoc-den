@@ -266,6 +266,10 @@ for (const t of types) {
   for (const o of Object.values(OTHERS)) minOther = Math.min(minOther, colorDist(COVER_COLORS[t], o));
 }
 check('cover colours distinct from grass/road/water/footway (>= 30)', minOther >= 30, minOther);
+check('park colour is the darker GĐ16-visibility value (0x3a6030, was 0x4a7038)',
+  COVER_COLORS.park === 0x3a6030, `0x${COVER_COLORS.park.toString(16)}`);
+check('park grass clearly darker than base grass (channel dist >= 100, was 86)',
+  colorDist(COVER_COLORS.park, OTHERS.grass) >= 100, colorDist(COVER_COLORS.park, OTHERS.grass));
 let maxChan = 0;
 for (const t of types) {
   for (let i = 0; i < 3; i++) maxChan = Math.max(maxChan, chan(COVER_COLORS[t], i));

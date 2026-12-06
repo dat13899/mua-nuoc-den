@@ -100,7 +100,9 @@ const CLOTH_COLORS = [0xd8d8c8, 0x7a8aaa, 0x8a6a5a, 0x6a7a5a, 0xc8b878];
 const AC_COLOR = 0xb8b8b0;
 const POLE_COLOR = 0x3a3230;
 const LINE_COLOR = 0x8a8578;
-const CRACK_COLOR = 0x2a2a28;
+const CRACK_COLOR = 0x6a6a62; // worn dusty crack edge: light grey so it
+// reads on black asphalt (0x3a3a3e) — GĐ16-visibility: was 0x2a2a28,
+// a 1px near-black line on a near-black road, invisible even at max zoom
 const PUDDLE_COLOR = 0x4a7a9a;
 
 /** Market POI kinds (same set the stall pass uses). */
@@ -911,31 +913,35 @@ export function drawSurfaceDetail(g: SurfaceGraphics, d: SurfaceDetail, wet: num
       const c = Math.cos(d.angle);
       const s = Math.sin(d.angle);
       if (d.v === 0) {
-        // paper scrap: a small pale quad, rotated
-        const hw = 0.1;
-        const hh = 0.065;
+        // paper scrap: a small pale quad, rotated (0.30 x 0.20m —
+        // GĐ16-visibility: was 0.20 x 0.13m, unreadable at zoom 1)
+        const hw = 0.15;
+        const hh = 0.1;
         const corners = [
           [-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh],
         ].map(([ox, oy]) => worldToScreen(d.x + ox * c - oy * s, d.y + ox * s + oy * c, 0));
         g.fillStyle(d.color, 0.9);
         g.fillPoints(corners, true);
       } else if (d.v === 1) {
-        // plastic bag: a pale flattened blob
+        // plastic bag: a pale flattened blob (0.52m wide —
+        // GĐ16-visibility: was 0.34m)
         const p = worldToScreen(d.x, d.y, 0);
-        const { rx, ry } = groundEllipseRadii(0.17);
+        const { rx, ry } = groundEllipseRadii(0.26);
         g.fillStyle(d.color, 0.75);
         g.fillEllipse(p.x, p.y, rx * 2, ry * 2);
       } else {
-        // bottle: a tiny dark capsule
+        // bottle: a tiny dark capsule (0.36m — GĐ16-visibility: was 0.24m)
         const p = worldToScreen(d.x, d.y, 0);
-        const { rx, ry } = groundEllipseRadii(0.12);
+        const { rx, ry } = groundEllipseRadii(0.18);
         g.fillStyle(d.color, 0.9);
         g.fillEllipse(p.x, p.y, rx * 2, ry * 2);
       }
       break;
     }
     case 'crack': {
-      // zigzag polyline, 3 segments, dark and thin
+      // zigzag polyline, 3 segments, 2px light-grey worn edge
+      // (GĐ16-visibility: was 1px / alpha 0.55 / near-black — invisible
+      // on black asphalt even at max zoom)
       const c = Math.cos(d.angle);
       const s = Math.sin(d.angle);
       const nx = -s;
@@ -943,7 +949,7 @@ export function drawSurfaceDetail(g: SurfaceGraphics, d: SurfaceDetail, wet: num
       const segLen = d.len / 3;
       let px = d.x;
       let py = d.y;
-      g.lineStyle(1, d.color, 0.55);
+      g.lineStyle(2, d.color, 0.8);
       for (let i = 0; i < 3; i++) {
         const jit = (i === 0 ? 0 : (i % 2 === 0 ? 0.15 : -0.15));
         const qx = px + c * segLen + nx * jit;
@@ -958,22 +964,26 @@ export function drawSurfaceDetail(g: SurfaceGraphics, d: SurfaceDetail, wet: num
     }
     case 'puddle': {
       // blue-grey ellipse; rain makes it bigger + darker (wet 0..1)
+      // (GĐ16-visibility: base radius 0.55 -> 0.9m, dry alpha 0.3 -> 0.5 —
+      // was a faint ~14px smudge at zoom 1, missed even in light rain)
       const p = worldToScreen(d.x, d.y, 0);
-      const r = 0.55 * d.s * (1 + 0.25 * wet);
+      const r = 0.9 * d.s * (1 + 0.25 * wet);
       const { rx, ry } = groundEllipseRadii(r);
-      g.fillStyle(d.color, 0.3 + 0.45 * wet);
+      g.fillStyle(d.color, 0.5 + 0.25 * wet);
       g.fillEllipse(p.x, p.y, rx * 2, ry * 2);
       g.fillStyle(0x8ab8d8, 0.12 + 0.1 * wet);
       g.fillEllipse(p.x, p.y, rx * 1.2, ry * 1.2);
       break;
     }
     case 'grime': {
-      // dark patch at the wall base: outer wash + darker core, low alpha
+      // dark patch at the wall base: outer wash + darker core
+      // (GĐ16-visibility: alpha 0.22/0.18 -> 0.45/0.35, radius x1.5 —
+      // was a faint smudge on brown yard, invisible even cropped 2x)
       const p = worldToScreen(d.x, d.y, 0);
-      const { rx, ry } = groundEllipseRadii((d.len / 2) * d.s);
-      g.fillStyle(d.color, 0.22);
+      const { rx, ry } = groundEllipseRadii((d.len / 2) * d.s * 1.5);
+      g.fillStyle(d.color, 0.45);
       g.fillEllipse(p.x, p.y, rx * 2, ry * 2);
-      g.fillStyle(0x141210, 0.18);
+      g.fillStyle(0x141210, 0.35);
       g.fillEllipse(p.x, p.y, rx * 1.2, ry * 1.2);
       break;
     }

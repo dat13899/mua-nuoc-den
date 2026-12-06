@@ -204,7 +204,7 @@ const stub = () => {
     lineStyle: (w, c, a) => calls.push({ m: 'lineStyle', w, c, a }),
     fillEllipse: (x, y, w, h) => calls.push({ m: 'fillEllipse', x, y, w, h }),
     fillCircle: (x, y, r) => calls.push({ m: 'fillCircle', x, y, r }),
-    fillPoints: (pts, close) => calls.push({ m: 'fillPoints', n: pts.length, close }),
+    fillPoints: (pts, close) => calls.push({ m: 'fillPoints', n: pts.length, close, pts }),
     lineBetween: (x1, y1, x2, y2) => calls.push({ m: 'lineBetween', x1, y1, x2, y2 }),
   };
 };
@@ -255,8 +255,63 @@ const expectedRaisedCalls =
   const wetAlpha = wet.calls.find((c) => c.m === 'fillStyle').a;
   const dryRx = dry.calls.find((c) => c.m === 'fillEllipse').w;
   const wetRx = wet.calls.find((c) => c.m === 'fillEllipse').w;
-  check('puddle darkens with rain (alpha 0.30 dry -> 0.75 wet)', dryAlpha === 0.3 && wetAlpha === 0.75, `${dryAlpha} -> ${wetAlpha}`);
+  check('puddle darkens with rain (alpha 0.50 dry -> 0.75 wet)', dryAlpha === 0.5 && wetAlpha === 0.75, `${dryAlpha} -> ${wetAlpha}`);
   check('puddle grows with rain (rx +25%)', wetRx > dryRx, `${dryRx} -> ${wetRx}`);
+}
+{
+  // --- GĐ16-visibility: ground details must READ at zoom 1-2.5 -----------
+  // (eye-check: grime/crack/puddle/litter invisible even at max zoom
+  // despite being in the data — alphas/sizes too small, crack near-black
+  // on near-black asphalt). Synthetic details pin the exact draw params;
+  // every assert below FAILS on the pre-visibility values.
+  const chanDist = (a, b) =>
+    Math.abs(((a >> 16) & 0xff) - ((b >> 16) & 0xff)) +
+    Math.abs(((a >> 8) & 0xff) - ((b >> 8) & 0xff)) +
+    Math.abs((a & 0xff) - (b & 0xff));
+  const ROAD_COLOR = 0x3a3a3e; // asphalt, must contrast with the crack line
+  // crack: 2px, alpha 0.8, light-grey worn edge (was 1px / 0.55 / 0x2a2a28)
+  const crackD = { kind: 'crack', x: 0, y: 0, angle: 0, len: 1.5, color: 0x6a6a62 };
+  const cg = stub();
+  drawSurfaceDetail(cg, crackD, 0);
+  const crackStyle = cg.calls.find((c) => c.m === 'lineStyle');
+  check('crack line is 2px, alpha 0.8 (was 1px / 0.55)',
+    crackStyle.w === 2 && crackStyle.a === 0.8, `${crackStyle.w}px / ${crackStyle.a}`);
+  const crackReal = details.find((d) => d.kind === 'crack');
+  check('crack colour contrasts with asphalt (channel dist >= 100, was 54)',
+    chanDist(crackReal.color, ROAD_COLOR) >= 100, chanDist(crackReal.color, ROAD_COLOR));
+  // grime: outer alpha 0.45, core 0.35, radius x1.5 (was 0.22 / 0.18 / x1)
+  const grimeD = { kind: 'grime', x: 0, y: 0, len: 0.65, s: 1, color: 0x2a2620 };
+  const gg = stub();
+  drawSurfaceDetail(gg, grimeD, 0);
+  const grimeStyles = gg.calls.filter((c) => c.m === 'fillStyle');
+  const grimeOuter = gg.calls.find((c) => c.m === 'fillEllipse');
+  check('grime outer wash alpha 0.45, core 0.35 (was 0.22 / 0.18)',
+    grimeStyles[0].a === 0.45 && grimeStyles[1].a === 0.35,
+    `${grimeStyles[0].a} / ${grimeStyles[1].a}`);
+  check('grime patch radius x1.5 (outer ellipse w >= 17px at zoom 1)',
+    grimeOuter.w >= 17, grimeOuter.w.toFixed(1));
+  // puddle: base radius 0.9m, dry alpha 0.5 (was 0.55m / 0.3)
+  const puddleD = { kind: 'puddle', x: 0, y: 0, s: 1, color: 0x4a7a9a };
+  const pg = stub();
+  drawSurfaceDetail(pg, puddleD, 0);
+  const puddleEllipse = pg.calls.find((c) => c.m === 'fillEllipse');
+  check('puddle dry diameter >= 31px at zoom 1 (was ~19px)',
+    puddleEllipse.w >= 31, puddleEllipse.w.toFixed(1));
+  // litter: paper 0.30x0.20m, bag 0.52m wide (was 0.20x0.13m / 0.34m)
+  const paperD = { kind: 'litter', x: 0, y: 0, angle: 0, v: 0, color: 0xd8d8c8 };
+  const lg = stub();
+  drawSurfaceDetail(lg, paperD, 0);
+  const paperPts = lg.calls.find((c) => c.m === 'fillPoints').pts;
+  const paperW = Math.max(...paperPts.map((p) => p.x)) - Math.min(...paperPts.map((p) => p.x));
+  const paperH = Math.max(...paperPts.map((p) => p.y)) - Math.min(...paperPts.map((p) => p.y));
+  check('paper scrap spans >= 6px wide, >= 3.5px tall at zoom 1 (was ~4.6 x 2.6px)',
+    paperW >= 6 && paperH >= 3.5, `${paperW.toFixed(1)} x ${paperH.toFixed(1)}`);
+  const bagD = { kind: 'litter', x: 0, y: 0, v: 1, color: 0xd8d8c8 };
+  const bg = stub();
+  drawSurfaceDetail(bg, bagD, 0);
+  const bagEllipse = bg.calls.find((c) => c.m === 'fillEllipse');
+  check('plastic bag width >= 9px at zoom 1 (was ~6px)',
+    bagEllipse.w >= 9, bagEllipse.w.toFixed(1));
 }
 {
   // laundry draws a line + one cloth quad per piece
