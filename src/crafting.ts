@@ -55,8 +55,10 @@ export interface Recipe {
   buildKind?: BuildKind;
   /** GĐ5: cooking recipes need a stove nearby */
   needsStove?: boolean;
-  /** GĐ14: minimum skill level to attempt the recipe (shown as a
-   * missing requirement when the player is below it). */
+  /** GĐ14: minimum skill level to attempt the recipe (absent = anyone
+   * can try it; shown as a missing requirement when the player is
+   * below it). Checked in canCraft when the caller's skills are
+   * passed in. */
   skillReq?: { skill: SkillId; level: number };
   /** GĐ14: a metalworking recipe (welding torch + gas) — the craft
    * runs faster with Metalworking and grants Metalworking XP */
@@ -77,6 +79,32 @@ export const RECIPES: Recipe[] = [
     timeSec: 3,
     ingredients: [{ id: 'tshirt', count: 1, consumed: true }],
     result: { id: 'cloth', count: 2 },
+  },
+  {
+    // GĐ14: tear ripped fabric into thread + cloth (the thread comes
+    // from the recipe result; the extra cloth is granted in
+    // MapScene.completeTimed — one recipe result holds a single def).
+    // Ripping is the level-0 way to learn Tailoring (see the XP grant
+    // in completeTimed).
+    id: 'rip_fabric',
+    name: 'Xé vải rách (lấy chỉ)',
+    timeSec: 3,
+    ingredients: [{ id: 'ripped_fabric', count: 1, consumed: true }],
+    result: { id: 'thread', count: 1 },
+  },
+  {
+    // GĐ14: sew a cloth bag (Tailoring 2) — 4 cloth + 2 thread. The
+    // bag holds +8 kg and uses the normal backpack slot, so it never
+    // stacks with a real backpack.
+    id: 'sew_bag',
+    name: 'May túi vải',
+    timeSec: 20,
+    ingredients: [
+      { id: 'cloth', count: 4, consumed: true },
+      { id: 'thread', count: 2, consumed: true },
+    ],
+    result: { id: 'bag_cloth', count: 1 },
+    skillReq: { skill: 'tailoring', level: 2 },
   },
   {
     id: 'bandage',
@@ -294,6 +322,12 @@ export function recipeById(id: string): Recipe | undefined {
   return RECIPES.find((r) => r.id === id);
 }
 
+/** True when the recipe's skill requirement (if any) is met. */
+export function skillReqMet(recipe: Recipe, skills?: SkillsState): boolean {
+  if (!recipe.skillReq) return true;
+  return (skills?.[recipe.skillReq.skill]?.level ?? 0) >= recipe.skillReq.level;
+}
+
 /** How many instances of a given item definition the inventory holds. */
 export function countOfDef(inv: Inventory, defId: string): number {
   let n = 0;
@@ -320,10 +354,16 @@ export function removeDefs(inv: Inventory, defId: string, count: number): void {
  * Can this recipe be made right now? `missing` lists what is short, in
  * human-readable form ("Ván gỗ 1/3", "Búa (cần có)"). `skills` is
  * optional — without it a skill-gated recipe reports its requirement
- * as missing (the safe default: the requirement cannot be proven met).
+ * as missing (the safe default: the requirement cannot be proven met);
+ * when passed, an unmet requirement lists like a missing ingredient.
  */
 export function canCraft(recipe: Recipe, inv: Inventory, skills?: SkillsState): { ok: boolean; missing: string[] } {
   const missing: string[] = [];
+  if (recipe.skillReq && !skillReqMet(recipe, skills)) {
+    missing.push(
+      `${SKILL_NAME[recipe.skillReq.skill]} cấp ${recipe.skillReq.level} (đang cấp ${skills?.[recipe.skillReq.skill]?.level ?? 0})`,
+    );
+  }
   for (const ing of recipe.ingredients) {
     const have = countOfDef(inv, ing.id);
     const def = itemDef({ defId: ing.id, condition: 100 });

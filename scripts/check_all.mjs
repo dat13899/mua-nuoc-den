@@ -182,5 +182,12 @@ if (fire.status !== 0) {
   failed = true;
   console.log(`!! check_fire.mjs FAILED (exit ${fire.status})`);
 }
+// GĐ14 tailoring check (may vá: rách đồ, vá, lót, túi vải, save/load)
+console.log('\n=== check_tailoring.mjs ===');
+const tailoring = spawnSync(process.execPath, ['scripts/check_tailoring.mjs'], { stdio: 'inherit' });
+if (tailoring.status !== 0) {
+  failed = true;
+  console.log(`!! check_tailoring.mjs FAILED (exit ${tailoring.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

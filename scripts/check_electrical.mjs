@@ -74,8 +74,8 @@ check('ELECTRICAL.genRepairBase = 30 (+5/level)', ELECTRICAL.genRepairBase === 3
 check('ELECTRICAL.genRepairTimeSec = 30s base', ELECTRICAL.genRepairTimeSec === 30, String(ELECTRICAL.genRepairTimeSec));
 
 // --- skill registration ------------------------------------------------------
-check('15 skills: Electrical added (SKILL_IDS, SKILL_NAME, SKILL_EFFECT)',
-  SKILL_IDS.length === 15 && SKILL_IDS.includes('electrical') &&
+check('16 skills: Electrical added (SKILL_IDS, SKILL_NAME, SKILL_EFFECT) — Metalworking is the 15th, Tailoring the 16th',
+  SKILL_IDS.length === 16 && SKILL_IDS.includes('electrical') && SKILL_IDS.includes('metalworking') && SKILL_IDS.includes('tailoring') &&
   SKILL_NAME.electrical === 'Điện' && typeof SKILL_EFFECT.electrical === 'string' && SKILL_EFFECT.electrical.length > 0,
   JSON.stringify(SKILL_IDS));
 check('freshSkills() starts Electrical at 0/0', (() => {

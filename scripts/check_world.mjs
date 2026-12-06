@@ -353,9 +353,11 @@ const changed = execSync('git diff --name-only master', { encoding: 'utf8' })
 // scripts/check_electrical.mjs instead), the metalworking feature
 // extends crafting.ts further (steel-plate barricade state + damage
 // layer, 2 forged-weapon recipes, covered by
-// scripts/check_metalworking.mjs instead) and the fire feature adds
+// scripts/check_metalworking.mjs instead), the fire feature adds
 // 3 recipes there (2 campfire builds + the molotov, covered by
-// scripts/check_fire.mjs instead).
+// scripts/check_fire.mjs instead), and tailoring extends crafting.ts
+// further still (rip_fabric + sew_bag, covered by
+// scripts/check_tailoring.mjs instead); no existing number changed.
 const protectedFiles = [
   'src/food.ts',
   'src/medical.ts', 'src/weather.ts',
@@ -363,7 +365,7 @@ const protectedFiles = [
   'public/maps/hoang-cau.json',
 ];
 const touched = protectedFiles.filter((f) => changed.includes(f));
-check('no gameplay-number file changed (zombies/survival/food/medical/weather/vehicles/crafting/difficulty/save/interior/map; items/skills/audio are GĐ11, see check_firearms; vehicles/crafting are GĐ14, see check_electrical + check_metalworking + check_fire)', touched.length === 0, touched.join(', '));
+check('no gameplay-number file changed (zombies/survival/food/medical/weather/vehicles/crafting/difficulty/save/interior/map; items/skills/audio are GĐ11, see check_firearms; vehicles/crafting are GĐ14, see check_electrical + check_metalworking + check_fire + check_tailoring)', touched.length === 0, touched.join(', '));
 
 unlinkSync(out);
 console.log(fail === 0 ? '\nALL WORLD CHECKS PASSED' : `\n${fail} WORLD CHECK(S) FAILED`);

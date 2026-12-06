@@ -235,6 +235,14 @@ export const ITEM_DEFS: Record<string, ItemDef> = {
   radio_parts: { id: 'radio_parts', name: 'Linh kiện radio', kind: 'misc', weight: 0.3 },
   flashlight: { id: 'flashlight', name: 'Đèn pin', kind: 'weapon', weight: 0.4, damage: 4, range: 1.2, cooldown: 0.5, durability: 100, knockback: 0.5, burnPerMin: 100 / 360, light: 0.4 },
   motion_sensor: { id: 'motion_sensor', name: 'Cảm biến chuyển động', kind: 'misc', weight: 0.5 },
+  // --- GĐ14: tailoring — a needle (tool, kept), thread (consumed by
+  // mending / lining / sewing), ripped fabric (torn into thread +
+  // cloth) and the sewn cloth bag (+8 kg — less than a school bag's
+  // +14, it is a sewn bag, not a manufactured backpack).
+  needle: { id: 'needle', name: 'Kim may', kind: 'tool', weight: 0.05 },
+  thread: { id: 'thread', name: 'Chỉ may', kind: 'misc', weight: 0.05 },
+  ripped_fabric: { id: 'ripped_fabric', name: 'Vải rách', kind: 'misc', weight: 0.2 },
+  bag_cloth: { id: 'bag_cloth', name: 'Túi vải', kind: 'backpack', weight: 0.4, capacity: 8 },
 };
 
 // --- GĐ13: skill books (Zomboid: 5 volumes per learnable skill) -------
@@ -283,6 +291,7 @@ const BOOK_SKILL_VN: Record<SkillId, string> = {
   reloading: 'Nạp đạn',
   electrical: 'Điện', // GĐ14: the name exists for titles; no books (BOOK_SKILLS unchanged)
   metalworking: 'Kim khí', // GĐ14 (no books for it — see BOOK_SKILLS)
+  tailoring: 'May vá',
 };
 
 for (const skill of BOOK_SKILLS) {
@@ -332,6 +341,9 @@ export interface ItemInstance {
    * not a car key). The key stays on the key ring: it is never
    * consumed, it just sets that car's hasKey when you get in. */
   carIdx?: number;
+  /** GĐ14: this garment has been lined (Tailoring 3, +1 warmth).
+   * Undefined = never lined (old saves load as unlined). */
+  lined?: boolean;
 }
 
 export function makeItem(defId: string, bornMin?: number, count = 1): ItemInstance {
@@ -353,7 +365,22 @@ export function itemDef(inst: ItemInstance): ItemDef {
   return ITEM_DEFS[inst.defId];
 }
 
-/** Condition lost per landed hit for a weapon (100 / durability hits). */
+/** GĐ14: warmth added by lining a garment (must match
+ * TAILORING.lineWarmth in tailoring.ts — the check asserts they agree). */
+export const LINED_WARMTH_BONUS = 1;
+
+/**
+ * GĐ14: effective warmth of one garment. A torn garment insulates
+ * less — warmth scales with condition (a garment at 50% condition
+ * gives half its warmth); lining adds +1 on top. A pristine
+ * garment (condition 100, the state of every old save) gives its
+ * full listed warmth.
+ */
+export function effectiveWarmth(def: ItemDef, inst: ItemInstance): number {
+  const base = (def.warmth ?? 0) + (inst.lined ? LINED_WARMTH_BONUS : 0);
+  if (base <= 0) return 0;
+  return (base * Math.max(0, Math.min(100, inst.condition))) / 100;
+}
 export function wearPerHit(def: ItemDef): number {
   return def.durability ? 100 / def.durability : 0;
 }
@@ -381,9 +408,11 @@ export class Inventory {
    * entry of `items`. Only one outer layer can be worn at a time. */
   wornOuter: ItemInstance | null = null;
 
-  /** Total warmth: 0.5 for the clothes you start in + the worn outer layer. */
+  /** Total warmth: 0.5 for the clothes you start in + the worn outer layer.
+   * GĐ14: a torn outer layer gives less warmth, a lined one more
+   * (see effectiveWarmth). */
   warmth(): number {
-    const outer = this.wornOuter ? (itemDef(this.wornOuter).warmth ?? 0) : 0;
+    const outer = this.wornOuter ? effectiveWarmth(itemDef(this.wornOuter), this.wornOuter) : 0;
     return 0.5 + outer;
   }
 
@@ -585,6 +614,11 @@ export const LOOT_TABLES: Record<ContainerType, LootTable> = {
       { id: 'jacket', w: 2, min: 1, max: 1 },
       { id: 'sweater', w: 1.5, min: 1, max: 1 },
       { id: 'raincoat', w: 1, min: 1, max: 1 },
+      // GĐ14: sewing supplies in the wardrobe (Zomboid: bedrooms keep
+      // sewing kits) — needle, thread and ripped fabric for tailoring
+      { id: 'needle', w: 1.5, min: 1, max: 1 },
+      { id: 'thread', w: 2, min: 1, max: 2 },
+      { id: 'ripped_fabric', w: 2.5, min: 1, max: 2 },
       // GĐ11: a rare pistol / a few rounds hidden in a wardrobe
       // (Zomboid: guns are rare in houses — ~1-2% per wardrobe)
       { id: 'pistol_9mm', w: 0.2, min: 1, max: 1 },
@@ -649,6 +683,10 @@ export const LOOT_TABLES: Record<ContainerType, LootTable> = {
       { id: 'metal_sheet', w: 1, min: 1, max: 2 },
       { id: 'gas_canister', w: 0.5, min: 1, max: 1 },
       { id: 'welding_torch', w: 0.3, min: 1, max: 1 },
+      // GĐ14: sewing supplies on the shelf
+      { id: 'needle', w: 1, min: 1, max: 1 },
+      { id: 'thread', w: 1.5, min: 1, max: 2 },
+      { id: 'ripped_fabric', w: 1, min: 1, max: 1 },
     ],
   },
   counter: {
@@ -740,6 +778,9 @@ export const LOOT_TABLES: Record<ContainerType, LootTable> = {
       // GĐ14: welding kit on the desk
       { id: 'metal_sheet', w: 0.5, min: 1, max: 1 },
       { id: 'gas_canister', w: 0.3, min: 1, max: 1 },
+      // GĐ14: a needle / thread in a desk drawer now and then
+      { id: 'needle', w: 0.5, min: 1, max: 1 },
+      { id: 'thread', w: 0.5, min: 1, max: 1 },
     ],
   },
   // --- GĐ9: car trunk — rolled once at car spawn (see vehicles.ts).

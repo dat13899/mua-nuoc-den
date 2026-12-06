@@ -53,7 +53,8 @@ export type SkillId =
   | 'aiming'
   | 'reloading'
   | 'electrical' // GĐ14
-  | 'metalworking'; // GĐ14
+  | 'metalworking' // GĐ14
+  | 'tailoring'; // GĐ14
 
 export const SKILL_IDS: SkillId[] = [
   'strength',
@@ -71,6 +72,7 @@ export const SKILL_IDS: SkillId[] = [
   'reloading', // GĐ11
   'electrical', // GĐ14
   'metalworking', // GĐ14
+  'tailoring', // GĐ14
 ];
 
 export const SKILL_NAME: Record<SkillId, string> = {
@@ -89,6 +91,7 @@ export const SKILL_NAME: Record<SkillId, string> = {
   reloading: 'Nạp đạn',
   electrical: 'Điện',
   metalworking: 'Kim khí', // GĐ14
+  tailoring: 'May vá',
 };
 
 /** One-line effect text shown in the skills panel (per level). */
@@ -108,6 +111,7 @@ export const SKILL_EFFECT: Record<SkillId, string> = {
   reloading: 'Nạp đạn / thông nòng nhanh hơn 5% / cấp',
   electrical: 'Câu dây bằng Điện, chế đèn pin/radio/cảm biến, sửa máy phát nhanh hơn / cấp',
   metalworking: 'Hàn tấm thép chắc hơn, sửa thân xe bằng kim loại / cấp', // GĐ14
+  tailoring: 'Vá đồ nhanh hơn 5%, vá chắc hơn / cấp',
 };
 
 export const MAX_SKILL_LEVEL = 10;
@@ -202,6 +206,10 @@ export const SKILL_XP = {
   metalworkingUnbarricade: 6, // GĐ14: XP per steel plate cut off
   metalworkingWeldRepair: 12, // GĐ14: XP per welded body repair
   metalworkingCraft: 8, // GĐ14: XP per forged metal weapon
+  tailoringPerRip: 5, // GĐ14: XP per ripped fabric (sheet / t-shirt / ripped fabric)
+  tailoringPerMend: 10, // GĐ14: XP per mended garment
+  tailoringPerLine: 15, // GĐ14: XP per lined garment
+  tailoringPerBag: 15, // GĐ14: XP per sewn cloth bag
 } as const;
 
 // --- skill effects -------------------------------------------------------------
@@ -302,6 +310,20 @@ export function aimingCritChance(aimingLevel: number): number {
 /** Reload / jam-clear time multiplier: -5% / Reloading level (floor x0.5). */
 export function reloadTimeMult(reloadingLevel: number): number {
   return Math.max(0.5, 1 - 0.05 * reloadingLevel);
+}
+
+// --- GĐ14: tailoring -----------------------------------------------------------
+// (Zomboid: Tailoring is learned by doing — ripping clothes for cloth
+// and thread, patching torn garments, adding lining, sewing bags.
+// Higher levels mend faster and restore more condition.)
+/** Timed-action speed for tailoring work: -5% / level (floor x0.5). */
+export function tailoringTimeMult(tailoringLevel: number): number {
+  return Math.max(0.5, 1 - 0.05 * tailoringLevel);
+}
+
+/** Condition restored by one mend: 30 base + 5 per Tailoring level. */
+export function mendRestore(tailoringLevel: number): number {
+  return 30 + 5 * tailoringLevel;
 }
 
 // --- GĐ9: mechanics -----------------------------------------------------------

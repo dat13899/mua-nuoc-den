@@ -97,8 +97,8 @@ const scene = readFileSync('src/scenes/MapScene.ts', 'utf8');
 const touchSrc = readFileSync('src/touch.ts', 'utf8');
 const craftingSrc = readFileSync('src/crafting.ts', 'utf8');
 
-// --- the skill: 15th skill, same XP curve as the other 14 -------------------
-check('SKILL_IDS has 15 skills and includes metalworking', SKILL_IDS.length === 15 && SKILL_IDS.includes('metalworking'), SKILL_IDS.length);
+// --- the skill: 15th skill (Tailoring is the 16th), same XP curve as the other 14 ---
+check('SKILL_IDS has 16 skills and includes metalworking', SKILL_IDS.length === 16 && SKILL_IDS.includes('metalworking') && SKILL_IDS.includes('tailoring'), SKILL_IDS.length);
 check("SKILL_NAME.metalworking is 'Kim khí'", SKILL_NAME.metalworking === 'Kim khí', SKILL_NAME.metalworking);
 check('freshSkills starts Metalworking at 0/0', (() => {
   const s = freshSkills();

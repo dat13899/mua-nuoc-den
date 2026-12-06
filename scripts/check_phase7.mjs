@@ -266,8 +266,8 @@ check('gainXp: zero / negative XP gains nothing',
 check('skillLevel reads the level (0 default, 3 after carpenter start)',
   skillLevel(freshSkills(), 'carpentry') === 0 &&
   skillLevel(buildCharacter(defaultCharacter()).skills, 'carpentry') === 3, '');
-check('MAX_SKILL_LEVEL is 10; 15 skills (GĐ11 adds Aiming + Reloading, GĐ14 adds Electrical + Metalworking); SKILL_XP pacing values all positive',
-  MAX_SKILL_LEVEL === 10 && SKILL_IDS.length === 15 && SKILL_IDS.includes('aiming') && SKILL_IDS.includes('reloading') && SKILL_IDS.includes('electrical') && SKILL_IDS.includes('metalworking') &&
+check('MAX_SKILL_LEVEL is 10; 16 skills (GĐ11 adds Aiming + Reloading, GĐ14 adds Electrical + Metalworking + Tailoring); SKILL_XP pacing values all positive',
+  MAX_SKILL_LEVEL === 10 && SKILL_IDS.length === 16 && SKILL_IDS.includes('aiming') && SKILL_IDS.includes('reloading') && SKILL_IDS.includes('electrical') && SKILL_IDS.includes('metalworking') && SKILL_IDS.includes('tailoring') &&
   Object.values(SKILL_XP).every((v) => typeof v === 'number' && v > 0), '');
 check('SKILL_XP pacing: ~6 kills to Strength 1 (2 hits x 4 + 8 per kill = 16/kill)',
   SKILL_XP.strengthPerHit === 4 && SKILL_XP.strengthPerKill === 8 &&

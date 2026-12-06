@@ -293,9 +293,9 @@ check('loot: MapScene lootFor() uses POLICE_LOOT inside police buildings',
   scene.includes('this.policeBuildings = policeBuildingIndices(this.map)'), '');
 
 // --- skills ---------------------------------------------------------------------
-check('15 skills: Aiming + Reloading added (SKILL_IDS, SKILL_NAME); GĐ14 adds Electrical + Metalworking',
-  SKILL_IDS.length === 15 && SKILL_IDS.includes('aiming') && SKILL_IDS.includes('reloading') && SKILL_IDS.includes('electrical') && SKILL_IDS.includes('metalworking') &&
-  SKILL_NAME.aiming === 'Ngắm bắn' && SKILL_NAME.reloading === 'Nạp đạn' && SKILL_NAME.electrical === 'Điện' && SKILL_NAME.metalworking === 'Kim khí', JSON.stringify(SKILL_IDS));
+check('16 skills: Aiming + Reloading added (SKILL_IDS, SKILL_NAME); GĐ14 adds Electrical + Metalworking + Tailoring',
+  SKILL_IDS.length === 16 && SKILL_IDS.includes('aiming') && SKILL_IDS.includes('reloading') && SKILL_IDS.includes('electrical') && SKILL_IDS.includes('metalworking') && SKILL_IDS.includes('tailoring') &&
+  SKILL_NAME.aiming === 'Ngắm bắn' && SKILL_NAME.reloading === 'Nạp đạn' && SKILL_NAME.electrical === 'Điện' && SKILL_NAME.metalworking === 'Kim khí' && SKILL_NAME.tailoring === 'May vá', JSON.stringify(SKILL_IDS));
 check('skill XP: aiming per shot 2 / hit 4 / kill 8; reloading per reload 5 / clear 5',
   SKILL_XP.aimingPerShot === 2 && SKILL_XP.aimingPerHit === 4 && SKILL_XP.aimingPerKill === 8 &&
   SKILL_XP.reloadingPerReload === 5 && SKILL_XP.reloadingPerClear === 5, '');
@@ -304,9 +304,10 @@ check('police starts Aiming 1 + Reloading 1 (Zomboid) on top of Strength/Fitness
   occupationById('police').skills.strength === 1, '');
 check('freshSkills() has aiming + reloading at level 0 (old saves merge cleanly)',
   freshSkills().aiming.level === 0 && freshSkills().reloading.level === 0, '');
-check('skills panel: height grows with the skill list (13 rows, not hardcoded 11)',
+check('skills panel: height grows with the skill list (14 rows, not hardcoded 11)',
   scene.includes('const H = 44 + skillIds.length * SKILLS_ROW_H + 52') &&
-  scene.includes("'aiming', // GĐ11") && scene.includes("'reloading', // GĐ11"), '');
+  scene.includes("'aiming', // GĐ11") && scene.includes("'reloading', // GĐ11") &&
+  scene.includes("'tailoring', // GĐ14"), '');
 check('skills panel: footer mentions shooting + reloading',
   scene.includes('bắn súng, nạp đạn'), '');
 check('save: applySaveData merges skills over freshSkills() (pre-GĐ11 saves load)',

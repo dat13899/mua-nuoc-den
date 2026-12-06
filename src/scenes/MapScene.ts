@@ -9,6 +9,7 @@ import {
   POLICE_LOOT,
   SCHOOL_LOOT,
   WORKSHOP_LOOT, // GĐ14: welding gear in workshops
+  effectiveWarmth,
   isBroken,
   itemDef,
   makeItem,
@@ -287,6 +288,7 @@ import {
   hotwireEffectiveLevel,
   isCookedFood,
   lightfootedHearMult,
+  mendRestore,
   panicDamageMult,
   plankHpForLevel,
   reloadTimeMult,
@@ -294,11 +296,24 @@ import {
   sneakDetectionMult,
   sprintSpeedMult,
   strengthDamageMult,
+  tailoringTimeMult,
   xpForNext,
   type CharacterBuild,
   type CharacterChoice,
   type SkillId,
 } from '../skills';
+// GĐ14: tailoring — mending / lining / cloth bags (Zomboid: patch
+// torn clothes, pad them for warmth, sew carry bags). Pure logic in
+// tailoring.ts; the scene only wires it to wounds, timed actions and
+// the inventory panel.
+import {
+  TAILORING,
+  applyLine,
+  applyMend,
+  canLine,
+  canMend,
+  rollClothTear,
+} from '../tailoring';
 // GĐ13: skill books (Zomboid: 5 volumes per learnable skill, x3 XP
 // while your level fits the volume's range). Pure logic in books.ts;
 // the scene only wires it to reading (timed action), XP and save.
@@ -618,8 +633,10 @@ interface OpenContainer {
 // next read resumes from there; see cancelTimed / completeTimed).
 // GĐ14 adds burnCorpse (burn a looted-out corpse, 5s) and relight
 // (relight an unlit campfire, 3s).
+// GĐ14 adds mend / line (tailoring — the garment being mended or
+// lined; the target must still be in the inventory on completion).
 interface TimedAction {
-  kind: 'craft' | 'dismantle' | 'barricade' | 'unbarricade' | 'barricadeMetal' | 'unbarricadeMetal' | 'build' | 'cook' | 'fish' | 'forage' | 'dig' | 'worms' | 'watch' | 'siphon' | 'hotwire' | 'repair' | 'refuel' | 'pumpfill' | 'reload' | 'clearJam' | 'read' | 'repairGen' | 'burnCorpse' | 'relight';
+  kind: 'craft' | 'dismantle' | 'barricade' | 'unbarricade' | 'barricadeMetal' | 'unbarricadeMetal' | 'build' | 'cook' | 'fish' | 'forage' | 'dig' | 'worms' | 'watch' | 'siphon' | 'hotwire' | 'repair' | 'refuel' | 'pumpfill' | 'reload' | 'clearJam' | 'read' | 'repairGen' | 'burnCorpse' | 'relight' | 'mend' | 'line';
   label: string;
   total: number; // s
   left: number; // s
@@ -641,6 +658,7 @@ interface TimedAction {
   genIdx?: number; // GĐ14: generator the repair works on
   corpseId?: number; // GĐ14: the corpse being burned
   campfireId?: number; // GĐ14: the campfire being relit / cooked on
+  target?: ItemInstance; // GĐ14: the garment being mended / lined
 }
 
 // GĐ4: something the player built (wall / floor / crate), 1m x 1m tile.
@@ -4382,6 +4400,21 @@ export class MapScene extends Phaser.Scene {
       addWound(this.medical, roll.wound, roll.part, this.clockMin, Math.random, this.difficulty.knoxMult);
       // GĐ7: Hemophobic — your own blood spikes panic
       if (this.character.effects.has('hemophobic')) this.addPanic(30);
+      // GĐ14: the hit can also tear the outer layer you wear (a bite
+      // tears it most, a scratch least) — torn clothes keep you less
+      // warm until mended (see Inventory.warmth).
+      const outer = this.inventory.wornOuter;
+      if (outer) {
+        const torn = rollClothTear(roll.wound, Math.random);
+        if (torn > 0) {
+          outer.condition = Math.max(0, outer.condition - torn);
+          msgs.push(
+            outer.condition <= 0
+              ? `${itemDef(outer).name} rách nát hoàn toàn! (không còn giữ ấm)`
+              : `${itemDef(outer).name} bị rách! (còn ${Math.round(outer.condition)}%)`,
+          );
+        }
+      }
       msgs.push(
         roll.wound === 'bite'
           ? 'Bị zombie CẮN! (nhiễm trùng — không chữa được)'
@@ -6394,13 +6427,60 @@ export class MapScene extends Phaser.Scene {
         this.showNotice(`Đã cởi: ${def.name}`);
       } else {
         this.inventory.equipOuter(inst);
-        this.showNotice(`Đã mặc: ${def.name} (+${def.warmth ?? 0} ấm${def.waterproof ? ', chống mưa' : ''})`);
+        // GĐ14: warmth is the EFFECTIVE warmth (torn clothes insulate
+        // less, lined clothes more — see effectiveWarmth).
+        const warm = effectiveWarmth(def, inst);
+        this.showNotice(
+          `Đã mặc: ${def.name} (+${Math.round(warm * 10) / 10} ấm${def.waterproof ? ', chống mưa' : ''}${inst.condition < 100 ? `, rách ${Math.round(inst.condition)}%` : ''}${inst.lined ? ', đã lót' : ''})`,
+        );
       }
     } else {
       this.showNotice(`${def.name} không trang bị được`);
       return;
     }
     this.buildPanel();
+  }
+
+  /** GĐ14: start mending the selected garment (timed action). The
+   * gate (Tailoring 1, needle, thread, actually torn) is checked
+   * here so the button can explain why it cannot start. */
+  private mendSelected(): void {
+    if (this.selPanel !== 'inv') return;
+    const inst = this.inventory.items[this.selIndex];
+    if (!inst) return;
+    const lv = skillLevel(this.character.skills, 'tailoring');
+    const chk = canMend(this.inventory, inst, lv);
+    if (!chk.ok) {
+      this.showNotice(chk.reason);
+      return;
+    }
+    this.startTimed({
+      kind: 'mend',
+      label: `Vá: ${itemDef(inst).name}`,
+      total: TAILORING.mendTimeSec,
+      left: TAILORING.mendTimeSec,
+      target: inst,
+    });
+  }
+
+  /** GĐ14: start lining the selected garment (timed action). */
+  private lineSelected(): void {
+    if (this.selPanel !== 'inv') return;
+    const inst = this.inventory.items[this.selIndex];
+    if (!inst) return;
+    const lv = skillLevel(this.character.skills, 'tailoring');
+    const chk = canLine(this.inventory, inst, lv);
+    if (!chk.ok) {
+      this.showNotice(chk.reason);
+      return;
+    }
+    this.startTimed({
+      kind: 'line',
+      label: `Lót: ${itemDef(inst).name}`,
+      total: TAILORING.lineTimeSec,
+      left: TAILORING.lineTimeSec,
+      target: inst,
+    });
   }
 
   private dropSelected(): void {
@@ -6480,6 +6560,12 @@ export class MapScene extends Phaser.Scene {
     } else {
       if (def.kind === 'weapon') {
         s += isBroken(inst) ? '  (Hỏng)' : `  (${Math.round(inst.condition)}%)`;
+      }
+      // GĐ14: torn clothes show their condition, a lined garment shows
+      // it (only when torn / lined, to keep the label short).
+      if (def.kind === 'clothing') {
+        if (inst.condition < 100) s += `  (rách ${Math.round(inst.condition)}%)`;
+        if (inst.lined) s += '  (Đã lót)';
       }
       if (this.equippedWeapon === inst) s += '  [Đang dùng]';
     }
@@ -6631,6 +6717,19 @@ export class MapScene extends Phaser.Scene {
         if (def.kind === 'book') {
           mkBtn(bx, 'Đọc [U]', () => this.useSelected());
           bx += 92;
+        }
+        // GĐ14: tailoring — mend a torn garment / add lining (timed
+        // actions; the gate (level / needle / thread) is checked on
+        // click and reported as a notice).
+        if (def.kind === 'clothing') {
+          if (inst.condition < 100) {
+            mkBtn(bx, 'Vá', () => this.mendSelected());
+            bx += 76;
+          }
+          if (!inst.lined) {
+            mkBtn(bx, 'Lót', () => this.lineSelected());
+            bx += 76;
+          }
         }
         if (def.kind === 'weapon' || def.kind === 'backpack') {
           mkBtn(bx, 'Trang bị [Q]', () => this.equipSelected());
@@ -6922,6 +7021,7 @@ export class MapScene extends Phaser.Scene {
       'reloading', // GĐ11
       'electrical', // GĐ14
       'metalworking', // GĐ14
+      'tailoring', // GĐ14
     ];
     // GĐ11: the panel grows with the skill list (was hardcoded 11 rows)
     const H = 44 + skillIds.length * SKILLS_ROW_H + 52;
@@ -6960,6 +7060,7 @@ export class MapScene extends Phaser.Scene {
       // effective level is the higher of the two skills).
       electrical: (lv) => `câu dây ${Math.round(hotwireChance(lv) * 100)}% bằng Điện, sửa máy phát +${genRepairAmount(lv)}`,
       metalworking: (lv) => `tấm thép ${metalPlateHpForLevel(lv)} HP, hàn xe +${weldBodyRepairAmount(lv)}%`,
+      tailoring: (lv) => `vá +${mendRestore(lv)} độ bền, lót +1 ấm, túi vải +8kg`,
     };
     skillIds.forEach((id, i) => {
       const st = this.character.skills[id];
@@ -7225,6 +7326,14 @@ export class MapScene extends Phaser.Scene {
       a.total *= m;
       a.left *= m;
     }
+    // GĐ14: tailoring work is faster with Tailoring skill (mending /
+    // lining only — craft recipes like the cloth bag keep their listed
+    // time, like carpentry crafts do)
+    if (a.kind === 'mend' || a.kind === 'line') {
+      const m = tailoringTimeMult(skillLevel(this.character.skills, 'tailoring'));
+      a.total *= m;
+      a.left *= m;
+    }
     this.timed = a;
     this.timedText.setVisible(true);
     this.drawTimedUi();
@@ -7349,6 +7458,44 @@ export class MapScene extends Phaser.Scene {
       if (this.skillsOpen) this.buildSkillsPanel();
       return;
     }
+    // GĐ14: mending / lining a garment — the garment must still be in
+    // the inventory (dropping it mid-mend is possible through the
+    // panel while the timed action runs; the identity check is on the
+    // object reference, like the gun reload above). The thread / cloth
+    // are only consumed on completion, so an interrupted mend costs
+    // nothing.
+    if (a.kind === 'mend' || a.kind === 'line') {
+      const target = a.target;
+      const lv = skillLevel(this.character.skills, 'tailoring');
+      if (!target || !this.inventory.items.includes(target)) {
+        this.showNotice('Đồ không còn trong túi — vá / lót thất bại');
+        return;
+      }
+      if (a.kind === 'mend') {
+        const chk = canMend(this.inventory, target, lv);
+        if (!chk.ok) {
+          this.showNotice(chk.reason);
+          return;
+        }
+        const restored = applyMend(this.inventory, target, lv);
+        this.gainSkillXp('tailoring', SKILL_XP.tailoringPerMend);
+        this.showNotice(
+          `Đã vá: ${itemDef(target).name} (+${restored} độ bền, còn ${Math.round(target.condition)}%)`,
+        );
+      } else {
+        const chk = canLine(this.inventory, target, lv);
+        if (!chk.ok) {
+          this.showNotice(chk.reason);
+          return;
+        }
+        applyLine(this.inventory, target);
+        this.gainSkillXp('tailoring', SKILL_XP.tailoringPerLine);
+        this.showNotice(`Đã lót: ${itemDef(target).name} (+1 ấm)`);
+      }
+      if (this.invOpen) this.buildPanel();
+      if (this.skillsOpen) this.buildSkillsPanel();
+      return;
+    }
     if ((a.kind === 'craft' || a.kind === 'cook') && (a.recipeId || a.cookId)) {
       const r = a.kind === 'craft' ? recipeById(a.recipeId!) : cookRecipeById(a.cookId!);
       if (!r) return;
@@ -7403,6 +7550,26 @@ export class MapScene extends Phaser.Scene {
       } else if (r.metalwork) {
         // GĐ14: forging a metal weapon teaches Metalworking
         this.gainSkillXp('metalworking', SKILL_XP.metalworkingCraft);
+      } else if (
+        a.recipeId === 'rip_sheet' ||
+        a.recipeId === 'rip_tshirt' ||
+        a.recipeId === 'rip_fabric'
+      ) {
+        // GĐ14: ripping fabric trains Tailoring (the level-0 way in).
+        // Ripped fabric yields thread (the recipe result) + 1 cloth.
+        if (a.recipeId === 'rip_fabric') {
+          const extra = makeItem('cloth', this.clockMin);
+          if (!this.inventory.add(extra)) {
+            this.groundItems.push({
+              x: this.player.x + this.faceDir.x * 0.8,
+              y: this.player.y + this.faceDir.y * 0.8,
+              item: extra,
+            });
+          }
+        }
+        this.gainSkillXp('tailoring', SKILL_XP.tailoringPerRip);
+      } else if (a.recipeId === 'sew_bag') {
+        this.gainSkillXp('tailoring', SKILL_XP.tailoringPerBag);
       }
       if (this.invOpen) this.buildPanel();
       if (this.craftOpen) this.buildCraftPanel();
