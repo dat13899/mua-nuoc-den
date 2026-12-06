@@ -508,7 +508,9 @@ check('skills panel lists Trapping (17 rows) with its catch-chance effect line',
   'no trapping panel row');
 check('traps join the depth sort and are drawn (snare / cage / bait / animal)',
   scene.includes('items.push({ depth: t.x + t.y, trap: t, alpha: 1 });') &&
-  scene.includes('else if (it.trap) this.drawTrap(g, it.trap);') &&
+  // PIXELLAB TRIAL: the sorted loop draws into gg (the layer variable),
+  // not g any more.
+  scene.includes('else if (it.trap) this.drawTrap(gg, it.trap);') &&
   scene.includes('private drawTrap(g: Phaser.GameObjects.Graphics, t: Trap)'),
   'no trap drawing');
 check('placement hint names the traps (bẫy dây / bẫy lồng)',

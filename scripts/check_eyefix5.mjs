@@ -255,7 +255,7 @@ check('1 source: the fade branch sets hideRoof = true (alpha stays 0.5)',
 check('1 source: the depth-sort item carries hideRoof',
   mapSceneSrc.includes('hideRoof?: boolean'), 'items type has no hideRoof');
 check('1 source: the render loop passes hideRoof to drawBuilding',
-  mapSceneSrc.includes('this.drawBuilding(g, it.b, it.bi ?? -1, it.alpha, it.hideRoof ?? false)'), 'render loop does not pass hideRoof');
+  mapSceneSrc.includes('this.drawBuilding(gg, it.b, it.bi ?? -1, it.alpha, it.hideRoof ?? false)'), 'render loop does not pass hideRoof');
 check('1 source: drawBuilding takes hideRoof and skips the roof when set',
   /private drawBuilding\(g: Phaser\.GameObjects\.Graphics, b: MapBuilding, bIdx: number, alpha: number, hideRoof = false\)/.test(mapSceneSrc)
   && mapSceneSrc.includes('if (!hideRoof) {'),

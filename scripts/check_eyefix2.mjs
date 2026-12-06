@@ -537,7 +537,7 @@ check('2 source: the rain darkening itself is unchanged (intended GĐ8 overcast,
 }
 check('3 source: ground props drawn in the background pass + solid props in the depth sort',
   /for \(const p of this\.props\) \{\s*\n\s*if \(p\.r > 0\) continue;[\s\S]*?this\.drawProp\(g, p\);/.test(mapSceneSrc) &&
-  mapSceneSrc.includes('else if (it.prop) this.drawProp(g, it.prop)'),
+  mapSceneSrc.includes('else if (it.prop) this.drawProp(gg, it.prop)'),
   'drawProp wiring missing');
 check('3 source: small props drawn bigger (litter 7x5, tuft 0.45m, bin 0.7m, bike wheels r=3)',
   mapSceneSrc.includes('g.fillRect(base.x - 3.5, base.y - 2.5, 7, 5)') &&
@@ -681,8 +681,8 @@ check('5 source: drawBuilding applies the fade alpha to walls AND roof',
   mapSceneSrc.includes('g.fillStyle(roofColor, alpha)'),
   'roof/walls ignore alpha');
 check('5 source: the player is drawn exactly once, inside the depth-sorted items loop',
-  (mapSceneSrc.match(/this\.drawPlayer\(g\)/g) || []).length === 1 &&
-  mapSceneSrc.includes('else this.drawPlayer(g);'),
+  (mapSceneSrc.match(/this\.drawPlayer\(gg\)/g) || []).length === 1 &&
+  mapSceneSrc.includes('else this.drawPlayer(gg);'),
   'drawPlayer called outside the depth sort');
 
 // === ITEM 6: context pills appear when the action is available =============

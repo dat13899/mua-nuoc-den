@@ -307,7 +307,7 @@ check('event end: warns the area stays hot + schedules the next event',
 check('schedule initialised in create() from the run seed',
   scene.includes('nextEventAfter(this.runSeed, 1)'), '');
 check('helicopter drawn: body on top + ground shadow in the ground pass',
-  scene.includes('if (this.heliFlight) this.drawHelicopter(g);') &&
+  scene.includes('if (this.heliFlight) this.drawHelicopter(gTop);') &&
   scene.includes('helicopter ground shadow'), '');
 check('rotor sound follows the player distance (quantised, no per-frame spam)',
   scene.includes('Math.round(rotorLevel(dist) * 20) / 20'), '');

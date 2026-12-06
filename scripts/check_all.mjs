@@ -203,5 +203,12 @@ if (trapping.status !== 0) {
   failed = true;
   console.log(`!! check_trapping.mjs FAILED (exit ${trapping.status})`);
 }
+// PIXELLAB TRIAL check (sprite swap: sheets, direction map, frame timing, scene wiring, rollback)
+console.log('\n=== check_ninjapix.mjs ===');
+const ninjapix = spawnSync(process.execPath, ['scripts/check_ninjapix.mjs'], { stdio: 'inherit' });
+if (ninjapix.status !== 0) {
+  failed = true;
+  console.log(`!! check_ninjapix.mjs FAILED (exit ${ninjapix.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

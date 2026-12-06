@@ -102,6 +102,18 @@ import {
   screenToWorld,
   worldToScreen,
 } from '../iso';
+// PIXELLAB TRIAL: sprite swap for the code-drawn ninja (see ninjapix.ts)
+import {
+  NINJA_ORIGIN_X,
+  NINJA_ORIGIN_Y,
+  NINJA_SCALE,
+  NINJA_SHEETS,
+  USE_PIXELLAB_NINJA,
+  ninjaDirIndex,
+  ninjaFrameCol,
+  ninjaFrameIndex,
+  type NinjaAnim,
+} from '../ninjapix';
 import {
   canHear,
   canSee,
@@ -715,6 +727,12 @@ interface SegRef {
 export class MapScene extends Phaser.Scene {
   private map!: GameMap;
   private gfx!: Phaser.GameObjects.Graphics;
+  // PIXELLAB TRIAL: second world layer (items drawn after the player)
+  // + the sprite image that sits between the two layers, so the
+  // Y-sort order stays exactly as before (see draw()).
+  private gfxTop!: Phaser.GameObjects.Graphics;
+  private ninjaSprite: Phaser.GameObjects.Image | null = null;
+  private ninjaIdleT = 0; // s, drives the idle breathing frames
   private hud!: Phaser.GameObjects.Text;
   // UI polish: bottom hint bar (controls) + debug overlay (F9 — off by default)
   private hintText!: Phaser.GameObjects.Text;
@@ -999,6 +1017,12 @@ export class MapScene extends Phaser.Scene {
 
   preload(): void {
     this.load.json('map', 'maps/hoang-cau.json'); // real OSM data, Ho Hoang Cau
+    // PIXELLAB TRIAL: ninja spritesheets (only loaded in sprite mode)
+    if (USE_PIXELLAB_NINJA) {
+      for (const s of Object.values(NINJA_SHEETS)) {
+        this.load.spritesheet(s.key, s.url, { frameWidth: 64, frameHeight: 64 });
+      }
+    }
   }
 
   create(): void {
@@ -1271,6 +1295,20 @@ export class MapScene extends Phaser.Scene {
     this.cars = spawnCars(this.map, mulberry32(this.runSeed ^ 0xca29), this.player.x, this.player.y);
 
     this.gfx = this.add.graphics();
+    this.gfx.setDepth(0);
+    // PIXELLAB TRIAL: top world layer (depth 2) + the sprite (depth 1)
+    // between the two layers, so the player keeps its exact Y-sort
+    // place: items with depth <= the player's draw in gfx (below the
+    // sprite), items after the player draw in gfxTop (above it).
+    this.gfxTop = this.add.graphics().setDepth(2);
+    if (USE_PIXELLAB_NINJA) {
+      this.ninjaSprite = this.add
+        .image(0, 0, NINJA_SHEETS.idle.key)
+        .setOrigin(NINJA_ORIGIN_X, NINJA_ORIGIN_Y)
+        .setScale(NINJA_SCALE)
+        .setDepth(1)
+        .setVisible(false);
+    }
     const cam = this.cameras.main;
     cam.setZoom(this.zoom);
     cam.setBackgroundColor('#20241f');
@@ -2056,6 +2094,8 @@ export class MapScene extends Phaser.Scene {
       this.flashA = Math.max(0, this.flashA - dt * 1.8);
       this.flashRect.setAlpha(this.flashA);
     }
+    // PIXELLAB TRIAL: the idle clock only runs while standing still
+    if (!this.player.moving) this.ninjaIdleT += dt;
     this.draw();
     // GĐ8: rain / snow / fog overlay (cheap streaks + dots, screen-fixed)
     this.drawWeather(dt);
@@ -9519,10 +9559,13 @@ export class MapScene extends Phaser.Scene {
   // --- rendering ---------------------------------------------------------------
   private draw(): void {
     const g = this.gfx;
+    // PIXELLAB TRIAL: top world layer (see the sorted loop below)
+    const gTop = this.gfxTop;
     const cam = this.cameras.main;
     const view = cam.worldView;
     const m = 80; // cull margin, px
     g.clear();
+    gTop.clear();
 
     // world bbox of the view (invert iso at the 4 corners)
     const c1 = screenToWorld(view.left - m, view.top - m);
@@ -9897,31 +9940,36 @@ export class MapScene extends Phaser.Scene {
     }
     items.sort((a, b2) => a.depth - b2.depth);
     for (const it of items) {
-      if (it.b && it.part === 'floor') this.drawInteriorFloor(g, it.b, it.bi ?? -1);
-      else if (it.b && it.part === 'walls') this.drawInteriorWalls(g, it.b, it.bi ?? -1, it.alpha);
-      else if (it.b) this.drawBuilding(g, it.b, it.bi ?? -1, it.alpha, it.hideRoof ?? false);
-      else if (it.z) this.drawZombie(g, it.z, it.alpha);
-      else if (it.corpse) this.drawCorpse(g, it.corpse);
-      else if (it.p) this.drawPickup(g, it.p);
-      else if (it.f) this.drawFurniture(g, it.f);
-      else if (it.gi) this.drawGroundItem(g, it.gi);
-      else if (it.bl) this.drawBuilt(g, it.bl);
-      else if (it.gen) this.drawGenerator(g, it.gen);
-      else if (it.fire) this.drawCampfire(g, it.fire);
-      else if (it.pool) this.drawFirePool(g, it.pool);
-      else if (it.trap) this.drawTrap(g, it.trap);
-      else if (it.car) this.drawCar(g, it.car);
-      else if (it.pump) this.drawPump(g, it.pump);
-      else if (it.tree) this.drawTree(g, it.tree);
-      else if (it.prop) this.drawProp(g, it.prop);
-      else this.drawPlayer(g);
+      // PIXELLAB TRIAL: two world layers keep the Y-sort exact — items
+      // at or before the player's depth draw below the sprite (gfx),
+      // items after the player draw above it (gfxTop). The order is
+      // identical to the old single-layer pass in both modes.
+      const gg = it.depth <= pDepth ? g : gTop;
+      if (it.b && it.part === 'floor') this.drawInteriorFloor(gg, it.b, it.bi ?? -1);
+      else if (it.b && it.part === 'walls') this.drawInteriorWalls(gg, it.b, it.bi ?? -1, it.alpha);
+      else if (it.b) this.drawBuilding(gg, it.b, it.bi ?? -1, it.alpha, it.hideRoof ?? false);
+      else if (it.z) this.drawZombie(gg, it.z, it.alpha);
+      else if (it.corpse) this.drawCorpse(gg, it.corpse);
+      else if (it.p) this.drawPickup(gg, it.p);
+      else if (it.f) this.drawFurniture(gg, it.f);
+      else if (it.gi) this.drawGroundItem(gg, it.gi);
+      else if (it.bl) this.drawBuilt(gg, it.bl);
+      else if (it.gen) this.drawGenerator(gg, it.gen);
+      else if (it.fire) this.drawCampfire(gg, it.fire);
+      else if (it.pool) this.drawFirePool(gg, it.pool);
+      else if (it.trap) this.drawTrap(gg, it.trap);
+      else if (it.car) this.drawCar(gg, it.car);
+      else if (it.pump) this.drawPump(gg, it.pump);
+      else if (it.tree) this.drawTree(gg, it.tree);
+      else if (it.prop) this.drawProp(gg, it.prop);
+      else this.drawPlayer(gg);
     }
     // GĐ9: headlight cone at night (lights on, driving) — a warm wedge
     // ahead of the car, drawn after everything so it reads as light
     if (this.driving && this.driving.lights) {
       const hour = (this.clockMin % SURVIVAL.minutesPerDay) / 60;
       const { sunrise, sunset } = SEASON_PARAMS[this.currentSeason()];
-      if (isNight(hour, sunrise, sunset)) this.drawHeadlights(g, this.driving);
+      if (isNight(hour, sunrise, sunset)) this.drawHeadlights(gTop, this.driving);
     }
     // GĐ4: placement ghost — the tile in front of the player
     if (this.placing) {
@@ -9934,26 +9982,28 @@ export class MapScene extends Phaser.Scene {
       const p2 = worldToScreen(gh.x + 0.5, gh.y - 0.5, 0);
       const p3 = worldToScreen(gh.x + 0.5, gh.y + 0.5, 0);
       const p4 = worldToScreen(gh.x - 0.5, gh.y + 0.5, 0);
-      g.fillStyle(color, 0.35);
-      g.fillPoints([p1, p2, p3, p4], true);
-      g.lineStyle(2, color, 0.9);
-      g.strokePoints([p1, p2, p3, p4], true);
+      gTop.fillStyle(color, 0.35);
+      gTop.fillPoints([p1, p2, p3, p4], true);
+      gTop.lineStyle(2, color, 0.9);
+      gTop.strokePoints([p1, p2, p3, p4], true);
       // a faint preview of the height for walls
       if (this.placing.buildKind === 'wall') {
         const t1 = worldToScreen(gh.x - 0.5, gh.y - 0.5, 2.2);
         const t2 = worldToScreen(gh.x + 0.5, gh.y - 0.5, 2.2);
-        g.lineStyle(1, color, 0.5);
-        g.lineBetween(p1.x, p1.y, t1.x, t1.y);
-        g.lineBetween(p2.x, p2.y, t2.x, t2.y);
-        g.lineBetween(t1.x, t1.y, t2.x, t2.y);
+        gTop.lineStyle(1, color, 0.5);
+        gTop.lineBetween(p1.x, p1.y, t1.x, t1.y);
+        gTop.lineBetween(p2.x, p2.y, t2.x, t2.y);
+        gTop.lineBetween(t1.x, t1.y, t2.x, t2.y);
       }
     }
     // GĐ1: katana slash arc, drawn on top while the swing lasts
-    if (this.swingT > 0) this.drawSlash(g);
+    if (this.swingT > 0) this.drawSlash(gTop);
     // GĐ11: gunshot tracer + muzzle flash, drawn on top while it lasts
-    if (this.shotT > 0) this.drawShot(g);
+    if (this.shotT > 0) this.drawShot(gTop);
     // GĐ12: helicopter body (in the air, above the roofs) + its rotor
-    if (this.heliFlight) this.drawHelicopter(g);
+    if (this.heliFlight) this.drawHelicopter(gTop);
+    // PIXELLAB TRIAL: place + animate the sprite between the layers
+    this.updateNinjaSprite();
   }
 
   /** GĐ4: a built wall (extruded box, 2.2m) or a storage crate (0.9m box). */
@@ -10929,6 +10979,11 @@ export class MapScene extends Phaser.Scene {
     // shadow
     g.fillStyle(C.shadow, 0.25);
     g.fillEllipse(sx, sy - 1, 13 * S, 4 * S);
+    // PIXELLAB TRIAL: in sprite mode the ring + shadow above are all
+    // drawPlayer does — the body is the sprite image (updateNinjaSprite),
+    // drawn between the two world layers. The code-drawn body below
+    // stays intact: flip USE_PIXELLAB_NINJA to false to get it back.
+    if (USE_PIXELLAB_NINJA) return;
     // legs (alternate while walking)
     g.fillStyle(0x2e2e38, 1);
     g.fillRect(sx - 4 * S + swing * 0.5, sy - 9 * S, 3 * S, 8 * S);
@@ -10952,6 +11007,27 @@ export class MapScene extends Phaser.Scene {
     // katana at the hip
     g.fillStyle(0x1a1a22, 1);
     g.fillRect(sx + f * 5 * S, sy - 15 * S - bob, 2 * S, 8 * S);
+  }
+
+  /** PIXELLAB TRIAL: position + animate the sprite between the two
+   * world layers. Hidden while driving (the player is inside the
+   * car); otherwise it replaces the code-drawn body — the ring and
+   * shadow still come from drawPlayer, and the slash arc still draws
+   * over the top of the sprite (it lives in the top layer). */
+  private updateNinjaSprite(): void {
+    const sp = this.ninjaSprite;
+    if (!sp) return;
+    if (this.driving) {
+      sp.setVisible(false);
+      return;
+    }
+    const p = worldToScreen(this.player.x, this.player.y, 0);
+    const anim: NinjaAnim = !this.player.moving ? 'idle' : this.player.running ? 'run' : 'walk';
+    const dir = ninjaDirIndex(this.faceDir.x, this.faceDir.y);
+    const col = ninjaFrameCol(anim, this.player.walkPhase, this.ninjaIdleT);
+    sp.setTexture(NINJA_SHEETS[anim].key, ninjaFrameIndex(anim, dir, col));
+    sp.setPosition(Math.round(p.x), Math.round(p.y));
+    sp.setVisible(true);
   }
 
   // --- GĐ1: zombie / pickup / slash drawing ----------------------------------

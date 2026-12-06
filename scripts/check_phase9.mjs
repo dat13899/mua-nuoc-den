@@ -382,7 +382,7 @@ check('MapScene isBlocked treats cars as solid obstacles (pedestrians + zombies 
   scene.includes('private isBlocked(x: number, y: number, ignoreCar?: CarState)') &&
   scene.includes('pointInCar(x, y, c, 0.15)'), '');
 check('MapScene draws cars (rotated box, damage darkening, headlights) + pumps + the headlight cone at night, and hides the ninja while driving',
-  scene.includes('drawCar(g, it.car)') && scene.includes('drawPump(g, it.pump)') &&
+  scene.includes('drawCar(gg, it.car)') && scene.includes('drawPump(gg, it.pump)') &&
   scene.includes('drawHeadlights') && scene.includes('if (!this.driving) items.push({ depth: pDepth'), '');
 check('MapScene HUD shows the driving status (speed, fuel, engine, body, lights) + driving keys, and fuel/parts/spare tires in the info block',
   scene.includes('Xe: ${t.name}') && scene.includes('W: ga') &&

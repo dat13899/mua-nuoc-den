@@ -284,7 +284,7 @@ check(
 );
 check('MapScene wires scatterProps + computeShopfronts', /scatterProps\(this\.map, this\.trees\)/.test(mapSceneSrc) && /computeShopfronts\(this\.map\)/.test(mapSceneSrc), 'wiring missing');
 check('isBlocked checks solid props via propsNear', /propsNear\(x, y, 2\)/.test(mapSceneSrc) && /Math\.hypot\(x - p\.x, y - p\.y\) < p\.r/.test(mapSceneSrc), 'prop collision missing');
-check('draw() draws ground props + depth-sorts solid props', /drawProp\(g, p\)/.test(mapSceneSrc) && /drawProp\(g, it\.prop\)/.test(mapSceneSrc), 'drawProp wiring missing');
+check('draw() draws ground props + depth-sorts solid props', /drawProp\(g, p\)/.test(mapSceneSrc) && /drawProp\(gg, it\.prop\)/.test(mapSceneSrc), 'drawProp wiring missing');
 check('drawBuilding uses houseDetailFor + gable roofs', /houseDetailFor\(bIdx, b, this\.shopfronts\.get\(bIdx\)/.test(mapSceneSrc) && /drawGableRoof\(/.test(mapSceneSrc), 'detail wiring missing');
 
 // --- rain dim: intended GĐ8 overcast darkening, NOT a bug -------------------

@@ -433,7 +433,7 @@ check('scene: shoot() is wired (muzzle flash + tracer, sound, wear, jam roll, HU
   scene.includes('Math.random() < jamChance(w.condition)') &&
   scene.includes('if (this.invOpen) this.buildPanel();'), '');
 check('scene: tracer drawn next to the slash arc; shotT decays in both update branches',
-  scene.includes('if (this.shotT > 0) this.drawShot(g);') &&
+  scene.includes('if (this.shotT > 0) this.drawShot(gTop);') &&
   (scene.match(/if \(this\.shotT > 0\) this\.shotT -= dt;/g) || []).length === 2, '');
 check('scene: HUD shows the gun magazine + condition + reserve; hint bar says "J bắn · R nạp đạn" with a gun',
   scene.includes('Súng: ${gd.name} — ${gunAmmo(g)}/${gd.magSize ?? 0} viên (${Math.round(g.condition)}%)') &&

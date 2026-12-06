@@ -29,3 +29,4 @@ export * from '../src/metalworking'; // GĐ14: metalworking (welding)
 export * from '../src/fire'; // GĐ14: fire — campfires, molotov pools, burning corpses
 export * from '../src/tailoring'; // GĐ14: tailoring (may vá)
 export * from '../src/trapping'; // GĐ15: trapping (bẫy thú)
+export * from '../src/ninjapix'; // PIXELLAB TRIAL: ninja sprite swap (direction map + frame timing — pure)

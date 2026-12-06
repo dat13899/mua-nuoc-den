@@ -343,7 +343,7 @@ check('render: trees keep 2.5m clear of roads', (() => {
   }
   return true;
 })(), '');
-check('render: MapScene draws trees in the depth sort and blocks on trunks', scene.includes('drawTree(g, it.tree)') && scene.includes('treesNear(x, y, 2)'), '');
+check('render: MapScene draws trees in the depth sort and blocks on trunks', scene.includes('drawTree(gg, it.tree)') && scene.includes('treesNear(x, y, 2)'), '');
 
 // --- graphics: player readability ------------------------------------------------
 check('render: default zoom raised from 0.55 to 0.75 (UI polish: was 0.65)', DEFAULT_ZOOM === 0.75 && scene.includes('private zoom = DEFAULT_ZOOM') && !scene.includes('private zoom = 0.55'), '');

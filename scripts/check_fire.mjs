@@ -438,8 +438,10 @@ check('campfires block other builds on their tile (buildValidity)',
 check('campfires + pools join the depth sort and are drawn',
   scene.includes('items.push({ depth: cf.x + cf.y, fire: cf, alpha: 1 });') &&
   scene.includes('items.push({ depth: p.x + p.y - 0.01, pool: p, alpha: 1 });') &&
-  scene.includes('else if (it.fire) this.drawCampfire(g, it.fire);') &&
-  scene.includes('else if (it.pool) this.drawFirePool(g, it.pool);'),
+  // PIXELLAB TRIAL: the sorted loop draws into gg (the layer variable —
+  // gfx below the player, gfxTop above), not g any more.
+  scene.includes('else if (it.fire) this.drawCampfire(gg, it.fire);') &&
+  scene.includes('else if (it.pool) this.drawFirePool(gg, it.pool);'),
   'no campfire/pool drawing');
 check('a burning corpse draws flames; a zombie in a pool draws flames',
   scene.includes('if (this.burningCorpses.has(c.id)) {') &&
