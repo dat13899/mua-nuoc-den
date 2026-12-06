@@ -459,5 +459,13 @@ if (bachmai.status !== 0) {
   failed = true;
   console.log(`!! check_bachmai.mjs FAILED (exit ${bachmai.status})`);
 }
+// GĐ46 Erosion: world overgrows with days survived (stage table,
+// stage-gated cracks/grime, weeds, forage bonus, save round-trip)
+console.log('\n=== check_erosion.mjs ===');
+const erosion = spawnSync(process.execPath, ['scripts/check_erosion.mjs'], { stdio: 'inherit' });
+if (erosion.status !== 0) {
+  failed = true;
+  console.log(`!! check_erosion.mjs FAILED (exit ${erosion.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

@@ -200,8 +200,8 @@ check('scene: groans use groanRange and Deaf silences them',
   scene.includes('<= groanRange'), '');
 check('scene: bodyTempTarget passes coldResist',
   scene.includes('this.character.effects.coldResist'), '');
-check('scene: forage passes forageFindBonus (both the main roll and the Outdoorsman re-roll)',
-  scene.includes('forageRoll(Math.random, findBonus)') &&
+check('scene: forage passes forageFindBonus + erosion bonus (both the main roll and the Outdoorsman re-roll)',
+  (scene.match(/forageRoll\(Math\.random, findBonus, forageBonus\(this\.erosionStage\)\)/g) || []).length === 2 &&
   scene.includes('const findBonus = this.character.effects.forageFindBonus'), '');
 
 // --- creation layout: 21 traits must fit ------------------------------------------

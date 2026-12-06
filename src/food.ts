@@ -417,9 +417,13 @@ export interface ForageResult {
  * GĐ15 `findBonus`: Keen Eyesight (+0.10) / Short Sighted (-0.10)
  * widens / narrows the success band — the split between berries,
  * mushrooms and herbs keeps its proportions inside the band.
+ * GĐ46 `erosionBonus`: overgrown areas forage better (see
+ * forageBonus() in erosion.ts: +0.04/stage, cap +0.16). The total
+ * success band is clamped to 0.95 so Keen Eyesight + stage 4 can
+ * never make foraging a certainty.
  */
-export function forageRoll(rng: () => number, findBonus = 0): ForageResult | null {
-  const success = 0.8 + findBonus; // 0.8 base, 0.9 keen, 0.7 poor
+export function forageRoll(rng: () => number, findBonus = 0, erosionBonus = 0): ForageResult | null {
+  const success = Math.min(0.95, 0.8 + findBonus + erosionBonus); // 0.8 base, 0.9 keen, 0.7 poor
   const r = rng();
   if (r >= success) return null;
   const x = r / success; // 0..1 inside the success band

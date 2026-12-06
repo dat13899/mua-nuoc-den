@@ -181,6 +181,9 @@ export interface InventorySave {
 export interface RunSave {
   runSeed: number;
   clockMin: number;
+  /** GĐ46: erosion stage at save time (optional — old saves do not
+   * have it; they load with the stage derived from the day survived). */
+  erosionStage?: number;
   kills: number;
   player: {
     x: number;
@@ -627,6 +630,14 @@ export function validateSave(data: unknown): SaveData | null {
   if (
     r.inventory.baseCapacity !== undefined &&
     (!isNum(r.inventory.baseCapacity) || r.inventory.baseCapacity < 0)
+  ) {
+    return null;
+  }
+  // GĐ46: erosion stage is optional (old saves do not have it); when
+  // present it must be a finite number in stage range.
+  if (
+    r.erosionStage !== undefined &&
+    (!isNum(r.erosionStage) || r.erosionStage < 0 || r.erosionStage > 4)
   ) {
     return null;
   }

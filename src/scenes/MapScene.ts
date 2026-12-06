@@ -753,6 +753,17 @@ import {
   wetFactor,
   type SurfaceDetail,
 } from '../surfacedetail';
+// GĐ46: erosion — thế giới hoang hóa theo ngày đã sống (stage lọc lớp
+// mặt đất + cỏ dại, bonus hái lượm; thuần, không Phaser)
+import {
+  EROSION_MAX_STAGE,
+  drawErosionWeeds,
+  erosionStage,
+  erosionWeeds,
+  forageBonus,
+  visibleSurfaceDetails,
+  type WeedTuft,
+} from '../erosion';
 import { buildWorldCover, drawWorldCover, type WorldCover } from '../worldcover';
 // UI polish: every UI text uses the system sans stack (Vietnamese
 // diacritics render attached) — see src/ui.ts.
@@ -1476,6 +1487,11 @@ export class MapScene extends Phaser.Scene {
   /** GĐ16: surface details (seeded scatter — litter/cracks/puddles/
    * grime/poles/laundry/AC/signs), drawn in two layers (see draw()) */
   private surface: SurfaceDetail[] = [];
+  // GĐ46: erosion — stage-filtered ground layer + weed tufts, rebuilt
+  // only when the stage changes (day-driven; see rebuildErosion).
+  private erosionStage = 0;
+  private erosionSurface: SurfaceDetail[] = [];
+  private erosionWeeds: WeedTuft[] = [];
   /** GĐ16: ground cover layer (sidewalk/alley/yard/park/market/site) */
   private worldCover: WorldCover | null = null;
   private propGrid = new Map<string, StreetProp[]>();
@@ -1590,6 +1606,10 @@ export class MapScene extends Phaser.Scene {
     this.props = scatterProps(this.map, this.trees);
     // GĐ16: surface details (deterministic scatter)
     this.surface = scatterSurfaceDetails(this.map);
+    // GĐ46: erosion — build the stage-filtered ground layer + weed
+    // tufts for the current day (applySaveData rebuilds them again
+    // with the stored stage for a loaded run)
+    this.rebuildErosion();
     // GĐ27: clipped water/river, bridges, crosswalks, Hanoi 1993 streetscape & landmark pins
     this.cachedStreetPoles = null;
     this.mapDetails = buildHanoiMapDetails(this.map, this.mapBBox, this.getStreetPoles());
@@ -3029,10 +3049,23 @@ export class MapScene extends Phaser.Scene {
     }
   }
 
+  /** GĐ46: rebuild the stage-filtered ground layer + weed tufts.
+   * `stage` defaults to the stage derived from the day survived; the
+   * load path passes the stored stage so an old save keeps its
+   * snapshot until the next day boundary re-derives it. */
+  private rebuildErosion(stage = erosionStage(clockParts(this.clockMin).day)): void {
+    this.erosionStage = stage;
+    this.erosionSurface = visibleSurfaceDetails(this.surface, stage);
+    this.erosionWeeds = erosionWeeds(this.surface, stage);
+  }
+
   // GĐ2: 1 real second = 0.4 in-game minutes (Zomboid: 1 real hour = 1 day)
   // GĐ4: while asleep the clock runs 10x faster (Zomboid fast-forward)
   private tickClock(dt: number): void {
     this.clockMin += dt * SURVIVAL.minPerRealSec * (this.sleeping ? SLEEP.timeMult : 1);
+    // GĐ46: erosion stage follows the day survived — rebuild the
+    // stage-filtered ground layer when the stage changes.
+    if (erosionStage(clockParts(this.clockMin).day) !== this.erosionStage) this.rebuildErosion();
   }
 
   private tickStats(dt: number): void {
@@ -5916,6 +5949,8 @@ export class MapScene extends Phaser.Scene {
     return {
       runSeed: this.runSeed,
       clockMin: this.clockMin,
+      // GĐ46: erosion stage at save time (old saves have no field)
+      erosionStage: this.erosionStage,
       kills: this.kills,
       player: {
         x: this.player.x,
@@ -6015,6 +6050,14 @@ export class MapScene extends Phaser.Scene {
   private applySaveData(d: SaveData): void {
     const r = d.run;
     this.clockMin = r.clockMin;
+    // GĐ46: erosion stage — old saves have no field and load with the
+    // stage derived from the day survived; a stored stage is clamped
+    // and used as-is, and re-derives at the next day boundary.
+    this.rebuildErosion(
+      typeof r.erosionStage === 'number' && Number.isFinite(r.erosionStage)
+        ? Math.max(0, Math.min(EROSION_MAX_STAGE, Math.floor(r.erosionStage)))
+        : erosionStage(clockParts(this.clockMin).day),
+    );
     this.kills = r.kills;
     this.player.x = r.player.x;
     this.player.y = r.player.y;
@@ -9939,9 +9982,10 @@ export class MapScene extends Phaser.Scene {
     } else if (a.kind === 'forage') {
       // GĐ7: Outdoorsman gets a second forage roll (better forager)
       // GĐ15: Keen Eyesight / Short Sighted shift the find chance
+      // GĐ46: overgrown areas forage better (erosion stage bonus)
       const findBonus = this.character.effects.forageFindBonus;
-      let res = forageRoll(Math.random, findBonus);
-      if (!res && this.character.effects.has('outdoorsman')) res = forageRoll(Math.random, findBonus);
+      let res = forageRoll(Math.random, findBonus, forageBonus(this.erosionStage));
+      if (!res && this.character.effects.has('outdoorsman')) res = forageRoll(Math.random, findBonus, forageBonus(this.erosionStage));
       if (!res) {
         this.showNotice('Không tìm thấy gì ăn được');
         return;
@@ -11650,8 +11694,11 @@ export class MapScene extends Phaser.Scene {
     }
 
     // GĐ16: surface details — ground layer (litter/cracks/puddles/
-    // grime), drawn after ground props so they sit on the ground
-    drawSurfaceDetails(g, this.surface, { minX: wMinX, maxX: wMaxX, minY: wMinY, maxY: wMaxY }, wetFactor(this.currentWeather()), 'ground');
+    // grime), drawn after ground props so they sit on the ground.
+    // GĐ46: the ground list is stage-filtered (cracks/grime grow with
+    // the erosion stage) and weed tufts draw right after it.
+    drawSurfaceDetails(g, this.erosionSurface, { minX: wMinX, maxX: wMaxX, minY: wMinY, maxY: wMaxY }, wetFactor(this.currentWeather()), 'ground');
+    drawErosionWeeds(g, this.erosionWeeds, { minX: wMinX, maxX: wMaxX, minY: wMinY, maxY: wMaxY });
     // GĐ25: persistent blood decals on asphalt/floors
     for (const bd of this.bloodDecals) {
       if (bd.x < wMinX - 2 || bd.x > wMaxX + 2 || bd.y < wMinY - 2 || bd.y > wMaxY + 2) continue;
