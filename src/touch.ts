@@ -702,10 +702,21 @@ export function touchLayout(
     const qBottomY = H - mBottom - Math.max(rowR, smallR);
     const q1x = intX - intR - 10 - rowR; // Ăn
     const q2x = q1x - 2 * rowR - 10; // Uống
-    quickRow.push(
-      { action: 'eat', x: q1x, y: qBottomY, r: rowR },
-      { action: 'drink', x: q2x, y: qBottomY, r: rowR },
-    );
+    // GĐ48: khi lái ở màn ngang hẹp, khoảng trống đáy giữa CHẠY và
+    // nút nhanh trái nhất có thể không đủ cho cặp nút lái ở CỠ ĐẦY
+    // (4*smallR+16) — ở 700×390 cỡ L, Đèn đè CHẠY còn Đổ xăng đè
+    // Uống; ở 700×390 cỡ M và 778×390 cỡ L cặp nút bị co lại dưới
+    // cỡ đầy. Ẩn Ăn/Uống khi lái trong trường hợp đó (vẫn ăn/uống
+    // được qua túi đồ I — nút lái quan trọng hơn khi đang lái) để
+    // khoảng trống mở rộng tới nút TƯƠNG TÁC và cặp nút giữ cỡ đầy.
+    const quickHiddenWhileDriving =
+      driving && (q2x - rowR - 8) - (runX + runR + 8) < 4 * smallR + 16;
+    if (!quickHiddenWhileDriving) {
+      quickRow.push(
+        { action: 'eat', x: q1x, y: qBottomY, r: rowR },
+        { action: 'drink', x: q2x, y: qBottomY, r: rowR },
+      );
+    }
 
     // Hàng panel: y = max(dưới HUD/stats, trên đáy) — màn cao thì bám
     // đáy (trong tầm với), màn thấp thì bám dưới HUD. Khoảng cách dưới
@@ -752,37 +763,64 @@ export function touchLayout(
       }
     } else {
       // Lưới 3+2: 3 panel trên + 2 panel dưới; 2 nhanh nối đuôi hàng trên.
-      const topXs = [0, 1, 2].map((i) => panelX0 + i * panelGap);
-      for (let i = 0; i < 3; i++) {
-        panelRow.push({ action: PANEL_ACTIONS[i], x: topXs[i], y: panelY, r: rowR });
+      // GĐ48: khi lái thì KHÔNG vẽ lưới — hàng dưới lưới trước đây
+      // đè lên nút lái (Đèn/Đổ xăng) ở đáy, không bấm được. Hàng
+      // panel ẩn khi lái ở màn hẹp (5 nút vẫn mở được sau khi dừng/
+      // xuống xe); cặp nút lái được đặt vào band panel ở dưới. Màn
+      // hẹp + không lái: lưới vẫn hiện như cũ.
+      if (!driving) {
+        const topXs = [0, 1, 2].map((i) => panelX0 + i * panelGap);
+        for (let i = 0; i < 3; i++) {
+          panelRow.push({ action: PANEL_ACTIONS[i], x: topXs[i], y: panelY, r: rowR });
+        }
+        const bottomY = panelY + panelGap;
+        for (let i = 0; i < 2; i++) {
+          panelRow.push({ action: PANEL_ACTIONS[3 + i], x: panelX0 + i * panelGap, y: bottomY, r: rowR });
+        }
+        const q3x = topXs[2] + panelGap;
+        const q4x = q3x + panelGap;
+        quickRow.push(
+          { action: 'weapon', x: q3x, y: panelY, r: rowR },
+          { action: 'sneak', x: q4x, y: panelY, r: rowR },
+        );
       }
-      const bottomY = panelY + panelGap;
-      for (let i = 0; i < 2; i++) {
-        panelRow.push({ action: PANEL_ACTIONS[3 + i], x: panelX0 + i * panelGap, y: bottomY, r: rowR });
-      }
-      const q3x = topXs[2] + panelGap;
-      const q4x = q3x + panelGap;
-      quickRow.push(
-        { action: 'weapon', x: q3x, y: panelY, r: rowR },
-        { action: 'sneak', x: q4x, y: panelY, r: rowR },
-      );
     }
 
     // Khoảng trống đáy giữa CHẠY và nút nhanh trái nhất (q2): nút lái
     // (khi lái) và pills (khi đi bộ) dùng chung — không bao giờ cùng lúc.
+    // GĐ48: Ăn/Uống đã bị ẩn khi lái ở màn hẹp (xem trên) — khoảng
+    // trống mở rộng tới nút TƯƠNG TÁC trong trường hợp đó.
     const gapL = runX + runR + 8;
-    const gapR = q2x - rowR - 8;
+    const gapR = quickHiddenWhileDriving ? intX - intR - 8 : q2x - rowR - 8;
     const gapCx = (gapL + gapR) / 2;
     if (driving) {
-      // uiux-fix (5): nút lái phải vừa khoảng trống đáy — ở cỡ L +
-      // insets bên lớn, cặp nút (r = smallR) rộng hơn khoảng trống
-      // (cần 4*smallR+16, chỉ có ~142px) nên Đổ xăng đè lên nút
-      // Uống. Co nút lái lại vừa khoảng trống (sàn 22px = đường kính
-      // 44px, vẫn đạt chuẩn nút chạm); màn thường không chạm sàn
-      // này nên cỡ nút không đổi.
-      const driveR = Math.min(smallR, Math.max(22, (gapR - gapL - 16) / 4));
-      headlights = { x: gapCx - driveR - 8, y: qBottomY, r: driveR };
-      refuel = { x: gapCx + driveR + 8, y: qBottomY, r: driveR };
+      if (!singleOk) {
+        // GĐ48: hàng panel gập lưới khi lái ở màn ngang hẹp — hàng
+        // panel đã ẩn (nhánh lưới trên), đặt cặp nút lái vào band
+        // panel (2 slot đầu) thay vì đáy: đáy ở màn hẹp không còn
+        // chỗ (kể cả khi đã ẩn Ăn/Uống). Cặp nút kẹp vào trong màn
+        // nếu band panel tràn mép phải. Cặp nút lấy CỠ NÚT PANEL
+        // (rowR) chứ không phải smallR: ở 500×390 cỡ L, nút lái cỡ
+        // đầy (73,6px) không vừa band panel với đủ clearance — band
+        // bị kẹp giữa vùng HUD (đáy y=210) và cụm ĐÁNH/TƯƠNG TÁC,
+        // cửa sổ y cho r=36,8 chỉ rộng ~0,7px; nút cỡ panel (64px)
+        // thì thừa đủ mọi phía và vẫn trên chuẩn ngón cái 56px. Ở
+        // cỡ S/M thì smallR == rowR nên cỡ nút không đổi.
+        const driveR = rowR;
+        const pairX0 = Math.min(panelX0, W - mSide - (4 * driveR + 16));
+        headlights = { x: pairX0, y: panelY, r: driveR };
+        refuel = { x: pairX0 + 2 * (driveR + 8), y: panelY, r: driveR };
+      } else {
+        // uiux-fix (5): nút lái phải vừa khoảng trống đáy — ở cỡ L +
+        // insets bên lớn, cặp nút (r = smallR) rộng hơn khoảng trống
+        // (cần 4*smallR+16, chỉ có ~142px) nên Đổ xăng đè lên nút
+        // Uống. Co nút lái lại vừa khoảng trống (sàn 22px = đường kính
+        // 44px, vẫn đạt chuẩn nút chạm); màn thường không chạm sàn
+        // này nên cỡ nút không đổi.
+        const driveR = Math.min(smallR, Math.max(22, (gapR - gapL - 16) / 4));
+        headlights = { x: gapCx - driveR - 8, y: qBottomY, r: driveR };
+        refuel = { x: gapCx + driveR + 8, y: qBottomY, r: driveR };
+      }
     }
     // Pills: 2 hàng dưới hàng panel (lưới thì lấy hàng dưới cùng),
     // tối đa 2/hàng (3/hàng nếu đủ rộng), nhãn vừa khung.

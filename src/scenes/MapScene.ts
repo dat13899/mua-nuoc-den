@@ -447,6 +447,7 @@ import {
   distToCarRect,
   driveStep,
   engineRepairAmount,
+  findExitSpot,
   fuelForDistance,
   hotwireChance,
   mechanicsTimeMult,
@@ -5010,12 +5011,16 @@ export class MapScene extends Phaser.Scene {
     const px = -Math.sin(car.angle);
     const py = Math.cos(car.angle);
     const side = (z.x - car.x) * px + (z.y - car.y) * py >= 0 ? 1 : -1;
-    const nx = z.x + px * side * 2;
-    const ny = z.y + py * side * 2;
-    if (!this.isBlocked(nx, ny, car)) {
-      z.x = nx;
-      z.y = ny;
-    }
+    // GĐ48: the old 2m sideways jump could land the zombie INSIDE a
+    // house (34.5% of sampled jumps on the real map) — a 2m step jumps
+    // the 0.5m wall band. Substepped like the melee knockbacks
+    // (eye-fix3): the zombie slides along the wall and stops at its
+    // edge instead of teleporting through it.
+    const [kx, ky] = moveAxisSeparated(z.x, z.y, px * side, py * side, 2, (x, y) =>
+      this.isBlocked(x, y, car),
+    );
+    z.x = kx;
+    z.y = ky;
     if (z.hp <= 0) this.killZombie(z); // GĐ13: leaves a corpse
     if (speed > VEHICLES.joltSpeed) this.damagePlayer(VEHICLES.joltDamage, true);
     if (
@@ -5131,31 +5136,24 @@ export class MapScene extends Phaser.Scene {
       return;
     }
     if (this.timed) this.cancelTimed('Đã xuống xe — công việc bị ngắt');
-    // step out on the driver's side; try the other side, then the rear
-    // / front, then the diagonals (the spots clear the longest car,
-    // 6.5m, and the widest, 2.3m)
-    const fx = Math.cos(car.angle);
-    const fy = Math.sin(car.angle);
-    const px = -fy;
-    const py = fx;
-    const spots: [number, number][] = [
-      [car.x + px * 2.5, car.y + py * 2.5],
-      [car.x - px * 2.5, car.y - py * 2.5],
-      [car.x - fx * 4, car.y - fy * 4],
-      [car.x + fx * 4, car.y + fy * 4],
-      [car.x + px * 2.5 + fx * 2, car.y + py * 2.5 + fy * 2],
-      [car.x - px * 2.5 - fx * 2, car.y - py * 2.5 - fy * 2],
-      [car.x + px * 2.5 - fx * 2, car.y + py * 2.5 - fy * 2],
-      [car.x - px * 2.5 + fx * 2, car.y - py * 2.5 + fy * 2],
-    ];
+    // GĐ48: step-out spots must be outside buildings, not just
+    // unblocked — buildings are hollow shells, so the old "first spot
+    // that is not blocked" put the player INTO a house (7/100 cars
+    // parked next to a house on the real map). findExitSpot tries the
+    // 8 primary spots, then widening rings, and returns null when the
+    // car is fully boxed in — then the player stays in the car.
+    const spot = findExitSpot(
+      car.x,
+      car.y,
+      car.angle,
+      (x, y) => this.isBlocked(x, y, car),
+      (x, y) => this.insideBuilding(x, y) >= 0,
+    );
     let placed = false;
-    for (const [sx, sy] of spots) {
-      if (!this.isBlocked(sx, sy, car)) {
-        this.player.x = sx;
-        this.player.y = sy;
-        placed = true;
-        break;
-      }
+    if (spot) {
+      this.player.x = spot.x;
+      this.player.y = spot.y;
+      placed = true;
     }
     if (!placed && !forced) {
       this.showNotice('Không có chỗ xuống xe — xe kẹt sát tường');
@@ -5164,10 +5162,29 @@ export class MapScene extends Phaser.Scene {
     if (!placed) {
       // wrecked and boxed in: drop the player on the nearest road point
       // (the car itself is a solid obstacle — standing inside its
-      // footprint would trap the player)
+      // footprint would trap the player). nearestRoadPoint is walkable
+      // by construction (it skips points inside buildings/water); if
+      // that ever failed, a wide ring search is the last resort before
+      // giving up and keeping the road point.
       const rp = nearestRoadPoint(this.map, car.x, car.y);
-      this.player.x = rp.x;
-      this.player.y = rp.y;
+      let px = rp.x;
+      let py = rp.y;
+      if (this.insideBuilding(px, py) >= 0) {
+        const far = findExitSpot(
+          car.x,
+          car.y,
+          car.angle,
+          (x, y) => this.isBlocked(x, y, car),
+          (x, y) => this.insideBuilding(x, y) >= 0,
+          12,
+        );
+        if (far) {
+          px = far.x;
+          py = far.y;
+        }
+      }
+      this.player.x = px;
+      this.player.y = py;
     }
     // the engine turns off when you get out (Zomboid keeps it running,
     // but an idling car would burn fuel and attract zombies forever)
@@ -5176,6 +5193,8 @@ export class MapScene extends Phaser.Scene {
     this.driving = null;
     this.nearPumpIdx = null;
     this.player.moving = false;
+    const fx = Math.cos(car.angle);
+    const fy = Math.sin(car.angle);
     this.faceDir.x = fx;
     this.faceDir.y = fy;
     if (!forced) this.showNotice('Đã xuống xe');

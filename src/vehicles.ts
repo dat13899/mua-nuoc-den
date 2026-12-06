@@ -242,6 +242,7 @@ export function pointInCar(
 }
 
 /** Distance from a point to the car's footprint (0 when inside). */
+/** Distance from a point to the car's footprint (0 when inside). */
 export function distToCarRect(
   x: number,
   y: number,
@@ -257,6 +258,67 @@ export function distToCarRect(
   const ex = Math.max(0, Math.abs(lx) - t.length / 2);
   const ey = Math.max(0, Math.abs(ly) - t.width / 2);
   return Math.hypot(ex, ey);
+}
+
+// GĐ48 — exit-spot search: the old exitCar only checked `isBlocked`
+// when choosing where to step out, and buildings are hollow shells
+// (only the 0.5m wall band blocks), so a spot inside a house interior
+// passed `!isBlocked` and the player stepped out INTO the house —
+// 7/100 sampled cars parked next to a house on the real map. The
+// search below also requires `!insideBuilding`, and widens the ring
+// when the 8 primary spots are all bad, instead of placing the player
+// anywhere.
+/**
+ * The 8 primary exit spots around a car (same geometry exitCar has
+ * always used: driver's side ±2.5m, rear/front ±4m, 4 diagonals — the
+ * spots clear the longest car, 6.5m, and the widest, 2.3m).
+ */
+export function exitSpots(carX: number, carY: number, angle: number): [number, number][] {
+  const fx = Math.cos(angle);
+  const fy = Math.sin(angle);
+  const px = -fy;
+  const py = fx;
+  return [
+    [carX + px * 2.5, carY + py * 2.5],
+    [carX - px * 2.5, carY - py * 2.5],
+    [carX - fx * 4, carY - fy * 4],
+    [carX + fx * 4, carY + fy * 4],
+    [carX + px * 2.5 + fx * 2, carY + py * 2.5 + fy * 2],
+    [carX - px * 2.5 - fx * 2, carY - py * 2.5 - fy * 2],
+    [carX + px * 2.5 - fx * 2, carY + py * 2.5 - fy * 2],
+    [carX - px * 2.5 + fx * 2, carY - py * 2.5 + fy * 2],
+  ];
+}
+
+/** Ring radii tried around the car when the 8 primary spots are bad. */
+export const EXIT_RING_MAX_RADIUS = 8;
+
+/** First exit spot that is neither blocked nor inside a building: the
+ * 8 primary spots first, then expanding rings (8 directions in the
+ * car's frame, radius 3m up to `maxRadius`). Returns null when the car
+ * is fully boxed in — the caller keeps the player in the car
+ * (non-forced) or falls back to the nearest road point (wrecked). */
+export function findExitSpot(
+  carX: number,
+  carY: number,
+  angle: number,
+  isBlocked: (x: number, y: number) => boolean,
+  insideBuilding: (x: number, y: number) => boolean,
+  maxRadius = EXIT_RING_MAX_RADIUS,
+): { x: number; y: number } | null {
+  const ok = (x: number, y: number): boolean => !isBlocked(x, y) && !insideBuilding(x, y);
+  for (const [sx, sy] of exitSpots(carX, carY, angle)) {
+    if (ok(sx, sy)) return { x: sx, y: sy };
+  }
+  for (let r = 3; r <= maxRadius; r++) {
+    for (let k = 0; k < 8; k++) {
+      const a = angle + (k * Math.PI) / 4;
+      const x = carX + Math.cos(a) * r;
+      const y = carY + Math.sin(a) * r;
+      if (ok(x, y)) return { x, y };
+    }
+  }
+  return null;
 }
 
 // --- driving kinematics (pure: no collision — the scene tests the move) -----

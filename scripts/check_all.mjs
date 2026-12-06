@@ -476,5 +476,14 @@ if (exercise.status !== 0) {
   failed = true;
   console.log(`!! check_exercise.mjs FAILED (exit ${exercise.status})`);
 }
+// GĐ48 Car-exit: exit spots must be outside buildings (findExitSpot),
+// the car-vs-zombie knockback is substepped (no jump through walls),
+// and the driving buttons are reachable on narrow landscape screens
+console.log('\n=== check_carexit.mjs ===');
+const carexit = spawnSync(process.execPath, ['scripts/check_carexit.mjs'], { stdio: 'inherit' });
+if (carexit.status !== 0) {
+  failed = true;
+  console.log(`!! check_carexit.mjs FAILED (exit ${carexit.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);
