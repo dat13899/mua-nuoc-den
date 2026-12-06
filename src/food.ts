@@ -8,11 +8,12 @@
 //   food improves it too (Zomboid: heated food is better).
 // - Freshness: perishable food rots over in-game days (shelf life per
 //   item, in ITEM_DEFS). Stale food (< 50% fresh) restores half hunger;
-//   rotten food (0%) restores nothing and gives food poisoning (-8 HP,
-//   instant for now — the full illness system is GĐ6). Non-perishables
-//   (canned food, water) never spoil. Freshness is DERIVED from the
-//   item's bornMin (clock minute it was looted/cooked/harvested), so no
-//   per-frame ticking is needed.
+//   rotten food (0%) restores nothing and adds points to the GĐ61
+//   food-poisoning meter (B42 Sick ladder — see foodpoison.ts; there
+//   is NO instant HP hit in Zomboid, only the Fever stage drains HP).
+//   Non-perishables (canned food, water) never spoil. Freshness is
+//   DERIVED from the item's bornMin (clock minute it was looted/cooked/
+//   harvested), so no per-frame ticking is needed.
 // - Farming: dig a 1x1m plot on grass with a hoe (5s); plant seeds;
 //   water with a watering can (4 units, +50 water per unit, refilled at
 //   lakes); crops grow over in-game days at a rate set by soil water
@@ -37,11 +38,10 @@ import { fertilizerGrowthMult, fertilizerYieldBonus } from './compost';
 export const FRESH = {
   staleBelow: 50, // % fresh below which food is stale
   staleHungerMult: 0.5, // stale food restores half hunger/thirst
-  poisonHp: 8, // HP lost from eating rotten food
   mushroomPoisonChance: 0.15,
-  mushroomPoisonHp: 5,
   /** GĐ15: raw meat is risky even when fresh (Zomboid: raw meat can
-   * make you sick) — a 50% chance of food poisoning, same -8 HP */
+   * make you sick) — a 50% chance of food poisoning (the GĐ61 meter,
+   * not an instant HP hit — see foodpoison.ts) */
   meatRawPoisonChance: 0.5,
 } as const;
 
@@ -81,8 +81,10 @@ export interface EatResult {
 
 /**
  * What eating/drinking this item does right now. Drinks never spoil.
- * Rotten food: no hunger, food poisoning. Stale food: half value.
- * Mushrooms: 15% chance the mushroom itself is poisonous (-5 HP).
+ * Rotten food: no hunger, food poisoning (GĐ61 meter — the scene adds
+ * the points; hpDelta stays 0 because Zomboid has no instant HP hit
+ * from bad food). Stale food: half value.
+ * Mushrooms: 15% chance the mushroom itself is poisonous.
  */
 export function eatValues(
   def: ItemDef,
@@ -99,20 +101,17 @@ export function eatValues(
     if (f <= 0) {
       hunger = 0;
       thirst = 0;
-      hpDelta = -FRESH.poisonHp;
       poisoned = true;
     } else if (f < FRESH.staleBelow) {
       hunger = Math.round(hunger * FRESH.staleHungerMult);
       thirst = Math.round(thirst * FRESH.staleHungerMult);
     }
     if (def.id === 'mushroom' && !poisoned && rng() < FRESH.mushroomPoisonChance) {
-      hpDelta = -FRESH.mushroomPoisonHp;
       poisoned = true;
     }
     // GĐ15: raw meat — even fresh, half the time it poisons you
     // (Zomboid: cook it first). Rotten meat already poisoned above.
     if (def.id === 'meat_raw' && !poisoned && rng() < FRESH.meatRawPoisonChance) {
-      hpDelta = -FRESH.poisonHp;
       poisoned = true;
     }
   }
@@ -422,8 +421,11 @@ export interface ForageResult {
 }
 
 /**
- * One forage attempt: 40% berries 1-2, 25% mushrooms 1-2, 15% herbs 1,
- * 20% nothing edible found.
+ * One forage attempt: 40% berries 1-2, 25% mushrooms 1-2, 10% herbs 1,
+ * 5% lemongrass 1, 20% nothing edible found.
+ * GĐ61: lemongrass (sả chanh) is the B42 food-sickness remedy (-12
+ * points per use — see foodpoison.ts); it shares the old herbs band,
+ * split 2:1 herbs:lemongrass, so the overall success rate is unchanged.
  * GĐ15 `findBonus`: Keen Eyesight (+0.10) / Short Sighted (-0.10)
  * widens / narrows the success band — the split between berries,
  * mushrooms and herbs keeps its proportions inside the band.
@@ -439,7 +441,8 @@ export function forageRoll(rng: () => number, findBonus = 0, erosionBonus = 0): 
   const x = r / success; // 0..1 inside the success band
   if (x < 0.5) return { id: 'berries', count: 1 + Math.floor(rng() * 2) };
   if (x < 0.8125) return { id: 'mushroom', count: 1 + Math.floor(rng() * 2) };
-  return { id: 'herbs', count: 1 };
+  if (x < 0.9375) return { id: 'herbs', count: 1 };
+  return { id: 'lemongrass', count: 1 };
 }
 
 /** Digging for worms: 0 (nothing) or 1-3 worms. */

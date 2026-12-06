@@ -562,6 +562,7 @@ import {
 import {
   MED,
   addFoodPoisoning,
+  addFoodSickness,
   addSoreness,
   addWound,
   applyBandage,
@@ -574,11 +575,13 @@ import {
   regenPerTick,
   removeBandage,
   rollHitWound,
+  sanitizeMedical,
   speedMult,
   splint,
   statusLines,
   stitch,
   takeAntibiotics,
+  takeLemongrass,
   takePainkillers,
   tickMedical,
   woundLabel,
@@ -588,6 +591,9 @@ import {
   worstUnsplintedFracture,
   type MedicalState,
 } from '../medical';
+// GĐ61: food-poisoning meter (B42 Sick ladder) — constants + legacy
+// migration helper; the meter itself lives in medical.ts.
+import { FP, foodSicknessFromLegacy, sicknessLabel } from '../foodpoison';
 // GĐ7: skills / occupations / traits / character creation / panic / sneaking
 import {
   MAX_SKILL_LEVEL,
@@ -1548,6 +1554,12 @@ export class MapScene extends Phaser.Scene {
   // NPC dialog — opened from the 'Tập thể dục' context pill)
   private exercisePanelOpen = false;
   private exercisePanel: Phaser.GameObjects.Container | null = null;
+  // GĐ61: rotten-food confirm panel — eating rotten food asks first
+  // (Zomboid marks it rotten in the tooltip); the pending item is
+  // re-checked against the inventory when the player confirms.
+  private rottenConfirmOpen = false;
+  private rottenConfirmPanel: Phaser.GameObjects.Container | null = null;
+  private pendingRotten: ItemInstance | null = null;
   private extraction!: ExtractionState;
   private challengeMode: ChallengeModeId = 'standard';
   private victoryOpen = false;
@@ -3808,7 +3820,19 @@ export class MapScene extends Phaser.Scene {
       this.clockMin,
       skillLevel(this.character.skills, 'firstAid'),
       this.character.effects.healMult * weightHealMult(this.weight.kg) * sleepHealMult,
+      Math.random,
+      // GĐ61: Well Fed (hunger >= 75) doubles food-sickness recovery
+      // (B42); sleeping needs no extra multiplier — the game clock
+      // already runs 10x faster while asleep.
+      this.hunger >= FP.wellFedAt,
     );
+    // GĐ61: vomiting from food poisoning (Sick stage+) — loses water
+    // and hunger at once (B42 symptom).
+    if (res.vomited) {
+      this.thirst = Math.max(0, this.thirst - FP.vomitThirst);
+      this.hunger = Math.max(0, this.hunger - FP.vomitHunger);
+      this.showNotice(`Nôn mửa vì ngộ độc! (khát −${FP.vomitThirst}, đói −${FP.vomitHunger})`);
+    }
     // the smell radius follows the bleeding state (GĐ3 wired it up)
     this.bleeding = isBleeding(this.medical);
     let hpDelta = res.hpDelta;
@@ -4001,6 +4025,7 @@ export class MapScene extends Phaser.Scene {
     if (esc && this.worldMapOpen) this.closeWorldMap();
     if (esc && this.npcDialogOpen) this.closeNpcDialog();
     if (esc && this.exercisePanelOpen) this.closeExercisePanel();
+    if (esc && this.rottenConfirmOpen) this.closeRottenConfirm();
     // GĐ10: Esc with nothing open pauses the game (Save & quit to menu)
     if (
       esc &&
@@ -4075,14 +4100,14 @@ export class MapScene extends Phaser.Scene {
    * painkillers clear pain, antibiotics clear normal wound infection)
    * — they are routed by item id, and are NOT consumed when there is
    * nothing for them to treat. */
-  private useItem(inst: ItemInstance): void {
+  private useItem(inst: ItemInstance, opts?: { confirmedRotten?: boolean }): void {
     const def = itemDef(inst);
     // GĐ10: raw rainwater is dirty — a little thirst, then food
     // poisoning (Zomboid: unclean water makes you sick). Boil it at a
     // stove first (recipe 'Đun nước mưa').
     if (inst.defId === 'rainwater') {
       this.thirst = Math.min(SURVIVAL.maxThirst, this.thirst + 10);
-      addFoodPoisoning(this.medical, this.clockMin, 'rotten');
+      addFoodPoisoning(this.medical, 'rainwater');
       this.sfx.drink();
       this.showNotice('Nước mưa chưa đun — uống vào bị ngộ độc! Đun sôi ở bếp trước.');
       this.inventory.removeItem(inst);
@@ -4116,6 +4141,17 @@ export class MapScene extends Phaser.Scene {
       return;
     }
     if (def.kind === 'food' || def.kind === 'drink') {
+      // GĐ61: rotten food asks first (Zomboid marks it rotten in the
+      // tooltip) — eating it by accident is not an option. The confirm
+      // panel calls useItem again with confirmedRotten set.
+      if (
+        def.kind === 'food' &&
+        !opts?.confirmedRotten &&
+        freshnessOf(def, inst.bornMin, this.clockMin, inst.fridgeMin) <= 0
+      ) {
+        this.openRottenConfirm(inst);
+        return;
+      }
       const ev = eatValues(def, inst, this.clockMin, Math.random);
       // GĐ7: Cooking — food the player cooked restores more hunger
       // (+5% per Cooking level, applied to the final (possibly stale)
@@ -4145,19 +4181,32 @@ export class MapScene extends Phaser.Scene {
           cooked: isCookedFood(def.id) && ev.hunger > 0,
         });
       }
+      // GĐ61: lemongrass is the B42 food-sickness remedy (-12 points,
+      // 6-game-hour cooldown — see foodpoison.ts). It is still eaten
+      // as food (its small hunger above); the relief is extra.
+      let lgNote = '';
+      if (inst.defId === 'lemongrass') {
+        const lg = takeLemongrass(this.medical, this.clockMin);
+        if (lg.ok) lgNote = ` — ngộ độc thực phẩm −${FP.lemongrassRelief}`;
+        else if (lg.reason === 'cooldown') lgNote = ' (sả chưa có tác dụng lại — đợi một lúc)';
+      }
       if (ev.poisoned) {
-        // GĐ6: rotten food / poisonous mushroom = food poisoning status
-        // (12h / 8h, -1 HP per game-hour, nausea) — rest is the cure
-        const kind = def.id === 'mushroom' ? 'mushroom' : 'rotten';
-        addFoodPoisoning(this.medical, this.clockMin, kind);
-        this.showNotice('Bị ngộ độc thực phẩm! (buồn nôn — nghỉ ngơi sẽ khỏi)');
+        // GĐ61: rotten food / poisonous mushroom / raw meat add points
+        // to the 0..100 sickness meter (B42 Sick ladder — only the
+        // Fever stage drains HP; rest + staying Well Fed recovers it).
+        const kind =
+          def.id === 'mushroom' ? 'mushroom' : def.id === 'meat_raw' ? 'rawmeat' : 'rotten';
+        addFoodPoisoning(this.medical, kind);
+        this.showNotice(
+          `${sicknessLabel(this.medical.foodSickness)} — nghỉ ngơi + ăn no sẽ khỏi nhanh${lgNote}`,
+        );
       } else if (ev.hpDelta > 0) {
         this.health = Math.min(SURVIVAL.maxHealth, this.health + ev.hpDelta);
         this.showNotice(
-          `Đã ăn: ${def.name}${ev.hunger > 0 && ev.hunger < (def.hunger ?? 0) ? ' (hơi ôi, ít no hơn)' : ''}`,
+          `Đã ăn: ${def.name}${ev.hunger > 0 && ev.hunger < (def.hunger ?? 0) ? ' (hơi ôi, ít no hơn)' : ''}${lgNote}`,
         );
       } else {
-        this.showNotice(`Đã ăn: ${def.name}`);
+        this.showNotice(`Đã ăn: ${def.name}${lgNote}`);
       }
       // GĐ10: eating / drinking sounds
       if (def.kind === 'drink') this.sfx.drink();
@@ -6649,6 +6698,18 @@ export class MapScene extends Phaser.Scene {
     // medical: merge over a fresh state so a hand-edited save missing a
     // field cannot break the tick (validateSave only checks the shape).
     this.medical = { ...freshMedical(), ...r.medical };
+    // GĐ61: sanitize the loaded medical state (a tampered save can
+    // carry a bad foodSickness value) and migrate the old binary
+    // food-poisoning field: a save that was poisoned when saved loads
+    // mid-ladder (40 = Nauseous) instead of silently cured.
+    sanitizeMedical(this.medical);
+    this.medical.foodSickness = Math.max(
+      this.medical.foodSickness,
+      foodSicknessFromLegacy(
+        (r.medical as unknown as { foodPoisonUntilMin?: number }).foodPoisonUntilMin,
+        this.clockMin,
+      ),
+    );
     this.bleeding = isBleeding(this.medical);
     this.zombies = r.zombies.map((z) => ({ ...z, type: z.type as ZombieType, state: z.state as Zombie['state'] }));
     this.hordes = r.hordes.map((h) => ({ ...h }));
@@ -8583,6 +8644,87 @@ export class MapScene extends Phaser.Scene {
     this.exercisePanelOpen = false;
   }
 
+  /**
+   * GĐ61: ask before eating rotten food (Zomboid marks it rotten in
+   * the tooltip — eating it by accident is not an option). Same
+   * centered-panel pattern as the exercise panel; the game does NOT
+   * pause while it is open. Confirming re-runs useItem with the
+   * confirmedRotten flag, after checking the item is still in the bag
+   * (it could have been dropped while the panel was open).
+   */
+  private openRottenConfirm(inst: ItemInstance): void {
+    this.closeAllOverlays();
+    this.rottenConfirmOpen = true;
+    this.pendingRotten = inst;
+    const def = itemDef(inst);
+    const w = this.scale.width;
+    const h = this.scale.height;
+    const pw = Math.min(480, w - 24);
+    const ph = 190;
+    const px = Math.round((w - pw) / 2);
+    const py = Math.round((h - ph) / 2);
+    const c = this.add.container(0, 0).setScrollFactor(0).setDepth(1810);
+    this.rottenConfirmPanel = c;
+    c.add(this.add.rectangle(0, 0, w, h, 0x0a0a0a, 0.6).setOrigin(0, 0));
+    c.add(this.add.rectangle(px, py, pw, ph, 0x1b201c, 0.96).setOrigin(0, 0).setStrokeStyle(2, 0xa48882));
+    c.add(
+      this.add.text(px + 14, py + 12, 'Món này đã thối!', {
+        fontFamily: UI_FONT,
+        fontSize: '16px',
+        color: '#ff9d7a',
+      }),
+    );
+    c.add(
+      this.add.text(
+        px + 14,
+        py + 40,
+        `${def.name} đã hỏng hoàn toàn — ăn vào sẽ ngộ độc\n(buồn nôn, có thể nôn mửa, nặng thì mất máu).\nĂn thật không?`,
+        { fontFamily: UI_FONT, fontSize: '14px', color: '#e8e0d8' },
+      ),
+    );
+    const eatBtn = this.add
+      .text(px + 14, py + ph - 48, 'Ăn thật', {
+        fontFamily: UI_FONT,
+        fontSize: '15px',
+        color: '#ffffff',
+        backgroundColor: '#7a3830',
+        padding: { x: 12, y: 8 },
+      })
+      .setScrollFactor(0) // GĐ53: con interactive của container SF0 vẫn cần SF0 riêng
+      .setInteractive({ useHandCursor: true });
+    eatBtn.on('pointerdown', () => {
+      const target = this.pendingRotten;
+      this.closeRottenConfirm();
+      if (!target || !this.inventory.items.includes(target)) {
+        this.showNotice('Món đó không còn trong túi nữa');
+        return;
+      }
+      this.useItem(target, { confirmedRotten: true });
+    });
+    c.add(eatBtn);
+    const noBtn = this.add
+      .text(px + 110, py + ph - 48, 'Thôi [Esc]', {
+        fontFamily: UI_FONT,
+        fontSize: '15px',
+        color: '#ffffff',
+        backgroundColor: '#48563a',
+        padding: { x: 12, y: 8 },
+      })
+      .setScrollFactor(0) // GĐ53: xem eatBtn ở trên
+      .setInteractive({ useHandCursor: true });
+    noBtn.on('pointerdown', () => this.closeRottenConfirm());
+    c.add(noBtn);
+  }
+
+  private closeRottenConfirm(): void {
+    if (this.rottenConfirmPanel) {
+      this.rottenConfirmPanel.destroy();
+      this.rottenConfirmPanel = null;
+    }
+    this.rottenConfirmOpen = false;
+    this.pendingRotten = null;
+  }
+
   /** Start one set (resuming from the reps already done, if any). */
   private startExerciseSet(id: ExerciseId): void {
     const def = EXERCISES[id];
@@ -9203,6 +9345,7 @@ export class MapScene extends Phaser.Scene {
     this.closeNpcDialog();
     this.closeColonyPanel();
     this.closeExercisePanel();
+    this.closeRottenConfirm();
     // GĐ10: the pause overlay is an overlay too
     if (this.pausePanel) {
       this.pausePanel.destroy();
@@ -9229,6 +9372,7 @@ export class MapScene extends Phaser.Scene {
       this.npcDialogOpen ||
       this.colonyPanelOpen ||
       this.exercisePanelOpen ||
+      this.rottenConfirmOpen ||
       this.victoryOpen
     );
   }
@@ -10544,7 +10688,8 @@ export class MapScene extends Phaser.Scene {
     // when it started, so completion only applies the relief and
     // resets the withdrawal clock. Smokers get −5 stress and −5
     // unhappiness (B42); non-smokers get nothing from nicotine (and
-    // do not become addicted). The timed-action stimulus at the top
+    // do not become addicted) — but the cigarette still adds +14 food
+    // sickness (B42, GĐ61). The timed-action stimulus at the top
     // of completeTimed already applied the small boredom relief for
     // doing something (like any other finished timed action).
     if (a.kind === 'smoke') {
@@ -10554,7 +10699,12 @@ export class MapScene extends Phaser.Scene {
         this.mood = noteSmoked(this.mood, true);
         this.showNotice(`Đã hút xong 1 điếu — stress −${SMOKING.stressRelief}, buồn bã −${SMOKING.unhappinessRelief} (còn ${cigaretteCount(this.inventory)} điếu)`);
       } else {
-        this.showNotice(`Đã hút xong 1 điếu — không phải người nghiện nên thuốc không giúp gì (còn ${cigaretteCount(this.inventory)} điếu)`);
+        // GĐ61: a non-smoker's cigarette adds food sickness (B42;
+        // GĐ56 deferred this until the sickness meter existed).
+        addFoodSickness(this.medical, FP.points.cigarette);
+        this.showNotice(
+          `Đã hút xong 1 điếu — không phải người nghiện nên thuốc không giúp gì, lại còn buồn nôn (ngộ độc +${FP.points.cigarette}) (còn ${cigaretteCount(this.inventory)} điếu)`,
+        );
       }
       if (this.invOpen) this.buildPanel();
       return;
@@ -17726,7 +17876,7 @@ export class MapScene extends Phaser.Scene {
       ? 'NHIỄM TRÙNG ZOMBIE!'
       : this.medical.pain >= MED.painSlowAt
         ? `Đau ${Math.round(this.medical.pain)}`
-        : isFoodPoisoned(this.medical, this.clockMin)
+        : isFoodPoisoned(this.medical)
           ? 'Ngộ độc thực phẩm'
           : 'Sức khỏe: ổn';
     // GĐ7: occupation + best skill in the right-hand info block

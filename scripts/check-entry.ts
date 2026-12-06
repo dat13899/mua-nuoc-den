@@ -80,3 +80,4 @@ export * from '../src/smoking'; // GĐ56: smoking — thuốc lá giải stress,
 export * from '../src/carparts'; // GĐ57: carparts — ắc-quy / gai lốp / phanh từng xe (pure)
 export * from '../src/sleep'; // GĐ58: sleep — chất lượng giấc ngủ theo chỗ ngủ (pure)
 export * from '../src/blood'; // GĐ60: blood — dính máu + Sợ máu (pure)
+export * from '../src/foodpoison'; // GĐ61: foodpoison — thang đo ngộ độc thực phẩm kiểu Zomboid B42 (pure)

@@ -119,6 +119,10 @@ export const ITEM_DEFS: Record<string, ItemDef> = {
   berries: { id: 'berries', name: 'Quả dại', kind: 'food', weight: 0.2, hunger: 6, shelfLifeMin: 2 * 1440 },
   mushroom: { id: 'mushroom', name: 'Nấm', kind: 'food', weight: 0.2, hunger: 8, shelfLifeMin: 2 * 1440 },
   herbs: { id: 'herbs', name: 'Thảo mộc', kind: 'food', weight: 0.1, hunger: 4, shelfLifeMin: 5 * 1440 },
+  // GĐ61: lemongrass — the B42 food-sickness remedy (eat it: -12
+  // sickness, 6-game-hour cooldown — see foodpoison.ts). Found while
+  // foraging (shares the herbs band, 1 in 3 herb finds).
+  lemongrass: { id: 'lemongrass', name: 'Sả chanh', kind: 'food', weight: 0.1, hunger: 2, shelfLifeMin: 5 * 1440 },
   cabbage: { id: 'cabbage', name: 'Bắp cải', kind: 'food', weight: 0.4, hunger: 18, shelfLifeMin: 4 * 1440 },
   carrot: { id: 'carrot', name: 'Cà rốt', kind: 'food', weight: 0.2, hunger: 10, shelfLifeMin: 4 * 1440 },
   potato: { id: 'potato', name: 'Khoai tây', kind: 'food', weight: 0.3, hunger: 15, shelfLifeMin: 7 * 1440 },

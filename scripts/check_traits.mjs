@@ -172,12 +172,15 @@ check('tickMedical: 60 game-min heals 1.3x with Fast Healer',
   })(), '');
 
 // --- forage find bonus ------------------------------------------------------------
-check('forageRoll: base bands unchanged (0.39 berries / 0.64 mushroom / 0.79 herbs / 0.81 nothing)',
+// GĐ61: the herbs band split 2:1 herbs:lemongrass — 0.70 still finds
+// herbs (x = 0.875), 0.79 now finds lemongrass (x = 0.9875).
+check('forageRoll: base bands unchanged (0.39 berries / 0.64 mushroom / 0.70 herbs / 0.79 lemongrass / 0.81 nothing)',
   forageRoll(seqRng([0.39, 0.5]), 0)?.id === 'berries' &&
   forageRoll(seqRng([0.64, 0.5]), 0)?.id === 'mushroom' &&
-  forageRoll(seqRng([0.79, 0.5]), 0)?.id === 'herbs' &&
+  forageRoll(seqRng([0.70, 0.5]), 0)?.id === 'herbs' &&
+  forageRoll(seqRng([0.79, 0.5]), 0)?.id === 'lemongrass' &&
   forageRoll(seqRng([0.81]), 0) === null, '');
-check('forageRoll: Keen Eyesight finds at 0.85 (base finds nothing); Short Sighted misses at 0.75 (base finds herbs)',
+check('forageRoll: Keen Eyesight finds at 0.85 (base finds nothing); Short Sighted misses at 0.75 (base finds lemongrass)',
   forageRoll(seqRng([0.85, 0.5]), 0) === null &&
   forageRoll(seqRng([0.85, 0.5]), 0.1) !== null &&
   forageRoll(seqRng([0.75]), 0) !== null &&

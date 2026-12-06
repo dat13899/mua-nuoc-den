@@ -310,15 +310,15 @@ check('raw meat spoils in a day, roast meat in two',
   const now = 10000;
   const fresh = makeItem('meat_raw', now);
   const bad = eatValues(ITEM_DEFS.meat_raw, fresh, now, () => 0.0);
-  check('fresh raw meat with an unlucky roll (rng 0) poisons (-8 HP)',
-    bad.poisoned === true && bad.hpDelta === -8 && bad.hunger === 5, JSON.stringify(bad));
+  check('fresh raw meat with an unlucky roll (rng 0) poisons (flag only, GĐ61: no instant HP hit)',
+    bad.poisoned === true && bad.hpDelta === 0 && bad.hunger === 5, JSON.stringify(bad));
   const good = eatValues(ITEM_DEFS.meat_raw, fresh, now, () => 0.99);
   check('fresh raw meat with a lucky roll (rng 0.99) is safe (+5 hunger, no poison)',
     good.poisoned === false && good.hpDelta === 0 && good.hunger === 5, JSON.stringify(good));
   const rotten = makeItem('meat_raw', now - 2000);
   const rot = eatValues(ITEM_DEFS.meat_raw, rotten, now, () => 0.99);
-  check('rotten raw meat always poisons (no hunger, even on a lucky roll)',
-    rot.poisoned === true && rot.hunger === 0 && rot.hpDelta === -8, JSON.stringify(rot));
+  check('rotten raw meat always poisons (no hunger, even on a lucky roll — GĐ61: flag only, no instant HP hit)',
+    rot.poisoned === true && rot.hunger === 0 && rot.hpDelta === 0, JSON.stringify(rot));
   const cooked = makeItem('meat_cooked', now);
   const ok = eatValues(ITEM_DEFS.meat_cooked, cooked, now, () => 0.0);
   check('roast meat never poisons (rng 0 still safe, +25 hunger)',

@@ -133,16 +133,16 @@ check('eatValues: stale apple (40% fresh) gives half hunger (4)',
     const e = eatValues(apple, makeItem('apple', born), now, () => 0.9);
     return e.hunger === 4 && !e.poisoned;
   })(), '');
-check('eatValues: rotten apple gives 0 hunger + food poisoning -8 HP',
+check('eatValues: rotten apple gives 0 hunger + food poisoning flag (GĐ61: no instant HP hit — the meter is the punishment)',
   (() => {
     const e = eatValues(apple, makeItem('apple', 0), 3000, () => 0.9);
-    return e.hunger === 0 && e.hpDelta === -FRESH.poisonHp && e.poisoned;
+    return e.hunger === 0 && e.hpDelta === 0 && e.poisoned;
   })(), '');
-check('eatValues: mushroom poison — rng 0.1 poisons (-5 HP), rng 0.9 does not',
+check('eatValues: mushroom poison — rng 0.1 poisons (flag only, no HP hit), rng 0.9 does not',
   (() => {
     const bad = eatValues(ITEM_DEFS.mushroom, makeItem('mushroom', 0), 10, () => 0.1);
     const good = eatValues(ITEM_DEFS.mushroom, makeItem('mushroom', 0), 10, () => 0.9);
-    return bad.poisoned && bad.hpDelta === -FRESH.mushroomPoisonHp && bad.hunger === 8 &&
+    return bad.poisoned && bad.hpDelta === 0 && bad.hunger === 8 &&
       !good.poisoned && good.hpDelta === 0;
   })(), '');
 check('eatValues: cooked rice (shelf 2d) rots after 2 days, canned never does',
@@ -353,10 +353,10 @@ check('rollCatch: species split roughly roach 50 / carp 30 / catfish 20',
   })(), '');
 
 // --- foraging / worms ----------------------------------------------------------------
-check('forageRoll: ~40% berries / 25% mushrooms / 15% herbs / 20% nothing over 3000 rolls',
+check('forageRoll: ~40% berries / 25% mushrooms / 10% herbs / 5% lemongrass / 20% nothing over 3000 rolls (GĐ61: lemongrass splits the old herbs band 2:1)',
   (() => {
     const rng = M.mulberry32(21);
-    const n = { berries: 0, mushroom: 0, herbs: 0, none: 0 };
+    const n = { berries: 0, mushroom: 0, herbs: 0, lemongrass: 0, none: 0 };
     for (let i = 0; i < 3000; i++) {
       const r = forageRoll(rng);
       if (!r) n.none++;
@@ -365,16 +365,17 @@ check('forageRoll: ~40% berries / 25% mushrooms / 15% herbs / 20% nothing over 3
     const f = (k) => n[k] / 3000;
     return f('berries') > 0.34 && f('berries') < 0.46 &&
       f('mushroom') > 0.19 && f('mushroom') < 0.31 &&
-      f('herbs') > 0.10 && f('herbs') < 0.20 &&
+      f('herbs') > 0.06 && f('herbs') < 0.14 &&
+      f('lemongrass') > 0.02 && f('lemongrass') < 0.08 &&
       f('none') > 0.15 && f('none') < 0.25;
   })(), '');
-check('forageRoll: berries/mushrooms give 1-2, herbs give 1',
+check('forageRoll: berries/mushrooms give 1-2, herbs/lemongrass give 1',
   (() => {
     const rng = M.mulberry32(99);
     for (let i = 0; i < 500; i++) {
       const r = forageRoll(rng);
       if (!r) continue;
-      if (r.id === 'herbs' && r.count !== 1) return false;
+      if ((r.id === 'herbs' || r.id === 'lemongrass') && r.count !== 1) return false;
       if ((r.id === 'berries' || r.id === 'mushroom') && (r.count < 1 || r.count > 2)) return false;
     }
     return true;

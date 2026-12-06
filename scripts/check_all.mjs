@@ -628,5 +628,17 @@ if (blood.status !== 0) {
   failed = true;
   console.log(`!! check_blood.mjs FAILED (exit ${blood.status})`);
 }
+// GĐ61 Food poisoning: the binary 12h/8h status is now a 0..100 Sick
+// ladder (B42: Queasy > 25, Nauseous > 50, Sick > 75, Fever > 90;
+// only Fever drains HP; Sick+ can vomit; Well Fed doubles recovery;
+// lemongrass −12/use with a 6h cooldown; antibiotics do NOT cure it).
+// Rotten food asks first ("Ăn thật?"); a non-smoker's cigarette adds
+// +14 sickness (GĐ56 deferred item); old saves migrate at load.
+console.log('\n=== check_foodpoison.mjs ===');
+const foodpoison = spawnSync(process.execPath, ['scripts/check_foodpoison.mjs'], { stdio: 'inherit' });
+if (foodpoison.status !== 0) {
+  failed = true;
+  console.log(`!! check_foodpoison.mjs FAILED (exit ${foodpoison.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

@@ -476,34 +476,55 @@ check('canSmell: 12m bleeding radius, 13m is out of range',
 check('canSmell: clean smell radius is 5m',
   canSmell('shambler', 4, false) === true && canSmell('shambler', 6, false) === false, '');
 
-// --- food poisoning (GĐ5 hookup) ---------------------------------------------------
+// --- food poisoning (GĐ61 meter — the GĐ5/GĐ6 binary 12h/8h status is
+// gone; see foodpoison.ts for the B42 Sick ladder) -------------------------
 {
   const s = freshMedical();
-  addFoodPoisoning(s, 1000, 'rotten');
-  check('rotten food: food poisoning lasts 12 game-hours',
-    isFoodPoisoned(s, 1000 + 11 * 60) === true && isFoodPoisoned(s, 1000 + 12 * 60) === false, '');
-  check('poisonous mushroom: food poisoning lasts 8 game-hours',
+  addFoodPoisoning(s, 'rotten');
+  check('rotten food: +35 sickness (Queasy -> Nauseous boundary)',
+    s.foodSickness === 35 && isFoodPoisoned(s) === true, '');
+  check('poisonous mushroom: +25 sickness (Queasy)',
     (() => {
       const s2 = freshMedical();
-      addFoodPoisoning(s2, 1000, 'mushroom');
-      return isFoodPoisoned(s2, 1000 + 7 * 60) === true && isFoodPoisoned(s2, 1000 + 8 * 60) === false;
+      addFoodPoisoning(s2, 'mushroom');
+      return s2.foodSickness === 25;
     })(), '');
-  check('food poisoning drains 1 HP per game-hour while active',
+  check('only the Fever stage drains HP (B42) — Nauseous does not',
     (() => {
       const s2 = freshMedical();
-      addFoodPoisoning(s2, 1000, 'rotten');
+      addFoodPoisoning(s2, 'rotten'); // 35 = Nauseous
       const res = tickMedical(s2, 60, 1060);
+      return approx(res.hpDelta, 0, 0.01);
+    })(), '');
+  check('Fever stage drains 1 HP per game-hour',
+    (() => {
+      const s2 = freshMedical();
+      addFoodPoisoning(s2, 'rotten');
+      addFoodPoisoning(s2, 'rotten');
+      addFoodPoisoning(s2, 'rotten'); // 100 = Fever (clamped)
+      const res = tickMedical(s2, 60, 1060, 0, 1, () => 0.99);
       return approx(res.hpDelta, -1, 0.01);
     })(), '');
-  check('eating more bad food while poisoned extends it (never shortens)',
+  check('eating more bad food while poisoned stacks (clamped at 100)',
     (() => {
       const s2 = freshMedical();
-      addFoodPoisoning(s2, 1000, 'rotten'); // until 1720
-      addFoodPoisoning(s2, 1100, 'mushroom'); // until 1580 — shorter, ignored
-      return s2.foodPoisonUntilMin === 1720;
+      addFoodPoisoning(s2, 'rotten'); // 35
+      addFoodPoisoning(s2, 'mushroom'); // +25 = 60
+      addFoodPoisoning(s2, 'rotten'); // +35 = 95
+      addFoodPoisoning(s2, 'rotten'); // +35 -> 100, not 130
+      return s2.foodSickness === 100;
     })(), '');
-  check('status lines show food poisoning',
-    statusLines(s, 1100).some((l) => l.includes('Ngộ độc')), '');
+  check('sickness decays 4/hour (8/hour when Well Fed)',
+    (() => {
+      const s2 = freshMedical();
+      addFoodPoisoning(s2, 'rotten'); // 35
+      tickMedical(s2, 60, 1060, 0, 1, () => 0.99, false);
+      const afterPlain = s2.foodSickness;
+      tickMedical(s2, 60, 1120, 0, 1, () => 0.99, true);
+      return approx(afterPlain, 31, 0.01) && approx(s2.foodSickness, 23, 0.01);
+    })(), '');
+  check('status lines show food poisoning with its stage',
+    statusLines(s, 1100).some((l) => l.includes('Ngộ độc') && l.includes('Buồn nôn')), '');
 }
 
 // --- HP regen ----------------------------------------------------------------------

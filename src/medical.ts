@@ -24,9 +24,15 @@
 //   heals over ~3 days.
 // - Pain: wounds hurt; pain slows movement and weakens attacks.
 //   Painkillers clear pain for ~6 game-hours.
-// - Food poisoning (GĐ5): rotten food / poisonous mushrooms now give a
-//   "poisoned" status instead of an instant HP hit — nausea, HP drains
-//   slowly for hours, rest is the only treatment.
+// - Food poisoning (GĐ5, nâng lên thang đo ở GĐ61): đồ thối / nấm
+//   độc / thịt sống / nước mưa chưa đun cộng điểm vào thang đo ngộ
+//   độc 0..100 (xem foodpoison.ts — nấc B42 Queasy > 25, Nauseous >
+//   50, Sick > 75, Fever > 90). Chỉ nấc Fever mới rút máu; nấc Sick
+//   trở lên có thể nôn (mất nước/đói). Thang đo hồi dần theo giờ,
+//   ăn no hồi nhanh gấp đôi; sả chanh trừ 12 điểm/lần (chờ 6 giờ).
+//   Kháng sinh KHÔNG chữa ngộ độc (B42) — chỉ chữa nhiễm trùng vết
+//   thương. Ngủ không nhân thêm tốc độ hồi ở đây vì lúc ngủ đồng hồ
+//   game đã chạy nhanh gấp 10 lần.
 // - HP regeneration: with no bleeding wounds and hunger/thirst above
 //   50, health slowly comes back (+1 HP / game-hour, Zomboid-like).
 // All time is in GAME minutes (1 game day = 1440); the scene converts
@@ -35,6 +41,9 @@
 
 import type { ZombieType } from './zombies';
 import { firstAidHealMult } from './skills';
+// GĐ61: food-poisoning meter (B42 Sick ladder) — the math lives in
+// foodpoison.ts; medical.ts owns the state + the per-tick drain.
+import { FP, addSickness, decaySickness, sicknessLabel, sicknessStage, vomitChance } from './foodpoison';
 
 export type BodyPart = 'torso' | 'armL' | 'armR' | 'legL' | 'legR';
 
@@ -92,8 +101,13 @@ export interface MedicalState {
   antibioticsUntilMin: number;
   /** the Knox (zombie) infection — null = not infected */
   knox: KnoxState | null;
-  /** game-minutes until food poisoning ends (0 = none) */
-  foodPoisonUntilMin: number;
+  /** GĐ61: food-poisoning meter 0..100 (B42 Sick ladder — see
+   * foodpoison.ts). Replaces the old binary foodPoisonUntilMin
+   * (a save that still has that field migrates at load — see
+   * foodSicknessFromLegacy + applySaveData in MapScene). */
+  foodSickness: number;
+  /** GĐ61: game-minutes until lemongrass works again (0 = ready). */
+  lemongrassUntilMin: number;
   /** GĐ58: sore neck from a rough night — pain + until-min (0 = none).
    * Not a wound: it never bleeds or infects, it just hurts until it
    * wears off (B42: poor sleep surfaces can leave you sore in the neck). */
@@ -110,7 +124,8 @@ export function freshMedical(): MedicalState {
     painkillerUntilMin: 0,
     antibioticsUntilMin: 0,
     knox: null,
-    foodPoisonUntilMin: 0,
+    foodSickness: 0,
+    lemongrassUntilMin: 0,
     sorePain: 0,
     soreUntilMin: 0,
   };
@@ -187,9 +202,8 @@ export const MED = {
   fractureSpeedMult: 0.5,
   /** overall speed multiplier never goes below this */
   minSpeedMult: 0.3,
-  // --- food poisoning (GĐ5): hours + HP drain per game-hour ---
-  foodPoisonHours: { rotten: 12, mushroom: 8 } as const,
-  foodPoisonDrainPerHour: 1,
+  // --- food poisoning (GĐ61): the meter lives in foodpoison.ts
+  // (B42 Sick ladder) — the old binary hours / flat drain are gone.
   // --- HP regen: +HP / game-hour when fed + hydrated and not bleeding ---
   regenPerHour: 1,
   regenHungerAbove: 50,
@@ -397,17 +411,56 @@ export function takeAntibiotics(s: MedicalState, nowMin: number): void {
   s.antibioticsUntilMin = nowMin + MED.antibioticsHours * 60;
 }
 
-/** Food poisoning from rotten food (12h) or a poisonous mushroom (8h). */
-export function addFoodPoisoning(s: MedicalState, nowMin: number, kind: 'rotten' | 'mushroom'): void {
-  const hours = MED.foodPoisonHours[kind];
-  const until = nowMin + hours * 60;
-  // eating more bad food while poisoned extends it (never shortens it)
-  s.foodPoisonUntilMin = Math.max(s.foodPoisonUntilMin, until);
+/** GĐ61: food poisoning adds points to the 0..100 meter (B42 Sick
+ * ladder — see foodpoison.ts). Eating more bad food while sick only
+ * pushes the meter higher (clamped at 100); it never resets a clock
+ * the way the old binary status did. */
+export function addFoodPoisoning(s: MedicalState, kind: 'rotten' | 'mushroom' | 'rawmeat' | 'rainwater'): void {
+  s.foodSickness = addSickness(s.foodSickness ?? 0, FP.points[kind]);
 }
 
-/** True while the food-poisoning status is active. */
-export function isFoodPoisoned(s: MedicalState, nowMin: number): boolean {
-  return s.foodPoisonUntilMin > nowMin;
+/** Add raw sickness points (e.g. a non-smoker's cigarette: +14, B42). */
+export function addFoodSickness(s: MedicalState, points: number): void {
+  s.foodSickness = addSickness(s.foodSickness ?? 0, points);
+}
+
+/** True while the food-poisoning meter is above zero. */
+export function isFoodPoisoned(s: MedicalState): boolean {
+  return (s.foodSickness ?? 0) > 0;
+}
+
+/** Current Sick-ladder stage (0 = healthy .. 4 = Fever). */
+export function foodPoisonStage(s: MedicalState): 0 | 1 | 2 | 3 | 4 {
+  return sicknessStage(s.foodSickness ?? 0);
+}
+
+/**
+ * GĐ61: eat lemongrass to cut food sickness by 12 (B42 — see
+ * foodpoison.ts), then a 6-game-hour cooldown. Returns whether it
+ * worked and why not: 'ok' | 'not-sick' | 'cooldown'.
+ */
+export function takeLemongrass(
+  s: MedicalState,
+  nowMin: number,
+): { ok: boolean; reason: 'ok' | 'not-sick' | 'cooldown' } {
+  if ((s.foodSickness ?? 0) <= 0) return { ok: false, reason: 'not-sick' };
+  if ((s.lemongrassUntilMin ?? 0) > nowMin) return { ok: false, reason: 'cooldown' };
+  s.foodSickness = Math.max(0, (s.foodSickness ?? 0) - FP.lemongrassRelief);
+  s.lemongrassUntilMin = nowMin + FP.lemongrassCooldownHours * 60;
+  return { ok: true, reason: 'ok' };
+}
+
+/**
+ * GĐ61: sanitize a loaded medical state (old saves may carry the
+ * removed foodPoisonUntilMin field, or a bad foodSickness value) —
+ * clamp the meter to 0..100 and the cooldown to a finite number.
+ */
+export function sanitizeMedical(s: MedicalState): MedicalState {
+  const v = (s as unknown as { foodSickness?: unknown }).foodSickness;
+  s.foodSickness = typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : 0;
+  const cd = (s as unknown as { lemongrassUntilMin?: unknown }).lemongrassUntilMin;
+  s.lemongrassUntilMin = typeof cd === 'number' && Number.isFinite(cd) ? Math.max(0, cd) : 0;
+  return s;
 }
 
 // --- pain / speed / damage ---------------------------------------------------------
@@ -489,6 +542,9 @@ export function knoxDeathDue(s: MedicalState, nowMin: number): boolean {
 export interface MedicalTick {
   /** HP change this tick: negative = damage, positive = regeneration */
   hpDelta: number;
+  /** GĐ61: the player vomited from food poisoning this tick (the
+   * scene applies the thirst/hunger loss + notice). */
+  vomited: boolean;
 }
 
 /**
@@ -507,10 +563,16 @@ export function tickMedical(
   nowMin: number,
   firstAidLevel = 0,
   healMult = 1,
+  /** GĐ61: rng for the vomiting roll (default Math.random) */
+  rng: () => number = Math.random,
+  /** GĐ61: Well Fed (hunger >= 75) doubles sickness recovery (B42:
+   * "Staying Well Fed ... speeds things up"). */
+  wellFed = false,
 ): MedicalTick {
-  if (gmin <= 0) return { hpDelta: 0 };
+  if (gmin <= 0) return { hpDelta: 0, vomited: false };
   const hours = gmin / 60;
   let hpDelta = 0;
+  let vomited = false;
   const antibioticsActive = s.antibioticsUntilMin > nowMin;
 
   for (const w of s.wounds) {
@@ -544,12 +606,16 @@ export function tickMedical(
 
   // Knox infection: fever drain, growing with the stage
   hpDelta -= knoxDrainPerHour(s, nowMin) * hours;
-  // food poisoning: nausea, slow HP drain while it lasts
-  if (isFoodPoisoned(s, nowMin)) hpDelta -= MED.foodPoisonDrainPerHour * hours;
+  // GĐ61: food poisoning — the meter decays (Well Fed doubles it);
+  // only the Fever stage drains HP (B42); Sick+ can vomit.
+  const sickStage = sicknessStage(s.foodSickness ?? 0);
+  if (sickStage === 4) hpDelta -= FP.feverDrainPerHour * hours;
+  if (sickStage >= 3 && rng() < vomitChance(hours, sickStage)) vomited = true;
+  s.foodSickness = decaySickness(s.foodSickness ?? 0, hours, wellFed);
   // (HP regeneration lives in regenPerTick — it needs hunger/thirst,
   // which the scene passes in; see below)
   recomputePain(s, nowMin);
-  return { hpDelta };
+  return { hpDelta, vomited };
 }
 
 /**
@@ -601,7 +667,7 @@ export function statusLines(s: MedicalState, nowMin: number): string[] {
   else if (s.pain > 0) out.push(`Đau nhẹ (${Math.round(s.pain)})`);
   // GĐ58: say WHY the neck hurts, so the player can fix the cause (find a bed)
   if (s.soreUntilMin > nowMin) out.push('Đau cổ (ngủ chỗ cứng — hồi sau vài giờ)');
-  if (isFoodPoisoned(s, nowMin)) out.push('Ngộ độc thực phẩm (buồn nôn)');
+  if (isFoodPoisoned(s)) out.push(sicknessLabel(s.foodSickness ?? 0));
   const infected = s.wounds.filter((w) => isWoundInfected(w)).length;
   if (infected > 0) out.push(`Vết thương nhiễm trùng x${infected} — cần khử trùng / kháng sinh`);
   return out;
