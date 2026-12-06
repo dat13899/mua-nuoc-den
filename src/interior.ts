@@ -148,6 +148,15 @@ export const MOVE_SUBSTEP_MAX = 0.2;
  *  `step` is the total distance to travel along (dx, dy). The X move
  *  runs first, then Y — exactly the old order, just sliced, so at
  *  60 FPS (n=1) the result is bit-identical to the old code.
+ *  GĐ50: when BOTH axes are blocked (an angled wall or a corner — the
+ *  X-only and Y-only steps both land in the wall band, so the old
+ *  code stood dead still; the browser eye-check stuck ~20 minutes on
+ *  one wall corner) the move slides along the wall tangent instead
+ *  (see wallTangent / slideStep below). The slide only engages on an
+ *  exact dead stop, so every unobstructed or axis-aligned-wall move
+ *  is bit-identical to the old code; the slide itself is substepped
+ *  at MOVE_SUBSTEP_MAX and every landing is checked, so it cannot
+ *  jump the band either.
  *  Returns [x, y]. */
 export function moveAxisSeparated(
   x: number, y: number, dx: number, dy: number, step: number,
@@ -155,6 +164,8 @@ export function moveAxisSeparated(
 ): [number, number] {
   const n = Math.max(1, Math.ceil(step / MOVE_SUBSTEP_MAX));
   const s = step / n;
+  const ox = x;
+  const oy = y;
   for (let i = 0; i < n; i++) {
     const nx = x + dx * s;
     if (!isBlocked(nx, y)) x = nx;
@@ -162,6 +173,107 @@ export function moveAxisSeparated(
   for (let i = 0; i < n; i++) {
     const ny = y + dy * s;
     if (!isBlocked(x, ny)) y = ny;
+  }
+  // GĐ50 — wall slide: only when the move made NO progress at all.
+  // (A partial move means one axis was free, i.e. the old code already
+  // slid along that axis; adding a slide on top would double-count
+  // that axis and let the player move faster than the input.)
+  if (step > 0 && x === ox && y === oy && (dx !== 0 || dy !== 0)) {
+    // Candidates, most aligned with the intended direction first:
+    // the estimated wall tangent, then the 8 compass directions (a
+    // corner skews the probe-sum tangent, so a compass direction
+    // along one of the two walls can still be free).
+    const cands: [number, number, number][] = [];
+    const t = wallTangent(x, y, isBlocked);
+    if (t) {
+      const dot = dx * t[0] + dy * t[1];
+      if (Math.abs(dot) > 0.05) {
+        const sgn = dot > 0 ? 1 : -1;
+        cands.push([t[0] * sgn, t[1] * sgn, Math.abs(dot)]);
+      }
+    }
+    for (const [px, py] of WALL_SLIDE_PROBE_DIRS) {
+      const dot = dx * px + dy * py;
+      if (dot > 0.15) cands.push([px, py, dot]);
+    }
+    cands.sort((a, b) => b[2] - a[2]);
+    for (const [tx, ty, dot] of cands) {
+      const [nx2, ny2] = slideStep(x, y, tx, ty, step * dot, isBlocked);
+      if (nx2 !== x || ny2 !== y) {
+        x = nx2;
+        y = ny2;
+        break;
+      }
+    }
+  }
+  return [x, y];
+}
+
+// --- GĐ50: wall slide -------------------------------------------------------
+/** Probe radius for the wall-tangent estimate: the player pressed
+ *  against a wall sits 0.25–0.45m from the edge (any further and the
+ *  axis steps would not be blocked), so a 0.35m probe reaches into the
+ *  band on the wall side while staying clear on the open side. */
+export const WALL_SLIDE_PROBE_R = 0.35;
+export const WALL_SLIDE_PROBE_DIRS: [number, number][] = [
+  [1, 0], [0.7071, 0.7071], [0, 1], [-0.7071, 0.7071],
+  [-1, 0], [-0.7071, -0.7071], [0, -1], [0.7071, -0.7071],
+];
+
+/** Estimate the wall tangent at a blocked point. Probes `isBlocked` in
+ *  8 directions at WALL_SLIDE_PROBE_R: a straight wall blocks a
+ *  symmetric arc, so the blocked probes sum along the wall NORMAL and
+ *  the tangent is its perpendicular. Returns a unit tangent, or null
+ *  when nothing is blocked nearby (open ground) or the blockage is
+ *  symmetric (wedged at a corner tip — no single wall to slide on;
+ *  the caller falls back to the compass candidates). The estimate is
+ *  exact for a straight wall (the blocked arc is symmetric about the
+ *  normal however the wall is angled) and only approximate near a
+ *  corner, where the compass fallback covers it. */
+export function wallTangent(
+  x: number, y: number,
+  isBlocked: (x: number, y: number) => boolean,
+): [number, number] | null {
+  let nx = 0;
+  let ny = 0;
+  let n = 0;
+  for (const [px, py] of WALL_SLIDE_PROBE_DIRS) {
+    if (isBlocked(x + px * WALL_SLIDE_PROBE_R, y + py * WALL_SLIDE_PROBE_R)) {
+      nx += px;
+      ny += py;
+      n++;
+    }
+  }
+  if (n === 0) return null;
+  const len = Math.hypot(nx, ny);
+  if (len < 0.5) return null; // symmetric blockage — no clear normal
+  return [-ny / len, nx / len];
+}
+
+/** Slide along the unit direction (tx, ty) for `mag` metres, in
+ *  substeps of at most MOVE_SUBSTEP_MAX, each landing checked against
+ *  `isBlocked`. Unlike the X-then-Y passes this moves diagonally
+ *  (both components at once) — which is exactly what a diagonal wall
+ *  needs, since an axis step into it is blocked on BOTH axes. Safe
+ *  against tunnelling by the same 1-Lipschitz argument as eye-fix3:
+ *  every landing is checked, and a ≤0.2m step from a free point
+ *  (≥0.25m outside the band) cannot land inside a building — the
+ *  signed distance to the wall can change by at most the step length.
+ *  Returns the new position (unchanged when the first substep is
+ *  blocked, e.g. the wall curves into the slide path). */
+function slideStep(
+  x: number, y: number, tx: number, ty: number, mag: number,
+  isBlocked: (x: number, y: number) => boolean,
+): [number, number] {
+  const m = Math.max(1, Math.ceil(mag / MOVE_SUBSTEP_MAX));
+  const ss = mag / m;
+  for (let i = 0; i < m; i++) {
+    const nx = x + tx * ss;
+    const ny = y + ty * ss;
+    if (!isBlocked(nx, ny)) {
+      x = nx;
+      y = ny;
+    } else break;
   }
   return [x, y];
 }

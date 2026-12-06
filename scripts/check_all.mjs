@@ -485,5 +485,14 @@ if (carexit.status !== 0) {
   failed = true;
   console.log(`!! check_carexit.mjs FAILED (exit ${carexit.status})`);
 }
+// GĐ50 Wall slide: diagonal walls no longer deadlock movement — on an
+// exact dead stop the move slides along the wall tangent (probe-estimated
+// normal -> perpendicular), substepped <=0.2m, never through a wall.
+console.log('\n=== check_wallslide.mjs ===');
+const wallslide = spawnSync(process.execPath, ['scripts/check_wallslide.mjs'], { stdio: 'inherit' });
+if (wallslide.status !== 0) {
+  failed = true;
+  console.log(`!! check_wallslide.mjs FAILED (exit ${wallslide.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

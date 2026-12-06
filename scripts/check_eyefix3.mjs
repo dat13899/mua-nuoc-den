@@ -53,7 +53,7 @@ const approx = (a, b, eps = 1e-9) => Math.abs(a - b) < eps;
 
 const {
   computeDoor, pointInDoorPassage, distToBoundary, pointInPoly, polyBBox,
-  distToSegment, moveAxisSeparated, MOVE_SUBSTEP_MAX, WALL_HALF,
+  distToSegment, moveAxisSeparated, MOVE_SUBSTEP_MAX, WALL_HALF, mulberry32,
   overlayVisible, contextButtons, touchLayout, fitPanelRect,
   SKILLS_PANEL_W, SKILLS_ROW_H,
   scatterProps, scatterTrees, spawnRoadPoint, doorApproachPoints,
@@ -222,25 +222,38 @@ const newOpen = sweep(sample(20), [0.05], 6.5, true, newMove);
 check('1 NEW move with doors open enters ONLY via a door passage',
   newOpen.entries > 0 && newOpen.viaEntries === newOpen.entries,
   `${newOpen.viaEntries}/${newOpen.entries} via passage, ${newOpen.walks} walks`);
-// 60 FPS: the new move is bit-identical to the old one (step < substep max
-// -> a single substep, same arithmetic) — no behaviour change at normal FPS.
+// 60 FPS: the new move is identical to the old one in the OPEN
+// (no blocking) — the slide only engages on an exact dead stop, so
+// free movement is unchanged. (The old version of this assert also
+// compared walks TOWARD building centres; GĐ50 intentionally changes
+// those — the new move slides along the wall instead of stopping at
+// the same point — so that comparison now lives in check_wallslide,
+// which measures the slide on diagonal walls instead.) The comparison
+// is within 1e-9, not bit-exact: multi-substep moves accumulate
+// floating-point rounding (a step < 0.2m is a single substep and IS
+// bit-exact).
 {
+  const free = () => false;
+  const oldFree = (px, py, dx, dy, step) => {
+    const nx = px + dx * step;
+    if (!free(nx, py)) px = nx;
+    const ny = py + dy * step;
+    if (!free(px, ny)) py = ny;
+    return [px, py];
+  };
   let identical = 0; let compared = 0;
-  for (const i of sample(10)) {
-    const b = map.buildings[i]; const bb = polyBBox(b.poly);
-    const c = interiorPoint(b); if (!c) continue;
-    const radius = Math.max(bb.maxX - bb.minX, bb.maxY - bb.minY) / 2 + 3;
-    for (let ai = 0; ai < 4; ai++) {
-      const [dx, dy] = DIRS8[ai];
-      const start = pushOutside(c.x + dx * radius, c.y + dy * radius, dx, dy);
-      if (!start) continue;
-      const a = walk(start[0], start[1], c.x, c.y, 6.5, 1 / 60, false, oldMove);
-      const n = walk(start[0], start[1], c.x, c.y, 6.5, 1 / 60, false, newMove);
-      compared++;
-      if (a.end[0] === n.end[0] && a.end[1] === n.end[1]) identical++;
-    }
+  const rng = mulberry32(20261207);
+  for (let n = 0; n < 200; n++) {
+    let x1 = rng() * 100, y1 = rng() * 100, x2 = x1, y2 = y1;
+    const a = rng() * Math.PI * 2;
+    const dx = Math.cos(a), dy = Math.sin(a);
+    const step = 0.05 + rng() * 1.5;
+    [x1, y1] = oldFree(x1, y1, dx, dy, step);
+    [x2, y2] = moveAxisSeparated(x2, y2, dx, dy, step, free);
+    compared++;
+    if (Math.abs(x1 - x2) < 1e-9 && Math.abs(y1 - y2) < 1e-9) identical++;
   }
-  check('1 NEW move is bit-identical to the OLD move at 60 FPS (no behaviour change)',
+  check('1 NEW move is identical to the OLD move in the open at 60 FPS (no behaviour change)',
     compared > 0 && identical === compared, `${identical}/${compared} walks identical`);
 }
 // The game actually uses the helper for the player + zombies + knockback.
