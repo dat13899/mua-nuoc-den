@@ -255,6 +255,52 @@ import {
   zombieSpriteDirRow,
   zombieSpriteFrame,
 } from '../sprites8';
+// GĐ22: graphics quality presets, WebGL lightmap atmosphere, sun shadows & vignette
+import {
+  loadGraphicsSettings,
+  graphicsPreset,
+  type GraphicsSettings,
+  type GraphicsPreset,
+} from '../graphicsSettings';
+import {
+  ambientAtmosphere,
+  sunShadowOffset,
+  flickerFactor,
+  vignetteParams,
+} from '../lighting';
+// GĐ23: procedural ground grain textures, animated lake ripples & Hanoi 1993 architecture
+import {
+  SURFACE_TILE_SIZE,
+  buildingArchSpec,
+  tilePixelDelta,
+  waterShimmerAlpha,
+} from '../textures';
+// GĐ24: Hanoi 1993 survivor, 4 car types (8 dirs), 4 Hanoi trees & corpses
+import {
+  CAR_SHEET,
+  CORPSE_SHEET,
+  SURVIVOR_SHEET,
+  TREE_SHEET,
+  USE_WORLD_SPRITES,
+  carSpriteFrame,
+  corpseSpriteFrame,
+  survivorFrameIndex,
+  treeVariantCol,
+  treeWindSwayRad,
+} from '../worldSprites';
+// GĐ25: combat blood decals, gun/glass/hit VFX & ambient embers/smoke
+import {
+  spawnAmbientParticle,
+  spawnBloodBurst,
+  spawnGlassBurst,
+  spawnGunVfx,
+  tickVfxParticles,
+  type BloodDecal,
+  type VfxParticle,
+} from '../vfx';
+// GĐ26: item icon badges, Zomboid Moodles & desktop quick hotbar
+import { itemIconSpec } from '../itemIcons';
+import { computeMoodles } from '../moodles';
 // GĐ13: corpse loot — dead zombies leave lootable bodies
 import {
   CORPSE_KEY_RADIUS,
@@ -1100,6 +1146,31 @@ export class MapScene extends Phaser.Scene {
   private weaponHandSprite: Phaser.GameObjects.Image | null = null;
   private zPoolUsed = 0;
   private bPoolUsed = 0;
+  // --- GĐ22: WebGL lightmap, atmosphere, sun shadows & vignette ---
+  private gfxSettings: GraphicsSettings = loadGraphicsSettings();
+  private gfxPreset: GraphicsPreset = graphicsPreset('high');
+  private lightmapRt: Phaser.GameObjects.RenderTexture | null = null;
+  private lightmapScale = 0.5;
+  private lightStamp: Phaser.GameObjects.Image | null = null;
+  private vignetteImg: Phaser.GameObjects.Image | null = null;
+  private dangerVignetteImg: Phaser.GameObjects.Image | null = null;
+  private gfxClockSec = 0;
+  // --- GĐ23: world-synced procedural ground grain overlay ---
+  private groundGrainTile: Phaser.GameObjects.TileSprite | null = null;
+  // --- GĐ24: zero-GC world sprite pools for cars, trees & corpses ---
+  private carSpritePool: Phaser.GameObjects.Image[] = [];
+  private treeSpritePool: Phaser.GameObjects.Image[] = [];
+  private corpseSpritePool: Phaser.GameObjects.Image[] = [];
+  private cPoolUsed = 0;
+  private tPoolUsed = 0;
+  private kPoolUsed = 0;
+  // --- GĐ25: blood decals & combat/ambient VFX particles ---
+  private bloodDecals: BloodDecal[] = [];
+  private vfxParticles: VfxParticle[] = [];
+  // --- GĐ26: Zomboid Moodles (right rail) & desktop quick hotbar ---
+  private moodleContainer: Phaser.GameObjects.Container | null = null;
+  private hotbarContainer: Phaser.GameObjects.Container | null = null;
+  private lastMoodleHotbarSig = '';
   // --- GĐ5: cooking / farming / fishing / foraging ---
   private plots = new Map<string, Plot>();
   private cookOpen = false;
@@ -1254,6 +1325,13 @@ export class MapScene extends Phaser.Scene {
       }
       this.load.spritesheet(BIKE_SHEET.key, BIKE_SHEET.url, { frameWidth: SPRITE8_CELL, frameHeight: SPRITE8_CELL });
       this.load.spritesheet(WEAPON_HAND_SHEET.key, WEAPON_HAND_SHEET.url, { frameWidth: SPRITE8_CELL, frameHeight: SPRITE8_CELL });
+    }
+    // GĐ24: Hanoi 1993 survivor, 4 car types, 4 Hanoi trees & zombie corpses
+    if (USE_WORLD_SPRITES) {
+      this.load.spritesheet(SURVIVOR_SHEET.key, SURVIVOR_SHEET.path, { frameWidth: SURVIVOR_SHEET.frameW, frameHeight: SURVIVOR_SHEET.frameH });
+      this.load.spritesheet(CAR_SHEET.key, CAR_SHEET.path, { frameWidth: CAR_SHEET.frameW, frameHeight: CAR_SHEET.frameH });
+      this.load.spritesheet(TREE_SHEET.key, TREE_SHEET.path, { frameWidth: TREE_SHEET.frameW, frameHeight: TREE_SHEET.frameH });
+      this.load.spritesheet(CORPSE_SHEET.key, CORPSE_SHEET.path, { frameWidth: CORPSE_SHEET.frameW, frameHeight: CORPSE_SHEET.frameH });
     }
   }
 
@@ -1534,6 +1612,15 @@ export class MapScene extends Phaser.Scene {
     // GĐ9: parked cars along the roadsides (seeded per run, so the
     // layout is stable inside one run and different across runs)
     this.cars = spawnCars(this.map, mulberry32(this.runSeed ^ 0xca29), this.player.x, this.player.y);
+    // GĐ22: reload graphics quality preset cleanly per run
+    this.gfxSettings = loadGraphicsSettings(this.hasTouchDevice());
+    this.gfxPreset = graphicsPreset(this.gfxSettings.quality);
+    this.gfxClockSec = 0;
+    this.bloodDecals = [];
+    this.vfxParticles = [];
+    this.moodleContainer = null;
+    this.hotbarContainer = null;
+    this.lastMoodleHotbarSig = '';
     // GĐ17–GĐ18: reset multi-story, windows, FOV & fog state on scene.restart()
     this.playerFloor = 0;
     this.windowStates.clear();
@@ -1576,6 +1663,8 @@ export class MapScene extends Phaser.Scene {
 
     this.gfx = this.add.graphics();
     this.gfx.setDepth(0);
+    // GĐ23: subtle procedural pixel-grain texture baked once for ground depth
+    this.initGroundGrainTexture();
     // PIXELLAB TRIAL: top world layer (depth 2) + the sprite (depth 1)
     // between the two layers, so the player keeps its exact Y-sort
     // place: items with depth <= the player's draw in gfx (below the
@@ -1592,6 +1681,9 @@ export class MapScene extends Phaser.Scene {
     // GĐ21: reset sprite pools & create held weapon overlay
     this.zombieSpritePool = [];
     this.bikeSpritePool = [];
+    this.carSpritePool = [];
+    this.treeSpritePool = [];
+    this.corpseSpritePool = [];
     this.weaponHandSprite =
       USE_PIXEL_SPRITES && this.textures.exists(WEAPON_HAND_SHEET.key)
         ? this.add
@@ -1906,6 +1998,8 @@ export class MapScene extends Phaser.Scene {
       .setScrollFactor(0)
       .setDepth(500)
       .setAlpha(0);
+    // GĐ22: WebGL MULTIPLY lightmap + soft radial light stamp + atmospheric/injury vignette
+    this.initLightingOverlays();
     // GĐ1: red damage flash (screen-fixed, above the night overlay)
     this.flashRect = this.add
       .rectangle(0, 0, this.scale.width, this.scale.height, 0xcc0000)
@@ -2516,7 +2610,14 @@ export class MapScene extends Phaser.Scene {
     if (this.driving && this.driving.lights && isNight(hour, sunrise, sunset)) {
       dark -= 0.3;
     }
-    this.nightRect.setAlpha(this.gameOver ? 0.6 : Math.min(0.75, Math.max(0, dark - light)));
+    this.gfxClockSec += dt;
+    this.nightRect.setAlpha(
+      this.gameOver
+        ? 0.6
+        : this.gfxPreset.lightmap && this.lightmapRt
+          ? 0
+          : Math.min(0.75, Math.max(0, dark - light)),
+    );
     if (this.flashA > 0) {
       this.flashA = Math.max(0, this.flashA - dt * 1.8);
       this.flashRect.setAlpha(this.flashA);
@@ -3673,6 +3774,19 @@ export class MapScene extends Phaser.Scene {
     const tl = this.screenToUiPoint(0, 0);
     const inv = 1 / z;
     if (this.nightRect) this.nightRect.setPosition(tl.x, tl.y).setSize(w * inv, h * inv);
+    if (this.lightmapRt) {
+      const s = this.lightmapScale;
+      this.lightmapRt.setPosition(tl.x, tl.y).setScale(inv / s);
+    }
+    if (this.vignetteImg) {
+      this.vignetteImg.setPosition(tl.x, tl.y).setDisplaySize(w * inv, h * inv);
+    }
+    if (this.dangerVignetteImg) {
+      this.dangerVignetteImg.setPosition(tl.x, tl.y).setDisplaySize(w * inv, h * inv);
+    }
+    if (this.groundGrainTile) {
+      this.groundGrainTile.setPosition(tl.x, tl.y).setDisplaySize(w * inv, h * inv);
+    }
     if (this.flashRect) this.flashRect.setPosition(tl.x, tl.y).setSize(w * inv, h * inv);
     if (this.weatherGfx) this.weatherGfx.setPosition(tl.x, tl.y).setScale(inv);
     if (this.pausePanel) this.pausePanel.setPosition(tl.x, tl.y).setScale(inv);
@@ -3722,6 +3836,8 @@ export class MapScene extends Phaser.Scene {
     // buildSkillsPanel).
     if (this.skillsPanel) this.skillsPanel.setPosition(tl.x, tl.y).setScale(inv);
     if (this.worldMapPanel) this.worldMapPanel.setPosition(tl.x, tl.y).setScale(inv);
+    if (this.moodleContainer) this.moodleContainer.setPosition(tl.x, tl.y).setScale(inv);
+    if (this.hotbarContainer) this.hotbarContainer.setPosition(tl.x, tl.y).setScale(inv);
   }
 
   /** Place a scrollFactor(0) UI object at a SCREEN point at true size:
@@ -3802,6 +3918,8 @@ export class MapScene extends Phaser.Scene {
       this.healthPanel,
       this.skillsPanel,
       this.worldMapPanel,
+      this.moodleContainer,
+      this.hotbarContainer,
       this.pausePanel,
       this.sleepOverlay,
       this.deathPanel,
@@ -4128,6 +4246,18 @@ export class MapScene extends Phaser.Scene {
     this.kills++;
     // GĐ10: the death groan
     this.sfx.zombieDeath();
+    // GĐ25: blood burst + persistent ground splatter
+    spawnBloodBurst(
+      this.vfxParticles,
+      this.bloodDecals,
+      z.x,
+      z.y,
+      z.x - this.player.x,
+      z.y - this.player.y,
+      7,
+      this.gfxPreset.particlesMax,
+      this.gfxPreset.decalsMax,
+    );
     this.spawnCorpse(z);
   }
 
@@ -5020,6 +5150,14 @@ export class MapScene extends Phaser.Scene {
     this.emitNoise('gunshot', this.player.x, this.player.y);
     this.sfx.gunshot(
       w.defId === 'shotgun_12g' ? 'shotgun' : w.defId === 'rifle_308' ? 'rifle' : 'pistol',
+    );
+    spawnGunVfx(
+      this.vfxParticles,
+      this.player.x,
+      this.player.y,
+      this.faceDir.x,
+      this.faceDir.y,
+      this.gfxPreset.particlesMax,
     );
     w.condition = Math.max(0, w.condition - (def.wearPerShot ?? 0.4));
     if (w.condition <= 0) {
@@ -7645,9 +7783,19 @@ export class MapScene extends Phaser.Scene {
         );
       }
     };
-    drawRows(leftX, 'Đồ mang theo', inv.items.map((it) => this.itemLabel(it)), 'inv');
+    drawRows(
+      leftX,
+      'Đồ mang theo',
+      inv.items.map((it) => `${itemIconSpec(it.defId, itemDef(it).kind).badge} ${this.itemLabel(it)}`),
+      'inv',
+    );
     if (contItems) {
-      drawRows(rightX, this.containerTitle(), contItems.map((item) => this.itemLabel(item)), 'cont');
+      drawRows(
+        rightX,
+        this.containerTitle(),
+        contItems.map((item) => `${itemIconSpec(item.defId, itemDef(item).kind).badge} ${this.itemLabel(item)}`),
+        'cont',
+      );
     } else {
       c.add(mkText(rightX, 40, 'Tủ chứa đồ', { fontSize: '15px', color: '#9ac8e0' }));
       c.add(mkText(rightX, rowsY, '(Mở bằng phím E khi đứng\ngần tủ / kệ trong nhà)', { fontSize: '14px', color: '#aaaaaa' }));
@@ -10434,6 +10582,9 @@ export class MapScene extends Phaser.Scene {
     gTop.clear();
     this.zPoolUsed = 0;
     this.bPoolUsed = 0;
+    this.cPoolUsed = 0;
+    this.tPoolUsed = 0;
+    this.kPoolUsed = 0;
 
     // world bbox of the view (invert iso at the 4 corners)
     const c1 = screenToWorld(view.left - m, view.top - m);
@@ -10468,13 +10619,43 @@ export class MapScene extends Phaser.Scene {
     // drawn on the grass base and under water/roads/buildings
     if (this.worldCover) drawWorldCover(g, this.worldCover, { minX: wMinX, minY: wMinY, maxX: wMaxX, maxY: wMaxY });
 
-    // water
-    for (const w of this.map.water) {
+    // water (with GĐ23 animated lake shimmer & raindrop rings)
+    const isRainingNow = this.currentWeather() === 'rain_light' || this.currentWeather() === 'rain_heavy';
+    for (let wi = 0; wi < this.map.water.length; wi++) {
+      const w = this.map.water[wi];
       const bb = polyBBox(w.poly);
       if (bb.maxX < wMinX || bb.minX > wMaxX || bb.maxY < wMinY || bb.minY > wMaxY) continue;
       this.fillWorldPoly(g, w.poly, C.water, 0);
+      if (this.gfxPreset.waterRipples) {
+        const step = 11;
+        const xStart = Math.max(bb.minX + 3, Math.floor(wMinX / step) * step);
+        const yStart = Math.max(bb.minY + 3, Math.floor(wMinY / step) * step);
+        const xEnd = Math.min(bb.maxX - 3, wMaxX);
+        const yEnd = Math.min(bb.maxY - 3, wMaxY);
+        for (let wx = xStart; wx <= xEnd; wx += step) {
+          for (let wy = yStart; wy <= yEnd; wy += step) {
+            if (!pointInPoly(wx, wy, w.poly)) continue;
+            const seed = (wx * 13 + wy * 29 + wi) * 0.17;
+            const sp = worldToScreen(wx, wy, 0);
+            const shA = waterShimmerAlpha(this.gfxClockSec, seed);
+            g.lineStyle(1, 0x8ec2d8, shA);
+            const drift = Math.sin(this.gfxClockSec * 1.4 + seed) * 3;
+            g.lineBetween(sp.x - 6 + drift, sp.y, sp.x + 6 + drift, sp.y);
+            if (isRainingNow) {
+              const phase = (this.gfxClockSec * 1.6 + Math.abs(seed)) % 1;
+              const rr = (2 + phase * 10);
+              g.lineStyle(1, 0xb8dce8, (1 - phase) * 0.42);
+              g.strokeEllipse(sp.x, sp.y, rr * 1.8, rr * 0.9);
+            }
+          }
+        }
+      }
       g.lineStyle(1, C.waterEdge, 0.8);
       this.strokeWorldPoly(g, w.poly, 0);
+    }
+    if (this.groundGrainTile) {
+      this.groundGrainTile.tilePositionX = cam.scrollX * (cam.zoom || 1);
+      this.groundGrainTile.tilePositionY = cam.scrollY * (cam.zoom || 1);
     }
 
     // GĐ5: farm plots (tilled soil + sprouts)
@@ -10556,6 +10737,13 @@ export class MapScene extends Phaser.Scene {
     // GĐ16: surface details — ground layer (litter/cracks/puddles/
     // grime), drawn after ground props so they sit on the ground
     drawSurfaceDetails(g, this.surface, { minX: wMinX, maxX: wMaxX, minY: wMinY, maxY: wMaxY }, wetFactor(this.currentWeather()), 'ground');
+    // GĐ25: persistent blood decals on asphalt/floors
+    for (const bd of this.bloodDecals) {
+      if (bd.x < wMinX - 2 || bd.x > wMaxX + 2 || bd.y < wMinY - 2 || bd.y > wMaxY + 2) continue;
+      const bp = worldToScreen(bd.x, bd.y, 0);
+      g.fillStyle(bd.color, bd.alpha);
+      g.fillEllipse(Math.round(bp.x), Math.round(bp.y), Math.round(bd.r * PX_PER_M * 2.1), Math.round(bd.r * PX_PER_M * 1.1));
+    }
 
     // GĐ12: helicopter ground shadow — a dark ellipse under the flying
     // helicopter so the player can track it (only over the map itself;
@@ -10922,6 +11110,8 @@ export class MapScene extends Phaser.Scene {
     }
     // GĐ18: dynamic light pools (flashlight, campfire, headlights, powered streetlights) & sound ripples
     this.drawDynamicLightingAndRipples(gTop, hourVis, visRange, hasFlash, hasTorch, dt);
+    // GĐ25: tick & draw combat/ambient VFX particles (blood, glass, shells, sparks, embers, smoke)
+    this.tickAndDrawVfx(gTop, dt);
     // GĐ21: hide unused pooled sprites so zero stale frames linger
     this.flushUnusedPooledSprites();
     // GĐ4: placement ghost — the tile in front of the player
@@ -11148,6 +11338,17 @@ export class MapScene extends Phaser.Scene {
   private drawBuilding(g: Phaser.GameObjects.Graphics, b: MapBuilding, bIdx: number, alpha: number, hideRoof = false): void {
     const h = b.h;
     const c = polyCentroid(b.poly);
+    // GĐ22: directional ground shadow cast by the sun (high/medium quality, daytime only)
+    if (this.gfxPreset.sunShadows && alpha > 0.5) {
+      const hour = (this.clockMin % SURVIVAL.minutesPerDay) / 60;
+      const { sunrise, sunset } = SEASON_PARAMS[this.currentSeason()];
+      const sh = sunShadowOffset(hour, Math.min(h, 14), this.currentWeather(), sunrise, sunset);
+      if (sh.alpha > 0.02) {
+        const sPts = b.poly.map(([x, y]) => worldToScreen(x + sh.dx, y + sh.dy, 0));
+        g.fillStyle(0x0b0e12, sh.alpha * alpha);
+        g.fillPoints(sPts, true);
+      }
+    }
     // world variety: deterministic detail (windows, signs, awnings,
     // balconies, roof shapes) — same spec every run for a given house
     const detail: HouseDetail = houseDetailFor(bIdx, b, this.shopfronts.get(bIdx) ?? null);
@@ -11187,9 +11388,31 @@ export class MapScene extends Phaser.Scene {
       g.fillPoints([a, b2, c2, d2], true);
     }
     // details go on the longest facing wall only (call budget)
+    const arch = buildingArchSpec(bIdx, b.cat, h);
     if (walls.length > 0) {
       walls.sort((a, b2) => b2.len - a.len);
       this.drawWallDetails(g, b, bIdx, detail, walls[0], alpha);
+      // GĐ23: Hanoi 1993 floor cornice bands + khu tập thể iron "chuồng cọp" balconies
+      const fw = walls[0];
+      if (arch.floorBands > 0 && alpha > 0.5) {
+        g.lineStyle(1, 0x262420, 0.42 * alpha);
+        for (let fb = 1; fb <= arch.floorBands; fb++) {
+          const z = (h * fb) / (arch.floorBands + 1);
+          const p1 = worldToScreen(fw.x1, fw.y1, z);
+          const p2 = worldToScreen(fw.x2, fw.y2, z);
+          g.lineBetween(p1.x, p1.y, p2.x, p2.y);
+        }
+      }
+      if (arch.hasTigerCage && fw.len >= 4 && alpha > 0.6) {
+        const z0 = Math.min(h - 1.2, 3.4);
+        const p1 = worldToScreen(fw.x1 + (fw.x2 - fw.x1) * 0.25, fw.y1 + (fw.y2 - fw.y1) * 0.25, z0);
+        const p2 = worldToScreen(fw.x1 + (fw.x2 - fw.x1) * 0.75, fw.y1 + (fw.y2 - fw.y1) * 0.75, z0);
+        const p3 = worldToScreen(fw.x1 + (fw.x2 - fw.x1) * 0.75, fw.y1 + (fw.y2 - fw.y1) * 0.75, z0 + 1.2);
+        const p4 = worldToScreen(fw.x1 + (fw.x2 - fw.x1) * 0.25, fw.y1 + (fw.y2 - fw.y1) * 0.25, z0 + 1.2);
+        g.lineStyle(1, 0x3b4846, 0.75 * alpha);
+        g.strokePoints([p1, p2, p3, p4], true);
+        g.lineBetween((p1.x + p2.x) * 0.5, (p1.y + p2.y) * 0.5, (p4.x + p3.x) * 0.5, (p4.y + p3.y) * 0.5);
+      }
     }
     // roof (top face) + darker edge — gable / parapet / flat by detail.
     // eye-fix5: hidden when the building is faded (hideRoof) — a faded
@@ -11198,6 +11421,17 @@ export class MapScene extends Phaser.Scene {
     if (!hideRoof) {
       const roofColor = roofColorFor(b.cat, bIdx);
       const corners = detail.roofStyle === 'gable' ? rectCorners(b.poly) : null;
+      if (!corners && alpha > 0.6) {
+        // GĐ23: roof surface texture stripes (mái ngói đỏ / tôn gỉ / mảng rêu bê tông)
+        const rStripeCol =
+          arch.roofStyle === 'tile_red' ? 0x6e3024 : arch.roofStyle === 'corrugated_rust' ? 0x5c4a3c : 0x3e483c;
+        const bbRoof = polyBBox(b.poly);
+        g.lineStyle(1, rStripeCol, 0.22 * alpha);
+        const midX = (bbRoof.minX + bbRoof.maxX) * 0.5;
+        const rA = worldToScreen(midX, bbRoof.minY + 0.5, h);
+        const rB = worldToScreen(midX, bbRoof.maxY - 0.5, h);
+        g.lineBetween(rA.x, rA.y, rB.x, rB.y);
+      }
       if (corners) {
         this.drawGableRoof(g, b, bIdx, corners, roofColor, alpha);
       } else {
@@ -11456,6 +11690,14 @@ export class MapScene extends Phaser.Scene {
   /** GĐ2: interior floor (drawn FIRST, smallest depth) + room dividers. */
   private drawInteriorFloor(g: Phaser.GameObjects.Graphics, b: MapBuilding, bIdx: number): void {
     this.fillWorldPoly(g, b.poly, 0xa89880, 0);
+    // GĐ23: subtle 1993 Hanoi "gạch bông" patterned floor grid inside buildings
+    const bb = polyBBox(b.poly);
+    g.lineStyle(1, 0x867662, 0.32);
+    for (let gx = Math.ceil(bb.minX); gx < bb.maxX; gx += 1.5) {
+      const s1 = worldToScreen(gx, bb.minY, 0);
+      const s2 = worldToScreen(gx, bb.maxY, 0);
+      g.lineBetween(s1.x, s1.y, s2.x, s2.y);
+    }
     const it = this.interiors.get(bIdx);
     if (it) {
       g.lineStyle(2, 0x4a3a2a, 0.9);
@@ -11682,6 +11924,7 @@ export class MapScene extends Phaser.Scene {
     }
     const sm = smashWindow(st);
     if (sm.smashed) {
+      spawnGlassBurst(this.vfxParticles, nw.win.mid.x, nw.win.mid.y, 9, this.gfxPreset.particlesMax);
       this.emitNoiseRadius(nw.win.mid.x, nw.win.mid.y, sm.noiseM);
       this.showNotice(`Đập vỡ kính cửa sổ! Tiếng kính vỡ vang xa ${sm.noiseM}m!`);
     }
@@ -11931,8 +12174,6 @@ export class MapScene extends Phaser.Scene {
     // 3) Dynamic night light pools (flashlight, campfires, powered streetlights)
     const { sunrise, sunset } = SEASON_PARAMS[this.currentSeason()];
     const dark = darknessAt(hour, sunrise, sunset);
-    if (dark <= 0.08) return;
-
     const activeGens = this.generators.filter((gen) => gen.on && gen.fuel > 0).map((gen) => ({ x: gen.x, y: gen.y }));
     const lights: DynamicLight[] = collectDynamicLights({
       px: this.player.x,
@@ -11950,24 +12191,344 @@ export class MapScene extends Phaser.Scene {
       activeGenerators: activeGens,
       viewRangeM: 55,
     });
+    // GĐ22: render real MULTIPLY lightmap + soft radial light pools + atmospheric/injury vignette
+    this.renderLightmapAndVignette(hour, sunrise, sunset, lights);
+    if (dark <= 0.08) return;
 
-    for (const l of lights) {
-      if (l.kind === 'headlight') continue; // drawHeadlights handles headlights already
-      const sp = worldToScreen(l.x, l.y, 0.1);
-      const cut = Math.max(0.06, (dark - darknessAfterLights(l.x, l.y, dark, [l])) * 0.48);
-      if (l.kind === 'flashlight' && l.dirX !== undefined && l.dirY !== undefined) {
-        const ang = Math.atan2(l.dirY, l.dirX);
-        const half = 0.44;
-        const p0 = worldToScreen(l.x, l.y, 0.8);
-        const p1 = worldToScreen(l.x + Math.cos(ang - half) * l.radius * 0.65, l.y + Math.sin(ang - half) * l.radius * 0.65, 0.1);
-        const p2 = worldToScreen(l.x + Math.cos(ang + half) * l.radius * 0.65, l.y + Math.sin(ang + half) * l.radius * 0.65, 0.1);
-        gTop.fillStyle(l.color, cut * 0.55);
-        gTop.fillPoints([p0, p1, p2], true);
+    if (!this.gfxPreset.lightmap || !this.lightmapRt) {
+      for (const l of lights) {
+        if (l.kind === 'headlight') continue; // drawHeadlights handles headlights already
+        const sp = worldToScreen(l.x, l.y, 0.1);
+        const cut = Math.max(0.06, (dark - darknessAfterLights(l.x, l.y, dark, [l])) * 0.48);
+        if (l.kind === 'flashlight' && l.dirX !== undefined && l.dirY !== undefined) {
+          const ang = Math.atan2(l.dirY, l.dirX);
+          const half = 0.44;
+          const p0 = worldToScreen(l.x, l.y, 0.8);
+          const p1 = worldToScreen(l.x + Math.cos(ang - half) * l.radius * 0.65, l.y + Math.sin(ang - half) * l.radius * 0.65, 0.1);
+          const p2 = worldToScreen(l.x + Math.cos(ang + half) * l.radius * 0.65, l.y + Math.sin(ang + half) * l.radius * 0.65, 0.1);
+          gTop.fillStyle(l.color, cut * 0.55);
+          gTop.fillPoints([p0, p1, p2], true);
+        } else {
+          const rx = l.radius * 0.65 * PX_PER_M;
+          const ry = rx * 0.58;
+          gTop.fillStyle(l.color, cut * 0.42);
+          gTop.fillEllipse(sp.x, sp.y, rx * 2, ry * 2);
+        }
+      }
+    }
+  }
+
+  /** GĐ26: Rebuild Zomboid-style Moodles (right rail below stats) & desktop quick hotbar when state changes. */
+  private updateMoodlesAndHotbar(): void {
+    const W = this.scale.width;
+    const H = this.scale.height;
+    const hideAll = this.portraitMode || this.gameOver || this.anyPanelOpen();
+    const bleeding = this.medical.wounds.some((w) => !w.bandaged && w.type !== 'fracture');
+    const moodles = computeMoodles({
+      hunger: this.hunger,
+      thirst: this.thirst,
+      fatigue: this.fatigue,
+      panic: this.panic,
+      pain: this.medical.pain,
+      bleeding,
+      wetness: this.wetness,
+      bodyTemp: this.bodyTemp,
+      loadRatio: this.inventory.capacity > 0 ? this.inventory.weight / this.inventory.capacity : 0,
+    });
+    const showMoodles = !hideAll && (!this.touchControlsOn || H >= 520) && moodles.length > 0;
+    const showHotbar = !hideAll && !this.touchControlsOn && W >= 960;
+
+    const w = this.equippedWeapon;
+    const wLabel = w && !isBroken(w) ? itemDef(w).name.slice(0, 11) : 'Tay không';
+    const wIcon = w && !isBroken(w) ? itemIconSpec(w.defId, itemDef(w).kind).badge : '✊';
+    const foodCount = this.inventory.countOf('food');
+    const drinkCount = this.inventory.countOf('drink');
+    const sig = `${W}x${H}|${showMoodles}|${showHotbar}|${moodles.map((m) => `${m.id}${m.severity}`).join(',')}|${wLabel}|${foodCount}|${drinkCount}|${this.mapNotes.length}`;
+    if (sig === this.lastMoodleHotbarSig) return;
+    this.lastMoodleHotbarSig = sig;
+
+    if (this.moodleContainer) {
+      this.moodleContainer.destroy();
+      this.moodleContainer = null;
+    }
+    if (showMoodles) {
+      const mc = this.add.container(0, 0).setScrollFactor(0).setDepth(1040);
+      this.moodleContainer = mc;
+      const startY = Math.max(222, this.uiStatsRect.y + this.uiStatsRect.h + 10);
+      const rightX = W - 12;
+      moodles.forEach((m, idx) => {
+        const y = startY + idx * 32;
+        if (y + 28 > H - 70) return;
+        const badgeW = 128;
+        mc.add(
+          this.add
+            .rectangle(rightX - badgeW, y, badgeW, 26, m.bgColor, 0.92)
+            .setOrigin(0, 0)
+            .setStrokeStyle(1.5, m.borderColor),
+        );
+        mc.add(
+          this.add.text(rightX - badgeW + 6, y + 4, `${m.icon} ${m.label}`, {
+            fontFamily: UI_FONT,
+            fontSize: '14px',
+            color: '#f4f0e4',
+          }),
+        );
+      });
+    }
+
+    if (this.hotbarContainer) {
+      this.hotbarContainer.destroy();
+      this.hotbarContainer = null;
+    }
+    if (showHotbar) {
+      const hc = this.add.container(0, 0).setScrollFactor(0).setDepth(1040);
+      this.hotbarContainer = hc;
+      const slots = [
+        { key: 'Q', label: `${wIcon} ${wLabel}`, onClick: () => { if (this.invOpen) this.closeInventory(); else this.openInventory(); } },
+        { key: '1', label: `🍖 Ăn (${foodCount})`, onClick: () => this.quickUse('food') },
+        { key: '2', label: `💧 Nước (${drinkCount})`, onClick: () => this.quickUse('drink') },
+        { key: 'P', label: `🗺 Bản đồ (${this.mapNotes.length})`, onClick: () => this.openWorldMap() },
+      ];
+      const slotW = 148;
+      const gap = 8;
+      const totalW = slots.length * slotW + (slots.length - 1) * gap;
+      const x0 = Math.round((W - totalW) * 0.5);
+      const y0 = H - 68;
+      slots.forEach((sl, i) => {
+        const sx = x0 + i * (slotW + gap);
+        const bg = this.add
+          .rectangle(sx, y0, slotW, 28, 0x181c18, 0.88)
+          .setOrigin(0, 0)
+          .setStrokeStyle(1, 0x5c685c)
+          .setInteractive({ useHandCursor: true });
+        bg.on('pointerdown', sl.onClick);
+        hc.add(bg);
+        hc.add(
+          this.add.text(sx + 6, y0 + 5, `[${sl.key}] ${sl.label}`, {
+            fontFamily: UI_FONT,
+            fontSize: '14px',
+            color: '#e8e4d8',
+          }),
+        );
+      });
+    }
+    this.layoutDimOverlays();
+  }
+
+  /** GĐ25: Spawn subtle ambient embers/smoke & render all active VFX particles. */
+  private tickAndDrawVfx(gTop: Phaser.GameObjects.Graphics, dt: number): void {
+    const cap = this.gfxPreset.particlesMax;
+    if (cap > 0) {
+      for (const cf of this.campfires) {
+        if (cf.lit && cf.fuelMin > 0 && Math.random() < dt * 4.5) {
+          spawnAmbientParticle(this.vfxParticles, 'ember', cf.x, cf.y, cap);
+        }
+      }
+      for (const fp of this.firePools) {
+        if (Math.random() < dt * 6) spawnAmbientParticle(this.vfxParticles, 'ember', fp.x, fp.y, cap);
+      }
+      if (this.ridingBike && this.ridingBike.type !== 'bicycle' && Math.abs(this.ridingBike.speed) > 1 && Math.random() < dt * 7) {
+        spawnAmbientParticle(
+          this.vfxParticles,
+          'smoke',
+          this.ridingBike.x - Math.cos(this.ridingBike.angle) * 0.9,
+          this.ridingBike.y - Math.sin(this.ridingBike.angle) * 0.9,
+          cap,
+        );
+      }
+      if (this.driving && this.driving.started && Math.random() < dt * 5) {
+        spawnAmbientParticle(
+          this.vfxParticles,
+          'smoke',
+          this.driving.x - Math.cos(this.driving.angle) * 2.1,
+          this.driving.y - Math.sin(this.driving.angle) * 2.1,
+          cap,
+        );
+      }
+    }
+    tickVfxParticles(this.vfxParticles, dt);
+    for (const p of this.vfxParticles) {
+      const sp = worldToScreen(p.x, p.y, p.z);
+      const a = Math.max(0.08, 1 - p.life / p.maxLife);
+      gTop.fillStyle(p.color, p.kind === 'smoke' ? a * 0.45 : a);
+      if (p.kind === 'smoke') {
+        const r = p.size * (1 + (p.life / p.maxLife) * 1.4);
+        gTop.fillCircle(Math.round(sp.x), Math.round(sp.y), r);
       } else {
-        const rx = l.radius * 0.65 * PX_PER_M;
-        const ry = rx * 0.58;
-        gTop.fillStyle(l.color, cut * 0.42);
-        gTop.fillEllipse(sp.x, sp.y, rx * 2, ry * 2);
+        gTop.fillRect(Math.round(sp.x - p.size * 0.5), Math.round(sp.y - p.size * 0.5), Math.round(p.size), Math.round(p.size));
+      }
+    }
+  }
+
+  /** GĐ23: Bake a 64x64 procedural pixel-grain texture once for subtle ground depth. */
+  private initGroundGrainTexture(): void {
+    if (!this.textures.exists('gfx_ground_grain')) {
+      const sz = SURFACE_TILE_SIZE;
+      const tex = this.textures.createCanvas('gfx_ground_grain', sz, sz);
+      if (tex) {
+        const ctx = tex.getContext();
+        const img = ctx.createImageData(sz, sz);
+        for (let y = 0; y < sz; y++) {
+          for (let x = 0; x < sz; x++) {
+            const d = tilePixelDelta('asphalt', x, y);
+            const v = Math.max(0, Math.min(255, Math.round(128 + d * 48)));
+            const idx = (y * sz + x) * 4;
+            img.data[idx] = v;
+            img.data[idx + 1] = v;
+            img.data[idx + 2] = v;
+            img.data[idx + 3] = 28;
+          }
+        }
+        ctx.putImageData(img, 0, 0);
+        tex.refresh();
+      }
+    }
+    this.groundGrainTile = this.add
+      .tileSprite(0, 0, this.scale.width, this.scale.height, 'gfx_ground_grain')
+      .setOrigin(0, 0)
+      .setScrollFactor(0)
+      .setDepth(0.05)
+      .setBlendMode(Phaser.BlendModes.OVERLAY)
+      .setVisible(this.gfxSettings.quality !== 'low');
+  }
+
+  /** GĐ22: Create procedural radial glow & vignette canvas textures + half-res MULTIPLY lightmap. */
+  private initLightingOverlays(): void {
+    if (!this.textures.exists('gfx_light_radial')) {
+      const sz = 128;
+      const tex = this.textures.createCanvas('gfx_light_radial', sz, sz);
+      if (tex) {
+        const ctx = tex.getContext();
+        const grad = ctx.createRadialGradient(sz / 2, sz / 2, 2, sz / 2, sz / 2, sz / 2);
+        grad.addColorStop(0, 'rgba(255,255,255,1)');
+        grad.addColorStop(0.45, 'rgba(255,255,255,0.62)');
+        grad.addColorStop(0.8, 'rgba(255,255,255,0.16)');
+        grad.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, sz, sz);
+        tex.refresh();
+      }
+    }
+    if (!this.textures.exists('gfx_vignette')) {
+      const sz = 256;
+      const tex = this.textures.createCanvas('gfx_vignette', sz, sz);
+      if (tex) {
+        const ctx = tex.getContext();
+        const grad = ctx.createRadialGradient(sz / 2, sz / 2, sz * 0.28, sz / 2, sz / 2, sz * 0.72);
+        grad.addColorStop(0, 'rgba(0,0,0,0)');
+        grad.addColorStop(0.68, 'rgba(6,8,14,0.22)');
+        grad.addColorStop(1, 'rgba(4,6,10,0.88)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, sz, sz);
+        tex.refresh();
+      }
+    }
+    if (!this.textures.exists('gfx_vignette_red')) {
+      const sz = 256;
+      const tex = this.textures.createCanvas('gfx_vignette_red', sz, sz);
+      if (tex) {
+        const ctx = tex.getContext();
+        const grad = ctx.createRadialGradient(sz / 2, sz / 2, sz * 0.3, sz / 2, sz / 2, sz * 0.72);
+        grad.addColorStop(0, 'rgba(180,0,0,0)');
+        grad.addColorStop(0.7, 'rgba(160,10,10,0.25)');
+        grad.addColorStop(1, 'rgba(150,0,0,0.92)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, sz, sz);
+        tex.refresh();
+      }
+    }
+    this.lightmapScale = this.gfxPreset.lightmapScale;
+    const rtW = Math.max(64, Math.ceil(this.scale.width * this.lightmapScale));
+    const rtH = Math.max(64, Math.ceil(this.scale.height * this.lightmapScale));
+    this.lightmapRt = this.add
+      .renderTexture(0, 0, rtW, rtH)
+      .setOrigin(0, 0)
+      .setScrollFactor(0)
+      .setDepth(505)
+      .setBlendMode(Phaser.BlendModes.MULTIPLY)
+      .setVisible(this.gfxPreset.lightmap);
+    this.lightStamp = this.make.image({ key: 'gfx_light_radial', add: false }).setOrigin(0.5, 0.5);
+    this.vignetteImg = this.add
+      .image(0, 0, 'gfx_vignette')
+      .setOrigin(0, 0)
+      .setScrollFactor(0)
+      .setDepth(510)
+      .setVisible(this.gfxPreset.vignette);
+    this.dangerVignetteImg = this.add
+      .image(0, 0, 'gfx_vignette_red')
+      .setOrigin(0, 0)
+      .setScrollFactor(0)
+      .setDepth(511)
+      .setAlpha(0)
+      .setVisible(this.gfxPreset.vignette);
+  }
+
+  /** GĐ22: Redraw the MULTIPLY lightmap & atmospheric/injury vignette each frame. */
+  private renderLightmapAndVignette(
+    hour: number,
+    sunrise: number,
+    sunset: number,
+    lights: DynamicLight[],
+  ): void {
+    const rt = this.lightmapRt;
+    const stamp = this.lightStamp;
+    if (rt && stamp) {
+      if (!this.gfxPreset.lightmap) {
+        rt.setVisible(false);
+      } else {
+        rt.setVisible(true);
+        const s = this.lightmapScale;
+        const needW = Math.max(64, Math.ceil(this.scale.width * s));
+        const needH = Math.max(64, Math.ceil(this.scale.height * s));
+        if (rt.width !== needW || rt.height !== needH) rt.resize(needW, needH);
+
+        const indoorUnpowered = this.currentBuilding >= 0 && !this.isBuildingPowered(this.currentBuilding);
+        const atm = ambientAtmosphere(hour, this.currentWeather(), indoorUnpowered, sunrise, sunset);
+        rt.fill(atm.hex, 1);
+
+        if (atm.darkness > 0.04) {
+          const cam = this.cameras.main;
+          const z = cam.zoom || 1;
+          const cx = this.scale.width * 0.5;
+          const cy = this.scale.height * 0.5;
+          const worldScreenToRt = (wx: number, wy: number): { rx: number; ry: number } => {
+            const p = worldToScreen(wx, wy, 0.2);
+            const sx = (p.x - cam.scrollX - cx) * z + cx;
+            const sy = (p.y - cam.scrollY - cy) * z + cy;
+            return { rx: sx * s, ry: sy * s };
+          };
+          for (let i = 0; i < lights.length; i++) {
+            const l = lights[i];
+            const flk = l.kind === 'campfire' || l.kind === 'torch' ? flickerFactor(this.gfxClockSec, i + 1) : 1;
+            const ox = l.kind === 'flashlight' && l.dirX !== undefined ? l.x + l.dirX * l.radius * 0.32 : l.x;
+            const oy = l.kind === 'flashlight' && l.dirY !== undefined ? l.y + l.dirY * l.radius * 0.32 : l.y;
+            const { rx, ry } = worldScreenToRt(ox, oy);
+            const radPx = l.radius * PX_PER_M * z * s * flk * 1.1;
+            if (rx + radPx < 0 || rx - radPx > needW || ry + radPx < 0 || ry - radPx > needH) continue;
+            stamp
+              .setTint(l.color)
+              .setAlpha(Math.min(1, l.intensity * 1.25))
+              .setDisplaySize(radPx * 2.1, radPx * 1.45);
+            rt.draw(stamp, rx, ry);
+          }
+        }
+      }
+    }
+
+    if (this.vignetteImg && this.dangerVignetteImg) {
+      if (!this.gfxPreset.vignette || this.portraitMode) {
+        this.vignetteImg.setVisible(false);
+        this.dangerVignetteImg.setVisible(false);
+      } else {
+        const bleeding = this.medical.wounds.some((w) => !w.bandaged && w.type !== 'fracture');
+        const vig = vignetteParams(this.health / SURVIVAL.maxHealth, bleeding, this.panic);
+        this.vignetteImg.setVisible(true).setAlpha(vig.darkAlpha);
+        if (vig.dangerAlpha > 0.01) {
+          const pulse = 0.72 + 0.28 * Math.sin(this.gfxClockSec * Math.PI * 2 * vig.pulseHz);
+          this.dangerVignetteImg.setVisible(true).setAlpha(vig.dangerAlpha * pulse);
+        } else {
+          this.dangerVignetteImg.setVisible(false);
+        }
       }
     }
   }
@@ -12296,6 +12857,20 @@ export class MapScene extends Phaser.Scene {
    * windshield, yellow headlights when the lights are on, and a body
    * that darkens as it takes damage (wrecked cars look scorched). */
   private drawCar(g: Phaser.GameObjects.Graphics, car: CarState): void {
+    // GĐ24: isometric pixel-art car sprite (4 types x 8 directions) with Y-sort depth
+    if (USE_WORLD_SPRITES && this.gfxPreset.worldSprites && this.textures.exists(CAR_SHEET.key)) {
+      const p = worldToScreen(car.x, car.y, 0);
+      const sp = this.acquireCarSprite();
+      const depth = car.x + car.y > this.player.x + this.player.y ? 1.45 : 0.65;
+      sp.setFrame(carSpriteFrame(car.angle, car.type))
+        .setPosition(Math.round(p.x), Math.round(p.y))
+        .setDepth(depth)
+        .setTint(car.body <= 0 ? 0x3a3a3a : car.color)
+        .setAlpha(1)
+        .setVisible(true);
+      if (car.lights) this.drawHeadlights(g, car);
+      return;
+    }
     const t = CAR_TYPES[car.type];
     const fx = Math.cos(car.angle);
     const fy = Math.sin(car.angle);
@@ -12472,6 +13047,22 @@ export class MapScene extends Phaser.Scene {
 
   // --- GĐ10: a tree (trunk + canopy ellipse, shaded like the iso view)
   private drawTree(g: Phaser.GameObjects.Graphics, t: TreeSpot): void {
+    // GĐ24: Hanoi 1993 tree pixel-art sprites (Xà cừ, Phượng vĩ, Bằng lăng, Bàng) + wind sway
+    if (USE_WORLD_SPRITES && this.gfxPreset.worldSprites && this.textures.exists(TREE_SHEET.key)) {
+      const base = worldToScreen(t.x, t.y, 0);
+      g.fillStyle(0x0b0e12, 0.24);
+      g.fillEllipse(Math.round(base.x), Math.round(base.y), Math.round(t.r * PX_PER_M * 1.9), Math.round(t.r * PX_PER_M * 0.95));
+      const sp = this.acquireTreeSprite();
+      const depth = t.x + t.y > this.player.x + this.player.y ? 1.55 : 0.62;
+      const sc = Math.max(0.72, Math.min(1.35, (t.r / 2.2) * TREE_SHEET.scale));
+      sp.setFrame(treeVariantCol(t.x, t.y))
+        .setPosition(Math.round(base.x), Math.round(base.y))
+        .setScale(sc)
+        .setRotation(treeWindSwayRad(this.gfxClockSec, this.currentWeather(), t.x, t.y))
+        .setDepth(depth)
+        .setVisible(true);
+      return;
+    }
     const px = PX_PER_M;
     // trunk: 1.2m tall, dark brown
     const base = worldToScreen(t.x, t.y, 0);
@@ -12701,10 +13292,29 @@ export class MapScene extends Phaser.Scene {
       return;
     }
     const p = worldToScreen(this.player.x, this.player.y, 0);
-    const anim: NinjaAnim = !this.player.moving ? 'idle' : this.player.running ? 'run' : 'walk';
-    const dir = ninjaDirIndex(this.faceDir.x, this.faceDir.y);
-    const col = ninjaFrameCol(anim, this.player.walkPhase, this.ninjaIdleT);
-    sp.setTexture(NINJA_SHEETS[anim].key, ninjaFrameIndex(anim, dir, col));
+    if (
+      USE_WORLD_SPRITES &&
+      this.gfxSettings.playerStyle === 'survivor1993' &&
+      this.textures.exists(SURVIVOR_SHEET.key)
+    ) {
+      const fr = survivorFrameIndex(
+        this.faceDir.x,
+        this.faceDir.y,
+        this.player.moving,
+        this.player.walkPhase,
+        this.attackCd > 0.25,
+      );
+      sp.setTexture(SURVIVOR_SHEET.key, fr)
+        .setOrigin(SURVIVOR_SHEET.originX, SURVIVOR_SHEET.originY)
+        .setScale(SURVIVOR_SHEET.scale);
+    } else {
+      const anim: NinjaAnim = !this.player.moving ? 'idle' : this.player.running ? 'run' : 'walk';
+      const dir = ninjaDirIndex(this.faceDir.x, this.faceDir.y);
+      const col = ninjaFrameCol(anim, this.player.walkPhase, this.ninjaIdleT);
+      sp.setTexture(NINJA_SHEETS[anim].key, ninjaFrameIndex(anim, dir, col))
+        .setOrigin(NINJA_ORIGIN_X, NINJA_ORIGIN_Y)
+        .setScale(NINJA_SCALE);
+    }
     sp.setPosition(Math.round(p.x), Math.round(p.y));
     sp.setVisible(true);
     // GĐ21: align held-weapon pixel overlay with equipped weapon & 8-dir facing
@@ -12753,12 +13363,64 @@ export class MapScene extends Phaser.Scene {
     return this.bikeSpritePool[this.bPoolUsed++];
   }
 
+  private acquireCarSprite(): Phaser.GameObjects.Image {
+    const needed = this.cPoolUsed + 1;
+    const cap = computePoolCap(needed, this.carSpritePool.length, 64);
+    while (this.carSpritePool.length < cap) {
+      const img = this.add
+        .image(0, 0, CAR_SHEET.key, 0)
+        .setOrigin(CAR_SHEET.originX, CAR_SHEET.originY)
+        .setScale(CAR_SHEET.scale)
+        .setVisible(false);
+      this.carSpritePool.push(img);
+    }
+    return this.carSpritePool[this.cPoolUsed++];
+  }
+
+  private acquireTreeSprite(): Phaser.GameObjects.Image {
+    const needed = this.tPoolUsed + 1;
+    const cap = computePoolCap(needed, this.treeSpritePool.length, 160);
+    while (this.treeSpritePool.length < cap) {
+      const img = this.add
+        .image(0, 0, TREE_SHEET.key, 0)
+        .setOrigin(TREE_SHEET.originX, TREE_SHEET.originY)
+        .setScale(TREE_SHEET.scale)
+        .setVisible(false);
+      this.treeSpritePool.push(img);
+    }
+    return this.treeSpritePool[this.tPoolUsed++];
+  }
+
+  private acquireCorpseSprite(): Phaser.GameObjects.Image {
+    const needed = this.kPoolUsed + 1;
+    const cap = computePoolCap(needed, this.corpseSpritePool.length, 100);
+    while (this.corpseSpritePool.length < cap) {
+      const img = this.add
+        .image(0, 0, CORPSE_SHEET.key, 0)
+        .setOrigin(CORPSE_SHEET.originX, CORPSE_SHEET.originY)
+        .setScale(CORPSE_SHEET.scale)
+        .setDepth(0.35)
+        .setVisible(false);
+      this.corpseSpritePool.push(img);
+    }
+    return this.corpseSpritePool[this.kPoolUsed++];
+  }
+
   private flushUnusedPooledSprites(): void {
     for (let i = this.zPoolUsed; i < this.zombieSpritePool.length; i++) {
       this.zombieSpritePool[i].setVisible(false);
     }
     for (let i = this.bPoolUsed; i < this.bikeSpritePool.length; i++) {
       this.bikeSpritePool[i].setVisible(false);
+    }
+    for (let i = this.cPoolUsed; i < this.carSpritePool.length; i++) {
+      this.carSpritePool[i].setVisible(false);
+    }
+    for (let i = this.tPoolUsed; i < this.treeSpritePool.length; i++) {
+      this.treeSpritePool[i].setVisible(false);
+    }
+    for (let i = this.kPoolUsed; i < this.corpseSpritePool.length; i++) {
+      this.corpseSpritePool[i].setVisible(false);
     }
   }
 
@@ -12776,6 +13438,16 @@ export class MapScene extends Phaser.Scene {
     const p = worldToScreen(c.x, c.y, 0);
     const sx = Math.round(p.x);
     const sy = Math.round(p.y);
+    if (USE_WORLD_SPRITES && this.gfxPreset.worldSprites && this.textures.exists(CORPSE_SHEET.key)) {
+      const sp = this.acquireCorpseSprite();
+      sp.setFrame(corpseSpriteFrame(c.type, c.seed))
+        .setPosition(sx, sy)
+        .setVisible(true);
+      if (this.burningCorpses.has(c.id)) {
+        this.drawFlame(g, sx, sy - 2, 1.0, c.id);
+      }
+      return;
+    }
     const flip = c.seed % 2 < 1 ? 1 : -1;
     // blood pool under the body
     g.fillStyle(0x5a1414, 0.55);
@@ -13258,6 +13930,7 @@ export class MapScene extends Phaser.Scene {
     // Anchor the bar's bottom edge 8px above the true screen bottom
     // (same zoom-centre transform as the HUD; the text is centred so
     // its x does not drift, but its y does).
+    this.updateMoodlesAndHotbar();
     const hintPt = this.screenToUiPoint(this.scale.width / 2, this.scale.height - 8);
     this.hintText.setPosition(hintPt.x, hintPt.y);
     this.hintText.setScale(invZ);

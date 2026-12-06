@@ -14,6 +14,14 @@ import { DIFFICULTY_IDS, difficultyById, type DifficultyId } from '../difficulty
 import { discardBadSave, readSave, saveSummary } from '../save';
 import { loadAudioSettings, saveAudioSettings, type AudioSettings } from '../audio';
 import { loadTouchSettings, saveTouchSettings, type TouchSettings } from '../touch';
+import {
+  loadGraphicsSettings,
+  saveGraphicsSettings,
+  graphicsQualityLabel,
+  nextGraphicsQuality,
+  playerStyleLabel,
+  type GraphicsSettings,
+} from '../graphicsSettings';
 // controls-rework: bảng phím đầy đủ là nguồn duy nhất (src/controls.ts)
 // — màn "Điều khiển" trong Cài đặt + bảng ở "Hướng dẫn" đều render
 // từ đây, không hard-code bảng phím ở 2 nơi nữa.
@@ -27,6 +35,7 @@ export class MenuScene extends Phaser.Scene {
   private difficulty: DifficultyId = 'normal';
   private settings: AudioSettings = loadAudioSettings();
   private touchSettings: TouchSettings = loadTouchSettings();
+  private gfxSettings: GraphicsSettings = loadGraphicsSettings();
   private showHelp = false;
   private showSettings = false;
   // controls-rework: màn "Điều khiển" trong Cài đặt (bảng phím đầy đủ
@@ -48,6 +57,7 @@ export class MenuScene extends Phaser.Scene {
     this.badSaveDiscarded = discardBadSave();
     this.settings = loadAudioSettings();
     this.touchSettings = loadTouchSettings();
+    this.gfxSettings = loadGraphicsSettings();
     // portrait-fix: the rotate prompt lives outside `ui` (buildUi
     // destroys + recreates `ui`, the overlay must survive that).
     this.rotateOverlay = new RotateOverlay(this, 100);
@@ -329,18 +339,42 @@ export class MenuScene extends Phaser.Scene {
         this.buildUi();
       });
       c.add(mute);
+      const gfxBtn = mkText(sx + 165, sy + 62, `Đồ họa: ${graphicsQualityLabel(this.gfxSettings.quality)}`, {
+        fontSize: '14px',
+        backgroundColor: '#3f6a52',
+      });
+      gfxBtn.setInteractive({ useHandCursor: true });
+      gfxBtn.setPadding(8, 8);
+      gfxBtn.on('pointerdown', () => {
+        this.gfxSettings.quality = nextGraphicsQuality(this.gfxSettings.quality);
+        saveGraphicsSettings(this.gfxSettings);
+        this.buildUi();
+      });
+      c.add(gfxBtn);
       const shake = mkText(sx, sy + 94, `Rung màn hình: ${this.settings.shake ? 'BẬT' : 'TẮT'}`, {
         fontSize: '14px',
         backgroundColor: '#4a6a8a',
       });
       shake.setInteractive({ useHandCursor: true });
-      shake.setPadding(10, 8);
+      shake.setPadding(8, 8);
       shake.on('pointerdown', () => {
         this.settings.shake = !this.settings.shake;
         this.persistSettings();
         this.buildUi();
       });
       c.add(shake);
+      const styleBtn = mkText(sx + 185, sy + 94, `NV: ${playerStyleLabel(this.gfxSettings.playerStyle)}`, {
+        fontSize: '14px',
+        backgroundColor: '#5a5a3a',
+      });
+      styleBtn.setInteractive({ useHandCursor: true });
+      styleBtn.setPadding(8, 8);
+      styleBtn.on('pointerdown', () => {
+        this.gfxSettings.playerStyle = this.gfxSettings.playerStyle === 'survivor1993' ? 'ninja' : 'survivor1993';
+        saveGraphicsSettings(this.gfxSettings);
+        this.buildUi();
+      });
+      c.add(styleBtn);
       // Mobile: 3 hàng cài đặt cảm ứng (bấm để đổi giá trị, lưu ngay).
       const touchRow = (ry: number, label: string, cb: () => void): void => {
         const t = mkText(sx, ry, label, { fontSize: '14px', backgroundColor: '#4a6a8a' });

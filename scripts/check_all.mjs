@@ -284,5 +284,40 @@ if (gd21.status !== 0) {
   failed = true;
   console.log(`!! check_gd21_sprites_perf.mjs FAILED (exit ${gd21.status})`);
 }
+// GĐ22 WebGL lightmap, sun shadows, vignette & graphics presets check
+console.log('\n=== check_gd22_lighting_atmosphere.mjs ===');
+const gd22 = spawnSync(process.execPath, ['scripts/check_gd22_lighting_atmosphere.mjs'], { stdio: 'inherit' });
+if (gd22.status !== 0) {
+  failed = true;
+  console.log(`!! check_gd22_lighting_atmosphere.mjs FAILED (exit ${gd22.status})`);
+}
+// GĐ23 procedural surface grain, lake ripples & Hanoi 1993 architecture check
+console.log('\n=== check_gd23_textures_architecture.mjs ===');
+const gd23 = spawnSync(process.execPath, ['scripts/check_gd23_textures_architecture.mjs'], { stdio: 'inherit' });
+if (gd23.status !== 0) {
+  failed = true;
+  console.log(`!! check_gd23_textures_architecture.mjs FAILED (exit ${gd23.status})`);
+}
+// GĐ24 Hanoi 1993 survivor, 4 car types, 4 Hanoi trees & corpses sprites check
+console.log('\n=== check_gd24_world_sprites.mjs ===');
+const gd24 = spawnSync(process.execPath, ['scripts/check_gd24_world_sprites.mjs'], { stdio: 'inherit' });
+if (gd24.status !== 0) {
+  failed = true;
+  console.log(`!! check_gd24_world_sprites.mjs FAILED (exit ${gd24.status})`);
+}
+// GĐ25 combat blood decals, gun/glass VFX & ambient particles check
+console.log('\n=== check_gd25_vfx_particles.mjs ===');
+const gd25 = spawnSync(process.execPath, ['scripts/check_gd25_vfx_particles.mjs'], { stdio: 'inherit' });
+if (gd25.status !== 0) {
+  failed = true;
+  console.log(`!! check_gd25_vfx_particles.mjs FAILED (exit ${gd25.status})`);
+}
+// GĐ26 item icons, Zomboid Moodles & desktop quick hotbar check
+console.log('\n=== check_gd26_ui_icons_moodles.mjs ===');
+const gd26 = spawnSync(process.execPath, ['scripts/check_gd26_ui_icons_moodles.mjs'], { stdio: 'inherit' });
+if (gd26.status !== 0) {
+  failed = true;
+  console.log(`!! check_gd26_ui_icons_moodles.mjs FAILED (exit ${gd26.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);
