@@ -278,6 +278,11 @@ export const ITEM_DEFS: Record<string, ItemDef> = {
   // a car keeps that car's charge as its condition.
   car_battery: { id: 'car_battery', name: 'Ắc-quy xe', kind: 'misc', weight: 10 },
   brake_pads: { id: 'brake_pads', name: 'Má phanh', kind: 'misc', weight: 0.5 },
+  // GĐ73: a spare car window pane (3 kg — B42 wiki Front Window).
+  // It is NOT container loot: the only way to get one is to strip it
+  // off a wrecked / dead / beaten-up car with a screwdriver (see
+  // windowrepair.ts) — that donor loop is the point of the pane.
+  car_window: { id: 'car_window', name: 'Kính xe', kind: 'misc', weight: 3 },
   // --- GĐ14: metalworking — welding kit + forged weapons (Zomboid:
   // a propane tank feeds the blow torch; sheet metal is the raw
   // material for plates, body welds and forged weapons. A steel pipe

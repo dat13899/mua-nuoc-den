@@ -506,6 +506,19 @@ import {
   smashCutPart,
   windowBroken,
 } from '../carwindows';
+// GĐ73: fit a new car window — strip a pane off a wrecked / dead /
+// beaten-up car, install it into a car with smashed glass (B42:
+// screwdriver + Mechanics 3 both ways)
+import {
+  WINDOW_INSTALL_MECHANICS,
+  WINDOW_REMOVE_MECHANICS,
+  WINDOW_WORK_TIME_SEC,
+  canInstallWindow,
+  canRemoveWindow,
+  installWindow,
+  isWindowDonor,
+  removeWindow,
+} from '../windowrepair';
 // GĐ8: weather / seasons / body temperature / power / water / generator / radio / TV
 import {
   COLLECTOR,
@@ -1231,6 +1244,9 @@ type InteractKind =
   | 'generator'
   // GĐ9: car (enter), pump (gas station)
   | 'car'
+  // GĐ73: strip a window off a donor car / fit a spare pane (pill kinds)
+  | 'removeWindow'
+  | 'installWindow'
   | 'pump'
   // GĐ13: corpse (loot a dead zombie — same container panel)
   | 'corpse'
@@ -1326,7 +1342,7 @@ interface OpenContainer {
 // squats — the exercise being trained; reps done are kept on cancel
 // like books).
 interface TimedAction {
-  kind: 'craft' | 'dismantle' | 'barricade' | 'unbarricade' | 'barricadeMetal' | 'unbarricadeMetal' | 'build' | 'cook' | 'fish' | 'forage' | 'dig' | 'worms' | 'watch' | 'siphon' | 'hotwire' | 'repair' | 'refuel' | 'pumpfill' | 'reload' | 'clearJam' | 'read' | 'repairGen' | 'burnCorpse' | 'relight' | 'mend' | 'line' | 'baitTrap' | 'watchVhs' | 'exercise' | 'leaves' | 'smoke' | 'wash' | 'readPress' | 'readMagazine' | 'cleanGun' | 'smashCarWindow';
+  kind: 'craft' | 'dismantle' | 'barricade' | 'unbarricade' | 'barricadeMetal' | 'unbarricadeMetal' | 'build' | 'cook' | 'fish' | 'forage' | 'dig' | 'worms' | 'watch' | 'siphon' | 'hotwire' | 'repair' | 'refuel' | 'pumpfill' | 'reload' | 'clearJam' | 'read' | 'repairGen' | 'burnCorpse' | 'relight' | 'mend' | 'line' | 'baitTrap' | 'watchVhs' | 'exercise' | 'leaves' | 'smoke' | 'wash' | 'readPress' | 'readMagazine' | 'cleanGun' | 'smashCarWindow' | 'removeWindow' | 'installWindow';
   label: string;
   total: number; // s
   left: number; // s
@@ -6099,6 +6115,84 @@ export class MapScene extends Phaser.Scene {
     });
   }
 
+  /** GĐ73: refusal notice for a window job (remove / install) — the
+   * gate reason comes from windowrepair.ts so the check can assert
+   * the exact mapping. */
+  private windowGateNotice(reason: string, op: 'remove' | 'install'): string {
+    if (op === 'remove') {
+      if (reason === 'broken') return 'Kính xe này đã vỡ rồi — không còn gì để tháo';
+      if (reason === 'notDonor') return 'Chỉ tháo kính ở xe hỏng thôi — xe này còn tốt, để dành mà lái';
+      if (reason === 'skill') return 'Tháo kính xe cần Cơ khí 3';
+      return 'Tháo kính xe cần 1 Tua vít trong túi';
+    }
+    if (reason === 'intact') return 'Kính xe này còn nguyên — không cần lắp';
+    if (reason === 'skill') return 'Lắp kính xe cần Cơ khí 3';
+    if (reason === 'tool') return 'Lắp kính xe cần 1 Tua vít trong túi';
+    return 'Lắp kính cần 1 Kính xe trong túi (tháo ở xe hỏng)';
+  }
+
+  /** GĐ73: E on a donor car's 'Tháo kính' pill — strip its intact
+   * glass (screwdriver + Mechanics 3, B42). Quiet work, unlike
+   * smashing — no noise, no cut. The pill only shows when eligible;
+   * the gate is re-checked here because the car may have changed
+   * since the pill was computed. */
+  private tryRemoveCarWindow(idx: number): void {
+    const car = this.cars[idx];
+    if (!car) return;
+    if (this.driving) {
+      this.showNotice('Xuống xe đã rồi tháo kính');
+      return;
+    }
+    const gate = canRemoveWindow(
+      car,
+      skillLevel(this.character.skills, 'mechanics'),
+      hasTool(this.inventory, 'screwdriver'),
+    );
+    if (!gate.ok) {
+      this.showNotice(this.windowGateNotice(gate.reason, 'remove'));
+      return;
+    }
+    const secs =
+      WINDOW_WORK_TIME_SEC * mechanicsTimeMult(skillLevel(this.character.skills, 'mechanics'));
+    this.startTimed({
+      kind: 'removeWindow',
+      label: 'Đang tháo kính xe...',
+      total: secs,
+      left: secs,
+      carIdx: idx,
+    });
+  }
+
+  /** GĐ73: E on a smashed window's 'Lắp kính' pill — fit a spare pane
+   * (screwdriver + Mechanics 3 + 1 Kính xe in the bag, B42). */
+  private tryInstallCarWindow(idx: number): void {
+    const car = this.cars[idx];
+    if (!car) return;
+    if (this.driving) {
+      this.showNotice('Xuống xe đã rồi lắp kính');
+      return;
+    }
+    const gate = canInstallWindow(
+      car,
+      skillLevel(this.character.skills, 'mechanics'),
+      hasTool(this.inventory, 'screwdriver'),
+      countOfDef(this.inventory, 'car_window') >= 1,
+    );
+    if (!gate.ok) {
+      this.showNotice(this.windowGateNotice(gate.reason, 'install'));
+      return;
+    }
+    const secs =
+      WINDOW_WORK_TIME_SEC * mechanicsTimeMult(skillLevel(this.character.skills, 'mechanics'));
+    this.startTimed({
+      kind: 'installWindow',
+      label: 'Đang lắp kính xe...',
+      total: secs,
+      left: secs,
+      carIdx: idx,
+    });
+  }
+
   /** F near a car: siphon fuel into gasoline cans (20s, up to 10 units). */
   private trySiphon(): void {
     const idx = this.nearestCarIdx();
@@ -8745,6 +8839,40 @@ export class MapScene extends Phaser.Scene {
               : `Xe khóa (${CAR_TYPES[c.type].name}) — [E] đập kính · [M] câu dây · [T] cốp · [R] sửa · [F] hút xăng`
             : `Xe ${CAR_TYPES[c.type].name} — [E] lên xe · [T] cốp · [R] sửa · [F] hút xăng`;
         consider({ kind: 'car', label, dist: carBestD, car: carBest });
+        // GĐ73: window work on this car — a donor car's intact glass
+        // can be stripped (pane for a smashed window elsewhere), and a
+        // smashed window can be refitted when the player carries a pane.
+        // Both pills win over the plain car pill (dist - 0.5, like the
+        // GĐ60 wash pill): the label says exactly what E does, and the
+        // car pill comes back once the window is off / fitted.
+        const mechLv = skillLevel(this.character.skills, 'mechanics');
+        const hasScrewdriver = hasTool(this.inventory, 'screwdriver');
+        if (
+          !windowBroken(c) &&
+          isWindowDonor(c) &&
+          hasScrewdriver &&
+          mechLv >= WINDOW_REMOVE_MECHANICS
+        ) {
+          consider({
+            kind: 'removeWindow',
+            label: `Tháo kính xe (${CAR_TYPES[c.type].name}) — [E] tháo kính (cần tua vít + Cơ khí 3)`,
+            dist: carBestD - 0.5,
+            car: carBest,
+          });
+        }
+        if (
+          windowBroken(c) &&
+          countOfDef(this.inventory, 'car_window') >= 1 &&
+          hasScrewdriver &&
+          mechLv >= WINDOW_INSTALL_MECHANICS
+        ) {
+          consider({
+            kind: 'installWindow',
+            label: `Lắp kính xe (${CAR_TYPES[c.type].name}) — [E] lắp kính (cần Kính xe + tua vít + Cơ khí 3)`,
+            dist: carBestD - 0.5,
+            car: carBest,
+          });
+        }
       }
       const pIdx = this.pumpNear(px, py, 3);
       if (pIdx !== null) {
@@ -8985,6 +9113,13 @@ export class MapScene extends Phaser.Scene {
           this.inventory.items.some((it) => it.defId === 'car_key' && it.carIdx === t.car));
       if (c && c.locked && !hasKey && !windowBroken(c)) this.trySmashCarWindow(t.car);
       else this.enterCar(t.car);
+    } else if (t.kind === 'removeWindow' && t.car !== undefined) {
+      // GĐ73: E strips a donor car's intact glass (pill only shows when
+      // eligible — the try-function re-validates, state may have changed)
+      this.tryRemoveCarWindow(t.car);
+    } else if (t.kind === 'installWindow' && t.car !== undefined) {
+      // GĐ73: E fits a spare pane into a smashed window
+      this.tryInstallCarWindow(t.car);
     } else if (t.kind === 'pump' && t.pump !== undefined) {
       // GĐ9: E fills gasoline cans from the station supply (10s, 5 units)
       this.fillAtPump(t.pump);
@@ -12338,6 +12473,54 @@ export class MapScene extends Phaser.Scene {
         );
       }
       this.enterCar(a.carIdx);
+    } else if (a.kind === 'removeWindow' && a.carIdx !== undefined) {
+      // GĐ73: strip a donor car's intact glass — re-validate (a zombie
+      // may have smashed it mid-job, or the screwdriver may have been
+      // dropped). The pane goes in the bag; a full bag drops it at your
+      // feet instead of losing it (GĐ57 battery-swap rule).
+      const car = this.cars[a.carIdx];
+      if (!car) return;
+      const gate = canRemoveWindow(
+        car,
+        skillLevel(this.character.skills, 'mechanics'),
+        hasTool(this.inventory, 'screwdriver'),
+      );
+      if (!gate.ok) {
+        this.showNotice(this.windowGateNotice(gate.reason, 'remove'));
+        return;
+      }
+      removeWindow(car);
+      this.gainSkillXp('mechanics', SKILL_XP.mechanicsWindow);
+      const pane = makeItem('car_window');
+      if (this.inventory.add(pane)) {
+        this.showNotice('Đã tháo được Kính xe — lắp vào xe nào bị vỡ kính cũng được (cần tua vít + Cơ khí 3)');
+      } else {
+        this.groundItems.push({ x: this.player.x, y: this.player.y, item: pane });
+        this.showNotice('Đã tháo được Kính xe — túi đầy nên kính rơi xuống đất!');
+      }
+      if (this.invOpen) this.buildPanel();
+    } else if (a.kind === 'installWindow' && a.carIdx !== undefined) {
+      // GĐ73: fit a spare pane into a smashed window — re-validate the
+      // pane is still in the bag, then the glass is whole again (the
+      // driving HUD loses its "Kính xe: VỠ" line by itself).
+      const car = this.cars[a.carIdx];
+      if (!car) return;
+      const pane = this.inventory.items.find((it) => it.defId === 'car_window') ?? null;
+      const gate = canInstallWindow(
+        car,
+        skillLevel(this.character.skills, 'mechanics'),
+        hasTool(this.inventory, 'screwdriver'),
+        pane !== null,
+      );
+      if (!gate.ok) {
+        this.showNotice(this.windowGateNotice(gate.reason, 'install'));
+        return;
+      }
+      this.inventory.removeItem(pane!);
+      installWindow(car);
+      this.gainSkillXp('mechanics', SKILL_XP.mechanicsWindow);
+      this.showNotice('Đã lắp kính mới — kính xe lại nguyên vẹn!');
+      if (this.invOpen) this.buildPanel();
     } else if (a.kind === 'repairGen' && a.genIdx !== undefined) {
       // GĐ14: generator repair — re-validate the parts (they could
       // have been dropped mid-repair) and that the generator is still

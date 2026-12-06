@@ -199,6 +199,7 @@ export const SKILL_XP = {
   mechanicsCraft: 5, // GĐ71: XP per crafted fire extinguisher (magazine recipe)
   mechanicsTire: 6, // GĐ9: XP per tire change
   mechanicsHotwire: 8, // GĐ9: XP per successful hotwire
+  mechanicsWindow: 8, // GĐ73: XP per window removed / installed (a job like hotwiring)
   mechanicsSiphon: 2, // GĐ9: XP per siphon
   aimingPerShot: 2, // GĐ11: XP per trigger pull (practice)
   aimingCraft: 5, // GĐ71: XP per crafted zip gun (magazine recipe)

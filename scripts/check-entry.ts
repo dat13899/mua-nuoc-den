@@ -91,3 +91,4 @@ export * from '../src/burns'; // GĐ68: burns — đứng trong lửa thì bị 
 export * from '../src/gunclean'; // GĐ69: gunclean — bộ vệ sinh súng, lau hồi độ bền + giảm kẹt (pure)
 export * from '../src/fishing'; // GĐ70: fishing — mồi giun, mòn cần, loài cá theo cấp/giờ/mùa (pure)
 export * from '../src/carwindows'; // GĐ72: car windows — kính xe: đập kính vào xe khóa, zombie đập kính cắn người trong xe (pure)
+export * from '../src/windowrepair'; // GĐ73: window repair — tháo kính xe hỏng + lắp kính mới (tua vít + Cơ khí 3, B42) (pure)

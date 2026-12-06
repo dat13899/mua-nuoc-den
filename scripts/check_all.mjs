@@ -772,12 +772,26 @@ if (fishing.status !== 0) {
 // hits, runner 4, crawler 5), then bite the driver through the open
 // frame; intact glass keeps the driver dry in the rain, a smashed one
 // lets half the rain in; a broken window cannot be repaired in this
-// phase (a new pane needs Mechanics + a spare — left for later).
+// phase (a new pane needs Mechanics + a spare — see GĐ73).
 console.log('\n=== check_carwindows.mjs ===');
 const carwindows = spawnSync(process.execPath, ['scripts/check_carwindows.mjs'], { stdio: 'inherit' });
 if (carwindows.status !== 0) {
   failed = true;
   console.log(`!! check_carwindows.mjs FAILED (exit ${carwindows.status})`);
+}
+// GĐ73 Window repair: fit a new pane — strip the intact glass off a
+// wrecked / undrivable / beaten-up car (donor: body 0, fuel 0, engine
+// 0, battery 0, or body < 50; a good car is refused) and install it
+// into a smashed window. Both jobs need a screwdriver + Mechanics 3
+// (B42 wiki Front Window), take 15s x Mechanics time mult, pay 8
+// Mechanics XP; the pane (3 kg) is not container loot — it only comes
+// off a donor car. Removing is quiet (unlike smashing); a full bag
+// drops the stripped pane at your feet instead of losing it.
+console.log('\n=== check_windowrepair.mjs ===');
+const windowrepair = spawnSync(process.execPath, ['scripts/check_windowrepair.mjs'], { stdio: 'inherit' });
+if (windowrepair.status !== 0) {
+  failed = true;
+  console.log(`!! check_windowrepair.mjs FAILED (exit ${windowrepair.status})`);
 }
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);
