@@ -15218,8 +15218,19 @@ export class MapScene extends Phaser.Scene {
         backgroundColor: '#5a3a32',
         padding: { x: 8, y: 4 },
       })
-      .setOrigin(1, 0)
-      .setInteractive({ useHandCursor: true });
+      .setOrigin(1, 0);
+    // GĐ49: hit area rõ ràng, đệm 12px mỗi phía — nhãn chỉ ~72x22px nên
+    // bấm lệch vài px là rơi vào nền panel (không tương tác, không đóng)
+    // hoặc vào hàng chọn icon phía dưới (nút icon đóng RỒI mở lại bản
+    // đồ ngay nên trông như bấm Đóng không có tác dụng). Vùng đệm chồng
+    // lên hàng icon vẫn thuộc về nút icon (thêm sau nên thắng topOnly),
+    // còn lại đều trúng Đóng. Handler pointerdown vốn đã đúng, lỗi là
+    // mục tiêu quá nhỏ — không phải thiếu handler.
+    closeBtn.setInteractive({
+      hitArea: new Phaser.Geom.Rectangle(-12, -12, closeBtn.width + 24, closeBtn.height + 24),
+      hitAreaCallback: Phaser.Geom.Rectangle.Contains,
+      useHandCursor: true,
+    });
     closeBtn.on('pointerdown', () => this.closeWorldMap());
     c.add(closeBtn);
 

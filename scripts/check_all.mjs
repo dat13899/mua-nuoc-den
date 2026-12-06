@@ -494,5 +494,14 @@ if (wallslide.status !== 0) {
   failed = true;
   console.log(`!! check_wallslide.mjs FAILED (exit ${wallslide.status})`);
 }
+// GĐ49 UI fixes: paper-map Close button padded hit area, narrow
+// landscape walking layout (500-844x390, never swept before), and the
+// P/M key table (P = paper map, M = hotwire — no "M: Bản đồ" anywhere)
+console.log('\n=== check_uifix49.mjs ===');
+const uifix49 = spawnSync(process.execPath, ['scripts/check_uifix49.mjs'], { stdio: 'inherit' });
+if (uifix49.status !== 0) {
+  failed = true;
+  console.log(`!! check_uifix49.mjs FAILED (exit ${uifix49.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

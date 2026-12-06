@@ -711,12 +711,9 @@ export function touchLayout(
     // khoảng trống mở rộng tới nút TƯƠNG TÁC và cặp nút giữ cỡ đầy.
     const quickHiddenWhileDriving =
       driving && (q2x - rowR - 8) - (runX + runR + 8) < 4 * smallR + 16;
-    if (!quickHiddenWhileDriving) {
-      quickRow.push(
-        { action: 'eat', x: q1x, y: qBottomY, r: rowR },
-        { action: 'drink', x: q2x, y: qBottomY, r: rowR },
-      );
-    }
+    // GĐ49: Ăn/Uống KHÔNG đẩy ở đây nữa — đẩy sau khi dựng xong hàng
+    // panel (xem dưới), chỉ đặt nút nào đủ khe hở với CHẠY và với hàng
+    // panel đã đặt.
 
     // Hàng panel: y = max(dưới HUD/stats, trên đáy) — màn cao thì bám
     // đáy (trong tầm với), màn thấp thì bám dưới HUD. Khoảng cách dưới
@@ -724,7 +721,12 @@ export function touchLayout(
     // ở đáy: màn 390px cỡ L mà +6 thì nút Vũ khí (đuôi hàng panel)
     // chỉ cách TƯƠNG TÁC 1,3px — gần như chạm nhau.
     const panelY = Math.max(TOP_PANELS_BOTTOM + 2 + rowR, H - mBottom - 2 * joyR - 12 - rowR);
-    const panelX0 = runX + runR + 2 + rowR;
+    // GĐ49: +6 (không phải +2) — khe hở yêu cầu giữa 2 nút tròn là 4px;
+    // với +2, nút đầu hàng dưới của lưới panel chỉ cách CHẠY 2px theo
+    // trục x nên khi 2 nút gần như cùng cao độ thì chồng ~2px (lỗi hệ
+    // thống ở 600–778×390 đi bộ: run~craft 0,7–1,9px). +6 cho 4px khe
+    // hở + 2px biên an toàn số thực ở mọi cỡ S/M/L.
+    const panelX0 = runX + runR + 6 + rowR;
     // 1 hàng nếu vừa (5 panel + 2 nhanh nối đuôi không đè ĐÁNH/TƯƠNG
     // TÁC); không vừa thì gập thành lưới 3+2. Thử khe chuẩn (8px) rồi
     // khe hẹp (4px) trước khi gập — màn hẹp + insets bên lớn (iPhone
@@ -734,6 +736,32 @@ export function touchLayout(
     // (Đèn/Đổ xăng) ở đáy.
     const clears = (x: number, y: number, r: number, c: CirclePos): boolean =>
       Math.hypot(x - c.x, y - c.y) >= r + c.r + 4;
+    // GĐ49: nút hàng chỉ được đặt khi vừa màn hình (lề mSide) VÀ đủ khe
+    // hở 4px với cả 2 cụm ngón cái. Nhánh lưới trước đây đặt mù nên ở
+    // màn hẹp nút tràn mép phải (Sneak 500×390) hoặc đè ĐÁNH/TƯƠNG TÁC
+    // (kỹ năng, tạm dừng). Nút không vừa thì ẩn — hành động vẫn làm
+    // được qua bàn phím / túi đồ, còn hơn nút chồng nhau bấm nhầm.
+    const fits = (x: number, y: number, r: number): boolean =>
+      x - r >= mSide - 0.5 && x + r <= W - mSide + 0.5 && y - r >= -0.5 && y + r <= H + 0.5 &&
+      clears(x, y, r, joystick) && clears(x, y, r, run) && clears(x, y, r, attack) && clears(x, y, r, interact);
+    // GĐ49: pill chữ nhật vừa khi không đè nút tròn nào (tính theo điểm
+    // gần nhất trên rect, cùng công thức với check — nghiêm hơn check
+    // 0,5px để không bao giờ lọt) và không đè vùng cấm HUD/stats.
+    const rectClears = (x: number, y: number, w: number, h: number): boolean => {
+      if (x < -0.5 || x + w > W + 0.5 || y < -0.5 || y + h > H + 0.5) return false;
+      const circles: CirclePos[] = [joystick, run, attack, interact, ...quickRow, ...panelRow];
+      if (headlights) circles.push(headlights);
+      if (refuel) circles.push(refuel);
+      for (const c of circles) {
+        const nx = Math.max(x, Math.min(c.x, x + w));
+        const ny = Math.max(y, Math.min(c.y, y + h));
+        if (Math.hypot(c.x - nx, c.y - ny) < c.r) return false;
+      }
+      for (const z of touchExclusionZones(W)) {
+        if (x < z.x + z.w && x + w > z.x && y < z.y + z.h && y + h > z.y) return false;
+      }
+      return true;
+    };
     let panelGap = 2 * rowR + 8;
     let singleOk = false;
     for (const g of [2 * rowR + 8, 2 * rowR + 4]) {
@@ -769,20 +797,40 @@ export function touchLayout(
       // xuống xe); cặp nút lái được đặt vào band panel ở dưới. Màn
       // hẹp + không lái: lưới vẫn hiện như cũ.
       if (!driving) {
+        // GĐ49: lưới chỉ đặt nút nào vừa (fits) — xem ghi chú ở fits.
         const topXs = [0, 1, 2].map((i) => panelX0 + i * panelGap);
         for (let i = 0; i < 3; i++) {
-          panelRow.push({ action: PANEL_ACTIONS[i], x: topXs[i], y: panelY, r: rowR });
+          if (fits(topXs[i], panelY, rowR)) panelRow.push({ action: PANEL_ACTIONS[i], x: topXs[i], y: panelY, r: rowR });
         }
         const bottomY = panelY + panelGap;
         for (let i = 0; i < 2; i++) {
-          panelRow.push({ action: PANEL_ACTIONS[3 + i], x: panelX0 + i * panelGap, y: bottomY, r: rowR });
+          const bx = panelX0 + i * panelGap;
+          if (fits(bx, bottomY, rowR)) panelRow.push({ action: PANEL_ACTIONS[3 + i], x: bx, y: bottomY, r: rowR });
         }
         const q3x = topXs[2] + panelGap;
         const q4x = q3x + panelGap;
-        quickRow.push(
-          { action: 'weapon', x: q3x, y: panelY, r: rowR },
-          { action: 'sneak', x: q4x, y: panelY, r: rowR },
-        );
+        if (fits(q3x, panelY, rowR)) quickRow.push({ action: 'weapon', x: q3x, y: panelY, r: rowR });
+        if (fits(q4x, panelY, rowR)) quickRow.push({ action: 'sneak', x: q4x, y: panelY, r: rowR });
+      }
+    }
+
+    // GĐ49: Ăn/Uống ở đáy chỉ đặt khi đủ khe hở với CHẠY, 2 cụm ngón
+    // cái và với hàng panel đã đặt — ở màn hẹp Uống đè CHẠY tới 35px
+    // (500×390 M), Ăn đè nút Chế tạo/Tạm dừng của lưới panel (hàng
+    // dưới lưới chỉ cách hàng đáy 28px theo trục y). Nút nào không vừa
+    // thì ẩn (vẫn ăn/uống được qua túi đồ I / phím 1-2).
+    let eatPlaced = false;
+    let drinkPlaced = false;
+    if (!quickHiddenWhileDriving) {
+      const bottomFits = (x: number, y: number, r: number): boolean =>
+        fits(x, y, r) && panelRow.every((b) => Math.hypot(x - b.x, y - b.y) >= r + b.r + 4);
+      if (bottomFits(q1x, qBottomY, rowR)) {
+        quickRow.push({ action: 'eat', x: q1x, y: qBottomY, r: rowR });
+        eatPlaced = true;
+      }
+      if (bottomFits(q2x, qBottomY, rowR)) {
+        quickRow.push({ action: 'drink', x: q2x, y: qBottomY, r: rowR });
+        drinkPlaced = true;
       }
     }
 
@@ -791,7 +839,12 @@ export function touchLayout(
     // GĐ48: Ăn/Uống đã bị ẩn khi lái ở màn hẹp (xem trên) — khoảng
     // trống mở rộng tới nút TƯƠNG TÁC trong trường hợp đó.
     const gapL = runX + runR + 8;
-    const gapR = quickHiddenWhileDriving ? intX - intR - 8 : q2x - rowR - 8;
+    // GĐ49: khoảng trống đáy mở rộng tới TƯƠNG TÁC khi hàng nhanh đáy
+    // bị ẩn (lái — GĐ48 — hoặc đi bộ ở màn hẹp, xem trên) để pills /
+    // nút lái có chỗ; nếu chỉ Ăn còn thì tính tới mép trái của Ăn.
+    const gapR = eatPlaced || drinkPlaced
+      ? (drinkPlaced ? q2x : q1x) - rowR - 8
+      : intX - intR - 8;
     const gapCx = (gapL + gapR) / 2;
     if (driving) {
       if (!singleOk) {
@@ -825,7 +878,12 @@ export function touchLayout(
     // Pills: 2 hàng dưới hàng panel (lưới thì lấy hàng dưới cùng),
     // tối đa 2/hàng (3/hàng nếu đủ rộng), nhãn vừa khung.
     if (!driving && contextCount > 0) {
-      const panelBottom = Math.max(...panelRow.map((b) => b.y + b.r));
+      // GĐ49: hàng panel có thể rỗng ở màn rất hẹp (mọi nút đều không
+      // vừa) — Math.max() trên mảng rỗng ra -Infinity, pills sẽ bay
+      // khỏi màn hình; rơi về đáy band panel.
+      const panelBottom = panelRow.length > 0
+        ? Math.max(...panelRow.map((b) => b.y + b.r))
+        : panelY + rowR;
       // uiux-fix (5): đáy khoảng trống là mép an toàn dưới (H -
       // mBottom), không phải H - 4 — pill hàng 2 trước đây lấn vào
       // vùng home indicator / thanh cử chỉ.
@@ -840,7 +898,12 @@ export function touchLayout(
           perRow = 2;
           pillW = Math.min(pillWBase, (gapW - 8) / 2);
         }
-        const shown = Math.min(contextCount, perRow * 2);
+        // GĐ49: chỉ hiện số hàng vừa chiều cao còn lại — trước đây luôn
+        // hiện tối đa 2 hàng, nên ở màn hẹp (600×390 S: chỉ vừa 1 hàng)
+        // hàng pill thứ 2 tràn khỏi đáy màn hình. Các action còn lại
+        // vẫn làm được qua nút TƯƠNG TÁC (E).
+        const maxRows = Math.max(1, Math.floor((availH + 6) / (pillH + 6)));
+        const shown = Math.min(contextCount, perRow * maxRows);
         for (let i = 0; i < shown; i++) {
           const row = Math.floor(i / perRow);
           const inRow = Math.min(perRow, shown - row * perRow);
@@ -857,19 +920,30 @@ export function touchLayout(
           });
         }
       } else {
-        // Cỡ L trên màn hẹp: khoảng trống đáy không đủ chỗ cho pill —
-        // đặt 1 pill duy nhất ở góc trên-phải (dưới bảng stats, trên
-        // ĐÁNH). Các action còn lại vẫn bấm được qua nút TƯƠNG TÁC (E)
-        // cho action chính; 5+ pills cùng lúc vốn đã hiếm (cần xe +
-        // cửa cùng trong tầm).
-        const pillH = Math.min(pillHBase, 44);
-        const pillW = Math.min(pillWBase, W - 2 * mSide);
+        // GĐ49: khoảng trống đáy không đủ chỗ cho pill — đặt 1 pill duy
+        // nhất, nhưng vị trí cũ (góc trên-phải, dưới bảng stats) đè lên
+        // hàng panel ở màn hẹp (500–700×390: pill y 214..258 chồng
+        // hàng panel y 212..276). Thử lần lượt các vị trí ứng viên với
+        // pill nhỏ 62×28 (62px là chiều rộng tối thiểu cho nhãn dài nhất
+        // "Đào luống" 54,2px) và lấy vị trí đầu tiên vừa (rectClears).
+        // Thứ tự: trên-phải (cũ) → đáy phải → đáy trái → trên-trái.
+        // Action còn lại vẫn bấm được qua nút TƯƠNG TÁC (E).
+        const smallW = 62;
+        const smallH = 28;
+        const candidates: { x: number; y: number }[] = [
+          { x: Math.min(atkX - smallW / 2, W - mSide - smallW), y: TOP_PANELS_BOTTOM + 4 },
+          { x: q1x - smallW / 2, y: H - mBottom - smallH },
+          { x: q2x - smallW / 2, y: H - mBottom - smallH },
+          { x: mSide, y: TOP_PANELS_BOTTOM + 4 },
+        ];
+        const spot = candidates.find((c) => rectClears(c.x, c.y, smallW, smallH))
+          ?? candidates[0];
         contextPills.push({
-          x: Math.min(atkX - pillW / 2, W - mSide - pillW),
+          x: spot.x,
           // y là mép trên (xem ghi chú ở pills đáy).
-          y: TOP_PANELS_BOTTOM + 4,
-          w: pillW,
-          h: pillH,
+          y: spot.y,
+          w: smallW,
+          h: smallH,
           action: 'place',
         });
       }
