@@ -679,5 +679,21 @@ if (zonetransfer.status !== 0) {
   failed = true;
   console.log(`!! check_zonetransfer.mjs FAILED (exit ${zonetransfer.status})`);
 }
+// GĐ65 Alcohol: drinking cuts stress / unhappiness / boredom / panic
+// (B42 — pzfans −10/−20 unhappiness, projectzom "cut stress and
+// boredom", thegamer "panic reduced by drinking alcohol") and raises
+// the 0..100 drunk meter (beer +15, strong spirits +35; empty
+// stomach ×1.5; decays ~4/h); drunk slows movement, weakens melee
+// swings, worsens gun accuracy, tires faster, cools the body, and
+// at level 3+ can vomit; level 4 passes out on the floor. Strong
+// spirits (rượu nếp / rượu thuốc) also disinfect wounds at 80% of a
+// medical wipe (B42: spirits sterilize); beer cannot. Save/load +
+// zone transfer carry the meter.
+console.log('\n=== check_alcohol.mjs ===');
+const alcohol = spawnSync(process.execPath, ['scripts/check_alcohol.mjs'], { stdio: 'inherit' });
+if (alcohol.status !== 0) {
+  failed = true;
+  console.log(`!! check_alcohol.mjs FAILED (exit ${alcohol.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

@@ -291,7 +291,10 @@ check('scene: startTimed slows actions when unhappy (B42 1 + level/4)', (() => {
 })(), '');
 check('scene: eating notes the mood (rotten / cooked)', (() => {
   const i = scene.indexOf('private useItem');
-  const body = scene.slice(i, i + 4500);
+  // GĐ65: the alcohol intercept block at the top of useItem pushed
+  // noteEaten past 4500 chars from the method start — widen the
+  // window, no game change.
+  const body = scene.slice(i, i + 7000);
   return body.includes('noteEaten(this.mood, {') && body.includes('rotten: fresh <= 0');
 })(), '');
 check('scene: HUD passes boredom + unhappiness to computeMoodles', scene.includes('boredom: this.mood.boredom') && scene.includes('unhappiness: this.mood.unhappiness'), '');

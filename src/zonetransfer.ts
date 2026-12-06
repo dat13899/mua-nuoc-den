@@ -7,8 +7,8 @@
 // extraction / challengeMode — so crossing into Bạch Mai / Phố Cổ /
 // Ga Hà Nội silently cured boredom + unhappiness + stress +
 // discomfort, ended a Smoker's withdrawal, washed the blood off,
-// reset weight to the trait start (80 kg, or 55/105/110), cleared
-// muscle strain, forgot the rough-nights streak, unread the
+// sobered you up (GĐ65: drunkenness), reset weight to the trait
+// start (80 kg, or 55/105/110), cleared muscle strain, forgot the
 // newspaper + magazines, lost the interrupted-read progress and the
 // alarm hour, zeroed panic, reset body temp to 37° + wetness to 0,
 // switched the handheld radio off, and re-rolled the helicopter
@@ -56,6 +56,7 @@ import { freshPressSave, pressFromSave, type MagazinesRead, type PressSave } fro
 import { sleepFromSave } from './sleep';
 import { freshSmokingState, smokingFromSave, type SmokingState } from './smoking';
 import { freshWeightState, weightFromSave, type WeightState } from './weight';
+import { alcoholFromSave, freshAlcoholState, type AlcoholState } from './alcohol';
 
 /** The character-state slice a district hop must carry (live shapes). */
 export interface ZoneTransferCharacter {
@@ -64,6 +65,8 @@ export interface ZoneTransferCharacter {
   blood: BloodState;
   weight: WeightState;
   meds: MedsState;
+  /** GĐ65: drunkenness — a district hop must not sober you up. */
+  alcohol: AlcoholState;
   exercise: ExerciseState;
   roughNights: number;
   press: PressSave;
@@ -88,6 +91,7 @@ export function freshTransferCharacter(): ZoneTransferCharacter {
     blood: freshBloodState(),
     weight: freshWeightState(),
     meds: freshMedsState(),
+    alcohol: freshAlcoholState(),
     exercise: freshExerciseState(),
     roughNights: 0,
     press: freshPressSave(),
@@ -126,6 +130,7 @@ export function collectTransferCharacter(s: ZoneTransferCharacter): ZoneTransfer
     blood: { ...s.blood },
     weight: { ...s.weight },
     meds: { ...s.meds },
+    alcohol: { ...s.alcohol },
     exercise: { strain, progress: { ...s.exercise.progress } },
     roughNights: s.roughNights,
     press: {
@@ -163,6 +168,7 @@ export function restoreTransferCharacter(v: unknown): ZoneTransferCharacter {
   out.blood = bloodFromSave(o.blood);
   out.weight = weightFromSave(o.weight);
   out.meds = medsFromSave(o.meds);
+  out.alcohol = alcoholFromSave(o.alcohol);
   out.exercise = exerciseFromSave(o.exercise);
   out.roughNights = sleepFromSave(
     typeof o.roughNights === 'number' ? { roughNights: o.roughNights } : undefined,

@@ -300,7 +300,7 @@ check('scene: tickMood passes the GĐ55 drivers (nearChase/knox/wounds/wetness/t
   return body.includes('nearChase') && body.includes('knox: this.medical.knox !== null') && body.includes('woundInfected: this.medical.wounds.some((w) => w.infection >= 50)') && body.includes('bleeding: this.medical.wounds.some((w) => !w.bandaged') && body.includes('wetness: this.wetness') && body.includes('bodyTemp: this.bodyTemp') && body.includes('loadRatio: this.inventory.capacity > 0');
 })(), '');
 check('scene: melee damage is weakened by stress from Agitated up', scene.includes('stressMeleeMult(stressLevel(this.mood.stress))'), '');
-check('scene: gun hit chance takes the stress level', scene.includes('stressLevel(this.mood.stress))') && scene.includes('hitChance(def, tgt.dist, aimingLv, moving, this.panic, stressLevel(this.mood.stress))'), '');
+check('scene: gun hit chance takes the stress level', scene.includes('stressLevel(this.mood.stress))') && scene.includes('hitChance(def, tgt.dist, aimingLv, moving, this.panic, stressLevel(this.mood.stress), drunkLevel(this.alcohol.level))'), '');
 check('scene: HUD passes stress + discomfort to computeMoodles', scene.includes('stress: this.mood.stress') && scene.includes('discomfort: this.mood.discomfort'), '');
 check('scene: collectSaveData persists stress + discomfort', (() => {
   const i = scene.indexOf('private collectSaveData');

@@ -215,7 +215,14 @@ export const ITEM_DEFS: Record<string, ItemDef> = {
   // + liquor + a rag wick + a lighter make a molotov (see crafting.ts).
   matches: { id: 'matches', name: 'Diêm', kind: 'tool', weight: 0.1 },
   bottle: { id: 'bottle', name: 'Chai thủy tinh', kind: 'misc', weight: 0.3 },
-  liquor: { id: 'liquor', name: 'Rượu mạnh', kind: 'drink', weight: 0.7, thirst: 10 },
+  // GĐ65: the strong spirit is Hà Nội rice wine now (the id stays
+  // 'liquor' — the molotov recipe + check_fire assert on the id, not
+  // the name). Drinking it is no longer thirst-only: it cuts stress
+  // / unhappiness / boredom / panic and raises the drunk meter (see
+  // alcohol.ts). Bia hơi + rượu thuốc are the other two 1993 drinks.
+  liquor: { id: 'liquor', name: 'Rượu nếp', kind: 'drink', weight: 0.7, thirst: 10 },
+  beer: { id: 'beer', name: 'Bia hơi', kind: 'drink', weight: 0.5, thirst: 15 },
+  ruou_thuoc: { id: 'ruou_thuoc', name: 'Rượu thuốc', kind: 'drink', weight: 0.7, thirst: 10 },
   molotov: { id: 'molotov', name: 'Bom xăng (Molotov)', kind: 'misc', weight: 0.8 },
   // --- GĐ15: trapping — rope + net are the trap materials (loot in
   // houses / car trunks); raw meat comes out of a caught animal and
@@ -713,6 +720,10 @@ export const LOOT_TABLES: Record<ContainerType, LootTable> = {
       { id: 'apple', w: 2, min: 1, max: 2 },
       // GĐ14: liquor + empty bottles in the fridge
       { id: 'liquor', w: 2, min: 1, max: 1 },
+      // GĐ65: bia hơi ướp lạnh trong tủ lạnh (quán bia hơi Hà Nội
+      // 1993 bán bia hơi ướp lạnh — nhà dân cũng hay để bia trong
+      // tủ lạnh)
+      { id: 'beer', w: 2, min: 1, max: 1 },
       { id: 'bottle', w: 1, min: 1, max: 1 },
       // GĐ5: fresh produce in the fridge
       { id: 'vegetables', w: 2, min: 1, max: 2 },
@@ -735,6 +746,10 @@ export const LOOT_TABLES: Record<ContainerType, LootTable> = {
       { id: 'matches', w: 1, min: 1, max: 1 },
       { id: 'bottle', w: 1, min: 1, max: 1 },
       { id: 'liquor', w: 1, min: 1, max: 1 },
+      // GĐ65: bia hơi + rượu thuốc trong tủ bếp (rượu thuốc nhà nào
+      // cũng hay ngâm một bình — hiếm hơn rượu nếp một chút)
+      { id: 'beer', w: 1, min: 1, max: 1 },
+      { id: 'ruou_thuoc', w: 0.5, min: 1, max: 1 },
       { id: 'nails', w: 1, min: 2, max: 4 },
       // GĐ5: dry goods + seed packets in the kitchen cupboard
       // GĐ6: first-aid supplies in the cupboard
@@ -821,6 +836,9 @@ export const LOOT_TABLES: Record<ContainerType, LootTable> = {
       { id: 'matches', w: 1, min: 1, max: 1 },
       { id: 'bottle', w: 1, min: 1, max: 1 },
       { id: 'liquor', w: 0.5, min: 1, max: 1 },
+      // GĐ65: bia hơi + rượu thuốc trên kệ (hiếm hơn trong tủ bếp)
+      { id: 'beer', w: 0.5, min: 1, max: 1 },
+      { id: 'ruou_thuoc', w: 0.5, min: 1, max: 1 },
       { id: 'axe', w: 0.5, min: 1, max: 1 },
       // GĐ11: a box of rounds on a shelf (rare)
       { id: 'ammo_9mm', w: 0.3, min: 4, max: 8 },
@@ -895,6 +913,10 @@ export const LOOT_TABLES: Record<ContainerType, LootTable> = {
       { id: 'matches', w: 1, min: 1, max: 1 },
       { id: 'bottle', w: 1, min: 1, max: 1 },
       { id: 'liquor', w: 1, min: 1, max: 1 },
+      // GĐ65: bia hơi + rượu thuốc trên quầy (quầy tạp hóa / quán
+      // nhậu là chỗ bán rượu — bia hơi phổ biến nhất ở quầy)
+      { id: 'beer', w: 1.5, min: 1, max: 1 },
+      { id: 'ruou_thuoc', w: 0.5, min: 1, max: 1 },
       { id: 'nails', w: 1, min: 2, max: 4 },
       // GĐ5
       { id: 'seeds_cabbage', w: 0.5, min: 1, max: 1 },

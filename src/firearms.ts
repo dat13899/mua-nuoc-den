@@ -28,6 +28,7 @@ import { ITEM_DEFS, type Inventory, type ItemDef, type ItemInstance } from './it
 // GĐ55: the stress gun-accuracy penalty lives in moodles.ts (single
 // source of truth, next to the other stress numbers).
 import { stressGunPenalty } from './moodles';
+import { drunkGunPenalty } from './alcohol';
 // The Reloading multiplier lives in skills.ts (single source of truth —
 // firearms.ts used to define its own copy, which collided with it in
 // check-entry.ts's `export *` and shadowed the skill's value).
@@ -96,6 +97,11 @@ export function hitChance(
    * up (no published figure; stressGunPenalty in moodles.ts applies
    * −5% per level from level 2). Defaults to 0 (no stress). */
   stressLv = 0,
+  /** GĐ65: B42 drunk level 0..4 — worse gun accuracy when drunk
+   * (no published figure; drunkGunPenalty in alcohol.ts applies
+   * −5% per level, same shape as the stress penalty). Defaults to
+   * 0 (sober). */
+  drunkLv = 0,
 ): number {
   const optimal = def.optimalRange ?? 0;
   const beyond = Math.max(0, dist - optimal);
@@ -105,7 +111,8 @@ export function hitChance(
     0.025 * beyond -
     (moving ? 0.12 : 0) -
     0.15 * clamp01(panic / 100) -
-    stressGunPenalty(stressLv);
+    stressGunPenalty(stressLv) -
+    drunkGunPenalty(drunkLv);
   return Math.max(0.05, Math.min(0.95, raw));
 }
 
@@ -122,12 +129,14 @@ export function pelletHitChance(
   panic: number,
   /** GĐ55: forwarded to hitChance (see above). */
   stressLv = 0,
+  /** GĐ65: forwarded to hitChance (see above). */
+  drunkLv = 0,
 ): number {
   const optimal = def.optimalRange ?? 0;
   const beyond = Math.max(0, dist - optimal);
   return Math.max(
     0.05,
-    Math.min(0.95, hitChance(def, dist, aimingLv, moving, panic, stressLv) + 0.2 - 0.04 * beyond),
+    Math.min(0.95, hitChance(def, dist, aimingLv, moving, panic, stressLv, drunkLv) + 0.2 - 0.04 * beyond),
   );
 }
 

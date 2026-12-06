@@ -149,7 +149,9 @@ check('a: applySaveData restores player/skills/inventory/medical/zombies/cars/dr
 check('a: applySaveData does not autosave immediately after loading', scene.includes('do not autosave immediately after loading') && scene.includes('this.lastAutosaveHour = day * 24 + hour'), '');
 check('a: applySaveData sets baseCapacity AFTER swapping in the deserialized inventory (not on the discarded old object)', (() => {
   const i = scene.indexOf('private applySaveData');
-  const body = scene.slice(i, i + 6000);
+  // GĐ65: the alcohol restore line pushed baseCapacity past 6000
+  // chars from the method start — widen the window, no game change.
+  const body = scene.slice(i, i + 7000);
   const swap = body.indexOf('this.inventory = inventory;');
   const cap = body.indexOf('this.inventory.baseCapacity = carryCapacity(');
   return swap > 0 && cap > swap;

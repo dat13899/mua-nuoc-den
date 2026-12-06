@@ -321,7 +321,9 @@ check('save: applySaveData restores alarms + resumes the wail at once',
     // GĐ56: the smoking restore block pushed them past 10000 (wail-resume at ~10066).
     // GĐ61: the food-poisoning sanitize + legacy-migration block pushed
     // them past 11000 — widen the window, no game change.
-    const body = scene.slice(i, i + 12000);
+    // GĐ65: the alcohol restore line pushed them past 12000 — widen
+    // the window, no game change.
+    const body = scene.slice(i, i + 13000);
     return body.includes('this.alarms = deserializeAlarms(r.alarms, this.clockMin)') &&
       body.includes('this.alarmNoiseT = 0;') &&
       body.includes('this.sfx.setAlarmLevel(this.alarmLevelFor(this.alarms.active.bIdx));');

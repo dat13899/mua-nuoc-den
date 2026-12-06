@@ -568,6 +568,7 @@ import {
   applyBandage,
   damageMult,
   disinfect,
+  disinfectWithAlcohol,
   freshMedical,
   isBleeding,
   isFoodPoisoned,
@@ -798,6 +799,30 @@ import {
   takeSleepingPill,
   type MedsState,
 } from '../meds';
+// GĐ65: alcohol (Zomboid B42: drinking cuts stress / boredom /
+// unhappiness / panic and causes the Drunk moodle; strong spirits
+// also sterilize wounds). Pure logic in alcohol.ts; the scene only
+// wires the use-item path, the movement / combat penalties, the
+// decay + vomit + pass-out tick, the health-panel line, the
+// spirit-disinfect action and save.
+import {
+  ALC,
+  ALCOHOL_DRINKS,
+  DRUNK_LEVEL_NAME,
+  alcoholFromSave,
+  alcoholVomitChance,
+  applyDrinkRelief,
+  decayAlcohol,
+  drinkAlcohol,
+  drunkFatigueMult,
+  drunkLevel,
+  drunkLine,
+  drunkMeleeMult,
+  drunkSpeedMult,
+  freshAlcoholState,
+  shouldPassOut,
+  type AlcoholState,
+} from '../alcohol';
 // GĐ64: zone transfer — the character slice a district hop must
 // carry (create() resets it all to fresh on scene.restart()).
 import {
@@ -1509,6 +1534,8 @@ export class MapScene extends Phaser.Scene {
   // sleeping-pill drowsiness, antidepressant delay + drain window
   // (pure state in meds.ts)
   private meds: MedsState = freshMedsState();
+  // GĐ65: drunkenness — drunk meter 0..100 (pure state in alcohol.ts)
+  private alcohol: AlcoholState = freshAlcoholState();
   // GĐ58: sleep quality — spot kind for the current sleep (goodBed /
   // bed / floor / ground) + consecutive rough nights (save)
   private sleepSpot: SleepSpotKind = 'bed';
@@ -1928,6 +1955,9 @@ export class MapScene extends Phaser.Scene {
     // GĐ60: blood — a fresh run starts clean (a continued run
     // restores it in applySaveData; old saves load at 0)
     this.blood = freshBloodState();
+    // GĐ65: drunkenness — a fresh run starts sober (a continued run
+    // restores it in applySaveData; old saves load at 0)
+    this.alcohol = freshAlcoholState();
     // e2e-audit: reset the autosave watermark for a fresh run — after
     // scene.restart() ("Chơi lại") it kept the dead run's last autosave
     // hour, so a restarted run that died in the 09:00 hour would not
@@ -3418,7 +3448,11 @@ export class MapScene extends Phaser.Scene {
         this.mood = { ...this.mood, unhappiness: Math.max(0, this.mood.unhappiness + ad * gmin) };
       }
     } else if (this.player.moving) {
-      this.fatigue = Math.max(0, this.fatigue - SURVIVAL.fatigueDrainPerMin * gmin * body.fatigueMult);
+      // GĐ65: drunk tires you faster while moving (B42 Drunk:
+      // higher levels increase fatigue speed — +15% per drunk
+      // level, see alcohol.ts).
+      const drunkFatMult = drunkFatigueMult(drunkLevel(this.alcohol.level));
+      this.fatigue = Math.max(0, this.fatigue - SURVIVAL.fatigueDrainPerMin * gmin * body.fatigueMult * drunkFatMult);
       if (this.player.running) {
         // GĐ7: Fitness makes running less tiring; Athletic helps more,
         // Unfit makes it worse. GĐ47: sore core / whole body counts as
@@ -3429,6 +3463,7 @@ export class MapScene extends Phaser.Scene {
             SURVIVAL.runFatigueDrainPerMin *
               gmin *
               body.fatigueMult *
+              drunkFatMult *
               fitnessFatigueMult(
                 effectiveLevelWithWeight(
                   effectiveSkillLevel(skillLevel(this.character.skills, 'fitness'), 'fitness', this.exercise, this.clockMin),
@@ -3467,6 +3502,24 @@ export class MapScene extends Phaser.Scene {
     if (!this.sleeping) {
       const drowsy = sleepPillDrowsinessPerMin(this.meds, this.clockMin);
       if (drowsy > 0) this.fatigue = Math.max(0, this.fatigue - drowsy * gmin);
+    }
+    // GĐ65: drunkenness wears off over time (B42 — ~4h per beer, so
+    // the meter decays per game-hour whether awake or asleep; you
+    // sober up overnight). Heavy drunk (level 3+) can vomit while
+    // awake (thirst/hunger loss, same numbers as food-poisoning
+    // vomit), and drunk cools the body (B42 Drunk: higher levels
+    // reduce body temperature — a slow drift the weather tick
+    // pulls back toward its target each frame).
+    if (this.alcohol.level > 0) {
+      const dl = drunkLevel(this.alcohol.level);
+      const hours = gmin / 60;
+      this.alcohol = decayAlcohol(this.alcohol, hours);
+      this.bodyTemp -= ALC.tempDropPerHourPerLevel * dl * hours;
+      if (!this.sleeping && dl >= 3 && Math.random() < alcoholVomitChance(hours, dl)) {
+        this.thirst = Math.max(0, this.thirst - FP.vomitThirst);
+        this.hunger = Math.max(0, this.hunger - FP.vomitHunger);
+        this.showNotice(`Nôn mửa vì say rượu! (khát −${FP.vomitThirst}, đói −${FP.vomitHunger})`);
+      }
     }
     // GĐ4: a lit torch burns down while equipped (360 game-minutes);
     // when it burns out it is gone. GĐ14: a flashlight burns its
@@ -4233,6 +4286,39 @@ export class MapScene extends Phaser.Scene {
       this.showNotice('Lá khô: bỏ vào thùng ủ phân (E ở thùng) để ủ thành phân compost');
       return;
     }
+    // GĐ65: alcohol — a drink with an entry in ALCOHOL_DRINKS is not
+    // just thirst: it cuts stress / unhappiness / boredom / panic
+    // (B42 — see alcohol.ts) and raises the drunk meter (an empty
+    // stomach gets you drunk faster). The generic food/drink branch
+    // below would only restore thirst, so alcohol is handled here,
+    // like rainwater above. The bottle is consumed either way.
+    if (ALCOHOL_DRINKS[inst.defId]) {
+      const d = ALCOHOL_DRINKS[inst.defId];
+      const prevLevel = drunkLevel(this.alcohol.level);
+      const res = drinkAlcohol(this.alcohol, inst.defId, this.hunger);
+      this.alcohol = res.state;
+      if (def.thirst) this.thirst = Math.min(SURVIVAL.maxThirst, this.thirst + def.thirst);
+      const relief = applyDrinkRelief(this.mood, this.panic, inst.defId);
+      this.mood = relief.mood;
+      this.panic = relief.panic;
+      this.sfx.drink();
+      this.inventory.removeItem(inst);
+      if (this.invOpen) this.buildPanel();
+      const lv = drunkLevel(this.alcohol.level);
+      this.showNotice(
+        `Uống ${def.name} — căng thẳng −${d.stressRelief}, buồn bã −${d.unhappyRelief}` +
+          (lv >= 1 ? `, ${DRUNK_LEVEL_NAME[lv].toLowerCase()} (${Math.round(this.alcohol.level)}%)` : '') +
+          (res.emptyStomach ? ' (uống lúc đói — say nhanh hơn!)' : ''),
+      );
+      // GĐ65: very drunk = pass out on the floor (B42: "falls asleep
+      // on the floor") — only on the climb into level 4, and only on
+      // foot (not while driving / riding / already asleep).
+      if (shouldPassOut(prevLevel, lv) && !this.sleeping && !this.driving && this.ridingBike === null) {
+        this.showNotice('Say bí tỉ — ngất xỉu, ngủ gục tại chỗ!');
+        this.startSleep(null);
+      }
+      return;
+    }
     if (def.kind === 'food' || def.kind === 'drink') {
       // GĐ61: rotten food asks first (Zomboid marks it rotten in the
       // tooltip) — eating it by accident is not an option. The confirm
@@ -4264,8 +4350,8 @@ export class MapScene extends Phaser.Scene {
       // GĐ54: mood — rotten food makes you sad (B42: bad food), a
       // cooked meal cheers you up (B42: good food). Rotten food
       // restores 0 hunger and poisons; a poisonous mushroom is "bad"
-      // but not "rotten". Drinks do not touch the mood (no alcohol
-      // items in this game — B42's cheering drinks are skipped).
+      // but not "rotten". Plain drinks do not touch the mood —
+      // alcoholic drinks are intercepted above (GĐ65) and do.
       if (def.kind === 'food') {
         const fresh = freshnessOf(def, inst.bornMin, this.clockMin, inst.fridgeMin);
         this.mood = noteEaten(this.mood, {
@@ -4956,6 +5042,9 @@ export class MapScene extends Phaser.Scene {
     speed *= soreSpeedMult(this.exercise, this.clockMin);
     // GĐ51: overweight slows every step (carrying the extra kilos)
     speed *= weightSpeedMult(this.weight.kg);
+    // GĐ65: drunk — slower steps (B42 Drunk: coordination impaired;
+    // −5% per drunk level — see alcohol.ts)
+    speed *= drunkSpeedMult(drunkLevel(this.alcohol.level));
     // GĐ38: Hanoi monsoon floodwater slows wading (or speeds up if carrying a rubber boat)
     if (this.typhoon && this.currentBuilding < 0) {
       const fDepth = waterDepthAt(this.typhoon, this.player.x, this.player.y);
@@ -6115,7 +6204,12 @@ export class MapScene extends Phaser.Scene {
         ) *
         // GĐ55: stress weakens the swing from Agitated up (B42: ~10%
         // less melee damage per level — stressMeleeMult in moodles.ts).
-        stressMeleeMult(stressLevel(this.mood.stress));
+        stressMeleeMult(stressLevel(this.mood.stress)) *
+        // GĐ65: drunk weakens the swing too (B42 Drunk: coordination
+        // impaired — −5% per drunk level; melee has no miss roll in
+        // this game, so the penalty lands on damage instead, while
+        // guns lose hit chance in hitChance).
+        drunkMeleeMult(drunkLevel(this.alcohol.level));
       const spRes = damageAgainstSpecial(this.zombieSpecials.get(z), rawDmg, fromBehind, false);
       z.hp -= spRes.dmg;
       if (spRes.armoredBlock) this.showNotice('Giáp chống bạo động chắn đòn trực diện — hãy vòng sau lưng!');
@@ -6303,8 +6397,8 @@ export class MapScene extends Phaser.Scene {
       if (!tgt) continue;
       const chance =
         pellets > 1
-          ? pelletHitChance(def, tgt.dist, aimingLv, moving, this.panic, stressLevel(this.mood.stress))
-          : hitChance(def, tgt.dist, aimingLv, moving, this.panic, stressLevel(this.mood.stress));
+          ? pelletHitChance(def, tgt.dist, aimingLv, moving, this.panic, stressLevel(this.mood.stress), drunkLevel(this.alcohol.level))
+          : hitChance(def, tgt.dist, aimingLv, moving, this.panic, stressLevel(this.mood.stress), drunkLevel(this.alcohol.level));
       if (Math.random() >= chance) continue; // the pellet flies past
       const z = this.zombies[tgt.idx];
       const crit = Math.random() < critChance(aimingLv);
@@ -6732,6 +6826,8 @@ export class MapScene extends Phaser.Scene {
         antidepActiveFromMin: this.meds.antidepActiveFromMin,
         antidepUntilMin: this.meds.antidepUntilMin,
       },
+      // GĐ65: drunkenness — drunk meter 0..100
+      alcohol: { level: this.alcohol.level },
       // GĐ17: modified windows & upper-floor sheet ropes
       windows: [...this.windowStates.entries()].map(([key, state]) => ({ key, state: { ...state } })),
       sheetRopes: this.sheetRopes.map((rp) => ({ ...rp })),
@@ -6871,6 +6967,10 @@ export class MapScene extends Phaser.Scene {
     // and load fresh (no drug active); a stored state is sanitized
     // by medsFromSave (minutes >= 0, beta doses 0..4).
     this.meds = medsFromSave(r.meds);
+    // GĐ65: drunkenness — old saves have no `alcohol` field and load
+    // sober at 0; a stored state is sanitized by alcoholFromSave
+    // (clamps 0..100).
+    this.alcohol = alcoholFromSave(r.alcohol);
     const { inventory, equippedWeapon } = deserializeInventory(r.inventory);
     this.inventory = inventory;
     // e2e-audit: baseCapacity MUST be set on the NEW inventory (the line
@@ -10130,7 +10230,7 @@ export class MapScene extends Phaser.Scene {
 
   /** Treat the selected wound (consumes the item from the inventory). */
   private treatSelected(
-    action: 'bandage' | 'disinfect' | 'stitch' | 'removeBandage' | 'splint',
+    action: 'bandage' | 'disinfect' | 'disinfectAlcohol' | 'stitch' | 'removeBandage' | 'splint',
   ): void {
     const w = this.medical.wounds[this.healthSel];
     if (!w) {
@@ -10145,6 +10245,31 @@ export class MapScene extends Phaser.Scene {
       } else {
         this.showNotice('Vết thương này không có băng để gỡ');
       }
+      return;
+    }
+    // GĐ65: disinfect with a strong spirit (rượu nếp / rượu thuốc)
+    // when no medical wipes are needed — weaker than a wipe (80%
+    // of the infection present, see medical.ts), but better than
+    // nothing. Beer cannot disinfect (it is not a spirit). Rượu
+    // nếp is spent first, then rượu thuốc.
+    if (action === 'disinfectAlcohol') {
+      const spirits = countOfDef(this.inventory, 'liquor') + countOfDef(this.inventory, 'ruou_thuoc');
+      if (spirits <= 0) {
+        this.showNotice('Không có rượu mạnh trong túi (cần rượu nếp / rượu thuốc — bia không khử trùng được)');
+        return;
+      }
+      if (!disinfectWithAlcohol(m, w.id)) {
+        this.showNotice(
+          w.type === 'fracture' ? 'Gãy xương không khử trùng được' : 'Vết thương đã khử trùng rồi',
+        );
+        return;
+      }
+      if (countOfDef(this.inventory, 'liquor') > 0) removeDefs(this.inventory, 'liquor', 1);
+      else removeDefs(this.inventory, 'ruou_thuoc', 1);
+      this.gainSkillXp('firstAid', SKILL_XP.firstAidPerTreat);
+      if (this.character.effects.has('hemophobic')) this.addPanic(30);
+      this.showNotice(`Đã khử trùng bằng rượu: ${woundLabel(w)} (sạch ~80% — bông cồn y tế sạch hơn)`);
+      this.buildHealthPanel();
       return;
     }
     const need = action === 'bandage' ? 'bandage' : action === 'disinfect' ? 'alcohol' : action === 'stitch' ? 'suture' : 'splint';
@@ -10227,13 +10352,17 @@ export class MapScene extends Phaser.Scene {
     // GĐ63: psychiatric medicines — one line per active drug (the
     // layout counts them, like weight / withdrawal / blood).
     const medLines = medsLines(this.meds, this.clockMin);
+    // GĐ65: drunkenness — one line when drunk (the layout counts it,
+    // like the weight / withdrawal / blood lines above).
+    const dLine = drunkLine(this.alcohol.level);
     // GĐ51: the weight line takes one status row of its own — the
     // layout counts max(1, statuses) + 1 rows, matching what is drawn
     // below (the "Khỏe mạnh" line when there are no statuses + weight).
     // GĐ56: +1 more row when the withdrawal line is shown.
     // GĐ60: +1 more row when the blood line is shown.
     // GĐ63: +1 row per active-drug line (medLines.length).
-    const L = healthPanelLayout(this.scale.height, Math.max(1, statuses.length) + 1 + (wLine ? 1 : 0) + (bLine ? 1 : 0) + medLines.length, wounds.length);
+    // GĐ65: +1 more row when the drunk line is shown.
+    const L = healthPanelLayout(this.scale.height, Math.max(1, statuses.length) + 1 + (wLine ? 1 : 0) + (bLine ? 1 : 0) + (dLine ? 1 : 0) + medLines.length, wounds.length);
     const H = L.panelH;
     const visibleWounds = L.visibleWounds;
     // clamp the scroll when wounds healed while scrolled down
@@ -10307,6 +10436,12 @@ export class MapScene extends Phaser.Scene {
       c.add(mkText(16, y, bLine, { fontSize: '14px', color: '#ff9a7a' }));
       y += 24;
     }
+    // GĐ65: drunkenness — one line when drunk (counted in the layout
+    // above, like weight / withdrawal / blood)
+    if (dLine) {
+      c.add(mkText(16, y, dLine, { fontSize: '14px', color: '#e0a060' }));
+      y += 24;
+    }
     // GĐ63: psychiatric medicines — one line per active drug
     // (counted in the layout above, like weight / withdrawal / blood)
     for (const line of medLines) {
@@ -10362,6 +10497,15 @@ export class MapScene extends Phaser.Scene {
       if (!w.disinfected && w.type !== 'fracture') {
         mkBtn(bx, `Khử trùng [L] (${countOfDef(this.inventory, 'alcohol')})`, () => this.treatSelected('disinfect'));
         bx += 168;
+        // GĐ65: a strong spirit (rượu nếp / rượu thuốc) also
+        // disinfects — weaker than a medical wipe (80% of the
+        // infection present, see medical.ts), but better than
+        // nothing when no wipes are left. Beer cannot disinfect.
+        const spirits = countOfDef(this.inventory, 'liquor') + countOfDef(this.inventory, 'ruou_thuoc');
+        if (spirits > 0) {
+          mkBtn(bx, `Khử trùng bằng rượu (${spirits})`, () => this.treatSelected('disinfectAlcohol'));
+          bx += 208;
+        }
       }
       if ((w.type === 'laceration' || w.type === 'bite') && !w.stitched) {
         mkBtn(bx, `Khâu [K] (${countOfDef(this.inventory, 'suture')})`, () => this.treatSelected('stitch'));
@@ -15477,6 +15621,7 @@ export class MapScene extends Phaser.Scene {
         challengeMode: this.challengeMode,
         // GĐ64: the character slice create() resets to fresh on
         // scene.restart() — mood, smoking, blood, weight, meds,
+        // alcohol (GĐ65: a district hop must not sober you up),
         // exercise, rough nights, press, interrupted-read progress,
         // panic, body temp, wetness, radio, helicopter schedule +
         // flight (see zonetransfer.ts for the full audit). Without
@@ -15490,6 +15635,7 @@ export class MapScene extends Phaser.Scene {
           blood: this.blood,
           weight: this.weight,
           meds: this.meds,
+          alcohol: this.alcohol,
           exercise: this.exercise,
           roughNights: this.roughNights,
           press: {
@@ -15579,6 +15725,7 @@ export class MapScene extends Phaser.Scene {
     this.blood = ch.blood;
     this.weight = ch.weight;
     this.meds = ch.meds;
+    this.alcohol = ch.alcohol;
     this.exercise = ch.exercise;
     this.roughNights = ch.roughNights;
     this.newspaperRead = ch.press.newspaperRead;

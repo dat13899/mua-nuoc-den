@@ -167,6 +167,12 @@ export const MED = {
   healHours: { scratch: 12, laceration: 24, bite: 36, fracture: 72 } as Record<WoundType, number>,
   /** disinfected wounds heal this much faster */
   disinfectHealMult: 1.5,
+  /** GĐ65: rượu mạnh khử trùng yếu hơn bông cồn y tế — nó vẫn
+   * đánh dấu vết thương đã khử trùng (không nhiễm thêm, hồi nhanh
+   * hơn) nhưng chỉ sạch 80% nhiễm trùng ĐANG CÓ (bông cồn sạch
+   * 100% — xem disinfect). Số 80% là tự chốt theo brief (B42 chỉ
+   * nói rượu mạnh "sterilize", không công bố tỉ lệ). */
+  alcoholDisinfectEffectiveness: 0.8,
   /** stitched wounds heal this much faster than bandaged ones */
   stitchHealMult: 1.2,
   /** a bandage is "dirty" at this dirt level: healing halved, infection risk up */
@@ -373,6 +379,26 @@ export function disinfect(s: MedicalState, woundId: number): boolean {
   if (!w || w.type === 'fracture' || w.disinfected) return false;
   w.disinfected = true;
   w.infection = 0;
+  return true;
+}
+
+/**
+ * GĐ65: disinfect a wound with a strong spirit (rượu nếp / rượu
+ * thuốc) instead of a medical alcohol wipe. Zomboid B42: "Strong
+ * spirits such as whiskey and vodka also sterilize bandages and
+ * rags" (projectzom medicines B42.22). A spirit is weaker than a
+ * wipe: it still marks the wound disinfected (no new infection,
+ * faster healing — same flag) but only clears 80% of the infection
+ * already present (MED.alcoholDisinfectEffectiveness — a wipe
+ * clears 100%, see disinfect above). Beer cannot disinfect (it is
+ * not a spirit — the scene only offers this when the player
+ * carries liquor / ruou_thuoc).
+ */
+export function disinfectWithAlcohol(s: MedicalState, woundId: number): boolean {
+  const w = s.wounds.find((x) => x.id === woundId);
+  if (!w || w.type === 'fracture' || w.disinfected) return false;
+  w.disinfected = true;
+  w.infection = Math.round(w.infection * (1 - MED.alcoholDisinfectEffectiveness));
   return true;
 }
 

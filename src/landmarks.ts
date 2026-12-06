@@ -110,6 +110,11 @@ export const HANOI_MARKET_LOOT: LootTable = {
     { id: 'ao_mua', w: 2, min: 1, max: 1 },
     { id: 'knife', w: 2, min: 1, max: 1 },
     { id: 'canned_food', w: 2, min: 1, max: 1 },
+    // GĐ65: chợ bán rượu — bia hơi là mặt hàng chợ phổ biến nhất,
+    // rượu nếp + rượu thuốc cũng có (hàng rượu ở chợ Hà Nội 1993)
+    { id: 'beer', w: 3, min: 1, max: 2 },
+    { id: 'liquor', w: 2, min: 1, max: 1 },
+    { id: 'ruou_thuoc', w: 1, min: 1, max: 1 },
   ],
 };
 
