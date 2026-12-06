@@ -1,0 +1,22 @@
+{
+  // Optional Cloudflare Durable Objects Worker for 2–4 player Co-op rooms.
+  // Deploy manually once Durable Objects is enabled on your Cloudflare account:
+  //   npx wrangler deploy -c worker/wrangler.coop.jsonc
+  "name": "mua-nuoc-den-coop",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "COOP_ROOMS",
+        "class_name": "SurvivalRoomDO"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["SurvivalRoomDO"]
+    }
+  ]
+}

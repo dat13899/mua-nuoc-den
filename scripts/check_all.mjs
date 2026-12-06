@@ -375,5 +375,19 @@ if (gd34.status !== 0) {
   failed = true;
   console.log(`!! check_gd34_paperdoll_spatial_audio.mjs FAILED (exit ${gd34.status})`);
 }
+// GĐ35 Multi-zone Hanoi registry, manifest gating & real border portals check
+console.log('\n=== check_gd35_multi_zone.mjs ===');
+const gd35 = spawnSync(process.execPath, ['scripts/check_gd35_multi_zone.mjs'], { stdio: 'inherit' });
+if (gd35.status !== 0) {
+  failed = true;
+  console.log(`!! check_gd35_multi_zone.mjs FAILED (exit ${gd35.status})`);
+}
+// GĐ36 Co-op 2–4p protocol, CoopRoom authority/anti-teleport, CoopClient & isolated Worker check
+console.log('\n=== check_gd36_coop_protocol.mjs ===');
+const gd36 = spawnSync(process.execPath, ['scripts/check_gd36_coop_protocol.mjs'], { stdio: 'inherit' });
+if (gd36.status !== 0) {
+  failed = true;
+  console.log(`!! check_gd36_coop_protocol.mjs FAILED (exit ${gd36.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

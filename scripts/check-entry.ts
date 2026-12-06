@@ -60,3 +60,7 @@ export * from '../src/sceneHelpers'; // GĐ31: extracted viewport culling, neare
 export * from '../src/npcs'; // GĐ32: Hanoi 1993 NPC survivors, barter economy & bandit AI (pure)
 export * from '../src/campaign'; // GĐ33: Escape from Hanoi 4-stage extraction & 4 challenge modes (pure)
 export * from '../src/paperDoll'; // GĐ34: Visual Paper-Doll clothing/backpacks & Hanoi zombie professions (pure)
+export * from '../src/zones'; // GĐ35: multi-zone registry, manifest gating & border portals (pure)
+export * from '../src/netProtocol'; // GĐ36 (1/3): Co-op 2–4p wire protocol & room codes (pure)
+export * from '../src/coopRoom'; // GĐ36 (2/3): Co-op room state machine (pure)
+export * from '../src/netClient'; // GĐ36 (3/3): Co-op WebSocket client wrapper (pure)

@@ -123,10 +123,19 @@ def way_tags(way_el):
     return {t.get("k"): t.get("v") for t in way_el.iter("tag")}
 
 def main():
+    global S, W, N, E, LAT0, LON0
     ap = argparse.ArgumentParser()
     ap.add_argument("input", help="OSM API map export (.osm XML)")
     ap.add_argument("--out", default="public/maps/hoang-cau.json")
+    # GD35: other Hanoi zones reuse this converter with their own bbox/name.
+    ap.add_argument("--bbox", default=None,
+                    help="south,west,north,east (default: Ho Hoang Cau)")
+    ap.add_argument("--name", default="Ho Hoang Cau, Hanoi")
     args = ap.parse_args()
+    if args.bbox:
+        S, W, N, E = [float(v) for v in args.bbox.split(",")]
+        LAT0 = (S + N) / 2.0
+        LON0 = (W + E) / 2.0
 
     root = ET.parse(args.input).getroot()
 
@@ -288,7 +297,7 @@ def main():
 
     out = {
         "meta": {
-            "name": "Ho Hoang Cau, Hanoi",
+            "name": args.name,
             "bbox": {"south": S, "west": W, "north": N, "east": E},
             "centre": {"lat": LAT0, "lon": LON0},
             "scale": "1 unit = 1 meter",

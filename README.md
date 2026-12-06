@@ -81,6 +81,13 @@ Push lên `master` → GitHub Actions tự build (`npm ci` → `npm run build` �
 - **Bản đồ giấy, Nhà trú ẩn & Legacy World (GĐ20)**: nhấn `P` mở Bản đồ giấy Hoàng Cầu (ghim bằng Bút chì, xóa bằng Cục tẩy, đọc Bản đồ ghi chú để mở khóa 5 Nhà trú ẩn đóng ván có nhật ký); sau khi chết có thể chọn **"Tiếp tục thế giới cũ (nhân vật mới)"** để quay lại căn cứ và tìm xác zombie nhân vật cũ.
 - **Sprite 8 hướng & Hiệu năng (GĐ21)**: sprite sheet 8 hướng cho zombie (shambler/runner/crawler), xe 2 bánh và vũ khí cầm tay với zero-GC object pool.
 
+### Đại tu Đồ họa, Mobile PWA, Chiến dịch, Hà Nội Đa Quận & Co-op (GĐ22–GĐ36)
+- **Đồ họa & Không khí 1993 (GĐ22–GĐ27)**: preset đồ họa Thấp/TB/Cao, lightmap MULTIPLY ban đêm + bóng nắng theo giờ + vignette chảy máu/hoảng sợ (an toàn HiDPI trên điện thoại), mặt nước gợn sóng, nhân vật/ô tô/cây Hà Nội (xà cừ, phượng vĩ, bằng lăng, bàng)/xác zombie pixel art isometric, vết máu & hạt VFX, icon vật phẩm + thanh Moodles kiểu Zomboid, cầu bắc qua sông Tô Lịch, vạch sang đường, đèn giao thông, quán trà đá vỉa hè, cổng đình/chùa và biển tên địa danh.
+- **Mobile PWA, Cận chiến sâu & Sự kiện Meta (GĐ28–GĐ31)**: cài app màn hình chính (PWA `manifest.webmanifest` + `sw.js`), tự xoay hướng đánh gần trên cảm ứng, đẩy ngã + giẫm đầu + đòn đánh lén từ phía sau, zombie đập kính trèo vào nhà, sự kiện âm thanh văng vẳng Hà Nội 1993 và 6 huy hiệu cột mốc sinh tồn.
+- **NPC sống sót, Chiến dịch Thoát khỏi Hà Nội & Paper-Doll (GĐ32–GĐ34)**: 8 NPC Hà Nội 1993 (trao đổi nhu yếu phẩm, chiêu mộ đồng hành đi theo/canh căn cứ, nhóm cướp sau Ngày 7), nhiệm vụ 4 giai đoạn sửa đài phát thanh & phòng thủ bãi đáp trực thăng sơ tán + 4 chế độ thử thách, hiển thị trang phục/balo Paper-Doll trực tiếp trên nhân vật, 5 nghề zombie Hà Nội với loot đặc trưng và âm thanh Web Audio định hướng trái/phải (`StereoPannerNode`).
+- **Hà Nội Đa Quận tỉ lệ 1:1 (GĐ35)**: mở rộng dữ liệu OpenStreetMap thật sang **Phố Cổ – Hồ Gươm** (10.865 nhà, 1.672 đường, 2.462 POI) và **Ga Hà Nội – Lê Duẩn** (3.011 nhà, 1.751 đường, 1.219 POI) nối với **Hoàng Cầu – Đống Đa** qua các cổng chuyển vùng trên trục đường biên giới thật (`Phố Tây Sơn`, `Đường La Thành`, `Phố Tràng Thi`, `Phố Khâm Thiên`...), giữ nguyên nhân vật/túi đồ/kỹ năng và sương mù khám phá từng quận.
+- **Co-op 2–4 người chơi (GĐ36)**: tạo/vào phòng mã 4 ký tự ngay từ Menu (`Co-op 2–4`), đồng bộ vị trí, máu, hướng nhìn, băng bó sơ cứu đồng đội ở cự ly gần và chat nhanh chiến thuật; tự động chạy qua Cloudflare Durable Objects (`worker/wrangler.coop.jsonc`) hoặc fallback đa tab (`BroadcastChannel`) khi chơi thử cục bộ mà không ảnh hưởng chế độ chơi đơn.
+
 ## Điều khiển (chuẩn Project Zomboid B42)
 
 | Nhóm | Phím |

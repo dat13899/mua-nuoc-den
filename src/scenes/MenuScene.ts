@@ -25,6 +25,11 @@ import {
   nextChallengeMode,
   type ChallengeModeId,
 } from '../campaign';
+import {
+  isValidRoomCode,
+  normalizeRoomCode,
+  randomRoomCode,
+} from '../netProtocol';
 // controls-rework: bảng phím đầy đủ là nguồn duy nhất (src/controls.ts)
 // — màn "Điều khiển" trong Cài đặt + bảng ở "Hướng dẫn" đều render
 // từ đây, không hard-code bảng phím ở 2 nơi nữa.
@@ -37,6 +42,7 @@ import { menuLayout } from '../uilayout';
 export class MenuScene extends Phaser.Scene {
   private difficulty: DifficultyId = 'normal';
   private challengeMode: ChallengeModeId = 'standard';
+  private coopCode = '';
   private settings: AudioSettings = loadAudioSettings();
   private touchSettings: TouchSettings = loadTouchSettings();
   private gfxSettings: GraphicsSettings = loadGraphicsSettings();
@@ -92,6 +98,9 @@ export class MenuScene extends Phaser.Scene {
   private startNewGame(): void {
     this.registry.set('difficulty', this.difficulty);
     this.registry.set('challengeMode', this.challengeMode);
+    this.registry.set('coopCode', this.coopCode);
+    this.registry.remove('zoneMapOverride');
+    this.registry.remove('zoneTransfer');
     this.registry.remove('continueSave');
     this.scene.start('CreationScene');
   }
@@ -104,6 +113,9 @@ export class MenuScene extends Phaser.Scene {
     }
     this.registry.set('continueSave', save);
     this.registry.set('difficulty', save.difficulty);
+    this.registry.set('coopCode', this.coopCode);
+    this.registry.remove('zoneMapOverride');
+    this.registry.remove('zoneTransfer');
     this.scene.start('MapScene');
   }
 
@@ -238,6 +250,35 @@ export class MenuScene extends Phaser.Scene {
       this.buildUi();
     });
     c.add(modeBtn);
+    const coopBtn = mkText(
+      colX + 86 + Math.round(modeBtn.width) + 10,
+      y - 2,
+      this.coopCode ? `Co-op: ${this.coopCode} ✕` : 'Co-op 2–4 ▸',
+      {
+        fontSize: '14px',
+        color: this.coopCode ? '#7effb2' : '#d6e6ff',
+        backgroundColor: this.coopCode ? '#285840' : '#38485c',
+      },
+    );
+    coopBtn.setInteractive({ useHandCursor: true });
+    coopBtn.setPadding(8, 4);
+    coopBtn.on('pointerdown', () => {
+      if (this.coopCode) {
+        this.coopCode = '';
+        this.buildUi();
+        return;
+      }
+      const suggested = randomRoomCode();
+      const raw =
+        typeof window !== 'undefined' && typeof window.prompt === 'function'
+          ? window.prompt('Nhập mã phòng 4 ký tự để vào cùng bạn bè (hoặc giữ nguyên để tạo phòng mới):', suggested)
+          : suggested;
+      if (raw === null) return;
+      const norm = normalizeRoomCode(raw);
+      this.coopCode = isValidRoomCode(norm) ? norm : suggested;
+      this.buildUi();
+    });
+    c.add(coopBtn);
     y += compact ? 24 : 30;
     let dx = colX;
     // fix1: đo chiều cao thật của nút độ khó — nút cao ~46px (chữ 16px

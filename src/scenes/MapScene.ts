@@ -346,6 +346,19 @@ import {
   resolvePaperDoll,
   type ZombieRole,
 } from '../paperDoll';
+// GĐ35–GĐ36: Multi-Zone Hanoi OSM expansion & 2–4 player Co-op multiplayer
+import {
+  ZONES,
+  findZonePortals,
+  parseManifest,
+  portalAt,
+  zoneStateKey,
+  type ZoneId,
+  type ZoneManifest,
+  type ZonePortal,
+} from '../zones';
+import { CoopClient, makeBrowserCoopSocket } from '../netClient';
+import { QUICK_CHATS, type QuickChatId } from '../netProtocol';
 // GĐ13: corpse loot — dead zombies leave lootable bodies
 import {
   CORPSE_KEY_RADIUS,
@@ -870,7 +883,10 @@ type InteractKind =
   | 'bike'
   // GĐ32–GĐ33: friendly NPC barter/recruit & Extraction Radio Station
   | 'npc'
-  | 'radio_station';
+  | 'radio_station'
+  // GĐ35–GĐ36: Hanoi highway zone portal & Co-op teammate first-aid
+  | 'zone_portal'
+  | 'coop_heal';
 
 interface Interactable {
   kind: InteractKind;
@@ -906,6 +922,9 @@ interface Interactable {
   bike?: number;
   // GĐ32: NPC id
   npcId?: number;
+  // GĐ35–GĐ36: target Hanoi zone / teammate player id
+  portalTo?: ZoneId;
+  coopTargetId?: number;
 }
 
 interface OpenContainer {
@@ -1241,6 +1260,13 @@ export class MapScene extends Phaser.Scene {
   private victoryOpen = false;
   private victoryPanel: Phaser.GameObjects.Container | null = null;
   private zombieRoles = new WeakMap<Zombie, ZombieRole>();
+  // --- GĐ35–GĐ36: Multi-Zone Hanoi Travel & 2–4 Player Co-op ---
+  private currentZone: ZoneId = 'hoang_cau';
+  private zoneManifest: ZoneManifest = { zones: ['hoang_cau'] };
+  private zonePortals: ZonePortal[] = [];
+  private zoneTravelling = false;
+  private coopClient: CoopClient | null = null;
+  private coopChatIdx = 0;
   // --- GĐ5: cooking / farming / fishing / foraging ---
   private plots = new Map<string, Plot>();
   private cookOpen = false;
@@ -1382,6 +1408,7 @@ export class MapScene extends Phaser.Scene {
 
   preload(): void {
     this.load.json('map', 'maps/hoang-cau.json'); // real OSM data, Ho Hoang Cau
+    this.load.json('zones_manifest', 'maps/zones.json');
     // PIXELLAB TRIAL: ninja spritesheets (only loaded in sprite mode)
     if (USE_PIXELLAB_NINJA) {
       for (const s of Object.values(NINJA_SHEETS)) {
@@ -1406,7 +1433,9 @@ export class MapScene extends Phaser.Scene {
   }
 
   create(): void {
-    const data = this.cache.json.get('map') as GameMap | null;
+    const zoneOverride = this.registry.get('zoneMapOverride') as { zone: ZoneId; map: GameMap } | undefined;
+    this.currentZone = zoneOverride?.map?.buildings ? zoneOverride.zone : 'hoang_cau';
+    const data = (zoneOverride?.map?.buildings ? zoneOverride.map : this.cache.json.get('map')) as GameMap | null;
     if (!data || !data.buildings) {
       this.add
         .text(20, 20, 'Không tải được maps/hoang-cau.json', { fontFamily: UI_FONT, fontSize: '20px', color: '#ff5555' })
@@ -1748,6 +1777,9 @@ export class MapScene extends Phaser.Scene {
     this.bikes = spawnHanoiBikes(this.map, this.runSeed, 32);
     this.ridingBike = null;
     this.landmarksByBuilding = new Map(classifyHanoiLandmarks(this.map).map((lm) => [lm.bIdx, lm]));
+    this.zoneTravelling = false;
+    this.zoneManifest = parseManifest(this.cache.json.get('zones_manifest'));
+    this.zonePortals = findZonePortals(this.map, this.zoneManifest, this.currentZone);
     // GĐ20: survivor safehouses (pre-barricaded doors) + optional shared-world legacy restore
     this.worldMapOpen = false;
     this.worldMapPanel = null;
@@ -2165,6 +2197,7 @@ export class MapScene extends Phaser.Scene {
     this.scale.on('resize', onResize);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.scale.off('resize', onResize);
+      this.coopClient?.disconnect();
     });
     // GĐ10: audio unlock (browsers block audio before a gesture) +
     // ambient music pad; a continued run is applied here, AFTER the
@@ -2177,6 +2210,8 @@ export class MapScene extends Phaser.Scene {
       this.applySaveData(this.loadedSave);
       this.showNotice(`Đã tải bản lưu — ${saveSummary(this.loadedSave)}`);
     }
+    this.applyZoneTransfer();
+    this.initCoopSession();
     // Mobile (M0–M4): touch overlay — hiện trên thiết bị cảm ứng, hoặc
     // khi ép bật trong Cài đặt (MenuScene). Ẩn mặc định trên desktop.
     // fix1: đọc lại cài đặt mỗi lần vào game (áp dụng live, xem
@@ -2697,6 +2732,17 @@ export class MapScene extends Phaser.Scene {
       }
     }
     this.tickAmbientAudio(dt);
+    if (this.coopClient && this.coopClient.state === 'open') {
+      this.coopClient.sendPos(
+        this.time.now,
+        this.player.x,
+        this.player.y,
+        this.faceDir.x,
+        this.faceDir.y,
+        Math.round(this.health),
+        this.player.moving,
+      );
+    }
     if (this.noticeT > 0) {
       this.noticeT -= dt;
       if (this.noticeT <= 0) this.notice = '';
@@ -5997,6 +6043,28 @@ export class MapScene extends Phaser.Scene {
       .setInteractive({ useHandCursor: true });
     resumeBtn.on('pointerdown', () => this.resumeGame());
     c.add(resumeBtn);
+    if (this.coopClient && this.coopClient.code) {
+      const chatIds = Object.keys(QUICK_CHATS) as QuickChatId[];
+      const nextChatId = chatIds[this.coopChatIdx % chatIds.length];
+      const chatBtn = this.add
+        .text(w / 2, h / 2 + 142, `Phòng ${this.coopClient.code} · Báo tin: "${QUICK_CHATS[nextChatId]}"`, {
+          fontFamily: UI_FONT,
+          fontSize: '16px',
+          color: '#7effb2',
+          backgroundColor: '#284a3c',
+          padding: { x: 12, y: 8 },
+        })
+        .setOrigin(0.5)
+        .setScrollFactor(0)
+        .setInteractive({ useHandCursor: true });
+      chatBtn.on('pointerdown', () => {
+        this.coopChatIdx = (this.coopChatIdx + 1) % chatIds.length;
+        this.coopClient?.send({ t: 'chat', id: nextChatId });
+        this.resumeGame();
+        this.showNotice(`[Bạn -> Phòng ${this.coopClient?.code}]: ${QUICK_CHATS[nextChatId]}`);
+      });
+      c.add(chatBtn);
+    }
     // eye-fix2: bố cục lại ngay (container scale 1/zoom + vị trí tl) để
     // lớp tối phủ kín màn hình và chữ/nút nằm đúng giữa ở mọi zoom.
     this.layoutDimOverlays();
@@ -6017,6 +6085,10 @@ export class MapScene extends Phaser.Scene {
   private quitToMenu(): void {
     this.saveGame();
     this.sfx.stopAllLoops();
+    this.coopClient?.disconnect();
+    this.coopClient = null;
+    this.registry.remove('zoneMapOverride');
+    this.registry.remove('zoneTransfer');
     this.resumeGame();
     this.scene.start('MenuScene');
   }
@@ -6875,6 +6947,35 @@ export class MapScene extends Phaser.Scene {
         });
       }
     }
+    // GĐ35: Highway portal to neighbouring Hanoi zone
+    const nearPortal = portalAt(this.zonePortals, px, py, 10);
+    if (nearPortal && !this.zoneTravelling) {
+      consider({
+        kind: 'zone_portal',
+        label: `${nearPortal.label} (chuyển quận)`,
+        dist: Math.hypot(nearPortal.x - px, nearPortal.y - py),
+        portalTo: nearPortal.to,
+      });
+    }
+    // GĐ36: Bandage / heal a wounded Co-op teammate within 3.6m reach
+    if (
+      this.coopClient &&
+      this.coopClient.state === 'open' &&
+      (countOfDef(this.inventory, 'bandage') > 0 || countOfDef(this.inventory, 'first_aid') > 0)
+    ) {
+      for (const peer of this.coopClient.others()) {
+        if (peer.hp >= 98) continue;
+        const pd = Math.hypot(peer.x - px, peer.y - py);
+        if (pd <= 3.6) {
+          consider({
+            kind: 'coop_heal',
+            label: `Băng bó đồng đội: ${peer.name} (${peer.hp} Máu)`,
+            dist: pd,
+            coopTargetId: peer.id,
+          });
+        }
+      }
+    }
     // containers + beds in the building the player is inside (within 2m)
     if (this.currentBuilding >= 0) {
       const it = this.getInterior(this.currentBuilding);
@@ -7159,6 +7260,10 @@ export class MapScene extends Phaser.Scene {
       if (npc) this.openNpcDialog(npc);
     } else if (t.kind === 'radio_station') {
       this.interactRadioStation();
+    } else if (t.kind === 'zone_portal' && t.portalTo) {
+      void this.travelToZone(t.portalTo);
+    } else if (t.kind === 'coop_heal' && t.coopTargetId !== undefined) {
+      this.healCoopPeer(t.coopTargetId);
     } else if (t.kind === 'container' && t.building !== undefined && t.furn !== undefined) {
       this.openContainerAt(t.building, t.furn);
     } else if (t.kind === 'corpse' && t.corpse !== undefined) {
@@ -11519,6 +11624,8 @@ export class MapScene extends Phaser.Scene {
     this.tickAndDrawVfx(gTop, dt);
     // GĐ32–GĐ33: draw Hanoi 1993 NPCs & Extraction Radio/LZ glowing beacons
     this.drawNpcsAndExtraction(g, gTop, wMinX, wMaxX, wMinY, wMaxY);
+    // GĐ36: draw connected Co-op teammates in world space
+    this.drawCoopPeers(g, gTop, wMinX, wMaxX, wMinY, wMaxY);
     // GĐ21: hide unused pooled sprites so zero stale frames linger
     this.flushUnusedPooledSprites();
     // GĐ4: placement ghost — the tile in front of the player
@@ -12730,6 +12837,238 @@ export class MapScene extends Phaser.Scene {
         gTop.strokeEllipse(sp.x, sp.y, 110, 58);
       }
     }
+    // GĐ35: golden highway exit rings + directional posts for active Hanoi zone portals
+    for (const zp of this.zonePortals) {
+      if (zp.x < wMinX - 14 || zp.x > wMaxX + 14 || zp.y < wMinY - 14 || zp.y > wMaxY + 14) continue;
+      const sp = worldToScreen(zp.x, zp.y, 0.15);
+      const pulse = 0.6 + 0.35 * Math.sin(this.gfxClockSec * 4.2);
+      gTop.lineStyle(2.5, 0xffc84a, pulse);
+      gTop.strokeEllipse(sp.x, sp.y, 82, 44);
+      const top = worldToScreen(zp.x, zp.y, 2.8);
+      gTop.lineStyle(2, 0xc89a38, 0.95);
+      gTop.lineBetween(sp.x, sp.y, top.x, top.y);
+      gTop.fillStyle(0x204878, 0.95);
+      gTop.fillRect(Math.round(top.x - 14), Math.round(top.y - 6), 28, 10);
+      gTop.lineStyle(1, 0xffffff, 0.9);
+      gTop.strokeRect(Math.round(top.x - 14), Math.round(top.y - 6), 28, 10);
+    }
+  }
+
+  // --- GĐ35–GĐ36: Multi-Zone Hanoi Travel & Co-op Helpers --------------------
+  private drawCoopPeers(
+    g: Phaser.GameObjects.Graphics,
+    gTop: Phaser.GameObjects.Graphics,
+    wMinX: number,
+    wMaxX: number,
+    wMinY: number,
+    wMaxY: number,
+  ): void {
+    if (!this.coopClient || this.coopClient.state !== 'open') return;
+    for (const peer of this.coopClient.others()) {
+      if (peer.x < wMinX - 6 || peer.x > wMaxX + 6 || peer.y < wMinY - 6 || peer.y > wMaxY + 6) continue;
+      const p = worldToScreen(peer.x, peer.y, 0);
+      const sx = Math.round(p.x);
+      const sy = Math.round(p.y);
+      const bob = peer.moving ? Math.abs(Math.sin(this.gfxClockSec * 9 + peer.id)) * 2 : 0;
+      g.fillStyle(0x0c1410, 0.32);
+      g.fillEllipse(sx, sy, 16, 6);
+      gTop.lineStyle(2, 0x4dff9a, 0.88);
+      gTop.strokeEllipse(sx, sy - 1, 20, 10);
+      gTop.fillStyle(0x2c6e58, 1);
+      gTop.fillRect(sx - 5, Math.round(sy - 19 - bob), 10, 11);
+      gTop.fillStyle(0x282d38, 1);
+      gTop.fillRect(sx - 4, sy - 8, 8, 8);
+      gTop.fillStyle(0xe4b68a, 1);
+      gTop.fillCircle(sx, Math.round(sy - 24 - bob), 4.5);
+      // HP bar above teammate
+      const frac = Math.max(0, Math.min(1, peer.hp / 100));
+      gTop.fillStyle(0x141816, 0.85);
+      gTop.fillRect(sx - 10, sy - 35, 20, 3);
+      gTop.fillStyle(frac > 0.4 ? 0x4dff9a : 0xff5a4a, 1);
+      gTop.fillRect(sx - 10, sy - 35, Math.round(20 * frac), 3);
+    }
+  }
+
+  private initCoopSession(): void {
+    this.coopClient?.disconnect();
+    this.coopClient = null;
+    const coopCode = (this.registry.get('coopCode') as string | undefined) ?? '';
+    if (!coopCode) return;
+    const envUrl = (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_COOP_URL;
+    const baseUrl =
+      envUrl && envUrl.length > 0
+        ? envUrl
+        : typeof location !== 'undefined'
+          ? location.origin.replace(/^http/i, 'ws')
+          : 'ws://localhost:8787';
+    const client = new CoopClient(makeBrowserCoopSocket);
+    client.onEvent = (msg) => {
+      if (msg.t === 'welcome') {
+        this.showNotice(`Đã vào phòng Co-op ${msg.code} (${msg.players.length}/4 người)`);
+      } else if (msg.t === 'joined') {
+        this.showNotice(`${msg.player.name} đã vào phòng Co-op ${client.code}`);
+      } else if (msg.t === 'left') {
+        this.showNotice('Một đồng đội đã rời phòng Co-op');
+      } else if (msg.t === 'chat') {
+        const sender = client.players.get(msg.from)?.name ?? `P${msg.from}`;
+        this.showNotice(`[${sender}]: ${QUICK_CHATS[msg.id]}`);
+      } else if (msg.t === 'heal' && msg.to === client.you) {
+        this.health = Math.min(SURVIVAL.maxHealth, this.health + 25);
+        const w = worstOpenWound(this.medical);
+        if (w) applyBandage(this.medical, w.id);
+        this.bleeding = isBleeding(this.medical);
+        const healer = client.players.get(msg.from)?.name ?? 'Đồng đội';
+        this.showNotice(`${healer} đã băng bó sơ cứu cho bạn (+25 Máu)!`);
+      }
+    };
+    this.coopClient = client;
+    client.connect(baseUrl, coopCode, this.character?.occupation.name ?? 'Người sống sót');
+  }
+
+  private healCoopPeer(targetId: number): void {
+    if (!this.coopClient || this.coopClient.state !== 'open') return;
+    const peer = this.coopClient.players.get(targetId);
+    if (!peer) return;
+    const medId = countOfDef(this.inventory, 'bandage') > 0 ? 'bandage' : countOfDef(this.inventory, 'first_aid') > 0 ? 'first_aid' : '';
+    if (!medId) {
+      this.showNotice('Cần Băng gạc hoặc Túi sơ cứu để chữa cho đồng đội');
+      return;
+    }
+    removeDefs(this.inventory, medId, 1);
+    this.coopClient.send({ t: 'heal', target: targetId });
+    this.gainSkillXp('firstAid', 12);
+    this.showNotice(`Đã băng bó sơ cứu cho đồng đội ${peer.name}!`);
+    if (this.invOpen) this.buildPanel();
+  }
+
+  private async travelToZone(to: ZoneId): Promise<void> {
+    if (this.zoneTravelling || to === this.currentZone) return;
+    this.zoneTravelling = true;
+    const destDef = ZONES[to];
+    this.showNotice(`Đang di chuyển sang ${destDef.name}...`);
+    try {
+      let nextMap: GameMap | null = null;
+      if (to === 'hoang_cau') {
+        nextMap = this.cache.json.get('map') as GameMap | null;
+      }
+      if (!nextMap || !nextMap.buildings) {
+        const res = await fetch(destDef.file);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        nextMap = (await res.json()) as GameMap;
+      }
+      if (!nextMap || !Array.isArray(nextMap.buildings) || nextMap.buildings.length === 0) {
+        throw new Error('Invalid map JSON');
+      }
+      try {
+        sessionStorage.setItem(
+          zoneStateKey(this.runSeed, this.currentZone),
+          JSON.stringify({ explored: [...this.exploredCells], notes: this.mapNotes }),
+        );
+      } catch {
+        /* ignore quota errors */
+      }
+      this.registry.set('zoneTransfer', {
+        fromZone: this.currentZone,
+        runSeed: this.runSeed,
+        clockMin: this.clockMin + 15,
+        health: this.health,
+        hunger: Math.max(0, this.hunger - 3),
+        thirst: Math.max(0, this.thirst - 4),
+        fatigue: Math.max(0, this.fatigue - 4),
+        medical: JSON.parse(JSON.stringify(this.medical)) as MedicalState,
+        skills: JSON.parse(JSON.stringify(this.character.skills)) as ReturnType<typeof freshSkills>,
+        inv: serializeInventory(this.inventory, this.equippedWeapon),
+        kills: this.kills,
+        booksRead: { ...this.booksRead },
+        milestones: [...this.unlockedMilestones],
+        extraction: { ...this.extraction },
+        challengeMode: this.challengeMode,
+      });
+      if (to === 'hoang_cau') {
+        this.registry.remove('zoneMapOverride');
+      } else {
+        this.registry.set('zoneMapOverride', { zone: to, map: nextMap });
+      }
+      this.sfx.stopAllLoops();
+      this.coopClient?.disconnect();
+      this.coopClient = null;
+      this.scene.restart();
+    } catch {
+      this.zoneTravelling = false;
+      this.showNotice(`Chưa thể đi sang ${destDef.name} — tuyến đường đang bị phong tỏa`);
+    }
+  }
+
+  private applyZoneTransfer(): void {
+    const tr = this.registry.get('zoneTransfer') as
+      | {
+          fromZone: ZoneId;
+          runSeed: number;
+          clockMin: number;
+          health: number;
+          hunger: number;
+          thirst: number;
+          fatigue: number;
+          medical: MedicalState;
+          skills: ReturnType<typeof freshSkills>;
+          inv: ReturnType<typeof serializeInventory>;
+          kills: number;
+          booksRead: BooksRead;
+          milestones: string[];
+          extraction: ExtractionState;
+          challengeMode: ChallengeModeId;
+        }
+      | undefined;
+    if (!tr) return;
+    this.registry.remove('zoneTransfer');
+    this.runSeed = tr.runSeed;
+    this.clockMin = tr.clockMin;
+    this.health = tr.health;
+    this.hunger = tr.hunger;
+    this.thirst = tr.thirst;
+    this.fatigue = tr.fatigue;
+    this.medical = tr.medical;
+    this.bleeding = isBleeding(this.medical);
+    this.character.skills = tr.skills;
+    const restored = deserializeInventory(tr.inv);
+    this.inventory = restored.inventory;
+    this.equippedWeapon = restored.equippedWeapon;
+    this.kills = tr.kills;
+    this.booksRead = { ...tr.booksRead };
+    this.unlockedMilestones = new Set(tr.milestones);
+    this.extraction = { ...tr.extraction };
+    this.challengeMode = tr.challengeMode;
+
+    // Restore per-zone explored fog & paper-map notes if previously visited in this run
+    try {
+      const rawZone = sessionStorage.getItem(zoneStateKey(this.runSeed, this.currentZone));
+      if (rawZone) {
+        const parsed = JSON.parse(rawZone) as { explored?: string[]; notes?: MapNote[] };
+        if (Array.isArray(parsed.explored)) this.exploredCells = new Set(parsed.explored);
+        if (Array.isArray(parsed.notes)) {
+          this.mapNotes = parsed.notes;
+          this.mapNoteNextId = this.mapNotes.reduce((m, n) => Math.max(m, n.id), 0) + 1;
+        }
+      }
+    } catch {
+      /* ignore */
+    }
+
+    // Spawn near the return portal facing `fromZone` (nudged slightly inward so E isn't accidental)
+    const entry = this.zonePortals.find((p) => p.to === tr.fromZone);
+    if (entry) {
+      const len = Math.hypot(entry.x, entry.y) || 1;
+      const nx = entry.x - (entry.x / len) * 6;
+      const ny = entry.y - (entry.y / len) * 6;
+      const rp = nearestRoadPoint(this.map, nx, ny);
+      this.player.x = rp.x;
+      this.player.y = rp.y;
+      const sp = worldToScreen(this.player.x, this.player.y, 0);
+      this.cameras.main.centerOn(sp.x, sp.y);
+      this.camTarget.x = sp.x;
+      this.camTarget.y = sp.y;
+    }
+    this.showNotice(`Đã sang ${ZONES[this.currentZone].name} — ${ZONES[this.currentZone].blurb}`);
   }
 
   private openNpcDialog(npc: NpcState): void {
@@ -13579,8 +13918,14 @@ export class MapScene extends Phaser.Scene {
     const c = this.add.container(0, 0).setScrollFactor(0).setDepth(1800);
     this.worldMapPanel = c;
     c.add(this.add.rectangle(px, py, pw, ph, 0x1e1b15, 0.96).setOrigin(0, 0).setStrokeStyle(2, 0x9c8e70));
+    const zoneTitle =
+      this.currentZone === 'hoang_cau'
+        ? compact
+          ? 'BẢN ĐỒ HOÀNG CẦU'
+          : 'BẢN ĐỒ HOÀNG CẦU (1993)'
+        : `BẢN ĐỒ ${ZONES[this.currentZone].name.toUpperCase()}`;
     c.add(
-      this.add.text(px + 14, py + 12, compact ? 'BẢN ĐỒ HOÀNG CẦU' : 'BẢN ĐỒ HOÀNG CẦU (1993)', {
+      this.add.text(px + 14, py + 12, zoneTitle, {
         fontFamily: UI_FONT,
         fontSize: '16px',
         color: '#e8dfc4',
@@ -13654,7 +13999,29 @@ export class MapScene extends Phaser.Scene {
     const pl = worldToMapPixel(this.player.x, this.player.y, this.mapBBox, mapRect);
     mg.fillStyle(0x52e078, 1);
     mg.fillCircle(pl.px, pl.py, 4);
+    if (this.coopClient && this.coopClient.state === 'open') {
+      mg.fillStyle(0x4dffda, 1);
+      for (const peer of this.coopClient.others()) {
+        const pp = worldToMapPixel(peer.x, peer.y, this.mapBBox, mapRect);
+        mg.fillCircle(pp.px, pp.py, 3.5);
+      }
+    }
     c.add(mg);
+    // GĐ35: Highway portal exit pins on the Paper Map
+    for (const zp of this.zonePortals) {
+      const pt = worldToMapPixel(zp.x, zp.y, this.mapBBox, mapRect);
+      c.add(
+        this.add
+          .text(pt.px, pt.py, `⇥ ${ZONES[zp.to].name}`, {
+            fontFamily: UI_FONT,
+            fontSize: '14px',
+            color: '#ffd268',
+            backgroundColor: '#1a160d',
+            padding: { x: 3, y: 1 },
+          })
+          .setOrigin(0.5),
+      );
+    }
 
     // GĐ27: Real lake names, major street names & iconic Hoàng Cầu landmark pins on the Paper Map
     if (this.mapDetails) {
@@ -14746,7 +15113,7 @@ export class MapScene extends Phaser.Scene {
     const gd = gun ? itemDef(gun) : null;
     const worldLines = worldClusterLines(
       {
-        locationClock: `Hồ Hoàng Cầu, Hà Nội · Ngày ${day} | ${hh}:${mm}`,
+        locationClock: `${this.currentZone === 'hoang_cau' ? 'Hồ Hoàng Cầu, Hà Nội' : ZONES[this.currentZone].name} · Ngày ${day} | ${hh}:${mm}`,
         street: this.streetName,
         weather: WEATHER_NAME[weather],
         tempC: Math.round(ambient),
