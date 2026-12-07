@@ -435,7 +435,7 @@ const {
   JOYSTICK_DEAD_ZONE, probeSafeInsets, detectPlatform, fallbackInsets,
   resolveSafeInsets, edgeMargin, ZERO_INSETS,
 } = M;
-const indexHtml = readFileSync('index.html', 'utf8');
+const html2d = readFileSync('2d.html', 'utf8');
 
 // (1) Joystick nghiêng nhẹ không đi — nguyên nhân gốc: movePlayer truyền
 // vector chưa chuẩn hóa vào moveAxisSeparated (dịch chuyển dx*s mỗi
@@ -597,8 +597,8 @@ check('safe-area: resolveSafeInsets — no touch means zero; probe wins; else fa
   JSON.stringify(resolveSafeInsets(true, 390, 844, 'ios', { top: 50, right: 0, bottom: 20, left: 0 })) === JSON.stringify({ top: 50, right: 0, bottom: 20, left: 0 }), '');
 check('safe-area: edgeMargin never goes below the 14px base margin',
   edgeMargin(0) === 14 && edgeMargin(44) === 44 && edgeMargin(10) === 14, '');
-check('safe-area: index.html has viewport-fit=cover (env() needs it to read real insets)',
-  indexHtml.includes('viewport-fit=cover'), '');
+check('safe-area: 2d.html has viewport-fit=cover (env() needs it to read real insets)',
+  html2d.includes('viewport-fit=cover'), '');
 check('safe-area: MapScene probes insets and passes them to the overlay (source)',
   scene.includes('resolveSafeInsets(') && scene.includes('safeInsets: () => this.safeInsets'), '');
 check('safe-area: touchLayout accepts insets (source)',

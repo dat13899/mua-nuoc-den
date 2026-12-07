@@ -21,8 +21,9 @@ import { pathToFileURL as __checkFileURL } from 'node:url';
 //     OPENING; the 2.2m reachability below is the stronger property and
 //     still holds, so this section is unchanged.)
 // (4) Wheel zoom: NOT A GAME BUG — Phaser defaults preventDefaultWheel to
-//     true, the game does not override it, and index.html has no overlay
-//     over the canvas; a plain wheel cannot zoom the page.
+//     true, the game does not override it, and 2d.html has no overlay
+//     over the canvas. (Since 3ac8323 the 2D game lives in 2d.html;
+//     index.html is the 3D entry whose DOM overlays are intentional.)
 // (5) Stalls / benches / billboards near the spawn (within 150m), with
 //     the map-wide totals unchanged.
 // Run: node scripts/check_eyefix3.mjs
@@ -64,7 +65,8 @@ const map = JSON.parse(readFileSync('public/maps/hoang-cau.json', 'utf8'));
 const touchSrc = readFileSync('src/touch.ts', 'utf8');
 const mapSceneSrc = readFileSync('src/scenes/MapScene.ts', 'utf8');
 const mainSrc = readFileSync('src/main.ts', 'utf8');
-const indexSrc = readFileSync('index.html', 'utf8');
+const html2d = readFileSync('2d.html', 'utf8');
+const index3dSrc = readFileSync('index.html', 'utf8');
 const phaserConfigSrc = readFileSync('node_modules/phaser/src/core/Config.js', 'utf8');
 const phaserMouseSrc = readFileSync('node_modules/phaser/src/input/mouse/MouseManager.js', 'utf8');
 
@@ -399,9 +401,16 @@ check('4 Phaser preventDefaults the wheel when the event targets the canvas (non
   'Phaser wheel preventDefault missing');
 check('4 the game does NOT override preventDefaultWheel (only activePointers)',
   !mainSrc.includes('preventDefaultWheel'), 'game overrides the wheel default');
-check('4 index.html has no overlay over the canvas (only #game) + user-scalable=no',
-  indexSrc.includes('<div id="game"></div>') && !indexSrc.includes('<div id="overlay"')
-  && indexSrc.includes('user-scalable=no'), 'index.html has an overlay or allows pinch zoom');
+check('4 2d.html has no overlay over the canvas (only #game) + user-scalable=no',
+  html2d.includes('<div id="game"></div>') && !html2d.includes('<div id="overlay"')
+  && html2d.includes('user-scalable=no'), '2d.html has an overlay or allows pinch zoom');
+// 3D entry (index.html since 3ac8323): DOM overlays are INTENTIONAL here
+// (menu / creation / HUD are HTML), so the no-overlay rule above applies
+// to 2d.html only. The 3D page must load the 3D renderer and offer the
+// way back to classic 2D.
+check('4 3D entry (index.html) loads the 3D renderer + offers the switch back to 2D',
+  index3dSrc.includes('/src/renderer3d/main3d.ts') && index3dSrc.includes('id="menu-2d"'),
+  '3D entry does not load main3d or has no 2D switch');
 check('4 the game uses the wheel for camera zoom (0.4-2.5), not page zoom',
   mapSceneSrc.includes("this.input.on('wheel'"), 'no wheel handler in MapScene');
 

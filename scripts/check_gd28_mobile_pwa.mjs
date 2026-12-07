@@ -2,7 +2,7 @@ import { tmpdir as __checkTmpdir } from 'node:os';
 import { join as __checkJoin } from 'node:path';
 import { pathToFileURL as __checkFileURL } from 'node:url';
 // GĐ28 check (node, no browser): PWA manifest, service worker, icons, soft auto-aim
-// on touch, phone-friendly initial zoom, and MapScene/index.html/main.ts wiring.
+// on touch, phone-friendly initial zoom, and MapScene/2d.html/main.ts wiring.
 // Run: node scripts/check_gd28_mobile_pwa.mjs
 import { buildSync } from 'esbuild';
 import { readFileSync, existsSync } from 'node:fs';
@@ -48,9 +48,9 @@ for (const [f, sz] of [['public/assets/icon-192.png', 192], ['public/assets/icon
   const ok = existsSync(f) && PNG.sync.read(readFileSync(f)).width === sz;
   check(`pwa icon ${f}: ${sz}x${sz}`, ok);
 }
-const html = readFileSync('index.html', 'utf8');
+const html = readFileSync('2d.html', 'utf8');
 const mainTs = readFileSync('src/main.ts', 'utf8');
-check('pwa: index.html links manifest & 100dvh, main.ts registers sw.js',
+check('pwa: 2d.html links manifest & 100dvh, main.ts registers sw.js',
   html.includes('manifest.webmanifest') && html.includes('100dvh') && mainTs.includes("register('/sw.js')"),
 );
 

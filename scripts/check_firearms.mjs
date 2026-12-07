@@ -32,7 +32,7 @@ const {
   ITEM_DEFS, Inventory, makeItem, itemDef, rollLoot, LOOT_TABLES, POLICE_LOOT,
   SKILL_IDS, SKILL_NAME, SKILL_XP, OCCUPATIONS, occupationById, freshSkills,
   aimingHitBonus, aimingCritChance, reloadTimeMult,
-  NOISE_RADIUS, ZOMBIE_TYPES, mulberry32,
+  NOISE_RADIUS, ZOMBIE_TYPES, mulberry32, pointInPoly, distToSegment,
   TOUCH_ACTION_KEY, TOUCH_ACTION_LABEL, TOUCH_ACTION_HELD, contextButtons,
   SoundFX, serializeInventory, deserializeInventory,
   // GĐ11
@@ -215,9 +215,46 @@ check('noise: a gunshot is louder than a door (15m) and a melee swing (8m)',
   NOISE_RADIUS.gunshot > NOISE_RADIUS.door && NOISE_RADIUS.gunshot > NOISE_RADIUS.swing, '');
 
 // --- loot placement (real map data) ---------------------------------------------
-check('police buildings from the real map: exactly {742, 744, 836, 1832}',
-  JSON.stringify([...policeBuildingIndices(map)].sort((a, b) => a - b)) === JSON.stringify([742, 744, 836, 1832]),
-  JSON.stringify([...policeBuildingIndices(map)]));
+// Police stations are derived from the LIVE map data at check time, not
+// hardcoded: a police POI inside a building footprint (or within 1m of
+// its boundary — one POI sits exactly on a wall edge) marks that
+// building. The building ORDER in public/maps/*.json changed completely
+// when MS AI footprints were merged (3ac8323), so the old hardcoded
+// indices {742, 744, 836, 1832} went stale on the spot; deriving them
+// here keeps the check green across regens. The derivation below mirrors
+// policeBuildingIndices (src/firearms.ts) step by step from the raw map
+// data — if the game function drifts from the rule, this fails; if a
+// regen adds/drops a station, the count guard fails loudly so a human
+// can decide whether the gun economy needs updating.
+const expectedPolice = (() => {
+  const out = new Set();
+  for (const poi of map.pois) {
+    if (poi.kind !== 'police') continue;
+    for (let i = 0; i < map.buildings.length; i++) {
+      const b = map.buildings[i];
+      if (out.has(i)) continue;
+      if (pointInPoly(poi.x, poi.y, b.poly)) { out.add(i); continue; }
+      let d = Infinity;
+      for (let e = 0; e < b.poly.length; e++) {
+        const [x1, y1] = b.poly[e];
+        const [x2, y2] = b.poly[(e + 1) % b.poly.length];
+        d = Math.min(d, distToSegment(poi.x, poi.y, x1, y1, x2, y2));
+      }
+      if (d <= 1) out.add(i);
+    }
+  }
+  return out;
+})();
+const policeIdx = [...policeBuildingIndices(map)].sort((a, b) => a - b);
+check('police buildings from the real map: game finds exactly the buildings containing a police POI (derived live from POI data)',
+  JSON.stringify(policeIdx) === JSON.stringify([...expectedPolice].sort((a, b) => a - b)),
+  JSON.stringify(policeIdx));
+check('police buildings: exactly 4 stations carry the gun economy (regen guard)',
+  policeIdx.length === 4,
+  JSON.stringify(policeIdx));
+check('police buildings: every index is a valid building index',
+  policeIdx.every((i) => Number.isInteger(i) && i >= 0 && i < map.buildings.length),
+  JSON.stringify(policeIdx));
 check('no gun store exists in the OSM data (no POI with kind gun) — police stations carry the gun economy',
   // note: /gun/i on the NAME would false-positive on 'Cửa Hàng Thời Trang Dan Gun' (a clothes shop)
   !map.pois.some((p) => p.kind === 'gun'), '');

@@ -8,7 +8,7 @@ import { pathToFileURL as __checkFileURL } from 'node:url';
 // contextual-button visibility, short interact labels, layout bounds at
 // phone landscape / portrait / desktop x 3 button sizes, pinch zoom, the
 // camera-transform math the overlay + HUD anchor rely on, and source
-// wiring in MapScene / MenuScene / main.ts / index.html.
+// wiring in MapScene / MenuScene / main.ts / 2d.html.
 // touch-usability: minimum button diameters, thumb reach, no overlap for
 // EVERY pair of buttons (incl. pills), exclusion zones, the MANUAL
 // screen-space hit test that fixes the II-pause bug (eye-fix2 — the
@@ -57,7 +57,7 @@ const {
 const mapSceneSrc = readFileSync('src/scenes/MapScene.ts', 'utf8');
 const menuSceneSrc = readFileSync('src/scenes/MenuScene.ts', 'utf8');
 const mainSrc = readFileSync('src/main.ts', 'utf8');
-const indexHtml = readFileSync('index.html', 'utf8');
+const html2d = readFileSync('2d.html', 'utf8');
 const touchSrc = readFileSync('src/touch.ts', 'utf8');
 const checkEntrySrc = readFileSync('scripts/check-entry.ts', 'utf8');
 
@@ -826,9 +826,9 @@ check('check-entry.ts re-exports touch.ts',
   checkEntrySrc.includes("export * from '../src/touch'"), 'missing export');
 check('main.ts enables 5 simultaneous pointers (floating joystick + pinch 2 + ĐÁNH + 1)',
   mainSrc.includes('activePointers: 5'), 'no activePointers');
-check('index.html locks viewport scaling and disables touch scrolling',
-  indexHtml.includes('maximum-scale=1') && indexHtml.includes('user-scalable=no') &&
-  indexHtml.includes('touch-action: none'),
+check('2d.html locks viewport scaling and disables touch scrolling',
+  html2d.includes('maximum-scale=1') && html2d.includes('user-scalable=no') &&
+  html2d.includes('touch-action: none'),
   'viewport/touch-action missing');
 check('MapScene creates the TouchOverlay and updates it every frame',
   mapSceneSrc.includes('new TouchOverlay(this') && mapSceneSrc.includes('touchOverlay?.update()'),
