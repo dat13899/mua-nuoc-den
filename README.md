@@ -60,6 +60,13 @@ Tự cung tự cấp khi loot đã cạn — số liệu cây trồng mirror 2D 
 - **Câu cá sâu:** đứng sát bờ hồ bấm [E] — cần 1 Giun (mất ngay khi quăng cần, kể cả khi không cắn). Chờ 14–20 giây (Lv.1) tới 6–12 giây (Lv.10), tiến độ % hiện ở prompt; di chuyển là mất cá. Tỉ lệ cắn: 35% cơ bản, +20% lúc bình minh (05–08h)/hoàng hôn (17–20h), +3%/cấp Sinh tồn, tối đa 85%. Cá rô/diếc câu được ngay; cá chép cần Lv.2+, cá trê Lv.4+. Cá câu được nướng như cũ trong [K] (cần điện/lửa/máy phát).
 - Luống + ngày nông trại lưu trong save 3D (field `plots`, `farmLastDay` — save cũ không có thì chơi với vườn trống, KHÔNG bump version).
 
+### Lửa trại & nấu ăn 3D (loop2-cooking)
+
+- **Lửa trại:** 4 Ván gỗ + 1 Can xăng (cháy ~2 giờ game) hoặc 1 Vải làm mồi (cháy ~1 giờ — lửa dựng bằng vải tắt sau ~1 giờ là ĐÚNG thiết kế, không phải bug). Đứng gần bấm **[E]** châm thêm xăng/vải; lửa cháy sưởi ấm trong 6 m, sáng 18 m, ban đêm (19h–06h) mỗi 30 phút game lại kéo zombie trong 20 m tới. Nấu ăn bấm **[K]** gần lửa đang cháy (hoặc bếp điện khi có điện): thịt/cá nướng, súp rau, thịt hầm — mỗi món 10 phút game.
+- **Đồ ăn hỏng:** thịt/cá sống ôi sau 2 ngày, thiu sau 4 ngày; rau củ ôi sau 4 ngày, thiu sau 8 ngày. Ôi ăn chỉ đỡ đói một nửa + có thể ngộ độc, thiu ăn chắc chắn ngộ độc nặng.
+- **Nấu bằng đồ ôi/thiu (loop4-e-hijack, theo vanilla B41):** nấu KHÔNG làm sạch đồ hỏng — món nấu từ nguyên liệu ôi/thiu vẫn là món ôi/thiu, ăn vào lăn ngộ độc (ôi 50% +30 độc, thiu chắc chắn +50 độc). Phần ôi ăn trước phần ngon trong cùng chồng. Món ôi lưu trong save (field `cookingTainted`, save cũ không có thì không món nào ôi).
+- **Thứ tự phím [E] (loop4-e-hijack):** handler [E] và prompt nổi dùng chung một thứ tự — NPC → hầm → radio → cổng → máy phát → tủ → cửa → (thu cần câu) → xe → nông trại → quăng cần → **lửa trại cuối cùng**. Lửa trại đã tắt không bao giờ cướp [E] khi có tương tác khác gần hơn/hợp lệ hơn; đứng sát lửa tắt không có vật khác thì [E] vẫn châm xăng/vải nhóm lại được.
+
 ### Mở rộng catalog 3D (loop2-content)
 
 Món/nghề/trait/công thức mới đều có hiệu ứng thật trong code (không đồ trang trí), số liệu theo vanilla/2D.

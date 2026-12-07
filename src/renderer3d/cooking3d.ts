@@ -21,6 +21,11 @@
 // - Ngày lấy đồ lưu trong map riêng id → ngày (cookingSpoil),
 //   KHÔNG đổi shape InvStack {id, qty}; stack gộp giữ ngày cũ
 //   nhất (đồ cũ nhất trong chồng quyết định độ hỏng — an toàn).
+// - Nấu bằng đồ ôi/thiu (loop4-e-hijack): vanilla B41 nấu KHÔNG
+//   làm sạch đồ hỏng — món nấu ra vẫn ôi/thiu (ghi trong map riêng
+//   `cookingTainted`: món -> số phần ôi + độ hỏng nặng nhất), ăn
+//   vào lăn ngộ độc như ăn đồ ôi/thiu sống (ôi 50% +30, thiu chắc
+//   chắn +50). Phần ôi ăn trước phần ngon trong cùng chồng.
 
 export type SpoilStage = 'fresh' | 'stale' | 'rotten';
 
@@ -330,4 +335,67 @@ export function spoiledEat3D(
   }
   // rotten: certain poisoning, barely any nutrition.
   return { food: 5, hp: 0, poison: isMeat ? 60 : 50, poisoned: true };
+}
+
+// --- Cooking with spoiled ingredients (loop4-e-hijack) ----------------------
+
+/** Worst spoil stage among a recipe's concrete ingredient ids
+ *  ('fresh' < 'stale' < 'rotten'). The caller resolves 'veg' slots
+ *  to the vegetable actually held first. Non-perishables are fresh. */
+export function worstIngredientStage3D(
+  ids: readonly string[],
+  stageOf: (id: string) => SpoilStage,
+): SpoilStage {
+  let worst: SpoilStage = 'fresh';
+  for (const id of ids) {
+    const s = stageOf(id);
+    if (s === 'rotten') return 'rotten';
+    if (s === 'stale') worst = 'stale';
+  }
+  return worst;
+}
+
+/** Eating a dish cooked from stale/rotten ingredients. Vanilla B41:
+ *  cooking does NOT clean rotten food — the dish itself is tainted.
+ *  Stale: 50% poison +30 (same odds/amount as eating stale meat
+ *  raw); rotten: certain poison +50; fresh: never. */
+export function taintedDishEat3D(
+  stage: SpoilStage,
+  rng: () => number = Math.random,
+): { poison: number; poisoned: boolean } {
+  if (stage === 'fresh') return { poison: 0, poisoned: false };
+  if (stage === 'stale') {
+    const poisoned = rng() < 0.5;
+    return { poison: poisoned ? 30 : 0, poisoned };
+  }
+  return { poison: 50, poisoned: true };
+}
+
+/** Tainted dishes held by the player: dish id -> tainted units owned
+ *  (bag + vehicle trunks) and the worst stage among them. A stack
+ *  merges good and tainted dishes, so the count — not the position
+ *  in the stack — decides; tainted units are eaten first. */
+export interface TaintedDishEntry3D { n: number; stage: SpoilStage }
+export type TaintedDishMap3D = Record<string, TaintedDishEntry3D>;
+
+/** Record one freshly cooked dish: fresh ingredients change nothing,
+ *  a stale/rotten ingredient makes the dish tainted at that stage
+ *  (a later worse cook upgrades the stored stage). */
+export function noteTaintedDish3D(map: TaintedDishMap3D, dishId: string, stage: SpoilStage): void {
+  if (stage === 'fresh') return;
+  const e = map[dishId];
+  if (!e) { map[dishId] = { n: 1, stage }; return; }
+  e.n += 1;
+  if (stage === 'rotten') e.stage = 'rotten';
+}
+
+/** Cap each tainted count at the units actually owned (bag + trunks)
+ *  and drop entries with nothing left — dishes dropped, stored away
+ *  for good, or eaten must not haunt a fresh dish cooked later. */
+export function pruneTaintedDishes3D(map: TaintedDishMap3D, owned: (id: string) => number): void {
+  for (const id of Object.keys(map)) {
+    const e = map[id];
+    e.n = Math.min(Math.max(0, Math.floor(e.n)), owned(id));
+    if (e.n <= 0) delete map[id];
+  }
 }

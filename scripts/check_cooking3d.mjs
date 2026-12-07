@@ -20,6 +20,16 @@
 //   always poisons; raw meat poisons ~60% (not the old always);
 // - spoil clock lives in a separate id->day map (InvStack shape
 //   unchanged) and merges keep the oldest day.
+// - [E] priority (loop4-e-hijack): tryInteractE must claim [E] in the
+//   same order the floating prompt shows — campfire LAST, after
+//   vehicle/farm/fishing — so a dead fire's notice toast can never
+//   swallow the key when a real task is nearer.
+// - cooking with spoiled ingredients (loop4-e-hijack): vanilla B41,
+//   cooking does NOT clean rotten food — the dish is tainted and
+//   poisons on eating (stale 50% +30, rotten certain +50).
+// - burn time (loop4-e-hijack investigation 1): NOT a bug — 1 can =
+//   50 fuel at 25/h = 2.0 game-hours; the ~1h fire the eye-check saw
+//   is the cloth build (25 fuel = 1h by design).
 // Fail-on-old: FAILS on master e111c0e (no cooking3d.ts at all).
 // Run: node scripts/check_cooking3d.mjs
 import { buildSync } from 'esbuild';
@@ -63,12 +73,18 @@ const {
   CAMPFIRE3D, COOKING_ITEMS, COOK_RECIPES_3D, SPOIL_DAYS_3D, SPOILABLE_IDS_3D, VEG_IDS_3D,
   burnCampfire3D, campfireHoursLeft3D, campfireLowFuelDue3D, campfireNoiseDue3D,
   campfireLit3D, canCook3D, nearestLitCampfire3D, newCampfire3D, noteAcquired3D,
-  pruneSpoilMap3D, refuelCampfire3D, resolveVeg3D,
-  spoilStage3D, spoilSuffix3D, spoiledEat3D, rawMeatPoisons3D, nearCampfireWarmth3D,
+  noteTaintedDish3D, pruneSpoilMap3D, pruneTaintedDishes3D, refuelCampfire3D,
+  resolveVeg3D, spoilStage3D, spoilSuffix3D, spoiledEat3D, rawMeatPoisons3D,
+  nearCampfireWarmth3D, taintedDishEat3D, worstIngredientStage3D,
 } = M;
 
 const rng0 = () => 0; // always poisons on a roll
 const rng1 = () => 0.999; // never poisons on a roll
+
+// Static wiring source (read once, used by the burn-time / e-order /
+// wire sections below as well as the wiring section at the end).
+const main = readFileSync('src/renderer3d/main3d.ts', 'utf8');
+const html = readFileSync('index.html', 'utf8');
 
 // --- campfire constants -----------------------------------------------------
 check('campfire: build needs 4 planks', CAMPFIRE3D.planks === 4, CAMPFIRE3D.planks);
@@ -81,7 +97,81 @@ check('campfire: light 18m, warm 6m, night noise 20m / 30 min',
   `${CAMPFIRE3D.lightRadius}/${CAMPFIRE3D.warmRadius}/${CAMPFIRE3D.noiseRadius}/${CAMPFIRE3D.noiseEveryMin}`);
 check('campfire: cook reach 4.5m', CAMPFIRE3D.cookReach === 4.5, CAMPFIRE3D.cookReach);
 
-// --- campfire burn / refuel -------------------------------------------------
+// --- campfire burn time (loop4-e-hijack investigation 1) ----------------
+// Eye-check đợt 2 saw a fire die after ~1 game-hour vs the ~2h design.
+// The code is CORRECT, not the bug: burn 25/h, 1 can = 50 fuel = 2.0h,
+// and burnCampfire3D is ticked once per frame with (dt*4)/60 game-hours
+// — the same 4 game-min/real-sec the clock itself runs at
+// (state.gameMinutes += dt*4.0). The ~1h fire is the CLOTH build:
+// placeCampfire gets clothFuel (25) when built with 1 Vải instead of a
+// can, and 25/25 = 1h BY DESIGN (see the cooking3d.ts header). No fix.
+{
+  const canFire = newCampfire3D(0, 0, CAMPFIRE3D.canFuel, 0);
+  const clothFire = newCampfire3D(0, 0, CAMPFIRE3D.clothFuel, 0);
+  check('burn-time: 1 can (50 fuel) = 2.0 game-hours', approx(campfireHoursLeft3D(canFire), 2), String(campfireHoursLeft3D(canFire)));
+  check('burn-time: cloth build (25 fuel) = 1.0 game-hour BY DESIGN', approx(campfireHoursLeft3D(clothFire), 1), String(campfireHoursLeft3D(clothFire)));
+  check('burn-time: burn rate matches the game clock (25/h at 4 min/s)', CAMPFIRE3D.burnPerHour === 25, String(CAMPFIRE3D.burnPerHour));
+}
+
+// --- cooking with spoiled ingredients (loop4-e-hijack investigation 2) ----
+// BUG CONFIRMED on old code: the cook handler only checked canCook3D
+// (counts), never spoilStage3D — day-1 meat cooked on day 14 (rotten)
+// still made a perfectly good dish. Vanilla B41: cooking does NOT
+// clean rotten food, so the dish is tainted and poisons on eating.
+{
+  const stageOf = (id) => spoilStage3D(id, { raw_meat: 1, cabbage: 1 }[id], 14);
+  check('taint: worst stage of day-1 meat on day 14 is rotten', worstIngredientStage3D(['raw_meat'], stageOf) === 'rotten', worstIngredientStage3D(['raw_meat'], stageOf));
+  check('taint: fresh veg + rotten meat -> rotten', worstIngredientStage3D(['cabbage', 'raw_meat'], (id) => (id === 'raw_meat' ? 'rotten' : 'fresh')) === 'rotten', '');
+  check('taint: stale beats fresh, rotten beats stale', worstIngredientStage3D(['cabbage'], (id) => 'stale') === 'stale' && worstIngredientStage3D(['cabbage', 'raw_meat'], (id) => (id === 'raw_meat' ? 'rotten' : 'stale')) === 'rotten', '');
+  check('taint: all fresh -> fresh', worstIngredientStage3D(['raw_meat', 'cabbage'], () => 'fresh') === 'fresh', '');
+  check('taint: fresh dish never poisons', (() => { const t = taintedDishEat3D('fresh', rng0); return !t.poisoned && t.poison === 0; })(), '');
+  check('taint: stale dish poisons 50% (+30 on bad roll, safe on good)', taintedDishEat3D('stale', rng0).poison === 30 && taintedDishEat3D('stale', rng1).poison === 0, '');
+  check('taint: rotten dish ALWAYS poisons (+50, even on a lucky roll)', (() => { const t = taintedDishEat3D('rotten', rng1); return t.poisoned && t.poison === 50; })(), '');
+}
+{
+  const map = {};
+  noteTaintedDish3D(map, 'stew', 'fresh');
+  check('taint-map: fresh ingredients record nothing', !('stew' in map), JSON.stringify(map));
+  noteTaintedDish3D(map, 'stew', 'stale');
+  check('taint-map: stale cook records 1 tainted stew', map.stew?.n === 1 && map.stew?.stage === 'stale', JSON.stringify(map.stew));
+  noteTaintedDish3D(map, 'stew', 'stale');
+  check('taint-map: second stale cook counts 2', map.stew?.n === 2, JSON.stringify(map.stew));
+  noteTaintedDish3D(map, 'stew', 'rotten');
+  check('taint-map: rotten cook upgrades the stored stage', map.stew?.n === 3 && map.stew?.stage === 'rotten', JSON.stringify(map.stew));
+  pruneTaintedDishes3D(map, () => 2);
+  check('taint-map: prune caps at owned units', map.stew?.n === 2, JSON.stringify(map.stew));
+  pruneTaintedDishes3D(map, () => 0);
+  check('taint-map: prune drops entries with nothing owned', !('stew' in map), JSON.stringify(map));
+}
+
+// --- [E] priority: campfire LAST (loop4-e-hijack) --------------------------
+// Root cause of the eye-check bug: the floating prompt lists the
+// campfire LAST, but tryInteractE had it at 3c, ahead of furniture /
+// doors / farm / fishing / vehicles — near a dead fire + a vehicle the
+// prompt said "[E] Sửa xe..." while [E] only showed "Lửa đã tắt!" and
+// swallowed the key. Handler order must equal prompt order.
+{
+  const eFn = main.slice(main.indexOf('function tryInteractE'));
+  const eEnd = eFn.indexOf('\nlet activeVehicle');
+  const body = eFn.slice(0, eEnd);
+  const iFishCancel = body.indexOf('if (fishing) { fishing = null;');
+  const iVeh = body.indexOf('openVehicleModal(nearVeh)');
+  const iFarm = body.indexOf('if (tryFarmInteract()) return;');
+  const iFish = body.indexOf('tryFish();');
+  const iFire = body.indexOf('const nearFire = campfiresHere()');
+  check('e-order: campfire block exists in tryInteractE', iFire > 0, String(iFire));
+  check('e-order: fishing-cancel before vehicle', iFishCancel > 0 && iFishCancel < iVeh, `${iFishCancel}/${iVeh}`);
+  check('e-order: vehicle before farm', iVeh > 0 && iVeh < iFarm, `${iVeh}/${iFarm}`);
+  check('e-order: farm before fishing-cast', iFarm > 0 && iFarm < iFish, `${iFarm}/${iFish}`);
+  check('e-order: campfire LAST (after vehicle/farm/fishing)', iFire > iVeh && iFire > iFarm && iFish > 0 && iFire > iFish, `${iFire} vs veh ${iVeh} farm ${iFarm} fish ${iFish}`);
+  check('e-order: nothing claims [E] after the campfire block', !/openVehicleModal\(nearVeh\)|tryFarmInteract\(\)|tryFish\(\)/.test(body.slice(iFire)), body.slice(iFire).slice(-120));
+}
+{
+  // The prompt chain must show the same order: campfire only when
+  // nothing else claims [E].
+  const pIdx = main.indexOf('loop2-cooking: campfire prompt when nothing else claims [E]');
+  check('e-order: prompt shows campfire only when nothing else claims [E]', pIdx > 0 && main.indexOf('else if (nearV) promptText', 0) < pIdx, String(pIdx));
+}
 {
   const f = newCampfire3D(10, 20, CAMPFIRE3D.canFuel, 0);
   check('campfire: fresh fire lit with 50 fuel', campfireLit3D(f) && f.fuel === 50, f.fuel);
@@ -210,8 +300,8 @@ check('spoil: 6 spoilable ids, canned food not spoilable',
 }
 
 // --- wiring: main3d.ts + index.html (static asserts) -------------------------
-const main = readFileSync('src/renderer3d/main3d.ts', 'utf8');
-const html = readFileSync('index.html', 'utf8');
+// (main/html are read near the top of this file — the e-order and
+// burn-time sections above already use them.)
 check('wire: main3d imports cooking3d', main.includes("from './cooking3d'"), '');
 check('wire: COOKING_ITEMS merged right after ITEMS literal', /Object\.assign\(ITEMS, COOKING_ITEMS\);/.test(main), '');
 check('wire: ITEMS literal itself untouched (cooked_food still defined there)', main.includes("cooked_food: { id: 'cooked_food'"), '');
@@ -227,6 +317,11 @@ check('wire: save/load use cooking-prefixed fields', main.includes('cookingCampf
 check('wire: campfire burn + night noise run in animate()', main.includes('burnCampfire3D(f, debugFreezeTime') && main.includes('campfireNoiseDue3D(f, absGameMinutes()'), '');
 check('wire: campfire warmth feeds nearHeat', main.includes('CAMPFIRE3D.warmRadius'), '');
 check('wire: campfire refuel via [E] near the fire', main.includes('refuelCampfire3D(nearFire'), '');
+check('burn-time: build picks canFuel with a can, clothFuel with cloth', main.includes('const fuelAmt = useFuel ? CAMPFIRE3D.canFuel : CAMPFIRE3D.clothFuel'), '');
+check('wire: cook handler records worst ingredient spoil stage BEFORE consuming', main.includes('worstIngredientStage3D(cookIds') && main.includes('noteTaintedDish3D(cookingTainted, r.makes, worstStage)'), '');
+check('wire: eating a cooked dish rolls tainted-dish poison', main.includes('eatTaintedDish(id, taintedStage)'), '');
+check('wire: tainted dishes saved + loaded + reset on new game', main.includes('cookingTainted,') && main.includes('restore.cookingTainted') && main.includes('cookingTainted = {};'), '');
+check('wire: tainted map pruned when dishes leave the bag (drop / trunk)', main.includes('pruneTaintedDishes3D(cookingTainted, ownedDishQty)'), '');
 check('wire: campfire visuals (stone ring + flame + light)', main.includes('campStoneMat') && main.includes('campFlameMat') && main.includes('CAMPFIRE3D.lightRadius'), '');
 check('wire: index.html has the cooking modal', html.includes('id="modal-cook"') && html.includes('id="cook-list"'), '');
 check('wire: no radio/battery items added by cooking', !main.includes("id: 'radio'") && !main.includes("id: 'battery'"), '');

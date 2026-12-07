@@ -6,8 +6,9 @@ export {
   SPOIL_STAGE_NAME, VEG_IDS_3D,
   burnCampfire3D, campfireHoursLeft3D, campfireLowFuelDue3D, campfireNoiseDue3D,
   campfireLit3D, canCook3D, nearestLitCampfire3D, newCampfire3D, noteAcquired3D,
-  pruneSpoilMap3D, recipeNeedsText3D, refuelCampfire3D, resolveVeg3D,
-  spoilStage3D, spoilSuffix3D, spoiledEat3D, rawMeatPoisons3D, RAW_MEAT_POISON_3D,
-  nearCampfireWarmth3D,
+  noteTaintedDish3D, pruneSpoilMap3D, pruneTaintedDishes3D, recipeNeedsText3D,
+  refuelCampfire3D, resolveVeg3D, spoilStage3D, spoilSuffix3D, spoiledEat3D,
+  rawMeatPoisons3D, RAW_MEAT_POISON_3D, nearCampfireWarmth3D,
+  taintedDishEat3D, worstIngredientStage3D,
 } from '../src/renderer3d/cooking3d';
-export type { Campfire3D, CookRecipe3D, CookingSpoilMap, SpoilStage } from '../src/renderer3d/cooking3d';
+export type { Campfire3D, CookRecipe3D, CookingSpoilMap, SpoilStage, TaintedDishMap3D, TaintedDishEntry3D } from '../src/renderer3d/cooking3d';

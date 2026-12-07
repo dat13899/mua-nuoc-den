@@ -28,9 +28,11 @@ import { GENERATOR3D, generatorsForZone, hoursLeft, mergeGeneratorSave, refuelWi
 import {
   CAMPFIRE3D, COOKING_ITEMS, COOK_RECIPES_3D,
   burnCampfire3D, campfireHoursLeft3D, campfireLowFuelDue3D, campfireNoiseDue3D,
-  canCook3D, nearestLitCampfire3D, newCampfire3D, noteAcquired3D, pruneSpoilMap3D,
-  recipeNeedsText3D, refuelCampfire3D, resolveVeg3D, spoilStage3D, spoilSuffix3D,
-  spoiledEat3D, type Campfire3D, type CookingSpoilMap,
+  canCook3D, nearestLitCampfire3D, newCampfire3D, noteAcquired3D, noteTaintedDish3D,
+  pruneSpoilMap3D, pruneTaintedDishes3D, recipeNeedsText3D, refuelCampfire3D,
+  resolveVeg3D, spoilStage3D, spoilSuffix3D, spoiledEat3D, taintedDishEat3D,
+  worstIngredientStage3D, type Campfire3D, type CookingSpoilMap, type SpoilStage,
+  type TaintedDishMap3D,
 } from './cooking3d';
 import { createDeepSurvival, grantSkillXp, seasonForDay, tickDeepSurvival, xpForNextLevel, type SkillKey } from './survival3d';
 import { absoluteGameMinutes, antibioticsActive, applyZombieHit, bandageWound, bandageWorstBleedingWound, BODY_PART_NAME3D, cureKnoxWithSerum, deserializeMedical3d, freshMedical3d, isBleeding, isBandageDirty, isWoundInfected, knoxHoursLeft, knoxStage, KNOX_STAGE_NAME, removeBandage, serializeMedical3d, startAntibiotics, tickMedical3d, WOUND_NAME3D, woundSummary, type KnoxStage } from './medical3d';
@@ -458,6 +460,29 @@ let fishing: { startedAt: number; waitMs: number; x: number; z: number; hour: nu
 let campfires: Campfire3D[] = [];
 /** id -> in-game day the stack was first acquired (spoil clock). */
 let cookingSpoil: CookingSpoilMap = {};
+/** loop4-e-hijack: món nấu từ nguyên liệu ôi/thiu (xem cooking3d.ts —
+ *  nấu KHÔNG làm sạch đồ ôi, món nấu ra vẫn gây ngộ độc khi ăn). */
+let cookingTainted: TaintedDishMap3D = {};
+/** How many units of a dish the player owns (bag + every vehicle
+ *  trunk) — the cap pruneTaintedDishes3D uses so a dropped / eaten
+ *  tainted dish stops haunting fresh dishes cooked later. */
+function ownedDishQty(id: string): number {
+  let n = countItem(id);
+  for (const v of vehicleMgr.vehicles) for (const st of v.trunk) if (st.id === id) n += st.qty;
+  return n;
+}
+/** loop4-e-hijack: ăn một phần món ôi — trừ số phần ôi còn lại rồi
+ *  lăn ngộ độc theo stage (phần ôi ăn trước phần ngon trong chồng). */
+function eatTaintedDish(id: string, stage: SpoilStage | null): void {
+  if (!stage) return;
+  const e = cookingTainted[id];
+  if (e) { e.n -= 1; if (e.n <= 0) delete cookingTainted[id]; }
+  const t = taintedDishEat3D(stage, Math.random);
+  if (t.poisoned) {
+    deep.poison = Math.min(100, deep.poison + t.poison);
+    showToast(stage === 'rotten' ? '🤢 Món này nấu từ đồ thiu — ngộ độc thực phẩm nặng!' : '🤢 Món này nấu từ đồ ôi — ăn vào ngộ độc!');
+  }
+}
 interface CampfireVisual { fire: Campfire3D; group: THREE.Group; flame: THREE.Mesh; light: THREE.PointLight; smoke: THREE.Mesh[]; }
 let campfireVisuals: CampfireVisual[] = [];
 const campfireGroup = new THREE.Group();
@@ -1000,6 +1025,7 @@ function saveGame(silent = true): void {
       // old saves load with no fires and fresh spoil clocks).
       cookingCampfires: campfires.map((f) => ({ x: +f.x.toFixed(1), z: +f.z.toFixed(1), fuel: Math.round(f.fuel), zone: f.zone ?? state.zoneSlug })),
       cookingSpoil,
+      cookingTainted,
       // loop2-radio: trạng thái radio + nhật ký phát sóng (optional —
       // save cũ không có thì load mặc định, không bump version).
       radio: serializeRadio(radio),
@@ -1092,6 +1118,10 @@ function useInventoryItem(id: string): void {
     // loop2-cooking: spoil stage FIRST — removeItem deletes the
     // spoil clock when the last of a stack is eaten.
     const stage = spoilStage3D(id, cookingSpoil[id], state.day);
+    // loop4-e-hijack: tainted dish? Chụp lại TRƯỚC removeItem — số
+    // phần ôi chỉ trừ sau khi đã ăn (xem eatTaintedDish).
+    const taintedEntry = cookingTainted[id];
+    const taintedStage: SpoilStage | null = taintedEntry && taintedEntry.n > 0 ? taintedEntry.stage : null;
     removeItem(id, 1);
     // loop2-cooking: perishables spoil (fresh -> stale -> rotten).
     // Raw meat/fish risk poisoning (vanilla ~60%, not the old
@@ -1124,6 +1154,7 @@ function useInventoryItem(id: string): void {
       state.food = Math.min(100, state.food + 55);
       state.hp = Math.min(state.maxHp, state.hp + 15);
       showToast('🍖 Ăn món nướng (+55 Đói, +15 Máu)');
+      eatTaintedDish(id, taintedStage);
     } else if (id === 'rice') {
       // loop2-content: gạo — lương thực khô Hà Nội, no lâu.
       state.food = Math.min(100, state.food + 35);
@@ -1141,6 +1172,7 @@ function useInventoryItem(id: string): void {
       state.water = Math.min(100, state.water + dish.water);
       deep.fatigue = Math.max(0, deep.fatigue + dish.fatigue);
       showToast(`${dish.name} (${dish.desc})${dish.fatigue < 0 ? ' — tâm trạng tốt!' : ''}`);
+      eatTaintedDish(id, taintedStage);
     } else {
       state.food = Math.min(100, state.food + 38);
       state.hp = Math.min(state.maxHp, state.hp + 6);
@@ -1262,7 +1294,7 @@ function renderInventoryModal(): void {
     </div>`;
   }).join('');
   list.querySelectorAll('button[data-use]').forEach((b) => b.addEventListener('click', () => useInventoryItem(b.getAttribute('data-use')!)));
-  list.querySelectorAll('button[data-drop]').forEach((b) => b.addEventListener('click', () => { removeItem(b.getAttribute('data-drop')!, 1); renderInventoryModal(); syncHud(); }));
+  list.querySelectorAll('button[data-drop]').forEach((b) => b.addEventListener('click', () => { const did = b.getAttribute('data-drop')!; removeItem(did, 1); pruneTaintedDishes3D(cookingTainted, ownedDishQty); renderInventoryModal(); syncHud(); }));
 }
 
 // rollContainerLoot lives in ./loot3d.ts (pure, node-checkable).
@@ -1890,28 +1922,6 @@ function tryInteractE(): void {
     else showToast(`⚡ Máy phát đang chạy — Xăng ${Math.round(f.fuel)}% (~${hoursLeft(f).toFixed(1)} giờ nữa)${countItem('fuel') > 0 ? '' : ' · Cần Can xăng để châm'}`);
     return;
   }
-  // 3c) Campfire (loop2-cooking): [E] near it refuels with a Can xăng
-  // (or cloth kindling), or reports burn left when no fuel is spent.
-  const nearFire = campfiresHere().find((f) => Math.hypot(f.x - player.x, f.z - player.z) < CAMPFIRE3D.cookReach);
-  if (nearFire) {
-    if (countItem('fuel') > 0 && nearFire.fuel < CAMPFIRE3D.fuelMax) {
-      removeItem('fuel', 1);
-      const added = refuelCampfire3D(nearFire);
-      playLootChime();
-      showToast(`⛽ Đã châm xăng lửa trại (+${added}% → ${Math.round(nearFire.fuel)}%, cháy ~${campfireHoursLeft3D(nearFire).toFixed(1)} giờ nữa)`);
-      syncHud(); saveGame(true); return;
-    }
-    if (countItem('cloth') > 0 && nearFire.fuel < CAMPFIRE3D.fuelMax) {
-      removeItem('cloth', 1);
-      const added = refuelCampfire3D(nearFire, CAMPFIRE3D.clothFuel);
-      playLootChime();
-      showToast(`🧵 Đã thêm vải làm mồi (+${added}% → ${Math.round(nearFire.fuel)}%, cháy ~${campfireHoursLeft3D(nearFire).toFixed(1)} giờ nữa)`);
-      syncHud(); saveGame(true); return;
-    }
-    if (nearFire.fuel <= 0) showToast('🔥 Lửa đã tắt! Cần Can xăng hoặc Vải để nhóm lại.');
-    else showToast(`🔥 Lửa trại đang cháy — còn ~${campfireHoursLeft3D(nearFire).toFixed(1)} giờ${countItem('fuel') > 0 || countItem('cloth') > 0 ? ' · [E] châm thêm' : ' · Cần Can xăng/Vải để châm thêm'} · [K] nấu ăn`);
-    return;
-  }
   // 4) Open indoor furniture container modal (exact 2D looting flow!)
   const furn = findNearestIndoorContainer();
   if (furn) {
@@ -1947,11 +1957,10 @@ function tryInteractE(): void {
     interiorMgr.refreshNearbyDoors(currentMap, player.x, player.z, nearbyBuildingIds(player.x, player.z, 2), true);
     return;
   }
-  // 6) Farming: dig / plant / water / harvest a plot in reach.
-  if (tryFarmInteract()) return;
-  // 7) Deep fishing: needs a worm, then a visible wait + skill roll.
-  tryFish();
-  // 8) Vehicle (loop2-vehicles): xe không chìa thì [E] kích điện
+  // 6) Deep fishing: a line already out wins over everything below
+  // (the prompt already shows the cast progress, so [E] reels in).
+  if (fishing) { fishing = null; showToast('🎣 Thôi câu cá.'); syncHud(); return; }
+  // 7) Vehicle (loop2-vehicles): xe không chìa thì [E] kích điện
   // (thất bại gây tiếng động kéo zombie tới); xe có chìa / đã kích
   // điện thì mở menu xe — sửa xe, mở cốp, hút xăng.
   if (!drivingVehicle) {
@@ -1961,6 +1970,37 @@ function tryInteractE(): void {
       openVehicleModal(nearVeh);
       return;
     }
+  }
+  // 8) Farming: dig / plant / water / harvest a plot in reach.
+  if (tryFarmInteract()) return;
+  // 9) Deep fishing: needs a worm, then a visible wait + skill roll.
+  tryFish();
+  // 10) Campfire LAST (loop4-e-hijack): this used to sit at 3c, ahead
+  // of furniture / doors / farm / fishing / vehicles, while the
+  // floating prompt lists the campfire LAST — so near a dead fire +
+  // a vehicle the prompt said "[E] Sửa xe..." but [E] only showed
+  // the "Lửa đã tắt!" toast and swallowed the key. A notice-only
+  // handler must never block a real task: the fire now claims [E]
+  // only when nothing above it does, exactly like the prompt.
+  const nearFire = campfiresHere().find((f) => Math.hypot(f.x - player.x, f.z - player.z) < CAMPFIRE3D.cookReach);
+  if (nearFire) {
+    if (countItem('fuel') > 0 && nearFire.fuel < CAMPFIRE3D.fuelMax) {
+      removeItem('fuel', 1);
+      const added = refuelCampfire3D(nearFire);
+      playLootChime();
+      showToast(`⛽ Đã châm xăng lửa trại (+${added}% → ${Math.round(nearFire.fuel)}%, cháy ~${campfireHoursLeft3D(nearFire).toFixed(1)} giờ nữa)`);
+      syncHud(); saveGame(true); return;
+    }
+    if (countItem('cloth') > 0 && nearFire.fuel < CAMPFIRE3D.fuelMax) {
+      removeItem('cloth', 1);
+      const added = refuelCampfire3D(nearFire, CAMPFIRE3D.clothFuel);
+      playLootChime();
+      showToast(`🧵 Đã thêm vải làm mồi (+${added}% → ${Math.round(nearFire.fuel)}%, cháy ~${campfireHoursLeft3D(nearFire).toFixed(1)} giờ nữa)`);
+      syncHud(); saveGame(true); return;
+    }
+    if (nearFire.fuel <= 0) showToast('🔥 Lửa đã tắt! Cần Can xăng hoặc Vải để nhóm lại.');
+    else showToast(`🔥 Lửa trại đang cháy — còn ~${campfireHoursLeft3D(nearFire).toFixed(1)} giờ${countItem('fuel') > 0 || countItem('cloth') > 0 ? ' · [E] châm thêm' : ' · Cần Can xăng/Vải để châm thêm'} · [K] nấu ăn`);
+    return;
   }
 }
 
@@ -2032,6 +2072,7 @@ function renderVehicleModal(): void {
       if (trunkRemove(v.trunk, id, fit) && addItem(id, fit)) {
         playLootChime();
         showToast(`📦 Lấy ${ITEMS[id].name} ×${fit} từ cốp xe.`);
+        pruneTaintedDishes3D(cookingTainted, ownedDishQty);
         renderVehicleModal(); syncHud(); saveGame(true);
       }
     }));
@@ -2045,6 +2086,7 @@ function renderVehicleModal(): void {
       if (trunkAdd(v.trunk, v.kind, id, fit, (x) => ITEMS[x]?.weight ?? 0.2) && removeItem(id, fit)) {
         playLootChime();
         showToast(`📦 Cất ${ITEMS[id].name} ×${fit} vào cốp xe.`);
+        pruneTaintedDishes3D(cookingTainted, ownedDishQty);
         renderVehicleModal(); syncHud(); saveGame(true);
       }
     }));
@@ -2378,6 +2420,18 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
       }
       pruneSpoilMap3D(cookingSpoil, inventory.map((s) => s.id));
     }
+    // loop4-e-hijack: restore tainted dishes (old saves have none).
+    if (restore.cookingTainted && typeof restore.cookingTainted === 'object') {
+      cookingTainted = {};
+      for (const [id, e] of Object.entries(restore.cookingTainted as Record<string, unknown>)) {
+        if (e && typeof e === 'object') {
+          const n = (e as { n?: unknown }).n;
+          const stage = (e as { stage?: unknown }).stage;
+          if (typeof n === 'number' && Number.isFinite(n) && (stage === 'stale' || stage === 'rotten')) cookingTainted[id] = { n, stage };
+        }
+      }
+      pruneTaintedDishes3D(cookingTainted, ownedDishQty);
+    }
     // loop2-radio: restore trạng thái radio (save cũ thiếu -> mới).
     radio = deserializeRadio(restore.radio);
   } else if (!preservePlayer) {
@@ -2487,6 +2541,7 @@ async function startNewCharacterRun(): Promise<void> {
   // loop2-cooking: fresh character, no fires and no spoil clocks.
   campfires = [];
   cookingSpoil = {};
+  cookingTainted = {};
   // loop3-gen-vanish: fresh character, no placed generators anywhere.
   placedGenerators = [];
   refreshCampfireVisuals();
@@ -2616,11 +2671,13 @@ function renderCookModal(): void {
       const heat = cookingHeatSource();
       if (!heat) { showToast('🔥 Hết nguồn nhiệt — lửa tắt / mất điện!'); closeAllModals(); return; }
       if (!canCook3D(r, countItem)) { showToast('Không đủ nguyên liệu trong túi!'); return; }
+      // loop4-e-hijack: vanilla B41 — nấu KHÔNG làm sạch đồ ôi/thiu.
+      // Ghi lại độ hỏng nặng nhất của đúng nguyên liệu sẽ tiêu thụ
+      // TRƯỚC khi removeItem (hết stack là mất luôn spoil clock).
+      const cookIds = r.needs.map((n) => (n === 'veg' ? resolveVeg3D(countItem)! : n));
+      const worstStage = worstIngredientStage3D(cookIds, (id) => spoilStage3D(id, cookingSpoil[id], state.day));
       // Consume ingredients (a 'veg' slot takes the vegetable held).
-      for (const n of r.needs) {
-        const id = n === 'veg' ? resolveVeg3D(countItem)! : n;
-        removeItem(id, 1);
-      }
+      for (const id of cookIds) removeItem(id, 1);
       // 10 game-minutes pass at the fire (day rollover handled here —
       // the same wrap the main clock does in animate()). Y tế tick
       // theo 10 phút đó như mọi lần nhảy đồng hồ khác (ngủ / đặt
@@ -2628,10 +2685,20 @@ function renderCookModal(): void {
       state.gameMinutes += r.minutes;
       if (state.gameMinutes >= 24 * 60) { state.gameMinutes -= 24 * 60; state.day++; showToast(`🌅 Ngày ${state.day} tại Hà Nội 2026`); }
       if (advanceMedical(r.minutes)) { triggerGameOver('☣️ Chết vì nhiễm Knox'); closeAllModals(); syncHud(); saveGame(true); return; }
-      if (!addItem(r.makes, 1)) { showToast('⚠️ Túi quá nặng — món ăn rơi mất!'); }
+      const cookedOk = addItem(r.makes, 1);
+      if (cookedOk && worstStage !== 'fresh') {
+        // Món nấu từ đồ ôi/thiu vẫn ôi/thiu (xem cooking3d.ts) — ăn
+        // vào lăn ngộ độc theo độ hỏng của nguyên liệu tệ nhất.
+        pruneTaintedDishes3D(cookingTainted, ownedDishQty);
+        noteTaintedDish3D(cookingTainted, r.makes, worstStage);
+      }
       addXp('survival', r.xp);
       playLootChime();
-      showToast(`🍳 Nấu được +1 ${ITEMS[r.makes].name}! (10 phút bên ${heat === 'Bếp điện' ? 'bếp điện' : 'lửa trại'})`);
+      // (Cảnh báo ôi/thiu gộp vào toast thành công — showToast chỉ
+      // hiện 1 dòng nên toast riêng trước đó sẽ bị toast này đè mất.)
+      showToast(cookedOk
+        ? `🍳 Nấu được +1 ${ITEMS[r.makes].name}! (10 phút bên ${heat === 'Bếp điện' ? 'bếp điện' : 'lửa trại'})${worstStage === 'rotten' ? ' 🤢 Nấu bằng đồ đã thiu — ăn vào chắc chắn ngộ độc!' : worstStage === 'stale' ? ' 🤢 Nấu bằng đồ đã ôi — ăn vào có thể ngộ độc!' : ''}`
+        : '⚠️ Túi quá nặng — món ăn rơi mất!');
       closeAllModals();
       syncHud(); saveGame(true);
     });
