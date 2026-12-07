@@ -330,6 +330,10 @@ export interface RunSave {
   /** GĐ65: drunkenness — drunk meter 0..100 (optional — old saves
    * do not have it; the scene starts sober at 0). */
   alcohol?: AlcoholSave;
+  /** fix-tutorial-rebind (B5): tiến độ nhiệm vụ mở đầu 5 bước
+   * (optional — old saves do not have it; they load with the tutorial
+   * finished, i.e. never shown again). */
+  tutorial?: { done: string[]; completed: boolean };
 }
 
 export interface SaveData {

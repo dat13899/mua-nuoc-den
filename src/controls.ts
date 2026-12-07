@@ -340,6 +340,259 @@ export function controlPanelLayout(
 }
 
 // ---------------------------------------------------------------------------
+// Đổi phím (rebind, A9) — thuần, không kéo Phaser runtime.
+// ---------------------------------------------------------------------------
+
+/**
+ * Đổi phím (A9): trước đây phím cố định ("Phím cố định theo mẫu
+ * Project Zomboid — chưa đổi được trong game"). Vanilla cho rebind
+ * toàn bộ; ở đây làm cho các phím hay dùng nhất (13 phím dưới) —
+ * rebind toàn bộ 40+ phím (kể cả phím chỉ dùng trong panel Sức khỏe)
+ * quá lớn so với lợi ích, xem REBINDABLE_ACTIONS.
+ *
+ * Mô hình: mỗi phím đổi được là 1 "action" có mã mặc định = chính mã
+ * đó (vd action 'J' mặc định bấm J). Keymap là action -> mã phím
+ * hiện tại. MapScene.keyDown/keyJustDown dịch mã mặc định qua keymap
+ * trước khi đọc Phaser.Key — nên game đọc phím đã đổi thay vì phím
+ * mặc định, và phím ảo cảm ứng (VirtualInput, dùng mã mặc định) vẫn
+ * chạy như cũ.
+ *
+ * Xung đột (không cho gán đè lén): phím mới không được trùng phím đã
+ * dùng — nhưng chỉ tính khi NGỮ CẢNH CHỒNG NHAU (xem ctxOverlap).
+ * Vd J (world) đổi sang K được vì K chỉ dùng trong bảng Sức khỏe
+ * (panel-health), 2 ngữ cảnh không bao giờ mở cùng lúc; J đổi sang E
+ * thì không được vì E cũng là world. Phím 'any' (I/B/H) chồng với
+ * mọi ngữ cảnh nên đổi sang phím nào đã dùng cũng đều trùng.
+ */
+
+export type RebindCtx = 'world' | 'driving' | 'panel-inventory' | 'panel-health' | 'any';
+
+export interface RebindableAction {
+  /** Mã mặc định = id (vd 'J', 'SPACE', 'SHIFT'). */
+  id: string;
+  label: string;
+  /** Ngữ cảnh action này sống (để tính xung đột). */
+  ctx: RebindCtx;
+  /** Tác dụng trong PC_CONTROL_ROWS được phép dùng chung mã này
+   *  (cùng 1 hành động logic ở ngữ cảnh khác — vd R vừa nạp đạn
+   *  ngoài đời vừa gỡ băng trong bảng Sức khỏe). */
+  allowedActions: string[];
+}
+
+export const REBINDABLE_ACTIONS: RebindableAction[] = [
+  { id: 'W', label: 'Di chuyển lên', ctx: 'world', allowedActions: ['Di chuyển', 'Ga / Phanh, lùi'] },
+  { id: 'A', label: 'Di chuyển trái', ctx: 'world', allowedActions: ['Di chuyển', 'Lái'] },
+  { id: 'S', label: 'Di chuyển xuống', ctx: 'world', allowedActions: ['Di chuyển', 'Ga / Phanh, lùi'] },
+  { id: 'D', label: 'Di chuyển phải', ctx: 'world', allowedActions: ['Di chuyển', 'Lái'] },
+  { id: 'J', label: 'Chém / Bắn', ctx: 'world', allowedActions: ['Chém / Bắn'] },
+  { id: 'E', label: 'Tương tác', ctx: 'world', allowedActions: ['Tương tác / Đóng bảng', 'Xuống xe'] },
+  { id: 'SPACE', label: 'Xô', ctx: 'world', allowedActions: ['Xô'] },
+  { id: 'R', label: 'Nạp đạn', ctx: 'world', allowedActions: ['Nạp đạn / Sửa / Thông nòng', 'Gỡ băng (bảng Sức khỏe)'] },
+  { id: 'I', label: 'Túi đồ', ctx: 'any', allowedActions: ['Mở/đóng túi đồ'] },
+  { id: 'C', label: 'Lén lút', ctx: 'world', allowedActions: ['Lén lút (bật/tắt)'] },
+  { id: 'SHIFT', label: 'Chạy', ctx: 'world', allowedActions: ['Chạy (ồn, tốn mệt)'] },
+  { id: 'B', label: 'Chế tạo', ctx: 'any', allowedActions: ['Chế tạo & Xây dựng'] },
+  { id: 'H', label: 'Sức khỏe', ctx: 'any', allowedActions: ['Sức khỏe'] },
+];
+
+/** Mã phím được phép gán làm phím mới: chữ, số, F1–F12, Space, Shift.
+ *  Enter/Tab/Esc/mũi tên KHÔNG gán được trực tiếp — chúng là phím hệ
+ *  thống (xác nhận / đóng bảng / tạm dừng / di chuyển phụ), gán đè
+ *  sẽ phá chúng; tryRebind báo 'invalid' cho các mã này. */
+export const ALLOWED_BIND_CODES: string[] = [
+  ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split(''),
+  'ZERO', 'ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX', 'SEVEN', 'EIGHT', 'NINE',
+  'F1', 'F2', 'F3', 'F4', 'F5', 'F6', 'F7', 'F8', 'F9', 'F10', 'F11', 'F12',
+  'SPACE', 'SHIFT',
+];
+
+export type Keymap = Record<string, string>;
+
+export const KEYMAP_STORAGE_KEY = 'zomboid-hanoi-keymap-v1';
+
+/** Keymap mặc định: mỗi action dùng đúng mã của nó. */
+export function defaultKeymap(): Keymap {
+  const m: Keymap = {};
+  for (const a of REBINDABLE_ACTIONS) m[a.id] = a.id;
+  return m;
+}
+
+/** Keymap mặc định (bản const để check đối chiếu + MenuScene reset). */
+export const DEFAULT_KEYMAP: Keymap = defaultKeymap();
+
+/** Hai ngữ cảnh có bao giờ cùng "sống" không (để tính xung đột phím).
+ *  'any' chồng với mọi thứ; world/driving loại nhau về chế độ nhưng
+ *  vẫn tính là chồng (cùng 1 phím vật lý, đổi là đổi cả 2 — giữ
+ *  nghiêm để không gán đè lén); 2 panel khác nhau không bao giờ mở
+ *  cùng lúc nên không chồng; panel vs world/driving không chồng (mở
+ *  panel thì phím world bị chặn). */
+export function ctxOverlap(a: RebindCtx, b: RebindCtx): boolean {
+  if (a === 'any' || b === 'any') return true;
+  if (a === b) return true;
+  if ((a === 'world' && b === 'driving') || (a === 'driving' && b === 'world')) return true;
+  return false;
+}
+
+export interface KeyConflict {
+  /** Tác dụng đang giữ phím đó (để báo cho người chơi). */
+  holder: string;
+}
+
+/**
+ * Phím mới có dùng được cho action này không? Trả về null nếu được,
+ * còn không thì holder đang giữ phím (xung đột) — tryRebind dùng để
+ * báo trùng. Mã không nằm trong ALLOWED_BIND_CODES thì báo lỗi
+ * riêng ('invalid'), không tính là xung đột.
+ */
+export function findKeyConflict(
+  map: Keymap,
+  actionId: string,
+  newCode: string,
+): { kind: 'invalid' } | { kind: 'conflict'; holder: string } | null {
+  const code = (newCode ?? '').toUpperCase();
+  if (!ALLOWED_BIND_CODES.includes(code)) return { kind: 'invalid' };
+  const action = REBINDABLE_ACTIONS.find((a) => a.id === actionId);
+  if (!action) return { kind: 'invalid' };
+  // (a) 1 action đổi phím khác đang giữ mã này (ngữ cảnh chồng nhau).
+  for (const other of REBINDABLE_ACTIONS) {
+    if (other.id === actionId) continue;
+    if (map[other.id] === code && ctxOverlap(action.ctx, other.ctx)) {
+      return { kind: 'conflict', holder: other.label };
+    }
+  }
+  // (b) 1 hàng trong bảng phím đang giữ mã này (ngữ cảnh chồng nhau,
+  // trừ tác dụng cùng hành động logic với action này).
+  for (const row of PC_CONTROL_ROWS) {
+    if (!row.codes.includes(code)) continue;
+    if (action.allowedActions.includes(row.action)) continue;
+    if (ctxOverlap(action.ctx, row.ctx as RebindCtx)) {
+      return { kind: 'conflict', holder: row.action };
+    }
+  }
+  return null;
+}
+
+export type RebindResult =
+  | { ok: true; map: Keymap }
+  | { ok: false; reason: 'invalid' | 'conflict'; holder?: string };
+
+/** Đổi phím 1 action — trả về keymap mới (không mutate map cũ).
+ *  Trùng phím thì FAIL, không gán đè lén (xem findKeyConflict). */
+export function tryRebind(map: Keymap, actionId: string, newCode: string): RebindResult {
+  const conflict = findKeyConflict(map, actionId, newCode);
+  if (conflict) {
+    return conflict.kind === 'invalid'
+      ? { ok: false, reason: 'invalid' }
+      : { ok: false, reason: 'conflict', holder: conflict.holder };
+  }
+  return { ok: true, map: { ...map, [actionId]: (newCode ?? '').toUpperCase() } };
+}
+
+/** Dịch mã mặc định (vd 'J') sang mã phím thật theo keymap — MapScene
+ *  đọc phím qua hàm này nên rebind có hiệu lực ngay, không cần load
+ *  lại. Mã không đổi được (ONE, ENTER, ...) trả về chính nó. */
+export function resolveKeyCode(map: Keymap, canonicalCode: string): string {
+  return map[canonicalCode] ?? canonicalCode;
+}
+
+/** Nhãn phím hiện trên UI (vd 'SPACE' -> 'Space', 'ONE' -> '1'). */
+export function keyLabel(code: string): string {
+  const labels: Record<string, string> = {
+    SPACE: 'Space', SHIFT: 'Shift', ENTER: 'Enter', ESC: 'Esc', TAB: 'Tab',
+    ZERO: '0', ONE: '1', TWO: '2', THREE: '3', FOUR: '4', FIVE: '5',
+    SIX: '6', SEVEN: '7', EIGHT: '8', NINE: '9',
+    UP: '↑', DOWN: '↓', LEFT: '←', RIGHT: '→',
+  };
+  return labels[code] ?? code;
+}
+
+export interface KeymapStorage {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+}
+
+function defaultStorage(): KeymapStorage | null {
+  try {
+    if (typeof localStorage !== 'undefined') return localStorage;
+  } catch {
+    // localStorage bị chặn (private mode) — chơi với mặc định.
+  }
+  return null;
+}
+
+/**
+ * Đọc keymap đã lưu (localStorage KEYMAP_STORAGE_KEY). Dữ liệu hỏng
+ * (JSON vỡ / mã lạ / trùng phím) thì trả về mặc định — không bao giờ
+ * throw, không bao giờ trả keymap nửa vời. Nhận storage giả để test.
+ */
+export function loadKeymap(storage: KeymapStorage | null = defaultStorage()): Keymap {
+  const def = defaultKeymap();
+  if (!storage) return def;
+  try {
+    const raw = storage.getItem(KEYMAP_STORAGE_KEY);
+    if (!raw) return def;
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return def;
+    const out: Keymap = {};
+    const seen = new Set<string>();
+    for (const a of REBINDABLE_ACTIONS) {
+      const v = (parsed as Record<string, unknown>)[a.id];
+      if (typeof v !== 'string' || !ALLOWED_BIND_CODES.includes(v.toUpperCase())) return def;
+      const code = v.toUpperCase();
+      if (seen.has(code)) return def;
+      seen.add(code);
+      out[a.id] = code;
+    }
+    return out;
+  } catch {
+    return def;
+  }
+}
+
+/** Lưu keymap vào localStorage — tải lại game vẫn nhớ. Trả false khi
+ *  storage không ghi được (private mode): game vẫn chơi với keymap
+ *  trong bộ nhớ của phiên này. */
+export function saveKeymap(map: Keymap, storage: KeymapStorage | null = defaultStorage()): boolean {
+  if (!storage) return false;
+  try {
+    storage.setItem(KEYMAP_STORAGE_KEY, JSON.stringify(map));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Mã phím Phaser của 1 lần nhấn (event.code của KeyboardEvent) — dùng
+ * khi bắt phím mới trong màn Đổi phím. Trả null cho phím không gán
+ * được (mũi tên / Enter / Tab / Esc / Ctrl / Alt / ...): màn hình
+ * vẫn chờ, không nhận bừa.
+ */
+export function browserCodeToPhaserCode(evCode: string): string | null {
+  const m = /^Key([A-Z])$/.exec(evCode);
+  if (m) return m[1];
+  const digits: Record<string, string> = {
+    Digit0: 'ZERO', Digit1: 'ONE', Digit2: 'TWO', Digit3: 'THREE', Digit4: 'FOUR',
+    Digit5: 'FIVE', Digit6: 'SIX', Digit7: 'SEVEN', Digit8: 'EIGHT', Digit9: 'NINE',
+  };
+  if (digits[evCode]) return digits[evCode];
+  if (evCode === 'Space') return 'SPACE';
+  if (evCode === 'ShiftLeft' || evCode === 'ShiftRight') return 'SHIFT';
+  if (/^F([1-9]|1[0-2])$/.test(evCode)) return evCode;
+  return null;
+}
+
+/**
+ * Mọi mã phím MapScene đăng ký (addKeys) — PHẢI là chuỗi literal
+ * trong MapScene.create (check_controls / check_mobile đọc nó bằng
+ * regex), nên hằng này là bản sao để check_tutorial đối chiếu, không
+ * phải nguồn để MapScene import. Bao gồm cả chữ/số/F1–F12 để phím
+ * đổi tới đâu cũng có Key thật mà đọc.
+ */
+export const KEYMAP_ADDKEYS =
+  'W,A,S,D,UP,DOWN,LEFT,RIGHT,ZERO,ONE,TWO,THREE,FOUR,FIVE,SIX,SEVEN,EIGHT,NINE,SHIFT,SPACE,ENTER,TAB,ESC,J,E,I,C,B,N,F,G,V,H,K,R,P,T,Y,L,M,O,Z,U,Q,X,F1,F2,F3,F4,F5,F6,F7,F8,F9,F10,F11,F12';
+
+// ---------------------------------------------------------------------------
 // Định tuyến lăn chuột (thuần — MapScene dùng, check kiểm chứng)
 // ---------------------------------------------------------------------------
 

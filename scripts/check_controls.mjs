@@ -200,8 +200,9 @@ check('analog: zombie step is untouched (still speed * dt)',
 check('controls screen: MenuScene renders from src/controls.ts (no local table)',
   menu.includes("from '../controls'") && menu.includes('controlPanelLayout') &&
   menu.includes('renderControlsPanel') && !menu.includes('const CONTROLS'), '');
-check('controls screen: Settings has a Controls button + the not-rebindable note',
-  menu.includes('Điều khiển: Xem bảng phím') && menu.includes('chưa đổi được trong game'), '');
+check('controls screen: Settings has a Controls button + the rebind note (keys ARE rebindable now — fix-tutorial-rebind)',
+  menu.includes('Điều khiển: Xem bảng phím') && menu.includes('Bấm [Đổi phím] để đổi phím hay dùng') &&
+  menu.includes('Đổi phím') && !menu.includes('chưa đổi được trong game'), '');
 check('controls screen: ESC closes it (showControls state)',
   menu.includes('showControls') && menu.includes('this.showControls = false'), '');
 check('controls screen: compact tab state exists (pc/touch)',

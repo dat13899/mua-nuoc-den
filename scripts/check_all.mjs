@@ -249,6 +249,14 @@ if (aimcam.status !== 0) {
   failed = true;
   console.log(`!! check_aimcam.mjs FAILED (exit ${aimcam.status})`);
 }
+// fix-tutorial-rebind check (B5 5-step new-player tutorial + A9 key
+// rebind + health panel at 390px — not a numbered phase)
+console.log('\n=== check_tutorial.mjs ===');
+const tutorial = spawnSync(process.execPath, ['scripts/check_tutorial.mjs'], { stdio: 'inherit' });
+if (tutorial.status !== 0) {
+  failed = true;
+  console.log(`!! check_tutorial.mjs FAILED (exit ${tutorial.status})`);
+}
 // uiux-hud check (unified screen-space UI layout: scale, clusters,
 // panels, zoom independence — not a numbered phase)
 console.log('\n=== check_uiux.mjs ===');

@@ -39,6 +39,9 @@ import {
   type Trait,
 } from '../skills';
 import { WEIGHT_BAND_NAME, weightBand } from '../weight';
+// fix-tutorial-rebind (B5): gợi ý nghề dễ sống nhất cho người mới
+// (theo số liệu nghề/kỹ năng thật — xem src/tutorial.ts).
+import { BEGINNER_OCCUPATION_TIP } from '../tutorial';
 // uiux-hud: the columns scroll (wheel + drag) on short screens —
 // see creationScrollLayout in uilayout.ts.
 import { creationScrollLayout } from '../uilayout';
@@ -282,6 +285,8 @@ export class CreationScene extends Phaser.Scene {
         color: '#cccccc',
       }),
     );
+    // fix-tutorial-rebind (B5): gợi ý nghề dễ sống nhất cho người mới.
+    c.add(mkText(30, 74, BEGINNER_OCCUPATION_TIP, { fontSize: '14px', color: '#8ab84a' }));
 
     const colW = Math.floor((W - 90) / 3);
     const colX = [30, 30 + colW + 15, 30 + 2 * (colW + 15)];

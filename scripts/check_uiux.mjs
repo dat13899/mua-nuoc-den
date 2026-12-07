@@ -263,16 +263,24 @@ for (const [H, wantMax] of [[881, 0], [390, 10]]) {
 // (beta / sleep / antidepressant), so fullH is 234 + statusH +
 // wounds*26 — the 390px cases now show fewer wound rows (the panel
 // still caps at 374 and the rows still scroll).
+// fix-tutorial-rebind (A9): màn thấp (H < 500) dùng bản COMPACT —
+// hàng trạng thái 22px, hàng vết thương 22px, footer gộp 1 dòng,
+// chrome 176px — nên ở 390px thấy đủ 3 hàng vết thương khi có 3 dòng
+// trạng thái (xem healthPanelLayout trong uilayout.ts). Desktop giữ
+// nguyên số cũ.
 {
   const L = M.healthPanelLayout(390, 3, 5);
-  check('health 390px, 3 statuses + 5 wounds: panel capped at 374, 2 wounds visible, scrollable',
-    L.panelH === 374 && L.visibleWounds === 2 && L.scrollable === true, JSON.stringify(L));
+  check('health 390px, 3 statuses + 5 wounds: compact 352px panel, all 5 visible, no scroll',
+    L.panelH === 352 && L.visibleWounds === 5 && L.scrollable === false, JSON.stringify(L));
   const L2 = M.healthPanelLayout(881, 3, 5);
   check('health 881px, 3 statuses + 5 wounds: full 436px panel, all 5 visible, no scroll',
     L2.panelH === 436 && L2.visibleWounds === 5 && L2.scrollable === false, JSON.stringify(L2));
   const L3 = M.healthPanelLayout(390, 1, 5);
-  check('health 390px, 1 status + 5 wounds: 374px panel, 4 wounds visible, scrollable',
-    L3.panelH === 374 && L3.visibleWounds === 4 && L3.scrollable === true, JSON.stringify(L3));
+  check('health 390px, 1 status + 5 wounds: compact 308px panel, all 5 visible, no scroll',
+    L3.panelH === 308 && L3.visibleWounds === 5 && L3.scrollable === false, JSON.stringify(L3));
+  const L4 = M.healthPanelLayout(390, 5, 5);
+  check('health 390px, 5 status rows + 5 wounds: panel capped at 374, 4 wounds visible, scrollable',
+    L4.panelH === 374 && L4.visibleWounds === 4 && L4.scrollable === true, JSON.stringify(L4));
 }
 
 // --- stats severity colours --------------------------------------------------

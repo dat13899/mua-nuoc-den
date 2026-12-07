@@ -1202,7 +1202,19 @@ import {
 } from '../touch';
 // uiux-fix (4): định tuyến lăn chuột thuần (wheelRoute) + (5) vùng an
 // toàn màn hình (probeSafeInsets / resolveSafeInsets).
-import { wheelRoute } from '../controls';
+import { keyLabel, loadKeymap, resolveKeyCode, wheelRoute, type Keymap } from '../controls';
+// fix-tutorial-rebind (B5/A9): nhiệm vụ mở đầu 5 bước (src/tutorial.ts
+// — thuần) + đổi phím (keymap).
+import {
+  TUTORIAL_STEPS,
+  completeTutorialStep,
+  freshTutorialState,
+  tutorialCurrentStep,
+  tutorialFromSave,
+  tutorialSaveData,
+  type TutorialState,
+  type TutorialStepId,
+} from '../tutorial';
 import { ZERO_INSETS, resolveSafeInsets, type SafeInsets } from '../safearea';
 import { getEffectiveDpr } from '../display';
 
@@ -1553,6 +1565,13 @@ export class MapScene extends Phaser.Scene {
   private nightRect!: Phaser.GameObjects.Rectangle;
   private flashRect!: Phaser.GameObjects.Rectangle;
   private keys!: Record<string, Phaser.Input.Keyboard.Key>;
+  // fix-tutorial-rebind (A9): keymap đổi phím đã lưu (localStorage) —
+  // keyDown/keyJustDown dịch mã mặc định qua đây trước khi đọc phím.
+  private keymap: Keymap = {};
+  // fix-tutorial-rebind (B5): nhiệm vụ mở đầu 5 bước + panel của nó
+  // (reset trong create(): run mới thì bật, load save thì khôi phục).
+  private tutorial: TutorialState = freshTutorialState();
+  private tutorialPanel: Phaser.GameObjects.Container | null = null;
   private player = { x: 0, y: 0, moving: false, running: false, walkPhase: 0, facing: 1 };
   // attack facing in world coords (unit vector); updated from movement
   private faceDir = { x: 1, y: 0 };
@@ -2340,6 +2359,14 @@ export class MapScene extends Phaser.Scene {
     const saved = this.registry.get('continueSave') as SaveData | undefined;
     this.loadedSave = saved ?? null;
     this.registry.remove('continueSave'); // apply once — scene.restart() must not re-apply it
+    // fix-tutorial-rebind (A9): đọc keymap đổi phím đã lưu (localStorage).
+    this.keymap = loadKeymap();
+    // fix-tutorial-rebind (B5): run mới thì tutorial bật; load save thì
+    // khôi phục tiến độ dở dang — save CŨ không có trường tutorial thì
+    // không hiện (coi như đã qua giai đoạn tân thủ).
+    this.tutorial = this.loadedSave
+      ? tutorialFromSave(this.loadedSave.run.tutorial)
+      : freshTutorialState();
     // GĐ10: a continued run keeps its ORIGINAL seed — shutoffs, car
     // spawns and the weather timeline are all derived from it, so the
     // seed must be swapped in BEFORE they are rolled below.
@@ -2779,7 +2806,7 @@ export class MapScene extends Phaser.Scene {
     const kb = this.input.keyboard;
     if (kb) {
       this.keys = kb.addKeys(
-        'W,A,S,D,UP,DOWN,LEFT,RIGHT,ZERO,SHIFT,J,SPACE,ONE,TWO,THREE,E,I,TAB,ESC,U,Q,X,ENTER,C,B,N,F,G,V,H,K,R,P,T,Y,L,M,F9,O,Z,CTRL',
+        'W,A,S,D,UP,DOWN,LEFT,RIGHT,ZERO,ONE,TWO,THREE,FOUR,FIVE,SIX,SEVEN,EIGHT,NINE,SHIFT,SPACE,ENTER,TAB,ESC,J,E,I,C,B,N,F,G,V,H,K,R,P,T,Y,L,M,O,Z,U,Q,X,F1,F2,F3,F4,F5,F6,F7,F8,F9,F10,F11,F12,CTRL',
       ) as Record<string, Phaser.Input.Keyboard.Key>;
       // UI polish: F9 toggles the debug overlay (FPS / position / map counts)
       kb.on('keydown-F9', () => {
@@ -3069,6 +3096,9 @@ export class MapScene extends Phaser.Scene {
     // fix-touch-portrait: hint mode — banner nhỏ, không chặn (màn dọc
     // chơi được).
     this.rotateOverlay = new RotateOverlay(this, 5000, 'hint');
+    // fix-tutorial-rebind (B5): panel nhiệm vụ mở đầu — chỉ run mới
+    // (load save cũ đã qua bước thì buildTutorialPanel tự ẩn).
+    this.buildTutorialPanel();
     this.updateHud();
   }
 
@@ -5482,6 +5512,10 @@ export class MapScene extends Phaser.Scene {
       if (def.kind === 'drink') this.sfx.drink();
       else this.sfx.eat();
       this.inventory.removeItem(inst);
+      // fix-tutorial-rebind (B5): bước 3 — ăn (chỉ đồ ăn, không tính
+      // uống; đồ ôi chưa xác nhận thì chưa tới đây — xem nhánh
+      // openRottenConfirm ở trên).
+      if (def.kind === 'food') this.onTutorialEvent('eat');
     } else if (def.kind === 'medical') {
       this.useMedical(inst);
     } else if (inst.defId === 'radio') {
@@ -5840,7 +5874,9 @@ export class MapScene extends Phaser.Scene {
    *  fix-touch-portrait: KHÔNG còn chặn ở portrait nữa — màn dọc chơi
    *  được, phím/nút cảm ứng hoạt động như màn ngang. */
   private keyDown(code: string): boolean {
-    const k = this.keys[code];
+    // fix-tutorial-rebind (A9): bàn phím đọc qua keymap đã đổi (vd J
+    // đổi sang K thì đọc phím K); phím ảo cảm ứng vẫn dùng mã mặc định.
+    const k = this.keys[resolveKeyCode(this.keymap, code)];
     return this.vinput.isHeld(code) || (k ? k.isDown : false);
   }
 
@@ -5848,7 +5884,8 @@ export class MapScene extends Phaser.Scene {
    *  của Phaser, cảm ứng dùng VirtualInput consume-on-read (hết hạn sau
    *  500ms nếu không ai đọc) — semantics giống nhau nên 1 đường code dùng chung. */
   private keyJustDown(code: string): boolean {
-    const k = this.keys[code];
+    // fix-tutorial-rebind (A9): như keyDown — đọc phím đã đổi.
+    const k = this.keys[resolveKeyCode(this.keymap, code)];
     return this.vinput.justPressed(code) || (k ? Phaser.Input.Keyboard.JustDown(k) : false);
   }
 
@@ -5927,6 +5964,15 @@ export class MapScene extends Phaser.Scene {
     // used to render at 0.75x because their container scale was the
     // fit scale only, with no 1/zoom compensation.
     if (this.hud) this.placeUi(this.hud, HUD_X, HUD_Y);
+    // fix-tutorial-rebind (B5): panel nhiệm vụ mở đầu nằm ngay dưới
+    // cụm HUD trái (theo uiWorldRect thật — HUD dài thêm thì panel tự
+    // dời xuống); ẩn ở portrait như các panel khác.
+    if (this.tutorialPanel) {
+      this.tutorialPanel.setVisible(!this.portraitMode);
+      if (!this.portraitMode) {
+        this.placeUi(this.tutorialPanel, HUD_X, this.uiWorldRect.y + this.uiWorldRect.h + 8);
+      }
+    }
     if (this.ctxText && this.uiCtxRect.w > 0) {
       this.placeUi(this.ctxText, w / 2, this.uiCtxRect.y + this.uiCtxRect.h);
     }
@@ -8494,6 +8540,9 @@ export class MapScene extends Phaser.Scene {
       },
       // GĐ65: drunkenness — drunk meter 0..100
       alcohol: { level: this.alcohol.level },
+      // fix-tutorial-rebind (B5): tiến độ nhiệm vụ mở đầu 5 bước
+      // (save cũ không có trường này → load coi như đã xong, không hiện).
+      tutorial: tutorialSaveData(this.tutorial),
       // GĐ17: modified windows & upper-floor sheet ropes
       windows: [...this.windowStates.entries()].map(([key, state]) => ({ key, state: { ...state } })),
       sheetRopes: this.sheetRopes.map((rp) => ({ ...rp })),
@@ -11385,10 +11434,86 @@ export class MapScene extends Phaser.Scene {
       // GĐ10: the creak
       this.sfx.door(true);
       this.showNotice('Đã mở cửa');
+      // fix-tutorial-rebind (B5): bước 1 — mở cửa nhà gần nhất.
+      this.onTutorialEvent('open_door');
       // GĐ13: opening the door of an alarmed house from outside may
       // set off its burglar alarm (power + first entry only)
       this.maybeTriggerAlarm(bIdx);
     }
+  }
+
+  // --- fix-tutorial-rebind (B5): nhiệm vụ mở đầu 5 bước --------------
+  /**
+   * 1 sự kiện game vừa xảy ra có thể là 1 bước tutorial (mở cửa / lấy
+   * đồ / ăn / chắn ván / ngủ). Chỉ bước HIỆN TẠI mới tick (xem
+   * completeTutorialStep); xong cả 5 thì chúc mừng ngắn gọn rồi ẩn
+   * hẳn panel. Tiến độ lưu vào save qua collectSaveData.
+   */
+  private onTutorialEvent(stepId: TutorialStepId): void {
+    if (!this.tutorial.active) return;
+    const next = completeTutorialStep(this.tutorial, stepId);
+    if (next === this.tutorial) return;
+    this.tutorial = next;
+    if (this.tutorial.completed) {
+      this.showNotice('Chúc mừng! Bạn đã biết những việc đầu tiên cần làm — chúc sống sót lâu!');
+    }
+    this.buildTutorialPanel();
+  }
+
+  /** Nhãn phím hiện tại của 1 mã mặc định (vd E đã đổi sang F thì hiện
+   *  "F") — panel tutorial luôn đúng với phím người chơi đang dùng. */
+  private tutorialKeyLabel(code: string): string {
+    return keyLabel(resolveKeyCode(this.keymap, code));
+  }
+
+  /** (Re)build panel nhiệm vụ mở đầu — dưới cụm HUD trái. Không active
+   *  (save cũ / đã xong cả 5) thì hủy panel, không hiện lại. Vị trí
+   *  theo uiWorldRect nên HUD dài thêm (radio / súng) panel tự dời
+   *  xuống — đặt vị trí thật trong layoutDimOverlays() mỗi frame. */
+  private buildTutorialPanel(): void {
+    if (this.tutorialPanel) {
+      this.tutorialPanel.destroy(true);
+      this.tutorialPanel = null;
+    }
+    if (!this.tutorial.active) return;
+    const W = 360;
+    const ROW_H = 20;
+    const H = 30 + TUTORIAL_STEPS.length * ROW_H + 10;
+    const c = this.add
+      .container(0, 0)
+      .setScrollFactor(0)
+      .setDepth(1000);
+    this.tutorialPanel = c;
+    const mkText = (
+      x: number,
+      y: number,
+      text: string,
+      style: { fontSize?: string; color?: string },
+    ): Phaser.GameObjects.Text =>
+      this.add
+        .text(x, y, text, {
+          fontFamily: UI_FONT,
+          fontSize: style.fontSize ?? '14px',
+          color: style.color ?? '#ffffff',
+          padding: { x: 6, y: 3 },
+        })
+        .setScrollFactor(0);
+    c.add(this.add.rectangle(0, 0, W, H, 0x141414, 0.9).setOrigin(0, 0));
+    c.add(this.add.rectangle(0, 0, W, H).setOrigin(0, 0).setStrokeStyle(1, 0x8a8a8a));
+    const cur = tutorialCurrentStep(this.tutorial);
+    c.add(mkText(10, 6, `Nhiệm vụ mở đầu (${this.tutorial.done.length}/5)`, { fontSize: '14px', color: '#ffd75e' }));
+    TUTORIAL_STEPS.forEach((step, i) => {
+      const done = this.tutorial.done.includes(step.id);
+      const isCur = cur?.id === step.id;
+      const keys = step.keyCodes.map((k) => `[${this.tutorialKeyLabel(k)}]`).join(' ');
+      const mark = done ? '✓' : isCur ? '►' : '○';
+      c.add(
+        mkText(10, 30 + i * ROW_H, `${mark} ${i + 1}. ${step.title}${keys ? ` ${keys}` : ''}`, {
+          fontSize: '14px',
+          color: done ? '#7ad07a' : isCur ? '#ffd75e' : '#aaaaaa',
+        }),
+      );
+    });
   }
 
   /**
@@ -11890,6 +12015,8 @@ export class MapScene extends Phaser.Scene {
       // storage never reaches here.
       if (this.openContainer) this.markContainerLooted(this.openContainer.building, this.openContainer.furn);
       this.showNotice(`Đã lấy: ${itemDef(inst).name}`);
+      // fix-tutorial-rebind (B5): bước 2 — lục tủ, lấy đồ.
+      this.onTutorialEvent('loot');
       this.selIndex = Math.max(0, Math.min(this.selIndex, contItems.length - 1));
       this.buildPanel();
     } else if (this.selPanel === 'inv' && contItems) {
@@ -12466,15 +12593,17 @@ export class MapScene extends Phaser.Scene {
     closeBtn.on('pointerdown', () => this.closeHealth());
     c.add(closeBtn);
     // status lines (Knox infection / bleeding / pain / poisoning)
-    let y = 44;
+    // fix-tutorial-rebind (A9): các bước y theo layout (compact màn
+    // thấp: 22px — xem healthPanelLayout), không hard-code nữa.
+    let y = L.statusStartY;
     if (statuses.length === 0) {
       c.add(mkText(16, y, 'Khỏe mạnh — không có vết thương.', { fontSize: '14px', color: '#7ad07a' }));
-      y += 24;
+      y += L.statusRowH;
     } else {
       for (const line of statuses) {
         const bad = line.startsWith('NHIỄM') || line.includes('chảy máu') || line.includes('nguy kịch');
         c.add(mkText(16, y, line, { fontSize: '14px', color: bad ? '#ff6a5a' : '#ffd75e' }));
-        y += 24;
+        y += L.statusRowH;
       }
     }
     // GĐ51: weight — always one line, right after the statuses
@@ -12484,7 +12613,7 @@ export class MapScene extends Phaser.Scene {
         color: weightBand(this.weight.kg) === 'normal' ? '#7ad07a' : '#ff9a7a',
       }),
     );
-    y += 24;
+    y += L.statusRowH;
     // GĐ66: clothing totals — always one line, right after weight
     // (counted in the layout above, like weight)
     c.add(
@@ -12493,34 +12622,34 @@ export class MapScene extends Phaser.Scene {
         color: '#c8c8c8',
       }),
     );
-    y += 24;
+    y += L.statusRowH;
     // GĐ56: nicotine withdrawal — one line when a Smoker is past the
     // smoke-free delay (counted in the layout above, like weight)
     if (wLine) {
       c.add(mkText(16, y, wLine, { fontSize: '14px', color: '#ff9a7a' }));
-      y += 24;
+      y += L.statusRowH;
     }
     // GĐ60: blood — one line when bloody (counted in the layout
     // above, like weight / withdrawal)
     if (bLine) {
       c.add(mkText(16, y, bLine, { fontSize: '14px', color: '#ff9a7a' }));
-      y += 24;
+      y += L.statusRowH;
     }
     // GĐ65: drunkenness — one line when drunk (counted in the layout
     // above, like weight / withdrawal / blood)
     if (dLine) {
       c.add(mkText(16, y, dLine, { fontSize: '14px', color: '#e0a060' }));
-      y += 24;
+      y += L.statusRowH;
     }
     // GĐ63: psychiatric medicines — one line per active drug
     // (counted in the layout above, like weight / withdrawal / blood)
     for (const line of medLines) {
       c.add(mkText(16, y, line, { fontSize: '14px', color: '#9ac8e0' }));
-      y += 24;
+      y += L.statusRowH;
     }
     // wound rows (click to select) — only the visible slice is drawn;
     // the rest scrolls with the wheel (healthScroll, in rows).
-    y += 6;
+    y += L.woundGap;
     const scrollable = L.scrollable;
     c.add(
       mkText(16, y, scrollable ? 'Vết thương: (lăn chuột để xem thêm)' : 'Vết thương:', {
@@ -12528,8 +12657,8 @@ export class MapScene extends Phaser.Scene {
         color: '#9ac8e0',
       }),
     );
-    y += 24;
-    const ROW_H = PANEL_ROW_H;
+    y += L.woundHeaderH;
+    const ROW_H = L.woundRowH;
     if (wounds.length === 0) {
       c.add(mkText(16, y, '(Không có vết thương)', { fontSize: '14px', color: '#aaaaaa' }));
       y += ROW_H;
@@ -12550,7 +12679,7 @@ export class MapScene extends Phaser.Scene {
       });
     }
     // treatment buttons for the selected wound + medicines
-    const btnY = y + 10;
+    const btnY = y + L.btnGap;
     const mkBtn = (x: number, label: string, cb: () => void): void => {
       const b = mkText(x, btnY, label, { fontSize: '14px', backgroundColor: '#4a6a8a' });
       b.setInteractive({ useHandCursor: true });
@@ -12597,7 +12726,7 @@ export class MapScene extends Phaser.Scene {
         bx += 128;
       }
     }
-    const btnY2 = btnY + 30;
+    const btnY2 = btnY + L.btnRowStep;
     const mkBtn2 = (x: number, label: string, cb: () => void): void => {
       const b = mkText(x, btnY2, label, { fontSize: '14px', backgroundColor: '#6a4a8a' });
       b.setInteractive({ useHandCursor: true });
@@ -12612,7 +12741,7 @@ export class MapScene extends Phaser.Scene {
     );
     // GĐ63: psychiatric medicines — a third button row (the layout
     // constant in healthPanelLayout counts 3 medicine rows now).
-    const btnY3 = btnY + 60;
+    const btnY3 = btnY + 2 * L.btnRowStep;
     const mkBtn3 = (x: number, label: string, cb: () => void): void => {
       const b = mkText(x, btnY3, label, { fontSize: '14px', backgroundColor: '#6a4a8a' });
       b.setInteractive({ useHandCursor: true });
@@ -12630,8 +12759,14 @@ export class MapScene extends Phaser.Scene {
     );
     // UI polish: footer split in two lines — the old single line was
     // ~105 chars and ran past the panel's right edge.
-    c.add(mkText(16, H - 46, 'Chuột: chọn vết thương  |  U băng, L khử trùng, K khâu, R gỡ băng, Y nẹp', { fontSize: '14px', color: '#cccccc' }));
-    c.add(mkText(16, H - 24, 'P giảm đau, T kháng sinh', { fontSize: '14px', color: '#cccccc' }));
+    // fix-tutorial-rebind (A9): màn thấp gộp 1 dòng (đủ chỗ cho 3 hàng
+    // vết thương — xem healthPanelLayout compact).
+    if (L.footerLines === 1) {
+      c.add(mkText(16, H - 22, 'Chuột chọn vết thương | U băng, L khử trùng, K khâu, R gỡ băng, Y nẹp, P giảm đau, T kháng sinh', { fontSize: '14px', color: '#cccccc' }));
+    } else {
+      c.add(mkText(16, H - 46, 'Chuột: chọn vết thương  |  U băng, L khử trùng, K khâu, R gỡ băng, Y nẹp', { fontSize: '14px', color: '#cccccc' }));
+      c.add(mkText(16, H - 24, 'P giảm đau, T kháng sinh', { fontSize: '14px', color: '#cccccc' }));
+    }
     // keep the wound count in sync for the per-tick refresh check
     this.healthWoundCount = wounds.length;
   }
@@ -13784,6 +13919,9 @@ export class MapScene extends Phaser.Scene {
       const door = this.getDoor(a.bIdx);
       this.emitNoise('dismantle', door.mid.x, door.mid.y); // hammering
       this.showNotice(`Đã chắn ván (${s.planks}/${BARRICADE.maxPlanks})`);
+      // fix-tutorial-rebind (B5): bước 4 — đóng ván chắn cửa (timed
+      // action xong thật, không phải lúc bấm Z — xem tryBarricade).
+      this.onTutorialEvent('barricade');
       this.gainSkillXp('carpentry', SKILL_XP.carpentryBarricade);
       if (this.invOpen) this.buildPanel();
     } else if (a.kind === 'unbarricade' && a.bIdx !== undefined) {
@@ -15550,6 +15688,9 @@ export class MapScene extends Phaser.Scene {
     this.sleepAlarmHour = alarmHour;
     if (alarmHour !== null) this.alarmHour = alarmHour;
     this.sleeping = true;
+    // fix-tutorial-rebind (B5): bước 5 — ngủ khi mệt (ngủ thật, kể cả
+    // ngủ gục do say — xem startSleep).
+    this.onTutorialEvent('sleep');
     this.sleepWakeMin =
       alarmHour !== null ? alarmWakeAt(this.clockMin, alarmHour) : sleepWakeAt(this.clockMin);
     this.showSleepOverlay();
@@ -17618,6 +17759,8 @@ export class MapScene extends Phaser.Scene {
     removeDefs(this.inventory, 'nails', BARRICADE.nailsPerPlank);
     addWindowPlank(st);
     this.showNotice(`Đã đóng ván chắn cửa sổ (${st.planks}/${WINDOW_BARRICADE_MAX})`);
+    // fix-tutorial-rebind (B5): bước 4 — chắn ván cả cửa sổ cũng tính.
+    this.onTutorialEvent('barricade');
   }
 
   private tryUnbarricadeWindow(bIdx: number, winIdx: number): void {

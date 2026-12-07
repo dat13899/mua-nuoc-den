@@ -493,20 +493,77 @@ export function cookPanelLayout(
 
 /** Health: wounds scroll by row (wheel) when there are more than fit.
  *  chrome = 204 (title + headers + 2 button rows + footers, see
- *  buildHealthPanel). */
+ *  buildHealthPanel).
+ *
+ *  B5/A9-fix (panel Sức khỏe màn 390px): đo thật — ở màn 390px panel
+ *  bị chặn ở 374px; chrome desktop 234px + 5 hàng trạng thái (3 dòng
+ *  trạng thái + cân nặng + quần áo, mỗi hàng 24px = 120px) đã ăn
+ *  354px, chỉ còn 20px cho vết thương → floor(20/26) = 0 → max(1, 0)
+ *  = 1 hàng (check_uiux cũ đo với statusCount=3 thì ra 2 hàng — cả 2
+ *  đều thiếu so với yêu cầu thấy đủ 3 hàng). Không thể nhét 3 hàng
+ *  26px vào 20px còn lại nếu giữ nguyên chrome, nên màn thấp
+ *  (screenH < 500) dùng bản COMPACT: hàng trạng thái 22px, hàng vết
+ *  thương 22px, tiêu đề/status bắt đầu ở y=36, footer gộp 1 dòng,
+ *  chrome 176px — 374 - 176 - 110 (5 hàng trạng thái) = 88px, vừa
+ *  đúng 4 hàng 22px (3 hàng yêu cầu + dư 1 hàng). Desktop giữ nguyên
+ *  số cũ (234 / 24 / 26) để không đổi layout đã kiểm mắt. */
 export function healthPanelLayout(
   screenH: number,
   statusCount: number,
   woundCount: number,
-): { panelH: number; visibleWounds: number; scrollable: boolean } {
+): {
+  panelH: number;
+  visibleWounds: number;
+  scrollable: boolean;
+  /** true khi màn thấp — buildHealthPanel vẽ theo các số compact. */
+  compact: boolean;
+  statusRowH: number;
+  woundRowH: number;
+  /** y bắt đầu vẽ các dòng trạng thái (sau tiêu đề). */
+  statusStartY: number;
+  /** Khoảng trống trước tiêu đề "Vết thương:". */
+  woundGap: number;
+  /** Chiều cao dòng tiêu đề "Vết thương:". */
+  woundHeaderH: number;
+  /** Khoảng trống trước hàng nút đầu tiên. */
+  btnGap: number;
+  /** Khoảng cách giữa các hàng nút thuốc. */
+  btnRowStep: number;
+  /** Số dòng footer (2 desktop, 1 compact — gộp 1 dòng). */
+  footerLines: 1 | 2;
+} {
   // GĐ63: +30 for the third medicine button row (beta blockers /
   // sleeping pills / antidepressants, btnY3 = btnY + 60) — the footer
   // still clears it by the same 24px as the two-row layout did.
-  const statusH = Math.max(1, statusCount) * 24;
+  const compact = screenH < 500;
+  const statusRowH = compact ? 22 : 24;
+  const woundRowH = compact ? 22 : 26;
+  const statusH = Math.max(1, statusCount) * statusRowH;
   const fullH = 234 + statusH + Math.max(1, woundCount) * 26;
-  const panelH = Math.min(fullH, screenH - 16);
-  const visibleWounds = Math.max(1, Math.floor((panelH - 234 - statusH) / 26));
-  return { panelH, visibleWounds, scrollable: woundCount > visibleWounds };
+  // Compact: 36 (tiêu đề) + statusH + 4 (gap) + 22 (tiêu đề vết
+  // thương) + wounds*22 + 8 (gap) + 56 (2 khoảng hàng nút 28px) +
+  // 20 (cao nút) + 30 (footer 1 dòng + lề) = 176 + statusH + wounds*22.
+  const compactH = 176 + statusH + Math.max(1, woundCount) * woundRowH;
+  const panelH = Math.min(compact ? compactH : fullH, screenH - 16);
+  // Desktop giữ nguyên công thức cũ (check_meds assert chuỗi này);
+  // compact dùng chrome 176 / hàng 22px.
+  const visibleWounds = compact
+    ? Math.max(1, Math.floor((panelH - 176 - statusH) / 22))
+    : Math.max(1, Math.floor((panelH - 234 - statusH) / 26));
+  return {
+    panelH,
+    visibleWounds,
+    scrollable: woundCount > visibleWounds,
+    compact,
+    statusRowH,
+    woundRowH,
+    statusStartY: compact ? 36 : 44,
+    woundGap: compact ? 4 : 6,
+    woundHeaderH: compact ? 22 : 24,
+    btnGap: compact ? 8 : 10,
+    btnRowStep: compact ? 28 : 30,
+    footerLines: compact ? 1 : 2,
+  };
 }
 
 /** Skills: 17 rows x 30px = 606px tall in one column — it overflows a

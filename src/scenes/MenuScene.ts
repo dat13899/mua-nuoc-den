@@ -33,7 +33,19 @@ import {
 // controls-rework: bảng phím đầy đủ là nguồn duy nhất (src/controls.ts)
 // — màn "Điều khiển" trong Cài đặt + bảng ở "Hướng dẫn" đều render
 // từ đây, không hard-code bảng phím ở 2 nơi nữa.
-import { CONTROL_GROUPS, controlPanelLayout } from '../controls';
+// fix-tutorial-rebind (A9): đổi phím — keymap load/save + tryRebind.
+import {
+  CONTROL_GROUPS,
+  REBINDABLE_ACTIONS,
+  browserCodeToPhaserCode,
+  controlPanelLayout,
+  defaultKeymap,
+  keyLabel,
+  loadKeymap,
+  saveKeymap,
+  tryRebind,
+  type Keymap,
+} from '../controls';
 // uiux-hud: the menu's vertical budget (compact steps on short
 // screens) lives in uilayout.ts so the check can prove the column +
 // footer fit at every screen height.
@@ -51,6 +63,12 @@ export class MenuScene extends Phaser.Scene {
   // controls-rework: màn "Điều khiển" trong Cài đặt (bảng phím đầy đủ
   // PC + cảm ứng, chỉ liệt kê — chưa đổi được phím trong game).
   private showControls = false;
+  // fix-tutorial-rebind (A9): đổi phím — keymap hiện tại (localStorage),
+  // màn đổi phím (showRebind), phím đang chờ bấm mới (capturingRebind).
+  private keymap: Keymap = defaultKeymap();
+  private showRebind = false;
+  private capturingRebind: string | null = null;
+  private rebindMessage = '';
   // Màn thấp (H < 500): panel Điều khiển chia 2 tab vì không đủ chỗ
   // hiện cả PC + cảm ứng cùng lúc.
   private controlsTab: 'pc' | 'touch' = 'pc';
@@ -68,6 +86,11 @@ export class MenuScene extends Phaser.Scene {
     this.settings = loadAudioSettings();
     this.touchSettings = loadTouchSettings();
     this.gfxSettings = loadGraphicsSettings();
+    // fix-tutorial-rebind (A9): keymap đổi phím đã lưu.
+    this.keymap = loadKeymap();
+    this.showRebind = false;
+    this.capturingRebind = null;
+    this.rebindMessage = '';
     // portrait-fix: the rotate prompt lives outside `ui` (buildUi
     // destroys + recreates `ui`, the overlay must survive that).
     this.rotateOverlay = new RotateOverlay(this, 100);
@@ -77,9 +100,20 @@ export class MenuScene extends Phaser.Scene {
       // portrait-fix: Enter does nothing in portrait — the prompt
       // says rotate first.
       kb.on('keydown-ENTER', () => {
+        // fix-tutorial-rebind (A9): đang chờ bấm phím mới thì Enter
+        // không được bắt đầu game mới (nó là phím chờ gán, không nhận).
+        if (this.capturingRebind) return;
         if (!isPortrait(this.scale.width, this.scale.height)) this.startNewGame();
       });
       kb.on('keydown-ESC', () => {
+        // fix-tutorial-rebind (A9): đang chờ bấm phím mới thì Esc chỉ
+        // hủy việc bắt phím, không đóng panel.
+        if (this.capturingRebind) {
+          this.capturingRebind = null;
+          this.rebindMessage = 'Đã hủy đổi phím.';
+          this.buildUi();
+          return;
+        }
         if (this.showHelp || this.showSettings || this.showControls) {
           this.showHelp = false;
           this.showSettings = false;
@@ -87,12 +121,41 @@ export class MenuScene extends Phaser.Scene {
           this.buildUi();
         }
       });
+      // fix-tutorial-rebind (A9): bắt phím mới khi đang đổi phím.
+      kb.on('keydown', (ev: KeyboardEvent) => this.onRebindKey(ev));
     }
     const onResize = (): void => this.buildUi();
     this.scale.on('resize', onResize);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.scale.off('resize', onResize);
     });
+  }
+
+  /** fix-tutorial-rebind (A9): bắt 1 lần nhấn phím khi đang đổi phím.
+   *  Phím không gán được (mũi tên / Enter / Tab / Esc / Ctrl...) thì
+   *  bỏ qua, vẫn chờ. Trùng phím thì báo holder, vẫn chờ bấm phím
+   *  khác (không gán đè lén). Đổi được thì lưu localStorage ngay. */
+  private onRebindKey(ev: KeyboardEvent): void {
+    if (!this.capturingRebind) return;
+    const action = REBINDABLE_ACTIONS.find((a) => a.id === this.capturingRebind);
+    if (!action) {
+      this.capturingRebind = null;
+      return;
+    }
+    const code = browserCodeToPhaserCode(ev.code);
+    if (!code) return;
+    const res = tryRebind(this.keymap, action.id, code);
+    if (res.ok) {
+      this.keymap = res.map;
+      saveKeymap(this.keymap);
+      this.rebindMessage = `Đã đổi ${action.label} thành [${keyLabel(code)}] — vào game là có hiệu lực.`;
+      this.capturingRebind = null;
+    } else if (res.reason === 'conflict') {
+      this.rebindMessage = `Phím [${keyLabel(code)}] đã dùng cho ${res.holder} — bấm phím khác (Esc để hủy).`;
+    } else {
+      this.rebindMessage = `Phím [${keyLabel(code)}] không đổi được — chỉ dùng phím chữ/số/F1–F12/Space/Shift.`;
+    }
+    this.buildUi();
   }
 
   private startNewGame(): void {
@@ -532,9 +595,27 @@ export class MenuScene extends Phaser.Scene {
     close.on('pointerdown', () => {
       this.showControls = false;
       this.showHelp = false;
+      this.showRebind = false;
+      this.capturingRebind = null;
       this.buildUi();
     });
     c.add(close);
+    // fix-tutorial-rebind (A9): màn Đổi phím — render thay bảng phím
+    // khi bấm [Đổi phím]; xem renderRebindPanel.
+    const rebindBtn = mkText(px + L.panelW - 210, py - 4, 'Đổi phím', { fontSize: '16px', backgroundColor: '#4a6a8a' });
+    rebindBtn.setInteractive({ useHandCursor: true });
+    rebindBtn.setPadding(10, 10);
+    rebindBtn.on('pointerdown', () => {
+      this.showRebind = true;
+      this.capturingRebind = null;
+      this.rebindMessage = '';
+      this.buildUi();
+    });
+    c.add(rebindBtn);
+    if (this.showRebind) {
+      this.renderRebindPanel(c, mkText, px, py, L.panelW, L.panelH);
+      return;
+    }
     let y = py + 28;
     if (L.compact) {
       // Tab [Bàn phím] / [Cảm ứng] (chỉ màn thấp).
@@ -573,11 +654,90 @@ export class MenuScene extends Phaser.Scene {
     }
     // uiux-fix (3b): màn thấp bỏ dòng ghi chú (đủ chỗ cho 17 hàng/cột
     // — xem controlPanelLayout); desktop vẫn hiện.
+    // fix-tutorial-rebind (A9): phím HAY DÙNG đổi được (xem [Đổi phím]
+    // góc trên) — dòng ghi chú cũ nói phím không đổi được đã bỏ.
     if (L.showNote) {
-      c.add(mkText(px, py + L.panelH - 24, 'Phím cố định theo mẫu Project Zomboid — chưa đổi được trong game.', {
+      c.add(mkText(px, py + L.panelH - 24, 'Bấm [Đổi phím] để đổi phím hay dùng — đổi xong lưu lại, vào game là có hiệu lực.', {
         fontSize: '14px',
         color: '#aaaaaa',
       }));
     }
+  }
+
+  /** fix-tutorial-rebind (A9): màn Đổi phím — 13 phím hay dùng (xem
+   *  REBINDABLE_ACTIONS trong src/controls.ts), 2 cột x 7 hàng.
+   *  Bấm vào phím rồi nhấn phím mới để đổi; trùng thì báo, không gán
+   *  đè lén; [Đặt lại mặc định] trả về phím gốc. */
+  private renderRebindPanel(
+    c: Phaser.GameObjects.Container,
+    mkText: (
+      x: number,
+      y: number,
+      text: string,
+      style: { fontSize?: string; color?: string; backgroundColor?: string },
+    ) => Phaser.GameObjects.Text,
+    px: number,
+    py: number,
+    panelW: number,
+    panelH: number,
+  ): void {
+    let y = py + 28;
+    c.add(mkText(px, y, 'ĐỔI PHÍM — bấm vào 1 phím rồi nhấn phím mới (Esc để hủy)', {
+      fontSize: '14px',
+      color: '#ffd75e',
+    }));
+    y += 26;
+    c.add(mkText(px, y, 'Chỉ đổi được phím hay dùng (di chuyển, chém, tương tác, xô, nạp đạn, túi đồ, lén, chạy, chế tạo, sức khỏe).', {
+      fontSize: '14px',
+      color: '#aaaaaa',
+    }));
+    y += 26;
+    const colW = Math.floor((panelW - 20) / 2);
+    const rowH = 30;
+    REBINDABLE_ACTIONS.forEach((a, i) => {
+      const col = Math.floor(i / 7);
+      const row = i % 7;
+      const x = px + col * colW;
+      const ry = y + row * rowH;
+      const capturing = this.capturingRebind === a.id;
+      c.add(mkText(x, ry, a.label, { fontSize: '14px', color: capturing ? '#ffd75e' : '#dddddd' }));
+      const b = mkText(x + 170, ry - 2, capturing ? 'Nhấn phím mới…' : `[${keyLabel(this.keymap[a.id] ?? a.id)}]`, {
+        fontSize: '14px',
+        backgroundColor: capturing ? '#8a6a26' : '#4a6a8a',
+      });
+      b.setInteractive({ useHandCursor: true });
+      b.setPadding(8, 4);
+      b.on('pointerdown', () => {
+        this.capturingRebind = capturing ? null : a.id;
+        this.rebindMessage = '';
+        this.buildUi();
+      });
+      c.add(b);
+    });
+    const btnY = y + 7 * rowH + 8;
+    const reset = mkText(px, btnY, 'Đặt lại mặc định', { fontSize: '14px', backgroundColor: '#8a3a26' });
+    reset.setInteractive({ useHandCursor: true });
+    reset.setPadding(10, 8);
+    reset.on('pointerdown', () => {
+      this.keymap = defaultKeymap();
+      saveKeymap(this.keymap);
+      this.capturingRebind = null;
+      this.rebindMessage = 'Đã đặt lại phím mặc định.';
+      this.buildUi();
+    });
+    c.add(reset);
+    const back = mkText(px + 190, btnY, '← Về bảng phím', { fontSize: '14px', backgroundColor: '#4a6a8a' });
+    back.setInteractive({ useHandCursor: true });
+    back.setPadding(10, 8);
+    back.on('pointerdown', () => {
+      this.showRebind = false;
+      this.capturingRebind = null;
+      this.buildUi();
+    });
+    c.add(back);
+    if (this.rebindMessage) {
+      c.add(mkText(px, btnY + 44, this.rebindMessage, { fontSize: '14px', color: '#ffd75e' }));
+    }
+    void panelH;
   }
 }

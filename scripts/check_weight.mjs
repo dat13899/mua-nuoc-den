@@ -339,7 +339,10 @@ check('scene: Health panel shows the weight line (layout counts its row)', (() =
   // window 4000 -> 4600 (GĐ63): the med-lines block in the status area
   // pushed the weight-line draw to offset 4093; the game code is
   // unchanged (the line is still drawn right after the statuses).
-  const body = scene.slice(i, i + 4600);
+  // window 4600 -> 4800 (fix-tutorial-rebind): the layout-driven row
+  // steps (L.statusRowH / L.statusStartY) added lines above the
+  // weight-line draw; behaviour unchanged.
+  const body = scene.slice(i, i + 4800);
   return body.includes('weightLine(this.weight.kg)') && body.includes('Math.max(1, statuses.length) + 1');
 })(), '');
 check('scene: collectSaveData persists weight (kg + kcalToday + lastDay)', (() => {
