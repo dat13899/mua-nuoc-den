@@ -6,8 +6,9 @@
 // later 10% of the missing condition, Aiming gates shotgun 2 /
 // pistol 3 / rifle 4, donor's loaded rounds refunded), the scene
 // wiring (repairGun timed action spent only on completion, "Gộp
-// súng" bag button, R chain untouched — repair is maintenance, not
-// combat), the save migration (validateSave accepts an old save with
+// súng" bag button, R chain reload-only (fix-interact-loot A5: car
+// repair left R for the right-click menu / 'Sửa xe' pill) — repair is
+// maintenance, not combat), the save migration (validateSave accepts an
 // a kit; deserializeInventory + migrateRemovedItems drop it and
 // remap the worn / equipped indices; repairs ride on the instance),
 // and the starting pistol (every new character starts with a loaded
@@ -286,13 +287,13 @@ check('scene: bag panel has a "Gộp súng" button — worn gun + donor in the b
   scene.includes('findDonorGun(this.inventory, inst)') && !scene.includes("'Lau súng'"), '');
 check('scene: the 50/20/10 taper is visible where the player decides — tryRepairGun previews the exact gain from the repair count',
   scene.includes('repairRestoreFrac(repairsDone(gun))') && scene.includes('Đang gộp súng (+${gain}% độ bền)'), '');
-check('scene: R chain untouched — R still routes car repair / reload, never repairGun',
+check('scene: R chain — R is reload-only (fix-interact-loot A5: car repair left R for the menu / pill), never repairGun',
   (() => {
-    const rAt = scene.indexOf("if (this.keyJustDown('R'))");
+    const rAt = scene.indexOf("if (this.keyJustDown('R')) this.tryReload();");
     const mAt = scene.indexOf("if (this.keyJustDown('M'))", rAt);
     if (rAt < 0 || mAt < 0) return false;
     const block = scene.slice(rAt, mAt);
-    return block.includes('tryReload()') && block.includes('tryRepair()') && !block.includes('tryRepairGun');
+    return block.includes('tryReload()') && !block.includes('tryRepair()') && !block.includes('tryRepairGun');
   })(), '');
 check('scene: R precedence comment records that repair is deliberately NOT on R',
   scene.includes('GĐ82: gun REPAIR is deliberately NOT on R'), '');

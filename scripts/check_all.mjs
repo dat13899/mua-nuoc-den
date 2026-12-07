@@ -936,5 +936,15 @@ if (balance.status !== 0) {
   failed = true;
   console.log(`!! check_balance.mjs FAILED (exit ${balance.status})`);
 }
+// fix-interact-loot (A4 + A5 + B6): right-click context menu listing all
+// nearby interactions, R reload-only (car repair in the menu / 'Sửa xe'
+// pill), touch shows 2-3 nearest interactions as pills, "Lấy tất cả"
+// loot-all respecting carry capacity, Shift-click quick transfer.
+console.log('\n=== check_interactloot.mjs ===');
+const interactloot = spawnSync(process.execPath, ['scripts/check_interactloot.mjs'], { stdio: 'inherit' });
+if (interactloot.status !== 0) {
+  failed = true;
+  console.log(`!! check_interactloot.mjs FAILED (exit ${interactloot.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

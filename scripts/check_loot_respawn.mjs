@@ -276,10 +276,17 @@ check('7 the driving branch runs the sweep', (() => {
   const i = scene.indexOf('flies while driving too');
   return i > 0 && scene.slice(i, i + 250).includes('this.tickLootRespawn()');
 })(), '');
-check('7 taking an item records the loot — exactly one call site, guarded by openContainer', (() => {
+check('7 taking an item records the loot — both take paths (single + take-all), guarded by openContainer', (() => {
+  // definition + transferSelected + transferAll (fix-interact-loot B6:
+  // "Lấy tất cả" is a second take path, so it records the loot too)
   const calls = (scene.match(/markContainerLooted\(/g) || []).length;
-  return calls === 2 && scene.includes('if (this.openContainer) this.markContainerLooted(');
+  return calls === 3 && scene.includes('if (this.openContainer) this.markContainerLooted(');
 })(), `markContainerLooted( occurrences: ${(scene.match(/markContainerLooted\(/g) || []).length}`);
+check('7 the take-all path also records the loot (only when it actually took something)', (() => {
+  const i = scene.indexOf('private transferAll');
+  const body = scene.slice(i, i + 1500);
+  return body.includes('if (taken > 0 && this.openContainer)') && body.includes('markContainerLooted');
+})(), '');
 check('7 the take hook sits in the take-from-container branch (not the store branch)', (() => {
   const i = scene.indexOf('private transferSelected');
   const body = scene.slice(i, i + 2000);

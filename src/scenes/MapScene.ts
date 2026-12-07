@@ -407,7 +407,7 @@ import {
   evaluateMilestones,
   rollMetaEvent,
 } from '../metaEvents';
-import { findNearestWithin, formatMilestoneBadge } from '../sceneHelpers';
+import { contextMenuLabel, findNearestWithin, formatMilestoneBadge } from '../sceneHelpers';
 // GĐ32–GĐ34: Hanoi 1993 NPCs & barter, Escape from Hanoi campaign/challenges, Paper-Doll & zombie roles
 import {
   NPC_ROLE_LABEL,
@@ -1194,6 +1194,7 @@ import {
   loadTouchSettings,
   pinchZoom,
   shouldShowTouchControls,
+  type TouchActionId,
   type TouchContext,
   type TouchSettings,
 } from '../touch';
@@ -1324,6 +1325,10 @@ type InteractKind =
   | 'generator'
   // GĐ9: car (enter), pump (gas station)
   | 'car'
+  // fix-interact-loot (A5): sửa xe — KHÔNG còn trên phím R; chỉ xuất
+  // hiện trong menu chuột phải / pill 'Sửa xe' (mục tổng hợp, không do
+  // updateNearestInteract gom — xem openContextMenu).
+  | 'repairCar'
   // GĐ73: strip a window off a donor car / fit a spare pane (pill kinds)
   | 'removeWindow'
   | 'installWindow'
@@ -1613,6 +1618,15 @@ export class MapScene extends Phaser.Scene {
   private panel: Phaser.GameObjects.Container | null = null;
   private panelRect = { x: 0, y: 0, w: 0, h: 0 };
   private nearestInteract: Interactable | null = null;
+  // fix-interact-loot (A4): TẤT CẢ tương tác khả thi gần đó (cùng danh
+  // sách updateInteract gom — E chỉ lấy mục gần nhất, menu chuột phải
+  // liệt kê hết, cảm ứng lấy 3 mục đầu làm pill). Xếp theo khoảng cách.
+  private nearInteracts: Interactable[] = [];
+  // fix-interact-loot (A4): menu chuột phải (PC) — container + vùng
+  // màn hình của nó (để chặn drag/đánh khi bấm vào menu).
+  private contextMenuOpen = false;
+  private contextMenu: Phaser.GameObjects.Container | null = null;
+  private contextMenuRect = { x: 0, y: 0, w: 0, h: 0 };
   private notice = '';
   private noticeT = 0; // s left to show the notice
   // GĐ67: the heavy-load hint was already shown this carrying
@@ -2625,6 +2639,19 @@ export class MapScene extends Phaser.Scene {
         this.wakeUp('Đã dậy');
         return;
       }
+      // fix-interact-loot (A4): menu chuột phải là modal — bấm vào menu
+      // do dòng của nó xử lý; bấm ra ngoài thì đóng menu và nuốt luôn
+      // click đó (không drag map / không đánh); chuột phải lần nữa cũng
+      // chỉ đóng, không mở lại ở chỗ mới.
+      if (this.contextMenuOpen) {
+        if (this.pointerInContextMenu(pointer.x, pointer.y)) return;
+        this.closeContextMenu();
+        return;
+      }
+      if (pointer.rightButtonDown()) {
+        this.openContextMenuAt(pointer.x, pointer.y);
+        return;
+      }
       if (this.anyPanelOpen() && this.pointerOnPanel(pointer.x, pointer.y)) return;
       // A3: chuột trái CHỈ đánh, chuột phải mới rê camera; cảm ứng giữ
       // nguyên (1 ngón rê, tap = đánh). Nút giữa / nút khác: bỏ qua.
@@ -3022,6 +3049,9 @@ export class MapScene extends Phaser.Scene {
       toWorld: (sx, sy) => this.screenToUiPoint(sx, sy),
       worldScale: () => 1 / (this.cameras.main.zoom || 1),
       safeInsets: () => this.safeInsets,
+      // fix-interact-loot (A4/A5): action không có phím PC riêng —
+      // pill 'Sửa xe' (R đã trả cho nạp đạn) + pill interact2/3
+      onAction: (action, phase) => this.handleTouchAction(action, phase),
     });
     this.touchOverlay.create();
     // portrait-fix: the rotate prompt (depth 5000, above HUD/panels/
@@ -4163,6 +4193,9 @@ export class MapScene extends Phaser.Scene {
         this.updateZombies(dt);
         this.updatePickups();
         this.updateInteract();
+        // fix-interact-loot (A4): menu chuột phải tự đóng khi không còn
+        // hợp lệ (mở bảng / lên xe / ngủ / tạm dừng / bắt đầu việc timed)
+        if (this.contextMenuOpen && !this.contextMenuCanOpen()) this.closeContextMenu();
         // GĐ2: walking away from an open container closes the loot panel
         // GĐ4: same for a built crate (stable furniture id, not index)
         if (this.openContainer) {
@@ -5057,7 +5090,10 @@ export class MapScene extends Phaser.Scene {
       else if (!this.anyPanelOpen()) this.tryExercise();
     }
     if (this.keyJustDown('E')) {
-      if (this.invOpen) this.closeInventory();
+      // fix-interact-loot (A4): menu chuột phải đang mở thì E chỉ đóng
+      // menu (không chạy tương tác — tránh bấm nhầm mục gần nhất).
+      if (this.contextMenuOpen) this.closeContextMenu();
+      else if (this.invOpen) this.closeInventory();
       else if (this.craftOpen) this.closeCraft();
       else if (this.cookOpen) this.closeCook();
       else if (this.plotOpen) this.closePlot();
@@ -5150,25 +5186,26 @@ export class MapScene extends Phaser.Scene {
       else if (!this.anyPanelOpen()) this.tryDismantle();
     }
     // GĐ9: car actions on foot (only when no panel is open):
-    // T = open the trunk, R = repair, M = hotwire a locked car
+    // T = open the trunk, R = reload, M = hotwire a locked car
     // (controls-rework: hotwire moved L -> M so L can be the skills
     // panel, like Zomboid — M was freed when sneak moved to C)
+    // fix-interact-loot (A5): R CHỈ nạp đạn / thông nòng (vanilla) —
+    // kể cả khi đang đứng gần xe. Sửa xe KHÔNG còn trên R nữa: dùng
+    // menu chuột phải vào xe ('Sửa xe') hoặc pill 'Sửa xe' trên cảm
+    // ứng (tryRepair, đi qua onAction — xem handleTouchAction).
     // GĐ11: R precedence (documented, tested in check_firearms.mjs):
     //   1. health panel open -> R removes a bandage (handled in the
     //      healthOpen block below; this block is gated on !anyPanelOpen,
-    //      so a panel always wins over car/gun)
-    //   2. standing near a car -> R repairs the car
-    //   3. otherwise -> R reloads the equipped gun (or clears a jam);
-    //      with no gun equipped it keeps the old repair hint.
+    //      so a panel always wins over the gun)
+    //   2. otherwise -> R reloads the equipped gun (or clears a jam);
+    //      with no gun equipped it notices (repair hint moved to the
+    //      right-click menu / 'Sửa xe' pill).
     //   GĐ82: gun REPAIR is deliberately NOT on R — R is the
-    //   combat-urgent chain above; repair is maintenance, done from
-    //   the bag panel ("Gộp súng").
+    //   combat-urgent key; repair is maintenance, done from the bag
+    //   panel ("Gộp súng") for guns and from the menu / pill for cars.
     if (!this.anyPanelOpen() && !this.placing) {
       if (this.keyJustDown('T')) this.tryOpenTrunk();
-      if (this.keyJustDown('R')) {
-        if (this.nearestCarIdx() !== null) this.tryRepair();
-        else this.tryReload();
-      }
+      if (this.keyJustDown('R')) this.tryReload();
       if (this.keyJustDown('M')) this.tryHotwire();
     }
     // GĐ5: G = dig a farm plot (needs a hoe, on grass); V = dig for worms
@@ -5204,6 +5241,8 @@ export class MapScene extends Phaser.Scene {
     if (esc && this.exercisePanelOpen) this.closeExercisePanel();
     if (esc && this.rottenConfirmOpen) this.closeRottenConfirm();
     if (esc && this.alarmPanelOpen) this.closeAlarmPanel();
+    // fix-interact-loot (A4): Esc đóng menu chuột phải (không tạm dừng)
+    if (esc && this.contextMenuOpen) this.closeContextMenu();
     // GĐ10: Esc with nothing open pauses the game (Save & quit to menu)
     if (
       esc &&
@@ -5218,6 +5257,7 @@ export class MapScene extends Phaser.Scene {
       !this.exercisePanelOpen &&
       !this.alarmPanelOpen &&
       !this.victoryOpen &&
+      !this.contextMenuOpen &&
       !this.placing
     ) {
       this.togglePause();
@@ -6032,6 +6072,9 @@ export class MapScene extends Phaser.Scene {
       sneaking: this.sneaking,
       interactKind: this.ridingBike ? 'bike' : (this.nearestInteract?.kind ?? null),
       interactLabel: this.ridingBike ? 'Xuống xe' : (this.nearestInteract?.label ?? null),
+      // fix-interact-loot (A4): 3 tương tác gần nhất — nút TƯƠNG TÁC
+      // tròn là [0], pill interact2/interact3 là [1]/[2]
+      interactOptions: this.nearInteracts.slice(0, 3).map((t) => ({ kind: t.kind, label: t.label })),
       doorPlanks: this.nearestBarricade ? this.nearestBarricade.planks : null,
       // GĐ14: steel plates on the nearest door (for the Hàn cửa / Gỡ thép pills)
       doorMetal: this.nearestBarricade ? this.nearestBarricade.metal : null,
@@ -6049,6 +6092,27 @@ export class MapScene extends Phaser.Scene {
         : false,
       gunJammed: isGunInst(this.equippedWeapon) && (this.equippedWeapon?.jammed ?? false),
     };
+  }
+
+  /** fix-interact-loot (A4/A5): nút cảm ứng KHÔNG có phím PC riêng —
+   *  pill 'Sửa xe' và pill tương tác thứ 2/3 — do scene xử lý trực
+   *  tiếp thay vì đi qua VirtualInput. Trả true = đã xử lý (overlay
+   *  không pressKey nữa). 'release' chỉ nuốt lần nhả tương ứng.
+   *  Pill 'Sửa xe' PHẢI đi đường này: phím R của nó giờ luôn là nạp
+   *  đạn khi đang cầm súng, nên bấm pill mà đi qua R sẽ nạp đạn thay
+   *  vì sửa xe. */
+  private handleTouchAction(action: TouchActionId, phase: 'press' | 'release'): boolean {
+    if (action === 'repair' || action === 'interact2' || action === 'interact3') {
+      if (phase === 'press') {
+        if (action === 'repair') this.tryRepair();
+        else {
+          const t = this.nearInteracts[action === 'interact2' ? 1 : 2];
+          if (t) this.interact(t);
+        }
+      }
+      return true;
+    }
+    return false;
   }
 
   private movePlayer(dt: number): void {
@@ -8014,7 +8078,14 @@ export class MapScene extends Phaser.Scene {
   private tryReload(): void {
     const w = this.equippedWeapon;
     if (!w || !isGunInst(w)) {
-      this.showNotice('Đứng gần xe để sửa (trong 3m)');
+      // fix-interact-loot (A5): R chỉ nạp đạn — không cầm súng thì báo
+      // đường sửa xe mới (menu chuột phải / pill 'Sửa xe') thay cho gợi
+      // ý sửa xe cũ.
+      this.showNotice(
+        this.nearestCarIdx() !== null
+          ? 'Không cầm súng — sửa xe bằng menu chuột phải / pill "Sửa xe"'
+          : 'Không cầm súng — R chỉ nạp đạn khi đang cầm súng',
+      );
       return;
     }
     const def = itemDef(w);
@@ -8061,8 +8132,9 @@ export class MapScene extends Phaser.Scene {
    * B42) — a 5s timed action. The donor is only consumed when the
    * repair FINISHES (like every timed action, cancelling costs
    * nothing). Deliberately NOT on the R chain: R is combat-urgent
-   * (bandage > car repair > reload / clear jam); repair is
-   * maintenance, done from the bag panel ("Gộp súng" button).
+   * (bandage > reload / clear jam); repair is maintenance, done from
+   * the bag panel ("Gộp súng" button). (fix-interact-loot: car repair
+   * left R the same way — menu chuột phải / pill 'Sửa xe'.)
    * Blocked while another timed action runs and while driving /
    * riding (same danger blocks as exercise) — a zombie hit
    * interrupts the repair like any other timed action.
@@ -9699,7 +9771,12 @@ export class MapScene extends Phaser.Scene {
     const px = this.player.x;
     const py = this.player.y;
     let best: Interactable | null = null;
+    // fix-interact-loot (A4): giữ lại TOÀN BỘ ứng viên (không chỉ mục
+    // gần nhất) để menu chuột phải liệt kê hết + cảm ứng hiện 2–3 pill.
+    // Thứ tự ưu tiên của E không đổi: best vẫn là dist nhỏ nhất.
+    const all: Interactable[] = [];
     const consider = (c: Interactable): void => {
+      all.push(c);
       if (!best || c.dist < best.dist) best = c;
     };
     // doors of nearby buildings (within DOOR_REACH of the door opening —
@@ -10102,9 +10179,9 @@ export class MapScene extends Phaser.Scene {
           ? `Xe hỏng (${CAR_TYPES[c.type].name})`
           : locked
             ? windowBroken(c)
-              ? `Xe khóa (${CAR_TYPES[c.type].name}) — [E] lên xe · [M] câu dây · [T] cốp · [R] sửa · [F] hút xăng`
-              : `Xe khóa (${CAR_TYPES[c.type].name}) — [E] đập kính · [M] câu dây · [T] cốp · [R] sửa · [F] hút xăng`
-            : `Xe ${CAR_TYPES[c.type].name} — [E] lên xe · [T] cốp · [R] sửa · [F] hút xăng`;
+              ? `Xe khóa (${CAR_TYPES[c.type].name}) — [E] lên xe · [M] câu dây · [T] cốp · [F] hút xăng`
+              : `Xe khóa (${CAR_TYPES[c.type].name}) — [E] đập kính · [M] câu dây · [T] cốp · [F] hút xăng`
+            : `Xe ${CAR_TYPES[c.type].name} — [E] lên xe · [T] cốp · [F] hút xăng`;
         consider({ kind: 'car', label, dist: carBestD, car: carBest });
         // GĐ73: window work on this car — a donor car's intact glass
         // can be stripped (pane for a smashed window elsewhere), and a
@@ -10322,11 +10399,16 @@ export class MapScene extends Phaser.Scene {
       consider({ kind: 'exercise', label: 'Tập thể dục', dist: 999 });
     }
     this.nearestInteract = best;
+    // fix-interact-loot (A4): danh sách đầy đủ, gần nhất trước — E lấy
+    // [0], menu chuột phải liệt kê hết, cảm ứng lấy 3 mục đầu.
+    this.nearInteracts = all.sort((a, b) => a.dist - b.dist);
   }
 
-  /** Press E: door / container / ground item / bed / crate (nearest wins). */
-  private interact(): void {
-    const t = this.nearestInteract;
+  /** Press E: door / container / ground item / bed / crate (nearest wins).
+   * fix-interact-loot (A4): menu chuột phải / pill cảm ứng truyền đúng
+   * mục đã chọn; không truyền gì thì lấy mục gần nhất như cũ (E). */
+  private interact(t: Interactable | null = null): void {
+    t = t ?? this.nearestInteract;
     if (!t) return;
     if (t.kind === 'door' && t.building !== undefined) {
       this.toggleDoor(t.building);
@@ -10445,6 +10527,10 @@ export class MapScene extends Phaser.Scene {
     } else if (t.kind === 'installWindow' && t.car !== undefined) {
       // GĐ73: E fits a spare pane into a smashed window
       this.tryInstallCarWindow(t.car);
+    } else if (t.kind === 'repairCar' && t.car !== undefined) {
+      // fix-interact-loot (A5): sửa xe — chỉ từ menu chuột phải / pill
+      // 'Sửa xe'; R đã trả lại cho nạp đạn / thông nòng
+      this.tryRepair();
     } else if (t.kind === 'pump' && t.pump !== undefined) {
       // GĐ9: E fills gasoline cans from the station supply (10s, 5 units)
       this.fillAtPump(t.pump);
@@ -10459,6 +10545,155 @@ export class MapScene extends Phaser.Scene {
         this.showNotice('Túi đã đầy — không nhặt được');
       }
     }
+  }
+
+  // --- fix-interact-loot (A4): menu chuột phải (PC, kiểu vanilla) --------
+  // Click chuột phải mở menu liệt kê TẤT CẢ tương tác gần đó (cùng danh
+  // sách updateInteract gom — E chỉ lấy mục gần nhất). Bấm 1 dòng thì
+  // chạy đúng hành động đó; bấm ra ngoài / chuột phải lần nữa / Esc / E
+  // thì đóng menu. Menu KHÔNG mở khi đang lái xe, đạp xe, ngủ, tạm
+  // dừng, đặt đồ, làm việc timed, hoặc đang mở bảng khác — và tự đóng
+  // khi các điều kiện đó xuất hiện (xem update()). Thế giới KHÔNG dừng
+  // khi menu mở (như vanilla); mục đã chọn được kiểm tra còn trong tầm
+  // không trước khi chạy (đi xa rồi bấm thì chỉ báo, không làm).
+  private contextMenuCanOpen(): boolean {
+    return (
+      !this.paused &&
+      !this.gameOver &&
+      !this.sleeping &&
+      this.driving === null &&
+      this.ridingBike === null &&
+      !this.anyPanelOpen() &&
+      !this.placing &&
+      !this.timed &&
+      !this.portraitMode
+    );
+  }
+
+  /** Khóa ổn định của 1 mục tương tác (để kiểm tra mục trong menu còn
+   *  trong tầm không — nearInteracts dựng lại mỗi frame nên không so
+   *  được bằng tham chiếu). */
+  private interactKey(t: Interactable): string {
+    const p: (string | number)[] = [t.kind];
+    if (t.building !== undefined) p.push(`b${t.building}`);
+    if (t.furn !== undefined) p.push(t.furn);
+    if (t.winIdx !== undefined) p.push(`w${t.winIdx}`);
+    if (t.car !== undefined) p.push(`c${t.car}`);
+    if (t.pump !== undefined) p.push(`p${t.pump}`);
+    if (t.corpse !== undefined) p.push(`corp${t.corpse}`);
+    if (t.campfire !== undefined) p.push(`cf${t.campfire}`);
+    if (t.trap !== undefined) p.push(`tr${t.trap}`);
+    if (t.rabbitCarcass !== undefined) p.push(`rb${t.rabbitCarcass}`);
+    if (t.deerCarcass !== undefined) p.push(`dr${t.deerCarcass}`);
+    if (t.fawnCarcass !== undefined) p.push(`fw${t.fawnCarcass}`);
+    if (t.plot !== undefined) p.push(t.plot);
+    if (t.collector !== undefined) p.push(`col${t.collector}`);
+    if (t.generator !== undefined) p.push(`gen${t.generator}`);
+    if (t.composter !== undefined) p.push(`comp${t.composter}`);
+    if (t.crate !== undefined) p.push(`cr${t.crate}`);
+    if (t.npcId !== undefined) p.push(`npc${t.npcId}`);
+    if (t.bike !== undefined) p.push(`bk${t.bike}`);
+    if (t.ropeKey !== undefined) p.push(t.ropeKey);
+    if (t.portalTo !== undefined) p.push(t.portalTo);
+    if (t.coopTargetId !== undefined) p.push(`coop${t.coopTargetId}`);
+    if (t.bunkerId !== undefined) p.push(`bnk${t.bunkerId}`);
+    if (t.ground) p.push(`g${t.ground.x.toFixed(1)},${t.ground.y.toFixed(1)}:${t.ground.item.defId}`);
+    if (t.washSource !== undefined) p.push(t.washSource);
+    return p.join('|');
+  }
+
+  /** Mục menu còn trong tầm tương tác không (tính lại mỗi frame). */
+  private isStillNear(t: Interactable): boolean {
+    if (t.kind === 'repairCar') return this.nearestCarIdx() === t.car;
+    const k = this.interactKey(t);
+    return this.nearInteracts.some((n) => this.interactKey(n) === k);
+  }
+
+  private pointerInContextMenu(x: number, y: number): boolean {
+    const r = this.contextMenuRect;
+    return r.w > 0 && x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
+  }
+
+  /** Chuột phải vào bản đồ: mở menu ở đúng điểm bấm (im lặng nếu
+   *  không mở được / không có tương tác nào gần đó). */
+  private openContextMenuAt(sx: number, sy: number): void {
+    if (!this.contextMenuCanOpen()) return;
+    const items = [...this.nearInteracts];
+    // fix-interact-loot (A5): sửa xe sống trong menu này (cùng pill
+    // 'Sửa xe' trên cảm ứng) — xe hỏng hoàn toàn thì không sửa được.
+    const carIdx = this.nearestCarIdx();
+    if (carIdx !== null) {
+      const car = this.cars[carIdx];
+      if (car && !carWrecked(car)) {
+        items.push({ kind: 'repairCar', label: 'Sửa xe', dist: 0, car: carIdx });
+      }
+    }
+    if (items.length === 0) return;
+    this.openContextMenu(sx, sy, items);
+  }
+
+  private openContextMenu(sx: number, sy: number, items: Interactable[]): void {
+    this.closeContextMenu();
+    const ROW_H = 26;
+    const PAD_X = 10;
+    const PAD_Y = 6;
+    const c = this.add.container(0, 0).setScrollFactor(0).setDepth(1600);
+    this.contextMenu = c;
+    // nền + highlight (vẽ sau khi đo chữ để vừa dòng dài nhất)
+    const bg = this.add.rectangle(0, 0, 10, 10, 0x141414, 0.96).setOrigin(0, 0);
+    bg.setStrokeStyle(2, 0x8a8a8a);
+    const hl = this.add.rectangle(0, 0, 10, ROW_H, 0x3a5a7a, 0.9).setOrigin(0, 0).setVisible(false);
+    c.add([bg, hl]);
+    let maxW = 0;
+    const rows: Phaser.GameObjects.Text[] = [];
+    items.forEach((item, i) => {
+      const t = this.add
+        .text(PAD_X, PAD_Y + i * ROW_H, contextMenuLabel(item.label), {
+          fontFamily: UI_FONT,
+          fontSize: '14px',
+          color: '#ffffff',
+        })
+        .setScrollFactor(0);
+      t.setInteractive({ useHandCursor: true });
+      t.on('pointerover', () => {
+        hl.setVisible(true).setPosition(2, PAD_Y + i * ROW_H - 2);
+      });
+      t.on('pointerout', () => hl.setVisible(false));
+      t.on('pointerdown', () => {
+        this.closeContextMenu();
+        if (!this.isStillNear(item)) {
+          this.showNotice('Đã đi xa — không còn trong tầm tương tác');
+          return;
+        }
+        this.interact(item);
+      });
+      maxW = Math.max(maxW, t.width);
+      rows.push(t);
+      c.add(t);
+    });
+    const menuW = Math.ceil(maxW) + PAD_X * 2;
+    const menuH = PAD_Y * 2 + items.length * ROW_H;
+    bg.setSize(menuW, menuH);
+    hl.setSize(menuW - 4, ROW_H);
+    // kẹp trong viewport (điểm bấm gần mép phải/dưới thì menu mở ngược)
+    const W = this.scale.width;
+    const H = this.scale.height;
+    const cx = Math.max(4, Math.min(sx, W - menuW - 4));
+    const cy = Math.max(4, Math.min(sy, H - menuH - 4));
+    const zp = this.screenToUiPoint(cx, cy);
+    c.setPosition(zp.x, zp.y);
+    c.setScale(1 / (this.cameras.main.zoom || 1));
+    this.contextMenuRect = { x: cx, y: cy, w: menuW, h: menuH };
+    this.contextMenuOpen = true;
+  }
+
+  private closeContextMenu(): void {
+    this.contextMenuOpen = false;
+    if (this.contextMenu) {
+      this.contextMenu.destroy();
+      this.contextMenu = null;
+    }
+    this.contextMenuRect = { x: 0, y: 0, w: 0, h: 0 };
   }
 
   // --- GĐ47: exercise (Zomboid: train Strength / Fitness with
@@ -11687,6 +11922,40 @@ export class MapScene extends Phaser.Scene {
     }
   }
 
+  /** fix-interact-loot (B6): "Lấy tất cả" — chuyển hết đồ trong container
+   *  đang mở vào túi, tôn trọng sức mang: món nào quá nặng thì bỏ qua
+   *  (không chặn các món sau) và báo số món bỏ lại. Túi đầy hẳn thì
+   *  không lấy được món nào. Không đóng băng thế giới (panel mở thì
+   *  game vẫn chạy, như vanilla). */
+  private transferAll(): void {
+    const contItems = this.containerItems();
+    if (!contItems || contItems.length === 0) return;
+    let taken = 0;
+    let skipped = 0;
+    for (const inst of [...contItems]) {
+      if (this.inventory.add(inst)) {
+        const i = contItems.indexOf(inst);
+        if (i >= 0) contItems.splice(i, 1);
+        taken++;
+      } else {
+        skipped++;
+      }
+    }
+    // GĐ13: lấy đồ khỏi tủ thế giới thì (re-)start timer hồi đồ 7 ngày
+    if (taken > 0 && this.openContainer) {
+      this.markContainerLooted(this.openContainer.building, this.openContainer.furn);
+    }
+    if (taken === 0) {
+      this.showNotice('Túi đã đầy — không lấy được món nào');
+    } else if (skipped > 0) {
+      this.showNotice(`Đã lấy ${taken} món — ${skipped} món quá nặng, túi đầy`);
+    } else {
+      this.showNotice(`Đã lấy tất cả (${taken} món)`);
+    }
+    this.selIndex = Math.max(0, Math.min(this.selIndex, contItems.length - 1));
+    this.buildPanel();
+  }
+
   private itemLabel(inst: ItemInstance): string {
     const def = itemDef(inst);
     let s = `${def.name}  ${def.weight.toFixed(1)}kg`;
@@ -11882,11 +12151,17 @@ export class MapScene extends Phaser.Scene {
         }
         const t = mkText(x0, y, row, { fontSize: '14px' });
         t.setInteractive({ useHandCursor: true });
-        t.on('pointerdown', () => {
+        t.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
           this.selPanel = panel;
           // clamp the selection to this column's rows
           const maxIdx = panel === 'inv' ? this.inventory.items.length - 1 : (this.containerItems()?.length ?? 0) - 1;
           this.selIndex = Math.max(0, Math.min(idx, Math.max(0, maxIdx)));
+          // fix-interact-loot (B6): Shift-click chuyển nhanh món này
+          // sang bên kia (như Enter) thay vì chỉ chọn nó
+          if ((pointer.event as MouseEvent | undefined)?.shiftKey) {
+            this.transferSelected();
+            return;
+          }
           this.buildPanel();
         });
         c.add(t);
@@ -11965,10 +12240,10 @@ export class MapScene extends Phaser.Scene {
         }
         // GĐ82: donor-gun repair — the selected gun is worn and a
         // donor of the same family is in the bag. NOT on R: R is the
-        // combat-urgent chain (bandage > car repair > reload / clear
-        // jam); repair is maintenance, done here. The gate (Aiming
-        // level, same family) is checked on click and reported as a
-        // notice, like tailoring above.
+        // combat-urgent key (bandage > reload / clear jam); repair is
+        // maintenance, done here. The gate (Aiming level, same family)
+        // is checked on click and reported as a notice, like tailoring
+        // above.
         if (isGunInst(inst) && inst.condition < 100 && findDonorGun(this.inventory, inst)) {
           mkBtn(bx, 'Gộp súng', () => this.tryRepairGun(inst));
           bx += 92;
@@ -11979,9 +12254,11 @@ export class MapScene extends Phaser.Scene {
       }
     } else if (this.selPanel === 'cont' && contItems) {
       mkBtn(leftX, 'Lấy [Enter]', () => this.transferSelected());
+      // fix-interact-loot (B6): "Lấy tất cả" — chỉ hiện khi tủ còn đồ
+      if (contItems.length > 0) mkBtn(leftX + 118, 'Lấy tất cả', () => this.transferAll());
     }
     c.add(
-      mkText(16, H - 26, 'Chuột: chọn  |  Lăn chuột: cuộn  |  U dùng, Q trang bị, X bỏ, Enter lấy/cất', {
+      mkText(16, H - 26, 'Chuột: chọn · Shift+click: chuyển nhanh  |  U dùng, Q trang bị, X bỏ, Enter lấy/cất', {
         fontSize: '14px',
         color: '#cccccc',
       }),

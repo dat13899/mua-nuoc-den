@@ -1031,7 +1031,12 @@ check("fix1-f: overlay attack button binds through TOUCH_ACTION_KEY (no second a
   // eye-fix2: no more per-button bindButton — every button goes through
   // pressButton -> pressKey(TOUCH_ACTION_KEY[action]); the attack hit
   // carries 'attack' (or 'exitCar' while driving) in the hits list.
-  touchSrc.includes('this.p.vinput.pressKey(TOUCH_ACTION_KEY[action])') &&
+  // fix-interact-loot: pressButton first offers the action to onAction
+  // (actions with no PC key: interact2/3, repair pill) and looks the
+  // key up in TOUCH_ACTION_KEY with an explicit Partial cast (the map
+  // has exactly the 31 key-mapped actions) — the shared key path for
+  // key-mapped actions like attack is unchanged.
+  touchSrc.includes('(TOUCH_ACTION_KEY as Partial<Record<TouchActionId, string>>)[action]') &&
   touchSrc.includes("action: driving ? 'exitCar' : 'attack'") &&
   mapSceneSrc.includes("if (this.keyDown('J')) this.attack();"),
   'attack path forked?');

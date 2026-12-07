@@ -58,7 +58,7 @@ export const PC_CONTROL_ROWS: ControlRow[] = [
   { group: 'Di chuyển', key: 'Kéo chuột', codes: [], action: 'Xem xung quanh', ctx: 'any' },
   // --- Chiến đấu ---
   { group: 'Chiến đấu', key: 'J / Click chuột', codes: ['J'], action: 'Chém / Bắn', ctx: 'world', note: 'Giữ J để chém liên tục' },
-  { group: 'Chiến đấu', key: 'R', codes: ['R'], action: 'Nạp đạn / Sửa / Thông nòng', ctx: 'world', note: 'Gần xe: sửa xe; súng kẹt: thông nòng' },
+  { group: 'Chiến đấu', key: 'R', codes: ['R'], action: 'Nạp đạn / Thông nòng', ctx: 'world', note: 'Súng kẹt: thông nòng; sửa xe: menu chuột phải / pill "Sửa xe"' },
   { group: 'Chiến đấu', key: '1 / 2', codes: ['ONE', 'TWO'], action: 'Ăn / Uống nhanh', ctx: 'world' },
   { group: 'Chiến đấu', key: '3', codes: ['THREE'], action: 'Tập thể dục', ctx: 'world' },
   // --- Tương tác & Xây dựng ---
@@ -83,7 +83,7 @@ export const PC_CONTROL_ROWS: ControlRow[] = [
   { group: 'Túi đồ & Bảng', key: 'Q', codes: ['Q'], action: 'Trang bị (trong túi)', ctx: 'panel-inventory', note: 'Khi lái xe: còi xe' },
   { group: 'Túi đồ & Bảng', key: 'X', codes: ['X'], action: 'Bỏ đồ đang chọn', ctx: 'panel-inventory' },
   { group: 'Túi đồ & Bảng', key: 'K', codes: ['K'], action: 'Khâu (bảng Sức khỏe)', ctx: 'panel-health' },
-  { group: 'Túi đồ & Bảng', key: 'R', codes: ['R'], action: 'Gỡ băng (bảng Sức khỏe)', ctx: 'panel-health', note: 'Ngoài bảng: nạp đạn / sửa xe' },
+  { group: 'Túi đồ & Bảng', key: 'R', codes: ['R'], action: 'Gỡ băng (bảng Sức khỏe)', ctx: 'panel-health', note: 'Ngoài bảng: nạp đạn' },
   { group: 'Túi đồ & Bảng', key: 'Y', codes: ['Y'], action: 'Nẹp xương (bảng Sức khỏe)', ctx: 'panel-health' },
   { group: 'Túi đồ & Bảng', key: 'P', codes: ['P'], action: 'Giảm đau (bảng Sức khỏe)', ctx: 'panel-health' },
   { group: 'Túi đồ & Bảng', key: 'T', codes: ['T'], action: 'Kháng sinh (bảng Sức khỏe)', ctx: 'panel-health', note: 'Ngoài bảng: mở cốp xe' },
@@ -117,7 +117,7 @@ export const ALLOWED_CODE_SHARING: Record<string, string[]> = {
   L: ['Kỹ năng', 'Khử trùng (bảng Sức khỏe)', 'Đèn pha (bật/tắt)'],
   P: ['Bản đồ giấy & Ghi chú', 'Giảm đau (bảng Sức khỏe)'],
   Q: ['Trang bị (trong túi)', 'Còi xe'],
-  R: ['Nạp đạn / Sửa / Thông nòng', 'Gỡ băng (bảng Sức khỏe)'],
+  R: ['Nạp đạn / Thông nòng', 'Gỡ băng (bảng Sức khỏe)'],
   T: ['Mở cốp xe', 'Kháng sinh (bảng Sức khỏe)'],
   U: ['Dùng / Đọc (trong túi)', 'Băng bó (bảng Sức khỏe)'],
 };

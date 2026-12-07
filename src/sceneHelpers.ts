@@ -54,3 +54,19 @@ export function findNearestWithin<T extends { x: number; y: number }>(
 export function formatMilestoneBadge(unlockedCount: number, totalCount: number): string {
   return `Cột mốc sinh tồn: ${unlockedCount}/${totalCount}`;
 }
+
+/** fix-interact-loot (A4): nhãn 1 dòng cho menu chuột phải. Nhãn gốc
+ *  của Interactable viết cho phím E ("Xe khóa (Xe con) — [E] đập kính ·
+ *  [M] câu dây · [T] cốp · [F] hút xăng", "Thùng ủ phân: có 3 phân
+ *  compost — E: lấy") — trong menu, hành động của dòng CHÍNH LÀ hành
+ *  động khi bấm nên bỏ hết gợi ý phím khác ([E]/[M]/[T]/[F], "E: ")
+ *  mà giữ lại động từ ("Xe khóa (Xe con) — đập kính", "Thùng ủ phân:
+ *  có 3 phân compost — lấy"). Nhãn không có gợi ý phím thì giữ nguyên. */
+export function contextMenuLabel(label: string): string {
+  let s = label.replace(/\[E\]\s*/g, '');
+  // gợi ý phím khác trong cùng nhãn ("· [M] câu dây", "· [T] cốp",
+  // "· [F] hút xăng") — menu không dùng các phím đó
+  s = s.replace(/\s*·\s*\[[MTF]\][^·]*/g, '');
+  s = s.replace(/ — E: /g, ' — ');
+  return s.trim();
+}

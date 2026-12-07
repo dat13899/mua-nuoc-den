@@ -325,12 +325,18 @@ check('save: applySaveData merges skills over freshSkills() (pre-GĐ11 saves loa
 // --- R-key precedence ------------------------------------------------------------
 check('R precedence (source): health panel open -> R removes a bandage',
   scene.includes("if (this.healthOpen) {") && scene.includes("if (this.keyJustDown('R')) this.treatSelected('removeBandage')"), '');
-check('R precedence (source): near a car -> R repairs, else -> R reloads (jam or reload)',
-  scene.includes("if (this.nearestCarIdx() !== null) this.tryRepair();") &&
-  scene.includes('else this.tryReload();'), '');
-check('R precedence (source): the car/gun R block is gated on no panel open (panel wins)',
+// fix-interact-loot (A5): R is reload-only (vanilla) — even standing
+// next to a car. Car repair moved to the right-click menu ('Sửa xe'
+// entry, kind 'repairCar') and the touch 'Sửa xe' pill (onAction,
+// because the pill's old R key would reload instead of repairing).
+check('R precedence (source): R ALWAYS reloads (jam or reload) — never repairs, even near a car',
+  scene.includes("if (this.keyJustDown('R')) this.tryReload();") &&
+  !scene.includes("if (this.nearestCarIdx() !== null) this.tryRepair();"), '');
+check('R precedence (source): car repair lives in the right-click menu / touch pill, not on R',
+  scene.includes("kind: 'repairCar'") && scene.includes("if (action === 'repair') this.tryRepair();"), '');
+check('R precedence (source): the R block is gated on no panel open (panel wins)',
   (() => {
-    const i = scene.indexOf("if (this.nearestCarIdx() !== null) this.tryRepair();");
+    const i = scene.indexOf("if (this.keyJustDown('R')) this.tryReload();");
     const gate = scene.lastIndexOf('if (!this.anyPanelOpen() && !this.placing)', i);
     return gate !== -1 && i - gate < 400;
   })(), '');

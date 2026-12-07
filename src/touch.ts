@@ -204,12 +204,20 @@ export type TouchActionId =
   | 'trunk' | 'repair' | 'hotwire' | 'siphon'
   | 'headlights' | 'horn' | 'exitCar' | 'refuel'
   | 'place' | 'cancelPlace'
-  | 'reload' | 'clearJam'; // GĐ11: gun reload / jam-clear (both = R)
+  | 'reload' | 'clearJam' // GĐ11: gun reload / jam-clear (both = R)
+  // fix-interact-loot (A4): tương tác gần thứ 2 / thứ 3 (pill) — KHÔNG
+  // có phím PC riêng (không vào TOUCH_ACTION_KEY: check_mobile bắt
+  // đúng 31 map phím); scene xử lý qua onAction của overlay.
+  | 'interact2' | 'interact3';
 
 /** Phím PC tương ứng của mỗi nút cảm ứng (code trong this.keys của MapScene).
  *  controls-rework: theo bảng phím mới chuẩn Zomboid (xem src/controls.ts) —
  *  sneak M -> C, skills K -> L, craft C -> B, barricade B -> Z, hotwire L -> M. */
-export const TOUCH_ACTION_KEY: Record<TouchActionId, string> = {
+/** Action cảm ứng có phím PC tương ứng — interact2/interact3 KHÔNG có
+ *  (fix-interact-loot A4: không phím riêng, scene xử lý qua onAction;
+ *  check_mobile bắt map này đúng 31 phím). */
+export type KeyMappedTouchAction = Exclude<TouchActionId, 'interact2' | 'interact3'>;
+export const TOUCH_ACTION_KEY: Record<KeyMappedTouchAction, string> = {
   attack: 'J',
   interact: 'E',
   run: 'SHIFT',
@@ -285,6 +293,11 @@ export const TOUCH_ACTION_LABEL: Record<TouchActionId, string> = {
   cancelPlace: 'Hủy',
   reload: 'Nạp đạn',
   clearJam: 'Thông nòng',
+  // fix-interact-loot (A4): nhãn tĩnh chỉ là fallback — pill thật lấy
+  // nhãn động từ ctx.interactOptions (xem update()); 'Tương tác' đã có
+  // trong TOUCH_CONTROL_ROWS nên check_controls §7 vẫn pass.
+  interact2: 'Tương tác',
+  interact3: 'Tương tác',
 };
 
 /** Nút nào giữ (held, vd ĐÁNH giữ để chém liên tục) và nút nào chỉ nhấn cạnh. */
@@ -320,6 +333,8 @@ export const TOUCH_ACTION_HELD: Record<TouchActionId, boolean> = {
   cancelPlace: false,
   reload: false,
   clearJam: false,
+  interact2: false,
+  interact3: false,
 };
 
 // ---------------------------------------------------------------------------
@@ -342,6 +357,11 @@ export interface TouchContext {
   /** Loại + nhãn đầy đủ của prompt tương tác gần nhất (nearestInteract). */
   interactKind: string | null;
   interactLabel: string | null;
+  /** fix-interact-loot (A4): các tương tác khả thi gần đó, đã xếp theo
+   *  khoảng cách (cùng danh sách menu chuột phải trên PC, tối đa 3) —
+   *  nút TƯƠNG TÁC tròn là mục [0], pill interact2/interact3 là mục
+   *  [1]/[2]. Thiếu (code cũ / ctx tổng hợp trong check) = chỉ 1 mục. */
+  interactOptions?: { kind: string; label: string }[];
   /** Số ván đang chắn cửa gần nhất; null nếu không gần cửa nào. */
   doorPlanks: number | null;
   /** GĐ14: số tấm thép đang chắn cửa gần nhất; null nếu không gần cửa nào. */
@@ -374,6 +394,13 @@ export function contextButtons(ctx: TouchContext): TouchActionId[] {
   if (ctx.driving || ctx.paused || ctx.gameOver || ctx.sleeping || ctx.panelOpen) return [];
   if (ctx.placing) return ['place', 'cancelPlace'];
   const out: TouchActionId[] = [];
+  // fix-interact-loot (A4): tương tác gần thứ 2 / 3 lên pill — nút
+  // TƯƠNG TÁC tròn đã là mục gần nhất [0]. Đặt trước các pill khác
+  // (đây là hành động E, quan trọng nhất); ctx cũ không có
+  // interactOptions thì không đổi gì (check_mobile giữ nguyên).
+  const opts = ctx.interactOptions ?? [];
+  if (opts.length > 1) out.push('interact2');
+  if (opts.length > 2) out.push('interact3');
   // GĐ11: reload / jam-clear first — when your gun is empty or jammed
   // in a fight, it is the most urgent action; a jammed gun shows
   // "Thông nòng" instead of "Nạp đạn" (reloading a jammed gun is useless).
@@ -427,6 +454,31 @@ export function shortInteractLabel(kind: string | null, label: string | null): s
     case 'fill': return 'Đổ bình';
     case 'fish': return 'Câu cá';
     case 'forage': return 'Hái lượm';
+    // fix-interact-loot (A4): các loại còn lại — pill interact2/3 và
+    // nút TƯƠNG TÁC dùng chung hàm này; nhãn dài nhất 'Nói chuyện'
+    // vẫn vừa vòng tròn (fitFontSize tự nhỏ chữ, xem check_mobile).
+    case 'corpse': return 'Lục xác';
+    case 'burnCorpse': return 'Đốt xác';
+    case 'campfire': return 'Lửa trại';
+    case 'trap': return 'Bẫy';
+    case 'butcher': case 'butcherDeer': case 'butcherFawn': return 'Xẻ thịt';
+    case 'window': return 'Cửa sổ';
+    case 'stairs': return 'Cầu thang';
+    case 'rope': return 'Dây vải';
+    case 'bike': return 'Lên xe';
+    case 'npc': return 'Nói';
+    case 'wash': return 'Rửa máu';
+    case 'leaves': return 'Nhặt lá';
+    case 'composter': return 'Ủ phân';
+    case 'sleepFloor': return 'Ngủ';
+    case 'exercise': return 'Tập';
+    case 'radio_station': return 'Đài';
+    case 'zone_portal': return 'Cổng';
+    case 'coop_heal': return 'Chữa';
+    case 'wartime_bunker': return 'Hầm';
+    case 'removeWindow': return 'Tháo kính';
+    case 'installWindow': return 'Lắp kính';
+    case 'repairCar': return 'Sửa xe';
     default: return 'Tương tác';
   }
 }
@@ -1089,6 +1141,12 @@ export interface TouchOverlayProviders {
    *  — MapScene probe từ trình duyệt, fallback bảo thủ theo thiết bị.
    *  Trả 0 trên desktop (không có vùng cấm hệ thống). */
   safeInsets: () => SafeInsets;
+  /** fix-interact-loot (A4/A5): action KHÔNG có phím PC riêng
+   *  (interact2/interact3, và pill 'repair' sau khi R chỉ còn nạp
+   *  đạn) thì scene tự xử lý thay vì đi qua VirtualInput. Trả true =
+   *  đã xử lý (overlay không pressKey nữa); false = đi đường phím cũ.
+   *  'release' chỉ để nuốt lần nhả tương ứng, scene không làm gì thêm. */
+  onAction?: (action: TouchActionId, phase: 'press' | 'release') => boolean;
 }
 
 /** Con trỏ (chuột/cảm ứng) tối thiểu cần cho hit test thủ công — chỉ
@@ -1224,7 +1282,12 @@ export class TouchOverlay {
       this.p.vinput.runToggle = !this.p.vinput.runToggle;
       return;
     }
-    this.p.vinput.pressKey(TOUCH_ACTION_KEY[action]);
+    // fix-interact-loot (A4/A5): action không phím PC (interact2/3,
+    // pill 'repair') do scene xử lý trực tiếp qua onAction.
+    if (this.p.onAction?.(action, 'press')) return;
+    const key = (TOUCH_ACTION_KEY as Partial<Record<TouchActionId, string>>)[action];
+    if (key === undefined) return; // không phím PC và onAction không nhận
+    this.p.vinput.pressKey(key);
     this.bgForAction(action)?.setScale(0.9);
   }
 
@@ -1233,7 +1296,10 @@ export class TouchOverlay {
    *  bấm (chỉ dọn trạng thái held). */
   releaseButton(action: TouchActionId): void {
     if (action === 'run') return;
-    this.p.vinput.releaseKey(TOUCH_ACTION_KEY[action]);
+    if (this.p.onAction?.(action, 'release')) return;
+    const key = (TOUCH_ACTION_KEY as Partial<Record<TouchActionId, string>>)[action];
+    if (key === undefined) return;
+    this.p.vinput.releaseKey(key);
     this.bgForAction(action)?.setScale(1);
   }
 
@@ -1495,7 +1561,17 @@ export class TouchOverlay {
       // (def.x, def.y), tâm là +w/2, +h/2).
       const wc = pos(def.x + def.w / 2, def.y + def.h / 2);
       label.setPosition(wc.x, wc.y);
-      const text = TOUCH_ACTION_LABEL[action];
+      // fix-interact-loot (A4): pill interact2/3 lấy nhãn ĐỘNG từ mục
+      // tương tác [1]/[2] (vd 'Lục xác', 'Mở cửa'); các pill khác dùng
+      // nhãn tĩnh như cũ.
+      const optIdx = action === 'interact2' ? 1 : action === 'interact3' ? 2 : -1;
+      const text =
+        optIdx >= 0
+          ? shortInteractLabel(
+              ctx.interactOptions?.[optIdx]?.kind ?? null,
+              ctx.interactOptions?.[optIdx]?.label ?? null,
+            )
+          : TOUCH_ACTION_LABEL[action];
       // Nhãn pill tự nhỏ chữ cho vừa khung (khung hẹp nhất ở cỡ S).
       label.setFontSize(Math.max(10, Math.round(fitFontSize(text, 13 * (def.h / 38), def.w - 10) * ws)));
       if (label.text !== text) label.setText(text);
