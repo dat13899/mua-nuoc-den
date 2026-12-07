@@ -438,17 +438,25 @@ check('wiring: melee kill leaves a carcass + [E] hint (no auto meat)',
   !main3d.includes("hunted === 'deer' ? 3 : 1"), '');
 check('wiring: gun kill also leaves a carcass (hitAnimalNear at the impact point)',
   sliceBetween(main3d, 'const aim = 1 + (deep.skills.aiming.level - 1) * 0.1;', 'syncHud();\n}\n\nfunction throwMolotov').includes('hitAnimalNear(player.x + dx * hitDist'), '');
-check('wiring: tryInteractE order is traps -> butcher (8b) -> farming',
+check('wiring: tryInteractE order is traps -> barrel (8b) -> butcher (8c) -> farming',
   main3d.includes('if (tryTrapInteract()) return;') &&
+  main3d.includes('if (tryBarrelInteract()) return;') &&
   main3d.includes('if (tryButcherInteract()) return;') &&
   main3d.includes('if (tryFarmInteract()) return;') &&
-  main3d.indexOf('tryTrapInteract()) return;') < main3d.indexOf('tryButcherInteract()) return;') &&
+  main3d.indexOf('tryTrapInteract()) return;') < main3d.indexOf('tryBarrelInteract()) return;') &&
+  main3d.indexOf('tryBarrelInteract()) return;') < main3d.indexOf('tryButcherInteract()) return;') &&
   main3d.indexOf('tryButcherInteract()) return;') < main3d.indexOf('tryFarmInteract()) return;'), '');
-check('wiring: butcher prompt beats the farm/forage prompt (same order as the handler)',
+check('wiring: butcher prompt sits inside farmPromptText after the barrel, before the farm plot (same order as the handler)',
   (() => {
-    const s = sliceBetween(main3d, 'if (fishing) promptText = `🎣', 'promptEl.style.display');
-    return s.includes('butcherPromptText()') && s.includes('farmPromptText()') &&
-      s.indexOf('butcherPromptText()') < s.indexOf('farmPromptText()');
+    const s = sliceBetween(main3d, 'function farmPromptText()', 'const player = {');
+    return s.includes('butcherPromptText()') && s.includes('barrelLabel3D(') && s.includes('plotLabel3D(p)') &&
+      s.indexOf('barrelLabel3D(') < s.indexOf('butcherPromptText()') &&
+      s.indexOf('butcherPromptText()') < s.indexOf('plotLabel3D(p)');
+  })(), '');
+check('wiring: farm prompt cache key includes the nearest carcass + butcher tools (no stale prompt after a kill)',
+  (() => {
+    const s = sliceBetween(main3d, 'function farmPromptText()', 'const player = {');
+    return s.includes('ncKey ? ncKey.id : -1') && s.includes("countItem('katana')") && s.includes("countItem('axe')");
   })(), '');
 check('wiring: butcher advances the clock + medical tick and pays the 2D yield',
   sliceBetween(main3d, 'function tryButcherInteract()', 'function tryTrapInteract()').includes('ANIMALS3D.butcherMinutes[c.kind]') &&
