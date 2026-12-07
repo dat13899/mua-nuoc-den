@@ -401,7 +401,10 @@ check('scene: completeTimed grants XP via gainSkillXp, drains fatigue, adds stra
   const i = scene.indexOf('private completeTimed');
   // GĐ77: window widened 12000 -> 13000 — the butcher branches grew
   // (sinew + bones) and pushed the exercise branch further down.
-  const body = scene.slice(i, i + 13000);
+  // GĐ78: widened 13000 -> 16000 — the new butcherFawn branch pushed
+  // the exercise branch to 13647 chars in, so the window must cover
+  // the marker PLUS the 1400-char branch body after it.
+  const body = scene.slice(i, i + 16000);
   const j = body.indexOf("a.kind === 'exercise'");
   if (j < 0) return false;
   const b2 = body.slice(j, j + 1400);

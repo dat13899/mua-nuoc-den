@@ -68,6 +68,32 @@
 //     NOT modelled: the game has no trophy/mount system and no
 //     tanning chain (same call as the antlers in GĐ75 — no head
 //     item exists, documented, not stubbed).
+//
+// GĐ78 adds FAWNS (Project Zomboid Build 42 — pzguide.com/hunting,
+// pzfans.com butcher-hook guide B42.21, pindrop.gg animals B42.22.2,
+// read from the game files):
+//   - "Buck (dad), doe (mom), fawn (baby). All are White-Tailed
+//     Deer." / "Deer travel in family groups." The game's own
+//     migration table: deer herds are "2-5 does plus at most 1 buck
+//     and the fawns" — a fawn belongs to a doe's herd, so a fawn
+//     spawns next to a doe and wanders around her (the anchor in
+//     tickAnimal, GĐ78 below), never straying far while calm.
+//   - A fawn gives a "Fawn Hide (Unprocessed)" on the hook (B42) —
+//     the game has only two hide items (small `rabbit_hide`, large
+//     `deer_hide`), so a fawn's hide IS the small-hide item: same
+//     item as a rabbit's, usable in the rabbit-pouch recipe. No
+//     third hide item (documented, not stubbed: the hide already
+//     has a real use).
+//   - B42 publishes no fawn HP / speed / flee radius, and no
+//     per-fawn meat count (the adult female's file yield is
+//     Venison 10-19 + Sinew 3-8). The fawn's numbers are our own,
+//     fitted between the rabbit and the adult deer: smaller, slower
+//     and less wary than an adult (a sprinting player CAN run one
+//     down on foot), 2 meat like a rabbit, 1 sinew ("Bigger animals
+//     give more"), and NO bones — a fawn's bones are too small to
+//     carve into a tool, same call as the rabbit (GĐ77; B42's fawn
+//     bone yield is small bones, not the carvable Animal Bone the
+//     game's single bone item stands for).
 // Yields (own numbers where B42 publishes no count):
 //   - Deer: 6 meat + 1 hide + 2 sinew + 5 bones (bones = low end
 //     of the published 5-8 Animal Bone range; the game uses ONE
@@ -82,9 +108,9 @@
 //   - bones -> bone knife (bound with sinew thread) / bone meal
 //     (ground with a hammer — fertiliser, same effect as compost).
 //
-// SCOPE: rabbits (GĐ74) + deer (GĐ75). The abstract GĐ15
-// traps are UNTOUCHED — they still catch abstract meat; live deer
-// are a separate, visible population. Deer are ambient wildlife:
+// SCOPE: rabbits (GĐ74) + deer (GĐ75) + fawns (GĐ78). The abstract
+// GĐ15 traps are UNTOUCHED — they still catch abstract meat; live
+// deer are a separate, visible population. Deer are ambient wildlife:
 // they are NOT saved (a fresh full population spawns per zone on
 // create/load, like rabbits, and a trickle tops the population
 // back up in play).
@@ -120,6 +146,11 @@ export interface Animal {
   /** GĐ75: deer sex — bucks are drawn with antlers, does without.
    * Rabbits have no sex (undefined). */
   sex?: 'buck' | 'doe';
+  /** GĐ78: a fawn's mother doe (stable id into the scene's deer
+   * list) — the anchor for the follow behaviour in tickAnimal.
+   * Undefined for a motherless fawn (no doe in the zone, or the
+   * mother died): it wanders freely, like a rabbit. */
+  motherId?: number;
 }
 
 /** Back-compat alias: the GĐ74 rabbit code (scene + check) uses Rabbit. */
@@ -127,6 +158,13 @@ export type Rabbit = Animal;
 /** A deer — an Animal with a sex (buck/doe, 50/50 at spawn). */
 export interface Deer extends Animal {
   sex: 'buck' | 'doe';
+}
+
+/** A fawn — an Animal that may follow its mother doe (GĐ78).
+ * Fawns have no sex (B42 lists fawn as its own deer type, not a
+ * buck/doe) and never grow antlers. */
+export interface Fawn extends Animal {
+  motherId?: number;
 }
 
 /** A dead animal waiting to be butchered (NOT a GĐ13 zombie corpse:
@@ -143,6 +181,8 @@ export interface AnimalCarcass {
 export type RabbitCarcass = AnimalCarcass;
 /** A dead deer waiting to be butchered (bigger yield, longer job). */
 export type DeerCarcass = AnimalCarcass;
+/** A dead fawn waiting to be butchered (small yield, quick job). */
+export type FawnCarcass = AnimalCarcass;
 
 /** The numbers that make one animal differ from another in the
  * shared flee/wander step (GĐ75). */
@@ -280,6 +320,90 @@ export const DEER_CARCASS_CAP = 10;
  * 1m strip between a wall and a road). */
 export const DEER_OPEN_GRASS_RADIUS = 8;
 
+// --- fawn constants (GĐ78 — own numbers unless noted) --------------------
+
+/** Fawn HP — a pistol round (35) or an axe (28) kills in 1, a knife
+ * (12) takes 2, bare hands (5) take 3. B42 publishes no fawn HP;
+ * 15 sits between the rabbit's 10 and the adult deer's 40, so a
+ * fawn is the one deer a player can take down without a gun. */
+export const FAWN_HP = 15;
+/** Flee radius vs a walking player (metres) — a fawn is less wary
+ * than an adult deer (18m): same as a rabbit (12m). Own number. */
+export const FAWN_FLEE_RADIUS = 12;
+/** Sneaking lets the player get closer (B42: sneaking near wild
+ * animals is how you get close) — 6m, same as a rabbit. */
+export const FAWN_FLEE_RADIUS_SNEAK = 6;
+/** A fawn also flees a zombie that wanders close (zombies do NOT
+ * chase fawns — B42: animals cannot become zombies — but the fawn
+ * still runs). 8m, same as a rabbit. */
+export const FAWN_ZOMBIE_FLEE_RADIUS = 8;
+/** Flee speed — 4.5 m/s, SLOWER than a sprinting player (6.5 m/s)
+ * but faster than a walking one (4.2 m/s): you CAN run a fawn down
+ * on foot, unlike an adult deer (7.0). That is the fawn's whole
+ * point — the easy deer, for a player without a rifle. Own number,
+ * fitted to the game's speeds. */
+export const FAWN_FLEE_SPEED = 4.5;
+/** Wander speed — a slow graze around its mother. */
+export const FAWN_WANDER_SPEED = 1.0;
+/** Beyond this distance a fleeing fawn starts calming down. */
+export const FAWN_CALM_RADIUS = 20;
+/** Seconds the threat must stay beyond the calm radius before the
+ * fawn goes back to wandering. */
+export const FAWN_CALM_TIME_SEC = 3;
+/** Fawns per zone — 1, always placed next to a doe when the zone
+ * has one (B42: deer travel in family groups — "2-5 does plus at
+ * most 1 buck and the fawns"). A motherless fawn (no doe in the
+ * zone) spawns on open grass and wanders freely. */
+export const FAWN_COUNT_PER_ZONE = 1;
+/** Spawn tries to keep fawns this far from the player at spawn
+ * (the doe it stands next to is already 60m out, so this only
+ * binds the motherless fallback). */
+export const FAWN_SPAWN_MIN_PLAYER_DIST = 60;
+/** Respawn trickle only places fawns at least this far away (out
+ * of sight, like the rabbit/deer trickles). */
+export const FAWN_RESPAWN_MIN_PLAYER_DIST = 60;
+/** Seconds between respawn-trickle attempts. */
+export const FAWN_RESPAWN_INTERVAL_SEC = 30;
+/** Butcher timed action (seconds of real time) — a fawn is a
+ * small job, between the rabbit's 8s and the adult deer's 20s. */
+export const FAWN_BUTCHER_TIME_SEC = 10;
+/** Butcher yield — 2 raw meat (same as a rabbit: "One deer done
+ * right feeds you for days" is the ADULT; a fawn is a snack) + 1
+ * SMALL hide (the `rabbit_hide` item — B42's Fawn Hide is its own
+ * hide, but the game has only two hide sizes and a fawn's hide is
+ * a small one, so it reuses the rabbit-hide item and the pouch
+ * recipe) + 1 sinew ("Bigger animals give more" — a fawn gives
+ * some) + NO bones (too small to carve, same call as the rabbit —
+ * see the module header). Meat is the existing `meat_raw` item,
+ * so it cooks through the existing `cook_meat` recipe. */
+export const FAWN_BUTCHER_MEAT = 2;
+export const FAWN_BUTCHER_HIDE = 1;
+export const FAWN_BUTCHER_SINEW = 1;
+export const FAWN_BUTCHER_BONES = 0;
+/** Carcasses never rot; the cap only stops the list growing forever
+ * (fawns are rare, so 10 is plenty). */
+export const FAWN_CARCASS_CAP = 10;
+/** Follow radius (metres) — a calm fawn wanders within this
+ * distance of its mother doe; past it, it turns back toward her
+ * (see the anchor in tickAnimal). */
+export const FAWN_FOLLOW_RADIUS = 8;
+/** Spawn ring around the mother doe (metres) — a fawn spawns 2-4m
+ * from its mother, on grass (close enough to read as "with her",
+ * far enough not to overlap her). */
+export const FAWN_SPAWN_RING_MIN = 2;
+export const FAWN_SPAWN_RING_MAX = 4;
+
+/** The fawn's numbers as a spec. */
+export const FAWN_SPEC: AnimalSpec = {
+  fleeRadius: FAWN_FLEE_RADIUS,
+  fleeRadiusSneak: FAWN_FLEE_RADIUS_SNEAK,
+  zombieFleeRadius: FAWN_ZOMBIE_FLEE_RADIUS,
+  fleeSpeed: FAWN_FLEE_SPEED,
+  wanderSpeed: FAWN_WANDER_SPEED,
+  calmRadius: FAWN_CALM_RADIUS,
+  calmTimeSec: FAWN_CALM_TIME_SEC,
+};
+
 /** The rabbit's numbers as a spec (drives tickAnimal / animalThreat
  * — bit-identical to the old rabbit-only step). */
 export const RABBIT_SPEC: AnimalSpec = {
@@ -340,6 +464,17 @@ export function butcherDeerYield(): { meat: number; hide: number; sinew: number;
   };
 }
 
+/** Flat fawn butcher yield (GĐ78 — 2 meat like a rabbit + 1 SMALL
+ * hide (the `rabbit_hide` item) + 1 sinew, no bones). */
+export function butcherFawnYield(): { meat: number; hide: number; sinew: number; bones: number } {
+  return {
+    meat: FAWN_BUTCHER_MEAT,
+    hide: FAWN_BUTCHER_HIDE,
+    sinew: FAWN_BUTCHER_SINEW,
+    bones: FAWN_BUTCHER_BONES,
+  };
+}
+
 /** Spawn-point picker: `tryPoint` yields candidate points (the scene
  * supplies random points in the map bbox); `accept` is the scene's
  * grass test (isGrassSpot — not in water / a building / on a road).
@@ -358,6 +493,27 @@ export function pickRabbitSpawn(
   for (let i = 0; i < attempts; i++) {
     const p = tryPoint();
     if (Math.hypot(p.x - px, p.y - py) < minPlayerDist) continue;
+    if (!accept(p.x, p.y)) continue;
+    return p;
+  }
+  return null;
+}
+
+/** A fawn spawn point next to its mother doe: `tryPoint` yields
+ * candidate points in the 2-4m ring around the doe (the scene
+ * supplies them); `accept` is the scene's grass test. Tries
+ * `attempts` candidates, keeps the first acceptable one; returns
+ * null when the ring has no grass (the scene falls back to open
+ * grass anywhere, and the fawn is motherless). The doe's distance
+ * from the player is the caller's job — a doe is already 60m out
+ * at spawn, so a fawn 2-4m from her is out of sight too. */
+export function pickFawnNearDoe(
+  tryPoint: () => { x: number; y: number },
+  accept: (x: number, y: number) => boolean,
+  attempts = 20,
+): { x: number; y: number } | null {
+  for (let i = 0; i < attempts; i++) {
+    const p = tryPoint();
     if (!accept(p.x, p.y)) continue;
     return p;
   }
@@ -423,6 +579,14 @@ export function deerThreat(
  * is axis-separated so a fleeing animal slides along walls instead
  * of teleporting through them (same helper the zombies use).
  *
+ * `anchor` (GĐ78, fawns only): the mother doe's current position +
+ * the follow radius. A calm anchored animal picks its wander
+ * targets around the anchor (never straying past the radius) and
+ * turns back toward her the moment it does — a fawn grazes around
+ * its mother. Fleeing ignores the anchor (the flee branch above
+ * overwrites the target every frame). Rabbits and adult deer pass
+ * no anchor, so their step is bit-identical to before.
+ *
  * Returns `'fled'` exactly on the wander -> flee transition (the
  * scene shows the "Có thỏ!" / "Có hươu!" notice once per run on
  * it), else null.
@@ -436,6 +600,7 @@ export function tickAnimal(
   zombies: { x: number; y: number }[],
   isBlocked: (x: number, y: number) => boolean,
   spec: AnimalSpec,
+  anchor?: { x: number; y: number; radius: number },
 ): 'fled' | null {
   const threat = animalThreat(a, px, py, sneaking, zombies, spec);
   let fled: 'fled' | null = null;
@@ -475,11 +640,24 @@ export function tickAnimal(
   const speed = a.state === 'flee' ? spec.fleeSpeed : spec.wanderSpeed;
   if (a.state === 'wander') {
     a.retarget -= dt;
+    // GĐ78: an anchored animal (a fawn with its mother) never
+    // strays past the anchor radius — force a re-pick the moment it
+    // does, so it turns back toward its mother instead of wandering
+    // off alone.
+    if (anchor && Math.hypot(a.x - anchor.x, a.y - anchor.y) > anchor.radius) a.retarget = 0;
     if (a.retarget <= 0 || Math.hypot(a.tx - a.x, a.ty - a.y) < 0.3) {
       const an = a.seed * 6.283 + a.phase * 0.7;
       const dist = 3 + ((a.seed * 13) % 5);
-      a.tx = a.x + Math.cos(an) * dist;
-      a.ty = a.y + Math.sin(an) * dist;
+      // GĐ78: anchored wander targets centre on the anchor (the
+      // mother), at a distance inside the follow radius — the fawn
+      // grazes around its mother, it does not wander off. Fleeing
+      // ignores the anchor (the flee branch above overwrites tx/ty
+      // every frame while a threat is near).
+      const cx = anchor ? anchor.x : a.x;
+      const cy = anchor ? anchor.y : a.y;
+      const cd = anchor ? 1 + ((a.seed * 13) % Math.max(1, anchor.radius - 1)) : dist;
+      a.tx = cx + Math.cos(an) * cd;
+      a.ty = cy + Math.sin(an) * cd;
       a.retarget = 4 + ((a.seed * 29) % 4);
     }
   }
@@ -525,4 +703,31 @@ export function tickDeer(
   isBlocked: (x: number, y: number) => boolean,
 ): 'fled' | null {
   return tickAnimal(d, dt, px, py, sneaking, zombies, isBlocked, DEER_SPEC);
+}
+
+/** Fawn threat (GĐ78 — same shape, fawn spec). */
+export function fawnThreat(
+  f: Fawn,
+  px: number,
+  py: number,
+  sneaking: boolean,
+  zombies: { x: number; y: number }[],
+): { x: number; y: number } | null {
+  return animalThreat(f, px, py, sneaking, zombies, FAWN_SPEC);
+}
+
+/** Fawn step (GĐ78 — same shape, fawn spec, plus the mother anchor:
+ * a calm fawn wanders around its mother doe; a motherless fawn
+ * (anchor undefined) wanders freely, like a rabbit). */
+export function tickFawn(
+  f: Fawn,
+  dt: number,
+  px: number,
+  py: number,
+  sneaking: boolean,
+  zombies: { x: number; y: number }[],
+  isBlocked: (x: number, y: number) => boolean,
+  anchor?: { x: number; y: number; radius: number },
+): 'fled' | null {
+  return tickAnimal(f, dt, px, py, sneaking, zombies, isBlocked, FAWN_SPEC, anchor);
 }

@@ -207,8 +207,8 @@ check('scene: bloodTrail list + nextId fields exist',
 check('scene: a fresh run starts with a clean ground (create resets the trail)',
   (scene.match(/this\.bloodTrail = \[\];/g) || []).length === 1 &&
   scene.includes('this.bloodTrailNextId = 1;'), '');
-check('scene: all 4 animal spawn sites init the trail accumulator',
-  (scene.match(/trailDist: 0,/g) || []).length === 4, (scene.match(/trailDist: 0,/g) || []).length);
+check('scene: all 6 animal spawn sites init the trail accumulator (rabbit spawn + trickle, deer spawn + trickle, fawn spawn + trickle — GĐ78)',
+  (scene.match(/trailDist: 0,/g) || []).length === 6, (scene.match(/trailDist: 0,/g) || []).length);
 check('scene: rabbit tick drops the trail while fleeing wounded + bleeds severe wounds out',
   (() => {
     const start = scene.indexOf('private updateRabbits(dt: number): void {');

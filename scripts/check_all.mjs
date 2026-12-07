@@ -835,5 +835,17 @@ if (sinew.status !== 0) {
   failed = true;
   console.log(`!! check_sinew.mjs FAILED (exit ${sinew.status})`);
 }
+// GĐ78 Fawn: a live fawn (B42 — buck/doe/fawn, deer travel in family
+// groups) — 1 per zone next to a doe, wanders around its mother
+// (8m follow radius), flees at 4.5 m/s (slower than a sprinting
+// player, so you CAN run one down on foot), 15 HP (knife 2 hits,
+// pistol 1), butcher with a knife for 2 meat + 1 small hide (the
+// rabbit_hide item) + 1 sinew, no bones; ambient wildlife, never saved.
+console.log('\n=== check_fawn.mjs ===');
+const fawn = spawnSync(process.execPath, ['scripts/check_fawn.mjs'], { stdio: 'inherit' });
+if (fawn.status !== 0) {
+  failed = true;
+  console.log(`!! check_fawn.mjs FAILED (exit ${fawn.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

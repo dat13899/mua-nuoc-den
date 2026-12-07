@@ -73,7 +73,7 @@ check('audit: overload bands — moodle "Nặng nề" at 0.8, "Quá tải" at 0.
       !light.some((b) => b.id === 'heavy');
   })(), '');
 check('audit: no heavy-load XP existed before — MapScene granted Strength only from melee + exercise',
-  (mapScene.match(/gainSkillXp\('strength'/g) ?? []).length === 8, // 3 melee zombie + 2 melee rabbit (GĐ74) + 2 melee deer (GĐ75) + 1 heavy-load (this phase)
+  (mapScene.match(/gainSkillXp\('strength'/g) ?? []).length === 10, // 3 melee zombie + 2 melee rabbit (GĐ74) + 2 melee deer (GĐ75) + 2 melee fawn (GĐ78) + 1 heavy-load (this phase)
   (mapScene.match(/gainSkillXp\('strength'/g) ?? []).length);
 
 // --- tiers + rates -------------------------------------------------------------

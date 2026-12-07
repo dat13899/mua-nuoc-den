@@ -109,6 +109,7 @@ import { FISHING_XP_BY_SIZE, sizeAdjective, wearRod } from '../fishing';
 // GĐ74: live rabbits — flee/wander step, spawn picker, butcher yield
 // (pure; the scene owns the rabbit list + drawing + timed action).
 // GĐ75: live deer — same step, deer spec (see animals.ts).
+// GĐ78: live fawns — same step, fawn spec + mother anchor (see animals.ts).
 import {
   DEER_BUTCHER_TIME_SEC,
   DEER_CARCASS_CAP,
@@ -118,6 +119,16 @@ import {
   DEER_RESPAWN_INTERVAL_SEC,
   DEER_RESPAWN_MIN_PLAYER_DIST,
   DEER_SPAWN_MIN_PLAYER_DIST,
+  FAWN_BUTCHER_TIME_SEC,
+  FAWN_CARCASS_CAP,
+  FAWN_COUNT_PER_ZONE,
+  FAWN_FOLLOW_RADIUS,
+  FAWN_HP,
+  FAWN_RESPAWN_INTERVAL_SEC,
+  FAWN_RESPAWN_MIN_PLAYER_DIST,
+  FAWN_SPAWN_MIN_PLAYER_DIST,
+  FAWN_SPAWN_RING_MAX,
+  FAWN_SPAWN_RING_MIN,
   RABBIT_BUTCHER_TIME_SEC,
   RABBIT_CARCASS_CAP,
   RABBIT_COUNT_PER_ZONE,
@@ -125,13 +136,18 @@ import {
   RABBIT_RESPAWN_INTERVAL_SEC,
   RABBIT_RESPAWN_MIN_PLAYER_DIST,
   butcherDeerYield,
+  butcherFawnYield,
   butcherRabbitYield,
   findButcherKnife,
+  pickFawnNearDoe,
   pickRabbitSpawn,
   tickDeer,
+  tickFawn,
   tickRabbit,
   type Deer,
   type DeerCarcass,
+  type Fawn,
+  type FawnCarcass,
   type Rabbit,
   type RabbitCarcass,
 } from '../animals';
@@ -1302,6 +1318,8 @@ type InteractKind =
   | 'butcher'
   // GĐ75: butcher a dead deer (needs a knife — timed action, 20s)
   | 'butcherDeer'
+  // GĐ78: butcher a dead fawn (needs a knife — timed action, 10s)
+  | 'butcherFawn'
   // GĐ17: windows, multi-story stairwells & sheet ropes
   | 'window'
   | 'stairs'
@@ -1354,6 +1372,8 @@ interface Interactable {
   rabbitCarcass?: number;
   // GĐ75: deer carcass id (stable id into this.deerCarcasses)
   deerCarcass?: number;
+  // GĐ78: fawn carcass id (stable id into this.fawnCarcasses)
+  fawnCarcass?: number;
   // GĐ17: window index / sheet rope key
   winIdx?: number;
   ropeKey?: string;
@@ -1392,7 +1412,7 @@ interface OpenContainer {
 // squats — the exercise being trained; reps done are kept on cancel
 // like books).
 interface TimedAction {
-  kind: 'craft' | 'dismantle' | 'barricade' | 'unbarricade' | 'barricadeMetal' | 'unbarricadeMetal' | 'build' | 'cook' | 'fish' | 'forage' | 'dig' | 'worms' | 'watch' | 'siphon' | 'hotwire' | 'repair' | 'refuel' | 'pumpfill' | 'reload' | 'clearJam' | 'read' | 'repairGen' | 'burnCorpse' | 'relight' | 'mend' | 'line' | 'baitTrap' | 'watchVhs' | 'exercise' | 'leaves' | 'smoke' | 'wash' | 'readPress' | 'readMagazine' | 'cleanGun' | 'smashCarWindow' | 'removeWindow' | 'installWindow' | 'butcher' | 'butcherDeer';
+  kind: 'craft' | 'dismantle' | 'barricade' | 'unbarricade' | 'barricadeMetal' | 'unbarricadeMetal' | 'build' | 'cook' | 'fish' | 'forage' | 'dig' | 'worms' | 'watch' | 'siphon' | 'hotwire' | 'repair' | 'refuel' | 'pumpfill' | 'reload' | 'clearJam' | 'read' | 'repairGen' | 'burnCorpse' | 'relight' | 'mend' | 'line' | 'baitTrap' | 'watchVhs' | 'exercise' | 'leaves' | 'smoke' | 'wash' | 'readPress' | 'readMagazine' | 'cleanGun' | 'smashCarWindow' | 'removeWindow' | 'installWindow' | 'butcher' | 'butcherDeer' | 'butcherFawn';
   label: string;
   total: number; // s
   left: number; // s
@@ -1425,6 +1445,7 @@ interface TimedAction {
   baitId?: string; // GĐ15: the bait item id ('worm' | 'vegetables')
   rabbitCarcassId?: number; // GĐ74: the rabbit carcass being butchered
   deerCarcassId?: number; // GĐ75: the deer carcass being butchered
+  fawnCarcassId?: number; // GĐ78: the fawn carcass being butchered
 }
 
 // GĐ4: something the player built (wall / floor / crate), 1m x 1m tile.
@@ -1648,6 +1669,15 @@ export class MapScene extends Phaser.Scene {
   private deerNextId = 1;
   private deerNoticed = false;
   private deerRespawnT = 0;
+  // --- GĐ78: live fawns (same ambient-wildlife model as deer:
+  // NOT saved — a fresh fawn spawns per zone on create/load, next
+  // to a doe when the zone has one, and a trickle tops it back up
+  // in play) ---
+  private fawns: Fawn[] = [];
+  private fawnCarcasses: FawnCarcass[] = [];
+  private fawnNextId = 1;
+  private fawnNoticed = false;
+  private fawnRespawnT = 0;
   // --- GĐ76: blood trail of a wounded animal (NOT saved — ambient
   // wildlife state like the animals themselves: a fresh zone has no
   // trail, a load starts with a clean ground; drops dry away after
@@ -2335,6 +2365,7 @@ export class MapScene extends Phaser.Scene {
     this.spawnZombies();
     this.spawnRabbits();
     this.spawnDeer(); // GĐ75: deer spawn with the rabbits
+    this.spawnFawns(); // GĐ78: fawns spawn with the deer (next to a doe when possible)
     this.spawnPickups();
     // GĐ9: parked cars along the roadsides (seeded per run, so the
     // layout is stable inside one run and different across runs)
@@ -3585,6 +3616,200 @@ export class MapScene extends Phaser.Scene {
       total: DEER_BUTCHER_TIME_SEC,
       left: DEER_BUTCHER_TIME_SEC,
       deerCarcassId: carcassId,
+    });
+  }
+
+  // --- GĐ78: live fawns ----------------------------------------------------
+  /** A fawn spawn point — next to a doe, 2-4m away on grass (the
+   * fawn's mother), when the zone has a doe far enough from the
+   * player to stay out of sight. Falls back to open grass anywhere
+   * (pickDeerSpot) — a motherless fawn, which wanders freely like
+   * a rabbit until it meets a doe (it never adopts one later: the
+   * anchor is set at spawn, see updateFawns). */
+  private pickFawnSpot(minPlayerDist: number): { x: number; y: number; motherId?: number } | null {
+    const does = this.deer.filter(
+      (d) => d.sex === 'doe' && Math.hypot(d.x - this.player.x, d.y - this.player.y) >= minPlayerDist,
+    );
+    const shuffled = [...does].sort(() => Math.random() - 0.5);
+    for (const doe of shuffled) {
+      const p = pickFawnNearDoe(
+        () => {
+          const a = Math.random() * Math.PI * 2;
+          const dist = FAWN_SPAWN_RING_MIN + Math.random() * (FAWN_SPAWN_RING_MAX - FAWN_SPAWN_RING_MIN);
+          return { x: doe.x + Math.cos(a) * dist, y: doe.y + Math.sin(a) * dist };
+        },
+        (x, y) => this.isGrassSpot(x, y),
+      );
+      if (p) return { x: p.x, y: p.y, motherId: doe.id };
+    }
+    const p = this.pickDeerSpot(minPlayerDist);
+    return p ? { x: p.x, y: p.y } : null;
+  }
+
+  /** Spawn the zone's fawn (1/zone — much rarer than rabbits, and
+   * always with a family: B42 deer travel in family groups, "2-5
+   * does plus at most 1 buck and the fawns"). The fawn stands 2-4m
+   * from a doe when the zone has one; otherwise it spawns alone on
+   * open grass. */
+  private spawnFawns(): void {
+    this.fawns = [];
+    this.fawnCarcasses = [];
+    this.fawnNoticed = false;
+    this.fawnRespawnT = FAWN_RESPAWN_INTERVAL_SEC;
+    for (let i = 0; i < FAWN_COUNT_PER_ZONE; i++) {
+      const p = this.pickFawnSpot(FAWN_SPAWN_MIN_PLAYER_DIST);
+      if (!p) continue;
+      this.fawns.push({
+        id: this.fawnNextId++,
+        x: p.x,
+        y: p.y,
+        hp: FAWN_HP,
+        state: 'wander',
+        tx: p.x,
+        ty: p.y,
+        retarget: 0,
+        phase: Math.random() * 6.28,
+        seed: Math.random(),
+        fleeT: 0,
+        calmT: 0,
+        trailDist: 0,
+        motherId: p.motherId,
+      });
+    }
+  }
+
+  /** Per-frame fawn tick (called from updateZombies next to
+   * updateDeer — a fawn flees a passing car just like a deer).
+   * Fleeing is driven by the pure tickFawn step; the scene only
+   * owns the notice + the mother anchor + the respawn trickle.
+   * The anchor is the mother doe's CURRENT position, resolved
+   * every frame — a fawn whose mother died (or never had one)
+   * wanders freely, like a rabbit. */
+  private updateFawns(dt: number): void {
+    const sneaking = this.sneaking;
+    const bledOut: Fawn[] = [];
+    for (const f of this.fawns) {
+      const ox = f.x;
+      const oy = f.y;
+      const mother =
+        f.motherId !== undefined ? this.deer.find((d) => d.id === f.motherId) : undefined;
+      const anchor = mother
+        ? { x: mother.x, y: mother.y, radius: FAWN_FOLLOW_RADIUS }
+        : undefined;
+      const fled = tickFawn(
+        f,
+        dt,
+        this.player.x,
+        this.player.y,
+        sneaking,
+        this.zombies,
+        (x, y) => this.isBlocked(x, y),
+        anchor,
+      );
+      if (fled && !this.fawnNoticed) {
+        this.fawnNoticed = true;
+        this.showNotice('Có hươu con!');
+      }
+      // GĐ76: a wounded fawn flees leaving a blood trail (drops
+      // only while fleeing — the trail marks the flight path), and
+      // a severely wounded one bleeds out (1 HP per game-minute —
+      // a fawn knife-nicked to 3 HP dies in ~3 game-minutes if you
+      // let it run; follow the trail to the body).
+      const moved = Math.hypot(f.x - ox, f.y - oy);
+      if (f.state === 'flee' && isWounded(f.hp, FAWN_HP)) {
+        this.bloodTrailNextId = stepBloodTrail(
+          this.bloodTrail,
+          f,
+          FAWN_HP,
+          moved,
+          this.clockMin,
+          this.bloodTrailNextId,
+        );
+      }
+      if (isSeverelyWounded(f.hp, FAWN_HP)) {
+        f.hp = bleedHp(f.hp, FAWN_HP, dt * SURVIVAL.minPerRealSec);
+        if (f.hp <= 0) bledOut.push(f);
+      }
+    }
+    // bled-out fawns die after the loop (killFawn reassigns the
+    // array — never do it mid-iteration over the same array)
+    for (const f of bledOut) this.killFawn(f, 'bleed');
+    // respawn trickle: top the population back up, out of sight
+    this.fawnRespawnT -= dt;
+    if (this.fawnRespawnT <= 0) {
+      this.fawnRespawnT = FAWN_RESPAWN_INTERVAL_SEC;
+      if (this.fawns.length < FAWN_COUNT_PER_ZONE) {
+        const p = this.pickFawnSpot(FAWN_RESPAWN_MIN_PLAYER_DIST);
+        if (p) {
+          this.fawns.push({
+            id: this.fawnNextId++,
+            x: p.x,
+            y: p.y,
+            hp: FAWN_HP,
+            state: 'wander',
+            tx: p.x,
+            ty: p.y,
+            retarget: 0,
+            phase: Math.random() * 6.28,
+            seed: Math.random(),
+            fleeT: 0,
+            calmT: 0,
+            trailDist: 0,
+            motherId: p.motherId,
+          });
+        }
+      }
+    }
+  }
+
+  /** Kill a fawn (melee / shot / run over): it leaves a SMALL
+   * carcass to butcher — 2 meat + 1 small hide, 10s of work. A
+   * wounded fawn keeps fleeing (B42: "A shot deer usually runs")
+   * — the carcass only appears where it actually dies. */
+  private killFawn(f: Fawn, cause: 'melee' | 'shot' | 'runover' | 'bleed'): void {
+    this.fawns = this.fawns.filter((x) => x.id !== f.id);
+    this.fawnCarcasses.push({ id: this.fawnNextId++, x: f.x, y: f.y, bornMin: this.clockMin });
+    if (this.fawnCarcasses.length > FAWN_CARCASS_CAP) this.fawnCarcasses.shift();
+    spawnBloodBurst(
+      this.vfxParticles,
+      this.bloodDecals,
+      f.x,
+      f.y,
+      this.faceDir.x,
+      this.faceDir.y,
+      6, // GĐ78: a fawn bleeds between a rabbit (4) and a deer (8)
+      this.gfxPreset.particlesMax,
+      this.gfxPreset.decalsMax,
+    );
+    this.showNotice(
+      cause === 'runover'
+        ? 'Xe cán chết một con hươu con!'
+        : cause === 'bleed'
+          ? 'Hươu con mất máu mà chết — xác nằm cuối vệt máu'
+          : 'Hươu con chết — xẻ thịt lấy thịt và da nhỏ (cần dao)',
+    );
+  }
+
+  /** Start butchering a fawn carcass (E on the pill): needs a sharp
+   * knife in the bag; a 10s timed action pays 2 raw meat + 1 small
+   * hide + 1 sinew on completion (see completeTimed 'butcherFawn'). */
+  private tryButcherFawn(carcassId: number): void {
+    if (this.timed) {
+      this.showNotice('Đang làm việc khác — đợi xong đã');
+      return;
+    }
+    const c = this.fawnCarcasses.find((x) => x.id === carcassId);
+    if (!c) return;
+    if (!findButcherKnife((id) => countOfDef(this.inventory, id) > 0)) {
+      this.showNotice('Cần dao (Dao bếp / Dao thép / Dao xương) để xẻ thịt hươu con');
+      return;
+    }
+    this.startTimed({
+      kind: 'butcherFawn',
+      label: 'Xẻ thịt hươu con...',
+      total: FAWN_BUTCHER_TIME_SEC,
+      left: FAWN_BUTCHER_TIME_SEC,
+      fawnCarcassId: carcassId,
     });
   }
 
@@ -6253,6 +6478,12 @@ export class MapScene extends Phaser.Scene {
       if (!pointInCar(d.x, d.y, car, 0.4) && !pointInCar(d.x, d.y, midProbe, 0.4)) continue;
       this.killDeer(d, 'runover');
     }
+    // GĐ78: a fawn under the car dies too (same rules as a deer —
+    // it usually flees at 4.5 m/s, but a car is faster still).
+    for (const f of [...this.fawns]) {
+      if (!pointInCar(f.x, f.y, car, 0.4) && !pointInCar(f.x, f.y, midProbe, 0.4)) continue;
+      this.killFawn(f, 'runover');
+    }
   }
 
   /** One zombie run over: damage scales with speed, the car takes body
@@ -6921,6 +7152,7 @@ export class MapScene extends Phaser.Scene {
     // GĐ28: mobile touch soft auto-aim toward the nearest living zombie in melee reach
     // GĐ74: rabbits join the auto-aim list (same shape, same range)
     // GĐ75: deer join it too
+    // GĐ78: fawns join it too
     if (this.touchControlsOn) {
       const aim = pickAutoAimTarget(
         this.player.x,
@@ -6931,6 +7163,7 @@ export class MapScene extends Phaser.Scene {
           ...this.zombies.map((zb) => ({ x: zb.x, y: zb.y, alive: zb.state !== 'dying' })),
           ...this.rabbits.map((rb) => ({ x: rb.x, y: rb.y, alive: true })),
           ...this.deer.map((db) => ({ x: db.x, y: db.y, alive: true })),
+          ...this.fawns.map((fb) => ({ x: fb.x, y: fb.y, alive: true })),
         ],
         effRange + 1.2,
       );
@@ -7114,6 +7347,46 @@ export class MapScene extends Phaser.Scene {
         this.gainSkillXp('strength', SKILL_XP.strengthPerKill);
       }
     }
+    // GĐ78: the same swing can hit fawns — same arc / range / damage
+    // chain as deer (a fawn does not fight back; a non-lethal hit
+    // just makes it flee harder — it already flees anything this
+    // close, see tickFawn). A fawn is small: 15 HP — a knife (12)
+    // takes 2 swings, a pistol round (35) would kill in 1, bare
+    // hands (5) take 3.
+    for (const f of this.fawns) {
+      if (hitsLanded >= prof.maxTargets) break;
+      const dx = f.x - this.player.x;
+      const dy = f.y - this.player.y;
+      const dd = Math.hypot(dx, dy);
+      if (dd > effRange) continue;
+      const dot = dd < 0.01 ? 1 : (dx * fx + dy * fy) / dd;
+      if (dot < SURVIVAL.attackArcCos) continue;
+      const rawDmg =
+        ws.damage *
+        damageMult(this.medical) *
+        panicDamageMult(
+          this.panic,
+          this.character.effects.has('brave'),
+          this.character.effects.has('cowardly'),
+        ) *
+        stressMeleeMult(stressLevel(this.mood.stress)) *
+        drunkMeleeMult(drunkLevel(this.alcohol.level));
+      f.hp -= rawDmg;
+      this.gainSkillXp('strength', SKILL_XP.strengthPerHit);
+      hitSomething = true;
+      hitsLanded++;
+      this.sfx.hit();
+      const kx = dx / (dd || 1);
+      const ky = dy / (dd || 1);
+      const [fx1, fy1] = moveAxisSeparated(f.x, f.y, kx, ky, ws.knockback,
+        (x, y) => this.isBlocked(x, y));
+      f.x = fx1;
+      f.y = fy1;
+      if (f.hp <= 0) {
+        this.killFawn(f, 'melee');
+        this.gainSkillXp('strength', SKILL_XP.strengthPerKill);
+      }
+    }
     // GĐ2: durability — a landed hit wears the weapon down; at 0 it breaks
     // mid-fight and the player drops to bare hands until they equip another.
     const w = this.equippedWeapon;
@@ -7220,6 +7493,8 @@ export class MapScene extends Phaser.Scene {
           ...this.zombies.map((z) => ({ x: z.x, y: z.y, alive: z.state !== 'dying' })),
           ...this.rabbits.map((r) => ({ x: r.x, y: r.y, alive: true })),
           ...this.deer.map((d) => ({ x: d.x, y: d.y, alive: true })),
+          // GĐ78: fawns are appended after the deer
+          ...this.fawns.map((f) => ({ x: f.x, y: f.y, alive: true })),
         ],
         (x1, y1, x2, y2) => this.losBlocked(x1, y1, x2, y2),
       );
@@ -7274,10 +7549,13 @@ export class MapScene extends Phaser.Scene {
         // pellet, so the offset is always current.
         // GĐ75: deer are appended after the rabbits (idx -
         // zombies.length - rabbits.length).
+        // GĐ78: fawns are appended after the deer (idx -
+        // zombies.length - rabbits.length - deer.length).
         [
           ...this.zombies.map((z) => ({ x: z.x, y: z.y, alive: z.state !== 'dying' })),
           ...this.rabbits.map((r) => ({ x: r.x, y: r.y, alive: true })),
           ...this.deer.map((d) => ({ x: d.x, y: d.y, alive: true })),
+          ...this.fawns.map((f) => ({ x: f.x, y: f.y, alive: true })),
         ],
         (x1, y1, x2, y2) => this.losBlocked(x1, y1, x2, y2),
       );
@@ -7334,7 +7612,7 @@ export class MapScene extends Phaser.Scene {
           hitSomething = true;
           impact = { x: r.x, y: r.y };
         }
-      } else {
+      } else if (tgt.idx < this.zombies.length + this.rabbits.length + this.deer.length) {
         // GĐ75: the pellet hit a deer — same damage / aiming XP as
         // a rabbit hit; a wounded deer keeps fleeing (B42: "A shot
         // deer usually runs"), and a dead one leaves a carcass to
@@ -7358,6 +7636,30 @@ export class MapScene extends Phaser.Scene {
         if (!hitSomething) {
           hitSomething = true;
           impact = { x: d.x, y: d.y };
+        }
+      } else {
+        // GĐ78: the pellet hit a fawn — same damage / aiming XP as
+        // a deer hit; a wounded fawn keeps fleeing (B42: "A shot
+        // deer usually runs"), and a dead one leaves a small carcass
+        // to butcher. A pistol round (35) kills a fawn (15 HP) in 1.
+        const f = this.fawns[tgt.idx - this.zombies.length - this.rabbits.length - this.deer.length];
+        if (!f) continue;
+        f.hp -= dmg;
+        this.gainSkillXp('aiming', SKILL_XP.aimingPerHit);
+        this.sfx.hit();
+        const kx = (f.x - this.player.x) / (tgt.dist || 1);
+        const ky = (f.y - this.player.y) / (tgt.dist || 1);
+        const [fx2, fy2] = moveAxisSeparated(f.x, f.y, kx, ky, 0.5,
+          (x, y) => this.isBlocked(x, y));
+        f.x = fx2;
+        f.y = fy2;
+        if (f.hp <= 0) {
+          this.killFawn(f, 'shot');
+          this.gainSkillXp('aiming', SKILL_XP.aimingPerKill);
+        }
+        if (!hitSomething) {
+          hitSomething = true;
+          impact = { x: f.x, y: f.y };
         }
       }
     }
@@ -8654,8 +8956,10 @@ export class MapScene extends Phaser.Scene {
     // update branches (walking / driving / sleeping), so a rabbit
     // flees a passing car just as it flees a walking player.
     // GĐ75: deer tick here as well (same three branches).
+    // GĐ78: fawns tick here as well (same three branches).
     this.updateRabbits(dt);
     this.updateDeer(dt);
+    this.updateFawns(dt);
     // GĐ76: blood-trail drops dry away after 30 game-minutes — the
     // sweep runs here (all three update branches) so the ground
     // stays clean even while driving or sleeping.
@@ -9589,6 +9893,20 @@ export class MapScene extends Phaser.Scene {
         deerCarcass: c.id,
       });
     }
+    // GĐ78: fawn carcasses (within 2m) — butcher with E, same pill
+    // rules as deer. A fawn carcass is a small job: 10s for 2 meat
+    // + 1 small hide + 1 sinew.
+    for (const c of this.fawnCarcasses) {
+      const d = Math.hypot(c.x - px, c.y - py);
+      if (d >= 2) continue;
+      const hasKnife = findButcherKnife((id) => countOfDef(this.inventory, id) > 0) !== null;
+      consider({
+        kind: 'butcherFawn',
+        label: hasKnife ? 'Xẻ thịt hươu con' : 'Xẻ thịt hươu con (cần dao)',
+        dist: d - 0.5,
+        fawnCarcass: c.id,
+      });
+    }
     // GĐ5: lake shore (within 2.5m of the water edge) — refill the
     // watering can if it needs water, otherwise fish (needs a rod).
     // Foraging is the fallback E-action on grass, only when nothing
@@ -9707,6 +10025,10 @@ export class MapScene extends Phaser.Scene {
       // GĐ75: butcher a dead deer (knife check + timed action run
       // inside tryButcherDeer)
       this.tryButcherDeer(t.deerCarcass);
+    } else if (t.kind === 'butcherFawn' && t.fawnCarcass !== undefined) {
+      // GĐ78: butcher a dead fawn (knife check + timed action run
+      // inside tryButcherFawn)
+      this.tryButcherFawn(t.fawnCarcass);
     } else if (t.kind === 'campfire' && t.campfire !== undefined) {
       // GĐ14: a burning campfire cooks; an unlit one relights (or
       // tells the player it needs wood first)
@@ -12347,6 +12669,40 @@ export class MapScene extends Phaser.Scene {
       }
       this.showNotice(
         `Xẻ được ${y.meat} thịt hươu + ${y.hide} da hươu + ${y.sinew} gân thú + ${y.bones} xương thú — nấu thịt lên mà ăn!`,
+      );
+      if (this.invOpen) this.buildPanel();
+      return;
+    }
+    // GĐ78: butchering a fawn — same shape as the deer branch
+    // (re-validate the carcass, flat yield, overflow drops at your
+    // feet, no XP — the hunt paid Aiming / Strength XP on the kill).
+    // Yield is 2 meat + 1 SMALL hide (the `rabbit_hide` item — a
+    // fawn's hide is a small one, see animals.ts) + 1 sinew, no
+    // bones (too small to carve, same call as the rabbit).
+    if (a.kind === 'butcherFawn') {
+      const c = this.fawnCarcasses.find((x) => x.id === a.fawnCarcassId);
+      if (!c) {
+        this.showNotice('Xác hươu con không còn ở đây — xẻ thịt thất bại');
+        return;
+      }
+      this.fawnCarcasses = this.fawnCarcasses.filter((x) => x.id !== c.id);
+      const y = butcherFawnYield();
+      for (let i = 0; i < y.meat; i++) {
+        const inst = makeItem('meat_raw', this.clockMin);
+        if (!this.inventory.add(inst)) this.groundItems.push({ x: c.x, y: c.y, item: inst });
+      }
+      const hide = makeItem('rabbit_hide', this.clockMin);
+      if (!this.inventory.add(hide)) this.groundItems.push({ x: c.x, y: c.y, item: hide });
+      for (let i = 0; i < y.sinew; i++) {
+        const inst = makeItem('animal_sinew', this.clockMin);
+        if (!this.inventory.add(inst)) this.groundItems.push({ x: c.x, y: c.y, item: inst });
+      }
+      for (let i = 0; i < y.bones; i++) {
+        const inst = makeItem('animal_bone', this.clockMin);
+        if (!this.inventory.add(inst)) this.groundItems.push({ x: c.x, y: c.y, item: inst });
+      }
+      this.showNotice(
+        `Xẻ được ${y.meat} thịt hươu con + ${y.hide} da nhỏ + ${y.sinew} gân thú — nấu thịt lên mà ăn!`,
       );
       if (this.invOpen) this.buildPanel();
       return;
@@ -15207,6 +15563,9 @@ export class MapScene extends Phaser.Scene {
       /** GĐ75: a live deer / a butcherable deer carcass */
       deer?: Deer;
       deerCarcass?: DeerCarcass;
+      /** GĐ78: a live fawn / a butcherable fawn carcass */
+      fawn?: Fawn;
+      fawnCarcass?: FawnCarcass;
       /** GĐ9: a parked / driven car, a gas-station pump */
       car?: CarState;
       /** GĐ19: Hanoi two-wheeler */
@@ -15439,6 +15798,27 @@ export class MapScene extends Phaser.Scene {
       }
       items.push({ depth: d.x + d.y, deer: d, alpha: 1 });
     }
+    // GĐ78: live fawns join the depth sort (same FOV test — the
+    // gallop bob lives in drawFawn, not in the sort)
+    for (const f of this.fawns) {
+      if (f.x < wMinX - 5 || f.x > wMaxX + 5 || f.y < wMinY - 5 || f.y > wMaxY + 5) continue;
+      if (!isEntityVisibleOnFloor(0, this.playerFloor)) continue;
+      if (
+        !canPlayerSeePoint(
+          this.player.x,
+          this.player.y,
+          this.faceDir.x,
+          this.faceDir.y,
+          f.x,
+          f.y,
+          visRange,
+          this.cachedOccluders,
+        )
+      ) {
+        continue;
+      }
+      items.push({ depth: f.x + f.y, fawn: f, alpha: 1 });
+    }
     // GĐ74: rabbit carcasses (flat on the ground, like corpses)
     for (const c of this.rabbitCarcasses) {
       if (c.x < wMinX - 5 || c.x > wMaxX + 5 || c.y < wMinY - 5 || c.y > wMaxY + 5) continue;
@@ -15476,6 +15856,25 @@ export class MapScene extends Phaser.Scene {
         continue;
       }
       items.push({ depth: c.x + c.y, deerCarcass: c, alpha: 1 });
+    }
+    // GĐ78: fawn carcasses (flat on the ground, like corpses)
+    for (const c of this.fawnCarcasses) {
+      if (c.x < wMinX - 5 || c.x > wMaxX + 5 || c.y < wMinY - 5 || c.y > wMaxY + 5) continue;
+      if (
+        !canPlayerSeePoint(
+          this.player.x,
+          this.player.y,
+          this.faceDir.x,
+          this.faceDir.y,
+          c.x,
+          c.y,
+          visRange,
+          this.cachedOccluders,
+        )
+      ) {
+        continue;
+      }
+      items.push({ depth: c.x + c.y, fawnCarcass: c, alpha: 1 });
     }
     for (const p of this.pickups) {
       if (p.taken) continue;
@@ -15577,6 +15976,8 @@ export class MapScene extends Phaser.Scene {
       else if (it.rabbitCarcass) this.drawRabbitCarcass(gg, it.rabbitCarcass);
       else if (it.deer) this.drawDeer(gg, it.deer, it.alpha);
       else if (it.deerCarcass) this.drawDeerCarcass(gg, it.deerCarcass);
+      else if (it.fawn) this.drawFawn(gg, it.fawn, it.alpha);
+      else if (it.fawnCarcass) this.drawFawnCarcass(gg, it.fawnCarcass);
       else if (it.corpse) this.drawCorpse(gg, it.corpse);
       else if (it.p) this.drawPickup(gg, it.p);
       else if (it.f) this.drawFurniture(gg, it.f);
@@ -19697,6 +20098,66 @@ export class MapScene extends Phaser.Scene {
     g.fillEllipse(sx, sy - 2, 20, 5);
     g.fillStyle(0x9a7a55, 1);
     g.fillCircle(sx + 10, sy - 3, 4);
+  }
+
+  /** GĐ78: a live fawn — code-drawn like the adult deer, about 0.6x
+   * its size (body 12x6, ~18px to the ear tip). NO antlers, ever —
+   * a fawn never has them. White spots on the body are the tell at
+   * a glance (real fawns are spotted). The bob is a small gallop,
+   * like the deer's. */
+  private drawFawn(g: Phaser.GameObjects.Graphics, f: Fawn, alpha: number): void {
+    const p = worldToScreen(f.x, f.y, 0);
+    const sx = Math.round(p.x);
+    const sy = Math.round(p.y);
+    const bob = f.state === 'flee' ? Math.abs(Math.sin(f.phase)) * 2 : Math.abs(Math.sin(f.phase)) * 0.5;
+    const dir = Math.sin(f.seed * 11) > 0 ? 1 : -1;
+    // shadow
+    g.fillStyle(0x000000, 0.22 * alpha);
+    g.fillEllipse(sx, sy - 1, 12, 4);
+    // legs (short, dark — a fawn is all leg, like its mother)
+    g.fillStyle(0x6b4f33, alpha);
+    g.fillRect(sx - 4, sy - 7, 2, 6);
+    g.fillRect(sx - 1, sy - 7, 2, 6);
+    g.fillRect(sx + 2, sy - 7, 2, 6);
+    g.fillRect(sx + 5, sy - 7, 2, 6);
+    // body (tawny brown, smaller than an adult deer)
+    g.fillStyle(0x8a6a45, alpha);
+    g.fillEllipse(sx, sy - 6 - bob, 12, 6);
+    // white spots (fawns are spotted — the tell at a glance)
+    g.fillStyle(0xe8e2d4, alpha);
+    g.fillCircle(sx - 3, sy - 8 - bob, 1);
+    g.fillCircle(sx + 1, sy - 7 - bob, 1);
+    g.fillCircle(sx + 4, sy - 8 - bob, 1);
+    // neck + head (held high, alert)
+    g.fillStyle(0x8a6a45, alpha);
+    g.fillRect(sx + 4 * dir - 1, sy - 12 - bob, 3, 7);
+    g.fillStyle(0x9a7a55, alpha);
+    g.fillCircle(sx + 5 * dir, sy - 13 - bob, 2.5);
+    // ears (no antlers — a fawn never has them)
+    g.fillStyle(0x8a6a45, alpha);
+    g.fillRect(sx + 3 * dir - 1, sy - 17 - bob, 2, 4);
+    g.fillRect(sx + 6 * dir - 1, sy - 17 - bob, 2, 4);
+    // white tail
+    g.fillStyle(0xe8e2d4, alpha);
+    g.fillCircle(sx - 6 * dir, sy - 7 - bob, 1.5);
+  }
+
+  /** GĐ78: a dead fawn — flat on the ground with a small blood pool
+   * (between the rabbit and the deer carcass). The player butchers
+   * it with E (pill "Xẻ thịt hươu con"), it is never looted like a
+   * zombie corpse. */
+  private drawFawnCarcass(g: Phaser.GameObjects.Graphics, c: FawnCarcass): void {
+    const p = worldToScreen(c.x, c.y, 0);
+    const sx = Math.round(p.x);
+    const sy = Math.round(p.y);
+    g.fillStyle(0x5a1414, 0.5);
+    g.fillEllipse(sx, sy, 12, 4);
+    g.fillStyle(0x000000, 0.2);
+    g.fillEllipse(sx, sy - 1, 11, 3);
+    g.fillStyle(0x8a6a45, 1);
+    g.fillEllipse(sx, sy - 2, 12, 3);
+    g.fillStyle(0x9a7a55, 1);
+    g.fillCircle(sx + 6, sy - 3, 2.5);
   }
 
   private drawShambler(
