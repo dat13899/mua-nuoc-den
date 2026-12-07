@@ -25,7 +25,8 @@ export const LEGACY_WORLD_KEY = 'zomboid-hanoi-legacy-v1';
 // src/save.ts): the map regen moved ~98% of building indices, and the
 // legacy world stores barricades/doors/windows/safehouses keyed by
 // bIdx. A v1 legacy world is discarded, not loaded; no migration.
-export const LEGACY_WORLD_VERSION = 2;
+// Bumped 2 -> 3 on 2026-12-07 (Overpass regen): same reason again.
+export const LEGACY_WORLD_VERSION = 3;
 
 export interface LegacyZombie {
   x: number;

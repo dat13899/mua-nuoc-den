@@ -1002,5 +1002,14 @@ if (saveVersion.status !== 0) {
   failed = true;
   console.log(`!! check_save_version.mjs FAILED (exit ${saveVersion.status})`);
 }
+// Map anchors (Dec 2026 Overpass regen): named features the API map call
+// silently lost (Ho Linh Quang, Red River ring, ferry terminal) must keep
+// existing; the next regen fails loudly instead of losing a lake quietly.
+console.log('\n=== check_map_anchors.mjs ===');
+const mapAnchors = spawnSync(process.execPath, ['scripts/check_map_anchors.mjs'], { stdio: 'inherit' });
+if (mapAnchors.status !== 0) {
+  failed = true;
+  console.log(`!! check_map_anchors.mjs FAILED (exit ${mapAnchors.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

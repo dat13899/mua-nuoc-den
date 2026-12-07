@@ -255,6 +255,11 @@ check('solid props never overlap each other', overlap === 0, overlap);
 // MapScene built the tree grid with /100 but treesNear() looks up with
 // TREE_CELL (= 50) — the lookup found 0/180 trees at their own spots,
 // so trunks never blocked movement. Behavioural proof on the real trees:
+// the old grid misses (nearly) all of them. Exactly 0 is too strict:
+// a tree within +/-50m of the origin in BOTH axes lands on a /100 cell
+// key that coincides numerically with its /50 lookup key, so the old
+// grid finds it by accident (1/180 on the Overpass-regen map, 0/180 on
+// the 3ac8323 map). The proof is the miss rate, not the exact zero.
 const gridOf = (cell) => {
   const g = new Map();
   for (const t of trees) {
@@ -277,7 +282,7 @@ const lookup = (g, cell, x, y) => {
 };
 const foundOld = trees.filter((t) => lookup(gridOf(100), 50, t.x, t.y).includes(t)).length;
 const foundNew = trees.filter((t) => lookup(gridOf(50), 50, t.x, t.y).includes(t)).length;
-check('old grid (/100 build, /50 lookup) finds 0 trees at their own spots', foundOld === 0, foundOld);
+check('old grid (/100 build, /50 lookup) finds ~0 trees at their own spots (<= 1 by origin-quadrant key coincidence)', foundOld <= 1, foundOld);
 check('fixed grid (/50 build, /50 lookup) finds all trees', foundNew === trees.length, `${foundNew}/${trees.length}`);
 const mapSceneSrc = readFileSync('src/scenes/MapScene.ts', 'utf8');
 check(
@@ -371,11 +376,20 @@ const changed = execSync('git diff --name-only master', { encoding: 'utf8' })
 // by check_phase5 / check_phase6 / check_phase8. The trapping
 // feature also adds one cook recipe to food.ts (roast game), covered
 // by scripts/check_trapping.mjs instead.
+// Map regen exception (Dec 2026 Overpass regen): a deliberate map regen
+// changes public/maps/*.json on purpose — the map data is covered by
+// the regen recalibration instead (check_blocks, check_zombie_density,
+// check_worldcover, check_map_anchors). The exception only applies when
+// the same diff also touches the regen tooling, so an accidental map
+// edit on any other branch still fails this guard.
+const regenToolsTouched = changed.some((f) =>
+  f === 'scripts/osm-xml-to-map.py' || f === 'scripts/fetch-overpass-maps.py');
 const protectedFiles = [
   'src/difficulty.ts',
   'public/maps/hoang-cau.json',
 ];
-const touched = protectedFiles.filter((f) => changed.includes(f));
+const touched = protectedFiles.filter((f) =>
+  changed.includes(f) && !(regenToolsTouched && f.startsWith('public/maps/')));
 check('no gameplay-number file changed (zombies/survival/vehicles/crafting/difficulty/save/interior/map; items/skills/audio are GĐ11, see check_firearms; vehicles/crafting are GĐ14, see check_electrical + check_metalworking + check_fire + check_tailoring; food/medical/weather are GĐ15, see check_traits + check_trapping)', touched.length === 0, touched.join(', '));
 
 unlinkSync(out);

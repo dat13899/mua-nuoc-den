@@ -474,7 +474,7 @@ function saveGame(silent = true): void {
   if (!currentMap || state.dead || gamePhase !== 'playing') return;
   try {
     localStorage.setItem(SAVE_KEY, JSON.stringify({
-      v: 4, state, deep, inventory,
+      v: 5, state, deep, inventory,
       x: +player.x.toFixed(2), z: +player.z.toFixed(2), yaw: +player.yaw.toFixed(2),
       openDoors: [...interiorMgr.openDoors],
       barricades: [...interiorMgr.barricades.entries()],
@@ -493,7 +493,7 @@ function readSave(): Record<string, unknown> | null {
     const raw = localStorage.getItem(SAVE_KEY);
     if (!raw) return null;
     const p = JSON.parse(raw);
-    return p && p.v === 4 ? p : null;
+    return p && p.v === 5 ? p : null;
   } catch { return null; }
 }
 
@@ -502,7 +502,10 @@ function readSave(): Record<string, unknown> | null {
  *  there was one (the boot path shows a notice). Mirrors the 2D
  *  discardBadSave in src/save.ts. Bumped v3 -> v4 on 2026-12-07: user
  *  decided the 3D launch is a fresh start for everyone, so v3 saves
- *  from the first 3D day are discarded, not loaded. */
+ *  from the first 3D day are discarded, not loaded. Bumped v4 -> v5
+ *  on 2026-12-07 (Overpass regen): the full-relation re-fetch
+ *  reshuffled building order, so v4 saves would load into corrupt
+ *  world state. */
 function discardBadSave(): boolean {
   try {
     if (localStorage.getItem(SAVE_KEY) === null) return false;

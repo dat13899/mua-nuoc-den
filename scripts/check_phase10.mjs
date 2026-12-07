@@ -114,7 +114,7 @@ function sampleSave() {
   };
 }
 
-check('save: SAVE_VERSION is 2 and SAVE_KEY is namespaced', SAVE_VERSION === 2 && SAVE_KEY === 'zomboid-hanoi-save-v1', `${SAVE_VERSION}/${SAVE_KEY}`);
+check('save: SAVE_VERSION is 3 and SAVE_KEY is namespaced', SAVE_VERSION === 3 && SAVE_KEY === 'zomboid-hanoi-save-v1', `${SAVE_VERSION}/${SAVE_KEY}`);
 check('save: validateSave accepts a well-formed save', validateSave(sampleSave()) !== null, '');
 check('save: writeSave -> hasSave -> readSave round-trips the whole state', (() => {
   writeSave(sampleSave());

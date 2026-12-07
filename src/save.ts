@@ -51,7 +51,10 @@ import { COMPOST, type CompostBin } from './compost';
 // into silently corrupt world state (interiors, loot, barricades,
 // safehouses keyed by bIdx). v1 saves are discarded with a notice;
 // there is no migration, by user decision.
-export const SAVE_VERSION = 2;
+// Bumped 2 -> 3 on 2026-12-07 (Overpass regen): the full-relation
+// re-fetch reshuffled building order again, so v2 saves are discarded
+// for the same reason.
+export const SAVE_VERSION = 3;
 export const SAVE_KEY = 'zomboid-hanoi-save-v1';
 
 /** Plain (JSON-safe) zombie state — mirrors MapScene's Zombie. */

@@ -180,15 +180,16 @@ check('data: floor area per block matches the map (same method as the doc)',
       sums[hit.id] += f;
       total += f;
     }
-    // Total floor area, recomputed from the map: 1,818,118 m2 after
-    // the 2026-12-07 regen (was 1,334,354 on the old map — the MS AI
-    // houses added ~36% more residential floor area).
+    // Total floor area, recomputed from the map: 1,824,039 m2 after
+    // the Dec 2026 Overpass regen (was 1,818,118 after the 3ac8323
+    // regen, 1,334,354 on the old map — the MS AI houses added ~36%
+    // more residential floor area).
     return BLOCKS.every((b) => {
       // stored floorArea is an integer: allow the <=0.5 m2 rounding
       // error in absolute terms, or 0.1% relative for big blocks
       const d = Math.abs(sums[b.id] - b.floorArea);
       return d < 1 || d / b.floorArea < 0.001;
-    }) && Math.abs(total - 1818118) < 1;
+    }) && Math.abs(total - 1824039) < 1;
   })(), '');
 check('data: water polygons exist (lakes + river) and cover ~6% of the domain',
   BLOCK_WATER.length >= 4 &&
@@ -217,10 +218,10 @@ check('data: container counts match the real interior generation',
   (() => {
     // spot-check the total only here (the full per-block enumeration
     // runs in the loot simulation below and reuses its interiors).
-    // 11,636 containers after the divider-wall-clip regen (was 11,639:
-    // clipping the dividers to the footprint moved/removed 3 doorway
-    // keep-outs, so 3 fewer container spots placed).
-    return BLOCKS.reduce((s, b) => s + b.containers, 0) === 11636;
+    // 11,647 containers after the Dec 2026 Overpass regen (was 11,636
+    // after the divider-wall-clip regen: the MS/OSM changes added 11
+    // container spots).
+    return BLOCKS.reduce((s, b) => s + b.containers, 0) === 11647;
   })(), BLOCKS.reduce((s, b) => s + b.containers, 0));
 
 // --- 2. coverage: every point belongs to exactly one block (except water) ---
@@ -378,7 +379,7 @@ check('alloc: allocateBlockZombies(0) and negative are all zeros',
     }
   }
   check(`loot: enumerated ${containers.length} containers over all buildings (game parity)`,
-    containers.length === 11636, containers.length);
+    containers.length === 11647, containers.length);
   for (const runSeed of [0, 1, 2]) {
     let totalBase = 0;
     let totalBlock = 0;
