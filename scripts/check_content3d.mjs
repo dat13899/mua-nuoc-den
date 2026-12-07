@@ -65,19 +65,25 @@ const countEntries = (s, indent) => (s.match(new RegExp(`^${indent}\\{ id: '`, '
 
 // --- 1. Catalog sizes -------------------------------------------------------
 const itemsBlock = section(main3d, 'const ITEMS: Record<string, ItemDef> = {', '\n};');
-check('ITEMS has 48 entries (28 + 20)', countIds(itemsBlock) === 48, String(countIds(itemsBlock)));
+check('ITEMS has 59 entries (28 + 20 content + 11 forage/trap)', countIds(itemsBlock) === 59, String(countIds(itemsBlock)));
 const occBlock = section(main3d, 'const OCCUPATIONS = [', '\n];');
 check('OCCUPATIONS has 9 entries (5 + 4)', countEntries(occBlock, '  ') === 9, String(countEntries(occBlock, '  ')));
 const traitBlock = section(main3d, 'const TRAITS = [', '\n];');
 check('TRAITS has 12 entries (6 + 6)', countEntries(traitBlock, '  ') === 12, String(countEntries(traitBlock, '  ')));
 const recipeBlock = section(main3d, '  const recipes = [', '\n  ];');
-check('craft recipes total 16 (5 + 10 content + 1 campfire)', countEntries(recipeBlock, '    ') === 16, String(countEntries(recipeBlock, '    ')));
+check('craft recipes total 18 (5 + 10 content + 1 campfire + 2 forage traps)', countEntries(recipeBlock, '    ') === 18, String(countEntries(recipeBlock, '    ')));
 
 // --- 2. Every new id exists -------------------------------------------------
 const NEW_ITEMS = ['katana', 'hammer', 'screwdriver', 'saw', 'wrench', 'crowbar',
   'spear', 'torch', 'nails', 'rope', 'tape', 'thread', 'lighter', 'flashlight',
   'rice', 'noodles', 'coffee', 'beer', 'painkillers', 'vitamins'];
 for (const id of NEW_ITEMS) check(`ITEMS has new item '${id}'`, itemsBlock.includes(`id: '${id}'`));
+// loop4-forage: 11 catalog items (7 forage finds/materials + 2 crafted
+// traps + 2 trap yields) — the cooked_mushroom dish lives in
+// COOKING_ITEMS (cooking3d.ts), not in this literal.
+const FORAGE_ITEMS = ['berries', 'mushroom', 'mushroom_toxic', 'herbs', 'lemongrass',
+  'branch', 'stone', 'trap_snare', 'trap_bird', 'rabbit_pelt', 'feather'];
+for (const id of FORAGE_ITEMS) check(`ITEMS has forage item '${id}'`, itemsBlock.includes(`id: '${id}'`));
 const NEW_OCC = ['farmer', 'chef', 'nurse', 'electrician'];
 for (const id of NEW_OCC) check(`OCCUPATIONS has '${id}'`, occBlock.includes(`id: '${id}'`));
 const NEW_TRAITS = ['brave', 'cowardly', 'fast_reader', 'outdoorsman', 'light_eater', 'handy'];

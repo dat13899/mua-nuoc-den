@@ -1020,15 +1020,28 @@ if (farming3d.status !== 0) {
   console.log(`!! check_farming3d.mjs FAILED (exit ${farming3d.status})`);
 }
 // loop2-cooking: campfire (4 planks + 1 can / 1 cloth, 1 can ~2h) +
-// deep cooking at the fire (4 recipes, 10 min each) + food spoilage
-// (meat/fish 2 days, veg 4 days; fresh -> stale -> rotten) + raw
-// meat poisoning chance. Fail-on-old: FAILS on master e111c0e (no
+// deep cooking at the fire (5 recipes, 10 min each — the 5th is the
+// loop4-forage grilled mushroom, which makes toxic mushrooms safe)
+// + food spoilage (meat/fish 2 days, veg 4 days, forage berries /
+// mushroom 2 days, herbs/lemongrass 5 days; fresh -> stale -> rotten)
+// + raw meat poisoning chance. Fail-on-old: FAILS on master e111c0e (no
 // cooking3d.ts).
 console.log('\n=== check_cooking3d.mjs ===');
 const cooking3d = spawnSync(process.execPath, ['scripts/check_cooking3d.mjs'], { stdio: 'inherit' });
 if (cooking3d.status !== 0) {
   failed = true;
   console.log(`!! check_cooking3d.mjs FAILED (exit ${cooking3d.status})`);
+}
+// loop4-forage: foraging on park/grass landuse (30 game-minutes per
+// attempt, find chance by hour + Survival level + erosion stage) +
+// trapping (2 craftable traps, daily catch check, bait matters,
+// per-zone save like generators). Fail-on-old: FAILS on master
+// d886b9b (no forage3d.ts).
+console.log('\n=== check_forage3d.mjs ===');
+const forage3d = spawnSync(process.execPath, ['scripts/check_forage3d.mjs'], { stdio: 'inherit' });
+if (forage3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_forage3d.mjs FAILED (exit ${forage3d.status})`);
 }
 // save-version-bump: old saves are discarded, never migrated. The 3D
 // commit regenerated all map JSONs, so ~98% of stored building indices

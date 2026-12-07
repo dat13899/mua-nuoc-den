@@ -43,6 +43,13 @@ export const SPOIL_DAYS_3D: Record<string, number> = {
   carrot: 4,
   potato: 4,
   tomato: 4,
+  // loop4-forage: đồ hái lượm hỏng theo đúng hạn 2D (items.ts
+  // shelfLifeMin) — quả dại/nấm 2 ngày, thảo mộc/sả chanh 5 ngày.
+  berries: 2,
+  mushroom: 2,
+  mushroom_toxic: 2,
+  herbs: 5,
+  lemongrass: 5,
 };
 
 export const SPOILABLE_IDS_3D: string[] = Object.keys(SPOIL_DAYS_3D);
@@ -234,6 +241,9 @@ export const COOK_RECIPES_3D: CookRecipe3D[] = [
   { id: 'grilled_fish', name: '🐟 Cá nướng', needs: ['fish'], makes: 'grilled_fish', minutes: 10, xp: 25 },
   { id: 'soup', name: '🍲 Súp rau', needs: ['veg', 'water_bottle'], makes: 'soup', minutes: 10, xp: 30 },
   { id: 'stew', name: '🥘 Thịt hầm rau củ', needs: ['raw_meat', 'veg', 'water_bottle'], makes: 'stew', minutes: 10, xp: 40 },
+  // loop4-forage: nấm độc nướng chín thành an toàn (B42 — nấu chín
+  // khử độc nấm); nấm thường nướng cũng ra món này.
+  { id: 'grilled_mushroom', name: '🍄 Nấm nướng', needs: ['mushroom_toxic'], makes: 'cooked_mushroom', minutes: 10, xp: 25 },
 ];
 
 /** Dishes introduced by loop2-cooking. `cooked_food` already exists
@@ -249,6 +259,8 @@ export const COOKING_ITEMS: Record<string, {
   grilled_fish: { id: 'grilled_fish', name: '🐟 Cá nướng nóng', weight: 0.5, kind: 'food', desc: '+50 Đói, +12 Máu', food: 50, hp: 12, water: 0, fatigue: 0 },
   soup: { id: 'soup', name: '🍲 Súp rau nóng', weight: 0.6, kind: 'food', desc: '+60 Đói, +20 Máu, +25 Khát, đỡ mệt', food: 60, hp: 20, water: 25, fatigue: -10 },
   stew: { id: 'stew', name: '🥘 Thịt hầm rau củ', weight: 0.7, kind: 'food', desc: '+75 Đói, +25 Máu, +10 Khát, tâm trạng tốt', food: 75, hp: 25, water: 10, fatigue: -15 },
+  // loop4-forage: nấm nướng — kể cả nấm độc, nấu chín là ăn được.
+  cooked_mushroom: { id: 'cooked_mushroom', name: '🍄 Nấm nướng nóng', weight: 0.3, kind: 'food', desc: '+30 Đói, +8 Máu (nấm độc nấu chín thành an toàn)', food: 30, hp: 8, water: 0, fatigue: 0 },
 };
 
 /** Resolve a 'veg' slot to the vegetable the player actually holds

@@ -214,8 +214,13 @@ check('campfire: cook reach 4.5m', CAMPFIRE3D.cookReach === 4.5, CAMPFIRE3D.cook
 }
 
 // --- recipes ----------------------------------------------------------------
-check('recipes: 4 (grilled meat/fish, soup, stew)', COOK_RECIPES_3D.length === 4, COOK_RECIPES_3D.map((r) => r.id).join());
+check('recipes: 5 (grilled meat/fish, soup, stew, grilled mushroom)', COOK_RECIPES_3D.length === 5, COOK_RECIPES_3D.map((r) => r.id).join());
 check('recipes: every dish takes 10 game-minutes', COOK_RECIPES_3D.every((r) => r.minutes === 10), '');
+// loop4-forage: nấm độc nướng chín thành an toàn (món thứ 5).
+check('recipes: grilled mushroom needs a toxic mushroom, makes cooked_mushroom, +25 XP',
+  COOK_RECIPES_3D.find((r) => r.id === 'grilled_mushroom').needs.join() === 'mushroom_toxic' &&
+  COOK_RECIPES_3D.find((r) => r.id === 'grilled_mushroom').makes === 'cooked_mushroom' &&
+  COOK_RECIPES_3D.find((r) => r.id === 'grilled_mushroom').xp === 25, '');
 check('recipes: XP 25/25/30/40',
   COOK_RECIPES_3D.find((r) => r.id === 'grilled_meat').xp === 25 &&
   COOK_RECIPES_3D.find((r) => r.id === 'grilled_fish').xp === 25 &&
@@ -255,8 +260,11 @@ check('spoil: meat/fish 2 days, veg 4 days',
   SPOIL_DAYS_3D.raw_meat === 2 && SPOIL_DAYS_3D.fish === 2 &&
   SPOIL_DAYS_3D.cabbage === 4 && SPOIL_DAYS_3D.carrot === 4 &&
   SPOIL_DAYS_3D.potato === 4 && SPOIL_DAYS_3D.tomato === 4, JSON.stringify(SPOIL_DAYS_3D));
-check('spoil: 6 spoilable ids, canned food not spoilable',
-  SPOILABLE_IDS_3D.length === 6 && !SPOILABLE_IDS_3D.includes('canned_food'), SPOILABLE_IDS_3D.join());
+check('spoil: 11 spoilable ids, canned food not spoilable (6 old + 5 forage: berries/mushroom/mushroom_toxic/herbs/lemongrass)',
+  SPOILABLE_IDS_3D.length === 11 && !SPOILABLE_IDS_3D.includes('canned_food') &&
+  SPOIL_DAYS_3D.berries === 2 && SPOIL_DAYS_3D.mushroom === 2 &&
+  SPOIL_DAYS_3D.mushroom_toxic === 2 && SPOIL_DAYS_3D.herbs === 5 &&
+  SPOIL_DAYS_3D.lemongrass === 5, SPOILABLE_IDS_3D.join());
 {
   check('spoil: meat day 0-1 fresh', spoilStage3D('raw_meat', 1, 1) === 'fresh' && spoilStage3D('raw_meat', 1, 2) === 'fresh', '');
   check('spoil: meat day 2 stale (age == spoilDays)', spoilStage3D('raw_meat', 1, 3) === 'stale', spoilStage3D('raw_meat', 1, 3));

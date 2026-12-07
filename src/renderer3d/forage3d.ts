@@ -1,0 +1,472 @@
+// Hái lượm + bẫy thú cho bản 3D (loop4-forage) — pure module, no
+// DOM, no three.js, so node checks can bundle it directly (same
+// pattern as farming3d.ts / cooking3d.ts / generator3d.ts).
+//
+// Số liệu theo Zomboid vanilla (B41/B42) + mirror 2D, ghi rõ chỗ
+// nào khác:
+// - Hái lượm (2D src/food.ts forageRoll): 40% quả dại 1-2, 25% nấm
+//   1-2, 10% thảo mộc 1, 5% sả chanh 1 — giữ nguyên 4 band ăn được
+//   này; thêm 10% cành cây 1-2, 5% đá 1, 5% giun 1-2 (đồ hái lượm
+//   không ăn được nhưng làm bẫy/mồi câu — 3D mới, không có trong
+//   2D). 2D cho tỉ lệ thành công 80% phẳng trên 1 điểm cỏ (8 giây);
+//   3D đổi thành roll theo cấp Sinh tồn + giờ + xói mòn (xem dưới)
+//   vì 3D hái tốn 30 phút game, không phải 8 giây thật.
+// - Tỉ lệ tìm thấy 3D: cơ bản 40% +4%/cấp Sinh tồn trên Lv.1
+//   +10% ban ngày (06-18h) / -10% ban đêm +4%/stage xói mòn (cap
+//   +16%, y hệt forageBonus() trong src/erosion.ts) — cap 85%
+//   (cùng cap với câu cá 3D). Lv.1 trưa ngày 1: 50%; Lv.10 trưa
+//   stage 4: 40+36+10+16 = 102% -> cap 85%.
+// - Xói mòn (2D src/erosion.ts EROSION_STAGE_FIRST_DAY): stage 1
+//   từ ngày 31, stage 2 từ 61, stage 3 từ 121, stage 4 từ 241 —
+//   mirror y hệt ở đây vì 3D không có state xói mòn riêng.
+// - Nấm độc (2D src/food.ts FRESH.mushroomPoisonChance): 15% số
+//   nấm hái được là nấm độc — ăn sống ngộ độc (+30 poison thang
+//   3D, -5 Máu như 2D), nấu chín (công thức Nấm nướng trong
+//   cooking3d.ts) thì an toàn.
+// - Sả chanh (2D GĐ61 / foodpoison.ts): thuốc chữa ngộ độc B42 —
+//   dùng 1 sả chanh giảm 12 điểm ngộ độc (deep.poison), ăn thêm
+//   +5 Đói.
+// - Hạn hỏng (2D src/items.ts shelfLifeMin): quả dại/nấm 2 ngày,
+//   thảo mộc/sả chanh 5 ngày — ghi vào SPOIL_DAYS_3D của
+//   cooking3d.ts (nối với luật spoil sẵn có: tươi -> ôi -> thiu).
+// - Bẫy (2D src/trapping.ts GĐ15): bẫy dây (dây thừng + cành)
+//   bắt thú mặt đất, bẫy lồng bắt cả chim; bẫy không mồi KHÔNG BAO
+//   GIỜ dính; kiểm tra 1 lần/ngày game; tỉ lệ dính cơ bản 25%
+//   +3%/cấp +15% điểm tốt (trong cỏ/công viên, gần nước) + mồi
+//   (giun +15%, quả dại +10%) + mật độ thú gần đó (+5%/con, cap
+//   +15%), cap 85%; con bắt được theo cấp (chuột mọi cấp, chim
+//   Lv.2+, thỏ Lv.3+, sóc Lv.5+); thỏ cho 2 thịt + 1 da thỏ, chim
+//   1 thịt + 2 lông, chuột/sóc 1 thịt; bẫy dính xong 50% hỏng.
+//   KHÁC 2D (ghi rõ, có chủ ý):
+//   - 2D cho tối đa 10 bẫy, 3D chỉ 5 (bản đồ 3D nhỏ, 4 quận, bẫy
+//     là đồ phụ — 5 cái đủ nuôi 1 người, tránh spam bẫy khắp map).
+//   - 2D bẫy kiểm tra mỗi 3 giờ game (rút ngắn theo cấp); 3D
+//     kiểm tra 1 lần/ngày game (đồng hồ 3D chạy ~1 giờ game /
+//     10 giây thật nên check theo giờ sẽ dính liên tục).
+//   - 3D KHÔNG có skill Bẫy riêng — dùng chung Sinh tồn (bắt đầu
+//     Lv.1 như nông trại/câu cá 3D), nên mọi "+3%/cấp" tính trên
+//     Lv.1 (2D tính trên Lv.0).
+//   - Bẫy lưu per-zone như máy phát đợt 3 (PlacedTrapSave +
+//     snapshot/merge): teleport/đổi quận không làm bẫy biến mất.
+
+export type ForageFindId =
+  | 'berries'
+  | 'mushroom'
+  | 'mushroom_toxic'
+  | 'herbs'
+  | 'lemongrass'
+  | 'branch'
+  | 'stone'
+  | 'worm';
+
+export interface ForageResult {
+  id: ForageFindId;
+  count: number;
+}
+
+export const FORAGE3D = {
+  /** game-minutes one forage attempt takes (player clock advances) */
+  minutes: 30,
+  /** base find chance */
+  baseChance: 0.4,
+  /** extra find chance per Survival level above Lv.1 */
+  perLevel: 0.04,
+  /** daytime bonus (06-18h) */
+  dayBonus: 0.1,
+  /** night penalty (outside 06-18h) */
+  nightPenalty: -0.1,
+  /** erosion bonus per stage (mirrors erosion.ts forageBonus) */
+  erosionPerStage: 0.04,
+  /** erosion bonus cap (mirrors EROSION_FORAGE_MAX_BONUS) */
+  erosionMaxBonus: 0.16,
+  /** hard cap, same as fishing 3D */
+  cap: 0.85,
+  /** XP per forage attempt (found or not — the skill is the search) */
+  xpPerAttempt: 10,
+  /** XP bonus when something is actually found */
+  xpPerFind: 5,
+  /** chance a found mushroom is the poisonous kind (2D: 0.15) */
+  toxicChance: 0.15,
+  /** daytime hours for foraging (06:00-18:00) */
+  dayStart: 6,
+  dayEnd: 18,
+} as const;
+
+/** Erosion stage for a game day (mirrors 2D EROSION_STAGE_FIRST_DAY:
+ *  stage 1 from day 31, 2 from 61, 3 from 121, 4 from 241). */
+export function erosionStageForDay3D(day: number): number {
+  const firstDay = [31, 61, 121, 241];
+  let stage = 0;
+  for (let i = 0; i < firstDay.length; i++) if (day >= firstDay[i]) stage = i + 1;
+  return stage;
+}
+
+/** Forage find bonus from the erosion stage (+4%/stage, cap +16% —
+ *  same numbers as forageBonus() in src/erosion.ts). */
+export function forageBonus3D(stage: number): number {
+  const s = Math.max(0, Math.min(4, Math.floor(stage)));
+  return Math.min(FORAGE3D.erosionPerStage * s, FORAGE3D.erosionMaxBonus);
+}
+
+export function isDayForageHour3D(hour: number): boolean {
+  return hour >= FORAGE3D.dayStart && hour < FORAGE3D.dayEnd;
+}
+
+/** Find chance for one attempt: base 40% +4%/Survival level above
+ *  Lv.1 +10% day / -10% night + erosion bonus, capped at 85%. */
+export function forageFindChance3D(hour: number, survivalLevel = 1, erosionStage = 0): number {
+  const lv = Math.max(0, Math.floor(survivalLevel) - 1);
+  return Math.min(
+    FORAGE3D.cap,
+    FORAGE3D.baseChance +
+      FORAGE3D.perLevel * lv +
+      (isDayForageHour3D(hour) ? FORAGE3D.dayBonus : FORAGE3D.nightPenalty) +
+      forageBonus3D(erosionStage),
+  );
+}
+
+/**
+ * One forage attempt. First roll: found anything (forageFindChance);
+ * then the 2D table (berries 40% 1-2, mushroom 25% 1-2, herbs 10%
+ * 1, lemongrass 5% 1, branch 10% 1-2, stone 5% 1, worm 5% 1-2);
+ * a mushroom is poisonous 15% of the time (separate item id, so
+ * the player can see the risk before eating it).
+ */
+export function rollForageFind(
+  rng: () => number,
+  hour: number,
+  survivalLevel = 1,
+  erosionStage = 0,
+): ForageResult | null {
+  if (rng() >= forageFindChance3D(hour, survivalLevel, erosionStage)) return null;
+  const r = rng();
+  let id: ForageFindId;
+  let count: number;
+  if (r < 0.4) { id = 'berries'; count = 1 + Math.floor(rng() * 2); }
+  else if (r < 0.65) {
+    count = 1 + Math.floor(rng() * 2);
+    id = rng() < FORAGE3D.toxicChance ? 'mushroom_toxic' : 'mushroom';
+  } else if (r < 0.75) { id = 'herbs'; count = 1; }
+  else if (r < 0.8) { id = 'lemongrass'; count = 1; }
+  else if (r < 0.9) { id = 'branch'; count = 1 + Math.floor(rng() * 2); }
+  else if (r < 0.95) { id = 'stone'; count = 1; }
+  else { id = 'worm'; count = 1 + Math.floor(rng() * 2); }
+  return { id, count };
+}
+
+/** Eating a poisonous mushroom raw: always sickens (B42 — a
+ *  poisonous mushroom is never a gamble, unlike raw meat's 60%).
+ *  Poison on the 3D deep.poison scale (raw meat is +45); stale
+ *  hurts more, rotten most of all. Cooking removes it entirely
+ *  (the grilled-mushroom recipe in cooking3d.ts). */
+export function toxicMushroomEat3D(stage: 'fresh' | 'stale' | 'rotten'): { food: number; hp: number; poison: number } {
+  if (stage === 'fresh') return { food: 15, hp: -5, poison: 30 };
+  if (stage === 'stale') return { food: 8, hp: -5, poison: 40 };
+  return { food: 5, hp: -5, poison: 50 };
+}
+
+// --- Traps ------------------------------------------------------------------
+
+export type TrapKind3D = 'snare' | 'bird';
+export type TrapAnimalId3D = 'mouse' | 'bird' | 'rabbit' | 'squirrel';
+/** Bait item ids a trap accepts (worms dug/foraged, or berries). */
+export type TrapBait3D = 'worm' | 'berries';
+
+export interface TrapAnimal3D {
+  id: TrapAnimalId3D;
+  name: string;
+  /** Survival level needed before this animal can be caught */
+  minLevel: number;
+  /** raw-meat portions the animal gives when collected */
+  meat: number;
+  /** relative weight in the catch roll, per trap kind (mirrors 2D) */
+  w: Record<TrapKind3D, number>;
+}
+
+export const TRAP_ANIMALS_3D: TrapAnimal3D[] = [
+  { id: 'mouse', name: 'Chuột', minLevel: 1, meat: 1, w: { snare: 0.55, bird: 0.3 } },
+  { id: 'bird', name: 'Chim', minLevel: 2, meat: 1, w: { snare: 0, bird: 0.35 } },
+  { id: 'rabbit', name: 'Thỏ', minLevel: 3, meat: 2, w: { snare: 0.3, bird: 0.1 } },
+  { id: 'squirrel', name: 'Sóc', minLevel: 5, meat: 1, w: { snare: 0.15, bird: 0.25 } },
+];
+
+export function trapAnimalById3D(id: TrapAnimalId3D): TrapAnimal3D {
+  return TRAP_ANIMALS_3D.find((a) => a.id === id) ?? TRAP_ANIMALS_3D[0];
+}
+
+export const TRAP_KIND_NAME_3D: Record<TrapKind3D, string> = {
+  snare: 'Bẫy thỏ',
+  bird: 'Bẫy chim',
+};
+
+export const TRAP_KIND_ITEM_3D: Record<TrapKind3D, string> = {
+  snare: 'trap_snare',
+  bird: 'trap_bird',
+};
+
+/** Craft cost of each trap (paid in the [C] craft modal). */
+export const TRAP_CRAFT_3D: Record<TrapKind3D, { branch: number; rope: number; thread: number; minSurvival: number }> = {
+  // Bẫy thỏ (2D snare: twine + stick — 3D: 2 cành + 1 dây thừng).
+  snare: { branch: 2, rope: 1, thread: 0, minSurvival: 1 },
+  // Bẫy chim (2D cage, rẻ hơn: 1 cành + 1 chỉ thay vì dây thừng).
+  bird: { branch: 1, rope: 0, thread: 1, minSurvival: 1 },
+};
+
+export const TRAPS3D = {
+  /** max traps placed at once (2D allows 10; 3D caps at 5 — see header) */
+  maxTraps: 5,
+  /** [E] reach for a placed trap, metres (same as farm plots) */
+  reach: 2.8,
+  /** base catch chance per daily check (mirrors 2D TRAP_BASE_CHANCE) */
+  baseChance: 0.25,
+  /** extra catch chance per Survival level above Lv.1 */
+  perLevel: 0.03,
+  /** site bonus: trap sits in grass/park landuse */
+  grassBonus: 0.15,
+  /** site bonus: water within 8 m (mirrors 2D TRAP_SITE_BONUS) */
+  waterBonus: 0.15,
+  /** bait bonus: a worm (mirrors 2D — worms are the best bait) */
+  wormBonus: 0.15,
+  /** bait bonus: berries */
+  berriesBonus: 0.1,
+  /** catch bonus per live animal within 25 m, capped */
+  perAnimal: 0.05,
+  animalBonusCap: 0.15,
+  /** radius (m) that counts animals toward the density bonus */
+  animalRadius: 25,
+  /** hard cap, same as foraging/fishing */
+  cap: 0.85,
+  /** chance a trap breaks after a catch (else it stays, unbaited) */
+  breakChance: 0.5,
+  /** XP for collecting a catch */
+  xpPerCatch: 25,
+  /** XP for placing a trap */
+  xpPerPlace: 10,
+} as const;
+
+export interface Trap3D {
+  /** stable id (survives array filters — the scene references it by id) */
+  id: number;
+  x: number;
+  z: number;
+  kind: TrapKind3D;
+  /** bait item id or null = unbaited (an unbaited trap never catches) */
+  bait: TrapBait3D | null;
+  /** in-game day the trap was placed */
+  placedDay: number;
+  /** last in-game day this trap rolled a catch check */
+  lastCheckDay: number;
+  /** the animal waiting in the trap (null = nothing caught yet) */
+  caught: TrapAnimalId3D | null;
+  /** zone slug the trap was placed in (old saves omit it: treated as
+   *  the current zone, like farm plots / campfires / generators) */
+  zone?: string;
+  /** site bonus locked in at placement (grass +15% / water +15% —
+   *  stored, not recomputed: a trap in another zone cannot be
+   *  re-checked against the current zone's map on day ticks) */
+  siteBonus?: number;
+}
+
+export function newTrap3D(id: number, x: number, z: number, kind: TrapKind3D, day: number, zone?: string, siteBonus = 0): Trap3D {
+  return { id, x, z, kind, bait: null, placedDay: day, lastCheckDay: day, caught: null, zone, siteBonus };
+}
+
+/** Catch chance for one daily check: base 25% +3%/Survival level
+ *  above Lv.1 + site bonus (grass/water) + bait bonus + animal
+ *  density bonus, capped at 85%. */
+export function trapCatchChance3D(
+  survivalLevel = 1,
+  siteBonus = 0,
+  baitBonus = 0,
+  animalBonus = 0,
+): number {
+  const lv = Math.max(0, Math.floor(survivalLevel) - 1);
+  return Math.min(
+    TRAPS3D.cap,
+    TRAPS3D.baseChance + TRAPS3D.perLevel * lv + siteBonus + baitBonus + animalBonus,
+  );
+}
+
+/** Bait bonus for the bait currently in the trap (0 when unbaited). */
+export function trapBaitBonus3D(bait: TrapBait3D | null): number {
+  if (bait === 'worm') return TRAPS3D.wormBonus;
+  if (bait === 'berries') return TRAPS3D.berriesBonus;
+  return 0;
+}
+
+/** Animal-density bonus: +5% per live animal nearby, capped +15%. */
+export function trapAnimalBonus3D(animalCount: number): number {
+  return Math.min(TRAPS3D.animalBonusCap, TRAPS3D.perAnimal * Math.max(0, Math.floor(animalCount)));
+}
+
+/** Pick which animal a successful catch is: level-gated, weighted
+ *  by trap kind (mirrors the 2D table). Returns null when no animal
+ *  is eligible at this level for this kind (cannot happen for the
+ *  shipped kinds — mouse is always eligible — but kept total). */
+export function pickTrapAnimal3D(rng: () => number, survivalLevel: number, kind: TrapKind3D): TrapAnimalId3D | null {
+  const level = Math.max(1, Math.floor(survivalLevel));
+  const pool = TRAP_ANIMALS_3D.filter((a) => level >= a.minLevel && a.w[kind] > 0);
+  let total = 0;
+  for (const a of pool) total += a.w[kind];
+  if (total <= 0) return null;
+  let roll = rng() * total;
+  for (const a of pool) {
+    roll -= a.w[kind];
+    if (roll <= 0) return a.id;
+  }
+  return pool[pool.length - 1].id;
+}
+
+/** Does the trap break after this catch? 50% (vanilla wear). */
+export function trapBreaksAfterCatch3D(rng: () => number): boolean {
+  return rng() < TRAPS3D.breakChance;
+}
+
+export interface TrapWorld3D {
+  isWater(x: number, z: number): boolean;
+  isInsideBuilding(x: number, z: number): boolean;
+  /** metres from the road surface edge (negative = on the road) */
+  roadEdgeDist(x: number, z: number): number;
+  builtNear(x: number, z: number, r: number): boolean;
+  trapNear(x: number, z: number, r: number): boolean;
+  inBounds(x: number, z: number): boolean;
+}
+
+/** Is this spot a legal place to set a trap? Pure, so the check
+ *  script can test it (mirrors canDigAt3D: no water / indoors /
+ *  road / built-on / on top of another trap; plus the 5-trap cap). */
+export function canPlaceTrapAt3D(
+  x: number,
+  z: number,
+  world: TrapWorld3D,
+  trapCount: number,
+): { ok: boolean; reason: string } {
+  if (trapCount >= TRAPS3D.maxTraps) return { ok: false, reason: `Đã đặt tối đa ${TRAPS3D.maxTraps} bẫy!` };
+  if (!world.inBounds(x, z)) return { ok: false, reason: 'Ngoài bản đồ' };
+  if (world.isWater(x, z)) return { ok: false, reason: 'Không đặt bẫy được trên mặt nước' };
+  if (world.isInsideBuilding(x, z)) return { ok: false, reason: 'Không đặt bẫy được trong nhà' };
+  if (world.roadEdgeDist(x, z) < 0.5) return { ok: false, reason: 'Không đặt bẫy được trên đường' };
+  if (world.builtNear(x, z, 0.9)) return { ok: false, reason: 'Chỗ này đã có đồ xây rồi' };
+  if (world.trapNear(x, z, 0.9)) return { ok: false, reason: 'Chỗ này đã có bẫy rồi' };
+  return { ok: true, reason: '' };
+}
+
+/** One-line state for the interact prompt / trap list. */
+export function trapLabel3D(t: Trap3D): string {
+  const kind = TRAP_KIND_NAME_3D[t.kind];
+  if (t.caught) return `${kind}: đã dính ${trapAnimalById3D(t.caught).name}! [E] thu hoạch`;
+  if (!t.bait) return `${kind}: chưa có mồi [E] đặt mồi / nhặt lại`;
+  const baitName = t.bait === 'worm' ? 'Giun' : 'Quả dại';
+  return `${kind}: có mồi (${baitName}) — kiểm tra mỗi ngày`;
+}
+
+/**
+ * Roll the daily catch check for every baited, empty trap whose
+ * last check was before `today`. `site` supplies the per-trap
+ * bonuses (grass/water/animal density) — the caller owns the map
+ * lookups, this function owns the roll. Unbaited traps and traps
+ * that already hold a catch are left alone (an unbaited trap's
+ * check stays pending until it is baited). Returns the traps that
+ * caught something today. `rng` is injected so checks stay
+ * deterministic.
+ */
+export function tickTrapDay(
+  traps: Trap3D[],
+  today: number,
+  survivalLevel: number,
+  site: (t: Trap3D) => { siteBonus: number; animalBonus: number },
+  rng: () => number,
+): Trap3D[] {
+  const caught: Trap3D[] = [];
+  for (const t of traps) {
+    if (t.caught || !t.bait || t.lastCheckDay >= today) continue;
+    t.lastCheckDay = today;
+    const s = site(t);
+    const chance = trapCatchChance3D(survivalLevel, s.siteBonus, trapBaitBonus3D(t.bait), s.animalBonus);
+    if (rng() >= chance) continue;
+    const animal = pickTrapAnimal3D(rng, survivalLevel, t.kind);
+    if (!animal) continue;
+    t.caught = animal;
+    t.bait = null;
+    caught.push(t);
+  }
+  return caught;
+}
+
+/** Advance every trap by whole in-game days (same funnel as
+ *  advancePlots: day jumps from debug set-day / sleep / natural
+ *  rollover all come through here, one daily roll per trap). */
+export function advanceTraps(
+  traps: Trap3D[],
+  days: number,
+  today: number,
+  survivalLevel: number,
+  site: (t: Trap3D) => { siteBonus: number; animalBonus: number },
+  rng: () => number,
+): Trap3D[] {
+  const caught: Trap3D[] = [];
+  const n = Math.max(0, Math.floor(days));
+  for (let d = 0; d < n; d++) {
+    // Each day rolls with that day's date: day (today - n + 1 + d).
+    caught.push(...tickTrapDay(traps, today - n + 1 + d, survivalLevel, site, rng));
+  }
+  return caught;
+}
+
+// --- Per-zone save store (loop3-gen-vanish pattern) -------------------------
+// The live trap meshes are wiped by clearAll() on every loadZone, so
+// this plain-data store — one entry per placed trap, tagged with its
+// zone — is what survives zone changes and what saveGame serialises.
+
+export type PlacedTrapSave = Trap3D;
+
+/** Snapshot the live traps of one zone into the store, replacing
+ *  that zone's stored entries. Returns the new store (the input
+ *  array is not mutated). */
+export function snapshotTrapStore(
+  store: PlacedTrapSave[],
+  zone: string,
+  live: Trap3D[],
+): PlacedTrapSave[] {
+  const kept = store.filter((t) => (t.zone ?? zone) !== zone);
+  for (const t of live) {
+    kept.push({ ...t, x: +t.x.toFixed(1), z: +t.z.toFixed(1), zone });
+  }
+  return kept;
+}
+
+/** Traps stored for one zone — what loadZone re-places there. */
+export function trapsForZone(store: PlacedTrapSave[], zone: string): PlacedTrapSave[] {
+  return store.filter((t) => (t.zone ?? zone) === zone);
+}
+
+/** Merge a save's trap list into the store (same dedup rule as
+ *  mergeGeneratorSave: same zone, < 0.6 m away keeps the store
+ *  entry). Old saves' zone-less entries belong to the save's zone. */
+export function mergeTrapSave(
+  store: PlacedTrapSave[],
+  list: unknown,
+  fallbackZone: string,
+): PlacedTrapSave[] {
+  if (!Array.isArray(list)) return store;
+  const out = [...store];
+  for (const e of list as Partial<Trap3D>[]) {
+    if (!e || !Number.isFinite(e.x) || !Number.isFinite(e.z)) continue;
+    if (e.kind !== 'snare' && e.kind !== 'bird') continue;
+    const zone = typeof e.zone === 'string' && e.zone ? e.zone : fallbackZone;
+    if (out.some((t) => (t.zone ?? fallbackZone) === zone && Math.hypot(t.x - (e.x as number), t.z - (e.z as number)) < 0.6)) continue;
+    out.push({
+      id: typeof e.id === 'number' ? e.id : Date.now() + out.length,
+      x: +(e.x as number).toFixed(1),
+      z: +(e.z as number).toFixed(1),
+      kind: e.kind,
+      bait: e.bait === 'worm' || e.bait === 'berries' ? e.bait : null,
+      placedDay: typeof e.placedDay === 'number' ? e.placedDay : 1,
+      lastCheckDay: typeof e.lastCheckDay === 'number' ? e.lastCheckDay : 1,
+      caught: e.caught === 'mouse' || e.caught === 'bird' || e.caught === 'rabbit' || e.caught === 'squirrel' ? e.caught : null,
+      zone,
+      siteBonus: typeof e.siteBonus === 'number' && Number.isFinite(e.siteBonus) ? Math.max(0, Math.min(0.3, e.siteBonus)) : 0,
+    });
+  }
+  return out;
+}

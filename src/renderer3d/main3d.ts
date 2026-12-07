@@ -21,6 +21,14 @@ import {
   freshPlot3D, growthStage3D, harvestYield3D, isMature3D, plotLabel3D, rollCatchSpecies3D,
   rollDigWorms, waterPlot, type Plot3D,
 } from './farming3d';
+import {
+  advanceTraps, canPlaceTrapAt3D, FORAGE3D, forageFindChance3D,
+  erosionStageForDay3D, isDayForageHour3D, mergeTrapSave, newTrap3D,
+  rollForageFind, tickTrapDay, toxicMushroomEat3D, trapAnimalById3D,
+  trapAnimalBonus3D, trapBreaksAfterCatch3D, trapBaitBonus3D, trapCatchChance3D,
+  trapLabel3D, TRAP_KIND_ITEM_3D, TRAP_KIND_NAME_3D,
+  TRAPS3D, type Trap3D, type TrapKind3D,
+} from './forage3d';
 import { projectZombieDots } from './mapDots';
 import { Vehicle3DManager, VEHICLES3D, VEHICLE_PART_LABEL, attemptHotwire, bicycleMaxSpeed, bicyclePedalDrainPerSec, bicycleRunOverZombie, BICYCLE3D, hotwireChance, isHeavilyDamaged, isVehicleDead, maxSpeedFor, needsHotwire, rechargeBattery, repairPart, replaceBattery, runOverZombie, stallRoll, startEngine, trunkAdd, trunkCapacityKg, trunkRemove, trunkWeight, wearTiresByDistance, type Vehicle3D, type VehiclePart } from './vehicles3d';
 import { WorldEffects3D } from './weather3d';
@@ -80,6 +88,20 @@ const ITEMS: Record<string, ItemDef> = {
   seed_potato: { id: 'seed_potato', name: '🌱 Hạt khoai tây', weight: 0.05, kind: 'mat', desc: 'Gieo xuống luống đã đào [E] (chín sau 12 ngày)' },
   seed_tomato: { id: 'seed_tomato', name: '🌱 Hạt cà chua', weight: 0.05, kind: 'mat', desc: 'Gieo xuống luống đã đào [E] (chín sau 14 ngày)' },
   worm: { id: 'worm', name: '🪱 Giun', weight: 0.05, kind: 'mat', desc: 'Mồi câu cá — đứng sát bờ hồ bấm [E]' },
+  // loop4-forage: đồ hái lượm (cỏ/công viên [E]) + vật liệu bẫy.
+  // Hạn hỏng theo cooking3d SPOIL_DAYS_3D (quả/nấm 2 ngày, thảo
+  // mộc/sả 5 ngày); nấm độc ăn sống ngộ độc, nướng [K] thì an toàn.
+  berries: { id: 'berries', name: '🫐 Quả dại', weight: 0.2, kind: 'food', desc: '+15 Đói, +2 Máu (hái trong công viên)' },
+  mushroom: { id: 'mushroom', name: '🍄 Nấm', weight: 0.2, kind: 'food', desc: '+20 Đói, +3 Máu' },
+  mushroom_toxic: { id: 'mushroom_toxic', name: '☠️ Nấm độc', weight: 0.2, kind: 'food', desc: 'Ăn sống ngộ độc! Nướng [K] thành nấm nướng an toàn' },
+  herbs: { id: 'herbs', name: '🌿 Thảo mộc', weight: 0.1, kind: 'food', desc: '+10 Đói, +2 Máu' },
+  lemongrass: { id: 'lemongrass', name: '🌱 Sả chanh', weight: 0.1, kind: 'med', desc: 'Dùng: giảm 12 ngộ độc (thuốc B42), +5 Đói' },
+  branch: { id: 'branch', name: '🌿 Cành cây', weight: 0.4, kind: 'mat', desc: 'Chế bẫy thỏ/chim [C] (2 cành + dây thừng/chỉ)' },
+  stone: { id: 'stone', name: '🪨 Đá', weight: 0.5, kind: 'mat', desc: 'Đá nhặt trong công viên' },
+  trap_snare: { id: 'trap_snare', name: '🪤 Bẫy thỏ', weight: 0.6, kind: 'mat', desc: 'Bẫy đã chế — đặt ngoài trời gần cỏ [E] để bắt thỏ/chuột' },
+  trap_bird: { id: 'trap_bird', name: '🪤 Bẫy chim', weight: 0.5, kind: 'mat', desc: 'Bẫy đã chế — đặt ngoài trời gần cỏ [E] để bắt chim' },
+  rabbit_pelt: { id: 'rabbit_pelt', name: '🐇 Da thỏ', weight: 0.3, kind: 'mat', desc: 'Da thỏ từ bẫy — vật liệu' },
+  feather: { id: 'feather', name: '🪶 Lông chim', weight: 0.05, kind: 'mat', desc: 'Lông chim từ bẫy — vật liệu' },
   cabbage: { id: 'cabbage', name: '🥬 Bắp cải', weight: 0.4, kind: 'food', desc: '+30 Đói, +4 Máu' },
   carrot: { id: 'carrot', name: '🥕 Cà rốt', weight: 0.3, kind: 'food', desc: '+30 Đói, +4 Máu' },
   potato: { id: 'potato', name: '🥔 Khoai tây', weight: 0.4, kind: 'food', desc: '+30 Đói, +4 Máu' },
@@ -451,6 +473,141 @@ let farmLastDay = 1;
 let farmVersion = 0;
 let fishing: { startedAt: number; waitMs: number; x: number; z: number; hour: number } | null = null;
 
+// --- Foraging & trapping (loop4-forage) ------------------------------------
+// Traps live in a plain array + save (field `traps`, no SAVE_VERSION
+// bump — old saves load with no traps). The array is NEVER wiped by
+// loadZone/clearAll (unlike fxMgr generators pre-loop3), and each
+// trap carries its zone + locked-in site bonus, so a trap survives
+// teleports and keeps catching while the player is in another zone.
+let forageTraps: Trap3D[] = [];
+let trapLastDay = 1;
+let trapVersion = 0;
+let nextTrapId = 1;
+const trapGroup = new THREE.Group();
+scene.add(trapGroup);
+const trapSnareMat = new THREE.MeshLambertMaterial({ color: 0x6b4a2f });
+const trapBirdMat = new THREE.MeshLambertMaterial({ color: 0x8a8d94 });
+const trapBaitMat = new THREE.MeshLambertMaterial({ color: 0xd9a441 });
+const trapBoxGeo = new THREE.BoxGeometry(0.7, 0.22, 0.7);
+const trapBaitGeo = new THREE.SphereGeometry(0.12, 8, 6);
+
+/** Traps placed in the current zone (other zones' traps keep
+ *  catching while the player is away, but only render here). */
+function trapsHere(): Trap3D[] {
+  return forageTraps.filter((t) => (t.zone ?? state.zoneSlug) === state.zoneSlug);
+}
+
+function refreshTrapVisuals(): void {
+  trapGroup.clear();
+  for (const t of trapsHere()) {
+    const box = new THREE.Mesh(trapBoxGeo, t.kind === 'snare' ? trapSnareMat : trapBirdMat);
+    box.position.set(t.x, 0.11, t.z);
+    trapGroup.add(box);
+    if (t.bait) {
+      const bait = new THREE.Mesh(trapBaitGeo, trapBaitMat);
+      bait.position.set(t.x, 0.3, t.z);
+      trapGroup.add(bait);
+    }
+    if (t.caught) {
+      const flag = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.5, 6), new THREE.MeshLambertMaterial({ color: 0xe74c3c }));
+      flag.position.set(t.x, 0.5, t.z);
+      trapGroup.add(flag);
+    }
+  }
+}
+
+function nearestTrap(maxD: number = TRAPS3D.reach): Trap3D | null {
+  let best: Trap3D | null = null, bd = maxD;
+  for (const t of trapsHere()) {
+    const d = Math.hypot(t.x - player.x, t.z - player.z);
+    if (d < bd) { bd = d; best = t; }
+  }
+  return best;
+}
+
+/** Is (x, z) inside a park/grass landuse polygon? Forage ground
+ *  (and the good trap spot): pointInPoly on the map's own landuse,
+ *  same convention as insideAnyBuilding (poly y = world z). */
+function isOnForageGround(x: number, z: number): boolean {
+  if (!currentMap) return false;
+  for (const lu of currentMap.landuse ?? []) {
+    if (lu.kind !== 'park' && lu.kind !== 'grass') continue;
+    if (pointInPoly(x, z, lu.poly)) return true;
+  }
+  return false;
+}
+
+/** Water within 8 m (trap site bonus — the same 8 m probe radius
+ *  2D trapping uses for its "near water" bonus). */
+function isNearWater8m(x: number, z: number): boolean {
+  if (!currentMap) return false;
+  for (let a = 0; a < 8; a++) {
+    if (insideAnyWater(currentMap, x + Math.cos(a * Math.PI / 4) * 8, z + Math.sin(a * Math.PI / 4) * 8)) return true;
+  }
+  return false;
+}
+
+/** Site bonus locked in when a trap is placed: +15% in grass/park,
+ *  +15% near water (mirrors 2D TRAP_SITE_BONUS, both halves). */
+function trapSiteBonusAt(x: number, z: number): number {
+  let b = 0;
+  if (isOnForageGround(x, z)) b += TRAPS3D.grassBonus;
+  if (isNearWater8m(x, z)) b += TRAPS3D.waterBonus;
+  return b;
+}
+
+/** Per-trap bonuses for a daily roll: stored site bonus + live
+ *  animal density (only meaningful in the current zone). */
+function trapSite(t: Trap3D): { siteBonus: number; animalBonus: number } {
+  const here = (t.zone ?? state.zoneSlug) === state.zoneSlug;
+  const animals = here
+    ? worldMgr.animals.filter((a) => a.alive && Math.hypot(a.x - t.x, a.z - t.z) <= TRAPS3D.animalRadius).length
+    : 0;
+  return { siteBonus: t.siteBonus ?? 0, animalBonus: trapAnimalBonus3D(animals) };
+}
+
+/** Advance traps to the current day (called every frame in animate,
+ *  next to tickFarmDays; catches natural rollover, sleep +4h and
+ *  debug day jumps alike). Traps in other zones roll too — a trap
+ *  keeps working while the player is away. */
+function tickTrapDays(): void {
+  if (!currentMap || state.day <= trapLastDay) return;
+  const days = state.day - trapLastDay;
+  const caught = advanceTraps(forageTraps, days, state.day, effSurvivalLevel(), trapSite, Math.random);
+  trapLastDay = state.day;
+  if (caught.length > 0) {
+    trapVersion++;
+    refreshTrapVisuals();
+    for (const t of caught) showToast(`🪤 ${TRAP_KIND_NAME_3D[t.kind]} đã dính ${trapAnimalById3D(t.caught!).name}! Quay lại thu hoạch [E].`);
+  }
+}
+
+/** A trap whose daily check is due rolls the moment the player
+ *  walks up to it (so a trap placed yesterday catches when you
+ *  come back to check it, not only at midnight). */
+function checkTrapOnApproach(t: Trap3D): void {
+  if (t.caught || !t.bait || t.lastCheckDay >= state.day) return;
+  const caught = tickTrapDay([t], state.day, effSurvivalLevel(), trapSite, Math.random);
+  if (caught.length > 0) {
+    trapVersion++;
+    refreshTrapVisuals();
+    showToast(`🪤 ${TRAP_KIND_NAME_3D[t.kind]} đã dính ${trapAnimalById3D(t.caught!).name}! Bấm [E] thu hoạch.`);
+  }
+}
+
+/** The canPlaceTrapAt3D world adapter for the live 3D map. */
+function trapWorld(): { isWater(x: number, z: number): boolean; isInsideBuilding(x: number, z: number): boolean; roadEdgeDist(x: number, z: number): number; builtNear(x: number, z: number, r: number): boolean; trapNear(x: number, z: number, r: number): boolean; inBounds(x: number, z: number): boolean } {
+  const map = currentMap!;
+  return {
+    isWater: (x, z) => insideAnyWater(map, x, z),
+    isInsideBuilding: (x, z) => hitBuildingFast(map, x, z),
+    roadEdgeDist: (x, z) => nearestRoadEdgeDist(x, z),
+    builtNear: (x, z, r) => fxMgr.walls.some((w) => Math.hypot(w.x - x, w.z - z) < r + 1.2) || fxMgr.generators.some((g) => Math.hypot(g.x - x, g.z - z) < r + 1.2) || campfires.some((f) => Math.hypot(f.x - x, f.z - z) < r + 1.2),
+    trapNear: (x, z, r) => forageTraps.some((t) => Math.hypot(t.x - x, t.z - z) < r),
+    inBounds: (x, z) => Math.abs(x) < 2000 && Math.abs(z) < 2000,
+  };
+}
+
 // --- Campfire & cooking (loop2-cooking) ------------------------------------
 // Campfires live in memory + save (fields `cookingCampfires` /
 // `cookingSpoil`, no SAVE_VERSION bump — old saves just load with
@@ -672,15 +829,30 @@ function farmPromptText(): string {
   // mồi"). Without it the prompt stays "đã có mồi" after the last
   // worm is cast (same metre, same farmVersion), and [E] then only
   // answers with the "Cần Giun làm mồi!" toast.
-  const key = `${Math.round(player.x)},${Math.round(player.z)},${farmVersion},${fishing ? 1 : 0},${countItem('worm')}`;
+  const key = `${Math.round(player.x)},${Math.round(player.z)},${farmVersion},${fishing ? 1 : 0},${countItem('worm')},${trapVersion},${countItem('trap_snare')},${countItem('trap_bird')},${countItem('berries')}`;
   if (farmPromptCache.key === key) return farmPromptCache.text;
   let text = '';
-  const p = nearestPlot(2.8);
-  if (p) text = `🌱 [E] ${plotLabel3D(p)}`;
-  else {
+  // loop4-forage: a trap in reach claims [E] first (collect / bait /
+  // pick up); holding a crafted trap offers to place it.
+  const nt = nearestTrap();
+  if (nt) text = `🪤 [E] ${trapLabel3D(nt)}`;
+  else if (countItem('trap_snare') > 0 || countItem('trap_bird') > 0) {
     const spot = farmDigSpot();
-    if (canDigAt3D(spot.x, spot.z, farmWorld()).ok) text = '🌱 [E] Đào luống trồng rau';
-    else if (isNearWater()) text = countItem('worm') > 0 ? '🎣 [E] Câu cá (đã có mồi)' : '🎣 [E] Câu cá (cần Giun làm mồi)';
+    // Placement is offered on forage ground only (see tryTrapInteract).
+    const chk = isOnForageGround(spot.x, spot.z)
+      ? canPlaceTrapAt3D(spot.x, spot.z, trapWorld(), forageTraps.length)
+      : { ok: false, reason: '' };
+    if (chk.ok) text = `🪤 [E] Đặt ${countItem('trap_snare') > 0 ? 'Bẫy thỏ' : 'Bẫy chim'} ở đây (${forageTraps.length}/${TRAPS3D.maxTraps})`;
+  }
+  if (!text) {
+    const p = nearestPlot(2.8);
+    if (p) text = `🌱 [E] ${plotLabel3D(p)}`;
+    else {
+      const spot = farmDigSpot();
+      if (isOnForageGround(spot.x, spot.z)) text = '🌿 [E] Hái lượm (30 phút)';
+      else if (canDigAt3D(spot.x, spot.z, farmWorld()).ok) text = '🌱 [E] Đào luống trồng rau';
+      else if (isNearWater()) text = countItem('worm') > 0 ? '🎣 [E] Câu cá (đã có mồi)' : '🎣 [E] Câu cá (cần Giun làm mồi)';
+    }
   }
   farmPromptCache = { key, text };
   return text;
@@ -1018,6 +1190,11 @@ function saveGame(silent = true): void {
       // load with no plots; SAVE_VERSION stays v5).
       plots: farmPlots,
       farmLastDay,
+      // loop4-forage: traps (plain array, all zones — old saves load
+      // with no traps; SAVE_VERSION stays v5). The array is never
+      // wiped by loadZone, so no per-zone snapshot is needed here
+      // (unlike generators, which live in fxMgr).
+      traps: forageTraps,
       // loop2-vehicles: tình trạng + chìa + cốp từng xe (optional —
       // save cũ không có thì giữ tình trạng vừa spawn, không bump v5).
       vehicles: vehicleMgr.serialize(),
@@ -1138,6 +1315,30 @@ function useInventoryItem(id: string): void {
       } else {
         showToast(stage === 'stale' ? `🥩 Ăn ${def.name} (Ôi) — đỡ đói một nửa, may mà không ngộ độc` : `🥩 Ăn ${def.name} sống (+${r.food} Đói) — may mà không ngộ độc`);
       }
+    } else if (id === 'berries' || id === 'mushroom' || id === 'herbs') {
+      // loop4-forage: đồ hái ăn sống được — tươi cho đúng giá trị
+      // riêng (quả 15, nấm 20, thảo mộc 10 Đói); ôi/thiu theo luật
+      // spoil chung (nửa đói + có thể ngộ độc, thiu ngộ độc chắc).
+      const r = spoiledEat3D(id, stage, Math.random);
+      const freshVal: Record<string, [number, number]> = { berries: [15, 2], mushroom: [20, 3], herbs: [10, 2] };
+      const food = stage === 'fresh' ? freshVal[id][0] : r.food;
+      const hp = stage === 'fresh' ? freshVal[id][1] : r.hp;
+      state.food = Math.min(100, state.food + food);
+      state.hp = Math.min(state.maxHp, state.hp + hp);
+      if (r.poisoned) {
+        deep.poison = Math.min(100, deep.poison + r.poison);
+        showToast(stage === 'rotten' ? `🤢 ${def.name} đã thiu! Ngộ độc thực phẩm!` : `🤢 ${def.name} đã ôi — ăn vào ngộ độc!`);
+      } else {
+        showToast(stage === 'stale' ? `🌿 Ăn ${def.name} (Ôi) (+${food} Đói)` : `🌿 Ăn ${def.name} (+${food} Đói, +${hp} Máu)`);
+      }
+    } else if (id === 'mushroom_toxic') {
+      // loop4-forage: nấm độc ăn sống LUÔN ngộ độc (B42 — không phải
+      // roll như thịt sống); nướng [K] thành nấm nướng mới an toàn.
+      const r = toxicMushroomEat3D(stage);
+      state.food = Math.min(100, state.food + r.food);
+      state.hp = Math.max(0, Math.min(state.maxHp, state.hp + r.hp));
+      deep.poison = Math.min(100, deep.poison + r.poison);
+      showToast(`☠️ Ăn Nấm độc${stage === 'stale' ? ' (Ôi)' : stage === 'rotten' ? ' (Thiu)' : ''} (+${r.food} Đói) — ngộ độc +${r.poison}! Dùng Sả chanh để giảm ngộ độc.`);
     } else if (id === 'cabbage' || id === 'carrot' || id === 'potato' || id === 'tomato') {
       // loop1-farming: harvested veg is safe raw (unlike meat/fish) —
       // loop2-cooking: only while fresh; stale/rotten veg spoils too.
@@ -1229,6 +1430,14 @@ function useInventoryItem(id: string): void {
       state.stamina = Math.min(100, state.stamina + 20);
       addXp('medical', 15);
       showToast('💊 Đã uống vitamin (+10 Máu, +20 Thể lực)');
+    } else if (id === 'lemongrass') {
+      // loop4-forage: sả chanh — thuốc chữa ngộ độc B42 (2D
+      // foodpoison.ts: -12 điểm ngộ độc mỗi lần dùng), ăn thêm +5 Đói.
+      removeItem(id, 1);
+      deep.poison = Math.max(0, deep.poison - 12);
+      state.food = Math.min(100, state.food + 5);
+      addXp('medical', 10);
+      showToast('🌱 Đã dùng Sả chanh (−12 ngộ độc, +5 Đói)');
     } else {
       // Kháng sinh: liệu trình 12h — nhiễm trùng vết thương giảm
       // dần, Knox tiến triển chậm một nửa. KHÔNG chữa ngộ độc
@@ -1469,9 +1678,23 @@ function renderCraftModal(): void {
     { id: 'nailboard', name: '📌 Bảng đinh chắn cửa', req: '2 Ván gỗ + 4 Đinh', ok: countItem('plank') >= 2 && countItem('nails') >= 4 },
     { id: 'tape_bandage', name: '🩹 Băng keo y tế', req: '1 Băng keo + 1 Vải', ok: countItem('tape') >= 1 && countItem('cloth') >= 1 },
     { id: 'thread_bandage', name: '🩹 Băng vải khâu (×2)', req: '1 Vải + 1 Chỉ', ok: countItem('cloth') >= 1 && countItem('thread') >= 1 },
+    // loop4-forage: bẫy thú — chế xong cầm ra công viên [E] đặt
+    // (cần Sinh tồn 1 — ai cũng đủ từ đầu, như 2D bẫy dây/chim).
+    { id: 'trap_snare', name: '🪤 Bẫy thỏ', req: '2 Cành cây + 1 Dây thừng · Cần Sinh tồn 1', ok: countItem('branch') >= 2 && countItem('rope') >= 1 },
+    { id: 'trap_bird', name: '🪤 Bẫy chim', req: '1 Cành cây + 1 Chỉ · Cần Sinh tồn 1', ok: countItem('branch') >= 1 && countItem('thread') >= 1 },
   ];
   const el = document.getElementById('craft-list')!;
-  el.innerHTML = recipes.map((r) => `<div class="inv-row"><div><b>${r.name}</b><small>Cần: ${r.req}</small></div><button class="sm-btn ${r.ok ? 'ok' : ''}" data-craft="${r.id}">${r.ok ? 'Chế tạo' : 'Thiếu đồ'}</button></div>`).join('');
+  // loop4-forage: danh sách bẫy đã đặt (số bẫy, vị trí, đã dính
+  // chưa) — đặt trên cùng modal chế tạo, cập nhật mỗi lần mở [C].
+  const trapListHtml = forageTraps.length === 0
+    ? '<div style="color:#8fa0b0;font-size:12.5px;padding:6px 0 10px;">🪤 Chưa đặt bẫy nào — chế bẫy ở dưới, ra công viên đặt [E], đặt mồi Giun/Quả dại rồi quay lại ngày mai.</div>'
+    : `<div style="font-weight:700;margin:6px 0 2px;">🪤 Bẫy đã đặt (${forageTraps.length}/${TRAPS3D.maxTraps})</div>` + forageTraps.map((t) => {
+      const here = (t.zone ?? state.zoneSlug) === state.zoneSlug;
+      const dist = here ? `cách ~${Math.round(Math.hypot(t.x - player.x, t.z - player.z))} m` : `ở quận ${t.zone}`;
+      const status = t.caught ? `✅ đã dính ${trapAnimalById3D(t.caught).name} — về thu hoạch!` : t.bait ? `🎯 có mồi (${t.bait === 'worm' ? 'Giun' : 'Quả dại'})` : '⚪ chưa có mồi';
+      return `<div class="inv-row"><div><b>${TRAP_KIND_NAME_3D[t.kind]}</b><small>${status} · ${dist}</small></div></div>`;
+    }).join('');
+  el.innerHTML = trapListHtml + recipes.map((r) => `<div class="inv-row"><div><b>${r.name}</b><small>Cần: ${r.req}</small></div><button class="sm-btn ${r.ok ? 'ok' : ''}" data-craft="${r.id}">${r.ok ? 'Chế tạo' : 'Thiếu đồ'}</button></div>`).join('');
   el.querySelectorAll('button[data-craft]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const id = btn.getAttribute('data-craft')!;
@@ -1532,6 +1755,10 @@ function renderCraftModal(): void {
         removeItem('tape', 1); removeItem('cloth', 1); addItem('bandage', 1); addXp('medical', 20); showToast('🩹 Chế tạo +1 Băng keo y tế!');
       } else if (id === 'thread_bandage' && countItem('cloth') >= 1 && countItem('thread') >= 1) {
         removeItem('cloth', 1); removeItem('thread', 1); addItem('bandage', 2); addXp('medical', 25); showToast('🩹 Chế tạo +2 Băng vải khâu!');
+      } else if (id === 'trap_snare' && countItem('branch') >= 2 && countItem('rope') >= 1) {
+        removeItem('branch', 2); removeItem('rope', 1); addItem('trap_snare', 1); addXp('survival', 15); showToast('🪤 Chế tạo +1 Bẫy thỏ! Ra công viên [E] đặt bẫy, rồi đặt mồi Giun/Quả dại.');
+      } else if (id === 'trap_bird' && countItem('branch') >= 1 && countItem('thread') >= 1) {
+        removeItem('branch', 1); removeItem('thread', 1); addItem('trap_bird', 1); addXp('survival', 15); showToast('🪤 Chế tạo +1 Bẫy chim! Ra công viên [E] đặt bẫy, rồi đặt mồi Giun/Quả dại.');
       } else {
         showToast('Không đủ nguyên liệu trong túi!');
         return;
@@ -1844,6 +2071,12 @@ function tryFarmInteract(): boolean {
     return true;
   }
   const spot = farmDigSpot();
+  // loop4-forage: inside a park/grass polygon [E] forages instead of
+  // digging — a public park is for foraging, farm plots go on the
+  // verges/yards outside it (canDigAt still allows those). Existing
+  // plots inside a park (dug before this change) still work: the
+  // nearestPlot branch above already handled them.
+  if (isOnForageGround(spot.x, spot.z)) return false;
   if (!canDigAt3D(spot.x, spot.z, farmWorld()).ok) return false;
   const plot = freshPlot3D(spot.x, spot.z);
   plot.zone = state.zoneSlug;
@@ -1858,6 +2091,134 @@ function tryFarmInteract(): boolean {
   } else {
     showToast('🌱 Đã đào luống mới! Gieo hạt [E] khi có hạt giống.');
   }
+  syncHud(); saveGame(true);
+  return true;
+}
+
+/** Foraging [E] action. Returns true when the player is on forage
+ *  ground (the attempt ran — found or not); false elsewhere (the
+ *  caller falls through to fishing). One attempt advances the game
+ *  clock 30 minutes (the same wrap + medical tick as sleep/cooking
+ *  jumps) and rolls find chance by hour + Survival level + erosion
+ *  stage. */
+function tryForageInteract(): boolean {
+  if (!currentMap || state.dead || drivingVehicle) return false;
+  if (!isOnForageGround(player.x, player.z)) return false;
+  const hour = Math.floor(state.gameMinutes / 60) % 24;
+  const chance = forageFindChance3D(hour, effSurvivalLevel(), erosionStageForDay3D(state.day));
+  state.gameMinutes += FORAGE3D.minutes;
+  if (state.gameMinutes >= 24 * 60) { state.gameMinutes -= 24 * 60; state.day++; showToast(`🌅 Ngày ${state.day} tại Hà Nội 2026`); }
+  if (advanceMedical(FORAGE3D.minutes)) { triggerGameOver('☣️ Chết vì nhiễm Knox trong lúc hái lượm'); syncHud(); saveGame(true); return true; }
+  const found = rollForageFind(Math.random, hour, effSurvivalLevel(), erosionStageForDay3D(state.day));
+  addXp('survival', FORAGE3D.xpPerAttempt);
+  if (!found) {
+    showToast(`🌿 Hái lượm 30 phút — không tìm thấy gì (tỉ lệ ${Math.round(chance * 100)}% lúc này)${isDayForageHour3D(hour) ? '' : ' · Ban đêm khó tìm hơn, thử lại ban ngày'}.`);
+  } else if (addItem(found.id, found.count)) {
+    addXp('survival', FORAGE3D.xpPerFind);
+    playLootChime();
+    const names: Record<string, string> = {
+      berries: 'Quả dại', mushroom: 'Nấm', mushroom_toxic: 'Nấm độc ☠️',
+      herbs: 'Thảo mộc', lemongrass: 'Sả chanh', branch: 'Cành cây',
+      stone: 'Đá', worm: 'Giun',
+    };
+    showToast(found.id === 'mushroom_toxic'
+      ? `🌿 Hái được +${found.count} Nấm độc! Ăn sống sẽ ngộ độc — nướng [K] cho an toàn.`
+      : `🌿 Hái được +${found.count} ${names[found.id]}!`);
+  }
+  syncHud(); saveGame(true);
+  return true;
+}
+
+/** Trap [E] action. Returns true when a trap was in reach (the
+ *  action ran) or a held trap was placed; false when there is no
+ *  trap business here (caller falls through to farming). */
+function tryTrapInteract(): boolean {
+  if (!currentMap || state.dead || drivingVehicle) return false;
+  const t = nearestTrap();
+  // A container or door in reach claims [E] first (the prompt chain
+  // shows those over the trap prompt, so [E] must agree — a trap
+  // next to a house door is collected once you step away from it).
+  if (t && (findNearestIndoorContainer() || findNearestDoor(currentMap))) return false;
+  if (t) {
+    checkTrapOnApproach(t);
+    if (t.caught) {
+      const animal = trapAnimalById3D(t.caught);
+      const gives: [string, number][] = [[ 'raw_meat', animal.meat ]];
+      if (t.caught === 'rabbit') gives.push(['rabbit_pelt', 1]);
+      if (t.caught === 'bird') gives.push(['feather', 2]);
+      // Check the whole yield fits BEFORE adding anything — a
+      // partial add would dupe meat if the player re-presses [E].
+      const yieldWeight = gives.reduce((s, [id, qty]) => s + (ITEMS[id]?.weight ?? 0.2) * qty, 0);
+      if (totalWeight() + yieldWeight > state.maxWeight + 0.01) {
+        showToast('⚠️ Túi quá nặng — không thu hoạch được, dọn chỗ rồi bấm [E] lại!');
+        return true;
+      }
+      for (const [id, qty] of gives) addItem(id, qty);
+      t.caught = null;
+      addXp('survival', TRAPS3D.xpPerCatch);
+      playLootChime();
+      const yieldText = gives.map(([id, qty]) => `+${qty} ${ITEMS[id].name}`).join(' ');
+      if (trapBreaksAfterCatch3D(Math.random)) {
+        forageTraps.splice(forageTraps.indexOf(t), 1);
+        showToast(`🪤 Thu hoạch ${yieldText} — bẫy đã hỏng sau khi dính!`);
+      } else {
+        showToast(`🪤 Thu hoạch ${yieldText}! Bẫy còn dùng được — đặt mồi [E] để bẫy tiếp.`);
+      }
+      trapVersion++;
+      refreshTrapVisuals();
+      syncHud(); saveGame(true);
+      return true;
+    }
+    if (!t.bait) {
+      // Bait it (worm first — best bait), else pick it back up.
+      if (countItem('worm') > 0) {
+        removeItem('worm', 1);
+        t.bait = 'worm';
+        trapVersion++;
+        refreshTrapVisuals();
+        showToast(`🪤 Đã đặt mồi Giun (+${Math.round(TRAPS3D.wormBonus * 100)}% dính) — kiểm tra lại ngày mai!`);
+        syncHud(); saveGame(true);
+        return true;
+      }
+      if (countItem('berries') > 0) {
+        removeItem('berries', 1);
+        t.bait = 'berries';
+        trapVersion++;
+        refreshTrapVisuals();
+        showToast(`🪤 Đã đặt mồi Quả dại (+${Math.round(TRAPS3D.berriesBonus * 100)}% dính) — kiểm tra lại ngày mai!`);
+        syncHud(); saveGame(true);
+        return true;
+      }
+      if (addItem(TRAP_KIND_ITEM_3D[t.kind], 1)) {
+        forageTraps.splice(forageTraps.indexOf(t), 1);
+        trapVersion++;
+        refreshTrapVisuals();
+        showToast(`🪤 Đã nhặt lại ${TRAP_KIND_NAME_3D[t.kind]} (chưa có mồi — cần Giun/Quả dại để đặt mồi).`);
+        syncHud(); saveGame(true);
+      }
+      return true;
+    }
+    const chance = trapCatchChance3D(effSurvivalLevel(), t.siteBonus ?? 0, trapBaitBonus3D(t.bait), trapSite(t).animalBonus);
+    showToast(`🪤 ${TRAP_KIND_NAME_3D[t.kind]} đã có mồi (${t.bait === 'worm' ? 'Giun' : 'Quả dại'}) — tỉ lệ dính ${Math.round(chance * 100)}%/ngày, kiểm tra lại ngày mai.`);
+    return true;
+  }
+  // Place a held trap (snare first) on forage ground only — traps
+  // belong in grass/woods, and gating on park/grass keeps a held
+  // trap from stealing [E] off doors, containers and portals in town.
+  const kind: TrapKind3D | null = countItem('trap_snare') > 0 ? 'snare' : countItem('trap_bird') > 0 ? 'bird' : null;
+  if (!kind) return false;
+  const spot = farmDigSpot();
+  if (!isOnForageGround(spot.x, spot.z)) return false;
+  const chk = canPlaceTrapAt3D(spot.x, spot.z, trapWorld(), forageTraps.length);
+  if (!chk.ok) { showToast(`🪤 ${chk.reason}`); return true; }
+  removeItem(TRAP_KIND_ITEM_3D[kind], 1);
+  const trap = newTrap3D(nextTrapId++, spot.x, spot.z, kind, state.day, state.zoneSlug, trapSiteBonusAt(spot.x, spot.z));
+  forageTraps.push(trap);
+  trapVersion++;
+  refreshTrapVisuals();
+  addXp('survival', TRAPS3D.xpPerPlace);
+  playLootChime();
+  showToast(`🪤 Đã đặt ${TRAP_KIND_NAME_3D[kind]} (${forageTraps.length}/${TRAPS3D.maxTraps})! Đặt mồi [E] (Giun/Quả dại) để bắt đầu bẫy.`);
   syncHud(); saveGame(true);
   return true;
 }
@@ -1971,11 +2332,19 @@ function tryInteractE(): void {
       return;
     }
   }
-  // 8) Farming: dig / plant / water / harvest a plot in reach.
+  // 8) Traps (loop4-forage): [E] near a trap collects / baits /
+  // picks it up; holding a crafted trap places it here. After the
+  // vehicle on purpose — the prompt chain shows the trap prompt
+  // after the vehicle prompt, so [E] must agree.
+  if (tryTrapInteract()) return;
+  // 9) Farming: dig / plant / water / harvest a plot in reach.
   if (tryFarmInteract()) return;
-  // 9) Deep fishing: needs a worm, then a visible wait + skill roll.
+  // 9b) Foraging (loop4-forage): on park/grass landuse [E] searches
+  // for 30 game-minutes (tryFarmInteract already declined there).
+  if (tryForageInteract()) return;
+  // 10) Deep fishing: needs a worm, then a visible wait + skill roll.
   tryFish();
-  // 10) Campfire LAST (loop4-e-hijack): this used to sit at 3c, ahead
+  // 11) Campfire LAST (loop4-e-hijack): this used to sit at 3c, ahead
   // of furniture / doors / farm / fishing / vehicles, while the
   // floating prompt lists the campfire LAST — so near a dead fire +
   // a vehicle the prompt said "[E] Sửa xe..." but [E] only showed
@@ -2426,6 +2795,16 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
       refreshPlotMeshes();
     }
     if (typeof restore.farmLastDay === 'number') farmLastDay = restore.farmLastDay;
+    // loop4-forage: restore traps (validate + normalise; a save
+    // without traps just starts with no traps). Zone-less entries
+    // belong to the save's zone; nextTrapId restarts past the max
+    // stored id so ids stay stable across loads.
+    if (Array.isArray(restore.traps)) {
+      const saveZone = (restore.state as { zoneSlug?: string } | undefined)?.zoneSlug ?? fileSlug;
+      forageTraps = mergeTrapSave([], restore.traps, saveZone);
+      nextTrapId = forageTraps.reduce((m, t) => Math.max(m, t.id), 0) + 1;
+      trapLastDay = state.day;
+    }
     // loop2-vehicles: khôi phục tình trạng + chìa + cốp xe đã lưu.
     vehicleMgr.applySave(restore.vehicles);
     // loop2-cooking: restore campfires + spoil clocks (a save
@@ -2468,6 +2847,11 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
   for (const g of generatorsForZone(placedGenerators, fileSlug)) fxMgr.placeGenerator(g.x, g.z, g.fuel, absGameMinutes());
   // loop2-cooking: visuals follow the restored fires (zone-filtered).
   refreshCampfireVisuals();
+  // loop4-forage: trap visuals follow the restored traps
+  // (zone-filtered). Runs on both paths — portal / debug teleport
+  // pass restore === null, and the plain forageTraps array was never
+  // wiped, so the visuals just need rebuilding for this zone.
+  refreshTrapVisuals();
 
   playerGroup.position.set(player.x, 0, player.z);
   cam.targetX = player.x;
@@ -2567,8 +2951,13 @@ async function startNewCharacterRun(): Promise<void> {
   cookingTainted = {};
   // loop3-gen-vanish: fresh character, no placed generators anywhere.
   placedGenerators = [];
+  // loop4-forage: fresh character, no traps anywhere.
+  forageTraps = [];
+  trapLastDay = 1;
+  nextTrapId = 1;
   refreshCampfireVisuals();
   refreshPlotMeshes();
+  refreshTrapVisuals();
   state.equippedId = null;
   for (const s of occ.start) addItem(s.id, s.qty);
   localStorage.removeItem(SAVE_KEY);
@@ -2681,7 +3070,7 @@ document.getElementById('act-cook')!.addEventListener('click', () => {
  *  in the bag. Cooking a dish takes 10 game-minutes at the heat source. */
 function renderCookModal(): void {
   const heat = cookingHeatSource();
-  document.getElementById('cook-sub')!.textContent = `${heat === 'Bếp điện' ? 'Bếp điện đang có điện' : 'Lửa trại đang cháy'} — chọn món để nấu (mỗi món ~10 phút game). Thịt/cá sống hỏng sau 2 ngày, rau củ sau 4 ngày.`;
+  document.getElementById('cook-sub')!.textContent = `${heat === 'Bếp điện' ? 'Bếp điện đang có điện' : 'Lửa trại đang cháy'} — chọn món để nấu (mỗi món ~10 phút game). Thịt/cá sống hỏng sau 2 ngày, rau củ sau 4 ngày; quả dại/nấm hỏng sau 2 ngày, thảo mộc/sả chanh sau 5 ngày.`;
   const el = document.getElementById('cook-list')!;
   el.innerHTML = COOK_RECIPES_3D.map((r) => {
     const ok = canCook3D(r, countItem);
@@ -2868,6 +3257,10 @@ function animate(): void {
     // loop1-farming: crops grow by whole days; a finished cast
     // resolves here (moving >2.5 m from the cast spot cancels it).
     tickFarmDays();
+    // loop4-forage: traps roll their daily check on day change, and
+    // a trap you walk up to rolls the moment you get close.
+    tickTrapDays();
+    { const nearT = nearestTrap(3); if (nearT) checkTrapOnApproach(nearT); }
     if (fishing) {
       if (Math.hypot(player.x - fishing.x, player.z - fishing.z) > 2.5) {
         fishing = null;

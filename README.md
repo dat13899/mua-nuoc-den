@@ -53,7 +53,7 @@ Bản 3D là **bản cài đặt song song rút gọn** của game 2D — KHÔNG
 
 Tự cung tự cấp khi loot đã cạn — số liệu cây trồng mirror 2D (`src/food.ts`), câu cá mirror 2D (`src/fishing.ts`).
 
-- **Đào luống:** đứng trên đất cỏ/công viên gần nhà (không trong nhà, không trên đường/nước), bấm [E] — luống đất nâu 1,8 m hiện trên mặt đất. Đào bằng tay có 50% tìm được 1–2 Giun làm mồi câu.
+- **Đào luống:** đứng trên đất cỏ ngoài công viên gần nhà (không trong nhà, không trên đường/nước), bấm [E] — luống đất nâu 1,8 m hiện trên mặt đất. Đào bằng tay có 50% tìm được 1–2 Giun làm mồi câu. Trong công viên/cỏ (vùng landuse park/grass) thì [E] hái lượm thay vì đào luống (xem dưới).
 - **Gieo hạt:** hạt giống loot trong tủ (~12%/tủ) — bấm [E] ở luống trống để gieo loại hạt đầu tiên trong túi. 4 loại: bắp cải (7 ngày), cà rốt (10), khoai tây (12), cà chua (14); cây lớn qua 5 giai đoạn, hiện mầm xanh rồi quả chín trên luống.
 - **Tưới nước:** 1 Chai nước suối [E] = +50 nước (tối đa 100); đất khô 20/ngày, khô 3 ngày liên tiếp thì cây chết (bấm [E] dọn luống). Mưa tưới hộ một phần (+30/ngày mưa, ròng +10) — mưa giữ cây sống nhưng lớn chậm, vẫn phải tưới tay khi nắng. Tốc độ lớn +7%/cấp Sinh tồn (trên Lv.1), thu hoạch +1 mỗi 3 cấp.
 - **Thu hoạch:** rau chín bấm [E] được 2–4 củ/quả (ăn sống +30 Đói, +4 Máu). HUD báo khi có rau chín hoặc cây khát nước (dưới 25%).
@@ -65,7 +65,18 @@ Tự cung tự cấp khi loot đã cạn — số liệu cây trồng mirror 2D 
 - **Lửa trại:** 4 Ván gỗ + 1 Can xăng (cháy ~2 giờ game) hoặc 1 Vải làm mồi (cháy ~1 giờ — lửa dựng bằng vải tắt sau ~1 giờ là ĐÚNG thiết kế, không phải bug). Đứng gần bấm **[E]** châm thêm xăng/vải; lửa cháy sưởi ấm trong 6 m, sáng 18 m, ban đêm (19h–06h) mỗi 30 phút game lại kéo zombie trong 20 m tới. Nấu ăn bấm **[K]** gần lửa đang cháy (hoặc bếp điện khi có điện): thịt/cá nướng, súp rau, thịt hầm — mỗi món 10 phút game.
 - **Đồ ăn hỏng:** thịt/cá sống ôi sau 2 ngày, thiu sau 4 ngày; rau củ ôi sau 4 ngày, thiu sau 8 ngày. Ôi ăn chỉ đỡ đói một nửa + có thể ngộ độc, thiu ăn chắc chắn ngộ độc nặng.
 - **Nấu bằng đồ ôi/thiu (loop4-e-hijack, theo vanilla B41):** nấu KHÔNG làm sạch đồ hỏng — món nấu từ nguyên liệu ôi/thiu vẫn là món ôi/thiu, ăn vào lăn ngộ độc (ôi 50% +30 độc, thiu chắc chắn +50 độc). Phần ôi ăn trước phần ngon trong cùng chồng. Món ôi lưu trong save (field `cookingTainted`, save cũ không có thì không món nào ôi).
-- **Thứ tự phím [E] (loop4-e-hijack):** handler [E] và prompt nổi dùng chung một thứ tự — NPC → hầm → radio → cổng → máy phát → tủ → cửa → (thu cần câu) → xe → nông trại → quăng cần → **lửa trại cuối cùng**. Lửa trại đã tắt không bao giờ cướp [E] khi có tương tác khác gần hơn/hợp lệ hơn; đứng sát lửa tắt không có vật khác thì [E] vẫn châm xăng/vải nhóm lại được.
+- **Thứ tự phím [E] (loop4-e-hijack + loop4-forage):** handler [E] và prompt nổi dùng chung một thứ tự — NPC → hầm → radio → cổng → máy phát → tủ → cửa → (thu cần câu) → xe → bẫy → nông trại → hái lượm → quăng cần → **lửa trại cuối cùng**. Lửa trại đã tắt không bao giờ cướp [E] khi có tương tác khác gần hơn/hợp lệ hơn; đứng sát lửa tắt không có vật khác thì [E] vẫn châm xăng/vải nhóm lại được.
+
+### Hái lượm & bẫy thú 3D (loop4-forage)
+
+Sống bằng rừng/công viên khi loot đã cạn — số liệu mirror 2D (`src/food.ts` hái lượm, `src/trapping.ts` bẫy, `src/erosion.ts` xói mòn). Dùng chung kỹ năng **Sinh tồn** với nông trại/câu cá (không có skill Bẫy riêng như 2D).
+
+- **Hái lượm:** đứng trong công viên/cỏ (vùng landuse park/grass) bấm [E] — tốn 30 phút game (đồng hồ nhảy 30 phút, y tế tick theo như ngủ/nấu ăn). Tỉ lệ tìm thấy: 40% cơ bản +4%/cấp Sinh tồn (trên Lv.1) +10% ban ngày (06–18h) / −10% ban đêm +4%/stage xói mòn (stage 1 từ ngày 31, 2 từ 61, 3 từ 121, 4 từ 241; tối đa +16%), tối đa 85%. Tìm được: quả dại 40% (1–2, +15 Đói), nấm 25% (1–2, +20 Đói), thảo mộc 10% (+10 Đói), sả chanh 5% (thuốc chữa ngộ độc B42: dùng trong túi giảm 12 ngộ độc, +5 Đói), cành cây 10% (1–2, chế bẫy), đá 5%, giun 5% (1–2, mồi câu). Hái +10 XP Sinh tồn/lần (+5 khi tìm thấy đồ).
+- **Nấm độc:** 15% số nấm hái được là nấm độc — ăn sống LUÔN ngộ độc (+30 độc, −5 Máu; ôi +40, thiu +50), nướng [K] thành **Nấm nướng** (+30 Đói, +8 Máu) thì an toàn (công thức thứ 5 trong [K], 10 phút). Đồ hái hỏng theo luật spoil sẵn có: quả dại/nấm 2 ngày, thảo mộc/sả chanh 5 ngày (tươi → ôi → thiu).
+- **Chế bẫy [C]:** Bẫy thỏ (2 Cành cây + 1 Dây thừng) và Bẫy chim (1 Cành cây + 1 Chỉ) — cần Sinh tồn 1, +15 XP Sinh tồn khi chế. Cành cây hái trong công viên; dây thừng/chỉ lục trong tủ.
+- **Đặt bẫy:** cầm bẫy ra công viên/cỏ bấm [E] (tối đa 5 bẫy; không đặt được trong nhà/trên đường/trên nước). Bẫy cần mồi mới dính: bấm [E] ở bẫy để đặt mồi — Giun (+15% dính) hoặc Quả dại (+10%). Bẫy không mồi KHÔNG BAO GIỜ dính.
+- **Kiểm tra bẫy:** mỗi bẫy roll 1 lần/ngày game (khi qua ngày, hoặc ngay khi bạn tới gần bẫy). Tỉ lệ dính: 25% cơ bản +3%/cấp Sinh tồn +15% trong cỏ/công viên +15% gần nước (trong 8 m) + mồi +5%/con thú sống trong 25 m (tối đa +15%), tối đa 85%. Con bắt được theo cấp: chuột mọi cấp, chim Lv.2+, thỏ Lv.3+, sóc Lv.5+. Thỏ cho 2 Thịt tươi + 1 Da thỏ, chim 1 Thịt + 2 Lông chim, chuột/sóc 1 Thịt. Thu hoạch [E] +25 XP Sinh tồn; bẫy dính xong 50% hỏng, 50% còn dùng được (đặt mồi lại).
+- **Danh sách bẫy:** mở [C] xem bẫy đã đặt (số bẫy, đã dính/chưa, có mồi không, cách bao xa / ở quận nào). Bẫy lưu per-zone trong save 3D (field `traps` — save cũ không có thì chơi không bẫy, KHÔNG bump version); teleport/đổi quận không làm bẫy biến mất, bẫy ở quận khác vẫn dính trong lúc bạn đi vắng.
 
 ### Mở rộng catalog 3D (loop2-content)
 
