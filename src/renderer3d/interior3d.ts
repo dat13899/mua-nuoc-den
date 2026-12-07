@@ -242,6 +242,22 @@ export class Interior3DManager {
     }
   }
 
+  /** loop5-lootrespawn: the container refilled (or an old save's
+   *  searched mark turned out to be a fresh roll) — restore the
+   *  base colour + the lootable glow, mirroring markFurnitureSearched. */
+  markFurnitureUnsearched(bIdx: number, fIdx: number): void {
+    this.searchedFurn.delete(`${bIdx}:${fIdx}`);
+    if (this.active && this.active.bIdx === bIdx) {
+      const m = this.active.furnMeshes.get(fIdx);
+      if (m) {
+        const f = this.active.interior.furniture[fIdx];
+        const mat = m.material as THREE.MeshLambertMaterial;
+        mat.color.setHex(FURN_COLOR[f?.kind ?? ''] ?? 0x8e6b48);
+        mat.emissive.setHex(f?.container ? 0x2a2008 : 0x000000);
+      }
+    }
+  }
+
   /** Rebuild visible 3D hinged doors + barricade planks for buildings near the player. */
   refreshNearbyDoors(map: GameMap, px: number, pz: number, nearbyBIds: number[], force = false): void {
     if (!force && Math.hypot(px - this.lastDoorScanX, pz - this.lastDoorScanZ) < 12) return;

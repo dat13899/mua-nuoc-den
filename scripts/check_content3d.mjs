@@ -198,8 +198,11 @@ const rng32 = (seed) => {
 }
 
 // --- 9. No loop1 module touched by this change (read-only contract) --------
+// loop5-lootrespawn: the probability rolls moved behind hit(p)
+// (hit(p) = rnd() < p * scale, scale 1 on a first roll), so the
+// seed/worm rates are unchanged — only the call shape changed.
 check('loot3d keeps the loop1 seed/worm rolls (farming untouched)',
-  lootSrc.includes('seed_cabbage') && lootSrc.includes("rnd() < 0.12") && lootSrc.includes("rnd() < 0.1"));
+  lootSrc.includes('seed_cabbage') && lootSrc.includes('hit(0.12)') && lootSrc.includes('hit(0.1)'));
 
 // --- 10. README documents the new catalog ----------------------------------
 {

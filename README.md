@@ -33,7 +33,7 @@ Bản 3D là **bản cài đặt song song rút gọn** của game 2D — KHÔNG
 
 - **48 món** (thêm 20 so với trước: katana, búa, tua-vít, cưa, cờ-lê, xà-beng, giáo, đuốc, đinh, dây thừng, băng keo, chỉ, bật lửa, đèn pin, gạo, mì gói, cà-phê, bia, thuốc giảm đau, vitamin), **9 nghề**, **12 trait**, **15 công thức** (băng gạc, molotov, tường gỗ, máy phát, mài sắc + giáo, đuốc, búa, xà-beng, tua-vít, cưa, cờ-lê, bảng đinh, băng keo y tế, băng vải khâu), **6 kỹ năng** (Cận chiến, Ngắm bắn, Chế tạo, Y tế, Sinh tồn, Cơ khí), XP `80 + 60×cấp`, cap 10.
 - Ngày 3D dài 6 phút thật; sáng 06:00, hoàng hôn 17:00, đêm 20:00. Điện/nước cắt cố định sau ngày 14.
-- Zombie tối đa 180, 3 loại walker/runner/brute; AI đuổi 28 m ban ngày / 16 m ban đêm, nón nhìn 120° + nhìn sau lưng 4 m. Loot theo loại tủ: tủ lạnh/tủ bếp luôn có đồ ăn hoặc nước, tủ quần áo luôn có vải, kệ/bàn luôn có vải/ván/sách; súng hiếm (lục ~10%/tủ, shotgun ~5%/tủ). Không hồi loot sau 7 ngày như 2D.
+- Zombie tối đa 180, 3 loại walker/runner/brute; AI đuổi 28 m ban ngày / 16 m ban đêm, nón nhìn 120° + nhìn sau lưng 4 m. Loot theo loại tủ: tủ lạnh/tủ bếp luôn có đồ ăn hoặc nước, tủ quần áo luôn có vải, kệ/bàn luôn có vải/ván/sách; súng hiếm (lục ~10%/tủ, shotgun ~5%/tủ). **Loot hồi sau 7 ngày** như 2D (GĐ13): lục = lấy ≥1 món, tủ trống trong 7 ngày (hiện countdown), mở lại sau 7 ngày thì roll mới ở mức 60% — tủ lạnh/bếp vẫn luôn có đồ ăn/nước, đồ thừa cũ bị thay thế, tủ chưa lục đồ hồi thì không hồi lần nữa. Check: `scripts/check_lootrespawn3d.mjs`.
 - Huyết thanh Knox: bộ đếm 0–3 từ 3 hầm; đủ 3 là thắng game (khác 2D: item tiêm trong 6 giờ vàng).
 
 ### Y tế sâu 3D (vết thương + nhiễm Knox)
@@ -340,6 +340,7 @@ scripts/
   check_save_version.mjs  version save + fingerprint bản đồ
   check_prompt3d.mjs      prompt 3D không dính sau khi chết
   check_loot3d.mjs        loot tủ 3D theo loại tủ
+  check_lootrespawn3d.mjs loot 3D hồi sau 7 ngày + sửa dupe lục lại
   check_3d_city.mjs       cửa sổ / cây / mái nhà 3D
   check_interior_orientation.mjs  nội thất xoay + vách cắt polygon
   osm-xml-to-map.py  OSM XML -> map JSON (gộp MS AI footprints)

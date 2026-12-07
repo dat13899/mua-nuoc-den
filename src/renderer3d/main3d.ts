@@ -15,7 +15,7 @@ import { insideAnyWater } from '../zombies';
 import { ZONES, findZonePortals, type ZoneId } from '../zones';
 import { buildCity3D, type City3DBuildResult } from './cityMesh';
 import { FURN_LABEL_VI, Interior3DManager, buildingDisplayName } from './interior3d';
-import { rollContainerLoot } from './loot3d';
+import { containerLootStatus, openContainerLoot, parseContainerLoot, parseLootedDays, stampContainerLooted } from './loot3d';
 import {
   advancePlots, canDigAt3D, CROPS3D, CROP_IDS_3D, FISHING3D, fishBiteChance3D, fishWaitSec3D,
   freshPlot3D, growthStage3D, harvestYield3D, isMature3D, plotLabel3D, rollCatchSpecies3D,
@@ -446,6 +446,19 @@ function advanceMedical(dtMin: number): boolean {
 }
 let inventory: InvStack[] = [];
 let containerLootCache = new Map<string, InvStack[]>();
+// loop5-lootrespawn: last-looted game day per container, keyed
+// `${zoneSlug}:${bIdx}:${fIdx}` (zone-qualified — the same bIdx in
+// another zone is a different house). This is the authoritative
+// loot record: the old code saved interiorMgr.searchedFurn but the
+// loot roll never read it, so a searched container re-rolled fresh
+// loot on every load (dupe). The roll now goes through
+// openContainerLoot (loot3d.ts), which reads this map; the cache
+// above holds the current roll (leftovers included) and is ALSO
+// saved, so a half-looted container keeps its leftovers across a
+// load instead of re-rolling. Both maps survive loadZone (the keys
+// already carry the zone) and are cleared only for a fresh
+// character in startNewCharacterRun.
+let lootedContainers = new Map<string, number>();
 let activeLootTarget: { key: string; title: string; bIdx?: number; fIdx?: number } | null = null;
 let drivingVehicle: Vehicle3D | null = null;
 let touchMoveX = 0, touchMoveZ = 0;
@@ -1177,6 +1190,13 @@ function saveGame(silent = true): void {
       brokenDoors: [...interiorMgr.brokenDoors],
       doorDamage: zombieAi.serializeDoors(),
       searchedFurn: [...interiorMgr.searchedFurn],
+      // loop5-lootrespawn: the authoritative loot record — last-looted
+      // game day per container (key `${zone}:${bIdx}:${fIdx}`) + the
+      // current rolls (leftovers included). Old saves have neither:
+      // their containers roll fresh once (no day record = never
+      // looted), and no SAVE_VERSION bump is needed.
+      lootedContainers: [...lootedContainers.entries()],
+      containerLoot: [...containerLootCache.entries()].filter(([, items]) => items.length > 0),
       walls: fxMgr.walls.map((w) => ({ x: +w.x.toFixed(1), z: +w.z.toFixed(1), yaw: +w.yaw.toFixed(2) })),
       // loop3-gen-vanish: snapshot the live fuel first, then save ALL
       // zones from the store — saving only the current zone's live
@@ -1506,10 +1526,22 @@ function renderInventoryModal(): void {
   list.querySelectorAll('button[data-drop]').forEach((b) => b.addEventListener('click', () => { const did = b.getAttribute('data-drop')!; removeItem(did, 1); pruneTaintedDishes3D(cookingTainted, ownedDishQty); renderInventoryModal(); syncHud(); }));
 }
 
-// rollContainerLoot lives in ./loot3d.ts (pure, node-checkable).
+// Container loot lives in ./loot3d.ts (pure, node-checkable): the
+// roll + the respawn state machine (openContainerLoot). The modal
+// below only renders the cache and stamps takes.
 
 function openLootModal(key: string, title: string, lootKind: string, bIdx?: number, fIdx?: number): void {
-  if (!containerLootCache.has(key)) containerLootCache.set(key, rollContainerLoot(lootKind, state.traits.includes('lucky')));
+  // loop5-lootrespawn: the roll is decided by openContainerLoot
+  // (loot3d.ts), NOT by cache presence alone. A container looted
+  // < 7 days ago stays empty (no re-roll — that was the dupe: the
+  // old code rolled fresh loot whenever the cache missed, and the
+  // cache was wiped on every load/zone change). A fresh or refilled
+  // roll clears the grey searched mark (incl. an old save's mark,
+  // which has no day record and counts as never looted).
+  const res = openContainerLoot(containerLootCache, lootedContainers, key, lootKind, state.traits.includes('lucky'), state.day);
+  if ((res.outcome === 'fresh' || res.outcome === 'refill') && bIdx !== undefined && fIdx !== undefined) {
+    interiorMgr.markFurnitureUnsearched(bIdx, fIdx);
+  }
   activeLootTarget = { key, title, bIdx, fIdx };
   closeAllModals();
   modalLoot.style.display = 'flex';
@@ -1518,11 +1550,21 @@ function openLootModal(key: string, title: string, lootKind: string, bIdx?: numb
 
 function renderLootModal(): void {
   if (!activeLootTarget) return;
+  const lootKey = activeLootTarget.key;
   document.getElementById('loot-title')!.textContent = `📦 ${activeLootTarget.title}`;
   const items = containerLootCache.get(activeLootTarget.key) ?? [];
   const list = document.getElementById('loot-list')!;
   if (items.length === 0) {
-    list.innerHTML = '<div style="color:#8fa0b0;font-size:12.5px;padding:10px 0;">Tủ đã trống rỗng.</div>';
+    // loop5-lootrespawn: the empty container may still be waiting
+    // for its 7-day refill — say so, with the countdown, instead of
+    // a bare "empty". An emptied roll drops out of the cache (the
+    // day record in lootedContainers is what keeps it empty).
+    containerLootCache.delete(activeLootTarget.key);
+    const last = lootedContainers.get(activeLootTarget.key) ?? null;
+    const st = containerLootStatus(last, state.day);
+    list.innerHTML = st.state === 'waiting'
+      ? `<div style="color:#8fa0b0;font-size:12.5px;padding:10px 0;">Tủ đã trống rỗng — loot sẽ hồi sau ${st.daysLeft} ngày nữa.</div>`
+      : '<div style="color:#8fa0b0;font-size:12.5px;padding:10px 0;">Tủ đã trống rỗng.</div>';
     if (activeLootTarget.bIdx !== undefined && activeLootTarget.fIdx !== undefined) {
       interiorMgr.markFurnitureSearched(activeLootTarget.bIdx, activeLootTarget.fIdx);
     }
@@ -1538,6 +1580,9 @@ function renderLootModal(): void {
       const it = items[idx];
       if (it && addItem(it.id, it.qty)) {
         items.splice(idx, 1);
+        // loop5-lootrespawn: "looted" = took >= 1 item (2D GĐ13) —
+        // every take re-starts the 7-day refill timer from today.
+        stampContainerLooted(lootedContainers, lootKey, state.day);
         completeTut(1);
         playLootChime();
         renderLootModal();
@@ -2662,6 +2707,25 @@ function syncHud(): void {
   debugRefreshPos();
 }
 
+/** loop5-lootrespawn: rebuild the grey searched marks for the zone
+ *  being entered from the authoritative loot book. loadZone wipes
+ *  interiorMgr.searchedFurn (reset), and the old code never rebuilt
+ *  it — so a looted container looked fresh again after a portal
+ *  trip (and re-rolled: the dupe). A container counts as searched
+ *  iff it has a last-looted day AND no leftovers cached (a
+ *  half-looted container still holds loot, so it stays bright).
+ *  Old-save searchedFurn entries (no day record) are dropped here —
+ *  they count as never looted and roll fresh once, per spec. */
+function syncSearchedFurnVisual(): void {
+  interiorMgr.searchedFurn.clear();
+  for (const key of lootedContainers.keys()) {
+    if (containerLootCache.has(key)) continue;
+    const sep = key.indexOf(':');
+    if (sep < 0 || key.slice(0, sep) !== state.zoneSlug) continue;
+    interiorMgr.searchedFurn.add(key.slice(sep + 1));
+  }
+}
+
 // --- Zone Loading & World Setup ---------------------------------------------
 async function loadZone(fileSlug: string, restore: Record<string, unknown> | null = null, preservePlayer = false): Promise<void> {
   loadingEl.style.display = 'flex';
@@ -2697,7 +2761,11 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
   interiorMgr.reset(true);
   fxMgr.clearAll();
   worldMgr.clear();
-  containerLootCache.clear();
+  // loop5-lootrespawn: the loot book (containerLootCache +
+  // lootedContainers) is NOT cleared here — its keys already carry
+  // the zone, and wiping it on every zone change was half the dupe
+  // (loot a container, portal out and back, it re-rolled fresh).
+  // It is cleared only for a fresh character (startNewCharacterRun).
   drivingVehicle = null;
   fishing = null;
   refreshPlotMeshes();
@@ -2767,6 +2835,13 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
     if (Array.isArray(restore.brokenDoors)) for (const id of restore.brokenDoors) interiorMgr.brokenDoors.add(Number(id));
     zombieAi.loadDoors(restore.doorDamage);
     if (Array.isArray(restore.searchedFurn)) for (const k of restore.searchedFurn) interiorMgr.searchedFurn.add(String(k));
+    // loop5-lootrespawn: restore the loot book (validated — junk
+    // entries dropped). This is what the old code never did: it
+    // restored searchedFurn but the loot roll never read it, so a
+    // searched container re-rolled fresh loot on every load (dupe).
+    // An old save has neither field and loads with empty maps.
+    lootedContainers = parseLootedDays(restore.lootedContainers);
+    containerLootCache = parseContainerLoot(restore.containerLoot);
     if (Array.isArray(restore.walls)) for (const w of restore.walls as { x: number; z: number; yaw: number }[]) fxMgr.placeWall(w.x, w.z, w.yaw);
     // loop3-gen-vanish: merge the save's generators into the
     // per-zone store (old saves have no `zone` — they belong to the
@@ -2852,6 +2927,10 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
   // pass restore === null, and the plain forageTraps array was never
   // wiped, so the visuals just need rebuilding for this zone.
   refreshTrapVisuals();
+  // loop5-lootrespawn: rebuild the grey searched marks for this
+  // zone from the loot book (reset above wiped them; the restore
+  // block re-added only the old format's entries).
+  syncSearchedFurnVisual();
 
   playerGroup.position.set(player.x, 0, player.z);
   cam.targetX = player.x;
@@ -2955,6 +3034,9 @@ async function startNewCharacterRun(): Promise<void> {
   forageTraps = [];
   trapLastDay = 1;
   nextTrapId = 1;
+  // loop5-lootrespawn: fresh character, no loot history anywhere.
+  containerLootCache.clear();
+  lootedContainers.clear();
   refreshCampfireVisuals();
   refreshPlotMeshes();
   refreshTrapVisuals();
@@ -3036,6 +3118,9 @@ document.getElementById('btn-loot-all')!.addEventListener('click', () => {
   for (let i = items.length - 1; i >= 0; i--) {
     if (addItem(items[i].id, items[i].qty)) { items.splice(i, 1); took++; }
   }
+  // loop5-lootrespawn: taking >= 1 item counts as looting (2D GĐ13)
+  // and re-starts the 7-day refill timer from today.
+  if (took > 0) stampContainerLooted(lootedContainers, activeLootTarget.key, state.day);
   // Tutorial step 2 only completes when something was actually taken —
   // pressing "take all" on an already-empty container is not looting.
   if (took > 0) completeTut(1);
@@ -3529,7 +3614,18 @@ function animate(): void {
     else if (nearG) promptText = nearG.fuel.running
       ? `⚡ [E] Máy phát (Xăng ${Math.round(nearG.fuel.fuel)}% · ~${hoursLeft(nearG.fuel).toFixed(1)} giờ)${countItem('fuel') > 0 ? ' · Châm xăng' : ''}`
       : '⚡ [E] Máy phát hết xăng — châm Can xăng';
-    else if (nearF) promptText = `📦 [E] Lục ${nearF.label}`;
+    else if (nearF) {
+      // loop5-lootrespawn: a looted container shows its refill
+      // countdown in the prompt instead of a bare "loot" hint —
+      // unless it still holds leftovers (half-looted), which stay
+      // lootable until the 7 days are up and the refill replaces them.
+      const fKey = `${state.zoneSlug}:${nearF.bIdx}:${nearF.fIdx}`;
+      const hasLeftovers = (containerLootCache.get(fKey)?.length ?? 0) > 0;
+      const st = containerLootStatus(lootedContainers.get(fKey) ?? null, state.day);
+      promptText = !hasLeftovers && st.state === 'waiting'
+        ? `📦 ${nearF.label} (trống — loot hồi sau ${st.daysLeft} ngày)`
+        : `📦 [E] Lục ${nearF.label}`;
+    }
     else if (nearD) {
       const bars = interiorMgr.barricades.get(nearD.bIdx) ?? 0;
       promptText = interiorMgr.brokenDoors.has(nearD.bIdx) ? '🚪 Cửa đã bị đập vỡ (không đóng được)' : bars > 0 ? `🪵 [E] Gỡ ván (${bars}/3) · [B] Đóng thêm` : interiorMgr.openDoors.has(nearD.bIdx) ? '🚪 [E] Đóng cửa · [B] Đóng ván' : '🚪 [E] Mở cửa vào nhà · [B] Đóng ván';

@@ -1009,6 +1009,18 @@ if (loot3d.status !== 0) {
   failed = true;
   console.log(`!! check_loot3d.mjs FAILED (exit ${loot3d.status})`);
 }
+// loop5-lootrespawn: 3D loot respawns 7 game-days after looting
+// (2D GĐ13 rule: looted = took >= 1 item, refill = same table at
+// 60%, replaces leftovers, one refill per loot) + the dupe fix (a
+// searched container re-rolled fresh loot on every load/zone change
+// because the roll never read searchedFurn). Fail-on-old: FAILS on
+// master b9c6aed (no respawn API in loot3d.ts).
+console.log('\n=== check_lootrespawn3d.mjs ===');
+const lootrespawn3d = spawnSync(process.execPath, ['scripts/check_lootrespawn3d.mjs'], { stdio: 'inherit' });
+if (lootrespawn3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_lootrespawn3d.mjs FAILED (exit ${lootrespawn3d.status})`);
+}
 // loop1-farming: 3D farm plots (dig/plant/water/harvest, rain waters
 // partly, dry 3 days kills) + deep fishing (worm bait, visible wait,
 // bite chance by hour + Survival level). Fail-on-old: FAILS on
