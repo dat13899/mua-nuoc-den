@@ -827,7 +827,9 @@ check('scene: craft/cook selection passes the read magazines into canCraft (the 
 })(), '');
 check('scene: crafting a magazine recipe trains its skill (XP chain covers the 13 craft recipes)', (() => {
   const i = scene.indexOf("a.recipeId === 'spear'");
-  const body = scene.slice(i, i + 3200);
+  // GĐ77: window widened 3200 -> 3600 — the grind_bone_meal and
+  // make_sinew_thread XP branches lengthened the chain.
+  const body = scene.slice(i, i + 3600);
   return (
     body.includes("a.recipeId === 'spear_fire'") &&
     body.includes("a.recipeId === 'poultice_herb'") &&

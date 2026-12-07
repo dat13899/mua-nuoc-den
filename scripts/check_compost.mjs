@@ -330,8 +330,12 @@ check('scene: leaf gathering is a 5s timed action granting 1-2 leaves', (() => {
 })(), '');
 check('scene: plot panel offers fertilize (growing crop, has compost)', (() => {
   const i = scene.indexOf('private plotActionsFor');
-  const body = scene.slice(i, i + 2600);
-  return body.includes("? 'fertilize' : 'none'") && body.includes("countOfDef(this.inventory, 'compost')") && body.includes('lớn nhanh hơn 30%, thu hoạch +1');
+  // GĐ77: window widened 2600 -> 3200 (the bone-meal alternative
+  // lengthened the fertilise block) and the literal updated — the
+  // ternary `? 'fertilize' : 'none'` is gone: compost is now offered
+  // first in an if/else, bone meal when there is no compost.
+  const body = scene.slice(i, i + 3200);
+  return body.includes("act: 'fertilize',") && body.includes("countOfDef(this.inventory, 'compost')") && body.includes('lớn nhanh hơn 30%, thu hoạch +1');
 })(), '');
 check('scene: fertilize consumes 1 compost and marks the plot', (() => {
   const i = scene.indexOf("a.act === 'fertilize'");

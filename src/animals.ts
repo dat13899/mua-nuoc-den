@@ -16,8 +16,10 @@
 //   - "Butcher a rabbit by hand and you still get a small hide. Keep
 //     it for rabbit leather." / "Put the dead animal in your inventory
 //     with a sharp knife... You get Meat, feet, a head, feathers or a
-//     hide" — this phase models meat + hide only (no head/feet/bones:
-//     the game has no bone system to feed them into).
+//     hide" — this phase models meat + hide only (no head/feet:
+//     the game has no trophy system for heads, and rabbit bones are
+//     too small to carve — GĐ77 adds sinew + bones for DEER only,
+//     see below).
 //   - "Animals cannot become zombies" — zombies never chase or eat
 //     rabbits; a rabbit still flees a zombie that wanders close (it
 //     flees anything that gets near).
@@ -53,6 +55,32 @@
 //     the game has no mount/trophy system, so bucks are DRAWN with
 //     antlers and no antler item exists (documented, not stubbed:
 //     the hide is the deer's real use — see the coat recipe).
+//
+// GĐ77 adds SINEW + BONES to the butcher yield (Project Zomboid
+// Build 42 — pzguide.com/butchering + wiki.eso-ui.com Deer):
+//   - "You get: Venison, a deer hide, sinew, bones and a head."
+//     (deer); adult deer: Animal Bone 5-8 + Large Animal Bone 3-5.
+//   - "Bones and sinew: Tools, needles, bone armor and thread."
+//     / "Animal Sinew. Hammer it into sinew thread with Make Sinew
+//     Thread in the Tailoring recipes." / "Animal bones. Bone
+//     needles, bone hooks, bone tools and bone armor."
+//   - Heads: "The brain inside tans the hide. Keep every head." —
+//     NOT modelled: the game has no trophy/mount system and no
+//     tanning chain (same call as the antlers in GĐ75 — no head
+//     item exists, documented, not stubbed).
+// Yields (own numbers where B42 publishes no count):
+//   - Deer: 6 meat + 1 hide + 2 sinew + 5 bones (bones = low end
+//     of the published 5-8 Animal Bone range; the game uses ONE
+//     bone item instead of splitting Animal / Large Animal Bone).
+//   - Rabbit: 2 meat + 1 hide + 1 sinew + 0 bones ("Bigger animals
+//     give more [sinew]" — a rabbit gives some; B42 never lists a
+//     bone yield for rabbits, and a rabbit's bones are too small
+//     to carve into a tool).
+// Uses (both real, not reserve material — see crafting.ts):
+//   - sinew -> sinew thread (hammer, Tailoring) -> substitutes for
+//     thread in the sew recipes and the fishing-rod line.
+//   - bones -> bone knife (bound with sinew thread) / bone meal
+//     (ground with a hammer — fertiliser, same effect as compost).
 //
 // SCOPE: rabbits (GĐ74) + deer (GĐ75). The abstract GĐ15
 // traps are UNTOUCHED — they still catch abstract meat; live deer
@@ -174,10 +202,15 @@ export const RABBIT_RESPAWN_INTERVAL_SEC = 30;
 /** Butcher timed action (seconds of real time). */
 export const RABBIT_BUTCHER_TIME_SEC = 8;
 /** Butcher yield — matches the GĐ15 trap rabbit (2 meat) + the B42
- * "small hide" (1 hide). Meat is the existing `meat_raw` item, so it
- * cooks through the existing `cook_meat` recipe. */
+ * "small hide" (1 hide) + GĐ77: 1 sinew ("Bigger animals give more"
+ * — a rabbit gives some) and NO bones (B42 lists bone yields for
+ * fawns/adults only; a rabbit's bones are too small to carve). Meat
+ * is the existing `meat_raw` item, so it cooks through the existing
+ * `cook_meat` recipe. */
 export const RABBIT_BUTCHER_MEAT = 2;
 export const RABBIT_BUTCHER_HIDE = 1;
+export const RABBIT_BUTCHER_SINEW = 1;
+export const RABBIT_BUTCHER_BONES = 0;
 /** Carcasses never rot; the cap only stops the list growing forever
  * (oldest carcass is removed when a new one arrives past the cap). */
 export const RABBIT_CARCASS_CAP = 20;
@@ -228,11 +261,16 @@ export const DEER_RESPAWN_INTERVAL_SEC = 30;
  * job, 2.5x the rabbit's 8s. */
 export const DEER_BUTCHER_TIME_SEC = 20;
 /** Butcher yield — 6 raw meat (3x the rabbit's 2: "One deer done
- * right feeds you for days") + 1 LARGE hide (B42: "a deer hide").
- * Meat is the existing `meat_raw` item, so it cooks through the
- * existing `cook_meat` recipe. */
+ * right feeds you for days") + 1 LARGE hide (B42: "a deer hide")
+ * + GĐ77: 2 sinew + 5 bones (bones = low end of the published
+ * 5-8 Animal Bone range for an adult deer; the game uses ONE bone
+ * item instead of splitting Animal / Large Animal Bone). Meat is
+ * the existing `meat_raw` item, so it cooks through the existing
+ * `cook_meat` recipe. */
 export const DEER_BUTCHER_MEAT = 6;
 export const DEER_BUTCHER_HIDE = 1;
+export const DEER_BUTCHER_SINEW = 2;
+export const DEER_BUTCHER_BONES = 5;
 /** Carcasses never rot; the cap only stops the list growing forever
  * (deer are rare, so 10 is plenty). */
 export const DEER_CARCASS_CAP = 10;
@@ -264,9 +302,13 @@ export const DEER_SPEC: AnimalSpec = {
   calmTimeSec: DEER_CALM_TIME_SEC,
 };
 
-/** Knives that can butcher a rabbit (B42: "a sharp knife"). Both
- * kitchen and forged-steel knives count. */
-export const BUTCHER_KNIFE_IDS = ['knife', 'knife_steel'] as const;
+/** Knives that can butcher an animal (B42: "a sharp knife"). Both
+ * kitchen and forged-steel knives count; GĐ77 adds the bone knife
+ * (a carved bone blade is still a knife — a hunter can butcher
+ * the next animal with the knife the last one gave them). Order
+ * matters: findButcherKnife returns the FIRST match, so the bone
+ * knife is last — a steel knife is preferred when both are held. */
+export const BUTCHER_KNIFE_IDS = ['knife', 'knife_steel', 'bone_knife'] as const;
 
 /** First butcher knife id the inventory holds, or null. `has` is the
  * caller's inventory lookup (countOfDef), so this stays pure. */
@@ -275,15 +317,27 @@ export function findButcherKnife(has: (id: string) => boolean): string | null {
   return null;
 }
 
-/** Flat butcher yield (B42: rabbit meat + a small hide). */
-export function butcherRabbitYield(): { meat: number; hide: number } {
-  return { meat: RABBIT_BUTCHER_MEAT, hide: RABBIT_BUTCHER_HIDE };
+/** Flat butcher yield (B42: rabbit meat + a small hide + GĐ77:
+ * 1 sinew, no bones). */
+export function butcherRabbitYield(): { meat: number; hide: number; sinew: number; bones: number } {
+  return {
+    meat: RABBIT_BUTCHER_MEAT,
+    hide: RABBIT_BUTCHER_HIDE,
+    sinew: RABBIT_BUTCHER_SINEW,
+    bones: RABBIT_BUTCHER_BONES,
+  };
 }
 
 /** Flat deer butcher yield (GĐ75 — B42: venison + a deer hide, 3x
- * the rabbit's meat: "One deer done right feeds you for days"). */
-export function butcherDeerYield(): { meat: number; hide: number } {
-  return { meat: DEER_BUTCHER_MEAT, hide: DEER_BUTCHER_HIDE };
+ * the rabbit's meat: "One deer done right feeds you for days";
+ * GĐ77: + 2 sinew + 5 bones). */
+export function butcherDeerYield(): { meat: number; hide: number; sinew: number; bones: number } {
+  return {
+    meat: DEER_BUTCHER_MEAT,
+    hide: DEER_BUTCHER_HIDE,
+    sinew: DEER_BUTCHER_SINEW,
+    bones: DEER_BUTCHER_BONES,
+  };
 }
 
 /** Spawn-point picker: `tryPoint` yields candidate points (the scene

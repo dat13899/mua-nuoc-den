@@ -245,6 +245,24 @@ export const ITEM_DEFS: Record<string, ItemDef> = {
   // (a deer hide is big); sewn into a leather coat (see crafting.ts
   // `sew_leather_coat`) — the hide's real use, not a reserve item.
   deer_hide: { id: 'deer_hide', name: 'Da hươu', kind: 'misc', weight: 0.8 },
+  // --- GĐ77: sinew + bones from butchering (B42: "You get: Venison,
+  // a deer hide, sinew, bones and a head" — no head: the game has no
+  // trophy/mount system, same call as the antlers in GĐ75).
+  // Sinew is hammered into sinew thread (see crafting.ts
+  // `make_sinew_thread` — B42: "Hammer it into sinew thread with
+  // Make Sinew Thread in the Tailoring recipes"); bones become a
+  // bone knife or bone meal (fertiliser). Neither is lootable — the
+  // only source is butchering a rabbit (sinew only) or a deer.
+  animal_sinew: { id: 'animal_sinew', name: 'Gân thú', kind: 'misc', weight: 0.1 },
+  sinew_thread: { id: 'sinew_thread', name: 'Chỉ gân', kind: 'misc', weight: 0.05 },
+  animal_bone: { id: 'animal_bone', name: 'Xương thú', kind: 'misc', weight: 0.3 },
+  bone_meal: { id: 'bone_meal', name: 'Bột xương', kind: 'misc', weight: 0.3 },
+  // --- GĐ77: bone knife — a carved bone blade (B42: "Bone needles,
+  // bone hooks, bone tools and bone armor"). Weaker than a kitchen
+  // knife (8 vs 12 dmg, 20 vs 30 durability) but it is a real
+  // weapon AND a butcher knife (see BUTCHER_KNIFE_IDS) — the bone
+  // loop closes: hunt -> bone knife -> butcher the next animal.
+  bone_knife: { id: 'bone_knife', name: 'Dao xương', kind: 'weapon', weight: 0.2, damage: 8, range: 1.4, cooldown: 0.35, durability: 20, knockback: 0.8 },
   axe: { id: 'axe', name: 'Rìu', kind: 'weapon', weight: 1.5, damage: 28, range: 1.7, cooldown: 0.9, durability: 80, knockback: 1.8 },
   spear: { id: 'spear', name: 'Giáo gỗ', kind: 'weapon', weight: 1.0, damage: 18, range: 2.2, cooldown: 0.8, durability: 20, knockback: 1.0 },
   torch: { id: 'torch', name: 'Đuốc', kind: 'weapon', weight: 0.5, damage: 6, range: 1.4, cooldown: 0.5, durability: 100, knockback: 0.5, burnPerMin: 100 / 360, light: 0.25 },

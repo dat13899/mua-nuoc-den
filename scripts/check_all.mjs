@@ -825,5 +825,15 @@ if (bloodtrail.status !== 0) {
   failed = true;
   console.log(`!! check_bloodtrail.mjs FAILED (exit ${bloodtrail.status})`);
 }
+// GĐ77: sinew + bones from butchering — a deer gives 6 meat + 1 hide
+// + 2 sinew + 5 bones, a rabbit 2 meat + 1 hide + 1 sinew; sinew is
+// hammered into sinew thread (a thread substitute for the sew recipes
+// and the rod line), bones become a bone knife or bone meal fertiliser.
+console.log('\n=== check_sinew.mjs ===');
+const sinew = spawnSync(process.execPath, ['scripts/check_sinew.mjs'], { stdio: 'inherit' });
+if (sinew.status !== 0) {
+  failed = true;
+  console.log(`!! check_sinew.mjs FAILED (exit ${sinew.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

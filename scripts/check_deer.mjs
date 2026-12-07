@@ -223,15 +223,16 @@ check('step: a deer never attacks (no attack fields, no damage output — flee o
   '');
 
 // --- butchering ---------------------------------------------------------------
-check('butcher: yield is flat 6 meat + 1 hide (B42 venison + a deer hide)',
+check('butcher: yield is flat 6 meat + 1 hide + 2 sinew + 5 bones (B42 venison + a deer hide; GĐ77 adds sinew + bones)',
   (() => {
     const y = butcherDeerYield();
-    return y.meat === 6 && y.hide === 1;
+    return y.meat === 6 && y.hide === 1 && y.sinew === 2 && y.bones === 5;
   })(),
   '');
-check('butcher: both knives count (kitchen + forged steel), no knife means no butcher',
+check('butcher: THREE knives count now (kitchen + forged steel + bone knife — GĐ77), no knife means no butcher',
   findButcherKnife((id) => id === 'knife') === 'knife' &&
   findButcherKnife((id) => id === 'knife_steel') === 'knife_steel' &&
+  findButcherKnife((id) => id === 'bone_knife') === 'bone_knife' &&
   findButcherKnife(() => false) === null,
   '');
 

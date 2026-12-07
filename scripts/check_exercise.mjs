@@ -399,7 +399,9 @@ check('scene: cancelTimed keeps the reps already done (like books)', (() => {
 })(), '');
 check('scene: completeTimed grants XP via gainSkillXp, drains fatigue, adds strain', (() => {
   const i = scene.indexOf('private completeTimed');
-  const body = scene.slice(i, i + 12000);
+  // GĐ77: window widened 12000 -> 13000 — the butcher branches grew
+  // (sinew + bones) and pushed the exercise branch further down.
+  const body = scene.slice(i, i + 13000);
   const j = body.indexOf("a.kind === 'exercise'");
   if (j < 0) return false;
   const b2 = body.slice(j, j + 1400);

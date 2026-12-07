@@ -43,6 +43,12 @@ export interface Ingredient {
   count: number;
   /** false = a tool: must be present, but is NOT consumed */
   consumed: boolean;
+  /** GĐ77: substitute item ids that also satisfy this ingredient
+   * (counted in canCraft, consumed after the main id in
+   * consumeIngredients). Sinew thread is thread for tailoring —
+   * B42: sinew thread is "tough animal thread" used in Tailoring
+   * recipes — so every sew recipe's thread accepts it. */
+  alt?: string[];
 }
 
 export interface Recipe {
@@ -109,7 +115,7 @@ export const RECIPES: Recipe[] = [
     timeSec: 20,
     ingredients: [
       { id: 'cloth', count: 4, consumed: true },
-      { id: 'thread', count: 2, consumed: true },
+      { id: 'thread', count: 2, consumed: true, alt: ['sinew_thread'] },
     ],
     result: { id: 'bag_cloth', count: 1 },
     skillReq: { skill: 'tailoring', level: 2 },
@@ -124,7 +130,7 @@ export const RECIPES: Recipe[] = [
     timeSec: 15,
     ingredients: [
       { id: 'rabbit_hide', count: 1, consumed: true },
-      { id: 'thread', count: 1, consumed: true },
+      { id: 'thread', count: 1, consumed: true, alt: ['sinew_thread'] },
     ],
     result: { id: 'bag_hide', count: 1 },
     skillReq: { skill: 'tailoring', level: 1 },
@@ -139,10 +145,57 @@ export const RECIPES: Recipe[] = [
     timeSec: 30,
     ingredients: [
       { id: 'deer_hide', count: 1, consumed: true },
-      { id: 'thread', count: 2, consumed: true },
+      { id: 'thread', count: 2, consumed: true, alt: ['sinew_thread'] },
     ],
     result: { id: 'coat_leather', count: 1 },
     skillReq: { skill: 'tailoring', level: 2 },
+  },
+  {
+    // GĐ77: sinew -> sinew thread (B42: "Hammer it into sinew
+    // thread with Make Sinew Thread in the Tailoring recipes").
+    // 1 sinew + a hammer (tool) -> 2 sinew thread. Sinew thread
+    // IS thread for tailoring (see the `alt` on the sew recipes)
+    // and for the fishing-rod line — the hunter's thread supply.
+    id: 'make_sinew_thread',
+    name: 'Đập gân thành chỉ',
+    timeSec: 5,
+    ingredients: [
+      { id: 'animal_sinew', count: 1, consumed: true },
+      { id: 'hammer', count: 1, consumed: false },
+    ],
+    result: { id: 'sinew_thread', count: 2 },
+  },
+  {
+    // GĐ77: carve a bone knife (B42: "Bone needles, bone hooks,
+    // bone tools and bone armor"). 1 bone + 1 sinew thread to bind
+    // the handle (B42: sinew is for "binding tools") -> a weak
+    // blade (8 dmg, see items.ts) that still counts as a butcher
+    // knife. No XP: whittling bone is a chore, like butchering
+    // (the hunt already paid the XP on the kill).
+    id: 'carve_bone_knife',
+    name: 'Mài dao xương',
+    timeSec: 10,
+    ingredients: [
+      { id: 'animal_bone', count: 1, consumed: true },
+      { id: 'sinew_thread', count: 1, consumed: true },
+    ],
+    result: { id: 'bone_knife', count: 1 },
+  },
+  {
+    // GĐ77: grind a bone into bone meal (fertiliser). 1 bone + a
+    // hammer (tool) -> 1 bone meal, which fertilises a plot exactly
+    // like compost (+30% growth, +1 yield — see the plot panel).
+    // B42 has no bone-meal recipe; this is the game's own use for
+    // the bones, chosen because the farm loop already has a
+    // fertiliser slot to fill (documented, not vanilla).
+    id: 'grind_bone_meal',
+    name: 'Nghiền xương thành bột',
+    timeSec: 5,
+    ingredients: [
+      { id: 'animal_bone', count: 1, consumed: true },
+      { id: 'hammer', count: 1, consumed: false },
+    ],
+    result: { id: 'bone_meal', count: 1 },
   },
   {
     id: 'bandage',
@@ -461,7 +514,9 @@ export const RECIPES: Recipe[] = [
     ingredients: [
       { id: 'stick', count: 1, consumed: true },
       { id: 'wire', count: 1, consumed: true },
-      { id: 'thread', count: 1, consumed: true },
+      // GĐ77: sinew thread works as the line too (sinew was
+      // cordage before it was thread — an own extension, not B42).
+      { id: 'thread', count: 1, consumed: true, alt: ['sinew_thread'] },
     ],
     result: { id: 'fishing_rod', count: 1 },
     magazine: 'fishing',
@@ -575,7 +630,7 @@ export const RECIPES: Recipe[] = [
     timeSec: 20,
     ingredients: [
       { id: 'cloth', count: 4, consumed: true },
-      { id: 'thread', count: 2, consumed: true },
+      { id: 'thread', count: 2, consumed: true, alt: ['sinew_thread'] },
     ],
     result: { id: 'sleeping_bag', count: 1 },
     skillReq: { skill: 'tailoring', level: 2 },
@@ -588,7 +643,7 @@ export const RECIPES: Recipe[] = [
     name: 'Áo len đan tay',
     timeSec: 20,
     ingredients: [
-      { id: 'thread', count: 4, consumed: true },
+      { id: 'thread', count: 4, consumed: true, alt: ['sinew_thread'] },
       { id: 'cloth', count: 2, consumed: true },
     ],
     result: { id: 'sweater', count: 1 },
@@ -618,8 +673,10 @@ export function hasTool(inv: Inventory, defId: string): boolean {
   return countOfDef(inv, defId) > 0;
 }
 
-/** Remove `count` instances of `defId` from the inventory (assumes they exist). */
-export function removeDefs(inv: Inventory, defId: string, count: number): void {
+/** Remove `count` instances of `defId` from the inventory (assumes they exist).
+ * Returns how many were actually removed (GĐ77: consumeIngredients
+ * spends substitutes after the main id, so it needs the count). */
+export function removeDefs(inv: Inventory, defId: string, count: number): number {
   let left = count;
   for (let i = inv.items.length - 1; i >= 0 && left > 0; i--) {
     if (inv.items[i].defId === defId) {
@@ -627,6 +684,7 @@ export function removeDefs(inv: Inventory, defId: string, count: number): void {
       left--;
     }
   }
+  return count - left;
 }
 
 /** GĐ71: is this recipe locked behind a magazine? */
@@ -655,10 +713,22 @@ export function canCraft(recipe: Recipe, inv: Inventory, skills?: SkillsState, m
     );
   }
   for (const ing of recipe.ingredients) {
-    const have = countOfDef(inv, ing.id);
+    // GĐ77: substitutes count toward the total (sinew thread is
+    // thread for tailoring) — the missing message names the
+    // alternative so the player knows what else works.
+    const have =
+      countOfDef(inv, ing.id) +
+      (ing.alt ?? []).reduce((n, altId) => n + countOfDef(inv, altId), 0);
     const def = itemDef({ defId: ing.id, condition: 100 });
     if (ing.consumed) {
-      if (have < ing.count) missing.push(`${def.name} ${have}/${ing.count}`);
+      if (have < ing.count) {
+        const altNames = (ing.alt ?? [])
+          .map((altId) => itemDef({ defId: altId, condition: 100 }).name)
+          .join(' / ');
+        missing.push(
+          `${def.name} ${have}/${ing.count}${altNames ? ` (hoặc ${altNames})` : ''}`,
+        );
+      }
     } else if (have < 1) {
       missing.push(`${def.name} (cần có)`);
     }
@@ -672,10 +742,18 @@ export function canCraft(recipe: Recipe, inv: Inventory, skills?: SkillsState, m
   return { ok: missing.length === 0, missing };
 }
 
-/** Remove the consumed ingredients (tools stay). Call only after canCraft. */
+/** Remove the consumed ingredients (tools stay). Call only after canCraft.
+ * GĐ77: substitutes are spent after the main id (thread first, then
+ * sinew thread) — the player keeps the rarer material when both
+ * are held. */
 export function consumeIngredients(recipe: Recipe, inv: Inventory): void {
   for (const ing of recipe.ingredients) {
-    if (ing.consumed) removeDefs(inv, ing.id, ing.count);
+    if (!ing.consumed) continue;
+    let left = ing.count - removeDefs(inv, ing.id, ing.count);
+    for (const altId of ing.alt ?? []) {
+      if (left <= 0) break;
+      left -= removeDefs(inv, altId, left);
+    }
   }
 }
 

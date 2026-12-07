@@ -161,17 +161,18 @@ check('step: a rabbit never attacks (no attack fields, no damage output — flee
   '');
 
 // --- butchering ---------------------------------------------------------------
-check('butcher: yield is flat 2 meat + 1 hide (B42 rabbit meat + small hide)',
+check('butcher: yield is flat 2 meat + 1 hide + 1 sinew, no bones (B42 rabbit meat + small hide; GĐ77 adds the sinew — rabbit bones are too small to carve)',
   (() => {
     const y = butcherRabbitYield();
-    return y.meat === 2 && y.hide === 1;
+    return y.meat === 2 && y.hide === 1 && y.sinew === 1 && y.bones === 0;
   })(),
   '');
-check('butcher: both knives count (kitchen + forged steel), no knife means no butcher',
+check('butcher: THREE knives count now (kitchen + forged steel + bone knife — GĐ77), no knife means no butcher',
   findButcherKnife((id) => id === 'knife') === 'knife' &&
   findButcherKnife((id) => id === 'knife_steel') === 'knife_steel' &&
+  findButcherKnife((id) => id === 'bone_knife') === 'bone_knife' &&
   findButcherKnife(() => false) === null &&
-  BUTCHER_KNIFE_IDS.length === 2,
+  BUTCHER_KNIFE_IDS.length === 3,
   '');
 
 // --- items + pouch recipe ------------------------------------------------------

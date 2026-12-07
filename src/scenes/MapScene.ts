@@ -3375,8 +3375,8 @@ export class MapScene extends Phaser.Scene {
   }
 
   /** Start butchering a rabbit carcass (E on the pill): needs a sharp
-   * knife in the bag; an 8s timed action pays 2 raw meat + 1 hide
-   * on completion (see completeTimed 'butcher'). */
+   * knife in the bag; an 8s timed action pays 2 raw meat + 1 hide +
+   * 1 sinew on completion (see completeTimed 'butcher'). */
   private tryButcher(carcassId: number): void {
     if (this.timed) {
       this.showNotice('Đang làm việc khác — đợi xong đã');
@@ -3385,7 +3385,7 @@ export class MapScene extends Phaser.Scene {
     const c = this.rabbitCarcasses.find((x) => x.id === carcassId);
     if (!c) return;
     if (!findButcherKnife((id) => countOfDef(this.inventory, id) > 0)) {
-      this.showNotice('Cần dao (Dao bếp / Dao thép) để xẻ thịt thỏ');
+      this.showNotice('Cần dao (Dao bếp / Dao thép / Dao xương) để xẻ thịt thỏ');
       return;
     }
     this.startTimed({
@@ -3566,7 +3566,8 @@ export class MapScene extends Phaser.Scene {
 
   /** Start butchering a deer carcass (E on the pill): needs a sharp
    * knife in the bag; a 20s timed action pays 6 raw meat + 1 large
-   * hide on completion (see completeTimed 'butcherDeer'). */
+   * hide + 2 sinew + 5 bones on completion (see completeTimed
+   * 'butcherDeer'). */
   private tryButcherDeer(carcassId: number): void {
     if (this.timed) {
       this.showNotice('Đang làm việc khác — đợi xong đã');
@@ -3575,7 +3576,7 @@ export class MapScene extends Phaser.Scene {
     const c = this.deerCarcasses.find((x) => x.id === carcassId);
     if (!c) return;
     if (!findButcherKnife((id) => countOfDef(this.inventory, id) > 0)) {
-      this.showNotice('Cần dao (Dao bếp / Dao thép) để xẻ thịt hươu');
+      this.showNotice('Cần dao (Dao bếp / Dao thép / Dao xương) để xẻ thịt hươu');
       return;
     }
     this.startTimed({
@@ -4820,6 +4821,11 @@ export class MapScene extends Phaser.Scene {
     // place instead of silently doing nothing.
     if (inst.defId === 'compost') {
       this.showNotice('Phân compost: bón cho luống đang trồng — mở luống (E) rồi chọn "Bón phân compost"');
+      return;
+    }
+    // GĐ77: bone meal is applied from the plot panel, like compost.
+    if (inst.defId === 'bone_meal') {
+      this.showNotice('Bột xương: bón cho luống đang trồng — mở luống (E) rồi chọn "Bón bột xương"');
       return;
     }
     if (inst.defId === 'dry_leaves') {
@@ -12280,11 +12286,11 @@ export class MapScene extends Phaser.Scene {
     // the pill only offers the nearest carcass, and completion
     // removes it — but a load / zone hop between start and finish
     // drops the carcass, so re-validate). Yield is flat (2 meat +
-    // 1 hide, see animals.ts); a full bag drops the overflow at
-    // your feet instead of losing it (same rule as trap collection
-    // and window-pane stripping). No XP: the game has no Butchering
-    // skill (B42 does); the hunt itself already paid Aiming /
-    // Strength XP on the kill.
+    // 1 hide + GĐ77: 1 sinew, no bones — see animals.ts); a full
+    // bag drops the overflow at your feet instead of losing it
+    // (same rule as trap collection and window-pane stripping).
+    // No XP: the game has no Butchering skill (B42 does); the hunt
+    // itself already paid Aiming / Strength XP on the kill.
     if (a.kind === 'butcher') {
       const c = this.rabbitCarcasses.find((x) => x.id === a.rabbitCarcassId);
       if (!c) {
@@ -12299,7 +12305,13 @@ export class MapScene extends Phaser.Scene {
       }
       const hide = makeItem('rabbit_hide', this.clockMin);
       if (!this.inventory.add(hide)) this.groundItems.push({ x: c.x, y: c.y, item: hide });
-      this.showNotice(`Xẻ được ${y.meat} thịt thỏ + ${y.hide} da thỏ — nấu thịt lên mà ăn!`);
+      for (let i = 0; i < y.sinew; i++) {
+        const inst = makeItem('animal_sinew', this.clockMin);
+        if (!this.inventory.add(inst)) this.groundItems.push({ x: c.x, y: c.y, item: inst });
+      }
+      this.showNotice(
+        `Xẻ được ${y.meat} thịt thỏ + ${y.hide} da thỏ + ${y.sinew} gân thú — nấu thịt lên mà ăn!`,
+      );
       if (this.invOpen) this.buildPanel();
       return;
     }
@@ -12309,6 +12321,8 @@ export class MapScene extends Phaser.Scene {
     // Yield is 6 meat + 1 LARGE hide (see animals.ts): "One deer
     // done right feeds you for days" — the meat is the same
     // `meat_raw` item, so it cooks through the existing recipe.
+    // GĐ77: + 2 sinew + 5 bones (B42: "sinew, bones and a head" —
+    // no head: the game has no trophy system).
     if (a.kind === 'butcherDeer') {
       const c = this.deerCarcasses.find((x) => x.id === a.deerCarcassId);
       if (!c) {
@@ -12323,7 +12337,17 @@ export class MapScene extends Phaser.Scene {
       }
       const hide = makeItem('deer_hide', this.clockMin);
       if (!this.inventory.add(hide)) this.groundItems.push({ x: c.x, y: c.y, item: hide });
-      this.showNotice(`Xẻ được ${y.meat} thịt hươu + ${y.hide} da hươu — nấu thịt lên mà ăn!`);
+      for (let i = 0; i < y.sinew; i++) {
+        const inst = makeItem('animal_sinew', this.clockMin);
+        if (!this.inventory.add(inst)) this.groundItems.push({ x: c.x, y: c.y, item: inst });
+      }
+      for (let i = 0; i < y.bones; i++) {
+        const inst = makeItem('animal_bone', this.clockMin);
+        if (!this.inventory.add(inst)) this.groundItems.push({ x: c.x, y: c.y, item: inst });
+      }
+      this.showNotice(
+        `Xẻ được ${y.meat} thịt hươu + ${y.hide} da hươu + ${y.sinew} gân thú + ${y.bones} xương thú — nấu thịt lên mà ăn!`,
+      );
       if (this.invOpen) this.buildPanel();
       return;
     }
@@ -12587,6 +12611,10 @@ export class MapScene extends Phaser.Scene {
       } else if (a.recipeId === 'compost_quick') {
         // GĐ71: quick-composting trains Farming (magazine recipe).
         this.gainSkillXp('farming', SKILL_XP.farmingCompost);
+      } else if (a.recipeId === 'grind_bone_meal') {
+        // GĐ77: grinding bone meal trains Farming (a fertiliser job,
+        // like watering a plot).
+        this.gainSkillXp('farming', SKILL_XP.farmingBoneMeal);
       } else if (a.recipeId === 'rod_craft' || a.recipeId === 'rod_repair') {
         // GĐ71: rod crafting / repair trains Fishing (magazine recipe).
         this.gainSkillXp('fishing', SKILL_XP.fishingCraft);
@@ -12629,12 +12657,22 @@ export class MapScene extends Phaser.Scene {
           }
         }
         this.gainSkillXp('tailoring', SKILL_XP.tailoringPerRip);
-      } else if (a.recipeId === 'sew_bag' || a.recipeId === 'sleeping_bag' || a.recipeId === 'sweater_knit' || a.recipeId === 'sew_leather_coat') {
+      } else if (a.recipeId === 'make_sinew_thread') {
+        // GĐ77: hammering sinew into thread trains Tailoring (the
+        // same 5 XP as ripping fabric — the level-0 way in).
+        this.gainSkillXp('tailoring', SKILL_XP.tailoringPerSinew);
+      } else if (a.recipeId === 'sew_bag' || a.recipeId === 'sew_rabbit_pouch' || a.recipeId === 'sleeping_bag' || a.recipeId === 'sweater_knit' || a.recipeId === 'sew_leather_coat') {
         // GĐ71: the sleeping bag and the knitted sweater train
         // Tailoring like a sewn bag (magazine recipes).
         // GĐ75: the leather coat trains Tailoring the same way.
+        // GĐ77: the rabbit-hide pouch was missing from this chain
+        // (a GĐ74 gap — every other sew recipe trains Tailoring,
+        // the pouch silently gave 0 XP). Fixed here.
         this.gainSkillXp('tailoring', SKILL_XP.tailoringPerBag);
       }
+      // GĐ77: carve_bone_knife grants no XP by design (whittling
+      // bone is a chore, like butchering — the hunt already paid
+      // the XP on the kill).
       if (this.invOpen) this.buildPanel();
       if (this.craftOpen) this.buildCraftPanel();
       if (this.cookOpen) this.buildCookPanel();
@@ -13913,16 +13951,28 @@ export class MapScene extends Phaser.Scene {
         acts.push({ label: 'Tưới nước (bình hết nước — đổ đầy ở hồ)', act: 'none' });
       }
       // GĐ52: fertilize with compost — one compost per crop cycle,
-      // +30% growth and +1 yield at harvest.
+      // +30% growth and +1 yield at harvest. GĐ77: bone meal is a
+      // second fertiliser (same effect) — the panel offers compost
+      // first when both are held, bone meal when there is no compost.
       if (!p.fertilized) {
         const n = countOfDef(this.inventory, 'compost');
-        acts.push({
-          label:
-            n > 0
-              ? `Bón phân compost (còn ${n}) — lớn nhanh hơn 30%, thu hoạch +1`
-              : 'Bón phân compost (không có phân — ủ đồ thối / lá khô trong thùng ủ)',
-          act: n > 0 ? 'fertilize' : 'none',
-        });
+        const m = countOfDef(this.inventory, 'bone_meal');
+        if (n > 0) {
+          acts.push({
+            label: `Bón phân compost (còn ${n}) — lớn nhanh hơn 30%, thu hoạch +1`,
+            act: 'fertilize',
+          });
+        } else if (m > 0) {
+          acts.push({
+            label: `Bón bột xương (còn ${m}) — lớn nhanh hơn 30%, thu hoạch +1`,
+            act: 'fertilizeBone',
+          });
+        } else {
+          acts.push({
+            label: 'Bón phân compost (không có phân — ủ đồ thối / lá khô trong thùng ủ)',
+            act: 'none',
+          });
+        }
       }
       acts.push({ label: 'Nhổ cây', act: 'clear' });
     }
@@ -14051,6 +14101,19 @@ export class MapScene extends Phaser.Scene {
       removeDefs(this.inventory, 'compost', 1);
       p.fertilized = true;
       this.showNotice('Đã bón phân compost — cây lớn nhanh hơn 30%, thu hoạch +1');
+      this.gainSkillXp('farming', SKILL_XP.farmingWater);
+      this.buildPlotPanel();
+    } else if (a.act === 'fertilizeBone') {
+      // GĐ77: bone meal fertilises exactly like compost (+30%
+      // growth, +1 yield) — same slot, a second source.
+      if (!p.crop || p.dead || isMature(p) || p.fertilized) return;
+      if (countOfDef(this.inventory, 'bone_meal') < 1) {
+        this.showNotice('Không còn bột xương');
+        return;
+      }
+      removeDefs(this.inventory, 'bone_meal', 1);
+      p.fertilized = true;
+      this.showNotice('Đã bón bột xương — cây lớn nhanh hơn 30%, thu hoạch +1');
       this.gainSkillXp('farming', SKILL_XP.farmingWater);
       this.buildPlotPanel();
     } else if (a.act === 'water') {

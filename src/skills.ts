@@ -189,6 +189,7 @@ export const SKILL_XP = {
   firstAidPerSplintCraft: 5, // XP for crafting a splint
   farmingDig: 6, // XP per dug plot
   farmingCompost: 6, // GĐ71: XP per quick-compost batch (magazine recipe)
+  farmingBoneMeal: 3, // GĐ77: XP per bone-meal batch (ground like watering a plot)
   farmingPlant: 8, // XP per planted seed
   farmingWater: 3, // XP per watering
   farmingHarvest: 10, // XP per harvest
@@ -217,6 +218,7 @@ export const SKILL_XP = {
   metalworkingWeldRepair: 12, // GĐ14: XP per welded body repair
   metalworkingCraft: 8, // GĐ14: XP per forged metal weapon
   tailoringPerRip: 5, // GĐ14: XP per ripped fabric (sheet / t-shirt / ripped fabric)
+  tailoringPerSinew: 5, // GĐ77: XP per sinew-thread batch (hammered like ripping fabric)
   tailoringPerMend: 10, // GĐ14: XP per mended garment
   tailoringPerLine: 15, // GĐ14: XP per lined garment
   tailoringPerBag: 15, // GĐ14: XP per sewn cloth bag
