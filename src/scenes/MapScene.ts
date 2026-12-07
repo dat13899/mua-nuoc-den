@@ -2022,6 +2022,13 @@ export class MapScene extends Phaser.Scene {
   private dragStart = { x: 0, y: 0 };
   private dragCamStart = { x: 0, y: 0 };
   private freeCam = false;
+  // A3: camera tự quay về nhân vật ~1s sau khi thả nút rê chuột phải
+  // (timestamp ms của this.time.now; 0 = không có lịch về). Cảm ứng
+  // giữ hành vi cũ (freeCam ở lại tới khi người chơi di chuyển).
+  private freeCamReturnAt = 0;
+  // A3: một lần rê camera bằng chuột phải đang diễn ra (để pointerup
+  // biết mà hẹn giờ quay về; chuột trái không bao giờ set cờ này).
+  private rightDragging = false;
   private hudTimer = 0;
   private streetName = '';
   private mapBBox = { minX: -800, minY: -850, maxX: 800, maxY: 850 };
@@ -2581,6 +2588,9 @@ export class MapScene extends Phaser.Scene {
     this.camTarget.x = spawn.x;
     this.camTarget.y = spawn.y;
 
+    // A3: chuột phải rê camera nên phải tắt menu ngữ cảnh của trình
+    // duyệt (không thì giữ chuột phải kéo sẽ bật menu thay vì rê).
+    this.input.mouse?.disableContextMenu();
     // drag-to-pan: grab the map and drag to look around (mouse + touch).
     // While dragging (or after, until the player moves) the camera stays
     // where it was dragged instead of snapping back to the player.
@@ -2600,7 +2610,11 @@ export class MapScene extends Phaser.Scene {
         return;
       }
       if (this.anyPanelOpen() && this.pointerOnPanel(pointer.x, pointer.y)) return;
-      if (!pointer.leftButtonDown() && !pointer.wasTouch) return;
+      // A3: chuột trái CHỈ đánh, chuột phải mới rê camera; cảm ứng giữ
+      // nguyên (1 ngón rê, tap = đánh). Nút giữa / nút khác: bỏ qua.
+      const isTouch = pointer.wasTouch;
+      const isRight = !isTouch && pointer.rightButtonDown();
+      if (!isTouch && !pointer.leftButtonDown() && !isRight) return;
       // Mobile (eye-fix2): tap lên nút/joystick/pill cảm ứng được giải
       // quyết bằng hit test thủ công theo tọa độ màn hình
       // (TouchOverlay.handlePointerDown) — KHÔNG dùng hitArea của Phaser
@@ -2609,26 +2623,39 @@ export class MapScene extends Phaser.Scene {
       if (this.touchControlsOn && this.touchOverlay?.isVisible()) {
         if (this.touchOverlay.handlePointerDown(pointer)) return;
       }
-      // Mobile: ngón thứ 2 hủy drag và bắt đầu pinch zoom.
-      this.mapPointers.set(pointer.id, { x: pointer.x, y: pointer.y });
-      if (this.mapPointers.size === 2) {
-        this.dragging = false;
-        this.pointerDownButton = false;
-        const pts = [...this.mapPointers.values()];
-        this.pinchPrevDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
-        return;
+      // Mobile: ngón thứ 2 hủy drag và bắt đầu pinch zoom. Chỉ ngón
+      // cảm ứng mới vào mapPointers (chuột không pinch; để chuột vào
+      // đây thì 1 chạm + 1 click phải sẽ pinch nhầm).
+      if (isTouch) {
+        this.mapPointers.set(pointer.id, { x: pointer.x, y: pointer.y });
+        if (this.mapPointers.size === 2) {
+          this.dragging = false;
+          this.pointerDownButton = false;
+          const pts = [...this.mapPointers.values()];
+          this.pinchPrevDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+          return;
+        }
       }
-      this.dragging = true;
-      this.freeCam = true;
-      this.dragStart.x = pointer.x;
-      this.dragStart.y = pointer.y;
-      this.dragCamStart.x = this.camTarget.x;
-      this.dragCamStart.y = this.camTarget.y;
       // remember the press for click-vs-drag (a quick tap = katana attack)
       this.pointerDownAt = this.time.now;
       this.pointerDownX = pointer.x;
       this.pointerDownY = pointer.y;
-      this.pointerDownButton = true;
+      if (isTouch || isRight) {
+        // rê camera: 1 ngón cảm ứng (như cũ) hoặc giữ chuột phải + kéo
+        this.dragging = true;
+        this.freeCam = true;
+        this.freeCamReturnAt = 0; // rê tiếp thì hủy lịch quay về cũ
+        this.dragStart.x = pointer.x;
+        this.dragStart.y = pointer.y;
+        this.dragCamStart.x = this.camTarget.x;
+        this.dragCamStart.y = this.camTarget.y;
+        this.rightDragging = isRight;
+        this.pointerDownButton = !isRight; // chuột phải nhả ra không đánh
+      } else {
+        // chuột trái PC: chỉ ghi lại để pointerup tính tap-đánh, KHÔNG
+        // bật dragging/freeCam nữa (trước đây click trái cũng rê map).
+        this.pointerDownButton = true;
+      }
     });
     this.input.on('pointermove', (pointer: Phaser.Input.Pointer) => {
       // Mobile: pinch 2 ngón zoom (như lăn chuột); ngón trên joystick
@@ -2666,6 +2693,13 @@ export class MapScene extends Phaser.Scene {
         const moved = Math.hypot(pointer.x - this.pointerDownX, pointer.y - this.pointerDownY);
         if (moved < 8) this.attack();
       }
+      // A3: thả nút rê chuột phải thì hẹn camera quay về nhân vật sau
+      // ~1s (nếu không rê tiếp / không di chuyển). Cảm ứng không hẹn
+      // (giữ hành vi cũ: freeCam ở lại tới khi di chuyển).
+      if (this.rightDragging) {
+        this.freeCamReturnAt = this.time.now + 1000;
+        this.rightDragging = false;
+      }
       this.pointerDownButton = false;
       this.dragging = false;
     };
@@ -2680,6 +2714,12 @@ export class MapScene extends Phaser.Scene {
     this.input.on('pointercancel', (pointer: Phaser.Input.Pointer): void => {
       this.mapPointers.delete(pointer.id);
       if (this.mapPointers.size < 2) this.pinchPrevDist = 0;
+      // A3: như pointerup nhưng không tính tap-đánh; rê chuột phải bị
+      // ngắt thì vẫn hẹn quay về như thả nút thường.
+      if (this.rightDragging) {
+        this.freeCamReturnAt = this.time.now + 1000;
+        this.rightDragging = false;
+      }
       this.pointerDownButton = false;
       this.dragging = false;
     });
@@ -2687,7 +2727,7 @@ export class MapScene extends Phaser.Scene {
     const kb = this.input.keyboard;
     if (kb) {
       this.keys = kb.addKeys(
-        'W,A,S,D,UP,DOWN,LEFT,RIGHT,ZERO,SHIFT,J,SPACE,ONE,TWO,THREE,E,I,TAB,ESC,U,Q,X,ENTER,C,B,N,F,G,V,H,K,R,P,T,Y,L,M,F9,O,Z',
+        'W,A,S,D,UP,DOWN,LEFT,RIGHT,ZERO,SHIFT,J,SPACE,ONE,TWO,THREE,E,I,TAB,ESC,U,Q,X,ENTER,C,B,N,F,G,V,H,K,R,P,T,Y,L,M,F9,O,Z,CTRL',
       ) as Record<string, Phaser.Input.Keyboard.Key>;
       // UI polish: F9 toggles the debug overlay (FPS / position / map counts)
       kb.on('keydown-F9', () => {
@@ -4185,7 +4225,31 @@ export class MapScene extends Phaser.Scene {
       if (this.noticeT <= 0) this.notice = '';
     }
     // moving with WASD/arrows snaps the camera back to the player
-    if (this.player.moving) this.freeCam = false;
+    if (this.player.moving) {
+      this.freeCam = false;
+      this.freeCamReturnAt = 0;
+    }
+    // A3: sau khi thả nút rê chuột phải ~1s mà không rê tiếp / không di
+    // chuyển, camera tự quay về nhân vật. freeCamReturnAt chỉ được hẹn
+    // bởi lần rê chuột phải (cảm ứng giữ hành vi cũ).
+    if (this.freeCam && this.freeCamReturnAt > 0 && !this.dragging && this.time.now >= this.freeCamReturnAt) {
+      this.freeCam = false;
+      this.freeCamReturnAt = 0;
+    }
+    // A1 (vanilla aim): giữ chuột phải (hoặc Ctrl) trên PC = chế độ
+    // ngắm — nhân vật quay mặt theo con trỏ trong lúc giữ (Zomboid:
+    // hold RMB/Ctrl to aim, character turns toward the cursor). Không
+    // áp khi đang lái xe (faceDir theo góc xe), khi panel mở mà con
+    // trỏ đang ở trên panel, hay trên cảm ứng (auto-aim riêng).
+    if (!this.touchControlsOn && !this.driving && !this.ridingBike && !this.paused && !this.gameOver && !this.sleeping) {
+      const ap = this.input.activePointer;
+      if (
+        (ap.rightButtonDown() || this.keyDown('CTRL')) &&
+        !(this.anyPanelOpen() && this.pointerOnPanel(ap.x, ap.y))
+      ) {
+        this.faceMouseCursor();
+      }
+    }
     if (!this.freeCam && !this.dragging) {
       const p = worldToScreen(this.player.x, this.player.y, 0);
       this.camTarget.x = p.x;
@@ -7314,6 +7378,40 @@ export class MapScene extends Phaser.Scene {
     };
   }
 
+  // --- A1/A3: PC mouse aim ------------------------------------------------
+  /**
+   * World point under the mouse cursor (PC only).
+   * Camera.getWorldPoint inverts the camera matrix only, so it returns
+   * ISO SCREEN coords (scene px) — the game world is metres, so the
+   * iso screenToWorld() MUST follow. Subtracting player.x/y (metres)
+   * from the raw screen point mixes two spaces and aims ~45–135° off
+   * (that was the pre-existing bug in shoot()'s PC aim: near the map
+   * origin it was ~45° off, far from the origin far worse — the shot
+   * visibly left toward screen-east instead of the cursor). Zoom is
+   * already undone by getWorldPoint, so zoom never skews the aim.
+   */
+  private pointerAimWorld(p: Phaser.Input.Pointer): { x: number; y: number } {
+    const wp = this.cameras.main.getWorldPoint(p.x, p.y);
+    return screenToWorld(wp.x, wp.y);
+  }
+
+  /**
+   * Face the mouse cursor (PC only — touch keeps its soft auto-aim).
+   * Returns false when there is no usable direction: cursor exactly on
+   * the player (d <= 0.01m) keeps the old faceDir instead of NaN.
+   */
+  private faceMouseCursor(): boolean {
+    if (this.touchControlsOn) return false;
+    const w = this.pointerAimWorld(this.input.activePointer);
+    const dx = w.x - this.player.x;
+    const dy = w.y - this.player.y;
+    const d = Math.hypot(dx, dy);
+    if (d <= 0.01) return false;
+    this.faceDir.x = dx / d;
+    this.faceDir.y = dy / d;
+    return true;
+  }
+
   /** Swing the equipped weapon: 120-degree arc in front, durability wears.
    * GĐ6: pain weakens the swing (Zomboid). */
   private attack(): void {
@@ -7338,6 +7436,12 @@ export class MapScene extends Phaser.Scene {
     const ws = this.weaponStats();
     const prof = weaponCombatProfile(this.equippedWeapon && !isBroken(this.equippedWeapon) ? this.equippedWeapon.defId : null);
     const effRange = ws.range + prof.rangeBonusM;
+    // A1: PC melee aims at the mouse cursor — same world point the gun
+    // uses (pointerAimWorld): J / left-click swings toward the cursor,
+    // not the movement direction. Touch keeps its soft auto-aim below
+    // (faceMouseCursor is a no-op when touchControlsOn); cursor exactly
+    // on the player keeps the old facing.
+    if (!this.touchControlsOn) this.faceMouseCursor();
     // GĐ28: mobile touch soft auto-aim toward the nearest living zombie in melee reach
     // GĐ74: rabbits join the auto-aim list (same shape, same range)
     // GĐ75: deer join it too
@@ -7697,10 +7801,13 @@ export class MapScene extends Phaser.Scene {
       ax = dx / d;
       ay = dy / d;
     } else {
-      const p = this.input.activePointer;
-      const wp = this.cameras.main.getWorldPoint(p.x, p.y);
-      const dx = wp.x - this.player.x;
-      const dy = wp.y - this.player.y;
+      // A1: PC gun aim goes through the same iso-correct world point as
+      // melee (pointerAimWorld) — the old code subtracted player.x/y
+      // (metres) from the raw getWorldPoint (iso screen px) and aimed
+      // ~45° off even at the map origin. See pointerAimWorld.
+      const w = this.pointerAimWorld(this.input.activePointer);
+      const dx = w.x - this.player.x;
+      const dy = w.y - this.player.y;
       const d = Math.hypot(dx, dy);
       if (d > 0.01) {
         ax = dx / d;

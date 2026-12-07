@@ -224,6 +224,15 @@ if (controls.status !== 0) {
   failed = true;
   console.log(`!! check_controls.mjs FAILED (exit ${controls.status})`);
 }
+// Aim + camera check (A1/A3 fix-aim-camera: PC mouse aim for melee,
+// iso-correct gun aim, left-click attack only, right-drag camera pan
+// with ~1s return — not a numbered phase)
+console.log('\n=== check_aimcam.mjs ===');
+const aimcam = spawnSync(process.execPath, ['scripts/check_aimcam.mjs'], { stdio: 'inherit' });
+if (aimcam.status !== 0) {
+  failed = true;
+  console.log(`!! check_aimcam.mjs FAILED (exit ${aimcam.status})`);
+}
 // uiux-hud check (unified screen-space UI layout: scale, clusters,
 // panels, zoom independence — not a numbered phase)
 console.log('\n=== check_uiux.mjs ===');
