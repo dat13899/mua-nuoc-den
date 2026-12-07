@@ -120,6 +120,28 @@
 //     forever with the player between the flee radius and the
 //     calm radius — now it calms down after the usual 3s (see
 //     the arrived branch in tickAnimal).
+//
+// GĐ80 adds GRAZING — the "eat" action (Project Zomboid Build 42
+// — steamsolo.com hunting guide, read from the game files 42.20,
+// + pzfans.com wildlife guide B42.19):
+//   - B42 animals have three actions — walk, eat, sleep — and
+//     eating leaves "Grazed herbs" tracks (Tracking 1, difficulty
+//     100): a deer that stops to eat is a real, modelled behaviour,
+//     not scenery. "Large stock that can graze also uses grass
+//     tiles when available" (pzfans) and wild deer "feed
+//     themselves" (playerecho) — so a calm deer/fawn on grass
+//     stops, drops its head and grazes, then moves on.
+//   - B42 publishes no graze chance / duration / alert penalty,
+//     so those are our own, fitted to the game's numbers (see the
+//     GĐ80 constants below). Grazing does NOT heal — it is an
+//     ambient action, not a recovery mechanic (documented, not
+//     stubbed: a wounded deer that grazes still bleeds out on
+//     the GĐ76 bleed timer).
+//   - Rabbits do NOT graze here: the brief keeps the rabbit a
+//     hopper (it eats differently — no visible head-down graze),
+//     so only deer + fawns get the graze state. A grazing deer
+//     is 2m less alert (head down) — its flee radii all shrink
+//     by 2m while it eats, so a sneaking player gets closer.
 // Yields (own numbers where B42 publishes no count):
 //   - Deer: 6 meat + 1 hide + 2 sinew + 5 bones (bones = low end
 //     of the published 5-8 Animal Bone range; the game uses ONE
@@ -136,7 +158,9 @@
 //
 // SCOPE: rabbits (GĐ74) + deer (GĐ75) + fawns (GĐ78) + the herd
 // (GĐ79: one family group per zone — 1 buck + 2-3 does + 1-2
-// fawns, adults anchored to the meadow, herd alarm). The abstract
+// fawns, adults anchored to the meadow, herd alarm) + grazing
+// (GĐ80: a calm deer/fawn on grass stops to eat — the B42 "eat"
+// action — head down for 10-30s, 2m less alert while it eats). The abstract
 // GĐ15 traps are UNTOUCHED — they still catch abstract meat; live
 // deer are a separate, visible population. Deer are ambient wildlife:
 // they are NOT saved (a fresh full population spawns per zone on
@@ -154,7 +178,10 @@ export interface Animal {
   x: number;
   y: number;
   hp: number;
-  state: 'wander' | 'flee';
+  /** GĐ80: 'graze' is the head-down eat action (deer + fawns
+   * only — rabbits never graze). A grazing animal stands still
+   * until its graze timer runs out or a threat scares it. */
+  state: 'wander' | 'flee' | 'graze';
   /** current wander / flee target (world metres) */
   tx: number;
   ty: number;
@@ -167,6 +194,13 @@ export interface Animal {
   fleeT: number;
   /** seconds the nearest threat has stayed beyond the calm radius */
   calmT: number;
+  /** GĐ80: seconds left grazing (0 when not grazing). */
+  grazeT: number;
+  /** GĐ80: graze decisions made so far — drives the deterministic
+   * graze roll (a deer that rolled "no" once must roll
+   * differently next time, so the counter advances on every
+   * decision, graze or not). */
+  grazeRolls: number;
   /** GĐ76: metres fled since the last blood-trail drop (the
    * bloodtrail step carries the leftover distance so drops land
    * exactly every spacing metres even in 0.1 m frame steps). */
@@ -230,6 +264,10 @@ export interface AnimalSpec {
   /** seconds the threat must stay beyond the calm radius before
    * the animal goes back to wandering */
   calmTimeSec: number;
+  /** GĐ80: chance a calm animal stops to graze instead of picking
+   * a new wander target (only when standing on grass). Undefined
+   * (or 0) = never grazes — rabbits have no grazeChance. */
+  grazeChance?: number;
 }
 
 // --- constants (own numbers unless noted) ------------------------------
@@ -424,7 +462,31 @@ export const FAWN_FOLLOW_RADIUS = 8;
 export const FAWN_SPAWN_RING_MIN = 2;
 export const FAWN_SPAWN_RING_MAX = 4;
 
-/** The fawn's numbers as a spec. */
+// --- grazing constants (GĐ80 — own numbers unless noted) --------------
+
+/** Chance a calm deer/fawn stops to graze instead of picking a new
+ * wander target, per arrival on grass. 0.4: a deer spends a good
+ * share of its calm time eating (B42: eat is one of the three
+ * animal actions), but it still wanders — the herd drifts, it
+ * does not stand in one spot all day. */
+export const GRAZE_CHANCE = 0.4;
+/** Graze duration (seconds of real time) — 10-30s standing still
+ * with its head down, then it moves on. Real seconds, like every
+ * other animal timer (retarget, calm) — the game's clock-driven
+ * things (bleed, rot) use game-minutes, animal behaviour does
+ * not. Long enough to watch (and to sneak up on), short enough
+ * that a herd keeps drifting. */
+export const GRAZE_MIN_SEC = 10;
+export const GRAZE_MAX_SEC = 30;
+/** Alert penalty while grazing (metres) — a deer with its head
+ * down spots a threat 2m later: ALL three flee radii shrink by
+ * this while it eats (deer 18/10/10m -> 16/8/8m; fawn 12/6/8m ->
+ * 10/4/6m). A sneaking player gets 2m closer to a grazing deer
+ * — the graze is a hunting opportunity, not just scenery. */
+export const GRAZE_ALERT_PENALTY_M = 2;
+
+/** The fawn's numbers as a spec. GĐ80: fawns graze like adults
+ * (same chance — a fawn eats beside its mother). */
 export const FAWN_SPEC: AnimalSpec = {
   fleeRadius: FAWN_FLEE_RADIUS,
   fleeRadiusSneak: FAWN_FLEE_RADIUS_SNEAK,
@@ -433,10 +495,13 @@ export const FAWN_SPEC: AnimalSpec = {
   wanderSpeed: FAWN_WANDER_SPEED,
   calmRadius: FAWN_CALM_RADIUS,
   calmTimeSec: FAWN_CALM_TIME_SEC,
+  grazeChance: GRAZE_CHANCE,
 };
 
 /** The rabbit's numbers as a spec (drives tickAnimal / animalThreat
- * — bit-identical to the old rabbit-only step). */
+ * — bit-identical to the old rabbit-only step). GĐ80: NO
+ * grazeChance — rabbits never graze (they eat differently; the
+ * visible head-down graze is deer + fawns only). */
 export const RABBIT_SPEC: AnimalSpec = {
   fleeRadius: RABBIT_FLEE_RADIUS,
   fleeRadiusSneak: RABBIT_FLEE_RADIUS_SNEAK,
@@ -446,7 +511,8 @@ export const RABBIT_SPEC: AnimalSpec = {
   calmRadius: RABBIT_CALM_RADIUS,
   calmTimeSec: RABBIT_CALM_TIME_SEC,
 };
-/** The deer's numbers as a spec. */
+/** The deer's numbers as a spec. GĐ80: deer graze (chance 0.4
+ * per wander-arrival on grass). */
 export const DEER_SPEC: AnimalSpec = {
   fleeRadius: DEER_FLEE_RADIUS,
   fleeRadiusSneak: DEER_FLEE_RADIUS_SNEAK,
@@ -455,6 +521,7 @@ export const DEER_SPEC: AnimalSpec = {
   wanderSpeed: DEER_WANDER_SPEED,
   calmRadius: DEER_CALM_RADIUS,
   calmTimeSec: DEER_CALM_TIME_SEC,
+  grazeChance: GRAZE_CHANCE,
 };
 
 // --- herd constants (GĐ79 — own numbers unless noted) --------------------
@@ -652,7 +719,13 @@ export function animalThreat(
   zombies: { x: number; y: number }[],
   spec: AnimalSpec,
 ): { x: number; y: number } | null {
-  const pr = sneaking ? spec.fleeRadiusSneak : spec.fleeRadius;
+  // GĐ80: a grazing animal has its head down — it spots a threat
+  // GRAZE_ALERT_PENALTY_M later. All three radii shrink while it
+  // eats (a grazing deer notices a walking player at 16m not
+  // 18m, a sneaking one at 8m not 10m, a zombie at 8m not 10m).
+  const pen = a.state === 'graze' ? GRAZE_ALERT_PENALTY_M : 0;
+  const pr = Math.max(1, (sneaking ? spec.fleeRadiusSneak : spec.fleeRadius) - pen);
+  const zr = Math.max(1, spec.zombieFleeRadius - pen);
   let best: { x: number; y: number } | null = null;
   let bestD = Infinity;
   const pd = Math.hypot(px - a.x, py - a.y);
@@ -662,7 +735,7 @@ export function animalThreat(
   }
   for (const z of zombies) {
     const zd = Math.hypot(z.x - a.x, z.y - a.y);
-    if (zd < spec.zombieFleeRadius && zd < bestD) {
+    if (zd < zr && zd < bestD) {
       best = { x: z.x, y: z.y };
       bestD = zd;
     }
@@ -692,6 +765,17 @@ export function deerThreat(
   return animalThreat(d, px, py, sneaking, zombies, DEER_SPEC);
 }
 
+/** Deterministic graze roll (GĐ80): a hash of the animal's seed +
+ * how many graze decisions it has made, in [0, 1). Pure — the
+ * step takes no Math.random — so a test can count grazes over
+ * many seeds and expect ~GRAZE_CHANCE of them. `salt` picks a
+ * different hash stream (0 = the graze decision, 1 = the graze
+ * duration) so the two rolls are independent. */
+export function grazeHash(seed: number, n: number, salt: number): number {
+  const s = Math.sin(seed * 12.9898 + n * 78.233 + salt * 39.346) * 43758.5453;
+  return s - Math.floor(s);
+}
+
 /**
  * One animal step (pure apart from mutating `a` in place, like the
  * zombie step). `isBlocked` is the scene's wall/water test; movement
@@ -706,9 +790,17 @@ export function deerThreat(
  * overwrites the target every frame). Rabbits and adult deer pass
  * no anchor, so their step is bit-identical to before.
  *
+ * `isGrass` (GĐ80, deer + fawns only): the scene's grass test. A
+ * calm animal that just arrived (or whose retarget expired) rolls
+ * GRAZE_CHANCE to stop and graze instead of picking a new wander
+ * target — but only standing on grass, only when it is not being
+ * forced back by its anchor, and only for specs with a
+ * grazeChance (rabbits have none). Grazing does NOT heal.
+ *
  * Returns `'fled'` exactly on the wander -> flee transition (the
  * scene shows the "Có thỏ!" / "Có hươu!" notice once per run on
- * it), else null.
+ * it), else null. A graze -> flee transition also reports 'fled'
+ * (a grazing deer that bolts is still a first sighting).
  *
  * `alarms` (GĐ79, deer + fawns only — rabbits are solitary and
  * never get one): alarmed herd-mates, each with the threat that
@@ -727,7 +819,14 @@ export function tickAnimal(
   spec: AnimalSpec,
   anchor?: { x: number; y: number; radius: number },
   alarms?: HerdAlarm[],
+  isGrass?: (x: number, y: number) => boolean,
 ): 'fled' | null {
+  // GĐ80: old callers (and old tests) build Animal literals without
+  // the graze fields — normalise them so the step never does
+  // arithmetic on undefined (a grazing animal always sets them,
+  // and the scene initialises them at spawn).
+  if (a.grazeT === undefined) a.grazeT = 0;
+  if (a.grazeRolls === undefined) a.grazeRolls = 0;
   // GĐ79: the herd alarm — a herd-mate that already fled shares
   // the threat that scared it, so a nearby herd-mate flees too.
   const threat =
@@ -739,6 +838,7 @@ export function tickAnimal(
       a.state = 'flee';
       fled = 'fled';
     }
+    a.grazeT = 0; // GĐ80: a scared grazer stops eating at once
     a.fleeT += dt;
     a.calmT = 0;
     // flee directly away from the threat, with a little jitter so
@@ -775,6 +875,24 @@ export function tickAnimal(
       a.calmT = 0;
     }
   }
+  // GĐ80: grazing — a deer/fawn that stopped to eat stands still
+  // with its head down until the timer runs out (then it goes
+  // back to wandering with a fresh target). The phase advances
+  // slowly so the draw can nibble. A threat already fled above
+  // (the threat branch runs first), so a grazing animal that is
+  // scared bolts the same frame — grazing never delays fleeing.
+  // Grazing does NOT heal: hp is untouched here (a wounded deer
+  // that grazes still bleeds out on the scene's GĐ76 timer).
+  if (a.state === 'graze') {
+    a.grazeT -= dt;
+    a.phase += dt * 3;
+    if (a.grazeT <= 0) {
+      a.state = 'wander';
+      a.grazeT = 0;
+      a.retarget = 0;
+    }
+    return null;
+  }
   const speed = a.state === 'flee' ? spec.fleeSpeed : spec.wanderSpeed;
   if (a.state === 'wander') {
     a.retarget -= dt;
@@ -782,21 +900,45 @@ export function tickAnimal(
     // strays past the anchor radius — force a re-pick the moment it
     // does, so it turns back toward its mother instead of wandering
     // off alone.
-    if (anchor && Math.hypot(a.x - anchor.x, a.y - anchor.y) > anchor.radius) a.retarget = 0;
+    // GĐ80: an anchor-forced re-pick never grazes — a fawn that
+    // strayed past its mother turns back toward her, it does not
+    // stop to eat out there alone.
+    const anchorForced =
+      !!anchor && Math.hypot(a.x - anchor.x, a.y - anchor.y) > anchor.radius;
+    if (anchorForced) a.retarget = 0;
     if (a.retarget <= 0 || Math.hypot(a.tx - a.x, a.ty - a.y) < 0.3) {
-      const an = a.seed * 6.283 + a.phase * 0.7;
-      const dist = 3 + ((a.seed * 13) % 5);
-      // GĐ78: anchored wander targets centre on the anchor (the
-      // mother), at a distance inside the follow radius — the fawn
-      // grazes around its mother, it does not wander off. Fleeing
-      // ignores the anchor (the flee branch above overwrites tx/ty
-      // every frame while a threat is near).
-      const cx = anchor ? anchor.x : a.x;
-      const cy = anchor ? anchor.y : a.y;
-      const cd = anchor ? 1 + ((a.seed * 13) % Math.max(1, anchor.radius - 1)) : dist;
-      a.tx = cx + Math.cos(an) * cd;
-      a.ty = cy + Math.sin(an) * cd;
-      a.retarget = 4 + ((a.seed * 29) % 4);
+      // GĐ80: the graze roll — a calm animal that just arrived,
+      // standing on grass, stops to eat instead of walking on.
+      // The roll is deterministic (seed + decision count), and the
+      // counter advances on EVERY decision, graze or not, so a
+      // deer that rolled "no" once rolls differently next time.
+      let grazed = false;
+      if (!anchorForced && spec.grazeChance && isGrass && isGrass(a.x, a.y)) {
+        const roll = grazeHash(a.seed, a.grazeRolls, 0);
+        a.grazeRolls++;
+        if (roll < spec.grazeChance) {
+          a.state = 'graze';
+          a.grazeT =
+            GRAZE_MIN_SEC + grazeHash(a.seed, a.grazeRolls, 1) * (GRAZE_MAX_SEC - GRAZE_MIN_SEC);
+          a.retarget = 0;
+          grazed = true;
+        }
+      }
+      if (!grazed) {
+        const an = a.seed * 6.283 + a.phase * 0.7;
+        const dist = 3 + ((a.seed * 13) % 5);
+        // GĐ78: anchored wander targets centre on the anchor (the
+        // mother), at a distance inside the follow radius — the fawn
+        // grazes around its mother, it does not wander off. Fleeing
+        // ignores the anchor (the flee branch above overwrites tx/ty
+        // every frame while a threat is near).
+        const cx = anchor ? anchor.x : a.x;
+        const cy = anchor ? anchor.y : a.y;
+        const cd = anchor ? 1 + ((a.seed * 13) % Math.max(1, anchor.radius - 1)) : dist;
+        a.tx = cx + Math.cos(an) * cd;
+        a.ty = cy + Math.sin(an) * cd;
+        a.retarget = 4 + ((a.seed * 29) % 4);
+      }
     }
   }
   // move toward the target, axis-separated (slides along walls)
@@ -832,7 +974,8 @@ export function tickRabbit(
 
 /** Deer step (GĐ75 — same shape, deer spec; GĐ79: + the herd
  * anchor — a calm deer grazes around the herd centre — and the
- * herd alarm — a nearby fleeing herd-mate scares it too). */
+ * herd alarm — a nearby fleeing herd-mate scares it too. GĐ80:
+ * + the grass test — a calm deer on grass may stop to graze). */
 export function tickDeer(
   d: Deer,
   dt: number,
@@ -843,8 +986,9 @@ export function tickDeer(
   isBlocked: (x: number, y: number) => boolean,
   anchor?: { x: number; y: number; radius: number },
   alarms?: HerdAlarm[],
+  isGrass?: (x: number, y: number) => boolean,
 ): 'fled' | null {
-  return tickAnimal(d, dt, px, py, sneaking, zombies, isBlocked, DEER_SPEC, anchor, alarms);
+  return tickAnimal(d, dt, px, py, sneaking, zombies, isBlocked, DEER_SPEC, anchor, alarms, isGrass);
 }
 
 /** Fawn threat (GĐ78 — same shape, fawn spec). */
@@ -862,7 +1006,9 @@ export function fawnThreat(
  * a calm fawn wanders around its mother doe; a motherless fawn
  * (anchor undefined) wanders freely, like a rabbit. GĐ79: + the
  * herd alarm — a nearby fleeing herd-mate scares it too, so a
- * fawn bolts with its mother instead of waiting to be noticed). */
+ * fawn bolts with its mother instead of waiting to be noticed.
+ * GĐ80: + the grass test — a calm fawn on grass may stop to
+ * graze beside its mother). */
 export function tickFawn(
   f: Fawn,
   dt: number,
@@ -873,6 +1019,7 @@ export function tickFawn(
   isBlocked: (x: number, y: number) => boolean,
   anchor?: { x: number; y: number; radius: number },
   alarms?: HerdAlarm[],
+  isGrass?: (x: number, y: number) => boolean,
 ): 'fled' | null {
-  return tickAnimal(f, dt, px, py, sneaking, zombies, isBlocked, FAWN_SPEC, anchor, alarms);
+  return tickAnimal(f, dt, px, py, sneaking, zombies, isBlocked, FAWN_SPEC, anchor, alarms, isGrass);
 }

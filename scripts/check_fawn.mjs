@@ -171,11 +171,15 @@ check('fawn vs deer: fewer per herd (1-2 fawns < 3-4 adults), less wary (12 < 18
   FAWN_FLEE_SPEED < DEER_FLEE_SPEED && FAWN_HP < DEER_HP &&
   FAWN_BUTCHER_TIME_SEC < DEER_BUTCHER_TIME_SEC && FAWN_BUTCHER_MEAT < DEER_BUTCHER_MEAT,
   '');
-check('fawn vs deer: the shared step really is shared — same spec shape, different numbers',
+check('fawn vs deer: the shared step really is shared — same spec shape, different numbers (GĐ80: grazeChance is an OPTIONAL field — deer + fawn have it, rabbits do not, so the base keys still match)',
   FAWN_SPEC.fleeSpeed === FAWN_FLEE_SPEED && DEER_SPEC.fleeSpeed === DEER_FLEE_SPEED &&
   FAWN_SPEC.fleeRadius === FAWN_FLEE_RADIUS && DEER_SPEC.fleeRadius === DEER_FLEE_RADIUS &&
-  Object.keys(FAWN_SPEC).sort().join(',') === Object.keys(RABBIT_SPEC).sort().join(',') &&
-  Object.keys(FAWN_SPEC).sort().join(',') === Object.keys(DEER_SPEC).sort().join(','),
+  Object.keys(FAWN_SPEC).filter((k) => k !== 'grazeChance').sort().join(',') ===
+    Object.keys(RABBIT_SPEC).filter((k) => k !== 'grazeChance').sort().join(',') &&
+  Object.keys(FAWN_SPEC).filter((k) => k !== 'grazeChance').sort().join(',') ===
+    Object.keys(DEER_SPEC).filter((k) => k !== 'grazeChance').sort().join(',') &&
+  FAWN_SPEC.grazeChance === 0.4 && DEER_SPEC.grazeChance === 0.4 &&
+  RABBIT_SPEC.grazeChance === undefined,
   '');
 
 // --- HP tuning: the fawn is the one deer you can take without a gun -----------

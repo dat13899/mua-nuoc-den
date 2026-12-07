@@ -859,5 +859,16 @@ if (herd.status !== 0) {
   failed = true;
   console.log(`!! check_herd.mjs FAILED (exit ${herd.status})`);
 }
+// GĐ80 Grazing: a calm deer/fawn on grass stops to eat (B42 —
+// animals have three actions: walk, eat, sleep; eating leaves
+// "Grazed herbs" tracks) — head down for 10-30s, 2m less alert
+// while it eats, then it moves on. Rabbits never graze. Ambient
+// wildlife, never saved.
+console.log('\n=== check_graze.mjs ===');
+const graze = spawnSync(process.execPath, ['scripts/check_graze.mjs'], { stdio: 'inherit' });
+if (graze.status !== 0) {
+  failed = true;
+  console.log(`!! check_graze.mjs FAILED (exit ${graze.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

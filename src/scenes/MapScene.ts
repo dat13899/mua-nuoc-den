@@ -3307,6 +3307,8 @@ export class MapScene extends Phaser.Scene {
         fleeT: 0,
         calmT: 0,
         trailDist: 0,
+        grazeT: 0,
+        grazeRolls: 0,
       });
     }
   }
@@ -3389,6 +3391,8 @@ export class MapScene extends Phaser.Scene {
             fleeT: 0,
             calmT: 0,
             trailDist: 0,
+            grazeT: 0,
+            grazeRolls: 0,
           });
         }
       }
@@ -3548,6 +3552,8 @@ export class MapScene extends Phaser.Scene {
         fleeT: 0,
         calmT: 0,
         trailDist: 0,
+        grazeT: 0,
+        grazeRolls: 0,
         sex,
       });
       return true;
@@ -3605,6 +3611,7 @@ export class MapScene extends Phaser.Scene {
         (x, y) => this.isBlocked(x, y),
         herdAnchor,
         alarms,
+        (x, y) => this.isGrassSpot(x, y), // GĐ80: grazing needs grass underfoot
       );
       if (fled && !this.deerNoticed) {
         this.deerNoticed = true;
@@ -3769,6 +3776,8 @@ export class MapScene extends Phaser.Scene {
         fleeT: 0,
         calmT: 0,
         trailDist: 0,
+        grazeT: 0,
+        grazeRolls: 0,
         motherId: p.motherId,
       });
     }
@@ -3807,6 +3816,7 @@ export class MapScene extends Phaser.Scene {
         (x, y) => this.isBlocked(x, y),
         anchor,
         alarms,
+        (x, y) => this.isGrassSpot(x, y), // GĐ80: grazing needs grass underfoot
       );
       if (fled && !this.fawnNoticed) {
         this.fawnNoticed = true;
@@ -3859,6 +3869,8 @@ export class MapScene extends Phaser.Scene {
             fleeT: 0,
             calmT: 0,
             trailDist: 0,
+            grazeT: 0,
+            grazeRolls: 0,
             motherId: p.motherId,
           });
         }
@@ -20150,12 +20162,18 @@ export class MapScene extends Phaser.Scene {
   /** GĐ75: a live deer — code-drawn like the rabbit, about 2x its
    * size (body 20x10, ~29px to the antler tip). Bucks get antlers
    * (decoration only — no antler item exists); does are plain. The
-   * bob is a gallop, subtler than the rabbit's hop. */
+   * bob is a gallop, subtler than the rabbit's hop. GĐ80: a
+   * grazing deer stands still with its head DOWN at the grass
+   * (the B42 eat action) — neck sloped forward, head at grass
+   * level, antlers riding low, a torn grass tuft at its mouth. */
   private drawDeer(g: Phaser.GameObjects.Graphics, d: Deer, alpha: number): void {
     const p = worldToScreen(d.x, d.y, 0);
     const sx = Math.round(p.x);
     const sy = Math.round(p.y);
-    const bob = d.state === 'flee' ? Math.abs(Math.sin(d.phase)) * 2 : Math.abs(Math.sin(d.phase)) * 0.5;
+    const grazing = d.state === 'graze';
+    // a grazing deer holds still — no gallop bob; the nibble lives
+    // in the head (the phase advances slowly while grazing)
+    const bob = grazing ? 0 : d.state === 'flee' ? Math.abs(Math.sin(d.phase)) * 2 : Math.abs(Math.sin(d.phase)) * 0.5;
     const dir = Math.sin(d.seed * 11) > 0 ? 1 : -1;
     // shadow
     g.fillStyle(0x000000, 0.22 * alpha);
@@ -20169,18 +20187,44 @@ export class MapScene extends Phaser.Scene {
     // body (tawny brown)
     g.fillStyle(0x8a6a45, alpha);
     g.fillEllipse(sx, sy - 10 - bob, 20, 10);
-    // neck + head (held high, alert)
-    g.fillStyle(0x8a6a45, alpha);
-    g.fillRect(sx + 6 * dir - 2, sy - 20 - bob, 4, 11);
-    g.fillStyle(0x9a7a55, alpha);
-    g.fillCircle(sx + 8 * dir, sy - 21 - bob, 4);
-    // antlers (buck only — B42: buck / doe / fawn; the antlers are
-    // drawn, not an item: the game has no mount/trophy system)
-    if (d.sex === 'buck') {
-      g.fillStyle(0xd8cdb8, alpha);
-      g.fillRect(sx + 6 * dir - 1, sy - 29 - bob, 2, 7);
-      g.fillRect(sx + 9 * dir - 1, sy - 29 - bob, 2, 6);
-      g.fillRect(sx + 5 * dir, sy - 27 - bob, 5, 2);
+    if (grazing) {
+      // head down at the grass: the nibble dips the head as it
+      // tears grass (phase advances slowly while grazing)
+      const nib = Math.abs(Math.sin(d.phase)) * 1.5;
+      // neck sloped down-forward to the grass
+      g.fillStyle(0x8a6a45, alpha);
+      g.fillRect(sx + 7 * dir - 2, sy - 13, 4, 7);
+      // head at grass level
+      g.fillStyle(0x9a7a55, alpha);
+      g.fillCircle(sx + 10 * dir, sy - 7 - nib, 4);
+      // antlers (buck only) ride low with the head
+      if (d.sex === 'buck') {
+        g.fillStyle(0xd8cdb8, alpha);
+        g.fillRect(sx + 8 * dir - 1, sy - 15 - nib, 2, 7);
+        g.fillRect(sx + 11 * dir - 1, sy - 15 - nib, 2, 6);
+        g.fillRect(sx + 7 * dir, sy - 13 - nib, 5, 2);
+      }
+      // the grass it is eating — a torn tuft at the mouth, and two
+      // specks that lift as it nibbles
+      g.fillStyle(0x5a8a3a, alpha);
+      g.fillEllipse(sx + 12 * dir, sy - 4, 5, 3);
+      g.fillStyle(0x7ab54a, alpha);
+      g.fillCircle(sx + 11 * dir, sy - 7 - nib * 2, 1);
+      g.fillCircle(sx + 13 * dir, sy - 8 - nib * 2, 1);
+    } else {
+      // neck + head (held high, alert)
+      g.fillStyle(0x8a6a45, alpha);
+      g.fillRect(sx + 6 * dir - 2, sy - 20 - bob, 4, 11);
+      g.fillStyle(0x9a7a55, alpha);
+      g.fillCircle(sx + 8 * dir, sy - 21 - bob, 4);
+      // antlers (buck only — B42: buck / doe / fawn; the antlers are
+      // drawn, not an item: the game has no mount/trophy system)
+      if (d.sex === 'buck') {
+        g.fillStyle(0xd8cdb8, alpha);
+        g.fillRect(sx + 6 * dir - 1, sy - 29 - bob, 2, 7);
+        g.fillRect(sx + 9 * dir - 1, sy - 29 - bob, 2, 6);
+        g.fillRect(sx + 5 * dir, sy - 27 - bob, 5, 2);
+      }
     }
     // white tail
     g.fillStyle(0xe8e2d4, alpha);
@@ -20208,12 +20252,14 @@ export class MapScene extends Phaser.Scene {
    * its size (body 12x6, ~18px to the ear tip). NO antlers, ever —
    * a fawn never has them. White spots on the body are the tell at
    * a glance (real fawns are spotted). The bob is a small gallop,
-   * like the deer's. */
+   * like the deer's. GĐ80: a grazing fawn drops its head to the
+   * grass like an adult (same nibble, same grass tuft, 0.6x). */
   private drawFawn(g: Phaser.GameObjects.Graphics, f: Fawn, alpha: number): void {
     const p = worldToScreen(f.x, f.y, 0);
     const sx = Math.round(p.x);
     const sy = Math.round(p.y);
-    const bob = f.state === 'flee' ? Math.abs(Math.sin(f.phase)) * 2 : Math.abs(Math.sin(f.phase)) * 0.5;
+    const grazing = f.state === 'graze';
+    const bob = grazing ? 0 : f.state === 'flee' ? Math.abs(Math.sin(f.phase)) * 2 : Math.abs(Math.sin(f.phase)) * 0.5;
     const dir = Math.sin(f.seed * 11) > 0 ? 1 : -1;
     // shadow
     g.fillStyle(0x000000, 0.22 * alpha);
@@ -20232,15 +20278,33 @@ export class MapScene extends Phaser.Scene {
     g.fillCircle(sx - 3, sy - 8 - bob, 1);
     g.fillCircle(sx + 1, sy - 7 - bob, 1);
     g.fillCircle(sx + 4, sy - 8 - bob, 1);
-    // neck + head (held high, alert)
-    g.fillStyle(0x8a6a45, alpha);
-    g.fillRect(sx + 4 * dir - 1, sy - 12 - bob, 3, 7);
-    g.fillStyle(0x9a7a55, alpha);
-    g.fillCircle(sx + 5 * dir, sy - 13 - bob, 2.5);
-    // ears (no antlers — a fawn never has them)
-    g.fillStyle(0x8a6a45, alpha);
-    g.fillRect(sx + 3 * dir - 1, sy - 17 - bob, 2, 4);
-    g.fillRect(sx + 6 * dir - 1, sy - 17 - bob, 2, 4);
+    if (grazing) {
+      // head down at the grass, nibbling (same motion as an adult,
+      // 0.6x — the ears ride low with the head, never antlers)
+      const nib = Math.abs(Math.sin(f.phase)) * 1;
+      g.fillStyle(0x8a6a45, alpha);
+      g.fillRect(sx + 5 * dir - 1, sy - 9, 3, 5);
+      g.fillStyle(0x9a7a55, alpha);
+      g.fillCircle(sx + 6 * dir, sy - 5 - nib, 2.5);
+      g.fillStyle(0x8a6a45, alpha);
+      g.fillRect(sx + 4 * dir - 1, sy - 9 - nib, 2, 3);
+      g.fillRect(sx + 7 * dir - 1, sy - 9 - nib, 2, 3);
+      // the grass it is eating — a torn tuft at the mouth
+      g.fillStyle(0x5a8a3a, alpha);
+      g.fillEllipse(sx + 7 * dir, sy - 3, 4, 2);
+      g.fillStyle(0x7ab54a, alpha);
+      g.fillCircle(sx + 6 * dir, sy - 5 - nib * 2, 1);
+    } else {
+      // neck + head (held high, alert)
+      g.fillStyle(0x8a6a45, alpha);
+      g.fillRect(sx + 4 * dir - 1, sy - 12 - bob, 3, 7);
+      g.fillStyle(0x9a7a55, alpha);
+      g.fillCircle(sx + 5 * dir, sy - 13 - bob, 2.5);
+      // ears (no antlers — a fawn never has them)
+      g.fillStyle(0x8a6a45, alpha);
+      g.fillRect(sx + 3 * dir - 1, sy - 17 - bob, 2, 4);
+      g.fillRect(sx + 6 * dir - 1, sy - 17 - bob, 2, 4);
+    }
     // white tail
     g.fillStyle(0xe8e2d4, alpha);
     g.fillCircle(sx - 6 * dir, sy - 7 - bob, 1.5);

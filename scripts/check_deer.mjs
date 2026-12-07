@@ -135,10 +135,12 @@ check('deer vs rabbit: tougher (40 > 10 HP), longer butcher (20 > 8s), more meat
   DEER_HP > RABBIT_HP && DEER_BUTCHER_TIME_SEC > RABBIT_BUTCHER_TIME_SEC &&
   DEER_BUTCHER_MEAT > RABBIT_BUTCHER_MEAT,
   '');
-check('deer vs rabbit: the shared step really is shared — same spec shape, different numbers',
+check('deer vs rabbit: the shared step really is shared — same spec shape, different numbers (GĐ80: grazeChance is an OPTIONAL field — deer have it, rabbits do not, so the base keys still match)',
   DEER_SPEC.fleeSpeed === DEER_FLEE_SPEED && RABBIT_SPEC.fleeSpeed === RABBIT_FLEE_SPEED &&
   DEER_SPEC.fleeRadius === DEER_FLEE_RADIUS && RABBIT_SPEC.fleeRadius === RABBIT_FLEE_RADIUS &&
-  Object.keys(DEER_SPEC).sort().join(',') === Object.keys(RABBIT_SPEC).sort().join(','),
+  Object.keys(DEER_SPEC).filter((k) => k !== 'grazeChance').sort().join(',') ===
+    Object.keys(RABBIT_SPEC).filter((k) => k !== 'grazeChance').sort().join(',') &&
+  DEER_SPEC.grazeChance === 0.4 && RABBIT_SPEC.grazeChance === undefined,
   '');
 
 // --- HP tuning: the rifle is the deer gun ------------------------------------
