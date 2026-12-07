@@ -1,0 +1,1649 @@
+// Game Sinh Tồn Zombie — Hà Nội 2026 (3D WebGL F4map Engine).
+// Exact 2D-parity game flow:
+//   Main Menu -> Character Creation (Name + Occupation + Traits) -> Live 3D Survival
+//   with Tutorial (0/5), real weight-based Inventory [I], Container Looting modal [E],
+//   Health/Bleeding/Poison [H], Skills/XP [K], Crafting [C], Paper/3D Map [M],
+//   Doors & Barricades [E]/[B], Cutaway 3D Interiors, Drivable 3D Vehicles [V],
+//   Natural Weather/Day-Night/Helicopter/Bunkers/NPCs, Co-op & Mobile Touch.
+
+import * as THREE from 'three';
+import type { GameMap } from '../mapData';
+import { distToSegment, pointInPoly, polyBBox } from '../iso';
+import { DOOR_REACH, distToDoorOpening, isWallBlocked, moveAxisSeparated } from '../interior';
+import { insideAnyWater } from '../zombies';
+import { ZONES, findZonePortals, type ZoneId } from '../zones';
+import { buildCity3D, type City3DBuildResult } from './cityMesh';
+import { FURN_LABEL_VI, Interior3DManager, buildingDisplayName } from './interior3d';
+import { Vehicle3DManager, type Vehicle3D } from './vehicles3d';
+import { WorldEffects3D } from './weather3d';
+import { createDeepSurvival, grantSkillXp, seasonForDay, tickDeepSurvival, xpForNextLevel, type SkillKey } from './survival3d';
+import { LivingWorld3D } from './world3d';
+import { Coop3DManager, initMobileTouch3D } from './mobileAndCoop3d';
+import { playGunshot, playHitThud, playHurt, playLootChime, playMeleeSwing } from './sfx3d';
+
+// --- Item Catalog (real weight-based inventory matching 2D survival) --------
+interface ItemDef {
+  id: string;
+  name: string;
+  weight: number;
+  kind: 'weapon' | 'food' | 'water' | 'med' | 'ammo' | 'mat' | 'book' | 'throwable';
+  desc: string;
+  dmg?: number;
+  range?: number;
+  cd?: number;
+  melee?: boolean;
+  ammoId?: string;
+  pellets?: number;
+  spread?: number;
+  noise?: number;
+}
+
+const ITEMS: Record<string, ItemDef> = {
+  bat: { id: 'bat', name: '🏏 Gậy bóng chày', weight: 1.5, kind: 'weapon', desc: 'Cận chiến cân bằng (32 DMG)', dmg: 32, range: 3.1, cd: 0.44, melee: true, noise: 8 },
+  axe: { id: 'axe', name: '🪓 Rìu cứu hỏa', weight: 2.6, kind: 'weapon', desc: 'Sát thương cao, quét rộng (55 DMG)', dmg: 55, range: 3.6, cd: 0.62, melee: true, noise: 10 },
+  pistol: { id: 'pistol', name: '🔫 Súng lục 9mm', weight: 1.2, kind: 'weapon', desc: 'Bắn tầm xa (dùng Đạn 9mm)', dmg: 44, range: 34, cd: 0.28, melee: false, ammoId: 'ammo9', pellets: 1, spread: 0.04, noise: 48 },
+  shotgun: { id: 'shotgun', name: '💥 Súng Shotgun', weight: 3.2, kind: 'weapon', desc: 'Bắn 5 viên tỏa cực mạnh (dùng Đạn Shotgun)', dmg: 34, range: 22, cd: 0.78, melee: false, ammoId: 'shells', pellets: 5, spread: 0.22, noise: 72 },
+  ammo9: { id: 'ammo9', name: '🔸 Đạn 9mm', weight: 0.03, kind: 'ammo', desc: 'Dùng cho Súng lục 9mm' },
+  shells: { id: 'shells', name: '🔴 Đạn Shotgun', weight: 0.06, kind: 'ammo', desc: 'Dùng cho Súng Shotgun' },
+  canned_food: { id: 'canned_food', name: '🥫 Đồ hộp', weight: 0.6, kind: 'food', desc: '+38 Đói, +6 Máu' },
+  raw_meat: { id: 'raw_meat', name: '🥩 Thịt tươi', weight: 0.5, kind: 'food', desc: 'Nên nấu chín trong [K] trước khi ăn' },
+  cooked_food: { id: 'cooked_food', name: '🍖 Món nướng nóng', weight: 0.5, kind: 'food', desc: '+55 Đói, +15 Máu' },
+  fish: { id: 'fish', name: '🐟 Cá tươi', weight: 0.5, kind: 'food', desc: 'Nướng lên trong [K] để ăn' },
+  water_bottle: { id: 'water_bottle', name: '💧 Chai nước suối', weight: 0.5, kind: 'water', desc: '+45 Khát, +25 Thể lực' },
+  bandage: { id: 'bandage', name: '🩹 Băng gạc', weight: 0.15, kind: 'med', desc: 'Cầm máu & hồi Máu' },
+  antibiotic: { id: 'antibiotic', name: '💊 Thuốc kháng sinh', weight: 0.1, kind: 'med', desc: 'Giải ngộ độc & +25 Máu' },
+  plank: { id: 'plank', name: '🪵 Ván gỗ', weight: 1.0, kind: 'mat', desc: 'Đóng ván cửa [B] hoặc xây tường [C]' },
+  scrap: { id: 'scrap', name: '🔩 Phế liệu', weight: 0.6, kind: 'mat', desc: 'Chế tạo máy phát điện & nâng cấp vũ khí' },
+  cloth: { id: 'cloth', name: '🧵 Vải sạch', weight: 0.15, kind: 'mat', desc: 'Chế băng gạc hoặc Molotov' },
+  fuel: { id: 'fuel', name: '⛽ Can xăng', weight: 1.8, kind: 'mat', desc: 'Đổ xăng xe [R], máy phát điện hoặc Molotov' },
+  molotov: { id: 'molotov', name: '🔥 Chai xăng Molotov', weight: 0.7, kind: 'throwable', desc: 'Ném đốt cả đàn zombie' },
+  skill_book: { id: 'skill_book', name: '📖 Sách kỹ năng', weight: 0.5, kind: 'book', desc: 'Đọc để nhận +120 XP kỹ năng' },
+};
+
+interface InvStack { id: string; qty: number; }
+
+// --- Character Creation Data (matching 2D CreationScene) --------------------
+const OCCUPATIONS = [
+  { id: 'unemployed', name: 'Người dân Hà Nội', pts: 4, desc: 'Cân bằng, thêm 4 điểm chọn đặc điểm.', start: [{ id: 'canned_food', qty: 1 }, { id: 'water_bottle', qty: 1 }, { id: 'bandage', qty: 1 }] },
+  { id: 'firefighter', name: 'Lính cứu hỏa', pts: 0, desc: 'Khởi đầu có Rìu cứu hỏa, +20% cận chiến & +15 Máu.', start: [{ id: 'axe', qty: 1 }, { id: 'bandage', qty: 2 }, { id: 'water_bottle', qty: 1 }] },
+  { id: 'police', name: 'Công an phường', pts: -2, desc: 'Khởi đầu có Súng lục 9mm & 18 viên đạn.', start: [{ id: 'pistol', qty: 1 }, { id: 'ammo9', qty: 18 }, { id: 'bandage', qty: 1 }] },
+  { id: 'doctor', name: 'Bác sĩ Bạch Mai', pts: 0, desc: 'Băng bó hồi gấp đôi máu, có sẵn Băng gạc & Thuốc.', start: [{ id: 'bandage', qty: 4 }, { id: 'antibiotic', qty: 2 }, { id: 'water_bottle', qty: 1 }] },
+  { id: 'mechanic', name: 'Thợ cơ khí', pts: 0, desc: 'Khởi đầu có Ván gỗ, Can xăng & Phế liệu, lái xe ít tốn xăng.', start: [{ id: 'plank', qty: 4 }, { id: 'fuel', qty: 1 }, { id: 'scrap', qty: 3 }, { id: 'bat', qty: 1 }] },
+];
+
+const TRAITS = [
+  { id: 'strong', name: 'Khỏe mạnh', cost: -4, desc: 'Sức chứa túi +4 kg, đánh cận chiến mạnh hơn.' },
+  { id: 'runner', name: 'Vận động viên', cost: -3, desc: 'Chạy nhanh hơn & ít tụt thể lực.' },
+  { id: 'lucky', name: 'May mắn', cost: -2, desc: 'Tỉ lệ tìm thấy vũ khí & đạn trong tủ cao hơn.' },
+  { id: 'hungry', name: 'Hay đói', cost: +2, desc: 'Nhanh đói hơn bình thường (+2 điểm).' },
+  { id: 'thirsty', name: 'Hay khát', cost: +2, desc: 'Nhanh khát hơn bình thường (+2 điểm).' },
+  { id: 'weak', name: 'Thể trạng yếu', cost: +3, desc: 'Sức chứa túi -2 kg (+3 điểm).' },
+];
+
+// --- DOM References ---------------------------------------------------------
+const wrap = document.getElementById('canvas-wrap')!;
+const labelsEl = document.getElementById('labels')!;
+const loadingEl = document.getElementById('loading')!;
+const hurtEl = document.getElementById('hurt-vignette')!;
+const promptEl = document.getElementById('interact-prompt')!;
+const toastWrap = document.getElementById('toast-wrap')!;
+
+const screenMenu = document.getElementById('screen-menu')!;
+const screenCreate = document.getElementById('screen-create')!;
+const hudEl = document.getElementById('hud')!;
+const menuContinueBtn = document.getElementById('menu-continue')!;
+
+const hudZone = document.getElementById('hud-zone')!;
+const hudClock = document.getElementById('hud-clock')!;
+const hudStreet = document.getElementById('hud-street')!;
+const hudWeather = document.getElementById('hud-weather')!;
+const hudEnv = document.getElementById('hud-env')!;
+const hudIndoor = document.getElementById('hud-indoor')!;
+const hudWeapon = document.getElementById('hud-weapon')!;
+const hudWeight = document.getElementById('hud-weight')!;
+const hudSerum = document.getElementById('hud-serum')!;
+const hudZ = document.getElementById('hud-z')!;
+const hudKills = document.getElementById('hud-kills')!;
+const stFps = document.getElementById('st-fps')!;
+const stDc = document.getElementById('st-dc')!;
+const moodlesEl = document.getElementById('moodles')!;
+
+const barHp = document.getElementById('bar-hp')!;
+const barFood = document.getElementById('bar-food')!;
+const barWater = document.getElementById('bar-water')!;
+const barStam = document.getElementById('bar-stam')!;
+const valHp = document.getElementById('val-hp')!;
+const valFood = document.getElementById('val-food')!;
+const valWater = document.getElementById('val-water')!;
+const valStam = document.getElementById('val-stam')!;
+
+const modalInv = document.getElementById('modal-inv')!;
+const modalLoot = document.getElementById('modal-loot')!;
+const modalHealth = document.getElementById('modal-health')!;
+const modalSkills = document.getElementById('modal-skills')!;
+const modalCraft = document.getElementById('modal-craft')!;
+const modalPause = document.getElementById('modal-pause')!;
+const modalGameOver = document.getElementById('modal-gameover')!;
+
+function showToast(msg: string): void {
+  const el = document.createElement('div');
+  el.className = 'toast';
+  el.textContent = msg;
+  toastWrap.appendChild(el);
+  setTimeout(() => el.remove(), 2450);
+}
+
+// --- Three.js Renderer, Scene & Lights (F4map 3D Engine) --------------------
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.autoUpdate = false;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.LinearToneMapping;
+renderer.toneMappingExposure = 1.02;
+wrap.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xe6eef5);
+scene.fog = new THREE.FogExp2(0xe8eff5, 0.00045);
+
+const camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 3.0, 1600);
+
+const hemiLight = new THREE.HemisphereLight(0xeaf4ff, 0x8896a8, 0.92);
+scene.add(hemiLight);
+
+const sunLight = new THREE.DirectionalLight(0xfffdf8, 1.38);
+sunLight.castShadow = true;
+sunLight.shadow.mapSize.set(2048, 2048);
+sunLight.shadow.camera.near = 10;
+sunLight.shadow.camera.far = 900;
+sunLight.shadow.bias = -0.0005;
+sunLight.shadow.normalBias = 0.04;
+scene.add(sunLight);
+scene.add(sunLight.target);
+
+const flashlight = new THREE.SpotLight(0xfff2cc, 0, 58, Math.PI / 4.6, 0.48, 1.15);
+scene.add(flashlight, flashlight.target);
+
+const muzzleLight = new THREE.PointLight(0xffb84d, 0, 18);
+scene.add(muzzleLight);
+
+// --- 3D Survivor + Aim + Slash Arc ------------------------------------------
+const playerGroup = new THREE.Group();
+{
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.38, 0.85, 6, 10), new THREE.MeshLambertMaterial({ color: 0x2f68a8 }));
+  torso.position.y = 0.88; torso.castShadow = true;
+  const pack = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.56, 0.24), new THREE.MeshLambertMaterial({ color: 0x5c4632 }));
+  pack.position.set(0, 0.95, -0.34); pack.castShadow = true;
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 10), new THREE.MeshLambertMaterial({ color: 0xf2cfa8 }));
+  head.position.y = 1.66; head.castShadow = true;
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.78, 24), new THREE.MeshBasicMaterial({ color: 0xf7d37a, side: THREE.DoubleSide }));
+  ring.rotation.x = -Math.PI / 2; ring.position.y = 0.18;
+  playerGroup.add(torso, pack, head, ring);
+}
+scene.add(playerGroup);
+
+const aimRing = new THREE.Mesh(
+  new THREE.RingGeometry(0.4, 0.58, 20),
+  new THREE.MeshBasicMaterial({ color: 0xff5a5a, side: THREE.DoubleSide, transparent: true, opacity: 0.75 }),
+);
+aimRing.rotation.x = -Math.PI / 2;
+aimRing.position.y = 0.24;
+scene.add(aimRing);
+
+const slashArc = new THREE.Mesh(
+  new THREE.RingGeometry(0.9, 2.8, 16, 1, -Math.PI * 0.42, Math.PI * 0.84),
+  new THREE.MeshBasicMaterial({ color: 0xffeaa7, side: THREE.DoubleSide, transparent: true, opacity: 0 }),
+);
+slashArc.rotation.x = -Math.PI / 2;
+slashArc.position.y = 1.05;
+scene.add(slashArc);
+
+// --- Instanced 3D Zombies & Blood -------------------------------------------
+type ZombieKind = 'walker' | 'runner' | 'brute';
+interface Zombie3D {
+  x: number; z: number; vx: number; vz: number;
+  hp: number; maxHp: number; speed: number; kind: ZombieKind;
+  scale: number; alive: boolean; hitFlash: number; atkCd: number; phase: number;
+}
+const MAX_ZOMBIES = 180;
+let zombies: Zombie3D[] = [];
+const zombieMesh = new THREE.InstancedMesh(
+  new THREE.CapsuleGeometry(0.36, 0.82, 5, 8),
+  new THREE.MeshLambertMaterial({ color: 0xffffff }),
+  MAX_ZOMBIES,
+);
+zombieMesh.castShadow = true;
+scene.add(zombieMesh);
+
+const Z_COLORS: Record<ZombieKind, THREE.Color> = {
+  walker: new THREE.Color(0x5a7c4e),
+  runner: new THREE.Color(0xb84238),
+  brute: new THREE.Color(0x4a4258),
+};
+const Z_FLASH = new THREE.Color(0xffffff);
+const Z_DEAD = new THREE.Color(0x3a2a2a);
+
+interface Tracer { line: THREE.Line; ttl: number; }
+const tracers: Tracer[] = [];
+interface BloodDot { x: number; y: number; z: number; vx: number; vy: number; vz: number; ttl: number; }
+const MAX_BLOOD = 100;
+const bloodDots: BloodDot[] = [];
+const bloodMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.22, 0.22, 0.22), new THREE.MeshBasicMaterial({ color: 0xaa1616 }), MAX_BLOOD);
+scene.add(bloodMesh);
+
+// --- Subsystems -------------------------------------------------------------
+const interiorMgr = new Interior3DManager(scene);
+const vehicleMgr = new Vehicle3DManager(scene);
+const fxMgr = new WorldEffects3D(scene);
+const worldMgr = new LivingWorld3D(scene);
+const coopMgr = new Coop3DManager(scene);
+
+// --- Game State -------------------------------------------------------------
+const SAVE_KEY = 'hanoi_2026_3d_zomboid_v1';
+const SLUG_TO_ZONE: Record<string, ZoneId> = { 'hoang-cau': 'hoang_cau', 'pho-co': 'pho_co', 'ga-hanoi': 'ga_hanoi', 'bach-mai': 'bach_mai' };
+const ZONE_TO_SLUG: Record<ZoneId, string> = { hoang_cau: 'hoang-cau', pho_co: 'pho-co', ga_hanoi: 'ga-hanoi', bach_mai: 'bach-mai' };
+
+let gamePhase: 'menu' | 'create' | 'playing' = 'menu';
+let selectedDiff: 'normal' | 'hard' | 'apocalypse' = 'normal';
+let selectedOcc = 'unemployed';
+const selectedTraits = new Set<string>();
+
+let currentMap: GameMap | null = null;
+let cityResult: City3DBuildResult | null = null;
+let labelNodes: { el: HTMLDivElement; lm: City3DBuildResult['landmarks'][number] }[] = [];
+const BLD_CELL = 25;
+let bldGrid = new Map<string, number[]>();
+let lastShadowX = Infinity, lastShadowZ = Infinity, lastShadowExtent = 0;
+
+let deep = createDeepSurvival();
+let inventory: InvStack[] = [];
+let containerLootCache = new Map<string, InvStack[]>();
+let activeLootTarget: { key: string; title: string; bIdx?: number; fIdx?: number } | null = null;
+let drivingVehicle: Vehicle3D | null = null;
+let touchMoveX = 0, touchMoveZ = 0;
+
+const player = { x: 0, z: 0, yaw: 0 };
+const state = {
+  charName: 'Nguyễn Minh',
+  occupation: 'unemployed',
+  traits: [] as string[],
+  difficulty: 'normal' as 'normal' | 'hard' | 'apocalypse',
+  hp: 100,
+  maxHp: 100,
+  stamina: 100,
+  food: 100,
+  water: 100,
+  bleeding: false,
+  equippedId: null as string | null,
+  meleeMult: 1.0,
+  maxWeight: 12.0,
+  kills: 0,
+  day: 1,
+  gameMinutes: 9 * 60,
+  zoneSlug: 'hoang-cau',
+  currentBuilding: -1,
+  flashlightOn: false,
+  atkCd: 0,
+  slashTimer: 0,
+  muzzleTimer: 0,
+  hurtTimer: 0,
+  dead: false,
+  tut: [false, false, false, false, false], // 5 tutorial steps matching 2D!
+};
+
+let camMode: 'follow' | 'map' = 'follow';
+let timeMode: 'day' | 'sunset' | 'night' = 'day';
+const cam = { targetX: 0, targetZ: 0, dist: 42, theta: 0.56, phi: 0.66 };
+
+// --- Inventory Helpers ------------------------------------------------------
+function countItem(id: string): number {
+  return inventory.find((s) => s.id === id)?.qty ?? 0;
+}
+
+function totalWeight(): number {
+  return inventory.reduce((s, st) => s + (ITEMS[st.id]?.weight ?? 0.2) * st.qty, 0);
+}
+
+function addItem(id: string, qty = 1): boolean {
+  const def = ITEMS[id];
+  if (!def || qty <= 0) return false;
+  if (totalWeight() + def.weight * qty > state.maxWeight + 0.01) {
+    showToast(`⚠️ Túi quá nặng (${totalWeight().toFixed(1)}/${state.maxWeight.toFixed(1)} kg)!`);
+    return false;
+  }
+  const ex = inventory.find((s) => s.id === id);
+  if (ex) ex.qty += qty;
+  else inventory.push({ id, qty });
+  if (def.kind === 'weapon' && !state.equippedId) state.equippedId = id;
+  return true;
+}
+
+function removeItem(id: string, qty = 1): boolean {
+  const idx = inventory.findIndex((s) => s.id === id);
+  if (idx < 0 || inventory[idx].qty < qty) return false;
+  inventory[idx].qty -= qty;
+  if (inventory[idx].qty <= 0) {
+    inventory.splice(idx, 1);
+    if (state.equippedId === id) state.equippedId = null;
+  }
+  return true;
+}
+
+function completeTut(step: number): void {
+  if (state.tut[step]) return;
+  state.tut[step] = true;
+  playLootChime();
+  const doneCount = state.tut.filter(Boolean).length;
+  if (doneCount === 5) showToast('🎉 Hoàn thành toàn bộ Nhiệm vụ mở đầu (5/5)!');
+  syncHud();
+}
+
+// --- Spatial Grid & Collision -----------------------------------------------
+function buildSpatialGrid(map: GameMap): void {
+  bldGrid = new Map();
+  for (let i = 0; i < map.buildings.length; i++) {
+    const bb = polyBBox(map.buildings[i].poly);
+    for (let gx = Math.floor(bb.minX / BLD_CELL); gx <= Math.floor(bb.maxX / BLD_CELL); gx++) {
+      for (let gy = Math.floor(bb.minY / BLD_CELL); gy <= Math.floor(bb.maxY / BLD_CELL); gy++) {
+        const k = `${gx},${gy}`;
+        let list = bldGrid.get(k);
+        if (!list) { list = []; bldGrid.set(k, list); }
+        list.push(i);
+      }
+    }
+  }
+}
+
+function nearbyBuildingIds(x: number, z: number, r = 1): number[] {
+  const gx0 = Math.floor(x / BLD_CELL), gy0 = Math.floor(z / BLD_CELL);
+  const out = new Set<number>();
+  for (let gx = gx0 - r; gx <= gx0 + r; gx++) {
+    for (let gy = gy0 - r; gy <= gy0 + r; gy++) {
+      const list = bldGrid.get(`${gx},${gy}`);
+      if (list) for (let i = 0; i < list.length; i++) out.add(list[i]);
+    }
+  }
+  return [...out];
+}
+
+function hitBuildingFast(map: GameMap, x: number, z: number): boolean {
+  const list = bldGrid.get(`${Math.floor(x / BLD_CELL)},${Math.floor(z / BLD_CELL)}`);
+  if (!list) return false;
+  for (let i = 0; i < list.length; i++) {
+    if (pointInPoly(x, z, map.buildings[list[i]].poly)) return true;
+  }
+  return false;
+}
+
+function hitPlacedWall(x: number, z: number): boolean {
+  for (let i = 0; i < fxMgr.walls.length; i++) {
+    const w = fxMgr.walls[i];
+    const dx = x - w.x, dz = z - w.z;
+    if (dx * dx + dz * dz > 4.0) continue;
+    const c = Math.cos(-w.yaw), s = Math.sin(-w.yaw);
+    if (Math.abs(dx * c - dz * s) < 1.65 && Math.abs(dx * s + dz * c) < 0.45) return true;
+  }
+  return false;
+}
+
+function isPlayerBlocked(map: GameMap, x: number, z: number): boolean {
+  if (insideAnyWater(map, x, z)) return true;
+  for (const bIdx of nearbyBuildingIds(x, z, 1)) {
+    const b = map.buildings[bIdx];
+    const door = interiorMgr.getDoor(map, bIdx);
+    const isOpen = interiorMgr.openDoors.has(bIdx) && (interiorMgr.barricades.get(bIdx) ?? 0) === 0;
+    if (isWallBlocked(x, z, b, door, isOpen)) return true;
+  }
+  const act = interiorMgr.getActive();
+  if (act) {
+    for (const [wx1, wz1, wx2, wz2] of act.interior.walls) {
+      if (distToSegment(x, z, wx1, wz1, wx2, wz2) < 0.25) return true;
+    }
+    for (const f of act.interior.furniture) {
+      if (Math.abs(x - f.x) < f.w * 0.5 + 0.22 && Math.abs(z - f.y) < f.h * 0.5 + 0.22) return true;
+    }
+  }
+  return false;
+}
+
+function nearestStreetName(map: GameMap, x: number, z: number): string {
+  let bestD = Infinity, bestName = 'Phố nội đô Hà Nội';
+  for (const r of map.roads) {
+    if (!r.name) continue;
+    for (let i = 0; i < r.pts.length - 1; i++) {
+      const d = distToSegment(x, z, r.pts[i][0], r.pts[i][1], r.pts[i + 1][0], r.pts[i + 1][1]);
+      if (d < bestD) { bestD = d; bestName = r.name; }
+    }
+  }
+  return bestName;
+}
+
+// --- Lighting & Camera ------------------------------------------------------
+function applySkyLighting(mode: 'day' | 'sunset' | 'night'): void {
+  timeMode = mode;
+  for (const n of labelNodes) n.el.classList.toggle('night', mode === 'night');
+  if (mode === 'day') {
+    scene.background = new THREE.Color(0xe6eef5);
+    (scene.fog as THREE.FogExp2).color.setHex(0xe8eff5);
+    (scene.fog as THREE.FogExp2).density = 0.00045;
+    sunLight.color.setHex(0xfffdf8); sunLight.intensity = 1.38;
+    hemiLight.color.setHex(0xeaf4ff); hemiLight.groundColor.setHex(0x8896a8); hemiLight.intensity = 0.92;
+    if (cityResult) cityResult.waterUniforms.uNight.value = 0;
+  } else if (mode === 'sunset') {
+    scene.background = new THREE.Color(0xdc9f76);
+    (scene.fog as THREE.FogExp2).color.setHex(0xd89870);
+    (scene.fog as THREE.FogExp2).density = 0.0008;
+    sunLight.color.setHex(0xff9c54); sunLight.intensity = 1.65;
+    hemiLight.color.setHex(0xffcca4); hemiLight.groundColor.setHex(0x52464c); hemiLight.intensity = 0.66;
+    if (cityResult) cityResult.waterUniforms.uNight.value = 0.25;
+  } else {
+    scene.background = new THREE.Color(0x0b1220);
+    (scene.fog as THREE.FogExp2).color.setHex(0x0d1626);
+    (scene.fog as THREE.FogExp2).density = 0.0014;
+    sunLight.color.setHex(0x6b8ec2); sunLight.intensity = 0.48;
+    hemiLight.color.setHex(0x2c4062); hemiLight.groundColor.setHex(0x161b24); hemiLight.intensity = 0.38;
+    if (cityResult) cityResult.waterUniforms.uNight.value = 0.92;
+  }
+  lastShadowX = Infinity;
+  renderer.shadowMap.needsUpdate = true;
+}
+
+function toggleMapOverview(): void {
+  camMode = camMode === 'map' ? 'follow' : 'map';
+  document.getElementById('btn-map')!.classList.toggle('active', camMode === 'map');
+  if (camMode === 'map' && cityResult) {
+    cam.targetX = cityResult.lakeCenter.x;
+    cam.targetZ = cityResult.lakeCenter.z;
+    cam.dist = 390;
+    cam.phi = 0.64;
+  } else {
+    cam.targetX = player.x;
+    cam.targetZ = player.z;
+    cam.dist = 42;
+    cam.phi = 0.66;
+  }
+}
+
+// --- Save / Load ------------------------------------------------------------
+function saveGame(silent = true): void {
+  if (!currentMap || state.dead || gamePhase !== 'playing') return;
+  try {
+    localStorage.setItem(SAVE_KEY, JSON.stringify({
+      v: 3, state, deep, inventory,
+      x: +player.x.toFixed(2), z: +player.z.toFixed(2), yaw: +player.yaw.toFixed(2),
+      openDoors: [...interiorMgr.openDoors],
+      barricades: [...interiorMgr.barricades.entries()],
+      searchedFurn: [...interiorMgr.searchedFurn],
+      walls: fxMgr.walls.map((w) => ({ x: +w.x.toFixed(1), z: +w.z.toFixed(1), yaw: +w.yaw.toFixed(2) })),
+      generators: fxMgr.generators.map((g) => ({ x: +g.x.toFixed(1), z: +g.z.toFixed(1) })),
+      lootedBunkers: worldMgr.bunkers.map((b, i) => (b.looted ? i : -1)).filter((i) => i >= 0),
+      recruitedNpcs: worldMgr.npcs.map((n, i) => (n.recruited ? i : -1)).filter((i) => i >= 0),
+    }));
+    if (!silent) showToast('💾 Đã lưu tiến trình!');
+  } catch { /* ignore */ }
+}
+
+function readSave(): Record<string, unknown> | null {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (!raw) return null;
+    const p = JSON.parse(raw);
+    return p && p.v === 3 ? p : null;
+  } catch { return null; }
+}
+
+// --- Modal Management -------------------------------------------------------
+const ALL_MODALS = [modalInv, modalLoot, modalHealth, modalSkills, modalCraft, modalPause, modalGameOver];
+function closeAllModals(): void {
+  for (const m of ALL_MODALS) m.style.display = 'none';
+  activeLootTarget = null;
+}
+function anyModalOpen(): boolean {
+  return ALL_MODALS.some((m) => m.style.display === 'flex');
+}
+function toggleModal(el: HTMLElement, onOpen?: () => void): void {
+  const wasOpen = el.style.display === 'flex';
+  closeAllModals();
+  if (!wasOpen) {
+    el.style.display = 'flex';
+    onOpen?.();
+  }
+}
+
+// --- Real Inventory, Loot Container, Health, Skills & Craft UI --------------
+function useInventoryItem(id: string): void {
+  const def = ITEMS[id];
+  if (!def || countItem(id) <= 0) return;
+  if (def.kind === 'weapon') {
+    state.equippedId = state.equippedId === id ? null : id;
+    showToast(state.equippedId ? `Trang bị ${def.name}` : 'Cất vũ khí (Tay không)');
+  } else if (def.kind === 'food') {
+    removeItem(id, 1);
+    if (id === 'raw_meat' || id === 'fish') {
+      state.food = Math.min(100, state.food + 18);
+      deep.poison = Math.min(100, deep.poison + 45);
+      showToast('🤢 Ăn đồ sống bị ngộ độc thực phẩm!');
+    } else if (id === 'cooked_food') {
+      state.food = Math.min(100, state.food + 55);
+      state.hp = Math.min(state.maxHp, state.hp + 15);
+      showToast('🍖 Ăn món nướng (+55 Đói, +15 Máu)');
+    } else {
+      state.food = Math.min(100, state.food + 38);
+      state.hp = Math.min(state.maxHp, state.hp + 6);
+      showToast('🥫 Ăn đồ hộp (+38 Đói)');
+    }
+    completeTut(2);
+    playLootChime();
+  } else if (def.kind === 'water') {
+    removeItem(id, 1);
+    state.water = Math.min(100, state.water + 45);
+    state.stamina = Math.min(100, state.stamina + 25);
+    completeTut(2);
+    playLootChime();
+    showToast('💧 Uống nước suối (+45 Khát)');
+  } else if (def.kind === 'med') {
+    removeItem(id, 1);
+    if (id === 'bandage') {
+      const heal = state.occupation === 'doctor' ? 75 : 40;
+      state.hp = Math.min(state.maxHp, state.hp + heal);
+      state.bleeding = false;
+      addXp('medical', 25);
+      showToast(`🩹 Đã băng bó & cầm máu (+${heal} Máu)`);
+    } else {
+      deep.poison = 0;
+      state.hp = Math.min(state.maxHp, state.hp + 25);
+      addXp('medical', 25);
+      showToast('💊 Đã uống thuốc kháng sinh (giải độc)');
+    }
+    playLootChime();
+  } else if (def.kind === 'book') {
+    removeItem(id, 1);
+    const ks: SkillKey[] = ['melee', 'aiming', 'crafting', 'medical', 'survival', 'mechanics'];
+    const pick = ks[Math.floor(Math.random() * ks.length)];
+    addXp(pick, 120);
+    showToast(`📖 Đọc sách (+120 XP ${deep.skills[pick].name})`);
+  } else if (def.kind === 'throwable') {
+    closeAllModals();
+    throwMolotov();
+    return;
+  }
+  renderInventoryModal();
+  syncHud();
+}
+
+function renderInventoryModal(): void {
+  const sub = document.getElementById('inv-sub')!;
+  const list = document.getElementById('inv-list')!;
+  sub.textContent = `Trọng lượng: ${totalWeight().toFixed(1)} / ${state.maxWeight.toFixed(1)} kg · Đang cầm: ${state.equippedId ? ITEMS[state.equippedId].name : 'Tay không'}`;
+  if (inventory.length === 0) {
+    list.innerHTML = '<div style="color:#8fa0b0;font-size:12.5px;padding:12px 0;">Túi đang trống — hãy vào nhà lục tủ [E]!</div>';
+    return;
+  }
+  list.innerHTML = inventory.map((st) => {
+    const d = ITEMS[st.id];
+    const eq = state.equippedId === st.id;
+    const actLbl = d.kind === 'weapon' ? (eq ? 'Cất' : 'Trang bị')
+      : d.kind === 'food' ? 'Ăn'
+      : d.kind === 'water' ? 'Uống'
+      : d.kind === 'med' ? 'Dùng'
+      : d.kind === 'book' ? 'Đọc'
+      : d.kind === 'throwable' ? 'Ném' : '';
+    return `<div class="inv-row">
+      <div><b>${d.name} ×${st.qty}${eq ? ' <span style="color:#7ef2a6">[Đang cầm]</span>' : ''}</b><small>${d.desc} · ${(d.weight * st.qty).toFixed(1)} kg</small></div>
+      <div class="inv-acts">
+        ${actLbl ? `<button class="sm-btn ok" data-use="${st.id}">${actLbl}</button>` : ''}
+        <button class="sm-btn" data-drop="${st.id}">Vứt</button>
+      </div>
+    </div>`;
+  }).join('');
+  list.querySelectorAll('button[data-use]').forEach((b) => b.addEventListener('click', () => useInventoryItem(b.getAttribute('data-use')!)));
+  list.querySelectorAll('button[data-drop]').forEach((b) => b.addEventListener('click', () => { removeItem(b.getAttribute('data-drop')!, 1); renderInventoryModal(); syncHud(); }));
+}
+
+function rollContainerLoot(lootKind: string): InvStack[] {
+  const lucky = state.traits.includes('lucky') ? 0.15 : 0;
+  const out: InvStack[] = [];
+  const push = (id: string, qty: number): void => {
+    const ex = out.find((x) => x.id === id);
+    if (ex) ex.qty += qty; else out.push({ id, qty });
+  };
+  if (lootKind === 'kitchen') {
+    push('canned_food', 1 + (Math.random() < 0.5 ? 1 : 0));
+    push('water_bottle', 1 + (Math.random() < 0.5 ? 1 : 0));
+    if (Math.random() < 0.25) push('raw_meat', 1);
+  } else if (lootKind === 'medical') {
+    push('bandage', 2);
+    if (Math.random() < 0.55) push('antibiotic', 1);
+    push('cloth', 1);
+  } else if (lootKind === 'tools' || lootKind === 'warehouse') {
+    push('plank', 2 + Math.floor(Math.random() * 2));
+    push('scrap', 1 + Math.floor(Math.random() * 2));
+    if (Math.random() < 0.35 + lucky) push('axe', 1);
+    if (Math.random() < 0.35) push('fuel', 1);
+  } else {
+    if (Math.random() < 0.55) push('canned_food', 1);
+    if (Math.random() < 0.5) push('water_bottle', 1);
+    if (Math.random() < 0.45) push('cloth', 1);
+    if (Math.random() < 0.4) push('plank', 1);
+    if (Math.random() < 0.28 + lucky) push('bat', 1);
+    if (Math.random() < 0.20 + lucky) { push('pistol', 1); push('ammo9', 10); }
+    if (Math.random() < 0.10 + lucky) { push('shotgun', 1); push('shells', 4); }
+    if (Math.random() < 0.25) push('skill_book', 1);
+  }
+  if (out.length === 0) push('cloth', 1);
+  return out;
+}
+
+function openLootModal(key: string, title: string, lootKind: string, bIdx?: number, fIdx?: number): void {
+  if (!containerLootCache.has(key)) containerLootCache.set(key, rollContainerLoot(lootKind));
+  activeLootTarget = { key, title, bIdx, fIdx };
+  closeAllModals();
+  modalLoot.style.display = 'flex';
+  renderLootModal();
+}
+
+function renderLootModal(): void {
+  if (!activeLootTarget) return;
+  document.getElementById('loot-title')!.textContent = `📦 ${activeLootTarget.title}`;
+  const items = containerLootCache.get(activeLootTarget.key) ?? [];
+  const list = document.getElementById('loot-list')!;
+  if (items.length === 0) {
+    list.innerHTML = '<div style="color:#8fa0b0;font-size:12.5px;padding:10px 0;">Tủ đã trống rỗng.</div>';
+    if (activeLootTarget.bIdx !== undefined && activeLootTarget.fIdx !== undefined) {
+      interiorMgr.markFurnitureSearched(activeLootTarget.bIdx, activeLootTarget.fIdx);
+    }
+    return;
+  }
+  list.innerHTML = items.map((st, idx) => {
+    const d = ITEMS[st.id];
+    return `<div class="inv-row"><div><b>${d.name} ×${st.qty}</b><small>${d.desc}</small></div><button class="sm-btn ok" data-take="${idx}">Lấy</button></div>`;
+  }).join('');
+  list.querySelectorAll('button[data-take]').forEach((b) => {
+    b.addEventListener('click', () => {
+      const idx = Number(b.getAttribute('data-take'));
+      const it = items[idx];
+      if (it && addItem(it.id, it.qty)) {
+        items.splice(idx, 1);
+        completeTut(1);
+        playLootChime();
+        renderLootModal();
+        syncHud();
+      }
+    });
+  });
+}
+
+function renderHealthModal(): void {
+  document.getElementById('health-sub')!.textContent = `Máu: ${Math.ceil(state.hp)}/${state.maxHp} · Thân nhiệt: ${deep.tempC.toFixed(1)}°C · Độ ẩm: ${Math.round(deep.wetness)}%`;
+  const body = document.getElementById('health-body')!;
+  const rows: string[] = [];
+  rows.push(`<div class="inv-row"><div><b>Tình trạng vết thương</b><small>${state.bleeding ? '🩸 Đang chảy máu — cần băng bó ngay!' : 'Ổn định, không chảy máu'}</small></div>${state.bleeding ? '<button class="sm-btn ok" id="hl-band">Băng bó</button>' : ''}</div>`);
+  rows.push(`<div class="inv-row"><div><b>Ngộ độc thực phẩm</b><small>${deep.poison > 5 ? `🤢 Ngộ độc (${Math.round(deep.poison)}%)` : 'Không bị ngộ độc'}</small></div>${deep.poison > 5 ? '<button class="sm-btn ok" id="hl-med">Uống thuốc</button>' : ''}</div>`);
+  rows.push(`<div class="inv-row"><div><b>Mệt mỏi / Giấc ngủ</b><small>Mệt: ${Math.round(deep.fatigue)}% (Vào nhà bấm [Z] để ngủ)</small></div></div>`);
+  body.innerHTML = rows.join('');
+  document.getElementById('hl-band')?.addEventListener('click', () => { useInventoryItem('bandage'); renderHealthModal(); });
+  document.getElementById('hl-med')?.addEventListener('click', () => { useInventoryItem('antibiotic'); renderHealthModal(); });
+}
+
+function renderSkillsModal(): void {
+  document.getElementById('skills-sub')!.textContent = `${state.charName} · Mệt mỏi: ${Math.round(deep.fatigue)}% · Huyết thanh Knox-26: ${deep.serum}/3`;
+  document.getElementById('skills-list')!.innerHTML = (Object.keys(deep.skills) as SkillKey[]).map((k) => {
+    const s = deep.skills[k];
+    const pct = Math.min(100, Math.round((s.xp / xpForNextLevel(s.level)) * 100));
+    return `<div class="skill-row"><span class="skill-name">${s.name}</span><span class="skill-lv">Lv.${s.level}</span><div class="bar-bg"><div class="bar-fill" style="width:${pct}%;background:#f7d37a"></div></div></div>`;
+  }).join('');
+}
+
+function renderCraftModal(): void {
+  const recipes = [
+    { id: 'bandage', name: '🩹 Băng gạc sạch (×2)', req: '1 Vải + 1 Nước suối', ok: countItem('cloth') >= 1 && countItem('water_bottle') >= 1 },
+    { id: 'molotov', name: '🔥 Chai xăng Molotov (×2)', req: '1 Can xăng + 1 Vải', ok: countItem('fuel') >= 1 && countItem('cloth') >= 1 },
+    { id: 'wall', name: '🧱 Dựng Tường gỗ 3D trước mặt', req: '2 Ván gỗ', ok: countItem('plank') >= 2 },
+    { id: 'generator', name: '⚡ Đặt Máy phát điện 3D', req: '3 Phế liệu + 1 Can xăng', ok: countItem('scrap') >= 3 && countItem('fuel') >= 1 },
+    { id: 'upgrade', name: '🪓 Mài sắc cận chiến (+20% DMG)', req: '2 Phế liệu + 2 Ván gỗ', ok: countItem('scrap') >= 2 && countItem('plank') >= 2 },
+  ];
+  const el = document.getElementById('craft-list')!;
+  el.innerHTML = recipes.map((r) => `<div class="inv-row"><div><b>${r.name}</b><small>Cần: ${r.req}</small></div><button class="sm-btn ${r.ok ? 'ok' : ''}" data-craft="${r.id}">${r.ok ? 'Chế tạo' : 'Thiếu đồ'}</button></div>`).join('');
+  el.querySelectorAll('button[data-craft]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.getAttribute('data-craft')!;
+      if (id === 'bandage' && countItem('cloth') >= 1 && countItem('water_bottle') >= 1) {
+        removeItem('cloth', 1); removeItem('water_bottle', 1); addItem('bandage', 2); addXp('medical', 25); showToast('🩹 Chế tạo +2 Băng gạc!');
+      } else if (id === 'molotov' && countItem('fuel') >= 1 && countItem('cloth') >= 1) {
+        removeItem('fuel', 1); removeItem('cloth', 1); addItem('molotov', 2); addXp('crafting', 30); showToast('🔥 Chế tạo +2 Molotov!');
+      } else if (id === 'wall' && countItem('plank') >= 2) {
+        removeItem('plank', 2);
+        fxMgr.placeWall(player.x + Math.sin(player.yaw) * 2.6, player.z + Math.cos(player.yaw) * 2.6, player.yaw);
+        addXp('crafting', 35); showToast('🧱 Đã dựng Tường gỗ 3D!'); closeAllModals();
+      } else if (id === 'generator' && countItem('scrap') >= 3 && countItem('fuel') >= 1) {
+        removeItem('scrap', 3); removeItem('fuel', 1);
+        fxMgr.placeGenerator(player.x + Math.sin(player.yaw) * 2.2, player.z + Math.cos(player.yaw) * 2.2);
+        addXp('crafting', 50); showToast('⚡ Đã đặt Máy phát điện 3D!'); closeAllModals();
+      } else if (id === 'upgrade' && countItem('scrap') >= 2 && countItem('plank') >= 2) {
+        removeItem('scrap', 2); removeItem('plank', 2); state.meleeMult = +(state.meleeMult + 0.2).toFixed(2);
+        addXp('crafting', 40); showToast(`🪓 Cận chiến ×${state.meleeMult} sát thương!`);
+      } else {
+        showToast('Không đủ nguyên liệu trong túi!');
+        return;
+      }
+      playLootChime(); renderCraftModal(); syncHud(); saveGame(true);
+    });
+  });
+}
+
+// --- Combat, Actions & Survival Loops ---------------------------------------
+function addXp(key: SkillKey, amt: number): void {
+  const msg = grantSkillXp(deep, key, amt);
+  if (msg) { playLootChime(); showToast(msg); }
+}
+
+function spawnBlood(x: number, z: number, count = 5): void {
+  for (let i = 0; i < count; i++) {
+    if (bloodDots.length >= MAX_BLOOD) bloodDots.shift();
+    const a = Math.random() * Math.PI * 2, sp = 1.6 + Math.random() * 4.0;
+    bloodDots.push({ x, y: 1.0, z, vx: Math.cos(a) * sp, vy: 2.2 + Math.random() * 2.5, vz: Math.sin(a) * sp, ttl: 0.45 });
+  }
+}
+
+function spawnTracer(ax: number, az: number, bx: number, bz: number): void {
+  const line = new THREE.Line(
+    new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(ax, 1.12, az), new THREE.Vector3(bx, 1.05, bz)]),
+    new THREE.LineBasicMaterial({ color: 0xffe07a, transparent: true, opacity: 0.9 }),
+  );
+  scene.add(line);
+  tracers.push({ line, ttl: 0.08 });
+}
+
+function alertZombies(x: number, z: number, radius: number): void {
+  for (const zb of zombies) {
+    if (!zb.alive) continue;
+    if (Math.hypot(zb.x - x, zb.z - z) < radius) {
+      const dx = x - zb.x, dz = z - zb.z, d = Math.hypot(dx, dz) || 1;
+      zb.vx = (dx / d) * zb.speed; zb.vz = (dz / d) * zb.speed;
+    }
+  }
+}
+
+function damageZombie(zb: Zombie3D, dmg: number, kx: number, kz: number): void {
+  zb.hp -= dmg; zb.hitFlash = 0.14; zb.x += kx; zb.z += kz;
+  spawnBlood(zb.x, zb.z, 5);
+  if (zb.hp <= 0) {
+    zb.alive = false;
+    state.kills++;
+    if (Math.random() < 0.25) {
+      if (addItem('cloth', 1)) showToast('+1 Vải sạch từ xác zombie');
+    }
+    syncHud();
+  }
+}
+
+function performAttack(shoveOnly = false): void {
+  if (state.dead || state.atkCd > 0 || drivingVehicle) return;
+  const w = !shoveOnly && state.equippedId ? ITEMS[state.equippedId] : null;
+  const fx = Math.sin(player.yaw), fz = Math.cos(player.yaw);
+
+  if (shoveOnly || !w || w.melee) {
+    const cd = shoveOnly ? 0.36 : (w?.cd ?? 0.38);
+    const range = shoveOnly ? 2.6 : (w?.range ?? 2.4);
+    const dmg = shoveOnly ? 8 : (w?.dmg ?? 16);
+    if (state.stamina < 5) return showToast('Hết thể lực!');
+    state.atkCd = cd;
+    state.stamina = Math.max(0, state.stamina - (shoveOnly ? 5 : 8));
+    playMeleeSwing();
+    state.slashTimer = 0.13;
+    slashArc.position.set(player.x, 1.08, player.z);
+    slashArc.rotation.z = -player.yaw + Math.PI * 0.5;
+    let hit = false;
+    for (const zb of zombies) {
+      if (!zb.alive) continue;
+      const dx = zb.x - player.x, dz = zb.z - player.z, dist = Math.hypot(dx, dz);
+      if (dist > range + zb.scale * 0.4) continue;
+      if ((dx * fx + dz * fz) / (dist || 1) > 0.25) {
+        const kb = shoveOnly ? 2.4 : 1.1;
+        const sk = 1 + (deep.skills.melee.level - 1) * 0.1;
+        damageZombie(zb, Math.round(dmg * state.meleeMult * sk), (dx / (dist || 1)) * kb, (dz / (dist || 1)) * kb);
+        addXp('melee', shoveOnly ? 4 : 14);
+        hit = true;
+      }
+    }
+    if (hit) playHitThud();
+    const hunted = worldMgr.hitAnimalNear(player.x + fx * 2.0, player.z + fz * 2.0, 2.8, dmg);
+    if (hunted) { addItem('raw_meat', hunted === 'deer' ? 3 : 1); addXp('survival', 25); showToast('🥩 Săn được thú hoang (+Thịt tươi)'); }
+    alertZombies(player.x, player.z, w?.noise ?? 6);
+  } else {
+    if (w.ammoId && countItem(w.ammoId) <= 0) return showToast(`Hết ${ITEMS[w.ammoId].name}! Mở túi [I] đổi vũ khí.`);
+    if (w.ammoId) removeItem(w.ammoId, 1);
+    state.atkCd = w.cd ?? 0.3;
+    playGunshot(w.id === 'shotgun');
+    state.muzzleTimer = 0.06;
+    muzzleLight.position.set(player.x + fx * 1.1, 1.4, player.z + fz * 1.1);
+    muzzleLight.intensity = w.id === 'shotgun' ? 22 : 12;
+    alertZombies(player.x, player.z, w.noise ?? 50);
+
+    for (let p = 0; p < (w.pellets ?? 1); p++) {
+      const ang = player.yaw + (Math.random() - 0.5) * (w.spread ?? 0.04);
+      const dx = Math.sin(ang), dz = Math.cos(ang);
+      let hitDist = w.range ?? 30;
+      let hitZb: Zombie3D | null = null;
+      if (currentMap) {
+        for (let t = 1.2; t < hitDist; t += 1.2) {
+          if (hitBuildingFast(currentMap, player.x + dx * t, player.z + dz * t)) { hitDist = t; break; }
+        }
+      }
+      for (const zb of zombies) {
+        if (!zb.alive) continue;
+        const rx = zb.x - player.x, rz = zb.z - player.z, proj = rx * dx + rz * dz;
+        if (proj < 0.4 || proj > hitDist) continue;
+        if (Math.abs(rx * dz - rz * dx) < 0.65 * zb.scale) { hitDist = proj; hitZb = zb; }
+      }
+      spawnTracer(player.x + dx * 0.7, player.z + dz * 0.7, player.x + dx * hitDist, player.z + dz * hitDist);
+      if (hitZb) {
+        const aim = 1 + (deep.skills.aiming.level - 1) * 0.1;
+        damageZombie(hitZb, Math.round((w.dmg ?? 40) * aim), dx * 0.7, dz * 0.7);
+        addXp('aiming', 16); playHitThud();
+      }
+    }
+  }
+  syncHud();
+}
+
+function throwMolotov(): void {
+  if (state.dead || drivingVehicle || countItem('molotov') <= 0) return;
+  removeItem('molotov', 1);
+  const tx = player.x + Math.sin(player.yaw) * 9.5, tz = player.z + Math.cos(player.yaw) * 9.5;
+  fxMgr.spawnFirePool(tx, tz, 4.2, 10);
+  playGunshot(true);
+  alertZombies(tx, tz, 45);
+  showToast('🔥 Đã ném chai xăng Molotov!');
+  syncHud();
+}
+
+function findNearestDoor(map: GameMap): { bIdx: number; dist: number } | null {
+  let best: { bIdx: number; dist: number } | null = null;
+  for (const bIdx of nearbyBuildingIds(player.x, player.z, 1)) {
+    const d = distToDoorOpening(player.x, player.z, interiorMgr.getDoor(map, bIdx));
+    if (d < DOOR_REACH && (!best || d < best.dist)) best = { bIdx, dist: d };
+  }
+  return best;
+}
+
+function findNearestIndoorContainer(): { bIdx: number; fIdx: number; label: string; lootKind: string } | null {
+  const act = interiorMgr.getActive();
+  if (!act) return null;
+  let best: { bIdx: number; fIdx: number; label: string; lootKind: string; d: number } | null = null;
+  act.interior.furniture.forEach((f, fIdx) => {
+    if (!f.container) return;
+    const d = Math.hypot(f.x - player.x, f.y - player.z);
+    if (d < 2.8 && (!best || d < best.d)) {
+      best = { bIdx: act.bIdx, fIdx, label: FURN_LABEL_VI[f.kind] ?? 'Tủ đồ', lootKind: f.container, d };
+    }
+  });
+  return best;
+}
+
+function tryBarricadeDoor(): void {
+  if (!currentMap || state.dead) return;
+  const near = findNearestDoor(currentMap);
+  if (!near) return showToast('Hãy đứng gần cửa nhà để đóng ván [B].');
+  const cur = interiorMgr.barricades.get(near.bIdx) ?? 0;
+  if (cur >= 3) return showToast('Cửa đã đóng tối đa 3 ván!');
+  if (countItem('plank') <= 0) return showToast('Cần Ván gỗ trong túi để đóng ván!');
+  removeItem('plank', 1);
+  interiorMgr.openDoors.delete(near.bIdx);
+  interiorMgr.barricades.set(near.bIdx, cur + 1);
+  interiorMgr.refreshNearbyDoors(currentMap, player.x, player.z, nearbyBuildingIds(player.x, player.z, 2), true);
+  playHitThud();
+  completeTut(3);
+  showToast(`🪵 Đã đóng ván chắn cửa (${cur + 1}/3)`);
+  syncHud();
+}
+
+function trySleep(): void {
+  if (state.dead || drivingVehicle) return;
+  if (state.currentBuilding < 0) return showToast('🛌 Hãy vào trong nhà đóng cửa rồi ngủ [Z]!');
+  if (zombies.some((z) => z.alive && Math.hypot(z.x - player.x, z.z - player.z) < 12)) return showToast('⚠️ Có zombie gần đây — không thể ngủ!');
+  state.gameMinutes += 240;
+  if (state.gameMinutes >= 24 * 60) { state.gameMinutes -= 24 * 60; state.day++; }
+  deep.fatigue = Math.max(0, deep.fatigue - 75);
+  state.stamina = 100;
+  state.hp = Math.min(state.maxHp, state.hp + 25);
+  completeTut(4);
+  playLootChime();
+  showToast('🛌 Đã ngủ 4 tiếng (+25 Máu, hồi sức)');
+  syncHud(); saveGame(true);
+}
+
+function tryFish(): void {
+  if (!currentMap || state.dead || drivingVehicle) return;
+  let near = false;
+  for (let a = 0; a < 8; a++) {
+    if (insideAnyWater(currentMap, player.x + Math.cos(a * Math.PI / 4) * 7, player.z + Math.sin(a * Math.PI / 4) * 7)) { near = true; break; }
+  }
+  if (!near) return showToast('🎣 Hãy đứng sát bờ hồ để câu cá!');
+  if (addItem('fish', 1)) { addXp('survival', 25); playLootChime(); showToast('🎣 Câu được +1 Cá tươi!'); syncHud(); }
+}
+
+function tryInteractE(): void {
+  if (!currentMap || state.dead) return;
+  // 1) Recruit NPC
+  for (const n of worldMgr.npcs) {
+    if (!n.recruited && Math.hypot(n.x - player.x, n.z - player.z) < 4.5) {
+      n.recruited = true; playLootChime();
+      showToast(`🤝 Đã chiêu mộ ${n.name}!`); syncHud(); return;
+    }
+  }
+  // 2) Explore 2026 Civil Defense Bunker
+  for (const bk of worldMgr.bunkers) {
+    if (!bk.looted && Math.hypot(bk.x - player.x, bk.z - player.z) < 4.5) {
+      bk.looted = true; deep.serum = Math.min(3, deep.serum + 1);
+      addItem('ammo9', 15); addItem('antibiotic', 1); addItem('skill_book', 1);
+      playLootChime();
+      showToast(deep.serum >= 3 ? '🏆 ĐỦ 3/3 HUYẾT THANH KNOX-26! Đã cứu Hà Nội 2026!' : `🧪 ${bk.name}: +1 Huyết thanh (${deep.serum}/3)`);
+      syncHud(); saveGame(true); return;
+    }
+  }
+  // 3) Zone Portal
+  for (const p of fxMgr.portals) {
+    if (Math.hypot(p.x - player.x, p.z - player.z) < 5.5) {
+      saveGame(true); showToast(`🚦 Chuyển sang ${p.label}...`);
+      loadZone(p.slug, null, true); return;
+    }
+  }
+  // 4) Open indoor furniture container modal (exact 2D looting flow!)
+  const furn = findNearestIndoorContainer();
+  if (furn) {
+    openLootModal(`${state.zoneSlug}:${furn.bIdx}:${furn.fIdx}`, furn.label, furn.lootKind, furn.bIdx, furn.fIdx);
+    return;
+  }
+  // 5) Open / close door (or unbarricade)
+  const nearDoor = findNearestDoor(currentMap);
+  if (nearDoor) {
+    const bars = interiorMgr.barricades.get(nearDoor.bIdx) ?? 0;
+    if (bars > 0) {
+      interiorMgr.barricades.set(nearDoor.bIdx, bars - 1);
+      addItem('plank', 1);
+      interiorMgr.refreshNearbyDoors(currentMap, player.x, player.z, nearbyBuildingIds(player.x, player.z, 2), true);
+      showToast(`🪵 Gỡ 1 ván cửa (còn ${bars - 1}/3)`); syncHud(); return;
+    }
+    if (interiorMgr.openDoors.has(nearDoor.bIdx)) {
+      interiorMgr.openDoors.delete(nearDoor.bIdx); showToast('🚪 Đã đóng cửa');
+    } else {
+      interiorMgr.openDoors.add(nearDoor.bIdx);
+      completeTut(0);
+      showToast(`🚪 Đã mở cửa ${buildingDisplayName(currentMap.buildings[nearDoor.bIdx])}`);
+    }
+    playMeleeSwing();
+    interiorMgr.refreshNearbyDoors(currentMap, player.x, player.z, nearbyBuildingIds(player.x, player.z, 2), true);
+    return;
+  }
+}
+
+function toggleVehicle(): void {
+  if (!currentMap || state.dead) return;
+  if (drivingVehicle) {
+    drivingVehicle.speed = 0;
+    player.x = drivingVehicle.x + Math.cos(drivingVehicle.yaw) * 1.8;
+    player.z = drivingVehicle.z - Math.sin(drivingVehicle.yaw) * 1.8;
+    playerGroup.visible = true;
+    drivingVehicle = null;
+    syncHud(); return;
+  }
+  const v = vehicleMgr.findNearest(player.x, player.z, 4.5);
+  if (!v) return showToast('Không có xe nào gần đây!');
+  drivingVehicle = v;
+  playerGroup.visible = false;
+  camMode = 'follow';
+  playLootChime();
+  showToast(`🏍️ Đang lái ${v.name} (Xăng ${Math.round(v.fuel)}%) — [V] Xuống · [R] Đổ xăng`);
+  syncHud();
+}
+
+function triggerGameOver(reason: string): void {
+  if (state.dead) return;
+  state.dead = true; state.hp = 0;
+  if (drivingVehicle) { drivingVehicle.speed = 0; drivingVehicle = null; playerGroup.visible = true; }
+  localStorage.removeItem(SAVE_KEY);
+  document.getElementById('go-summary')!.textContent = `${reason}. ${state.charName} đã sống sót ${state.day} ngày và hạ ${state.kills} zombie tại Hà Nội 2026.`;
+  closeAllModals();
+  modalGameOver.style.display = 'flex';
+  syncHud();
+}
+
+// --- HUD Sync ---------------------------------------------------------------
+function syncHud(): void {
+  const zId = SLUG_TO_ZONE[state.zoneSlug] ?? 'hoang_cau';
+  hudZone.textContent = `${ZONES[zId].name}, Hà Nội 2026`;
+  const hh = String(Math.floor(state.gameMinutes / 60) % 24).padStart(2, '0');
+  const mm = String(Math.floor(state.gameMinutes % 60)).padStart(2, '0');
+  hudClock.textContent = `Ngày ${state.day} | ${hh}:${mm}`;
+  const season = seasonForDay(state.day);
+  hudWeather.textContent = `Thời tiết: ${fxMgr.raining ? 'Mưa rào' : 'Trời quang'} ${season.ambientC}°C · Mùa ${season.name}`;
+  hudEnv.textContent = `Ướt ${Math.round(deep.wetness)}% · Thân nhiệt ${deep.tempC.toFixed(1)}°C · Điện: ${deep.powerOn ? 'CÓ' : 'CẮT'} · Nước: ${deep.waterGridOn ? 'CÓ' : 'CẮT'}`;
+
+  barHp.style.width = `${Math.max(0, (state.hp / state.maxHp) * 100)}%`;
+  barFood.style.width = `${Math.max(0, state.food)}%`;
+  barWater.style.width = `${Math.max(0, state.water)}%`;
+  barStam.style.width = `${Math.max(0, state.stamina)}%`;
+  valHp.textContent = String(Math.ceil(state.hp));
+  valFood.textContent = String(Math.ceil(state.food));
+  valWater.textContent = String(Math.ceil(state.water));
+  valStam.textContent = String(Math.ceil(state.stamina));
+
+  const wDef = state.equippedId ? ITEMS[state.equippedId] : null;
+  const ammoTxt = wDef?.ammoId ? ` (${countItem(wDef.ammoId)})` : '';
+  hudWeapon.textContent = wDef ? `${wDef.name}${ammoTxt}` : 'Tay không';
+  hudWeight.textContent = `${totalWeight().toFixed(1)}/${state.maxWeight.toFixed(1)} kg`;
+  hudSerum.textContent = `${deep.serum}/3`;
+  hudZ.textContent = String(zombies.filter((z) => z.alive).length);
+  hudKills.textContent = String(state.kills);
+
+  // Tutorial progress (0/5) matching 2D!
+  const doneCnt = state.tut.filter(Boolean).length;
+  document.getElementById('tut-title')!.textContent = `Nhiệm vụ mở đầu (${doneCnt}/5)`;
+  const firstPending = state.tut.findIndex((x) => !x);
+  for (let i = 0; i < 5; i++) {
+    const el = document.getElementById(`tut-${i}`)!;
+    el.className = 'tut-item' + (state.tut[i] ? ' done' : i === firstPending ? ' active' : '');
+  }
+  document.getElementById('tut-panel')!.style.display = doneCnt >= 5 ? 'none' : 'block';
+
+  // Moodles
+  const badges: string[] = [];
+  if (state.bleeding) badges.push('<span class="moodle">🩸 Chảy máu! [H]</span>');
+  if (deep.poison > 5) badges.push('<span class="moodle">🤢 Ngộ độc</span>');
+  if (deep.wetness > 50) badges.push('<span class="moodle warn">🌧️ Ướt lạnh</span>');
+  if (deep.fatigue > 70) badges.push('<span class="moodle warn">😴 Mệt mỏi [Z]</span>');
+  if (state.food < 30) badges.push('<span class="moodle warn">🍖 Đói</span>');
+  if (state.water < 30) badges.push('<span class="moodle warn">💧 Khát</span>');
+  if (drivingVehicle) badges.push(`<span class="moodle ok">🏍️ ${drivingVehicle.name} (${Math.round(drivingVehicle.fuel)}%)</span>`);
+  moodlesEl.innerHTML = badges.join('');
+}
+
+// --- Zone Loading & World Setup ---------------------------------------------
+async function loadZone(fileSlug: string, restore: Record<string, unknown> | null = null, preservePlayer = false): Promise<void> {
+  loadingEl.style.display = 'flex';
+  state.zoneSlug = fileSlug;
+  const res = await fetch(`/maps/${fileSlug}.json`);
+  const map: GameMap = await res.json();
+  currentMap = map;
+
+  if (cityResult) {
+    scene.remove(cityResult.group);
+    cityResult.group.traverse((o) => { if ((o as THREE.Mesh).geometry) (o as THREE.Mesh).geometry.dispose(); });
+  }
+  labelsEl.innerHTML = '';
+  labelNodes = [];
+
+  cityResult = buildCity3D(map);
+  buildSpatialGrid(map);
+  scene.add(cityResult.group);
+
+  for (const lm of cityResult.landmarks) {
+    const el = document.createElement('div');
+    el.className = 'lm-label';
+    el.textContent = lm.name;
+    labelsEl.appendChild(el);
+    labelNodes.push({ el, lm });
+  }
+
+  interiorMgr.reset(true);
+  fxMgr.clearAll();
+  worldMgr.clear();
+  containerLootCache.clear();
+  drivingVehicle = null;
+  playerGroup.visible = true;
+  state.currentBuilding = -1;
+  hudIndoor.style.display = 'none';
+
+  // Spawn on wide open street near center
+  let bestD = Infinity;
+  player.x = 0; player.z = 0;
+  for (const r of map.roads) {
+    if (r.w < 7) continue;
+    for (const [rx, rz] of r.pts) {
+      const d = Math.hypot(rx, rz);
+      if (d < bestD && !hitBuildingFast(map, rx, rz) && !insideAnyWater(map, rx, rz)) {
+        bestD = d; player.x = rx; player.z = rz;
+      }
+    }
+  }
+
+  // Spawn zombies scaled by difficulty
+  const zMult = state.difficulty === 'apocalypse' ? 1.4 : state.difficulty === 'hard' ? 1.2 : 1.0;
+  const targetZ = Math.min(MAX_ZOMBIES, Math.round(130 * zMult));
+  zombies = [];
+  for (let i = 0; i < targetZ; i++) {
+    const r = map.roads[(i * 19 + 7) % map.roads.length];
+    const pt = r.pts[Math.floor(r.pts.length / 2)];
+    if (Math.hypot(pt[0] - player.x, pt[1] - player.z) < 28) continue;
+    const roll = i % 12;
+    const kind: ZombieKind = roll === 0 ? 'brute' : roll <= 2 ? 'runner' : 'walker';
+    const maxHp = Math.round((kind === 'brute' ? 150 : kind === 'runner' ? 50 : 70) * zMult);
+    const speed = kind === 'brute' ? 2.5 : kind === 'runner' ? 5.2 : 3.0;
+    const a = (i * 2.39996) % (Math.PI * 2);
+    zombies.push({ x: pt[0], z: pt[1], vx: Math.cos(a), vz: Math.sin(a), hp: maxHp, maxHp, speed, kind, scale: kind === 'brute' ? 1.4 : 1.0, alive: true, hitFlash: 0, atkCd: 0, phase: i });
+  }
+
+  vehicleMgr.spawnForMap(map, player.x, player.z, (x, z) => hitBuildingFast(map, x, z));
+  worldMgr.spawnForMap(map, player.x, player.z, (x, z) => hitBuildingFast(map, x, z));
+  const zId = SLUG_TO_ZONE[fileSlug] ?? 'hoang_cau';
+  const portals = findZonePortals(map, { zones: ['hoang_cau', 'pho_co', 'ga_hanoi', 'bach_mai'] }, zId);
+  fxMgr.setZonePortals(portals.map((p) => ({ to: p.to, slug: ZONE_TO_SLUG[p.to], label: p.label, x: p.x, z: p.y })));
+
+  if (restore) {
+    Object.assign(state, restore.state as object);
+    deep = { ...createDeepSurvival(), ...(restore.deep as object) };
+    inventory = (restore.inventory as InvStack[]) ?? [];
+    player.x = Number(restore.x) || player.x;
+    player.z = Number(restore.z) || player.z;
+    player.yaw = Number(restore.yaw) || 0;
+    if (Array.isArray(restore.openDoors)) for (const id of restore.openDoors) interiorMgr.openDoors.add(Number(id));
+    if (Array.isArray(restore.barricades)) for (const [k, v] of restore.barricades as [number, number][]) interiorMgr.barricades.set(k, v);
+    if (Array.isArray(restore.searchedFurn)) for (const k of restore.searchedFurn) interiorMgr.searchedFurn.add(String(k));
+    if (Array.isArray(restore.walls)) for (const w of restore.walls as { x: number; z: number; yaw: number }[]) fxMgr.placeWall(w.x, w.z, w.yaw);
+    if (Array.isArray(restore.generators)) for (const g of restore.generators as { x: number; z: number }[]) fxMgr.placeGenerator(g.x, g.z);
+    if (Array.isArray(restore.lootedBunkers)) for (const bi of restore.lootedBunkers) if (worldMgr.bunkers[Number(bi)]) worldMgr.bunkers[Number(bi)].looted = true;
+    if (Array.isArray(restore.recruitedNpcs)) for (const ni of restore.recruitedNpcs) if (worldMgr.npcs[Number(ni)]) worldMgr.npcs[Number(ni)].recruited = true;
+  } else if (!preservePlayer) {
+    // Fresh start already configured by startNewGame()
+  }
+
+  playerGroup.position.set(player.x, 0, player.z);
+  cam.targetX = player.x;
+  cam.targetZ = player.z;
+  interiorMgr.refreshNearbyDoors(map, player.x, player.z, nearbyBuildingIds(player.x, player.z, 2), true);
+  applySkyLighting('day');
+  syncHud();
+  loadingEl.style.display = 'none';
+}
+
+// --- Menu & Character Creation UI Wiring ------------------------------------
+function calcTraitPts(): number {
+  const occ = OCCUPATIONS.find((o) => o.id === selectedOcc)!;
+  let pts = occ.pts;
+  for (const tid of selectedTraits) pts += TRAITS.find((t) => t.id === tid)?.cost ?? 0;
+  return pts;
+}
+
+function renderCreationUI(): void {
+  const occEl = document.getElementById('occ-list')!;
+  occEl.innerHTML = OCCUPATIONS.map((o) =>
+    `<div class="pick-item ${o.id === selectedOcc ? 'selected' : ''}" data-occ="${o.id}">
+      <b><span>${o.name}</span><span class="${o.pts >= 0 ? 'pts-pos' : 'pts-neg'}">${o.pts >= 0 ? '+' + o.pts : o.pts}</span></b>
+      <small>${o.desc}</small>
+    </div>`,
+  ).join('');
+  occEl.querySelectorAll('.pick-item').forEach((el) => el.addEventListener('click', () => { selectedOcc = el.getAttribute('data-occ')!; renderCreationUI(); }));
+
+  const trEl = document.getElementById('trait-list')!;
+  trEl.innerHTML = TRAITS.map((t) =>
+    `<div class="pick-item ${selectedTraits.has(t.id) ? 'selected' : ''}" data-tr="${t.id}">
+      <b><span>${t.name}</span><span class="${t.cost >= 0 ? 'pts-pos' : 'pts-neg'}">${t.cost >= 0 ? '+' + t.cost : t.cost}</span></b>
+      <small>${t.desc}</small>
+    </div>`,
+  ).join('');
+  trEl.querySelectorAll('.pick-item').forEach((el) => el.addEventListener('click', () => {
+    const id = el.getAttribute('data-tr')!;
+    if (selectedTraits.has(id)) selectedTraits.delete(id); else selectedTraits.add(id);
+    renderCreationUI();
+  }));
+
+  const pts = calcTraitPts();
+  const ptsEl = document.getElementById('trait-pts')!;
+  ptsEl.textContent = String(pts);
+  ptsEl.className = pts >= 0 ? 'pts-pos' : 'pts-neg';
+}
+
+function enterPlayingPhase(): void {
+  gamePhase = 'playing';
+  screenMenu.style.display = 'none';
+  screenCreate.style.display = 'none';
+  hudEl.style.display = 'block';
+  camMode = 'follow';
+  cam.dist = 42;
+  syncHud();
+}
+
+async function startNewCharacterRun(): Promise<void> {
+  if (calcTraitPts() < 0) return showToast('⚠️ Điểm đặc điểm phải ≥ 0 mới bắt đầu được!');
+  const occ = OCCUPATIONS.find((o) => o.id === selectedOcc)!;
+  state.charName = (document.getElementById('char-name') as HTMLInputElement).value.trim() || 'Nguyễn Minh';
+  state.occupation = occ.id;
+  state.traits = [...selectedTraits];
+  state.difficulty = selectedDiff;
+  state.maxHp = occ.id === 'firefighter' ? 115 : 100;
+  state.hp = state.maxHp;
+  state.stamina = 100; state.food = 100; state.water = 100;
+  state.bleeding = false; state.kills = 0; state.day = 1; state.gameMinutes = 9 * 60;
+  state.dead = false; state.tut = [false, false, false, false, false];
+  state.meleeMult = (occ.id === 'firefighter' ? 1.2 : 1.0) * (selectedTraits.has('strong') ? 1.15 : 1.0);
+  state.maxWeight = 12.0 + (selectedTraits.has('strong') ? 4 : 0) - (selectedTraits.has('weak') ? 2 : 0);
+  deep = createDeepSurvival();
+  inventory = [];
+  state.equippedId = null;
+  for (const s of occ.start) addItem(s.id, s.qty);
+  localStorage.removeItem(SAVE_KEY);
+  await loadZone('hoang-cau', null, false);
+  enterPlayingPhase();
+  showToast(`☣️ Ngày 1 tại Hồ Hoàng Cầu, Hà Nội 2026 — Hãy bắt đầu Nhiệm vụ mở đầu!`);
+}
+
+// Menu buttons
+document.querySelectorAll('.diff-btn').forEach((b) => b.addEventListener('click', () => {
+  selectedDiff = b.getAttribute('data-diff') as typeof selectedDiff;
+  document.querySelectorAll('.diff-btn').forEach((x) => x.classList.toggle('active', x === b));
+}));
+document.getElementById('menu-new')!.addEventListener('click', () => {
+  gamePhase = 'create';
+  screenMenu.style.display = 'none';
+  screenCreate.style.display = 'flex';
+  renderCreationUI();
+});
+menuContinueBtn.addEventListener('click', async () => {
+  const sv = readSave();
+  if (!sv) return;
+  const slug = ((sv.state as { zoneSlug?: string })?.zoneSlug) || 'hoang-cau';
+  await loadZone(slug, sv, false);
+  enterPlayingPhase();
+  showToast(`💾 Đã tiếp tục lượt chơi (Ngày ${state.day})`);
+});
+document.getElementById('menu-coop')!.addEventListener('click', () => {
+  const code = window.prompt('Nhập mã phòng Co-op 3D (2–4 người):', 'HN2026');
+  if (code) coopMgr.connect(code, (m) => showToast(m));
+});
+document.getElementById('menu-help')!.addEventListener('click', () => {
+  const box = document.getElementById('menu-help-box')!;
+  box.style.display = box.style.display === 'none' ? 'block' : 'none';
+});
+document.getElementById('menu-2d')!.addEventListener('click', () => { window.location.href = '/2d.html'; });
+document.getElementById('create-back')!.addEventListener('click', () => {
+  gamePhase = 'menu'; screenCreate.style.display = 'none'; screenMenu.style.display = 'flex';
+});
+document.getElementById('create-start')!.addEventListener('click', () => startNewCharacterRun());
+
+// In-game HUD & Modal buttons
+document.getElementById('btn-inv')!.addEventListener('click', () => toggleModal(modalInv, renderInventoryModal));
+document.getElementById('btn-health')!.addEventListener('click', () => toggleModal(modalHealth, renderHealthModal));
+document.getElementById('btn-skills')!.addEventListener('click', () => toggleModal(modalSkills, renderSkillsModal));
+document.getElementById('btn-craft')!.addEventListener('click', () => toggleModal(modalCraft, renderCraftModal));
+document.getElementById('btn-map')!.addEventListener('click', () => toggleMapOverview());
+document.getElementById('btn-flash')!.addEventListener('click', () => {
+  state.flashlightOn = !state.flashlightOn;
+  document.getElementById('btn-flash')!.classList.toggle('active', state.flashlightOn);
+});
+document.getElementById('btn-pause')!.addEventListener('click', () => toggleModal(modalPause));
+document.getElementById('pause-resume')!.addEventListener('click', () => closeAllModals());
+document.getElementById('pause-save')!.addEventListener('click', () => { saveGame(false); closeAllModals(); });
+document.getElementById('pause-menu')!.addEventListener('click', () => {
+  saveGame(true); closeAllModals(); gamePhase = 'menu'; hudEl.style.display = 'none';
+  menuContinueBtn.style.display = readSave() ? 'block' : 'none'; screenMenu.style.display = 'flex';
+});
+document.getElementById('btn-respawn')!.addEventListener('click', () => {
+  closeAllModals(); gamePhase = 'menu'; hudEl.style.display = 'none';
+  menuContinueBtn.style.display = 'none'; screenMenu.style.display = 'flex';
+});
+document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => closeAllModals()));
+document.getElementById('btn-loot-all')!.addEventListener('click', () => {
+  if (!activeLootTarget) return;
+  const items = containerLootCache.get(activeLootTarget.key) ?? [];
+  for (let i = items.length - 1; i >= 0; i--) {
+    if (addItem(items[i].id, items[i].qty)) items.splice(i, 1);
+  }
+  completeTut(1); playLootChime(); renderLootModal(); syncHud();
+  if (items.length === 0) closeAllModals();
+});
+document.getElementById('act-sleep')!.addEventListener('click', () => { closeAllModals(); trySleep(); });
+document.getElementById('act-fish')!.addEventListener('click', () => { closeAllModals(); tryFish(); });
+document.getElementById('act-exercise')!.addEventListener('click', () => {
+  if (state.stamina < 25) return showToast('Quá mệt để tập thể dục!');
+  state.stamina -= 25; addXp('melee', 35); showToast('🏋️ Tập thể dục (+35 XP Cận chiến)'); renderSkillsModal(); syncHud();
+});
+document.getElementById('act-cook')!.addEventListener('click', () => {
+  if (countItem('raw_meat') <= 0 && countItem('fish') <= 0) return showToast('Cần Thịt tươi hoặc Cá tươi trong túi!');
+  if (!deep.powerOn && fxMgr.fires.length === 0 && fxMgr.generators.length === 0) return showToast('⚡ Mất điện! Đặt Máy phát điện hoặc đốt lửa.');
+  if (countItem('raw_meat') > 0) removeItem('raw_meat', 1); else removeItem('fish', 1);
+  addItem('cooked_food', 1); addXp('survival', 20); playLootChime(); showToast('🍳 Nấu được +1 Món nướng nóng!'); syncHud();
+});
+
+// --- Keyboard & Pointer Input -----------------------------------------------
+const keys = new Set<string>();
+const raycaster = new THREE.Raycaster();
+const mouseNdc = new THREE.Vector2();
+const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+const aimPoint = new THREE.Vector3();
+
+window.addEventListener('keydown', (e) => {
+  if (gamePhase === 'menu' && e.code === 'Enter') { document.getElementById('menu-new')!.click(); return; }
+  if (gamePhase === 'create' && e.code === 'Enter') { startNewCharacterRun(); return; }
+  if (gamePhase !== 'playing') return;
+  keys.add(e.code);
+  if (e.code === 'Escape') {
+    if (anyModalOpen()) closeAllModals();
+    else toggleModal(modalPause);
+    return;
+  }
+  if (modalLoot.style.display === 'flex' && e.code === 'KeyE') { document.getElementById('btn-loot-all')!.click(); return; }
+  if (e.code === 'KeyI') { toggleModal(modalInv, renderInventoryModal); return; }
+  if (e.code === 'KeyH') { toggleModal(modalHealth, renderHealthModal); return; }
+  if (e.code === 'KeyK') { toggleModal(modalSkills, renderSkillsModal); return; }
+  if (e.code === 'KeyC') { toggleModal(modalCraft, renderCraftModal); return; }
+  if (anyModalOpen()) return;
+  if (e.code === 'KeyE') tryInteractE();
+  if (e.code === 'KeyB') tryBarricadeDoor();
+  if (e.code === 'KeyZ') trySleep();
+  if (e.code === 'KeyV') toggleVehicle();
+  if (e.code === 'KeyR') {
+    const v = drivingVehicle ?? vehicleMgr.findNearest(player.x, player.z, 4.5);
+    if (v && countItem('fuel') > 0) { removeItem('fuel', 1); v.fuel = Math.min(100, v.fuel + 55); playLootChime(); showToast(`⛽ Đã đổ xăng ${v.name}!`); syncHud(); }
+  }
+  if (e.code === 'KeyF') { state.flashlightOn = !state.flashlightOn; document.getElementById('btn-flash')!.classList.toggle('active', state.flashlightOn); }
+  if (e.code === 'KeyM') toggleMapOverview();
+  if (e.code === 'Space') { e.preventDefault(); performAttack(true); }
+});
+window.addEventListener('keyup', (e) => keys.delete(e.code));
+
+let dragBtn = -1, lastX = 0, lastY = 0;
+renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
+renderer.domElement.addEventListener('pointerdown', (e) => {
+  if (gamePhase !== 'playing' || anyModalOpen()) return;
+  dragBtn = e.button; lastX = e.clientX; lastY = e.clientY;
+  if (e.button === 0 && camMode === 'follow') performAttack(false);
+});
+window.addEventListener('pointerup', () => { dragBtn = -1; });
+window.addEventListener('pointermove', (e) => {
+  mouseNdc.x = (e.clientX / window.innerWidth) * 2 - 1;
+  mouseNdc.y = -(e.clientY / window.innerHeight) * 2 + 1;
+  if (gamePhase !== 'playing' || dragBtn < 0) return;
+  const dx = e.clientX - lastX, dy = e.clientY - lastY;
+  lastX = e.clientX; lastY = e.clientY;
+  if (dragBtn === 2 || e.shiftKey) {
+    cam.theta -= dx * 0.006;
+    cam.phi = Math.max(0.24, Math.min(1.32, cam.phi - dy * 0.005));
+  } else if (dragBtn === 0 && camMode === 'map') {
+    const s = cam.dist * 0.0014, sinT = Math.sin(cam.theta), cosT = Math.cos(cam.theta);
+    cam.targetX += (-dx * cosT - dy * sinT) * s;
+    cam.targetZ += (dx * sinT - dy * cosT) * s;
+  }
+});
+renderer.domElement.addEventListener('wheel', (e) => {
+  if (gamePhase !== 'playing') return;
+  e.preventDefault();
+  cam.dist = Math.max(20, Math.min(540, cam.dist * (1 + e.deltaY * 0.001)));
+}, { passive: false });
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+initMobileTouch3D({
+  onMove: (dx, dz) => { touchMoveX = dx; touchMoveZ = dz; },
+  onAttack: () => performAttack(false),
+  onInteract: () => tryInteractE(),
+  onVehicle: () => toggleVehicle(),
+  onMolotov: () => toggleModal(modalInv, renderInventoryModal),
+});
+
+// --- Main 60 FPS Loop -------------------------------------------------------
+const clock = new THREE.Clock();
+const dummy = new THREE.Object3D();
+const projVec = new THREE.Vector3();
+let fpsAcc = 0, fpsFrames = 0, hudAcc = 0, streetAcc = 0;
+
+function animate(): void {
+  requestAnimationFrame(animate);
+  const dt = Math.min(0.05, clock.getDelta());
+  const elapsed = clock.elapsedTime;
+  if (cityResult) cityResult.waterUniforms.uTime.value = elapsed;
+
+  if (gamePhase !== 'playing') {
+    // Scenic rotating F4map preview of Hồ Hoàng Cầu behind the Main Menu!
+    cam.theta += dt * 0.08;
+    const tx = cityResult?.lakeCenter.x ?? 0, tz = cityResult?.lakeCenter.z ?? 0;
+    camera.position.set(tx + 340 * Math.sin(0.66) * Math.sin(cam.theta), 340 * Math.cos(0.66), tz + 340 * Math.sin(0.66) * Math.cos(cam.theta));
+    camera.lookAt(tx, 2, tz);
+    renderer.render(scene, camera);
+    return;
+  }
+
+  if (keys.has('KeyQ')) cam.theta -= 1.6 * dt;
+  if (state.atkCd > 0) state.atkCd -= dt;
+  if (state.slashTimer > 0) { state.slashTimer -= dt; (slashArc.material as THREE.MeshBasicMaterial).opacity = Math.max(0, state.slashTimer / 0.13) * 0.7; }
+  else (slashArc.material as THREE.MeshBasicMaterial).opacity = 0;
+  if (state.muzzleTimer > 0) { state.muzzleTimer -= dt; if (state.muzzleTimer <= 0) muzzleLight.intensity = 0; }
+  if (state.hurtTimer > 0) { state.hurtTimer -= dt; hurtEl.style.opacity = String(Math.max(0, state.hurtTimer / 0.35)); }
+
+  for (let i = tracers.length - 1; i >= 0; i--) {
+    tracers[i].ttl -= dt;
+    if (tracers[i].ttl <= 0) { scene.remove(tracers[i].line); tracers[i].line.geometry.dispose(); tracers.splice(i, 1); }
+  }
+  for (let i = bloodDots.length - 1; i >= 0; i--) {
+    const b = bloodDots[i]; b.ttl -= dt;
+    if (b.ttl <= 0) { bloodDots.splice(i, 1); continue; }
+    b.vy -= 14 * dt; b.x += b.vx * dt; b.y = Math.max(0.18, b.y + b.vy * dt); b.z += b.vz * dt;
+  }
+  for (let i = 0; i < MAX_BLOOD; i++) {
+    if (i < bloodDots.length) { dummy.position.set(bloodDots[i].x, bloodDots[i].y, bloodDots[i].z); dummy.scale.setScalar(1); }
+    else { dummy.position.set(0, -50, 0); dummy.scale.setScalar(0.01); }
+    dummy.updateMatrix(); bloodMesh.setMatrixAt(i, dummy.matrix);
+  }
+  bloodMesh.instanceMatrix.needsUpdate = true;
+
+  if (currentMap && !state.dead && !anyModalOpen()) {
+    // Natural time progression, automatic Day/Sunset/Night, natural rain & helicopter events
+    const prevHr = Math.floor(state.gameMinutes / 60);
+    state.gameMinutes += dt * 4.0;
+    if (state.gameMinutes >= 24 * 60) { state.gameMinutes -= 24 * 60; state.day++; showToast(`🌅 Ngày ${state.day} tại Hà Nội 2026`); }
+    const curHr = Math.floor(state.gameMinutes / 60);
+    if (curHr !== prevHr) {
+      if (curHr === 6) {
+        applySkyLighting('day');
+        fxMgr.setRaining(Math.random() < 0.25);
+      } else if (curHr === 17) applySkyLighting('sunset');
+      else if (curHr === 20) applySkyLighting('night');
+      // Natural Helicopter event on Day 3 at 14:00
+      if (state.day >= 2 && curHr === 14 && !worldMgr.heliActive && Math.random() < 0.35) {
+        worldMgr.triggerHelicopter(player.x, player.z);
+        showToast('🚁 Trực thăng cứu hộ đang bay ngang qua bầu trời Hà Nội!');
+      }
+    }
+
+    const foodDrain = state.traits.includes('hungry') ? 0.36 : 0.24;
+    const waterDrain = state.traits.includes('thirsty') ? 0.48 : 0.32;
+    state.food = Math.max(0, state.food - dt * foodDrain);
+    state.water = Math.max(0, state.water - dt * waterDrain);
+    if (state.food === 0 || state.water === 0) state.hp = Math.max(0, state.hp - dt * 1.4);
+    if (state.bleeding) state.hp = Math.max(0, state.hp - dt * 2.0);
+
+    const nearHeat = fxMgr.fires.some((f) => Math.hypot(f.x - player.x, f.z - player.z) < 12) || fxMgr.generators.some((g) => Math.hypot(g.x - player.x, g.z - player.z) < 22);
+    const ds = tickDeepSurvival(deep, dt, state.day, fxMgr.raining, state.currentBuilding >= 0, nearHeat, keys.has('ShiftLeft'));
+    if (ds.hpDelta !== 0) state.hp = Math.max(0, state.hp + ds.hpDelta);
+    if (state.hp <= 0) triggerGameOver(state.bleeding ? 'Mất máu quá nhiều' : deep.poison > 0 ? 'Ngộ độc thực phẩm' : 'Kiệt sức');
+
+    fxMgr.update(dt, elapsed, cam.targetX, cam.targetZ);
+    for (const f of fxMgr.fires) {
+      for (const zb of zombies) if (zb.alive && Math.hypot(zb.x - f.x, zb.z - f.z) < f.radius) damageZombie(zb, 28 * dt, 0, 0);
+    }
+
+    worldMgr.update(
+      dt, elapsed, player.x, player.z, currentMap,
+      (x, z) => hitBuildingFast(currentMap!, x, z),
+      (nx, nz, maxD) => {
+        let best: Zombie3D | null = null, bd = maxD;
+        for (const z of zombies) if (z.alive) { const d = Math.hypot(z.x - nx, z.z - nz); if (d < bd) { bd = d; best = z; } }
+        return best ? { x: best.x, z: best.z, hit: (dmg) => damageZombie(best!, dmg, 0, 0) } : null;
+      },
+      spawnTracer, alertZombies,
+    );
+    coopMgr.tick(dt, player.x, player.z, state.hp, state.kills);
+
+    // Driving OR walking
+    if (drivingVehicle) {
+      const accel = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
+      const steer = (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0) - (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0);
+      const maxSpd = drivingVehicle.kind === 'motorbike' ? 24 : 20;
+      if (drivingVehicle.fuel > 0 && accel !== 0) {
+        drivingVehicle.speed = Math.max(-8, Math.min(maxSpd, drivingVehicle.speed + accel * 24 * dt));
+        drivingVehicle.fuel = Math.max(0, drivingVehicle.fuel - Math.abs(accel) * (state.occupation === 'mechanic' ? 0.7 : 1.3) * dt);
+      } else drivingVehicle.speed *= Math.max(0, 1 - 3.2 * dt);
+      if (Math.abs(drivingVehicle.speed) > 0.4) drivingVehicle.yaw += steer * 2.4 * dt * (drivingVehicle.speed >= 0 ? 1 : -1);
+      const nx = drivingVehicle.x + Math.sin(drivingVehicle.yaw) * drivingVehicle.speed * dt;
+      const nz = drivingVehicle.z + Math.cos(drivingVehicle.yaw) * drivingVehicle.speed * dt;
+      if (!hitBuildingFast(currentMap, nx, nz) && !insideAnyWater(currentMap, nx, nz)) { drivingVehicle.x = nx; drivingVehicle.z = nz; }
+      else drivingVehicle.speed *= -0.25;
+      drivingVehicle.group.position.set(drivingVehicle.x, 0.14, drivingVehicle.z);
+      drivingVehicle.group.rotation.y = drivingVehicle.yaw;
+      player.x = drivingVehicle.x; player.z = drivingVehicle.z; player.yaw = drivingVehicle.yaw;
+      if (Math.abs(drivingVehicle.speed) > 5.5) {
+        for (const zb of zombies) if (zb.alive && Math.hypot(zb.x - drivingVehicle.x, zb.z - drivingVehicle.z) < 1.9) { damageZombie(zb, 85, Math.sin(drivingVehicle.yaw) * 2, Math.cos(drivingVehicle.yaw) * 2); playHitThud(); }
+      }
+    } else {
+      raycaster.setFromCamera(mouseNdc, camera);
+      if (raycaster.ray.intersectPlane(groundPlane, aimPoint)) {
+        aimRing.position.set(aimPoint.x, 0.24, aimPoint.z);
+        if (camMode === 'follow') player.yaw = Math.atan2(aimPoint.x - player.x, aimPoint.z - player.z);
+      }
+      let mx = touchMoveX, mz = touchMoveZ;
+      if (keys.has('KeyW') || keys.has('ArrowUp')) mz -= 1;
+      if (keys.has('KeyS') || keys.has('ArrowDown')) mz += 1;
+      if (keys.has('KeyA') || keys.has('ArrowLeft')) mx -= 1;
+      if (keys.has('KeyD') || keys.has('ArrowRight')) mx += 1;
+      const sprinting = keys.has('ShiftLeft') && state.stamina > 4 && (mx !== 0 || mz !== 0);
+      if (sprinting) state.stamina = Math.max(0, state.stamina - dt * (state.traits.includes('runner') ? 11 : 17));
+      else state.stamina = Math.min(100, state.stamina + dt * 11);
+      if (mx !== 0 || mz !== 0) {
+        const len = Math.hypot(mx, mz); mx /= len; mz /= len;
+        const sinT = Math.sin(cam.theta), cosT = Math.cos(cam.theta);
+        const wx = mx * cosT + mz * sinT, wz = -mx * sinT + mz * cosT;
+        const spd = (sprinting ? 13 : 7.8) * (state.traits.includes('runner') ? 1.15 : 1.0);
+        const [nx, nz] = moveAxisSeparated(player.x, player.z, wx, wz, spd * dt, (tx, tz) => isPlayerBlocked(currentMap!, tx, tz));
+        player.x = nx; player.z = nz;
+      }
+      playerGroup.position.set(player.x, 0, player.z);
+      playerGroup.rotation.y = player.yaw;
+    }
+
+    // Cutaway 3D interior detection
+    const nearBIds = nearbyBuildingIds(player.x, player.z, 2);
+    interiorMgr.refreshNearbyDoors(currentMap, player.x, player.z, nearBIds);
+    const inB = interiorMgr.findContainingBuilding(currentMap, player.x, player.z, nearBIds);
+    if (inB !== state.currentBuilding) {
+      state.currentBuilding = inB;
+      cityResult?.setCutawayBuilding(inB >= 0 ? inB : null);
+      interiorMgr.setActiveBuilding(currentMap, inB >= 0 ? inB : null);
+      hudIndoor.style.display = inB >= 0 ? 'block' : 'none';
+      if (inB >= 0) hudIndoor.textContent = `🏠 Trong nhà: ${buildingDisplayName(currentMap.buildings[inB])}`;
+    }
+
+    // Context prompt
+    let promptText = '';
+    const nearNpc = worldMgr.npcs.find((n) => !n.recruited && Math.hypot(n.x - player.x, n.z - player.z) < 4.5);
+    const nearBk = !nearNpc ? worldMgr.bunkers.find((b) => !b.looted && Math.hypot(b.x - player.x, b.z - player.z) < 4.5) : null;
+    const nearP = (!nearNpc && !nearBk) ? fxMgr.portals.find((p) => Math.hypot(p.x - player.x, p.z - player.z) < 5.5) : null;
+    const nearF = (!nearNpc && !nearBk && !nearP) ? findNearestIndoorContainer() : null;
+    const nearD = (!nearNpc && !nearBk && !nearP && !nearF) ? findNearestDoor(currentMap) : null;
+    const nearV = (!nearNpc && !nearBk && !nearP && !nearF && !nearD && !drivingVehicle) ? vehicleMgr.findNearest(player.x, player.z, 4.2) : null;
+    if (nearNpc) promptText = `🤝 [E] Chiêu mộ ${nearNpc.name}`;
+    else if (nearBk) promptText = `🧪 [E] Khám phá ${nearBk.name}`;
+    else if (nearP) promptText = `🚦 [E] ${nearP.label}`;
+    else if (nearF) promptText = `📦 [E] Lục ${nearF.label}`;
+    else if (nearD) {
+      const bars = interiorMgr.barricades.get(nearD.bIdx) ?? 0;
+      promptText = bars > 0 ? `🪵 [E] Gỡ ván (${bars}/3) · [B] Đóng thêm` : interiorMgr.openDoors.has(nearD.bIdx) ? '🚪 [E] Đóng cửa · [B] Đóng ván' : '🚪 [E] Mở cửa vào nhà · [B] Đóng ván';
+    } else if (nearV) promptText = `🏍️ [V] Lái ${nearV.name} (Xăng ${Math.round(nearV.fuel)}%)`;
+    promptEl.style.display = promptText ? 'block' : 'none';
+    if (promptText) promptEl.textContent = promptText;
+
+    // Zombies AI
+    for (let i = 0; i < MAX_ZOMBIES; i++) {
+      const zb = zombies[i];
+      if (!zb) { dummy.position.set(0, -50, 0); dummy.scale.setScalar(0.01); dummy.updateMatrix(); zombieMesh.setMatrixAt(i, dummy.matrix); continue; }
+      if (!zb.alive) {
+        dummy.position.set(zb.x, 0.22, zb.z); dummy.rotation.set(Math.PI / 2, zb.phase, 0); dummy.scale.setScalar(zb.scale);
+        dummy.updateMatrix(); zombieMesh.setMatrixAt(i, dummy.matrix); zombieMesh.setColorAt(i, Z_DEAD); continue;
+      }
+      if (zb.hitFlash > 0) zb.hitFlash -= dt;
+      if (zb.atkCd > 0) zb.atkCd -= dt;
+      const dx = player.x - zb.x, dz = player.z - zb.z, dist = Math.hypot(dx, dz);
+      if (dist < (timeMode === 'night' ? 16 : 28)) { zb.vx = (dx / (dist || 1)) * zb.speed; zb.vz = (dz / (dist || 1)) * zb.speed; }
+      const nx = zb.x + zb.vx * dt, nz = zb.z + zb.vz * dt;
+      if (hitBuildingFast(currentMap, nx, nz) || insideAnyWater(currentMap, nx, nz) || hitPlacedWall(nx, nz)) { zb.vx *= -0.6; zb.vz *= -0.6; }
+      else { zb.x = nx; zb.z = nz; }
+      if (!drivingVehicle && dist < 1.2 * zb.scale && zb.atkCd <= 0) {
+        zb.atkCd = 1.1;
+        state.hp = Math.max(0, state.hp - (zb.kind === 'brute' ? 20 : 10));
+        if (Math.random() < 0.35) state.bleeding = true;
+        state.hurtTimer = 0.35; playHurt();
+        if (state.hp <= 0) triggerGameOver('Bị zombie cắn tử vong');
+        syncHud();
+      }
+      dummy.position.set(zb.x, 0.82 * zb.scale + Math.abs(Math.sin(elapsed * 5 + zb.phase)) * 0.12, zb.z);
+      dummy.rotation.set(0, Math.atan2(zb.vx, zb.vz), 0); dummy.scale.setScalar(zb.scale);
+      dummy.updateMatrix(); zombieMesh.setMatrixAt(i, dummy.matrix);
+      zombieMesh.setColorAt(i, zb.hitFlash > 0 ? Z_FLASH : Z_COLORS[zb.kind]);
+    }
+    zombieMesh.instanceMatrix.needsUpdate = true;
+    if (zombieMesh.instanceColor) zombieMesh.instanceColor.needsUpdate = true;
+  }
+
+  if (camMode === 'follow') {
+    cam.targetX += (player.x - cam.targetX) * Math.min(1, dt * 9);
+    cam.targetZ += (player.z - cam.targetZ) * Math.min(1, dt * 9);
+  }
+  camera.position.set(
+    cam.targetX + cam.dist * Math.sin(cam.phi) * Math.sin(cam.theta),
+    Math.max(5, cam.dist * Math.cos(cam.phi)),
+    cam.targetZ + cam.dist * Math.sin(cam.phi) * Math.cos(cam.theta),
+  );
+  camera.lookAt(cam.targetX, 1.5, cam.targetZ);
+
+  const desiredExtent = Math.max(55, Math.min(260, cam.dist * 0.72));
+  if (Math.hypot(cam.targetX - lastShadowX, cam.targetZ - lastShadowZ) > desiredExtent * 0.18 || Math.abs(desiredExtent - lastShadowExtent) / (lastShadowExtent || 1) > 0.22) {
+    sunLight.shadow.camera.left = -desiredExtent; sunLight.shadow.camera.right = desiredExtent;
+    sunLight.shadow.camera.top = desiredExtent; sunLight.shadow.camera.bottom = -desiredExtent;
+    sunLight.shadow.camera.updateProjectionMatrix();
+    const sd = timeMode === 'sunset' ? new THREE.Vector3(-220, 95, 110) : new THREE.Vector3(-170, 185, 145);
+    sunLight.position.set(cam.targetX + sd.x, sd.y, cam.targetZ + sd.z);
+    sunLight.target.position.set(cam.targetX, 0, cam.targetZ);
+    sunLight.target.updateMatrixWorld();
+    renderer.shadowMap.needsUpdate = true;
+    lastShadowX = cam.targetX; lastShadowZ = cam.targetZ; lastShadowExtent = desiredExtent;
+  }
+
+  flashlight.intensity = state.flashlightOn ? (timeMode === 'night' ? 32 : 8) : 0;
+  if (flashlight.intensity > 0) {
+    flashlight.position.set(player.x, 2.2, player.z);
+    flashlight.target.position.set(player.x + Math.sin(player.yaw) * 20, 0.4, player.z + Math.cos(player.yaw) * 20);
+    flashlight.target.updateMatrixWorld();
+  }
+
+  renderer.render(scene, camera);
+
+  // Landmark labels (visible mainly in map view or distant landmarks)
+  const w = window.innerWidth, h = window.innerHeight;
+  const placed: [number, number][] = [];
+  for (const item of labelNodes) {
+    if (camMode !== 'map') { item.el.style.display = 'none'; continue; }
+    projVec.set(item.lm.x, item.lm.y, item.lm.z).project(camera);
+    if (projVec.z > 1 || Math.abs(projVec.x) > 1.05 || Math.abs(projVec.y) > 1.05) { item.el.style.display = 'none'; continue; }
+    const sx = (projVec.x * 0.5 + 0.5) * w, sy = (-projVec.y * 0.5 + 0.5) * h;
+    if (placed.some(([px, py]) => Math.abs(px - sx) < 110 && Math.abs(py - sy) < 26)) { item.el.style.display = 'none'; continue; }
+    placed.push([sx, sy]);
+    item.el.style.display = 'block'; item.el.style.left = `${sx.toFixed(0)}px`; item.el.style.top = `${sy.toFixed(0)}px`;
+  }
+
+  hudAcc += dt; streetAcc += dt;
+  if (hudAcc >= 0.3) { syncHud(); hudAcc = 0; }
+  if (streetAcc >= 1.2 && currentMap) { hudStreet.textContent = `Đường: ${nearestStreetName(currentMap, player.x, player.z)}`; streetAcc = 0; }
+  fpsAcc += dt; fpsFrames++;
+  if (fpsAcc >= 0.4) { stFps.textContent = String(Math.round(fpsFrames / fpsAcc)); stDc.textContent = String(renderer.info.render.calls); fpsAcc = 0; fpsFrames = 0; }
+}
+
+// --- Boot: load Hồ Hoàng Cầu 3D backdrop behind Main Menu -------------------
+menuContinueBtn.style.display = readSave() ? 'block' : 'none';
+setInterval(() => saveGame(true), 20000);
+loadZone('hoang-cau', null, false).then(() => animate());

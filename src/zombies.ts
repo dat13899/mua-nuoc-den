@@ -418,7 +418,10 @@ export function insideAnyBuilding(map: GameMap, x: number, y: number): boolean {
 /** True if the point is in any water polygon on the map. */
 export function insideAnyWater(map: GameMap, x: number, y: number): boolean {
   for (const w of map.water) {
-    if (pointInPoly(x, y, w.poly)) return true;
+    if (pointInPoly(x, y, w.poly)) {
+      if (w.holes && w.holes.some((h) => pointInPoly(x, y, h))) continue;
+      return true;
+    }
   }
   return false;
 }

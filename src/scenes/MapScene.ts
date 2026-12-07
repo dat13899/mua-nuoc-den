@@ -17533,10 +17533,15 @@ export class MapScene extends Phaser.Scene {
       this.buildingCache &&
       this.buildingCache.drawCached(b, bIdx, this.shopfronts.get(bIdx) ?? null, alpha, hideRoof, this.currentItemDepth)
     ) {
-      // Interactive door & windows still draw live on top of the cached painted building sprite
-      const doorG = this.currentItemAfterPlayer ? (this.doorOverGfx ?? g) : (this.doorUnderGfx ?? g);
-      this.drawDoor(doorG, bIdx);
-      this.drawWindows(doorG, bIdx, alpha);
+      // Interactive door & windows draw live only for nearby buildings whose door faces the camera
+      // (prevents far-wall thresholds & occluded rear-building windows from bleeding onto front buildings).
+      const dPlayer = Math.hypot(c.x - this.player.x, c.y - this.player.y);
+      if (dPlayer < 28) {
+        const doorG = this.currentItemAfterPlayer ? (this.doorOverGfx ?? g) : (this.doorUnderGfx ?? g);
+        const door = this.getDoor(bIdx);
+        if (door.nx + door.ny > 0.05) this.drawDoor(doorG, bIdx);
+        this.drawWindows(doorG, bIdx, alpha);
+      }
       return;
     }
     // world variety: deterministic detail (windows, signs, awnings,
@@ -17553,20 +17558,27 @@ export class MapScene extends Phaser.Scene {
       ny: number;
       dir: 'E' | 'S';
     }
+    let signedArea = 0;
+    for (let i = 0; i < b.poly.length; i++) {
+      const [x1, y1] = b.poly[i];
+      const [x2, y2] = b.poly[(i + 1) % b.poly.length];
+      signedArea += x1 * y2 - x2 * y1;
+    }
+    const wSign = signedArea >= 0 ? 1 : -1;
     const walls: FacingWall[] = [];
     for (let i = 0; i < b.poly.length; i++) {
       const [x1, y1] = b.poly[i];
       const [x2, y2] = b.poly[(i + 1) % b.poly.length];
-      if (x1 === x2 && y1 === y2) continue;
-      const mx = (x1 + x2) / 2 - c.x;
-      const my = (y1 + y2) / 2 - c.y;
-      const nLen = Math.hypot(mx, my);
-      if (nLen < 0.01) continue;
-      const nx = mx / nLen;
-      const ny = my / nLen;
+      const dx = x2 - x1;
+      const dy = y2 - y1;
+      const len = Math.hypot(dx, dy);
+      if (len < 0.05) continue;
+      const nx = (wSign * dy) / len;
+      const ny = (-wSign * dx) / len;
       if (nx + ny <= 0.05) continue; // faces away from the viewer
-      walls.push({ x1, y1, x2, y2, len: Math.hypot(x2 - x1, y2 - y1), nx, ny, dir: Math.abs(nx) >= Math.abs(ny) ? 'E' : 'S' });
+      walls.push({ x1, y1, x2, y2, len, nx, ny, dir: Math.abs(nx) >= Math.abs(ny) ? 'E' : 'S' });
     }
+    walls.sort((a, b2) => (a.x1 + a.x2 + a.y1 + a.y2) - (b2.x1 + b2.x2 + b2.y1 + b2.y2));
     const zSpec = buildingZomboidDetail(bIdx, b.cat, h);
     for (const w of walls) {
       // GĐ41: grounded Ambient Occlusion contact shadow apron along wall foot

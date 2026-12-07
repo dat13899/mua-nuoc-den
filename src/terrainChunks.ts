@@ -17,7 +17,7 @@ import { roadCurbStyle } from './zomboidTextures';
 
 export const TERRAIN_CHUNK_PX = 512;
 export const MAX_TERRAIN_CHUNKS = 24;
-export const MAX_CHUNK_BAKES_PER_FRAME = 2;
+export const MAX_CHUNK_BAKES_PER_FRAME = 6;
 
 // fix-notextures (2026-12-07): ALL painted material textures removed — the loader is
 // empty on purpose (MapScene preloads Object.values(...) so nothing loads anymore).
@@ -157,6 +157,59 @@ export class TerrainChunkManager {
     ctx.fillRect(ox, oy, TERRAIN_CHUNK_PX, TERRAIN_CHUNK_PX);
     ctx.restore();
 
+    // 1b) Real OSM landuse polygons UNDER worldCover so yards, sidewalks & alleys always stay visible on top
+    if (src.map.landuse && src.map.landuse.length > 0) {
+      const luColor: Record<string, string> = {
+        park: '#466e3a',
+        grass: '#587e44',
+        pitch: '#48763c',
+        parking: '#6e6c66',
+        cemetery: '#546648',
+        plaza: '#a49d8c',
+        construction: '#847054',
+      };
+      for (const lu of src.map.landuse) {
+        const bb = polyBBox(lu.poly);
+        if (bb.maxX < wMinX || bb.minX > wMaxX || bb.maxY < wMinY || bb.minY > wMaxY) continue;
+        traceWorldPoly(lu.poly);
+        ctx.fillStyle = luColor[lu.kind] ?? '#587e44';
+        ctx.fill();
+        if (lu.kind === 'pitch') {
+          // F4map-style football pitch markings: crisp white border, halfway line & center circle
+          ctx.strokeStyle = 'rgba(232,238,224,0.68)';
+          ctx.lineWidth = 1.6;
+          ctx.stroke();
+          if (lu.poly.length >= 4) {
+            const p0 = lu.poly[0], p1 = lu.poly[1], p2 = lu.poly[2], p3 = lu.poly[3];
+            const d01 = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
+            const d12 = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]);
+            const mA = d01 >= d12
+              ? [(p0[0] + p1[0]) * 0.5, (p0[1] + p1[1]) * 0.5]
+              : [(p1[0] + p2[0]) * 0.5, (p1[1] + p2[1]) * 0.5];
+            const mB = d01 >= d12
+              ? [(p2[0] + p3[0]) * 0.5, (p2[1] + p3[1]) * 0.5]
+              : [(p3[0] + p0[0]) * 0.5, (p3[1] + p0[1]) * 0.5];
+            const sA = worldToScreen(mA[0], mA[1], 0);
+            const sB = worldToScreen(mB[0], mB[1], 0);
+            ctx.beginPath();
+            ctx.moveTo(sA.x - ox, sA.y - oy);
+            ctx.lineTo(sB.x - ox, sB.y - oy);
+            ctx.stroke();
+            const mc = worldToScreen((mA[0] + mB[0]) * 0.5, (mA[1] + mB[1]) * 0.5, 0);
+            const rM = Math.min(d01, d12) * 0.16;
+            const { rx, ry } = roadJointRadii(rM * 2);
+            ctx.beginPath();
+            ctx.ellipse(mc.x - ox, mc.y - oy, rx, ry, 0, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+        } else if (lu.kind === 'parking' || lu.kind === 'plaza') {
+          ctx.strokeStyle = 'rgba(54,54,50,0.35)';
+          ctx.lineWidth = 1;
+          ctx.stroke();
+        }
+      }
+    }
+
     // 2) WorldCover: sidewalks, alleys, courtyards, parks, markets, construction sites
     // fix-notextures: FLAT old colors — literals match COVER_COLORS in worldcover.ts
     // (sidewalk 0x9a9484, alley 0x7a7568, yard 0x9a6a48, park 0x3a6030, market 0xb59a68,
@@ -185,21 +238,66 @@ export class TerrainChunkManager {
       }
     }
 
-    // 3) Water (lakes & river) — flat old color C.water #2f6a8a (MapScene) + concrete embankment
+    // 3) Water (lakes & river) with inner island holes (Hồ Hoàng Cầu island, Đảo Ngọc) + subtle wave ripples
     const waters = src.mapDetails ? src.mapDetails.clippedWater : src.map.water;
     for (const w of waters) {
       const bb = polyBBox(w.poly);
       if (bb.maxX < wMinX || bb.minX > wMaxX || bb.maxY < wMinY || bb.minY > wMaxY) continue;
-      traceWorldPoly(w.poly);
-      ctx.fillStyle = '#2f6a8a';
-      ctx.fill();
+      ctx.save();
+      ctx.beginPath();
+      for (let i = 0; i < w.poly.length; i++) {
+        const sp = worldToScreen(w.poly[i][0], w.poly[i][1], 0);
+        if (i === 0) ctx.moveTo(sp.x - ox, sp.y - oy);
+        else ctx.lineTo(sp.x - ox, sp.y - oy);
+      }
+      ctx.closePath();
+      if (w.holes) {
+        for (const hole of w.holes) {
+          for (let i = 0; i < hole.length; i++) {
+            const sp = worldToScreen(hole[i][0], hole[i][1], 0);
+            if (i === 0) ctx.moveTo(sp.x - ox, sp.y - oy);
+            else ctx.lineTo(sp.x - ox, sp.y - oy);
+          }
+          ctx.closePath();
+        }
+      }
+      ctx.fillStyle = '#367494';
+      ctx.fill('evenodd');
+      // Subtle F4map-style water wave ripples clipped inside the lake
+      ctx.clip('evenodd');
+      ctx.strokeStyle = 'rgba(190,224,238,0.16)';
+      ctx.lineWidth = 1;
+      for (let wy = 8; wy < TERRAIN_CHUNK_PX; wy += 16) {
+        const shift = ((wy * 7) % 24);
+        for (let wx = shift; wx < TERRAIN_CHUNK_PX; wx += 36) {
+          ctx.beginPath();
+          ctx.moveTo(wx, wy);
+          ctx.lineTo(wx + 16, wy + 2);
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+
       // Soft dark shoreline inner depth + stone curb rim
-      ctx.strokeStyle = 'rgba(14,28,34,0.55)';
-      ctx.lineWidth = 5;
+      traceWorldPoly(w.poly);
+      ctx.strokeStyle = 'rgba(14,28,34,0.48)';
+      ctx.lineWidth = 4.5;
       ctx.stroke();
-      ctx.strokeStyle = 'rgba(104,112,102,0.82)';
+      ctx.strokeStyle = 'rgba(120,126,118,0.86)';
       ctx.lineWidth = 2;
       ctx.stroke();
+
+      // Render grassy islands inside water holes (e.g. Hồ Hoàng Cầu round island)
+      if (w.holes) {
+        for (const hole of w.holes) {
+          traceWorldPoly(hole);
+          ctx.fillStyle = '#689248';
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(124,130,120,0.9)';
+          ctx.lineWidth = 2.2;
+          ctx.stroke();
+        }
+      }
     }
 
     // 4) Roads with flat old colors + concrete curbs + lane markings
@@ -307,6 +405,98 @@ export class TerrainChunkManager {
       ctx.moveTo(s1.x - ox, s1.y - oy);
       ctx.lineTo(s2.x - ox, s2.y - oy);
       ctx.stroke();
+    }
+
+    // Pass 4d: Real OSM railways (surface rail + elevated Metro viaducts like Cat Linh - Ha Dong)
+    if (src.map.railways && src.map.railways.length > 0) {
+      for (const rw of src.map.railways) {
+        const pts = rw.pts;
+        const elev = Boolean(rw.elevated);
+        for (let i = 0; i < pts.length - 1; i++) {
+          const [ax, ay] = pts[i];
+          const [bx, by] = pts[i + 1];
+          if (Math.max(ax, bx) < wMinX - 8 || Math.min(ax, bx) > wMaxX + 8 ||
+              Math.max(ay, by) < wMinY - 8 || Math.min(ay, by) > wMaxY + 8) continue;
+          const dx = bx - ax;
+          const dy = by - ay;
+          const len = Math.hypot(dx, dy);
+          if (len < 0.2) continue;
+          const nx = -dy / len;
+          const ny = dx / len;
+          if (elev) {
+            // Ground drop shadow under elevated metro viaduct
+            if (traceRoadQuad(ax + 4.5, ay + 4.5, bx + 4.5, by + 4.5, 2.3)) {
+              ctx.fillStyle = 'rgba(12,16,20,0.28)';
+              ctx.fill();
+            }
+            // Elevated concrete viaduct deck (offset up by z = 6m)
+            const halfW = 2.2;
+            const zM = 5.5;
+            const p1 = worldToScreen(ax + nx * halfW, ay + ny * halfW, zM);
+            const p2 = worldToScreen(bx + nx * halfW, by + ny * halfW, zM);
+            const p3 = worldToScreen(bx - nx * halfW, by - ny * halfW, zM);
+            const p4 = worldToScreen(ax - nx * halfW, ay - ny * halfW, zM);
+            ctx.beginPath();
+            ctx.moveTo(p1.x - ox, p1.y - oy);
+            ctx.lineTo(p2.x - ox, p2.y - oy);
+            ctx.lineTo(p3.x - ox, p3.y - oy);
+            ctx.lineTo(p4.x - ox, p4.y - oy);
+            ctx.closePath();
+            ctx.fillStyle = '#aeb2b0';
+            ctx.fill();
+            // Parapet edges
+            ctx.strokeStyle = '#686e70';
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.moveTo(p1.x - ox, p1.y - oy);
+            ctx.lineTo(p2.x - ox, p2.y - oy);
+            ctx.moveTo(p4.x - ox, p4.y - oy);
+            ctx.lineTo(p3.x - ox, p3.y - oy);
+            ctx.stroke();
+            // Twin metro rails on viaduct
+            ctx.strokeStyle = '#4a4e52';
+            ctx.lineWidth = 1.2;
+            for (const off of [-0.7, 0.7]) {
+              const r1 = worldToScreen(ax + nx * off, ay + ny * off, zM);
+              const r2 = worldToScreen(bx + nx * off, by + ny * off, zM);
+              ctx.beginPath();
+              ctx.moveTo(r1.x - ox, r1.y - oy);
+              ctx.lineTo(r2.x - ox, r2.y - oy);
+              ctx.stroke();
+            }
+            continue;
+          }
+          // Surface rail: gravel ballast bed + wooden sleepers + twin steel rails
+          if (traceRoadQuad(ax, ay, bx, by, 1.8)) {
+            ctx.fillStyle = '#5c554b';
+            ctx.fill();
+          }
+          const steps = Math.max(1, Math.floor(len / 1.1));
+          ctx.strokeStyle = '#3c3024';
+          ctx.lineWidth = 2;
+          for (let s = 0; s <= steps; s++) {
+            const t = s / steps;
+            const mx = ax + dx * t;
+            const my = ay + dy * t;
+            const p1 = worldToScreen(mx + nx * 1.15, my + ny * 1.15, 0);
+            const p2 = worldToScreen(mx - nx * 1.15, my - ny * 1.15, 0);
+            ctx.beginPath();
+            ctx.moveTo(p1.x - ox, p1.y - oy);
+            ctx.lineTo(p2.x - ox, p2.y - oy);
+            ctx.stroke();
+          }
+          ctx.strokeStyle = '#9a9c9e';
+          ctx.lineWidth = 1.4;
+          for (const off of [-0.62, 0.62]) {
+            const p1 = worldToScreen(ax + nx * off, ay + ny * off, 0);
+            const p2 = worldToScreen(bx + nx * off, by + ny * off, 0);
+            ctx.beginPath();
+            ctx.moveTo(p1.x - ox, p1.y - oy);
+            ctx.lineTo(p2.x - ox, p2.y - oy);
+            ctx.stroke();
+          }
+        }
+      }
     }
 
     // Pass 4d: Crosswalks baked directly onto flat road asphalt

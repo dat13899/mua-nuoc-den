@@ -15,7 +15,7 @@ import { buildingZomboidDetail } from './zomboidTextures';
 
 export const MAX_BUILDING_CACHE = 96;
 export const MAX_BUILDING_BAKES_PER_FRAME = 3;
-export const MAX_BUILDING_CANVAS_PX = 420;
+export const MAX_BUILDING_CANVAS_PX = 640;
 
 interface CachedBuilding {
   bIdx: number;
@@ -154,25 +154,32 @@ export class BuildingTextureCache {
     ctx.fill();
     ctx.restore();
 
-    // 2) Camera-facing textured walls with damp moss gradient, floor cornices & Hanoi 1993 windows
+    // 2) Camera-facing textured walls using true polygon winding normal (fixes missing walls on narrow/L-shaped buildings!)
     interface FaceWall {
       x1: number; y1: number; x2: number; y2: number;
       len: number; nx: number; ny: number; dir: 'E' | 'S';
     }
+    let signedArea = 0;
+    for (let i = 0; i < b.poly.length; i++) {
+      const [x1, y1] = b.poly[i];
+      const [x2, y2] = b.poly[(i + 1) % b.poly.length];
+      signedArea += x1 * y2 - x2 * y1;
+    }
+    const wSign = signedArea >= 0 ? 1 : -1;
     const walls: FaceWall[] = [];
     for (let i = 0; i < b.poly.length; i++) {
       const [x1, y1] = b.poly[i];
       const [x2, y2] = b.poly[(i + 1) % b.poly.length];
-      if (x1 === x2 && y1 === y2) continue;
-      const mx = (x1 + x2) * 0.5 - c.x;
-      const my = (y1 + y2) * 0.5 - c.y;
-      const nLen = Math.hypot(mx, my);
-      if (nLen < 0.01) continue;
-      const nx = mx / nLen;
-      const ny = my / nLen;
+      const dx = x2 - x1;
+      const dy = y2 - y1;
+      const len = Math.hypot(dx, dy);
+      if (len < 0.05) continue;
+      const nx = (wSign * dy) / len;
+      const ny = (-wSign * dx) / len;
       if (nx + ny <= 0.05) continue;
-      walls.push({ x1, y1, x2, y2, len: Math.hypot(x2 - x1, y2 - y1), nx, ny, dir: Math.abs(nx) >= Math.abs(ny) ? 'E' : 'S' });
+      walls.push({ x1, y1, x2, y2, len, nx, ny, dir: Math.abs(nx) >= Math.abs(ny) ? 'E' : 'S' });
     }
+    walls.sort((a, b2) => (a.x1 + a.x2 + a.y1 + a.y2) - (b2.x1 + b2.x2 + b2.y1 + b2.y2));
 
     for (const w of walls) {
       const a = pt(w.x1, w.y1, 0);

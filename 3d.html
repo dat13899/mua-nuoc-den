@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Game Sinh Tồn Zombie — Hà Nội 2026 (3D WebGL)</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #10141a; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; color: #f0f4f8; user-select: none; }
+    #canvas-wrap { position: fixed; inset: 0; cursor: crosshair; }
+    canvas { display: block; width: 100%; height: 100%; }
+
+    #hurt-vignette {
+      position: fixed; inset: 0; pointer-events: none; z-index: 15;
+      box-shadow: inset 0 0 95px rgba(210, 24, 24, 0.85);
+      opacity: 0; transition: opacity 0.14s ease-out;
+    }
+
+    /* Fullscreen Menu & Character Creation (matching 2D MenuScene & CreationScene) */
+    .screen-overlay {
+      position: fixed; inset: 0; z-index: 50;
+      background: linear-gradient(135deg, rgba(12, 16, 22, 0.90), rgba(18, 24, 32, 0.78));
+      backdrop-filter: blur(5px);
+      display: flex; align-items: center; justify-content: center;
+      padding: 20px;
+    }
+    .menu-box {
+      width: min(520px, 94vw);
+      background: rgba(16, 20, 26, 0.92);
+      border: 1px solid rgba(247, 211, 122, 0.35);
+      border-radius: 14px;
+      padding: 28px 32px;
+      box-shadow: 0 18px 50px rgba(0,0,0,0.55);
+    }
+    .menu-title { font-size: 28px; font-weight: 800; color: #f7d37a; letter-spacing: 0.4px; }
+    .menu-sub { font-size: 13px; color: #9fb4c8; margin-top: 4px; margin-bottom: 22px; }
+    .menu-btn {
+      display: block; width: 100%; text-align: left;
+      background: rgba(255,255,255,0.06); color: #eef2f6;
+      border: 1px solid rgba(255,255,255,0.12); border-radius: 8px;
+      padding: 11px 16px; margin-bottom: 9px; font-size: 15px; font-weight: 600;
+      cursor: pointer; transition: background 0.14s, border-color 0.14s, transform 0.1s;
+    }
+    .menu-btn:hover { background: rgba(247,211,122,0.18); border-color: #f7d37a; transform: translateX(3px); }
+    .menu-btn.primary { background: #c98e2c; color: #111; border-color: #f7d37a; font-weight: 800; }
+    .menu-btn.primary:hover { background: #e0a63e; }
+    .diff-row { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; font-size: 13.5px; color: #9ac8e0; }
+    .diff-btn {
+      padding: 5px 11px; border-radius: 6px; font-size: 12.5px; cursor: pointer;
+      background: rgba(255,255,255,0.08); color: #dbe4ec; border: 1px solid rgba(255,255,255,0.14);
+    }
+    .diff-btn.active { background: #d49b38; color: #111; border-color: #f7d37a; font-weight: 700; }
+
+    /* Creation Screen */
+    .create-box {
+      width: min(720px, 95vw); max-height: 92vh; overflow-y: auto;
+      background: rgba(16, 20, 26, 0.95);
+      border: 1px solid rgba(247, 211, 122, 0.35); border-radius: 14px; padding: 24px 28px;
+    }
+    .create-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 12px; }
+    .sec-h { font-size: 13px; font-weight: 700; color: #f7d37a; margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.5px; }
+    .pick-item {
+      background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 8px; padding: 8px 11px; margin-bottom: 6px; cursor: pointer;
+    }
+    .pick-item:hover { border-color: rgba(247,211,122,0.55); }
+    .pick-item.selected { background: rgba(212,155,56,0.22); border-color: #f7d37a; }
+    .pick-item b { font-size: 13px; color: #f4f6f8; display: flex; justify-content: space-between; }
+    .pick-item small { font-size: 11px; color: #aebcc8; display: block; margin-top: 2px; }
+    .pts-pos { color: #7ef2a6; }
+    .pts-neg { color: #ff7675; }
+    .name-input {
+      width: 100%; padding: 8px 12px; border-radius: 7px; font-size: 14px;
+      background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.18); color: #fff;
+      margin-bottom: 12px; outline: none;
+    }
+
+    /* In-Game HUD (matching 2D MapScene layout!) */
+    #hud { display: none; }
+    .panel {
+      background: rgba(12, 16, 22, 0.84);
+      backdrop-filter: blur(6px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 8px;
+      padding: 10px 13px;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.32);
+    }
+    #hud-tl { position: fixed; top: 12px; left: 12px; z-index: 20; width: 300px; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
+    #hud-tl .panel { pointer-events: auto; }
+    .info-line { font-size: 12px; line-height: 1.5; color: #dce4ec; }
+    .info-line b { color: #f7d37a; }
+    #tut-panel { font-size: 12px; line-height: 1.6; }
+    #tut-panel .tut-h { color: #f7d37a; font-weight: 700; margin-bottom: 4px; }
+    .tut-item { color: #9aa8b6; }
+    .tut-item.active { color: #ffeaa7; font-weight: 700; }
+    .tut-item.done { color: #7ef2a6; text-decoration: line-through; opacity: 0.78; }
+
+    #hud-tr { position: fixed; top: 12px; right: 12px; z-index: 20; width: 248px; }
+    .bar-row { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; font-size: 12px; }
+    .bar-lbl { width: 48px; color: #dbe4ec; font-weight: 600; }
+    .bar-bg { flex: 1; height: 11px; background: rgba(255,255,255,0.12); border-radius: 3px; overflow: hidden; }
+    .bar-fill { height: 100%; transition: width 0.12s; }
+    .bar-val { width: 28px; text-align: right; font-family: ui-monospace, monospace; font-size: 11.5px; }
+    .tr-meta { margin-top: 7px; padding-top: 6px; border-top: 1px solid rgba(255,255,255,0.1); font-size: 11.5px; color: #c4d0dc; line-height: 1.55; }
+    #moodles { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+    .moodle { font-size: 10.5px; font-weight: 700; padding: 2px 7px; border-radius: 99px; background: rgba(231,76,60,0.28); border: 1px solid rgba(231,76,60,0.65); color: #ffb3ad; }
+    .moodle.warn { background: rgba(243,156,18,0.24); border-color: rgba(243,156,18,0.6); color: #fde3a7; }
+    .moodle.ok { background: rgba(46,204,113,0.24); border-color: rgba(46,204,113,0.6); color: #b8f5cf; }
+
+    /* Bottom Action Bar (exact 2D panels: Túi, Sức khỏe, Kỹ năng, Chế tạo, Bản đồ, Lưu) */
+    #hud-bot {
+      position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%);
+      z-index: 20; display: flex; flex-direction: column; align-items: center; gap: 6px;
+    }
+    .bot-btns { display: flex; gap: 6px; padding: 6px 8px; }
+    .hud-btn {
+      background: rgba(255,255,255,0.09); color: #eef2f6;
+      border: 1px solid rgba(255,255,255,0.16); border-radius: 6px;
+      padding: 6px 11px; font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    .hud-btn:hover, .hud-btn.active { background: rgba(212,155,56,0.3); border-color: #f7d37a; color: #f7d37a; }
+    .hint-line { font-size: 11px; color: #cbd6e2; padding: 4px 10px; }
+    .hint-line kbd { background: rgba(255,255,255,0.15); border-radius: 3px; padding: 1px 4px; color: #f7d37a; font-family: ui-monospace, monospace; }
+
+    /* Floating interaction prompt & toasts */
+    #interact-prompt {
+      position: fixed; bottom: 96px; left: 50%; transform: translateX(-50%);
+      background: rgba(14, 18, 24, 0.92); border: 1px solid #f7d37a; color: #f7d37a;
+      padding: 6px 14px; border-radius: 99px; font-size: 12.5px; font-weight: 700;
+      z-index: 25; display: none; box-shadow: 0 4px 14px rgba(0,0,0,0.4);
+    }
+    #toast-wrap {
+      position: fixed; top: 18px; left: 50%; transform: translateX(-50%);
+      display: flex; flex-direction: column; align-items: center; gap: 5px;
+      pointer-events: none; z-index: 35;
+    }
+    .toast {
+      background: rgba(14, 20, 28, 0.92); border: 1px solid rgba(247,211,122,0.55);
+      color: #f8f2dc; padding: 6px 14px; border-radius: 7px; font-size: 12.5px; font-weight: 600;
+      animation: fadeToast 2.4s forwards;
+    }
+    @keyframes fadeToast { 0%{opacity:0;transform:translateY(5px)} 12%{opacity:1;transform:none} 82%{opacity:1} 100%{opacity:0;transform:translateY(-6px)} }
+
+    /* Side / Center Modals (Inventory, Loot Container, Health, Skills, Crafting) */
+    .modal-backdrop {
+      position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
+      background: rgba(10, 14, 20, 0.65); backdrop-filter: blur(4px); z-index: 45;
+    }
+    .modal-card {
+      background: #141a22; border: 1px solid rgba(247, 211, 122, 0.42); border-radius: 12px;
+      padding: 18px 22px; width: min(520px, 92vw); max-height: 82vh; overflow-y: auto;
+      box-shadow: 0 14px 42px rgba(0,0,0,0.55);
+    }
+    .modal-card h3 { color: #f7d37a; font-size: 16px; margin-bottom: 4px; display: flex; justify-content: space-between; align-items: center; }
+    .modal-sub { color: #9eb0c0; font-size: 11.5px; margin-bottom: 12px; }
+    .inv-row {
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      padding: 7px 10px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 7px; margin-bottom: 6px; font-size: 12.5px;
+    }
+    .inv-row b { color: #f0f4f8; }
+    .inv-row small { color: #9eb0c0; display: block; font-size: 11px; }
+    .inv-acts { display: flex; gap: 5px; }
+    .sm-btn {
+      background: rgba(255,255,255,0.1); color: #eef2f6; border: 1px solid rgba(255,255,255,0.18);
+      border-radius: 5px; padding: 4px 9px; font-size: 11.5px; cursor: pointer;
+    }
+    .sm-btn:hover { background: rgba(247,211,122,0.22); border-color: #f7d37a; color: #f7d37a; }
+    .sm-btn.ok { background: #2e8b57; border-color: #58d68d; color: #fff; }
+    .skill-row { display: flex; align-items: center; gap: 8px; margin-bottom: 7px; font-size: 12px; }
+    .skill-name { width: 135px; font-weight: 600; }
+    .skill-lv { width: 40px; color: #f7d37a; font-weight: 700; font-family: ui-monospace, monospace; }
+
+    #labels { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 10; }
+    .lm-label {
+      position: absolute; transform: translate(-50%, -100%);
+      font-size: 11px; font-weight: 600; color: #161c24;
+      background: rgba(255, 255, 255, 0.86); padding: 2px 6px; border-radius: 4px;
+      border: 1px solid rgba(20, 28, 36, 0.16); white-space: nowrap;
+    }
+    .lm-label.night { background: rgba(14, 22, 34, 0.86); color: #f0e6c8; border-color: rgba(247,211,122,0.35); }
+
+    #mobile-touch {
+      position: fixed; inset: 0; pointer-events: none; z-index: 24;
+      display: none; justify-content: space-between; align-items: flex-end; padding: 18px 20px 104px;
+    }
+    #touch-joy {
+      width: 104px; height: 104px; border-radius: 50%; pointer-events: auto;
+      background: rgba(16,22,30,0.45); border: 2px solid rgba(255,255,255,0.28);
+      display: flex; align-items: center; justify-content: center; touch-action: none;
+    }
+    #touch-knob { width: 40px; height: 40px; border-radius: 50%; background: rgba(247,211,122,0.82); }
+    .touch-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; pointer-events: auto; }
+    .tbtn { width: 56px; height: 56px; border-radius: 50%; font-size: 11.5px; font-weight: 700; background: rgba(16,22,30,0.68); border: 2px solid rgba(247,211,122,0.65); color: #f7d37a; }
+    .tbtn.red { background: rgba(192,57,43,0.78); border-color: #ff9f95; color: #fff; }
+
+    #loading {
+      position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+      background: rgba(12, 16, 22, 0.9); z-index: 70; font-size: 15px; font-weight: 600; color: #f7d37a;
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-wrap"></div>
+  <div id="hurt-vignette"></div>
+  <div id="labels"></div>
+  <div id="toast-wrap"></div>
+  <div id="interact-prompt"></div>
+  <div id="loading">Đang tải bản đồ Hà Nội 2026 (3D WebGL)...</div>
+
+  <!-- 1) MAIN MENU (exact 2D MenuScene flow) -->
+  <div class="screen-overlay" id="screen-menu">
+    <div class="menu-box">
+      <div class="menu-title">☣️ SINH TỒN HÀ NỘI 2026</div>
+      <div class="menu-sub">Bản đồ thật 1:1 Hồ Hoàng Cầu · Phố Cổ · Ga Hà Nội · Bạch Mai (WebGL 3D)</div>
+      <button class="menu-btn primary" id="menu-continue" style="display:none;">▶ Tiếp tục lượt chơi cũ</button>
+      <div class="diff-row">
+        <span>Độ khó:</span>
+        <button class="diff-btn active" data-diff="normal">Sinh tồn</button>
+        <button class="diff-btn" data-diff="hard">Khó</button>
+        <button class="diff-btn" data-diff="apocalypse">Ác mộng</button>
+      </div>
+      <button class="menu-btn primary" id="menu-new">▶ Chơi mới [Enter]</button>
+      <button class="menu-btn" id="menu-coop">🤝 Chơi Co-op 2–4 người</button>
+      <button class="menu-btn" id="menu-help">📖 Hướng dẫn sinh tồn</button>
+      <button class="menu-btn" id="menu-2d">🕹️ Chuyển sang bản 2D cổ điển</button>
+      <div id="menu-help-box" style="display:none;margin-top:10px;font-size:12px;color:#b8c8d8;line-height:1.6;padding:10px;background:rgba(255,255,255,0.05);border-radius:8px;">
+        • <b>WASD</b> di chuyển · <b>Shift</b> chạy · <b>Chuột trái</b> đánh/bắn · <b>Space</b> xô đẩy zombie.<br>
+        • <b>E</b> mở cửa vào nhà, lục tủ lấy từng món đồ, chiêu mộ đồng đội, khám phá hầm.<br>
+        • <b>I</b> mở Túi đồ · <b>H</b> Sức khỏe · <b>K</b> Kỹ năng · <b>C</b> Chế tạo · <b>Z</b> Đóng ván/Ngủ · <b>V</b> Lên xe · <b>M</b> Bản đồ toàn cảnh · <b>F</b> Đèn pin.
+      </div>
+    </div>
+  </div>
+
+  <!-- 2) CHARACTER CREATION (exact 2D CreationScene flow: Name + Occupation + Traits) -->
+  <div class="screen-overlay" id="screen-create" style="display:none;">
+    <div class="create-box">
+      <div class="menu-title" style="font-size:20px;">👤 Tạo Nhân Vật Sinh Tồn — Hà Nội 2026</div>
+      <div class="menu-sub" style="margin-bottom:12px;">Chọn tên, nghề nghiệp và đặc điểm (cân bằng điểm ≥ 0 để bắt đầu).</div>
+      <input class="name-input" id="char-name" value="Nguyễn Minh" maxlength="24" placeholder="Tên nhân vật..." />
+      <div class="create-grid">
+        <div>
+          <div class="sec-h">Nghề nghiệp</div>
+          <div id="occ-list"></div>
+        </div>
+        <div>
+          <div class="sec-h">Đặc điểm (Điểm còn lại: <span id="trait-pts" class="pts-pos">0</span>)</div>
+          <div id="trait-list"></div>
+        </div>
+      </div>
+      <div style="display:flex;justify-content:space-between;margin-top:16px;">
+        <button class="hud-btn" id="create-back">← Quay lại Menu</button>
+        <button class="hud-btn active" id="create-start" style="padding:8px 22px;font-size:14px;">▶ BẮT ĐẦU [Enter]</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3) IN-GAME HUD (exact 2D MapScene layout & survival flow — NO debug/cheat buttons) -->
+  <div id="hud">
+    <div id="hud-tl">
+      <div class="panel">
+        <div class="info-line"><b id="hud-zone">Hồ Hoàng Cầu, Hà Nội 2026</b> · <span id="hud-clock">Ngày 1 | 09:00</span></div>
+        <div class="info-line" id="hud-street">Đường: Phố Đặng Tiến Đông</div>
+        <div class="info-line" id="hud-weather">Thời tiết: Trời quang 27°C · Mùa Xuân</div>
+        <div class="info-line" id="hud-env">Ướt 0% · Thân nhiệt 37.0°C · Điện: CÓ · Nước: CÓ</div>
+        <div class="info-line" id="hud-indoor" style="display:none;color:#7ef2a6;font-weight:700;"></div>
+      </div>
+      <div class="panel" id="tut-panel">
+        <div class="tut-h" id="tut-title">Nhiệm vụ mở đầu (0/5)</div>
+        <div class="tut-item active" id="tut-0">▸ 1. Mở cửa nhà gần nhất [E]</div>
+        <div class="tut-item" id="tut-1">○ 2. Lục tủ trong nhà, lấy đồ [E]</div>
+        <div class="tut-item" id="tut-2">○ 3. Mở túi & ăn/uống [I]</div>
+        <div class="tut-item" id="tut-3">○ 4. Đóng ván chắn cửa [B]</div>
+        <div class="tut-item" id="tut-4">○ 5. Ngủ hồi sức trong nhà [Z]</div>
+      </div>
+    </div>
+
+    <div class="panel" id="hud-tr">
+      <div class="bar-row"><span class="bar-lbl">Máu</span><div class="bar-bg"><div class="bar-fill" id="bar-hp" style="width:100%;background:#d64541"></div></div><span class="bar-val" id="val-hp">100</span></div>
+      <div class="bar-row"><span class="bar-lbl">Đói</span><div class="bar-bg"><div class="bar-fill" id="bar-food" style="width:100%;background:#e67e22"></div></div><span class="bar-val" id="val-food">100</span></div>
+      <div class="bar-row"><span class="bar-lbl">Khát</span><div class="bar-bg"><div class="bar-fill" id="bar-water" style="width:100%;background:#3498db"></div></div><span class="bar-val" id="val-water">100</span></div>
+      <div class="bar-row"><span class="bar-lbl">Mệt</span><div class="bar-bg"><div class="bar-fill" id="bar-stam" style="width:100%;background:#e74c3c"></div></div><span class="bar-val" id="val-stam">100</span></div>
+      <div class="tr-meta">
+        <div>Đang cầm: <b id="hud-weapon" style="color:#f7d37a;">Tay không</b></div>
+        <div>Túi: <span id="hud-weight">1.2/12.0 kg</span> · Huyết thanh: <span id="hud-serum">0/3</span></div>
+        <div>Zombie còn: <span id="hud-z">180</span> · Đã hạ: <span id="hud-kills">0</span></div>
+        <div style="font-size:10.5px;color:#8fa0b0;">FPS: <span id="st-fps">--</span> · DC: <span id="st-dc">--</span></div>
+      </div>
+      <div id="moodles"></div>
+    </div>
+
+    <div id="hud-bot">
+      <div class="panel bot-btns">
+        <button class="hud-btn" id="btn-inv">🎒 Túi [I]</button>
+        <button class="hud-btn" id="btn-health">❤️ Sức khỏe [H]</button>
+        <button class="hud-btn" id="btn-skills">📊 Kỹ năng [K]</button>
+        <button class="hud-btn" id="btn-craft">🔨 Chế tạo [C]</button>
+        <button class="hud-btn" id="btn-map">🗺️ Bản đồ [M]</button>
+        <button class="hud-btn" id="btn-flash">🔦 Đèn pin [F]</button>
+        <button class="hud-btn" id="btn-pause">⏸ Menu [Esc]</button>
+      </div>
+      <div class="panel hint-line">
+        <kbd>WASD</kbd> Đi · <kbd>Shift</kbd> Chạy · <kbd>Click</kbd> Đánh/Bắn · <kbd>Space</kbd> Xô · <kbd>E</kbd> Cửa/Tủ · <kbd>B</kbd> Đóng ván · <kbd>V</kbd> Lên xe · <kbd>Chuột phải</kbd> Xoay 360°
+      </div>
+    </div>
+  </div>
+
+  <!-- MODALS -->
+  <div class="modal-backdrop" id="modal-inv">
+    <div class="modal-card">
+      <h3><span>🎒 Túi đồ cá nhân</span><button class="sm-btn" data-close="modal-inv">Đóng [I]</button></h3>
+      <div class="modal-sub" id="inv-sub">Trọng lượng: 0.0 / 12.0 kg</div>
+      <div id="inv-list"></div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="modal-loot">
+    <div class="modal-card">
+      <h3><span id="loot-title">📦 Lục tủ đồ</span><button class="sm-btn" data-close="modal-loot">Đóng [Esc]</button></h3>
+      <div class="modal-sub">Chọn từng món để nhặt vào túi (hoặc bấm Lấy tất cả).</div>
+      <div id="loot-list"></div>
+      <div style="text-align:right;margin-top:10px;"><button class="sm-btn ok" id="btn-loot-all">Lấy tất cả [E]</button></div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="modal-health">
+    <div class="modal-card">
+      <h3><span>❤️ Tình trạng Sức khỏe</span><button class="sm-btn" data-close="modal-health">Đóng [H]</button></h3>
+      <div class="modal-sub" id="health-sub"></div>
+      <div id="health-body"></div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="modal-skills">
+    <div class="modal-card">
+      <h3><span>📊 Kỹ năng & Sinh tồn</span><button class="sm-btn" data-close="modal-skills">Đóng [K]</button></h3>
+      <div class="modal-sub" id="skills-sub"></div>
+      <div id="skills-list"></div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:12px;">
+        <button class="sm-btn" id="act-sleep">🛌 Ngủ trong nhà [Z]</button>
+        <button class="sm-btn" id="act-fish">🎣 Câu cá ven hồ</button>
+        <button class="sm-btn" id="act-exercise">🏋️ Tập thể dục</button>
+        <button class="sm-btn" id="act-cook">🍳 Nấu thịt/cá</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="modal-craft">
+    <div class="modal-card">
+      <h3><span>🔨 Chế tạo & Xây dựng</span><button class="sm-btn" data-close="modal-craft">Đóng [C]</button></h3>
+      <div class="modal-sub">Sử dụng vật phẩm trong túi để chế tạo đồ sinh tồn & xây căn cứ.</div>
+      <div id="craft-list"></div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="modal-pause">
+    <div class="modal-card" style="max-width:360px;text-align:center;">
+      <h3 style="justify-content:center;margin-bottom:14px;">⏸ TẠM DỪNG</h3>
+      <button class="menu-btn primary" id="pause-resume" style="text-align:center;">▶ Tiếp tục chơi</button>
+      <button class="menu-btn" id="pause-save" style="text-align:center;">💾 Lưu tiến trình</button>
+      <button class="menu-btn" id="pause-menu" style="text-align:center;">🏠 Về Menu chính</button>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="modal-gameover">
+    <div class="modal-card" style="max-width:380px;text-align:center;border-color:rgba(235,77,75,0.65);">
+      <h3 style="justify-content:center;color:#ff6b6b;font-size:22px;margin-bottom:8px;">☠️ ĐÂY LÀ CÁCH BẠN ĐÃ CHẾT</h3>
+      <p id="go-summary" style="color:#cbd6e2;font-size:13px;line-height:1.6;margin-bottom:16px;"></p>
+      <button class="menu-btn primary" id="btn-respawn" style="text-align:center;">Về Menu chính</button>
+    </div>
+  </div>
+
+  <div id="mobile-touch">
+    <div id="touch-joy"><div id="touch-knob"></div></div>
+    <div class="touch-acts">
+      <button class="tbtn red" id="tbtn-atk">ĐÁNH</button>
+      <button class="tbtn" id="tbtn-e">MỞ/LỤC</button>
+      <button class="tbtn" id="tbtn-v">LÊN XE</button>
+      <button class="tbtn" id="tbtn-g">TÚI</button>
+    </div>
+  </div>
+
+  <script type="module" src="/src/renderer3d/main3d.ts"></script>
+</body>
+</html>

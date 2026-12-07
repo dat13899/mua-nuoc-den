@@ -1,0 +1,326 @@
+// 3D Interior Cutaway, Hinged Doors, Barricade Planks & Lootable Furniture for Hanoi 3D.
+// Reuses src/interior.ts (computeDoor, generateInterior, isWallBlocked, distToDoorOpening).
+
+import * as THREE from 'three';
+import type { GameMap, MapBuilding } from '../mapData';
+import { distToSegment, pointInPoly } from '../iso';
+import {
+  DOOR_HALF_W,
+  computeDoor,
+  generateInterior,
+  type DoorInfo,
+  type Interior,
+} from '../interior';
+
+export interface ActiveInterior3D {
+  bIdx: number;
+  interior: Interior;
+  group: THREE.Group;
+  furnMeshes: Map<number, THREE.Mesh>;
+}
+
+const FURN_HEIGHT: Record<string, number> = {
+  fridge: 1.85,
+  cupboard: 1.5,
+  wardrobe: 1.9,
+  shelf: 1.65,
+  counter: 0.95,
+  stove: 0.92,
+  sink: 0.92,
+  desk: 0.85,
+  table: 0.8,
+  bed: 0.65,
+  tv: 1.15,
+};
+
+const FURN_COLOR: Record<string, number> = {
+  fridge: 0xdde6ec,
+  cupboard: 0x9c7248,
+  wardrobe: 0x7c5838,
+  shelf: 0x8b623c,
+  counter: 0xc2b8a8,
+  stove: 0x484c52,
+  sink: 0xc8d4da,
+  desk: 0x8d633e,
+  table: 0x9b7048,
+  bed: 0x5c7aa2,
+  tv: 0x2c3038,
+};
+
+export const FURN_LABEL_VI: Record<string, string> = {
+  fridge: 'Tủ lạnh',
+  cupboard: 'Tủ bếp',
+  wardrobe: 'Tủ quần áo',
+  shelf: 'Kệ hàng',
+  counter: 'Quầy bếp',
+  stove: 'Bếp nấu',
+  sink: 'Bồn rửa',
+  desk: 'Bàn làm việc',
+  table: 'Bàn ăn',
+  bed: 'Giường',
+  tv: 'Tivi',
+};
+
+export class Interior3DManager {
+  private doorCache = new Map<number, DoorInfo>();
+  private interiorCache = new Map<number, Interior>();
+  private doorGroup = new THREE.Group();
+  private active: ActiveInterior3D | null = null;
+  private lastDoorScanX = Infinity;
+  private lastDoorScanZ = Infinity;
+
+  public openDoors = new Set<number>();
+  public barricades = new Map<number, number>(); // bIdx -> planks (1..3)
+  public searchedFurn = new Set<string>(); // `${bIdx}:${fIdx}`
+
+  constructor(private readonly scene: THREE.Scene) {
+    this.scene.add(this.doorGroup);
+  }
+
+  reset(clearProgress = true): void {
+    this.doorCache.clear();
+    this.interiorCache.clear();
+    this.clearActive();
+    this.clearDoors();
+    this.lastDoorScanX = Infinity;
+    this.lastDoorScanZ = Infinity;
+    if (clearProgress) {
+      this.openDoors.clear();
+      this.barricades.clear();
+      this.searchedFurn.clear();
+    }
+  }
+
+  getActive(): ActiveInterior3D | null {
+    return this.active;
+  }
+
+  getDoor(map: GameMap, bIdx: number): DoorInfo {
+    let d = this.doorCache.get(bIdx);
+    if (d) return d;
+    const b = map.buildings[bIdx];
+    const nearestRoadDist = (x: number, y: number): number => {
+      let best = Infinity;
+      for (let i = 0; i < map.roads.length; i++) {
+        const pts = map.roads[i].pts;
+        for (let j = 0; j < pts.length - 1; j++) {
+          const dist = distToSegment(x, y, pts[j][0], pts[j][1], pts[j + 1][0], pts[j + 1][1]);
+          if (dist < best) best = dist;
+        }
+      }
+      return best;
+    };
+    d = computeDoor(b, nearestRoadDist);
+    this.doorCache.set(bIdx, d);
+    return d;
+  }
+
+  getInterior(map: GameMap, bIdx: number): Interior {
+    let inter = this.interiorCache.get(bIdx);
+    if (!inter) {
+      inter = generateInterior(map.buildings[bIdx], bIdx + 1, this.getDoor(map, bIdx));
+      this.interiorCache.set(bIdx, inter);
+    }
+    return inter;
+  }
+
+  /** Enter or exit a building cutaway in 3D. */
+  setActiveBuilding(map: GameMap, bIdx: number | null): void {
+    if (this.active?.bIdx === bIdx) return;
+    this.clearActive();
+    if (bIdx === null) return;
+
+    const b = map.buildings[bIdx];
+    const door = this.getDoor(map, bIdx);
+    const interior = this.getInterior(map, bIdx);
+    const group = new THREE.Group();
+    const furnMeshes = new Map<number, THREE.Mesh>();
+
+    // 1) Warm interior floor polygon
+    const raw = b.poly;
+    const ring = raw.length > 1 && raw[0][0] === raw[raw.length - 1][0] && raw[0][1] === raw[raw.length - 1][1]
+      ? raw.slice(0, -1)
+      : raw;
+    if (ring.length >= 3) {
+      const shape = new THREE.Shape(ring.map(([x, y]) => new THREE.Vector2(x, -y)));
+      const floorGeo = new THREE.ShapeGeometry(shape);
+      floorGeo.rotateX(-Math.PI / 2);
+      const floorCol = b.cat === 'hospital' ? 0xdde8e6 : b.cat === 'commercial' ? 0xd2cec4 : 0xc8b294;
+      const floorMesh = new THREE.Mesh(floorGeo, new THREE.MeshLambertMaterial({ color: floorCol }));
+      floorMesh.position.y = 0.22;
+      floorMesh.receiveShadow = true;
+      group.add(floorMesh);
+
+      // 2) Low cutaway perimeter walls (1.05m tall, split around the front doorway!)
+      const wallMat = new THREE.MeshLambertMaterial({ color: 0xe6e2d8 });
+      const wallH = 1.05;
+      const addWallSeg = (x1: number, z1: number, x2: number, z2: number, h: number, thick = 0.22): void => {
+        const len = Math.hypot(x2 - x1, z2 - z1);
+        if (len < 0.15) return;
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(len, h, thick), wallMat);
+        mesh.position.set((x1 + x2) * 0.5, 0.22 + h * 0.5, (z1 + z2) * 0.5);
+        mesh.rotation.y = -Math.atan2(z2 - z1, x2 - x1);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        group.add(mesh);
+      };
+
+      const [dex1, dey1, dex2, dey2] = door.edge;
+      for (let i = 0; i < ring.length; i++) {
+        const [x1, z1] = ring[i];
+        const [x2, z2] = ring[(i + 1) % ring.length];
+        const isDoorEdge =
+          (Math.abs(x1 - dex1) < 0.05 && Math.abs(z1 - dey1) < 0.05 && Math.abs(x2 - dex2) < 0.05 && Math.abs(z2 - dey2) < 0.05) ||
+          (Math.abs(x2 - dex1) < 0.05 && Math.abs(z2 - dey1) < 0.05 && Math.abs(x1 - dex2) < 0.05 && Math.abs(z1 - dey2) < 0.05);
+        if (isDoorEdge) {
+          const ax = door.mid.x - door.ux * DOOR_HALF_W;
+          const az = door.mid.y - door.uy * DOOR_HALF_W;
+          const bx = door.mid.x + door.ux * DOOR_HALF_W;
+          const bz = door.mid.y + door.uy * DOOR_HALF_W;
+          // Connect each endpoint to the closer side of the doorway gap
+          if (Math.hypot(x1 - ax, z1 - az) < Math.hypot(x1 - bx, z1 - bz)) {
+            addWallSeg(x1, z1, ax, az, wallH);
+            addWallSeg(bx, bz, x2, z2, wallH);
+          } else {
+            addWallSeg(x1, z1, bx, bz, wallH);
+            addWallSeg(ax, az, x2, z2, wallH);
+          }
+        } else {
+          addWallSeg(x1, z1, x2, z2, wallH);
+        }
+      }
+
+      // 3) Interior room divider walls (1.45m tall)
+      for (const [wx1, wz1, wx2, wz2] of interior.walls) {
+        addWallSeg(wx1, wz1, wx2, wz2, 1.45, 0.16);
+      }
+    }
+
+    // 4) 3D Furniture & Lootable Containers
+    interior.furniture.forEach((f, fIdx) => {
+      const fh = FURN_HEIGHT[f.kind] ?? 0.9;
+      const baseCol = FURN_COLOR[f.kind] ?? 0x8e6b48;
+      const isLootable = Boolean(f.container);
+      const searched = this.searchedFurn.has(`${bIdx}:${fIdx}`);
+      const mat = new THREE.MeshLambertMaterial({
+        color: searched ? 0x6e6a64 : baseCol,
+        emissive: isLootable && !searched ? 0x2a2008 : 0x000000,
+      });
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(f.w, fh, f.h), mat);
+      mesh.position.set(f.x, 0.22 + fh * 0.5, f.y);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      group.add(mesh);
+      furnMeshes.set(fIdx, mesh);
+    });
+
+    this.scene.add(group);
+    this.active = { bIdx, interior, group, furnMeshes };
+  }
+
+  markFurnitureSearched(bIdx: number, fIdx: number): void {
+    this.searchedFurn.add(`${bIdx}:${fIdx}`);
+    if (this.active && this.active.bIdx === bIdx) {
+      const m = this.active.furnMeshes.get(fIdx);
+      if (m) {
+        const mat = m.material as THREE.MeshLambertMaterial;
+        mat.color.setHex(0x6e6a64);
+        mat.emissive.setHex(0x000000);
+      }
+    }
+  }
+
+  /** Rebuild visible 3D hinged doors + barricade planks for buildings near the player. */
+  refreshNearbyDoors(map: GameMap, px: number, pz: number, nearbyBIds: number[], force = false): void {
+    if (!force && Math.hypot(px - this.lastDoorScanX, pz - this.lastDoorScanZ) < 12) return;
+    this.lastDoorScanX = px;
+    this.lastDoorScanZ = pz;
+    this.clearDoors();
+
+    const frameMat = new THREE.MeshLambertMaterial({ color: 0x3b2a1e });
+    const closedMat = new THREE.MeshLambertMaterial({ color: 0x7c4e2a });
+    const openMat = new THREE.MeshLambertMaterial({ color: 0x9c6b3b });
+    const plankMat = new THREE.MeshLambertMaterial({ color: 0xc9a050 });
+
+    for (const bIdx of nearbyBIds) {
+      const d = this.getDoor(map, bIdx);
+      const isOpen = this.openDoors.has(bIdx);
+      const planks = this.barricades.get(bIdx) ?? 0;
+      const angle = -Math.atan2(d.uy, d.ux);
+
+      // Door threshold on ground
+      const thresh = new THREE.Mesh(new THREE.BoxGeometry(DOOR_HALF_W * 2 + 0.2, 0.08, 0.5), frameMat);
+      thresh.position.set(d.mid.x, 0.2, d.mid.y);
+      thresh.rotation.y = angle;
+      this.doorGroup.add(thresh);
+
+      // Door panel (swings open 85° inward when opened!)
+      const panel = new THREE.Mesh(
+        new THREE.BoxGeometry(DOOR_HALF_W * 2, 2.2, 0.14),
+        isOpen ? openMat : closedMat,
+      );
+      if (isOpen) {
+        const hingeX = d.mid.x - d.ux * DOOR_HALF_W;
+        const hingeZ = d.mid.y - d.uy * DOOR_HALF_W;
+        panel.position.set(hingeX - d.nx * DOOR_HALF_W, 1.3, hingeZ - d.ny * DOOR_HALF_W);
+        panel.rotation.y = angle + Math.PI * 0.48;
+      } else {
+        panel.position.set(d.mid.x + d.nx * 0.08, 1.3, d.mid.y + d.ny * 0.08);
+        panel.rotation.y = angle;
+      }
+      panel.castShadow = true;
+      this.doorGroup.add(panel);
+
+      // Barricade planks nailed horizontally across the door
+      for (let p = 0; p < planks; p++) {
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(DOOR_HALF_W * 2 + 0.35, 0.22, 0.12), plankMat);
+        bar.position.set(d.mid.x + d.nx * 0.22, 0.65 + p * 0.52, d.mid.y + d.ny * 0.22);
+        bar.rotation.y = angle;
+        bar.rotation.z = (p - 1) * 0.05;
+        bar.castShadow = true;
+        this.doorGroup.add(bar);
+      }
+    }
+  }
+
+  /** Find the building index containing point (x, z), or -1 if outdoors. */
+  findContainingBuilding(map: GameMap, x: number, z: number, candIds: number[]): number {
+    for (let i = 0; i < candIds.length; i++) {
+      const idx = candIds[i];
+      if (pointInPoly(x, z, map.buildings[idx].poly)) return idx;
+    }
+    return -1;
+  }
+
+  private clearActive(): void {
+    if (!this.active) return;
+    this.scene.remove(this.active.group);
+    this.active.group.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (m.geometry) m.geometry.dispose();
+    });
+    this.active = null;
+  }
+
+  private clearDoors(): void {
+    while (this.doorGroup.children.length > 0) {
+      const c = this.doorGroup.children[0] as THREE.Mesh;
+      this.doorGroup.remove(c);
+      if (c.geometry) c.geometry.dispose();
+    }
+  }
+}
+
+export function buildingDisplayName(b: MapBuilding): string {
+  if (b.name) return b.name;
+  const mapCat: Record<string, string> = {
+    hospital: 'Bệnh viện / Phòng khám',
+    school: 'Trường học',
+    apartments: 'Chung cư',
+    commercial: 'Cửa hàng',
+    industrial: 'Nhà kho',
+    government: 'Cơ quan',
+    religious: 'Đền / Chùa',
+  };
+  return mapCat[b.cat] ?? 'Nhà dân Hà Nội';
+}

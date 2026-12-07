@@ -376,6 +376,10 @@ export class MenuScene extends Phaser.Scene {
     y += compact ? 28 : 40;
     mkBtn(colX, y, '▶  Chơi mới  [Enter]', () => this.startNewGame());
     y += ml.btnStep;
+    mkBtn(colX, y, '🌐 Chơi bản 3D WebGL (F4map)', () => {
+      window.location.href = '/';
+    });
+    y += ml.btnStep;
     mkBtn(colX, y, 'Hướng dẫn', () => {
       this.showHelp = !this.showHelp;
       this.showSettings = false;

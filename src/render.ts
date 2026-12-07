@@ -50,6 +50,9 @@ const ROOF_PALETTES: Record<string, number[]> = {
   commercial: [0x4a6a8a, 0x5a5a5a, 0x3a5a6a, 0x6a4a3a],
   school: [0x8a4a4a, 0x7a5a4a, 0x5a6a8a],
   industrial: [0x5a5a5a, 0x4a4a48, 0x6a5a4a],
+  hospital: [0x5a707a, 0x6a7a82, 0x7a5a52],
+  religious: [0x9a4834, 0x8a5232, 0x7a3e2e],
+  government: [0x8a503a, 0x625a52, 0x7a4838],
 };
 
 const WALL_PALETTES: Record<string, number[]> = {
@@ -58,6 +61,9 @@ const WALL_PALETTES: Record<string, number[]> = {
   commercial: [0xd0d0c8, 0xc0c8c8, 0xccc8b8, 0xd8c8a8],
   school: [0xd8c8b0, 0xc8b8a8, 0xd8c8a8],
   industrial: [0xb0b0a8, 0xa8a8a0],
+  hospital: [0xd6dcd8, 0xc8d2ce, 0xd0d4cc],
+  religious: [0xc8a44e, 0xb89648, 0xc4a058],
+  government: [0xd2b45c, 0xc8ac58, 0xd4be78],
 };
 
 /** Roof colour for one building (varies within its category). */

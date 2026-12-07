@@ -1,0 +1,183 @@
+// 3D Rain Storm, Molotov Fire Pools, Placed Wooden Walls, Generators & Zone Portals.
+
+import * as THREE from 'three';
+import type { ZoneId } from '../zones';
+
+export interface FirePool3D {
+  x: number;
+  z: number;
+  radius: number;
+  ttl: number;
+  mesh: THREE.Mesh;
+  light: THREE.PointLight;
+}
+
+export interface PlacedWall3D {
+  x: number;
+  z: number;
+  yaw: number;
+  mesh: THREE.Mesh;
+}
+
+export interface Generator3D {
+  x: number;
+  z: number;
+  mesh: THREE.Group;
+  light: THREE.PointLight;
+}
+
+export interface ZonePortal3D {
+  to: ZoneId;
+  slug: string;
+  label: string;
+  x: number;
+  z: number;
+  mesh: THREE.Group;
+}
+
+export class WorldEffects3D {
+  private rainMesh: THREE.InstancedMesh;
+  private rainData: { ox: number; oy: number; oz: number; sp: number }[] = [];
+  private readonly RAIN_COUNT = 750;
+  public raining = false;
+
+  public fires: FirePool3D[] = [];
+  public walls: PlacedWall3D[] = [];
+  public generators: Generator3D[] = [];
+  public portals: ZonePortal3D[] = [];
+
+  private fxGroup = new THREE.Group();
+  private dummy = new THREE.Object3D();
+
+  constructor(private readonly scene: THREE.Scene) {
+    this.scene.add(this.fxGroup);
+    const rainGeo = new THREE.BoxGeometry(0.04, 1.3, 0.04);
+    const rainMat = new THREE.MeshBasicMaterial({ color: 0xcce4ff, transparent: true, opacity: 0.48 });
+    this.rainMesh = new THREE.InstancedMesh(rainGeo, rainMat, this.RAIN_COUNT);
+    this.rainMesh.visible = false;
+    this.scene.add(this.rainMesh);
+
+    for (let i = 0; i < this.RAIN_COUNT; i++) {
+      this.rainData.push({
+        ox: (Math.random() - 0.5) * 95,
+        oy: Math.random() * 38,
+        oz: (Math.random() - 0.5) * 95,
+        sp: 26 + Math.random() * 12,
+      });
+    }
+  }
+
+  setRaining(on: boolean): void {
+    this.raining = on;
+    this.rainMesh.visible = on;
+  }
+
+  spawnFirePool(x: number, z: number, radius = 3.6, ttl = 9.0): void {
+    const geo = new THREE.CircleGeometry(radius, 18);
+    geo.rotateX(-Math.PI / 2);
+    const mat = new THREE.MeshBasicMaterial({ color: 0xff5a1a, transparent: true, opacity: 0.72 });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(x, 0.25, z);
+    const light = new THREE.PointLight(0xff7222, 14, 18);
+    light.position.set(x, 1.8, z);
+    this.fxGroup.add(mesh, light);
+    this.fires.push({ x, z, radius, ttl, mesh, light });
+  }
+
+  placeWall(x: number, z: number, yaw: number): void {
+    const mesh = new THREE.Mesh(
+      new THREE.BoxGeometry(3.0, 1.85, 0.35),
+      new THREE.MeshLambertMaterial({ color: 0xb68b4c }),
+    );
+    mesh.position.set(x, 0.95, z);
+    mesh.rotation.y = yaw;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    this.fxGroup.add(mesh);
+    this.walls.push({ x, z, yaw, mesh });
+  }
+
+  placeGenerator(x: number, z: number): void {
+    const g = new THREE.Group();
+    const box = new THREE.Mesh(
+      new THREE.BoxGeometry(1.1, 0.85, 0.75),
+      new THREE.MeshLambertMaterial({ color: 0xd43b2c }),
+    );
+    box.position.y = 0.52;
+    box.castShadow = true;
+    const beacon = new THREE.Mesh(
+      new THREE.SphereGeometry(0.18, 8, 8),
+      new THREE.MeshBasicMaterial({ color: 0xffe066 }),
+    );
+    beacon.position.y = 1.25;
+    g.add(box, beacon);
+    g.position.set(x, 0.14, z);
+    const light = new THREE.PointLight(0xfff0b8, 22, 34);
+    light.position.set(x, 3.2, z);
+    this.fxGroup.add(g, light);
+    this.generators.push({ x, z, mesh: g, light });
+  }
+
+  setZonePortals(items: { to: ZoneId; slug: string; label: string; x: number; z: number }[]): void {
+    for (const p of this.portals) this.fxGroup.remove(p.mesh);
+    this.portals = [];
+    const ringMat = new THREE.MeshBasicMaterial({ color: 0x38d9a9, side: THREE.DoubleSide, transparent: true, opacity: 0.78 });
+    const pillarMat = new THREE.MeshBasicMaterial({ color: 0x38d9a9, transparent: true, opacity: 0.28 });
+    for (const it of items) {
+      const g = new THREE.Group();
+      const ring = new THREE.Mesh(new THREE.RingGeometry(2.8, 3.6, 24), ringMat);
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.y = 0.28;
+      const beam = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.6, 14, 16, 1, true), pillarMat);
+      beam.position.y = 7;
+      g.add(ring, beam);
+      g.position.set(it.x, 0, it.z);
+      this.fxGroup.add(g);
+      this.portals.push({ ...it, mesh: g });
+    }
+  }
+
+  update(dt: number, elapsed: number, focusX: number, focusZ: number): void {
+    if (this.raining) {
+      for (let i = 0; i < this.RAIN_COUNT; i++) {
+        const r = this.rainData[i];
+        r.oy -= r.sp * dt;
+        if (r.oy < 0.2) r.oy = 36 + Math.random() * 6;
+        this.dummy.position.set(focusX + r.ox, r.oy, focusZ + r.oz);
+        this.dummy.rotation.set(0, 0, 0.14);
+        this.dummy.scale.setScalar(1);
+        this.dummy.updateMatrix();
+        this.rainMesh.setMatrixAt(i, this.dummy.matrix);
+      }
+      this.rainMesh.instanceMatrix.needsUpdate = true;
+    }
+
+    // Animate fire pools
+    for (let i = this.fires.length - 1; i >= 0; i--) {
+      const f = this.fires[i];
+      f.ttl -= dt;
+      if (f.ttl <= 0) {
+        this.fxGroup.remove(f.mesh, f.light);
+        f.mesh.geometry.dispose();
+        this.fires.splice(i, 1);
+        continue;
+      }
+      const pulse = 0.85 + Math.sin(elapsed * 16 + i) * 0.15;
+      f.mesh.scale.setScalar(pulse * Math.min(1, f.ttl));
+      f.light.intensity = 12 * pulse * Math.min(1, f.ttl);
+    }
+
+    // Pulse zone portals
+    for (let i = 0; i < this.portals.length; i++) {
+      this.portals[i].mesh.rotation.y = elapsed * 0.8 + i;
+    }
+  }
+
+  clearAll(): void {
+    while (this.fxGroup.children.length > 0) this.fxGroup.remove(this.fxGroup.children[0]);
+    this.fires = [];
+    this.walls = [];
+    this.generators = [];
+    this.portals = [];
+  }
+}

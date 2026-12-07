@@ -56,7 +56,7 @@ export interface MapWaterLabel {
 }
 
 export interface HanoiMapDetailCache {
-  clippedWater: { poly: [number, number][]; name: string }[];
+  clippedWater: { poly: [number, number][]; name: string; holes?: [number, number][][] }[];
   waterLabels: MapWaterLabel[];
   bridges: BridgeSeg[];
   crosswalks: CrosswalkSpot[];
@@ -159,15 +159,18 @@ export function buildHanoiMapDetails(
   box: WorldBox,
   poles: { x: number; y: number }[] = [],
 ): HanoiMapDetailCache {
-  // 1. Clipped water polygons + labels
-  const clippedWater: { poly: [number, number][]; name: string }[] = [];
+  // 1. Clipped water polygons + inner island holes + labels
+  const clippedWater: { poly: [number, number][]; name: string; holes?: [number, number][][] }[] = [];
   const waterLabels: MapWaterLabel[] = [];
   for (let i = 0; i < map.water.length; i++) {
     const w = map.water[i];
     const name = canonicalWaterName(w, i);
     const clipped = clipPolyToBox(w.poly, box);
     if (clipped.length >= 3) {
-      clippedWater.push({ poly: clipped, name });
+      const clippedHoles = w.holes
+        ? w.holes.map((h) => clipPolyToBox(h, box)).filter((h) => h.length >= 3)
+        : undefined;
+      clippedWater.push({ poly: clipped, name, holes: clippedHoles && clippedHoles.length > 0 ? clippedHoles : undefined });
       if (name) {
         const c = polyCentroid(clipped);
         waterLabels.push({ x: c.x, y: c.y, name });
@@ -175,10 +178,10 @@ export function buildHanoiMapDetails(
     }
   }
 
-  // 2. Bridges (road segments whose midpoint lies inside a water body)
+  // 2. Bridges (road segments whose midpoint lies inside a water body, excluding islands)
   const bridges: BridgeSeg[] = [];
   const insideWater = (x: number, y: number): boolean =>
-    clippedWater.some((w) => pointInPoly(x, y, w.poly));
+    clippedWater.some((w) => pointInPoly(x, y, w.poly) && !(w.holes && w.holes.some((h) => pointInPoly(x, y, h))));
 
   for (const r of map.roads) {
     for (let i = 0; i < r.pts.length - 1; i++) {
@@ -302,6 +305,26 @@ export function buildHanoiMapDetails(
     } else if (poi.kind === 'place_of_worship') {
       props.push({ x: poi.x, y: poi.y + 2.5, kind: 'shrine_gate', color: 0x9c3224, angle: 0 });
     }
+  }
+
+  // 6b. Named major landmark buildings (PeakView Tower, Geleximco, CT2/CT3, Ga Thái Hà, Bệnh viện...)
+  for (const b of map.buildings) {
+    if (!b.name) continue;
+    const bb = polyBBox(b.poly);
+    const span = Math.max(bb.maxX - bb.minX, bb.maxY - bb.minY);
+    if (span < 18 && b.cat === 'house') continue;
+    const c = polyCentroid(b.poly);
+    if (c.x < box.minX || c.x > box.maxX || c.y < box.minY || c.y > box.maxY) continue;
+    if (landmarkPins.some((p) => p.name === b.name || Math.hypot(p.x - c.x, p.y - c.y) < 55)) continue;
+    const cat: MapLandmarkPin['category'] =
+      b.cat === 'hospital' ? 'hospital'
+      : b.cat === 'school' ? 'school'
+      : b.cat === 'religious' ? 'worship'
+      : b.cat === 'government' ? 'police'
+      : 'market';
+    const icon = cat === 'hospital' ? '✚' : cat === 'school' ? '⚑' : cat === 'worship' ? '⛩' : cat === 'police' ? '★' : '◆';
+    const color = cat === 'hospital' ? '#d94b4b' : cat === 'school' ? '#4a90d9' : cat === 'worship' ? '#d49a3a' : cat === 'police' ? '#5a78c8' : '#d8c27a';
+    landmarkPins.push({ x: c.x, y: c.y, name: b.name, category: cat, icon, color });
   }
 
   // 7. Overhead power lines connecting nearby utility poles (iconic Hanoi skyline!)
