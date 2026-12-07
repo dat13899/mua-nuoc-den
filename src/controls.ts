@@ -58,6 +58,9 @@ export const PC_CONTROL_ROWS: ControlRow[] = [
   { group: 'Di chuyển', key: 'Kéo chuột', codes: [], action: 'Xem xung quanh', ctx: 'any' },
   // --- Chiến đấu ---
   { group: 'Chiến đấu', key: 'J / Click chuột', codes: ['J'], action: 'Chém / Bắn', ctx: 'world', note: 'Giữ J để chém liên tục' },
+  // fix-shove: Space đã xô ngã zombie trong code từ GĐ29 (shove() —
+  // MapScene) nhưng bị giấu khỏi bảng này; hiện ra để tân thủ biết.
+  { group: 'Chiến đấu', key: 'Space', codes: ['SPACE'], action: 'Xô ngã zombie', ctx: 'world', note: 'Ngã 2,6 giây — đánh gần để giẫm kết liễu' },
   { group: 'Chiến đấu', key: 'R', codes: ['R'], action: 'Nạp đạn / Thông nòng', ctx: 'world', note: 'Súng kẹt: thông nòng; sửa xe: menu chuột phải / pill "Sửa xe"' },
   { group: 'Chiến đấu', key: '1 / 2', codes: ['ONE', 'TWO'], action: 'Ăn / Uống nhanh', ctx: 'world' },
   { group: 'Chiến đấu', key: '3', codes: ['THREE'], action: 'Tập thể dục', ctx: 'world' },
@@ -134,6 +137,8 @@ export const TOUCH_CONTROL_ROWS: TouchControlRow[] = [
   { key: 'Joystick', action: 'Nghiêng nhẹ = đi chậm' },
   { key: 'CHẠY', action: 'Chạy (bấm để bật/tắt)' },
   { key: 'ĐÁNH', action: 'Chém / Bắn (giữ liên tục)' },
+  // fix-shove: nút Xô cảm ứng (Space ảo) — hiện trong bảng Cảm ứng.
+  { key: 'Xô', action: 'Xô ngã zombie (Space)' },
   { key: 'Tương tác', action: 'E theo ngữ cảnh' },
   { key: 'Ăn / Uống', action: 'Ăn / Uống nhanh (1 / 2)' },
   { key: 'Vũ khí', action: 'Trang bị vũ khí (Q)' },
@@ -208,7 +213,7 @@ export interface ControlPanelLayout {
    *  bắt đầu bằng tiêu đề nhóm) — MenuScene render theo cột này. */
   columns: string[][];
   /** Có vẽ dòng ghi chú cuối panel không — màn thấp bỏ để đủ chỗ cho
-   *  17 hàng/cột (xem controlPanelLayout). */
+   *  18 hàng/cột (xem controlPanelLayout). */
   showNote: boolean;
 }
 
@@ -265,13 +270,14 @@ export function packControlColumns(
  *    readability của dự án: không chữ nào dưới 14px), panel rộng
  *    900px, đặt ở y=160 (như panel Help/Cài đặt) — 66 dòng vừa 881px.
  *  - Màn thấp (H < 500, điện thoại ngang): panel tràn từ y=8, hàng
- *    18px, chữ 14px, chia tab (tab 'pc' = 47 dòng + tiêu đề lặp /
- *    3 cột, tab 'touch' = 19 dòng + tiêu đề lặp / 2 cột).
+ *    17px, chữ 14px, chia tab (tab 'pc' = 50 dòng + tiêu đề lặp /
+ *    3 cột, tab 'touch' = 20 dòng + tiêu đề lặp / 2 cột).
  *  - uiux-fix (3b): cột chia theo NHÓM (packControlColumns) thay vì
  *    cắt đều theo số học — cột không bao giờ bắt đầu giữa nhóm mà
  *    thiếu tiêu đề. Màn thấp BỎ dòng ghi chú cuối panel (showNote =
- *    false) để rowsPerCol lên 17 — với 16 hàng/cột thì 47 dòng PC
- *    cần 4 cột và dòng dài nhất (252px) không vừa cột 196px. */
+ *    false) để rowsPerCol lên 18 — với 17 hàng/cột thì 50 dòng PC
+ *    cần 4 cột (fix-shove: 44 hàng PC + 6 tiêu đề nhóm = 50 dòng)
+ *    và dòng dài nhất (252px) không vừa cột 196px. */
 export function controlPanelLayout(
   W: number, H: number, includeTouch: boolean, tab: 'pc' | 'touch' = 'pc',
 ): ControlPanelLayout {
@@ -281,7 +287,12 @@ export function controlPanelLayout(
   const lines = compact
     ? (tab === 'touch' ? touchLines() : controlLines(false))
     : controlLines(includeTouch);
-  const rowH = compact ? 18 : 22;
+  const rowH = compact ? 17 : 22;
+  // fix-shove: compact rowH 17 (was 18) — 50 dòng PC (44 hàng + 6
+  // tiêu đề) cần 18 hàng/cột để giữ 3 cột ở 844x390 (colW 261px vừa
+  // dòng dài nhất 252px); với hàng 18px thì rowsPerCol chỉ 17 và bảng
+  // tràn sang 4 cột (colW 196px < 252px). Chữ 14px trong hàng 17px là
+  // line-height 1,2em chuẩn; panelH tính từ rowH nên khung không lệch.
   const fontPx = 14;
   const panelW = compact ? W - 40 : Math.min(900, W - 40);
   const panelY = compact ? 8 : 160;
@@ -295,7 +306,7 @@ export function controlPanelLayout(
   // ("Phím cố định theo mẫu Project Zomboid...") đè lên footer
   // ("Chết là hết..."): ở 1920x1000 ghi chú ở 962-982, footer ở
   // 970-996 (chồng 12px); ở 1396x881 khe hở chỉ 1px. Compact giữ
-  // ngân sách cũ: nó không có dòng ghi chú, và 17 hàng/cột là mức
+  // ngân sách cũ: nó không có dòng ghi chú, và 18 hàng/cột là mức
   // giữ tab PC ở 3 cột.
   const footerReserve = compact ? 8 : 32;
   const rowsPerCol = Math.max(1, Math.floor((H - footerReserve - panelY - overhead - tabH) / rowH));

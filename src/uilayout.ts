@@ -401,18 +401,23 @@ export function contextStripRect(
 // ---------------------------------------------------------------------------
 // Hint bar — full on wide screens, compact under 1100px (the old single
 // line is ~970px at 14px and clipped on an 844px screen).
+// fix-shove: thêm 'Space xô' (cả 4 dòng đi bộ) + 'Click phải ngắm'
+// (2 dòng full — ngắm chuột + rê camera bằng chuột phải, sửa cùng đợt);
+// CẮT 'Lăn chuột zoom' khỏi 2 dòng full để dòng không dài thêm quá
+// (~1170px đi bộ / ~1250px có súng ở 14px — vừa màn >=1280px; dòng
+// súng vốn đã ~1150px trước đó). Zoom vẫn có trong bảng Điều khiển.
 // ---------------------------------------------------------------------------
 export function hintBarText(driving: boolean, gun: boolean, W: number): string {
   if (driving) return 'W ga · S phanh/lùi · A/D lái · E xuống xe · L đèn pha · F đổ xăng · I túi đồ';
   const compact = W < 1100;
   if (gun) {
     return compact
-      ? 'WASD di chuyển · Shift chạy · J bắn · R nạp đạn · 1 ăn · 2 uống · E tương tác · I túi đồ'
-      : 'WASD di chuyển · Shift chạy · J bắn · R nạp đạn · 1 ăn · 2 uống · E tương tác · I túi đồ · B chế tạo · H sức khỏe · L kỹ năng · C lén lút · Lăn chuột zoom';
+      ? 'WASD di chuyển · Shift chạy · J bắn · R nạp đạn · Space xô · 1 ăn · 2 uống · E tương tác · I túi đồ'
+      : 'WASD di chuyển · Shift chạy · J bắn · R nạp đạn · Space xô · 1 ăn · 2 uống · E tương tác · I túi đồ · B chế tạo · H sức khỏe · L kỹ năng · C lén lút · Click phải ngắm';
   }
   return compact
-    ? 'WASD di chuyển · Shift chạy · J chém · 1 ăn · 2 uống · E tương tác · I túi đồ · B chế tạo'
-    : 'WASD di chuyển · Shift chạy · J chém · 1 ăn · 2 uống · E tương tác · I túi đồ · B chế tạo · H sức khỏe · L kỹ năng · C lén lút · Lăn chuột zoom';
+    ? 'WASD di chuyển · Shift chạy · J chém · Space xô · 1 ăn · 2 uống · E tương tác · I túi đồ · B chế tạo'
+    : 'WASD di chuyển · Shift chạy · J chém · Space xô · 1 ăn · 2 uống · E tương tác · I túi đồ · B chế tạo · H sức khỏe · L kỹ năng · C lén lút · Click phải ngắm';
 }
 
 /** Screen rect of the hint bar: centred, bottom edge 8px above the

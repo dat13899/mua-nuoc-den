@@ -370,8 +370,8 @@ check('melee unchanged: swing arc / durability path still runs for melee weapons
   scene.includes('private attack(): void') && scene.includes('this.swingT = SURVIVAL.swingTime'), '');
 
 // --- touch ------------------------------------------------------------------------
-check('touch: reload + clearJam map to R (31 actions total, old 27 kept, GĐ14 adds barricadeMetal/unbarricadeMetal)',
-  Object.keys(TOUCH_ACTION_KEY).length === 31 && TOUCH_ACTION_KEY.reload === 'R' &&
+check('touch: reload + clearJam map to R (32 actions total, old 31 kept + shove, fix-shove)',
+  Object.keys(TOUCH_ACTION_KEY).length === 32 && TOUCH_ACTION_KEY.reload === 'R' &&
   TOUCH_ACTION_KEY.clearJam === 'R' && TOUCH_ACTION_KEY.attack === 'J' &&
   TOUCH_ACTION_KEY.inventory === 'I' && TOUCH_ACTION_KEY.pause === 'ESC' &&
   TOUCH_ACTION_KEY.barricadeMetal === 'O' && TOUCH_ACTION_KEY.unbarricadeMetal === 'N', '');

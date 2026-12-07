@@ -88,6 +88,8 @@ function buildHits(L, actions, driving) {
     { kind: 'circle', x: L.attack.x, y: L.attack.y, r: L.attack.r, action: driving ? 'exitCar' : 'attack' },
     { kind: 'circle', x: L.interact.x, y: L.interact.y, r: L.interact.r, action: driving ? 'horn' : 'interact' },
   ];
+  // fix-shove: mirror y hệt TouchOverlay.update().
+  if (L.shove) hits.push({ kind: 'circle', x: L.shove.x, y: L.shove.y, r: L.shove.r, action: 'shove' });
   if (L.headlights) hits.push({ kind: 'circle', x: L.headlights.x, y: L.headlights.y, r: L.headlights.r, action: 'headlights' });
   if (L.refuel) hits.push({ kind: 'circle', x: L.refuel.x, y: L.refuel.y, r: L.refuel.r, action: 'refuel' });
   for (const b of [...L.quickRow, ...L.panelRow]) {

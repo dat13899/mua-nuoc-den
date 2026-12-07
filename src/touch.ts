@@ -196,7 +196,7 @@ export function joystickVector(x: number, y: number): { x: number; y: number } {
 // ---------------------------------------------------------------------------
 
 export type TouchActionId =
-  | 'attack' | 'interact' | 'run'
+  | 'attack' | 'shove' | 'interact' | 'run'
   | 'eat' | 'drink' | 'weapon' | 'sneak'
   | 'inventory' | 'health' | 'skills' | 'craft' | 'pause'
   | 'barricade' | 'unbarricade' | 'digPlot' | 'digWorms' | 'dismantle'
@@ -219,6 +219,9 @@ export type TouchActionId =
 export type KeyMappedTouchAction = Exclude<TouchActionId, 'interact2' | 'interact3'>;
 export const TOUCH_ACTION_KEY: Record<KeyMappedTouchAction, string> = {
   attack: 'J',
+  // fix-shove: nút Xô cảm ứng đi qua phím ảo Space — đúng phím mà
+  // MapScene đã đọc (keyJustDown('SPACE') -> shove()), không sửa scene.
+  shove: 'SPACE',
   interact: 'E',
   run: 'SHIFT',
   eat: 'ONE',
@@ -263,6 +266,7 @@ export const TOUCH_ACTION_KEY: Record<KeyMappedTouchAction, string> = {
  *  (74px trong vòng 64px, chữ T đầu bị cắt nửa). */
 export const TOUCH_ACTION_LABEL: Record<TouchActionId, string> = {
   attack: 'ĐÁNH',
+  shove: 'Xô', // fix-shove
   interact: 'Tương tác',
   run: 'CHẠY',
   eat: 'Ăn',
@@ -303,6 +307,9 @@ export const TOUCH_ACTION_LABEL: Record<TouchActionId, string> = {
 /** Nút nào giữ (held, vd ĐÁNH giữ để chém liên tục) và nút nào chỉ nhấn cạnh. */
 export const TOUCH_ACTION_HELD: Record<TouchActionId, boolean> = {
   attack: true,
+  // fix-shove: Xô là nhấn cạnh (1 lần xô mỗi lần bấm — MapScene đọc
+  // keyJustDown('SPACE')); giữ nút không xô liên tục.
+  shove: false,
   interact: false,
   run: false,
   eat: false,
@@ -497,6 +504,11 @@ export interface TouchLayout {
   run: CirclePos;
   attack: CirclePos;
   interact: CirclePos;
+  /** Nút Xô (Space ảo) — null khi đang lái (shove() tự return khi
+   *  driving) hoặc khi không còn chỗ vừa cho nút >=56px (màn thấp cỡ
+   *  L: vùng cấm HUD đáy 210 vs đỉnh CHẠY chỉ cách nhau ~56px). Quy
+   *  tắc GĐ49: nút không vừa thì ẩn thay vì chồng nút khác. */
+  shove: CirclePos | null;
   /** Nút nhỏ phía trên cụm lái (chỉ khi driving): đèn pha + đổ xăng. */
   headlights: CirclePos | null;
   refuel: CirclePos | null;
@@ -660,7 +672,9 @@ export function circleHitAreaCallback(
  *  THIẾT KẾ MỚI (touch-usability, sau khi user chơi trên điện thoại thật
  *  và chê "nút nhỏ, khó với"): bỏ hẳn cụm 9 nút ở ĐÁY-GIỮA (ngoài tầm
  *  với cả 2 ngón cái) — chia nút ra 2 cụm ngón cái 2 bên:
- *  - Ngón trái: joystick góc dưới-trái + CHẠY cạnh nó.
+ *  - Ngón trái: joystick góc dưới-trái + CHẠY cạnh nó + XÔ trên
+ *    CHẠY (landscape; portrait thì XÔ ở trái TƯƠNG TÁC — cụm phải).
+ *    Xô ẩn khi lái xe và ẩn khi không vừa chỗ (màn thấp cỡ L).
  *  - Ngón phải: ĐÁNH (to nhất, góc dưới-phải) + TƯƠNG TÁC cạnh nó +
  *    4 nút nhanh (Ăn/Uống ở đáy, trái TƯƠNG TÁC; Vũ khí/Lén nối vào
  *    đuôi hàng panel, cùng hàng y).
@@ -705,6 +719,9 @@ export function touchLayout(
   // TƯƠNG TÁC/CHẠY/lái) vẫn to lên ở L.
   const rowR = 32 * Math.min(s, 1);
   const smallR = 32 * s; // nút lái (đèn/đổ xăng)
+  // fix-shove: nút Xô cỡ nút hàng (đường kính 56/64/73,6px ở S/M/L —
+  // đạt chuẩn ngón cái 56px, cùng cỡ nút lái smallR).
+  const shoveR = 32 * s;
   // controls-rework: pill cao 44px ở cỡ M (nút chạm tối thiểu 44pt —
   // trước đây 40px; S = 39px, L = 51px). Vẫn vừa khoảng trống đáy ở
   // màn thấp nhất (844x390: 2 hàng pill cần 44*2+6 = 94px, còn 104px).
@@ -725,12 +742,28 @@ export function touchLayout(
   let run: CirclePos;
   let attack: CirclePos;
   let interact: CirclePos;
+  let shove: CirclePos | null = null;
   let headlights: CirclePos | null = null;
   let refuel: CirclePos | null = null;
   const quickRow: TouchLayout['quickRow'] = [];
   const panelRow: TouchLayout['panelRow'] = [];
   const contextPills: PillPos[] = [];
   let rotateHint: { x: number; y: number } | null = null;
+
+  // fix-shove: nút Xô vừa chỗ này không — trong màn + đủ khe 4px với
+  // mọi nút tròn đã đặt + ngoài vùng cấm HUD/stats (cùng luật với
+  // check_mobile layoutOk). Gọi sau khi cụm chính + hàng nút đã đặt.
+  const shoveFits = (x: number, y: number): boolean => {
+    if (x - shoveR < -0.5 || x + shoveR > W + 0.5 || y - shoveR < -0.5 || y + shoveR > H + 0.5) return false;
+    const cs: CirclePos[] = [joystick, run, attack, interact, ...quickRow, ...panelRow];
+    for (const c of cs) if (Math.hypot(x - c.x, y - c.y) < shoveR + c.r + 4 - 0.5) return false;
+    for (const z of touchExclusionZones(W)) {
+      const nx = Math.max(z.x, Math.min(x, z.x + z.w));
+      const ny = Math.max(z.y, Math.min(y, z.y + z.h));
+      if (Math.hypot(x - nx, y - ny) < shoveR - 0.5) return false;
+    }
+    return true;
+  };
 
   if (!portrait) {
     // --- Landscape: 2 cụm ngón cái + hàng panel trên đáy. ---
@@ -1000,6 +1033,21 @@ export function touchLayout(
         });
       }
     }
+    // fix-shove: nút XÔ trên CHẠY (cụm trái, ngón cái trái với tới —
+    // bên phải đã kín: trên ĐÁNH là đuôi hàng panel, trên TƯƠNG TÁC
+    // cũng vậy, và vùng cấm stats chặn từ trên xuống; đã quét brute
+    // force 844x390 cỡ L: không còn chỗ cho nút >=56px). Thử khe 12px
+    // rồi 4px — màn 390px cao cỡ M chỉ vừa với khe 4px; không vừa
+    // thì ẩn (null) thay vì chồng nút khác. Pills không đè được Xô:
+    // pills bắt đầu ở gapL = runX + runR + 8, mép phải Xô chỉ tới
+    // runX + shoveR (luôn <= runX + runR, cách pills >= 8px).
+    if (!driving) {
+      for (const gap of [12, 4]) {
+        const sx = runX;
+        const sy = runY - runR - gap - shoveR;
+        if (shoveFits(sx, sy)) { shove = { x: sx, y: sy, r: shoveR }; break; }
+      }
+    }
   } else {
     // --- Portrait: cụm đáy 2 tầng + 2 hàng ngang trên. ---
     const joyX = mSide + joyR;
@@ -1075,11 +1123,19 @@ export function touchLayout(
         });
       }
     }
+    // fix-shove: nút XÔ trái TƯƠNG TÁC, cùng hàng (ngón cái phải với
+    // tới, cạnh cụm ĐÁNH; trên TƯƠNG TÁC là hàng nhanh nên không đặt
+    // lên trên được). Ẩn khi lái; ẩn khi không vừa (phòng thủ — đã
+    // kiểm mọi cỡ đều vừa).
+    if (!driving) {
+      const sx = intX - intR - 12 - shoveR;
+      if (shoveFits(sx, intY)) shove = { x: sx, y: intY, r: shoveR };
+    }
     rotateHint = { x: W / 2, y: statsBottom + 8 };
   }
 
   const L: TouchLayout = {
-    portrait, joystick, run, attack, interact, headlights, refuel,
+    portrait, joystick, run, attack, interact, shove, headlights, refuel,
     quickRow, panelRow, contextPills, rotateHint, statsBottom, rowFontPx,
   };
   // Tay trái: mirror toàn bộ (x -> W - x; pill là hình chữ nhật nên
@@ -1092,6 +1148,7 @@ export function touchLayout(
     run: { ...L.run, x: W - L.run.x },
     attack: { ...L.attack, x: W - L.attack.x },
     interact: { ...L.interact, x: W - L.interact.x },
+    shove: L.shove ? { ...L.shove, x: W - L.shove.x } : null,
     headlights: L.headlights ? { ...L.headlights, x: W - L.headlights.x } : null,
     refuel: L.refuel ? { ...L.refuel, x: W - L.refuel.x } : null,
     quickRow: L.quickRow.map((b) => ({ ...b, x: W - b.x })),
@@ -1172,6 +1229,8 @@ export class TouchOverlay {
   private runLabel: Phaser.GameObjects.Text | null = null;
   private atkBtn: Phaser.GameObjects.Arc | null = null;
   private atkLabel: Phaser.GameObjects.Text | null = null;
+  private shoveBtn: Phaser.GameObjects.Arc | null = null; // fix-shove
+  private shoveLabel: Phaser.GameObjects.Text | null = null; // fix-shove
   private intBtn: Phaser.GameObjects.Arc | null = null;
   private intLabel: Phaser.GameObjects.Text | null = null;
   private lightBtn: Phaser.GameObjects.Arc | null = null;
@@ -1209,6 +1268,9 @@ export class TouchOverlay {
     this.runLabel = mk(s.add.text(0, 0, 'CHẠY', { fontFamily: UI_FONT, fontSize: '13px', color: '#e8e8e8' }).setOrigin(0.5));
     this.atkBtn = mk(s.add.circle(0, 0, 38, 0x5a1f1f, 0.65).setStrokeStyle(2, 0xd8a0a0, 0.9));
     this.atkLabel = mk(s.add.text(0, 0, 'ĐÁNH', { fontFamily: UI_FONT, fontSize: '15px', color: '#ffd8d8' }).setOrigin(0.5));
+    // fix-shove: nút Xô — nâu hổ phách, khác đỏ ĐÁNH để không bấm nhầm.
+    this.shoveBtn = mk(s.add.circle(0, 0, 26, 0x5a3a1f, 0.65).setStrokeStyle(2, 0xd8b878, 0.9));
+    this.shoveLabel = mk(s.add.text(0, 0, 'Xô', { fontFamily: UI_FONT, fontSize: '13px', color: '#ffe8b8' }).setOrigin(0.5));
     this.intBtn = mk(s.add.circle(0, 0, 32, 0x1f3a5a, 0.65).setStrokeStyle(2, 0xa0c8d8, 0.9));
     this.intLabel = mk(s.add.text(0, 0, 'Tương tác', { fontFamily: UI_FONT, fontSize: '12px', color: '#d8ecff' }).setOrigin(0.5));
     this.lightBtn = mk(s.add.circle(0, 0, 24, 0x2a332a, 0.6).setStrokeStyle(2, 0x8a8f8a, 0.8));
@@ -1267,6 +1329,7 @@ export class TouchOverlay {
     const driving = this.lastCtx?.driving ?? false;
     if (action === 'run') return this.runBtn;
     if (action === (driving ? 'exitCar' : 'attack')) return this.atkBtn;
+    if (action === 'shove') return this.shoveBtn; // fix-shove
     if (action === (driving ? 'horn' : 'interact')) return this.intBtn;
     if (action === 'headlights') return this.lightBtn;
     if (action === 'refuel') return this.fuelBtn;
@@ -1447,6 +1510,8 @@ export class TouchOverlay {
       { kind: 'circle', x: L.attack.x, y: L.attack.y, r: L.attack.r, action: driving ? 'exitCar' : 'attack' },
       { kind: 'circle', x: L.interact.x, y: L.interact.y, r: L.interact.r, action: driving ? 'horn' : 'interact' },
     ];
+    // fix-shove: nút Xô bấm qua phím ảo Space (TOUCH_ACTION_KEY.shove).
+    if (L.shove) this.hits.push({ kind: 'circle', x: L.shove.x, y: L.shove.y, r: L.shove.r, action: 'shove' });
     if (L.headlights) this.hits.push({ kind: 'circle', x: L.headlights.x, y: L.headlights.y, r: L.headlights.r, action: 'headlights' });
     if (L.refuel) this.hits.push({ kind: 'circle', x: L.refuel.x, y: L.refuel.y, r: L.refuel.r, action: 'refuel' });
     for (const b of [...L.quickRow, ...L.panelRow]) {
@@ -1498,6 +1563,16 @@ export class TouchOverlay {
     setCircle(this.intBtn, L.interact, ctx.driving ? 0x5a4a1f : 0x1f3a5a);
     setText(this.intLabel, L.interact.x, L.interact.y,
       fitFontSize(intStr, 12 * (L.interact.r / 34), 2 * L.interact.r - 6), intStr);
+    // fix-shove: nút XÔ — chỉ khi đi bộ và vừa chỗ (L.shove null khi
+    // lái xe / màn thấp cỡ L). Bấm -> phím ảo Space -> shove().
+    const showShove = !!L.shove;
+    this.shoveBtn?.setVisible(showShove);
+    this.shoveLabel?.setVisible(showShove);
+    if (showShove && L.shove) {
+      setCircle(this.shoveBtn, L.shove, 0x5a3a1f);
+      setText(this.shoveLabel, L.shove.x, L.shove.y,
+        fitFontSize('Xô', 13 * (L.shove.r / 26), 2 * L.shove.r - 6), 'Xô');
+    }
     // Nút nhỏ khi lái: đèn pha + đổ xăng (ẩn khi đi bộ).
     const showDrive = ctx.driving && L.headlights && L.refuel;
     this.lightBtn?.setVisible(!!showDrive);

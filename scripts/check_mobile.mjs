@@ -188,7 +188,7 @@ check('VirtualInput joystick: set + read back through the same dead-zone/clamp',
 const keysMatch = mapSceneSrc.match(/addKeys\(\s*'([^']+)'/);
 const registeredKeys = keysMatch ? keysMatch[1].split(',') : [];
 const EXPECTED_MAP = {
-  attack: 'J', interact: 'E', run: 'SHIFT',
+  attack: 'J', shove: 'SPACE', interact: 'E', run: 'SHIFT', // fix-shove: Xô -> Space ảo
   eat: 'ONE', drink: 'TWO', weapon: 'Q', sneak: 'C',
   inventory: 'I', health: 'H', skills: 'L', craft: 'B', pause: 'ESC',
   barricade: 'Z', unbarricade: 'N', digPlot: 'G', digWorms: 'V', dismantle: 'F',
@@ -198,8 +198,8 @@ const EXPECTED_MAP = {
   place: 'ENTER', cancelPlace: 'ESC',
   reload: 'R', clearJam: 'R', // GĐ11: gun reload / jam-clear (both = R)
 };
-check('mapping table has every touch action (31 actions: 27 + reload/clearJam, GĐ11 + barricadeMetal/unbarricadeMetal, GĐ14)',
-  Object.keys(TOUCH_ACTION_KEY).length === 31, String(Object.keys(TOUCH_ACTION_KEY).length));
+check('mapping table has every touch action (32 actions: 31 + shove, fix-shove)',
+  Object.keys(TOUCH_ACTION_KEY).length === 32, String(Object.keys(TOUCH_ACTION_KEY).length));
 let mapOk = true;
 let mapBad = '';
 for (const [action, key] of Object.entries(EXPECTED_MAP)) {
@@ -353,6 +353,8 @@ function layoutOk(W, H, size, leftHanded, driving, ctxCount) {
   ]) {
     if (!inBounds(c.x, c.y, c.r)) problems.push(`${name} out of bounds`);
   }
+  // fix-shove: nút Xô (null khi lái / màn thấp cỡ L) cũng phải trong màn.
+  if (L.shove && !inBounds(L.shove.x, L.shove.y, L.shove.r)) problems.push('shove out of bounds');
   if (L.headlights && !inBounds(L.headlights.x, L.headlights.y, L.headlights.r)) problems.push('headlights oob');
   if (L.refuel && !inBounds(L.refuel.x, L.refuel.y, L.refuel.r)) problems.push('refuel oob');
   for (const b of [...L.quickRow, ...L.panelRow]) {
@@ -372,16 +374,20 @@ function layoutOk(W, H, size, leftHanded, driving, ctxCount) {
     ['joystick', L.joystick], ['run', L.run], ['attack', L.attack], ['interact', L.interact],
     ...[...L.quickRow, ...L.panelRow].map((b) => [b.action, b]),
   ];
+  // fix-shove: nút Xô vào danh sách kiểm (đủ to, trong tầm với, không
+  // đè HUD/stats, không chồng nút khác) khi nó hiện.
+  if (L.shove) allCircles.push(['shove', L.shove]);
   if (L.headlights) allCircles.push(['headlights', L.headlights]);
   if (L.refuel) allCircles.push(['refuel', L.refuel]);
   const minDiam = {
-    S: { joystick: 112, run: 56, attack: 84, interact: 73, row: 56, drive: 56 },
-    M: { joystick: 128, run: 64, attack: 96, interact: 84, row: 64, drive: 64 },
-    L: { joystick: 147, run: 73, attack: 110, interact: 96, row: 64, drive: 73 },
+    S: { joystick: 112, run: 56, attack: 84, interact: 73, row: 56, drive: 56, shove: 56 },
+    M: { joystick: 128, run: 64, attack: 96, interact: 84, row: 64, drive: 64, shove: 64 },
+    L: { joystick: 147, run: 73, attack: 110, interact: 96, row: 64, drive: 73, shove: 64 },
   }[size];
   for (const [name, c] of allCircles) {
     const kind = name === 'joystick' ? 'joystick' : name === 'run' ? 'run'
       : name === 'attack' ? 'attack' : name === 'interact' ? 'interact'
+      : name === 'shove' ? 'shove'
       : name === 'headlights' || name === 'refuel' ? 'drive' : 'row';
     if (2 * c.r < minDiam[kind] - 0.5) problems.push(`${name} diameter ${(2 * c.r).toFixed(1)}px < ${minDiam[kind]}px at ${size}`);
   }
@@ -562,7 +568,7 @@ check('left-handed mirrors EVERY button (not just joystick/attack)',
             for (const [x, y] of pairs) {
               if (!approx(x.x + y.x, W) || !approx(x.y, y.y) || !approx(x.r, y.r)) return false;
             }
-            for (const [x, y] of [[a.headlights, b.headlights], [a.refuel, b.refuel]]) {
+            for (const [x, y] of [[a.headlights, b.headlights], [a.refuel, b.refuel], [a.shove, b.shove]]) {
               if ((x === null) !== (y === null)) return false;
               if (x && y && (!approx(x.x + y.x, W) || !approx(x.y, y.y) || !approx(x.r, y.r))) return false;
             }
@@ -663,6 +669,8 @@ const buildHits = (L, actions, driving) => {
     { kind: 'circle', x: L.attack.x, y: L.attack.y, r: L.attack.r, action: driving ? 'exitCar' : 'attack' },
     { kind: 'circle', x: L.interact.x, y: L.interact.y, r: L.interact.r, action: driving ? 'horn' : 'interact' },
   ];
+  // fix-shove: mirror y hệt TouchOverlay.update().
+  if (L.shove) hits.push({ kind: 'circle', x: L.shove.x, y: L.shove.y, r: L.shove.r, action: 'shove' });
   for (const b of [...L.quickRow, ...L.panelRow]) {
     hits.push({ kind: 'circle', x: b.x, y: b.y, r: b.r, action: b.action });
   }

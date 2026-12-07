@@ -34,6 +34,13 @@ if (mobile.status !== 0) {
   failed = true;
   console.log(`!! check_mobile.mjs FAILED (exit ${mobile.status})`);
 }
+// Shove (Space) surfaced: key table + hint bar + touch button (fix-shove)
+console.log('\n=== check_shove.mjs ===');
+const shove = spawnSync(process.execPath, ['scripts/check_shove.mjs'], { stdio: 'inherit' });
+if (shove.status !== 0) {
+  failed = true;
+  console.log(`!! check_shove.mjs FAILED (exit ${shove.status})`);
+}
 // Post-UI-polish corner-anchor fix check (not a numbered phase)
 console.log('\n=== check_anchor.mjs ===');
 const anchor = spawnSync(process.execPath, ['scripts/check_anchor.mjs'], { stdio: 'inherit' });
