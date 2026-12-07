@@ -408,6 +408,19 @@ import {
   rollMetaEvent,
 } from '../metaEvents';
 import { contextMenuLabel, findNearestWithin, formatMilestoneBadge } from '../sceneHelpers';
+// FLOAT PROMPT: nhãn tương tác nổi ngay cạnh vật (xem src/floatprompt.ts)
+import {
+  DOOR_MENU_ACTION_LABEL,
+  FLOAT_PROMPT_DY_PRIMARY,
+  FLOAT_PROMPT_DY_SECONDARY,
+  FLOAT_PROMPT_MAX,
+  clampPromptPos,
+  doorMenuActions,
+  floatPromptSlots,
+  floatPromptText,
+  pointInPromptRect,
+  promptHitRect,
+} from '../floatprompt';
 // GĐ32–GĐ34: Hanoi 1993 NPCs & barter, Escape from Hanoi campaign/challenges, Paper-Doll & zombie roles
 import {
   NPC_ROLE_LABEL,
@@ -1343,6 +1356,14 @@ type InteractKind =
   // hiện trong menu chuột phải / pill 'Sửa xe' (mục tổng hợp, không do
   // updateNearestInteract gom — xem openContextMenu).
   | 'repairCar'
+  // FLOAT PROMPT (menu fix): hành động của cửa trong menu chuột phải —
+  // chắn ván / gỡ ván / hàn thép / gỡ thép (mục tổng hợp như
+  // 'repairCar', không do updateNearestInteract gom — xem
+  // openContextMenuAt; bấm vào đi qua tryBarricade* với bIdx rõ ràng).
+  | 'barricadeDoor'
+  | 'weldDoor'
+  | 'unbarricadeDoor'
+  | 'unweldDoor'
   // GĐ73: strip a window off a donor car / fit a spare pane (pill kinds)
   | 'removeWindow'
   | 'installWindow'
@@ -1650,6 +1671,11 @@ export class MapScene extends Phaser.Scene {
   private contextMenuOpen = false;
   private contextMenu: Phaser.GameObjects.Container | null = null;
   private contextMenuRect = { x: 0, y: 0, w: 0, h: 0 };
+  // FLOAT PROMPT: 3 nhãn nổi (Text scrollFactor 0, tạo lười trong
+  // updateFloatPrompts) + hit rect màn hình của chúng (để tapFloatPrompt
+  // hit test thủ công theo mẫu eye-fix2 — KHÔNG dùng setInteractive).
+  private floatPromptTexts: Phaser.GameObjects.Text[] = [];
+  private floatPromptRects: { x: number; y: number; w: number; h: number; target: Interactable }[] = [];
   private notice = '';
   private noticeT = 0; // s left to show the notice
   // GĐ67: the heavy-load hint was already shown this carrying
@@ -2683,6 +2709,10 @@ export class MapScene extends Phaser.Scene {
         return;
       }
       if (this.anyPanelOpen() && this.pointerOnPanel(pointer.x, pointer.y)) return;
+      // FLOAT PROMPT: bấm/chạm vào nhãn nổi thì làm luôn việc đó (không
+      // drag/đánh nữa) — kiểm tra TRƯỚC touchOverlay và drag-pan, theo
+      // mẫu hit test thủ công của eye-fix2.
+      if (this.tapFloatPrompt(pointer.x, pointer.y)) return;
       // A3: chuột trái CHỈ đánh, chuột phải mới rê camera; cảm ứng giữ
       // nguyên (1 ngón rê, tap = đánh). Nút giữa / nút khác: bỏ qua.
       const isTouch = pointer.wasTouch;
@@ -4397,6 +4427,9 @@ export class MapScene extends Phaser.Scene {
       this.hudTimer = 0;
       this.updateHud();
     }
+    // FLOAT PROMPT: nhãn nổi bám theo vật — cập nhật mỗi frame ở mọi
+    // nhánh (đi bộ / lái xe / ngủ) để nhãn ẩn ngay khi không còn hợp lệ.
+    this.updateFloatPrompts();
   }
 
   // --- GĐ10: ambient audio (footsteps / zombie groans / rain / engine) ---
@@ -9818,6 +9851,15 @@ export class MapScene extends Phaser.Scene {
     // Thứ tự ưu tiên của E không đổi: best vẫn là dist nhỏ nhất.
     const all: Interactable[] = [];
     const consider = (c: Interactable): void => {
+      // FLOAT PROMPT (menu fix): cùng 1 mục tiêu (cùng khóa ổn định)
+      // chỉ gom 1 lần. buildGrids() đưa mỗi nhà vào MỌI cell mà bbox
+      // của nó phủ lên, nên nhà nào phủ 2 cell trong vùng 3×3 quanh
+      // người chơi thì cửa/cửa sổ của nó bị gom 2 lần với cùng dist —
+      // menu chuột phải hiện "Mở cửa" ×2 (kiểm mắt 13:26). Cùng 1 vị
+      // trí + cùng defId (2 món giống hệt rơi chồng lên nhau) cũng chỉ
+      // gom 1 lần — nhặt xong món thứ nhất thì món thứ hai hiện ra ở
+      // lần quét sau.
+      if (all.some((x) => this.interactKey(x) === this.interactKey(c))) return;
       all.push(c);
       if (!best || c.dist < best.dist) best = c;
     };
@@ -10446,6 +10488,302 @@ export class MapScene extends Phaser.Scene {
     this.nearInteracts = all.sort((a, b) => a.dist - b.dist);
   }
 
+  // --- FLOAT PROMPT: nhãn tương tác nổi ngay cạnh vật --------------------
+  // Thay nút "Tương tác" cố định dưới màn hình + 2–3 pill cố định của
+  // fix-interact-loot (W3). Nhãn bám theo vật: chiếu điểm neo (world,
+  // mét) -> iso worldToScreen -> screen px ((p - camTarget) * zoom +
+  // W/2 — đúng công thức camera centerOn) -> screenToUiPoint + scale
+  // 1/zoom (cùng mẫu của context menu, để nhãn luôn cùng cỡ chữ dù
+  // zoom đổi). Nhãn lệch lên trên vật để không che vật, kẹp trong mép
+  // màn hình, ẩn khi vật ngoài màn hình / panel mở / lái xe / ngủ.
+
+  /** Điểm neo của mục tương tác, theo mét world (điểm giữa cửa, giữa
+   *  cửa sổ, tâm xe/xác/đồ rơi, vị trí người chơi với hành động không
+   *  có vật...). Trả null khi không định vị được -> nhãn ẩn. */
+  private interactAnchor(t: Interactable): { x: number; y: number } | null {
+    switch (t.kind) {
+      case 'door': {
+        if (t.building === undefined) return null;
+        const d = this.getDoor(t.building);
+        return { x: d.mid.x, y: d.mid.y };
+      }
+      case 'barricadeDoor':
+      case 'weldDoor':
+      case 'unbarricadeDoor':
+      case 'unweldDoor': {
+        if (t.building === undefined) return null;
+        const d = this.getDoor(t.building);
+        return { x: d.mid.x, y: d.mid.y };
+      }
+      case 'window': {
+        if (t.building === undefined || t.winIdx === undefined) return null;
+        const w = this.getWindows(t.building)[t.winIdx];
+        return w ? { x: w.mid.x, y: w.mid.y } : null;
+      }
+      case 'stairs': {
+        if (t.building === undefined) return null;
+        const s = this.getStairwell(t.building);
+        return s ? { x: s.x, y: s.y } : null;
+      }
+      case 'rope': {
+        const rp = this.sheetRopes.find((r) => r.key === t.ropeKey);
+        if (!rp) return null;
+        // leo lên thì neo ở đầu trên, leo xuống thì neo ở đầu dưới
+        const dir = canClimbSheetRope(this.player.x, this.player.y, this.playerFloor, rp);
+        return dir === 'up' ? { x: rp.topX, y: rp.topY } : { x: rp.groundX, y: rp.groundY };
+      }
+      case 'bike': {
+        const b = t.bike !== undefined ? this.bikes[t.bike] : undefined;
+        return b ? { x: b.x, y: b.y } : null;
+      }
+      case 'npc': {
+        const n = this.npcs.find((x) => x.id === t.npcId);
+        return n ? { x: n.x, y: n.y } : null;
+      }
+      case 'radio_station':
+        return { x: this.extraction.radioX, y: this.extraction.radioY };
+      case 'zone_portal': {
+        const p = this.zonePortals.find((x) => x.to === t.portalTo);
+        return p ? { x: p.x, y: p.y } : null;
+      }
+      case 'wartime_bunker': {
+        const b = this.bunkers.find((x) => x.id === t.bunkerId);
+        return b ? { x: b.x, y: b.y } : null;
+      }
+      case 'coop_heal': {
+        const o = this.coopClient?.others().find((x) => x.id === t.coopTargetId);
+        return o ? { x: o.x, y: o.y } : null;
+      }
+      case 'container':
+      case 'bed':
+      case 'stove':
+      case 'sink':
+      case 'tv': {
+        if (t.building === undefined || t.furn === undefined) return null;
+        const f = this.interiors.get(t.building)?.furniture.find((x) => x.id === t.furn);
+        return f ? { x: f.x, y: f.y } : null;
+      }
+      case 'crate': {
+        const c = t.crate !== undefined ? this.built[t.crate] : undefined;
+        return c ? { x: c.x, y: c.y } : null;
+      }
+      case 'collector': {
+        const c = t.collector !== undefined ? this.built[t.collector] : undefined;
+        return c ? { x: c.x, y: c.y } : null;
+      }
+      case 'composter': {
+        const c = t.composter !== undefined ? this.built[t.composter] : undefined;
+        return c ? { x: c.x, y: c.y } : null;
+      }
+      case 'generator': {
+        const c = t.generator !== undefined ? this.generators[t.generator] : undefined;
+        return c ? { x: c.x, y: c.y } : null;
+      }
+      case 'campfire': {
+        const c = this.campfires.find((x) => x.id === t.campfire);
+        return c ? { x: c.x, y: c.y } : null;
+      }
+      case 'trap': {
+        const tr = this.traps.find((x) => x.id === t.trap);
+        return tr ? { x: tr.x, y: tr.y } : null;
+      }
+      case 'car':
+      case 'repairCar': {
+        const c = t.car !== undefined ? this.cars[t.car] : undefined;
+        return c ? { x: c.x, y: c.y } : null;
+      }
+      case 'removeWindow':
+      case 'installWindow': {
+        const c = t.car !== undefined ? this.cars[t.car] : undefined;
+        return c ? { x: c.x, y: c.y } : null;
+      }
+      case 'pump': {
+        const p = t.pump !== undefined ? this.fuelPumps[t.pump] : undefined;
+        return p ? { x: p.x, y: p.y } : null;
+      }
+      case 'ground':
+        return t.ground ? { x: t.ground.x, y: t.ground.y } : null;
+      case 'corpse':
+      case 'burnCorpse': {
+        const c = this.corpses.find((x) => x.id === t.corpse);
+        return c ? { x: c.x, y: c.y } : null;
+      }
+      case 'butcher': {
+        const c = this.rabbitCarcasses.find((x) => x.id === t.rabbitCarcass);
+        return c ? { x: c.x, y: c.y } : null;
+      }
+      case 'butcherDeer': {
+        const c = this.deerCarcasses.find((x) => x.id === t.deerCarcass);
+        return c ? { x: c.x, y: c.y } : null;
+      }
+      case 'butcherFawn': {
+        const c = this.fawnCarcasses.find((x) => x.id === t.fawnCarcass);
+        return c ? { x: c.x, y: c.y } : null;
+      }
+      case 'plot': {
+        if (t.plot === undefined) return null;
+        const p = this.plots.get(t.plot);
+        return p ? { x: p.x, y: p.y } : null;
+      }
+      case 'wash': {
+        // vòi nước -> neo ở bồn; thùng mưa -> neo ở thùng; sông/hồ ->
+        // neo ở người chơi (mép nước gần nhất không có điểm cố định).
+        if (t.washSource === 'sink' && t.building !== undefined && t.furn !== undefined) {
+          const f = this.interiors.get(t.building)?.furniture.find((x) => x.id === t.furn);
+          return f ? { x: f.x, y: f.y } : null;
+        }
+        if (t.washSource === 'collector' && t.collector !== undefined) {
+          const c = this.built[t.collector];
+          return c ? { x: c.x, y: c.y } : null;
+        }
+        return { x: this.player.x, y: this.player.y };
+      }
+      case 'sleepFloor':
+      case 'exercise':
+      case 'forage':
+      case 'leaves':
+      case 'fish':
+      case 'fill':
+        // hành động không có vật: neo ở vị trí người chơi.
+        return { x: this.player.x, y: this.player.y };
+      default:
+        return null;
+    }
+  }
+
+  /** Vật này có nhìn thấy được từ chỗ người chơi đứng không — đang ở
+   *  trong nhà thì chỉ hiện vật trong cùng nhà (hoặc neo ở người chơi);
+   *  vật ngoài nhà (xe/xác/đồ rơi sau tường, cửa nhà bên cạnh) bị
+   *  tường/mái đã fade che khuất nên nhãn ẩn. */
+  private floatPromptVisible(t: Interactable, anchor: { x: number; y: number }): boolean {
+    if (this.currentBuilding < 0) return true;
+    if (t.building !== undefined) return t.building === this.currentBuilding;
+    if (
+      t.kind === 'sleepFloor' || t.kind === 'exercise' || t.kind === 'forage' ||
+      t.kind === 'leaves' || t.kind === 'fish' || t.kind === 'fill' ||
+      (t.kind === 'wash' && t.washSource === 'water')
+    ) {
+      return true;
+    }
+    const b = this.map.buildings[this.currentBuilding];
+    return b ? pointInPoly(anchor.x, anchor.y, b.poly) : true;
+  }
+
+  /** Cập nhật nhãn nổi mỗi frame (gọi ở cuối update() — mọi nhánh). */
+  private updateFloatPrompts(): void {
+    if (this.floatPromptTexts.length === 0) {
+      for (let i = 0; i < FLOAT_PROMPT_MAX; i++) {
+        const t = this.add
+          .text(0, 0, '', {
+            fontFamily: UI_FONT,
+            fontSize: i === 0 ? '13px' : '11px',
+            color: '#ffffff',
+            backgroundColor: 'rgba(12,16,20,0.82)',
+            padding: { x: 8, y: 5 },
+          })
+          .setOrigin(0.5, 0.5)
+          .setScrollFactor(0)
+          .setDepth(1500)
+          .setVisible(false);
+        this.floatPromptTexts.push(t);
+      }
+    }
+    this.floatPromptRects = [];
+    // giữ hành vi ẩn như nút cố định cũ: panel mở / tạm dừng / chết /
+    // ngủ / lái xe / đạp xe / menu chuột phải đang mở -> không nhãn.
+    const show =
+      !this.paused &&
+      !this.gameOver &&
+      !this.sleeping &&
+      this.driving === null &&
+      this.ridingBike === null &&
+      !this.anyPanelOpen() &&
+      !this.contextMenuOpen &&
+      this.nearInteracts.length > 0;
+    if (!show) {
+      for (const t of this.floatPromptTexts) t.setVisible(false);
+      return;
+    }
+    const z = this.cameras.main.zoom || 1;
+    const W = this.scale.width;
+    const H = this.scale.height;
+    const slots = floatPromptSlots(this.nearInteracts, this.touchControlsOn);
+    slots.forEach((slot, i) => {
+      const obj = this.floatPromptTexts[i];
+      const anchor = this.interactAnchor(slot);
+      if (!anchor || !this.floatPromptVisible(slot, anchor)) {
+        obj.setVisible(false);
+        return;
+      }
+      // chiếu điểm neo ra screen px (cùng công thức camera centerOn)
+      const p = worldToScreen(anchor.x, anchor.y, 0);
+      const sx = (p.x - this.camTarget.x) * z + W / 2;
+      const sy = (p.y - this.camTarget.y) * z + H / 2;
+      // vật ngoài màn hình -> ẩn (không kẹp nhãn vào mép thay vật).
+      if (sx < 0 || sx > W || sy < 0 || sy > H) {
+        obj.setVisible(false);
+        return;
+      }
+      const label = floatPromptText(slot.kind, slot.label, !this.touchControlsOn);
+      if (obj.text !== label) obj.setText(label);
+      const w = obj.width;
+      const h = obj.height;
+      const dy = slot.primary ? FLOAT_PROMPT_DY_PRIMARY : FLOAT_PROMPT_DY_SECONDARY;
+      // nhãn không đè lên nhân vật hay zombie: nếu rect nhãn chạm rect
+      // của người chơi / zombie gần đó thì đẩy nhãn lên trên thêm 1 lần
+      // mỗi vật (tối đa 3 lần — đủ cho 1 cụm vây quanh).
+      let cy = sy + dy;
+      let cx = sx;
+      for (let nudge = 0; nudge < 3; nudge++) {
+        const rect = { x: cx - w / 2, y: cy - h / 2, w, h };
+        const overlaps = (ox: number, oy: number): boolean => {
+          const op = worldToScreen(ox, oy, 0);
+          const osx = (op.x - this.camTarget.x) * z + W / 2;
+          const osy = (op.y - this.camTarget.y) * z + H / 2;
+          return osx + 18 > rect.x && osx - 18 < rect.x + rect.w && osy > rect.y - 36 && osy < rect.y + rect.h;
+        };
+        let hit = overlaps(this.player.x, this.player.y);
+        if (!hit) {
+          for (const zb of this.zombies) {
+            if (Math.hypot(zb.x - anchor.x, zb.y - anchor.y) > 5) continue;
+            if (overlaps(zb.x, zb.y)) {
+              hit = true;
+              break;
+            }
+          }
+        }
+        if (!hit) break;
+        cy -= h + 6;
+      }
+      const cl = clampPromptPos(cx, cy, w, h, W, H);
+      cx = cl.x;
+      cy = cl.y;
+      const ui = this.screenToUiPoint(cx, cy);
+      obj.setPosition(ui.x, ui.y).setScale(1 / z).setVisible(true);
+      const hr = promptHitRect(cx, cy, w, h);
+      this.floatPromptRects.push({ ...hr, target: slot });
+    });
+    for (let i = slots.length; i < FLOAT_PROMPT_MAX; i++) {
+      this.floatPromptTexts[i].setVisible(false);
+    }
+  }
+
+  /** Bấm/chạm vào nhãn nổi: làm luôn việc đó (E qua nhãn). Trả true
+   *  khi đã ăn click — pointerdown không drag/đánh nữa. */
+  private tapFloatPrompt(x: number, y: number): boolean {
+    for (const r of this.floatPromptRects) {
+      if (!pointInPromptRect(x, y, r)) continue;
+      // mục đã đổi / đi xa giữa 2 frame thì không làm (nhãn dựng lại
+      // mỗi frame nên trường hợp này hiếm — vẫn kiểm cho chắc).
+      if (!this.nearInteracts.some((n) => this.interactKey(n) === this.interactKey(r.target))) {
+        return false;
+      }
+      this.interact(r.target);
+      return true;
+    }
+    return false;
+  }
+
   /** Press E: door / container / ground item / bed / crate (nearest wins).
    * fix-interact-loot (A4): menu chuột phải / pill cảm ứng truyền đúng
    * mục đã chọn; không truyền gì thì lấy mục gần nhất như cũ (E). */
@@ -10454,6 +10792,16 @@ export class MapScene extends Phaser.Scene {
     if (!t) return;
     if (t.kind === 'door' && t.building !== undefined) {
       this.toggleDoor(t.building);
+    } else if (
+      (t.kind === 'barricadeDoor' || t.kind === 'weldDoor' || t.kind === 'unbarricadeDoor' || t.kind === 'unweldDoor') &&
+      t.building !== undefined
+    ) {
+      // FLOAT PROMPT (menu fix): hành động của cửa từ menu chuột phải —
+      // đi qua tryBarricade* với bIdx rõ ràng (không dùng nearestBarricade
+      // vì menu có thể chọn cửa thứ 2–3, không phải cửa gần nhất).
+      if (t.kind === 'barricadeDoor') this.tryBarricade(t.building);
+      else if (t.kind === 'weldDoor') this.tryBarricadeMetal(t.building);
+      else this.tryUnbarricade(t.building);
     } else if (t.kind === 'window' && t.building !== undefined && t.winIdx !== undefined) {
       this.interactWindow(t.building, t.winIdx);
     } else if (t.kind === 'stairs' && t.building !== undefined) {
@@ -10647,6 +10995,12 @@ export class MapScene extends Phaser.Scene {
   /** Mục menu còn trong tầm tương tác không (tính lại mỗi frame). */
   private isStillNear(t: Interactable): boolean {
     if (t.kind === 'repairCar') return this.nearestCarIdx() === t.car;
+    // FLOAT PROMPT (menu fix): hành động của cửa không nằm trong
+    // nearInteracts — kiểm tra trực tiếp cửa còn trong tầm mở không.
+    if (t.kind === 'barricadeDoor' || t.kind === 'weldDoor' || t.kind === 'unbarricadeDoor' || t.kind === 'unweldDoor') {
+      if (t.building === undefined) return false;
+      return distToDoorOpening(this.player.x, this.player.y, this.getDoor(t.building)) < DOOR_REACH;
+    }
     const k = this.interactKey(t);
     return this.nearInteracts.some((n) => this.interactKey(n) === k);
   }
@@ -10671,6 +11025,36 @@ export class MapScene extends Phaser.Scene {
       }
     }
     if (items.length === 0) return;
+    // FLOAT PROMPT (menu fix): cửa trong menu hiện ĐỦ hành động hợp lệ
+    // theo trạng thái (mở/đóng đã có trong nearInteracts; chắn ván /
+    // gỡ ván / hàn thép / gỡ thép bổ sung ở đây) — kiểm mắt 13:26 thấy
+    // menu chỉ có "Mở cửa" ×2, thiếu Chắn cửa/Hàn cửa. Chỉ gate theo
+    // trạng thái cửa (xem doorMenuActions); thiếu búa/ván/mỏ hàn thì
+    // tryBarricade* báo lý do bằng notice khi bấm.
+    for (const it of [...items]) {
+      if (it.kind !== 'door' || it.building === undefined) continue;
+      const s = this.barricadeOf(it.building);
+      for (const a of doorMenuActions({
+        broken: s.doorHp <= 0,
+        planks: s.planks,
+        metal: s.metal,
+        maxPlanks: BARRICADE.maxPlanks,
+        maxMetal: BARRICADE.maxMetalPlates,
+      })) {
+        items.push({ kind: a, label: DOOR_MENU_ACTION_LABEL[a], dist: it.dist + 0.01, building: it.building });
+      }
+    }
+    // FLOAT PROMPT (menu fix): đai an toàn cuối — cùng hành động + cùng
+    // mục tiêu (cùng khóa) chỉ hiện 1 lần trong menu, dù nearInteracts
+    // hay phần bổ sung ở trên có đưa trùng vào.
+    {
+      const seen = new Set<string>();
+      for (let i = items.length - 1; i >= 0; i--) {
+        const k = this.interactKey(items[i]);
+        if (seen.has(k)) items.splice(i, 1);
+        else seen.add(k);
+      }
+    }
     this.openContextMenu(sx, sy, items);
   }
 
@@ -15346,8 +15730,11 @@ export class MapScene extends Phaser.Scene {
   }
 
   // -- barricade / dismantle / build actions (B / N / F / placement) --
-  private tryBarricade(): void {
-    const t = this.nearestBarricade;
+  private tryBarricade(bIdx?: number): void {
+    // FLOAT PROMPT (menu fix): bIdx rõ ràng khi bấm từ menu chuột phải
+    // (cửa được chọn có thể không phải cửa gần nhất); không truyền thì
+    // giữ hành vi cũ — cửa gần nhất, không có thì chắn cửa sổ.
+    const t = bIdx !== undefined ? { bIdx, dist: 0 } : this.nearestBarricade;
     if (!t) {
       if (this.nearestWindow) {
         this.tryBarricadeWindow(this.nearestWindow.bIdx, this.nearestWindow.winIdx);
@@ -15396,8 +15783,10 @@ export class MapScene extends Phaser.Scene {
    * the welding torch is the tool (kept, not consumed). Max 2 plates
    * per door; one plate is 60 + 6/level HP — twice a wooden plank.
    */
-  private tryBarricadeMetal(): void {
-    const t = this.nearestBarricade;
+  private tryBarricadeMetal(bIdx?: number): void {
+    // FLOAT PROMPT (menu fix): bIdx rõ ràng khi bấm từ menu chuột phải
+    // (xem tryBarricade); không truyền thì giữ hành vi cũ.
+    const t = bIdx !== undefined ? { bIdx, dist: 0 } : this.nearestBarricade;
     if (!t) {
       this.showNotice('Không có cửa nào gần đây để hàn thép');
       return;
@@ -15441,8 +15830,13 @@ export class MapScene extends Phaser.Scene {
     });
   }
 
-  private tryUnbarricade(): void {
-    const t = this.nearestBarricade;
+  private tryUnbarricade(bIdx?: number): void {
+    // FLOAT PROMPT (menu fix): bIdx rõ ràng khi bấm từ menu chuột phải
+    // (xem tryBarricade); không truyền thì giữ hành vi cũ — cửa gần
+    // nhất, không có thì gỡ ván cửa sổ. Thép là lớp ngoài cùng nên
+    // luôn gỡ thép trước (mục 'Gỡ ván' trong menu chỉ hiện khi metal
+    // đã = 0 nên không bao giờ vào nhầm nhánh thép).
+    const t = bIdx !== undefined ? { bIdx, dist: 0 } : this.nearestBarricade;
     if (!t) {
       if (this.nearestWindow) {
         this.tryUnbarricadeWindow(this.nearestWindow.bIdx, this.nearestWindow.winIdx);

@@ -970,5 +970,14 @@ if (interactloot.status !== 0) {
   failed = true;
   console.log(`!! check_interactloot.mjs FAILED (exit ${interactloot.status})`);
 }
+// FLOAT PROMPT: gợi ý tương tác nổi ngay cạnh vật (bỏ nút Tương tác
+// cố định + pill interact2/3), menu chuột phải hiện đủ hành động của
+// cửa + khử trùng lặp, tap nhãn nổi làm luôn việc đó.
+console.log('\n=== check_floatprompt.mjs ===');
+const floatprompt = spawnSync(process.execPath, ['scripts/check_floatprompt.mjs'], { stdio: 'inherit' });
+if (floatprompt.status !== 0) {
+  failed = true;
+  console.log(`!! check_floatprompt.mjs FAILED (exit ${floatprompt.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

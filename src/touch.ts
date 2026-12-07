@@ -460,10 +460,11 @@ export interface TouchContext {
   /** Loại + nhãn đầy đủ của prompt tương tác gần nhất (nearestInteract). */
   interactKind: string | null;
   interactLabel: string | null;
-  /** fix-interact-loot (A4): các tương tác khả thi gần đó, đã xếp theo
-   *  khoảng cách (cùng danh sách menu chuột phải trên PC, tối đa 3) —
-   *  nút TƯƠNG TÁC tròn là mục [0], pill interact2/interact3 là mục
-   *  [1]/[2]. Thiếu (code cũ / ctx tổng hợp trong check) = chỉ 1 mục. */
+  /** FLOAT PROMPT: các tương tác khả thi gần đó, đã xếp theo khoảng
+   *  cách (cùng danh sách menu chuột phải trên PC, tối đa 3) — giữ lại
+   *  cho check / tương thích, nhưng KHÔNG còn sinh pill nữa: nhãn nổi
+   *  cạnh vật đọc thẳng nearInteracts trong MapScene. Thiếu (code cũ /
+   *  ctx tổng hợp trong check) = chỉ 1 mục. */
   interactOptions?: { kind: string; label: string }[];
   /** Số ván đang chắn cửa gần nhất; null nếu không gần cửa nào. */
   doorPlanks: number | null;
@@ -497,13 +498,10 @@ export function contextButtons(ctx: TouchContext): TouchActionId[] {
   if (ctx.driving || ctx.paused || ctx.gameOver || ctx.sleeping || ctx.panelOpen) return [];
   if (ctx.placing) return ['place', 'cancelPlace'];
   const out: TouchActionId[] = [];
-  // fix-interact-loot (A4): tương tác gần thứ 2 / 3 lên pill — nút
-  // TƯƠNG TÁC tròn đã là mục gần nhất [0]. Đặt trước các pill khác
-  // (đây là hành động E, quan trọng nhất); ctx cũ không có
-  // interactOptions thì không đổi gì (check_mobile giữ nguyên).
-  const opts = ctx.interactOptions ?? [];
-  if (opts.length > 1) out.push('interact2');
-  if (opts.length > 2) out.push('interact3');
+  // FLOAT PROMPT: pill interact2/interact3 ĐÃ BỎ — món gần thứ 2–3 giờ
+  // hiện bằng nhãn nổi nhỏ ngay cạnh vật (xem src/floatprompt.ts), không
+  // còn pill cố định dưới màn hình nữa. Nút TƯƠNG TÁC tròn cũng đã bỏ
+  // (chỉ còn là nút 'Còi' khi lái xe — xem TouchOverlay.update).
   // GĐ11: reload / jam-clear first — when your gun is empty or jammed
   // in a fight, it is the most urgent action; a jammed gun shows
   // "Thông nòng" instead of "Nạp đạn" (reloading a jammed gun is useless).
@@ -1682,7 +1680,12 @@ export class TouchOverlay {
       { kind: 'circle', x: L.joystick.x, y: L.joystick.y, r: L.joystick.r + JOYSTICK_GRAB_EXTRA, joystick: true },
       { kind: 'circle', x: L.run.x, y: L.run.y, r: L.run.r, action: 'run' },
       { kind: 'circle', x: L.attack.x, y: L.attack.y, r: L.attack.r, action: driving ? 'exitCar' : 'attack' },
-      { kind: 'circle', x: L.interact.x, y: L.interact.y, r: L.interact.r, action: driving ? 'horn' : 'interact' },
+      // FLOAT PROMPT: nút tròn ở vị trí này chỉ còn là 'Còi' KHI LÁI XE
+      // — đi bộ thì không có hit (nhãn nổi cạnh vật làm thay nút Tương
+      // tác; tap vào vùng trống đó không được ăn nữa).
+      ...(driving
+        ? [{ kind: 'circle' as const, x: L.interact.x, y: L.interact.y, r: L.interact.r, action: 'horn' as const }]
+        : []),
     ];
     // fix-shove: nút Xô bấm qua phím ảo Space (TOUCH_ACTION_KEY.shove).
     if (L.shove) this.hits.push({ kind: 'circle', x: L.shove.x, y: L.shove.y, r: L.shove.r, action: 'shove' });
@@ -1741,10 +1744,18 @@ export class TouchOverlay {
     setCircle(this.atkBtn, L.attack, ctx.driving ? 0x2a332a : 0x5a1f1f);
     setText(this.atkLabel, L.attack.x, L.attack.y,
       fitFontSize(atkStr, 15 * (L.attack.r / 38), 2 * L.attack.r - 6), atkStr);
-    const intStr = ctx.driving ? 'Còi' : shortInteractLabel(ctx.interactKind, ctx.interactLabel);
-    setCircle(this.intBtn, L.interact, ctx.driving ? 0x5a4a1f : 0x1f3a5a);
-    setText(this.intLabel, L.interact.x, L.interact.y,
-      fitFontSize(intStr, 12 * (L.interact.r / 34), 2 * L.interact.r - 6), intStr);
+    // FLOAT PROMPT: nút tròn ở vị trí interact chỉ còn là 'Còi' KHI LÁI
+    // XE — đi bộ thì ẩn hẳn (nhãn nổi cạnh vật làm thay nút Tương tác
+    // cố định; layout vẫn giữ chỗ để cụm nút không xô lệch + để nút
+    // Còi có chỗ khi lên xe).
+    const showInt = ctx.driving;
+    this.intBtn?.setVisible(showInt);
+    this.intLabel?.setVisible(showInt);
+    if (showInt) {
+      setCircle(this.intBtn, L.interact, 0x5a4a1f);
+      setText(this.intLabel, L.interact.x, L.interact.y,
+        fitFontSize('Còi', 12 * (L.interact.r / 34), 2 * L.interact.r - 6), 'Còi');
+    }
     // fix-shove: nút XÔ — chỉ khi đi bộ và vừa chỗ (L.shove null khi
     // lái xe / màn thấp cỡ L). Bấm -> phím ảo Space -> shove().
     const showShove = !!L.shove;

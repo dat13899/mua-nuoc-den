@@ -96,3 +96,4 @@ export * from '../src/windowrepair'; // GĐ73: window repair — tháo kính xe 
 export * from '../src/animals'; // GĐ74: animals — thỏ hoang sống, chạy trốn, xẻ thịt lấy thịt + da (pure)
 export * from '../src/bloodtrail'; // GĐ76: blood trail — vệt máu thú bị thương, mất máu dần (pure)
 export * from '../src/tutorial'; // fix-tutorial-rebind (B5/A9): nhiệm vụ mở đầu 5 bước + đổi phím (pure)
+export * from '../src/floatprompt'; // FLOAT PROMPT: nhãn tương tác nổi ngay cạnh vật + hành động cửa trong menu (pure)

@@ -79,11 +79,11 @@ const opts2 = [
   { kind: 'container', label: 'Lục tủ lạnh' },
 ];
 const opts3 = [...opts2, { kind: 'ground', label: 'Nhặt Bánh mì' }];
-check('touch pills: 2 nearby interactions -> interact2 pill (interact circle is #1)',
-  eq(contextButtons({ ...baseCtx, interactOptions: opts2 }), ['interact2']),
+check('touch pills: FLOAT PROMPT — 2 nearby interactions -> NO fixed pill (floating prompt shows #2)',
+  eq(contextButtons({ ...baseCtx, interactOptions: opts2 }), []),
   JSON.stringify(contextButtons({ ...baseCtx, interactOptions: opts2 })));
-check('touch pills: 3 nearby interactions -> interact2 + interact3 pills',
-  eq(contextButtons({ ...baseCtx, interactOptions: opts3 }), ['interact2', 'interact3']),
+check('touch pills: FLOAT PROMPT — 3 nearby interactions -> NO fixed pill (floating prompts show #2/#3)',
+  eq(contextButtons({ ...baseCtx, interactOptions: opts3 }), []),
   JSON.stringify(contextButtons({ ...baseCtx, interactOptions: opts3 })));
 check('touch pills: 1 interaction -> no extra pill (circle only)',
   eq(contextButtons({ ...baseCtx, interactOptions: [opts2[0]] }), []),
@@ -92,9 +92,9 @@ check('touch pills: no interactOptions (old ctx) -> unchanged behaviour',
   eq(contextButtons(baseCtx), []) &&
   eq(contextButtons({ ...baseCtx, nearCar: true }), ['trunk', 'repair', 'siphon']),
   JSON.stringify(contextButtons({ ...baseCtx, nearCar: true })));
-check('touch pills: interact pills come before the other pills',
+check('touch pills: FLOAT PROMPT — near car + 3 interactions -> only car pills (no interact pills)',
   eq(contextButtons({ ...baseCtx, interactOptions: opts3, nearCar: true }),
-    ['interact2', 'interact3', 'trunk', 'repair', 'siphon']),
+    ['trunk', 'repair', 'siphon']),
   JSON.stringify(contextButtons({ ...baseCtx, interactOptions: opts3, nearCar: true })));
 check('touch pills: hidden while driving / panel open even with options',
   eq(contextButtons({ ...baseCtx, interactOptions: opts3, driving: true }), []) &&

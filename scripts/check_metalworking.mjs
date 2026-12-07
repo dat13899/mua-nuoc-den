@@ -495,7 +495,10 @@ check('scene: tryBarricadeMetal gates on level 1 + torch + 2 sheets + 1 gas + ma
 })(), '');
 check('scene: N cuts steel first (tryUnbarricade checks metal before planks)', (() => {
   const i = scene.indexOf('private tryUnbarricade');
-  const body = scene.slice(i, i + 1400);
+  // FLOAT PROMPT: cửa sổ slice nới 1400 -> 1800 — tryUnbarricade nhận
+  // thêm tham số bIdx (menu chuột phải chọn cửa rõ ràng) nên dòng
+  // 's.planks <= 0' bị đẩy ra khỏi cửa sổ cũ (1098 / 1476).
+  const body = scene.slice(i, i + 1800);
   const metalAt = body.indexOf('s.metal > 0');
   const plankAt = body.indexOf('s.planks <= 0');
   return metalAt > 0 && plankAt > 0 && metalAt < plankAt && body.includes("kind: 'unbarricadeMetal'");
