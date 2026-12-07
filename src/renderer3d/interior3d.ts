@@ -71,6 +71,9 @@ export class Interior3DManager {
 
   public openDoors = new Set<number>();
   public barricades = new Map<number, number>(); // bIdx -> planks (1..3)
+  /** Cửa bị zombie đập vỡ (loop1-zombieai): lối đi mở vĩnh viễn, không
+   *  đóng/ván lại được; lưu/load trong save (field optional). */
+  public brokenDoors = new Set<number>();
   public searchedFurn = new Set<string>(); // `${bIdx}:${fIdx}`
 
   constructor(private readonly scene: THREE.Scene) {
@@ -87,6 +90,7 @@ export class Interior3DManager {
     if (clearProgress) {
       this.openDoors.clear();
       this.barricades.clear();
+      this.brokenDoors.clear();
       this.searchedFurn.clear();
     }
   }
@@ -252,7 +256,7 @@ export class Interior3DManager {
 
     for (const bIdx of nearbyBIds) {
       const d = this.getDoor(map, bIdx);
-      const isOpen = this.openDoors.has(bIdx);
+      const isOpen = this.openDoors.has(bIdx) || this.brokenDoors.has(bIdx);
       const planks = this.barricades.get(bIdx) ?? 0;
       const angle = -Math.atan2(d.uy, d.ux);
 

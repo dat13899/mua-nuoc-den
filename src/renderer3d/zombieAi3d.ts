@@ -1,0 +1,630 @@
+// Zombie AI sâu cho bản 3D — nghe, điều tra, đập cửa/cửa sổ, bầy đàn.
+// Pure TypeScript (không THREE, không DOM) để node-check được.
+//
+// Đối chiếu 2D trong repo (src/zombies.ts, src/crafting.ts, src/combat.ts):
+// - Bán kính tiếng ồn NOISE_RADIUS: swing 8, door 15, gunshot 60,
+//   dismantle 20, break 25, car 25, crash 30, alarm 100 (m).
+// - Nghe bước chân: shambler đi 8 / chạy 20m (SURVIVAL.zombieHearWalk/Run).
+// - Ngửi máu: 5m thường, 12m khi người chơi chảy máu (không bị tường chặn).
+// - Mất dấu sau 3s, đứng ngó 2.5s sau khi tới điểm điều tra, tới nơi < 2m.
+// - Bầy di cư: 0.5 m/s, đổi đích mỗi 60–120s, đích mới trong 250m.
+// - Cửa: ván 30 HP, cửa 100 HP (BARRICADE); 1 cú đập walker = 10 dmg
+//   (3 cú vỡ 1 ván, 10 cú vỡ cửa); cửa sổ: 3 cú đập vỡ kính (12 dmg/cú).
+// - Tầm nhìn 3D giữ nguyên như main3d cũ: 28m ngày / 16m đêm, cộng thêm
+//   nón nhìn 120° + nhìn sau lưng 4m (theo 2D canSee/inSightCone).
+// - Tốc độ đuổi giữ nguyên tốc độ spawn 3D (walker 3.0 / runner 5.2 /
+//   brute 2.5 m/s), đêm ×1.18 (SURVIVAL.zombieNightSpeedMult); tốc độ
+//   lang thang = 40% tốc độ đuổi, tốc độ điều tra = 80%.
+
+export type AiKind = 'walker' | 'runner' | 'brute';
+export type AiState = 'wander' | 'chase' | 'investigate' | 'bangDoor' | 'bangWindow';
+
+export interface AiZombieLike {
+  x: number;
+  z: number;
+  vx: number;
+  vz: number;
+  speed: number; // tốc độ đuổi (m/s) — lấy từ tốc độ spawn 3D
+  kind: AiKind;
+  alive: boolean;
+}
+
+/** Bán kính tiếng ồn (m) — lấy từ NOISE_RADIUS 2D (src/zombies.ts). */
+export const NOISE_RADIUS_3D = {
+  swing: 8,
+  door: 15,
+  gunshot: 60,
+  dismantle: 20,
+  break: 25,
+  car: 25,
+  crash: 30,
+  alarm: 100,
+} as const;
+export type NoiseKind3D = keyof typeof NOISE_RADIUS_3D;
+
+export const ZAI = {
+  /** Tầm nhìn 3D cũ, giữ nguyên: 28m ngày / 16m đêm. */
+  sightDay: 28,
+  sightNight: 16,
+  /** Nón nhìn 120° (cos nửa góc = 0.5) + nhìn sau lưng 4m (2D). */
+  sightConeCos: 0.5,
+  rearSight: 4,
+  /** Nghe bước chân người chơi (m) — 2D: đi 8 / chạy 20. */
+  hearWalk: { walker: 8, runner: 10, brute: 8 } as Record<AiKind, number>,
+  hearRun: { walker: 20, runner: 22, brute: 18 } as Record<AiKind, number>,
+  /** Ngửi máu: 5m thường, 12m khi chảy máu (2D, xuyên tường). */
+  smell: 5,
+  smellBleeding: 12,
+  /** Đêm nhanh hơn ×1.18 (2D SURVIVAL.zombieNightSpeedMult). */
+  nightSpeedMult: 1.18,
+  /** Mất dấu sau 3s không thấy/nghe/ngửi (2D POP.loseSightAfter). */
+  loseSightAfter: 3,
+  /** Đứng ngó 2.5s sau khi tới điểm điều tra (2D POP.investigateLook). */
+  investigateLook: 2.5,
+  /** Tới điểm điều tra khi còn < 2m (2D POP.investigateArrive). */
+  investigateArrive: 2,
+  /** Tốc độ lang thang / điều tra theo tỉ lệ tốc độ đuổi. */
+  wanderSpeedFrac: 0.4,
+  investigateSpeedFrac: 0.8,
+  /** Đập cửa: 1 cú mỗi 1.1s (khớp atkCd cắn 1.1s của main3d). */
+  bangInterval: 1.1,
+  /** Sát thương 1 cú đập theo loại (walker = cắn 10 dmg 2D). */
+  bangDmg: { walker: 10, runner: 10, brute: 20 } as Record<AiKind, number>,
+  /** Ván 30 HP, cửa 100 HP (2D BARRICADE). */
+  plankHp: 30,
+  doorHp: 100,
+  /** Cửa sổ: 36 HP, 12 dmg/cú → 3 cú vỡ kính (2D zombieAttackWindow). */
+  windowHp: 36,
+  windowBangDmg: 12,
+  /** Tiếng đập cửa/kính vang xa 25m / 28m (2D break / smashed_glass). */
+  bangNoise: 25,
+  windowSmashNoise: 28,
+  /** Bầy: 6 bầy, di cư 0.5 m/s, đổi đích mỗi 60–120s (2D POP). */
+  herdCount: 6,
+  herdSpeed: 0.5,
+  herdRetargetMin: 60,
+  herdRetargetMax: 120,
+  /** Bầy nghe tiếng động trong 120m thì kéo đích về phía tiếng động. */
+  herdHearNoise: 120,
+  /** Bán kính tụ bầy quanh tâm bầy (m). */
+  herdRadius: 25,
+} as const;
+
+/** Trạng thái 1 cánh cửa (theo bIdx nhà). */
+export interface DoorAiState {
+  planks: number;
+  plankHp: number;
+  doorHp: number;
+  broken: boolean;
+}
+
+export type AiEventType = 'plankBroken' | 'doorBroken' | 'windowSmashed' | 'heardNoise';
+export interface AiEvent {
+  type: AiEventType;
+  bIdx?: number;
+  x: number;
+  z: number;
+}
+
+export interface AiStepResult {
+  /** Độ dời đã kiểm va chạm (main3d áp thẳng vào zb.x/z). */
+  dx: number;
+  dz: number;
+  events: AiEvent[];
+  /** Trạng thái AI hiện tại (để main3d/debug đọc). */
+  state: AiState;
+}
+
+export interface AiWorld {
+  playerX: number;
+  playerZ: number;
+  night: boolean;
+  bleeding: boolean;
+  /** Người chơi đang di chuyển / đang chạy (nghe bước chân). */
+  playerMoving: boolean;
+  playerRunning: boolean;
+  /** Đang lái xe (zombie không đuổi xe, chỉ nghe tiếng máy). */
+  playerInVehicle: boolean;
+  /** Chặn di chuyển: nước, tường nhà (cửa đóng/ván chắn), tường dựng. */
+  isBlocked(x: number, z: number): boolean;
+  /** Cửa ĐÓNG gần nhất trong 2.2m (zombie đứng sát cửa mới đập). */
+  doorNear(x: number, z: number): { bIdx: number; dist: number } | null;
+  /** Số ván đang chắn cửa bIdx (để zombie biết phải đập mấy ván trước). */
+  doorPlanks(bIdx: number): number;
+  /** Vị trí mở cửa của nhà bIdx (để zombie tìm cửa sau khi vỡ kính). */
+  doorPos(bIdx: number): { x: number; z: number } | null;
+  /** Nhà mà zombie đang đập tường ngoài + người chơi đang ở trong đó
+   *  (đập cửa sổ); null khi không có — zombie chỉ đập kính khi ngửi/
+   *  thấy người chơi ở trong nhà đó. */
+  wallTarget(x: number, z: number): { bIdx: number } | null;
+}
+
+interface AiSlot {
+  state: AiState;
+  tx: number;
+  tz: number;
+  faceX: number;
+  faceZ: number;
+  loseTimer: number;
+  lookTimer: number;
+  wanderTimer: number;
+  wanderAngle: number;
+  bangBIdx: number;
+  bangCd: number;
+  windowHpLeft: number;
+  herdId: number;
+  /** Đang đi vòng ra cửa nhà bIdx (sau khi vỡ kính / bị tường chặn mà
+   *  người chơi ở trong nhà): giác quan không kéo về đuổi thẳng. */
+  detourBIdx: number;
+  /** Đứng kẹt không tiến được bao lâu (s) — quá 3s thì bỏ cuộc, đi lang thang. */
+  stuckTimer: number;
+}
+
+interface Herd {
+  x: number;
+  z: number;
+  tx: number;
+  tz: number;
+  retargetIn: number;
+  seeded: boolean;
+}
+
+function freshSlot(x: number, z: number, slot: number): AiSlot {
+  const a = (slot * 2.39996) % (Math.PI * 2);
+  return {
+    state: 'wander',
+    tx: x,
+    tz: z,
+    faceX: Math.cos(a),
+    faceZ: Math.sin(a),
+    loseTimer: 0,
+    lookTimer: 0,
+    wanderTimer: 1 + ((slot * 37) % 10) / 10,
+    wanderAngle: a,
+    bangBIdx: -1,
+    bangCd: 0,
+    windowHpLeft: ZAI.windowHp,
+    herdId: slot % ZAI.herdCount,
+    detourBIdx: -1,
+    stuckTimer: 0,
+  };
+}
+
+export class ZombieAi3D {
+  private slots: AiSlot[] = [];
+  private doors = new Map<number, DoorAiState>();
+  private smashedWindows = new Set<number>();
+  private herds: Herd[] = [];
+  /** Số zombie được đánh động bởi tiếng ồn gần nhất (debug/test). */
+  public lastAlerted = 0;
+
+  constructor() {
+    for (let i = 0; i < ZAI.herdCount; i++) {
+      this.herds.push({ x: 0, z: 0, tx: 0, tz: 0, retargetIn: 60 + i * 10, seeded: false });
+    }
+  }
+
+  /** Xóa trạng thái AI của zombie (spawn lại / xóa hết zombie debug). */
+  resetZombieStates(): void {
+    this.slots = [];
+  }
+
+  /** Xóa trạng thái cửa (sang quận/map mới — bIdx đổi theo map). */
+  resetDoors(): void {
+    this.doors.clear();
+    this.smashedWindows.clear();
+  }
+
+  private slot(i: number, z: AiZombieLike): AiSlot {
+    let s = this.slots[i];
+    if (!s) {
+      s = freshSlot(z.x, z.z, i);
+      this.slots[i] = s;
+      const h = this.herds[s.herdId];
+      if (!h.seeded) {
+        h.x = z.x;
+        h.z = z.z;
+        h.tx = z.x;
+        h.tz = z.z;
+        h.seeded = true;
+      }
+    }
+    return s;
+  }
+
+  /** Đồng bộ số ván từ người chơi đóng/gỡ ván (main3d gọi). */
+  setDoorPlanks(bIdx: number, planks: number): void {
+    const d = this.doors.get(bIdx);
+    if (d) {
+      d.planks = planks;
+      if (planks > 0) d.plankHp = ZAI.plankHp;
+    } else if (planks > 0) {
+      this.doors.set(bIdx, { planks, plankHp: ZAI.plankHp, doorHp: ZAI.doorHp, broken: false });
+    }
+  }
+
+  doorState(bIdx: number): DoorAiState | null {
+    return this.doors.get(bIdx) ?? null;
+  }
+
+  isDoorBroken(bIdx: number): boolean {
+    return this.doors.get(bIdx)?.broken ?? false;
+  }
+
+  /** Trạng thái AI hiện tại của slot (cho debug/HUD). */
+  aiStateOf(i: number): AiState | null {
+    return this.slots[i]?.state ?? null;
+  }
+
+  /** Serialize trạng thái cửa đã hỏng/đang bị đập (lưu save, optional). */
+  serializeDoors(): [number, number, number, number][] {
+    const out: [number, number, number, number][] = [];
+    for (const [bIdx, d] of this.doors) {
+      if (d.broken || d.planks > 0 || d.doorHp < ZAI.doorHp) {
+        out.push([bIdx, d.planks, d.plankHp, d.doorHp]);
+      }
+    }
+    return out;
+  }
+
+  loadDoors(entries: unknown): void {
+    this.doors.clear();
+    if (!Array.isArray(entries)) return;
+    for (const e of entries) {
+      if (!Array.isArray(e) || e.length < 4) continue;
+      const [bIdx, planks, plankHp, doorHp] = e.map(Number);
+      if (!Number.isFinite(bIdx) || !Number.isFinite(doorHp)) continue;
+      this.doors.set(bIdx, {
+        planks: planks || 0,
+        plankHp: plankHp || 0,
+        doorHp: Math.max(0, doorHp),
+        broken: doorHp <= 0,
+      });
+    }
+  }
+
+  /**
+   * Một tiếng động vang lên: mọi zombie sống trong bán kính nghe được
+   * chuyển sang điều tra điểm phát tiếng; bầy trong 120m kéo đích di cư
+   * về phía tiếng động. Trả về số zombie bị đánh động.
+   * `radius` có thể là bán kính trực tiếp (tiếng súng lấy từ noise của
+   * vũ khí 3D: lục 48 / shotgun 72) hoặc tra bảng theo NoiseKind3D.
+   */
+  emitNoise(
+    x: number,
+    z: number,
+    radius: number,
+    zombies: readonly AiZombieLike[],
+    opts?: { herdPull?: boolean },
+  ): number {
+    let n = 0;
+    for (let i = 0; i < zombies.length; i++) {
+      const zb = zombies[i];
+      if (!zb.alive) continue;
+      if (Math.hypot(zb.x - x, zb.z - z) >= radius) continue;
+      const s = this.slot(i, zb);
+      // Đang đuổi người thì ưu tiên người; đang đập cửa/kính thì đã
+      // committed — tiếng động không được kéo nó khỏi cánh cửa.
+      if (s.state === 'chase' || s.state === 'bangDoor' || s.state === 'bangWindow') continue;
+      s.state = 'investigate';
+      s.tx = x;
+      s.tz = z;
+      s.lookTimer = 0;
+      n++;
+    }
+    if (opts?.herdPull !== false) {
+      for (const h of this.herds) {
+        if (!h.seeded) continue;
+        if (Math.hypot(h.x - x, h.z - z) < ZAI.herdHearNoise) {
+          h.tx = x;
+          h.tz = z;
+          h.retargetIn = ZAI.herdRetargetMin + Math.random() * (ZAI.herdRetargetMax - ZAI.herdRetargetMin);
+        }
+      }
+    }
+    this.lastAlerted = n;
+    return n;
+  }
+
+  /** Đích di cư hiện tại của bầy (cho test/debug). */
+  herdTarget(herdId: number): { x: number; z: number } | null {
+    const h = this.herds[herdId];
+    return h && h.seeded ? { x: h.tx, z: h.tz } : null;
+  }
+
+  /** Cập nhật di cư bầy — gọi ĐÚNG 1 lần/frame từ main3d (không gọi
+   *  trong step: step chạy mỗi zombie nên bộ đếm sẽ trừ nhanh gấp ~130 lần). */
+  tickHerds(dt: number): void {
+    for (const herd of this.herds) {
+      if (!herd.seeded) continue;
+      herd.retargetIn -= dt;
+      if (herd.retargetIn <= 0) {
+        const a = Math.random() * Math.PI * 2;
+        const r = 50 + Math.random() * 200;
+        herd.tx = herd.x + Math.cos(a) * r;
+        herd.tz = herd.z + Math.sin(a) * r;
+        herd.retargetIn = ZAI.herdRetargetMin + Math.random() * (ZAI.herdRetargetMax - ZAI.herdRetargetMin);
+      }
+      const hd = Math.hypot(herd.tx - herd.x, herd.tz - herd.z);
+      if (hd > 0.01) {
+        const step = Math.min(hd, ZAI.herdSpeed * dt);
+        herd.x += ((herd.tx - herd.x) / hd) * step;
+        herd.z += ((herd.tz - herd.z) / hd) * step;
+      }
+    }
+  }
+
+  private canSee(s: AiSlot, z: AiZombieLike, world: AiWorld): boolean {
+    const dx = world.playerX - z.x;
+    const dz = world.playerZ - z.z;
+    const dist = Math.hypot(dx, dz);
+    const range = world.night ? ZAI.sightNight : ZAI.sightDay;
+    if (dist > range) return false;
+    if (dist <= ZAI.rearSight) return true;
+    if (dist < 0.01) return true;
+    const dot = (dx * s.faceX + dz * s.faceZ) / dist;
+    return dot >= ZAI.sightConeCos;
+  }
+
+  private canHear(z: AiZombieLike, world: AiWorld): boolean {
+    if (!world.playerMoving || world.playerInVehicle) return false;
+    const dist = Math.hypot(world.playerX - z.x, world.playerZ - z.z);
+    const r = world.playerRunning ? ZAI.hearRun[z.kind] : ZAI.hearWalk[z.kind];
+    return dist < r;
+  }
+
+  private canSmell(z: AiZombieLike, world: AiWorld): boolean {
+    const dist = Math.hypot(world.playerX - z.x, world.playerZ - z.z);
+    return dist < (world.bleeding ? ZAI.smellBleeding : ZAI.smell);
+  }
+
+  private moveTowards(
+    s: AiSlot,
+    z: AiZombieLike,
+    tx: number,
+    tz: number,
+    speed: number,
+    dt: number,
+    world: AiWorld,
+  ): { dx: number; dz: number; blocked: boolean } {
+    const dx = tx - z.x;
+    const dz = tz - z.z;
+    const d = Math.hypot(dx, dz);
+    if (d < 0.01) return { dx: 0, dz: 0, blocked: false };
+    const step = speed * dt;
+    const ux = dx / d;
+    const uz = dz / d;
+    s.faceX = ux;
+    s.faceZ = uz;
+    const nx = z.x + ux * step;
+    const nz = z.z + uz * step;
+    if (!world.isBlocked(nx, nz)) return { dx: ux * step, dz: uz * step, blocked: false };
+    // Trượt dọc tường: thử từng trục (giống moveAxisSeparated của player).
+    // Chỉ thử trục có thành phần chuyển động thật — trục 0 cho "đi được"
+    // giả (độ dời 0 nhưng blocked=false) khiến zombie đứng im trước
+    // cửa mà không bao giờ chuyển sang đập cửa.
+    if (Math.abs(ux) > 1e-6 && !world.isBlocked(nx, z.z)) return { dx: ux * step, dz: 0, blocked: false };
+    if (Math.abs(uz) > 1e-6 && !world.isBlocked(z.x, nz)) return { dx: 0, dz: uz * step, blocked: false };
+    return { dx: 0, dz: 0, blocked: true };
+  }
+
+  /** Một cú đập vào cửa: ván → cửa → vỡ. Trả về event khi có lớp vỡ. */
+  private bangDoorHit(z: AiZombieLike, bIdx: number, world: AiWorld, events: AiEvent[]): void {
+    let d = this.doors.get(bIdx);
+    if (!d) {
+      const planks = world.doorPlanks(bIdx);
+      d = { planks, plankHp: planks > 0 ? ZAI.plankHp : 0, doorHp: ZAI.doorHp, broken: false };
+      this.doors.set(bIdx, d);
+    }
+    if (d.broken) return;
+    const dmg = ZAI.bangDmg[z.kind];
+    if (d.planks > 0) {
+      d.plankHp -= dmg;
+      if (d.plankHp <= 0) {
+        d.planks--;
+        d.plankHp = d.planks > 0 ? ZAI.plankHp : 0;
+        events.push({ type: 'plankBroken', bIdx, x: z.x, z: z.z });
+      }
+      return;
+    }
+    d.doorHp = Math.max(0, d.doorHp - dmg);
+    if (d.doorHp <= 0) {
+      d.broken = true;
+      events.push({ type: 'doorBroken', bIdx, x: z.x, z: z.z });
+    }
+  }
+
+  /**
+   * Một frame AI cho 1 zombie. Trả về độ dời đã kiểm va chạm + event
+   * (ván/cửa/kính vỡ) để main3d đồng bộ cửa, toast, lưu save.
+   * LƯU Ý: không chạm tới sát thương/cắn — phần đó vẫn ở main3d.
+   */
+  step(i: number, z: AiZombieLike, dt: number, world: AiWorld, zombies: readonly AiZombieLike[]): AiStepResult {
+    const s = this.slot(i, z);
+    const events: AiEvent[] = [];
+    const speed = z.speed * (world.night ? ZAI.nightSpeedMult : 1);
+    const sees = !world.playerInVehicle && this.canSee(s, z, world);
+    const hears = this.canHear(z, world);
+    const smells = !world.playerInVehicle && this.canSmell(z, world);
+
+    // --- giác quan: thấy / nghe / ngửi → đuổi hoặc điều tra -----------
+    // Zombie đang đập cửa/kính thì KHÔNG bị giác quan kéo khỏi cánh cửa
+    // (nếu không, mỗi frame state bị ghi đè về chase và không cú đập nào
+    // được tính — bangCd reset liên tục).
+    const banging = s.state === 'bangDoor' || s.state === 'bangWindow';
+    // Đang đi vòng ra cửa thì giữ hướng đi — thấy người xuyên tường
+    // cũng không được kéo về đẩy tường (nếu không zombie kẹt ở tường
+    // mãi dù đã biết cửa ở đâu).
+    const detouring = s.detourBIdx >= 0;
+    if (!banging && !detouring && sees) {
+      s.state = 'chase';
+      s.tx = world.playerX;
+      s.tz = world.playerZ;
+      s.loseTimer = ZAI.loseSightAfter;
+    } else if (!banging && !detouring && smells) {
+      // Ngửi máu xuyên tường (vanilla): điều tra vị trí người chơi,
+      // cập nhật liên tục khi còn trong tầm ngửi — ban đêm rất nguy hiểm.
+      s.state = 'investigate';
+      s.tx = world.playerX;
+      s.tz = world.playerZ;
+      s.lookTimer = 0;
+    } else if (!banging && !detouring && hears) {
+      if (s.state !== 'chase') {
+        s.state = 'investigate';
+        s.tx = world.playerX;
+        s.tz = world.playerZ;
+        s.lookTimer = 0;
+      }
+    } else if (s.state === 'chase') {
+      s.loseTimer -= dt;
+      if (s.loseTimer <= 0) {
+        // Mất dấu → điều tra điểm nhìn thấy người lần cuối.
+        s.state = 'investigate';
+        s.lookTimer = 0;
+      }
+    }
+
+    // --- bầy di cư: đích đổi mỗi 60–120s, trôi 0.5 m/s (tickHerds) ---
+    const herd = this.herds[s.herdId];
+
+    // --- hành vi theo trạng thái ----------------------------------------
+    switch (s.state) {
+      case 'chase':
+      case 'investigate': {
+        const spd = s.state === 'chase' ? speed : speed * ZAI.investigateSpeedFrac;
+        const mv = this.moveTowards(s, z, s.tx, s.tz, spd, dt, world);
+        if (!mv.blocked) {
+          s.stuckTimer = 0;
+          if (s.state === 'investigate' && Math.hypot(s.tx - z.x, s.tz - z.z) < ZAI.investigateArrive) {
+            // Tới nơi: hết đi vòng ra cửa, đứng ngó 2.5s rồi lang thang.
+            s.detourBIdx = -1;
+            s.lookTimer += dt;
+            if (s.lookTimer >= ZAI.investigateLook) {
+              s.state = 'wander';
+              s.wanderTimer = 0;
+            }
+          }
+          return { dx: mv.dx, dz: mv.dz, events, state: s.state };
+        }
+        // Bị chặn: cửa đóng ngay trước mặt → đập cửa; tường nhà mà
+        // người chơi ở trong → đập cửa sổ (rồi đi vòng ra cửa); còn
+        // lại thì đứng lại — kẹt quá 3s thì bỏ cuộc, đi lang thang
+        // (tránh dí tường mãi khi thấy người xuyên tường).
+        const door = world.doorNear(z.x, z.z);
+        if (door && !this.isDoorBroken(door.bIdx)) {
+          s.state = 'bangDoor';
+          s.bangBIdx = door.bIdx;
+          s.bangCd = 0;
+          break;
+        }
+        const wall = world.wallTarget(z.x, z.z);
+        if (wall && !this.smashedWindows.has(wall.bIdx)) {
+          s.state = 'bangWindow';
+          s.bangBIdx = wall.bIdx;
+          s.bangCd = 0;
+          s.windowHpLeft = ZAI.windowHp;
+          break;
+        }
+        if (wall) {
+          const dp = world.doorPos(wall.bIdx);
+          if (dp) {
+            s.state = 'investigate';
+            s.detourBIdx = wall.bIdx;
+            s.tx = dp.x;
+            s.tz = dp.z;
+            s.lookTimer = 0;
+            break;
+          }
+        }
+        s.stuckTimer += dt;
+        if (s.stuckTimer > 3) {
+          s.state = 'wander';
+          s.wanderTimer = 0;
+          s.stuckTimer = 0;
+        }
+        return { dx: 0, dz: 0, events, state: s.state };
+      }
+      case 'bangDoor': {
+        const door = world.doorNear(z.x, z.z);
+        if (!door || door.bIdx !== s.bangBIdx || this.isDoorBroken(s.bangBIdx)) {
+          // Cửa đã mở/vỡ (người chơi mở, zombie khác đập vỡ) → tràn vào.
+          s.state = sees ? 'chase' : 'investigate';
+          s.bangBIdx = -1;
+          break;
+        }
+        s.bangCd -= dt;
+        if (s.bangCd <= 0) {
+          s.bangCd = ZAI.bangInterval;
+          this.bangDoorHit(z, s.bangBIdx, world, events);
+          // Tiếng đập vang 25m: kéo zombie gần đó tới cùng đập cửa.
+          this.emitNoise(z.x, z.z, ZAI.bangNoise, zombies, { herdPull: false });
+        }
+        return { dx: 0, dz: 0, events, state: s.state };
+      }
+      case 'bangWindow': {
+        if (this.smashedWindows.has(s.bangBIdx)) {
+          s.state = 'investigate';
+          s.detourBIdx = s.bangBIdx;
+          const dp = world.doorPos(s.bangBIdx);
+          if (dp) {
+            s.tx = dp.x;
+            s.tz = dp.z;
+          }
+          s.bangBIdx = -1;
+          break;
+        }
+        const wall = world.wallTarget(z.x, z.z);
+        if (!wall || wall.bIdx !== s.bangBIdx) {
+          s.state = 'wander';
+          s.bangBIdx = -1;
+          break;
+        }
+        s.bangCd -= dt;
+        if (s.bangCd <= 0) {
+          s.bangCd = ZAI.bangInterval;
+          s.windowHpLeft -= ZAI.windowBangDmg;
+          if (s.windowHpLeft <= 0) {
+            this.smashedWindows.add(s.bangBIdx);
+            events.push({ type: 'windowSmashed', bIdx: s.bangBIdx, x: z.x, z: z.z });
+            this.emitNoise(z.x, z.z, ZAI.windowSmashNoise, zombies, { herdPull: false });
+            // Vỡ kính xong → tìm cửa mà vào thay vì đập tường tiếp.
+            s.state = 'investigate';
+            s.detourBIdx = s.bangBIdx;
+            const dp = world.doorPos(s.bangBIdx);
+            if (dp) {
+              s.tx = dp.x;
+              s.tz = dp.z;
+            }
+            s.bangBIdx = -1;
+          }
+        }
+        return { dx: 0, dz: 0, events, state: s.state };
+      }
+      case 'wander':
+      default: {
+        // Lang thang: trôi chậm về phía tâm bầy (bầy đang di cư) +
+        // đổi hướng ngẫu nhiên mỗi 1–3s.
+        s.wanderTimer -= dt;
+        if (s.wanderTimer <= 0) {
+          s.wanderTimer = 1 + Math.random() * 2;
+          s.wanderAngle = Math.random() * Math.PI * 2;
+        }
+        let tx = z.x + Math.cos(s.wanderAngle) * 6;
+        let tz = z.z + Math.sin(s.wanderAngle) * 6;
+        if (herd.seeded) {
+          const hd = Math.hypot(herd.x - z.x, herd.z - z.z);
+          if (hd > ZAI.herdRadius) {
+            tx = herd.x;
+            tz = herd.z;
+          }
+        }
+        const mv = this.moveTowards(s, z, tx, tz, speed * ZAI.wanderSpeedFrac, dt, world);
+        // Lang thang mà vướng cửa đóng thì không đập — chỉ zombie đang
+        // đuổi/điều tra mới đập cửa (tránh cả map tự đập cửa vô cớ).
+        return { dx: mv.dx, dz: mv.dz, events, state: s.state };
+      }
+    }
+    // Rơi khỏi bangDoor/bangWindow giữa chừng: chạy lại 1 bước thường.
+    return { dx: 0, dz: 0, events, state: s.state };
+  }
+}

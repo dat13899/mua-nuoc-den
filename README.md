@@ -33,7 +33,7 @@ Bản 3D là **bản cài đặt song song rút gọn** của game 2D — KHÔNG
 
 - **28 món** (gậy, rìu, súng lục, shotgun, 2 loại đạn, đồ hộp, thịt sống/chín, cá, chai nước, băng, kháng sinh, ván, phế liệu, vải, can xăng, molotov, sách kỹ năng, 4 gói hạt giống, giun, 4 loại rau củ), **5 nghề**, **6 trait**, **5 công thức** (băng gạc, molotov, tường gỗ, máy phát, mài sắc), **6 kỹ năng** (Cận chiến, Ngắm bắn, Chế tạo, Y tế, Sinh tồn, Cơ khí), XP `80 + 60×cấp`, cap 10.
 - Ngày 3D dài 6 phút thật; sáng 06:00, hoàng hôn 17:00, đêm 20:00. Điện/nước cắt cố định sau ngày 14.
-- Zombie tối đa 180, 3 loại walker/runner/brute; AI đuổi 28 m ban ngày / 16 m ban đêm. Loot theo loại tủ: tủ lạnh/tủ bếp luôn có đồ ăn hoặc nước, tủ quần áo luôn có vải, kệ/bàn luôn có vải/ván/sách; súng hiếm (lục ~10%/tủ, shotgun ~5%/tủ). Không hồi loot sau 7 ngày như 2D.
+- Zombie tối đa 180, 3 loại walker/runner/brute; AI đuổi 28 m ban ngày / 16 m ban đêm, nón nhìn 120° + nhìn sau lưng 4 m. Loot theo loại tủ: tủ lạnh/tủ bếp luôn có đồ ăn hoặc nước, tủ quần áo luôn có vải, kệ/bàn luôn có vải/ván/sách; súng hiếm (lục ~10%/tủ, shotgun ~5%/tủ). Không hồi loot sau 7 ngày như 2D.
 - Huyết thanh Knox: bộ đếm 0–3 từ 3 hầm; đủ 3 là thắng game (khác 2D: item tiêm trong 6 giờ vàng).
 - NPC 3 đồng minh (Anh Minh, Chị Lan, Hùng), đứng gần bấm E chiêu mộ; thú ~18 thỏ + 10 hươu/quận; co-op cùng backend với 2D (phòng mặc định `HN2026`).
 - Nhà 3D có cửa sổ + cửa ra vào nhìn thấy được từ đường + cây dọc đường + mái màu dịu (làm đẹp nhà 3D): cửa sổ Hoàng Cầu 28.813 / Phố Cổ 74.975 / Ga Hà Nội 41.256 / Bạch Mai 24.863, ~28% sáng đèn ấm về đêm; cây 403 / 599 / 392 / 452 mỗi quận; chỉ +1 draw call.
@@ -53,6 +53,16 @@ Tự cung tự cấp khi loot đã cạn — số liệu cây trồng mirror 2D 
 ### Máy phát đốt xăng + hút xăng từ xe (3D)
 
 Sau ngày 14 lưới điện cắt, máy phát là nguồn điện duy nhất — nhưng nó không còn chạy mãi: **đốt 4 xăng / giờ game** (bình đầy 100 chạy ~25 giờ game, 1 Can xăng = 55), hết xăng thì tắt, đèn tắt, vùng đó mất điện (không nấu được, HUD hiện `Điện: CẮT`). Đứng gần máy phát bấm **[E]** để xem mức xăng / châm thêm bằng Can xăng (tối đa 100). Máy đang chạy **ồn**: mỗi 30 phút game nó gầm một tiếng, kéo zombie trong **40 m** lại gần — đặt máy sát nhà thì coi chừng. Mức xăng từng máy được lưu trong entry `generators` sẵn có của save (không thêm field mới, không bump version). **Hút xăng:** đứng gần xe đậu bấm **[E]** để hút 1 Can xăng từ xe (xe mất 55 xăng, cần xe còn ≥55%); xe ít xăng hơn thì không hút được. Chế máy phát giữ nguyên công thức cũ: 3 Phế liệu + 1 Can xăng (máy mới ra lò có sẵn 55% xăng).
+### AI zombie 3D (nghe, điều tra, đập cửa, bầy đàn)
+
+Module thuần `src/renderer3d/zombieAi3d.ts` (đối chiếu số liệu 2D `src/zombies.ts` / `src/crafting.ts` / `src/combat.ts`), móc vào `main3d.ts`:
+
+- **Nghe:** súng (lục 48 m / shotgun 72 m theo `noise` của vũ khí, bảng 2D: súng 60 m, báo động 100 m), xe máy/ô tô 25 m, sập cửa 15 m, đóng đinh 20 m, bước chân (đi 8 m / chạy 20 m). Zombie trong tầm nghe chuyển sang **điều tra** điểm phát tiếng, tới nơi (< 2 m) đứng ngó 2,5 s rồi lang thang tiếp; mất dấu sau 3 s không thấy/nghe/ngửi.
+- **Đập cửa:** zombie đuổi/điều tra mà bị cửa đóng chặn sẽ đập — 1 cú mỗi 1,1 s, walker/runner 10 dmg, brute 20 dmg; ván 30 HP (3 cú vỡ 1 ván), cửa 100 HP (10 cú walker vỡ cửa, ~11 s; brute ~5,5 s). Ván vỡ → toast 🪵, cửa vỡ → toast 🚪 + cửa mở toang vĩnh viễn (không đóng/ván lại được), zombie tràn vào. Tiếng đập vang 25 m kéo zombie gần đó tới cùng đập.
+- **Đập cửa sổ:** zombie bị tường chặn mà người chơi ở trong nhà đó thì đập kính — 3 cú vỡ (12 dmg/cú, kính 36 HP), toast 🪟 + tiếng vỡ vang 28 m, rồi tìm cửa mà vào.
+- **Bầy đàn:** 6 bầy di cư 0,5 m/s, đổi đích mỗi 60–120 s; tiếng động trong 120 m kéo đích bầy về phía tiếng động. Zombie lang thang tụ về tâm bầy trong 25 m.
+- **Ngửi máu:** ban đêm, người chơi chảy máu bị ngửi thấy trong 12 m (thường 5 m), xuyên tường — trốn trong nhà ban đêm khi đang chảy máu vẫn bị tìm ra.
+- **Lưu/load:** cửa vỡ (`brokenDoors`) + tiến độ đập dở (`doorDamage`) lưu trong save, field optional, save cũ không có vẫn load bình thường, không bump `SAVE_VERSION` (vẫn v5). Check: `scripts/check_zombie_ai3d.mjs`.
 
 ### Chế độ debug (chỉ test, bản 3D)
 

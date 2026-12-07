@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import type { GameMap } from '../mapData';
 import { distToSegment, pointInPoly, polyBBox } from '../iso';
-import { DOOR_REACH, distToDoorOpening, isFurnitureBlocked, isWallBlocked, moveAxisSeparated } from '../interior';
+import { DOOR_REACH, distToBoundary, distToDoorOpening, isFurnitureBlocked, isWallBlocked, moveAxisSeparated } from '../interior';
 import { MAP_FINGERPRINT, checkMapFp } from '../mapFingerprint';
 import { insideAnyWater } from '../zombies';
 import { ZONES, findZonePortals, type ZoneId } from '../zones';
@@ -29,6 +29,7 @@ import { createDeepSurvival, grantSkillXp, seasonForDay, tickDeepSurvival, xpFor
 import { LivingWorld3D } from './world3d';
 import { Coop3DManager, initMobileTouch3D } from './mobileAndCoop3d';
 import { playGunshot, playHitThud, playHurt, playLootChime, playMeleeSwing } from './sfx3d';
+import { NOISE_RADIUS_3D, ZombieAi3D, type AiEvent } from './zombieAi3d';
 
 // --- Item Catalog (real weight-based inventory matching 2D survival) --------
 interface ItemDef {
@@ -236,6 +237,12 @@ interface Zombie3D {
 }
 const MAX_ZOMBIES = 180;
 let zombies: Zombie3D[] = [];
+/** AI zombie sâu (nghe / điều tra / đập cửa / bầy đàn) — xem zombieAi3d.ts. */
+const zombieAi = new ZombieAi3D();
+/** Bộ tích lũy tiếng máy xe (phát tiếng ồn mỗi 0.5s khi đang lái nhanh). */
+let carNoiseAcc = 0;
+/** Thời điểm (ms) có tiếng đập cửa/kính gần nhất — hiện moodle 8s. */
+let lastDoorBangAtMs = 0;
 const zombieMesh = new THREE.InstancedMesh(
   new THREE.CapsuleGeometry(0.36, 0.82, 5, 8),
   new THREE.MeshLambertMaterial({ color: 0xffffff }),
@@ -558,7 +565,7 @@ function isPlayerBlocked(map: GameMap, x: number, z: number): boolean {
   for (const bIdx of nearbyBuildingIds(x, z, 1)) {
     const b = map.buildings[bIdx];
     const door = interiorMgr.getDoor(map, bIdx);
-    const isOpen = interiorMgr.openDoors.has(bIdx) && (interiorMgr.barricades.get(bIdx) ?? 0) === 0;
+    const isOpen = (interiorMgr.openDoors.has(bIdx) || interiorMgr.brokenDoors.has(bIdx)) && (interiorMgr.barricades.get(bIdx) ?? 0) === 0;
     if (isWallBlocked(x, z, b, door, isOpen)) return true;
   }
   const act = interiorMgr.getActive();
@@ -573,6 +580,73 @@ function isPlayerBlocked(map: GameMap, x: number, z: number): boolean {
     if (isFurnitureBlocked(x, z, act.interior.furniture, 0.22)) return true;
   }
   return false;
+}
+
+/** Chặn di chuyển của zombie: nước, tường nhà (cửa đóng/ván chắn thì
+ *  chặn, cửa mở/cửa vỡ thì cho qua lối đi), tường người chơi dựng.
+ *  KHÔNG chặn bởi vách/ngăn hay đồ đạc trong nhà (giữ hành vi cũ). */
+function isZombieBlocked(map: GameMap, x: number, z: number): boolean {
+  if (insideAnyWater(map, x, z)) return true;
+  for (const bIdx of nearbyBuildingIds(x, z, 1)) {
+    const b = map.buildings[bIdx];
+    const door = interiorMgr.getDoor(map, bIdx);
+    const isOpen = (interiorMgr.openDoors.has(bIdx) || interiorMgr.brokenDoors.has(bIdx)) && (interiorMgr.barricades.get(bIdx) ?? 0) === 0;
+    if (isWallBlocked(x, z, b, door, isOpen)) return true;
+  }
+  if (hitPlacedWall(x, z)) return true;
+  return false;
+}
+
+/** Cửa ĐÓNG gần nhất trong 2.2m của zombie (để AI đập cửa). */
+function zombieDoorNear(map: GameMap, x: number, z: number): { bIdx: number; dist: number } | null {
+  let best: { bIdx: number; dist: number } | null = null;
+  for (const bIdx of nearbyBuildingIds(x, z, 1)) {
+    if (interiorMgr.openDoors.has(bIdx) || interiorMgr.brokenDoors.has(bIdx)) continue;
+    const d = distToDoorOpening(x, z, interiorMgr.getDoor(map, bIdx));
+    if (d < 2.2 && (!best || d < best.dist)) best = { bIdx, dist: d };
+  }
+  return best;
+}
+
+/** Vị trí mở cửa của nhà bIdx (zombie tìm cửa sau khi vỡ kính). */
+function zombieDoorPos(map: GameMap, bIdx: number): { x: number; z: number } | null {
+  if (bIdx < 0 || bIdx >= map.buildings.length) return null;
+  const d = interiorMgr.getDoor(map, bIdx);
+  return { x: d.mid.x, z: d.mid.y };
+}
+
+/** Nhà mà zombie đang đập tường ngoài + người chơi đang ở trong đó
+ *  (để AI đập cửa sổ); null khi người chơi ở ngoài trời / nhà khác. */
+function zombieWallTarget(map: GameMap, x: number, z: number): { bIdx: number } | null {
+  if (state.currentBuilding < 0) return null;
+  const b = map.buildings[state.currentBuilding];
+  if (pointInPoly(x, z, b.poly)) return null; // zombie đã ở trong nhà
+  if (distToBoundary(x, z, b) < 1.2) return { bIdx: state.currentBuilding };
+  return null;
+}
+
+/** Đồng bộ event từ AI zombie: ván/cửa/kính vỡ → cửa 3D, toast, moodle. */
+function handleZombieAiEvent(ev: AiEvent): void {
+  if (!currentMap || ev.bIdx === undefined) return;
+  const near = Math.hypot(ev.x - player.x, ev.z - player.z) < 40;
+  if (ev.type === 'plankBroken') {
+    const cur = interiorMgr.barricades.get(ev.bIdx) ?? 0;
+    if (cur > 1) interiorMgr.barricades.set(ev.bIdx, cur - 1);
+    else interiorMgr.barricades.delete(ev.bIdx);
+    interiorMgr.refreshNearbyDoors(currentMap, player.x, player.z, nearbyBuildingIds(player.x, player.z, 2), true);
+    lastDoorBangAtMs = Date.now();
+    if (near) showToast('🪵 Ván chắn cửa bị zombie đập vỡ!');
+  } else if (ev.type === 'doorBroken') {
+    interiorMgr.brokenDoors.add(ev.bIdx);
+    interiorMgr.openDoors.add(ev.bIdx);
+    interiorMgr.barricades.delete(ev.bIdx);
+    interiorMgr.refreshNearbyDoors(currentMap, player.x, player.z, nearbyBuildingIds(player.x, player.z, 2), true);
+    lastDoorBangAtMs = Date.now();
+    if (near) showToast('🚪 Cửa bị zombie đập vỡ — chúng tràn vào!');
+  } else if (ev.type === 'windowSmashed') {
+    lastDoorBangAtMs = Date.now();
+    if (near) showToast('🪟 Zombie đập vỡ cửa sổ gần đây!');
+  }
 }
 
 function nearestStreetName(map: GameMap, x: number, z: number): string {
@@ -646,6 +720,10 @@ function saveGame(silent = true): void {
       x: +player.x.toFixed(2), z: +player.z.toFixed(2), yaw: +player.yaw.toFixed(2),
       openDoors: [...interiorMgr.openDoors],
       barricades: [...interiorMgr.barricades.entries()],
+      // loop1-zombieai: cửa bị zombie đập vỡ + tiến độ đập dở (optional,
+      // save cũ không có thì load mặc định an toàn — không bump version).
+      brokenDoors: [...interiorMgr.brokenDoors],
+      doorDamage: zombieAi.serializeDoors(),
       searchedFurn: [...interiorMgr.searchedFurn],
       walls: fxMgr.walls.map((w) => ({ x: +w.x.toFixed(1), z: +w.z.toFixed(1), yaw: +w.yaw.toFixed(2) })),
       generators: fxMgr.generators.map((g) => ({ x: +g.x.toFixed(1), z: +g.z.toFixed(1), fuel: Math.round(g.fuel.fuel) })),
@@ -931,14 +1009,11 @@ function spawnTracer(ax: number, az: number, bx: number, bz: number): void {
   tracers.push({ line, ttl: 0.08 });
 }
 
+/** Một tiếng động vang lên: zombie trong bán kính nghe được chuyển sang
+ *  điều tra điểm phát tiếng (AI sâu — xem zombieAi3d.ts). Các điểm phát
+ *  tiếng (súng, molotov, cận chiến, NPC bắn) đều gọi hàm này. */
 function alertZombies(x: number, z: number, radius: number): void {
-  for (const zb of zombies) {
-    if (!zb.alive) continue;
-    if (Math.hypot(zb.x - x, zb.z - z) < radius) {
-      const dx = x - zb.x, dz = z - zb.z, d = Math.hypot(dx, dz) || 1;
-      zb.vx = (dx / d) * zb.speed; zb.vz = (dz / d) * zb.speed;
-    }
-  }
+  zombieAi.emitNoise(x, z, radius, zombies);
 }
 
 function damageZombie(zb: Zombie3D, dmg: number, kx: number, kz: number): void {
@@ -1062,14 +1137,18 @@ function tryBarricadeDoor(): void {
   if (!currentMap || state.dead) return;
   const near = findNearestDoor(currentMap);
   if (!near) return showToast('Hãy đứng gần cửa nhà để đóng ván [B].');
+  if (interiorMgr.brokenDoors.has(near.bIdx)) return showToast('🚪 Cửa đã vỡ nát, không đóng ván được!');
   const cur = interiorMgr.barricades.get(near.bIdx) ?? 0;
   if (cur >= 3) return showToast('Cửa đã đóng tối đa 3 ván!');
   if (countItem('plank') <= 0) return showToast('Cần Ván gỗ trong túi để đóng ván!');
   removeItem('plank', 1);
   interiorMgr.openDoors.delete(near.bIdx);
   interiorMgr.barricades.set(near.bIdx, cur + 1);
+  zombieAi.setDoorPlanks(near.bIdx, cur + 1);
   interiorMgr.refreshNearbyDoors(currentMap, player.x, player.z, nearbyBuildingIds(player.x, player.z, 2), true);
   playHitThud();
+  // Đóng đinh vang 20m (2D dismantle) — zombie gần đó nghe thấy.
+  zombieAi.emitNoise(player.x, player.z, NOISE_RADIUS_3D.dismantle, zombies);
   completeTut(3);
   showToast(`🪵 Đã đóng ván chắn cửa (${cur + 1}/3)`);
   syncHud();
@@ -1264,11 +1343,17 @@ function tryInteractE(): void {
   // 5) Open / close door (or unbarricade)
   const nearDoor = findNearestDoor(currentMap);
   if (nearDoor) {
+    if (interiorMgr.brokenDoors.has(nearDoor.bIdx)) {
+      showToast('🚪 Cửa đã bị đập vỡ nát, không đóng được!');
+      return;
+    }
     const bars = interiorMgr.barricades.get(nearDoor.bIdx) ?? 0;
     if (bars > 0) {
       interiorMgr.barricades.set(nearDoor.bIdx, bars - 1);
       addItem('plank', 1);
+      zombieAi.setDoorPlanks(nearDoor.bIdx, bars - 1);
       interiorMgr.refreshNearbyDoors(currentMap, player.x, player.z, nearbyBuildingIds(player.x, player.z, 2), true);
+      zombieAi.emitNoise(player.x, player.z, NOISE_RADIUS_3D.door, zombies);
       showToast(`🪵 Gỡ 1 ván cửa (còn ${bars - 1}/3)`); syncHud(); return;
     }
     if (interiorMgr.openDoors.has(nearDoor.bIdx)) {
@@ -1279,6 +1364,8 @@ function tryInteractE(): void {
       showToast(`🚪 Đã mở cửa ${buildingDisplayName(currentMap.buildings[nearDoor.bIdx])}`);
     }
     playMeleeSwing();
+    // Sập cửa vang 15m (2D door) — zombie gần đó nghe thấy.
+    zombieAi.emitNoise(player.x, player.z, NOISE_RADIUS_3D.door, zombies);
     interiorMgr.refreshNearbyDoors(currentMap, player.x, player.z, nearbyBuildingIds(player.x, player.z, 2), true);
     return;
   }
@@ -1383,6 +1470,7 @@ function syncHud(): void {
   // Moodles
   const badges: string[] = [];
   if (state.bleeding) badges.push('<span class="moodle">🩸 Chảy máu! [H]</span>');
+  if (Date.now() - lastDoorBangAtMs < 8000) badges.push('<span class="moodle warn">🔨 Nghe tiếng đập cửa gần đây!</span>');
   if (deep.poison > 5) badges.push('<span class="moodle">🤢 Ngộ độc</span>');
   if (deep.wetness > 50) badges.push('<span class="moodle warn">🌧️ Ướt lạnh</span>');
   if (deep.fatigue > 70) badges.push('<span class="moodle warn">😴 Mệt mỏi [Z]</span>');
@@ -1456,6 +1544,8 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
   const zMult = state.difficulty === 'apocalypse' ? 1.4 : state.difficulty === 'hard' ? 1.2 : 1.0;
   const targetZ = Math.min(MAX_ZOMBIES, Math.round(130 * zMult));
   zombies = [];
+  zombieAi.resetZombieStates();
+  zombieAi.resetDoors();
   for (let i = 0; i < targetZ; i++) {
     const r = map.roads[(i * 19 + 7) % map.roads.length];
     const pt = r.pts[Math.floor(r.pts.length / 2)];
@@ -1483,6 +1573,8 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
     player.yaw = Number(restore.yaw) || 0;
     if (Array.isArray(restore.openDoors)) for (const id of restore.openDoors) interiorMgr.openDoors.add(Number(id));
     if (Array.isArray(restore.barricades)) for (const [k, v] of restore.barricades as [number, number][]) interiorMgr.barricades.set(k, v);
+    if (Array.isArray(restore.brokenDoors)) for (const id of restore.brokenDoors) interiorMgr.brokenDoors.add(Number(id));
+    zombieAi.loadDoors(restore.doorDamage);
     if (Array.isArray(restore.searchedFurn)) for (const k of restore.searchedFurn) interiorMgr.searchedFurn.add(String(k));
     if (Array.isArray(restore.walls)) for (const w of restore.walls as { x: number; z: number; yaw: number }[]) fxMgr.placeWall(w.x, w.z, w.yaw);
     if (Array.isArray(restore.generators)) for (const g of restore.generators as { x: number; z: number; fuel?: number }[]) fxMgr.placeGenerator(g.x, g.z, g.fuel ?? GENERATOR3D.canFuel, absGameMinutes());
@@ -1904,6 +1996,12 @@ function animate(): void {
       if (Math.abs(drivingVehicle.speed) > 5.5) {
         for (const zb of zombies) if (zb.alive && Math.hypot(zb.x - drivingVehicle.x, zb.z - drivingVehicle.z) < 1.9) { damageZombie(zb, 85, Math.sin(drivingVehicle.yaw) * 2, Math.cos(drivingVehicle.yaw) * 2); playHitThud(); }
       }
+      // Tiếng máy xe vang 25m (2D car): lái nhanh kéo zombie tới.
+      carNoiseAcc += dt;
+      if (Math.abs(drivingVehicle.speed) > 5.5 && carNoiseAcc > 0.5) {
+        carNoiseAcc = 0;
+        zombieAi.emitNoise(player.x, player.z, NOISE_RADIUS_3D.car, zombies);
+      }
     } else {
       raycaster.setFromCamera(mouseNdc, camera);
       if (raycaster.ray.intersectPlane(groundPlane, aimPoint)) {
@@ -1960,7 +2058,7 @@ function animate(): void {
     else if (nearF) promptText = `📦 [E] Lục ${nearF.label}`;
     else if (nearD) {
       const bars = interiorMgr.barricades.get(nearD.bIdx) ?? 0;
-      promptText = bars > 0 ? `🪵 [E] Gỡ ván (${bars}/3) · [B] Đóng thêm` : interiorMgr.openDoors.has(nearD.bIdx) ? '🚪 [E] Đóng cửa · [B] Đóng ván' : '🚪 [E] Mở cửa vào nhà · [B] Đóng ván';
+      promptText = interiorMgr.brokenDoors.has(nearD.bIdx) ? '🚪 Cửa đã bị đập vỡ (không đóng được)' : bars > 0 ? `🪵 [E] Gỡ ván (${bars}/3) · [B] Đóng thêm` : interiorMgr.openDoors.has(nearD.bIdx) ? '🚪 [E] Đóng cửa · [B] Đóng ván' : '🚪 [E] Mở cửa vào nhà · [B] Đóng ván';
     } else if (nearV) promptText = `🏍️ [V] Lái ${nearV.name} (Xăng ${Math.round(nearV.fuel)}%)${nearV.fuel >= GENERATOR3D.siphonMinVehicleFuel ? ' · [E] Hút xăng (+1 Can)' : ''}`;
     // loop1-farming: fishing progress wins over the farm prompt (the
     // cast is already out); otherwise show dig/plant/water/harvest.
@@ -1969,7 +2067,10 @@ function animate(): void {
     promptEl.style.display = promptText ? 'block' : 'none';
     if (promptText) promptEl.textContent = promptText;
 
-    // Zombies AI
+    // Zombies AI — nghe / điều tra / đập cửa / bầy đàn (zombieAi3d.ts).
+    // Di chuyển + trạng thái do module quyết; cắn/sát thương vẫn ở dưới.
+    // Đóng băng zombie cũng đóng băng di cư bầy (tickHerds trong guard).
+    if (!debugFreezeZombies) zombieAi.tickHerds(dt);
     for (let i = 0; i < MAX_ZOMBIES; i++) {
       const zb = zombies[i];
       if (!zb) { dummy.position.set(0, -50, 0); dummy.scale.setScalar(0.01); dummy.updateMatrix(); zombieMesh.setMatrixAt(i, dummy.matrix); continue; }
@@ -1982,11 +2083,34 @@ function animate(): void {
       // Debug: freeze zombies — no chase, no movement, no attack (the
       // matrix update below still runs so they render standing still).
       if (!debugFreezeZombies) {
-        const dx = player.x - zb.x, dz = player.z - zb.z, dist = Math.hypot(dx, dz);
-        if (dist < (timeMode === 'night' ? 16 : 28)) { zb.vx = (dx / (dist || 1)) * zb.speed; zb.vz = (dz / (dist || 1)) * zb.speed; }
-        const nx = zb.x + zb.vx * dt, nz = zb.z + zb.vz * dt;
-        if (hitBuildingFast(currentMap, nx, nz) || insideAnyWater(currentMap, nx, nz) || hitPlacedWall(nx, nz)) { zb.vx *= -0.6; zb.vz *= -0.6; }
-        else { zb.x = nx; zb.z = nz; }
+        const dist = Math.hypot(player.x - zb.x, player.z - zb.z);
+        const playerMoving = !drivingVehicle && (
+          keys.has('KeyW') || keys.has('KeyA') || keys.has('KeyS') || keys.has('KeyD') ||
+          keys.has('ArrowUp') || keys.has('ArrowDown') || keys.has('ArrowLeft') || keys.has('ArrowRight') ||
+          touchMoveX !== 0 || touchMoveZ !== 0);
+        const playerRunning = playerMoving && keys.has('ShiftLeft') && state.stamina > 4;
+        const step = zombieAi.step(i, zb, dt, {
+          playerX: player.x,
+          playerZ: player.z,
+          night: timeMode === 'night',
+          bleeding: state.bleeding,
+          playerMoving,
+          playerRunning,
+          playerInVehicle: !!drivingVehicle,
+          isBlocked: (x, z) => isZombieBlocked(currentMap!, x, z),
+          doorNear: (x, z) => zombieDoorNear(currentMap!, x, z),
+          doorPlanks: (bIdx) => interiorMgr.barricades.get(bIdx) ?? 0,
+          doorPos: (bIdx) => zombieDoorPos(currentMap!, bIdx),
+          wallTarget: (x, z) => zombieWallTarget(currentMap!, x, z),
+        }, zombies);
+        zb.x += step.dx;
+        zb.z += step.dz;
+        if (step.dx !== 0 || step.dz !== 0) {
+          const len = Math.hypot(step.dx, step.dz) || 1;
+          zb.vx = (step.dx / len) * zb.speed;
+          zb.vz = (step.dz / len) * zb.speed;
+        }
+        for (const ev of step.events) handleZombieAiEvent(ev);
         // Debug god mode: zombies never damage the player.
         if (!debugGod && !drivingVehicle && dist < 1.2 * zb.scale && zb.atkCd <= 0) {
           zb.atkCd = 1.1;
@@ -2195,6 +2319,7 @@ function debugClearZombies(): void {
   if (gamePhase !== 'playing') { showToast('⚠️ Debug: bắt đầu chơi rồi mới xóa zombie!'); return; }
   const n = zombies.length;
   zombies.length = 0;
+  zombieAi.resetZombieStates();
   syncHud();
   showToast(`🧟 Debug: đã xóa ${n} zombie`);
 }
@@ -2221,6 +2346,7 @@ function debugEnterNearestHouse(): void {
   const door = interiorMgr.getDoor(map, bIdx);
   interiorMgr.openDoors.add(bIdx);
   interiorMgr.barricades.delete(bIdx);
+  zombieAi.setDoorPlanks(bIdx, 0);
   const b = map.buildings[bIdx];
   let spot: { x: number; z: number } | null = null;
   outer: for (const depth of [1.5, 1.0, 2.2, 2.8]) {

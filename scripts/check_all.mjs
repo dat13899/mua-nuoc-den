@@ -1086,5 +1086,14 @@ if (generator3d.status !== 0) {
   failed = true;
   console.log(`!! check_generator3d.mjs FAILED (exit ${generator3d.status})`);
 }
+// AI zombie 3D (loop1-zombieai): nghe tiếng động, điều tra, đập cửa /
+// cửa sổ, bầy di cư, ngửi máu ban đêm — đưa 3D về gần Zomboid vanilla.
+// Fail-on-old: FAILS on master 9f6dd75 (no zombieAi3d, no brokenDoors).
+console.log('\n=== check_zombie_ai3d.mjs ===');
+const zombieAi3d = spawnSync(process.execPath, ['scripts/check_zombie_ai3d.mjs'], { stdio: 'inherit' });
+if (zombieAi3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_zombie_ai3d.mjs FAILED (exit ${zombieAi3d.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

@@ -131,11 +131,13 @@ check(
 );
 
 // --- freeze zombies: no chase, no movement, no attack, no idle bob ---
+// loop1-zombieai: di chuyển/đuổi/điều tra/đập cửa giờ đi qua zombieAi.step
+// (thay cho code đuổi inline cũ) — freeze guard vẫn bọc step + cắn.
 const freezeBlock = sliceBetween(main3d, 'if (!debugFreezeZombies) {', 'dummy.position.set(zb.x, 0.82');
 check(
   'debug: freeze zombies wraps chase + move + attack',
-  freezeBlock.includes('zb.vx = (dx / (dist || 1)) * zb.speed')
-    && freezeBlock.includes('zb.x = nx; zb.z = nz;')
+  freezeBlock.includes('zombieAi.step(')
+    && freezeBlock.includes('zb.x += step.dx;')
     && freezeBlock.includes('if (!debugGod && !drivingVehicle'),
   'freeze guard does not wrap the zombie AI',
 );
