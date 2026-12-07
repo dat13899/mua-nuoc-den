@@ -37,6 +37,9 @@ export const RADIO3D = {
   heliPullRadius: 40,
   /** Sau khi trực thăng đi, nhóm nhỏ còn lảng vảng gần người chơi 6 giờ game. */
   heliLingerMin: 360,
+  /** loop5-supplydrop: trong các ngày có trực thăng, ~50% trực thăng
+   *  thả 1 thùng tiếp tế (xem supplyDropWillHappen). */
+  supplyDropChance: 0.5,
   /** Mưa: 25% mỗi ngày, quyết lúc 06:00 (giữ nguyên cũ). */
   rainChance: 0.25,
   /** Nhật ký radio giữ tối đa 30 bản tin gần nhất. */
@@ -78,12 +81,19 @@ export function heliWillFly(day: number): boolean {
   return day >= RADIO3D.heliMinDay && hashDay(day, 7) < RADIO3D.heliChance;
 }
 
+/** loop5-supplydrop: trực thăng ngày `day` có thả hàng tiếp tế
+ *  không — chỉ khi trực thăng bay, và ~50% trong số đó (hash muối
+ *  riêng 21, ổn định cùng ngày nên đài cảnh báo trước được). */
+export function supplyDropWillHappen(day: number): boolean {
+  return heliWillFly(day) && hashDay(day, 21) < RADIO3D.supplyDropChance;
+}
+
 /** Hôm nay có mưa không (25%/ngày, quyết lúc 06:00). */
 export function rainWillFall(day: number): boolean {
   return hashDay(day, 13) < RADIO3D.rainChance;
 }
 
-export type BroadcastKind = 'weather' | 'heli' | 'herd' | 'power' | 'rumor';
+export type BroadcastKind = 'weather' | 'heli' | 'herd' | 'power' | 'rumor' | 'supplydrop';
 
 export interface RadioLogEntry {
   day: number;
@@ -222,6 +232,9 @@ export interface RadioCtx {
   herd: { dir: string; dist: number } | null;
   /** Số zombie sống trong 100m quanh người chơi (fallback khi chưa có bầy). */
   zombiesNear100: number;
+  /** loop5-supplydrop: tên khu vực sẽ thả hàng ngày mai (tên quận) —
+   *  đài chỉ biết khu vực, điểm rơi chính xác chỉ rõ khi thả. */
+  supplyDropArea?: string;
 }
 
 export interface RadioBroadcast {
@@ -241,6 +254,10 @@ export interface RadioTickResult {
 /** Soạn 1 bản tin theo loại. `day`/`hour` là thời điểm phát. */
 export function buildBroadcastText(kind: BroadcastKind, ctx: RadioCtx, day: number, hour: number): string {
   switch (kind) {
+    case 'supplydrop': {
+      const area = ctx.supplyDropArea ?? 'khu vực của bạn';
+      return `📦 TIẾP TẾ TRỰC THĂNG: Đài vừa nhận tin — trực thăng cứu hộ sẽ bay qua và THẢ 1 THÙNG TIẾP TẾ ở ${area} vào NGÀY MAI lúc 14:00! Trong thùng có đạn, thuốc, đồ hộp và pin — tới lấy nhanh khi nó vừa rơi, vì tiếng trực thăng và thùng rơi sẽ kéo zombie tới đó!`;
+    }
     case 'heli':
       return `🚁 CẢNH BÁO TRỰC THĂNG: Đài vừa nhận tin — trực thăng cứu hộ sẽ bay qua khu vực Hà Nội vào NGÀY MAI lúc 14:00. Tiếng động cơ rất lớn, sẽ kéo zombie từ xa về phía bạn. Hãy tìm chỗ ẩn nấp kín đáo trước 14:00!`;
     case 'power':
@@ -276,10 +293,13 @@ export function buildBroadcastText(kind: BroadcastKind, ctx: RadioCtx, day: numb
   }
 }
 
-/** Chọn loại tin ưu tiên cho slot phát sóng này: cảnh báo trực thăng
- *  (1 lần/ngày, khi ngày mai có trực thăng) > cảnh báo cắt điện
+/** Chọn loại tin ưu tiên cho slot phát sóng này: cảnh báo thả hàng
+ *  (1 lần/ngày, khi ngày mai có trực thăng thả hàng — tin này đã bao
+ *  gồm cả cảnh báo trực thăng) > cảnh báo trực thăng (1 lần/ngày,
+ *  khi ngày mai có trực thăng) > cảnh báo cắt điện
  *  (1 lần, ngày 12–13) > xoay thời tiết / bầy / tin đồn. */
 export function pickBroadcastKind(s: RadioState3D, day: number, slot: number): BroadcastKind {
+  if (supplyDropWillHappen(day + 1) && s.heliWarnedDay !== day) return 'supplydrop';
   if (heliWillFly(day + 1) && s.heliWarnedDay !== day) return 'heli';
   if ((day === 12 || day === 13) && !s.powerWarned) return 'power';
   const rot: BroadcastKind[] = ['weather', 'herd', 'rumor'];
@@ -338,7 +358,7 @@ export function tickRadio(
   const missed = Math.min(slot - s.lastSlot, 2);
   for (let i = 0; i < missed; i++) {
     const kind = pickBroadcastKind(s, ctx.day, s.lastSlot + 1 + i);
-    if (kind === 'heli') s.heliWarnedDay = ctx.day;
+    if (kind === 'heli' || kind === 'supplydrop') s.heliWarnedDay = ctx.day;
     if (kind === 'power') s.powerWarned = true;
     const text = buildBroadcastText(kind, ctx, ctx.day, ctx.hour);
     const entry: RadioLogEntry = { day: ctx.day, hour: ctx.hour, kind, text };

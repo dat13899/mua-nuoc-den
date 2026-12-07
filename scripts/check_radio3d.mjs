@@ -118,9 +118,12 @@ assert(RADIO3D.broadcastEveryMin === 360 && RADIO3D.batteryMinutes === 720, 'bro
   for (let d = 2; d < 40; d++) if (heliWillFly(d + 1)) { warnDay = d; break; }
   assert(warnDay > 0, 'there must be a day whose tomorrow has a helicopter');
   const s = mkListening(0);
-  assert(pickBroadcastKind(s, warnDay, 1) === 'heli', 'heli warning must win priority when heli flies tomorrow');
+  // loop5-supplydrop: tin 'supplydrop' là 1 dạng cảnh báo trực thăng
+  // (bao gồm cả cảnh báo heli + tin thả hàng) nên cũng tính là
+  // thắng ưu tiên khi ngày mai có trực thăng.
+  assert(['heli', 'supplydrop'].includes(pickBroadcastKind(s, warnDay, 1)), 'heli warning must win priority when heli flies tomorrow');
   const r = tickRadio(s, 360, 60, baseCtx({ day: warnDay }));
-  assert(r.broadcasts.length === 1 && r.broadcasts[0].kind === 'heli', 'broadcast must be the heli warning');
+  assert(r.broadcasts.length === 1 && ['heli', 'supplydrop'].includes(r.broadcasts[0].kind), 'broadcast must be the heli warning');
   assert(r.broadcasts[0].text.includes('NGÀY MAI') && r.broadcasts[0].text.includes('14:00'), 'heli warning must say tomorrow 14:00');
   assert(s.heliWarnedDay === warnDay, 'heli warning must be marked once per day');
   assert(pickBroadcastKind(s, warnDay, 2) !== 'heli', 'heli warning must not repeat the same day');
@@ -132,8 +135,10 @@ assert(RADIO3D.broadcastEveryMin === 360 && RADIO3D.batteryMinutes === 720, 'bro
 {
   // Ngày 13: ngày mai (14) không có trực thăng nên cảnh báo cắt điện
   // được ưu tiên; ngày 12 thì cảnh báo trực thăng (ngày 13 có trực
-  // thăng) thắng — đúng thứ tự ưu tiên heli > power.
-  assert(pickBroadcastKind(mkListening(0), 12, 1) === 'heli', 'day 12 defers to the heli warning (heli flies day 13)');
+  // thăng) thắng — đúng thứ tự ưu tiên heli > power. (loop5: ngày 13
+  // còn có thả hàng nên tin có thể là 'supplydrop', vẫn là cảnh báo
+  // trực thăng.)
+  assert(['heli', 'supplydrop'].includes(pickBroadcastKind(mkListening(0), 12, 1)), 'day 12 defers to the heli warning (heli flies day 13)');
   const s = mkListening(0);
   assert(pickBroadcastKind(s, 13, 1) === 'power', 'day 13 must warn about power/water cut');
   const r = tickRadio(s, 360, 60, baseCtx({ day: 13 }));

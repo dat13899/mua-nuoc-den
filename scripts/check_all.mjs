@@ -1179,6 +1179,17 @@ if (radio3d.status !== 0) {
   failed = true;
   console.log(`!! check_radio3d.mjs FAILED (exit ${radio3d.status})`);
 }
+// Thả hàng tiếp tế bằng trực thăng (loop5-supplydrop): trực thăng
+// ~50% thả 1 thùng tiếp tế (điểm trống, radio cảnh báo trước 1 ngày,
+// dấu vàng map [M] + cột khói, mở [E] loot 1 lần, ồn kéo zombie tới
+// điểm thả, lưu per-zone, đã mở không hồi). Fail-on-old: FAILS on
+// master b9c6aed (no supplydrop3d.ts).
+console.log('\n=== check_supplydrop3d.mjs ===');
+const supplydrop3d = spawnSync(process.execPath, ['scripts/check_supplydrop3d.mjs'], { stdio: 'inherit' });
+if (supplydrop3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_supplydrop3d.mjs FAILED (exit ${supplydrop3d.status})`);
+}
 // Deep medical 3D (loop1-medical): Knox infection + wounds (scratch /
 // laceration / bite), dirty bandages, antibiotics slowing Knox, serum
 // curing Knox at the cost of 1 serum count. Fail-on-old: FAILS on

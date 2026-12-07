@@ -179,6 +179,15 @@
       border: 1.5px solid rgba(255, 255, 255, 0.9);
       box-shadow: 0 0 3px rgba(0, 0, 0, 0.6); display: none;
     }
+    /* loop5-supplydrop: chấm VÀNG thùng tiếp tế trên map [M] — cùng
+       hệ chấm đỏ zombie, chỉ khác màu (vàng = hàng tiếp tế). */
+    #crate-dots { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 11; }
+    .crate-dot {
+      position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px;
+      border-radius: 50%; background: #f7d117;
+      border: 1.5px solid rgba(255, 255, 255, 0.9);
+      box-shadow: 0 0 4px rgba(0, 0, 0, 0.6); display: none;
+    }
     .lm-label {
       position: absolute; transform: translate(-50%, -100%);
       font-size: 11px; font-weight: 600; color: #161c24;
@@ -234,6 +243,7 @@
   <div id="hurt-vignette"></div>
   <div id="labels"></div>
   <div id="zombie-dots"></div>
+  <div id="crate-dots"></div>
   <div id="toast-wrap"></div>
   <div id="interact-prompt"></div>
   <div id="loading">Đang tải bản đồ Hà Nội 2026 (3D WebGL)...</div>

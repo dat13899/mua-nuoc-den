@@ -30,6 +30,7 @@ import {
   TRAPS3D, type Trap3D, type TrapKind3D,
 } from './forage3d';
 import { projectZombieDots } from './mapDots';
+import { projectDots } from './mapDots';
 import { Vehicle3DManager, VEHICLES3D, VEHICLE_PART_LABEL, attemptHotwire, bicycleMaxSpeed, bicyclePedalDrainPerSec, bicycleRunOverZombie, BICYCLE3D, hotwireChance, isHeavilyDamaged, isVehicleDead, maxSpeedFor, needsHotwire, rechargeBattery, repairPart, replaceBattery, runOverZombie, stallRoll, startEngine, trunkAdd, trunkCapacityKg, trunkRemove, trunkWeight, wearTiresByDistance, type Vehicle3D, type VehiclePart } from './vehicles3d';
 import { WorldEffects3D } from './weather3d';
 import { GENERATOR3D, generatorsForZone, hoursLeft, mergeGeneratorSave, refuelWithCan, siphonAmount, snapshotGeneratorStore, type PlacedGeneratorSave } from './generator3d';
@@ -50,7 +51,7 @@ import { playGunshot, playHitThud, playHurt, playLootChime, playMeleeSwing } fro
 import { NOISE_RADIUS_3D, ZombieAi3D, segmentCrossesBlocked, type AiEvent } from './zombieAi3d';
 import {
   RADIO3D, RADIO_ITEMS, deserializeRadio, freshRadio3d,
-  heliWillFly, nearestHerd, rainWillFall, serializeRadio, tickRadio,
+  heliWillFly, nearestHerd, rainWillFall, serializeRadio, supplyDropWillHappen, tickRadio,
 } from './radio3d';
 import {
   BARTER3D, barterUnitValue, barterVerdict, deserializeNpcBarter3D,
@@ -64,6 +65,12 @@ import {
   freshTrader3d, resolveTraderAnchor, serializeTrader, traderValue,
   type TraderAnchor, type TraderState3D, type TradeLine,
 } from './trader3d';
+import {
+  SUPPLYDROP3D, SUPPLYDROP_ITEMS, cratesForZone, dropAreaName,
+  mergeSupplyDropSave, nearestUnopenedCrate, newSupplyDropCrate,
+  openSupplyDrop, pickSupplyDropSpot, unopenedCountForZone,
+  type SupplyDropCrate,
+} from './supplydrop3d';
 
 // --- Item Catalog (real weight-based inventory matching 2D survival) --------
 interface ItemDef {
@@ -194,6 +201,11 @@ Object.assign(ITEMS, RADIO_ITEMS);
 // loop5-trader: thuốc lá + huyết thanh (định nghĩa hiển thị) do
 // trader3d.ts sở hữu — merge 1 dòng, không sửa literal ITEMS.
 Object.assign(ITEMS, TRADER_ITEMS);
+// loop5-supplydrop: huyết thanh Knox trong thùng tiếp tế — merge 1
+// dòng như radio (không sửa literal ITEMS). Đặt sau TRADER_ITEMS để
+// định nghĩa item knox_serum đầy đủ (dùng được) thắng định nghĩa
+// hiển thị của trader.
+Object.assign(ITEMS, SUPPLYDROP_ITEMS);
 
 // --- DOM References ---------------------------------------------------------
 const wrap = document.getElementById('canvas-wrap')!;
@@ -418,6 +430,18 @@ for (let i = 0; i < MAX_ZOMBIES; i++) {
   zombieDotsEl.appendChild(el);
   zombieDotEls.push(el);
 }
+// loop5-supplydrop: dấu thùng tiếp tế trên map [M] — chấm VÀNG, dùng
+// chung hệ projectDots với chấm đỏ zombie (chỉ khác màu). Tối đa 12
+// chấm = 3 thùng chưa mở/quận × 4 quận.
+const MAX_CRATE_DOTS = 12;
+const crateDotsEl = document.getElementById('crate-dots')!;
+const crateDotEls: HTMLDivElement[] = [];
+for (let i = 0; i < MAX_CRATE_DOTS; i++) {
+  const el = document.createElement('div');
+  el.className = 'crate-dot';
+  crateDotsEl.appendChild(el);
+  crateDotEls.push(el);
+}
 let dotsShown = false;
 const BLD_CELL = 25;
 let bldGrid = new Map<string, number[]>();
@@ -532,6 +556,80 @@ let placedGenerators: PlacedGeneratorSave[] = [];
 /** Live generators as plain data (fuel = current tank level). */
 function liveGenerators(): { x: number; z: number; fuel: number }[] {
   return fxMgr.generators.map((g) => ({ x: g.x, z: g.z, fuel: g.fuel.fuel }));
+}
+
+// --- Supply drops, per zone (loop5-supplydrop) -----------------------------
+// Thùng tiếp tế trực thăng thả: plain-data store như máy phát đợt 3
+// (per-zone, sống qua teleport/đổi quận, lưu save field
+// `supplyDrops`; save cũ không có thì không thùng nào). Visual là
+// thùng gỗ + cột khói xám cao 18m nhìn được từ xa; thùng đã mở thì
+// không render nữa (hết, không hồi).
+let supplyDrops: SupplyDropCrate[] = [];
+let nextSupplyDropId = 1;
+const supplyDropGroup = new THREE.Group();
+scene.add(supplyDropGroup);
+const supplyCrateBoxMat = new THREE.MeshLambertMaterial({ color: 0x6b5a2e });
+const supplyCrateLidMat = new THREE.MeshLambertMaterial({ color: 0xf7d117 });
+const supplySmokeMat = new THREE.MeshBasicMaterial({ color: 0x9aa0a8, transparent: true, opacity: 0.22 });
+const supplyCrateBoxGeo = new THREE.BoxGeometry(1.2, 0.8, 1.2);
+const supplyCrateLidGeo = new THREE.BoxGeometry(1.3, 0.12, 1.3);
+const supplySmokeGeo = new THREE.CylinderGeometry(0.55, 0.9, SUPPLYDROP3D.smokeHeight, 8, 1, true);
+let supplyDropVisuals: { crate: SupplyDropCrate; smoke: THREE.Mesh }[] = [];
+
+/** Thùng chưa mở trong quận hiện tại (chỉ những thùng này mới hiện
+ *  dấu map + cột khói + prompt [E]). */
+function cratesHere(): SupplyDropCrate[] {
+  return cratesForZone(supplyDrops, state.zoneSlug);
+}
+
+function nearestSupplyDrop(maxD: number = SUPPLYDROP3D.interactReach): SupplyDropCrate | null {
+  return nearestUnopenedCrate(supplyDrops, state.zoneSlug, player.x, player.z, maxD);
+}
+
+function refreshSupplyDropVisuals(): void {
+  supplyDropGroup.clear();
+  supplyDropVisuals = [];
+  for (const c of cratesHere()) {
+    const g = new THREE.Group();
+    const box = new THREE.Mesh(supplyCrateBoxGeo, supplyCrateBoxMat);
+    box.position.set(c.x, 0.4, c.z);
+    const lid = new THREE.Mesh(supplyCrateLidGeo, supplyCrateLidMat);
+    lid.position.set(c.x, 0.86, c.z);
+    const smoke = new THREE.Mesh(supplySmokeGeo, supplySmokeMat);
+    smoke.position.set(c.x, SUPPLYDROP3D.smokeHeight / 2 + 0.8, c.z);
+    g.add(box, lid, smoke);
+    supplyDropGroup.add(g);
+    supplyDropVisuals.push({ crate: c, smoke });
+  }
+}
+
+/** Thả 1 thùng tiếp tế khi trực thăng bay qua (gọi đúng 1 lần lúc
+ *  14:00, cùng nhịp triggerHelicopter). Điểm rơi là đất trống
+ *  (đường/công viên, không trong nhà/nước); thùng rơi gây ồn kéo
+ *  zombie về điểm thả. Trả thùng vừa thả, hoặc null khi đợt này
+ *  không thả (đã đủ 3 thùng chưa mở trong quận / không tìm được
+ *  điểm trống). */
+function dropSupplyCrate(): SupplyDropCrate | null {
+  if (!currentMap) return null;
+  if (unopenedCountForZone(supplyDrops, state.zoneSlug) >= SUPPLYDROP3D.maxUnopenedPerZone) return null;
+  const spot = pickSupplyDropSpot(Math.random, {
+    roads: currentMap.roads,
+    isWater: (x, z) => insideAnyWater(currentMap!, x, z),
+    isInsideBuilding: (x, z) => hitBuildingFast(currentMap!, x, z),
+  }, player.x, player.z);
+  if (!spot) return null;
+  const zoneName = ZONES[SLUG_TO_ZONE[state.zoneSlug] ?? 'hoang_cau'].name;
+  const crate = newSupplyDropCrate(
+    nextSupplyDropId++, spot.x, spot.z, state.zoneSlug, state.day,
+    dropAreaName(nearestStreetName(currentMap, spot.x, spot.z), zoneName),
+  );
+  supplyDrops.push(crate);
+  refreshSupplyDropVisuals();
+  // Tiếng thùng rơi + trực thăng quần thảo: kéo zombie về điểm thả.
+  alertZombies(spot.x, spot.z, SUPPLYDROP3D.dropNoiseRadius);
+  showToast(`📦 Trực thăng vừa thả hàng tiếp tế ở ${crate.area}! Tới lấy nhanh — tiếng ồn đang kéo zombie tới đó!`);
+  syncHud(); saveGame(true);
+  return crate;
 }
 
 // --- Farming & deep fishing (loop1-farming) ---------------------------------
@@ -1314,6 +1412,10 @@ function saveGame(silent = true): void {
       // loop5-trader: vị trí hôm nay + stock (optional — save cũ
       // không có thì fresh + roll lại, không bump version).
       trader: serializeTrader(trader),
+      // loop5-supplydrop: thùng tiếp tế per-zone (optional — save cũ
+      // không có thì load với không thùng nào; thùng đã mở giữ
+      // opened=true + loot=[] nên không bao giờ hồi lại).
+      supplyDrops,
     }));
     if (!silent) showToast('💾 Đã lưu tiến trình!');
   } catch { /* ignore */ }
@@ -1558,6 +1660,20 @@ function useInventoryItem(id: string): void {
       state.food = Math.min(100, state.food + 5);
       addXp('medical', 10);
       showToast('🌱 Đã dùng Sả chanh (−12 ngộ độc, +5 Đói)');
+    } else if (id === 'knox_serum') {
+      // loop5-supplydrop: huyết thanh Knox trong thùng tiếp tế — chỉ
+      // tiêm khi đang nhiễm Knox (chữa khỏi ngay + tính 1/3 liều
+      // cứu Hà Nội, như hầm trú cho +1); chưa nhiễm thì giữ lại.
+      if (!med3d.knox) {
+        showToast('💉 Chưa nhiễm Knox — giữ huyết thanh lại, đừng tiêm phí!');
+        renderInventoryModal(); syncHud(); return;
+      }
+      removeItem(id, 1);
+      cureKnoxWithSerum(med3d);
+      deep.serum = Math.min(3, deep.serum + 1);
+      state.bleeding = isBleeding(med3d);
+      addXp('medical', 50);
+      showToast(deep.serum >= 3 ? '🏆 ĐỦ 3/3 HUYẾT THANH KNOX-26! Đã cứu Hà Nội 2026!' : `💉 Đã tiêm huyết thanh — khỏi nhiễm Knox! (+1 Huyết thanh ${deep.serum}/3)`);
     } else {
       // Kháng sinh: liệu trình 12h — nhiễm trùng vết thương giảm
       // dần, Knox tiến triển chậm một nửa. KHÔNG chữa ngộ độc
@@ -1630,17 +1746,26 @@ function renderInventoryModal(): void {
 // roll + the respawn state machine (openContainerLoot). The modal
 // below only renders the cache and stamps takes.
 
-function openLootModal(key: string, title: string, lootKind: string, bIdx?: number, fIdx?: number): void {
-  // loop5-lootrespawn: the roll is decided by openContainerLoot
-  // (loot3d.ts), NOT by cache presence alone. A container looted
-  // < 7 days ago stays empty (no re-roll — that was the dupe: the
-  // old code rolled fresh loot whenever the cache missed, and the
-  // cache was wiped on every load/zone change). A fresh or refilled
-  // roll clears the grey searched mark (incl. an old save's mark,
-  // which has no day record and counts as never looted).
-  const res = openContainerLoot(containerLootCache, lootedContainers, key, lootKind, state.traits.includes('lucky'), state.day);
-  if ((res.outcome === 'fresh' || res.outcome === 'refill') && bIdx !== undefined && fIdx !== undefined) {
-    interiorMgr.markFurnitureUnsearched(bIdx, fIdx);
+function openLootModal(key: string, title: string, lootKind: string, bIdx?: number, fIdx?: number, presetLoot?: InvStack[]): void {
+  // loop5-supplydrop: thùng tiếp tế không roll bảng tủ — loot đã
+  // roll lúc thả và nằm trên crate (cùng tham chiếu: lấy từng món
+  // trong modal trừ thẳng khỏi crate.loot, đóng giữa chừng cũng
+  // không hồi đồ). presetLoot bỏ qua luôn luật hồi 7 ngày của
+  // loop5-lootrespawn.
+  if (presetLoot !== undefined) {
+    containerLootCache.set(key, presetLoot);
+  } else {
+    // loop5-lootrespawn: the roll is decided by openContainerLoot
+    // (loot3d.ts), NOT by cache presence alone. A container looted
+    // < 7 days ago stays empty (no re-roll — that was the dupe: the
+    // old code rolled fresh loot whenever the cache missed, and the
+    // cache was wiped on every load/zone change). A fresh or refilled
+    // roll clears the grey searched mark (incl. an old save's mark,
+    // which has no day record and counts as never looted).
+    const res = openContainerLoot(containerLootCache, lootedContainers, key, lootKind, state.traits.includes('lucky'), state.day);
+    if ((res.outcome === 'fresh' || res.outcome === 'refill') && bIdx !== undefined && fIdx !== undefined) {
+      interiorMgr.markFurnitureUnsearched(bIdx, fIdx);
+    }
   }
   activeLootTarget = { key, title, bIdx, fIdx };
   closeAllModals();
@@ -1667,6 +1792,18 @@ function renderLootModal(): void {
       : '<div style="color:#8fa0b0;font-size:12.5px;padding:10px 0;">Tủ đã trống rỗng.</div>';
     if (activeLootTarget.bIdx !== undefined && activeLootTarget.fIdx !== undefined) {
       interiorMgr.markFurnitureSearched(activeLootTarget.bIdx, activeLootTarget.fIdx);
+    }
+    // loop5-supplydrop: thùng đã lấy hết đồ thì hết hẳn — đánh dấu
+    // đã mở (không hồi), tắt cột khói + dấu map, lưu save.
+    const dropMatch = /^supplydrop:(\d+)$/.exec(activeLootTarget.key);
+    if (dropMatch) {
+      const crate = supplyDrops.find((c) => c.id === Number(dropMatch[1]));
+      if (crate && !crate.opened) {
+        openSupplyDrop(crate);
+        refreshSupplyDropVisuals();
+        showToast('📦 Đã lấy hết đồ trong thùng tiếp tế!');
+        syncHud(); saveGame(true);
+      }
     }
     return;
   }
@@ -2716,6 +2853,14 @@ function tryInteractE(): void {
     openLootModal(`${state.zoneSlug}:${furn.bIdx}:${furn.fIdx}`, furn.label, furn.lootKind, furn.bIdx, furn.fIdx);
     return;
   }
+  // 4b) loop5-supplydrop: thùng tiếp tế trực thăng — NGAY SAU tủ
+  // (cùng họ container, loot 1 lần như mở tủ). Loot đã roll lúc
+  // thả, nằm trên crate: mở modal với presetLoot là crate.loot.
+  const nearCrate = nearestSupplyDrop();
+  if (nearCrate) {
+    openLootModal(`supplydrop:${nearCrate.id}`, `Thùng tiếp tế trực thăng (${nearCrate.area})`, 'supplydrop', undefined, undefined, nearCrate.loot);
+    return;
+  }
   // 5) Open / close door (or unbarricade)
   const nearDoor = findNearestDoor(currentMap);
   if (nearDoor) {
@@ -3303,6 +3448,13 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
     // loop5-trader: restore vị trí hôm nay + stock (save cũ thiếu ->
     // fresh; ngày lệch thì tickTrader roll lại ngay sau loadZone).
     trader = deserializeTrader(restore.trader);
+    // loop5-supplydrop: restore thùng tiếp tế per-zone (save cũ thiếu
+    // -> không thùng nào; thùng đã mở trong save giữ nguyên đã mở).
+    if (Array.isArray(restore.supplyDrops)) {
+      const saveZone = (restore.state as { zoneSlug?: string } | undefined)?.zoneSlug ?? fileSlug;
+      supplyDrops = mergeSupplyDropSave([], restore.supplyDrops, saveZone);
+      nextSupplyDropId = supplyDrops.reduce((m, c) => Math.max(m, c.id), 0) + 1;
+    }
   } else if (!preservePlayer) {
     // Fresh start already configured by startNewGame()
   }
@@ -3326,6 +3478,9 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
   // loop5-trader: mesh thương nhân theo quận/ngày hiện tại (ngày lệch
   // sau load save thì ensureTraderForDay roll lại trong này).
   refreshTraderVisual();
+  // loop5-supplydrop: crate visuals follow the restored crates
+  // (zone-filtered, unopened only). Runs on both paths like traps.
+  refreshSupplyDropVisuals();
 
   playerGroup.position.set(player.x, 0, player.z);
   cam.targetX = player.x;
@@ -3432,6 +3587,10 @@ async function startNewCharacterRun(): Promise<void> {
   // loop5-lootrespawn: fresh character, no loot history anywhere.
   containerLootCache.clear();
   lootedContainers.clear();
+  // loop5-supplydrop: fresh character, no supply crates anywhere.
+  supplyDrops = [];
+  nextSupplyDropId = 1;
+  refreshSupplyDropVisuals();
   refreshCampfireVisuals();
   refreshPlotMeshes();
   refreshTrapVisuals();
@@ -3770,6 +3929,9 @@ function animate(): void {
       if (state.day >= 2 && curHr === 14 && !worldMgr.heliActive && heliWillFly(state.day)) {
         worldMgr.triggerHelicopter(player.x, player.z, { durationSec: RADIO3D.heliDurationSec, noiseRadius: RADIO3D.heliNoiseRadius });
         showToast('🚁 TRỰC THĂNG CỨU HỘ ĐANG BAY QUA! Tiếng ồn cực lớn — zombie khắp nơi sẽ kéo về phía bạn!');
+        // loop5-supplydrop: ~50% các đợt trực thăng thả 1 thùng tiếp
+        // tế (lịch hash theo ngày — đài đã cảnh báo trước 1 ngày).
+        if (supplyDropWillHappen(state.day)) dropSupplyCrate();
       }
       // loop2-radio: phát sóng mỗi 6 giờ game khi radio bật + còn
       // pin; nhóm zombie lảng vảng sau trực thăng cũng kéo nhẹ mỗi giờ.
@@ -3785,6 +3947,8 @@ function animate(): void {
           rainTomorrow: rainWillFall(state.day + 1),
           herd: nearestHerd(player.x, player.z, herds),
           zombiesNear100: zombies.reduce((n, z) => n + (z.alive && Math.hypot(z.x - player.x, z.z - player.z) <= 100 ? 1 : 0), 0),
+          // loop5-supplydrop: đài cảnh báo thả hàng theo tên quận.
+          supplyDropArea: ZONES[SLUG_TO_ZONE[state.zoneSlug] ?? 'hoang_cau'].name,
         });
         for (let i = 0; i < r.batteriesUsed; i++) removeItem('battery', 1);
         if (r.wentSilent) showToast('📻 Radio đã hết pin và tự tắt! Tìm Pin AA để nghe tiếp.');
@@ -4012,8 +4176,10 @@ function animate(): void {
     const nearP = (!nearNpc && !nearBk && !nearRadio) ? fxMgr.portals.find((p) => Math.hypot(p.x - player.x, p.z - player.z) < 5.5) : null;
     const nearG = (!nearNpc && !nearBk && !nearRadio && !nearP) ? fxMgr.generators.find((g) => Math.hypot(g.x - player.x, g.z - player.z) < GENERATOR3D.interactReach) : null;
     const nearF = (!nearNpc && !nearBk && !nearRadio && !nearP && !nearG) ? findNearestIndoorContainer() : null;
-    const nearD = (!nearNpc && !nearBk && !nearRadio && !nearP && !nearF && !nearG) ? findNearestDoor(currentMap) : null;
-    const nearV = (!nearNpc && !nearBk && !nearRadio && !nearP && !nearF && !nearD && !nearG && !drivingVehicle) ? vehicleMgr.findNearest(player.x, player.z, 4.2) : null;
+    // loop5-supplydrop: thùng tiếp tế NGAY SAU tủ (cùng họ container).
+    const nearC = (!nearNpc && !nearBk && !nearRadio && !nearP && !nearG && !nearF) ? nearestSupplyDrop() : null;
+    const nearD = (!nearNpc && !nearBk && !nearRadio && !nearP && !nearF && !nearG && !nearC) ? findNearestDoor(currentMap) : null;
+    const nearV = (!nearNpc && !nearBk && !nearRadio && !nearP && !nearF && !nearD && !nearG && !nearC && !drivingVehicle) ? vehicleMgr.findNearest(player.x, player.z, 4.2) : null;
     if (nearTrader) promptText = `💰 [E] Giao dịch với ${nearTrader.traderName} (${nearTrader.label})`;
     else if (nearNpc) {
       const ni = worldMgr.npcs.indexOf(nearNpc);
@@ -4042,6 +4208,7 @@ function animate(): void {
         ? `📦 ${nearF.label} (trống — loot hồi sau ${st.daysLeft} ngày)`
         : `📦 [E] Lục ${nearF.label}`;
     }
+    else if (nearC) promptText = `📦 [E] Mở thùng tiếp tế trực thăng (${nearC.area})`;
     else if (nearD) {
       const bars = interiorMgr.barricades.get(nearD.bIdx) ?? 0;
       promptText = interiorMgr.brokenDoors.has(nearD.bIdx) ? '🚪 Cửa đã bị đập vỡ (không đóng được)' : bars > 0 ? `🪵 [E] Gỡ ván (${bars}/3) · [B] Đóng thêm` : interiorMgr.openDoors.has(nearD.bIdx) ? '🚪 [E] Đóng cửa · [B] Đóng ván' : '🚪 [E] Mở cửa vào nhà · [B] Đóng ván';
@@ -4205,9 +4372,23 @@ function animate(): void {
       el.style.left = `${d.sx.toFixed(0)}px`;
       el.style.top = `${d.sy.toFixed(0)}px`;
     }
+    // loop5-supplydrop: chấm VÀNG cho thùng tiếp tế chưa mở trong
+    // quận hiện tại (map [M] chỉ hiện quận này — thùng quận khác
+    // hiện khi sang đó, như zombie).
+    const crateSources = cratesHere().map((c) => ({ x: c.x, z: c.z, alive: true }));
+    const crateDots = projectDots(crateSources, MAX_CRATE_DOTS, camera, w, h);
+    for (let i = 0; i < MAX_CRATE_DOTS; i++) {
+      const el = crateDotEls[i];
+      const d = crateDots[i];
+      if (!d.visible) { if (el.style.display !== 'none') el.style.display = 'none'; continue; }
+      el.style.display = 'block';
+      el.style.left = `${d.sx.toFixed(0)}px`;
+      el.style.top = `${d.sy.toFixed(0)}px`;
+    }
     dotsShown = true;
   } else if (dotsShown) {
     for (const el of zombieDotEls) el.style.display = 'none';
+    for (const el of crateDotEls) el.style.display = 'none';
     dotsShown = false;
   }
 

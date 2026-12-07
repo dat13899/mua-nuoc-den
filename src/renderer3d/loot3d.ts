@@ -271,3 +271,38 @@ export function parseContainerLoot(value: unknown): Map<string, LootStack[]> {
   }
   return out;
 }
+// --- loop5-supplydrop: thùng tiếp tế trực thăng ---------------------------
+// Một thùng tiếp tế là hàng cứu trợ quân sự thả từ trực thăng, nên nó
+// KHÔNG roll bảng tủ thường: luôn có đạn + thuốc + đồ hộp + pin (đồ
+// hiếm, đúng "tiếp tế"), và chỉ 5% có 1 liều huyết thanh Knox —
+// huyết thanh là vật phẩm hiếm nhất game (thắng cần 3 liều, hầm trú
+// mới cho 1), không thể farm bằng cách chờ trực thăng (trực thăng
+// chỉ ~35%/ngày, thả hàng chỉ ~50% trong số đó).
+// Id dùng đúng catalog 3D (main3d.ts ITEMS + RADIO_ITEMS merge):
+// ammo9 / shells / canned_food / water_bottle / antibiotic (số ít!)
+// / painkillers / battery (pin AA) / bandage / flashlight — KHÔNG
+// dùng 'antibiotics' (số nhiều, chỉ có ở catalog 2D) hay
+// 'knox_serum' ngoài SUPPLYDROP_ITEMS (xem supplydrop3d.ts).
+export function rollSupplyDropLoot(rnd: () => number = Math.random): LootStack[] {
+  const out: LootStack[] = [];
+  const push = (id: string, qty: number): void => {
+    const ex = out.find((x) => x.id === id);
+    if (ex) ex.qty += qty;
+    else out.push({ id, qty });
+  };
+  // Bảo đảm có đồ hiếm mỗi thùng (không bao giờ ra thùng rỗng).
+  push('ammo9', 10 + (rnd() < 0.5 ? 10 : 0)); // 10–20 viên đạn 9mm
+  if (rnd() < 0.5) push('shells', 4); // đạn shotgun
+  push('canned_food', 2);
+  push('water_bottle', 2);
+  push('antibiotic', 1); // kháng sinh
+  push('battery', 2); // pin AA cho radio
+  push('bandage', 2);
+  if (rnd() < 0.5) push('painkillers', 1);
+  if (rnd() < 0.25) push('flashlight', 1);
+  if (rnd() < 0.25) push('coffee', 1);
+  // Huyết thanh Knox: đúng 5% mỗi thùng (Monte Carlo ở
+  // scripts/check_supplydrop3d.mjs).
+  if (rnd() < 0.05) push('knox_serum', 1);
+  return out;
+}
