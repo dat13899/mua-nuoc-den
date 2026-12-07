@@ -6165,6 +6165,19 @@ export class MapScene extends Phaser.Scene {
         ? ammoRounds(this.inventory, itemDef(this.equippedWeapon!).ammoId ?? '') > 0
         : false,
       gunJammed: isGunInst(this.equippedWeapon) && (this.equippedWeapon?.jammed ?? false),
+      // fix-floatprompt2: pill Tập/Ngủ (cảm ứng) — canExercise là đúng
+      // gate của tryExercise (qua exerciseGate); canSleepFloor là đúng
+      // gate ngủ sàn (mệt ≤ 50 qua canSleep + không giường gần — nhãn
+      // nổi giường lo — + không trong nước / lái xe / đạp xe, như
+      // interact sleepFloor). timed để 2 pill ẩn khi đang làm việc khác.
+      canExercise: this.exerciseGate().ok,
+      canSleepFloor:
+        this.driving === null &&
+        this.ridingBike === null &&
+        canSleep(this.fatigue) &&
+        !this.nearBedFurniture() &&
+        !this.map.water.some((w) => pointInPoly(this.player.x, this.player.y, w.poly)),
+      timed: this.timed !== null,
     };
   }
 
@@ -6174,11 +6187,19 @@ export class MapScene extends Phaser.Scene {
    *  không pressKey nữa). 'release' chỉ nuốt lần nhả tương ứng.
    *  Pill 'Sửa xe' PHẢI đi đường này: phím R của nó giờ luôn là nạp
    *  đạn khi đang cầm súng, nên bấm pill mà đi qua R sẽ nạp đạn thay
-   *  vì sửa xe. */
+   *  vì sửa xe.
+   *  fix-floatprompt2: pill 'Tập' / 'Ngủ' cũng đi đường này (không có
+   *  phím PC riêng trong TOUCH_ACTION_KEY — giữ đúng 32 phím — và
+   *  'Ngủ' không thể đi qua E vì E là tương tác gần nhất, không phải
+   *  ngủ sàn). tryExercise / trySleep tự kiểm lại gate + chặn lúc
+   *  đang bận, nên pill hiện lệch 1 frame cũng không làm gì sai. */
   private handleTouchAction(action: TouchActionId, phase: 'press' | 'release'): boolean {
-    if (action === 'repair' || action === 'interact2' || action === 'interact3') {
+    if (action === 'repair' || action === 'interact2' || action === 'interact3' ||
+        action === 'exercise' || action === 'sleepFloor') {
       if (phase === 'press') {
         if (action === 'repair') this.tryRepair();
+        else if (action === 'exercise') this.tryExercise();
+        else if (action === 'sleepFloor') this.trySleep();
         else {
           const t = this.nearInteracts[action === 'interact2' ? 1 : 2];
           if (t) this.interact(t);
@@ -11144,16 +11165,11 @@ export class MapScene extends Phaser.Scene {
 
   // --- GĐ47: exercise (Zomboid: train Strength / Fitness with
   // push-ups / sit-ups / burpees / squats) --------------------------------
-  /** E on the 'Tập thể dục' pill: run the block checks, then open the chooser. */
-  private tryExercise(): void {
-    if (this.timed) {
-      this.showNotice('Đang làm việc khác — đợi xong đã');
-      return;
-    }
-    if (this.exercisePanelOpen) {
-      this.closeExercisePanel();
-      return;
-    }
+  /** fix-floatprompt2: gate chung của tập thể dục — phím 3 (tryExercise)
+   *  và pill cảm ứng "Tập" (getTouchContext -> canExercise) dùng chung,
+   *  để pill chỉ hiện đúng khi bấm vào cũng tập được (không hiện pill
+   *  rồi bấm ra notice chặn). 5 fact giống hệt tryExercise cũ. */
+  private exerciseGate(): { ok: boolean; reason?: string } {
     // chased: any zombie in 'chase' state within 20m (same range the
     // groan code uses for "danger close by")
     let chased = false;
@@ -11164,7 +11180,7 @@ export class MapScene extends Phaser.Scene {
         break;
       }
     }
-    const chk = canExercise({
+    return canExercise({
       fatigue: this.fatigue,
       driving: this.driving !== null || this.ridingBike !== null,
       inWater: this.map.water.some((w) => pointInPoly(this.player.x, this.player.y, w.poly)),
@@ -11174,6 +11190,19 @@ export class MapScene extends Phaser.Scene {
         this.medical.pain >= MED.painSlowAt,
       chased,
     });
+  }
+
+  /** E on the 'Tập thể dục' pill / phím 3: run the block checks, then open the chooser. */
+  private tryExercise(): void {
+    if (this.timed) {
+      this.showNotice('Đang làm việc khác — đợi xong đã');
+      return;
+    }
+    if (this.exercisePanelOpen) {
+      this.closeExercisePanel();
+      return;
+    }
+    const chk = this.exerciseGate();
     if (!chk.ok) {
       this.showNotice(chk.reason ?? 'Không tập được lúc này');
       return;

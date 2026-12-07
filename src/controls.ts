@@ -151,6 +151,10 @@ export const TOUCH_CONTROL_ROWS: TouchControlRow[] = [
   { key: 'Pill: Đào giun, Cốp xe, Sửa xe', action: '' },
   { key: 'Pill: Câu dây, Hút xăng, Đổ xăng', action: '' },
   { key: 'Pill: Nạp đạn, Thông nòng', action: '' },
+  // fix-floatprompt2: pill Tập/Ngủ — nhãn TOUCH_ACTION_LABEL mới
+  // ('Tập'/'Ngủ') phải có mặt trong bảng này (check_controls §7 bắt
+  // mọi nhãn nút cảm ứng đều được liệt kê).
+  { key: 'Pill: Tập, Ngủ', action: '' },
   { key: 'Khi xây', action: 'Đặt / Hủy (Enter / Esc)' },
   { key: 'Khi lái', action: 'Xuống xe / Còi / Đèn / Xăng' },
   { key: 'Kéo / Pinch / Tap', action: 'Xem / Zoom / Đánh' },

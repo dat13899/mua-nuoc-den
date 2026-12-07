@@ -374,13 +374,18 @@ check('scene: exercise pill never appears while driving / riding / in water', ((
 })(), '');
 check('scene: interact() dispatches the exercise pill to tryExercise()', scene.includes("} else if (t.kind === 'exercise') {"), '');
 check('scene: tryExercise blocks on chase / wound / exhaustion via canExercise', (() => {
-  const i = scene.indexOf('private tryExercise');
-  const body = scene.slice(i, i + 1800);
+  // fix-floatprompt2: the gate moved into exerciseGate() (shared with
+  // the touch "Tập" pill) — tryExercise calls it; the facts live there.
+  const g = scene.indexOf('private exerciseGate()');
+  const t = scene.indexOf('private tryExercise');
+  if (g === -1 || t === -1 || g > t) return false;
+  const body = scene.slice(g, t + 1800);
   return (
     body.includes("z.state !== 'chase'") &&
     body.includes('canExercise({') &&
     body.includes('severelyWounded') &&
-    body.includes('isBleeding(this.medical)')
+    body.includes('isBleeding(this.medical)') &&
+    body.includes('this.exerciseGate()')
   );
 })(), '');
 check('scene: chooser panel lists the 4 exercises and closes on Esc', (() => {

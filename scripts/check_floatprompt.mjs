@@ -48,7 +48,10 @@ if (!M.floatPromptSlots || !M.floatPromptText || !M.doorMenuActions || !M.prompt
 const { floatPromptSlots, floatPromptText, clampPromptPos, promptHitRect,
   pointInPromptRect, doorMenuActions, DOOR_MENU_ACTION_LABEL,
   FLOAT_PROMPT_MAX, FLOAT_PROMPT_MIN_TOUCH_PX, placeFloatPrompt,
-  floatPromptHasLabel, FLOAT_PROMPT_NO_LABEL_KINDS, nearestPointOnPolys } = M;
+  floatPromptHasLabel, FLOAT_PROMPT_NO_LABEL_KINDS, nearestPointOnPolys,
+  // fix-floatprompt2 §10: pill Tập/Ngủ (cảm ứng)
+  contextButtons, TOUCH_ACTION_LABEL, TOUCH_ACTION_HELD, TOUCH_ACTION_KEY,
+  canExercise, EXERCISE, canSleep, SLEEP } = M;
 
 // --- 1. Slot selection (pure) ---------------------------------------------
 const t1 = [{ kind: 'door', label: 'Mở cửa', dist: 1.2 }];
@@ -320,6 +323,90 @@ check('menu audit: interact() routes all 4 door-action kinds (unweld goes throug
 check('menu audit: toggleDoor refuses a planked / plated door with a notice (menu "Mở cửa" cannot bypass it)',
   scene.includes('Cửa đã chắn thép — gỡ tấm thép') && scene.includes('Cửa đã chắn ván — gỡ ván'),
   'toggleDoor does not refuse barricaded doors');
+
+// --- 10. Pill Tập / Ngủ trên cảm ứng (khôi phục sau khi bỏ nhãn nổi) ---
+// Sau fix-floatprompt2 §7, exercise/sleepFloor không còn nhãn nổi (không
+// có vật để neo) và cũng không còn đường bấm nào trên cảm ứng (không có
+// pill Ngủ/Tập nào tồn tại; E / menu chuột phải / phím 3 chỉ có trên PC).
+// 2 pill ngữ cảnh này là đường bấm DUY NHẤT còn lại — gate đúng bằng
+// gate của tryExercise / trySleep, ẩn khi panel mở / lái xe / đang bận.
+check('pill: labels are short Vietnamese (Tập / Ngủ), edge-press (not held)',
+  TOUCH_ACTION_LABEL.exercise === 'Tập' && TOUCH_ACTION_LABEL.sleepFloor === 'Ngủ' &&
+  TOUCH_ACTION_HELD.exercise === false && TOUCH_ACTION_HELD.sleepFloor === false,
+  `${TOUCH_ACTION_LABEL.exercise} / ${TOUCH_ACTION_LABEL.sleepFloor}`);
+check('pill: no PC key for Tập/Ngủ (handled via onAction like repair) — key map stays 32',
+  !('exercise' in TOUCH_ACTION_KEY) && !('sleepFloor' in TOUCH_ACTION_KEY) &&
+  Object.keys(TOUCH_ACTION_KEY).length === 32,
+  String(Object.keys(TOUCH_ACTION_KEY).length));
+const pillCtx = {
+  driving: false, paused: false, gameOver: false, sleeping: false,
+  portrait: false, panelOpen: false, placing: false, sneaking: false,
+  interactKind: null, interactLabel: null, doorPlanks: null, doorMetal: null,
+  canDigPlot: false, canDigWorms: false, canDismantle: false,
+  nearCar: false, nearCarLockedNoKey: false, canReload: false, gunJammed: false,
+  canExercise: false, canSleepFloor: false, timed: false,
+};
+check('pill: Tập shows when the exercise gate passes, hidden when it fails',
+  eq(contextButtons({ ...pillCtx, canExercise: true }), ['exercise']) &&
+  eq(contextButtons({ ...pillCtx, canExercise: false }), []),
+  JSON.stringify(contextButtons({ ...pillCtx, canExercise: true })));
+check('pill: Ngủ shows when tired + no bed nearby, hidden otherwise',
+  eq(contextButtons({ ...pillCtx, canSleepFloor: true }), ['sleepFloor']) &&
+  eq(contextButtons({ ...pillCtx, canSleepFloor: false }), []),
+  JSON.stringify(contextButtons({ ...pillCtx, canSleepFloor: true })));
+check('pill: both show together, after the door group (before car/ground pills)',
+  eq(contextButtons({ ...pillCtx, doorPlanks: 0, canExercise: true, canSleepFloor: true }),
+    ['barricade', 'exercise', 'sleepFloor']),
+  JSON.stringify(contextButtons({ ...pillCtx, doorPlanks: 0, canExercise: true, canSleepFloor: true })));
+check('pill: Tập/Ngủ hidden while a timed action runs — other pills stay',
+  eq(contextButtons({ ...pillCtx, doorPlanks: 0, canExercise: true, canSleepFloor: true, timed: true }),
+    ['barricade']),
+  JSON.stringify(contextButtons({ ...pillCtx, doorPlanks: 0, canExercise: true, canSleepFloor: true, timed: true })));
+check('pill: Tập/Ngủ hidden when a panel is open / driving / paused / dead / sleeping',
+  eq(contextButtons({ ...pillCtx, panelOpen: true, canExercise: true, canSleepFloor: true }), []) &&
+  eq(contextButtons({ ...pillCtx, driving: true, canExercise: true, canSleepFloor: true }), []) &&
+  eq(contextButtons({ ...pillCtx, paused: true, canExercise: true, canSleepFloor: true }), []) &&
+  eq(contextButtons({ ...pillCtx, gameOver: true, canExercise: true, canSleepFloor: true }), []) &&
+  eq(contextButtons({ ...pillCtx, sleeping: true, canExercise: true, canSleepFloor: true }), []),
+  '');
+check('pill: exercise gate blocks a chase within 20m (zombie đuổi) and exhaustion (mệt < 20)',
+  EXERCISE.minFatigueToStart === 20 &&
+  canExercise({ fatigue: 50, driving: false, inWater: false, severelyWounded: false, chased: true }).ok === false &&
+  canExercise({ fatigue: 19, driving: false, inWater: false, severelyWounded: false, chased: false }).ok === false &&
+  canExercise({ fatigue: 20, driving: false, inWater: false, severelyWounded: false, chased: false }).ok === true,
+  '');
+check('pill: sleep threshold is fatigue ≤ 50 (canSleep / SLEEP.tiredThreshold)',
+  SLEEP.tiredThreshold === 50 && canSleep(50) === true && canSleep(51) === false,
+  String(SLEEP.tiredThreshold));
+const touchCtxSrc = scene.slice(
+  scene.indexOf('private getTouchContext()'),
+  scene.indexOf('private handleTouchAction'),
+);
+check('scene: getTouchContext computes canExercise / canSleepFloor / timed',
+  touchCtxSrc.includes('canExercise: this.exerciseGate().ok') &&
+  touchCtxSrc.includes('canSleepFloor:') &&
+  touchCtxSrc.includes('canSleep(this.fatigue)') &&
+  touchCtxSrc.includes('!this.nearBedFurniture()') &&
+  touchCtxSrc.includes('timed: this.timed !== null'),
+  'getTouchContext wiring missing');
+const gateSrc = scene.slice(
+  scene.indexOf('private exerciseGate()'),
+  scene.indexOf('private tryExercise()'),
+);
+check('scene: exerciseGate passes the same five facts to canExercise (chase 20m / driving+bike / water / severelyWounded / fatigue)',
+  gateSrc.includes('canExercise({') && gateSrc.includes("z.state !== 'chase'") &&
+  gateSrc.includes('<= 20') && gateSrc.includes('this.driving !== null || this.ridingBike !== null') &&
+  gateSrc.includes('pointInPoly(this.player.x, this.player.y, w.poly)') &&
+  gateSrc.includes('isBleeding(this.medical)') && gateSrc.includes('fatigue: this.fatigue'),
+  'exerciseGate inputs differ from tryExercise');
+check('scene: pill presses go through handleTouchAction to tryExercise / trySleep (not a PC key)',
+  scene.includes("action === 'exercise'") && scene.includes("action === 'sleepFloor'") &&
+  scene.includes('this.tryExercise()') && scene.includes('this.trySleep()'),
+  'handleTouchAction routing missing');
+check('scene: sleep pill hides near a bed — nearBedFurniture is the same 2m reach as the bed interact',
+  scene.includes("if (f.kind === 'bed' && d < 2)") &&
+  scene.includes('Math.hypot(f.x - this.player.x, f.y - this.player.y) < 2'),
+  'bed reach mismatch');
 
 console.log(fail === 0 ? `\nALL ${total} FLOAT-PROMPT CHECKS PASSED` : `\n${fail} FLOAT-PROMPT CHECKS FAILED (of ${total})`);
 process.exit(fail === 0 ? 0 : 1);

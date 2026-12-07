@@ -301,16 +301,22 @@ export type TouchActionId =
   | 'reload' | 'clearJam' // GĐ11: gun reload / jam-clear (both = R)
   // fix-interact-loot (A4): tương tác gần thứ 2 / thứ 3 (pill) — KHÔNG
   // có phím PC riêng (không vào TOUCH_ACTION_KEY: check_mobile bắt
-  // đúng 31 map phím); scene xử lý qua onAction của overlay.
-  | 'interact2' | 'interact3';
+  // đúng 32 map phím); scene xử lý qua onAction của overlay.
+  | 'interact2' | 'interact3'
+  // fix-floatprompt2: pill Tập / Ngủ — cũng KHÔNG có phím PC riêng
+  // (không vào TOUCH_ACTION_KEY — giữ đúng 32 map phím theo
+  // check_firearms / check_interactloot); scene xử lý qua onAction
+  // (handleTouchAction -> tryExercise / trySleep).
+  | 'exercise' | 'sleepFloor';
 
 /** Phím PC tương ứng của mỗi nút cảm ứng (code trong this.keys của MapScene).
  *  controls-rework: theo bảng phím mới chuẩn Zomboid (xem src/controls.ts) —
  *  sneak M -> C, skills K -> L, craft C -> B, barricade B -> Z, hotwire L -> M. */
 /** Action cảm ứng có phím PC tương ứng — interact2/interact3 KHÔNG có
  *  (fix-interact-loot A4: không phím riêng, scene xử lý qua onAction;
- *  check_mobile bắt map này đúng 31 phím). */
-export type KeyMappedTouchAction = Exclude<TouchActionId, 'interact2' | 'interact3'>;
+ *  check_mobile bắt map này đúng 32 phím); exercise/sleepFloor cũng
+ *  vậy (fix-floatprompt2: pill Tập/Ngủ đi qua onAction). */
+export type KeyMappedTouchAction = Exclude<TouchActionId, 'interact2' | 'interact3' | 'exercise' | 'sleepFloor'>;
 export const TOUCH_ACTION_KEY: Record<KeyMappedTouchAction, string> = {
   attack: 'J',
   // fix-shove: nút Xô cảm ứng đi qua phím ảo Space — đúng phím mà
@@ -396,6 +402,11 @@ export const TOUCH_ACTION_LABEL: Record<TouchActionId, string> = {
   // trong TOUCH_CONTROL_ROWS nên check_controls §7 vẫn pass.
   interact2: 'Tương tác',
   interact3: 'Tương tác',
+  // fix-floatprompt2: pill Tập / Ngủ (nhãn ngắn như các pill khác;
+  // 'Tập'/'Ngủ' có trong TOUCH_CONTROL_ROWS — xem src/controls.ts —
+  // để check_controls §7 pass).
+  exercise: 'Tập',
+  sleepFloor: 'Ngủ',
 };
 
 /** Nút nào giữ (held, vd ĐÁNH giữ để chém liên tục) và nút nào chỉ nhấn cạnh. */
@@ -436,6 +447,10 @@ export const TOUCH_ACTION_HELD: Record<TouchActionId, boolean> = {
   clearJam: false,
   interact2: false,
   interact3: false,
+  // fix-floatprompt2: Tập/Ngủ là nhấn cạnh (1 lần bấm = 1 lần mở
+  // panel tập / ngủ — như phím 3 / E; giữ nút không lặp lại).
+  exercise: false,
+  sleepFloor: false,
 };
 
 // ---------------------------------------------------------------------------
@@ -486,6 +501,20 @@ export interface TouchContext {
   /** GĐ11: súng đang cầm bị kẹt — pill "Thông nòng" hiện thay cho
    * "Nạp đạn" (kẹt thì nạp cũng vô ích). */
   gunJammed: boolean;
+  /** fix-floatprompt2: có thể tập lúc này không — đúng gate của
+   *  tryExercise (canExercise qua hết: không lái/đạp xe, không trong
+   *  nước, không zombie đuổi trong 20m, không thương nặng, mệt ≥ 20).
+   *  Scene tính sẵn; touch.ts chỉ đọc, không tự đoán gate. */
+  canExercise: boolean;
+  /** fix-floatprompt2: có thể ngủ sàn lúc này không — mệt (canSleep,
+   *  mệt ≤ 50) + không có giường gần (nhãn nổi giường lo) + không
+   *  trong nước / lái xe / đạp xe (cùng gate với interact sleepFloor
+   *  trong updateInteract). Scene tính sẵn. */
+  canSleepFloor: boolean;
+  /** fix-floatprompt2: đang chạy 1 timed action — 2 pill Tập/Ngủ ẩn
+   *  (tryExercise / trySleep đều chặn lúc đang bận; các pill khác
+   *  giữ nguyên hành vi cũ). */
+  timed: boolean;
 }
 
 /** Tối đa 4 ván chắn 1 cửa (BARRICADE.maxPlanks trong crafting.ts). */
@@ -513,6 +542,17 @@ export function contextButtons(ctx: TouchContext): TouchActionId[] {
   if (ctx.doorMetal !== null && ctx.doorMetal < MAX_METAL_PLATES_PER_DOOR) out.push('barricadeMetal');
   if (ctx.doorMetal !== null && ctx.doorMetal > 0) out.push('unbarricadeMetal');
   else if (ctx.doorPlanks !== null && ctx.doorPlanks > 0) out.push('unbarricade');
+  // fix-floatprompt2: pill Tập/Ngủ — exercise + sleepFloor mất nhãn
+  // nổi (không có vật để neo), nên quay lại bằng pill ngữ cảnh: đây
+  // là đường bấm DUY NHẤT còn lại của 2 hành động này trên cảm ứng
+  // (PC vẫn có E / menu chuột phải / phím 3 cho tập). Đặt sau nhóm
+  // cửa, trước nhóm xe/mặt đất để còn nằm trong cap 8 pill khi
+  // nhiều thứ cùng hiện. Ẩn khi đang chạy timed action (cả 2 handler
+  // đều chặn lúc đang bận — xem handleTouchAction trong MapScene).
+  if (!ctx.timed) {
+    if (ctx.canExercise) out.push('exercise');
+    if (ctx.canSleepFloor) out.push('sleepFloor');
+  }
   if (ctx.canDismantle) out.push('dismantle');
   if (ctx.nearCar) {
     out.push('trunk', 'repair');
