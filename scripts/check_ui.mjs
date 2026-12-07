@@ -162,7 +162,9 @@ check('inv: longest item label fits its 330px column', (() => {
   //   "worn"; the jammed form is the longer of the two) — no
   //   [Đang dùng] on guns (the HUD gun line carries that)
   // - other weapons show (100%) + [Đang dùng]; ammo shows its stack
-  // - a cleaning kit shows its remaining cleans (GĐ69)
+  // - guns show mag + jam OR condition when worn, never both (GĐ82:
+  //   the repair count is NOT on the label — the longest gun label
+  //   already fills 38 of the 43 characters the 330px column fits)
   let worst = '';
   for (const def of Object.values(ITEM_DEFS)) {
     let s = `${def.name}  ${def.weight.toFixed(1)}kg`;
