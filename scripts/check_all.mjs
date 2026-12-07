@@ -1190,6 +1190,17 @@ if (supplydrop3d.status !== 0) {
   failed = true;
   console.log(`!! check_supplydrop3d.mjs FAILED (exit ${supplydrop3d.status})`);
 }
+// Thú hoang sống 3D (loop6-animals): thỏ + hươu (+ hươu con theo
+// đàn) trên cỏ/công viên, gặm cỏ, bỏ chạy, ngủ đêm 22:00–05:00,
+// xẻ thịt [E] cho thịt + da/gân/xương, bẫy dính theo thú sống
+// thật, lưu per-zone. Fail-on-old: FAILS on master fc7100f (no
+// animals3d.ts).
+console.log('\n=== check_animals3d.mjs ===');
+const animals3d = spawnSync(process.execPath, ['scripts/check_animals3d.mjs'], { stdio: 'inherit' });
+if (animals3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_animals3d.mjs FAILED (exit ${animals3d.status})`);
+}
 // Deep medical 3D (loop1-medical): Knox infection + wounds (scratch /
 // laceration / bite), dirty bandages, antibiotics slowing Knox, serum
 // curing Knox at the cost of 1 serum count. Fail-on-old: FAILS on
