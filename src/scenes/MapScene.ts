@@ -1103,6 +1103,7 @@ import {
   type RunSave,
   type SaveData,
 } from '../save';
+import { MAP_FINGERPRINT } from '../mapFingerprint';
 import {
   PROP_CELL,
   computeShopfronts,
@@ -8620,6 +8621,7 @@ export class MapScene extends Phaser.Scene {
     writeSave({
       version: SAVE_VERSION,
       savedAt: Date.now(),
+      mapFp: MAP_FINGERPRINT,
       difficulty: this.difficulty.id,
       run: this.collectSaveData(),
     });

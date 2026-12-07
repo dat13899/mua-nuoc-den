@@ -10,10 +10,12 @@ import * as THREE from 'three';
 import type { GameMap } from '../mapData';
 import { distToSegment, pointInPoly, polyBBox } from '../iso';
 import { DOOR_REACH, distToDoorOpening, isFurnitureBlocked, isWallBlocked, moveAxisSeparated } from '../interior';
+import { MAP_FINGERPRINT, checkMapFp } from '../mapFingerprint';
 import { insideAnyWater } from '../zombies';
 import { ZONES, findZonePortals, type ZoneId } from '../zones';
 import { buildCity3D, type City3DBuildResult } from './cityMesh';
 import { FURN_LABEL_VI, Interior3DManager, buildingDisplayName } from './interior3d';
+import { rollContainerLoot } from './loot3d';
 import { Vehicle3DManager, type Vehicle3D } from './vehicles3d';
 import { WorldEffects3D } from './weather3d';
 import { createDeepSurvival, grantSkillXp, seasonForDay, tickDeepSurvival, xpForNextLevel, type SkillKey } from './survival3d';
@@ -478,6 +480,7 @@ function saveGame(silent = true): void {
   try {
     localStorage.setItem(SAVE_KEY, JSON.stringify({
       v: 5, state, deep, inventory,
+      savedAt: Date.now(), mapFp: MAP_FINGERPRINT,
       x: +player.x.toFixed(2), z: +player.z.toFixed(2), yaw: +player.yaw.toFixed(2),
       openDoors: [...interiorMgr.openDoors],
       barricades: [...interiorMgr.barricades.entries()],
@@ -496,7 +499,7 @@ function readSave(): Record<string, unknown> | null {
     const raw = localStorage.getItem(SAVE_KEY);
     if (!raw) return null;
     const p = JSON.parse(raw);
-    return p && p.v === 5 ? p : null;
+    return p && p.v === 5 && checkMapFp(p.mapFp, p.savedAt) ? p : null;
   } catch { return null; }
 }
 
@@ -508,7 +511,11 @@ function readSave(): Record<string, unknown> | null {
  *  from the first 3D day are discarded, not loaded. Bumped v4 -> v5
  *  on 2026-12-07 (Overpass regen): the full-relation re-fetch
  *  reshuffled building order, so v4 saves would load into corrupt
- *  world state. */
+ *  world state. Since Dec 2026 the save also carries mapFp (see
+ *  src/mapFingerprint.ts): a future regen changes the fingerprint
+ *  and old saves are discarded here WITHOUT another version bump;
+ *  saves written before fingerprints existed are grandfathered
+ *  once by checkMapFp. */
 function discardBadSave(): boolean {
   try {
     if (localStorage.getItem(SAVE_KEY) === null) return false;
@@ -524,6 +531,11 @@ function closeAllModals(): void {
   for (const m of ALL_MODALS) m.style.display = 'none';
   activeLootTarget = null;
 }
+/** Hide the floating interaction prompt (#interact-prompt). The prompt
+ *  is only refreshed inside animate()'s playing gate, so it freezes
+ *  on its last text when the player dies or leaves the playing state
+ *  — every exit from gameplay must clear it (death, quit to menu). */
+function hideInteractPrompt(): void { promptEl.style.display = 'none'; }
 function anyModalOpen(): boolean {
   return ALL_MODALS.some((m) => m.style.display === 'flex');
 }
@@ -626,42 +638,10 @@ function renderInventoryModal(): void {
   list.querySelectorAll('button[data-drop]').forEach((b) => b.addEventListener('click', () => { removeItem(b.getAttribute('data-drop')!, 1); renderInventoryModal(); syncHud(); }));
 }
 
-function rollContainerLoot(lootKind: string): InvStack[] {
-  const lucky = state.traits.includes('lucky') ? 0.15 : 0;
-  const out: InvStack[] = [];
-  const push = (id: string, qty: number): void => {
-    const ex = out.find((x) => x.id === id);
-    if (ex) ex.qty += qty; else out.push({ id, qty });
-  };
-  if (lootKind === 'kitchen') {
-    push('canned_food', 1 + (Math.random() < 0.5 ? 1 : 0));
-    push('water_bottle', 1 + (Math.random() < 0.5 ? 1 : 0));
-    if (Math.random() < 0.25) push('raw_meat', 1);
-  } else if (lootKind === 'medical') {
-    push('bandage', 2);
-    if (Math.random() < 0.55) push('antibiotic', 1);
-    push('cloth', 1);
-  } else if (lootKind === 'tools' || lootKind === 'warehouse') {
-    push('plank', 2 + Math.floor(Math.random() * 2));
-    push('scrap', 1 + Math.floor(Math.random() * 2));
-    if (Math.random() < 0.35 + lucky) push('axe', 1);
-    if (Math.random() < 0.35) push('fuel', 1);
-  } else {
-    if (Math.random() < 0.55) push('canned_food', 1);
-    if (Math.random() < 0.5) push('water_bottle', 1);
-    if (Math.random() < 0.45) push('cloth', 1);
-    if (Math.random() < 0.4) push('plank', 1);
-    if (Math.random() < 0.28 + lucky) push('bat', 1);
-    if (Math.random() < 0.20 + lucky) { push('pistol', 1); push('ammo9', 10); }
-    if (Math.random() < 0.10 + lucky) { push('shotgun', 1); push('shells', 4); }
-    if (Math.random() < 0.25) push('skill_book', 1);
-  }
-  if (out.length === 0) push('cloth', 1);
-  return out;
-}
+// rollContainerLoot lives in ./loot3d.ts (pure, node-checkable).
 
 function openLootModal(key: string, title: string, lootKind: string, bIdx?: number, fIdx?: number): void {
-  if (!containerLootCache.has(key)) containerLootCache.set(key, rollContainerLoot(lootKind));
+  if (!containerLootCache.has(key)) containerLootCache.set(key, rollContainerLoot(lootKind, state.traits.includes('lucky')));
   activeLootTarget = { key, title, bIdx, fIdx };
   closeAllModals();
   modalLoot.style.display = 'flex';
@@ -1031,6 +1011,7 @@ function triggerGameOver(reason: string): void {
   localStorage.removeItem(SAVE_KEY);
   document.getElementById('go-summary')!.textContent = `${reason}. ${state.charName} đã sống sót ${state.day} ngày và hạ ${state.kills} zombie tại Hà Nội 2026.`;
   closeAllModals();
+  hideInteractPrompt();
   modalGameOver.style.display = 'flex';
   syncHud();
 }
@@ -1301,21 +1282,25 @@ document.getElementById('btn-pause')!.addEventListener('click', () => toggleModa
 document.getElementById('pause-resume')!.addEventListener('click', () => closeAllModals());
 document.getElementById('pause-save')!.addEventListener('click', () => { saveGame(false); closeAllModals(); });
 document.getElementById('pause-menu')!.addEventListener('click', () => {
-  saveGame(true); closeAllModals(); gamePhase = 'menu'; hudEl.style.display = 'none';
+  saveGame(true); closeAllModals(); hideInteractPrompt(); gamePhase = 'menu'; hudEl.style.display = 'none';
   menuContinueBtn.style.display = readSave() ? 'block' : 'none'; screenMenu.style.display = 'flex';
 });
 document.getElementById('btn-respawn')!.addEventListener('click', () => {
-  closeAllModals(); gamePhase = 'menu'; hudEl.style.display = 'none';
+  closeAllModals(); hideInteractPrompt(); gamePhase = 'menu'; hudEl.style.display = 'none';
   menuContinueBtn.style.display = 'none'; screenMenu.style.display = 'flex';
 });
 document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => closeAllModals()));
 document.getElementById('btn-loot-all')!.addEventListener('click', () => {
   if (!activeLootTarget) return;
   const items = containerLootCache.get(activeLootTarget.key) ?? [];
+  let took = 0;
   for (let i = items.length - 1; i >= 0; i--) {
-    if (addItem(items[i].id, items[i].qty)) items.splice(i, 1);
+    if (addItem(items[i].id, items[i].qty)) { items.splice(i, 1); took++; }
   }
-  completeTut(1); playLootChime(); renderLootModal(); syncHud();
+  // Tutorial step 2 only completes when something was actually taken —
+  // pressing "take all" on an already-empty container is not looting.
+  if (took > 0) completeTut(1);
+  playLootChime(); renderLootModal(); syncHud();
   if (items.length === 0) closeAllModals();
 });
 document.getElementById('act-sleep')!.addEventListener('click', () => { closeAllModals(); trySleep(); });
@@ -1611,6 +1596,12 @@ function animate(): void {
     }
     zombieMesh.instanceMatrix.needsUpdate = true;
     if (zombieMesh.instanceColor) zombieMesh.instanceColor.needsUpdate = true;
+  } else {
+    // Not playing (dead, a modal is open, or back at the menu): the
+    // prompt is only refreshed inside the gate above, so hide it here
+    // or it freezes on its last text — e.g. the door prompt stuck on
+    // the main menu after dying next to an open door.
+    hideInteractPrompt();
   }
 
   if (camMode === 'follow') {

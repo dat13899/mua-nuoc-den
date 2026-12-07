@@ -1,0 +1,77 @@
+// 3D container loot (pure — no DOM, no three.js — so node checks can
+// bundle it through scripts/check-entry.ts).
+//
+// A container kind is the furniture's `container` field
+// (src/items.ts ContainerType: fridge | cupboard | wardrobe | shelf |
+// counter | desk | trunk). Every kind rolls the same common table,
+// PLUS a thematic minimum: a first-open container always holds at
+// least one on-theme item, so it never *feels* empty.
+//
+// History: the original 3D roll had separate kitchen / medical /
+// tools branches, but no container kind ever mapped to them — every
+// container rolled the one generic table, and 22.5% of containers
+// held nothing to eat or drink (a home fridge with no food in 45%
+// of cases). Worse, the generic table was gun-rich: a pistol in
+// 20% of containers (~59% of 4-container houses). The fix below
+// guarantees the theme minimum per kind and cuts gun rates
+// (pistol 20% -> 10%, shotgun 10% -> 5% per container); `lucky`
+// still adds +15pp on weapons only. This is NOT a loot shower:
+// expected distinct stacks per container stay ~3.
+export interface LootStack {
+  id: string;
+  qty: number;
+}
+
+export function rollContainerLoot(
+  lootKind: string,
+  lucky: boolean,
+  rnd: () => number = Math.random,
+): LootStack[] {
+  const gunBonus = lucky ? 0.15 : 0;
+  const out: LootStack[] = [];
+  const push = (id: string, qty: number): void => {
+    const ex = out.find((x) => x.id === id);
+    if (ex) ex.qty += qty;
+    else out.push({ id, qty });
+  };
+  // Thematic minimum by kind.
+  if (lootKind === 'fridge' || lootKind === 'cupboard') {
+    // Kitchen: always >= 1 food/drink.
+    if (rnd() < 0.5) push('canned_food', 1);
+    else push('water_bottle', 1);
+    if (rnd() < 0.25) push('raw_meat', 1);
+  } else if (lootKind === 'wardrobe') {
+    // Clothes: always >= 1 cloth, often a bandage too.
+    push('cloth', 1 + (rnd() < 0.5 ? 1 : 0));
+    if (rnd() < 0.3) push('bandage', 1);
+  } else if (lootKind === 'shelf' || lootKind === 'desk' || lootKind === 'counter') {
+    // Shelf/desk/counter: always >= 1 of cloth / plank / book.
+    const r = rnd();
+    if (r < 0.4) push('cloth', 1);
+    else if (r < 0.7) push('plank', 1);
+    else push('skill_book', 1);
+  }
+  // (trunk / unknown kinds: no guarantee — the old common table.)
+  // Common rolls (every kind). Food/drink are slightly more common
+  // than before (canned 55% -> 60%, water 50% -> 55%) so a
+  // non-kitchen container still usually holds something to eat or
+  // drink; guns are rarer (see header).
+  if (rnd() < 0.6) push('canned_food', 1);
+  if (rnd() < 0.55) push('water_bottle', 1);
+  if (rnd() < 0.45) push('cloth', 1);
+  if (rnd() < 0.4) push('plank', 1);
+  if (rnd() < 0.28 + gunBonus) push('bat', 1);
+  if (rnd() < 0.1 + gunBonus) {
+    push('pistol', 1);
+    push('ammo9', 10);
+  }
+  if (rnd() < 0.05 + gunBonus) {
+    push('shotgun', 1);
+    push('shells', 4);
+  }
+  if (rnd() < 0.25) push('skill_book', 1);
+  // Safety net (unreachable in practice: every kind above guarantees
+  // at least one item, and the common rolls almost always add more).
+  if (out.length === 0) push('cloth', 1);
+  return out;
+}

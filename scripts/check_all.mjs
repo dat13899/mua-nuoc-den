@@ -989,6 +989,26 @@ if (interiorOrientation.status !== 0) {
   failed = true;
   console.log(`!! check_interior_orientation.mjs FAILED (exit ${interiorOrientation.status})`);
 }
+// 3D prompt freeze (readme-fixes-fingerprint): the interact prompt is
+// only refreshed inside animate()'s playing gate, so dying next to an
+// open door froze "🚪 [E] Đóng cửa · [B] Đóng ván" onto the game-over
+// screen and the main menu. Fail-on-old: FAILS on master f691312.
+console.log('\n=== check_prompt3d.mjs ===');
+const prompt3d = spawnSync(process.execPath, ['scripts/check_prompt3d.mjs'], { stdio: 'inherit' });
+if (prompt3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_prompt3d.mjs FAILED (exit ${prompt3d.status})`);
+}
+// 3D container loot (readme-fixes-fingerprint): per-kind thematic
+// minimum + lower gun rates (pistol 20% -> 10%, shotgun 10% -> 5%),
+// so a first-open container never feels empty and kitchens always
+// hold food/drink. Fail-on-old: FAILS on the old generic table.
+console.log('\n=== check_loot3d.mjs ===');
+const loot3d = spawnSync(process.execPath, ['scripts/check_loot3d.mjs'], { stdio: 'inherit' });
+if (loot3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_loot3d.mjs FAILED (exit ${loot3d.status})`);
+}
 // save-version-bump: old saves are discarded, never migrated. The 3D
 // commit regenerated all map JSONs, so ~98% of stored building indices
 // now point at different houses — a pre-regen save would load into

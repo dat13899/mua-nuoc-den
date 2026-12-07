@@ -1,22 +1,43 @@
 # Game Sinh Tồn Zombie — Bản đồ thật Hà Nội 1:1
 
-Game sinh tồn zombie kiểu **Project Zomboid**, chơi trên **bản đồ thật Hà Nội tỉ lệ 1:1** quanh khu vực Hồ Hoàng Cầu (quận Đống Đa). Khám phá phố thật, loot nhà thật, chế tạo, xây căn cứ, sống sót qua từng ngày — hoặc chết và mất tất cả (permadeath).
+Game sinh tồn zombie kiểu **Project Zomboid**, chơi trên **bản đồ thật Hà Nội tỉ lệ 1:1** quanh 4 quận (Hoàng Cầu, Phố Cổ, Ga Hà Nội, Bạch Mai). Khám phá phố thật, loot nhà thật, chế tạo, xây căn cứ, sống sót qua từng ngày — hoặc chết và mất tất cả (permadeath).
 
-Chơi ngay: **https://game.btdat.io.vn/**
+Chơi ngay: **https://game.btdat.io.vn/** — mặc định là **bản 3D WebGL**; bản 2D cổ điển vẫn chơi được ở `/2d.html`.
 
 ## Bản đồ
 
-- Dữ liệu **OpenStreetMap**, bbox 21.009–21.024N, 105.811–105.826E (~2,95 km² quanh Hồ Hoàng Cầu).
-- **1.970 nhà, 1.394 đường** (616 đường có tên thật: Phố Hoàng Cầu, Đường Láng, Đường La Thành, Phố Tây Sơn, Phố Hào Nam, Cầu Mọc...), **6 vùng nước** (Hồ Thành Công, Hồ Vuông, Hố Đống Đa...), **275 POI**.
+- Dữ liệu **OpenStreetMap** (fetch lại bằng Overpass, gộp **Microsoft Global ML Building Footprints**), 4 quận nối nhau qua cổng chuyển vùng trên trục đường biên thật.
 - Tỉ lệ 1:1: 1 km ngoài đời = 1 km trong game (1 đơn vị = 1 m). Ngoài đời có nhà thì trong game có nhà ở đúng vị trí đó; nhà cao tầng đi lên được nhiều tầng, hồ là hồ thật.
-- Dữ liệu map: `public/maps/hoang-cau.json` (tải 1 lần từ OSM API rồi lưu vào game, không gọi API lúc chơi). Script chuyển đổi: `scripts/osm-xml-to-map.py`.
+
+| Quận | Nhà | Đường | Vùng nước | POI |
+|---|---|---|---|---|
+| Hoàng Cầu – Đống Đa | 3.044 | 1.394 | 6 | 275 |
+| Phố Cổ – Hồ Gươm | 11.079 | 1.672 | 7 | 2.463 |
+| Ga Hà Nội – Lê Duẩn | 4.019 | 1.751 | 7 | 1.219 |
+| Bạch Mai | 2.658 | 1.598 | 12 | 633 |
+
+- Bbox: Hoàng Cầu 21.009–21.024N, 105.811–105.826E (~2,95 km² quanh Hồ Hoàng Cầu); Phố Cổ 21.024–21.039N, 105.844–105.86E; Ga Hà Nội 21.014–21.029N, 105.838–105.854E; Bạch Mai 20.996–21.011N, 105.834–105.85E.
+- Dữ liệu map: `public/maps/*.json` (fetch 1 lần rồi lưu vào game, không gọi API lúc chơi). Script fetch: `scripts/fetch-overpass-maps.py` (Overpass, lấy đủ member của relation — API map call cũ làm mất Hồ Linh Quang vì 1 outer way nằm ngoài bbox, vòng không khép nên converter bỏ lặng); script chuyển đổi: `scripts/osm-xml-to-map.py` (+ cờ `--ms-buildings` gộp nhà MS AI).
+- Neo bản đồ (check `scripts/check_map_anchors.mjs`, 13 assert): Hồ Linh Quang 30.406 m², vòng sông Hồng 34.269.771 m², bến phà Phố Cổ — regen sau mà mất sẽ fail check ầm ĩ thay vì mất lặng.
 
 ## Công nghệ
 
-- **Phaser 3.90 + TypeScript + Vite**, render isometric.
-- Nhân vật chính, zombie 3 loại, xe 2 bánh và vũ khí cầm tay: sprite pixel art 8 hướng (zero-GC sprite pool, có cờ rollback).
-- Âm thanh tổng hợp bằng Web Audio (không file nhạc ngoài).
-- Save/load bằng localStorage, autosave mỗi giờ trong game; chết là mất save (permadeath).
+- **2D: Phaser 3.90 + TypeScript + Vite**, render isometric. Nhân vật chính, zombie 3 loại, xe 2 bánh và vũ khí cầm tay: sprite pixel art 8 hướng (zero-GC sprite pool, có cờ rollback). Nhân vật chính là sprite ninja PixelLab (đi/chạy/idle 8 hướng).
+- **3D: Three.js ^0.187.0**, WebGL, entry mặc định `/` (`index.html`, script `src/renderer3d/main3d.ts`); `2d.html` là bản 2D cũ, `3d.html` trùng `index.html`. Code 3D ở `src/renderer3d/` (9 file, ~3.700 dòng).
+- Âm thanh tổng hợp bằng Web Audio (không file nhạc ngoài). 2D và 3D có hệ âm thanh riêng.
+- Save/load bằng localStorage; chết là mất save (permadeath), xem mục Save & tương thích.
+
+## Bản 3D (mặc định)
+
+Bản 3D là **bản cài đặt song song rút gọn** của game 2D — KHÔNG phải full parity. Nó chia sẻ dữ liệu map (`public/maps/*.json`) và vài helper với 2D (`mapData`, `iso`, `interior`, `zones`, co-op `netClient`), còn lại viết lại riêng: catalog, nghề/trait, sinh tồn, AI zombie, loot, chế tạo, xe, thời tiết, âm thanh, UI, điều khiển.
+
+- **19 món** (gậy, rìu, súng lục, shotgun, 2 loại đạn, đồ hộp, thịt sống/chín, cá, chai nước, băng, kháng sinh, ván, phế liệu, vải, can xăng, molotov, sách kỹ năng), **5 nghề**, **6 trait**, **5 công thức** (băng gạc, molotov, tường gỗ, máy phát, mài sắc), **6 kỹ năng** (Cận chiến, Ngắm bắn, Chế tạo, Y tế, Sinh tồn, Cơ khí), XP `80 + 60×cấp`, cap 10.
+- Ngày 3D dài 6 phút thật; sáng 06:00, hoàng hôn 17:00, đêm 20:00. Điện/nước cắt cố định sau ngày 14.
+- Zombie tối đa 180, 3 loại walker/runner/brute; AI đuổi 28 m ban ngày / 16 m ban đêm. Loot theo loại tủ: tủ lạnh/tủ bếp luôn có đồ ăn hoặc nước, tủ quần áo luôn có vải, kệ/bàn luôn có vải/ván/sách; súng hiếm (lục ~10%/tủ, shotgun ~5%/tủ). Không hồi loot sau 7 ngày như 2D.
+- Huyết thanh Knox: bộ đếm 0–3 từ 3 hầm; đủ 3 là thắng game (khác 2D: item tiêm trong 6 giờ vàng).
+- NPC 3 đồng minh (Anh Minh, Chị Lan, Hùng), đứng gần bấm E chiêu mộ; thú ~18 thỏ + 10 hươu/quận; co-op cùng backend với 2D (phòng mặc định `HN2026`).
+- Nhà 3D có cửa sổ + cửa ra vào nhìn thấy được từ đường + cây dọc đường + mái màu dịu (làm đẹp nhà 3D): cửa sổ Hoàng Cầu 28.813 / Phố Cổ 74.975 / Ga Hà Nội 41.256 / Bạch Mai 24.863, ~28% sáng đèn ấm về đêm; cây 403 / 599 / 392 / 452 mỗi quận; chỉ +1 draw call.
+- Tutorial vẫn 5 bước như 2D. Save 3D riêng, key `hanoi_2026_3d_zomboid_v1`, version v5 — không mang tiến trình qua lại với 2D.
 
 ## Chạy và build
 
@@ -29,7 +50,7 @@ node scripts/check_all.mjs   # chạy toàn bộ check script, phải ra "ALL PH
 
 Push lên `master` → GitHub Actions tự build (`npm ci` → `npm run build` → `node scripts/check_all.mjs`) và deploy bằng Wrangler lên https://game.btdat.io.vn/.
 
-## Hệ thống gameplay
+## Hệ thống gameplay (bản 2D)
 
 ### Sống còn cơ bản
 - Chỉ số Máu / Đói / Khát / Mệt; một ngày trong game dài 60 phút thật. Bắt đầu ngày 9/7/1993.
@@ -38,16 +59,17 @@ Push lên `master` → GitHub Actions tự build (`npm ci` → `npm run build` �
 ### Zombie
 - 3 loại: shambler (đi chậm), runner (chạy), crawler (bò). Nhìn (line-of-sight), nghe (chém 8 m, cửa 15 m, súng 60 m), ngửi.
 - Bầy 10×2–3 con, di cư theo thời gian; respawn ngoài tầm nhìn (≥60 m) để lấp đầy cap.
-- Mật độ theo block dân số thật: map chia 14 block theo đường phố thật, tổng dân ~115.063 người, zombie/loot chia theo tỉ lệ dân từng block (tổng giữ nguyên).
+- Mật độ theo block dân số thật: map chia 14 block theo đường phố thật, tổng dân 114.735 người, zombie/loot chia theo tỉ lệ dân từng block (tổng giữ nguyên).
 
 ### Loot và nhà cửa
-- Nhà có cửa (phím E), vào trong thì mái mờ (cutaway), nội thất theo loại nhà, container loot 6 loại (bếp, tủ lạnh, tủ quần áo, kệ sách...).
+- Nhà có cửa (phím E), vào trong thì mái mờ (cutaway), nội thất theo loại nhà, container loot theo loại tủ.
+- Nội thất xoay theo hướng nhà (góc cạnh dài nhất, chuẩn hóa [−45°, 45°)): vách ngăn + đồ đạc nằm theo hướng nhà, không xiên lệch theo trục thế giới. Vách ngăn cắt theo đúng polygon nhà nên không bao giờ chòi ra ngoài tường (nhà lõm/chữ L cũng vậy).
 - Loot tự hồi sau 7 ngày (60% số lượng, khi người chơi ở xa >60 m).
 - Lục xác zombie: chìa khóa xe 15%, đồ ăn 30%, y tế 20%, đạn 10%, vũ khí 3%; xác thối sau 12 giờ.
 - Báo động nhà: ~20% nhà có báo động, hú 30 phút, ồn 100 m, chỉ nổ khi nhà có điện.
 
 ### Chế tạo, xây dựng, nông trại
-- **23 công thức** (15 chế tạo + 8 xây dựng, gồm dây vải thoát hiểm `sheet_rope`): chắn cửa/cửa sổ tối đa 4 ván, hàn tấm thép lên cửa, xây tile 1×1 m, lửa trại, molotov, lều...
+- **42 công thức** (chế tạo + xây dựng, gồm dây vải thoát hiểm `sheet_rope`): chắn cửa/cửa sổ tối đa 4 ván, hàn tấm thép lên cửa, xây tile 1×1 m, lửa trại, molotov, lều...
 - Trồng 4 loại cây, câu cá, hái lượm, nấu ăn (bếp + công thức), bẫy thú (dây/lồng, chuột/chim/thỏ/sóc).
 - Ô tô: 4 loại, 48 xe trên map, lái/cốp/sửa/hút xăng/câu dây; 4 trạm xăng thật từ POI OSM.
 - Xe 2 bánh Hà Nội 1993 (GĐ19): Xe đạp Phượng Hoàng (không tốn xăng, không ồn), Honda Cub 81 và xe máy Minsk — luồn được ngõ nhỏ 1,2 m, có đổ xăng bằng can xăng (`F` hoặc dùng từ túi), vật lý ngã xe khi tông tường hoặc bị zombie kéo.
@@ -55,13 +77,14 @@ Push lên `master` → GitHub Actions tự build (`npm ci` → `npm run build` �
 ### Súng
 - Pistol 9 mm / shotgun 12 ly / rifle .308; độ chính xác theo kỹ năng Aiming + khoảng cách + di chuyển + hoảng sợ; ồn 60 m; kẹt súng khi độ bền <50.
 - Loot súng chính ở 4 đồn công an; đạn khan hiếm.
+- Sửa súng theo vanilla B42 (GĐ82): gộp 2 súng cùng họ (săn 2 / lục 3 / trường 4 Ngắm bắn), donor tiêu hao, đạn donor hoàn lại, hồi 50%/20%/10% độ bền đã mất. Nhân vật mới bắt đầu với katana + súng lục 9mm nạp sẵn 15 viên + 15 viên rời.
 
 ### Y tế
 - Trầy / rách / cắn + gãy chân; băng bó, khâu, nẹp, thuốc giảm đau. Cắn zombie nhiễm trùng 100%, rách 25%, trầy 7% — chết sau 48–72 giờ nếu không chữa (không chữa được, chỉ kéo dài).
 
 ### Kỹ năng, nghề, đặc điểm
 - **17 kỹ năng** (cap 10, XP `100×(cấp+1)`): Lén lút, Chế tạo, Cơ khí, Điện, Kim khí, May vá, Bẫy, Nấu ăn, Nông nghiệp, Câu cá, Y tế, Aiming, Reloading...
-- **11 nghề** (Thợ mộc, Nông dân, Cảnh sát, Thợ điện, Thợ hàn, Thợ may, Thợ sửa xe...) + **21 đặc điểm** tốt/xấu theo điểm Zomboid (kẹp ±6).
+- **11 nghề** (Thợ mộc, Nông dân, Cảnh sát, Thợ điện, Thợ hàn, Thợ may, Thợ sửa xe...) + **25 đặc điểm** tốt/xấu theo điểm Zomboid (kẹp ±6).
 - **55 quyển sách** kỹ năng (11 kỹ năng × 5 tập, đọc xong ×3 XP trong khoảng cấp của tập).
 
 ### Thời tiết, điện, nước, radio
@@ -76,7 +99,7 @@ Push lên `master` → GitHub Actions tự build (`npm ci` → `npm run build` �
 
 ### Cửa sổ, Đa tầng, Tầm nhìn, Hà Nội 1993 & Meta-World (GĐ17–GĐ21)
 - **Cửa sổ & Đa tầng (GĐ17)**: mở/đập kính/dọn kính/trèo cửa sổ, đóng ván cửa sổ, đi cầu thang lên nhiều tầng trong nhà cao tầng, buộc dây vải thoát hiểm (`sheet_rope`) để leo lên/tụt xuống.
-- **Tầm nhìn FOV & Ánh sáng động (GĐ18)**: nón nhìn 110° bị tường che khuất, sương mù khám phá, vòng sóng âm cảnh báo zombie khuất tầm nhìn, nguồn sáng động từ đèn pin, lửa trại, đèn xe và đèn đường khi có điện.
+- **Tầm nhìn FOV & Ánh sáng động (GĐ18)**: tầm nhìn 360° bị tường che khuất (nón nhìn 110° đã bỏ), sương mù khám phá, vòng sóng âm cảnh báo zombie khuất tầm nhìn, nguồn sáng động từ đèn pin, lửa trại, đèn xe và đèn đường khi có điện.
 - **Bản sắc Hà Nội 1993 (GĐ19)**: địa danh đặc trưng (chợ dân sinh, khu tập thể, trạm y tế/hiệu thuốc, tiệm sửa xe máy, đồn công an, trường học) cùng vật phẩm bản địa (Áo mưa cánh dơi, Cao Sao Vàng, Phích nước Rạng Đông, Mì tôm Miliket).
 - **Bản đồ giấy, Nhà trú ẩn & Legacy World (GĐ20)**: nhấn `P` mở Bản đồ giấy Hoàng Cầu (ghim bằng Bút chì, xóa bằng Cục tẩy, đọc Bản đồ ghi chú để mở khóa 5 Nhà trú ẩn đóng ván có nhật ký); sau khi chết có thể chọn **"Tiếp tục thế giới cũ (nhân vật mới)"** để quay lại căn cứ và tìm xác zombie nhân vật cũ.
 - **Sprite 8 hướng & Hiệu năng (GĐ21)**: sprite sheet 8 hướng cho zombie (shambler/runner/crawler), xe 2 bánh và vũ khí cầm tay với zero-GC object pool.
@@ -85,7 +108,7 @@ Push lên `master` → GitHub Actions tự build (`npm ci` → `npm run build` �
 - **Đồ họa & Không khí 1993 (GĐ22–GĐ27)**: preset đồ họa Thấp/TB/Cao, lightmap MULTIPLY ban đêm + bóng nắng theo giờ + vignette chảy máu/hoảng sợ (an toàn HiDPI trên điện thoại), mặt nước gợn sóng, nhân vật/ô tô/cây Hà Nội (xà cừ, phượng vĩ, bằng lăng, bàng)/xác zombie pixel art isometric, vết máu & hạt VFX, icon vật phẩm + thanh Moodles kiểu Zomboid, cầu bắc qua sông Tô Lịch, vạch sang đường, đèn giao thông, quán trà đá vỉa hè, cổng đình/chùa và biển tên địa danh.
 - **Mobile PWA, Cận chiến sâu & Sự kiện Meta (GĐ28–GĐ31)**: cài app màn hình chính (PWA `manifest.webmanifest` + `sw.js`), tự xoay hướng đánh gần trên cảm ứng, đẩy ngã + giẫm đầu + đòn đánh lén từ phía sau, zombie đập kính trèo vào nhà, sự kiện âm thanh văng vẳng Hà Nội 1993 và 6 huy hiệu cột mốc sinh tồn.
 - **NPC sống sót, Chiến dịch Thoát khỏi Hà Nội & Paper-Doll (GĐ32–GĐ34)**: 8 NPC Hà Nội 1993 (trao đổi nhu yếu phẩm, chiêu mộ đồng hành đi theo/canh căn cứ, nhóm cướp sau Ngày 7), nhiệm vụ 4 giai đoạn sửa đài phát thanh & phòng thủ bãi đáp trực thăng sơ tán + 4 chế độ thử thách, hiển thị trang phục/balo Paper-Doll trực tiếp trên nhân vật, 5 nghề zombie Hà Nội với loot đặc trưng và âm thanh Web Audio định hướng trái/phải (`StereoPannerNode`).
-- **Hà Nội Đa Quận tỉ lệ 1:1 (GĐ35)**: mở rộng dữ liệu OpenStreetMap thật sang **Phố Cổ – Hồ Gươm** (10.865 nhà, 1.672 đường, 2.462 POI) và **Ga Hà Nội – Lê Duẩn** (3.011 nhà, 1.751 đường, 1.219 POI) nối với **Hoàng Cầu – Đống Đa** qua các cổng chuyển vùng trên trục đường biên giới thật (`Phố Tây Sơn`, `Đường La Thành`, `Phố Tràng Thi`, `Phố Khâm Thiên`...), giữ nguyên nhân vật/túi đồ/kỹ năng và sương mù khám phá từng quận.
+- **Hà Nội Đa Quận tỉ lệ 1:1 (GĐ35)**: mở rộng dữ liệu OpenStreetMap thật sang **Phố Cổ – Hồ Gươm** (11.079 nhà, 1.672 đường, 2.463 POI) và **Ga Hà Nội – Lê Duẩn** (4.019 nhà, 1.751 đường, 1.219 POI) nối với **Hoàng Cầu – Đống Đa** qua các cổng chuyển vùng trên trục đường biên giới thật (`Phố Tây Sơn`, `Đường La Thành`, `Phố Tràng Thi`, `Phố Khâm Thiên`...), giữ nguyên nhân vật/túi đồ/kỹ năng và sương mù khám phá từng quận.
 - **Co-op 2–4 người chơi (GĐ36)**: tạo/vào phòng mã 4 ký tự ngay từ Menu (`Co-op 2–4`), đồng bộ vị trí, máu, hướng nhìn, băng bó sơ cứu đồng đội ở cự ly gần và chat nhanh chiến thuật; tự động chạy qua Cloudflare Durable Objects (`worker/wrangler.coop.jsonc`) hoặc fallback đa tab (`BroadcastChannel`) khi chơi thử cục bộ mà không ảnh hưởng chế độ chơi đơn.
 
 ### Đại Bản Cập Nhật: Mùa Bão Bắc Bộ & Thành Trì Hà Nội 1993 (GĐ37–GĐ40)
@@ -94,43 +117,77 @@ Push lên `master` → GitHub Actions tự build (`npm ci` → `npm run build` �
 - **Hầm Trú Ẩn Thời Chiến 1972, Cống Ngầm & Huyết Thanh Knox (GĐ39)**: nắp hầm bê tông B52 dưới sân khu tập thể/trường học để trú bão & hồi thể lực, cặp nắp cống ngầm nối xuyên hai đầu quận để thoát vòng vây, và **Kho Hóa Nghiệm Dịch Tễ** chứa **Huyết thanh Knox** (chữa dứt điểm nếu tiêm trong 6 giờ vàng hoặc kéo dài mạng sống thêm 36 giờ).
 - **Đêm Công Thành 7 Ngày & 3 Biến Thể Zombie Đặc Biệt (GĐ40)**: mỗi 7 ngày từ 21:00 đến 05:00 sáng hôm sau (Ngày 7, 14, 21...), còi báo động hú gọi các đợt công thành thẳng vào Thành trì cùng 3 zombie đặc biệt: **Cơ động Giáp Chống Bạo Động** (chắn 75% sát thương trực diện, yếu khi đánh lén sau lưng), **Zombie Gào Thét** (rú vang kéo bầy 80 m) và **Xác Phòng Dịch Bạch Mai** (nổ đám khí hóa chất độc gây ho & cay mắt).
 
-### Đại Tu Đồ Họa 2.5D Chuẩn Project Zomboid — 60 FPS Web & Mobile (GĐ41–GĐ43)
+### Đại Tu Đồ Họa 2.5D Chuẩn Project Zomboid — 60 FPS Web & Mobile (GĐ41–GĐ44)
 - **Kiến trúc, Đường sá & Ambient Occlusion (GĐ41)**: bóng tiếp xúc chân tường (AO), chân tường ẩm rêu, diềm mái đổ bóng, vân mái ngói/mái tôn sóng, bó vỉa bê tông hai bên đường lớn và sàn gạch bông ca-rô / đá mài terrazzo Hà Nội 1993 khi bước vào trong nhà.
-- **Tầm nhìn FOV Đổ Bóng Tường & Đèn Pin Cắt Bóng (GĐ42)**: lớp bóng khuất tầm nhìn (zero-framebuffer, 60 FPS an toàn trên điện thoại HiDPI) phủ xám lạnh ngoài nón nhìn 110° và sau lưng tường nhà, tia đèn pin/đuốc bị tường gạch chặn bóng thật, cùng mặt đường nhựa ánh ướt khi mưa bão.
+- **Tầm nhìn FOV Đổ Bóng Tường & Đèn Pin Cắt Bóng (GĐ42)**: lớp bóng khuất tầm nhìn (zero-framebuffer, 60 FPS an toàn trên điện thoại HiDPI) phủ xám lạnh ngoài tầm nhìn và sau lưng tường nhà, tia đèn pin/đuốc bị tường gạch chặn bóng thật, cùng mặt đường nhựa ánh ướt khi mưa bão.
 - **Bộ Sprite Atlas Isometric 2:1 (GĐ43)**: thay thế toàn bộ nội thất hộp màu (`furniture-iso.png`: giường chiếu cói/chăn con công, tủ lạnh Liên Xô, bếp gas, bàn trà, TV CRT có ăng-ten, tủ chạn, kệ sách...) và đồ phố/căn cứ (`props-iso.png`: quán trà đá bạt sọc, ghế đá, cột đèn đường, bảng tin tổ dân phố, thùng gỗ nan chéo Zomboid, thùng mưa, máy phát điện) bằng sprite atlas zero-GC pool.
-- **Texture Vẽ Tay Thật & Bộ Cache Chunk 60 FPS (GĐ44)**: thay toàn bộ nền cỏ, nhựa đường, vỉa hè, mặt hồ, tường vôi tróc gạch, mái ngói đỏ & mái bê tông phẳng bằng **8 texture vẽ tay liền mạch chuẩn Project Zomboid** (`public/assets/textures/tex-*.png`) kết hợp **Chunked Terrain Cache 512×512** (`TerrainChunkManager`) và **Per-Building Painted Texture Cache** (`BuildingTextureCache`) cùng bộ cây cổ thụ Hà Nội, quán trà đá, thùng gỗ & nội thất 1993 vẽ tay sắc nét.
+- **Texture Vẽ Tay Thật & Bộ Cache Chunk 60 FPS (GĐ44)**: 8 texture vẽ tay liền mạch (`public/assets/textures/tex-*.png`) kết hợp **Chunked Terrain Cache 512×512** (`TerrainChunkManager`) và **Per-Building Painted Texture Cache** (`BuildingTextureCache`). **Lưu ý: toàn bộ 8 texture vẽ tay đã bị gỡ ngày 2026-12-07, về màu phẳng** (xem mục Đồ họa & màu phẳng) — cache chunk và cache nhà vẫn dùng.
+
+### Sinh tồn sâu, xe & súng, thú hoang, quận mới (GĐ45–GĐ83)
+- **Sinh tồn sâu (GĐ45–47, 51–56, 58–63, 65–68)**: băng VHS học kỹ năng, xem dở được lưu tiến độ (GĐ45); tập thể dục hít đất/gập bụng/burpee/squat, căng cơ, lưu tiến độ hiệp dở (GĐ47); cân nặng khởi đầu 80 kg, kẹp 35–140, calo vào/ra (GĐ51); ủ phân compost từ đồ thối + lá khô để bón luống (GĐ52); moodle tâm lý Chán & Buồn (GĐ54), Căng thẳng & Khó chịu (GĐ55); hút thuốc giảm stress cho trait Smoker, có cai nghiện (GĐ56); chất lượng giấc ngủ theo chỗ ngủ — giường tốt / giường / sàn / đất (GĐ58); trait cân nặng đặt cân khởi đầu (Thiếu cân 55 / Thừa cân 105 / Béo phì 110 kg) (GĐ59); máu dính người khi giết gần, rửa ở nguồn nước (GĐ60); ngộ độc thực phẩm thang 0–100 kiểu B42 (GĐ61); báo, tạp chí kỹ năng, đồng hồ báo thức (GĐ62); thuốc tâm lý — beta-blocker giảm hoảng, thuốc ngủ ngủ sâu ×1,5 (GĐ63); rượu bia thang say 0–100 (GĐ65); quần áo giữ ấm + chống nước theo từng món (GĐ66); vác nặng lên XP Sức mạnh (GĐ67); bỏng khi đứng trong lửa (GĐ68).
+- **Xe & súng (GĐ57, 69, 71–73, 82–83)**: từng bộ phận xe riêng — ắc quy / gai lốp / phanh (GĐ57); hiện % độ bền súng trong túi (GĐ69); công thức học qua tạp chí + bình chữa cháy (GĐ71); cửa sổ xe có HP, đập được, zombie đập kính, cabin che mưa/lạnh (GĐ72); tháo kính xe khác lắp sang (GĐ73); sửa súng về vanilla B42 — gộp 2 súng cùng họ, bộ vệ sinh súng (mod) đã gỡ (GĐ82); xe rỉ theo Erosion — mở rộng có chủ ý, vanilla không có rỉ theo thời gian: xe đậu lâu rỉ thân theo stage, sàn thân 10%, ngày có lái không rỉ, sửa thân trừ rỉ, HUD hiện mức rỉ (GĐ83).
+- **Thú hoang (GĐ74–GĐ81)**: thỏ hoang chạy trốn, săn, lóc thịt + da (GĐ74); hươu đực có gạc, lóc thịt nai + da hươu (GĐ75); vệt máu thú bị thương rơi trên đất (GĐ76); lóc thú cho gân + xương — dao xương, bột xương bón cây (GĐ77); hươu con bám theo hươu mẹ (GĐ78); đàn hươu 1 nhóm gia đình/quận (1 đực + 2–3 cái + 1–2 con non), báo động đàn (GĐ79); thú gặm cỏ khi bình tĩnh (GĐ80); thú ngủ đêm 22:00–05:00, nằm 1–3h, kém cảnh giác, tiếng ồn đánh thức (GĐ81 — khung giờ cố định, lệch vanilla B42, còn nợ quyết định rework).
+- **Quận mới & chuyển vùng (GĐ45a, 64)**: quận thứ 4 **Bạch Mai** (Bệnh viện Bạch Mai), dữ liệu OSM thật, loot y tế, cổng phía nam (GĐ45a); chuyển quận mang đúng "lát nhân vật" qua cổng quận (GĐ64).
+- **Khác (GĐ48–50, 70)**: điểm bước ra khỏi xe phải ở ngoài nhà, không chỉ "không bị chặn" (GĐ48); sửa UI theo kiểm mắt — nút Close bản đồ giấy, layout màn ngang hẹp (GĐ49); trượt tường — kẹt góc thì trượt dọc tiếp tuyến tường thay vì đứng chết (GĐ50); câu cá đầy đủ — mồi, mòn cần, loài cá theo kỹ năng/giờ/mùa (GĐ70).
+
+## Đồ họa & quyết định màu phẳng
+
+- Ngày 2026-12-07, toàn bộ 8 texture vẽ tay của GĐ44 bị gỡ, game về **màu phẳng** (1 màu cho mỗi bề mặt). Lý do: texture cỏ lặp ô nhìn cũ, và người chơi chốt màu phẳng.
+- **Ngoại lệ duy nhất: nước 2D.** Nước giữ màu mới `#367494` + gợn sóng (`rgba(190,224,238,0.16)`, bước 16px/36px) — quyết định của người chơi ngày 2026-12-07, ghi đè quy tắc màu phẳng **chỉ riêng nước** (pin bởi `scripts/check_gd44_painted_world.mjs`). Cảnh 2D vẫn tối do bảng màu phẳng tự nó tối + lớp phủ sáng — đang gác lại, chưa làm sáng bảng màu.
+- Nhà 3D: hộp extrude theo polygon thật, palette trắng kiểu F4map + AO vertex color; cửa sổ, cửa ra vào, cây và mái đa dạng xem mục Bản 3D.
 
 ## Điều khiển (chuẩn Project Zomboid B42)
 
 | Nhóm | Phím |
 |---|---|
 | Di chuyển | WASD / mũi tên; Shift giữ = chạy; Alt = chạy nước rút; C = lén (toggle); Ctrl giữ = đi chậm |
-| Chiến đấu | Chuột trái / J = đánh; Space = xô; chuột phải / Ctrl = ngắm; R = nạp đạn (ưu tiên: gỡ băng > sửa xe > nạp đạn); Q = hét |
+| Chiến đấu | Chuột trái / J = đánh — **cận chiến PC ngắm theo chuột**; Space = xô; chuột phải / Ctrl = ngắm; R = nạp đạn (ưu tiên: gỡ băng > sửa xe > nạp đạn); Q = hét |
 | Tương tác | E = tương tác/mở cửa/cửa sổ/cầu thang/lên xe; F = phá đồ/đập-dọn kính/đổ-hút xăng; T = cốp xe; M = câu dây xe; Z = chắn cửa/cửa sổ; N = gỡ ván; O = hàn thép; G = cuốc đất; V = đào giun |
 | Bảng | I / Tab = túi đồ; H = sức khỏe; L = kỹ năng; B = chế tạo; P = bản đồ giấy; 1/2 = ăn/uống nhanh |
 | Hệ thống | Esc = tạm dừng/menu; lăn chuột = zoom; 0 = reset zoom; F9 = debug |
 
-Phím cố định theo mẫu Zomboid, chưa đổi được trong game (xem màn "Điều khiển" trong Cài đặt).
+- **Đổi được 13 phím hay dùng nhất** (màn Đổi phím trong Cài đặt). Ngắm súng PC dùng chung helper ngắm chuột với cận chiến (từng lệch tới 135° ở xa gốc map, đã sửa).
+- **Nhãn nổi (floating prompt):** gợi ý tương tác hiện ngay cạnh vật trong thế giới (tối đa 3 nhãn cảm ứng / 1 nhãn PC), thay nút "Tương tác" cố định. Nhấn nhãn là làm luôn. Tập thể dục và ngủ sàn không có nhãn (không có vật trong thế giới) mà hiện bằng 2 pill ngữ cảnh **Tập** / **Ngủ** trên cảm ứng (Tập khi qua gate tập; Ngủ khi mệt ≤50 và không có giường trong 2m).
+- **Menu chuột phải (PC):** liệt kê đủ tương tác gần nhất theo trạng thái (mở/đóng/chắn cửa, lục, phá...), khử trùng lặp.
 
 ### Cảm ứng (điện thoại/máy tính bảng)
-Joystick ảo + nút CHẠY toggle + cụm ĐÁNH/TƯƠNG TÁC, hàng nhanh Ăn/Uống/Vũ khí/Lén, hàng panel Túi/Sức khỏe/Kỹ năng/Chế tạo/Tạm dừng, pills ngữ cảnh (chắn cửa, gỡ ván, đào luống, cốp, sửa, câu dây, hút xăng...), lái xe bằng joystick, kéo 1 ngón rê camera, pinch zoom 0,4–2,5. Nút chạm ≥44px, tôn trọng safe area (notch, thanh home). Màn dọc hiện prompt xoay máy.
+Joystick ảo nổi + nút CHẠY toggle + cụm ĐÁNH/TƯƠNG TÁC/XÔ, hàng nhanh Ăn/Uống/Vũ khí/Lén, hàng panel Túi/Sức khỏe/Kỹ năng/Chế tạo/Tạm dừng, pills ngữ cảnh (chắn cửa, gỡ ván, đào luống, cốp, sửa, câu dây, hút xăng...), lái xe bằng joystick, kéo 1 ngón rê camera, pinch zoom 0,4–2,5. Nút chạm ≥44px, tôn trọng safe area (notch, thanh home). Màn dọc hiện prompt xoay máy. Nhãn nổi tối đa 3 nhãn, tap nhãn là làm luôn.
+
+## Save & tương thích
+
+- Chết là mất save (permadeath). Sau khi chết có thể chọn **"Tiếp tục thế giới cũ (nhân vật mới)"** để quay lại căn cứ và tìm xác zombie nhân vật cũ (Legacy World).
+- **Version hiện tại: 2D v3, legacy v3, 3D v5.** Lịch sử: 2D/legacy 1→2→3, 3D 3→4→5 (2026-12-07). Mỗi lần bản đồ regen làm đổi thứ tự nhà là bump version — save cũ bị xóa với thông báo "Lưu cũ không tương thích với bản này nên đã xóa — chơi mới nhé.", không migrate (quyết định của người chơi).
+- **Fingerprint bản đồ (`src/mapFingerprint.ts`):** từ tháng 12/2026, mỗi save mang `mapFp` — hash FNV-1a 64-bit của hình học bản đồ 4 quận theo đúng thứ tự mảng (thứ tự này định nghĩa chỉ số nhà). Lần regen sau đổi fingerprint thì save cũ tự bị từ chối lúc load, **không cần bump version nữa**. Save viết trước khi có fingerprint được chấp nhận một lần (grandfather: 2D/legacy chỉ khi `savedAt` sau thời điểm regen Overpass; save 3D cũ chưa có `savedAt` được chấp nhận thuần túy một lần) và được đóng dấu fingerprint ở lần save sau. Sinh fingerprint: `node scripts/gen-map-fingerprint.mjs` — chạy sau mỗi lần regen (cùng bước với regen blocks); check `scripts/check_save_version.mjs` tính lại từ `public/maps/*.json` và fail ầm ĩ nếu file sinh ra bị cũ.
+- Lý do cần cả hai lớp: ~98% chỉ số nhà lưu trong save (`bIdx`) trỏ sang nhà khác sau mỗi lần regen — nội thất, loot tủ, cửa, ván chắn, nhà trú ẩn, báo động, cửa sổ đều key theo `bIdx`. State theo tọa độ tuyệt đối (người, zombie, xe, đồ xây, hố, lửa trại...) thì an toàn qua regen.
+- Autosave: 2D mỗi giờ trong game + khi về menu; 3D mỗi 20 giây + sau hành động. Save 2D không lưu quận đang đứng (luôn bắt đầu Hoàng Cầu); save 3D có `zoneSlug`.
 
 ## Cấu trúc code
 
 ```
 src/
-  main.ts            entry, cấu hình Phaser
+  main.ts            entry 2D, cấu hình Phaser
   scenes/
-    MenuScene.ts     menu, cài đặt, màn điều khiển
+    MenuScene.ts     menu, cài đặt, màn điều khiển, đổi phím
     CreationScene.ts tạo nhân vật (nghề, đặc điểm, ngoại hình)
     MapScene.ts      scene chính (map, HUD, tương tác) — file lớn
+  renderer3d/
+    main3d.ts        entry 3D, game loop, UI DOM, save/load 3D
+    cityMesh.ts      nhà/cây/đường/nước 3D, cửa sổ + mái (beautify)
+    interior3d.ts    nội thất 3D, cửa bản lề, cutaway
+    world3d.ts       zombie/NPC/thú/hầm 3D
+    vehicles3d.ts    xe 3D (VinFast VF, Honda SH)
+    weather3d.ts     mưa/lửa/máy phát/cổng 3D
+    survival3d.ts    sinh tồn 3D (6 kỹ năng)
+    mobileAndCoop3d.ts  joystick + co-op 3D
+    sfx3d.ts         âm thanh tổng hợp 3D
+    loot3d.ts        loot tủ 3D theo loại tủ (pure, có check riêng)
   zombies.ts         AI zombie, bầy, mật độ, respawn
   survival.ts        Máu/Đói/Khát/Mệt, thời gian
   inventory.ts       túi đồ, container loot
-  crafting.ts        công thức chế tạo + xây dựng
+  crafting.ts        công thức chế tạo + xây dựng (42 công thức)
   food.ts            nấu ăn, nông trại, câu cá
   medical.ts         thương tích, sơ cứu, nhiễm trùng
-  skills.ts          kỹ năng, XP, hoảng sợ, lén lút
+  skills.ts          kỹ năng, nghề (11), đặc điểm (25)
   weather.ts         thời tiết, thân nhiệt
   vehicles.ts        xe cộ
   firearms.ts        súng, đạn, kẹt súng
@@ -138,18 +195,19 @@ src/
   alarms.ts          báo động nhà
   lootRespawn.ts     loot tự hồi
   corpses.ts         xác zombie, lục xác
-  books.ts           sách kỹ năng
+  books.ts           sách kỹ năng (55 quyển)
   electrical.ts      điện (câu dây, radio, máy phát)
   metalworking.ts    kim khí (hàn thép, hàn xe)
   fire.ts            lửa trại, molotov, đốt xác
   tailoring.ts       may vá
   trapping.ts        bẫy thú
   blocks.ts          14 block + dân số, chia zombie/loot
+  blocks-data.ts     dữ liệu block đã regen (dân 114.735)
   worldcover.ts      phủ kín mặt đất
   surfacedetail.ts   chi tiết bề mặt
   windows.ts         cửa sổ (mở, đập/dọn kính, trèo, đóng ván)
   floors.ts          đa tầng, cầu thang, dây vải thoát hiểm
-  vision.ts          nón tầm nhìn FOV, fog, ánh sáng động, sóng âm
+  vision.ts          tầm nhìn khuất & ánh sáng động ban đêm
   twowheel.ts        xe 2 bánh Hà Nội 1993 (xe đạp, Cub 81, Minsk)
   landmarks.ts       địa danh & loot đặc trưng Hà Nội 1993
   worldmap.ts        bản đồ giấy Hoàng Cầu & ghi chú bút chì
@@ -158,19 +216,58 @@ src/
   sprites8.ts        sprite 8 hướng & zero-GC sprite pool
   touch.ts           điều khiển cảm ứng
   safearea.ts        safe area điện thoại
-  controls.ts        bảng phím (single source of truth)
+  controls.ts        bảng phím (single source of truth, đổi 13 phím)
   uilayout.ts        layout HUD/panel
   audio.ts           âm thanh tổng hợp
-  save.ts            save/load localStorage
+  save.ts            save/load localStorage (2D v3)
+  interior.ts        sinh nội thất theo hướng nhà, vách cắt polygon
+  mapFingerprint.ts  fingerprint bản đồ (DO NOT EDIT — sinh ra)
+  erosion.ts         Erosion — hoang hóa theo ngày đã sống
+  exercise.ts        tập thể dục
+  weight.ts          cân nặng theo calo
+  compost.ts         ủ phân
+  smoking.ts         hút thuốc, cai thuốc
+  carparts.ts        ắc-quy / gai lốp / phanh từng xe
+  carrust.ts         xe rỉ theo Erosion
+  meds.ts            thuốc tâm lý
+  sleep.ts           chất lượng giấc ngủ
+  blood.ts           máu dính người
+  foodpoison.ts      ngộ độc thực phẩm kiểu B42
+  press.ts           báo / tạp chí / đồng hồ báo thức
+  zonetransfer.ts    chuyển quận
+  alcohol.ts         rượu bia
+  clothing.ts        quần áo giữ ấm / chống nước
+  heavyload.ts       vác nặng lên XP Sức mạnh
+  burns.ts           bỏng
+  gunrepair.ts       sửa súng về vanilla B42
+  fishing.ts         câu cá
+  carwindows.ts      kính xe
+  windowrepair.ts    lắp kính xe mới
+  animals.ts         thỏ / hươu / đàn hươu / gặm cỏ / ngủ đêm
+  bloodtrail.ts      vệt máu thú
+  tutorial.ts        nhiệm vụ mở đầu 5 bước + đổi phím
+  floatprompt.ts     nhãn tương tác nổi + hành động cửa trong menu
+  zones.ts           4 quận, cổng chuyển vùng
+  netClient.ts       co-op WebSocket client
+  mapData.ts         kiểu dữ liệu map (nhà, đường, nước, POI, landuse, đường sắt)
 scripts/
   check_all.mjs      chạy toàn bộ check (mỗi hệ thống có 1 check_*.mjs)
-  osm-xml-to-map.py  OSM XML -> hoang-cau.json
+  check_map_anchors.mjs   neo bản đồ (Hồ Linh Quang, sông Hồng, bến phà)
+  check_save_version.mjs  version save + fingerprint bản đồ
+  check_prompt3d.mjs      prompt 3D không dính sau khi chết
+  check_loot3d.mjs        loot tủ 3D theo loại tủ
+  check_3d_city.mjs       cửa sổ / cây / mái nhà 3D
+  check_interior_orientation.mjs  nội thất xoay + vách cắt polygon
+  osm-xml-to-map.py  OSM XML -> map JSON (gộp MS AI footprints)
+  fetch-overpass-maps.py  fetch OSM qua Overpass (đủ member relation)
+  gen-map-fingerprint.mjs sinh src/mapFingerprint.ts sau mỗi regen
   cut-blocks.py      cắt 14 block theo đường phố thật
+  block-containers.mjs   đếm container theo block
 ```
 
 ## Check
 
-Mỗi hệ thống có một check script riêng (`scripts/check_*.mjs`), nối vào `scripts/check_all.mjs`. Quy tắc: tính năng mới phải có check bao phủ logic mới + fail-on-old (check mới phải FAIL trên code cũ), không phá tính năng cũ.
+Mỗi hệ thống có một check script riêng (`scripts/check_*.mjs`, hơn 120 file), nối vào `scripts/check_all.mjs`. Quy tắc: tính năng mới phải có check bao phủ logic mới + fail-on-old (check mới phải FAIL trên code cũ), không phá tính năng cũ. `check_all` chạy ~5–8 phút (map mới nhiều nhà).
 
 ## Game cũ
 

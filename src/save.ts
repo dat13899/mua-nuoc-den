@@ -44,6 +44,7 @@ import type { BloodSave } from './blood';
 import type { MedsSave } from './meds';
 import type { AlcoholSave } from './alcohol';
 import { COMPOST, type CompostBin } from './compost';
+import { checkMapFp } from './mapFingerprint';
 
 // Bumped 1 -> 2 on 2026-12-07: the 3D commit (3ac8323) regenerated all
 // map JSONs (MS AI footprints merged in), so ~98% of stored building
@@ -349,6 +350,10 @@ export interface SaveData {
   version: number;
   /** real epoch ms, for the "Continue" label */
   savedAt: number;
+  /** map fingerprint (src/mapFingerprint.ts): this save belongs to
+   *  the map build that wrote it. Missing on saves written before
+   *  fingerprints existed — grandfathered once, see checkMapFp. */
+  mapFp?: string;
   difficulty: DifficultyId;
   run: RunSave;
 }
@@ -956,6 +961,10 @@ export function validateSave(data: unknown): SaveData | null {
   if (!isObj(data)) return null;
   if (data.version !== SAVE_VERSION) return null;
   if (!isNum(data.savedAt)) return null;
+  // Map fingerprint (Dec 2026): a regen reshuffles bIdx, so a save
+  // from another map build must be discarded, not loaded into the
+  // wrong houses. Grandfathered once for pre-fingerprint saves.
+  if (!checkMapFp(data.mapFp, data.savedAt)) return null;
   if (!isObj(data.run)) return null;
   const r = data.run;
   if (!isNum(r.runSeed) || !isNum(r.clockMin) || !isNum(r.kills)) return null;

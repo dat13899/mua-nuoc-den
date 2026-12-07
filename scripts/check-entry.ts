@@ -97,3 +97,5 @@ export * from '../src/animals'; // GĐ74: animals — thỏ hoang sống, chạy
 export * from '../src/bloodtrail'; // GĐ76: blood trail — vệt máu thú bị thương, mất máu dần (pure)
 export * from '../src/tutorial'; // fix-tutorial-rebind (B5/A9): nhiệm vụ mở đầu 5 bước + đổi phím (pure)
 export * from '../src/floatprompt'; // FLOAT PROMPT: nhãn tương tác nổi ngay cạnh vật + hành động cửa trong menu (pure)
+export * from '../src/mapFingerprint'; // map fingerprint — build-time constant, pure (no deps)
+export * from '../src/renderer3d/loot3d'; // 3D container loot tables + roll (pure)

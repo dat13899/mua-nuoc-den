@@ -1,0 +1,173 @@
+// 3D container loot check (node, no browser): Monte Carlo on the
+// real rollContainerLoot (pure module, bundled via check-entry.ts)
+// plus a house-level sweep on the real Hoang Cau map with the game's
+// own interior seed (bIdx + 1).
+//
+// What it pins (thresholds measured from the fixed table, lucky=0):
+//  - a first-open container never *feels* empty: at most 1% of
+//    containers hold exactly 1x cloth and nothing else (was 5.25%,
+//    and 22.5% held nothing to eat or drink);
+//  - kitchen containers (fridge/cupboard) ALWAYS hold food/drink;
+//  - guns stay rare: pistol <= 12% / shotgun <= 6% per container
+//    (was 20% / 10% — a pistol in ~59% of 4-container houses);
+//  - nearly every house has containers, and a fully-looted house
+//    almost always yields food/drink;
+//  - "take all" only completes tutorial step 2 when something was
+//    actually taken (pressing it on an empty container is not looting).
+// Fail-on-old: FAILS on the old generic table (no per-kind minimum,
+// pistol 20%, shotgun 10%). Run: node scripts/check_loot3d.mjs
+import { buildSync } from 'esbuild';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { readFileSync } from 'node:fs';
+
+const out = join(tmpdir(), 'loot3d-bundle.mjs');
+buildSync({
+  entryPoints: ['scripts/check-entry.ts'],
+  bundle: true,
+  format: 'esm',
+  outfile: out,
+  logLevel: 'silent',
+});
+const M = await import(pathToFileURL(out).href);
+const { rollContainerLoot, generateInterior, computeDoor, nearestRoadPoint } = M;
+
+// Fail-on-old guard: on code before the loot extraction the roll lives
+// inside main3d.ts (not a pure module), so the bundle has no
+// rollContainerLoot — report FAIL instead of crashing on the call.
+if (typeof rollContainerLoot !== 'function') {
+  console.log('FAIL  loot3d: rollContainerLoot is not exported (old code keeps the roll inside main3d.ts)');
+  process.exit(1);
+}
+
+const main3d = readFileSync('src/renderer3d/main3d.ts', 'utf8');
+
+let fail = 0;
+const check = (name, cond, got = '') => {
+  if (cond) console.log(` OK  ${name}`);
+  else {
+    fail++;
+    console.log(`FAIL  ${name} (got ${got})`);
+  }
+};
+const pct = (x) => `${(x * 100).toFixed(2)}%`;
+
+// Deterministic RNG so the Monte Carlo is stable run to run.
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const isFoodDrink = (st) => st.id === 'canned_food' || st.id === 'water_bottle';
+const KINDS = ['fridge', 'cupboard', 'wardrobe', 'shelf', 'desk', 'counter', 'trunk'];
+const N = 200000;
+
+function measure(kind, seed) {
+  const rnd = mulberry32(seed);
+  let onlyCloth = 0;
+  let noFoodDrink = 0;
+  let pistol = 0;
+  let shotgun = 0;
+  for (let i = 0; i < N; i++) {
+    const loot = rollContainerLoot(kind, false, rnd);
+    if (loot.length === 1 && loot[0].id === 'cloth' && loot[0].qty === 1) onlyCloth++;
+    if (!loot.some(isFoodDrink)) noFoodDrink++;
+    if (loot.some((s) => s.id === 'pistol')) pistol++;
+    if (loot.some((s) => s.id === 'shotgun')) shotgun++;
+  }
+  return {
+    onlyCloth: onlyCloth / N,
+    noFoodDrink: noFoodDrink / N,
+    pistol: pistol / N,
+    shotgun: shotgun / N,
+  };
+}
+
+// --- per-kind Monte Carlo ---
+const measured = {};
+for (let k = 0; k < KINDS.length; k++) {
+  measured[KINDS[k]] = measure(KINDS[k], 1234 + k * 7919);
+  const m = measured[KINDS[k]];
+  console.log(
+    `  ${KINDS[k]}: onlyCloth=${pct(m.onlyCloth)} noFoodDrink=${pct(m.noFoodDrink)} pistol=${pct(m.pistol)} shotgun=${pct(m.shotgun)}`,
+  );
+}
+// Kitchen containers always hold food/drink (deterministic guarantee).
+for (const kind of ['fridge', 'cupboard']) {
+  check(`${kind}: always holds food/drink (onlyCloth=${pct(measured[kind].onlyCloth)} noFoodDrink=${pct(measured[kind].noFoodDrink)})`, measured[kind].onlyCloth === 0 && measured[kind].noFoodDrink === 0, `${pct(measured[kind].onlyCloth)}/${pct(measured[kind].noFoodDrink)}`);
+}
+// Other kinds: "feels empty" is rare, food/drink usually present.
+for (const kind of ['wardrobe', 'shelf', 'desk', 'counter']) {
+  check(`${kind}: only-1x-cloth <= 2% (got ${pct(measured[kind].onlyCloth)})`, measured[kind].onlyCloth <= 0.02, pct(measured[kind].onlyCloth));
+  check(`${kind}: no food/drink <= 20% (got ${pct(measured[kind].noFoodDrink)})`, measured[kind].noFoodDrink <= 0.2, pct(measured[kind].noFoodDrink));
+}
+// Guns stay rare on every kind (anti loot-shower ceiling).
+for (const kind of KINDS) {
+  check(`${kind}: pistol <= 12% (got ${pct(measured[kind].pistol)})`, measured[kind].pistol <= 0.12, pct(measured[kind].pistol));
+  check(`${kind}: shotgun <= 6% (got ${pct(measured[kind].shotgun)})`, measured[kind].shotgun <= 0.06, pct(measured[kind].shotgun));
+}
+
+// --- house-level sweep on the real map (game seed bIdx + 1) ---
+const map = JSON.parse(readFileSync('public/maps/hoang-cau.json', 'utf8'));
+const nearestRoadDist = (x, y) => {
+  const p = nearestRoadPoint(map, x, y);
+  return Math.hypot(p.x - x, p.y - y);
+};
+const sweepRnd = mulberry32(20261207);
+let houses = 0;
+let housesNoContainer = 0;
+let housesNoFoodDrink = 0;
+let totalContainers = 0;
+const kindCounts = {};
+for (let bi = 0; bi < map.buildings.length; bi++) {
+  const b = map.buildings[bi];
+  if (!b.poly || b.poly.length < 4) continue;
+  houses++;
+  const door = computeDoor(b, nearestRoadDist);
+  const it = generateInterior(b, bi + 1, door);
+  const containers = (it.furniture ?? []).filter((f) => f.container);
+  totalContainers += containers.length;
+  for (const f of containers) kindCounts[f.container] = (kindCounts[f.container] ?? 0) + 1;
+  if (containers.length === 0) {
+    housesNoContainer++;
+    continue;
+  }
+  let houseHasFoodDrink = false;
+  for (const f of containers) {
+    if (rollContainerLoot(f.container, false, sweepRnd).some(isFoodDrink)) {
+      houseHasFoodDrink = true;
+      break;
+    }
+  }
+  if (!houseHasFoodDrink) housesNoFoodDrink++;
+}
+console.log(`  house sweep: ${houses} houses, ${totalContainers} containers, kinds=${JSON.stringify(kindCounts)}`);
+check('map: containers exist in volume (sanity — catches a wrong container field)', totalContainers > 10000, totalContainers);
+check(`houses with 0 containers <= 0.5% (got ${pct(housesNoContainer / houses)})`, housesNoContainer / houses <= 0.005, pct(housesNoContainer / houses));
+check(`fully-looted house with no food/drink <= 0.3% (got ${pct(housesNoFoodDrink / houses)})`, housesNoFoodDrink / houses <= 0.003, pct(housesNoFoodDrink / houses));
+
+// --- overall "feels empty" / "no food-drink", weighted by the real
+// container mix on this map ---
+let wOnlyCloth = 0;
+let wNoFoodDrink = 0;
+for (const [kind, n] of Object.entries(kindCounts)) {
+  const m = measured[kind] ?? { onlyCloth: 0, noFoodDrink: 0 };
+  wOnlyCloth += (n / totalContainers) * m.onlyCloth;
+  wNoFoodDrink += (n / totalContainers) * m.noFoodDrink;
+}
+check(`overall: only-1x-cloth <= 1% (got ${pct(wOnlyCloth)})`, wOnlyCloth <= 0.01, pct(wOnlyCloth));
+check(`overall: no food/drink <= 10% (got ${pct(wNoFoodDrink)})`, wNoFoodDrink <= 0.1, pct(wNoFoodDrink));
+
+// --- "take all" only completes tutorial step 2 on a real take ---
+const lootAll = main3d.slice(main3d.indexOf("btn-loot-all"), main3d.indexOf("btn-loot-all") + 800);
+check('loot-all: tutorial step 2 completes only when something was taken', lootAll.includes('if (took > 0) completeTut(1);'), 'took-guard missing');
+
+console.log(fail === 0 ? 'ALL OK' : `${fail} FAILURES`);
+process.exit(fail === 0 ? 0 : 1);

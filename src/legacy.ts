@@ -19,6 +19,7 @@ import type { SheetRope } from './floors';
 import type { BikeState } from './twowheel';
 import type { MapNote } from './worldmap';
 import type { Safehouse } from './safehouse';
+import { checkMapFp, MAP_FINGERPRINT } from './mapFingerprint';
 
 export const LEGACY_WORLD_KEY = 'zomboid-hanoi-legacy-v1';
 // Bumped 1 -> 2 on 2026-12-07, same reason as SAVE_VERSION (see
@@ -41,6 +42,9 @@ export interface LegacyZombie {
 export interface LegacyWorldState {
   version: number;
   savedAt: number;
+  /** map fingerprint — see src/mapFingerprint.ts (grandfathered once
+   *  for legacy worlds written before fingerprints existed). */
+  mapFp?: string;
   runSeed: number;
   clockMin: number;
   difficulty: DifficultyId;
@@ -81,6 +85,7 @@ export function buildLegacyWorldFromRun(
   return {
     version: LEGACY_WORLD_VERSION,
     savedAt: Date.now(),
+    mapFp: MAP_FINGERPRINT,
     runSeed: run.runSeed,
     clockMin: run.clockMin,
     difficulty,
@@ -128,7 +133,7 @@ export function readLegacyWorld(): LegacyWorldState | null {
     const raw = st.getItem(LEGACY_WORLD_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as LegacyWorldState;
-    if (!parsed || parsed.version !== LEGACY_WORLD_VERSION || !Array.isArray(parsed.legacyZombies)) {
+    if (!parsed || parsed.version !== LEGACY_WORLD_VERSION || !Array.isArray(parsed.legacyZombies) || !checkMapFp(parsed.mapFp, parsed.savedAt)) {
       return null;
     }
     return parsed;
