@@ -93,7 +93,7 @@ export function rainWillFall(day: number): boolean {
   return hashDay(day, 13) < RADIO3D.rainChance;
 }
 
-export type BroadcastKind = 'weather' | 'heli' | 'herd' | 'power' | 'rumor' | 'supplydrop';
+export type BroadcastKind = 'weather' | 'heli' | 'herd' | 'power' | 'rumor' | 'supplydrop' | 'quest';
 
 export interface RadioLogEntry {
   day: number;
@@ -235,6 +235,11 @@ export interface RadioCtx {
   /** loop5-supplydrop: tên khu vực sẽ thả hàng ngày mai (tên quận) —
    *  đài chỉ biết khu vực, điểm rơi chính xác chỉ rõ khi thả. */
   supplyDropArea?: string;
+  /** loop6-radioquest: có tin nhiệm vụ cứu trợ đang chờ phát không
+   *  (nhiệm vụ mới / vừa quá hạn) + nội dung tin do radioquest3d
+   *  soạn sẵn (main3d truyền vào). */
+  questPending?: boolean;
+  questText?: string;
 }
 
 export interface RadioBroadcast {
@@ -254,6 +259,10 @@ export interface RadioTickResult {
 /** Soạn 1 bản tin theo loại. `day`/`hour` là thời điểm phát. */
 export function buildBroadcastText(kind: BroadcastKind, ctx: RadioCtx, day: number, hour: number): string {
   switch (kind) {
+    case 'quest':
+      // loop6-radioquest: nội dung do radioquest3d soạn (main3d đưa
+      // qua ctx.questText) — radio3d không import ngược radioquest.
+      return ctx.questText ?? '📻 NHIỆM VỤ CỨU TRỢ: Có người sống sót vừa gọi về đài nhờ giúp đỡ — mở nhật ký đài để đọc chi tiết.';
     case 'supplydrop': {
       const area = ctx.supplyDropArea ?? 'khu vực của bạn';
       return `📦 TIẾP TẾ TRỰC THĂNG: Đài vừa nhận tin — trực thăng cứu hộ sẽ bay qua và THẢ 1 THÙNG TIẾP TẾ ở ${area} vào NGÀY MAI lúc 14:00! Trong thùng có đạn, thuốc, đồ hộp và pin — tới lấy nhanh khi nó vừa rơi, vì tiếng trực thăng và thùng rơi sẽ kéo zombie tới đó!`;
@@ -297,11 +306,14 @@ export function buildBroadcastText(kind: BroadcastKind, ctx: RadioCtx, day: numb
  *  (1 lần/ngày, khi ngày mai có trực thăng thả hàng — tin này đã bao
  *  gồm cả cảnh báo trực thăng) > cảnh báo trực thăng (1 lần/ngày,
  *  khi ngày mai có trực thăng) > cảnh báo cắt điện
- *  (1 lần, ngày 12–13) > xoay thời tiết / bầy / tin đồn. */
-export function pickBroadcastKind(s: RadioState3D, day: number, slot: number): BroadcastKind {
+ *  (1 lần, ngày 12–13) > tin nhiệm vụ cứu trợ (loop6-radioquest:
+ *  nhiệm vụ mới / vừa quá hạn, chỉ 1 lần cho tới khi phát xong) >
+ *  xoay thời tiết / bầy / tin đồn. */
+export function pickBroadcastKind(s: RadioState3D, day: number, slot: number, questPending = false): BroadcastKind {
   if (supplyDropWillHappen(day + 1) && s.heliWarnedDay !== day) return 'supplydrop';
   if (heliWillFly(day + 1) && s.heliWarnedDay !== day) return 'heli';
   if ((day === 12 || day === 13) && !s.powerWarned) return 'power';
+  if (questPending) return 'quest';
   const rot: BroadcastKind[] = ['weather', 'herd', 'rumor'];
   return rot[((slot % rot.length) + rot.length) % rot.length];
 }
@@ -356,8 +368,12 @@ export function tickRadio(
   if (slot === s.lastSlot) return res;
   // Nhảy giờ (debug) có thể qua nhiều slot: phát tối đa 2 tin bù.
   const missed = Math.min(slot - s.lastSlot, 2);
+  // loop6-radioquest: tin nhiệm vụ chỉ phát 1 lần trong 1 lần tick
+  // (không phát trùng 2 slot bù liên tiếp).
+  let questPending = ctx.questPending ?? false;
   for (let i = 0; i < missed; i++) {
-    const kind = pickBroadcastKind(s, ctx.day, s.lastSlot + 1 + i);
+    const kind = pickBroadcastKind(s, ctx.day, s.lastSlot + 1 + i, questPending);
+    if (kind === 'quest') questPending = false;
     if (kind === 'heli' || kind === 'supplydrop') s.heliWarnedDay = ctx.day;
     if (kind === 'power') s.powerWarned = true;
     const text = buildBroadcastText(kind, ctx, ctx.day, ctx.hour);
