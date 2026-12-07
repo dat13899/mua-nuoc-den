@@ -1086,6 +1086,19 @@ if (generator3d.status !== 0) {
   failed = true;
   console.log(`!! check_generator3d.mjs FAILED (exit ${generator3d.status})`);
 }
+// Deep vehicles 3D (loop2-vehicles): per-vehicle body / engine /
+// battery / tires (0-100), worn-spawn distribution, battery drain +
+// recharge, weak-engine stall, tire wear, run-over body damage,
+// scrap repair, battery swap, hotwire (60% have keys), trunk
+// (car 30kg / bike 15kg) saved in the `vehicles` field.
+// Fail-on-old: FAILS on master e111c0e (no condition fields, no
+// hotwire, no trunk, no `vehicles` save field).
+console.log('\n=== check_vehicles3d.mjs ===');
+const vehicles3d = spawnSync(process.execPath, ['scripts/check_vehicles3d.mjs'], { stdio: 'inherit' });
+if (vehicles3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_vehicles3d.mjs FAILED (exit ${vehicles3d.status})`);
+}
 // AI zombie 3D (loop1-zombieai): nghe tiếng động, điều tra, đập cửa /
 // cửa sổ, bầy di cư, ngửi máu ban đêm — đưa 3D về gần Zomboid vanilla.
 // Fail-on-old: FAILS on master 9f6dd75 (no zombieAi3d, no brokenDoors).

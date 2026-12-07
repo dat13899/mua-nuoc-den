@@ -113,7 +113,7 @@ check('main3d: cooking needs a RUNNING generator, not just any', /generators\.so
 check('main3d: heat/power only counts running generators', /g\.fuel\.running && Math\.hypot\(g\.x - player\.x, g\.z - player\.z\) < GENERATOR3D\.powerRadius/.test(mainSrc), 'nearHeat still any-generator');
 check('main3d: HUD shows "Máy phát" power source', /Máy phát/.test(mainSrc) && /powerTxt/.test(mainSrc), 'no HUD text');
 check('main3d: E near generator refuels / reports', /refuelWithCan\(f\)/.test(mainSrc), 'no E refuel');
-check('main3d: E near vehicle siphons fuel', /siphonAmount\(nearVeh\.fuel\)/.test(mainSrc), 'no siphon');
+check('main3d: vehicle menu siphons fuel (moved from E by loop2-vehicles)', /siphonAmount\(v\.fuel\)/.test(mainSrc), 'no siphon');
 check('main3d: craft still costs 3 scrap + 1 can', /countItem\('scrap'\) >= 3 && countItem\('fuel'\) >= 1/.test(mainSrc), 'craft recipe changed');
 check('main3d: Day-14 blackout unchanged', /day < 14/.test(mainSrc), 'blackout day changed');
 
