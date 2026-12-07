@@ -80,6 +80,10 @@ Món/nghề/trait/công thức mới đều có hiệu ứng thật trong code (
 ### Máy phát đốt xăng + hút xăng từ xe (3D)
 
 Sau ngày 14 lưới điện cắt, máy phát là nguồn điện duy nhất — nhưng nó không còn chạy mãi: **đốt 4 xăng / giờ game** (bình đầy 100 chạy ~25 giờ game, 1 Can xăng = 55), hết xăng thì tắt, đèn tắt, vùng đó mất điện (không nấu được, HUD hiện `Điện: CẮT`). Đứng gần máy phát bấm **[E]** để xem mức xăng / châm thêm bằng Can xăng (tối đa 100). Máy đang chạy **ồn**: mỗi 30 phút game nó gầm một tiếng, kéo zombie trong **40 m** lại gần — đặt máy sát nhà thì coi chừng. Mức xăng từng máy được lưu trong entry `generators` sẵn có của save (không thêm field mới, không bump version). **Hút xăng:** đứng gần xe đậu bấm **[E]** để hút 1 Can xăng từ xe (xe mất 55 xăng, cần xe còn ≥55%); xe ít xăng hơn thì không hút được. Chế máy phát giữ nguyên công thức cũ: 3 Phế liệu + 1 Can xăng (máy mới ra lò có sẵn 55% xăng).
+### Xe đạp 3D (loop4-bicycle)
+
+Xe đạp Phượng Hoàng — phương tiện mới rất Hà Nội, CHƯA CÓ trong Zomboid vanilla lẫn game 2D/3D cũ. **Im lặng (độ ồn 0 m — không kéo zombie tới, khác xe máy/ô tô ồn 25 m), không tốn xăng, không cần chìa/kích điện** — đứng gần bấm **[V]** là lên xe đạp, **[V]** xuống, lái bằng WASD như xe máy. **Tốc độ tối đa 15 (≈18 km/h hiển thị) — gấp đôi đi bộ (7,8), chậm hơn xe máy (24) rõ rệt**; lùi tối đa 4. **Đạp tốn thể lực 6/s ở tốc độ tối đa** (tỉ lệ theo tốc độ, đứng yên 0/s; trôi/đứng yên hồi +11/s như đi bộ) — **hết thể lực (0) thì chỉ đạp được nhanh như đi bộ (7,8)**. Tình trạng chỉ có **khung + lốp (0–100, spawn tung như xe máy: 50% nát / 35% trung bình / 15% tốt)**, lốp mòn 2/km như xe máy, sửa khung/lốp bằng 1 Phế liệu (+10, Cơ khí 1, +15 XP) như xe máy — **không có động cơ/ắc-quy nên menu xe đạp chỉ hiện khung/lốp, không thay ắc-quy, không hút xăng, [R] không đổ xăng được**. **Giỏ xe 5 kg** cất/lấy đồ được như cốp. Cán zombie được nhưng cần tốc độ > 8 (xe máy/ô tô chỉ cần > 5,5) và **trừ 3 khung/con** (khung nhẹ, yếu hơn thân xe máy/ô tô trừ 2); khung < 30% thì cong vênh, tốc độ giảm 30% (không bốc khói — xe đạp không có máy); khung 0% thì gãy hẳn, không đạp được. Spawn: 1 chiếc gần chỗ xuất phát + ~8 chiếc rải rác dọc đường lớn mỗi quận (đặt sau xe máy/ô tô nên save cũ khớp index, không bump version). HUD khi đạp hiện tốc độ km/h + khung/lốp. Check: `scripts/check_bicycle3d.mjs`.
+
 ### AI zombie 3D (nghe, điều tra, đập cửa, bầy đàn)
 
 Module thuần `src/renderer3d/zombieAi3d.ts` (đối chiếu số liệu 2D `src/zombies.ts` / `src/crafting.ts` / `src/combat.ts`), móc vào `main3d.ts`:
@@ -244,7 +248,7 @@ src/
     cityMesh.ts      nhà/cây/đường/nước 3D, cửa sổ + mái (beautify)
     interior3d.ts    nội thất 3D, cửa bản lề, cutaway
     world3d.ts       zombie/NPC/thú/hầm 3D
-    vehicles3d.ts    xe 3D (VinFast VF, Honda SH)
+    vehicles3d.ts    xe 3D (VinFast VF, Honda SH, xe đạp Phượng Hoàng)
     weather3d.ts     mưa/lửa/máy phát/cổng 3D
     survival3d.ts    sinh tồn 3D (6 kỹ năng)
     mobileAndCoop3d.ts  joystick + co-op 3D

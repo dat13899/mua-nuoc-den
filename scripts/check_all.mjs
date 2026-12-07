@@ -1110,6 +1110,18 @@ if (vehicles3d.status !== 0) {
   failed = true;
   console.log(`!! check_vehicles3d.mjs FAILED (exit ${vehicles3d.status})`);
 }
+// Bicycle 3D (loop4-bicycle): xe đạp Phượng Hoàng — im lặng (ồn 0),
+// không xăng, tốc độ tối đa 15 (≈18 km/h, gấp đôi đi bộ, chậm hơn
+// xe máy 24), đạp tốn 6 thể lực/giây, hết thể lực chỉ đạp được như
+// đi bộ (7,8), khung + lốp, giỏ xe 5kg, cán zombie trừ 3 khung.
+// Fail-on-old: FAILS on master d886b9b (no 'bicycle' kind, no
+// BICYCLE3D, no bicycle branch in main3d.ts at all).
+console.log('\n=== check_bicycle3d.mjs ===');
+const bicycle3d = spawnSync(process.execPath, ['scripts/check_bicycle3d.mjs'], { stdio: 'inherit' });
+if (bicycle3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_bicycle3d.mjs FAILED (exit ${bicycle3d.status})`);
+}
 // AI zombie 3D (loop1-zombieai): nghe tiếng động, điều tra, đập cửa /
 // cửa sổ, bầy di cư, ngửi máu ban đêm — đưa 3D về gần Zomboid vanilla.
 // Fail-on-old: FAILS on master 9f6dd75 (no zombieAi3d, no brokenDoors).

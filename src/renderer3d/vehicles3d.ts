@@ -21,7 +21,7 @@ export type VehiclePart = 'body' | 'engine' | 'battery' | 'tires';
 
 export interface Vehicle3D {
   id: number;
-  kind: 'car' | 'motorbike';
+  kind: 'car' | 'motorbike' | 'bicycle';
   name: string;
   x: number;
   z: number;
@@ -98,8 +98,35 @@ export const VEHICLES3D = {
   hotwireMaxChance: 0.95,
   /** Tỉ lệ xe spawn có chìa khóa (60% — lái như cũ, không đổi). */
   spawnHasKeyChance: 0.6,
-  /** Cốp xe: ô tô 30kg, xe máy 15kg. */
-  trunkCapacityKg: { car: 30, motorbike: 15 } as Record<Vehicle3D['kind'], number>,
+  /** Cốp xe: ô tô 30kg, xe máy 15kg, giỏ xe đạp 5kg. */
+  trunkCapacityKg: { car: 30, motorbike: 15, bicycle: 5 } as Record<Vehicle3D['kind'], number>,
+} as const;
+
+/** Xe đạp Phượng Hoàng (loop4-bicycle) — phương tiện mới rất Hà Nội,
+ *  CHƯA CÓ trong Zomboid vanilla: im lặng, không tốn xăng, đạp bằng
+ *  sức người. Tốc độ trong game: đi bộ 7,8 · xe đạp 15 (≈ gấp đôi
+ *  đi bộ, hiển thị ~18 km/h) · xe máy 24 · ô tô 20. */
+export const BICYCLE3D = {
+  /** Tốc độ tối đa (đơn vị game/giây) — gấp đôi đi bộ, chậm hơn xe máy rõ rệt. */
+  maxSpeed: 15,
+  /** Hiển thị km/h = tốc độ game × hệ số này (15 → ~18 km/h). */
+  kmhFactor: 1.2,
+  /** Đạp hết tốc tốn 6 thể lực/giây (chạy bộ tốn 17/s, đi bộ hồi 11/s). */
+  pedalStaminaPerSec: 6,
+  /** Hết thể lực (0) thì chỉ đạp được nhanh như đi bộ. */
+  exhaustedMaxSpeed: 7.8,
+  /** Lùi xe đạp tối đa (đơn vị game/giây). */
+  reverseMax: 4,
+  /** Gia tốc đạp (đơn vị/giây²) — lên tốc chậm hơn xe máy (24). */
+  accel: 18,
+  /** Độ ồn khi đạp: 0m — im lặng, không kéo zombie tới. */
+  noiseRadiusM: 0,
+  /** Cán zombie cần tốc độ tối thiểu (xe máy/ô tô chỉ cần 5,5). */
+  runOverMinSpeed: 8,
+  /** Cán zombie trừ 3 khung (khung xe đạp nhẹ, yếu hơn xe máy trừ 2). */
+  bodyDamagePerZombie: 3,
+  /** Giỏ xe đạp chứa 5kg. */
+  trunkKg: 5,
 } as const;
 
 export const VEHICLE_PART_LABEL: Record<VehiclePart, string> = {
@@ -157,6 +184,57 @@ export function maxSpeedFactor(v: Pick<Vehicle3D, 'body' | 'engine' | 'tires'>):
 
 export function maxSpeedFor(v: Pick<Vehicle3D, 'body' | 'engine' | 'tires'>, baseMax: number): number {
   return baseMax * maxSpeedFactor(v);
+}
+
+// --- Xe đạp (loop4-bicycle) -------------------------------------------------
+/**
+ * Tung tình trạng xe đạp lúc spawn — chỉ khung + lốp (không động cơ /
+ * ắc-quy / chìa khóa). Cùng tầng phân phối với xe máy: 50% nát
+ * (25-60), 35% trung bình (55-85), 15% tốt (80-100).
+ */
+export function rollBicycleCondition(rand: () => number = Math.random): {
+  body: number;
+  tires: number;
+} {
+  const tier = rand();
+  const lo = tier < 0.5 ? 25 : tier < 0.85 ? 55 : 80;
+  const hi = tier < 0.5 ? 60 : tier < 0.85 ? 85 : 100;
+  const roll = () => Math.round(clampCond(lo + rand() * (hi - lo)));
+  return { body: roll(), tires: roll() };
+}
+
+/** Hệ số tốc độ xe đạp theo khung / lốp (không có động cơ). */
+export function bicycleSpeedFactor(v: Pick<Vehicle3D, 'body' | 'tires'>): number {
+  let f = 1;
+  if (v.tires < VEHICLES3D.tiresBadBelow) f *= 0.55;
+  else if (v.tires < 50) f *= 0.85;
+  if (v.body < VEHICLES3D.heavyDamageBelow) f *= 0.7;
+  return f;
+}
+
+/**
+ * Tốc độ tối đa của xe đạp: 15 × hệ số khung/lốp; hết thể lực (0)
+ * thì trần về tốc độ đi bộ 7,8 — đạp không nổi nữa.
+ */
+export function bicycleMaxSpeed(v: Pick<Vehicle3D, 'body' | 'tires'>, stamina: number): number {
+  const top = BICYCLE3D.maxSpeed * bicycleSpeedFactor(v);
+  return stamina <= 0 ? Math.min(top, BICYCLE3D.exhaustedMaxSpeed) : top;
+}
+
+/**
+ * Thể lực tốn mỗi giây khi đạp: 0 lúc đứng yên, 6/s ở tốc độ tối đa,
+ * tỉ lệ thuận với tốc độ đang đạp.
+ */
+export function bicyclePedalDrainPerSec(speed: number): number {
+  if (speed <= 0) return 0;
+  return BICYCLE3D.pedalStaminaPerSec * Math.min(1, Math.abs(speed) / BICYCLE3D.maxSpeed);
+}
+
+/** Cán một con zombie bằng xe đạp: trừ 3 khung + mòn lốp. Trả về khung còn lại. */
+export function bicycleRunOverZombie(v: Pick<Vehicle3D, 'body' | 'tires'>): number {
+  v.body = clampCond(v.body - BICYCLE3D.bodyDamagePerZombie);
+  v.tires = clampCond(v.tires - VEHICLES3D.tireWearPerZombie);
+  return v.body;
 }
 
 /** Xe hỏng hẳn không lái được: động cơ 0 hoặc thân nát 0. */
@@ -316,6 +394,7 @@ export function trunkRemove(items: TrunkItem[], id: string, qty: number): boolea
 
 const CAR_COLORS = [0x3b6ea5, 0xc0392b, 0x2c3e50, 0xd4ac0d, 0x2e7d52, 0xe8ecee];
 const BIKE_COLORS = [0xb03a2e, 0x1f618d, 0x273746, 0x1e8449, 0xd68910];
+const BICYCLE_COLORS = [0x1e8449, 0xc0392b, 0x1f618d, 0xd4ac0d, 0x7d3c98];
 
 function buildCarMesh(colorHex: number): THREE.Group {
   const g = new THREE.Group();
@@ -356,6 +435,49 @@ function buildCarMesh(colorHex: number): THREE.Group {
     g.add(hl);
   }
   g.add(body, cabin, roof);
+  return g;
+}
+
+function buildBicycleMesh(colorHex: number): THREE.Group {
+  const g = new THREE.Group();
+  const frameMat = new THREE.MeshLambertMaterial({ color: colorHex });
+  const darkMat = new THREE.MeshLambertMaterial({ color: 0x222222 });
+  const steelMat = new THREE.MeshLambertMaterial({ color: 0x9aa0a6 });
+  // Hai bánh mỏng (không có thân máy như xe máy — nhìn là biết xe đạp).
+  const wheelGeo = new THREE.CylinderGeometry(0.34, 0.34, 0.05, 14);
+  wheelGeo.rotateZ(Math.PI / 2);
+  const rimGeo = new THREE.TorusGeometry(0.34, 0.02, 6, 16);
+  rimGeo.rotateY(Math.PI / 2);
+  for (const wz of [0.55, -0.55]) {
+    const w = new THREE.Mesh(wheelGeo, darkMat);
+    w.position.set(0, 0.34, wz);
+    const rim = new THREE.Mesh(rimGeo, steelMat);
+    rim.position.set(0, 0.34, wz);
+    g.add(w, rim);
+  }
+  // Khung: ống trên ngang + 2 ống chéo (xuống trục giữa + lên cổ lái).
+  const topTube = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.78, 6), frameMat);
+  topTube.rotation.x = Math.PI / 2;
+  topTube.position.set(0, 0.78, 0);
+  const downTube = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.72, 6), frameMat);
+  downTube.rotation.x = 0.62;
+  downTube.position.set(0, 0.6, 0.28);
+  const seatTube = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.62, 6), frameMat);
+  seatTube.rotation.x = -0.5;
+  seatTube.position.set(0, 0.58, -0.32);
+  const fork = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.6, 6), steelMat);
+  fork.rotation.x = 0.45;
+  fork.position.set(0, 0.62, 0.48);
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.06, 0.3), darkMat);
+  seat.position.set(0, 0.86, -0.42);
+  const handle = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.05, 0.08), steelMat);
+  handle.position.set(0, 0.92, 0.62);
+  const pedalBar = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.05, 0.08), darkMat);
+  pedalBar.position.set(0, 0.36, 0.02);
+  // Giỏ xe phía trước (cốp 5kg).
+  const basket = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.26, 0.3), new THREE.MeshLambertMaterial({ color: 0x8a6d3b }));
+  basket.position.set(0, 0.68, 0.78);
+  g.add(topTube, downTube, seatTube, fork, seat, handle, pedalBar, basket);
   return g;
 }
 
@@ -424,16 +546,48 @@ export class Vehicle3DManager {
     let id = 0;
 
     // Guarantee 1 motorbike + 1 car near spawn so the player can test driving immediately!
-    const tryAdd = (x: number, z: number, yaw: number, kind: 'car' | 'motorbike', starter = false): boolean => {
+    const tryAdd = (x: number, z: number, yaw: number, kind: 'car' | 'motorbike' | 'bicycle', starter = false): boolean => {
       if (insideAnyWater(map, x, z) || hitBuilding(x, z)) return false;
       if (this.vehicles.some((v) => Math.hypot(v.x - x, v.z - z) < 10)) return false;
-      const col = kind === 'car' ? CAR_COLORS[id % CAR_COLORS.length] : BIKE_COLORS[id % BIKE_COLORS.length];
-      const group = kind === 'car' ? buildCarMesh(col) : buildMotorbikeMesh(col);
+      const col = kind === 'car' ? CAR_COLORS[id % CAR_COLORS.length]
+        : kind === 'motorbike' ? BIKE_COLORS[id % BIKE_COLORS.length]
+        : BICYCLE_COLORS[id % BICYCLE_COLORS.length];
+      const group = kind === 'car' ? buildCarMesh(col) : kind === 'motorbike' ? buildMotorbikeMesh(col) : buildBicycleMesh(col);
       group.position.set(x, 0.14, z);
       group.rotation.y = yaw;
-      const smoke = buildSmokeGroup();
-      group.add(smoke);
+      // Xe đạp không bốc khói khi hỏng nặng (không có máy) — chỉ
+      // khung cong vênh làm chậm xe; xe máy/ô tô vẫn bốc khói.
+      const smoke = kind === 'bicycle' ? null : buildSmokeGroup();
+      if (smoke) group.add(smoke);
       this.container.add(group);
+      // Xe đạp không có động cơ / ắc-quy / chìa: khung + lốp tung
+      // ngẫu nhiên, còn lại để 100 / có chìa (lên xe là đạp).
+      if (kind === 'bicycle') {
+        const cond = rollBicycleCondition();
+        this.vehicles.push({
+          id: id++,
+          kind,
+          name: 'Xe đạp Phượng Hoàng',
+          x,
+          z,
+          yaw,
+          speed: 0,
+          fuel: 100,
+          maxFuel: 100,
+          group,
+          headlight: null,
+          body: cond.body,
+          engine: 100,
+          battery: 100,
+          tires: cond.tires,
+          hasKey: true,
+          hotwired: false,
+          engineOff: false,
+          trunk: [],
+          smoke,
+        });
+        return true;
+      }
       // Xe khởi đầu gần chỗ spawn luôn có chìa + tình trạng khá để
       // người chơi làm quen lái xe ngay; xe rải rác thì tung ngẫu nhiên.
       const cond = starter
@@ -491,6 +645,39 @@ export class Vehicle3DManager {
       const [bx, bz] = r.pts[1];
       const yaw = Math.atan2(bx - ax, bz - az);
       tryAdd(ax, az, yaw, this.vehicles.length % 2 === 0 ? 'car' : 'motorbike');
+    }
+
+    // loop4-bicycle: xe đạp đậu rải rác dọc đường lớn + 1 chiếc gần
+    // chỗ spawn (dựa vào vệ đường, công viên, trước nhà — xe đạp Hà
+    // Nội dựng khắp nơi). Đặt SAU vòng xe máy/ô tô để save cũ khớp
+    // index (xe đạp chiếm index cuối); vị trí xác định theo map nên
+    // load theo index vẫn đúng.
+    let placedSpawnBike = false;
+    for (const r of map.roads) {
+      if (r.w < 6 || r.pts.length < 2) continue;
+      for (let pi = 0; pi < r.pts.length - 1; pi++) {
+        const [ax, az] = r.pts[pi];
+        const [bx, bz] = r.pts[pi + 1];
+        const d = Math.hypot(ax - playerX, az - playerZ);
+        if (d > 5 && d < 22) {
+          const yaw = Math.atan2(bx - ax, bz - az);
+          if (tryAdd(ax, az, yaw, 'bicycle')) { placedSpawnBike = true; break; }
+        }
+      }
+      if (placedSpawnBike) break;
+    }
+    if (!placedSpawnBike) {
+      tryAdd(playerX + 6.5, playerZ - 2.5, 0.5, 'bicycle');
+    }
+    // ~8 xe đạp rải rác khắp quận (mỗi đường lớn cách nhau vài đoạn).
+    let bikeCount = 0;
+    for (let i = 0; i < map.roads.length && bikeCount < 8; i += Math.max(1, Math.floor(map.roads.length / 9))) {
+      const r = map.roads[i];
+      if (r.w < 6 || r.pts.length < 2) continue;
+      const [ax, az] = r.pts[0];
+      const [bx, bz] = r.pts[1];
+      const yaw = Math.atan2(bx - ax, bz - az);
+      if (tryAdd(ax, az, yaw, 'bicycle')) bikeCount++;
     }
   }
 

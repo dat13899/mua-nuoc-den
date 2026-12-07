@@ -22,7 +22,7 @@ import {
   rollDigWorms, waterPlot, type Plot3D,
 } from './farming3d';
 import { projectZombieDots } from './mapDots';
-import { Vehicle3DManager, VEHICLES3D, VEHICLE_PART_LABEL, attemptHotwire, hotwireChance, isHeavilyDamaged, isVehicleDead, maxSpeedFor, needsHotwire, rechargeBattery, repairPart, replaceBattery, runOverZombie, stallRoll, startEngine, trunkAdd, trunkCapacityKg, trunkRemove, trunkWeight, wearTiresByDistance, type Vehicle3D, type VehiclePart } from './vehicles3d';
+import { Vehicle3DManager, VEHICLES3D, VEHICLE_PART_LABEL, attemptHotwire, bicycleMaxSpeed, bicyclePedalDrainPerSec, bicycleRunOverZombie, BICYCLE3D, hotwireChance, isHeavilyDamaged, isVehicleDead, maxSpeedFor, needsHotwire, rechargeBattery, repairPart, replaceBattery, runOverZombie, stallRoll, startEngine, trunkAdd, trunkCapacityKg, trunkRemove, trunkWeight, wearTiresByDistance, type Vehicle3D, type VehiclePart } from './vehicles3d';
 import { WorldEffects3D } from './weather3d';
 import { GENERATOR3D, generatorsForZone, hoursLeft, mergeGeneratorSave, refuelWithCan, siphonAmount, snapshotGeneratorStore, type PlacedGeneratorSave } from './generator3d';
 import {
@@ -2026,6 +2026,8 @@ function tryHotwire(v: Vehicle3D): void {
 
 function vehicleCondText(v: Vehicle3D): string {
   const mark = (n: number) => (n < 30 ? '🔴' : n < 50 ? '🟡' : '🟢');
+  // Xe đạp chỉ có khung + lốp — không động cơ / ắc-quy để hiện.
+  if (v.kind === 'bicycle') return `${mark(v.body)} Khung ${Math.round(v.body)}% · ${mark(v.tires)} Lốp ${Math.round(v.tires)}%`;
   return `${mark(v.body)} Thân ${Math.round(v.body)}% · ${mark(v.engine)} Máy ${Math.round(v.engine)}% · ${mark(v.battery)} Ắc-quy ${Math.round(v.battery)}% · ${mark(v.tires)} Lốp ${Math.round(v.tires)}%`;
 }
 
@@ -2040,15 +2042,15 @@ function openVehicleModal(v: Vehicle3D): void {
 function renderVehicleModal(): void {
   const v = activeVehicle;
   if (!v) return;
-  document.getElementById('vehicle-title')!.textContent = `🏍️ ${v.name}`;
+  document.getElementById('vehicle-title')!.textContent = `${v.kind === 'bicycle' ? '🚲' : '🏍️'} ${v.name}`;
   const mech = deep.skills.mechanics.level;
   const cap = trunkCapacityKg(v.kind);
   const used = trunkWeight(v.trunk, (id) => ITEMS[id]?.weight ?? 0.2);
   const body = document.getElementById('vehicle-body')!;
   if (vehicleModalMode === 'trunk') {
-    document.getElementById('vehicle-sub')!.textContent = `Cốp xe: ${used.toFixed(1)}/${cap} kg · ${vehicleCondText(v)}`;
+    document.getElementById('vehicle-sub')!.textContent = `${v.kind === 'bicycle' ? 'Giỏ xe' : 'Cốp xe'}: ${used.toFixed(1)}/${cap} kg · ${vehicleCondText(v)}`;
     const trunkRows = v.trunk.length === 0
-      ? '<div style="color:#8fa0b0;font-size:12.5px;padding:10px 0;">Cốp đang trống.</div>'
+      ? `<div style="color:#8fa0b0;font-size:12.5px;padding:10px 0;">${v.kind === 'bicycle' ? 'Giỏ xe' : 'Cốp'} đang trống.</div>`
       : v.trunk.map((st) => {
           const d = ITEMS[st.id];
           return `<div class="inv-row"><div><b>${d ? d.name : st.id} ×${st.qty}</b><small>${d ? d.desc : ''} · ${((d?.weight ?? 0.2) * st.qty).toFixed(1)} kg</small></div><button class="sm-btn ok" data-trunk-take="${st.id}">Lấy</button></div>`;
@@ -2059,7 +2061,7 @@ function renderVehicleModal(): void {
           const d = ITEMS[st.id];
           return `<div class="inv-row"><div><b>${d.name} ×${st.qty}</b><small>${d.desc} · ${(d.weight * st.qty).toFixed(1)} kg</small></div><button class="sm-btn" data-trunk-store="${st.id}">Cất</button></div>`;
         }).join('');
-    body.innerHTML = `<div style="font-weight:700;margin:6px 0 2px;">📦 Trong cốp (${used.toFixed(1)}/${cap} kg)</div>${trunkRows}
+    body.innerHTML = `<div style="font-weight:700;margin:6px 0 2px;">📦 Trong ${v.kind === 'bicycle' ? 'giỏ xe' : 'cốp'} (${used.toFixed(1)}/${cap} kg)</div>${trunkRows}
       <div style="font-weight:700;margin:12px 0 2px;">🎒 Túi của bạn — bấm Cất để bỏ vào cốp</div>${invRows}
       <div style="text-align:right;margin-top:12px;"><button class="sm-btn" data-vehicle-back>← Quay lại menu xe</button></div>`;
     body.querySelectorAll('button[data-trunk-take]').forEach((b) => b.addEventListener('click', () => {
@@ -2071,7 +2073,7 @@ function renderVehicleModal(): void {
       if (fit <= 0) { showToast('⚠️ Túi đã đầy — không lấy thêm được!'); return; }
       if (trunkRemove(v.trunk, id, fit) && addItem(id, fit)) {
         playLootChime();
-        showToast(`📦 Lấy ${ITEMS[id].name} ×${fit} từ cốp xe.`);
+        showToast(`📦 Lấy ${ITEMS[id].name} ×${fit} từ ${v.kind === 'bicycle' ? 'giỏ xe' : 'cốp xe'}.`);
         pruneTaintedDishes3D(cookingTainted, ownedDishQty);
         renderVehicleModal(); syncHud(); saveGame(true);
       }
@@ -2082,10 +2084,10 @@ function renderVehicleModal(): void {
       if (!st) return;
       const w = ITEMS[id]?.weight ?? 0.2;
       const fit = Math.min(st.qty, Math.floor((cap - used + 0.01) / w));
-      if (fit <= 0) { showToast(`⚠️ Cốp đã đầy (${cap} kg) — không cất thêm được!`); return; }
+      if (fit <= 0) { showToast(`⚠️ ${v.kind === 'bicycle' ? 'Giỏ xe' : 'Cốp'} đã đầy (${cap} kg) — không cất thêm được!`); return; }
       if (trunkAdd(v.trunk, v.kind, id, fit, (x) => ITEMS[x]?.weight ?? 0.2) && removeItem(id, fit)) {
         playLootChime();
-        showToast(`📦 Cất ${ITEMS[id].name} ×${fit} vào cốp xe.`);
+        showToast(`📦 Cất ${ITEMS[id].name} ×${fit} vào ${v.kind === 'bicycle' ? 'giỏ xe' : 'cốp xe'}.`);
         pruneTaintedDishes3D(cookingTainted, ownedDishQty);
         renderVehicleModal(); syncHud(); saveGame(true);
       }
@@ -2094,25 +2096,30 @@ function renderVehicleModal(): void {
     return;
   }
   // Chế độ chính: tình trạng + sửa xe + hút xăng + cốp.
-  document.getElementById('vehicle-sub')!.textContent = `${vehicleCondText(v)} · Xăng ${Math.round(v.fuel)}% · ${v.hasKey ? '🔑 Có chìa khóa' : v.hotwired ? '🔑 Đã kích điện' : '🔑 Không chìa'} · Cơ khí cấp ${mech}${state.occupation === 'mechanic' ? ' (Thợ cơ khí)' : ''}`;
-  const parts: VehiclePart[] = ['body', 'engine', 'battery', 'tires'];
+  // Xe đạp chỉ có khung + lốp, không động cơ / ắc-quy / xăng: menu
+  // chỉ hiện 2 bộ phận đó + giỏ xe, không có thay ắc-quy / hút xăng.
+  document.getElementById('vehicle-sub')!.textContent = v.kind === 'bicycle'
+    ? `${vehicleCondText(v)} · Giỏ xe ${used.toFixed(1)}/${cap} kg · Không cần chìa — lên là đạp · Cơ khí cấp ${mech}${state.occupation === 'mechanic' ? ' (Thợ cơ khí)' : ''}`
+    : `${vehicleCondText(v)} · Xăng ${Math.round(v.fuel)}% · ${v.hasKey ? '🔑 Có chìa khóa' : v.hotwired ? '🔑 Đã kích điện' : '🔑 Không chìa'} · Cơ khí cấp ${mech}${state.occupation === 'mechanic' ? ' (Thợ cơ khí)' : ''}`;
+  const parts: VehiclePart[] = v.kind === 'bicycle' ? ['body', 'tires'] : ['body', 'engine', 'battery', 'tires'];
   const rows = parts.map((p) => {
     const val = Math.round(v[p]);
     const need = VEHICLES3D.repairMinLevel[p];
     const ok = val < 100 && mech >= need && countItem('scrap') >= 1;
     const why = val >= 100 ? 'Đã 100%' : mech < need ? `Cần Cơ khí ${need}` : countItem('scrap') < 1 ? 'Cần 1 Phế liệu' : '1 Phế liệu → +10';
-    return `<div class="inv-row"><div><b>${VEHICLE_PART_LABEL[p]}: ${val}%</b><small>Sửa: ${why} · +15 XP Cơ khí</small></div><button class="sm-btn ok" data-repair="${p}" ${ok ? '' : 'disabled style="opacity:.45"'}>Sửa</button></div>`;
+    return `<div class="inv-row"><div><b>${v.kind === 'bicycle' && p === 'body' ? 'Khung xe' : VEHICLE_PART_LABEL[p]}: ${val}%</b><small>Sửa: ${why} · +15 XP Cơ khí</small></div><button class="sm-btn ok" data-repair="${p}" ${ok ? '' : 'disabled style="opacity:.45"'}>Sửa</button></div>`;
   }).join('');
-  const batOk = v.battery < 100 && mech >= 1 && countItem('scrap') >= VEHICLES3D.batteryReplaceScrap;
-  const siphonOk = v.fuel >= GENERATOR3D.siphonMinVehicleFuel;
+  const batOk = v.kind !== 'bicycle' && v.battery < 100 && mech >= 1 && countItem('scrap') >= VEHICLES3D.batteryReplaceScrap;
+  const siphonOk = v.kind !== 'bicycle' && v.fuel >= GENERATOR3D.siphonMinVehicleFuel;
   body.innerHTML = `<div style="font-weight:700;margin:6px 0 2px;">🔧 Sửa xe (đứng gần xe mới sửa được)</div>${rows}
-    <div class="inv-row"><div><b>🔋 Thay ắc-quy mới → 100%</b><small>${VEHICLES3D.batteryReplaceScrap} Phế liệu + Cơ khí 1 · +25 XP Cơ khí</small></div><button class="sm-btn ok" data-replace-battery ${batOk ? '' : 'disabled style="opacity:.45"'}>Thay</button></div>
+    ${v.kind === 'bicycle' ? '' : `<div class="inv-row"><div><b>🔋 Thay ắc-quy mới → 100%</b><small>${VEHICLES3D.batteryReplaceScrap} Phế liệu + Cơ khí 1 · +25 XP Cơ khí</small></div><button class="sm-btn ok" data-replace-battery ${batOk ? '' : 'disabled style="opacity:.45"'}>Thay</button></div>`}
     <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;">
-      <button class="sm-btn ok" data-open-trunk>📦 Mở cốp (${used.toFixed(1)}/${cap} kg)</button>
-      <button class="sm-btn" data-siphon ${siphonOk ? '' : 'disabled style="opacity:.45"'}>⛽ Hút xăng (+1 Can)</button>
+      <button class="sm-btn ok" data-open-trunk>📦 Mở ${v.kind === 'bicycle' ? 'giỏ xe' : 'cốp'} (${used.toFixed(1)}/${cap} kg)</button>
+      ${v.kind === 'bicycle' ? '' : `<button class="sm-btn" data-siphon ${siphonOk ? '' : 'disabled style="opacity:.45"'}>⛽ Hút xăng (+1 Can)</button>`}
     </div>
-    ${isHeavilyDamaged(v) ? '<div style="color:#ffb02e;font-size:12.5px;margin-top:10px;">💨 Xe hỏng nặng (thân &lt; 30%) — đang bốc khói, tốc độ tối đa giảm 30%.</div>' : ''}
-    ${isVehicleDead(v) ? '<div style="color:#ff6b6b;font-size:12.5px;margin-top:6px;">☠️ Xe chết hẳn — sửa động cơ / thân xe về trên 0 mới lái được.</div>' : ''}`;
+    ${v.kind === 'bicycle' && isHeavilyDamaged(v) ? '<div style="color:#ffb02e;font-size:12.5px;margin-top:10px;">🚲 Khung cong vênh (khung &lt; 30%) — tốc độ tối đa giảm 30%.</div>' : ''}
+    ${v.kind !== 'bicycle' && isHeavilyDamaged(v) ? '<div style="color:#ffb02e;font-size:12.5px;margin-top:10px;">💨 Xe hỏng nặng (thân &lt; 30%) — đang bốc khói, tốc độ tối đa giảm 30%.</div>' : ''}
+    ${isVehicleDead(v) ? `<div style="color:#ff6b6b;font-size:12.5px;margin-top:6px;">☠️ ${v.kind === 'bicycle' ? 'Khung gãy hẳn (0%) — sửa khung về trên 0 mới đạp được.' : 'Xe chết hẳn — sửa động cơ / thân xe về trên 0 mới lái được.'}</div>` : ''}`;
   body.querySelectorAll('button[data-repair]').forEach((b) => b.addEventListener('click', () => {
     const part = b.getAttribute('data-repair')! as VehiclePart;
     const r = repairPart(v, part, deep.skills.mechanics.level, countItem('scrap'));
@@ -2124,7 +2131,7 @@ function renderVehicleModal(): void {
     showToast(`🔧 Sửa ${VEHICLE_PART_LABEL[part]} +10 → ${Math.round(v[part])}% (tốn 1 Phế liệu)`);
     renderVehicleModal(); syncHud(); saveGame(true);
   }));
-  body.querySelector('[data-replace-battery]')!.addEventListener('click', () => {
+  body.querySelector('[data-replace-battery]')?.addEventListener('click', () => {
     const r = replaceBattery(v, deep.skills.mechanics.level, countItem('scrap'));
     if (!r.ok) { showToast(r.reason ?? 'Không thay được.'); return; }
     removeItem('scrap', r.scrapUsed);
@@ -2134,7 +2141,7 @@ function renderVehicleModal(): void {
     renderVehicleModal(); syncHud(); saveGame(true);
   });
   body.querySelector('[data-open-trunk]')!.addEventListener('click', () => { vehicleModalMode = 'trunk'; renderVehicleModal(); });
-  body.querySelector('[data-siphon]')!.addEventListener('click', () => {
+  body.querySelector('[data-siphon]')?.addEventListener('click', () => {
     const amt = siphonAmount(v.fuel);
     if (amt > 0) {
       v.fuel -= amt;
@@ -2161,13 +2168,27 @@ function toggleVehicle(): void {
   const v = vehicleMgr.findNearest(player.x, player.z, 4.5);
   if (!v) return showToast('Không có xe nào gần đây!');
   // loop2-vehicles: xe chết hẳn (động cơ 0 / thân 0) không lái được.
+  // Xe đạp chỉ chết khi khung gãy hẳn (khung 0).
   if (isVehicleDead(v)) {
-    return showToast(v.engine <= 0
+    return showToast(v.kind === 'bicycle'
+      ? `🔧 ${v.name} gãy khung (0%) — mở menu xe [E] để sửa khung mới đạp được!`
+      : v.engine <= 0
       ? `🔧 ${v.name} hỏng động cơ (0%) — mở menu xe [E] để sửa động cơ mới lái được!`
       : `🔧 ${v.name} nát thân (0%) — mở menu xe [E] để sửa thân xe mới lái được!`);
   }
   // Xe không chìa mà chưa kích điện thì không lái được — phải [E].
   if (needsHotwire(v)) return showToast(`🔑 ${v.name} không có chìa khóa — đứng gần xe bấm [E] để kích điện!`);
+  // loop4-bicycle: xe đạp không có chìa / máy / xăng — lên là đạp,
+  // không tốn ắc-quy, không nổ máy.
+  if (v.kind === 'bicycle') {
+    drivingVehicle = v;
+    playerGroup.visible = false;
+    camMode = 'follow';
+    playLootChime();
+    showToast(`🚲 Đang đạp ${v.name} — im lặng, không tốn xăng · [V] Xuống xe`);
+    syncHud();
+    return;
+  }
   // Nổ máy tốn 5 ắc-quy; ắc-quy 0 thì không nổ được.
   if (!startEngine(v)) return showToast(`🔋 ${v.name} hết ắc-quy (0%) — mở menu xe [E] để thay ắc-quy mới lái được!`);
   drivingVehicle = v;
@@ -2251,8 +2272,10 @@ function syncHud(): void {
   if (deep.fatigue > 70) badges.push('<span class="moodle warn">😴 Mệt mỏi [Z]</span>');
   if (state.food < 30) badges.push('<span class="moodle warn">🍖 Đói</span>');
   if (state.water < 30) badges.push('<span class="moodle warn">💧 Khát</span>');
-  if (drivingVehicle) badges.push(`<span class="moodle ok">🏍️ ${drivingVehicle.name} (Xăng ${Math.round(drivingVehicle.fuel)}% · Thân ${Math.round(drivingVehicle.body)} · Máy ${Math.round(drivingVehicle.engine)} · Ắc-quy ${Math.round(drivingVehicle.battery)} · Lốp ${Math.round(drivingVehicle.tires)})</span>`);
-  if (drivingVehicle && isHeavilyDamaged(drivingVehicle)) badges.push('<span class="moodle warn">💨 Xe hỏng nặng — bốc khói!</span>');
+  if (drivingVehicle) badges.push(drivingVehicle.kind === 'bicycle'
+    ? `<span class="moodle ok">🚲 ${drivingVehicle.name} · ${Math.round(Math.abs(drivingVehicle.speed) * BICYCLE3D.kmhFactor)} km/h · Khung ${Math.round(drivingVehicle.body)} · Lốp ${Math.round(drivingVehicle.tires)}</span>`
+    : `<span class="moodle ok">🏍️ ${drivingVehicle.name} (Xăng ${Math.round(drivingVehicle.fuel)}% · Thân ${Math.round(drivingVehicle.body)} · Máy ${Math.round(drivingVehicle.engine)} · Ắc-quy ${Math.round(drivingVehicle.battery)} · Lốp ${Math.round(drivingVehicle.tires)})</span>`);
+  if (drivingVehicle && isHeavilyDamaged(drivingVehicle)) badges.push(drivingVehicle.kind === 'bicycle' ? '<span class="moodle warn">🚲 Khung cong vênh — tốc độ giảm!</span>' : '<span class="moodle warn">💨 Xe hỏng nặng — bốc khói!</span>');
   if (drivingVehicle && drivingVehicle.engineOff) badges.push('<span class="moodle warn">💥 Chết máy — bấm [W] nổ lại</span>');
   // loop1-farming: ripe plots / thirsty crops / active cast.
   const herePlots = farmPlots.filter((p) => (p.zone ?? state.zoneSlug) === state.zoneSlug);
@@ -2734,7 +2757,8 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyV') toggleVehicle();
   if (e.code === 'KeyR') {
     const v = drivingVehicle ?? vehicleMgr.findNearest(player.x, player.z, 4.5);
-    if (v && countItem('fuel') > 0) { removeItem('fuel', 1); v.fuel = Math.min(100, v.fuel + 55); playLootChime(); showToast(`⛽ Đã đổ xăng ${v.name}!`); syncHud(); }
+    // Xe đạp không có bình xăng — [R] không làm gì.
+    if (v && v.kind !== 'bicycle' && countItem('fuel') > 0) { removeItem('fuel', 1); v.fuel = Math.min(100, v.fuel + 55); playLootChime(); showToast(`⛽ Đã đổ xăng ${v.name}!`); syncHud(); }
   }
   if (e.code === 'KeyF') { toggleFlashlight(); }
   if (e.code === 'KeyM') toggleMapOverview();
@@ -2990,7 +3014,20 @@ function animate(): void {
       const baseMax = drivingVehicle.kind === 'motorbike' ? 24 : 20;
       const maxSpd = maxSpeedFor(drivingVehicle, baseMax);
       const deadVeh = isVehicleDead(drivingVehicle);
-      if (drivingVehicle.engineOff) {
+      if (drivingVehicle.kind === 'bicycle') {
+        // loop4-bicycle: đạp bằng sức người — không xăng, không máy,
+        // không ồn; đạp tốn thể lực, hết thể lực chỉ đạp được như đi bộ.
+        const maxSpd = bicycleMaxSpeed(drivingVehicle, state.stamina);
+        if (!deadVeh && accel !== 0) {
+          drivingVehicle.speed = Math.max(-BICYCLE3D.reverseMax, Math.min(maxSpd, drivingVehicle.speed + accel * BICYCLE3D.accel * dt));
+          state.stamina = Math.max(0, state.stamina - bicyclePedalDrainPerSec(Math.abs(drivingVehicle.speed)) * dt);
+          wearTiresByDistance(drivingVehicle, Math.abs(drivingVehicle.speed) * dt);
+        } else {
+          drivingVehicle.speed *= Math.max(0, 1 - 3.2 * dt);
+          // Trôi / đứng yên thì hồi thể lực như đi bộ (+11/s).
+          state.stamina = Math.min(100, state.stamina + dt * 11);
+        }
+      } else if (drivingVehicle.engineOff) {
         // Động cơ chết máy giữa đường: xe trôi dần, bấm W để nổ máy
         // lại (tốn 5 ắc-quy); ắc-quy cạn thì phải xuống thay.
         drivingVehicle.speed *= Math.max(0, 1 - 3.2 * dt);
@@ -3019,23 +3056,27 @@ function animate(): void {
       drivingVehicle.group.position.set(drivingVehicle.x, 0.14, drivingVehicle.z);
       drivingVehicle.group.rotation.y = drivingVehicle.yaw;
       player.x = drivingVehicle.x; player.z = drivingVehicle.z; player.yaw = drivingVehicle.yaw;
-      if (Math.abs(drivingVehicle.speed) > 5.5) {
+      // Cán zombie: xe đạp cần tốc độ cao hơn (8 so với 5,5) vì nhẹ,
+      // và trừ 3 khung (khung xe đạp yếu hơn thân xe máy/ô tô trừ 2).
+      const runOverMin = drivingVehicle.kind === 'bicycle' ? BICYCLE3D.runOverMinSpeed : 5.5;
+      if (Math.abs(drivingVehicle.speed) > runOverMin) {
         for (const zb of zombies) if (zb.alive && Math.hypot(zb.x - drivingVehicle.x, zb.z - drivingVehicle.z) < 1.9) {
           const wasHeavy = isHeavilyDamaged(drivingVehicle);
           damageZombie(zb, 85, Math.sin(drivingVehicle.yaw) * 2, Math.cos(drivingVehicle.yaw) * 2); playHitThud();
           // Chỉ tính cán xe khi con zombie chết vì cú cán này:
-          // mỗi con cán trừ 2 thân xe + mòn lốp.
+          // mỗi con cán trừ 2 thân xe + mòn lốp (xe đạp trừ 3 khung).
           if (!zb.alive) {
-            const bodyLeft = runOverZombie(drivingVehicle);
+            const bodyLeft = drivingVehicle.kind === 'bicycle' ? bicycleRunOverZombie(drivingVehicle) : runOverZombie(drivingVehicle);
             vehicleMgr.refreshSmoke(drivingVehicle);
-            if (bodyLeft <= 0) showToast(`💥 ${drivingVehicle.name} nát thân hoàn toàn — xe chết hẳn!`);
-            else if (isHeavilyDamaged(drivingVehicle) && !wasHeavy) showToast(`💥 Cán zombie — ${drivingVehicle.name} hỏng nặng (Thân ${Math.round(bodyLeft)}%)! Bốc khói, tốc độ giảm.`);
+            if (bodyLeft <= 0) showToast(`💥 ${drivingVehicle.name} nát ${drivingVehicle.kind === 'bicycle' ? 'khung' : 'thân'} hoàn toàn — xe chết hẳn!`);
+            else if (isHeavilyDamaged(drivingVehicle) && !wasHeavy) showToast(`💥 Cán zombie — ${drivingVehicle.name} hỏng nặng (${drivingVehicle.kind === 'bicycle' ? `Khung ${Math.round(bodyLeft)}%` : `Thân ${Math.round(bodyLeft)}%`})! ${drivingVehicle.kind === 'bicycle' ? 'Khung cong vênh, tốc độ giảm.' : 'Bốc khói, tốc độ giảm.'}`);
           }
         }
       }
       // Tiếng máy xe vang 25m (2D car): lái nhanh kéo zombie tới.
+      // Xe đạp im lặng (độ ồn 0) nên không phát tiếng động nào.
       carNoiseAcc += dt;
-      if (Math.abs(drivingVehicle.speed) > 5.5 && carNoiseAcc > 0.5) {
+      if (drivingVehicle.kind !== 'bicycle' && Math.abs(drivingVehicle.speed) > 5.5 && carNoiseAcc > 0.5) {
         carNoiseAcc = 0;
         zombieAi.emitNoise(player.x, player.z, NOISE_RADIUS_3D.car, zombies);
       }
@@ -3099,7 +3140,9 @@ function animate(): void {
     else if (nearD) {
       const bars = interiorMgr.barricades.get(nearD.bIdx) ?? 0;
       promptText = interiorMgr.brokenDoors.has(nearD.bIdx) ? '🚪 Cửa đã bị đập vỡ (không đóng được)' : bars > 0 ? `🪵 [E] Gỡ ván (${bars}/3) · [B] Đóng thêm` : interiorMgr.openDoors.has(nearD.bIdx) ? '🚪 [E] Đóng cửa · [B] Đóng ván' : '🚪 [E] Mở cửa vào nhà · [B] Đóng ván';
-    } else if (nearV) promptText = `🏍️ [V] Lái ${nearV.name} (Xăng ${Math.round(nearV.fuel)}% · ${vehicleCondText(nearV)})${needsHotwire(nearV) ? ' · 🔑 Không chìa — [E] Kích điện' : ' · [E] Sửa xe / Mở cốp / Hút xăng'}`;
+    } else if (nearV) promptText = nearV.kind === 'bicycle'
+      ? `🚲 [V] Lên xe đạp ${nearV.name} (${vehicleCondText(nearV)}) · [E] Sửa xe / Mở giỏ`
+      : `🏍️ [V] Lái ${nearV.name} (Xăng ${Math.round(nearV.fuel)}% · ${vehicleCondText(nearV)})${needsHotwire(nearV) ? ' · 🔑 Không chìa — [E] Kích điện' : ' · [E] Sửa xe / Mở cốp / Hút xăng'}`;
     // loop1-farming: fishing progress wins over the farm prompt (the
     // cast is already out); otherwise show dig/plant/water/harvest.
     if (fishing) promptText = `🎣 Đang câu... ${Math.min(99, Math.floor(((Date.now() - fishing.startedAt) / fishing.waitMs) * 100))}% — đứng yên!`;
