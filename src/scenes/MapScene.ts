@@ -135,6 +135,19 @@ import {
   type Rabbit,
   type RabbitCarcass,
 } from '../animals';
+// GĐ76: blood trail of a wounded animal — drops on the ground
+// where it fled, bleed-out for severe wounds (pure; the scene owns
+// the drop list + drawing, like the GĐ25 blood decals).
+import {
+  bleedHp,
+  dropAlpha,
+  dropRadiusM,
+  isSeverelyWounded,
+  isWounded,
+  stepBloodTrail,
+  sweepBloodTrail,
+  type BloodDrop,
+} from '../bloodtrail';
 // PIXELLAB TRIAL: sprite swap for the code-drawn ninja (see ninjapix.ts)
 import {
   NINJA_ORIGIN_X,
@@ -1635,6 +1648,12 @@ export class MapScene extends Phaser.Scene {
   private deerNextId = 1;
   private deerNoticed = false;
   private deerRespawnT = 0;
+  // --- GĐ76: blood trail of a wounded animal (NOT saved — ambient
+  // wildlife state like the animals themselves: a fresh zone has no
+  // trail, a load starts with a clean ground; drops dry away after
+  // BLOODTRAIL_LIFETIME_MIN game-minutes, see bloodtrail.ts).
+  private bloodTrail: BloodDrop[] = [];
+  private bloodTrailNextId = 1;
   private timed: TimedAction | null = null;
   private timedText!: Phaser.GameObjects.Text;
   private timedGfx!: Phaser.GameObjects.Graphics;
@@ -2325,6 +2344,8 @@ export class MapScene extends Phaser.Scene {
     this.gfxPreset = graphicsPreset(this.gfxSettings.quality);
     this.gfxClockSec = 0;
     this.bloodDecals = [];
+    this.bloodTrail = []; // GĐ76: a fresh run starts with a clean ground
+    this.bloodTrailNextId = 1;
     this.vfxParticles = [];
     this.moodleContainer = null;
     this.hotbarContainer = null;
@@ -3237,6 +3258,7 @@ export class MapScene extends Phaser.Scene {
         seed: Math.random(),
         fleeT: 0,
         calmT: 0,
+        trailDist: 0,
       });
     }
   }
@@ -3248,7 +3270,10 @@ export class MapScene extends Phaser.Scene {
    * owns the notice + the respawn trickle. */
   private updateRabbits(dt: number): void {
     const sneaking = this.sneaking;
+    const bledOut: Rabbit[] = [];
     for (const r of this.rabbits) {
+      const ox = r.x;
+      const oy = r.y;
       const fled = tickRabbit(
         r,
         dt,
@@ -3262,7 +3287,29 @@ export class MapScene extends Phaser.Scene {
         this.rabbitNoticed = true;
         this.showNotice('Có thỏ!');
       }
+      // GĐ76: a wounded rabbit flees leaving a blood trail (drops
+      // only while fleeing — the trail marks the flight path), and
+      // a severely wounded one bleeds out (1 HP per game-minute —
+      // a rabbit at 2 HP dies in ~2 game-minutes if you let it run).
+      const moved = Math.hypot(r.x - ox, r.y - oy);
+      if (r.state === 'flee' && isWounded(r.hp, RABBIT_HP)) {
+        this.bloodTrailNextId = stepBloodTrail(
+          this.bloodTrail,
+          r,
+          RABBIT_HP,
+          moved,
+          this.clockMin,
+          this.bloodTrailNextId,
+        );
+      }
+      if (isSeverelyWounded(r.hp, RABBIT_HP)) {
+        r.hp = bleedHp(r.hp, RABBIT_HP, dt * SURVIVAL.minPerRealSec);
+        if (r.hp <= 0) bledOut.push(r);
+      }
     }
+    // bled-out rabbits die after the loop (killRabbit reassigns the
+    // array — never do it mid-iteration over the same array)
+    for (const r of bledOut) this.killRabbit(r, 'bleed');
     // respawn trickle: top the population back up, out of sight
     this.rabbitRespawnT -= dt;
     if (this.rabbitRespawnT <= 0) {
@@ -3293,6 +3340,7 @@ export class MapScene extends Phaser.Scene {
             seed: Math.random(),
             fleeT: 0,
             calmT: 0,
+            trailDist: 0,
           });
         }
       }
@@ -3302,7 +3350,7 @@ export class MapScene extends Phaser.Scene {
   /** Kill a rabbit (melee / shot / run over): it leaves a carcass to
    * butcher — NOT a GĐ13 zombie corpse (no loot roll, no rot). The
    * carcass cap drops the oldest one when a new one arrives. */
-  private killRabbit(r: Rabbit, cause: 'melee' | 'shot' | 'runover'): void {
+  private killRabbit(r: Rabbit, cause: 'melee' | 'shot' | 'runover' | 'bleed'): void {
     this.rabbits = this.rabbits.filter((x) => x.id !== r.id);
     this.rabbitCarcasses.push({ id: this.rabbitNextId++, x: r.x, y: r.y, bornMin: this.clockMin });
     if (this.rabbitCarcasses.length > RABBIT_CARCASS_CAP) this.rabbitCarcasses.shift();
@@ -3318,7 +3366,11 @@ export class MapScene extends Phaser.Scene {
       this.gfxPreset.decalsMax,
     );
     this.showNotice(
-      cause === 'runover' ? 'Xe cán chết một con thỏ!' : 'Thỏ chết — xẻ thịt lấy thịt và da (cần dao)',
+      cause === 'runover'
+        ? 'Xe cán chết một con thỏ!'
+        : cause === 'bleed'
+          ? 'Thỏ mất máu mà chết — xác nằm cuối vệt máu'
+          : 'Thỏ chết — xẻ thịt lấy thịt và da (cần dao)',
     );
   }
 
@@ -3403,6 +3455,7 @@ export class MapScene extends Phaser.Scene {
         seed: Math.random(),
         fleeT: 0,
         calmT: 0,
+        trailDist: 0,
         sex: Math.random() < 0.5 ? 'buck' : 'doe',
       });
     }
@@ -3414,7 +3467,10 @@ export class MapScene extends Phaser.Scene {
    * the notice + the respawn trickle. */
   private updateDeer(dt: number): void {
     const sneaking = this.sneaking;
+    const bledOut: Deer[] = [];
     for (const d of this.deer) {
+      const ox = d.x;
+      const oy = d.y;
       const fled = tickDeer(
         d,
         dt,
@@ -3428,7 +3484,30 @@ export class MapScene extends Phaser.Scene {
         this.deerNoticed = true;
         this.showNotice('Có hươu!');
       }
+      // GĐ76: a wounded deer flees leaving a blood trail (drops
+      // only while fleeing — the trail marks the flight path), and
+      // a severely wounded one bleeds out (1 HP per game-minute —
+      // a deer pistol-shot to 5 HP dies in ~5 game-minutes if you
+      // let it run; follow the trail to the body).
+      const moved = Math.hypot(d.x - ox, d.y - oy);
+      if (d.state === 'flee' && isWounded(d.hp, DEER_HP)) {
+        this.bloodTrailNextId = stepBloodTrail(
+          this.bloodTrail,
+          d,
+          DEER_HP,
+          moved,
+          this.clockMin,
+          this.bloodTrailNextId,
+        );
+      }
+      if (isSeverelyWounded(d.hp, DEER_HP)) {
+        d.hp = bleedHp(d.hp, DEER_HP, dt * SURVIVAL.minPerRealSec);
+        if (d.hp <= 0) bledOut.push(d);
+      }
     }
+    // bled-out deer die after the loop (killDeer reassigns the
+    // array — never do it mid-iteration over the same array)
+    for (const d of bledOut) this.killDeer(d, 'bleed');
     // respawn trickle: top the population back up, out of sight
     this.deerRespawnT -= dt;
     if (this.deerRespawnT <= 0) {
@@ -3449,6 +3528,7 @@ export class MapScene extends Phaser.Scene {
             seed: Math.random(),
             fleeT: 0,
             calmT: 0,
+            trailDist: 0,
             sex: Math.random() < 0.5 ? 'buck' : 'doe',
           });
         }
@@ -3460,7 +3540,7 @@ export class MapScene extends Phaser.Scene {
    * to butcher — 6 meat + 1 large hide, 20s of work. A wounded deer
    * keeps fleeing (B42: "A shot deer usually runs") — the carcass
    * only appears where it actually dies. */
-  private killDeer(d: Deer, cause: 'melee' | 'shot' | 'runover'): void {
+  private killDeer(d: Deer, cause: 'melee' | 'shot' | 'runover' | 'bleed'): void {
     this.deer = this.deer.filter((x) => x.id !== d.id);
     this.deerCarcasses.push({ id: this.deerNextId++, x: d.x, y: d.y, bornMin: this.clockMin });
     if (this.deerCarcasses.length > DEER_CARCASS_CAP) this.deerCarcasses.shift();
@@ -3476,7 +3556,11 @@ export class MapScene extends Phaser.Scene {
       this.gfxPreset.decalsMax,
     );
     this.showNotice(
-      cause === 'runover' ? 'Xe cán chết một con hươu!' : 'Hươu chết — xẻ thịt lấy thịt và da hươu (cần dao)',
+      cause === 'runover'
+        ? 'Xe cán chết một con hươu!'
+        : cause === 'bleed'
+          ? 'Hươu mất máu mà chết — xác nằm cuối vệt máu'
+          : 'Hươu chết — xẻ thịt lấy thịt và da hươu (cần dao)',
     );
   }
 
@@ -8566,6 +8650,10 @@ export class MapScene extends Phaser.Scene {
     // GĐ75: deer tick here as well (same three branches).
     this.updateRabbits(dt);
     this.updateDeer(dt);
+    // GĐ76: blood-trail drops dry away after 30 game-minutes — the
+    // sweep runs here (all three update branches) so the ground
+    // stays clean even while driving or sleeping.
+    this.bloodTrail = sweepBloodTrail(this.bloodTrail, this.clockMin);
     const hour = (this.clockMin % SURVIVAL.minutesPerDay) / 60;
     // GĐ8: seasonal night (winter nights start at 17:00) + weather —
     // rain/fog cut zombie sight, rain muffles footsteps
@@ -14978,6 +15066,16 @@ export class MapScene extends Phaser.Scene {
       const bp = worldToScreen(bd.x, bd.y, 0);
       g.fillStyle(bd.color, bd.alpha);
       g.fillEllipse(Math.round(bp.x), Math.round(bp.y), Math.round(bd.r * PX_PER_M * 2.1), Math.round(bd.r * PX_PER_M * 1.1));
+    }
+    // GĐ76: blood-trail drops from wounded animals — smaller than a
+    // zombie corpse's pool, heavy drops bigger and darker, all
+    // fading as they dry (see dropAlpha in bloodtrail.ts)
+    for (const bd of this.bloodTrail) {
+      if (bd.x < wMinX - 2 || bd.x > wMaxX + 2 || bd.y < wMinY - 2 || bd.y > wMaxY + 2) continue;
+      const bp = worldToScreen(bd.x, bd.y, 0);
+      const tr = dropRadiusM(bd.heavy);
+      g.fillStyle(bd.heavy ? 0x6e1414 : 0x8a1a1a, dropAlpha(bd.heavy, this.clockMin - bd.bornMin));
+      g.fillEllipse(Math.round(bp.x), Math.round(bp.y), Math.round(tr * PX_PER_M * 2.1), Math.round(tr * PX_PER_M * 1.1));
     }
 
     // GĐ12: helicopter ground shadow — a dark ellipse under the flying

@@ -814,5 +814,16 @@ if (deer.status !== 0) {
   failed = true;
   console.log(`!! check_deer.mjs FAILED (exit ${deer.status})`);
 }
+// GĐ76 Blood trail: a wounded rabbit/deer flees leaving blood drops
+// on the ground (1 per 2m light / 1 per 1m severe, 30 game-minutes
+// then dry, severe wounds bleed out 1 HP per game-minute); follow
+// the drops to the carcass. Zombie-corpse pools and player blood
+// are untouched; the trail is ambient wildlife state, never saved.
+console.log('\n=== check_bloodtrail.mjs ===');
+const bloodtrail = spawnSync(process.execPath, ['scripts/check_bloodtrail.mjs'], { stdio: 'inherit' });
+if (bloodtrail.status !== 0) {
+  failed = true;
+  console.log(`!! check_bloodtrail.mjs FAILED (exit ${bloodtrail.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

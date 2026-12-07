@@ -85,6 +85,10 @@ export interface Animal {
   fleeT: number;
   /** seconds the nearest threat has stayed beyond the calm radius */
   calmT: number;
+  /** GĐ76: metres fled since the last blood-trail drop (the
+   * bloodtrail step carries the leftover distance so drops land
+   * exactly every spacing metres even in 0.1 m frame steps). */
+  trailDist: number;
   /** GĐ75: deer sex — bucks are drawn with antlers, does without.
    * Rabbits have no sex (undefined). */
   sex?: 'buck' | 'doe';
