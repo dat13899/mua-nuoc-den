@@ -1,0 +1,351 @@
+// Đợt 2 loop2-radio — Radio cầm tay + phát sóng Knox + trực thăng sâu (3D).
+// Pure TypeScript (không THREE, không DOM) để node-check được từ
+// scripts/check_radio3d.mjs.
+//
+// Zomboid spirit: radio là tai mắt duy nhất của người sống sót — đài
+// Knox phát dự báo thời tiết, cảnh báo trực thăng, tin bầy zombie và
+// cảnh báo cắt điện/nước, còn trực thăng thì ồn ào, kéo cả đàn zombie
+// về phía người chơi và để lại một nhóm nhỏ lảng vảng sau khi bay đi.
+// Số liệu neo theo game hiện có (không bịa thêm):
+// - Trực thăng cũ: ngày >= 2, 14:00, 35%/ngày, bay ~16s, ồn 95m
+//   (world3d.ts triggerHelicopter / main3d.ts). Bản sâu giữ nguyên
+//   xác suất/ngày/giờ đó nhưng kéo dài 30s, ồn 130m.
+// - Mưa cũ: 25% mỗi sáng 06:00 (main3d.ts). Bản radio giữ nguyên
+//   xác suất đó.
+// - Cắt điện/nước ngày 14 (debug jump-to-day + survival3d).
+// - Bầy di cư 0.5 m/s, 6 bầy (zombieAi3d.ts ZAI).
+//
+// Để radio CẢNH BÁO TRƯỚC được 1 ngày, lịch trực thăng + lịch mưa
+// phải là hàm xác định theo ngày (hash ngày) thay vì Math.random()
+// tại chỗ: cùng 35% / 25% xác suất, nhưng đài biết trước ngày mai
+// có trực thăng / có mưa hay không — đúng như đài Knox trong Zomboid.
+
+/** Hằng số radio / phát sóng / trực thăng sâu. */
+export const RADIO3D = {
+  /** 1 bản tin mỗi 6 giờ game (00 / 06 / 12 / 18). */
+  broadcastEveryMin: 360,
+  /** 1 pin nuôi radio ~12 giờ game bật nghe. */
+  batteryMinutes: 720,
+  /** Trực thăng bay lúc 14:00, từ ngày 2, 35%/ngày (giữ nguyên cũ). */
+  heliHour: 14,
+  heliMinDay: 2,
+  heliChance: 0.35,
+  /** Trực thăng sâu: bay lâu hơn (16s -> 30s), ồn hơn (95m -> 130m). */
+  heliDurationSec: 30,
+  heliNoiseRadius: 130,
+  /** Trong lúc trực thăng bay, zombie trong 40m bị kéo về phía người chơi. */
+  heliPullRadius: 40,
+  /** Sau khi trực thăng đi, nhóm nhỏ còn lảng vảng gần người chơi 6 giờ game. */
+  heliLingerMin: 360,
+  /** Mưa: 25% mỗi ngày, quyết lúc 06:00 (giữ nguyên cũ). */
+  rainChance: 0.25,
+  /** Nhật ký radio giữ tối đa 30 bản tin gần nhất. */
+  maxLog: 30,
+  /** Ngày cảnh báo cắt điện/nước (cắt thật ngày 14). */
+  powerWarnDays: [12, 13],
+  powerCutDay: 14,
+} as const;
+
+/** Item radio + pin — main3d.ts merge bằng
+ *  `Object.assign(ITEMS, RADIO_ITEMS)` ngay sau literal TRAITS
+ *  (không sửa literal ITEMS). kind 'mat' để không đụng vũ khí/đồ ăn. */
+export const RADIO_ITEMS: Record<string, {
+  id: string; name: string; weight: number; kind: 'mat'; desc: string;
+}> = {
+  radio: {
+    id: 'radio', name: '📻 Radio cầm tay', weight: 0.8, kind: 'mat',
+    desc: 'Nghe đài Knox: dự báo thời tiết, cảnh báo trực thăng, tin bầy zombie. Dùng trong túi để bật/tắt (tốn 1 pin / 12 giờ nghe)',
+  },
+  battery: {
+    id: 'battery', name: '🔋 Pin AA', weight: 0.1, kind: 'mat',
+    desc: 'Pin cho radio cầm tay (1 pin ~ 12 giờ nghe)',
+  },
+};
+
+/** Hash xác định [0,1) theo (ngày, muối) — lịch trực thăng/mưa là
+ *  hàm của ngày nên đài phát sóng biết trước, còn người chơi thì
+ *  chỉ biết khi nghe đài. Mulberry32 rút gọn, đủ đều cho 35%/25%. */
+export function hashDay(day: number, salt: number): number {
+  let h = (Math.floor(day) * 2654435761 + salt * 40503) >>> 0;
+  h ^= h >>> 15;
+  h = Math.imul(h, 2246822519) >>> 0;
+  h ^= h >>> 13;
+  return (h >>> 0) / 4294967296;
+}
+
+/** Trực thăng có bay vào ngày `day` không (ngày >= 2, 35%/ngày). */
+export function heliWillFly(day: number): boolean {
+  return day >= RADIO3D.heliMinDay && hashDay(day, 7) < RADIO3D.heliChance;
+}
+
+/** Hôm nay có mưa không (25%/ngày, quyết lúc 06:00). */
+export function rainWillFall(day: number): boolean {
+  return hashDay(day, 13) < RADIO3D.rainChance;
+}
+
+export type BroadcastKind = 'weather' | 'heli' | 'herd' | 'power' | 'rumor';
+
+export interface RadioLogEntry {
+  day: number;
+  hour: number;
+  kind: BroadcastKind;
+  text: string;
+}
+
+/** Trạng thái radio — lưu save với tiền tố `radio` (xem
+ *  serializeRadio / deserializeRadio). */
+export interface RadioState3D {
+  /** Radio đang bật nghe (dùng radio trong túi để bật/tắt). */
+  listening: boolean;
+  /** Slot phát sóng cuối cùng (floor(absMin / 360)) đã phát. */
+  lastSlot: number;
+  /** Phút đã nghe trên viên pin hiện tại (đủ 720 -> tốn 1 pin). */
+  listenedMin: number;
+  /** Ngày đã cảnh báo trực thăng ngày mai (tránh cảnh báo 2 lần/ngày). */
+  heliWarnedDay: number;
+  /** Đã cảnh báo cắt điện/nước chưa (chỉ 1 lần vào ngày 12–13). */
+  powerWarned: boolean;
+  /** Radio cố định đã nhặt: đồn công an / hầm trú (mỗi chỗ 1 cái). */
+  policeTaken: boolean;
+  bunkerTaken: boolean;
+  /** Hết giờ game (absMin) nhóm zombie lảng vảng sau trực thăng tan. */
+  heliLingerUntilAbsMin: number;
+  /** Nhật ký bản tin đã nghe (mới nhất cuối mảng). */
+  log: RadioLogEntry[];
+}
+
+export function freshRadio3d(): RadioState3D {
+  return {
+    listening: false,
+    lastSlot: -1,
+    listenedMin: 0,
+    heliWarnedDay: -1,
+    powerWarned: false,
+    policeTaken: false,
+    bunkerTaken: false,
+    heliLingerUntilAbsMin: 0,
+    log: [],
+  };
+}
+
+/** Serialize để nhét vào save game (field `radio`). */
+export function serializeRadio(s: RadioState3D): Record<string, unknown> {
+  return {
+    listening: s.listening,
+    lastSlot: s.lastSlot,
+    listenedMin: Math.round(s.listenedMin),
+    heliWarnedDay: s.heliWarnedDay,
+    powerWarned: s.powerWarned,
+    policeTaken: s.policeTaken,
+    bunkerTaken: s.bunkerTaken,
+    heliLingerUntilAbsMin: s.heliLingerUntilAbsMin,
+    log: s.log.slice(-RADIO3D.maxLog),
+  };
+}
+
+/** Load save cũ (không có field radio) -> trạng thái mới an toàn. */
+export function deserializeRadio(raw: unknown): RadioState3D {
+  const s = freshRadio3d();
+  if (!raw || typeof raw !== 'object') return s;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.listening === 'boolean') s.listening = r.listening;
+  if (typeof r.lastSlot === 'number' && Number.isFinite(r.lastSlot)) s.lastSlot = Math.floor(r.lastSlot);
+  if (typeof r.listenedMin === 'number' && Number.isFinite(r.listenedMin)) s.listenedMin = Math.max(0, r.listenedMin);
+  if (typeof r.heliWarnedDay === 'number' && Number.isFinite(r.heliWarnedDay)) s.heliWarnedDay = Math.floor(r.heliWarnedDay);
+  if (typeof r.powerWarned === 'boolean') s.powerWarned = r.powerWarned;
+  if (typeof r.policeTaken === 'boolean') s.policeTaken = r.policeTaken;
+  if (typeof r.bunkerTaken === 'boolean') s.bunkerTaken = r.bunkerTaken;
+  if (typeof r.heliLingerUntilAbsMin === 'number' && Number.isFinite(r.heliLingerUntilAbsMin)) {
+    s.heliLingerUntilAbsMin = Math.max(0, r.heliLingerUntilAbsMin);
+  }
+  if (Array.isArray(r.log)) {
+    s.log = r.log
+      .filter((e): e is RadioLogEntry => !!e && typeof e === 'object'
+        && typeof (e as RadioLogEntry).text === 'string'
+        && typeof (e as RadioLogEntry).day === 'number')
+      .slice(-RADIO3D.maxLog);
+  }
+  return s;
+}
+
+/** Bầy gần người chơi nhất — hướng + khoảng cách để đài đọc tin di cư.
+ *  `herds` là đích di cư hiện tại của các bầy (zombieAi.herdTarget).
+ *  Trả null khi chưa có bầy nào gieo hạt (đầu game). */
+export function nearestHerd(
+  playerX: number, playerZ: number,
+  herds: readonly ({ x: number; z: number } | null)[],
+): { dir: string; dist: number } | null {
+  let best: { x: number; z: number } | null = null;
+  let bestD = Infinity;
+  for (const h of herds) {
+    if (!h) continue;
+    const d = Math.hypot(h.x - playerX, h.z - playerZ);
+    if (d < bestD) { bestD = d; best = h; }
+  }
+  if (!best) return null;
+  return { dir: directionName(best.x - playerX, best.z - playerZ), dist: Math.round(bestD) };
+}
+
+/** Tên hướng 8 phương (bản đồ: +x = Đông, +z = Nam). */
+export function directionName(dx: number, dz: number): string {
+  const dirs = ['Đông', 'Đông-Nam', 'Nam', 'Tây-Nam', 'Tây', 'Tây-Bắc', 'Bắc', 'Đông-Bắc'];
+  const ang = Math.atan2(dz, dx); // 0 = Đông, tăng theo chiều kim đồng hồ (z = Nam)
+  const idx = ((Math.round(ang / (Math.PI / 4)) % 8) + 8) % 8;
+  return dirs[idx];
+}
+
+/** Tin đồn "khu an toàn" — flavor xoay theo ngày, đài nói rõ là
+ *  tin CHƯA xác thực, không hứa hẹn gameplay. */
+export const SAFE_ZONE_RUMORS = [
+  'khu an toàn ở sân vận động Mỹ Đình',
+  'khu an toàn ở khu đô thị Văn Quán',
+  'điểm tập kết ở bến xe Nước Ngầm',
+  'khu an toàn ở khu công nghiệp Thăng Long',
+  'điểm sơ tán ở cầu Nhật Tân',
+] as const;
+
+/** Ngữ cảnh 1 lần phát sóng — main3d gom từ trạng thái thật của game
+ *  (thời tiết, bầy zombie, ngày) rồi đưa vào tickRadio. */
+export interface RadioCtx {
+  /** Người chơi đang có radio trong túi. */
+  hasRadio: boolean;
+  /** Số pin AA đang có trong túi. */
+  batteryCount: number;
+  day: number;
+  hour: number;
+  /** Đang mưa thật lúc này (fxMgr.raining). */
+  raining: boolean;
+  /** Hôm nay / ngày mai có mưa (lịch hash theo ngày). */
+  rainToday: boolean;
+  rainTomorrow: boolean;
+  /** Bầy gần nhất (nearestHerd) — null thì đài đọc theo mật độ. */
+  herd: { dir: string; dist: number } | null;
+  /** Số zombie sống trong 100m quanh người chơi (fallback khi chưa có bầy). */
+  zombiesNear100: number;
+}
+
+export interface RadioBroadcast {
+  kind: BroadcastKind;
+  text: string;
+}
+
+export interface RadioTickResult {
+  /** Các bản tin vừa phát (thường 0–1; nhảy giờ debug có thể 2). */
+  broadcasts: RadioBroadcast[];
+  /** Số pin vừa tốn (main3d trừ khỏi túi). */
+  batteriesUsed: number;
+  /** true khi vừa hết pin cuối cùng -> radio im, tự tắt. */
+  wentSilent: boolean;
+}
+
+/** Soạn 1 bản tin theo loại. `day`/`hour` là thời điểm phát. */
+export function buildBroadcastText(kind: BroadcastKind, ctx: RadioCtx, day: number, hour: number): string {
+  switch (kind) {
+    case 'heli':
+      return `🚁 CẢNH BÁO TRỰC THĂNG: Đài vừa nhận tin — trực thăng cứu hộ sẽ bay qua khu vực Hà Nội vào NGÀY MAI lúc 14:00. Tiếng động cơ rất lớn, sẽ kéo zombie từ xa về phía bạn. Hãy tìm chỗ ẩn nấp kín đáo trước 14:00!`;
+    case 'power':
+      return `⚡ CẢNH BÁO LƯỚI ĐIỆN: Đài thông báo lưới điện và nước sạch toàn thành phố sẽ BỊ CẮT vào ngày ${RADIO3D.powerCutDay}. Hãy tích trữ nước uống ngay và chuẩn bị máy phát điện nếu có!`;
+    case 'weather': {
+      if (ctx.raining) {
+        return `🌦️ DỰ BÁO THỜI TIẾT (ngày ${day} ${hour}h): Trời đang mưa ở Hà Nội — mưa làm zombie chậm lại đôi chút nhưng tầm nhìn của bạn cũng kém đi. ${ctx.rainTomorrow ? 'Ngày mai trời vẫn có mưa.' : 'Ngày mai trời sẽ tạnh.'}`;
+      }
+      if (ctx.rainToday && hour < 6) {
+        return `🌦️ DỰ BÁO THỜI TIẾT (ngày ${day} ${hour}h): Đài dự báo sáng nay sẽ có mưa ở Hà Nội. Hãy tranh thủ làm việc ngoài trời trước khi mưa tới.`;
+      }
+      if (ctx.rainTomorrow) {
+        return `🌦️ DỰ BÁO THỜI TIẾT (ngày ${day} ${hour}h): Hôm nay trời quang, nhưng đài dự báo NGÀY MAI sẽ có mưa. Chuẩn bị chỗ trú và đồ khô từ bây giờ.`;
+      }
+      return `🌦️ DỰ BÁO THỜI TIẾT (ngày ${day} ${hour}h): Trời quang, không mưa trong 12 giờ tới. Thời tiết thuận lợi để ra ngoài tìm đồ.`;
+    }
+    case 'herd': {
+      if (ctx.herd) {
+        return `🧟 TIN BẦY ZOMBIE: Một bầy zombie lớn đang di cư về hướng ${ctx.herd.dir}, hiện cách bạn khoảng ${ctx.herd.dist}m. Tránh xa hướng đó — bầy di chuyển chậm (0,5 m/s) nhưng rất đông.`;
+      }
+      if (ctx.zombiesNear100 > 15) {
+        return `🧟 TIN BẦY ZOMBIE: Mật độ zombie quanh bạn đang RẤT CAO (${ctx.zombiesNear100} con trong 100m). Đài khuyên không nên gây tiếng động lớn lúc này.`;
+      }
+      if (ctx.zombiesNear100 > 5) {
+        return `🧟 TIN BẦY ZOMBIE: Quanh bạn có khoảng ${ctx.zombiesNear100} zombie trong 100m — mật độ trung bình, vẫn đi lại được nếu cẩn thận.`;
+      }
+      return `🧟 TIN BẦY ZOMBIE: Khu vực quanh bạn hiện khá vắng zombie — thời điểm tốt để di chuyển, nhưng đừng chủ quan, bầy có thể kéo tới bất cứ lúc nào.`;
+    }
+    case 'rumor': {
+      const rumor = SAFE_ZONE_RUMORS[((day % SAFE_ZONE_RUMORS.length) + SAFE_ZONE_RUMORS.length) % SAFE_ZONE_RUMORS.length];
+      return `📻 TIN ĐỒN: Có người gọi về đài nói có ${rumor}. Đài CHƯA XÁC THỰC được tin này — đừng vội vàng lên đường khi chưa chuẩn bị kỹ.`;
+    }
+  }
+}
+
+/** Chọn loại tin ưu tiên cho slot phát sóng này: cảnh báo trực thăng
+ *  (1 lần/ngày, khi ngày mai có trực thăng) > cảnh báo cắt điện
+ *  (1 lần, ngày 12–13) > xoay thời tiết / bầy / tin đồn. */
+export function pickBroadcastKind(s: RadioState3D, day: number, slot: number): BroadcastKind {
+  if (heliWillFly(day + 1) && s.heliWarnedDay !== day) return 'heli';
+  if ((day === 12 || day === 13) && !s.powerWarned) return 'power';
+  const rot: BroadcastKind[] = ['weather', 'herd', 'rumor'];
+  return rot[((slot % rot.length) + rot.length) % rot.length];
+}
+
+/** Tick radio theo phút game đã trôi qua. Gọi 1 lần mỗi giờ game
+ *  (main3d gọi trong block đổi giờ) với `listenedMin` = số phút
+ *  game đã nghe kể từ lần gọi trước. Chỉ phát khi radio bật + có
+ *  radio + còn pin; hết pin thì im và tự tắt. */
+export function tickRadio(
+  s: RadioState3D,
+  nowAbsMin: number,
+  listenedMin: number,
+  ctx: RadioCtx,
+): RadioTickResult {
+  const res: RadioTickResult = { broadcasts: [], batteriesUsed: 0, wentSilent: false };
+  if (!s.listening || !ctx.hasRadio) return res;
+  // Không còn pin trong túi: radio im ngay, tự tắt.
+  if (ctx.batteryCount <= 0) {
+    s.listening = false;
+    s.listenedMin = 0;
+    res.wentSilent = true;
+    return res;
+  }
+
+  // Hao pin: mỗi 720 phút nghe tốn 1 pin trong túi.
+  if (listenedMin > 0) {
+    s.listenedMin += listenedMin;
+    let avail = ctx.batteryCount;
+    while (s.listenedMin >= RADIO3D.batteryMinutes && avail > 0) {
+      s.listenedMin -= RADIO3D.batteryMinutes;
+      avail--;
+      res.batteriesUsed++;
+    }
+    if (avail <= 0) {
+      // Vừa tốn viên pin cuối cùng: không còn pin nuôi radio ->
+      // im bặt, tự tắt; số phút nghe "chùa" không pin được xóa để
+      // pin mới vào không bị trừ oan.
+      s.listenedMin = 0;
+      s.listening = false;
+      res.wentSilent = true;
+      return res;
+    }
+  }
+
+  // Lịch phát sóng: 1 bản tin mỗi slot 6 giờ game.
+  const slot = Math.floor(nowAbsMin / RADIO3D.broadcastEveryMin);
+  if (s.lastSlot < 0) {
+    // Lần bật đầu tiên: chốt slot hiện tại, không phát bù tin cũ.
+    s.lastSlot = slot;
+    return res;
+  }
+  if (slot === s.lastSlot) return res;
+  // Nhảy giờ (debug) có thể qua nhiều slot: phát tối đa 2 tin bù.
+  const missed = Math.min(slot - s.lastSlot, 2);
+  for (let i = 0; i < missed; i++) {
+    const kind = pickBroadcastKind(s, ctx.day, s.lastSlot + 1 + i);
+    if (kind === 'heli') s.heliWarnedDay = ctx.day;
+    if (kind === 'power') s.powerWarned = true;
+    const text = buildBroadcastText(kind, ctx, ctx.day, ctx.hour);
+    const entry: RadioLogEntry = { day: ctx.day, hour: ctx.hour, kind, text };
+    s.log.push(entry);
+    if (s.log.length > RADIO3D.maxLog) s.log.splice(0, s.log.length - RADIO3D.maxLog);
+    res.broadcasts.push({ kind, text });
+  }
+  s.lastSlot = slot;
+  return res;
+}

@@ -38,6 +38,10 @@ import { LivingWorld3D } from './world3d';
 import { Coop3DManager, initMobileTouch3D } from './mobileAndCoop3d';
 import { playGunshot, playHitThud, playHurt, playLootChime, playMeleeSwing } from './sfx3d';
 import { NOISE_RADIUS_3D, ZombieAi3D, type AiEvent } from './zombieAi3d';
+import {
+  RADIO3D, RADIO_ITEMS, deserializeRadio, freshRadio3d,
+  heliWillFly, nearestHerd, rainWillFall, serializeRadio, tickRadio,
+} from './radio3d';
 
 // --- Item Catalog (real weight-based inventory matching 2D survival) --------
 interface ItemDef {
@@ -148,6 +152,9 @@ const TRAITS = [
   { id: 'light_eater', name: 'Ăn ít', cost: -2, desc: 'Đói chậm hơn một phần ba.' },
   { id: 'handy', name: 'Khéo tay', cost: -2, desc: 'Chế tạo nhận XP gấp rưỡi.' },
 ];
+// loop2-radio: radio + pin do radio3d.ts sở hữu (không sửa literal
+// ITEMS) — merge 1 dòng để debug cho đồ (?debug=1) tự thấy radio/pin.
+Object.assign(ITEMS, RADIO_ITEMS);
 
 // --- DOM References ---------------------------------------------------------
 const wrap = document.getElementById('canvas-wrap')!;
@@ -193,6 +200,7 @@ const modalHealth = document.getElementById('modal-health')!;
 const modalSkills = document.getElementById('modal-skills')!;
 const modalCraft = document.getElementById('modal-craft')!;
 const modalCook = document.getElementById('modal-cook')!;
+const modalRadio = document.getElementById('modal-radio')!;
 const modalPause = document.getElementById('modal-pause')!;
 const modalGameOver = document.getElementById('modal-gameover')!;
 
@@ -360,6 +368,19 @@ let deep = createDeepSurvival();
 // lý do game-over) vẫn chạy — nguồn sự thật là med3d.
 let med3d = freshMedical3d();
 let lastKnoxStage: KnoxStage = 'none';
+// loop2-radio: trạng thái radio + phát sóng (radio3d.ts) — sống qua
+// các lần chuyển quận, lưu save ở field `radio`.
+let radio = freshRadio3d();
+/** Radio cố định trên bàn đồn công an gần nhất của quận hiện tại
+ *  (tính lại mỗi lần loadZone từ map.pois kind 'police'); null khi
+ *  quận không có đồn công an nào. */
+let policeRadioSpot: { x: number; z: number; name: string } | null = null;
+/** Trực thăng có đang bay không (nhịp trước) — để phát hiện lúc nó
+ *  vừa bay đi và để lại nhóm zombie lảng vảng gần người chơi. */
+let heliWasActive = false;
+/** Tích lũy giây thật giữa 2 lần kéo zombie về phía người chơi
+ *  trong lúc trực thăng bay (mỗi ~1s kéo 1 nhịp 40m). */
+let heliPullAcc = 0;
 /** Phút game tuyệt đối hiện tại (mốc cho vết thương / Knox / kháng sinh). */
 function nowAbsMin(): number { return absoluteGameMinutes(state.day, state.gameMinutes); }
 /** Tiến thời gian y tế thêm dtMin phút game, áp HP và cập nhật gương
@@ -915,6 +936,9 @@ function saveGame(silent = true): void {
       // old saves load with no fires and fresh spoil clocks).
       cookingCampfires: campfires.map((f) => ({ x: +f.x.toFixed(1), z: +f.z.toFixed(1), fuel: Math.round(f.fuel), zone: f.zone ?? state.zoneSlug })),
       cookingSpoil,
+      // loop2-radio: trạng thái radio + nhật ký phát sóng (optional —
+      // save cũ không có thì load mặc định, không bump version).
+      radio: serializeRadio(radio),
     }));
     if (!silent) showToast('💾 Đã lưu tiến trình!');
   } catch { /* ignore */ }
@@ -952,7 +976,7 @@ function discardBadSave(): boolean {
 }
 
 // --- Modal Management -------------------------------------------------------
-const ALL_MODALS = [modalInv, modalLoot, modalVehicle, modalHealth, modalSkills, modalCraft, modalCook, modalPause, modalGameOver];
+const ALL_MODALS = [modalInv, modalLoot, modalVehicle, modalHealth, modalSkills, modalCraft, modalCook, modalRadio, modalPause, modalGameOver];
 function closeAllModals(): void {
   for (const m of ALL_MODALS) m.style.display = 'none';
   activeLootTarget = null;
@@ -978,6 +1002,25 @@ function toggleModal(el: HTMLElement, onOpen?: () => void): void {
 function useInventoryItem(id: string): void {
   const def = ITEMS[id];
   if (!def || countItem(id) <= 0) return;
+  // loop2-radio: dùng radio trong túi để bật/tắt nghe đài Knox.
+  // Bật cần ít nhất 1 pin trong túi; tắt thì tiết kiệm pin.
+  if (id === 'radio') {
+    if (!radio.listening && countItem('battery') <= 0) {
+      showToast('📻 Radio hết pin! Cần Pin AA trong túi để bật nghe.');
+      renderInventoryModal(); syncHud(); return;
+    }
+    radio.listening = !radio.listening;
+    if (radio.listening) {
+      // Chốt slot hiện tại để không phát bù tin cũ khi bật lại.
+      radio.lastSlot = Math.floor(nowAbsMin() / RADIO3D.broadcastEveryMin);
+      showToast('📻 Đã bật radio — đài Knox phát tin mỗi 6 giờ (tốn 1 pin / 12 giờ).');
+    } else showToast('📻 Đã tắt radio (tiết kiệm pin).');
+    playLootChime(); renderInventoryModal(); syncHud(); return;
+  }
+  if (id === 'battery') {
+    showToast('🔋 Pin AA dùng cho radio cầm tay (tự tốn 1 pin / 12 giờ nghe).');
+    renderInventoryModal(); syncHud(); return;
+  }
   if (def.kind === 'weapon') {
     state.equippedId = state.equippedId === id ? null : id;
     showToast(state.equippedId ? `Trang bị ${def.name}` : 'Cất vũ khí (Tay không)');
@@ -1257,6 +1300,28 @@ function renderSkillsModal(): void {
     const pct = Math.min(100, Math.round((s.xp / xpForNextLevel(s.level)) * 100));
     return `<div class="skill-row"><span class="skill-name">${s.name}</span><span class="skill-lv">Lv.${s.level}</span><div class="bar-bg"><div class="bar-fill" style="width:${pct}%;background:#f7d37a"></div></div></div>`;
   }).join('');
+}
+
+/** loop2-radio: nhật ký phát sóng đài Knox — bản tin mới nhất lên
+ *  đầu, kèm trạng thái radio / pin hiện tại. */
+function renderRadioModal(): void {
+  const sub = document.getElementById('radio-sub')!;
+  const list = document.getElementById('radio-log')!;
+  const hasRadio = countItem('radio') > 0;
+  const bat = countItem('battery');
+  if (!hasRadio) {
+    sub.textContent = 'Chưa có radio. Tìm 1 cái trên bàn đồn công an gần nhất, hoặc trong hầm trú dân sự.';
+  } else if (!radio.listening) {
+    sub.textContent = bat > 0
+      ? `Radio đang TẮT (còn ${bat} pin). Mở túi [I], dùng radio để bật nghe — đài phát tin mỗi 6 giờ.`
+      : 'Radio đang TẮT và đã hết pin. Tìm Pin AA để nghe tiếp.';
+  } else {
+    sub.textContent = `Đang nghe đài Knox — phát tin mỗi 6 giờ, tốn 1 pin / 12 giờ (còn ${bat} pin).`;
+  }
+  const entries = [...radio.log].reverse();
+  list.innerHTML = entries.length === 0
+    ? '<div style="color:#9eb0c0;font-size:12.5px;">Chưa nghe được bản tin nào. Bật radio và chờ tới mốc 6 giờ tiếp theo.</div>'
+    : entries.map((e) => `<div style="margin-bottom:10px;font-size:12.5px;line-height:1.5;"><div style="color:#f7d37a;font-size:11px;">Ngày ${e.day} · ${String(e.hour).padStart(2, '0')}:00</div><div>${e.text}</div></div>`).join('');
 }
 
 function renderCraftModal(): void {
@@ -1682,10 +1747,26 @@ function tryInteractE(): void {
     if (!bk.looted && Math.hypot(bk.x - player.x, bk.z - player.z) < 4.5) {
       bk.looted = true; deep.serum = Math.min(3, deep.serum + 1);
       addItem('ammo9', 15); addItem('antibiotic', 1); addItem('skill_book', 1);
+      // loop2-radio: hầm trú đầu tiên khám phá còn có 1 radio cầm
+      // tay + 2 pin AA (radio cố định thứ hai, ngoài đồn công an).
+      if (!radio.bunkerTaken) {
+        radio.bunkerTaken = true;
+        if (countItem('radio') <= 0) addItem('radio', 1);
+        addItem('battery', 2);
+        showToast('📻 Trong hầm còn 1 Radio cầm tay + 2 Pin AA!');
+      }
       playLootChime();
       showToast(deep.serum >= 3 ? '🏆 ĐỦ 3/3 HUYẾT THANH KNOX-26! Đã cứu Hà Nội 2026!' : `🧪 ${bk.name}: +1 Huyết thanh (${deep.serum}/3)`);
       syncHud(); saveGame(true); return;
     }
+  }
+  // 2b) loop2-radio: radio cố định trên bàn đồn công an gần nhất.
+  if (policeRadioSpot && !radio.policeTaken && Math.hypot(policeRadioSpot.x - player.x, policeRadioSpot.z - player.z) < 4.5) {
+    radio.policeTaken = true;
+    addItem('radio', 1); addItem('battery', 2);
+    playLootChime();
+    showToast('📻 Nhặt được Radio cầm tay + 2 Pin AA! Mở túi [I], dùng radio để bật nghe đài Knox.');
+    syncHud(); saveGame(true); return;
   }
   // 3) Zone Portal
   for (const p of fxMgr.portals) {
@@ -2001,6 +2082,12 @@ function syncHud(): void {
   hudSerum.textContent = `${deep.serum}/3`;
   hudZ.textContent = String(zombies.filter((z) => z.alive).length);
   hudKills.textContent = String(state.kills);
+  // loop2-radio: nút 📻 phản ánh trạng thái radio (bật / hết pin / chưa có).
+  const radioBtn = document.getElementById('btn-radio')!;
+  const hasRadio = countItem('radio') > 0;
+  const bat = countItem('battery');
+  radioBtn.textContent = !hasRadio ? '📻 Radio' : radio.listening ? `📻 Radio ● (${bat} pin)` : bat > 0 ? `📻 Radio (${bat} pin)` : '📻 Radio (hết pin)';
+  radioBtn.classList.toggle('active', radio.listening);
 
   // Tutorial progress (0/5) matching 2D!
   const doneCnt = state.tut.filter(Boolean).length;
@@ -2119,6 +2206,15 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
   const zId = SLUG_TO_ZONE[fileSlug] ?? 'hoang_cau';
   const portals = findZonePortals(map, { zones: ['hoang_cau', 'pho_co', 'ga_hanoi', 'bach_mai'] }, zId);
   fxMgr.setZonePortals(portals.map((p) => ({ to: p.to, slug: ZONE_TO_SLUG[p.to], label: p.label, x: p.x, z: p.y })));
+  // loop2-radio: radio cố định trên bàn đồn công an gần điểm xuất
+  // phát nhất của quận (POI kind 'police'); quận không có đồn thì
+  // không có điểm này — radio còn lại nằm trong hầm trú.
+  const policePoi = map.pois
+    .filter((p) => p.kind === 'police')
+    .sort((a, b) => Math.hypot(a.x - player.x, a.y - player.z) - Math.hypot(b.x - player.x, b.y - player.z))[0];
+  policeRadioSpot = policePoi
+    ? { x: policePoi.x, z: policePoi.y, name: policePoi.name || 'Đồn công an' }
+    : null;
 
   if (restore) {
     Object.assign(state, restore.state as object);
@@ -2173,6 +2269,8 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
       }
       pruneSpoilMap3D(cookingSpoil, inventory.map((s) => s.id));
     }
+    // loop2-radio: restore trạng thái radio (save cũ thiếu -> mới).
+    radio = deserializeRadio(restore.radio);
   } else if (!preservePlayer) {
     // Fresh start already configured by startNewGame()
   }
@@ -2321,6 +2419,7 @@ document.getElementById('btn-health')!.addEventListener('click', () => toggleMod
 document.getElementById('btn-skills')!.addEventListener('click', () => toggleModal(modalSkills, renderSkillsModal));
 document.getElementById('btn-craft')!.addEventListener('click', () => toggleModal(modalCraft, renderCraftModal));
 document.getElementById('btn-map')!.addEventListener('click', () => toggleMapOverview());
+document.getElementById('btn-radio')!.addEventListener('click', () => toggleModal(modalRadio, renderRadioModal));
 /** loop2-content: bật đèn pin cần có Đèn pin trong túi (vanilla: phải có
  *  đèn mới bật được); tắt thì lúc nào cũng được. Đuốc cầm tay tự sáng
  *  (xem vòng render) nên không qua đây. */
@@ -2557,13 +2656,36 @@ function animate(): void {
     if (curHr !== prevHr) {
       if (curHr === 6) {
         applySkyLighting('day');
-        fxMgr.setRaining(Math.random() < 0.25);
+        // loop2-radio: mưa theo lịch hash theo ngày (vẫn 25%/ngày)
+        // để đài Knox dự báo trước được — thay Math.random() cũ.
+        fxMgr.setRaining(rainWillFall(state.day));
       } else if (curHr === 17) applySkyLighting('sunset');
       else if (curHr === 20) applySkyLighting('night');
-      // Natural Helicopter event on Day 3 at 14:00
-      if (state.day >= 2 && curHr === 14 && !worldMgr.heliActive && Math.random() < 0.35) {
-        worldMgr.triggerHelicopter(player.x, player.z);
-        showToast('🚁 Trực thăng cứu hộ đang bay ngang qua bầu trời Hà Nội!');
+      // loop2-radio: trực thăng theo lịch hash theo ngày (vẫn ngày
+      // >= 2, 14:00, 35%/ngày) — đài đã cảnh báo trước 1 ngày; bản
+      // sâu bay lâu hơn (30s) và ồn hơn (130m).
+      if (state.day >= 2 && curHr === 14 && !worldMgr.heliActive && heliWillFly(state.day)) {
+        worldMgr.triggerHelicopter(player.x, player.z, { durationSec: RADIO3D.heliDurationSec, noiseRadius: RADIO3D.heliNoiseRadius });
+        showToast('🚁 TRỰC THĂNG CỨU HỘ ĐANG BAY QUA! Tiếng ồn cực lớn — zombie khắp nơi sẽ kéo về phía bạn!');
+      }
+      // loop2-radio: phát sóng mỗi 6 giờ game khi radio bật + còn
+      // pin; nhóm zombie lảng vảng sau trực thăng cũng kéo nhẹ mỗi giờ.
+      if (nowAbsMin() < radio.heliLingerUntilAbsMin) alertZombies(player.x, player.z, RADIO3D.heliPullRadius);
+      {
+        const herds = [0, 1, 2, 3, 4, 5].map((i) => zombieAi.herdTarget(i));
+        const r = tickRadio(radio, nowAbsMin(), nowAbsMin() - prevAbsMin, {
+          hasRadio: countItem('radio') > 0,
+          batteryCount: countItem('battery'),
+          day: state.day, hour: curHr,
+          raining: fxMgr.raining,
+          rainToday: rainWillFall(state.day),
+          rainTomorrow: rainWillFall(state.day + 1),
+          herd: nearestHerd(player.x, player.z, herds),
+          zombiesNear100: zombies.reduce((n, z) => n + (z.alive && Math.hypot(z.x - player.x, z.z - player.z) <= 100 ? 1 : 0), 0),
+        });
+        for (let i = 0; i < r.batteriesUsed; i++) removeItem('battery', 1);
+        if (r.wentSilent) showToast('📻 Radio đã hết pin và tự tắt! Tìm Pin AA để nghe tiếp.');
+        for (const b of r.broadcasts) showToast(b.text);
       }
     }
 
@@ -2641,6 +2763,23 @@ function animate(): void {
       },
       spawnTracer, alertZombies,
     );
+    // loop2-radio: trực thăng sâu — đang bay thì mỗi ~1s kéo zombie
+    // trong 40m về phía người chơi (tiếng ồn 130m đã kéo xa hơn
+    // trong world3d); vừa bay đi thì để lại nhóm nhỏ lảng vảng
+    // quanh người chơi trong 6 giờ game (kéo nhẹ mỗi giờ ở trên).
+    if (worldMgr.heliActive) {
+      heliPullAcc += dt;
+      if (heliPullAcc >= 1) { heliPullAcc = 0; alertZombies(player.x, player.z, RADIO3D.heliPullRadius); }
+      heliWasActive = true;
+    } else if (heliWasActive) {
+      heliWasActive = false;
+      radio.heliLingerUntilAbsMin = nowAbsMin() + RADIO3D.heliLingerMin;
+      for (let i = 0; i < 3; i++) {
+        const a = (i * 2.39996) % (Math.PI * 2);
+        alertZombies(player.x + Math.cos(a) * 10, player.z + Math.sin(a) * 10, 60);
+      }
+      showToast('🚁 Trực thăng đã bay xa — nhưng vài con zombie vẫn lảng vảng quanh đây, cẩn thận!');
+    }
     coopMgr.tick(dt, player.x, player.z, state.hp, state.kills);
 
     // Driving OR walking
@@ -2742,13 +2881,16 @@ function animate(): void {
     let promptText = '';
     const nearNpc = worldMgr.npcs.find((n) => !n.recruited && Math.hypot(n.x - player.x, n.z - player.z) < 4.5);
     const nearBk = !nearNpc ? worldMgr.bunkers.find((b) => !b.looted && Math.hypot(b.x - player.x, b.z - player.z) < 4.5) : null;
-    const nearP = (!nearNpc && !nearBk) ? fxMgr.portals.find((p) => Math.hypot(p.x - player.x, p.z - player.z) < 5.5) : null;
-    const nearG = (!nearNpc && !nearBk && !nearP) ? fxMgr.generators.find((g) => Math.hypot(g.x - player.x, g.z - player.z) < GENERATOR3D.interactReach) : null;
-    const nearF = (!nearNpc && !nearBk && !nearP && !nearG) ? findNearestIndoorContainer() : null;
-    const nearD = (!nearNpc && !nearBk && !nearP && !nearF && !nearG) ? findNearestDoor(currentMap) : null;
-    const nearV = (!nearNpc && !nearBk && !nearP && !nearF && !nearD && !nearG && !drivingVehicle) ? vehicleMgr.findNearest(player.x, player.z, 4.2) : null;
+    // loop2-radio: radio cố định trên bàn đồn công an gần nhất.
+    const nearRadio = (!nearNpc && !nearBk && policeRadioSpot && !radio.policeTaken && Math.hypot(policeRadioSpot.x - player.x, policeRadioSpot.z - player.z) < 4.5) ? policeRadioSpot : null;
+    const nearP = (!nearNpc && !nearBk && !nearRadio) ? fxMgr.portals.find((p) => Math.hypot(p.x - player.x, p.z - player.z) < 5.5) : null;
+    const nearG = (!nearNpc && !nearBk && !nearRadio && !nearP) ? fxMgr.generators.find((g) => Math.hypot(g.x - player.x, g.z - player.z) < GENERATOR3D.interactReach) : null;
+    const nearF = (!nearNpc && !nearBk && !nearRadio && !nearP && !nearG) ? findNearestIndoorContainer() : null;
+    const nearD = (!nearNpc && !nearBk && !nearRadio && !nearP && !nearF && !nearG) ? findNearestDoor(currentMap) : null;
+    const nearV = (!nearNpc && !nearBk && !nearRadio && !nearP && !nearF && !nearD && !nearG && !drivingVehicle) ? vehicleMgr.findNearest(player.x, player.z, 4.2) : null;
     if (nearNpc) promptText = `🤝 [E] Chiêu mộ ${nearNpc.name}`;
     else if (nearBk) promptText = `🧪 [E] Khám phá ${nearBk.name}`;
+    else if (nearRadio) promptText = `📻 [E] Lấy Radio cầm tay (trên bàn ${nearRadio.name})`;
     else if (nearP) promptText = `🚦 [E] ${nearP.label}`;
     else if (nearG) promptText = nearG.fuel.running
       ? `⚡ [E] Máy phát (Xăng ${Math.round(nearG.fuel.fuel)}% · ~${hoursLeft(nearG.fuel).toFixed(1)} giờ)${countItem('fuel') > 0 ? ' · Châm xăng' : ''}`

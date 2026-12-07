@@ -1,0 +1,207 @@
+// check_radio3d.mjs — Radio cầm tay + phát sóng Knox + trực thăng sâu
+// (src/renderer3d/radio3d.ts, pure logic). Runtime test qua esbuild
+// bundle (pattern của check_zombie_ai3d.mjs) + static wiring asserts
+// trên main3d.ts / world3d.ts / index.html / save.
+// Số liệu đối chiếu game hiện có: trực thăng ngày >= 2, 14:00,
+// 35%/ngày, cũ bay 16s ồn 95m -> sâu 30s ồn 130m; mưa 25%/ngày lúc
+// 06:00; cắt điện/nước ngày 14; pin 1 viên / 12 giờ nghe; tin mỗi
+// 6 giờ game; bầy di cư 0.5 m/s, 6 bầy.
+// Fail-on-old: FAILS on master e111c0e (không có radio3d.ts).
+// Run: node scripts/check_radio3d.mjs
+import { buildSync } from 'esbuild';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { pathToFileURL } from 'node:url';
+import { readFileSync } from 'node:fs';
+
+let failures = 0;
+let checks = 0;
+const fail = (msg) => { failures++; console.log(`FAIL: ${msg}`); };
+const ok = () => { checks++; };
+const assert = (cond, msg) => { if (cond) ok(); else fail(msg); };
+const count = (src, sub) => src.split(sub).length - 1;
+
+const out = join(tmpdir(), 'check-radio3d-bundle.mjs');
+try {
+  buildSync({ entryPoints: ['scripts/check-radio3d-entry.ts'], bundle: true, format: 'esm', outfile: out, logLevel: 'silent' });
+} catch (e) {
+  console.log(`FAIL: esbuild bundle failed: ${e.message}`);
+  process.exit(1);
+}
+const m = await import(pathToFileURL(out).href);
+if (typeof m.tickRadio !== 'function' || !m.RADIO3D || !m.RADIO_ITEMS) {
+  console.log('FAIL: tickRadio/RADIO3D/RADIO_ITEMS missing from src/renderer3d/radio3d.ts (radio 3D not implemented)');
+  process.exit(1);
+}
+const {
+  RADIO3D, RADIO_ITEMS, buildBroadcastText, deserializeRadio, directionName,
+  freshRadio3d, hashDay, heliWillFly, nearestHerd, pickBroadcastKind,
+  rainWillFall, serializeRadio, tickRadio,
+} = m;
+
+// --- helpers ---------------------------------------------------------------
+const baseCtx = (over = {}) => ({
+  hasRadio: true, batteryCount: 5, day: 3, hour: 6, raining: false,
+  rainToday: false, rainTomorrow: false, herd: null, zombiesNear100: 2,
+  ...over,
+});
+// 1 slot = 360 phút game; tickRadio chỉ phát khi qua slot mới.
+const mkListening = (slotAbsMin = 0) => {
+  const s = freshRadio3d();
+  s.listening = true;
+  s.lastSlot = Math.floor(slotAbsMin / RADIO3D.broadcastEveryMin);
+  return s;
+};
+
+// --- 1) items --------------------------------------------------------------
+assert(RADIO_ITEMS.radio && RADIO_ITEMS.battery, 'RADIO_ITEMS must define radio + battery');
+assert(RADIO_ITEMS.radio.kind === 'mat' && RADIO_ITEMS.battery.kind === 'mat', 'radio/battery kind must be mat (no ITEMS literal edit)');
+assert(RADIO_ITEMS.radio.weight > 0 && RADIO_ITEMS.battery.weight > 0, 'radio/battery need positive weight');
+assert(RADIO_ITEMS.radio.id === 'radio' && RADIO_ITEMS.battery.id === 'battery', 'radio/battery ids must be radio/battery');
+
+// --- 2) lịch xác định theo ngày -------------------------------------------
+assert(hashDay(5, 7) === hashDay(5, 7), 'hashDay must be deterministic per (day, salt)');
+assert(hashDay(5, 7) >= 0 && hashDay(5, 7) < 1, 'hashDay must be in [0,1)');
+assert(hashDay(5, 7) !== hashDay(6, 7), 'hashDay must differ across days');
+assert(!heliWillFly(1), 'heli must never fly on day 1');
+const heliDays = Array.from({ length: 29 }, (_, i) => heliWillFly(i + 2));
+const heliCount = heliDays.filter(Boolean).length;
+assert(heliCount >= 5 && heliCount <= 16, `heli rate over days 2-30 should be ~35% (got ${heliCount}/29)`);
+const rainDays = Array.from({ length: 29 }, (_, i) => rainWillFall(i + 2));
+const rainCount = rainDays.filter(Boolean).length;
+assert(rainCount >= 3 && rainCount <= 12, `rain rate over days 2-30 should be ~25% (got ${rainCount}/29)`);
+assert(RADIO3D.heliDurationSec === 30 && RADIO3D.heliNoiseRadius === 130, 'deep heli must last 30s with 130m noise (was 16s/95m)');
+assert(RADIO3D.broadcastEveryMin === 360 && RADIO3D.batteryMinutes === 720, 'broadcast every 6h, 1 battery per 12h listening');
+
+// --- 3) lịch phát sóng ------------------------------------------------------
+{
+  const s = mkListening(0);
+  const r = tickRadio(s, 360, 60, baseCtx());
+  assert(r.broadcasts.length === 1, 'listening radio must broadcast once per 6h slot');
+  assert(s.log.length === 1 && s.log[0].day === 3, 'broadcast must be logged with day/hour');
+  const r2 = tickRadio(s, 420, 60, baseCtx());
+  assert(r2.broadcasts.length === 0, 'no second broadcast inside the same slot');
+  const r3 = tickRadio(s, 720, 60, baseCtx());
+  assert(r3.broadcasts.length === 1, 'next 6h slot must broadcast again');
+}
+{
+  const s = freshRadio3d(); // không bật -> không phát
+  const r = tickRadio(s, 360, 60, baseCtx());
+  assert(r.broadcasts.length === 0, 'radio off must not broadcast');
+  const s2 = mkListening(0);
+  const r4 = tickRadio(s2, 360, 60, baseCtx({ hasRadio: false }));
+  assert(r4.broadcasts.length === 0, 'no radio in inventory must not broadcast');
+}
+
+// --- 4) hao pin -------------------------------------------------------------
+{
+  const s = mkListening(0);
+  const r = tickRadio(s, 60, 720, baseCtx({ batteryCount: 3 }));
+  assert(r.batteriesUsed === 1, '12h listening must use exactly 1 battery');
+  assert(s.listening, 'radio must stay on while batteries remain');
+  const r2 = tickRadio(s, 120, 720, baseCtx({ batteryCount: 2 }));
+  assert(r2.batteriesUsed === 1 && s.listening, 'second 12h must use the 2nd battery');
+  const r3 = tickRadio(s, 180, 720, baseCtx({ batteryCount: 1 }));
+  assert(r3.batteriesUsed === 1 && r3.wentSilent && !s.listening, 'last battery spent -> radio goes silent + off');
+  assert(s.listenedMin === 0, 'silent radio must reset listened minutes (no debt on fresh battery)');
+}
+{
+  const s = mkListening(0);
+  const r = tickRadio(s, 60, 60, baseCtx({ batteryCount: 0 }));
+  assert(r.wentSilent && !s.listening && r.broadcasts.length === 0, '0 batteries -> radio silent immediately, no broadcast');
+}
+
+// --- 5) cảnh báo trực thăng 1 ngày trước ------------------------------------
+{
+  // Tìm 1 ngày mà ngày mai có trực thăng (lịch hash cho biết trước).
+  let warnDay = -1;
+  for (let d = 2; d < 40; d++) if (heliWillFly(d + 1)) { warnDay = d; break; }
+  assert(warnDay > 0, 'there must be a day whose tomorrow has a helicopter');
+  const s = mkListening(0);
+  assert(pickBroadcastKind(s, warnDay, 1) === 'heli', 'heli warning must win priority when heli flies tomorrow');
+  const r = tickRadio(s, 360, 60, baseCtx({ day: warnDay }));
+  assert(r.broadcasts.length === 1 && r.broadcasts[0].kind === 'heli', 'broadcast must be the heli warning');
+  assert(r.broadcasts[0].text.includes('NGÀY MAI') && r.broadcasts[0].text.includes('14:00'), 'heli warning must say tomorrow 14:00');
+  assert(s.heliWarnedDay === warnDay, 'heli warning must be marked once per day');
+  assert(pickBroadcastKind(s, warnDay, 2) !== 'heli', 'heli warning must not repeat the same day');
+  const s2 = mkListening(0);
+  assert(pickBroadcastKind(s2, warnDay + 1, 1) !== 'heli' || !heliWillFly(warnDay + 2), 'no warning when tomorrow has no heli');
+}
+
+// --- 6) cảnh báo cắt điện/nước ngày 12-13 ----------------------------------
+{
+  // Ngày 13: ngày mai (14) không có trực thăng nên cảnh báo cắt điện
+  // được ưu tiên; ngày 12 thì cảnh báo trực thăng (ngày 13 có trực
+  // thăng) thắng — đúng thứ tự ưu tiên heli > power.
+  assert(pickBroadcastKind(mkListening(0), 12, 1) === 'heli', 'day 12 defers to the heli warning (heli flies day 13)');
+  const s = mkListening(0);
+  assert(pickBroadcastKind(s, 13, 1) === 'power', 'day 13 must warn about power/water cut');
+  const r = tickRadio(s, 360, 60, baseCtx({ day: 13 }));
+  assert(r.broadcasts[0].kind === 'power' && r.broadcasts[0].text.includes('ngày 14'), 'power warning must name cut day 14');
+  assert(s.powerWarned, 'power warning must be marked once');
+  assert(pickBroadcastKind(s, 13, 2) !== 'power', 'power warning must not repeat on day 13');
+  assert(pickBroadcastKind(freshRadio3d(), 11, 1) !== 'power', 'no power warning before day 12');
+}
+
+// --- 7) nội dung bản tin ----------------------------------------------------
+{
+  const wRain = buildBroadcastText('weather', baseCtx({ raining: true, rainTomorrow: true }), 3, 12);
+  assert(wRain.includes('đang mưa') && wRain.includes('Ngày mai'), 'weather broadcast must report current rain + tomorrow');
+  const wDry = buildBroadcastText('weather', baseCtx({ raining: false, rainTomorrow: true }), 3, 12);
+  assert(wDry.includes('NGÀY MAI sẽ có mưa'), 'weather broadcast must forecast rain tomorrow');
+  const wClear = buildBroadcastText('weather', baseCtx({}), 3, 12);
+  assert(wClear.includes('không mưa trong 12 giờ tới'), 'weather broadcast must cover the clear case');
+  const h = buildBroadcastText('herd', baseCtx({ herd: { dir: 'Đông-Nam', dist: 180 } }), 3, 12);
+  assert(h.includes('Đông-Nam') && h.includes('180m'), 'herd broadcast must name direction + distance');
+  const hDense = buildBroadcastText('herd', baseCtx({ herd: null, zombiesNear100: 22 }), 3, 12);
+  assert(hDense.includes('RẤT CAO') && hDense.includes('22'), 'herd broadcast must fall back to local density');
+  const rumor = buildBroadcastText('rumor', baseCtx({}), 3, 12);
+  assert(rumor.includes('CHƯA XÁC THỰC'), 'safe-zone rumor must say it is unverified (no gameplay promise)');
+}
+assert(directionName(1, 0) === 'Đông' && directionName(0, 1) === 'Nam' && directionName(-1, 0) === 'Tây' && directionName(0, -1) === 'Bắc', '8-way direction names must map +x=East +z=South');
+{
+  const near = nearestHerd(0, 0, [null, { x: 100, z: 0 }, { x: 0, z: 300 }]);
+  assert(near && near.dir === 'Đông' && near.dist === 100, 'nearestHerd must pick the closest seeded herd');
+  assert(nearestHerd(0, 0, [null, null]) === null, 'nearestHerd must be null with no seeded herds');
+}
+
+// --- 8) save/load -----------------------------------------------------------
+{
+  const s = mkListening(0);
+  s.policeTaken = true; s.bunkerTaken = false; s.heliLingerUntilAbsMin = 5000;
+  for (let i = 0; i < 35; i++) s.log.push({ day: 3, hour: 6, kind: 'weather', text: `tin ${i}` });
+  const back = deserializeRadio(serializeRadio(s));
+  assert(back.policeTaken && !back.bunkerTaken && back.heliLingerUntilAbsMin === 5000, 'radio save must round-trip flags + linger');
+  assert(back.log.length === 30 && back.log[0].text === 'tin 5', 'radio log must cap at 30 newest entries');
+  const empty = deserializeRadio(undefined);
+  assert(!empty.listening && empty.log.length === 0 && empty.heliWarnedDay === -1, 'old save without radio field must load safe defaults');
+  const bad = deserializeRadio({ listening: 'yes', log: [{ text: 1 }] });
+  assert(!bad.listening && bad.log.length === 0, 'corrupt radio save must not crash');
+}
+
+// --- 9) wiring tĩnh ---------------------------------------------------------
+const main = readFileSync('src/renderer3d/main3d.ts', 'utf8');
+const world = readFileSync('src/renderer3d/world3d.ts', 'utf8');
+const index = readFileSync('index.html', 'utf8');
+const checkAll = readFileSync('scripts/check_all.mjs', 'utf8');
+assert(main.includes("from './radio3d'"), 'main3d must import radio3d');
+assert(main.includes('Object.assign(ITEMS, RADIO_ITEMS)'), 'main3d must merge RADIO_ITEMS into ITEMS in one line');
+assert(main.indexOf('Object.assign(ITEMS, RADIO_ITEMS)') > main.indexOf("const TRAITS = ["), 'RADIO_ITEMS merge must sit after the TRAITS literal');
+assert(!/^\s*radio:\s*\{/m.test(main) && !main.includes("battery: { id: 'battery'"), 'radio/battery must NOT be added to the ITEMS literal');
+assert(main.includes('radio: serializeRadio(radio)'), 'save must store radio state in a `radio` field');
+assert(main.includes('deserializeRadio(restore.radio)'), 'load must restore radio state');
+assert(main.includes('tickRadio(radio,'), 'hourly tick must call tickRadio');
+assert(main.includes('heliWillFly(state.day)'), 'heli trigger must use the deterministic heliWillFly schedule');
+assert(main.includes('rainWillFall(state.day)'), '06:00 rain must use the deterministic rainWillFall schedule');
+assert(main.includes('policeRadioSpot') && main.includes("p.kind === 'police'"), 'fixed police radio must come from a police POI');
+assert(main.includes('radio.bunkerTaken') && main.includes('radio.policeTaken'), 'both fixed radios must be tracked once-only');
+assert(main.includes('heliLingerUntilAbsMin'), 'heli linger group must be tracked in radio state');
+assert(main.includes('RADIO3D.heliPullRadius'), 'heli must pull zombies within 40m toward the player');
+assert(count(main, 'modalRadio') >= 3, 'modal-radio must be wired (const + ALL_MODALS + button)');
+assert(main.includes("getElementById('btn-radio')"), 'HUD must have a radio button handler');
+assert(world.includes('durationSec') && world.includes('heliNoiseRadius'), 'world3d triggerHelicopter must accept deep-heli duration/noise');
+assert(index.includes('id="btn-radio"') && index.includes('id="modal-radio"') && index.includes('id="radio-log"'), 'index.html must have radio HUD button + log modal');
+assert(checkAll.includes('check_radio3d.mjs'), 'check_all.mjs must register check_radio3d.mjs');
+
+console.log(`\nradio3d: ${checks} checks, ${failures} failures`);
+process.exit(failures ? 1 : 0);

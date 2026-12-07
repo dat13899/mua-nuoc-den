@@ -49,6 +49,10 @@ export class LivingWorld3D {
   private heliT = 0;
   private heliStartX = 0;
   private heliStartZ = 0;
+  /** loop2-radio: trực thăng sâu — thời lượng bay + bán kính ồn theo
+   *  lần trigger (mặc định giữ như cũ 16s / 95m). */
+  private heliDurationSec = 16;
+  private heliNoiseRadius = 95;
   private dummy = new THREE.Object3D();
 
   private readonly MAX_RABBITS = 18;
@@ -185,11 +189,13 @@ export class LivingWorld3D {
     }
   }
 
-  triggerHelicopter(playerX: number, playerZ: number): void {
+  triggerHelicopter(playerX: number, playerZ: number, opts?: { durationSec?: number; noiseRadius?: number }): void {
     this.heliActive = true;
     this.heliT = 0;
     this.heliStartX = playerX - 180;
     this.heliStartZ = playerZ - 90;
+    this.heliDurationSec = opts?.durationSec ?? 16;
+    this.heliNoiseRadius = opts?.noiseRadius ?? 95;
     this.heliGroup.visible = true;
   }
 
@@ -285,9 +291,9 @@ export class LivingWorld3D {
       this.heliGroup.rotation.y = Math.atan2(26, 12);
       this.heliRotor.rotation.y += dt * 32;
       if (Math.floor(this.heliT * 2) !== Math.floor((this.heliT - dt) * 2)) {
-        alertZombies(hx, hz, 95);
+        alertZombies(hx, hz, this.heliNoiseRadius);
       }
-      if (this.heliT > 16) {
+      if (this.heliT > this.heliDurationSec) {
         this.heliActive = false;
         this.heliGroup.visible = false;
       }

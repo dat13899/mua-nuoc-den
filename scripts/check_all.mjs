@@ -1119,6 +1119,19 @@ if (zombieAi3d.status !== 0) {
   failed = true;
   console.log(`!! check_zombie_ai3d.mjs FAILED (exit ${zombieAi3d.status})`);
 }
+// Radio cầm tay + phát sóng Knox + trực thăng sâu (loop2-radio):
+// radio + pin AA, bản tin mỗi 6 giờ game (dự báo thời tiết, cảnh
+// báo trực thăng 1 ngày trước, tin bầy di cư, cảnh báo cắt điện
+// ngày 12-13, tin đồn khu an toàn), pin 1 viên / 12 giờ nghe,
+// trực thăng sâu 30s / ồn 130m / kéo zombie 40m về người chơi +
+// nhóm lảng vảng 6 giờ sau khi bay đi. Fail-on-old: FAILS on
+// master e111c0e (no radio3d.ts).
+console.log('\n=== check_radio3d.mjs ===');
+const radio3d = spawnSync(process.execPath, ['scripts/check_radio3d.mjs'], { stdio: 'inherit' });
+if (radio3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_radio3d.mjs FAILED (exit ${radio3d.status})`);
+}
 // Deep medical 3D (loop1-medical): Knox infection + wounds (scratch /
 // laceration / bite), dirty bandages, antibiotics slowing Knox, serum
 // curing Knox at the cost of 1 serum count. Fail-on-old: FAILS on
