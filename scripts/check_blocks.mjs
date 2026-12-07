@@ -217,8 +217,11 @@ check('data: container counts match the real interior generation',
   (() => {
     // spot-check the total only here (the full per-block enumeration
     // runs in the loot simulation below and reuses its interiors).
-    // 8,324 containers after the 2026-12-07 regen (was 5,245).
-    return BLOCKS.reduce((s, b) => s + b.containers, 0) === 8324;
+    // 11,639 containers after the interior-orientation fix regen
+    // (was 8,324: the old axis-aligned generator under-placed
+    // furniture in rotated houses — rooms stuck out of the polygon
+    // and tryPlace rejected most spots).
+    return BLOCKS.reduce((s, b) => s + b.containers, 0) === 11639;
   })(), BLOCKS.reduce((s, b) => s + b.containers, 0));
 
 // --- 2. coverage: every point belongs to exactly one block (except water) ---
@@ -376,7 +379,7 @@ check('alloc: allocateBlockZombies(0) and negative are all zeros',
     }
   }
   check(`loot: enumerated ${containers.length} containers over all buildings (game parity)`,
-    containers.length === 8324, containers.length);
+    containers.length === 11639, containers.length);
   for (const runSeed of [0, 1, 2]) {
     let totalBase = 0;
     let totalBlock = 0;
@@ -393,8 +396,8 @@ check('alloc: allocateBlockZombies(0) and negative are all zeros',
       ratio >= 0.85 && ratio <= 1.15, `${totalBase} -> ${totalBlock} (x${ratio.toFixed(3)})`);
   }
   // per-container direction: the densest block rolls more than the sparsest
-  // (B03 is densest after the 2026-12-07 regen, 1.873x; B05 lake block 0.5x).
-  check('loot: densest block (B03, 1.87x) rolls more per container than the lake block (B05, 0.5x)',
+  // (B03 is densest after the interior-orientation regen, 1.97x; B05 lake block 0.5x).
+  check('loot: densest block (B03, 1.97x) rolls more per container than the lake block (B05, 0.5x)',
     blockLootMult('B03') > blockLootMult('B05') && blockLootMult('B03') > 1.5 && blockLootMult('B05') === 0.5, '');
   check('loot: blockLootMult for an unknown id is 1.0 (no change)',
     blockLootMult('B99') === 1 && blockLootMult('') === 1, '');

@@ -18,7 +18,7 @@
 // movement; containers are furniture with a loot type.
 
 import type { MapBuilding } from './mapData';
-import { distToSegment, mulberry32, pointInPoly, polyBBox } from './iso';
+import { distToSegment, mulberry32, pointInPoly, polyBBox, polyCentroid } from './iso';
 import type { ContainerType } from './items';
 
 export const WALL_HALF = 0.25; // m: half-thickness of the wall band
@@ -371,10 +371,20 @@ export interface Furniture {
    * old index-based key shifted when a piece was removed). */
   id: string;
   kind: 'bed' | 'table' | 'fridge' | 'cupboard' | 'wardrobe' | 'shelf' | 'counter' | 'desk' | 'stove' | 'sink' | 'tv'; // GĐ5: stove; GĐ8: sink + tv
-  x: number; // centre, metres
+  x: number; // centre, metres (world space)
   y: number;
-  w: number; // footprint, metres
-  h: number;
+  w: number; // footprint, metres — extent along the rot axis
+  h: number; // extent across the rot axis
+  /** World angle (radians, [0, π)) of the furniture's w-axis: the
+   *  piece is generated axis-aligned in the house's local frame and
+   *  rotated by the house orientation, so a bed in a 30° house has
+   *  rot ≈ 30° (or 120° when placed against a side wall, where w/h
+   *  are swapped). An undirected axis — rot and rot + 180° are the
+   *  same box. Renderers rotate the mesh/sprite by this angle
+   *  (three.js: rotation.y = −rot); collision rotates the point into
+   *  the piece's frame (isFurnitureBlocked). Old saves / hand-built
+   *  pieces without rot are treated as rot = 0. */
+  rot: number;
   container?: ContainerType;
   /** GĐ8: a stove is either electric (needs power) or gas (works
    * without power) — 25% of stoves are gas, fixed per building. */
@@ -382,6 +392,11 @@ export interface Furniture {
 }
 
 export interface Room {
+  /** World-space AXIS-ALIGNED BOUNDING BOX of the room (the room
+   *  itself is rotated by Interior.rot, so for a rotated house the
+   *  AABB is loose — adjacent rooms' AABBs overlap. The CENTRE is
+   *  exact, so use it for labels; nothing does point-in-room tests
+   *  on these rects. Kept as an AABB so the type is unchanged. */
   x: number;
   y: number;
   w: number;
@@ -394,6 +409,11 @@ export interface Interior {
   /** divider walls, already cut at their doorway gaps (segments) */
   walls: [number, number, number, number][];
   furniture: Furniture[];
+  /** House orientation θ (radians, [−π/4, π/4)) — the angle of the
+   *  house's longest edge, see houseOrientation. Rooms are split
+   *  and furniture is placed in the local frame rotated by θ, then
+   *  rotated back to world, so walls + furniture follow the house. */
+  rot: number;
 }
 
 interface FurnSpec {
@@ -429,13 +449,82 @@ function rectsOverlap(
 }
 
 /**
+ * House orientation θ (radians, [−π/4, π/4)): the angle of the LONGEST
+ * polygon edge, reduced mod 90° into the range closest to the world
+ * axes.
+ * - The longest edge is the house's dominant direction (its walls run
+ *   parallel to it, and rooms split along the longer axis) — far more
+ *   stable than the door edge, which can be any short side of the
+ *   house and says nothing about the long axis.
+ * - Reduced mod π/2 because a rectangle's edges are 90° apart: the
+ *   frame (θ, θ+90°) is parallel to the house edges for ANY
+ *   representative. The representative is chosen in [−45°, 45°) so
+ *   the local frame HUGS the world frame: axis-aligned houses get
+ *   θ = 0 and keep their EXACT old layout, and a house 0.5° off axis
+ *   gets θ = −0.5° instead of 89.5° (same frame as undirected lines,
+ *   but the generation — edge labels, rng picks — stays aligned with
+ *   the old code instead of shuffling furniture onto different
+ *   walls). The generator splits along the longer local axis either
+ *   way, so the frame only needs to be parallel to the house edges.
+ * - Deterministic: the first longest edge wins ties (a square's
+ *   edges all reduce to 0 either way).
+ * Local frame: X = (cos θ, sin θ), Y = (−sin θ, cos θ) — a pure
+ * rotation, so point-in-polygon / distances are preserved.
+ */
+export function houseOrientation(poly: [number, number][]): number {
+  let bestLen = -1;
+  let bestAng = 0;
+  for (let i = 0; i < poly.length; i++) {
+    const [x1, y1] = poly[i];
+    const [x2, y2] = poly[(i + 1) % poly.length];
+    const len = Math.hypot(x2 - x1, y2 - y1);
+    if (len > bestLen) {
+      bestLen = len;
+      bestAng = Math.atan2(y2 - y1, x2 - x1);
+    }
+  }
+  // Reduce mod π/2 into [−π/4, π/4): shift by 45°, wrap, shift back.
+  let t = (bestAng + Math.PI / 4) % (Math.PI / 2);
+  if (t < 0) t += Math.PI / 2;
+  return t - Math.PI / 4;
+}
+
+/**
  * Generate an interior for one building. Deterministic per building
  * (seed = building index): same layout every run, like Zomboid's fixed
  * map. `door` is needed so furniture never blocks the entrance.
+ *
+ * LOCAL FRAME (fix-interior-orientation): the rooms / divider walls /
+ * furniture used to be generated in the building's AXIS-ALIGNED bbox,
+ * so for a house whose polygon is rotated ~30° (most of Hanoi — the
+ * streets run diagonal) the walls and furniture came out horizontal /
+ * vertical in world space, skewed against the house — visible in the
+ * 3D cutaway as a crooked divider wall and sideways beds / tables.
+ * Now the polygon is rotated into its local frame (houseOrientation),
+ * the SAME generation runs there, and the results are rotated back
+ * to world. Furniture records its world angle in `rot`.
  */
 export function generateInterior(b: MapBuilding, seed: number, door: DoorInfo): Interior {
   const rng = mulberry32(seed);
-  const bb = polyBBox(b.poly);
+  const theta = houseOrientation(b.poly);
+  const c = polyCentroid(b.poly);
+  const ct = Math.cos(theta);
+  const st = Math.sin(theta);
+  const toLocal = (x: number, y: number): [number, number] => {
+    const dx = x - c.x;
+    const dy = y - c.y;
+    return [dx * ct + dy * st, -dx * st + dy * ct];
+  };
+  const toWorld = (u: number, v: number): [number, number] => [
+    c.x + u * ct - v * st,
+    c.y + u * st + v * ct,
+  ];
+  // Everything below runs in the local frame: the rotated polygon,
+  // its bbox, and the door midpoint. For θ = 0 this is just the world
+  // frame shifted by the centroid, so axis-aligned houses keep their
+  // exact old layout (all generation is relative to the bbox).
+  const polyL = b.poly.map(([x, y]) => toLocal(x, y));
+  const bb = polyBBox(polyL);
   const bw = bb.maxX - bb.minX;
   const bh = bb.maxY - bb.minY;
   const area = bw * bh;
@@ -481,7 +570,9 @@ export function generateInterior(b: MapBuilding, seed: number, door: DoorInfo): 
 
   // --- furniture ---
   const furniture: Furniture[] = [];
-  const doorKeepOut = { x: door.mid.x, y: door.mid.y, w: 3.0, h: 3.0 };
+  // door keep-out in local coords (a 3x3 square — rotation-invariant)
+  const [dmx, dmy] = toLocal(door.mid.x, door.mid.y);
+  const doorKeepOut = { x: dmx, y: dmy, w: 3.0, h: 3.0 };
 
   const tryPlace = (room: Room, spec: FurnSpec): boolean => {
     // candidate spots: against the room edges, seeded jitter
@@ -492,6 +583,10 @@ export function generateInterior(b: MapBuilding, seed: number, door: DoorInfo): 
       let cy = 0;
       let w = spec.w;
       let h = spec.h;
+      // swapped = the piece's w-axis lies along local Y (placed
+      // against a W/E wall) instead of local X (N/S wall) — its
+      // world angle is then theta + 90° (see the push below).
+      let swapped = false;
       if (edge === 0) {
         cx = room.x + room.w * along;
         cy = room.y + h / 2 + 0.3;
@@ -504,20 +599,25 @@ export function generateInterior(b: MapBuilding, seed: number, door: DoorInfo): 
         const tmp = w;
         w = h;
         h = tmp;
+        swapped = true;
       } else {
         cx = room.x + room.w - w / 2 - 0.3;
         cy = room.y + room.h * along;
         const tmp = w;
         w = h;
         h = tmp;
+        swapped = true;
       }
       // must fit inside the room and inside the real footprint
+      // (local frame: the piece is axis-aligned here, so the
+      // axis-aligned corner checks are exact; polyL is the house
+      // polygon rotated into the local frame)
       if (cx - w / 2 < room.x + 0.2 || cx + w / 2 > room.x + room.w - 0.2) continue;
       if (cy - h / 2 < room.y + 0.2 || cy + h / 2 > room.y + room.h - 0.2) continue;
-      if (!pointInPoly(cx, cy, b.poly)) continue;
+      if (!pointInPoly(cx, cy, polyL)) continue;
       if (
-        !pointInPoly(cx - w / 2 + 0.1, cy - h / 2 + 0.1, b.poly) ||
-        !pointInPoly(cx + w / 2 - 0.1, cy + h / 2 - 0.1, b.poly)
+        !pointInPoly(cx - w / 2 + 0.1, cy - h / 2 + 0.1, polyL) ||
+        !pointInPoly(cx + w / 2 - 0.1, cy + h / 2 - 0.1, polyL)
       ) {
         continue;
       }
@@ -529,13 +629,20 @@ export function generateInterior(b: MapBuilding, seed: number, door: DoorInfo): 
       // piece is dismantled (GĐ4)
       // GĐ8: 25% of stoves are gas (work without power); the rest are
       // electric. Fixed per building (seeded rng), like the layout.
+      // world angle of the w-axis, normalised to [0, π) (an undirected
+      // axis — rot and rot + 180° are the same box): the local frame
+      // sits at theta to the world, and a swapped piece's w-axis lies
+      // along local Y (theta + 90°).
+      let rot = theta + (swapped ? Math.PI / 2 : 0);
+      if (rot < 0) rot += Math.PI;
       furniture.push({
         id: `f${furniture.length}`,
         kind: spec.kind,
-        x: cx,
+        x: cx, // local coords — rotated back to world at the return
         y: cy,
         w,
         h,
+        rot,
         container: spec.container,
         gas: spec.kind === 'stove' ? rng() < 0.25 : undefined,
       });
@@ -585,7 +692,40 @@ export function generateInterior(b: MapBuilding, seed: number, door: DoorInfo): 
       tryPlace(rooms[0], FURN.cupboard);
     }
   }
-  return { rooms, walls, furniture };
+  // --- rotate the local results back to world ---
+  // Walls are segments: rotating the endpoints is exact, and
+  // isInteriorWallBlocked (distToSegment) needs no change.
+  const wallsW = walls.map(([x1, y1, x2, y2]) => {
+    const [wx1, wy1] = toWorld(x1, y1);
+    const [wx2, wy2] = toWorld(x2, y2);
+    return [wx1, wy1, wx2, wy2] as [number, number, number, number];
+  });
+  // Rooms become world AABBs (see the Room comment: centre exact).
+  const roomsW = rooms.map((r) => {
+    const corners = [
+      toWorld(r.x, r.y),
+      toWorld(r.x + r.w, r.y),
+      toWorld(r.x + r.w, r.y + r.h),
+      toWorld(r.x, r.y + r.h),
+    ];
+    const xs = corners.map(([x]) => x);
+    const ys = corners.map(([, y]) => y);
+    const minX = Math.min(...xs);
+    const minY = Math.min(...ys);
+    return {
+      x: minX,
+      y: minY,
+      w: Math.max(...xs) - minX,
+      h: Math.max(...ys) - minY,
+      label: r.label,
+    };
+  });
+  // Furniture: rotate the centre back; w/h/rot are already world-frame.
+  const furnitureW = furniture.map((f) => {
+    const [wx, wy] = toWorld(f.x, f.y);
+    return { ...f, x: wx, y: wy };
+  });
+  return { rooms: roomsW, walls: wallsW, furniture: furnitureW, rot: theta };
 }
 
 function roomA(
@@ -657,13 +797,31 @@ export function isInteriorWallBlocked(
   return false;
 }
 
-/** Blocked by a piece of furniture (point inside its footprint + margin)? */
-export function isFurnitureBlocked(x: number, y: number, furniture: Furniture[]): boolean {
+/** Blocked by a piece of furniture (point inside its footprint +
+ *  margin)? The test runs in the piece's own (rotated) frame: a bed
+ *  in a 30° house blocks its rotated footprint — not its
+ *  axis-aligned bounding box. The old AABB test blocked the empty
+ *  corners outside a rotated piece and let the player clip its long
+ *  sides. rot = 0 reproduces the old test exactly (cos 0 = 1,
+ *  sin 0 = 0), and pieces without rot (old saves) are treated as 0.
+ *  `margin` defaults to FURN_BLOCK (2D); the 3D player collision
+ *  passes its own 0.22. */
+export function isFurnitureBlocked(
+  x: number,
+  y: number,
+  furniture: Furniture[],
+  margin = FURN_BLOCK,
+): boolean {
   for (const f of furniture) {
-    if (
-      Math.abs(x - f.x) < f.w / 2 + FURN_BLOCK &&
-      Math.abs(y - f.y) < f.h / 2 + FURN_BLOCK
-    ) {
+    const rot = f.rot ?? 0;
+    const dx = x - f.x;
+    const dy = y - f.y;
+    const c = Math.cos(rot);
+    const s = Math.sin(rot);
+    // local coords: lx along the w-axis, ly along the h-axis
+    const lx = dx * c + dy * s;
+    const ly = -dx * s + dy * c;
+    if (Math.abs(lx) < f.w / 2 + margin && Math.abs(ly) < f.h / 2 + margin) {
       return true;
     }
   }

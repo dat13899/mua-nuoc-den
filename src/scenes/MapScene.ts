@@ -20645,34 +20645,76 @@ export class MapScene extends Phaser.Scene {
     sideColor: number,
     alpha = 1,
     z0 = 0,
+    // fix-interior-orientation: world angle (radians) of the w-axis.
+    // The footprint corners are rotated around the centre before
+    // projecting — for rot = 0 this is bit-identical to the old
+    // axis-aligned corners (cos 0 = 1, sin 0 = 0, and the visible
+    // sides + shading below reduce to the old +x / +y faces).
+    rot = 0,
   ): void {
-    const x0 = cx - w / 2;
-    const x1 = cx + w / 2;
-    const y0 = cy - h / 2;
-    const y1 = cy + h / 2;
+    const c = Math.cos(rot);
+    const s = Math.sin(rot);
+    // footprint corners in world space, in order:
+    // (-,-), (+,-), (+,+), (-,+) in (w, h) offsets
+    const corner = (ox: number, oy: number): [number, number] => [
+      cx + ox * c - oy * s,
+      cy + ox * s + oy * c,
+    ];
+    const corners = [
+      corner(-w / 2, -h / 2),
+      corner(w / 2, -h / 2),
+      corner(w / 2, h / 2),
+      corner(-w / 2, h / 2),
+    ];
     // top face
     g.fillStyle(topColor, alpha);
     g.fillPoints(
-      [worldToScreen(x0, y0, z0 + height), worldToScreen(x1, y0, z0 + height), worldToScreen(x1, y1, z0 + height), worldToScreen(x0, y1, z0 + height)],
+      corners.map(([x, y]) => worldToScreen(x, y, z0 + height)),
       true,
     );
-    // +x face
-    g.fillStyle(sideColor, alpha);
-    g.fillPoints(
-      [worldToScreen(x1, y0, z0), worldToScreen(x1, y1, z0), worldToScreen(x1, y1, z0 + height), worldToScreen(x1, y0, z0 + height)],
-      true,
-    );
-    // +y face
-    g.fillStyle(sideColor, 0.85 * alpha);
-    g.fillPoints(
-      [worldToScreen(x0, y1, z0), worldToScreen(x1, y1, z0), worldToScreen(x1, y1, z0 + height), worldToScreen(x0, y1, z0 + height)],
-      true,
-    );
+    // Side faces: in this 2:1 iso view the viewer looks from the
+    // south-east, so the visible sides are the two whose outward
+    // normals point towards (1, 1) in world space. The side whose
+    // normal is more east (+x) is drawn full-strength, the more
+    // southern one at 0.85 — for rot = 0 that is exactly the old
+    // +x (1.0) / +y (0.85) shading.
+    const normals: [number, number][] = [
+      [0, -1], // edge 0-1 (local -h side)
+      [1, 0], // edge 1-2 (local +w side)
+      [0, 1], // edge 2-3 (local +h side)
+      [-1, 0], // edge 3-0 (local -w side)
+    ];
+    for (let e = 0; e < 4; e++) {
+      const [nx, ny] = normals[e];
+      // world normal of this side (local normal rotated by rot)
+      const wnx = nx * c - ny * s;
+      const wny = nx * s + ny * c;
+      if (wnx + wny <= 0) continue; // faces away from the viewer
+      const [ax, ay] = corners[e];
+      const [bx, by] = corners[(e + 1) % 4];
+      g.fillStyle(sideColor, (0.85 + 0.15 * wnx) * alpha);
+      g.fillPoints(
+        [
+          worldToScreen(ax, ay, z0),
+          worldToScreen(bx, by, z0),
+          worldToScreen(bx, by, z0 + height),
+          worldToScreen(ax, ay, z0 + height),
+        ],
+        true,
+      );
+    }
   }
 
   private drawFurniture(g: Phaser.GameObjects.Graphics, f: Furniture): void {
     const fr = furnitureAtlasFrame(f.kind);
     if (USE_ZOMBOID_ATLAS && this.gfxPreset.worldSprites && fr >= 0 && this.textures.exists(FURNITURE_SHEET.key)) {
+      // fix-interior-orientation: the atlas frames are pre-rendered
+      // 2:1 isometric art with ONE fixed orientation per kind — there
+      // is no rotated variant, and rotating the sprite in screen
+      // space would tilt the iso perspective (it would look worse
+      // than unrotated). So atlas sprites stay unrotated by design;
+      // the code-drawn fallback below IS rotated via drawBox, and
+      // collision / loot / dismantle all use the rotated footprint.
       const p = worldToScreen(f.x, f.y, 0);
       const sp = this.acquireFurnSprite();
       sp.setFrame(fr)
@@ -20682,43 +20724,44 @@ export class MapScene extends Phaser.Scene {
         .setVisible(true);
       return;
     }
+    const rot = f.rot ?? 0;
     switch (f.kind) {
       case 'bed':
-        this.drawBox(g, f.x, f.y, f.w, f.h, 0.5, 0xd8d0c0, 0x6a4a3a);
+        this.drawBox(g, f.x, f.y, f.w, f.h, 0.5, 0xd8d0c0, 0x6a4a3a, 1, 0, rot);
         break;
       case 'table':
-        this.drawBox(g, f.x, f.y, f.w, f.h, 0.8, 0x8a6a4a, 0x5a3a2a);
+        this.drawBox(g, f.x, f.y, f.w, f.h, 0.8, 0x8a6a4a, 0x5a3a2a, 1, 0, rot);
         break;
       case 'fridge':
-        this.drawBox(g, f.x, f.y, f.w, f.h, 1.8, 0xd8e0e8, 0x9ab0c0);
+        this.drawBox(g, f.x, f.y, f.w, f.h, 1.8, 0xd8e0e8, 0x9ab0c0, 1, 0, rot);
         break;
       case 'cupboard':
-        this.drawBox(g, f.x, f.y, f.w, f.h, 1.6, 0x7a5a3a, 0x5a3a2a);
+        this.drawBox(g, f.x, f.y, f.w, f.h, 1.6, 0x7a5a3a, 0x5a3a2a, 1, 0, rot);
         break;
       case 'wardrobe':
-        this.drawBox(g, f.x, f.y, f.w, f.h, 2.0, 0x5a3a2a, 0x3a2418);
+        this.drawBox(g, f.x, f.y, f.w, f.h, 2.0, 0x5a3a2a, 0x3a2418, 1, 0, rot);
         break;
       case 'shelf':
-        this.drawBox(g, f.x, f.y, f.w, f.h, 1.6, 0x8a8a7a, 0x5a5a4a);
+        this.drawBox(g, f.x, f.y, f.w, f.h, 1.6, 0x8a8a7a, 0x5a5a4a, 1, 0, rot);
         break;
       case 'counter':
-        this.drawBox(g, f.x, f.y, f.w, f.h, 1.0, 0xc0b090, 0x8a7a60);
+        this.drawBox(g, f.x, f.y, f.w, f.h, 1.0, 0xc0b090, 0x8a7a60, 1, 0, rot);
         break;
       case 'desk':
-        this.drawBox(g, f.x, f.y, f.w, f.h, 0.8, 0x9a7a5a, 0x6a4a3a);
+        this.drawBox(g, f.x, f.y, f.w, f.h, 0.8, 0x9a7a5a, 0x6a4a3a, 1, 0, rot);
         break;
       case 'stove':
         // GĐ5: dark stove box + two burner dots
         // GĐ8: a gas stove has a blue-grey top (works without power)
-        this.drawBox(g, f.x, f.y, f.w, f.h, 0.9, f.gas ? 0x3a4a5e : 0x3a3a3e, 0x1a1a1a);
+        this.drawBox(g, f.x, f.y, f.w, f.h, 0.9, f.gas ? 0x3a4a5e : 0x3a3a3e, 0x1a1a1a, 1, 0, rot);
         break;
       case 'sink':
         // GĐ8: pale basin (tap water)
-        this.drawBox(g, f.x, f.y, f.w, f.h, 0.7, 0xb8c8d0, 0x7a8a98);
+        this.drawBox(g, f.x, f.y, f.w, f.h, 0.7, 0xb8c8d0, 0x7a8a98, 1, 0, rot);
         break;
       case 'tv':
         // GĐ8: dark screen on a stand
-        this.drawBox(g, f.x, f.y, f.w, f.h, 1.1, 0x1a1a22, 0x3a3a48);
+        this.drawBox(g, f.x, f.y, f.w, f.h, 1.1, 0x1a1a22, 0x3a3a48, 1, 0, rot);
         break;
     }
   }

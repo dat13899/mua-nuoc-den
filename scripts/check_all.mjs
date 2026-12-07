@@ -979,5 +979,15 @@ if (floatprompt.status !== 0) {
   failed = true;
   console.log(`!! check_floatprompt.mjs FAILED (exit ${floatprompt.status})`);
 }
+// fix-interior-orientation: divider walls + furniture follow the
+// house's orientation (local-frame generation + rot), not the world
+// axes — the 3D cutaway showed crooked walls and sideways furniture
+// in rotated houses. Fail-on-old: FAILS on master 0d58258.
+console.log('\n=== check_interior_orientation.mjs ===');
+const interiorOrientation = spawnSync(process.execPath, ['scripts/check_interior_orientation.mjs'], { stdio: 'inherit' });
+if (interiorOrientation.status !== 0) {
+  failed = true;
+  console.log(`!! check_interior_orientation.mjs FAILED (exit ${interiorOrientation.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

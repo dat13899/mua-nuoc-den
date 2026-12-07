@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import type { GameMap } from '../mapData';
 import { distToSegment, pointInPoly, polyBBox } from '../iso';
-import { DOOR_REACH, distToDoorOpening, isWallBlocked, moveAxisSeparated } from '../interior';
+import { DOOR_REACH, distToDoorOpening, isFurnitureBlocked, isWallBlocked, moveAxisSeparated } from '../interior';
 import { insideAnyWater } from '../zombies';
 import { ZONES, findZonePortals, type ZoneId } from '../zones';
 import { buildCity3D, type City3DBuildResult } from './cityMesh';
@@ -402,9 +402,11 @@ function isPlayerBlocked(map: GameMap, x: number, z: number): boolean {
     for (const [wx1, wz1, wx2, wz2] of act.interior.walls) {
       if (distToSegment(x, z, wx1, wz1, wx2, wz2) < 0.25) return true;
     }
-    for (const f of act.interior.furniture) {
-      if (Math.abs(x - f.x) < f.w * 0.5 + 0.22 && Math.abs(z - f.y) < f.h * 0.5 + 0.22) return true;
-    }
+    // fix-interior-orientation: furniture is rotated with the house,
+    // so the old inline AABB test blocked the empty corners outside
+    // a rotated piece and let the player clip its long sides — use
+    // the shared oriented test (same 0.22 margin as before).
+    if (isFurnitureBlocked(x, z, act.interior.furniture, 0.22)) return true;
   }
   return false;
 }

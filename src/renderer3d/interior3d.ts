@@ -208,6 +208,14 @@ export class Interior3DManager {
       });
       const mesh = new THREE.Mesh(new THREE.BoxGeometry(f.w, fh, f.h), mat);
       mesh.position.set(f.x, 0.22 + fh * 0.5, f.y);
+      // fix-interior-orientation: the mesh's long axis (BoxGeometry X)
+      // must follow the furniture's world angle f.rot. Three.js maps
+      // world (x, y) -> (x, z = y), and rotation.y = α sends +X to
+      // (cos α, 0, −sin α) — so α = −rot puts the long axis along
+      // (cos rot, 0, sin rot), exactly the wall convention in
+      // addWallSeg (rotation.y = −atan2(dz, dx)). Verified by the
+      // rotation-matrix assert in scripts/check_interior_orientation.mjs.
+      mesh.rotation.y = -(f.rot ?? 0);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       group.add(mesh);
