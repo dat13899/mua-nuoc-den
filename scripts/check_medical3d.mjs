@@ -61,7 +61,7 @@ try {
 const {
   MED3D, freshMedical3d, addWound3d, applyZombieHit, bandageWound,
   bandageWorstBleedingWound, startAntibiotics, antibioticsActive,
-  cureKnoxWithSerum, isBleeding, knoxStage, knoxHoursLeft,
+  cureKnoxWithSerum, isBleeding, isBandageDirty, knoxStage, knoxHoursLeft,
   tickMedical3d, serializeMedical3d, deserializeMedical3d,
 } = M;
 
@@ -256,7 +256,81 @@ check('knox odds: scratch 7% / laceration 25% / bite 100%',
   check('corrupt med3d field loads empty, does not throw', corrupt.wounds.length === 0 && corrupt.knox === null);
 }
 
-// --- 9. Wiring: main3d.ts uses the module, old boolean path is gone -----------
+// --- 9. Day jump: medical time must follow the jumped game-minutes ----
+// BUG (loop3-med-tick, eye-check on live): debugSetDay +2 days only moved
+// the Knox clock 68 -> 67h (the ~1h of frame ticks after the jump) and
+// wounds barely healed — debugSetDay changed state.day without ticking
+// medical at all. The fix wires every clock jump (debug day, debug
+// hour, cooking +10 min; sleep +4h already did) through advanceMedical.
+// The pure module already honours a big dtMin, so these behavioural
+// checks pin the semantics the wiring must deliver, and the static
+// checks pin the wiring itself.
+// Fail-on-old: FAILS on master 5826b29 (debugSetDay/debugSetTime have
+// no advanceMedical call, advanceMedical does not chunk long jumps).
+{
+  // NOTE: a jump is simulated the way advanceMedical() does it — in
+  // <=1h chunks. One 48h tickMedical3d call would be wrong here: dirt
+  // hits 100 and infection 96 inside the single call, so the wound
+  // would count as infected before it ever healed (and antibiotics /
+  // Knox-stage drains would use one rate for the whole jump). The
+  // chunking in advanceMedical is what makes long jumps correct.
+  const tickHours = (s, n, startMin) => {
+    let r = null;
+    for (let i = 0; i < n; i++) r = tickMedical3d(s, H, tickOpts(startMin + i * H));
+    return r;
+  };
+  // +2 days = 48 game-hours: Knox deathHours 60 -> 12h left, terminal.
+  const s = freshMedical3d();
+  s.knox = { startMin: 0, deathHours: 60, progressHours: 0 };
+  const r = tickHours(s, 48, 0);
+  check('day jump +2d: Knox progresses ~48h (60h death -> ~12h left)',
+    approx(s.knox.progressHours, 48) && approx(knoxHoursLeft(s), 12) && knoxStage(s) === 'terminal' && r.knoxDied === false,
+    `progress=${s.knox.progressHours} left=${knoxHoursLeft(s)} stage=${knoxStage(s)}`);
+  const r2 = tickHours(s, 12, 48 * H);
+  check('day jump +2d then +12h: Knox kills at 60h', r2.knoxDied === true, String(r2.knoxDied));
+  // +2 days on a bandaged scratch: healed (12h base, level-1 mult 1.08).
+  const w = freshMedical3d();
+  addWound3d(w, 'scratch', 'armL', 0, seqRng([0.99]));
+  bandageWound(w, w.wounds[0].id);
+  tickHours(w, 48, 0);
+  check('day jump +2d: bandaged scratch fully heals', w.wounds.length === 0, `left=${w.wounds.length}`);
+  // Bandage dirt: clean bandage ~24h -> dirt ~100 (>= 70 = dirty, the
+  // "Thay băng bẩn" button condition); ~12h -> dirt ~50, not dirty yet.
+  const d24 = freshMedical3d();
+  addWound3d(d24, 'laceration', 'armL', 0, seqRng([0.99]));
+  bandageWound(d24, d24.wounds[0].id);
+  tickMedical3d(d24, 24 * H, tickOpts(0));
+  check('bandage dirty after ~24h (dirt >= 70) -> rebandage button applies',
+    isBandageDirty(d24.wounds[0]) && d24.wounds[0].dirt >= 70, `dirt=${d24.wounds[0]?.dirt}`);
+  const d12 = freshMedical3d();
+  addWound3d(d12, 'laceration', 'armL', 0, seqRng([0.99]));
+  bandageWound(d12, d12.wounds[0].id);
+  tickMedical3d(d12, 12 * H, tickOpts(0));
+  check('bandage NOT dirty after ~12h (dirt ~50 < 70)',
+    !isBandageDirty(d12.wounds[0]) && d12.wounds[0].dirt < 70, `dirt=${d12.wounds[0]?.dirt}`);
+  // Wiring: every clock jump in main3d.ts ticks medical.
+  const main3d = readFileSync('src/renderer3d/main3d.ts', 'utf8');
+  const sliceBetween = (src, from, to) => {
+    const a = src.indexOf(from);
+    const b = src.indexOf(to, a + 1);
+    return a < 0 || b < 0 ? '' : src.slice(a, b);
+  };
+  const dayFn = sliceBetween(main3d, 'function debugSetDay', 'function debugSetWeather');
+  const timeFn = sliceBetween(main3d, 'function debugSetTime', 'function debugFindWalkable');
+  const advFn = sliceBetween(main3d, 'function advanceMedical', 'let inventory');
+  check('wiring: debugSetDay ticks medical by the jumped delta',
+    dayFn.includes('advanceMedical(nowAbsMin() - prevAbs)'), dayFn.slice(0, 120));
+  check('wiring: debugSetTime ticks medical by the jumped delta (forward only)',
+    timeFn.includes('advanceMedical(nowAbsMin() - prevAbs)'), timeFn.slice(0, 120));
+  check('wiring: cooking +10 min ticks medical',
+    main3d.includes('advanceMedical(r.minutes)'));
+  check('wiring: advanceMedical chunks long jumps into <=1h steps (antibiotics expiry / Knox stage changes mid-jump)',
+    advFn.includes('Math.min(60, remaining)') && advFn.includes('while (remaining > 0)'));
+  check('wiring: health modal offers "Thay băng bẩn" for a dirty bandage',
+    main3d.includes('data-rebandage-wound') && main3d.includes('isBandageDirty(w)'));
+}
+
+// --- 10. Wiring: main3d.ts uses the module, old boolean path is gone -----------
 {
   const main3d = readFileSync('src/renderer3d/main3d.ts', 'utf8');
   check('main3d imports medical3d', main3d.includes("from './medical3d'"));

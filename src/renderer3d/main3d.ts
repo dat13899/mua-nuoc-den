@@ -384,25 +384,41 @@ let heliPullAcc = 0;
 /** Phút game tuyệt đối hiện tại (mốc cho vết thương / Knox / kháng sinh). */
 function nowAbsMin(): number { return absoluteGameMinutes(state.day, state.gameMinutes); }
 /** Tiến thời gian y tế thêm dtMin phút game, áp HP và cập nhật gương
- *  bleeding. Trả true khi Knox giết trong nhịp này. */
+ *  bleeding. Trả true khi Knox giết trong nhịp này.
+ *  Nhảy dài (ngủ 4h, đặt ngày debug +2 ngày, nấu ăn) được CHIA NHỎ
+ *  thành từng giờ game rồi mới gọi tickMedical3d từng giờ: gọi 1 lần
+ *  cho cả 48h sẽ tính sai — kháng sinh chỉ còn 12h liệu trình mà vẫn
+ *  được tính 0,5× cho cả 48h, Knox đổi giai đoạn / vết thương nhiễm
+ *  trùng giữa chừng cũng không được tính đúng mức rút máu theo giai
+ *  đoạn. Nhịp frame thường chỉ ~0,07 phút nên vẫn là 1 chunk duy
+ *  nhất, hành vi chơi thường không đổi. */
 function advanceMedical(dtMin: number): boolean {
   if (dtMin <= 0) return false;
-  const r = tickMedical3d(med3d, dtMin, {
-    nowMin: nowAbsMin() - dtMin,
-    medicalLevel: deep.skills.medical.level,
-    fed: state.food > 50,
-    hydrated: state.water > 50,
-  });
-  if (r.hpDelta !== 0) state.hp = Math.max(0, Math.min(state.maxHp, state.hp + r.hpDelta));
-  state.bleeding = isBleeding(med3d);
-  for (const _id of r.healedIds) showToast('🩹 Một vết thương đã lành hẳn!');
-  if (r.knoxStage !== lastKnoxStage) {
-    if (r.knoxStage === 'nausea') showToast('🤢 Bạn thấy buồn nôn… (nhiễm Knox đang tiến triển!)');
-    else if (r.knoxStage === 'fever') showToast('🤒 Sốt cao! Nhiễm Knox đang nặng lên — tìm huyết thanh ngay!');
-    else if (r.knoxStage === 'terminal') showToast('☠️ Hấp hối vì nhiễm Knox — chỉ huyết thanh mới cứu được!');
-    lastKnoxStage = r.knoxStage;
+  let died = false;
+  let remaining = dtMin;
+  while (remaining > 0) {
+    const step = Math.min(60, remaining);
+    const r = tickMedical3d(med3d, step, {
+      // nowAbsMin() là mốc SAU khi đồng hồ đã nhảy; trừ đi phần
+      // chưa tick để nowMin là đầu của giờ game đang tick.
+      nowMin: nowAbsMin() - remaining,
+      medicalLevel: deep.skills.medical.level,
+      fed: state.food > 50,
+      hydrated: state.water > 50,
+    });
+    if (r.hpDelta !== 0) state.hp = Math.max(0, Math.min(state.maxHp, state.hp + r.hpDelta));
+    state.bleeding = isBleeding(med3d);
+    for (const _id of r.healedIds) showToast('🩹 Một vết thương đã lành hẳn!');
+    if (r.knoxStage !== lastKnoxStage) {
+      if (r.knoxStage === 'nausea') showToast('🤢 Bạn thấy buồn nôn… (nhiễm Knox đang tiến triển!)');
+      else if (r.knoxStage === 'fever') showToast('🤒 Sốt cao! Nhiễm Knox đang nặng lên — tìm huyết thanh ngay!');
+      else if (r.knoxStage === 'terminal') showToast('☠️ Hấp hối vì nhiễm Knox — chỉ huyết thanh mới cứu được!');
+      lastKnoxStage = r.knoxStage;
+    }
+    if (r.knoxDied) died = true;
+    remaining -= step;
   }
-  return r.knoxDied;
+  return died;
 }
 let inventory: InvStack[] = [];
 let containerLootCache = new Map<string, InvStack[]>();
@@ -2575,9 +2591,12 @@ function renderCookModal(): void {
         removeItem(id, 1);
       }
       // 10 game-minutes pass at the fire (day rollover handled here —
-      // the same wrap the main clock does in animate()).
+      // the same wrap the main clock does in animate()). Y tế tick
+      // theo 10 phút đó như mọi lần nhảy đồng hồ khác (ngủ / đặt
+      // ngày / đặt giờ) — không tick thì Knox/lành/băng bẩn đứng yên.
       state.gameMinutes += r.minutes;
       if (state.gameMinutes >= 24 * 60) { state.gameMinutes -= 24 * 60; state.day++; showToast(`🌅 Ngày ${state.day} tại Hà Nội 2026`); }
+      if (advanceMedical(r.minutes)) { triggerGameOver('☣️ Chết vì nhiễm Knox'); closeAllModals(); syncHud(); saveGame(true); return; }
       if (!addItem(r.makes, 1)) { showToast('⚠️ Túi quá nặng — món ăn rơi mất!'); }
       addXp('survival', r.xp);
       playLootChime();
@@ -3170,10 +3189,15 @@ function debugModeForHour(h: number): 'day' | 'sunset' | 'night' {
 
 /** Debug: set the in-game clock. Sky/lighting follow the hour (day 06-17,
  *  sunset 17-20, night otherwise) via the same applySkyLighting the
- *  natural clock uses. */
+ *  natural clock uses. Nhảy TỚI (giờ mới > giờ hiện tại) thì tick y tế
+ *  theo đúng số phút đã nhảy — Knox / lành vết thương / băng bẩn chạy
+ *  theo giờ game, không theo frame; quay NGƯỢC giờ thì không tick
+ *  (không tua ngược được thời gian y tế, chỉ tua tới). */
 function debugSetTime(hour: number): void {
+  const prevAbs = nowAbsMin();
   state.gameMinutes = hour * 60;
   applySkyLighting(debugModeForHour(hour));
+  if (advanceMedical(nowAbsMin() - prevAbs)) { triggerGameOver('☣️ Chết vì nhiễm Knox'); return; }
   syncHud();
   showToast(`🕐 Debug: đặt giờ ${String(hour).padStart(2, '0')}:00`);
 }
@@ -3219,11 +3243,18 @@ async function debugTeleportSpawn(slug: string, label: string): Promise<void> {
 }
 
 /** Debug: jump to a day number (power/water cut at day >= 14, helicopter
- *  from day >= 2 at 14:00). Time-of-day is kept; only the day changes. */
+ *  from day >= 2 at 14:00). Time-of-day is kept; only the day changes.
+ *  BUG CŨ (loop3-med-tick): chỉ đổi state.day, không tick y tế —
+ *  nhảy +2 ngày mà đồng hồ Knox chỉ nhích ~1 giờ (phần chạy theo
+ *  frame sau đó), vết thương gần như không lành, băng không bẩn.
+ *  Nay tick y tế theo đúng (ngày mới − ngày cũ) × 1440 phút; nhảy
+ *  NGƯỢC ngày thì không tick (không tua ngược được thời gian y tế). */
 function debugSetDay(day: number): void {
   if (gamePhase !== 'playing') { showToast('⚠️ Debug: bắt đầu chơi rồi mới đặt ngày!'); return; }
   if (!Number.isFinite(day) || day < 1) { showToast('⚠️ Debug: nhập số ngày >= 1!'); return; }
+  const prevAbs = nowAbsMin();
   state.day = Math.floor(day);
+  if (advanceMedical(nowAbsMin() - prevAbs)) { triggerGameOver('☣️ Chết vì nhiễm Knox'); return; }
   syncHud();
   showToast(`📅 Debug: nhảy tới ngày ${state.day}${state.day >= 14 ? ' (điện/nước đã cắt)' : state.day >= 2 ? ' (trực thăng có thể xuất hiện lúc 14:00)' : ''}`);
 }
