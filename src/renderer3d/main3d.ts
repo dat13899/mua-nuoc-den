@@ -71,6 +71,13 @@ import {
   openSupplyDrop, pickSupplyDropSpot, unopenedCountForZone,
   type SupplyDropCrate,
 } from './supplydrop3d';
+import {
+  QUEST3D, checkQuestDelivery, completeQuest, deserializeQuest,
+  ensureQuestForDay, freshRadioQuest3d, markQuestBroadcast,
+  pendingQuestBroadcast, questGiverName, questSpotLabel,
+  resolveQuestAnchor, serializeQuest,
+  type RadioQuestState3D,
+} from './radioquest3d';
 
 // --- Item Catalog (real weight-based inventory matching 2D survival) --------
 interface ItemDef {
@@ -343,6 +350,28 @@ const traderGroup = new THREE.Group();
 traderGroup.visible = false;
 scene.add(traderGroup);
 
+// loop6-radioquest: mesh người nhờ giúp qua đài — thân xanh ngọc +
+// vòng xanh nhạt, khác hẳn thương nhân vàng hổ phách + NPC xanh lá;
+// ẩn khi không có nhiệm vụ mở ở quận này (refreshQuestVisual điều
+// khiển). Đứng ở 1 trong 4 điểm hẹn (cùng landmark với thương nhân
+// nhưng khác ngày / khác người).
+const questGroup = new THREE.Group();
+{
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.38, 0.85, 6, 10), new THREE.MeshLambertMaterial({ color: 0x2e8b8b }));
+  body.position.y = 0.88; body.castShadow = true;
+  const satchel = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.4, 0.2), new THREE.MeshLambertMaterial({ color: 0x5b3a1a }));
+  satchel.position.set(0, 1.0, -0.36); satchel.castShadow = true;
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 10), new THREE.MeshLambertMaterial({ color: 0xf2cfa8 }));
+  head.position.y = 1.66; head.castShadow = true;
+  const hat = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.34, 0.1, 12), new THREE.MeshLambertMaterial({ color: 0x1f5f5f }));
+  hat.position.y = 1.88; hat.castShadow = true;
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.78, 24), new THREE.MeshBasicMaterial({ color: 0x7fd4ff, side: THREE.DoubleSide }));
+  ring.rotation.x = -Math.PI / 2; ring.position.y = 0.18;
+  questGroup.add(body, satchel, head, hat, ring);
+}
+questGroup.visible = false;
+scene.add(questGroup);
+
 const aimRing = new THREE.Mesh(
   new THREE.RingGeometry(0.4, 0.58, 20),
   new THREE.MeshBasicMaterial({ color: 0xff5a5a, side: THREE.DoubleSide, transparent: true, opacity: 0.75 }),
@@ -469,6 +498,14 @@ let traderAnchor: TraderAnchor | null = null;
 /** Giỏ chọn trong modal trader — reset mỗi lần mở modal. */
 const tradeBuy: Record<string, number> = {};
 const tradePay: Record<string, number> = {};
+/** loop6-radioquest: nhiệm vụ cứu trợ qua đài — tối đa 1 nhiệm vụ
+ *  mở tại một thời điểm (field save `radioQuest`, save cũ không có
+ *  thì không nhiệm vụ mở). */
+let quest: RadioQuestState3D = freshRadioQuest3d();
+/** Vị trí đứng hôm nay của người nhờ giúp trên quận hiện tại (tính
+ *  lại mỗi lần loadZone / đổi ngày); null khi không có nhiệm vụ mở
+ *  hoặc người đó ở quận khác / map thiếu landmark. */
+let questAnchor: { x: number; z: number; label: string; traderName: string; zone: string; zoneSlug: string; giverName: string } | null = null;
 /** Radio cố định trên bàn đồn công an gần nhất của quận hiện tại
  *  (tính lại mỗi lần loadZone từ map.pois kind 'police'); null khi
  *  quận không có đồn công an nào. */
@@ -707,6 +744,56 @@ function refreshTraderVisual(): void {
   }
   traderGroup.position.set(traderAnchor.x, 0, traderAnchor.z);
   traderGroup.visible = true;
+}
+
+/** loop6-radioquest: đặt lại mesh + anchor người nhờ giúp cho
+ *  quận/ngày hiện tại. Key-guard nên gọi mỗi frame vẫn rẻ. Chỉ hiện
+ *  khi có nhiệm vụ ĐANG MỞ ở đúng quận này — nhiệm vụ xong/quá hạn
+ *  thì người đó "rời đi" (ẩn), chờ nhiệm vụ mới. */
+let questVisualKey = '';
+function refreshQuestVisual(): void {
+  quest = ensureQuestForDay(quest, state.day).state;
+  const key = `${state.zoneSlug}:${quest.status}:${quest.dayIssued}:${quest.spotIdx}`;
+  if (key === questVisualKey) return;
+  questVisualKey = key;
+  const specZone = TRADER_SPOTS[quest.spotIdx]?.zoneSlug;
+  if (quest.status !== 'open' || !specZone || specZone !== state.zoneSlug) {
+    questAnchor = null;
+    questGroup.visible = false;
+    return;
+  }
+  questAnchor = currentMap ? resolveQuestAnchor(currentMap, quest.spotIdx) : null;
+  if (!questAnchor) {
+    questGroup.visible = false;
+    return;
+  }
+  questGroup.position.set(questAnchor.x, 0, questAnchor.z);
+  questGroup.visible = true;
+}
+
+/** loop6-radioquest: giao đồ ở điểm hẹn — đủ đồ thì trừ ĐÚNG số
+ *  lượng yêu cầu + cộng thưởng (theo bậc đã roll lúc phát nhiệm
+ *  vụ), thiếu thì từ chối (không trừ gì). Túi không còn chỗ cho
+ *  thưởng thì cũng từ chối trước khi trừ đồ, để không mất đồ oan. */
+function deliverQuestAtSpot(): void {
+  if (!questAnchor || quest.status !== 'open') return;
+  const chk = checkQuestDelivery(quest, state.day, (id) => countItem(id));
+  if (!chk.ok) { showToast(`📻 ${chk.reason}`); return; }
+  const rewardWeight = quest.reward.reduce((s, r) => s + (ITEMS[r.id]?.weight ?? 0.2) * r.qty, 0);
+  const freedWeight = (ITEMS[quest.itemId]?.weight ?? 0.2) * quest.qty;
+  if (totalWeight() - freedWeight + rewardWeight > state.maxWeight + 0.01) {
+    showToast('📻 Túi đầy — dọn chỗ cho phần thưởng rồi quay lại giao đồ.');
+    return;
+  }
+  removeItem(quest.itemId, quest.qty);
+  const rewardText = quest.reward.map((r) => `${ITEMS[r.id]?.name ?? r.id} ×${r.qty}`).join(', ');
+  for (const r of quest.reward) addItem(r.id, r.qty);
+  const giver = questGiverName(quest.spotIdx);
+  quest = completeQuest(quest);
+  questVisualKey = '';
+  playLootChime();
+  showToast(`✅ Đã giúp ${giver}! Nhận thưởng: ${rewardText} (đã hoàn thành ${quest.completedCount} nhiệm vụ${quest.completedCount >= QUEST3D.veteranAfter ? ' — từ giờ nhiệm vụ sau thưởng tốt hơn 1 bậc!' : ''})`);
+  syncHud(); saveGame(true);
 }
 
 function nearestTrap(maxD: number = TRAPS3D.reach): Trap3D | null {
@@ -1416,6 +1503,9 @@ function saveGame(silent = true): void {
       // không có thì load với không thùng nào; thùng đã mở giữ
       // opened=true + loot=[] nên không bao giờ hồi lại).
       supplyDrops,
+      // loop6-radioquest: nhiệm vụ cứu trợ qua đài (optional — save
+      // cũ không có thì không nhiệm vụ mở, không bump version).
+      radioQuest: serializeQuest(quest),
     }));
     if (!silent) showToast('💾 Đã lưu tiến trình!');
   } catch { /* ignore */ }
@@ -2778,6 +2868,14 @@ function tryInteractE(): void {
     openTraderModal();
     return;
   }
+  // 0b) loop6-radioquest: người nhờ giúp qua đài — BƯỚC NGAY SAU
+  // thương nhân (cùng họ điểm hẹn ngoài trời; prompt nổi cũng hiện
+  // quest ngay sau trader). Đủ đồ thì giao + nhận thưởng, thiếu thì
+  // từ chối — xem deliverQuestAtSpot.
+  if (questAnchor && quest.status === 'open' && Math.hypot(questAnchor.x - player.x, questAnchor.z - player.z) < QUEST3D.reach) {
+    deliverQuestAtSpot();
+    return;
+  }
   // 1) Recruit NPC: chưa chiêu mộ thì [E] chiêu mộ (như cũ); đã chiêu mộ
   // thì [E] mở modal trao đổi đồ (loop5-barter). NPC bị từ chối vì
   // ép giá thì chỉ hiện toast, không mở modal.
@@ -3448,6 +3546,10 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
     // loop5-trader: restore vị trí hôm nay + stock (save cũ thiếu ->
     // fresh; ngày lệch thì tickTrader roll lại ngay sau loadZone).
     trader = deserializeTrader(restore.trader);
+    // loop6-radioquest: restore nhiệm vụ cứu trợ (save cũ thiếu ->
+    // không nhiệm vụ mở; ngày lệch thì ensureQuestForDay roll lại
+    // / hết hạn ngay sau loadZone).
+    quest = deserializeQuest(restore.radioQuest);
     // loop5-supplydrop: restore thùng tiếp tế per-zone (save cũ thiếu
     // -> không thùng nào; thùng đã mở trong save giữ nguyên đã mở).
     if (Array.isArray(restore.supplyDrops)) {
@@ -3478,6 +3580,10 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
   // loop5-trader: mesh thương nhân theo quận/ngày hiện tại (ngày lệch
   // sau load save thì ensureTraderForDay roll lại trong này).
   refreshTraderVisual();
+  // loop6-radioquest: mesh người nhờ giúp theo quận/ngày hiện tại
+  // (ngày lệch sau load save thì ensureQuestForDay roll lại / hết
+  // hạn trong này).
+  refreshQuestVisual();
   // loop5-supplydrop: crate visuals follow the restored crates
   // (zone-filtered, unopened only). Runs on both paths like traps.
   refreshSupplyDropVisuals();
@@ -3937,6 +4043,15 @@ function animate(): void {
       // pin; nhóm zombie lảng vảng sau trực thăng cũng kéo nhẹ mỗi giờ.
       if (nowAbsMin() < radio.heliLingerUntilAbsMin) alertZombies(player.x, player.z, RADIO3D.heliPullRadius);
       {
+        // loop6-radioquest: nhiệm vụ theo lịch ngày — quá hạn thì
+        // hết (toast 1 lần), nhiệm vụ mới phát thì đài báo ở slot
+        // tới (tin 'quest', sau cảnh báo trực thăng/cắt điện).
+        const qEnsured = ensureQuestForDay(quest, state.day);
+        quest = qEnsured.state;
+        if (qEnsured.justExpired) {
+          showToast(`📻 Nhiệm vụ cứu trợ của ${questGiverName(quest.spotIdx)} ở ${questSpotLabel(quest.spotIdx)} đã quá hạn — đài sẽ báo chi tiết ở bản tin tới.`);
+        }
+        const questBc = pendingQuestBroadcast(quest, ITEMS[quest.itemId]?.name);
         const herds = [0, 1, 2, 3, 4, 5].map((i) => zombieAi.herdTarget(i));
         const r = tickRadio(radio, nowAbsMin(), nowAbsMin() - prevAbsMin, {
           hasRadio: countItem('radio') > 0,
@@ -3949,10 +4064,19 @@ function animate(): void {
           zombiesNear100: zombies.reduce((n, z) => n + (z.alive && Math.hypot(z.x - player.x, z.z - player.z) <= 100 ? 1 : 0), 0),
           // loop5-supplydrop: đài cảnh báo thả hàng theo tên quận.
           supplyDropArea: ZONES[SLUG_TO_ZONE[state.zoneSlug] ?? 'hoang_cau'].name,
+          // loop6-radioquest: tin nhiệm vụ cứu trợ đang chờ phát.
+          questPending: questBc !== null,
+          questText: questBc?.text,
         });
         for (let i = 0; i < r.batteriesUsed; i++) removeItem('battery', 1);
         if (r.wentSilent) showToast('📻 Radio đã hết pin và tự tắt! Tìm Pin AA để nghe tiếp.');
         for (const b of r.broadcasts) showToast(b.text);
+        // loop6-radioquest: tin nhiệm vụ vừa phát xong thì đánh dấu
+        // đã báo (không phát lại) + lưu ngay để load lại không báo nữa.
+        if (questBc && r.broadcasts.some((b) => b.kind === 'quest')) {
+          quest = markQuestBroadcast(quest, questBc.mode);
+          saveGame(true);
+        }
       }
     }
 
@@ -4166,21 +4290,36 @@ function animate(): void {
     trader = ensureTraderForDay(trader, state.day);
     refreshTraderVisual();
 
+    // loop6-radioquest: đổi ngày -> nhiệm vụ mới / quá hạn (lazy);
+    // mesh người nhờ giúp theo quận hiện tại.
+    refreshQuestVisual();
+
     // Context prompt
     let promptText = '';
     const nearTrader = (traderAnchor && Math.hypot(traderAnchor.x - player.x, traderAnchor.z - player.z) < TRADER3D.reach) ? traderAnchor : null;
-    const nearNpc = !nearTrader ? worldMgr.npcs.find((n) => Math.hypot(n.x - player.x, n.z - player.z) < BARTER3D.interactReach) : undefined;
-    const nearBk = !nearNpc ? worldMgr.bunkers.find((b) => !b.looted && Math.hypot(b.x - player.x, b.z - player.z) < 4.5) : null;
+    // loop6-radioquest: người nhờ giúp — NGAY SAU thương nhân trong
+    // cả handler [E] lẫn chuỗi prompt (cùng họ điểm hẹn ngoài trời).
+    const nearQuest = (!nearTrader && questAnchor && quest.status === 'open' && Math.hypot(questAnchor.x - player.x, questAnchor.z - player.z) < QUEST3D.reach) ? questAnchor : null;
+    // Chuỗi prompt dài của quest tính sẵn ở đây (trước nearF) để
+    // nhánh else-if bên dưới ngắn gọn.
+    const questPromptText = nearQuest
+      ? `📻 [E] Giao ${quest.qty}× ${ITEMS[quest.itemId]?.name ?? quest.itemId} cho ${questGiverName(quest.spotIdx)} (${questSpotLabel(quest.spotIdx)}) — có ${countItem(quest.itemId)}/${quest.qty} · hạn ngày ${quest.deadlineDay}`
+      : '';
+    const nearNpc = !nearTrader && !nearQuest ? worldMgr.npcs.find((n) => Math.hypot(n.x - player.x, n.z - player.z) < BARTER3D.interactReach) : undefined;
+    const nearBk = !nearNpc && !nearQuest ? worldMgr.bunkers.find((b) => !b.looted && Math.hypot(b.x - player.x, b.z - player.z) < 4.5) : null;
     // loop2-radio: radio cố định trên bàn đồn công an gần nhất.
-    const nearRadio = (!nearNpc && !nearBk && policeRadioSpot && !radio.policeTaken && Math.hypot(policeRadioSpot.x - player.x, policeRadioSpot.z - player.z) < 4.5) ? policeRadioSpot : null;
-    const nearP = (!nearNpc && !nearBk && !nearRadio) ? fxMgr.portals.find((p) => Math.hypot(p.x - player.x, p.z - player.z) < 5.5) : null;
-    const nearG = (!nearNpc && !nearBk && !nearRadio && !nearP) ? fxMgr.generators.find((g) => Math.hypot(g.x - player.x, g.z - player.z) < GENERATOR3D.interactReach) : null;
+    const nearRadio = (!nearNpc && !nearBk && !nearQuest && policeRadioSpot && !radio.policeTaken && Math.hypot(policeRadioSpot.x - player.x, policeRadioSpot.z - player.z) < 4.5) ? policeRadioSpot : null;
+    const nearP = (!nearNpc && !nearBk && !nearRadio && !nearQuest) ? fxMgr.portals.find((p) => Math.hypot(p.x - player.x, p.z - player.z) < 5.5) : null;
+    const nearG = (!nearNpc && !nearBk && !nearRadio && !nearP && !nearQuest) ? fxMgr.generators.find((g) => Math.hypot(g.x - player.x, g.z - player.z) < GENERATOR3D.interactReach) : null;
+    // (nearF/nearC/nearD/nearV bên dưới KHÔNG cần guard !nearQuest:
+    // chuỗi if/else đã xét nearQuest trước chúng nên prompt vẫn đúng.)
     const nearF = (!nearNpc && !nearBk && !nearRadio && !nearP && !nearG) ? findNearestIndoorContainer() : null;
     // loop5-supplydrop: thùng tiếp tế NGAY SAU tủ (cùng họ container).
     const nearC = (!nearNpc && !nearBk && !nearRadio && !nearP && !nearG && !nearF) ? nearestSupplyDrop() : null;
     const nearD = (!nearNpc && !nearBk && !nearRadio && !nearP && !nearF && !nearG && !nearC) ? findNearestDoor(currentMap) : null;
     const nearV = (!nearNpc && !nearBk && !nearRadio && !nearP && !nearF && !nearD && !nearG && !nearC && !drivingVehicle) ? vehicleMgr.findNearest(player.x, player.z, 4.2) : null;
     if (nearTrader) promptText = `💰 [E] Giao dịch với ${nearTrader.traderName} (${nearTrader.label})`;
+    else if (nearQuest) promptText = questPromptText;
     else if (nearNpc) {
       const ni = worldMgr.npcs.indexOf(nearNpc);
       const bs = npcBarter[ni];

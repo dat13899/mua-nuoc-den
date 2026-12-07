@@ -1190,6 +1190,20 @@ if (supplydrop3d.status !== 0) {
   failed = true;
   console.log(`!! check_supplydrop3d.mjs FAILED (exit ${supplydrop3d.status})`);
 }
+// Nhiệm vụ cứu trợ qua đài phát sóng (loop6-radioquest): người sống
+// sót khác nhờ đồ qua đài Knox (lịch hash theo ngày, ~50% số ngày,
+// tối đa 1 nhiệm vụ mở), tin 'quest' phát ở slot 6 giờ (sau cảnh
+// báo trực thăng/thả hàng/cắt điện), giao đủ thì trừ đúng số +
+// thưởng đúng bậc (không serum), giao thiếu bị từ chối, quá hạn thì
+// hết (đài báo "đã quá hạn"), hoàn thành 3 nhiệm vụ thì nhiệm vụ sau
+// thưởng +1 bậc, save/load giữ nhiệm vụ + số lần hoàn thành.
+// Fail-on-old: FAILS on master fc7100f (no radioquest3d.ts).
+console.log('\n=== check_radioquest3d.mjs ===');
+const radioquest3d = spawnSync(process.execPath, ['scripts/check_radioquest3d.mjs'], { stdio: 'inherit' });
+if (radioquest3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_radioquest3d.mjs FAILED (exit ${radioquest3d.status})`);
+}
 // Deep medical 3D (loop1-medical): Knox infection + wounds (scratch /
 // laceration / bite), dirty bandages, antibiotics slowing Knox, serum
 // curing Knox at the cost of 1 serum count. Fail-on-old: FAILS on
