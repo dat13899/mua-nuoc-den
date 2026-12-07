@@ -100,8 +100,8 @@ check('touch pills: hidden while driving / panel open even with options',
   eq(contextButtons({ ...baseCtx, interactOptions: opts3, driving: true }), []) &&
   eq(contextButtons({ ...baseCtx, interactOptions: opts3, panelOpen: true }), []),
   '');
-check('touch pills: interact2/3 have no PC key (check_mobile keeps 31 mapped keys)',
-  Object.keys(TOUCH_ACTION_KEY).length === 31 && !('interact2' in TOUCH_ACTION_KEY) &&
+check('touch pills: interact2/3 have no PC key (32 mapped keys: 31 + shove, fix-shove)',
+  Object.keys(TOUCH_ACTION_KEY).length === 32 && !('interact2' in TOUCH_ACTION_KEY) &&
   !('interact3' in TOUCH_ACTION_KEY),
   String(Object.keys(TOUCH_ACTION_KEY).length));
 check('touch pills: interact2/3 still have a (fallback) label + held=false',

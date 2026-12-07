@@ -54,9 +54,9 @@ check('controls: Space row is in group Chiến đấu, action Xô ngã zombie',
   JSON.stringify(spaceRow));
 check('controls: Space is used exactly once (no code sharing to declare)',
   PC_CONTROL_ROWS.filter((r) => r.codes.includes('SPACE')).length === 1, '');
-check('controls: R row untouched (other worker owns it)',
-  PC_CONTROL_ROWS.some((r) => r.key === 'R' && r.action === 'Nạp đạn / Sửa / Thông nòng'),
-  'R row changed');
+check('controls: R row is reload-only (fix-interact-loot changed it after fix-shove)',
+  PC_CONTROL_ROWS.some((r) => r.key === 'R' && r.action === 'Nạp đạn / Thông nòng'),
+  'R row is not reload-only');
 check('controls: Controls/Help render Space from the table (no hard-code)',
   controlLines(true).some((l) => l === 'Space — Xô ngã zombie') &&
   controlLineCount(true) === PC_CONTROL_ROWS.length + 6 + 1 + TOUCH_CONTROL_ROWS.length,
