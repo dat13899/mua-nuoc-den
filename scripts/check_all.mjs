@@ -870,5 +870,20 @@ if (graze.status !== 0) {
   failed = true;
   console.log(`!! check_graze.mjs FAILED (exit ${graze.status})`);
 }
+// GĐ81 Animal sleep: a calm deer / fawn / rabbit at night (22:00-05:00)
+// lies down to sleep (B42 — animals have three actions: walk, eat,
+// sleep; sleeping leaves "Flattened herbs" + "Tuft of fur" tracks) —
+// head on the ground for 1-3 game-hours, 4m less alert while asleep,
+// and a loud noise within earshot startles it awake the same frame.
+// ⚠️ TWO deviations from vanilla by the brief's design (see
+// animals.ts): vanilla has NO fixed sleep window (herds sleep 60
+// game-min on a 1500-1900 min timer) and NO noise sense at all
+// ("Neither does a gunshot"). Ambient wildlife, never saved.
+console.log('\n=== check_animalsleep.mjs ===');
+const animalsleep = spawnSync(process.execPath, ['scripts/check_animalsleep.mjs'], { stdio: 'inherit' });
+if (animalsleep.status !== 0) {
+  failed = true;
+  console.log(`!! check_animalsleep.mjs FAILED (exit ${animalsleep.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

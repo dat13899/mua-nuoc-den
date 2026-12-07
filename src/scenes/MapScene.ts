@@ -142,6 +142,7 @@ import {
   deerThreat,
   fawnThreat,
   findButcherKnife,
+  isAnimalNightHour,
   pickFawnNearDoe,
   pickHerdComposition,
   pickRabbitSpawn,
@@ -3309,6 +3310,8 @@ export class MapScene extends Phaser.Scene {
         trailDist: 0,
         grazeT: 0,
         grazeRolls: 0,
+        sleepT: 0,
+        sleepRolls: 0,
       });
     }
   }
@@ -3320,6 +3323,11 @@ export class MapScene extends Phaser.Scene {
    * owns the notice + the respawn trickle. */
   private updateRabbits(dt: number): void {
     const sneaking = this.sneaking;
+    // GĐ81: the animals' night (22:00-05:00) + the live noises —
+    // a sleeping rabbit wakes at daybreak and startles at a loud
+    // noise (a gunshot / car crash / house alarm within earshot).
+    const night = isAnimalNightHour(clockParts(this.clockMin).hour);
+    const noises = this.noises;
     const bledOut: Rabbit[] = [];
     for (const r of this.rabbits) {
       const ox = r.x;
@@ -3332,6 +3340,8 @@ export class MapScene extends Phaser.Scene {
         sneaking,
         this.zombies,
         (x, y) => this.isBlocked(x, y),
+        night,
+        noises,
       );
       if (fled && !this.rabbitNoticed) {
         this.rabbitNoticed = true;
@@ -3393,6 +3403,8 @@ export class MapScene extends Phaser.Scene {
             trailDist: 0,
             grazeT: 0,
             grazeRolls: 0,
+            sleepT: 0,
+            sleepRolls: 0,
           });
         }
       }
@@ -3554,6 +3566,8 @@ export class MapScene extends Phaser.Scene {
         trailDist: 0,
         grazeT: 0,
         grazeRolls: 0,
+        sleepT: 0,
+        sleepRolls: 0,
         sex,
       });
       return true;
@@ -3590,6 +3604,11 @@ export class MapScene extends Phaser.Scene {
    * the notice + the respawn trickle. */
   private updateDeer(dt: number): void {
     const sneaking = this.sneaking;
+    // GĐ81: the animals' night (22:00-05:00) + the live noises —
+    // a sleeping deer wakes at daybreak and startles at a loud
+    // noise (a gunshot / car crash / house alarm within earshot).
+    const night = isAnimalNightHour(clockParts(this.clockMin).hour);
+    const noises = this.noises;
     const bledOut: Deer[] = [];
     // GĐ79: the herd alarm (from last frame's fleeing set) + the
     // herd anchor (a calm deer grazes around the meadow, and
@@ -3612,6 +3631,8 @@ export class MapScene extends Phaser.Scene {
         herdAnchor,
         alarms,
         (x, y) => this.isGrassSpot(x, y), // GĐ80: grazing needs grass underfoot
+        night,
+        noises,
       );
       if (fled && !this.deerNoticed) {
         this.deerNoticed = true;
@@ -3778,6 +3799,8 @@ export class MapScene extends Phaser.Scene {
         trailDist: 0,
         grazeT: 0,
         grazeRolls: 0,
+        sleepT: 0,
+        sleepRolls: 0,
         motherId: p.motherId,
       });
     }
@@ -3792,6 +3815,11 @@ export class MapScene extends Phaser.Scene {
    * wanders freely, like a rabbit. */
   private updateFawns(dt: number): void {
     const sneaking = this.sneaking;
+    // GĐ81: the animals' night (22:00-05:00) + the live noises —
+    // a sleeping fawn wakes at daybreak and startles at a loud
+    // noise (a gunshot / car crash / house alarm within earshot).
+    const night = isAnimalNightHour(clockParts(this.clockMin).hour);
+    const noises = this.noises;
     const bledOut: Fawn[] = [];
     // GĐ79: the herd alarm, recomputed fresh — updateDeer already
     // ran this frame, so a doe that just bolted alarms her fawn
@@ -3817,6 +3845,8 @@ export class MapScene extends Phaser.Scene {
         anchor,
         alarms,
         (x, y) => this.isGrassSpot(x, y), // GĐ80: grazing needs grass underfoot
+        night,
+        noises,
       );
       if (fled && !this.fawnNoticed) {
         this.fawnNoticed = true;
@@ -3871,6 +3901,8 @@ export class MapScene extends Phaser.Scene {
             trailDist: 0,
             grazeT: 0,
             grazeRolls: 0,
+            sleepT: 0,
+            sleepRolls: 0,
             motherId: p.motherId,
           });
         }
@@ -20122,24 +20154,41 @@ export class MapScene extends Phaser.Scene {
     const p = worldToScreen(r.x, r.y, 0);
     const sx = Math.round(p.x);
     const sy = Math.round(p.y);
-    const hop = r.state === 'flee' ? Math.abs(Math.sin(r.phase)) * 3 : Math.abs(Math.sin(r.phase)) * 1;
+    // GĐ81: a sleeping rabbit lies flat — ears laid back along the
+    // ground, body low, breathing slowly (the phase advances
+    // slowly while sleeping). A sleeping rabbit must not read as
+    // a carcass: the body stays plump and the ears are visible,
+    // just flat.
+    const sleeping = r.state === 'sleep';
+    const hop = sleeping ? 0 : r.state === 'flee' ? Math.abs(Math.sin(r.phase)) * 3 : Math.abs(Math.sin(r.phase)) * 1;
+    const breath = sleeping ? Math.sin(r.phase) * 0.5 : 0;
     const dir = Math.sin(r.seed * 11) > 0 ? 1 : -1;
     // shadow
     g.fillStyle(0x000000, 0.22 * alpha);
     g.fillEllipse(sx, sy - 1, 12, 4);
-    // body (grey-brown)
+    // body (grey-brown) — low and flat while asleep
     g.fillStyle(0x8a7a63, alpha);
-    g.fillEllipse(sx, sy - 4 - hop, 12, 7);
-    // head
+    g.fillEllipse(sx, sy - (sleeping ? 3 : 4) - hop + breath, 12, sleeping ? 5 : 7);
+    // head — resting on the ground while asleep
     g.fillStyle(0x9a8a72, alpha);
-    g.fillCircle(sx + 5 * dir, sy - 6 - hop, 3.5);
-    // ears (long, upright — the rabbit silhouette)
-    g.fillStyle(0x8a7a63, alpha);
-    g.fillRect(sx + 3 * dir - 1, sy - 13 - hop, 2, 6);
-    g.fillRect(sx + 6 * dir - 1, sy - 13 - hop, 2, 6);
+    g.fillCircle(sx + 5 * dir, sy - (sleeping ? 3 : 6) - hop + breath, 3.5);
+    if (sleeping) {
+      // ears laid back flat along the ground (the sleeping tell —
+      // an alert rabbit's ears stand upright) — pointing AWAY from
+      // the facing direction, so they read as folded back
+      const ex = dir > 0 ? sx - 7 : sx + 1;
+      g.fillStyle(0x8a7a63, alpha);
+      g.fillRect(ex, sy - 6, 6, 2);
+      g.fillRect(ex, sy - 4, 6, 2);
+    } else {
+      // ears (long, upright — the rabbit silhouette)
+      g.fillStyle(0x8a7a63, alpha);
+      g.fillRect(sx + 3 * dir - 1, sy - 13 - hop, 2, 6);
+      g.fillRect(sx + 6 * dir - 1, sy - 13 - hop, 2, 6);
+    }
     // white tail puff
     g.fillStyle(0xe8e2d4, alpha);
-    g.fillCircle(sx - 6 * dir, sy - 4 - hop, 2);
+    g.fillCircle(sx - 6 * dir, sy - 4 - hop + breath, 2);
   }
 
   /** A dead rabbit: flat on the ground with a small blood pool, like
@@ -20165,29 +20214,60 @@ export class MapScene extends Phaser.Scene {
    * bob is a gallop, subtler than the rabbit's hop. GĐ80: a
    * grazing deer stands still with its head DOWN at the grass
    * (the B42 eat action) — neck sloped forward, head at grass
-   * level, antlers riding low, a torn grass tuft at its mouth. */
+   * level, antlers riding low, a torn grass tuft at its mouth.
+   * GĐ81: a sleeping deer LIES down (the B42 sleep action) —
+   * legs folded under, body low and flat, head resting on the
+   * ground, antlers lying low — breathing slowly. A sleeping deer
+   * must not read as a carcass: the body stays plump and the head
+   * is up off the ground on its neck, not flat like the dead one. */
   private drawDeer(g: Phaser.GameObjects.Graphics, d: Deer, alpha: number): void {
     const p = worldToScreen(d.x, d.y, 0);
     const sx = Math.round(p.x);
     const sy = Math.round(p.y);
     const grazing = d.state === 'graze';
+    const sleeping = d.state === 'sleep';
     // a grazing deer holds still — no gallop bob; the nibble lives
-    // in the head (the phase advances slowly while grazing)
-    const bob = grazing ? 0 : d.state === 'flee' ? Math.abs(Math.sin(d.phase)) * 2 : Math.abs(Math.sin(d.phase)) * 0.5;
+    // in the head (the phase advances slowly while grazing). A
+    // sleeping deer lies still too — the phase advances slowly so
+    // the body can breathe.
+    const bob = grazing || sleeping ? 0 : d.state === 'flee' ? Math.abs(Math.sin(d.phase)) * 2 : Math.abs(Math.sin(d.phase)) * 0.5;
+    const breath = sleeping ? Math.sin(d.phase) * 0.5 : 0;
     const dir = Math.sin(d.seed * 11) > 0 ? 1 : -1;
     // shadow
     g.fillStyle(0x000000, 0.22 * alpha);
     g.fillEllipse(sx, sy - 1, 20, 6);
-    // legs (thin, dark — a deer is all leg)
-    g.fillStyle(0x6b4f33, alpha);
-    g.fillRect(sx - 7, sy - 11, 2, 10);
-    g.fillRect(sx - 3, sy - 11, 2, 10);
-    g.fillRect(sx + 2, sy - 11, 2, 10);
-    g.fillRect(sx + 6, sy - 11, 2, 10);
-    // body (tawny brown)
+    if (sleeping) {
+      // legs folded under the body (no standing legs — the lying
+      // tell, next to the head on the ground)
+      g.fillStyle(0x6b4f33, alpha);
+      g.fillRect(sx - 8, sy - 3, 16, 2);
+    } else {
+      // legs (thin, dark — a deer is all leg)
+      g.fillStyle(0x6b4f33, alpha);
+      g.fillRect(sx - 7, sy - 11, 2, 10);
+      g.fillRect(sx - 3, sy - 11, 2, 10);
+      g.fillRect(sx + 2, sy - 11, 2, 10);
+      g.fillRect(sx + 6, sy - 11, 2, 10);
+    }
+    // body (tawny brown) — low and flat while asleep, breathing
     g.fillStyle(0x8a6a45, alpha);
-    g.fillEllipse(sx, sy - 10 - bob, 20, 10);
-    if (grazing) {
+    g.fillEllipse(sx, sy - (sleeping ? 7 : 10) - bob + breath, 20, sleeping ? 7 : 10);
+    if (sleeping) {
+      // head resting on the ground: neck lying forward along the
+      // ground, head at grass level (the sleeping tell — an alert
+      // deer's head is held high at sy-21)
+      g.fillStyle(0x8a6a45, alpha);
+      g.fillRect(sx + 5 * dir, sy - 8, 9, 3);
+      g.fillStyle(0x9a7a55, alpha);
+      g.fillCircle(sx + 13 * dir, sy - 5, 4);
+      // antlers (buck only) lie low with the head — short stubs
+      // at grass level, not the tall rack of an alert buck
+      if (d.sex === 'buck') {
+        g.fillStyle(0xd8cdb8, alpha);
+        g.fillRect(sx + 11 * dir - 1, sy - 11, 2, 5);
+        g.fillRect(sx + 14 * dir - 1, sy - 11, 2, 4);
+      }
+    } else if (grazing) {
       // head down at the grass: the nibble dips the head as it
       // tears grass (phase advances slowly while grazing)
       const nib = Math.abs(Math.sin(d.phase)) * 1.5;
@@ -20226,9 +20306,9 @@ export class MapScene extends Phaser.Scene {
         g.fillRect(sx + 5 * dir, sy - 27 - bob, 5, 2);
       }
     }
-    // white tail
+    // white tail — rides on the body's top edge (lower while asleep)
     g.fillStyle(0xe8e2d4, alpha);
-    g.fillCircle(sx - 10 * dir, sy - 11 - bob, 2);
+    g.fillCircle(sx - 10 * dir, sy - (sleeping ? 8 : 11) - bob + breath, 2);
   }
 
   /** GĐ75: a dead deer — flat on the ground with a big blood pool
@@ -20253,32 +20333,58 @@ export class MapScene extends Phaser.Scene {
    * a fawn never has them. White spots on the body are the tell at
    * a glance (real fawns are spotted). The bob is a small gallop,
    * like the deer's. GĐ80: a grazing fawn drops its head to the
-   * grass like an adult (same nibble, same grass tuft, 0.6x). */
+   * grass like an adult (same nibble, same grass tuft, 0.6x).
+   * GĐ81: a sleeping fawn LIES down like an adult (legs folded,
+   * body low and flat, head resting on the ground, ears flat,
+   * breathing slowly) — spots still visible, never antlers. */
   private drawFawn(g: Phaser.GameObjects.Graphics, f: Fawn, alpha: number): void {
     const p = worldToScreen(f.x, f.y, 0);
     const sx = Math.round(p.x);
     const sy = Math.round(p.y);
     const grazing = f.state === 'graze';
-    const bob = grazing ? 0 : f.state === 'flee' ? Math.abs(Math.sin(f.phase)) * 2 : Math.abs(Math.sin(f.phase)) * 0.5;
+    const sleeping = f.state === 'sleep';
+    const bob = grazing || sleeping ? 0 : f.state === 'flee' ? Math.abs(Math.sin(f.phase)) * 2 : Math.abs(Math.sin(f.phase)) * 0.5;
+    const breath = sleeping ? Math.sin(f.phase) * 0.5 : 0;
     const dir = Math.sin(f.seed * 11) > 0 ? 1 : -1;
     // shadow
     g.fillStyle(0x000000, 0.22 * alpha);
     g.fillEllipse(sx, sy - 1, 12, 4);
-    // legs (short, dark — a fawn is all leg, like its mother)
-    g.fillStyle(0x6b4f33, alpha);
-    g.fillRect(sx - 4, sy - 7, 2, 6);
-    g.fillRect(sx - 1, sy - 7, 2, 6);
-    g.fillRect(sx + 2, sy - 7, 2, 6);
-    g.fillRect(sx + 5, sy - 7, 2, 6);
-    // body (tawny brown, smaller than an adult deer)
+    if (sleeping) {
+      // legs folded under the body (no standing legs)
+      g.fillStyle(0x6b4f33, alpha);
+      g.fillRect(sx - 5, sy - 2, 10, 2);
+    } else {
+      // legs (short, dark — a fawn is all leg, like its mother)
+      g.fillStyle(0x6b4f33, alpha);
+      g.fillRect(sx - 4, sy - 7, 2, 6);
+      g.fillRect(sx - 1, sy - 7, 2, 6);
+      g.fillRect(sx + 2, sy - 7, 2, 6);
+      g.fillRect(sx + 5, sy - 7, 2, 6);
+    }
+    // body (tawny brown, smaller than an adult deer) — low and
+    // flat while asleep, breathing
+    const bodyY = sleeping ? sy - 4 + breath : sy - 6 - bob;
     g.fillStyle(0x8a6a45, alpha);
-    g.fillEllipse(sx, sy - 6 - bob, 12, 6);
-    // white spots (fawns are spotted — the tell at a glance)
+    g.fillEllipse(sx, bodyY, 12, sleeping ? 4 : 6);
+    // white spots (fawns are spotted — the tell at a glance) —
+    // they ride on the body's top edge, asleep or awake
     g.fillStyle(0xe8e2d4, alpha);
-    g.fillCircle(sx - 3, sy - 8 - bob, 1);
-    g.fillCircle(sx + 1, sy - 7 - bob, 1);
-    g.fillCircle(sx + 4, sy - 8 - bob, 1);
-    if (grazing) {
+    g.fillCircle(sx - 3, bodyY - 2, 1);
+    g.fillCircle(sx + 1, bodyY - 1, 1);
+    g.fillCircle(sx + 4, bodyY - 2, 1);
+    if (sleeping) {
+      // head resting on the ground: neck lying forward along the
+      // ground, head at grass level, ears flat (the sleeping tell
+      // — an alert fawn's head is held high at sy-13)
+      g.fillStyle(0x8a6a45, alpha);
+      g.fillRect(sx + 3 * dir, sy - 5, 6, 2);
+      g.fillStyle(0x9a7a55, alpha);
+      g.fillCircle(sx + 8 * dir, sy - 3, 2.5);
+      const ex = dir > 0 ? sx - 4 : sx + 1;
+      g.fillStyle(0x8a6a45, alpha);
+      g.fillRect(ex, sy - 6, 4, 2);
+      g.fillRect(ex, sy - 4, 4, 2);
+    } else if (grazing) {
       // head down at the grass, nibbling (same motion as an adult,
       // 0.6x — the ears ride low with the head, never antlers)
       const nib = Math.abs(Math.sin(f.phase)) * 1;
@@ -20305,9 +20411,9 @@ export class MapScene extends Phaser.Scene {
       g.fillRect(sx + 3 * dir - 1, sy - 17 - bob, 2, 4);
       g.fillRect(sx + 6 * dir - 1, sy - 17 - bob, 2, 4);
     }
-    // white tail
+    // white tail — rides on the body's top edge (lower while asleep)
     g.fillStyle(0xe8e2d4, alpha);
-    g.fillCircle(sx - 6 * dir, sy - 7 - bob, 1.5);
+    g.fillCircle(sx - 6 * dir, bodyY - 1, 1.5);
   }
 
   /** GĐ78: a dead fawn — flat on the ground with a small blood pool

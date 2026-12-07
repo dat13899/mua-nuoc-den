@@ -108,8 +108,8 @@ check('audit: butcher yields unchanged (rabbit 2+1+1+0, deer 6+1+2+5, fawn 2+1+1
 check('audit: GĐ15 traps untouched (still abstract catches, no live-animal entity there)',
   TRAP_ANIMALS.length > 0 && TRAP_ANIMALS.every((a) => typeof a.meat === 'number'),
   '');
-check('audit: the graze state exists in the Animal type (wander | flee | graze)',
-  animalsSrc.includes("state: 'wander' | 'flee' | 'graze'"),
+check('audit: the graze state exists in the Animal type (wander | flee | graze | sleep — GĐ81 adds sleep)',
+  animalsSrc.includes("state: 'wander' | 'flee' | 'graze' | 'sleep'"),
   '');
 
 // --- constants: the graze table --------------------------------------------
@@ -379,8 +379,8 @@ check('wiring: drawDeer has a graze branch — head down at the grass (state ===
 check('wiring: drawDeer draws the grass it is eating (a torn green tuft at the mouth)',
   deerFn.includes('0x5a8a3a') && deerFn.includes('0x7ab54a'),
   '');
-check('wiring: a grazing buck\'s antlers ride low with the head (antlers are drawn in the graze branch too)',
-  deerFn.includes("grazing") && deerFn.split("if (d.sex === 'buck')").length === 3,
+check('wiring: a grazing buck\'s antlers ride low with the head (antlers are drawn in the graze branch too — GĐ81: 3 buck branches now, alert + graze + sleep)',
+  deerFn.includes("grazing") && deerFn.split("if (d.sex === 'buck')").length === 4,
   '');
 check('wiring: drawFawn has a graze branch — head down at the grass, same nibble as an adult',
   fawnFn.includes("f.state === 'graze'") && fawnFn.includes('0x5a8a3a'),

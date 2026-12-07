@@ -142,6 +142,62 @@
 //     so only deer + fawns get the graze state. A grazing deer
 //     is 2m less alert (head down) — its flee radii all shrink
 //     by 2m while it eats, so a sneaking player gets closer.
+// GĐ81 adds SLEEP — the third B42 action (Project Zomboid Build
+// 42 — steamsolo.com hunting guide, read from the game files
+// 42.20, + the B42 dev diary via list23.com):
+//   - "An animal drops a track while it is doing something. There
+//     are three actions — walk, eat, sleep" — sleeping leaves
+//     "Flattened herbs" (Tracking 1) and a "Tuft of fur"
+//     (Tracking 2): a bedding site is the richest sign in the
+//     game, so a sleeping animal is a real, modelled behaviour,
+//     not scenery. "A herd on its eating timer is leaving a
+//     trail" — same for a sleeping one.
+//   - "Herds run on two timers. After 1200-1800 minutes of game
+//     time a herd gets hungry and goes to eat for 100 minutes;
+//     after 1500-1900 minutes it gets sleepy and sleeps for 60."
+//     A herd's sleep is a 60-game-minute nap on a 25-31 game-hour
+//     timer — long gaps, short sleeps.
+//   - The dev diary's draft schedule was "They sleep for several
+//     hours between 12 and 16, eat between 5 and 7 in the morning,
+//     and eat again between 16 and 18" — a midday bed-down
+//     (crepuscular deer rest at midday AND at night).
+//   - ⚠️ TWO DEVIATIONS FROM VANILLA, BY THE BRIEF'S DESIGN
+//     (documented here, like the GĐ62 magazine XP and the GĐ69
+//     gun-cleaning kit — the parent decides later whether to
+//     rework them toward vanilla):
+//     (1) NIGHT WINDOW: vanilla B42.20 has NO fixed sleep window
+//     at all — "There are also fields for fixed feeding and
+//     sleeping windows ... and for both migrating species they are
+//     commented out. The only group in the whole file that has them
+//     set is 'predator', the debug leftover. Deer and rabbits
+//     therefore have no dawn or dusk pattern at all: they eat when
+//     the timer says so, whatever the clock says." This phase
+//     sleeps animals at NIGHT (22:00-05:00) instead: real deer do
+//     bed down at night too, and night sleep makes night hunting
+//     a thing in this game (a sleeping deer is the night-hunt
+//     opportunity). A vanilla-faithful rework would be:
+//     timer-driven 60-game-minute sleeps, no clock window.
+//     (2) NOISE STARTLE: vanilla animals have NO noise sense at
+//     all — "There is no wind, no scent, no noise, no cover, no
+//     line of sight and no memory. One radius." / "Your footsteps
+//     do not exist to an animal. Neither does a gunshot."
+//     (steamsolo, read from the files). This phase DOES wake a
+//     sleeping animal on a loud noise (gunshot / car crash /
+//     alarm): a sleeping deer that ignored a gunshot 30m away
+//     while the player shoots zombies would read as broken, and
+//     this game already models animals fleeing zombies (which
+//     vanilla does not either). Wandering / grazing animals are
+//     NOT noise-startled — the noise path is sleeping-only.
+//   - Sleep does NOT heal — it is an ambient action, not a
+//     recovery mechanic (same call as grazing in GĐ80: a wounded
+//     animal that sleeps still bleeds out on the GĐ76 timer).
+//   - Sleep duration here is 1-3 game-hours (150-450 real
+//     seconds at normal clock speed) — longer than vanilla's 60
+//     game-minutes, and denser (a 50% roll per night arrival,
+//     not a 1500-1900 min timer), so animals are actually found
+//     asleep at night instead of almost never. All three species
+//     sleep — deer, fawns AND rabbits (the brief's scope).
+//
 // Yields (own numbers where B42 publishes no count):
 //   - Deer: 6 meat + 1 hide + 2 sinew + 5 bones (bones = low end
 //     of the published 5-8 Animal Bone range; the game uses ONE
@@ -181,7 +237,12 @@ export interface Animal {
   /** GĐ80: 'graze' is the head-down eat action (deer + fawns
    * only — rabbits never graze). A grazing animal stands still
    * until its graze timer runs out or a threat scares it. */
-  state: 'wander' | 'flee' | 'graze';
+  /** GĐ81: 'sleep' is the lying-down night action (deer + fawns
+   * + rabbits — all three species sleep). A sleeping animal lies
+   * still until its sleep timer runs out, until day breaks, or
+   * until a loud noise startles it — a threat scares it the same
+   * frame, like a grazer. Sleeping does NOT heal. */
+  state: 'wander' | 'flee' | 'graze' | 'sleep';
   /** current wander / flee target (world metres) */
   tx: number;
   ty: number;
@@ -201,6 +262,14 @@ export interface Animal {
    * differently next time, so the counter advances on every
    * decision, graze or not). */
   grazeRolls: number;
+  /** GĐ81: seconds left sleeping (real seconds, like grazeT —
+   * 150-450s = 1-3 game-hours at normal clock speed; 0 when not
+   * sleeping). */
+  sleepT: number;
+  /** GĐ81: sleep decisions made so far — drives the deterministic
+   * sleep roll (same shape as grazeRolls, separate counter so a
+   * sleep roll never reuses a graze roll). */
+  sleepRolls: number;
   /** GĐ76: metres fled since the last blood-trail drop (the
    * bloodtrail step carries the leftover distance so drops land
    * exactly every spacing metres even in 0.1 m frame steps). */
@@ -268,6 +337,11 @@ export interface AnimalSpec {
    * a new wander target (only when standing on grass). Undefined
    * (or 0) = never grazes — rabbits have no grazeChance. */
   grazeChance?: number;
+  /** GĐ81: chance a calm animal lies down to sleep instead of
+   * picking a new wander target (only at night — see
+   * isAnimalNightHour). Undefined (or 0) = never sleeps. All
+   * three species carry it: deer, fawns AND rabbits sleep. */
+  sleepChance?: number;
 }
 
 // --- constants (own numbers unless noted) ------------------------------
@@ -485,8 +559,88 @@ export const GRAZE_MAX_SEC = 30;
  * — the graze is a hunting opportunity, not just scenery. */
 export const GRAZE_ALERT_PENALTY_M = 2;
 
+// --- sleep constants (GĐ81 — own numbers unless noted) --------------
+
+/** Night window for the sleep roll (game hours) — 22:00-05:00.
+ * See the GĐ81 header note: vanilla B42.20 has NO fixed sleep
+ * window (the windows are commented out in the files; herds
+ * sleep when the sleep timer fires), so this window is the
+ * brief's design, not a B42 number — real deer do bed down at
+ * night too, and night sleep makes night hunting a thing. */
+export const SLEEP_START_HOUR = 22;
+export const SLEEP_END_HOUR = 5;
+/** Chance a calm animal lies down to sleep instead of picking a
+ * new wander target, per arrival at night. 0.5: a herd spends
+ * most of the night bedding down, with brief wanderings between
+ * sleeps (vanilla sleeps are 60 game-minutes on a 1500-1900 min
+ * timer — this phase's roll is denser, so animals are actually
+ * found asleep at night instead of almost never). */
+export const SLEEP_CHANCE = 0.5;
+/** Sleep duration (seconds of real time) — 150-450s = 1-3 game
+ * hours at normal clock speed (1 game-hour is 150 real seconds
+ * at SURVIVAL.minPerRealSec 0.4). Real seconds, like every other
+ * animal timer (retarget, calm, graze) — the clock runs 10x
+ * while the player sleeps, so a sleeping animal is woken by
+ * daybreak instead of by the timer when the player fast-forwards
+ * through the night (see the daybreak rule in tickAnimal).
+ * Vanilla sleeps are 60 game-minutes (steamsolo, read from the
+ * B42.20 files); 1-3 hours here is the brief's design. */
+export const SLEEP_MIN_SEC = 150;
+export const SLEEP_MAX_SEC = 450;
+/** Alert penalty while sleeping (metres) — a sleeping animal
+ * spots a threat 4m later: ALL three flee radii shrink by this
+ * while it sleeps (deer 18/10/10m -> 14/6/6m; fawn and rabbit
+ * 12/6/8m -> 8/2/4m). A sneaking player gets 4m closer to a
+ * sleeping animal — night hunting is the point of the sleep
+ * state, not just scenery. */
+export const SLEEP_ALERT_PENALTY_M = 4;
+
+/** True when the game hour is inside the animals' night window
+ * (GĐ81: 22:00-05:00 — the sleep roll only fires at night, and
+ * a sleeping animal wakes at daybreak). */
+export function isAnimalNightHour(hour: number): boolean {
+  return hour >= SLEEP_START_HOUR || hour < SLEEP_END_HOUR;
+}
+
+/** Deterministic sleep roll (GĐ81): same shape as grazeHash, a
+ * different hash stream (different constants) so sleep rolls are
+ * independent of graze rolls. `salt` picks a stream (0 = the
+ * sleep decision, 1 = the sleep duration). Pure — the step takes
+ * no Math.random — so a test can count sleepers over many seeds
+ * and expect ~SLEEP_CHANCE of them. */
+export function sleepHash(seed: number, n: number, salt: number): number {
+  const s = Math.sin(seed * 26.651 + n * 11.135 + salt * 7.77) * 24634.6345;
+  return s - Math.floor(s);
+}
+
+/** The loud-noise startle (GĐ81): the nearest noise event whose
+ * radius reaches the animal, else null. Only sleeping animals
+ * consult it (see tickAnimal) — vanilla B42 animals have no
+ * noise sense at all ("Neither does a gunshot"), so this is our
+ * own addition: a gunshot / car crash / house alarm within earshot
+ * wakes a sleeping animal, which flees AWAY from the noise
+ * position (the returned point is the threat to run from). */
+export function noiseStartleThreat(
+  noises: { x: number; y: number; radius: number }[],
+  ax: number,
+  ay: number,
+): { x: number; y: number } | null {
+  let best: { x: number; y: number } | null = null;
+  let bestD = Infinity;
+  for (const n of noises) {
+    const d = Math.hypot(n.x - ax, n.y - ay);
+    if (d < n.radius && d < bestD) {
+      best = { x: n.x, y: n.y };
+      bestD = d;
+    }
+  }
+  return best;
+}
+
 /** The fawn's numbers as a spec. GĐ80: fawns graze like adults
- * (same chance — a fawn eats beside its mother). */
+ * (same chance — a fawn eats beside its mother). GĐ81: fawns
+ * sleep like adults (same chance — a fawn beds down beside its
+ * mother). */
 export const FAWN_SPEC: AnimalSpec = {
   fleeRadius: FAWN_FLEE_RADIUS,
   fleeRadiusSneak: FAWN_FLEE_RADIUS_SNEAK,
@@ -496,12 +650,15 @@ export const FAWN_SPEC: AnimalSpec = {
   calmRadius: FAWN_CALM_RADIUS,
   calmTimeSec: FAWN_CALM_TIME_SEC,
   grazeChance: GRAZE_CHANCE,
+  sleepChance: SLEEP_CHANCE,
 };
 
 /** The rabbit's numbers as a spec (drives tickAnimal / animalThreat
  * — bit-identical to the old rabbit-only step). GĐ80: NO
  * grazeChance — rabbits never graze (they eat differently; the
- * visible head-down graze is deer + fawns only). */
+ * visible head-down graze is deer + fawns only). GĐ81: rabbits
+ * DO sleep (same chance as deer — a rabbit beds down at night
+ * like everything else). */
 export const RABBIT_SPEC: AnimalSpec = {
   fleeRadius: RABBIT_FLEE_RADIUS,
   fleeRadiusSneak: RABBIT_FLEE_RADIUS_SNEAK,
@@ -510,9 +667,11 @@ export const RABBIT_SPEC: AnimalSpec = {
   wanderSpeed: RABBIT_WANDER_SPEED,
   calmRadius: RABBIT_CALM_RADIUS,
   calmTimeSec: RABBIT_CALM_TIME_SEC,
+  sleepChance: SLEEP_CHANCE,
 };
 /** The deer's numbers as a spec. GĐ80: deer graze (chance 0.4
- * per wander-arrival on grass). */
+ * per wander-arrival on grass). GĐ81: deer sleep (chance 0.5
+ * per wander-arrival at night). */
 export const DEER_SPEC: AnimalSpec = {
   fleeRadius: DEER_FLEE_RADIUS,
   fleeRadiusSneak: DEER_FLEE_RADIUS_SNEAK,
@@ -522,6 +681,7 @@ export const DEER_SPEC: AnimalSpec = {
   calmRadius: DEER_CALM_RADIUS,
   calmTimeSec: DEER_CALM_TIME_SEC,
   grazeChance: GRAZE_CHANCE,
+  sleepChance: SLEEP_CHANCE,
 };
 
 // --- herd constants (GĐ79 — own numbers unless noted) --------------------
@@ -723,7 +883,13 @@ export function animalThreat(
   // GRAZE_ALERT_PENALTY_M later. All three radii shrink while it
   // eats (a grazing deer notices a walking player at 16m not
   // 18m, a sneaking one at 8m not 10m, a zombie at 8m not 10m).
-  const pen = a.state === 'graze' ? GRAZE_ALERT_PENALTY_M : 0;
+  // GĐ81: a SLEEPING animal is drowsier still — it spots a threat
+  // SLEEP_ALERT_PENALTY_M later (a sleeping deer notices a walking
+  // player at 14m not 18m, a sneaking one at 6m not 10m, a zombie
+  // at 6m not 10m). The graze and sleep penalties never stack
+  // (an animal is never in both states at once).
+  const pen =
+    a.state === 'graze' ? GRAZE_ALERT_PENALTY_M : a.state === 'sleep' ? SLEEP_ALERT_PENALTY_M : 0;
   const pr = Math.max(1, (sneaking ? spec.fleeRadiusSneak : spec.fleeRadius) - pen);
   const zr = Math.max(1, spec.zombieFleeRadius - pen);
   let best: { x: number; y: number } | null = null;
@@ -797,10 +963,32 @@ export function grazeHash(seed: number, n: number, salt: number): number {
  * forced back by its anchor, and only for specs with a
  * grazeChance (rabbits have none). Grazing does NOT heal.
  *
+ * `isNight` (GĐ81): true inside the animals' night window
+ * (22:00-05:00 — the scene passes isAnimalNightHour). A calm
+ * animal that just arrived, at night, rolls SLEEP_CHANCE to lie
+ * down and sleep instead of walking on — but only when it is not
+ * being forced back by its anchor, and only for specs with a
+ * sleepChance (all three species have one). Grazing is a DAYTIME
+ * action: the graze roll never fires at night, and the sleep roll
+ * never fires by day — night is walk/sleep, day is walk/eat.
+ * A sleeping animal wakes at daybreak even if its timer has not
+ * run out (the player may have fast-forwarded the night at 10x).
+ *
+ * `noises` (GĐ81): the scene's live noise events ({x, y, radius}
+ * — the same list the zombies investigate). Only a SLEEPING
+ * animal consults it: a loud noise that reaches it (a gunshot /
+ * car crash / house alarm within its radius) startles it awake
+ * and it flees away from the noise the same frame. Wandering /
+ * grazing animals never noise-startle (vanilla B42 animals have
+ * no noise sense at all — see the module header — so this path
+ * is sleeping-only by design).
+ *
  * Returns `'fled'` exactly on the wander -> flee transition (the
  * scene shows the "Có thỏ!" / "Có hươu!" notice once per run on
  * it), else null. A graze -> flee transition also reports 'fled'
- * (a grazing deer that bolts is still a first sighting).
+ * (a grazing deer that bolts is still a first sighting). A
+ * sleep -> flee transition also reports 'fled' (a sleeping
+ * animal startled awake is still a first sighting).
  *
  * `alarms` (GĐ79, deer + fawns only — rabbits are solitary and
  * never get one): alarmed herd-mates, each with the threat that
@@ -820,6 +1008,8 @@ export function tickAnimal(
   anchor?: { x: number; y: number; radius: number },
   alarms?: HerdAlarm[],
   isGrass?: (x: number, y: number) => boolean,
+  isNight?: boolean,
+  noises?: { x: number; y: number; radius: number }[],
 ): 'fled' | null {
   // GĐ80: old callers (and old tests) build Animal literals without
   // the graze fields — normalise them so the step never does
@@ -827,6 +1017,9 @@ export function tickAnimal(
   // and the scene initialises them at spawn).
   if (a.grazeT === undefined) a.grazeT = 0;
   if (a.grazeRolls === undefined) a.grazeRolls = 0;
+  // GĐ81: same for the sleep fields (old literals have neither).
+  if (a.sleepT === undefined) a.sleepT = 0;
+  if (a.sleepRolls === undefined) a.sleepRolls = 0;
   // GĐ79: the herd alarm — a herd-mate that already fled shares
   // the threat that scared it, so a nearby herd-mate flees too.
   const threat =
@@ -839,6 +1032,7 @@ export function tickAnimal(
       fled = 'fled';
     }
     a.grazeT = 0; // GĐ80: a scared grazer stops eating at once
+    a.sleepT = 0; // GĐ81: a scared sleeper wakes at once
     a.fleeT += dt;
     a.calmT = 0;
     // flee directly away from the threat, with a little jitter so
@@ -875,6 +1069,54 @@ export function tickAnimal(
       a.calmT = 0;
     }
   }
+  // GĐ81: sleeping — a sleeping animal lies still until its timer
+  // runs out (then it goes back to wandering with a fresh target),
+  // until day breaks (a sleeping animal never sleeps past 05:00 —
+  // the player may have fast-forwarded the night at 10x, so the
+  // timer alone cannot end a sleep), or until a loud noise
+  // startles it (the noise check runs first — a startled animal
+  // bolts the same frame, falling through to the movement code
+  // below at flee speed). Sleeping does NOT heal: hp is untouched
+  // here (a wounded animal that sleeps still bleeds out on the
+  // scene's GĐ76 timer). The phase advances slowly so the draw
+  // can breathe. A threat already fled above (the threat branch
+  // runs first), so a sleeping animal that is scared bolts the
+  // same frame — sleeping never delays fleeing.
+  if (a.state === 'sleep') {
+    if (!isNight) {
+      a.state = 'wander';
+      a.sleepT = 0;
+      a.retarget = 0;
+      return null;
+    }
+    const noise = noises ? noiseStartleThreat(noises, a.x, a.y) : null;
+    if (noise) {
+      a.state = 'flee';
+      a.sleepT = 0;
+      fled = 'fled';
+      a.fleeT += dt;
+      a.calmT = 0;
+      // flee directly away from the noise, same shape as the
+      // threat branch above (with the same jitter, so two animals
+      // do not run the same line)
+      const ndx = a.x - noise.x;
+      const ndy = a.y - noise.y;
+      const nd = Math.hypot(ndx, ndy) || 1;
+      const njx = Math.sin(a.seed * 7.3) * 0.35;
+      const njy = Math.cos(a.seed * 5.1) * 0.35;
+      a.tx = a.x + (ndx / nd + njx) * 4;
+      a.ty = a.y + (ndy / nd + njy) * 4;
+    } else {
+      a.sleepT -= dt;
+      a.phase += dt * 0.5;
+      if (a.sleepT <= 0) {
+        a.state = 'wander';
+        a.sleepT = 0;
+        a.retarget = 0;
+      }
+      return null;
+    }
+  }
   // GĐ80: grazing — a deer/fawn that stopped to eat stands still
   // with its head down until the timer runs out (then it goes
   // back to wandering with a fresh target). The phase advances
@@ -907,13 +1149,37 @@ export function tickAnimal(
       !!anchor && Math.hypot(a.x - anchor.x, a.y - anchor.y) > anchor.radius;
     if (anchorForced) a.retarget = 0;
     if (a.retarget <= 0 || Math.hypot(a.tx - a.x, a.ty - a.y) < 0.3) {
+      // GĐ81: the sleep roll — a calm animal that just arrived,
+      // at night, lies down instead of walking on. The roll is
+      // deterministic (seed + decision count), and the counter
+      // advances on EVERY night decision, sleep or not, so an
+      // animal that rolled "no" once rolls differently next time.
+      // Sleep needs no grass (unlike graze) — a deer beds down
+      // where it stands. An anchor-forced re-pick never sleeps
+      // (a fawn that strayed past its mother turns back toward
+      // her, it does not stop to sleep out there alone — same
+      // rule as the graze roll below).
+      let slept = false;
+      if (!anchorForced && isNight && spec.sleepChance) {
+        const roll = sleepHash(a.seed, a.sleepRolls, 0);
+        a.sleepRolls++;
+        if (roll < spec.sleepChance) {
+          a.state = 'sleep';
+          a.sleepT =
+            SLEEP_MIN_SEC + sleepHash(a.seed, a.sleepRolls, 1) * (SLEEP_MAX_SEC - SLEEP_MIN_SEC);
+          a.retarget = 0;
+          slept = true;
+        }
+      }
       // GĐ80: the graze roll — a calm animal that just arrived,
       // standing on grass, stops to eat instead of walking on.
       // The roll is deterministic (seed + decision count), and the
       // counter advances on EVERY decision, graze or not, so a
       // deer that rolled "no" once rolls differently next time.
+      // GĐ81: grazing is a DAYTIME action — the graze roll never
+      // fires at night (night is walk/sleep, day is walk/eat).
       let grazed = false;
-      if (!anchorForced && spec.grazeChance && isGrass && isGrass(a.x, a.y)) {
+      if (!slept && !isNight && !anchorForced && spec.grazeChance && isGrass && isGrass(a.x, a.y)) {
         const roll = grazeHash(a.seed, a.grazeRolls, 0);
         a.grazeRolls++;
         if (roll < spec.grazeChance) {
@@ -924,7 +1190,7 @@ export function tickAnimal(
           grazed = true;
         }
       }
-      if (!grazed) {
+      if (!slept && !grazed) {
         const an = a.seed * 6.283 + a.phase * 0.7;
         const dist = 3 + ((a.seed * 13) % 5);
         // GĐ78: anchored wander targets centre on the anchor (the
@@ -959,7 +1225,9 @@ export function tickAnimal(
   return fled;
 }
 
-/** Rabbit step (GĐ74 wrapper — same numbers as before). */
+/** Rabbit step (GĐ74 wrapper — same numbers as before). GĐ81: +
+ * the night flag and the live noises — a sleeping rabbit wakes
+ * at daybreak and startles at a loud noise. */
 export function tickRabbit(
   r: Rabbit,
   dt: number,
@@ -968,14 +1236,18 @@ export function tickRabbit(
   sneaking: boolean,
   zombies: { x: number; y: number }[],
   isBlocked: (x: number, y: number) => boolean,
+  isNight?: boolean,
+  noises?: { x: number; y: number; radius: number }[],
 ): 'fled' | null {
-  return tickAnimal(r, dt, px, py, sneaking, zombies, isBlocked, RABBIT_SPEC);
+  return tickAnimal(r, dt, px, py, sneaking, zombies, isBlocked, RABBIT_SPEC, undefined, undefined, undefined, isNight, noises);
 }
 
 /** Deer step (GĐ75 — same shape, deer spec; GĐ79: + the herd
  * anchor — a calm deer grazes around the herd centre — and the
  * herd alarm — a nearby fleeing herd-mate scares it too. GĐ80:
- * + the grass test — a calm deer on grass may stop to graze). */
+ * + the grass test — a calm deer on grass may stop to graze.
+ * GĐ81: + the night flag and the live noises — a sleeping deer
+ * wakes at daybreak and startles at a loud noise). */
 export function tickDeer(
   d: Deer,
   dt: number,
@@ -987,8 +1259,10 @@ export function tickDeer(
   anchor?: { x: number; y: number; radius: number },
   alarms?: HerdAlarm[],
   isGrass?: (x: number, y: number) => boolean,
+  isNight?: boolean,
+  noises?: { x: number; y: number; radius: number }[],
 ): 'fled' | null {
-  return tickAnimal(d, dt, px, py, sneaking, zombies, isBlocked, DEER_SPEC, anchor, alarms, isGrass);
+  return tickAnimal(d, dt, px, py, sneaking, zombies, isBlocked, DEER_SPEC, anchor, alarms, isGrass, isNight, noises);
 }
 
 /** Fawn threat (GĐ78 — same shape, fawn spec). */
@@ -1008,7 +1282,9 @@ export function fawnThreat(
  * herd alarm — a nearby fleeing herd-mate scares it too, so a
  * fawn bolts with its mother instead of waiting to be noticed.
  * GĐ80: + the grass test — a calm fawn on grass may stop to
- * graze beside its mother). */
+ * graze beside its mother. GĐ81: + the night flag and the live
+ * noises — a sleeping fawn wakes at daybreak and startles at a
+ * loud noise). */
 export function tickFawn(
   f: Fawn,
   dt: number,
@@ -1020,6 +1296,8 @@ export function tickFawn(
   anchor?: { x: number; y: number; radius: number },
   alarms?: HerdAlarm[],
   isGrass?: (x: number, y: number) => boolean,
+  isNight?: boolean,
+  noises?: { x: number; y: number; radius: number }[],
 ): 'fled' | null {
-  return tickAnimal(f, dt, px, py, sneaking, zombies, isBlocked, FAWN_SPEC, anchor, alarms, isGrass);
+  return tickAnimal(f, dt, px, py, sneaking, zombies, isBlocked, FAWN_SPEC, anchor, alarms, isGrass, isNight, noises);
 }
