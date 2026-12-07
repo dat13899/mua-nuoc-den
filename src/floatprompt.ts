@@ -47,19 +47,37 @@ export interface FloatPromptSlot extends FloatPromptTarget {
   primary: boolean;
 }
 
+/** Kind KHÔNG có vật trong thế giới — KHÔNG BAO GIỜ có nhãn nổi.
+ *  Sửa lỗi kiểm mắt 14:16: nhãn "Tập" hiện nổi trên đầu nhân vật lúc
+ *  mới spawn (trông như tên nhân vật) vì tập thể dục / ngủ sàn neo ở
+ *  vị trí người chơi mà không gắn vật nào. Chỉ 2 kind này bị loại —
+ *  cỏ dại (forage, vật ở ngay dưới chân), cây (leaves), sông/hồ
+ *  (fish/fill/wash nước) đều có vật thật nên GIỮ nhãn (xem
+ *  interactAnchor trong MapScene). Hành động vẫn dùng được: E / menu
+ *  chuột phải trên PC, phím 3 cho tập thể dục (GĐ53); ngủ thì qua
+ *  giường (nhãn "Ngủ" ở giường giữ nguyên). */
+export const FLOAT_PROMPT_NO_LABEL_KINDS: readonly string[] = ['exercise', 'sleepFloor'];
+
+/** Kind này có được hiện nhãn nổi không. */
+export function floatPromptHasLabel(kind: string): boolean {
+  return !FLOAT_PROMPT_NO_LABEL_KINDS.includes(kind);
+}
+
 /**
  * Chọn slot nhãn nổi từ danh sách tương tác gần (đã xếp theo dist
  * tăng dần). PC chỉ 1 nhãn chính — món khác xem bằng menu chuột
  * phải; cảm ứng thêm nhãn phụ cho món gần thứ 2–3. Generic để giữ
- * nguyên kiểu mục (Interactable) qua lời gọi.
+ * nguyên kiểu mục (Interactable) qua lời gọi. Kind không có vật
+ * (tập/ngủ sàn) bị lọc ra trước — chúng không bao giờ chiếm slot.
  */
 export function floatPromptSlots<T extends FloatPromptTarget>(
   targets: readonly T[],
   isTouch: boolean,
 ): (T & { primary: boolean })[] {
-  if (targets.length === 0) return [];
-  const n = isTouch ? Math.min(FLOAT_PROMPT_MAX, targets.length) : 1;
-  return targets.slice(0, n).map((t, i) => ({ ...t, primary: i === 0 }));
+  const labeled = targets.filter((t) => floatPromptHasLabel(t.kind));
+  if (labeled.length === 0) return [];
+  const n = isTouch ? Math.min(FLOAT_PROMPT_MAX, labeled.length) : 1;
+  return labeled.slice(0, n).map((t, i) => ({ ...t, primary: i === 0 }));
 }
 
 /**
@@ -113,6 +131,114 @@ export function promptHitRect(
 
 export function pointInPromptRect(x: number, y: number, r: FloatPromptRect): boolean {
   return x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
+}
+
+// --- Đặt nhãn tránh đè nhân vật / zombie (sửa lỗi kiểm mắt 14:16) ---------
+// Nhãn "Cửa sổ" hơi đè lên đỉnh đầu nhân vật khi 2 nhãn cùng hiện.
+// Lỗi thật ở code cũ: test giao nhau trong updateFloatPrompts kiểm tra
+// dải 36px DƯỚI chân nhân vật (osy .. osy+36) thay vì thân người
+// (osy-36 .. osy) — nhãn đè lên đầu/người không bao giờ bị đẩy đi.
+// Thêm nữa, sau vòng đẩy lên tối đa 3 lần, clampPromptPos có thể kéo
+// nhãn về lại đúng chỗ nhân vật mà không kiểm lại.
+
+/** Rect màn hình (px) của 1 nhân vật/zombie mà nhãn không được giao. */
+export interface FloatPromptBlocker {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+function rectsOverlap(a: FloatPromptRect, b: FloatPromptBlocker): boolean {
+  return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+}
+
+/** Vị trí ứng viên có vừa trong viewport (kèm mép) VÀ không giao blocker nào không. */
+function promptPosFits(
+  cx: number,
+  cy: number,
+  w: number,
+  h: number,
+  vw: number,
+  vh: number,
+  blockers: readonly FloatPromptBlocker[],
+  margin: number = FLOAT_PROMPT_EDGE_MARGIN,
+): boolean {
+  const r = { x: cx - w / 2, y: cy - h / 2, w, h };
+  if (r.x < margin || r.y < margin || r.x + r.w > vw - margin || r.y + r.h > vh - margin) {
+    return false;
+  }
+  return !blockers.some((b) => rectsOverlap(r, b));
+}
+
+/**
+ * Đặt nhãn nổi cho vật ở (ax, ay) màn hình: thử các vị trí ứng viên
+ * theo thứ tự ưu tiên — lên trên vật từng nấc, lệch sang trái/phải
+ * (gần trước, xa sau), xuống dưới vật — chỉ nhận vị trí vừa trong
+ * viewport VÀ không giao blocker nào (người chơi, zombie gần đó).
+ * Không có ứng viên nào thì về vị trí mặc định đã kẹp mép (luôn hiện
+ * nhãn, kể cả khi vẫn đè — còn hơn mất hẳn gợi ý tương tác).
+ * `dy` là độ lệch mặc định lên trên vật (âm: FLOAT_PROMPT_DY_*).
+ */
+export function placeFloatPrompt(
+  ax: number,
+  ay: number,
+  w: number,
+  h: number,
+  vw: number,
+  vh: number,
+  blockers: readonly FloatPromptBlocker[],
+  dy: number,
+): { x: number; y: number } {
+  const step = h + 6;
+  const cands: [number, number][] = [];
+  for (let k = 0; k <= 3; k++) cands.push([ax, ay + dy - k * step]);
+  // lệch ngang: gần trước (vừa qua mép blocker) rồi xa sau (qua hẳn
+  // cột vật), trái trước phải sau, ở 2 mức cao (mức gốc + lên 1 nấc).
+  for (const off of [w / 2 + 24, w + 8]) {
+    for (const side of [-1, 1]) {
+      cands.push([ax + side * off, ay + dy]);
+      cands.push([ax + side * off, ay + dy - step]);
+    }
+  }
+  cands.push([ax, ay - dy]); // xuống dưới vật — đường cùng
+  for (const [cx, cy] of cands) {
+    if (promptPosFits(cx, cy, w, h, vw, vh, blockers)) return { x: cx, y: cy };
+  }
+  return clampPromptPos(ax, ay + dy, w, h, vw, vh);
+}
+
+/**
+ * Điểm gần nhất trên biên các đa giác (vd mép nước) tính từ (x, y).
+ * Dùng để neo nhãn câu cá / đổ bình / rửa máu ở sông-hồ vào mép nước
+ * thật thay vì neo ở người chơi. Trả null khi không có đa giác nào.
+ */
+export function nearestPointOnPolys(
+  x: number,
+  y: number,
+  polys: readonly (readonly (readonly [number, number])[])[],
+): { x: number; y: number } | null {
+  let best: { x: number; y: number } | null = null;
+  let bestD = Infinity;
+  for (const poly of polys) {
+    for (let i = 0; i < poly.length; i++) {
+      const [x1, y1] = poly[i];
+      const [x2, y2] = poly[(i + 1) % poly.length];
+      const dx = x2 - x1;
+      const dy = y2 - y1;
+      const len2 = dx * dx + dy * dy;
+      let t = len2 === 0 ? 0 : ((x - x1) * dx + (y - y1) * dy) / len2;
+      t = Math.max(0, Math.min(1, t));
+      const px = x1 + t * dx;
+      const py = y1 + t * dy;
+      const d = Math.hypot(x - px, y - py);
+      if (d < bestD) {
+        bestD = d;
+        best = { x: px, y: py };
+      }
+    }
+  }
+  return best;
 }
 
 // --- Menu chuột phải: hành động của cửa (sửa lỗi kiểm mắt 13:26) -------

@@ -39,14 +39,16 @@ const touchSrc = readFileSync('src/touch.ts', 'utf8');
 const floatSrc = readFileSync('src/floatprompt.ts', 'utf8');
 
 // Fail-on-old: the pure helpers this feature adds do not exist on old code.
-if (!M.floatPromptSlots || !M.floatPromptText || !M.doorMenuActions || !M.promptHitRect) {
+if (!M.floatPromptSlots || !M.floatPromptText || !M.doorMenuActions || !M.promptHitRect ||
+    !M.placeFloatPrompt || !M.floatPromptHasLabel || !M.nearestPointOnPolys) {
   console.log('FAIL  float-prompt pure helpers missing (old code has no floatprompt module)');
   console.log(`\n1 FLOAT-PROMPT CHECKS FAILED (of 1)`);
   process.exit(1);
 }
 const { floatPromptSlots, floatPromptText, clampPromptPos, promptHitRect,
   pointInPromptRect, doorMenuActions, DOOR_MENU_ACTION_LABEL,
-  FLOAT_PROMPT_MAX, FLOAT_PROMPT_MIN_TOUCH_PX } = M;
+  FLOAT_PROMPT_MAX, FLOAT_PROMPT_MIN_TOUCH_PX, placeFloatPrompt,
+  floatPromptHasLabel, FLOAT_PROMPT_NO_LABEL_KINDS, nearestPointOnPolys } = M;
 
 // --- 1. Slot selection (pure) ---------------------------------------------
 const t1 = [{ kind: 'door', label: 'Mở cửa', dist: 1.2 }];
@@ -150,19 +152,23 @@ check('scene: floating prompt labels are screen-space (scrollFactor 0, above wor
 check('scene: prompt tap is checked in pointerdown before drag/attack',
   scene.includes('if (this.tapFloatPrompt(pointer.x, pointer.y)) return;'),
   'tapFloatPrompt not wired into pointerdown');
-check('scene: prompt anchor covers door / window / car / corpse / ground / furniture',
+check('scene: prompt anchor covers door / window / car / corpse / ground / furniture + tree / water edge',
   scene.includes("case 'door':") && scene.includes("case 'window':") &&
   scene.includes("case 'car':") && scene.includes("case 'corpse':") &&
-  scene.includes("case 'ground':") && scene.includes("case 'container':"),
-  'interactAnchor missing kinds');
+  scene.includes("case 'ground':") && scene.includes("case 'container':") &&
+  scene.includes("case 'leaves':") &&
+  scene.includes('treesNear(this.player.x, this.player.y, COMPOST.leavesRadiusM)') &&
+  scene.includes('nearestPointOnPolys(this.player.x, this.player.y, this.map.water.map((w) => w.poly))'),
+  'interactAnchor missing kinds / tree+water anchors');
 check('scene: prompt hides when a panel / the context menu is open or while driving/sleeping',
   scene.includes('!this.anyPanelOpen()') && scene.includes('!this.contextMenuOpen') &&
   scene.includes('this.driving === null') && scene.includes('!this.sleeping'),
   'prompt visibility gates missing');
-check('scene: prompt does not cover the player / a nearby zombie (nudge up)',
-  scene.includes('overlaps(this.player.x, this.player.y)') &&
-  scene.includes('cy -= h + 6'),
-  'no player/zombie overlap nudge');
+check('scene: prompt does not cover the player / a nearby zombie (placeFloatPrompt, not the old nudge loop)',
+  scene.includes('placeFloatPrompt(sx, sy, w, h, W, H, blockers, dy)') &&
+  scene.includes('y: osy - 36, w: 36, h: 36') &&
+  !scene.includes('cy -= h + 6') && !scene.includes('overlaps(this.player.x, this.player.y)'),
+  'old nudge loop still present / placeFloatPrompt not wired');
 check('scene: menu appends the door actions + dedupes the final list',
   scene.includes('for (const a of doorMenuActions({') &&
   scene.includes("const seen = new Set<string>();"),
@@ -193,6 +199,127 @@ check('touch: the round interact button is driving-only (horn) — no hit or lab
 check('touch: layout keeps the interact slot (horn spot while driving, no layout shift)',
   touchSrc.includes('interact: { ...L.interact'),
   'interact layout slot removed');
+
+// --- 7. Kind không có vật -> không có nhãn nổi (sửa lỗi kiểm mắt 14:16) ----
+check('no-label: only exercise + sleepFloor are excluded (both player-anchored, no object)',
+  eq([...FLOAT_PROMPT_NO_LABEL_KINDS].sort(), ['exercise', 'sleepFloor']),
+  JSON.stringify(FLOAT_PROMPT_NO_LABEL_KINDS));
+check('no-label: exercise / sleepFloor have no label, door / forage / fish / leaves / wash keep theirs',
+  floatPromptHasLabel('exercise') === false && floatPromptHasLabel('sleepFloor') === false &&
+  floatPromptHasLabel('door') === true && floatPromptHasLabel('forage') === true &&
+  floatPromptHasLabel('fish') === true && floatPromptHasLabel('leaves') === true &&
+  floatPromptHasLabel('wash') === true && floatPromptHasLabel('bed') === true,
+  '');
+check('no-label: spawn with nothing nearby -> exercise alone makes NO prompt (no "Tập" name tag)',
+  eq(floatPromptSlots([{ kind: 'exercise', label: 'Tập thể dục', dist: 999 }], true), []) &&
+  eq(floatPromptSlots([{ kind: 'exercise', label: 'Tập thể dục', dist: 999 }], false), []) &&
+  eq(floatPromptSlots([{ kind: 'sleepFloor', label: 'Ngủ (sàn nhà)', dist: 998 }], true), []),
+  JSON.stringify(floatPromptSlots([{ kind: 'exercise', label: 'Tập thể dục', dist: 999 }], true)));
+check('no-label: exercise next to a door -> only the door gets a prompt (primary)',
+  eq(floatPromptSlots([
+    { kind: 'door', label: 'Mở cửa', dist: 1.2 },
+    { kind: 'exercise', label: 'Tập thể dục', dist: 999 },
+  ], true).map((s) => s.kind), ['door']),
+  '');
+check('no-label: sleepFloor filtered out of a 3-target touch list, order of the rest kept',
+  eq(floatPromptSlots([
+    { kind: 'door', label: 'Mở cửa', dist: 1.2 },
+    { kind: 'forage', label: 'Hái lượm (cỏ dại)', dist: 1.6 },
+    { kind: 'sleepFloor', label: 'Ngủ (sàn nhà)', dist: 998 },
+  ], true).map((s) => s.kind), ['door', 'forage']),
+  '');
+
+// --- 8. Prompt placement never covers the player / a zombie (pure) --------
+const rectsOverlap = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+const promptRect = (cx, cy, w, h) => ({ x: cx - w / 2, y: cy - h / 2, w, h });
+const inBounds = (cx, cy, w, h, vw, vh, m = 8) => {
+  const r = promptRect(cx, cy, w, h);
+  return r.x >= m && r.y >= m && r.x + r.w <= vw - m && r.y + r.h <= vh - m;
+};
+// người chơi đứng ở (400, 300): thân cao 36px từ chân lên -> rect y 264..300.
+const playerAt400_300 = { x: 382, y: 264, w: 36, h: 36 };
+check('place: no blocker -> label sits above the object (dy -46 primary)',
+  eq(placeFloatPrompt(400, 300, 80, 24, 800, 600, [], -46), { x: 400, y: 254 }),
+  JSON.stringify(placeFloatPrompt(400, 300, 80, 24, 800, 600, [], -46)));
+check('place: label overlapping the player head by 2px (the 14:16 "Cửa sổ" case) is pushed up clear',
+  (() => {
+    const p = placeFloatPrompt(400, 300, 80, 24, 800, 600, [playerAt400_300], -46);
+    return !rectsOverlap(promptRect(p.x, p.y, 80, 24), playerAt400_300) &&
+      inBounds(p.x, p.y, 80, 24, 800, 600) && p.x === 400 && p.y === 224;
+  })(),
+  JSON.stringify(placeFloatPrompt(400, 300, 80, 24, 800, 600, [playerAt400_300], -46)));
+check('place: tall blocker (all up-steps still overlap) -> label shifts sideways, still in bounds',
+  (() => {
+    const tall = { x: 360, y: 40, w: 80, h: 160 };
+    const p = placeFloatPrompt(400, 200, 80, 24, 800, 600, [tall], -46);
+    return !rectsOverlap(promptRect(p.x, p.y, 80, 24), tall) &&
+      inBounds(p.x, p.y, 80, 24, 800, 600) && p.x === 312 && p.y === 154;
+  })(),
+  JSON.stringify(placeFloatPrompt(400, 200, 80, 24, 800, 600, [{ x: 360, y: 40, w: 80, h: 160 }], -46)));
+check('place: anchor near the top edge + blocker on top -> label goes below the object',
+  (() => {
+    const top = { x: 360, y: 0, w: 80, h: 60 };
+    const p = placeFloatPrompt(400, 40, 80, 24, 800, 600, [top], -46);
+    return !rectsOverlap(promptRect(p.x, p.y, 80, 24), top) &&
+      inBounds(p.x, p.y, 80, 24, 800, 600) && p.x === 400 && p.y === 86;
+  })(),
+  JSON.stringify(placeFloatPrompt(400, 40, 80, 24, 800, 600, [{ x: 360, y: 0, w: 80, h: 60 }], -46)));
+check('place: blocker covers the whole viewport -> falls back to the clamped default (still visible)',
+  eq(placeFloatPrompt(400, 300, 80, 24, 800, 600, [{ x: 0, y: 0, w: 800, h: 600 }], -46),
+    { x: 400, y: 254 }),
+  JSON.stringify(placeFloatPrompt(400, 300, 80, 24, 800, 600, [{ x: 0, y: 0, w: 800, h: 600 }], -46)));
+check('place: 3 labels near the same player (door + window + container) — none covers the player',
+  (() => {
+    const anchors = [[400, 300], [430, 310], [370, 295]];
+    return anchors.every(([ax, ay]) => {
+      const p = placeFloatPrompt(ax, ay, 80, 24, 800, 600, [playerAt400_300], -46);
+      return !rectsOverlap(promptRect(p.x, p.y, 80, 24), playerAt400_300) &&
+        inBounds(p.x, p.y, 80, 24, 800, 600);
+    });
+  })(),
+  '');
+check('place: zombie blocker also avoided (zombie at the same spot as the player)',
+  (() => {
+    const zb = { x: 420, y: 270, w: 36, h: 36 };
+    const p = placeFloatPrompt(430, 300, 80, 24, 800, 600, [playerAt400_300, zb], -46);
+    return !rectsOverlap(promptRect(p.x, p.y, 80, 24), playerAt400_300) &&
+      !rectsOverlap(promptRect(p.x, p.y, 80, 24), zb) &&
+      inBounds(p.x, p.y, 80, 24, 800, 600);
+  })(),
+  '');
+
+// --- 9. Nearest water point + right-click menu audit locks ------------------
+check('water point: closest point on a segment (perpendicular drop)',
+  eq(nearestPointOnPolys(5, 3, [[[0, 0], [10, 0]]]), { x: 5, y: 0 }),
+  JSON.stringify(nearestPointOnPolys(5, 3, [[[0, 0], [10, 0]]])));
+check('water point: beyond a segment end -> the end vertex',
+  eq(nearestPointOnPolys(15, 0, [[[0, 0], [10, 0]]]), { x: 10, y: 0 }),
+  JSON.stringify(nearestPointOnPolys(15, 0, [[[0, 0], [10, 0]]])));
+check('water point: nearest of two water bodies wins',
+  eq(nearestPointOnPolys(25, 25, [[[0, 0], [10, 0]], [[20, 20], [30, 20]]]), { x: 25, y: 20 }),
+  JSON.stringify(nearestPointOnPolys(25, 25, [[[0, 0], [10, 0]], [[20, 20], [30, 20]]])));
+check('water point: no water at all -> null (caller falls back to the player)',
+  nearestPointOnPolys(5, 5, []) === null && nearestPointOnPolys(5, 5, [[]]) === null,
+  String(nearestPointOnPolys(5, 5, [])));
+const updateInteractSrc = scene.slice(
+  scene.indexOf('private updateInteract(): void {'),
+  scene.indexOf('private interactAnchor'),
+);
+check('menu audit: door actions never enter nearInteracts (only the menu appends them)',
+  !updateInteractSrc.includes('barricadeDoor') && !updateInteractSrc.includes('weldDoor') &&
+  !updateInteractSrc.includes('unbarricadeDoor') && !updateInteractSrc.includes('unweldDoor'),
+  'updateInteract considers a door-action kind');
+check('menu audit: menu broken condition is the same field as isDoorBroken (doorHp <= 0)',
+  scene.includes('broken: s.doorHp <= 0') &&
+  scene.includes('return this.barricadeOf(bIdx).doorHp <= 0;'),
+  'broken conditions differ');
+check('menu audit: interact() routes all 4 door-action kinds (unweld goes through tryUnbarricade, steel-first)',
+  scene.includes("t.kind === 'barricadeDoor' || t.kind === 'weldDoor' || t.kind === 'unbarricadeDoor' || t.kind === 'unweldDoor'") &&
+  scene.includes('this.tryUnbarricade(t.building)'),
+  'door-action routing incomplete');
+check('menu audit: toggleDoor refuses a planked / plated door with a notice (menu "Mở cửa" cannot bypass it)',
+  scene.includes('Cửa đã chắn thép — gỡ tấm thép') && scene.includes('Cửa đã chắn ván — gỡ ván'),
+  'toggleDoor does not refuse barricaded doors');
 
 console.log(fail === 0 ? `\nALL ${total} FLOAT-PROMPT CHECKS PASSED` : `\n${fail} FLOAT-PROMPT CHECKS FAILED (of ${total})`);
 process.exit(fail === 0 ? 0 : 1);

@@ -414,13 +414,15 @@ import {
   FLOAT_PROMPT_DY_PRIMARY,
   FLOAT_PROMPT_DY_SECONDARY,
   FLOAT_PROMPT_MAX,
-  clampPromptPos,
   doorMenuActions,
   floatPromptSlots,
   floatPromptText,
+  nearestPointOnPolys,
+  placeFloatPrompt,
   pointInPromptRect,
   promptHitRect,
 } from '../floatprompt';
+import type { FloatPromptBlocker } from '../floatprompt';
 // GĐ32–GĐ34: Hanoi 1993 NPCs & barter, Escape from Hanoi campaign/challenges, Paper-Doll & zombie roles
 import {
   NPC_ROLE_LABEL,
@@ -10627,7 +10629,7 @@ export class MapScene extends Phaser.Scene {
       }
       case 'wash': {
         // vòi nước -> neo ở bồn; thùng mưa -> neo ở thùng; sông/hồ ->
-        // neo ở người chơi (mép nước gần nhất không có điểm cố định).
+        // neo ở mép nước gần nhất (vật thật, không neo ở người chơi).
         if (t.washSource === 'sink' && t.building !== undefined && t.furn !== undefined) {
           const f = this.interiors.get(t.building)?.furniture.find((x) => x.id === t.furn);
           return f ? { x: f.x, y: f.y } : null;
@@ -10636,15 +10638,43 @@ export class MapScene extends Phaser.Scene {
           const c = this.built[t.collector];
           return c ? { x: c.x, y: c.y } : null;
         }
-        return { x: this.player.x, y: this.player.y };
+        return (
+          nearestPointOnPolys(this.player.x, this.player.y, this.map.water.map((w) => w.poly)) ?? {
+            x: this.player.x,
+            y: this.player.y,
+          }
+        );
       }
+      case 'leaves': {
+        // neo ở cây gần nhất (vật thật) thay vì ở người chơi.
+        const trees = this.treesNear(this.player.x, this.player.y, COMPOST.leavesRadiusM);
+        let bt: { x: number; y: number } | null = null;
+        let bd = Infinity;
+        for (const tr of trees) {
+          const d = Math.hypot(tr.x - this.player.x, tr.y - this.player.y);
+          if (d < bd) {
+            bd = d;
+            bt = tr;
+          }
+        }
+        return bt ? { x: bt.x, y: bt.y } : { x: this.player.x, y: this.player.y };
+      }
+      case 'fish':
+      case 'fill':
+        // neo ở mép nước gần nhất (vật thật) thay vì ở người chơi.
+        return (
+          nearestPointOnPolys(this.player.x, this.player.y, this.map.water.map((w) => w.poly)) ?? {
+            x: this.player.x,
+            y: this.player.y,
+          }
+        );
       case 'sleepFloor':
       case 'exercise':
       case 'forage':
-      case 'leaves':
-      case 'fish':
-      case 'fill':
-        // hành động không có vật: neo ở vị trí người chơi.
+        // ngủ sàn / tập thể dục không có vật; cỏ dại ở ngay dưới chân
+        // người chơi. Neo ở vị trí người chơi — ngủ sàn/tập không sinh
+        // nhãn nổi nữa (xem floatPromptSlots) nên neo này chỉ còn là
+        // dự phòng, còn cỏ dại thì vật ở đúng chỗ người đứng.
         return { x: this.player.x, y: this.player.y };
       default:
         return null;
@@ -10652,19 +10682,16 @@ export class MapScene extends Phaser.Scene {
   }
 
   /** Vật này có nhìn thấy được từ chỗ người chơi đứng không — đang ở
-   *  trong nhà thì chỉ hiện vật trong cùng nhà (hoặc neo ở người chơi);
-   *  vật ngoài nhà (xe/xác/đồ rơi sau tường, cửa nhà bên cạnh) bị
-   *  tường/mái đã fade che khuất nên nhãn ẩn. */
+   *  trong nhà thì chỉ hiện vật trong cùng nhà; vật ngoài nhà (xe/xác/
+   *  đồ rơi sau tường, cửa nhà bên cạnh, cây/mép nước ngoài tường) bị
+   *  tường/mái đã fade che khuất nên nhãn ẩn. Mọi kind có nhãn nổi giờ
+   *  đều neo ở vật thật (xem interactAnchor) nên kiểm chung bằng vị trí
+   *  neo là đủ — không còn nhánh "luôn hiện" cho kind neo ở người chơi
+   *  nữa (ngủ sàn/tập không sinh nhãn; cỏ dại neo ở chân người chơi
+   *  nên pointInPoly vẫn đúng khi đứng trong nhà). */
   private floatPromptVisible(t: Interactable, anchor: { x: number; y: number }): boolean {
     if (this.currentBuilding < 0) return true;
     if (t.building !== undefined) return t.building === this.currentBuilding;
-    if (
-      t.kind === 'sleepFloor' || t.kind === 'exercise' || t.kind === 'forage' ||
-      t.kind === 'leaves' || t.kind === 'fish' || t.kind === 'fill' ||
-      (t.kind === 'wash' && t.washSource === 'water')
-    ) {
-      return true;
-    }
     const b = this.map.buildings[this.currentBuilding];
     return b ? pointInPoly(anchor.x, anchor.y, b.poly) : true;
   }
@@ -10729,35 +10756,28 @@ export class MapScene extends Phaser.Scene {
       const w = obj.width;
       const h = obj.height;
       const dy = slot.primary ? FLOAT_PROMPT_DY_PRIMARY : FLOAT_PROMPT_DY_SECONDARY;
-      // nhãn không đè lên nhân vật hay zombie: nếu rect nhãn chạm rect
-      // của người chơi / zombie gần đó thì đẩy nhãn lên trên thêm 1 lần
-      // mỗi vật (tối đa 3 lần — đủ cho 1 cụm vây quanh).
-      let cy = sy + dy;
-      let cx = sx;
-      for (let nudge = 0; nudge < 3; nudge++) {
-        const rect = { x: cx - w / 2, y: cy - h / 2, w, h };
-        const overlaps = (ox: number, oy: number): boolean => {
-          const op = worldToScreen(ox, oy, 0);
-          const osx = (op.x - this.camTarget.x) * z + W / 2;
-          const osy = (op.y - this.camTarget.y) * z + H / 2;
-          return osx + 18 > rect.x && osx - 18 < rect.x + rect.w && osy > rect.y - 36 && osy < rect.y + rect.h;
-        };
-        let hit = overlaps(this.player.x, this.player.y);
-        if (!hit) {
-          for (const zb of this.zombies) {
-            if (Math.hypot(zb.x - anchor.x, zb.y - anchor.y) > 5) continue;
-            if (overlaps(zb.x, zb.y)) {
-              hit = true;
-              break;
-            }
-          }
-        }
-        if (!hit) break;
-        cy -= h + 6;
+      // Nhãn không đè lên nhân vật hay zombie gần đó: placeFloatPrompt
+      // thử lên trên từng nấc, lệch ngang, rồi xuống dưới vật — chỉ
+      // nhận vị trí vừa trong màn hình VÀ không giao rect người/zombie.
+      // Sửa lỗi kiểm mắt 14:16 (nhãn "Cửa sổ" đè đỉnh đầu nhân vật):
+      // test giao nhau cũ kiểm tra dải 36px DƯỚI chân nhân vật thay vì
+      // thân người nên nhãn đè lên đầu không bao giờ bị đẩy đi, và
+      // clamp sau vòng đẩy còn kéo nhãn về lại chỗ nhân vật.
+      const toBlocker = (wx: number, wy: number): FloatPromptBlocker => {
+        const op = worldToScreen(wx, wy, 0);
+        const osx = (op.x - this.camTarget.x) * z + W / 2;
+        const osy = (op.y - this.camTarget.y) * z + H / 2;
+        // thân người/zombie cao 36px tính từ chân lên (đúng vùng sprite).
+        return { x: osx - 18, y: osy - 36, w: 36, h: 36 };
+      };
+      const blockers: FloatPromptBlocker[] = [toBlocker(this.player.x, this.player.y)];
+      for (const zb of this.zombies) {
+        if (Math.hypot(zb.x - anchor.x, zb.y - anchor.y) > 5) continue;
+        blockers.push(toBlocker(zb.x, zb.y));
       }
-      const cl = clampPromptPos(cx, cy, w, h, W, H);
-      cx = cl.x;
-      cy = cl.y;
+      const pos = placeFloatPrompt(sx, sy, w, h, W, H, blockers, dy);
+      const cx = pos.x;
+      const cy = pos.y;
       const ui = this.screenToUiPoint(cx, cy);
       obj.setPosition(ui.x, ui.y).setScale(1 / z).setVisible(true);
       const hr = promptHitRect(cx, cy, w, h);
