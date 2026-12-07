@@ -65,7 +65,16 @@ Tự cung tự cấp khi loot đã cạn — số liệu cây trồng mirror 2D 
 - **Lửa trại:** 4 Ván gỗ + 1 Can xăng (cháy ~2 giờ game) hoặc 1 Vải làm mồi (cháy ~1 giờ — lửa dựng bằng vải tắt sau ~1 giờ là ĐÚNG thiết kế, không phải bug). Đứng gần bấm **[E]** châm thêm xăng/vải; lửa cháy sưởi ấm trong 6 m, sáng 18 m, ban đêm (19h–06h) mỗi 30 phút game lại kéo zombie trong 20 m tới. Nấu ăn bấm **[K]** gần lửa đang cháy (hoặc bếp điện khi có điện): thịt/cá nướng, súp rau, thịt hầm — mỗi món 10 phút game.
 - **Đồ ăn hỏng:** thịt/cá sống ôi sau 2 ngày, thiu sau 4 ngày; rau củ ôi sau 4 ngày, thiu sau 8 ngày. Ôi ăn chỉ đỡ đói một nửa + có thể ngộ độc, thiu ăn chắc chắn ngộ độc nặng.
 - **Nấu bằng đồ ôi/thiu (loop4-e-hijack, theo vanilla B41):** nấu KHÔNG làm sạch đồ hỏng — món nấu từ nguyên liệu ôi/thiu vẫn là món ôi/thiu, ăn vào lăn ngộ độc (ôi 50% +30 độc, thiu chắc chắn +50 độc). Phần ôi ăn trước phần ngon trong cùng chồng. Món ôi lưu trong save (field `cookingTainted`, save cũ không có thì không món nào ôi).
-- **Thứ tự phím [E] (loop4-e-hijack + loop4-forage):** handler [E] và prompt nổi dùng chung một thứ tự — NPC → hầm → radio → cổng → máy phát → tủ → cửa → (thu cần câu) → xe → bẫy → nông trại → hái lượm → quăng cần → **lửa trại cuối cùng**. Lửa trại đã tắt không bao giờ cướp [E] khi có tương tác khác gần hơn/hợp lệ hơn; đứng sát lửa tắt không có vật khác thì [E] vẫn châm xăng/vải nhóm lại được.
+- **Thứ tự phím [E] (loop4-e-hijack + loop4-forage + loop6-rainbarrel):** handler [E] và prompt nổi dùng chung một thứ tự — NPC → hầm → radio → cổng → máy phát → tủ → cửa → (thu cần câu) → xe → bẫy → thùng mưa → nông trại → hái lượm → quăng cần → **lửa trại cuối cùng**. Lửa trại đã tắt không bao giờ cướp [E] khi có tương tác khác gần hơn/hợp lệ hơn; đứng sát lửa tắt không có vật khác thì [E] vẫn châm xăng/vải nhóm lại được.
+
+### Thùng chứa nước mưa 3D (loop6-rainbarrel)
+
+Thu nước mưa để uống/tưới cây sau ngày 14 cắt nước — số liệu theo vanilla B42 (thùng barrel 600 L, Mộc 5, 6 ván + 5 đinh + 4 túi rác/1 bạt, +50 XP, hứng 4,5 L/giờ lúc mưa to nhất), thu gọn cho nhịp 3D (xem `src/renderer3d/rainbarrel3d.ts`).
+
+- **Chế thùng [C]:** 4 Ván gỗ + 4 Đinh + 1 Vải (vải làm lớp lót chống thấm thay cho bạt/túi rác — 3D không có 2 món đó), cần Chế tạo 3, +50 XP. Chế xong cầm thùng ra ngoài trời bấm [E] để đặt — **chỉ đặt được ngoài trời** (mưa không rơi trong nhà nên thùng trong nhà mãi trống); không đặt được trên nước/đường/chỗ đã có đồ, 2 thùng cách nhau tối thiểu 2 m.
+- **Hứng mưa:** trời mưa (25%/ngày, quyết lúc 06:00 — đài radio dự báo trước được) thùng đầy +4 đơn vị/giờ game, đầy 100 đơn vị sau ~25 giờ mưa liên tục (~1 ngày mưa); trời nắng không đầy, thùng đầy thì nước mưa tràn ra ngoài. Mở [C] xem mức nước từng thùng (quận nào, cách bao xa, có đang hứng mưa không).
+- **Dùng nước [E] ở thùng:** 10 đơn vị = 1 chai nước suối — uống trực tiếp +45 Khát, +25 Thể lực (uống khi thùng còn dưới 10 đơn vị thì uống hết phần còn lại, tính theo tỉ lệ); nếu luống rau gần đó đang khát nước thì [E] tưới luống trước (+50 độ ẩm, tốn 10 đơn vị — y hệt 1 chai). Nước mưa 3D uống được ngay, không ngộ độc — lệch vanilla B42 (nước mưa vanilla nhiễm bẩn, phải đun sôi) có chủ ý vì 3D không có hệ đun sôi/nối ống vòi.
+- Thùng lưu per-zone trong save 3D (field `rainBarrels` — save cũ không có thì chơi không thùng, KHÔNG bump version); teleport/đổi quận không làm thùng biến mất, thùng ở quận khác vẫn hứng mưa trong lúc bạn đi vắng.
 
 ### Hái lượm & bẫy thú 3D (loop4-forage)
 

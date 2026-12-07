@@ -29,6 +29,12 @@ import {
   trapLabel3D, TRAP_KIND_ITEM_3D, TRAP_KIND_NAME_3D,
   TRAPS3D, type Trap3D, type TrapKind3D,
 } from './forage3d';
+import {
+  RAINBARREL3D, barrelLabel3D, barrelsForZone, canCraftRainBarrel,
+  canPlaceBarrelAt3D, drinkFromBarrel, mergeRainBarrelSave,
+  newRainBarrel3D, tickRainBarrels, waterPlotFromBarrel,
+  type RainBarrel3D,
+} from './rainbarrel3d';
 import { projectZombieDots } from './mapDots';
 import { projectDots } from './mapDots';
 import { Vehicle3DManager, VEHICLES3D, VEHICLE_PART_LABEL, attemptHotwire, bicycleMaxSpeed, bicyclePedalDrainPerSec, bicycleRunOverZombie, BICYCLE3D, hotwireChance, isHeavilyDamaged, isVehicleDead, maxSpeedFor, needsHotwire, rechargeBattery, repairPart, replaceBattery, runOverZombie, stallRoll, startEngine, trunkAdd, trunkCapacityKg, trunkRemove, trunkWeight, wearTiresByDistance, type Vehicle3D, type VehiclePart } from './vehicles3d';
@@ -119,6 +125,9 @@ const ITEMS: Record<string, ItemDef> = {
   stone: { id: 'stone', name: '🪨 Đá', weight: 0.5, kind: 'mat', desc: 'Đá nhặt trong công viên' },
   trap_snare: { id: 'trap_snare', name: '🪤 Bẫy thỏ', weight: 0.6, kind: 'mat', desc: 'Bẫy đã chế — đặt ngoài trời gần cỏ [E] để bắt thỏ/chuột' },
   trap_bird: { id: 'trap_bird', name: '🪤 Bẫy chim', weight: 0.5, kind: 'mat', desc: 'Bẫy đã chế — đặt ngoài trời gần cỏ [E] để bắt chim' },
+  // loop6-rainbarrel: thùng hứng nước mưa đã chế — đặt ngoài trời
+  // [E] để hứng mưa (100 đơn vị = 10 chai); uống/tưới từ thùng [E].
+  rain_barrel: { id: 'rain_barrel', name: '🛢️ Thùng chứa nước mưa', weight: 2.0, kind: 'mat', desc: 'Thùng đã chế — đặt ngoài trời [E] để hứng nước mưa (tối đa 100 đơn vị = 10 chai)' },
   rabbit_pelt: { id: 'rabbit_pelt', name: '🐇 Da thỏ', weight: 0.3, kind: 'mat', desc: 'Da thỏ từ bẫy — vật liệu' },
   feather: { id: 'feather', name: '🪶 Lông chim', weight: 0.05, kind: 'mat', desc: 'Lông chim từ bẫy — vật liệu' },
   cabbage: { id: 'cabbage', name: '🥬 Bắp cải', weight: 0.4, kind: 'food', desc: '+30 Đói, +4 Máu' },
@@ -688,6 +697,102 @@ function refreshTrapVisuals(): void {
  *  tại. Key-guard nên gọi mỗi frame vẫn rẻ. Anchor chỉ giải trên map
  *  của đúng quận thương nhân đang đứng — map quận khác không có
  *  landmark đó (fallback kind sẽ chỉ nhầm chợ khác). */
+
+// --- Rain barrels (loop6-rainbarrel) --------------------------------------
+// Barrels live in a plain array + save (field `rainBarrels`, no
+// SAVE_VERSION bump — old saves load with no barrels). Like traps
+// (and unlike fxMgr generators pre-loop3) the array is NEVER wiped
+// by loadZone/clearAll, so a barrel survives teleports; rain is
+// global per day, so barrels in other zones keep filling while the
+// player is away. barrelVersion bumps on any level change so the
+// prompt cache (farmPromptText) refreshes.
+let rainBarrels: RainBarrel3D[] = [];
+let barrelVersion = 0;
+/** Absolute game-minutes of the last rain-fill tick (see
+ *  tickRainBarrelsHere). */
+let barrelLastAbsMin = 0;
+const barrelGroup = new THREE.Group();
+scene.add(barrelGroup);
+const barrelBodyMat = new THREE.MeshLambertMaterial({ color: 0x7a5230 });
+const barrelRimMat = new THREE.MeshLambertMaterial({ color: 0x5d3d22 });
+const barrelWaterMat = new THREE.MeshLambertMaterial({ color: 0x3d7ab8 });
+
+/** Barrels placed in the current zone (other zones' barrels keep
+ *  filling while the player is away, but only render here). */
+function barrelsHere(): RainBarrel3D[] {
+  return barrelsForZone(rainBarrels, state.zoneSlug);
+}
+
+function refreshBarrelVisuals(): void {
+  barrelGroup.clear();
+  for (const b of barrelsHere()) {
+    const g = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.48, 1.0, 12), barrelBodyMat);
+    body.position.y = 0.5;
+    body.castShadow = true;
+    g.add(body);
+    const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.57, 0.57, 0.08, 12), barrelRimMat);
+    rim.position.y = 0.98;
+    g.add(rim);
+    if (b.water > 0) {
+      // Water surface rises with the level (0.15 empty -> 0.9 full).
+      const disc = new THREE.Mesh(new THREE.CircleGeometry(0.48, 12), barrelWaterMat);
+      disc.rotation.x = -Math.PI / 2;
+      disc.position.y = 0.15 + 0.75 * (b.water / RAINBARREL3D.capacity);
+      g.add(disc);
+    }
+    g.position.set(b.x, 0, b.z);
+    barrelGroup.add(g);
+  }
+}
+
+function nearestBarrel(maxD: number = RAINBARREL3D.reach): RainBarrel3D | null {
+  let best: RainBarrel3D | null = null, bd = maxD;
+  for (const b of barrelsHere()) {
+    const d = Math.hypot(b.x - player.x, b.z - player.z);
+    if (d < bd) { bd = d; best = b; }
+  }
+  return best;
+}
+
+/** The canPlaceBarrelAt3D world adapter for the live 3D map. */
+function barrelWorld(): { isWater(x: number, z: number): boolean; isInsideBuilding(x: number, z: number): boolean; roadEdgeDist(x: number, z: number): number; builtNear(x: number, z: number, r: number): boolean; barrelNear(x: number, z: number, r: number): boolean; inBounds(x: number, z: number): boolean } {
+  const map = currentMap!;
+  return {
+    isWater: (x, z) => insideAnyWater(map, x, z),
+    isInsideBuilding: (x, z) => hitBuildingFast(map, x, z),
+    roadEdgeDist: (x, z) => nearestRoadEdgeDist(x, z),
+    builtNear: (x, z, r) => fxMgr.walls.some((w) => Math.hypot(w.x - x, w.z - z) < r + 1.2) || fxMgr.generators.some((g) => Math.hypot(g.x - x, g.z - z) < r + 1.2) || campfires.some((f) => Math.hypot(f.x - x, f.z - z) < r + 1.2),
+    barrelNear: (x, z, r) => rainBarrels.some((b) => Math.hypot(b.x - x, b.z - z) < r),
+    inBounds: (x, z) => Math.abs(x) < 2000 && Math.abs(z) < 2000,
+  };
+}
+
+/**
+ * Fill every barrel from the elapsed game time while it rains.
+ * Called every frame in animate, next to tickFarmDays /
+ * tickTrapDays; catches natural rollover, sleep +4h and debug day
+ * jumps alike (elapsed is capped at 2 game-days so a huge debug
+ * jump cannot flood a barrel in one frame). The rain flag is the
+ * LIVE fxMgr.raining — never a fresh roll (rain is decided once
+ * per day at 06:00 by rainWillFall, so the radio forecast stays
+ * true). Barrels in other zones fill too: rain falls everywhere.
+ */
+function tickRainBarrelsHere(): void {
+  if (!currentMap) return;
+  const now = nowAbsMin();
+  if (barrelLastAbsMin <= 0) { barrelLastAbsMin = now; return; }
+  const elapsedMin = Math.max(0, Math.min(now - barrelLastAbsMin, 2 * 24 * 60));
+  barrelLastAbsMin = now;
+  if (elapsedMin <= 0 || !fxMgr.raining) return;
+  const before = rainBarrels.reduce((s, b) => s + Math.floor(b.water), 0);
+  tickRainBarrels(rainBarrels, elapsedMin / 60, true);
+  const after = rainBarrels.reduce((s, b) => s + Math.floor(b.water), 0);
+  if (after !== before) {
+    barrelVersion++;
+    refreshBarrelVisuals();
+  }
+}
 let traderVisualKey = '';
 function refreshTraderVisual(): void {
   trader = ensureTraderForDay(trader, state.day);
@@ -1022,7 +1127,11 @@ function farmPromptText(): string {
   // mồi"). Without it the prompt stays "đã có mồi" after the last
   // worm is cast (same metre, same farmVersion), and [E] then only
   // answers with the "Cần Giun làm mồi!" toast.
-  const key = `${Math.round(player.x)},${Math.round(player.z)},${farmVersion},${fishing ? 1 : 0},${countItem('worm')},${trapVersion},${countItem('trap_snare')},${countItem('trap_bird')},${countItem('berries')}`;
+  // loop6-rainbarrel: same rule for barrels — the prompt shows the
+  // barrel's water level, so the key includes barrelVersion + the
+  // held-barrel count + the nearest barrel's floored level.
+  const nbKey = nearestBarrel();
+  const key = `${Math.round(player.x)},${Math.round(player.z)},${farmVersion},${fishing ? 1 : 0},${countItem('worm')},${trapVersion},${countItem('trap_snare')},${countItem('trap_bird')},${countItem('berries')},${barrelVersion},${countItem('rain_barrel')},${nbKey ? Math.floor(nbKey.water) : -1}`;
   if (farmPromptCache.key === key) return farmPromptCache.text;
   let text = '';
   // loop4-forage: a trap in reach claims [E] first (collect / bait /
@@ -1036,6 +1145,20 @@ function farmPromptText(): string {
       ? canPlaceTrapAt3D(spot.x, spot.z, trapWorld(), forageTraps.length)
       : { ok: false, reason: '' };
     if (chk.ok) text = `🪤 [E] Đặt ${countItem('trap_snare') > 0 ? 'Bẫy thỏ' : 'Bẫy chim'} ở đây (${forageTraps.length}/${TRAPS3D.maxTraps})`;
+  }
+  if (!text) {
+    // loop6-rainbarrel: a barrel in reach claims [E] next (drink /
+    // water a plot); holding a crafted barrel offers to place it
+    // outdoors. After traps, before plots — same order as [E].
+    const nb = nearestBarrel();
+    if (nb) {
+      const pp = nearestPlot(2.8);
+      const plotThirsty = !!pp && !!pp.crop && !pp.dead && !isMature3D(pp) && pp.water < 100;
+      text = `🛢️ [E] ${barrelLabel3D(nb, plotThirsty)}`;
+    } else if (countItem('rain_barrel') > 0) {
+      const spot = farmDigSpot();
+      if (canPlaceBarrelAt3D(spot.x, spot.z, barrelWorld()).ok) text = '🛢️ [E] Đặt thùng chứa nước mưa ở đây (chỉ ngoài trời)';
+    }
   }
   if (!text) {
     const p = nearestPlot(2.8);
@@ -1416,6 +1539,9 @@ function saveGame(silent = true): void {
       // không có thì load với không thùng nào; thùng đã mở giữ
       // opened=true + loot=[] nên không bao giờ hồi lại).
       supplyDrops,
+      // loop6-rainbarrel: thùng mưa per-zone (optional — save cũ
+      // không có thì load với không thùng nào; không bump version).
+      rainBarrels: rainBarrels.map((b) => ({ x: +b.x.toFixed(1), z: +b.z.toFixed(1), water: Math.round(b.water), zone: b.zone ?? state.zoneSlug })),
     }));
     if (!silent) showToast('💾 Đã lưu tiến trình!');
   } catch { /* ignore */ }
@@ -2228,6 +2354,11 @@ function renderCraftModal(): void {
     // (cần Sinh tồn 1 — ai cũng đủ từ đầu, như 2D bẫy dây/chim).
     { id: 'trap_snare', name: '🪤 Bẫy thỏ', req: '2 Cành cây + 1 Dây thừng · Cần Sinh tồn 1', ok: countItem('branch') >= 2 && countItem('rope') >= 1 },
     { id: 'trap_bird', name: '🪤 Bẫy chim', req: '1 Cành cây + 1 Chỉ · Cần Sinh tồn 1', ok: countItem('branch') >= 1 && countItem('thread') >= 1 },
+    // loop6-rainbarrel: thùng hứng nước mưa — vanilla B42 barrel
+    // (Mộc 5, 6 ván + 5 đinh + bạt) thu gọn cho 3D: 4 ván + 4 đinh
+    // + 1 vải làm lớp lót, cần Chế tạo 3, +50 XP. Chế xong cầm ra
+    // ngoài trời [E] đặt (chỉ ngoài trời mới hứng được mưa).
+    { id: 'rain_barrel', name: '🛢️ Thùng chứa nước mưa', req: '4 Ván gỗ + 4 Đinh + 1 Vải · Cần Chế tạo 3', ok: canCraftRainBarrel(countItem('plank'), countItem('nails'), countItem('cloth'), deep.skills.crafting.level).ok },
   ];
   const el = document.getElementById('craft-list')!;
   // loop4-forage: danh sách bẫy đã đặt (số bẫy, vị trí, đã dính
@@ -2240,7 +2371,17 @@ function renderCraftModal(): void {
       const status = t.caught ? `✅ đã dính ${trapAnimalById3D(t.caught).name} — về thu hoạch!` : t.bait ? `🎯 có mồi (${t.bait === 'worm' ? 'Giun' : 'Quả dại'})` : '⚪ chưa có mồi';
       return `<div class="inv-row"><div><b>${TRAP_KIND_NAME_3D[t.kind]}</b><small>${status} · ${dist}</small></div></div>`;
     }).join('');
-  el.innerHTML = trapListHtml + recipes.map((r) => `<div class="inv-row"><div><b>${r.name}</b><small>Cần: ${r.req}</small></div><button class="sm-btn ${r.ok ? 'ok' : ''}" data-craft="${r.id}">${r.ok ? 'Chế tạo' : 'Thiếu đồ'}</button></div>`).join('');
+  // loop6-rainbarrel: danh sách thùng đã đặt (mức nước, vị trí) —
+  // đặt trên cùng modal chế tạo như bẫy, cập nhật mỗi lần mở [C].
+  const barrelListHtml = rainBarrels.length === 0
+    ? '<div style="color:#8fa0b0;font-size:12.5px;padding:6px 0 10px;">🛢️ Chưa đặt thùng mưa nào — chế thùng ở dưới, ra ngoài trời đặt [E]; trời mưa tự đầy (tối đa 100 đơn vị = 10 chai), đứng gần bấm [E] để uống hoặc tưới luống.</div>'
+    : `<div style="font-weight:700;margin:6px 0 2px;">🛢️ Thùng mưa đã đặt (${rainBarrels.length})</div>` + rainBarrels.map((b) => {
+      const here = (b.zone ?? state.zoneSlug) === state.zoneSlug;
+      const dist = here ? `cách ~${Math.round(Math.hypot(b.x - player.x, b.z - player.z))} m` : `ở quận ${b.zone}`;
+      const status = b.water <= 0 ? '⚪ trống — chờ trời mưa' : `💧 ${Math.floor(b.water)}/${RAINBARREL3D.capacity} đơn vị (${Math.floor(b.water / RAINBARREL3D.unitsPerBottle)} chai)`;
+      return `<div class="inv-row"><div><b>Thùng chứa nước mưa</b><small>${status} · ${dist}${here && fxMgr.raining ? ' · 🌧️ đang hứng mưa' : ''}</small></div></div>`;
+    }).join('');
+  el.innerHTML = trapListHtml + barrelListHtml + recipes.map((r) => `<div class="inv-row"><div><b>${r.name}</b><small>Cần: ${r.req}</small></div><button class="sm-btn ${r.ok ? 'ok' : ''}" data-craft="${r.id}">${r.ok ? 'Chế tạo' : 'Thiếu đồ'}</button></div>`).join('');
   el.querySelectorAll('button[data-craft]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const id = btn.getAttribute('data-craft')!;
@@ -2305,6 +2446,15 @@ function renderCraftModal(): void {
         removeItem('branch', 2); removeItem('rope', 1); addItem('trap_snare', 1); addXp('survival', 15); showToast('🪤 Chế tạo +1 Bẫy thỏ! Ra công viên [E] đặt bẫy, rồi đặt mồi Giun/Quả dại.');
       } else if (id === 'trap_bird' && countItem('branch') >= 1 && countItem('thread') >= 1) {
         removeItem('branch', 1); removeItem('thread', 1); addItem('trap_bird', 1); addXp('survival', 15); showToast('🪤 Chế tạo +1 Bẫy chim! Ra công viên [E] đặt bẫy, rồi đặt mồi Giun/Quả dại.');
+      } else if (id === 'rain_barrel' && canCraftRainBarrel(countItem('plank'), countItem('nails'), countItem('cloth'), deep.skills.crafting.level).ok) {
+        removeItem('plank', RAINBARREL3D.craftPlanks); removeItem('nails', RAINBARREL3D.craftNails); removeItem('cloth', RAINBARREL3D.craftCloth);
+        if (!addItem('rain_barrel', 1)) {
+          // Túi đầy sau khi đã trừ nguyên liệu: hoàn lại đủ đồ.
+          addItem('plank', RAINBARREL3D.craftPlanks); addItem('nails', RAINBARREL3D.craftNails); addItem('cloth', RAINBARREL3D.craftCloth);
+          showToast('⚠️ Túi quá nặng — không cầm nổi thùng! Dọn chỗ rồi chế lại (đã hoàn nguyên liệu).');
+          return;
+        }
+        craftXp(RAINBARREL3D.craftXp); showToast('🛢️ Chế tạo +1 Thùng chứa nước mưa! Ra ngoài trời [E] đặt thùng — trời mưa sẽ tự đầy (tối đa 100 đơn vị = 10 chai).');
       } else {
         showToast('Không đủ nguyên liệu trong túi!');
         return;
@@ -2769,6 +2919,69 @@ function tryTrapInteract(): boolean {
   return true;
 }
 
+/** Rain barrel [E] action (loop6-rainbarrel). Returns true when a
+ *  barrel was in reach (the action ran) or a held barrel was placed;
+ *  false when there is no barrel business here (caller falls through
+ *  to farming). Near a barrel: water a thirsty planted plot first
+ *  (10 units = +50 soil water, same as 1 bottle), else drink
+ *  straight from the barrel (10 units = 1 bottle: +45 Khát, +25 Thể
+ *  lực — rain water is clean in 3D, see rainbarrel3d.ts). Holding a
+ *  crafted barrel places it here — outdoors only, so [E] never
+ *  plants a useless indoor barrel. */
+function tryBarrelInteract(): boolean {
+  if (!currentMap || state.dead || drivingVehicle) return false;
+  const b = nearestBarrel();
+  // A container or door in reach claims [E] first (the prompt chain
+  // shows those over the barrel prompt, so [E] must agree — a barrel
+  // next to a house door is used once you step away from it).
+  if (b && (findNearestIndoorContainer() || findNearestDoor(currentMap))) return false;
+  if (b) {
+    const p = nearestPlot(2.8);
+    const plotThirsty = !!p && !!p.crop && !p.dead && !isMature3D(p) && p.water < 100;
+    if (plotThirsty && b.water >= RAINBARREL3D.unitsPerBottle) {
+      const w = waterPlotFromBarrel(b, p);
+      farmVersion++;
+      barrelVersion++;
+      refreshPlotMeshes();
+      refreshBarrelVisuals();
+      addXp('survival', 5);
+      showToast(`💧 Đã tưới luống ${CROPS3D[p.crop!].name} từ thùng mưa (nước ${Math.round(w)}% · thùng còn ${Math.floor(b.water)} đơn vị)`);
+      syncHud(); saveGame(true);
+      return true;
+    }
+    if (b.water > 0) {
+      const d = drinkFromBarrel(b);
+      state.water = Math.min(100, state.water + d.thirst);
+      state.stamina = Math.min(100, state.stamina + d.stamina);
+      barrelVersion++;
+      refreshBarrelVisuals();
+      completeTut(2);
+      playLootChime();
+      showToast(`💧 Uống nước mưa từ thùng (+${d.thirst} Khát${d.taken < RAINBARREL3D.unitsPerBottle ? ` — thùng chỉ còn ${d.taken} đơn vị, đã uống hết` : ''} · thùng còn ${Math.floor(b.water)} đơn vị)`);
+      syncHud(); saveGame(true);
+      return true;
+    }
+    showToast('🛢️ Thùng đang trống — chờ trời mưa mới có nước!');
+    return true;
+  }
+  // Place a held barrel (outdoors only — the placement check
+  // refuses indoor spots, so a crafted barrel never becomes a
+  // decoration that can never fill).
+  if (countItem('rain_barrel') <= 0) return false;
+  const spot = farmDigSpot();
+  const chk = canPlaceBarrelAt3D(spot.x, spot.z, barrelWorld());
+  if (!chk.ok) { showToast(`🛢️ ${chk.reason}`); return true; }
+  removeItem('rain_barrel', 1);
+  rainBarrels.push(newRainBarrel3D(spot.x, spot.z, state.zoneSlug));
+  barrelVersion++;
+  refreshBarrelVisuals();
+  addXp('survival', 10);
+  playLootChime();
+  showToast('🛢️ Đã đặt Thùng chứa nước mưa! Trời mưa sẽ tự đầy (tối đa 100 đơn vị = 10 chai) — đứng gần bấm [E] để uống hoặc tưới luống.');
+  syncHud(); saveGame(true);
+  return true;
+}
+
 function tryInteractE(): void {
   if (!currentMap || state.dead) return;
   // 0) loop5-trader: thương nhân lang thang — BƯỚC ĐẦU TIÊN trong
@@ -2909,6 +3122,12 @@ function tryInteractE(): void {
   // vehicle on purpose — the prompt chain shows the trap prompt
   // after the vehicle prompt, so [E] must agree.
   if (tryTrapInteract()) return;
+  // 8b) Rain barrel (loop6-rainbarrel): [E] near a barrel drinks /
+  // waters a plot from it; holding a crafted barrel places it here.
+  // After traps, before farming — the prompt chain shows the barrel
+  // prompt after the trap prompt and before the plot prompt, so [E]
+  // must agree.
+  if (tryBarrelInteract()) return;
   // 9) Farming: dig / plant / water / harvest a plot in reach.
   if (tryFarmInteract()) return;
   // 9b) Foraging (loop4-forage): on park/grass landuse [E] searches
@@ -3455,10 +3674,21 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
       supplyDrops = mergeSupplyDropSave([], restore.supplyDrops, saveZone);
       nextSupplyDropId = supplyDrops.reduce((m, c) => Math.max(m, c.id), 0) + 1;
     }
+    // loop6-rainbarrel: restore thùng mưa per-zone (save cũ thiếu ->
+    // không thùng nào; mảng rainBarrels không bị loadZone wipe nên
+    // merge thẳng vào store, như traps).
+    if (Array.isArray(restore.rainBarrels)) {
+      const saveZone = (restore.state as { zoneSlug?: string } | undefined)?.zoneSlug ?? fileSlug;
+      rainBarrels = mergeRainBarrelSave([], restore.rainBarrels, saveZone);
+    }
   } else if (!preservePlayer) {
     // Fresh start already configured by startNewGame()
   }
   farmLastDay = state.day;
+  // loop6-rainbarrel: reset the rain-fill clock on every zone load
+  // (same point as farmLastDay) so the first tick after a teleport
+  // does not bill the whole trip as rain time.
+  barrelLastAbsMin = nowAbsMin();
   // loop3-gen-vanish: re-place this zone's stored generators (fuel =
   // stored level; a dry one restores switched off via
   // newGeneratorFuel). Runs on both paths — portal / debug teleport
@@ -3471,6 +3701,9 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
   // pass restore === null, and the plain forageTraps array was never
   // wiped, so the visuals just need rebuilding for this zone.
   refreshTrapVisuals();
+  // loop6-rainbarrel: barrel visuals follow the restored barrels
+  // (zone-filtered, same plain-array pattern as traps).
+  refreshBarrelVisuals();
   // loop5-lootrespawn: rebuild the grey searched marks for this
   // zone from the loot book (reset above wiped them; the restore
   // block re-added only the old format's entries).
@@ -3584,6 +3817,10 @@ async function startNewCharacterRun(): Promise<void> {
   forageTraps = [];
   trapLastDay = 1;
   nextTrapId = 1;
+  // loop6-rainbarrel: fresh character, no rain barrels anywhere.
+  rainBarrels = [];
+  barrelVersion = 0;
+  barrelLastAbsMin = 0;
   // loop5-lootrespawn: fresh character, no loot history anywhere.
   containerLootCache.clear();
   lootedContainers.clear();
@@ -3594,6 +3831,7 @@ async function startNewCharacterRun(): Promise<void> {
   refreshCampfireVisuals();
   refreshPlotMeshes();
   refreshTrapVisuals();
+  refreshBarrelVisuals();
   state.equippedId = null;
   for (const s of occ.start) addItem(s.id, s.qty);
   localStorage.removeItem(SAVE_KEY);
@@ -3905,6 +4143,9 @@ function animate(): void {
     // loop4-forage: traps roll their daily check on day change, and
     // a trap you walk up to rolls the moment you get close.
     tickTrapDays();
+    // loop6-rainbarrel: barrels fill from the elapsed game time
+    // while it rains (live fxMgr.raining — no fresh roll).
+    tickRainBarrelsHere();
     { const nearT = nearestTrap(3); if (nearT) checkTrapOnApproach(nearT); }
     if (fishing) {
       if (Math.hypot(player.x - fishing.x, player.z - fishing.z) > 2.5) {

@@ -65,13 +65,13 @@ const countEntries = (s, indent) => (s.match(new RegExp(`^${indent}\\{ id: '`, '
 
 // --- 1. Catalog sizes -------------------------------------------------------
 const itemsBlock = section(main3d, 'const ITEMS: Record<string, ItemDef> = {', '\n};');
-check('ITEMS has 59 entries (28 + 20 content + 11 forage/trap)', countIds(itemsBlock) === 59, String(countIds(itemsBlock)));
+check('ITEMS has 60 entries (28 + 20 content + 11 forage/trap + 1 rain barrel)', countIds(itemsBlock) === 60, String(countIds(itemsBlock)));
 const occBlock = section(main3d, 'const OCCUPATIONS = [', '\n];');
 check('OCCUPATIONS has 9 entries (5 + 4)', countEntries(occBlock, '  ') === 9, String(countEntries(occBlock, '  ')));
 const traitBlock = section(main3d, 'const TRAITS = [', '\n];');
 check('TRAITS has 12 entries (6 + 6)', countEntries(traitBlock, '  ') === 12, String(countEntries(traitBlock, '  ')));
 const recipeBlock = section(main3d, '  const recipes = [', '\n  ];');
-check('craft recipes total 18 (5 + 10 content + 1 campfire + 2 forage traps)', countEntries(recipeBlock, '    ') === 18, String(countEntries(recipeBlock, '    ')));
+check('craft recipes total 19 (5 + 10 content + 1 campfire + 2 forage traps + 1 rain barrel)', countEntries(recipeBlock, '    ') === 19, String(countEntries(recipeBlock, '    ')));
 
 // --- 2. Every new id exists -------------------------------------------------
 const NEW_ITEMS = ['katana', 'hammer', 'screwdriver', 'saw', 'wrench', 'crowbar',
