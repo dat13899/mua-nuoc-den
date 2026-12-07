@@ -28,7 +28,7 @@ const check = (name, cond, got) => {
 const approx = (a, b, eps = 1e-9) => Math.abs(a - b) < eps;
 const {
   SURVIVAL,
-  ZOMBIE_TYPES, rollZombieType, chaseSpeedOf, walkSpeedOf, sightRangeOf,
+  ZOMBIE_TYPES, ZOMBIE_SIGHT_NIGHT_M, rollZombieType, chaseSpeedOf, walkSpeedOf, sightRangeOf,
   segmentsIntersect, segmentIntersectsPoly, segmentBlockedByPolys, segmentBlockedByWalls,
   canSee, inSightCone, canHear, canSmell,
   NOISE_RADIUS, noiseHeard,
@@ -44,14 +44,15 @@ check('shambler hp 50 / walk 1.0 / chase 2.2 (GĐ1 kept)',
   sh.hp === 50 && sh.walkSpeed === 1.0 && sh.chaseSpeed === 2.2, `${sh.hp}/${sh.walkSpeed}/${sh.chaseSpeed}`);
 check('shambler bite 10 dmg / 1.2s / 1.2m (GĐ1 kept)',
   sh.attackDamage === 10 && sh.attackCooldown === 1.2 && sh.attackRange === 1.2, '');
-check('shambler sight 25 day / 30 night, cone 120deg, rear 4m',
-  sh.sightDay === 25 && sh.sightNight === 30 && sh.sightConeCos === 0.5 && sh.rearSight === 4, '');
+check('shambler sight 25 day / 20 night, cone 120deg, rear 4m (fix-vision-night B4: night 30 -> 20)',
+  sh.sightDay === 25 && sh.sightNight === 20 && sh.sightConeCos === 0.5 && sh.rearSight === 4, '');
 check('shambler hear 8 walk / 20 run, smell 5m (GĐ1 kept)',
   sh.hearWalk === 8 && sh.hearRun === 20 && sh.smell === 5, '');
-check('shambler SURVIVAL fields still match the type table',
+check('shambler SURVIVAL fields still match the type table (except night sight, rebalanced by fix-vision-night B4)',
   SURVIVAL.zombieHp === sh.hp && SURVIVAL.zombieWalkSpeed === sh.walkSpeed &&
-  SURVIVAL.zombieChaseSpeed === sh.chaseSpeed && SURVIVAL.zombieSight === sh.sightDay &&
-  SURVIVAL.zombieSightNight === sh.sightNight, '');
+  SURVIVAL.zombieChaseSpeed === sh.chaseSpeed && SURVIVAL.zombieSight === sh.sightDay, '');
+check('zombie night sight lives in ZOMBIE_SIGHT_NIGHT_M = 20, NOT SURVIVAL (SURVIVAL.zombieSightNight stays 30, pinned)',
+  ZOMBIE_SIGHT_NIGHT_M === 20 && sh.sightNight === ZOMBIE_SIGHT_NIGHT_M && SURVIVAL.zombieSightNight === 30, '');
 
 // --- runner / crawler ---------------------------------------------------------
 const ru = ZOMBIE_TYPES.runner;
@@ -61,8 +62,8 @@ check('runner chase 4.5: catches a walker (4.2) but not a runner (6.5)',
 check('runner night chase 4.5*1.18 = 5.31 < player run 6.5',
   approx(chaseSpeedOf('runner', true), 5.31, 0.01) && chaseSpeedOf('runner', true) < SURVIVAL.runSpeed,
   chaseSpeedOf('runner', true));
-check('runner keener senses: sight 30/35 > shambler 25/30, dmg 12 > 10',
-  ru.sightDay === 30 && ru.sightNight === 35 && ru.attackDamage === 12, '');
+check('runner keener senses: sight 30/23 > shambler 25/20, dmg 12 > 10 (fix-vision-night B4: runner night 35 -> 23)',
+  ru.sightDay === 30 && ru.sightNight === 23 && ru.attackDamage === 12, '');
 check('runner wanders slowly (1.2) — only the chase is fast',
   ru.walkSpeed === 1.2 && walkSpeedOf('runner', false) === 1.2, ru.walkSpeed);
 check('crawler chase 0.6: can never catch a walking player',
@@ -71,8 +72,8 @@ check('crawler weaker (hp 40, dmg 8) and shorter-sighted (15/20, 90deg cone)',
   cr.hp === 40 && cr.attackDamage === 8 && cr.sightDay === 15 && cr.sightNight === 20 && cr.sightConeCos === 0.7, '');
 check('walkSpeedOf applies the night multiplier (shambler 1.0 -> 1.18)',
   approx(walkSpeedOf('shambler', true), 1.18, 0.01), walkSpeedOf('shambler', true));
-check('sightRangeOf: shambler 25 day / 30 night',
-  sightRangeOf('shambler', false) === 25 && sightRangeOf('shambler', true) === 30, '');
+check('sightRangeOf: shambler 25 day / 20 night (fix-vision-night B4)',
+  sightRangeOf('shambler', false) === 25 && sightRangeOf('shambler', true) === 20, '');
 
 // --- spawn distribution --------------------------------------------------------
 check('spawn weights sum to 1.0 (day and night)',
@@ -144,10 +145,10 @@ check('canSee: behind at 5m -> false (beyond rear sight)',
   canSee('shambler', false, 5, false, false) === false, '');
 check('canSee: in front at 26m day -> false (beyond 25m sight)',
   canSee('shambler', false, 26, true, false) === false, '');
-check('canSee: in front at 28m night -> true (30m night sight)',
-  canSee('shambler', true, 28, true, false) === true, '');
-check('canSee: in front at 32m night -> false',
-  canSee('shambler', true, 32, true, false) === false, '');
+check('canSee: in front at 18m night -> true (20m night sight, fix-vision-night B4)',
+  canSee('shambler', true, 18, true, false) === true, '');
+check('canSee: in front at 22m night -> false (beyond 20m night sight)',
+  canSee('shambler', true, 22, true, false) === false, '');
 check('canSee: blocked by a building -> false',
   canSee('shambler', false, 10, true, true) === false, '');
 check('inSightCone: straight ahead true, behind false, 45deg true, 90deg false',

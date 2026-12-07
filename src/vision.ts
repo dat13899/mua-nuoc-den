@@ -1,12 +1,21 @@
 // GĐ18 — Tầm nhìn khuất (Vision Cone Occlusion) & Ánh sáng động ban đêm.
 // Pure TypeScript (no Phaser) so it can be unit-checked from node.
+//
+// fix-vision-night (A8): the 110-degree player FOV cone is REMOVED.
+// Vanilla Project Zomboid has NO vision cone — the player sees 360°
+// around the character within screen range; darkness only fades with
+// distance. The old cone (110° + 2.5m rear awareness circle) made a
+// zombie standing behind the player invisible, which is not vanilla
+// and not fair. What remains: range (day 38m / night 19m) + wall
+// occlusion (line of sight) + distance-graded darkness (shroud).
+// The flashlight/headlight beams keep their own narrow cones — those
+// are light sources, not the player's eyes (see buildClippedLightBeam
+// in zomboidLighting.ts). Zombie sight keeps its 120° cone + rear
+// sight (zombies.ts, unchanged by this fix — only its night RANGE
+// was rebalanced, B4).
 
-export const VISION_FOV_DEG = 110;
-export const VISION_HALF_RAD = ((VISION_FOV_DEG * 0.5) * Math.PI) / 180;
-export const VISION_HALF_COS = Math.cos(VISION_HALF_RAD);
-export const VISION_REAR_RADIUS_M = 2.5;
 export const VISION_DAY_RANGE_M = 38;
-export const VISION_NIGHT_RANGE_M = 12;
+export const VISION_NIGHT_RANGE_M = 19;
 export const EXPLORE_CELL_M = 2.0;
 
 export const STREETLIGHT_RADIUS_M = 14;
@@ -84,25 +93,24 @@ export function effectiveVisionRange(
   return Math.max(4, range);
 }
 
-/** True if (tx, ty) falls inside the 110-deg forward vision cone or 2.5m rear awareness circle. */
-export function isPointInVisionCone(
+/**
+ * fix-vision-night (A8): 360° vision — vanilla has no FOV cone.
+ * True if (tx, ty) is within `rangeM` of the player, in ANY direction
+ * (ahead, to the side, or directly behind). `faceX`/`faceY` are kept
+ * only so existing call sites don't churn; facing no longer gates
+ * what the player can see. (Formerly `isPointInVisionCone`: 110° cone
+ * + 2.5m rear awareness circle — removed, see header.)
+ */
+export function isPointInVisionRange(
   px: number,
   py: number,
-  faceX: number,
-  faceY: number,
+  _faceX: number,
+  _faceY: number,
   tx: number,
   ty: number,
   rangeM: number,
 ): boolean {
-  const dx = tx - px;
-  const dy = ty - py;
-  const d = Math.hypot(dx, dy);
-  if (d <= VISION_REAR_RADIUS_M) return true;
-  if (d > rangeM) return false;
-  const fLen = Math.hypot(faceX, faceY);
-  if (fLen < 1e-6) return true;
-  const dot = (dx * faceX + dy * faceY) / (d * fLen);
-  return dot >= VISION_HALF_COS;
+  return Math.hypot(tx - px, ty - py) <= rangeM;
 }
 
 /** Segment intersection parameter t in (0, 1) along ray A->B against segment C->D, or null. */
@@ -156,7 +164,9 @@ export function segmentIntersectsOccluder(
   return false;
 }
 
-/** Full Zomboid visibility test: cone/rear-circle AND unobstructed line of sight. */
+/** Full Zomboid visibility test: within range (360°, no cone) AND unobstructed line of sight.
+ * `faceX`/`faceY` are ignored since fix-vision-night (A8) — kept in the
+ * signature so the MapScene call sites don't churn. */
 export function canPlayerSeePoint(
   px: number,
   py: number,
@@ -167,24 +177,30 @@ export function canPlayerSeePoint(
   rangeM: number,
   occluders: OccluderSeg[],
 ): boolean {
-  if (!isPointInVisionCone(px, py, faceX, faceY, tx, ty, rangeM)) return false;
+  if (!isPointInVisionRange(px, py, faceX, faceY, tx, ty, rangeM)) return false;
   return !segmentIntersectsOccluder(px, py, tx, ty, occluders);
 }
 
 /**
- * Casts a closed 2D visibility polygon around (px, py): `rayCount` rays over the
- * 110-degree forward cone up to `rangeM`, plus rear awareness circle clipped to walls.
+ * Casts a closed 2D visibility polygon around (px, py): `rayCount` rays
+ * over the FULL 360° circle up to `rangeM`, wall-clipped. (Formerly a
+ * 110° forward cone + a small rear circle — removed by fix-vision-night
+ * A8; vanilla sees in all directions.) `faceX`/`faceY` are ignored,
+ * kept in the signature for call-site compatibility. The returned
+ * points are in angular order starting at angle 0 (east), so the
+ * first and last points coincide — ring/shroud builders rely on the
+ * 1:1 vertex correspondence between polygons cast with the same
+ * `rayCount`.
  */
 export function castVisionPolygon(
   px: number,
   py: number,
-  faceX: number,
-  faceY: number,
+  _faceX: number,
+  _faceY: number,
   rangeM: number,
   occluders: OccluderSeg[],
   rayCount = 40,
 ): { x: number; y: number }[] {
-  const baseAngle = Math.atan2(faceY, faceX);
   const pts: { x: number; y: number }[] = [];
 
   const castOne = (ang: number, maxDist: number): { x: number; y: number } => {
@@ -200,14 +216,8 @@ export function castVisionPolygon(
   };
 
   for (let i = 0; i <= rayCount; i++) {
-    const ang = baseAngle - VISION_HALF_RAD + (i / rayCount) * (VISION_HALF_RAD * 2);
+    const ang = (i / rayCount) * Math.PI * 2;
     pts.push(castOne(ang, rangeM));
-  }
-  const rearSteps = 12;
-  const rearSpan = Math.PI * 2 - VISION_HALF_RAD * 2;
-  for (let i = 1; i < rearSteps; i++) {
-    const ang = baseAngle + VISION_HALF_RAD + (i / rearSteps) * rearSpan;
-    pts.push(castOne(ang, VISION_REAR_RADIUS_M));
   }
   return pts;
 }
@@ -216,7 +226,11 @@ export function exploreKey(x: number, y: number): string {
   return `${Math.floor(x / EXPLORE_CELL_M)},${Math.floor(y / EXPLORE_CELL_M)}`;
 }
 
-/** Marks visible 2m cells inside the player's current vision cone into `explored`. */
+/** Marks visible 2m cells around the player into `explored` — 360° since
+ * fix-vision-night (A8): the fog of war now reveals in all directions,
+ * not just inside the old forward cone. Walls still block revelation
+ * (line of sight). `faceX`/`faceY` are ignored, kept for call-site
+ * compatibility. */
 export function markExploredAround(
   explored: Set<string>,
   px: number,
@@ -231,7 +245,7 @@ export function markExploredAround(
   let added = 0;
   for (let gx = Math.floor((px - r) / step) * step; gx <= px + r; gx += step) {
     for (let gy = Math.floor((py - r) / step) * step; gy <= py + r; gy += step) {
-      if (!isPointInVisionCone(px, py, faceX, faceY, gx, gy, r)) continue;
+      if (!isPointInVisionRange(px, py, faceX, faceY, gx, gy, r)) continue;
       if (segmentIntersectsOccluder(px, py, gx, gy, occluders)) continue;
       const k = exploreKey(gx, gy);
       if (!explored.has(k)) {

@@ -37,9 +37,8 @@ const check = (name, cond, got = '') => {
 const {
   VISION_DAY_RANGE_M,
   VISION_NIGHT_RANGE_M,
-  VISION_REAR_RADIUS_M,
   effectiveVisionRange,
-  isPointInVisionCone,
+  isPointInVisionRange,
   canPlayerSeePoint,
   castVisionPolygon,
   markExploredAround,
@@ -56,31 +55,41 @@ const dayFog = effectiveVisionRange(12, 'fog', false, false, false, false);
 const dayEagle = effectiveVisionRange(12, 'clear', true, false, false, false);
 const dayShort = effectiveVisionRange(12, 'clear', false, true, false, false);
 
-check('vision range: noon clear = 38m, midnight clear = 12m',
+check('vision range: noon clear = 38m, midnight clear = 19m (fix-vision-night B4: 12 -> 19)',
   dayClear === VISION_DAY_RANGE_M && nightClear === VISION_NIGHT_RANGE_M, `${dayClear}/${nightClear}`);
 check('vision range: flashlight extends night vision', nightFlash > nightClear + 10, nightFlash);
 check('vision range: fog cuts visibility significantly', dayFog < dayClear * 0.65, dayFog);
 check('vision range: eagle_eyed > normal > short_sighted', dayEagle > dayClear && dayShort < dayClear);
 
-// --- 2. Forward 110-deg cone & 2.5m rear awareness ---
-check('cone: target directly ahead within range is visible', isPointInVisionCone(0, 0, 1, 0, 10, 0, 20));
-check('cone: target directly behind at 6m is NOT visible', !isPointInVisionCone(0, 0, 1, 0, -6, 0, 20));
-check('cone: target directly behind within 2.5m rear awareness IS visible',
-  isPointInVisionCone(0, 0, 1, 0, -(VISION_REAR_RADIUS_M - 0.3), 0, 20));
-check('cone: target outside 55-deg half-angle is hidden', !isPointInVisionCone(0, 0, 1, 0, 2, 10, 20));
+// --- 2. 360-degree vision (fix-vision-night A8: NO cone — vanilla sees all around) ---
+check('360 vision: target directly ahead within range is visible', isPointInVisionRange(0, 0, 1, 0, 10, 0, 20));
+check('360 vision: target directly BEHIND at 6m IS visible (no cone any more)',
+  isPointInVisionRange(0, 0, 1, 0, -6, 0, 20));
+check('360 vision: target behind at 18m (near max range) IS visible',
+  isPointInVisionRange(0, 0, 1, 0, -18, 0, 20));
+check('360 vision: target to the SIDE (90deg) IS visible',
+  isPointInVisionRange(0, 0, 1, 0, 0, 10, 20));
+check('360 vision: target beyond range is NOT visible in any direction',
+  !isPointInVisionRange(0, 0, 1, 0, -21, 0, 20) && !isPointInVisionRange(0, 0, 1, 0, 0, 21, 20));
 
 // --- 3. Occluder walls block LOS & clip visibility polygon ---
 const wall = [{ x1: 5, y1: -5, x2: 5, y2: 5 }];
 check('occlusion: wall blocks zombie behind it', !canPlayerSeePoint(0, 0, 1, 0, 10, 0, 20, wall));
 check('occlusion: target in front of wall remains visible', canPlayerSeePoint(0, 0, 1, 0, 3, 0, 20, wall));
 const poly = castVisionPolygon(0, 0, 1, 0, 20, wall, 32);
-const midRay = poly[Math.floor(32 / 2)];
-check('vision polygon: center ray clips cleanly at wall x=5', Math.abs(midRay.x - 5) < 0.05, midRay.x.toFixed(2));
+check('vision polygon: east ray clips cleanly at wall x=5', Math.abs(poly[0].x - 5) < 0.05, poly[0].x.toFixed(2));
+const backRay = poly[Math.floor(32 / 2)]; // angle PI: straight behind the player
+check('vision polygon: 360deg — ray straight BEHIND reaches full 20m (no wall there)',
+  Math.abs(backRay.x + 20) < 0.05 && Math.abs(backRay.y) < 0.05, `${backRay.x.toFixed(2)},${backRay.y.toFixed(2)}`);
 
-// --- 4. Explored grid ---
+// --- 4. Explored grid (360deg since fix-vision-night A8) ---
 const explored = new Set();
 const added = markExploredAround(explored, 0, 0, 1, 0, 16, wall);
 check('explored grid: marks visible cells in front of wall', added > 0 && explored.size === added, added);
+check('explored grid: 360deg — cells BEHIND the player are revealed too',
+  explored.has('-4,0') && explored.has('-6,0'), [...explored].filter((k) => k.startsWith('-')).slice(0, 5).join(' '));
+check('explored grid: cells behind the wall stay hidden (LOS still blocks)',
+  !explored.has('4,0') && !explored.has('6,0'), '');
 
 // --- 5. Streetlights & dynamic lighting ---
 check('streetlight: off at noon even with power on', !isStreetlightActive(12, true, 0, 0, []));
@@ -114,7 +123,7 @@ check('lights: darkness cut near lit campfire & inside flashlight beam',
 );
 
 const scene = readFileSync('src/scenes/MapScene.ts', 'utf8');
-check('wiring: MapScene uses vision cone occlusion & dynamic lights',
+check('wiring: MapScene uses 360deg vision (no cone) & dynamic lights',
   scene.includes("from '../vision'") &&
   scene.includes('canPlayerSeePoint(') &&
   scene.includes('collectDynamicLights(') &&

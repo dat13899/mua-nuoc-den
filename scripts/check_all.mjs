@@ -907,5 +907,19 @@ if (carrust.status !== 0) {
   failed = true;
   console.log(`!! check_carrust.mjs FAILED (exit ${carrust.status})`);
 }
+// fix-vision-night (A8 + B4): player 110-degree vision cone REMOVED
+// (vanilla sees 360°; darkness only fades with distance — graded
+// shroud rings, no cone edge), player night sight 12 -> 19m, zombie
+// night sight 30 -> 20m (runner 35 -> 23m, crawler 20 unchanged),
+// day sight unchanged for both. Zombie hearing / smell / sight cone
+// unchanged; flashlight beam still its own directional cone; fog of
+// war now reveals 360° (walls still block). Fail-on-old: FAILS on
+// master 63694bf (cone still there, night ranges 12m / 30m).
+console.log('\n=== check_vision.mjs ===');
+const vision = spawnSync(process.execPath, ['scripts/check_vision.mjs'], { stdio: 'inherit' });
+if (vision.status !== 0) {
+  failed = true;
+  console.log(`!! check_vision.mjs FAILED (exit ${vision.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

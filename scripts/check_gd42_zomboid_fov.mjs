@@ -29,6 +29,7 @@ const {
   castVisionPolygon,
   fovShroudAlpha,
   buildFovShadowQuads,
+  buildShadowRingQuads,
   buildClippedLightBeam,
   wetAsphaltSheenAlpha,
 } = M;
@@ -43,6 +44,15 @@ const quads = buildFovShadowQuads(0, 0, visPoly, 160);
 check('fov quads: emits one convex exterior shadow quad per vision polygon edge projected to outer radius',
   quads.length === visPoly.length &&
   quads.every((q) => Math.hypot(q[1].x, q[1].y) >= 159 && Math.hypot(q[2].x, q[2].y) >= 159));
+check('vision polygon: 360deg since fix-vision-night — east ray clips at wall x=8, west ray reaches full 20m',
+  Math.abs(visPoly[0].x - 8) < 0.05 && Math.abs(visPoly[12].x + 20) < 0.05, `${visPoly[0].x.toFixed(2)}/${visPoly[12].x.toFixed(2)}`);
+const ringNear = castVisionPolygon(0, 0, 1, 0, 11, [], 24);
+const ringFar = castVisionPolygon(0, 0, 1, 0, 16, [], 24);
+const ring = buildShadowRingQuads(ringNear, ringFar);
+check('distance shroud ring: one quad per edge between two concentric 360deg polys, outer verts at 16m',
+  ring.length === 25 && ring.every((q) => Math.abs(Math.hypot(q[1].x, q[1].y) - 16) < 0.01));
+check('distance shroud ring: mismatched polys -> [] (never throws mid-frame)',
+  buildShadowRingQuads(ringNear, castVisionPolygon(0, 0, 1, 0, 16, [], 12)).length === 0);
 
 const beamBlocked = buildClippedLightBeam(0, 0, 1, 0, 18, 0.35, [{ x1: 6, y1: -10, x2: 6, y2: 10 }], 10);
 check('flashlight clip: wall at x=6 stops every forward light ray (never bleeds through brick wall)',
@@ -54,9 +64,10 @@ check('wet sheen: 0 when dry, rises in light/heavy rain & flood',
   wetAsphaltSheenAlpha('rain_heavy', 0.8) > wetAsphaltSheenAlpha('rain_light', 0));
 
 const mapSrc = readFileSync('src/scenes/MapScene.ts', 'utf8');
-check('wiring: MapScene renders fovGfx shadow shroud, clipped light beam & wet road sheen',
+check('wiring: MapScene renders distance-graded shroud (rings + outer quads), clipped light beam & wet road sheen',
   mapSrc.includes('this.fovGfx') &&
   mapSrc.includes('buildFovShadowQuads(') &&
+  mapSrc.includes('buildShadowRingQuads(') &&
   mapSrc.includes('buildClippedLightBeam(') &&
   mapSrc.includes('wetAsphaltSheenAlpha('));
 

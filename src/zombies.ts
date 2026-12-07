@@ -24,6 +24,23 @@ import { SURVIVAL } from './survival';
 import { pointInPoly } from './iso';
 import type { GameMap } from './mapData';
 
+/**
+ * fix-vision-night (B4): zombie NIGHT sight, rebalanced.
+ * The old numbers (shambler 30m / runner 35m at night) let zombies
+ * out-see the player at night (player night sight was 12m, now 19m)
+ * — nights were only survivable by running (6.5 m/s), which is loud
+ * and tiring, while a night runner chases at 5.31 m/s, faster than
+ * the player's 4.2 m/s walk. New numbers: shambler 20m, runner 23m
+ * (same 2/3 scale as the shambler), crawler 20m (unchanged — it was
+ * already 20m). Day sight is UNCHANGED (25/30/15). Hearing, smell
+ * and the sight cones are UNCHANGED — only the night range moved.
+ * NOTE: SURVIVAL.zombieSightNight is still 30 and is intentionally
+ * NOT used here any more; survival.ts is owned by survival tuning
+ * (another worker) and its value is pinned by check_phase1 — the
+ * live night range is this constant + the per-type table below.
+ */
+export const ZOMBIE_SIGHT_NIGHT_M = 20;
+
 export type ZombieType = 'shambler' | 'runner' | 'crawler';
 
 export interface ZombieTypeStats {
@@ -57,7 +74,7 @@ export const ZOMBIE_TYPES: Record<ZombieType, ZombieTypeStats> = {
     attackCooldown: SURVIVAL.zombieAttackCooldown,
     attackRange: SURVIVAL.zombieAttackRange,
     sightDay: SURVIVAL.zombieSight,
-    sightNight: SURVIVAL.zombieSightNight,
+    sightNight: ZOMBIE_SIGHT_NIGHT_M, // fix-vision-night (B4): 30 -> 20m (SURVIVAL.zombieSightNight stays 30, see header)
     sightConeCos: 0.5, // 120-degree cone
     rearSight: 4,
     hearWalk: SURVIVAL.zombieHearWalk,
@@ -79,7 +96,7 @@ export const ZOMBIE_TYPES: Record<ZombieType, ZombieTypeStats> = {
     attackCooldown: 1.0,
     attackRange: 1.2,
     sightDay: 30,
-    sightNight: 35,
+    sightNight: 23, // fix-vision-night (B4): 35 -> 23m (same 2/3 scale as shambler 30 -> 20)
     sightConeCos: 0.5, // 120-degree cone
     rearSight: 4,
     hearWalk: 8,

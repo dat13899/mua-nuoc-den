@@ -251,7 +251,7 @@ import {
   type SheetRope,
   type Stairwell,
 } from '../floors';
-// GĐ18: vision cone occlusion, fog of war & dynamic night lighting
+// GĐ18: 360° vision (no cone since fix-vision-night), fog of war & dynamic night lighting
 import {
   canPlayerSeePoint,
   castVisionPolygon,
@@ -498,8 +498,10 @@ import {
 import {
   buildClippedLightBeam,
   buildFovShadowQuads,
+  buildShadowRingQuads,
   fovShroudAlpha,
   wetAsphaltSheenAlpha,
+  type ShadowQuad,
 } from '../zomboidLighting';
 import {
   FURNITURE_SHEET,
@@ -1773,7 +1775,7 @@ export class MapScene extends Phaser.Scene {
   private stairwellsCache = new Map<number, Stairwell | null>();
   private sheetRopes: SheetRope[] = [];
   private nearestWindow: { bIdx: number; winIdx: number; win: WindowDef; dist: number } | null = null;
-  // --- GĐ18: vision cone occlusion, fog-of-war explored grid & dynamic night lights ---
+  // --- GĐ18: 360° vision (no cone since fix-vision-night), fog-of-war explored grid & dynamic night lights ---
   private exploredCells = new Set<string>();
   private cachedOccluders: OccluderSeg[] = [];
   private occluderTick = 0;
@@ -15978,7 +15980,9 @@ export class MapScene extends Phaser.Scene {
         this.cachedOccluders,
       );
       if (!zVis) {
-        // Hidden behind walls or behind player's back: emit subtle sound ripple if close & moving
+        // Hidden behind walls or out of sight range (never behind the
+        // player's back any more — 360° vision since fix-vision-night):
+        // emit subtle sound ripple if close & moving
         const zd = Math.hypot(z.x - this.player.x, z.y - this.player.y);
         if (z.state !== 'dying' && zd < 13 && Math.random() < 0.03) {
           this.soundRipples.push({ x: z.x, y: z.y, radius: 0.4, ageSec: 0, maxAgeSec: 0.65 });
@@ -15992,9 +15996,10 @@ export class MapScene extends Phaser.Scene {
           : 1;
       items.push({ depth: z.x + z.y, z, alpha: a });
     }
-    // GĐ74: live rabbits join the depth sort (same FOV test as
-    // zombies — a rabbit behind a wall or behind your back is not
-    // drawn; the hop bob lives in drawRabbit, not in the sort)
+    // GĐ74: live rabbits join the depth sort (same 360° visibility test
+    // as zombies — a rabbit behind a wall is not drawn, but one behind
+    // your back IS since fix-vision-night; the hop bob lives in
+    // drawRabbit, not in the sort)
     for (const r of this.rabbits) {
       if (r.x < wMinX - 5 || r.x > wMaxX + 5 || r.y < wMinY - 5 || r.y > wMaxY + 5) continue;
       if (!isEntityVisibleOnFloor(0, this.playerFloor)) continue;
@@ -16014,7 +16019,7 @@ export class MapScene extends Phaser.Scene {
       }
       items.push({ depth: r.x + r.y, rabbit: r, alpha: 1 });
     }
-    // GĐ75: live deer join the depth sort (same FOV test — the
+    // GĐ75: live deer join the depth sort (same 360° visibility test — the
     // gallop bob lives in drawDeer, not in the sort)
     for (const d of this.deer) {
       if (d.x < wMinX - 5 || d.x > wMaxX + 5 || d.y < wMinY - 5 || d.y > wMaxY + 5) continue;
@@ -16035,7 +16040,7 @@ export class MapScene extends Phaser.Scene {
       }
       items.push({ depth: d.x + d.y, deer: d, alpha: 1 });
     }
-    // GĐ78: live fawns join the depth sort (same FOV test — the
+    // GĐ78: live fawns join the depth sort (same 360° visibility test — the
     // gallop bob lives in drawFawn, not in the sort)
     for (const f of this.fawns) {
       if (f.x < wMinX - 5 || f.x > wMaxX + 5 || f.y < wMinY - 5 || f.y > wMaxY + 5) continue;
@@ -17403,34 +17408,69 @@ export class MapScene extends Phaser.Scene {
     hasTorch: boolean,
     dt = 1 / 60,
   ): void {
-    // 1) GĐ42: Signature Project Zomboid raycasted FOV shadow shroud (zero-framebuffer, 60 FPS on HiDPI mobile!)
+    // 1) fix-vision-night (A8): NO vision cone any more (vanilla sees
+    // 360°) — the shroud now grades with DISTANCE from the player:
+    // clear out to 55% of sight range, a light ring to 80%, a deeper
+    // ring to full range, then the full shroud alpha beyond range.
+    // All three rings are cast from the same centre with the same ray
+    // count so buildShadowRingQuads can match vertices 1:1. Walls
+    // still clip every ring (castVisionPolygon raycasts occluders).
+    // Day/night alpha, flashlight beam, vignette & light pools below
+    // are unchanged.
+    const shroudR = Math.min(visRange, 22);
+    const shroudRays = this.gfxSettings.quality === 'low' ? 20 : 32;
+    const polyNear = castVisionPolygon(
+      this.player.x,
+      this.player.y,
+      this.faceDir.x,
+      this.faceDir.y,
+      shroudR * 0.55,
+      this.cachedOccluders,
+      shroudRays,
+    );
+    const polyMid = castVisionPolygon(
+      this.player.x,
+      this.player.y,
+      this.faceDir.x,
+      this.faceDir.y,
+      shroudR * 0.8,
+      this.cachedOccluders,
+      shroudRays,
+    );
     const poly = castVisionPolygon(
       this.player.x,
       this.player.y,
       this.faceDir.x,
       this.faceDir.y,
-      Math.min(visRange, 22),
+      shroudR,
       this.cachedOccluders,
-      this.gfxSettings.quality === 'low' ? 20 : 32,
+      shroudRays,
     );
     if (poly.length >= 3) {
       if (this.fovGfx && !this.driving && !this.sleeping) {
         const { sunrise: srFov, sunset: ssFov } = SEASON_PARAMS[this.currentSeason()];
         const shroudA = fovShroudAlpha(hour, this.currentWeather(), this.currentBuilding >= 0, srFov, ssFov);
-        const quads = buildFovShadowQuads(this.player.x, this.player.y, poly, 175);
-        this.fovGfx.fillStyle(0x0c131a, shroudA);
-        for (let qi = 0; qi < quads.length; qi++) {
-          const q = quads[qi];
-          this.fovGfx.fillPoints(
-            [
-              worldToScreen(q[0].x, q[0].y, 0),
-              worldToScreen(q[1].x, q[1].y, 0),
-              worldToScreen(q[2].x, q[2].y, 0),
-              worldToScreen(q[3].x, q[3].y, 0),
-            ],
-            true,
-          );
-        }
+        const drawQuads = (quads: ShadowQuad[], alpha: number) => {
+          this.fovGfx!.fillStyle(0x0c131a, alpha);
+          for (let qi = 0; qi < quads.length; qi++) {
+            const q = quads[qi];
+            this.fovGfx!.fillPoints(
+              [
+                worldToScreen(q[0].x, q[0].y, 0),
+                worldToScreen(q[1].x, q[1].y, 0),
+                worldToScreen(q[2].x, q[2].y, 0),
+                worldToScreen(q[3].x, q[3].y, 0),
+              ],
+              true,
+            );
+          }
+        };
+        // Near ring (55% -> 80% of range): 0.30x base alpha.
+        drawQuads(buildShadowRingQuads(polyNear, polyMid), shroudA * 0.3);
+        // Far ring (80% -> 100% of range): 0.60x base alpha.
+        drawQuads(buildShadowRingQuads(polyMid, poly), shroudA * 0.6);
+        // Beyond sight range: full shroud alpha.
+        drawQuads(buildFovShadowQuads(this.player.x, this.player.y, poly, 175), shroudA);
       }
       // GĐ42: wall-clipped warm flashlight beam so light NEVER bleeds through brick walls
       if (hasFlash || hasTorch) {
