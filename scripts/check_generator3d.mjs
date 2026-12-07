@@ -171,7 +171,14 @@ if (typeof snapshotGeneratorStore === 'function' && typeof generatorsForZone ===
   const store3 = mergeGeneratorSave([], [{ x: NaN, z: 1 }, null, { x: 3, z: 4, fuel: 55, zone: 'hoang-cau' }], 'hoang-cau');
   check('bad save entries are skipped', store3.length === 1 && store3[0].x === 3, JSON.stringify(store3));
 }
-check('main3d: loadZone snapshots the zone being left before clearAll', /const prevZone = state\.zoneSlug;\s*\n\s*placedGenerators = snapshotGeneratorStore\(placedGenerators, prevZone, liveGenerators\(\)\)/.test(mainSrc), 'no snapshot before clearAll');
+check('main3d: loadZone snapshots the zone being left before clearAll', /const prevZone = state\.zoneSlug;\s*\n\s*placedGenerators = prepareGeneratorStoreForLoad\(placedGenerators, prevZone, liveGenerators\(\), freshStart\)/.test(mainSrc), 'no snapshot before clearAll');
+// loop6-newgame-reset: the snapshot goes through prepareGeneratorStoreForLoad
+// (freshStart=true skips it for a new character — the old unconditional
+// snapshot is what resurrected the dead character's generators).
+check('main3d: generator snapshot is gated by freshStart, before clearAll',
+  mainSrc.indexOf('prepareGeneratorStoreForLoad(placedGenerators, prevZone, liveGenerators(), freshStart)') >= 0
+  && mainSrc.indexOf('prepareGeneratorStoreForLoad(placedGenerators, prevZone, liveGenerators(), freshStart)') < mainSrc.indexOf('fxMgr.clearAll()'),
+  'snapshot gate missing or after clearAll');
 check('main3d: re-place runs for the entered zone (both restore paths)', /for \(const g of generatorsForZone\(placedGenerators, fileSlug\)\) fxMgr\.placeGenerator\(g\.x, g\.z, g\.fuel, absGameMinutes\(\)\)/.test(mainSrc), 'no per-zone re-place');
 check('main3d: fresh character clears the generator store', /placedGenerators = \[\];/.test(mainSrc), 'store not cleared on new character');
 

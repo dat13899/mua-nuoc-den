@@ -10,6 +10,8 @@
 // Run: node scripts/check_bicycle3d.mjs
 // Fail-on-old: FAILS on master d886b9b (no 'bicycle' kind, no
 // BICYCLE3D, no bicycle branch in main3d.ts at all).
+// loop6-bicycle-speedo: the speedo section FAILS on master fc7100f
+// (no bicycleMeasuredKmh, HUD reads instant speed, joystick can't drive).
 import { tmpdir as __checkTmpdir } from 'node:os';
 import { join as __checkJoin } from 'node:path';
 import { pathToFileURL as __checkFileURL } from 'node:url';
@@ -40,6 +42,7 @@ const {
   BICYCLE3D,
   rollBicycleCondition,
   bicycleMaxSpeed,
+  bicycleMeasuredKmh,
   bicyclePedalDrainPerSec,
   bicycleRunOverZombie,
   trunkCapacityKg,
@@ -112,6 +115,19 @@ check('pedaling at full speed drains 6/sec', bicyclePedalDrainPerSec(15) === 6, 
 check('pedaling at half speed drains 3/sec', Math.abs(bicyclePedalDrainPerSec(7.5) - 3) < 1e-9, bicyclePedalDrainPerSec(7.5));
 check('drain never exceeds 6/sec even past max speed', bicyclePedalDrainPerSec(99) === 6, bicyclePedalDrainPerSec(99));
 
+// --- Speedometer (loop6-bicycle-speedo) --------------------------------------
+// Đồng hồ đo quãng đường THỰC / thời gian thực, không phải tốc độ tức
+// thời — tốc độ tức thời về 0 ngay khi nhả W (giảm tốc 3,2/s) nên đồng
+// hồ cũ luôn hiện 0 với input kiểu tap dù xe vẫn đang lăn.
+check('bicycleMeasuredKmh helper exists', typeof bicycleMeasuredKmh === 'function', typeof bicycleMeasuredKmh);
+if (typeof bicycleMeasuredKmh === 'function') {
+  check('full speed: 15 m/s over 0.3s shows 18 km/h', bicycleMeasuredKmh(4.5, 0.3) === 18, bicycleMeasuredKmh(4.5, 0.3));
+  check('half speed: 7.5 m/s shows 9 km/h', bicycleMeasuredKmh(2.25, 0.3) === 9, bicycleMeasuredKmh(2.25, 0.3));
+  check('coasting tap: 3 m/s shows 4 km/h (not 0)', bicycleMeasuredKmh(0.9, 0.3) === 4, bicycleMeasuredKmh(0.9, 0.3));
+  check('standing still shows 0 km/h', bicycleMeasuredKmh(0, 0.3) === 0, bicycleMeasuredKmh(0, 0.3));
+  check('zero/negative sample window shows 0, never NaN', bicycleMeasuredKmh(4.5, 0) === 0 && bicycleMeasuredKmh(4.5, -1) === 0 && bicycleMeasuredKmh(-1, 0.3) === 0, 'bad guard');
+}
+
 // --- Running over zombies ------------------------------------------------------
 {
   const b = mkBike({ body: 50, tires: 50 });
@@ -159,6 +175,12 @@ check('main3d: bicycle modal shows frame/tires/basket only (no engine/battery/fu
 check('main3d: bicycle needs no key and no engine start', /startEngine\(v\)/.test(mainSrc) && /kind === 'bicycle'/.test(mainSrc), 'bicycle still needs a key/start');
 check('main3d: R refuel does nothing on a bicycle', /KeyR/.test(mainSrc) && /v\.kind !== 'bicycle'/.test(mainSrc), 'R refuels a bicycle');
 check('main3d: HUD shows bicycle speed + frame/tires while riding', /Xe đạp/.test(mainSrc) && /km\/h/.test(mainSrc), 'no bicycle HUD');
+// loop6-bicycle-speedo: đồng hồ đo quãng đường thực (không đọc tốc độ
+// tức thời nữa) + joystick cảm ứng lái được xe (trước đây nhánh lái chỉ
+// đọc phím nên trên điện thoại không đạp được, tốc độ kẹt 0).
+check('main3d: bicycle speedo measures real displacement', /bicycleDisplayKmh\(\)/.test(mainSrc) && /bicycleMeasuredKmh\(/.test(mainSrc) && !/Math\.abs\(drivingVehicle\.speed\) \* BICYCLE3D\.kmhFactor/.test(mainSrc), 'HUD still reads instant speed');
+check('main3d: bicycle speedo sample resets off-bike', /bikeSpeedSample = null/.test(mainSrc) && /bikeSpeedSample/.test(mainSrc), 'no speedo sample reset');
+check('main3d: touch joystick drives vehicles', /touchMoveZ < -0\.25/.test(mainSrc) && /touchMoveX < -0\.25/.test(mainSrc) && /const accel = keyAccel !== 0 \? keyAccel : touchAccel;/.test(mainSrc), 'joystick does not drive');
 check('check_all: bicycle check is registered', /check_bicycle3d\.mjs/.test(checkAllSrc), 'check not registered in check_all');
 
 console.log(`\n${total - fail}/${total} checks passed`);

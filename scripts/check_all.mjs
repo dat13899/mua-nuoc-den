@@ -1222,5 +1222,17 @@ if (barter3d.status !== 0) {
   failed = true;
   console.log(`!! check_barter3d.mjs FAILED (exit ${barter3d.status})`);
 }
+// "Chơi mới" reset save 3D (loop6-newgame-reset): chơi mới = thế giới +
+// nhân vật hoàn toàn mới (máy phát/bẫy/lửa trại/vết thương/Knox/radio/
+// trader/barter/loot book/thùng tiếp tế/serum về 0, ngày về 1, không
+// còn save cũ) — gốc rễ là loadZone snapshot rời-quận hồi sinh máy
+// phát của nhân vật cũ; "Tiếp tục" giữ nguyên mọi thứ. Fail-on-old:
+// FAILS on master fc7100f (no newgame3d.ts, no freshStart flag).
+console.log('\n=== check_newgame3d.mjs ===');
+const newgame3d = spawnSync(process.execPath, ['scripts/check_newgame3d.mjs'], { stdio: 'inherit' });
+if (newgame3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_newgame3d.mjs FAILED (exit ${newgame3d.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

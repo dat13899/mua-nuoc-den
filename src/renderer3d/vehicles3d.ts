@@ -230,6 +230,26 @@ export function bicyclePedalDrainPerSec(speed: number): number {
   return BICYCLE3D.pedalStaminaPerSec * Math.min(1, Math.abs(speed) / BICYCLE3D.maxSpeed);
 }
 
+/**
+ * km/h hiển thị cho xe đạp, tính từ quãng đường THỰC đi được trong
+ * khoảng mẫu HUD (~0,3s) — thay vì tốc độ tức thời `v.speed`.
+ * GỐC RỄ BUG (kiểm mắt đợt 4, loop6-bicycle-speedo): đồng hồ xe đạp
+ * luôn hiện 0 km/h dù xe đang chạy. Tốc độ tức thời về 0 gần như ngay
+ * khi nhả W (giảm tốc 3,2/s: từ tối đa 15 về <0,4 chỉ trong ~0,7s),
+ * mà input kiểu tap (browser cloud mỗi phím chỉ nhích ~0,3m) thì giữa
+ * 2 lần bấm tốc độ đã về ~0 — đồng hồ lấy mẫu tốc độ tức thời mỗi
+ * 0,3s nên gần như lúc nào cũng đọc 0, dù xe vẫn đang lăn về phía
+ * trước (vị trí ở footer debug vẫn đổi). Đo quãng đường thực / thời
+ * gian thực thì hiển thị đúng tốc độ xe đang chạy với mọi kiểu input
+ * (giữ phím, tap, joystick cảm ứng); giữ phím ở tốc độ tối đa vẫn
+ * hiện 18 km/h như cũ (15 × 1,2). Trả 0 khi khoảng mẫu không hợp lệ
+ * (<= 0) hoặc quãng đường âm — không bao giờ hiện NaN / số âm.
+ */
+export function bicycleMeasuredKmh(distM: number, dtSec: number): number {
+  if (!(dtSec > 0) || !(distM >= 0)) return 0;
+  return Math.round((distM / dtSec) * BICYCLE3D.kmhFactor);
+}
+
 /** Cán một con zombie bằng xe đạp: trừ 3 khung + mòn lốp. Trả về khung còn lại. */
 export function bicycleRunOverZombie(v: Pick<Vehicle3D, 'body' | 'tires'>): number {
   v.body = clampCond(v.body - BICYCLE3D.bodyDamagePerZombie);

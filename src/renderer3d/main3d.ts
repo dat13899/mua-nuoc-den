@@ -31,9 +31,10 @@ import {
 } from './forage3d';
 import { projectZombieDots } from './mapDots';
 import { projectDots } from './mapDots';
-import { Vehicle3DManager, VEHICLES3D, VEHICLE_PART_LABEL, attemptHotwire, bicycleMaxSpeed, bicyclePedalDrainPerSec, bicycleRunOverZombie, BICYCLE3D, hotwireChance, isHeavilyDamaged, isVehicleDead, maxSpeedFor, needsHotwire, rechargeBattery, repairPart, replaceBattery, runOverZombie, stallRoll, startEngine, trunkAdd, trunkCapacityKg, trunkRemove, trunkWeight, wearTiresByDistance, type Vehicle3D, type VehiclePart } from './vehicles3d';
+import { Vehicle3DManager, VEHICLES3D, VEHICLE_PART_LABEL, attemptHotwire, bicycleMaxSpeed, bicycleMeasuredKmh, bicyclePedalDrainPerSec, bicycleRunOverZombie, BICYCLE3D, hotwireChance, isHeavilyDamaged, isVehicleDead, maxSpeedFor, needsHotwire, rechargeBattery, repairPart, replaceBattery, runOverZombie, stallRoll, startEngine, trunkAdd, trunkCapacityKg, trunkRemove, trunkWeight, wearTiresByDistance, type Vehicle3D, type VehiclePart } from './vehicles3d';
 import { WorldEffects3D } from './weather3d';
 import { GENERATOR3D, generatorsForZone, hoursLeft, mergeGeneratorSave, refuelWithCan, siphonAmount, snapshotGeneratorStore, type PlacedGeneratorSave } from './generator3d';
+import { prepareGeneratorStoreForLoad } from './newgame3d';
 import {
   CAMPFIRE3D, COOKING_ITEMS, COOK_RECIPES_3D,
   burnCampfire3D, campfireHoursLeft3D, campfireLowFuelDue3D, campfireNoiseDue3D,
@@ -3153,6 +3154,34 @@ function triggerGameOver(reason: string): void {
 }
 
 // --- HUD Sync ---------------------------------------------------------------
+/** Mẫu đo tốc độ xe đạp cho đồng hồ HUD (loop6-bicycle-speedo): vị trí +
+ *  thời điểm + km/h đã hiện ở lần syncHud trước, để tính km/h từ quãng
+ *  đường thực đi được (xem bicycleMeasuredKmh). */
+let bikeSpeedSample: { id: number; x: number; z: number; tMs: number; kmh: number } | null = null;
+/** km/h hiển thị cho xe đạp: đo từ quãng đường thực đi được kể từ lần
+ *  syncHud trước — tốc độ tức thời về 0 ngay khi nhả W nên đồng hồ cũ
+ *  luôn hiện 0 với input kiểu tap dù xe vẫn đang lăn. Mẫu < 0,1s
+ *  (syncHud gọi dồn do sự kiện) thì giữ số cũ; đổi xe / xuống xe thì
+ *  reset mẫu (syncHud tự reset khi không còn lái xe đạp). */
+function bicycleDisplayKmh(): number {
+  const v = drivingVehicle!;
+  const nowMs = Date.now();
+  let kmh: number;
+  if (bikeSpeedSample && bikeSpeedSample.id === v.id) {
+    const dtSec = (nowMs - bikeSpeedSample.tMs) / 1000;
+    if (dtSec >= 0.1) {
+      const dist = Math.hypot(v.x - bikeSpeedSample.x, v.z - bikeSpeedSample.z);
+      kmh = bicycleMeasuredKmh(dist, dtSec);
+    } else {
+      kmh = bikeSpeedSample.kmh;
+    }
+  } else {
+    kmh = Math.round(Math.abs(v.speed) * BICYCLE3D.kmhFactor);
+  }
+  bikeSpeedSample = { id: v.id, x: v.x, z: v.z, tMs: nowMs, kmh };
+  return kmh;
+}
+
 function syncHud(): void {
   const zId = SLUG_TO_ZONE[state.zoneSlug] ?? 'hoang_cau';
   hudZone.textContent = `${ZONES[zId].name}, Hà Nội 2026`;
@@ -3213,9 +3242,14 @@ function syncHud(): void {
   if (deep.fatigue > 70) badges.push('<span class="moodle warn">😴 Mệt mỏi [Z]</span>');
   if (state.food < 30) badges.push('<span class="moodle warn">🍖 Đói</span>');
   if (state.water < 30) badges.push('<span class="moodle warn">💧 Khát</span>');
-  if (drivingVehicle) badges.push(drivingVehicle.kind === 'bicycle'
-    ? `<span class="moodle ok">🚲 ${drivingVehicle.name} · ${Math.round(Math.abs(drivingVehicle.speed) * BICYCLE3D.kmhFactor)} km/h · Khung ${Math.round(drivingVehicle.body)} · Lốp ${Math.round(drivingVehicle.tires)}</span>`
-    : `<span class="moodle ok">🏍️ ${drivingVehicle.name} (Xăng ${Math.round(drivingVehicle.fuel)}% · Thân ${Math.round(drivingVehicle.body)} · Máy ${Math.round(drivingVehicle.engine)} · Ắc-quy ${Math.round(drivingVehicle.battery)} · Lốp ${Math.round(drivingVehicle.tires)})</span>`);
+  if (drivingVehicle) {
+    badges.push(drivingVehicle.kind === 'bicycle'
+      ? `<span class="moodle ok">🚲 ${drivingVehicle.name} · ${bicycleDisplayKmh()} km/h · Khung ${Math.round(drivingVehicle.body)} · Lốp ${Math.round(drivingVehicle.tires)}</span>`
+      : `<span class="moodle ok">🏍️ ${drivingVehicle.name} (Xăng ${Math.round(drivingVehicle.fuel)}% · Thân ${Math.round(drivingVehicle.body)} · Máy ${Math.round(drivingVehicle.engine)} · Ắc-quy ${Math.round(drivingVehicle.battery)} · Lốp ${Math.round(drivingVehicle.tires)})</span>`);
+    // loop6-bicycle-speedo: mẫu đo tốc độ chỉ có nghĩa khi đang lái xe
+    // đạp — lái xe máy/ô tô hoặc xuống xe thì reset.
+    if (drivingVehicle.kind !== 'bicycle') bikeSpeedSample = null;
+  } else bikeSpeedSample = null;
   if (drivingVehicle && isHeavilyDamaged(drivingVehicle)) badges.push(drivingVehicle.kind === 'bicycle' ? '<span class="moodle warn">🚲 Khung cong vênh — tốc độ giảm!</span>' : '<span class="moodle warn">💨 Xe hỏng nặng — bốc khói!</span>');
   if (drivingVehicle && drivingVehicle.engineOff) badges.push('<span class="moodle warn">💥 Chết máy — bấm [W] nổ lại</span>');
   // loop1-farming: ripe plots / thirsty crops / active cast.
@@ -3254,13 +3288,18 @@ function syncSearchedFurnVisual(): void {
 }
 
 // --- Zone Loading & World Setup ---------------------------------------------
-async function loadZone(fileSlug: string, restore: Record<string, unknown> | null = null, preservePlayer = false): Promise<void> {
+async function loadZone(fileSlug: string, restore: Record<string, unknown> | null = null, preservePlayer = false, freshStart = false): Promise<void> {
   loadingEl.style.display = 'flex';
   // loop3-gen-vanish: snapshot the zone being left BEFORE clearAll()
   // wipes its live generators — the old code snapshotted nothing, so
   // a portal / debug teleport (restore === null) lost them outright.
+  // loop6-newgame-reset: NHƯNG nhân vật mới (freshStart) thì BỎ QUA
+  // snapshot — startNewCharacterRun vừa dọn placedGenerators = [],
+  // snapshot vô điều kiện sẽ ghi lại máy phát LIVE của nhân vật cũ
+  // vào store rồi đặt lại chúng (bug "Chơi mới" giữ nguyên máy phát).
+  // Đổi quận / teleport / continue / boot vẫn snapshot như cũ.
   const prevZone = state.zoneSlug;
-  placedGenerators = snapshotGeneratorStore(placedGenerators, prevZone, liveGenerators());
+  placedGenerators = prepareGeneratorStoreForLoad(placedGenerators, prevZone, liveGenerators(), freshStart);
   state.zoneSlug = fileSlug;
   const res = await fetch(`/maps/${fileSlug}.json`);
   const map: GameMap = await res.json();
@@ -3570,6 +3609,29 @@ async function startNewCharacterRun(): Promise<void> {
   // loop4-radio-on: nhân vật mới thì radio về trạng thái mới (không
   // thừa hưởng listening/log/radio cố định đã nhặt của nhân vật cũ).
   radio = freshRadio3d();
+  // loop6-newgame-reset: thương nhân cũng về mới — ensureTraderForDay
+  // chỉ roll lại khi ĐỔI ngày, nên chết cùng ngày (ví dụ ngày 1 bị cắn
+  // chết) mà không reset thì nhân vật mới thấy đúng stock đã mua cạn
+  // + đúng chỗ đứng của nhân vật cũ. Fresh rồi loadZone roll lại
+  // stock ngày 1 chuẩn qua ensureTraderForDay trong refreshTraderVisual.
+  trader = freshTrader3d();
+  // loop6-newgame-reset: các state lẻ còn sót — đèn pin (không thì nhân
+  // vật mới sinh ra đã bật đèn dù chưa có đèn), trực thăng đang bay,
+  // giỏ barter/trader đang chọn dở, mục loot đang mở, tiếng đập cửa,
+  // timer hiệu ứng. NPC barter roll mới trong loadZone; zombie /
+  // xe / hầm / cửa / tường dọn trong loadZone (clearAll + spawn mới).
+  state.flashlightOn = false;
+  document.getElementById('btn-flash')!.classList.remove('active');
+  heliWasActive = false;
+  heliPullAcc = 0;
+  activeBarterNpc = -1;
+  barterSelPlayer.clear();
+  barterSelNpc.clear();
+  for (const k of Object.keys(tradeBuy)) delete tradeBuy[k];
+  for (const k of Object.keys(tradePay)) delete tradePay[k];
+  activeLootTarget = null;
+  lastDoorBangAtMs = 0;
+  state.atkCd = 0; state.slashTimer = 0; state.muzzleTimer = 0; state.hurtTimer = 0;
   inventory = [];
   farmPlots = [];
   farmLastDay = 1;
@@ -3597,7 +3659,10 @@ async function startNewCharacterRun(): Promise<void> {
   state.equippedId = null;
   for (const s of occ.start) addItem(s.id, s.qty);
   localStorage.removeItem(SAVE_KEY);
-  await loadZone('hoang-cau', null, false);
+  // loop6-newgame-reset: freshStart=true — loadZone BỎ QUA snapshot
+  // rời-quận (xem newgame3d.ts), nếu không máy phát của nhân vật cũ
+  // sẽ được snapshot lại vào store vừa dọn rồi đặt lại ra thế giới.
+  await loadZone('hoang-cau', null, false, true);
   enterPlayingPhase();
   showToast(`☣️ Ngày 1 tại Hồ Hoàng Cầu, Hà Nội 2026 — Hãy bắt đầu Nhiệm vụ mở đầu!`);
 }
@@ -4051,8 +4116,17 @@ function animate(): void {
 
     // Driving OR walking
     if (drivingVehicle) {
-      const accel = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
-      const steer = (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0) - (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0);
+      // loop6-bicycle-speedo: joystick cảm ứng cũng lái được xe — trước
+      // đây nhánh lái chỉ đọc `keys` nên trên điện thoại lên xe rồi đẩy
+      // joystick cũng không đạp/chạy được (tốc độ kẹt 0, đồng hồ xe đạp
+      // luôn 0 km/h). Đẩy joystick lên = tiến (touchMoveZ âm như phím
+      // W), sang phải = rẽ phải; phím (nếu có) thắng joystick.
+      const keyAccel = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
+      const keySteer = (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0) - (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0);
+      const touchAccel = touchMoveZ < -0.25 ? 1 : touchMoveZ > 0.25 ? -1 : 0;
+      const touchSteer = touchMoveX < -0.25 ? 1 : touchMoveX > 0.25 ? -1 : 0;
+      const accel = keyAccel !== 0 ? keyAccel : touchAccel;
+      const steer = keySteer !== 0 ? keySteer : touchSteer;
       // loop2-vehicles: tốc độ tối đa giảm theo động cơ / lốp / thân xe.
       const baseMax = drivingVehicle.kind === 'motorbike' ? 24 : 20;
       const maxSpd = maxSpeedFor(drivingVehicle, baseMax);
