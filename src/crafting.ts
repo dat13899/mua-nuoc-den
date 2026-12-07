@@ -130,6 +130,21 @@ export const RECIPES: Recipe[] = [
     skillReq: { skill: 'tailoring', level: 1 },
   },
   {
+    // GĐ75: sew a leather coat (Tailoring 2) — 1 deer hide + 2
+    // thread. Warmth 4 (see items.ts): the warmest outer layer in
+    // the game, and the reason to hunt deer instead of just
+    // rabbits — a deer hide becomes a coat, not a reserve item.
+    id: 'sew_leather_coat',
+    name: 'May áo khoác da',
+    timeSec: 30,
+    ingredients: [
+      { id: 'deer_hide', count: 1, consumed: true },
+      { id: 'thread', count: 2, consumed: true },
+    ],
+    result: { id: 'coat_leather', count: 1 },
+    skillReq: { skill: 'tailoring', level: 2 },
+  },
+  {
     id: 'bandage',
     name: 'Băng gạc',
     timeSec: 4,

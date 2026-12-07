@@ -803,5 +803,16 @@ if (animals.status !== 0) {
   failed = true;
   console.log(`!! check_animals.mjs FAILED (exit ${animals.status})`);
 }
+// GĐ75 Deer: live deer (B42) — 2 per zone on open grass, flee people /
+// zombies at 7.0 m/s (faster than a sprinting player), 40 HP (rifle
+// 1 shot, pistol 2), butcher with a knife for 6 meat + 1 large hide
+// (the hide sews into a warmth-4 leather coat); bucks are drawn with
+// antlers (no antler item); deer are ambient wildlife, never saved.
+console.log('\n=== check_deer.mjs ===');
+const deer = spawnSync(process.execPath, ['scripts/check_deer.mjs'], { stdio: 'inherit' });
+if (deer.status !== 0) {
+  failed = true;
+  console.log(`!! check_deer.mjs FAILED (exit ${deer.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

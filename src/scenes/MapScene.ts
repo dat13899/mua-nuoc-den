@@ -108,17 +108,30 @@ import {
 import { FISHING_XP_BY_SIZE, sizeAdjective, wearRod } from '../fishing';
 // GĐ74: live rabbits — flee/wander step, spawn picker, butcher yield
 // (pure; the scene owns the rabbit list + drawing + timed action).
+// GĐ75: live deer — same step, deer spec (see animals.ts).
 import {
+  DEER_BUTCHER_TIME_SEC,
+  DEER_CARCASS_CAP,
+  DEER_COUNT_PER_ZONE,
+  DEER_HP,
+  DEER_OPEN_GRASS_RADIUS,
+  DEER_RESPAWN_INTERVAL_SEC,
+  DEER_RESPAWN_MIN_PLAYER_DIST,
+  DEER_SPAWN_MIN_PLAYER_DIST,
   RABBIT_BUTCHER_TIME_SEC,
   RABBIT_CARCASS_CAP,
   RABBIT_COUNT_PER_ZONE,
   RABBIT_HP,
   RABBIT_RESPAWN_INTERVAL_SEC,
   RABBIT_RESPAWN_MIN_PLAYER_DIST,
+  butcherDeerYield,
   butcherRabbitYield,
   findButcherKnife,
   pickRabbitSpawn,
+  tickDeer,
   tickRabbit,
+  type Deer,
+  type DeerCarcass,
   type Rabbit,
   type RabbitCarcass,
 } from '../animals';
@@ -1274,6 +1287,8 @@ type InteractKind =
   | 'trap'
   // GĐ74: butcher a dead rabbit (needs a knife — timed action)
   | 'butcher'
+  // GĐ75: butcher a dead deer (needs a knife — timed action, 20s)
+  | 'butcherDeer'
   // GĐ17: windows, multi-story stairwells & sheet ropes
   | 'window'
   | 'stairs'
@@ -1324,6 +1339,8 @@ interface Interactable {
   trap?: number;
   // GĐ74: rabbit carcass id (stable id into this.rabbitCarcasses)
   rabbitCarcass?: number;
+  // GĐ75: deer carcass id (stable id into this.deerCarcasses)
+  deerCarcass?: number;
   // GĐ17: window index / sheet rope key
   winIdx?: number;
   ropeKey?: string;
@@ -1362,7 +1379,7 @@ interface OpenContainer {
 // squats — the exercise being trained; reps done are kept on cancel
 // like books).
 interface TimedAction {
-  kind: 'craft' | 'dismantle' | 'barricade' | 'unbarricade' | 'barricadeMetal' | 'unbarricadeMetal' | 'build' | 'cook' | 'fish' | 'forage' | 'dig' | 'worms' | 'watch' | 'siphon' | 'hotwire' | 'repair' | 'refuel' | 'pumpfill' | 'reload' | 'clearJam' | 'read' | 'repairGen' | 'burnCorpse' | 'relight' | 'mend' | 'line' | 'baitTrap' | 'watchVhs' | 'exercise' | 'leaves' | 'smoke' | 'wash' | 'readPress' | 'readMagazine' | 'cleanGun' | 'smashCarWindow' | 'removeWindow' | 'installWindow' | 'butcher';
+  kind: 'craft' | 'dismantle' | 'barricade' | 'unbarricade' | 'barricadeMetal' | 'unbarricadeMetal' | 'build' | 'cook' | 'fish' | 'forage' | 'dig' | 'worms' | 'watch' | 'siphon' | 'hotwire' | 'repair' | 'refuel' | 'pumpfill' | 'reload' | 'clearJam' | 'read' | 'repairGen' | 'burnCorpse' | 'relight' | 'mend' | 'line' | 'baitTrap' | 'watchVhs' | 'exercise' | 'leaves' | 'smoke' | 'wash' | 'readPress' | 'readMagazine' | 'cleanGun' | 'smashCarWindow' | 'removeWindow' | 'installWindow' | 'butcher' | 'butcherDeer';
   label: string;
   total: number; // s
   left: number; // s
@@ -1394,6 +1411,7 @@ interface TimedAction {
   trapId?: number; // GĐ15: the trap being baited
   baitId?: string; // GĐ15: the bait item id ('worm' | 'vegetables')
   rabbitCarcassId?: number; // GĐ74: the rabbit carcass being butchered
+  deerCarcassId?: number; // GĐ75: the deer carcass being butchered
 }
 
 // GĐ4: something the player built (wall / floor / crate), 1m x 1m tile.
@@ -1609,6 +1627,14 @@ export class MapScene extends Phaser.Scene {
   private rabbitNextId = 1;
   private rabbitNoticed = false;
   private rabbitRespawnT = 0;
+  // --- GĐ75: live deer (same ambient-wildlife model as rabbits:
+  // NOT saved — a fresh full population spawns per zone on
+  // create/load, and a trickle tops it back up in play) ---
+  private deer: Deer[] = [];
+  private deerCarcasses: DeerCarcass[] = [];
+  private deerNextId = 1;
+  private deerNoticed = false;
+  private deerRespawnT = 0;
   private timed: TimedAction | null = null;
   private timedText!: Phaser.GameObjects.Text;
   private timedGfx!: Phaser.GameObjects.Graphics;
@@ -2289,6 +2315,7 @@ export class MapScene extends Phaser.Scene {
     this.ringIndex = buildRingIndex(this.map, this.player.x, this.player.y);
     this.spawnZombies();
     this.spawnRabbits();
+    this.spawnDeer(); // GĐ75: deer spawn with the rabbits
     this.spawnPickups();
     // GĐ9: parked cars along the roadsides (seeded per run, so the
     // layout is stable inside one run and different across runs)
@@ -3315,6 +3342,164 @@ export class MapScene extends Phaser.Scene {
       total: RABBIT_BUTCHER_TIME_SEC,
       left: RABBIT_BUTCHER_TIME_SEC,
       rabbitCarcassId: carcassId,
+    });
+  }
+
+  // --- GĐ75: live deer ----------------------------------------------------
+  /** Open grass — a grass spot whose 8m ring is also grass (a wide
+   * lawn / big park / lake shore, not a 1m strip between a wall and
+   * a road). Deer prefer open grass; the spawn falls back to plain
+   * grass so a dense zone still gets its deer. */
+  private isOpenGrassSpot(x: number, y: number): boolean {
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      if (!this.isGrassSpot(x + Math.cos(a) * DEER_OPEN_GRASS_RADIUS, y + Math.sin(a) * DEER_OPEN_GRASS_RADIUS)) return false;
+    }
+    return true;
+  }
+
+  /** A deer spawn point — open grass first, plain grass as a fallback
+   * (pickRabbitSpawn tries 80 points per pass, then returns null). */
+  private pickDeerSpot(minPlayerDist: number): { x: number; y: number } | null {
+    const bb = this.mapBBox;
+    const tryPoint = () => ({
+      x: bb.minX + Math.random() * (bb.maxX - bb.minX),
+      y: bb.minY + Math.random() * (bb.maxY - bb.minY),
+    });
+    return (
+      pickRabbitSpawn(
+        tryPoint,
+        (x, y) => this.isGrassSpot(x, y) && this.isOpenGrassSpot(x, y),
+        this.player.x,
+        this.player.y,
+        minPlayerDist,
+      ) ??
+      pickRabbitSpawn(tryPoint, (x, y) => this.isGrassSpot(x, y), this.player.x, this.player.y, minPlayerDist)
+    );
+  }
+
+  /** Spawn the zone's deer (2/zone — much rarer than rabbits) on
+   * open grass where possible, at least DEER_SPAWN_MIN_PLAYER_DIST
+   * from the player. Buck/doe 50/50; bucks are drawn with antlers
+   * (GĐ75: antlers are decoration only — no antler item exists). */
+  private spawnDeer(): void {
+    this.deer = [];
+    this.deerCarcasses = [];
+    this.deerNoticed = false;
+    this.deerRespawnT = DEER_RESPAWN_INTERVAL_SEC;
+    for (let i = 0; i < DEER_COUNT_PER_ZONE; i++) {
+      const p = this.pickDeerSpot(DEER_SPAWN_MIN_PLAYER_DIST);
+      if (!p) continue;
+      this.deer.push({
+        id: this.deerNextId++,
+        x: p.x,
+        y: p.y,
+        hp: DEER_HP,
+        state: 'wander',
+        tx: p.x,
+        ty: p.y,
+        retarget: 0,
+        phase: Math.random() * 6.28,
+        seed: Math.random(),
+        fleeT: 0,
+        calmT: 0,
+        sex: Math.random() < 0.5 ? 'buck' : 'doe',
+      });
+    }
+  }
+
+  /** Per-frame deer tick (called from updateZombies next to
+   * updateRabbits — a deer flees a passing car just like a rabbit).
+   * Fleeing is driven by the pure tickDeer step; the scene only owns
+   * the notice + the respawn trickle. */
+  private updateDeer(dt: number): void {
+    const sneaking = this.sneaking;
+    for (const d of this.deer) {
+      const fled = tickDeer(
+        d,
+        dt,
+        this.player.x,
+        this.player.y,
+        sneaking,
+        this.zombies,
+        (x, y) => this.isBlocked(x, y),
+      );
+      if (fled && !this.deerNoticed) {
+        this.deerNoticed = true;
+        this.showNotice('Có hươu!');
+      }
+    }
+    // respawn trickle: top the population back up, out of sight
+    this.deerRespawnT -= dt;
+    if (this.deerRespawnT <= 0) {
+      this.deerRespawnT = DEER_RESPAWN_INTERVAL_SEC;
+      if (this.deer.length < DEER_COUNT_PER_ZONE) {
+        const p = this.pickDeerSpot(DEER_RESPAWN_MIN_PLAYER_DIST);
+        if (p) {
+          this.deer.push({
+            id: this.deerNextId++,
+            x: p.x,
+            y: p.y,
+            hp: DEER_HP,
+            state: 'wander',
+            tx: p.x,
+            ty: p.y,
+            retarget: 0,
+            phase: Math.random() * 6.28,
+            seed: Math.random(),
+            fleeT: 0,
+            calmT: 0,
+            sex: Math.random() < 0.5 ? 'buck' : 'doe',
+          });
+        }
+      }
+    }
+  }
+
+  /** Kill a deer (melee / shot / run over): it leaves a BIG carcass
+   * to butcher — 6 meat + 1 large hide, 20s of work. A wounded deer
+   * keeps fleeing (B42: "A shot deer usually runs") — the carcass
+   * only appears where it actually dies. */
+  private killDeer(d: Deer, cause: 'melee' | 'shot' | 'runover'): void {
+    this.deer = this.deer.filter((x) => x.id !== d.id);
+    this.deerCarcasses.push({ id: this.deerNextId++, x: d.x, y: d.y, bornMin: this.clockMin });
+    if (this.deerCarcasses.length > DEER_CARCASS_CAP) this.deerCarcasses.shift();
+    spawnBloodBurst(
+      this.vfxParticles,
+      this.bloodDecals,
+      d.x,
+      d.y,
+      this.faceDir.x,
+      this.faceDir.y,
+      8, // GĐ75: a deer bleeds more than a rabbit (4)
+      this.gfxPreset.particlesMax,
+      this.gfxPreset.decalsMax,
+    );
+    this.showNotice(
+      cause === 'runover' ? 'Xe cán chết một con hươu!' : 'Hươu chết — xẻ thịt lấy thịt và da hươu (cần dao)',
+    );
+  }
+
+  /** Start butchering a deer carcass (E on the pill): needs a sharp
+   * knife in the bag; a 20s timed action pays 6 raw meat + 1 large
+   * hide on completion (see completeTimed 'butcherDeer'). */
+  private tryButcherDeer(carcassId: number): void {
+    if (this.timed) {
+      this.showNotice('Đang làm việc khác — đợi xong đã');
+      return;
+    }
+    const c = this.deerCarcasses.find((x) => x.id === carcassId);
+    if (!c) return;
+    if (!findButcherKnife((id) => countOfDef(this.inventory, id) > 0)) {
+      this.showNotice('Cần dao (Dao bếp / Dao thép) để xẻ thịt hươu');
+      return;
+    }
+    this.startTimed({
+      kind: 'butcherDeer',
+      label: 'Xẻ thịt hươu...',
+      total: DEER_BUTCHER_TIME_SEC,
+      left: DEER_BUTCHER_TIME_SEC,
+      deerCarcassId: carcassId,
     });
   }
 
@@ -5972,6 +6157,12 @@ export class MapScene extends Phaser.Scene {
       if (!pointInCar(r.x, r.y, car, 0.4) && !pointInCar(r.x, r.y, midProbe, 0.4)) continue;
       this.killRabbit(r, 'runover');
     }
+    // GĐ75: a deer under the car dies too (same rules as a rabbit —
+    // it usually flees at 7 m/s before the car reaches it).
+    for (const d of [...this.deer]) {
+      if (!pointInCar(d.x, d.y, car, 0.4) && !pointInCar(d.x, d.y, midProbe, 0.4)) continue;
+      this.killDeer(d, 'runover');
+    }
   }
 
   /** One zombie run over: damage scales with speed, the car takes body
@@ -6639,6 +6830,7 @@ export class MapScene extends Phaser.Scene {
     const effRange = ws.range + prof.rangeBonusM;
     // GĐ28: mobile touch soft auto-aim toward the nearest living zombie in melee reach
     // GĐ74: rabbits join the auto-aim list (same shape, same range)
+    // GĐ75: deer join it too
     if (this.touchControlsOn) {
       const aim = pickAutoAimTarget(
         this.player.x,
@@ -6648,6 +6840,7 @@ export class MapScene extends Phaser.Scene {
         [
           ...this.zombies.map((zb) => ({ x: zb.x, y: zb.y, alive: zb.state !== 'dying' })),
           ...this.rabbits.map((rb) => ({ x: rb.x, y: rb.y, alive: true })),
+          ...this.deer.map((db) => ({ x: db.x, y: db.y, alive: true })),
         ],
         effRange + 1.2,
       );
@@ -6792,6 +6985,45 @@ export class MapScene extends Phaser.Scene {
         this.gainSkillXp('strength', SKILL_XP.strengthPerKill);
       }
     }
+    // GĐ75: the same swing can hit deer — same arc / range / damage
+    // chain as rabbits (a deer does not fight back; a non-lethal
+    // hit just makes it flee harder — it already flees anything
+    // this close, see tickDeer). A deer takes more hits: 40 HP vs
+    // a knife's 12 (4 swings), an axe's 28 (2 swings).
+    for (const d of this.deer) {
+      if (hitsLanded >= prof.maxTargets) break;
+      const dx = d.x - this.player.x;
+      const dy = d.y - this.player.y;
+      const dd = Math.hypot(dx, dy);
+      if (dd > effRange) continue;
+      const dot = dd < 0.01 ? 1 : (dx * fx + dy * fy) / dd;
+      if (dot < SURVIVAL.attackArcCos) continue;
+      const rawDmg =
+        ws.damage *
+        damageMult(this.medical) *
+        panicDamageMult(
+          this.panic,
+          this.character.effects.has('brave'),
+          this.character.effects.has('cowardly'),
+        ) *
+        stressMeleeMult(stressLevel(this.mood.stress)) *
+        drunkMeleeMult(drunkLevel(this.alcohol.level));
+      d.hp -= rawDmg;
+      this.gainSkillXp('strength', SKILL_XP.strengthPerHit);
+      hitSomething = true;
+      hitsLanded++;
+      this.sfx.hit();
+      const kx = dx / (dd || 1);
+      const ky = dy / (dd || 1);
+      const [dx1, dy1] = moveAxisSeparated(d.x, d.y, kx, ky, ws.knockback,
+        (x, y) => this.isBlocked(x, y));
+      d.x = dx1;
+      d.y = dy1;
+      if (d.hp <= 0) {
+        this.killDeer(d, 'melee');
+        this.gainSkillXp('strength', SKILL_XP.strengthPerKill);
+      }
+    }
     // GĐ2: durability — a landed hit wears the weapon down; at 0 it breaks
     // mid-fight and the player drops to bare hands until they equip another.
     const w = this.equippedWeapon;
@@ -6897,6 +7129,7 @@ export class MapScene extends Phaser.Scene {
         [
           ...this.zombies.map((z) => ({ x: z.x, y: z.y, alive: z.state !== 'dying' })),
           ...this.rabbits.map((r) => ({ x: r.x, y: r.y, alive: true })),
+          ...this.deer.map((d) => ({ x: d.x, y: d.y, alive: true })),
         ],
         (x1, y1, x2, y2) => this.losBlocked(x1, y1, x2, y2),
       );
@@ -6949,9 +7182,12 @@ export class MapScene extends Phaser.Scene {
         // zombies.length is a zombie, otherwise a rabbit (idx -
         // zombies.length). The combined list is built fresh per
         // pellet, so the offset is always current.
+        // GĐ75: deer are appended after the rabbits (idx -
+        // zombies.length - rabbits.length).
         [
           ...this.zombies.map((z) => ({ x: z.x, y: z.y, alive: z.state !== 'dying' })),
           ...this.rabbits.map((r) => ({ x: r.x, y: r.y, alive: true })),
+          ...this.deer.map((d) => ({ x: d.x, y: d.y, alive: true })),
         ],
         (x1, y1, x2, y2) => this.losBlocked(x1, y1, x2, y2),
       );
@@ -6984,7 +7220,7 @@ export class MapScene extends Phaser.Scene {
           hitSomething = true;
           impact = { x: z.x, y: z.y };
         }
-      } else {
+      } else if (tgt.idx < this.zombies.length + this.rabbits.length) {
         // GĐ74: the pellet hit a rabbit — same damage / aiming XP
         // as a zombie hit; a wounded rabbit keeps fleeing (B42: a
         // shot animal flees, it does not drop on the spot), and a
@@ -7007,6 +7243,31 @@ export class MapScene extends Phaser.Scene {
         if (!hitSomething) {
           hitSomething = true;
           impact = { x: r.x, y: r.y };
+        }
+      } else {
+        // GĐ75: the pellet hit a deer — same damage / aiming XP as
+        // a rabbit hit; a wounded deer keeps fleeing (B42: "A shot
+        // deer usually runs"), and a dead one leaves a carcass to
+        // butcher. A pistol round (35) does NOT kill a deer (40 HP)
+        // — it takes 2 shots, or 1 rifle round (70).
+        const d = this.deer[tgt.idx - this.zombies.length - this.rabbits.length];
+        if (!d) continue;
+        d.hp -= dmg;
+        this.gainSkillXp('aiming', SKILL_XP.aimingPerHit);
+        this.sfx.hit();
+        const kx = (d.x - this.player.x) / (tgt.dist || 1);
+        const ky = (d.y - this.player.y) / (tgt.dist || 1);
+        const [dx2, dy2] = moveAxisSeparated(d.x, d.y, kx, ky, 0.5,
+          (x, y) => this.isBlocked(x, y));
+        d.x = dx2;
+        d.y = dy2;
+        if (d.hp <= 0) {
+          this.killDeer(d, 'shot');
+          this.gainSkillXp('aiming', SKILL_XP.aimingPerKill);
+        }
+        if (!hitSomething) {
+          hitSomething = true;
+          impact = { x: d.x, y: d.y };
         }
       }
     }
@@ -8302,7 +8563,9 @@ export class MapScene extends Phaser.Scene {
     // GĐ74: rabbits tick here too — updateZombies runs in all three
     // update branches (walking / driving / sleeping), so a rabbit
     // flees a passing car just as it flees a walking player.
+    // GĐ75: deer tick here as well (same three branches).
     this.updateRabbits(dt);
+    this.updateDeer(dt);
     const hour = (this.clockMin % SURVIVAL.minutesPerDay) / 60;
     // GĐ8: seasonal night (winter nights start at 17:00) + weather —
     // rain/fog cut zombie sight, rain muffles footsteps
@@ -9217,6 +9480,21 @@ export class MapScene extends Phaser.Scene {
         rabbitCarcass: c.id,
       });
     }
+    // GĐ75: deer carcasses (within 2m) — butcher with E, same pill
+    // rules as rabbits (wins over the generic grass pills, loses to
+    // doors / containers / corpses). A deer carcass is a bigger job:
+    // 20s for 6 meat + 1 large hide.
+    for (const c of this.deerCarcasses) {
+      const d = Math.hypot(c.x - px, c.y - py);
+      if (d >= 2) continue;
+      const hasKnife = findButcherKnife((id) => countOfDef(this.inventory, id) > 0) !== null;
+      consider({
+        kind: 'butcherDeer',
+        label: hasKnife ? 'Xẻ thịt hươu' : 'Xẻ thịt hươu (cần dao)',
+        dist: d - 0.5,
+        deerCarcass: c.id,
+      });
+    }
     // GĐ5: lake shore (within 2.5m of the water edge) — refill the
     // watering can if it needs water, otherwise fish (needs a rod).
     // Foraging is the fallback E-action on grass, only when nothing
@@ -9331,6 +9609,10 @@ export class MapScene extends Phaser.Scene {
       // GĐ74: butcher a dead rabbit (knife check + timed action run
       // inside tryButcher)
       this.tryButcher(t.rabbitCarcass);
+    } else if (t.kind === 'butcherDeer' && t.deerCarcass !== undefined) {
+      // GĐ75: butcher a dead deer (knife check + timed action run
+      // inside tryButcherDeer)
+      this.tryButcherDeer(t.deerCarcass);
     } else if (t.kind === 'campfire' && t.campfire !== undefined) {
       // GĐ14: a burning campfire cooks; an unlit one relights (or
       // tells the player it needs wood first)
@@ -11933,6 +12215,30 @@ export class MapScene extends Phaser.Scene {
       if (this.invOpen) this.buildPanel();
       return;
     }
+    // GĐ75: butchering a deer — same shape as the rabbit branch
+    // (re-validate the carcass, flat yield, overflow drops at your
+    // feet, no XP — the hunt paid Aiming / Strength XP on the kill).
+    // Yield is 6 meat + 1 LARGE hide (see animals.ts): "One deer
+    // done right feeds you for days" — the meat is the same
+    // `meat_raw` item, so it cooks through the existing recipe.
+    if (a.kind === 'butcherDeer') {
+      const c = this.deerCarcasses.find((x) => x.id === a.deerCarcassId);
+      if (!c) {
+        this.showNotice('Xác hươu không còn ở đây — xẻ thịt thất bại');
+        return;
+      }
+      this.deerCarcasses = this.deerCarcasses.filter((x) => x.id !== c.id);
+      const y = butcherDeerYield();
+      for (let i = 0; i < y.meat; i++) {
+        const inst = makeItem('meat_raw', this.clockMin);
+        if (!this.inventory.add(inst)) this.groundItems.push({ x: c.x, y: c.y, item: inst });
+      }
+      const hide = makeItem('deer_hide', this.clockMin);
+      if (!this.inventory.add(hide)) this.groundItems.push({ x: c.x, y: c.y, item: hide });
+      this.showNotice(`Xẻ được ${y.meat} thịt hươu + ${y.hide} da hươu — nấu thịt lên mà ăn!`);
+      if (this.invOpen) this.buildPanel();
+      return;
+    }
     // GĐ13: reading a skill book — the book must still be in the
     // inventory (dropping it mid-read is possible through the panel
     // while the timed action runs; the identity check is on the object
@@ -12235,9 +12541,10 @@ export class MapScene extends Phaser.Scene {
           }
         }
         this.gainSkillXp('tailoring', SKILL_XP.tailoringPerRip);
-      } else if (a.recipeId === 'sew_bag' || a.recipeId === 'sleeping_bag' || a.recipeId === 'sweater_knit') {
+      } else if (a.recipeId === 'sew_bag' || a.recipeId === 'sleeping_bag' || a.recipeId === 'sweater_knit' || a.recipeId === 'sew_leather_coat') {
         // GĐ71: the sleeping bag and the knitted sweater train
         // Tailoring like a sewn bag (magazine recipes).
+        // GĐ75: the leather coat trains Tailoring the same way.
         this.gainSkillXp('tailoring', SKILL_XP.tailoringPerBag);
       }
       if (this.invOpen) this.buildPanel();
@@ -14736,6 +15043,9 @@ export class MapScene extends Phaser.Scene {
       /** GĐ74: a live rabbit / a butcherable rabbit carcass */
       rabbit?: Rabbit;
       rabbitCarcass?: RabbitCarcass;
+      /** GĐ75: a live deer / a butcherable deer carcass */
+      deer?: Deer;
+      deerCarcass?: DeerCarcass;
       /** GĐ9: a parked / driven car, a gas-station pump */
       car?: CarState;
       /** GĐ19: Hanoi two-wheeler */
@@ -14947,6 +15257,27 @@ export class MapScene extends Phaser.Scene {
       }
       items.push({ depth: r.x + r.y, rabbit: r, alpha: 1 });
     }
+    // GĐ75: live deer join the depth sort (same FOV test — the
+    // gallop bob lives in drawDeer, not in the sort)
+    for (const d of this.deer) {
+      if (d.x < wMinX - 5 || d.x > wMaxX + 5 || d.y < wMinY - 5 || d.y > wMaxY + 5) continue;
+      if (!isEntityVisibleOnFloor(0, this.playerFloor)) continue;
+      if (
+        !canPlayerSeePoint(
+          this.player.x,
+          this.player.y,
+          this.faceDir.x,
+          this.faceDir.y,
+          d.x,
+          d.y,
+          visRange,
+          this.cachedOccluders,
+        )
+      ) {
+        continue;
+      }
+      items.push({ depth: d.x + d.y, deer: d, alpha: 1 });
+    }
     // GĐ74: rabbit carcasses (flat on the ground, like corpses)
     for (const c of this.rabbitCarcasses) {
       if (c.x < wMinX - 5 || c.x > wMaxX + 5 || c.y < wMinY - 5 || c.y > wMaxY + 5) continue;
@@ -14965,6 +15296,25 @@ export class MapScene extends Phaser.Scene {
         continue;
       }
       items.push({ depth: c.x + c.y, rabbitCarcass: c, alpha: 1 });
+    }
+    // GĐ75: deer carcasses (flat on the ground, like corpses)
+    for (const c of this.deerCarcasses) {
+      if (c.x < wMinX - 5 || c.x > wMaxX + 5 || c.y < wMinY - 5 || c.y > wMaxY + 5) continue;
+      if (
+        !canPlayerSeePoint(
+          this.player.x,
+          this.player.y,
+          this.faceDir.x,
+          this.faceDir.y,
+          c.x,
+          c.y,
+          visRange,
+          this.cachedOccluders,
+        )
+      ) {
+        continue;
+      }
+      items.push({ depth: c.x + c.y, deerCarcass: c, alpha: 1 });
     }
     for (const p of this.pickups) {
       if (p.taken) continue;
@@ -15064,6 +15414,8 @@ export class MapScene extends Phaser.Scene {
       else if (it.z) this.drawZombie(gg, it.z, it.alpha);
       else if (it.rabbit) this.drawRabbit(gg, it.rabbit, it.alpha);
       else if (it.rabbitCarcass) this.drawRabbitCarcass(gg, it.rabbitCarcass);
+      else if (it.deer) this.drawDeer(gg, it.deer, it.alpha);
+      else if (it.deerCarcass) this.drawDeerCarcass(gg, it.deerCarcass);
       else if (it.corpse) this.drawCorpse(gg, it.corpse);
       else if (it.p) this.drawPickup(gg, it.p);
       else if (it.f) this.drawFurniture(gg, it.f);
@@ -19127,6 +19479,63 @@ export class MapScene extends Phaser.Scene {
     g.fillEllipse(sx, sy - 2, 10, 4);
     g.fillStyle(0x9a8a72, 1);
     g.fillCircle(sx + 5, sy - 3, 3);
+  }
+
+  /** GĐ75: a live deer — code-drawn like the rabbit, about 2x its
+   * size (body 20x10, ~29px to the antler tip). Bucks get antlers
+   * (decoration only — no antler item exists); does are plain. The
+   * bob is a gallop, subtler than the rabbit's hop. */
+  private drawDeer(g: Phaser.GameObjects.Graphics, d: Deer, alpha: number): void {
+    const p = worldToScreen(d.x, d.y, 0);
+    const sx = Math.round(p.x);
+    const sy = Math.round(p.y);
+    const bob = d.state === 'flee' ? Math.abs(Math.sin(d.phase)) * 2 : Math.abs(Math.sin(d.phase)) * 0.5;
+    const dir = Math.sin(d.seed * 11) > 0 ? 1 : -1;
+    // shadow
+    g.fillStyle(0x000000, 0.22 * alpha);
+    g.fillEllipse(sx, sy - 1, 20, 6);
+    // legs (thin, dark — a deer is all leg)
+    g.fillStyle(0x6b4f33, alpha);
+    g.fillRect(sx - 7, sy - 11, 2, 10);
+    g.fillRect(sx - 3, sy - 11, 2, 10);
+    g.fillRect(sx + 2, sy - 11, 2, 10);
+    g.fillRect(sx + 6, sy - 11, 2, 10);
+    // body (tawny brown)
+    g.fillStyle(0x8a6a45, alpha);
+    g.fillEllipse(sx, sy - 10 - bob, 20, 10);
+    // neck + head (held high, alert)
+    g.fillStyle(0x8a6a45, alpha);
+    g.fillRect(sx + 6 * dir - 2, sy - 20 - bob, 4, 11);
+    g.fillStyle(0x9a7a55, alpha);
+    g.fillCircle(sx + 8 * dir, sy - 21 - bob, 4);
+    // antlers (buck only — B42: buck / doe / fawn; the antlers are
+    // drawn, not an item: the game has no mount/trophy system)
+    if (d.sex === 'buck') {
+      g.fillStyle(0xd8cdb8, alpha);
+      g.fillRect(sx + 6 * dir - 1, sy - 29 - bob, 2, 7);
+      g.fillRect(sx + 9 * dir - 1, sy - 29 - bob, 2, 6);
+      g.fillRect(sx + 5 * dir, sy - 27 - bob, 5, 2);
+    }
+    // white tail
+    g.fillStyle(0xe8e2d4, alpha);
+    g.fillCircle(sx - 10 * dir, sy - 11 - bob, 2);
+  }
+
+  /** GĐ75: a dead deer — flat on the ground with a big blood pool
+   * (2x the rabbit carcass). The player butchers it with E (pill
+   * "Xẻ thịt hươu"), it is never looted like a zombie corpse. */
+  private drawDeerCarcass(g: Phaser.GameObjects.Graphics, c: DeerCarcass): void {
+    const p = worldToScreen(c.x, c.y, 0);
+    const sx = Math.round(p.x);
+    const sy = Math.round(p.y);
+    g.fillStyle(0x5a1414, 0.5);
+    g.fillEllipse(sx, sy, 20, 7);
+    g.fillStyle(0x000000, 0.2);
+    g.fillEllipse(sx, sy - 1, 18, 5);
+    g.fillStyle(0x8a6a45, 1);
+    g.fillEllipse(sx, sy - 2, 20, 5);
+    g.fillStyle(0x9a7a55, 1);
+    g.fillCircle(sx + 10, sy - 3, 4);
   }
 
   private drawShambler(

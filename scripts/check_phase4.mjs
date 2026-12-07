@@ -90,9 +90,9 @@ check('rollLoot only returns known defs (all 6 container types)',
     }), '');
 
 // --- recipes ------------------------------------------------------------------
-check('38 recipes: 29 craft + 9 build (GĐ6 adds the splint, GĐ8 adds the rain collector, GĐ14 adds flashlight / hand radio / motion sensor + pipe / metal spear + molotov + 2 campfire builds + rip_fabric / sew_bag, GĐ15 adds the snare + cage trap builds, GĐ17 adds sheet_rope, GĐ52 adds the composter, GĐ71 adds 13 magazine recipes, GĐ74 adds the rabbit-hide pouch)',
-  RECIPES.length === 38 &&
-  RECIPES.filter((r) => !r.buildKind).length === 29 &&
+check('39 recipes: 30 craft + 9 build (GĐ6 adds the splint, GĐ8 adds the rain collector, GĐ14 adds flashlight / hand radio / motion sensor + pipe / metal spear + molotov + 2 campfire builds + rip_fabric / sew_bag, GĐ15 adds the snare + cage trap builds, GĐ17 adds sheet_rope, GĐ52 adds the composter, GĐ71 adds 13 magazine recipes, GĐ74 adds the rabbit-hide pouch, GĐ75 adds the leather coat)',
+  RECIPES.length === 39 &&
+  RECIPES.filter((r) => !r.buildKind).length === 30 &&
   RECIPES.filter((r) => r.buildKind).length === 9, RECIPES.length);
 const bandage = recipeById('bandage');
 check('bandage: 1 cloth -> 1 bandage, 4s',

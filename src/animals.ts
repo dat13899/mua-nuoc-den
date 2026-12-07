@@ -28,19 +28,46 @@
 //     a flat yield and no XP (documented, not stubbed: the yield is
 //     the whole mechanic).
 //
-// SCOPE: rabbits only in this phase (deer later). The abstract GĐ15
-// traps are UNTOUCHED — they still catch abstract meat; live rabbits
-// are a separate, visible population. Rabbits are ambient wildlife:
-// they are NOT saved (a fresh full population spawns per zone on
-// create/load, like zombies are re-spawned per run, and a trickle
-// tops the population back up in play).
+// GĐ75 adds DEER on the same step (the rabbit and deer share one
+// flee/wander step, driven by an AnimalSpec — only the numbers
+// differ). Deer facts from the same guides (pzguide.com/hunting,
+// gamers.wiki B42 hunting guide, pzguide.com/butchering):
+//   - "The game counts 5 animals as wild: deer, rabbits, raccoons,
+//     mice and rats." Deer types: "Buck (dad), doe (mom), fawn
+//     (baby). All are White-Tailed Deer." — this phase models adults
+//     only (buck/doe 50/50); fawns later.
+//   - "Best way to get [a deer]: Track it, then use a rifle."
+//     "You get: Venison, a deer hide, sinew, bones and a head."
+//   - "A shot deer usually runs. Follow the blood trail to find
+//     it." — a wounded deer keeps fleeing (like the rabbit); a
+//     corpse appears where it dies, no blood-trail tracking yet.
+//   - "Deer are very heavy. Carry the body to your car. Put it in
+//     the trunk." — this phase butchers on the spot with just a
+//     knife ("Butcher on the spot ... you get less meat"): ground
+//     butchering, no butcher-hook system in the game (B42 big
+//     animals give hides only on the hook — documented difference).
+//   - "A body changes stage about every 50 hours" — deer carcasses
+//     here never rot, like rabbit carcasses (GĐ74): the cap drops
+//     the oldest one, no rotten-meat stage.
+//   - Antlers: B42 keeps the buck's head for mounting/trophies —
+//     the game has no mount/trophy system, so bucks are DRAWN with
+//     antlers and no antler item exists (documented, not stubbed:
+//     the hide is the deer's real use — see the coat recipe).
 //
-// Numbers the guides do NOT publish (flee radius / speeds / HP /
-// spawn count / butcher yield) are our own, chosen to fit the game's
-// existing movement numbers and marked as such below.
+// SCOPE: rabbits (GĐ74) + deer (GĐ75). The abstract GĐ15
+// traps are UNTOUCHED — they still catch abstract meat; live deer
+// are a separate, visible population. Deer are ambient wildlife:
+// they are NOT saved (a fresh full population spawns per zone on
+// create/load, like rabbits, and a trickle tops the population
+// back up in play).
+//
+// Numbers the guides do NOT publish (flee radii / speeds / HP /
+// spawn counts / butcher yields) are our own, chosen to fit the
+// game's existing movement numbers and marked as such below.
 
-/** A live rabbit on the map. */
-export interface Rabbit {
+/** A live wild animal on the map (rabbit or deer — GĐ75: the step
+ * is shared, only the AnimalSpec differs). */
+export interface Animal {
   id: number;
   x: number;
   y: number;
@@ -58,16 +85,51 @@ export interface Rabbit {
   fleeT: number;
   /** seconds the nearest threat has stayed beyond the calm radius */
   calmT: number;
+  /** GĐ75: deer sex — bucks are drawn with antlers, does without.
+   * Rabbits have no sex (undefined). */
+  sex?: 'buck' | 'doe';
 }
 
-/** A dead rabbit waiting to be butchered (NOT a GĐ13 zombie corpse:
- * no loot roll, no 12h rot, no 100-corpse cap — a rabbit carcass is
+/** Back-compat alias: the GĐ74 rabbit code (scene + check) uses Rabbit. */
+export type Rabbit = Animal;
+/** A deer — an Animal with a sex (buck/doe, 50/50 at spawn). */
+export interface Deer extends Animal {
+  sex: 'buck' | 'doe';
+}
+
+/** A dead animal waiting to be butchered (NOT a GĐ13 zombie corpse:
+ * no loot roll, no 12h rot, no 100-corpse cap — an animal carcass is
  * just meat + hide on the ground until the player butchers it). */
-export interface RabbitCarcass {
+export interface AnimalCarcass {
   id: number;
   x: number;
   y: number;
   bornMin: number;
+}
+
+/** Back-compat aliases for the GĐ74 rabbit carcass type. */
+export type RabbitCarcass = AnimalCarcass;
+/** A dead deer waiting to be butchered (bigger yield, longer job). */
+export type DeerCarcass = AnimalCarcass;
+
+/** The numbers that make one animal differ from another in the
+ * shared flee/wander step (GĐ75). */
+export interface AnimalSpec {
+  /** flee radius vs a walking player (metres) */
+  fleeRadius: number;
+  /** flee radius vs a sneaking player (metres) */
+  fleeRadiusSneak: number;
+  /** flee radius vs a zombie that wanders close (metres) */
+  zombieFleeRadius: number;
+  /** flee speed (m/s) */
+  fleeSpeed: number;
+  /** wander speed (m/s) */
+  wanderSpeed: number;
+  /** beyond this distance a fleeing animal starts calming down */
+  calmRadius: number;
+  /** seconds the threat must stay beyond the calm radius before
+   * the animal goes back to wandering */
+  calmTimeSec: number;
 }
 
 // --- constants (own numbers unless noted) ------------------------------
@@ -116,6 +178,88 @@ export const RABBIT_BUTCHER_HIDE = 1;
  * (oldest carcass is removed when a new one arrives past the cap). */
 export const RABBIT_CARCASS_CAP = 20;
 
+// --- deer constants (GĐ75 — own numbers unless noted) -------------------
+
+/** Deer HP — a pistol round (35) takes 2 shots, a rifle round (70)
+ * or a close shotgun blast (6 x 12) takes 1, a knife (12) takes 4,
+ * an axe (28) takes 2. B42 publishes no deer HP; 40 makes the rifle
+ * the deer gun (pzguide: "Track it, then use a rifle") while a
+ * pistol still works if you can land both shots before it bolts. */
+export const DEER_HP = 40;
+/** Flee radius vs a walking player (metres) — deer are warier than
+ * rabbits (12m): a deer notices you at 18m. Own number. */
+export const DEER_FLEE_RADIUS = 18;
+/** Sneaking lets the player get closer (B42: sneaking near wild
+ * animals is how you get close) — 10m, still warier than a rabbit
+ * at 6m. */
+export const DEER_FLEE_RADIUS_SNEAK = 10;
+/** A deer also flees a zombie that wanders close (zombies do NOT
+ * chase deer — B42: animals cannot become zombies — but the deer
+ * still runs). 10m: warier than a rabbit's 8m. */
+export const DEER_ZOMBIE_FLEE_RADIUS = 10;
+/** Flee speed — 7.0 m/s, FASTER than a sprinting player (6.5 m/s):
+ * you cannot run a deer down on foot, you must shoot it (or
+ * ambush it while sneaking). Own number, fitted to the game's
+ * speeds — the deer's whole difficulty is that it outruns you. */
+export const DEER_FLEE_SPEED = 7.0;
+/** Wander speed — a slow graze around the grass. */
+export const DEER_WANDER_SPEED = 1.2;
+/** Beyond this distance a fleeing deer starts calming down. */
+export const DEER_CALM_RADIUS = 25;
+/** Seconds the threat must stay beyond the calm radius before the
+ * deer goes back to wandering. */
+export const DEER_CALM_TIME_SEC = 3;
+/** Deer per zone — much rarer than rabbits (5/zone): a deer is a
+ * find, not background. */
+export const DEER_COUNT_PER_ZONE = 2;
+/** Spawn tries to keep deer this far from the player at spawn
+ * (warier than rabbits at 40m). */
+export const DEER_SPAWN_MIN_PLAYER_DIST = 60;
+/** Respawn trickle only places deer at least this far away (out of
+ * sight, like the rabbit trickle's 60m minimum). */
+export const DEER_RESPAWN_MIN_PLAYER_DIST = 60;
+/** Seconds between respawn-trickle attempts. */
+export const DEER_RESPAWN_INTERVAL_SEC = 30;
+/** Butcher timed action (seconds of real time) — a deer is a big
+ * job, 2.5x the rabbit's 8s. */
+export const DEER_BUTCHER_TIME_SEC = 20;
+/** Butcher yield — 6 raw meat (3x the rabbit's 2: "One deer done
+ * right feeds you for days") + 1 LARGE hide (B42: "a deer hide").
+ * Meat is the existing `meat_raw` item, so it cooks through the
+ * existing `cook_meat` recipe. */
+export const DEER_BUTCHER_MEAT = 6;
+export const DEER_BUTCHER_HIDE = 1;
+/** Carcasses never rot; the cap only stops the list growing forever
+ * (deer are rare, so 10 is plenty). */
+export const DEER_CARCASS_CAP = 10;
+/** Open-grass ring radius (metres) for the deer spawn preference:
+ * a spot counts as "open grass" when the 8 points on this ring
+ * are all grass too (a wide lawn / big park / lake shore, not a
+ * 1m strip between a wall and a road). */
+export const DEER_OPEN_GRASS_RADIUS = 8;
+
+/** The rabbit's numbers as a spec (drives tickAnimal / animalThreat
+ * — bit-identical to the old rabbit-only step). */
+export const RABBIT_SPEC: AnimalSpec = {
+  fleeRadius: RABBIT_FLEE_RADIUS,
+  fleeRadiusSneak: RABBIT_FLEE_RADIUS_SNEAK,
+  zombieFleeRadius: RABBIT_ZOMBIE_FLEE_RADIUS,
+  fleeSpeed: RABBIT_FLEE_SPEED,
+  wanderSpeed: RABBIT_WANDER_SPEED,
+  calmRadius: RABBIT_CALM_RADIUS,
+  calmTimeSec: RABBIT_CALM_TIME_SEC,
+};
+/** The deer's numbers as a spec. */
+export const DEER_SPEC: AnimalSpec = {
+  fleeRadius: DEER_FLEE_RADIUS,
+  fleeRadiusSneak: DEER_FLEE_RADIUS_SNEAK,
+  zombieFleeRadius: DEER_ZOMBIE_FLEE_RADIUS,
+  fleeSpeed: DEER_FLEE_SPEED,
+  wanderSpeed: DEER_WANDER_SPEED,
+  calmRadius: DEER_CALM_RADIUS,
+  calmTimeSec: DEER_CALM_TIME_SEC,
+};
+
 /** Knives that can butcher a rabbit (B42: "a sharp knife"). Both
  * kitchen and forged-steel knives count. */
 export const BUTCHER_KNIFE_IDS = ['knife', 'knife_steel'] as const;
@@ -130,6 +274,12 @@ export function findButcherKnife(has: (id: string) => boolean): string | null {
 /** Flat butcher yield (B42: rabbit meat + a small hide). */
 export function butcherRabbitYield(): { meat: number; hide: number } {
   return { meat: RABBIT_BUTCHER_MEAT, hide: RABBIT_BUTCHER_HIDE };
+}
+
+/** Flat deer butcher yield (GĐ75 — B42: venison + a deer hide, 3x
+ * the rabbit's meat: "One deer done right feeds you for days"). */
+export function butcherDeerYield(): { meat: number; hide: number } {
+  return { meat: DEER_BUTCHER_MEAT, hide: DEER_BUTCHER_HIDE };
 }
 
 /** Spawn-point picker: `tryPoint` yields candidate points (the scene
@@ -156,29 +306,30 @@ export function pickRabbitSpawn(
   return null;
 }
 
-/** Nearest threat to a rabbit: the player (flee radius 12m, 6m while
- * sneaking) or the nearest zombie (8m). Returns null when nothing is
- * close enough to scare it. Zombies never CHASE rabbits (B42: animals
- * cannot become zombies, zombies hunt the player) — the rabbit only
- * flees a zombie that wanders into range. */
-export function rabbitThreat(
-  r: Rabbit,
+/** Nearest threat to an animal: the player (flee radius, halved
+ * while sneaking) or the nearest zombie. Returns null when nothing
+ * is close enough to scare it. Zombies never CHASE animals (B42:
+ * animals cannot become zombies, zombies hunt the player) — the
+ * animal only flees a zombie that wanders into range. */
+export function animalThreat(
+  a: Animal,
   px: number,
   py: number,
   sneaking: boolean,
   zombies: { x: number; y: number }[],
+  spec: AnimalSpec,
 ): { x: number; y: number } | null {
-  const pr = sneaking ? RABBIT_FLEE_RADIUS_SNEAK : RABBIT_FLEE_RADIUS;
+  const pr = sneaking ? spec.fleeRadiusSneak : spec.fleeRadius;
   let best: { x: number; y: number } | null = null;
   let bestD = Infinity;
-  const pd = Math.hypot(px - r.x, py - r.y);
+  const pd = Math.hypot(px - a.x, py - a.y);
   if (pd < pr) {
     best = { x: px, y: py };
     bestD = pd;
   }
   for (const z of zombies) {
-    const zd = Math.hypot(z.x - r.x, z.y - r.y);
-    if (zd < RABBIT_ZOMBIE_FLEE_RADIUS && zd < bestD) {
+    const zd = Math.hypot(z.x - a.x, z.y - a.y);
+    if (zd < spec.zombieFleeRadius && zd < bestD) {
       best = { x: z.x, y: z.y };
       bestD = zd;
     }
@@ -186,15 +337,113 @@ export function rabbitThreat(
   return best;
 }
 
+/** Rabbit threat (GĐ74 wrapper — same numbers as before). */
+export function rabbitThreat(
+  r: Rabbit,
+  px: number,
+  py: number,
+  sneaking: boolean,
+  zombies: { x: number; y: number }[],
+): { x: number; y: number } | null {
+  return animalThreat(r, px, py, sneaking, zombies, RABBIT_SPEC);
+}
+
+/** Deer threat (GĐ75 — same shape, deer spec). */
+export function deerThreat(
+  d: Deer,
+  px: number,
+  py: number,
+  sneaking: boolean,
+  zombies: { x: number; y: number }[],
+): { x: number; y: number } | null {
+  return animalThreat(d, px, py, sneaking, zombies, DEER_SPEC);
+}
+
 /**
- * One rabbit step (pure apart from mutating `r` in place, like the
+ * One animal step (pure apart from mutating `a` in place, like the
  * zombie step). `isBlocked` is the scene's wall/water test; movement
- * is axis-separated so a fleeing rabbit slides along walls instead
+ * is axis-separated so a fleeing animal slides along walls instead
  * of teleporting through them (same helper the zombies use).
  *
  * Returns `'fled'` exactly on the wander -> flee transition (the
- * scene shows the "Có thỏ!" notice once per run on it), else null.
+ * scene shows the "Có thỏ!" / "Có hươu!" notice once per run on
+ * it), else null.
  */
+export function tickAnimal(
+  a: Animal,
+  dt: number,
+  px: number,
+  py: number,
+  sneaking: boolean,
+  zombies: { x: number; y: number }[],
+  isBlocked: (x: number, y: number) => boolean,
+  spec: AnimalSpec,
+): 'fled' | null {
+  const threat = animalThreat(a, px, py, sneaking, zombies, spec);
+  let fled: 'fled' | null = null;
+  if (threat) {
+    if (a.state !== 'flee') {
+      a.state = 'flee';
+      fled = 'fled';
+    }
+    a.fleeT += dt;
+    a.calmT = 0;
+    // flee directly away from the threat, with a little jitter so
+    // two animals don't run the same line
+    const dx = a.x - threat.x;
+    const dy = a.y - threat.y;
+    const d = Math.hypot(dx, dy) || 1;
+    const jx = Math.sin(a.seed * 7.3) * 0.35;
+    const jy = Math.cos(a.seed * 5.1) * 0.35;
+    a.tx = a.x + (dx / d + jx) * 4;
+    a.ty = a.y + (dy / d + jy) * 4;
+  } else if (a.state === 'flee') {
+    // no threat in range: calm down only once it has stayed far
+    // (an animal that just outran you does not instantly sit down
+    // the moment you step back past the flee radius)
+    const pd = Math.hypot(px - a.x, py - a.y);
+    if (pd > spec.calmRadius) {
+      a.calmT += dt;
+      if (a.calmT >= spec.calmTimeSec) {
+        a.state = 'wander';
+        a.fleeT = 0;
+        a.calmT = 0;
+        a.retarget = 0;
+      }
+    } else {
+      a.calmT = 0;
+    }
+  }
+  const speed = a.state === 'flee' ? spec.fleeSpeed : spec.wanderSpeed;
+  if (a.state === 'wander') {
+    a.retarget -= dt;
+    if (a.retarget <= 0 || Math.hypot(a.tx - a.x, a.ty - a.y) < 0.3) {
+      const an = a.seed * 6.283 + a.phase * 0.7;
+      const dist = 3 + ((a.seed * 13) % 5);
+      a.tx = a.x + Math.cos(an) * dist;
+      a.ty = a.y + Math.sin(an) * dist;
+      a.retarget = 4 + ((a.seed * 29) % 4);
+    }
+  }
+  // move toward the target, axis-separated (slides along walls)
+  const dx = a.tx - a.x;
+  const dy = a.ty - a.y;
+  const d = Math.hypot(dx, dy);
+  if (d > 0.05) {
+    const step = Math.min(speed * dt, d);
+    const mx = (dx / d) * step;
+    const my = (dy / d) * step;
+    const nx = a.x + mx;
+    if (!isBlocked(nx, a.y)) a.x = nx;
+    const ny = a.y + my;
+    if (!isBlocked(a.x, ny)) a.y = ny;
+    // hopping: the phase advances with distance actually covered
+    a.phase += (step / 0.6) * (a.state === 'flee' ? 1.6 : 1);
+  }
+  return fled;
+}
+
+/** Rabbit step (GĐ74 wrapper — same numbers as before). */
 export function tickRabbit(
   r: Rabbit,
   dt: number,
@@ -204,66 +453,18 @@ export function tickRabbit(
   zombies: { x: number; y: number }[],
   isBlocked: (x: number, y: number) => boolean,
 ): 'fled' | null {
-  const threat = rabbitThreat(r, px, py, sneaking, zombies);
-  let fled: 'fled' | null = null;
-  if (threat) {
-    if (r.state !== 'flee') {
-      r.state = 'flee';
-      fled = 'fled';
-    }
-    r.fleeT += dt;
-    r.calmT = 0;
-    // flee directly away from the threat, with a little jitter so
-    // two rabbits don't run the same line
-    const dx = r.x - threat.x;
-    const dy = r.y - threat.y;
-    const d = Math.hypot(dx, dy) || 1;
-    const jx = Math.sin(r.seed * 7.3) * 0.35;
-    const jy = Math.cos(r.seed * 5.1) * 0.35;
-    r.tx = r.x + (dx / d + jx) * 4;
-    r.ty = r.y + (dy / d + jy) * 4;
-  } else if (r.state === 'flee') {
-    // no threat in range: calm down only once it has stayed far
-    // (a rabbit that just outran you does not instantly sit down
-    // the moment you step back 12.1m)
-    const pd = Math.hypot(px - r.x, py - r.y);
-    if (pd > RABBIT_CALM_RADIUS) {
-      r.calmT += dt;
-      if (r.calmT >= RABBIT_CALM_TIME_SEC) {
-        r.state = 'wander';
-        r.fleeT = 0;
-        r.calmT = 0;
-        r.retarget = 0;
-      }
-    } else {
-      r.calmT = 0;
-    }
-  }
-  const speed = r.state === 'flee' ? RABBIT_FLEE_SPEED : RABBIT_WANDER_SPEED;
-  if (r.state === 'wander') {
-    r.retarget -= dt;
-    if (r.retarget <= 0 || Math.hypot(r.tx - r.x, r.ty - r.y) < 0.3) {
-      const a = r.seed * 6.283 + r.phase * 0.7;
-      const dist = 3 + ((r.seed * 13) % 5);
-      r.tx = r.x + Math.cos(a) * dist;
-      r.ty = r.y + Math.sin(a) * dist;
-      r.retarget = 4 + ((r.seed * 29) % 4);
-    }
-  }
-  // move toward the target, axis-separated (slides along walls)
-  const dx = r.tx - r.x;
-  const dy = r.ty - r.y;
-  const d = Math.hypot(dx, dy);
-  if (d > 0.05) {
-    const step = Math.min(speed * dt, d);
-    const mx = (dx / d) * step;
-    const my = (dy / d) * step;
-    const nx = r.x + mx;
-    if (!isBlocked(nx, r.y)) r.x = nx;
-    const ny = r.y + my;
-    if (!isBlocked(r.x, ny)) r.y = ny;
-    // hopping: the phase advances with distance actually covered
-    r.phase += (step / 0.6) * (r.state === 'flee' ? 1.6 : 1);
-  }
-  return fled;
+  return tickAnimal(r, dt, px, py, sneaking, zombies, isBlocked, RABBIT_SPEC);
+}
+
+/** Deer step (GĐ75 — same shape, deer spec). */
+export function tickDeer(
+  d: Deer,
+  dt: number,
+  px: number,
+  py: number,
+  sneaking: boolean,
+  zombies: { x: number; y: number }[],
+  isBlocked: (x: number, y: number) => boolean,
+): 'fled' | null {
+  return tickAnimal(d, dt, px, py, sneaking, zombies, isBlocked, DEER_SPEC);
 }

@@ -240,6 +240,11 @@ export const ITEM_DEFS: Record<string, ItemDef> = {
   // Keep it for rabbit leather"). Sewn into a small pouch (see
   // crafting.ts `sew_rabbit_pouch`); the hide itself is just material.
   rabbit_hide: { id: 'rabbit_hide', name: 'Da thỏ', kind: 'misc', weight: 0.2 },
+  // --- GĐ75: deer hide — a butchered deer gives 1 LARGE hide (B42:
+  // "a deer hide", the deer's leather). 4x the rabbit hide's weight
+  // (a deer hide is big); sewn into a leather coat (see crafting.ts
+  // `sew_leather_coat`) — the hide's real use, not a reserve item.
+  deer_hide: { id: 'deer_hide', name: 'Da hươu', kind: 'misc', weight: 0.8 },
   axe: { id: 'axe', name: 'Rìu', kind: 'weapon', weight: 1.5, damage: 28, range: 1.7, cooldown: 0.9, durability: 80, knockback: 1.8 },
   spear: { id: 'spear', name: 'Giáo gỗ', kind: 'weapon', weight: 1.0, damage: 18, range: 2.2, cooldown: 0.8, durability: 20, knockback: 1.0 },
   torch: { id: 'torch', name: 'Đuốc', kind: 'weapon', weight: 0.5, damage: 6, range: 1.4, cooldown: 0.5, durability: 100, knockback: 0.5, burnPerMin: 100 / 360, light: 0.25 },
@@ -325,6 +330,13 @@ export const ITEM_DEFS: Record<string, ItemDef> = {
   // (see crafting.ts). +4 kg: half a cloth bag, a rabbit hide is
   // small — but it is the only bag a hunter can sew from the field.
   bag_hide: { id: 'bag_hide', name: 'Túi da thỏ', kind: 'backpack', weight: 0.3, capacity: 4 },
+  // --- GĐ75: leather coat — sewn from 1 deer hide (see crafting.ts
+  // `sew_leather_coat`). Warmth 4: warmer than a sweater (3) and a
+  // jacket (2) — the warmest outer layer in the game, and the
+  // reason to hunt deer instead of just rabbits. Worn like any
+  // outer layer (wornOuter slot); no waterproofing — leather is
+  // not rain gear.
+  coat_leather: { id: 'coat_leather', name: 'Áo khoác da', kind: 'clothing', weight: 1.0, warmth: 4 },
   // --- GĐ17: windows & multi-story escape ---
   sheet_rope: { id: 'sheet_rope', name: 'Dây vải thoát hiểm', kind: 'tool', weight: 0.6 },
   // --- GĐ19: Hanoi 1993 cultural survival items ---
