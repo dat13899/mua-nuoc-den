@@ -255,8 +255,9 @@ check('rebind: default keymap is identity (every action uses its own code)',
   const registered = keysMatch ? keysMatch[1].split(',') : [];
   check('wiring: MapScene addKeys is still a literal string (check_controls/check_mobile parse it)',
     keysMatch !== null, '');
-  check('wiring: addKeys matches KEYMAP_ADDKEYS (all letters/digits/F1-F12 for rebind targets)',
-    keysMatch !== null && keysMatch[1] === KEYMAP_ADDKEYS, keysMatch ? keysMatch[1] : '');
+  check('wiring: addKeys covers KEYMAP_ADDKEYS (all letters/digits/F1-F12 for rebind targets; extra keys like CTRL for aim mode are allowed)',
+    keysMatch !== null && KEYMAP_ADDKEYS.split(',').every((c) => registered.includes(c)),
+    keysMatch ? keysMatch[1] : '');
   check('wiring: every rebind target code is registered in addKeys',
     ['K', 'FOUR', 'F1'].every((c) => registered.includes(c)), registered.join(','));
   check('wiring: MapScene loads the saved keymap in create()',

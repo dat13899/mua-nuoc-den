@@ -387,7 +387,7 @@ export const REBINDABLE_ACTIONS: RebindableAction[] = [
   { id: 'J', label: 'Chém / Bắn', ctx: 'world', allowedActions: ['Chém / Bắn'] },
   { id: 'E', label: 'Tương tác', ctx: 'world', allowedActions: ['Tương tác / Đóng bảng', 'Xuống xe'] },
   { id: 'SPACE', label: 'Xô', ctx: 'world', allowedActions: ['Xô'] },
-  { id: 'R', label: 'Nạp đạn', ctx: 'world', allowedActions: ['Nạp đạn / Sửa / Thông nòng', 'Gỡ băng (bảng Sức khỏe)'] },
+  { id: 'R', label: 'Nạp đạn', ctx: 'world', allowedActions: ['Nạp đạn / Thông nòng', 'Gỡ băng (bảng Sức khỏe)'] },
   { id: 'I', label: 'Túi đồ', ctx: 'any', allowedActions: ['Mở/đóng túi đồ'] },
   { id: 'C', label: 'Lén lút', ctx: 'world', allowedActions: ['Lén lút (bật/tắt)'] },
   { id: 'SHIFT', label: 'Chạy', ctx: 'world', allowedActions: ['Chạy (ồn, tốn mệt)'] },
