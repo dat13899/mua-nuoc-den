@@ -496,14 +496,26 @@ def main():
             continue
         outer_ways = []
         inner_ways = []
+        declared_outer = []
+        missing_outer = []
         for m in rel.iter("member"):
             if m.get("type") == "way":
                 w = ways.get(int(m.get("ref")))
-                if not w:
-                    continue
                 if m.get("role") == "outer":
+                    declared_outer.append(int(m.get("ref")))
+                    if not w:
+                        # Member way absent from the input file: the fetch
+                        # did not return full relation members (classic OSM
+                        # API map call: ways fully outside the bbox are
+                        # omitted). stitch_rings below cannot close the ring
+                        # and the water body is dropped — warn LOUDLY instead
+                        # of silently losing a lake (Ho Linh Quang, Dec 2026).
+                        missing_outer.append(int(m.get("ref")))
+                        continue
                     outer_ways.append(w[1])
                 elif m.get("role") == "inner":
+                    if not w:
+                        continue
                     inner_ways.append(w[1])
         holes_polys = []
         for iring in stitch_rings(inner_ways):
@@ -512,7 +524,20 @@ def main():
                 ipts = douglas_peucker(ipts, 0.8)
                 if len(ipts) >= 4:
                     holes_polys.append([round_pt(p) for p in ipts])
-        for ring in stitch_rings(outer_ways):
+        stitched = stitch_rings(outer_ways)
+        if missing_outer or not stitched:
+            # LOUD warning: a named water body is being dropped (or kept
+            # incomplete). Never silent — a missing lake is a 1:1 map bug.
+            print(f"  !!! WATER RELATION NOT CLOSED: rel {rel.get('id')} "
+                  f"name='{rtags.get('name', '')}' "
+                  f"declared_outer={len(declared_outer)} "
+                  f"found_outer={len(outer_ways)} "
+                  f"missing_way_ids={missing_outer} "
+                  f"stitched_rings={len(stitched)} "
+                  f"-> water body DROPPED/INCOMPLETE "
+                  f"(fetch with full relation members, e.g. Overpass (._;>;))",
+                  flush=True)
+        for ring in stitched:
             pts = way_points(ring)
             if len(pts) < 4 or polygon_area(pts) < 20.0:
                 continue
