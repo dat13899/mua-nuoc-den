@@ -276,14 +276,11 @@ export const ITEM_DEFS: Record<string, ItemDef> = {
   ammo_9mm: { id: 'ammo_9mm', name: 'Đạn 9mm', kind: 'misc', weight: 0.01, stackable: true },
   ammo_shell: { id: 'ammo_shell', name: 'Đạn 12 ly', kind: 'misc', weight: 0.02, stackable: true },
   ammo_308: { id: 'ammo_308', name: 'Đạn .308', kind: 'misc', weight: 0.02, stackable: true },
-  // GĐ69: gun cleaning kit — a reusable kit (oil + cloth + rod in one
-  // item, like the mod kits; vanilla B42 has no cleaning action, see
-  // gunclean.ts). 10 cleans per kit, 0.5 kg.
-  gun_cleaning_kit: { id: 'gun_cleaning_kit', name: 'Bộ vệ sinh súng', kind: 'misc', weight: 0.5 },
   // --- GĐ71: magazine-recipe results (vanilla recipe magazines). ---
   // All of these are crafted, never looted — the magazine is the only
   // way to learn them. Uses: fire_extinguisher 5 uses per canister
-  // (ItemInstance.uses, like the gun cleaning kit).
+  // (ItemInstance.uses — the same multi-use counter the fire
+  // extinguisher still uses; the gun cleaning kit is gone, GĐ82).
   spear_fire: { id: 'spear_fire', name: 'Giáo lửa', kind: 'weapon', weight: 1.0, damage: 22, range: 2.3, cooldown: 0.8, durability: 30, knockback: 1.1 },
   poultice: { id: 'poultice', name: 'Thuốc đắp thảo mộc', kind: 'medical', weight: 0.1 },
   fire_extinguisher: { id: 'fire_extinguisher', name: 'Bình chữa cháy', kind: 'misc', weight: 2.0 },
@@ -539,6 +536,25 @@ for (const skill of MAGAZINE_SKILLS) {
   };
 }
 
+/**
+ * GĐ82: item defs REMOVED from the game (vanilla rework — the gun
+ * cleaning kit was a mod mechanic; vanilla repairs guns with a donor
+ * gun, see gunrepair.ts). The def no longer exists in ITEM_DEFS, so
+ * an old save still carrying one must be MIGRATED, not rejected:
+ * validateSave (save.ts) accepts these ids, and deserializeInventory
+ * + migrateRemovedItems drop them from every item array on load
+ * (inventory, ground, containers, car trunks, corpses, built loot,
+ * pickups). The kit is deleted outright — no replacement item: it
+ * was a mod item with no vanilla equivalent, and converting it into
+ * ripped fabric would invent value the player never earned.
+ */
+export const REMOVED_ITEM_IDS: readonly string[] = ['gun_cleaning_kit'];
+
+/** True when a def id belongs to an item removed from the game. */
+export function isRemovedItemId(defId: string): boolean {
+  return (REMOVED_ITEM_IDS as readonly string[]).includes(defId);
+}
+
 export interface ItemInstance {
   defId: string;
   /** weapon condition 0-100; 100 for everything else — except a car
@@ -561,12 +577,17 @@ export interface ItemInstance {
   /** GĐ11: stack size for stackable items (ammo): how many rounds
    * this one instance holds. Undefined = 1 (every non-ammo item). */
   count?: number;
-  /** GĐ69: remaining uses of a multi-use kit (gun cleaning kit) —
-   * undefined = a fresh kit (GUNCLEAN_USES_PER_KIT uses). The field
-   * rides on the instance, so save/load carries it for free
-   * (serializeInventory spreads instances wholesale) and old saves
-   * simply have no kits. */
+  /** GĐ71: remaining uses of a multi-use item (fire extinguisher,
+   * 5 sprays per canister — the gun cleaning kit that used to share
+   * this field was removed in GĐ82). Undefined = a fresh item. The
+   * field rides on the instance, so save/load carries it for free
+   * (serializeInventory spreads instances wholesale). */
   uses?: number;
+  /** GĐ82: successful donor repairs done on this gun (donor-gun
+   * repair, vanilla B42 — see gunrepair.ts). Undefined = never
+   * repaired (old saves load as 0). The 1st repair restores 50% of
+   * the missing condition, the 2nd 20%, later ones 10%. */
+  repairs?: number;
   /** GĐ13: a car key looted from a corpse — the index into the
    * scene's cars array of the car this key unlocks (undefined =
    * not a car key). The key stays on the key ring: it is never
@@ -935,9 +956,6 @@ export const LOOT_TABLES: Record<ContainerType, LootTable> = {
       // GĐ11: a box of rounds on a shelf (rare)
       { id: 'ammo_9mm', w: 0.3, min: 4, max: 8 },
       { id: 'ammo_shell', w: 0.2, min: 2, max: 4 },
-      // GĐ69: a cleaning kit on the shelf — slightly rarer than a box
-      // of rounds (guns are rare, their maintenance rarer still)
-      { id: 'gun_cleaning_kit', w: 0.2, min: 1, max: 1 },
       // GĐ5: garden + fishing gear on the shelf
       { id: 'seeds_cabbage', w: 1, min: 1, max: 1 },
       { id: 'seeds_carrot', w: 1, min: 1, max: 1 },
@@ -1037,8 +1055,6 @@ export const LOOT_TABLES: Record<ContainerType, LootTable> = {
       { id: 'net', w: 0.5, min: 1, max: 1 },
       // GĐ11: a few rounds left on a shop counter (rare)
       { id: 'ammo_9mm', w: 0.3, min: 4, max: 8 },
-      // GĐ69: a cleaning kit on the counter (same rarity as the rounds)
-      { id: 'gun_cleaning_kit', w: 0.2, min: 1, max: 1 },
       // GĐ19–GĐ20: Hanoi 1993 items + map annotation supplies
       { id: 'cao_sao_vang', w: 0.8, min: 1, max: 1 },
       { id: 'mi_miliket', w: 1.0, min: 1, max: 2 },
@@ -1080,8 +1096,6 @@ export const LOOT_TABLES: Record<ContainerType, LootTable> = {
       { id: 'pistol_9mm', w: 0.15, min: 1, max: 1 },
       { id: 'ammo_9mm', w: 0.4, min: 4, max: 8 },
       { id: 'ammo_308', w: 0.2, min: 2, max: 4 },
-      // GĐ69: a cleaning kit in the desk drawer (same rarity as the rounds)
-      { id: 'gun_cleaning_kit', w: 0.2, min: 1, max: 1 },
       // GĐ5
       { id: 'trowel', w: 1, min: 1, max: 1 },
       { id: 'seeds_carrot', w: 0.5, min: 1, max: 1 },
@@ -1147,8 +1161,6 @@ export const LOOT_TABLES: Record<ContainerType, LootTable> = {
       { id: 'shotgun_12g', w: 0.15, min: 1, max: 1 },
       { id: 'ammo_9mm', w: 0.5, min: 4, max: 8 },
       { id: 'ammo_shell', w: 0.3, min: 2, max: 4 },
-      // GĐ69: ...and sometimes a cleaning kit next to the gun
-      { id: 'gun_cleaning_kit', w: 0.4, min: 1, max: 1 },
       // GĐ56: the previous owner left cigarettes in the trunk
       // (Zomboid: car seats and gloveboxes) — 5-20 smokes a pack
       { id: 'cigarettes', w: 1, min: 5, max: 20 },
@@ -1267,9 +1279,6 @@ export const POLICE_LOOT: LootTable = {
     { id: 'ammo_9mm', w: 5, min: 4, max: 12 },
     { id: 'ammo_shell', w: 3, min: 2, max: 6 },
     { id: 'ammo_308', w: 2, min: 2, max: 6 },
-    // GĐ69: the station armoury keeps cleaning kits — rarer than
-    // rounds (w 5), commoner than a spare rifle (w 0.5)
-    { id: 'gun_cleaning_kit', w: 2, min: 1, max: 1 },
     // GĐ56: cops smoke — cigarettes in the station (5-20 smokes a pack)
     { id: 'cigarettes', w: 2, min: 5, max: 20 },
     { id: 'bat', w: 1, min: 1, max: 1 },

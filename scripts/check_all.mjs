@@ -739,18 +739,21 @@ if (burns.status !== 0) {
   failed = true;
   console.log(`!! check_burns.mjs FAILED (exit ${burns.status})`);
 }
-// GĐ69 Gun cleaning: a reusable kit (10 cleans, +20 condition each)
-// restores a worn gun and drops its jam chance (a function of
-// condition, so no separate jam stat); cleaning is a 5s timed action
-// spent only on completion, done from the bag panel or with U on the
-// kit — deliberately NOT on the R chain (bandage > car repair >
-// reload / clear jam). Vanilla B42 has NO cleaning kit (donor-gun
-// repair instead) — the difference is documented in gunclean.ts.
-console.log('\n=== check_gunclean.mjs ===');
-const gunclean = spawnSync(process.execPath, ['scripts/check_gunclean.mjs'], { stdio: 'inherit' });
-if (gunclean.status !== 0) {
+// GĐ82 Donor-gun repair (vanilla B42): the GĐ69 cleaning kit was a
+// mod mechanic, so it is gone — a worn gun is repaired by combining
+// it with a second gun of the same family (donor consumed, 1st
+// repair 50% / 2nd 20% / later 10% of the missing condition, gated
+// by Aiming 2/3/4). A 5s timed action spent only on completion,
+// done from the bag panel ("Gộp súng") — deliberately NOT on the R
+// chain (bandage > car repair > reload / clear jam). Old saves load
+// with their cleaning kits dropped (see save.ts). New characters
+// start with a 9mm pistol (loaded + 15 loose rounds) on top of the
+// katana.
+console.log('\n=== check_gunrepair.mjs ===');
+const gunrepair = spawnSync(process.execPath, ['scripts/check_gunrepair.mjs'], { stdio: 'inherit' });
+if (gunrepair.status !== 0) {
   failed = true;
-  console.log(`!! check_gunclean.mjs FAILED (exit ${gunclean.status})`);
+  console.log(`!! check_gunrepair.mjs FAILED (exit ${gunrepair.status})`);
 }
 // GĐ70 Fishing: full fishing — rod wears -5 condition per caught
 // fish and snaps at 0; Cá diếc joins as the 4th fish; species are

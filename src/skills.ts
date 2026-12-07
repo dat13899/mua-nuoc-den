@@ -204,6 +204,7 @@ export const SKILL_XP = {
   mechanicsSiphon: 2, // GĐ9: XP per siphon
   aimingPerShot: 2, // GĐ11: XP per trigger pull (practice)
   aimingCraft: 5, // GĐ71: XP per crafted zip gun (magazine recipe)
+  aimingRepair: 5, // GĐ82: XP per successful donor-gun repair (self-chosen — vanilla publishes no XP figure for gun repair; same as crafting a zip gun, same shape as the other repair jobs)
   aimingPerHit: 4, // GĐ11: XP per landed shot / pellet
   aimingPerKill: 8, // GĐ11: XP bonus per zombie killed with a gun
   reloadingPerReload: 5, // GĐ11: XP per completed reload

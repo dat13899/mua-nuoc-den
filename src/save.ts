@@ -18,7 +18,7 @@
 // shapes in collectSaveData() and back in applySaveData().
 
 import type { ItemInstance } from './items';
-import { Inventory, ITEM_DEFS } from './items';
+import { Inventory, ITEM_DEFS, isRemovedItemId } from './items';
 import type { MedicalState } from './medical';
 import type { SkillsState, CharacterChoice } from './skills';
 import type { CarState } from './vehicles';
@@ -364,12 +364,71 @@ export function deserializeInventory(data: InventorySave): {
   if (typeof data.baseCapacity === 'number' && Number.isFinite(data.baseCapacity)) {
     inv.baseCapacity = data.baseCapacity;
   }
-  inv.items = data.items.map((it) => ({ ...it }));
-  const at = (i: number): ItemInstance | null =>
-    i >= 0 && i < inv.items.length ? inv.items[i] : null;
+  // GĐ82: drop items whose def was removed from the game (the gun
+  // cleaning kit) and REMAP the worn / equipped indices — dropping
+  // an entry shifts every later index, so resolve through the
+  // old->new map (a removed item can never be worn or equipped, so
+  // its own slot maps to -1 and is never referenced).
+  const newIdx = new Map<number, number>();
+  const kept: ItemInstance[] = [];
+  data.items.forEach((it, i) => {
+    if (isRemovedItemId(it.defId)) return;
+    newIdx.set(i, kept.length);
+    kept.push({ ...it });
+  });
+  inv.items = kept;
+  const at = (i: number): ItemInstance | null => {
+    const n = newIdx.get(i);
+    return n === undefined ? null : (inv.items[n] ?? null);
+  };
   inv.wornBackpack = at(data.wornBackpack);
   inv.wornOuter = at(data.wornOuter);
   return { inventory: inv, equippedWeapon: at(data.equippedWeapon) };
+}
+
+/**
+ * GĐ82: strip removed-def items from a whole run save (the gun
+ * cleaning kit) — every item array the save carries: the player
+ * inventory (indices remapped, like deserializeInventory), ground
+ * items, container loot, built loot, car trunks, corpse loot and
+ * pickups (by def id). Called once at the top of applySaveData so
+ * no loader ever sees an unknown def (itemDef() returns undefined
+ * for one and the HUD weight read would throw). Returns a shallow
+ * copy — the stored save is left untouched.
+ */
+export function migrateRemovedItems(run: RunSave): RunSave {
+  const keep = (items: ItemInstance[]): ItemInstance[] =>
+    items.filter((it) => !isRemovedItemId(it.defId)).map((it) => ({ ...it }));
+  const newIdx = new Map<number, number>();
+  const keptInv: ItemInstance[] = [];
+  run.inventory.items.forEach((it, i) => {
+    if (isRemovedItemId(it.defId)) return;
+    newIdx.set(i, keptInv.length);
+    keptInv.push({ ...it });
+  });
+  const at = (i: number): number => newIdx.get(i) ?? -1;
+  return {
+    ...run,
+    inventory: {
+      ...run.inventory,
+      items: keptInv,
+      wornBackpack: at(run.inventory.wornBackpack),
+      wornOuter: at(run.inventory.wornOuter),
+      equippedWeapon: at(run.inventory.equippedWeapon),
+    },
+    pickups: run.pickups
+      .filter((p) => !isRemovedItemId(p.defId))
+      .map((p) => ({ ...p })),
+    groundItems: run.groundItems
+      .filter((g) => !isRemovedItemId(g.item.defId))
+      .map((g) => ({ ...g, item: { ...g.item } })),
+    containerLoot: run.containerLoot.map(
+      ([k, v]) => [k, keep(v)] as [string, ItemInstance[]],
+    ),
+    built: run.built.map((b) => ({ ...b, loot: keep(b.loot) })),
+    cars: run.cars.map((c) => ({ ...c, trunk: keep(c.trunk) })),
+    corpses: (run.corpses ?? []).map((c) => ({ ...c, loot: keep(c.loot) })),
+  };
 }
 
 // --- validation --------------------------------------------------------------
@@ -394,7 +453,17 @@ function isItemArray(v: unknown): v is ItemInstance[] {
   // e2e-audit: the def must be KNOWN — itemDef() returns undefined
   // for an unknown def and the HUD weight read (itemDef(it).weight)
   // would throw on load, bricking the run on a hand-edited save.
-  return v.every((it) => isObj(it) && isStr(it.defId) && ITEM_DEFS[it.defId] !== undefined && isNum(it.condition));
+  // GĐ82: a def REMOVED from the game (the gun cleaning kit) also
+  // passes — the save is still well-formed, and the kit is dropped
+  // on load by deserializeInventory / migrateRemovedItems instead of
+  // discarding the whole run.
+  return v.every(
+    (it) =>
+      isObj(it) &&
+      isStr(it.defId) &&
+      (ITEM_DEFS[it.defId] !== undefined || isRemovedItemId(it.defId)) &&
+      isNum(it.condition),
+  );
 }
 
 /** Every entry is a non-null object (spread-safe in applySaveData). */

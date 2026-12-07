@@ -124,7 +124,7 @@ check('CarState carries windowHp + windowWarned (optional, old saves load)',
 
 // --- scene wiring: player smash ---------------------------------------------
 check('scene: TimedAction has the smashCarWindow kind',
-  scene.includes("'cleanGun' | 'smashCarWindow'"), '');
+  scene.includes("'repairGun' | 'smashCarWindow'"), '');
 check('scene: trySmashCarWindow starts a 3s timed action with the car index',
   scene.includes('private trySmashCarWindow(idx: number): void') &&
   scene.includes("kind: 'smashCarWindow'") &&

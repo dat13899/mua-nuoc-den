@@ -933,18 +933,18 @@ import { clothingLine } from '../clothing';
 // (0.15 / 0.30 / 0.40 XP per real second by load tier). Pure logic
 // in heavyload.ts.
 import { HEAVYLOAD_NOTICE, heavyLoadStrengthPerSec } from '../heavyload';
-// GĐ69: gun cleaning — a reusable kit restores +20 condition per
-// clean (10 cleans per kit). Pure logic in gunclean.ts; vanilla B42
-// has no cleaning kit (donor-gun repair instead) — see that file.
+// GĐ82: donor-gun repair — vanilla B42 (GĐ69's cleaning kit was a
+// mod mechanic, removed). Pure logic in gunrepair.ts: two guns of
+// the same family, donor consumed, 1st repair 50% / 2nd 20% / later
+// 10% of the missing condition, gated by Aiming 2/3/4.
 import {
-  GUNCLEAN_KIT_ID,
-  GUNCLEAN_RESTORE_PER_CLEAN,
-  GUNCLEAN_TIME_SEC,
-  canCleanGun,
-  cleanGun,
-  findCleaningKit,
-  kitUsesLeft,
-} from '../gunclean';
+  GUN_REPAIR_TIME_SEC,
+  canRepairGun,
+  findDonorGun,
+  repairGun,
+  repairRestoreFrac,
+  repairsDone,
+} from '../gunrepair';
 // GĐ52: compost — rotten food + dry leaves in a composter bin become
 // compost in 7 days; compost fertilizes farm plots (+30% growth, +1
 // yield). Pure logic in compost.ts; the scene only wires the bin,
@@ -1066,6 +1066,7 @@ import {
   SAVE_VERSION,
   deleteSave,
   deserializeInventory,
+  migrateRemovedItems,
   saveSummary,
   serializeInventory,
   writeSave,
@@ -1418,7 +1419,7 @@ interface OpenContainer {
 // squats — the exercise being trained; reps done are kept on cancel
 // like books).
 interface TimedAction {
-  kind: 'craft' | 'dismantle' | 'barricade' | 'unbarricade' | 'barricadeMetal' | 'unbarricadeMetal' | 'build' | 'cook' | 'fish' | 'forage' | 'dig' | 'worms' | 'watch' | 'siphon' | 'hotwire' | 'repair' | 'refuel' | 'pumpfill' | 'reload' | 'clearJam' | 'read' | 'repairGen' | 'burnCorpse' | 'relight' | 'mend' | 'line' | 'baitTrap' | 'watchVhs' | 'exercise' | 'leaves' | 'smoke' | 'wash' | 'readPress' | 'readMagazine' | 'cleanGun' | 'smashCarWindow' | 'removeWindow' | 'installWindow' | 'butcher' | 'butcherDeer' | 'butcherFawn';
+  kind: 'craft' | 'dismantle' | 'barricade' | 'unbarricade' | 'barricadeMetal' | 'unbarricadeMetal' | 'build' | 'cook' | 'fish' | 'forage' | 'dig' | 'worms' | 'watch' | 'siphon' | 'hotwire' | 'repair' | 'refuel' | 'pumpfill' | 'reload' | 'clearJam' | 'read' | 'repairGen' | 'burnCorpse' | 'relight' | 'mend' | 'line' | 'baitTrap' | 'watchVhs' | 'exercise' | 'leaves' | 'smoke' | 'wash' | 'readPress' | 'readMagazine' | 'repairGun' | 'smashCarWindow' | 'removeWindow' | 'installWindow' | 'butcher' | 'butcherDeer' | 'butcherFawn';
   label: string;
   total: number; // s
   left: number; // s
@@ -1436,7 +1437,7 @@ interface TimedAction {
   pumpIdx?: number; // GĐ9: fuel pump the action uses
   refuelUnits?: number; // GĐ9: units to pump (refuel / pumpfill)
   gun?: ItemInstance; // GĐ11: the gun being reloaded / unjammed
-  kit?: ItemInstance; // GĐ69: the cleaning kit a cleanGun action uses
+  donor?: ItemInstance; // GĐ82: the donor gun a repairGun action consumes
   book?: ItemInstance; // GĐ13: the skill book being read
   vhs?: ItemInstance; // GĐ45: the VHS tape being watched
   press?: ItemInstance; // GĐ62: the newspaper / magazine being read
@@ -2176,6 +2177,20 @@ export class MapScene extends Phaser.Scene {
     const katana = makeItem('katana');
     this.inventory.add(katana);
     this.equippedWeapon = katana;
+    // GĐ82: every new character also starts with a 9mm pistol (user
+    // request 2026-12-07) — the katana stays the universal starting
+    // weapon, the pistol is added on top of it. Loaded magazine (15
+    // rounds in the gun — the same pre-loaded mechanism looted guns
+    // use, see firearms.ts) + 15 loose rounds in the bag = 2
+    // magazines' worth. Weight: 1.0 kg gun + 0.15 kg ammo — the
+    // heaviest occupation kit (mechanic, 3.2 kg) still totals ~5.9
+    // kg, under even the 8 kg minimum capacity (weak trait).
+    // Fresh runs only: applySaveData overwrites the inventory for
+    // continued runs.
+    const pistol = makeItem('pistol_9mm');
+    pistol.ammo = ITEM_DEFS.pistol_9mm.magSize ?? 15;
+    this.inventory.add(pistol);
+    this.inventory.add(makeItem('ammo_9mm', undefined, 15));
     this.interiors = new Map();
     this.doorCache = new Map();
     this.doorOpen = new Map();
@@ -5042,9 +5057,9 @@ export class MapScene extends Phaser.Scene {
     //   2. standing near a car -> R repairs the car
     //   3. otherwise -> R reloads the equipped gun (or clears a jam);
     //      with no gun equipped it keeps the old repair hint.
-    //   GĐ69: gun CLEANING is deliberately NOT on R — R is the
-    //   combat-urgent chain above; cleaning is maintenance, done from
-    //   the bag panel ("Lau súng") or with U on the kit itself.
+    //   GĐ82: gun REPAIR is deliberately NOT on R — R is the
+    //   combat-urgent chain above; repair is maintenance, done from
+    //   the bag panel ("Gộp súng").
     if (!this.anyPanelOpen() && !this.placing) {
       if (this.keyJustDown('T')) this.tryOpenTrunk();
       if (this.keyJustDown('R')) {
@@ -5237,18 +5252,6 @@ export class MapScene extends Phaser.Scene {
         this.showNotice('Say bí tỉ — ngất xỉu, ngủ gục tại chỗ!');
         this.startSleep(null);
       }
-      return;
-    }
-    // GĐ69: using the cleaning kit itself (U) cleans the EQUIPPED
-    // gun — the bag panel's "Lau súng" button cleans any gun in the
-    // bag instead. A kit with no equipped gun does nothing useful.
-    if (inst.defId === GUNCLEAN_KIT_ID) {
-      const gun = this.equippedWeapon;
-      if (!gun || !isGunInst(gun)) {
-        this.showNotice('Trang bị súng trước đã (Q) rồi dùng bộ vệ sinh để lau');
-        return;
-      }
-      this.tryCleanGun(gun);
       return;
     }
     if (def.kind === 'food' || def.kind === 'drink') {
@@ -7894,28 +7897,41 @@ export class MapScene extends Phaser.Scene {
   }
 
   /**
-   * GĐ69: clean a gun with a cleaning kit — a 5s timed action that
-   * restores +20 condition (capped at 100) and spends 1 kit use on
-   * completion. The kit is only spent when the clean FINISHES (like
-   * every timed action, cancelling costs nothing). Deliberately NOT
-   * on the R chain: R is combat-urgent (bandage > car repair >
-   * reload / clear jam); cleaning is maintenance, done from the bag
-   * panel ("Lau súng" button) or with U on the kit itself.
+   * GĐ82: repair a gun with a donor gun of the same family (vanilla
+   * B42) — a 5s timed action. The donor is only consumed when the
+   * repair FINISHES (like every timed action, cancelling costs
+   * nothing). Deliberately NOT on the R chain: R is combat-urgent
+   * (bandage > car repair > reload / clear jam); repair is
+   * maintenance, done from the bag panel ("Gộp súng" button).
+   * Blocked while another timed action runs and while driving /
+   * riding (same danger blocks as exercise) — a zombie hit
+   * interrupts the repair like any other timed action.
    */
-  private tryCleanGun(gun: ItemInstance): void {
-    const kit = findCleaningKit(this.inventory);
-    const why = canCleanGun(gun, kit);
+  private tryRepairGun(gun: ItemInstance): void {
+    if (this.timed) {
+      this.showNotice('Đang làm việc khác — đợi xong đã');
+      return;
+    }
+    if (this.driving !== null || this.ridingBike !== null) {
+      this.showNotice('Đang lái xe — dừng xe rồi gộp súng');
+      return;
+    }
+    const donor = findDonorGun(this.inventory, gun);
+    const aimingLv = skillLevel(this.character.skills, 'aiming');
+    const why = canRepairGun(gun, donor, aimingLv);
     if (why) {
       this.showNotice(why);
       return;
     }
+    const missing = 100 - Math.max(0, Math.min(100, gun.condition));
+    const gain = Math.round(missing * repairRestoreFrac(repairsDone(gun)));
     this.startTimed({
-      kind: 'cleanGun',
-      label: `Đang lau súng (+${GUNCLEAN_RESTORE_PER_CLEAN}% độ bền)`,
-      total: GUNCLEAN_TIME_SEC,
-      left: GUNCLEAN_TIME_SEC,
+      kind: 'repairGun',
+      label: `Đang gộp súng (+${gain}% độ bền)`,
+      total: GUN_REPAIR_TIME_SEC,
+      left: GUN_REPAIR_TIME_SEC,
       gun,
-      kit: kit ?? undefined,
+      donor: donor ?? undefined,
     });
   }
 
@@ -8274,7 +8290,11 @@ export class MapScene extends Phaser.Scene {
    * and the weather timeline are NOT stored — they are re-derived
    * from runSeed, so they match the original run exactly. */
   private applySaveData(d: SaveData): void {
-    const r = d.run;
+    // GĐ82: strip removed-def items (the gun cleaning kit) from the
+    // whole run before any loader sees them — see migrateRemovedItems
+    // in save.ts (inventory indices are remapped, so worn / equipped
+    // still resolve).
+    const r = migrateRemovedItems(d.run);
     this.clockMin = r.clockMin;
     // GĐ46: erosion stage — old saves have no field and load with the
     // stage derived from the day survived; a stored stage is clamped
@@ -11508,14 +11528,20 @@ export class MapScene extends Phaser.Scene {
     // (visible whenever a gun is equipped) already shows the equipped
     // gun's name, magazine AND condition.
     // GĐ69: a WORN gun also shows its condition % in the bag — that
-    // is the number cleaning improves, and a spare worn gun's
-    // condition is invisible on the HUD line (which only covers the
-    // equipped gun). Only when < 100, so a mint gun's label is
-    // unchanged — and never together with (KẸT!): a jam only ever
-    // ROLLS below 50% condition, so (KẸT!) already says "worn", and
-    // showing both would push the longest label past the 330px column
-    // (check_ui). Clear the jam (R) and the % reappears (a jammed gun
-    // cleaned back above 50% keeps its jam until cleared).
+    // is the number donor-gun repair improves (GĐ82), and a spare
+    // worn gun's condition is invisible on the HUD line (which only
+    // covers the equipped gun). Only when < 100, so a mint gun's
+    // label is unchanged — and never together with (KẸT!): a jam
+    // only ever ROLLS below 50% condition, so (KẸT!) already says
+    // "worn", and showing both would push the longest label past
+    // the 330px column (check_ui). Clear the jam (R) and the %
+    // reappears (a jammed gun repaired back above 50% keeps its jam
+    // until cleared). GĐ82: the repair COUNT is deliberately NOT on
+    // this label — the longest gun label already fills 38 of the 43
+    // characters the 330px column fits, so a "(đã sửa N lần)" suffix
+    // would overflow it. The 50/20/10 taper is visible where the
+    // player decides instead: the "Gộp súng" preview shows the exact
+    // gain ("Đang gộp súng (+37% độ bền)").
     if (def.isGun) {
       s += `  (${gunAmmo(inst)}/${def.magSize ?? 0})`;
       if (inst.jammed) s += '  (KẸT!)';
@@ -11543,10 +11569,6 @@ export class MapScene extends Phaser.Scene {
     // keeps that car's charge).
     if (inst.defId === 'car_battery') {
       s += `  (Sạc ${Math.round(inst.condition)}%)`;
-    }
-    // GĐ69: a cleaning kit shows its remaining cleans.
-    if (inst.defId === GUNCLEAN_KIT_ID) {
-      s += `  (còn ${kitUsesLeft(inst)} lần)`;
     }
     // GĐ71: a fire extinguisher shows its remaining sprays (5 per
     // canister, like the cleaning kit above).
@@ -11771,12 +11793,14 @@ export class MapScene extends Phaser.Scene {
           mkBtn(bx, 'Trang bị [Q]', () => this.equipSelected());
           bx += 116;
         }
-        // GĐ69: gun cleaning — the selected gun is worn and a kit is
-        // in the bag. NOT on R: R is the combat-urgent chain (bandage
-        // > car repair > reload / clear jam); cleaning is maintenance,
-        // done here or with U on the kit itself.
-        if (isGunInst(inst) && inst.condition < 100 && findCleaningKit(this.inventory)) {
-          mkBtn(bx, 'Lau súng', () => this.tryCleanGun(inst));
+        // GĐ82: donor-gun repair — the selected gun is worn and a
+        // donor of the same family is in the bag. NOT on R: R is the
+        // combat-urgent chain (bandage > car repair > reload / clear
+        // jam); repair is maintenance, done here. The gate (Aiming
+        // level, same family) is checked on click and reported as a
+        // notice, like tailoring above.
+        if (isGunInst(inst) && inst.condition < 100 && findDonorGun(this.inventory, inst)) {
+          mkBtn(bx, 'Gộp súng', () => this.tryRepairGun(inst));
           bx += 92;
         }
         mkBtn(bx, 'Bỏ [X]', () => this.dropSelected());
@@ -12730,24 +12754,43 @@ export class MapScene extends Phaser.Scene {
       if (this.invOpen) this.buildPanel();
       return;
     }
-    // GĐ69: cleaning a gun — the gun and the kit must both still be
-    // in the inventory (dropping either mid-clean is possible through
-    // the panel while the timed action runs; the identity check is on
-    // the object reference, like the gun reload above). The kit is
-    // spent only here, on completion — cancelling costs nothing.
-    if (a.kind === 'cleanGun') {
+    // GĐ82: donor-gun repair — the gun and the donor must both still
+    // be in the inventory (dropping either mid-repair is possible
+    // through the panel while the timed action runs; the identity
+    // check is on the object reference, like the gun reload above).
+    // The donor is consumed only here, on completion — cancelling
+    // costs nothing. The donor's loaded rounds go back into the bag
+    // (vanilla); a full bag drops them at the player's feet instead
+    // of losing them (same rule as butcher yield). If the donor was
+    // the equipped weapon, the repaired gun takes its place.
+    if (a.kind === 'repairGun') {
       const gun = a.gun;
-      const kit = a.kit;
-      if (!gun || !kit || !this.inventory.items.includes(gun) || !this.inventory.items.includes(kit)) {
-        this.showNotice('Súng hoặc bộ vệ sinh không còn trong túi — lau súng thất bại');
+      const donor = a.donor;
+      if (!gun || !donor || !this.inventory.items.includes(gun) || !this.inventory.items.includes(donor)) {
+        this.showNotice('Súng hoặc súng donor không còn trong túi — gộp súng thất bại');
         return;
       }
-      const res = cleanGun(gun, kit);
-      if (res.usesLeft <= 0) this.inventory.removeItem(kit);
+      const aimingLv = skillLevel(this.character.skills, 'aiming');
+      const why = canRepairGun(gun, donor, aimingLv);
+      if (why) {
+        this.showNotice(`Không gộp được nữa — ${why.charAt(0).toLowerCase() + why.slice(1)}`);
+        return;
+      }
+      const donorWasEquipped = this.equippedWeapon === donor;
+      const res = repairGun(gun, donor);
+      this.inventory.removeItem(donor);
+      if (donorWasEquipped) this.equippedWeapon = gun;
+      if (res.donorAmmo > 0 && res.donorAmmoId) {
+        const refund = makeItem(res.donorAmmoId, this.clockMin, res.donorAmmo);
+        if (!this.inventory.add(refund)) {
+          this.groundItems.push({ x: this.player.x, y: this.player.y, item: refund });
+        }
+      }
+      this.gainSkillXp('aiming', SKILL_XP.aimingRepair);
       this.showNotice(
-        `Đã lau súng — độ bền ${res.before}% → ${res.after}%` +
+        `Đã gộp ${itemDef(donor).name} vào ${itemDef(gun).name} — độ bền ${Math.round(res.before)}% → ${Math.round(res.after)}% (lần sửa thứ ${res.repairs})` +
           (res.jamAfter < res.jamBefore ? ' (kẹt ít hơn)' : '') +
-          (res.usesLeft <= 0 ? ' — bộ vệ sinh đã hết!' : ''),
+          (res.donorAmmo > 0 ? ` — thu lại ${res.donorAmmo} viên đạn trong donor` : ''),
       );
       if (this.invOpen) this.buildPanel();
       return;

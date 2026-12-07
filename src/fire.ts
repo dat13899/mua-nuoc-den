@@ -153,8 +153,9 @@ export function poolContains(pool: FirePool, x: number, y: number): boolean {
 
 /**
  * GĐ71 — fire extinguisher (magazine recipe). Uses per canister:
- * 5, the same "uses" counter the gun cleaning kit uses
- * (ItemInstance.uses). The extinguisher only puts out molotov fire
+ * 5, on the multi-use "uses" counter (ItemInstance.uses — the gun
+ * cleaning kit that used to share this field was removed in GĐ82).
+ * The extinguisher only puts out molotov fire
  * pools — campfires and burning corpses are deliberate fires, not
  * something you spray away.
  */

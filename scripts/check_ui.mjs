@@ -173,13 +173,12 @@ check('inv: longest item label fits its 330px column', (() => {
       if (def.kind === 'weapon') s += '  (100%)';
       if (def.shelfLifeMin) s += '  (Hơi ôi)';
       if (def.waterCap) s += '  (Nước 4/4)';
-      if (def.id === 'gun_cleaning_kit') s += '  (còn 10 lần)';
       // GĐ70: a worn rod shows its condition % (worst case 1%).
       if (def.id === 'fishing_rod') s += '  (1%)';
       // GĐ69: [Đang dùng] only ever appears on a melee weapon
       // (equippedWeapon is always a weapon — see equipSelected); the
       // old mirror added it to every non-gun def, which over-counted
-      // food / books / kits and broke once the kit suffix existed.
+      // food / books / misc items.
       if (def.kind === 'weapon') s += '  [Đang dùng]';
     }
     if (s.length > worst.length) worst = s;
