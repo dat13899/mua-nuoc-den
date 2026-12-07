@@ -188,7 +188,7 @@ check('drivingLines: a smashed window always gets a "Kính xe: VỠ" line; intac
   !drivingLines({ name: 'Xe sedan', kmh: 0, started: true, fuel: 10, fuelCap: 40, engine: 80, body: 80, flatTires: 0, lights: false, windowBroken: false }).join(' ').includes('Kính xe'),
   '');
 check('scene: applySaveData + legacy worlds migrate car windows (old saves load intact)',
-  scene.includes('migrateCarWindow(migrateCarParts({ ...c, trunk: c.trunk.map((it) => ({ ...it })) })),'),
+  scene.includes('migrateCarRust(migrateCarWindow(migrateCarParts({ ...c, trunk: c.trunk.map((it) => ({ ...it })) }))),'),
   '');
 check('save round-trip (wholesale cars): a smashed window survives JSON, an old car without the field migrates intact',
   (() => {

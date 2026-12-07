@@ -48,6 +48,8 @@
 // bundle it via scripts/check-entry.ts. Run: node scripts/check_uiux.mjs
 import { SKILLS_ROW_H, UI_MIN_FONT_PX, estimateTextWidth } from './ui';
 import { OCCUPATIONS, TRAITS, PANIC } from './skills';
+// GĐ83: rust label + HUD threshold for the driving lines.
+import { RUST_HUD_SHOW_AT, rustLabel } from './carrust';
 
 /** Design target — the viewport the UI was laid out for. */
 export const UI_REF_W = 1396;
@@ -210,6 +212,8 @@ export interface DrivingHudData {
   brakes?: number; // 0..100
   // GĐ72: smashed car window — optional so old callers keep working.
   windowBroken?: boolean;
+  // GĐ83: body points lost to rust (0..90) — optional like the rest.
+  rust?: number;
   lights: boolean;
 }
 
@@ -275,6 +279,12 @@ export function drivingLines(d: DrivingHudData): string[] {
   // GĐ72: a smashed window is always worth a line (rain leaks in,
   // zombies bite through it) — unlike worn parts it has no % to show.
   if (d.windowBroken) extra.push('Kính xe: VỠ');
+  // GĐ83: rust gets a line once it is visible (>= 5, same "only when
+  // it needs attention" rule as the GĐ57 parts) — label + % in one
+  // consistent format, everywhere rust is shown as text.
+  if ((d.rust ?? 0) >= RUST_HUD_SHOW_AT) {
+    extra.push(`Rỉ: ${rustLabel(d.rust ?? 0)} (${Math.round(d.rust ?? 0)}%)`);
+  }
   if (d.lights) extra.push('Đèn: BẬT');
   if (extra.length > 0) out.push(extra.join(' · '));
   return out;

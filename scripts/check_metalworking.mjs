@@ -535,7 +535,7 @@ check('scene: R near a car offers the weld (L2 + torch + sheet + gas) before the
 })(), '');
 check('scene: completing a weld consumes sheet + gas, restores the weld amount, teaches Metalworking', (() => {
   const i = scene.indexOf("a.repairWhat === 'weldBody'");
-  const body = scene.slice(i, i + 1800);
+  const body = scene.slice(i, i + 2400); // GĐ83: the rust-clear lines pushed the XP call past 1800
   return (
     body.includes("removeDefs(this.inventory, 'metal_sheet', METAL.sheetsPerWeldRepair)") &&
     body.includes("removeDefs(this.inventory, 'gas_canister', METAL.gasPerWeld)") &&

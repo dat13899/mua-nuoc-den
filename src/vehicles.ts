@@ -110,6 +110,12 @@ export interface CarState extends CarPartState {
   windowHp?: number;
   /** GĐ72: the "zombie đang đập kính xe!" warning already shown once */
   windowWarned?: boolean;
+  /** GĐ83: điểm thân đã mất do rỉ (undefined = xe cũ, migrate về 0) */
+  rust?: number;
+  /** GĐ83: ngày game cuối cùng đã chốt rỉ (undefined = xe cũ, migrate về 1) */
+  rustDay?: number;
+  /** GĐ83: ngày game cuối cùng xe được lái — ngày đó không rỉ */
+  lastDrivenDay?: number;
   /** trunk contents (persist with the car for the run) */
   trunk: ItemInstance[];
   /** body-damage warning already shown (< 30 body) */
@@ -589,6 +595,11 @@ export function spawnCars(
       flatTires: 0,
       // GĐ72: windows start intact (old saves migrate in migrateCarWindow).
       windowHp: CAR_WINDOW_HP,
+      // GĐ83: new cars start rust-free; rustDay 1 = the car has been
+      // sitting since day 1 (same precedent as batteryDay in GĐ57 —
+      // a car first found on day 100 is already rusted + drained).
+      rust: 0,
+      rustDay: 1,
       trunk: [],
       lowWarned: false,
       color: CAR_COLORS[Math.floor(rng() * CAR_COLORS.length)],

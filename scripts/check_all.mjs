@@ -888,5 +888,24 @@ if (animalsleep.status !== 0) {
   failed = true;
   console.log(`!! check_animalsleep.mjs FAILED (exit ${animalsleep.status})`);
 }
+// GĐ83 Car rust (Erosion-paced): parked cars rust — body loses
+// 0.10/0.20/0.25/0.30% per day by erosion stage 1/2/3/4 (stage 0 =
+// 0), 45% lost by day 240 for a car parked since day 1, floored at
+// 10% body so rust never wrecks a car. A driven car does not rust
+// on the day it is driven (lastDrivenDay); rust settles lazily for
+// complete days only (daily tick + enterCar catch-up, idempotent
+// via the rustDay watermark). ⚠️ Deliberate extension, NOT vanilla:
+// vanilla B42 has no time-based vehicle rust (parts wear from use /
+// collisions only; erosion "does not currently reduce the structural
+// integrity of a building or surface" — see carrust.ts). Body repair
+// (weld / scrap patch via R) clears rust by the same amount. Rust
+// shows as brown patches on code-drawn cars, a brown tint on sprite
+// cars, and a "Rỉ: nhẹ/vừa/nặng (%)" HUD line from rust 5.
+console.log('\n=== check_carrust.mjs ===');
+const carrust = spawnSync(process.execPath, ['scripts/check_carrust.mjs'], { stdio: 'inherit' });
+if (carrust.status !== 0) {
+  failed = true;
+  console.log(`!! check_carrust.mjs FAILED (exit ${carrust.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

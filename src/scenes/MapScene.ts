@@ -570,6 +570,19 @@ import {
   smashCutPart,
   windowBroken,
 } from '../carwindows';
+// GĐ83: xe rỉ theo Erosion — rust settles per parked day, body
+// repairs clear it, rust tints sprite cars / patches code-drawn cars
+import {
+  applyBodyRepairRust,
+  applyRustDays,
+  migrateCarRust,
+  rustLabel,
+  rustPatchAlpha,
+  rustPatchCount,
+  rustPatchSpots,
+  rustTintFor,
+  RUST_COLOR,
+} from '../carrust';
 // GĐ73: fit a new car window — strip a pane off a wrecked / dead /
 // beaten-up car, install it into a car with smashed glass (B42:
 // screwdriver + Mechanics 3 both ways)
@@ -4326,6 +4339,14 @@ export class MapScene extends Phaser.Scene {
         this.character.effects.has('strong'),
         this.character.effects.has('weak'),
       );
+      // GĐ83: parked cars rust one complete day at a time (throughDay
+      // = day - 1 — today hasn't ended yet, so it never rusts on the
+      // day it is driven, even through midnight). The car being driven
+      // is excluded outright; lastDrivenDay covers it as a second
+      // layer. Cars in other zones settle lazily on enterCar instead.
+      for (const c of this.cars) {
+        if (c !== this.driving) applyRustDays(c, day - 1);
+      }
     }
   }
 
@@ -6189,6 +6210,10 @@ export class MapScene extends Phaser.Scene {
       return;
     }
     const step = driveStep(car, input, dt);
+    // GĐ83: a driven car does not rust on the day it is driven —
+    // stamp every frame while driving (even stationary with the
+    // engine on: the car was in use that day).
+    car.lastDrivenDay = clockParts(this.clockMin).day;
     // rolling away cancels a timed action (refuelling while moving)
     if (this.timed && Math.abs(step.speed) > 0.5) {
       this.cancelTimed('Xe đã di chuyển — công việc bị ngắt');
@@ -6797,6 +6822,16 @@ export class MapScene extends Phaser.Scene {
     const drained = applyBatterySelfDischarge(car, dayNow);
     if (drained >= 5) {
       this.showNotice(`Ắc-quy tự xả khi đỗ lâu — còn ${Math.round(car.battery ?? 0)}% sạc`);
+    }
+    // GĐ83: rust settles for complete days before today (same lazy
+    // pattern as the battery) — a car left parked for a month is
+    // visibly rusted when you come back to it. Today doesn't rust
+    // yet: the player is about to drive it.
+    const rusted = applyRustDays(car, dayNow - 1);
+    if (rusted >= 5) {
+      this.showNotice(
+        `Xe đậu lâu đã rỉ — thân xe còn ${Math.round(car.body)}% (Rỉ: ${rustLabel(car.rust ?? 0)})`,
+      );
     }
     this.driving = car;
     this.syncPlayerToCar(car);
@@ -8492,7 +8527,7 @@ export class MapScene extends Phaser.Scene {
     this.traps = (r.traps ?? []).map((t) => ({ ...t }));
     this.trapNextId = this.traps.reduce((m, t) => Math.max(m, t.id), 0) + 1;
     this.cars = r.cars.map((c) =>
-      migrateCarWindow(migrateCarParts({ ...c, trunk: c.trunk.map((it) => ({ ...it })) })),
+      migrateCarRust(migrateCarWindow(migrateCarParts({ ...c, trunk: c.trunk.map((it) => ({ ...it })) }))),
     );
     this.driving = r.driving >= 0 && r.driving < this.cars.length ? this.cars[r.driving] : null;
     this.fuelPumps = r.fuelPumps.map((p) => ({ ...p }));
@@ -13963,7 +13998,12 @@ export class MapScene extends Phaser.Scene {
         removeDefs(this.inventory, 'gas_canister', METAL.gasPerWeld);
         const gain = weldBodyRepairAmount(mw);
         car.body = Math.min(100, car.body + gain);
-        this.showNotice(`Đã hàn thân xe +${gain}% (giờ ${Math.round(car.body)}%)`);
+        // GĐ83: a body repair clears rust by the same amount — the
+        // weld burns the rust off before it restores crash damage.
+        const rustWeld = applyBodyRepairRust(car, gain);
+        this.showNotice(
+          `Đã hàn thân xe +${gain}% (giờ ${Math.round(car.body)}%)${rustWeld.cleared ? ' — đã hết rỉ' : ''}`,
+        );
       } else {
         if (countOfDef(this.inventory, 'scrap_metal') < VEHICLES.scrapPerBodyRepair) {
           this.showNotice('Kim loại phế liệu đã mất — sửa thất bại');
@@ -13972,7 +14012,12 @@ export class MapScene extends Phaser.Scene {
         removeDefs(this.inventory, 'scrap_metal', VEHICLES.scrapPerBodyRepair);
         const gain = bodyRepairAmount(lv);
         car.body = Math.min(100, car.body + gain);
-        this.showNotice(`Đã sửa thân xe +${gain}% (giờ ${Math.round(car.body)}%)`);
+        // GĐ83: a body repair clears rust by the same amount (see the
+        // weld branch above — no separate rust-repair button).
+        const rustPatch = applyBodyRepairRust(car, gain);
+        this.showNotice(
+          `Đã sửa thân xe +${gain}% (giờ ${Math.round(car.body)}%)${rustPatch.cleared ? ' — đã hết rỉ' : ''}`,
+        );
       }
       // GĐ14: a weld teaches Metalworking, a scrap patch Mechanics
       if (a.repairWhat === 'weldBody') {
@@ -19410,7 +19455,7 @@ export class MapScene extends Phaser.Scene {
     this.clockMin = leg.clockMin;
     this.built = leg.built.map((b) => ({ x: b.x, y: b.y, kind: b.kind as BuildKind, loot: b.loot.map((it) => ({ ...it })), water: b.water }));
     this.cars = leg.cars.map((c) =>
-      migrateCarWindow(migrateCarParts({ ...c, trunk: c.trunk.map((it) => ({ ...it })) })),
+      migrateCarRust(migrateCarWindow(migrateCarParts({ ...c, trunk: c.trunk.map((it) => ({ ...it })) }))),
     );
     this.bikes = leg.bikes.map((bk) => ({ ...bk, rack: bk.rack.map((it) => ({ ...it })) }));
     this.barricades = new Map(leg.barricades.map(([k, v]) => [Number(k), { ...v }] as [number, BarricadeState]));
@@ -19449,7 +19494,10 @@ export class MapScene extends Phaser.Scene {
       sp.setFrame(carSpriteFrame(car.angle, car.type))
         .setPosition(Math.round(p.x), Math.round(p.y))
         .setDepth(this.currentItemDepth)
-        .setTint(car.body <= 0 ? 0x3a3a3a : car.color)
+        // GĐ83: sprite cars show rust as a progressive brown tint —
+        // a Graphics patch would render UNDER the pooled sprite
+        // (both world layers sit below it), so the tint carries it.
+        .setTint(car.body <= 0 ? 0x3a3a3a : rustTintFor(car.color, car.rust ?? 0))
         .setAlpha(1)
         .setVisible(true);
       if (car.lights) this.drawHeadlights(g, car);
@@ -19500,6 +19548,19 @@ export class MapScene extends Phaser.Scene {
     const ws = [corner(hl * 0.55, hw * 0.8), corner(hl * 0.55, -hw * 0.8), corner(hl * 0.15, -hw * 0.8), corner(hl * 0.15, hw * 0.8)];
     g.fillStyle(0x1a2530, 0.9);
     g.fillPoints(ws, true);
+    // GĐ83: rust patches on the code-drawn car — dark-brown
+    // ellipses at hash-fixed spots on the roof/hood, more of them
+    // and darker the worse the rust (sprite cars get the tint above).
+    const rustN = rustPatchCount(car.rust ?? 0);
+    if (rustN > 0) {
+      const spots = rustPatchSpots(car);
+      g.fillStyle(RUST_COLOR, rustPatchAlpha(car.rust ?? 0));
+      for (let i = 0; i < rustN; i++) {
+        const s = spots[i];
+        const p = worldToScreen(car.x + fx * s.a + px * s.b, car.y + fy * s.a + py * s.b, h + 0.05);
+        g.fillEllipse(p.x, p.y, s.r * PX_PER_M * 2, s.r * PX_PER_M * 2 * 0.577);
+      }
+    }
     // headlights: two yellow dots at the front when the lights are on,
     // dark dots otherwise
     const hlCol = car.lights ? 0xffe9a8 : 0x333333;
@@ -20793,6 +20854,8 @@ export class MapScene extends Phaser.Scene {
               brakes: Math.round(this.driving.brakes ?? 100),
               // GĐ72: broken car window on the driving HUD
               windowBroken: windowBroken(this.driving),
+              // GĐ83: rust level on the driving HUD (0 = no rust)
+              rust: Math.round(this.driving.rust ?? 0),
               lights: this.driving.lights,
             }
           : null,
