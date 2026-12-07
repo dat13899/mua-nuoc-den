@@ -32,7 +32,11 @@ if (typeof m.ZombieAi3D !== 'function' || !m.ZAI) {
   console.log('FAIL: ZombieAi3D/ZAI missing from src/renderer3d/zombieAi3d.ts (AI zombie 3D not implemented)');
   process.exit(1);
 }
-const { ZombieAi3D, ZAI } = m;
+const { ZombieAi3D, ZAI, segmentCrossesBlocked, isWallBlocked } = m;
+if (typeof segmentCrossesBlocked !== 'function' || typeof isWallBlocked !== 'function') {
+  console.log('FAIL: segmentCrossesBlocked (zombieAi3d) / isWallBlocked (interior) missing — loop3-bite-wall not implemented');
+  process.exit(1);
+}
 
 // --- helpers ---------------------------------------------------------------
 const mkZombie = (x, z, kind = 'walker') => ({
@@ -221,7 +225,71 @@ assert(m.NOISE_RADIUS_3D.car === 25, `noise: car 25m (2D) (got ${m.NOISE_RADIUS_
   assert(ai2.isDoorBroken(9), 'save: serialize → load giữ cửa vỡ');
 }
 
-// --- 9) static wiring: main3d móc AI, cửa vỡ lưu/load ---------------------
+// --- 10) loop3-bite-wall: zombie không cắn xuyên tường/cửa đóng -------
+// Nhà vuông 10×10, cửa 1.4m giữa cạnh nam (y=0, mở ra ngoài -y).
+// isWallBlocked THẬT từ src/interior.ts (WALL_HALF 0.25m) làm
+// isBlocked — đúng hàm va chạm zombie đang dùng trong main3d.
+{
+  const house = { poly: [[0, 0], [10, 0], [10, 10], [0, 10]] };
+  const door = { edge: [0, 0, 10, 0], mid: { x: 5, y: 0 }, nx: 0, ny: -1, ux: 1, uy: 0 };
+  const blocked = (doorOpen) => (x, z) => isWallBlocked(x, z, house, door, doorOpen);
+  // Zombie ngoài tường nam (5,-0.5), người trong nhà (5,0.5): cách
+  // nhau 1.0m < tầm cắn 1.2m — nhưng tường chắn giữa → KHÔNG cắn được.
+  assert(segmentCrossesBlocked(5, -0.5, 5, 0.5, blocked(false)),
+    'bite-wall: zombie ngoài tường đóng, người trong nhà 1.0m → đường cắn bị tường chặn');
+  assert(segmentCrossesBlocked(5, -0.5, 5, 0.5, blocked(true)) === false,
+    'bite-wall: cùng vị trí nhưng cửa MỞ (lối đi) → đường cắn sạch, cắn được');
+  // Tường bắc (không có cửa): zombie (5,10.5), người (5,9.5) → chặn.
+  assert(segmentCrossesBlocked(5, 10.5, 5, 9.5, blocked(false)),
+    'bite-wall: tường không cửa cũng chặn cắn xuyên');
+  assert(segmentCrossesBlocked(5, 10.5, 5, 9.5, blocked(true)),
+    'bite-wall: cửa mở ở cạnh nam không mở lối qua tường bắc');
+  // Ngoài trời, không nhà: zombie (20,20), người (20.8,20) → cắn được.
+  assert(segmentCrossesBlocked(20, 20, 20.8, 20, blocked(false)) === false,
+    'bite-wall: ngoài trời không vật cản → cắn được (không phá cắn ngoài trời)');
+  // Cả hai trong nhà: zombie (5,5), người (5.8,5) → cắn được.
+  assert(segmentCrossesBlocked(5, 5, 5.8, 5, blocked(false)) === false,
+    'bite-wall: zombie đã vào trong nhà → cắn được (không phá cắn trong nhà)');
+  // Zombie chéo góc qua tường: (4.4,-0.5) → (5.6,0.5), cửa đóng → chặn
+  // (đoạn xiên vẫn cắt dải tường 0.5m, mẫu 0.1m không nhảy qua được).
+  assert(segmentCrossesBlocked(4.4, -0.5, 5.6, 0.5, blocked(false)),
+    'bite-wall: cắn xiên qua tường cũng bị chặn');
+  // Zombie đứng ngay mép ngoài cửa đóng nhưng người lệch khỏi lối đi:
+  // (5,-0.5) → (6.5,0.5): đoạn cắt tường ngoài lối cửa → chặn.
+  assert(segmentCrossesBlocked(5, -0.5, 6.5, 0.5, blocked(false)),
+    'bite-wall: đứng ở cửa nhưng người lệch khỏi lối đi → vẫn bị tường chặn');
+  // Full vòng đời: zombie đập vỡ cửa (cơ chế AI đợt 1) → đường cắn mở.
+  {
+    // Tường ở x=5, cửa bIdx 7, người trong nhà (10,0) — setup như mục 3.
+    const w2 = baseWorld({
+      playerX: 10, playerZ: 0,
+      isBlocked: (x) => x > 5,
+      doorNear: (x, z) => (Math.hypot(x - 5, z) < 2.2 ? { bIdx: 7, dist: Math.hypot(x - 5, z) } : null),
+      doorPos: () => ({ x: 5, z: 0 }),
+    });
+    const ai = new ZombieAi3D();
+    const zb = mkZombie(4.2, 0); // sát cửa đóng, cách người 5.8m
+    const events = runSteps(ai, [zb], w2, 20);
+    assert(events.some((e) => e.type === 'doorBroken'), 'bite-wall: AI vẫn đập vỡ cửa đóng trong ~20s (cơ chế đập cửa không đổi)');
+    // Trước khi vỡ: zombie (4.2,0) — người (10,0) xa tầm cắn; mô phỏng
+    // vị trí cắn: zombie sát cửa ngoài (4.6,0), người sát cửa trong
+    // (5.4,0): cửa đóng → chặn, cửa vỡ (mở) → sạch.
+    const doorBlocked = (x) => x > 5; // tường x=5 khi cửa đóng
+    assert(segmentCrossesBlocked(4.6, 0, 5.4, 0, doorBlocked),
+      'bite-wall: cửa chưa vỡ → zombie sát cửa vẫn không cắn xuyên được');
+    assert(segmentCrossesBlocked(4.6, 0, 5.4, 0, () => false) === false,
+      'bite-wall: cửa đã vỡ (lối đi mở) → zombie tràn vào cắn được');
+  }
+}
+
+// --- 11) static wiring: main3d chặn cắn xuyên tường ----------------------
+{
+  const main3d = readFileSync('src/renderer3d/main3d.ts', 'utf8');
+  assert(main3d.includes('segmentCrossesBlocked'), 'wiring: main3d gọi segmentCrossesBlocked ở điều kiện cắn');
+  assert(main3d.includes('isBiteBlocked'), 'wiring: main3d có isBiteBlocked (va chạm zombie + vách trong nhà)');
+}
+
+// --- 12) static wiring: main3d móc AI, cửa vỡ lưu/load ---------------------
 const main3d = readFileSync('src/renderer3d/main3d.ts', 'utf8');
 assert(main3d.includes("from './zombieAi3d'"), 'wiring: main3d import zombieAi3d');
 assert(main3d.includes('zombieAi.step(') || main3d.includes('zombieAi.step'), 'wiring: animate() gọi zombieAi.step cho từng zombie');

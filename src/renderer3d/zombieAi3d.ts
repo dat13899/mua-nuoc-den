@@ -99,6 +99,29 @@ export interface DoorAiState {
 }
 
 export type AiEventType = 'plankBroken' | 'doorBroken' | 'windowSmashed' | 'heardNoise';
+
+/**
+ * loop3-bite-wall: đoạn thẳng zombie→người chơi có đi qua điểm bị
+ * chặn không — lấy mẫu mỗi 0.1m (nhỏ hơn nửa bề dày tường WALL_HALF
+ * 0.25m nên không nhảy qua tường được). main3d truyền isZombieBlocked
+ * làm isBlocked, tức đúng hàm va chạm zombie đang dùng (tường nhà +
+ * cửa đóng/ván chắn + tường dựng + nước), cộng thêm vách trong nhà.
+ * Cắn chỉ cho phép khi đoạn này sạch: zombie ngoài tường/cửa đóng
+ * không cắn xuyên được, phải đập vỡ cửa mà vào (vanilla Zomboid);
+ * cửa mở/vỡ thì lối đi sạch nên cắn được như thường.
+ */
+export function segmentCrossesBlocked(
+  ax: number, az: number, bx: number, bz: number,
+  isBlocked: (x: number, z: number) => boolean,
+): boolean {
+  const d = Math.hypot(bx - ax, bz - az);
+  const n = Math.max(1, Math.ceil(d / 0.1));
+  for (let i = 1; i < n; i++) {
+    const t = i / n;
+    if (isBlocked(ax + (bx - ax) * t, az + (bz - az) * t)) return true;
+  }
+  return false;
+}
 export interface AiEvent {
   type: AiEventType;
   bIdx?: number;

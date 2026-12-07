@@ -37,7 +37,7 @@ import { absoluteGameMinutes, antibioticsActive, applyZombieHit, bandageWound, b
 import { LivingWorld3D } from './world3d';
 import { Coop3DManager, initMobileTouch3D } from './mobileAndCoop3d';
 import { playGunshot, playHitThud, playHurt, playLootChime, playMeleeSwing } from './sfx3d';
-import { NOISE_RADIUS_3D, ZombieAi3D, type AiEvent } from './zombieAi3d';
+import { NOISE_RADIUS_3D, ZombieAi3D, segmentCrossesBlocked, type AiEvent } from './zombieAi3d';
 import {
   RADIO3D, RADIO_ITEMS, deserializeRadio, freshRadio3d,
   heliWillFly, nearestHerd, rainWillFall, serializeRadio, tickRadio,
@@ -804,6 +804,22 @@ function isZombieBlocked(map: GameMap, x: number, z: number): boolean {
     if (isWallBlocked(x, z, b, door, isOpen)) return true;
   }
   if (hitPlacedWall(x, z)) return true;
+  return false;
+}
+
+/** loop3-bite-wall: điểm trên đường cắn zombie→người chơi có bị chặn
+ *  không — va chạm zombie (tường nhà/cửa đóng/ván chắn/tường dựng) +
+ *  vách ngăn trong nhà. isZombieBlocked cố tình bỏ qua vách (zombie
+ *  đi xuyên vách được trong nhà — giữ hành vi cũ), nhưng cắn xuyên
+ *  vách thì không: đường cắn phải sạch mới được cắn. */
+function isBiteBlocked(map: GameMap, x: number, z: number): boolean {
+  if (isZombieBlocked(map, x, z)) return true;
+  const act = interiorMgr.getActive();
+  if (act) {
+    for (const [wx1, wz1, wx2, wz2] of act.interior.walls) {
+      if (distToSegment(x, z, wx1, wz1, wx2, wz2) < 0.25) return true;
+    }
+  }
   return false;
 }
 
@@ -3010,7 +3026,11 @@ function animate(): void {
         }
         for (const ev of step.events) handleZombieAiEvent(ev);
         // Debug god mode: zombies never damage the player.
-        if (!debugGod && !drivingVehicle && dist < 1.2 * zb.scale && zb.atkCd <= 0) {
+        // loop3-bite-wall: chỉ cắn khi đường zombie→người chơi sạch —
+        // tường/cửa đóng/vách ngăn chặn cắn xuyên (vanilla: zombie phải
+        // đập vỡ cửa mà vào mới cắn được). Cửa mở/vỡ thì lối đi sạch.
+        if (!debugGod && !drivingVehicle && dist < 1.2 * zb.scale && zb.atkCd <= 0
+          && !segmentCrossesBlocked(zb.x, zb.z, player.x, player.z, (x, z) => isBiteBlocked(currentMap!, x, z))) {
           zb.atkCd = 1.1;
           state.hp = Math.max(0, state.hp - (zb.kind === 'brute' ? 20 : 10));
           // Vết thương + roll nhiễm Knox (trầy 7% / rách 25% / cắn 100%).
