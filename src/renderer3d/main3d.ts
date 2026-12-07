@@ -16,6 +16,7 @@ import { ZONES, findZonePortals, type ZoneId } from '../zones';
 import { buildCity3D, type City3DBuildResult } from './cityMesh';
 import { FURN_LABEL_VI, Interior3DManager, buildingDisplayName } from './interior3d';
 import { rollContainerLoot } from './loot3d';
+import { projectZombieDots } from './mapDots';
 import { Vehicle3DManager, type Vehicle3D } from './vehicles3d';
 import { WorldEffects3D } from './weather3d';
 import { createDeepSurvival, grantSkillXp, seasonForDay, tickDeepSurvival, xpForNextLevel, type SkillKey } from './survival3d';
@@ -256,6 +257,19 @@ const selectedTraits = new Set<string>();
 let currentMap: GameMap | null = null;
 let cityResult: City3DBuildResult | null = null;
 let labelNodes: { el: HTMLDivElement; lm: City3DBuildResult['landmarks'][number] }[] = [];
+/** Pooled red-dot divs for the map view (M): one per zombie slot
+ *  (MAX_ZOMBIES), created once at boot and reused across zone loads.
+ *  Positions are refreshed every frame while the map is open; all are
+ *  hidden otherwise, so no dot ever floats outside the map. */
+const zombieDotsEl = document.getElementById('zombie-dots')!;
+const zombieDotEls: HTMLDivElement[] = [];
+for (let i = 0; i < MAX_ZOMBIES; i++) {
+  const el = document.createElement('div');
+  el.className = 'z-dot';
+  zombieDotsEl.appendChild(el);
+  zombieDotEls.push(el);
+}
+let dotsShown = false;
 const BLD_CELL = 25;
 let bldGrid = new Map<string, number[]>();
 let lastShadowX = Infinity, lastShadowZ = Infinity, lastShadowExtent = 0;
@@ -1661,6 +1675,29 @@ function animate(): void {
     if (placed.some(([px, py]) => Math.abs(px - sx) < 110 && Math.abs(py - sy) < 26)) { item.el.style.display = 'none'; continue; }
     placed.push([sx, sy]);
     item.el.style.display = 'block'; item.el.style.left = `${sx.toFixed(0)}px`; item.el.style.top = `${sy.toFixed(0)}px`;
+  }
+
+  // Zombie dots on the map view (M): one red dot per living zombie,
+  // projected from world coords like the landmark labels above, so a
+  // dot tracks its zombie as it moves. Computed only while the map is
+  // open (and the player is alive, no modal open); the moment the map
+  // closes, every dot is hidden in one pass — nothing floats outside
+  // the map. Costs nothing in follow mode: after the first hide pass
+  // the else branch is skipped via dotsShown.
+  if (camMode === 'map' && !state.dead && !anyModalOpen()) {
+    const dots = projectZombieDots(zombies, MAX_ZOMBIES, camera, w, h);
+    for (let i = 0; i < MAX_ZOMBIES; i++) {
+      const el = zombieDotEls[i];
+      const d = dots[i];
+      if (!d.visible) { if (el.style.display !== 'none') el.style.display = 'none'; continue; }
+      el.style.display = 'block';
+      el.style.left = `${d.sx.toFixed(0)}px`;
+      el.style.top = `${d.sy.toFixed(0)}px`;
+    }
+    dotsShown = true;
+  } else if (dotsShown) {
+    for (const el of zombieDotEls) el.style.display = 'none';
+    dotsShown = false;
   }
 
   hudAcc += dt; streetAcc += dt;

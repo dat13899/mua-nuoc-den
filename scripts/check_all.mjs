@@ -1054,5 +1054,16 @@ if (debugMode.status !== 0) {
   failed = true;
   console.log(`!! check_debug_mode.mjs FAILED (exit ${debugMode.status})`);
 }
+// Map zombie dots (feat-map-zombie-dots): pressing M opens the map
+// view, and every living zombie shows as a small red dot projected
+// from its world position (same projection as the landmark labels),
+// tracking it as it moves; closing the map hides every dot at once.
+// Fail-on-old: FAILS on master d0f6cfd (no mapDots, no #zombie-dots).
+console.log('\n=== check_map_zombies.mjs ===');
+const mapZombies = spawnSync(process.execPath, ['scripts/check_map_zombies.mjs'], { stdio: 'inherit' });
+if (mapZombies.status !== 0) {
+  failed = true;
+  console.log(`!! check_map_zombies.mjs FAILED (exit ${mapZombies.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

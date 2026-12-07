@@ -172,6 +172,13 @@
     .skill-lv { width: 40px; color: #f7d37a; font-weight: 700; font-family: ui-monospace, monospace; }
 
     #labels { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 10; }
+    #zombie-dots { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 11; }
+    .z-dot {
+      position: absolute; width: 8px; height: 8px; margin: -4px 0 0 -4px;
+      border-radius: 50%; background: #ff2222;
+      border: 1.5px solid rgba(255, 255, 255, 0.9);
+      box-shadow: 0 0 3px rgba(0, 0, 0, 0.6); display: none;
+    }
     .lm-label {
       position: absolute; transform: translate(-50%, -100%);
       font-size: 11px; font-weight: 600; color: #161c24;
@@ -225,6 +232,7 @@
   <div id="canvas-wrap"></div>
   <div id="hurt-vignette"></div>
   <div id="labels"></div>
+  <div id="zombie-dots"></div>
   <div id="toast-wrap"></div>
   <div id="interact-prompt"></div>
   <div id="loading">Đang tải bản đồ Hà Nội 2026 (3D WebGL)...</div>
