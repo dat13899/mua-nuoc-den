@@ -1,11 +1,18 @@
 // WebGL 3D Batched City Mesh Builder (F4map-style) for Hanoi OSM + MS AI maps.
-// Merges thousands of buildings, roads, landuse & railways into ~8 GPU draw calls
-// with hardware Z-buffer, vertex-color AO, animated water shader, and 3D metro viaducts.
+// Merges thousands of buildings, roads, landuse & railways into a handful
+// of GPU draw calls with hardware Z-buffer, vertex-color AO, animated water
+// shader, and 3D metro viaducts. Windows + static door recesses are baked
+// into the building mesh (so the interior cutaway hides them with the
+// building); night-lit windows live in one extra mesh whose opacity
+// follows the day/night cycle. Trees come from park/grass landuse plus a
+// deterministic street scatter (same rules as the 2D scatterTrees).
 
 import * as THREE from 'three';
 import type { GameMap, MapBuilding } from '../mapData';
-import { polyBBox, polyCentroid } from '../iso';
+import { distToSegment, mulberry32, pointInPoly, polyBBox, polyCentroid } from '../iso';
 import { insideAnyWater } from '../zombies';
+import { computeDoor, type DoorInfo } from '../interior';
+import { roofColorFor, wallColorFor } from '../render';
 
 export interface City3DBuildResult {
   group: THREE.Group;
@@ -15,6 +22,8 @@ export interface City3DBuildResult {
   stats: { buildings: number; triangles: number; drawCallsEst: number };
   /** Instantly hides/restores building bIdx in the batched GPU mesh for 3D interior cutaway. */
   setCutawayBuilding: (bIdx: number | null) => void;
+  /** Night-lit window glow: 0 = day (hidden), 1 = full night glow. Driven by applySkyLighting. */
+  setNightFactor: (f: number) => void;
 }
 
 class GeomBuilder {
@@ -66,7 +75,23 @@ function hash01(i: number): number {
   return x - Math.floor(x);
 }
 
-function buildingColors(b: MapBuilding, idx: number): { wall: [number, number, number]; roof: [number, number, number] } {
+function hex01(hex: number): [number, number, number] {
+  return [((hex >> 16) & 0xff) / 255, ((hex >> 8) & 0xff) / 255, (hex & 0xff) / 255];
+}
+
+function mix01(a: [number, number, number], b: [number, number, number], t: number): [number, number, number] {
+  return [a[0] * t + b[0] * (1 - t), a[1] * t + b[1] * (1 - t), a[2] * t + b[2] * (1 - t)];
+}
+
+const WHITE01: [number, number, number] = [1, 1, 1];
+
+/**
+ * 3D building colours: same deterministic 2D palettes (roofColorFor /
+ * wallColorFor), lightened toward white so the F4map bright look stays —
+ * roofs keep a soft terracotta / brown / grey tint, walls a faint warm
+ * cream. Towers + hospitals keep the near-white glass palette.
+ */
+export function buildingColors3D(b: MapBuilding, idx: number): { wall: [number, number, number]; roof: [number, number, number] } {
   const u = hash01(idx);
   // Crisp F4map architectural white palette (bright clean white roofs & walls, subtle glass tint on towers)
   if (b.h >= 20 || (b.cat === 'commercial' && b.h >= 14)) {
@@ -82,10 +107,368 @@ function buildingColors(b: MapBuilding, idx: number): { wall: [number, number, n
     };
   }
   const v = 0.96 + u * 0.04;
+  const roof = mix01(hex01(roofColorFor(b.cat, idx)), WHITE01, 0.55);
+  const wallBase = mix01(hex01(wallColorFor(b.cat, idx, 'E')), WHITE01, 0.85);
   return {
-    wall: [0.97 * v, 0.97 * v, 0.98 * v],
-    roof: [0.99 * v, 0.99 * v, 0.99 * v],
+    wall: [wallBase[0] * v, wallBase[1] * v, wallBase[2] * v],
+    roof,
   };
+}
+
+// --- city detail planning (pure data, no THREE objects) ---------------------
+// planCityDetails computes windows, static door recesses and trees for one
+// map, deterministically (hash/seed per building, never Math.random), so a
+// house looks the same on every load. buildCity3D turns the plan into
+// geometry; the check script asserts on the plan directly.
+
+export interface CityWindow {
+  bIdx: number;
+  /** quad centre (world x, height y, world z) */
+  x: number; y: number; z: number;
+  /** outward wall normal */
+  nx: number; nz: number;
+  /** along-wall unit vector */
+  ux: number; uz: number;
+  w: number; h: number;
+  lit: boolean;
+  streetFacing: boolean;
+  edgeLen: number;
+  /** window row (0 = ground floor — only these get a frame quad). */
+  floor: number;
+}
+
+export interface CityDoorQuad {
+  bIdx: number;
+  x: number; y: number; z: number;
+  nx: number; nz: number;
+  ux: number; uz: number;
+  w: number; h: number;
+  edgeLen: number;
+  /** distance from the door edge midpoint to the nearest road (m) */
+  roadDist: number;
+}
+
+export interface CityTreeSpot {
+  x: number; z: number;
+  scale: number;
+  color: number;
+  source: 'park' | 'scatter';
+}
+
+export interface CityDetails {
+  windows: CityWindow[];
+  litWindows: CityWindow[];
+  doors: CityDoorQuad[];
+  trees: CityTreeSpot[];
+}
+
+/** Window geometry (m). */
+export const CITY_WIN_W = 0.95;
+export const CITY_WIN_H = 1.25;
+export const CITY_WIN_FRAME = 0.24;
+/** Fraction of windows that glow warm at night (deterministic hash). */
+export const CITY_LIT_FRAC = 0.28;
+/** Static door recess (m) — dark opening the hinged panel covers when closed. */
+export const CITY_DOOR_W = 1.7;
+export const CITY_DOOR_H = 2.5;
+
+/** Target scattered (street) trees for a Hoang-Cau-sized zone (~2.9 km2);
+ * scales with the map extent so tree density stays ~2D-like everywhere. */
+export function cityScatterTarget(map: GameMap): number {
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  for (const b of map.buildings) {
+    for (const [x, y] of b.poly) {
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+    }
+  }
+  const extentKm2 = ((maxX - minX) * (maxY - minY)) / 1e6;
+  return Math.min(300, Math.max(150, Math.round((180 * extentKm2) / 2.93)));
+}
+
+/** Coarse spatial grid over road segments: nearest-road queries in O(nearby). */
+class RoadGrid {
+  private readonly cell = 25;
+  // Numeric cell keys (cells stay within +-512 of the origin) — string
+  // keys showed up hot in profiling (millions of lookups per zone load).
+  private readonly grid = new Map<number, { x1: number; z1: number; x2: number; z2: number; w: number }[]>();
+  private key(cx: number, cy: number): number { return (cx + 512) * 1024 + (cy + 512); }
+
+  constructor(roads: GameMap['roads']) {
+    for (const r of roads) {
+      for (let i = 0; i < r.pts.length - 1; i++) {
+        const seg = { x1: r.pts[i][0], z1: r.pts[i][1], x2: r.pts[i + 1][0], z2: r.pts[i + 1][1], w: r.w };
+        const loX = Math.floor(Math.min(seg.x1, seg.x2) / this.cell);
+        const hiX = Math.floor(Math.max(seg.x1, seg.x2) / this.cell);
+        const loY = Math.floor(Math.min(seg.z1, seg.z2) / this.cell);
+        const hiY = Math.floor(Math.max(seg.z1, seg.z2) / this.cell);
+        for (let cx = loX; cx <= hiX; cx++) {
+          for (let cy = loY; cy <= hiY; cy++) {
+            const k = this.key(cx, cy);
+            const list = this.grid.get(k);
+            if (list) list.push(seg);
+            else this.grid.set(k, [seg]);
+          }
+        }
+      }
+    }
+  }
+
+  private cellSegs(cx: number, cy: number): { x1: number; z1: number; x2: number; z2: number; w: number }[] {
+    return this.grid.get(this.key(cx, cy)) ?? [];
+  }
+
+  /** Distance to the nearest road segment; rings expand until the best
+   * distance is provably exact (no unsearched segment can beat it). */
+  nearestDist(x: number, z: number): number {
+    const cx = Math.floor(x / this.cell), cy = Math.floor(z / this.cell);
+    let best = Infinity;
+    for (let r = 0; ; r++) {
+      for (let gx = cx - r; gx <= cx + r; gx++) {
+        for (let gy = cy - r; gy <= cy + r; gy++) {
+          if (r > 0 && Math.abs(gx - cx) < r && Math.abs(gy - cy) < r) continue;
+          for (const s of this.cellSegs(gx, gy)) {
+            const d = distToSegment(x, z, s.x1, s.z1, s.x2, s.z2);
+            if (d < best) best = d;
+          }
+        }
+      }
+      if (best <= r * this.cell) break;
+    }
+    return best;
+  }
+
+  /** Closest point on any road segment within 20m (3x3 cells cover it), or null. */
+  nearestPoint(x: number, z: number): { x: number; z: number; d: number } | null {
+    const cx = Math.floor(x / this.cell), cy = Math.floor(z / this.cell);
+    let best: { x: number; z: number; d: number } | null = null;
+    for (let gx = cx - 1; gx <= cx + 1; gx++) {
+      for (let gy = cy - 1; gy <= cy + 1; gy++) {
+        for (const s of this.cellSegs(gx, gy)) {
+          const dx = s.x2 - s.x1, dz = s.z2 - s.z1;
+          const len2 = dx * dx + dz * dz || 1;
+          const t = Math.max(0, Math.min(1, ((x - s.x1) * dx + (z - s.z1) * dz) / len2));
+          const px = s.x1 + dx * t, pz = s.z1 + dz * t;
+          const d = Math.hypot(x - px, z - pz);
+          if (!best || d < best.d) best = { x: px, z: pz, d };
+        }
+      }
+    }
+    return best;
+  }
+
+  /** True when (x, z) is on/near a road (half-width + 2.5m clearance, 2D rule). */
+  nearRoad(x: number, z: number): boolean {
+    const cx = Math.floor(x / this.cell), cy = Math.floor(z / this.cell);
+    for (let gx = cx - 1; gx <= cx + 1; gx++) {
+      for (let gy = cy - 1; gy <= cy + 1; gy++) {
+        for (const s of this.cellSegs(gx, gy)) {
+          if (distToSegment(x, z, s.x1, s.z1, s.x2, s.z2) < s.w / 2 + 2.5) return true;
+        }
+      }
+    }
+    return false;
+  }
+}
+
+/** Coarse spatial grid over building footprints (same idea as BLD_CELL). */
+class BuildingGrid {
+  private readonly cell = 25;
+  private readonly grid = new Map<number, number[]>();
+  private key(cx: number, cy: number): number { return (cx + 512) * 1024 + (cy + 512); }
+
+  constructor(private readonly map: GameMap) {
+    for (let i = 0; i < map.buildings.length; i++) {
+      const bb = polyBBox(map.buildings[i].poly);
+      for (let gx = Math.floor(bb.minX / this.cell); gx <= Math.floor(bb.maxX / this.cell); gx++) {
+        for (let gy = Math.floor(bb.minY / this.cell); gy <= Math.floor(bb.maxY / this.cell); gy++) {
+          const k = this.key(gx, gy);
+          const list = this.grid.get(k);
+          if (list) list.push(i);
+          else this.grid.set(k, [i]);
+        }
+      }
+    }
+  }
+
+  insideAny(x: number, z: number): boolean {
+    const list = this.grid.get(this.key(Math.floor(x / this.cell), Math.floor(z / this.cell)));
+    if (!list) return false;
+    for (const i of list) {
+      if (pointInPoly(x, z, this.map.buildings[i].poly)) return true;
+    }
+    return false;
+  }
+}
+
+const CANOPY_COLORS = [0x4a6a3a, 0x3f5f33, 0x55703f, 0x46663a];
+
+export function planCityDetails(map: GameMap): CityDetails {
+  const windows: CityWindow[] = [];
+  const litWindows: CityWindow[] = [];
+  const doors: CityDoorQuad[] = [];
+  const roadGrid = new RoadGrid(map.roads);
+  const nearestRoadDist = (x: number, y: number): number => roadGrid.nearestDist(x, y);
+
+  for (let bIdx = 0; bIdx < map.buildings.length; bIdx++) {
+    const b = map.buildings[bIdx];
+    const raw = b.poly;
+    const ring = raw.length > 1 && raw[0][0] === raw[raw.length - 1][0] && raw[0][1] === raw[raw.length - 1][1]
+      ? raw.slice(0, -1)
+      : raw;
+    if (ring.length < 3) continue;
+    const h = Math.max(3.0, Math.min(55.0, b.h));
+    const door: DoorInfo = computeDoor(b, nearestRoadDist);
+    doors.push({
+      bIdx,
+      x: door.mid.x, y: 1.25, z: door.mid.y,
+      nx: door.nx, nz: door.ny, ux: door.ux, uz: door.uy,
+      w: Math.min(CITY_DOOR_W, (Math.hypot(door.edge[2] - door.edge[0], door.edge[3] - door.edge[1]) || 1.7) * 0.85),
+      h: CITY_DOOR_H,
+      edgeLen: Math.hypot(door.edge[2] - door.edge[0], door.edge[3] - door.edge[1]),
+      roadDist: nearestRoadDist(door.mid.x, door.mid.y),
+    });
+
+    // Window floors: one row per ~3.2m of height, capped at 3 (towers keep
+    // windows only on their lower floors — upper floors fade in fog).
+    // Per-building cap (16) keeps the triangle budget sane on big
+    // apartments: street-facing rows first, then lower floors.
+    const floors = Math.max(1, Math.min(3, Math.round(h / 3.2)));
+    const bWins: CityWindow[] = [];
+    // Outward normal convention — SAME as the wall builder in buildCity3D:
+    // signed area gives the winding, and outward is (wSign*uz, -wSign*ux).
+    // (The polygon centroid is NOT a safe interior reference: for concave
+    // L-shaped houses it can sit outside the house and flip the normal
+    // inward, which would make those windows invisible — FrontSide.)
+    let signedArea = 0;
+    for (let i = 0; i < ring.length; i++) {
+      const [x1, z1] = ring[i];
+      const [x2, z2] = ring[(i + 1) % ring.length];
+      signedArea += x1 * z2 - x2 * z1;
+    }
+    const wSign = signedArea >= 0 ? 1 : -1;
+    for (let e = 0; e < ring.length; e++) {
+      const [x1, z1] = ring[e];
+      const [x2, z2] = ring[(e + 1) % ring.length];
+      const dx = x2 - x1, dz = z2 - z1;
+      const len = Math.hypot(dx, dz);
+      if (len < 2.2) continue;
+      const ux = dx / len, uz = dz / len;
+      const mx = (x1 + x2) * 0.5, mz = (z1 + z2) * 0.5;
+      // Outward normal (wall-builder convention).
+      const nx = wSign * uz, nz = -wSign * ux;
+      // Street-facing: a road within 20m roughly in front of the wall.
+      const rp = roadGrid.nearestPoint(mx, mz);
+      const streetFacing = Boolean(
+        rp && rp.d < 20 &&
+        ((rp.x - mx) * nx + (rp.z - mz) * nz) / (rp.d || 1) > 0.25,
+      );
+      const spacing = streetFacing ? 3.0 : 5.5;
+      const nWin = Math.floor((len - 0.6) / spacing);
+      if (nWin < 1) continue;
+      for (let f = 0; f < floors; f++) {
+        const yc = 1.9 + f * 3.0;
+        if (yc + CITY_WIN_H / 2 > h - 0.3) break;
+        for (let k = 0; k < nWin; k++) {
+          const s = -((nWin - 1) * spacing) / 2 + k * spacing;
+          const lit = hash01(bIdx * 7 + e * 13 + f * 29 + k * 3 + 1) < CITY_LIT_FRAC;
+          bWins.push({
+            bIdx,
+            x: mx + ux * s, y: yc, z: mz + uz * s,
+            nx, nz, ux, uz,
+            w: CITY_WIN_W, h: CITY_WIN_H,
+            lit, streetFacing, edgeLen: len, floor: f,
+          });
+        }
+      }
+    }
+    bWins.sort((a, b) => (a.streetFacing === b.streetFacing ? a.floor - b.floor : a.streetFacing ? -1 : 1));
+    for (const win of bWins.slice(0, 16)) {
+      windows.push(win);
+      if (win.lit) litWindows.push(win);
+    }
+  }
+
+  // Trees: park/grass clusters (existing rule) + deterministic street
+  // scatter (2D scatterTrees rules: not in a building/water, not near a
+  // road, >= 6m apart, clear of the spawn centre).
+  const trees: CityTreeSpot[] = [];
+  for (const lu of map.landuse ?? []) {
+    if (lu.kind !== 'park' && lu.kind !== 'grass') continue;
+    const bb = polyBBox(lu.poly);
+    const ccx = (bb.minX + bb.maxX) * 0.5;
+    const ccz = (bb.minY + bb.maxY) * 0.5;
+    const count = Math.min(18, Math.max(2, Math.floor(((bb.maxX - bb.minX) * (bb.maxY - bb.minY)) / 420)));
+    for (let k = 0; k < count && trees.length < 450; k++) {
+      const tx = ccx + (hash01(trees.length * 3 + 1) - 0.5) * (bb.maxX - bb.minX) * 0.72;
+      const tz = ccz + (hash01(trees.length * 3 + 2) - 0.5) * (bb.maxY - bb.minY) * 0.72;
+      if (insideAnyWater(map, tx, tz)) continue;
+      const scale = 0.75 + hash01(trees.length * 3 + 3) * 0.65;
+      trees.push({ x: tx, z: tz, scale, color: CANOPY_COLORS[Math.floor(hash01(trees.length * 5 + 7) * CANOPY_COLORS.length)], source: 'park' });
+    }
+  }
+  // Street scatter (grid-accelerated so zone load stays fast: the naive
+  // 2D scatterTrees costs 0.6-2.7s here because insideAnyBuilding is O(n)
+  // per probe; the building/road grids make each probe O(nearby)).
+  {
+    const bGrid = new BuildingGrid(map);
+    const rnd = mulberry32(20261210);
+    const xs = map.buildings.flatMap((b) => b.poly.map((p) => p[0]));
+    const ys = map.buildings.flatMap((b) => b.poly.map((p) => p[1]));
+    const minX = Math.min(...xs) - 40, maxX = Math.max(...xs) + 40;
+    const minY = Math.min(...ys) - 40, maxY = Math.max(...ys) + 40;
+    let ccx = 0, ccy = 0, cn = 0;
+    for (const b of map.buildings) for (const [px, py] of b.poly) { ccx += px; ccy += py; cn++; }
+    ccx /= cn; ccy /= cn;
+    const target = cityScatterTarget(map);
+    const placed = new Map<number, [number, number][]>();
+    const pkey = (gx: number, gy: number): number => (gx + 1024) * 2048 + (gy + 1024);
+    // Seed the spacing grid with the park trees so a scattered tree never
+    // lands on top of a park canopy.
+    for (const t of trees) {
+      const gx = Math.floor(t.x / 6), gy = Math.floor(t.z / 6);
+      const list = placed.get(pkey(gx, gy));
+      if (list) list.push([t.x, t.z]);
+      else placed.set(pkey(gx, gy), [[t.x, t.z]]);
+    }
+    const nearPlaced = (x: number, z: number, d: number): boolean => {
+      const gx = Math.floor(x / 6), gy = Math.floor(z / 6);
+      for (let ax = gx - 1; ax <= gx + 1; ax++) {
+        for (let ay = gy - 1; ay <= gy + 1; ay++) {
+          for (const [px, pz] of placed.get(pkey(ax, ay)) ?? []) {
+            if (Math.hypot(px - x, pz - z) < d) return true;
+          }
+        }
+      }
+      return false;
+    };
+    let tries = 0;
+    let scattered = 0;
+    while (scattered < target && tries < target * 40) {
+      tries++;
+      const x = minX + rnd() * (maxX - minX);
+      const y = minY + rnd() * (maxY - minY);
+      if (Math.hypot(x - ccx, y - ccy) < 20) continue;
+      if (bGrid.insideAny(x, y) || insideAnyWater(map, x, y)) continue;
+      if (roadGrid.nearRoad(x, y)) continue;
+      if (nearPlaced(x, y, 6)) continue;
+      const gx = Math.floor(x / 6), gy = Math.floor(y / 6);
+      const list = placed.get(pkey(gx, gy));
+      if (list) list.push([x, y]);
+      else placed.set(pkey(gx, gy), [[x, y]]);
+      scattered++;
+      trees.push({
+        x, z: y,
+        scale: 0.75 + rnd() * 0.65,
+        color: CANOPY_COLORS[Math.floor(rnd() * CANOPY_COLORS.length)],
+        source: 'scatter',
+      });
+    }
+  }
+
+  return { windows, litWindows, doors, trees };
 }
 
 function makeWaterShader(uniforms: City3DBuildResult['waterUniforms']): THREE.ShaderMaterial {
@@ -157,6 +540,9 @@ export function buildCity3D(map: GameMap): City3DBuildResult {
   const group = new THREE.Group();
   const landmarks: City3DBuildResult['landmarks'] = [];
   let totalTris = 0;
+
+  // Windows / doors / trees, planned once and deterministically.
+  const details = planCityDetails(map);
 
   // 1) Base ground plane (clean F4map light warm stone-grey ground)
   let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
@@ -430,8 +816,38 @@ export function buildCity3D(map: GameMap): City3DBuildResult {
 
   // 5) Batched 3D Buildings (1 single GPU mesh for ALL 3,000–11,000 buildings!)
   const bldBuilder = new GeomBuilder();
+  const litBuilder = new GeomBuilder();
   const bldRanges = new Map<number, { start: number; count: number }>();
+  const litRanges = new Map<number, { start: number; count: number }>();
   const seenNames = new Set<string>();
+  let winPtr = 0, litPtr = 0, doorPtr = 0;
+
+  // Push one quad lying in a wall plane: (cx, yc, cz) is the quad centre,
+  // (ux, uz) the along-wall unit vector, (nx, nz) the outward normal.
+  // The winding matches the wall builder so the quad faces outward
+  // (the building material is FrontSide — wrong winding = invisible).
+  const pushWallQuad = (
+    builder: GeomBuilder,
+    cx: number, yc: number, cz: number,
+    ux: number, uz: number, nx: number, nz: number,
+    wSign: number, w: number, h: number, off: number,
+    col: [number, number, number],
+  ): void => {
+    const hw = w / 2, hh = h / 2;
+    const ax = cx - ux * hw + nx * off, az = cz - uz * hw + nz * off;
+    const bx = cx + ux * hw + nx * off, bz = cz + uz * hw + nz * off;
+    const yBot = yc - hh, yTop = yc + hh;
+    if (wSign > 0) {
+      builder.pushQuad(bx, yBot, bz, ax, yBot, az, ax, yTop, az, bx, yTop, bz, nx, 0, nz, col[0], col[1], col[2]);
+    } else {
+      builder.pushQuad(ax, yBot, az, bx, yBot, bz, bx, yTop, bz, ax, yTop, az, nx, 0, nz, col[0], col[1], col[2]);
+    }
+  };
+  const LIT_COLORS: [number, number, number][] = [
+    [0.98, 0.78, 0.45],
+    [0.98, 0.70, 0.37],
+    [1.0, 0.88, 0.62],
+  ];
   for (let bIdx = 0; bIdx < map.buildings.length; bIdx++) {
     const b = map.buildings[bIdx];
     const raw = b.poly;
@@ -443,7 +859,7 @@ export function buildCity3D(map: GameMap): City3DBuildResult {
 
     // Real 3D height! Cap extreme outliers at 55m so skyscrapers look majestic without clipping camera
     const h = Math.max(3.0, Math.min(55.0, b.h));
-    const { wall, roof } = buildingColors(b, bIdx);
+    const { wall, roof } = buildingColors3D(b, bIdx);
 
     // Compute winding for exact outward wall normals
     let signedArea = 0;
@@ -482,6 +898,40 @@ export function buildCity3D(map: GameMap): City3DBuildResult {
       }
     }
 
+    // Windows (frame + dark glass) + static door recess, baked into the
+    // building mesh so the interior cutaway hides them with the walls.
+    // The recess is a dark opening the hinged door panel covers when
+    // closed — from afar it reads as a visible front door.
+    while (winPtr < details.windows.length && details.windows[winPtr].bIdx < bIdx) winPtr++;
+    let wCount = 0;
+    while (winPtr < details.windows.length && details.windows[winPtr].bIdx === bIdx) {
+      const win = details.windows[winPtr++];
+      const gv = 0.9 + hash01(bIdx * 101 + wCount++) * 0.2;
+      // Frame quad only on the ground floor — upper rows read fine as
+      // glass alone and this saves ~40% of window triangles.
+      if (win.floor === 0) {
+        pushWallQuad(bldBuilder, win.x, win.y, win.z, win.ux, win.uz, win.nx, win.nz, wSign, win.w + CITY_WIN_FRAME, win.h + CITY_WIN_FRAME, 0.02, [0.32, 0.27, 0.22]);
+      }
+      pushWallQuad(bldBuilder, win.x, win.y, win.z, win.ux, win.uz, win.nx, win.nz, wSign, win.w, win.h, 0.045, [0.16 * gv, 0.22 * gv, 0.28 * gv]);
+    }
+    while (doorPtr < details.doors.length && details.doors[doorPtr].bIdx < bIdx) doorPtr++;
+    if (doorPtr < details.doors.length && details.doors[doorPtr].bIdx === bIdx) {
+      const dq = details.doors[doorPtr++];
+      pushWallQuad(bldBuilder, dq.x, dq.y, dq.z, dq.ux, dq.uz, dq.nx, dq.nz, wSign, dq.w, dq.h, 0.02, [0.20, 0.14, 0.09]);
+    }
+    // Night-lit window glow (separate mesh — its material opacity follows
+    // the day/night cycle; same cutaway ranges as the building mesh).
+    const litStart = litBuilder.pos.length / 3;
+    while (litPtr < details.litWindows.length && details.litWindows[litPtr].bIdx < bIdx) litPtr++;
+    let lCount = 0;
+    while (litPtr < details.litWindows.length && details.litWindows[litPtr].bIdx === bIdx) {
+      const win = details.litWindows[litPtr++];
+      const warm = LIT_COLORS[Math.floor(hash01(bIdx * 57 + lCount++) * LIT_COLORS.length)];
+      pushWallQuad(litBuilder, win.x, win.y, win.z, win.ux, win.uz, win.nx, win.nz, wSign, win.w, win.h, 0.07, warm);
+    }
+    const litEnd = litBuilder.pos.length / 3;
+    if (litEnd > litStart) litRanges.set(bIdx, { start: litStart, count: litEnd - litStart });
+
     // Triangulate roof (handles concave / L-shaped / U-shaped complexes perfectly)
     const contour = ring.map(([x, y]) => new THREE.Vector2(x, -y));
     const tris = THREE.ShapeUtils.triangulateShape(contour, []);
@@ -517,30 +967,44 @@ export function buildCity3D(map: GameMap): City3DBuildResult {
   const bldGeo = bldBuilder.toGeometry();
   const bldPosAttr = bldGeo.getAttribute('position') as THREE.BufferAttribute;
   const origPosArr = new Float32Array(bldPosAttr.array as Float32Array);
+  const litGeo = litBuilder.toGeometry();
+  const litPosAttr = litGeo.getAttribute('position') as THREE.BufferAttribute;
+  const origLitArr = new Float32Array(litPosAttr.array as Float32Array);
   let activeCutaway: number | null = null;
+
+  const collapseRange = (
+    arr: Float32Array, orig: Float32Array,
+    ranges: Map<number, { start: number; count: number }>,
+    idx: number | null, restore: boolean,
+  ): void => {
+    if (idx === null) return;
+    const r = ranges.get(idx);
+    if (!r) return;
+    const s = r.start * 3;
+    const e = (r.start + r.count) * 3;
+    if (restore) {
+      for (let i = s; i < e; i++) arr[i] = orig[i];
+    } else {
+      for (let i = s; i < e; i += 3) arr[i + 1] = -2.0;
+    }
+  };
 
   const setCutawayBuilding = (bIdx: number | null): void => {
     if (bIdx === activeCutaway) return;
     const arr = bldPosAttr.array as Float32Array;
+    const litArr = litPosAttr.array as Float32Array;
     if (activeCutaway !== null) {
-      const prev = bldRanges.get(activeCutaway);
-      if (prev) {
-        const s = prev.start * 3;
-        const e = (prev.start + prev.count) * 3;
-        for (let i = s; i < e; i++) arr[i] = origPosArr[i];
-      }
+      collapseRange(arr, origPosArr, bldRanges, activeCutaway, true);
+      collapseRange(litArr, origLitArr, litRanges, activeCutaway, true);
     }
     activeCutaway = bIdx;
     if (activeCutaway !== null) {
-      const next = bldRanges.get(activeCutaway);
-      if (next) {
-        const s = next.start * 3;
-        const e = (next.start + next.count) * 3;
-        // Collapse exterior vertices slightly below ground so interior cutaway is 100% unobstructed
-        for (let i = s; i < e; i += 3) arr[i + 1] = -2.0;
-      }
+      // Collapse exterior vertices slightly below ground so interior cutaway is 100% unobstructed
+      collapseRange(arr, origPosArr, bldRanges, activeCutaway, false);
+      collapseRange(litArr, origLitArr, litRanges, activeCutaway, false);
     }
     bldPosAttr.needsUpdate = true;
+    litPosAttr.needsUpdate = true;
   };
 
   const bldMesh = new THREE.Mesh(
@@ -553,6 +1017,25 @@ export function buildCity3D(map: GameMap): City3DBuildResult {
   bldMesh.receiveShadow = true;
   group.add(bldMesh);
   totalTris += bldBuilder.pos.length / 9;
+
+  // Night-lit windows: unlit warm quads, opacity driven by the day/night
+  // cycle (hidden in daylight). Shares the building cutaway ranges.
+  const litMat = new THREE.MeshBasicMaterial({
+    vertexColors: true,
+    transparent: true,
+    opacity: 0,
+    side: THREE.DoubleSide,
+  });
+  const litMesh = new THREE.Mesh(litGeo, litMat);
+  litMesh.visible = false;
+  group.add(litMesh);
+  totalTris += litBuilder.pos.length / 9;
+
+  const setNightFactor = (f: number): void => {
+    const v = Math.max(0, Math.min(1, f));
+    litMat.opacity = v * 0.95;
+    litMesh.visible = v > 0.02;
+  };
 
   // 6) 3D Elevated Metro Viaducts (Cát Linh – Hà Đông!) + Surface Railways
   const railBuilder = new GeomBuilder();
@@ -625,41 +1108,34 @@ export function buildCity3D(map: GameMap): City3DBuildResult {
     group.add(piers);
   }
 
-  // 7) Instanced 3D Trees scattered in parks & along lakefronts (2 draw calls total!)
-  const treeSpots: [number, number, number][] = [];
-  for (const lu of map.landuse ?? []) {
-    if (lu.kind !== 'park' && lu.kind !== 'grass') continue;
-    const bb = polyBBox(lu.poly);
-    const cx = (bb.minX + bb.maxX) * 0.5;
-    const cz = (bb.minY + bb.maxY) * 0.5;
-    const count = Math.min(18, Math.max(2, Math.floor(((bb.maxX - bb.minX) * (bb.maxY - bb.minY)) / 420)));
-    for (let k = 0; k < count && treeSpots.length < 450; k++) {
-      const tx = cx + (hash01(treeSpots.length * 3 + 1) - 0.5) * (bb.maxX - bb.minX) * 0.72;
-      const tz = cz + (hash01(treeSpots.length * 3 + 2) - 0.5) * (bb.maxY - bb.minY) * 0.72;
-      if (insideAnyWater(map, tx, tz)) continue;
-      const scale = 0.75 + hash01(treeSpots.length * 3 + 3) * 0.65;
-      treeSpots.push([tx, tz, scale]);
-    }
-  }
+  // 7) Instanced 3D Trees: park/grass clusters + deterministic street
+  // scatter (planCityDetails — same rules as the 2D scatterTrees, so
+  // trees spread along streets instead of hiding only inside parks).
+  // 2 draw calls total; canopy colour varies per instance.
+  const treeSpots = details.trees;
   if (treeSpots.length > 0) {
     const trunkGeo = new THREE.CylinderGeometry(0.22, 0.34, 2.6, 5);
     const trunkMat = new THREE.MeshLambertMaterial({ color: 0x6b513c });
     const canopyGeo = new THREE.DodecahedronGeometry(2.1, 0);
-    const canopyMat = new THREE.MeshLambertMaterial({ color: 0x4c7a38 });
+    const canopyMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
     const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, treeSpots.length);
     const canopies = new THREE.InstancedMesh(canopyGeo, canopyMat, treeSpots.length);
     canopies.castShadow = true;
     const dummy = new THREE.Object3D();
-    treeSpots.forEach(([tx, tz, sc], i) => {
-      dummy.position.set(tx, 1.3 * sc, tz);
+    const tmpColor = new THREE.Color();
+    treeSpots.forEach((t, i) => {
+      const sc = t.scale;
+      dummy.position.set(t.x, 1.3 * sc, t.z);
       dummy.scale.set(sc, sc, sc);
       dummy.updateMatrix();
       trunks.setMatrixAt(i, dummy.matrix);
-      dummy.position.set(tx, 3.6 * sc, tz);
+      dummy.position.set(t.x, 3.6 * sc, t.z);
       dummy.scale.set(sc, sc * 0.85, sc);
       dummy.updateMatrix();
       canopies.setMatrixAt(i, dummy.matrix);
+      canopies.setColorAt(i, tmpColor.setHex(t.color));
     });
+    if (canopies.instanceColor) canopies.instanceColor.needsUpdate = true;
     group.add(trunks, canopies);
   }
 
@@ -677,5 +1153,6 @@ export function buildCity3D(map: GameMap): City3DBuildResult {
       drawCallsEst: group.children.length,
     },
     setCutawayBuilding,
+    setNightFactor,
   };
 }

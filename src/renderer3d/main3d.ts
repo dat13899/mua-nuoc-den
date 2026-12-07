@@ -434,6 +434,7 @@ function applySkyLighting(mode: 'day' | 'sunset' | 'night'): void {
     sunLight.color.setHex(0xfffdf8); sunLight.intensity = 1.38;
     hemiLight.color.setHex(0xeaf4ff); hemiLight.groundColor.setHex(0x8896a8); hemiLight.intensity = 0.92;
     if (cityResult) cityResult.waterUniforms.uNight.value = 0;
+    if (cityResult) cityResult.setNightFactor(0);
   } else if (mode === 'sunset') {
     scene.background = new THREE.Color(0xdc9f76);
     (scene.fog as THREE.FogExp2).color.setHex(0xd89870);
@@ -441,6 +442,7 @@ function applySkyLighting(mode: 'day' | 'sunset' | 'night'): void {
     sunLight.color.setHex(0xff9c54); sunLight.intensity = 1.65;
     hemiLight.color.setHex(0xffcca4); hemiLight.groundColor.setHex(0x52464c); hemiLight.intensity = 0.66;
     if (cityResult) cityResult.waterUniforms.uNight.value = 0.25;
+    if (cityResult) cityResult.setNightFactor(0.45);
   } else {
     scene.background = new THREE.Color(0x0b1220);
     (scene.fog as THREE.FogExp2).color.setHex(0x0d1626);
@@ -448,6 +450,7 @@ function applySkyLighting(mode: 'day' | 'sunset' | 'night'): void {
     sunLight.color.setHex(0x6b8ec2); sunLight.intensity = 0.48;
     hemiLight.color.setHex(0x2c4062); hemiLight.groundColor.setHex(0x161b24); hemiLight.intensity = 0.38;
     if (cityResult) cityResult.waterUniforms.uNight.value = 0.92;
+    if (cityResult) cityResult.setNightFactor(0.95);
   }
   lastShadowX = Infinity;
   renderer.shadowMap.needsUpdate = true;

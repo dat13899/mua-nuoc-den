@@ -1011,5 +1011,18 @@ if (mapAnchors.status !== 0) {
   failed = true;
   console.log(`!! check_map_anchors.mjs FAILED (exit ${mapAnchors.status})`);
 }
+// 3D city beauty (beautify-3d-houses): windows on house walls (street-
+// facing first, deterministic per building), static door recesses on the
+// road-closest edge (same edge computeDoor picks for the hinged panel),
+// grid-accelerated street-tree scatter (~180/zone on top of park trees),
+// varied light muted roof colours. Map-agnostic: every bound is derived
+// from the map data at runtime, so the check survives the Overpass regen.
+// Fail-on-old: FAILS on master 01659c6 (no planCityDetails).
+console.log('\n=== check_3d_city.mjs ===');
+const city3d = spawnSync(process.execPath, ['scripts/check_3d_city.mjs'], { stdio: 'inherit' });
+if (city3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_3d_city.mjs FAILED (exit ${city3d.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

@@ -1,0 +1,287 @@
+// check_3d_city.mjs — 3D city beauty: windows, static doors, trees,
+// roof colours (planCityDetails / buildCity3D in src/renderer3d/cityMesh.ts).
+// MAP-AGNOSTIC: every bound is derived from the map data at runtime
+// (counts, targets, colours) — no hardcoded house indices or absolute
+// counts — so this check survives the Overpass map regen.
+import { buildSync } from 'esbuild';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { pathToFileURL } from 'node:url';
+import { readFileSync } from 'node:fs';
+
+const ZONES = ['hoang-cau', 'pho-co', 'ga-hanoi', 'bach-mai'];
+let failures = 0;
+let checks = 0;
+const fail = (msg) => { failures++; console.log(`FAIL: ${msg}`); };
+const ok = () => { checks++; };
+const assert = (cond, msg) => { if (cond) ok(); else fail(msg); };
+
+const out = join(tmpdir(), 'check-3d-city-bundle.mjs');
+try {
+  buildSync({ entryPoints: ['scripts/check-3d-city-entry.ts'], bundle: true, format: 'esm', outfile: out, logLevel: 'silent' });
+} catch (e) {
+  console.log(`FAIL: esbuild bundle failed: ${e.message}`);
+  process.exit(1);
+}
+const m = await import(pathToFileURL(out).href);
+if (typeof m.planCityDetails !== 'function' || typeof m.buildCity3D !== 'function') {
+  console.log('FAIL: planCityDetails/buildCity3D missing from src/renderer3d/cityMesh.ts (3D city beauty not implemented)');
+  process.exit(1);
+}
+const { planCityDetails, buildCity3D, buildingColors3D, cityScatterTarget } = m;
+const { distToSegment, pointInPoly, polyBBox, polyCentroid, mulberry32 } = m;
+
+// ---------- brute-force helpers over the raw map data ----------
+const roadSegs = (map) => {
+  const segs = [];
+  for (const r of map.roads ?? []) {
+    const pts = r.pts ?? r.poly ?? [];
+    for (let i = 0; i + 1 < pts.length; i++) {
+      segs.push({ x1: pts[i][0], z1: pts[i][1], x2: pts[i + 1][0], z2: pts[i + 1][1], w: r.w ?? 6 });
+    }
+  }
+  return segs;
+};
+const nearestRoad = (segs, x, z) => {
+  let best = Infinity; let px = 0, pz = 0; let pw = 6;
+  for (const s of segs) {
+    const d = distToSegment(x, z, s.x1, s.z1, s.x2, s.z2);
+    if (d < best) {
+      best = d;
+      const vx = s.x2 - s.x1, vz = s.z2 - s.z1;
+      const t = Math.max(0, Math.min(1, ((x - s.x1) * vx + (z - s.z1) * vz) / (vx * vx + vz * vz || 1)));
+      px = s.x1 + vx * t; pz = s.z1 + vz * t; pw = s.w;
+    }
+  }
+  return { d: best, x: px, z: pz, w: pw };
+};
+const stripClosed = (ring) => (ring.length > 1 && ring[0][0] === ring[ring.length - 1][0] && ring[0][1] === ring[ring.length - 1][1] ? ring.slice(0, -1) : ring);
+const edgesOf = (ring) => {
+  const r = stripClosed(ring);
+  const out = [];
+  for (let i = 0; i < r.length; i++) {
+    const [x1, z1] = r[i]; const [x2, z2] = r[(i + 1) % r.length];
+    out.push({ x1, z1, x2, z2, len: Math.hypot(x2 - x1, z2 - z1), mx: (x1 + x2) / 2, mz: (z1 + z2) / 2 });
+  }
+  return out;
+};
+const signedArea = (ring) => {
+  const r = stripClosed(ring);
+  let a = 0;
+  for (let i = 0; i < r.length; i++) { const [x1, z1] = r[i]; const [x2, z2] = r[(i + 1) % r.length]; a += x1 * z2 - x2 * z1; }
+  return a;
+};
+const polyArea = (ring) => Math.abs(signedArea(ring)) / 2;
+// Deterministic sample of `n` items from an array.
+const sample = (arr, n, seed) => {
+  const rng = mulberry32(seed);
+  const idx = new Set();
+  const out = [];
+  if (arr.length <= n) return arr.slice();
+  while (out.length < n) { const i = Math.floor(rng() * arr.length); if (!idx.has(i)) { idx.add(i); out.push(arr[i]); } }
+  return out;
+};
+
+const loadZone = (zone) => JSON.parse(readFileSync(`public/maps/${zone}.json`, 'utf8'));
+
+// ---------- per-zone plan checks ----------
+for (const zone of ZONES) {
+  const map = loadZone(zone);
+  // Indices into map.buildings (the plan's bIdx refers to these).
+  const validIdx = map.buildings.map((b, i) => i).filter((i) => (map.buildings[i].poly?.length ?? 0) >= 3);
+  const buildings = validIdx.map((i) => map.buildings[i]);
+  const t0 = Date.now();
+  const plan = planCityDetails(map);
+  const planMs = Date.now() - t0;
+  const segs = roadSegs(map);
+
+  // Windows: coverage + density.
+  const perB = new Map();
+  for (const w of plan.windows) perB.set(w.bIdx, (perB.get(w.bIdx) ?? 0) + 1);
+  const counts = [...perB.values()].sort((a, b) => a - b);
+  const median = counts.length ? counts[Math.floor(counts.length / 2)] : 0;
+  assert(perB.size / buildings.length >= 0.85, `${zone}: only ${perB.size}/${buildings.length} buildings have windows`);
+  assert(median >= 4, `${zone}: median windows/building ${median} < 4`);
+  assert(plan.windows.length / buildings.length >= 5, `${zone}: avg windows/building ${(plan.windows.length / buildings.length).toFixed(1)} < 5`);
+  // Windowless buildings must be tiny sheds/kiosks, not real houses.
+  const zeroWin = validIdx.filter((i) => !perB.has(i));
+  for (const i of sample(zeroWin, 30, 42)) {
+    const ring = map.buildings[i].poly;
+    const maxEdge = Math.max(...edgesOf(ring).map((e) => e.len));
+    assert(maxEdge < 5.5 || polyArea(ring) < 40, `${zone}: building ${i} has no windows but is not tiny (maxEdge ${maxEdge.toFixed(1)}m, area ${polyArea(ring).toFixed(0)}m2)`);
+  }
+
+  // Sampled windows: on a wall edge, inside the wall height, winding faces out.
+  for (const w of sample(plan.windows, 200, 7)) {
+    const b = map.buildings[w.bIdx];
+    const ring = b.poly;
+    const edges = edgesOf(ring);
+    let dMin = Infinity; let alongOk = false;
+    for (const e of edges) {
+      const d = distToSegment(w.x, w.z, e.x1, e.z1, e.x2, e.z2);
+      if (d < dMin) {
+        dMin = d;
+        const vx = e.x2 - e.x1, vz = e.z2 - e.z1;
+        const t = ((w.x - e.x1) * vx + (w.z - e.z1) * vz) / (vx * vx + vz * vz || 1);
+        alongOk = t > 0.02 && t < 0.98;
+      }
+    }
+    assert(dMin < 0.15, `${zone}: window of building ${w.bIdx} is ${dMin.toFixed(2)}m off its nearest wall edge`);
+    assert(alongOk, `${zone}: window of building ${w.bIdx} sits outside its wall edge`);
+    const h = Math.max(3.0, Math.min(55.0, b.h));
+    assert(w.y >= 1.2 && w.y + w.h / 2 <= h - 0.2, `${zone}: window of building ${w.bIdx} at y=${w.y.toFixed(1)} outside wall height ${h}`);
+    // Winding: pushWallQuad uses wSign>0 -> (B,A,A,B) and wSign<0 -> (A,B,B,A);
+    // the pushed triangle normal must point along the stored outward normal.
+    const wSign = signedArea(ring) >= 0 ? 1 : -1;
+    const uxv = [-w.uz, 0, w.ux]; // u x +Y
+    const expected = wSign > 0 ? [-uxv[0], 0, -uxv[2]] : uxv;
+    const dot = expected[0] * w.nx + expected[2] * w.nz;
+    assert(dot > 0.9, `${zone}: window of building ${w.bIdx} has inward-facing winding (dot ${dot.toFixed(2)})`);
+  }
+
+  // Street-facing share + brute-force verification of a sample.
+  const street = plan.windows.filter((w) => w.streetFacing);
+  assert(street.length / Math.max(1, plan.windows.length) >= 0.4, `${zone}: street-facing window share ${(street.length / Math.max(1, plan.windows.length)).toFixed(2)} < 0.40`);
+  for (const w of sample(street, 100, 11)) {
+    // The street-facing label is per wall edge: test the edge midpoint
+    // (the window itself can sit metres along the wall from it).
+    const edges = edgesOf(map.buildings[w.bIdx].poly);
+    let em = null; let ed = Infinity;
+    for (const e of edges) { const d = distToSegment(w.x, w.z, e.x1, e.z1, e.x2, e.z2); if (d < ed) { ed = d; em = e; } }
+    const nr = nearestRoad(segs, em.mx, em.mz);
+    const dirDot = nr.d > 0 ? ((nr.x - em.mx) * w.nx + (nr.z - em.mz) * w.nz) / nr.d : 0;
+    assert(nr.d < 20 && dirDot > 0.25, `${zone}: "street-facing" window of building ${w.bIdx} has no road in front of its edge (d ${nr.d.toFixed(1)}m, dot ${dirDot.toFixed(2)})`);
+  }
+
+  // Lit windows: sane fraction, subset of windows.
+  const litFrac = plan.windows.length ? plan.litWindows.length / plan.windows.length : 0;
+  assert(litFrac >= 0.15 && litFrac <= 0.4, `${zone}: lit window fraction ${litFrac.toFixed(2)} outside [0.15, 0.40]`);
+  const winSet = new Set(plan.windows);
+  assert(plan.litWindows.every((w) => winSet.has(w)), `${zone}: lit window not in windows list`);
+
+  // Doors: exactly one per building, on the road-closest edge (the same
+  // edge computeDoor picks for the hinged panel), within the wall.
+  assert(plan.doors.length === buildings.length, `${zone}: ${plan.doors.length} static doors for ${buildings.length} buildings`);
+  for (const i of sample(validIdx, 40, 13)) {
+    const b = map.buildings[i];
+    const edges = edgesOf(b.poly).filter((e) => e.len >= 0.05);
+    let bestD = Infinity;
+    for (const e of edges) {
+      const d = nearestRoad(segs, e.mx, e.mz).d;
+      if (d < bestD) bestD = d;
+    }
+    const d = plan.doors.find((dd) => dd.bIdx === i);
+    assert(!!d, `${zone}: building ${i} has no static door`);
+    if (d) {
+      // The door's own edge must be (near-)the road-closest one; a 1m
+      // tolerance covers near-ties between two edges of a corner house.
+      assert(d.roadDist <= bestD + 1.0, `${zone}: static door of building ${i} is ${d.roadDist.toFixed(1)}m from a road, best edge is ${bestD.toFixed(1)}m`);
+      assert(d.w <= 1.7 + 0.01 && d.w <= d.edgeLen * 0.85 + 0.01, `${zone}: door of building ${i} (${d.w.toFixed(2)}m) wider than 85% of its wall edge (${d.edgeLen.toFixed(1)}m)`);
+      const h = Math.max(3.0, Math.min(55.0, b.h));
+      assert(d.y - d.h / 2 >= -0.01 && d.y + d.h / 2 <= h + 0.01, `${zone}: door of building ${i} outside wall height ${h}`);
+    }
+  }
+
+  // Trees: scatter hits its target, sampled trees avoid water/buildings/
+  // roads and keep spacing; roof colours light, muted, varied.
+  const target = cityScatterTarget(map);
+  const scatter = plan.trees.filter((t) => t.source === 'scatter');
+  const park = plan.trees.filter((t) => t.source === 'park');
+  assert(scatter.length >= 0.9 * target && scatter.length <= target, `${zone}: scattered trees ${scatter.length} outside [${Math.floor(0.9 * target)}, ${target}]`);
+  assert(park.length <= 450, `${zone}: park trees ${park.length} > 450`);
+  for (const t of sample(scatter, 100, 17)) {
+    assert(!m.insideAnyWater(map, t.x, t.z), `${zone}: scattered tree at (${t.x.toFixed(0)}, ${t.z.toFixed(0)}) in water`);
+    assert(!m.insideAnyBuilding(map, t.x, t.z), `${zone}: scattered tree at (${t.x.toFixed(0)}, ${t.z.toFixed(0)}) inside a building`);
+    const nr = nearestRoad(segs, t.x, t.z);
+    assert(nr.d >= nr.w / 2 + 2.5, `${zone}: scattered tree at (${t.x.toFixed(0)}, ${t.z.toFixed(0)}) ${nr.d.toFixed(1)}m from a road (needs ${nr.w / 2 + 2.5}m)`);
+    let near = Infinity;
+    for (const o of plan.trees) { if (o !== t) { const d = Math.hypot(o.x - t.x, o.z - t.z); if (d < near) near = d; } }
+    assert(near >= 6, `${zone}: scattered tree at (${t.x.toFixed(0)}, ${t.z.toFixed(0)}) only ${near.toFixed(1)}m from another tree`);
+  }
+  const roofCols = new Set();
+  for (const i of sample(validIdx, 200, 19)) {
+    const { roof } = buildingColors3D(map.buildings[i], i);
+    roofCols.add(roof.map((c) => c.toFixed(2)).join(','));
+    assert(roof.every((c) => c >= 0.5), `${zone}: roof of building ${i} too dark (${roof.map((c) => c.toFixed(2)).join(',')})`);
+    assert(Math.max(...roof) - Math.min(...roof) <= 0.55, `${zone}: roof of building ${i} too saturated (${roof.map((c) => c.toFixed(2)).join(',')})`);
+  }
+  assert(roofCols.size >= 5, `${zone}: only ${roofCols.size} distinct roof colours in sample`);
+
+  // Perf: planning one zone must stay interactive-ish.
+  assert(planMs < 3000, `${zone}: planCityDetails took ${planMs}ms (> 3000ms)`);
+
+  console.log(`ok: ${zone} windows=${plan.windows.length} doors=${plan.doors.length} trees=${plan.trees.length} (park=${park.length} scatter=${scatter.length} target=${target}) planMs=${planMs}`);
+}
+
+// ---------- determinism: same plan twice ----------
+{
+  const map = loadZone('hoang-cau');
+  const a = planCityDetails(map);
+  const b = planCityDetails(map);
+  assert(a.windows.length === b.windows.length && a.trees.length === b.trees.length, 'planCityDetails not deterministic (counts differ)');
+  const same = a.windows.slice(0, 200).every((w, i) => w.x === b.windows[i].x && w.y === b.windows[i].y && w.z === b.windows[i].z && w.lit === b.windows[i].lit);
+  assert(same, 'planCityDetails not deterministic (window positions differ)');
+  console.log('ok: planCityDetails deterministic');
+}
+
+// ---------- mesh-level: buildCity3D consumes the plan ----------
+{
+  const map = loadZone('hoang-cau');
+  const plan = planCityDetails(map);
+  const res = buildCity3D(map);
+  assert(res.stats.drawCallsEst <= 21, `hoang-cau drawCallsEst ${res.stats.drawCallsEst} > 21 (baseline 18)`);
+  assert(res.stats.triangles < 400000, `hoang-cau triangles ${res.stats.triangles} >= 400000`);
+  // Lit mesh: one transparent MeshBasicMaterial mesh, vertex count exactly
+  // litWindows * 6 (one non-indexed quad per lit window).
+  let litMesh = null; let bldMesh = null;
+  res.group.traverse((o) => {
+    if (o.isMesh && o.material && o.material.isMeshBasicMaterial && o.material.transparent) litMesh = o;
+    if (o.isMesh && o.material && o.material.isMeshLambertMaterial) {
+      if (!bldMesh || o.geometry.attributes.position.count > bldMesh.geometry.attributes.position.count) bldMesh = o;
+    }
+  });
+  assert(!!litMesh, 'hoang-cau: no lit-window mesh found');
+  if (litMesh) {
+    assert(litMesh.geometry.attributes.position.count === plan.litWindows.length * 6,
+      `hoang-cau: lit mesh has ${litMesh.geometry.attributes.position.count} vertices, expected ${plan.litWindows.length * 6}`);
+    res.setNightFactor(1);
+    assert(litMesh.visible && litMesh.material.opacity >= 0.9, `hoang-cau: lit mesh not visible at night (visible=${litMesh.visible}, opacity=${litMesh.material.opacity})`);
+    res.setNightFactor(0);
+    assert(!litMesh.visible, 'hoang-cau: lit mesh still visible during the day');
+  }
+  // Windows are inside the building mesh (smoke: it is much bigger than the
+  // pre-beauty baseline of ~84k triangles = ~250k vertices).
+  assert(!!bldMesh, 'hoang-cau: no building mesh found');
+  if (bldMesh) {
+    assert(bldMesh.geometry.attributes.position.count > 400000,
+      `hoang-cau: building mesh has ${bldMesh.geometry.attributes.position.count} vertices (windows missing?)`);
+    // Cutaway collapses the window quads together with the walls, and
+    // restores them.
+    const withWin = [...perBOf(plan)].find((bIdx) => (plan.windows.filter((w) => w.bIdx === bIdx).length >= 4));
+    const bIdx = withWin ?? 0;
+    const before = Float32Array.from(bldMesh.geometry.attributes.position.array);
+    res.setCutawayBuilding(bIdx);
+    const collapsed = bldMesh.geometry.attributes.position.array;
+    let moved = 0;
+    for (let i = 0; i < collapsed.length; i += 3) if (collapsed[i + 1] === -2 && before[i + 1] !== -2) moved++;
+    assert(moved > 0, `hoang-cau: setCutawayBuilding(${bIdx}) moved no vertices to y=-2`);
+    res.setCutawayBuilding(null);
+    const after = bldMesh.geometry.attributes.position.array;
+    let restored = true;
+    for (let i = 0; i < after.length; i++) if (after[i] !== before[i]) { restored = false; break; }
+    assert(restored, 'hoang-cau: setCutawayBuilding(null) did not restore vertices');
+  }
+  console.log(`ok: hoang-cau mesh tris=${res.stats.triangles} drawCallsEst=${res.stats.drawCallsEst}`);
+  res.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+}
+function perBOf(plan) {
+  const s = new Set(plan.windows.map((w) => w.bIdx));
+  return [...s];
+}
+
+if (failures > 0) {
+  console.log(`check_3d_city: FAILED (${failures} failures, ${checks} checks passed)`);
+  process.exit(1);
+} else {
+  console.log(`check_3d_city: PASSED (${checks} checks)`);
+}
