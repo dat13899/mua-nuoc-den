@@ -942,7 +942,7 @@ import {
 // warmth traps heat in summer, water resistance is graded
 // (raincoat 100%, áo mưa cánh dơi 80%), totals shown in the
 // Health panel. Pure logic in clothing.ts.
-import { clothingLine } from '../clothing';
+import { clothingLine, clothingDefence } from '../clothing';
 // GĐ67: Strength XP from carrying heavy loads (Zomboid B42) —
 // moving on foot at over 50% of the carry limit builds Strength
 // (0.15 / 0.30 / 0.40 XP per real second by load tier). Pure logic
@@ -2213,6 +2213,22 @@ export class MapScene extends Phaser.Scene {
     pistol.ammo = ITEM_DEFS.pistol_9mm.magSize ?? 15;
     this.inventory.add(pistol);
     this.inventory.add(makeItem('ammo_9mm', undefined, 15));
+    // fix-balance (B1 + B4): every new character also starts with
+    // food, water and a flashlight — the old kit had NO food or
+    // water at all, so the (then 10-hour) thirst clock started
+    // ticking on an empty stomach. 1 canned food (+30 hunger) +
+    // 1 water bottle (+40 thirst) + 1 flashlight (night light from
+    // minute one, B4). Weight: 0.6 + 1.0 + 0.4 = 2.0 kg. Total kit
+    // is now katana 1.5 + pistol 1.0 + ammo 0.15 + 2.0 = 4.65 kg;
+    // the heaviest occupation kit (mechanic, 3.2 kg) still totals
+    // ~7.85 kg, under even the 8 kg minimum capacity (Weak trait).
+    // (A second can was considered and dropped on weight: 2 cans
+    // would push the Weak + mechanic total to ~8.45 kg, over the
+    // cap — one can plus the slower 24h hunger drain is enough to
+    // reach the first loot.) Fresh runs only, like the pistol.
+    this.inventory.add(makeItem('canned_food'));
+    this.inventory.add(makeItem('water'));
+    this.inventory.add(makeItem('flashlight'));
     this.interiors = new Map();
     this.doorCache = new Map();
     this.doorOpen = new Map();
@@ -8105,7 +8121,17 @@ export class MapScene extends Phaser.Scene {
     this.damagePlayer(dmg, true);
     if (this.gameOver) return;
     // GĐ15: Thick/Thin Skinned shift the wound roll (skin toughness)
-    const roll = rollHitWound(z.type, Math.random, this.character.effects.skin);
+    // fix-balance (B3): the worn outer layer's bite/scratch defence
+    // also goes into the roll (Zomboid B42) — no outer layer worn =
+    // no protection. clothingDefence scales with condition, like
+    // warmth, so a torn coat defends less.
+    const outer = this.inventory.wornOuter;
+    const roll = rollHitWound(
+      z.type,
+      Math.random,
+      this.character.effects.skin,
+      outer ? clothingDefence(itemDef(outer), outer) : undefined,
+    );
     const msgs: string[] = [];
     if (roll.wound) {
       addWound(this.medical, roll.wound, roll.part, this.clockMin, Math.random, this.difficulty.knoxMult);

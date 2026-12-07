@@ -200,8 +200,10 @@ check('bodyTempTarget: default coldResist 0 keeps the old numbers (heat path unt
 
 // --- scene wiring (source checks) -------------------------------------------------
 const scene = readFileSync('src/scenes/MapScene.ts', 'utf8');
-check('scene: zombieHit passes the skin to the wound roll',
-  scene.includes('rollHitWound(z.type, Math.random, this.character.effects.skin)'), '');
+check('scene: zombieHit passes the skin + worn-clothing defence to the wound roll (fix-balance B3)',
+  scene.includes('rollHitWound(') &&
+  scene.includes('this.character.effects.skin') &&
+  scene.includes('clothingDefence(itemDef(outer), outer)'), '');
 check('scene: tickMedical passes healMult',
   scene.includes('this.character.effects.healMult'), '');
 check('scene: zombie hearing divides by moveNoiseMult (Graceful stacks with Lightfooted)',

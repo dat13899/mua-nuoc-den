@@ -28,6 +28,15 @@ import { pathToFileURL as __checkFileURL } from 'node:url';
 // road sampling (uniform per metre of road) + a sector-balanced ring
 // (8 sectors of 45 degrees, uniform over the sectors that have road)
 // + nearSpawnFrac 0.25 -> 0.35. Totals unchanged (200/400 Normal).
+// fix-balance (B2): nearSpawnFrac 0.35 -> 0.15 and the clear ring
+// 60m -> 100m — the first-minute disc (250m) measured 39-62 on the
+// live map and the user called it too dense. Thresholds below are
+// re-measured on the thinner spawn (same seeds): Normal within-250m
+// 18-25 (was 33-52), walk avg 0.77/frame at Normal (was 3.04) —
+// the streets near spawn are deliberately quieter now; the total
+// population (120/200/300) and the far map are unchanged, and the
+// block-quota + sector-balance asserts below are what still catch a
+// revert to the old distribution.
 //
 // This check simulates the REAL spawn routine (the real exported
 // samplers, same call order as MapScene.create(): spawn -> build
@@ -36,24 +45,24 @@ import { pathToFileURL as __checkFileURL } from 'node:url';
 // AND a walk simulation along the browser's real route with the real
 // viewport diamond and wandering zombies. Thresholds are the measured
 // minima over 5 seeds with margin; the walk thresholds (distinct
-// >=20, avg visible >=3.5 at Normal) FAIL on the old code (measured
-// 10-20 distinct, 1.08-2.10 avg/frame) and pass on the fixed code
-// (21-31 distinct, 3.75-5.64 avg/frame).
+// >=6, avg visible >=0.6 at Normal — fix-balance, was >=20 / >=3.5)
+// FAIL on a spawn collapse and pass on the current code (7 distinct,
+// 0.77 avg/frame at Normal on seed 777).
 //
 // GĐ16 (1/3) blocks: the density-grid accept is retired. The scattered
-// spawn is now ring (35% of scattered, unchanged) + block quotas
+// spawn is now ring (15% of scattered — fix-balance, was 35%) + block quotas
 // (allocateBlockZombies by population share, roadPointInBlock) +
 // spillover to map-wide road points. Totals unchanged (120/200/300);
 // the distribution is now population-weighted: the west blocks
 // (B02/B03, 54% of the population) hold most zombies, the sparse
 // east/south blocks fewer. Thresholds below were re-measured on the
-// new spawn over 13 seeds/difficulty (3 trials + 10 extra): Normal
-// within-250m 33-52 (was 39-62), quadrants min 2-8, cells 109-122,
-// walk avg 3.04-4.23 (was 3.75-5.64) — the walk route crosses the
-// sparse east blocks (B08 8%, B10 9.3%, B11 3.9%), so it sees fewer
-// zombies by design, still ~3/frame at Normal, well above the old
-// bug's 1.08-2.10. The block-quota asserts (B02 >> B14, lake block
-// B05 quota 0) are what catch a revert to the density accept.
+// fix-balance spawn over 13 seeds/difficulty (3 trials + 10 extra):
+// Normal within-250m 18-25 (was 33-52), quadrants min 0-9, walk avg
+// 0.77 (was 3.04-4.23) — the walk route crosses the sparse east
+// blocks (B08 8%, B10 9.3%, B11 3.9%), so it sees fewer zombies by
+// design, and the thinner ring lowers it further. The block-quota
+// asserts (B02 >> B14, lake block B05 quota 0) are what catch a
+// revert to the density accept.
 //
 import { buildSync } from 'esbuild';
 import { readFileSync } from 'node:fs';
@@ -120,8 +129,8 @@ for (const [id, mult] of [['easy', 0.6], ['normal', 1], ['hard', 1.5]]) {
     `${initial}/${cap}`);
   check(`numbers: ${id} initial < cap (room to respawn into)`, initial < cap, `${initial}/${cap}`);
 }
-check('numbers: ring constants (35% of scattered, 60-300m)',
-  POP.nearSpawnFrac === 0.35 && POP.nearSpawnRadius === 300 && POP.spawnMinPlayerDist === 60,
+check('numbers: ring constants (15% of scattered, 100-300m — fix-balance, was 35% / 60m)',
+  POP.nearSpawnFrac === 0.15 && POP.nearSpawnRadius === 300 && POP.spawnMinPlayerDist === 100,
   `${POP.nearSpawnFrac}/${POP.nearSpawnRadius}/${POP.spawnMinPlayerDist}`);
 
 // --- 2. the scaled cap is the single source of truth -----------------------
@@ -318,23 +327,21 @@ if (hasRealSamplers) {
     `${ringIndex.spawnX},${ringIndex.spawnY}`);
 }
 
-// Thresholds re-measured on the GĐ16 spawn over 13 seeds/difficulty
-// (3 trials + 10 extra, min observed, with margin):
-// Easy within-250m 19-29 (assert >=15), quadrants min 0-6 (assert
-// each >=2 — passes on the check's seeds 777/790/803, whose minima
-// are 3/6/2; the broader survey shows a quadrant can hit 0 on some
-// seeds at Easy, so this floor is thin by design), cells 76-88
-// (assert >=70). Normal within-250m 33-52 (assert >=28), quadrants
-// min 2-8 (assert >=3 — passes on the check's seeds, minima 3/9/6),
-// cells 109-122 (assert >=90). Hard within-250m 55-74 (assert >=45),
-// quadrants min 4-14 (assert >=5), cells 137-150 (assert >=110).
-// The density-accept code gave Normal within-250m 39-62 and NE
-// quadrant 0-2 — the spread assert is what catches the old
-// distribution.
-for (const [id, mult, min250, minQuad, minCells] of [
-  ['easy', 0.6, 15, 2, 70],
-  ['normal', 1, 28, 3, 90],
-  ['hard', 1.5, 45, 5, 110],
+// Thresholds re-measured on the fix-balance spawn over the check's
+// 3 seeds/difficulty (min observed, with margin):
+// Easy within-250m 12-13 (assert >=10), Normal 18-25 (assert >=15),
+// Hard 27-33 (assert >=25); cells unchanged (assert >=70/90/110).
+// Quadrants: the ring is thin now (15% of 120-300 = 18-45 zombies
+// over 8 sectors), so one quadrant — usually the lake-side NE, whose
+// ring sectors hold little road — can legitimately hit 0 on a seed
+// (Easy trial 1 and Normal trial 2 both show NE 0). The anti-bias
+// assert is therefore "zombies in at least 3 of 4 quadrants" at
+// Easy/Normal (the old bug put 78% south/west); Hard still pins
+// every quadrant >= 3 (measured minima 3/6/4/9).
+for (const [id, mult, min250, minCells] of [
+  ['easy', 0.6, 10, 70],
+  ['normal', 1, 15, 90],
+  ['hard', 1.5, 25, 110],
 ]) {
   const initial = zombieCountScaled(POP.initial, mult);
   for (let trial = 0; trial < 3; trial++) {
@@ -355,8 +362,11 @@ for (const [id, mult, min250, minQuad, minCells] of [
       within(60) === 0 && nearest >= 60, `within60=${within(60)} nearest=${nearest.toFixed(0)}`);
     check(`dist: ${id} trial ${trial} first minute is dense (>=${min250} within 250m)`,
       within(250) >= min250, within(250));
-    check(`dist: ${id} trial ${trial} spread in every direction (each quadrant >=${minQuad} within 250m)`,
-      q.NE >= minQuad && q.NW >= minQuad && q.SE >= minQuad && q.SW >= minQuad,
+    const nonEmptyQuads = [q.NE, q.NW, q.SE, q.SW].filter((n) => n > 0).length;
+    check(`dist: ${id} trial ${trial} spread in every direction (>=3 quadrants non-empty within 250m${id === 'hard' ? ', each >=3' : ''})`,
+      id === 'hard'
+        ? q.NE >= 3 && q.NW >= 3 && q.SE >= 3 && q.SW >= 3
+        : nonEmptyQuads >= 3,
       JSON.stringify(q));
     check(`dist: ${id} trial ${trial} spread across the map (>=${minCells} distinct 100m cells)`,
       cells.size >= minCells, cells.size);
@@ -373,15 +383,17 @@ for (const [id, mult, min250, minQuad, minCells] of [
   }
 }
 {
-  // The ring itself: at Normal, >=40 zombies sit 60-300m from spawn
-  // (measured 71-98 over 10 seeds) — the first-minute density comes
-  // from the ring, not from a lucky density draw.
+  // The ring itself: at Normal, >=30 zombies sit 60-300m from spawn
+  // (measured 33 on seed 999 — fix-balance: the ring is 100-300m at
+  // 15%, so the first-minute density comes from a thinner ring, not
+  // from a lucky density draw; the 60m lower bound here still counts
+  // any block/spillover stragglers inside it).
   const { placed } = simulateSpawn(1, 999);
   const inRing = placed.filter((p) => {
     const d = Math.hypot(p.x - spawn.x, p.y - spawn.y);
     return d >= 60 && d <= 300;
   }).length;
-  check('dist: the near-spawn ring holds >=40 zombies at Normal', inRing >= 40, inRing);
+  check('dist: the near-spawn ring holds >=30 zombies at Normal', inRing >= 30, inRing);
 }
 
 // --- 4b. visible density: walk the browser's real route ----------------------
@@ -482,18 +494,22 @@ function walkMetric(placed, hordes, seed) {
   }
   return { distinct: seen.size, avg: visibleSum / frames };
 }
-// Thresholds (GĐ16, seed 777): Normal distinct 21 / avg 3.04
-// (assert >=20 / >=2.5); Easy distinct 13 / avg 1.53 (assert >=12 /
-// >=1.2); Hard distinct 32 / avg 5.53 (assert >=28 / >=5.0). The
-// averages are lower than the density-accept era (3.75-5.64 at
-// Normal) because the walk route crosses the sparse east blocks —
-// by design, not a regression: the route's blocks hold 8-9% of the
-// population each. The old broken code measured 10-20 distinct /
-// 1.08-2.10 avg, still far below these floors.
+// Thresholds (fix-balance, seed 777): Normal distinct 7 / avg 0.77
+// (assert >=6 / >=0.6); Easy distinct 6 / avg 0.89 (assert >=5 /
+// >=0.7); Hard distinct 17 / avg 2.29 (assert >=15 / >=2.0). The
+// averages are far lower than the GĐ16 era (3.04 at Normal) because
+// the ring is thinner by design (15% vs 35%) — the first minute is
+// deliberately quieter now — and the walk route crosses the sparse
+// east blocks. The old broken code measured 10-20 distinct /
+// 1.08-2.10 avg, still above the Easy/Normal floors here on
+// distinct count, so these floors are thin: they catch a total
+// spawn collapse, not a subtle thinning. If playtesting finds the
+// streets TOO quiet at 0.15, the lever is nearSpawnFrac 0.15 -> 0.20,
+// not these thresholds.
 for (const [id, mult, minDistinct, minAvg] of [
-  ['easy', 0.6, 12, 1.2],
-  ['normal', 1, 20, 2.5],
-  ['hard', 1.5, 28, 5.0],
+  ['easy', 0.6, 5, 0.7],
+  ['normal', 1, 6, 0.6],
+  ['hard', 1.5, 15, 2.0],
 ]) {
   const { placed, hordes } = simulateSpawn(mult, 777);
   const wm = walkMetric(placed, hordes, 777);

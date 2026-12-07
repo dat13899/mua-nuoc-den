@@ -366,7 +366,7 @@ check('balance: the baseball bat is lootable now (shelf + trunk — was dead con
 check('balance: day-1 road pickups exist (12 food + 12 water, Zomboid day-1 scavenge)', SURVIVAL.foodCount === 12 && SURVIVAL.waterCount === 12, `${SURVIVAL.foodCount}/${SURVIVAL.waterCount}`);
 check('balance: zombie numbers in range (200 start, cap 400 — Zomboid town density)', SURVIVAL.zombieCount === 200, SURVIVAL.zombieCount);
 check('balance: katana still kills a shambler in 2 hits (25 dmg vs 50 HP)', SURVIVAL.attackDamage * 2 >= SURVIVAL.zombieHp, `${SURVIVAL.attackDamage * 2} vs ${SURVIVAL.zombieHp}`);
-check('balance: hunger/thirst last a Zomboid day (14h / 10h of game time)', approx(SURVIVAL.hungerDrainPerMin, 100 / (14 * 60)) && approx(SURVIVAL.thirstDrainPerMin, 100 / (10 * 60)), '');
+check('balance: hunger/thirst last a Zomboid day (24h / 32h of game time — fix-balance, was 14h / 10h)', approx(SURVIVAL.hungerDrainPerMin, 100 / (24 * 60)) && approx(SURVIVAL.thirstDrainPerMin, 100 / (32 * 60)), '');
 
 // --- summary ----------------------------------------------------------------------------------
 try { unlinkSync(out); } catch { /* already gone */ }

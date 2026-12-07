@@ -365,12 +365,16 @@ const dist = (ztype, n, seed) => {
       addWound(s2, 'bite', 'legL', 1000, () => 0.5); // pain 60 total
       return approx(speedMult(s2), 0.9 * 0.9, 0.01) && approx(damageMult(s2), 0.85, 0.01);
     })(), '');
-  check('pain >= 75: movement x0.8, damage x0.7',
+  // fix-balance (B7): the raw pain mult is still x0.8 (bite leg 0.9 *
+  // fracture 0.5 * heavy pain 0.8 = 0.36) but the injured speed floor
+  // is now 0.65, so speedMult clamps to 0.65 instead of 0.36.
+  // Damage is untouched by the floor (x0.7 still).
+  check('pain >= 75: damage x0.7, movement clamped to the 0.65 injured floor (raw 0.36)',
     (() => {
       const s2 = freshMedical();
       addWound(s2, 'bite', 'legL', 1000, () => 0.5); // 35
       addWound(s2, 'fracture', 'legR', 1000, () => 0.5); // 75 total
-      return approx(damageMult(s2), 0.7, 0.01) && speedMult(s2) <= 0.41;
+      return approx(damageMult(s2), 0.7, 0.01) && approx(speedMult(s2), 0.65, 0.01);
     })(), '');
   check('painkillers clear pain for 6 hours, then it returns',
     (() => {
@@ -382,22 +386,27 @@ const dist = (ztype, n, seed) => {
       tickMedical(s2, 7 * 60, 1000 + 7 * 60); // 7h later: course over
       return during && s2.pain === 60;
     })(), '');
-  check('leg wound slows movement x0.9, fracture x0.5 (multiplicative)',
+  // fix-balance (B7): the leg-wound x0.9 is preserved, but a lone
+  // fracture's raw x0.5 is now absorbed by the 0.65 injured floor —
+  // a fractured leg alone walks at the floor, not at 0.5. (That is
+  // the deliberate B7 trade-off: the floor is what guarantees a hurt
+  // player still outwalks a night shambler.)
+  check('leg wound slows movement x0.9; lone fracture walks at the 0.65 floor (raw x0.5)',
     (() => {
       const s2 = freshMedical();
       const f = addWound(s2, 'fracture', 'legL', 1000, () => 0.5);
-      const noPain = speedMult(s2); // fracture 0.5 * pain 40 (no slow) = 0.5
+      const noPain = speedMult(s2); // fracture 0.5 * pain 40 (no slow) = 0.5 raw, clamped to 0.65
       const s3 = freshMedical();
       addWound(s3, 'scratch', 'legL', 1000, () => 0.99);
-      return approx(noPain, 0.5, 0.01) && approx(speedMult(s3), 0.9, 0.01) && f.type === 'fracture';
+      return approx(noPain, 0.65, 0.01) && approx(speedMult(s3), 0.9, 0.01) && f.type === 'fracture';
     })(), '');
-  check('speed multiplier never drops below 0.3',
+  check('speed multiplier never drops below 0.65 (fix-balance floor, was 0.3)',
     (() => {
       const s2 = freshMedical();
       addWound(s2, 'fracture', 'legL', 1000, () => 0.5);
       addWound(s2, 'fracture', 'legR', 1000, () => 0.5);
       addWound(s2, 'bite', 'legL', 1000, () => 0.5);
-      return speedMult(s2) >= 0.3;
+      return speedMult(s2) >= 0.65;
     })(), '');
 }
 

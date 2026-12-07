@@ -320,18 +320,21 @@ export const POP = {
    * (Easy 240 / Normal 400 / Hard 600) — see MapScene.popCap; the
    * HUD, respawn and every cap check use that, never this raw value. */
   cap: 400,
-  /** fraction of scattered spawns placed on roads 60-300m from spawn
+  /** fraction of scattered spawns placed on roads 100-300m from spawn
    * (the first-minute ring): the player meets zombies almost
    * immediately, but spawn itself stays clear (roadPoint already
-   * rejects <60m). The rest spread across the whole map by density.
-   * zombie-density2: was 0.25 — measured on the live map, 0.25 put
-   * only ~1.5 zombies in the player's viewport per frame (the check
-   * counted zombies in a 250m disc, but the player only ever sees a
-   * ~15,000 m^2 viewport diamond, so the streets felt empty even
-   * though the disc count was right). 0.35 lifts the visible count
-   * to ~4-5 per frame while keeping the map-wide spread; the total
-   * stays POP.initial (200 Normal), so the far map is thinner. */
-  nearSpawnFrac: 0.35,
+   * rejects <spawnMinPlayerDist). The rest spread across the whole
+   * map by density.
+   * fix-balance (B2): was 0.35 — measured on the live map, 0.35 put
+   * 39-62 zombies inside a 250m disc around the player at spawn
+   * (the audit's count). 0.15 + the wider 100m clear ring below
+   * roughly halves that disc count (~20-30) while keeping the
+   * total at POP.initial (200 Normal), so the far map is thinner
+   * but the town is still populated. The old 0.25 (zombie-density2)
+   * felt empty only because the check counted a disc while the
+   * player sees a ~15,000 m^2 viewport — 0.15 keeps ~2-3 zombies
+   * visible per frame at spawn instead of ~4-5. */
+  nearSpawnFrac: 0.15,
   /** outer radius of the near-spawn ring (m) */
   nearSpawnRadius: 300,
   /** horde centres on the map */
@@ -353,8 +356,12 @@ export const POP = {
   respawnInterval: 8,
   /** extra respawn when the population is below 25% of the cap */
   respawnLowFrac: 0.25,
-  /** never spawn within this distance of the player */
-  spawnMinPlayerDist: 60,
+  /** never spawn within this distance of the player.
+   * fix-balance (B2): was 60m — with nearSpawnFrac 0.35 the ring
+   * started right at the edge of sight, so the first zombies were
+   * already shambling in. 100m gives the player a full clear
+   * breathing space at spawn; the ring is now 100-300m. */
+  spawnMinPlayerDist: 100,
   /** lose the player after this long without seeing/hearing/smelling */
   loseSightAfter: 3,
   /** stand and look around this long after reaching a noise / last seen */

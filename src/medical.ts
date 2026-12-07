@@ -229,8 +229,19 @@ export const MED = {
   /** a wounded leg slows movement; a fractured leg slows it a lot */
   legWoundSpeedMult: 0.9,
   fractureSpeedMult: 0.5,
-  /** overall speed multiplier never goes below this */
-  minSpeedMult: 0.3,
+  /** overall speed multiplier never goes below this.
+   * fix-balance (B7): was 0.3 — a fractured leg (x0.5) + heavy pain
+   * (x0.8) + a leg wound (x0.9) stacked to 0.36, and with the old
+   * fatigue x0.6 that was 4.2 * 0.6 * 0.36 = 0.9 m/s: slower than a
+   * walking shambler, so one bad hit ended the run. 0.65 keeps the
+   * worst injured walk at 4.2 * 0.65 = 2.73 m/s — still faster than
+   * a shambler chasing at night (2.2 * 1.18 = 2.6 m/s), so a hurt
+   * player can always walk away from a shambler. Trade-off, stated
+   * plainly: the floor now absorbs most of a fracture's own speed
+   * penalty (0.5 < 0.65) — a fracture still hurts (pain 40),
+   * still needs a splint and still slows attacks via pain, but it
+   * no longer roots you in place. */
+  minSpeedMult: 0.65,
   // --- food poisoning (GĐ61): the meter lives in foodpoison.ts
   // (B42 Sick ladder) — the old binary hours / flat drain are gone.
   // --- HP regen: +HP / game-hour when fed + hydrated and not bleeding ---
@@ -247,6 +258,19 @@ export interface HitWound {
   /** the hit also fractured a leg (separate from the wound) */
   fracture: boolean;
   fracturePart: BodyPart | null;
+  /** fix-balance (B3): clothing downgraded/blocked the wound this hit */
+  blockedByClothing: boolean;
+}
+
+/** Clothing bite/scratch defence (0..1) for one wound roll — the
+ * effective values of the worn outer layer (see clothing.ts
+ * clothingDefence: condition-scaled, like warmth). Undefined / 0 =
+ * no clothing protection. */
+export interface ClothingDefence {
+  /** chance a bite is downgraded one step (bite -> laceration) */
+  bite: number;
+  /** chance a scratch is blocked outright (scratch -> no wound) */
+  scratch: number;
 }
 
 /**
@@ -258,11 +282,22 @@ export interface HitWound {
  * mirror: 15% less likely to walk away clean, and a wound upgrades
  * one step half the time (scratch -> laceration, laceration -> bite).
  * Fractures are bone, not skin — untouched by either trait.
+ * fix-balance (B3): `defence` is the worn clothing's bite/scratch
+ * defence (Zomboid B42: every garment has Scratch Defense and Bite
+ * Defense — a thick jacket can stop a bite becoming a bite). After
+ * the skin shift, the wound is downgraded ONE step with probability
+ * bite (for a bite), the mean of bite/scratch (for a laceration) or
+ * scratch (for a scratch, which then leaves no wound at all). The
+ * Knox odds per wound type (7%/25%/100%) and the wound-type roll
+ * itself are UNCHANGED — clothing only ever makes a wound milder,
+ * never changes what the zombie rolled. A blocked wound still deals
+ * its damage (the hit landed); only the wound is milder.
  */
 export function rollHitWound(
   ztype: ZombieType,
   rng: () => number,
   skin: 'thick' | 'thin' | 'normal' = 'normal',
+  defence: ClothingDefence = { bite: 0, scratch: 0 },
 ): HitWound {
   const part = rollPart(rng);
   const fracture = rng() < MED.fractureChance[ztype];
@@ -272,7 +307,7 @@ export function rollHitWound(
     Math.min(0.9, MED.noWoundChance[ztype] + (skin === 'thick' ? 0.15 : skin === 'thin' ? -0.15 : 0)),
   );
   if (rng() < noWound) {
-    return { wound: null, part, fracture, fracturePart };
+    return { wound: null, part, fracture, fracturePart, blockedByClothing: false };
   }
   const t = MED.woundType[ztype];
   const r = rng();
@@ -286,7 +321,22 @@ export function rollHitWound(
       wound = wound === 'scratch' ? 'laceration' : wound === 'laceration' ? 'bite' : 'bite';
     }
   }
-  return { wound, part, fracture, fracturePart };
+  // fix-balance (B3): clothing downgrades the wound ONE step —
+  // bite -> laceration, laceration -> scratch, scratch -> no wound
+  // (the garment took it). The downgrade chance is the garment's
+  // defence for that wound type: bite defence for a bite, scratch
+  // defence for a scratch, the mean of the two for a laceration
+  // (a deep cut is stopped by the same thick cloth either way).
+  let blockedByClothing = false;
+  const defChance =
+    wound === 'bite' ? defence.bite : wound === 'laceration' ? (defence.bite + defence.scratch) / 2 : defence.scratch;
+  if (defChance > 0 && rng() < defChance) {
+    blockedByClothing = true;
+    if (wound === 'bite') wound = 'laceration';
+    else if (wound === 'laceration') wound = 'scratch';
+    else return { wound: null, part, fracture, fracturePart, blockedByClothing };
+  }
+  return { wound, part, fracture, fracturePart, blockedByClothing };
 }
 
 function rollPart(rng: () => number): BodyPart {

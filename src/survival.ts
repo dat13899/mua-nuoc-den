@@ -6,24 +6,43 @@
 //   1 real second = 0.4 in-game minutes. A full day = 60 real minutes.
 // Stats drain per IN-GAME minute (so they last the same number of
 // game-hours whatever the day length is):
-//   hunger 100 -> 0 in ~14 game-hours
-//   thirst 100 -> 0 in ~10 game-hours
+//   hunger 100 -> 0 in ~24 game-hours
+//   thirst 100 -> 0 in ~32 game-hours
 //   fatigue 100 -> 0 in ~16 game-hours awake
 // Starving / dehydrated: -3 HP per game-hour per empty stat.
+// (fix-balance: was 14h hunger / 10h thirst — 2-3.5x faster than
+// vanilla. Zomboid B42: thirst falls ~2.875%/game-hour, so a full
+// meter lasts ~35 game-hours ("Thirst" moodle at 2.875%/h —
+// wiki/Thirst); hunger reaches "Hungry" after ~24 game-hours.
+// 32h thirst sits inside that vanilla band; 24h hunger matches
+// the vanilla "Hungry" timing. Only the drain RATE changed — the
+// moodle thresholds (45/30/15) and HP drain are untouched.)
 
 export const SURVIVAL = {
   // --- player ---
   walkSpeed: 4.2, // m/s
   runSpeed: 6.5, // m/s while Shift is held
   runFatigueDrainPerMin: 0.125, // extra fatigue / game-minute while running
-  fatigueSlowMult: 0.6, // speed multiplier when fatigue hits 0
-  idleFatigueRegenPerMin: 0.125, // fatigue / game-minute while standing still
+  // fix-balance (B7): fatigue 0 no longer slows WALKING at all (was
+  // x0.6). In Zomboid, Exhausted blocks sprinting, it does not make
+  // you shuffle slower than a shambler — the old x0.6 stacked with
+  // wound/pain slows into a death spiral (exhausted + hurt = slower
+  // than the zombie chasing you, so you get hit again). Fatigue 0
+  // still blocks running (the `fatigue > 0` gate in MapScene), so
+  // exhaustion still costs you the sprint — just not the escape.
+  fatigueSlowMult: 1.0, // speed multiplier when fatigue hits 0
+  // fix-balance (B7): standing still recovers fatigue 4x faster than
+  // before (was 0.125). A few seconds standing still buys back a
+  // sprint burst, so "fatigue 0" is a breather, not a death
+  // sentence. The day-long drain (fatigueDrainPerMin, ~16h awake)
+  // is unchanged, so sleep pressure is exactly as before.
+  idleFatigueRegenPerMin: 0.5, // fatigue / game-minute while standing still
   maxHealth: 100,
   maxHunger: 100,
   maxThirst: 100,
   maxFatigue: 100,
-  hungerDrainPerMin: 100 / (14 * 60), // per game-minute
-  thirstDrainPerMin: 100 / (10 * 60), // per game-minute
+  hungerDrainPerMin: 100 / (24 * 60), // per game-minute — 24h to empty (vanilla "Hungry" timing)
+  thirstDrainPerMin: 100 / (32 * 60), // per game-minute — 32h to empty (vanilla ~2.875%/h ≈ 35h)
   fatigueDrainPerMin: 100 / (16 * 60), // per game-minute while awake
   starveHpPerHour: 3, // HP / game-hour per empty stat (hunger or thirst)
   foodRestore: 30, // hunger per canned food

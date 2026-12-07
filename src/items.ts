@@ -69,6 +69,18 @@ export interface ItemDef {
    * Resistance %; raincoat 100 = rain never soaks, áo mưa cánh dơi
    * 80 = wetting slowed by 80%). */
   waterproof?: number;
+  /** fix-balance (B3): clothing bite/scratch defence, 0..1 — the
+   * chance a wound of that type is downgraded one step by the
+   * garment (bite -> laceration, laceration -> scratch, scratch ->
+   * no wound; see rollHitWound in medical.ts). Zomboid B42 gives
+   * every garment a Scratch Defense and a Bite Defense; the numbers
+   * here are SELF-TUNED (no published per-garment table), ordered
+   * the vanilla way — thick leather stops the most, a thin t-shirt
+   * almost nothing — and scaled by condition like warmth (see
+   * clothingDefence in clothing.ts). */
+  biteDefence?: number;
+  /** fix-balance (B3): see biteDefence — scratch defence, 0..1. */
+  scratchDefence?: number;
   // --- GĐ11: firearms (ballistics live in firearms.ts; these fields
   // are the gun's stats, like damage/range/cooldown are for melee) ---
   /** this item is a gun (has a magazine + an ammo type) */
@@ -187,10 +199,10 @@ export const ITEM_DEFS: Record<string, ItemDef> = {
   // all-rounder, a raincoat is thin but keeps you dry; a t-shirt is
   // barely warm. A generator is heavy (8 kg) and rare; gasoline is
   // 1 unit per can; a radio needs batteries (1 per 6 game-hours).
-  tshirt: { id: 'tshirt', name: 'Áo thun', kind: 'clothing', weight: 0.3, warmth: 0.5 },
-  jacket: { id: 'jacket', name: 'Áo khoác', kind: 'clothing', weight: 0.8, warmth: 2 },
-  sweater: { id: 'sweater', name: 'Áo len', kind: 'clothing', weight: 0.6, warmth: 3 },
-  raincoat: { id: 'raincoat', name: 'Áo mưa', kind: 'clothing', weight: 0.5, warmth: 1, waterproof: 100 },
+  tshirt: { id: 'tshirt', name: 'Áo thun', kind: 'clothing', weight: 0.3, warmth: 0.5, biteDefence: 0.05, scratchDefence: 0.15 },
+  jacket: { id: 'jacket', name: 'Áo khoác', kind: 'clothing', weight: 0.8, warmth: 2, biteDefence: 0.3, scratchDefence: 0.5 },
+  sweater: { id: 'sweater', name: 'Áo len', kind: 'clothing', weight: 0.6, warmth: 3, biteDefence: 0.25, scratchDefence: 0.45 },
+  raincoat: { id: 'raincoat', name: 'Áo mưa', kind: 'clothing', weight: 0.5, warmth: 1, waterproof: 100, biteDefence: 0.15, scratchDefence: 0.3 },
   gasoline: { id: 'gasoline', name: 'Xăng', kind: 'misc', weight: 1.0 },
   battery: { id: 'battery', name: 'Pin', kind: 'misc', weight: 0.1 },
   radio: { id: 'radio', name: 'Radio', kind: 'misc', weight: 0.4 },
@@ -351,11 +363,11 @@ export const ITEM_DEFS: Record<string, ItemDef> = {
   // reason to hunt deer instead of just rabbits. Worn like any
   // outer layer (wornOuter slot); no waterproofing — leather is
   // not rain gear.
-  coat_leather: { id: 'coat_leather', name: 'Áo khoác da', kind: 'clothing', weight: 1.0, warmth: 4 },
+  coat_leather: { id: 'coat_leather', name: 'Áo khoác da', kind: 'clothing', weight: 1.0, warmth: 4, biteDefence: 0.6, scratchDefence: 0.8 },
   // --- GĐ17: windows & multi-story escape ---
   sheet_rope: { id: 'sheet_rope', name: 'Dây vải thoát hiểm', kind: 'tool', weight: 0.6 },
   // --- GĐ19: Hanoi 1993 cultural survival items ---
-  ao_mua: { id: 'ao_mua', name: 'Áo mưa cánh dơi', kind: 'clothing', weight: 0.4, waterproof: 80, warmth: 0.2 },
+  ao_mua: { id: 'ao_mua', name: 'Áo mưa cánh dơi', kind: 'clothing', weight: 0.4, waterproof: 80, warmth: 0.2, biteDefence: 0.1, scratchDefence: 0.2 },
   cao_sao_vang: { id: 'cao_sao_vang', name: 'Cao Sao Vàng', kind: 'medical', weight: 0.05, heal: 6 },
   phich_rang_dong: { id: 'phich_rang_dong', name: 'Phích nước Rạng Đông', kind: 'drink', weight: 1.2, thirst: 50 },
   mi_miliket: { id: 'mi_miliket', name: 'Mì tôm Miliket', kind: 'food', weight: 0.15, hunger: 22 },

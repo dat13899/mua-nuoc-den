@@ -930,5 +930,11 @@ if (vision.status !== 0) {
   failed = true;
   console.log(`!! check_vision.mjs FAILED (exit ${vision.status})`);
 }
+console.log('\n=== check_balance.mjs ===');
+const balance = spawnSync(process.execPath, ['scripts/check_balance.mjs'], { stdio: 'inherit' });
+if (balance.status !== 0) {
+  failed = true;
+  console.log(`!! check_balance.mjs FAILED (exit ${balance.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

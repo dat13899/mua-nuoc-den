@@ -32,9 +32,12 @@
 // Deliberately NOT done: extra slots / layering beyond the single
 // outer layer (Zomboid stacks insulation across hat/torso/legs/...
 // slots — this game has no such slots, only the outer layer, so
-// there is nothing to stack); bite/scratch defence from clothing
-// (no per-body-part armour model in this game); wind resistance
-// (no wind mechanic).
+// there is nothing to stack); wind resistance (no wind mechanic).
+// fix-balance (B3): bite/scratch defence from clothing is NO LONGER
+// in the NOT-done list — the old note said "no per-body-part armour
+// model", but the game only ever wears ONE outer layer, so that
+// layer's defence applies to every body part the wound roll picks
+// (see clothingDefence + rollHitWound in medical.ts).
 
 /**
  * Warmth points that are "free" in hot weather: the clothes you
@@ -58,4 +61,24 @@ export function heatPenaltyC(warmth: number): number {
 export function clothingLine(warmth: number, waterResistPct: number): string {
   const warmText = (Math.round(warmth * 10) / 10).toFixed(1).replace('.', ',');
   return `Giữ ấm: ${warmText} — Chống nước: ${Math.round(waterResistPct)}%`;
+}
+
+// --- fix-balance (B3): bite / scratch defence ------------------------------
+/**
+ * Effective bite/scratch defence (0..1 each) of a worn garment.
+ * Like warmth and water resistance, a torn layer defends less —
+ * scaled by condition (a leather coat at 50% condition only stops
+ * half the bites it would pristine). Lining does not affect defence
+ * (it only adds warmth). A garment with no defence listed defends
+ * 0 — the check asserts every garment lists both numbers.
+ */
+export function clothingDefence(
+  def: { biteDefence?: number; scratchDefence?: number },
+  inst: { condition: number },
+): { bite: number; scratch: number } {
+  const cond = Math.max(0, Math.min(100, inst.condition)) / 100;
+  return {
+    bite: (def.biteDefence ?? 0) * cond,
+    scratch: (def.scratchDefence ?? 0) * cond,
+  };
 }

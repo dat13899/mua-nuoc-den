@@ -49,14 +49,14 @@ check('day length = 3600 real seconds', SURVIVAL.dayLengthRealSec === 3600, SURV
 check('1440 game-min / 0.4 = 3600 real sec per day', approx(SURVIVAL.minutesPerDay / SURVIVAL.minPerRealSec, 3600), SURVIVAL.minutesPerDay / SURVIVAL.minPerRealSec);
 
 // --- drains (per GAME minute; real seconds = game-min / 0.4) ---
-const hungerGameMin = 100 / SURVIVAL.hungerDrainPerMin; // 840 game-min = 14 game-hours
-const thirstGameMin = 100 / SURVIVAL.thirstDrainPerMin; // 600 = 10 game-hours
+const hungerGameMin = 100 / SURVIVAL.hungerDrainPerMin; // 1440 game-min = 24 game-hours (fix-balance: was 840 = 14h)
+const thirstGameMin = 100 / SURVIVAL.thirstDrainPerMin; // 1920 = 32 game-hours (fix-balance: was 600 = 10h)
 const fatigueGameMin = 100 / SURVIVAL.fatigueDrainPerMin; // 960 = 16 game-hours
-check('hunger lasts 14 game-hours (840 game-min)', approx(hungerGameMin, 840, 1), hungerGameMin);
-check('thirst lasts 10 game-hours (600 game-min)', approx(thirstGameMin, 600, 1), thirstGameMin);
+check('hunger lasts 24 game-hours (1440 game-min)', approx(hungerGameMin, 1440, 1), hungerGameMin);
+check('thirst lasts 32 game-hours (1920 game-min)', approx(thirstGameMin, 1920, 1), thirstGameMin);
 check('fatigue lasts 16 game-hours (960 game-min)', approx(fatigueGameMin, 960, 1), fatigueGameMin);
-check('hunger lasts 2100 real sec at 0.4 min/s', approx(hungerGameMin / SURVIVAL.minPerRealSec, 2100, 1), hungerGameMin / SURVIVAL.minPerRealSec);
-check('thirst lasts 1500 real sec', approx(thirstGameMin / SURVIVAL.minPerRealSec, 1500, 1), thirstGameMin / SURVIVAL.minPerRealSec);
+check('hunger lasts 3600 real sec at 0.4 min/s', approx(hungerGameMin / SURVIVAL.minPerRealSec, 3600, 1), hungerGameMin / SURVIVAL.minPerRealSec);
+check('thirst lasts 4800 real sec', approx(thirstGameMin / SURVIVAL.minPerRealSec, 4800, 1), thirstGameMin / SURVIVAL.minPerRealSec);
 check('one empty stat kills in ~33.3 game-hours (5000 real s)', approx(100 / (SURVIVAL.starveHpPerHour / 60) / SURVIVAL.minPerRealSec, 5000, 1), 100 / (SURVIVAL.starveHpPerHour / 60) / SURVIVAL.minPerRealSec);
 
 // --- combat ---
