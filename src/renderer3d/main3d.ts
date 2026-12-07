@@ -730,6 +730,10 @@ function removeItem(id: string, qty = 1): boolean {
     // clock goes with it (a fresh stack starts fresh).
     delete cookingSpoil[id];
     if (state.equippedId === id) state.equippedId = null;
+    // loop4-radio-on: radio cuối cùng rời túi (vứt/cất cốp) thì đài
+    // tắt theo — không để listening=true kẹt lại rồi tự bật khi
+    // nhặt được radio khác (HUD/modal cũng hết lệch trạng thái).
+    if (id === 'radio' && radio.listening) { radio.listening = false; radio.listenedMin = 0; }
   }
   return true;
 }
@@ -1232,14 +1236,25 @@ function renderInventoryModal(): void {
   list.innerHTML = inventory.map((st) => {
     const d = ITEMS[st.id];
     const eq = state.equippedId === st.id;
-    const actLbl = d.kind === 'weapon' ? (eq ? 'Cất' : 'Trang bị')
+    // loop4-radio-on: radio kind 'mat' nên chuỗi kind dưới đây cho
+    // actLbl '' (không nút) — radio PHẢI có nút Bật/Tắt riêng, vì
+    // useInventoryItem('radio') đã có logic bật/tắt mà UI không tới
+    // được (bug kiểm mắt đợt 2: trong túi chỉ có nút "Vứt").
+    const actLbl = st.id === 'radio' ? (radio.listening ? 'Tắt' : 'Bật')
+      : d.kind === 'weapon' ? (eq ? 'Cất' : 'Trang bị')
       : d.kind === 'food' ? 'Ăn'
       : d.kind === 'water' ? 'Uống'
       : d.kind === 'med' ? 'Dùng'
       : d.kind === 'book' ? 'Đọc'
       : d.kind === 'throwable' ? 'Ném' : '';
+    // loop4-radio-on: đang nghe thì hiện giờ pin còn lại trên viên
+    // pin đang dùng + các pin còn trong túi (1 pin = 12 giờ nghe).
+    const listenH = st.id === 'radio' && radio.listening
+      ? Math.max(0, Math.ceil((RADIO3D.batteryMinutes - radio.listenedMin) / 60)
+          + (countItem('battery') - 1) * (RADIO3D.batteryMinutes / 60))
+      : 0;
     return `<div class="inv-row">
-      <div><b>${d.name} ×${st.qty}${eq ? ' <span style="color:#7ef2a6">[Đang cầm]</span>' : ''}${spoilSuffix3D(st.id, cookingSpoil[st.id], state.day) ? ` <span style="color:#ffb86b">${spoilSuffix3D(st.id, cookingSpoil[st.id], state.day)}</span>` : ''}</b><small>${d.desc} · ${(d.weight * st.qty).toFixed(1)} kg</small></div>
+      <div><b>${d.name} ×${st.qty}${eq ? ' <span style="color:#7ef2a6">[Đang cầm]</span>' : ''}${st.id === 'radio' && radio.listening ? ' <span style="color:#7ef2a6">[ĐANG NGHE]</span>' : ''}${spoilSuffix3D(st.id, cookingSpoil[st.id], state.day) ? ` <span style="color:#ffb86b">${spoilSuffix3D(st.id, cookingSpoil[st.id], state.day)}</span>` : ''}</b><small>${d.desc} · ${(d.weight * st.qty).toFixed(1)} kg${listenH > 0 ? ` · Nghe được thêm ~${listenH} giờ` : ''}</small></div>
       <div class="inv-acts">
         ${actLbl ? `<button class="sm-btn ok" data-use="${st.id}">${actLbl}</button>` : ''}
         <button class="sm-btn" data-drop="${st.id}">Vứt</button>
@@ -1377,6 +1392,19 @@ function renderRadioModal(): void {
       : 'Radio đang TẮT và đã hết pin. Tìm Pin AA để nghe tiếp.';
   } else {
     sub.textContent = `Đang nghe đài Knox — phát tin mỗi 6 giờ, tốn 1 pin / 12 giờ (còn ${bat} pin).`;
+  }
+  // loop4-radio-on: nút Bật/Tắt ngay trong modal đài — cùng 1 đường
+  // bật/tắt với nút trong túi [I] (useInventoryItem('radio')), để
+  // người chơi mở HUD 📻 là bật được ngay, không phải mò lại túi.
+  document.getElementById('radio-toggle')?.remove();
+  if (hasRadio) {
+    const btn = document.createElement('button');
+    btn.id = 'radio-toggle';
+    btn.className = 'sm-btn ok';
+    btn.style.marginLeft = '8px';
+    btn.textContent = radio.listening ? 'Tắt radio' : 'Bật radio';
+    btn.addEventListener('click', () => { useInventoryItem('radio'); renderRadioModal(); });
+    sub.appendChild(btn);
   }
   const entries = [...radio.log].reverse();
   list.innerHTML = entries.length === 0
@@ -2449,6 +2477,9 @@ async function startNewCharacterRun(): Promise<void> {
   }
   med3d = freshMedical3d();
   lastKnoxStage = 'none';
+  // loop4-radio-on: nhân vật mới thì radio về trạng thái mới (không
+  // thừa hưởng listening/log/radio cố định đã nhặt của nhân vật cũ).
+  radio = freshRadio3d();
   inventory = [];
   farmPlots = [];
   farmLastDay = 1;
