@@ -49,9 +49,9 @@ function areaDownsample(src, dstW, dstH) {
   return dst;
 }
 
-// --- 1. Downsample 6 real painted seamless material textures to 256x256 ------
+// --- 1. Downsample 5 real painted seamless material textures to 256x256 ------
+// fix-nograss: grass removed from the pipeline (tex-grass.png deleted).
 const TEX_FILES = [
-  ['grass', 'tex-grass.png'],
   ['asphalt', 'tex-asphalt.png'],
   ['sidewalk', 'tex-sidewalk.png'],
   ['roof_tile', 'tex-roof-tile.png'],

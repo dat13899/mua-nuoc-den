@@ -1,7 +1,9 @@
 // GĐ44 — 60 FPS Chunked Textured Terrain Renderer (Project Zomboid Quality).
 // Bakes 512x512 world-aligned CanvasTextures lazily around the camera (max 2/frame, LRU cache),
-// filling 100% real OSM grass, sidewalks, alleys, lakes & asphalt roads with real painted PNG textures
+// filling real OSM sidewalks, alleys, lakes & asphalt roads with real painted PNG textures
 // via Canvas2D patterns so ZERO flat untextured terrain polygons remain while reducing per-frame CPU draw work.
+// fix-nograss (2026-12-07): grass is FLAT color again — tex-grass.png removed (tiled grid was too visible);
+// base ground is COVER_BASE_GRASS #6a8f4f, parks are flat #3a6030.
 
 import Phaser from 'phaser';
 import type { GameMap } from './mapData';
@@ -16,7 +18,7 @@ export const MAX_TERRAIN_CHUNKS = 24;
 export const MAX_CHUNK_BAKES_PER_FRAME = 2;
 
 export const ZOMBOID_MAT_TEXTURES = {
-  grass: { key: 'zmat_grass', path: 'assets/textures/tex-grass.png' },
+  // fix-nograss: no grass entry — tex-grass.png deleted, ground is flat color again.
   asphalt: { key: 'zmat_asphalt', path: 'assets/textures/tex-asphalt.png' },
   sidewalk: { key: 'zmat_sidewalk', path: 'assets/textures/tex-sidewalk.png' },
   water: { key: 'zmat_water', path: 'assets/textures/tex-water.png' },
@@ -74,7 +76,7 @@ export class TerrainChunkManager {
 
   isReady(): boolean {
     if (this.patternsReady) return true;
-    const keys: (keyof typeof ZOMBOID_MAT_TEXTURES)[] = ['grass', 'asphalt', 'sidewalk', 'water'];
+    const keys: (keyof typeof ZOMBOID_MAT_TEXTURES)[] = ['asphalt', 'sidewalk', 'water'];
     for (const k of keys) {
       const tk = ZOMBOID_MAT_TEXTURES[k].key;
       if (!this.scene.textures.exists(tk)) return false;
@@ -166,7 +168,7 @@ export class TerrainChunkManager {
     const wMinY = Math.min(w1.y, w2.y, w3.y, w4.y);
     const wMaxY = Math.max(w1.y, w2.y, w3.y, w4.y);
 
-    const grassPat = this.getPattern(ctx, 'grass', 0.55);
+    // fix-nograss: no grassPat — ground is flat color, no tiled tex-grass.png pattern.
     const sidewalkPat = this.getPattern(ctx, 'sidewalk', 0.45);
     const asphaltPat = this.getPattern(ctx, 'asphalt', 0.52);
     const waterPat = this.getPattern(ctx, 'water', 0.65);
@@ -189,20 +191,22 @@ export class TerrainChunkManager {
       ctx.closePath();
     };
 
-    // 1) Base ground: real painted Zomboid grass/earth texture (world-aligned so chunks have ZERO seams)
+    // 1) Base ground: flat old grass color COVER_BASE_GRASS #6a8f4f (fix-nograss —
+    // tex-grass.png removed; world-aligned so chunks have ZERO seams)
     ctx.save();
     ctx.translate(-ox, -oy);
-    ctx.fillStyle = grassPat ?? '#4f653b';
+    ctx.fillStyle = '#6a8f4f';
     ctx.fillRect(ox, oy, TERRAIN_CHUNK_PX, TERRAIN_CHUNK_PX);
     ctx.restore();
 
     // 2) WorldCover: sidewalks, alleys, courtyards, parks, markets, construction sites
     if (src.worldCover) {
-      const tintByKind: Record<DrawnCoverType, { pat: CanvasPattern | null; glaze: string }> = {
+      const tintByKind: Record<DrawnCoverType, { pat: CanvasPattern | null; glaze: string; flat?: string }> = {
         sidewalk: { pat: sidewalkPat, glaze: 'rgba(130,126,114,0.14)' },
         alley: { pat: sidewalkPat, glaze: 'rgba(54,54,50,0.36)' },
         yard: { pat: sidewalkPat, glaze: 'rgba(136,102,72,0.28)' },
-        park: { pat: grassPat, glaze: 'rgba(34,62,28,0.24)' },
+        // fix-nograss: park is flat old green #3a6030 (worldcover.ts) — no grass pattern, no dark glaze.
+        park: { pat: null, glaze: '', flat: '#3a6030' },
         market: { pat: sidewalkPat, glaze: 'rgba(134,114,80,0.30)' },
         site: { pat: sidewalkPat, glaze: 'rgba(128,108,74,0.36)' },
       };
@@ -217,9 +221,15 @@ export class TerrainChunkManager {
           ctx.beginPath();
           ctx.ellipse(p.x - ox, p.y - oy, rx, ry, 0, 0, Math.PI * 2);
         }
-        fillWorldAligned(spec.pat, '#6d6b62');
-        ctx.fillStyle = spec.glaze;
-        ctx.fill();
+        if (spec.flat) {
+          // fix-nograss: flat color fill (park) — no pattern, no glaze.
+          ctx.fillStyle = spec.flat;
+          ctx.fill();
+        } else {
+          fillWorldAligned(spec.pat, '#6d6b62');
+          ctx.fillStyle = spec.glaze;
+          ctx.fill();
+        }
       }
     }
 

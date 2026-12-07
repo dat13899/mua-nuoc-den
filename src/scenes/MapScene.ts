@@ -2047,7 +2047,8 @@ export class MapScene extends Phaser.Scene {
       this.load.spritesheet(FURNITURE_SHEET.key, FURNITURE_SHEET.path, { frameWidth: FURNITURE_SHEET.frameW, frameHeight: FURNITURE_SHEET.frameH });
       this.load.spritesheet(PROPS_SHEET.key, PROPS_SHEET.path, { frameWidth: PROPS_SHEET.frameW, frameHeight: PROPS_SHEET.frameH });
     }
-    // GĐ44: real painted seamless Project Zomboid material textures (grass, asphalt, sidewalk, water, roofs, plaster, gạch bông)
+    // GĐ44: real painted seamless Project Zomboid material textures (asphalt, sidewalk, water, roofs, plaster, gạch bông)
+    // fix-nograss: grass texture removed — ground is flat color again.
     for (const tex of Object.values(ZOMBOID_MAT_TEXTURES)) {
       this.load.image(tex.key, tex.path);
     }

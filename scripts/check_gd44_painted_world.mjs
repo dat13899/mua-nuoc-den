@@ -1,5 +1,6 @@
 // GĐ44 check (node, no browser): Real painted Project Zomboid material textures
-// (8 seamless 256x256 PNGs), zero magenta chroma-key leaks in painted sprite atlases,
+// (7 seamless 256x256 PNGs — fix-nograss removed tex-grass.png, ground is flat
+// color again), zero magenta chroma-key leaks in painted sprite atlases,
 // and TerrainChunkManager + BuildingTextureCache wiring in MapScene.
 import { readFileSync, existsSync } from 'node:fs';
 import { PNG } from 'pngjs';
@@ -16,7 +17,7 @@ const check = (name, cond, got = '') => {
 };
 
 const mats = [
-  'tex-grass.png',
+  // fix-nograss: tex-grass.png deleted — ground is flat color, not a tiled texture.
   'tex-asphalt.png',
   'tex-sidewalk.png',
   'tex-water.png',
@@ -37,8 +38,24 @@ for (const m of mats) {
   const png = PNG.sync.read(readFileSync(p));
   if (png.width !== 256 || png.height !== 256) all256 = false;
 }
-check('textures: all 8 painted Zomboid material PNGs exist on disk', allExist);
-check('textures: all 8 material PNGs are crisp 256x256 seamless tiles', all256);
+check('textures: all 7 painted Zomboid material PNGs exist on disk', allExist);
+check('textures: all 7 material PNGs are crisp 256x256 seamless tiles', all256);
+
+// fix-nograss: grass texture is gone — ground + park are flat old colors.
+const terrainSrc = readFileSync('src/terrainChunks.ts', 'utf8');
+check('fix-nograss: tex-grass.png deleted from public/assets/textures',
+  !existsSync('public/assets/textures/tex-grass.png'));
+check('fix-nograss: no grass entry in ZOMBOID_MAT_TEXTURES (no zmat_grass, no tex-grass.png path)',
+  !terrainSrc.includes('zmat_grass') &&
+  !terrainSrc.includes("path: 'assets/textures/tex-grass.png'"));
+check('fix-nograss: no grass pattern baked (no grassPat, isReady has no grass key)',
+  !terrainSrc.includes('const grassPat') &&
+  !terrainSrc.includes("getPattern(ctx, 'grass'") &&
+  terrainSrc.includes("['asphalt', 'sidewalk', 'water']"));
+check('fix-nograss: base ground is flat old grass COVER_BASE_GRASS #6a8f4f',
+  terrainSrc.includes("ctx.fillStyle = '#6a8f4f'"));
+check('fix-nograss: park is flat old green #3a6030 with no dark glaze',
+  terrainSrc.includes("flat: '#3a6030'") && !terrainSrc.includes("rgba(34,62,28,0.24)"));
 
 const spritePaths = [
   'public/assets/sprites/trees-iso.png',
