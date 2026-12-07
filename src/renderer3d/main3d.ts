@@ -24,7 +24,7 @@ import {
 import { projectZombieDots } from './mapDots';
 import { Vehicle3DManager, VEHICLES3D, VEHICLE_PART_LABEL, attemptHotwire, hotwireChance, isHeavilyDamaged, isVehicleDead, maxSpeedFor, needsHotwire, rechargeBattery, repairPart, replaceBattery, runOverZombie, stallRoll, startEngine, trunkAdd, trunkCapacityKg, trunkRemove, trunkWeight, wearTiresByDistance, type Vehicle3D, type VehiclePart } from './vehicles3d';
 import { WorldEffects3D } from './weather3d';
-import { GENERATOR3D, hoursLeft, refuelWithCan, siphonAmount } from './generator3d';
+import { GENERATOR3D, generatorsForZone, hoursLeft, mergeGeneratorSave, refuelWithCan, siphonAmount, snapshotGeneratorStore, type PlacedGeneratorSave } from './generator3d';
 import {
   CAMPFIRE3D, COOKING_ITEMS, COOK_RECIPES_3D,
   burnCampfire3D, campfireHoursLeft3D, campfireLowFuelDue3D, campfireNoiseDue3D,
@@ -409,6 +409,20 @@ let containerLootCache = new Map<string, InvStack[]>();
 let activeLootTarget: { key: string; title: string; bIdx?: number; fIdx?: number } | null = null;
 let drivingVehicle: Vehicle3D | null = null;
 let touchMoveX = 0, touchMoveZ = 0;
+
+// --- Placed generators, per zone (loop3-gen-vanish) ------------------------
+// Plain-data store (see generator3d.ts): the live THREE generators in
+// fxMgr are wiped by clearAll() on every loadZone, so this store —
+// one entry per placed generator, tagged with its zone, fuel = live
+// tank level at snapshot time — is what survives zone changes and
+// what saveGame serialises (all zones, no SAVE_VERSION bump — old
+// saves just load with zone-less entries treated as the save's zone).
+let placedGenerators: PlacedGeneratorSave[] = [];
+
+/** Live generators as plain data (fuel = current tank level). */
+function liveGenerators(): { x: number; z: number; fuel: number }[] {
+  return fxMgr.generators.map((g) => ({ x: g.x, z: g.z, fuel: g.fuel.fuel }));
+}
 
 // --- Farming & deep fishing (loop1-farming) ---------------------------------
 // Plots live in memory + save (field `plots`, no SAVE_VERSION bump —
@@ -910,6 +924,10 @@ function toggleMapOverview(): void {
 function saveGame(silent = true): void {
   if (!currentMap || state.dead || gamePhase !== 'playing') return;
   try {
+    // loop3-gen-vanish: snapshot the live generators' fuel into the
+    // per-zone store before serialising, so the save holds the
+    // current tank levels of every zone, not just this zone's.
+    placedGenerators = snapshotGeneratorStore(placedGenerators, state.zoneSlug, liveGenerators());
     localStorage.setItem(SAVE_KEY, JSON.stringify({
       v: 5, state, deep, inventory, med3d: serializeMedical3d(med3d),
       savedAt: Date.now(), mapFp: MAP_FINGERPRINT,
@@ -922,7 +940,12 @@ function saveGame(silent = true): void {
       doorDamage: zombieAi.serializeDoors(),
       searchedFurn: [...interiorMgr.searchedFurn],
       walls: fxMgr.walls.map((w) => ({ x: +w.x.toFixed(1), z: +w.z.toFixed(1), yaw: +w.yaw.toFixed(2) })),
-      generators: fxMgr.generators.map((g) => ({ x: +g.x.toFixed(1), z: +g.z.toFixed(1), fuel: Math.round(g.fuel.fuel) })),
+      // loop3-gen-vanish: snapshot the live fuel first, then save ALL
+      // zones from the store — saving only the current zone's live
+      // generators used to let the 20s autosave overwrite the save
+      // with an empty list after a teleport, deleting the other
+      // zones' generators for good.
+      generators: placedGenerators.map((g) => ({ x: g.x, z: g.z, fuel: Math.round(g.fuel), zone: g.zone })),
       lootedBunkers: worldMgr.bunkers.map((b, i) => (b.looted ? i : -1)).filter((i) => i >= 0),
       recruitedNpcs: worldMgr.npcs.map((n, i) => (n.recruited ? i : -1)).filter((i) => i >= 0),
       // loop1-farming: plots + farm clock (optional fields — old saves
@@ -2134,6 +2157,11 @@ function syncHud(): void {
 // --- Zone Loading & World Setup ---------------------------------------------
 async function loadZone(fileSlug: string, restore: Record<string, unknown> | null = null, preservePlayer = false): Promise<void> {
   loadingEl.style.display = 'flex';
+  // loop3-gen-vanish: snapshot the zone being left BEFORE clearAll()
+  // wipes its live generators — the old code snapshotted nothing, so
+  // a portal / debug teleport (restore === null) lost them outright.
+  const prevZone = state.zoneSlug;
+  placedGenerators = snapshotGeneratorStore(placedGenerators, prevZone, liveGenerators());
   state.zoneSlug = fileSlug;
   const res = await fetch(`/maps/${fileSlug}.json`);
   const map: GameMap = await res.json();
@@ -2232,7 +2260,14 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
     zombieAi.loadDoors(restore.doorDamage);
     if (Array.isArray(restore.searchedFurn)) for (const k of restore.searchedFurn) interiorMgr.searchedFurn.add(String(k));
     if (Array.isArray(restore.walls)) for (const w of restore.walls as { x: number; z: number; yaw: number }[]) fxMgr.placeWall(w.x, w.z, w.yaw);
-    if (Array.isArray(restore.generators)) for (const g of restore.generators as { x: number; z: number; fuel?: number }[]) fxMgr.placeGenerator(g.x, g.z, g.fuel ?? GENERATOR3D.canFuel, absGameMinutes());
+    // loop3-gen-vanish: merge the save's generators into the
+    // per-zone store (old saves have no `zone` — they belong to the
+    // save's zone). The actual re-place happens below, for the zone
+    // being entered, on BOTH the restore and the null-restore path.
+    if (Array.isArray(restore.generators)) {
+      const saveZone = (restore.state as { zoneSlug?: string } | undefined)?.zoneSlug ?? fileSlug;
+      placedGenerators = mergeGeneratorSave(placedGenerators, restore.generators, saveZone);
+    }
     if (Array.isArray(restore.lootedBunkers)) for (const bi of restore.lootedBunkers) if (worldMgr.bunkers[Number(bi)]) worldMgr.bunkers[Number(bi)].looted = true;
     if (Array.isArray(restore.recruitedNpcs)) for (const ni of restore.recruitedNpcs) if (worldMgr.npcs[Number(ni)]) worldMgr.npcs[Number(ni)].recruited = true;
     // loop1-farming: restore plots (validate + normalise; a save
@@ -2275,6 +2310,11 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
     // Fresh start already configured by startNewGame()
   }
   farmLastDay = state.day;
+  // loop3-gen-vanish: re-place this zone's stored generators (fuel =
+  // stored level; a dry one restores switched off via
+  // newGeneratorFuel). Runs on both paths — portal / debug teleport
+  // pass restore === null, which is exactly where they used to vanish.
+  for (const g of generatorsForZone(placedGenerators, fileSlug)) fxMgr.placeGenerator(g.x, g.z, g.fuel, absGameMinutes());
   // loop2-cooking: visuals follow the restored fires (zone-filtered).
   refreshCampfireVisuals();
 
@@ -2370,6 +2410,8 @@ async function startNewCharacterRun(): Promise<void> {
   // loop2-cooking: fresh character, no fires and no spoil clocks.
   campfires = [];
   cookingSpoil = {};
+  // loop3-gen-vanish: fresh character, no placed generators anywhere.
+  placedGenerators = [];
   refreshCampfireVisuals();
   refreshPlotMeshes();
   state.equippedId = null;

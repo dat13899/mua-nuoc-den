@@ -112,3 +112,71 @@ export function siphonAmount(vehicleFuel: number): number {
 export function hoursLeft(g: GeneratorFuelState): number {
   return g.fuel / GENERATOR3D.burnPerHour;
 }
+
+// --- Per-zone placed-generator store (loop3-gen-vanish) -----------------
+// A placed generator is a live THREE object in WorldEffects3D
+// (weather3d.ts), wiped by clearAll() on every loadZone — unlike
+// campfires / farm plots, which are plain data with a `zone` field
+// and survive zone changes. This plain-data store is the source of
+// truth across zones: snapshot the live generators before leaving a
+// zone, re-place the stored ones on entering it. Fuel is the live
+// tank level at snapshot time; a dry generator (fuel 0) restores
+// switched off, exactly like the old single-zone restore via
+// newGeneratorFuel. Zomboid logic: a generator is a physical object
+// bolted to the ground where it was placed — leaving the area never
+// despawns it, it keeps its fuel (it only burns while the player is
+// there to run the tick; the stored level is the level it had when
+// the player left).
+
+/** One placed generator as plain save data. `zone` is the zone slug
+ *  it was placed in; old saves omit it and the loader treats it as
+ *  the save's zone (same convention as campfires / farm plots). */
+export interface PlacedGeneratorSave {
+  x: number;
+  z: number;
+  fuel: number;
+  zone: string;
+}
+
+/** Snapshot the live generators of one zone into the store,
+ *  replacing that zone's stored entries. Returns the new store
+ *  (the input array is not mutated). */
+export function snapshotGeneratorStore(
+  store: PlacedGeneratorSave[],
+  zone: string,
+  live: { x: number; z: number; fuel: number }[],
+): PlacedGeneratorSave[] {
+  const kept = store.filter((g) => g.zone !== zone);
+  for (const g of live) {
+    kept.push({ x: +g.x.toFixed(1), z: +g.z.toFixed(1), fuel: g.fuel, zone });
+  }
+  return kept;
+}
+
+/** Generators stored for one zone — what loadZone re-places there. */
+export function generatorsForZone(store: PlacedGeneratorSave[], zone: string): PlacedGeneratorSave[] {
+  return store.filter((g) => g.zone === zone);
+}
+
+/** Merge a save's generator list into the store. An entry already
+ *  present (same zone, < 0.6 m away) keeps the store fuel — a save
+ *  is never fresher than the live snapshot taken when the player
+ *  left the zone; missing entries are added, with old saves'
+ *  zone-less entries belonging to the save's zone. Returns the new
+ *  store (the input array is not mutated). */
+export function mergeGeneratorSave(
+  store: PlacedGeneratorSave[],
+  list: unknown,
+  fallbackZone: string,
+): PlacedGeneratorSave[] {
+  if (!Array.isArray(list)) return store;
+  const out = [...store];
+  for (const e of list as { x?: unknown; z?: unknown; fuel?: unknown; zone?: unknown }[]) {
+    if (!e || !Number.isFinite(e.x) || !Number.isFinite(e.z)) continue;
+    const zone = typeof e.zone === 'string' && e.zone ? e.zone : fallbackZone;
+    const fuel = clampFuel(typeof e.fuel === 'number' && Number.isFinite(e.fuel) ? e.fuel : GENERATOR3D.canFuel);
+    if (out.some((g) => g.zone === zone && Math.hypot(g.x - (e.x as number), g.z - (e.z as number)) < 0.6)) continue;
+    out.push({ x: +(e.x as number).toFixed(1), z: +(e.z as number).toFixed(1), fuel, zone });
+  }
+  return out;
+}

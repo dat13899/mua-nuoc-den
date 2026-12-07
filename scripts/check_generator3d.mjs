@@ -47,6 +47,9 @@ const {
   siphonAmount,
   hoursLeft,
   clampFuel,
+  snapshotGeneratorStore,
+  generatorsForZone,
+  mergeGeneratorSave,
 } = M;
 const weatherSrc = readFileSync('src/renderer3d/weather3d.ts', 'utf8');
 const mainSrc = readFileSync('src/renderer3d/main3d.ts', 'utf8');
@@ -109,8 +112,9 @@ check('weather3d: placeGenerator takes a fuel level', /placeGenerator\(x: number
 check('weather3d: updateGenerators burns + pulses noise', /updateGenerators\(/.test(weatherSrc) && /burnFuel\(g\.fuel/.test(weatherSrc) && /noiseDue\(g\.fuel/.test(weatherSrc), 'no updateGenerators');
 check('weather3d: dry generator light goes dark', /applyGeneratorVisual/.test(weatherSrc) && /g\.light\.visible = g\.fuel\.running/.test(weatherSrc), 'no visual switch');
 check('weather3d: isPoweredAt only counts running generators', /isPoweredAt/.test(weatherSrc) && /g\.fuel\.running/.test(weatherSrc), 'no isPoweredAt');
-check('main3d: save stores fuel in the generators entry', /generators: fxMgr\.generators\.map\(\(g\) => \(\{[^{}]*fuel: Math\.round\(g\.fuel\.fuel\)/.test(mainSrc), 'fuel not saved');
-check('main3d: load restores the saved fuel level', /placeGenerator\(g\.x, g\.z, g\.fuel \?\?/.test(mainSrc), 'fuel not loaded');
+check('main3d: save stores fuel + zone per generator (all zones)', /generators: placedGenerators\.map\(\(g\) => \(\{[^{}]*fuel: Math\.round\(g\.fuel\), zone: g\.zone/.test(mainSrc), 'generators not saved per-zone');
+check('main3d: saveGame snapshots live fuel into the store first', /placedGenerators = snapshotGeneratorStore\(placedGenerators, state\.zoneSlug, liveGenerators\(\)\)/.test(mainSrc), 'save does not snapshot');
+check('main3d: load restores the saved fuel level via the store', /mergeGeneratorSave\(placedGenerators, restore\.generators/.test(mainSrc) && /for \(const g of generatorsForZone\(placedGenerators, fileSlug\)\) fxMgr\.placeGenerator\(g\.x, g\.z, g\.fuel/.test(mainSrc), 'fuel not loaded via store');
 check('main3d: no new save field / no version bump', !/generatorsFuel/.test(mainSrc) && /v: 5/.test(mainSrc), 'save shape changed');
 check('main3d: main loop burns fuel + alerts zombies on noise', /updateGenerators\(/.test(mainSrc) && /alertZombies\(x, z, GENERATOR3D\.noiseRadius\)/.test(mainSrc), 'no loop wiring');
 // fix-gen-cooking (vanilla): cooking works with a lit campfire nearby
@@ -124,6 +128,52 @@ check('main3d: E near generator refuels / reports', /refuelWithCan\(f\)/.test(ma
 check('main3d: vehicle menu siphons fuel (moved from E by loop2-vehicles)', /siphonAmount\(v\.fuel\)/.test(mainSrc), 'no siphon');
 check('main3d: craft still costs 3 scrap + 1 can', /countItem\('scrap'\) >= 3 && countItem\('fuel'\) >= 1/.test(mainSrc), 'craft recipe changed');
 check('main3d: Day-14 blackout unchanged', /day < 14/.test(mainSrc), 'blackout day changed');
+
+// --- Per-zone survival (loop3-gen-vanish) ---------------------------------
+// Bug on live: a generator placed in one zone vanished after a
+// portal / debug teleport to another zone and back — loadZone
+// clearAll()s the live generators and the restore === null path
+// never re-placed them, and the save held only the current zone
+// (no zone field), so the autosave then deleted them for good.
+// Pure simulation of place -> burn -> leave -> enter other zone ->
+// return, using the same store helpers main3d.ts wires in.
+check('store helpers exist (snapshot / forZone / merge)', typeof snapshotGeneratorStore === 'function' && typeof generatorsForZone === 'function' && typeof mergeGeneratorSave === 'function', 'helpers missing');
+if (typeof snapshotGeneratorStore === 'function' && typeof generatorsForZone === 'function' && typeof mergeGeneratorSave === 'function') {
+  // Place in Hoàng Cầu at 55, burn 5 game-hours -> 35, leave.
+  let store = [];
+  const liveHC = [{ x: 10, z: -20, fuel: 55 }];
+  const gState = newGeneratorFuel(55, 0);
+  burnFuel(gState, 5);
+  liveHC[0].fuel = gState.fuel;
+  store = snapshotGeneratorStore(store, 'hoang-cau', liveHC);
+  check('snapshot stores the placed generator with live fuel', store.length === 1 && store[0].fuel === 35 && store[0].zone === 'hoang-cau', JSON.stringify(store));
+  // Teleport to Phố Cổ: nothing of Hoàng Cầu is placed there.
+  const livePC = [];
+  store = snapshotGeneratorStore(store, 'pho_co', livePC);
+  check('other zone has no generator after teleport', generatorsForZone(store, 'pho_co').length === 0, 'leaked across zones');
+  check('store still holds the Hoàng Cầu generator', generatorsForZone(store, 'hoang-cau').length === 1, 'lost on leave');
+  // Teleport back: same spot, same fuel (no burn while away).
+  const back = generatorsForZone(store, 'hoang-cau');
+  check('returning restores the generator at the same spot + fuel', back.length === 1 && back[0].x === 10 && back[0].z === -20 && back[0].fuel === 35, JSON.stringify(back));
+  // A second generator in another zone coexists; re-snapshot of one
+  // zone never touches the other's entries.
+  store = snapshotGeneratorStore(store, 'pho_co', [{ x: 5, z: 5, fuel: 80 }]);
+  check('two zones keep their own generators', generatorsForZone(store, 'hoang-cau').length === 1 && generatorsForZone(store, 'pho_co').length === 1, JSON.stringify(store));
+  // Old save without `zone` belongs to the save's zone; a dry one
+  // restores at 0 (switched off via newGeneratorFuel).
+  let store2 = mergeGeneratorSave([], [{ x: 1, z: 2, fuel: 40 }], 'ga_hanoi');
+  check('old save entry without zone lands in the save zone', store2.length === 1 && store2[0].zone === 'ga_hanoi' && store2[0].fuel === 40, JSON.stringify(store2));
+  store2 = mergeGeneratorSave(store2, [{ x: 1, z: 2, fuel: 0, zone: 'ga_hanoi' }], 'ga_hanoi');
+  check('merge never overwrites the live snapshot with stale save fuel', store2.length === 1 && store2[0].fuel === 40, JSON.stringify(store2));
+  const dryRestored = newGeneratorFuel(generatorsForZone(mergeGeneratorSave([], [{ x: 0, z: 0, fuel: 0, zone: 'bach_mai' }], 'bach_mai'), 'bach_mai')[0].fuel, 0);
+  check('dry generator restores switched off', dryRestored.fuel === 0 && !dryRestored.running, `${dryRestored.fuel}/${dryRestored.running}`);
+  // Invalid save entries are skipped, not crashed on.
+  const store3 = mergeGeneratorSave([], [{ x: NaN, z: 1 }, null, { x: 3, z: 4, fuel: 55, zone: 'hoang-cau' }], 'hoang-cau');
+  check('bad save entries are skipped', store3.length === 1 && store3[0].x === 3, JSON.stringify(store3));
+}
+check('main3d: loadZone snapshots the zone being left before clearAll', /const prevZone = state\.zoneSlug;\s*\n\s*placedGenerators = snapshotGeneratorStore\(placedGenerators, prevZone, liveGenerators\(\)\)/.test(mainSrc), 'no snapshot before clearAll');
+check('main3d: re-place runs for the entered zone (both restore paths)', /for \(const g of generatorsForZone\(placedGenerators, fileSlug\)\) fxMgr\.placeGenerator\(g\.x, g\.z, g\.fuel, absGameMinutes\(\)\)/.test(mainSrc), 'no per-zone re-place');
+check('main3d: fresh character clears the generator store', /placedGenerators = \[\];/.test(mainSrc), 'store not cleared on new character');
 
 console.log(`\n${total - fail}/${total} checks passed`);
 process.exit(fail ? 1 : 0);
