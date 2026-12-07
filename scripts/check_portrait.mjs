@@ -3,7 +3,8 @@ import { join as __checkJoin } from 'node:path';
 import { pathToFileURL as __checkFileURL } from 'node:url';
 // portrait-fix self-check (node, no browser): the portrait layout bugs
 // found by the device-browser eye-check on the user's Android phone
-// (00:25-00:30, live master 10d7055).
+// (00:25-00:30, live master 10d7055) — and the fix-touch-portrait
+// rework (2026-12-07) that made portrait PLAYABLE instead of blocked.
 //
 // The bugs (portrait, e.g. 390x844):
 // (1) The "Xoay ngang điện thoại để chơi" hint showed in the middle of
@@ -15,20 +16,26 @@ import { pathToFileURL as __checkFileURL } from 'node:url';
 // (2) The character creation screen overlapped in portrait: 100px
 //     columns, the 4x84px swatch row running off the right edge
 //     (x=260..596 on a 390px screen), the BẮT ĐẦU button at x=450.
-// The fix: portrait is a clean "please rotate" state — ONE centred
-// full-screen prompt (src/ui.ts rotateOverlayLayout + src/
+// The ORIGINAL fix: portrait is a clean "please rotate" state — ONE
+// centred full-screen prompt (src/ui.ts rotateOverlayLayout + src/
 // rotateOverlay.ts), everything else hidden (HUD / stats / hint /
 // notice / panels / pause / sleep / death in MapScene; the whole ui
 // container in CreationScene / MenuScene), the touch overlay hidden
 // via the portrait gate in overlayVisible, and scene input gated on
 // portrait. Landscape is untouched.
 //
-// This check computes the layout from the REAL code/values (pure
-// functions via check-entry.ts, same pattern as check_mobile.mjs) at
-// portrait (390x844, 360x740) and landscape (1920x1000, 1396x881),
-// documents the old broken geometry from the real constants, and
-// asserts the wiring in source. It FAILS on the old code (the pure
-// functions + wiring do not exist there).
+// The fix-touch-portrait REWORK (MapScene only): portrait is PLAYABLE
+// — floating joystick + stacked touch layout, overlay visible, input
+// un-gated, HUD visible, panels open, and the full-screen prompt is
+// replaced by a small dismissible hint banner (RotateOverlay hint mode,
+// "Xoay ngang để chơi tốt hơn"). The stats panel stays hidden in
+// portrait (it still overlaps the HUD world cluster — see the bug-doc
+// asserts below; health is one tap away via the Sức khỏe panel).
+// Creation/Menu KEEP the blocking full-screen prompt (their layout
+// genuinely does not fit portrait). The detailed new-behaviour asserts
+// live in scripts/check_touch2.mjs; this file keeps the shared
+// geometry + the block-mode prompt (Creation/Menu) + the new MapScene
+// portrait wiring.
 // Run: node scripts/check_portrait.mjs
 import { buildSync } from 'esbuild';
 import { writeFileSync, unlinkSync, readFileSync, existsSync } from 'node:fs';
@@ -125,7 +132,9 @@ if (hasPure) {
       rotateOverlayLayout(W, H).visible === false, rotateOverlayLayout(W, H).visible);
   }
 
-  // --- touch overlay hides in portrait (behaviour, fails on old code) --------
+  // --- touch overlay is VISIBLE in portrait now (fix-touch-portrait:
+  // portrait is playable — the old portrait gate in overlayVisible is
+  // gone; the detailed asserts live in check_touch2.mjs) ----------------
   const settings = { mode: 'on', size: 'M', leftHanded: false };
   const baseCtx = {
     driving: false, paused: false, gameOver: false, sleeping: false,
@@ -134,8 +143,8 @@ if (hasPure) {
     canDigPlot: false, canDigWorms: false, canDismantle: false,
     nearCar: false, nearCarLockedNoKey: false, portrait: true,
   };
-  check('overlayVisible: hidden in portrait even with touch on',
-    M.overlayVisible(settings, true, baseCtx) === false,
+  check('overlayVisible: SHOWN in portrait with touch on (portrait is playable now)',
+    M.overlayVisible(settings, true, baseCtx) === true,
     M.overlayVisible(settings, true, baseCtx));
   check('overlayVisible: shown in landscape with touch on (unchanged)',
     M.overlayVisible(settings, true, { ...baseCtx, portrait: false }) === true,
@@ -146,13 +155,15 @@ if (hasPure) {
 }
 
 // --- the bug, documented from the real layout math ---------------------------
-// These asserts describe why portrait STILL needs the rotate prompt
-// after the uiux-hud rework: the world cluster is capped at 360px
-// now (it used to be ~600px of un-wrapped lines), but at 390px it
+// These asserts describe why portrait STILL hides the stats panel
+// after the fix-touch-portrait rework: the world cluster is capped at
+// 360px now (it used to be ~600px of un-wrapped lines), but at 390px it
 // still overlaps the 360px stats panel (both start at y=10), the
 // compact hint bar (664px) and the context strip are far wider than
 // the screen, and the creation swatches still run off the right edge.
-// The fix hides all of it in portrait instead of reflowing it.
+// The fix-touch-portrait answer: HUD stays visible in portrait, the
+// stats panel hides (health is one tap away via Sức khỏe), and
+// Creation/Menu keep the blocking rotate prompt.
 const worstWorld = {
   locationClock: 'Hồ Hoàng Cầu, Hà Nội · Ngày 365 | 23:59',
   street: 'Tập Thể Bộ Công An, Ngõ 31 Phố Hoàng Cầu',
@@ -215,33 +226,34 @@ check('landscape: hint bar line fits 1396px', M.estimateTextWidth(hintLine1396, 
 }
 
 // --- wiring in source (fails on old code) -------------------------------------
-check('wiring: MapScene drives the rotate overlay',
-  mapSceneSrc.includes('new RotateOverlay(this, 5000)') &&
+// fix-touch-portrait: MapScene uses the RotateOverlay HINT mode (small
+// dismissible banner, portrait playable); Creation/Menu keep BLOCK mode.
+check('wiring: MapScene drives the rotate hint banner (hint mode)',
+  mapSceneSrc.includes("new RotateOverlay(this, 5000, 'hint')") &&
   mapSceneSrc.includes('private updateRotateOverlay(): void') &&
-  mapSceneSrc.includes('this.rotateOverlay?.update('),
-  'no RotateOverlay wiring in MapScene');
-check('wiring: MapScene hides HUD/stats/hint/panels in portrait',
-  mapSceneSrc.includes('this.hud.setVisible(!portrait)') &&
-  mapSceneSrc.includes('this.hintText.setVisible(!portrait && !this.touchControlsOn)') &&
-  mapSceneSrc.includes('this.statsGfx.setVisible(!portrait)') &&
-  mapSceneSrc.includes('this.deathPanel,'),
-  'HUD/panels not hidden in portrait');
-check('wiring: MapScene gates scene input on portrait',
-  mapSceneSrc.includes('if (this.portraitMode) return;') &&
-  mapSceneSrc.includes('if (this.portraitMode) return false;'),
-  'input not gated on portrait');
+  mapSceneSrc.includes('this.rotateOverlay?.updateHint('),
+  'no hint-mode RotateOverlay wiring in MapScene');
+check('wiring: MapScene HUD stays visible in portrait, stats hidden (overlap — see bug doc)',
+  mapSceneSrc.includes('this.hud.setVisible(true)') &&
+  mapSceneSrc.includes('this.statsGfx.setVisible(!portrait)'),
+  'HUD/stats visibility wrong in portrait');
+check('wiring: MapScene does NOT gate scene input on portrait any more',
+  !mapSceneSrc.includes('if (this.portraitMode) return;') &&
+  !mapSceneSrc.includes('if (this.portraitMode) return false;'),
+  'input still gated on portrait');
 check('wiring: MapScene passes portrait to the touch context',
   mapSceneSrc.includes('portrait: isPortrait(this.scale.width, this.scale.height)'),
   'no portrait in getTouchContext');
-check('wiring: touch overlay hides in portrait (overlayVisible gate)',
-  touchSrc.includes('&& !ctx.portrait') && touchSrc.includes('portrait: boolean;'),
-  'no portrait gate in overlayVisible');
-check('wiring: rotate dim is interactive (swallows taps via topOnly)',
-  rotateSrc.includes('.setInteractive(') && rotateSrc.includes('topOnly'),
-  'dim not interactive');
-check('wiring: rotate dim is above every UI layer',
-  rotateSrc.includes('setDepth(depth)') && mapSceneSrc.includes('new RotateOverlay(this, 5000)'),
-  'dim depth not topmost');
+check('wiring: touch overlay no longer hides in portrait (overlayVisible gate removed)',
+  !touchSrc.includes('&& !ctx.portrait') && touchSrc.includes('portrait: boolean;'),
+  'portrait gate still in overlayVisible');
+check('wiring: rotate dim is interactive in BLOCK mode only (hint mode disables it)',
+  rotateSrc.includes('.setInteractive(') && rotateSrc.includes('disableInteractive'),
+  'dim interactivity wrong');
+check('wiring: rotate hint banner exists (small, dismissible, top edge)',
+  rotateSrc.includes('ROTATE_HINT') && rotateSrc.includes('updateHint') &&
+  rotateSrc.includes('hintDismissed'),
+  'no hint banner in rotateOverlay.ts');
 check('wiring: CreationScene hides its UI in portrait + shows the prompt',
   creationSrc.includes('this.ui?.setVisible(!portrait)') &&
   creationSrc.includes('private applyRotateState(): void') &&
@@ -252,8 +264,8 @@ check('wiring: MenuScene hides its UI in portrait + shows the prompt',
   menuSrc.includes('private applyRotateState(): void') &&
   menuSrc.includes('new RotateOverlay(this, 100)'),
   'no rotate state in MenuScene');
-check('wiring: old touch rotate hint is superseded (overlay hidden in portrait)',
-  touchSrc.includes('the MapScene prompt'),
+check('wiring: old touch rotate hint is superseded by the RotateOverlay hint banner',
+  touchSrc.includes('RotateOverlay') && touchSrc.includes('hint mode'),
   'overlay hint not marked superseded');
 
 unlinkSync(out);

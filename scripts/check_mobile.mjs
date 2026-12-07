@@ -824,8 +824,8 @@ check('touch.ts is type-only Phaser (no runtime import to bundle into checks)',
   'runtime Phaser import?');
 check('check-entry.ts re-exports touch.ts',
   checkEntrySrc.includes("export * from '../src/touch'"), 'missing export');
-check('main.ts enables 3 simultaneous pointers (joystick + button + pinch)',
-  mainSrc.includes('activePointers: 3'), 'no activePointers');
+check('main.ts enables 5 simultaneous pointers (floating joystick + pinch 2 + ĐÁNH + 1)',
+  mainSrc.includes('activePointers: 5'), 'no activePointers');
 check('index.html locks viewport scaling and disables touch scrolling',
   indexHtml.includes('maximum-scale=1') && indexHtml.includes('user-scalable=no') &&
   indexHtml.includes('touch-action: none'),
@@ -887,8 +887,10 @@ const uiFontCount = (touchSrc.match(/fontFamily: UI_FONT/g) || []).length;
 const touchTextCount = (touchSrc.match(/s\.add\.text\(0, 0,/g) || []).length;
 check('fix1-a: touch.ts imports UI_FONT from ./ui',
   /import \{[^}]*UI_FONT[^}]*\} from '\.\/ui'/.test(touchSrc), 'no UI_FONT import');
+// fix-touch-portrait: 7 text (rotateText đã bỏ — gợi ý xoay máy giờ
+// là banner của RotateOverlay hint mode, không còn vẽ trong touch.ts).
 check(`fix1-a: every touch label uses UI_FONT (${uiFontCount} fontFamily = ${touchTextCount} text creations)`,
-  uiFontCount >= 8 && uiFontCount === touchTextCount, `${uiFontCount} vs ${touchTextCount}`);
+  uiFontCount >= 7 && uiFontCount === touchTextCount, `${uiFontCount} vs ${touchTextCount}`);
 check('fix1-a: no bare monospace touch label left (all s.add.text have fontFamily)',
   !/s\.add\.text\(0, 0, '[^']*', \{\s*fontSize/.test(touchSrc), 'bare text style found');
 // (b) đã phủ bởi layoutOk mở rộng ở trên (label gap >= 4, nhãn vừa nút,

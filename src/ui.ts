@@ -98,6 +98,43 @@ export function isPortrait(W: number, H: number): boolean {
 /** Rotate-prompt title (one line) and subtitle. */
 export const ROTATE_TITLE = 'Xoay ngang điện thoại để chơi';
 export const ROTATE_SUB = 'Xoay điện thoại sang ngang để tiếp tục';
+/** Gợi ý xoay máy NHỎ, không chặn (fix-touch-portrait): màn dọc chơi
+ *  được, chỉ hiện banner này ở mép trên để gợi ý xoay ngang cho dễ
+ *  chơi hơn — bấm ✕ là tắt. Dùng cho MapScene (hint mode của
+ *  RotateOverlay); Creation/Menu vẫn dùng prompt chặn toàn màn hình
+ *  (ROTATE_TITLE/SUB) vì layout 3 cột/menu của chúng không vừa màn dọc. */
+export const ROTATE_HINT = 'Xoay ngang để chơi tốt hơn';
+
+export interface RotateHintLayout {
+  /** False in landscape — không hiện gì. */
+  visible: boolean;
+  /** Banner gợi ý (căn giữa, mép trên, đã tính cả nút ✕ bên phải). */
+  banner: { cx: number; cy: number; w: number; h: number; fontPx: number };
+  /** Nút ✕ tắt gợi ý (tâm, bán kính bấm). */
+  close: { cx: number; cy: number; r: number };
+}
+
+/**
+ * Pure layout của banner gợi ý xoay máy (hint mode). Banner nằm ở mép
+ * trên (dưới safe-area top nếu có), cao 34px, rộng theo chữ + nút ✕,
+ * không bao giờ rộng hơn màn hình trừ 16px lề. In landscape thì ẩn.
+ */
+export function rotateHintLayout(W: number, H: number, topInset = 0): RotateHintLayout {
+  const visible = isPortrait(W, H);
+  const fontPx = 13;
+  const closeR = 13;
+  const textW = Math.ceil(estimateTextWidth(ROTATE_HINT, fontPx));
+  // Chữ + lề 2 bên (10px) + khoảng cách tới ✕ (8px) + nút ✕ (2*13px).
+  const w = Math.min(W - 16, textW + 10 + 8 + 2 * closeR + 10);
+  const h = 34;
+  const cx = W / 2;
+  const cy = topInset + 8 + h / 2;
+  return {
+    visible,
+    banner: { cx, cy, w, h, fontPx },
+    close: { cx: cx + w / 2 - 10 - closeR, cy, r: closeR },
+  };
+}
 
 export interface RotateOverlayLayout {
   /** False in landscape — the prompt is hidden, nothing else changes. */

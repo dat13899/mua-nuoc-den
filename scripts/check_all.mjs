@@ -167,12 +167,21 @@ if (vhs.status !== 0) {
   failed = true;
   console.log(`!! check_vhs.mjs FAILED (exit ${vhs.status})`);
 }
-// portrait-fix check (portrait = clean rotate prompt, not a playable layout)
+// portrait-fix check (portrait = playable in MapScene, blocking prompt
+// only in Creation/Menu — see check_portrait.mjs header)
 console.log('\n=== check_portrait.mjs ===');
 const portrait = spawnSync(process.execPath, ['scripts/check_portrait.mjs'], { stdio: 'inherit' });
 if (portrait.status !== 0) {
   failed = true;
   console.log(`!! check_portrait.mjs FAILED (exit ${portrait.status})`);
+}
+// fix-touch-portrait check (A6 floating joystick + tap-no-longer-attacks
+// + A7 playable portrait)
+console.log('\n=== check_touch2.mjs ===');
+const touch2 = spawnSync(process.execPath, ['scripts/check_touch2.mjs'], { stdio: 'inherit' });
+if (touch2.status !== 0) {
+  failed = true;
+  console.log(`!! check_touch2.mjs FAILED (exit ${touch2.status})`);
 }
 // GĐ14 electrical check (14th skill: hotwire by either skill, flashlight /
 // handheld radio / motion sensor crafts, generator wear + repair)

@@ -72,17 +72,18 @@ export function shouldShowTouchControls(s: TouchSettings, hasTouch: boolean): bo
  * two skill rows). Every panel has its own "Đóng" button, so hiding the
  * overlay never traps the player; it also releases held keys (setVisible)
  * and the scene routes taps to the panel instead of the overlay.
+ *
+ * fix-touch-portrait: portrait NO LONGER hides the overlay — portrait is
+ * playable now (stacked layout in touchLayout + floating joystick), the
+ * full-screen rotate prompt is replaced by a small dismissible hint
+ * banner (RotateOverlay hint mode). ctx.portrait is kept in the context
+ * for callers that still need it, but it no longer gates visibility.
  */
 export function overlayVisible(
   settings: TouchSettings, hasTouch: boolean, ctx: TouchContext,
 ): boolean {
   return shouldShowTouchControls(settings, hasTouch)
-    && !ctx.paused && !ctx.gameOver && !ctx.sleeping && !ctx.panelOpen
-    // portrait-fix: in portrait the game shows ONE rotate prompt and
-    // nothing else — the touch buttons/joystick are hidden with the
-    // rest of the UI (the overlay's own rotate hint is superseded by
-    // the MapScene prompt, which is centred and covers the screen).
-    && !ctx.portrait;
+    && !ctx.paused && !ctx.gameOver && !ctx.sleeping && !ctx.panelOpen;
 }
 
 // ---------------------------------------------------------------------------
@@ -189,6 +190,99 @@ export function joystickVector(x: number, y: number): { x: number; y: number } {
   if (len < JOYSTICK_DEAD_ZONE) return { x: 0, y: 0 };
   const scale = Math.min(1, len) / len;
   return { x: x * scale, y: y * scale };
+}
+
+// ---------------------------------------------------------------------------
+// Joystick nổi (fix-touch-portrait) — đế xuất hiện tại điểm ngón chạm,
+// thả ngón thì đế biến mất. Pure (không Phaser) để check Node kiểm
+// chứng được.
+// ---------------------------------------------------------------------------
+
+/** Vùng joystick: NỬA TRÁI màn hình (tay phải; tay trái thì mirror sang
+ *  nửa phải), TRỪ vùng cấm HUD/stats trên cùng (tap lên bảng thông tin
+ *  không phải là bấm joystick — nó rơi xuống drag camera như cũ). Nửa
+ *  còn lại của màn hình vẫn là drag-pan camera. Nút/nút pill được hit
+ *  test TRƯỚC (TouchOverlay.handlePointerDown gọi hitAction trước),
+ *  nên tap lên nút trong nửa joystick vẫn bấm nút, không bắt joystick. */
+export function joystickZoneContains(
+  x: number, y: number, W: number, H: number, leftHanded: boolean,
+): boolean {
+  void H;
+  const inHalf = leftHanded ? x >= W / 2 : x < W / 2;
+  if (!inHalf) return false;
+  for (const z of touchExclusionZones(W)) {
+    if (x >= z.x && x <= z.x + z.w && y >= z.y && y <= z.y + z.h) return false;
+  }
+  return true;
+}
+
+export interface FloatingJoystickState {
+  active: boolean;
+  pointerId: number;
+  baseX: number;
+  baseY: number;
+  /** Bán kính đế (px màn hình) — lấy từ layout (L.joystick.r). */
+  radius: number;
+}
+
+/** Máy trạng thái joystick nổi: ngón ĐẦU TIÊN chạm vùng joystick thì
+ *  bắt (đế xuất hiện tại điểm chạm); ngón thứ 2 cùng chạm vùng đó thì
+ *  KHÔNG bắt (nó rơi xuống MapScene làm drag/pinch như thường — pinch
+ *  zoom vẫn hoạt động trong lúc giữ joystick). Vector di chuyển dùng
+ *  đúng joystickVector (dead zone 0,15 + tuyến tính theo độ nghiêng),
+ *  chỉ khác là gốc vector là điểm chạm thay vì tâm đế cố định. */
+export class FloatingJoystick {
+  private st: FloatingJoystickState = {
+    active: false, pointerId: -1, baseX: 0, baseY: 0, radius: 0,
+  };
+
+  get state(): FloatingJoystickState {
+    return { ...this.st };
+  }
+
+  /** Thử bắt 1 pointerdown làm joystick. Trả true nếu bắt được (đế
+   *  xuất hiện tại x,y); false nếu đã có joystick khác đang giữ hoặc
+   *  điểm chạm ngoài vùng joystick. */
+  tryStart(
+    id: number, x: number, y: number, W: number, H: number,
+    leftHanded: boolean, radius: number,
+  ): boolean {
+    if (this.st.active) return false;
+    if (!joystickZoneContains(x, y, W, H, leftHanded)) return false;
+    this.st = { active: true, pointerId: id, baseX: x, baseY: y, radius };
+    return true;
+  }
+
+  /** Bắt joystick TẠI điểm chạm mà KHÔNG kiểm tra vùng (dùng khi tap đã
+   *  trúng vòng joystick "nhà" qua hitAction — vòng đó nằm trong vùng
+   *  joystick theo layout nên không cần kiểm lại; hollow overlay trong
+   *  check cũ không set lastW/lastH nên kiểm vùng sẽ sai). Trả false
+   *  nếu đã có joystick khác đang giữ. */
+  startAt(id: number, x: number, y: number, radius: number): boolean {
+    if (this.st.active) return false;
+    this.st = { active: true, pointerId: id, baseX: x, baseY: y, radius };
+    return true;
+  }
+
+  /** Cập nhật vector từ vị trí con trỏ (chỉ con trỏ đang giữ joystick).
+   *  Trả null nếu không phải con trỏ đó / joystick không hoạt động. */
+  move(id: number, x: number, y: number): { x: number; y: number } | null {
+    if (!this.st.active || id !== this.st.pointerId || this.st.radius <= 0) return null;
+    return joystickVector((x - this.st.baseX) / this.st.radius, (y - this.st.baseY) / this.st.radius);
+  }
+
+  /** Nhả joystick (pointerup/cancel/xoay máy/overlay ẩn). Trả true nếu
+   *  đúng là con trỏ đang giữ joystick (đế biến mất). */
+  end(id: number): boolean {
+    if (!this.st.active || id !== this.st.pointerId) return false;
+    this.st = { active: false, pointerId: -1, baseX: 0, baseY: 0, radius: 0 };
+    return true;
+  }
+
+  /** Bỏ joystick đang giữ bất kể id (xoay máy / overlay ẩn). */
+  reset(): void {
+    this.st = { active: false, pointerId: -1, baseX: 0, baseY: 0, radius: 0 };
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -353,7 +447,9 @@ export interface TouchContext {
   driving: boolean;
   paused: boolean;
   gameOver: boolean;
-  /** Màn hình đang dọc (H > W) — overlay ẩn, hiện gợi ý xoay máy. */
+  /** Màn hình đang dọc (H > W) — fix-touch-portrait: màn dọc chơi được
+   *  (overlay hiện, layout xếp chồng); trường này còn lại để caller
+   *  nào cần thì dùng, KHÔNG còn chặn overlay nữa. */
   portrait: boolean;
   sleeping: boolean;
   /** Có panel nào (túi/sức khỏe/kỹ năng/chế tạo/nấu/luống...) đang mở không. */
@@ -1218,6 +1314,24 @@ export class TouchOverlay {
   private visible = false;
   private hits: ScreenHit[] = [];
   private joyPointerId = -1;
+  /** Joystick nổi (fix-touch-portrait): đế xuất hiện tại điểm ngón chạm
+   *  trong nửa joystick, thả thì biến mất. Pure state machine — xem
+   *  FloatingJoystick ở trên. */
+  private floating = new FloatingJoystick();
+
+  /** Đảm bảo floating tồn tại: các hollow overlay trong check cũ
+   *  (check_mobile / check_controls) dựng overlay bằng
+   *  Object.create(TouchOverlay.prototype) nên constructor không chạy
+   *  và field initializer không có hiệu lực — mọi entry point xài
+   *  floating đều gọi ensure này trước. Đường game thật luôn có
+   *  floating từ constructor. */
+  private ensureFloating(): void {
+    if (!this.floating) this.floating = new FloatingJoystick();
+  }
+  /** Kích thước màn hình của frame gần nhất (để tính vùng joystick +
+   *  phát hiện xoay máy giữa chừng). */
+  private lastW = 0;
+  private lastH = 0;
   /** Các lần bấm nút đang giữ, theo id con trỏ (đa chạm: tay trái giữ
    *  joystick, tay phải bấm ĐÁNH cùng lúc). Nhả phím chỉ khi không còn
    *  con trỏ nào giữ cùng action (tránh 2 ngón bấm 1 nút rồi nhả 1 ngón
@@ -1240,7 +1354,6 @@ export class TouchOverlay {
   private rowBtns: { bg: Phaser.GameObjects.Arc; label: Phaser.GameObjects.Text; action: TouchActionId }[] = [];
   private pillBgs: Phaser.GameObjects.Rectangle[] = [];
   private pillLabels: Phaser.GameObjects.Text[] = [];
-  private rotateText: Phaser.GameObjects.Text | null = null;
   private lastLayout: TouchLayout | null = null;
   private lastCtx: TouchContext | null = null;
   private lastActions: TouchActionId[] = [];
@@ -1293,11 +1406,9 @@ export class TouchOverlay {
       this.pillBgs.push(bg);
       this.pillLabels.push(label);
     }
-    this.rotateText = mk(s.add.text(0, 0, 'Xoay ngang điện thoại để chơi', {
-      fontFamily: UI_FONT,
-      fontSize: '14px', color: '#ffe8b8', backgroundColor: 'rgba(8,10,8,0.85)',
-      padding: { x: 10, y: 6 },
-    }).setOrigin(0.5, 0));
+    // fix-touch-portrait: KHÔNG còn chữ gợi ý xoay máy ở overlay nữa
+    // (xem cuối update() — gợi ý giờ là banner của RotateOverlay hint
+    // mode, tránh 2 gợi ý chồng nhau).
 
     // --- Input THỦ CÔNG theo tọa độ màn hình (eye-fix2) ---
     // Nút/joystick KHÔNG dùng setInteractive của Phaser nữa (xem ghi chú
@@ -1386,18 +1497,50 @@ export class TouchOverlay {
   /** Xử lý pointerdown của scene cho overlay cảm ứng. Trả true nếu tap
    *  đã được overlay "ăn" (pill/nút/joystick) — MapScene KHÔNG được
    *  coi đó là drag/đánh nữa; false nếu tap rơi ra ngoài overlay (scene
-   *  xử lý như drag/pinch/tap-đánh bình thường). */
+   *  xử lý như drag/pinch bình thường — tap KHÔNG còn đánh nữa, xem
+   *  endDrag trong MapScene).
+   *
+   *  Thứ tự: pill/nút trước (hitAction), rồi joystick nổi — tap trong
+   *  NỬA JOYSTICK (nửa trái, tay phải) mà không trúng nút nào thì bắt
+   *  joystick TẠI ĐIỂM CHẠM; tap ở nửa còn lại thì rơi xuống MapScene
+   *  làm drag-pan camera. */
   handlePointerDown(ptr: PointerLike): boolean {
     if (!this.visible || !this.container) return false;
+    this.ensureFloating();
     const hit = this.hitAction(ptr.x, ptr.y);
-    if (!hit) return false;
-    if (hit.kind === 'joystick') {
-      this.joyPointerId = ptr.id;
-      this.updateJoystickFromPointer(ptr);
+    if (hit) {
+      // Tap trúng vòng joystick "nhà": bắt joystick TẠI ĐIỂM CHẠM (đế
+      // nổi lên ở đó), không kiểm vùng lại — hitAction đã chứng minh
+      // điểm chạm nằm trong vùng joystick.
+      if (hit.kind === 'joystick') {
+        const L = this.lastLayout;
+        if (!L) return false;
+        this.ensureFloating();
+        if (!this.floating.startAt(ptr.id, ptr.x, ptr.y, L.joystick.r)) return false;
+        this.joyPointerId = ptr.id;
+        this.p.vinput.setJoystick(0, 0, true);
+        return true;
+      }
+      this.pressButton(hit.action);
+      this.activePresses.set(ptr.id, hit.action);
       return true;
     }
-    this.pressButton(hit.action);
-    this.activePresses.set(ptr.id, hit.action);
+    return this.startFloatingJoystick(ptr);
+  }
+
+  /** Bắt 1 pointerdown làm joystick nổi (đế xuất hiện tại điểm chạm).
+   *  Trả false nếu điểm chạm ngoài vùng joystick hoặc đã có joystick
+   *  khác đang giữ (ngón thứ 2 cùng chạm nửa trái thì KHÔNG bắt —
+   *  nó rơi xuống MapScene làm drag/pinch). */
+  private startFloatingJoystick(ptr: PointerLike): boolean {
+    const L = this.lastLayout;
+    if (!L) return false;
+    if (!this.floating.tryStart(
+      ptr.id, ptr.x, ptr.y, this.lastW, this.lastH,
+      this.p.settings().leftHanded, L.joystick.r,
+    )) return false;
+    this.joyPointerId = ptr.id;
+    this.p.vinput.setJoystick(0, 0, true);
     return true;
   }
 
@@ -1406,7 +1549,13 @@ export class TouchOverlay {
    *  nhả phím khi không còn ngón nào giữ cùng action. Idempotent —
    *  gọi 2 lần cũng không sao. */
   handlePointerUp(ptr: PointerLike): void {
-    if (ptr.id === this.joyPointerId) {
+    this.ensureFloating();
+    // Joystick nổi: nhả là đế biến mất + vector về 0. Nhả khi ĐÚNG
+    // con trỏ giữ joystick (floating.end) HOẶC khi id trùng
+    // joyPointerId — hollow overlay trong check cũ set joyPointerId
+    // trực tiếp (không qua tryStart) nên chỉ kiểm floating thì không
+    // nhả được; đường game thật thì 2 cái luôn đi cùng nhau.
+    if (this.floating.end(ptr.id) || ptr.id === this.joyPointerId) {
       this.joyPointerId = -1;
       this.p.vinput.setJoystick(0, 0, false);
     }
@@ -1418,13 +1567,14 @@ export class TouchOverlay {
     if (!stillHeld) this.releaseButton(action);
   }
 
-  /** Cập nhật joystick từ vị trí con trỏ (tọa độ màn hình -> vector analog). */
+  /** Cập nhật joystick từ vị trí con trỏ (tọa độ màn hình -> vector analog).
+   *  Gốc vector là ĐIỂM CHẠM của joystick nổi (không phải tâm đế cố
+   *  định) — dead zone 0,15 + tuyến tính theo độ nghiêng như cũ (xem
+   *  FloatingJoystick.move / joystickVector). */
   private updateJoystickFromPointer(ptr: PointerLike): void {
-    const L = this.lastLayout;
-    if (!L) return;
-    const dx = (ptr.x - L.joystick.x) / L.joystick.r;
-    const dy = (ptr.y - L.joystick.y) / L.joystick.r;
-    const v = joystickVector(dx, dy);
+    this.ensureFloating();
+    const v = this.floating.move(ptr.id, ptr.x, ptr.y);
+    if (!v) return;
     this.p.vinput.setJoystick(v.x, v.y, true);
   }
 
@@ -1461,6 +1611,10 @@ export class TouchOverlay {
     this.visible = v;
     this.container?.setVisible(v);
     if (!v) {
+      this.ensureFloating();
+      // Overlay ẩn (tạm dừng/game over/ngủ/panel mở) thì bỏ joystick
+      // nổi đang giữ — không để vector kẹt lại làm nhân vật tự đi.
+      this.floating.reset();
       if (this.joyPointerId !== -1) {
         this.joyPointerId = -1;
         this.p.vinput.setJoystick(0, 0, false);
@@ -1488,6 +1642,20 @@ export class TouchOverlay {
     const scale = this.scene.scale;
     const W = scale.width;
     const H = scale.height;
+    this.ensureFloating();
+    // Xoay máy giữa chừng (ngang <-> dọc): kích thước đổi thì bỏ
+    // joystick nổi đang giữ + sắp lại layout — không để vector kẹt
+    // theo tọa độ màn hình cũ (MapScene cũng bỏ drag/pinch khi vào
+    // portrait; chiều ngược lại cũng phải bỏ ở đây).
+    if (W !== this.lastW || H !== this.lastH) {
+      this.lastW = W;
+      this.lastH = H;
+      if (this.floating.state.active) {
+        this.floating.reset();
+        this.joyPointerId = -1;
+        this.p.vinput.setJoystick(0, 0, false);
+      }
+    }
     const settings = this.p.settings();
     const actions = contextButtons(ctx);
     this.lastActions = actions;
@@ -1505,6 +1673,12 @@ export class TouchOverlay {
     this.hits = [
       // controls-rework: vòng bắt joystick rộng hơn vòng vẽ
       // JOYSTICK_GRAB_EXTRA (bám ngón) — xem hằng số ở đầu file.
+      // fix-touch-portrait: entry này chỉ còn là VÙNG BÁM ở vị trí
+      // "nhà" của joystick (góc dưới-trái) — đế VẼ thì nổi theo điểm
+      // chạm (xem startFloatingJoystick + phần vẽ joystick dưới);
+      // tap ở nửa joystick mà ngoài vòng này vẫn bắt joystick qua
+      // vùng joystick (joystickZoneContains). Giữ entry để
+      // check_controls §9 (vòng bám +8px) vẫn đúng.
       { kind: 'circle', x: L.joystick.x, y: L.joystick.y, r: L.joystick.r + JOYSTICK_GRAB_EXTRA, joystick: true },
       { kind: 'circle', x: L.run.x, y: L.run.y, r: L.run.r, action: 'run' },
       { kind: 'circle', x: L.attack.x, y: L.attack.y, r: L.attack.r, action: driving ? 'exitCar' : 'attack' },
@@ -1539,15 +1713,23 @@ export class TouchOverlay {
       if (t.text !== str) t.setText(str);
     };
 
-    // Joystick: đế cố định, núm theo vector analog.
-    setCircle(this.joyBase, L.joystick, 0x1a1f1a);
-    if (this.joyKnob) {
-      const v = this.p.vinput.joystickVector();
-      const kx = L.joystick.x + v.x * L.joystick.r * 0.55;
-      const ky = L.joystick.y + v.y * L.joystick.r * 0.55;
-      const w = pos(kx, ky);
-      this.joyKnob.setPosition(w.x, w.y);
-      this.joyKnob.setRadius(22 * (L.joystick.r / 52) * ws);
+    // Joystick NỔI (fix-touch-portrait): đế chỉ hiện KHI ĐANG GIỮ, tại
+    // ĐIỂM NGÓN CHẠM (floating.base) — không còn đế cố định ở góc
+    // dưới-trái; thả ngón thì đế biến mất (setVisible false cả đế lẫn
+    // núm). Núm theo vector analog quanh điểm chạm đó.
+    const joySt = this.floating.state;
+    this.joyBase?.setVisible(joySt.active);
+    this.joyKnob?.setVisible(joySt.active);
+    if (joySt.active && this.joyBase) {
+      setCircle(this.joyBase, { x: joySt.baseX, y: joySt.baseY, r: joySt.radius }, 0x1a1f1a);
+      if (this.joyKnob) {
+        const v = this.p.vinput.joystickVector();
+        const kx = joySt.baseX + v.x * joySt.radius * 0.55;
+        const ky = joySt.baseY + v.y * joySt.radius * 0.55;
+        const w = pos(kx, ky);
+        this.joyKnob.setPosition(w.x, w.y);
+        this.joyKnob.setRadius(22 * (joySt.radius / 52) * ws);
+      }
     }
     // Nút CHẠY: sáng lên khi toggle đang bật.
     setCircle(this.runBtn, L.run, this.p.vinput.runToggle ? 0x4a6a2a : 0x2a332a);
@@ -1653,15 +1835,9 @@ export class TouchOverlay {
       // Tap pill được MapScene xử lý qua hitPillAction() (xem create()).
     }
 
-    // Gợi ý xoay máy (portrait).
-    if (this.rotateText) {
-      const showHint = !!L.rotateHint;
-      this.rotateText.setVisible(showHint);
-      if (showHint && L.rotateHint) {
-        const w = pos(L.rotateHint.x, L.rotateHint.y);
-        this.rotateText.setPosition(w.x, w.y);
-        this.rotateText.setFontSize(Math.max(10, Math.round(14 * ws)));
-      }
-    }
+    // fix-touch-portrait: gợi ý xoay máy KHÔNG còn vẽ ở đây nữa — nó là
+    // banner nhỏ của RotateOverlay (hint mode, MapScene điều khiển),
+    // tránh 2 gợi ý chồng nhau. rotateHint vẫn giữ trong TouchLayout
+    // (check_mobile assert nó có ở portrait) nhưng overlay không vẽ.
   }
 }

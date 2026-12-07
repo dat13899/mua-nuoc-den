@@ -1151,7 +1151,7 @@ import {
   estimateTextWidth,
   fitPanelRect,
   isPortrait,
-  rotateOverlayLayout,
+  rotateHintLayout,
 } from '../ui';
 // uiux-hud: unified screen-space UI layout (scale, clusters, panel
 // reflow — pure; see src/uilayout.ts). MapScene builds HUD data and
@@ -1182,7 +1182,9 @@ import {
   type Rect,
   type StatId,
 } from '../uilayout';
-// portrait-fix: one clean full-screen "please rotate" prompt in portrait.
+// fix-touch-portrait: MapScene dùng RotateOverlay ở hint mode (banner
+// nhỏ không chặn, màn dọc chơi được); block mode toàn màn hình chỉ còn
+// ở Creation/Menu.
 import { RotateOverlay } from '../rotateOverlay';
 // Mobile (M0–M4): touch controls — bàn phím + cảm ứng cùng ghi vào một
 // VirtualInput (src/touch.ts); MapScene chỉ đọc VirtualInput nên không có
@@ -1535,9 +1537,11 @@ export class MapScene extends Phaser.Scene {
   private cookScrollPx = 0;
   private healthScroll = 0;
   private debugHud = false;
-  // portrait-fix: the rotate prompt (depth 5000, above everything) and
-  // whether the screen is currently portrait; the death screen lives in
-  // its own container so it can hide in portrait like the panels.
+  // portrait-fix: the rotate hint banner (depth 5000, above
+  // HUD/panels/touch overlay) and whether the screen is currently
+  // portrait. fix-touch-portrait: hint mode — banner nhỏ không chặn
+  // (MapScene chơi được ở màn dọc); block mode toàn màn hình chỉ còn
+  // ở Creation/Menu.
   private rotateOverlay: RotateOverlay | null = null;
   private portraitMode = false;
   private deathPanel: Phaser.GameObjects.Container | null = null;
@@ -2631,10 +2635,9 @@ export class MapScene extends Phaser.Scene {
       // drag map, không đánh, không pinch) — chỉ nút trên bảng TẠM DỪNG
       // (interactive riêng) mới được bấm.
       if (this.paused) return;
-      // portrait-fix: no drag / tap-attack / touch-button handling in
-      // portrait — the rotate prompt is the only thing on screen (its
-      // dim also swallows taps on anything underneath via topOnly).
-      if (this.portraitMode) return;
+      // fix-touch-portrait: KHÔNG còn chặn portrait ở đây nữa — màn dọc
+      // chơi được (joystick nổi + layout xếp chồng); chỉ còn banner gợi
+      // ý xoay máy nhỏ ở mép trên (RotateOverlay hint mode).
       if (this.sleeping) {
         this.wakeUp('Đã dậy');
         return;
@@ -2724,7 +2727,8 @@ export class MapScene extends Phaser.Scene {
       // trong handlePointerUp — eye-fix2.)
       this.mapPointers.delete(pointer.id);
       if (this.mapPointers.size < 2) this.pinchPrevDist = 0;
-      // quick tap without dragging = attack (mouse left-click or touch tap)
+      // quick tap without dragging = attack (CHỈ mouse left-click —
+      // fix-touch-portrait: touch tap không đánh nữa, xem dưới)
       // GĐ2: taps on the inventory panel never attack
       // GĐ5: same for the cooking / plot panels
       if (this.anyPanelOpen() && this.pointerOnPanel(pointer.x, pointer.y)) {
@@ -2732,7 +2736,12 @@ export class MapScene extends Phaser.Scene {
         this.dragging = false;
         return;
       }
-      if (this.pointerDownButton && this.time.now - this.pointerDownAt < 350) {
+      // fix-touch-portrait: tap CẢM ỨNG (chạm rồi nhả nhanh, không kéo)
+      // KHÔNG còn đánh nữa — cầm súng mà tap nhầm là bắn 1 viên, ồn
+      // 60m. Tap chỉ rê camera/chọn; đánh chỉ qua nút ĐÁNH (nút cảm
+      // ứng) hoặc phím J / click chuột. pointer.wasTouch phân biệt
+      // tap cảm ứng với click chuột (chuột vẫn tap-đánh như cũ).
+      if (this.pointerDownButton && !pointer.wasTouch && this.time.now - this.pointerDownAt < 350) {
         const moved = Math.hypot(pointer.x - this.pointerDownX, pointer.y - this.pointerDownY);
         if (moved < 8) this.attack();
       }
@@ -2779,8 +2788,8 @@ export class MapScene extends Phaser.Scene {
       });
     }
     this.input.on('wheel', (_p: Phaser.Input.Pointer, _o: unknown[], _dx: number, dy: number) => {
-      // portrait-fix: no zoom/scroll in portrait.
-      if (this.portraitMode) return;
+      // fix-touch-portrait: KHÔNG còn chặn zoom/scroll ở portrait nữa —
+      // màn dọc chơi được, wheel vẫn zoom như màn ngang.
       // uiux-fix (4): định tuyến qua wheelRoute (src/controls.ts) —
       // panel Kỹ năng / Luống / tạm dừng NUỐT wheel; trước đây chúng
       // rơi xuống nhánh zoom camera ở cuối, làm camera thu nhỏ lén
@@ -3003,8 +3012,9 @@ export class MapScene extends Phaser.Scene {
         this.togglePause();
       }
       if (this.sleeping) this.showSleepOverlay();
-      // portrait-fix: run LAST — a rotation rebuilds open panels
-      // above, and they must be hidden again in the same tick.
+      // fix-touch-portrait: run LAST — a rotation rebuilds open panels
+      // above, and the portrait visibility (HUD/stats/hint) must be
+      // re-applied in the same tick.
       this.updateRotateOverlay();
     };
     this.scale.on('resize', onResize);
@@ -3054,9 +3064,11 @@ export class MapScene extends Phaser.Scene {
       onAction: (action, phase) => this.handleTouchAction(action, phase),
     });
     this.touchOverlay.create();
-    // portrait-fix: the rotate prompt (depth 5000, above HUD/panels/
+    // portrait-fix: the rotate hint banner (depth 5000, above HUD/panels/
     // touch overlay). Created here, driven by updateRotateOverlay().
-    this.rotateOverlay = new RotateOverlay(this, 5000);
+    // fix-touch-portrait: hint mode — banner nhỏ, không chặn (màn dọc
+    // chơi được).
+    this.rotateOverlay = new RotateOverlay(this, 5000, 'hint');
     this.updateHud();
   }
 
@@ -4111,8 +4123,9 @@ export class MapScene extends Phaser.Scene {
   update(_time: number, delta: number): void {
     if (!this.map || !this.keys) return;
     const dt = Math.min(delta / 1000, 0.05);
-    // portrait-fix: the rotate state is re-applied every frame (runs
-    // even when paused — the HUD refresh below does not).
+    // fix-touch-portrait: the portrait state (hint banner + HUD/stats
+    // visibility) is re-applied every frame (runs even when paused —
+    // the HUD refresh below does not).
     this.updateRotateOverlay();
     // Mobile: overlay cảm ứng cập nhật mỗi frame, kể cả khi pause (để tự
     // ẩn khi pause/game over/ngủ — updateHud chỉ chạy mỗi 150ms).
@@ -5823,14 +5836,10 @@ export class MapScene extends Phaser.Scene {
   }
 
   // --- Mobile (M0): shared input — keyboard + touch write into one VirtualInput
-  /** Phím đang giữ không (bàn phím vật lý OR phím ảo cảm ứng). */
+  /** Phím đang giữ không (bàn phím vật lý OR phím ảo cảm ứng).
+   *  fix-touch-portrait: KHÔNG còn chặn ở portrait nữa — màn dọc chơi
+   *  được, phím/nút cảm ứng hoạt động như màn ngang. */
   private keyDown(code: string): boolean {
-    // portrait-fix: no movement / actions in portrait — the rotate
-    // prompt is the only thing on screen. (Gating here, not by
-    // disabling scene input, so no key can get stuck held across a
-    // rotation: Phaser keeps tracking keys and they read true again
-    // the moment the phone is back in landscape.)
-    if (this.portraitMode) return false;
     const k = this.keys[code];
     return this.vinput.isHeld(code) || (k ? k.isDown : false);
   }
@@ -5839,7 +5848,6 @@ export class MapScene extends Phaser.Scene {
    *  của Phaser, cảm ứng dùng VirtualInput consume-on-read (hết hạn sau
    *  500ms nếu không ai đọc) — semantics giống nhau nên 1 đường code dùng chung. */
   private keyJustDown(code: string): boolean {
-    if (this.portraitMode) return false;
     const k = this.keys[code];
     return this.vinput.justPressed(code) || (k ? Phaser.Input.Keyboard.JustDown(k) : false);
   }
@@ -5988,44 +5996,48 @@ export class MapScene extends Phaser.Scene {
     c.setScale(rect.w / designW / (this.cameras.main.zoom || 1));
   }
 
-  /** Portrait = clean rotate state (portrait-fix). In portrait the
-   *  game shows ONE centred rotate prompt (depth 5000) and hides
-   *  everything that would overlap or truncate: the HUD (its long
-   *  un-wrapped lines are ~600px wide on a 390px screen), the stats
-   *  panel, the hint bar, the notice, and every open panel / pause /
-   *  sleep / death screen. The prompt's own dim is interactive and
-   *  topmost, so with Phaser's default topOnly it also swallows taps
-   *  on anything underneath. Rotating back to landscape restores
-   *  everything exactly as it was — visibility is re-applied here on
-   *  every call, so a panel rebuilt while portrait (resize rebuilds
-   *  open panels) is hidden again immediately. Called at the top of
-   *  update() (runs even when paused), at the end of updateHud() (the
-   *  150ms HUD refresh re-sets hint/notice visibility), and on
-   *  resize. */
+  /** Portrait = playable (fix-touch-portrait). Màn dọc chơi được: HUD
+   *  vẫn hiện, panel mở được (fitPanelRect đã scale cho vừa màn dọc từ
+   *  eye-fix3), joystick nổi + nút cảm ứng theo layout xếp chồng, chỉ
+   *  còn banner gợi ý xoay máy nhỏ ở mép trên (RotateOverlay hint
+   *  mode — bấm ✕ là tắt, không chặn tap). CHƯA GỌN ở màn dọc (ghi rõ
+   *  để làm sau, không giấu): bảng stats phải ẨN vì nó (360px) đè hẳn
+   *  lên cụm HUD trái (cũng ~360px) trên màn 390px — xem máu/đói/khát
+   *  qua panel Sức khỏe (H); moodles + hotbar cũng ẩn; thanh gợi ý
+   *  phím (hint bar, 664px) và notice tạm ẩn vì không vừa / đụng
+   *  banner. Rotating back to landscape restores everything exactly
+   *  as it was — visibility is re-applied here on every call. Called
+   *  at the top of update() (runs even when paused), at the end of
+   *  updateHud() (the 150ms HUD refresh re-sets hint/notice
+   *  visibility), and on resize. */
   private updateRotateOverlay(): void {
     if (!this.hud || !this.map) return;
     const W = this.scale.width;
     const H = this.scale.height;
     const portrait = isPortrait(W, H);
     if (portrait !== this.portraitMode) {
-      if (portrait) {
-        // Entering portrait: drop any drag/pinch in progress — the
-        // scene pointer handler returns early in portrait, so a stale
-        // drag would otherwise resume on rotate-back.
-        this.dragging = false;
-        this.mapPointers.clear();
-        this.pinchPrevDist = 0;
-        this.pointerDownButton = false;
-      }
+      // Xoay máy giữa chừng (cả 2 chiều): bỏ drag/pinch đang dở — tọa
+      // độ drag cũ theo màn hình cũ, giữ lại sẽ làm camera nhảy; nút/
+      // joystick cảm ứng cũng được TouchOverlay bỏ ở phía nó.
+      this.dragging = false;
+      this.mapPointers.clear();
+      this.pinchPrevDist = 0;
+      this.pointerDownButton = false;
       this.portraitMode = portrait;
     }
     const z = this.cameras.main.zoom || 1;
-    this.rotateOverlay?.update(
-      rotateOverlayLayout(W, H),
+    // fix-touch-portrait: hint mode — banner nhỏ ở mép trên, không
+    // chặn; KHÔNG còn prompt toàn màn hình ở MapScene nữa.
+    this.rotateOverlay?.updateHint(
+      rotateHintLayout(W, H, this.safeInsets.top),
       (sx, sy) => this.screenToUiPoint(sx, sy),
       1 / z,
     );
-    this.hud.setVisible(!portrait);
+    // HUD hiện cả ở portrait (đồng hồ / vị trí cần để chơi); stats
+    // phải ẩn ở portrait (đè HUD — xem ghi chú ở đầu hàm); hint bar /
+    // notice tạm ẩn ở portrait (không vừa màn / đụng banner gợi ý).
+    // Panel KHÔNG còn bị ép ẩn ở portrait nữa — mở được như màn ngang.
+    this.hud.setVisible(true);
     this.hintText.setVisible(!portrait && !this.touchControlsOn);
     this.ctxText.setVisible(!portrait && !this.touchControlsOn && this.uiCtxRect.w > 0);
     this.statsGfx.setVisible(!portrait);
@@ -6033,25 +6045,6 @@ export class MapScene extends Phaser.Scene {
     for (const t of this.statsValues) t.setVisible(!portrait);
     this.statsInfo.setVisible(!portrait);
     this.noticeText.setVisible(!portrait && this.noticeT > 0 && !!this.notice);
-    for (const p of [
-      this.panel,
-      this.craftPanel,
-      this.cookPanel,
-      this.plotPanel,
-      this.healthPanel,
-      this.skillsPanel,
-      this.worldMapPanel,
-      this.npcDialogPanel,
-      this.victoryPanel,
-      this.moodleContainer,
-      this.hotbarContainer,
-      this.landmarkBannerText,
-      this.pausePanel,
-      this.sleepOverlay,
-      this.deathPanel,
-    ]) {
-      p?.setVisible(!portrait);
-    }
   }
 
   /** Trạng thái game cho overlay cảm ứng (nút ngữ cảnh + nhãn TƯƠNG TÁC). */
@@ -6064,8 +6057,8 @@ export class MapScene extends Phaser.Scene {
       paused: this.paused,
       gameOver: this.gameOver,
       sleeping: this.sleeping,
-      // portrait-fix: the touch overlay hides in portrait (the rotate
-      // prompt replaces it).
+      // fix-touch-portrait: portrait chỉ còn là thông tin (overlay
+      // KHÔNG còn ẩn ở màn dọc nữa — màn dọc chơi được).
       portrait: isPortrait(this.scale.width, this.scale.height),
       panelOpen: this.anyPanelOpen(),
       placing: this.placing !== null,
@@ -8272,8 +8265,8 @@ export class MapScene extends Phaser.Scene {
     // GĐ7: the gravestone names the occupation + best skill
     const best = bestSkill(this.character.skills);
     // portrait-fix: the death screen lives in one container (depth
-    // 2000) so it can hide in portrait like the panels — its buttons
-    // must not be tappable through the rotate dim.
+    // 2000) so its buttons stay together — fix-touch-portrait: it is
+    // usable in portrait now (no rotate dim to tap through).
     const dc = this.add.container(0, 0).setScrollFactor(0).setDepth(2000);
     this.deathPanel = dc;
     dc.add(
