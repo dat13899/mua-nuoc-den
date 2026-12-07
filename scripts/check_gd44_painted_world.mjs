@@ -1,7 +1,9 @@
-// GĐ44 check (node, no browser): Real painted Project Zomboid material textures
-// (7 seamless 256x256 PNGs — fix-nograss removed tex-grass.png, ground is flat
-// color again), zero magenta chroma-key leaks in painted sprite atlases,
-// and TerrainChunkManager + BuildingTextureCache wiring in MapScene.
+// GĐ44 check (node, no browser) — fix-notextures (2026-12-07): ALL painted
+// Project Zomboid material textures are REMOVED; ground + buildings are FLAT old
+// colors again. This check asserts: the 8 texture files are gone, the loader is
+// empty, no pattern/glaze code remains, ground + buildings use the exact flat
+// colors from before GĐ44, sprite atlases are untouched, and the chunk/cache
+// wiring in MapScene still works.
 import { readFileSync, existsSync } from 'node:fs';
 import { PNG } from 'pngjs';
 
@@ -16,8 +18,9 @@ const check = (name, cond, got = '') => {
   }
 };
 
+// fix-notextures: ALL 8 painted material PNGs are gone (grass in fix-nograss + 7 here).
 const mats = [
-  // fix-nograss: tex-grass.png deleted — ground is flat color, not a tiled texture.
+  'tex-grass.png',
   'tex-asphalt.png',
   'tex-sidewalk.png',
   'tex-water.png',
@@ -26,37 +29,86 @@ const mats = [
   'tex-wall-plaster.png',
   'tex-floor-bong.png',
 ];
-
-let allExist = true;
-let all256 = true;
+let anyExists = false;
 for (const m of mats) {
-  const p = `public/assets/textures/${m}`;
-  if (!existsSync(p)) {
-    allExist = false;
-    continue;
-  }
-  const png = PNG.sync.read(readFileSync(p));
-  if (png.width !== 256 || png.height !== 256) all256 = false;
+  if (existsSync(`public/assets/textures/${m}`)) anyExists = true;
 }
-check('textures: all 7 painted Zomboid material PNGs exist on disk', allExist);
-check('textures: all 7 material PNGs are crisp 256x256 seamless tiles', all256);
+check('fix-notextures: all 8 painted material PNGs deleted from public/assets/textures', !anyExists);
 
-// fix-nograss: grass texture is gone — ground + park are flat old colors.
 const terrainSrc = readFileSync('src/terrainChunks.ts', 'utf8');
-check('fix-nograss: tex-grass.png deleted from public/assets/textures',
-  !existsSync('public/assets/textures/tex-grass.png'));
-check('fix-nograss: no grass entry in ZOMBOID_MAT_TEXTURES (no zmat_grass, no tex-grass.png path)',
-  !terrainSrc.includes('zmat_grass') &&
-  !terrainSrc.includes("path: 'assets/textures/tex-grass.png'"));
-check('fix-nograss: no grass pattern baked (no grassPat, isReady has no grass key)',
-  !terrainSrc.includes('const grassPat') &&
-  !terrainSrc.includes("getPattern(ctx, 'grass'") &&
-  terrainSrc.includes("['asphalt', 'sidewalk', 'water']"));
-check('fix-nograss: base ground is flat old grass COVER_BASE_GRASS #6a8f4f',
-  terrainSrc.includes("ctx.fillStyle = '#6a8f4f'"));
-check('fix-nograss: park is flat old green #3a6030 with no dark glaze',
-  terrainSrc.includes("flat: '#3a6030'") && !terrainSrc.includes("rgba(34,62,28,0.24)"));
+const buildingSrc = readFileSync('src/buildingCache.ts', 'utf8');
 
+// Loader is empty — no entries, no keys, no texture paths.
+check('fix-notextures: ZOMBOID_MAT_TEXTURES loader is empty (typed empty record)',
+  terrainSrc.includes('export const ZOMBOID_MAT_TEXTURES: Record<string, { key: string; path: string }> = {};'));
+check('fix-notextures: no zmat_ texture keys or tex- paths in terrainChunks.ts',
+  !terrainSrc.includes('zmat_') && !terrainSrc.includes('tex-'));
+check('fix-notextures: no zmat_ texture keys or tex- paths in buildingCache.ts',
+  !buildingSrc.includes('zmat_') && !buildingSrc.includes('tex-'));
+
+// No pattern/glaze code remains for the removed textures.
+check('fix-notextures: no getPattern / pattern vars in terrainChunks.ts (no sidewalkPat/asphaltPat/waterPat)',
+  !terrainSrc.includes('getPattern') &&
+  !terrainSrc.includes('sidewalkPat') &&
+  !terrainSrc.includes('asphaltPat') &&
+  !terrainSrc.includes('waterPat'));
+check('fix-notextures: no getPattern / pattern vars in buildingCache.ts (no wallPat/tilePat/concPat/rPat/useTile)',
+  !buildingSrc.includes('getPattern') &&
+  !buildingSrc.includes('wallPat') &&
+  !buildingSrc.includes('tilePat') &&
+  !buildingSrc.includes('concPat') &&
+  !buildingSrc.includes('rPat') &&
+  !buildingSrc.includes('useTile'));
+check('fix-notextures: isReady() no longer waits on textures (always true)',
+  terrainSrc.includes('isReady(): boolean') && buildingSrc.includes('isReady(): boolean') &&
+  !terrainSrc.includes('patternsReady') && !buildingSrc.includes("textures.exists(ZOMBOID_MAT_TEXTURES"));
+
+// Flat old colors — ground (literals match COVER_COLORS in worldcover.ts + MapScene C.*).
+check('fix-notextures: base ground is flat old grass #6a8f4f',
+  terrainSrc.includes("ctx.fillStyle = '#6a8f4f'"));
+check('fix-notextures: flat cover colors sidewalk #9a9484 / alley #7a7568 / yard #9a6a48 / park #3a6030 / market #b59a68 / site #7a6a4e',
+  terrainSrc.includes("sidewalk: '#9a9484'") &&
+  terrainSrc.includes("alley: '#7a7568'") &&
+  terrainSrc.includes("yard: '#9a6a48'") &&
+  terrainSrc.includes("park: '#3a6030'") &&
+  terrainSrc.includes("market: '#b59a68'") &&
+  terrainSrc.includes("site: '#7a6a4e'"));
+check('fix-notextures: water is flat old color #2f6a8a',
+  terrainSrc.includes("ctx.fillStyle = '#2f6a8a'"));
+check('fix-notextures: roads are flat old colors asphalt #3a3a3e / service #44443e / footway #8a8578 / steps #848278 / dirt #7a6850',
+  terrainSrc.includes(": '#3a3a3e'") &&
+  terrainSrc.includes("? '#44443e'") &&
+  terrainSrc.includes("? '#8a8578'") &&
+  terrainSrc.includes("? '#848278'") &&
+  terrainSrc.includes("? '#7a6850'"));
+check('fix-notextures: curb is flat per-type curbColor (no pattern + no light glaze)',
+  terrainSrc.includes("ctx.fillStyle = '#' + curb.curbColor.toString(16).padStart(6, '0')") &&
+  !terrainSrc.includes("rgba(136,134,122,0.22)"));
+check('fix-notextures: no dark texture glazes left in terrainChunks.ts',
+  !terrainSrc.includes('rgba(130,126,114,0.14)') &&
+  !terrainSrc.includes('rgba(54,54,50,0.36)') &&
+  !terrainSrc.includes('rgba(136,102,72,0.28)') &&
+  !terrainSrc.includes('rgba(134,114,80,0.30)') &&
+  !terrainSrc.includes('rgba(128,108,74,0.36)') &&
+  !terrainSrc.includes('rgba(116,92,62,0.45)') &&
+  !terrainSrc.includes('rgba(26,28,32,0.18)'));
+
+// Flat old colors — buildings (wallColorFor / roofColorFor from render.ts, pre-GĐ44).
+check('fix-notextures: walls use flat wallColorFor (no pattern, no same-color glaze)',
+  buildingSrc.includes('ctx.fillStyle = hexToRgba(wallColorFor(b.cat, bIdx, w.dir), 1)') &&
+  !buildingSrc.includes("w.dir === 'S' ? 0.52 : 0.36"));
+check('fix-notextures: roofs use flat roofColorFor (no pattern, no same-color glaze)',
+  buildingSrc.includes('ctx.fillStyle = hexToRgba(roofCol, 1)') &&
+  !buildingSrc.includes('useTile ? 0.22 : 0.32'));
+
+// Pipeline must not regenerate the deleted files.
+const artSrc = readFileSync('scripts/process-zomboid-art.mjs', 'utf8');
+check('fix-notextures: process-zomboid-art.mjs TEX_FILES is empty (pipeline regenerates nothing)',
+  artSrc.includes('const TEX_FILES = [];'));
+check('fix-notextures: process-zomboid-art.mjs has no tex- file references',
+  !artSrc.includes('tex-'));
+
+// Sprite atlases are untouched (they are art, not flat-color textures).
 const spritePaths = [
   'public/assets/sprites/trees-iso.png',
   'public/assets/sprites/props-iso.png',

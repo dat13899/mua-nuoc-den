@@ -1,9 +1,11 @@
-// GĐ44 — 60 FPS Chunked Textured Terrain Renderer (Project Zomboid Quality).
+// GĐ44 — 60 FPS Chunked Terrain Renderer (Project Zomboid Quality).
 // Bakes 512x512 world-aligned CanvasTextures lazily around the camera (max 2/frame, LRU cache),
-// filling real OSM sidewalks, alleys, lakes & asphalt roads with real painted PNG textures
-// via Canvas2D patterns so ZERO flat untextured terrain polygons remain while reducing per-frame CPU draw work.
-// fix-nograss (2026-12-07): grass is FLAT color again — tex-grass.png removed (tiled grid was too visible);
-// base ground is COVER_BASE_GRASS #6a8f4f, parks are flat #3a6030.
+// filling real OSM sidewalks, alleys, lakes & asphalt roads with FLAT old colors (pre-GĐ44)
+// so ZERO untextured terrain polygons remain while reducing per-frame CPU draw work.
+// fix-nograss (2026-12-07): grass is FLAT color again — the grass texture was removed
+// (tiled grid was too visible); base ground is COVER_BASE_GRASS #6a8f4f, parks are flat #3a6030.
+// fix-notextures (2026-12-07): ALL remaining painted textures removed — ground + buildings
+// are flat old colors again (only the pattern layer is gone; chunk system + glazes kept).
 
 import Phaser from 'phaser';
 import type { GameMap } from './mapData';
@@ -17,16 +19,10 @@ export const TERRAIN_CHUNK_PX = 512;
 export const MAX_TERRAIN_CHUNKS = 24;
 export const MAX_CHUNK_BAKES_PER_FRAME = 2;
 
-export const ZOMBOID_MAT_TEXTURES = {
-  // fix-nograss: no grass entry — tex-grass.png deleted, ground is flat color again.
-  asphalt: { key: 'zmat_asphalt', path: 'assets/textures/tex-asphalt.png' },
-  sidewalk: { key: 'zmat_sidewalk', path: 'assets/textures/tex-sidewalk.png' },
-  water: { key: 'zmat_water', path: 'assets/textures/tex-water.png' },
-  roofTile: { key: 'zmat_roof_tile', path: 'assets/textures/tex-roof-tile.png' },
-  roofConcrete: { key: 'zmat_roof_concrete', path: 'assets/textures/tex-roof-concrete.png' },
-  wallPlaster: { key: 'zmat_wall_plaster', path: 'assets/textures/tex-wall-plaster.png' },
-  floorBong: { key: 'zmat_floor_bong', path: 'assets/textures/tex-floor-bong.png' },
-} as const;
+// fix-notextures (2026-12-07): ALL painted material textures removed — the loader is
+// empty on purpose (MapScene preloads Object.values(...) so nothing loads anymore).
+// Typed as an empty record so Object.values(...) still type-checks (no unknown[]).
+export const ZOMBOID_MAT_TEXTURES: Record<string, { key: string; path: string }> = {};
 
 interface ChunkEntry {
   key: string;
@@ -68,39 +64,14 @@ export function visibleChunkCoords(
 
 export class TerrainChunkManager {
   private chunks = new Map<string, ChunkEntry>();
-  private patternsReady = false;
   private frameSeq = 0;
   private instanceId = Math.floor(Math.random() * 1e6);
 
   constructor(private readonly scene: Phaser.Scene) {}
 
   isReady(): boolean {
-    if (this.patternsReady) return true;
-    const keys: (keyof typeof ZOMBOID_MAT_TEXTURES)[] = ['asphalt', 'sidewalk', 'water'];
-    for (const k of keys) {
-      const tk = ZOMBOID_MAT_TEXTURES[k].key;
-      if (!this.scene.textures.exists(tk)) return false;
-      const src = this.scene.textures.get(tk).getSourceImage() as CanvasImageSource | null;
-      if (!src) return false;
-    }
-    this.patternsReady = true;
+    // fix-notextures: no textures to wait for — chunks bake flat colors, always ready.
     return true;
-  }
-
-  private getPattern(
-    ctx: CanvasRenderingContext2D,
-    name: keyof typeof ZOMBOID_MAT_TEXTURES,
-    scale = 0.55,
-  ): CanvasPattern | null {
-    const tk = ZOMBOID_MAT_TEXTURES[name].key;
-    if (!this.scene.textures.exists(tk)) return null;
-    const src = this.scene.textures.get(tk).getSourceImage() as CanvasImageSource | null;
-    if (!src) return null;
-    const pat = ctx.createPattern(src, 'repeat');
-    if (pat && typeof DOMMatrix !== 'undefined' && typeof pat.setTransform === 'function') {
-      pat.setTransform(new DOMMatrix().scale(scale, scale));
-    }
-    return pat;
   }
 
   /**
@@ -168,19 +139,6 @@ export class TerrainChunkManager {
     const wMinY = Math.min(w1.y, w2.y, w3.y, w4.y);
     const wMaxY = Math.max(w1.y, w2.y, w3.y, w4.y);
 
-    // fix-nograss: no grassPat — ground is flat color, no tiled tex-grass.png pattern.
-    const sidewalkPat = this.getPattern(ctx, 'sidewalk', 0.45);
-    const asphaltPat = this.getPattern(ctx, 'asphalt', 0.52);
-    const waterPat = this.getPattern(ctx, 'water', 0.65);
-
-    const fillWorldAligned = (pat: CanvasPattern | null, fallback: string): void => {
-      ctx.save();
-      ctx.translate(-ox, -oy);
-      ctx.fillStyle = pat ?? fallback;
-      ctx.fill();
-      ctx.restore();
-    };
-
     const traceWorldPoly = (poly: [number, number][]): void => {
       ctx.beginPath();
       for (let i = 0; i < poly.length; i++) {
@@ -192,7 +150,7 @@ export class TerrainChunkManager {
     };
 
     // 1) Base ground: flat old grass color COVER_BASE_GRASS #6a8f4f (fix-nograss —
-    // tex-grass.png removed; world-aligned so chunks have ZERO seams)
+    // the grass texture was removed; world-aligned so chunks have ZERO seams)
     ctx.save();
     ctx.translate(-ox, -oy);
     ctx.fillStyle = '#6a8f4f';
@@ -200,19 +158,20 @@ export class TerrainChunkManager {
     ctx.restore();
 
     // 2) WorldCover: sidewalks, alleys, courtyards, parks, markets, construction sites
+    // fix-notextures: FLAT old colors — literals match COVER_COLORS in worldcover.ts
+    // (sidewalk 0x9a9484, alley 0x7a7568, yard 0x9a6a48, park 0x3a6030, market 0xb59a68,
+    // site 0x7a6a4e). No patterns, no dark tint glazes — the flat color IS the cover color.
     if (src.worldCover) {
-      const tintByKind: Record<DrawnCoverType, { pat: CanvasPattern | null; glaze: string; flat?: string }> = {
-        sidewalk: { pat: sidewalkPat, glaze: 'rgba(130,126,114,0.14)' },
-        alley: { pat: sidewalkPat, glaze: 'rgba(54,54,50,0.36)' },
-        yard: { pat: sidewalkPat, glaze: 'rgba(136,102,72,0.28)' },
-        // fix-nograss: park is flat old green #3a6030 (worldcover.ts) — no grass pattern, no dark glaze.
-        park: { pat: null, glaze: '', flat: '#3a6030' },
-        market: { pat: sidewalkPat, glaze: 'rgba(134,114,80,0.30)' },
-        site: { pat: sidewalkPat, glaze: 'rgba(128,108,74,0.36)' },
+      const flatByKind: Record<DrawnCoverType, string> = {
+        sidewalk: '#9a9484',
+        alley: '#7a7568',
+        yard: '#9a6a48',
+        park: '#3a6030',
+        market: '#b59a68',
+        site: '#7a6a4e',
       };
       for (const z of src.worldCover.zones) {
         if (z.bb.maxX < wMinX || z.bb.minX > wMaxX || z.bb.maxY < wMinY || z.bb.minY > wMaxY) continue;
-        const spec = tintByKind[z.type];
         if (z.kind === 'poly') {
           traceWorldPoly(z.poly);
         } else {
@@ -221,25 +180,19 @@ export class TerrainChunkManager {
           ctx.beginPath();
           ctx.ellipse(p.x - ox, p.y - oy, rx, ry, 0, 0, Math.PI * 2);
         }
-        if (spec.flat) {
-          // fix-nograss: flat color fill (park) — no pattern, no glaze.
-          ctx.fillStyle = spec.flat;
-          ctx.fill();
-        } else {
-          fillWorldAligned(spec.pat, '#6d6b62');
-          ctx.fillStyle = spec.glaze;
-          ctx.fill();
-        }
+        ctx.fillStyle = flatByKind[z.type];
+        ctx.fill();
       }
     }
 
-    // 3) Water (lakes & river) with real painted murky lake texture + concrete embankment
+    // 3) Water (lakes & river) — flat old color C.water #2f6a8a (MapScene) + concrete embankment
     const waters = src.mapDetails ? src.mapDetails.clippedWater : src.map.water;
     for (const w of waters) {
       const bb = polyBBox(w.poly);
       if (bb.maxX < wMinX || bb.minX > wMaxX || bb.maxY < wMinY || bb.minY > wMaxY) continue;
       traceWorldPoly(w.poly);
-      fillWorldAligned(waterPat, '#254a5c');
+      ctx.fillStyle = '#2f6a8a';
+      ctx.fill();
       // Soft dark shoreline inner depth + stone curb rim
       ctx.strokeStyle = 'rgba(14,28,34,0.55)';
       ctx.lineWidth = 5;
@@ -249,7 +202,7 @@ export class TerrainChunkManager {
       ctx.stroke();
     }
 
-    // 4) Roads with real painted weathered Hanoi asphalt + concrete curbs + lane markings
+    // 4) Roads with flat old colors + concrete curbs + lane markings
     const segs = new Set<string>();
     const rx0 = Math.floor(wMinX / src.cellSize);
     const rx1 = Math.floor(wMaxX / src.cellSize);
@@ -284,6 +237,8 @@ export class TerrainChunkManager {
     };
 
     // Pass 4a: Outer soft grime shoulder + concrete curbs
+    // fix-notextures: curb is FLAT per-type curbColor from roadCurbStyle (zomboidTextures.ts)
+    // — no sidewalk pattern, no light glaze on top (the glaze only tinted the pattern).
     for (const key of segs) {
       const [ri, si] = key.split(':').map(Number);
       const r = src.map.roads[ri];
@@ -296,38 +251,44 @@ export class TerrainChunkManager {
         ctx.fill();
       }
       if (traceRoadQuad(ax, ay, bx, by, r.w * 0.5 + curb.curbWidthM)) {
-        fillWorldAligned(sidewalkPat, '#76756d');
-        ctx.fillStyle = 'rgba(136,134,122,0.22)';
+        ctx.fillStyle = '#' + curb.curbColor.toString(16).padStart(6, '0');
         ctx.fill();
       }
     }
 
-    // Pass 4b: Paved textured asphalt segments + rounded joints
+    // Pass 4b: Flat old road colors + rounded joints
+    // fix-notextures: FLAT colors — same values as MapScene roadColor() (the pre-GĐ44
+    // flat renderer): construction dirt #7a6850, steps #848278, footway/path/cycleway
+    // #8a8578, service #44443e, asphalt #3a3a3e. No patterns, no dark dirt/asphalt
+    // glazes — those only darkened the textures.
+    const roadFlat = (t: string): string =>
+      t === 'construction'
+        ? '#7a6850'
+        : t === 'steps'
+          ? '#848278'
+          : t === 'footway' || t === 'path' || t === 'cycleway'
+            ? '#8a8578'
+            : t === 'service'
+              ? '#44443e'
+              : '#3a3a3e';
     for (const key of segs) {
       const [ri, si] = key.split(':').map(Number);
       const r = src.map.roads[ri];
       const [ax, ay] = r.pts[si];
       const [bx, by] = r.pts[si + 1];
-      const isFoot = r.type === 'footway' || r.type === 'path' || r.type === 'cycleway' || r.type === 'steps';
-      const isDirt = r.type === 'construction';
-      const pat = isFoot || isDirt ? sidewalkPat : asphaltPat;
+      const flat = roadFlat(r.type);
       if (traceRoadQuad(ax, ay, bx, by, r.w * 0.5)) {
-        fillWorldAligned(pat, isFoot ? '#848074' : '#35373b');
-        if (isDirt) {
-          ctx.fillStyle = 'rgba(116,92,62,0.45)';
-          ctx.fill();
-        } else if (!isFoot) {
-          ctx.fillStyle = 'rgba(26,28,32,0.18)';
-          ctx.fill();
-        }
+        ctx.fillStyle = flat;
+        ctx.fill();
       }
-      // Cap vertex joints smoothly with asphalt ellipse so corners never show gaps
+      // Cap vertex joints smoothly with flat ellipse so corners never show gaps
       for (const [jx, jy] of [r.pts[si], r.pts[si + 1]] as [number, number][]) {
         const sp = worldToScreen(jx, jy, 0);
         const { rx, ry } = roadJointRadii(r.w);
         ctx.beginPath();
         ctx.ellipse(sp.x - ox, sp.y - oy, rx, ry, 0, 0, Math.PI * 2);
-        fillWorldAligned(pat, isFoot ? '#848074' : '#35373b');
+        ctx.fillStyle = flat;
+        ctx.fill();
       }
     }
 
@@ -348,7 +309,7 @@ export class TerrainChunkManager {
       ctx.stroke();
     }
 
-    // Pass 4d: Crosswalks baked directly onto textured road asphalt
+    // Pass 4d: Crosswalks baked directly onto flat road asphalt
     if (src.mapDetails) {
       ctx.strokeStyle = 'rgba(218,214,198,0.58)';
       ctx.lineWidth = 2;

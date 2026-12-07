@@ -49,15 +49,9 @@ function areaDownsample(src, dstW, dstH) {
   return dst;
 }
 
-// --- 1. Downsample 5 real painted seamless material textures to 256x256 ------
-// fix-nograss: grass removed from the pipeline (tex-grass.png deleted).
-const TEX_FILES = [
-  ['asphalt', 'tex-asphalt.png'],
-  ['sidewalk', 'tex-sidewalk.png'],
-  ['roof_tile', 'tex-roof-tile.png'],
-  ['roof_concrete', 'tex-roof-concrete.png'],
-  ['wall_plaster', 'tex-wall-plaster.png'],
-];
+// --- 1. (fix-notextures: painted material textures removed — TEX_FILES is empty
+// on purpose so re-running this pipeline regenerates NO texture files.)
+const TEX_FILES = [];
 
 for (const [rawName, outName] of TEX_FILES) {
   const src = readPng(join(RAW_DIR, `${rawName}.png`));
@@ -66,87 +60,6 @@ for (const [rawName, outName] of TEX_FILES) {
   console.log(`WROTE public/assets/textures/${outName} (256x256)`);
 }
 
-// --- 2. Generate seamless painterly water & Hanoi 1993 gạch bông floor ------
-function hash2(x, y, seed) {
-  let n = Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(seed, 1442695041);
-  n = (n ^ (n >>> 13)) >>> 0;
-  n = Math.imul(n, 1274126177) >>> 0;
-  return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
-}
-function tileNoise(x, y, period, seed) {
-  const gx = ((x % period) + period) % period;
-  const gy = ((y % period) + period) % period;
-  const x0 = Math.floor(gx);
-  const y0 = Math.floor(gy);
-  const x1 = (x0 + 1) % period;
-  const y1 = (y0 + 1) % period;
-  const fx = gx - x0;
-  const fy = gy - y0;
-  const ux = fx * fx * (3 - 2 * fx);
-  const uy = fy * fy * (3 - 2 * fy);
-  const v00 = hash2(x0, y0, seed);
-  const v10 = hash2(x1, y0, seed);
-  const v01 = hash2(x0, y1, seed);
-  const v11 = hash2(x1, y1, seed);
-  return (v00 * (1 - ux) + v10 * ux) * (1 - uy) + (v01 * (1 - ux) + v11 * ux) * uy;
-}
-
-{
-  // Painterly murky slate-teal Zomboid urban lake water (256x256 seamless)
-  const wPng = new PNG({ width: 256, height: 256 });
-  for (let y = 0; y < 256; y++) {
-    for (let x = 0; x < 256; x++) {
-      const n1 = tileNoise(x / 16, y / 32, 16, 11);
-      const n2 = tileNoise(x / 8, y / 16, 32, 27);
-      const n3 = tileNoise(x / 4, y / 4, 64, 53);
-      const wave = Math.sin((x / 256) * Math.PI * 12 + n1 * 4.5) * 0.5 + 0.5;
-      const v = n1 * 0.45 + n2 * 0.3 + n3 * 0.15 + wave * 0.1;
-      const i = (y * 256 + x) * 4;
-      wPng.data[i] = Math.round(30 + v * 28);
-      wPng.data[i + 1] = Math.round(68 + v * 38);
-      wPng.data[i + 2] = Math.round(80 + v * 36);
-      wPng.data[i + 3] = 255;
-    }
-  }
-  writeFileSync('public/assets/textures/tex-water.png', PNG.sync.write(wPng));
-  console.log('WROTE public/assets/textures/tex-water.png (256x256)');
-
-  // Painterly weathered Hanoi 1993 "gạch bông" patterned cement floor (256x256 seamless)
-  const fPng = new PNG({ width: 256, height: 256 });
-  for (let y = 0; y < 256; y++) {
-    for (let x = 0; x < 256; x++) {
-      const tx = Math.floor(x / 32);
-      const ty = Math.floor(y / 32);
-      const lx = x % 32;
-      const ly = y % 32;
-      const dx = Math.abs(lx - 15.5);
-      const dy = Math.abs(ly - 15.5);
-      const grit = (tileNoise(x / 6, y / 6, 42, 91) - 0.5) * 24;
-      const grout = lx === 0 || ly === 0 || lx === 31 || ly === 31;
-      let r = 166, g = 156, b = 132; // dusty cream
-      if (grout) {
-        r = 74; g = 70; b = 62;
-      } else if ((tx + ty) % 2 === 0) {
-        // Muted sage-olive tile with diamond cream medallion
-        if (dx + dy < 9.5) { r = 172; g = 162; b = 138; }
-        else if (dx + dy < 11.5) { r = 128; g = 104; b = 74; }
-        else { r = 104; g = 118; b = 102; }
-      } else {
-        // Warm ochre-cream tile with corner motif
-        if (dx + dy < 6.5) { r = 148; g = 114; b = 78; }
-        else if (dx > 11 && dy > 11) { r = 98; g = 110; b = 96; }
-        else { r = 176; g = 166; b = 142; }
-      }
-      const i = (y * 256 + x) * 4;
-      fPng.data[i] = Math.max(0, Math.min(255, Math.round(r + grit)));
-      fPng.data[i + 1] = Math.max(0, Math.min(255, Math.round(g + grit)));
-      fPng.data[i + 2] = Math.max(0, Math.min(255, Math.round(b + grit)));
-      fPng.data[i + 3] = 255;
-    }
-  }
-  writeFileSync('public/assets/textures/tex-floor-bong.png', PNG.sync.write(fPng));
-  console.log('WROTE public/assets/textures/tex-floor-bong.png (256x256)');
-}
 
 // --- 3. Smart Magenta Chroma-Key + Despill + Connected-Component Slicing -----
 function isMagentaBg(r, g, b) {

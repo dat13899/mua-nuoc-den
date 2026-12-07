@@ -1,8 +1,10 @@
-// GĐ44 (2/2) — 60 FPS LRU Per-Building Painted Texture Cache (Project Zomboid Quality).
-// Bakes each visible OSM building ONCE onto a tight CanvasTexture using real painted
-// plaster wall textures (with vertical damp-moss & eaves gradients, shutters, balconies,
-// shopfront signs) and real painted terracotta-tile / stained-concrete rooftop textures.
+// GĐ44 (2/2) — 60 FPS LRU Per-Building Texture Cache (Project Zomboid Quality).
+// Bakes each visible OSM building ONCE onto a tight CanvasTexture using FLAT old colors
+// (wallColorFor / roofColorFor from render.ts) with vertical damp-moss & eaves gradients,
+// shutters, balconies, shopfront signs and terracotta-tile / concrete rooftop colors.
 // Zero per-frame polygon tessellation -> 1 GPU Image draw per building with exact Y-sorting!
+// fix-notextures (2026-12-07): painted wall/roof textures removed — walls + roofs are
+// flat colors again (only the pattern layer is gone; AO, cornices, windows, tank stay).
 
 import Phaser from 'phaser';
 import type { MapBuilding } from './mapData';
@@ -10,7 +12,6 @@ import { polyBBox, polyCentroid, worldToScreen } from './iso';
 import { houseDetailFor, rectCorners, roofColorFor, wallColorFor } from './render';
 import { visualBuildingHeight } from './mapDetails';
 import { buildingZomboidDetail } from './zomboidTextures';
-import { ZOMBOID_MAT_TEXTURES } from './terrainChunks';
 
 export const MAX_BUILDING_CACHE = 96;
 export const MAX_BUILDING_BAKES_PER_FRAME = 3;
@@ -40,11 +41,8 @@ export class BuildingTextureCache {
   constructor(private readonly scene: Phaser.Scene) {}
 
   isReady(): boolean {
-    return (
-      this.scene.textures.exists(ZOMBOID_MAT_TEXTURES.wallPlaster.key) &&
-      this.scene.textures.exists(ZOMBOID_MAT_TEXTURES.roofTile.key) &&
-      this.scene.textures.exists(ZOMBOID_MAT_TEXTURES.roofConcrete.key)
-    );
+    // fix-notextures: no textures to wait for — buildings bake flat colors, always ready.
+    return true;
   }
 
   beginFrame(): void {
@@ -97,17 +95,6 @@ export class BuildingTextureCache {
     }
   }
 
-  private getPattern(ctx: CanvasRenderingContext2D, key: string, scale = 0.42): CanvasPattern | null {
-    if (!this.scene.textures.exists(key)) return null;
-    const src = this.scene.textures.get(key).getSourceImage() as CanvasImageSource | null;
-    if (!src) return null;
-    const pat = ctx.createPattern(src, 'repeat');
-    if (pat && typeof DOMMatrix !== 'undefined' && typeof pat.setTransform === 'function') {
-      pat.setTransform(new DOMMatrix().scale(scale, scale));
-    }
-    return pat;
-  }
-
   private bakeBuilding(
     b: MapBuilding,
     bIdx: number,
@@ -145,10 +132,6 @@ export class BuildingTextureCache {
     const ct = this.scene.textures.createCanvas(texKey, cw, ch);
     if (!ct) return null;
     const ctx = ct.getContext();
-
-    const wallPat = this.getPattern(ctx, ZOMBOID_MAT_TEXTURES.wallPlaster.key, 0.38);
-    const tilePat = this.getPattern(ctx, ZOMBOID_MAT_TEXTURES.roofTile.key, 0.26);
-    const concPat = this.getPattern(ctx, ZOMBOID_MAT_TEXTURES.roofConcrete.key, 0.44);
 
     const pt = (wx: number, wy: number, wz: number): { x: number; y: number } => {
       const s = worldToScreen(wx, wy, wz);
@@ -204,14 +187,13 @@ export class BuildingTextureCache {
       ctx.fillStyle = 'rgba(10,12,14,0.28)';
       ctx.fill();
 
-      // Painted plaster wall texture + building colour tint + directional sun shading
+      // Flat old wall color + directional sun shading
+      // fix-notextures: flat wallColorFor (the glaze below was the SAME color as the
+      // base fill, so over the flat fill it is a no-op and is dropped).
       ctx.save();
       tracePts([a, b2, c2, d2]);
       ctx.clip();
-      ctx.fillStyle = wallPat ?? hexToRgba(wallColorFor(b.cat, bIdx, w.dir), 1);
-      ctx.fillRect(0, 0, cw, ch);
-      // Glaze with building's unique muted Hanoi palette colour
-      ctx.fillStyle = hexToRgba(wallColorFor(b.cat, bIdx, w.dir), w.dir === 'S' ? 0.52 : 0.36);
+      ctx.fillStyle = hexToRgba(wallColorFor(b.cat, bIdx, w.dir), 1);
       ctx.fillRect(0, 0, cw, ch);
       if (w.dir === 'S') {
         ctx.fillStyle = 'rgba(14,18,24,0.24)';
@@ -281,10 +263,8 @@ export class BuildingTextureCache {
       }
     }
 
-    // 3) Painted textured roof (clay tiles OR weathered Hanoi concrete parapet OR pitched gable!)
+    // 3) Flat old roof (clay-tile color OR weathered Hanoi concrete parapet OR pitched gable!)
     const roofCol = roofColorFor(b.cat, bIdx);
-    const useTile = zSpec.roofStyle === 'terracotta_tiles' || detail.roofStyle === 'gable';
-    const rPat = useTile ? tilePat : concPat;
     const corners = detail.roofStyle === 'gable' ? rectCorners(b.poly) : null;
 
     if (corners) {
@@ -309,7 +289,7 @@ export class BuildingTextureCache {
         ctx.save();
         tracePts(sPts);
         ctx.clip();
-        ctx.fillStyle = rPat ?? hexToRgba(roofCol, 1);
+        ctx.fillStyle = hexToRgba(roofCol, 1);
         ctx.fillRect(0, 0, cw, ch);
         ctx.fillStyle = `rgba(18,16,14,${shadeA})`;
         ctx.fillRect(0, 0, cw, ch);
@@ -333,9 +313,9 @@ export class BuildingTextureCache {
       ctx.save();
       tracePts(rPts);
       ctx.clip();
-      ctx.fillStyle = rPat ?? hexToRgba(roofCol, 1);
-      ctx.fillRect(0, 0, cw, ch);
-      ctx.fillStyle = hexToRgba(roofCol, useTile ? 0.22 : 0.32);
+      // fix-notextures: flat roofColorFor (the glaze below was the SAME color as the
+      // base fill, so over the flat fill it is a no-op and is dropped).
+      ctx.fillStyle = hexToRgba(roofCol, 1);
       ctx.fillRect(0, 0, cw, ch);
       // Inner parapet lip shadow
       ctx.strokeStyle = 'rgba(18,20,22,0.58)';
