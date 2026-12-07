@@ -71,7 +71,7 @@ check('OCCUPATIONS has 9 entries (5 + 4)', countEntries(occBlock, '  ') === 9, S
 const traitBlock = section(main3d, 'const TRAITS = [', '\n];');
 check('TRAITS has 12 entries (6 + 6)', countEntries(traitBlock, '  ') === 12, String(countEntries(traitBlock, '  ')));
 const recipeBlock = section(main3d, '  const recipes = [', '\n  ];');
-check('craft recipes total 15 (5 + 10)', countEntries(recipeBlock, '    ') === 15, String(countEntries(recipeBlock, '    ')));
+check('craft recipes total 16 (5 + 10 content + 1 campfire)', countEntries(recipeBlock, '    ') === 16, String(countEntries(recipeBlock, '    ')));
 
 // --- 2. Every new id exists -------------------------------------------------
 const NEW_ITEMS = ['katana', 'hammer', 'screwdriver', 'saw', 'wrench', 'crowbar',

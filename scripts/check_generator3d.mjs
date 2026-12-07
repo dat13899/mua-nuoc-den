@@ -3,8 +3,10 @@
 // src/renderer3d/generator3d.ts with esbuild and asserts the burn
 // rate, run-dry shutoff, refuel, noise pulse, low-fuel warning and
 // vehicle siphon, plus the scene wiring in weather3d.ts / main3d.ts
-// (save round-trip of the fuel level, running-only power, cooking
-// gate, noise -> alertZombies). Run:
+// (save round-trip of the fuel level, running-only power, noise ->
+// alertZombies). The cooking gate it used to pin moved in
+// loop2-cooking: cooking now needs a lit CAMPFIRE, not grid /
+// generator power — see the updated check below. Run:
 // node scripts/check_generator3d.mjs
 // Fail-on-old: FAILS on master 9f6dd75 (no generator3d.ts at all).
 import { tmpdir as __checkTmpdir } from 'node:os';
@@ -109,7 +111,11 @@ check('main3d: save stores fuel in the generators entry', /generators: fxMgr\.ge
 check('main3d: load restores the saved fuel level', /placeGenerator\(g\.x, g\.z, g\.fuel \?\?/.test(mainSrc), 'fuel not loaded');
 check('main3d: no new save field / no version bump', !/generatorsFuel/.test(mainSrc) && /v: 5/.test(mainSrc), 'save shape changed');
 check('main3d: main loop burns fuel + alerts zombies on noise', /updateGenerators\(/.test(mainSrc) && /alertZombies\(x, z, GENERATOR3D\.noiseRadius\)/.test(mainSrc), 'no loop wiring');
-check('main3d: cooking needs a RUNNING generator, not just any', /generators\.some\(\(g\) => g\.fuel\.running\)/.test(mainSrc), 'cooking gate still any-generator');
+// loop2-cooking: cooking moved off generator power — it now needs
+// a lit campfire (nearestLitCampfire3D), so a running generator no
+// longer gates the stove. What the generator still owns: running-only
+// heat/power (checked right below) and the Day-14 blackout.
+check('main3d: cooking needs a lit campfire, not generator power', /nearestLitCampfire3D\(campfiresHere\(\)/.test(mainSrc) && !/if \(!deep\.powerOn && fxMgr\.fires\.length === 0/.test(mainSrc), 'cooking still on the old power gate');
 check('main3d: heat/power only counts running generators', /g\.fuel\.running && Math\.hypot\(g\.x - player\.x, g\.z - player\.z\) < GENERATOR3D\.powerRadius/.test(mainSrc), 'nearHeat still any-generator');
 check('main3d: HUD shows "Máy phát" power source', /Máy phát/.test(mainSrc) && /powerTxt/.test(mainSrc), 'no HUD text');
 check('main3d: E near generator refuels / reports', /refuelWithCan\(f\)/.test(mainSrc), 'no E refuel');

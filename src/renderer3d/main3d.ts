@@ -25,6 +25,13 @@ import { projectZombieDots } from './mapDots';
 import { Vehicle3DManager, VEHICLES3D, VEHICLE_PART_LABEL, attemptHotwire, hotwireChance, isHeavilyDamaged, isVehicleDead, maxSpeedFor, needsHotwire, rechargeBattery, repairPart, replaceBattery, runOverZombie, stallRoll, startEngine, trunkAdd, trunkCapacityKg, trunkRemove, trunkWeight, wearTiresByDistance, type Vehicle3D, type VehiclePart } from './vehicles3d';
 import { WorldEffects3D } from './weather3d';
 import { GENERATOR3D, hoursLeft, refuelWithCan, siphonAmount } from './generator3d';
+import {
+  CAMPFIRE3D, COOKING_ITEMS, COOK_RECIPES_3D,
+  burnCampfire3D, campfireHoursLeft3D, campfireLowFuelDue3D, campfireNoiseDue3D,
+  canCook3D, nearestLitCampfire3D, newCampfire3D, noteAcquired3D, pruneSpoilMap3D,
+  recipeNeedsText3D, refuelCampfire3D, resolveVeg3D, spoilStage3D, spoilSuffix3D,
+  spoiledEat3D, type Campfire3D, type CookingSpoilMap,
+} from './cooking3d';
 import { createDeepSurvival, grantSkillXp, seasonForDay, tickDeepSurvival, xpForNextLevel, type SkillKey } from './survival3d';
 import { absoluteGameMinutes, antibioticsActive, applyZombieHit, bandageWound, bandageWorstBleedingWound, BODY_PART_NAME3D, cureKnoxWithSerum, deserializeMedical3d, freshMedical3d, isBleeding, isBandageDirty, isWoundInfected, knoxHoursLeft, knoxStage, KNOX_STAGE_NAME, removeBandage, serializeMedical3d, startAntibiotics, tickMedical3d, WOUND_NAME3D, woundSummary, type KnoxStage } from './medical3d';
 import { LivingWorld3D } from './world3d';
@@ -103,6 +110,9 @@ const ITEMS: Record<string, ItemDef> = {
   painkillers: { id: 'painkillers', name: '💊 Thuốc giảm đau', weight: 0.1, kind: 'med', desc: '+20 Máu, +10 Thể lực' },
   vitamins: { id: 'vitamins', name: '💊 Vitamin', weight: 0.1, kind: 'med', desc: '+10 Máu, +20 Thể lực' },
 };
+// loop2-cooking: món nấu mới (cá nướng, súp, hầm) định nghĩa trong
+// cooking3d.ts — merge 1 dòng, không sửa literal ITEMS ở trên.
+Object.assign(ITEMS, COOKING_ITEMS);
 
 interface InvStack { id: string; qty: number; }
 
@@ -182,6 +192,7 @@ const modalVehicle = document.getElementById('modal-vehicle')!;
 const modalHealth = document.getElementById('modal-health')!;
 const modalSkills = document.getElementById('modal-skills')!;
 const modalCraft = document.getElementById('modal-craft')!;
+const modalCook = document.getElementById('modal-cook')!;
 const modalPause = document.getElementById('modal-pause')!;
 const modalGameOver = document.getElementById('modal-gameover')!;
 
@@ -386,6 +397,90 @@ let farmPlots: Plot3D[] = [];
 let farmLastDay = 1;
 let farmVersion = 0;
 let fishing: { startedAt: number; waitMs: number; x: number; z: number } | null = null;
+
+// --- Campfire & cooking (loop2-cooking) ------------------------------------
+// Campfires live in memory + save (fields `cookingCampfires` /
+// `cookingSpoil`, no SAVE_VERSION bump — old saves just load with
+// no fires and fresh spoil clocks). Visuals are plain flat-colour
+// meshes + a PointLight, no hand-drawn textures: a stone ring, a
+// log cone and a flickering flame cone + grey smoke puffs.
+let campfires: Campfire3D[] = [];
+/** id -> in-game day the stack was first acquired (spoil clock). */
+let cookingSpoil: CookingSpoilMap = {};
+interface CampfireVisual { fire: Campfire3D; group: THREE.Group; flame: THREE.Mesh; light: THREE.PointLight; smoke: THREE.Mesh[]; }
+let campfireVisuals: CampfireVisual[] = [];
+const campfireGroup = new THREE.Group();
+scene.add(campfireGroup);
+const campStoneMat = new THREE.MeshLambertMaterial({ color: 0x8a8d94 });
+const campLogMat = new THREE.MeshLambertMaterial({ color: 0x6b4a2f });
+const campFlameMat = new THREE.MeshBasicMaterial({ color: 0xff7a1a, transparent: true, opacity: 0.92 });
+const campEmberMat = new THREE.MeshBasicMaterial({ color: 0xff3d00, transparent: true, opacity: 0.85 });
+const campSmokeMat = new THREE.MeshBasicMaterial({ color: 0x9aa0a8, transparent: true, opacity: 0.28 });
+
+/** Campfires built in the current zone (fires in other zones keep
+ *  burning while the player is away, but only render where built). */
+function campfiresHere(): Campfire3D[] {
+  return campfires.filter((f) => (f.zone ?? state.zoneSlug) === state.zoneSlug);
+}
+
+/** Build (or rebuild after load) the visual for one campfire. */
+function addCampfireVisual(f: Campfire3D): void {
+  const group = new THREE.Group();
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * Math.PI * 2;
+    const stone = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.24, 0.3), campStoneMat);
+    stone.position.set(Math.cos(a) * 0.85, 0.12, Math.sin(a) * 0.85);
+    stone.rotation.y = a;
+    group.add(stone);
+  }
+  for (let i = 0; i < 3; i++) {
+    const log = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 1.1, 6), campLogMat);
+    log.position.y = 0.32;
+    log.rotation.set(Math.PI / 3, 0, (i / 3) * Math.PI * 2);
+    group.add(log);
+  }
+  const ember = new THREE.Mesh(new THREE.CircleGeometry(0.55, 12), campEmberMat);
+  ember.rotation.x = -Math.PI / 2;
+  ember.position.y = 0.06;
+  group.add(ember);
+  const flame = new THREE.Mesh(new THREE.ConeGeometry(0.42, 1.1, 8), campFlameMat);
+  flame.position.y = 0.85;
+  group.add(flame);
+  const smoke: THREE.Mesh[] = [];
+  for (let i = 0; i < 3; i++) {
+    const puff = new THREE.Mesh(new THREE.SphereGeometry(0.28, 8, 6), campSmokeMat);
+    puff.position.set(0, 1.8 + i * 0.7, 0);
+    group.add(puff);
+    smoke.push(puff);
+  }
+  const light = new THREE.PointLight(0xff8c2a, 16, CAMPFIRE3D.lightRadius);
+  light.position.set(0, 1.6, 0);
+  group.add(light);
+  group.position.set(f.x, 0, f.z);
+  campfireGroup.add(group);
+  campfireVisuals.push({ fire: f, group, flame, light, smoke });
+}
+
+function refreshCampfireVisuals(): void {
+  for (const v of campfireVisuals) campfireGroup.remove(v.group);
+  campfireVisuals = [];
+  for (const f of campfiresHere()) addCampfireVisual(f);
+}
+
+/** Place a campfire: state + visual. Returns the fire, or null when
+ *  the spot is not walkable ground (inside a building / in water /
+ *  on a road centre / too close to another build). */
+function placeCampfire(x: number, z: number, fuel: number): Campfire3D | null {
+  if (!currentMap) return null;
+  if (hitBuildingFast(currentMap, x, z) || insideAnyWater(currentMap, x, z)) return null;
+  if (campfires.some((f) => Math.hypot(f.x - x, f.z - z) < 3)) return null;
+  if (fxMgr.walls.some((w) => Math.hypot(w.x - x, w.z - z) < 2.5)) return null;
+  if (fxMgr.generators.some((g) => Math.hypot(g.x - x, g.z - z) < 2.5)) return null;
+  const f = newCampfire3D(x, z, fuel, nowAbsMin(), state.zoneSlug);
+  campfires.push(f);
+  addCampfireVisual(f);
+  return f;
+}
 const plotGroup = new THREE.Group();
 scene.add(plotGroup);
 const plotSoilGeo = new THREE.BoxGeometry(1.8, 0.18, 1.8);
@@ -562,6 +657,9 @@ function addItem(id: string, qty = 1): boolean {
   const ex = inventory.find((s) => s.id === id);
   if (ex) ex.qty += qty;
   else inventory.push({ id, qty });
+  // loop2-cooking: spoil clock starts the day a perishable first
+  // lands in the bag (stack merges keep the oldest day).
+  noteAcquired3D(cookingSpoil, id, state.day);
   if (def.kind === 'weapon' && !state.equippedId) state.equippedId = id;
   return true;
 }
@@ -572,6 +670,9 @@ function removeItem(id: string, qty = 1): boolean {
   inventory[idx].qty -= qty;
   if (inventory[idx].qty <= 0) {
     inventory.splice(idx, 1);
+    // loop2-cooking: last of a spoilable leaves the bag — its spoil
+    // clock goes with it (a fresh stack starts fresh).
+    delete cookingSpoil[id];
     if (state.equippedId === id) state.equippedId = null;
   }
   return true;
@@ -810,6 +911,10 @@ function saveGame(silent = true): void {
       // loop2-vehicles: tình trạng + chìa + cốp từng xe (optional —
       // save cũ không có thì giữ tình trạng vừa spawn, không bump v5).
       vehicles: vehicleMgr.serialize(),
+      // loop2-cooking: campfires + spoil clocks (optional fields —
+      // old saves load with no fires and fresh spoil clocks).
+      cookingCampfires: campfires.map((f) => ({ x: +f.x.toFixed(1), z: +f.z.toFixed(1), fuel: Math.round(f.fuel), zone: f.zone ?? state.zoneSlug })),
+      cookingSpoil,
     }));
     if (!silent) showToast('💾 Đã lưu tiến trình!');
   } catch { /* ignore */ }
@@ -847,7 +952,7 @@ function discardBadSave(): boolean {
 }
 
 // --- Modal Management -------------------------------------------------------
-const ALL_MODALS = [modalInv, modalLoot, modalVehicle, modalHealth, modalSkills, modalCraft, modalPause, modalGameOver];
+const ALL_MODALS = [modalInv, modalLoot, modalVehicle, modalHealth, modalSkills, modalCraft, modalCook, modalPause, modalGameOver];
 function closeAllModals(): void {
   for (const m of ALL_MODALS) m.style.display = 'none';
   activeLootTarget = null;
@@ -877,16 +982,37 @@ function useInventoryItem(id: string): void {
     state.equippedId = state.equippedId === id ? null : id;
     showToast(state.equippedId ? `Trang bị ${def.name}` : 'Cất vũ khí (Tay không)');
   } else if (def.kind === 'food') {
+    // loop2-cooking: spoil stage FIRST — removeItem deletes the
+    // spoil clock when the last of a stack is eaten.
+    const stage = spoilStage3D(id, cookingSpoil[id], state.day);
     removeItem(id, 1);
+    // loop2-cooking: perishables spoil (fresh -> stale -> rotten).
+    // Raw meat/fish risk poisoning (vanilla ~60%, not the old
+    // always-poison); stale food feeds half + may poison; rotten
+    // food always poisons. Cooked dishes use their COOKING_ITEMS
+    // effects (soup/stew also restore water + ease fatigue).
     if (id === 'raw_meat' || id === 'fish') {
-      state.food = Math.min(100, state.food + 18);
-      deep.poison = Math.min(100, deep.poison + 45);
-      showToast('🤢 Ăn đồ sống bị ngộ độc thực phẩm!');
+      const r = spoiledEat3D(id, stage, Math.random);
+      state.food = Math.min(100, state.food + r.food);
+      state.hp = Math.min(state.maxHp, state.hp + r.hp);
+      if (r.poisoned) {
+        deep.poison = Math.min(100, deep.poison + r.poison);
+        showToast(stage === 'rotten' ? '🤢 Đồ thiu! Ngộ độc thực phẩm nặng!' : stage === 'stale' ? '🤢 Đồ ôi — ăn vào thấy buồn nôn, ngộ độc!' : '🤢 Ăn đồ sống bị ngộ độc thực phẩm!');
+      } else {
+        showToast(stage === 'stale' ? `🥩 Ăn ${def.name} (Ôi) — đỡ đói một nửa, may mà không ngộ độc` : `🥩 Ăn ${def.name} sống (+${r.food} Đói) — may mà không ngộ độc`);
+      }
     } else if (id === 'cabbage' || id === 'carrot' || id === 'potato' || id === 'tomato') {
-      // loop1-farming: harvested veg is safe raw (unlike meat/fish).
-      state.food = Math.min(100, state.food + 30);
-      state.hp = Math.min(state.maxHp, state.hp + 4);
-      showToast(`🥬 Ăn ${def.name} (+30 Đói, +4 Máu)`);
+      // loop1-farming: harvested veg is safe raw (unlike meat/fish) —
+      // loop2-cooking: only while fresh; stale/rotten veg spoils too.
+      const r = spoiledEat3D(id, stage, Math.random);
+      state.food = Math.min(100, state.food + r.food);
+      state.hp = Math.min(state.maxHp, state.hp + r.hp);
+      if (r.poisoned) {
+        deep.poison = Math.min(100, deep.poison + r.poison);
+        showToast(stage === 'rotten' ? `🤢 ${def.name} đã thiu! Ngộ độc thực phẩm!` : `🤢 ${def.name} đã ôi — ăn vào ngộ độc!`);
+      } else {
+        showToast(stage === 'stale' ? `🥬 Ăn ${def.name} (Ôi) (+${r.food} Đói)` : `🥬 Ăn ${def.name} (+30 Đói, +4 Máu)`);
+      }
     } else if (id === 'cooked_food') {
       state.food = Math.min(100, state.food + 55);
       state.hp = Math.min(state.maxHp, state.hp + 15);
@@ -901,6 +1027,13 @@ function useInventoryItem(id: string): void {
       state.food = Math.min(100, state.food + 30);
       state.hp = Math.min(state.maxHp, state.hp + 2);
       showToast('🍜 Ăn mì gói (+30 Đói, +2 Máu)');
+    } else if (id in COOKING_ITEMS) {
+      const dish = COOKING_ITEMS[id];
+      state.food = Math.min(100, state.food + dish.food);
+      state.hp = Math.min(state.maxHp, state.hp + dish.hp);
+      state.water = Math.min(100, state.water + dish.water);
+      deep.fatigue = Math.max(0, deep.fatigue + dish.fatigue);
+      showToast(`${dish.name} (${dish.desc})${dish.fatigue < 0 ? ' — tâm trạng tốt!' : ''}`);
     } else {
       state.food = Math.min(100, state.food + 38);
       state.hp = Math.min(state.maxHp, state.hp + 6);
@@ -1003,7 +1136,7 @@ function renderInventoryModal(): void {
       : d.kind === 'book' ? 'Đọc'
       : d.kind === 'throwable' ? 'Ném' : '';
     return `<div class="inv-row">
-      <div><b>${d.name} ×${st.qty}${eq ? ' <span style="color:#7ef2a6">[Đang cầm]</span>' : ''}</b><small>${d.desc} · ${(d.weight * st.qty).toFixed(1)} kg</small></div>
+      <div><b>${d.name} ×${st.qty}${eq ? ' <span style="color:#7ef2a6">[Đang cầm]</span>' : ''}${spoilSuffix3D(st.id, cookingSpoil[st.id], state.day) ? ` <span style="color:#ffb86b">${spoilSuffix3D(st.id, cookingSpoil[st.id], state.day)}</span>` : ''}</b><small>${d.desc} · ${(d.weight * st.qty).toFixed(1)} kg</small></div>
       <div class="inv-acts">
         ${actLbl ? `<button class="sm-btn ok" data-use="${st.id}">${actLbl}</button>` : ''}
         <button class="sm-btn" data-drop="${st.id}">Vứt</button>
@@ -1132,6 +1265,9 @@ function renderCraftModal(): void {
     { id: 'molotov', name: '🔥 Chai xăng Molotov (×2)', req: '1 Can xăng + 1 Vải', ok: countItem('fuel') >= 1 && countItem('cloth') >= 1 },
     { id: 'wall', name: '🧱 Dựng Tường gỗ 3D trước mặt', req: '2 Ván gỗ', ok: countItem('plank') >= 2 },
     { id: 'generator', name: '⚡ Đặt Máy phát điện 3D', req: '3 Phế liệu + 1 Can xăng', ok: countItem('scrap') >= 3 && countItem('fuel') >= 1 },
+    // loop2-cooking: lửa trại — 4 ván + 1 can xăng (cháy ~2 giờ) hoặc
+    // 1 vải làm mồi (cháy ~1 giờ). Đốt ngoài trời, sưởi ấm + nấu ăn.
+    { id: 'campfire', name: '🔥 Đốt Lửa trại', req: '4 Ván gỗ + 1 Can xăng (hoặc 1 Vải làm mồi)', ok: countItem('plank') >= 4 && (countItem('fuel') >= 1 || countItem('cloth') >= 1) },
     { id: 'upgrade', name: '🪓 Mài sắc cận chiến (+20% DMG)', req: '2 Phế liệu + 2 Ván gỗ', ok: countItem('scrap') >= 2 && countItem('plank') >= 2 },
     // loop2-content: +10 công thức (5 -> 15), KHÔNG món ăn (của agent
     // cooking). Giáo/đuốc chế từ vật liệu thật; dụng cụ chế từ phế liệu;
@@ -1168,6 +1304,24 @@ function renderCraftModal(): void {
         const genFuel = state.occupation === 'electrician' ? 80 : GENERATOR3D.canFuel;
         fxMgr.placeGenerator(player.x + Math.sin(player.yaw) * 2.2, player.z + Math.cos(player.yaw) * 2.2, genFuel, absGameMinutes());
         craftXp(50); showToast(`⚡ Đã đặt Máy phát điện 3D! (Xăng ${genFuel}% — ồn thu hút zombie)`); closeAllModals();
+      } else if (id === 'campfire' && countItem('plank') >= 4 && (countItem('fuel') >= 1 || countItem('cloth') >= 1)) {
+        const useFuel = countItem('fuel') >= 1;
+        removeItem('plank', 4);
+        const fuelAmt = useFuel ? CAMPFIRE3D.canFuel : CAMPFIRE3D.clothFuel;
+        if (useFuel) removeItem('fuel', 1); else removeItem('cloth', 1);
+        const fx = player.x + Math.sin(player.yaw) * 2.2;
+        const fz = player.z + Math.cos(player.yaw) * 2.2;
+        const fire = placeCampfire(fx, fz, fuelAmt);
+        if (!fire) {
+          // Refund: the spot is not walkable ground.
+          addItem('plank', 4);
+          if (useFuel) addItem('fuel', 1); else addItem('cloth', 1);
+          showToast('🔥 Không đốt lửa được ở đây — cần đất trống ngoài trời (không trong nhà, không dưới nước, không sát đồ đã dựng)!');
+          return;
+        }
+        addXp('crafting', 35);
+        showToast(`🔥 Đã đốt Lửa trại! (cháy ~${(fuelAmt / CAMPFIRE3D.burnPerHour).toFixed(0)} giờ — đứng gần để sưởi, bấm [K] để nấu, coi chừng zombie ban đêm)`);
+        closeAllModals();
       } else if (id === 'upgrade' && countItem('scrap') >= 2 && countItem('plank') >= 2) {
         removeItem('scrap', 2); removeItem('plank', 2); state.meleeMult = +(state.meleeMult + 0.2).toFixed(2);
         craftXp(40); showToast(`🪓 Cận chiến ×${state.meleeMult} sát thương!`);
@@ -1558,6 +1712,28 @@ function tryInteractE(): void {
     else showToast(`⚡ Máy phát đang chạy — Xăng ${Math.round(f.fuel)}% (~${hoursLeft(f).toFixed(1)} giờ nữa)${countItem('fuel') > 0 ? '' : ' · Cần Can xăng để châm'}`);
     return;
   }
+  // 3c) Campfire (loop2-cooking): [E] near it refuels with a Can xăng
+  // (or cloth kindling), or reports burn left when no fuel is spent.
+  const nearFire = campfiresHere().find((f) => Math.hypot(f.x - player.x, f.z - player.z) < CAMPFIRE3D.cookReach);
+  if (nearFire) {
+    if (countItem('fuel') > 0 && nearFire.fuel < CAMPFIRE3D.fuelMax) {
+      removeItem('fuel', 1);
+      const added = refuelCampfire3D(nearFire);
+      playLootChime();
+      showToast(`⛽ Đã châm xăng lửa trại (+${added}% → ${Math.round(nearFire.fuel)}%, cháy ~${campfireHoursLeft3D(nearFire).toFixed(1)} giờ nữa)`);
+      syncHud(); saveGame(true); return;
+    }
+    if (countItem('cloth') > 0 && nearFire.fuel < CAMPFIRE3D.fuelMax) {
+      removeItem('cloth', 1);
+      const added = refuelCampfire3D(nearFire, CAMPFIRE3D.clothFuel);
+      playLootChime();
+      showToast(`🧵 Đã thêm vải làm mồi (+${added}% → ${Math.round(nearFire.fuel)}%, cháy ~${campfireHoursLeft3D(nearFire).toFixed(1)} giờ nữa)`);
+      syncHud(); saveGame(true); return;
+    }
+    if (nearFire.fuel <= 0) showToast('🔥 Lửa đã tắt! Cần Can xăng hoặc Vải để nhóm lại.');
+    else showToast(`🔥 Lửa trại đang cháy — còn ~${campfireHoursLeft3D(nearFire).toFixed(1)} giờ${countItem('fuel') > 0 || countItem('cloth') > 0 ? ' · [E] châm thêm' : ' · Cần Can xăng/Vải để châm thêm'} · [K] nấu ăn`);
+    return;
+  }
   // 4) Open indoor furniture container modal (exact 2D looting flow!)
   const furn = findNearestIndoorContainer();
   if (furn) {
@@ -1860,6 +2036,10 @@ function syncHud(): void {
   if (state.day >= 14 && genPower) badges.push('<span class="moodle ok">⚡ Điện: Máy phát</span>');
   const lowGen = fxMgr.generators.find((g) => g.fuel.running && g.fuel.fuel <= GENERATOR3D.lowFuelWarn && Math.hypot(g.x - player.x, g.z - player.z) < GENERATOR3D.powerRadius);
   if (lowGen) badges.push(`<span class="moodle warn">⚡ Máy phát sắp hết xăng (${Math.round(lowGen.fuel.fuel)}%)</span>`);
+  // loop2-cooking: lit campfire nearby warms you; spoiled food warns.
+  const nearFire = campfiresHere().find((f) => f.fuel > 0 && Math.hypot(f.x - player.x, f.z - player.z) < CAMPFIRE3D.warmRadius);
+  if (nearFire) badges.push(`<span class="moodle ok">🔥 Lửa trại — ấm áp (~${campfireHoursLeft3D(nearFire).toFixed(1)} giờ) · [K] nấu ăn</span>`);
+  if (inventory.some((st) => spoilStage3D(st.id, cookingSpoil[st.id], state.day) !== 'fresh')) badges.push('<span class="moodle warn">🤢 Có đồ ăn đã ôi/thiu trong túi!</span>');
   moodlesEl.innerHTML = badges.join('');
   debugRefreshPos();
 }
@@ -1898,6 +2078,7 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
   drivingVehicle = null;
   fishing = null;
   refreshPlotMeshes();
+  refreshCampfireVisuals();
   playerGroup.visible = true;
   state.currentBuilding = -1;
   hudIndoor.style.display = 'none';
@@ -1977,10 +2158,27 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
     if (typeof restore.farmLastDay === 'number') farmLastDay = restore.farmLastDay;
     // loop2-vehicles: khôi phục tình trạng + chìa + cốp xe đã lưu.
     vehicleMgr.applySave(restore.vehicles);
+    // loop2-cooking: restore campfires + spoil clocks (a save
+    // without them just starts with no fires / fresh clocks).
+    if (Array.isArray(restore.cookingCampfires)) {
+      for (const c of restore.cookingCampfires as { x: number; z: number; fuel?: number; zone?: string }[]) {
+        if (!Number.isFinite(c.x) || !Number.isFinite(c.z)) continue;
+        campfires.push(newCampfire3D(c.x, c.z, c.fuel ?? 0, absGameMinutes(), c.zone));
+      }
+    }
+    if (restore.cookingSpoil && typeof restore.cookingSpoil === 'object') {
+      cookingSpoil = {};
+      for (const [id, day] of Object.entries(restore.cookingSpoil as Record<string, unknown>)) {
+        if (typeof day === 'number' && Number.isFinite(day)) cookingSpoil[id] = day;
+      }
+      pruneSpoilMap3D(cookingSpoil, inventory.map((s) => s.id));
+    }
   } else if (!preservePlayer) {
     // Fresh start already configured by startNewGame()
   }
   farmLastDay = state.day;
+  // loop2-cooking: visuals follow the restored fires (zone-filtered).
+  refreshCampfireVisuals();
 
   playerGroup.position.set(player.x, 0, player.z);
   cam.targetX = player.x;
@@ -2071,6 +2269,10 @@ async function startNewCharacterRun(): Promise<void> {
   farmPlots = [];
   farmLastDay = 1;
   fishing = null;
+  // loop2-cooking: fresh character, no fires and no spoil clocks.
+  campfires = [];
+  cookingSpoil = {};
+  refreshCampfireVisuals();
   refreshPlotMeshes();
   state.equippedId = null;
   for (const s of occ.start) addItem(s.id, s.qty);
@@ -2162,11 +2364,47 @@ document.getElementById('act-exercise')!.addEventListener('click', () => {
   state.stamina -= 25; addXp('melee', 35); showToast('🏋️ Tập thể dục (+35 XP Cận chiến)'); renderSkillsModal(); syncHud();
 });
 document.getElementById('act-cook')!.addEventListener('click', () => {
-  if (countItem('raw_meat') <= 0 && countItem('fish') <= 0) return showToast('Cần Thịt tươi hoặc Cá tươi trong túi!');
-  if (!deep.powerOn && fxMgr.fires.length === 0 && !fxMgr.generators.some((g) => g.fuel.running)) return showToast('⚡ Mất điện! Đặt Máy phát điện hoặc đốt lửa.');
-  if (countItem('raw_meat') > 0) removeItem('raw_meat', 1); else removeItem('fish', 1);
-  addItem('cooked_food', 1); addXp('survival', 20); playLootChime(); showToast('🍳 Nấu được +1 Món nướng nóng!'); syncHud();
+  // loop2-cooking: no more instant raw->cooked. Cooking needs a lit
+  // campfire nearby — without one, the button explains what to do.
+  const fire = nearestLitCampfire3D(campfiresHere(), player.x, player.z);
+  if (!fire) return showToast('🔥 Cần đứng gần Lửa trại đang cháy để nấu! Mở [C] Chế tạo → Đốt Lửa trại (4 Ván + 1 Xăng hoặc 1 Vải).');
+  toggleModal(modalCook, renderCookModal);
 });
+
+/** Cooking menu: one row per recipe, enabled only with ingredients
+ *  in the bag. Cooking a dish takes 10 game-minutes on the fire. */
+function renderCookModal(): void {
+  document.getElementById('cook-sub')!.textContent = `Lửa trại đang cháy — chọn món để nấu (mỗi món ~10 phút game). Thịt/cá sống hỏng sau 2 ngày, rau củ sau 4 ngày.`;
+  const el = document.getElementById('cook-list')!;
+  el.innerHTML = COOK_RECIPES_3D.map((r) => {
+    const ok = canCook3D(r, countItem);
+    const dish = ITEMS[r.makes];
+    return `<div class="inv-row"><div><b>${r.name}</b><small>Cần: ${recipeNeedsText3D(r, (id) => ITEMS[id]?.name ?? id)} · ${dish?.desc ?? ''} · +${r.xp} XP Sinh tồn</small></div><button class="sm-btn ${ok ? 'ok' : ''}" data-cook="${r.id}">${ok ? 'Nấu (10 phút)' : 'Thiếu đồ'}</button></div>`;
+  }).join('');
+  el.querySelectorAll('button[data-cook]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const r = COOK_RECIPES_3D.find((x) => x.id === btn.getAttribute('data-cook'))!;
+      const fire = nearestLitCampfire3D(campfiresHere(), player.x, player.z);
+      if (!fire) { showToast('🔥 Lửa đã tắt — châm thêm xăng [E] gần lửa trại!'); closeAllModals(); return; }
+      if (!canCook3D(r, countItem)) { showToast('Không đủ nguyên liệu trong túi!'); return; }
+      // Consume ingredients (a 'veg' slot takes the vegetable held).
+      for (const n of r.needs) {
+        const id = n === 'veg' ? resolveVeg3D(countItem)! : n;
+        removeItem(id, 1);
+      }
+      // 10 game-minutes pass at the fire (day rollover handled here —
+      // the same wrap the main clock does in animate()).
+      state.gameMinutes += r.minutes;
+      if (state.gameMinutes >= 24 * 60) { state.gameMinutes -= 24 * 60; state.day++; showToast(`🌅 Ngày ${state.day} tại Hà Nội 2026`); }
+      if (!addItem(r.makes, 1)) { showToast('⚠️ Túi quá nặng — món ăn rơi mất!'); }
+      addXp('survival', r.xp);
+      playLootChime();
+      showToast(`🍳 Nấu được +1 ${ITEMS[r.makes].name}! (10 phút bên lửa trại)`);
+      closeAllModals();
+      syncHud(); saveGame(true);
+    });
+  });
+}
 
 // --- Keyboard & Pointer Input -----------------------------------------------
 const keys = new Set<string>();
@@ -2348,7 +2586,7 @@ function animate(): void {
       triggerGameOver('☣️ Chết vì nhiễm Knox');
     }
 
-    const nearHeat = fxMgr.fires.some((f) => Math.hypot(f.x - player.x, f.z - player.z) < 12) || fxMgr.generators.some((g) => g.fuel.running && Math.hypot(g.x - player.x, g.z - player.z) < GENERATOR3D.powerRadius);
+    const nearHeat = fxMgr.fires.some((f) => Math.hypot(f.x - player.x, f.z - player.z) < 12) || fxMgr.generators.some((g) => g.fuel.running && Math.hypot(g.x - player.x, g.z - player.z) < GENERATOR3D.powerRadius) || campfiresHere().some((f) => f.fuel > 0 && Math.hypot(f.x - player.x, f.z - player.z) < CAMPFIRE3D.warmRadius);
     const ds = tickDeepSurvival(deep, dt, state.day, fxMgr.raining, state.currentBuilding >= 0, nearHeat, keys.has('ShiftLeft'));
     if (ds.hpDelta !== 0) state.hp = Math.max(0, state.hp + ds.hpDelta);
     if (state.hp <= 0) triggerGameOver(state.bleeding ? 'Mất máu quá nhiều' : deep.poison > 0 ? 'Ngộ độc thực phẩm' : 'Kiệt sức');
@@ -2366,6 +2604,31 @@ function animate(): void {
     }
     for (const f of fxMgr.fires) {
       for (const zb of zombies) if (zb.alive && Math.hypot(zb.x - f.x, zb.z - f.z) < f.radius) damageZombie(zb, 28 * dt, 0, 0);
+    }
+    // Campfires burn with the game clock (frozen time = no burn):
+    // a dry one goes out, a lit one crackles every 30 game-minutes
+    // at night and pulls zombies in 20m.
+    if (!state.dead) {
+      const hour = Math.floor(state.gameMinutes / 60) % 24;
+      for (const f of campfiresHere()) {
+        if (burnCampfire3D(f, debugFreezeTime ? 0 : (dt * 4) / 60)) showToast('🔥 Lửa trại đã tắt ngóm! Châm Can xăng hoặc Vải để nhóm lại.');
+        if (campfireLowFuelDue3D(f)) showToast(`⚠️ Lửa trại sắp tắt (còn ~${campfireHoursLeft3D(f).toFixed(1)} giờ)!`);
+        if (campfireNoiseDue3D(f, absGameMinutes(), hour)) alertZombies(f.x, f.z, CAMPFIRE3D.noiseRadius);
+      }
+    }
+    // Flicker lit campfire flames + rising smoke (visuals only).
+    for (const v of campfireVisuals) {
+      const lit = v.fire.fuel > 0;
+      v.flame.visible = lit;
+      v.light.visible = lit;
+      if (!lit) continue;
+      const pulse = 0.85 + Math.sin(elapsed * 13 + v.fire.x) * 0.15;
+      v.flame.scale.set(pulse, pulse * (0.9 + Math.sin(elapsed * 17 + v.fire.z) * 0.1), pulse);
+      v.light.intensity = 14 * pulse;
+      v.smoke.forEach((puff, i) => {
+        puff.position.y = 1.8 + i * 0.7 + (((elapsed * 0.6 + i * 0.33) % 1) * 0.9);
+        puff.position.x = Math.sin(elapsed * 1.3 + i * 2.1) * 0.25;
+      });
     }
 
     worldMgr.update(
@@ -2499,6 +2762,11 @@ function animate(): void {
     // cast is already out); otherwise show dig/plant/water/harvest.
     if (fishing) promptText = `🎣 Đang câu... ${Math.min(99, Math.floor(((Date.now() - fishing.startedAt) / fishing.waitMs) * 100))}% — đứng yên!`;
     else if (!promptText) { const ft = farmPromptText(); if (ft) promptText = ft; }
+    // loop2-cooking: campfire prompt when nothing else claims [E].
+    if (!promptText) {
+      const cf = campfiresHere().find((f) => Math.hypot(f.x - player.x, f.z - player.z) < CAMPFIRE3D.cookReach);
+      if (cf) promptText = cf.fuel > 0 ? `🔥 [E] Lửa trại (~${campfireHoursLeft3D(cf).toFixed(1)} giờ) · [K] nấu ăn` : '🔥 [E] Lửa trại đã tắt — châm xăng/vải để nhóm lại';
+    }
     promptEl.style.display = promptText ? 'block' : 'none';
     if (promptText) promptEl.textContent = promptText;
 

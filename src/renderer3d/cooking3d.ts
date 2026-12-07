@@ -1,0 +1,333 @@
+// Lửa trại + nấu ăn sâu + hỏng đồ ăn cho bản 3D (loop2-cooking) —
+// pure module, no DOM, no three.js, so node checks can bundle it
+// directly (same pattern as farming3d.ts / generator3d.ts).
+//
+// Số liệu theo Zomboid vanilla (B41/B42), ghi rõ chỗ nào khác:
+// - Lửa trại (Campfire): B41 dựng bằng cành/ván + mồi lửa, cháy bằng
+//   nhiên liệu; 1 can xăng ~2 giờ game ở đây (đủ nấu ~12 món, mỗi
+//   món 10 phút game) — nhanh hơn máy phát (1 can ~14 giờ) vì lửa
+//   trại hở đốt xăng hao hơn, và để lửa không thành nguồn sáng vĩnh
+//   viễn miễn phí. Vải làm mồi chỉ cháy ~1 giờ.
+// - Nấu ăn: B41 nấu trên lửa/bếp, mỗi món ~10 phút game; món nấu
+//   chín hồi đói/máu nhiều hơn đồ hộp (đồ hộp +38/+6) và súp/hầm
+//   còn bù nước + giảm mệt (tâm trạng tốt — Zomboid: món ngon cho
+//   moodle tốt, ở 3D gộp thành -mệt).
+// - Hỏng đồ ăn: B41 thịt/cá sống hỏng sau ~2 ngày, rau củ ~4 ngày
+//   (tủ lạnh kéo dài — 3D chưa có tủ lạnh chạy điện nên lấy số
+//   ngoài tủ). Trạng thái tươi → ôi → thiu: ôi ăn hồi nửa đói +
+//   nguy cơ ngộ độc, thiu ăn là ngộ độc chắc chắn. Ăn thịt/cá sống:
+//   vanilla có nguy cơ ngộ độc — 3D cũ cho ngộ độc 100% (+45),
+//   ở đây đổi thành 60% (vẫn nguy hiểm, không còn chắc chắn).
+// - Ngày lấy đồ lưu trong map riêng id → ngày (cookingSpoil),
+//   KHÔNG đổi shape InvStack {id, qty}; stack gộp giữ ngày cũ
+//   nhất (đồ cũ nhất trong chồng quyết định độ hỏng — an toàn).
+
+export type SpoilStage = 'fresh' | 'stale' | 'rotten';
+
+export const SPOIL_STAGE_NAME: Record<SpoilStage, string> = {
+  fresh: 'Tươi',
+  stale: 'Ôi',
+  rotten: 'Thiu',
+};
+
+/** In-game days before a perishable goes stale (fresh -> stale). */
+export const SPOIL_DAYS_3D: Record<string, number> = {
+  raw_meat: 2,
+  fish: 2,
+  cabbage: 4,
+  carrot: 4,
+  potato: 4,
+  tomato: 4,
+};
+
+export const SPOILABLE_IDS_3D: string[] = Object.keys(SPOIL_DAYS_3D);
+
+/** Map id -> in-game day the stack was first acquired (oldest item). */
+export type CookingSpoilMap = Record<string, number>;
+
+/** Record the acquisition day of a spoilable item; keeps the OLDEST
+ *  day when a stack merges (the oldest item sets the spoil clock). */
+export function noteAcquired3D(map: CookingSpoilMap, id: string, day: number): void {
+  if (!(id in SPOIL_DAYS_3D)) return;
+  if (map[id] === undefined || day < map[id]) map[id] = day;
+}
+
+/** Drop spoil entries for items no longer in the inventory. */
+export function pruneSpoilMap3D(map: CookingSpoilMap, heldIds: readonly string[]): void {
+  const held = new Set(heldIds);
+  for (const id of Object.keys(map)) if (!held.has(id)) delete map[id];
+}
+
+/** Spoil stage of an item acquired on `acquiredDay`, seen on `today`:
+ *  fresh while age < spoilDays, stale while age < 2x spoilDays,
+ *  rotten after that. Non-perishables are always fresh. */
+export function spoilStage3D(id: string, acquiredDay: number | undefined, today: number): SpoilStage {
+  const days = SPOIL_DAYS_3D[id];
+  // Untracked (e.g. restored from a pre-cooking save): treat as fresh.
+  if (days === undefined || acquiredDay === undefined) return 'fresh';
+  const age = Math.max(0, today - acquiredDay);
+  if (age < days) return 'fresh';
+  if (age < days * 2) return 'stale';
+  return 'rotten';
+}
+
+/** Short label for the inventory list, e.g. " (Ôi)" / " (Thiu)". */
+export function spoilSuffix3D(id: string, acquiredDay: number | undefined, today: number): string {
+  if (acquiredDay === undefined) return '';
+  const stage = spoilStage3D(id, acquiredDay, today);
+  return stage === 'fresh' ? '' : ` (${SPOIL_STAGE_NAME[stage]})`;
+}
+
+// --- Campfire ---------------------------------------------------------------
+
+export const CAMPFIRE3D = {
+  /** planks to build one campfire */
+  planks: 4,
+  /** fuel scale 0..100 (same scale as the generator tank) */
+  fuelMax: 100,
+  /** one Can xăng adds this much fuel */
+  canFuel: 50,
+  /** kindling (1 Vải) instead of a can: a smaller, shorter fire */
+  clothFuel: 25,
+  /** fuel burned per game-hour: one can (50) burns ~2 game-hours,
+   *  a full tank ~4 hours. */
+  burnPerHour: 25,
+  /** reach to cook / tend a campfire, metres */
+  cookReach: 4.5,
+  /** light radius at night, metres (PointLight range in main3d) */
+  lightRadius: 18,
+  /** standing this close dries you + warms you (nearHeat in
+   *  tickDeepSurvival — same 12m band the molotov fire pools use
+   *  is too generous; a campfire warms within 6m) */
+  warmRadius: 6,
+  /** at night the light + crackle pulls zombies within this radius */
+  noiseRadius: 20,
+  /** noise pulse cadence, absolute game-minutes (same as generator) */
+  noiseEveryMin: 30,
+  /** night hours (game clock) when the fire attracts zombies */
+  nightStartHour: 19,
+  nightEndHour: 6,
+  /** warn once when fuel drops to this level while burning */
+  lowFuelWarn: 15,
+} as const;
+
+export interface Campfire3D {
+  x: number;
+  z: number;
+  /** 0..100 fuel */
+  fuel: number;
+  /** absolute game-minutes of the last noise pulse */
+  lastNoiseMin: number;
+  lowWarned: boolean;
+  /** zone slug the fire was built in (old saves omit it: treated
+   *  as the current zone, like farm plots) */
+  zone?: string;
+}
+
+export function newCampfire3D(x: number, z: number, fuel: number, nowAbsMin = 0, zone?: string): Campfire3D {
+  const f = Math.max(0, Math.min(CAMPFIRE3D.fuelMax, fuel));
+  return { x, z, fuel: f, lastNoiseMin: nowAbsMin, lowWarned: false, zone };
+}
+
+/** Is the fire lit? A dry campfire is out (needs refuel to relight). */
+export function campfireLit3D(f: Campfire3D): boolean {
+  return f.fuel > 0;
+}
+
+/** Burn fuel for `gameHours`. Returns true only on the tick the fire
+ *  goes out. */
+export function burnCampfire3D(f: Campfire3D, gameHours: number): boolean {
+  if (f.fuel <= 0 || gameHours <= 0) return false;
+  f.fuel = Math.max(0, f.fuel - CAMPFIRE3D.burnPerHour * gameHours);
+  if (f.fuel <= 0) {
+    f.fuel = 0;
+    return true;
+  }
+  return false;
+}
+
+/** Refuel with one Can xăng (+50, capped at 100). Returns the fuel
+ *  actually added (0 when already full). Refuelling a dead fire
+ *  relights it. */
+export function refuelCampfire3D(f: Campfire3D, amount: number = CAMPFIRE3D.canFuel): number {
+  const added = Math.min(amount, CAMPFIRE3D.fuelMax - f.fuel);
+  if (added <= 0) return 0;
+  f.fuel += added;
+  f.lowWarned = false;
+  return added;
+}
+
+/** Whole game-hours of burn left at the current fuel level. */
+export function campfireHoursLeft3D(f: Campfire3D): number {
+  return f.fuel / CAMPFIRE3D.burnPerHour;
+}
+
+/** Is a night noise pulse due? A lit campfire crackles every 30
+ *  game-minutes at night (19h-06h) and pulls zombies in 20m. */
+export function campfireNoiseDue3D(f: Campfire3D, nowAbsMin: number, hour: number): boolean {
+  if (!campfireLit3D(f)) return false;
+  const night = hour >= CAMPFIRE3D.nightStartHour || hour < CAMPFIRE3D.nightEndHour;
+  if (!night) return false;
+  if (nowAbsMin - f.lastNoiseMin >= CAMPFIRE3D.noiseEveryMin) {
+    f.lastNoiseMin = nowAbsMin;
+    return true;
+  }
+  return false;
+}
+
+/** Low-fuel warning: true once when fuel drops to <=15 while lit;
+ *  rearms on the next refuel. */
+export function campfireLowFuelDue3D(f: Campfire3D): boolean {
+  if (!campfireLit3D(f) || f.fuel > CAMPFIRE3D.lowFuelWarn || f.lowWarned) return false;
+  f.lowWarned = true;
+  return true;
+}
+
+/** Nearest lit campfire within cook reach, or null. */
+export function nearestLitCampfire3D(
+  fires: readonly Campfire3D[],
+  x: number,
+  z: number,
+): Campfire3D | null {
+  let best: Campfire3D | null = null;
+  let bd: number = CAMPFIRE3D.cookReach;
+  for (const f of fires) {
+    if (!campfireLit3D(f)) continue;
+    const d = Math.hypot(f.x - x, f.z - z);
+    if (d < bd) { bd = d; best = f; }
+  }
+  return best;
+}
+
+/** Is the player close enough to a lit campfire to feel its warmth
+ *  (dries wetness + warms body via nearHeat in tickDeepSurvival)? */
+export function nearCampfireWarmth3D(fires: readonly Campfire3D[], x: number, z: number): boolean {
+  return fires.some((f) => campfireLit3D(f) && Math.hypot(f.x - x, f.z - z) < CAMPFIRE3D.warmRadius);
+}
+
+// --- Recipes ----------------------------------------------------------------
+
+export interface CookRecipe3D {
+  id: string;
+  name: string;
+  /** inventory ids consumed, in order (a 'veg' entry means any one
+   *  harvested vegetable: cabbage / carrot / potato / tomato) */
+  needs: string[];
+  /** dish item id produced */
+  makes: string;
+  /** game-minutes the dish takes on the fire */
+  minutes: number;
+  /** Survival XP granted */
+  xp: number;
+}
+
+/** Any harvested vegetable satisfies a 'veg' slot. */
+export const VEG_IDS_3D = ['cabbage', 'carrot', 'potato', 'tomato'] as const;
+
+export const COOK_RECIPES_3D: CookRecipe3D[] = [
+  { id: 'grilled_meat', name: '🍖 Thịt nướng', needs: ['raw_meat'], makes: 'cooked_food', minutes: 10, xp: 25 },
+  { id: 'grilled_fish', name: '🐟 Cá nướng', needs: ['fish'], makes: 'grilled_fish', minutes: 10, xp: 25 },
+  { id: 'soup', name: '🍲 Súp rau', needs: ['veg', 'water_bottle'], makes: 'soup', minutes: 10, xp: 30 },
+  { id: 'stew', name: '🥘 Thịt hầm rau củ', needs: ['raw_meat', 'veg', 'water_bottle'], makes: 'stew', minutes: 10, xp: 40 },
+];
+
+/** Dishes introduced by loop2-cooking. `cooked_food` already exists
+ *  in main3d.ts (thịt nướng) so it is NOT redefined here. Effects
+ *  beat canned food (+38 Đói, +6 Máu) — hot cooked food is the
+ *  reward for hauling fuel and standing by a fire. Soup/stew also
+ *  restore water (they are cooked with a bottle) and ease fatigue
+ *  (món ngon, tâm trạng tốt). */
+export const COOKING_ITEMS: Record<string, {
+  id: string; name: string; weight: number; kind: 'food'; desc: string;
+  food: number; hp: number; water: number; fatigue: number;
+}> = {
+  grilled_fish: { id: 'grilled_fish', name: '🐟 Cá nướng nóng', weight: 0.5, kind: 'food', desc: '+50 Đói, +12 Máu', food: 50, hp: 12, water: 0, fatigue: 0 },
+  soup: { id: 'soup', name: '🍲 Súp rau nóng', weight: 0.6, kind: 'food', desc: '+60 Đói, +20 Máu, +25 Khát, đỡ mệt', food: 60, hp: 20, water: 25, fatigue: -10 },
+  stew: { id: 'stew', name: '🥘 Thịt hầm rau củ', weight: 0.7, kind: 'food', desc: '+75 Đói, +25 Máu, +10 Khát, tâm trạng tốt', food: 75, hp: 25, water: 10, fatigue: -15 },
+};
+
+/** Resolve a 'veg' slot to the vegetable the player actually holds
+ *  (first one found), or null when none is held. */
+export function resolveVeg3D(countItem: (id: string) => number): string | null {
+  for (const v of VEG_IDS_3D) if (countItem(v) > 0) return v;
+  return null;
+}
+
+/** Can this recipe be cooked with the given inventory counts?
+ *  A 'veg' slot is satisfied by any one harvested vegetable. */
+export function canCook3D(recipe: CookRecipe3D, countItem: (id: string) => number): boolean {
+  // Count concrete needs; 'veg' counts once against the resolved veg.
+  const need = new Map<string, number>();
+  for (const n of recipe.needs) {
+    const id = n === 'veg' ? resolveVeg3D(countItem) : n;
+    if (id === null) return false;
+    need.set(id, (need.get(id) ?? 0) + 1);
+  }
+  for (const [id, qty] of need) if (countItem(id) < qty) return false;
+  return true;
+}
+
+/** Human-readable ingredient list for a recipe ("1 Thịt tươi + 1 Rau
+ *  bất kỳ + 1 Chai nước suối"). */
+export function recipeNeedsText3D(recipe: CookRecipe3D, itemName: (id: string) => string): string {
+  return recipe.needs.map((n) => (n === 'veg' ? '1 Rau bất kỳ' : `1 ${itemName(n)}`)).join(' + ');
+}
+
+// --- Eating: raw food & spoiled food ----------------------------------------
+
+/** Vanilla-style raw-meat risk: eating raw meat/fish poisons ~60%
+ *  of the time (B41 food poisoning chance; the old 3D code poisoned
+ *  100% of the time). `rng` is injected so checks stay deterministic. */
+export function rawMeatPoisons3D(rng: () => number = Math.random): boolean {
+  return rng() < 0.6;
+}
+
+/** Poison added (deep.poison 0..100) when raw meat/fish poisons you. */
+export const RAW_MEAT_POISON_3D = 45;
+
+export interface SpoiledEat3D {
+  /** hunger restored (already scaled for the stage) */
+  food: number;
+  /** hp restored */
+  hp: number;
+  /** poison added (0 when the roll says safe) */
+  poison: number;
+  /** did this bite poison the player? */
+  poisoned: boolean;
+}
+
+/**
+ * Eating a perishable at a given spoil stage. Fresh raw meat/fish:
+ * +18 Đói (old value) with a 60% poison roll; fresh veg is safe
+ * raw (+30/+4, as loop1-farming set). Stale: half the hunger and a
+ * poison roll (50% meat/fish, 25% veg). Rotten: almost no nutrition
+ * and CERTAIN poisoning (+60 meat/fish, +50 veg) — never worth it.
+ */
+export function spoiledEat3D(
+  id: string,
+  stage: SpoilStage,
+  rng: () => number = Math.random,
+): SpoiledEat3D {
+  const isMeat = id === 'raw_meat' || id === 'fish';
+  const freshFood = isMeat ? 18 : 30;
+  const freshHp = isMeat ? 0 : 4;
+  if (stage === 'fresh') {
+    if (isMeat) {
+      const poisoned = rawMeatPoisons3D(rng);
+      return { food: freshFood, hp: freshHp, poison: poisoned ? RAW_MEAT_POISON_3D : 0, poisoned };
+    }
+    return { food: freshFood, hp: freshHp, poison: 0, poisoned: false };
+  }
+  if (stage === 'stale') {
+    const chance = isMeat ? 0.5 : 0.25;
+    const poisoned = rng() < chance;
+    return {
+      food: Math.round(freshFood / 2),
+      hp: 0,
+      poison: poisoned ? (isMeat ? 30 : 25) : 0,
+      poisoned,
+    };
+  }
+  // rotten: certain poisoning, barely any nutrition.
+  return { food: 5, hp: 0, poison: isMeat ? 60 : 50, poisoned: true };
+}
