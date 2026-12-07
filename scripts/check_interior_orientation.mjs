@@ -30,7 +30,7 @@ buildSync({
   logLevel: 'silent',
 });
 const M = await import(pathToFileURL(out).href);
-const { generateInterior, computeDoor, pointInPoly, isFurnitureBlocked, nearestRoadPoint } = M;
+const { generateInterior, computeDoor, pointInPoly, distToSegment, polyBBox, isFurnitureBlocked, nearestRoadPoint } = M;
 
 let fail = 0;
 const check = (name, cond, got) => {
@@ -207,6 +207,114 @@ for (const rotDeg of [0, 30, 45, 90, 140]) {
   if (!approx(-Math.atan2(Math.sin(rot), Math.cos(rot)), -rot)) signOk = false;
 }
 check('three.js rotation.y = -rot puts the mesh long axis on (cos rot, sin rot)', signOk, '');
+
+// --- divider walls must stay inside the footprint (fix-divider-wall-clip) ---
+// The old dividerWall ran across the whole bbox, so on L-shaped / concave
+// houses (and rotated houses, whose bbox is bigger than the footprint)
+// the divider stuck out past the outer wall. The fix clips each cut to
+// the intervals where the cut line is inside the polygon.
+// Fail-on-old: FAILS on master c327274 (776/3042 Hoang Cau houses
+// protrude, 1156 segments, worst 41.5m).
+const distToPoly = (x, y, poly) => {
+  let best = Infinity;
+  for (let i = 0; i < poly.length; i++) {
+    const [x1, y1] = poly[i];
+    const [x2, y2] = poly[(i + 1) % poly.length];
+    best = Math.min(best, distToSegment(x, y, x1, y1, x2, y2));
+  }
+  return best;
+};
+// inside the polygon, or on its boundary within 0.05m (float noise at
+// the interval endpoints, which sit exactly on polygon edges)
+const insideOrNear = (x, y, poly, tol = 0.05) => pointInPoly(x, y, poly) || distToPoly(x, y, poly) <= tol;
+const wallPointsBad = (it, poly) => {
+  let bad = 0;
+  for (const [x1, y1, x2, y2] of it.walls) {
+    for (const t of [0, 0.25, 0.5, 0.75, 1]) {
+      if (!insideOrNear(x1 + (x2 - x1) * t, y1 + (y2 - y1) * t, poly)) bad++;
+    }
+  }
+  return bad;
+};
+const wallTotalLen = (it) =>
+  it.walls.reduce((s, [x1, y1, x2, y2]) => s + Math.hypot(x2 - x1, y2 - y1), 0);
+
+// synthetic L-shape (same footprint as check_phase2): the old wall ran
+// the full 10m bbox height; the clipped wall only covers the 4m bottom
+// arm, minus the doorway gap.
+const roadSouth = (x, y) => Math.hypot(x - 6, y - 20);
+const lshape = { poly: [[0, 0], [10, 0], [10, 4], [4, 4], [4, 10], [0, 10]], h: 3, cat: 'house', type: 'house' };
+const lInt = generateInterior(lshape, 1000003, computeDoor(lshape, roadSouth));
+check(
+  `L-shaped house: divider clipped to the 4m bottom arm (walls=${lInt.walls.length} len=${wallTotalLen(lInt).toFixed(2)}m badPoints=${wallPointsBad(lInt, lshape.poly)})`,
+  lInt.walls.length === 2 && wallTotalLen(lInt) < 5 && wallPointsBad(lInt, lshape.poly) === 0,
+  `${lInt.walls.length}/${wallTotalLen(lInt).toFixed(2)}/${wallPointsBad(lInt, lshape.poly)}`,
+);
+
+// real concave houses (polygon area < 85% of its bbox): the wall must
+// stay inside the footprint and the clip path must actually fire
+// (total wall length well under the bbox cross-range).
+const polyArea = (poly) => {
+  let a = 0;
+  for (let i = 0; i < poly.length; i++) {
+    const [x1, y1] = poly[i];
+    const [x2, y2] = poly[(i + 1) % poly.length];
+    a += x1 * y2 - x2 * y1;
+  }
+  return Math.abs(a) / 2;
+};
+const concave = [];
+for (let bi = 0; bi < map.buildings.length; bi++) {
+  const b = map.buildings[bi];
+  if (!b.poly || b.poly.length < 4) continue;
+  const bb = polyBBox(b.poly);
+  const fill = polyArea(b.poly) / ((bb.maxX - bb.minX) * (bb.maxY - bb.minY));
+  if (fill < 0.85) concave.push(bi);
+}
+let ccWithWalls = 0;
+let ccClipped = 0;
+let ccBad = 0;
+for (let i = 0; i < 40; i++) {
+  const bi = concave[Math.floor((i * concave.length) / 40)];
+  const b = map.buildings[bi];
+  const door = computeDoor(b, nearestRoadDist);
+  const it = generateInterior(b, 1000003 + bi * 7919, door);
+  if (it.walls.length === 0) continue;
+  ccWithWalls++;
+  const bb = polyBBox(b.poly);
+  const cross = Math.max(bb.maxX - bb.minX, bb.maxY - bb.minY);
+  if (wallTotalLen(it) < cross - 0.5) ccClipped++;
+  if (wallPointsBad(it, b.poly) > 0) ccBad++;
+}
+check(
+  `concave houses (40 sampled, ${concave.length} on map): walls inside the footprint, clip fires (withWalls=${ccWithWalls} clipped=${ccClipped} bad=${ccBad})`,
+  ccWithWalls >= 20 && ccClipped >= 20 && ccBad === 0,
+  `${ccWithWalls}/${ccClipped}/${ccBad}`,
+);
+
+// full-map sweep: no house on Hoang Cau may have a protruding divider
+// (before the fix: 776 houses, 1156 segments, worst 41.5m).
+let mapBadHouses = 0;
+let mapBadSegs = 0;
+let mapWalls = 0;
+for (let bi = 0; bi < map.buildings.length; bi++) {
+  const b = map.buildings[bi];
+  if (!b.poly || b.poly.length < 4) continue;
+  const door = computeDoor(b, nearestRoadDist);
+  const it = generateInterior(b, 1000003 + bi * 7919, door);
+  if (it.walls.length === 0) continue;
+  mapWalls++;
+  const bad = wallPointsBad(it, b.poly);
+  if (bad > 0) {
+    mapBadHouses++;
+    mapBadSegs += Math.ceil(bad / 5);
+  }
+}
+check(
+  `full map (${map.buildings.length} houses, ${mapWalls} with walls): 0 houses with protruding dividers (badHouses=${mapBadHouses} badSegs~${mapBadSegs})`,
+  mapBadHouses === 0,
+  `${mapBadHouses}`,
+);
 
 console.log(fail === 0 ? '\nALL OK' : `\n${fail} FAILURES`);
 process.exit(fail === 0 ? 0 : 1);

@@ -37,6 +37,7 @@ export const DOOR_REACH = 4.0;
 export const FURN_BLOCK = 0.15; // m: furniture collision margin
 export const WALL_BLOCK = 0.15; // m: interior-wall collision margin
 export const DOORWAY_W = 1.2; // m: gap in interior divider walls
+export const MIN_WALL_SEG = 0.3; // m: drop divider-wall pieces shorter than this (3D drops < 0.15m)
 
 export interface DoorInfo {
   /** wall edge the door sits on: (x1, y1, x2, y2) */
@@ -552,9 +553,9 @@ export function generateInterior(b: MapBuilding, seed: number, door: DoorInfo): 
     const cut = (horizontal ? bb.minX : bb.minY) + long * (0.4 + rng() * 0.2);
     rooms.push(roomA(bb, horizontal, cut, isSchool ? 'Lớp học' : 'Phòng khách'));
     rooms.push(roomB(bb, horizontal, cut, isSchool ? 'Lớp học' : 'Phòng ngủ'));
-    const d = dividerWall(bb, horizontal, cut, rng);
+    const d = dividerWall(polyL, horizontal, cut, rng);
     walls.push(...d.segs);
-    doorwayKeepOuts.push(d.gap);
+    if (d.gap) doorwayKeepOuts.push(d.gap);
   } else {
     // three rooms
     const cut1 = (horizontal ? bb.minX : bb.minY) + long * (0.28 + rng() * 0.08);
@@ -562,10 +563,11 @@ export function generateInterior(b: MapBuilding, seed: number, door: DoorInfo): 
     rooms.push(roomA(bb, horizontal, cut1, 'Phòng khách'));
     rooms.push(roomMid(bb, horizontal, cut1, cut2, isSchool ? 'Lớp học' : 'Bếp'));
     rooms.push(roomB(bb, horizontal, cut2, 'Phòng ngủ'));
-    const d1 = dividerWall(bb, horizontal, cut1, rng);
-    const d2 = dividerWall(bb, horizontal, cut2, rng);
+    const d1 = dividerWall(polyL, horizontal, cut1, rng);
+    const d2 = dividerWall(polyL, horizontal, cut2, rng);
     walls.push(...d1.segs, ...d2.segs);
-    doorwayKeepOuts.push(d1.gap, d2.gap);
+    if (d1.gap) doorwayKeepOuts.push(d1.gap);
+    if (d2.gap) doorwayKeepOuts.push(d2.gap);
   }
 
   // --- furniture ---
@@ -762,27 +764,92 @@ function roomMid(
     : { x: bb.minX, y: cut1, w: bb.maxX - bb.minX, h: cut2 - cut1, label };
 }
 
-/** Divider wall across the bbox at `cut`, with a doorway gap. */
+/** Inside-intervals of a cut line through a polygon (local frame).
+ *  `horizontal` = the wall runs vertically (x = cut, cross coord = y),
+ *  matching dividerWall's convention (split along the longer axis).
+ *  Crossings use the half-open rule so a vertex exactly on the cut
+ *  line is counted once; sorted crossings pair up (even-odd) into
+ *  the intervals where the line is inside the polygon. An edge lying
+ *  exactly on the cut line contributes no crossing (its endpoints
+ *  are handled by the neighbouring edges). */
+function cutLineIntervals(
+  poly: [number, number][],
+  horizontal: boolean,
+  cut: number,
+): [number, number][] {
+  const crossings: number[] = [];
+  for (let i = 0; i < poly.length; i++) {
+    const [x1, y1] = poly[i];
+    const [x2, y2] = poly[(i + 1) % poly.length];
+    const u1 = horizontal ? x1 : y1;
+    const u2 = horizontal ? x2 : y2;
+    const v1 = horizontal ? y1 : x1;
+    const v2 = horizontal ? y2 : x2;
+    // half-open: the edge crosses if it enters the cut line from
+    // below (u1 < cut <= u2) or leaves it downward (u2 < cut <= u1)
+    if ((u1 < cut && u2 >= cut) || (u2 < cut && u1 >= cut)) {
+      const t = (cut - u1) / (u2 - u1);
+      crossings.push(v1 + t * (v2 - v1));
+    }
+  }
+  crossings.sort((a, b) => a - b);
+  const intervals: [number, number][] = [];
+  for (let i = 0; i + 1 < crossings.length; i += 2) {
+    const a = crossings[i];
+    const b = crossings[i + 1];
+    if (b - a > 1e-9) intervals.push([a, b]);
+  }
+  return intervals;
+}
+
+/** Divider wall at `cut`, clipped to the footprint: the wall only runs
+ *  where the cut line is INSIDE the polygon. The old code ran it across
+ *  the whole bbox, so on L-shaped / concave houses the divider stuck
+ *  out past the outer wall (visible in the 3D cutaway, and it blocked
+ *  the player outside the house since collision uses the same segments).
+ *  The doorway gap sits in the longest inside interval; if that interval
+ *  cannot hold the 1.2m gap plus >= MIN_WALL_SEG of wall on each side,
+ *  the cut only grazes the house and the wall is dropped (open plan at
+ *  that cut). One rng() call per divider, same as before, so the rng
+ *  stream (and furniture layouts elsewhere) is unchanged. */
 function dividerWall(
-  bb: { minX: number; minY: number; maxX: number; maxY: number },
+  poly: [number, number][],
   horizontal: boolean,
   cut: number,
   rng: () => number,
-): { segs: [number, number, number, number][]; gap: { x: number; y: number; w: number; h: number } } {
-  const cross0 = horizontal ? bb.minY : bb.minX;
-  const cross1 = horizontal ? bb.maxY : bb.maxX;
-  const gapCentre = cross0 + (cross1 - cross0) * (0.3 + rng() * 0.4);
+): { segs: [number, number, number, number][]; gap: { x: number; y: number; w: number; h: number } | null } {
+  const intervals = cutLineIntervals(poly, horizontal, cut);
+  let bestIdx = -1;
+  for (let i = 0; i < intervals.length; i++) {
+    if (bestIdx < 0 || intervals[i][1] - intervals[i][0] > intervals[bestIdx][1] - intervals[bestIdx][0]) {
+      bestIdx = i;
+    }
+  }
+  const u = rng();
+  if (bestIdx < 0 || intervals[bestIdx][1] - intervals[bestIdx][0] < DOORWAY_W + 2 * MIN_WALL_SEG) {
+    return { segs: [], gap: null };
+  }
+  const [a, b] = intervals[bestIdx];
+  const lo = a + DOORWAY_W / 2 + MIN_WALL_SEG;
+  const hi = b - DOORWAY_W / 2 - MIN_WALL_SEG;
+  const gapCentre = lo + (hi - lo) * (0.3 + u * 0.4);
   const g0 = gapCentre - DOORWAY_W / 2;
   const g1 = gapCentre + DOORWAY_W / 2;
   // keep-out rect around the doorway so furniture never blocks the passage
   const gap = horizontal
     ? { x: cut, y: gapCentre, w: 1.8, h: DOORWAY_W + 0.6 }
     : { x: gapCentre, y: cut, w: DOORWAY_W + 0.6, h: 1.8 };
-  if (horizontal) {
-    // vertical wall at x = cut, from minY..g0 and g1..maxY
-    return { segs: [[cut, cross0, cut, g0], [cut, g1, cut, cross1]], gap };
-  }
-  return { segs: [[cross0, cut, g0, cut], [g1, cut, cross1, cut]], gap };
+  const segs: [number, number, number, number][] = [];
+  const push = (s0: number, s1: number, inBest: boolean): void => {
+    if (inBest) {
+      if (g0 - s0 >= MIN_WALL_SEG) segs.push(horizontal ? [cut, s0, cut, g0] : [s0, cut, g0, cut]);
+      if (s1 - g1 >= MIN_WALL_SEG) segs.push(horizontal ? [cut, g1, cut, s1] : [g1, cut, s1, cut]);
+    } else if (s1 - s0 >= MIN_WALL_SEG) {
+      segs.push(horizontal ? [cut, s0, cut, s1] : [s0, cut, s1, cut]);
+    }
+  };
+  intervals.forEach(([i0, i1], i) => push(i0, i1, i === bestIdx));
+  return { segs, gap };
 }
 
 /** Blocked by an interior divider wall (within WALL_BLOCK of a segment)? */

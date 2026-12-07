@@ -217,11 +217,10 @@ check('data: container counts match the real interior generation',
   (() => {
     // spot-check the total only here (the full per-block enumeration
     // runs in the loot simulation below and reuses its interiors).
-    // 11,639 containers after the interior-orientation fix regen
-    // (was 8,324: the old axis-aligned generator under-placed
-    // furniture in rotated houses — rooms stuck out of the polygon
-    // and tryPlace rejected most spots).
-    return BLOCKS.reduce((s, b) => s + b.containers, 0) === 11639;
+    // 11,636 containers after the divider-wall-clip regen (was 11,639:
+    // clipping the dividers to the footprint moved/removed 3 doorway
+    // keep-outs, so 3 fewer container spots placed).
+    return BLOCKS.reduce((s, b) => s + b.containers, 0) === 11636;
   })(), BLOCKS.reduce((s, b) => s + b.containers, 0));
 
 // --- 2. coverage: every point belongs to exactly one block (except water) ---
@@ -379,7 +378,7 @@ check('alloc: allocateBlockZombies(0) and negative are all zeros',
     }
   }
   check(`loot: enumerated ${containers.length} containers over all buildings (game parity)`,
-    containers.length === 11639, containers.length);
+    containers.length === 11636, containers.length);
   for (const runSeed of [0, 1, 2]) {
     let totalBase = 0;
     let totalBlock = 0;
