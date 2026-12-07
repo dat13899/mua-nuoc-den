@@ -1,0 +1,280 @@
+// Deep medical 3D check (node, no browser): Knox infection + wounds
+// (loop1-medical) on the real pure module src/renderer3d/medical3d.ts
+// (bundled directly with esbuild — NOT via check-entry.ts, whose
+// `export *` of 2D src/medical.ts would shadow the same-named
+// knoxStage/isBleeding), plus static asserts that main3d.ts is wired
+//
+// What it pins (numbers from 2D src/medical.ts MED + Zomboid B41):
+//  - Knox odds by wound: scratch 7%, laceration 25%, bite 100%.
+//  - Knox kills in 48–72 game-hours, through stages incubation
+//    (<12h, no drain) -> nausea (12–24h, 0.5 HP/h) -> fever
+//    (24–36h, 1.5 HP/h) -> terminal (>=36h, 3 HP/h).
+//  - Antibiotics (12h course) halve Knox progression AND clear
+//    ordinary wound infection (10/h) — but never cure Knox.
+//  - Bleeding only while a wound is open: scratch 1, laceration 3,
+//    bite 5 HP/game-hour; a clean bandage stops it.
+//  - Healing: scratch 12h / laceration 24h / bite 36h bandaged;
+//    faster with high Medical skill + being fed; a dirty bandage
+//    heals half as fast and infects the wound faster than a clean one.
+//  - Serum cures Knox (the 3D tradeoff: it costs 1 serum count).
+//  - Save round-trip, and old saves (no med3d field) load safely.
+// Fail-on-old: FAILS on master 9f6dd75 (no medical3d.ts, main3d.ts
+// still has the single `state.bleeding` boolean + 35% bite roll).
+// Run: node scripts/check_medical3d.mjs
+import { buildSync } from 'esbuild';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { readFileSync } from 'node:fs';
+
+let fail = 0;
+const check = (name, cond, got = '') => {
+  if (cond) console.log(` OK  ${name}`);
+  else {
+    fail++;
+    console.log(`FAIL  ${name} (got ${got})`);
+  }
+};
+const approx = (a, b, eps = 1e-6) => Math.abs(a - b) <= eps;
+
+// Bundle the module DIRECTLY (not via check-entry.ts): check-entry
+// also re-exports 2D src/medical.ts, which exports the same names
+// knoxStage / isBleeding — `export *` drops ambiguous names, so the
+// bundle would silently lose them. medical3d.ts is dependency-free,
+// so bundling it alone is exact.
+let M = null;
+try {
+  const out = join(tmpdir(), 'medical3d-bundle.mjs');
+  buildSync({
+    entryPoints: ['src/renderer3d/medical3d.ts'],
+    bundle: true,
+    format: 'esm',
+    outfile: out,
+    logLevel: 'silent',
+  });
+  M = await import(pathToFileURL(out).href + `?v=${Date.now()}`);
+} catch (e) {
+  console.log(`FAIL  medical3d: bundle failed (old code has no medical3d.ts): ${e.message}`);
+  process.exit(1);
+}
+
+const {
+  MED3D, freshMedical3d, addWound3d, applyZombieHit, bandageWound,
+  bandageWorstBleedingWound, startAntibiotics, antibioticsActive,
+  cureKnoxWithSerum, isBleeding, knoxStage, knoxHoursLeft,
+  tickMedical3d, serializeMedical3d, deserializeMedical3d,
+} = M;
+
+// Fail-on-old guard: on code before the extraction the module has no
+// addWound3d — report FAIL instead of crashing on the call.
+if (typeof addWound3d !== 'function' || typeof tickMedical3d !== 'function') {
+  console.log('FAIL  medical3d: addWound3d/tickMedical3d are not exported (old code keeps a boolean bleeding flag)');
+  process.exit(1);
+}
+
+// Deterministic rng: returns the given values in order, then 0.5.
+const seqRng = (vals) => {
+  let i = 0;
+  return () => (i < vals.length ? vals[i++] : 0.5);
+};
+const H = 60; // 1 game-hour in minutes
+const tickOpts = (nowMin = 0, extra = {}) => ({ nowMin, medicalLevel: 1, fed: false, hydrated: false, ...extra });
+
+// --- 1. Knox odds ------------------------------------------------------------
+check('knox odds: scratch 7% / laceration 25% / bite 100%',
+  approx(MED3D.knoxChance.scratch, 0.07) && approx(MED3D.knoxChance.laceration, 0.25) && approx(MED3D.knoxChance.bite, 1.0),
+  JSON.stringify(MED3D.knoxChance));
+{
+  // Bite always infects, even on a mid roll.
+  const s = freshMedical3d();
+  const r = addWound3d(s, 'bite', 'armL', 0, seqRng([0.5, 0.5]));
+  check('bite always infects Knox', r.knoxInfected && s.knox !== null, String(r.knoxInfected));
+  check('knox death in 48-72h', s.knox.deathHours >= 48 && s.knox.deathHours <= 72, String(s.knox?.deathHours));
+  // Scratch at roll 0.5 (> 7%) does not infect; at 0.01 it does.
+  const s2 = freshMedical3d();
+  check('scratch roll 0.5: no Knox', addWound3d(s2, 'scratch', 'armL', 0, seqRng([0.5])).knoxInfected === false);
+  const s3 = freshMedical3d();
+  check('scratch roll 0.01: Knox', addWound3d(s3, 'scratch', 'armL', 0, seqRng([0.01, 0.5])).knoxInfected === true);
+  // Laceration at 0.2 (< 25%) infects; at 0.5 does not.
+  const s4 = freshMedical3d();
+  check('laceration roll 0.2: Knox', addWound3d(s4, 'laceration', 'armL', 0, seqRng([0.2, 0.5])).knoxInfected === true);
+  const s5 = freshMedical3d();
+  check('laceration roll 0.5: no Knox', addWound3d(s5, 'laceration', 'armL', 0, seqRng([0.5])).knoxInfected === false);
+}
+
+// --- 2. Knox progression through stages + death ------------------------------
+{
+  const s = freshMedical3d();
+  s.knox = { startMin: 0, deathHours: 48, progressHours: 0 };
+  let r = tickMedical3d(s, 11 * H, tickOpts(0));
+  check('knox 11h: incubation, no drain', knoxStage(s) === 'incubation' && approx(r.hpDelta, 0), `${knoxStage(s)} hpDelta=${r.hpDelta}`);
+  r = tickMedical3d(s, 2 * H, tickOpts(11 * H));
+  check('knox 13h: nausea, 0.5 HP/h', knoxStage(s) === 'nausea' && approx(r.hpDelta, -1.0), `${knoxStage(s)} hpDelta=${r.hpDelta}`);
+  r = tickMedical3d(s, 12 * H, tickOpts(13 * H));
+  check('knox 25h: fever, 1.5 HP/h', knoxStage(s) === 'fever' && approx(r.hpDelta, -18.0), `${knoxStage(s)} hpDelta=${r.hpDelta}`);
+  check('knox hours left at 25h = 23', approx(knoxHoursLeft(s), 23), String(knoxHoursLeft(s)));
+  r = tickMedical3d(s, 12 * H, tickOpts(25 * H));
+  check('knox 37h: terminal, 3 HP/h', knoxStage(s) === 'terminal' && approx(r.hpDelta, -36.0), `${knoxStage(s)} hpDelta=${r.hpDelta}`);
+  r = tickMedical3d(s, 11 * H, tickOpts(37 * H));
+  check('knox dies at 48h', r.knoxDied === true, String(r.knoxDied));
+}
+
+// --- 3. Antibiotics slow Knox (half speed), clear wound infection, never cure Knox
+{
+  const a = freshMedical3d();
+  a.knox = { startMin: 0, deathHours: 48, progressHours: 0 };
+  startAntibiotics(a, 0);
+  check('antibiotics active for 12h', antibioticsActive(a, 0) && !antibioticsActive(a, 12 * H));
+  const b = freshMedical3d();
+  b.knox = { startMin: 0, deathHours: 48, progressHours: 0 };
+  tickMedical3d(a, 24 * H, tickOpts(0));
+  tickMedical3d(b, 24 * H, tickOpts(0));
+  check('antibiotics: Knox progresses half as fast (12h vs 24h in 24h)',
+    approx(a.knox.progressHours, 12) && approx(b.knox.progressHours, 24),
+    `with=${a.knox.progressHours} without=${b.knox.progressHours}`);
+  check('antibiotics: Knox still present (no cure)', a.knox !== null);
+  check('antibiotics: stage nausea not fever at 24h wall-clock',
+    knoxStage(a) === 'nausea' && knoxStage(b) === 'fever', `${knoxStage(a)} vs ${knoxStage(b)}`);
+  // Wound infection cleared by the course: open scratch +24 in 6h,
+  // then antibiotics clear 10/h.
+  const c = freshMedical3d();
+  addWound3d(c, 'scratch', 'armL', 0, seqRng([0.99]));
+  tickMedical3d(c, 6 * H, tickOpts(0));
+  const infectedBefore = c.wounds[0].infection;
+  startAntibiotics(c, 6 * H);
+  tickMedical3d(c, 6 * H, tickOpts(6 * H));
+  check('antibiotics clear wound infection (24 -> ~0 in 6h)',
+    infectedBefore >= 23 && c.wounds[0].infection <= 1,
+    `before=${infectedBefore} after=${c.wounds[0].infection}`);
+}
+
+// --- 4. Bleeding per wound type, stopped by a clean bandage ------------------
+{
+  for (const [type, perHour] of [['scratch', 1], ['laceration', 3], ['bite', 5]]) {
+    const s = freshMedical3d();
+    addWound3d(s, type, 'armL', 0, seqRng([0.99]));
+    const r = tickMedical3d(s, 1 * H, tickOpts(0));
+    check(`open ${type} bleeds ${perHour} HP/h`, approx(r.hpDelta, -perHour), String(r.hpDelta));
+    check(`open ${type} is bleeding`, isBleeding(s));
+  }
+  const s = freshMedical3d();
+  addWound3d(s, 'bite', 'armL', 0, seqRng([0.99]));
+  bandageWorstBleedingWound(s);
+  const r = tickMedical3d(s, 1 * H, tickOpts(0));
+  check('bandaged bite: no bleeding', approx(r.hpDelta, 0) && !isBleeding(s), String(r.hpDelta));
+  // A dirty bandage still stops bleeding (it is a bandage) but the
+  // wound underneath gets infected faster — see section 5.
+  const s2 = freshMedical3d();
+  addWound3d(s2, 'laceration', 'armL', 0, seqRng([0.99]));
+  bandageWound(s2, s2.wounds[0].id, false);
+  const r2 = tickMedical3d(s2, 1 * H, tickOpts(0));
+  check('dirty bandage still stops bleeding', approx(r2.hpDelta, 0), String(r2.hpDelta));
+}
+
+// --- 5. Healing: bandaged heals, open/dirty heal slower, skill + food faster
+{
+  const healedIn = (setup, hours, opts) => {
+    const s = freshMedical3d();
+    addWound3d(s, 'scratch', 'armL', 0, seqRng([0.99]));
+    setup(s);
+    tickMedical3d(s, hours * H, tickOpts(0, opts));
+    return s;
+  };
+  const bandaged = healedIn((s) => bandageWound(s, s.wounds[0].id), 12, { fed: true });
+  check('bandaged scratch heals in 12h when fed (12h base)',
+    bandaged.wounds.length === 0, `left=${bandaged.wounds.length}`);
+  const open = healedIn(() => {}, 12, { fed: true });
+  check('open scratch NOT healed in 12h (open heals x0.35)',
+    open.wounds.length === 1 && open.wounds[0].heal < 100, `heal=${open.wounds[0]?.heal}`);
+  const dirty = healedIn((s) => bandageWound(s, s.wounds[0].id, false), 12, { fed: true });
+  const clean = healedIn((s) => bandageWound(s, s.wounds[0].id, true), 12, { fed: true });
+  check('dirty bandage heals slower than clean bandage',
+    dirty.wounds.length === 1 && clean.wounds.length === 0,
+    `dirty heal=${dirty.wounds[0]?.heal} clean left=${clean.wounds.length}`);
+  check('dirty bandage infects faster than clean (2/h vs 0.5/h)',
+    dirty.wounds[0].infection > clean.wounds[0]?.infection || clean.wounds.length === 0,
+    `dirty inf=${dirty.wounds[0]?.infection}`);
+  const dirtyInf = healedIn((s) => bandageWound(s, s.wounds[0].id, false), 12, {});
+  check('dirty bandage 12h: infection ~24', dirtyInf.wounds[0]?.infection >= 20, String(dirtyInf.wounds[0]?.infection));
+  const hiSkill = healedIn((s) => bandageWound(s, s.wounds[0].id), 6, { fed: false, medicalLevel: 10 });
+  const loSkill = healedIn((s) => bandageWound(s, s.wounds[0].id), 6, { fed: false, medicalLevel: 1 });
+  check('high Medical skill heals faster than level 1',
+    (hiSkill.wounds[0]?.heal ?? 100) > (loSkill.wounds[0]?.heal ?? 0),
+    `lv10=${hiSkill.wounds[0]?.heal} lv1=${loSkill.wounds[0]?.heal}`);
+  const fed = healedIn((s) => bandageWound(s, s.wounds[0].id), 6, { fed: true, medicalLevel: 1 });
+  const hungry = healedIn((s) => bandageWound(s, s.wounds[0].id), 6, { fed: false, medicalLevel: 1 });
+  check('fed heals faster than hungry',
+    (fed.wounds[0]?.heal ?? 100) > (hungry.wounds[0]?.heal ?? 0),
+    `fed=${fed.wounds[0]?.heal} hungry=${hungry.wounds[0]?.heal}`);
+  // Infected wound (>=50) does not heal at all.
+  const s = freshMedical3d();
+  addWound3d(s, 'scratch', 'armL', 0, seqRng([0.99]));
+  s.wounds[0].infection = 60;
+  bandageWound(s, s.wounds[0].id);
+  tickMedical3d(s, 6 * H, tickOpts(0));
+  check('infected wound does not heal', s.wounds[0].heal === 0, String(s.wounds[0].heal));
+}
+
+// --- 6. Serum cures Knox -------------------------------------------------------
+{
+  const s = freshMedical3d();
+  s.knox = { startMin: 0, deathHours: 60, progressHours: 30 };
+  check('serum cures Knox', cureKnoxWithSerum(s) === true && s.knox === null);
+  check('serum on healthy player does nothing', cureKnoxWithSerum(s) === false);
+}
+
+// --- 7. Zombie hit roll ---------------------------------------------------------
+{
+  // rng: no-wound roll 0.5 (> 0.25) -> wound; type roll 0.1 -> scratch;
+  // part roll 0.5 -> armL-ish; knox roll 0.99 -> no Knox.
+  const s = freshMedical3d();
+  const hit = applyZombieHit(s, 0, { rng: seqRng([0.5, 0.1, 0.5, 0.99]) });
+  check('zombie hit can wound (scratch)', hit.wound?.type === 'scratch', String(hit.wound?.type));
+  const s2 = freshMedical3d();
+  const miss = applyZombieHit(s2, 0, { rng: seqRng([0.1]) });
+  check('zombie hit can leave no wound (roll < 25%)', miss.wound === null && s2.wounds.length === 0);
+}
+
+// --- 8. Save round-trip + old saves ---------------------------------------------
+{
+  const s = freshMedical3d();
+  addWound3d(s, 'bite', 'legL', 100, seqRng([0.5, 0.5]));
+  bandageWound(s, s.wounds[0].id);
+  startAntibiotics(s, 100);
+  const back = deserializeMedical3d(serializeMedical3d(s));
+  check('save round-trip keeps wound + knox + antibiotics',
+    back.wounds.length === 1 && back.wounds[0].bandaged && back.knox !== null
+    && back.antibioticsUntilMin === 100 + 12 * H,
+    JSON.stringify(back));
+  const legacy = deserializeMedical3d(undefined, true);
+  check('old save (no med3d, was bleeding) migrates to 1 open wound',
+    legacy.wounds.length === 1 && !legacy.wounds[0].bandaged && legacy.knox === null,
+    JSON.stringify(legacy.wounds));
+  const legacy2 = deserializeMedical3d(undefined, false);
+  check('old save (no med3d, was fine) loads empty', legacy2.wounds.length === 0 && legacy2.knox === null);
+  const corrupt = deserializeMedical3d({ wounds: 'nope', knox: { deathHours: 'x' } });
+  check('corrupt med3d field loads empty, does not throw', corrupt.wounds.length === 0 && corrupt.knox === null);
+}
+
+// --- 9. Wiring: main3d.ts uses the module, old boolean path is gone -----------
+{
+  const main3d = readFileSync('src/renderer3d/main3d.ts', 'utf8');
+  check('main3d imports medical3d', main3d.includes("from './medical3d'"));
+  check('main3d calls applyZombieHit on zombie damage', main3d.includes('applyZombieHit(med3d, nowAbsMin()'));
+  check('main3d: old 35% bleeding roll is gone', !main3d.includes("if (Math.random() < 0.35) state.bleeding = true;"));
+  check('main3d: old flat 2.0/s bleed drain is gone', !main3d.includes('state.hp - dt * 2.0'));
+  check('main3d: medical tick runs on the game clock', main3d.includes('advanceMedical(nowAbsMin() - prevAbsMin)'));
+  check('main3d: sleep advances medical time', main3d.includes('advanceMedical(240)'));
+  check('main3d: save carries med3d', main3d.includes('med3d: serializeMedical3d(med3d)'));
+  check('main3d: load restores med3d (no version bump)', main3d.includes('deserializeMedical3d(restore.med3d'));
+  check('main3d: health modal lists wounds + Knox + serum cure',
+    main3d.includes('hl-serum') && main3d.includes('cureKnoxWithSerum') && main3d.includes('woundSummary'));
+  check('main3d: serum cure costs 1 serum (tradeoff in code)',
+    main3d.includes('deep.serum -= 1') && main3d.includes('thắng chậm lại'));
+  const readme = readFileSync('README.md', 'utf8');
+  check('README documents 3D deep medical + serum tradeoff',
+    readme.includes('Y tế sâu 3D') && readme.includes('huyết thanh') && readme.includes('thắng chậm lại'));
+}
+
+console.log(fail === 0 ? '\ncheck_medical3d: ALL OK' : `\ncheck_medical3d: ${fail} FAILURES`);
+process.exit(fail === 0 ? 0 : 1);

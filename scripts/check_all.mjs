@@ -1095,5 +1095,15 @@ if (zombieAi3d.status !== 0) {
   failed = true;
   console.log(`!! check_zombie_ai3d.mjs FAILED (exit ${zombieAi3d.status})`);
 }
+// Deep medical 3D (loop1-medical): Knox infection + wounds (scratch /
+// laceration / bite), dirty bandages, antibiotics slowing Knox, serum
+// curing Knox at the cost of 1 serum count. Fail-on-old: FAILS on
+// master 9f6dd75 (no medical3d.ts, single boolean bleeding flag).
+console.log('\n=== check_medical3d.mjs ===');
+const medical3d = spawnSync(process.execPath, ['scripts/check_medical3d.mjs'], { stdio: 'inherit' });
+if (medical3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_medical3d.mjs FAILED (exit ${medical3d.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

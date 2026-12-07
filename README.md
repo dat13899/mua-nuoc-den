@@ -35,6 +35,16 @@ Bản 3D là **bản cài đặt song song rút gọn** của game 2D — KHÔNG
 - Ngày 3D dài 6 phút thật; sáng 06:00, hoàng hôn 17:00, đêm 20:00. Điện/nước cắt cố định sau ngày 14.
 - Zombie tối đa 180, 3 loại walker/runner/brute; AI đuổi 28 m ban ngày / 16 m ban đêm, nón nhìn 120° + nhìn sau lưng 4 m. Loot theo loại tủ: tủ lạnh/tủ bếp luôn có đồ ăn hoặc nước, tủ quần áo luôn có vải, kệ/bàn luôn có vải/ván/sách; súng hiếm (lục ~10%/tủ, shotgun ~5%/tủ). Không hồi loot sau 7 ngày như 2D.
 - Huyết thanh Knox: bộ đếm 0–3 từ 3 hầm; đủ 3 là thắng game (khác 2D: item tiêm trong 6 giờ vàng).
+
+### Y tế sâu 3D (vết thương + nhiễm Knox)
+
+- Zombie đánh trúng có thể gây vết thương **trầy xước / rách sâu / bị cắn** ở ngực, tay hoặc chân; tỉ lệ nhiễm Knox **7% / 25% / 100%** (vanilla B41, như 2D `src/medical.ts`).
+- Nhiễm Knox tiến triển theo giờ game: **ủ bệnh (<12h, không triệu chứng) → buồn nôn (12–24h) → sốt cao (24–36h) → hấp hối (≥36h)**, chết sau **48–72 giờ**; rút máu 0 / 0,5 / 1,5 / 3 HP/giờ theo giai đoạn. Xem từng vết thương + giai đoạn nhiễm trong panel sức khỏe **[H]**; moodle HUD báo buồn nôn / sốt / hấp hối.
+- **Huyết thanh Knox-26 chữa được nhiễm Knox** — đây là điểm khác vanilla/2D, có chủ ý: 3D dùng huyết thanh làm điều kiện thắng (đủ 3/3), nên tiêm 1 liều để chữa nhiễm **tốn 1 liều đếm (thắng chậm lại 1 liều)**. Nút tiêm nằm trong panel [H] khi đang nhiễm và còn huyết thanh.
+- **Kháng sinh** (liệu trình 12 giờ game): chữa dần nhiễm trùng vết thương thường và làm Knox tiến triển **chậm một nửa** — nhưng **không chữa khỏi Knox, không chữa ngộ độc** (B42, như 2D).
+- **Băng gạc sạch** cầm máu (trầy 1 / rách 3 / cắn 5 HP/giờ khi hở). Băng bẩn dần (bẩn hẳn sau ~24h): lành chậm một nửa, nhiễm trùng nhanh hơn (vết hở +4/giờ, băng sạch +0,5/giờ, băng bẩn +2/giờ; ≥50 là nhiễm trùng, không lành, rút 1 HP/giờ) — thay băng bẩn bằng băng sạch trong panel [H].
+- Vết thương lành theo giờ game (trầy 12h / rách 24h / cắn 36h khi đã băng), nhanh hơn khi kỹ năng **Y tế** cao (+8%/cấp) và **ăn no** (×1,5); vết hở lành chậm (×0,35). Ngủ [Z] nhảy 4 tiếng cũng tính thời gian lành/nhiễm.
+- Save cũ không có dữ liệu y tế vẫn load được (field mới optional, **không bump version v5**); save cũ đang chảy máu giữ lại 1 vết rách hở để không tự hết chảy máu.
 - NPC 3 đồng minh (Anh Minh, Chị Lan, Hùng), đứng gần bấm E chiêu mộ; thú ~18 thỏ + 10 hươu/quận; co-op cùng backend với 2D (phòng mặc định `HN2026`).
 - Nhà 3D có cửa sổ + cửa ra vào nhìn thấy được từ đường + cây dọc đường + mái màu dịu (làm đẹp nhà 3D): cửa sổ Hoàng Cầu 28.813 / Phố Cổ 74.975 / Ga Hà Nội 41.256 / Bạch Mai 24.863, ~28% sáng đèn ấm về đêm; cây 403 / 599 / 392 / 452 mỗi quận; chỉ +1 draw call.
 - Tutorial vẫn 5 bước như 2D. Save 3D riêng, key `hanoi_2026_3d_zomboid_v1`, version v5 — không mang tiến trình qua lại với 2D.

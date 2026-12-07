@@ -26,6 +26,7 @@ import { Vehicle3DManager, type Vehicle3D } from './vehicles3d';
 import { WorldEffects3D } from './weather3d';
 import { GENERATOR3D, hoursLeft, refuelWithCan, siphonAmount } from './generator3d';
 import { createDeepSurvival, grantSkillXp, seasonForDay, tickDeepSurvival, xpForNextLevel, type SkillKey } from './survival3d';
+import { absoluteGameMinutes, antibioticsActive, applyZombieHit, bandageWound, bandageWorstBleedingWound, BODY_PART_NAME3D, cureKnoxWithSerum, deserializeMedical3d, freshMedical3d, isBleeding, isBandageDirty, isWoundInfected, knoxHoursLeft, knoxStage, KNOX_STAGE_NAME, removeBandage, serializeMedical3d, startAntibiotics, tickMedical3d, WOUND_NAME3D, woundSummary, type KnoxStage } from './medical3d';
 import { LivingWorld3D } from './world3d';
 import { Coop3DManager, initMobileTouch3D } from './mobileAndCoop3d';
 import { playGunshot, playHitThud, playHurt, playLootChime, playMeleeSwing } from './sfx3d';
@@ -72,7 +73,7 @@ const ITEMS: Record<string, ItemDef> = {
   tomato: { id: 'tomato', name: '🍅 Cà chua', weight: 0.3, kind: 'food', desc: '+30 Đói, +4 Máu' },
   water_bottle: { id: 'water_bottle', name: '💧 Chai nước suối', weight: 0.5, kind: 'water', desc: '+45 Khát, +25 Thể lực' },
   bandage: { id: 'bandage', name: '🩹 Băng gạc', weight: 0.15, kind: 'med', desc: 'Cầm máu & hồi Máu' },
-  antibiotic: { id: 'antibiotic', name: '💊 Thuốc kháng sinh', weight: 0.1, kind: 'med', desc: 'Giải ngộ độc & +25 Máu' },
+  antibiotic: { id: 'antibiotic', name: '💊 Thuốc kháng sinh', weight: 0.1, kind: 'med', desc: 'Chữa nhiễm trùng vết thương, làm chậm Knox 12h' },
   plank: { id: 'plank', name: '🪵 Ván gỗ', weight: 1.0, kind: 'mat', desc: 'Đóng ván cửa [B] hoặc xây tường [C]' },
   scrap: { id: 'scrap', name: '🔩 Phế liệu', weight: 0.6, kind: 'mat', desc: 'Chế tạo máy phát điện & nâng cấp vũ khí' },
   cloth: { id: 'cloth', name: '🧵 Vải sạch', weight: 0.15, kind: 'mat', desc: 'Chế băng gạc hoặc Molotov' },
@@ -305,6 +306,34 @@ let bldGrid = new Map<string, number[]>();
 let lastShadowX = Infinity, lastShadowZ = Infinity, lastShadowExtent = 0;
 
 let deep = createDeepSurvival();
+// Y tế sâu 3D (medical3d.ts): vết thương + nhiễm Knox. `state.bleeding`
+// chỉ còn là gương phản chiếu isBleeding(med3d) để code cũ (god mode,
+// lý do game-over) vẫn chạy — nguồn sự thật là med3d.
+let med3d = freshMedical3d();
+let lastKnoxStage: KnoxStage = 'none';
+/** Phút game tuyệt đối hiện tại (mốc cho vết thương / Knox / kháng sinh). */
+function nowAbsMin(): number { return absoluteGameMinutes(state.day, state.gameMinutes); }
+/** Tiến thời gian y tế thêm dtMin phút game, áp HP và cập nhật gương
+ *  bleeding. Trả true khi Knox giết trong nhịp này. */
+function advanceMedical(dtMin: number): boolean {
+  if (dtMin <= 0) return false;
+  const r = tickMedical3d(med3d, dtMin, {
+    nowMin: nowAbsMin() - dtMin,
+    medicalLevel: deep.skills.medical.level,
+    fed: state.food > 50,
+    hydrated: state.water > 50,
+  });
+  if (r.hpDelta !== 0) state.hp = Math.max(0, Math.min(state.maxHp, state.hp + r.hpDelta));
+  state.bleeding = isBleeding(med3d);
+  for (const _id of r.healedIds) showToast('🩹 Một vết thương đã lành hẳn!');
+  if (r.knoxStage !== lastKnoxStage) {
+    if (r.knoxStage === 'nausea') showToast('🤢 Bạn thấy buồn nôn… (nhiễm Knox đang tiến triển!)');
+    else if (r.knoxStage === 'fever') showToast('🤒 Sốt cao! Nhiễm Knox đang nặng lên — tìm huyết thanh ngay!');
+    else if (r.knoxStage === 'terminal') showToast('☠️ Hấp hối vì nhiễm Knox — chỉ huyết thanh mới cứu được!');
+    lastKnoxStage = r.knoxStage;
+  }
+  return r.knoxDied;
+}
 let inventory: InvStack[] = [];
 let containerLootCache = new Map<string, InvStack[]>();
 let activeLootTarget: { key: string; title: string; bIdx?: number; fIdx?: number } | null = null;
@@ -715,7 +744,7 @@ function saveGame(silent = true): void {
   if (!currentMap || state.dead || gamePhase !== 'playing') return;
   try {
     localStorage.setItem(SAVE_KEY, JSON.stringify({
-      v: 5, state, deep, inventory,
+      v: 5, state, deep, inventory, med3d: serializeMedical3d(med3d),
       savedAt: Date.now(), mapFp: MAP_FINGERPRINT,
       x: +player.x.toFixed(2), z: +player.z.toFixed(2), yaw: +player.yaw.toFixed(2),
       openDoors: [...interiorMgr.openDoors],
@@ -829,18 +858,26 @@ function useInventoryItem(id: string): void {
     playLootChime();
     showToast('💧 Uống nước suối (+45 Khát)');
   } else if (def.kind === 'med') {
-    removeItem(id, 1);
     if (id === 'bandage') {
+      // Chỉ băng khi có vết thương đang chảy máu, và băng vết nặng
+      // nhất trước — không tốn băng vô ích khi đang khỏe.
+      const w = bandageWorstBleedingWound(med3d);
+      if (!w) { showToast('Không có vết thương nào đang chảy máu — giữ băng lại.'); renderInventoryModal(); syncHud(); return; }
+      removeItem(id, 1);
       const heal = state.occupation === 'doctor' ? 75 : 40;
       state.hp = Math.min(state.maxHp, state.hp + heal);
-      state.bleeding = false;
+      state.bleeding = isBleeding(med3d);
       addXp('medical', 25);
-      showToast(`🩹 Đã băng bó & cầm máu (+${heal} Máu)`);
+      showToast(`🩹 Đã băng ${WOUND_NAME3D[w.type]} (${BODY_PART_NAME3D[w.part]}) — cầm máu (+${heal} Máu)`);
     } else {
-      deep.poison = 0;
+      // Kháng sinh: liệu trình 12h — nhiễm trùng vết thương giảm
+      // dần, Knox tiến triển chậm một nửa. KHÔNG chữa ngộ độc
+      // (B42 / 2D medical.ts) và KHÔNG chữa khỏi Knox.
+      removeItem(id, 1);
+      startAntibiotics(med3d, nowAbsMin());
       state.hp = Math.min(state.maxHp, state.hp + 25);
       addXp('medical', 25);
-      showToast('💊 Đã uống thuốc kháng sinh (giải độc)');
+      showToast('💊 Đã uống kháng sinh (12h): nhiễm trùng giảm dần, Knox chậm lại');
     }
     playLootChime();
   } else if (def.kind === 'book') {
@@ -932,12 +969,62 @@ function renderHealthModal(): void {
   document.getElementById('health-sub')!.textContent = `Máu: ${Math.ceil(state.hp)}/${state.maxHp} · Thân nhiệt: ${deep.tempC.toFixed(1)}°C · Độ ẩm: ${Math.round(deep.wetness)}%`;
   const body = document.getElementById('health-body')!;
   const rows: string[] = [];
-  rows.push(`<div class="inv-row"><div><b>Tình trạng vết thương</b><small>${state.bleeding ? '🩸 Đang chảy máu — cần băng bó ngay!' : 'Ổn định, không chảy máu'}</small></div>${state.bleeding ? '<button class="sm-btn ok" id="hl-band">Băng bó</button>' : ''}</div>`);
-  rows.push(`<div class="inv-row"><div><b>Ngộ độc thực phẩm</b><small>${deep.poison > 5 ? `🤢 Ngộ độc (${Math.round(deep.poison)}%)` : 'Không bị ngộ độc'}</small></div>${deep.poison > 5 ? '<button class="sm-btn ok" id="hl-med">Uống thuốc</button>' : ''}</div>`);
+  // Từng vết thương: loại + bộ phận + băng (sạch/bẩn) + nhiễm trùng + % lành.
+  if (med3d.wounds.length === 0) {
+    rows.push(`<div class="inv-row"><div><b>Vết thương</b><small>Không có vết thương nào — da lành lặn.</small></div></div>`);
+  } else {
+    for (const w of med3d.wounds) {
+      const btn = !w.bandaged
+        ? (countItem('bandage') > 0 ? `<button class="sm-btn ok" data-bandage-wound="${w.id}">Băng bó</button>` : '<button class="sm-btn" disabled>Hết băng</button>')
+        : isBandageDirty(w)
+          ? (countItem('bandage') > 0 ? `<button class="sm-btn ok" data-rebandage-wound="${w.id}">Thay băng bẩn</button>` : '<button class="sm-btn" disabled>Hết băng</button>')
+          : '';
+      rows.push(`<div class="inv-row"><div><b>${WOUND_NAME3D[w.type]} — ${BODY_PART_NAME3D[w.part]}</b><small>${woundSummary(w)}</small></div>${btn}</div>`);
+    }
+  }
+  // Nhiễm Knox: chỉ hiện khi đã nhiễm; ủ bệnh chưa có triệu chứng
+  // nhưng panel sức khỏe vẫn chẩn đoán ra (để người chơi test được).
+  const ks = knoxStage(med3d);
+  if (med3d.knox) {
+    const serumBtn = deep.serum > 0
+      ? `<button class="sm-btn ok" id="hl-serum">💉 Tiêm huyết thanh (tốn 1/${deep.serum})</button>`
+      : '<button class="sm-btn" disabled>Cần huyết thanh</button>';
+    rows.push(`<div class="inv-row"><div><b>☣️ Nhiễm Knox — ${KNOX_STAGE_NAME[ks]}</b><small>Còn ~${Math.round(knoxHoursLeft(med3d))} giờ trước khi chết. Kháng sinh chỉ làm chậm. Huyết thanh chữa khỏi nhưng tốn 1 liều đếm (thắng chậm lại).</small></div>${serumBtn}</div>`);
+  }
+  if (antibioticsActive(med3d, nowAbsMin())) {
+    rows.push(`<div class="inv-row"><div><b>💊 Đang uống kháng sinh</b><small>Liệu trình còn tới ${String(Math.floor((med3d.antibioticsUntilMin - nowAbsMin()) / 60)).padStart(1, '0')}h — nhiễm trùng vết thương giảm dần, Knox chậm một nửa.</small></div></div>`);
+  }
+  rows.push(`<div class="inv-row"><div><b>Ngộ độc thực phẩm</b><small>${deep.poison > 5 ? `🤢 Ngộ độc (${Math.round(deep.poison)}%) — tự hết dần, kháng sinh không chữa` : 'Không bị ngộ độc'}</small></div>${(deep.poison > 5 || med3d.wounds.some(isWoundInfected) || med3d.knox) && countItem('antibiotic') > 0 ? '<button class="sm-btn ok" id="hl-med">Uống kháng sinh</button>' : ''}</div>`);
   rows.push(`<div class="inv-row"><div><b>Mệt mỏi / Giấc ngủ</b><small>Mệt: ${Math.round(deep.fatigue)}% (Vào nhà bấm [Z] để ngủ)</small></div></div>`);
   body.innerHTML = rows.join('');
-  document.getElementById('hl-band')?.addEventListener('click', () => { useInventoryItem('bandage'); renderHealthModal(); });
+  body.querySelectorAll('button[data-bandage-wound]').forEach((b) => b.addEventListener('click', () => {
+    if (countItem('bandage') <= 0) return showToast('Hết băng gạc!');
+    removeItem('bandage', 1);
+    const w = bandageWound(med3d, Number(b.getAttribute('data-bandage-wound')));
+    if (w) { state.bleeding = isBleeding(med3d); addXp('medical', 25); showToast(`🩹 Đã băng ${WOUND_NAME3D[w.type]} — cầm máu`); }
+    renderHealthModal(); syncHud();
+  }));
+  body.querySelectorAll('button[data-rebandage-wound]').forEach((b) => b.addEventListener('click', () => {
+    if (countItem('bandage') <= 0) return showToast('Hết băng gạc!');
+    removeItem('bandage', 1);
+    const id = Number(b.getAttribute('data-rebandage-wound'));
+    removeBandage(med3d, id);
+    const w = bandageWound(med3d, id);
+    if (w) { addXp('medical', 25); showToast('🩹 Đã thay băng bẩn bằng băng sạch'); }
+    renderHealthModal(); syncHud();
+  }));
   document.getElementById('hl-med')?.addEventListener('click', () => { useInventoryItem('antibiotic'); renderHealthModal(); });
+  document.getElementById('hl-serum')?.addEventListener('click', () => {
+    // TRADEOFF RÕ RÀNG: chữa Knox bằng huyết thanh tốn 1 liều đếm
+    // (deep.serum −1) — đủ 3/3 để thắng sẽ chậm lại 1 liều.
+    if (!med3d.knox || deep.serum <= 0) return;
+    if (cureKnoxWithSerum(med3d)) {
+      deep.serum -= 1;
+      lastKnoxStage = 'none';
+      showToast(`💉 Đã tiêm huyết thanh — khỏi nhiễm Knox! Còn ${deep.serum}/3 (thắng chậm lại 1 liều)`);
+    }
+    renderHealthModal(); syncHud();
+  });
 }
 
 function renderSkillsModal(): void {
@@ -1160,6 +1247,7 @@ function trySleep(): void {
   if (zombies.some((z) => z.alive && Math.hypot(z.x - player.x, z.z - player.z) < 12)) return showToast('⚠️ Có zombie gần đây — không thể ngủ!');
   state.gameMinutes += 240;
   if (state.gameMinutes >= 24 * 60) { state.gameMinutes -= 24 * 60; state.day++; }
+  if (advanceMedical(240)) { triggerGameOver('☣️ Chết vì nhiễm Knox trong lúc ngủ'); return; }
   deep.fatigue = Math.max(0, deep.fatigue - 75);
   state.stamina = 100;
   state.hp = Math.min(state.maxHp, state.hp + 25);
@@ -1469,7 +1557,11 @@ function syncHud(): void {
 
   // Moodles
   const badges: string[] = [];
-  if (state.bleeding) badges.push('<span class="moodle">🩸 Chảy máu! [H]</span>');
+  if (isBleeding(med3d)) badges.push('<span class="moodle">🩸 Chảy máu! [H]</span>');
+  if (med3d.wounds.some(isWoundInfected)) badges.push('<span class="moodle warn">🦠 Vết thương nhiễm trùng!</span>');
+  if (knoxStage(med3d) === 'nausea') badges.push('<span class="moodle warn">🤢 Buồn nôn — nhiễm Knox!</span>');
+  if (knoxStage(med3d) === 'fever') badges.push('<span class="moodle warn">🤒 Sốt cao — nhiễm Knox!</span>');
+  if (knoxStage(med3d) === 'terminal') badges.push('<span class="moodle warn">☠️ Hấp hối — nhiễm Knox!</span>');
   if (Date.now() - lastDoorBangAtMs < 8000) badges.push('<span class="moodle warn">🔨 Nghe tiếng đập cửa gần đây!</span>');
   if (deep.poison > 5) badges.push('<span class="moodle">🤢 Ngộ độc</span>');
   if (deep.wetness > 50) badges.push('<span class="moodle warn">🌧️ Ướt lạnh</span>');
@@ -1567,6 +1659,9 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
   if (restore) {
     Object.assign(state, restore.state as object);
     deep = { ...createDeepSurvival(), ...(restore.deep as object) };
+    med3d = deserializeMedical3d(restore.med3d, state.bleeding);
+    state.bleeding = isBleeding(med3d);
+    lastKnoxStage = knoxStage(med3d);
     inventory = (restore.inventory as InvStack[]) ?? [];
     player.x = Number(restore.x) || player.x;
     player.z = Number(restore.z) || player.z;
@@ -1676,6 +1771,8 @@ async function startNewCharacterRun(): Promise<void> {
   state.meleeMult = (occ.id === 'firefighter' ? 1.2 : 1.0) * (selectedTraits.has('strong') ? 1.15 : 1.0);
   state.maxWeight = 12.0 + (selectedTraits.has('strong') ? 4 : 0) - (selectedTraits.has('weak') ? 2 : 0);
   deep = createDeepSurvival();
+  med3d = freshMedical3d();
+  lastKnoxStage = 'none';
   inventory = [];
   farmPlots = [];
   farmLastDay = 1;
@@ -1897,6 +1994,7 @@ function animate(): void {
 
   if (currentMap && !state.dead && !anyModalOpen()) {
     // Natural time progression, automatic Day/Sunset/Night, natural rain & helicopter events
+    const prevAbsMin = nowAbsMin();
     const prevHr = Math.floor(state.gameMinutes / 60);
     // Debug: freeze time — the clock does not advance at all (combine
     // with the set-time buttons for stable light while eye-checking).
@@ -1942,7 +2040,11 @@ function animate(): void {
     state.food = Math.max(0, state.food - dt * foodDrain);
     state.water = Math.max(0, state.water - dt * waterDrain);
     if (state.food === 0 || state.water === 0) state.hp = Math.max(0, state.hp - dt * 1.4);
-    if (state.bleeding) state.hp = Math.max(0, state.hp - dt * 2.0);
+    // Y tế sâu: chảy máu / lành / nhiễm trùng / Knox chạy theo PHÚT
+    // GAME (dt*4 phút/giây) — không còn trừ máu phẳng 2.0/s như trước.
+    if (advanceMedical(nowAbsMin() - prevAbsMin)) {
+      triggerGameOver('☣️ Chết vì nhiễm Knox');
+    }
 
     const nearHeat = fxMgr.fires.some((f) => Math.hypot(f.x - player.x, f.z - player.z) < 12) || fxMgr.generators.some((g) => g.fuel.running && Math.hypot(g.x - player.x, g.z - player.z) < GENERATOR3D.powerRadius);
     const ds = tickDeepSurvival(deep, dt, state.day, fxMgr.raining, state.currentBuilding >= 0, nearHeat, keys.has('ShiftLeft'));
@@ -2115,7 +2217,14 @@ function animate(): void {
         if (!debugGod && !drivingVehicle && dist < 1.2 * zb.scale && zb.atkCd <= 0) {
           zb.atkCd = 1.1;
           state.hp = Math.max(0, state.hp - (zb.kind === 'brute' ? 20 : 10));
-          if (Math.random() < 0.35) state.bleeding = true;
+          // Vết thương + roll nhiễm Knox (trầy 7% / rách 25% / cắn 100%).
+          const hit = applyZombieHit(med3d, nowAbsMin(), { brute: zb.kind === 'brute' });
+          if (hit.wound) {
+            state.bleeding = true;
+            showToast(hit.knoxInfected
+              ? `☣️ ${WOUND_NAME3D[hit.wound.type]} (${BODY_PART_NAME3D[hit.wound.part]}) — ĐÃ NHIỄM KNOX! Kháng sinh chỉ cầm cự, huyết thanh mới chữa được!`
+              : `🩸 ${WOUND_NAME3D[hit.wound.type]} (${BODY_PART_NAME3D[hit.wound.part]}) — băng bó ngay [H]!`);
+          }
           state.hurtTimer = 0.35; playHurt();
           if (state.hp <= 0) triggerGameOver('Bị zombie cắn tử vong');
           syncHud();
