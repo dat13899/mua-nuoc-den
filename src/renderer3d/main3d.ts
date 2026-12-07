@@ -431,7 +431,7 @@ function liveGenerators(): { x: number; z: number; fuel: number }[] {
 let farmPlots: Plot3D[] = [];
 let farmLastDay = 1;
 let farmVersion = 0;
-let fishing: { startedAt: number; waitMs: number; x: number; z: number } | null = null;
+let fishing: { startedAt: number; waitMs: number; x: number; z: number; hour: number } | null = null;
 
 // --- Campfire & cooking (loop2-cooking) ------------------------------------
 // Campfires live in memory + save (fields `cookingCampfires` /
@@ -626,7 +626,12 @@ function tickFarmDays(): void {
  *  position + farm version (the road scan is too dear per frame). */
 let farmPromptCache = { key: '', text: '' };
 function farmPromptText(): string {
-  const key = `${Math.round(player.x)},${Math.round(player.z)},${farmVersion},${fishing ? 1 : 0}`;
+  // loop3-fishing: the cache key MUST include the worm count — the
+  // prompt text itself depends on it ("đã có mồi" vs "cần Giun làm
+  // mồi"). Without it the prompt stays "đã có mồi" after the last
+  // worm is cast (same metre, same farmVersion), and [E] then only
+  // answers with the "Cần Giun làm mồi!" toast.
+  const key = `${Math.round(player.x)},${Math.round(player.z)},${farmVersion},${fishing ? 1 : 0},${countItem('worm')}`;
   if (farmPromptCache.key === key) return farmPromptCache.text;
   let text = '';
   const p = nearestPlot(2.8);
@@ -1659,7 +1664,14 @@ function tryFish(): void {
   // even if nothing bites.
   removeItem('worm', 1);
   const waitMs = fishWaitSec3D(effSurvivalLevel(), Math.random) * 1000;
-  fishing = { startedAt: Date.now(), waitMs, x: player.x, z: player.z };
+  // loop3-fishing: snapshot the CAST hour — the bite roll in
+  // resolveFishing uses this, not the hour at resolve time. The
+  // game clock runs 4 game-min per real second, so a Lv.1 cast
+  // waits 14-20s = ~1 game-hour: rolling at resolve time silently
+  // dropped the +20% dawn/dusk bonus for casts in the last hour of
+  // each window (07:xx / 19:xx resolved outside it ~99% of the
+  // time — measured 0.8% / 0.7% kept the bonus).
+  fishing = { startedAt: Date.now(), waitMs, x: player.x, z: player.z, hour: Math.floor(state.gameMinutes / 60) % 24 };
   showToast('🎣 Đã quăng cần — chờ cá cắn câu... (đừng di chuyển!)');
   syncHud();
 }
@@ -1669,7 +1681,9 @@ function resolveFishing(): void {
   const f = fishing;
   fishing = null;
   if (!f) return;
-  const hour = Math.floor(state.gameMinutes / 60) % 24;
+  // loop3-fishing: bite chance by the CAST hour (f.hour), not the
+  // resolve hour — see tryFish.
+  const hour = f.hour;
   if (Math.random() < fishBiteChance3D(hour, effSurvivalLevel())) {
     const species = rollCatchSpecies3D(effSurvivalLevel(), Math.random);
     if (addItem('fish', 1)) {

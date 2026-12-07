@@ -256,5 +256,72 @@ check('wiring: loot can drop seeds and worms',
 check('wiring: README documents 3D farming/fishing',
   readme.includes('Nông trại & câu cá 3D'), '');
 
+// --- loop3-fishing: Monte Carlo — is 0 bites in 5 casts a broken
+// roll, or bad luck? (eye-check on live: night x2, dawn x1, dusk x2,
+// 0 bites, 1 worm lost per cast). The pure bite function is checked
+// against the design rate per hour, the eye-test mix is priced
+// exactly, and the full cast is simulated WITH the game-clock drift
+// (4 game-min per real second x a 14-20s Lv.1 wait) to show what the
+// old resolve-time roll did to the dawn/dusk bonus.
+// Fail-on-old: the two wiring asserts below FAIL on master 5826b29
+// (resolveFishing rolled at the resolve hour; the prompt cache key
+// had no worm count). The Monte Carlo rates PASS on old code too —
+// they are the evidence the pure roll was never broken.
+{
+  const mc = (hour, level, seed, N = 20000) => {
+    const rnd = mulberry32(seed);
+    let caught = 0;
+    for (let i = 0; i < N; i++) if (rnd() < fishBiteChance3D(hour, level)) caught++;
+    return caught / N;
+  };
+  const rate = (name, got, want, tol = 0.02) =>
+    check(`Monte Carlo ${name}: measured ${(100 * got).toFixed(1)}% vs design ${(100 * want).toFixed(0)}%`,
+      Math.abs(got - want) < tol, `${(100 * got).toFixed(1)}%`);
+  rate('night 02h Lv.1 bite rate', mc(2, 1, 701), 0.35);
+  rate('dawn 06h Lv.1 bite rate', mc(6, 1, 702), 0.55);
+  rate('midday 12h Lv.1 bite rate', mc(12, 1, 703), 0.35);
+  rate('dusk 18h Lv.1 bite rate', mc(18, 1, 704), 0.55);
+  rate('night 22h Lv.1 bite rate', mc(22, 1, 705), 0.35);
+  rate('dawn 06h Lv.10 bite rate', mc(6, 10, 706), 0.82);
+  // Exact price of the eye-test run at design rates (Lv.1):
+  // 0.65^2 (night) x 0.45^3 (dawn/dusk) = 3.85% — unlucky (~1 in 26),
+  // not impossible: the RNG was not broken.
+  const p0of5 = 0.65 ** 2 * 0.45 ** 3;
+  check(`eye-test mix 0/5 at design rates: P = ${(100 * p0of5).toFixed(2)}% (unlucky, not impossible)`,
+    p0of5 > 0.01 && p0of5 < 0.1, `${(100 * p0of5).toFixed(2)}%`);
+  // Clock-drift simulation of the OLD resolve-time roll: cast at a
+  // uniform minute inside the hour, wait U[14,20]s real x 4
+  // game-min/s, roll at the resolve hour. A 07:xx / 19:xx cast kept
+  // the +20% bonus ~0% of the time (effective rate ~35%, not 55%).
+  const driftRate = (castHour, seed, N = 20000) => {
+    const rnd = mulberry32(seed);
+    let caught = 0;
+    for (let i = 0; i < N; i++) {
+      const castMin = castHour * 60 + Math.floor(rnd() * 60);
+      const resolveHour = Math.floor((castMin + (14 + rnd() * 6) * 4) / 60) % 24;
+      if (rnd() < fishBiteChance3D(resolveHour, 1)) caught++;
+    }
+    return caught / N;
+  };
+  const d7 = driftRate(7, 711);
+  const d19 = driftRate(19, 712);
+  check(`drift (old roll): cast 07:xx kept only ~35% effective (got ${(100 * d7).toFixed(1)}%, design 55%)`,
+    d7 > 0.30 && d7 < 0.40, `${(100 * d7).toFixed(1)}%`);
+  check(`drift (old roll): cast 19:xx kept only ~35% effective (got ${(100 * d19).toFixed(1)}%, design 55%)`,
+    d19 > 0.30 && d19 < 0.40, `${(100 * d19).toFixed(1)}%`);
+  check(`drift (old roll): cast 06:xx mostly kept the bonus (got ${(100 * driftRate(6, 713)).toFixed(1)}%, design 55%)`,
+    driftRate(6, 713) > 0.48 && driftRate(6, 713) < 0.56, '');
+}
+
+// --- loop3-fishing wiring ------------------------------------------------------
+check('wiring: bite roll uses the CAST hour, not the resolve hour (fishing.hour)',
+  sliceBetween(main3d, 'function tryFish()', 'function resolveFishing()').includes('hour: Math.floor(state.gameMinutes / 60) % 24') &&
+  sliceBetween(main3d, 'function resolveFishing()', 'function tryFarmInteract()').includes('const hour = f.hour;') &&
+  !sliceBetween(main3d, 'function resolveFishing()', 'function tryFarmInteract()').includes('Math.floor(state.gameMinutes / 60)'), '');
+check('wiring: prompt cache key includes the worm count (no stale "đã có mồi" at 0 worms)',
+  /const key = `[^`]*countItem\('worm'\)[^`]*`/.test(main3d), '');
+check('wiring: README still documents the bite rates (35% +20% dawn/dusk)',
+  readme.includes('35% cơ bản, +20% lúc bình minh'), '');
+
 console.log(fail === 0 ? `ALL OK (${total} checks)` : `${fail} FAILURES (${total} checks)`);
 process.exit(fail === 0 ? 0 : 1);
