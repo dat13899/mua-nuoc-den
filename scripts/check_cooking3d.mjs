@@ -216,7 +216,8 @@ check('wire: main3d imports cooking3d', main.includes("from './cooking3d'"), '')
 check('wire: COOKING_ITEMS merged right after ITEMS literal', /Object\.assign\(ITEMS, COOKING_ITEMS\);/.test(main), '');
 check('wire: ITEMS literal itself untouched (cooked_food still defined there)', main.includes("cooked_food: { id: 'cooked_food'"), '');
 check('wire: campfire craft recipe in renderCraftModal', main.includes("'campfire'") && main.includes('Đốt Lửa trại'), '');
-check('wire: act-cook opens the cooking modal near a lit fire', main.includes('nearestLitCampfire3D(campfiresHere()') && main.includes('modalCook') && main.includes('renderCookModal'), '');
+check('wire: act-cook opens the cooking modal near a lit fire or with power', main.includes('cookingHeatSource()') && main.includes('modalCook') && main.includes('renderCookModal'), '');
+check('wire: cooking heat = lit campfire nearby OR power (vanilla stove)', main.includes("function cookingHeatSource()") && main.includes("if (nearestLitCampfire3D(campfiresHere(), player.x, player.z)) return 'Lửa trại'") && main.includes("if (deep.powerOn) return 'Bếp điện'"), '');
 check('wire: act-cook no longer instant-cooks raw->cooked', !/if \(countItem\('raw_meat'\) > 0\) removeItem\('raw_meat', 1\); else removeItem\('fish', 1\);\s*\n\s*addItem\('cooked_food', 1\); addXp\('survival', 20\)/.test(main), '');
 check('wire: cooking costs 10 game-minutes', main.includes('state.gameMinutes += r.minutes'), '');
 check('wire: spoil clock noted on addItem, cleared on removeItem', main.includes('noteAcquired3D(cookingSpoil, id, state.day)') && main.includes('delete cookingSpoil[id]'), '');

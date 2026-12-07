@@ -2462,18 +2462,29 @@ document.getElementById('act-exercise')!.addEventListener('click', () => {
   if (state.stamina < 25) return showToast('Quá mệt để tập thể dục!');
   state.stamina -= 25; addXp('melee', 35); showToast('🏋️ Tập thể dục (+35 XP Cận chiến)'); renderSkillsModal(); syncHud();
 });
+/** Nguồn nhiệt để nấu (vanilla): bếp điện khi có điện (lưới trước ngày
+ *  14, máy phát đang chạy sau đó — deep.powerOn) hoặc lửa trại đang
+ *  cháy gần đó. Trả về tên nguồn để hiện trong modal, null khi không
+ *  có nguồn nhiệt nào. */
+function cookingHeatSource(): 'Lửa trại' | 'Bếp điện' | null {
+  if (nearestLitCampfire3D(campfiresHere(), player.x, player.z)) return 'Lửa trại';
+  if (deep.powerOn) return 'Bếp điện';
+  return null;
+}
+
 document.getElementById('act-cook')!.addEventListener('click', () => {
-  // loop2-cooking: no more instant raw->cooked. Cooking needs a lit
-  // campfire nearby — without one, the button explains what to do.
-  const fire = nearestLitCampfire3D(campfiresHere(), player.x, player.z);
-  if (!fire) return showToast('🔥 Cần đứng gần Lửa trại đang cháy để nấu! Mở [C] Chế tạo → Đốt Lửa trại (4 Ván + 1 Xăng hoặc 1 Vải).');
+  // loop2-cooking: nấu bằng lửa trại hoặc bếp điện (có điện). Không có
+  // nguồn nhiệt nào thì nút giải thích cần làm gì.
+  const heat = cookingHeatSource();
+  if (!heat) return showToast('🔥 Cần đứng gần Lửa trại đang cháy hoặc nơi có điện để nấu! Mở [C] Chế tạo → Đốt Lửa trại (4 Ván + 1 Xăng hoặc 1 Vải), hoặc đặt Máy phát điện.');
   toggleModal(modalCook, renderCookModal);
 });
 
 /** Cooking menu: one row per recipe, enabled only with ingredients
- *  in the bag. Cooking a dish takes 10 game-minutes on the fire. */
+ *  in the bag. Cooking a dish takes 10 game-minutes at the heat source. */
 function renderCookModal(): void {
-  document.getElementById('cook-sub')!.textContent = `Lửa trại đang cháy — chọn món để nấu (mỗi món ~10 phút game). Thịt/cá sống hỏng sau 2 ngày, rau củ sau 4 ngày.`;
+  const heat = cookingHeatSource();
+  document.getElementById('cook-sub')!.textContent = `${heat === 'Bếp điện' ? 'Bếp điện đang có điện' : 'Lửa trại đang cháy'} — chọn món để nấu (mỗi món ~10 phút game). Thịt/cá sống hỏng sau 2 ngày, rau củ sau 4 ngày.`;
   const el = document.getElementById('cook-list')!;
   el.innerHTML = COOK_RECIPES_3D.map((r) => {
     const ok = canCook3D(r, countItem);
@@ -2483,8 +2494,8 @@ function renderCookModal(): void {
   el.querySelectorAll('button[data-cook]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const r = COOK_RECIPES_3D.find((x) => x.id === btn.getAttribute('data-cook'))!;
-      const fire = nearestLitCampfire3D(campfiresHere(), player.x, player.z);
-      if (!fire) { showToast('🔥 Lửa đã tắt — châm thêm xăng [E] gần lửa trại!'); closeAllModals(); return; }
+      const heat = cookingHeatSource();
+      if (!heat) { showToast('🔥 Hết nguồn nhiệt — lửa tắt / mất điện!'); closeAllModals(); return; }
       if (!canCook3D(r, countItem)) { showToast('Không đủ nguyên liệu trong túi!'); return; }
       // Consume ingredients (a 'veg' slot takes the vegetable held).
       for (const n of r.needs) {
@@ -2498,7 +2509,7 @@ function renderCookModal(): void {
       if (!addItem(r.makes, 1)) { showToast('⚠️ Túi quá nặng — món ăn rơi mất!'); }
       addXp('survival', r.xp);
       playLootChime();
-      showToast(`🍳 Nấu được +1 ${ITEMS[r.makes].name}! (10 phút bên lửa trại)`);
+      showToast(`🍳 Nấu được +1 ${ITEMS[r.makes].name}! (10 phút bên ${heat === 'Bếp điện' ? 'bếp điện' : 'lửa trại'})`);
       closeAllModals();
       syncHud(); saveGame(true);
     });
