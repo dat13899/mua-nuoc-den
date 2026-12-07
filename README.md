@@ -50,6 +50,10 @@ Tự cung tự cấp khi loot đã cạn — số liệu cây trồng mirror 2D 
 - **Câu cá sâu:** đứng sát bờ hồ bấm [E] — cần 1 Giun (mất ngay khi quăng cần, kể cả khi không cắn). Chờ 14–20 giây (Lv.1) tới 6–12 giây (Lv.10), tiến độ % hiện ở prompt; di chuyển là mất cá. Tỉ lệ cắn: 35% cơ bản, +20% lúc bình minh (05–08h)/hoàng hôn (17–20h), +3%/cấp Sinh tồn, tối đa 85%. Cá rô/diếc câu được ngay; cá chép cần Lv.2+, cá trê Lv.4+. Cá câu được nướng như cũ trong [K] (cần điện/lửa/máy phát).
 - Luống + ngày nông trại lưu trong save 3D (field `plots`, `farmLastDay` — save cũ không có thì chơi với vườn trống, KHÔNG bump version).
 
+### Máy phát đốt xăng + hút xăng từ xe (3D)
+
+Sau ngày 14 lưới điện cắt, máy phát là nguồn điện duy nhất — nhưng nó không còn chạy mãi: **đốt 4 xăng / giờ game** (bình đầy 100 chạy ~25 giờ game, 1 Can xăng = 55), hết xăng thì tắt, đèn tắt, vùng đó mất điện (không nấu được, HUD hiện `Điện: CẮT`). Đứng gần máy phát bấm **[E]** để xem mức xăng / châm thêm bằng Can xăng (tối đa 100). Máy đang chạy **ồn**: mỗi 30 phút game nó gầm một tiếng, kéo zombie trong **40 m** lại gần — đặt máy sát nhà thì coi chừng. Mức xăng từng máy được lưu trong entry `generators` sẵn có của save (không thêm field mới, không bump version). **Hút xăng:** đứng gần xe đậu bấm **[E]** để hút 1 Can xăng từ xe (xe mất 55 xăng, cần xe còn ≥55%); xe ít xăng hơn thì không hút được. Chế máy phát giữ nguyên công thức cũ: 3 Phế liệu + 1 Can xăng (máy mới ra lò có sẵn 55% xăng).
+
 ### Chế độ debug (chỉ test, bản 3D)
 
 Mở game với `?debug=1` (vd `https://game.btdat.io.vn/?debug=1`) để hiện panel debug nhỏ ở góc phải màn hình (có nút thu gọn). Không có param thì game y hệt bình thường: không có panel trong DOM, không chạy code debug.

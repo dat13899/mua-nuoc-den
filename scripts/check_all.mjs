@@ -1075,5 +1075,16 @@ if (mapZombies.status !== 0) {
   failed = true;
   console.log(`!! check_map_zombies.mjs FAILED (exit ${mapZombies.status})`);
 }
+// Generator fuel + siphon (loop1-generator): a placed generator burns
+// 4 fuel / game-hour, switches off dry, growls every 30 game-minutes
+// (alertZombies 40m), refuels with a Can xăng, and fuel can be
+// siphoned from a parked vehicle (55 per can). Fail-on-old: FAILS on
+// master 9f6dd75 (no generator3d.ts).
+console.log('\n=== check_generator3d.mjs ===');
+const generator3d = spawnSync(process.execPath, ['scripts/check_generator3d.mjs'], { stdio: 'inherit' });
+if (generator3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_generator3d.mjs FAILED (exit ${generator3d.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

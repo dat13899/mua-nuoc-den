@@ -2,6 +2,14 @@
 
 import * as THREE from 'three';
 import type { ZoneId } from '../zones';
+import {
+  GENERATOR3D,
+  burnFuel,
+  lowFuelDue,
+  newGeneratorFuel,
+  noiseDue,
+  type GeneratorFuelState,
+} from './generator3d';
 
 export interface FirePool3D {
   x: number;
@@ -24,6 +32,9 @@ export interface Generator3D {
   z: number;
   mesh: THREE.Group;
   light: THREE.PointLight;
+  beacon: THREE.Mesh;
+  /** Fuel / running state — burns while running, dry = switched off. */
+  fuel: GeneratorFuelState;
 }
 
 export interface ZonePortal3D {
@@ -97,7 +108,10 @@ export class WorldEffects3D {
     this.walls.push({ x, z, yaw, mesh });
   }
 
-  placeGenerator(x: number, z: number): void {
+  /** Place a generator. `fuel` is its starting tank (55 = the can
+   *  that built it); a loaded save restores its saved level. A dry
+   *  generator is placed switched off. */
+  placeGenerator(x: number, z: number, fuel: number = GENERATOR3D.canFuel, nowAbsMin = 0): void {
     const g = new THREE.Group();
     const box = new THREE.Mesh(
       new THREE.BoxGeometry(1.1, 0.85, 0.75),
@@ -115,7 +129,45 @@ export class WorldEffects3D {
     const light = new THREE.PointLight(0xfff0b8, 22, 34);
     light.position.set(x, 3.2, z);
     this.fxGroup.add(g, light);
-    this.generators.push({ x, z, mesh: g, light });
+    const gen: Generator3D = { x, z, mesh: g, light, beacon, fuel: newGeneratorFuel(fuel, nowAbsMin) };
+    this.applyGeneratorVisual(gen);
+    this.generators.push(gen);
+  }
+
+  /** Light + beacon follow the running state: a dry generator goes
+   *  dark (no more free power). Call after any refuel. */
+  applyGeneratorVisual(g: Generator3D): void {
+    g.light.visible = g.fuel.running;
+    (g.beacon.material as THREE.MeshBasicMaterial).color.set(g.fuel.running ? 0xffe066 : 0x4a4a3a);
+  }
+
+  /** True when a RUNNING generator powers this spot (within
+   *  powerRadius). A dry generator gives no power. */
+  isPoweredAt(x: number, z: number): boolean {
+    return this.generators.some(
+      (g) => g.fuel.running && Math.hypot(g.x - x, g.z - z) < GENERATOR3D.powerRadius,
+    );
+  }
+
+  /** Burn fuel for every generator for `gameHours` of runtime and
+   *  fire the callbacks: a noise pulse every 30 game-minutes per
+   *  running generator (caller alerts zombies), a one-shot toast
+   *  when a tank runs dry, and a one-shot low-fuel warning. */
+  updateGenerators(
+    gameHours: number,
+    nowAbsMin: number,
+    onNoise: (x: number, z: number) => void,
+    onRanDry: (g: Generator3D) => void,
+    onLowFuel: (g: Generator3D) => void,
+  ): void {
+    for (const g of this.generators) {
+      if (burnFuel(g.fuel, gameHours)) {
+        this.applyGeneratorVisual(g);
+        onRanDry(g);
+      }
+      if (lowFuelDue(g.fuel)) onLowFuel(g);
+      if (noiseDue(g.fuel, nowAbsMin)) onNoise(g.x, g.z);
+    }
   }
 
   setZonePortals(items: { to: ZoneId; slug: string; label: string; x: number; z: number }[]): void {

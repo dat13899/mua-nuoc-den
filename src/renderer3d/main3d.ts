@@ -24,6 +24,7 @@ import {
 import { projectZombieDots } from './mapDots';
 import { Vehicle3DManager, type Vehicle3D } from './vehicles3d';
 import { WorldEffects3D } from './weather3d';
+import { GENERATOR3D, hoursLeft, refuelWithCan, siphonAmount } from './generator3d';
 import { createDeepSurvival, grantSkillXp, seasonForDay, tickDeepSurvival, xpForNextLevel, type SkillKey } from './survival3d';
 import { LivingWorld3D } from './world3d';
 import { Coop3DManager, initMobileTouch3D } from './mobileAndCoop3d';
@@ -150,6 +151,12 @@ function showToast(msg: string): void {
   el.textContent = msg;
   toastWrap.appendChild(el);
   setTimeout(() => el.remove(), 2450);
+}
+
+/** Absolute game-minutes (day * 1440 + minutes): monotonic across
+ *  the midnight wrap, used for the generator noise pulse. */
+function absGameMinutes(): number {
+  return (state.day - 1) * 1440 + state.gameMinutes;
 }
 
 // --- Three.js Renderer, Scene & Lights (F4map 3D Engine) --------------------
@@ -641,7 +648,7 @@ function saveGame(silent = true): void {
       barricades: [...interiorMgr.barricades.entries()],
       searchedFurn: [...interiorMgr.searchedFurn],
       walls: fxMgr.walls.map((w) => ({ x: +w.x.toFixed(1), z: +w.z.toFixed(1), yaw: +w.yaw.toFixed(2) })),
-      generators: fxMgr.generators.map((g) => ({ x: +g.x.toFixed(1), z: +g.z.toFixed(1) })),
+      generators: fxMgr.generators.map((g) => ({ x: +g.x.toFixed(1), z: +g.z.toFixed(1), fuel: Math.round(g.fuel.fuel) })),
       lootedBunkers: worldMgr.bunkers.map((b, i) => (b.looted ? i : -1)).filter((i) => i >= 0),
       recruitedNpcs: worldMgr.npcs.map((n, i) => (n.recruited ? i : -1)).filter((i) => i >= 0),
       // loop1-farming: plots + farm clock (optional fields — old saves
@@ -887,8 +894,8 @@ function renderCraftModal(): void {
         addXp('crafting', 35); showToast('🧱 Đã dựng Tường gỗ 3D!'); closeAllModals();
       } else if (id === 'generator' && countItem('scrap') >= 3 && countItem('fuel') >= 1) {
         removeItem('scrap', 3); removeItem('fuel', 1);
-        fxMgr.placeGenerator(player.x + Math.sin(player.yaw) * 2.2, player.z + Math.cos(player.yaw) * 2.2);
-        addXp('crafting', 50); showToast('⚡ Đã đặt Máy phát điện 3D!'); closeAllModals();
+        fxMgr.placeGenerator(player.x + Math.sin(player.yaw) * 2.2, player.z + Math.cos(player.yaw) * 2.2, GENERATOR3D.canFuel, absGameMinutes());
+        addXp('crafting', 50); showToast('⚡ Đã đặt Máy phát điện 3D! (Xăng 55% — chạy ~14 giờ, ồn thu hút zombie)'); closeAllModals();
       } else if (id === 'upgrade' && countItem('scrap') >= 2 && countItem('plank') >= 2) {
         removeItem('scrap', 2); removeItem('plank', 2); state.meleeMult = +(state.meleeMult + 0.2).toFixed(2);
         addXp('crafting', 40); showToast(`🪓 Cận chiến ×${state.meleeMult} sát thương!`);
@@ -1230,6 +1237,24 @@ function tryInteractE(): void {
       loadZone(p.slug, null, true); return;
     }
   }
+  // 3b) Generator: [E] near it refuels with a Can xăng, or reports
+  // its level / remaining runtime when no can is spent.
+  const nearGen = fxMgr.generators.find((g) => Math.hypot(g.x - player.x, g.z - player.z) < GENERATOR3D.interactReach);
+  if (nearGen) {
+    const f = nearGen.fuel;
+    if (countItem('fuel') > 0 && f.fuel < GENERATOR3D.fuelMax) {
+      removeItem('fuel', 1);
+      const added = refuelWithCan(f);
+      fxMgr.applyGeneratorVisual(nearGen);
+      playLootChime();
+      showToast(`⛽ Đã châm xăng máy phát (+${added}% → ${Math.round(f.fuel)}%, chạy ~${hoursLeft(f).toFixed(1)} giờ)`);
+      syncHud(); saveGame(true); return;
+    }
+    if (!f.running) showToast('⚡ Máy phát đã hết xăng! Cần Can xăng để châm lại.');
+    else if (f.fuel >= GENERATOR3D.fuelMax) showToast('⚡ Máy phát đã đầy xăng (100%) — đang chạy.');
+    else showToast(`⚡ Máy phát đang chạy — Xăng ${Math.round(f.fuel)}% (~${hoursLeft(f).toFixed(1)} giờ nữa)${countItem('fuel') > 0 ? '' : ' · Cần Can xăng để châm'}`);
+    return;
+  }
   // 4) Open indoor furniture container modal (exact 2D looting flow!)
   const furn = findNearestIndoorContainer();
   if (furn) {
@@ -1261,6 +1286,24 @@ function tryInteractE(): void {
   if (tryFarmInteract()) return;
   // 7) Deep fishing: needs a worm, then a visible wait + skill roll.
   tryFish();
+  // 8) Siphon fuel from a parked vehicle: one full can (55) per
+  // press, only when the vehicle holds at least that much.
+  if (!drivingVehicle) {
+    const nearVeh = vehicleMgr.findNearest(player.x, player.z, 4.2);
+    if (nearVeh) {
+      const amt = siphonAmount(nearVeh.fuel);
+      if (amt > 0) {
+        nearVeh.fuel -= amt;
+        addItem('fuel', 1);
+        playLootChime();
+        showToast(`⛽ Đã hút ${amt}% xăng từ ${nearVeh.name} → +1 Can xăng (xe còn ${Math.round(nearVeh.fuel)}%)`);
+        syncHud(); saveGame(true);
+      } else {
+        showToast(`⛽ ${nearVeh.name} chỉ còn ${Math.round(nearVeh.fuel)}% xăng — cần ≥55% mới hút được 1 can.`);
+      }
+      return;
+    }
+  }
 }
 
 function toggleVehicle(): void {
@@ -1304,7 +1347,11 @@ function syncHud(): void {
   hudClock.textContent = `Ngày ${state.day} | ${hh}:${mm}`;
   const season = seasonForDay(state.day);
   hudWeather.textContent = `Thời tiết: ${fxMgr.raining ? 'Mưa rào' : 'Trời quang'} ${season.ambientC}°C · Mùa ${season.name}`;
-  hudEnv.textContent = `Ướt ${Math.round(deep.wetness)}% · Thân nhiệt ${deep.tempC.toFixed(1)}°C · Điện: ${deep.powerOn ? 'CÓ' : 'CẮT'} · Nước: ${deep.waterGridOn ? 'CÓ' : 'CẮT'}`;
+  // Power source: grid before Day 14, a running generator after
+  // (a dry generator gives no power), otherwise a nearby fire.
+  const genPower = fxMgr.generators.some((g) => g.fuel.running && Math.hypot(g.x - player.x, g.z - player.z) < GENERATOR3D.powerRadius);
+  const powerTxt = !deep.powerOn ? 'CẮT' : state.day < 14 ? 'CÓ' : genPower ? 'Máy phát' : 'Lửa';
+  hudEnv.textContent = `Ướt ${Math.round(deep.wetness)}% · Thân nhiệt ${deep.tempC.toFixed(1)}°C · Điện: ${powerTxt} · Nước: ${deep.waterGridOn ? 'CÓ' : 'CẮT'}`;
 
   barHp.style.width = `${Math.max(0, (state.hp / state.maxHp) * 100)}%`;
   barFood.style.width = `${Math.max(0, state.food)}%`;
@@ -1347,6 +1394,9 @@ function syncHud(): void {
   if (herePlots.some(isMature3D)) badges.push('<span class="moodle ok">🌱 Rau đã chín — thu hoạch [E]</span>');
   else if (herePlots.some((p) => p.crop && !p.dead && p.water < 25)) badges.push('<span class="moodle warn">💧 Cây cần tưới nước</span>');
   if (fishing) badges.push('<span class="moodle">🎣 Đang câu cá...</span>');
+  if (state.day >= 14 && genPower) badges.push('<span class="moodle ok">⚡ Điện: Máy phát</span>');
+  const lowGen = fxMgr.generators.find((g) => g.fuel.running && g.fuel.fuel <= GENERATOR3D.lowFuelWarn && Math.hypot(g.x - player.x, g.z - player.z) < GENERATOR3D.powerRadius);
+  if (lowGen) badges.push(`<span class="moodle warn">⚡ Máy phát sắp hết xăng (${Math.round(lowGen.fuel.fuel)}%)</span>`);
   moodlesEl.innerHTML = badges.join('');
   debugRefreshPos();
 }
@@ -1435,7 +1485,7 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
     if (Array.isArray(restore.barricades)) for (const [k, v] of restore.barricades as [number, number][]) interiorMgr.barricades.set(k, v);
     if (Array.isArray(restore.searchedFurn)) for (const k of restore.searchedFurn) interiorMgr.searchedFurn.add(String(k));
     if (Array.isArray(restore.walls)) for (const w of restore.walls as { x: number; z: number; yaw: number }[]) fxMgr.placeWall(w.x, w.z, w.yaw);
-    if (Array.isArray(restore.generators)) for (const g of restore.generators as { x: number; z: number }[]) fxMgr.placeGenerator(g.x, g.z);
+    if (Array.isArray(restore.generators)) for (const g of restore.generators as { x: number; z: number; fuel?: number }[]) fxMgr.placeGenerator(g.x, g.z, g.fuel ?? GENERATOR3D.canFuel, absGameMinutes());
     if (Array.isArray(restore.lootedBunkers)) for (const bi of restore.lootedBunkers) if (worldMgr.bunkers[Number(bi)]) worldMgr.bunkers[Number(bi)].looted = true;
     if (Array.isArray(restore.recruitedNpcs)) for (const ni of restore.recruitedNpcs) if (worldMgr.npcs[Number(ni)]) worldMgr.npcs[Number(ni)].recruited = true;
     // loop1-farming: restore plots (validate + normalise; a save
@@ -1623,7 +1673,7 @@ document.getElementById('act-exercise')!.addEventListener('click', () => {
 });
 document.getElementById('act-cook')!.addEventListener('click', () => {
   if (countItem('raw_meat') <= 0 && countItem('fish') <= 0) return showToast('Cần Thịt tươi hoặc Cá tươi trong túi!');
-  if (!deep.powerOn && fxMgr.fires.length === 0 && fxMgr.generators.length === 0) return showToast('⚡ Mất điện! Đặt Máy phát điện hoặc đốt lửa.');
+  if (!deep.powerOn && fxMgr.fires.length === 0 && !fxMgr.generators.some((g) => g.fuel.running)) return showToast('⚡ Mất điện! Đặt Máy phát điện hoặc đốt lửa.');
   if (countItem('raw_meat') > 0) removeItem('raw_meat', 1); else removeItem('fish', 1);
   addItem('cooked_food', 1); addXp('survival', 20); playLootChime(); showToast('🍳 Nấu được +1 Món nướng nóng!'); syncHud();
 });
@@ -1802,12 +1852,22 @@ function animate(): void {
     if (state.food === 0 || state.water === 0) state.hp = Math.max(0, state.hp - dt * 1.4);
     if (state.bleeding) state.hp = Math.max(0, state.hp - dt * 2.0);
 
-    const nearHeat = fxMgr.fires.some((f) => Math.hypot(f.x - player.x, f.z - player.z) < 12) || fxMgr.generators.some((g) => Math.hypot(g.x - player.x, g.z - player.z) < 22);
+    const nearHeat = fxMgr.fires.some((f) => Math.hypot(f.x - player.x, f.z - player.z) < 12) || fxMgr.generators.some((g) => g.fuel.running && Math.hypot(g.x - player.x, g.z - player.z) < GENERATOR3D.powerRadius);
     const ds = tickDeepSurvival(deep, dt, state.day, fxMgr.raining, state.currentBuilding >= 0, nearHeat, keys.has('ShiftLeft'));
     if (ds.hpDelta !== 0) state.hp = Math.max(0, state.hp + ds.hpDelta);
     if (state.hp <= 0) triggerGameOver(state.bleeding ? 'Mất máu quá nhiều' : deep.poison > 0 ? 'Ngộ độc thực phẩm' : 'Kiệt sức');
 
     fxMgr.update(dt, elapsed, cam.targetX, cam.targetZ);
+    // Generators burn fuel with the game clock (frozen time = no
+    // burn): a dry one switches off and goes dark, a running one
+    // growls every 30 game-minutes and pulls zombies in 40m.
+    if (!state.dead) {
+      fxMgr.updateGenerators(debugFreezeTime ? 0 : (dt * 4) / 60, absGameMinutes(),
+        (x, z) => alertZombies(x, z, GENERATOR3D.noiseRadius),
+        () => showToast('⚡ Máy phát đã hết xăng và tắt! Châm Can xăng để chạy lại.'),
+        (g) => showToast(`⚠️ Máy phát sắp hết xăng (còn ${Math.round(g.fuel.fuel)}%)!`),
+      );
+    }
     for (const f of fxMgr.fires) {
       for (const zb of zombies) if (zb.alive && Math.hypot(zb.x - f.x, zb.z - f.z) < f.radius) damageZombie(zb, 28 * dt, 0, 0);
     }
@@ -1887,17 +1947,21 @@ function animate(): void {
     const nearNpc = worldMgr.npcs.find((n) => !n.recruited && Math.hypot(n.x - player.x, n.z - player.z) < 4.5);
     const nearBk = !nearNpc ? worldMgr.bunkers.find((b) => !b.looted && Math.hypot(b.x - player.x, b.z - player.z) < 4.5) : null;
     const nearP = (!nearNpc && !nearBk) ? fxMgr.portals.find((p) => Math.hypot(p.x - player.x, p.z - player.z) < 5.5) : null;
-    const nearF = (!nearNpc && !nearBk && !nearP) ? findNearestIndoorContainer() : null;
-    const nearD = (!nearNpc && !nearBk && !nearP && !nearF) ? findNearestDoor(currentMap) : null;
-    const nearV = (!nearNpc && !nearBk && !nearP && !nearF && !nearD && !drivingVehicle) ? vehicleMgr.findNearest(player.x, player.z, 4.2) : null;
+    const nearG = (!nearNpc && !nearBk && !nearP) ? fxMgr.generators.find((g) => Math.hypot(g.x - player.x, g.z - player.z) < GENERATOR3D.interactReach) : null;
+    const nearF = (!nearNpc && !nearBk && !nearP && !nearG) ? findNearestIndoorContainer() : null;
+    const nearD = (!nearNpc && !nearBk && !nearP && !nearF && !nearG) ? findNearestDoor(currentMap) : null;
+    const nearV = (!nearNpc && !nearBk && !nearP && !nearF && !nearD && !nearG && !drivingVehicle) ? vehicleMgr.findNearest(player.x, player.z, 4.2) : null;
     if (nearNpc) promptText = `🤝 [E] Chiêu mộ ${nearNpc.name}`;
     else if (nearBk) promptText = `🧪 [E] Khám phá ${nearBk.name}`;
     else if (nearP) promptText = `🚦 [E] ${nearP.label}`;
+    else if (nearG) promptText = nearG.fuel.running
+      ? `⚡ [E] Máy phát (Xăng ${Math.round(nearG.fuel.fuel)}% · ~${hoursLeft(nearG.fuel).toFixed(1)} giờ)${countItem('fuel') > 0 ? ' · Châm xăng' : ''}`
+      : '⚡ [E] Máy phát hết xăng — châm Can xăng';
     else if (nearF) promptText = `📦 [E] Lục ${nearF.label}`;
     else if (nearD) {
       const bars = interiorMgr.barricades.get(nearD.bIdx) ?? 0;
       promptText = bars > 0 ? `🪵 [E] Gỡ ván (${bars}/3) · [B] Đóng thêm` : interiorMgr.openDoors.has(nearD.bIdx) ? '🚪 [E] Đóng cửa · [B] Đóng ván' : '🚪 [E] Mở cửa vào nhà · [B] Đóng ván';
-    } else if (nearV) promptText = `🏍️ [V] Lái ${nearV.name} (Xăng ${Math.round(nearV.fuel)}%)`;
+    } else if (nearV) promptText = `🏍️ [V] Lái ${nearV.name} (Xăng ${Math.round(nearV.fuel)}%)${nearV.fuel >= GENERATOR3D.siphonMinVehicleFuel ? ' · [E] Hút xăng (+1 Can)' : ''}`;
     // loop1-farming: fishing progress wins over the farm prompt (the
     // cast is already out); otherwise show dig/plant/water/harvest.
     if (fishing) promptText = `🎣 Đang câu... ${Math.min(99, Math.floor(((Date.now() - fishing.startedAt) / fishing.waitMs) * 100))}% — đứng yên!`;
