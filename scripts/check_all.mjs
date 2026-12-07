@@ -1105,5 +1105,16 @@ if (medical3d.status !== 0) {
   failed = true;
   console.log(`!! check_medical3d.mjs FAILED (exit ${medical3d.status})`);
 }
+// Content catalog 3D (loop2-content): 48 items / 9 occupations /
+// 12 traits / 15 recipes, each new trait/occupation with a real
+// effect, loot gains the new items, gun rates unchanged (pistol 10%,
+// shotgun 5%). Fail-on-old: FAILS on master e111c0e (28 items /
+// 5 occupations / 6 traits / 5 recipes, no loop2-content ids).
+console.log('\n=== check_content3d.mjs ===');
+const content3d = spawnSync(process.execPath, ['scripts/check_content3d.mjs'], { stdio: 'inherit' });
+if (content3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_content3d.mjs FAILED (exit ${content3d.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

@@ -80,6 +80,28 @@ const ITEMS: Record<string, ItemDef> = {
   fuel: { id: 'fuel', name: '⛽ Can xăng', weight: 1.8, kind: 'mat', desc: 'Đổ xăng xe [R], máy phát điện hoặc Molotov' },
   molotov: { id: 'molotov', name: '🔥 Chai xăng Molotov', weight: 0.7, kind: 'throwable', desc: 'Ném đốt cả đàn zombie' },
   skill_book: { id: 'skill_book', name: '📖 Sách kỹ năng', weight: 0.5, kind: 'book', desc: 'Đọc để nhận +120 XP kỹ năng' },
+  // loop2-content: +20 món (28 -> 48). Vũ khí theo vanilla/2D; đồ ăn/thuốc
+  // có hiệu ứng thật trong useInventoryItem; vật liệu dùng cho công thức mới.
+  katana: { id: 'katana', name: '🗡️ Katana', weight: 1.4, kind: 'weapon', desc: 'Kiếm Nhật sắc bén, sát thương cao (70 DMG)', dmg: 70, range: 3.4, cd: 0.5, melee: true, noise: 6 },
+  hammer: { id: 'hammer', name: '🔨 Búa', weight: 1.2, kind: 'weapon', desc: 'Búa đóng đinh, vừa đánh vừa chế đồ (28 DMG)', dmg: 28, range: 2.9, cd: 0.42, melee: true, noise: 8 },
+  screwdriver: { id: 'screwdriver', name: '🪛 Tua-vít', weight: 0.3, kind: 'weapon', desc: 'Tua-vít nhọn, đánh nhanh (18 DMG)', dmg: 18, range: 2.6, cd: 0.34, melee: true, noise: 4 },
+  saw: { id: 'saw', name: '🪚 Cưa tay', weight: 0.9, kind: 'weapon', desc: 'Cưa răng sắc (22 DMG)', dmg: 22, range: 2.9, cd: 0.46, melee: true, noise: 8 },
+  wrench: { id: 'wrench', name: '🔧 Cờ-lê', weight: 0.8, kind: 'weapon', desc: 'Cờ-lê sắt chắc tay (24 DMG)', dmg: 24, range: 2.9, cd: 0.42, melee: true, noise: 8 },
+  crowbar: { id: 'crowbar', name: '⛏️ Xà-beng', weight: 1.8, kind: 'weapon', desc: 'Xà-beng dài, tầm đánh xa (38 DMG)', dmg: 38, range: 3.3, cd: 0.5, melee: true, noise: 9 },
+  spear: { id: 'spear', name: '🔱 Giáo', weight: 1.1, kind: 'weapon', desc: 'Giáo tự chế, tầm đánh xa nhất (45 DMG) — chỉ chế được, không lục ra', dmg: 45, range: 3.8, cd: 0.55, melee: true, noise: 7 },
+  torch: { id: 'torch', name: '🔥 Đuốc', weight: 0.6, kind: 'weapon', desc: 'Đuốc cháy — vừa đánh (20 DMG) vừa soi đường đêm khi cầm tay', dmg: 20, range: 2.9, cd: 0.45, melee: true, noise: 5 },
+  nails: { id: 'nails', name: '📌 Đinh', weight: 0.2, kind: 'mat', desc: 'Đóng bảng đinh chắn cửa, chế tua-vít/cờ-lê' },
+  rope: { id: 'rope', name: '🪢 Dây thừng', weight: 0.5, kind: 'mat', desc: 'Buộc giáo, chế đồ — chắc như dây thừng Hà Nội' },
+  tape: { id: 'tape', name: '📦 Băng keo', weight: 0.2, kind: 'mat', desc: 'Dán băng keo y tế, đồ thợ điện' },
+  thread: { id: 'thread', name: '🧵 Chỉ', weight: 0.05, kind: 'mat', desc: 'Khâu băng vải, buộc cần câu' },
+  lighter: { id: 'lighter', name: '🔥 Bật lửa', weight: 0.1, kind: 'mat', desc: 'Nhóm đuốc & Molotov' },
+  flashlight: { id: 'flashlight', name: '🔦 Đèn pin', weight: 0.4, kind: 'mat', desc: 'Có trong túi mới bấm [F] bật đèn được' },
+  rice: { id: 'rice', name: '🍚 Gạo', weight: 0.5, kind: 'food', desc: '+35 Đói, +3 Máu' },
+  noodles: { id: 'noodles', name: '🍜 Mì gói', weight: 0.3, kind: 'food', desc: '+30 Đói, +2 Máu' },
+  coffee: { id: 'coffee', name: '☕ Cà-phê', weight: 0.3, kind: 'water', desc: '+30 Khát, +40 Thể lực, bớt mệt' },
+  beer: { id: 'beer', name: '🍺 Bia', weight: 0.5, kind: 'water', desc: '+20 Khát, +5 Đói, −10 Thể lực' },
+  painkillers: { id: 'painkillers', name: '💊 Thuốc giảm đau', weight: 0.1, kind: 'med', desc: '+20 Máu, +10 Thể lực' },
+  vitamins: { id: 'vitamins', name: '💊 Vitamin', weight: 0.1, kind: 'med', desc: '+10 Máu, +20 Thể lực' },
 };
 
 interface InvStack { id: string; qty: number; }
@@ -91,6 +113,12 @@ const OCCUPATIONS = [
   { id: 'police', name: 'Công an phường', pts: -2, desc: 'Khởi đầu có Súng lục 9mm & 18 viên đạn.', start: [{ id: 'pistol', qty: 1 }, { id: 'ammo9', qty: 18 }, { id: 'bandage', qty: 1 }] },
   { id: 'doctor', name: 'Bác sĩ Bạch Mai', pts: 0, desc: 'Băng bó hồi gấp đôi máu, có sẵn Băng gạc & Thuốc.', start: [{ id: 'bandage', qty: 4 }, { id: 'antibiotic', qty: 2 }, { id: 'water_bottle', qty: 1 }] },
   { id: 'mechanic', name: 'Thợ cơ khí', pts: 0, desc: 'Khởi đầu có Ván gỗ, Can xăng & Phế liệu, lái xe ít tốn xăng.', start: [{ id: 'plank', qty: 4 }, { id: 'fuel', qty: 1 }, { id: 'scrap', qty: 3 }, { id: 'bat', qty: 1 }] },
+  // loop2-content: +4 nghề (5 -> 9). Nghề mạnh (Lv.2 kỹ năng ngay từ đầu)
+  // thì ít điểm chọn trait hơn (nurse pts -1); còn lại pts 0 như vanilla.
+  { id: 'farmer', name: 'Nông dân', pts: 0, desc: 'Khởi đầu có hạt giống & giun, Sinh tồn lên Lv.2 ngay.', start: [{ id: 'seed_cabbage', qty: 2 }, { id: 'seed_carrot', qty: 2 }, { id: 'seed_potato', qty: 1 }, { id: 'worm', qty: 2 }, { id: 'canned_food', qty: 1 }] },
+  { id: 'chef', name: 'Đầu bếp', pts: 0, desc: 'Khởi đầu có đồ ăn chín & gạo, Sinh tồn lên Lv.2 ngay.', start: [{ id: 'cooked_food', qty: 2 }, { id: 'canned_food', qty: 2 }, { id: 'rice', qty: 1 }, { id: 'water_bottle', qty: 1 }] },
+  { id: 'nurse', name: 'Y tá', pts: -1, desc: 'Băng bó hồi 55 Máu (hơn người thường 40), Y tế lên Lv.2 ngay.', start: [{ id: 'bandage', qty: 3 }, { id: 'antibiotic', qty: 1 }, { id: 'painkillers', qty: 1 }, { id: 'water_bottle', qty: 1 }] },
+  { id: 'electrician', name: 'Thợ điện', pts: 0, desc: 'Cơ khí lên Lv.2 ngay, máy phát tự đặt chạy 80% xăng (thường 55%).', start: [{ id: 'scrap', qty: 3 }, { id: 'tape', qty: 2 }, { id: 'screwdriver', qty: 1 }, { id: 'fuel', qty: 1 }] },
 ];
 
 const TRAITS = [
@@ -100,6 +128,15 @@ const TRAITS = [
   { id: 'hungry', name: 'Hay đói', cost: +2, desc: 'Nhanh đói hơn bình thường (+2 điểm).' },
   { id: 'thirsty', name: 'Hay khát', cost: +2, desc: 'Nhanh khát hơn bình thường (+2 điểm).' },
   { id: 'weak', name: 'Thể trạng yếu', cost: +3, desc: 'Sức chứa túi -2 kg (+3 điểm).' },
+  // loop2-content: +6 trait (6 -> 12). MỖI trait có hiệu ứng thật đo được
+  // trong code (xem startNewCharacterRun / useInventoryItem / tick /
+  // renderCraftModal / effSurvivalLevel) — không trait trang trí.
+  { id: 'brave', name: 'Dũng cảm', cost: -3, desc: 'Cận chiến +15% sát thương.' },
+  { id: 'cowardly', name: 'Nhát gan', cost: +3, desc: 'Cận chiến −15% sát thương (+3 điểm).' },
+  { id: 'fast_reader', name: 'Đọc nhanh', cost: -2, desc: 'Đọc sách nhận +200 XP thay vì +120.' },
+  { id: 'outdoorsman', name: 'Dân dã', cost: -3, desc: 'Câu cá cắn câu nhanh hơn, thu hoạch +1, cây lớn nhanh hơn.' },
+  { id: 'light_eater', name: 'Ăn ít', cost: -2, desc: 'Đói chậm hơn một phần ba.' },
+  { id: 'handy', name: 'Khéo tay', cost: -2, desc: 'Chế tạo nhận XP gấp rưỡi.' },
 ];
 
 // --- DOM References ---------------------------------------------------------
@@ -434,12 +471,19 @@ function isNearWater(): boolean {
   return false;
 }
 
+/** loop2-content: cấp Sinh tồn hiệu dụng — trait Dân dã +2 cấp cho mọi
+ *  tính toán nông trại/câu cá (tưới/lớn/thu hoạch/cắn câu), không đụng
+ *  farming3d.ts của đợt 1. */
+function effSurvivalLevel(): number {
+  return deep.skills.survival.level + (state.traits.includes('outdoorsman') ? 2 : 0);
+}
+
 /** Advance plots to the current day (called every frame in animate;
  *  catches natural rollover, sleep +4h and debug day jumps alike). */
 function tickFarmDays(): void {
   if (!currentMap || state.day <= farmLastDay) return;
   const days = state.day - farmLastDay;
-  advancePlots(farmPlots, days, fxMgr.raining, deep.skills.survival.level);
+  advancePlots(farmPlots, days, fxMgr.raining, effSurvivalLevel());
   farmLastDay = state.day;
   farmVersion++;
   refreshPlotMeshes();
@@ -843,6 +887,16 @@ function useInventoryItem(id: string): void {
       state.food = Math.min(100, state.food + 55);
       state.hp = Math.min(state.maxHp, state.hp + 15);
       showToast('🍖 Ăn món nướng (+55 Đói, +15 Máu)');
+    } else if (id === 'rice') {
+      // loop2-content: gạo — lương thực khô Hà Nội, no lâu.
+      state.food = Math.min(100, state.food + 35);
+      state.hp = Math.min(state.maxHp, state.hp + 3);
+      showToast('🍚 Ăn gạo (+35 Đói, +3 Máu)');
+    } else if (id === 'noodles') {
+      // loop2-content: mì gói ăn liền.
+      state.food = Math.min(100, state.food + 30);
+      state.hp = Math.min(state.maxHp, state.hp + 2);
+      showToast('🍜 Ăn mì gói (+30 Đói, +2 Máu)');
     } else {
       state.food = Math.min(100, state.food + 38);
       state.hp = Math.min(state.maxHp, state.hp + 6);
@@ -852,11 +906,25 @@ function useInventoryItem(id: string): void {
     playLootChime();
   } else if (def.kind === 'water') {
     removeItem(id, 1);
-    state.water = Math.min(100, state.water + 45);
-    state.stamina = Math.min(100, state.stamina + 25);
+    if (id === 'coffee') {
+      // loop2-content: cà-phê — tỉnh táo, bớt mệt (vanilla: coffee giảm mệt).
+      state.water = Math.min(100, state.water + 30);
+      state.stamina = Math.min(100, state.stamina + 40);
+      deep.fatigue = Math.max(0, deep.fatigue - 15);
+      showToast('☕ Uống cà-phê (+30 Khát, +40 Thể lực, bớt mệt)');
+    } else if (id === 'beer') {
+      // loop2-content: bia — đỡ khát nhưng mệt hơn (vanilla: alcohol).
+      state.water = Math.min(100, state.water + 20);
+      state.food = Math.min(100, state.food + 5);
+      state.stamina = Math.max(0, state.stamina - 10);
+      showToast('🍺 Uống bia (+20 Khát, +5 Đói, −10 Thể lực)');
+    } else {
+      state.water = Math.min(100, state.water + 45);
+      state.stamina = Math.min(100, state.stamina + 25);
+      showToast('💧 Uống nước suối (+45 Khát)');
+    }
     completeTut(2);
     playLootChime();
-    showToast('💧 Uống nước suối (+45 Khát)');
   } else if (def.kind === 'med') {
     if (id === 'bandage') {
       // Chỉ băng khi có vết thương đang chảy máu, và băng vết nặng
@@ -864,11 +932,27 @@ function useInventoryItem(id: string): void {
       const w = bandageWorstBleedingWound(med3d);
       if (!w) { showToast('Không có vết thương nào đang chảy máu — giữ băng lại.'); renderInventoryModal(); syncHud(); return; }
       removeItem(id, 1);
-      const heal = state.occupation === 'doctor' ? 75 : 40;
+      // loop2-content: y tá băng bó hồi 55 (bác sĩ 75, người thường 40).
+      const heal = state.occupation === 'doctor' ? 75 : state.occupation === 'nurse' ? 55 : 40;
       state.hp = Math.min(state.maxHp, state.hp + heal);
       state.bleeding = isBleeding(med3d);
       addXp('medical', 25);
       showToast(`🩹 Đã băng ${WOUND_NAME3D[w.type]} (${BODY_PART_NAME3D[w.part]}) — cầm máu (+${heal} Máu)`);
+    } else if (id === 'painkillers') {
+      // loop2-content: thuốc giảm đau — hồi máu + thể lực, không chữa
+      // nhiễm trùng/Knox/ngộ độc (như vanilla: chỉ giảm đau).
+      removeItem(id, 1);
+      state.hp = Math.min(state.maxHp, state.hp + 20);
+      state.stamina = Math.min(100, state.stamina + 10);
+      addXp('medical', 15);
+      showToast('💊 Đã uống thuốc giảm đau (+20 Máu, +10 Thể lực)');
+    } else if (id === 'vitamins') {
+      // loop2-content: vitamin — bồi bổ, hồi máu + thể lực.
+      removeItem(id, 1);
+      state.hp = Math.min(state.maxHp, state.hp + 10);
+      state.stamina = Math.min(100, state.stamina + 20);
+      addXp('medical', 15);
+      showToast('💊 Đã uống vitamin (+10 Máu, +20 Thể lực)');
     } else {
       // Kháng sinh: liệu trình 12h — nhiễm trùng vết thương giảm
       // dần, Knox tiến triển chậm một nửa. KHÔNG chữa ngộ độc
@@ -884,8 +968,10 @@ function useInventoryItem(id: string): void {
     removeItem(id, 1);
     const ks: SkillKey[] = ['melee', 'aiming', 'crafting', 'medical', 'survival', 'mechanics'];
     const pick = ks[Math.floor(Math.random() * ks.length)];
-    addXp(pick, 120);
-    showToast(`📖 Đọc sách (+120 XP ${deep.skills[pick].name})`);
+    // loop2-content: trait Đọc nhanh +200 XP thay vì +120.
+    const amt = state.traits.includes('fast_reader') ? 200 : 120;
+    addXp(pick, amt);
+    showToast(`📖 Đọc sách (+${amt} XP ${deep.skills[pick].name})`);
   } else if (def.kind === 'throwable') {
     closeAllModals();
     throwMolotov();
@@ -1043,6 +1129,21 @@ function renderCraftModal(): void {
     { id: 'wall', name: '🧱 Dựng Tường gỗ 3D trước mặt', req: '2 Ván gỗ', ok: countItem('plank') >= 2 },
     { id: 'generator', name: '⚡ Đặt Máy phát điện 3D', req: '3 Phế liệu + 1 Can xăng', ok: countItem('scrap') >= 3 && countItem('fuel') >= 1 },
     { id: 'upgrade', name: '🪓 Mài sắc cận chiến (+20% DMG)', req: '2 Phế liệu + 2 Ván gỗ', ok: countItem('scrap') >= 2 && countItem('plank') >= 2 },
+    // loop2-content: +10 công thức (5 -> 15), KHÔNG món ăn (của agent
+    // cooking). Giáo/đuốc chế từ vật liệu thật; dụng cụ chế từ phế liệu;
+    // bảng đinh là ván chắn cửa đặt xuống đất; băng keo/chỉ khâu ra băng gạc.
+    // Nẹp bột KHÔNG thêm: medical3d đợt 1 không có gãy xương nên nẹp sẽ
+    // chỉ là đồ trang trí (yêu cầu: mỗi thứ thêm vào phải có hiệu ứng thật).
+    { id: 'spear', name: '🔱 Giáo tự chế', req: '1 Ván gỗ + 1 Phế liệu + 1 Dây thừng', ok: countItem('plank') >= 1 && countItem('scrap') >= 1 && countItem('rope') >= 1 },
+    { id: 'torch', name: '🔥 Đuốc', req: '1 Ván gỗ + 1 Vải + 1 Can xăng', ok: countItem('plank') >= 1 && countItem('cloth') >= 1 && countItem('fuel') >= 1 },
+    { id: 'hammer', name: '🔨 Búa tự chế', req: '1 Ván gỗ + 1 Phế liệu', ok: countItem('plank') >= 1 && countItem('scrap') >= 1 },
+    { id: 'crowbar', name: '⛏️ Xà-beng tự chế', req: '2 Phế liệu + 1 Ván gỗ', ok: countItem('scrap') >= 2 && countItem('plank') >= 1 },
+    { id: 'screwdriver', name: '🪛 Tua-vít tự chế', req: '1 Phế liệu + 2 Đinh', ok: countItem('scrap') >= 1 && countItem('nails') >= 2 },
+    { id: 'saw', name: '🪚 Cưa tay tự chế', req: '1 Ván gỗ + 2 Phế liệu', ok: countItem('plank') >= 1 && countItem('scrap') >= 2 },
+    { id: 'wrench', name: '🔧 Cờ-lê tự chế', req: '2 Phế liệu + 2 Đinh', ok: countItem('scrap') >= 2 && countItem('nails') >= 2 },
+    { id: 'nailboard', name: '📌 Bảng đinh chắn cửa', req: '2 Ván gỗ + 4 Đinh', ok: countItem('plank') >= 2 && countItem('nails') >= 4 },
+    { id: 'tape_bandage', name: '🩹 Băng keo y tế', req: '1 Băng keo + 1 Vải', ok: countItem('tape') >= 1 && countItem('cloth') >= 1 },
+    { id: 'thread_bandage', name: '🩹 Băng vải khâu (×2)', req: '1 Vải + 1 Chỉ', ok: countItem('cloth') >= 1 && countItem('thread') >= 1 },
   ];
   const el = document.getElementById('craft-list')!;
   el.innerHTML = recipes.map((r) => `<div class="inv-row"><div><b>${r.name}</b><small>Cần: ${r.req}</small></div><button class="sm-btn ${r.ok ? 'ok' : ''}" data-craft="${r.id}">${r.ok ? 'Chế tạo' : 'Thiếu đồ'}</button></div>`).join('');
@@ -1052,18 +1153,42 @@ function renderCraftModal(): void {
       if (id === 'bandage' && countItem('cloth') >= 1 && countItem('water_bottle') >= 1) {
         removeItem('cloth', 1); removeItem('water_bottle', 1); addItem('bandage', 2); addXp('medical', 25); showToast('🩹 Chế tạo +2 Băng gạc!');
       } else if (id === 'molotov' && countItem('fuel') >= 1 && countItem('cloth') >= 1) {
-        removeItem('fuel', 1); removeItem('cloth', 1); addItem('molotov', 2); addXp('crafting', 30); showToast('🔥 Chế tạo +2 Molotov!');
+        removeItem('fuel', 1); removeItem('cloth', 1); addItem('molotov', 2); craftXp(30); showToast('🔥 Chế tạo +2 Molotov!');
       } else if (id === 'wall' && countItem('plank') >= 2) {
         removeItem('plank', 2);
         fxMgr.placeWall(player.x + Math.sin(player.yaw) * 2.6, player.z + Math.cos(player.yaw) * 2.6, player.yaw);
-        addXp('crafting', 35); showToast('🧱 Đã dựng Tường gỗ 3D!'); closeAllModals();
+        craftXp(35); showToast('🧱 Đã dựng Tường gỗ 3D!'); closeAllModals();
       } else if (id === 'generator' && countItem('scrap') >= 3 && countItem('fuel') >= 1) {
         removeItem('scrap', 3); removeItem('fuel', 1);
-        fxMgr.placeGenerator(player.x + Math.sin(player.yaw) * 2.2, player.z + Math.cos(player.yaw) * 2.2, GENERATOR3D.canFuel, absGameMinutes());
-        addXp('crafting', 50); showToast('⚡ Đã đặt Máy phát điện 3D! (Xăng 55% — chạy ~14 giờ, ồn thu hút zombie)'); closeAllModals();
+        // loop2-content: thợ điện đặt máy phát chạy 80% xăng (thường 55%).
+        const genFuel = state.occupation === 'electrician' ? 80 : GENERATOR3D.canFuel;
+        fxMgr.placeGenerator(player.x + Math.sin(player.yaw) * 2.2, player.z + Math.cos(player.yaw) * 2.2, genFuel, absGameMinutes());
+        craftXp(50); showToast(`⚡ Đã đặt Máy phát điện 3D! (Xăng ${genFuel}% — ồn thu hút zombie)`); closeAllModals();
       } else if (id === 'upgrade' && countItem('scrap') >= 2 && countItem('plank') >= 2) {
         removeItem('scrap', 2); removeItem('plank', 2); state.meleeMult = +(state.meleeMult + 0.2).toFixed(2);
-        addXp('crafting', 40); showToast(`🪓 Cận chiến ×${state.meleeMult} sát thương!`);
+        craftXp(40); showToast(`🪓 Cận chiến ×${state.meleeMult} sát thương!`);
+      } else if (id === 'spear' && countItem('plank') >= 1 && countItem('scrap') >= 1 && countItem('rope') >= 1) {
+        removeItem('plank', 1); removeItem('scrap', 1); removeItem('rope', 1); addItem('spear', 1); craftXp(40); showToast('🔱 Chế tạo +1 Giáo!');
+      } else if (id === 'torch' && countItem('plank') >= 1 && countItem('cloth') >= 1 && countItem('fuel') >= 1) {
+        removeItem('plank', 1); removeItem('cloth', 1); removeItem('fuel', 1); addItem('torch', 1); craftXp(30); showToast('🔥 Chế tạo +1 Đuốc! (cầm tay soi đường đêm)');
+      } else if (id === 'hammer' && countItem('plank') >= 1 && countItem('scrap') >= 1) {
+        removeItem('plank', 1); removeItem('scrap', 1); addItem('hammer', 1); craftXp(25); showToast('🔨 Chế tạo +1 Búa!');
+      } else if (id === 'crowbar' && countItem('scrap') >= 2 && countItem('plank') >= 1) {
+        removeItem('scrap', 2); removeItem('plank', 1); addItem('crowbar', 1); craftXp(30); showToast('⛏️ Chế tạo +1 Xà-beng!');
+      } else if (id === 'screwdriver' && countItem('scrap') >= 1 && countItem('nails') >= 2) {
+        removeItem('scrap', 1); removeItem('nails', 2); addItem('screwdriver', 1); craftXp(25); showToast('🪛 Chế tạo +1 Tua-vít!');
+      } else if (id === 'saw' && countItem('plank') >= 1 && countItem('scrap') >= 2) {
+        removeItem('plank', 1); removeItem('scrap', 2); addItem('saw', 1); craftXp(30); showToast('🪚 Chế tạo +1 Cưa tay!');
+      } else if (id === 'wrench' && countItem('scrap') >= 2 && countItem('nails') >= 2) {
+        removeItem('scrap', 2); removeItem('nails', 2); addItem('wrench', 1); craftXp(30); showToast('🔧 Chế tạo +1 Cờ-lê!');
+      } else if (id === 'nailboard' && countItem('plank') >= 2 && countItem('nails') >= 4) {
+        removeItem('plank', 2); removeItem('nails', 4);
+        fxMgr.placeWall(player.x + Math.sin(player.yaw) * 2.6, player.z + Math.cos(player.yaw) * 2.6, player.yaw);
+        craftXp(35); showToast('📌 Đã dựng Bảng đinh chắn cửa!'); closeAllModals();
+      } else if (id === 'tape_bandage' && countItem('tape') >= 1 && countItem('cloth') >= 1) {
+        removeItem('tape', 1); removeItem('cloth', 1); addItem('bandage', 1); addXp('medical', 20); showToast('🩹 Chế tạo +1 Băng keo y tế!');
+      } else if (id === 'thread_bandage' && countItem('cloth') >= 1 && countItem('thread') >= 1) {
+        removeItem('cloth', 1); removeItem('thread', 1); addItem('bandage', 2); addXp('medical', 25); showToast('🩹 Chế tạo +2 Băng vải khâu!');
       } else {
         showToast('Không đủ nguyên liệu trong túi!');
         return;
@@ -1077,6 +1202,11 @@ function renderCraftModal(): void {
 function addXp(key: SkillKey, amt: number): void {
   const msg = grantSkillXp(deep, key, amt);
   if (msg) { playLootChime(); showToast(msg); }
+}
+
+/** loop2-content: XP chế tạo — trait Khéo tay nhận gấp rưỡi. */
+function craftXp(n: number): void {
+  addXp('crafting', Math.round(n * (state.traits.includes('handy') ? 1.5 : 1)));
 }
 
 function spawnBlood(x: number, z: number, count = 5): void {
@@ -1266,7 +1396,7 @@ function tryFish(): void {
   // Zomboid-faithful: the bait is gone the moment the line goes in,
   // even if nothing bites.
   removeItem('worm', 1);
-  const waitMs = fishWaitSec3D(deep.skills.survival.level, Math.random) * 1000;
+  const waitMs = fishWaitSec3D(effSurvivalLevel(), Math.random) * 1000;
   fishing = { startedAt: Date.now(), waitMs, x: player.x, z: player.z };
   showToast('🎣 Đã quăng cần — chờ cá cắn câu... (đừng di chuyển!)');
   syncHud();
@@ -1278,8 +1408,8 @@ function resolveFishing(): void {
   fishing = null;
   if (!f) return;
   const hour = Math.floor(state.gameMinutes / 60) % 24;
-  if (Math.random() < fishBiteChance3D(hour, deep.skills.survival.level)) {
-    const species = rollCatchSpecies3D(deep.skills.survival.level, Math.random);
+  if (Math.random() < fishBiteChance3D(hour, effSurvivalLevel())) {
+    const species = rollCatchSpecies3D(effSurvivalLevel(), Math.random);
     if (addItem('fish', 1)) {
       addXp('survival', FISHING3D.xpPerCatch);
       playLootChime();
@@ -1330,7 +1460,9 @@ function tryFarmInteract(): boolean {
     if (isMature3D(p)) {
       const cropId = p.crop!;
       const crop = CROPS3D[cropId];
-      const qty = harvestYield3D(cropId, Math.random, deep.skills.survival.level);
+      // loop2-content: Dân dã thu hoạch thêm +1 (ngoài bonus cấp Sinh tồn).
+      const qty = harvestYield3D(cropId, Math.random, effSurvivalLevel())
+        + (state.traits.includes('outdoorsman') ? 1 : 0);
       if (addItem(crop.foodId, qty)) {
         addXp('survival', 20);
         playLootChime();
@@ -1768,9 +1900,18 @@ async function startNewCharacterRun(): Promise<void> {
   state.stamina = 100; state.food = 100; state.water = 100;
   state.bleeding = false; state.kills = 0; state.day = 1; state.gameMinutes = 9 * 60;
   state.dead = false; state.tut = [false, false, false, false, false];
-  state.meleeMult = (occ.id === 'firefighter' ? 1.2 : 1.0) * (selectedTraits.has('strong') ? 1.15 : 1.0);
+  state.meleeMult = (occ.id === 'firefighter' ? 1.2 : 1.0) * (selectedTraits.has('strong') ? 1.15 : 1.0)
+    * (selectedTraits.has('brave') ? 1.15 : 1.0) * (selectedTraits.has('cowardly') ? 0.85 : 1.0);
   state.maxWeight = 12.0 + (selectedTraits.has('strong') ? 4 : 0) - (selectedTraits.has('weak') ? 2 : 0);
   deep = createDeepSurvival();
+  // loop2-content: nghề cho Lv.2 kỹ năng ngay từ đầu (140 XP = 80 + 60×1,
+  // đúng công thức xpForNextLevel(1)) — farmer/chef Sinh tồn, nurse Y tế,
+  // electrician Cơ khí.
+  {
+    const occSkill: Record<string, SkillKey> = { farmer: 'survival', chef: 'survival', nurse: 'medical', electrician: 'mechanics' };
+    const sk = occSkill[occ.id];
+    if (sk) grantSkillXp(deep, sk, 140);
+  }
   med3d = freshMedical3d();
   lastKnoxStage = 'none';
   inventory = [];
@@ -1825,9 +1966,16 @@ document.getElementById('btn-health')!.addEventListener('click', () => toggleMod
 document.getElementById('btn-skills')!.addEventListener('click', () => toggleModal(modalSkills, renderSkillsModal));
 document.getElementById('btn-craft')!.addEventListener('click', () => toggleModal(modalCraft, renderCraftModal));
 document.getElementById('btn-map')!.addEventListener('click', () => toggleMapOverview());
-document.getElementById('btn-flash')!.addEventListener('click', () => {
+/** loop2-content: bật đèn pin cần có Đèn pin trong túi (vanilla: phải có
+ *  đèn mới bật được); tắt thì lúc nào cũng được. Đuốc cầm tay tự sáng
+ *  (xem vòng render) nên không qua đây. */
+function toggleFlashlight(): void {
+  if (!state.flashlightOn && countItem('flashlight') <= 0) return showToast('🔦 Cần Đèn pin trong túi mới bật được đèn! (lục tủ tìm)');
   state.flashlightOn = !state.flashlightOn;
   document.getElementById('btn-flash')!.classList.toggle('active', state.flashlightOn);
+}
+document.getElementById('btn-flash')!.addEventListener('click', () => {
+  toggleFlashlight();
 });
 document.getElementById('btn-pause')!.addEventListener('click', () => toggleModal(modalPause));
 document.getElementById('pause-resume')!.addEventListener('click', () => closeAllModals());
@@ -1898,7 +2046,7 @@ window.addEventListener('keydown', (e) => {
     const v = drivingVehicle ?? vehicleMgr.findNearest(player.x, player.z, 4.5);
     if (v && countItem('fuel') > 0) { removeItem('fuel', 1); v.fuel = Math.min(100, v.fuel + 55); playLootChime(); showToast(`⛽ Đã đổ xăng ${v.name}!`); syncHud(); }
   }
-  if (e.code === 'KeyF') { state.flashlightOn = !state.flashlightOn; document.getElementById('btn-flash')!.classList.toggle('active', state.flashlightOn); }
+  if (e.code === 'KeyF') { toggleFlashlight(); }
   if (e.code === 'KeyM') toggleMapOverview();
   if (e.code === 'Space') { e.preventDefault(); performAttack(true); }
 });
@@ -2035,7 +2183,8 @@ function animate(): void {
       state.food = 100; state.water = 100; state.hp = state.maxHp;
       state.stamina = 100; state.bleeding = false; deep.fatigue = 0;
     }
-    const foodDrain = state.traits.includes('hungry') ? 0.36 : 0.24;
+    // loop2-content: Ăn ít đói chậm hơn 1/3 (0.24 -> 0.16); Hay đói vẫn 0.36.
+    const foodDrain = state.traits.includes('hungry') ? 0.36 : state.traits.includes('light_eater') ? 0.16 : 0.24;
     const waterDrain = state.traits.includes('thirsty') ? 0.48 : 0.32;
     state.food = Math.max(0, state.food - dt * foodDrain);
     state.water = Math.max(0, state.water - dt * waterDrain);
@@ -2269,7 +2418,9 @@ function animate(): void {
     lastShadowX = cam.targetX; lastShadowZ = cam.targetZ; lastShadowExtent = desiredExtent;
   }
 
-  flashlight.intensity = state.flashlightOn ? (timeMode === 'night' ? 32 : 8) : 0;
+  // loop2-content: đuốc cầm tay tự phát sáng (yếu hơn đèn pin).
+  const torchLit = state.equippedId === 'torch';
+  flashlight.intensity = state.flashlightOn ? (timeMode === 'night' ? 32 : 8) : torchLit ? (timeMode === 'night' ? 12 : 4) : 0;
   if (flashlight.intensity > 0) {
     flashlight.position.set(player.x, 2.2, player.z);
     flashlight.target.position.set(player.x + Math.sin(player.yaw) * 20, 0.4, player.z + Math.cos(player.yaw) * 20);

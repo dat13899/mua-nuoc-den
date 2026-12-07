@@ -40,16 +40,27 @@ export function rollContainerLoot(
     if (rnd() < 0.5) push('canned_food', 1);
     else push('water_bottle', 1);
     if (rnd() < 0.25) push('raw_meat', 1);
+    // loop2-content: gạo/mì là lương thực khô trong bếp Hà Nội.
+    if (rnd() < 0.25) push('rice', 1);
+    if (rnd() < 0.2) push('noodles', 1);
+    if (rnd() < 0.15) push('coffee', 1);
+    if (rnd() < 0.12) push('beer', 1);
   } else if (lootKind === 'wardrobe') {
     // Clothes: always >= 1 cloth, often a bandage too.
     push('cloth', 1 + (rnd() < 0.5 ? 1 : 0));
     if (rnd() < 0.3) push('bandage', 1);
+    // loop2-content: chỉ/băng keo trong tủ quần áo (may vá).
+    if (rnd() < 0.2) push('thread', 1);
+    if (rnd() < 0.15) push('tape', 1);
   } else if (lootKind === 'shelf' || lootKind === 'desk' || lootKind === 'counter') {
     // Shelf/desk/counter: always >= 1 of cloth / plank / book.
     const r = rnd();
     if (r < 0.4) push('cloth', 1);
     else if (r < 0.7) push('plank', 1);
     else push('skill_book', 1);
+    // loop2-content: đinh/bật lửa trên kệ bàn làm việc.
+    if (rnd() < 0.25) push('nails', 2);
+    if (rnd() < 0.15) push('lighter', 1);
   }
   // (trunk / unknown kinds: no guarantee — the old common table.)
   // Farming seeds (loop1-farming): a seed packet or a worm turns up
@@ -68,6 +79,27 @@ export function rollContainerLoot(
   if (rnd() < 0.45) push('cloth', 1);
   if (rnd() < 0.4) push('plank', 1);
   if (rnd() < 0.28 + gunBonus) push('bat', 1);
+  // loop2-content: món mới vào loot chung. Giáo/đuốc KHÔNG lục ra —
+  // chỉ chế được (xem renderCraftModal). Tỉ lệ súng KHÔNG đổi:
+  // lục 10%/tủ, shotgun 5%/tủ (xem dưới).
+  if (rnd() < 0.15) push('rice', 1);
+  if (rnd() < 0.12) push('noodles', 1);
+  if (rnd() < 0.1) push('coffee', 1);
+  if (rnd() < 0.08) push('beer', 1);
+  if (rnd() < 0.15) push('nails', 2);
+  if (rnd() < 0.1) push('rope', 1);
+  if (rnd() < 0.12) push('tape', 1);
+  if (rnd() < 0.1) push('thread', 1);
+  if (rnd() < 0.12) push('lighter', 1);
+  if (rnd() < 0.08) push('flashlight', 1);
+  if (rnd() < 0.1) push('painkillers', 1);
+  if (rnd() < 0.1) push('vitamins', 1);
+  if (rnd() < 0.12) push('hammer', 1);
+  if (rnd() < 0.1) push('screwdriver', 1);
+  if (rnd() < 0.1) push('wrench', 1);
+  if (rnd() < 0.08) push('saw', 1);
+  if (rnd() < 0.08) push('crowbar', 1);
+  if (rnd() < 0.04) push('katana', 1); // hiếm: vũ khí cận chiến mạnh nhất
   if (rnd() < 0.1 + gunBonus) {
     push('pistol', 1);
     push('ammo9', 10);

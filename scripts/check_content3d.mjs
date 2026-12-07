@@ -1,0 +1,209 @@
+// Content catalog 3D check (loop2-content): 48 items / 9 occupations /
+// 12 traits / 15 recipes (node, no browser). Static asserts on
+// src/renderer3d/main3d.ts pin the catalog sizes, every new id, and
+// every trait/occupation effect wiring; loot3d.ts is bundled with
+// esbuild and rolled with a seeded RNG to pin loot rates — gun rates
+// MUST stay pistol 10%/container, shotgun 5%/container (no increase).
+//
+// What it pins (numbers from 2D + Zomboid B41/vanilla):
+//  - ITEMS 28 -> 48: katana 70 DMG (mạnh nhất cận chiến), spear 45,
+//    crowbar 38, hammer 28, wrench 24, saw 22, torch 20, screwdriver 18.
+//  - Food/meds have real effects in useInventoryItem: rice +35 Đói/+3 Máu,
+//    noodles +30/+2, coffee +30 Khát/+40 Thể lực/−15 mệt, beer +20 Khát/
+//    +5 Đói/−10 Thể lực, painkillers +20 Máu/+10 Thể lực,
+//    vitamins +10 Máu/+20 Thể lực.
+//  - Flashlight: [F] only works with a flashlight in the bag; a held
+//    torch lights the night on its own (12 vs 32 đèn pin).
+//  - Occupations 5 -> 9: farmer/chef start Survival Lv.2 (140 XP =
+//    80 + 60×1), nurse Medical Lv.2 + bandage heals 55 (doctor 75,
+//    base 40), electrician Mechanics Lv.2 + self-placed generator
+//    starts at 80% fuel (usual 55%). Nurse costs −1 pts (strong
+//    occupation = fewer trait points, vanilla balance).
+//  - Traits 6 -> 12, each with a measurable effect: brave melee ×1.15,
+//    cowardly ×0.85, fast_reader book +200 XP (was +120), outdoorsman
+//    +2 effective Survival for farming/fishing + +1 harvest,
+//    light_eater hunger drain 0.24 -> 0.16, handy crafting XP ×1.5.
+//  - Recipes 5 -> 15 (no food — food is the cooking agent's): spear,
+//    torch, hammer, crowbar, screwdriver, saw, wrench, nailboard
+//    (placeWall), tape_bandage, thread_bandage — each craftable with
+//    the right ingredients. Splint is deliberately NOT added:
+//    medical3d has no fracture state, so a splint would be decorative.
+//  - Loot: every new lootable item turns up; spear/torch are
+//    craft-only (never looted); gun rates unchanged.
+// Fail-on-old: FAILS on master e111c0e (28 items / 5 occ / 6 traits /
+// 5 recipes, no loop2-content ids).
+// Run: node scripts/check_content3d.mjs
+import { buildSync } from 'esbuild';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { readFileSync } from 'node:fs';
+
+let fail = 0;
+const check = (name, cond, got = '') => {
+  if (cond) console.log(` OK  ${name}`);
+  else {
+    fail++;
+    console.log(`FAIL  ${name} (got ${got})`);
+  }
+};
+
+const main3d = readFileSync('src/renderer3d/main3d.ts', 'utf8');
+const lootSrc = readFileSync('src/renderer3d/loot3d.ts', 'utf8');
+
+/** Text between two markers (first occurrence of start, first end after it). */
+function section(src, start, end) {
+  const i = src.indexOf(start);
+  if (i < 0) return '';
+  const j = src.indexOf(end, i + start.length);
+  return j < 0 ? '' : src.slice(i, j);
+}
+const countIds = (s) => (s.match(/id: '/g) || []).length;
+/** Entries are one per line (`  { id: 'x', ...`); nested `start:` items
+ *  sit on the same line, so a line-anchored count is exact. */
+const countEntries = (s, indent) => (s.match(new RegExp(`^${indent}\\{ id: '`, 'gm')) || []).length;
+
+// --- 1. Catalog sizes -------------------------------------------------------
+const itemsBlock = section(main3d, 'const ITEMS: Record<string, ItemDef> = {', '\n};');
+check('ITEMS has 48 entries (28 + 20)', countIds(itemsBlock) === 48, String(countIds(itemsBlock)));
+const occBlock = section(main3d, 'const OCCUPATIONS = [', '\n];');
+check('OCCUPATIONS has 9 entries (5 + 4)', countEntries(occBlock, '  ') === 9, String(countEntries(occBlock, '  ')));
+const traitBlock = section(main3d, 'const TRAITS = [', '\n];');
+check('TRAITS has 12 entries (6 + 6)', countEntries(traitBlock, '  ') === 12, String(countEntries(traitBlock, '  ')));
+const recipeBlock = section(main3d, '  const recipes = [', '\n  ];');
+check('craft recipes total 15 (5 + 10)', countEntries(recipeBlock, '    ') === 15, String(countEntries(recipeBlock, '    ')));
+
+// --- 2. Every new id exists -------------------------------------------------
+const NEW_ITEMS = ['katana', 'hammer', 'screwdriver', 'saw', 'wrench', 'crowbar',
+  'spear', 'torch', 'nails', 'rope', 'tape', 'thread', 'lighter', 'flashlight',
+  'rice', 'noodles', 'coffee', 'beer', 'painkillers', 'vitamins'];
+for (const id of NEW_ITEMS) check(`ITEMS has new item '${id}'`, itemsBlock.includes(`id: '${id}'`));
+const NEW_OCC = ['farmer', 'chef', 'nurse', 'electrician'];
+for (const id of NEW_OCC) check(`OCCUPATIONS has '${id}'`, occBlock.includes(`id: '${id}'`));
+const NEW_TRAITS = ['brave', 'cowardly', 'fast_reader', 'outdoorsman', 'light_eater', 'handy'];
+for (const id of NEW_TRAITS) check(`TRAITS has '${id}'`, traitBlock.includes(`id: '${id}'`));
+const NEW_RECIPES = ['spear', 'torch', 'hammer', 'crowbar', 'screwdriver', 'saw',
+  'wrench', 'nailboard', 'tape_bandage', 'thread_bandage'];
+for (const id of NEW_RECIPES) {
+  check(`recipe list has '${id}'`, recipeBlock.includes(`id: '${id}'`));
+  check(`craft handler implements '${id}'`, main3d.includes(`id === '${id}'`));
+}
+
+// --- 3. Weapon numbers (vanilla/2D scale) ----------------------------------
+check('katana is the strongest melee (70 DMG)', itemsBlock.includes("katana: { id: 'katana'") && itemsBlock.includes('dmg: 70'));
+check('spear 45 DMG, longest melee reach 3.8', itemsBlock.includes('dmg: 45') && itemsBlock.includes('range: 3.8'));
+check('crowbar 38 DMG', itemsBlock.includes("crowbar: { id: 'crowbar'") && itemsBlock.includes('dmg: 38'));
+
+// --- 4. Food / drink / med effects are real code ---------------------------
+check('rice eaten: +35 food', main3d.includes("id === 'rice'") && main3d.includes('state.food + 35'));
+check('noodles eaten: +30 food', main3d.includes("id === 'noodles'") && main3d.includes('state.food + 30'));
+check('coffee: +30 water, +40 stamina, -15 fatigue', main3d.includes("id === 'coffee'")
+  && main3d.includes('state.stamina + 40') && main3d.includes('deep.fatigue - 15'));
+check('beer: +20 water, -10 stamina', main3d.includes("id === 'beer'") && main3d.includes('state.stamina - 10'));
+check('painkillers: +20 HP', main3d.includes("id === 'painkillers'") && main3d.includes('state.hp + 20'));
+check('vitamins: +20 stamina', main3d.includes("id === 'vitamins'") && main3d.includes('state.stamina + 20'));
+
+// --- 5. Flashlight gate + torch light --------------------------------------
+check('flashlight needs the item in bag ([F] gated)', main3d.includes("countItem('flashlight') <= 0")
+  && main3d.includes('toggleFlashlight'));
+check('held torch lights the night on its own', main3d.includes("state.equippedId === 'torch'")
+  && main3d.includes('torchLit'));
+
+// --- 6. Occupation effects -------------------------------------------------
+check('farmer/chef start Survival Lv.2 (140 XP)', main3d.includes("farmer: 'survival'")
+  && main3d.includes("chef: 'survival'") && main3d.includes('grantSkillXp(deep, sk, 140)'));
+check('nurse starts Medical Lv.2', main3d.includes("nurse: 'medical'"));
+check('nurse bandage heals 55 (doctor 75, base 40)', main3d.includes("state.occupation === 'nurse' ? 55"));
+check('electrician starts Mechanics Lv.2', main3d.includes("electrician: 'mechanics'"));
+check('electrician generator starts at 80% fuel', main3d.includes("state.occupation === 'electrician' ? 80"));
+check('nurse costs -1 pts (vanilla balance: strong occ, fewer trait pts)',
+  occBlock.includes("id: 'nurse', name: 'Y tá', pts: -1"));
+
+// --- 7. Trait effects (each one measurable in code) ------------------------
+check('brave: melee x1.15', main3d.includes("selectedTraits.has('brave') ? 1.15"));
+check('cowardly: melee x0.85', main3d.includes("selectedTraits.has('cowardly') ? 0.85"));
+check('fast_reader: book +200 XP (was +120)', main3d.includes("state.traits.includes('fast_reader') ? 200 : 120"));
+check('outdoorsman: +2 effective Survival for farming/fishing',
+  main3d.includes('effSurvivalLevel()') && main3d.includes("state.traits.includes('outdoorsman') ? 2 : 0"));
+check('outdoorsman: +1 harvest yield', main3d.includes("state.traits.includes('outdoorsman') ? 1 : 0"));
+check('light_eater: hunger drain 0.24 -> 0.16', main3d.includes("state.traits.includes('light_eater') ? 0.16"));
+check('handy: crafting XP x1.5', main3d.includes('craftXp(') && main3d.includes("state.traits.includes('handy') ? 1.5"));
+
+// --- 8. Loot: bundle loot3d + seeded rolls ---------------------------------
+let L = null;
+try {
+  const out = join(tmpdir(), 'loot3d-content-bundle.mjs');
+  buildSync({
+    entryPoints: ['src/renderer3d/loot3d.ts'],
+    bundle: true,
+    format: 'esm',
+    outfile: out,
+    logLevel: 'silent',
+  });
+  L = await import(pathToFileURL(out).href + `?v=${Date.now()}`);
+} catch (e) {
+  console.log(`FAIL  loot3d: bundle failed: ${e.message}`);
+  process.exit(1);
+}
+const { rollContainerLoot } = L;
+if (typeof rollContainerLoot !== 'function') {
+  console.log('FAIL  loot3d: rollContainerLoot is not exported');
+  process.exit(1);
+}
+// mulberry32 — deterministic, so the rate pins below are stable.
+const rng32 = (seed) => {
+  let a = seed >>> 0;
+  return () => {
+    a |= 0; a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+};
+{
+  const kinds = ['fridge', 'cupboard', 'wardrobe', 'shelf', 'desk', 'counter', 'trunk'];
+  const N = 20000;
+  const counts = {};
+  let pistol = 0, shotgun = 0;
+  const rng = rng32(20261208);
+  for (let i = 0; i < N; i++) {
+    const loot = rollContainerLoot(kinds[i % kinds.length], false, rng);
+    for (const st of loot) counts[st.id] = (counts[st.id] ?? 0) + st.qty;
+    if (loot.some((s) => s.id === 'pistol')) pistol++;
+    if (loot.some((s) => s.id === 'shotgun')) shotgun++;
+  }
+  const pistolRate = pistol / N, shotgunRate = shotgun / N;
+  check('loot: pistol stays ~10%/container (NOT increased)', pistolRate >= 0.08 && pistolRate <= 0.12, pistolRate.toFixed(3));
+  check('loot: shotgun stays ~5%/container (NOT increased)', shotgunRate >= 0.03 && shotgunRate <= 0.07, shotgunRate.toFixed(3));
+  const LOOTABLE_NEW = ['katana', 'hammer', 'screwdriver', 'saw', 'wrench', 'crowbar',
+    'rice', 'noodles', 'coffee', 'beer', 'nails', 'rope', 'tape', 'thread',
+    'lighter', 'flashlight', 'painkillers', 'vitamins'];
+  for (const id of LOOTABLE_NEW) check(`loot: new item '${id}' turns up`, (counts[id] ?? 0) > 0, String(counts[id] ?? 0));
+  check('loot: spear is craft-only (never looted)', (counts.spear ?? 0) === 0, String(counts.spear ?? 0));
+  check('loot: torch is craft-only (never looted)', (counts.torch ?? 0) === 0, String(counts.torch ?? 0));
+  check('loot: katana is rare (<10% of containers)', (counts.katana ?? 0) / N < 0.1, ((counts.katana ?? 0) / N).toFixed(3));
+  // Lucky still boosts guns (existing behaviour, unchanged).
+  let pistolLucky = 0;
+  const rng2 = rng32(77);
+  for (let i = 0; i < 5000; i++) {
+    if (rollContainerLoot('shelf', true, rng2).some((s) => s.id === 'pistol')) pistolLucky++;
+  }
+  check('loot: lucky still boosts pistol rate', pistolLucky / 5000 > pistolRate, (pistolLucky / 5000).toFixed(3));
+}
+
+// --- 9. No loop1 module touched by this change (read-only contract) --------
+check('loot3d keeps the loop1 seed/worm rolls (farming untouched)',
+  lootSrc.includes('seed_cabbage') && lootSrc.includes("rnd() < 0.12") && lootSrc.includes("rnd() < 0.1"));
+
+// --- 10. README documents the new catalog ----------------------------------
+{
+  const readme = readFileSync('README.md', 'utf8');
+  check('README: 48 món / 9 nghề / 12 trait / 15 công thức',
+    readme.includes('48 món') && readme.includes('9 nghề') && readme.includes('12 trait') && readme.includes('15 công thức'));
+  check('README lists the new occupations + traits',
+    readme.includes('Nông dân') && readme.includes('Đầu bếp') && readme.includes('Y tá')
+    && readme.includes('Thợ điện') && readme.includes('Dũng cảm') && readme.includes('Dân dã'));
+}
+
+console.log(fail === 0 ? '\ncheck_content3d: ALL OK' : `\ncheck_content3d: ${fail} FAILURES`);
+process.exit(fail === 0 ? 0 : 1);

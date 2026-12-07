@@ -31,7 +31,7 @@ Chơi ngay: **https://game.btdat.io.vn/** — mặc định là **bản 3D WebGL
 
 Bản 3D là **bản cài đặt song song rút gọn** của game 2D — KHÔNG phải full parity. Nó chia sẻ dữ liệu map (`public/maps/*.json`) và vài helper với 2D (`mapData`, `iso`, `interior`, `zones`, co-op `netClient`), còn lại viết lại riêng: catalog, nghề/trait, sinh tồn, AI zombie, loot, chế tạo, xe, thời tiết, âm thanh, UI, điều khiển.
 
-- **28 món** (gậy, rìu, súng lục, shotgun, 2 loại đạn, đồ hộp, thịt sống/chín, cá, chai nước, băng, kháng sinh, ván, phế liệu, vải, can xăng, molotov, sách kỹ năng, 4 gói hạt giống, giun, 4 loại rau củ), **5 nghề**, **6 trait**, **5 công thức** (băng gạc, molotov, tường gỗ, máy phát, mài sắc), **6 kỹ năng** (Cận chiến, Ngắm bắn, Chế tạo, Y tế, Sinh tồn, Cơ khí), XP `80 + 60×cấp`, cap 10.
+- **48 món** (thêm 20 so với trước: katana, búa, tua-vít, cưa, cờ-lê, xà-beng, giáo, đuốc, đinh, dây thừng, băng keo, chỉ, bật lửa, đèn pin, gạo, mì gói, cà-phê, bia, thuốc giảm đau, vitamin), **9 nghề**, **12 trait**, **15 công thức** (băng gạc, molotov, tường gỗ, máy phát, mài sắc + giáo, đuốc, búa, xà-beng, tua-vít, cưa, cờ-lê, bảng đinh, băng keo y tế, băng vải khâu), **6 kỹ năng** (Cận chiến, Ngắm bắn, Chế tạo, Y tế, Sinh tồn, Cơ khí), XP `80 + 60×cấp`, cap 10.
 - Ngày 3D dài 6 phút thật; sáng 06:00, hoàng hôn 17:00, đêm 20:00. Điện/nước cắt cố định sau ngày 14.
 - Zombie tối đa 180, 3 loại walker/runner/brute; AI đuổi 28 m ban ngày / 16 m ban đêm, nón nhìn 120° + nhìn sau lưng 4 m. Loot theo loại tủ: tủ lạnh/tủ bếp luôn có đồ ăn hoặc nước, tủ quần áo luôn có vải, kệ/bàn luôn có vải/ván/sách; súng hiếm (lục ~10%/tủ, shotgun ~5%/tủ). Không hồi loot sau 7 ngày như 2D.
 - Huyết thanh Knox: bộ đếm 0–3 từ 3 hầm; đủ 3 là thắng game (khác 2D: item tiêm trong 6 giờ vàng).
@@ -59,6 +59,16 @@ Tự cung tự cấp khi loot đã cạn — số liệu cây trồng mirror 2D 
 - **Thu hoạch:** rau chín bấm [E] được 2–4 củ/quả (ăn sống +30 Đói, +4 Máu). HUD báo khi có rau chín hoặc cây khát nước (dưới 25%).
 - **Câu cá sâu:** đứng sát bờ hồ bấm [E] — cần 1 Giun (mất ngay khi quăng cần, kể cả khi không cắn). Chờ 14–20 giây (Lv.1) tới 6–12 giây (Lv.10), tiến độ % hiện ở prompt; di chuyển là mất cá. Tỉ lệ cắn: 35% cơ bản, +20% lúc bình minh (05–08h)/hoàng hôn (17–20h), +3%/cấp Sinh tồn, tối đa 85%. Cá rô/diếc câu được ngay; cá chép cần Lv.2+, cá trê Lv.4+. Cá câu được nướng như cũ trong [K] (cần điện/lửa/máy phát).
 - Luống + ngày nông trại lưu trong save 3D (field `plots`, `farmLastDay` — save cũ không có thì chơi với vườn trống, KHÔNG bump version).
+
+### Mở rộng catalog 3D (loop2-content)
+
+Món/nghề/trait/công thức mới đều có hiệu ứng thật trong code (không đồ trang trí), số liệu theo vanilla/2D.
+
+- **Món mới (20):** vũ khí katana 70 DMG (mạnh nhất cận chiến), giáo 45 DMG tầm xa nhất 3,8 m (chỉ chế được, không lục ra), xà-beng 38, búa 28, cờ-lê 24, cưa 22, đuốc 20 (cầm tay tự soi đường đêm), tua-vít 18; vật liệu đinh/dây thừng/băng keo/chỉ/bật lửa; đèn pin (có trong túi mới bấm [F] bật đèn được); gạo +35 Đói, mì gói +30 Đói, cà-phê +30 Khát/+40 Thể lực/bớt mệt, bia +20 Khát/−10 Thể lực, thuốc giảm đau +20 Máu, vitamin +20 Thể lực. Đồ khui hộp không thêm (đồ hộp 3D ăn thẳng, không có cơ chế khui); diêm không thêm (bật lửa đã đủ); nẹp bột không thêm (y tế đợt 1 không có gãy xương nên nẹp sẽ là đồ trang trí).
+- **Nghề mới (4):** Nông dân (hạt giống + giun, Sinh tồn Lv.2), Đầu bếp (đồ ăn chín + gạo, Sinh tồn Lv.2), Y tá (băng bó hồi 55 Máu thay vì 40, Y tế Lv.2, tốn −1 điểm trait), Thợ điện (Cơ khí Lv.2, máy phát tự đặt chạy 80% xăng thay vì 55%). Lv.2 = 140 XP (`80 + 60×1`).
+- **Trait mới (6):** Dũng cảm (cận chiến +15%), Nhát gan (cận chiến −15%, +3 điểm), Đọc nhanh (sách +200 XP thay vì +120), Dân dã (+2 cấp Sinh tồn hiệu dụng khi câu cá/trồng trọt, thu hoạch +1), Ăn ít (đói chậm hơn 1/3: 0,24 → 0,16), Khéo tay (XP chế tạo ×1,5).
+- **Công thức mới (10, không món ăn):** giáo (ván + phế liệu + dây), đuốc (ván + vải + xăng), búa/xà-beng/tua-vít/cưa/cờ-lê tự chế (ván/phế liệu/đinh), bảng đinh chắn cửa (2 ván + 4 đinh, dựng tường trước mặt), băng keo y tế (băng keo + vải → 1 băng), băng vải khâu (vải + chỉ → 2 băng).
+- **Loot:** món mới vào bảng loot theo loại tủ (bếp: gạo/mì/cà-phê/bia; tủ quần áo: chỉ/băng keo; kệ/bàn: đinh/bật lửa); tỉ lệ súng KHÔNG đổi (lục 10%/tủ, shotgun 5%/tủ). Check: `scripts/check_content3d.mjs`.
 
 ### Máy phát đốt xăng + hút xăng từ xe (3D)
 
