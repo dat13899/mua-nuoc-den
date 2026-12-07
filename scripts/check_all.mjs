@@ -1055,6 +1055,16 @@ if (forage3d.status !== 0) {
   failed = true;
   console.log(`!! check_forage3d.mjs FAILED (exit ${forage3d.status})`);
 }
+// loop5-trader: thương nhân lang thang (4 điểm đổi theo ngày bằng hash,
+// stock giới hạn + restock hôm sau, huyết thanh đắt nhất tối đa 1 liều,
+// đổi ngang giá ±20%, save/load giữ stock + vị trí). Fail-on-old:
+// FAILS on master b9c6aed (no trader3d.ts).
+console.log('\n=== check_trader3d.mjs ===');
+const trader3d = spawnSync(process.execPath, ['scripts/check_trader3d.mjs'], { stdio: 'inherit' });
+if (trader3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_trader3d.mjs FAILED (exit ${trader3d.status})`);
+}
 // save-version-bump: old saves are discarded, never migrated. The 3D
 // commit regenerated all map JSONs, so ~98% of stored building indices
 // now point at different houses — a pre-regen save would load into

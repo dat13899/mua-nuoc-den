@@ -58,6 +58,12 @@ import {
   npcBarterRoleForIndex, serializeNpcBarter3D,
   type BarterStack, type NpcBarterState,
 } from './barter3d';
+import {
+  TRADER3D, TRADER_ACCEPTED_PAYMENT, TRADER_ITEMS, TRADER_SPOTS,
+  applyTradeToStock, checkTrade, deserializeTrader, ensureTraderForDay,
+  freshTrader3d, resolveTraderAnchor, serializeTrader, traderValue,
+  type TraderAnchor, type TraderState3D, type TradeLine,
+} from './trader3d';
 
 // --- Item Catalog (real weight-based inventory matching 2D survival) --------
 interface ItemDef {
@@ -185,6 +191,9 @@ const TRAITS = [
 // loop2-radio: radio + pin do radio3d.ts sở hữu (không sửa literal
 // ITEMS) — merge 1 dòng để debug cho đồ (?debug=1) tự thấy radio/pin.
 Object.assign(ITEMS, RADIO_ITEMS);
+// loop5-trader: thuốc lá + huyết thanh (định nghĩa hiển thị) do
+// trader3d.ts sở hữu — merge 1 dòng, không sửa literal ITEMS.
+Object.assign(ITEMS, TRADER_ITEMS);
 
 // --- DOM References ---------------------------------------------------------
 const wrap = document.getElementById('canvas-wrap')!;
@@ -232,6 +241,7 @@ const modalCraft = document.getElementById('modal-craft')!;
 const modalCook = document.getElementById('modal-cook')!;
 const modalRadio = document.getElementById('modal-radio')!;
 const modalBarter = document.getElementById('modal-barter')!;
+const modalTrader = document.getElementById('modal-trader')!;
 const modalPause = document.getElementById('modal-pause')!;
 const modalGameOver = document.getElementById('modal-gameover')!;
 
@@ -300,6 +310,26 @@ const playerGroup = new THREE.Group();
   playerGroup.add(torso, pack, head, ring);
 }
 scene.add(playerGroup);
+
+// loop5-trader: mesh thương nhân — thân vàng hổ phách + mũ rộng vành +
+// vòng vàng đậm, khác hẳn NPC xanh lá chiêu mộ; ẩn khi thương nhân ở
+// quận khác (refreshTraderVisual điều khiển).
+const traderGroup = new THREE.Group();
+{
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.38, 0.85, 6, 10), new THREE.MeshLambertMaterial({ color: 0xd4a017 }));
+  body.position.y = 0.88; body.castShadow = true;
+  const satchel = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.4, 0.2), new THREE.MeshLambertMaterial({ color: 0x7a4a21 }));
+  satchel.position.set(0, 1.0, -0.36); satchel.castShadow = true;
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 10), new THREE.MeshLambertMaterial({ color: 0xf2cfa8 }));
+  head.position.y = 1.66; head.castShadow = true;
+  const hat = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.38, 0.12, 12), new THREE.MeshLambertMaterial({ color: 0x8a6d2b }));
+  hat.position.y = 1.88; hat.castShadow = true;
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.78, 24), new THREE.MeshBasicMaterial({ color: 0xffc93c, side: THREE.DoubleSide }));
+  ring.rotation.x = -Math.PI / 2; ring.position.y = 0.18;
+  traderGroup.add(body, satchel, head, hat, ring);
+}
+traderGroup.visible = false;
+scene.add(traderGroup);
 
 const aimRing = new THREE.Mesh(
   new THREE.RingGeometry(0.4, 0.58, 20),
@@ -402,6 +432,19 @@ let lastKnoxStage: KnoxStage = 'none';
 // loop2-radio: trạng thái radio + phát sóng (radio3d.ts) — sống qua
 // các lần chuyển quận, lưu save ở field `radio`.
 let radio = freshRadio3d();
+// loop5-trader: thương nhân lang thang (trader3d.ts) — vị trí hôm nay +
+// stock, lưu save ở field `trader` (save cũ không có thì fresh).
+// AN TOÀN: zombie 3D chỉ nhắm người chơi (zombieAi3d.step chỉ nhận
+// playerX/playerZ) nên thương nhân không bị zombie cắn — như NPC
+// chiêu mộ sẵn có, không cần code bảo vệ riêng.
+let trader: TraderState3D = freshTrader3d();
+/** Vị trí đứng hôm nay của thương nhân trên quận hiện tại (tính lại
+ *  mỗi lần loadZone / đổi ngày); null khi thương nhân ở quận khác
+ *  hoặc map thiếu landmark. */
+let traderAnchor: TraderAnchor | null = null;
+/** Giỏ chọn trong modal trader — reset mỗi lần mở modal. */
+const tradeBuy: Record<string, number> = {};
+const tradePay: Record<string, number> = {};
 /** Radio cố định trên bàn đồn công an gần nhất của quận hiện tại
  *  (tính lại mỗi lần loadZone từ map.pois kind 'police'); null khi
  *  quận không có đồn công an nào. */
@@ -541,6 +584,31 @@ function refreshTrapVisuals(): void {
       trapGroup.add(flag);
     }
   }
+}
+
+/** loop5-trader: đặt lại mesh + anchor thương nhân cho quận/ngày hiện
+ *  tại. Key-guard nên gọi mỗi frame vẫn rẻ. Anchor chỉ giải trên map
+ *  của đúng quận thương nhân đang đứng — map quận khác không có
+ *  landmark đó (fallback kind sẽ chỉ nhầm chợ khác). */
+let traderVisualKey = '';
+function refreshTraderVisual(): void {
+  trader = ensureTraderForDay(trader, state.day);
+  const key = `${state.zoneSlug}:${trader.day}:${trader.spotIdx}`;
+  if (key === traderVisualKey) return;
+  traderVisualKey = key;
+  const specZone = TRADER_SPOTS[trader.spotIdx].zoneSlug;
+  if (specZone !== state.zoneSlug) {
+    traderAnchor = null;
+    traderGroup.visible = false;
+    return;
+  }
+  traderAnchor = currentMap ? resolveTraderAnchor(currentMap, trader.spotIdx) : null;
+  if (!traderAnchor) {
+    traderGroup.visible = false;
+    return;
+  }
+  traderGroup.position.set(traderAnchor.x, 0, traderAnchor.z);
+  traderGroup.visible = true;
 }
 
 function nearestTrap(maxD: number = TRAPS3D.reach): Trap3D | null {
@@ -1243,6 +1311,9 @@ function saveGame(silent = true): void {
       // loop5-barter: trust + túi NPC (optional — save cũ không có
       // thì load mặc định trust 20 + túi roll mới, không bump v5).
       npcBarter: serializeNpcBarter3D(npcBarter),
+      // loop5-trader: vị trí hôm nay + stock (optional — save cũ
+      // không có thì fresh + roll lại, không bump version).
+      trader: serializeTrader(trader),
     }));
     if (!silent) showToast('💾 Đã lưu tiến trình!');
   } catch { /* ignore */ }
@@ -1280,7 +1351,7 @@ function discardBadSave(): boolean {
 }
 
 // --- Modal Management -------------------------------------------------------
-const ALL_MODALS = [modalInv, modalLoot, modalVehicle, modalHealth, modalSkills, modalCraft, modalCook, modalRadio, modalBarter, modalPause, modalGameOver];
+const ALL_MODALS = [modalInv, modalLoot, modalVehicle, modalHealth, modalSkills, modalCraft, modalCook, modalRadio, modalBarter, modalTrader, modalPause, modalGameOver];
 function closeAllModals(): void {
   for (const m of ALL_MODALS) m.style.display = 'none';
   activeLootTarget = null;
@@ -1324,6 +1395,18 @@ function useInventoryItem(id: string): void {
   if (id === 'battery') {
     showToast('🔋 Pin AA dùng cho radio cầm tay (tự tốn 1 pin / 12 giờ nghe).');
     renderInventoryModal(); syncHud(); return;
+  }
+  // loop5-trader: huyết thanh (lưới an toàn — đường chính là mua từ
+  // thương nhân cộng thẳng deep.serum, không qua túi; nếu bằng cách
+  // nào đó lọt vào túi thì dùng để chữa Knox, không đụng deep.serum).
+  if (id === 'knox_serum') {
+    if (!med3d.knox) { showToast('🧪 Huyết thanh chỉ có tác dụng khi đã nhiễm Knox.'); renderInventoryModal(); syncHud(); return; }
+    if (cureKnoxWithSerum(med3d)) {
+      removeItem(id, 1);
+      lastKnoxStage = 'none';
+      showToast('💉 Đã tiêm huyết thanh — khỏi nhiễm Knox!');
+    }
+    playLootChime(); renderInventoryModal(); syncHud(); return;
   }
   if (def.kind === 'weapon') {
     state.equippedId = state.equippedId === id ? null : id;
@@ -1856,6 +1939,127 @@ function renderRadioModal(): void {
   list.innerHTML = entries.length === 0
     ? '<div style="color:#9eb0c0;font-size:12.5px;">Chưa nghe được bản tin nào. Bật radio và chờ tới mốc 6 giờ tiếp theo.</div>'
     : entries.map((e) => `<div style="margin-bottom:10px;font-size:12.5px;line-height:1.5;"><div style="color:#f7d37a;font-size:11px;">Ngày ${e.day} · ${String(e.hour).padStart(2, '0')}:00</div><div>${e.text}</div></div>`).join('');
+}
+
+// --- loop5-trader: modal giao dịch 2 cột ----------------------------------
+// Cột trái: hàng của thương nhân (stock hôm nay, giá điểm). Cột phải:
+// đồ barter trong túi bạn (chỉ nhận đồ hộp, thuốc lá, bia, phế liệu,
+// mì, gạo). Chọn số lượng 2 bên rồi bấm Đổi — chỉ đổi khi ngang giá
+// ±20% (checkTrade trong trader3d.ts, dùng chung với check script).
+function openTraderModal(): void {
+  for (const k of Object.keys(tradeBuy)) delete tradeBuy[k];
+  for (const k of Object.keys(tradePay)) delete tradePay[k];
+  closeAllModals();
+  modalTrader.style.display = 'flex';
+  renderTraderModal();
+}
+
+function tradeLines(sel: Record<string, number>): TradeLine[] {
+  return Object.entries(sel).filter(([, q]) => q > 0).map(([id, qty]) => ({ id, qty }));
+}
+
+function renderTraderModal(): void {
+  if (!traderAnchor) return;
+  document.getElementById('trader-sub')!.textContent = `${traderAnchor.traderName} — ${traderAnchor.label} · Ngày ${state.day} · Huyết thanh Knox-26: ${deep.serum}/3 · Đổi ngang giá ±20%`;
+  const stockEl = document.getElementById('trader-stock')!;
+  stockEl.innerHTML = trader.stock.map((s) => {
+    const d = ITEMS[s.id];
+    if (!d) return '';
+    const buyQty = tradeBuy[s.id] ?? 0;
+    // Huyết thanh mua xong cộng vào deep.serum (tối đa 3) nên không
+    // cho mua vượt phần còn thiếu.
+    const serumCap = s.id === 'knox_serum' ? Math.max(0, 3 - deep.serum) : Infinity;
+    const maxBuy = Math.min(s.qty, serumCap);
+    const soldOut = s.qty <= 0 || maxBuy <= 0;
+    const note = s.id === 'knox_serum'
+      ? (deep.serum >= 3 ? ' · Đã đủ 3/3' : ' · Đếm vào 3/3 cứu Hà Nội')
+      : '';
+    return `<div class="inv-row"><div><b>${d.name} ×${s.qty}${soldOut ? ' <span style="color:#ff8a8a">— Hết hàng</span>' : ''}</b><small>${d.desc} · ${traderValue(s.id)} điểm/cái${note}</small></div>
+      <span style="display:flex;gap:4px;align-items:center;">
+      <button class="sm-btn" data-trade-buy-dec="${s.id}" ${buyQty <= 0 ? 'disabled' : ''}>−</button>
+      <b style="min-width:18px;text-align:center;">${buyQty}</b>
+      <button class="sm-btn" data-trade-buy-inc="${s.id}" ${soldOut || buyQty >= maxBuy ? 'disabled' : ''}>+</button></span></div>`;
+  }).join('');
+  const payEl = document.getElementById('trader-pay')!;
+  const payRows = TRADER_ACCEPTED_PAYMENT.map((id) => {
+    const d = ITEMS[id];
+    const owned = countItem(id);
+    if (!d || owned <= 0) return '';
+    const payQty = tradePay[id] ?? 0;
+    return `<div class="inv-row"><div><b>${d.name} ×${owned}</b><small>${d.desc} · ${traderValue(id)} điểm/cái</small></div>
+      <span style="display:flex;gap:4px;align-items:center;">
+      <button class="sm-btn" data-trade-pay-dec="${id}" ${payQty <= 0 ? 'disabled' : ''}>−</button>
+      <b style="min-width:18px;text-align:center;">${payQty}</b>
+      <button class="sm-btn" data-trade-pay-inc="${id}" ${payQty >= owned ? 'disabled' : ''}>+</button></span></div>`;
+  }).join('');
+  payEl.innerHTML = payRows || '<div style="color:#8fa0b0;font-size:12.5px;padding:10px 0;">Túi không có đồ barter nào — thương nhân chỉ nhận đồ hộp, thuốc lá, bia, phế liệu, mì, gạo.</div>';
+  stockEl.querySelectorAll('button[data-trade-buy-inc]').forEach((b) => b.addEventListener('click', () => {
+    const id = b.getAttribute('data-trade-buy-inc')!;
+    tradeBuy[id] = (tradeBuy[id] ?? 0) + 1;
+    renderTraderModal();
+  }));
+  stockEl.querySelectorAll('button[data-trade-buy-dec]').forEach((b) => b.addEventListener('click', () => {
+    const id = b.getAttribute('data-trade-buy-dec')!;
+    tradeBuy[id] = Math.max(0, (tradeBuy[id] ?? 0) - 1);
+    renderTraderModal();
+  }));
+  payEl.querySelectorAll('button[data-trade-pay-inc]').forEach((b) => b.addEventListener('click', () => {
+    const id = b.getAttribute('data-trade-pay-inc')!;
+    tradePay[id] = (tradePay[id] ?? 0) + 1;
+    renderTraderModal();
+  }));
+  payEl.querySelectorAll('button[data-trade-pay-dec]').forEach((b) => b.addEventListener('click', () => {
+    const id = b.getAttribute('data-trade-pay-dec')!;
+    tradePay[id] = Math.max(0, (tradePay[id] ?? 0) - 1);
+    renderTraderModal();
+  }));
+  // Thước công bằng + nút Đổi (chỉ bật khi checkTrade pass).
+  const buy = tradeLines(tradeBuy);
+  const pay = tradeLines(tradePay);
+  const chk = checkTrade(buy, pay, trader.stock, countItem);
+  const fairEl = document.getElementById('trader-fair')!;
+  if (buy.length === 0 && pay.length === 0) {
+    fairEl.innerHTML = 'Chọn món muốn mua (trái) và đồ trả (phải) — giá trị 2 bên phải ngang nhau trong ±20%.';
+  } else {
+    const pct = chk.wantValue > 0 ? Math.round((Math.abs(chk.giveValue - chk.wantValue) / Math.max(chk.giveValue, chk.wantValue)) * 100) : 0;
+    fairEl.innerHTML = chk.ok
+      ? `<span style="color:#7ef2a6">✅ Ngang giá — mua ${chk.wantValue} điểm, trả ${chk.giveValue} điểm (chênh ${pct}%).</span>`
+      : `<span style="color:#ffb86b">⚠️ Mua ${chk.wantValue} điểm, trả ${chk.giveValue} điểm${chk.wantValue > 0 ? ` (chênh ${pct}%)` : ''} — ${chk.reason}</span>`;
+  }
+  const doBtn = document.getElementById('trader-do') as HTMLButtonElement;
+  // Túi nặng: trừ đồ trả rồi cộng đồ mua vẫn phải vừa sức chứa.
+  const addW = buy.reduce((s, l) => s + (ITEMS[l.id]?.weight ?? 0.2) * l.qty, 0);
+  const payW = pay.reduce((s, l) => s + (ITEMS[l.id]?.weight ?? 0.2) * l.qty, 0);
+  const overWeight = totalWeight() - payW + addW > state.maxWeight + 0.01;
+  if (overWeight) fairEl.innerHTML += '<br><span style="color:#ff8a8a">⚠️ Túi quá nặng với số đồ mua này — bớt món mua lại!</span>';
+  doBtn.disabled = !chk.ok || overWeight;
+}
+
+/** Chốt giao dịch: trừ đồ trả, cộng đồ mua (huyết thanh cộng thẳng
+ *  vào deep.serum 0–3 như hầm trú), trừ stock, lưu save. */
+function executeTraderTrade(): void {
+  const buy = tradeLines(tradeBuy);
+  const pay = tradeLines(tradePay);
+  const chk = checkTrade(buy, pay, trader.stock, countItem);
+  if (!chk.ok) { showToast(`💰 ${chk.reason}`); return; }
+  const addW = buy.reduce((s, l) => s + (ITEMS[l.id]?.weight ?? 0.2) * l.qty, 0);
+  const payW = pay.reduce((s, l) => s + (ITEMS[l.id]?.weight ?? 0.2) * l.qty, 0);
+  if (totalWeight() - payW + addW > state.maxWeight + 0.01) { showToast('⚠️ Túi quá nặng — bớt món mua lại!'); return; }
+  for (const p of pay) removeItem(p.id, p.qty);
+  let serumBought = 0;
+  for (const b of buy) {
+    if (b.id === 'knox_serum') serumBought += b.qty;
+    else addItem(b.id, b.qty);
+  }
+  if (serumBought > 0) deep.serum = Math.min(3, deep.serum + serumBought);
+  trader.stock = applyTradeToStock(trader.stock, buy);
+  for (const k of Object.keys(tradeBuy)) delete tradeBuy[k];
+  for (const k of Object.keys(tradePay)) delete tradePay[k];
+  playLootChime();
+  showToast(serumBought > 0
+    ? `💉 Đã đổi được ${serumBought} liều huyết thanh Knox! (Huyết thanh Knox-26: ${deep.serum}/3)`
+    : `💰 Giao dịch xong — đổi ngang giá ${chk.giveValue} điểm!`);
+  renderTraderModal(); syncHud(); saveGame(true);
 }
 
 function renderCraftModal(): void {
@@ -2430,7 +2634,14 @@ function tryTrapInteract(): boolean {
 
 function tryInteractE(): void {
   if (!currentMap || state.dead) return;
-  // 1) NPC: chưa chiêu mộ thì [E] chiêu mộ (như cũ); đã chiêu mộ
+  // 0) loop5-trader: thương nhân lang thang — BƯỚC ĐẦU TIÊN trong
+  // handler (prompt nổi cũng hiện trader trước NPC; handler + prompt
+  // dùng chung thứ tự này — xem skill interaction_key_fallthrough).
+  if (traderAnchor && Math.hypot(traderAnchor.x - player.x, traderAnchor.z - player.z) < TRADER3D.reach) {
+    openTraderModal();
+    return;
+  }
+  // 1) Recruit NPC: chưa chiêu mộ thì [E] chiêu mộ (như cũ); đã chiêu mộ
   // thì [E] mở modal trao đổi đồ (loop5-barter). NPC bị từ chối vì
   // ép giá thì chỉ hiện toast, không mở modal.
   for (let ni = 0; ni < worldMgr.npcs.length; ni++) {
@@ -3089,6 +3300,9 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
     }
     // loop2-radio: restore trạng thái radio (save cũ thiếu -> mới).
     radio = deserializeRadio(restore.radio);
+    // loop5-trader: restore vị trí hôm nay + stock (save cũ thiếu ->
+    // fresh; ngày lệch thì tickTrader roll lại ngay sau loadZone).
+    trader = deserializeTrader(restore.trader);
   } else if (!preservePlayer) {
     // Fresh start already configured by startNewGame()
   }
@@ -3109,6 +3323,9 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
   // zone from the loot book (reset above wiped them; the restore
   // block re-added only the old format's entries).
   syncSearchedFurnVisual();
+  // loop5-trader: mesh thương nhân theo quận/ngày hiện tại (ngày lệch
+  // sau load save thì ensureTraderForDay roll lại trong này).
+  refreshTraderVisual();
 
   playerGroup.position.set(player.x, 0, player.z);
   cam.targetX = player.x;
@@ -3266,6 +3483,9 @@ document.getElementById('btn-skills')!.addEventListener('click', () => toggleMod
 document.getElementById('btn-craft')!.addEventListener('click', () => toggleModal(modalCraft, renderCraftModal));
 document.getElementById('btn-map')!.addEventListener('click', () => toggleMapOverview());
 document.getElementById('btn-radio')!.addEventListener('click', () => toggleModal(modalRadio, renderRadioModal));
+// loop5-trader: nút Đổi trong modal thương nhân (gắn 1 lần; trạng thái
+// giỏ đọc tại lúc bấm, nút tự disable khi chưa ngang giá).
+document.getElementById('trader-do')!.addEventListener('click', () => executeTraderTrade());
 /** loop2-content: bật đèn pin cần có Đèn pin trong túi (vanilla: phải có
  *  đèn mới bật được); tắt thì lúc nào cũng được. Đuốc cầm tay tự sáng
  *  (xem vòng render) nên không qua đây. */
@@ -3777,9 +3997,15 @@ function animate(): void {
       if (inB >= 0) hudIndoor.textContent = `🏠 Trong nhà: ${buildingDisplayName(currentMap.buildings[inB])}`;
     }
 
+    // loop5-trader: đổi ngày -> đổi chỗ + restock (lazy nên nhảy ngày
+    // bằng debug / ngủ / hái lượm đều đúng); mesh theo quận hiện tại.
+    trader = ensureTraderForDay(trader, state.day);
+    refreshTraderVisual();
+
     // Context prompt
     let promptText = '';
-    const nearNpc = worldMgr.npcs.find((n) => Math.hypot(n.x - player.x, n.z - player.z) < BARTER3D.interactReach);
+    const nearTrader = (traderAnchor && Math.hypot(traderAnchor.x - player.x, traderAnchor.z - player.z) < TRADER3D.reach) ? traderAnchor : null;
+    const nearNpc = !nearTrader ? worldMgr.npcs.find((n) => Math.hypot(n.x - player.x, n.z - player.z) < BARTER3D.interactReach) : undefined;
     const nearBk = !nearNpc ? worldMgr.bunkers.find((b) => !b.looted && Math.hypot(b.x - player.x, b.z - player.z) < 4.5) : null;
     // loop2-radio: radio cố định trên bàn đồn công an gần nhất.
     const nearRadio = (!nearNpc && !nearBk && policeRadioSpot && !radio.policeTaken && Math.hypot(policeRadioSpot.x - player.x, policeRadioSpot.z - player.z) < 4.5) ? policeRadioSpot : null;
@@ -3788,7 +4014,8 @@ function animate(): void {
     const nearF = (!nearNpc && !nearBk && !nearRadio && !nearP && !nearG) ? findNearestIndoorContainer() : null;
     const nearD = (!nearNpc && !nearBk && !nearRadio && !nearP && !nearF && !nearG) ? findNearestDoor(currentMap) : null;
     const nearV = (!nearNpc && !nearBk && !nearRadio && !nearP && !nearF && !nearD && !nearG && !drivingVehicle) ? vehicleMgr.findNearest(player.x, player.z, 4.2) : null;
-    if (nearNpc) {
+    if (nearTrader) promptText = `💰 [E] Giao dịch với ${nearTrader.traderName} (${nearTrader.label})`;
+    else if (nearNpc) {
       const ni = worldMgr.npcs.indexOf(nearNpc);
       const bs = npcBarter[ni];
       promptText = nearNpc.recruited

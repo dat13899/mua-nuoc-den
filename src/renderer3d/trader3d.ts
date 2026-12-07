@@ -1,0 +1,301 @@
+// loop5-trader — Thương nhân lang thang (wandering trader), Ý TƯỞNG MỚI
+// (không có trong Zomboid/2D).
+// Pure TypeScript (không THREE, không DOM) để node-check được từ
+// scripts/check_trader3d.mjs.
+//
+// Thiết kế:
+// - Mỗi ngày game thương nhân đứng ở 1 trong 4 điểm cố định (mỗi quận
+//   1 điểm, gần landmark thật trong map): lịch đổi chỗ là hash theo
+//   ngày (hashDay như lịch trực thăng/mưa đợt 2) — cùng ngày thì cùng
+//   chỗ, khác ngày thì đổi chỗ; radio không dự báo được vị trí này.
+// - Bán đồ HIẾM khó lục được: đạn, kháng sinh, huyết thanh Knox (tối
+//   đa 1 liều/ngày, chỉ ~2/3 ngày có hàng), pin, bật lửa, cà-phê.
+//   Stock giới hạn mỗi ngày, hết là hết, hôm sau restock + đổi chỗ.
+// - Mua bằng đồ barter (3D không có tiền): đồ hộp, thuốc lá, bia,
+//   phế liệu, mì, gạo. Giá tính theo điểm barter, cùng thang với
+//   npcs.barterValue (1 Đồ hộp = 15) — traderValue() dùng bảng riêng
+//   cho id 3D rồi fallback sang helper chung barterValue().
+// - Giao dịch phải ĐỔI NGANG GIÁ trong ±20% (isFairTrade): chênh hơn
+//   thì thương nhân từ chối — đúng tinh thần barter NPC GĐ32.
+// - AN TOÀN: thương nhân KHÔNG bị zombie cắn — zombie 3D chỉ nhắm
+//   người chơi (zombieAi3d.step chỉ nhận playerX/playerZ; NPC chiêu
+//   mộ sẵn có cũng không bị zombie nhắm). Không cần code bảo vệ riêng.
+//
+// Số liệu (neo theo game hiện có, không bịa thêm):
+// - Huyết thanh = 150 điểm = 10 đồ hộp (đắt nhất); đạn 9mm = 30
+//   điểm/viên = 2 đồ hộp/viên (đúng đề bài); kháng sinh 45 = 3 hộp.
+// - Đạn bán theo hộp: ammo9 5–15 viên (1–3 hộp × 5), shells 2–6
+//   viên; các món khác 1–3 cái/ngày (serum tối đa 1 liều).
+// - Tầm tương tác 4.5m như NPC chiêu mộ / hầm trú / radio đồn.
+
+import { hashDay } from './radio3d';
+import { barterValue } from '../npcs';
+import { mulberry32 } from '../iso';
+import type { ZoneId } from '../zones';
+
+/** Hằng số thương nhân. */
+export const TRADER3D = {
+  /** Tầm tương tác [E] — như NPC chiêu mộ / hầm trú. */
+  reach: 4.5,
+  /** Giao dịch phải ngang giá trong ±20%, không thì bị từ chối. */
+  fairTolerance: 0.2,
+  /** Huyết thanh tối đa 1 liều mỗi ngày có hàng. */
+  serumMaxPerDay: 1,
+  /** Muối hash: đổi chỗ theo ngày / ngày có serum hay không. */
+  saltSpot: 21,
+  saltSerum: 31,
+  /** Serum chỉ có hàng ~2/3 số ngày (đủ hiếm để phải săn). */
+  serumDayChance: 2 / 3,
+} as const;
+
+/** 4 điểm đứng — mỗi quận 1 cái, gần landmark thật trong map OSM. */
+export interface TraderSpotSpec {
+  zone: ZoneId;
+  zoneSlug: string;
+  label: string;
+  traderName: string;
+  /** Anchor POI (kind + tên thật trong map.pois). */
+  poiKind?: string;
+  poiName?: string;
+  /** Anchor nhà (tên thật trong map.buildings) — đứng ở điểm đường
+   *  gần nhất với tâm nhà, không đứng trong nhà. */
+  buildingName?: string;
+}
+
+export const TRADER_SPOTS: TraderSpotSpec[] = [
+  { zone: 'hoang_cau', zoneSlug: 'hoang-cau', label: 'Chợ Thái Hà', traderName: 'Bác Tư Thái Hà', poiKind: 'marketplace', poiName: 'Chợ Thái Hà' },
+  { zone: 'pho_co', zoneSlug: 'pho-co', label: 'Chợ Đồng Xuân', traderName: 'Cô Sáu Đồng Xuân', poiKind: 'marketplace', poiName: 'Chợ Đồng Xuân' },
+  { zone: 'ga_hanoi', zoneSlug: 'ga-hanoi', label: 'Ga Hà Nội', traderName: 'Anh Ba Ga Hà Nội', buildingName: 'Ga Hà Nội' },
+  { zone: 'bach_mai', zoneSlug: 'bach-mai', label: 'Trạm xăng dầu số 1', traderName: 'Chú Bảy Bách Khoa', poiKind: 'fuel', poiName: 'Trạm xăng dầu số 1' },
+];
+
+/** Điểm đứng của ngày `day` — hash ổn định: cùng ngày thì cùng chỗ. */
+export function traderSpotIndexForDay(day: number): number {
+  return Math.floor(hashDay(day, TRADER3D.saltSpot) * TRADER_SPOTS.length) % TRADER_SPOTS.length;
+}
+
+/** Quy tắc stock mỗi ngày: min–max–bước (đạn tính theo hộp). */
+export const TRADER_STOCK_RULES: Record<string, { min: number; max: number; step: number }> = {
+  knox_serum: { min: 0, max: 1, step: 1 },
+  ammo9: { min: 5, max: 15, step: 5 },
+  shells: { min: 2, max: 6, step: 2 },
+  antibiotic: { min: 1, max: 2, step: 1 },
+  battery: { min: 1, max: 3, step: 1 },
+  lighter: { min: 1, max: 2, step: 1 },
+  coffee: { min: 1, max: 3, step: 1 },
+};
+
+export interface TraderStockEntry {
+  id: string;
+  qty: number;
+}
+
+/** Roll stock của (ngày, điểm) — xác định, không Math.random: cùng
+ *  ngày load lại vẫn cùng stock, hôm sau mới restock. */
+export function rollTraderStock(day: number, spotIdx: number): TraderStockEntry[] {
+  const rng = mulberry32(((Math.floor(day) * 7919 + spotIdx * 131 + 0x7e57) >>> 0));
+  const out: TraderStockEntry[] = [];
+  for (const [id, rule] of Object.entries(TRADER_STOCK_RULES)) {
+    // Serum không phải ngày nào cũng có (~2/3 ngày), và tối đa 1 liều.
+    if (id === 'knox_serum' && hashDay(day, TRADER3D.saltSerum) >= TRADER3D.serumDayChance) continue;
+    const steps = Math.floor(rng() * (Math.floor((rule.max - rule.min) / rule.step) + 1));
+    out.push({ id, qty: rule.min + steps * rule.step });
+  }
+  return out;
+}
+
+/** Bảng giá barter (điểm) — cùng thang npcs.barterValue: 1 Đồ hộp
+ *  = 15. Huyết thanh 150 = 10 đồ hộp, đắt nhất; đạn 9mm 30/viên =
+ *  2 đồ hộp/viên. */
+export const TRADER_VALUE: Record<string, number> = {
+  knox_serum: 150,
+  ammo9: 30,
+  shells: 45,
+  antibiotic: 45,
+  battery: 15,
+  lighter: 15,
+  coffee: 10,
+  // Hàng thương nhân nhận làm tiền barter:
+  canned_food: 15,
+  beer: 10,
+  scrap: 12,
+  noodles: 8,
+  rice: 10,
+  cigarettes: 12,
+};
+
+/** Chỉ những món này mới trả được cho thương nhân. */
+export const TRADER_ACCEPTED_PAYMENT = ['canned_food', 'beer', 'scrap', 'noodles', 'rice', 'cigarettes'] as const;
+
+/** Giá barter của 1 món: bảng trader trước, rồi fallback sang helper
+ *  chung npcs.barterValue (đồ 2D cùng thang giá, vd xăng = 30). */
+export function traderValue(defId: string): number {
+  if (TRADER_VALUE[defId] !== undefined) return TRADER_VALUE[defId];
+  return barterValue(defId);
+}
+
+/** Đổi ngang giá trong ±20% thì công bằng. */
+export function isFairTrade(giveValue: number, wantValue: number): boolean {
+  if (giveValue <= 0 || wantValue <= 0) return false;
+  return Math.abs(giveValue - wantValue) <= TRADER3D.fairTolerance * Math.max(giveValue, wantValue);
+}
+
+export interface TradeLine {
+  id: string;
+  qty: number;
+}
+
+export interface TradeCheck {
+  ok: boolean;
+  reason: string;
+  giveValue: number;
+  wantValue: number;
+}
+
+/** Kiểm tra 1 giao dịch: đủ hàng, đủ đồ trả, chỉ trả bằng đồ barter
+ *  chấp nhận được, và ngang giá ±20%. Pure — main3d dùng chung hàm
+ *  này cho cả modal lẫn check script, không copy-paste logic. */
+export function checkTrade(
+  buy: TradeLine[],
+  pay: TradeLine[],
+  stock: TraderStockEntry[],
+  invCount: (id: string) => number,
+): TradeCheck {
+  const bad = (reason: string, giveValue = 0, wantValue = 0): TradeCheck => ({ ok: false, reason, giveValue, wantValue });
+  const buyLines = buy.filter((l) => l.qty > 0);
+  const payLines = pay.filter((l) => l.qty > 0);
+  if (buyLines.length === 0) return bad('Chọn món muốn mua đã.');
+  if (payLines.length === 0) return bad('Chọn đồ trả cho thương nhân đã.');
+  for (const p of payLines) {
+    if (!(TRADER_ACCEPTED_PAYMENT as readonly string[]).includes(p.id)) return bad('Thương nhân chỉ nhận đồ hộp, thuốc lá, bia, phế liệu, mì, gạo.');
+    if (invCount(p.id) < p.qty) return bad('Không đủ đồ trả trong túi.');
+  }
+  let wantValue = 0;
+  for (const b of buyLines) {
+    const st = stock.find((s) => s.id === b.id);
+    if (!st || st.qty < b.qty) return bad('Món đó đã hết hàng hôm nay — mai quay lại.');
+    wantValue += traderValue(b.id) * b.qty;
+  }
+  let giveValue = 0;
+  for (const p of payLines) giveValue += traderValue(p.id) * p.qty;
+  if (!isFairTrade(giveValue, wantValue)) {
+    const pct = Math.round((Math.abs(giveValue - wantValue) / Math.max(giveValue, wantValue)) * 100);
+    return giveValue < wantValue
+      ? bad(`Thiếu ${pct}% giá trị — thương nhân không đổi lỗ. Thêm đồ trả vào.`, giveValue, wantValue)
+      : bad(`Thừa ${pct}% giá trị — thương nhân không đổi lãi. Bớt đồ trả ra.`, giveValue, wantValue);
+  }
+  return { ok: true, reason: '', giveValue, wantValue };
+}
+
+/** Trừ hàng đã bán khỏi stock (giữ entry qty 0 = "Hết hàng" để modal
+ *  hiện đúng, và để ensureTraderForDay không roll lại trong ngày). */
+export function applyTradeToStock(stock: TraderStockEntry[], buy: TradeLine[]): TraderStockEntry[] {
+  return stock.map((s) => {
+    const line = buy.find((b) => b.id === s.id);
+    return line ? { id: s.id, qty: Math.max(0, s.qty - line.qty) } : { ...s };
+  });
+}
+
+/** Trạng thái thương nhân — lưu save ở field `trader`. */
+export interface TraderState3D {
+  /** Ngày game của stock/điểm hiện tại (0 = chưa roll). */
+  day: number;
+  spotIdx: number;
+  stock: TraderStockEntry[];
+}
+
+export function freshTrader3d(): TraderState3D {
+  return { day: 0, spotIdx: 0, stock: [] };
+}
+
+/** Đảm bảo state đúng ngày hiện tại: khác ngày thì đổi chỗ + restock.
+ *  Lười (lazy) nên nhảy ngày bằng debug / ngủ / hái lượm đều đúng. */
+export function ensureTraderForDay(s: TraderState3D, day: number): TraderState3D {
+  if (s.day === day) return s;
+  const spotIdx = traderSpotIndexForDay(day);
+  return { day, spotIdx, stock: rollTraderStock(day, spotIdx) };
+}
+
+export function serializeTrader(s: TraderState3D): { day: number; spotIdx: number; stock: TraderStockEntry[] } {
+  return { day: s.day, spotIdx: s.spotIdx, stock: s.stock.map((e) => ({ id: e.id, qty: e.qty })) };
+}
+
+/** Save cũ không có `trader` (hoặc hỏng) thì về fresh — mai roll lại,
+ *  không bump version save (mẫu radio/forage). */
+export function deserializeTrader(raw: unknown): TraderState3D {
+  const r = raw as Partial<TraderState3D> | null;
+  if (!r || typeof r.day !== 'number' || typeof r.spotIdx !== 'number' || !Array.isArray(r.stock)) return freshTrader3d();
+  const spotIdx = Math.floor(r.spotIdx);
+  if (spotIdx < 0 || spotIdx >= TRADER_SPOTS.length) return freshTrader3d();
+  const stock = (r.stock as Partial<TraderStockEntry>[]).filter(
+    (e): e is TraderStockEntry =>
+      !!e && typeof e.id === 'string' && typeof e.qty === 'number' &&
+      TRADER_STOCK_RULES[e.id] !== undefined && e.qty >= 0 && e.qty <= TRADER_STOCK_RULES[e.id].max,
+  ).map((e) => ({ id: e.id, qty: Math.floor(e.qty) }));
+  return { day: Math.floor(r.day), spotIdx, stock };
+}
+
+/** Input tối thiểu để giải vị trí đứng — GameMap thật thỏa kiểu này. */
+export interface TraderAnchorInput {
+  pois: { kind: string; name?: string; x: number; y: number }[];
+  buildings: { name?: string; poly: [number, number][] }[];
+  roads: { pts: [number, number][] }[];
+}
+
+export interface TraderAnchor {
+  x: number;
+  z: number;
+  label: string;
+  traderName: string;
+  zone: ZoneId;
+  zoneSlug: string;
+}
+
+/** Vị trí đứng của điểm `spotIdx` trên map thật: POI thì lấy đúng tọa
+ *  độ POI (ngoài đường như policeRadioSpot); nhà ga thì lấy điểm
+ *  đường gần nhất với tâm nhà (không đứng trong nhà). Null khi map
+ *  thiếu landmark đó (quận chưa có dữ liệu). */
+export function resolveTraderAnchor(map: TraderAnchorInput, spotIdx: number): TraderAnchor | null {
+  const spec = TRADER_SPOTS[spotIdx];
+  if (!spec) return null;
+  const base = { label: spec.label, traderName: spec.traderName, zone: spec.zone, zoneSlug: spec.zoneSlug };
+  if (spec.poiKind) {
+    const poi = map.pois.find((p) => p.kind === spec.poiKind && (!spec.poiName || p.name === spec.poiName))
+      ?? map.pois.find((p) => p.kind === spec.poiKind);
+    if (!poi) return null;
+    return { ...base, x: poi.x, z: poi.y };
+  }
+  const b = map.buildings.find((bb) => bb.name === spec.buildingName);
+  if (!b || b.poly.length === 0) return null;
+  const cx = b.poly.reduce((s, p) => s + p[0], 0) / b.poly.length;
+  const cy = b.poly.reduce((s, p) => s + p[1], 0) / b.poly.length;
+  let best: [number, number] | null = null;
+  let bestD = Infinity;
+  for (const r of map.roads) {
+    for (const pt of r.pts) {
+      const d = Math.hypot(pt[0] - cx, pt[1] - cy);
+      if (d < bestD) { bestD = d; best = pt; }
+    }
+  }
+  if (!best || bestD > 150) return { ...base, x: cx, z: cy };
+  return { ...base, x: best[0], z: best[1] };
+}
+
+/** Item mới của đợt này — merge vào ITEMS như RADIO_ITEMS (không sửa
+ *  literal ITEMS): thuốc lá chỉ để barter + loot, không có hiệu ứng
+ *  dùng riêng (hút thuốc đã có smoking.ts cho 2D). Huyết thanh chỉ là
+ *  định nghĩa hiển thị cho modal trader — mua xong cộng thẳng vào
+ *  deep.serum (0–3, như hầm trú), KHÔNG addItem vào túi (tránh item
+ *  chết không dùng được). */
+export const TRADER_ITEMS: Record<string, {
+  id: string; name: string; weight: number; kind: 'mat' | 'med'; desc: string;
+}> = {
+  cigarettes: {
+    id: 'cigarettes', name: '🚬 Gói thuốc lá', weight: 0.05, kind: 'mat',
+    desc: 'Hàng barter giá trị — thương nhân lang thang rất thích',
+  },
+  knox_serum: {
+    id: 'knox_serum', name: '🧪 Huyết thanh Knox', weight: 0.3, kind: 'med',
+    desc: 'Chữa nhiễm Knox — mua xong đếm vào 3/3 cứu Hà Nội (tiêm trong [H])',
+  },
+};

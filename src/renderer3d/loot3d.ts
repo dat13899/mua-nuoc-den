@@ -146,6 +146,9 @@ export function rollContainerLoot(
     push('shells', 4);
   }
   if (hit(0.25)) push('skill_book', 1);
+  // loop5-trader: thuốc lá là hàng barter — lục được ở tủ/kệ/bàn để
+  // có cái mà trả cho thương nhân lang thang.
+  if (rnd() < 0.08) push('cigarettes', 1 + (rnd() < 0.3 ? 1 : 0));
   // Safety net (unreachable in practice: every kind above guarantees
   // at least one item, and the common rolls almost always add more).
   if (out.length === 0) push('cloth', 1);
