@@ -1190,5 +1190,16 @@ if (content3d.status !== 0) {
   failed = true;
   console.log(`!! check_content3d.mjs FAILED (exit ${content3d.status})`);
 }
+// NPC barter 3D (loop5-barter): recruited NPCs trade from their own
+// role-based stock at fair (±20%) prices, trust +5 per trade, rare
+// stock at trust >= 60, 3 unfair attempts -> refused until end of
+// next game day, trust + stock saved. Fail-on-old: FAILS on master
+// b9c6aed (no barter3d.ts).
+console.log('\n=== check_barter3d.mjs ===');
+const barter3d = spawnSync(process.execPath, ['scripts/check_barter3d.mjs'], { stdio: 'inherit' });
+if (barter3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_barter3d.mjs FAILED (exit ${barter3d.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

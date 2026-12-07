@@ -52,6 +52,12 @@ import {
   RADIO3D, RADIO_ITEMS, deserializeRadio, freshRadio3d,
   heliWillFly, nearestHerd, rainWillFall, serializeRadio, tickRadio,
 } from './radio3d';
+import {
+  BARTER3D, barterUnitValue, barterVerdict, deserializeNpcBarter3D,
+  executeBarter3D, freshNpcBarter3D, isNpcRefusing, maybeUnlockRare3D,
+  npcBarterRoleForIndex, serializeNpcBarter3D,
+  type BarterStack, type NpcBarterState,
+} from './barter3d';
 
 // --- Item Catalog (real weight-based inventory matching 2D survival) --------
 interface ItemDef {
@@ -225,6 +231,7 @@ const modalSkills = document.getElementById('modal-skills')!;
 const modalCraft = document.getElementById('modal-craft')!;
 const modalCook = document.getElementById('modal-cook')!;
 const modalRadio = document.getElementById('modal-radio')!;
+const modalBarter = document.getElementById('modal-barter')!;
 const modalPause = document.getElementById('modal-pause')!;
 const modalGameOver = document.getElementById('modal-gameover')!;
 
@@ -445,6 +452,13 @@ function advanceMedical(dtMin: number): boolean {
   return died;
 }
 let inventory: InvStack[] = [];
+// loop5-barter: trust + túi đồ riêng của từng NPC đồng hành (index
+// 0-2 khớp worldMgr.npcs; NPC chưa chiêu mộ cũng có túi sẵn nhưng
+// chỉ mở barter được sau khi chiêu mộ).
+let npcBarter: NpcBarterState[] = [];
+let activeBarterNpc = -1;
+let barterSelPlayer = new Map<string, number>();
+let barterSelNpc = new Map<string, number>();
 let containerLootCache = new Map<string, InvStack[]>();
 // loop5-lootrespawn: last-looted game day per container, keyed
 // `${zoneSlug}:${bIdx}:${fIdx}` (zone-qualified — the same bIdx in
@@ -1226,6 +1240,9 @@ function saveGame(silent = true): void {
       // loop2-radio: trạng thái radio + nhật ký phát sóng (optional —
       // save cũ không có thì load mặc định, không bump version).
       radio: serializeRadio(radio),
+      // loop5-barter: trust + túi NPC (optional — save cũ không có
+      // thì load mặc định trust 20 + túi roll mới, không bump v5).
+      npcBarter: serializeNpcBarter3D(npcBarter),
     }));
     if (!silent) showToast('💾 Đã lưu tiến trình!');
   } catch { /* ignore */ }
@@ -1263,7 +1280,7 @@ function discardBadSave(): boolean {
 }
 
 // --- Modal Management -------------------------------------------------------
-const ALL_MODALS = [modalInv, modalLoot, modalVehicle, modalHealth, modalSkills, modalCraft, modalCook, modalRadio, modalPause, modalGameOver];
+const ALL_MODALS = [modalInv, modalLoot, modalVehicle, modalHealth, modalSkills, modalCraft, modalCook, modalRadio, modalBarter, modalPause, modalGameOver];
 function closeAllModals(): void {
   for (const m of ALL_MODALS) m.style.display = 'none';
   activeLootTarget = null;
@@ -1590,6 +1607,149 @@ function renderLootModal(): void {
       }
     });
   });
+}
+
+// --- NPC Barter (loop5-barter) -------------------------------------------
+/** Giá trị 1 đơn vị món theo bảng barter (đạn > thuốc > đồ ăn > phế liệu). */
+function barterValueOf(id: string): number {
+  const d = ITEMS[id];
+  return barterUnitValue(id, d?.kind ?? 'mat', d?.weight ?? 0.2);
+}
+
+function openBarterModal(ni: number): void {
+  const n = worldMgr.npcs[ni];
+  const bs = npcBarter[ni];
+  if (!n || !bs) return;
+  activeBarterNpc = ni;
+  barterSelPlayer = new Map();
+  barterSelNpc = new Map();
+  // Trust >= 60 mở khóa đồ hiếm 1 lần (thông báo để người chơi biết).
+  if (maybeUnlockRare3D(bs, npcBarterRoleForIndex(ni), Math.random)) {
+    playLootChime();
+    showToast(`⭐ ${n.name} tin bạn lắm rồi — trong túi có thêm đồ hiếm để đổi!`);
+  }
+  closeAllModals();
+  modalBarter.style.display = 'flex';
+  renderBarterModal();
+}
+
+function barterSelStacks(sel: Map<string, number>): BarterStack[] {
+  return [...sel.entries()].filter(([, q]) => q > 0).map(([id, qty]) => ({ id, qty }));
+}
+
+function renderBarterModal(): void {
+  const ni = activeBarterNpc;
+  const n = worldMgr.npcs[ni];
+  const bs = npcBarter[ni];
+  if (!n || !bs) return;
+  document.getElementById('barter-title')!.textContent = `🤝 Trao đổi với ${n.name}`;
+  const trustNote = bs.trust >= BARTER3D.rareUnlockTrust
+    ? 'Tin cậy cao — đã mở khóa đồ hiếm!'
+    : `Tin cậy ${bs.trust}/100 (đạt ${BARTER3D.rareUnlockTrust} mở khóa đồ hiếm) · Đổi thành công +${BARTER3D.trustGainPerTrade} tin cậy`;
+  document.getElementById('barter-sub')!.textContent =
+    `${trustNote} · Ép giá quá 20% đủ ${BARTER3D.unfairAttemptsToRefuse} lần: NPC từ chối đổi tới hết ngày mai (đã ép ${bs.unfairAttempts}/${BARTER3D.unfairAttemptsToRefuse}).`;
+  const rowHtml = (st: { id: string; qty: number }, sel: Map<string, number>, side: 'player' | 'npc'): string => {
+    const d = ITEMS[st.id];
+    if (!d) return '';
+    const picked = sel.get(st.id) ?? 0;
+    return `<div class="inv-row"><div><b>${d.name} ×${st.qty}</b><small>${d.desc} · Giá ${barterValueOf(st.id)}/cái · ${(d.weight * st.qty).toFixed(1)} kg</small></div>` +
+      `<div class="inv-acts"><button class="sm-btn" data-barter-minus="${side}:${st.id}" ${picked <= 0 ? 'disabled' : ''}>−</button>` +
+      `<span style="min-width:22px;text-align:center;color:#f7d37a;"><b>${picked}</b></span>` +
+      `<button class="sm-btn ok" data-barter-plus="${side}:${st.id}" ${picked >= st.qty ? 'disabled' : ''}>+</button></div></div>`;
+  };
+  document.getElementById('barter-player-list')!.innerHTML =
+    inventory.length === 0
+      ? '<div style="color:#8fa0b0;font-size:12.5px;padding:10px 0;">Túi của bạn đang trống.</div>'
+      : inventory.map((st) => rowHtml(st, barterSelPlayer, 'player')).join('');
+  document.getElementById('barter-npc-list')!.innerHTML =
+    bs.stock.length === 0
+      ? '<div style="color:#8fa0b0;font-size:12.5px;padding:10px 0;">NPC đã hết đồ để đổi.</div>'
+      : bs.stock.map((st) => rowHtml(st, barterSelNpc, 'npc')).join('');
+  const playerOffer = barterSelStacks(barterSelPlayer);
+  const npcOffer = barterSelStacks(barterSelNpc);
+  const v = barterVerdict(playerOffer, npcOffer, barterValueOf);
+  const verdictEl = document.getElementById('barter-verdict')!;
+  if (playerOffer.length === 0 || npcOffer.length === 0) {
+    verdictEl.textContent = 'Chọn đồ ở cả 2 bên để trao đổi.';
+    verdictEl.style.color = '#9eb0c0';
+  } else if (v.ok) {
+    verdictEl.textContent = `✅ Ngang giá! Bạn đưa ${v.playerValue} ⇄ NPC đưa ${v.npcValue} (chênh ${Math.round(v.diffRatio * 100)}% ≤ 20%) — bấm Trao đổi.`;
+    verdictEl.style.color = '#7ef2a6';
+  } else {
+    verdictEl.textContent = `⚠️ Chênh giá ${Math.round(v.diffRatio * 100)}% (bạn ${v.playerValue} ⇄ NPC ${v.npcValue}) — NPC chỉ đổi khi chênh ≤ 20%. Ép giá đủ ${BARTER3D.unfairAttemptsToRefuse} lần sẽ bị từ chối 1 ngày!`;
+    verdictEl.style.color = '#ffb86b';
+  }
+  const tradeBtn = document.getElementById('btn-barter-trade') as HTMLButtonElement;
+  tradeBtn.disabled = playerOffer.length === 0 || npcOffer.length === 0;
+  tradeBtn.textContent = v.ok ? '🤝 Trao đổi' : '🤝 Trao đổi (chênh giá!)';
+  const list = document.getElementById('barter-body')!;
+  list.querySelectorAll('button[data-barter-plus]').forEach((b) => b.addEventListener('click', () => {
+    const [side, id] = (b.getAttribute('data-barter-plus')!).split(':');
+    const sel = side === 'player' ? barterSelPlayer : barterSelNpc;
+    const avail = side === 'player' ? countItem(id) : (bs.stock.find((s) => s.id === id)?.qty ?? 0);
+    sel.set(id, Math.min(avail, (sel.get(id) ?? 0) + 1));
+    renderBarterModal();
+  }));
+  list.querySelectorAll('button[data-barter-minus]').forEach((b) => b.addEventListener('click', () => {
+    const [side, id] = (b.getAttribute('data-barter-minus')!).split(':');
+    const sel = side === 'player' ? barterSelPlayer : barterSelNpc;
+    const cur = (sel.get(id) ?? 0) - 1;
+    if (cur <= 0) sel.delete(id);
+    else sel.set(id, cur);
+    renderBarterModal();
+  }));
+}
+
+function doBarterTrade(): void {
+  const ni = activeBarterNpc;
+  const n = worldMgr.npcs[ni];
+  const bs = npcBarter[ni];
+  if (!n || !bs) return;
+  const playerOffer = barterSelStacks(barterSelPlayer);
+  const npcOffer = barterSelStacks(barterSelNpc);
+  if (playerOffer.length === 0 || npcOffer.length === 0) return;
+  // Cân nặng: túi không được vượt maxWeight sau khi đổi.
+  const netKg = npcOffer.reduce((s, o) => s + (ITEMS[o.id]?.weight ?? 0.2) * o.qty, 0)
+    - playerOffer.reduce((s, o) => s + (ITEMS[o.id]?.weight ?? 0.2) * o.qty, 0);
+  if (totalWeight() + netKg > state.maxWeight + 0.01) {
+    showToast(`⚠️ Đổi xong túi sẽ quá nặng (${(totalWeight() + netKg).toFixed(1)}/${state.maxWeight.toFixed(1)} kg)! Bớt đồ NPC lại.`);
+    return;
+  }
+  const r = executeBarter3D(inventory, bs, playerOffer, npcOffer, state.day, barterValueOf);
+  if (!r.ok) {
+    if (r.reason === 'refused') {
+      showToast(`😤 ${n.name} vẫn đang từ chối đổi đồ — quay lại ngày ${bs.refusedUntilDay + 1}.`);
+    } else if (r.reason === 'unfair') {
+      // executeBarter3D đã ghi 1 lần ép giá.
+      if (isNpcRefusing(bs, state.day)) {
+        showToast(`😤 Ép giá quá nhiều lần! ${n.name} từ chối đổi đồ tới hết ngày ${bs.refusedUntilDay} (tin cậy -${BARTER3D.trustLossOnRefuse}).`);
+      } else {
+        showToast(`⚠️ Chênh giá quá 20% — ${n.name} không chịu đổi. Ép giá ${bs.unfairAttempts}/${BARTER3D.unfairAttemptsToRefuse} lần sẽ bị từ chối 1 ngày!`);
+      }
+    } else {
+      showToast('⚠️ Không đủ đồ để đổi (đồ đã hết hoặc đã đổi mất).');
+    }
+    renderBarterModal();
+    syncHud();
+    return;
+  }
+  // Dọn dẹp phụ sau khi đổi (executeBarter3D chỉ đổi stack thô):
+  // spoil clock của món đã đưa hết + vũ khí đang cầm đã đưa đi.
+  for (const o of playerOffer) {
+    if (countItem(o.id) <= 0) {
+      delete cookingSpoil[o.id];
+      if (state.equippedId === o.id) state.equippedId = null;
+    }
+  }
+  // Đồ mới nhận bắt đầu tính hạn hỏng từ hôm nay.
+  for (const o of npcOffer) noteAcquired3D(cookingSpoil, o.id, state.day);
+  playLootChime();
+  showToast(`🤝 Đổi xong với ${n.name}! Tin cậy +${BARTER3D.trustGainPerTrade} (giờ ${bs.trust}/100).`);
+  barterSelPlayer = new Map();
+  barterSelNpc = new Map();
+  renderBarterModal();
+  syncHud();
+  saveGame(true);
 }
 
 function renderHealthModal(): void {
@@ -2270,12 +2430,23 @@ function tryTrapInteract(): boolean {
 
 function tryInteractE(): void {
   if (!currentMap || state.dead) return;
-  // 1) Recruit NPC
-  for (const n of worldMgr.npcs) {
-    if (!n.recruited && Math.hypot(n.x - player.x, n.z - player.z) < 4.5) {
+  // 1) NPC: chưa chiêu mộ thì [E] chiêu mộ (như cũ); đã chiêu mộ
+  // thì [E] mở modal trao đổi đồ (loop5-barter). NPC bị từ chối vì
+  // ép giá thì chỉ hiện toast, không mở modal.
+  for (let ni = 0; ni < worldMgr.npcs.length; ni++) {
+    const n = worldMgr.npcs[ni];
+    if (Math.hypot(n.x - player.x, n.z - player.z) >= BARTER3D.interactReach) continue;
+    if (!n.recruited) {
       n.recruited = true; playLootChime();
       showToast(`🤝 Đã chiêu mộ ${n.name}!`); syncHud(); return;
     }
+    const bs = npcBarter[ni];
+    if (bs && isNpcRefusing(bs, state.day)) {
+      showToast(`😤 ${n.name} vẫn giận vụ ép giá hôm trước — quay lại ngày ${bs.refusedUntilDay + 1} nhé.`);
+      return;
+    }
+    openBarterModal(ni);
+    return;
   }
   // 2) Explore 2026 Civil Defense Bunker
   for (const bk of worldMgr.bunkers) {
@@ -2807,6 +2978,10 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
 
   vehicleMgr.spawnForMap(map, player.x, player.z, (x, z) => hitBuildingFast(map, x, z));
   worldMgr.spawnForMap(map, player.x, player.z, (x, z) => hitBuildingFast(map, x, z));
+  // loop5-barter: túi + trust NPC roll mới cho quận này; khối restore
+  // bên dưới sẽ ghi đè bằng save nếu có (save cũ không có thì giữ
+  // bản roll mới này).
+  npcBarter = worldMgr.npcs.map((_, i) => freshNpcBarter3D(npcBarterRoleForIndex(i), Math.random));
   const zId = SLUG_TO_ZONE[fileSlug] ?? 'hoang_cau';
   const portals = findZonePortals(map, { zones: ['hoang_cau', 'pho_co', 'ga_hanoi', 'bach_mai'] }, zId);
   fxMgr.setZonePortals(portals.map((p) => ({ to: p.to, slug: ZONE_TO_SLUG[p.to], label: p.label, x: p.x, z: p.y })));
@@ -2853,6 +3028,9 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
     }
     if (Array.isArray(restore.lootedBunkers)) for (const bi of restore.lootedBunkers) if (worldMgr.bunkers[Number(bi)]) worldMgr.bunkers[Number(bi)].looted = true;
     if (Array.isArray(restore.recruitedNpcs)) for (const ni of restore.recruitedNpcs) if (worldMgr.npcs[Number(ni)]) worldMgr.npcs[Number(ni)].recruited = true;
+    // loop5-barter: trust + túi NPC (save cũ không có thì giữ bản
+    // roll mới ở trên; mục hỏng thì roll lại mục đó).
+    if (restore.npcBarter !== undefined) npcBarter = deserializeNpcBarter3D(restore.npcBarter, worldMgr.npcs.length, Math.random);
     // loop1-farming: restore plots (validate + normalise; a save
     // without plots just starts with an empty farm).
     if (Array.isArray(restore.plots)) {
@@ -3127,6 +3305,9 @@ document.getElementById('btn-loot-all')!.addEventListener('click', () => {
   playLootChime(); renderLootModal(); syncHud();
   if (items.length === 0) closeAllModals();
 });
+// loop5-barter: nút Trao đổi trong modal barter (renderBarterModal
+// đã disable khi 1 bên trống; chênh giá vẫn bấm được để ghi ép giá).
+document.getElementById('btn-barter-trade')!.addEventListener('click', () => doBarterTrade());
 document.getElementById('act-sleep')!.addEventListener('click', () => { closeAllModals(); trySleep(); });
 document.getElementById('act-fish')!.addEventListener('click', () => { closeAllModals(); tryFish(); });
 document.getElementById('act-exercise')!.addEventListener('click', () => {
@@ -3598,7 +3779,7 @@ function animate(): void {
 
     // Context prompt
     let promptText = '';
-    const nearNpc = worldMgr.npcs.find((n) => !n.recruited && Math.hypot(n.x - player.x, n.z - player.z) < 4.5);
+    const nearNpc = worldMgr.npcs.find((n) => Math.hypot(n.x - player.x, n.z - player.z) < BARTER3D.interactReach);
     const nearBk = !nearNpc ? worldMgr.bunkers.find((b) => !b.looted && Math.hypot(b.x - player.x, b.z - player.z) < 4.5) : null;
     // loop2-radio: radio cố định trên bàn đồn công an gần nhất.
     const nearRadio = (!nearNpc && !nearBk && policeRadioSpot && !radio.policeTaken && Math.hypot(policeRadioSpot.x - player.x, policeRadioSpot.z - player.z) < 4.5) ? policeRadioSpot : null;
@@ -3607,7 +3788,15 @@ function animate(): void {
     const nearF = (!nearNpc && !nearBk && !nearRadio && !nearP && !nearG) ? findNearestIndoorContainer() : null;
     const nearD = (!nearNpc && !nearBk && !nearRadio && !nearP && !nearF && !nearG) ? findNearestDoor(currentMap) : null;
     const nearV = (!nearNpc && !nearBk && !nearRadio && !nearP && !nearF && !nearD && !nearG && !drivingVehicle) ? vehicleMgr.findNearest(player.x, player.z, 4.2) : null;
-    if (nearNpc) promptText = `🤝 [E] Chiêu mộ ${nearNpc.name}`;
+    if (nearNpc) {
+      const ni = worldMgr.npcs.indexOf(nearNpc);
+      const bs = npcBarter[ni];
+      promptText = nearNpc.recruited
+        ? (bs && isNpcRefusing(bs, state.day)
+          ? `😤 ${nearNpc.name} đang từ chối đổi đồ (ép giá) — quay lại ngày ${bs.refusedUntilDay + 1}`
+          : `🤝 [E] Trao đổi với ${nearNpc.name}${bs ? ` (Tin cậy ${bs.trust})` : ''}`)
+        : `🤝 [E] Chiêu mộ ${nearNpc.name}`;
+    }
     else if (nearBk) promptText = `🧪 [E] Khám phá ${nearBk.name}`;
     else if (nearRadio) promptText = `📻 [E] Lấy Radio cầm tay (trên bàn ${nearRadio.name})`;
     else if (nearP) promptText = `🚦 [E] ${nearP.label}`;

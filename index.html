@@ -408,6 +408,22 @@
       <div id="radio-log"></div>
     </div>
   </div>
+
+  <!-- loop5-barter: trao đổi đồ với NPC đã chiêu mộ -->
+  <div class="modal-backdrop" id="modal-barter">
+    <div class="modal-card" style="max-width:640px;">
+      <h3><span id="barter-title">🤝 Trao đổi với NPC</span><button class="sm-btn" data-close="modal-barter">Đóng [Esc]</button></h3>
+      <div class="modal-sub" id="barter-sub"></div>
+      <div id="barter-body">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+          <div><div style="color:#f7d37a;font-size:13px;margin-bottom:6px;"><b>🎒 Đồ của bạn (đưa)</b></div><div id="barter-player-list"></div></div>
+          <div><div style="color:#7ef2a6;font-size:13px;margin-bottom:6px;"><b>🤝 Đồ của NPC (nhận)</b></div><div id="barter-npc-list"></div></div>
+        </div>
+        <div id="barter-verdict" style="font-size:12.5px;margin-top:12px;line-height:1.5;"></div>
+        <div style="text-align:right;margin-top:10px;"><button class="sm-btn ok" id="btn-barter-trade">🤝 Trao đổi</button></div>
+      </div>
+    </div>
+  </div>
     </div>
   </div>
 
