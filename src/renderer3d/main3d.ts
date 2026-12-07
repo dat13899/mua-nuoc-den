@@ -47,6 +47,13 @@ import {
 import { createDeepSurvival, grantSkillXp, seasonForDay, tickDeepSurvival, xpForNextLevel, type SkillKey } from './survival3d';
 import { absoluteGameMinutes, antibioticsActive, applyZombieHit, bandageWound, bandageWorstBleedingWound, BODY_PART_NAME3D, cureKnoxWithSerum, deserializeMedical3d, freshMedical3d, isBleeding, isBandageDirty, isWoundInfected, knoxHoursLeft, knoxStage, KNOX_STAGE_NAME, removeBandage, serializeMedical3d, startAntibiotics, tickMedical3d, WOUND_NAME3D, woundSummary, type KnoxStage } from './medical3d';
 import { LivingWorld3D } from './world3d';
+import {
+  ANIMALS3D, ANIMAL_NAME_3D, animalsForZone,
+  butcherYield3D, butcherYieldText3D, carcassesForZone, countAnimalsNear3D,
+  findButcherTool3D, isAnimalNightHour3D, mergeAnimalSave, mergeCarcassSave,
+  pickAnimalSpawn3D, rabbitCountForDay3D, snapshotAnimalStore, snapshotCarcassStore,
+  type AnimalCarcass3D, type AnimalKind3D, type PlacedAnimalSave, type PlacedCarcassSave,
+} from './animals3d';
 import { Coop3DManager, initMobileTouch3D } from './mobileAndCoop3d';
 import { playGunshot, playHitThud, playHurt, playLootChime, playMeleeSwing } from './sfx3d';
 import { NOISE_RADIUS_3D, ZombieAi3D, segmentCrossesBlocked, type AiEvent } from './zombieAi3d';
@@ -120,8 +127,15 @@ const ITEMS: Record<string, ItemDef> = {
   stone: { id: 'stone', name: '🪨 Đá', weight: 0.5, kind: 'mat', desc: 'Đá nhặt trong công viên' },
   trap_snare: { id: 'trap_snare', name: '🪤 Bẫy thỏ', weight: 0.6, kind: 'mat', desc: 'Bẫy đã chế — đặt ngoài trời gần cỏ [E] để bắt thỏ/chuột' },
   trap_bird: { id: 'trap_bird', name: '🪤 Bẫy chim', weight: 0.5, kind: 'mat', desc: 'Bẫy đã chế — đặt ngoài trời gần cỏ [E] để bắt chim' },
-  rabbit_pelt: { id: 'rabbit_pelt', name: '🐇 Da thỏ', weight: 0.3, kind: 'mat', desc: 'Da thỏ từ bẫy — vật liệu' },
+  rabbit_pelt: { id: 'rabbit_pelt', name: '🐇 Da thỏ', weight: 0.3, kind: 'mat', desc: 'Da thỏ — xẻ thịt thú / từ bẫy' },
   feather: { id: 'feather', name: '🪶 Lông chim', weight: 0.05, kind: 'mat', desc: 'Lông chim từ bẫy — vật liệu' },
+  // loop6-animals: đồ xẻ thịt thú sống (hươu 6 thịt + 1 da hươu +
+  // 2 gân + 5 xương; thỏ/hươu con 2 thịt + 1 da thỏ + 1 gân — 2D
+  // GĐ74/75/77/78). Gân + xương hiện là vật liệu dự trữ (2D dùng
+  // làm chỉ khâu / dao xương / bột xương — công thức 3D chưa có).
+  deer_hide: { id: 'deer_hide', name: '🦌 Da hươu', weight: 0.6, kind: 'mat', desc: 'Da hươu lớn — xẻ thịt hươu' },
+  sinew: { id: 'sinew', name: '🧵 Gân thú', weight: 0.1, kind: 'mat', desc: 'Gân thú — xẻ thịt, vật liệu' },
+  bone: { id: 'bone', name: '🦴 Xương thú', weight: 0.2, kind: 'mat', desc: 'Xương thú — xẻ thịt hươu, vật liệu' },
   cabbage: { id: 'cabbage', name: '🥬 Bắp cải', weight: 0.4, kind: 'food', desc: '+30 Đói, +4 Máu' },
   carrot: { id: 'carrot', name: '🥕 Cà rốt', weight: 0.3, kind: 'food', desc: '+30 Đói, +4 Máu' },
   potato: { id: 'potato', name: '🥔 Khoai tây', weight: 0.4, kind: 'food', desc: '+30 Đói, +4 Máu' },
@@ -652,6 +666,20 @@ let forageTraps: Trap3D[] = [];
 let trapLastDay = 1;
 let trapVersion = 0;
 let nextTrapId = 1;
+
+// --- Live wild animals (loop6-animals) -------------------------------------
+// Per-zone store (loop3-gen-vanish pattern — see generator3d.ts):
+// the live animals in worldMgr are wiped by clearAll() on every
+// loadZone, so this store — one entry per live animal + one per
+// carcass, tagged with its zone — is what survives zone changes
+// and what saveGame serialises (all zones, no SAVE_VERSION bump —
+// old saves have no `animals` field and just spawn fresh).
+let animalStore: PlacedAnimalSave[] = [];
+let animalCarcasses: PlacedCarcassSave[] = [];
+let animalTrickleT = 0;
+/** Loud noises this frame (gunshots / molotov) — sleeping animals
+ *  in worldMgr.update wake on them; cleared right after the update. */
+let noiseEvents: { x: number; z: number; radius: number }[] = [];
 const trapGroup = new THREE.Group();
 scene.add(trapGroup);
 const trapSnareMat = new THREE.MeshLambertMaterial({ color: 0x6b4a2f });
@@ -751,11 +779,14 @@ function trapSiteBonusAt(x: number, z: number): number {
 }
 
 /** Per-trap bonuses for a daily roll: stored site bonus + live
- *  animal density (only meaningful in the current zone). */
+ *  animal density (only meaningful in the current zone). Loop6:
+ *  the density counts REAL live animals (countAnimalsNear3D on
+ *  worldMgr.animals) — a trap set where rabbits actually graze
+ *  catches more. */
 function trapSite(t: Trap3D): { siteBonus: number; animalBonus: number } {
   const here = (t.zone ?? state.zoneSlug) === state.zoneSlug;
   const animals = here
-    ? worldMgr.animals.filter((a) => a.alive && Math.hypot(a.x - t.x, a.z - t.z) <= TRAPS3D.animalRadius).length
+    ? countAnimalsNear3D(worldMgr.animals, t.x, t.z, TRAPS3D.animalRadius)
     : 0;
   return { siteBonus: t.siteBonus ?? 0, animalBonus: trapAnimalBonus3D(animals) };
 }
@@ -787,6 +818,32 @@ function checkTrapOnApproach(t: Trap3D): void {
     refreshTrapVisuals();
     showToast(`🪤 ${TRAP_KIND_NAME_3D[t.kind]} đã dính ${trapAnimalById3D(t.caught!).name}! Bấm [E] thu hoạch.`);
   }
+}
+
+/** Respawn trickle (loop6-animals): every 30 real seconds, top the
+ *  population back up — one rabbit when below the day's target, or
+ *  one lone doe when the herd is entirely gone (wiped out by the
+ *  player). New animals appear on grass at least 60 m from the
+ *  player (out of sight, like the zombie respawn trickle's 60 m). */
+function trickleAnimals(): void {
+  if (!currentMap) return;
+  const live = worldMgr.animals.filter((a) => a.alive);
+  const rabbits = live.filter((a) => a.kind === 'rabbit').length;
+  const deer = live.filter((a) => a.kind !== 'rabbit').length;
+  const wantRabbit = rabbits < rabbitCountForDay3D(state.day);
+  const wantDoe = deer === 0;
+  if (!wantRabbit && !wantDoe) return;
+  const grassPolys = (currentMap.landuse ?? []).filter((lu) => lu.kind === 'park' || lu.kind === 'grass');
+  if (grassPolys.length === 0) return;
+  const spot = pickAnimalSpawn3D(() => {
+    const lu = grassPolys[Math.floor(Math.random() * grassPolys.length)];
+    const bb = polyBBox(lu.poly);
+    return { x: bb.minX + Math.random() * (bb.maxX - bb.minX), z: bb.minY + Math.random() * (bb.maxY - bb.minY) };
+  }, (x, z) => isOnForageGround(x, z) && !insideAnyWater(currentMap!, x, z) && !hitBuildingFast(currentMap!, x, z),
+  player.x, player.z, ANIMALS3D.respawnMinPlayerDist);
+  if (!spot) return;
+  if (wantRabbit) worldMgr.spawnAnimal('rabbit', spot.x, spot.z);
+  else worldMgr.spawnAnimal('deer', spot.x, spot.z, { sex: 'doe' });
 }
 
 /** The canPlaceTrapAt3D world adapter for the live 3D map. */
@@ -1360,6 +1417,11 @@ function saveGame(silent = true): void {
     // per-zone store before serialising, so the save holds the
     // current tank levels of every zone, not just this zone's.
     placedGenerators = snapshotGeneratorStore(placedGenerators, state.zoneSlug, liveGenerators());
+    // loop6-animals: snapshot the live animals + carcasses of this
+    // zone into the per-zone store before serialising (same reason
+    // as generators — the 20s autosave must not wipe other zones).
+    animalStore = snapshotAnimalStore(animalStore, state.zoneSlug, worldMgr.liveAnimals());
+    animalCarcasses = snapshotCarcassStore(animalCarcasses, state.zoneSlug, worldMgr.carcasses);
     localStorage.setItem(SAVE_KEY, JSON.stringify({
       v: 5, state, deep, inventory, med3d: serializeMedical3d(med3d),
       savedAt: Date.now(), mapFp: MAP_FINGERPRINT,
@@ -1417,6 +1479,10 @@ function saveGame(silent = true): void {
       // không có thì load với không thùng nào; thùng đã mở giữ
       // opened=true + loot=[] nên không bao giờ hồi lại).
       supplyDrops,
+      // loop6-animals: live animals + carcasses per-zone (optional —
+      // old saves have neither and spawn fresh; no version bump).
+      animals: animalStore,
+      animalCarcasses,
     }));
     if (!silent) showToast('💾 Đã lưu tiến trình!');
   } catch { /* ignore */ }
@@ -2393,8 +2459,11 @@ function performAttack(shoveOnly = false): void {
       }
     }
     if (hit) playHitThud();
-    const hunted = worldMgr.hitAnimalNear(player.x + fx * 2.0, player.z + fz * 2.0, 2.8, dmg);
-    if (hunted) { addItem('raw_meat', hunted === 'deer' ? 3 : 1); addXp('survival', 25); showToast('🥩 Săn được thú hoang (+Thịt tươi)'); }
+    // loop6-animals: a kill leaves a carcass — meat goes in the bag
+    // only after [E] butchering (2D: the corpse appears where the
+    // animal dies), never straight from the swing.
+    const hunted = worldMgr.hitAnimalNear(player.x + fx * 2.0, player.z + fz * 2.0, 2.8, dmg, state.day);
+    if (hunted) { addXp('survival', 25); showToast(`🎯 Đã hạ ${ANIMAL_NAME_3D[hunted]}! Đứng gần xác bấm [E] để xẻ thịt.`); }
     alertZombies(player.x, player.z, w?.noise ?? 6);
   } else {
     if (w.ammoId && countItem(w.ammoId) <= 0) return showToast(`Hết ${ITEMS[w.ammoId].name}! Mở túi [I] đổi vũ khí.`);
@@ -2405,6 +2474,10 @@ function performAttack(shoveOnly = false): void {
     muzzleLight.position.set(player.x + fx * 1.1, 1.4, player.z + fz * 1.1);
     muzzleLight.intensity = w.id === 'shotgun' ? 22 : 12;
     alertZombies(player.x, player.z, w.noise ?? 50);
+    // loop6-animals: a gunshot is a loud noise — sleeping animals
+    // within earshot wake and flee (consumed by worldMgr.update
+    // this frame, then cleared).
+    noiseEvents.push({ x: player.x, z: player.z, radius: w.noise ?? 50 });
 
     for (let p = 0; p < (w.pellets ?? 1); p++) {
       const ang = player.yaw + (Math.random() - 0.5) * (w.spread ?? 0.04);
@@ -2423,10 +2496,16 @@ function performAttack(shoveOnly = false): void {
         if (Math.abs(rx * dz - rz * dx) < 0.65 * zb.scale) { hitDist = proj; hitZb = zb; }
       }
       spawnTracer(player.x + dx * 0.7, player.z + dz * 0.7, player.x + dx * hitDist, player.z + dz * hitDist);
+      const aim = 1 + (deep.skills.aiming.level - 1) * 0.1;
       if (hitZb) {
-        const aim = 1 + (deep.skills.aiming.level - 1) * 0.1;
         damageZombie(hitZb, Math.round((w.dmg ?? 40) * aim), dx * 0.7, dz * 0.7);
         addXp('aiming', 16); playHitThud();
+      } else {
+        // loop6-animals: a bullet that misses every zombie can still
+        // hit an animal at the impact point (wall / max range) — a
+        // kill leaves a carcass to butcher with [E].
+        const hunted = worldMgr.hitAnimalNear(player.x + dx * hitDist, player.z + dz * hitDist, 1.0, Math.round((w.dmg ?? 40) * aim), state.day);
+        if (hunted) { addXp('survival', 25); showToast(`🎯 Bắn hạ ${ANIMAL_NAME_3D[hunted]}! Đứng gần xác bấm [E] để xẻ thịt.`); }
       }
     }
   }
@@ -2440,6 +2519,8 @@ function throwMolotov(): void {
   fxMgr.spawnFirePool(tx, tz, 4.2, 10);
   playGunshot(true);
   alertZombies(tx, tz, 45);
+  // loop6-animals: the blast wakes sleeping animals nearby.
+  noiseEvents.push({ x: tx, z: tz, radius: 45 });
   showToast('🔥 Đã ném chai xăng Molotov!');
   syncHud();
 }
@@ -2672,6 +2753,57 @@ function tryForageInteract(): boolean {
       ? `🌿 Hái được +${found.count} Nấm độc! Ăn sống sẽ ngộ độc — nướng [K] cho an toàn.`
       : `🌿 Hái được +${found.count} ${names[found.id]}!`);
   }
+  syncHud(); saveGame(true);
+  return true;
+}
+
+/** Nearest butcherable carcass in the current zone (loop6-animals). */
+function nearestCarcass(maxD: number = ANIMALS3D.butcherReach): AnimalCarcass3D | null {
+  return worldMgr.nearestCarcass(player.x, player.z, maxD);
+}
+
+/** Butcher prompt text (shown when a carcass is in reach and
+ *  nothing earlier in the [E] chain claims the key). */
+function butcherPromptText(): string {
+  const c = nearestCarcass();
+  if (!c) return '';
+  const tool = findButcherTool3D((id) => countItem(id) > 0);
+  const mins = ANIMALS3D.butcherMinutes[c.kind];
+  return tool
+    ? `🔪 [E] Xẻ thịt ${ANIMAL_NAME_3D[c.kind]} (${mins} phút)`
+    : `🔪 Xẻ thịt ${ANIMAL_NAME_3D[c.kind]} — cần Katana/Rìu sắc`;
+}
+
+/** Butcher [E] action (loop6-animals, step 8b — after traps, before
+ *  farming). Returns true when a carcass was in reach (the action
+ *  ran, or the missing-tool toast showed); false when there is no
+ *  carcass here (caller falls through to farming). The job advances
+ *  the game clock like foraging + the medical tick; the meat lands
+ *  in the bag on the raw_meat 2-day spoil clock (addItem records
+ *  the day) and cooks through the existing recipes. */
+function tryButcherInteract(): boolean {
+  if (!currentMap || state.dead || drivingVehicle) return false;
+  const c = nearestCarcass();
+  if (!c) return false;
+  const tool = findButcherTool3D((id) => countItem(id) > 0);
+  if (!tool) {
+    showToast('🔪 Cần dao sắc để xẻ thịt — mang theo Katana hoặc Rìu cứu hỏa!');
+    return true;
+  }
+  const mins = ANIMALS3D.butcherMinutes[c.kind];
+  const y = butcherYield3D(c.kind);
+  state.gameMinutes += mins;
+  if (state.gameMinutes >= 24 * 60) { state.gameMinutes -= 24 * 60; state.day++; showToast(`🌅 Ngày ${state.day} tại Hà Nội 2026`); }
+  if (advanceMedical(mins)) { triggerGameOver('☣️ Chết vì nhiễm Knox trong lúc xẻ thịt'); syncHud(); saveGame(true); return true; }
+  worldMgr.removeCarcass(c.id);
+  animalCarcasses = animalCarcasses.filter((cc) => cc.id !== c.id);
+  addItem('raw_meat', y.meat);
+  addItem(y.hideId, y.hide);
+  if (y.sinew > 0) addItem('sinew', y.sinew);
+  if (y.bones > 0) addItem('bone', y.bones);
+  addXp('survival', ANIMALS3D.xpPerButcher);
+  playLootChime();
+  showToast(`🔪 Xẻ thịt ${ANIMAL_NAME_3D[c.kind]}: ${butcherYieldText3D(c.kind)}`);
   syncHud(); saveGame(true);
   return true;
 }
@@ -2910,6 +3042,11 @@ function tryInteractE(): void {
   // vehicle on purpose — the prompt chain shows the trap prompt
   // after the vehicle prompt, so [E] must agree.
   if (tryTrapInteract()) return;
+  // 8b) Butchering (loop6-animals): [E] near a carcass butchers it
+  // (needs a sharp blade). After traps on purpose — the prompt
+  // chain shows the carcass prompt before the farm/forage prompt,
+  // so [E] must agree.
+  if (tryButcherInteract()) return;
   // 9) Farming: dig / plant / water / harvest a plot in reach.
   if (tryFarmInteract()) return;
   // 9b) Foraging (loop4-forage): on park/grass landuse [E] searches
@@ -3300,6 +3437,16 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
   // Đổi quận / teleport / continue / boot vẫn snapshot như cũ.
   const prevZone = state.zoneSlug;
   placedGenerators = prepareGeneratorStoreForLoad(placedGenerators, prevZone, liveGenerators(), freshStart);
+  // loop6-animals: same snapshot-before-clear for the live animals
+  // + carcasses of the zone being left (a portal / debug teleport
+  // must not respawn the population or lose the carcasses) — NHƯNG
+  // nhân vật mới (freshStart) thì BỎ QUA snapshot như máy phát
+  // (loop6-newgame-reset): startNewCharacterRun vừa dọn store về [],
+  // snapshot vô điều kiện sẽ ghi lại thú LIVE của nhân vật cũ.
+  if (!freshStart) {
+    animalStore = snapshotAnimalStore(animalStore, prevZone, worldMgr.liveAnimals());
+    animalCarcasses = snapshotCarcassStore(animalCarcasses, prevZone, worldMgr.carcasses);
+  }
   state.zoneSlug = fileSlug;
   const res = await fetch(`/maps/${fileSlug}.json`);
   const map: GameMap = await res.json();
@@ -3372,7 +3519,10 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
   }
 
   vehicleMgr.spawnForMap(map, player.x, player.z, (x, z) => hitBuildingFast(map, x, z));
-  worldMgr.spawnForMap(map, player.x, player.z, (x, z) => hitBuildingFast(map, x, z));
+  // loop6-animals: rabbit count follows the game day (5 + 1 per
+  // erosion stage); stored animals for the zone are restored by
+  // restoreAnimals below, after the save merge.
+  worldMgr.spawnForMap(map, player.x, player.z, (x, z) => hitBuildingFast(map, x, z), { day: state.day });
   // loop5-barter: túi + trust NPC roll mới cho quận này; khối restore
   // bên dưới sẽ ghi đè bằng save nếu có (save cũ không có thì giữ
   // bản roll mới này).
@@ -3494,6 +3644,17 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
       supplyDrops = mergeSupplyDropSave([], restore.supplyDrops, saveZone);
       nextSupplyDropId = supplyDrops.reduce((m, c) => Math.max(m, c.id), 0) + 1;
     }
+    // loop6-animals: restore live animals + carcasses per-zone (old
+    // saves have neither — they keep the fresh spawn from
+    // spawnForMap above; zone-less entries belong to the save's zone).
+    if (Array.isArray(restore.animals)) {
+      const saveZone = (restore.state as { zoneSlug?: string } | undefined)?.zoneSlug ?? fileSlug;
+      animalStore = mergeAnimalSave(animalStore, restore.animals, saveZone);
+    }
+    if (Array.isArray(restore.animalCarcasses)) {
+      const saveZone = (restore.state as { zoneSlug?: string } | undefined)?.zoneSlug ?? fileSlug;
+      animalCarcasses = mergeCarcassSave(animalCarcasses, restore.animalCarcasses, saveZone);
+    }
   } else if (!preservePlayer) {
     // Fresh start already configured by startNewGame()
   }
@@ -3520,6 +3681,15 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
   // loop5-supplydrop: crate visuals follow the restored crates
   // (zone-filtered, unopened only). Runs on both paths like traps.
   refreshSupplyDropVisuals();
+  // loop6-animals: restore this zone's stored animals + carcasses
+  // (runs on both paths — portal / debug teleport pass restore ===
+  // null, which is exactly where they used to respawn fresh). When
+  // the store has nothing for the zone, the fresh spawn from
+  // spawnForMap above stands.
+  {
+    const stored = animalsForZone(animalStore, fileSlug);
+    if (stored.length > 0) worldMgr.restoreAnimals(stored, carcassesForZone(animalCarcasses, fileSlug));
+  }
 
   playerGroup.position.set(player.x, 0, player.z);
   cam.targetX = player.x;
@@ -3652,6 +3822,14 @@ async function startNewCharacterRun(): Promise<void> {
   // loop5-supplydrop: fresh character, no supply crates anywhere.
   supplyDrops = [];
   nextSupplyDropId = 1;
+  // loop6-animals: fresh character, no live animals / carcasses
+  // anywhere. The live worldMgr animals are cleared too, so the
+  // start-of-loadZone snapshot (which runs before clearAll) cannot
+  // resurrect the old character's animals into the fresh store.
+  animalStore = [];
+  animalCarcasses = [];
+  animalTrickleT = 0;
+  worldMgr.clear();
   refreshSupplyDropVisuals();
   refreshCampfireVisuals();
   refreshPlotMeshes();
@@ -4094,7 +4272,26 @@ function animate(): void {
         return best ? { x: best.x, z: best.z, hit: (dmg) => damageZombie(best!, dmg, 0, 0) } : null;
       },
       spawnTracer, alertZombies,
+      // loop6-animals: night window + this frame's loud noises +
+      // live zombies (animals flee zombies that wander close; a
+      // gunshot wakes sleepers). Noises are consumed here, then
+      // cleared so one shot does not wake animals forever.
+      {
+        isNight: isAnimalNightHour3D(Math.floor(state.gameMinutes / 60) % 24),
+        noises: noiseEvents,
+        zombies,
+        day: state.day,
+        onFled: (kind: AnimalKind3D) => showToast(`👀 Có ${ANIMAL_NAME_3D[kind]} hoang gần đây!`),
+      },
     );
+    noiseEvents = [];
+    // loop6-animals: respawn trickle (rabbits back to the day's
+    // target, one doe when the herd is gone).
+    animalTrickleT += dt;
+    if (animalTrickleT >= ANIMALS3D.respawnIntervalSec) {
+      animalTrickleT = 0;
+      trickleAnimals();
+    }
     // loop2-radio: trực thăng sâu — đang bay thì mỗi ~1s kéo zombie
     // trong 40m về phía người chơi (tiếng ồn 130m đã kéo xa hơn
     // trong world3d); vừa bay đi thì để lại nhóm nhỏ lảng vảng
@@ -4290,8 +4487,10 @@ function animate(): void {
       ? `🚲 [V] Lên xe đạp ${nearV.name} (${vehicleCondText(nearV)}) · [E] Sửa xe / Mở giỏ`
       : `🏍️ [V] Lái ${nearV.name} (Xăng ${Math.round(nearV.fuel)}% · ${vehicleCondText(nearV)})${needsHotwire(nearV) ? ' · 🔑 Không chìa — [E] Kích điện' : ' · [E] Sửa xe / Mở cốp / Hút xăng'}`;
     // loop1-farming: fishing progress wins over the farm prompt (the
-    // cast is already out); otherwise show dig/plant/water/harvest.
+    // cast is already out); a carcass in reach wins over farm/forage
+    // (loop6-animals step 8b sits before farming in tryInteractE).
     if (fishing) promptText = `🎣 Đang câu... ${Math.min(99, Math.floor(((Date.now() - fishing.startedAt) / fishing.waitMs) * 100))}% — đứng yên!`;
+    else if (!promptText) { const cb = butcherPromptText(); if (cb) promptText = cb; }
     else if (!promptText) { const ft = farmPromptText(); if (ft) promptText = ft; }
     // loop2-cooking: campfire prompt when nothing else claims [E].
     if (!promptText) {

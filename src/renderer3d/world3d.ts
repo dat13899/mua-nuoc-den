@@ -4,17 +4,40 @@
 
 import * as THREE from 'three';
 import type { GameMap } from '../mapData';
+import { pointInPoly, polyBBox } from '../iso';
 import { insideAnyWater } from '../zombies';
+import {
+  ANIMALS3D, ANIMAL_HP_3D, newAnimal3D,
+  pickAnimalSpawn3D, pickFawnNearDoe3D, pickHerdComposition3D,
+  pruneCarcasses3D, rabbitCountForDay3D, tickAnimal3D,
+  type Animal3DState, type AnimalCarcass3D, type AnimalKind3D, type HerdAlarm3D,
+} from './animals3d';
 
-export interface Animal3D {
-  kind: 'rabbit' | 'deer';
-  x: number;
-  z: number;
-  vx: number;
-  vz: number;
-  hp: number;
-  alive: boolean;
-  phase: number;
+/** Live-animal runtime state (pure fields from animals3d.ts). */
+export type Animal3D = Animal3DState;
+
+export interface AnimalOpts3D {
+  /** true inside the night window (22:00–05:00) */
+  isNight: boolean;
+  /** live loud noises this frame (gunshots etc.) — wake sleepers */
+  noises: { x: number; z: number; radius: number }[];
+  /** live zombies (animals flee ones that wander close; zombies
+   *  never chase animals) */
+  zombies: { x: number; z: number; alive: boolean }[];
+  /** in-game day (stamped on carcasses for the save store) */
+  day: number;
+  /** first-sighting notice (once per kind per zone): "Có thỏ!" */
+  onFled?: (kind: AnimalKind3D) => void;
+}
+
+/** Is (x, z) inside a park/grass landuse polygon? Same convention
+ *  as main3d's isOnForageGround (poly y = world z). */
+export function isGrassPoint3D(map: GameMap, x: number, z: number): boolean {
+  for (const lu of map.landuse ?? []) {
+    if (lu.kind !== 'park' && lu.kind !== 'grass') continue;
+    if (pointInPoly(x, z, lu.poly)) return true;
+  }
+  return false;
 }
 
 export interface AllyNPC3D {
@@ -37,11 +60,20 @@ export interface Bunker3D {
 
 export class LivingWorld3D {
   public animals: Animal3D[] = [];
+  /** dead animals waiting to be butchered (loop6-animals) */
+  public carcasses: AnimalCarcass3D[] = [];
   public npcs: AllyNPC3D[] = [];
   public bunkers: Bunker3D[] = [];
+  /** herd centre for the deer anchor (null when no live herd) */
+  private herdCentre: { x: number; z: number } | null = null;
+  private nextAnimalId = 1;
+  private nextCarcassId = 1;
+  private fledNoticed = new Set<AnimalKind3D>();
 
   private rabbitMesh: THREE.InstancedMesh;
   private deerMesh: THREE.InstancedMesh;
+  private fawnMesh: THREE.InstancedMesh;
+  private carcassMesh: THREE.InstancedMesh;
   private worldGroup = new THREE.Group();
   private heliGroup: THREE.Group;
   private heliRotor: THREE.Mesh;
@@ -55,8 +87,10 @@ export class LivingWorld3D {
   private heliNoiseRadius = 95;
   private dummy = new THREE.Object3D();
 
-  private readonly MAX_RABBITS = 18;
-  private readonly MAX_DEER = 10;
+  private readonly MAX_RABBITS = 9;
+  private readonly MAX_DEER = 6;
+  private readonly MAX_FAWNS = 4;
+  private readonly MAX_CARCASSES = 20;
 
   constructor(private readonly scene: THREE.Scene) {
     this.scene.add(this.worldGroup);
@@ -72,6 +106,20 @@ export class LivingWorld3D {
     this.deerMesh = new THREE.InstancedMesh(dGeo, dMat, this.MAX_DEER);
     this.deerMesh.castShadow = true;
     this.scene.add(this.deerMesh);
+
+    // loop6-animals: fawns are small deer (same brown, half scale).
+    const fGeo = new THREE.BoxGeometry(0.45, 0.6, 0.85);
+    const fMat = new THREE.MeshLambertMaterial({ color: 0xb0824f });
+    this.fawnMesh = new THREE.InstancedMesh(fGeo, fMat, this.MAX_FAWNS);
+    this.fawnMesh.castShadow = true;
+    this.scene.add(this.fawnMesh);
+
+    // loop6-animals: carcasses lie flat (dark red-brown box).
+    const cGeo = new THREE.BoxGeometry(0.6, 0.3, 1.0);
+    const cMat = new THREE.MeshLambertMaterial({ color: 0x6b2d1e });
+    this.carcassMesh = new THREE.InstancedMesh(cGeo, cMat, this.MAX_CARCASSES);
+    this.carcassMesh.castShadow = true;
+    this.scene.add(this.carcassMesh);
 
     // 3D Helicopter Event Mesh
     this.heliGroup = new THREE.Group();
@@ -101,23 +149,97 @@ export class LivingWorld3D {
     playerX: number,
     playerZ: number,
     hitBuilding: (x: number, z: number) => boolean,
+    opts?: {
+      day?: number;
+      /** live animals stored for this zone (restored, not respawned) */
+      storedAnimals?: Animal3D[];
+      /** carcasses stored for this zone */
+      storedCarcasses?: AnimalCarcass3D[];
+    },
   ): void {
     this.clear();
+    const day = opts?.day ?? 1;
 
-    // 1) Wildlife: rabbits & deer in parks / outskirts
-    for (let i = 0; i < this.MAX_RABBITS + this.MAX_DEER; i++) {
-      const r = map.roads[(i * 31 + 11) % map.roads.length];
-      const pt = r.pts[0];
-      const ox = pt[0] + ((i % 2 === 0 ? 1 : -1) * 6);
-      const oz = pt[1] + ((i % 3 === 0 ? 1 : -1) * 6);
-      if (insideAnyWater(map, ox, oz) || hitBuilding(ox, oz)) continue;
-      const isDeer = i >= this.MAX_RABBITS;
-      this.animals.push({
-        kind: isDeer ? 'deer' : 'rabbit',
-        x: ox, z: oz,
-        vx: (Math.random() - 0.5) * 2, vz: (Math.random() - 0.5) * 2,
-        hp: isDeer ? 45 : 18, alive: true, phase: i * 1.1,
-      });
+    // 1) Wildlife (loop6-animals): rabbits scattered on park/grass
+    // landuse + ONE deer herd on open grass — or the zone's stored
+    // animals when the save has them (per-zone store, gen-vanish
+    // pattern: a teleport never respawns the population).
+    if (opts?.storedAnimals && opts.storedAnimals.length > 0) {
+      for (const s of opts.storedAnimals) {
+        if (s.kind !== 'rabbit' && s.kind !== 'deer' && s.kind !== 'fawn') continue;
+        const a = newAnimal3D(this.nextAnimalId++, s.kind, s.x, s.z, Math.random, { sex: s.sex, motherId: s.motherId });
+        a.hp = Math.max(1, Math.min(ANIMAL_HP_3D[s.kind], s.hp || ANIMAL_HP_3D[s.kind]));
+        a.phase = s.phase ?? a.phase;
+        a.seed = s.seed ?? a.seed;
+        this.animals.push(a);
+      }
+      for (const c of opts.storedCarcasses ?? []) {
+        if (c.kind !== 'rabbit' && c.kind !== 'deer' && c.kind !== 'fawn') continue;
+        this.carcasses.push({ id: this.nextCarcassId++, kind: c.kind, x: c.x, z: c.z, bornDay: c.bornDay ?? day });
+      }
+      this.carcasses = pruneCarcasses3D(this.carcasses);
+      this.herdCentre = this.computeHerdCentre();
+    } else {
+      const grassPolys = (map.landuse ?? []).filter((lu) => lu.kind === 'park' || lu.kind === 'grass');
+      const acceptGrass = (x: number, z: number): boolean =>
+        isGrassPoint3D(map, x, z) && !insideAnyWater(map, x, z) && !hitBuilding(x, z);
+      const randomGrassPoint = (): { x: number; z: number } => {
+        if (grassPolys.length === 0) return { x: 0, z: 0 };
+        const lu = grassPolys[Math.floor(Math.random() * grassPolys.length)];
+        const bb = polyBBox(lu.poly);
+        return {
+          x: bb.minX + Math.random() * (bb.maxX - bb.minX),
+          z: bb.minY + Math.random() * (bb.maxY - bb.minY),
+        };
+      };
+      // Rabbits: 5 + 1 per erosion stage, on grass / near water.
+      const rabbitTarget = Math.min(this.MAX_RABBITS, rabbitCountForDay3D(day));
+      for (let i = 0; i < rabbitTarget; i++) {
+        const p = pickAnimalSpawn3D(randomGrassPoint, acceptGrass, playerX, playerZ, ANIMALS3D.rabbitSpawnMinPlayerDist);
+        const spot = p ?? this.roadOffsetSpot(map, playerX, playerZ, hitBuilding, i);
+        if (!spot) continue;
+        this.animals.push(newAnimal3D(this.nextAnimalId++, 'rabbit', spot.x, spot.z, Math.random));
+      }
+      // One deer herd on OPEN grass (8 m ring all grass — a wide
+      // lawn / big park / lake shore, not a 1 m strip).
+      const herd = pickHerdComposition3D(Math.random);
+      const centre = this.pickHerdCentre(map, playerX, playerZ, hitBuilding);
+      if (centre) {
+        this.herdCentre = centre;
+        const does: Animal3D[] = [];
+        const ringSpot = (minR: number, maxR: number, cx: number, cz: number): { x: number; z: number } | null => {
+          for (let t = 0; t < 20; t++) {
+            const a = Math.random() * Math.PI * 2;
+            const r = minR + Math.random() * (maxR - minR);
+            const x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r;
+            if (acceptGrass(x, z)) return { x, z };
+          }
+          return null;
+        };
+        for (let i = 0; i < herd.bucks; i++) {
+          const s = ringSpot(2, 8, centre.x, centre.z) ?? centre;
+          this.animals.push(newAnimal3D(this.nextAnimalId++, 'deer', s.x, s.z, Math.random, { sex: 'buck' }));
+        }
+        for (let i = 0; i < herd.does; i++) {
+          const s = ringSpot(2, 8, centre.x, centre.z) ?? centre;
+          const doe = newAnimal3D(this.nextAnimalId++, 'deer', s.x, s.z, Math.random, { sex: 'doe' });
+          this.animals.push(doe);
+          does.push(doe);
+        }
+        for (let i = 0; i < herd.fawns; i++) {
+          const mother = does[i % Math.max(1, does.length)];
+          let spot: { x: number; z: number } | null = null;
+          if (mother) {
+            spot = pickFawnNearDoe3D(() => {
+              const a = Math.random() * Math.PI * 2;
+              const r = 2 + Math.random() * 2;
+              return { x: mother.x + Math.cos(a) * r, z: mother.z + Math.sin(a) * r };
+            }, acceptGrass);
+          }
+          const s = spot ?? ringSpot(2, 8, centre.x, centre.z) ?? centre;
+          this.animals.push(newAnimal3D(this.nextAnimalId++, 'fawn', s.x, s.z, Math.random, { motherId: mother?.id }));
+        }
+      }
     }
 
     // 2) 3 Allied NPC Survivors (Colony Companions!)
@@ -189,6 +311,118 @@ export class LivingWorld3D {
     }
   }
 
+  /** Fallback spawn spot when a zone has (almost) no grass: the old
+   *  road-offset point (6 m off a road start), kept only so a
+   *  grass-poor zone still gets some rabbits instead of none. */
+  private roadOffsetSpot(
+    map: GameMap,
+    playerX: number,
+    playerZ: number,
+    hitBuilding: (x: number, z: number) => boolean,
+    i: number,
+  ): { x: number; z: number } | null {
+    if (map.roads.length === 0) return null;
+    const r = map.roads[(i * 31 + 11) % map.roads.length];
+    const pt = r.pts[0];
+    const ox = pt[0] + ((i % 2 === 0 ? 1 : -1) * 6);
+    const oz = pt[1] + ((i % 3 === 0 ? 1 : -1) * 6);
+    if (insideAnyWater(map, ox, oz) || hitBuilding(ox, oz)) return null;
+    if (Math.hypot(ox - playerX, oz - playerZ) < ANIMALS3D.rabbitSpawnMinPlayerDist) return null;
+    return { x: ox, z: oz };
+  }
+
+  /** Herd centre: an open-grass spot whose 8 m ring is all grass
+   *  (2D DEER_OPEN_GRASS_RADIUS — a wide lawn / big park / lake
+   *  shore). Falls back to any grass point, else null (no herd
+   *  this zone). */
+  private pickHerdCentre(
+    map: GameMap,
+    playerX: number,
+    playerZ: number,
+    hitBuilding: (x: number, z: number) => boolean,
+  ): { x: number; z: number } | null {
+    const grassPolys = (map.landuse ?? []).filter((lu) => lu.kind === 'park' || lu.kind === 'grass');
+    if (grassPolys.length === 0) return null;
+    const isOpenGrass = (x: number, z: number): boolean => {
+      if (!isGrassPoint3D(map, x, z) || insideAnyWater(map, x, z) || hitBuilding(x, z)) return false;
+      for (let a = 0; a < 8; a++) {
+        const rx = x + Math.cos((a * Math.PI) / 4) * ANIMALS3D.openGrassRadius;
+        const rz = z + Math.sin((a * Math.PI) / 4) * ANIMALS3D.openGrassRadius;
+        if (!isGrassPoint3D(map, rx, rz)) return false;
+      }
+      return true;
+    };
+    let fallback: { x: number; z: number } | null = null;
+    for (let t = 0; t < 60; t++) {
+      const lu = grassPolys[Math.floor(Math.random() * grassPolys.length)];
+      const bb = polyBBox(lu.poly);
+      const x = bb.minX + Math.random() * (bb.maxX - bb.minX);
+      const z = bb.minY + Math.random() * (bb.maxY - bb.minY);
+      if (Math.hypot(x - playerX, z - playerZ) < ANIMALS3D.deerSpawnMinPlayerDist) continue;
+      if (isOpenGrass(x, z)) return { x, z };
+      if (!fallback && isGrassPoint3D(map, x, z) && !insideAnyWater(map, x, z) && !hitBuilding(x, z)) fallback = { x, z };
+    }
+    return fallback;
+  }
+
+  /** Centroid of the live adult deer — the herd anchor after a
+   *  restore (null when no live adults). */
+  private computeHerdCentre(): { x: number; z: number } | null {
+    const adults = this.animals.filter((a) => a.alive && a.kind === 'deer');
+    if (adults.length === 0) return null;
+    let x = 0, z = 0;
+    for (const a of adults) { x += a.x; z += a.z; }
+    return { x: x / adults.length, z: z / adults.length };
+  }
+
+  /** Spawn one animal (respawn trickle from main3d). Returns the
+   *  animal, or null when the kind is already at its cap. */
+  spawnAnimal(kind: AnimalKind3D, x: number, z: number, opts?: { sex?: 'buck' | 'doe'; motherId?: number }): Animal3D | null {
+    const cap = kind === 'rabbit' ? this.MAX_RABBITS : kind === 'deer' ? this.MAX_DEER : this.MAX_FAWNS;
+    const live = this.animals.filter((a) => a.alive && a.kind === kind).length;
+    if (live >= cap) return null;
+    const a = newAnimal3D(this.nextAnimalId++, kind, x, z, Math.random, opts);
+    this.animals.push(a);
+    return a;
+  }
+
+  /** Live animals (for the save snapshot in main3d). */
+  liveAnimals(): Animal3D[] {
+    return this.animals;
+  }
+
+  /** Replace the live animals + carcasses with a zone's stored ones
+   *  (loadZone restore path — the fresh spawn from spawnForMap is
+   *  discarded). */
+  restoreAnimals(animals: Animal3D[], carcasses: AnimalCarcass3D[]): void {
+    this.animals = animals.map((s) => {
+      const a = newAnimal3D(this.nextAnimalId++, s.kind, s.x, s.z, Math.random, { sex: s.sex, motherId: s.motherId });
+      a.hp = Math.max(1, Math.min(ANIMAL_HP_3D[s.kind], s.hp || ANIMAL_HP_3D[s.kind]));
+      a.phase = s.phase ?? a.phase;
+      a.seed = s.seed ?? a.seed;
+      return a;
+    });
+    this.carcasses = pruneCarcasses3D(carcasses.map((c) => ({ id: this.nextCarcassId++, kind: c.kind, x: c.x, z: c.z, bornDay: c.bornDay ?? 1 })));
+    this.herdCentre = this.computeHerdCentre();
+  }
+
+  /** Nearest butcherable carcass within maxD metres, else null. */
+  nearestCarcass(x: number, z: number, maxD: number): AnimalCarcass3D | null {
+    let best: AnimalCarcass3D | null = null;
+    let bd = maxD;
+    for (const c of this.carcasses) {
+      const d = Math.hypot(c.x - x, c.z - z);
+      if (d < bd) { bd = d; best = c; }
+    }
+    return best;
+  }
+
+  /** Remove a carcass (after butchering). */
+  removeCarcass(id: number): void {
+    const i = this.carcasses.findIndex((c) => c.id === id);
+    if (i >= 0) this.carcasses.splice(i, 1);
+  }
+
   triggerHelicopter(playerX: number, playerZ: number, opts?: { durationSec?: number; noiseRadius?: number }): void {
     this.heliActive = true;
     this.heliT = 0;
@@ -209,37 +443,76 @@ export class LivingWorld3D {
     findNearestZombie: (x: number, z: number, maxD: number) => { x: number; z: number; hit: (dmg: number) => void } | null,
     spawnTracer: (ax: number, az: number, bx: number, bz: number) => void,
     alertZombies: (x: number, z: number, r: number) => void,
+    animalOpts?: AnimalOpts3D,
   ): void {
-    // 1) Update Wildlife (flee from player)
-    let rIdx = 0, dIdx = 0;
+    // 1) Update Wildlife (loop6-animals): the pure tick in
+    // animals3d.ts — wander / graze / sleep / flee, herd alarm,
+    // fawns anchored to their mother, herd adults to the centre.
+    // Zombies never hunt animals (B42) — they only scare ones that
+    // wander close. The herd centre drifts with the live adults so
+    // the anchor follows the herd instead of a stale point.
+    const liveZombies = animalOpts?.zombies ?? [];
+    const alarms: HerdAlarm3D[] = [];
+    for (const a of this.animals) {
+      if (!a.alive || a.state !== 'flee' || a.kind === 'rabbit' || !a.fleeThreat) continue;
+      alarms.push({ x: a.x, z: a.z, tx: a.fleeThreat.x, tz: a.fleeThreat.z });
+    }
+    if (this.herdCentre) {
+      const c = this.computeHerdCentre();
+      if (c) this.herdCentre = c;
+    }
+    let rIdx = 0, dIdx = 0, fIdx = 0;
     for (const a of this.animals) {
       if (!a.alive) continue;
-      const dx = a.x - playerX, dz = a.z - playerZ;
-      const dist = Math.hypot(dx, dz);
-      if (dist < 16) {
-        const sp = a.kind === 'deer' ? 7.5 : 5.5;
-        a.vx = (dx / (dist || 1)) * sp;
-        a.vz = (dz / (dist || 1)) * sp;
-      } else if (Math.random() < dt * 0.5) {
-        const ang = Math.random() * Math.PI * 2;
-        a.vx = Math.cos(ang) * 1.4;
-        a.vz = Math.sin(ang) * 1.4;
+      let anchor: { x: number; z: number; radius: number } | undefined;
+      if (a.kind === 'fawn' && a.motherId !== undefined) {
+        const mother = this.animals.find((m) => m.id === a.motherId && m.alive);
+        if (mother) anchor = { x: mother.x, z: mother.z, radius: ANIMALS3D.fawnFollowRadius };
       }
-      const nx = a.x + a.vx * dt, nz = a.z + a.vz * dt;
-      if (!hitBuilding(nx, nz) && !insideAnyWater(map, nx, nz)) {
-        a.x = nx; a.z = nz;
+      if (!anchor && a.kind !== 'rabbit' && this.herdCentre) {
+        anchor = { x: this.herdCentre.x, z: this.herdCentre.z, radius: ANIMALS3D.herdRadius };
+      }
+      const fled = tickAnimal3D(a, dt, {
+        px: playerX, pz: playerZ,
+        zombies: liveZombies,
+        isBlocked: (x, z) => hitBuilding(x, z) || insideAnyWater(map, x, z),
+        isGrass: (x, z) => isGrassPoint3D(map, x, z),
+        isNight: animalOpts?.isNight ?? false,
+        noises: animalOpts?.noises ?? [],
+        alarms,
+        anchor,
+      });
+      if (fled && animalOpts?.onFled && !this.fledNoticed.has(a.kind)) {
+        this.fledNoticed.add(a.kind);
+        animalOpts.onFled(a.kind);
+      }
+      // Pose: graze = head down (pitched forward), sleep = lying on
+      // its side, flee/wander = upright with a hop bob.
+      const isDeer = a.kind === 'deer';
+      const isFawn = a.kind === 'fawn';
+      const baseY = isDeer ? 0.6 : isFawn ? 0.34 : 0.28;
+      const bob = a.state === 'flee' || a.state === 'wander'
+        ? Math.abs(Math.sin(elapsed * 7 + a.phase)) * 0.12 : 0;
+      const moving = a.state === 'flee' || a.state === 'wander';
+      const yaw = moving ? Math.atan2(a.vx, a.vz) : Math.atan2(Math.sin(a.phase), Math.cos(a.phase));
+      if (a.state === 'sleep') {
+        this.dummy.position.set(a.x, isDeer ? 0.34 : isFawn ? 0.22 : 0.18, a.z);
+        this.dummy.rotation.set(0, yaw, Math.PI / 2);
+      } else if (a.state === 'graze') {
+        this.dummy.position.set(a.x, baseY - 0.12, a.z);
+        this.dummy.rotation.set(0.45, yaw, 0);
       } else {
-        a.vx = -a.vx; a.vz = -a.vz;
+        this.dummy.position.set(a.x, baseY + bob, a.z);
+        this.dummy.rotation.set(0, yaw, 0);
       }
-      const bob = Math.abs(Math.sin(elapsed * 7 + a.phase)) * 0.12;
-      this.dummy.position.set(a.x, (a.kind === 'deer' ? 0.6 : 0.28) + bob, a.z);
-      this.dummy.rotation.set(0, Math.atan2(a.vx, a.vz), 0);
       this.dummy.scale.setScalar(1);
       this.dummy.updateMatrix();
       if (a.kind === 'rabbit' && rIdx < this.MAX_RABBITS) {
         this.rabbitMesh.setMatrixAt(rIdx++, this.dummy.matrix);
       } else if (a.kind === 'deer' && dIdx < this.MAX_DEER) {
         this.deerMesh.setMatrixAt(dIdx++, this.dummy.matrix);
+      } else if (a.kind === 'fawn' && fIdx < this.MAX_FAWNS) {
+        this.fawnMesh.setMatrixAt(fIdx++, this.dummy.matrix);
       }
     }
     this.dummy.position.set(0, -50, 0);
@@ -247,8 +520,25 @@ export class LivingWorld3D {
     this.dummy.updateMatrix();
     while (rIdx < this.MAX_RABBITS) this.rabbitMesh.setMatrixAt(rIdx++, this.dummy.matrix);
     while (dIdx < this.MAX_DEER) this.deerMesh.setMatrixAt(dIdx++, this.dummy.matrix);
+    while (fIdx < this.MAX_FAWNS) this.fawnMesh.setMatrixAt(fIdx++, this.dummy.matrix);
     this.rabbitMesh.instanceMatrix.needsUpdate = true;
     this.deerMesh.instanceMatrix.needsUpdate = true;
+    this.fawnMesh.instanceMatrix.needsUpdate = true;
+    // Carcasses lie flat where the animal fell.
+    let cIdx = 0;
+    for (const c of this.carcasses) {
+      if (cIdx >= this.MAX_CARCASSES) break;
+      this.dummy.position.set(c.x, 0.14, c.z);
+      this.dummy.rotation.set(0, c.id * 1.7, 0);
+      this.dummy.scale.set(1, 0.55, 1);
+      this.dummy.updateMatrix();
+      this.carcassMesh.setMatrixAt(cIdx++, this.dummy.matrix);
+    }
+    this.dummy.position.set(0, -50, 0);
+    this.dummy.scale.setScalar(0.01);
+    this.dummy.updateMatrix();
+    while (cIdx < this.MAX_CARCASSES) this.carcassMesh.setMatrixAt(cIdx++, this.dummy.matrix);
+    this.carcassMesh.instanceMatrix.needsUpdate = true;
 
     // 2) Update Allied NPCs (follow player & shoot nearby zombies!)
     for (let i = 0; i < this.npcs.length; i++) {
@@ -300,13 +590,22 @@ export class LivingWorld3D {
     }
   }
 
-  hitAnimalNear(x: number, z: number, radius: number, dmg: number): 'rabbit' | 'deer' | null {
+  /** Damage animals near (x, z). Returns the kind when one DIES
+   *  (the caller shows the butcher hint) — a kill leaves a carcass
+   *  on the ground instead of meat straight into the bag (2D: a
+   *  wounded animal flees and the corpse appears where it dies;
+   *  here the corpse appears where it falls, [E] to butcher). */
+  hitAnimalNear(x: number, z: number, radius: number, dmg: number, day = 1): AnimalKind3D | null {
     for (const a of this.animals) {
       if (!a.alive) continue;
       if (Math.hypot(a.x - x, a.z - z) <= radius) {
         a.hp -= dmg;
         if (a.hp <= 0) {
           a.alive = false;
+          this.carcasses.push({ id: this.nextCarcassId++, kind: a.kind, x: +a.x.toFixed(1), z: +a.z.toFixed(1), bornDay: day });
+          this.carcasses = pruneCarcasses3D(this.carcasses);
+          // A dead herd adult no longer anchors the herd.
+          if (a.kind === 'deer') this.herdCentre = this.computeHerdCentre();
           return a.kind;
         }
       }
@@ -317,6 +616,9 @@ export class LivingWorld3D {
   clear(): void {
     while (this.worldGroup.children.length > 0) this.worldGroup.remove(this.worldGroup.children[0]);
     this.animals = [];
+    this.carcasses = [];
+    this.herdCentre = null;
+    this.fledNoticed.clear();
     this.npcs = [];
     this.bunkers = [];
     this.heliActive = false;
