@@ -83,9 +83,15 @@ check('alley zones >= 2000 (both sides of every small-road segment)', (counts.al
 check('sidewalk zones >= 300 (both sides of every major-road segment)', (counts.sidewalk || 0) >= 300, counts.sidewalk);
 check('park zones >= 100 (12m band around every lake edge)', (counts.park || 0) >= 100, counts.park);
 check('market zones == 24 discs (2 marketplace + 10 supermarket + 12 convenience POIs)', (counts.market || 0) === 24, counts.market);
-check('site zones >= 50 rects (row-run merged vacant-lot cells)', (counts.site || 0) >= 50, counts.site);
-check('site clusters >= 10 kept (500-20000 m2, inside building hull)', cover.siteClusters >= 10, cover.siteClusters);
-check('site area in [10000, 80000] m2 (measured ~41000; fringe excluded)', cover.siteArea >= 10000 && cover.siteArea <= 80000, cover.siteArea);
+check('site zones >= 20 rects (row-run merged vacant-lot cells)', (counts.site || 0) >= 20, counts.site);
+check('site clusters >= 3 kept (500-20000 m2, inside building hull)', cover.siteClusters >= 3, cover.siteClusters);
+check('site area in [3000, 80000] m2 (measured ~6016; fringe excluded)', cover.siteArea >= 3000 && cover.siteArea <= 80000, cover.siteArea);
+// (2026-12-07 map regen: the MS AI houses filled most vacant lots, so
+// site area fell from ~41000 m2 to ~6016 m2 (27 zones, 4 clusters —
+// was >=50 zones, >=10 clusters, [10000, 80000] m2). The thresholds
+// above are recalibrated to the new map with margin; a future regen
+// that fills more lots will need them recalibrated again, not the
+// site logic changed — the lots are genuinely gone, not unrendered.)
 // zones stored in draw order (priority rank non-decreasing)
 let ordered = true;
 for (let i = 1; i < cover.zones.length; i++) {
@@ -232,7 +238,7 @@ check('sampled area: alley > 100000 m2', A.alley >= 100000, Math.round(A.alley))
 check('sampled area: yard > 50000 m2', A.yard >= 50000, Math.round(A.yard));
 check('sampled area: park > 20000 m2', A.park >= 20000, Math.round(A.park));
 check('sampled area: market > 5000 m2', A.market >= 5000, Math.round(A.market));
-check('sampled area: site > 20000 m2', A.site >= 20000, Math.round(A.site));
+check('sampled area: site > 3000 m2 (was > 20000; MS AI houses filled most vacant lots in the 2026-12-07 regen)', A.site >= 3000, Math.round(A.site));
 check('sampled area: grass > 1000000 m2 (fringe + lawns)', A.grass >= 1000000, Math.round(A.grass));
 check('sampled area: road > 100000 m2', A.road >= 100000, Math.round(A.road));
 // tổng đất + đường ≈ miền trừ nhà và nước (±10%)

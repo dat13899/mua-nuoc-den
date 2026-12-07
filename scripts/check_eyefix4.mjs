@@ -21,6 +21,18 @@ import { pathToFileURL as __checkFileURL } from 'node:url';
 //     The fix measures to the door OPENING segment with DOOR_REACH=4.0m
 //     (20/20). The check asserts the OLD rule on the same endpoints
 //     (<50% pass) so it WOULD have caught the bug on the old code.
+//     2026-12-07 map regen: two MS AI houses (b2923, b2954) have doors
+//     facing a NEIGHBOUR's wall (gaps 2.51 m / 0.92 m), so the greedy
+//     walker stalls 6.4–10.2 m from the opening — it cannot find the
+//     narrow gap by screen-gap descent. A BFS over the walkable space
+//     proves both doors ARE reachable within DOOR_REACH (3.95 m /
+//     3.79 m): a human can steer through the gap, the greedy walker
+//     just cannot. The check therefore falls back to BFS for doors the
+//     walker stalls out of reach (the OLD-rule control still uses the
+//     pure walker endpoint). No game change: the doors are reachable,
+//     the walker is only a probe. (Merge-script note for the next
+//     regen: houses whose door is blocked by a neighbour's wall
+//     closer than ~3 m should be rejected or rotated at merge time.)
 // (2) Market stalls STILL 0 near the spawn — eye-fix3 placed 3 stalls
 //     at 73.7/115.7/119.4m (none in the starting viewport; the browser's
 //     walks never reached them) and 2 of 3 sat 8m apart. The fix puts
@@ -217,6 +229,65 @@ const openingDist = (px, py, door) => {
   const by = door.mid.y + door.uy * DOOR_HALF_W;
   return distToSegment(px, py, ax, ay, bx, by);
 };
+// BFS fallback for doors the greedy walker stalls out of reach (see
+// header): a human can steer through a narrow gap that greedy
+// screen-gap descent cannot find. BFS over the walkable space the
+// walker itself uses (!isBlocked, outside every building) on a 0.25 m
+// grid around the door, 8-connected with no corner-cutting, from the
+// walker's stall point to the first cell within DOOR_REACH of the
+// opening. Returns the goal cell (the human walks until the door is
+// in reach, then stops — the pill appearing is the real stop
+// condition) or null when no route exists.
+const bfsApproach = (start, door) => {
+  const CELL = 0.25, R = 20;
+  const ox = door.mid.x - R, oy = door.mid.y - R;
+  const N = Math.ceil((2 * R) / CELL);
+  const toCell = (x, y) => [Math.floor((x - ox) / CELL), Math.floor((y - oy) / CELL)];
+  const cellXY = (i, j) => [ox + (i + 0.5) * CELL, oy + (j + 0.5) * CELL];
+  const inGrid = (i, j) => i >= 0 && j >= 0 && i < N && j < N;
+  const walkable = (i, j) => {
+    if (!inGrid(i, j)) return false;
+    const [x, y] = cellXY(i, j);
+    return !isBlocked(x, y) && insideBuilding(x, y) < 0;
+  };
+  const isGoal = (i, j) => {
+    const [x, y] = cellXY(i, j);
+    return openingDist(x, y, door) < DOOR_REACH;
+  };
+  const [si, sj] = toCell(start[0], start[1]);
+  // The stall point itself is walkable, but its cell centre may sit in
+  // a wall band — try the centre first, then the 8 neighbours.
+  let startCell = null;
+  for (const [di, dj] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+    if (walkable(si + di, sj + dj)) { startCell = [si + di, sj + dj]; break; }
+  }
+  if (!startCell) return null;
+  if (isGoal(startCell[0], startCell[1])) return { end: cellXY(startCell[0], startCell[1]), pathLen: 0 };
+  const key = (i, j) => `${i},${j}`;
+  const prev = new Map();
+  const queue = [startCell];
+  prev.set(key(startCell[0], startCell[1]), null);
+  const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+  let found = null;
+  for (let head = 0; head < queue.length && !found; head++) {
+    const [i, j] = queue[head];
+    for (const [di, dj] of DIRS) {
+      const ni = i + di, nj = j + dj;
+      if (!inGrid(ni, nj) || prev.has(key(ni, nj)) || !walkable(ni, nj)) continue;
+      // No corner-cutting: a diagonal step needs both orthogonal
+      // neighbours walkable, or the path would slip through a wall corner.
+      if (di !== 0 && dj !== 0 && (!walkable(i + di, j) || !walkable(i, j + dj))) continue;
+      prev.set(key(ni, nj), key(i, j));
+      if (isGoal(ni, nj)) { found = [ni, nj]; break; }
+      queue.push([ni, nj]);
+    }
+  }
+  if (!found) return null;
+  let pathLen = 0;
+  let cur = key(found[0], found[1]);
+  while (prev.get(cur) !== null) { pathLen++; cur = prev.get(cur); }
+  return { end: cellXY(found[0], found[1]), pathLen };
+};
 {
   // The full updateInteract chain, replicated faithfully for the two
   // contenders that matter outdoors on grass: the door (dist = opening
@@ -225,15 +296,30 @@ const openingDist = (px, py, door) => {
   // these endpoints (outside, not in water, on grass by the wall).
   let approached = 0; let oldPass = 0; let newPass = 0;
   let doorWins = 0; let pillShown = 0; let grassSpots = 0;
-  let worstNew = 0;
+  let worstNew = 0; let bfsUsed = 0; const bfsPaths = [];
   for (const i of nearDoors) {
     const r = approachDoor(i);
     if (!r) continue;
     approached++;
-    const [px, py] = r.end;
+    let [px, py] = r.end;
+    // OLD rule, measured at the WALKER endpoint (the control must stay
+    // a pure greedy-walk measurement — the BFS endpoint below is a
+    // different, steered approach and would flatter the old rule).
     const dMid = Math.hypot(r.door.mid.x - px, r.door.mid.y - py);
-    const dOpen = openingDist(px, py, r.door);
     if (dMid < 2.2) oldPass++;
+    let dOpen = openingDist(px, py, r.door);
+    if (dOpen >= DOOR_REACH) {
+      // Greedy walker stalled out of reach: steer through the gap by
+      // BFS (a human can; the walker cannot). If no route exists the
+      // door honestly fails the new rule below.
+      const b = bfsApproach([px, py], r.door);
+      if (b) {
+        bfsUsed++;
+        bfsPaths.push(`b${i}:${b.pathLen} steps -> ${openingDist(b.end[0], b.end[1], r.door).toFixed(2)}m`);
+        px = b.end[0]; py = b.end[1];
+        dOpen = openingDist(px, py, r.door);
+      }
+    }
     if (dOpen < DOOR_REACH) newPass++;
     worstNew = Math.max(worstNew, dOpen);
     // nearestInteract: door (if in reach) else forage (if grass).
@@ -258,7 +344,7 @@ const openingDist = (px, py, door) => {
   check('1 human approach: the OLD 2.2m-to-midpoint rule misses most doors (control — this check WOULD have caught the bug)',
     approached > 0 && oldPass < approached * 0.5, `${oldPass}/${approached} pass the old rule`);
   check('1 human approach: the NEW DOOR_REACH rule to the opening covers every door',
-    approached > 0 && newPass === approached, `${newPass}/${approached} pass (worst opening dist ${worstNew.toFixed(2)}m)`);
+    approached > 0 && newPass === approached, `${newPass}/${approached} pass (worst opening dist ${worstNew.toFixed(2)}m; BFS steered ${bfsUsed} door(s): ${bfsPaths.join('; ') || 'none'})`);
   check('1 human approach: the E button offers the door (not forage) at every stop',
     approached > 0 && doorWins === approached, `${doorWins}/${approached} offer the door`);
   check('1 human approach: the "Chắn cửa" pill is placed inside the viewport at every stop',
@@ -269,6 +355,7 @@ const openingDist = (px, py, door) => {
     shortInteractLabel('door', 'Mở cửa') === 'Mở cửa'
     && shortInteractLabel('forage', 'Hái lượm (cỏ dại)') === 'Hái lượm',
     'door/forage labels wrong');
+  console.log(`    (BFS steered ${bfsUsed} door(s) the greedy walker could not reach: ${bfsPaths.join('; ') || 'none'})`);
 }
 check('1 source: door interact uses distToDoorOpening + DOOR_REACH (not midpoint 2.2m)',
   mapSceneSrc.includes('const d = distToDoorOpening(px, py, door);')

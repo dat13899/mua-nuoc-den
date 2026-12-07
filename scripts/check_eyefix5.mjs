@@ -16,7 +16,9 @@ import { pathToFileURL as __checkFileURL } from 'node:url';
 //     north-wall walks at b1400 (red roof, door on the north wall),
 //     106/110 at b1399 (green roof), 59/59 in a 60-building sample end
 //     pressed against the north wall with a faded roof over the player,
-//     0 entries. Fix: a faded building hides its roof (walls stay at
+//     0 entries. (2026-12-07 map regen: those indices are now b1396 /
+//     b1395 — resolved by nearest centroid in the code below, since
+//     roof colours follow the index and changed too.) Fix: a faded building hides its roof (walls stay at
 //     0.5, still reading as an occluder) so the player stands on visible
 //     grass behind the house — the same "no roof" treatment as the
 //     interior cutaway. The source asserts below FAIL on the old code.
@@ -192,7 +194,30 @@ const walk = (sx, sy, tx, ty, speed, dt, doorOpen, maxT = 6) => {
 
 // --- (1) roof via the north side: reproduce + fix --------------------------
 // The two houses the browser named: b1400 (red roof, door on the NORTH
-// wall) and b1399 (green roof, SE of spawn).
+// wall) and b1399 (green roof, SE of spawn) — on the OLD map. The
+// 2026-12-07 map regen (MS AI houses) reordered ALL building indices,
+// so those fixtures are stale: old b1400 is now b1396 (centroid 0.12 m
+// from the old one, roof #9a6a3a now — roofColorFor hashes the index,
+// so a new index means a new colour) and old b1399 is now b1395
+// (centroid 0.04 m away, roof #6a5a4a now). Resolve by NEAREST
+// CENTROID to the recorded old centroid (tolerance 5 m) so the next
+// regen remaps automatically instead of going stale again.
+const findHouseNear = (cx, cy, tol = 5) => {
+  let best = -1, bestD = Infinity;
+  map.buildings.forEach((b, i) => {
+    const c = polyCentroid(b.poly);
+    const d = Math.hypot(c.x - cx, c.y - cy);
+    if (d < bestD) { bestD = d; best = i; }
+  });
+  if (best < 0 || bestD > tol) {
+    throw new Error(`no house near (${cx}, ${cy}) within ${tol} m (nearest ${bestD.toFixed(2)} m) — fixture needs a new recorded centroid`);
+  }
+  return best;
+};
+const H1400 = findHouseNear(12.40, 22.60); // old b1400 -> b1396 on the new map
+const H1399 = findHouseNear(15.80, 38.80); // old b1399 -> b1395 on the new map
+check('1 fixtures: old b1400/b1399 resolve to houses near their recorded centroids',
+  H1400 >= 0 && H1399 >= 0, `b1400->b${H1400} b1399->b${H1399}`);
 const northWallProbe = (bIdx) => {
   const b = map.buildings[bIdx];
   const bb = polyBBox(b.poly);
@@ -210,15 +235,15 @@ const northWallProbe = (bIdx) => {
   }
   return { n, entered, roofOver };
 };
-const p1400 = northWallProbe(1400);
-check('1 b1400 (red roof, north door): wall airtight, 0 entries with doors closed',
+const p1400 = northWallProbe(H1400);
+check('1 b1396 (was b1400; north door): wall airtight, 0 entries with doors closed',
   p1400.entered === 0, `${p1400.entered}/${p1400.n} entered`);
-check('1 b1400: the bug reproduces — most north-wall walks end with a faded roof over the player',
+check('1 b1396: the bug reproduces — most north-wall walks end with a faded roof over the player',
   p1400.roofOver >= Math.floor(p1400.n * 0.8), `${p1400.roofOver}/${p1400.n} roof-over`);
-const p1399 = northWallProbe(1399);
-check('1 b1399 (green roof): wall airtight, 0 entries with doors closed',
+const p1399 = northWallProbe(H1399);
+check('1 b1395 (was b1399): wall airtight, 0 entries with doors closed',
   p1399.entered === 0, `${p1399.entered}/${p1399.n} entered`);
-check('1 b1399: the bug reproduces — most north-wall walks end with a faded roof over the player',
+check('1 b1395: the bug reproduces — most north-wall walks end with a faded roof over the player',
   p1399.roofOver >= Math.floor(p1399.n * 0.8), `${p1399.roofOver}/${p1399.n} roof-over`);
 // Broad sample: north approach on the first 60 buildings.
 {
@@ -240,8 +265,8 @@ check('1 b1399: the bug reproduces — most north-wall walks end with a faded ro
 // (b) control: through an OPEN north door the player gets inside and the
 // cutaway applies — the interior trigger is not broken.
 {
-  const b = map.buildings[1400];
-  const door = getDoor(1400);
+  const b = map.buildings[H1400];
+  const door = getDoor(H1400);
   const sx = door.mid.x + door.nx * 3, sy = door.mid.y + door.ny * 3;
   const c = polyCentroid(b.poly);
   const r = walk(sx, sy, c.x, c.y, 4.2, 1 / 60, true);

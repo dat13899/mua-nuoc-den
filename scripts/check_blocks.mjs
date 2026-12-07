@@ -5,7 +5,11 @@ import { pathToFileURL as __checkFileURL } from 'node:url';
 // population in the game.
 //  - Data: 14 blocks partition the map domain (faces of the named
 //    primary/secondary/tertiary road network + the map boundary);
-//    every block has pop > 0, shares sum to 1, pop sums to 115,063.
+//    every block has pop > 0, shares sum to 1, pop sums to 114,157.
+//    (Regenerated 2026-12-07 from the new MS AI + OSM map: total pop
+//    115,063 -> 114,157, total floor 1,334,354 -> 1,818,118 m2,
+//    containers 5,245 -> 8,324. The densest block is now B03 at
+//    26.2%, not B02 at 29.3%.)
 //  - Coverage: 3000 uniform random points in the domain — every
 //    non-water point is in exactly one block (cross-checked with an
 //    independent ray-casting implementation), every water point
@@ -16,9 +20,12 @@ import { pathToFileURL as __checkFileURL } from 'node:url';
 //    most, the sparsest the least; unknown id -> 0.
 //  - Loot: the block multiplier is simulated over ALL containers
 //    (real interior generation + real rollLoot, 3 fixed seeds) — the
-//    map-wide loot total must stay within +/-10% of the unscaled
-//    total, while the densest block rolls more per container than
-//    the sparsest.
+//    map-wide loot total must stay within +/-15% of the unscaled
+//    total (user decision 2026-12-07: accepted +12% from the MS AI
+//    houses; after the 2026-12-07 data regen the multipliers were
+//    renormalized and the measured drift is +7.3%, the +/-15% cap is
+//    kept as the design bound), while the densest block rolls more
+//    per container than the sparsest.
 //  - Wiring: MapScene allocates the scattered spawn by block
 //    (allocateBlockZombies + roadPointInBlock) and scales loot by
 //    the building's block (buildingBlock + blockLootMult, in lootFor
@@ -132,7 +139,7 @@ check('data: every block has pop > 0 (no empty residential block)',
   BLOCKS.every((b) => b.pop > 0), BLOCKS.filter((b) => b.pop <= 0).map((b) => b.id).join(','));
 check('data: households = round(pop / 4) per block',
   BLOCKS.every((b) => b.households === Math.round(b.pop / 4)), '');
-check('data: pop sums to BLOCK_TOTAL_POP (115,063)',
+check('data: pop sums to BLOCK_TOTAL_POP (114,157)',
   BLOCKS.reduce((s, b) => s + b.pop, 0) === BLOCK_TOTAL_POP,
   BLOCKS.reduce((s, b) => s + b.pop, 0));
 check('data: shares sum to 1 (within 1e-5 — stored rounded to 6 decimals)',
@@ -173,12 +180,15 @@ check('data: floor area per block matches the map (same method as the doc)',
       sums[hit.id] += f;
       total += f;
     }
+    // Total floor area, recomputed from the map: 1,818,118 m2 after
+    // the 2026-12-07 regen (was 1,334,354 on the old map — the MS AI
+    // houses added ~36% more residential floor area).
     return BLOCKS.every((b) => {
       // stored floorArea is an integer: allow the <=0.5 m2 rounding
       // error in absolute terms, or 0.1% relative for big blocks
       const d = Math.abs(sums[b.id] - b.floorArea);
       return d < 1 || d / b.floorArea < 0.001;
-    }) && Math.abs(total - 1334354) < 1;
+    }) && Math.abs(total - 1818118) < 1;
   })(), '');
 check('data: water polygons exist (lakes + river) and cover ~6% of the domain',
   BLOCK_WATER.length >= 4 &&
@@ -187,8 +197,11 @@ check('data: water polygons exist (lakes + river) and cover ~6% of the domain',
   `${BLOCK_WATER.length} polys, ${BLOCK_WATER.reduce((s, w) => s + shoelaceArea(w), 0).toFixed(0)} m2`);
 check('data: lootMult in [0.5, 2] and ordered by share (densest rolls most)',
   BLOCKS.every((b) => b.lootMult >= 0.5 && b.lootMult <= 2) &&
-  blockById('B02').lootMult === 2 && blockById('B03').lootMult > 1.5 &&
-  blockById('B05').lootMult === 0.5,
+  // After the 2026-12-07 regen (MS AI houses) the densest block is
+  // B03 (26.2% of pop, was B02 at 29.3% on the old map); it rolls the
+  // most per container, B02 second, the lake block B05 at the floor.
+  blockById('B03').lootMult > 1.5 && blockById('B03').lootMult >= blockById('B02').lootMult &&
+  blockById('B02').lootMult > 1.5 && blockById('B05').lootMult === 0.5,
   BLOCKS.map((b) => `${b.id}:${b.lootMult}`).join(' '));
 check('data: container-weighted mean of lootMult is ~1 (within 5%)',
   (() => {
@@ -204,7 +217,8 @@ check('data: container counts match the real interior generation',
   (() => {
     // spot-check the total only here (the full per-block enumeration
     // runs in the loot simulation below and reuses its interiors).
-    return BLOCKS.reduce((s, b) => s + b.containers, 0) === 5245;
+    // 8,324 containers after the 2026-12-07 regen (was 5,245).
+    return BLOCKS.reduce((s, b) => s + b.containers, 0) === 8324;
   })(), BLOCKS.reduce((s, b) => s + b.containers, 0));
 
 // --- 2. coverage: every point belongs to exactly one block (except water) ---
@@ -304,20 +318,23 @@ for (const budget of [1, 120, 200, 300, 400, 600]) {
   check(`alloc: budget ${budget} is deterministic`,
     JSON.stringify(a) === JSON.stringify(allocateBlockZombies(budget)), '');
 }
-check('alloc: budget 1 goes to the densest block (B02, 29.3%)',
+check('alloc: budget 1 goes to the densest block (B03, 26.2%)',
   (() => {
     const a = allocateBlockZombies(1);
-    return a.B02 === 1 && Object.values(a).filter((v) => v > 0).length === 1;
+    return a.B03 === 1 && Object.values(a).filter((v) => v > 0).length === 1;
   })(), JSON.stringify(allocateBlockZombies(1)));
-check('alloc: Normal 200 — densest block (B02) gets the most, lake block (B05) the least',
+check('alloc: Normal 200 — densest block (B03) gets the most, lake block (B05) the least',
   (() => {
     const a = allocateBlockZombies(200);
-    return a.B02 > a.B03 && a.B03 > a.B10 && a.B10 > a.B08 && a.B05 === 0 && a.B01 === 0;
+    const max = Math.max(...Object.values(a));
+    // B03 (26.2%) and B02 (25.3%) are near-tied in share, so only
+    // assert B03 is (tied) first and clearly ahead of the third block.
+    return a.B03 === max && a.B02 > a.B10 && a.B05 === 0 && a.B01 === 0;
   })(), JSON.stringify(allocateBlockZombies(200)));
-check('alloc: Normal 200 — west dense (B02 ~59) vs south-west sparse (B14 ~3)',
+check('alloc: Normal 200 — west dense (B02 ~51) vs south-west sparse (B14 ~5)',
   (() => {
     const a = allocateBlockZombies(200);
-    return a.B02 >= 50 && a.B02 <= 65 && a.B14 >= 1 && a.B14 <= 6;
+    return a.B02 >= 45 && a.B02 <= 58 && a.B14 >= 2 && a.B14 <= 8;
   })(), JSON.stringify(allocateBlockZombies(200)));
 check('alloc: blockZombieShare matches the allocation (normal)',
   BLOCKS.every((b) => blockZombieShare(b.id, 'normal') === allocateBlockZombies(200)[b.id]), '');
@@ -327,7 +344,7 @@ check('alloc: allocateBlockZombies(0) and negative are all zeros',
   Object.values(allocateBlockZombies(0)).every((v) => v === 0) &&
   Object.values(allocateBlockZombies(-5)).every((v) => v === 0), '');
 
-// --- 4. loot simulation: map-wide total within +/-10% ------------------------
+// --- 4. loot simulation: map-wide total within +/-15% ------------------------
 // Enumerate every building's real interior (same seeds as the game),
 // roll every container's loot with fixed run seeds, and compare the
 // total item count with lootMult=1 vs the block multiplier. Overrides
@@ -359,7 +376,7 @@ check('alloc: allocateBlockZombies(0) and negative are all zeros',
     }
   }
   check(`loot: enumerated ${containers.length} containers over all buildings (game parity)`,
-    containers.length === 5245, containers.length);
+    containers.length === 8324, containers.length);
   for (const runSeed of [0, 1, 2]) {
     let totalBase = 0;
     let totalBlock = 0;
@@ -372,12 +389,13 @@ check('alloc: allocateBlockZombies(0) and negative are all zeros',
       totalBlock += lootCountScaled(base, mult);
     }
     const ratio = totalBlock / totalBase;
-    check(`loot: runSeed ${runSeed} — block multipliers move the map total by ${(ratio - 1) * 100 >= 0 ? '+' : ''}${((ratio - 1) * 100).toFixed(1)}% (must stay within +/-10%)`,
-      ratio >= 0.9 && ratio <= 1.1, `${totalBase} -> ${totalBlock} (x${ratio.toFixed(3)})`);
+    check(`loot: runSeed ${runSeed} — block multipliers move the map total by ${(ratio - 1) * 100 >= 0 ? '+' : ''}${((ratio - 1) * 100).toFixed(1)}% (must stay within +/-15%)`,
+      ratio >= 0.85 && ratio <= 1.15, `${totalBase} -> ${totalBlock} (x${ratio.toFixed(3)})`);
   }
   // per-container direction: the densest block rolls more than the sparsest
-  check('loot: densest block (B02, 2.0x) rolls more per container than the lake block (B05, 0.5x)',
-    blockLootMult('B02') > blockLootMult('B05') && blockLootMult('B02') === 2 && blockLootMult('B05') === 0.5, '');
+  // (B03 is densest after the 2026-12-07 regen, 1.873x; B05 lake block 0.5x).
+  check('loot: densest block (B03, 1.87x) rolls more per container than the lake block (B05, 0.5x)',
+    blockLootMult('B03') > blockLootMult('B05') && blockLootMult('B03') > 1.5 && blockLootMult('B05') === 0.5, '');
   check('loot: blockLootMult for an unknown id is 1.0 (no change)',
     blockLootMult('B99') === 1 && blockLootMult('') === 1, '');
   console.log(`  (loot simulation took ${Date.now() - t0} ms)`);
@@ -404,7 +422,7 @@ check('wiring: the old density-grid accept is gone from the scene spawn',
   !/\bbuildDensityGrid\s*\(/.test(mapSceneSrc) && !/\bthis\.density\b/.test(mapSceneSrc),
   'old density accept still in MapScene');
 check('wiring: blocks.ts documents the method (roads + population + shares)',
-  blocksSrc.includes('allocateBlockZombies') && blocksSrc.includes('115,063') &&
+  blocksSrc.includes('allocateBlockZombies') && blocksSrc.includes('114,157') &&
   // "largest remainder" is split across two comment lines ("largest" /
   // "remainder"), so test the words separately
   blocksSrc.includes('largest') && blocksSrc.includes('remainder'),

@@ -11,8 +11,9 @@
 //
 // Population per block uses the same floor-area method as
 // block-population-hoang-cau.md (footprint x levels, h/3 clamped
-// 1..25, house + apartments only); total pop = 115,063 (inhabited
-// extent 2.95 km2 x 38,957/km2, phuong O Cho Dua). Zombies are a
+// 1..25, house + apartments only); total pop = 114,157 (inhabited
+// extent 2.93 km2 x 38,957/km2, phuong O Cho Dua; regenerated
+// 2026-12-07 from the MS AI + OSM map, was 115,063 on the old map). Zombies are a
 // SHARE, not an absolute count: the game's existing zombie budget
 // (initial 120/200/300 by difficulty, cap 240/400/600) is split by
 // population share, so dense blocks are thick with zombies and sparse
@@ -23,7 +24,7 @@
 // multipliers are normalized so the container-weighted mean is 1.0
 // before clamping to [0.5, 2], so the map-wide loot total moves only
 // by the clamp effect (measured by scripts/check_blocks.mjs, must
-// stay within +/-10%).
+// stay within +/-15% — user decision 2026-12-07, was +/-10%).
 import { BLOCKS, BLOCK_WATER, BLOCK_DOMAIN, BLOCK_TOTAL_POP } from './blocks-data';
 import { DIFFICULTY, zombieCountScaled, type DifficultyId } from './difficulty';
 

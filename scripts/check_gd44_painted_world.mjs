@@ -1,6 +1,8 @@
 // GĐ44 check (node, no browser) — fix-notextures (2026-12-07): ALL painted
 // Project Zomboid material textures are REMOVED; ground + buildings are FLAT old
-// colors again. This check asserts: the 8 texture files are gone, the loader is
+// colors again — EXCEPT water, which keeps the new #367494 + ripples per the
+// user decision 2026-12-07 (overrides the flat-colour rule for water ONLY).
+// This check asserts: the 8 texture files are gone, the loader is
 // empty, no pattern/glaze code remains, ground + buildings use the exact flat
 // colors from before GĐ44, sprite atlases are untouched, and the chunk/cache
 // wiring in MapScene still works.
@@ -73,8 +75,19 @@ check('fix-notextures: flat cover colors sidewalk #9a9484 / alley #7a7568 / yard
   terrainSrc.includes("park: '#3a6030'") &&
   terrainSrc.includes("market: '#b59a68'") &&
   terrainSrc.includes("site: '#7a6a4e'"));
-check('fix-notextures: water is flat old color #2f6a8a',
-  terrainSrc.includes("ctx.fillStyle = '#2f6a8a'"));
+check('fix-notextures: water keeps the new #367494 + ripples (user decision 2026-12-07, overrides the flat-colour rule for water ONLY)',
+  terrainSrc.includes("ctx.fillStyle = '#367494'") &&
+  terrainSrc.includes("ctx.strokeStyle = 'rgba(190,224,238,0.16)'") &&
+  !terrainSrc.includes("ctx.fillStyle = '#2f6a8a'"));
+// (User decision 2026-12-07: KEEP the new water #367494 + F4map-style
+// ripples from the 3D commit, overriding the flat-colour decision —
+// for WATER ONLY. Every other surface (grass/roads/sidewalk/walls/
+// roofs) stays flat old colours, asserted above/below. The old
+// #2f6a8a must be gone from the chunk water, so a revert is caught.
+// Note: MapScene C.water (0x2f6a8a) is still the old shade — it is
+// only the !chunksReady fallback fill, and the drink/water-bottle
+// item icons reuse the same hex; unifying the fallback is a game
+// decision, not part of this check.)
 check('fix-notextures: roads are flat old colors asphalt #3a3a3e / service #44443e / footway #8a8578 / steps #848278 / dirt #7a6850',
   terrainSrc.includes(": '#3a3a3e'") &&
   terrainSrc.includes("? '#44443e'") &&

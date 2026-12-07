@@ -15,11 +15,13 @@ import { pathToFileURL as __checkFileURL } from 'node:url';
 //     olive (#b8a888 @0.5 over #6a8f4f = #919c6c) — exactly the "roof"
 //     colour the browser reported — and the probe found 107 wall-hits
 //     along b1399's north wall alone (feet to head, all from the house's
-//     OWN faded walls, 0 from neighbours, 0 solid). A large grey-green
+//     OWN faded walls, 0 from neighbours, 0 solid). (2026-12-07 map
+//     regen: that house is now b1395; b1400 is now b1396, b1401 is now
+//     b1397 — resolved by nearest centroid in the code below.) A large grey-green
 //     surface drawn OVER the player reads as a roof under them. (b) the
 //     fade MISSED the east/west ends of a north wall: the player's
 //     screen X sits just outside the building's X range there (probe:
-//     131/1629 hug positions did not fade, e.g. b1399 at (23.78, 31.72)
+//     131/1629 hug positions did not fade, e.g. b1399 (now b1395) at (23.78, 31.72)
 //     — pScreen.x 0.9px past sMaxX), so the roof was drawn SOLID right
 //     next to the player. Fix: (i) a faded building is drawn BEFORE the
 //     player (item depth = pDepth - 0.5), so the player is always on
@@ -59,7 +61,9 @@ import { pathToFileURL as __checkFileURL } from 'node:url';
 //     browser's spot (pressed at the north-west corner). No movement
 //     code change: a wall-following fix would risk the eye-fix3
 //     airtightness guarantee, and the mechanism demonstrably slides in
-//     the common cases. Recorded here as a known limitation.
+//     the common cases. Recorded here as a known limitation. (House
+//     indices in this section are the new ones: b1396 = old b1400,
+//     b1395 = old b1399.)
 // Run: node scripts/check_eyefix6.mjs
 import { buildSync } from 'esbuild';
 import { readFileSync } from 'node:fs';
@@ -300,7 +304,28 @@ check('1 source: the fade branch still sets alpha 0.5 + hideRoof (eye-fix5 kept)
 
 // --- (1) the browser scenario, end-to-end ---------------------------------
 // The two houses the browser tested: b1399 (green roof, the small house
-// at the spawn) and b1400 (red gable roof, door on the north wall).
+// at the spawn) and b1400 (red gable roof, door on the north wall) — on
+// the OLD map. The 2026-12-07 map regen reordered ALL building indices:
+// old b1400 -> b1396, old b1399 -> b1395, old b1401 -> b1397 (all within
+// 0.5 m of their old centroids). Resolve by NEAREST CENTROID so the
+// next regen remaps automatically (same helper as check_eyefix5).
+const findHouseNear = (cx, cy, tol = 5) => {
+  let best = -1, bestD = Infinity;
+  map.buildings.forEach((b, i) => {
+    const c = polyCentroid(b.poly);
+    const d = Math.hypot(c.x - cx, c.y - cy);
+    if (d < bestD) { bestD = d; best = i; }
+  });
+  if (best < 0 || bestD > tol) {
+    throw new Error(`no house near (${cx}, ${cy}) within ${tol} m (nearest ${bestD.toFixed(2)} m) — fixture needs a new recorded centroid`);
+  }
+  return best;
+};
+const H1400 = findHouseNear(12.40, 22.60); // old b1400 -> b1396 on the new map
+const H1399 = findHouseNear(15.80, 38.80); // old b1399 -> b1395 on the new map
+const H1401 = findHouseNear(-7.20, 18.00); // old b1401 -> b1397 on the new map
+check('1 fixtures: old b1400/b1399/b1401 resolve to houses near their recorded centroids',
+  H1400 >= 0 && H1399 >= 0 && H1401 >= 0, `b1400->b${H1400} b1399->b${H1399} b1401->b${H1401}`);
 const northWallProbe = (bIdx) => {
   const b = map.buildings[bIdx];
   const bb = polyBBox(b.poly);
@@ -320,27 +345,34 @@ const northWallProbe = (bIdx) => {
   }
   return { n, entered, roofHits, fadedAfter };
 };
-const p1400 = northWallProbe(1400);
-check('1 b1400 north-wall walks: wall airtight, 0 entries with doors closed',
+const p1400 = northWallProbe(H1400);
+check('1 b1396 (was b1400) north-wall walks: wall airtight, 0 entries with doors closed',
   p1400.entered === 0, `${p1400.entered}/${p1400.n} entered`);
-check('1 b1400 north-wall walks: NO roof polygon in the final draw list covers the sprite',
+check('1 b1396 north-wall walks: NO roof polygon in the final draw list covers the sprite',
   p1400.roofHits === 0, `${p1400.roofHits} roof hits over ${p1400.n} walks`);
-check('1 b1400 north-wall walks: every faded building draws BEFORE the player',
+check('1 b1396 north-wall walks: every faded building draws BEFORE the player',
   p1400.fadedAfter === 0, `${p1400.fadedAfter} faded buildings drawn after the player`);
-const p1399 = northWallProbe(1399);
-check('1 b1399 north-wall walks: wall airtight, 0 entries with doors closed',
+const p1399 = northWallProbe(H1399);
+check('1 b1395 (was b1399) north-wall walks: wall airtight, 0 entries with doors closed',
   p1399.entered === 0, `${p1399.entered}/${p1399.n} entered`);
-check('1 b1399 north-wall walks: NO roof polygon in the final draw list covers the sprite',
+check('1 b1395 north-wall walks: NO roof polygon in the final draw list covers the sprite',
   p1399.roofHits === 0, `${p1399.roofHits} roof hits over ${p1399.n} walks`);
-check('1 b1399 north-wall walks: every faded building draws BEFORE the player',
+check('1 b1395 north-wall walks: every faded building draws BEFORE the player',
   p1399.fadedAfter === 0, `${p1399.fadedAfter} faded buildings drawn after the player`);
 // The corner gap: the exact positions where the OLD fade missed
 // (probe4 noFade list) now fade, and the old condition demonstrably did not.
 {
+  // The corner positions are unchanged (the houses moved <=0.5 m);
+  // only the indices were remapped by the 2026-12-07 regen. One
+  // position moved: the b1401 corner (-5.09, 11.71) now sits 2.8 px
+  // INSIDE the new b1397's screen X range, so the OLD fade triggers
+  // there too and the control loses its meaning. Nudged east to
+  // -4.50 (old fade misses by 5.4 px, new fade hits with 25 px spare)
+  // — same north-wall end, same corner-gap mechanism.
   const corners = [
-    [23.78, 31.72, 1399], [24.03, 31.70, 1399],
-    [19.84, 18.71, 1400], [20.09, 18.69, 1400],
-    [-5.09, 11.71, 1401],
+    [23.78, 31.72, H1399], [24.03, 31.70, H1399],
+    [19.84, 18.71, H1400], [20.09, 18.69, H1400],
+    [-4.50, 11.71, H1401],
   ];
   let newFaded = 0, oldFaded = 0;
   for (const [x, y, bi] of corners) {
@@ -406,8 +438,8 @@ check('1 b1399 north-wall walks: every faded building draws BEFORE the player',
   const GRASS = 0x6a8f4f;
   check('1 faded-wall blend explains the browser roof colour (beige #b8a888 @0.5 over grass = #919c6c, grey-green/olive)',
     blend(0xb8a888, GRASS) === 0x919c6c, hex(blend(0xb8a888, GRASS)));
-  check('1 faded-wall blend (b1400 wall #b1a48a @0.5 over grass = #8e9a6d)',
-    blend(0xb1a48a, GRASS) === 0x8e9a6d, hex(blend(0xb1a48a, GRASS)));
+  check('1 faded-wall blend (b1396 wall #c4b49a @0.5 over grass = #97a275)',
+    blend(0xc4b49a, GRASS) === 0x97a275, hex(blend(0xc4b49a, GRASS)));
 }
 
 // --- (4) zombie count: NOT A BUG — alive can never exceed the cap --------
@@ -491,31 +523,33 @@ check('1 b1399 north-wall walks: every faded building draws BEFORE the player',
     }
     return Math.hypot(x - p.x, y - p.y);
   };
-  // b1400: axis-aligned north wall (y=19) — slides both ways, full speed.
-  const p1400c = pressAgainst(1400, 13.5);
+  // b1396 (was b1400): axis-aligned north wall — slides both ways, full speed.
+  const p1400c = pressAgainst(H1400, 13.5);
   const e1400 = slideDist(p1400c, 1, 0);
   const w1400 = slideDist(p1400c, -1, 0);
-  check('5 b1400 (axis-aligned north wall): pushing east slides the full 4.2m in 1s',
+  check('5 b1396 (was b1400; axis-aligned north wall): pushing east slides the full 4.2m in 1s',
     e1400 >= 4.0, `${e1400.toFixed(2)}m`);
-  check('5 b1400 (axis-aligned north wall): pushing west slides the full 4.2m in 1s',
+  check('5 b1396 (was b1400; axis-aligned north wall): pushing west slides the full 4.2m in 1s',
     w1400 >= 4.0, `${w1400.toFixed(2)}m`);
-  // b1399: slanted north wall — slides the full distance in the direction
-  // the wall recedes (west); east is limited by the slant (known
-  // limitation, see header — no movement change).
-  const p1399e = pressAgainst(1399, 21.75);
+  // b1395 (was b1399): slanted north wall — slides the full distance in
+  // the direction the wall recedes (west); east is limited by the slant
+  // (known limitation, see header — no movement change). The press
+  // startX is 17.5 on the new map (was 21.75): the regen shifted the
+  // slanted north edge, so 21.75 presses against a different stretch.
+  const p1399e = pressAgainst(H1399, 17.5);
   const w1399 = slideDist(p1399e, -1, 0);
-  check('5 b1399 (slanted north wall): pushing west (wall recedes) slides the full 4.2m in 1s',
+  check('5 b1395 (was b1399; slanted north wall): pushing west (wall recedes) slides the full 4.2m in 1s',
     w1399 >= 4.0, `${w1399.toFixed(2)}m`);
   // Diagonal into the wall still slides along it (X component survives
   // while Y is blocked) — the axis-separated slide.
   const se1400 = slideDist(p1400c, 0.707, 0.707);
-  check('5 b1400: diagonal push into the wall (SE) still slides ~3m along it (X survives, Y blocked)',
+  check('5 b1396: diagonal push into the wall (SE) still slides ~3m along it (X survives, Y blocked)',
     se1400 >= 2.5, `${se1400.toFixed(2)}m`);
   // And pushing straight into the wall does not move (the wall is solid).
   const s1400 = slideDist(p1400c, 0, 1);
-  check('5 b1400: pushing straight south into the wall does not move (wall stays airtight)',
+  check('5 b1396: pushing straight south into the wall does not move (wall stays airtight)',
     s1400 === 0, `${s1400.toFixed(2)}m`);
-  console.log(`    (b1399 east slide is limited to ~1m by the wall slant — known limitation, no movement change; see header)`);
+  console.log(`    (b1395 east slide is limited to ~1m by the wall slant — known limitation, no movement change; see header)`);
 }
 
 console.log(fail === 0 ? `\nEYE-FIX6: ${total} OK` : `\nEYE-FIX6: ${fail}/${total} FAILED`);
