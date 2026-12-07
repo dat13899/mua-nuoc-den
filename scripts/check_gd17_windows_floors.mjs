@@ -157,7 +157,10 @@ check('stairwell reach: standing on stairwell triggers nearStairwell', nearStair
 check('item & recipe: sheet_rope exists and crafts from 2 cloth + 1 nails',
   Boolean(ITEM_DEFS.sheet_rope) && Boolean(recipeById('sheet_rope')),
 );
-check('save: SAVE_VERSION stays 1 with optional GĐ17 fields', SAVE_VERSION === 1 && typeof validateSave === 'function');
+// Bumped 1 -> 2 on 2026-12-07 (map regen: old saves discarded, see
+// src/save.ts) — the version pin follows the bump, the GĐ17 optional
+// fields stay optional.
+check('save: SAVE_VERSION is 2 with optional GĐ17 fields', SAVE_VERSION === 2 && typeof validateSave === 'function');
 
 const scene = readFileSync('src/scenes/MapScene.ts', 'utf8');
 check('wiring: MapScene imports & wires windows and floors',

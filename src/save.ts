@@ -45,7 +45,13 @@ import type { MedsSave } from './meds';
 import type { AlcoholSave } from './alcohol';
 import { COMPOST, type CompostBin } from './compost';
 
-export const SAVE_VERSION = 1;
+// Bumped 1 -> 2 on 2026-12-07: the 3D commit (3ac8323) regenerated all
+// map JSONs (MS AI footprints merged in), so ~98% of stored building
+// indices (bIdx) now point at different houses — a v1 save would load
+// into silently corrupt world state (interiors, loot, barricades,
+// safehouses keyed by bIdx). v1 saves are discarded with a notice;
+// there is no migration, by user decision.
+export const SAVE_VERSION = 2;
 export const SAVE_KEY = 'zomboid-hanoi-save-v1';
 
 /** Plain (JSON-safe) zombie state — mirrors MapScene's Zombie. */

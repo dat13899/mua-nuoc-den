@@ -989,5 +989,18 @@ if (interiorOrientation.status !== 0) {
   failed = true;
   console.log(`!! check_interior_orientation.mjs FAILED (exit ${interiorOrientation.status})`);
 }
+// save-version-bump: old saves are discarded, never migrated. The 3D
+// commit regenerated all map JSONs, so ~98% of stored building indices
+// now point at different houses — a pre-regen save would load into
+// silently corrupt world state. User decision 2026-12-07: wipe old
+// saves (2D SAVE_VERSION 1 -> 2, LEGACY_WORLD_VERSION 1 -> 2, 3D save
+// v3 -> v4, "from the 3D build, everyone starts fresh"). Fail-on-old:
+// FAILS on master ae7c740 (versions 1/1/3, no 3D discard).
+console.log('\n=== check_save_version.mjs ===');
+const saveVersion = spawnSync(process.execPath, ['scripts/check_save_version.mjs'], { stdio: 'inherit' });
+if (saveVersion.status !== 0) {
+  failed = true;
+  console.log(`!! check_save_version.mjs FAILED (exit ${saveVersion.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

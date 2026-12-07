@@ -474,7 +474,7 @@ function saveGame(silent = true): void {
   if (!currentMap || state.dead || gamePhase !== 'playing') return;
   try {
     localStorage.setItem(SAVE_KEY, JSON.stringify({
-      v: 3, state, deep, inventory,
+      v: 4, state, deep, inventory,
       x: +player.x.toFixed(2), z: +player.z.toFixed(2), yaw: +player.yaw.toFixed(2),
       openDoors: [...interiorMgr.openDoors],
       barricades: [...interiorMgr.barricades.entries()],
@@ -493,8 +493,23 @@ function readSave(): Record<string, unknown> | null {
     const raw = localStorage.getItem(SAVE_KEY);
     if (!raw) return null;
     const p = JSON.parse(raw);
-    return p && p.v === 3 ? p : null;
+    return p && p.v === 4 ? p : null;
   } catch { return null; }
+}
+
+/** A save entry exists but does not validate (corrupt JSON or an old
+ *  version). Delete it so the game never bricks on it and report that
+ *  there was one (the boot path shows a notice). Mirrors the 2D
+ *  discardBadSave in src/save.ts. Bumped v3 -> v4 on 2026-12-07: user
+ *  decided the 3D launch is a fresh start for everyone, so v3 saves
+ *  from the first 3D day are discarded, not loaded. */
+function discardBadSave(): boolean {
+  try {
+    if (localStorage.getItem(SAVE_KEY) === null) return false;
+    if (readSave() !== null) return false;
+    localStorage.removeItem(SAVE_KEY);
+    return true;
+  } catch { return false; }
 }
 
 // --- Modal Management -------------------------------------------------------
@@ -1646,6 +1661,10 @@ function animate(): void {
 }
 
 // --- Boot: load Hồ Hoàng Cầu 3D backdrop behind Main Menu -------------------
+// A v3 (or corrupt) save is discarded here, never loaded — the player
+// starts fresh from the 3D launch, with the same notice wording as 2D.
+const badSaveDiscarded = discardBadSave();
 menuContinueBtn.style.display = readSave() ? 'block' : 'none';
+if (badSaveDiscarded) showToast('Lưu cũ không tương thích với bản này nên đã xóa — chơi mới nhé.');
 setInterval(() => saveGame(true), 20000);
 loadZone('hoang-cau', null, false).then(() => animate());

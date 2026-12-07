@@ -21,7 +21,11 @@ import type { MapNote } from './worldmap';
 import type { Safehouse } from './safehouse';
 
 export const LEGACY_WORLD_KEY = 'zomboid-hanoi-legacy-v1';
-export const LEGACY_WORLD_VERSION = 1;
+// Bumped 1 -> 2 on 2026-12-07, same reason as SAVE_VERSION (see
+// src/save.ts): the map regen moved ~98% of building indices, and the
+// legacy world stores barricades/doors/windows/safehouses keyed by
+// bIdx. A v1 legacy world is discarded, not loaded; no migration.
+export const LEGACY_WORLD_VERSION = 2;
 
 export interface LegacyZombie {
   x: number;
