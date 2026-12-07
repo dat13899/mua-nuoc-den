@@ -1174,7 +1174,10 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
   cam.targetX = player.x;
   cam.targetZ = player.z;
   interiorMgr.refreshNearbyDoors(map, player.x, player.z, nearbyBuildingIds(player.x, player.z, 2), true);
-  applySkyLighting('day');
+  // Sky follows the clock, not a hardcoded day: crossing zones at night
+  // (portal or debug teleport) used to flash bright daylight until the
+  // next hour change even though the clock said 20:xx.
+  applySkyLighting(debugModeForHour(Math.floor(state.gameMinutes / 60)));
   syncHud();
   loadingEl.style.display = 'none';
 }
@@ -1459,8 +1462,12 @@ function animate(): void {
   if (currentMap && !state.dead && !anyModalOpen()) {
     // Natural time progression, automatic Day/Sunset/Night, natural rain & helicopter events
     const prevHr = Math.floor(state.gameMinutes / 60);
-    state.gameMinutes += dt * 4.0;
-    if (state.gameMinutes >= 24 * 60) { state.gameMinutes -= 24 * 60; state.day++; showToast(`🌅 Ngày ${state.day} tại Hà Nội 2026`); }
+    // Debug: freeze time — the clock does not advance at all (combine
+    // with the set-time buttons for stable light while eye-checking).
+    if (!debugFreezeTime) {
+      state.gameMinutes += dt * 4.0;
+      if (state.gameMinutes >= 24 * 60) { state.gameMinutes -= 24 * 60; state.day++; showToast(`🌅 Ngày ${state.day} tại Hà Nội 2026`); }
+    }
     const curHr = Math.floor(state.gameMinutes / 60);
     if (curHr !== prevHr) {
       if (curHr === 6) {
@@ -1715,6 +1722,7 @@ function animate(): void {
 const DEBUG_MODE = new URLSearchParams(window.location.search).get('debug') === '1';
 let debugGod = false;
 let debugFreezeZombies = false;
+let debugFreezeTime = false;
 let debugPanelEl: HTMLDivElement | null = null;
 
 function debugModeForHour(h: number): 'day' | 'sunset' | 'night' {
@@ -1771,15 +1779,116 @@ async function debugTeleportSpawn(slug: string, label: string): Promise<void> {
   showToast(`📍 Debug: tới ${label} (điểm spawn)`);
 }
 
+/** Debug: jump to a day number (power/water cut at day >= 14, helicopter
+ *  from day >= 2 at 14:00). Time-of-day is kept; only the day changes. */
+function debugSetDay(day: number): void {
+  if (gamePhase !== 'playing') { showToast('⚠️ Debug: bắt đầu chơi rồi mới đặt ngày!'); return; }
+  if (!Number.isFinite(day) || day < 1) { showToast('⚠️ Debug: nhập số ngày >= 1!'); return; }
+  state.day = Math.floor(day);
+  syncHud();
+  showToast(`📅 Debug: nhảy tới ngày ${state.day}${state.day >= 14 ? ' (điện/nước đã cắt)' : state.day >= 2 ? ' (trực thăng có thể xuất hiện lúc 14:00)' : ''}`);
+}
+
+/** Debug: set the weather right now (sun or rain — the game has no storm
+ *  system). The 06:00 hourly roll can still change it later, unless time
+ *  is frozen (then no hour change ever fires). */
+function debugSetWeather(raining: boolean): void {
+  if (gamePhase !== 'playing') { showToast('⚠️ Debug: bắt đầu chơi rồi mới đổi thời tiết!'); return; }
+  fxMgr.setRaining(raining);
+  syncHud();
+  showToast(raining ? '🌧️ Debug: trời mưa ngay bây giờ' : '☀️ Debug: trời quang ngay bây giờ');
+}
+
+/** Debug: spawn one walker ~5 m from the player, on walkable ground.
+ *  Uses the same object shape as the zone spawn loop; the per-frame
+ *  InstancedMesh update picks it up, so map dots see it too. */
+function debugSpawnZombieNear(): void {
+  if (gamePhase !== 'playing' || !currentMap) { showToast('⚠️ Debug: bắt đầu chơi rồi mới spawn zombie!'); return; }
+  if (zombies.length >= MAX_ZOMBIES) { showToast(`⚠️ Debug: đã đủ ${MAX_ZOMBIES} zombie rồi!`); return; }
+  const a = Math.random() * Math.PI * 2;
+  const spot = debugFindWalkable(currentMap, player.x + Math.cos(a) * 5, player.z + Math.sin(a) * 5)
+    ?? debugFindWalkable(currentMap, player.x, player.z);
+  if (!spot) { showToast('⚠️ Debug: không tìm được chỗ spawn zombie gần đây!'); return; }
+  zombies.push({ x: spot.x, z: spot.z, vx: 0, vz: 0, hp: 70, maxHp: 70, speed: 3.0, kind: 'walker', scale: 1.0, alive: true, hitFlash: 0, atkCd: 0, phase: Math.random() * Math.PI * 2 });
+  syncHud();
+  showToast(`🧟 Debug: spawn zombie ở (${Math.round(spot.x)}, ${Math.round(spot.z)})`);
+}
+
+/** Debug: remove every zombie (clean slate for map-dot / combat tests).
+ *  Removes them from the array outright — no corpses left lying around.
+ *  They only come back on the next zone load. */
+function debugClearZombies(): void {
+  if (gamePhase !== 'playing') { showToast('⚠️ Debug: bắt đầu chơi rồi mới xóa zombie!'); return; }
+  const n = zombies.length;
+  zombies.length = 0;
+  syncHud();
+  showToast(`🧟 Debug: đã xóa ${n} zombie`);
+}
+
+/** Debug: step into the nearest house — opens its door (and clears any
+ *  planks on it) then places the player just inside the doorway, so the
+ *  cutaway/interior can be checked without steering through the door by
+ *  hand. The door normal is centroid-based, so on concave houses it can
+ *  point inward: try both sides and keep the first spot that is both
+ *  unblocked and inside the house polygon. */
+function debugEnterNearestHouse(): void {
+  if (gamePhase !== 'playing' || !currentMap) { showToast('⚠️ Debug: bắt đầu chơi rồi mới vào nhà!'); return; }
+  const map = currentMap;
+  let best: { bIdx: number; dist: number } | null = null;
+  for (const r of [2, 4, 8]) {
+    for (const bIdx of nearbyBuildingIds(player.x, player.z, r)) {
+      const d = distToDoorOpening(player.x, player.z, interiorMgr.getDoor(map, bIdx));
+      if (!best || d < best.dist) best = { bIdx, dist: d };
+    }
+    if (best) break;
+  }
+  if (!best) { showToast('⚠️ Debug: không có nhà nào gần đây!'); return; }
+  const bIdx = best.bIdx;
+  const door = interiorMgr.getDoor(map, bIdx);
+  interiorMgr.openDoors.add(bIdx);
+  interiorMgr.barricades.delete(bIdx);
+  const b = map.buildings[bIdx];
+  let spot: { x: number; z: number } | null = null;
+  outer: for (const depth of [1.5, 1.0, 2.2, 2.8]) {
+    for (const sign of [-1, 1]) {
+      const x = door.mid.x + door.nx * sign * depth;
+      const z = door.mid.y + door.ny * sign * depth;
+      if (pointInPoly(x, z, b.poly) && !isPlayerBlocked(map, x, z)) { spot = { x, z }; break outer; }
+    }
+  }
+  if (!spot) { showToast('⚠️ Debug: cửa đã mở nhưng không tìm được chỗ đứng trong nhà!'); return; }
+  drivingVehicle = null;
+  player.x = spot.x; player.z = spot.z;
+  playerGroup.position.set(player.x, 0, player.z);
+  cam.targetX = player.x; cam.targetZ = player.z;
+  interiorMgr.refreshNearbyDoors(map, player.x, player.z, nearbyBuildingIds(player.x, player.z, 2), true);
+  syncHud();
+  showToast(`🏠 Debug: vào ${buildingDisplayName(b)} (cửa đã mở)`);
+}
+
+/** Debug: give an item from the 3D catalog. The id comes from a <select>
+ *  built from ITEMS, so it always exists; the guard is for safety.
+ *  addItem() still enforces the carry-weight cap. */
+function debugGiveItem(id: string, qty: number): void {
+  if (gamePhase !== 'playing') { showToast('⚠️ Debug: bắt đầu chơi rồi mới cho đồ!'); return; }
+  const def = ITEMS[id];
+  if (!def) { showToast(`⚠️ Debug: không có item '${id}' trong catalog 3D!`); return; }
+  if (!Number.isFinite(qty) || qty < 1) { showToast('⚠️ Debug: nhập số lượng >= 1!'); return; }
+  if (!addItem(id, Math.floor(qty))) return; // addItem toasts the reason (overweight)
+  syncHud();
+  showToast(`🎒 Debug: cho ${Math.floor(qty)}× ${def.name}`);
+}
+
 // Teleport presets — coordinates verified against the real map data:
-// Đặng Tiến Đông road point near the Hoàng Cầu spawn; Hồ Linh Quang east
-// shore (lake bbox maxX -738, so -700 is 38 m east of the water edge);
-// Cổng Bạch Mai = Bạch Mai Hospital POI (-262, 238), the walkable search
-// lands just outside the building, at the gate/street.
+// Đặng Tiến Đông road point near the Hoàng Cầu spawn; Hồ Linh Quang
+// (-760, -83) is IN the lake, so the walkable search lands on its east
+// shore edge (~-747) instead of dry land 60 m east; Cổng Bạch Mai =
+// Bạch Mai Hospital POI (-262, 238), the walkable search lands just
+// outside the building, at the gate/street.
 const DEBUG_PRESETS: { label: string; run: () => void }[] = [
   { label: '🏠 Spawn Hoàng Cầu', run: () => { void debugTeleportSpawn('hoang-cau', 'Hoàng Cầu'); } },
   { label: '🛣️ Đặng Tiến Đông', run: () => { void debugTeleport('hoang-cau', 16, -23, 'Đặng Tiến Đông'); } },
-  { label: '🏞️ Hồ Linh Quang', run: () => { void debugTeleport('ga-hanoi', -700, -83, 'Hồ Linh Quang'); } },
+  { label: '🏞️ Hồ Linh Quang', run: () => { void debugTeleport('ga-hanoi', -760, -83, 'Hồ Linh Quang'); } },
   { label: '🏮 Phố Cổ', run: () => { void debugTeleportSpawn('pho-co', 'Phố Cổ'); } },
   { label: '🏥 Bạch Mai', run: () => { void debugTeleportSpawn('bach-mai', 'Bạch Mai'); } },
   { label: '🚪 Cổng Bạch Mai', run: () => { void debugTeleport('bach-mai', -262, 238, 'Cổng Bạch Mai'); } },
@@ -1801,6 +1910,35 @@ function debugBuildPanel(): void {
       <div class="dbg-grid" id="debug-presets"></div>
       <div class="dbg-sec">🕐 Đặt giờ</div>
       <div class="dbg-row" id="debug-times"></div>
+      <div class="dbg-sec">🧊 Đóng băng time</div>
+      <div class="dbg-row">
+        <button type="button" class="dbg-btn" id="debug-freeze-time">Đóng băng time: TẮT</button>
+      </div>
+      <div class="dbg-sec">📅 Đặt ngày</div>
+      <div class="dbg-row">
+        <input id="debug-day" type="number" placeholder="Ngày" min="1" />
+        <button type="button" class="dbg-btn" id="debug-day-go">Nhảy tới</button>
+      </div>
+      <div class="dbg-sec">🌦️ Thời tiết</div>
+      <div class="dbg-row">
+        <button type="button" class="dbg-btn" id="debug-weather-sun">☀️ Nắng</button>
+        <button type="button" class="dbg-btn" id="debug-weather-rain">🌧️ Mưa</button>
+      </div>
+      <div class="dbg-sec">🏠 Vào nhà</div>
+      <div class="dbg-row">
+        <button type="button" class="dbg-btn" id="debug-enter-house">Vào nhà gần nhất</button>
+      </div>
+      <div class="dbg-sec">🧟 Zombie</div>
+      <div class="dbg-row">
+        <button type="button" class="dbg-btn" id="debug-spawn-zombie">Spawn zombie gần</button>
+        <button type="button" class="dbg-btn" id="debug-clear-zombies">Xóa hết zombie</button>
+      </div>
+      <div class="dbg-sec">🎒 Cho đồ</div>
+      <div class="dbg-row">
+        <select id="debug-item"></select>
+        <input id="debug-item-qty" type="number" value="1" min="1" />
+        <button type="button" class="dbg-btn" id="debug-item-give">Cho</button>
+      </div>
       <div class="dbg-sec">🛡️ Chế độ</div>
       <div class="dbg-row">
         <button type="button" class="dbg-btn" id="debug-god">God mode: TẮT</button>
@@ -1857,6 +1995,33 @@ function debugBuildPanel(): void {
     freezeBtn.classList.toggle('on', debugFreezeZombies);
     showToast(debugFreezeZombies ? '🧊 Debug: zombie đóng băng' : '🧊 Debug: zombie hoạt động lại');
   });
+  const freezeTimeBtn = panel.querySelector('#debug-freeze-time') as HTMLButtonElement;
+  freezeTimeBtn.addEventListener('click', () => {
+    debugFreezeTime = !debugFreezeTime;
+    freezeTimeBtn.textContent = `Đóng băng time: ${debugFreezeTime ? 'BẬT' : 'TẮT'}`;
+    freezeTimeBtn.classList.toggle('on', debugFreezeTime);
+    showToast(debugFreezeTime ? '⏸️ Debug: đồng hồ đóng băng (kết hợp đặt giờ để giữ ánh sáng)' : '▶️ Debug: đồng hồ chạy lại');
+  });
+  panel.querySelector('#debug-day-go')!.addEventListener('click', () => {
+    const n = Number((panel.querySelector('#debug-day') as HTMLInputElement).value);
+    debugSetDay(n);
+  });
+  panel.querySelector('#debug-weather-sun')!.addEventListener('click', () => debugSetWeather(false));
+  panel.querySelector('#debug-weather-rain')!.addEventListener('click', () => debugSetWeather(true));
+  panel.querySelector('#debug-enter-house')!.addEventListener('click', () => debugEnterNearestHouse());
+  panel.querySelector('#debug-spawn-zombie')!.addEventListener('click', () => debugSpawnZombieNear());
+  panel.querySelector('#debug-clear-zombies')!.addEventListener('click', () => debugClearZombies());
+  const itemSel = panel.querySelector('#debug-item') as HTMLSelectElement;
+  for (const def of Object.values(ITEMS)) {
+    const opt = document.createElement('option');
+    opt.value = def.id; opt.textContent = def.name;
+    itemSel.appendChild(opt);
+  }
+  panel.querySelector('#debug-item-give')!.addEventListener('click', () => {
+    const id = itemSel.value;
+    const qty = Number((panel.querySelector('#debug-item-qty') as HTMLInputElement).value);
+    debugGiveItem(id, qty);
+  });
 }
 
 /** Debug: position readout in the panel (called from syncHud). */
@@ -1866,7 +2031,7 @@ function debugRefreshPos(): void {
   if (!el) return;
   const hh = String(Math.floor(state.gameMinutes / 60) % 24).padStart(2, '0');
   const mm = String(Math.floor(state.gameMinutes % 60)).padStart(2, '0');
-  el.textContent = `${ZONES[SLUG_TO_ZONE[state.zoneSlug] ?? 'hoang_cau'].name} · (${Math.round(player.x)}, ${Math.round(player.z)}) · Ngày ${state.day} ${hh}:${mm} · God ${debugGod ? 'BẬT' : 'TẮT'} · Freeze ${debugFreezeZombies ? 'BẬT' : 'TẮT'}`;
+  el.textContent = `${ZONES[SLUG_TO_ZONE[state.zoneSlug] ?? 'hoang_cau'].name} · (${Math.round(player.x)}, ${Math.round(player.z)}) · Ngày ${state.day} ${hh}:${mm} · Time ${debugFreezeTime ? '🧊 ĐÓNG BĂNG' : '▶️ chạy'} · ${fxMgr.raining ? '🌧️ Mưa' : '☀️ Nắng'} · God ${debugGod ? 'BẬT' : 'TẮT'} · Freeze ${debugFreezeZombies ? 'BẬT' : 'TẮT'}`;
 }
 
 if (DEBUG_MODE) debugBuildPanel();

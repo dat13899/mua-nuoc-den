@@ -45,9 +45,16 @@ Mở game với `?debug=1` (vd `https://game.btdat.io.vn/?debug=1`) để hiện
 
 - **Teleport:** nhập tọa độ X/Z rồi bấm Đi (teleport trong quận hiện tại), hoặc dùng preset: Spawn Hoàng Cầu, Đặng Tiến Đông, Hồ Linh Quang (Ga Hà Nội), Phố Cổ, Bạch Mai, Cổng Bạch Mai. Teleport sang quận khác tự load đúng dữ liệu quận đó rồi mới đặt nhân vật; nhân vật luôn được đặt ở chỗ đi được gần điểm đích (không trong nhà/nước), không tìm được thì báo rõ.
 - **Đặt giờ:** 06:00 / 12:00 / 17:00 / 20:00 / 00:00 — đồng hồ và trời sáng/tối đổi theo ngay.
+- **Đóng băng time:** bật/tắt — đồng hồ đứng yên hoàn toàn (ngày/đêm/thời tiết không đổi). Kết hợp với đặt giờ để giữ ánh sáng ổn định khi ngắm (vd đặt 20:00 rồi đóng băng để xem cửa sổ sáng đèn). Lưu ý: ngủ [Z] vẫn nhảy 4 tiếng (hành động chủ động của người chơi, không phải đồng hồ tự chạy).
+- **Đặt ngày:** nhập số ngày rồi bấm Nhảy tới — ngày hiện tại đổi ngay (giờ trong ngày giữ nguyên). Ngày >= 14 thì điện/nước cắt, ngày >= 2 thì trực thăng có thể xuất hiện lúc 14:00.
+- **Thời tiết:** Nắng / Mưa — đổi ngay lập tức (game không có hệ bão). Mưa có thể đổi lại lúc 06:00 theo roll tự nhiên, trừ khi time đang đóng băng.
+- **Vào nhà gần nhất:** mở cửa nhà gần nhất (gỡ cả ván chắn nếu có) rồi đặt nhân vật ngay trong nhà để kiểm cutaway/nội thất, không cần căn cửa bằng phím.
+- **Zombie:** Spawn zombie gần (1 con walker cách nhân vật ~5 m, tối đa 180 con) / Xóa hết zombie (dọn sạch để test chấm đỏ trên map hoặc combat).
+- **Cho đồ:** chọn item trong catalog 3D + số lượng rồi bấm Cho (giới hạn cân nặng túi vẫn áp dụng, quá nặng thì báo rõ).
 - **God mode:** bật/tắt — không mất máu vì zombie, không đói/khát/mệt.
 - **Đóng băng zombie:** bật/tắt — zombie đứng yên, không đuổi/đánh (để ngắm cảnh/kiểm đồ họa).
-- **Tắt debug:** ẩn panel; tải lại trang với `?debug=1` để mở lại. Panel hiện cả vị trí (quận, X/Z, ngày/giờ) để test biết mình đang ở đâu.
+- **Tắt debug:** ẩn panel; tải lại trang với `?debug=1` để mở lại. Panel hiện cả vị trí (quận, X/Z, ngày/giờ, trạng thái time/god/freeze, thời tiết) để test biết mình đang ở đâu.
+- Ánh sáng khi sang quận luôn theo đồng hồ (teleport qua portal hay debug đều không bị nháy về ban ngày).
 
 ## Chạy và build
 
