@@ -1064,6 +1064,7 @@ function syncHud(): void {
   if (state.water < 30) badges.push('<span class="moodle warn">💧 Khát</span>');
   if (drivingVehicle) badges.push(`<span class="moodle ok">🏍️ ${drivingVehicle.name} (${Math.round(drivingVehicle.fuel)}%)</span>`);
   moodlesEl.innerHTML = badges.join('');
+  debugRefreshPos();
 }
 
 // --- Zone Loading & World Setup ---------------------------------------------
@@ -1460,6 +1461,13 @@ function animate(): void {
       }
     }
 
+    // Debug god mode: vitals are topped up every frame before the drains
+    // below, so hunger/thirst/bleeding/fatigue can never kill — the
+    // drains still run but food/water/hp are reset faster than they fall.
+    if (debugGod) {
+      state.food = 100; state.water = 100; state.hp = state.maxHp;
+      state.stamina = 100; state.bleeding = false; deep.fatigue = 0;
+    }
     const foodDrain = state.traits.includes('hungry') ? 0.36 : 0.24;
     const waterDrain = state.traits.includes('thirsty') ? 0.48 : 0.32;
     state.food = Math.max(0, state.food - dt * foodDrain);
@@ -1576,20 +1584,25 @@ function animate(): void {
       }
       if (zb.hitFlash > 0) zb.hitFlash -= dt;
       if (zb.atkCd > 0) zb.atkCd -= dt;
-      const dx = player.x - zb.x, dz = player.z - zb.z, dist = Math.hypot(dx, dz);
-      if (dist < (timeMode === 'night' ? 16 : 28)) { zb.vx = (dx / (dist || 1)) * zb.speed; zb.vz = (dz / (dist || 1)) * zb.speed; }
-      const nx = zb.x + zb.vx * dt, nz = zb.z + zb.vz * dt;
-      if (hitBuildingFast(currentMap, nx, nz) || insideAnyWater(currentMap, nx, nz) || hitPlacedWall(nx, nz)) { zb.vx *= -0.6; zb.vz *= -0.6; }
-      else { zb.x = nx; zb.z = nz; }
-      if (!drivingVehicle && dist < 1.2 * zb.scale && zb.atkCd <= 0) {
-        zb.atkCd = 1.1;
-        state.hp = Math.max(0, state.hp - (zb.kind === 'brute' ? 20 : 10));
-        if (Math.random() < 0.35) state.bleeding = true;
-        state.hurtTimer = 0.35; playHurt();
-        if (state.hp <= 0) triggerGameOver('Bị zombie cắn tử vong');
-        syncHud();
+      // Debug: freeze zombies — no chase, no movement, no attack (the
+      // matrix update below still runs so they render standing still).
+      if (!debugFreezeZombies) {
+        const dx = player.x - zb.x, dz = player.z - zb.z, dist = Math.hypot(dx, dz);
+        if (dist < (timeMode === 'night' ? 16 : 28)) { zb.vx = (dx / (dist || 1)) * zb.speed; zb.vz = (dz / (dist || 1)) * zb.speed; }
+        const nx = zb.x + zb.vx * dt, nz = zb.z + zb.vz * dt;
+        if (hitBuildingFast(currentMap, nx, nz) || insideAnyWater(currentMap, nx, nz) || hitPlacedWall(nx, nz)) { zb.vx *= -0.6; zb.vz *= -0.6; }
+        else { zb.x = nx; zb.z = nz; }
+        // Debug god mode: zombies never damage the player.
+        if (!debugGod && !drivingVehicle && dist < 1.2 * zb.scale && zb.atkCd <= 0) {
+          zb.atkCd = 1.1;
+          state.hp = Math.max(0, state.hp - (zb.kind === 'brute' ? 20 : 10));
+          if (Math.random() < 0.35) state.bleeding = true;
+          state.hurtTimer = 0.35; playHurt();
+          if (state.hp <= 0) triggerGameOver('Bị zombie cắn tử vong');
+          syncHud();
+        }
       }
-      dummy.position.set(zb.x, 0.82 * zb.scale + Math.abs(Math.sin(elapsed * 5 + zb.phase)) * 0.12, zb.z);
+      dummy.position.set(zb.x, 0.82 * zb.scale + Math.abs(Math.sin((debugFreezeZombies ? 0 : elapsed * 5) + zb.phase)) * 0.12, zb.z);
       dummy.rotation.set(0, Math.atan2(zb.vx, zb.vz), 0); dummy.scale.setScalar(zb.scale);
       dummy.updateMatrix(); zombieMesh.setMatrixAt(i, dummy.matrix);
       zombieMesh.setColorAt(i, zb.hitFlash > 0 ? Z_FLASH : Z_COLORS[zb.kind]);
@@ -1656,6 +1669,170 @@ function animate(): void {
   fpsAcc += dt; fpsFrames++;
   if (fpsAcc >= 0.4) { stFps.textContent = String(Math.round(fpsFrames / fpsAcc)); stDc.textContent = String(renderer.info.render.calls); fpsAcc = 0; fpsFrames = 0; }
 }
+
+// --- Debug Mode (?debug=1) -------------------------------------------------
+// Fast eye-checking: teleport, set the clock, god mode, freeze zombies.
+// OFF by default — the URL param gates everything: without ?debug=1 no
+// debug panel exists in the DOM and no debug code path runs, so normal
+// gameplay is byte-identical. Test URL: /?debug=1 (or /3d.html?debug=1).
+const DEBUG_MODE = new URLSearchParams(window.location.search).get('debug') === '1';
+let debugGod = false;
+let debugFreezeZombies = false;
+let debugPanelEl: HTMLDivElement | null = null;
+
+function debugModeForHour(h: number): 'day' | 'sunset' | 'night' {
+  return h >= 6 && h < 17 ? 'day' : h >= 17 && h < 20 ? 'sunset' : 'night';
+}
+
+/** Debug: set the in-game clock. Sky/lighting follow the hour (day 06-17,
+ *  sunset 17-20, night otherwise) via the same applySkyLighting the
+ *  natural clock uses. */
+function debugSetTime(hour: number): void {
+  state.gameMinutes = hour * 60;
+  applySkyLighting(debugModeForHour(hour));
+  syncHud();
+  showToast(`🕐 Debug: đặt giờ ${String(hour).padStart(2, '0')}:00`);
+}
+
+/** Debug: nearest walkable spot to (x, z) — not in water, not inside a
+ *  building wall. Spiral search out to 60 m; null when nothing is found. */
+function debugFindWalkable(map: GameMap, x: number, z: number): { x: number; z: number } | null {
+  if (!isPlayerBlocked(map, x, z)) return { x, z };
+  for (let r = 2; r <= 60; r += 2) {
+    for (let a = 0; a < 12; a++) {
+      const nx = x + Math.cos((a * Math.PI) / 6) * r;
+      const nz = z + Math.sin((a * Math.PI) / 6) * r;
+      if (!isPlayerBlocked(map, nx, nz)) return { x: nx, z: nz };
+    }
+  }
+  return null;
+}
+
+/** Debug: teleport to (x, z) in zone `slug`. Loads the zone first when it
+ *  differs from the current one, then places the player on walkable ground
+ *  near the target (never inside a house or in water). */
+async function debugTeleport(slug: string, x: number, z: number, label: string): Promise<void> {
+  if (gamePhase !== 'playing') { showToast('⚠️ Debug: bắt đầu chơi rồi mới teleport!'); return; }
+  if (slug !== state.zoneSlug) await loadZone(slug, null, true);
+  const map = currentMap!;
+  const spot = debugFindWalkable(map, x, z);
+  if (!spot) { showToast(`⚠️ Debug: không tìm được chỗ đứng gần (${x}, ${z})`); return; }
+  drivingVehicle = null;
+  player.x = spot.x; player.z = spot.z;
+  playerGroup.position.set(player.x, 0, player.z);
+  cam.targetX = player.x; cam.targetZ = player.z;
+  interiorMgr.refreshNearbyDoors(map, player.x, player.z, nearbyBuildingIds(player.x, player.z, 2), true);
+  syncHud();
+  showToast(`📍 Debug: tới ${label} (${Math.round(spot.x)}, ${Math.round(spot.z)})`);
+}
+
+/** Debug: reload a zone and leave the player at its normal spawn point. */
+async function debugTeleportSpawn(slug: string, label: string): Promise<void> {
+  if (gamePhase !== 'playing') { showToast('⚠️ Debug: bắt đầu chơi rồi mới teleport!'); return; }
+  await loadZone(slug, null, false);
+  syncHud();
+  showToast(`📍 Debug: tới ${label} (điểm spawn)`);
+}
+
+// Teleport presets — coordinates verified against the real map data:
+// Đặng Tiến Đông road point near the Hoàng Cầu spawn; Hồ Linh Quang east
+// shore (lake bbox maxX -738, so -700 is 38 m east of the water edge);
+// Cổng Bạch Mai = Bạch Mai Hospital POI (-262, 238), the walkable search
+// lands just outside the building, at the gate/street.
+const DEBUG_PRESETS: { label: string; run: () => void }[] = [
+  { label: '🏠 Spawn Hoàng Cầu', run: () => { void debugTeleportSpawn('hoang-cau', 'Hoàng Cầu'); } },
+  { label: '🛣️ Đặng Tiến Đông', run: () => { void debugTeleport('hoang-cau', 16, -23, 'Đặng Tiến Đông'); } },
+  { label: '🏞️ Hồ Linh Quang', run: () => { void debugTeleport('ga-hanoi', -700, -83, 'Hồ Linh Quang'); } },
+  { label: '🏮 Phố Cổ', run: () => { void debugTeleportSpawn('pho-co', 'Phố Cổ'); } },
+  { label: '🏥 Bạch Mai', run: () => { void debugTeleportSpawn('bach-mai', 'Bạch Mai'); } },
+  { label: '🚪 Cổng Bạch Mai', run: () => { void debugTeleport('bach-mai', -262, 238, 'Cổng Bạch Mai'); } },
+];
+const DEBUG_TIMES = [6, 12, 17, 20, 0];
+
+function debugBuildPanel(): void {
+  const panel = document.createElement('div');
+  panel.id = 'debug-panel';
+  panel.innerHTML = `
+    <div class="dbg-head"><span>🐛 DEBUG <small>?debug=1</small></span><button type="button" id="debug-collapse" title="Thu gọn">–</button></div>
+    <div class="dbg-body" id="debug-body">
+      <div class="dbg-sec">📍 Teleport</div>
+      <div class="dbg-row">
+        <input id="debug-tp-x" type="number" placeholder="X" />
+        <input id="debug-tp-z" type="number" placeholder="Z" />
+        <button type="button" class="dbg-btn" id="debug-tp-go">Đi →</button>
+      </div>
+      <div class="dbg-grid" id="debug-presets"></div>
+      <div class="dbg-sec">🕐 Đặt giờ</div>
+      <div class="dbg-row" id="debug-times"></div>
+      <div class="dbg-sec">🛡️ Chế độ</div>
+      <div class="dbg-row">
+        <button type="button" class="dbg-btn" id="debug-god">God mode: TẮT</button>
+        <button type="button" class="dbg-btn" id="debug-freeze">Đóng băng zombie: TẮT</button>
+      </div>
+      <div class="dbg-pos" id="debug-pos"></div>
+      <button type="button" class="dbg-close" id="debug-close">❌ Tắt debug (mở lại bằng ?debug=1)</button>
+    </div>`;
+  document.body.appendChild(panel);
+  debugPanelEl = panel;
+
+  const body = panel.querySelector<HTMLElement>('#debug-body')!;
+  panel.querySelector('#debug-collapse')!.addEventListener('click', () => {
+    const hidden = body.style.display === 'none';
+    body.style.display = hidden ? 'block' : 'none';
+    (panel.querySelector('#debug-collapse') as HTMLButtonElement).textContent = hidden ? '–' : '+';
+  });
+  panel.querySelector('#debug-close')!.addEventListener('click', () => {
+    panel.style.display = 'none';
+    showToast('🐛 Đã tắt panel debug — tải lại trang với ?debug=1 để mở lại.');
+  });
+
+  const presetsEl = panel.querySelector('#debug-presets')!;
+  for (const p of DEBUG_PRESETS) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'dbg-btn'; b.textContent = p.label;
+    b.addEventListener('click', p.run);
+    presetsEl.appendChild(b);
+  }
+  const timesEl = panel.querySelector('#debug-times')!;
+  for (const h of DEBUG_TIMES) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'dbg-btn'; b.textContent = `${String(h).padStart(2, '0')}:00`;
+    b.addEventListener('click', () => debugSetTime(h));
+    timesEl.appendChild(b);
+  }
+  panel.querySelector('#debug-tp-go')!.addEventListener('click', () => {
+    const x = Number((panel.querySelector('#debug-tp-x') as HTMLInputElement).value);
+    const z = Number((panel.querySelector('#debug-tp-z') as HTMLInputElement).value);
+    if (!Number.isFinite(x) || !Number.isFinite(z)) { showToast('⚠️ Debug: nhập số X và Z!'); return; }
+    void debugTeleport(state.zoneSlug, x, z, `(${x}, ${z})`);
+  });
+  const godBtn = panel.querySelector('#debug-god') as HTMLButtonElement;
+  godBtn.addEventListener('click', () => {
+    debugGod = !debugGod;
+    godBtn.textContent = `God mode: ${debugGod ? 'BẬT' : 'TẮT'}`;
+    godBtn.classList.toggle('on', debugGod);
+    showToast(debugGod ? '🛡️ Debug: God mode BẬT (không mất máu/đói/khát/mệt)' : '🛡️ Debug: God mode TẮT');
+  });
+  const freezeBtn = panel.querySelector('#debug-freeze') as HTMLButtonElement;
+  freezeBtn.addEventListener('click', () => {
+    debugFreezeZombies = !debugFreezeZombies;
+    freezeBtn.textContent = `Đóng băng zombie: ${debugFreezeZombies ? 'BẬT' : 'TẮT'}`;
+    freezeBtn.classList.toggle('on', debugFreezeZombies);
+    showToast(debugFreezeZombies ? '🧊 Debug: zombie đóng băng' : '🧊 Debug: zombie hoạt động lại');
+  });
+}
+
+/** Debug: position readout in the panel (called from syncHud). */
+function debugRefreshPos(): void {
+  if (!debugPanelEl) return;
+  const el = debugPanelEl.querySelector('#debug-pos');
+  if (!el) return;
+  const hh = String(Math.floor(state.gameMinutes / 60) % 24).padStart(2, '0');
+  const mm = String(Math.floor(state.gameMinutes % 60)).padStart(2, '0');
+  el.textContent = `${ZONES[SLUG_TO_ZONE[state.zoneSlug] ?? 'hoang_cau'].name} · (${Math.round(player.x)}, ${Math.round(player.z)}) · Ngày ${state.day} ${hh}:${mm} · God ${debugGod ? 'BẬT' : 'TẮT'} · Freeze ${debugFreezeZombies ? 'BẬT' : 'TẮT'}`;
+}
+
+if (DEBUG_MODE) debugBuildPanel();
 
 // --- Boot: load Hồ Hoàng Cầu 3D backdrop behind Main Menu -------------------
 // A v3 (or corrupt) save is discarded here, never loaded — the player

@@ -39,6 +39,16 @@ Bản 3D là **bản cài đặt song song rút gọn** của game 2D — KHÔNG
 - Nhà 3D có cửa sổ + cửa ra vào nhìn thấy được từ đường + cây dọc đường + mái màu dịu (làm đẹp nhà 3D): cửa sổ Hoàng Cầu 28.813 / Phố Cổ 74.975 / Ga Hà Nội 41.256 / Bạch Mai 24.863, ~28% sáng đèn ấm về đêm; cây 403 / 599 / 392 / 452 mỗi quận; chỉ +1 draw call.
 - Tutorial vẫn 5 bước như 2D. Save 3D riêng, key `hanoi_2026_3d_zomboid_v1`, version v5 — không mang tiến trình qua lại với 2D.
 
+### Chế độ debug (chỉ test, bản 3D)
+
+Mở game với `?debug=1` (vd `https://game.btdat.io.vn/?debug=1`) để hiện panel debug nhỏ ở góc phải màn hình (có nút thu gọn). Không có param thì game y hệt bình thường: không có panel trong DOM, không chạy code debug.
+
+- **Teleport:** nhập tọa độ X/Z rồi bấm Đi (teleport trong quận hiện tại), hoặc dùng preset: Spawn Hoàng Cầu, Đặng Tiến Đông, Hồ Linh Quang (Ga Hà Nội), Phố Cổ, Bạch Mai, Cổng Bạch Mai. Teleport sang quận khác tự load đúng dữ liệu quận đó rồi mới đặt nhân vật; nhân vật luôn được đặt ở chỗ đi được gần điểm đích (không trong nhà/nước), không tìm được thì báo rõ.
+- **Đặt giờ:** 06:00 / 12:00 / 17:00 / 20:00 / 00:00 — đồng hồ và trời sáng/tối đổi theo ngay.
+- **God mode:** bật/tắt — không mất máu vì zombie, không đói/khát/mệt.
+- **Đóng băng zombie:** bật/tắt — zombie đứng yên, không đuổi/đánh (để ngắm cảnh/kiểm đồ họa).
+- **Tắt debug:** ẩn panel; tải lại trang với `?debug=1` để mở lại. Panel hiện cả vị trí (quận, X/Z, ngày/giờ) để test biết mình đang ở đâu.
+
 ## Chạy và build
 
 ```bash
@@ -267,7 +277,7 @@ scripts/
 
 ## Check
 
-Mỗi hệ thống có một check script riêng (`scripts/check_*.mjs`, hơn 120 file), nối vào `scripts/check_all.mjs`. Quy tắc: tính năng mới phải có check bao phủ logic mới + fail-on-old (check mới phải FAIL trên code cũ), không phá tính năng cũ. `check_all` chạy ~5–8 phút (map mới nhiều nhà).
+Mỗi hệ thống có một check script riêng (`scripts/check_*.mjs`, hơn 120 file), nối vào `scripts/check_all.mjs`. Quy tắc: tính năng mới phải có check bao phủ logic mới + fail-on-old (check mới phải FAIL trên code cũ), không phá tính năng cũ. `check_all` chạy ~5–8 phút (map mới nhiều nhà). Lúc code chỉ chạy đúng file check liên quan + `npm run build` để lặp nhanh (`node scripts/check_debug_mode.mjs` chạy ~0,2 giây); full `check_all` chỉ chạy 1 lần cuối trước khi commit/push để xác nhận gộp.
 
 ## Game cũ
 

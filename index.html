@@ -194,6 +194,27 @@
     .tbtn { width: 56px; height: 56px; border-radius: 50%; font-size: 11.5px; font-weight: 700; background: rgba(16,22,30,0.68); border: 2px solid rgba(247,211,122,0.65); color: #f7d37a; }
     .tbtn.red { background: rgba(192,57,43,0.78); border-color: #ff9f95; color: #fff; }
 
+    /* Debug panel (?debug=1 only — built by main3d.ts, never in normal play) */
+    #debug-panel {
+      position: fixed; top: 215px; right: 12px; width: 252px; z-index: 30;
+      background: rgba(12, 16, 22, 0.92); border: 1px solid rgba(247, 211, 122, 0.55);
+      border-radius: 8px; box-shadow: 0 4px 16px rgba(0,0,0,0.4); font-size: 12px;
+    }
+    .dbg-head { display: flex; justify-content: space-between; align-items: center; padding: 7px 10px; font-weight: 800; color: #f7d37a; border-bottom: 1px solid rgba(255,255,255,0.12); }
+    .dbg-head small { color: #9fb4c8; font-weight: 400; }
+    .dbg-head button { background: rgba(255,255,255,0.1); color: #fff; border: 1px solid rgba(255,255,255,0.2); border-radius: 4px; width: 22px; height: 22px; cursor: pointer; font-size: 14px; line-height: 1; }
+    .dbg-body { padding: 8px 10px; }
+    .dbg-sec { font-size: 11px; font-weight: 700; color: #f7d37a; text-transform: uppercase; letter-spacing: 0.5px; margin: 8px 0 5px; }
+    .dbg-sec:first-child { margin-top: 0; }
+    .dbg-row { display: flex; gap: 5px; }
+    .dbg-row input { flex: 1; min-width: 0; padding: 5px 7px; border-radius: 5px; font-size: 12px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.18); color: #fff; outline: none; }
+    .dbg-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-top: 5px; }
+    .dbg-btn { flex: 1; background: rgba(255,255,255,0.08); color: #eef2f6; border: 1px solid rgba(255,255,255,0.16); border-radius: 5px; padding: 5px 7px; font-size: 11.5px; font-weight: 600; cursor: pointer; text-align: left; }
+    .dbg-btn:hover { background: rgba(247,211,122,0.22); border-color: #f7d37a; color: #f7d37a; }
+    .dbg-btn.on { background: rgba(46,204,113,0.3); border-color: #58d68d; color: #b8f5cf; }
+    .dbg-pos { margin-top: 8px; font-size: 10.5px; color: #9fb4c8; font-family: ui-monospace, monospace; line-height: 1.5; }
+    .dbg-close { display: block; width: 100%; margin-top: 8px; background: rgba(192,57,43,0.25); color: #ffb3ad; border: 1px solid rgba(231,76,60,0.6); border-radius: 5px; padding: 5px 7px; font-size: 11.5px; cursor: pointer; }
+
     #loading {
       position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
       background: rgba(12, 16, 22, 0.9); z-index: 70; font-size: 15px; font-weight: 600; color: #f7d37a;

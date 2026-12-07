@@ -1044,5 +1044,15 @@ if (city3d.status !== 0) {
   failed = true;
   console.log(`!! check_3d_city.mjs FAILED (exit ${city3d.status})`);
 }
+// Debug mode (?debug=1): teleport / set-time / god mode / freeze zombies
+// for fast eye-checks — no more 30+ minutes of walking and waiting for
+// the clock. Gated by the URL param: without it no panel exists in the
+// DOM and no debug path runs. Fail-on-old: FAILS on master d0f6cfd.
+console.log('\n=== check_debug_mode.mjs ===');
+const debugMode = spawnSync(process.execPath, ['scripts/check_debug_mode.mjs'], { stdio: 'inherit' });
+if (debugMode.status !== 0) {
+  failed = true;
+  console.log(`!! check_debug_mode.mjs FAILED (exit ${debugMode.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);
