@@ -44,7 +44,10 @@ const {
   // GĐ74/75/76 (must be unchanged)
   RABBIT_HP, RABBIT_FLEE_SPEED, RABBIT_COUNT_PER_ZONE, RABBIT_BUTCHER_TIME_SEC,
   RABBIT_BUTCHER_MEAT, RABBIT_BUTCHER_HIDE, DEER_HP, DEER_FLEE_SPEED,
-  DEER_COUNT_PER_ZONE, DEER_BUTCHER_TIME_SEC, DEER_BUTCHER_MEAT, DEER_BUTCHER_HIDE,
+  // GĐ79: adults no longer spawn scattered 2/zone — they spawn as
+  // ONE herd (1 buck + 2-3 does); the herd count replaces the old
+  // DEER_COUNT_PER_ZONE (removed, see check_herd.mjs).
+  HERD_COUNT_PER_ZONE, DEER_BUTCHER_TIME_SEC, DEER_BUTCHER_MEAT, DEER_BUTCHER_HIDE,
   BLOODTRAIL_DROP_EVERY_M, BLOODTRAIL_DROP_EVERY_M_HEAVY, BLOODTRAIL_HEAVY_HP_FRAC,
   BLOODTRAIL_LIFETIME_MIN, BLOODTRAIL_BLEED_PER_MIN,
   // audit: the things GĐ77 reuses (must already exist, unchanged)
@@ -62,10 +65,10 @@ check('audit: GĐ74 rabbits unchanged (HP 10, flee 5.5, 5/zone, butcher 8s, yiel
   RABBIT_HP === 10 && RABBIT_FLEE_SPEED === 5.5 && RABBIT_COUNT_PER_ZONE === 5 &&
   RABBIT_BUTCHER_TIME_SEC === 8 && RABBIT_BUTCHER_MEAT === 2 && RABBIT_BUTCHER_HIDE === 1,
   `${RABBIT_HP}/${RABBIT_FLEE_SPEED}/${RABBIT_COUNT_PER_ZONE}`);
-check('audit: GĐ75 deer unchanged (HP 40, flee 7.0, 2/zone, butcher 20s, yield 6 meat + 1 hide)',
-  DEER_HP === 40 && DEER_FLEE_SPEED === 7.0 && DEER_COUNT_PER_ZONE === 2 &&
+check('audit: GĐ75 deer unchanged (HP 40, flee 7.0, 1 herd/zone, butcher 20s, yield 6 meat + 1 hide)',
+  DEER_HP === 40 && DEER_FLEE_SPEED === 7.0 && HERD_COUNT_PER_ZONE === 1 &&
   DEER_BUTCHER_TIME_SEC === 20 && DEER_BUTCHER_MEAT === 6 && DEER_BUTCHER_HIDE === 1,
-  `${DEER_HP}/${DEER_FLEE_SPEED}/${DEER_COUNT_PER_ZONE}`);
+  `${DEER_HP}/${DEER_FLEE_SPEED}/${HERD_COUNT_PER_ZONE}`);
 check('audit: GĐ76 blood trail unchanged (drop every 2m light / 1m heavy, heavy below 30% HP, 30 min life, bleed 1 HP/min)',
   BLOODTRAIL_DROP_EVERY_M === 2 && BLOODTRAIL_DROP_EVERY_M_HEAVY === 1 &&
   BLOODTRAIL_HEAVY_HP_FRAC === 0.3 && BLOODTRAIL_LIFETIME_MIN === 30 &&

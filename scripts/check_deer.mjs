@@ -39,9 +39,13 @@ const {
   // GĐ75 module under test
   DEER_HP, DEER_FLEE_RADIUS, DEER_FLEE_RADIUS_SNEAK, DEER_ZOMBIE_FLEE_RADIUS,
   DEER_FLEE_SPEED, DEER_WANDER_SPEED, DEER_CALM_RADIUS, DEER_CALM_TIME_SEC,
-  DEER_COUNT_PER_ZONE, DEER_SPAWN_MIN_PLAYER_DIST, DEER_RESPAWN_MIN_PLAYER_DIST,
+  DEER_SPAWN_MIN_PLAYER_DIST, DEER_RESPAWN_MIN_PLAYER_DIST,
   DEER_RESPAWN_INTERVAL_SEC, DEER_BUTCHER_TIME_SEC, DEER_BUTCHER_MEAT, DEER_BUTCHER_HIDE,
   DEER_CARCASS_CAP, DEER_OPEN_GRASS_RADIUS, DEER_SPEC, RABBIT_SPEC,
+  // GĐ79: adults no longer spawn scattered 2/zone — they spawn as
+  // ONE herd (1 buck + 2-3 does); the herd count replaces the old
+  // DEER_COUNT_PER_ZONE (removed, see check_herd.mjs).
+  HERD_COUNT_PER_ZONE, HERD_DOES_MIN, HERD_DOES_MAX,
   deerThreat, tickDeer, tickRabbit, butcherDeerYield, butcherRabbitYield,
   findButcherKnife, pickRabbitSpawn,
   // GĐ74 rabbits (must be unchanged)
@@ -107,11 +111,12 @@ check('deer: flee radius 18m walking, 10m sneaking, 10m vs zombies; calm at 25m 
   DEER_FLEE_RADIUS === 18 && DEER_FLEE_RADIUS_SNEAK === 10 &&
   DEER_ZOMBIE_FLEE_RADIUS === 10 && DEER_CALM_RADIUS === 25 && DEER_CALM_TIME_SEC === 3,
   `${DEER_FLEE_RADIUS}/${DEER_FLEE_RADIUS_SNEAK}/${DEER_ZOMBIE_FLEE_RADIUS}`);
-check('deer: 2 per zone, butcher 20s, yield 6 meat + 1 hide, carcass cap 10, open-grass ring 8m',
-  DEER_COUNT_PER_ZONE === 2 && DEER_BUTCHER_TIME_SEC === 20 &&
+check('deer: adults spawn as ONE herd (1 buck + 2-3 does — GĐ79), butcher 20s, yield 6 meat + 1 hide, carcass cap 10, open-grass ring 8m',
+  HERD_COUNT_PER_ZONE === 1 && HERD_DOES_MIN === 2 && HERD_DOES_MAX === 3 &&
+  DEER_BUTCHER_TIME_SEC === 20 &&
   DEER_BUTCHER_MEAT === 6 && DEER_BUTCHER_HIDE === 1 && DEER_CARCASS_CAP === 10 &&
   DEER_OPEN_GRASS_RADIUS === 8,
-  `${DEER_COUNT_PER_ZONE}/${DEER_BUTCHER_TIME_SEC}`);
+  `${HERD_COUNT_PER_ZONE}/${HERD_DOES_MIN}-${HERD_DOES_MAX}/${DEER_BUTCHER_TIME_SEC}`);
 check('deer: wander speed 1.2 m/s (a slow graze, faster than a rabbit hop)',
   DEER_WANDER_SPEED === 1.2, DEER_WANDER_SPEED);
 check('deer: spawn keeps 60m from the player, respawn trickle every 30s, also 60m out of sight',
@@ -120,8 +125,8 @@ check('deer: spawn keeps 60m from the player, respawn trickle every 30s, also 60
   `${DEER_SPAWN_MIN_PLAYER_DIST}/${DEER_RESPAWN_INTERVAL_SEC}`);
 
 // --- deer vs rabbit: rarer, warier, faster, tougher, richer -----------------
-check('deer vs rabbit: rarer (2 < 5 per zone), warier (18 > 12m, 10 > 6m sneaking), faster (7.0 > 5.5)',
-  DEER_COUNT_PER_ZONE < RABBIT_COUNT_PER_ZONE &&
+check('deer vs rabbit: one herd per zone (not 5 scattered), warier (18 > 12m, 10 > 6m sneaking), faster (7.0 > 5.5)',
+  HERD_COUNT_PER_ZONE === 1 && HERD_COUNT_PER_ZONE < RABBIT_COUNT_PER_ZONE &&
   DEER_FLEE_RADIUS > RABBIT_FLEE_RADIUS &&
   DEER_FLEE_RADIUS_SNEAK > RABBIT_FLEE_RADIUS_SNEAK &&
   DEER_FLEE_SPEED > RABBIT_FLEE_SPEED,
@@ -288,13 +293,14 @@ check('scene: deer fields exist (deer + carcasses + notice flag + respawn timer)
 check('scene: create() spawns deer right after rabbits (fresh population per zone, incl. loads)',
   scene.includes('this.spawnRabbits();\n    this.spawnDeer();'),
   '');
-check('scene: spawnDeer prefers open grass (8m ring) with a plain-grass fallback, 2 per zone, 60m from the player',
+check('scene: spawnDeer starts a herd on open grass (8m ring) with a plain-grass fallback, 60m from the player',
   scene.includes('private spawnDeer(): void') &&
+  scene.includes('private startHerd(): void') &&
   scene.includes('private pickDeerSpot(') &&
   scene.includes('private isOpenGrassSpot(') &&
   scene.includes('(x, y) => this.isGrassSpot(x, y) && this.isOpenGrassSpot(x, y)') &&
   scene.includes('DEER_OPEN_GRASS_RADIUS') &&
-  scene.includes('DEER_COUNT_PER_ZONE') &&
+  scene.includes('pickHerdComposition') &&
   scene.includes('DEER_SPAWN_MIN_PLAYER_DIST'),
   '');
 check('scene: the open-grass preference reuses the rabbit spawn picker (2 calls: open, then plain fallback)',

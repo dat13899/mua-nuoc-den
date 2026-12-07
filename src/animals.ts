@@ -94,6 +94,32 @@
 //     carve into a tool, same call as the rabbit (GĐ77; B42's fawn
 //     bone yield is small bones, not the carvable Animal Bone the
 //     game's single bone item stands for).
+//
+// GĐ79 puts the deer into a HERD (Project Zomboid Build 42 —
+// pzguide.com/hunting, pzfans.com butcher-hook guide B42.21:
+// "Deer travel in family groups." The game's own migration table:
+// deer herds are "2-5 does plus at most 1 buck and the fawns").
+// One herd per zone: exactly 1 buck + 2-3 does + 1-2 fawns
+// (4-6 animals — the low end of the published 2-5 does, so a
+// herd fits on one Hanoi park meadow and still reads as a herd
+// on screen). The herd lives around ONE meadow (the herd centre):
+// calm adults wander within 15m of it (the same anchor the fawn
+// uses for its mother — see tickAnimal), fawns around their mother
+// doe, so the whole family grazes together and drifts back when
+// scattered. The herd ALARMS: a fleeing member warns herd-mates
+// within 25m, and they flee the same threat too (white-tailed
+// deer flag and warn the herd — B42 publishes no alarm radius;
+// 25m is our own, about the deer's calm radius, so the alarm
+// does not outrun the deer's own senses by much). A buck is NOT
+// aggressive — it flees like a doe (B42: deer never attack; the
+// antlers are decoration, GĐ75). Rabbits stay solitary: no herd,
+// no alarm, still scattered 5/zone (GĐ74).
+//   - GĐ79 also fixes a small freeze in the shared step: a
+//     fleeing animal that already ran to its target and stopped
+//     (no threat in range) used to stand frozen in flee state
+//     forever with the player between the flee radius and the
+//     calm radius — now it calms down after the usual 3s (see
+//     the arrived branch in tickAnimal).
 // Yields (own numbers where B42 publishes no count):
 //   - Deer: 6 meat + 1 hide + 2 sinew + 5 bones (bones = low end
 //     of the published 5-8 Animal Bone range; the game uses ONE
@@ -108,7 +134,9 @@
 //   - bones -> bone knife (bound with sinew thread) / bone meal
 //     (ground with a hammer — fertiliser, same effect as compost).
 //
-// SCOPE: rabbits (GĐ74) + deer (GĐ75) + fawns (GĐ78). The abstract
+// SCOPE: rabbits (GĐ74) + deer (GĐ75) + fawns (GĐ78) + the herd
+// (GĐ79: one family group per zone — 1 buck + 2-3 does + 1-2
+// fawns, adults anchored to the meadow, herd alarm). The abstract
 // GĐ15 traps are UNTOUCHED — they still catch abstract meat; live
 // deer are a separate, visible population. Deer are ambient wildlife:
 // they are NOT saved (a fresh full population spawns per zone on
@@ -286,9 +314,11 @@ export const DEER_CALM_RADIUS = 25;
 /** Seconds the threat must stay beyond the calm radius before the
  * deer goes back to wandering. */
 export const DEER_CALM_TIME_SEC = 3;
-/** Deer per zone — much rarer than rabbits (5/zone): a deer is a
- * find, not background. */
-export const DEER_COUNT_PER_ZONE = 2;
+/** Deer per zone — GĐ79: adults no longer spawn scattered
+ * 2/zone; they spawn as ONE herd (1 buck + 2-3 does, see the
+ * herd constants below), so there is no per-zone adult count
+ * any more. Deer are still much rarer than rabbits (5/zone):
+ * a herd is a find, not background. */
 /** Spawn tries to keep deer this far from the player at spawn
  * (warier than rabbits at 40m). */
 export const DEER_SPAWN_MIN_PLAYER_DIST = 60;
@@ -350,11 +380,12 @@ export const FAWN_CALM_RADIUS = 20;
 /** Seconds the threat must stay beyond the calm radius before the
  * fawn goes back to wandering. */
 export const FAWN_CALM_TIME_SEC = 3;
-/** Fawns per zone — 1, always placed next to a doe when the zone
- * has one (B42: deer travel in family groups — "2-5 does plus at
- * most 1 buck and the fawns"). A motherless fawn (no doe in the
- * zone) spawns on open grass and wanders freely. */
-export const FAWN_COUNT_PER_ZONE = 1;
+/** Fawns per zone — GĐ79: fawns no longer spawn 1/zone on their
+ * own; they spawn as part of the herd (1-2 per herd, see the
+ * herd constants below), always next to a doe of the herd when
+ * the herd has one (B42: deer travel in family groups — "2-5
+ * does plus at most 1 buck and the fawns"). A motherless fawn
+ * (no doe in the zone) spawns on open grass and wanders freely. */
 /** Spawn tries to keep fawns this far from the player at spawn
  * (the doe it stands next to is already 60m out, so this only
  * binds the motherless fallback). */
@@ -425,6 +456,94 @@ export const DEER_SPEC: AnimalSpec = {
   calmRadius: DEER_CALM_RADIUS,
   calmTimeSec: DEER_CALM_TIME_SEC,
 };
+
+// --- herd constants (GĐ79 — own numbers unless noted) --------------------
+
+/** Deer herds per zone — exactly ONE family group per zone (B42:
+ * deer travel in family groups; one herd per zone keeps the herd
+ * a find, not background — the meadow it lives on is one place). */
+export const HERD_COUNT_PER_ZONE = 1;
+/** Does per herd — B42's migration table says "2-5 does plus at
+ * most 1 buck and the fawns"; this phase uses the low end (2-3)
+ * so a herd is 4-6 animals total — a Hanoi park meadow is small,
+ * and 4-6 deer already read as a herd on screen. */
+export const HERD_DOES_MIN = 2;
+export const HERD_DOES_MAX = 3;
+/** Fawns per herd — 1-2, each attached to a doe of the herd (the
+ * GĐ78 mother anchor). */
+export const HERD_FAWNS_MIN = 1;
+export const HERD_FAWNS_MAX = 2;
+/** Herd radius (metres) — a calm adult wanders around the herd
+ * centre within this radius (the same anchor the fawn uses for
+ * its mother — see tickAnimal). 15m keeps the whole family on
+ * one meadow without stacking them on top of each other. */
+export const HERD_RADIUS = 15;
+/** Alarm radius (metres) — a fleeing herd member alarms
+ * herd-mates this close to it: they flee the same threat too
+ * (white-tailed deer flag and warn the herd — B42 publishes no
+ * alarm radius; 25m is our own, about the deer's calm radius,
+ * so the alarm does not outrun the deer's own senses by much). */
+export const HERD_ALARM_RADIUS = 25;
+/** Spawn ring around the herd centre (metres) — adults spawn
+ * 2-8m from the centre, on grass (close enough to read as
+ * "together on one meadow", far enough not to overlap). */
+export const HERD_SPAWN_RING_MIN = 2;
+export const HERD_SPAWN_RING_MAX = 8;
+
+/** One herd's composition — always exactly 1 buck (B42: "at most
+ * 1 buck"), 2-3 does, 1-2 fawns. */
+export interface HerdComposition {
+  bucks: number;
+  does: number;
+  fawns: number;
+}
+
+/** Roll a herd's composition. `rand` is the caller's random
+ * supplier (Math.random in the scene, a seeded one in tests). */
+export function pickHerdComposition(rand: () => number): HerdComposition {
+  return {
+    bucks: 1,
+    does: HERD_DOES_MIN + Math.floor(rand() * (HERD_DOES_MAX - HERD_DOES_MIN + 1)),
+    fawns: HERD_FAWNS_MIN + Math.floor(rand() * (HERD_FAWNS_MAX - HERD_FAWNS_MIN + 1)),
+  };
+}
+
+/** Total animals in a herd (4-6). */
+export function herdSize(c: HerdComposition): number {
+  return c.bucks + c.does + c.fawns;
+}
+
+/** One alarmed herd-mate: its position + the threat that alarmed
+ * it (the scene recomputes the threat each frame from the fleeing
+ * animal — a threat that moved out of range stops alarming). */
+export interface HerdAlarm {
+  x: number;
+  y: number;
+  tx: number;
+  ty: number;
+}
+
+/** The threat an animal should flee from because an alarmed
+ * herd-mate shared it: the nearest alarmed herd-mate within
+ * HERD_ALARM_RADIUS, else null. (The animal flees AWAY from the
+ * shared threat position — the alarm tells it WHERE the danger
+ * is, not just that there is danger.) */
+export function herdAlarmThreat(
+  alarms: HerdAlarm[],
+  ax: number,
+  ay: number,
+): { x: number; y: number } | null {
+  let best: { x: number; y: number } | null = null;
+  let bestD = Infinity;
+  for (const al of alarms) {
+    const d = Math.hypot(al.x - ax, al.y - ay);
+    if (d < HERD_ALARM_RADIUS && d < bestD) {
+      best = { x: al.tx, y: al.ty };
+      bestD = d;
+    }
+  }
+  return best;
+}
 
 /** Knives that can butcher an animal (B42: "a sharp knife"). Both
  * kitchen and forged-steel knives count; GĐ77 adds the bone knife
@@ -590,6 +709,12 @@ export function deerThreat(
  * Returns `'fled'` exactly on the wander -> flee transition (the
  * scene shows the "Có thỏ!" / "Có hươu!" notice once per run on
  * it), else null.
+ *
+ * `alarms` (GĐ79, deer + fawns only — rabbits are solitary and
+ * never get one): alarmed herd-mates, each with the threat that
+ * scared it. An animal that does not see a threat itself still
+ * flees when an alarmed herd-mate is within HERD_ALARM_RADIUS
+ * of it — it flees AWAY from the shared threat position.
  */
 export function tickAnimal(
   a: Animal,
@@ -601,8 +726,13 @@ export function tickAnimal(
   isBlocked: (x: number, y: number) => boolean,
   spec: AnimalSpec,
   anchor?: { x: number; y: number; radius: number },
+  alarms?: HerdAlarm[],
 ): 'fled' | null {
-  const threat = animalThreat(a, px, py, sneaking, zombies, spec);
+  // GĐ79: the herd alarm — a herd-mate that already fled shares
+  // the threat that scared it, so a nearby herd-mate flees too.
+  const threat =
+    animalThreat(a, px, py, sneaking, zombies, spec) ??
+    (alarms ? herdAlarmThreat(alarms, a.x, a.y) : null);
   let fled: 'fled' | null = null;
   if (threat) {
     if (a.state !== 'flee') {
@@ -625,7 +755,15 @@ export function tickAnimal(
     // (an animal that just outran you does not instantly sit down
     // the moment you step back past the flee radius)
     const pd = Math.hypot(px - a.x, py - a.y);
-    if (pd > spec.calmRadius) {
+    // GĐ79: a fleeing animal that already ran to its target and
+    // stopped (no threat in range, target reached) calms down
+    // after the usual 3s even inside the calm radius — otherwise
+    // an alarmed herd-mate could stand frozen in flee state
+    // forever with the player between the flee radius and the
+    // calm radius (the old code only counted calm time beyond
+    // the calm radius, so it never calmed there).
+    const arrived = Math.hypot(a.tx - a.x, a.ty - a.y) < 0.3;
+    if (pd > spec.calmRadius || arrived) {
       a.calmT += dt;
       if (a.calmT >= spec.calmTimeSec) {
         a.state = 'wander';
@@ -692,7 +830,9 @@ export function tickRabbit(
   return tickAnimal(r, dt, px, py, sneaking, zombies, isBlocked, RABBIT_SPEC);
 }
 
-/** Deer step (GĐ75 — same shape, deer spec). */
+/** Deer step (GĐ75 — same shape, deer spec; GĐ79: + the herd
+ * anchor — a calm deer grazes around the herd centre — and the
+ * herd alarm — a nearby fleeing herd-mate scares it too). */
 export function tickDeer(
   d: Deer,
   dt: number,
@@ -701,8 +841,10 @@ export function tickDeer(
   sneaking: boolean,
   zombies: { x: number; y: number }[],
   isBlocked: (x: number, y: number) => boolean,
+  anchor?: { x: number; y: number; radius: number },
+  alarms?: HerdAlarm[],
 ): 'fled' | null {
-  return tickAnimal(d, dt, px, py, sneaking, zombies, isBlocked, DEER_SPEC);
+  return tickAnimal(d, dt, px, py, sneaking, zombies, isBlocked, DEER_SPEC, anchor, alarms);
 }
 
 /** Fawn threat (GĐ78 — same shape, fawn spec). */
@@ -718,7 +860,9 @@ export function fawnThreat(
 
 /** Fawn step (GĐ78 — same shape, fawn spec, plus the mother anchor:
  * a calm fawn wanders around its mother doe; a motherless fawn
- * (anchor undefined) wanders freely, like a rabbit). */
+ * (anchor undefined) wanders freely, like a rabbit. GĐ79: + the
+ * herd alarm — a nearby fleeing herd-mate scares it too, so a
+ * fawn bolts with its mother instead of waiting to be noticed). */
 export function tickFawn(
   f: Fawn,
   dt: number,
@@ -728,6 +872,7 @@ export function tickFawn(
   zombies: { x: number; y: number }[],
   isBlocked: (x: number, y: number) => boolean,
   anchor?: { x: number; y: number; radius: number },
+  alarms?: HerdAlarm[],
 ): 'fled' | null {
-  return tickAnimal(f, dt, px, py, sneaking, zombies, isBlocked, FAWN_SPEC, anchor);
+  return tickAnimal(f, dt, px, py, sneaking, zombies, isBlocked, FAWN_SPEC, anchor, alarms);
 }

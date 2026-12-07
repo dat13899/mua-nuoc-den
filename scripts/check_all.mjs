@@ -847,5 +847,17 @@ if (fawn.status !== 0) {
   failed = true;
   console.log(`!! check_fawn.mjs FAILED (exit ${fawn.status})`);
 }
+// GĐ79 Herd: deer travel in family groups (B42 — "2-5 does plus at
+// most 1 buck and the fawns") — 1 herd per zone (1 buck + 2-3 does
+// + 1-2 fawns) around one meadow, adults anchored to the meadow,
+// a fleeing member alarms herd-mates within 25m, and a fawn bolts
+// with its mother; the old scattered 2-deer / 1-fawn counts are
+// gone. Ambient wildlife, never saved.
+console.log('\n=== check_herd.mjs ===');
+const herd = spawnSync(process.execPath, ['scripts/check_herd.mjs'], { stdio: 'inherit' });
+if (herd.status !== 0) {
+  failed = true;
+  console.log(`!! check_herd.mjs FAILED (exit ${herd.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

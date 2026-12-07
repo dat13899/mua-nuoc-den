@@ -113,7 +113,6 @@ import { FISHING_XP_BY_SIZE, sizeAdjective, wearRod } from '../fishing';
 import {
   DEER_BUTCHER_TIME_SEC,
   DEER_CARCASS_CAP,
-  DEER_COUNT_PER_ZONE,
   DEER_HP,
   DEER_OPEN_GRASS_RADIUS,
   DEER_RESPAWN_INTERVAL_SEC,
@@ -121,7 +120,6 @@ import {
   DEER_SPAWN_MIN_PLAYER_DIST,
   FAWN_BUTCHER_TIME_SEC,
   FAWN_CARCASS_CAP,
-  FAWN_COUNT_PER_ZONE,
   FAWN_FOLLOW_RADIUS,
   FAWN_HP,
   FAWN_RESPAWN_INTERVAL_SEC,
@@ -129,6 +127,9 @@ import {
   FAWN_SPAWN_MIN_PLAYER_DIST,
   FAWN_SPAWN_RING_MAX,
   FAWN_SPAWN_RING_MIN,
+  HERD_RADIUS,
+  HERD_SPAWN_RING_MAX,
+  HERD_SPAWN_RING_MIN,
   RABBIT_BUTCHER_TIME_SEC,
   RABBIT_CARCASS_CAP,
   RABBIT_COUNT_PER_ZONE,
@@ -138,8 +139,11 @@ import {
   butcherDeerYield,
   butcherFawnYield,
   butcherRabbitYield,
+  deerThreat,
+  fawnThreat,
   findButcherKnife,
   pickFawnNearDoe,
+  pickHerdComposition,
   pickRabbitSpawn,
   tickDeer,
   tickFawn,
@@ -148,6 +152,7 @@ import {
   type DeerCarcass,
   type Fawn,
   type FawnCarcass,
+  type HerdAlarm,
   type Rabbit,
   type RabbitCarcass,
 } from '../animals';
@@ -1669,6 +1674,18 @@ export class MapScene extends Phaser.Scene {
   private deerNextId = 1;
   private deerNoticed = false;
   private deerRespawnT = 0;
+  // --- GĐ79: the deer herd (one family group per zone: 1 buck +
+  // 2-3 does + 1-2 fawns — B42 "2-5 does plus at most 1 buck and
+  // the fawns"). The herd lives around one meadow (herdCenter);
+  // adults wander within HERD_RADIUS of it, fawns around their
+  // mother (GĐ78). Like the deer before it, the herd is ambient
+  // wildlife: NOT saved — a fresh herd spawns per zone on
+  // create/load, and the trickle re-grows it in play.
+  private herdCenter: { x: number; y: number } | null = null;
+  /** Adult target for the herd (1 buck + does, set at herd spawn). */
+  private herdAdultTarget = 0;
+  /** Fawn target for the herd (set at herd spawn). */
+  private herdFawnTarget = 0;
   // --- GĐ78: live fawns (same ambient-wildlife model as deer:
   // NOT saved — a fresh fawn spawns per zone on create/load, next
   // to a doe when the zone has one, and a trickle tops it back up
@@ -3461,35 +3478,104 @@ export class MapScene extends Phaser.Scene {
     );
   }
 
-  /** Spawn the zone's deer (2/zone — much rarer than rabbits) on
-   * open grass where possible, at least DEER_SPAWN_MIN_PLAYER_DIST
-   * from the player. Buck/doe 50/50; bucks are drawn with antlers
-   * (GĐ75: antlers are decoration only — no antler item exists). */
+  /** Spawn the zone's deer HERD (GĐ79 — B42: deer travel in
+   * family groups, "2-5 does plus at most 1 buck and the fawns"):
+   * 1 buck + 2-3 does + 1-2 fawns living around one meadow
+   * (herdCenter), at least DEER_SPAWN_MIN_PLAYER_DIST from the
+   * player. Bucks are drawn with antlers (GĐ75: antlers are
+   * decoration only — no antler item exists) and flee like does
+   * — a buck is NOT aggressive (B42: deer never attack).
+   * Fawns spawn with the herd (see spawnFawns — each fawn stands
+   * next to a doe of the herd). */
   private spawnDeer(): void {
     this.deer = [];
     this.deerCarcasses = [];
     this.deerNoticed = false;
     this.deerRespawnT = DEER_RESPAWN_INTERVAL_SEC;
-    for (let i = 0; i < DEER_COUNT_PER_ZONE; i++) {
-      const p = this.pickDeerSpot(DEER_SPAWN_MIN_PLAYER_DIST);
-      if (!p) continue;
+    this.startHerd();
+  }
+
+  /** Start one herd at a fresh meadow (GĐ79): pick an open-grass
+   * spot (wide lawn / big park / lake shore, 60m from the player,
+   * plain-grass fallback — a herd meadow IS a deer spot, the herd
+   * just lives there together) and put 1 buck + 2-3 does around
+   * it. Does NOT touch carcasses or the notice flag, so the
+   * respawn trickle can call it mid-game when the old herd is
+   * extinct. When no meadow is found the zone gets no herd (the
+   * trickle retries a new herd later). */
+  private startHerd(): void {
+    this.herdCenter = null;
+    this.herdAdultTarget = 0;
+    this.herdFawnTarget = 0;
+    const meadow = this.pickDeerSpot(DEER_SPAWN_MIN_PLAYER_DIST);
+    if (!meadow) return;
+    this.herdCenter = meadow;
+    const comp = pickHerdComposition(() => Math.random());
+    this.herdAdultTarget = comp.bucks + comp.does;
+    this.herdFawnTarget = comp.fawns;
+    this.spawnHerdAdult('buck');
+    for (let i = 0; i < comp.does; i++) this.spawnHerdAdult('doe');
+  }
+
+  /** Spawn one adult of the herd near the herd centre (2-8m ring,
+   * on grass). Returns false when the ring has no grass (the herd
+   * simply gets one fewer adult — never spawn on a road to fill
+   * a quota). `minPlayerDist` guards the respawn trickle only:
+   * at create time the meadow is already 60m out, so it defaults
+   * to 0 — the trickle passes DEER_RESPAWN_MIN_PLAYER_DIST so a
+   * replacement never pops up in sight. */
+  private spawnHerdAdult(sex: 'buck' | 'doe', minPlayerDist = 0): boolean {
+    if (!this.herdCenter) return false;
+    const c = this.herdCenter;
+    for (let i = 0; i < 20; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const dist = HERD_SPAWN_RING_MIN + Math.random() * (HERD_SPAWN_RING_MAX - HERD_SPAWN_RING_MIN);
+      const x = c.x + Math.cos(a) * dist;
+      const y = c.y + Math.sin(a) * dist;
+      if (Math.hypot(x - this.player.x, y - this.player.y) < minPlayerDist) continue;
+      if (!this.isGrassSpot(x, y)) continue;
       this.deer.push({
         id: this.deerNextId++,
-        x: p.x,
-        y: p.y,
+        x,
+        y,
         hp: DEER_HP,
         state: 'wander',
-        tx: p.x,
-        ty: p.y,
+        tx: x,
+        ty: y,
         retarget: 0,
         phase: Math.random() * 6.28,
         seed: Math.random(),
         fleeT: 0,
         calmT: 0,
         trailDist: 0,
-        sex: Math.random() < 0.5 ? 'buck' : 'doe',
+        sex,
       });
+      return true;
     }
+    return false;
+  }
+
+  /** GĐ79: the herd alarm — every deer/fawn currently fleeing
+   * shares the threat that scared it, so herd-mates nearby flee
+   * too (white-tailed deer flag and warn the herd). A threat that
+   * moved out of the fleeing animal's own range no longer alarms
+   * (deerThreat / fawnThreat return null). Computed from the
+   * CURRENT fleeing set: one frame of lag in updateDeer (the
+   * alarms are collected before the loop), fresh in updateFawns
+   * (collected after updateDeer already ran). */
+  private collectHerdAlarms(): HerdAlarm[] {
+    const alarms: HerdAlarm[] = [];
+    for (const d of this.deer) {
+      if (d.state !== 'flee') continue;
+      const t = deerThreat(d, this.player.x, this.player.y, this.sneaking, this.zombies);
+      if (t) alarms.push({ x: d.x, y: d.y, tx: t.x, ty: t.y });
+    }
+    for (const f of this.fawns) {
+      if (f.state !== 'flee') continue;
+      const t = fawnThreat(f, this.player.x, this.player.y, this.sneaking, this.zombies);
+      if (t) alarms.push({ x: f.x, y: f.y, tx: t.x, ty: t.y });
+    }
+    return alarms;
   }
 
   /** Per-frame deer tick (called from updateZombies next to
@@ -3499,6 +3585,13 @@ export class MapScene extends Phaser.Scene {
   private updateDeer(dt: number): void {
     const sneaking = this.sneaking;
     const bledOut: Deer[] = [];
+    // GĐ79: the herd alarm (from last frame's fleeing set) + the
+    // herd anchor (a calm deer grazes around the meadow, and
+    // drifts back when scattered).
+    const alarms = this.collectHerdAlarms();
+    const herdAnchor = this.herdCenter
+      ? { x: this.herdCenter.x, y: this.herdCenter.y, radius: HERD_RADIUS }
+      : undefined;
     for (const d of this.deer) {
       const ox = d.x;
       const oy = d.y;
@@ -3510,6 +3603,8 @@ export class MapScene extends Phaser.Scene {
         sneaking,
         this.zombies,
         (x, y) => this.isBlocked(x, y),
+        herdAnchor,
+        alarms,
       );
       if (fled && !this.deerNoticed) {
         this.deerNoticed = true;
@@ -3539,30 +3634,21 @@ export class MapScene extends Phaser.Scene {
     // bled-out deer die after the loop (killDeer reassigns the
     // array — never do it mid-iteration over the same array)
     for (const d of bledOut) this.killDeer(d, 'bleed');
-    // respawn trickle: top the population back up, out of sight
+    // respawn trickle (GĐ79: the herd re-grows around its meadow):
+    // a whole new herd when the old one is extinct (no deer AND
+    // no fawns left — startHerd does not wipe carcasses, so an
+    // unbutchered body survives the new herd), otherwise top the
+    // adults back up near the meadow — a buck if the herd lost
+    // its only one (at most 1 buck per herd), else a doe.
     this.deerRespawnT -= dt;
     if (this.deerRespawnT <= 0) {
       this.deerRespawnT = DEER_RESPAWN_INTERVAL_SEC;
-      if (this.deer.length < DEER_COUNT_PER_ZONE) {
-        const p = this.pickDeerSpot(DEER_RESPAWN_MIN_PLAYER_DIST);
-        if (p) {
-          this.deer.push({
-            id: this.deerNextId++,
-            x: p.x,
-            y: p.y,
-            hp: DEER_HP,
-            state: 'wander',
-            tx: p.x,
-            ty: p.y,
-            retarget: 0,
-            phase: Math.random() * 6.28,
-            seed: Math.random(),
-            fleeT: 0,
-            calmT: 0,
-            trailDist: 0,
-            sex: Math.random() < 0.5 ? 'buck' : 'doe',
-          });
-        }
+      if (this.deer.length === 0 && this.fawns.length === 0) {
+        this.startHerd();
+        this.spawnHerdFawns();
+      } else if (this.deer.length < this.herdAdultTarget && this.herdCenter) {
+        const needBuck = !this.deer.some((x) => x.sex === 'buck');
+        this.spawnHerdAdult(needBuck ? 'buck' : 'doe', DEER_RESPAWN_MIN_PLAYER_DIST);
       }
     }
   }
@@ -3646,17 +3732,27 @@ export class MapScene extends Phaser.Scene {
     return p ? { x: p.x, y: p.y } : null;
   }
 
-  /** Spawn the zone's fawn (1/zone — much rarer than rabbits, and
-   * always with a family: B42 deer travel in family groups, "2-5
-   * does plus at most 1 buck and the fawns"). The fawn stands 2-4m
-   * from a doe when the zone has one; otherwise it spawns alone on
-   * open grass. */
+  /** Spawn the zone's fawns (GĐ79 — 1-2 per herd, see startHerd):
+   * each fawn stands 2-4m from a doe of the herd when the herd
+   * has one; otherwise it spawns alone on open grass (B42: deer
+   * travel in family groups, "2-5 does plus at most 1 buck and
+   * the fawns" — a fawn belongs to the herd, not to the map). */
   private spawnFawns(): void {
     this.fawns = [];
     this.fawnCarcasses = [];
     this.fawnNoticed = false;
     this.fawnRespawnT = FAWN_RESPAWN_INTERVAL_SEC;
-    for (let i = 0; i < FAWN_COUNT_PER_ZONE; i++) {
+    this.spawnHerdFawns();
+  }
+
+  /** Spawn the herd's fawns (GĐ79): `herdFawnTarget` fawns next
+   * to the herd's does. Does NOT touch carcasses or the notice
+   * flag, so the respawn trickle can call it mid-game when the
+   * old herd is extinct. When the herd has no doe (all does
+   * dead), pickFawnSpot falls back to open grass — a motherless
+   * fawn, which wanders freely like a rabbit (GĐ78). */
+  private spawnHerdFawns(): void {
+    for (let i = 0; i < this.herdFawnTarget; i++) {
       const p = this.pickFawnSpot(FAWN_SPAWN_MIN_PLAYER_DIST);
       if (!p) continue;
       this.fawns.push({
@@ -3688,6 +3784,11 @@ export class MapScene extends Phaser.Scene {
   private updateFawns(dt: number): void {
     const sneaking = this.sneaking;
     const bledOut: Fawn[] = [];
+    // GĐ79: the herd alarm, recomputed fresh — updateDeer already
+    // ran this frame, so a doe that just bolted alarms her fawn
+    // right away (a fawn bolts WITH its mother, it does not wait
+    // to be noticed itself).
+    const alarms = this.collectHerdAlarms();
     for (const f of this.fawns) {
       const ox = f.x;
       const oy = f.y;
@@ -3705,6 +3806,7 @@ export class MapScene extends Phaser.Scene {
         this.zombies,
         (x, y) => this.isBlocked(x, y),
         anchor,
+        alarms,
       );
       if (fled && !this.fawnNoticed) {
         this.fawnNoticed = true;
@@ -3734,11 +3836,13 @@ export class MapScene extends Phaser.Scene {
     // bled-out fawns die after the loop (killFawn reassigns the
     // array — never do it mid-iteration over the same array)
     for (const f of bledOut) this.killFawn(f, 'bleed');
-    // respawn trickle: top the population back up, out of sight
+    // respawn trickle: top the herd's fawns back up, out of sight
+    // (next to a doe of the herd when the herd has one — see
+    // pickFawnSpot; a motherless fallback only at herd spawn).
     this.fawnRespawnT -= dt;
     if (this.fawnRespawnT <= 0) {
       this.fawnRespawnT = FAWN_RESPAWN_INTERVAL_SEC;
-      if (this.fawns.length < FAWN_COUNT_PER_ZONE) {
+      if (this.fawns.length < this.herdFawnTarget) {
         const p = this.pickFawnSpot(FAWN_RESPAWN_MIN_PLAYER_DIST);
         if (p) {
           this.fawns.push({

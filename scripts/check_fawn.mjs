@@ -40,10 +40,14 @@ const {
   // GĐ78 module under test
   FAWN_HP, FAWN_FLEE_RADIUS, FAWN_FLEE_RADIUS_SNEAK, FAWN_ZOMBIE_FLEE_RADIUS,
   FAWN_FLEE_SPEED, FAWN_WANDER_SPEED, FAWN_CALM_RADIUS, FAWN_CALM_TIME_SEC,
-  FAWN_COUNT_PER_ZONE, FAWN_SPAWN_MIN_PLAYER_DIST, FAWN_RESPAWN_MIN_PLAYER_DIST,
+  FAWN_SPAWN_MIN_PLAYER_DIST, FAWN_RESPAWN_MIN_PLAYER_DIST,
   FAWN_RESPAWN_INTERVAL_SEC, FAWN_BUTCHER_TIME_SEC, FAWN_BUTCHER_MEAT, FAWN_BUTCHER_HIDE,
   FAWN_BUTCHER_SINEW, FAWN_BUTCHER_BONES, FAWN_CARCASS_CAP, FAWN_FOLLOW_RADIUS,
   FAWN_SPAWN_RING_MIN, FAWN_SPAWN_RING_MAX, FAWN_SPEC, RABBIT_SPEC, DEER_SPEC,
+  // GĐ79: fawns no longer spawn 1/zone on their own — they spawn
+  // as part of the herd (1-2 per herd); the herd count replaces
+  // the old FAWN_COUNT_PER_ZONE (removed, see check_herd.mjs).
+  HERD_FAWNS_MIN, HERD_FAWNS_MAX, HERD_DOES_MIN, HERD_DOES_MAX, HERD_COUNT_PER_ZONE,
   fawnThreat, tickFawn, tickRabbit, tickDeer, butcherFawnYield,
   butcherRabbitYield, butcherDeerYield, findButcherKnife, pickFawnNearDoe,
   pickRabbitSpawn,
@@ -55,7 +59,7 @@ const {
   // GĐ75 deer (must be unchanged)
   DEER_HP, DEER_FLEE_RADIUS, DEER_FLEE_RADIUS_SNEAK, DEER_ZOMBIE_FLEE_RADIUS,
   DEER_FLEE_SPEED, DEER_WANDER_SPEED, DEER_CALM_RADIUS, DEER_CALM_TIME_SEC,
-  DEER_COUNT_PER_ZONE, DEER_BUTCHER_TIME_SEC, DEER_BUTCHER_MEAT, DEER_BUTCHER_HIDE,
+  DEER_BUTCHER_TIME_SEC, DEER_BUTCHER_MEAT, DEER_BUTCHER_HIDE,
   DEER_BUTCHER_SINEW, DEER_BUTCHER_BONES,
   // audit: the things GĐ78 reuses (must already exist, unchanged)
   TRAP_ANIMALS, trapAnimalById, COOK_RECIPES, ITEM_DEFS, BARE_HANDS,
@@ -90,13 +94,14 @@ check('audit: rabbit butcher yield still flat 2 meat + 1 hide + 1 sinew, no bone
     return y.meat === 2 && y.hide === 1 && y.sinew === 1 && y.bones === 0;
   })(),
   '');
-check('audit: GĐ75 deer unchanged (HP 40, flee 7.0, 2/zone, butcher 20s, yield 6+1+2 sinew+5 bones)',
-  DEER_HP === 40 && DEER_FLEE_SPEED === 7.0 && DEER_COUNT_PER_ZONE === 2 &&
+check('audit: GĐ75 deer unchanged (HP 40, flee 7.0, 1 herd/zone with 1 buck + 2-3 does, butcher 20s, yield 6+1+2 sinew+5 bones)',
+  DEER_HP === 40 && DEER_FLEE_SPEED === 7.0 && HERD_COUNT_PER_ZONE === 1 &&
+  HERD_DOES_MIN === 2 && HERD_DOES_MAX === 3 &&
   DEER_BUTCHER_TIME_SEC === 20 && DEER_BUTCHER_MEAT === 6 && DEER_BUTCHER_HIDE === 1 &&
   DEER_BUTCHER_SINEW === 2 && DEER_BUTCHER_BONES === 5 &&
   DEER_FLEE_RADIUS === 18 && DEER_FLEE_RADIUS_SNEAK === 10 && DEER_ZOMBIE_FLEE_RADIUS === 10 &&
   DEER_WANDER_SPEED === 1.2 && DEER_CALM_RADIUS === 25 && DEER_CALM_TIME_SEC === 3,
-  `${DEER_HP}/${DEER_FLEE_SPEED}/${DEER_COUNT_PER_ZONE}`);
+  `${DEER_HP}/${DEER_FLEE_SPEED}/${HERD_COUNT_PER_ZONE}`);
 check('audit: deer step still uses deer numbers (tickDeer wrapper — a deer moves at most 7.0 m/s)',
   (() => {
     const d = {
@@ -140,11 +145,11 @@ check('fawn: flee radius 12m walking, 6m sneaking, 8m vs zombies; calm at 20m af
   FAWN_FLEE_RADIUS === 12 && FAWN_FLEE_RADIUS_SNEAK === 6 &&
   FAWN_ZOMBIE_FLEE_RADIUS === 8 && FAWN_CALM_RADIUS === 20 && FAWN_CALM_TIME_SEC === 3,
   `${FAWN_FLEE_RADIUS}/${FAWN_FLEE_RADIUS_SNEAK}/${FAWN_ZOMBIE_FLEE_RADIUS}`);
-check('fawn: 1 per zone, butcher 10s, yield 2 meat + 1 hide + 1 sinew + 0 bones, carcass cap 10',
-  FAWN_COUNT_PER_ZONE === 1 && FAWN_BUTCHER_TIME_SEC === 10 &&
+check('fawn: 1-2 per herd (GĐ79), butcher 10s, yield 2 meat + 1 hide + 1 sinew + 0 bones, carcass cap 10',
+  HERD_FAWNS_MIN === 1 && HERD_FAWNS_MAX === 2 && FAWN_BUTCHER_TIME_SEC === 10 &&
   FAWN_BUTCHER_MEAT === 2 && FAWN_BUTCHER_HIDE === 1 && FAWN_BUTCHER_SINEW === 1 &&
   FAWN_BUTCHER_BONES === 0 && FAWN_CARCASS_CAP === 10,
-  `${FAWN_COUNT_PER_ZONE}/${FAWN_BUTCHER_TIME_SEC}`);
+  `${HERD_FAWNS_MIN}-${HERD_FAWNS_MAX}/${FAWN_BUTCHER_TIME_SEC}`);
 check('fawn: wander speed 1.0 m/s (a slow graze around its mother)',
   FAWN_WANDER_SPEED === 1.0, FAWN_WANDER_SPEED);
 check('fawn: spawn keeps 60m from the player, respawn trickle every 30s, also 60m out of sight',
@@ -161,8 +166,8 @@ check('fawn vs rabbit: same wariness (12m), slower (4.5 < 5.5), tougher (15 > 10
   FAWN_HP > RABBIT_HP && FAWN_BUTCHER_TIME_SEC > RABBIT_BUTCHER_TIME_SEC &&
   FAWN_BUTCHER_MEAT === RABBIT_BUTCHER_MEAT,
   '');
-check('fawn vs deer: rarer (1 < 2 per zone), less wary (12 < 18m), slower (4.5 < 7.0), weaker (15 < 40 HP), quicker butcher (10 < 20s), less meat (2 < 6)',
-  FAWN_COUNT_PER_ZONE < DEER_COUNT_PER_ZONE && FAWN_FLEE_RADIUS < DEER_FLEE_RADIUS &&
+check('fawn vs deer: fewer per herd (1-2 fawns < 3-4 adults), less wary (12 < 18m), slower (4.5 < 7.0), weaker (15 < 40 HP), quicker butcher (10 < 20s), less meat (2 < 6)',
+  HERD_FAWNS_MAX < 1 + HERD_DOES_MIN && FAWN_FLEE_RADIUS < DEER_FLEE_RADIUS &&
   FAWN_FLEE_SPEED < DEER_FLEE_SPEED && FAWN_HP < DEER_HP &&
   FAWN_BUTCHER_TIME_SEC < DEER_BUTCHER_TIME_SEC && FAWN_BUTCHER_MEAT < DEER_BUTCHER_MEAT,
   '');
@@ -380,9 +385,9 @@ check('scene: pickFawnSpot prefers a doe (sex doe, far from the player), 2-4m ri
   scene.includes('FAWN_SPAWN_RING_MIN') && scene.includes('FAWN_SPAWN_RING_MAX') &&
   scene.includes('this.pickDeerSpot(minPlayerDist)'),
   '');
-check('scene: spawnFawns places 1 fawn per zone, 60m from the player, linked to its mother doe',
+check('scene: spawnFawns places the herd\'s fawns (herdFawnTarget), 60m from the player, linked to its mother doe',
   scene.includes('private spawnFawns(): void') &&
-  scene.includes('FAWN_COUNT_PER_ZONE') &&
+  scene.includes('herdFawnTarget') &&
   scene.includes('FAWN_SPAWN_MIN_PLAYER_DIST') &&
   scene.includes('motherId: p.motherId'),
   '');
@@ -470,7 +475,7 @@ check('save: old save loads — fawns are never restored from a save (only spawn
   (scene.match(/this\.fawns\s*=/g) || []).length === 2,
   (scene.match(/this\.fawns\s*=/g) || []).length);
 check('save: the animals module documents the fawn as ambient wildlife (not saved, fresh per zone)',
-  animalsSrc.includes('GĐ78') && animalsSrc.includes('FAWN_COUNT_PER_ZONE'),
+  animalsSrc.includes('GĐ78') && animalsSrc.includes('HERD_FAWNS_MIN'),
   '');
 
 console.log(`\n${total - fail}/${total} fawn asserts passed`);
