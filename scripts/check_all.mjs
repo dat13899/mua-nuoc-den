@@ -1009,6 +1009,16 @@ if (loot3d.status !== 0) {
   failed = true;
   console.log(`!! check_loot3d.mjs FAILED (exit ${loot3d.status})`);
 }
+// loop1-farming: 3D farm plots (dig/plant/water/harvest, rain waters
+// partly, dry 3 days kills) + deep fishing (worm bait, visible wait,
+// bite chance by hour + Survival level). Fail-on-old: FAILS on
+// master 9f6dd75 (no farming3d.ts).
+console.log('\n=== check_farming3d.mjs ===');
+const farming3d = spawnSync(process.execPath, ['scripts/check_farming3d.mjs'], { stdio: 'inherit' });
+if (farming3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_farming3d.mjs FAILED (exit ${farming3d.status})`);
+}
 // save-version-bump: old saves are discarded, never migrated. The 3D
 // commit regenerated all map JSONs, so ~98% of stored building indices
 // now point at different houses — a pre-regen save would load into

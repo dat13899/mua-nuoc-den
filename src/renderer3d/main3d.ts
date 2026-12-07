@@ -16,6 +16,11 @@ import { ZONES, findZonePortals, type ZoneId } from '../zones';
 import { buildCity3D, type City3DBuildResult } from './cityMesh';
 import { FURN_LABEL_VI, Interior3DManager, buildingDisplayName } from './interior3d';
 import { rollContainerLoot } from './loot3d';
+import {
+  advancePlots, canDigAt3D, CROPS3D, CROP_IDS_3D, FISHING3D, fishBiteChance3D, fishWaitSec3D,
+  freshPlot3D, growthStage3D, harvestYield3D, isMature3D, plotLabel3D, rollCatchSpecies3D,
+  rollDigWorms, waterPlot, type Plot3D,
+} from './farming3d';
 import { projectZombieDots } from './mapDots';
 import { Vehicle3DManager, type Vehicle3D } from './vehicles3d';
 import { WorldEffects3D } from './weather3d';
@@ -52,6 +57,17 @@ const ITEMS: Record<string, ItemDef> = {
   raw_meat: { id: 'raw_meat', name: '🥩 Thịt tươi', weight: 0.5, kind: 'food', desc: 'Nên nấu chín trong [K] trước khi ăn' },
   cooked_food: { id: 'cooked_food', name: '🍖 Món nướng nóng', weight: 0.5, kind: 'food', desc: '+55 Đói, +15 Máu' },
   fish: { id: 'fish', name: '🐟 Cá tươi', weight: 0.5, kind: 'food', desc: 'Nướng lên trong [K] để ăn' },
+  // loop1-farming: seeds + worms loot from containers (see loot3d.ts)
+  // or dug up while digging a plot; harvested veg is eaten raw.
+  seed_cabbage: { id: 'seed_cabbage', name: '🌱 Hạt bắp cải', weight: 0.05, kind: 'mat', desc: 'Gieo xuống luống đã đào [E] (chín sau 7 ngày)' },
+  seed_carrot: { id: 'seed_carrot', name: '🌱 Hạt cà rốt', weight: 0.05, kind: 'mat', desc: 'Gieo xuống luống đã đào [E] (chín sau 10 ngày)' },
+  seed_potato: { id: 'seed_potato', name: '🌱 Hạt khoai tây', weight: 0.05, kind: 'mat', desc: 'Gieo xuống luống đã đào [E] (chín sau 12 ngày)' },
+  seed_tomato: { id: 'seed_tomato', name: '🌱 Hạt cà chua', weight: 0.05, kind: 'mat', desc: 'Gieo xuống luống đã đào [E] (chín sau 14 ngày)' },
+  worm: { id: 'worm', name: '🪱 Giun', weight: 0.05, kind: 'mat', desc: 'Mồi câu cá — đứng sát bờ hồ bấm [E]' },
+  cabbage: { id: 'cabbage', name: '🥬 Bắp cải', weight: 0.4, kind: 'food', desc: '+30 Đói, +4 Máu' },
+  carrot: { id: 'carrot', name: '🥕 Cà rốt', weight: 0.3, kind: 'food', desc: '+30 Đói, +4 Máu' },
+  potato: { id: 'potato', name: '🥔 Khoai tây', weight: 0.4, kind: 'food', desc: '+30 Đói, +4 Máu' },
+  tomato: { id: 'tomato', name: '🍅 Cà chua', weight: 0.3, kind: 'food', desc: '+30 Đói, +4 Máu' },
   water_bottle: { id: 'water_bottle', name: '💧 Chai nước suối', weight: 0.5, kind: 'water', desc: '+45 Khát, +25 Thể lực' },
   bandage: { id: 'bandage', name: '🩹 Băng gạc', weight: 0.15, kind: 'med', desc: 'Cầm máu & hồi Máu' },
   antibiotic: { id: 'antibiotic', name: '💊 Thuốc kháng sinh', weight: 0.1, kind: 'med', desc: 'Giải ngộ độc & +25 Máu' },
@@ -281,6 +297,131 @@ let activeLootTarget: { key: string; title: string; bIdx?: number; fIdx?: number
 let drivingVehicle: Vehicle3D | null = null;
 let touchMoveX = 0, touchMoveZ = 0;
 
+// --- Farming & deep fishing (loop1-farming) ---------------------------------
+// Plots live in memory + save (field `plots`, no SAVE_VERSION bump —
+// old saves just load with no plots). Meshes are plain flat-colour
+// boxes/cones on the ground, no hand-drawn textures.
+let farmPlots: Plot3D[] = [];
+let farmLastDay = 1;
+let farmVersion = 0;
+let fishing: { startedAt: number; waitMs: number; x: number; z: number } | null = null;
+const plotGroup = new THREE.Group();
+scene.add(plotGroup);
+const plotSoilGeo = new THREE.BoxGeometry(1.8, 0.18, 1.8);
+const plotSoilMat = new THREE.MeshLambertMaterial({ color: 0x6b4a2f });
+const plotDeadMat = new THREE.MeshLambertMaterial({ color: 0x5a5148 });
+const plotSproutGeo = new THREE.ConeGeometry(0.3, 1, 6);
+const plotSproutMat = new THREE.MeshLambertMaterial({ color: 0x3f9e4d });
+const plotRipeGeo = new THREE.SphereGeometry(0.22, 8, 6);
+const plotRipeMats = new Map<string, THREE.MeshLambertMaterial>();
+
+/** Plots dug in the current zone (plots in other zones keep growing
+ *  while the player is away, but only render where they were dug). */
+function plotsHere(): Plot3D[] {
+  return farmPlots.filter((p) => (p.zone ?? state.zoneSlug) === state.zoneSlug);
+}
+
+function refreshPlotMeshes(): void {
+  plotGroup.clear();
+  for (const p of plotsHere()) {
+    const soil = new THREE.Mesh(plotSoilGeo, p.dead ? plotDeadMat : plotSoilMat);
+    soil.position.set(p.x, 0.09, p.z);
+    plotGroup.add(soil);
+    if (!p.crop || p.dead) continue;
+    const stage = growthStage3D(p);
+    if (stage === 0) continue;
+    const sprout = new THREE.Mesh(plotSproutGeo, plotSproutMat);
+    sprout.scale.set(0.7 + stage * 0.25, 0.25 + stage * 0.3, 0.7 + stage * 0.25);
+    sprout.position.set(p.x, 0.18 + sprout.scale.y * 0.5, p.z);
+    plotGroup.add(sprout);
+    if (isMature3D(p)) {
+      let mat = plotRipeMats.get(p.crop);
+      if (!mat) { mat = new THREE.MeshLambertMaterial({ color: CROPS3D[p.crop].ripeColor }); plotRipeMats.set(p.crop, mat); }
+      const fruit = new THREE.Mesh(plotRipeGeo, mat);
+      fruit.position.set(p.x, 0.55 + stage * 0.18, p.z);
+      plotGroup.add(fruit);
+    }
+  }
+}
+
+function nearestPlot(maxD = 2.8): Plot3D | null {
+  let best: Plot3D | null = null, bd = maxD;
+  for (const p of plotsHere()) {
+    const d = Math.hypot(p.x - player.x, p.z - player.z);
+    if (d < bd) { bd = d; best = p; }
+  }
+  return best;
+}
+
+/** Metres from the road surface edge at (x, z). */
+function nearestRoadEdgeDist(x: number, z: number): number {
+  if (!currentMap) return 999;
+  let best = Infinity;
+  for (const r of currentMap.roads) {
+    for (let i = 0; i < r.pts.length - 1; i++) {
+      const d = distToSegment(x, z, r.pts[i][0], r.pts[i][1], r.pts[i + 1][0], r.pts[i + 1][1]) - r.w / 2;
+      if (d < best) best = d;
+    }
+  }
+  return best;
+}
+
+/** The canDigAt3D world adapter for the live 3D map. */
+function farmWorld(): { isWater(x: number, z: number): boolean; isInsideBuilding(x: number, z: number): boolean; roadEdgeDist(x: number, z: number): number; builtNear(x: number, z: number, r: number): boolean; plotNear(x: number, z: number, r: number): boolean; inBounds(x: number, z: number): boolean } {
+  const map = currentMap!;
+  return {
+    isWater: (x, z) => insideAnyWater(map, x, z),
+    isInsideBuilding: (x, z) => hitBuildingFast(map, x, z),
+    roadEdgeDist: (x, z) => nearestRoadEdgeDist(x, z),
+    builtNear: (x, z, r) => fxMgr.walls.some((w) => Math.hypot(w.x - x, w.z - z) < r + 1.2) || fxMgr.generators.some((g) => Math.hypot(g.x - x, g.z - z) < r + 1.2),
+    plotNear: (x, z, r) => farmPlots.some((p) => Math.hypot(p.x - x, p.z - z) < r),
+    inBounds: (x, z) => Math.abs(x) < 2000 && Math.abs(z) < 2000,
+  };
+}
+
+function farmDigSpot(): { x: number; z: number } {
+  return { x: Math.floor(player.x) + 0.5, z: Math.floor(player.z) + 0.5 };
+}
+
+function isNearWater(): boolean {
+  if (!currentMap) return false;
+  for (let a = 0; a < 8; a++) {
+    if (insideAnyWater(currentMap, player.x + Math.cos(a * Math.PI / 4) * 7, player.z + Math.sin(a * Math.PI / 4) * 7)) return true;
+  }
+  return false;
+}
+
+/** Advance plots to the current day (called every frame in animate;
+ *  catches natural rollover, sleep +4h and debug day jumps alike). */
+function tickFarmDays(): void {
+  if (!currentMap || state.day <= farmLastDay) return;
+  const days = state.day - farmLastDay;
+  advancePlots(farmPlots, days, fxMgr.raining, deep.skills.survival.level);
+  farmLastDay = state.day;
+  farmVersion++;
+  refreshPlotMeshes();
+  const ripe = plotsHere().filter(isMature3D).length;
+  if (ripe > 0) showToast(`🌱 Có ${ripe} luống rau đã chín — về thu hoạch!`);
+}
+
+/** Context prompt for farming/fishing, cached by whole-metre player
+ *  position + farm version (the road scan is too dear per frame). */
+let farmPromptCache = { key: '', text: '' };
+function farmPromptText(): string {
+  const key = `${Math.round(player.x)},${Math.round(player.z)},${farmVersion},${fishing ? 1 : 0}`;
+  if (farmPromptCache.key === key) return farmPromptCache.text;
+  let text = '';
+  const p = nearestPlot(2.8);
+  if (p) text = `🌱 [E] ${plotLabel3D(p)}`;
+  else {
+    const spot = farmDigSpot();
+    if (canDigAt3D(spot.x, spot.z, farmWorld()).ok) text = '🌱 [E] Đào luống trồng rau';
+    else if (isNearWater()) text = countItem('worm') > 0 ? '🎣 [E] Câu cá (đã có mồi)' : '🎣 [E] Câu cá (cần Giun làm mồi)';
+  }
+  farmPromptCache = { key, text };
+  return text;
+}
+
 const player = { x: 0, z: 0, yaw: 0 };
 const state = {
   charName: 'Nguyễn Minh',
@@ -503,6 +644,10 @@ function saveGame(silent = true): void {
       generators: fxMgr.generators.map((g) => ({ x: +g.x.toFixed(1), z: +g.z.toFixed(1) })),
       lootedBunkers: worldMgr.bunkers.map((b, i) => (b.looted ? i : -1)).filter((i) => i >= 0),
       recruitedNpcs: worldMgr.npcs.map((n, i) => (n.recruited ? i : -1)).filter((i) => i >= 0),
+      // loop1-farming: plots + farm clock (optional fields — old saves
+      // load with no plots; SAVE_VERSION stays v5).
+      plots: farmPlots,
+      farmLastDay,
     }));
     if (!silent) showToast('💾 Đã lưu tiến trình!');
   } catch { /* ignore */ }
@@ -575,6 +720,11 @@ function useInventoryItem(id: string): void {
       state.food = Math.min(100, state.food + 18);
       deep.poison = Math.min(100, deep.poison + 45);
       showToast('🤢 Ăn đồ sống bị ngộ độc thực phẩm!');
+    } else if (id === 'cabbage' || id === 'carrot' || id === 'potato' || id === 'tomato') {
+      // loop1-farming: harvested veg is safe raw (unlike meat/fish).
+      state.food = Math.min(100, state.food + 30);
+      state.hp = Math.min(state.maxHp, state.hp + 4);
+      showToast(`🥬 Ăn ${def.name} (+30 Đói, +4 Máu)`);
     } else if (id === 'cooked_food') {
       state.food = Math.min(100, state.food + 55);
       state.hp = Math.min(state.maxHp, state.hp + 15);
@@ -935,12 +1085,123 @@ function trySleep(): void {
 
 function tryFish(): void {
   if (!currentMap || state.dead || drivingVehicle) return;
-  let near = false;
-  for (let a = 0; a < 8; a++) {
-    if (insideAnyWater(currentMap, player.x + Math.cos(a * Math.PI / 4) * 7, player.z + Math.sin(a * Math.PI / 4) * 7)) { near = true; break; }
+  // Pressing again while a line is out reels it in (cancel).
+  if (fishing) { fishing = null; showToast('🎣 Thôi câu cá.'); syncHud(); return; }
+  if (!isNearWater()) return showToast('🎣 Hãy đứng sát bờ hồ để câu cá!');
+  if (countItem('worm') <= 0) return showToast('🎣 Cần Giun làm mồi! Đào luống [E] có thể tìm thấy giun, hoặc lục tủ.');
+  // Zomboid-faithful: the bait is gone the moment the line goes in,
+  // even if nothing bites.
+  removeItem('worm', 1);
+  const waitMs = fishWaitSec3D(deep.skills.survival.level, Math.random) * 1000;
+  fishing = { startedAt: Date.now(), waitMs, x: player.x, z: player.z };
+  showToast('🎣 Đã quăng cần — chờ cá cắn câu... (đừng di chuyển!)');
+  syncHud();
+}
+
+/** Resolve a finished cast: bite roll by hour + Survival level. */
+function resolveFishing(): void {
+  const f = fishing;
+  fishing = null;
+  if (!f) return;
+  const hour = Math.floor(state.gameMinutes / 60) % 24;
+  if (Math.random() < fishBiteChance3D(hour, deep.skills.survival.level)) {
+    const species = rollCatchSpecies3D(deep.skills.survival.level, Math.random);
+    if (addItem('fish', 1)) {
+      addXp('survival', FISHING3D.xpPerCatch);
+      playLootChime();
+      showToast(`🎣 Câu được +1 ${species}! Nướng lên trong [K] để ăn.`);
+    }
+  } else {
+    addXp('survival', 5);
+    showToast('🎣 Cá không cắn câu... thử lại lúc bình minh/hoàng hôn nhé.');
   }
-  if (!near) return showToast('🎣 Hãy đứng sát bờ hồ để câu cá!');
-  if (addItem('fish', 1)) { addXp('survival', 25); playLootChime(); showToast('🎣 Câu được +1 Cá tươi!'); syncHud(); }
+  syncHud();
+  saveGame(true);
+}
+
+/** Farming [E] action. Returns true when a plot was in reach (the
+ *  action ran or reported why it could not) or a new plot was dug;
+ *  false when there is nothing farmable here (caller falls through
+ *  to fishing). */
+function tryFarmInteract(): boolean {
+  if (!currentMap || state.dead) return false;
+  const p = nearestPlot(2.8);
+  if (p) {
+    if (p.dead) {
+      farmPlots.splice(farmPlots.indexOf(p), 1);
+      farmVersion++;
+      refreshPlotMeshes();
+      showToast('🌱 Đã dọn luống cây chết.');
+      syncHud(); saveGame(true);
+      return true;
+    }
+    if (!p.crop) {
+      // Plant the first seed type in the bag (cabbage first).
+      for (const cid of CROP_IDS_3D) {
+        const seedId = CROPS3D[cid].seedId;
+        if (countItem(seedId) > 0) {
+          removeItem(seedId, 1);
+          p.crop = cid; p.progress = 0; p.dryDays = 0;
+          farmVersion++;
+          refreshPlotMeshes();
+          addXp('survival', 10);
+          showToast(`🌱 Đã gieo ${CROPS3D[cid].name} — chín sau ${CROPS3D[cid].growthDays} ngày, nhớ tưới nước!`);
+          syncHud(); saveGame(true);
+          return true;
+        }
+      }
+      showToast('🌱 Cần Hạt giống trong túi để gieo — lục tủ hoặc tìm quanh nhà!');
+      return true;
+    }
+    if (isMature3D(p)) {
+      const cropId = p.crop!;
+      const crop = CROPS3D[cropId];
+      const qty = harvestYield3D(cropId, Math.random, deep.skills.survival.level);
+      if (addItem(crop.foodId, qty)) {
+        addXp('survival', 20);
+        playLootChime();
+        showToast(`🌱 Thu hoạch +${qty} ${crop.name}!`);
+        p.crop = null; p.progress = 0; p.water = 20; p.dryDays = 0;
+        farmVersion++;
+        refreshPlotMeshes();
+        syncHud(); saveGame(true);
+      }
+      return true;
+    }
+    if (p.water >= 100) {
+      showToast('💧 Đất đã đủ ẩm, chưa cần tưới.');
+      return true;
+    }
+    if (countItem('water_bottle') <= 0) {
+      showToast('💧 Cần Chai nước suối trong túi để tưới!');
+      return true;
+    }
+    removeItem('water_bottle', 1);
+    const w = waterPlot(p);
+    farmVersion++;
+    refreshPlotMeshes();
+    addXp('survival', 5);
+    showToast(`💧 Đã tưới luống ${CROPS3D[p.crop!].name} (nước ${Math.round(w)}%)`);
+    syncHud(); saveGame(true);
+    return true;
+  }
+  const spot = farmDigSpot();
+  if (!canDigAt3D(spot.x, spot.z, farmWorld()).ok) return false;
+  const plot = freshPlot3D(spot.x, spot.z);
+  plot.zone = state.zoneSlug;
+  farmPlots.push(plot);
+  farmVersion++;
+  refreshPlotMeshes();
+  addXp('survival', 10);
+  const worms = rollDigWorms(Math.random);
+  if (worms > 0 && addItem('worm', worms)) {
+    playLootChime();
+    showToast(`🌱 Đã đào luống mới! Đào được +${worms} Giun làm mồi câu.`);
+  } else {
+    showToast('🌱 Đã đào luống mới! Gieo hạt [E] khi có hạt giống.');
+  }
+  syncHud(); saveGame(true);
+  return true;
 }
 
 function tryInteractE(): void {
@@ -996,6 +1257,10 @@ function tryInteractE(): void {
     interiorMgr.refreshNearbyDoors(currentMap, player.x, player.z, nearbyBuildingIds(player.x, player.z, 2), true);
     return;
   }
+  // 6) Farming: dig / plant / water / harvest a plot in reach.
+  if (tryFarmInteract()) return;
+  // 7) Deep fishing: needs a worm, then a visible wait + skill roll.
+  tryFish();
 }
 
 function toggleVehicle(): void {
@@ -1077,6 +1342,11 @@ function syncHud(): void {
   if (state.food < 30) badges.push('<span class="moodle warn">🍖 Đói</span>');
   if (state.water < 30) badges.push('<span class="moodle warn">💧 Khát</span>');
   if (drivingVehicle) badges.push(`<span class="moodle ok">🏍️ ${drivingVehicle.name} (${Math.round(drivingVehicle.fuel)}%)</span>`);
+  // loop1-farming: ripe plots / thirsty crops / active cast.
+  const herePlots = farmPlots.filter((p) => (p.zone ?? state.zoneSlug) === state.zoneSlug);
+  if (herePlots.some(isMature3D)) badges.push('<span class="moodle ok">🌱 Rau đã chín — thu hoạch [E]</span>');
+  else if (herePlots.some((p) => p.crop && !p.dead && p.water < 25)) badges.push('<span class="moodle warn">💧 Cây cần tưới nước</span>');
+  if (fishing) badges.push('<span class="moodle">🎣 Đang câu cá...</span>');
   moodlesEl.innerHTML = badges.join('');
   debugRefreshPos();
 }
@@ -1113,6 +1383,8 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
   worldMgr.clear();
   containerLootCache.clear();
   drivingVehicle = null;
+  fishing = null;
+  refreshPlotMeshes();
   playerGroup.visible = true;
   state.currentBuilding = -1;
   hudIndoor.style.display = 'none';
@@ -1166,9 +1438,27 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
     if (Array.isArray(restore.generators)) for (const g of restore.generators as { x: number; z: number }[]) fxMgr.placeGenerator(g.x, g.z);
     if (Array.isArray(restore.lootedBunkers)) for (const bi of restore.lootedBunkers) if (worldMgr.bunkers[Number(bi)]) worldMgr.bunkers[Number(bi)].looted = true;
     if (Array.isArray(restore.recruitedNpcs)) for (const ni of restore.recruitedNpcs) if (worldMgr.npcs[Number(ni)]) worldMgr.npcs[Number(ni)].recruited = true;
+    // loop1-farming: restore plots (validate + normalise; a save
+    // without plots just starts with an empty farm).
+    if (Array.isArray(restore.plots)) {
+      farmPlots = (restore.plots as Partial<Plot3D>[]).filter((p): p is Plot3D =>
+        !!p && Number.isFinite(p.x) && Number.isFinite(p.z) &&
+        typeof p.progress === 'number' && typeof p.water === 'number');
+      for (const p of farmPlots) {
+        p.crop = p.crop ?? null;
+        p.dryDays = p.dryDays ?? 0;
+        p.dead = p.dead === true;
+        p.water = Math.max(0, Math.min(100, p.water));
+        p.progress = Math.max(0, Math.min(1, p.progress));
+      }
+      farmVersion++;
+      refreshPlotMeshes();
+    }
+    if (typeof restore.farmLastDay === 'number') farmLastDay = restore.farmLastDay;
   } else if (!preservePlayer) {
     // Fresh start already configured by startNewGame()
   }
+  farmLastDay = state.day;
 
   playerGroup.position.set(player.x, 0, player.z);
   cam.targetX = player.x;
@@ -1245,6 +1535,10 @@ async function startNewCharacterRun(): Promise<void> {
   state.maxWeight = 12.0 + (selectedTraits.has('strong') ? 4 : 0) - (selectedTraits.has('weak') ? 2 : 0);
   deep = createDeepSurvival();
   inventory = [];
+  farmPlots = [];
+  farmLastDay = 1;
+  fishing = null;
+  refreshPlotMeshes();
   state.equippedId = null;
   for (const s of occ.start) addItem(s.id, s.qty);
   localStorage.removeItem(SAVE_KEY);
@@ -1469,6 +1763,18 @@ function animate(): void {
       if (state.gameMinutes >= 24 * 60) { state.gameMinutes -= 24 * 60; state.day++; showToast(`🌅 Ngày ${state.day} tại Hà Nội 2026`); }
     }
     const curHr = Math.floor(state.gameMinutes / 60);
+    // loop1-farming: crops grow by whole days; a finished cast
+    // resolves here (moving >2.5 m from the cast spot cancels it).
+    tickFarmDays();
+    if (fishing) {
+      if (Math.hypot(player.x - fishing.x, player.z - fishing.z) > 2.5) {
+        fishing = null;
+        showToast('🎣 Di chuyển nên mất cá rồi!');
+        syncHud();
+      } else if (Date.now() - fishing.startedAt >= fishing.waitMs) {
+        resolveFishing();
+      }
+    }
     if (curHr !== prevHr) {
       if (curHr === 6) {
         applySkyLighting('day');
@@ -1592,6 +1898,10 @@ function animate(): void {
       const bars = interiorMgr.barricades.get(nearD.bIdx) ?? 0;
       promptText = bars > 0 ? `🪵 [E] Gỡ ván (${bars}/3) · [B] Đóng thêm` : interiorMgr.openDoors.has(nearD.bIdx) ? '🚪 [E] Đóng cửa · [B] Đóng ván' : '🚪 [E] Mở cửa vào nhà · [B] Đóng ván';
     } else if (nearV) promptText = `🏍️ [V] Lái ${nearV.name} (Xăng ${Math.round(nearV.fuel)}%)`;
+    // loop1-farming: fishing progress wins over the farm prompt (the
+    // cast is already out); otherwise show dig/plant/water/harvest.
+    if (fishing) promptText = `🎣 Đang câu... ${Math.min(99, Math.floor(((Date.now() - fishing.startedAt) / fishing.waitMs) * 100))}% — đứng yên!`;
+    else if (!promptText) { const ft = farmPromptText(); if (ft) promptText = ft; }
     promptEl.style.display = promptText ? 'block' : 'none';
     if (promptText) promptEl.textContent = promptText;
 

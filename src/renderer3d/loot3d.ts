@@ -52,6 +52,13 @@ export function rollContainerLoot(
     else push('skill_book', 1);
   }
   // (trunk / unknown kinds: no guarantee — the old common table.)
+  // Farming seeds (loop1-farming): a seed packet or a worm turns up
+  // in ~1 of 8 containers, so farming/fishing can start from loot
+  // instead of only from the debug panel. Seeds are NOT food/drink,
+  // so the kitchen guarantees above are unaffected.
+  const SEED_IDS = ['seed_cabbage', 'seed_carrot', 'seed_potato', 'seed_tomato'] as const;
+  if (rnd() < 0.12) push(SEED_IDS[Math.floor(rnd() * SEED_IDS.length)], 1);
+  if (rnd() < 0.1) push('worm', 1 + (rnd() < 0.5 ? 1 : 0));
   // Common rolls (every kind). Food/drink are slightly more common
   // than before (canned 55% -> 60%, water 50% -> 55%) so a
   // non-kitchen container still usually holds something to eat or

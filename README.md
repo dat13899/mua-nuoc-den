@@ -31,13 +31,24 @@ Chơi ngay: **https://game.btdat.io.vn/** — mặc định là **bản 3D WebGL
 
 Bản 3D là **bản cài đặt song song rút gọn** của game 2D — KHÔNG phải full parity. Nó chia sẻ dữ liệu map (`public/maps/*.json`) và vài helper với 2D (`mapData`, `iso`, `interior`, `zones`, co-op `netClient`), còn lại viết lại riêng: catalog, nghề/trait, sinh tồn, AI zombie, loot, chế tạo, xe, thời tiết, âm thanh, UI, điều khiển.
 
-- **19 món** (gậy, rìu, súng lục, shotgun, 2 loại đạn, đồ hộp, thịt sống/chín, cá, chai nước, băng, kháng sinh, ván, phế liệu, vải, can xăng, molotov, sách kỹ năng), **5 nghề**, **6 trait**, **5 công thức** (băng gạc, molotov, tường gỗ, máy phát, mài sắc), **6 kỹ năng** (Cận chiến, Ngắm bắn, Chế tạo, Y tế, Sinh tồn, Cơ khí), XP `80 + 60×cấp`, cap 10.
+- **28 món** (gậy, rìu, súng lục, shotgun, 2 loại đạn, đồ hộp, thịt sống/chín, cá, chai nước, băng, kháng sinh, ván, phế liệu, vải, can xăng, molotov, sách kỹ năng, 4 gói hạt giống, giun, 4 loại rau củ), **5 nghề**, **6 trait**, **5 công thức** (băng gạc, molotov, tường gỗ, máy phát, mài sắc), **6 kỹ năng** (Cận chiến, Ngắm bắn, Chế tạo, Y tế, Sinh tồn, Cơ khí), XP `80 + 60×cấp`, cap 10.
 - Ngày 3D dài 6 phút thật; sáng 06:00, hoàng hôn 17:00, đêm 20:00. Điện/nước cắt cố định sau ngày 14.
 - Zombie tối đa 180, 3 loại walker/runner/brute; AI đuổi 28 m ban ngày / 16 m ban đêm. Loot theo loại tủ: tủ lạnh/tủ bếp luôn có đồ ăn hoặc nước, tủ quần áo luôn có vải, kệ/bàn luôn có vải/ván/sách; súng hiếm (lục ~10%/tủ, shotgun ~5%/tủ). Không hồi loot sau 7 ngày như 2D.
 - Huyết thanh Knox: bộ đếm 0–3 từ 3 hầm; đủ 3 là thắng game (khác 2D: item tiêm trong 6 giờ vàng).
 - NPC 3 đồng minh (Anh Minh, Chị Lan, Hùng), đứng gần bấm E chiêu mộ; thú ~18 thỏ + 10 hươu/quận; co-op cùng backend với 2D (phòng mặc định `HN2026`).
 - Nhà 3D có cửa sổ + cửa ra vào nhìn thấy được từ đường + cây dọc đường + mái màu dịu (làm đẹp nhà 3D): cửa sổ Hoàng Cầu 28.813 / Phố Cổ 74.975 / Ga Hà Nội 41.256 / Bạch Mai 24.863, ~28% sáng đèn ấm về đêm; cây 403 / 599 / 392 / 452 mỗi quận; chỉ +1 draw call.
 - Tutorial vẫn 5 bước như 2D. Save 3D riêng, key `hanoi_2026_3d_zomboid_v1`, version v5 — không mang tiến trình qua lại với 2D.
+
+### Nông trại & câu cá 3D (loop1)
+
+Tự cung tự cấp khi loot đã cạn — số liệu cây trồng mirror 2D (`src/food.ts`), câu cá mirror 2D (`src/fishing.ts`).
+
+- **Đào luống:** đứng trên đất cỏ/công viên gần nhà (không trong nhà, không trên đường/nước), bấm [E] — luống đất nâu 1,8 m hiện trên mặt đất. Đào bằng tay có 50% tìm được 1–2 Giun làm mồi câu.
+- **Gieo hạt:** hạt giống loot trong tủ (~12%/tủ) — bấm [E] ở luống trống để gieo loại hạt đầu tiên trong túi. 4 loại: bắp cải (7 ngày), cà rốt (10), khoai tây (12), cà chua (14); cây lớn qua 5 giai đoạn, hiện mầm xanh rồi quả chín trên luống.
+- **Tưới nước:** 1 Chai nước suối [E] = +50 nước (tối đa 100); đất khô 20/ngày, khô 3 ngày liên tiếp thì cây chết (bấm [E] dọn luống). Mưa tưới hộ một phần (+30/ngày mưa, ròng +10) — mưa giữ cây sống nhưng lớn chậm, vẫn phải tưới tay khi nắng. Tốc độ lớn +7%/cấp Sinh tồn (trên Lv.1), thu hoạch +1 mỗi 3 cấp.
+- **Thu hoạch:** rau chín bấm [E] được 2–4 củ/quả (ăn sống +30 Đói, +4 Máu). HUD báo khi có rau chín hoặc cây khát nước (dưới 25%).
+- **Câu cá sâu:** đứng sát bờ hồ bấm [E] — cần 1 Giun (mất ngay khi quăng cần, kể cả khi không cắn). Chờ 14–20 giây (Lv.1) tới 6–12 giây (Lv.10), tiến độ % hiện ở prompt; di chuyển là mất cá. Tỉ lệ cắn: 35% cơ bản, +20% lúc bình minh (05–08h)/hoàng hôn (17–20h), +3%/cấp Sinh tồn, tối đa 85%. Cá rô/diếc câu được ngay; cá chép cần Lv.2+, cá trê Lv.4+. Cá câu được nướng như cũ trong [K] (cần điện/lửa/máy phát).
+- Luống + ngày nông trại lưu trong save 3D (field `plots`, `farmLastDay` — save cũ không có thì chơi với vườn trống, KHÔNG bump version).
 
 ### Chế độ debug (chỉ test, bản 3D)
 
