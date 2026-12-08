@@ -619,8 +619,9 @@ export function pickFawnNearDoe3D(
 /** Sharp blades that can butcher an animal in 3D (2D needs a knife;
  *  3D has no knife item — Katana / Rìu cứu hỏa are the sharp blades
  *  a starting character can hold). Order matters: the katana is
- *  preferred when both are held. */
-export const BUTCHER_TOOL_IDS_3D = ['katana', 'axe'] as const;
+ *  preferred when both are held. loop9-hidecraft: Dao xương chế
+ *  được cũng xẻ thịt được (lưỡi xương sắc, cán quấn vải). */
+export const BUTCHER_TOOL_IDS_3D = ['katana', 'axe', 'bone_knife'] as const;
 
 /** First butcher tool id the inventory holds, or null. */
 export function findButcherTool3D(has: (id: string) => boolean): string | null {

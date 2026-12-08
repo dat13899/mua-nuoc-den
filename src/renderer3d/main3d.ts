@@ -52,6 +52,8 @@ import {
   type TaintedDishMap3D,
 } from './cooking3d';
 import { createDeepSurvival, grantSkillXp, seasonForDay, tickDeepSurvival, xpForNextLevel, type SkillKey } from './survival3d';
+// loop9-hidecraft: công thức chế tạo từ da/gân/xương thú (pure module).
+import { biteDamageWithVest, canCraftHideRecipe, effMaxWeightKg, findHideCraftRecipe, HIDE_CRAFT_RECIPES, LEATHER_POUCH_BONUS_KG } from './hidecraft3d';
 // loop7-seasonal: lịch game (ngày 1 = 1/1/2026) + mùa Hà Nội + Tết.
 import { gameDateForDay, isHumidSeasonDay, isTetDay, seasonLabelForDay, SEASONAL3D } from './seasonal3d';
 import { absoluteGameMinutes, addWound3d, antibioticsActive, applyZombieHit, bandageWound, bandageWorstBleedingWound, BODY_PART_NAME3D, cureKnoxWithSerum, deserializeMedical3d, freshMedical3d, isBleeding, isBandageDirty, isWoundInfected, knoxHoursLeft, knoxStage, KNOX_STAGE_NAME, removeBandage, serializeMedical3d, startAntibiotics, tickMedical3d, WOUND_NAME3D, woundSummary, type KnoxStage } from './medical3d';
@@ -172,11 +174,24 @@ const ITEMS: Record<string, ItemDef> = {
   feather: { id: 'feather', name: '🪶 Lông chim', weight: 0.05, kind: 'mat', desc: 'Lông chim từ bẫy — vật liệu' },
   // loop6-animals: đồ xẻ thịt thú sống (hươu 6 thịt + 1 da hươu +
   // 2 gân + 5 xương; thỏ/hươu con 2 thịt + 1 da thỏ + 1 gân — 2D
-  // GĐ74/75/77/78). Gân + xương hiện là vật liệu dự trữ (2D dùng
-  // làm chỉ khâu / dao xương / bột xương — công thức 3D chưa có).
+  // GĐ74/75/77/78). loop9-hidecraft: da/gân/xương giờ có công thức
+  // dùng (cung tên, dao xương, keo xương, bao da, áo da — xem
+  // hidecraft3d.ts), không còn là vật liệu dự trữ.
   deer_hide: { id: 'deer_hide', name: '🦌 Da hươu', weight: 0.6, kind: 'mat', desc: 'Da hươu lớn — xẻ thịt hươu' },
   sinew: { id: 'sinew', name: '🧵 Gân thú', weight: 0.1, kind: 'mat', desc: 'Gân thú — xẻ thịt, vật liệu' },
   bone: { id: 'bone', name: '🦴 Xương thú', weight: 0.2, kind: 'mat', desc: 'Xương thú — xẻ thịt hươu, vật liệu' },
+  // loop9-hidecraft: món chế từ da/gân/xương (xem hidecraft3d.ts).
+  // Cung gỗ là vũ khí tầm xa dùng Tên gỗ (hệ bắn sẵn có: ammoId +
+  // pellets + spread, im lặng noise 6); dao xương vừa cận chiến
+  // vừa xẻ thịt được (BUTCHER_TOOL_IDS_3D); bao da + áo da là đồ
+  // thụ động mang trong túi (xem effMaxWeightKg / biteDamageWithVest).
+  bowstring: { id: 'bowstring', name: '🧵 Dây cung', weight: 0.05, kind: 'mat', desc: 'Dây cung bằng gân thú — chế cung gỗ [C]' },
+  bow: { id: 'bow', name: '🏹 Cung gỗ', weight: 0.8, kind: 'weapon', desc: 'Bắn tầm xa, im lặng (dùng Tên gỗ) (30 DMG)', dmg: 30, range: 26, cd: 0.9, melee: false, ammoId: 'arrow', pellets: 1, spread: 0.06, noise: 6 },
+  arrow: { id: 'arrow', name: '🏹 Tên gỗ', weight: 0.05, kind: 'ammo', desc: 'Dùng cho Cung gỗ' },
+  bone_glue: { id: 'bone_glue', name: '🧴 Keo xương', weight: 0.2, kind: 'mat', desc: 'Keo nấu từ xương thú — chế áo da thô [C]' },
+  bone_knife: { id: 'bone_knife', name: '🦴 Dao xương', weight: 0.4, kind: 'weapon', desc: 'Dao tự chế từ xương, xẻ thịt thú được (25 DMG)', dmg: 25, range: 2.8, cd: 0.42, melee: true, noise: 5 },
+  leather_pouch: { id: 'leather_pouch', name: '🎒 Bao da', weight: 0.4, kind: 'mat', desc: 'Mang trong túi: sức chứa +4 kg (không cần mặc)' },
+  leather_vest: { id: 'leather_vest', name: '🦺 Áo da thô', weight: 1.2, kind: 'mat', desc: 'Mang trong túi: zombie cắn nhẹ hơn 30% (10 → 7 máu)' },
   cabbage: { id: 'cabbage', name: '🥬 Bắp cải', weight: 0.4, kind: 'food', desc: '+30 Đói, +4 Máu' },
   carrot: { id: 'carrot', name: '🥕 Cà rốt', weight: 0.3, kind: 'food', desc: '+30 Đói, +4 Máu' },
   potato: { id: 'potato', name: '🥔 Khoai tây', weight: 0.4, kind: 'food', desc: '+30 Đói, +4 Máu' },
@@ -1547,11 +1562,28 @@ function totalWeight(): number {
   return inventory.reduce((s, st) => s + (ITEMS[st.id]?.weight ?? 0.2) * st.qty, 0);
 }
 
+/** loop9-hidecraft: sức chứa tối đa hiệu dụng — cơ bản 12 kg + trait
+ *  Khỏe mạnh +4 / Thể trạng yếu −2 + bao da +4 khi mang trong túi
+ *  (chỉ 1 bao có tác dụng). Gọi lại sau mỗi lần túi đổi đồ, vì bao
+ *  da có thể được chế ra, nhặt lên hay dùng hết bất cứ lúc nào. */
+function recalcMaxWeight(): void {
+  state.maxWeight = effMaxWeightKg(
+    state.traits.includes('strong'),
+    state.traits.includes('weak'),
+    countItem('leather_pouch') > 0,
+  );
+}
+
 function addItem(id: string, qty = 1): boolean {
   const def = ITEMS[id];
   if (!def || qty <= 0) return false;
-  if (totalWeight() + def.weight * qty > state.maxWeight + 0.01) {
-    showToast(`⚠️ Túi quá nặng (${totalWeight().toFixed(1)}/${state.maxWeight.toFixed(1)} kg)!`);
+  // loop9-hidecraft: bao da đầu tiên tự nâng sức chứa (+4 kg) nên
+  // được tính vào trần TRƯỚC khi kiểm nặng — túi đang 12/12 kg vẫn
+  // nhặt được bao da (12,4 kg <= 16 kg), bao thứ hai thì không.
+  const cap = id === 'leather_pouch' && countItem('leather_pouch') === 0
+    ? state.maxWeight + LEATHER_POUCH_BONUS_KG : state.maxWeight;
+  if (totalWeight() + def.weight * qty > cap + 0.01) {
+    showToast(`⚠️ Túi quá nặng (${totalWeight().toFixed(1)}/${cap.toFixed(1)} kg)!`);
     return false;
   }
   const ex = inventory.find((s) => s.id === id);
@@ -1561,6 +1593,7 @@ function addItem(id: string, qty = 1): boolean {
   // lands in the bag (stack merges keep the oldest day).
   noteAcquired3D(cookingSpoil, id, state.day);
   if (def.kind === 'weapon' && !state.equippedId) state.equippedId = id;
+  recalcMaxWeight();
   return true;
 }
 
@@ -1579,6 +1612,8 @@ function removeItem(id: string, qty = 1): boolean {
     // nhặt được radio khác (HUD/modal cũng hết lệch trạng thái).
     if (id === 'radio' && radio.listening) { radio.listening = false; radio.listenedMin = 0; }
   }
+  // loop9-hidecraft: vứt/mất bao da thì sức chứa tụt lại ngay.
+  recalcMaxWeight();
   return true;
 }
 
@@ -2792,6 +2827,12 @@ function renderCraftModal(): void {
     // + 1 vải làm lớp lót, cần Chế tạo 3, +50 XP. Chế xong cầm ra
     // ngoài trời [E] đặt (chỉ ngoài trời mới hứng được mưa).
     { id: 'rain_barrel', name: '🛢️ Thùng chứa nước mưa', req: '4 Ván gỗ + 4 Đinh + 1 Vải · Cần Chế tạo 3', ok: canCraftRainBarrel(countItem('plank'), countItem('nails'), countItem('cloth'), deep.skills.crafting.level).ok },
+    // loop9-hidecraft: 7 công thức da/gân/xương (hidecraft3d.ts) —
+    // nút sáng khi đủ đồ + đủ cấp Chế tạo, không thì 'Thiếu đồ'.
+    ...HIDE_CRAFT_RECIPES.map((r) => ({
+      id: r.id, name: r.name, req: r.req,
+      ok: canCraftHideRecipe(r, (id) => countItem(id), deep.skills.crafting.level).ok,
+    })),
   ];
   const el = document.getElementById('craft-list')!;
   // loop4-forage: danh sách bẫy đã đặt (số bẫy, vị trí, đã dính
@@ -2888,6 +2929,28 @@ function renderCraftModal(): void {
           return;
         }
         craftXp(RAINBARREL3D.craftXp); showToast('🛢️ Chế tạo +1 Thùng chứa nước mưa! Ra ngoài trời [E] đặt thùng — trời mưa sẽ tự đầy (tối đa 100 đơn vị = 10 chai).');
+      } else if (findHideCraftRecipe(id)) {
+        // loop9-hidecraft: 7 công thức da/gân/xương (hidecraft3d.ts) —
+        // trừ nguyên liệu theo nhóm đã chọn (bao da ưu tiên da hươu
+        // khi có, không thì 2 da thỏ), cộng XP Chế tạo, thành phẩm
+        // vào túi (túi đầy thì hoàn nguyên liệu như thùng mưa).
+        const recipe = findHideCraftRecipe(id)!;
+        const chk = canCraftHideRecipe(recipe, (x) => countItem(x), deep.skills.crafting.level);
+        if (!chk.ok || !chk.picks) { showToast('Không đủ nguyên liệu trong túi!'); return; }
+        recipe.ingredients.forEach((group, i) => {
+          const ing = group[chk.picks![i]];
+          removeItem(ing.id, ing.qty);
+        });
+        if (!addItem(recipe.output.id, recipe.output.qty)) {
+          recipe.ingredients.forEach((group, i) => {
+            const ing = group[chk.picks![i]];
+            addItem(ing.id, ing.qty);
+          });
+          showToast('⚠️ Túi quá nặng — không cầm nổi thành phẩm! Dọn chỗ rồi chế lại (đã hoàn nguyên liệu).');
+          return;
+        }
+        craftXp(recipe.xp);
+        showToast(`✅ Chế tạo +${recipe.output.qty} ${ITEMS[recipe.output.id].name}!`);
       } else {
         showToast('Không đủ nguyên liệu trong túi!');
         return;
@@ -2989,10 +3052,15 @@ function performAttack(shoveOnly = false): void {
     if (w.ammoId && countItem(w.ammoId) <= 0) return showToast(`Hết ${ITEMS[w.ammoId].name}! Mở túi [I] đổi vũ khí.`);
     if (w.ammoId) removeItem(w.ammoId, 1);
     state.atkCd = w.cd ?? 0.3;
-    playGunshot(w.id === 'shotgun');
-    state.muzzleTimer = 0.06;
-    muzzleLight.position.set(player.x + fx * 1.1, 1.4, player.z + fz * 1.1);
-    muzzleLight.intensity = w.id === 'shotgun' ? 22 : 12;
+    // loop9-hidecraft: cung gỗ bắn im lặng — không tiếng súng, không
+    // chớp nòng (chỉ tiếng vút dây), zombie không nghe thấy từ xa.
+    if (w.id === 'bow') playMeleeSwing();
+    else playGunshot(w.id === 'shotgun');
+    if (w.id !== 'bow') {
+      state.muzzleTimer = 0.06;
+      muzzleLight.position.set(player.x + fx * 1.1, 1.4, player.z + fz * 1.1);
+      muzzleLight.intensity = w.id === 'shotgun' ? 22 : 12;
+    }
     alertZombies(player.x, player.z, w.noise ?? 50);
     // loop6-animals: a gunshot is a loud noise — sleeping animals
     // within earshot wake and flee (consumed by worldMgr.update
@@ -4290,6 +4358,10 @@ function syncHud(): void {
   // loop7-seasonal: đang mưa mà có áo mưa trong túi thì hiện rõ là
   // áo mưa đang chặn ướt (ướt chậm hơn 70%).
   if (fxMgr.raining && countItem('raincoat') > 0) badges.push('<span class="moodle ok">🌧️ Áo mưa — ướt chậm hơn 70%</span>');
+  // loop9-hidecraft: bao da + áo da là đồ thụ động mang trong túi —
+  // hiện rõ để người chơi biết hiệu ứng đang chạy.
+  if (countItem('leather_pouch') > 0) badges.push('<span class="moodle ok">🎒 Bao da — sức chứa +4 kg</span>');
+  if (countItem('leather_vest') > 0) badges.push('<span class="moodle ok">🦺 Áo da — zombie cắn nhẹ hơn 30%</span>');
   if (deep.fatigue > 70) badges.push('<span class="moodle warn">😴 Mệt mỏi [Z]</span>');
   if (state.food < 30) badges.push('<span class="moodle warn">🍖 Đói</span>');
   if (state.water < 30) badges.push('<span class="moodle warn">💧 Khát</span>');
@@ -4466,6 +4538,9 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
     state.bleeding = isBleeding(med3d);
     lastKnoxStage = knoxStage(med3d);
     inventory = (restore.inventory as InvStack[]) ?? [];
+    // loop9-hidecraft: túi load từ save gán thẳng (không qua addItem)
+    // nên tính lại sức chứa — bao da trong túi phải +4 kg ngay.
+    recalcMaxWeight();
     player.x = Number(restore.x) || player.x;
     player.z = Number(restore.z) || player.z;
     player.yaw = Number(restore.yaw) || 0;
@@ -5680,7 +5755,10 @@ function animate(): void {
         if (!debugGod && !drivingVehicle && dist < 1.2 * zb.scale && zb.atkCd <= 0
           && !segmentCrossesBlocked(zb.x, zb.z, player.x, player.z, (x, z) => isBiteBlocked(currentMap!, x, z))) {
           zb.atkCd = 1.1;
-          state.hp = Math.max(0, state.hp - (zb.kind === 'brute' ? 20 : 10));
+          // loop9-hidecraft: áo da thô trong túi giảm 30% sát thương
+          // cắn (10 -> 7, brute 20 -> 14) — như quần áo da kháng cắn
+          // trong vanilla; vết thương + roll Knox không đổi.
+          state.hp = Math.max(0, state.hp - biteDamageWithVest(zb.kind === 'brute' ? 20 : 10, countItem('leather_vest') > 0));
           // Vết thương + roll nhiễm Knox (trầy 7% / rách 25% / cắn 100%).
           const hit = applyZombieHit(med3d, nowAbsMin(), { brute: zb.kind === 'brute' });
           if (hit.wound) {
