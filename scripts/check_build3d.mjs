@@ -1,5 +1,7 @@
 // loop7-build — Xây dựng bền vững: tường gỗ per-zone + chắn cửa/cửa
 // sổ sâu + cửa thắng tủ khi gần hơn (3D).
+// loop9-barricade-zone: ván chắn/cửa/cửa sổ per-zone (store
+// BarricadeSave tag zone, mẫu loop3-gen-vanish — xem build3d.ts).
 // Pure-logic self-check (node, no browser): bundles the pure modules
 // src/renderer3d/build3d.ts + zombieAi3d.ts + newgame3d.ts with
 // esbuild and asserts the wall store, the barricade cost/XP rules,
@@ -41,9 +43,9 @@ const check = (name, cond, got = '') => {
     console.log(`FAIL  ${name} (got ${got})`);
   }
 };
-const { BARRICADE3D, barricadeCheck, nearestWins, snapshotWallStore, wallsForZone, mergeWallSave } = B;
+const { BARRICADE3D, barricadeCheck, nearestWins, snapshotWallStore, wallsForZone, mergeWallSave, snapshotBarricadeStore, barricadesForZone, mergeBarricadeSave, mergeLegacyBarricadeSave, DOOR_HP_FULL } = B;
 const { ZombieAi3D, ZAI } = Z;
-const { prepareWallStoreForLoad } = N;
+const { prepareWallStoreForLoad, prepareBarricadeStoreForLoad } = N;
 
 // --- Constants (vanilla B41, thu gọn cho 3D) ------------------------------
 check('barricade: cửa tối đa 3 ván (giữ như cũ)', BARRICADE3D.doorMaxPlanks === 3, BARRICADE3D.doorMaxPlanks);
@@ -167,6 +169,134 @@ check('store helpers exist (snapshot / forZone / merge)', typeof snapshotWallSto
   check('window: không ván thì kính vỡ sau 3 cú như cũ', ev4.some((e) => e.type === 'windowSmashed') && ev4.filter((e) => e.type === 'windowPlankBroken').length === 0, `smashed=${ev4.some((e) => e.type === 'windowSmashed')}`);
 }
 
+// --- Per-zone barricade/door store (loop9-barricade-zone) -----------------
+// GỐC BUG: ván chắn cửa/cửa sổ + HP ván + HP cửa + cửa mở/vỡ key theo
+// bIdx trần, loadZone reset() xóa sạch mỗi lần đổi quận, đường
+// portal/teleport (restore === null) không khôi phục lại, autosave
+// sau đó ghi đè save bằng danh sách trống. Store per-zone này (mẫu
+// loop3-gen-vanish như máy phát/tường) mới là source of truth.
+// Đặt ván ở Hoàng Cầu, teleport sang Phố Cổ rồi quay lại (2 lần):
+// ván còn nguyên đúng số + đúng HP từng ván; Phố Cổ không dính ván
+// Hoàng Cầu; cùng bIdx ở quận khác là nhà khác; load save giữa chừng
+// vẫn còn; chơi mới dọn sạch; gỡ ván vẫn thu hồi đúng (wiring cũ giữ
+// nguyên, xem dưới); save cũ 6 field bIdx trần vẫn đọc được.
+const hasBarrStore = typeof snapshotBarricadeStore === 'function'
+  && typeof barricadesForZone === 'function' && typeof mergeBarricadeSave === 'function'
+  && typeof mergeLegacyBarricadeSave === 'function' && typeof prepareBarricadeStoreForLoad === 'function';
+check('barricade store helpers exist (snapshot / forZone / merge / legacy / fresh)', hasBarrStore, 'helpers missing');
+if (hasBarrStore) {
+  const liveHC = [
+    // Cửa bIdx 5: 2 ván, ván ngoài còn 17/30 HP (zombie đập dở), cửa còn 80/100 HP; cửa sổ bIdx 5: 1 ván nguyên.
+    { bIdx: 5, doorPlanks: 2, doorPlankHp: 17, doorHp: 80, open: false, windowPlanks: 1, windowPlankHp: 30 },
+    { bIdx: 7, doorPlanks: 0, doorPlankHp: 0, doorHp: 100, open: true, windowPlanks: 0, windowPlankHp: 0 },
+    { bIdx: 9, doorPlanks: 0, doorPlankHp: 0, doorHp: 0, open: true, windowPlanks: 0, windowPlankHp: 0 },
+  ];
+  let store = [];
+  store = snapshotBarricadeStore(store, 'hoang-cau', liveHC);
+  check('barricade snapshot stores door+window planks with HP', store.length === 3
+    && store.find((e) => e.bIdx === 5)?.doorPlanks === 2 && store.find((e) => e.bIdx === 5)?.doorPlankHp === 17
+    && store.find((e) => e.bIdx === 5)?.doorHp === 80 && store.find((e) => e.bIdx === 5)?.windowPlanks === 1
+    && store.find((e) => e.bIdx === 9)?.doorHp === 0, JSON.stringify(store));
+  store = snapshotBarricadeStore(store, 'pho_co', []);
+  check('barricade: other zone has no barricades after teleport', barricadesForZone(store, 'pho_co').length === 0, 'leaked across zones');
+  const hcBack = barricadesForZone(store, 'hoang-cau');
+  check('barricade: Hoàng Cầu keeps planks + partial HP after leave', hcBack.length === 3
+    && hcBack.find((e) => e.bIdx === 5)?.doorPlankHp === 17 && hcBack.find((e) => e.bIdx === 5)?.doorHp === 80
+    && hcBack.find((e) => e.bIdx === 5)?.windowPlankHp === 30, JSON.stringify(hcBack));
+  // Đổi quận lần 2: sang Phố Cổ đặt ván ở CÙNG bIdx 5 (nhà khác), quay lại HC rồi lại sang PC — mỗi quận giữ đúng ván của mình.
+  store = snapshotBarricadeStore(store, 'pho_co', [{ bIdx: 5, doorPlanks: 3, doorPlankHp: 30, doorHp: 100, open: false, windowPlanks: 0, windowPlankHp: 0 }]);
+  check('barricade: same bIdx in another zone is a different house', barricadesForZone(store, 'pho_co').find((e) => e.bIdx === 5)?.doorPlanks === 3
+    && barricadesForZone(store, 'hoang-cau').find((e) => e.bIdx === 5)?.doorPlanks === 2, JSON.stringify(store));
+  store = snapshotBarricadeStore(store, 'hoang-cau', liveHC);
+  store = snapshotBarricadeStore(store, 'pho_co', [{ bIdx: 5, doorPlanks: 3, doorPlankHp: 30, doorHp: 100, open: false, windowPlanks: 0, windowPlankHp: 0 }]);
+  check('barricade: survives a second zone switch (2 round trips)', barricadesForZone(store, 'hoang-cau').find((e) => e.bIdx === 5)?.doorPlankHp === 17
+    && barricadesForZone(store, 'pho_co').find((e) => e.bIdx === 5)?.doorPlanks === 3, JSON.stringify(store));
+  // Gỡ hết ván ở HC (live trống) → snapshot xóa đúng quận đó, PC còn nguyên.
+  store = snapshotBarricadeStore(store, 'hoang-cau', []);
+  check('barricade: re-snapshot with empty live clears only that zone', barricadesForZone(store, 'hoang-cau').length === 0 && barricadesForZone(store, 'pho_co').length === 1, JSON.stringify(store));
+  // Save/load giữa chừng: JSON qua lại rồi merge vào store trống.
+  const store2 = mergeBarricadeSave([], JSON.parse(JSON.stringify(store)), 'hoang-cau');
+  check('barricade: save/load round-trip keeps zone + planks', store2.length === 1 && store2[0].zone === 'pho_co' && store2[0].bIdx === 5 && store2[0].doorPlanks === 3, JSON.stringify(store2));
+  // Merge không ghi đè snapshot live (save cũ hơn) — ván PC đã bị đập dở còn 5 HP trong save thì live 30 HP thắng.
+  const store3 = mergeBarricadeSave(store, [{ zone: 'pho_co', bIdx: 5, doorPlanks: 1, doorPlankHp: 5, doorHp: 50, open: false, windowPlanks: 0, windowPlankHp: 0 }], 'pho_co');
+  check('barricade: merge never overwrites the live snapshot', store3.length === 1 && store3[0].doorPlanks === 3 && store3[0].doorPlankHp === 30 && store3[0].doorHp === 100, JSON.stringify(store3));
+  // Entry không trạng thái / hỏng thì bỏ; số vượt trần thì clamp về trần vanilla.
+  const store4 = mergeBarricadeSave([], [
+    { zone: 'ga_hanoi', bIdx: 3, doorPlanks: 0, doorPlankHp: 0, doorHp: 100, open: false, windowPlanks: 0, windowPlankHp: 0 },
+    { zone: 'ga_hanoi', bIdx: NaN, doorPlanks: 2, doorPlankHp: 30, doorHp: 100, open: false, windowPlanks: 0, windowPlankHp: 0 },
+    null, [5, 2],
+  ], 'ga_hanoi');
+  check('barricade: stateless / bad entries are skipped', store4.length === 0, JSON.stringify(store4));
+  const store5 = mergeBarricadeSave([], [{ zone: 'bach_mai', bIdx: 1, doorPlanks: 9, doorPlankHp: 999, doorHp: 500, open: false, windowPlanks: 9, windowPlankHp: 999 }], 'bach_mai');
+  check('barricade: out-of-range values clamp to vanilla caps (3/2 ván, 30 HP, 100 HP)', store5.length === 1 && store5[0].doorPlanks === 3 && store5[0].doorPlankHp === 30 && store5[0].doorHp === 100 && store5[0].windowPlanks === 2 && store5[0].windowPlankHp === 30, JSON.stringify(store5));
+  check('barricade: DOOR_HP_FULL matches ZAI.doorHp (100)', DOOR_HP_FULL === 100 && DOOR_HP_FULL === ZAI.doorHp, `${DOOR_HP_FULL} vs ${ZAI.doorHp}`);
+  // Save cũ (6 field bIdx trần) gộp đúng quận của save; doorDamage thắng cặp barricades thường (nó mang HP đập dở).
+  const legacy = { barricades: [[5, 2]], windowBarricades: [[5, 1]], doorDamage: [[5, 2, 17, 80]], windowDamage: [[5, 1, 30]], openDoors: [7], brokenDoors: [9] };
+  const store6 = mergeLegacyBarricadeSave([], legacy, 'ga_hanoi');
+  const e5 = store6.find((e) => e.bIdx === 5);
+  check('barricade: legacy save folds into the save zone (planks + partial HP)', store6.length === 3 && store6.every((e) => e.zone === 'ga_hanoi')
+    && e5?.doorPlanks === 2 && e5?.doorPlankHp === 17 && e5?.doorHp === 80 && e5?.windowPlanks === 1 && e5?.windowPlankHp === 30
+    && store6.find((e) => e.bIdx === 7)?.open === true && store6.find((e) => e.bIdx === 9)?.doorHp === 0, JSON.stringify(store6));
+  const store7 = mergeLegacyBarricadeSave(store6, { barricades: [[5, 1]], doorDamage: [[5, 1, 30, 100]] }, 'ga_hanoi');
+  check('barricade: legacy merge never overwrites the live snapshot', store7.find((e) => e.bIdx === 5)?.doorPlanks === 2 && store7.find((e) => e.bIdx === 5)?.doorPlankHp === 17, JSON.stringify(store7));
+  const store8 = mergeLegacyBarricadeSave([], { barricades: [], windowBarricades: [], doorDamage: [], windowDamage: [], openDoors: [], brokenDoors: [] }, 'hoang-cau');
+  check('barricade: legacy merge of an empty old save adds nothing', store8.length === 0, JSON.stringify(store8));
+  // Chơi mới: freshStart dọn sạch, không snapshot lại ván live cũ.
+  const fresh = prepareBarricadeStoreForLoad(store, 'hoang-cau', liveHC, true);
+  check('barricade: freshStart returns an empty store (no resurrection)', fresh.length === 0, JSON.stringify(fresh));
+  const kept = prepareBarricadeStoreForLoad(store, 'pho_co', [{ bIdx: 5, doorPlanks: 1, doorPlankHp: 30, doorHp: 100, open: false, windowPlanks: 0, windowPlankHp: 0 }], false);
+  check('barricade: non-fresh snapshots the zone being left (replaces it)', kept.length === 1 && kept[0].zone === 'pho_co' && kept[0].doorPlanks === 1, JSON.stringify(kept));
+} else {
+  // Fail-on-old: code cũ không có store helpers — đếm fail thay vì crash ở lần gọi đầu tiên.
+  check('barricade snapshot stores door+window planks with HP', false, 'no helpers on old code');
+  check('barricade: other zone has no barricades after teleport', false, 'no helpers on old code');
+  check('barricade: Hoàng Cầu keeps planks + partial HP after leave', false, 'no helpers on old code');
+  check('barricade: same bIdx in another zone is a different house', false, 'no helpers on old code');
+  check('barricade: survives a second zone switch (2 round trips)', false, 'no helpers on old code');
+  check('barricade: re-snapshot with empty live clears only that zone', false, 'no helpers on old code');
+  check('barricade: save/load round-trip keeps zone + planks', false, 'no helpers on old code');
+  check('barricade: merge never overwrites the live snapshot', false, 'no helpers on old code');
+  check('barricade: stateless / bad entries are skipped', false, 'no helpers on old code');
+  check('barricade: out-of-range values clamp to vanilla caps (3/2 ván, 30 HP, 100 HP)', false, 'no helpers on old code');
+  check('barricade: DOOR_HP_FULL matches ZAI.doorHp (100)', false, 'no helpers on old code');
+  check('barricade: legacy save folds into the save zone (planks + partial HP)', false, 'no helpers on old code');
+  check('barricade: legacy merge never overwrites the live snapshot', false, 'no helpers on old code');
+  check('barricade: legacy merge of an empty old save adds nothing', false, 'no helpers on old code');
+  check('barricade: freshStart returns an empty store (no resurrection)', false, 'no helpers on old code');
+  check('barricade: non-fresh snapshots the zone being left (replaces it)', false, 'no helpers on old code');
+}
+
+// --- Zombie AI: apply per-zone door/window state (loop9) -------------------
+// Cửa zombie đập dở (doorHp < 100, chưa có ván) cũng phải sống qua đổi
+// quận — AI map là live view của quận hiện tại, store mới là truth.
+{
+  const ai = new ZombieAi3D();
+  const hasApply = typeof ai.applyDoorState === 'function' && typeof ai.applyWindowState === 'function'
+    && typeof ai.doorEntries === 'function' && typeof ai.windowEntries === 'function';
+  check('ai: applyDoorState/applyWindowState + door/windowEntries exist', hasApply, 'apply methods missing');
+  if (hasApply) {
+    ai.applyDoorState(5, 2, 17, 80);
+    check('ai: applyDoorState restores planks + partial HP', ai.doorState(5)?.planks === 2 && ai.doorState(5)?.plankHp === 17 && ai.doorState(5)?.doorHp === 80, JSON.stringify(ai.doorState(5)));
+    ai.applyDoorState(6, 0, 0, 100);
+    check('ai: applyDoorState with no state leaves no entry', ai.doorState(6) === null, 'stale door survived');
+    ai.applyDoorState(9, 0, 0, 0);
+    check('ai: applyDoorState restores a broken door', ai.isDoorBroken(9) === true, 'broken door lost');
+    ai.applyDoorState(11, 0, 0, 40);
+    check('ai: doorEntries exposes a half-broken door (no planks) for the snapshot', ai.doorEntries().some(([k, d]) => k === 11 && d.doorHp === 40), JSON.stringify(ai.doorEntries()));
+    ai.applyWindowState(5, 1, 12);
+    check('ai: applyWindowState restores window planks + HP', ai.windowState(5)?.planks === 1 && ai.windowState(5)?.plankHp === 12, JSON.stringify(ai.windowState(5)));
+    ai.applyWindowState(5, 0, 0);
+    check('ai: applyWindowState with 0 planks clears the entry', ai.windowState(5) === null, 'stale window survived');
+  } else {
+    check('ai: applyDoorState restores planks + partial HP', false, 'no apply methods on old code');
+    check('ai: applyDoorState with no state leaves no entry', false, 'no apply methods on old code');
+    check('ai: applyDoorState restores a broken door', false, 'no apply methods on old code');
+    check('ai: doorEntries exposes a half-broken door (no planks) for the snapshot', false, 'no apply methods on old code');
+    check('ai: applyWindowState restores window planks + HP', false, 'no apply methods on old code');
+    check('ai: applyWindowState with 0 planks clears the entry', false, 'no apply methods on old code');
+  }
+}
+
 // --- Scene wiring (source greps) -------------------------------------------
 const idx = (sub) => mainSrc.indexOf(sub);
 check('main3d: imports wall store + barricade rules from build3d', /from '\.\/build3d'/.test(mainSrc) && /mergeWallSave/.test(mainSrc) && /barricadeCheck/.test(mainSrc) && /nearestWins/.test(mainSrc), 'build3d import missing');
@@ -199,8 +329,22 @@ check('main3d: KeyB calls the dispatcher (not door-only)', /if \(e\.code === 'Ke
 check('main3d: window barricade uses the shared doBarricade', /doBarricade\('window', near\.bIdx, cur, BARRICADE3D\.windowMaxPlanks\)/.test(mainSrc) && /doBarricade\('door', near\.bIdx, cur, BARRICADE3D\.doorMaxPlanks\)/.test(mainSrc), 'window does not share the door mechanism');
 check('main3d: zombie AI gets window planks in the world', /windowPlanks: \(bIdx\) => interiorMgr\.windowBarricades\.get\(bIdx\) \?\? 0/.test(mainSrc), 'AI world missing windowPlanks');
 check('main3d: window plank broken syncs interior + AI + toast', /ev\.type === 'windowPlankBroken'/.test(mainSrc) && /Ván chắn cửa sổ bị zombie đập vỡ/.test(mainSrc), 'windowPlankBroken not handled');
-check('main3d: window barricades + window damage saved (optional)', /windowBarricades: \[\.\.\.interiorMgr\.windowBarricades\.entries\(\)\]/.test(mainSrc) && /windowDamage: zombieAi\.serializeWindows\(\)/.test(mainSrc), 'window save missing');
-check('main3d: window barricades + window damage restored', /interiorMgr\.windowBarricades\.set\(k, v\)/.test(mainSrc) && /zombieAi\.loadWindows\(restore\.windowDamage\)/.test(mainSrc), 'window restore missing');
+check('main3d: window barricades saved per-zone (one field, all zones)', /barricades: barricadeStore,/.test(mainSrc)
+  && !/windowBarricades: \[\.\.\.interiorMgr\.windowBarricades\.entries\(\)\]/.test(mainSrc)
+  && !/doorDamage: zombieAi\.serializeDoors\(\)/.test(mainSrc) && !/windowDamage: zombieAi\.serializeWindows\(\)/.test(mainSrc)
+  && !/openDoors: \[\.\.\.interiorMgr\.openDoors\]/.test(mainSrc) && !/brokenDoors: \[\.\.\.interiorMgr\.brokenDoors\]/.test(mainSrc),
+  'flat bIdx save still present or per-zone save missing');
+check('main3d: save snapshots live barricades into the store first', /barricadeStore = snapshotBarricadeStore\(barricadeStore, state\.zoneSlug, liveBarricades\(\)\)/.test(mainSrc), 'save does not snapshot barricades');
+check('main3d: barricades restored per-zone (new save + legacy fold, no direct bIdx restore)', /barricadeStore = mergeBarricadeSave\(barricadeStore, restore\.barricades/.test(mainSrc)
+  && /barricadeStore = mergeLegacyBarricadeSave\(barricadeStore, restore/.test(mainSrc)
+  && !/interiorMgr\.barricades\.set\(k, v\)/.test(mainSrc) && !/zombieAi\.loadDoors\(restore\.doorDamage\)/.test(mainSrc) && !/zombieAi\.loadWindows\(restore\.windowDamage\)/.test(mainSrc), 'barricade restore missing or old direct restore still present');
+check('main3d: loadZone snapshots the zone being left (freshStart-gated) before clearAll',
+  idx('barricadeStore = prepareBarricadeStoreForLoad(barricadeStore, prevZone, liveBarricades(), freshStart)') >= 0
+  && idx('barricadeStore = prepareBarricadeStoreForLoad(barricadeStore, prevZone, liveBarricades(), freshStart)') < idx('fxMgr.clearAll()'),
+  'barricade snapshot gate missing or after clearAll');
+check('main3d: re-apply runs for the entered zone (both restore paths)', /applyBarricadesForZone\(barricadesForZone\(barricadeStore, fileSlug\)\)/.test(mainSrc), 'no per-zone barricade re-apply');
+check('main3d: fresh character clears the barricade store', /barricadeStore = \[\];/.test(mainSrc), 'barricade store not cleared on new character');
+check('newgame3d: prepareBarricadeStoreForLoad exists (freshStart skips snapshot)', /export function prepareBarricadeStoreForLoad/.test(newgameSrc) && /if \(freshStart\) return \[\];/.test(newgameSrc), 'helper missing');
 check('interior3d: windowBarricades map exists + reset clears it', /public windowBarricades = new Map<number, number>\(\);/.test(interiorSrc) && /this\.windowBarricades\.clear\(\);/.test(interiorSrc), 'windowBarricades missing');
 // --- Door prompt: planks + exact missing item ---
 check('main3d: door prompt shows plank count + what is missing', /doorPromptText/.test(mainSrc) && /barricadeHint\(doorBars, BARRICADE3D\.doorMaxPlanks\)/.test(mainSrc), 'door prompt has no hint');

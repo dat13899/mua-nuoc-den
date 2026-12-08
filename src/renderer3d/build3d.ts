@@ -131,3 +131,214 @@ export function mergeWallSave(
   }
   return out;
 }
+
+// --- Per-zone barricade/door store (loop9-barricade-zone) ------------------
+// GỐC BUG: ván chắn cửa (`interiorMgr.barricades`) + ván cửa sổ
+// (`interiorMgr.windowBarricades`) + tiến độ đập dở/HP cửa
+// (`zombieAi` doors/windows) + cửa mở/vỡ (`openDoors`/`brokenDoors`)
+// đều key theo `bIdx` TRẦN, mà `bIdx` đổi theo map mỗi quận —
+// `interiorMgr.reset(true)` + `zombieAi.resetDoors()` trong loadZone
+// xóa sạch mỗi lần đổi quận, đường portal/teleport (restore === null)
+// không khôi phục lại, còn autosave 20s sau đó ghi đè save bằng
+// danh sách trống (mất vĩnh viễn — y hệt máy phát trước đợt 3).
+// Store plain-data này là source of truth, mẫu loop3-gen-vanish như
+// tường gỗ: một entry/nhà có BẤT KỲ trạng thái cửa/ván nào, tag zone;
+// snapshot quận đang rời TRƯỚC clearAll(), đặt lại quận mới ở cuối
+// loadZone trên CẢ hai đường, save lưu mọi quận vào field `barricades`
+// (ghi đè 6 field bIdx trần cũ — xem mergeLegacyBarricadeSave để
+// đọc save cũ). Chơi mới thì KHÔNG snapshot (prepareBarricadeStore-
+// ForLoad trong newgame3d.ts) — dọn sạch như máy phát/tường đợt 6.
+// Luật vanilla B41 KHÔNG đổi (xem BARRICADE3D): 1 ván = 1 Ván gỗ +
+// 2 Đinh + Búa, +10 XP/ván, ván 30 HP, cửa 3 ván / cửa sổ 2 ván/nhà,
+// gỡ ván thu lại ván mất đinh, zombie đập vỡ từng ván rồi mới tới
+// kính/cửa (100 HP).
+// `doorHp` 100 = cửa nguyên; 0 = cửa vỡ (không đóng/ván lại được).
+// `doorPlankHp` / `windowPlankHp` là HP của ván NGOÀI CÙNG đang bị
+// đập dở (30 khi nguyên; 0 khi không còn ván) — zombie bào mòn từng
+// ván một nên chỉ cần giữ HP ván hiện tại, không cần mảng HP/ván.
+
+/** One building's barricade/door state as plain save data. `zone`
+ *  is the zone slug it was placed in; an entry with no planks, a
+ *  full-HP closed door and no window planks carries no state and is
+ *  never stored. */
+export interface BarricadeSave {
+  zone: string;
+  bIdx: number;
+  doorPlanks: number;
+  doorPlankHp: number;
+  doorHp: number;
+  open: boolean;
+  windowPlanks: number;
+  windowPlankHp: number;
+}
+
+/** Live barricade/door state of one building (same fields as
+ *  BarricadeSave minus the zone — the snapshot stamps the zone of
+ *  the zone being left, like snapshotWallStore). */
+export type BarricadeLive = Omit<BarricadeSave, 'zone'>;
+
+/** HP cửa nguyên — PHẢI bằng ZAI.doorHp trong zombieAi3d.ts (100);
+ *  check_build3d.mjs assert khớp số này. */
+export const DOOR_HP_FULL = 100;
+
+function clampInt(v: number, lo: number, hi: number): number {
+  return Math.max(lo, Math.min(hi, Math.floor(v)));
+}
+
+/** Normalise one entry; returns null when it carries no state (no
+ *  planks, full-HP closed door, no window planks) or the bIdx is
+ *  invalid. Out-of-range numbers are clamped to the vanilla caps
+ *  instead of dropping the entry. */
+function normalizeBarricadeEntry(
+  zone: string,
+  bIdx: number,
+  p: {
+    doorPlanks?: unknown; doorPlankHp?: unknown; doorHp?: unknown;
+    open?: unknown; windowPlanks?: unknown; windowPlankHp?: unknown;
+  },
+): BarricadeSave | null {
+  if (!Number.isFinite(bIdx) || (bIdx as number) < 0) return null;
+  const doorPlanks = Number.isFinite(p.doorPlanks)
+    ? clampInt(p.doorPlanks as number, 0, BARRICADE3D.doorMaxPlanks) : 0;
+  const windowPlanks = Number.isFinite(p.windowPlanks)
+    ? clampInt(p.windowPlanks as number, 0, BARRICADE3D.windowMaxPlanks) : 0;
+  const doorHp = Number.isFinite(p.doorHp)
+    ? clampInt(p.doorHp as number, 0, DOOR_HP_FULL) : DOOR_HP_FULL;
+  const doorPlankHp = doorPlanks > 0
+    ? (Number.isFinite(p.doorPlankHp) ? clampInt(p.doorPlankHp as number, 0, BARRICADE3D.plankHp) : BARRICADE3D.plankHp)
+    : 0;
+  const windowPlankHp = windowPlanks > 0
+    ? (Number.isFinite(p.windowPlankHp) ? clampInt(p.windowPlankHp as number, 0, BARRICADE3D.plankHp) : BARRICADE3D.plankHp)
+    : 0;
+  const open = p.open === true || doorHp <= 0;
+  if (doorPlanks === 0 && windowPlanks === 0 && doorHp >= DOOR_HP_FULL && !open) return null;
+  return { zone, bIdx: Math.floor(bIdx as number), doorPlanks, doorPlankHp, doorHp, open, windowPlanks, windowPlankHp };
+}
+
+/** Snapshot the live barricades of one zone into the store,
+ *  replacing that zone's stored entries. Returns the new store (the
+ *  input array is not mutated). */
+export function snapshotBarricadeStore(
+  store: BarricadeSave[],
+  zone: string,
+  live: BarricadeLive[],
+): BarricadeSave[] {
+  const kept = store.filter((b) => b.zone !== zone);
+  for (const e of live) {
+    const n = normalizeBarricadeEntry(zone, e.bIdx, e);
+    if (n) kept.push(n);
+  }
+  return kept;
+}
+
+/** Barricade/door entries stored for one zone — what loadZone
+ *  re-applies there. */
+export function barricadesForZone(store: BarricadeSave[], zone: string): BarricadeSave[] {
+  return store.filter((b) => b.zone === zone);
+}
+
+/** Merge a save's NEW-format barricade list (BarricadeSave objects
+ *  with `zone` + `bIdx`) into the store. An entry already present
+ *  (same zone + bIdx) keeps the store entry — a save is never
+ *  fresher than the live snapshot taken when the player left the
+ *  zone. Old-format `[bIdx, planks]` arrays are skipped here — they
+ *  belong to mergeLegacyBarricadeSave. Returns the new store (the
+ *  input array is not mutated). */
+export function mergeBarricadeSave(
+  store: BarricadeSave[],
+  list: unknown,
+  fallbackZone: string,
+): BarricadeSave[] {
+  if (!Array.isArray(list)) return store;
+  const out = [...store];
+  for (const e of list as { bIdx?: unknown; zone?: unknown; doorPlanks?: unknown; doorPlankHp?: unknown; doorHp?: unknown; open?: unknown; windowPlanks?: unknown; windowPlankHp?: unknown }[]) {
+    if (!e || Array.isArray(e) || !Number.isFinite(e.bIdx)) continue;
+    const zone = typeof e.zone === 'string' && e.zone ? e.zone : fallbackZone;
+    if (out.some((b) => b.zone === zone && b.bIdx === (e.bIdx as number))) continue;
+    const n = normalizeBarricadeEntry(zone, e.bIdx as number, e);
+    if (n) out.push(n);
+  }
+  return out;
+}
+
+/** Fold a PRE-loop9 save's six bare-bIdx barricade fields into the
+ *  per-zone store for the save's zone (`restore` is the whole save
+ *  object): `barricades` [[bIdx, planks]], `windowBarricades`
+ *  [[bIdx, planks]], `doorDamage` [[bIdx, planks, plankHp, doorHp]],
+ *  `windowDamage` [[bIdx, planks, plankHp]], `openDoors` [bIdx],
+ *  `brokenDoors` [bIdx]. `doorDamage` wins over the plain `barricades`
+ *  pairs where both exist (it carries the partial-bang HP); a broken
+ *  door loads as doorHp 0 + open (a smashed door stands open, as
+ *  handleZombieAiEvent records it). New saves write none of these
+ *  fields, so this is a no-op for them. Entries already in the store
+ *  (same zone + bIdx) are kept — the live snapshot is fresher.
+ *  Returns the new store (the input array is not mutated). */
+export function mergeLegacyBarricadeSave(
+  store: BarricadeSave[],
+  legacy: Record<string, unknown>,
+  fallbackZone: string,
+): BarricadeSave[] {
+  const partial = new Map<number, {
+    doorPlanks?: unknown; doorPlankHp?: unknown; doorHp?: unknown;
+    open?: unknown; windowPlanks?: unknown; windowPlankHp?: unknown;
+  }>();
+  const at = (bIdx: unknown): { doorPlanks?: unknown; doorPlankHp?: unknown; doorHp?: unknown; open?: unknown; windowPlanks?: unknown; windowPlankHp?: unknown } | null => {
+    const n = Number(bIdx);
+    if (!Number.isFinite(n) || n < 0) return null;
+    let p = partial.get(Math.floor(n));
+    if (!p) { p = {}; partial.set(Math.floor(n), p); }
+    return p;
+  };
+  if (Array.isArray(legacy.barricades)) {
+    for (const e of legacy.barricades as unknown[]) {
+      if (!Array.isArray(e) || e.length < 2) continue;
+      const p = at(e[0]);
+      if (p) p.doorPlanks = Number(e[1]);
+    }
+  }
+  if (Array.isArray(legacy.doorDamage)) {
+    for (const e of legacy.doorDamage as unknown[]) {
+      if (!Array.isArray(e) || e.length < 4) continue;
+      const p = at(e[0]);
+      if (!p) continue;
+      p.doorPlanks = Number(e[1]);
+      p.doorPlankHp = Number(e[2]);
+      p.doorHp = Number(e[3]);
+    }
+  }
+  if (Array.isArray(legacy.windowBarricades)) {
+    for (const e of legacy.windowBarricades as unknown[]) {
+      if (!Array.isArray(e) || e.length < 2) continue;
+      const p = at(e[0]);
+      if (p) p.windowPlanks = Number(e[1]);
+    }
+  }
+  if (Array.isArray(legacy.windowDamage)) {
+    for (const e of legacy.windowDamage as unknown[]) {
+      if (!Array.isArray(e) || e.length < 3) continue;
+      const p = at(e[0]);
+      if (!p) continue;
+      p.windowPlanks = Number(e[1]);
+      p.windowPlankHp = Number(e[2]);
+    }
+  }
+  if (Array.isArray(legacy.openDoors)) {
+    for (const id of legacy.openDoors as unknown[]) {
+      const p = at(id);
+      if (p) p.open = true;
+    }
+  }
+  if (Array.isArray(legacy.brokenDoors)) {
+    for (const id of legacy.brokenDoors as unknown[]) {
+      const p = at(id);
+      if (p) { p.doorHp = 0; p.open = true; }
+    }
+  }
+  const out = [...store];
+  for (const [bIdx, p] of partial) {
+    if (out.some((b) => b.zone === fallbackZone && b.bIdx === bIdx)) continue;
+    const n = normalizeBarricadeEntry(fallbackZone, bIdx, p);
+    if (n) out.push(n);
+  }
+  return out;
+}
