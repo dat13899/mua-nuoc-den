@@ -72,15 +72,25 @@ assert(traderSpotIndexForDay(1) !== traderSpotIndexForDay(2) || traderSpotIndexF
 assert(JSON.stringify(rollTraderStock(5, 1)) === JSON.stringify(rollTraderStock(5, 1)), 'stock roll must be deterministic for same day+spot');
 
 // --- 3) stock giới hạn + restock hôm sau -----------------------------------
+// Đợt 4 — sách kỹ năng: stock có thêm 1–2 quyển/ngày, roll riêng
+// qua rollTraderBooks (KHÔNG vào TRADER_STOCK_RULES — 40 id sẽ
+// phình stock mỗi ngày), mỗi quyển qty 1. Check dưới nới cho
+// id book_*: có rule HOẶC là sách kỹ năng qty 1.
 for (let d = 1; d <= 30; d++) {
   for (let s = 0; s < 4; s++) {
     const stock = rollTraderStock(d, s);
     for (const e of stock) {
       const rule = TRADER_STOCK_RULES[e.id];
+      if (e.id.startsWith('book_')) {
+        assert(rule === undefined && e.qty === 1, `skill book ${e.id} must come from rollTraderBooks (qty 1, no stock rule), got qty ${e.qty}`);
+        continue;
+      }
       assert(rule !== undefined, `stock id ${e.id} must have a rule`);
       assert(e.qty >= rule.min && e.qty <= rule.max, `stock ${e.id} day ${d} qty ${e.qty} must be within ${rule.min}..${rule.max}`);
       assert((e.qty - rule.min) % rule.step === 0, `stock ${e.id} qty must follow step ${rule.step}`);
     }
+    const books = stock.filter((e) => e.id.startsWith('book_'));
+    assert(books.length >= 1 && books.length <= 2, `trader must sell 1-2 skill books per day (day ${d} spot ${s}: ${books.length})`);
     const serum = stock.find((e) => e.id === 'knox_serum');
     assert(!serum || serum.qty <= TRADER3D.serumMaxPerDay, 'serum at most 1 dose per day');
   }

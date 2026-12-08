@@ -840,6 +840,16 @@ if (lightningfire3d.status !== 0) {
   failed = true;
   console.log(`!! check_lightningfire3d.mjs FAILED (exit ${lightningfire3d.status})`);
 }
+// Sách kỹ năng (đợt 4): 8 kỹ năng × 5 cấp sách, đọc theo buổi cho
+// XP lớn đúng kỹ năng, gate zombie/cấp, loot kệ + trường học,
+// thương nhân 1–2 quyển/ngày, save `skillbooks`.
+// Fail-on-old: FAILS on master 113dd81 (no skillbooks3d.ts).
+console.log('\n=== check_skillbooks3d.mjs ===');
+const skillbooks3d = spawnSync(process.execPath, ['scripts/check_skillbooks3d.mjs'], { stdio: 'inherit' });
+if (skillbooks3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_skillbooks3d.mjs FAILED (exit ${skillbooks3d.status})`);
+}
 console.log('\n=== check_pinch3d.mjs ===');
 const pinch3d = spawnSync(process.execPath, ['scripts/check_pinch3d.mjs'], { stdio: 'inherit' });
 if (pinch3d.status !== 0) {

@@ -36,3 +36,4 @@ export { freshSurvivor3d, registerSurvivorSave } from '../src/renderer3d/survivo
 export { registerExerciseSave } from '../src/renderer3d/exercise3d';
 export { registerFireSave } from '../src/renderer3d/fire3d';
 export { registerTreeFireSave } from '../src/renderer3d/lightningfire3d';
+export { freshSkillBooks3d, registerSkillBooksSave } from '../src/renderer3d/skillbooks3d';

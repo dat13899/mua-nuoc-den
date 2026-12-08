@@ -43,6 +43,7 @@ import type { ExerciseSaveHost } from './exercise3d';
 import type { FuelSaveHost } from './fuel3d';
 import type { FireSaveHost } from './fire3d';
 import type { TreeFireSaveHost } from './lightningfire3d';
+import type { SkillBooksSaveHost } from './skillbooks3d';
 
 /** What every save fragment needs from the game world. Shared
  *  fields first; per-feature hosts are optional (a fragment reads
@@ -94,6 +95,7 @@ export interface SaveCtx {
   exercise?: ExerciseSaveHost;
   fires?: FireSaveHost;
   treeFires?: TreeFireSaveHost;
+  skillbooks?: SkillBooksSaveHost;
 }
 
 /** Core player state save host (main3d.ts) — state/deep/medical/

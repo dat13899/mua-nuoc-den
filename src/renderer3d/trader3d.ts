@@ -31,6 +31,7 @@
 import { hashDay } from './radio3d';
 import { barterValue } from '../npcs';
 import { mulberry32 } from '../iso';
+import { rollSkillBookId, skillBookTraderValue } from './skillbooks3d';
 import type { ZoneId } from '../zones';
 import { registerInteract, type InteractCtx } from './interact3d';
 import { registerSaveFragment, type SaveCtx } from './save3d';
@@ -108,6 +109,21 @@ export function rollTraderStock(day: number, spotIdx: number): TraderStockEntry[
     const steps = Math.floor(rng() * (Math.floor((rule.max - rule.min) / rule.step) + 1));
     out.push({ id, qty: rule.min + steps * rule.step });
   }
+  // Đợt 4 — sách kỹ năng: thương nhân bán thêm 1–2 quyển/ngày
+  // (kỹ năng + cấp ngẫu nhiên, tier hiếm dần — xem rollSkillBookId).
+  // Không vào TRADER_STOCK_RULES (40 id sẽ phình stock mỗi ngày):
+  // roll riêng xác định theo ngày + điểm, mỗi quyển 1 cái.
+  out.push(...rollTraderBooks(day, spotIdx));
+  return out;
+}
+
+/** Roll 1–2 quyển sách kỹ năng thương nhân bán trong ngày (xác
+ *  định theo ngày + điểm — cùng ngày load lại vẫn cùng sách). */
+export function rollTraderBooks(day: number, spotIdx: number): TraderStockEntry[] {
+  const rng = mulberry32(((Math.floor(day) * 104729 + spotIdx * 257 + 0x5b00) >>> 0));
+  const n = 1 + Math.floor(rng() * 2);
+  const out: TraderStockEntry[] = [];
+  for (let i = 0; i < n; i++) out.push({ id: rollSkillBookId(rng), qty: 1 });
   return out;
 }
 
@@ -141,6 +157,10 @@ export const TRADER_ACCEPTED_PAYMENT = ['canned_food', 'beer', 'scrap', 'noodles
  *  chung npcs.barterValue (đồ 2D cùng thang giá, vd xăng = 30). */
 export function traderValue(defId: string): number {
   if (TRADER_VALUE[defId] !== undefined) return TRADER_VALUE[defId];
+  // Đợt 4 — sách kỹ năng: giá theo tier (20/30/45/65/90), không
+  // dùng giá chung của kind 'book' (16) kẻo sách Bậc thầy rẻ
+  // bằng sách Sơ cấp.
+  if (defId.startsWith('book_')) return skillBookTraderValue(defId);
   return barterValue(defId);
 }
 
