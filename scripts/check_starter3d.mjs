@@ -40,10 +40,11 @@ const check = (name, cond, got = '') => {
 };
 
 const main3d = readFileSync('src/renderer3d/main3d.ts', 'utf8');
+const invSrc = readFileSync('src/renderer3d/inventory3d.ts', 'utf8'); // S10a: UNIVERSAL_START lives here
 
 // --- 1) UNIVERSAL_START: đúng món/số lượng 2D GĐ82 -----------------------
-const uniMatch = main3d.match(/const UNIVERSAL_START[^=]*=\s*\[([\s\S]*?)\n\];/);
-check('UNIVERSAL_START is defined in main3d.ts', uniMatch !== null);
+const uniMatch = invSrc.match(/const UNIVERSAL_START[^=]*=\s*\[([\s\S]*?)\n\];/);
+check('UNIVERSAL_START is defined in inventory3d.ts (S10a)', uniMatch !== null);
 const uniItems = [];
 if (uniMatch) {
   for (const m of uniMatch[1].matchAll(/\{\s*id:\s*'(\w+)',\s*qty:\s*(\d+)\s*\}/g)) {
@@ -108,13 +109,20 @@ check("mechanic start is plank x2 + fuel x1 + scrap x1 (fits the cap, bat droppe
   JSON.stringify(occStarts.mechanic));
 
 // --- 4) Wiring: startNewCharacterRun cấp bộ chung + kit nghề ------------
+// S10a: bộ chung sống trong inventory3d.ts (grantStarterKit cấp
+// UNIVERSAL_START trước kit nghề) — startNewCharacterRun chỉ gọi
+// grantStarterKit(inv, occ.start).
 const startFn = main3d.slice(main3d.indexOf('async function startNewCharacterRun()'));
 const startBody = startFn.slice(0, startFn.indexOf('\n}\n'));
-check('startNewCharacterRun grants UNIVERSAL_START', startBody.includes('UNIVERSAL_START'));
-check('startNewCharacterRun still grants the occupation kit (occ.start)',
-  startBody.includes('occ.start'));
-check('startNewCharacterRun grants the universal kit BEFORE the occupation kit (katana equips first)',
-  startBody.indexOf('UNIVERSAL_START') < startBody.indexOf('occ.start'));
+check('startNewCharacterRun grants the starter kit via grantStarterKit',
+  startBody.includes('grantStarterKit(inv, occ.start)'));
+check('grantStarterKit grants the universal kit BEFORE the occupation kit (katana equips first)',
+  (() => {
+    const g = invSrc.slice(invSrc.indexOf('export function grantStarterKit'));
+    const uniLoop = g.indexOf('for (const s of UNIVERSAL_START)');
+    const occLoop = g.indexOf('for (const s of occStart)');
+    return uniLoop >= 0 && occLoop > uniLoop;
+  })());
 
 // --- 5) Màn tạo nhân vật nói rõ bộ chung ----------------------------------
 for (const html of ['index.html', '3d.html']) {
