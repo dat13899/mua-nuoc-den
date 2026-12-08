@@ -98,6 +98,10 @@ export function rollContainerLoot(
     // loop2-content: đinh/bật lửa trên kệ bàn làm việc.
     if (hit(0.25)) push('nails', 2);
     if (hit(0.15)) push('lighter', 1);
+    // loop7-sleep: đồng hồ báo thức nằm trên kệ/bàn đầu giường
+    // (~8%/tủ — đủ hiếm để phải đi tìm, đủ thường để có trước khi
+    // cần ngủ đúng giờ; tủ lạnh/tủ quần áo KHÔNG có).
+    if (hit(0.08)) push('alarm_clock', 1);
   }
   // (trunk / unknown kinds: no guarantee — the old common table.)
   // Farming seeds (loop1-farming): a seed packet or a worm turns up

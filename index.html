@@ -386,7 +386,7 @@
       <div class="modal-sub" id="skills-sub"></div>
       <div id="skills-list"></div>
       <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:12px;">
-        <button class="sm-btn" id="act-sleep">🛌 Ngủ trong nhà [Z]</button>
+        <button class="sm-btn" id="act-sleep">🛌 Ngủ [Z]</button>
         <button class="sm-btn" id="act-fish">🎣 Câu cá ven hồ</button>
         <button class="sm-btn" id="act-exercise">🏋️ Tập thể dục</button>
         <button class="sm-btn" id="act-cook">🍳 Nấu ăn (cần lửa trại)</button>
@@ -452,6 +452,17 @@
       </div>
       <div id="trader-fair" style="margin-top:10px;font-size:13px;line-height:1.6;"></div>
       <div style="text-align:right;margin-top:10px;"><button class="sm-btn ok" id="trader-do">🤝 Đổi ngay</button></div>
+    </div>
+  </div>
+
+  <!-- loop7-sleep: chọn giờ ngủ + báo thức -->
+  <div class="modal-backdrop" id="modal-sleep">
+    <div class="modal-card" style="max-width:460px;">
+      <h3><span>🛌 Ngủ</span><button class="sm-btn" data-close="modal-sleep">Đóng [Esc]</button></h3>
+      <div class="modal-sub" id="sleep-sub"></div>
+      <div id="sleep-hours" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;"></div>
+      <div id="sleep-alarm-row" style="margin-bottom:12px;"></div>
+      <div style="text-align:right;"><button class="sm-btn ok" id="btn-sleep-go">🛌 Ngủ</button></div>
     </div>
   </div>
 
