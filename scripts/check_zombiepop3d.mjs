@@ -50,10 +50,12 @@ check('zombiepop: save writes zombieMeta', main3d.includes('zombieMeta: zombiePo
 check('zombiepop: kill subtracts meta', main3d.includes('noteKill(zombiePop, state.zoneSlug, zb.x, zb.z, zb.kind, zb.metaCell)'), 'no noteKill in damageZombie');
 check('zombiepop: hourly migrate + respawn', main3d.includes('migrateMeta(zombiePop, state.zoneSlug, recentLoudNoises)') && main3d.includes('respawnMeta(zombiePop, state.zoneSlug, nowAbsMin())'), 'no hourly migrate/respawn');
 check('zombiepop: tick 1/s in animate', main3d.includes('if (aiFrameNo % 60 === 0 && !debugFreezeZombies) tickZombiePop();'), 'no tickZombiePop call');
-check('zombiepop: tier gating in zombie loop', main3d.includes('const tier = zombieTierFor(dist);') && main3d.includes('const stepped = shouldStepTier(tier, aiFrameNo, i);') && main3d.includes('if (!debugFreezeZombies && stepped) {'), 'no tier gating');
+check('zombiepop: tier gating in zombie loop', main3d.includes('const distSq = dx * dx + dz * dz;') && main3d.includes('const tier = zombieTierForSq(distSq);') && main3d.includes('const stepped = shouldStepTier(tier, aiFrameNo, i);') && main3d.includes('if (!debugFreezeZombies && stepped) {') && !main3d.includes('Math.hypot(player.x - zb.x, player.z - zb.z)'), 'no tier gating');
 check('zombiepop: tier 0 only may bang', main3d.includes('}, zombies, zombieIndex, tier === 0);'), 'allowBang not tier-gated');
 check('zombiepop: separation tier 0-1', main3d.includes('if (tier <= 1) {') && main3d.includes('separationPush(zb.x, zb.z, o.x, o.z, SEPARATION_DIST)'), 'no separation');
-check('zombiepop: tier 2 far mesh hidden', main3d.includes('if (tier === 2 && dist > RENDER_HIDE_DIST) {'), 'no tier-2 render hide');
+check('zombiepop: tier 2 far mesh hidden', main3d.includes('if (tier === 2 && distSq > RENDER_HIDE_DIST_SQ) {'), 'no tier-2 render hide');
+check('zombiepop: Q7 world closures hoisted', main3d.includes('const zombieStepWorld: Pick<AiWorld,') && main3d.includes('...zombieStepWorld,') && count(main3d, 'doorPlanks: (bIdx) => interiorMgr.barricades.get(bIdx)') === 1 && count(main3d, 'windowPlanks: (bIdx) => interiorMgr.windowBarricades.get(bIdx)') === 1, 'closures still inline in step call');
+check('zombiepop: tickZombiePop 300m by squared dist', main3d.includes('dx * dx + dz * dz > TIER2_DIST_SQ') && main3d.includes('dx * dx + dz * dz <= TIER2_DIST_SQ'), 'tickZombiePop still hypot');
 check('zombiepop: siege zombies flagged siege', count(main3d, 'siege: true') >= 2, String(count(main3d, 'siege: true')));
 check('zombiepop: autotest registered', main3d.includes('zombiepop: autotestZombiepop') && autotestSrc.includes("'zombiepop'"), 'zombiepop autotest not registered');
 check('zombiepop: check_all registers it', checkAll.includes('check_zombiepop3d.mjs'), 'not in check_all.mjs');
@@ -249,6 +251,10 @@ check('zombiepop: bundle exports initZombiePop', typeof m.initZombiePop === 'fun
   check('tier: 0m→0, 40m→0, 41m→1', m.zombieTierFor(0) === 0 && m.zombieTierFor(40) === 0 && m.zombieTierFor(41) === 1);
   check('tier: 120m→1, 121m→2', m.zombieTierFor(120) === 1 && m.zombieTierFor(121) === 2);
   check('tier: 300m→2, 301m→3', m.zombieTierFor(300) === 2 && m.zombieTierFor(301) === 3);
+  check('tierSq: 0→0, 1600→0, 1601→1', m.zombieTierForSq(0) === 0 && m.zombieTierForSq(1600) === 0 && m.zombieTierForSq(1601) === 1);
+  check('tierSq: 14400→1, 14401→2', m.zombieTierForSq(14400) === 1 && m.zombieTierForSq(14401) === 2);
+  check('tierSq: 90000→2, 90001→3', m.zombieTierForSq(90000) === 2 && m.zombieTierForSq(90001) === 3);
+  check('tierSq: khớp zombieTierFor trên mọi mét 0–400', [0, 1, 39, 40, 41, 119, 120, 121, 299, 300, 301, 400].every((d) => m.zombieTierFor(d) === m.zombieTierForSq(d * d)));
   check('tier: tier 0 step mọi frame', [0, 1, 2, 3].every((f) => m.shouldStepTier(0, f, 0)));
   let t1 = 0; for (let f = 0; f < 4; f++) if (m.shouldStepTier(1, f, 0)) t1++;
   check('tier: tier 1 step đúng 1/4 frame', t1 === 1, String(t1));

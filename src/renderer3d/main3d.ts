@@ -87,13 +87,13 @@ import {
 } from './dog3d';
 import { Coop3DManager, initMobileTouch3D } from './mobileAndCoop3d';
 import { playBark, playGunshot, playHitThud, playHurt, playLootChime, playMeleeSwing } from './sfx3d';
-import { NOISE_RADIUS_3D, ZAI, ZombieAi3D, segmentCrossesBlocked, type AiEvent } from './zombieAi3d';
+import { NOISE_RADIUS_3D, ZAI, ZombieAi3D, segmentCrossesBlocked, type AiEvent, type AiWorld } from './zombieAi3d';
 import { createSpatialIndex, type SpatialIndex } from './spatial3d';
 import {
-  LIVE_CAP, NEAR_TARGET, PER_TICK_CAP, RENDER_HIDE_DIST, SEPARATION_DIST, ZOMBIE_SLOTS,
+  LIVE_CAP, NEAR_TARGET, PER_TICK_CAP, RENDER_HIDE_DIST_SQ, SEPARATION_DIST, TIER2_DIST_SQ, ZOMBIE_SLOTS,
   dematerialize, deserializeZombiePop, initZombiePop, materialize, metaCellKey, migrateMeta,
   noteKill, respawnMeta, separationPush, shouldStepTier, totalZombies, touchCellsNear, serializeZombiePop,
-  zombieTierFor, type LiveCellCount, type MetaCell, type PlannedSpawn, type ZombiePop,
+  zombieTierFor, zombieTierForSq, type LiveCellCount, type MetaCell, type PlannedSpawn, type ZombiePop,
 } from './zombiePop3d';
 import {
   RADIO3D, RADIO_ITEMS, deserializeRadio, freshRadio3d,
@@ -1508,11 +1508,13 @@ function pickMetaSpawnSpot(key: string): { x: number; z: number } | null {
 function tickZombiePop(): void {
   if (!zombiePop || !currentMap || gamePhase !== 'playing' || state.dead) return;
   // 1) Dematerialize: fromMeta sống, không phải siege, xa > 300m.
+  // Q6: so bình phương khoảng cách với TIER2_DIST_SQ, khỏi hypot.
   const far: number[] = [];
   for (let i = 0; i < zombies.length; i++) {
     const zb = zombies[i];
     if (!zb?.alive || !zb.fromMeta || zb.siege) continue;
-    if (Math.hypot(player.x - zb.x, player.z - zb.z) > 300) far.push(i);
+    const dx = player.x - zb.x, dz = player.z - zb.z;
+    if (dx * dx + dz * dz > TIER2_DIST_SQ) far.push(i);
   }
   if (far.length > 0) {
     for (let k = far.length - 1; k >= 0; k--) {
@@ -1533,7 +1535,8 @@ function tickZombiePop(): void {
   for (const zb of zombies) {
     if (!zb?.alive) continue;
     liveCount++;
-    if (Math.hypot(player.x - zb.x, player.z - zb.z) <= 300) liveNear++;
+    const dx = player.x - zb.x, dz = player.z - zb.z;
+    if (dx * dx + dz * dz <= TIER2_DIST_SQ) liveNear++;
     if (!zb.fromMeta || !zb.metaCell) continue;
     const e = liveByCell.get(zb.metaCell) ?? { count: 0, runners: 0, brutes: 0 };
     e.count++;
@@ -8163,6 +8166,18 @@ function animate(): void {
     // slot trống/ẩn/xác đã ghi rồi thì bỏ qua setMatrixAt.
     let zombieMatricesDirty = false;
     let zombieColorsDirty = false;
+    // Q7: 6 closure `world` cho zombieAi.step chỉ capture currentMap /
+    // interiorMgr (biến module, đọc lúc gọi nên hoist không đổi ngữ
+    // nghĩa) — tạo 1 lần trước vòng thay vì mới mỗi zombie được step
+    // mỗi frame (60–250 zombie × 6 closure/frame).
+    const zombieStepWorld: Pick<AiWorld, 'isBlocked' | 'doorNear' | 'doorPlanks' | 'windowPlanks' | 'doorPos' | 'wallTarget'> = {
+      isBlocked: (x, z) => isZombieBlocked(currentMap!, x, z),
+      doorNear: (x, z) => zombieDoorNear(currentMap!, x, z),
+      doorPlanks: (bIdx) => interiorMgr.barricades.get(bIdx) ?? 0,
+      windowPlanks: (bIdx) => interiorMgr.windowBarricades.get(bIdx) ?? 0,
+      doorPos: (bIdx) => zombieDoorPos(currentMap!, bIdx),
+      wallTarget: (x, z) => zombieWallTarget(currentMap!, x, z),
+    };
     for (let i = 0; i < MAX_ZOMBIES; i++) {
       const zb = zombies[i];
       if (!zb) {
@@ -8208,10 +8223,12 @@ function animate(): void {
       if (zb.atkCd > 0) zb.atkCd -= dt;
       // S9: tier AI theo khoảng cách (0: 0–40m full, 1: 40–120m mỗi
       // 4 frame, 2: 120–300m 1 lần/giây, 3: >300m chỉ là số meta —
-      // tick 1 giây dematerialize). dist tính 1 lần, dùng chung cho
-      // tier + cắn + ẩn mesh tier 2 xa.
-      const dist = Math.hypot(player.x - zb.x, player.z - zb.z);
-      const tier = zombieTierFor(dist);
+      // tick 1 giây dematerialize). Q6: xếp tier bằng bình phương
+      // khoảng cách, khỏi Math.hypot (250 con/frame); distSq dùng
+      // chung cho tier + cắn + ẩn mesh tier 2 xa.
+      const dx = player.x - zb.x, dz = player.z - zb.z;
+      const distSq = dx * dx + dz * dz;
+      const tier = zombieTierForSq(distSq);
       const stepped = shouldStepTier(tier, aiFrameNo, i);
       // Debug: freeze zombies — no chase, no movement, no attack (the
       // matrix update below still runs so they render standing still).
@@ -8233,12 +8250,8 @@ function animate(): void {
           playerInVehicle: !!drivingVehicle,
           // loop7-siege: bão thì zombie nghe bước chân giảm một nửa.
           hearingMult: stormWillHappen(state.day) ? STORM3D.hearingMult : 1,
-          isBlocked: (x, z) => isZombieBlocked(currentMap!, x, z),
-          doorNear: (x, z) => zombieDoorNear(currentMap!, x, z),
-          doorPlanks: (bIdx) => interiorMgr.barricades.get(bIdx) ?? 0,
-          windowPlanks: (bIdx) => interiorMgr.windowBarricades.get(bIdx) ?? 0,
-          doorPos: (bIdx) => zombieDoorPos(currentMap!, bIdx),
-          wallTarget: (x, z) => zombieWallTarget(currentMap!, x, z),
+          // Q7: 6 closure world hoist ra ngoài vòng (zombieStepWorld).
+          ...zombieStepWorld,
         }, zombies, zombieIndex, tier === 0);
         zb.x += step.dx;
         zb.z += step.dz;
@@ -8270,7 +8283,7 @@ function animate(): void {
         // đập vỡ cửa mà vào mới cắn được). Cửa mở/vỡ thì lối đi sạch.
         // PILLAR A4: zombie tầng trệt KHÔNG cắn được người tầng trên —
         // mọi zombie đều ở tầng trệt, cắn chỉ tính khi cùng tầng.
-        if (!debugGod && !drivingVehicle && playerFloor === 0 && dist < 1.2 * zb.scale && zb.atkCd <= 0
+        if (!debugGod && !drivingVehicle && playerFloor === 0 && distSq < (1.2 * zb.scale) * (1.2 * zb.scale) && zb.atkCd <= 0
           && !segmentCrossesBlocked(zb.x, zb.z, player.x, player.z, (x, z) => isBiteBlocked(currentMap!, x, z))) {
           zb.atkCd = 1.1;
           // Vết thương + roll nhiễm Knox (trầy 7% / rách 25% / cắn 100%).
@@ -8322,7 +8335,7 @@ function animate(): void {
       // màu theo kind như cũ; nhún/lắc theo bước (phase).
       // S9: tier 2 xa hơn 150m thì giấu mesh (ngoài tầm camera) —
       // vẫn là entity (AI 1 lần/giây), chỉ không render.
-      if (tier === 2 && dist > RENDER_HIDE_DIST) {
+      if (tier === 2 && distSq > RENDER_HIDE_DIST_SQ) {
         // O1b: giấu 1 lần rồi bỏ qua; lại gần thì nhánh else ghi lại.
         if (zombieSlotState[i] !== ZSLOT_HIDDEN) {
           hideZombieSlot(i);

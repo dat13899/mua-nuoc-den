@@ -38,8 +38,15 @@ export const PER_TICK_CAP = 10;
 export const TIER0_DIST = 40;
 export const TIER1_DIST = 120;
 export const TIER2_DIST = 300;
+/** Bình phương các ngưỡng trên — so sánh dx*dx+dz*dz thẳng, khỏi
+ *  Math.hypot mỗi zombie mỗi frame (Q6). */
+export const TIER0_DIST_SQ = TIER0_DIST * TIER0_DIST;
+export const TIER1_DIST_SQ = TIER1_DIST * TIER1_DIST;
+export const TIER2_DIST_SQ = TIER2_DIST * TIER2_DIST;
 /** Tier 2 xa hơn mức này thì giấu mesh (ngoài tầm camera). */
 export const RENDER_HIDE_DIST = 150;
+/** Bình phương RENDER_HIDE_DIST (Q6). */
+export const RENDER_HIDE_DIST_SQ = RENDER_HIDE_DIST * RENDER_HIDE_DIST;
 /** Separation: đẩy nhau ra khi gần hơn mức này (m). */
 export const SEPARATION_DIST = 0.8;
 /** Luật Zomboid B42: respawn 10% mục tiêu cell / 72 giờ game,
@@ -106,12 +113,19 @@ export function zoneCellKeys(zone: string): string[] {
   return ZONE_CELLS[zone] ? [...ZONE_CELLS[zone]] : [];
 }
 
+/** Tier AI theo bình phương khoảng cách (dx*dx+dz*dz) — cùng ngưỡng
+ *  với zombieTierFor nhưng không cần Math.hypot (Q6: vòng zombie
+ *  250 con/frame chỉ cần biết tier, không cần số mét thật). */
+export function zombieTierForSq(distSq: number): 0 | 1 | 2 | 3 {
+  if (distSq <= TIER0_DIST_SQ) return 0;
+  if (distSq <= TIER1_DIST_SQ) return 1;
+  if (distSq <= TIER2_DIST_SQ) return 2;
+  return 3;
+}
+
 /** Tier AI theo khoảng cách từ người chơi (m). */
 export function zombieTierFor(dist: number): 0 | 1 | 2 | 3 {
-  if (dist <= TIER0_DIST) return 0;
-  if (dist <= TIER1_DIST) return 1;
-  if (dist <= TIER2_DIST) return 2;
-  return 3;
+  return zombieTierForSq(dist * dist);
 }
 
 /** Tier này có chạy step ở frame này không (frameNo tăng mỗi frame
