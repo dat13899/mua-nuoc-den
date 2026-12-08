@@ -26,6 +26,7 @@ const check = (name, cond, got = '') => {
 
 const main3d = readFileSync('src/renderer3d/main3d.ts', 'utf8');
 const simSrc = readFileSync('src/renderer3d/zombieSim3d.ts', 'utf8'); // S10c: spawn/pop inserts live here
+const worldSimSrc = readFileSync('src/renderer3d/worldSim3d.ts', 'utf8'); // S10d: callback NPC bắn sống ở đây
 const aiSrc = readFileSync('src/renderer3d/zombieAi3d.ts', 'utf8');
 const count = (src, sub) => src.split(sub).length - 1;
 
@@ -36,7 +37,7 @@ check('zombieindex: insert lúc spawn (S10c: main3d + sim)', count(main3d, 'zomb
 check('zombieindex: clear khi mảng bị xóa', count(main3d, 'zombieIndex.clear()') >= 2, String(count(main3d, 'zombieIndex.clear()')));
 check('zombieindex: update khi di chuyển', main3d.includes('zombieIndex.update(i, zb.x, zb.z)'));
 check('zombieindex: remove khi chết', main3d.includes('zombieIndex.remove(i)'));
-check('zombieindex: 5 queryRadius (nearest/lửa/NPC/radio/separation) (S10c: main3d + sim)', count(main3d, 'zombieIndex.queryRadius(') + count(simSrc, 'h.index().queryRadius(') === 5, String(count(main3d, 'zombieIndex.queryRadius(') + count(simSrc, 'h.index().queryRadius(')));
+check('zombieindex: 5 queryRadius (nearest/lửa/NPC/radio/separation) (S10c: main3d + sim, S10d: + worldSim)', count(main3d, 'zombieIndex.queryRadius(') + count(simSrc, 'h.index().queryRadius(') + count(worldSimSrc, 'zombieIndex.queryRadius(') === 5, String(count(main3d, 'zombieIndex.queryRadius(') + count(simSrc, 'h.index().queryRadius(') + count(worldSimSrc, 'zombieIndex.queryRadius(')));
 check('zombieindex: alertZombies truyền index cho emitNoise', main3d.includes('zombieAi.emitNoise(x, z, r, zombies, { zombieIndex })'));
 check('zombieindex: step() nhận index (S10c: sim luồn index)', simSrc.includes('}, h.zombies(), h.index(), tier === 0);'));
 check('zombieindex: rebuild khi mảng co do splice', main3d.includes('zombies.length < zombieIndexLen'));

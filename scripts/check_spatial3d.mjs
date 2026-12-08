@@ -380,12 +380,13 @@ check('building: negative-coord house in cell (-2,-2)', sameOrder(bIdx.queryCell
 // --- 13. Q16: call site nóng truyền scratch (không alloc mỗi frame) -----------
 {
   const main = readFileSync('src/renderer3d/main3d.ts', 'utf8');
+  const worldSim = readFileSync('src/renderer3d/worldSim3d.ts', 'utf8'); // S10d: callback NPC bắn sống ở đây
   const ai = readFileSync('src/renderer3d/zombieAi3d.ts', 'utf8');
   check('Q16: nearbyBuildingIds passes scratch to queryNearby', main.includes('queryNearby(x, z, r, nearbyScratch)'), 'no nearbyScratch');
   check('Q16: hitBuildingFast passes scratch to queryCell', main.includes('queryCell(x, z, buildingCellScratch)'), 'no buildingCellScratch');
   check('Q16: nearestLiveZombieWithin passes scratch to queryRadius', main.includes('queryRadius(player.x, player.z, radius, nearestZombieScratch)'), 'no nearestZombieScratch');
   check('Q16: fire loop passes scratch to queryRadius', main.includes('queryRadius(f.x, f.z, f.radius, fireQueryScratch)'), 'no fireQueryScratch');
-  check('Q16: NPC callback passes scratch to queryRadius', main.includes('queryRadius(nx, nz, maxD, npcQueryScratch)'), 'no npcQueryScratch');
+  check('Q16: NPC callback passes scratch to queryRadius (S10d: callback trong worldSim)', worldSim.includes('queryRadius(nx, nz, maxD, npcQueryScratch)'), 'no npcQueryScratch');
   check('Q16: emitNoise passes scratch to queryRadius', ai.includes('queryRadius(x, z, radius, this.emitScratch)'), 'no emitScratch');
 }
 
