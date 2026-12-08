@@ -23,6 +23,7 @@ const check = (name, cond, got = '') => {
 
 const main3d = readFileSync('src/renderer3d/main3d.ts', 'utf8');
 const invSrc = readFileSync('src/renderer3d/inventory3d.ts', 'utf8'); // S10a: recalcMaxWeight logic lives here
+const combatSrc = readFileSync('src/renderer3d/combat3d.ts', 'utf8'); // S10b: performAttack + bite roll live here
 const animalsSrc = readFileSync('src/renderer3d/animals3d.ts', 'utf8');
 const lootSrc = readFileSync('src/renderer3d/loot3d.ts', 'utf8');
 
@@ -176,11 +177,11 @@ check('pouch raises the cap in addItem (first pouch counts before the check)',
   main3d.includes("id === 'leather_pouch'") && main3d.includes('LEATHER_POUCH_BONUS_KG'));
 check('maxWeight recalculated on every bag change + on save load (S10a: wrapper in main3d, effMaxWeightKg in inventory3d)',
   main3d.includes('recalcMaxWeight()') && invSrc.includes('effMaxWeightKg('));
-check('bow shoots silently: no gunshot / no muzzle flash for the bow',
-  main3d.includes("w.id === 'bow'") && main3d.includes('playMeleeSwing()')
-  && main3d.includes("if (w.id !== 'bow')"));
-check('vest reduces zombie bite damage at the bite site',
-  main3d.includes('biteDamageWithVest(') && main3d.includes("countItem('leather_vest') > 0"));
+check('bow shoots silently: no gunshot / no muzzle flash for the bow (S10b: performAttack in combat3d)',
+  combatSrc.includes("w.id === 'bow'") && combatSrc.includes('h.playSwing()')
+  && combatSrc.includes("if (w.id !== 'bow')"));
+check('vest reduces zombie bite damage at the bite site (S10b: bite roll in combat3d)',
+  combatSrc.includes('biteDamageWithVest(') && combatSrc.includes("countItem('leather_vest') > 0"));
 check('pouch + vest show as HUD badges',
   main3d.includes('Bao da — sức chứa +4 kg') && main3d.includes('Áo da — zombie cắn nhẹ hơn 30%'));
 check('hidecraft3d imported by main3d',
