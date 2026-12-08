@@ -34,6 +34,7 @@ import type { AnimalSaveHost } from './animals3d';
 import type { DogSaveHost } from './dog3d';
 import type { RainBarrelSaveHost } from './rainbarrel3d';
 import type { ZombiePopSaveHost } from './zombiePop3d';
+import type { PowerSaveHost } from './power3d';
 
 /** What every save fragment needs from the game world. Shared
  *  fields first; per-feature hosts are optional (a fragment reads
@@ -76,6 +77,7 @@ export interface SaveCtx {
   dogs?: DogSaveHost;
   rainBarrels?: RainBarrelSaveHost;
   zombiePop?: ZombiePopSaveHost;
+  power?: PowerSaveHost;
 }
 
 /** Core player state save host (main3d.ts) — state/deep/medical/

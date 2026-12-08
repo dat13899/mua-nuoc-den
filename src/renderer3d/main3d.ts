@@ -41,6 +41,7 @@ import { createBuildingIndex, type BuildingIndex } from './spatial3d';
 import { Vehicle3DManager, VEHICLES3D, VEHICLE_PART_LABEL, attemptHotwire, bicycleMaxSpeed, bicycleMeasuredKmh, bicyclePedalDrainPerSec, bicycleRunOverZombie, BICYCLE3D, hotwireChance, isHeavilyDamaged, isVehicleDead, maxSpeedFor, needsHotwire, rechargeBattery, registerVehicleInteracts, registerVehicleSave, repairPart, replaceBattery, runOverZombie, stallRoll, startEngine, trunkAdd, trunkCapacityKg, trunkRemove, trunkWeight, wearTiresByDistance, type Vehicle3D, type VehicleInteractHost, type VehiclePart, type VehicleSaveHost } from './vehicles3d';
 import { WorldEffects3D, registerLightningHourly, registerPortalInteracts, registerSkyHourly, type PortalInteractHost, type SkyHourlyHost } from './weather3d';
 import { GENERATOR3D, generatorsForZone, registerGeneratorInteracts, registerGeneratorSave, siphonAmount, type GeneratorInteractHost, type GeneratorSaveHost, type PlacedGeneratorSave } from './generator3d';
+import { blackoutDayForZone, blackoutToastText, gridOn, houseCenter, housePowered, maybeNotifyBlackout, mergePowerGridSave, poweredBuildingIds, registerPowerHourly, registerPowerSave, rollPowerGrid, type PowerGrid, type PowerHourlyHost, type PowerSaveHost } from './power3d';
 import { BARRICADE3D, barricadeCheck, barricadesForZone, registerBarricadeSave, registerDoorInteracts, registerWallSave, registerWindowInteracts, wallsForZone, type BarricadeLive, type BarricadeSave, type BarricadeSaveHost, type HouseInteractHost, type PlacedWallSave, type WallSaveHost } from './build3d';
 import { prepareBarricadeStoreForLoad, prepareGeneratorStoreForLoad, prepareWallStoreForLoad } from './newgame3d';
 import {
@@ -1256,6 +1257,14 @@ let touchMoveX = 0, touchMoveZ = 0;
 // saves just load with zone-less entries treated as the save's zone).
 let placedGenerators: PlacedGeneratorSave[] = [];
 
+/** Lưới điện thế giới (power3d): quận -> ngày đầu tiên mất điện.
+ *  Roll 1 lần lúc tạo nhân vật mới, lưu save field `powerGrid`;
+ *  Continue save cũ thiếu field thì ngày cắt suy từ hash
+ *  (blackoutDayForZone). Quận đã báo mất điện 1 lần thì không báo
+ *  lại trong ván này (cả toast hourly lẫn toast vào quận). */
+let powerGrid: PowerGrid = {};
+const powerToastedZones = new Set<string>();
+
 /** Live generators as plain data (fuel = current tank level). */
 function liveGenerators(): { x: number; z: number; fuel: number }[] {
   return fxMgr.generators.map((g) => ({ x: g.x, z: g.z, fuel: g.fuel.fuel }));
@@ -1418,8 +1427,23 @@ function tickPillar2(): void {
     if (corpses.length !== before) refreshCorpseVisuals();
   }
   const now = nowAbsMin();
-  for (const a of houseAlarms) {
+  for (let i = houseAlarms.length - 1; i >= 0; i--) {
+    const a = houseAlarms[i];
     if (a.zone !== state.zoneSlug) continue;
+    // Lưới điện: còi đang hú mà nhà mất điện (tới ngày cắt, hoặc
+    // máy phát vừa hết xăng) thì còi tắt hẳn — gỡ entry để sau này
+    // có điện lại thì đột nhập vẫn hú được như thường.
+    if (!a.silenced && a.ringingUntilAbsMin !== null && now < a.ringingUntilAbsMin) {
+      const b = currentMap?.buildings[a.bIdx];
+      if (b) {
+        const c = houseCenter(b.poly);
+        if (!housePowered(powerGrid, state.zoneSlug, state.day, c.x, c.z, fxMgr.generators.map((g) => ({ x: g.x, z: g.z, running: g.fuel.running })))) {
+          houseAlarms.splice(i, 1);
+          showToast(`🔕 Báo động ${buildingDisplayName(b)} đã tắt vì mất điện.`);
+          continue;
+        }
+      }
+    }
     if (alarmShouldReEmit(a, now)) {
       a.lastPullAbsMin = now;
       const b = currentMap?.buildings[a.bIdx];
@@ -1432,12 +1456,16 @@ function tickPillar2(): void {
 
 /** Đột nhập làm hú còi: zombie đập vỡ cửa/cửa sổ, hoặc người chơi đập
  *  vỡ kính để leo vào. Chỉ nhà có báo động (hash) và chưa tắt mới hú:
- *  còi 90 phút game, kéo zombie trong 60m về nhà. */
+ *  còi 90 phút game, kéo zombie trong 60m về nhà.
+ *  Lưới điện (power3d): nhà mất điện thì báo động CHẾT — không hú,
+ *  trừ khi máy phát đang chạy gần nhà cấp điện lại. */
 function maybeTriggerHouseAlarm(bIdx: number, x: number, z: number, why: string): void {
   if (!currentMap) return;
   const b = currentMap.buildings[bIdx];
   if (!b || !houseHasAlarm(state.zoneSlug, bIdx, b)) return;
   if (houseAlarms.some((a) => a.zone === state.zoneSlug && a.bIdx === bIdx && !a.silenced)) return;
+  const c = houseCenter(b.poly);
+  if (!housePowered(powerGrid, state.zoneSlug, state.day, c.x, c.z, fxMgr.generators.map((g) => ({ x: g.x, z: g.z, running: g.fuel.running })))) return;
   const now = nowAbsMin();
   houseAlarms.push({ zone: state.zoneSlug, bIdx, ringingUntilAbsMin: now + ALARM3D.ringMinutes, silenced: false, lastPullAbsMin: now });
   zombieAi.emitNoise(x, z, ALARM3D.pullRadius, zombies, { zombieIndex });
@@ -2996,7 +3024,7 @@ function openLootModal(key: string, title: string, lootKind: string, bIdx?: numb
     // cache was wiped on every load/zone change). A fresh or refilled
     // roll clears the grey searched mark (incl. an old save's mark,
     // which has no day record and counts as never looted).
-    const res = openContainerLoot(containerLootCache, lootedContainers, key, lootKind, state.traits.includes('lucky'), state.day);
+    const res = openContainerLoot(containerLootCache, lootedContainers, key, lootKind, state.traits.includes('lucky'), state.day, Math.random, gridOn(powerGrid, state.zoneSlug, state.day));
     if ((res.outcome === 'fresh' || res.outcome === 'refill') && bIdx !== undefined && fIdx !== undefined) {
       interiorMgr.markFurnitureUnsearched(bIdx, fIdx);
     }
@@ -4787,6 +4815,12 @@ const zombiePopHourlyHost: ZombiePopHourlyHost = {
   pop: () => zombiePop,
   drainLoudNoises: () => { const n = recentLoudNoises; recentLoudNoises = []; return n; },
 };
+const powerHourlyHost: PowerHourlyHost = {
+  grid: () => powerGrid,
+  zoneName: (z) => ZONES[SLUG_TO_ZONE[z] ?? 'hoang_cau'].name,
+  isBlackoutNotified: (z) => powerToastedZones.has(z),
+  markBlackoutNotified: (z) => { powerToastedZones.add(z); },
+};
 
 function buildHourlyCtx(prevAbsMin: number, curHr: number): HourlyCtx {
   return {
@@ -4809,6 +4843,7 @@ function buildHourlyCtx(prevAbsMin: number, curHr: number): HourlyCtx {
     dog: dogHourlyHost,
     radio: radioHourlyHost,
     zombiePop: zombiePopHourlyHost,
+    power: powerHourlyHost,
   };
 }
 
@@ -4962,6 +4997,7 @@ function registerHourlyCallbacks(): void {
   registerEscapeHourly();
   registerDogHourly();
   registerRadioHourly();
+  registerPowerHourly();
   registerZombiePopHourly();
 }
 registerHourlyCallbacks();
@@ -5003,6 +5039,10 @@ const generatorSaveHost: GeneratorSaveHost = {
   store: () => placedGenerators,
   setStore: (s) => { placedGenerators = s; },
   live: () => liveGenerators(),
+};
+const powerSaveHost: PowerSaveHost = {
+  grid: () => powerGrid,
+  setGrid: (g) => { powerGrid = g; },
 };
 const worldFlagsSaveHost: WorldFlagsSaveHost = {
   bunkers: () => worldMgr.bunkers,
@@ -5118,6 +5158,7 @@ function buildSaveCtx(fileSlug: string, restore: unknown): SaveCtx {
     day: state.day,
     nowAbsMin: nowAbsMin(),
     generators: generatorSaveHost,
+    power: powerSaveHost,
     walls: wallSaveHost,
     barricades: barricadeSaveHost,
     searchedFurn: searchedFurnSaveHost,
@@ -5198,6 +5239,7 @@ function registerAllSaveFragments(): void {
   registerLootSave();
   registerWallSave();
   registerGeneratorSave();
+  registerPowerSave();
   registerWorldFlagsSave();
   registerNpcBarterSave();
   registerFarmSave();
@@ -5513,10 +5555,11 @@ function syncHud(): void {
   const stormNow = stormWillHappen(state.day);
   const siegeNow = siegeNightOngoing(siege.day, state.day, Math.floor(state.gameMinutes / 60));
   hudWeather.textContent = `Thời tiết: ${stormNow ? '🌪️ Siêu bão Bắc Bộ' : fxMgr.raining ? 'Mưa rào' : 'Trời quang'} ${season.ambientC}°C · Mùa ${season.name}${siegeNow ? ' · 🧟 Đêm công thành' : ''}`;
-  // Power source: grid before Day 14, a running generator after
-  // (a dry generator gives no power), otherwise a nearby fire.
+  // Power source: lưới điện quận còn (power3d, ngày cắt riêng từng
+  // quận), máy phát đang chạy sau đó (deep.powerOn), không thì lửa
+  // trại gần đó. Máy phát khô / không có lửa thì điện CẮT.
   const genPower = fxMgr.generators.some((g) => g.fuel.running && Math.hypot(g.x - player.x, g.z - player.z) < GENERATOR3D.powerRadius);
-  const powerTxt = !deep.powerOn ? 'CẮT' : state.day < 14 ? 'CÓ' : genPower ? 'Máy phát' : 'Lửa';
+  const powerTxt = !deep.powerOn ? 'CẮT' : gridOn(powerGrid, state.zoneSlug, state.day) ? 'CÓ' : genPower ? 'Máy phát' : 'Lửa';
   hudEnv.textContent = `Ướt ${Math.round(deep.wetness)}% · Thân nhiệt ${deep.tempC.toFixed(1)}°C · Điện: ${powerTxt} · Nước: ${deep.waterGridOn ? 'CÓ' : 'CẮT'}`;
 
   barHp.style.width = `${Math.max(0, (state.hp / state.maxHp) * 100)}%`;
@@ -5608,7 +5651,7 @@ function syncHud(): void {
   if (herePlots.some(isMature3D)) badges.push('<span class="moodle ok">🌱 Rau đã chín — thu hoạch [E]</span>');
   else if (herePlots.some((p) => p.crop && !p.dead && p.water < 25)) badges.push('<span class="moodle warn">💧 Cây cần tưới nước</span>');
   if (fishing) badges.push('<span class="moodle">🎣 Đang câu cá...</span>');
-  if (state.day >= 14 && genPower) badges.push('<span class="moodle ok">⚡ Điện: Máy phát</span>');
+  if (!gridOn(powerGrid, state.zoneSlug, state.day) && genPower) badges.push('<span class="moodle ok">⚡ Điện: Máy phát</span>');
   const lowGen = fxMgr.generators.find((g) => g.fuel.running && g.fuel.fuel <= GENERATOR3D.lowFuelWarn && Math.hypot(g.x - player.x, g.z - player.z) < GENERATOR3D.powerRadius);
   if (lowGen) badges.push(`<span class="moodle warn">⚡ Máy phát sắp hết xăng (${Math.round(lowGen.fuel.fuel)}%)</span>`);
   // loop2-cooking: lit campfire nearby warms you; spoiled food warns.
@@ -5667,6 +5710,11 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
   // Đổi quận / teleport / continue / boot vẫn snapshot như cũ.
   const prevZone = state.zoneSlug;
   placedGenerators = prepareGeneratorStoreForLoad(placedGenerators, prevZone, liveGenerators(), freshStart);
+  // Lưới điện (power3d): Continue thì lấy grid từ save trước khi
+  // build city (cửa sổ sáng cần biết quận đã cắt chưa); teleport /
+  // portal (restore null) giữ grid trong bộ nhớ; nhân vật mới thì
+  // grid đã roll trong startNewCharacterRun.
+  if (restore) powerGrid = mergePowerGridSave(powerGrid, restore.powerGrid);
   // loop7-build: tường gỗ — cùng mẫu snapshot-trước-clearAll như máy
   // phát (loop3-gen-vanish), cùng cờ freshStart như đợt 6: nhân vật
   // mới thì BỎ QUA snapshot, tường cũ biến mất cùng nhân vật cũ.
@@ -5700,7 +5748,13 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
   labelsEl.innerHTML = '';
   labelNodes = [];
 
-  cityResult = buildCity3D(map);
+  // Lưới điện: quận đã cắt thì cửa sổ các nhà không có điện không
+  // sáng nữa — chỉ nhà được máy phát đang chạy cấp điện mới sáng.
+  // Store máy phát đã snapshot ở đầu loadZone nên tính được ngay.
+  const gridOutHere = !gridOn(powerGrid, fileSlug, state.day);
+  cityResult = buildCity3D(map, gridOutHere
+    ? { powerOut: true, poweredBuildings: poweredBuildingIds(map.buildings, generatorsForZone(placedGenerators, fileSlug)) }
+    : undefined);
   // loop12-lights: quận mới build lại mesh vũng — áp lại độ ướt hiện
   // tại (mưa là thời tiết chung, không reset khi đổi quận).
   cityResult.setPuddleWetness(puddleWet);
@@ -5916,6 +5970,11 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
   // the same name a frame later.
   refreshStreetLabel();
   streetAcc = 0;
+  // Lưới điện: vào quận đã cắt thì báo 1 lần (chung host với toast
+  // hourly nên không trùng — quận nào đã báo thì thôi).
+  if (maybeNotifyBlackout(powerHourlyHost, fileSlug, state.day)) {
+    showToast(blackoutToastText(ZONES[SLUG_TO_ZONE[fileSlug] ?? 'hoang_cau'].name, blackoutDayForZone(powerGrid, fileSlug)));
+  }
   loadingEl.style.display = 'none';
   zoneLoading = false;
 }
@@ -6052,6 +6111,10 @@ async function startNewCharacterRun(): Promise<void> {
   cookingTainted = {};
   // loop3-gen-vanish: fresh character, no placed generators anywhere.
   placedGenerators = [];
+  // Lưới điện: nhân vật mới thì roll ngày cắt riêng cho từng quận
+  // (7–21) — thế giới mới, lịch cắt mới; toast mất điện cũng về mới.
+  powerGrid = rollPowerGrid(Object.keys(SLUG_TO_ZONE));
+  powerToastedZones.clear();
   // loop7-build: fresh character, no placed walls anywhere (cùng
   // mẫu máy phát — loadZone freshStart=true cũng bỏ qua snapshot
   // nên tường LIVE của nhân vật cũ không hồi sinh lại).
@@ -6236,10 +6299,10 @@ document.getElementById('act-exercise')!.addEventListener('click', () => {
   if (state.stamina < 25) return showToast('Quá mệt để tập thể dục!');
   state.stamina -= 25; addXp('melee', 35); showToast('🏋️ Tập thể dục (+35 XP Cận chiến)'); renderSkillsModal(); syncHud();
 });
-/** Nguồn nhiệt để nấu (vanilla): bếp điện khi có điện (lưới trước ngày
- *  14, máy phát đang chạy sau đó — deep.powerOn) hoặc lửa trại đang
- *  cháy gần đó. Trả về tên nguồn để hiện trong modal, null khi không
- *  có nguồn nhiệt nào. */
+/** Nguồn nhiệt để nấu (vanilla): bếp điện khi có điện (lưới quận còn
+ *  theo ngày cắt riêng từng quận — power3d —, máy phát đang chạy sau
+ *  đó — deep.powerOn) hoặc lửa trại đang cháy gần đó. Trả về tên
+ *  nguồn để hiện trong modal, null khi không có nguồn nhiệt nào. */
 function cookingHeatSource(): 'Lửa trại' | 'Bếp điện' | null {
   if (nearestLitCampfire3D(campfiresHere(), player.x, player.z)) return 'Lửa trại';
   if (deep.powerOn) return 'Bếp điện';
@@ -6623,7 +6686,7 @@ function animate(): void {
     // tickDeepSurvival tự không tăng ướt nên hệ số này vô nghĩa.
     // loop12-A3: đồ đang mặc chặn ướt tối đa theo món (max với áo
     // mưa, không cộng dồn) + giữ ấm cộng dồn °C vào nhiệt độ mục tiêu.
-    const ds = tickDeepSurvival(deep, dt, state.day, fxMgr.raining, state.currentBuilding >= 0, nearHeat, keys.has('ShiftLeft'), Math.max(countItem('raincoat') > 0 ? SEASONAL3D.raincoatWetBlock : 0, clothingWetBlock(clothingWorn)), clothingWarmBonusC(clothingWorn));
+    const ds = tickDeepSurvival(deep, dt, state.day, fxMgr.raining, state.currentBuilding >= 0, nearHeat, keys.has('ShiftLeft'), Math.max(countItem('raincoat') > 0 ? SEASONAL3D.raincoatWetBlock : 0, clothingWetBlock(clothingWorn)), clothingWarmBonusC(clothingWorn), gridOn(powerGrid, state.zoneSlug, state.day));
     if (ds.hpDelta !== 0) state.hp = Math.max(0, state.hp + ds.hpDelta);
     if (state.hp <= 0) triggerGameOver(state.bleeding ? 'Mất máu quá nhiều' : deep.poison > 0 ? 'Ngộ độc thực phẩm' : 'Kiệt sức');
 
@@ -7152,6 +7215,7 @@ const debugHost: DebugHost = {
   items: ITEMS,
   maxZombies: MAX_ZOMBIES,
   zoneName: (slug) => ZONES[SLUG_TO_ZONE[slug] ?? 'hoang_cau'].name,
+  powerGridOn: (zone, day) => gridOn(powerGrid, zone, day),
   loadZone,
   applySkyLighting,
   advanceMedical,
@@ -7286,6 +7350,7 @@ const autotestHost: AutotestHost = {
   autosaveOnTabHidden,
   dropSupplyCrate,
   maybeTriggerHouseAlarm,
+  powerGridOn: (zone, day) => gridOn(powerGrid, zone, day),
   doBarterTrade,
   executeTraderTrade,
   repairClothing,

@@ -712,6 +712,12 @@ if (worldsim3d.status !== 0) {
   failed = true;
   console.log(`!! check_worldsim3d.mjs FAILED (exit ${worldsim3d.status})`);
 }
+console.log('\n=== check_power3d.mjs ===');
+const power3d = spawnSync(process.execPath, ['scripts/check_power3d.mjs'], { stdio: 'inherit' });
+if (power3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_power3d.mjs FAILED (exit ${power3d.status})`);
+}
 console.log('\n=== check_pinch3d.mjs ===');
 const pinch3d = spawnSync(process.execPath, ['scripts/check_pinch3d.mjs'], { stdio: 'inherit' });
 if (pinch3d.status !== 0) {

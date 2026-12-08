@@ -87,6 +87,10 @@ export function rollContainerLoot(
    *  weights + Tet loot. Defaults to 1 (January, cold, no Tet) so
    *  old callers keep old behaviour. */
   day = 1,
+  /** Lưới điện quận còn không (power3d.gridOn) — mất điện thì thịt
+   *  tươi trong tủ lạnh đã hỏng (không roll raw_meat). Mặc định
+   *  true giữ hành vi cũ cho caller chưa truyền. */
+  powered = true,
 ): LootStack[] {
   const gunBonus = lucky ? 0.15 : 0;
   // loop7-seasonal: hệ số mùa (xem header). Nồm chồng lên lạnh nên
@@ -115,7 +119,10 @@ export function rollContainerLoot(
     // Kitchen: always >= 1 food/drink.
     if (rnd() < 0.5) push('canned_food', 1);
     else push('water_bottle', 1);
-    if (hit(0.25)) push('raw_meat', 1);
+    // Lưới điện: tủ lạnh mất điện thì thịt tươi đã hỏng — chỉ tủ
+    // lạnh còn điện mới có raw_meat (tủ bếp không cần lạnh nên
+    // không ảnh hưởng; đồ hộp/khô/nước không cần lạnh).
+    if (hit(0.25) && (lootKind !== 'fridge' || powered)) push('raw_meat', 1);
     // loop2-content: gạo/mì là lương thực khô trong bếp Hà Nội.
     // loop7-seasonal: đồ khô ×mDry (nồm ×1.3, mưa ×0.8).
     if (hit(0.25 * mDry)) push('rice', 1);
@@ -233,8 +240,10 @@ export function rollContainerLootRefill(
   lucky: boolean,
   rnd: () => number = Math.random,
   day = 1,
+  /** Lưới điện quận còn không — xem rollContainerLoot. */
+  powered = true,
 ): LootStack[] {
-  return rollContainerLoot(lootKind, lucky, rnd, LOOT_REFILL_SCALE, day);
+  return rollContainerLoot(lootKind, lucky, rnd, LOOT_REFILL_SCALE, day, powered);
 }
 
 // --- Per-container loot book (pure state machine) -----------------------
@@ -268,6 +277,8 @@ export function openContainerLoot(
   lucky: boolean,
   today: number,
   rnd: () => number = Math.random,
+  /** Lưới điện quận còn không (power3d.gridOn) — xem rollContainerLoot. */
+  powered = true,
 ): { items: LootStack[]; outcome: ContainerLootOutcome; daysLeft: number } {
   let cached = contents.get(key);
   if (cached && cached.length === 0) {
@@ -282,7 +293,7 @@ export function openContainerLoot(
       // Refill replaces leftovers (2D GĐ13) — the old roll is gone.
       // loop7-seasonal: refill rolls with TODAY's season, not the
       // season of the first loot.
-      const refill = rollContainerLootRefill(lootKind, lucky, rnd, today);
+      const refill = rollContainerLootRefill(lootKind, lucky, rnd, today, powered);
       contents.set(key, refill);
       lastLootedDay.delete(key);
       return { items: refill, outcome: 'refill', daysLeft: 0 };
@@ -291,12 +302,12 @@ export function openContainerLoot(
   }
   if (st.state === 'waiting') return { items: [], outcome: 'waiting', daysLeft: st.daysLeft };
   if (st.state === 'due') {
-    const refill = rollContainerLootRefill(lootKind, lucky, rnd, today);
+    const refill = rollContainerLootRefill(lootKind, lucky, rnd, today, powered);
     contents.set(key, refill);
     lastLootedDay.delete(key);
     return { items: refill, outcome: 'refill', daysLeft: 0 };
   }
-  const fresh = rollContainerLoot(lootKind, lucky, rnd, 1, today);
+  const fresh = rollContainerLoot(lootKind, lucky, rnd, 1, today, powered);
   contents.set(key, fresh);
   return { items: fresh, outcome: 'fresh', daysLeft: 0 };
 }

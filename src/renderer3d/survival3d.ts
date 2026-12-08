@@ -94,10 +94,15 @@ export function tickDeepSurvival(
   /** loop12-A3: °C giữ ấm cộng dồn của đồ đang mặc (mũ + áo +
    *  găng + ủng) — cộng thẳng vào nhiệt độ mục tiêu của cơ thể. */
   warmBonusC = 0,
+  /** Lưới điện quận hiện tại còn không (power3d.gridOn) — mặc định
+   *  day < 14 giữ hành vi cũ cho caller chưa truyền (check cũ). */
+  gridOn = day < 14,
 ): { hpDelta: number; statusMsg: string | null } {
-  // Power & water shutoff after Day 14 (classic Zomboid tension)
-  ds.powerOn = day < 14 || nearHeat;
-  ds.waterGridOn = day < 14;
+  // Power & water shutoff: lưới điện + nước của TỪNG QUẬN cắt theo
+  // ngày riêng của quận đó (power3d) — thay cho cắt toàn cục ngày 14
+  // cũ. Gần nguồn nhiệt (lửa/máy phát) thì vẫn có điện dùng.
+  ds.powerOn = gridOn || nearHeat;
+  ds.waterGridOn = gridOn;
 
   // Wetness & body temperature
   if (raining && !indoors) {

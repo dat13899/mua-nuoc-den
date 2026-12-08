@@ -510,7 +510,17 @@ const CANOPY_COLORS = [0x4a6a3a, 0x3f5f33, 0x55703f, 0x46663a];
  *  (cây park/scatter vẫn chỉ xanh). */
 export const PHOENIX_RED = 0xc23b2a;
 
-export function planCityDetails(map: GameMap): CityDetails {
+/** Tuỳ chọn build theo lưới điện (power3d): quận đã cắt thì cửa sổ
+ *  các nhà không có điện không sáng nữa — chỉ nhà trong
+ *  `poweredBuildings` (được máy phát đang chạy cấp điện) mới giữ
+ *  cửa sổ sáng. Không truyền opts thì giữ hành vi cũ (mọi nhà đều
+ *  có thể sáng cửa sổ theo hash). */
+export interface CityPowerOpts {
+  powerOut?: boolean;
+  poweredBuildings?: ReadonlySet<number>;
+}
+
+export function planCityDetails(map: GameMap, power?: CityPowerOpts): CityDetails {
   const windows: CityWindow[] = [];
   const litWindows: CityWindow[] = [];
   const doors: CityDoorQuad[] = [];
@@ -586,7 +596,10 @@ export function planCityDetails(map: GameMap): CityDetails {
         if (yc + CITY_WIN_H / 2 > h - 0.3) break;
         for (let k = 0; k < nWin; k++) {
           const s = -((nWin - 1) * spacing) / 2 + k * spacing;
-          const lit = hash01(bIdx * 7 + e * 13 + f * 29 + k * 3 + 1) < CITY_LIT_FRAC;
+          // Lưới điện: nhà mất điện thì cửa sổ không sáng (trừ nhà
+          // được máy phát cấp điện — xem power3d.poweredBuildingIds).
+          const lit = hash01(bIdx * 7 + e * 13 + f * 29 + k * 3 + 1) < CITY_LIT_FRAC
+            && (!power?.powerOut || power.poweredBuildings?.has(bIdx) === true);
           bWins.push({
             bIdx,
             x: mx + ux * s, y: yc, z: mz + uz * s,
@@ -1603,13 +1616,13 @@ function makeWaterShader(
   });
 }
 
-export function buildCity3D(map: GameMap): City3DBuildResult {
+export function buildCity3D(map: GameMap, power?: CityPowerOpts): City3DBuildResult {
   const group = new THREE.Group();
   const landmarks: City3DBuildResult['landmarks'] = [];
   let totalTris = 0;
 
   // Windows / doors / trees, planned once and deterministically.
-  const details = planCityDetails(map);
+  const details = planCityDetails(map, power);
   // B2 — đường phố / bờ hồ, plan thuần (curb, vạch, lan can, đồ).
   const street = planStreetDetails(map);
   // loop12-lights — vũng nước mưa, plan thuần (trên đường/vỉa hè).
