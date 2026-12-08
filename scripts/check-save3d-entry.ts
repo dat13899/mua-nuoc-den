@@ -28,3 +28,4 @@ export { registerAnimalSave } from '../src/renderer3d/animals3d';
 export { newDog3D, registerDogSave } from '../src/renderer3d/dog3d';
 export { newRainBarrel3D, registerRainBarrelSave } from '../src/renderer3d/rainbarrel3d';
 export { initZombiePop, registerZombiePopSave } from '../src/renderer3d/zombiePop3d';
+export { registerSheetRopeSave } from '../src/renderer3d/sheetrope3d';

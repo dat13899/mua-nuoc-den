@@ -27,6 +27,8 @@ import {
   canDigAt3D, CROPS3D, growthStage3D, isMature3D, registerFarmInteracts,
   registerFarmSave, registerFishingInteracts, resolveFishing3D, tryFish3D, type FarmInteractHost, type FarmSaveHost, type FishingInteractHost, type Plot3D } from './farming3d';
 import {
+  registerSheetRopeInteracts, registerSheetRopeSave, type SheetRopeAttachment, type SheetRopeInteractHost, type SheetRopeSaveHost } from './sheetrope3d';
+import {
   canPlaceTrapAt3D,
   registerForageInteracts, registerTrapInteracts, registerTrapSave, toxicMushroomEat3D, trapAnimalById3D,
   trapAnimalBonus3D, TRAP_KIND_NAME_3D,
@@ -260,6 +262,9 @@ const ITEMS: Record<string, ItemDef> = {
   winter_jacket: { id: 'winter_jacket', name: '🧥 Áo khoác đông', weight: 1.2, kind: 'mat', desc: 'Mặc (Thân): đỡ cắn 25% thân/tay, ấm +4°C, chống ướt 20%' },
   leather_jacket: { id: 'leather_jacket', name: '🧥 Áo khoác da', weight: 1.5, kind: 'mat', desc: 'Mặc (Thân): đỡ cắn 35% thân/tay, ấm +2°C, chống ướt 30%' },
   hide_armor: { id: 'hide_armor', name: '🛡️ Giáp da thú', weight: 2.0, kind: 'mat', desc: 'Mặc (Thân): đỡ cắn 55% thân/tay, ấm +2°C — chỉ chế được [C]' },
+  // Dây thừng ga (sheet rope B42): chế [C] từ 1 Vải, gắn cửa sổ tầng
+  // trên để leo lên/xuống (xem sheetrope3d.ts) — 1 dây/tầng.
+  sheet_rope: { id: 'sheet_rope', name: '🧶 Dây thừng ga', weight: 0.5, kind: 'mat', desc: 'Dây thừng buộc từ vải — gắn vào cửa sổ tầng trên để leo lên/xuống [E] (1 dây/tầng, cần Búa + 1 Đinh)' },
   work_gloves: { id: 'work_gloves', name: '🧤 Găng tay lao động', weight: 0.2, kind: 'mat', desc: 'Mặc (Tay): đỡ cắn 20% tay (khi không mặc áo), ấm +1°C' },
   military_boots: { id: 'military_boots', name: '🥾 Ủng quân đội', weight: 1.0, kind: 'mat', desc: 'Mặc (Chân): đỡ cắn 30% chân, ấm +1°C, chống ướt 30%' },
   cabbage: { id: 'cabbage', name: '🥬 Bắp cải', weight: 0.4, kind: 'food', desc: '+30 Đói, +4 Máu' },
@@ -1374,6 +1379,8 @@ function applyBarricadesForZone(entries: BarricadeSave[]): void {
 let corpses: Corpse3D[] = [];
 let nextCorpseId = 1;
 let houseAlarms: HouseAlarm3D[] = [];
+/** Dây thừng ga đã gắn (per-zone, như xác/bẫy — xem sheetrope3d.ts). */
+let sheetRopes: SheetRopeAttachment[] = [];
 /** Ngày game lần dọn xác hết hạn gần nhất (lazy, như trader). */
 let lastCorpsePurgeDay = 1;
 /** bIdx (quận hiện tại) đã dọn mảnh kính — live view, snapshot qua liveBarricades. */
@@ -4596,6 +4603,28 @@ const stairHost: StairInteractHost = {
   applyFloor: (f) => applyFloor(f),
 };
 
+/** Host dây thừng ga cho entry 'sheet-rope' (sheetrope3d.ts) —
+ *  bind 1 lần ở đây, gắn vào InteractCtx qua buildInteractCtx().
+ *  enterBuildingFloor: leo dây VÀO nhà ở tầng trên phải làm trọn
+ *  1 lần đồng bộ (vị trí + currentBuilding + interior/cutaway/HUD
+ *  + tầng) vì animate() reset tầng về 0 mỗi khi sang nhà khác. */
+const sheetRopeHost: SheetRopeInteractHost = {
+  zoneSlug: () => state.zoneSlug,
+  ropes: () => sheetRopes,
+  setRopes: (r) => { sheetRopes = r; },
+  applyFloor: (f) => applyFloor(f, true),
+  enterBuildingFloor: (bIdx, f, x, z) => {
+    player.x = x; player.z = z;
+    state.currentBuilding = bIdx;
+    cityResult?.setCutawayBuilding(bIdx);
+    if (currentMap) interiorMgr.setActiveBuilding(currentMap, bIdx);
+    hudIndoor.style.display = 'block';
+    applyFloor(f, true);
+  },
+  addItem: (id, qty) => addItem(id, qty),
+  removeItem: (id, qty) => removeItem(id, qty),
+};
+
 /** S6b: host NPC cho entry 'npc' (barter3d.ts) — bind 1 lần ở
  *  đây, gắn vào InteractCtx qua buildInteractCtx(). */
 const npcHost: NpcInteractHost = {
@@ -4913,6 +4942,7 @@ function buildInteractCtx(): InteractCtx {
     campfire: campfireHost,
     corpse: corpseHost,
     alarm: alarmHost,
+    sheetRope: sheetRopeHost,
   };
 }
 
@@ -5084,6 +5114,11 @@ function registerAllInteracts(): void {
   // trước thu cần câu / xe. Prompt xếp cầu thang sau cửa sổ nên khớp.
   // S6a: entry sống trong multifloor3d.ts (registerStairInteracts).
   registerStairInteracts();
+  // Dây thừng ga — ngay sau cầu thang (cùng họ nhà/cửa sổ), trước
+  // thu cần câu / xe. Entry sống trong sheetrope3d.ts
+  // (registerSheetRopeInteracts): priority 54, thắng cửa sổ (55)
+  // khi leo lên qua dây ở ngoài trời.
+  registerSheetRopeInteracts();
   // 6) Deep fishing: a line already out wins over everything below
   // (the prompt already shows the cast progress, so [E] reels in).
   // S6c2: 2 entry 'fishing-reel' (60) + 'fishing-cast' (100) sống
@@ -5286,6 +5321,10 @@ const alarmSaveHost: AlarmSaveHost = {
   alarms: () => houseAlarms,
   setAlarms: (a) => { houseAlarms = a; },
 };
+const sheetRopeSaveHost: SheetRopeSaveHost = {
+  ropes: () => sheetRopes,
+  setRopes: (r) => { sheetRopes = r; },
+};
 const animalSaveHost: AnimalSaveHost = {
   animals: () => animalStore,
   setAnimals: (a) => { animalStore = a; },
@@ -5342,6 +5381,7 @@ function buildSaveCtx(fileSlug: string, restore: unknown): SaveCtx {
     supplyDrops: supplyDropSaveHost,
     corpses: corpseSaveHost,
     alarms: alarmSaveHost,
+    sheetRopes: sheetRopeSaveHost,
     animals: animalSaveHost,
     dogs: dogSaveHost,
     rainBarrels: rainBarrelSaveHost,
@@ -5421,6 +5461,7 @@ function registerAllSaveFragments(): void {
   registerAnimalSave();
   registerDogSave();
   registerRainBarrelSave();
+  registerSheetRopeSave();
 }
 registerAllSaveFragments();
 

@@ -54,8 +54,9 @@ export interface HideCraftRecipe {
   vanilla: string;
 }
 
-/** 8 công thức da/gân/xương (19 -> 27 công thức trong [C] — món
- *  thứ 8 là giáp da thú loop12-A3, xem clothing3d.ts). */
+/** 9 công thức da/gân/xương/vải (19 -> 28 công thức trong [C] — món
+ *  thứ 8 là giáp da thú loop12-A3, xem clothing3d.ts; món thứ 9 là
+ *  dây thừng ga — xem sheetrope3d.ts). */
 export const HIDE_CRAFT_RECIPES: HideCraftRecipe[] = [
   {
     id: 'bowstring',
@@ -136,6 +137,16 @@ export const HIDE_CRAFT_RECIPES: HideCraftRecipe[] = [
     xp: 50,
     output: { id: 'hide_armor', qty: 1 },
     vanilla: 'MỚI (loop12-A3: giáp mặc slot Thân, đỡ cắn 55% — xem clothing3d.ts)',
+  },
+  {
+    id: 'sheet_rope',
+    name: '🧶 Dây thừng ga',
+    req: '1 Vải',
+    ingredients: [[{ id: 'cloth', qty: 1 }]],
+    skillLevel: 1,
+    xp: 15,
+    output: { id: 'sheet_rope', qty: 1 },
+    vanilla: 'VANILLA B42 (1 Sheet -> 1 Sheet Rope, không cần dụng cụ; game này không có Sheet nên dùng 1 Vải — xem sheetrope3d.ts)',
   },
 ];
 

@@ -114,6 +114,18 @@ if (pillar2_3d.status !== 0) {
   failed = true;
   console.log(`!! check_pillar2_3d.mjs FAILED (exit ${pillar2_3d.status})`);
 }
+// Dây thừng ga (sheet rope B42): chế 1 Vải -> 1 dây (Chế tạo 1,
+// 15 XP), gắn ở cửa sổ tầng trên đã vỡ kính (cần Búa + 1 Đinh),
+// 1 dây/tầng (tầng 3 cần 2), [E] leo xuống đất an toàn / leo lên
+// lại qua dây (priority 54, thắng cửa sổ 55), Shift+[E] thu dây,
+// save field `sheetRopes` optional (không bump v5).
+// Fail-on-old: FAILS on master 8fdb5ee (không có sheetrope3d.ts).
+console.log('\n=== check_sheetrope3d.mjs ===');
+const sheetrope3d = spawnSync(process.execPath, ['scripts/check_sheetrope3d.mjs'], { stdio: 'inherit' });
+if (sheetrope3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_sheetrope3d.mjs FAILED (exit ${sheetrope3d.status})`);
+}
 // loop8-lootmodal (P0): openLootModal must call closeAllModals()
 // BEFORE assigning activeLootTarget — closeAllModals() nulls the
 // target (intended on real close), so the old order (assign then

@@ -47,6 +47,7 @@ const {
   registerTraderSave, registerQuestSave, registerEscapeSave, registerSleepSave,
   registerSiegeSave, registerClothingSave, registerSupplyDropSave, registerPillar2Save,
   registerAnimalSave, registerDogSave, registerRainBarrelSave, registerZombiePopSave,
+  registerSheetRopeSave,
   deserializeNpcBarter3D, newCampfire3D, newDog3D, newRainBarrel3D, initZombiePop,
   freshRadio3d, freshTrader3d, freshRadioQuest3d, freshEscape3d, freshSleepSave3D,
   freshSiege3d, freshClothing,
@@ -81,17 +82,18 @@ registerPillar2Save();
 registerAnimalSave();
 registerDogSave();
 registerRainBarrelSave();
+registerSheetRopeSave();
 const EXPECTED_IDS = ['zombieMeta', 'barricades', 'searchedFurn', 'loot', 'walls', 'generators', 'powerGrid',
   'worldFlags', 'npcBarter', 'farm', 'traps', 'vehicles', 'cooking', 'radio', 'trader',
   'radioQuest', 'escape', 'sleep', 'siege', 'clothing', 'supplyDrops', 'corpses', 'alarms',
-  'animals', 'dogs', 'rainBarrels'];
+  'animals', 'dogs', 'rainBarrels', 'sheetRopes'];
 assert(eq(saveFragmentIds(), EXPECTED_IDS),
   `fragment order wrong: got ${JSON.stringify(saveFragmentIds())}`);
 const EXPECTED_KEYS = ['zombieMeta', 'barricades', 'searchedFurn', 'lootedContainers', 'containerLoot',
   'walls', 'generators', 'powerGrid', 'lootedBunkers', 'recruitedNpcs', 'npcBarter', 'plots', 'farmLastDay',
   'traps', 'vehicles', 'cookingCampfires', 'cookingSpoil', 'cookingTainted', 'radio', 'trader',
   'radioQuest', 'escape', 'sleep', 'siege', 'clothing', 'supplyDrops', 'corpses', 'alarms',
-  'animals', 'animalCarcasses', 'dogs', 'rainBarrels'];
+  'animals', 'animalCarcasses', 'dogs', 'rainBarrels', 'sheetRopes'];
 assert(eq(saveFragmentKeys(), EXPECTED_KEYS),
   `fragment keys wrong: got ${JSON.stringify(saveFragmentKeys())}`);
 
@@ -144,6 +146,7 @@ const mkState = () => {
     dogs: [Object.assign(newDog3D(5, 1, 1, 'hoang-cau', () => 0.5), { tamed: true, feeds: 2, bag: [{ id: 'meat', qty: 1 }] })],
     nextDogId: 0,
     barrels: [Object.assign(newRainBarrel3D(1, 2, 'hoang-cau'), { water: 50 })],
+    sheetRopes: [{ zone: 'hoang-cau', bIdx: 7, floor: 2, count: 2 }],
     zombiePop: initZombiePop('normal'),
     zombiePopSet: null,
   };
@@ -175,6 +178,7 @@ const mkState = () => {
     animals: { animals: () => st.animals, setAnimals: (a) => { touch('animals'); st.animals = a; }, liveAnimals: () => [{ x: 1, z: 1, tx: 1, tz: 1, kind: 'rabbit', zone: 'hoang-cau', alive: true }], carcasses: () => st.carcasses, setCarcasses: (c) => { touch('animals'); st.carcasses = c; }, liveCarcasses: () => [{ x: 2, z: 2, kind: 'rabbit', zone: 'hoang-cau' }] },
     dogs: { dogs: () => st.dogs, setDogs: (d) => { touch('dogs'); st.dogs = d; }, setNextDogId: (n) => { touch('dogs'); st.nextDogId = n; }, knownItem: () => true },
     rainBarrels: { barrels: () => st.barrels, setBarrels: (b) => { touch('rainBarrels'); st.barrels = b; } },
+    sheetRopes: { ropes: () => st.sheetRopes, setRopes: (r) => { touch('sheetRopes'); st.sheetRopes = r; } },
     zombiePop: { pop: () => st.zombiePop, setPop: (p) => { touch('zombiePop'); st.zombiePop = p; st.zombiePopSet = p; }, difficulty: () => 'normal' },
   };
   return { st, ctx };
@@ -209,6 +213,9 @@ assert(payload.dogs.length === 1 && payload.dogs[0].id === 5 && payload.dogs[0].
   'dogs must assemble');
 assert(payload.rainBarrels.length === 1 && payload.rainBarrels[0].water === 50,
   'rainBarrels must assemble');
+assert(payload.sheetRopes.length === 1 && payload.sheetRopes[0].bIdx === 7
+  && payload.sheetRopes[0].floor === 2 && payload.sheetRopes[0].count === 2,
+  'sheetRopes must assemble');
 assert(payload.corpses.length === 1 && payload.corpses[0].id === 2, 'corpses must assemble');
 assert(payload.alarms.length === 1 && payload.alarms[0].bIdx === 1, 'alarms must assemble');
 assert(payload.supplyDrops.length === 1 && payload.supplyDrops[0].id === 2, 'supplyDrops must assemble');
@@ -224,6 +231,7 @@ fresh.st.plots = []; fresh.st.farmLastDay = 1;
 fresh.st.traps = []; fresh.st.campfires = []; fresh.st.spoil = {}; fresh.st.tainted = {};
 fresh.st.crates = []; fresh.st.corpses = []; fresh.st.alarms = [];
 fresh.st.animals = []; fresh.st.carcasses = []; fresh.st.dogs = []; fresh.st.barrels = [];
+fresh.st.sheetRopes = [];
 fresh.st.zombiePop = null;
 restoreSave(payload, fresh.ctx, 'main');
 assert(fresh.st.lootedDays.get('hoang-cau:1:2') === 5, 'restore: looted day must survive');
@@ -263,6 +271,9 @@ assert(fresh.st.dogs.length === 1 && fresh.st.dogs[0].id === 5 && fresh.st.dogs[
   && fresh.st.nextDogId === 6, `restore: dog must survive + nextId=6: got ${fresh.st.nextDogId}`);
 assert(fresh.st.barrels.length === 1 && fresh.st.barrels[0].water === 50,
   'restore: rain barrel must survive');
+assert(fresh.st.sheetRopes.length === 1 && fresh.st.sheetRopes[0].bIdx === 7
+  && fresh.st.sheetRopes[0].floor === 2 && fresh.st.sheetRopes[0].count === 2,
+  'restore: sheet rope must survive');
 assert(Array.isArray(fresh.st.vehicles) && fresh.st.vehicles.length === 1 && fresh.st.vehicles[0].body === 80,
   'restore: vehicles must survive');
 assert(fresh.st.touched.has('zombiePop') === false,
@@ -334,7 +345,7 @@ assert(fresh.st.touched.has('zombiePop') === false,
   const calls = [...regBlock.matchAll(/register(\w+)Save\(\);/g)].map((x) => x[1]);
   assert(eq(calls, ['Core', 'ZombiePop', 'Barricade', 'SearchedFurn', 'Loot', 'Wall', 'Generator', 'Power',
     'WorldFlags', 'NpcBarter', 'Farm', 'Trap', 'Vehicle', 'Cooking', 'Radio', 'Trader', 'Quest',
-    'Escape', 'Sleep', 'Siege', 'Clothing', 'SupplyDrop', 'Pillar2', 'Animal', 'Dog', 'RainBarrel']),
+    'Escape', 'Sleep', 'Siege', 'Clothing', 'SupplyDrop', 'Pillar2', 'Animal', 'Dog', 'RainBarrel', 'SheetRope']),
     `registerAllSaveFragments order wrong: got ${JSON.stringify(calls)}`);
   assert(checkAll.includes('check_save3d.mjs'), 'check_all.mjs must register check_save3d.mjs');
 }

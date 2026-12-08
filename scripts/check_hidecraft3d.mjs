@@ -49,11 +49,11 @@ const {
 } = H;
 
 // --- 1. Recipe table --------------------------------------------------------
-check('8 hide recipes (7 loop9 + hide_armor loop12-A3)', HIDE_CRAFT_RECIPES.length === 8, String(HIDE_CRAFT_RECIPES.length));
-const IDS = ['bowstring', 'bow', 'arrow', 'bone_glue', 'bone_knife', 'leather_pouch', 'leather_vest', 'hide_armor'];
+check('9 hide recipes (7 loop9 + hide_armor loop12-A3 + sheet_rope)', HIDE_CRAFT_RECIPES.length === 9, String(HIDE_CRAFT_RECIPES.length));
+const IDS = ['bowstring', 'bow', 'arrow', 'bone_glue', 'bone_knife', 'leather_pouch', 'leather_vest', 'hide_armor', 'sheet_rope'];
 for (const id of IDS) check(`recipe '${id}' exists`, !!findHideCraftRecipe(id));
 // Vanilla vs new is recorded per recipe (audit trail, not decoration).
-const VANILLA = ['bow', 'arrow'];
+const VANILLA = ['bow', 'arrow', 'sheet_rope'];
 for (const id of VANILLA) {
   check(`recipe '${id}' marked VANILLA B42`, (findHideCraftRecipe(id)?.vanilla ?? '').startsWith('VANILLA'));
 }

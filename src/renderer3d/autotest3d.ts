@@ -74,6 +74,7 @@ export const AUTOTEST_NAMES = [
   'pillar2',
   'power',
   'zombiepop',
+  'sheetrope',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -1850,6 +1851,184 @@ export class Autotest3D {
     return atOk(`nhà ${maxFloors} tầng: [E] cầu thang lên tầng 2 (y=3.2, HUD Tầng 2/${maxFloors}), PgUp/PgDn đổi tầng, zombie tầng trệt không cắn được, tủ tầng 2 key :f1 + bonus leather_vest, save/load giữ tầng 2`);
   }
 
+  /** Dây thừng ga (sheet rope B42): đập kính + gắn dây ở cửa sổ
+   *  tầng trên, leo xuống đất an toàn, leo lên lại, thu dây về túi,
+   *  save giữ dây đã gắn; nhà 3 tầng cần 2 dây (1 dây chưa leo được).
+   *  Kính vỡ chưa dọn có 35% cứa tay khi leo — stub Math.random
+   *  (() => 0.99) quanh các lần leo cho ổn định, khôi phục sau. */
+  async autotestSheetrope(): Promise<AutotestOutcome> {
+    if (!this.sim.currentMap) return atFail('không có map');
+    const map = this.sim.currentMap;
+    // Đọc tầng qua pf() (không so trực tiếp playerFloor: TS narrow
+    // biến thành literal sau các early-return `!== 1` — như multifloor).
+    const pf = (): number => this.h.playerFloor;
+    // 1) Nhà 3 tầng có cầu thang, KHÔNG có báo động (đập kính mà
+    // hú còi thì entry báo động cướp [E]); không thì nhà 2 tầng.
+    let target: { bIdx: number; maxFloors: number } | null = null;
+    for (let i = 0; i < map.buildings.length; i++) {
+      const fc = buildingFloorCount3D(map.buildings[i]);
+      if (fc < 2) continue;
+      if (!this.sim.interiorMgr.getStairwell(map, i)) continue;
+      if (houseHasAlarm(this.h.state.zoneSlug, i, map.buildings[i])) continue;
+      if (!target || fc > target.maxFloors) target = { bIdx: i, maxFloors: fc };
+      if (fc === 3) break;
+    }
+    if (!target) return atFail('không tìm được nhà 2-3 tầng có cầu thang, không báo động ở Hoàng Cầu');
+    const bIdx = target.bIdx;
+    const maxFloors = target.maxFloors;
+    const door = this.sim.interiorMgr.getDoor(map, bIdx);
+    // Dời NPC / thương nhân / người nhờ giúp ra xa để [E] không bị
+    // cướp (như autotestDog — prompt + handler ưu tiên họ trước nhà).
+    for (const n of this.sim.worldMgr.npcs) { n.x += 500; n.z += 500; }
+    if (this.h.traderAnchor) { this.h.traderAnchor.x += 500; this.h.traderAnchor.z += 500; }
+    if (this.h.questAnchor) { this.h.questAnchor.x += 500; this.h.questAnchor.z += 500; }
+    if (this.h.escapeAnchor) { this.h.escapeAnchor.x += 500; this.h.escapeAnchor.z += 500; }
+    await this.autotestTeleport(this.h.state.zoneSlug, door.mid.x - door.nx * 2, door.mid.y - door.ny * 2, 'nhà dây thừng ga');
+    this.h.debug.debugEnterNearestHouse();
+    await this.autotestFrames(3);
+    const act = this.sim.interiorMgr.getActive();
+    if (!act || act.bIdx !== bIdx) return atFail(`vào nhà mà interior là ${act?.bIdx} thay vì ${bIdx}`);
+    // 2) Đứng sát cầu thang rồi [E] lên tầng 2 (như multifloor).
+    const stair = this.sim.interiorMgr.getStairwell(map, bIdx)!;
+    const standAtStairs = async (): Promise<boolean> => {
+      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1.5, 0], [-1.5, 0], [0, 1.5], [0, -1.5], [0, 0]] as const) {
+        const spot = this.h.debug.debugFindWalkable(map, stair.x + dx, stair.y + dz);
+        if (!spot) continue;
+        if (this.sim.interiorMgr.findContainingBuilding(map, spot.x, spot.z, this.h.nearbyBuildingIds(spot.x, spot.z, 2)) !== bIdx) continue;
+        this.sim.player.x = spot.x; this.sim.player.z = spot.z;
+        this.h.playerGroup.position.set(this.sim.player.x, this.h.floorYNow(), this.sim.player.z);
+        await this.autotestFrames(2);
+        if (/🪜/.test(this.autotestPrompt())) return true;
+      }
+      return false;
+    };
+    if (!await standAtStairs()) return atFail(`đứng quanh cầu thang mà prompt không hiện cầu thang (prompt cuối: "${this.autotestPrompt()}")`);
+    this.h.tryInteractE();
+    await this.autotestFrames(3);
+    if (pf() !== 1) return atFail(`bấm E ở cầu thang mà vẫn tầng ${pf() + 1} (mong đợi tầng 2)`);
+    // 3) Cho đồ: 2 dây + búa + 3 đinh (tầng 2 tốn 1 đinh, tầng 3
+    // tốn 2 đinh) — dọn túi trước như clothing để đủ chỗ.
+    this.sim.inv.clear();
+    this.h.addItem('sheet_rope', 2);
+    this.h.addItem('hammer', 1);
+    this.h.addItem('nails', 3);
+    if (this.h.countItem('sheet_rope') !== 2 || this.h.countItem('hammer') !== 1 || this.h.countItem('nails') !== 3) return atFail('cho đồ test (dây/búa/đinh) mà túi không đủ');
+    // 4) Điểm sát tường trong nhà, xa cửa (> 4m) và xa tủ (< 3m thì
+    // [E] bị tủ cướp) — như climbSpot của pillar2.
+    const b = map.buildings[bIdx];
+    let wallSpot: { x: number; z: number } | null = null;
+    for (let i = 0; i < b.poly.length && !wallSpot; i++) {
+      const [ax, ay] = b.poly[i];
+      const [bx, by] = b.poly[(i + 1) % b.poly.length];
+      const mx = (ax + bx) / 2, mz = (ay + by) / 2;
+      const pt = closestBoundaryPoint(b.poly, mx, mz);
+      for (const depth of [0.8, 1.2] as const) {
+        const ix = pt.x - pt.nx * depth, iz = pt.z - pt.nz * depth;
+        if (!pointInPoly(ix, iz, b.poly) || this.h.isPlayerBlocked(map, ix, iz)) continue;
+        if (Math.hypot(ix - door.mid.x, iz - door.mid.y) < 4) continue;
+        if (act.interior.furniture.some((f) => f.container && Math.hypot(f.x - ix, f.y - iz) < 3)) continue;
+        wallSpot = { x: ix, z: iz };
+        break;
+      }
+    }
+    if (!wallSpot) return atFail('không tìm được điểm sát tường trong nhà để test dây thừng ga');
+    const standAtWall = async () => {
+      this.sim.player.x = wallSpot!.x; this.sim.player.z = wallSpot!.z;
+      this.h.playerGroup.position.set(this.sim.player.x, this.h.floorYNow(), this.sim.player.z);
+      await this.autotestFrames(2);
+    };
+    const realRandom = Math.random;
+    const climbSafe = async () => {
+      Math.random = () => 0.99;
+      this.h.tryInteractE();
+      await this.autotestFrames(3);
+      Math.random = realRandom;
+    };
+    await standAtWall();
+    // 5) [E] đập kính (cửa sổ tầng 2 chưa vỡ), rồi [E] gắn dây.
+    const p0 = this.autotestPrompt();
+    if (!/Đập vỡ kính/.test(p0)) return atFail(`đứng sát tường tầng 2 mà prompt là "${p0}" (mong đợi Đập vỡ kính)`);
+    this.h.tryInteractE();
+    await this.autotestFrames(3);
+    const p1 = this.autotestPrompt();
+    if (!/Gắn dây thừng ga/.test(p1)) return atFail(`đập kính xong mà prompt là "${p1}" (mong đợi Gắn dây thừng ga)`);
+    this.h.tryInteractE();
+    await this.autotestFrames(3);
+    if (this.h.countItem('sheet_rope') !== 1 || this.h.countItem('nails') !== 2) return atFail(`gắn dây mà túi còn ${this.h.countItem('sheet_rope')} dây + ${this.h.countItem('nails')} đinh (mong đợi 1 + 2)`);
+    // 6) Save giữ dây đã gắn (bIdx + floor 1 + count 1).
+    this.h.autosaveTick();
+    const sv = this.h.readSave();
+    if (!sv) return atFail('autosaveTick xong mà không có save');
+    const savedRopes = (sv as { sheetRopes?: unknown }).sheetRopes;
+    if (!Array.isArray(savedRopes) || savedRopes.length !== 1) return atFail(`save không giữ dây đã gắn: sheetRopes=${JSON.stringify(savedRopes)}`);
+    const sr = savedRopes[0] as { bIdx: number; floor: number; count: number };
+    if (sr.bIdx !== bIdx || sr.floor !== 1 || sr.count !== 1) return atFail(`save giữ dây sai: ${JSON.stringify(sr)} (mong đợi bIdx=${bIdx} floor=1 count=1)`);
+    // 7) [E] leo dây xuống đất an toàn (tầng 0, ngoài nhà, y = 0).
+    const p2 = this.autotestPrompt();
+    if (!/Leo dây thừng xuống đất/.test(p2)) return atFail(`gắn dây xong mà prompt là "${p2}" (mong đợi Leo dây thừng xuống đất)`);
+    await climbSafe();
+    if (pf() !== 0) return atFail(`leo dây xuống mà vẫn tầng ${pf() + 1} (mong đợi tầng trệt)`);
+    if (pointInPoly(this.sim.player.x, this.sim.player.z, b.poly)) return atFail('leo dây xuống mà vẫn trong nhà');
+    if (Math.abs(this.h.playerGroup.position.y) > 0.01) return atFail(`leo dây xuống mà y người chơi ${this.h.playerGroup.position.y} thay vì 0`);
+    // 8) [E] leo dây lên lại tầng 2 qua dây (thắng leo cửa sổ
+    // tầng trệt — priority 54 < 55).
+    const p3 = this.autotestPrompt();
+    if (!/Leo dây thừng lên tầng 2/.test(p3)) return atFail(`đứng ngoài nhà mà prompt là "${p3}" (mong đợi Leo dây thừng lên tầng 2)`);
+    await climbSafe();
+    if (pf() !== 1) return atFail(`leo dây lên mà tầng ${pf() + 1} thay vì tầng 2`);
+    if (!pointInPoly(this.sim.player.x, this.sim.player.z, b.poly)) return atFail('leo dây lên mà vẫn ngoài nhà');
+    // 9) Shift+[E] thu dây về túi; save không còn dây. (Prompt tầng
+    // trên hiện cả 2 hành động: "[E] Leo dây thừng xuống đất ·
+    // [Shift+E] Thu dây (1 dây)".)
+    const p4 = this.autotestPrompt();
+    if (!/Thu dây/.test(p4)) return atFail(`đứng trong nhà tầng 2 mà prompt là "${p4}" (mong đợi Thu dây)`);
+    this.h.keys.add('ShiftLeft');
+    this.h.tryInteractE();
+    this.h.keys.delete('ShiftLeft');
+    await this.autotestFrames(3);
+    if (this.h.countItem('sheet_rope') !== 2) return atFail(`thu dây mà túi có ${this.h.countItem('sheet_rope')} dây (mong đợi 2)`);
+    this.h.autosaveTick();
+    const sv2 = this.h.readSave();
+    if (!sv2) return atFail('autosaveTick sau thu dây mà không có save');
+    const ropesAfterTake = (sv2 as { sheetRopes?: unknown }).sheetRopes;
+    if (Array.isArray(ropesAfterTake) && ropesAfterTake.length !== 0) return atFail(`thu dây rồi mà save còn sheetRopes=${JSON.stringify(ropesAfterTake)}`);
+    // 10) Nhà 3 tầng: PgUp lên tầng 3 (đứng ở cầu thang), gắn 2 dây
+    // (1 dây chưa đủ — prompt "1/2 dây", không cho leo), leo xuống
+    // đất rồi leo lên tầng 3, thu dây.
+    if (maxFloors === 3) {
+      if (!await standAtStairs()) return atFail(`quay lại cầu thang mà prompt không hiện cầu thang (prompt cuối: "${this.autotestPrompt()}")`);
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'PageUp' }));
+      await this.autotestFrames(2);
+      if (pf() !== 2) return atFail(`PgUp ở tầng 2 nhà 3 tầng mà vẫn tầng ${pf() + 1} (mong đợi tầng 3)`);
+      await standAtWall();
+      // Kính đã vỡ từ tầng 2 (per-house) nên prompt gắn dây ngay.
+      const q1 = this.autotestPrompt();
+      if (!/Gắn dây thừng ga/.test(q1)) return atFail(`tầng 3 mà prompt là "${q1}" (mong đợi Gắn dây thừng ga)`);
+      this.h.tryInteractE();
+      await this.autotestFrames(3);
+      const q2 = this.autotestPrompt();
+      if (!/1\/2 dây/.test(q2)) return atFail(`gắn 1 dây tầng 3 mà prompt là "${q2}" (mong đợi 1/2 dây)`);
+      if (/Leo dây thừng xuống/.test(q2)) return atFail('gắn 1/2 dây tầng 3 mà đã cho leo xuống');
+      this.h.tryInteractE();
+      await this.autotestFrames(3);
+      if (this.h.countItem('sheet_rope') !== 0) return atFail(`gắn 2 dây tầng 3 mà túi còn ${this.h.countItem('sheet_rope')} dây (mong đợi 0)`);
+      const q3 = this.autotestPrompt();
+      if (!/Leo dây thừng xuống đất/.test(q3)) return atFail(`gắn đủ 2 dây tầng 3 mà prompt là "${q3}" (mong đợi Leo dây thừng xuống đất)`);
+      await climbSafe();
+      if (pf() !== 0 || pointInPoly(this.sim.player.x, this.sim.player.z, b.poly)) return atFail(`leo dây từ tầng 3 xuống mà tầng ${pf() + 1} / còn trong nhà`);
+      const q4 = this.autotestPrompt();
+      if (!/Leo dây thừng lên tầng 3/.test(q4)) return atFail(`đứng ngoài nhà mà prompt là "${q4}" (mong đợi Leo dây thừng lên tầng 3)`);
+      await climbSafe();
+      if (pf() !== 2) return atFail(`leo dây lên mà tầng ${pf() + 1} thay vì tầng 3`);
+      this.h.keys.add('ShiftLeft');
+      this.h.tryInteractE();
+      this.h.keys.delete('ShiftLeft');
+      await this.autotestFrames(3);
+      if (this.h.countItem('sheet_rope') !== 2) return atFail(`thu 2 dây tầng 3 mà túi có ${this.h.countItem('sheet_rope')} dây (mong đợi 2)`);
+    }
+    return atOk(`dây thừng ga: đập kính + gắn dây tầng 2 (tốn 1 dây + 1 đinh, save giữ sheetRopes), leo xuống đất an toàn, leo lên tầng 2, Shift+[E] thu dây${maxFloors === 3 ? ', tầng 3 cần 2 dây (1/2 chưa leo được), leo xuống/lên tầng 3' : ''}`);
+  }
+
   /** loop12-A3: quần áo & giáp — mặc/tháo 4 slot, ấm/ướt, roll đỡ
    *  cắn thật bằng zombie sống, độ bền + vá, save/load giữ đồ mặc. */
   async autotestClothing(): Promise<AutotestOutcome> {
@@ -1964,6 +2143,7 @@ export class Autotest3D {
     pillar2: () => this.autotestPillar2(),
     power: () => this.autotestPower(),
     zombiepop: () => this.autotestZombiepop(),
+    sheetrope: () => this.autotestSheetrope(),
   };
 
   async runAutotest(param: string): Promise<void> {

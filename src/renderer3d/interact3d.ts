@@ -27,6 +27,7 @@ import type { RainBarrelInteractHost } from './rainbarrel3d';
 import type { ButcherInteractHost } from './animals3d';
 import type { CampfireInteractHost } from './cooking3d';
 import type { CorpseInteractHost, AlarmInteractHost } from './pillar2_3d';
+import type { SheetRopeInteractHost } from './sheetrope3d';
 //
 // Thứ tự thật (xác nhận trên master f13f6cc, xem
 // registerAllInteracts() trong main3d.ts): priority = vị trí
@@ -139,6 +140,9 @@ export interface InteractCtx {
   /** Alarm [E] host (pillar2_3d.ts, S6c2) — chỉ entry 'alarm'
    *  dùng: báo động đang hú trong nhà + tắt báo động. */
   alarm?: AlarmInteractHost;
+  /** Sheet-rope [E] host (sheetrope3d.ts) — chỉ entry 'sheet-rope'
+   *  dùng: dây thừng ga đã gắn + đổi tầng + vào nhà ở tầng trên. */
+  sheetRope?: SheetRopeInteractHost;
 }
 
 export type InteractGroup =
