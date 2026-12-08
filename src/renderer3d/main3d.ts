@@ -121,6 +121,14 @@ import {
   type ChickenHourlyHost, type ChickenInteractHost, type ChickenSaveHost, type ChickenState3D,
   type CoopInteractHost, type CoopState3D,
 } from './chicken3d';
+// Đợt 6 — đánh dấu bản đồ: marker do người chơi đặt trên map [M]
+// (pure module, mẫu chicken3d.ts).
+import {
+  MAPMARK3D, MAPMARK_KINDS, addMapMark3D, compassFor3D, compassTarget3D,
+  cycleTarget3D, defaultMarkName3D, deleteMapMark3D, marksInZone3D, newMapMark3D,
+  registerMapMarkSave, renameMapMark3D, sanitizeMarkName3D, setMarkKind3D,
+  type MapMark3D, type MapMarkKind, type MapMarkSaveHost,
+} from './mapmark3d';
 import { Coop3DManager, initMobileTouch3D } from './mobileAndCoop3d';
 import { playBark, playCluck, playGunshot, playHitThud, playHurt, playLootChime, playMeleeSwing, playMeow } from './sfx3d';
 import { NOISE_RADIUS_3D, ZAI, ZombieAi3D, segmentCrossesBlocked, type AiEvent, type AiWorld } from './zombieAi3d';
@@ -559,6 +567,7 @@ const hudWeather = document.getElementById('hud-weather')!;
 const hudEnv = document.getElementById('hud-env')!;
 const hudIndoor = document.getElementById('hud-indoor')!;
 const hudWeapon = document.getElementById('hud-weapon')!;
+const hudCompass = document.getElementById('hud-compass')!;
 const hudWeight = document.getElementById('hud-weight')!;
 const hudSerum = document.getElementById('hud-serum')!;
 const hudZ = document.getElementById('hud-z')!;
@@ -595,6 +604,11 @@ const modalCat = document.getElementById('modal-cat')!;
 // modal-coop trong index.html).
 const modalChicken = document.getElementById('modal-chicken')!;
 const modalCoop = document.getElementById('modal-coop')!;
+// Đợt 6 — map marks: modal thêm/sửa marker + modal danh sách marker.
+// (Dùng `!` như các modal khác; openMarkModal* guard null khi HTML
+// đang serve thiếu — xem fuel-dot pattern.)
+const modalMark = document.getElementById('modal-mark')!;
+const modalMarkList = document.getElementById('modal-marklist')!;
 const modalSleep = document.getElementById('modal-sleep')!;
 const modalPause = document.getElementById('modal-pause')!;
 const modalGameOver = document.getElementById('modal-gameover')!;
@@ -1282,6 +1296,33 @@ for (let i = 0; i < MAX_BLACKMARKET_DOTS; i++) {
   el.textContent = '🌑';
   blackMarketDotsEl.appendChild(el);
   blackMarketDotEls.push(el);
+}
+// Đợt 6 — map marks: chấm marker do người chơi đặt trên map [M] —
+// tối đa 8 = MAPMARK3D.maxMarks, 1 chấm tròn màu theo loại (emoji
+// ở giữa) + 1 nhãn tên (chỉ hiện khi zoom gần, cam.dist ≤
+// labelZoomDist). Container tạo động nếu HTML đang serve thiếu (như
+// fuel/survivor dots) để không crash boot.
+const MAX_MARK_DOTS = MAPMARK3D.maxMarks;
+let markDotsEl = document.getElementById('mark-dots');
+if (!markDotsEl) {
+  markDotsEl = document.createElement('div');
+  markDotsEl.id = 'mark-dots';
+  markDotsEl.style.cssText = 'position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:11';
+  document.body.appendChild(markDotsEl);
+}
+const markDotEls: HTMLDivElement[] = [];
+const markLabelEls: HTMLDivElement[] = [];
+for (let i = 0; i < MAX_MARK_DOTS; i++) {
+  const el = document.createElement('div');
+  el.className = 'mark-dot';
+  el.style.cssText = 'position:absolute;width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;background:#2ecc71;border:1.5px solid rgba(255,255,255,0.9);box-shadow:0 0 3px rgba(0,0,0,0.6);display:none;font-size:11px;line-height:15px;text-align:center';
+  markDotsEl.appendChild(el);
+  markDotEls.push(el);
+  const lb = document.createElement('div');
+  lb.className = 'lm-label';
+  lb.style.display = 'none';
+  markDotsEl.appendChild(lb);
+  markLabelEls.push(lb);
 }
 let dotsShown = false;
 const BLD_CELL = 25;
@@ -2004,6 +2045,12 @@ let chickens: ChickenState3D[] = [];
 let nextChickenId = 1;
 let coops: CoopState3D[] = [];
 let nextCoopId = 1;
+// Đợt 6 — map marks: marker do người chơi đặt trên map [M] — sống ở
+// đây như chickens/coops (KHÔNG vào worldMgr: loadZone clearAll sẽ
+// xóa). targetMarkId = marker đích của la bàn HUD (null = gần nhất).
+let mapMarks: MapMark3D[] = [];
+let nextMarkId = 1;
+let targetMarkId: number | null = null;
 /** Bump on any chicken/coop change so the [E] prompt re-reads state. */
 let chickenVersion = 0;
 /** THREE group per live chicken (id → mesh), owned by main3d. */
@@ -3404,7 +3451,7 @@ function discardBadSave(): boolean {
 }
 
 // --- Modal Management -------------------------------------------------------
-const ALL_MODALS = [modalInv, modalLoot, modalVehicle, modalHealth, modalSkills, modalCraft, modalCook, modalExercise, modalRadio, modalBarter, modalTrader, modalDog, modalCat, modalChicken, modalCoop, modalSleep, modalPause, modalGameOver, modalWin];
+const ALL_MODALS = [modalInv, modalLoot, modalVehicle, modalHealth, modalSkills, modalCraft, modalCook, modalExercise, modalRadio, modalBarter, modalTrader, modalDog, modalCat, modalChicken, modalCoop, modalMark, modalMarkList, modalSleep, modalPause, modalGameOver, modalWin];
 function closeAllModals(): void {
   // Đợt 3 — exercise: modalExercise có thể null khi JS mới hơn HTML
   // (deploy lệch cache / autotest intercept chạy dist worktree trên
@@ -6108,6 +6155,204 @@ modalCoop.addEventListener('click', (e) => {
 });
 
 
+// --- Map marks modals + compass (đợt 6) -------------------------------------
+let activeMark: MapMark3D | null = null; // marker đang sửa (null = thêm mới)
+let pendingMarkX = 0, pendingMarkZ = 0; // điểm click trên map cho marker mới
+let pendingMarkKind: MapMarkKind = 'home';
+
+function markZoneName(): string {
+  const zId = SLUG_TO_ZONE[state.zoneSlug] ?? 'hoang_cau';
+  return ZONES[zId].name;
+}
+
+/** Mở modal thêm marker tại điểm (x, z) trên map. Đủ 8 marker thì mở
+ *  luôn danh sách để người chơi xóa bớt thay vì im lặng. */
+function openMarkModalAt(x: number, z: number): void {
+  if (!currentMap || !modalMark) return;
+  if (mapMarks.length >= MAPMARK3D.maxMarks) {
+    showToast(`📍 Đã đủ ${MAPMARK3D.maxMarks} marker — xóa bớt 1 cái rồi đặt lại!`);
+    // Mở danh sách CHẮC CHẮN (không dùng toggleModal: nếu list đang
+    // mở sẵn thì toggle sẽ ĐÓNG nó — bug bắt được bằng autotest
+    // `mapmark`, bước xóa trước đó để list mở).
+    renderMarkListModal();
+    closeAllModals();
+    modalMarkList.style.display = 'flex';
+    return;
+  }
+  activeMark = null;
+  pendingMarkX = x; pendingMarkZ = z; pendingMarkKind = 'home';
+  renderMarkModal();
+  toggleModal(modalMark);
+}
+
+/** Mở modal sửa 1 marker có sẵn (từ danh sách). */
+function openMarkModalEdit(m: MapMark3D): void {
+  if (!modalMark) return;
+  activeMark = m;
+  pendingMarkX = m.x; pendingMarkZ = m.z; pendingMarkKind = m.kind;
+  renderMarkModal();
+  toggleModal(modalMark);
+}
+
+function renderMarkModal(): void {
+  const title = document.getElementById('mark-title')!;
+  const sub = document.getElementById('mark-sub')!;
+  const input = document.getElementById('mark-name') as HTMLInputElement;
+  const delBtn = document.getElementById('btn-mark-del') as HTMLButtonElement;
+  const street = currentMap ? nearestStreetName(currentMap, pendingMarkX, pendingMarkZ) : '';
+  const defName = defaultMarkName3D(street, markZoneName());
+  if (activeMark) {
+    title.textContent = `✏️ Sửa marker — ${activeMark.name}`;
+    sub.textContent = `${MAPMARK_KINDS[activeMark.kind].icon} ${markZoneName()} · (${Math.round(activeMark.x)}, ${Math.round(activeMark.z)})`;
+    input.value = activeMark.name;
+    delBtn.style.display = '';
+  } else {
+    title.textContent = '📍 Đặt marker mới';
+    sub.textContent = `Tại (${Math.round(pendingMarkX)}, ${Math.round(pendingMarkZ)}) · ${markZoneName()} — tên mặc định: ${defName}`;
+    input.value = defName;
+    delBtn.style.display = 'none';
+  }
+  document.querySelectorAll('#mark-kinds button[data-kind]').forEach((b) => {
+    b.classList.toggle('active', (b as HTMLElement).getAttribute('data-kind') === pendingMarkKind);
+  });
+}
+
+function saveMarkModal(): void {
+  const input = document.getElementById('mark-name') as HTMLInputElement;
+  if (activeMark) {
+    renameMapMark3D(mapMarks, activeMark.id, input.value);
+    setMarkKind3D(mapMarks, activeMark.id, pendingMarkKind);
+    showToast(`📍 Đã sửa marker: ${activeMark.name}`);
+  } else {
+    const street = currentMap ? nearestStreetName(currentMap, pendingMarkX, pendingMarkZ) : '';
+    const name = sanitizeMarkName3D(input.value, defaultMarkName3D(street, markZoneName()));
+    const r = addMapMark3D(mapMarks, newMapMark3D(nextMarkId++, pendingMarkX, pendingMarkZ, state.zoneSlug, name, pendingMarkKind));
+    if (!r.ok) { showToast(`📍 ${r.reason}`); return; }
+    showToast(`📍 Đã đặt marker ${MAPMARK_KINDS[pendingMarkKind].icon} ${name} — la bàn 🧭 trên HUD chỉ đường tới đó!`);
+  }
+  closeAllModals();
+  playLootChime(); refreshCompass(); syncHud(); saveGame(true);
+}
+
+function deleteActiveMark(): void {
+  if (!activeMark) return;
+  const name = activeMark.name;
+  deleteMapMark3D(mapMarks, activeMark.id);
+  if (targetMarkId === activeMark.id) targetMarkId = null;
+  activeMark = null;
+  closeAllModals();
+  showToast(`📍 Đã xóa marker ${name}.`);
+  refreshCompass(); syncHud(); saveGame(true);
+}
+
+if (modalMark) modalMark.addEventListener('click', (e) => {
+  const t = (e.target as HTMLElement).closest('button') as HTMLElement | null;
+  if (!t) return;
+  const kind = t.getAttribute('data-kind') as MapMarkKind | null;
+  if (kind) {
+    pendingMarkKind = kind;
+    document.querySelectorAll('#mark-kinds button[data-kind]').forEach((b) => {
+      b.classList.toggle('active', (b as HTMLElement).getAttribute('data-kind') === kind);
+    });
+    return;
+  }
+  if (t.id === 'btn-mark-save') saveMarkModal();
+  else if (t.id === 'btn-mark-del') deleteActiveMark();
+});
+
+/** Tên marker do người chơi gõ có thể chứa ký tự HTML — escape khi
+ *  render vào danh sách (innerHTML) để không vỡ layout / chèn thẻ. */
+function escapeMarkText(s: string): string {
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+/** Vẽ danh sách marker: quận hiện tại trước, rồi các quận khác. */
+function renderMarkListModal(): void {
+  const body = document.getElementById('marklist-body');
+  if (!body) return;
+  if (mapMarks.length === 0) {
+    body.innerHTML = '<div class="modal-sub">Chưa có marker nào — mở map [M] rồi click vào điểm muốn đánh dấu (tối đa 8).</div>';
+    return;
+  }
+  const rows = [...mapMarks].sort((a, b) => (a.zone === state.zoneSlug ? 0 : 1) - (b.zone === state.zoneSlug ? 0 : 1) || a.id - b.id);
+  body.innerHTML = rows.map((m) => {
+    const k = MAPMARK_KINDS[m.kind];
+    const d = Math.round(Math.hypot(m.x - player.x, m.z - player.z));
+    const zone = ZONES[SLUG_TO_ZONE[m.zone] ?? 'hoang_cau']?.name ?? m.zone;
+    const isTarget = targetMarkId === m.id;
+    const here = m.zone === state.zoneSlug;
+    return `<div class="inv-row"><b>${k.icon} ${escapeMarkText(m.name)}</b><small>${k.label} · ${zone}${here ? ` · ${d}m` : ' · quận khác'}</small><span class="inv-acts">`
+      + `<button class="sm-btn${isTarget ? ' ok' : ''}" data-act="target" data-id="${m.id}">${isTarget ? '🎯 Đích' : '🎯'}</button>`
+      + `<button class="sm-btn" data-act="edit" data-id="${m.id}">✏️</button>`
+      + `<button class="sm-btn" data-act="del" data-id="${m.id}">🗑️</button></span></div>`;
+  }).join('');
+}
+
+if (modalMarkList) modalMarkList.addEventListener('click', (e) => {
+  const t = (e.target as HTMLElement).closest('button') as HTMLElement | null;
+  if (!t) return;
+  const id = Number(t.getAttribute('data-id'));
+  const m = mapMarks.find((x) => x.id === id);
+  if (!m) return;
+  const act = t.getAttribute('data-act');
+  if (act === 'target') {
+    targetMarkId = m.id;
+    const c = compassFor3D(player.x, player.z, m.x, m.z);
+    showToast(`🧭 Đích: ${MAPMARK_KINDS[m.kind].icon} ${m.name} — ${c.arrow} ${c.dist}m ${c.dir}`);
+    refreshCompass(); renderMarkListModal();
+  } else if (act === 'edit') {
+    openMarkModalEdit(m);
+  } else if (act === 'del') {
+    deleteMapMark3D(mapMarks, m.id);
+    if (targetMarkId === m.id) targetMarkId = null;
+    showToast(`📍 Đã xóa marker ${m.name}.`);
+    refreshCompass(); renderMarkListModal(); syncHud(); saveGame(true);
+  }
+});
+
+/** Đợt 6 — la bàn mini: dòng 🧭 trên HUD, cập nhật mỗi syncHud (0,3s).
+ *  Hiện marker đích đang chọn (mặc định = gần nhất trong quận); không
+ *  có marker trong quận thì hiện '—'. */
+function refreshCompass(): void {
+  if (!hudCompass) return;
+  const target = compassTarget3D(mapMarks, state.zoneSlug, targetMarkId, player.x, player.z);
+  if (!target) {
+    hudCompass.textContent = '🧭 —';
+    hudCompass.title = 'Chưa có marker — mở map [M] rồi click để đặt';
+    return;
+  }
+  const c = compassFor3D(player.x, player.z, target.x, target.z);
+  const kind = MAPMARK_KINDS[target.kind];
+  hudCompass.textContent = `🧭 ${c.arrow} ${kind.icon} ${target.name} · ${c.dist}m ${c.dir}`;
+  hudCompass.title = `Đích: ${target.name} (${kind.label}) — bấm để đổi đích`;
+}
+
+/** Đổi đích la bàn: xoay vòng qua marker trong quận theo khoảng cách
+ *  tăng dần (gần nhất → xa dần → lại gần nhất). */
+function cycleMarkTarget(): void {
+  // Đích hiệu dụng hiện tại là marker la bàn ĐANG chỉ (mặc định =
+  // gần nhất) — xoay vòng từ đó, không phải từ targetMarkId thô
+  // (null cho tới khi người chơi chọn đích lần đầu; truyền null
+  // thẳng vào cycleTarget3D thì lần bấm đầu chỉ chọn lại marker gần
+  // nhất, la bàn đứng yên — bug bắt được bằng autotest `mapmark`).
+  const cur = compassTarget3D(mapMarks, state.zoneSlug, targetMarkId, player.x, player.z);
+  const next = cycleTarget3D(mapMarks, state.zoneSlug, cur?.id ?? null, player.x, player.z);
+  if (next === null) { showToast('🧭 Chưa có marker nào trong quận này — mở map [M] rồi click để đặt!'); return; }
+  targetMarkId = next;
+  const t = mapMarks.find((m) => m.id === next)!;
+  const c = compassFor3D(player.x, player.z, t.x, t.z);
+  showToast(`🧭 Đích: ${MAPMARK_KINDS[t.kind].icon} ${t.name} — ${c.arrow} ${c.dist}m ${c.dir}`);
+  refreshCompass();
+}
+
+/** Số chấm marker đang hiện trên map — hook cho autotest `mapmark`. */
+function markDotsShown(): number {
+  let n = 0;
+  for (const el of markDotEls) if (el.style.display !== 'none') n++;
+  return n;
+}
+
+
 // --- [E] interact wrappers (S4) -------------------------------------------
 // tryInteractE cũ là 1 hàm ~215 dòng chứa toàn bộ chuỗi ưu tiên +
 // logic inline của từng bước. S4 tách mỗi bước thành 1 hàm try*
@@ -7474,6 +7719,11 @@ const chickenSaveHost: ChickenSaveHost = {
   setCoops: (k) => { coops = k; },
   setNextCoopId: (n) => { nextCoopId = n; },
 };
+const mapMarkSaveHost: MapMarkSaveHost = {
+  mapMarks: () => mapMarks,
+  setMapMarks: (m) => { mapMarks = m; },
+  setNextMarkId: (n) => { nextMarkId = n; },
+};
 const rainBarrelSaveHost: RainBarrelSaveHost = {
   barrels: () => rainBarrels,
   setBarrels: (b) => { rainBarrels = b; },
@@ -7535,6 +7785,7 @@ function buildSaveCtx(fileSlug: string, restore: unknown): SaveCtx {
     preserve: preserveSaveHost,
     carParts: carPartsSaveHost,
     herbal: herbalSaveHost,
+    mapMarks: mapMarkSaveHost,
   };}
 
 /** Core fragment — state/deep/med3d/inventory/vị trí/tầng. Fragment duy
@@ -7628,7 +7879,9 @@ function registerAllSaveFragments(): void {
   registerPreserveSave();
   registerCarPartsSave();
   registerHerbalSave();
-}registerAllSaveFragments();
+  registerMapMarkSave();
+}
+registerAllSaveFragments();
 
 /** [E] — S4: 1 lần resolve qua registry (cùng resolve với prompt
  *  nổi trong animate qua interactPrompt). Thứ tự ưu tiên sống
@@ -8108,6 +8361,7 @@ function syncHud(): void {
   if (nearFire) badges.push(`<span class="moodle ok">🔥 Lửa trại — ấm áp (~${campfireHoursLeft3D(nearFire).toFixed(1)} giờ) · [K] nấu ăn</span>`);
   if (inv.stacks.some((st) => spoilStage3D(st.id, cookingSpoil[st.id], state.day) !== 'fresh')) badges.push('<span class="moodle warn">🤢 Có đồ ăn đã ôi/thiu trong túi!</span>');
   moodlesEl.innerHTML = badges.join('');
+  refreshCompass();
   debug.debugRefreshPos();
 }
 
@@ -8644,6 +8898,12 @@ async function startNewCharacterRun(): Promise<void> {
   chickenVersion++;
   refreshChickenMeshes();
   refreshCoopMeshes();
+  // Đợt 6 — map marks: nhân vật mới không mang marker cũ theo (dọn
+  // hết, kể cả đích la bàn).
+  mapMarks = [];
+  nextMarkId = 1;
+  targetMarkId = null;
+  refreshCompass();
   // loop7-sleep: fresh character, không đêm sàn cũ / mốc rượu cũ /
   // giờ báo thức cũ.
   sleepSave = freshSleepSave3D();
@@ -8716,6 +8976,10 @@ document.getElementById('btn-health')!.addEventListener('click', () => toggleMod
 document.getElementById('btn-skills')!.addEventListener('click', () => toggleModal(modalSkills, renderSkillsModal));
 document.getElementById('btn-craft')!.addEventListener('click', () => toggleModal(modalCraft, renderCraftModal));
 document.getElementById('btn-map')!.addEventListener('click', () => toggleMapOverview());
+// Đợt 6 — map marks: la bàn HUD (bấm để đổi đích) + nút mở danh sách
+// marker. Guard null khi HTML đang serve thiếu (deploy lệch cache).
+if (hudCompass) hudCompass.addEventListener('click', () => cycleMarkTarget());
+document.getElementById('btn-marks')?.addEventListener('click', () => { renderMarkListModal(); toggleModal(modalMarkList); });
 document.getElementById('btn-radio')!.addEventListener('click', () => toggleModal(modalRadio, renderRadioModal));
 // loop5-trader: nút Đổi trong modal thương nhân (gắn 1 lần; trạng thái
 // giỏ đọc tại lúc bấm, nút tự disable khi chưa ngang giá).
@@ -9002,6 +9266,9 @@ window.addEventListener('keydown', (e) => {
 window.addEventListener('keyup', (e) => keys.delete(e.code));
 
 let dragBtn = -1, lastX = 0, lastY = 0;
+// Đợt 6 — map marks: vị trí pointerdown để phân biệt click (đặt
+// marker) với kéo (lia camera) trên map [M].
+let mapDownX = 0, mapDownY = 0;
 // M10 pinch-zoom: 2 ngón chụm/xòe để zoom camera trên mobile (khôi phục
 // tính năng bản 2D cũ; bản 3D chưa từng có). Chỉ track pointer touch —
 // chuột/bút vẫn 1 pointerId nên hành vi chuột không đổi. Giới hạn zoom
@@ -9039,7 +9306,22 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
     }
   }
   dragBtn = e.button; lastX = e.clientX; lastY = e.clientY;
+  mapDownX = e.clientX; mapDownY = e.clientY;
   if (e.button === 0 && camMode === 'follow') combat.attack(false);
+});
+// Đợt 6 — map marks: click (không kéo) lên map [M] để đặt marker
+// tại điểm đó. Click = di chuyển ≤ 6px từ pointerdown (kéo để lia
+// camera thì không đặt); raycast xuống mặt đất y=0 lấy tọa độ thế
+// giới — cùng groundPlane/raycaster với aim súng. Chỉ ở map mode,
+// không khi modal đang mở (click trong modal không chạm canvas).
+renderer.domElement.addEventListener('click', (e) => {
+  if (gamePhase !== 'playing' || camMode !== 'map' || anyModalOpen()) return;
+  if (Math.hypot(e.clientX - mapDownX, e.clientY - mapDownY) > 6) return;
+  mouseNdc.x = (e.clientX / window.innerWidth) * 2 - 1;
+  mouseNdc.y = -(e.clientY / window.innerHeight) * 2 + 1;
+  raycaster.setFromCamera(mouseNdc, camera);
+  if (!raycaster.ray.intersectPlane(groundPlane, aimPoint)) return;
+  openMarkModalAt(aimPoint.x, aimPoint.z);
 });
 window.addEventListener('pointerup', pinchEndPointer);
 window.addEventListener('pointercancel', pinchEndPointer);
@@ -9836,6 +10118,35 @@ function animate(): void {
       el.style.left = `${d.sx.toFixed(0)}px`;
       el.style.top = `${d.sy.toFixed(0)}px`;
     }
+    // Đợt 6 — map marks: chấm marker do người chơi đặt — chỉ quận
+    // hiện tại (marksInZone3D), chấm tròn màu theo loại + emoji ở
+    // giữa, tên hiện khi zoom gần (cam.dist ≤ labelZoomDist) để
+    // map xa không rối chữ. Tính lại mỗi frame như các chấm khác.
+    const zoneMarks = marksInZone3D(mapMarks, state.zoneSlug);
+    const markSources = zoneMarks.map((m) => ({ x: m.x, z: m.z, alive: true }));
+    const markDots = projectDots(markSources, MAX_MARK_DOTS, camera, w, h);
+    for (let i = 0; i < MAX_MARK_DOTS; i++) {
+      const el = markDotEls[i];
+      const lb = markLabelEls[i];
+      const d = markDots[i];
+      const m = zoneMarks[i];
+      if (!d.visible || !m) {
+        if (el.style.display !== 'none') el.style.display = 'none';
+        if (lb.style.display !== 'none') lb.style.display = 'none';
+        continue;
+      }
+      el.style.display = 'block';
+      el.style.left = `${d.sx.toFixed(0)}px`;
+      el.style.top = `${d.sy.toFixed(0)}px`;
+      el.style.background = MAPMARK_KINDS[m.kind].color;
+      el.textContent = MAPMARK_KINDS[m.kind].icon;
+      if (cam.dist <= MAPMARK3D.labelZoomDist) {
+        lb.style.display = 'block';
+        lb.style.left = `${d.sx.toFixed(0)}px`;
+        lb.style.top = `${(d.sy - 12).toFixed(0)}px`;
+        lb.textContent = m.name;
+      } else if (lb.style.display !== 'none') lb.style.display = 'none';
+    }
     dotsShown = true;
   } else if (dotsShown) {
     for (const el of zombieDotEls) el.style.display = 'none';
@@ -9846,6 +10157,8 @@ function animate(): void {
     for (const el of survivorDotEls) el.style.display = 'none';
     for (const el of marketDotEls) el.style.display = 'none';
     for (const el of blackMarketDotEls) el.style.display = 'none';
+    for (const el of markDotEls) el.style.display = 'none';
+    for (const el of markLabelEls) el.style.display = 'none';
     dotsShown = false;
   }
 
@@ -10015,12 +10328,22 @@ const autotestHost: AutotestHost = {
   modalCat,
   modalChicken,
   modalCoop,
+  modalMark,
+  modalMarkList,
   modalTrader,
+  get mapMarks() { return mapMarks; },
+  get targetMarkId() { return targetMarkId; },
+  set targetMarkId(v) { targetMarkId = v; },
+  openMarkModalAt,
+  cycleMarkTarget,
+  refreshCompass,
+  markDotsShown,
   promptEl,
   toastWrap,
   moodlesEl,
   hudSave,
   hudWeapon,
+  hudCompass,
   get barterSelNpc() { return barterSelNpc; },
   set barterSelNpc(v) { barterSelNpc = v; },
   get barterSelPlayer() { return barterSelPlayer; },
