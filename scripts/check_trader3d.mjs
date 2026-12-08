@@ -11,7 +11,7 @@
 // ±20%, chênh hơn bị chặn; save/load giữ stock + vị trí.
 // Fail-on-old: FAILS on master b9c6aed (không có trader3d.ts).
 // Run: node scripts/check_trader3d.mjs
-import { buildSync } from 'esbuild';
+import { buildSync, transformSync } from 'esbuild';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
@@ -216,6 +216,60 @@ assert(html.includes('id="trader-sub"') && html.includes('id="trader-stock"') &&
   'trader modal needs sub + stock + pay + do elements');
 const loot = readFileSync('src/renderer3d/loot3d.ts', 'utf8');
 assert(loot.includes("'cigarettes'"), 'loot3d must roll cigarettes so the barter good is obtainable');
+
+// --- 9) loop9-trader-step2: refreshTraderVisual KHÔNG được cache kết quả null
+// Bug thật live (probe 09:35–09:38, bundle main3d-Co8cd9uX.js): teleport
+// Ga Hà Nội ngày 1 xong, traderAnchor vẫn null dù key=ga-hanoi:1:2 đã ghi.
+// Cơ chế đã verify bằng code: loadZone gán state.zoneSlug TRƯỚC await
+// fetch, currentMap SAU (main3d ~4700); animate() chạy mỗi frame trong cửa
+// sổ fetch nên refresh chạy với zoneSlug mới + currentMap CŨ (hoang-cau,
+// không có building 'Ga Hà Nội') -> resolveTraderAnchor trả null + key đã
+// ghi trước khi resolve -> mọi refresh sau (cuối loadZone, explicit trong
+// autotestGoTrader) early-return, anchor null vĩnh viễn tới khi đổi ngày /
+// quận. Đây là BUG GAME (người chơi thật qua cổng cũng mất thương nhân
+// ngày 1 — khớp kiểm mắt đợt 5), không phải lỗi test. Check này chạy đúng
+// hàm thật trích từ main3d.ts qua 2 lần refresh: lần 1 map sai quận (null
+// là đúng), lần 2 map đúng quận cùng key (anchor PHẢI hồi lại).
+// Fail-on-old: FAIL trên code cũ (key ghi trước khi resolve).
+{
+  const fnStart = main.indexOf('function refreshTraderVisual()');
+  const fnEnd = main.indexOf('\n}\n', fnStart);
+  assert(fnStart >= 0 && fnEnd > fnStart, 'refreshTraderVisual must exist in main3d.ts');
+  const fnJs = transformSync(main.slice(fnStart, fnEnd + 3), { loader: 'ts' }).code;
+  // Key chỉ được ghi SAU khi resolve thành công (pin thứ tự bằng text).
+  assert(main.indexOf('traderVisualKey = key', fnStart) > main.indexOf('resolveTraderAnchor(currentMap', fnStart),
+    'traderVisualKey must only be stamped AFTER a successful resolveTraderAnchor (never cache a null anchor)');
+  // Map sai quận: hoang-cau không có building 'Ga Hà Nội' -> resolve null.
+  const wrongMap = { pois: [], buildings: [{ name: 'Chợ Thái Hà', poly: [[0, 0], [1, 0], [1, 1]] }], roads: [{ pts: [[0, 0]] }] };
+  // Map đúng quận: Ga Hà Nội, tâm (5,5), đường gần nhất (5,20) -> anchor (5,20).
+  const rightMap = { pois: [], buildings: [{ name: 'Ga Hà Nội', poly: [[0, 0], [10, 0], [10, 10], [0, 10]] }], roads: [{ pts: [[5, 20]] }] };
+  const S = {
+    trader: freshTrader3d(), traderVisualKey: '', traderAnchor: null,
+    state: { day: 1, zoneSlug: 'ga-hanoi' }, currentMap: wrongMap,
+    traderGroup: { visible: false, position: { set() {} } },
+  };
+  const runRefresh = new Function('S', 'ensureTraderForDay', 'resolveTraderAnchor', 'TRADER_SPOTS', `
+    let trader = S.trader, traderVisualKey = S.traderVisualKey, traderAnchor = S.traderAnchor;
+    const state = S.state; let currentMap = S.currentMap; const traderGroup = S.traderGroup;
+    ${fnJs}
+    return () => {
+      currentMap = S.currentMap;
+      refreshTraderVisual();
+      S.trader = trader; S.traderVisualKey = traderVisualKey; S.traderAnchor = traderAnchor;
+    };
+  `)(S, ensureTraderForDay, resolveTraderAnchor, TRADER_SPOTS);
+  runRefresh();
+  assert(S.traderAnchor === null, 'refresh with wrong-zone map must leave anchor null (day-1 spot is ga-hanoi)');
+  assert(S.traderGroup.visible === false, 'trader mesh must stay hidden while anchor is null');
+  S.currentMap = rightMap;
+  runRefresh();
+  assert(S.traderAnchor !== null && S.traderAnchor.x === 5 && S.traderAnchor.z === 20,
+    'refresh must recover the anchor once the right map arrives (same zone/day/spot — must NOT cache the null)');
+  assert(S.traderGroup.visible === true, 'trader mesh must become visible once the anchor recovers');
+  const recovered = S.traderAnchor;
+  runRefresh();
+  assert(S.traderAnchor === recovered, 'key-guard must still skip re-resolve once the anchor is set');
+}
 
 console.log(`check_trader3d.mjs: ${checks} checks passed, ${failures} failed`);
 process.exit(failures ? 1 : 0);

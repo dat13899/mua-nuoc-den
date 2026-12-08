@@ -12,7 +12,7 @@
 // giữ nhiệm vụ + số lần hoàn thành, save cũ -> không nhiệm vụ mở.
 // Fail-on-old: FAILS on master fc7100f (no radioquest3d.ts).
 // Run: node scripts/check_radioquest3d.mjs
-import { buildSync } from 'esbuild';
+import { buildSync, transformSync } from 'esbuild';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
@@ -321,6 +321,47 @@ assert(radio.includes('pickBroadcastKind(s, ctx.day, s.lastSlot + 1 + i, questPe
 assert(readme.includes('Nhiệm vụ qua đài') || readme.includes('nhiệm vụ cứu trợ'),
   'README must document radio quests');
 assert(checkAll.includes('check_radioquest3d.mjs'), 'check_all.mjs must register check_radioquest3d.mjs');
+
+// --- loop9-trader-step2: refreshQuestVisual KHÔNG được cache kết quả null
+// Cùng mẫu key-guard lỗi như refreshTraderVisual (key ghi trước khi
+// resolve): loadZone gán zoneSlug trước await fetch, currentMap sau;
+// animate() mỗi frame gọi refresh trong cửa sổ fetch -> resolve trên map
+// cũ -> null + key đã ghi -> người nhờ giúp biến mất vĩnh viễn tới khi đổi
+// ngày/quận. Chạy đúng hàm thật trích từ main3d.ts: lần 1 map sai quận
+// (null là đúng), lần 2 map đúng quận cùng key (anchor PHẢI hồi lại).
+// Fail-on-old: FAIL trên code cũ.
+{
+  const fnStart = main.indexOf('function refreshQuestVisual()');
+  const fnEnd = main.indexOf('\n}\n', fnStart);
+  assert(fnStart >= 0 && fnEnd > fnStart, 'refreshQuestVisual must exist in main3d.ts');
+  const fnJs = transformSync(main.slice(fnStart, fnEnd + 3), { loader: 'ts' }).code;
+  assert(main.indexOf('questVisualKey = key', fnStart) > main.indexOf('resolveQuestAnchor(currentMap', fnStart),
+    'questVisualKey must only be stamped AFTER a successful resolveQuestAnchor (never cache a null anchor)');
+  const wrongMap = { pois: [], buildings: [{ name: 'Chợ Thái Hà', poly: [[0, 0], [1, 0], [1, 1]] }], roads: [{ pts: [[0, 0]] }] };
+  const rightMap = { pois: [], buildings: [{ name: 'Ga Hà Nội', poly: [[0, 0], [10, 0], [10, 10], [0, 10]] }], roads: [{ pts: [[5, 20]] }] };
+  const S = {
+    quest: { status: 'open', dayIssued: 1, spotIdx: 2, deadlineDay: 9 }, questVisualKey: '', questAnchor: null,
+    state: { day: 1, zoneSlug: 'ga-hanoi' }, currentMap: wrongMap,
+    questGroup: { visible: false, position: { set() {} } },
+  };
+  const runRefresh = new Function('S', 'ensureQuestForDay', 'resolveQuestAnchor', 'TRADER_SPOTS', `
+    let quest = S.quest, questVisualKey = S.questVisualKey, questAnchor = S.questAnchor;
+    const state = S.state; let currentMap = S.currentMap; const questGroup = S.questGroup;
+    ${fnJs}
+    return () => {
+      currentMap = S.currentMap;
+      refreshQuestVisual();
+      S.quest = quest; S.questVisualKey = questVisualKey; S.questAnchor = questAnchor;
+    };
+  `)(S, ensureQuestForDay, resolveQuestAnchor, TRADER_SPOTS);
+  runRefresh();
+  assert(S.questAnchor === null, 'quest refresh with wrong-zone map must leave anchor null');
+  S.currentMap = rightMap;
+  runRefresh();
+  assert(S.questAnchor !== null && S.questAnchor.x === 5 && S.questAnchor.z === 20,
+    'quest refresh must recover the anchor once the right map arrives (same zone/day/spot — must NOT cache the null)');
+  assert(S.questGroup.visible === true, 'quest giver mesh must become visible once the anchor recovers');
+}
 
 console.log(`check_radioquest3d.mjs: ${checks} checks passed, ${failures} failed`);
 process.exit(failures ? 1 : 0);

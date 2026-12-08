@@ -14,7 +14,7 @@
 // = thua như thường; tiến độ lưu save field `escape`, chơi mới reset.
 // Fail-on-old: FAILS on master a945238 (no escape3d.ts).
 // Run: node scripts/check_escape3d.mjs
-import { buildSync } from 'esbuild';
+import { buildSync, transformSync } from 'esbuild';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
@@ -331,6 +331,52 @@ assert(html.includes('id="escape-panel"'), 'index.html must have the escape HUD 
 assert(readme.includes('Chiến dịch thoát') || readme.includes('CHUYẾN BAY CUỐI CÙNG'),
   'README must document the escape campaign');
 assert(checkAll.includes('check_escape3d.mjs'), 'check_all.mjs must register check_escape3d.mjs');
+
+// --- loop9-trader-step2: refreshEscapeVisual KHÔNG được cache kết quả null
+// Cùng mẫu key-guard lỗi như refreshTraderVisual (key ghi trước khi
+// resolve): loadZone gán zoneSlug trước await fetch, currentMap sau;
+// animate() mỗi frame gọi refresh trong cửa sổ fetch -> resolveEscapeAnchor
+// (qua resolveTraderAnchor, spotIdx 2 Ga Hà Nội) trên map cũ -> null + key
+// đã ghi -> vòng điểm hẹn biến mất vĩnh viễn tới khi đổi ngày/bước. Chạy
+// đúng hàm thật trích từ main3d.ts: lần 1 map sai quận (null là đúng),
+// lần 2 map đúng quận cùng key (anchor PHẢI hồi lại).
+// Fail-on-old: FAIL trên code cũ.
+{
+  const fnStart = main.indexOf('function refreshEscapeVisual()');
+  const fnEnd = main.indexOf('\n}\n', fnStart);
+  assert(fnStart >= 0 && fnEnd > fnStart, 'refreshEscapeVisual must exist in main3d.ts');
+  const fnJs = transformSync(main.slice(fnStart, fnEnd + 3), { loader: 'ts' }).code;
+  assert(main.indexOf('escapeVisualKey = key', fnStart) > main.indexOf('resolveEscapeAnchor(currentMap', fnStart),
+    'escapeVisualKey must only be stamped AFTER a successful resolveEscapeAnchor (never cache a null anchor)');
+  const wrongMap = { pois: [], buildings: [{ name: 'Chợ Thái Hà', poly: [[0, 0], [1, 0], [1, 1]] }], roads: [{ pts: [[0, 0]] }] };
+  const rightMap = { pois: [], buildings: [{ name: 'Ga Hà Nội', poly: [[0, 0], [10, 0], [10, 10], [0, 10]] }], roads: [{ pts: [[5, 20]] }] };
+  const S = {
+    escape: { status: 'ready', handedDay: 0, wonDay: 0 }, escapeVisualKey: '', escapeAnchor: null,
+    escapeAnchorMissing: false, state: { day: 1, zoneSlug: 'ga-hanoi' }, currentMap: wrongMap,
+    escapeGroup: { visible: false, position: { set() {} } },
+  };
+  const runRefresh = new Function('S', 'ensureEscapeForDay', 'resolveEscapeAnchor', `
+    let escape = S.escape, escapeVisualKey = S.escapeVisualKey, escapeAnchor = S.escapeAnchor;
+    let escapeAnchorMissing = S.escapeAnchorMissing;
+    const state = S.state; let currentMap = S.currentMap; const escapeGroup = S.escapeGroup;
+    ${fnJs}
+    return () => {
+      currentMap = S.currentMap;
+      refreshEscapeVisual();
+      S.escape = escape; S.escapeVisualKey = escapeVisualKey; S.escapeAnchor = escapeAnchor;
+      S.escapeAnchorMissing = escapeAnchorMissing;
+    };
+  `)(S, ensureEscapeForDay, resolveEscapeAnchor);
+  runRefresh();
+  assert(S.escapeAnchor === null, 'escape refresh with wrong-zone map must leave anchor null');
+  assert(S.escapeAnchorMissing === true, 'escape refresh must flag the rendezvous as undetermined while anchor is null');
+  S.currentMap = rightMap;
+  runRefresh();
+  assert(S.escapeAnchor !== null && S.escapeAnchor.x === 5 && S.escapeAnchor.z === 20,
+    'escape refresh must recover the anchor once the right map arrives (same zone/day/spot — must NOT cache the null)');
+  assert(S.escapeAnchorMissing === false, 'escape rendezvous must stop being flagged missing once the anchor recovers');
+  assert(S.escapeGroup.visible === true, 'escape rendezvous ring must become visible once the anchor recovers');
+}
 
 console.log(`check_escape3d.mjs: ${checks} checks passed, ${failures} failed`);
 process.exit(failures ? 1 : 0);

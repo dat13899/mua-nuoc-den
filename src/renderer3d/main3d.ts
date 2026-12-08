@@ -1148,7 +1148,6 @@ function refreshTraderVisual(): void {
   trader = ensureTraderForDay(trader, state.day);
   const key = `${state.zoneSlug}:${trader.day}:${trader.spotIdx}`;
   if (key === traderVisualKey) return;
-  traderVisualKey = key;
   const specZone = TRADER_SPOTS[trader.spotIdx].zoneSlug;
   if (specZone !== state.zoneSlug) {
     traderAnchor = null;
@@ -1160,6 +1159,15 @@ function refreshTraderVisual(): void {
     traderGroup.visible = false;
     return;
   }
+  // loop9-trader-step2: chỉ ghi key SAU khi resolve thành công — key mà
+  // ghi trước (kể cả khi quận lệch / resolve null) thì lần refresh sau
+  // early-return, anchor null kẹt vĩnh viễn. loadZone gán zoneSlug TRƯỚC
+  // await fetch, currentMap SAU; animate() mỗi frame gọi refresh trong cửa
+  // sổ fetch nên lần đầu resolve trên map CŨ -> null. Không ghi key khi
+  // null thì frame sau thử lại, map đúng về là anchor hồi lại. (Khi quận
+  // lệch, mỗi frame chỉ tốn ensureTraderForDay + so sánh quận — rẻ, không
+  // resolve; resolve chỉ chạy khi quận khớp mà key chưa ghi.)
+  traderVisualKey = key;
   traderGroup.position.set(traderAnchor.x, 0, traderAnchor.z);
   traderGroup.visible = true;
 }
@@ -1173,7 +1181,6 @@ function refreshQuestVisual(): void {
   quest = ensureQuestForDay(quest, state.day).state;
   const key = `${state.zoneSlug}:${quest.status}:${quest.dayIssued}:${quest.spotIdx}`;
   if (key === questVisualKey) return;
-  questVisualKey = key;
   const specZone = TRADER_SPOTS[quest.spotIdx]?.zoneSlug;
   if (quest.status !== 'open' || !specZone || specZone !== state.zoneSlug) {
     questAnchor = null;
@@ -1185,6 +1192,9 @@ function refreshQuestVisual(): void {
     questGroup.visible = false;
     return;
   }
+  // loop9-trader-step2: như refreshTraderVisual — chỉ ghi key SAU khi
+  // resolve thành công, không cache kết quả null (xem ghi chú ở đó).
+  questVisualKey = key;
   questGroup.position.set(questAnchor.x, 0, questAnchor.z);
   questGroup.visible = true;
 }
@@ -1199,7 +1209,6 @@ function refreshEscapeVisual(): void {
   escape = ensureEscapeForDay(escape, state.day).state;
   const key = `${state.zoneSlug}:${escape.status}:${escape.handedDay}:${escape.wonDay}`;
   if (key === escapeVisualKey) return;
-  escapeVisualKey = key;
   if ((escape.status !== 'ready' && escape.status !== 'wait') || state.zoneSlug !== 'ga-hanoi') {
     escapeAnchor = null;
     escapeAnchorMissing = false;
@@ -1212,6 +1221,9 @@ function refreshEscapeVisual(): void {
     escapeGroup.visible = false;
     return;
   }
+  // loop9-trader-step2: như refreshTraderVisual — chỉ ghi key SAU khi
+  // resolve thành công, không cache kết quả null (xem ghi chú ở đó).
+  escapeVisualKey = key;
   escapeAnchorMissing = false;
   escapeGroup.position.set(escapeAnchor.x, 0, escapeAnchor.z);
   escapeGroup.visible = true;
