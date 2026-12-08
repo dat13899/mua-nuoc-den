@@ -838,6 +838,8 @@ let aiFrameNo = 0;
 let recentLoudNoises: { x: number; z: number; r: number }[] = [];
 /** S9: mảng tái dùng cho query separation (không alloc mỗi frame). */
 const sepScratch: number[] = [];
+/** Q12: object tái dùng cho separationPush (không alloc mỗi neighbour). */
+const sepPushScratch = { dx: 0, dz: 0 };
 /** AI zombie sâu (nghe / điều tra / đập cửa / bầy đàn) — xem zombieAi3d.ts. */
 const zombieAi = new ZombieAi3D();
 /** Bộ tích lũy tiếng máy xe (phát tiếng ồn mỗi 0.5s khi đang lái nhanh). */
@@ -1507,14 +1509,28 @@ function pickMetaSpawnSpot(key: string): { x: number; z: number } | null {
  *  Zombie sự kiện/debug/autotest (không fromMeta) không đụng tới. */
 function tickZombiePop(): void {
   if (!zombiePop || !currentMap || gamePhase !== 'playing' || state.dead) return;
-  // 1) Dematerialize: fromMeta sống, không phải siege, xa > 300m.
-  // Q6: so bình phương khoảng cách với TIER2_DIST_SQ, khỏi hypot.
+  // Q13: 1 lần duyệt duy nhất — tính distSq 1 lần/con, vừa gom con
+  // cần dematerialize vừa đếm live. Con sắp gỡ KHÔNG lọt số đếm
+  // (khớp mảng sau splice: liveCount/liveNear/liveByCell đều đếm
+  // trên tập còn lại; con xa >300m vốn không lọt liveNear).
   const far: number[] = [];
+  const liveByCell = new Map<string, LiveCellCount>();
+  let liveNear = 0;
+  let liveCount = 0;
   for (let i = 0; i < zombies.length; i++) {
     const zb = zombies[i];
-    if (!zb?.alive || !zb.fromMeta || zb.siege) continue;
+    if (!zb?.alive) continue;
     const dx = player.x - zb.x, dz = player.z - zb.z;
-    if (dx * dx + dz * dz > TIER2_DIST_SQ) far.push(i);
+    const distSq = dx * dx + dz * dz;
+    if (zb.fromMeta && !zb.siege && distSq > TIER2_DIST_SQ) { far.push(i); continue; }
+    liveCount++;
+    if (distSq <= TIER2_DIST_SQ) liveNear++;
+    if (!zb.fromMeta || !zb.metaCell) continue;
+    const e = liveByCell.get(zb.metaCell) ?? { count: 0, runners: 0, brutes: 0 };
+    e.count++;
+    if (zb.kind === 'runner') e.runners++;
+    else if (zb.kind === 'brute') e.brutes++;
+    liveByCell.set(zb.metaCell, e);
   }
   if (far.length > 0) {
     for (let k = far.length - 1; k >= 0; k--) {
@@ -1528,22 +1544,9 @@ function tickZombiePop(): void {
   }
   // 2) Cell gần người chơi là vừa thấy (luật respawn unseen 16h).
   touchCellsNear(zombiePop, state.zoneSlug, player.x, player.z, nowAbsMin());
-  // 3) Materialize: đếm live fromMeta theo cell gốc + live trong 300m.
-  const liveByCell = new Map<string, LiveCellCount>();
-  let liveNear = 0;
-  let liveCount = 0;
-  for (const zb of zombies) {
-    if (!zb?.alive) continue;
-    liveCount++;
-    const dx = player.x - zb.x, dz = player.z - zb.z;
-    if (dx * dx + dz * dz <= TIER2_DIST_SQ) liveNear++;
-    if (!zb.fromMeta || !zb.metaCell) continue;
-    const e = liveByCell.get(zb.metaCell) ?? { count: 0, runners: 0, brutes: 0 };
-    e.count++;
-    if (zb.kind === 'runner') e.runners++;
-    else if (zb.kind === 'brute') e.brutes++;
-    liveByCell.set(zb.metaCell, e);
-  }
+  // 3) Materialize: đếm live fromMeta theo cell gốc + live trong 300m
+  // (đã đếm ở vòng duy nhất phía trên, trên tập còn lại sau khi gỡ
+  // con xa) — bù live gần người chơi tới NEAR_TARGET.
   const budget = Math.max(0, Math.min(LIVE_CAP - liveCount, NEAR_TARGET - liveNear, PER_TICK_CAP));
   if (budget <= 0) return;
   const zMult = state.difficulty === 'apocalypse' ? 1.4 : state.difficulty === 'hard' ? 1.2 : 1.0;
@@ -7865,7 +7868,12 @@ function animate(): void {
       triggerGameOver('☣️ Chết vì nhiễm Knox');
     }
 
-    const nearHeat = fxMgr.fires.some((f) => Math.hypot(f.x - player.x, f.z - player.z) < 12) || fxMgr.generators.some((g) => g.fuel.running && Math.hypot(g.x - player.x, g.z - player.z) < GENERATOR3D.powerRadius) || campfiresHere().some((f) => f.fuel > 0 && Math.hypot(f.x - player.x, f.z - player.z) < CAMPFIRE3D.warmRadius);
+    // Q8: campfiresHere() 1 lần/frame — tính 1 lần rồi dùng chung cho
+    // nearHeat (ngay dưới) + vòng đốt lửa trại; giữa 2 điểm không có
+    // gì thêm/bớt lửa trại, zone cũng không đổi trong frame. Các điểm
+    // gọi ngoài animate (handler [E]/sự kiện) vẫn tính tươi như cũ.
+    const campfiresNow = campfiresHere();
+    const nearHeat = fxMgr.fires.some((f) => Math.hypot(f.x - player.x, f.z - player.z) < 12) || fxMgr.generators.some((g) => g.fuel.running && Math.hypot(g.x - player.x, g.z - player.z) < GENERATOR3D.powerRadius) || campfiresNow.some((f) => f.fuel > 0 && Math.hypot(f.x - player.x, f.z - player.z) < CAMPFIRE3D.warmRadius);
     // loop7-seasonal: áo mưa trong túi chặn 70% tốc độ ướt khi đi
     // mưa ngoài trời (SEASONAL3D.raincoatWetBlock); trong nhà thì
     // tickDeepSurvival tự không tăng ướt nên hệ số này vô nghĩa.
@@ -7901,7 +7909,7 @@ function animate(): void {
     // at night and pulls zombies in 20m.
     if (!state.dead) {
       const hour = Math.floor(state.gameMinutes / 60) % 24;
-      for (const f of campfiresHere()) {
+      for (const f of campfiresNow) {
         if (burnCampfire3D(f, debugFreezeTime ? 0 : (dt * 4) / 60)) showToast('🔥 Lửa trại đã tắt ngóm! Châm Can xăng hoặc Vải để nhóm lại.');
         if (campfireLowFuelDue3D(f)) showToast(`⚠️ Lửa trại sắp tắt (còn ~${campfireHoursLeft3D(f).toFixed(1)} giờ)!`);
         if (campfireNoiseDue3D(f, absGameMinutes(), hour)) alertZombies(f.x, f.z, CAMPFIRE3D.noiseRadius);
@@ -8254,9 +8262,10 @@ function animate(): void {
             if (j === i) continue;
             const o = zombies[j];
             if (!o?.alive) continue;
-            const push = separationPush(zb.x, zb.z, o.x, o.z, SEPARATION_DIST);
-            zb.x += push.dx;
-            zb.z += push.dz;
+            // Q12: separationPush ghi vào sepPushScratch tái dùng.
+            separationPush(zb.x, zb.z, o.x, o.z, sepPushScratch, SEPARATION_DIST);
+            zb.x += sepPushScratch.dx;
+            zb.z += sepPushScratch.dz;
           }
         }
         for (const ev of step.events) handleZombieAiEvent(ev);

@@ -140,16 +140,18 @@ export function shouldStepTier(tier: 0 | 1 | 2 | 3, frameNo: number, slot: numbe
 }
 
 /** Vector đẩy a ra khỏi b khi gần hơn minDist (separation tier 0–1).
- *  Trả {dx, dz} = nửa khoảng thiếu (mỗi bên chịu một nửa khi cả hai
+ *  Ghi vào `out` tái dùng (không cấp phát object mới mỗi neighbour);
+ *  {dx, dz} = nửa khoảng thiếu (mỗi bên chịu một nửa khi cả hai
  *  cùng chạy); 0 khi đã đủ xa hoặc trùng vị trí (trùng thì đẩy +X). */
-export function separationPush(ax: number, az: number, bx: number, bz: number, minDist = SEPARATION_DIST): { dx: number; dz: number } {
+export function separationPush(ax: number, az: number, bx: number, bz: number, out: { dx: number; dz: number }, minDist = SEPARATION_DIST): void {
   const dx = ax - bx;
   const dz = az - bz;
   const d = Math.hypot(dx, dz);
-  if (d >= minDist) return { dx: 0, dz: 0 };
-  if (d < 1e-6) return { dx: minDist / 2, dz: 0 };
+  if (d >= minDist) { out.dx = 0; out.dz = 0; return; }
+  if (d < 1e-6) { out.dx = minDist / 2; out.dz = 0; return; }
   const push = (minDist - d) / 2;
-  return { dx: (dx / d) * push, dz: (dz / d) * push };
+  out.dx = (dx / d) * push;
+  out.dz = (dz / d) * push;
 }
 
 /** Loại zombie thứ j trong 1 cell (chu kỳ 12 như spawn cũ:

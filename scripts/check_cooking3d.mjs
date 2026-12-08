@@ -354,6 +354,7 @@ check('wire: cooked dishes use COOKING_ITEMS effects', main.includes('const dish
 check('wire: save/load use cooking-prefixed fields', main.includes('cookingCampfires') && main.includes('cookingSpoil'), '');
 check('wire: campfire burn + night noise run in animate()', main.includes('burnCampfire3D(f, debugFreezeTime') && main.includes('campfireNoiseDue3D(f, absGameMinutes()'), '');
 check('wire: campfire warmth feeds nearHeat', main.includes('CAMPFIRE3D.warmRadius'), '');
+check('wire: Q8 campfiresHere() 1 lần/frame trong animate (cache campfiresNow)', main.includes('const campfiresNow = campfiresHere();') && main.includes('campfiresNow.some((f) => f.fuel > 0') && main.includes('for (const f of campfiresNow)'), '');
 check('wire: campfire refuel via [E] near the fire', main.includes('refuelCampfire3D(nearFire'), '');
 check('burn-time: build picks canFuel with a can, clothFuel with cloth', main.includes('const fuelAmt = useFuel ? CAMPFIRE3D.canFuel : CAMPFIRE3D.clothFuel'), '');
 check('wire: cook handler records worst ingredient spoil stage BEFORE consuming', main.includes('worstIngredientStage3D(cookIds') && main.includes('noteTaintedDish3D(cookingTainted, r.makes, worstStage)'), '');

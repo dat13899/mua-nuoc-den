@@ -52,10 +52,11 @@ check('zombiepop: hourly migrate + respawn', main3d.includes('migrateMeta(zombie
 check('zombiepop: tick 1/s in animate', main3d.includes('if (aiFrameNo % 60 === 0 && !debugFreezeZombies) tickZombiePop();'), 'no tickZombiePop call');
 check('zombiepop: tier gating in zombie loop', main3d.includes('const distSq = dx * dx + dz * dz;') && main3d.includes('const tier = zombieTierForSq(distSq);') && main3d.includes('const stepped = shouldStepTier(tier, aiFrameNo, i);') && main3d.includes('if (!debugFreezeZombies && stepped) {') && !main3d.includes('Math.hypot(player.x - zb.x, player.z - zb.z)'), 'no tier gating');
 check('zombiepop: tier 0 only may bang', main3d.includes('}, zombies, zombieIndex, tier === 0);'), 'allowBang not tier-gated');
-check('zombiepop: separation tier 0-1', main3d.includes('if (tier <= 1) {') && main3d.includes('separationPush(zb.x, zb.z, o.x, o.z, SEPARATION_DIST)'), 'no separation');
+check('zombiepop: separation tier 0-1', main3d.includes('if (tier <= 1) {') && main3d.includes('separationPush(zb.x, zb.z, o.x, o.z, sepPushScratch, SEPARATION_DIST)'), 'no separation');
 check('zombiepop: tier 2 far mesh hidden', main3d.includes('if (tier === 2 && distSq > RENDER_HIDE_DIST_SQ) {'), 'no tier-2 render hide');
 check('zombiepop: Q7 world closures hoisted', main3d.includes('const zombieStepWorld: Pick<AiWorld,') && main3d.includes('...zombieStepWorld,') && count(main3d, 'doorPlanks: (bIdx) => interiorMgr.barricades.get(bIdx)') === 1 && count(main3d, 'windowPlanks: (bIdx) => interiorMgr.windowBarricades.get(bIdx)') === 1, 'closures still inline in step call');
-check('zombiepop: tickZombiePop 300m by squared dist', main3d.includes('dx * dx + dz * dz > TIER2_DIST_SQ') && main3d.includes('dx * dx + dz * dz <= TIER2_DIST_SQ'), 'tickZombiePop still hypot');
+check('zombiepop: tickZombiePop 300m by squared dist', main3d.includes('distSq > TIER2_DIST_SQ') && main3d.includes('distSq <= TIER2_DIST_SQ'), 'tickZombiePop still hypot');
+check('zombiepop: Q13 tickZombiePop 1 vòng duy nhất (gom far + đếm live)', main3d.includes('if (zb.fromMeta && !zb.siege && distSq > TIER2_DIST_SQ) { far.push(i); continue; }'), 'tickZombiePop still two loops');
 check('zombiepop: siege zombies flagged siege', count(main3d, 'siege: true') >= 2, String(count(main3d, 'siege: true')));
 check('zombiepop: autotest registered', main3d.includes('zombiepop: autotestZombiepop') && autotestSrc.includes("'zombiepop'"), 'zombiepop autotest not registered');
 check('zombiepop: check_all registers it', checkAll.includes('check_zombiepop3d.mjs'), 'not in check_all.mjs');
@@ -264,11 +265,17 @@ check('zombiepop: bundle exports initZombiePop', typeof m.initZombiePop === 'fun
   check('tier: tier 2 step đúng 1/60 frame', t2 === 1, String(t2));
   check('tier: tier 2 lệch pha theo slot', m.shouldStepTier(2, 7, 7) && !m.shouldStepTier(2, 0, 7));
   check('tier: tier 3 không bao giờ step', [0, 1, 59, 60, 1000].every((f) => !m.shouldStepTier(3, f, 0)));
-  const push = m.separationPush(0, 0, 0.5, 0);
-  check('separation: 0.5m → đẩy ra 0.15m mỗi bên', Math.abs(push.dx - (-0.15)) < 1e-9 && push.dz === 0, JSON.stringify(push));
-  check('separation: đủ xa → không đẩy', m.separationPush(0, 0, 5, 0).dx === 0 && m.separationPush(0, 0, 5, 0).dz === 0);
-  check('separation: trùng vị trí → đẩy +X 0.4m', m.separationPush(0, 0, 0, 0).dx === 0.4 && m.separationPush(0, 0, 0, 0).dz === 0);
-  check('separation: đúng biên 0.8m → không đẩy', m.separationPush(0, 0, 0.8, 0).dx === 0);
+  // Q12: separationPush ghi vào out tái dùng, trả void (không cấp
+  // phát object {dx,dz} mới mỗi neighbour).
+  const sepOut = { dx: 0, dz: 0 };
+  check('separation: ghi vào out, trả void', m.separationPush(0, 0, 0.5, 0, sepOut) === undefined, 'returns a value');
+  check('separation: 0.5m → đẩy ra 0.15m mỗi bên', Math.abs(sepOut.dx - (-0.15)) < 1e-9 && sepOut.dz === 0, JSON.stringify(sepOut));
+  m.separationPush(0, 0, 5, 0, sepOut);
+  check('separation: đủ xa → không đẩy', sepOut.dx === 0 && sepOut.dz === 0);
+  m.separationPush(0, 0, 0, 0, sepOut);
+  check('separation: trùng vị trí → đẩy +X 0.4m', sepOut.dx === 0.4 && sepOut.dz === 0);
+  m.separationPush(0, 0, 0.8, 0, sepOut);
+  check('separation: đúng biên 0.8m → không đẩy', sepOut.dx === 0);
   check('tier: RENDER_HIDE_DIST 150 trong tier 2', m.RENDER_HIDE_DIST === 150, String(m.RENDER_HIDE_DIST));
 }
 
