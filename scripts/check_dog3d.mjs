@@ -410,20 +410,21 @@ function indexOfZombies(zs) {
 
 // --- static wiring --------------------------------------------------------------------
 const main3d = readFileSync('src/renderer3d/main3d.ts', 'utf8');
+const worldSim3dSrc = readFileSync('src/renderer3d/worldSim3d.ts', 'utf8'); // S10d: tickDogs sống ở đây
 const dog3dSrc = readFileSync('src/renderer3d/dog3d.ts', 'utf8');
 const indexHtml = readFileSync('index.html', 'utf8');
 const autotest3d = readFileSync('src/renderer3d/autotest3d.ts', 'utf8');
 const sfx3d = readFileSync('src/renderer3d/sfx3d.ts', 'utf8');
-check('main3d imports dog3d (DOG3D + tickDog3D + registerDogSave)',
-  main3d.includes("from './dog3d'") && main3d.includes('DOG3D') && main3d.includes('tickDog3D') && main3d.includes('registerDogSave'),
-  '');
+check('main3d imports dog3d (DOG3D + registerDogSave); worldSim imports tickDog3D (S10d)',
+  main3d.includes("from './dog3d'") && main3d.includes('DOG3D') && main3d.includes('registerDogSave')
+  && worldSim3dSrc.includes('tickDog3D'), '');
 // O2a: tickDogs passes the S3 zombie index into tickDog3D, and
 // dog3d queries it (radius = barkRadius) with the old full scan
 // kept as the fallback when no index is given.
 {
-  const callAt = main3d.indexOf('tickDog3D(d, dt, {');
-  const callSlice = callAt >= 0 ? main3d.slice(callAt, callAt + 300) : '';
-  check('O2a: main3d tickDogs passes zombieIndex to tickDog3D',
+  const callAt = worldSim3dSrc.indexOf('tickDog3D(d, dt, {');
+  const callSlice = callAt >= 0 ? worldSim3dSrc.slice(callAt, callAt + 300) : '';
+  check('O2a: worldSim tickDogs passes zombieIndex to tickDog3D (S10d)',
     callSlice.includes('zombieIndex,'), callSlice.slice(0, 120));
 }
 check('O2a: dog3d queries the zombie index (barkRadius) + keeps the fallback scan',
@@ -547,10 +548,10 @@ check('main3d defines modalDog + openDogModal + renderDogModal',
 check('main3d dog modal wires feed / release / give / take',
   main3d.includes("btn-dog-feed") && main3d.includes("btn-dog-release")
   && main3d.includes('data-dog-give') && main3d.includes('data-dog-take'), '');
-check('main3d animate steps dogs every frame (tickDogs)',
-  main3d.includes('tickDogs(dt, elapsed);'), '');
-check('main3d dog death returns the bag + toasts the loss',
-  main3d.includes('đã chết — zombie cắn chết chó của bạn'), '');
+check('main3d animate steps dogs every frame (worldSim.tickDogs, S10d)',
+  main3d.includes('worldSim.tickDogs(dt, elapsed);'), '');
+check('worldSim dog death returns the bag + toasts the loss (S10d)',
+  worldSim3dSrc.includes('đã chết — zombie cắn chết chó của bạn'), '');
 check('index.html has the dog modal (modal-dog + feed/release + lists)',
   indexHtml.includes('id="modal-dog"') && indexHtml.includes('id="btn-dog-feed"')
   && indexHtml.includes('id="btn-dog-release"') && indexHtml.includes('id="dog-player-list"')

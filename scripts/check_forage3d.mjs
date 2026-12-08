@@ -577,10 +577,10 @@ check('wiring: forage advances the clock 30 game-minutes + medical tick',
   sliceBetween(forage3d, 'export function tryForageInteract3D', 'export function registerForageInteracts').includes('advanceMedical(FORAGE3D.minutes)'), '');
 check('wiring: forage prompt shows on park/grass landuse',
   /id: 'forage', priority: 95, group: 'terrain'/.test(forage3d) && forage3d.includes("prompt: () => '🌿 [E] Hái lượm (30 phút)'"), '');
-check('wiring: traps tick every frame on day change (tickTrapDays in animate)',
-  main3d.includes('tickTrapDays();'), '');
-check('wiring: trap rolls on approach (checkTrapOnApproach in animate)',
-  main3d.includes('checkTrapOnApproach(nearT)'), '');
+check('wiring: traps tick every frame on day change (worldSim.tickTrapDays in animate, S10d)',
+  main3d.includes('worldSim.tickTrapDays();'), '');
+check('wiring: trap rolls on approach (worldSim.checkTrapOnApproach in animate, S10d)',
+  main3d.includes('worldSim.checkTrapOnApproach(nearT)'), '');
 check('wiring: trap collect gives meat + pelt/feather, 50% break (trapBreaksAfterCatch3D)',
   forage3d.includes('trapBreaksAfterCatch3D(Math.random)') && main3d.includes("'rabbit_pelt'") && main3d.includes("'feather'"), '');
 check('wiring: baiting prefers worms, then berries (trap bait)',

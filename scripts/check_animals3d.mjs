@@ -485,6 +485,7 @@ check('spoil: raw_meat 2 days (butchered meat rots on the cooking3d clock)',
 
 // --- static wiring ---------------------------------------------------------------
 const main3d = readFileSync('src/renderer3d/main3d.ts', 'utf8');
+const worldSim3dSrc = readFileSync('src/renderer3d/worldSim3d.ts', 'utf8'); // S10d: tickFrame + trickle sống ở đây
 const combatSrc = readFileSync('src/renderer3d/combat3d.ts', 'utf8'); // S10b: performAttack + throwMolotov sống ở đây
 const world3d = readFileSync('src/renderer3d/world3d.ts', 'utf8');
 const animals3dSrc = readFileSync('src/renderer3d/animals3d.ts', 'utf8');
@@ -507,11 +508,11 @@ check('wiring: world3d hitAnimalNear leaves a carcass (no meat straight to the b
   world3d.includes('this.carcasses.push(') && world3d.includes('pruneCarcasses3D'), '');
 check('wiring: world3d restores stored animals + nearestCarcass for [E] butcher',
   world3d.includes('restoreAnimals(') && world3d.includes('nearestCarcass('), '');
-check('wiring: main3d passes night + noises + zombies to worldMgr.update',
-  main3d.includes('isNight: isAnimalNightHour3D(') && main3d.includes('noises: noiseEvents') &&
-  main3d.includes('noiseEvents = [];'), '');
-check('wiring: main3d passes zombieIndex to worldMgr.update for animals (O1a)',
-  sliceBetween(main3d, 'worldMgr.update(', 'noiseEvents = [];').includes('zombieIndex,'), '');
+check('wiring: worldSim passes night + noises + zombies to worldMgr.update (S10d)',
+  worldSim3dSrc.includes('isNight: isAnimalNightHour3D(') && worldSim3dSrc.includes('noises: this.sim.noiseEvents') &&
+  worldSim3dSrc.includes('this.sim.clearNoiseEvents()'), '');
+check('wiring: worldSim passes zombieIndex to worldMgr.update for animals (O1a, S10d)',
+  sliceBetween(worldSim3dSrc, 'worldMgr.update(', 'clearNoiseEvents()').includes('zombieIndex,'), '');
 check('wiring: world3d forwards zombieIndex to tickAnimal3D (O1a)',
   world3d.includes('zombieIndex: animalOpts?.zombieIndex'), '');
 check('wiring: animalThreat3D queries the zombie index, fallback scan kept (O1a)',
@@ -571,9 +572,9 @@ check('wiring: butcher needs a sharp blade (Katana/Rìu) or shows the toast',
   sliceBetween(animals3dSrc, 'export function tryButcherInteract3D', 'export function registerButcherInteracts').includes('findButcherTool3D'), '');
 check('wiring: trap density counts real live animals (countAnimalsNear3D)',
   sliceBetween(main3d, 'function trapSite(', 'function tickTrapDays').includes('countAnimalsNear3D(worldMgr.animals'), '');
-check('wiring: respawn trickle tops rabbits up + one doe when the herd is gone',
-  main3d.includes('trickleAnimals()') && main3d.includes('rabbitCountForDay3D(state.day)') &&
-  main3d.includes("worldMgr.spawnAnimal('deer', spot.x, spot.z, { sex: 'doe' })"), '');
+check('wiring: respawn trickle tops rabbits up + one doe when the herd is gone (S10d)',
+  worldSim3dSrc.includes('this.trickleAnimals()') && worldSim3dSrc.includes('rabbitCountForDay3D(this.sim.state.day)') &&
+  worldSim3dSrc.includes("this.sim.worldMgr.spawnAnimal('deer', spot.x, spot.z, { sex: 'doe' })"), '');
 check('wiring: save stores animals + carcasses, load merges them (no version bump)',
   animals3dSrc.includes('return { animals: h.animals(), animalCarcasses: h.carcasses() }') &&
   animals3dSrc.includes('mergeAnimalSave(h.animals(), data.animals') &&

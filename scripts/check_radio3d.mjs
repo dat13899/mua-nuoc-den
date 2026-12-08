@@ -186,6 +186,7 @@ assert(directionName(1, 0) === 'Đông' && directionName(0, 1) === 'Nam' && dire
 
 // --- 9) wiring tĩnh ---------------------------------------------------------
 const main = readFileSync('src/renderer3d/main3d.ts', 'utf8');
+const worldSim = readFileSync('src/renderer3d/worldSim3d.ts', 'utf8'); // S10d: heli pull/linger sống ở đây
 const world = readFileSync('src/renderer3d/world3d.ts', 'utf8');
 const radioSrc = readFileSync('src/renderer3d/radio3d.ts', 'utf8');
 const weather = readFileSync('src/renderer3d/weather3d.ts', 'utf8');
@@ -206,8 +207,8 @@ assert(world.includes('heliWillFly(day)'), 'heli trigger must use the determinis
 assert(weather.includes('rainWillFall(day)'), '06:00 rain must use the deterministic rainWillFall schedule');
 assert(main.includes('policeRadioSpot') && main.includes("p.kind === 'police'"), 'fixed police radio must come from a police POI');
 assert(main.includes('radio.bunkerTaken') && main.includes('radio.policeTaken'), 'both fixed radios must be tracked once-only');
-assert(main.includes('heliLingerUntilAbsMin'), 'heli linger group must be tracked in radio state');
-assert(main.includes('RADIO3D.heliPullRadius'), 'heli must pull zombies within 40m toward the player');
+assert(radioSrc.includes('heliLingerUntilAbsMin') && worldSim.includes('this.sim.radio.heliLingerUntilAbsMin = this.nowAbsMin() + RADIO3D.heliLingerMin'), 'heli linger group must be tracked in radio state');
+assert(worldSim.includes('RADIO3D.heliPullRadius'), 'heli must pull zombies within 40m toward the player');
 assert(count(main, 'modalRadio') >= 3, 'modal-radio must be wired (const + ALL_MODALS + button)');
 assert(main.includes("getElementById('btn-radio')"), 'HUD must have a radio button handler');
 assert(world.includes('durationSec') && world.includes('heliNoiseRadius'), 'world3d triggerHelicopter must accept deep-heli duration/noise');

@@ -180,6 +180,7 @@ check('place: out of bounds refused', !canPlaceBarrelAt3D(10.5, 20.5, { ...openW
 
 // --- static wiring: main3d.ts + README.md ---
 const main3d = readFileSync('src/renderer3d/main3d.ts', 'utf8');
+const worldSim3dSrc = readFileSync('src/renderer3d/worldSim3d.ts', 'utf8'); // S10d: rain tick sống ở đây
 const forage3d = readFileSync('src/renderer3d/forage3d.ts', 'utf8'); // S5: trap entry lives here
 const rainbarrelSrc = readFileSync('src/renderer3d/rainbarrel3d.ts', 'utf8'); // S6c2: rain-barrel entry lives here
 const farmingSrc = readFileSync('src/renderer3d/farming3d.ts', 'utf8'); // S6c2: farm entry lives here
@@ -222,7 +223,7 @@ check('wire: barrel prompt lives in the rain-barrel registry entry (after trap, 
       && forage3d.includes('trapLabel3D') // trap entry prompt (forage3d)
       && rainbarrelSrc.includes('barrelLabel3D') && farmingSrc.includes('plotLabel3D(p)');
   })(), 'prompt order wrong (must be trap -> barrel -> plot)');
-check('wire: rain tick uses the live rain flag (no fresh roll)', main3d.includes('tickRainBarrelsHere()') && /fxMgr\.raining/.test(main3d.slice(main3d.indexOf('function tickRainBarrelsHere'), main3d.indexOf('function tickRainBarrelsHere') + 1200)), 'no live-rain tick');
+check('wire: rain tick uses the live rain flag (no fresh roll, S10d)', main3d.includes('worldSim.tickRainBarrelsHere()') && /this\.sim\.fxMgr\.raining/.test(worldSim3dSrc.slice(worldSim3dSrc.indexOf('tickRainBarrelsHere()'), worldSim3dSrc.indexOf('tickRainBarrelsHere()') + 1200)), 'no live-rain tick');
 check('wire: barrel visuals rebuilt on loadZone', count(main3d, 'refreshBarrelVisuals()') >= 3, `only ${count(main3d, 'refreshBarrelVisuals()')} calls`);
 check('wire: saveGame serialises rainBarrels', main3d.includes('rainBarrels'), 'no save field');
 check('wire: loadZone merges saved barrels', rainbarrelSrc.includes('mergeRainBarrelSave([], data.rainBarrels'), 'no merge on load');

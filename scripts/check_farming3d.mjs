@@ -249,8 +249,8 @@ check('wiring: registry routes farming (90) then fishing-cast (100)',
     const pri = (id) => regPairs.find(([i]) => i === id)?.[1] ?? -1;
     return pri('farm') === 90 && pri('fishing-cast') === 100 && farmingSrc.includes('act: (_t, ctx) => { tryFarmInteract3D(ctx); }') && farmingSrc.includes('act: (_t, ctx) => { tryFish3D(ctx); }');
   })(), '');
-check('wiring: plots grow on day change (tickFarmDays in animate)',
-  main3d.includes('tickFarmDays();'), '');
+check('wiring: plots grow on day change (worldSim.tickFarmDays in animate, S10d)',
+  main3d.includes('worldSim.tickFarmDays();'), '');
 check('wiring: HUD warns when crops are ripe / thirsty',
   main3d.includes('Rau đã chín') && main3d.includes('Cây cần tưới nước'), '');
 check('wiring: save stores plots + farm clock without a version bump',

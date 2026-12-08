@@ -24,17 +24,17 @@ import {
 import { canChangeFloor, nearStairwell } from '../floors';
 import { containerLootStatus, openContainerLoot, registerContainerInteracts, registerLootSave, stampContainerLooted, type ContainerInteractHost, type LootSaveHost } from './loot3d';
 import {
-  advancePlots, canDigAt3D, CROPS3D, growthStage3D, isMature3D, registerFarmInteracts,
+  canDigAt3D, CROPS3D, growthStage3D, isMature3D, registerFarmInteracts,
   registerFarmSave, registerFishingInteracts, resolveFishing3D, tryFish3D, type FarmInteractHost, type FarmSaveHost, type FishingInteractHost, type Plot3D } from './farming3d';
 import {
-  advanceTraps, canPlaceTrapAt3D,
-  registerForageInteracts, registerTrapInteracts, registerTrapSave, tickTrapDay, toxicMushroomEat3D, trapAnimalById3D,
+  canPlaceTrapAt3D,
+  registerForageInteracts, registerTrapInteracts, registerTrapSave, toxicMushroomEat3D, trapAnimalById3D,
   trapAnimalBonus3D, TRAP_KIND_NAME_3D,
   TRAPS3D, tryForageInteract3D, tryTrapInteract3D, type ForageInteractHost, type Trap3D, type TrapInteractHost, type TrapSaveHost } from './forage3d';
 import {
   RAINBARREL3D, barrelsForZone, canCraftRainBarrel,
   canPlaceBarrelAt3D,
-  newRainBarrel3D, registerRainBarrelInteracts, registerRainBarrelSave, tickRainBarrels, type RainBarrel3D, type RainBarrelInteractHost, type RainBarrelSaveHost } from './rainbarrel3d';
+  newRainBarrel3D, registerRainBarrelInteracts, registerRainBarrelSave, type RainBarrel3D, type RainBarrelInteractHost, type RainBarrelSaveHost } from './rainbarrel3d';
 import { projectZombieDots } from './mapDots';
 import { projectDots } from './mapDots';
 import { createBuildingIndex, type BuildingIndex } from './spatial3d';
@@ -75,14 +75,13 @@ import { LivingWorld3D, registerBunkerInteracts, registerHelicopterHourly, regis
 import {
   ANIMALS3D, ANIMAL_NAME_3D, animalsForZone,
   carcassesForZone, countAnimalsNear3D,
-  isAnimalNightHour3D,
-  pickAnimalSpawn3D, rabbitCountForDay3D, registerAnimalSave, registerButcherInteracts, snapshotAnimalStore, snapshotCarcassStore,
+  registerAnimalSave, registerButcherInteracts, snapshotAnimalStore, snapshotCarcassStore,
   type AnimalCarcass3D, type AnimalKind3D, type AnimalSaveHost, type ButcherInteractHost, type PlacedAnimalSave, type PlacedCarcassSave } from './animals3d';
 // loop10-dog: chó đồng hành thuần hóa bằng Thịt tươi (pure module).
 import {
   DOG3D, dogBagAdd3D, dogBagRemove3D, dogBagWeightKg3D,
   feedDog3D, feedTamedDog3D, newDog3D, registerDogHourly, registerDogInteracts, registerDogSave, releaseDog3D,
-  tickDog3D, wildDogCountForZone,
+  wildDogCountForZone,
   type DogHourlyHost, type DogInteractHost, type DogSaveHost, type DogState,
 } from './dog3d';
 import { Coop3DManager, initMobileTouch3D } from './mobileAndCoop3d';
@@ -95,6 +94,8 @@ import {
   zombieTierFor, type PopKind, type ZombiePop, type ZombiePopHourlyHost, type ZombiePopSaveHost,
 } from './zombiePop3d';
 import { ZombieSim3D, type ZombieSimHost, type ZombieStepFrame } from './zombieSim3d';
+import type { Sim } from './sim3d';
+import { WorldSim, type WorldSimHost } from './worldSim3d';
 import {
   RADIO3D, RADIO_ITEMS, freshRadio3d,
   rainWillFall, registerPoliceRadioInteracts, registerRadioHourly, registerRadioSave,
@@ -169,7 +170,7 @@ import {
   STORM3D, freshSiege3d,
   registerSiegeHourly, registerSiegeSave,
   siegeNightOngoing,
-  siegeWillHappen, stormBarrelFillMult,
+  siegeWillHappen,
   stormWillHappen,
   type SiegeHourlyHost, type SiegeSaveHost, type SiegeState3D,
 } from './siege3d';
@@ -1037,12 +1038,6 @@ let escapeAnchorMissing = false;
  *  (tính lại mỗi lần loadZone từ map.pois kind 'police'); null khi
  *  quận không có đồn công an nào. */
 let policeRadioSpot: PoliceRadioSpot | null = null;
-/** Trực thăng có đang bay không (nhịp trước) — để phát hiện lúc nó
- *  vừa bay đi và để lại nhóm zombie lảng vảng gần người chơi. */
-let heliWasActive = false;
-/** Tích lũy giây thật giữa 2 lần kéo zombie về phía người chơi
- *  trong lúc trực thăng bay (mỗi ~1s kéo 1 nhịp 40m). */
-let heliPullAcc = 0;
 /** Phút game tuyệt đối hiện tại (mốc cho vết thương / Knox / kháng sinh). */
 function nowAbsMin(): number { return absoluteGameMinutes(state.day, state.gameMinutes); }
 /** Tiến thời gian y tế thêm dtMin phút game, áp HP và cập nhật gương
@@ -1554,7 +1549,6 @@ let nextTrapId = 1;
 // old saves have no `animals` field and just spawn fresh).
 let animalStore: PlacedAnimalSave[] = [];
 let animalCarcasses: PlacedCarcassSave[] = [];
-let animalTrickleT = 0;
 
 // --- Companion dogs (loop10-dog) -------------------------------------------
 // Dogs live in THIS plain array in main3d.ts — NOT in worldMgr (its
@@ -1663,7 +1657,7 @@ function refreshTetLanterns(): void {
   tetLanterns = group;
 }
 /** Absolute game-minutes of the last rain-fill tick (see
- *  tickRainBarrelsHere). */
+ *  WorldSim.tickRainBarrelsHere in worldSim3d.ts). */
 let barrelLastAbsMin = 0;
 const barrelGroup = new THREE.Group();
 scene.add(barrelGroup);
@@ -1741,32 +1735,6 @@ function placementWorld(): { isWater(x: number, z: number): boolean; isInsideBui
   };
 }
 
-/**
- * Fill every barrel from the elapsed game time while it rains.
- * Called every frame in animate, next to tickFarmDays /
- * tickTrapDays; catches natural rollover, sleep +4h and debug day
- * jumps alike (elapsed is capped at 2 game-days so a huge debug
- * jump cannot flood a barrel in one frame). The rain flag is the
- * LIVE fxMgr.raining — never a fresh roll (rain is decided once
- * per day at 06:00 by rainWillFall, so the radio forecast stays
- * true). Barrels in other zones fill too: rain falls everywhere.
- */
-function tickRainBarrelsHere(): void {
-  if (!currentMap) return;
-  const now = nowAbsMin();
-  if (barrelLastAbsMin <= 0) { barrelLastAbsMin = now; return; }
-  const elapsedMin = Math.max(0, Math.min(now - barrelLastAbsMin, 2 * 24 * 60));
-  barrelLastAbsMin = now;
-  if (elapsedMin <= 0 || !fxMgr.raining) return;
-  const before = rainBarrels.reduce((s, b) => s + Math.floor(b.water), 0);
-  // loop7-siege: thùng mưa hứng nhanh gấp đôi trong siêu bão (+8/giờ).
-  tickRainBarrels(rainBarrels, elapsedMin / 60, true, stormBarrelFillMult(stormWillHappen(state.day)));
-  const after = rainBarrels.reduce((s, b) => s + Math.floor(b.water), 0);
-  if (after !== before) {
-    barrelVersion++;
-    refreshBarrelVisuals();
-  }
-}
 let traderVisualKey = '';
 function refreshTraderVisual(): void {
   trader = ensureTraderForDay(trader, state.day);
@@ -1955,61 +1923,6 @@ function trapSite(t: Trap3D): { siteBonus: number; animalBonus: number } {
   return { siteBonus: t.siteBonus ?? 0, animalBonus: trapAnimalBonus3D(animals) };
 }
 
-/** Advance traps to the current day (called every frame in animate,
- *  next to tickFarmDays; catches natural rollover, sleep +4h and
- *  debug day jumps alike). Traps in other zones roll too — a trap
- *  keeps working while the player is away. */
-function tickTrapDays(): void {
-  if (!currentMap || state.day <= trapLastDay) return;
-  const days = state.day - trapLastDay;
-  const caught = advanceTraps(forageTraps, days, state.day, effSurvivalLevel(), trapSite, Math.random);
-  trapLastDay = state.day;
-  if (caught.length > 0) {
-    trapVersion++;
-    refreshTrapVisuals();
-    for (const t of caught) showToast(`🪤 ${TRAP_KIND_NAME_3D[t.kind]} đã dính ${trapAnimalById3D(t.caught!).name}! Quay lại thu hoạch [E].`);
-  }
-}
-
-/** A trap whose daily check is due rolls the moment the player
- *  walks up to it (so a trap placed yesterday catches when you
- *  come back to check it, not only at midnight). */
-function checkTrapOnApproach(t: Trap3D): void {
-  if (t.caught || !t.bait || t.lastCheckDay >= state.day) return;
-  const caught = tickTrapDay([t], state.day, effSurvivalLevel(), trapSite, Math.random);
-  if (caught.length > 0) {
-    trapVersion++;
-    refreshTrapVisuals();
-    showToast(`🪤 ${TRAP_KIND_NAME_3D[t.kind]} đã dính ${trapAnimalById3D(t.caught!).name}! Bấm [E] thu hoạch.`);
-  }
-}
-
-/** Respawn trickle (loop6-animals): every 30 real seconds, top the
- *  population back up — one rabbit when below the day's target, or
- *  one lone doe when the herd is entirely gone (wiped out by the
- *  player). New animals appear on grass at least 60 m from the
- *  player (out of sight, like the zombie respawn trickle's 60 m). */
-function trickleAnimals(): void {
-  if (!currentMap) return;
-  const live = worldMgr.animals.filter((a) => a.alive);
-  const rabbits = live.filter((a) => a.kind === 'rabbit').length;
-  const deer = live.filter((a) => a.kind !== 'rabbit').length;
-  const wantRabbit = rabbits < rabbitCountForDay3D(state.day);
-  const wantDoe = deer === 0;
-  if (!wantRabbit && !wantDoe) return;
-  const grassPolys = (currentMap.landuse ?? []).filter((lu) => lu.kind === 'park' || lu.kind === 'grass');
-  if (grassPolys.length === 0) return;
-  const spot = pickAnimalSpawn3D(() => {
-    const lu = grassPolys[Math.floor(Math.random() * grassPolys.length)];
-    const bb = polyBBox(lu.poly);
-    return { x: bb.minX + Math.random() * (bb.maxX - bb.minX), z: bb.minY + Math.random() * (bb.maxY - bb.minY) };
-  }, (x, z) => isOnForageGround(x, z) && !insideAnyWater(currentMap!, x, z) && !hitBuildingFast(currentMap!, x, z),
-  player.x, player.z, ANIMALS3D.respawnMinPlayerDist);
-  if (!spot) return;
-  if (wantRabbit) worldMgr.spawnAnimal('rabbit', spot.x, spot.z);
-  else worldMgr.spawnAnimal('deer', spot.x, spot.z, { sex: 'doe' });
-}
-
 // --- Campfire & cooking (loop2-cooking) ------------------------------------
 // Campfires live in memory + save (fields `cookingCampfires` /
 // `cookingSpoil`, no SAVE_VERSION bump — old saves just load with
@@ -2191,19 +2104,6 @@ function effSurvivalLevel(): number {
   return deep.skills.survival.level + (state.traits.includes('outdoorsman') ? 2 : 0);
 }
 
-/** Advance plots to the current day (called every frame in animate;
- *  catches natural rollover, sleep +4h and debug day jumps alike). */
-function tickFarmDays(): void {
-  if (!currentMap || state.day <= farmLastDay) return;
-  const days = state.day - farmLastDay;
-  advancePlots(farmPlots, days, fxMgr.raining, effSurvivalLevel());
-  farmLastDay = state.day;
-  farmVersion++;
-  refreshPlotMeshes();
-  const ripe = plotsHere().filter(isMature3D).length;
-  if (ripe > 0) showToast(`🌱 Có ${ripe} luống rau đã chín — về thu hoạch!`);
-}
-
 const player = { x: 0, z: 0, yaw: 0 };
 // PILLAR A4 — tầng hiện tại của người chơi (0 = mặt đất; y =
 // tầng × 3.2m). Zombie + chó + thú chỉ sống ở tầng trệt, nên mọi
@@ -2272,6 +2172,83 @@ const state = {
   dead: false,
   tut: [false, false, false, false, false], // 5 tutorial steps matching 2D!
 };
+
+// --- Sim context (S10d) -----------------------------------------------------
+// 1 struct gom state dùng chung (sim3d.ts) — các system nhận `sim`
+// thay vì đọc `let` toàn cục. Getter đọc binding sống lúc gọi nên
+// loadZone gán lại mảng mới vẫn đúng; get/set trỏ về cùng `let` mà
+// save fragment (S8) dùng. `activeDog` khai báo sau đây (4270) nhưng
+// getter chỉ chạy khi chơi nên không dính TDZ.
+const sim: Sim = {
+  state,
+  player,
+  get currentMap() { return currentMap; },
+  get playerFloor() { return playerFloor; },
+  get zombies() { return zombies; },
+  get dogs() { return dogs; },
+  get farmPlots() { return farmPlots; },
+  get forageTraps() { return forageTraps; },
+  get rainBarrels() { return rainBarrels; },
+  get radio() { return radio; },
+  get noiseEvents() { return noiseEvents; },
+  clearNoiseEvents() { noiseEvents = []; },
+  inv,
+  combat,
+  zombieSim,
+  zombieIndex,
+  worldMgr,
+  fxMgr,
+  interiorMgr,
+  coopMgr,
+  get farmLastDay() { return farmLastDay; },
+  set farmLastDay(d: number) { farmLastDay = d; },
+  get trapLastDay() { return trapLastDay; },
+  set trapLastDay(d: number) { trapLastDay = d; },
+  get barrelLastAbsMin() { return barrelLastAbsMin; },
+  set barrelLastAbsMin(v: number) { barrelLastAbsMin = v; },
+  get farmVersion() { return farmVersion; },
+  set farmVersion(v: number) { farmVersion = v; },
+  get trapVersion() { return trapVersion; },
+  set trapVersion(v: number) { trapVersion = v; },
+  get barrelVersion() { return barrelVersion; },
+  set barrelVersion(v: number) { barrelVersion = v; },
+  get dogVersion() { return dogVersion; },
+  set dogVersion(v: number) { dogVersion = v; },
+  get activeDog() { return activeDog; },
+  set activeDog(d: DogState | null) { activeDog = d; },
+};
+
+const worldSimHost: WorldSimHost = {
+  showToast,
+  survivalLevel: () => effSurvivalLevel(),
+  trapSite: (t) => trapSite(t),
+  nearestTrap: (maxD) => nearestTrap(maxD),
+  hitBuilding: (x, z) => hitBuildingFast(currentMap!, x, z),
+  inWater: (x, z) => insideAnyWater(currentMap!, x, z),
+  animalSpawnOk: (x, z) => isOnForageGround(x, z) && !insideAnyWater(currentMap!, x, z) && !hitBuildingFast(currentMap!, x, z),
+  spawnTracer,
+  refreshPlotMeshes,
+  refreshTrapVisuals,
+  refreshBarrelVisuals,
+  playBark,
+  playHurt,
+  removeDogMesh,
+  syncDogMesh: (d, elapsed) => {
+    const m = dogMeshes.get(d.id);
+    if (!m) return;
+    const moving = Math.hypot(d.vx, d.vz) > 0.1;
+    const bob = moving ? Math.abs(Math.sin(elapsed * 8 + d.phase)) * 0.06 : 0;
+    m.position.set(d.x, bob, d.z);
+    if (moving) m.rotation.y = Math.atan2(d.vx, d.vz);
+    const ring = m.userData.ring as THREE.Mesh | undefined;
+    if (ring) ring.visible = d.tamed;
+  },
+  itemName: (id) => ITEMS[id]?.name ?? id,
+  closeAllModals,
+  syncHud,
+  saveGame,
+};
+const worldSim = new WorldSim(sim, worldSimHost);
 
 let camMode: 'follow' | 'map' = 'follow';
 let timeMode: 'day' | 'sunset' | 'night' = 'day';
@@ -4214,71 +4191,6 @@ function ensureDogsForZone(zone: string): void {
  *  bites + mesh pose. Dead dogs drop their bag back into the
  *  player's bag as far as it fits (leftovers are lost — the toast
  *  names them, so nothing vanishes silently). */
-function tickDogs(dt: number, elapsed: number): void {
-  if (!currentMap) return;
-  for (let i = dogs.length - 1; i >= 0; i--) {
-    const d = dogs[i];
-    if (!d.alive) {
-      removeDogMesh(d.id);
-      dogs.splice(i, 1);
-      dogVersion++;
-      continue;
-    }
-    if ((d.zone ?? state.zoneSlug) !== state.zoneSlug) continue;
-    // PILLAR A4: chó KHÔNG leo cầu thang gỗ — người lên tầng thì
-    // chó thuần CHỜ Ở CHÂN CẦU THANG tầng trệt (đi theo điểm chờ,
-    // không theo lên); về tầng trệt thì đi theo lại như cũ. Chó
-    // hoang không đi theo ai nên không bị ảnh hưởng.
-    let followX = player.x, followZ = player.z;
-    if (playerFloor > 0 && d.tamed && state.currentBuilding >= 0 && currentMap) {
-      const st = interiorMgr.getStairwell(currentMap, state.currentBuilding);
-      if (st) { followX = st.x; followZ = st.y; }
-    }
-    const ev = tickDog3D(d, dt, {
-      px: followX,
-      pz: followZ,
-      zombies,
-      zombieIndex, // O2a: chó tìm zombie gần nhất qua index, không quét toàn mảng
-      isBlocked: (x, z) => hitBuildingFast(currentMap!, x, z) || insideAnyWater(currentMap!, x, z),
-    });
-    if (ev.bark) {
-      playBark();
-      combat.alert(d.x, d.z, DOG3D.barkPullRadius);
-      showToast(`🐕 ${d.name} sủa! Có zombie trong ${DOG3D.barkRadius}m — tiếng sủa kéo zombie trong ${DOG3D.barkPullRadius}m tới!`);
-    }
-    if (ev.died) {
-      const lost: string[] = [];
-      for (const st of [...d.bag]) {
-        let kept = 0;
-        for (let k = 0; k < st.qty; k++) {
-          if (addItem(st.id, 1)) kept++;
-          else break;
-        }
-        if (kept < st.qty) lost.push(`${st.qty - kept}× ${ITEMS[st.id]?.name ?? st.id}`);
-      }
-      showToast(`💀 ${d.name} đã chết — zombie cắn chết chó của bạn!${lost.length > 0 ? ` Đồ trong túi chó không mang hết được, mất: ${lost.join(', ')}.` : d.bag.length > 0 ? ' Đồ trong túi chó đã trả lại vào túi bạn.' : ''}`);
-      playHurt();
-      removeDogMesh(d.id);
-      dogs.splice(i, 1);
-      dogVersion++;
-      if (activeDog === d) {
-        activeDog = null;
-        closeAllModals();
-      }
-      syncHud(); saveGame(true);
-      continue;
-    }
-    const m = dogMeshes.get(d.id);
-    if (m) {
-      const moving = Math.hypot(d.vx, d.vz) > 0.1;
-      const bob = moving ? Math.abs(Math.sin(elapsed * 8 + d.phase)) * 0.06 : 0;
-      m.position.set(d.x, bob, d.z);
-      if (moving) m.rotation.y = Math.atan2(d.vx, d.vz);
-      const ring = m.userData.ring as THREE.Mesh | undefined;
-      if (ring) ring.visible = d.tamed;
-    }
-  }
-}
 
 // --- Dog modal ---------------------------------------------------------------
 let activeDog: DogState | null = null;
@@ -4409,7 +4321,7 @@ const trapHost: TrapInteractHost = {
   placeCheck: (x, z) => canPlaceTrapAt3D(x, z, placementWorld(), forageTraps.length),
   trapCount: () => forageTraps.length,
   blockedByContainerOrDoor: () => !!currentMap && !!(findNearestIndoorContainer() || findNearestDoor(currentMap)),
-  checkOnApproach: (t) => checkTrapOnApproach(t),
+  checkOnApproach: (t) => worldSim.checkTrapOnApproach(t),
   siteBonusAt: (x, z) => trapSiteBonusAt(x, z),
   animalBonus: (t) => trapSite(t).animalBonus,
   survivalLevel: () => effSurvivalLevel(),
@@ -6118,8 +6030,9 @@ async function startNewCharacterRun(): Promise<void> {
   puddleWet = 0;
   state.flashlightOn = false;
   document.getElementById('btn-flash')!.classList.remove('active');
-  heliWasActive = false;
-  heliPullAcc = 0;
+  // S10d: accumulator tick thế giới (trickle thú / kéo trực thăng)
+  // sống trong worldSim — reset ở đây khi chơi mới.
+  worldSim.reset();
   activeBarterNpc = -1;
   barterSelPlayer.clear();
   barterSelNpc.clear();
@@ -6186,7 +6099,6 @@ async function startNewCharacterRun(): Promise<void> {
   // loop7-sleep: fresh character, không đêm sàn cũ / mốc rượu cũ /
   // giờ báo thức cũ.
   sleepSave = freshSleepSave3D();
-  animalTrickleT = 0;
   worldMgr.clear();
   refreshSupplyDropVisuals();
   refreshCampfireVisuals();
@@ -6663,16 +6575,12 @@ function animate(): void {
     // loop7-seasonal: đèn lồng Tết theo ngày/quận hiện tại (key-guard
     // nên gọi mỗi frame vẫn rẻ — chỉ rebuild khi đổi ngày/quận).
     if (state.day !== tetLanternsDay || state.zoneSlug !== tetLanternsZone) refreshTetLanterns();
-    // loop1-farming: crops grow by whole days; a finished cast
-    // resolves here (moving >2.5 m from the cast spot cancels it).
-    tickFarmDays();
-    // loop4-forage: traps roll their daily check on day change, and
-    // a trap you walk up to rolls the moment you get close.
-    tickTrapDays();
-    // loop6-rainbarrel: barrels fill from the elapsed game time
-    // while it rains (live fxMgr.raining — no fresh roll).
-    tickRainBarrelsHere();
-    { const nearT = nearestTrap(3); if (nearT) checkTrapOnApproach(nearT); }
+    // S10d: tick ngày (luống/bẫy/thùng + roll bẫy khi tới gần) sống
+    // trong worldSim3d.ts — gọi đúng thứ tự cũ.
+    worldSim.tickFarmDays();
+    worldSim.tickTrapDays();
+    worldSim.tickRainBarrelsHere();
+    { const nearT = nearestTrap(3); if (nearT) worldSim.checkTrapOnApproach(nearT); }
     if (fishing) {
       if (Math.hypot(player.x - fishing.x, player.z - fishing.z) > 2.5) {
         fishing = null;
@@ -6765,62 +6673,10 @@ function animate(): void {
       });
     }
 
-    worldMgr.update(
-      dt, elapsed, player.x, player.z, currentMap,
-      (x, z) => hitBuildingFast(currentMap!, x, z),
-      (nx, nz, maxD) => {
-        // S3: NPC bắn zombie gần nhất — tra index thay vì quét toàn
-        // mảng; giữ `d < bd` (query trả `<= maxD`) nên zombie được
-        // chọn giống hệt, kể cả biên (đúng maxD vẫn loại).
-        let best: Zombie3D | null = null, bd = maxD;
-        for (const id of zombieIndex.queryRadius(nx, nz, maxD, npcQueryScratch)) {
-          const z = zombies[id];
-          if (!z?.alive) continue;
-          const d = Math.hypot(z.x - nx, z.z - nz);
-          if (d < bd) { bd = d; best = z; }
-        }
-        return best ? { x: best.x, z: best.z, hit: (dmg) => combat.damage(best!, dmg, 0, 0) } : null;
-      },
-      spawnTracer, (x: number, z: number, r: number) => combat.alert(x, z, r),
-      // loop6-animals: night window + this frame's loud noises +
-      // live zombies (animals flee zombies that wander close; a
-      // gunshot wakes sleepers). Noises are consumed here, then
-      // cleared so one shot does not wake animals forever.
-      {
-        isNight: isAnimalNightHour3D(Math.floor(state.gameMinutes / 60) % 24),
-        noises: noiseEvents,
-        zombies,
-        zombieIndex, // O1a: thú tra zombie đe dọa qua index, không quét toàn mảng
-        day: state.day,
-        onFled: (kind: AnimalKind3D) => showToast(`👀 Có ${ANIMAL_NAME_3D[kind]} hoang gần đây!`),
-      },
-    );
-    noiseEvents = [];
-    // loop6-animals: respawn trickle (rabbits back to the day's
-    // target, one doe when the herd is gone).
-    animalTrickleT += dt;
-    if (animalTrickleT >= ANIMALS3D.respawnIntervalSec) {
-      animalTrickleT = 0;
-      trickleAnimals();
-    }
-    // loop2-radio: trực thăng sâu — đang bay thì mỗi ~1s kéo zombie
-    // trong 40m về phía người chơi (tiếng ồn 130m đã kéo xa hơn
-    // trong world3d); vừa bay đi thì để lại nhóm nhỏ lảng vảng
-    // quanh người chơi trong 6 giờ game (kéo nhẹ mỗi giờ ở trên).
-    if (worldMgr.heliActive) {
-      heliPullAcc += dt;
-      if (heliPullAcc >= 1) { heliPullAcc = 0; combat.alert(player.x, player.z, RADIO3D.heliPullRadius); }
-      heliWasActive = true;
-    } else if (heliWasActive) {
-      heliWasActive = false;
-      radio.heliLingerUntilAbsMin = nowAbsMin() + RADIO3D.heliLingerMin;
-      for (let i = 0; i < 3; i++) {
-        const a = (i * 2.39996) % (Math.PI * 2);
-        combat.alert(player.x + Math.cos(a) * 10, player.z + Math.sin(a) * 10, 60);
-      }
-      showToast('🚁 Trực thăng đã bay xa — nhưng vài con zombie vẫn lảng vảng quanh đây, cẩn thận!');
-    }
-    coopMgr.tick(dt, player.x, player.z, state.hp, state.kills);
+    // S10d: tick thế giới sống (NPC/thú/trực thăng + trickle thú +
+    // trực thăng kéo zombie + tick co-op) sống trong worldSim3d.ts.
+    worldSim.tickFrame(dt, elapsed);
+>>>>>>> 32a3ca0 (S10d: Sim struct + world ticks sang worldSim3d.ts (main3d 9349 -> 9204 dong))
 
     // Driving OR walking
     if (drivingVehicle) {
@@ -7128,7 +6984,7 @@ function animate(): void {
     // loop10-dog: chó đi theo / lang thang / bỏ chạy + sủa báo zombie
     // + zombie cắn chó (chạy sau vòng zombie để alertZombies của
     // tiếng sủa tính trên vị trí zombie mới nhất).
-    tickDogs(dt, elapsed);
+    worldSim.tickDogs(dt, elapsed);
   } else {
     // Not playing (dead, a modal is open, or back at the menu): the
     // prompt is only refreshed inside the gate above, so hide it here
@@ -7374,8 +7230,8 @@ function advanceClockNatural(minutes: number): void {
     state.gameMinutes += step;
     if (state.gameMinutes >= 24 * 60) { state.gameMinutes -= 24 * 60; state.day++; showToast(`🌅 Ngày ${state.day} tại Hà Nội 2026`); }
     remaining -= step;
-    tickFarmDays();
-    tickTrapDays();
+    worldSim.tickFarmDays();
+    worldSim.tickTrapDays();
     const curHr = Math.floor(state.gameMinutes / 60);
     if (curHr !== prevHr) runHourlyTick(prevAbs, curHr);
   }
@@ -7408,8 +7264,8 @@ function debugBurnOutCampfires(): void {
 function debugNextDay(): void {
   if (gamePhase !== 'playing') { showToast('⚠️ Debug: bắt đầu chơi rồi mới qua ngày!'); return; }
   debugSetDay(state.day + 1);
-  tickTrapDays();
-  tickFarmDays();
+  worldSim.tickTrapDays();
+  worldSim.tickFarmDays();
 }
 
 /** Debug: set the weather right now (sun or rain — the game has no storm
@@ -8554,7 +8410,7 @@ async function autotestDog(): Promise<AutotestOutcome> {
   const distBefore = Math.hypot(d.x - player.x, d.z - player.z);
   let distAfter = distBefore;
   for (let i = 0; i < 600; i++) {
-    tickDogs(0.05, i * 0.05);
+    worldSim.tickDogs(0.05, i * 0.05);
     distAfter = Math.hypot(d.x - player.x, d.z - player.z);
     if (distAfter < 8) break;
   }
@@ -8589,7 +8445,7 @@ async function autotestDog(): Promise<AutotestOutcome> {
   const zb: Zombie3D = { x: d.x + 5, z: d.z, vx: 0, vz: 0, hp: 70, maxHp: 70, speed: 3.0, kind: 'walker', scale: 1.0, alive: true, hitFlash: 0, atkCd: 0, phase: Math.random() * Math.PI * 2 };
   zombies.push(zb);
   zombieIndex.insert(zombies.length - 1, zb.x, zb.z); // S3
-  tickDogs(0.05, 0);
+  worldSim.tickDogs(0.05, 0);
   const barked = /sủa/.test(autotestLastToast());
   const zi = zombies.indexOf(zb);
   if (zi >= 0) zombies.splice(zi, 1);
