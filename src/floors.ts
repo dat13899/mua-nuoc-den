@@ -3,16 +3,12 @@
 
 import type { MapBuilding } from './mapData';
 import type { DoorInfo } from './interior';
-import type { WindowDef } from './windows';
 import { mulberry32, pointInPoly, polyBBox, polyCentroid } from './iso';
 
 export const FLOOR_HEIGHT_M = 3.2;
 export const MAX_FLOORS = 4;
 export const STAIR_SIZE_M = 1.6;
 export const STAIR_REACH = 2.0;
-export const SHEET_ROPE_REACH = 2.5;
-export const SHEET_ROPE_CLIMB_SEC = 1.4;
-export const SHEET_ROPE_MAX_HP = 40;
 
 export interface Stairwell {
   bIdx: number;
@@ -21,18 +17,6 @@ export interface Stairwell {
   w: number;
   h: number;
   maxFloors: number;
-}
-
-export interface SheetRope {
-  key: string;
-  bIdx: number;
-  winIdx: number;
-  topFloor: number;
-  groundX: number;
-  groundY: number;
-  topX: number;
-  topY: number;
-  hp: number;
 }
 
 /** Number of walkable floors derived from real OSM building height (1..4). */
@@ -91,51 +75,4 @@ export function nextFloorAfterStairs(currentFloor: number, maxFloors: number, pr
   if (maxFloors <= 1) return 0;
   if (preferDown) return currentFloor > 0 ? currentFloor - 1 : Math.min(maxFloors - 1, currentFloor + 1);
   return currentFloor + 1 < maxFloors ? currentFloor + 1 : 0;
-}
-
-/** Attach a sheet rope to an upper-floor window (topFloor >= 1). */
-export function createSheetRope(
-  bIdx: number,
-  winIdx: number,
-  win: WindowDef,
-  topFloor: number,
-): SheetRope | null {
-  if (topFloor < 1) return null;
-  return {
-    key: `${bIdx}:${winIdx}:${topFloor}`,
-    bIdx,
-    winIdx,
-    topFloor,
-    groundX: win.mid.x + win.nx * 0.9,
-    groundY: win.mid.y + win.ny * 0.9,
-    topX: win.mid.x - win.nx * 0.85,
-    topY: win.mid.y - win.ny * 0.85,
-    hp: SHEET_ROPE_MAX_HP,
-  };
-}
-
-export function canClimbSheetRope(
-  x: number,
-  y: number,
-  floor: number,
-  rope: SheetRope,
-): 'up' | 'down' | null {
-  if (rope.hp <= 0) return null;
-  if (floor === 0 && Math.hypot(x - rope.groundX, y - rope.groundY) <= SHEET_ROPE_REACH) {
-    return 'up';
-  }
-  if (floor === rope.topFloor && Math.hypot(x - rope.topX, y - rope.topY) <= SHEET_ROPE_REACH) {
-    return 'down';
-  }
-  return null;
-}
-
-/** Returns true if zombie pulling snapped the sheet rope. */
-export function damageSheetRope(rope: SheetRope, dmg: number): boolean {
-  rope.hp = Math.max(0, rope.hp - dmg);
-  return rope.hp <= 0;
-}
-
-export function isEntityVisibleOnFloor(entityFloor: number, viewerFloor: number): boolean {
-  return entityFloor === viewerFloor;
 }

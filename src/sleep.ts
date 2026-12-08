@@ -107,13 +107,6 @@ export interface SleepSpotCtx {
   hasSleepingBag?: boolean;
 }
 
-/** Pick the sleep spot from the player's position. */
-export function classifySleepSpot(ctx: SleepSpotCtx): SleepSpotKind {
-  if (ctx.nearBed) return ctx.hotelBed ? 'goodBed' : 'bed';
-  if (ctx.hasSleepingBag) return 'bed';
-  return ctx.insideBuilding ? 'floor' : 'ground';
-}
-
 // --- waking up sore ---------------------------------------------------------
 // A rough night leaves a sore neck (B42: poor surfaces "can leave you
 // sore in the neck"). Each consecutive rough night adds +5% to the
@@ -134,15 +127,6 @@ export function soreChanceFor(spot: SleepSpotKind, roughNights: number): number 
   return Math.min(1, base + bonus);
 }
 
-/** Roll the wake-up: true = wake up with a sore neck. */
-export function rollWakeSore(
-  spot: SleepSpotKind,
-  roughNights: number,
-  rng: () => number = Math.random,
-): boolean {
-  return rng() < soreChanceFor(spot, roughNights);
-}
-
 /** Rough-night counter after a natural wake: rough spots add one, a bed resets it. */
 export function roughNightsAfterWake(spot: SleepSpotKind, roughNights: number): number {
   return spot === 'floor' || spot === 'ground' ? roughNights + 1 : 0;
@@ -152,11 +136,4 @@ export function roughNightsAfterWake(spot: SleepSpotKind, roughNights: number): 
 /** GĐ58 save: consecutive rough nights (optional — old saves load at 0). */
 export interface SleepSave {
   roughNights: number;
-}
-
-/** Sanitize a loaded save (clamps to a non-negative integer, defaults to 0). */
-export function sleepFromSave(v: SleepSave | undefined): SleepSave {
-  if (!v) return { roughNights: 0 };
-  const n = Math.floor(v.roughNights);
-  return { roughNights: Number.isFinite(n) && n >= 0 ? n : 0 };
 }

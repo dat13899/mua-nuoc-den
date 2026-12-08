@@ -3,25 +3,10 @@
 // Screen: sx = (x - y) * cos30 * S, sy = (x + y) * sin30 * S - z * S.
 
 export const PX_PER_M = 16; // scene pixels per meter (player ~1.7m -> ~27px)
-const COS30 = Math.cos(Math.PI / 6); // 0.866
-const SIN30 = 0.5;
 
 export interface Pt {
   x: number;
   y: number;
-}
-
-export function worldToScreen(x: number, y: number, z = 0): Pt {
-  return {
-    x: (x - y) * COS30 * PX_PER_M,
-    y: (x + y) * SIN30 * PX_PER_M - z * PX_PER_M,
-  };
-}
-
-export function screenToWorld(sx: number, sy: number): Pt {
-  const a = sx / (COS30 * PX_PER_M);
-  const b = sy / (SIN30 * PX_PER_M);
-  return { x: (a + b) / 2, y: (b - a) / 2 };
 }
 
 /** signed polygon area (world coords, x east / y south) */

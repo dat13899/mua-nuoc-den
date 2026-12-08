@@ -406,9 +406,6 @@ export const BOOK_SKILLS: SkillId[] = [
   'tailoring', // GĐ15
 ];
 
-/** Vietnamese volume names (Zomboid: Beginner / Intermediate / Advanced / Expert / Master). */
-export const BOOK_VOLUME_NAMES = ['Sơ cấp', 'Trung cấp', 'Cao cấp', 'Chuyên gia', 'Bậc thầy'] as const;
-
 /** Item def id for one book: `book_<skill>_<volume>`. */
 export function bookDefId(skill: SkillId, volume: number): string {
   return `book_${skill}_${volume}`;
@@ -562,11 +559,6 @@ for (const skill of MAGAZINE_SKILLS) {
  */
 export const REMOVED_ITEM_IDS: readonly string[] = ['gun_cleaning_kit'];
 
-/** True when a def id belongs to an item removed from the game. */
-export function isRemovedItemId(defId: string): boolean {
-  return (REMOVED_ITEM_IDS as readonly string[]).includes(defId);
-}
-
 export interface ItemInstance {
   defId: string;
   /** weapon condition 0-100; 100 for everything else — except a car
@@ -657,22 +649,6 @@ export function effectiveWaterResist(def: ItemDef, inst: ItemInstance): number {
   if (base <= 0) return 0;
   return (base * Math.max(0, Math.min(100, inst.condition))) / 100;
 }
-export function wearPerHit(def: ItemDef): number {
-  return def.durability ? 100 / def.durability : 0;
-}
-
-export function isBroken(inst: ItemInstance): boolean {
-  const def = itemDef(inst);
-  return def.kind === 'weapon' && inst.condition <= 0;
-}
-
-/** Bare-hands attack (Zomboid punch: weak, short reach). */
-export const BARE_HANDS: { damage: number; range: number; cooldown: number; knockback: number } = {
-  damage: 5,
-  range: 1.2,
-  cooldown: 0.6,
-  knockback: 0.5,
-};
 
 // --- inventory -------------------------------------------------------------
 export class Inventory {
@@ -805,16 +781,6 @@ export class Inventory {
 
 // --- loot tables -----------------------------------------------------------
 export type ContainerType = 'fridge' | 'cupboard' | 'wardrobe' | 'shelf' | 'counter' | 'desk' | 'trunk';
-
-export const CONTAINER_NAME: Record<ContainerType, string> = {
-  fridge: 'Tủ lạnh',
-  cupboard: 'Tủ bếp',
-  wardrobe: 'Tủ quần áo',
-  shelf: 'Kệ',
-  counter: 'Quầy',
-  desk: 'Bàn làm việc',
-  trunk: 'Cốp xe',
-};
 
 interface LootEntry {
   id: string;
@@ -1269,64 +1235,6 @@ export const SCHOOL_LOOT: LootTable = {
     { id: 'backpack_school', w: 1, min: 1, max: 1 },
     { id: 'chips', w: 1, min: 1, max: 1 },
     { id: 'water', w: 1, min: 1, max: 1 },
-  ],
-};
-
-/**
- * GĐ11: police-station loot (used INSTEAD of the container's normal
- * table when the building is a police station — see
- * policeBuildingIndices in firearms.ts). The police are THE gun
- * source on this map: ~1 pistol per station, a shotgun now and then,
- * a rifle rarely, plus boxes of rounds. No gun store exists in the
- * OSM data, so this table carries the whole firearm economy.
- */
-export const POLICE_LOOT: LootTable = {
-  countMin: 1,
-  countMax: 3,
-  emptyChance: 0.2,
-  entries: [
-    { id: 'pistol_9mm', w: 3, min: 1, max: 1 },
-    { id: 'shotgun_12g', w: 1, min: 1, max: 1 },
-    { id: 'rifle_308', w: 0.5, min: 1, max: 1 },
-    { id: 'ammo_9mm', w: 5, min: 4, max: 12 },
-    { id: 'ammo_shell', w: 3, min: 2, max: 6 },
-    { id: 'ammo_308', w: 2, min: 2, max: 6 },
-    // GĐ56: cops smoke — cigarettes in the station (5-20 smokes a pack)
-    { id: 'cigarettes', w: 2, min: 5, max: 20 },
-    { id: 'bat', w: 1, min: 1, max: 1 },
-    { id: 'bandage', w: 1, min: 1, max: 2 },
-    { id: 'radio', w: 1, min: 1, max: 1 },
-  ],
-};
-
-/**
- * GĐ14: workshop loot (used INSTEAD of the container's normal table
- * when the container is a shelf/desk/counter inside a workshop
- * building — commercial or industrial, see isWorkshopBuilding in
- * metalworking.ts — and in lootFor's refill twin). This map has 23
- * commercial + 0 industrial buildings, so workshops are THE welding
- * source: sheet metal, gas, torches, plus the usual garage tools.
- * A steel pipe sometimes lies on the bench (a found one, not forged).
- */
-export const WORKSHOP_LOOT: LootTable = {
-  countMin: 1,
-  countMax: 3,
-  emptyChance: 0.1,
-  entries: [
-    { id: 'metal_sheet', w: 5, min: 1, max: 2 },
-    { id: 'gas_canister', w: 3, min: 1, max: 1 },
-    { id: 'welding_torch', w: 2, min: 1, max: 1 },
-    { id: 'scrap_metal', w: 3, min: 1, max: 2 },
-    { id: 'car_parts', w: 2, min: 1, max: 1 },
-    // GĐ57: a workshop is the best place for a spare battery / brake pads
-    { id: 'car_battery', w: 1.5, min: 1, max: 1 },
-    { id: 'brake_pads', w: 1.5, min: 1, max: 1 },
-    { id: 'hammer', w: 1, min: 1, max: 1 },
-    { id: 'saw', w: 1, min: 1, max: 1 },
-    { id: 'screwdriver', w: 2, min: 1, max: 1 },
-    { id: 'nails', w: 2, min: 2, max: 4 },
-    { id: 'pipe', w: 1, min: 1, max: 1 },
-    { id: 'plank', w: 1, min: 1, max: 1 },
   ],
 };
 

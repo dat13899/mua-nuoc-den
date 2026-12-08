@@ -74,8 +74,6 @@ export const CLOTHING3D: Record<string, ClothingDef> = {
   military_boots: { id: 'military_boots', slot: 'feet', block: 0.3, warmC: 1, wetBlock: 0.3, durabilityMax: 100, lootRate: 0.1 },
 };
 
-export const CLOTHING_IDS = Object.keys(CLOTHING3D);
-
 /** Độ bền trừ khi đỡ được 1 đòn, theo loại vết thương đã chặn. */
 export const CLOTHING_BLOCK_WEAR: Record<'scratch' | 'laceration' | 'bite', number> = {
   scratch: 6,
@@ -125,11 +123,6 @@ export function unwearClothing(worn: ClothingWorn, slot: ClothingSlot): WornClot
   const prev = worn[slot];
   worn[slot] = null;
   return prev;
-}
-
-/** Món đang mặc ở slot (null khi trống). */
-export function wornInSlot(worn: ClothingWorn, slot: ClothingSlot): WornClothingItem | null {
-  return worn[slot];
 }
 
 /** °C giữ ấm cộng dồn của đồ đang mặc. */

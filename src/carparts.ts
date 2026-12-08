@@ -133,11 +133,6 @@ export function rollCarParts(rng: () => number): Required<CarPartState> {
   };
 }
 
-/** Xác suất đề máy trượt do ắc-quy yếu: 0 ở 100% sạc → 50% ở 0% sạc. */
-export function batteryStartFailChance(battery: number): number {
-  return (1 - Math.max(0, Math.min(100, battery)) / 100) * 0.5;
-}
-
 /** Tốc độ tối đa giảm theo lốp: lốp xì -15% mỗi cái, gai mòn thêm tới -25%. */
 export function tireTopSpeedMult(flatTires: number, tireWear: number): number {
   const flatMult = 1 - 0.15 * flatTires;
@@ -159,69 +154,6 @@ export function tireGrip(tireWear: number): number {
 export function brakeDecelFor(brakes: number): number {
   const b = Math.max(0, Math.min(100, brakes)) / 100;
   return CARPARTS.brakeDecelMin + (CARPARTS.brakeDecelMax - CARPARTS.brakeDecelMin) * b;
-}
-
-/** Quãng đường phanh (m) từ `speed` m/s với phanh ở `brakes`% (v²/2a). */
-export function brakingDistance(speed: number, brakes: number): number {
-  return (speed * speed) / (2 * brakeDecelFor(brakes));
-}
-
-/** Đổi ắc-quy cần Cơ khí 1 + Điện 1 (B41: tháo Cơ khí 1, lắp + Điện 1). */
-export function canSwapBattery(mechanicsLevel: number, electricalLevel: number): boolean {
-  return mechanicsLevel >= CARPARTS.batteryMechanics && electricalLevel >= CARPARTS.batteryElectrical;
-}
-
-/** Thay má phanh cần Cơ khí 2 (B41). */
-export function canReplaceBrakes(mechanicsLevel: number): boolean {
-  return mechanicsLevel >= CARPARTS.brakeMechanics;
-}
-
-/**
- * Hao mòn khi lái: gọi sau mỗi bước lái thành công (xe đã di chuyển).
- * - động cơ mòn chậm theo km; gai lốp mòn theo km; phanh mòn theo
- *   thời gian đạp phanh (gấp đôi khi phanh gấp trên 15 m/s).
- * `speed` là tốc độ tuyệt đối hiện tại (m/s), `dt` là giây thật.
- */
-export function applyDriveWear(
-  car: { engine: number; tireWear?: number; brakes?: number },
-  movedM: number,
-  braking: boolean,
-  speed: number,
-  dt: number,
-): void {
-  car.engine = Math.max(0, car.engine - (CARPARTS.engineWearPer100m * movedM) / 100);
-  const wear = car.tireWear ?? 100;
-  car.tireWear = Math.max(0, wear - (CARPARTS.tireWearPer100m * movedM) / 100);
-  if (braking && speed > 0.5) {
-    const rate = speed > CARPARTS.brakeHardSpeed ? CARPARTS.brakeWearHardPerSec : CARPARTS.brakeWearPerSec;
-    car.brakes = Math.max(0, (car.brakes ?? 100) - rate * dt);
-  }
-}
-
-/**
- * Hao mòn khi cán zombie: gai lốp -1% mỗi lần cán; động cơ -1% khi
- * cán mạnh (trên 15 m/s — va chạm mạnh rung động cơ).
- */
-export function applyRunOverWear(car: { engine: number; tireWear?: number }, speed: number): void {
-  car.tireWear = Math.max(0, (car.tireWear ?? 100) - CARPARTS.tireWearPerRunOver);
-  if (speed > CARPARTS.engineWearRunOverSpeed) {
-    car.engine = Math.max(0, car.engine - CARPARTS.engineWearPerHardRunOver);
-  }
-}
-
-/**
- * Ắc-quy tự xả khi đỗ: gọi khi người chơi lên xe (ngày game hiện tại
- * `day`). Trả về % sạc đã mất; cập nhật `batteryDay` về ngày hiện tại
- * để lần sau chỉ tính từ đây (xe không ai động tới thì không cần tính).
- */
-export function applyBatterySelfDischarge(car: { battery?: number; batteryDay?: number }, day: number): number {
-  const b = car.battery ?? 100;
-  const last = car.batteryDay ?? day;
-  const days = Math.max(0, day - last);
-  const lost = CARPARTS.batteryDrainPerDay * days;
-  car.battery = Math.max(0, b - lost);
-  car.batteryDay = day;
-  return lost;
 }
 
 /** Sạc ắc-quy khi động cơ đang nổ: +% mỗi giây thật (máy phát). */

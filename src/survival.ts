@@ -116,8 +116,3 @@ export function clockLabel(totalMinutes: number): string {
   const mm = String(minute).padStart(2, '0');
   return `Ngày ${day} | ${hh}:${mm} ${isNight(hour) ? 'Đêm' : 'Ban ngày'}`;
 }
-
-/** Fill fraction 0..1 of a HUD stat bar (pure, so the check script can test it). */
-export function barFrac(value: number, max: number): number {
-  return Math.max(0, Math.min(1, value / max));
-}

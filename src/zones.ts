@@ -57,14 +57,6 @@ export interface ZonePortal {
   label: string;
 }
 
-export function parseManifest(raw: unknown): ZoneManifest {
-  const ids = new Set(Object.keys(ZONES));
-  const arr = (raw as { zones?: unknown } | null)?.zones;
-  const zones = Array.isArray(arr) ? (arr.filter((z) => typeof z === 'string' && ids.has(z)) as ZoneId[]) : [];
-  if (!zones.includes('hoang_cau')) zones.unshift('hoang_cau');
-  return { zones };
-}
-
 export function zoneAvailable(manifest: ZoneManifest, id: ZoneId): boolean {
   return manifest.zones.includes(id);
 }
@@ -124,22 +116,4 @@ export function findZonePortals(map: GameMap, manifest: ZoneManifest, from: Zone
     if (best) out.push({ to: ex.to, x: best.x, y: best.y, label: `Sang ${ZONES[ex.to].name}` });
   }
   return out;
-}
-
-export function portalAt(portals: ZonePortal[], x: number, y: number, radiusM = 12): ZonePortal | null {
-  let best: ZonePortal | null = null;
-  let bd = radiusM;
-  for (const p of portals) {
-    const d = Math.hypot(p.x - x, p.y - y);
-    if (d <= bd) {
-      bd = d;
-      best = p;
-    }
-  }
-  return best;
-}
-
-/** Storage key for one zone's saved state within a run (kept apart from the main save). */
-export function zoneStateKey(runSeed: number, id: ZoneId): string {
-  return `zomboid-hanoi-zone-v1:${runSeed}:${id}`;
 }

@@ -53,14 +53,8 @@
 
 /** HP của kính xe (một xe chỉ có 1 trạng thái kính chung, không chia từng cửa). */
 export const CAR_WINDOW_HP = 40;
-/** Thời gian đập kính xe (timed action, giây thật). */
-export const CAR_WINDOW_SMASH_TIME_SEC = 3;
-/** Tiếng kính xe vỡ vang xa (m) — bằng kính cửa sổ nhà trong game. */
-export const CAR_WINDOW_SMASH_NOISE_M = 25;
 /** Đập kính bằng tay không: xác suất trầy 1 tay. */
 export const CAR_WINDOW_BARE_HAND_CUT_CHANCE = 0.25;
-/** Kính vỡ để lọt 1/2 lượng mưa vào xe lúc lái. */
-export const CAR_WINDOW_RAIN_LEAK = 0.5;
 
 /** Trạng thái kính tối thiểu mà mọi hàm dưới đây cần (tránh cycle import CarState). */
 export interface CarWindowState {
@@ -76,32 +70,6 @@ export function windowHpOf(car: CarWindowState): number {
 /** True khi kính xe đã vỡ (HP <= 0). */
 export function windowBroken(car: CarWindowState): boolean {
   return windowHpOf(car) <= 0;
-}
-
-/** Đập vỡ hẳn kính xe (người chơi đập / zombie đập nát). */
-export function breakCarWindow(car: CarWindowState): void {
-  car.windowHp = 0;
-}
-
-/**
- * Zombie đập kính: trừ `dmg` HP kính. Trả về true khi cú này vừa làm
- * kính vỡ (đang nguyên → 0); false khi kính vẫn còn hoặc đã vỡ từ trước.
- */
-export function damageCarWindow(car: CarWindowState, dmg: number): boolean {
-  if (windowBroken(car)) return false;
-  const hp = Math.max(0, windowHpOf(car) - dmg);
-  car.windowHp = hp;
-  return hp <= 0;
-}
-
-/** Đập kính bằng tay không có bị trầy không (cầm vũ khí thì không bao giờ). */
-export function rollSmashCut(hasWeapon: boolean, rng: () => number): boolean {
-  return !hasWeapon && rng() < CAR_WINDOW_BARE_HAND_CUT_CHANCE;
-}
-
-/** Tay nào bị trầy khi đập kính tay không (trái / phải 50-50). */
-export function smashCutPart(rng: () => number): 'armL' | 'armR' {
-  return rng() < 0.5 ? 'armL' : 'armR';
 }
 
 /** Điền HP kính cho xe chưa có (spawn cũ / save cũ) — kính còn nguyên. */

@@ -55,12 +55,6 @@ export const ELECTRICAL = {
 } as const;
 
 /** A motion sensor placed on a door (building index + last alert time). */
-export interface MotionSensor {
-  bIdx: number;
-  /** game-minute of the last alert (placement sets this to "cooldown
-   * already passed", so a sensor trips at once if a zombie is there). */
-  lastAlertMin: number;
-}
 
 /** Hotwiring needs Mechanics 1 (GĐ9) OR Electrical 1 (GĐ14, Zomboid). */
 export function canHotwireEither(mechanicsLevel: number, electricalLevel: number): boolean {
@@ -83,46 +77,4 @@ export function electricalTimeMult(electricalLevel: number): number {
 /** Generator condition restored by one repair (+30 + 5/level). */
 export function genRepairAmount(electricalLevel: number): number {
   return ELECTRICAL.genRepairBase + ELECTRICAL.genRepairPerLevel * electricalLevel;
-}
-
-/** A generator's condition (0-100); old saves have no field — a
- * generator that never wore down is at full condition. */
-export function genCondition(g: { condition?: number }): number {
-  return g.condition ?? 100;
-}
-
-/** Condition after running `hoursOn` game-hours (wear 1/hour, floor 0). */
-export function genWearAfter(condition: number, hoursOn: number): number {
-  return Math.max(0, condition - ELECTRICAL.genWearPerHour * hoursOn);
-}
-
-/** Distance from a point to the nearest of `pts` (Infinity when none). */
-export function nearestDist(x: number, y: number, pts: { x: number; y: number }[]): number {
-  let best = Infinity;
-  for (const p of pts) best = Math.min(best, Math.hypot(p.x - x, p.y - y));
-  return best;
-}
-
-/**
- * Scan every sensor against the zombie positions: returns the indices
- * of sensors that should alert now (a zombie within 10m of the door
- * AND the 5-game-minute cooldown since its last alert has passed).
- * `doorPos` maps a building index to its door midpoint (the scene's
- * getDoor). Pure, so the check script can drive it with fake
- * doors/zombies.
- */
-export function scanMotionSensors(
-  sensors: MotionSensor[],
-  zombies: { x: number; y: number }[],
-  doorPos: (bIdx: number) => { x: number; y: number },
-  clockMin: number,
-): number[] {
-  const fired: number[] = [];
-  for (let i = 0; i < sensors.length; i++) {
-    const s = sensors[i];
-    if (clockMin - s.lastAlertMin < ELECTRICAL.sensorCooldownMin) continue;
-    const d = doorPos(s.bIdx);
-    if (nearestDist(d.x, d.y, zombies) <= ELECTRICAL.sensorRange) fired.push(i);
-  }
-  return fired;
 }

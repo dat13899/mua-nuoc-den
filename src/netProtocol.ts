@@ -63,14 +63,6 @@ export function normalizeRoomCode(raw: string): string {
   return raw.trim().toUpperCase();
 }
 
-export function randomRoomCode(rng: () => number = Math.random): string {
-  let s = '';
-  for (let i = 0; i < ROOM_CODE_LEN; i++) {
-    s += ROOM_CODE_ALPHABET[Math.floor(rng() * ROOM_CODE_ALPHABET.length) % ROOM_CODE_ALPHABET.length];
-  }
-  return s;
-}
-
 export function sanitizeName(raw: unknown): string {
   if (typeof raw !== 'string') return 'Người chơi';
   // eslint-disable-next-line no-control-regex

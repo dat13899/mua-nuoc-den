@@ -302,13 +302,6 @@ export function isBandageDirty(w: Wound3D): boolean {
   return w.bandaged && w.dirt >= MED3D.dirtyAt;
 }
 
-export function woundPain(s: Medical3DState): number {
-  return s.wounds.reduce(
-    (sum, w) => sum + MED3D.painOf[w.type] + (isWoundInfected(w) ? MED3D.infectedPainBonus : 0),
-    0,
-  );
-}
-
 /** Giai đoạn nhiễm Knox hiện tại (tính theo giờ ĐÃ TIẾN TRIỂN,
  *  kháng sinh làm đồng hồ này chạy chậm lại). */
 export function knoxStage(s: Medical3DState): KnoxStage {
