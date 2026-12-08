@@ -1021,6 +1021,19 @@ if (lootrespawn3d.status !== 0) {
   failed = true;
   console.log(`!! check_lootrespawn3d.mjs FAILED (exit ${lootrespawn3d.status})`);
 }
+// loop8-lootmodal (P0): openLootModal must call closeAllModals()
+// BEFORE assigning activeLootTarget — closeAllModals() nulls the
+// target (intended on real close), so the old order (assign then
+// close) wiped the target, renderLootModal() early-returned, and
+// the loot modal only ever showed its static empty HTML while
+// "Lấy tất cả" took nothing, since the 3D launch commit 3ac8323.
+// Fail-on-old: FAILS on master f6395bd (assignment before close).
+console.log('\n=== check_lootmodal3d.mjs ===');
+const lootmodal3d = spawnSync(process.execPath, ['scripts/check_lootmodal3d.mjs'], { stdio: 'inherit' });
+if (lootmodal3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_lootmodal3d.mjs FAILED (exit ${lootmodal3d.status})`);
+}
 // loop1-farming: 3D farm plots (dig/plant/water/harvest, rain waters
 // partly, dry 3 days kills) + deep fishing (worm bait, visible wait,
 // bite chance by hour + Survival level). Fail-on-old: FAILS on

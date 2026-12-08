@@ -2295,8 +2295,15 @@ function openLootModal(key: string, title: string, lootKind: string, bIdx?: numb
       interiorMgr.markFurnitureUnsearched(bIdx, fIdx);
     }
   }
-  activeLootTarget = { key, title, bIdx, fIdx };
+  // loop8-lootmodal (P0): closeAllModals() nulls activeLootTarget
+  // (nó null target là ĐÚNG khi đóng modal thật) — nên nó PHẢI chạy
+  // TRƯỚC dòng gán target dưới đây. Thứ tự cũ (gán rồi mới close)
+  // xóa target vừa set, renderLootModal() early-return, modal chỉ
+  // hiện HTML tĩnh rỗng và "Lấy tất cả" không lấy được gì — loot 3D
+  // chưa bao giờ chạy được kể từ commit ra mắt 3D 3ac8323.
+  // Check: scripts/check_lootmodal3d.mjs.
   closeAllModals();
+  activeLootTarget = { key, title, bIdx, fIdx };
   modalLoot.style.display = 'flex';
   renderLootModal();
 }
