@@ -2,7 +2,8 @@
 // Thuần (không THREE/DOM). Registry là LIST CÓ THỨ TỰ (array),
 // KHÔNG phải Map — thứ tự block có ý nghĩa: trực thăng trước thả
 // hàng; escape trước radio vì radio báo tin escape; zombiePop
-// cuối cùng (di cư/hồi sinh lặng sau mọi block).
+// gần cuối (di cư/hồi sinh lặng sau mọi block, chỉ còn block
+// 'carparts' rò xăng đứng sau).
 // Mẫu theo interact3d.ts (S4–S6): mỗi block cũ thành 1 hàm
 // register*Hourly() trong module của nó, đăng ký ở boot trong
 // main3d.ts (registerHourlyCallbacks); runHourlyTick chỉ còn gọi
@@ -21,6 +22,7 @@ import type { SurvivorHourlyHost } from './survivor3d';
 import type { FireHourlyHost } from './fire3d';
 import type { TreeFireHourlyHost } from './lightningfire3d';
 import type { MarketHourlyHost } from './market3d';
+import type { CarPartsHourlyHost } from './carparts3d';
 
 /** Những gì 1 block theo giờ cần từ thế giới game. Các host là
  *  optional theo mẫu S5/S6: block nào không có host thì bỏ qua
@@ -68,6 +70,8 @@ export interface HourlyCtx {
   treefire?: TreeFireHourlyHost;
   /** Block chợ phiên (market3d): 07:00 mở / 17:00 đóng chợ. */
   market?: MarketHourlyHost;
+  /** Block phụ tùng xe (carparts3d): bình xăng nứt rò xăng theo giờ. */
+  carparts?: CarPartsHourlyHost;
 }
 
 export type HourlyCallback = (ctx: HourlyCtx) => void;

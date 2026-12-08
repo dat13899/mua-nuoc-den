@@ -34,7 +34,7 @@
 //   đóng băng tới khi người chơi quay lại).
 //
 // Tick: block giờ 'fire' trong clock registry (sau 'cold', trước
-// 'zombiepop' — zombiePop vẫn cuối). Save: field optional
+// 'zombiepop'; block 'carparts' đứng sau zombiepop). Save: field optional
 // `houseFires` qua save registry S8, không bump v5; save cũ thiếu
 // field thì không có nhà cháy. Nhà cháy rụi LƯU LẠI (đồ vẫn tro,
 // không hồi như mới).
@@ -393,7 +393,7 @@ export function tickFireHourly(
 }
 
 /** Đăng ký block giờ 'fire': 1 nhịp/giờ game, sau 'cold', trước
- *  'zombiepop' (zombiePop vẫn cuối cùng). */
+ *  'zombiepop' (block 'carparts' đứng sau zombiepop). */
 export function registerFireHourly(): void {
   onHour((ctx: HourlyCtx) => {
     const h = ctx.fire;

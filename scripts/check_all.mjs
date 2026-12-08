@@ -871,6 +871,18 @@ if (boilwater3d.status !== 0) {
   failed = true;
   console.log(`!! check_boilwater3d.mjs FAILED (exit ${boilwater3d.status})`);
 }
+// Sửa xe bằng phụ tùng thật (đợt 5): xe hỏng từng bộ phận (lốp,
+// ắc-quy, bình xăng, động cơ, phanh, đèn), sửa bằng phụ tùng thật
+// lục được + dụng cụ + Cơ khí; tháo/lắp theo kỹ năng, tháo kém thì
+// phụ tùng mẻ; bình nứt rò xăng theo giờ, phanh kém khó dừng, đèn
+// hỏng tắt/mờ cụm đèn pha; sổ tình trạng phụ tùng lưu save `carParts`.
+// Fail-on-old: FAILS on master 898a475 (no carparts3d.ts).
+console.log('\n=== check_carparts3d.mjs ===');
+const carparts3d = spawnSync(process.execPath, ['scripts/check_carparts3d.mjs'], { stdio: 'inherit' });
+if (carparts3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_carparts3d.mjs FAILED (exit ${carparts3d.status})`);
+}
 console.log('\n=== check_pinch3d.mjs ===');
 const pinch3d = spawnSync(process.execPath, ['scripts/check_pinch3d.mjs'], { stdio: 'inherit' });
 if (pinch3d.status !== 0) {

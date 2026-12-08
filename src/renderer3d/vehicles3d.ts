@@ -3,12 +3,17 @@
 // Đợt 2 loop2-vehicles — tình trạng xe sâu theo Zomboid vanilla:
 // mỗi xe có thân / động cơ / ắc-quy / lốp (0-100), chìa khóa (60% xe
 // spawn có chìa, 40% phải kích điện), cốp chứa đồ, khói khi hỏng nặng.
+// feat-carparts (đợt 5): thêm 3 bộ phận nữa — bình xăng / phanh / đèn
+// pha (0-100), sửa bằng phụ tùng thật (carparts3d.ts): lốp 0 = xe
+// chết hẳn (không lốp thì không lái được, đúng Zomboid), bình nứt
+// thì rò xăng theo giờ, đèn hỏng thì tắt/mờ cụm đèn phát sáng.
 // Logic thuần nằm trong file này để node unit-check được
 // (scripts/check_vehicles3d.mjs); phần mesh three.js chỉ là vỏ hiển thị.
 
 import * as THREE from 'three';
 import type { GameMap } from '../mapData';
 import { insideAnyWater } from '../zombies';
+import { glowOpacity } from './carparts3d';
 import { registerInteract, type InteractCtx } from './interact3d';
 import { registerSaveFragment, type SaveCtx } from './save3d';
 
@@ -19,7 +24,7 @@ export interface TrunkItem {
   qty: number;
 }
 
-export type VehiclePart = 'body' | 'engine' | 'battery' | 'tires';
+export type VehiclePart = 'body' | 'engine' | 'battery' | 'tires' | 'tank' | 'brakes' | 'lights';
 
 export interface Vehicle3D {
   id: number;
@@ -38,6 +43,12 @@ export interface Vehicle3D {
   engine: number;
   battery: number;
   tires: number;
+  /** feat-carparts: bình xăng / phanh / đèn pha (0-100). Xe đạp
+   *  không có 3 bộ phận này — giữ 100 để mọi công thức chung
+   *  (maxSpeed, rò xăng, phanh) không bị ảnh hưởng. */
+  tank: number;
+  brakes: number;
+  lights: number;
   /** 60% xe spawn có chìa — lái như cũ; 40% còn lại phải kích điện. */
   hasKey: boolean;
   /** Đã kích điện thành công (xe không chìa vẫn lái được sau đó). */
@@ -48,6 +59,9 @@ export interface Vehicle3D {
   trunk: TrunkItem[];
   /** Cụm khói hiện khi thân < 30 (hỏng nặng). */
   smoke: THREE.Group | null;
+  /** Material cụm đèn pha (chỉ ô tô có — buildCarMesh) để
+   *  refreshLights() tắt/mờ khi đèn hỏng (feat-carparts). */
+  headlightGlow: THREE.MeshBasicMaterial | null;
 }
 
 /** Dạng lưu save của một xe — khớp theo chỉ số trong mảng vehicles
@@ -57,6 +71,11 @@ export interface VehicleSave {
   engine: number;
   battery: number;
   tires: number;
+  /** feat-carparts: save cũ thiếu 3 field này thì xe về 60 mặc định
+   *  (applySave), không bump v5. */
+  tank?: number;
+  brakes?: number;
+  lights?: number;
   hasKey: boolean;
   hotwired: boolean;
   fuel: number;
@@ -88,7 +107,7 @@ export const VEHICLES3D = {
   /** Thay ắc-quy mới: tốn phế liệu, ắc-quy về 100. */
   batteryReplaceScrap: 2,
   /** Yêu cầu kỹ năng Cơ khí tối thiểu để sửa từng bộ phận. */
-  repairMinLevel: { body: 1, engine: 2, battery: 1, tires: 1 } as Record<VehiclePart, number>,
+  repairMinLevel: { body: 1, engine: 2, battery: 1, tires: 1, tank: 2, brakes: 2, lights: 1 } as Record<VehiclePart, number>,
   /** XP Cơ khí mỗi lần sửa / thay ắc-quy / kích điện thành công. */
   repairXp: 15,
   batteryReplaceXp: 25,
@@ -136,6 +155,9 @@ export const VEHICLE_PART_LABEL: Record<VehiclePart, string> = {
   engine: 'Động cơ',
   battery: 'Ắc-quy',
   tires: 'Lốp xe',
+  tank: 'Bình xăng',
+  brakes: 'Phanh',
+  lights: 'Đèn pha',
 };
 
 /** Kẹp 0-100, KHÔNG làm tròn — các tick liên tục (sạc ắc-quy
@@ -156,6 +178,9 @@ export function rollVehicleCondition(rand: () => number = Math.random): {
   engine: number;
   battery: number;
   tires: number;
+  tank: number;
+  brakes: number;
+  lights: number;
   hasKey: boolean;
 } {
   const tier = rand();
@@ -166,6 +191,10 @@ export function rollVehicleCondition(rand: () => number = Math.random): {
     body: roll(),
     engine: roll(),
     tires: roll(),
+    // feat-carparts: 3 bộ phận mới tung cùng tầng với xe.
+    tank: roll(),
+    brakes: roll(),
+    lights: roll(),
     // Ắc-quy hay chết trước nhất trong xe bỏ hoang.
     battery: Math.round(clampCond(lo + rand() * (hi - lo) - 15)),
     hasKey: rand() < VEHICLES3D.spawnHasKeyChance,
@@ -276,9 +305,11 @@ export function bicycleRunOverZombie(v: Pick<Vehicle3D, 'body' | 'tires'>): numb
   return v.body;
 }
 
-/** Xe hỏng hẳn không lái được: động cơ 0 hoặc thân nát 0. */
-export function isVehicleDead(v: Pick<Vehicle3D, 'body' | 'engine'>): boolean {
-  return v.engine <= 0 || v.body <= 0;
+/** Xe hỏng hẳn không lái được: động cơ 0 hoặc thân nát 0 — hoặc
+ *  lốp 0 (feat-carparts: không lốp thì không lái được, đúng Zomboid;
+ *  xe mất lốp phải lắp lốp mới vào mới đi được). */
+export function isVehicleDead(v: Pick<Vehicle3D, 'body' | 'engine' | 'tires'>): boolean {
+  return v.engine <= 0 || v.body <= 0 || v.tires <= 0;
 }
 
 export function isHeavilyDamaged(v: Pick<Vehicle3D, 'body'>): boolean {
@@ -435,7 +466,9 @@ const CAR_COLORS = [0x3b6ea5, 0xc0392b, 0x2c3e50, 0xd4ac0d, 0x2e7d52, 0xe8ecee];
 const BIKE_COLORS = [0xb03a2e, 0x1f618d, 0x273746, 0x1e8449, 0xd68910];
 const BICYCLE_COLORS = [0x1e8449, 0xc0392b, 0x1f618d, 0xd4ac0d, 0x7d3c98];
 
-function buildCarMesh(colorHex: number): THREE.Group {
+/** Ô tô: trả thêm material cụm đèn pha để refreshLights() tắt/mờ
+ *  khi đèn hỏng (feat-carparts) — transparent để opacity có tác dụng. */
+function buildCarMesh(colorHex: number): { group: THREE.Group; glowMat: THREE.MeshBasicMaterial } {
   const g = new THREE.Group();
   const body = new THREE.Mesh(
     new THREE.BoxGeometry(1.9, 0.72, 4.1),
@@ -467,14 +500,14 @@ function buildCarMesh(colorHex: number): THREE.Group {
     g.add(w);
   }
   // Headlight glow blocks
-  const hlMat = new THREE.MeshBasicMaterial({ color: 0xfff4b8 });
+  const hlMat = new THREE.MeshBasicMaterial({ color: 0xfff4b8, transparent: true });
   for (const hx of [-0.62, 0.62]) {
     const hl = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.18, 0.08), hlMat);
     hl.position.set(hx, 0.7, 2.06);
     g.add(hl);
   }
   g.add(body, cabin, roof);
-  return g;
+  return { group: g, glowMat: hlMat };
 }
 
 function buildBicycleMesh(colorHex: number): THREE.Group {
@@ -591,7 +624,10 @@ export class Vehicle3DManager {
       const col = kind === 'car' ? CAR_COLORS[id % CAR_COLORS.length]
         : kind === 'motorbike' ? BIKE_COLORS[id % BIKE_COLORS.length]
         : BICYCLE_COLORS[id % BICYCLE_COLORS.length];
-      const group = kind === 'car' ? buildCarMesh(col) : kind === 'motorbike' ? buildMotorbikeMesh(col) : buildBicycleMesh(col);
+      const built = kind === 'car' ? buildCarMesh(col) : null;
+      const group = built ? built.group : kind === 'motorbike' ? buildMotorbikeMesh(col) : buildBicycleMesh(col);
+      // Chỉ ô tô có cụm đèn pha phát sáng (xe máy/xe đạp: null).
+      const headlightGlow = built ? built.glowMat : null;
       group.position.set(x, 0.14, z);
       group.rotation.y = yaw;
       // Xe đạp không bốc khói khi hỏng nặng (không có máy) — chỉ
@@ -619,18 +655,22 @@ export class Vehicle3DManager {
           engine: 100,
           battery: 100,
           tires: cond.tires,
+          tank: 100,
+          brakes: 100,
+          lights: 100,
           hasKey: true,
           hotwired: false,
           engineOff: false,
           trunk: [],
           smoke,
+          headlightGlow,
         });
         return true;
       }
       // Xe khởi đầu gần chỗ spawn luôn có chìa + tình trạng khá để
       // người chơi làm quen lái xe ngay; xe rải rác thì tung ngẫu nhiên.
       const cond = starter
-        ? { body: 70, engine: 75, battery: 80, tires: 70, hasKey: true }
+        ? { body: 70, engine: 75, battery: 80, tires: 70, tank: 75, brakes: 75, lights: 80, hasKey: true }
         : rollVehicleCondition();
       this.vehicles.push({
         id: id++,
@@ -648,12 +688,17 @@ export class Vehicle3DManager {
         engine: cond.engine,
         battery: cond.battery,
         tires: cond.tires,
+        tank: cond.tank,
+        brakes: cond.brakes,
+        lights: cond.lights,
         hasKey: cond.hasKey,
         hotwired: false,
         engineOff: false,
         trunk: [],
         smoke,
+        headlightGlow,
       });
+      this.refreshLights(this.vehicles[this.vehicles.length - 1]);
       return true;
     };
 
@@ -726,6 +771,16 @@ export class Vehicle3DManager {
     if (v.smoke) v.smoke.visible = isHeavilyDamaged(v);
   }
 
+  /** Tắt / mờ cụm đèn pha theo độ bền đèn (gọi sau spawn, sau load
+   *  save, sau khi sửa/tháo/lắp đèn). Xe máy/xe đạp không có cụm
+   *  đèn trên mesh nên headlightGlow = null → không làm gì. */
+  refreshLights(v: Vehicle3D): void {
+    if (!v.headlightGlow) return;
+    const o = glowOpacity(v.lights);
+    v.headlightGlow.visible = o > 0;
+    v.headlightGlow.opacity = o;
+  }
+
   findNearest(x: number, z: number, maxDist = 4.2): Vehicle3D | null {
     let best: Vehicle3D | null = null;
     let bestD = maxDist;
@@ -743,6 +798,9 @@ export class Vehicle3DManager {
       engine: Math.round(v.engine),
       battery: Math.round(v.battery),
       tires: Math.round(v.tires),
+      tank: Math.round(v.tank),
+      brakes: Math.round(v.brakes),
+      lights: Math.round(v.lights),
       hasKey: v.hasKey,
       hotwired: v.hotwired,
       fuel: Math.round(v.fuel),
@@ -762,6 +820,14 @@ export class Vehicle3DManager {
       if (typeof s.engine === 'number') v.engine = clampCond(s.engine);
       if (typeof s.battery === 'number') v.battery = clampCond(s.battery);
       if (typeof s.tires === 'number') v.tires = clampCond(s.tires);
+      // feat-carparts: save cũ thiếu 3 field này thì xe về 60 mặc
+      // định (xe cũ trung bình) thay vì 100 như xe mới.
+      if (typeof s.tank === 'number') v.tank = clampCond(s.tank);
+      else v.tank = 60;
+      if (typeof s.brakes === 'number') v.brakes = clampCond(s.brakes);
+      else v.brakes = 60;
+      if (typeof s.lights === 'number') v.lights = clampCond(s.lights);
+      else v.lights = 60;
       if (typeof s.hasKey === 'boolean') v.hasKey = s.hasKey;
       if (typeof s.hotwired === 'boolean') v.hotwired = s.hotwired;
       if (typeof s.fuel === 'number') v.fuel = Math.max(0, Math.min(v.maxFuel, s.fuel));
@@ -771,6 +837,7 @@ export class Vehicle3DManager {
           .map((t) => ({ id: t.id, qty: Math.floor(t.qty) }));
       }
       this.refreshSmoke(v);
+      this.refreshLights(v);
     }
   }
 
