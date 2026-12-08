@@ -39,6 +39,7 @@ const sheetrope3d = readFileSync('src/renderer3d/sheetrope3d.ts', 'utf8'); // sh
 const fuel3d = readFileSync('src/renderer3d/fuel3d.ts', 'utf8'); // fuel-pump entry lives here
 const survivor3d = readFileSync('src/renderer3d/survivor3d.ts', 'utf8'); // survivor entry lives here
 const fire3d = readFileSync('src/renderer3d/fire3d.ts', 'utf8'); // fire-douse entry lives here (đợt 3)
+const market3d = readFileSync('src/renderer3d/market3d.ts', 'utf8'); // market entry lives here (đợt 4)
 
 let fail = 0;
 const check = (name, cond, got = '') => {
@@ -94,7 +95,7 @@ check(
   count(main3d, 'hideInteractPrompt();'),
 );
 
-// --- S4: bảng priority 29 entry [E] (registry thay 2 chuỗi riêng) ----------
+// --- S4: bảng priority 30 entry [E] (registry thay 2 chuỗi riêng) ----------
 // Thứ tự thật xác nhận trên master f13f6cc (đọc tryInteractE cũ +
 // chuỗi prompt cũ): priority = vị trí thật × 10. Corpse (slot 11)
 // và alarm (slot 12) KHÔNG ở 110/120: trong handler chúng đứng SAU
@@ -141,9 +142,10 @@ const regPairs = [
   ...fuel3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
   ...survivor3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
   ...fire3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+  ...market3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
 ].map((m) => [m[1], Number(m[2])]).sort((a, b) => a[1] - b[1]);
 const wantPairs = [
-  ['trader', 0], ['radioquest', 5], ['escape', 6], ['survivor', 7], ['npc', 10], ['dog-fetch', 14], ['dog', 15], ['cat', 16],
+  ['trader', 0], ['market', 1], ['radioquest', 5], ['escape', 6], ['survivor', 7], ['npc', 10], ['dog-fetch', 14], ['dog', 15], ['cat', 16],
   ['bunker', 20], ['police-radio', 25], ['portal', 30], ['generator', 35],
   ['container', 40], ['supply-crate', 45], ['door', 50], ['fuel-pump', 51], ['sheet-rope', 54], ['window-unboard', 55],
   ['stairs', 58], ['fishing-reel', 60], ['vehicle', 70], ['trap', 80],
@@ -151,7 +153,7 @@ const wantPairs = [
   ['forage', 95], ['corpse', 96], ['alarm', 97], ['fishing-cast', 100],
 ];
 check(
-  'prompt: registry has exactly the 29 [E] entries in true handler order',
+  'prompt: registry has exactly the 30 [E] entries in true handler order',
   JSON.stringify(regPairs) === JSON.stringify(wantPairs),
   `got ${JSON.stringify(regPairs)}`,
 );
@@ -200,7 +202,10 @@ check(
   main3d.includes('registerPortalInteracts();') &&
   generator3d.includes('export function registerGeneratorInteracts()') &&
   generator3d.includes("id: 'generator', priority: 35") &&
-  main3d.includes('registerGeneratorInteracts();'),
+  main3d.includes('registerGeneratorInteracts();') &&
+  market3d.includes('export function registerMarketInteracts()') &&
+  market3d.includes("id: 'market', priority: 1") &&
+  main3d.includes('registerMarketInteracts();'),
   '',
 );
 check(

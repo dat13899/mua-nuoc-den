@@ -97,6 +97,14 @@ Tự cung tự cấp khi loot đã cạn — số liệu cây trồng/câu cá t
 - **Chi phí / gate:** mỗi buổi tốn 20–25 Thể lực, 5–6 Đói, 6–8 Khát, +10–12 Mệt. Không tập được khi zombie trong 15 m, thể lực <30, đói/khát <10, mệt mỏi ≥90.
 - **Quá sức:** bắt đầu buổi tập lúc mệt mỏi ≥75 thì sau buổi bị ĐAU CƠ 6 giờ game — tốc độ ×0,9, hồi thể lực ×0,7 (hiện 🥵 Đau cơ trên HUD). **Tập quá 3 buổi/ngày** chỉ được nửa XP. Check: `scripts/check_exercise3d.mjs`.
 
+### Chợ phiên cuối tuần ở Hồ Gươm 3D (đợt 4)
+
+- **Lịch:** thứ Bảy + Chủ nhật (ngày 1 = thứ Năm 1/1/2026), mở cửa 07:00–17:00 ở Chợ Đêm Hàng Đào – Đồng Xuân (POI thật `marketplace` ở Phố Cổ, cách điểm thương nhân Đồng Xuân ~550 m). Ngoài giờ / ngoài cuối tuần thì vắng — không có quầy, không có [E], không có dấu map.
+- **Kho hàng theo tuần (hash, không random):** thứ Bảy + Chủ nhật chung 1 kho, bán hết thì hết tới cuối tuần sau mới restock. Chỉ chợ mới có phở gà / bún chả / canh chua nấu sẵn + sách kỹ năng; thêm nguyên liệu món Hà Nội (bánh mì / bánh phở / bún / thảo mộc) và đồ hiếm (kháng sinh, đạn 9mm, cà-phê, pin). **Không có huyết thanh Knox** (độc quyền thương nhân).
+- **Giá:** mua rẻ hơn thương nhân 10% (`floor(traderValue × 0,9)`, phía trả vẫn đủ giá nên chiết khấu là thật — vd 1 mì 8 điểm đổi 1 bánh mì 7 điểm, chênh 12,5% trong ±20%). Mua bán dùng đúng hệ barter/trader (`checkTrade`, cùng đồ trả chấp nhận được), chung 1 modal với thương nhân (subtitle + giá chợ riêng).
+- **Nhiệm vụ chợ (1 lần/tuần):** Bà Hai cần 1 món (roll theo tuần, 8 cặp), mang đủ tới chợ đổi lấy đồ đắt hơn ~1,5–2,3× — bấm [E] thì giao nhiệm vụ trước, không thì mở modal chợ. Giao xong mọi NPC +5 tin cậy (cùng hàm nhiệm vụ radio).
+- **Radio + bản đồ:** bản tin dự báo 06:00/18:00 nhắc chợ (tối thứ Sáu báo ngày mai, sáng cuối tuần báo hôm nay, kèm nhắc nhiệm vụ nếu chưa giao); dấu 🛒 trên map [M] khi chợ đang mở; quầy chợ (người bán áo đỏ + nón lá + bàn hàng + mái che) + vòng xanh lá tại điểm chợ. [E] priority 1 (sau thương nhân 0, trước nhiệm vụ radio 5). Save field `market` riêng (không bump v5). Check: `scripts/check_market3d.mjs`. Autotest: `market`.
+
 ### Thùng chứa nước mưa 3D (loop6-rainbarrel)
 
 Thu nước mưa để uống/tưới cây sau ngày 14 cắt nước — số liệu theo vanilla B42 (thùng barrel 600 L, Mộc 5, 6 ván + 5 đinh + 4 túi rác/1 bạt, +50 XP, hứng 4,5 L/giờ lúc mưa to nhất), thu gọn cho nhịp 3D (xem `src/renderer3d/rainbarrel3d.ts`).

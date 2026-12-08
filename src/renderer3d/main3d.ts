@@ -163,6 +163,19 @@ import {
   type SurvivorAnchor, type SurvivorHourlyHost, type SurvivorInteractHost,
   type SurvivorSaveHost, type SurvivorState3D,
 } from './survivor3d';
+// Đợt 4 — chợ phiên cuối tuần ở Hồ Gươm (market3d.ts): thứ Bảy +
+// Chủ nhật 07:00–17:00 ở Chợ Đêm Hàng Đào – Đồng Xuân (Phố Cổ),
+// bán đồ Hà Nội + đồ hiếm rẻ hơn thương nhân 10%, mặt hàng chỉ
+// chợ mới có + nhiệm vụ chợ 1 lần/tuần (đổi đồ cho Bà Hai).
+import {
+  MARKET_SPOT, checkMarketQuest, checkMarketTrade, ensureMarketForWeek,
+  freshMarket3d, isMarketOpen, marketForecastLine,
+  marketValue, registerMarketHourly, registerMarketInteracts,
+  registerMarketSave, resolveMarketAnchor, rollMarketQuest,
+  weekKeyForDay,
+  type MarketAnchor, type MarketHourlyHost, type MarketInteractHost,
+  type MarketSaveHost, type MarketState3D,
+} from './market3d';
 // loop9-escape: chiến dịch thoát khỏi Hà Nội — "Chuyến bay cuối
 // cùng" (escape3d.ts): nghe đài liên lạc đoàn cứu hộ (ngày 5) ->
 // gom hành trang -> bàn giao ở Sân ga Hà Nội -> lên trực thăng
@@ -780,6 +793,34 @@ const questGroup = new THREE.Group();
 questGroup.visible = false;
 scene.add(questGroup);
 
+// Đợt 4 — chợ phiên: mesh quầy chợ ở Hồ Gươm — người bán áo đỏ +
+// nón lá + bàn hàng + mái che xanh lá + vòng xanh lá trên mặt đất
+// (khác thương nhân áo vàng + NPC xanh lá + quest xanh biển);
+// chỉ hiện khi chợ đang mở cửa ở Phố Cổ (refreshMarketVisual
+// điều khiển — ngoài giờ / quận khác thì ẩn).
+const marketGroup = new THREE.Group();
+{
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.38, 0.85, 6, 10), new THREE.MeshLambertMaterial({ color: 0xc0392b }));
+  body.position.y = 0.88; body.castShadow = true;
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 10), new THREE.MeshLambertMaterial({ color: 0xf2cfa8 }));
+  head.position.y = 1.66; head.castShadow = true;
+  const hat = new THREE.Mesh(new THREE.ConeGeometry(0.42, 0.28, 12), new THREE.MeshLambertMaterial({ color: 0xe8d27a }));
+  hat.position.y = 1.94; hat.castShadow = true;
+  const table = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.75, 0.8), new THREE.MeshLambertMaterial({ color: 0x8a5a2b }));
+  table.position.set(1.2, 0.38, 0); table.castShadow = true;
+  const poleL = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.5, 6), new THREE.MeshLambertMaterial({ color: 0x555555 }));
+  poleL.position.set(0.45, 0.75, -0.35);
+  const poleR = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.5, 6), new THREE.MeshLambertMaterial({ color: 0x555555 }));
+  poleR.position.set(1.95, 0.75, -0.35);
+  const canopy = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.06, 1.1), new THREE.MeshLambertMaterial({ color: 0x27ae60 }));
+  canopy.position.set(1.2, 1.55, 0); canopy.rotation.z = 0.12; canopy.castShadow = true;
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.78, 24), new THREE.MeshBasicMaterial({ color: 0x51ff7a, side: THREE.DoubleSide }));
+  ring.rotation.x = -Math.PI / 2; ring.position.y = 0.18;
+  marketGroup.add(body, head, hat, table, poleL, poleR, canopy, ring);
+}
+marketGroup.visible = false;
+scene.add(marketGroup);
+
 // loop9-escape: dấu điểm hẹn trực thăng ở Sân ga Hà Nội — vòng tròn
 // xanh lá "H" trên mặt đất (chỉ mặt đất, không cần người đứng: đoàn
 // cứu hộ chỉ tới lúc 14:00 ngày bay). Hiện khi chiến dịch đã tới
@@ -1054,6 +1095,26 @@ for (let i = 0; i < MAX_SURVIVOR_DOTS; i++) {
   survivorDotsEl.appendChild(el);
   survivorDotEls.push(el);
 }
+// Đợt 4 — chợ phiên: dấu 🛒 cho điểm chợ trên map [M] — tối đa 1
+// (chỉ 1 điểm chợ, chỉ hiện khi chợ đang mở ở Phố Cổ). Chỉ là dấu
+// hiển thị — KHÔNG teleport tới, KHÔNG đổi logic mua bán.
+const MAX_MARKET_DOTS = 1;
+let marketDotsEl = document.getElementById('market-dots');
+if (!marketDotsEl) {
+  marketDotsEl = document.createElement('div');
+  marketDotsEl.id = 'market-dots';
+  marketDotsEl.style.cssText = 'position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:11';
+  document.body.appendChild(marketDotsEl);
+}
+const marketDotEls: HTMLDivElement[] = [];
+for (let i = 0; i < MAX_MARKET_DOTS; i++) {
+  const el = document.createElement('div');
+  el.className = 'market-dot';
+  el.style.cssText = 'position:absolute;font-size:14px;line-height:1;margin:-7px 0 0 -7px;text-shadow:0 0 3px rgba(0,0,0,0.8);display:none';
+  el.textContent = '🛒';
+  marketDotsEl.appendChild(el);
+  marketDotEls.push(el);
+}
 let dotsShown = false;
 const BLD_CELL = 25;
 // S2: grid nhà sống trong spatial3d.ts (createBuildingIndex) — bldGrid cũ
@@ -1090,6 +1151,10 @@ let traderAnchor: TraderAnchor | null = null;
 /** Giỏ chọn trong modal trader — reset mỗi lần mở modal. */
 const tradeBuy: Record<string, number> = {};
 const tradePay: Record<string, number> = {};
+/** Đợt 4 — chợ phiên: modal trader mở ở "chợ mode" (true) hay
+ *  "thương nhân mode" (false). Cùng 1 modal, khác kho hàng + giá
+ *  mua (chợ −10%) + subtitle; mở modal nào thì đặt cờ đó. */
+let marketMode = false;
 /** loop6-radioquest: nhiệm vụ cứu trợ qua đài — tối đa 1 nhiệm vụ
  *  mở tại một thời điểm (field save `radioQuest`, save cũ không có
  *  thì không nhiệm vụ mở). */
@@ -1102,6 +1167,13 @@ let survivor: SurvivorState3D = freshSurvivor3d();
  *  loadZone / đổi ngày); null khi không có hẹn ở quận này hoặc
  *  map thiếu landmark. */
 let survivorAnchor: SurvivorAnchor | null = null;
+/** Đợt 4 — chợ phiên cuối tuần (market3d.ts): kho hàng + nhiệm vụ
+ *  theo tuần của chợ Hồ Gươm (field save `market`, save cũ không
+ *  có thì fresh — tuần 0, kho chưa roll). */
+let market: MarketState3D = freshMarket3d();
+/** Vị trí điểm chợ ở Phố Cổ (tính lại mỗi lần loadZone / đổi giờ);
+ *  null khi chợ đóng cửa hoặc người chơi không ở Phố Cổ. */
+let marketAnchor: MarketAnchor | null = null;
 /** loop9-escape: chiến dịch thoát khỏi Hà Nội (field save `escape`,
  *  save cũ không có thì idle — chưa kích hoạt, không bump version). */
 let escape: EscapeState3D = freshEscape3d();
@@ -1979,6 +2051,36 @@ function refreshSurvivorVisual(): void {
   survivorVisualKey = key;
 }
 
+/** Đợt 4 — chợ phiên: đặt lại anchor điểm chợ + mesh quầy chợ cho
+ *  quận/giờ hiện tại. Key-guard như refreshSurvivorVisual — chỉ ghi
+ *  key SAU khi resolve thành công, không cache kết quả null khi map
+ *  đang tải (xem ghi chú refreshTraderVisual). NHƯNG trạng thái
+ *  "đóng cửa / không ở Phố Cổ" là trạng thái ổn định (không phải
+ *  null tạm) nên vẫn ghi key — nếu không, sáng Chủ nhật mở cửa lại
+ *  sẽ trùng key cũ của thứ Bảy và quầy không hiện lại. */
+let marketVisualKey = '';
+function refreshMarketVisual(): void {
+  market = ensureMarketForWeek(market, state.day);
+  const hour = Math.floor(state.gameMinutes / 60);
+  const open = isMarketOpen(state.day, hour);
+  const key = `${state.zoneSlug}:${market.weekKey}:${open ? 'open' : 'closed'}`;
+  if (key === marketVisualKey) return;
+  if (!open || state.zoneSlug !== MARKET_SPOT.zoneSlug) {
+    marketAnchor = null;
+    marketGroup.visible = false;
+    marketVisualKey = key;
+    return;
+  }
+  marketAnchor = currentMap ? resolveMarketAnchor(currentMap) : null;
+  if (!marketAnchor) {
+    marketGroup.visible = false;
+    return;
+  }
+  marketVisualKey = key;
+  marketGroup.position.set(marketAnchor.x, 0, marketAnchor.z);
+  marketGroup.visible = true;
+}
+
 /** loop9-escape: đặt lại vòng điểm hẹn + anchor Sân ga Hà Nội cho
  *  quận/ngày hiện tại. Key-guard nên gọi mỗi frame vẫn rẻ. Chỉ hiện
  *  vòng khi chiến dịch đã tới bước ready/wait ở đúng quận Ga Hà Nội
@@ -2102,6 +2204,34 @@ function deliverSurvivorTrade(): void {
   playLootChime();
   const offerText = m.offer.map((r) => `${ITEMS[r.id]?.name ?? r.id} ×${r.qty}`).join(', ');
   showToast(`✅ Đã đổi ${m.wantQty}× ${ITEMS[m.wantId]?.name ?? m.wantId} với ${survivorContactName(m.spotIdx)} — nhận: ${offerText} · Danh tiếng với NPC +${REP3D.questGain}.`);
+  syncHud(); saveGame(true);
+}
+
+/** Đợt 4 — chợ phiên: giao nhiệm vụ chợ (mang đồ tới chợ cho Bà Hai)
+ *  — đủ đồ thì trừ ĐÚNG số lượng chợ cần + cộng đồ đổi, thiếu thì từ
+ *  chối (không trừ gì). Túi không còn chỗ cho đồ đổi thì cũng từ chối
+ *  trước khi trừ đồ, để không mất đồ oan (cùng luật
+ *  deliverSurvivorTrade). Giao xong: questDoneWeek = tuần này (chỉ
+ *  1 lần/tuần), mọi NPC +5 tin cậy (cùng hàm nhiệm vụ radio). */
+function deliverMarketQuest(): void {
+  if (!marketAnchor) return;
+  const chk = checkMarketQuest(market, state.day, (id) => countItem(id));
+  if (!chk.ok) { showToast(`🛒 ${chk.reason}`); return; }
+  const q = rollMarketQuest(weekKeyForDay(state.day));
+  const offerWeight = q.offer.reduce((s, r) => s + (ITEMS[r.id]?.weight ?? 0.2) * r.qty, 0);
+  const freedWeight = (ITEMS[q.want.id]?.weight ?? 0.2) * q.want.qty;
+  if (totalWeight() - freedWeight + offerWeight > state.maxWeight + 0.01) {
+    showToast('🛒 Túi đầy — dọn chỗ cho đồ đổi rồi quay lại chợ.');
+    return;
+  }
+  removeItem(q.want.id, q.want.qty);
+  for (const r of q.offer) addItem(r.id, r.qty);
+  market.questDoneWeek = weekKeyForDay(state.day);
+  marketVisualKey = '';
+  for (const bs of npcBarter) noteQuestCompleted(bs);
+  playLootChime();
+  const offerText = q.offer.map((r) => `${ITEMS[r.id]?.name ?? r.id} ×${r.qty}`).join(', ');
+  showToast(`✅ Đã giao ${q.want.qty}× ${ITEMS[q.want.id]?.name ?? q.want.id} cho ${MARKET_SPOT.vendorName} ở chợ phiên — nhận: ${offerText} · Danh tiếng với NPC +${REP3D.questGain}.`);
   syncHud(); saveGame(true);
 }
 
@@ -3751,6 +3881,24 @@ function renderRadioModal(): void {
 // mì, gạo). Chọn số lượng 2 bên rồi bấm Đổi — chỉ đổi khi ngang giá
 // ±20% (checkTrade trong trader3d.ts, dùng chung với check script).
 function openTraderModal(): void {
+  marketMode = false;
+  const title = document.querySelector('#modal-trader h3 span');
+  if (title) title.textContent = '💰 Thương nhân lang thang';
+  for (const k of Object.keys(tradeBuy)) delete tradeBuy[k];
+  for (const k of Object.keys(tradePay)) delete tradePay[k];
+  closeAllModals();
+  modalTrader.style.display = 'flex';
+  renderTraderModal();
+}
+
+/** Đợt 4 — chợ phiên: mở cùng modal trader nhưng ở "chợ mode" —
+ *  kho hàng + giá mua (giá chợ −10%) + subtitle của chợ Hồ Gươm.
+ *  Giỏ chọn reset như mở modal trader (đồ chọn ở thương nhân không
+ *  mang sang chợ). */
+function openMarketModal(): void {
+  marketMode = true;
+  const title = document.querySelector('#modal-trader h3 span');
+  if (title) title.textContent = '🛒 Chợ phiên Hồ Gươm';
   for (const k of Object.keys(tradeBuy)) delete tradeBuy[k];
   for (const k of Object.keys(tradePay)) delete tradePay[k];
   closeAllModals();
@@ -3763,22 +3911,30 @@ function tradeLines(sel: Record<string, number>): TradeLine[] {
 }
 
 function renderTraderModal(): void {
-  if (!traderAnchor) return;
-  document.getElementById('trader-sub')!.textContent = `${traderAnchor.traderName} — ${traderAnchor.label} · Ngày ${state.day} · Huyết thanh Knox-26: ${deep.serum}/3 · Đổi ngang giá ±20%`;
+  // Đợt 4 — chợ mode: cùng modal, kho hàng + giá mua + subtitle của
+  // chợ; phía trả vẫn đủ giá traderValue (checkMarketTrade).
+  const anchor = marketMode ? marketAnchor : traderAnchor;
+  if (!anchor) return;
+  const stock = marketMode ? market.stock : trader.stock;
+  const buyValueOf = marketMode ? marketValue : traderValue;
+  document.getElementById('trader-sub')!.textContent = marketMode
+    ? `${MARKET_SPOT.vendorName} — ${anchor.label} · Chợ phiên cuối tuần · Ngày ${state.day} · Giảm 10% giá chợ · Đổi ngang giá ±20%`
+    : `${traderAnchor!.traderName} — ${traderAnchor!.label} · Ngày ${state.day} · Huyết thanh Knox-26: ${deep.serum}/3 · Đổi ngang giá ±20%`;
   const stockEl = document.getElementById('trader-stock')!;
-  stockEl.innerHTML = trader.stock.map((s) => {
+  stockEl.innerHTML = stock.map((s) => {
     const d = ITEMS[s.id];
     if (!d) return '';
     const buyQty = tradeBuy[s.id] ?? 0;
     // Huyết thanh mua xong cộng vào deep.serum (tối đa 3) nên không
-    // cho mua vượt phần còn thiếu.
+    // cho mua vượt phần còn thiếu (chợ không bán huyết thanh nên
+    // cap này chỉ có tác dụng ở thương nhân).
     const serumCap = s.id === 'knox_serum' ? Math.max(0, 3 - deep.serum) : Infinity;
     const maxBuy = Math.min(s.qty, serumCap);
     const soldOut = s.qty <= 0 || maxBuy <= 0;
     const note = s.id === 'knox_serum'
       ? (deep.serum >= 3 ? ' · Đã đủ 3/3' : ' · Đếm vào 3/3 cứu Hà Nội')
       : '';
-    return `<div class="inv-row"><div><b>${d.name} ×${s.qty}${soldOut ? ' <span style="color:#ff8a8a">— Hết hàng</span>' : ''}</b><small>${d.desc} · ${traderValue(s.id)} điểm/cái${note}</small></div>
+    return `<div class="inv-row"><div><b>${d.name} ×${s.qty}${soldOut ? ' <span style="color:#ff8a8a">— Hết hàng</span>' : ''}</b><small>${d.desc} · ${buyValueOf(s.id)} điểm/cái${note}</small></div>
       <span style="display:flex;gap:4px;align-items:center;">
       <button class="sm-btn" data-trade-buy-dec="${s.id}" ${buyQty <= 0 ? 'disabled' : ''}>−</button>
       <b style="min-width:18px;text-align:center;">${buyQty}</b>
@@ -3820,7 +3976,9 @@ function renderTraderModal(): void {
   // Thước công bằng + nút Đổi (chỉ bật khi checkTrade pass).
   const buy = tradeLines(tradeBuy);
   const pay = tradeLines(tradePay);
-  const chk = checkTrade(buy, pay, trader.stock, countItem);
+  const chk = marketMode
+    ? checkMarketTrade(buy, pay, stock, countItem)
+    : checkTrade(buy, pay, trader.stock, countItem);
   const fairEl = document.getElementById('trader-fair')!;
   if (buy.length === 0 && pay.length === 0) {
     fairEl.innerHTML = 'Chọn món muốn mua (trái) và đồ trả (phải) — giá trị 2 bên phải ngang nhau trong ±20%.';
@@ -3844,8 +4002,13 @@ function renderTraderModal(): void {
 function executeTraderTrade(): void {
   const buy = tradeLines(tradeBuy);
   const pay = tradeLines(tradePay);
-  const chk = checkTrade(buy, pay, trader.stock, countItem);
-  if (!chk.ok) { showToast(`💰 ${chk.reason}`); return; }
+  // Đợt 4 — chợ mode: kho hàng + check của chợ (giá mua −10%,
+  // phía trả đủ giá); thương nhân giữ nguyên checkTrade cũ.
+  const st = marketMode ? market : trader;
+  const chk = marketMode
+    ? checkMarketTrade(buy, pay, st.stock, countItem)
+    : checkTrade(buy, pay, trader.stock, countItem);
+  if (!chk.ok) { showToast(`${marketMode ? '🛒' : '💰'} ${chk.reason}`); return; }
   const addW = buy.reduce((s, l) => s + (ITEMS[l.id]?.weight ?? 0.2) * l.qty, 0);
   const payW = pay.reduce((s, l) => s + (ITEMS[l.id]?.weight ?? 0.2) * l.qty, 0);
   if (totalWeight() - payW + addW > state.maxWeight + 0.01) { showToast('⚠️ Túi quá nặng — bớt món mua lại!'); return; }
@@ -3856,13 +4019,15 @@ function executeTraderTrade(): void {
     else addItem(b.id, b.qty);
   }
   if (serumBought > 0) deep.serum = Math.min(3, deep.serum + serumBought);
-  trader.stock = applyTradeToStock(trader.stock, buy);
+  st.stock = applyTradeToStock(st.stock, buy);
   for (const k of Object.keys(tradeBuy)) delete tradeBuy[k];
   for (const k of Object.keys(tradePay)) delete tradePay[k];
   playLootChime();
   showToast(serumBought > 0
     ? `💉 Đã đổi được ${serumBought} liều huyết thanh Knox! (Huyết thanh Knox-26: ${deep.serum}/3)`
-    : `💰 Giao dịch xong — đổi ngang giá ${chk.giveValue} điểm!`);
+    : marketMode
+      ? `🛒 Đổi ở chợ xong — đổi ngang giá ${chk.giveValue} điểm!`
+      : `💰 Giao dịch xong — đổi ngang giá ${chk.giveValue} điểm!`);
   renderTraderModal(); syncHud(); saveGame(true);
 }
 
@@ -5269,6 +5434,19 @@ const survivorInteractHost: SurvivorInteractHost = {
   itemName: (id) => ITEMS[id]?.name ?? id,
 };
 
+/** Đợt 4 — chợ phiên: host chợ cho entry 'market' (market3d.ts) —
+ *  bind 1 lần ở đây, gắn vào InteractCtx qua buildInteractCtx().
+ *  anchor() làm mới visual trước (key-guard nên rẻ) để [E] luôn
+ *  đọc đúng giờ mở/đóng + quận hiện tại. */
+const marketInteractHost: MarketInteractHost = {
+  anchor: () => { refreshMarketVisual(); return marketAnchor; },
+  market: () => market,
+  questDeliverable: () => checkMarketQuest(market, state.day, (id) => countItem(id)).ok,
+  deliverQuest: () => deliverMarketQuest(),
+  openMarket: () => openMarketModal(),
+  itemName: (id) => ITEMS[id]?.name ?? id,
+};
+
 /** S6c1: host điểm hẹn thoát cho entry 'escape' (escape3d.ts) —
  *  bind 1 lần ở đây, gắn vào InteractCtx qua buildInteractCtx(). */
 const escapeHost: EscapeInteractHost = {
@@ -5540,6 +5718,7 @@ function buildInteractCtx(): InteractCtx {
     trader: traderHost,
     quest: questHost,
     survivor: survivorInteractHost,
+    market: marketInteractHost,
     escape: escapeHost,
     bunker: bunkerHost,
     policeRadio: policeRadioHost,
@@ -5613,6 +5792,9 @@ const radioHourlyHost: RadioHourlyHost = {
   // Dự báo thời tiết 24h: lịch thật của ngày hiện tại (mưa/bão/
   // công thành) — radio3d chỉ đọc, không tính lịch bão/công thành.
   forecast: (): Forecast3D => buildForecast(state.day, stormWillHappen(state.day), stormWillHappen(state.day + 1), siegeWillHappen(state.day)),
+  // Đợt 4 — chợ phiên: câu nhắc chợ cuối tuần cho bản tin 'forecast'
+  // (null khi không phải tối thứ Sáu / sáng cuối tuần).
+  marketLine: (day, hour) => marketForecastLine(day, hour, market.questDoneWeek, (id) => ITEMS[id]?.name ?? id),
   addXp,
   ensureQuest: () => {
     const q = ensureQuestForDay(quest, state.day);
@@ -5726,6 +5908,12 @@ const fireHourlyHost: FireHourlyHost = {
   afterTick: () => refreshHouseFireVisuals(),
 };
 
+/** Đợt 4 — chợ phiên: host block giờ 'market' (market3d.ts) — bind
+ *  1 lần ở đây. refresh() làm mới visual + toast mở/đóng chợ. */
+const marketHourlyHost: MarketHourlyHost = {
+  refresh: () => refreshMarketVisual(),
+};
+
 function buildHourlyCtx(prevAbsMin: number, curHr: number): HourlyCtx {
   return {
     day: state.day,
@@ -5752,10 +5940,11 @@ function buildHourlyCtx(prevAbsMin: number, curHr: number): HourlyCtx {
     power: powerHourlyHost,
     cold: coldHourlyHost,
     fire: fireHourlyHost,
+    market: marketHourlyHost,
   };
 }
 
-// --- Bảng 25 entry [E] (S4) -------------------------------------------------
+// --- Bảng 30 entry [E] (S4) -------------------------------------------------
 // Thứ tự THẬT xác nhận trên master f13f6cc (đọc tryInteractE cũ +
 // chuỗi prompt cũ): priority = vị trí thật × 10. Corpse (slot 11)
 // và alarm (slot 12) KHÔNG ở 110/120: trong handler chúng đứng
@@ -5781,6 +5970,10 @@ function registerAllInteracts(): void {
   // 0) loop5-trader: thương nhân lang thang — BƯỚC ĐẦU TIÊN.
   // S6c1: entry sống trong trader3d.ts (registerTraderInteracts).
   registerTraderInteracts();
+  // 0a) Đợt 4 — chợ phiên cuối tuần ở Hồ Gươm — NGAY SAU thương
+  // nhân (priority 1, sau trader 0, trước radioquest 5; cùng họ
+  // điểm bán ngoài trời). Entry sống trong market3d.ts.
+  registerMarketInteracts();
   // 0b) loop6-radioquest: người nhờ giúp qua đài — NGAY SAU thương nhân.
   // S6c1: entry sống trong radioquest3d.ts (registerQuestInteracts).
   registerQuestInteracts();
@@ -5928,6 +6121,7 @@ function registerHourlyCallbacks(): void {
   registerPowerHourly();
   registerColdHourly();
   registerFireHourly();
+  registerMarketHourly();
   registerZombiePopHourly();
 }
 registerHourlyCallbacks();
@@ -5989,6 +6183,12 @@ const exerciseSaveHost: ExerciseSaveHost = {
 const fireSaveHost: FireSaveHost = {
   fires: () => houseFires,
   setFires: (f) => { houseFires = f; },
+};
+/** Đợt 4 — chợ phiên: save host cho fragment 'market' (market3d.ts)
+ *  — kho hàng + nhiệm vụ theo tuần của chợ Hồ Gươm. */
+const marketSaveHost: MarketSaveHost = {
+  state: () => market,
+  setState: (s) => { market = s; },
 };
 const worldFlagsSaveHost: WorldFlagsSaveHost = {
   bunkers: () => worldMgr.bunkers,
@@ -6151,6 +6351,7 @@ function buildSaveCtx(fileSlug: string, restore: unknown): SaveCtx {
     cold: coldSaveHost,
     survivor: survivorSaveHost,
     exercise: exerciseSaveHost,
+    market: marketSaveHost,
   };
 }
 
@@ -6237,6 +6438,7 @@ function registerAllSaveFragments(): void {
   registerSurvivorSave();
   registerExerciseSave();
   registerFireSave();
+  registerMarketSave();
 }
 registerAllSaveFragments();
 
@@ -6889,6 +7091,9 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
   // Đợt 3 loop3-survivor: anchor điểm hẹn đổi đồ theo quận/ngày
   // hiện tại (hết ngày là hết hạn).
   refreshSurvivorVisual();
+  // Đợt 4 — chợ phiên: anchor điểm chợ + mesh quầy theo quận/giờ
+  // hiện tại (chỉ mở thứ Bảy + Chủ nhật 07:00–17:00 ở Phố Cổ).
+  refreshMarketVisual();
   // loop5-supplydrop: crate visuals follow the restored crates
   // (zone-filtered, unopened only). Runs on both paths like traps.
   refreshSupplyDropVisuals();
@@ -7973,6 +8178,10 @@ function animate(): void {
     // Đợt 3 loop3-survivor: đổi ngày -> điểm hẹn mới / hết hạn.
     refreshSurvivorVisual();
 
+    // Đợt 4 — chợ phiên: đổi ngày -> tuần mới (kho restock) / ngày
+    // cuối tuần mới (mở cửa); refreshMarketVisual tự roll tuần.
+    refreshMarketVisual();
+
     // loop9-escape: đổi ngày / đổi bước -> vòng điểm hẹn theo quận
     // hiện tại (chỉ hiện khi ready/wait ở Ga Hà Nội).
     refreshEscapeVisual();
@@ -8275,6 +8484,19 @@ function animate(): void {
       el.style.left = `${d.sx.toFixed(0)}px`;
       el.style.top = `${d.sy.toFixed(0)}px`;
     }
+    // Đợt 4 — chợ phiên: dấu 🛒 cho điểm chợ (marketAnchor chỉ non-null
+    // khi chợ đang mở ở Phố Cổ — refreshMarketVisual đặt lại).
+    refreshMarketVisual();
+    const marketSources = marketAnchor ? [{ x: marketAnchor.x, z: marketAnchor.z, alive: true }] : [];
+    const marketDots = projectDots(marketSources, MAX_MARKET_DOTS, camera, w, h);
+    for (let i = 0; i < MAX_MARKET_DOTS; i++) {
+      const el = marketDotEls[i];
+      const d = marketDots[i];
+      if (!d.visible) { if (el.style.display !== 'none') el.style.display = 'none'; continue; }
+      el.style.display = 'block';
+      el.style.left = `${d.sx.toFixed(0)}px`;
+      el.style.top = `${d.sy.toFixed(0)}px`;
+    }
     dotsShown = true;
   } else if (dotsShown) {
     for (const el of zombieDotEls) el.style.display = 'none';
@@ -8283,6 +8505,7 @@ function animate(): void {
     for (const el of traderDotEls) el.style.display = 'none';
     for (const el of fuelDotEls) el.style.display = 'none';
     for (const el of survivorDotEls) el.style.display = 'none';
+    for (const el of marketDotEls) el.style.display = 'none';
     dotsShown = false;
   }
 
@@ -8385,6 +8608,11 @@ const autotestHost: AutotestHost = {
   get trader() { return trader; },
   set trader(v) { trader = v; },
   get traderVisualKey() { return traderVisualKey; },
+  /** Đợt 4 — chợ phiên (market3d, test hook): kho + nhiệm vụ theo
+   *  tuần + anchor điểm chợ (autotest `market` kiểm end-to-end). */
+  get market() { return market; },
+  set market(v) { market = v; },
+  get marketAnchor() { return marketAnchor; },
   get npcBarter() { return npcBarter; },
   get placedGenerators() { return placedGenerators; },
   clearedShardsLive,
@@ -8467,6 +8695,7 @@ const autotestHost: AutotestHost = {
   refreshCampfireVisuals,
   refreshPlayerClothing,
   refreshTraderVisual,
+  refreshMarketVisual,
   renderCraftModal,
   updatePlayerRig,
   applySkyLighting,

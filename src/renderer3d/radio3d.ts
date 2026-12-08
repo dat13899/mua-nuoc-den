@@ -387,6 +387,10 @@ export interface RadioCtx {
    *  bản tin 'forecast' đọc từ đây; mock cũ không có thì fallback
    *  dự báo chỉ-mưa trong buildBroadcastText. */
   forecast?: Forecast3D;
+  /** Đợt 4 — chợ phiên: câu nhắc chợ cuối tuần gắn vào bản tin
+   *  'forecast' (main3d tính qua marketForecastLine + host, cùng
+   *  mẫu questText/escapeText); null khi không có chợ để nhắc. */
+  marketLine?: string | null;
 }
 
 export interface RadioBroadcast {
@@ -473,6 +477,8 @@ export function buildBroadcastText(kind: BroadcastKind, ctx: RadioCtx, day: numb
       if (f.stormTomorrow) text += ' ⚠️ NGÀY MAI CÓ SIÊU BÃO BẮC BỘ — mưa xối xả cả ngày, thùng mưa hứng nhanh gấp đôi, zombie nghe kém đi một nửa nhưng tầm nhìn của bạn cũng giảm.';
       if (f.siegeTonight) text += ' 🧟 ĐÊM NAY (22:00–05:00) CÓ CÔNG THÀNH — bầy zombie lớn sẽ kéo về nhà bạn, gia cố cửa bằng ván ngay!';
       if (f.humid) text += ' Trời đang mùa nồm ẩm — đồ ăn nhanh ôi, coi chừng cảm cúm.';
+      // Đợt 4 — chợ phiên: câu nhắc chợ cuối tuần (null khi không có).
+      if (ctx.marketLine) text += ' ' + ctx.marketLine;
       text += ' Đài lưu ý: dự báo có thể sai lệch nhẹ, nhất là chuyện mưa nắng; riêng bão và công thành thì đài báo chắc chắn.';
       return text + suffix;
     }
@@ -702,6 +708,9 @@ export interface RadioHourlyHost {
   stormTomorrow(): boolean;
   /** Dự báo 24h cho ngày hiện tại (main3d tính qua buildForecast). */
   forecast(): Forecast3D;
+  /** Đợt 4 — chợ phiên: câu nhắc chợ cho bản tin 'forecast'
+   *  (main3d tính qua marketForecastLine; null khi không có chợ). */
+  marketLine?(day: number, hour: number): string | null;
   /** Cộng XP kỹ năng (main3d.addXp) — nghe dự báo lần đầu/ngày. */
   addXp(key: SkillKey, amt: number): void;
   /** Quest (radioquest3d, qua host để tránh vòng import). */
@@ -748,6 +757,9 @@ export function registerRadioHourly(): void {
       stormTomorrow: h.stormTomorrow(),
       // Dự báo thời tiết 24h: main3d tính qua host (buildForecast).
       forecast: h.forecast(),
+      // Đợt 4 — chợ phiên: câu nhắc chợ cuối tuần cho bản tin
+      // 'forecast' (null khi không phải tối thứ Sáu / cuối tuần).
+      marketLine: h.marketLine?.(day, curHr) ?? null,
     });
     for (let i = 0; i < r.batteriesUsed; i++) ctx.removeItem('battery', 1);
     if (r.wentSilent) ctx.toast('📻 Radio đã hết pin và tự tắt! Tìm Pin AA để nghe tiếp.');

@@ -162,6 +162,23 @@ export interface TradeCheck {
   wantValue: number;
 }
 
+/** Tùy chọn giá/lời thoại cho checkTrade — mặc định là thương
+ *  nhân lang thang (giữ nguyên mọi chuỗi cũ, byte-identical).
+ *  Chợ phiên (market3d) truyền giá mua đã giảm 10% (buyValueOf)
+ *  trong khi phía trả vẫn đủ giá (payValueOf) + lời thoại của chợ. */
+export interface TradeValueOpts {
+  /** Giá phía mua (mặc định traderValue). */
+  buyValueOf?: (id: string) => number;
+  /** Giá phía trả (mặc định traderValue). */
+  payValueOf?: (id: string) => number;
+  /** Tên người bán ở đầu câu (mặc định 'Thương nhân'). */
+  sellerCap?: string;
+  /** Tên người bán giữa câu (mặc định 'thương nhân'). */
+  sellerLow?: string;
+  /** Thông báo hết hàng (mặc định hết hôm nay, mai quay lại). */
+  soldOut?: string;
+}
+
 /** Kiểm tra 1 giao dịch: đủ hàng, đủ đồ trả, chỉ trả bằng đồ barter
  *  chấp nhận được, và ngang giá ±20%. Pure — main3d dùng chung hàm
  *  này cho cả modal lẫn check script, không copy-paste logic. */
@@ -170,29 +187,35 @@ export function checkTrade(
   pay: TradeLine[],
   stock: TraderStockEntry[],
   invCount: (id: string) => number,
+  opts: TradeValueOpts = {},
 ): TradeCheck {
+  const buyValueOf = opts.buyValueOf ?? traderValue;
+  const payValueOf = opts.payValueOf ?? traderValue;
+  const sellerCap = opts.sellerCap ?? 'Thương nhân';
+  const sellerLow = opts.sellerLow ?? 'thương nhân';
+  const soldOutMsg = opts.soldOut ?? 'Món đó đã hết hàng hôm nay — mai quay lại.';
   const bad = (reason: string, giveValue = 0, wantValue = 0): TradeCheck => ({ ok: false, reason, giveValue, wantValue });
   const buyLines = buy.filter((l) => l.qty > 0);
   const payLines = pay.filter((l) => l.qty > 0);
   if (buyLines.length === 0) return bad('Chọn món muốn mua đã.');
-  if (payLines.length === 0) return bad('Chọn đồ trả cho thương nhân đã.');
+  if (payLines.length === 0) return bad(`Chọn đồ trả cho ${sellerLow} đã.`);
   for (const p of payLines) {
-    if (!(TRADER_ACCEPTED_PAYMENT as readonly string[]).includes(p.id)) return bad('Thương nhân chỉ nhận đồ hộp, thuốc lá, bia, phế liệu, mì, gạo.');
+    if (!(TRADER_ACCEPTED_PAYMENT as readonly string[]).includes(p.id)) return bad(`${sellerCap} chỉ nhận đồ hộp, thuốc lá, bia, phế liệu, mì, gạo.`);
     if (invCount(p.id) < p.qty) return bad('Không đủ đồ trả trong túi.');
   }
   let wantValue = 0;
   for (const b of buyLines) {
     const st = stock.find((s) => s.id === b.id);
-    if (!st || st.qty < b.qty) return bad('Món đó đã hết hàng hôm nay — mai quay lại.');
-    wantValue += traderValue(b.id) * b.qty;
+    if (!st || st.qty < b.qty) return bad(soldOutMsg);
+    wantValue += buyValueOf(b.id) * b.qty;
   }
   let giveValue = 0;
-  for (const p of payLines) giveValue += traderValue(p.id) * p.qty;
+  for (const p of payLines) giveValue += payValueOf(p.id) * p.qty;
   if (!isFairTrade(giveValue, wantValue)) {
     const pct = Math.round((Math.abs(giveValue - wantValue) / Math.max(giveValue, wantValue)) * 100);
     return giveValue < wantValue
-      ? bad(`Thiếu ${pct}% giá trị — thương nhân không đổi lỗ. Thêm đồ trả vào.`, giveValue, wantValue)
-      : bad(`Thừa ${pct}% giá trị — thương nhân không đổi lãi. Bớt đồ trả ra.`, giveValue, wantValue);
+      ? bad(`Thiếu ${pct}% giá trị — ${sellerLow} không đổi lỗ. Thêm đồ trả vào.`, giveValue, wantValue)
+      : bad(`Thừa ${pct}% giá trị — ${sellerLow} không đổi lãi. Bớt đồ trả ra.`, giveValue, wantValue);
   }
   return { ok: true, reason: '', giveValue, wantValue };
 }
