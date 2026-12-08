@@ -791,6 +791,12 @@ if (fuel3d.status !== 0) {
   failed = true;
   console.log(`!! check_fuel3d.mjs FAILED (exit ${fuel3d.status})`);
 }
+console.log('\n=== check_exercise3d.mjs ===');
+const exercise3d = spawnSync(process.execPath, ['scripts/check_exercise3d.mjs'], { stdio: 'inherit' });
+if (exercise3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_exercise3d.mjs FAILED (exit ${exercise3d.status})`);
+}
 console.log('\n=== check_pinch3d.mjs ===');
 const pinch3d = spawnSync(process.execPath, ['scripts/check_pinch3d.mjs'], { stdio: 'inherit' });
 if (pinch3d.status !== 0) {

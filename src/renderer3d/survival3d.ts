@@ -3,7 +3,7 @@
 // Power & Water Grid, Books/VHS, Exercise, and Deep Medical (Bleeding/Poison).
 import { ambientCForMonth, gameDateForDay, seasonNameForDay } from './seasonal3d';
 
-export type SkillKey = 'melee' | 'aiming' | 'crafting' | 'medical' | 'survival' | 'mechanics';
+export type SkillKey = 'melee' | 'aiming' | 'crafting' | 'medical' | 'survival' | 'mechanics' | 'strength' | 'fitness';
 
 export interface SkillEntry {
   key: SkillKey;
@@ -49,6 +49,11 @@ export function createDeepSurvival(): DeepSurvivalState {
       medical: { key: 'medical', name: 'Y tế', level: 1, xp: 0 },
       survival: { key: 'survival', name: 'Sinh tồn / Câu cá', level: 1, xp: 0 },
       mechanics: { key: 'mechanics', name: 'Cơ khí', level: 1, xp: 0 },
+      // Đợt 3 — tập thể dục (exercise3d): 2 kỹ năng thụ động kiểu
+      // Zomboid, chỉ tăng bằng tập (chống đẩy → Sức mạnh, gập bụng
+      // → Thể lực, squat → cả hai). Cùng hệ XP/cap với 6 kỹ năng cũ.
+      strength: { key: 'strength', name: 'Sức mạnh', level: 1, xp: 0 },
+      fitness: { key: 'fitness', name: 'Thể lực', level: 1, xp: 0 },
     },
   };
 }

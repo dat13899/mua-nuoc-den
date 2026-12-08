@@ -30,7 +30,7 @@ Chơi ngay: **https://game.btdat.io.vn/** — **bản 3D WebGL** (bản 2D cũ �
 
 Bản 3D là game duy nhất từ tháng 12/2026 (bản 2D cũ đã xóa hẳn). Nó dùng dữ liệu map (`public/maps/*.json`) và vài helper thuần (`mapData`, `iso`, `interior`, `zones`, co-op `netClient`); còn lại viết lại riêng: catalog, nghề/trait, sinh tồn, AI zombie, loot, chế tạo, xe, thời tiết, âm thanh, UI, điều khiển.
 
-- **87 món** (48 món cũ + 11 món hái lượm/bẫy + 3 món xẻ thịt thú + 1 thùng mưa + 1 đồng hồ báo thức + 4 món mùa/Tết: bánh chưng, mứt Tết, áo mưa, bao lì xì + 8 món da/gân/xương/vải (gồm dây thừng ga) + 7 món quần áo mặc được + 4 món Hà Nội: bánh phở khô, bún rối khô, bánh mì, hạt rau thơm), **9 nghề**, **12 trait**, **28 công thức** (băng gạc, molotov, tường gỗ, máy phát, mài sắc + giáo, đuốc, búa, xà-beng, tua-vít, cưa, cờ-lê, bảng đinh, băng keo y tế, băng vải khâu + lửa trại + 2 bẫy + thùng mưa + 8 công thức da/gân/xương/vải (gồm dây thừng ga) + giáp da thú), **6 kỹ năng** (Cận chiến, Ngắm bắn, Chế tạo, Y tế, Sinh tồn, Cơ khí), XP `80 + 60×cấp`, cap 10.
+- **87 món** (48 món cũ + 11 món hái lượm/bẫy + 3 món xẻ thịt thú + 1 thùng mưa + 1 đồng hồ báo thức + 4 món mùa/Tết: bánh chưng, mứt Tết, áo mưa, bao lì xì + 8 món da/gân/xương/vải (gồm dây thừng ga) + 7 món quần áo mặc được + 4 món Hà Nội: bánh phở khô, bún rối khô, bánh mì, hạt rau thơm), **9 nghề**, **12 trait**, **28 công thức** (băng gạc, molotov, tường gỗ, máy phát, mài sắc + giáo, đuốc, búa, xà-beng, tua-vít, cưa, cờ-lê, bảng đinh, băng keo y tế, băng vải khâu + lửa trại + 2 bẫy + thùng mưa + 8 công thức da/gân/xương/vải (gồm dây thừng ga) + giáp da thú), **8 kỹ năng** (Cận chiến, Ngắm bắn, Chế tạo, Y tế, Sinh tồn, Cơ khí, Sức mạnh, Thể lực), XP `80 + 60×cấp`, cap 10.
 - **Quần áo & giáp chống cắn 3D (loop12-A3):** mặc trong túi [I] theo 4 slot Đầu/Thân/Tay/Chân — 🪖 Mũ bảo hiểm (đỡ 15% mọi vùng), 🧶 Mũ len (ấm +2°C), 🧥 Áo khoác đông (đỡ 25% thân/tay, ấm +4°C), 🧥 Áo khoác da (đỡ 35%), 🛡️ Giáp da thú (đỡ 55% thân/tay — chỉ chế được [C]: 2 Da hươu + 2 Gân thú + 1 Chỉ, Cần Chế tạo 3), 🧤 Găng tay (đỡ 20% tay khi không mặc áo), 🥾 Ủng quân đội (đỡ 30% chân). Đỡ được thì không mất máu/vết thương/Knox, chỉ trừ độ bền (cắn 20 / rách 12 / trầy 6); vá +35 độ bền tốn 1 Vải + 1 Chỉ; đồ mặc hiện lên model, giữ ấm cộng dồn °C, chống ướt lấy max (gộp với áo mưa 70%). Áo da thô trong túi (giảm cắn 30%) giữ nguyên, không đổi. Check: `scripts/check_clothing3d.mjs`.
 - Ngày 3D dài 6 phút thật; sáng 06:00, hoàng hôn 17:00, đêm 20:00. Điện/nước cắt cố định sau ngày 14.
 - Zombie trong thế giới tối đa **900** (thường; khó 1.080, tận thế 1.260), tối đa **250** con sống cùng lúc gần người chơi (slot mesh 256); 3 loại walker/runner/brute; AI đuổi 28 m ban ngày / 16 m ban đêm, nón nhìn 120° + nhìn sau lưng 4 m. Loot theo loại tủ: tủ lạnh/tủ bếp luôn có đồ ăn hoặc nước, tủ quần áo luôn có vải, kệ/bàn luôn có vải/ván/sách; súng hiếm (lục ~10%/tủ, shotgun ~5%/tủ). **Loot hồi sau 7 ngày** như 2D (GĐ13): lục = lấy ≥1 món, tủ trống trong 7 ngày (hiện countdown), mở lại sau 7 ngày thì roll mới ở mức 60% — tủ lạnh/bếp vẫn luôn có đồ ăn/nước, đồ thừa cũ bị thay thế, tủ chưa lục đồ hồi thì không hồi lần nữa. **Loot hồi roll theo mùa hiện tại** (không phải mùa lúc lục lần đầu — lục tủ tháng 1, quay lại tháng 6 thì tủ hồi theo trọng số mùa mưa). **Loot theo mùa + Tết** (xem mục Lịch, mùa & Tết Hà Nội 3D). Check: `scripts/check_lootrespawn3d.mjs`, `scripts/check_seasonal3d.mjs`. **Bug modal loot 3D đã fix (loop8-lootmodal):** trước đây modal loot không bao giờ hiện đồ và "Lấy tất cả" không lấy được gì (từ lúc ra mắt 3D) — do `openLootModal` gán target rồi mới gọi `closeAllModals()` xóa target; đã sửa thứ tự (đóng modal trước, gán target sau). Check: `scripts/check_lootmodal3d.mjs`.
@@ -89,6 +89,13 @@ Tự cung tự cấp khi loot đã cạn — số liệu cây trồng/câu cá t
 - **Thứ tự phím [E] (loop4-e-hijack + loop4-forage + loop5 + loop6 + loop8-e-priority):** handler [E] và prompt nổi dùng chung một thứ tự — thương nhân → nhiệm vụ cứu trợ → **điểm hẹn trực thăng (thoát)** → NPC → hầm → radio → cổng → máy phát → tủ → thùng tiếp tế → cửa → (thu cần câu) → xe → bẫy → thùng mưa → **xẻ thịt xác thú** → **lửa trại** → nông trại → hái lượm → quăng cần. Lửa trại ĐÃ ĐẶT (cháy hay tắt) thắng các hành động địa hình đào luống/hái lượm/câu cá nhưng vẫn thua mọi vật đã đặt khác (xe/bẫy/thùng/xác thú...); đứng sát lửa tắt không có vật khác thì [E] châm xăng/vải nhóm lại được.
 - **Thứ tự phím [E] (loop4-e-hijack + loop4-forage + loop5 + loop6 + loop8-e-priority):** handler [E] và prompt nổi dùng chung một thứ tự — thương nhân → NPC → hầm → radio → cổng → máy phát → tủ → thùng tiếp tế → cửa → (thu cần câu) → xe → bẫy → thùng mưa → **xẻ thịt xác thú** → **lửa trại** → nông trại → hái lượm → quăng cần. Lửa trại ĐÃ ĐẶT (cháy hay tắt) thắng các hành động địa hình đào luống/hái lượm/câu cá nhưng vẫn thua mọi vật đã đặt khác (xe/bẫy/thùng/xác thú...); đứng sát lửa tắt không có vật khác thì [E] châm xăng/vải nhóm lại được.
 
+
+### Tập thể dục 3D (đợt 3 — Sức mạnh / Thể lực)
+
+- **Mở modal tập:** nút 🏋️ Tập thể dục trong modal Kỹ năng [L] — chọn 1 trong 3 bài: 💪 Chống đẩy (+35 XP Sức mạnh), 🧘 Gập bụng (+35 XP Thể lực), 🦵 Squat (+25 XP Sức mạnh + 10 XP Thể lực). Mỗi buổi 30 phút game (cộng đồng hồ + tick y tế như nấu ăn/ngủ).
+- **2 kỹ năng mới (cùng hệ XP `80 + 60×cấp`, cap 10):** Sức mạnh tăng sức chứa +1 kg/cấp trên 1 (Lv.10: +9 kg) và sát thương cận chiến ×(1 + 3%/cấp) (Lv.10: ×1,27); Thể lực tăng thể lực tối đa +5/cấp trên 1 (Lv.10: 145). Save cũ chỉ có 6 kỹ năng thì 2 kỹ năng mới mặc định Lv.1.
+- **Chi phí / gate:** mỗi buổi tốn 20–25 Thể lực, 5–6 Đói, 6–8 Khát, +10–12 Mệt. Không tập được khi zombie trong 15 m, thể lực <30, đói/khát <10, mệt mỏi ≥90.
+- **Quá sức:** bắt đầu buổi tập lúc mệt mỏi ≥75 thì sau buổi bị ĐAU CƠ 6 giờ game — tốc độ ×0,9, hồi thể lực ×0,7 (hiện 🥵 Đau cơ trên HUD). **Tập quá 3 buổi/ngày** chỉ được nửa XP. Check: `scripts/check_exercise3d.mjs`.
 
 ### Thùng chứa nước mưa 3D (loop6-rainbarrel)
 
@@ -235,7 +242,7 @@ Tóm tắt các hệ thống 3D đã có — chi tiết đầy đủ ở từng 
 - **Nông trại & săn bắt:** trồng 4 loại cây, câu cá, hái lượm, bẫy, thú hoang sống (thỏ/hươu).
 - **Xe & súng:** ô tô/xe máy/xe đạp, kích điện, sửa xe/sửa súng theo vanilla; súng lục khởi đầu.
 - **Y tế:** vết thương trầy/rách/cắn + nhiễm Knox 7%/25%/100% (xem mục Y tế sâu 3D).
-- **Kỹ năng, nghề, đặc điểm:** 6 kỹ năng (cap 10), 9 nghề, 12 trait.
+- **Kỹ năng, nghề, đặc điểm:** 8 kỹ năng (cap 10), 9 nghề, 12 trait.
 - **Thế giới & radio:** trực thăng, thả hàng tiếp tế, nhiệm vụ cứu trợ, đêm công thành, siêu bão, thương nhân, NPC, chiến dịch thoát "Chuyến bay cuối cùng".
 - **Co-op:** 2–4 người chơi (xem `src/netClient.ts`).
 
@@ -284,7 +291,7 @@ src/
     zombieAi3d.ts    AI zombie: nghe/điều tra/đập cửa/bầy — pure
     zombiePop3d.ts   meta-population 900 zombie + tier AI — pure
     autotest3d.ts    autotest trong game (?debug=1&autotest=...)
-    survival3d.ts    sinh tồn 3D (6 kỹ năng)
+    survival3d.ts    sinh tồn 3D (8 kỹ năng)
     medical3d.ts     y tế sâu: vết thương + nhiễm Knox — pure
     clothing3d.ts    quần áo/giáp chống cắn
     loot3d.ts        loot tủ 3D theo loại tủ — pure
