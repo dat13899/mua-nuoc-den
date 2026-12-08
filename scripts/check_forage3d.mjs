@@ -176,10 +176,10 @@ check('spoil: berries/mushroom 2 days, herbs/lemongrass 5 days (2D shelfLife)',
   SPOIL_DAYS_3D.berries === 2 && SPOIL_DAYS_3D.mushroom === 2 &&
   SPOIL_DAYS_3D.mushroom_toxic === 2 && SPOIL_DAYS_3D.herbs === 5 &&
   SPOIL_DAYS_3D.lemongrass === 5, JSON.stringify(SPOIL_DAYS_3D));
-check('spoil: 12 spoilable ids now (6 old + 5 forage + 1 seasonal banh_chung)',
-  SPOILABLE_IDS_3D.length === 12 && SPOILABLE_IDS_3D.includes('berries') &&
+check('spoil: 13 spoilable ids now (6 old + 5 forage + 1 seasonal banh_chung + 1 hanoifood bread)',
+  SPOILABLE_IDS_3D.length === 13 && SPOILABLE_IDS_3D.includes('berries') &&
   SPOILABLE_IDS_3D.includes('mushroom_toxic') && SPOILABLE_IDS_3D.includes('lemongrass') &&
-  SPOILABLE_IDS_3D.includes('banh_chung'), SPOILABLE_IDS_3D.join());
+  SPOILABLE_IDS_3D.includes('banh_chung') && SPOILABLE_IDS_3D.includes('bread'), SPOILABLE_IDS_3D.join());
 check('spoil: berries day 1-2 fresh, day 3 stale, day 5 rotten',
   spoilStage3D('berries', 1, 2) === 'fresh' && spoilStage3D('berries', 1, 3) === 'stale' &&
   spoilStage3D('berries', 1, 5) === 'rotten', '');
