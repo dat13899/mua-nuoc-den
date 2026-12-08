@@ -97,9 +97,9 @@ import { ZombieSim3D, type ZombieSimHost, type ZombieStepFrame } from './zombieS
 import type { Sim } from './sim3d';
 import { WorldSim, type WorldSimHost } from './worldSim3d';
 import {
-  RADIO3D, RADIO_ITEMS, freshRadio3d,
+  RADIO3D, RADIO_ITEMS, buildForecast, freshRadio3d,
   rainWillFall, registerPoliceRadioInteracts, registerRadioHourly, registerRadioSave,
-  type PoliceRadioInteractHost, type PoliceRadioSpot, type RadioHourlyHost, type RadioSaveHost,
+  type Forecast3D, type PoliceRadioInteractHost, type PoliceRadioSpot, type RadioHourlyHost, type RadioSaveHost,
 } from './radio3d';
 import {
   BARTER3D, barterUnitValue, barterVerdict,
@@ -4775,6 +4775,10 @@ const radioHourlyHost: RadioHourlyHost = {
   zoneName: () => ZONES[SLUG_TO_ZONE[state.zoneSlug] ?? 'hoang_cau'].name,
   siegeTomorrow: () => siegeWillHappen(state.day + 1),
   stormTomorrow: () => stormWillHappen(state.day + 1),
+  // Dự báo thời tiết 24h: lịch thật của ngày hiện tại (mưa/bão/
+  // công thành) — radio3d chỉ đọc, không tính lịch bão/công thành.
+  forecast: (): Forecast3D => buildForecast(state.day, stormWillHappen(state.day), stormWillHappen(state.day + 1), siegeWillHappen(state.day)),
+  addXp,
   ensureQuest: () => {
     const q = ensureQuestForDay(quest, state.day);
     quest = q.state;

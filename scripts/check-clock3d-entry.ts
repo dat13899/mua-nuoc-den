@@ -20,4 +20,5 @@ export { newDog3D, registerDogHourly } from '../src/renderer3d/dog3d';
 export {
   freshRadio3d, heliWillFly, rainWillFall, registerRadioHourly,
 } from '../src/renderer3d/radio3d';
+export { buildForecast } from '../src/renderer3d/radio3d';
 export { initZombiePop, registerZombiePopHourly } from '../src/renderer3d/zombiePop3d';

@@ -363,6 +363,17 @@ if (radio3d.status !== 0) {
   failed = true;
   console.log(`!! check_radio3d.mjs FAILED (exit ${radio3d.status})`);
 }
+// Radio dự báo thời tiết 24 giờ tới (bản tin 'forecast' slot
+// 06:00/18:00): nhiệt độ cảm giác theo tháng Hà Nội, mưa có thể
+// sai 15% kiểu Zomboid, bão/công thành báo chắc chắn, +10 XP Sinh
+// tồn khi nghe lần đầu trong ngày, lưu forecastHeardDay qua save
+// radio. Fail-on-old: FAILS on master 8fdb5ee (no forecast).
+console.log('\n=== check_radioforecast3d.mjs ===');
+const radioforecast3d = spawnSync(process.execPath, ['scripts/check_radioforecast3d.mjs'], { stdio: 'inherit' });
+if (radioforecast3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_radioforecast3d.mjs FAILED (exit ${radioforecast3d.status})`);
+}
 // Thả hàng tiếp tế bằng trực thăng (loop5-supplydrop): trực thăng
 // ~50% thả 1 thùng tiếp tế (điểm trống, radio cảnh báo trước 1 ngày,
 // dấu vàng map [M] + cột khói, mở [E] loot 1 lần, ồn kéo zombie tới

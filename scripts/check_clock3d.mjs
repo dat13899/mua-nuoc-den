@@ -38,6 +38,7 @@ const {
   registerSkyHourly, registerLightningHourly, registerSiegeHourly,
   registerHelicopterHourly, registerEscapeHourly, registerDogHourly,
   registerRadioHourly, registerZombiePopHourly,
+  buildForecast,
   freshSiege3d, freshEscape3d, freshRadio3d, newDog3D, initZombiePop,
   siegeWillHappen, stormWillHappen, lightningStrikesThisHour,
   heliWillFly, rainWillFall, isFlightDay,
@@ -263,6 +264,9 @@ const resetToasts = () => { toasts.length = 0; };
     zoneName: () => 'Hoàng Cầu',
     siegeTomorrow: () => false,
     stormTomorrow: () => false,
+    // Dự báo thời tiết: mock host tính dự báo thật cho ngày 1.
+    forecast: () => buildForecast(1, false, false, false),
+    addXp: () => {},
     ensureQuest: () => ({ justExpired: false, giverName: '', spotLabel: '' }),
     pendingQuestBroadcast: () => null,
     markQuestBroadcast: () => {},

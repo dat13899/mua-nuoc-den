@@ -36,6 +36,7 @@ import { bicycleMeasuredKmh, needsHotwire } from './vehicles3d';
 import { buildingFloorCount3D } from './multifloor3d';
 import { footstepNoiseRadius3d, moveSpeed3d, sightRange3d, STEALTH3D } from './stealth3d';
 import { tryForageInteract3D, tryTrapInteract3D } from './forage3d';
+import { minutesToNextForecastSlot } from './radio3d';
 
 // Autotest trong game (loop-autotest) — bộ tự kiểm chạy bằng đúng các
 // hàm thật của game qua ?debug=1&autotest=<tên|all>.
@@ -447,7 +448,7 @@ export class Autotest3D {
 
   async autotestRadio(): Promise<AutotestOutcome> {
     this.h.addItem('radio', 1);
-    this.h.addItem('battery', 2);
+    this.h.addItem('battery', 6);
     // Bật bằng đúng hàm nút Bật trong túi (useInventoryItem('radio')).
     this.h.useInventoryItem('radio');
     if (!this.sim.radio.listening) return atFail('bật radio bằng useInventoryItem nhưng radio.listening vẫn false');
@@ -456,8 +457,34 @@ export class Autotest3D {
     this.h.debug.advanceClockNatural(minutesToNextBroadcastSlot(this.h.state.gameMinutes));
     await this.autotestFrames(3);
     if (this.sim.radio.log.length <= logBefore) return atFail(`tua tới mốc phát sóng nhưng log không thêm tin (trước ${logBefore}, sau ${this.sim.radio.log.length})`);
+    // Dự báo thời tiết: tua tới mốc dự báo kế tiếp (06:00/18:00),
+    // bản tin mới nhất phải là 'forecast' + đã nghe hôm nay + XP.
+    // Cảnh báo khẩn (trực thăng/công thành/bão/nhiệm vụ) chen vào
+    // được 1 lần/ngày nên thử tối đa 4 mốc dự báo liên tiếp (6 pin
+    // = 72 giờ nghe, đủ cho 4 lần tua 12 giờ).
+    const xpBefore = this.h.deep.skills.survival.xp;
+    const heardBefore = this.sim.radio.forecastHeardDay;
+    let forecastOk = false;
+    for (let attempt = 0; attempt < 4 && !forecastOk; attempt++) {
+      const logN = this.sim.radio.log.length;
+      this.h.debug.advanceClockNatural(minutesToNextForecastSlot(this.h.state.gameMinutes));
+      await this.autotestFrames(3);
+      if (this.sim.radio.log.length <= logN) return atFail(`tua tới mốc dự báo nhưng log không thêm tin (trước ${logN}, sau ${this.sim.radio.log.length})`);
+      const last = this.sim.radio.log[this.sim.radio.log.length - 1];
+      if (last.kind !== 'forecast') continue; // cảnh báo khẩn chen vào — thử mốc sau
+      if (!/DỰ BÁO THỜI TIẾT 24 GIỜ TỚI/.test(last.text) || !/°C/.test(last.text) || !/có thể sai lệch nhẹ/.test(last.text)) {
+        return atFail(`bản tin forecast thiếu nội dung (text: "${last.text.slice(0, 120)}")`);
+      }
+      forecastOk = true;
+    }
+    if (!forecastOk) return atFail('tua 4 mốc dự báo mà không nghe được bản tin forecast nào (cảnh báo khẩn chen vào cả 4 lần)');
+    const dayNow = this.h.state.day;
+    if (this.sim.radio.forecastHeardDay !== dayNow) return atFail(`nghe forecast mà forecastHeardDay không phải hôm nay (got ${this.sim.radio.forecastHeardDay}, ngày ${dayNow})`);
+    const xpAfter = this.h.deep.skills.survival.xp;
+    const xpExpect = heardBefore === dayNow ? xpBefore : xpBefore + 10;
+    if (xpAfter !== xpExpect) return atFail(`XP Sinh tồn sau forecast sai (trước ${xpBefore}, sau ${xpAfter}, mong ${xpExpect} — heardBefore ${heardBefore}, ngày ${dayNow})`);
     this.h.useInventoryItem('radio');
-    return atOk(`đang nghe, log ${logBefore} → ${this.sim.radio.log.length} tin sau khi qua mốc phát sóng`);
+    return atOk(`đang nghe, log ${logBefore} → ${this.sim.radio.log.length} tin sau khi qua mốc phát sóng; forecast 24h + XP đúng`);
   }
 
   async autotestEPriority(): Promise<AutotestOutcome> {
