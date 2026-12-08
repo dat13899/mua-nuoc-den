@@ -104,6 +104,25 @@ export function playBark(): void {
   });
 }
 
+/** Mèo thuần kêu meo meo khi zombie trong 15 m — cảnh báo lặng
+ *  (không kéo zombie tới như chó sủa). Sine wave, 600 → 950 Hz,
+ *  một tiếng meo dài ~0,35 giây. */
+export function playMeow(): void {
+  const c = getCtx();
+  if (!c) return;
+  const now = c.currentTime;
+  const osc = c.createOscillator();
+  const g = c.createGain();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(600, now);
+  osc.frequency.exponentialRampToValueAtTime(950, now + 0.3);
+  g.gain.setValueAtTime(0.1, now);
+  g.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+  osc.connect(g).connect(c.destination);
+  osc.start(now);
+  osc.stop(now + 0.36);
+}
+
 export function playHurt(): void {
   const c = getCtx();
   if (!c) return;

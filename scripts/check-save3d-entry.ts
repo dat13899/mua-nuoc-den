@@ -26,6 +26,7 @@ export { registerSupplyDropSave } from '../src/renderer3d/supplydrop3d';
 export { registerPillar2Save } from '../src/renderer3d/pillar2_3d';
 export { registerAnimalSave } from '../src/renderer3d/animals3d';
 export { newDog3D, registerDogSave } from '../src/renderer3d/dog3d';
+export { newCat3D, registerCatSave } from '../src/renderer3d/cat3d';
 export { newRainBarrel3D, registerRainBarrelSave } from '../src/renderer3d/rainbarrel3d';
 export { initZombiePop, registerZombiePopSave } from '../src/renderer3d/zombiePop3d';
 export { registerSheetRopeSave } from '../src/renderer3d/sheetrope3d';

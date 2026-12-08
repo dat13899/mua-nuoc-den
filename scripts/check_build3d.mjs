@@ -36,6 +36,7 @@ const buildSrc = readFileSync('src/renderer3d/build3d.ts', 'utf8'); // S6a: door
 const multifloorSrc = readFileSync('src/renderer3d/multifloor3d.ts', 'utf8'); // S6a: stairs entry lives here
 const barterSrc = readFileSync('src/renderer3d/barter3d.ts', 'utf8'); // S6b: npc entry lives here
 const dogSrc = readFileSync('src/renderer3d/dog3d.ts', 'utf8'); // S6b: dog entry lives here
+const catSrc = readFileSync('src/renderer3d/cat3d.ts', 'utf8'); // Đợt 3: cat entry lives here
 const vehiclesSrc = readFileSync('src/renderer3d/vehicles3d.ts', 'utf8'); // S6b: vehicle entry lives here
 const traderSrc = readFileSync('src/renderer3d/trader3d.ts', 'utf8'); // S6c1: trader entry lives here
 const radioquestSrc = readFileSync('src/renderer3d/radioquest3d.ts', 'utf8'); // S6c1: radioquest entry lives here
@@ -539,6 +540,7 @@ const regPairs = [
   ...multifloorSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
   ...barterSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
   ...dogSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+  ...catSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
   ...vehiclesSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
   ...traderSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
   ...radioquestSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
@@ -575,7 +577,7 @@ check('registry: door entry act opens/closes via tryDoorInteract3D',
 // a chain of if/return blocks — prompt and handler read the same table.
 {
   const order = [
-    ['trader', 0], ['radioquest', 5], ['escape', 6], ['survivor', 7], ['npc', 10], ['dog-fetch', 14], ['dog', 15],
+    ['trader', 0], ['radioquest', 5], ['escape', 6], ['survivor', 7], ['npc', 10], ['dog-fetch', 14], ['dog', 15], ['cat', 16],
     ['bunker', 20], ['police-radio', 25], ['portal', 30], ['generator', 35],
     ['container', 40], ['supply-crate', 45], ['door', 50], ['fuel-pump', 51], ['sheet-rope', 54], ['window-unboard', 55],
     ['stairs', 58], ['fishing-reel', 60], ['vehicle', 70], ['trap', 80],
@@ -586,7 +588,7 @@ check('registry: door entry act opens/closes via tryDoorInteract3D',
   for (let i = 0; okOrder && i < order.length; i++) {
     if (regPairs[i][0] !== order[i][0] || regPairs[i][1] !== order[i][1]) okOrder = false;
   }
-  check('[E] order kept: trader -> quest -> escape -> survivor -> npc -> dog-fetch -> dog -> bunker -> radio -> portal -> generator -> container -> crate -> door -> fuel-pump -> sheet-rope -> window -> stairs -> reel -> vehicle -> trap -> barrel -> butcher -> campfire -> farm -> forage -> corpse -> alarm -> fish', okOrder, `got ${JSON.stringify(regPairs)}`);
+  check('[E] order kept: trader -> quest -> escape -> survivor -> npc -> dog-fetch -> dog -> cat -> bunker -> radio -> portal -> generator -> container -> crate -> door -> fuel-pump -> sheet-rope -> window -> stairs -> reel -> vehicle -> trap -> barrel -> butcher -> campfire -> farm -> forage -> corpse -> alarm -> fish', okOrder, `got ${JSON.stringify(regPairs)}`);
 }
 
 // --- S6a: mock-host tests for tryDoorInteract3D / tryWindowInteract3D ------

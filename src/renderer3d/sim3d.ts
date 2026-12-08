@@ -14,6 +14,7 @@
 import type { GameMap } from '../mapData';
 import type { Combat3D } from './combat3d';
 import type { DogState } from './dog3d';
+import type { CatState } from './cat3d';
 import type { Plot3D } from './farming3d';
 import type { Trap3D } from './forage3d';
 import type { Inventory3D } from './inventory3d';
@@ -72,6 +73,8 @@ export interface Sim {
   readonly zombies: SimZombie[];
   /** Chó (thuần + hoang) trong thế giới. */
   readonly dogs: DogState[];
+  /** Mèo (thuần + hoang) trong thế giới. */
+  readonly cats: CatState[];
   /** Luống rau theo quận. */
   readonly farmPlots: Plot3D[];
   /** Bẫy theo quận. */
@@ -114,6 +117,9 @@ export interface Sim {
   trapVersion: number;
   barrelVersion: number;
   dogVersion: number;
+  catVersion: number;
   /** Chó đang mở modal (null khi không mở). */
   activeDog: DogState | null;
+  /** Mèo đang mở modal (null khi không mở). */
+  activeCat: CatState | null;
 }

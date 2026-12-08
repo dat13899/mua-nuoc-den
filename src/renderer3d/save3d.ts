@@ -32,6 +32,7 @@ import type { SupplyDropSaveHost } from './supplydrop3d';
 import type { CorpseSaveHost, AlarmSaveHost } from './pillar2_3d';
 import type { AnimalSaveHost } from './animals3d';
 import type { DogSaveHost } from './dog3d';
+import type { CatSaveHost } from './cat3d';
 import type { RainBarrelSaveHost } from './rainbarrel3d';
 import type { ZombiePopSaveHost } from './zombiePop3d';
 import type { PowerSaveHost } from './power3d';
@@ -79,6 +80,7 @@ export interface SaveCtx {
   alarms?: AlarmSaveHost;
   animals?: AnimalSaveHost;
   dogs?: DogSaveHost;
+  cats?: CatSaveHost;
   rainBarrels?: RainBarrelSaveHost;
   zombiePop?: ZombiePopSaveHost;
   power?: PowerSaveHost;
