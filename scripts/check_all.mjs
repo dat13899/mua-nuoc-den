@@ -1236,6 +1236,19 @@ if (content3d.status !== 0) {
   failed = true;
   console.log(`!! check_content3d.mjs FAILED (exit ${content3d.status})`);
 }
+// Loot theo mùa + Tết Hà Nội 3D (loop7-seasonal): lịch game thật
+// (ngày 1 = 1/1/2026, Tết Mùng 1 = 17/2 = ngày 48), trọng số loot
+// đổi theo mùa Hà Nội (mưa 5–10 / lạnh 11–4 / nồm 2–4), loot Tết
+// chỉ trong tuần Tết (ngày 45–55: bánh chưng 40% / mứt 35% / lì xì
+// 25%), 4 món mới có hiệu ứng thật, loot hồi 7 ngày roll theo mùa
+// hiện tại, radio nhắc mùa/Tết. Fail-on-old: FAILS on master
+// 2fedc46 (no seasonal3d.ts, no Tet loot, no seasonal weights).
+console.log('\n=== check_seasonal3d.mjs ===');
+const seasonal3d = spawnSync(process.execPath, ['scripts/check_seasonal3d.mjs'], { stdio: 'inherit' });
+if (seasonal3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_seasonal3d.mjs FAILED (exit ${seasonal3d.status})`);
+}
 // NPC barter 3D (loop5-barter): recruited NPCs trade from their own
 // role-based stock at fair (±20%) prices, trust +5 per trade, rare
 // stock at trust >= 60, 3 unfair attempts -> refused until end of

@@ -31,9 +31,9 @@ Chơi ngay: **https://game.btdat.io.vn/** — mặc định là **bản 3D WebGL
 
 Bản 3D là **bản cài đặt song song rút gọn** của game 2D — KHÔNG phải full parity. Nó chia sẻ dữ liệu map (`public/maps/*.json`) và vài helper với 2D (`mapData`, `iso`, `interior`, `zones`, co-op `netClient`), còn lại viết lại riêng: catalog, nghề/trait, sinh tồn, AI zombie, loot, chế tạo, xe, thời tiết, âm thanh, UI, điều khiển.
 
-- **48 món** (thêm 20 so với trước: katana, búa, tua-vít, cưa, cờ-lê, xà-beng, giáo, đuốc, đinh, dây thừng, băng keo, chỉ, bật lửa, đèn pin, gạo, mì gói, cà-phê, bia, thuốc giảm đau, vitamin), **9 nghề**, **12 trait**, **15 công thức** (băng gạc, molotov, tường gỗ, máy phát, mài sắc + giáo, đuốc, búa, xà-beng, tua-vít, cưa, cờ-lê, bảng đinh, băng keo y tế, băng vải khâu), **6 kỹ năng** (Cận chiến, Ngắm bắn, Chế tạo, Y tế, Sinh tồn, Cơ khí), XP `80 + 60×cấp`, cap 10.
+- **67 món** (48 món cũ + 11 món hái lượm/bẫy + 3 món xẻ thịt thú + 1 thùng mưa + 4 món mùa/Tết: bánh chưng, mứt Tết, áo mưa, bao lì xì), **9 nghề**, **12 trait**, **19 công thức** (băng gạc, molotov, tường gỗ, máy phát, mài sắc + giáo, đuốc, búa, xà-beng, tua-vít, cưa, cờ-lê, bảng đinh, băng keo y tế, băng vải khâu + lửa trại + 2 bẫy + thùng mưa), **6 kỹ năng** (Cận chiến, Ngắm bắn, Chế tạo, Y tế, Sinh tồn, Cơ khí), XP `80 + 60×cấp`, cap 10.
 - Ngày 3D dài 6 phút thật; sáng 06:00, hoàng hôn 17:00, đêm 20:00. Điện/nước cắt cố định sau ngày 14.
-- Zombie tối đa 180, 3 loại walker/runner/brute; AI đuổi 28 m ban ngày / 16 m ban đêm, nón nhìn 120° + nhìn sau lưng 4 m. Loot theo loại tủ: tủ lạnh/tủ bếp luôn có đồ ăn hoặc nước, tủ quần áo luôn có vải, kệ/bàn luôn có vải/ván/sách; súng hiếm (lục ~10%/tủ, shotgun ~5%/tủ). **Loot hồi sau 7 ngày** như 2D (GĐ13): lục = lấy ≥1 món, tủ trống trong 7 ngày (hiện countdown), mở lại sau 7 ngày thì roll mới ở mức 60% — tủ lạnh/bếp vẫn luôn có đồ ăn/nước, đồ thừa cũ bị thay thế, tủ chưa lục đồ hồi thì không hồi lần nữa. Check: `scripts/check_lootrespawn3d.mjs`.
+- Zombie tối đa 180, 3 loại walker/runner/brute; AI đuổi 28 m ban ngày / 16 m ban đêm, nón nhìn 120° + nhìn sau lưng 4 m. Loot theo loại tủ: tủ lạnh/tủ bếp luôn có đồ ăn hoặc nước, tủ quần áo luôn có vải, kệ/bàn luôn có vải/ván/sách; súng hiếm (lục ~10%/tủ, shotgun ~5%/tủ). **Loot hồi sau 7 ngày** như 2D (GĐ13): lục = lấy ≥1 món, tủ trống trong 7 ngày (hiện countdown), mở lại sau 7 ngày thì roll mới ở mức 60% — tủ lạnh/bếp vẫn luôn có đồ ăn/nước, đồ thừa cũ bị thay thế, tủ chưa lục đồ hồi thì không hồi lần nữa. **Loot hồi roll theo mùa hiện tại** (không phải mùa lúc lục lần đầu — lục tủ tháng 1, quay lại tháng 6 thì tủ hồi theo trọng số mùa mưa). **Loot theo mùa + Tết** (xem mục Lịch, mùa & Tết Hà Nội 3D). Check: `scripts/check_lootrespawn3d.mjs`, `scripts/check_seasonal3d.mjs`.
 - Huyết thanh Knox: bộ đếm 0–3 từ 3 hầm; đủ 3 là thắng game (khác 2D: item tiêm trong 6 giờ vàng).
 
 ### Y tế sâu 3D (vết thương + nhiễm Knox)
@@ -49,6 +49,17 @@ Bản 3D là **bản cài đặt song song rút gọn** của game 2D — KHÔNG
 - Nhà 3D có cửa sổ + cửa ra vào nhìn thấy được từ đường + cây dọc đường + mái màu dịu (làm đẹp nhà 3D): cửa sổ Hoàng Cầu 28.813 / Phố Cổ 74.975 / Ga Hà Nội 41.256 / Bạch Mai 24.863, ~28% sáng đèn ấm về đêm; cây 403 / 599 / 392 / 452 mỗi quận; chỉ +1 draw call.
 - Tutorial vẫn 5 bước như 2D. Save 3D riêng, key `hanoi_2026_3d_zomboid_v1`, version v5 — không mang tiến trình qua lại với 2D.
 - **Chơi mới vs Tiếp tục (loop6-newgame-reset):** "Chơi mới" = thế giới + nhân vật hoàn toàn mới — máy phát/bẫy/lửa trại/vết thương/Knox/radio/trader/barter/loot/thùng tiếp tế/serum đều về 0, ngày về 1, save cũ bị xóa (trước đây snapshot rời-quận trong `loadZone` hồi sinh máy phát của nhân vật cũ). "Tiếp tục" giữ nguyên mọi thứ (máy phát, bẫy, vết thương, Knox, loot đã lục...). Check: `scripts/check_newgame3d.mjs`.
+
+### Lịch, mùa & Tết Hà Nội 3D (loop7-seasonal)
+
+- **Lịch game thật:** ngày game 1 = **1/1/2026** (lịch dương, `src/renderer3d/seasonal3d.ts` — tự đúng số ngày từng tháng, năm nhuận, sang năm). HUD đồng hồ hiện `Ngày N · Tháng M · Mùa/Tết` (ví dụ `Ngày 48 · Tháng 2 · 🧧 Tết`). Chu kỳ 28 ngày Xuân/Hè/Thu/Đông cũ đã bỏ — nhiệt độ theo tháng thật (T1 17°C … T7 30°C … T12 18°C). Không cần field save mới (mọi thứ tính thuần từ `state.day`, save cũ tương thích, không bump version).
+- **Mùa Hà Nội — trọng số loot trong tủ đổi theo tháng:**
+  - **Mùa mưa (tháng 5–10):** áo mưa ×3 (4% → ~12%/tủ); vải ×0,85; gạo/mì ×0,8; cà-phê ×0,7; đèn pin ×0,75 (đồ khô/đồ điện ít hơn một chút).
+  - **Mùa lạnh/khô (tháng 11–4):** vải ×1,3 (vải gánh vai chăn/áo ấm — catalog chưa có áo khoác/chăn riêng); cà-phê ×1,8 (đồ uống nóng nhiều hơn).
+  - **Mùa nồm ẩm (tháng 2–4, chồng lên mùa lạnh):** thuốc giảm đau/vitamin ×1,5; gạo/mì ×1,3; áo mưa ×1,5; đồ ăn lục được trong mùa nồm đã "cũ" sẵn 1 ngày nên ôi sớm hơn 1 ngày.
+  - Tỉ lệ súng/đạn **không đổi** theo mùa (lục 10%/tủ, shotgun 5%/tủ — đã cân bằng ở các đợt trước).
+- **Tết Bính Ngọ 2026:** Mùng 1 Tết = **17/2/2026 = ngày game 48**. **Tuần Tết (ngày 45–55, 14/2–24/2):** tủ nhà dân (mọi loại trừ cốp xe) roll thêm **bánh chưng 40%**, **mứt Tết 35%**, **bao lì xì 25%** — ngoài tuần Tết tỉ lệ là 0. Sang ngày 45 toast `🧧 Tết đến — nhà nhà có bánh chưng, mứt Tết trong tủ`; ngày 48 toast Mùng 1. Ngoài cửa sổ nhà dân có thêm đèn lồng đỏ trong tuần Tết (tối đa 12 nhà gần người chơi nhất, visual thuần túy). Đài Knox nhắc mùa/Tết trong tin thời tiết.
+- **4 món mới (63 → 67 món):** 🍚 **Bánh chưng** (+40 Đói, +4 Máu, hỏng sau 4 ngày như rau củ), 🍬 **Mứt Tết** (+15 Đói, +2 Máu, đồ khô không hỏng), 🌧️ **Áo mưa** (mang trong túi: đi mưa ướt chậm hơn 70%, hiện badge `🌧️ Áo mưa` khi trời mưa), 🧧 **Bao lì xì** (dùng trong túi: mở ra 1–2 món nhỏ ngẫu nhiên — 70% ra 1 món, 30% ra 2 món; đổi được với NPC/thương nhân theo thang barter, giá 10). Ô/dù KHÔNG thêm — áo mưa đã gánh vai trò chống ướt, lì xì là món Tết đặc trưng hơn nên giữ trong 4 món. Check: `scripts/check_seasonal3d.mjs`.
 
 ### Nông trại & câu cá 3D (loop1)
 
@@ -295,6 +306,7 @@ src/
     vehicles3d.ts    xe 3D (VinFast VF, Honda SH, xe đạp Phượng Hoàng)
     weather3d.ts     mưa/lửa/máy phát/cổng 3D
     survival3d.ts    sinh tồn 3D (6 kỹ năng)
+    seasonal3d.ts    lịch game (ngày 1 = 1/1/2026) + mùa Hà Nội + Tết (pure, có check riêng)
     mobileAndCoop3d.ts  joystick + co-op 3D
     sfx3d.ts         âm thanh tổng hợp 3D
     loot3d.ts        loot tủ 3D theo loại tủ (pure, có check riêng)
@@ -374,6 +386,7 @@ scripts/
   check_prompt3d.mjs      prompt 3D không dính sau khi chết
   check_loot3d.mjs        loot tủ 3D theo loại tủ
   check_lootrespawn3d.mjs loot 3D hồi sau 7 ngày + sửa dupe lục lại
+  check_seasonal3d.mjs    loot theo mùa + Tết Hà Nội (lịch 1/1/2026, ngày 48 = 17/2)
   check_3d_city.mjs       cửa sổ / cây / mái nhà 3D
   check_interior_orientation.mjs  nội thất xoay + vách cắt polygon
   osm-xml-to-map.py  OSM XML -> map JSON (gộp MS AI footprints)
