@@ -1290,7 +1290,7 @@ function addCorpseForZombie(zb: Zombie3D): Corpse3D {
   zb.buried = true;
   refreshCorpseVisuals();
   // Mùi xác: zombie trong 25m chuyển sang điều tra chỗ xác.
-  zombieAi.emitNoise(c.x, c.z, CORPSE3D.smellRadius, zombies);
+  zombieAi.emitNoise(c.x, c.z, CORPSE3D.smellRadius, zombies, { zombieIndex });
   return c;
 }
 
@@ -1311,7 +1311,7 @@ function tickPillar2(): void {
       const b = currentMap?.buildings[a.bIdx];
       const cx = b ? (b.poly[0][0] + b.poly[2][0]) / 2 : player.x;
       const cz = b ? (b.poly[0][1] + b.poly[2][1]) / 2 : player.z;
-      zombieAi.emitNoise(cx, cz, ALARM3D.pullRadius, zombies);
+      zombieAi.emitNoise(cx, cz, ALARM3D.pullRadius, zombies, { zombieIndex });
     }
   }
 }
@@ -1326,7 +1326,7 @@ function maybeTriggerHouseAlarm(bIdx: number, x: number, z: number, why: string)
   if (houseAlarms.some((a) => a.zone === state.zoneSlug && a.bIdx === bIdx && !a.silenced)) return;
   const now = nowAbsMin();
   houseAlarms.push({ zone: state.zoneSlug, bIdx, ringingUntilAbsMin: now + ALARM3D.ringMinutes, silenced: false, lastPullAbsMin: now });
-  zombieAi.emitNoise(x, z, ALARM3D.pullRadius, zombies);
+  zombieAi.emitNoise(x, z, ALARM3D.pullRadius, zombies, { zombieIndex });
   showToast(`🚨 BÁO ĐỘNG ${buildingDisplayName(b)} hú còi (${why}) — zombie trong 60m đang kéo về! Vào nhà [E] tắt ở bảng điều khiển.`);
   saveGame(true);
 }
@@ -4164,7 +4164,7 @@ function tryDoorInteract(): boolean {
     addItem('plank', 1);
     zombieAi.setDoorPlanks(nearDoor.bIdx, bars - 1);
     interiorMgr.refreshNearbyDoors(currentMap, player.x, player.z, nearbyBuildingIds(player.x, player.z, 2), true);
-    zombieAi.emitNoise(player.x, player.z, NOISE_RADIUS_3D.door, zombies);
+    zombieAi.emitNoise(player.x, player.z, NOISE_RADIUS_3D.door, zombies, { zombieIndex });
     showToast(`🪵 Gỡ 1 ván cửa (còn ${bars - 1}/${BARRICADE3D.doorMaxPlanks})`); syncHud(); return true;
   }
   if (interiorMgr.openDoors.has(nearDoor.bIdx)) {
@@ -4176,7 +4176,7 @@ function tryDoorInteract(): boolean {
   }
   playMeleeSwing();
   // Sập cửa vang 15m (2D door) — zombie gần đó nghe thấy.
-  zombieAi.emitNoise(player.x, player.z, NOISE_RADIUS_3D.door, zombies);
+  zombieAi.emitNoise(player.x, player.z, NOISE_RADIUS_3D.door, zombies, { zombieIndex });
   interiorMgr.refreshNearbyDoors(currentMap, player.x, player.z, nearbyBuildingIds(player.x, player.z, 2), true);
   return true;
 }
@@ -4196,7 +4196,7 @@ function tryWindowInteract(): boolean {
     interiorMgr.windowBarricades.set(near.bIdx, bars - 1);
     addItem('plank', 1);
     zombieAi.setWindowPlanks(near.bIdx, bars - 1);
-    zombieAi.emitNoise(player.x, player.z, NOISE_RADIUS_3D.door, zombies);
+    zombieAi.emitNoise(player.x, player.z, NOISE_RADIUS_3D.door, zombies, { zombieIndex });
     showToast(`🪵 Gỡ 1 ván cửa sổ (còn ${bars - 1}/${BARRICADE3D.windowMaxPlanks})`); syncHud(); return true;
   }
   const smashed = zombieAi.isWindowSmashed(near.bIdx);
@@ -4213,7 +4213,7 @@ function tryWindowInteract(): boolean {
     // được đập kính bừa (prompt cũng chỉ hiện trong 2 trường hợp này).
     if (!inside && near.dist >= WINDOWCLIMB3D.smashReach) return false;
     zombieAi.applySmashedWindow(near.bIdx);
-    zombieAi.emitNoise(player.x, player.z, WINDOWCLIMB3D.smashNoise, zombies);
+    zombieAi.emitNoise(player.x, player.z, WINDOWCLIMB3D.smashNoise, zombies, { zombieIndex });
     showToast('🪟 Đập vỡ kính cửa sổ! (tiếng vỡ vang 28m)');
     // Đột nhập bằng cách đập kính làm hú báo động nhà (nếu nhà có).
     maybeTriggerHouseAlarm(near.bIdx, player.x, player.z, 'đập vỡ kính');
@@ -4249,7 +4249,7 @@ function tryClimbWindow(bIdx: number, inside: boolean, shardsCleared: boolean): 
   if (!spot) { showToast('🪟 Bên kia cửa sổ bị chặn — không leo qua được!'); return true; }
   player.x = spot.x; player.z = spot.z;
   playerGroup.position.set(player.x, floorYNow(), player.z);
-  zombieAi.emitNoise(player.x, player.z, WINDOWCLIMB3D.climbNoise, zombies);
+  zombieAi.emitNoise(player.x, player.z, WINDOWCLIMB3D.climbNoise, zombies, { zombieIndex });
   if (!shardsCleared && windowClimbCut(Math.random, countItem(WINDOWCLIMB3D.glovesId) > 0)) {
     const part = Math.random() < 0.5 ? 'armL' : 'armR';
     addWound3d(med3d, 'scratch', part, nowAbsMin());
@@ -4366,7 +4366,7 @@ function doBarricade(kind: 'door' | 'window', bIdx: number, cur: number, max: nu
   interiorMgr.refreshNearbyDoors(currentMap!, player.x, player.z, nearbyBuildingIds(player.x, player.z, 2), true);
   playHitThud();
   // Đóng đinh vang 20m (2D dismantle) — zombie gần đó nghe thấy.
-  zombieAi.emitNoise(player.x, player.z, NOISE_RADIUS_3D.dismantle, zombies);
+  zombieAi.emitNoise(player.x, player.z, NOISE_RADIUS_3D.dismantle, zombies, { zombieIndex });
   completeTut(3);
   // XP Mộc (Carpentry): vanilla cho XP Mộc mỗi ván đóng; 3D +10
   // XP/ván (cùng thang: Lv.2 cần 140 XP, chế giáo +40, đuốc +30).
@@ -4591,7 +4591,7 @@ function confirmSleep(): void {
   if (r.woken) placeWokenZombieAtDoor();
   // Chuông báo thức là noise 15m (GĐ62 press.ts): zombie trong
   // 15m nghe thấy và kéo tới điều tra (đúng hệ zombieAi.emitNoise).
-  if (r.alarmRang) zombieAi.emitNoise(player.x, player.z, 15, zombies);
+  if (r.alarmRang) zombieAi.emitNoise(player.x, player.z, 15, zombies, { zombieIndex });
   completeTut(4);
   playLootChime();
   const parts = [`🛌 Đã ngủ ${r.sleptHours} tiếng trên ${SLEEP_SPOT3D[found.spot].label} (−${Math.round(r.fatigueRestore)} mệt, +${Math.round(r.hpRestore)} Máu)`];
@@ -6114,7 +6114,7 @@ function tryHotwire(v: Vehicle3D): void {
     playLootChime();
     showToast(`🔑 Kích điện thành công (${Math.round(chance * 100)}%)! ${v.name} đã nổ được — bấm [V] để lái.`);
   } else {
-    zombieAi.emitNoise(player.x, player.z, NOISE_RADIUS_3D.car, zombies);
+    zombieAi.emitNoise(player.x, player.z, NOISE_RADIUS_3D.car, zombies, { zombieIndex });
     showToast(`⚡ Kích điện thất bại (${Math.round(chance * 100)}%) — tiếng lách cách kéo zombie tới! Bấm [E] thử lại.`);
   }
   syncHud(); saveGame(true);
@@ -8025,7 +8025,7 @@ function animate(): void {
       carNoiseAcc += dt;
       if (drivingVehicle.kind !== 'bicycle' && Math.abs(drivingVehicle.speed) > 5.5 && carNoiseAcc > 0.5) {
         carNoiseAcc = 0;
-        zombieAi.emitNoise(player.x, player.z, NOISE_RADIUS_3D.car, zombies);
+        zombieAi.emitNoise(player.x, player.z, NOISE_RADIUS_3D.car, zombies, { zombieIndex });
       }
     } else {
       raycaster.setFromCamera(mouseNdc, camera);
