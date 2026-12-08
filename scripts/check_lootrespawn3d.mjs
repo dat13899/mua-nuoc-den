@@ -312,7 +312,8 @@ check('wiring: loadZone rebuilds the grey searched marks from the book',
 check('wiring: empty modal shows the refill countdown',
   sliceBetween(main3d, 'function renderLootModal', 'function renderHealthModal').includes('loot sẽ hồi sau'), '');
 check('wiring: interact prompt shows the refill countdown for a waiting container',
-  main3d.includes('loot hồi sau ${st.daysLeft} ngày'), '');
+  // S6a: the container prompt lives in loot3d.ts (registerContainerInteracts).
+  readFileSync('src/renderer3d/loot3d.ts', 'utf8').includes('loot hồi sau ${st.daysLeft} ngày'), '');
 check('wiring: interior3d can un-grey a refilled container',
   interior3d.includes('markFurnitureUnsearched(bIdx: number, fIdx: number)'), '');
 check('wiring: README no longer claims 3D has no loot respawn',

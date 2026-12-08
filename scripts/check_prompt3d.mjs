@@ -15,6 +15,9 @@ import { readFileSync } from 'node:fs';
 
 const main3d = readFileSync('src/renderer3d/main3d.ts', 'utf8');
 const forage3d = readFileSync('src/renderer3d/forage3d.ts', 'utf8');
+const loot3d = readFileSync('src/renderer3d/loot3d.ts', 'utf8'); // S6a: container entry lives here
+const build3d = readFileSync('src/renderer3d/build3d.ts', 'utf8'); // S6a: door/window entries live here
+const multifloor3d = readFileSync('src/renderer3d/multifloor3d.ts', 'utf8'); // S6a: stairs entry lives here
 
 let fail = 0;
 const check = (name, cond, got = '') => {
@@ -80,10 +83,14 @@ const regStart = main3d.indexOf('function registerAllInteracts(): void {');
 const regEnd = main3d.indexOf('registerAllInteracts();', regStart);
 const regBlock = regStart >= 0 && regEnd > regStart ? main3d.slice(regStart, regEnd) : '';
 // S5: the trap entry lives in forage3d.ts (registerTrapInteracts),
-// the other 24 stay in main3d.ts — merge both tables, sort by priority.
+// S6a: container in loot3d.ts, door/window in build3d.ts, stairs
+// in multifloor3d.ts — merge all tables, sort by priority.
 const regPairs = [
   ...regBlock.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
   ...forage3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+  ...loot3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+  ...build3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+  ...multifloor3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
 ].map((m) => [m[1], Number(m[2])]).sort((a, b) => a[1] - b[1]);
 const wantPairs = [
   ['trader', 0], ['radioquest', 5], ['escape', 6], ['npc', 10], ['dog', 15],
@@ -103,7 +110,10 @@ check(
   new Set(regPairs.map(([, p]) => p)).size === regPairs.length,
   `dup in ${JSON.stringify(regPairs.map(([, p]) => p))}`,
 );
-const bandChunks = regBlock.split('registerInteract({').slice(1);
+// S6a: the band entries live in 3 files now (container in loot3d,
+// door in build3d, supply-crate still inline in main3d) — scan the
+// merged sources for tieBreak, like the table merge above.
+const bandChunks = (regBlock + loot3d + build3d).split('registerInteract({').slice(1);
 const bandIds = bandChunks.filter((c) => c.includes("tieBreak: 'nearest'")).map((c) => (c.match(/id: '([a-z-]+)'/) || [])[1]);
 check(
   'prompt: only container/supply-crate/door are in the nearest band',
@@ -115,6 +125,26 @@ check(
   forage3d.includes('export function registerTrapInteracts()') &&
   forage3d.includes("id: 'trap', priority: 80") &&
   main3d.includes('registerTrapInteracts();'),
+  '',
+);
+check(
+  'prompt: S6a container/door/window/stairs entries live in their modules, called at boot',
+  loot3d.includes('export function registerContainerInteracts()') &&
+  loot3d.includes("id: 'container', priority: 40") &&
+  build3d.includes('export function registerDoorInteracts()') &&
+  build3d.includes("id: 'door', priority: 50") &&
+  build3d.includes('export function registerWindowInteracts()') &&
+  build3d.includes("id: 'window-unboard', priority: 55") &&
+  multifloor3d.includes('export function registerStairInteracts()') &&
+  multifloor3d.includes("id: 'stairs', priority: 58") &&
+  main3d.includes('registerContainerInteracts();') &&
+  main3d.includes('registerDoorInteracts();') &&
+  main3d.includes('registerWindowInteracts();') &&
+  main3d.includes('registerStairInteracts();') &&
+  !main3d.includes('function tryDoorInteract(') &&
+  !main3d.includes('function tryWindowInteract(') &&
+  !main3d.includes('function tryStairInteract(') &&
+  !main3d.includes('function barricadeHint('),
   '',
 );
 

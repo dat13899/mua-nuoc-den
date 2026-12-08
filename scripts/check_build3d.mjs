@@ -31,6 +31,9 @@ const Z = await bundle('src/renderer3d/zombieAi3d.ts', 'build3d-zombie-bundle.mj
 const N = await bundle('src/renderer3d/newgame3d.ts', 'build3d-newgame-bundle.mjs');
 const mainSrc = readFileSync('src/renderer3d/main3d.ts', 'utf8');
 const forageSrc = readFileSync('src/renderer3d/forage3d.ts', 'utf8'); // S5: trap entry lives here
+const lootSrc = readFileSync('src/renderer3d/loot3d.ts', 'utf8'); // S6a: container entry lives here
+const buildSrc = readFileSync('src/renderer3d/build3d.ts', 'utf8'); // S6a: door/window entries live here
+const multifloorSrc = readFileSync('src/renderer3d/multifloor3d.ts', 'utf8'); // S6a: stairs entry lives here
 const interiorSrc = readFileSync('src/renderer3d/interior3d.ts', 'utf8');
 const newgameSrc = readFileSync('src/renderer3d/newgame3d.ts', 'utf8');
 const interactSrc = readFileSync('src/renderer3d/interact3d.ts', 'utf8');
@@ -45,7 +48,7 @@ const check = (name, cond, got = '') => {
     console.log(`FAIL  ${name} (got ${got})`);
   }
 };
-const { BARRICADE3D, barricadeCheck, nearestWins, snapshotWallStore, wallsForZone, mergeWallSave, snapshotBarricadeStore, barricadesForZone, mergeBarricadeSave, mergeLegacyBarricadeSave, DOOR_HP_FULL } = B;
+const { BARRICADE3D, barricadeCheck, nearestWins, snapshotWallStore, wallsForZone, mergeWallSave, snapshotBarricadeStore, barricadesForZone, mergeBarricadeSave, mergeLegacyBarricadeSave, DOOR_HP_FULL, barricadeHint3D, tryDoorInteract3D, tryWindowInteract3D, tryClimbWindow3D } = B;
 const { ZombieAi3D, ZAI } = Z;
 const { prepareWallStoreForLoad, prepareBarricadeStoreForLoad } = N;
 
@@ -454,10 +457,12 @@ check('main3d: barricading spends 1 plank + 2 nails', /removeItem\('plank', 1\)/
 check('main3d: barricading requires a hammer in the bag', /hammer: countItem\('hammer'\) > 0/.test(mainSrc), 'hammer check missing');
 check('main3d: barricading grants +10 XP Mộc (crafting)', /addXp\('crafting', BARRICADE3D\.xpPerPlank\)/.test(mainSrc), 'barricade XP missing');
 check('main3d: unbarricading returns the plank (nails lost)', (() => {
-  // Scope to the two unbarricade paths (addItem('nails') exists
-  // elsewhere — rain-barrel dismantle refunds its own nails).
-  const door = mainSrc.slice(mainSrc.indexOf('function tryDoorInteract'), mainSrc.indexOf('function tryWindowInteract'));
-  const win = mainSrc.slice(mainSrc.indexOf('function tryWindowInteract'), mainSrc.indexOf('function tryBarricadeDoor'));
+  // S6a: tryDoorInteract/tryWindowInteract moved to build3d.ts
+  // (tryDoorInteract3D / tryWindowInteract3D) — scope to the two
+  // unbarricade paths there (addItem('nails') exists elsewhere —
+  // rain-barrel dismantle refunds its own nails).
+  const door = buildSrc.slice(buildSrc.indexOf('export function tryDoorInteract3D'), buildSrc.indexOf('export function tryClimbWindow3D'));
+  const win = buildSrc.slice(buildSrc.indexOf('export function tryWindowInteract3D'), buildSrc.indexOf('export function registerDoorInteracts'));
   return door.includes("addItem('plank', 1)") && !door.includes("addItem('nails'")
     && win.includes("addItem('plank', 1)") && !win.includes("addItem('nails'");
 })(), 'plank refund / nail loss wrong');
@@ -487,28 +492,35 @@ check('interior3d: windowBarricades map exists + reset clears it', /public windo
 // S4: the door/window prompt text now lives in the door/window
 // registry entries (registerAllInteracts), not in doorPromptText /
 // windowPromptText locals — the text itself is unchanged.
-check('main3d: door entry prompt shows plank count + what is missing', /id: 'door', priority: 50/.test(mainSrc) && /Gỡ ván \(\$\{doorBars\}\/\$\{BARRICADE3D\.doorMaxPlanks\}\)/.test(mainSrc) && /barricadeHint\(doorBars, BARRICADE3D\.doorMaxPlanks\)/.test(mainSrc), 'door prompt has no hint');
-check('main3d: window entry prompt shows plank count + what is missing', /id: 'window-unboard', priority: 55/.test(mainSrc) && /Gỡ ván cửa sổ \(\$\{windowBars\}\/\$\{BARRICADE3D\.windowMaxPlanks\}\)/.test(mainSrc) && /barricadeHint\(windowBars, BARRICADE3D\.windowMaxPlanks\)/.test(mainSrc), 'window prompt has no hint');
+// S6a: those entries live in build3d.ts (registerDoorInteracts /
+// registerWindowInteracts), prompts use barricadeHint3D.
+check('build3d: door entry prompt shows plank count + what is missing', /id: 'door', priority: 50/.test(buildSrc) && /Gỡ ván \(\$\{doorBars\}\/\$\{BARRICADE3D\.doorMaxPlanks\}\)/.test(buildSrc) && /barricadeHint3D\(ctx\.countItem, doorBars, BARRICADE3D\.doorMaxPlanks\)/.test(buildSrc), 'door prompt has no hint');
+check('build3d: window entry prompt shows plank count + what is missing', /id: 'window-unboard', priority: 55/.test(buildSrc) && /Gỡ ván cửa sổ \(\$\{windowBars\}\/\$\{BARRICADE3D\.windowMaxPlanks\}\)/.test(buildSrc) && /barricadeHint3D\(ctx\.countItem, windowBars, BARRICADE3D\.windowMaxPlanks\)/.test(buildSrc), 'window prompt has no hint');
 // --- Door-vs-container: nearest wins, prompt + handler agree ---
 // S4: the doorFirst rule moved into the registry band
 // (interact3d.ts pickBandWinner, using nearestWins) — prompt and
 // handler share the same resolve, so they cannot diverge anymore.
 // S5: the trap entry moved to forage3d.ts (registerTrapInteracts) —
 // merge both tables, sort by priority, like check_prompt3d.mjs.
+// S6a: container moved to loot3d.ts, door/window to build3d.ts,
+// stairs to multifloor3d.ts — merge all tables.
 const regPairs = [
   ...mainSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
   ...forageSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+  ...lootSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+  ...buildSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+  ...multifloorSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
 ].map((m) => [m[1], Number(m[2])]).sort((a, b) => a[1] - b[1]);
 const pri = (id) => regPairs.find(([i]) => i === id)?.[1] ?? -1;
 check('registry: door/container/crate form the nearest band (40/45/50)',
   pri('container') === 40 && pri('supply-crate') === 45 && pri('door') === 50
-  && /id: 'container', priority: 40, group: 'container', radius: 2\.8, tieBreak: 'nearest'/.test(mainSrc)
-  && /id: 'door', priority: 50, group: 'door', radius: DOOR_REACH, tieBreak: 'nearest'/.test(mainSrc),
+  && /id: 'container', priority: 40, group: 'container', radius: 2\.8, tieBreak: 'nearest'/.test(lootSrc)
+  && /id: 'door', priority: 50, group: 'door', radius: DOOR_REACH, tieBreak: 'nearest'/.test(buildSrc),
   `priorities container/supply-crate/door = ${pri('container')}/${pri('supply-crate')}/${pri('door')}`);
 check('interact3d: band winner uses nearestWins (door wins ties) + crate distance',
   /nearestWins\(door\.target\.dist, cont\.target\.dist\)/.test(interactSrc) && /door\.target\.dist <= crate\.target\.dist/.test(interactSrc), 'doorFirst rule missing in pickBandWinner');
-check('registry: door entry act opens/closes via tryDoorInteract',
-  /id: 'door', priority: 50/.test(mainSrc) && mainSrc.includes('act: () => { tryDoorInteract(); }'), 'door act missing');
+check('registry: door entry act opens/closes via tryDoorInteract3D',
+  /id: 'door', priority: 50/.test(buildSrc) && buildSrc.includes('act: (_t, ctx) => { tryDoorInteract3D(ctx); }'), 'door act missing');
 // --- [E] order is otherwise untouched ---------------------------------------
 // trader 0 -> quest 0b -> NPC 1 -> bunker -> radio -> portal -> generator
 // -> container 4 -> crate 4b -> door 5 -> window 5b -> fish/vehicle/
@@ -529,6 +541,112 @@ check('registry: door entry act opens/closes via tryDoorInteract',
     if (regPairs[i][0] !== order[i][0] || regPairs[i][1] !== order[i][1]) okOrder = false;
   }
   check('[E] order kept: trader -> quest -> escape -> npc -> dog -> bunker -> radio -> portal -> generator -> container -> crate -> door -> window -> stairs -> reel -> vehicle -> trap -> barrel -> butcher -> campfire -> farm -> forage -> corpse -> alarm -> fish', okOrder, `got ${JSON.stringify(regPairs)}`);
+}
+
+// --- S6a: mock-host tests for tryDoorInteract3D / tryWindowInteract3D ------
+// Same pattern as S5's mock-host tests in check_forage3d.mjs: a fake
+// HouseInteractHost records every call, so the moved [E] logic runs
+// in node without a browser. The host mirrors main3d's bindings.
+const makeHouseWorld = (over = {}) => {
+  const state = {
+    doorBars: 0, windowBars: 0, broken: false, open: false,
+    smashed: false, inside: false, stair: false, shards: false,
+    floor: 0, shift: false, blocked: false,
+    door: { bIdx: 3, dist: 1.0 }, window: { bIdx: 3, dist: 1.0 },
+    toasts: [], noises: [], wounds: [], items: new Map([['plank', 5], ['nails', 10], ['hammer', 1]]),
+    pos: { x: 0, z: 0 }, planks: { door: 0, window: 0 }, alarm: null,
+    clockMin: 0, persisted: 0, hud: 0, tut: -1, refreshed: 0,
+    ...over,
+  };
+  const host = {
+    blocked: () => state.blocked,
+    nearestDoor: () => state.door,
+    nearestWindow: () => state.window,
+    nearestStairwell: () => (state.stair ? { bIdx: 3, d: 1.0 } : null),
+    doorBars: () => state.doorBars,
+    windowBars: () => state.windowBars,
+    doorBroken: () => state.broken,
+    doorOpen: () => state.open,
+    setDoorBars: (_b, n) => { state.doorBars = n; },
+    setWindowBars: (_b, n) => { state.windowBars = n; },
+    setDoorPlanks: (_b, n) => { state.planks.door = n; },
+    setWindowPlanks: (_b, n) => { state.planks.window = n; },
+    setDoorOpen: (_b, o) => { state.open = o; },
+    refreshDoors: () => { state.refreshed++; },
+    emitNoise: (x, z, r) => { state.noises.push(r); },
+    addItem: (id, qty) => { state.items.set(id, (state.items.get(id) ?? 0) + qty); return true; },
+    toast: (m) => { state.toasts.push(m); },
+    syncHud: () => { state.hud++; },
+    persist: () => { state.persisted++; state.hud++; },
+    buildingName: () => 'Nhà 12',
+    completeTut: (n) => { state.tut = n; },
+    playSwing: () => { state.swing = true; },
+    playHurt: () => { state.hurt = true; },
+    windowSmashed: () => state.smashed,
+    smashWindow: () => { state.smashed = true; },
+    isInsideBuilding: () => state.inside,
+    triggerAlarm: (_b, _x, _z, why) => { state.alarm = why; },
+    advanceClock: (m) => { state.clockMin += m; },
+    shardsCleared: () => state.shards,
+    clearShards: () => { state.shards = true; },
+    buildingPoly: () => [[-5, -5], [5, -5], [5, 5], [-5, 5]],
+    isBlocked: () => false,
+    setPlayerPos: (x, z) => { state.pos = { x, z }; },
+    addScratchWound: (part) => { state.wounds.push(part); },
+  };
+  const ctx = {
+    px: 0, pz: 0, floor: state.floor, day: 1, gameMinutes: 540, nowMs: 100000,
+    fishing: null, shiftHeld: !!state.shift, countItem: (id) => state.items.get(id) ?? 0,
+    house: host,
+  };
+  return { state, host, ctx };
+};
+{
+  const w = makeHouseWorld({ doorBars: 2 });
+  check('S6a door: unbarricade removes 1 bar + refunds plank, no nails back',
+    tryDoorInteract3D(w.ctx) === true && w.state.doorBars === 1 && (w.state.items.get('plank') ?? 0) === 6 && w.state.planks.door === 1 && w.state.toasts.join(' ').includes('còn 1/3'), '');
+  const wb = makeHouseWorld({ broken: true });
+  check('S6a door: broken door toasts and does nothing else',
+    tryDoorInteract3D(wb.ctx) === true && wb.state.open === false && wb.state.toasts.join(' ').includes('đập vỡ nát'), '');
+  const wo = makeHouseWorld({ open: false });
+  check('S6a door: closed door opens (+tut 0, building name in toast)',
+    tryDoorInteract3D(wo.ctx) === true && wo.state.open === true && wo.state.tut === 0 && wo.state.toasts.join(' ').includes('Nhà 12'), '');
+  const wc = makeHouseWorld({ open: true });
+  check('S6a door: open door closes',
+    tryDoorInteract3D(wc.ctx) === true && wc.state.open === false && wc.state.toasts.join(' ').includes('Đã đóng cửa'), '');
+  const wn = makeHouseWorld({ door: null });
+  check('S6a door: no door in reach -> false', tryDoorInteract3D(wn.ctx) === false, '');
+  const wblk = makeHouseWorld({ blocked: true });
+  check('S6a door: blocked (no map) -> false', tryDoorInteract3D(wblk.ctx) === false, '');
+  const wu = makeHouseWorld({ windowBars: 1 });
+  check('S6a window: unbarricade removes 1 window bar + refunds plank',
+    tryWindowInteract3D(wu.ctx) === true && wu.state.windowBars === 0 && (wu.state.items.get('plank') ?? 0) === 6 && wu.state.planks.window === 0, '');
+  const ws = makeHouseWorld({ stair: true });
+  check('S6a window: at stairs with no bars -> false (stairs owns [E])',
+    tryWindowInteract3D(ws.ctx) === false, '');
+  const wf = makeHouseWorld({ inside: false, window: { bIdx: 3, dist: 2.0 } });
+  check('S6a window: outside + far from wall -> false (no random smash)',
+    tryWindowInteract3D(wf.ctx) === false && wf.state.smashed === false, '');
+  const wi = makeHouseWorld({ inside: true });
+  check('S6a window: inside + intact glass -> smashes + triggers alarm + persists',
+    tryWindowInteract3D(wi.ctx) === true && wi.state.smashed === true && wi.state.alarm === 'đập vỡ kính' && wi.state.persisted === 1, '');
+  const wsh = makeHouseWorld({ smashed: true, shift: true });
+  check('S6a window: smashed + Shift -> clears shards + advances clock 5 min',
+    tryWindowInteract3D(wsh.ctx) === true && wsh.state.shards === true && wsh.state.clockMin === 5, '');
+  const wfl = makeHouseWorld({ smashed: true, floor: 1, items: new Map([['gloves', 1]]) });
+  check('S6a window: smashed glass on floor 1 -> false (climb is ground floor only)',
+    tryWindowInteract3D(wfl.ctx) === false, '');
+  const wcl = makeHouseWorld({ inside: true, items: new Map([['gloves', 1]]) });
+  check('S6a climb: moves player across the wall (inside -> outside)',
+    tryClimbWindow3D(wcl.host, wcl.ctx, 3, true, true) === true && (wcl.state.pos.x !== 0 || wcl.state.pos.z !== 0) && wcl.state.toasts.join(' ').includes('ra ngoài'), '');
+  const wcl2 = makeHouseWorld({ inside: false, floor: 1 });
+  check('S6a climb: floor 1 -> false', tryClimbWindow3D(wcl2.host, wcl2.ctx, 3, false, true) === false, '');
+  check('S6a barricadeHint3D: full planks -> "Đủ N ván"',
+    barricadeHint3D(() => 0, 3, 3) === ' · Đủ 3 ván', barricadeHint3D(() => 0, 3, 3));
+  check('S6a barricadeHint3D: no plank -> needs plank',
+    barricadeHint3D((id) => (id === 'plank' ? 0 : 9), 0, 3) === ' · [B] Cần Ván gỗ', '');
+  check('S6a barricadeHint3D: stocked -> offers [B] barricade',
+    barricadeHint3D((id) => (id === 'hammer' ? 1 : 9), 0, 3) === ' · [B] Đóng ván (1 Ván gỗ + 2 Đinh)', '');
 }
 
 console.log(`\n${total - fail}/${total} checks passed`);

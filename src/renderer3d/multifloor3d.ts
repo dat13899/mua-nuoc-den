@@ -34,9 +34,12 @@ import type { MapBuilding } from '../mapData';
 import type { DoorInfo } from '../interior';
 import {
   FLOOR_HEIGHT_M,
+  STAIR_REACH,
   computeStairwell,
+  nextFloorAfterStairs,
   type Stairwell,
 } from '../floors';
+import { registerInteract, type InteractCtx } from './interact3d';
 
 /** Chiều cao 1 tầng 3D (m) — đúng FLOOR_HEIGHT_M của 2D. */
 export const FLOOR_HEIGHT_3D = FLOOR_HEIGHT_M;
@@ -130,4 +133,73 @@ export function rollUpperFloorBonus(
     else out.push({ id: pick.id, qty: pick.qty });
   }
   return out;
+}
+
+// --- Stairs [E] entry (S6a) ---------------------------------------------------
+// S6a: entry 'stairs' sống ở đây, đăng ký ở boot trong main3d.ts
+// (registerStairInteracts) — thay cho entry inline trong
+// registerAllInteracts() + tryStairInteract() cũ ở main3d.ts.
+// Logic giữ nguyên: [E] lên 1 tầng, tới nóc thì vòng về tầng trệt
+// (nextFloorAfterStairs 2D); đang lái xe thì [E] không đổi tầng
+// (find cũng null để resolve đi tiếp xuống các bước sau thay vì
+// dừng ở cầu thang rồi không làm gì). Mọi thứ main3d sở hữu
+// (cầu thang gần nhất, đổi tầng) đi qua StairInteractHost gắn
+// trên InteractCtx — module này vẫn thuần, không import main3d,
+// không chạm DOM/THREE.
+
+/** Những gì logic cầu thang cần từ thế giới game — main3d bind 1
+ *  lần ở boot (stairHost) và gắn vào InteractCtx; check node dùng
+ *  mock host để chạy tryStairInteract3D mà không cần browser. */
+export interface StairInteractHost {
+  /** [E] bị chặn hẳn: chưa có map / đã chết / đang lái xe. */
+  blocked(): boolean;
+  /** Cầu thang gần nhất trong nhà đang đứng (findNearestStairwell
+   *  ở main3d), null nếu ngoài trời / nhà 1 tầng / xa cầu thang. */
+  nearestStairwell(): { bIdx: number; stair: NonNullable<ReturnType<typeof stairwellFor3D>>; d: number } | null;
+  /** Đổi tầng hiện tại (applyFloor ở main3d). */
+  applyFloor(f: number): void;
+}
+
+/** Hành động [E] trên cầu thang: lên 1 tầng, tới nóc thì vòng về
+ *  tầng trệt. Trả về true khi đã đổi tầng. Dùng chung cho entry
+ *  registry và autotest (đường chạy thật). */
+export function tryStairInteract3D(ctx: InteractCtx): boolean {
+  const host = ctx.stairs;
+  if (!host || host.blocked()) return false;
+  const near = host.nearestStairwell();
+  if (!near) return false;
+  host.applyFloor(nextFloorAfterStairs(ctx.floor, near.stair.maxFloors));
+  return true;
+}
+
+/** Đăng ký entry 'stairs' vào registry [E] (gọi 1 lần ở boot trong
+ *  main3d.ts, thay cho entry inline cũ trong registerAllInteracts).
+ *  Priority 58, radius STAIR_REACH, group 'shelter' — ngay sau
+ *  cửa/cửa sổ (cùng họ nhà), trước thu cần câu / xe. */
+export function registerStairInteracts(): void {
+  registerInteract({
+    id: 'stairs', priority: 58, group: 'shelter', radius: STAIR_REACH,
+    find: (ctx) => {
+      const host = ctx.stairs;
+      if (!host || host.blocked()) return null;
+      const near = host.nearestStairwell();
+      if (!near) return null;
+      return { id: `stairs:${near.bIdx}`, dist: near.d, data: near };
+    },
+    prompt: (_t, ctx) => {
+      const host = ctx.stairs;
+      if (!host) return null;
+      const nearStair = host.nearestStairwell();
+      if (!nearStair) return null;
+      // PILLAR A4 (5c): [E] lên tầng kế (tới nóc thì vòng về trệt);
+      // PgUp/PgDn cũng đổi tầng khi đứng ở cầu thang.
+      const maxF = nearStair.stair.maxFloors;
+      const next = nextFloorAfterStairs(ctx.floor, maxF);
+      return next === 0
+        ? `🪜 [E] Xuống tầng trệt (đang tầng ${ctx.floor + 1}/${maxF}) · [PgDn]`
+        : `🪜 [E] Lên tầng ${next + 1}/${maxF} · [PgUp/PgDn] đổi tầng`;
+    },
+    canAct: () => true,
+    act: (_t, ctx) => { tryStairInteract3D(ctx); },
+  });
 }

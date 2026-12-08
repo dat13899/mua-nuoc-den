@@ -41,6 +41,7 @@ try {
 }
 const M = await import(pathToFileURL(out).href);
 const main = readFileSync('src/renderer3d/main3d.ts', 'utf8');
+const multifloor = readFileSync('src/renderer3d/multifloor3d.ts', 'utf8');
 const interior = readFileSync('src/renderer3d/interior3d.ts', 'utf8');
 const checkAll = readFileSync('scripts/check_all.mjs', 'utf8');
 
@@ -139,19 +140,45 @@ check(`tổng nhà có cầu thang: 4667 / ${totalB} nhà (22,4%)`, totalStair =
 // --- 5) wiring tĩnh: main3d.ts --------------------------------------------
 check('main3d import multifloor3d', main.includes("from './multifloor3d'") && main.includes('buildingFloorCount3D') && main.includes('stairwellFor3D') && main.includes('rollUpperFloorBonus') && main.includes('containerKeyForFloor'), '');
 check('main3d có state tầng playerFloor', main.includes('let playerFloor = 0'), '');
-check('main3d có tryStairInteract (slot 5c)', main.includes('tryStairInteract') && main.includes('5c'), '');
+check('S6a: stairs [E] action lives in multifloor3d.ts (tryStairInteract3D), registered at boot in main3d', typeof M.tryStairInteract3D === 'function' && typeof M.registerStairInteracts === 'function' && main.includes('registerStairInteracts();') && main.includes('5c'), '');
 check('main3d có PgUp/PgDn đổi tầng', main.includes("'PageUp'") && main.includes("'PageDown'") && main.includes('tryChangeFloor'), '');
 check('main3d: HUD trong nhà hiện tầng (Tầng X/Y)', main.includes('Tầng ${playerFloor + 1}'), '');
 check('main3d: zombie chỉ cắn khi cùng tầng (playerFloor === 0)', main.includes('playerFloor === 0'), '');
 check('main3d: save có field floor (không bump v5)', main.includes('floor: playerFloor') && main.includes('v: 5'), '');
 check('main3d: loadZone restore floor + kẹp theo nhà', main.includes('restore.floor') || main.includes('restoreFloor'), '');
 check('main3d: mở tủ dùng key theo tầng', main.includes('containerKeyForFloor(state.zoneSlug'), '');
-check('main3d: prompt cầu thang sau cửa sổ, trước xe (slot 5c)', main.includes('nearStair'), '');
+check('S6a: prompt cầu thang sống trong multifloor3d.ts (slot 5c, sau cửa sổ trước xe)', multifloor.includes("id: 'stairs', priority: 58") && multifloor.includes('Lên tầng') && multifloor.includes('Xuống tầng trệt'), '');
 check('main3d: chó chờ ở chân cầu thang khi người lên tầng', main.includes('playerFloor > 0'), '');
 check('main3d: autotest multifloor đăng ký', main.includes('multifloor: autotestMultifloor'), '');
 check('interior3d: setFloor nâng nội thất theo tầng', interior.includes('setFloor'), '');
 check('interior3d: refreshNearbyStairs render cầu thang gần', interior.includes('refreshNearbyStairs'), '');
 check('check_all.mjs đăng ký check_multifloor3d.mjs', checkAll.includes('check_multifloor3d.mjs'), '');
+
+// --- 6) S6a: mock-host tests for tryStairInteract3D -------------------------
+// Same pattern as S5's mock-host tests in check_forage3d.mjs.
+const makeStairWorld = (over = {}) => {
+  const state = {
+    floor: 0, blocked: false,
+    stair: { bIdx: 3, stair: { maxFloors: 3 }, d: 1.0 },
+    applied: -1, ...over,
+  };
+  const host = {
+    blocked: () => state.blocked,
+    nearestStairwell: () => state.stair,
+    applyFloor: (f) => { state.applied = f; },
+  };
+  const ctx = {
+    px: 0, pz: 0, floor: state.floor, day: 1, gameMinutes: 540, nowMs: 100000,
+    fishing: null, shiftHeld: false, countItem: () => 0, stairs: host,
+  };
+  return { state, host, ctx };
+};
+check('S6a stairs: [E] on floor 0 of 3 -> floor 1', (() => { const w = makeStairWorld(); return M.tryStairInteract3D(w.ctx) === true && w.state.applied === 1; })(), '');
+check('S6a stairs: [E] on floor 1 of 3 -> floor 2', (() => { const w = makeStairWorld({ floor: 1 }); return M.tryStairInteract3D(w.ctx) === true && w.state.applied === 2; })(), '');
+check('S6a stairs: [E] on top floor (2/3) wraps to ground', (() => { const w = makeStairWorld({ floor: 2 }); return M.tryStairInteract3D(w.ctx) === true && w.state.applied === 0; })(), '');
+check('S6a stairs: no stairwell -> false', (() => { const w = makeStairWorld({ stair: null }); return M.tryStairInteract3D(w.ctx) === false && w.state.applied === -1; })(), '');
+check('S6a stairs: blocked (driving) -> false', (() => { const w = makeStairWorld({ blocked: true }); return M.tryStairInteract3D(w.ctx) === false; })(), '');
+check('S6a stairs: no host -> false', M.tryStairInteract3D({ px: 0, pz: 0, floor: 0, day: 1, gameMinutes: 0, nowMs: 0, fishing: null, shiftHeld: false, countItem: () => 0 }) === false, '');
 
 console.log(`\n${total - fail}/${total} checks passed, ${fail} failed.`);
 if (fail > 0) process.exit(1);

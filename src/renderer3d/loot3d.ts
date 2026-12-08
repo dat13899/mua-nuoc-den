@@ -51,6 +51,7 @@
 //     trừ cốp xe 'trunk') roll thêm bánh chưng 40%, mứt Tết 35%,
 //     bao lì xì 25% — ngoài tuần Tết tỉ lệ là 0.
 import { isHumidSeasonDay, isTetDay, seasonKeyForDay } from './seasonal3d';
+import { registerInteract, type InteractCtx } from './interact3d';
 export interface LootStack {
   id: string;
   qty: number;
@@ -378,4 +379,79 @@ export function rollSupplyDropLoot(rnd: () => number = Math.random): LootStack[]
   // scripts/check_supplydrop3d.mjs).
   if (rnd() < 0.05) push('knox_serum', 1);
   return out;
+}
+
+// --- Container [E] entry (S6a) ------------------------------------------------
+// S6a: entry 'container' sống ở đây, đăng ký ở boot trong main3d.ts
+// (registerContainerInteracts) — thay cho entry inline trong
+// registerAllInteracts() + act mở modal loot tủ ở main3d.ts.
+// Logic giữ nguyên từng nhánh: prompt hiện countdown hồi loot
+// 7 ngày khi tủ trống (trừ khi còn đồ thừa), [E] mở modal loot
+// với key theo tầng (containerKeyForFloor). Mọi thứ main3d sở
+// hữu (interior đang đứng, cache loot, modal) đi qua
+// ContainerInteractHost gắn trên InteractCtx — module này vẫn
+// thuần, không import main3d, không chạm DOM/THREE.
+
+/** Những gì logic tủ cần từ thế giới game — main3d bind 1 lần ở
+ *  boot (containerHost) và gắn vào InteractCtx; check node dùng
+ *  mock host để chạy tryContainerInteract3D mà không cần browser. */
+export interface ContainerInteractHost {
+  /** Tủ trong nhà gần nhất trong 2.8m (findNearestIndoorContainer
+   *  ở main3d), null nếu không có. */
+  nearestContainer(): { bIdx: number; fIdx: number; label: string; lootKind: string; d: number } | null;
+  /** Key loot của tủ (containerKeyForFloor: zone + tầng hiện tại). */
+  containerKey(bIdx: number, fIdx: number): string;
+  /** Số món còn thừa trong cache loot của tủ (chưa lấy hết). */
+  containerLeftovers(key: string): number;
+  /** Trạng thái hồi loot của tủ (fresh/waiting/due + số ngày còn). */
+  containerLootState(key: string, day: number): { state: ContainerLootState; daysLeft: number };
+  /** Mở modal loot tủ (openLootModal ở main3d). */
+  openContainer(key: string, label: string, lootKind: string, bIdx: number, fIdx: number): void;
+}
+
+/** Hành động [E] của tủ — dùng chung cho entry registry và
+ *  autotest (đường chạy thật). Trả true khi đã mở modal loot;
+ *  false khi không có tủ ở đây. */
+export function tryContainerInteract3D(ctx: InteractCtx): boolean {
+  const host = ctx.container;
+  if (!host) return false;
+  const furn = host.nearestContainer();
+  if (!furn) return false;
+  host.openContainer(host.containerKey(furn.bIdx, furn.fIdx), furn.label, furn.lootKind, furn.bIdx, furn.fIdx);
+  return true;
+}
+
+/** Đăng ký entry 'container' vào registry [E] (gọi 1 lần ở boot
+ *  trong main3d.ts, thay cho entry inline cũ trong
+ *  registerAllInteracts). Priority 40, radius 2.8, group
+ *  'container', tieBreak 'nearest' — giữ nguyên band
+ *  container/door (pickBandWinner trong interact3d.ts không đổi:
+ *  cửa gần hơn thì cửa thắng, không thì tủ, không thì thùng). */
+export function registerContainerInteracts(): void {
+  registerInteract({
+    id: 'container', priority: 40, group: 'container', radius: 2.8, tieBreak: 'nearest',
+    find: (ctx) => {
+      const f = ctx.container?.nearestContainer();
+      if (!f) return null;
+      return { id: `container:${f.bIdx}:${f.fIdx}`, dist: f.d, data: f };
+    },
+    prompt: (_t, ctx) => {
+      const host = ctx.container;
+      if (!host) return null;
+      const nearF = host.nearestContainer();
+      if (!nearF) return null;
+      // loop5-lootrespawn: a looted container shows its refill
+      // countdown in the prompt instead of a bare "loot" hint —
+      // unless it still holds leftovers (half-looted), which stay
+      // lootable until the 7 days are up and the refill replaces them.
+      const fKey = host.containerKey(nearF.bIdx, nearF.fIdx);
+      const hasLeftovers = host.containerLeftovers(fKey) > 0;
+      const st = host.containerLootState(fKey, ctx.day);
+      return !hasLeftovers && st.state === 'waiting'
+        ? `📦 ${nearF.label} (trống — loot hồi sau ${st.daysLeft} ngày)`
+        : `📦 [E] Lục ${nearF.label}`;
+    },
+    canAct: () => true,
+    act: (_t, ctx) => { tryContainerInteract3D(ctx); },
+  });
 }

@@ -233,8 +233,8 @@ assert(main.includes('damageZombie') && main.includes('addCorpseForZombie(zb)'),
 assert(!main.includes("if (Math.random() < 0.25) {\n      if (addItem('cloth', 1)) showToast('+1 Vải sạch từ xác zombie');"), 'không còn +1 Vải ngẫu nhiên 25% khi giết zombie (đã thay bằng xác lục)');
 assert(main.includes('function tryCorpseInteract'), 'main3d phải có tryCorpseInteract (slot 11)');
 assert(main.includes('function trySilenceAlarm'), 'main3d phải có trySilenceAlarm (slot 12)');
-assert(main.includes('function tryClimbWindow'), 'main3d phải có tryClimbWindow (leo cửa sổ)');
-assert(main.includes('if (findNearestStairwell()) return false;'), 'tryWindowInteract phải nhường [E] cho cầu thang khi đứng ở cầu thang (không đập kính/leo thay vì lên tầng)');
+assert(build.includes('function tryClimbWindow3D'), 'build3d phải có tryClimbWindow3D (leo cửa sổ, S6a dời từ main3d)');
+assert(build.includes('if (host.nearestStairwell()) return false;'), 'tryWindowInteract3D phải nhường [E] cho cầu thang khi đứng ở cầu thang (không đập kính/leo thay vì lên tầng)');
 assert(main.includes('maybeTriggerHouseAlarm'), 'main3d phải có maybeTriggerHouseAlarm (đột nhập hú còi)');
 assert(main.includes("ev.type === 'doorBroken'") && count(main, 'maybeTriggerHouseAlarm(ev.bIdx') >= 2, 'zombie phá cửa + đập vỡ kính đều phải kích báo động');
 assert(main.includes('corpses,') && main.includes('alarms: houseAlarms'), 'saveGame phải ghi field corpses + alarms (optional, không bump v5)');

@@ -189,10 +189,18 @@ check('wire: no farmPromptText function left (prompts live in entries)',
   !main3d.includes('function farmPromptText'), 'farmPromptText still defined');
 check('wire: old prompt chain is gone (no nearTrader/nearF computation)',
   !main3d.includes('const nearTrader = (traderAnchor') && !main3d.includes('const nearF = (!nearNpc'), 'old chain still present');
-check('wire: registerAllInteracts registers exactly 25 entries (24 inline + trap via forage3d)',
-  (main3d.match(/registerInteract\(\{/g) || []).length === 24 &&
+check('wire: registerAllInteracts registers exactly 25 entries (20 inline + trap/container/door/window/stairs via modules)',
+  (main3d.match(/registerInteract\(\{/g) || []).length === 20 &&
   main3d.includes('registerTrapInteracts();') &&
-  readFileSync('src/renderer3d/forage3d.ts', 'utf8').includes("id: 'trap', priority: 80"),
+  main3d.includes('registerContainerInteracts();') &&
+  main3d.includes('registerDoorInteracts();') &&
+  main3d.includes('registerWindowInteracts();') &&
+  main3d.includes('registerStairInteracts();') &&
+  readFileSync('src/renderer3d/forage3d.ts', 'utf8').includes("id: 'trap', priority: 80") &&
+  readFileSync('src/renderer3d/loot3d.ts', 'utf8').includes("id: 'container', priority: 40") &&
+  readFileSync('src/renderer3d/build3d.ts', 'utf8').includes("id: 'door', priority: 50") &&
+  readFileSync('src/renderer3d/build3d.ts', 'utf8').includes("id: 'window-unboard', priority: 55") &&
+  readFileSync('src/renderer3d/multifloor3d.ts', 'utf8').includes("id: 'stairs', priority: 58"),
   (main3d.match(/registerInteract\(\{/g) || []).length);
 check('wire: registry is built once at boot',
   main3d.includes('registerAllInteracts();') && main3d.indexOf('registerAllInteracts();') > main3d.indexOf('function registerAllInteracts'), '');

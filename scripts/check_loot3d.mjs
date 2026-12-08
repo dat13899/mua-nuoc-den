@@ -169,5 +169,38 @@ check(`overall: no food/drink <= 10% (got ${pct(wNoFoodDrink)})`, wNoFoodDrink <
 const lootAll = main3d.slice(main3d.indexOf("btn-loot-all"), main3d.indexOf("btn-loot-all") + 800);
 check('loot-all: tutorial step 2 completes only when something was taken', lootAll.includes('if (took > 0) completeTut(1);'), 'took-guard missing');
 
+// --- S6a: container [E] entry lives in loot3d.ts ---------------------------
+// Same mock-host pattern as S5 in check_forage3d.mjs.
+const loot3dSrc = readFileSync('src/renderer3d/loot3d.ts', 'utf8');
+check('S6a: registerContainerInteracts lives in loot3d.ts, called at boot in main3d',
+  typeof M.tryContainerInteract3D === 'function' && typeof M.registerContainerInteracts === 'function' &&
+  loot3dSrc.includes("id: 'container', priority: 40") && main3d.includes('registerContainerInteracts();'), '');
+{
+  const makeContainerWorld = (over = {}) => {
+    const state = {
+      furn: { bIdx: 3, fIdx: 1, label: 'Tủ lạnh', lootKind: 'fridge', d: 1.2 },
+      leftovers: 0, lootState: { state: 'fresh', daysLeft: 0 }, opened: null, ...over,
+    };
+    const host = {
+      nearestContainer: () => state.furn,
+      containerKey: (b, f) => `hoang-cau:${b}:${f}`,
+      containerLeftovers: () => state.leftovers,
+      containerLootState: () => state.lootState,
+      openContainer: (key, label, lootKind, b, f) => { state.opened = { key, label, lootKind, b, f }; },
+    };
+    const ctx = {
+      px: 0, pz: 0, floor: 0, day: 8, gameMinutes: 540, nowMs: 100000,
+      fishing: null, shiftHeld: false, countItem: () => 0, container: host,
+    };
+    return { state, host, ctx };
+  };
+  const w = makeContainerWorld();
+  check('S6a container: [E] opens the loot modal with the container key',
+    M.tryContainerInteract3D(w.ctx) === true && w.state.opened?.key === 'hoang-cau:3:1' && w.state.opened?.label === 'Tủ lạnh' && w.state.opened?.lootKind === 'fridge', JSON.stringify(w.state.opened));
+  const wn = makeContainerWorld({ furn: null });
+  check('S6a container: no container in reach -> false', M.tryContainerInteract3D(wn.ctx) === false && wn.state.opened === null, '');
+  check('S6a container: no host -> false', M.tryContainerInteract3D({ px: 0, pz: 0, floor: 0, day: 1, gameMinutes: 0, nowMs: 0, fishing: null, shiftHeld: false, countItem: () => 0 }) === false, '');
+}
+
 console.log(fail === 0 ? 'ALL OK' : `${fail} FAILURES`);
 process.exit(fail === 0 ? 0 : 1);

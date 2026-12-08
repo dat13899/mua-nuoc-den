@@ -1,6 +1,10 @@
 // loop7-build — Xây dựng bền vững: tường gỗ per-zone + chắn cửa/cửa sổ sâu.
 // Pure TypeScript (no three.js, no DOM) so node can unit-check it from
 // scripts/check_build3d.mjs, like generator3d.ts / newgame3d.ts.
+import { registerInteract, type InteractCtx } from './interact3d';
+import { NOISE_RADIUS_3D } from './zombieAi3d';
+import { WINDOWCLIMB3D, closestBoundaryPoint, windowClimbCut } from './pillar2_3d';
+import { DOOR_REACH } from '../interior';
 //
 // PHẦN 1 — TƯỜNG GỖ PER-ZONE (fix bug thật, mẫu loop3-gen-vanish):
 // tường đặt (fxMgr.walls) là live THREE object, bị clearAll() wipe
@@ -76,6 +80,328 @@ export function barricadeCheck(inv: { planks: number; nails: number; hammer: boo
  *  handler làm bẫy/thùng trước). */
 export function nearestWins(doorDist: number, containerDist: number): 'door' | 'container' {
   return doorDist <= containerDist ? 'door' : 'container';
+}
+
+// --- Door / window [E] entries (S6a) ------------------------------------------
+// S6a: entry 'door' + 'window-unboard' sống ở đây, đăng ký ở boot
+// trong main3d.ts (registerDoorInteracts / registerWindowInteracts)
+// — thay cho 2 entry inline trong registerAllInteracts() +
+// tryDoorInteract() / tryWindowInteract() / tryClimbWindow() /
+// barricadeHint() cũ ở main3d.ts. Logic giữ nguyên từng nhánh:
+// gỡ ván (thu lại ván, mất đinh) / đóng-mở cửa / đập kính / leo
+// qua kính vỡ / dọn mảnh kính (Shift+[E]) / nhường [E] cho cầu
+// thang khi đứng ở cầu thang. Mọi thứ main3d sở hữu (interior,
+// zombie AI, người chơi, túi đồ, toast, save...) đi qua
+// HouseInteractHost gắn trên InteractCtx — module này vẫn thuần,
+// không import main3d, không chạm DOM/THREE.
+
+/** Những gì logic cửa/cửa sổ cần từ thế giới game — main3d bind
+ *  1 lần ở boot (houseHost) và gắn vào InteractCtx; check node
+ *  dùng mock host để chạy tryDoorInteract3D / tryWindowInteract3D
+ *  mà không cần browser. */
+export interface HouseInteractHost {
+  /** Chưa có map thì [E] cửa/cửa sổ không làm gì được. */
+  blocked(): boolean;
+  /** Cửa nhà gần nhất trong DOOR_REACH (findNearestDoor ở main3d). */
+  nearestDoor(): { bIdx: number; dist: number } | null;
+  /** Nhà có tường gần nhất trong BARRICADE3D.windowReach, trừ chỗ
+   *  sát cửa (findNearestWindow ở main3d). */
+  nearestWindow(): { bIdx: number; dist: number } | null;
+  /** Cầu thang gần nhất (findNearestStairwell ở main3d) — cửa sổ
+   *  không ván nhường [E] cho cầu thang khi đứng ở đó. */
+  nearestStairwell(): { bIdx: number; d: number } | null;
+  /** Số ván đang chắn cửa / cửa sổ của nhà bIdx. */
+  doorBars(bIdx: number): number;
+  windowBars(bIdx: number): number;
+  /** Cửa đã bị đập vỡ / đang mở (interiorMgr). */
+  doorBroken(bIdx: number): boolean;
+  doorOpen(bIdx: number): boolean;
+  /** Đặt số ván chắn cửa / cửa sổ (interiorMgr). */
+  setDoorBars(bIdx: number, n: number): void;
+  setWindowBars(bIdx: number, n: number): void;
+  /** Đồng bộ số ván với zombie AI (đập cửa / đập kính). */
+  setDoorPlanks(bIdx: number, n: number): void;
+  setWindowPlanks(bIdx: number, n: number): void;
+  /** Đóng/mở cửa (interiorMgr.openDoors). */
+  setDoorOpen(bIdx: number, open: boolean): void;
+  /** Vẽ lại cửa gần người chơi sau khi đổi trạng thái. */
+  refreshDoors(): void;
+  /** Tiếng động kéo zombie (zombieAi.emitNoise). */
+  emitNoise(x: number, z: number, r: number): void;
+  addItem(id: string, qty: number): boolean;
+  toast(msg: string): void;
+  /** Cập nhật HUD (không save). */
+  syncHud(): void;
+  /** Cập nhật HUD + autosave (sau hành động đổi state lâu dài). */
+  persist(): void;
+  /** Tên hiển thị của nhà (buildingDisplayName). */
+  buildingName(bIdx: number): string;
+  /** Đánh dấu tutorial đã qua bước n. */
+  completeTut(n: number): void;
+  /** Tiếng vung tay / mở cửa. */
+  playSwing(): void;
+  /** Tiếng đau khi bị kính cứa. */
+  playHurt(): void;
+  /** Kính cửa sổ nhà bIdx đã vỡ chưa (zombieAi). */
+  windowSmashed(bIdx: number): boolean;
+  /** Đánh dấu kính đã vỡ (zombieAi.applySmashedWindow). */
+  smashWindow(bIdx: number): void;
+  /** Người chơi đang đứng trong nhà bIdx (state.currentBuilding). */
+  isInsideBuilding(bIdx: number): boolean;
+  /** Đập kính làm hú báo động nhà nếu có (maybeTriggerHouseAlarm). */
+  triggerAlarm(bIdx: number, x: number, z: number, why: string): void;
+  /** Cộng phút game (advanceGameClock — dọn mảnh kính 5 phút). */
+  advanceClock(minutes: number): void;
+  /** Mảnh kính nhà bIdx đã dọn chưa / đánh dấu đã dọn. */
+  shardsCleared(bIdx: number): boolean;
+  clearShards(bIdx: number): void;
+  /** Polygon nhà bIdx ([x, z][]) để tìm điểm leo qua cửa sổ. */
+  buildingPoly(bIdx: number): [number, number][] | null;
+  /** Điểm (x, z) có bị chặn với người chơi không (isPlayerBlocked). */
+  isBlocked(x: number, z: number): boolean;
+  /** Dịch người chơi (+ cập nhật rig) tới (x, z). */
+  setPlayerPos(x: number, z: number): void;
+  /** Vết xước khi leo kính vỡ cứa tay (addWound3d 'scratch'). */
+  addScratchWound(part: 'armL' | 'armR'): void;
+}
+
+/** Hậu tố prompt [B] cho 1 chỗ chắn (cửa/cửa sổ): hiện rõ số ván +
+ *  cần gì để đóng thêm — thiếu đinh/búa/ván thì báo ĐÚNG thứ thiếu,
+ *  không báo chung chung (loop7-build). Pure: nhận countItem qua
+ *  tham số để check node gọi được mà không cần túi đồ thật. */
+export function barricadeHint3D(countItem: (id: string) => number, cur: number, max: number): string {
+  if (cur >= max) return ` · Đủ ${max} ván`;
+  const chk = barricadeCheck({ planks: countItem('plank'), nails: countItem('nails'), hammer: countItem('hammer') > 0 }, cur, max);
+  if (chk.ok) return ` · [B] Đóng ván (1 Ván gỗ + 2 Đinh)`;
+  if (chk.missing === 'plank') return ' · [B] Cần Ván gỗ';
+  if (chk.missing === 'nails') return ` · [B] Cần ${BARRICADE3D.nailsPerPlank} Đinh`;
+  return ' · [B] Cần Búa trong túi';
+}
+
+/** Hành động [E] trên cửa nhà gần nhất: gỡ 1 ván (thu lại ván,
+ *  mất đinh) / đóng-mở cửa. Trả về true khi đã xử lý phím (kể cả
+ *  chỉ báo cửa vỡ). Dùng chung cho entry registry và autotest. */
+export function tryDoorInteract3D(ctx: InteractCtx): boolean {
+  const host = ctx.house;
+  if (!host || host.blocked()) return false;
+  const nearDoor = host.nearestDoor();
+  if (!nearDoor) return false;
+  if (host.doorBroken(nearDoor.bIdx)) {
+    host.toast('🚪 Cửa đã bị đập vỡ nát, không đóng được!');
+    return true;
+  }
+  const bars = host.doorBars(nearDoor.bIdx);
+  if (bars > 0) {
+    host.setDoorBars(nearDoor.bIdx, bars - 1);
+    host.addItem('plank', 1);
+    host.setDoorPlanks(nearDoor.bIdx, bars - 1);
+    host.refreshDoors();
+    host.emitNoise(ctx.px, ctx.pz, NOISE_RADIUS_3D.door);
+    host.toast(`🪵 Gỡ 1 ván cửa (còn ${bars - 1}/${BARRICADE3D.doorMaxPlanks})`);
+    host.syncHud();
+    return true;
+  }
+  if (host.doorOpen(nearDoor.bIdx)) {
+    host.setDoorOpen(nearDoor.bIdx, false);
+    host.toast('🚪 Đã đóng cửa');
+  } else {
+    host.setDoorOpen(nearDoor.bIdx, true);
+    host.completeTut(0);
+    host.toast(`🚪 Đã mở cửa ${host.buildingName(nearDoor.bIdx)}`);
+  }
+  host.playSwing();
+  // Sập cửa vang 15m (2D door) — zombie gần đó nghe thấy.
+  host.emitNoise(ctx.px, ctx.pz, NOISE_RADIUS_3D.door);
+  host.refreshDoors();
+  return true;
+}
+
+/** Leo qua cửa sổ đã vỡ kính: dịch người chơi sang phía bên kia
+ *  tường (trong ↔ ngoài), theo pháp tuyến biên nhà gần nhất. Chỉ
+ *  leo ở tầng trệt. Trả về true khi đã leo (kể cả khi bị cứa tay). */
+export function tryClimbWindow3D(host: HouseInteractHost, ctx: InteractCtx, bIdx: number, inside: boolean, shardsCleared: boolean): boolean {
+  if (host.blocked() || ctx.floor !== 0) return false;
+  const poly = host.buildingPoly(bIdx);
+  if (!poly) return false;
+  const pt = closestBoundaryPoint(poly, ctx.px, ctx.pz);
+  const dir = inside ? 1 : -1;
+  let spot: { x: number; z: number } | null = null;
+  for (const depth of [1.2, 1.6, 2.0] as const) {
+    const tx = pt.x + pt.nx * dir * depth, tz = pt.z + pt.nz * dir * depth;
+    if (!host.isBlocked(tx, tz)) { spot = { x: tx, z: tz }; break; }
+  }
+  if (!spot) { host.toast('🪟 Bên kia cửa sổ bị chặn — không leo qua được!'); return true; }
+  host.setPlayerPos(spot.x, spot.z);
+  host.emitNoise(spot.x, spot.z, WINDOWCLIMB3D.climbNoise);
+  if (!shardsCleared && windowClimbCut(Math.random, ctx.countItem(WINDOWCLIMB3D.glovesId) > 0)) {
+    const part = Math.random() < 0.5 ? 'armL' : 'armR';
+    host.addScratchWound(part);
+    host.playHurt();
+    host.toast('🩸 Kính vỡ cứa tay khi leo qua! (Vết xước — băng bó trong [H])');
+  } else {
+    host.toast(inside ? '🪟 Leo qua cửa sổ ra ngoài.' : '🪟 Leo qua cửa sổ vào nhà.');
+  }
+  host.persist();
+  return true;
+}
+
+/** Hành động [E] trên cửa sổ nhà gần nhất: gỡ 1 ván cửa sổ (thu
+ *  lại ván, mất đinh) / đập vỡ kính để leo vào / leo qua kính vỡ /
+ *  dọn mảnh kính (Shift+[E]). Trả về true khi đã xử lý phím. Đứng
+ *  sau cửa trong tryInteractE — prompt cũng xếp cửa sổ sau cửa,
+ *  hai bên khớp nhau. */
+export function tryWindowInteract3D(ctx: InteractCtx): boolean {
+  const host = ctx.house;
+  if (!host || host.blocked()) return false;
+  const near = host.nearestWindow();
+  if (!near) return false;
+  const bars = host.windowBars(near.bIdx);
+  if (bars > 0) {
+    host.setWindowBars(near.bIdx, bars - 1);
+    host.addItem('plank', 1);
+    host.setWindowPlanks(near.bIdx, bars - 1);
+    host.emitNoise(ctx.px, ctx.pz, NOISE_RADIUS_3D.door);
+    host.toast(`🪵 Gỡ 1 ván cửa sổ (còn ${bars - 1}/${BARRICADE3D.windowMaxPlanks})`);
+    host.syncHud();
+    return true;
+  }
+  const smashed = host.windowSmashed(near.bIdx);
+  const inside = host.isInsideBuilding(near.bIdx);
+  // loop12-pillar2: đứng ở cầu thang thì [E] thuộc về cầu thang (5c),
+  // không đập kính / leo cửa sổ — prompt cũng xếp cầu thang trước cửa
+  // sổ không ván nên hai bên khớp (bẫy multifloor: [E] ở cầu thang
+  // trong nhà đập kính thay vì lên tầng). Gỡ ván (bars > 0) thì vẫn
+  // thắng cầu thang như prompt (cửa sổ có ván xếp trước cầu thang).
+  if (host.nearestStairwell()) return false;
+  if (!smashed) {
+    // Đập vỡ kính để leo vào/ra — chỉ khi đang trong nhà đó hoặc
+    // đứng sát tường (<= 1,2m): đi dọc phố cách tường thì [E] không
+    // được đập kính bừa (prompt cũng chỉ hiện trong 2 trường hợp này).
+    if (!inside && near.dist >= WINDOWCLIMB3D.smashReach) return false;
+    host.smashWindow(near.bIdx);
+    host.emitNoise(ctx.px, ctx.pz, WINDOWCLIMB3D.smashNoise);
+    host.toast('🪟 Đập vỡ kính cửa sổ! (tiếng vỡ vang 28m)');
+    // Đột nhập bằng cách đập kính làm hú báo động nhà (nếu nhà có).
+    host.triggerAlarm(near.bIdx, ctx.px, ctx.pz, 'đập vỡ kính');
+    host.persist();
+    return true;
+  }
+  // Kính đã vỡ: Shift+[E] = dọn mảnh kính (5 phút game, yên lặng),
+  // [E] thường = leo qua (kính chưa dọn thì 35% cứa tay, trừ khi có
+  // găng tay trong túi — item 'gloves' của A3, chưa có thì count = 0).
+  const shardsCleared = host.shardsCleared(near.bIdx);
+  if (ctx.shiftHeld && !shardsCleared) {
+    host.advanceClock(WINDOWCLIMB3D.clearMinutes);
+    host.clearShards(near.bIdx);
+    host.toast('🧹 Đã dọn mảnh kính vỡ (5 phút) — giờ leo qua an toàn.');
+    host.persist();
+    return true;
+  }
+  return tryClimbWindow3D(host, ctx, near.bIdx, inside, shardsCleared);
+}
+
+/** Đăng ký entry 'door' vào registry [E] (gọi 1 lần ở boot trong
+ *  main3d.ts, thay cho entry inline cũ trong registerAllInteracts).
+ *  Priority 50, radius DOOR_REACH, group 'door', tieBreak
+ *  'nearest' — giữ nguyên band container/door (pickBandWinner
+ *  trong interact3d.ts không đổi). */
+export function registerDoorInteracts(): void {
+  registerInteract({
+    id: 'door', priority: 50, group: 'door', radius: DOOR_REACH, tieBreak: 'nearest',
+    find: (ctx) => {
+      const host = ctx.house;
+      if (!host || host.blocked()) return null;
+      const nearDoor = host.nearestDoor();
+      if (!nearDoor) return null;
+      return { id: `door:${nearDoor.bIdx}`, dist: nearDoor.dist, data: nearDoor };
+    },
+    prompt: (_t, ctx) => {
+      const host = ctx.house;
+      if (!host || host.blocked()) return null;
+      const nearD = host.nearestDoor();
+      if (!nearD) return null;
+      // loop7-build: prompt cửa hiện số ván + cần gì để đóng thêm
+      // (barricadeHint3D: thiếu đinh/búa/ván thì báo đúng thứ thiếu).
+      const doorBars = host.doorBars(nearD.bIdx);
+      return host.doorBroken(nearD.bIdx)
+        ? '🚪 Cửa đã bị đập vỡ (không đóng được)'
+        : doorBars > 0
+          ? `🪵 [E] Gỡ ván (${doorBars}/${BARRICADE3D.doorMaxPlanks})${barricadeHint3D(ctx.countItem, doorBars, BARRICADE3D.doorMaxPlanks)}`
+          : host.doorOpen(nearD.bIdx)
+            ? `🚪 [E] Đóng cửa${barricadeHint3D(ctx.countItem, 0, BARRICADE3D.doorMaxPlanks)}`
+            : `🚪 [E] Mở cửa vào nhà${barricadeHint3D(ctx.countItem, 0, BARRICADE3D.doorMaxPlanks)}`;
+    },
+    canAct: () => true,
+    act: (_t, ctx) => { tryDoorInteract3D(ctx); },
+  });
+}
+
+/** Đăng ký entry 'window-unboard' vào registry [E] (gọi 1 lần ở
+ *  boot trong main3d.ts, thay cho entry inline cũ trong
+ *  registerAllInteracts). Priority 55, radius
+ *  BARRICADE3D.windowReach, group 'door' — ngay sau cửa (cùng họ
+ *  cửa), trước thu cần câu / xe. find() mã hóa đúng cây quyết
+ *  định của tryWindowInteract3D: có ván thì gỡ (thắng cả cầu
+ *  thang); không ván mà có cầu thang gần thì [E] thuộc về cầu
+ *  thang; chưa vỡ thì chỉ đập khi đang trong nhà hoặc sát tường;
+ *  đã vỡ thì Shift+[E] dọn mảnh, còn leo chỉ ở tầng trệt. */
+export function registerWindowInteracts(): void {
+  registerInteract({
+    id: 'window-unboard', priority: 55, group: 'door', radius: BARRICADE3D.windowReach,
+    find: (ctx) => {
+      const host = ctx.house;
+      if (!host || host.blocked()) return null;
+      const near = host.nearestWindow();
+      if (!near) return null;
+      const bars = host.windowBars(near.bIdx);
+      if (bars > 0) return { id: `window:${near.bIdx}`, dist: near.dist, data: near };
+      // loop12-pillar2: đứng ở cầu thang thì [E] thuộc về cầu thang
+      // (5c), không đập kính / leo cửa sổ — prompt cũng xếp cầu
+      // thang trước cửa sổ không ván nên hai bên khớp (bẫy
+      // multifloor: [E] ở cầu thang trong nhà đập kính thay vì lên
+      // tầng). Gỡ ván (bars > 0) thì vẫn thắng cầu thang như prompt.
+      if (host.nearestStairwell()) return null;
+      const smashed = host.windowSmashed(near.bIdx);
+      const inside = host.isInsideBuilding(near.bIdx);
+      if (!smashed) {
+        // Đập vỡ kính để leo vào/ra — chỉ khi đang trong nhà đó
+        // hoặc đứng sát tường (<= 1,2m): đi dọc phố cách tường thì
+        // [E] không được đập kính bừa (prompt cũng chỉ hiện trong
+        // 2 trường hợp này).
+        if (!inside && near.dist >= WINDOWCLIMB3D.smashReach) return null;
+        return { id: `window:${near.bIdx}`, dist: near.dist, data: near };
+      }
+      // Kính đã vỡ: Shift+[E] = dọn mảnh kính (5 phút game, yên
+      // lặng), [E] thường = leo qua (chỉ tầng trệt).
+      if (ctx.shiftHeld && !host.shardsCleared(near.bIdx)) return { id: `window:${near.bIdx}`, dist: near.dist, data: near };
+      if (ctx.floor !== 0) return null;
+      return { id: `window:${near.bIdx}`, dist: near.dist, data: near };
+    },
+    prompt: (_t, ctx) => {
+      const host = ctx.house;
+      if (!host || host.blocked()) return null;
+      const nearW = host.nearestWindow();
+      if (!nearW) return null;
+      const windowBars = host.windowBars(nearW.bIdx);
+      // loop12-pillar2: prompt cửa sổ cũng hiện khi kính đã vỡ (để
+      // leo / dọn) hoặc khi đứng sát tường ngoài (<= 1,2m, để đập
+      // kính leo vào) — không chỉ khi trong nhà / có ván như trước.
+      const windowSmashed = host.windowSmashed(nearW.bIdx);
+      const showWindowPrompt = host.isInsideBuilding(nearW.bIdx) || windowBars > 0 || windowSmashed || nearW.dist < WINDOWCLIMB3D.smashReach;
+      if (!showWindowPrompt) return null;
+      return windowBars > 0
+        ? `🪟 [E] Gỡ ván cửa sổ (${windowBars}/${BARRICADE3D.windowMaxPlanks})${barricadeHint3D(ctx.countItem, windowBars, BARRICADE3D.windowMaxPlanks)}`
+        : windowSmashed
+          ? host.shardsCleared(nearW.bIdx)
+            ? '🪟 [E] Leo qua cửa sổ (kính vỡ đã dọn — an toàn)'
+            : `🪟 [E] Leo qua cửa sổ (kính vỡ — ${Math.round(WINDOWCLIMB3D.cutChance * 100)}% cứa tay, có Găng tay thì không) · [Shift+E] Dọn mảnh kính (${WINDOWCLIMB3D.clearMinutes} phút)`
+          : (host.isInsideBuilding(nearW.bIdx) || nearW.dist < WINDOWCLIMB3D.smashReach)
+            ? '🪟 [E] Đập vỡ kính để leo qua (tiếng vỡ vang 28m — nhà có báo động sẽ hú còi!)'
+            : `🪟 [B] Đóng ván cửa sổ${barricadeHint3D(ctx.countItem, 0, BARRICADE3D.windowMaxPlanks)}`;
+    },
+    canAct: () => true,
+    act: (_t, ctx) => { tryWindowInteract3D(ctx); },
+  });
 }
 
 // --- Per-zone placed-wall store (mẫu loop3-gen-vanish) ----------------------

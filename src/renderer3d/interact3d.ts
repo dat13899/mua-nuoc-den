@@ -7,6 +7,9 @@
 // trong handler (prompt nói "Lục xác" mà [E] lại hái lượm).
 import { nearestWins } from './build3d';
 import type { TrapInteractHost } from './forage3d';
+import type { ContainerInteractHost } from './loot3d';
+import type { HouseInteractHost } from './build3d';
+import type { StairInteractHost } from './multifloor3d';
 //
 // Thứ tự thật (xác nhận trên master f13f6cc, xem
 // registerAllInteracts() trong main3d.ts): priority = vị trí
@@ -47,6 +50,16 @@ export interface InteractCtx {
    *  mọi thứ logic bẫy cần từ thế giới game (bẫy đã đặt, túi đồ,
    *  visual, save...). Các entry khác không chạm field này. */
   trap?: TrapInteractHost;
+  /** Container [E] host (loot3d.ts, S6a) — chỉ entry 'container'
+   *  dùng: tủ trong nhà gần nhất + trạng thái loot + mở modal. */
+  container?: ContainerInteractHost;
+  /** Door/window [E] host (build3d.ts, S6a) — chỉ entry 'door' /
+   *  'window-unboard' dùng: cửa/cửa sổ gần nhất, ván chắn, kính
+   *  vỡ, leo cửa sổ, tiếng động, báo động nhà. */
+  house?: HouseInteractHost;
+  /** Stairs [E] host (multifloor3d.ts, S6a) — chỉ entry 'stairs'
+   *  dùng: cầu thang gần nhất + đổi tầng. */
+  stairs?: StairInteractHost;
 }
 
 export type InteractGroup =

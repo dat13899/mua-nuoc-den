@@ -7,6 +7,7 @@ export {
   UPPER_FLOOR_BONUS_PER_FLOOR, UPPER_FLOOR_BONUS_POOL,
   buildingFloorCount3D, stairwellFor3D, floorY, clampFloor,
   containerKeyForFloor, floorOfContainerKey, rollUpperFloorBonus,
+  registerStairInteracts, tryStairInteract3D,
 } from '../src/renderer3d/multifloor3d';
 export {
   FLOOR_HEIGHT_M, MAX_FLOORS, STAIR_SIZE_M, STAIR_REACH,

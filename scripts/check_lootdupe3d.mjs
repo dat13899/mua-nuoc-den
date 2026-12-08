@@ -151,11 +151,15 @@ check('wiring: [E] handler still opens containers through openLootModal with a z
   // key cũ `${zone}:${bIdx}:${fIdx}`, tầng trên thêm `:fN`).
   // S4: the openLootModal call lives in the container entry's act
   // (registerAllInteracts), not inline in tryInteractE.
+  // S6a: the entry lives in loot3d.ts (registerContainerInteracts);
+  // its act opens via the host, and main3d binds the host's
+  // containerKey -> containerKeyForFloor + openContainer -> openLootModal.
   (() => {
-    const cStart = main3d.indexOf("id: 'container', priority: 40");
-    const cEnd = main3d.indexOf("id: 'supply-crate'", cStart);
-    const cEntry = cStart >= 0 && cEnd > cStart ? main3d.slice(cStart, cEnd) : '';
-    return cEntry.includes('openLootModal(containerKeyForFloor(state.zoneSlug, furn.bIdx, furn.fIdx, playerFloor)');
+    const loot3d = readFileSync('src/renderer3d/loot3d.ts', 'utf8');
+    const act = loot3d.includes('host.openContainer(host.containerKey(furn.bIdx, furn.fIdx), furn.label, furn.lootKind, furn.bIdx, furn.fIdx)');
+    const key = main3d.includes('containerKey: (bIdx, fIdx) => containerKeyForFloor(state.zoneSlug, bIdx, fIdx, playerFloor)');
+    const open = main3d.includes('openContainer: (key, label, lootKind, bIdx, fIdx) => openLootModal(key, label, lootKind, bIdx, fIdx)');
+    return act && key && open;
   })(), '');
 
 console.log(fail === 0 ? `ALL OK (${total} checks)` : `${fail} FAILURES (${total} checks)`);

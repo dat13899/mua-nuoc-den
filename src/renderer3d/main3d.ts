@@ -18,10 +18,11 @@ import { FURN_LABEL_VI, Interior3DManager, buildingDisplayName } from './interio
 import {
   buildingFloorCount3D, clampFloor,
   containerKeyForFloor, floorOfContainerKey, floorY,
-  rollUpperFloorBonus, stairwellFor3D,
+  registerStairInteracts, rollUpperFloorBonus, stairwellFor3D,
+  type StairInteractHost,
 } from './multifloor3d';
-import { canChangeFloor, nearStairwell, nextFloorAfterStairs, STAIR_REACH } from '../floors';
-import { containerLootStatus, openContainerLoot, parseContainerLoot, parseLootedDays, stampContainerLooted } from './loot3d';
+import { canChangeFloor, nearStairwell } from '../floors';
+import { containerLootStatus, openContainerLoot, parseContainerLoot, parseLootedDays, registerContainerInteracts, stampContainerLooted, type ContainerInteractHost } from './loot3d';
 import {
   advancePlots, canDigAt3D, CROPS3D, CROP_IDS_3D, FISHING3D, fishBiteChance3D, fishWaitSec3D,
   freshPlot3D, growthStage3D, harvestYield3D, isMature3D, plotLabel3D, rollCatchSpecies3D,
@@ -46,7 +47,7 @@ import { createBuildingIndex, type BuildingIndex } from './spatial3d';
 import { Vehicle3DManager, VEHICLES3D, VEHICLE_PART_LABEL, attemptHotwire, bicycleMaxSpeed, bicycleMeasuredKmh, bicyclePedalDrainPerSec, bicycleRunOverZombie, BICYCLE3D, hotwireChance, isHeavilyDamaged, isVehicleDead, maxSpeedFor, needsHotwire, rechargeBattery, repairPart, replaceBattery, runOverZombie, stallRoll, startEngine, trunkAdd, trunkCapacityKg, trunkRemove, trunkWeight, wearTiresByDistance, type Vehicle3D, type VehiclePart } from './vehicles3d';
 import { WorldEffects3D } from './weather3d';
 import { GENERATOR3D, generatorsForZone, hoursLeft, mergeGeneratorSave, refuelWithCan, siphonAmount, snapshotGeneratorStore, type PlacedGeneratorSave } from './generator3d';
-import { BARRICADE3D, barricadeCheck, barricadesForZone, mergeBarricadeSave, mergeLegacyBarricadeSave, mergeWallSave, snapshotBarricadeStore, snapshotWallStore, wallsForZone, type BarricadeLive, type BarricadeSave, type PlacedWallSave } from './build3d';
+import { BARRICADE3D, barricadeCheck, barricadesForZone, mergeBarricadeSave, mergeLegacyBarricadeSave, mergeWallSave, registerDoorInteracts, registerWindowInteracts, snapshotBarricadeStore, snapshotWallStore, wallsForZone, type BarricadeLive, type BarricadeSave, type HouseInteractHost, type PlacedWallSave } from './build3d';
 import { prepareBarricadeStoreForLoad, prepareGeneratorStoreForLoad, prepareWallStoreForLoad } from './newgame3d';
 import {
   CAMPFIRE3D, COOKING_ITEMS, COOK_RECIPES_3D,
@@ -120,11 +121,11 @@ import {
 // kính vỡ — module thuần (xem pillar2_3d.ts, header ghi rõ chỗ nào là
 // thiết kế mới không phải vanilla).
 import {
-  ALARM3D, CORPSE3D, WINDOWCLIMB3D, advanceGameClock,
+  ALARM3D, CORPSE3D, advanceGameClock,
   alarmShouldReEmit, closestBoundaryPoint, corpseAgeDays, corpseLootForAge,
   corpsesForZone, houseHasAlarm, mergeAlarmSave,
   mergeCorpseSave, nearestCorpse, purgeExpiredCorpses, ringingAlarmForHouse,
-  rollCorpseLoot, rollZombieRole, windowClimbCut,
+  rollCorpseLoot, rollZombieRole,
   type Corpse3D, type HouseAlarm3D,
 } from './pillar2_3d';
 import {
@@ -4134,122 +4135,6 @@ function findNearestIndoorContainer(): { bIdx: number; fIdx: number; label: stri
   return best;
 }
 
-/** [E] trên cửa nhà gần nhất: gỡ 1 ván (thu lại ván, mất đinh) /
- *  đóng-mở cửa. Trả về true khi đã xử lý phím (kể cả chỉ báo
- *  cửa vỡ). Tách riêng khỏi tryInteractE để bước cửa có thể chạy
- *  TRƯỚC tủ khi cửa gần hơn (loop7-build) mà không nhân đôi code. */
-function tryDoorInteract(): boolean {
-  if (!currentMap) return false;
-  const nearDoor = findNearestDoor(currentMap);
-  if (!nearDoor) return false;
-  if (interiorMgr.brokenDoors.has(nearDoor.bIdx)) {
-    showToast('🚪 Cửa đã bị đập vỡ nát, không đóng được!');
-    return true;
-  }
-  const bars = interiorMgr.barricades.get(nearDoor.bIdx) ?? 0;
-  if (bars > 0) {
-    interiorMgr.barricades.set(nearDoor.bIdx, bars - 1);
-    addItem('plank', 1);
-    zombieAi.setDoorPlanks(nearDoor.bIdx, bars - 1);
-    interiorMgr.refreshNearbyDoors(currentMap, player.x, player.z, nearbyBuildingIds(player.x, player.z, 2), true);
-    zombieAi.emitNoise(player.x, player.z, NOISE_RADIUS_3D.door, zombies, { zombieIndex });
-    showToast(`🪵 Gỡ 1 ván cửa (còn ${bars - 1}/${BARRICADE3D.doorMaxPlanks})`); syncHud(); return true;
-  }
-  if (interiorMgr.openDoors.has(nearDoor.bIdx)) {
-    interiorMgr.openDoors.delete(nearDoor.bIdx); showToast('🚪 Đã đóng cửa');
-  } else {
-    interiorMgr.openDoors.add(nearDoor.bIdx);
-    completeTut(0);
-    showToast(`🚪 Đã mở cửa ${buildingDisplayName(currentMap.buildings[nearDoor.bIdx])}`);
-  }
-  playMeleeSwing();
-  // Sập cửa vang 15m (2D door) — zombie gần đó nghe thấy.
-  zombieAi.emitNoise(player.x, player.z, NOISE_RADIUS_3D.door, zombies, { zombieIndex });
-  interiorMgr.refreshNearbyDoors(currentMap, player.x, player.z, nearbyBuildingIds(player.x, player.z, 2), true);
-  return true;
-}
-
-/** [E] trên cửa sổ nhà gần nhất: gỡ 1 ván cửa sổ (thu lại ván,
- *  mất đinh) / đập vỡ kính để leo vào / leo qua kính vỡ / dọn mảnh
- *  kính (Shift+[E]). Trả về true khi đã xử lý phím. Đứng sau cửa trong
- *  tryInteractE — prompt cũng xếp cửa sổ sau cửa, hai bên khớp nhau.
- *  loop12-pillar2: kính vỡ + leo cửa sổ mở rộng tryWindowInteract cũ
- *  (trước đây chỉ gỡ ván) — không chèn bước [E] mới giữa các bước cũ. */
-function tryWindowInteract(): boolean {
-  if (!currentMap) return false;
-  const near = findNearestWindow(currentMap);
-  if (!near) return false;
-  const bars = interiorMgr.windowBarricades.get(near.bIdx) ?? 0;
-  if (bars > 0) {
-    interiorMgr.windowBarricades.set(near.bIdx, bars - 1);
-    addItem('plank', 1);
-    zombieAi.setWindowPlanks(near.bIdx, bars - 1);
-    zombieAi.emitNoise(player.x, player.z, NOISE_RADIUS_3D.door, zombies, { zombieIndex });
-    showToast(`🪵 Gỡ 1 ván cửa sổ (còn ${bars - 1}/${BARRICADE3D.windowMaxPlanks})`); syncHud(); return true;
-  }
-  const smashed = zombieAi.isWindowSmashed(near.bIdx);
-  const inside = state.currentBuilding === near.bIdx;
-  // loop12-pillar2: đứng ở cầu thang thì [E] thuộc về cầu thang (5c),
-  // không đập kính / leo cửa sổ — prompt cũng xếp cầu thang trước cửa
-  // sổ không ván nên hai bên khớp (bẫy multifloor: [E] ở cầu thang
-  // trong nhà đập kính thay vì lên tầng). Gỡ ván (bars > 0) thì vẫn
-  // thắng cầu thang như prompt (cửa sổ có ván xếp trước cầu thang).
-  if (findNearestStairwell()) return false;
-  if (!smashed) {
-    // Đập vỡ kính để leo vào/ra — chỉ khi đang trong nhà đó hoặc
-    // đứng sát tường (<= 1,2m): đi dọc phố cách tường thì [E] không
-    // được đập kính bừa (prompt cũng chỉ hiện trong 2 trường hợp này).
-    if (!inside && near.dist >= WINDOWCLIMB3D.smashReach) return false;
-    zombieAi.applySmashedWindow(near.bIdx);
-    zombieAi.emitNoise(player.x, player.z, WINDOWCLIMB3D.smashNoise, zombies, { zombieIndex });
-    showToast('🪟 Đập vỡ kính cửa sổ! (tiếng vỡ vang 28m)');
-    // Đột nhập bằng cách đập kính làm hú báo động nhà (nếu nhà có).
-    maybeTriggerHouseAlarm(near.bIdx, player.x, player.z, 'đập vỡ kính');
-    syncHud(); saveGame(true); return true;
-  }
-  // Kính đã vỡ: Shift+[E] = dọn mảnh kính (5 phút game, yên lặng),
-  // [E] thường = leo qua (kính chưa dọn thì 35% cứa tay, trừ khi có
-  // găng tay trong túi — item 'gloves' của A3, chưa có thì count = 0).
-  const shardsCleared = clearedShardsLive.has(near.bIdx);
-  if ((keys.has('ShiftLeft') || keys.has('ShiftRight')) && !shardsCleared) {
-    const clock = advanceGameClock(state.day, state.gameMinutes, WINDOWCLIMB3D.clearMinutes);
-    state.day = clock.day; state.gameMinutes = clock.gameMinutes;
-    clearedShardsLive.add(near.bIdx);
-    showToast('🧹 Đã dọn mảnh kính vỡ (5 phút) — giờ leo qua an toàn.');
-    syncHud(); saveGame(true); return true;
-  }
-  return tryClimbWindow(near.bIdx, inside, shardsCleared);
-}
-
-/** Leo qua cửa sổ đã vỡ kính: dịch người chơi sang phía bên kia tường
- *  (trong ↔ ngoài), theo pháp tuyến biên nhà gần nhất. Chỉ leo ở tầng
- *  trệt. Trả về true khi đã leo (kể cả khi bị cứa tay). */
-function tryClimbWindow(bIdx: number, inside: boolean, shardsCleared: boolean): boolean {
-  if (!currentMap || playerFloor !== 0) return false;
-  const b = currentMap.buildings[bIdx];
-  const pt = closestBoundaryPoint(b.poly, player.x, player.z);
-  const dir = inside ? 1 : -1;
-  let spot: { x: number; z: number } | null = null;
-  for (const depth of [1.2, 1.6, 2.0] as const) {
-    const tx = pt.x + pt.nx * dir * depth, tz = pt.z + pt.nz * dir * depth;
-    if (!isPlayerBlocked(currentMap, tx, tz)) { spot = { x: tx, z: tz }; break; }
-  }
-  if (!spot) { showToast('🪟 Bên kia cửa sổ bị chặn — không leo qua được!'); return true; }
-  player.x = spot.x; player.z = spot.z;
-  playerGroup.position.set(player.x, floorYNow(), player.z);
-  zombieAi.emitNoise(player.x, player.z, WINDOWCLIMB3D.climbNoise, zombies, { zombieIndex });
-  if (!shardsCleared && windowClimbCut(Math.random, countItem(WINDOWCLIMB3D.glovesId) > 0)) {
-    const part = Math.random() < 0.5 ? 'armL' : 'armR';
-    addWound3d(med3d, 'scratch', part, nowAbsMin());
-    playHurt();
-    showToast('🩸 Kính vỡ cứa tay khi leo qua! (Vết xước — băng bó trong [H])');
-  } else {
-    showToast(inside ? '🪟 Leo qua cửa sổ ra ngoài.' : '🪟 Leo qua cửa sổ vào nhà.');
-  }
-  syncHud(); saveGame(true);
-  return true;
-}
-
 /** loop12-pillar2 (slot 11): [E] lục xác zombie gần nhất — loot đã
  *  áp tuổi xác (đồ ăn ôi từ ngày 2, số lượng giảm từ ngày 3), mở modal
  *  lục như tủ/thùng (presetLoot = corpse.loot, cùng tham chiếu). */
@@ -4288,29 +4173,6 @@ function tryChangeFloor(delta: 1 | -1): boolean {
   }
   applyFloor(playerFloor + delta);
   return true;
-}
-
-/** PILLAR A4 — [E] trên cầu thang: lên 1 tầng, tới nóc thì vòng
- *  về tầng trệt (nextFloorAfterStairs 2D). Trả về true khi đã xử
- *  lý phím. */
-function tryStairInteract(): boolean {
-  if (!currentMap || state.dead || drivingVehicle) return false;
-  const near = findNearestStairwell();
-  if (!near) return false;
-  applyFloor(nextFloorAfterStairs(playerFloor, near.stair.maxFloors));
-  return true;
-}
-
-/** Hậu tố prompt [B] cho 1 chỗ chắn (cửa/cửa sổ): hiện rõ số ván +
- *  cần gì để đóng thêm — thiếu đinh/búa/ván thì báo ĐÚNG thứ thiếu,
- *  không báo chung chung (loop7-build). */
-function barricadeHint(cur: number, max: number): string {
-  if (cur >= max) return ` · Đủ ${max} ván`;
-  const chk = barricadeCheck({ planks: countItem('plank'), nails: countItem('nails'), hammer: countItem('hammer') > 0 }, cur, max);
-  if (chk.ok) return ` · [B] Đóng ván (1 Ván gỗ + 2 Đinh)`;
-  if (chk.missing === 'plank') return ' · [B] Cần Ván gỗ';
-  if (chk.missing === 'nails') return ` · [B] Cần ${BARRICADE3D.nailsPerPlank} Đinh`;
-  return ' · [B] Cần Búa trong túi';
 }
 
 /** Nhà có tường gần nhất trong tầm đóng ván cửa sổ (đứng sát tường
@@ -5427,6 +5289,75 @@ const trapHost: TrapInteractHost = {
   zoneSlug: () => state.zoneSlug,
 };
 
+/** S6a: host tủ cho entry 'container' (loot3d.ts) — bind 1 lần ở
+ *  đây, gắn vào InteractCtx qua buildInteractCtx(). */
+const containerHost: ContainerInteractHost = {
+  nearestContainer: () => findNearestIndoorContainer(),
+  containerKey: (bIdx, fIdx) => containerKeyForFloor(state.zoneSlug, bIdx, fIdx, playerFloor),
+  containerLeftovers: (key) => containerLootCache.get(key)?.length ?? 0,
+  containerLootState: (key, day) => containerLootStatus(lootedContainers.get(key) ?? null, day),
+  openContainer: (key, label, lootKind, bIdx, fIdx) => openLootModal(key, label, lootKind, bIdx, fIdx),
+};
+
+/** S6a: host cửa/cửa sổ cho entry 'door' + 'window-unboard'
+ *  (build3d.ts) — bind 1 lần ở đây, gắn vào InteractCtx qua
+ *  buildInteractCtx(). */
+const houseHost: HouseInteractHost = {
+  blocked: () => !currentMap,
+  nearestDoor: () => (currentMap ? findNearestDoor(currentMap) : null),
+  nearestWindow: () => (currentMap ? findNearestWindow(currentMap) : null),
+  nearestStairwell: () => findNearestStairwell(),
+  doorBars: (bIdx) => interiorMgr.barricades.get(bIdx) ?? 0,
+  windowBars: (bIdx) => interiorMgr.windowBarricades.get(bIdx) ?? 0,
+  doorBroken: (bIdx) => interiorMgr.brokenDoors.has(bIdx),
+  doorOpen: (bIdx) => interiorMgr.openDoors.has(bIdx),
+  setDoorBars: (bIdx, n) => { interiorMgr.barricades.set(bIdx, n); },
+  setWindowBars: (bIdx, n) => { interiorMgr.windowBarricades.set(bIdx, n); },
+  setDoorPlanks: (bIdx, n) => { zombieAi.setDoorPlanks(bIdx, n); },
+  setWindowPlanks: (bIdx, n) => { zombieAi.setWindowPlanks(bIdx, n); },
+  setDoorOpen: (bIdx, open) => {
+    if (open) interiorMgr.openDoors.add(bIdx);
+    else interiorMgr.openDoors.delete(bIdx);
+  },
+  refreshDoors: () => {
+    if (currentMap) interiorMgr.refreshNearbyDoors(currentMap, player.x, player.z, nearbyBuildingIds(player.x, player.z, 2), true);
+  },
+  emitNoise: (x, z, r) => { zombieAi.emitNoise(x, z, r, zombies, { zombieIndex }); },
+  addItem: (id, qty) => addItem(id, qty),
+  toast: (msg) => showToast(msg),
+  syncHud: () => syncHud(),
+  persist: () => { syncHud(); saveGame(true); },
+  buildingName: (bIdx) => (currentMap ? buildingDisplayName(currentMap.buildings[bIdx]) : ''),
+  completeTut: (n) => completeTut(n),
+  playSwing: () => playMeleeSwing(),
+  playHurt: () => playHurt(),
+  windowSmashed: (bIdx) => zombieAi.isWindowSmashed(bIdx),
+  smashWindow: (bIdx) => { zombieAi.applySmashedWindow(bIdx); },
+  isInsideBuilding: (bIdx) => state.currentBuilding === bIdx,
+  triggerAlarm: (bIdx, x, z, why) => maybeTriggerHouseAlarm(bIdx, x, z, why),
+  advanceClock: (minutes) => {
+    const clock = advanceGameClock(state.day, state.gameMinutes, minutes);
+    state.day = clock.day; state.gameMinutes = clock.gameMinutes;
+  },
+  shardsCleared: (bIdx) => clearedShardsLive.has(bIdx),
+  clearShards: (bIdx) => { clearedShardsLive.add(bIdx); },
+  buildingPoly: (bIdx) => currentMap?.buildings[bIdx]?.poly ?? null,
+  isBlocked: (x, z) => (currentMap ? isPlayerBlocked(currentMap, x, z) : true),
+  setPlayerPos: (x, z) => {
+    player.x = x; player.z = z;
+    playerGroup.position.set(player.x, floorYNow(), player.z);
+  },
+  addScratchWound: (part) => { addWound3d(med3d, 'scratch', part, nowAbsMin()); },
+};
+
+/** S6a: host cầu thang cho entry 'stairs' (multifloor3d.ts) —
+ *  bind 1 lần ở đây, gắn vào InteractCtx qua buildInteractCtx(). */
+const stairHost: StairInteractHost = {
+  blocked: () => !currentMap || state.dead || !!drivingVehicle,
+  nearestStairwell: () => findNearestStairwell(),
+  applyFloor: (f) => applyFloor(f),
+};
+
 function buildInteractCtx(): InteractCtx {
   return {
     px: player.x,
@@ -5439,6 +5370,9 @@ function buildInteractCtx(): InteractCtx {
     shiftHeld: keys.has('ShiftLeft') || keys.has('ShiftRight'),
     countItem: (id) => countItem(id),
     trap: trapHost,
+    container: containerHost,
+    house: houseHost,
+    stairs: stairHost,
   };
 }
 
@@ -5455,8 +5389,10 @@ function buildInteractCtx(): InteractCtx {
 // trong interact3d.ts — cửa gần nhất thắng, không thì tủ, không
 // thì thùng, không thì cửa (giữ đúng hành vi loop7-build).
 // Entry BỌC các hàm try* cũ — logic vẫn ở main3d.ts, trừ bẫy (S5:
-// sống trong forage3d.ts, đăng ký bằng registerTrapInteracts());
-// S6 di dời các entry còn lại.
+// sống trong forage3d.ts, đăng ký bằng registerTrapInteracts()) và
+// tủ/cửa/cửa sổ/cầu thang (S6a: sống trong loot3d.ts / build3d.ts /
+// multifloor3d.ts, đăng ký bằng register*Interacts()); S6 di dời
+// các entry còn lại.
 function registerAllInteracts(): void {
   // 0) loop5-trader: thương nhân lang thang — BƯỚC ĐẦU TIÊN.
   registerInteract({
@@ -5608,41 +5544,11 @@ function registerAllInteracts(): void {
     act: () => { tryGeneratorInteract(); },
   });
   // 4) Open indoor furniture container modal (exact 2D looting flow!)
+  // S6a: entry sống trong loot3d.ts (registerContainerInteracts) —
   // loop7-build: vật GẦN NHẤT thắng — tủ KHÔNG còn luôn thắng cửa
-  // (bug kiểm mắt đợt 4: từ trong nhà prompt tủ luôn thắng prompt
-  // cửa nên không đóng cửa bằng [E] được). Đứng sát cửa hơn tủ
-  // (cửa trong tầm tay trực tiếp) thì [E] đóng/mở cửa; đứng sát tủ
-  // hơn thì tủ thắng. So bằng khoảng cách thật (nearestWins) và
-  // prompt chain dùng cùng công thức nên hai bên không bao giờ lệch
-  // nhau (bẫy đợt 6). Band container/door xem pickBandWinner.
-  registerInteract({
-    id: 'container', priority: 40, group: 'container', radius: 2.8, tieBreak: 'nearest',
-    find: () => {
-      const f = findNearestIndoorContainer();
-      if (!f) return null;
-      return { id: `container:${f.bIdx}:${f.fIdx}`, dist: f.d, data: f };
-    },
-    prompt: () => {
-      const nearF = findNearestIndoorContainer();
-      if (!nearF) return null;
-      // loop5-lootrespawn: a looted container shows its refill
-      // countdown in the prompt instead of a bare "loot" hint —
-      // unless it still holds leftovers (half-looted), which stay
-      // lootable until the 7 days are up and the refill replaces them.
-      const fKey = containerKeyForFloor(state.zoneSlug, nearF.bIdx, nearF.fIdx, playerFloor);
-      const hasLeftovers = (containerLootCache.get(fKey)?.length ?? 0) > 0;
-      const st = containerLootStatus(lootedContainers.get(fKey) ?? null, state.day);
-      return !hasLeftovers && st.state === 'waiting'
-        ? `📦 ${nearF.label} (trống — loot hồi sau ${st.daysLeft} ngày)`
-        : `📦 [E] Lục ${nearF.label}`;
-    },
-    canAct: () => true,
-    act: () => {
-      const furn = findNearestIndoorContainer();
-      if (!furn) return;
-      openLootModal(containerKeyForFloor(state.zoneSlug, furn.bIdx, furn.fIdx, playerFloor), furn.label, furn.lootKind, furn.bIdx, furn.fIdx);
-    },
-  });
+  // (bug kiểm mắt đợt 4). So bằng khoảng cách thật (nearestWins),
+  // band container/door xem pickBandWinner.
+  registerContainerInteracts();
   // 4b) loop5-supplydrop: thùng tiếp tế trực thăng — NGAY SAU tủ
   // (cùng họ container, loot 1 lần như mở tủ). Loot đã roll lúc
   // thả, nằm trên crate: mở modal với presetLoot là crate.loot.
@@ -5665,122 +5571,17 @@ function registerAllInteracts(): void {
     },
   });
   // 5) Open / close door (or unbarricade) — sau tủ/thùng như cũ.
-  registerInteract({
-    id: 'door', priority: 50, group: 'door', radius: DOOR_REACH, tieBreak: 'nearest',
-    find: () => {
-      if (!currentMap) return null;
-      const nearDoor = findNearestDoor(currentMap);
-      if (!nearDoor) return null;
-      return { id: `door:${nearDoor.bIdx}`, dist: nearDoor.dist, data: nearDoor };
-    },
-    prompt: () => {
-      if (!currentMap) return null;
-      const nearD = findNearestDoor(currentMap);
-      if (!nearD) return null;
-      // loop7-build: prompt cửa hiện số ván + cần gì để đóng thêm
-      // (barricadeHint: thiếu đinh/búa/ván thì báo đúng thứ thiếu).
-      const doorBars = interiorMgr.barricades.get(nearD.bIdx) ?? 0;
-      return interiorMgr.brokenDoors.has(nearD.bIdx)
-        ? '🚪 Cửa đã bị đập vỡ (không đóng được)'
-        : doorBars > 0
-          ? `🪵 [E] Gỡ ván (${doorBars}/${BARRICADE3D.doorMaxPlanks})${barricadeHint(doorBars, BARRICADE3D.doorMaxPlanks)}`
-          : interiorMgr.openDoors.has(nearD.bIdx)
-            ? `🚪 [E] Đóng cửa${barricadeHint(0, BARRICADE3D.doorMaxPlanks)}`
-            : `🚪 [E] Mở cửa vào nhà${barricadeHint(0, BARRICADE3D.doorMaxPlanks)}`;
-    },
-    canAct: () => true,
-    act: () => { tryDoorInteract(); },
-  });
+  // S6a: entry sống trong build3d.ts (registerDoorInteracts).
+  registerDoorInteracts();
   // 5b) loop7-build: gỡ ván cửa sổ — ngay sau cửa (cùng họ cửa),
   // trước thu cần câu / xe. Prompt xếp cửa sổ sau cửa nên khớp.
-  // loop12-pillar2: kính vỡ + leo cửa sổ mở rộng tryWindowInteract
-  // cũ (trước đây chỉ gỡ ván) — không chèn bước [E] mới giữa các
-  // bước cũ. find() mã hóa đúng cây quyết định của
-  // tryWindowInteract: có ván thì gỡ (thắng cả cầu thang); không
-  // ván mà có cầu thang gần thì [E] thuộc về cầu thang; chưa vỡ
-  // thì chỉ đập khi đang trong nhà hoặc sát tường; đã vỡ thì
-  // Shift+[E] dọn mảnh, còn leo chỉ ở tầng trệt.
-  registerInteract({
-    id: 'window-unboard', priority: 55, group: 'door', radius: BARRICADE3D.windowReach,
-    find: (ctx) => {
-      if (!currentMap) return null;
-      const near = findNearestWindow(currentMap);
-      if (!near) return null;
-      const bars = interiorMgr.windowBarricades.get(near.bIdx) ?? 0;
-      if (bars > 0) return { id: `window:${near.bIdx}`, dist: near.dist, data: near };
-      // loop12-pillar2: đứng ở cầu thang thì [E] thuộc về cầu thang
-      // (5c), không đập kính / leo cửa sổ — prompt cũng xếp cầu
-      // thang trước cửa sổ không ván nên hai bên khớp (bẫy
-      // multifloor: [E] ở cầu thang trong nhà đập kính thay vì lên
-      // tầng). Gỡ ván (bars > 0) thì vẫn thắng cầu thang như prompt.
-      if (findNearestStairwell()) return null;
-      const smashed = zombieAi.isWindowSmashed(near.bIdx);
-      const inside = state.currentBuilding === near.bIdx;
-      if (!smashed) {
-        // Đập vỡ kính để leo vào/ra — chỉ khi đang trong nhà đó
-        // hoặc đứng sát tường (<= 1,2m): đi dọc phố cách tường thì
-        // [E] không được đập kính bừa (prompt cũng chỉ hiện trong
-        // 2 trường hợp này).
-        if (!inside && near.dist >= WINDOWCLIMB3D.smashReach) return null;
-        return { id: `window:${near.bIdx}`, dist: near.dist, data: near };
-      }
-      // Kính đã vỡ: Shift+[E] = dọn mảnh kính (5 phút game, yên
-      // lặng), [E] thường = leo qua (chỉ tầng trệt).
-      if (ctx.shiftHeld && !clearedShardsLive.has(near.bIdx)) return { id: `window:${near.bIdx}`, dist: near.dist, data: near };
-      if (ctx.floor !== 0) return null;
-      return { id: `window:${near.bIdx}`, dist: near.dist, data: near };
-    },
-    prompt: () => {
-      if (!currentMap) return null;
-      const nearW = findNearestWindow(currentMap);
-      if (!nearW) return null;
-      const windowBars = interiorMgr.windowBarricades.get(nearW.bIdx) ?? 0;
-      // loop12-pillar2: prompt cửa sổ cũng hiện khi kính đã vỡ (để
-      // leo / dọn) hoặc khi đứng sát tường ngoài (<= 1,2m, để đập
-      // kính leo vào) — không chỉ khi trong nhà / có ván như trước.
-      const windowSmashed = zombieAi.isWindowSmashed(nearW.bIdx);
-      const showWindowPrompt = state.currentBuilding === nearW.bIdx || windowBars > 0 || windowSmashed || nearW.dist < WINDOWCLIMB3D.smashReach;
-      if (!showWindowPrompt) return null;
-      return windowBars > 0
-        ? `🪟 [E] Gỡ ván cửa sổ (${windowBars}/${BARRICADE3D.windowMaxPlanks})${barricadeHint(windowBars, BARRICADE3D.windowMaxPlanks)}`
-        : windowSmashed
-          ? clearedShardsLive.has(nearW.bIdx)
-            ? '🪟 [E] Leo qua cửa sổ (kính vỡ đã dọn — an toàn)'
-            : `🪟 [E] Leo qua cửa sổ (kính vỡ — ${Math.round(WINDOWCLIMB3D.cutChance * 100)}% cứa tay, có Găng tay thì không) · [Shift+E] Dọn mảnh kính (${WINDOWCLIMB3D.clearMinutes} phút)`
-          : (state.currentBuilding === nearW.bIdx || nearW.dist < WINDOWCLIMB3D.smashReach)
-            ? '🪟 [E] Đập vỡ kính để leo qua (tiếng vỡ vang 28m — nhà có báo động sẽ hú còi!)'
-            : `🪟 [B] Đóng ván cửa sổ${barricadeHint(0, BARRICADE3D.windowMaxPlanks)}`;
-    },
-    canAct: () => true,
-    act: () => { tryWindowInteract(); },
-  });
+  // S6a: entry sống trong build3d.ts (registerWindowInteracts) —
+  // loop12-pillar2: kính vỡ + leo cửa sổ.
+  registerWindowInteracts();
   // 5c) PILLAR A4: cầu thang — ngay sau cửa/cửa sổ (cùng họ nhà),
   // trước thu cần câu / xe. Prompt xếp cầu thang sau cửa sổ nên khớp.
-  registerInteract({
-    id: 'stairs', priority: 58, group: 'shelter', radius: STAIR_REACH,
-    find: () => {
-      // tryStairInteract trả false khi đang lái xe (lái xe thì [E]
-      // không đổi tầng) nên find cũng null để resolve đi tiếp xuống
-      // các bước sau thay vì dừng ở cầu thang rồi không làm gì.
-      if (drivingVehicle) return null;
-      const near = findNearestStairwell();
-      if (!near) return null;
-      return { id: `stairs:${near.bIdx}`, dist: near.d, data: near };
-    },
-    prompt: () => {
-      const nearStair = findNearestStairwell();
-      if (!nearStair) return null;
-      // PILLAR A4 (5c): [E] lên tầng kế (tới nóc thì vòng về trệt);
-      // PgUp/PgDn cũng đổi tầng khi đứng ở cầu thang.
-      const maxF = nearStair.stair.maxFloors;
-      const next = nextFloorAfterStairs(playerFloor, maxF);
-      return next === 0
-        ? `🪜 [E] Xuống tầng trệt (đang tầng ${playerFloor + 1}/${maxF}) · [PgDn]`
-        : `🪜 [E] Lên tầng ${next + 1}/${maxF} · [PgUp/PgDn] đổi tầng`;
-    },
-    canAct: () => true,
-    act: () => { tryStairInteract(); },
-  });
+  // S6a: entry sống trong multifloor3d.ts (registerStairInteracts).
+  registerStairInteracts();
   // 6) Deep fishing: a line already out wins over everything below
   // (the prompt already shows the cast progress, so [E] reels in).
   registerInteract({

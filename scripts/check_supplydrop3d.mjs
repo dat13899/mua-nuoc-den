@@ -239,20 +239,24 @@ assert(!supplyDropWillHappen(1), 'no supply drop on day 1 (no heli before day 2)
   // [E] đúng thứ tự: tủ (4) -> thùng (4b) -> cửa (5).
   // S4: order lives in the registry priorities (40/45/50) — prompt
   // and handler read the same table, so they cannot diverge.
-  const regPairs = [...main.matchAll(/id: '([a-z-]+)', priority: (\d+)/g)].map((m) => [m[1], Number(m[2])]);
+  // S6a: container lives in loot3d.ts, door in build3d.ts — merge
+  // all tables like check_prompt3d.mjs does.
+  const loot3d = readFileSync('src/renderer3d/loot3d.ts', 'utf8');
+  const build3d = readFileSync('src/renderer3d/build3d.ts', 'utf8');
+  const regPairs = [
+    ...main.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+    ...loot3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+    ...build3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+  ].map((m) => [m[1], Number(m[2])]).sort((a, b) => a[1] - b[1]);
   const pri = (id) => regPairs.find(([i]) => i === id)?.[1] ?? -1;
   assert(pri('container') === 40 && pri('supply-crate') === 45 && pri('door') === 50, '[E] order must be container (40) -> supply crate (45) -> door (50)');
   assert(main.includes("openLootModal(`supplydrop:${nearCrate.id}`"), '[E] on a crate must open the loot modal with the crate loot (1-time, like a container)');
   // Prompt dùng chung 1 resolve: text thùng nằm trong entry
   // supply-crate (priority 45), giữa container (40) và door (50).
-  const regStart = main.indexOf('function registerAllInteracts');
-  const regEnd = main.indexOf('registerAllInteracts();', regStart);
-  const regBlock = regStart >= 0 && regEnd > regStart ? main.slice(regStart, regEnd) : '';
-  const pf = regBlock.indexOf("id: 'container', priority: 40");
-  const pc = regBlock.indexOf("id: 'supply-crate', priority: 45");
-  const pd = regBlock.indexOf("id: 'door', priority: 50");
-  assert(pf > 0 && pc > pf && pd > pc, 'registry order must be container -> crate -> door');
-  assert(regBlock.includes('Mở thùng tiếp tế trực thăng'), 'prompt must offer [E] to open the supply crate');
+  // S6a: container/door entries moved out of main3d — order is by
+  // registry priority now, not by text position in main3d.
+  assert(pri('container') < pri('supply-crate') && pri('supply-crate') < pri('door'), 'registry order must be container -> crate -> door');
+  assert(main.includes('Mở thùng tiếp tế trực thăng'), 'prompt must offer [E] to open the supply crate');
   assert(main.includes('SUPPLYDROP3D.dropNoiseRadius') && main.includes('alertZombies(spot.x, spot.z'), 'dropping a crate must alert zombies to the drop point');
   assert(main.includes('crate-dots') && main.includes('crateDotEls') && main.includes('projectDots(crateSources'), 'map [M] must render yellow crate dots via the shared projector');
   // Test supplydrop lia camera map tới thùng trước khi đọc dấu
