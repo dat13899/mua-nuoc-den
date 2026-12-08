@@ -695,6 +695,17 @@ if (zombiepop3d.status !== 0) {
   failed = true;
   console.log(`!! check_zombiepop3d.mjs FAILED (exit ${zombiepop3d.status})`);
 }
+// S10c: sim zombie (tier AI + separation + tick meta + spawn) dời khỏi
+// main3d.ts sang module thuần zombieSim3d.ts — giữ y hệt hành vi
+// (ngưỡng tier, nhịp step theo frame, dematerialize/materialize,
+// spawn từ meta, bầy công thành/bầy cuối). Fail-on-old: FAILS on
+// master a338801 (no zombieSim3d.ts).
+console.log('\n=== check_zombieSim3d.mjs ===');
+const zombieSim3d = spawnSync(process.execPath, ['scripts/check_zombieSim3d.mjs'], { stdio: 'inherit' });
+if (zombieSim3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_zombieSim3d.mjs FAILED (exit ${zombieSim3d.status})`);
+}
 console.log('\n=== check_pinch3d.mjs ===');
 const pinch3d = spawnSync(process.execPath, ['scripts/check_pinch3d.mjs'], { stdio: 'inherit' });
 if (pinch3d.status !== 0) {

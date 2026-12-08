@@ -230,7 +230,9 @@ assert(count(main3d, 'siegeWillHappen') >= 2, 'wiring: main3d checks siege sched
 assert(count(siegeSrc, 'siegeWillHappen(day)') >= 2, 'wiring: siege3d checks siege schedule (21:00 warn, 22:00 spawn)');
 assert(count(main3d, 'stormWillHappen') >= 5, 'wiring: main3d checks storm schedule (06:00 rain, lightning, barrels, hearing, HUD)');
 assert(count(main3d, 'spawnSiegeHorde') >= 2, 'wiring: main3d spawns siege horde (22:00 + load mid-siege)');
-assert(count(main3d, 'disperseSiegeHorde') >= 2, 'wiring: main3d disperses horde after 05:00');
+const simSrc = readFileSync('src/renderer3d/zombieSim3d.ts', 'utf8'); // S10c: horde spawn/disperse live here
+assert(simSrc.includes('disperseSiegeHorde(): void'), 'wiring: zombieSim disperses horde after 05:00');
+assert(main3d.includes('disperseHorde: () => zombieSim.disperseSiegeHorde()'), 'wiring: main3d wires disperse through zombieSim');
 assert(count(siegeSrc, 'siege: serializeSiege(ctx.siege!.state())') >= 1, 'wiring: saveGame writes siege field');
 assert(count(siegeSrc, 'deserializeSiege(data.siege)') >= 1, 'wiring: load restores siege field');
 assert(count(main3d, 'siege = freshSiege3d()') >= 1, 'wiring: new character resets siege state');

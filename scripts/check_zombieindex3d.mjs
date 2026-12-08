@@ -25,19 +25,20 @@ const check = (name, cond, got = '') => {
 };
 
 const main3d = readFileSync('src/renderer3d/main3d.ts', 'utf8');
+const simSrc = readFileSync('src/renderer3d/zombieSim3d.ts', 'utf8'); // S10c: spawn/pop inserts live here
 const aiSrc = readFileSync('src/renderer3d/zombieAi3d.ts', 'utf8');
 const count = (src, sub) => src.split(sub).length - 1;
 
 // --- 0. Tĩnh: wiring index trong main3d + zombieAi3d -----------------------
 check('zombieindex: main3d import spatial3d', main3d.includes("from './spatial3d'"));
 check('zombieindex: zombieIndex = createSpatialIndex(25)', main3d.includes('const zombieIndex: SpatialIndex = createSpatialIndex(25)'));
-check('zombieindex: insert lúc spawn', count(main3d, 'zombieIndex.insert(') >= 12, String(count(main3d, 'zombieIndex.insert(')));
+check('zombieindex: insert lúc spawn (S10c: main3d + sim)', count(main3d, 'zombieIndex.insert(') + count(simSrc, 'h.index().insert(') >= 12, String(count(main3d, 'zombieIndex.insert(') + count(simSrc, 'h.index().insert(')));
 check('zombieindex: clear khi mảng bị xóa', count(main3d, 'zombieIndex.clear()') >= 2, String(count(main3d, 'zombieIndex.clear()')));
 check('zombieindex: update khi di chuyển', main3d.includes('zombieIndex.update(i, zb.x, zb.z)'));
 check('zombieindex: remove khi chết', main3d.includes('zombieIndex.remove(i)'));
-check('zombieindex: 5 queryRadius trong main3d (nearest/lửa/NPC/radio/separation)', count(main3d, 'zombieIndex.queryRadius(') === 5, String(count(main3d, 'zombieIndex.queryRadius(')));
+check('zombieindex: 5 queryRadius (nearest/lửa/NPC/radio/separation) (S10c: main3d + sim)', count(main3d, 'zombieIndex.queryRadius(') + count(simSrc, 'h.index().queryRadius(') === 5, String(count(main3d, 'zombieIndex.queryRadius(') + count(simSrc, 'h.index().queryRadius(')));
 check('zombieindex: alertZombies truyền index cho emitNoise', main3d.includes('zombieAi.emitNoise(x, z, r, zombies, { zombieIndex })'));
-check('zombieindex: step() nhận index', main3d.includes('}, zombies, zombieIndex, tier === 0);'));
+check('zombieindex: step() nhận index (S10c: sim luồn index)', simSrc.includes('}, h.zombies(), h.index(), tier === 0);'));
 check('zombieindex: rebuild khi mảng co do splice', main3d.includes('zombies.length < zombieIndexLen'));
 check('zombieindex: lửa không còn quét toàn mảng', !main3d.includes('for (const zb of zombies) if (zb.alive && Math.hypot(zb.x - f.x'));
 check('zombieindex: radio không còn reduce toàn mảng', !main3d.includes('zombies.reduce((n, z) => n + (z.alive'));
