@@ -92,6 +92,9 @@ check('DOG3D.bagCapKg 4 / hpMax 40 / hungerPerHour 8 / hungerFeedRestore 25',
 check('DOG3D.interactReach 2.8 / followSpeed 5.5 / followOffset 2.6',
   DOG3D.interactReach === 2.8 && DOG3D.followSpeed === 5.5 && DOG3D.followOffset === 2.6,
   `${DOG3D.interactReach}/${DOG3D.followSpeed}/${DOG3D.followOffset}`);
+check('DOG3D.stuckRescueDist 12 / stuckRescueSec 5 (dog rescue when walled in)',
+  DOG3D.stuckRescueDist === 12 && DOG3D.stuckRescueSec === 5,
+  `${DOG3D.stuckRescueDist}/${DOG3D.stuckRescueSec}`);
 check('DOG3D.fleeRadius 10 / zombieBiteDmg 10 / zombieBiteCd 1.1',
   DOG3D.fleeRadius === 10 && DOG3D.zombieBiteDmg === 10 && approx(DOG3D.zombieBiteCd, 1.1),
   `${DOG3D.fleeRadius}/${DOG3D.zombieBiteDmg}/${DOG3D.zombieBiteCd}`);
@@ -206,6 +209,21 @@ check('tameChance3D: 30/50/70/90% for feeds 1-4, capped at 90%',
     ev.bark === false && ev.died === false && after < before && Math.abs(after - 14.5) < 1.5,
     `${before.toFixed(1)} -> ${after.toFixed(1)}`);
   check('tickDog3D tamed dog state is follow', d.state === 'follow', d.state);
+}
+{
+  // Stuck rescue: tamed dog walled in (blocked everywhere except
+  // near the player) 20 m away makes no progress for 5 s, then
+  // teleports to a walkable spot next to the player instead of
+  // staying lost in a U-shaped building pocket forever.
+  const d = newDog3D(11, 20, 0, 'hoang-cau', rng);
+  feedDog3D(d, 0.0);
+  const walledIn = (x, z) => Math.hypot(x, z) > 5;
+  for (let i = 0; i < 5; i++) tickDog3D(d, 1, { px: 0, pz: 0, zombies: noZombies, isBlocked: walledIn });
+  check('tickDog3D stuck dog does NOT teleport before 5s without progress',
+    Math.hypot(d.x, d.z) > 19, `${Math.hypot(d.x, d.z).toFixed(1)}m`);
+  tickDog3D(d, 1, { px: 0, pz: 0, zombies: noZombies, isBlocked: walledIn });
+  check('tickDog3D stuck dog teleports next to the player after 5s without progress',
+    Math.hypot(d.x, d.z) < 8, `${Math.hypot(d.x, d.z).toFixed(1)}m`);
 }
 {
   // Bark: zombie at 10 m (inside 18 m) barks once, then cooldown.

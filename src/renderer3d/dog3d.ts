@@ -76,6 +76,11 @@ export interface DogState {
   seed: number;
   vx: number;
   vz: number;
+  /** seconds the tamed dog has made no progress toward the player
+   *  while far away (stuck rescue — see tickDog3D) */
+  stuckT?: number;
+  /** distance to the follow slot on the previous tick (stuck rescue) */
+  lastD?: number;
 }
 
 export const DOG3D = {
@@ -125,6 +130,12 @@ export const DOG3D = {
   zombieBiteCd: 1.1,
   /** wild dogs spawn at least this far from the player (metres) */
   spawnMinPlayerDist: 30,
+  /** a tamed dog farther than this from the player counts as
+   *  possibly stuck (rescue check below) */
+  stuckRescueDist: 12,
+  /** seconds with no progress toward the player before the
+   *  stuck rescue teleports the dog to a walkable spot nearby */
+  stuckRescueSec: 5,
 } as const;
 
 /** Stray names — a dog keeps its name for life (tamed or wild). */
@@ -341,6 +352,33 @@ export function tickDog3D(dog: DogState, dt: number, ctx: TickDogCtx3D): TickDog
     const dz = tz - dog.z;
     const d = Math.hypot(dx, dz);
     dog.state = 'follow';
+    // Cứu kẹt: chó đi thẳng + trượt dọc tường (không pathfinding)
+    // nên có thể kẹt vĩnh viễn trong hốc nhà chữ U — đường thẳng
+    // tới người chơi xuyên tường, cả hai trục đều bị chặn. Xa
+    // > 12m mà 5 giây không tiến gần hơn thì dịch chó tới điểm
+    // đứng được gần người chơi (thử 8 hướng quanh người chơi, chỗ
+    // nào không bị chặn thì đặt ở đó) — chó cưng không bao giờ
+    // lạc mất hẳn. (Cũng cứu trường hợp người chơi chạy nhanh hơn
+    // chó 5,5 m/s trong 5 giây.)
+    if (d > DOG3D.stuckRescueDist) {
+      if (dog.lastD === undefined || d > dog.lastD - 0.05) dog.stuckT = (dog.stuckT ?? 0) + dt;
+      else dog.stuckT = 0;
+      dog.lastD = d;
+      if ((dog.stuckT ?? 0) > DOG3D.stuckRescueSec) {
+        for (let k = 0; k < 8; k++) {
+          const a = dog.seed + (k * Math.PI) / 4;
+          const cx = ctx.px + Math.cos(a) * DOG3D.followOffset;
+          const cz = ctx.pz + Math.sin(a) * DOG3D.followOffset;
+          if (!ctx.isBlocked(cx, cz)) { dog.x = cx; dog.z = cz; break; }
+        }
+        dog.stuckT = 0;
+        dog.lastD = undefined;
+        return ev;
+      }
+    } else {
+      dog.stuckT = 0;
+      dog.lastD = undefined;
+    }
     if (d > 0.6) {
       const sp = DOG3D.followSpeed;
       const stepX = (dx / d) * sp * dt;
