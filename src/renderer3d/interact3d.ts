@@ -32,6 +32,7 @@ import type { SheetRopeInteractHost } from './sheetrope3d';
 import type { FuelInteractHost } from './fuel3d';
 import type { SurvivorInteractHost } from './survivor3d';
 import type { FireInteractHost } from './fire3d';
+import type { BoilWaterInteractHost } from './boilwater3d';
 //
 // Thứ tự thật (xác nhận trên master f13f6cc, xem
 // registerAllInteracts() trong main3d.ts): priority = vị trí
@@ -159,6 +160,9 @@ export interface InteractCtx {
   /** Fire-douse [E] host (fire3d.ts) — chỉ entry 'fire-douse'
    *  dùng: nhà đang cháy gần nhất + dội nước dập lửa. */
   fire?: FireInteractHost;
+  /** Boil-water [E] host (boilwater3d.ts) — chỉ entry 'barrel-fill'
+   *  + 'scoop-water' dùng: múc chai nước từ thùng / múc nước hồ. */
+  boilWater?: BoilWaterInteractHost;
 }
 
 export type InteractGroup =

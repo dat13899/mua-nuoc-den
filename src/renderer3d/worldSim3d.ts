@@ -27,6 +27,7 @@ import {
   trapAnimalById3D, type Trap3D,
 } from './forage3d';
 import { tickRainBarrels } from './rainbarrel3d';
+import { ageBarrelTaints } from './boilwater3d';
 import { RADIO3D } from './radio3d';
 import { stormBarrelFillMult, stormWillHappen } from './siege3d';
 import type { Sim } from './sim3d';
@@ -154,14 +155,19 @@ export class WorldSim {
   }
 
   /** loop6-rainbarrel: barrels fill from the elapsed game time
-   *  while it rains (live fxMgr.raining — no fresh roll). */
+   *  while it rains (live fxMgr.raining — no fresh roll). Đợt 4-
+   *  boilwater: nước trong thùng bẩn dần theo thời gian NGAY CẢ
+   *  KHI KHÔNG MƯA (ứ đọng), nên lão hóa taint chạy trước và
+   *  không phụ thuộc mưa; chỉ phần hứng nước mới cần mưa. */
   tickRainBarrelsHere(): void {
     if (!this.sim.currentMap) return;
     const now = this.nowAbsMin();
     if (this.sim.barrelLastAbsMin <= 0) { this.sim.barrelLastAbsMin = now; return; }
     const elapsedMin = Math.max(0, Math.min(now - this.sim.barrelLastAbsMin, 2 * 24 * 60));
     this.sim.barrelLastAbsMin = now;
-    if (elapsedMin <= 0 || !this.sim.fxMgr.raining) return;
+    if (elapsedMin <= 0) return;
+    ageBarrelTaints(this.sim.rainBarrels, elapsedMin / 60);
+    if (!this.sim.fxMgr.raining) return;
     const before = this.sim.rainBarrels.reduce((s, b) => s + Math.floor(b.water), 0);
     // loop7-siege: thùng mưa hứng nhanh gấp đôi trong siêu bão (+8/giờ).
     tickRainBarrels(this.sim.rainBarrels, elapsedMin / 60, true, stormBarrelFillMult(stormWillHappen(this.sim.state.day)));

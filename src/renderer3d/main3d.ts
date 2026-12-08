@@ -48,6 +48,7 @@ import { advanceColdForSleep, COLD3D, coldEventToast, coldHudText, feelsLikeCFor
 import { applyExerciseSession, carryBonusKgForStrength, EXERCISE3D, EXERCISES, exerciseBlocker, exerciseDef, freshExercise3d, isSore, meleeMultForStrength, registerExerciseSave, soreHudText, staminaMaxForFitness, type ExerciseId, type ExercisePlayer, type ExerciseSave, type ExerciseSaveHost } from './exercise3d';
 import { FUEL3D, defaultTankFor, fuelStationsForZone, registerFuelInteracts, registerFuelSave, stationPowered, tankFor, type FuelInteractHost, type FuelSaveHost } from './fuel3d';
 import { FIRE3D, applyDouse, fireCampfireWarnToast, fireHudText, fireMolotovToast, findHouseFire, isHouseBurnt, registerFireHourly, registerFireInteracts, registerFireSave, tryIgniteHouse, type FireHourlyHost, type FireInteractHost, type FireSaveHost, type HouseFire3D, type HouseFireStage } from './fire3d';
+import { BOILWATER3D, barrelTaint, registerBoilWaterInteracts, taintedDrinkPoison3D, taintLabel, type BoilWaterInteractHost } from './boilwater3d';
 import { BARRICADE3D, barricadeCheck, barricadesForZone, registerBarricadeSave, registerDoorInteracts, registerWallSave, registerWindowInteracts, wallsForZone, type BarricadeLive, type BarricadeSave, type BarricadeSaveHost, type HouseInteractHost, type PlacedWallSave, type WallSaveHost } from './build3d';
 import { prepareBarricadeStoreForLoad, prepareGeneratorStoreForLoad, prepareWallStoreForLoad } from './newgame3d';
 import {
@@ -294,6 +295,10 @@ const ITEMS: Record<string, ItemDef> = {
   potato: { id: 'potato', name: '🥔 Khoai tây', weight: 0.4, kind: 'food', desc: '+30 Đói, +4 Máu' },
   tomato: { id: 'tomato', name: '🍅 Cà chua', weight: 0.3, kind: 'food', desc: '+30 Đói, +4 Máu' },
   water_bottle: { id: 'water_bottle', name: '💧 Chai nước suối', weight: 0.5, kind: 'water', desc: '+45 Khát, +25 Thể lực' },
+  // Đợt 4-boilwater: chai nước bẩn (múc từ thùng mưa/hồ) — uống
+  // sống 50% ngộ độc +30 (xem boilwater3d.ts); đun sôi ở lửa
+  // trại/bếp [K] thành chai nước suối sạch.
+  dirty_water: { id: 'dirty_water', name: '💧 Nước bẩn', weight: 0.5, kind: 'water', desc: 'Uống sống 50% ngộ độc — đun sôi ở lửa trại/bếp [K] mới an toàn' },
   bandage: { id: 'bandage', name: '🩹 Băng gạc', weight: 0.15, kind: 'med', desc: 'Cầm máu & hồi Máu' },
   antibiotic: { id: 'antibiotic', name: '💊 Thuốc kháng sinh', weight: 0.1, kind: 'med', desc: 'Chữa nhiễm trùng vết thương, làm chậm Knox 12h, chữa viêm phổi' },
   plank: { id: 'plank', name: '🪵 Ván gỗ', weight: 1.0, kind: 'mat', desc: 'Đóng ván cửa [B] hoặc xây tường [C]' },
@@ -3187,7 +3192,18 @@ function useInventoryItem(id: string): void {
     playLootChime();
   } else if (def.kind === 'water') {
     removeItem(id, 1);
-    if (id === 'coffee') {
+    if (id === 'dirty_water') {
+      // Đợt 4-boilwater: uống nước bẩn sống — vẫn đỡ khát như nước
+      // sạch (+45 Khát, +25 Thể lực) nhưng 50% ngộ độc +30 (dùng
+      // đúng hệ deep.poison; kháng sinh không chữa ngộ độc).
+      const pr = taintedDrinkPoison3D(BOILWATER3D.bottledTaint);
+      state.water = Math.min(100, state.water + 45);
+      state.stamina = Math.min(staminaMax(), state.stamina + 25);
+      if (pr.poisoned) deep.poison = Math.min(100, deep.poison + pr.poison);
+      showToast(pr.poisoned
+        ? `🤢 Uống nước bẩn (+45 Khát) — ngộ độc +${pr.poison}! Lần sau đun sôi ở lửa trại/bếp [K] trước.`
+        : '💧 Uống nước bẩn (+45 Khát) — may mà lần này không sao! Đun sôi ở lửa trại/bếp [K] cho chắc.');
+    } else if (id === 'coffee') {
       // loop2-content: cà-phê — tỉnh táo, bớt mệt (vanilla: coffee giảm mệt).
       state.water = Math.min(100, state.water + 30);
       state.stamina = Math.min(staminaMax(), state.stamina + 40);
@@ -3946,7 +3962,7 @@ function renderCraftModal(): void {
     : `<div style="font-weight:700;margin:6px 0 2px;">🛢️ Thùng mưa đã đặt (${rainBarrels.length})</div>` + rainBarrels.map((b) => {
       const here = (b.zone ?? state.zoneSlug) === state.zoneSlug;
       const dist = here ? `cách ~${Math.round(Math.hypot(b.x - player.x, b.z - player.z))} m` : `ở quận ${b.zone}`;
-      const status = b.water <= 0 ? '⚪ trống — chờ trời mưa' : `💧 ${Math.floor(b.water)}/${RAINBARREL3D.capacity} đơn vị (${Math.floor(b.water / RAINBARREL3D.unitsPerBottle)} chai)`;
+      const status = b.water <= 0 ? '⚪ trống — chờ trời mưa' : `💧 ${Math.floor(b.water)}/${RAINBARREL3D.capacity} đơn vị (${Math.floor(b.water / RAINBARREL3D.unitsPerBottle)} chai) · nước ${taintLabel(barrelTaint(b))}${barrelTaint(b) >= BOILWATER3D.cleanBelow ? ' — đun sôi [K] mới uống được' : ''}`;
       return `<div class="inv-row"><div><b>Thùng chứa nước mưa</b><small>${status} · ${dist}${here && fxMgr.raining ? ' · 🌧️ đang hứng mưa' : ''}</small></div></div>`;
     }).join('');
   el.innerHTML = trapListHtml + barrelListHtml + recipes.map((r) => `<div class="inv-row"><div><b>${r.name}</b><small>Cần: ${r.req}</small></div><button class="sm-btn ${r.ok ? 'ok' : ''}" data-craft="${r.id}">${r.ok ? 'Chế tạo' : shortBlocker(r.blocker ?? 'Thiếu đồ')}</button></div>`).join('');
@@ -5426,6 +5442,9 @@ const barrelHost: RainBarrelInteractHost = {
     state.water = Math.min(100, state.water + thirst);
     state.stamina = Math.min(staminaMax(), state.stamina + stamina);
   },
+  // Đợt 4-boilwater: uống nước thùng bẩn sống cộng ngộ độc (đúng
+  // hệ deep.poison; kháng sinh không chữa ngộ độc).
+  poison: (n) => { deep.poison = Math.min(100, deep.poison + n); },
   tut: (n) => completeTut(n),
   removeItem: (id, qty) => removeItem(id, qty),
   addSurvivalXp: (n) => addXp('survival', n),
@@ -5434,6 +5453,21 @@ const barrelHost: RainBarrelInteractHost = {
   persist: () => { syncHud(); saveGame(true); },
   blocked: () => !currentMap || state.dead || !!drivingVehicle,
   zoneSlug: () => state.zoneSlug,
+};
+
+/** Đợt 4-boilwater: host múc nước cho 2 entry 'barrel-fill' +
+ *  'scoop-water' (boilwater3d.ts) — bind 1 lần ở đây, gắn vào
+ *  InteractCtx qua buildInteractCtx(). */
+const boilWaterHost: BoilWaterInteractHost = {
+  nearestBarrel: () => nearestBarrel(),
+  isNearWater: () => isNearWater(),
+  addItem: (id, qty) => addItem(id, qty),
+  barrelChanged: () => { barrelVersion++; refreshBarrelVisuals(); },
+  addSurvivalXp: (n) => addXp('survival', n),
+  chime: () => playLootChime(),
+  toast: (msg) => showToast(msg),
+  persist: () => { syncHud(); saveGame(true); },
+  blocked: () => !currentMap || state.dead || !!drivingVehicle,
 };
 
 /** S6c2: host xẻ thịt cho entry 'butcher' (animals3d.ts) — bind 1
@@ -5557,6 +5591,7 @@ function buildInteractCtx(): InteractCtx {
     sheetRope: sheetRopeHost,
     fuel: fuelHost,
     fire: fireHost,
+    boilWater: boilWaterHost,
   };
 }
 
@@ -5868,6 +5903,9 @@ function registerAllInteracts(): void {
   // prompt, so [E] must agree.
   // S6c2: entry sống trong rainbarrel3d.ts (registerRainBarrelInteracts).
   registerRainBarrelInteracts();
+  // Đợt 4-boilwater: múc chai nước từ thùng (Shift+[E]) + múc nước
+  // hồ ở bờ nước — entry sống trong boilwater3d.ts.
+  registerBoilWaterInteracts();
   // 8c) Butchering (loop6-animals): [E] near a carcass butchers it
   // (needs a sharp blade). After the rain barrel on purpose — the
   // prompt chain shows the carcass prompt before the farm/forage
@@ -8378,6 +8416,17 @@ const autotestHost: AutotestHost = {
   },
   houseFireStage: (bIdx) => findHouseFire(houseFires, state.zoneSlug, bIdx)?.stage ?? 'none',
   houseFireIntensity: (bIdx) => findHouseFire(houseFires, state.zoneSlug, bIdx)?.intensity ?? 0,
+  /** Đun sôi nước (boilwater3d, test hook): đặt nước + độ bẩn cho
+   *  thùng đầu tiên trong quận hiện tại (autotest `boilwater`). */
+  setBarrelWater: (water: number, taint: number): boolean => {
+    const b = rainBarrels.find((x) => (x.zone ?? state.zoneSlug) === state.zoneSlug);
+    if (!b) return false;
+    b.water = Math.max(0, Math.min(RAINBARREL3D.capacity, water));
+    b.taint = Math.max(0, Math.min(100, taint));
+    barrelVersion++;
+    refreshBarrelVisuals();
+    return true;
+  },
   get corpses() { return corpses; },
   get lootedContainers() { return lootedContainers; },
   get containerLootCache() { return containerLootCache; },
@@ -8423,6 +8472,7 @@ const autotestHost: AutotestHost = {
   modalLoot,
   modalBarter,
   modalCraft,
+  modalCook,
   modalDog,
   modalCat,
   modalTrader,
@@ -8468,6 +8518,7 @@ const autotestHost: AutotestHost = {
   refreshPlayerClothing,
   refreshTraderVisual,
   renderCraftModal,
+  renderCookModal,
   updatePlayerRig,
   applySkyLighting,
   nowAbsMin,

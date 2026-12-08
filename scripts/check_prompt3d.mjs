@@ -39,6 +39,7 @@ const sheetrope3d = readFileSync('src/renderer3d/sheetrope3d.ts', 'utf8'); // sh
 const fuel3d = readFileSync('src/renderer3d/fuel3d.ts', 'utf8'); // fuel-pump entry lives here
 const survivor3d = readFileSync('src/renderer3d/survivor3d.ts', 'utf8'); // survivor entry lives here
 const fire3d = readFileSync('src/renderer3d/fire3d.ts', 'utf8'); // fire-douse entry lives here (đợt 3)
+const boilwater3d = readFileSync('src/renderer3d/boilwater3d.ts', 'utf8'); // barrel-fill + scoop-water entries live here (đợt 4)
 
 let fail = 0;
 const check = (name, cond, got = '') => {
@@ -141,17 +142,18 @@ const regPairs = [
   ...fuel3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
   ...survivor3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
   ...fire3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+  ...boilwater3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
 ].map((m) => [m[1], Number(m[2])]).sort((a, b) => a[1] - b[1]);
 const wantPairs = [
   ['trader', 0], ['radioquest', 5], ['escape', 6], ['survivor', 7], ['npc', 10], ['dog-fetch', 14], ['dog', 15], ['cat', 16],
   ['bunker', 20], ['police-radio', 25], ['portal', 30], ['generator', 35],
   ['container', 40], ['supply-crate', 45], ['door', 50], ['fuel-pump', 51], ['sheet-rope', 54], ['window-unboard', 55],
   ['stairs', 58], ['fishing-reel', 60], ['vehicle', 70], ['trap', 80],
-  ['rain-barrel', 85], ['fire-douse', 87], ['butcher', 88], ['campfire', 89], ['farm', 90],
-  ['forage', 95], ['corpse', 96], ['alarm', 97], ['fishing-cast', 100],
+  ['barrel-fill', 84], ['rain-barrel', 85], ['fire-douse', 87], ['butcher', 88], ['campfire', 89], ['farm', 90],
+  ['forage', 95], ['corpse', 96], ['alarm', 97], ['scoop-water', 99], ['fishing-cast', 100],
 ];
 check(
-  'prompt: registry has exactly the 29 [E] entries in true handler order',
+  'prompt: registry has exactly the 31 [E] entries in true handler order',
   JSON.stringify(regPairs) === JSON.stringify(wantPairs),
   `got ${JSON.stringify(regPairs)}`,
 );

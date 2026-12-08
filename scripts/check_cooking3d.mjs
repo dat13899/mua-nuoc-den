@@ -277,7 +277,11 @@ check('campfire: cook reach 4.5m', CAMPFIRE3D.cookReach === 4.5, CAMPFIRE3D.cook
 }
 
 // --- recipes ----------------------------------------------------------------
-check('recipes: 10 (5 old + 5 Hanoi: pho_ga/bun_cha/banh_mi/com_rang/canh_chua)', COOK_RECIPES_3D.length === 10, COOK_RECIPES_3D.map((r) => r.id).join());
+check('recipes: 11 (5 old + 5 Hanoi: pho_ga/bun_cha/banh_mi/com_rang/canh_chua + 1 boil water)', COOK_RECIPES_3D.length === 11, COOK_RECIPES_3D.map((r) => r.id).join());
+check('recipes: boil_water needs dirty_water, makes water_bottle, +15 XP',
+  COOK_RECIPES_3D.find((r) => r.id === 'boil_water').needs.join() === 'dirty_water' &&
+  COOK_RECIPES_3D.find((r) => r.id === 'boil_water').makes === 'water_bottle' &&
+  COOK_RECIPES_3D.find((r) => r.id === 'boil_water').xp === 15, '');
 check('recipes: every dish takes 10 game-minutes', COOK_RECIPES_3D.every((r) => r.minutes === 10), '');
 // loop4-forage: nấm độc nướng chín thành an toàn (món thứ 5).
 check('recipes: grilled mushroom needs a toxic mushroom, makes cooked_mushroom, +25 XP',

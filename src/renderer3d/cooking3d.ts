@@ -250,6 +250,12 @@ export const COOK_RECIPES_3D: CookRecipe3D[] = [
   { id: 'grilled_fish', name: '🐟 Cá nướng', needs: ['fish'], makes: 'grilled_fish', minutes: 10, xp: 25 },
   { id: 'soup', name: '🍲 Súp rau', needs: ['veg', 'water_bottle'], makes: 'soup', minutes: 10, xp: 30 },
   { id: 'stew', name: '🥘 Thịt hầm rau củ', needs: ['raw_meat', 'veg', 'water_bottle'], makes: 'stew', minutes: 10, xp: 40 },
+  // Đợt 4-boilwater: đun sôi nước bẩn -> nước sạch uống được.
+  // Vanilla B42 cần nồi (cooking pot); 3D không có item nồi nên bỏ
+  // điều kiện nồi (lệch có chủ ý). 10 phút như mọi món nấu khác,
+  // +15 XP (ít hơn món ăn — chỉ là việc vặt); cần lửa trại đang
+  // cháy hoặc bếp điện có điện như mọi công thức [K] khác.
+  { id: 'boil_water', name: '💧 Đun sôi nước', needs: ['dirty_water'], makes: 'water_bottle', minutes: 10, xp: 15 },
   // loop4-forage: nấm độc nướng chín thành an toàn (B42 — nấu chín
   // khử độc nấm); nấm thường nướng cũng ra món này.
   { id: 'grilled_mushroom', name: '🍄 Nấm nướng', needs: ['mushroom_toxic'], makes: 'cooked_mushroom', minutes: 10, xp: 25 },
