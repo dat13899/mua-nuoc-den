@@ -181,6 +181,9 @@ export interface BarricadeSave {
   windowPlanks: number;
   windowPlankHp: number;
   smashed: boolean;
+  /** loop12-pillar2: mảnh kính đã dọn chưa (chỉ có nghĩa khi smashed).
+   *  Optional — save cũ không có thì mặc định chưa dọn. */
+  shardsCleared?: boolean;
 }
 
 /** Live barricade/door state of one building (same fields as
@@ -208,7 +211,7 @@ function normalizeBarricadeEntry(
   p: {
     doorPlanks?: unknown; doorPlankHp?: unknown; doorHp?: unknown;
     open?: unknown; windowPlanks?: unknown; windowPlankHp?: unknown;
-    smashed?: unknown;
+    smashed?: unknown; shardsCleared?: unknown;
   },
 ): BarricadeSave | null {
   if (!Number.isFinite(bIdx) || (bIdx as number) < 0) return null;
@@ -228,8 +231,11 @@ function normalizeBarricadeEntry(
   // loop10: save cũ / entry cũ không có field này → kính lành
   // (mặc định false, không bump version save v5).
   const smashed = p.smashed === true;
+  // loop12-pillar2: mảnh kính đã dọn (save cũ thiếu -> chưa dọn);
+  // entry chỉ có shardsCleared mà kính lành thì không phải state.
+  const shardsCleared = p.shardsCleared === true;
   if (doorPlanks === 0 && windowPlanks === 0 && doorHp >= DOOR_HP_FULL && !open && !smashed) return null;
-  return { zone, bIdx: Math.floor(bIdx as number), doorPlanks, doorPlankHp, doorHp, open, windowPlanks, windowPlankHp, smashed };
+  return { zone, bIdx: Math.floor(bIdx as number), doorPlanks, doorPlankHp, doorHp, open, windowPlanks, windowPlankHp, smashed, ...(shardsCleared ? { shardsCleared: true } : {}) };
 }
 
 /** Snapshot the live barricades of one zone into the store,
@@ -268,7 +274,7 @@ export function mergeBarricadeSave(
 ): BarricadeSave[] {
   if (!Array.isArray(list)) return store;
   const out = [...store];
-  for (const e of list as { bIdx?: unknown; zone?: unknown; doorPlanks?: unknown; doorPlankHp?: unknown; doorHp?: unknown; open?: unknown; windowPlanks?: unknown; windowPlankHp?: unknown; smashed?: unknown }[]) {
+  for (const e of list as { bIdx?: unknown; zone?: unknown; doorPlanks?: unknown; doorPlankHp?: unknown; doorHp?: unknown; open?: unknown; windowPlanks?: unknown; windowPlankHp?: unknown; smashed?: unknown; shardsCleared?: unknown }[]) {
     if (!e || Array.isArray(e) || !Number.isFinite(e.bIdx)) continue;
     const zone = typeof e.zone === 'string' && e.zone ? e.zone : fallbackZone;
     if (out.some((b) => b.zone === zone && b.bIdx === (e.bIdx as number))) continue;

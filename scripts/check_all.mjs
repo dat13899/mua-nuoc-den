@@ -1060,6 +1060,19 @@ if (multifloor3d.status !== 0) {
   failed = true;
   console.log(`!! check_multifloor3d.mjs FAILED (exit ${multifloor3d.status})`);
 }
+// Trụ cột 2 đợt 12 (loop12-pillar2): loot xác zombie theo nghề (thối
+// theo ngày, hết hạn 3 ngày, mùi kéo zombie 25m) + báo động nhà theo
+// quận (phố cổ 35% / hoàng cầu 20% / ga 25% / bạch mai 22%, nhà giàu
+// +15pp, trần 50%, còi hú 90 phút game kéo zombie 60m, tắt bằng [E]
+// ở bảng điều khiển) + leo cửa sổ kính vỡ ([E] đập kính ồn 28m / leo
+// qua, 35% cứa tay nếu chưa dọn mảnh kính, Shift+[E] dọn 5 phút).
+// Fail-on-old: FAILS on master 5990a20 (không có pillar2_3d.ts).
+console.log('\n=== check_pillar2_3d.mjs ===');
+const pillar2_3d = spawnSync(process.execPath, ['scripts/check_pillar2_3d.mjs'], { stdio: 'inherit' });
+if (pillar2_3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_pillar2_3d.mjs FAILED (exit ${pillar2_3d.status})`);
+}
 // loop8-lootmodal (P0): openLootModal must call closeAllModals()
 // BEFORE assigning activeLootTarget — closeAllModals() nulls the
 // target (intended on real close), so the old order (assign then

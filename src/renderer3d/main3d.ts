@@ -108,6 +108,17 @@ import {
   openSupplyDrop, pickSupplyDropSpot, unopenedCountForZone,
   type SupplyDropCrate,
 } from './supplydrop3d';
+// loop12-pillar2: loot xác zombie + báo động nhà + leo cửa sổ / mảnh
+// kính vỡ — module thuần (xem pillar2_3d.ts, header ghi rõ chỗ nào là
+// thiết kế mới không phải vanilla).
+import {
+  ALARM3D, CORPSE3D, WINDOWCLIMB3D, advanceGameClock,
+  alarmShouldReEmit, closestBoundaryPoint, corpseAgeDays, corpseLootForAge,
+  corpsesForZone, houseHasAlarm, mergeAlarmSave,
+  mergeCorpseSave, nearestCorpse, purgeExpiredCorpses, ringingAlarmForHouse,
+  rollCorpseLoot, rollZombieRole, windowClimbCut,
+  type Corpse3D, type HouseAlarm3D,
+} from './pillar2_3d';
 import {
   QUEST3D, checkQuestDelivery, completeQuest, deserializeQuest,
   ensureQuestForDay, freshRadioQuest3d, markQuestBroadcast,
@@ -786,6 +797,9 @@ interface Zombie3D {
   x: number; z: number; vx: number; vz: number;
   hp: number; maxHp: number; speed: number; kind: ZombieKind;
   scale: number; alive: boolean; hitFlash: number; atkCd: number; phase: number;
+  /** loop12-pillar2: zombie chết đã thành xác lục được (corpse store)
+   *  thì ẩn mesh nằm của nó đi, khỏi hiện 2 xác chồng nhau. */
+  buried?: boolean;
 }
 const MAX_ZOMBIES = 180;
 let zombies: Zombie3D[] = [];
@@ -1141,6 +1155,8 @@ function liveBarricades(): BarricadeLive[] {
       windowPlanks,
       windowPlankHp: windowPlanks > 0 ? (w?.plankHp ?? ZAI.plankHp) : 0,
       smashed: zombieAi.isWindowSmashed(bIdx),
+      // loop12-pillar2: mảnh kính đã dọn sống cùng entry này.
+      ...(clearedShardsLive.has(bIdx) ? { shardsCleared: true } : {}),
     });
   }
   return out;
@@ -1161,7 +1177,117 @@ function applyBarricadesForZone(entries: BarricadeSave[]): void {
     // không thì zombie đập lại từ đầu khi quay về quận này (và
     // resetDoors() ở loadZone đã xóa nó khỏi live view).
     if (e.smashed) zombieAi.applySmashedWindow(e.bIdx);
+    // loop12-pillar2: mảnh kính đã dọn sống trong cùng entry
+    // (BarricadeSave.shardsCleared) — đặt lại vào live set.
+    if (e.shardsCleared) clearedShardsLive.add(e.bIdx);
   }
+}
+
+// --- Pillar 2 đợt 12: xác zombie lục được + báo động nhà + leo cửa sổ ---
+// Xác = plain-data store per-zone như thùng tiếp tế / chó (sống qua
+// đổi quận, lưu save field `corpses` optional, không bump v5); visual
+// là thân nằm + đầu, refresh theo quận như thùng tiếp tế. Báo động =
+// store `houseAlarms` chỉ giữ nhà ĐANG HÚ (nhà có/không có báo động
+// thì hash xác định, không cần lưu). Mảnh kính đã dọn sống trong
+// BarricadeSave.shardsCleared (tận dụng store per-zone đợt 10).
+let corpses: Corpse3D[] = [];
+let nextCorpseId = 1;
+let houseAlarms: HouseAlarm3D[] = [];
+/** Ngày game lần dọn xác hết hạn gần nhất (lazy, như trader). */
+let lastCorpsePurgeDay = 1;
+/** bIdx (quận hiện tại) đã dọn mảnh kính — live view, snapshot qua liveBarricades. */
+const clearedShardsLive = new Set<number>();
+const corpseGroup = new THREE.Group();
+scene.add(corpseGroup);
+const corpseBodyMat = new THREE.MeshLambertMaterial({ color: 0x4a2c22 });
+const corpseHeadMat = new THREE.MeshLambertMaterial({ color: 0x5a7c4e });
+const corpseBodyGeo = new THREE.BoxGeometry(1.7, 0.22, 0.6);
+const corpseHeadGeo = new THREE.SphereGeometry(0.26, 8, 8);
+
+/** Xác trong quận hiện tại (chưa hết hạn) — visual + prompt + [E] đọc chung. */
+function corpsesHere(): Corpse3D[] {
+  return corpsesForZone(corpses, state.zoneSlug, state.day);
+}
+
+/** Vẽ lại xác của quận hiện tại (gọi sau loadZone / khi xác thêm/bớt). */
+function refreshCorpseVisuals(): void {
+  corpseGroup.clear();
+  for (const c of corpsesHere()) {
+    const body = new THREE.Mesh(corpseBodyGeo, corpseBodyMat);
+    body.position.set(c.x, 0.14, c.z);
+    body.rotation.y = (c.id * 2.39996) % (Math.PI * 2);
+    const head = new THREE.Mesh(corpseHeadGeo, corpseHeadMat);
+    head.position.set(c.x + Math.cos(body.rotation.y) * 1.0, 0.2, c.z - Math.sin(body.rotation.y) * 1.0);
+    corpseGroup.add(body, head);
+  }
+}
+
+/** Zombie vừa chết thành xác lục được: loot theo nghề, mùi kéo zombie
+ *  gần (25m), mesh nằm của zombie cũ ẩn đi (buried) khỏi chồng xác. */
+function addCorpseForZombie(zb: Zombie3D): Corpse3D {
+  const role = rollZombieRole();
+  const c: Corpse3D = {
+    id: nextCorpseId++, zone: state.zoneSlug, x: zb.x, z: zb.z,
+    dayDied: state.day, role, loot: rollCorpseLoot(role),
+  };
+  corpses.push(c);
+  zb.buried = true;
+  refreshCorpseVisuals();
+  // Mùi xác: zombie trong 25m chuyển sang điều tra chỗ xác.
+  zombieAi.emitNoise(c.x, c.z, CORPSE3D.smellRadius, zombies);
+  return c;
+}
+
+/** Dọn xác hết hạn khi đổi ngày (lazy) + còi báo động hú lại mỗi 10
+ *  phút game trong lúc hú. Gọi mỗi frame ở animate, cạnh trader. */
+function tickPillar2(): void {
+  if (state.day !== lastCorpsePurgeDay) {
+    lastCorpsePurgeDay = state.day;
+    const before = corpses.length;
+    corpses = purgeExpiredCorpses(corpses, state.day);
+    if (corpses.length !== before) refreshCorpseVisuals();
+  }
+  const now = nowAbsMin();
+  for (const a of houseAlarms) {
+    if (a.zone !== state.zoneSlug) continue;
+    if (alarmShouldReEmit(a, now)) {
+      a.lastPullAbsMin = now;
+      const b = currentMap?.buildings[a.bIdx];
+      const cx = b ? (b.poly[0][0] + b.poly[2][0]) / 2 : player.x;
+      const cz = b ? (b.poly[0][1] + b.poly[2][1]) / 2 : player.z;
+      zombieAi.emitNoise(cx, cz, ALARM3D.pullRadius, zombies);
+    }
+  }
+}
+
+/** Đột nhập làm hú còi: zombie đập vỡ cửa/cửa sổ, hoặc người chơi đập
+ *  vỡ kính để leo vào. Chỉ nhà có báo động (hash) và chưa tắt mới hú:
+ *  còi 90 phút game, kéo zombie trong 60m về nhà. */
+function maybeTriggerHouseAlarm(bIdx: number, x: number, z: number, why: string): void {
+  if (!currentMap) return;
+  const b = currentMap.buildings[bIdx];
+  if (!b || !houseHasAlarm(state.zoneSlug, bIdx, b)) return;
+  if (houseAlarms.some((a) => a.zone === state.zoneSlug && a.bIdx === bIdx && !a.silenced)) return;
+  const now = nowAbsMin();
+  houseAlarms.push({ zone: state.zoneSlug, bIdx, ringingUntilAbsMin: now + ALARM3D.ringMinutes, silenced: false, lastPullAbsMin: now });
+  zombieAi.emitNoise(x, z, ALARM3D.pullRadius, zombies);
+  showToast(`🚨 BÁO ĐỘNG ${buildingDisplayName(b)} hú còi (${why}) — zombie trong 60m đang kéo về! Vào nhà [E] tắt ở bảng điều khiển.`);
+  saveGame(true);
+}
+
+/** [E] tắt báo động ở bảng điều khiển trong nhà đang hú (slot 12,
+ *  sau xác 11). Trả về true khi đã xử lý phím. */
+function trySilenceAlarm(): boolean {
+  if (!currentMap || state.currentBuilding < 0) return false;
+  const bIdx = state.currentBuilding;
+  const a = ringingAlarmForHouse(houseAlarms, state.zoneSlug, bIdx, nowAbsMin());
+  if (!a) return false;
+  a.silenced = true;
+  a.ringingUntilAbsMin = null;
+  showToast(`🔕 Đã tắt báo động ${buildingDisplayName(currentMap.buildings[bIdx])} ở bảng điều khiển.`);
+  playLootChime();
+  syncHud(); saveGame(true);
+  return true;
 }
 
 // --- Supply drops, per zone (loop5-supplydrop) -----------------------------
@@ -2407,6 +2533,8 @@ function handleZombieAiEvent(ev: AiEvent): void {
     interiorMgr.refreshNearbyDoors(currentMap, player.x, player.z, nearbyBuildingIds(player.x, player.z, 2), true);
     lastDoorBangAtMs = Date.now();
     if (near) showToast('🚪 Cửa bị zombie đập vỡ — chúng tràn vào!');
+    // loop12-pillar2: đột nhập (zombie phá cửa) làm hú báo động nhà.
+    maybeTriggerHouseAlarm(ev.bIdx, ev.x, ev.z, 'zombie phá cửa');
   } else if (ev.type === 'windowPlankBroken') {
     // loop7-build: zombie đập vỡ 1 ván cửa sổ — như plankBroken
     // nhưng cho cửa sổ (AI đã trừ trong windows map của nó, đây là
@@ -2421,6 +2549,8 @@ function handleZombieAiEvent(ev: AiEvent): void {
   } else if (ev.type === 'windowSmashed') {
     lastDoorBangAtMs = Date.now();
     if (near) showToast('🪟 Zombie đập vỡ cửa sổ gần đây!');
+    // loop12-pillar2: đột nhập (zombie đập vỡ kính) làm hú báo động nhà.
+    maybeTriggerHouseAlarm(ev.bIdx, ev.x, ev.z, 'zombie đập vỡ kính');
   }
 }
 
@@ -2599,6 +2729,11 @@ function saveGame(silent = true): void {
       // không có thì load với không thùng nào; thùng đã mở giữ
       // opened=true + loot=[] nên không bao giờ hồi lại).
       supplyDrops,
+      // loop12-pillar2: xác zombie lục được per-zone + nhà đang hú còi
+      // (optional — save cũ không có thì không xác / không còi nào;
+      // xác hết hạn 3 ngày bị bỏ lúc merge; không bump v5).
+      corpses,
+      alarms: houseAlarms.filter((a) => !a.silenced && a.ringingUntilAbsMin !== null),
       // loop6-animals: live animals + carcasses per-zone (optional —
       // old saves have neither and spawn fresh; no version bump).
       animals: animalStore,
@@ -3156,6 +3291,18 @@ function renderLootModal(): void {
         openSupplyDrop(crate);
         refreshSupplyDropVisuals();
         showToast('📦 Đã lấy hết đồ trong thùng tiếp tế!');
+        syncHud(); saveGame(true);
+      }
+    }
+    // loop12-pillar2: xác đã lục hết đồ thì dọn xác (không hồi, không
+    // tồn đọng) — tắt visual + lưu save.
+    const corpseMatch = /^corpse:(\d+)$/.exec(activeLootTarget.key);
+    if (corpseMatch) {
+      const ci = corpses.findIndex((c) => c.id === Number(corpseMatch[1]));
+      if (ci >= 0) {
+        corpses.splice(ci, 1);
+        refreshCorpseVisuals();
+        showToast('🧟 Đã lục hết xác — xác được dọn đi.');
         syncHud(); saveGame(true);
       }
     }
@@ -3803,9 +3950,10 @@ function damageZombie(zb: Zombie3D, dmg: number, kx: number, kz: number): void {
   if (zb.hp <= 0) {
     zb.alive = false;
     state.kills++;
-    if (Math.random() < 0.25) {
-      if (addItem('cloth', 1)) showToast('+1 Vải sạch từ xác zombie');
-    }
+    // loop12-pillar2: zombie chết để lại xác lục được (loot theo nghề)
+    // thay cho +1 Vải ngẫu nhiên 25% trước đây — xác thối theo ngày,
+    // mùi kéo zombie gần, hết hạn sau 3 ngày.
+    addCorpseForZombie(zb);
     syncHud();
   }
 }
@@ -3986,19 +4134,97 @@ function tryDoorInteract(): boolean {
 }
 
 /** [E] trên cửa sổ nhà gần nhất: gỡ 1 ván cửa sổ (thu lại ván,
- *  mất đinh). Trả về true khi đã xử lý phím. Đứng sau cửa trong
- *  tryInteractE — prompt cũng xếp cửa sổ sau cửa, hai bên khớp nhau. */
+ *  mất đinh) / đập vỡ kính để leo vào / leo qua kính vỡ / dọn mảnh
+ *  kính (Shift+[E]). Trả về true khi đã xử lý phím. Đứng sau cửa trong
+ *  tryInteractE — prompt cũng xếp cửa sổ sau cửa, hai bên khớp nhau.
+ *  loop12-pillar2: kính vỡ + leo cửa sổ mở rộng tryWindowInteract cũ
+ *  (trước đây chỉ gỡ ván) — không chèn bước [E] mới giữa các bước cũ. */
 function tryWindowInteract(): boolean {
   if (!currentMap) return false;
   const near = findNearestWindow(currentMap);
   if (!near) return false;
   const bars = interiorMgr.windowBarricades.get(near.bIdx) ?? 0;
-  if (bars <= 0) return false;
-  interiorMgr.windowBarricades.set(near.bIdx, bars - 1);
-  addItem('plank', 1);
-  zombieAi.setWindowPlanks(near.bIdx, bars - 1);
-  zombieAi.emitNoise(player.x, player.z, NOISE_RADIUS_3D.door, zombies);
-  showToast(`🪵 Gỡ 1 ván cửa sổ (còn ${bars - 1}/${BARRICADE3D.windowMaxPlanks})`); syncHud(); return true;
+  if (bars > 0) {
+    interiorMgr.windowBarricades.set(near.bIdx, bars - 1);
+    addItem('plank', 1);
+    zombieAi.setWindowPlanks(near.bIdx, bars - 1);
+    zombieAi.emitNoise(player.x, player.z, NOISE_RADIUS_3D.door, zombies);
+    showToast(`🪵 Gỡ 1 ván cửa sổ (còn ${bars - 1}/${BARRICADE3D.windowMaxPlanks})`); syncHud(); return true;
+  }
+  const smashed = zombieAi.isWindowSmashed(near.bIdx);
+  const inside = state.currentBuilding === near.bIdx;
+  // loop12-pillar2: đứng ở cầu thang thì [E] thuộc về cầu thang (5c),
+  // không đập kính / leo cửa sổ — prompt cũng xếp cầu thang trước cửa
+  // sổ không ván nên hai bên khớp (bẫy multifloor: [E] ở cầu thang
+  // trong nhà đập kính thay vì lên tầng). Gỡ ván (bars > 0) thì vẫn
+  // thắng cầu thang như prompt (cửa sổ có ván xếp trước cầu thang).
+  if (findNearestStairwell()) return false;
+  if (!smashed) {
+    // Đập vỡ kính để leo vào/ra — chỉ khi đang trong nhà đó hoặc
+    // đứng sát tường (<= 1,2m): đi dọc phố cách tường thì [E] không
+    // được đập kính bừa (prompt cũng chỉ hiện trong 2 trường hợp này).
+    if (!inside && near.dist >= WINDOWCLIMB3D.smashReach) return false;
+    zombieAi.applySmashedWindow(near.bIdx);
+    zombieAi.emitNoise(player.x, player.z, WINDOWCLIMB3D.smashNoise, zombies);
+    showToast('🪟 Đập vỡ kính cửa sổ! (tiếng vỡ vang 28m)');
+    // Đột nhập bằng cách đập kính làm hú báo động nhà (nếu nhà có).
+    maybeTriggerHouseAlarm(near.bIdx, player.x, player.z, 'đập vỡ kính');
+    syncHud(); saveGame(true); return true;
+  }
+  // Kính đã vỡ: Shift+[E] = dọn mảnh kính (5 phút game, yên lặng),
+  // [E] thường = leo qua (kính chưa dọn thì 35% cứa tay, trừ khi có
+  // găng tay trong túi — item 'gloves' của A3, chưa có thì count = 0).
+  const shardsCleared = clearedShardsLive.has(near.bIdx);
+  if ((keys.has('ShiftLeft') || keys.has('ShiftRight')) && !shardsCleared) {
+    const clock = advanceGameClock(state.day, state.gameMinutes, WINDOWCLIMB3D.clearMinutes);
+    state.day = clock.day; state.gameMinutes = clock.gameMinutes;
+    clearedShardsLive.add(near.bIdx);
+    showToast('🧹 Đã dọn mảnh kính vỡ (5 phút) — giờ leo qua an toàn.');
+    syncHud(); saveGame(true); return true;
+  }
+  return tryClimbWindow(near.bIdx, inside, shardsCleared);
+}
+
+/** Leo qua cửa sổ đã vỡ kính: dịch người chơi sang phía bên kia tường
+ *  (trong ↔ ngoài), theo pháp tuyến biên nhà gần nhất. Chỉ leo ở tầng
+ *  trệt. Trả về true khi đã leo (kể cả khi bị cứa tay). */
+function tryClimbWindow(bIdx: number, inside: boolean, shardsCleared: boolean): boolean {
+  if (!currentMap || playerFloor !== 0) return false;
+  const b = currentMap.buildings[bIdx];
+  const pt = closestBoundaryPoint(b.poly, player.x, player.z);
+  const dir = inside ? 1 : -1;
+  let spot: { x: number; z: number } | null = null;
+  for (const depth of [1.2, 1.6, 2.0] as const) {
+    const tx = pt.x + pt.nx * dir * depth, tz = pt.z + pt.nz * dir * depth;
+    if (!isPlayerBlocked(currentMap, tx, tz)) { spot = { x: tx, z: tz }; break; }
+  }
+  if (!spot) { showToast('🪟 Bên kia cửa sổ bị chặn — không leo qua được!'); return true; }
+  player.x = spot.x; player.z = spot.z;
+  playerGroup.position.set(player.x, floorYNow(), player.z);
+  zombieAi.emitNoise(player.x, player.z, WINDOWCLIMB3D.climbNoise, zombies);
+  if (!shardsCleared && windowClimbCut(Math.random, countItem(WINDOWCLIMB3D.glovesId) > 0)) {
+    const part = Math.random() < 0.5 ? 'armL' : 'armR';
+    addWound3d(med3d, 'scratch', part, nowAbsMin());
+    playHurt();
+    showToast('🩸 Kính vỡ cứa tay khi leo qua! (Vết xước — băng bó trong [H])');
+  } else {
+    showToast(inside ? '🪟 Leo qua cửa sổ ra ngoài.' : '🪟 Leo qua cửa sổ vào nhà.');
+  }
+  syncHud(); saveGame(true);
+  return true;
+}
+
+/** loop12-pillar2 (slot 11): [E] lục xác zombie gần nhất — loot đã
+ *  áp tuổi xác (đồ ăn ôi từ ngày 2, số lượng giảm từ ngày 3), mở modal
+ *  lục như tủ/thùng (presetLoot = corpse.loot, cùng tham chiếu). */
+function tryCorpseInteract(): boolean {
+  if (!currentMap) return false;
+  const c = nearestCorpse(corpses, state.zoneSlug, player.x, player.z, state.day);
+  if (!c) return false;
+  c.loot = corpseLootForAge(c.loot, corpseAgeDays(c.dayDied, state.day));
+  const roleVi = c.role === 'police' ? 'Công an' : c.role === 'medic' ? 'Y tế' : c.role === 'worker' ? 'Công nhân' : 'Dân thường';
+  openLootModal(`corpse:${c.id}`, `Xác zombie (${roleVi})`, 'corpse', undefined, undefined, c.loot);
+  return true;
 }
 
 /** PILLAR A4 — cầu thang gần nhất trong nhà đang đứng (trong
@@ -5241,6 +5467,15 @@ function tryInteractE(): void {
   // 9b) Foraging (loop4-forage): on park/grass landuse [E] searches
   // for 30 game-minutes (tryFarmInteract already declined there).
   if (tryForageInteract()) return;
+  // 11) loop12-pillar2: xác zombie — bước MỚI sau các bước cũ (không
+  // chèn giữa): xác là vật đặt sẵn như bẫy/thùng nên thắng các hành
+  // động địa hình bên dưới (nông trại 9 / hái lượm 9b / quăng cần 10),
+  // nhưng thua mọi vật đặt sẵn + xe phía trên (prompt xếp xác sau xe
+  // nên khớp — xem nearCorpse trong animate).
+  if (tryCorpseInteract()) return;
+  // 12) loop12-pillar2: tắt báo động ở bảng điều khiển trong nhà đang
+  // hú — bước MỚI sau xác (cùng họ "trong nhà", prompt xếp sau xác).
+  if (trySilenceAlarm()) return;
   // 10) Deep fishing: needs a worm, then a visible wait + skill roll.
   tryFish();
   // loop8-e-priority: the campfire block used to sit here, LAST (11)
@@ -5763,6 +5998,9 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
   zombies = [];
   zombieAi.resetZombieStates();
   zombieAi.resetDoors();
+  // loop12-pillar2: live set mảnh kính đã dọn chỉ thuộc quận hiện tại
+  // — xóa rồi applyBarricadesForZone đặt lại từ store ở cuối loadZone.
+  clearedShardsLive.clear();
   for (let i = 0; i < targetZ; i++) {
     const r = map.roads[(i * 19 + 7) % map.roads.length];
     const pt = r.pts[Math.floor(r.pts.length / 2)];
@@ -5956,6 +6194,17 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
       supplyDrops = mergeSupplyDropSave([], restore.supplyDrops, saveZone);
       nextSupplyDropId = supplyDrops.reduce((m, c) => Math.max(m, c.id), 0) + 1;
     }
+    // loop12-pillar2: restore xác zombie + nhà đang hú còi (save cũ
+    // thiếu -> không xác / không còi nào; xác hết hạn thì merge bỏ).
+    if (Array.isArray(restore.corpses)) {
+      const saveZone = (restore.state as { zoneSlug?: string } | undefined)?.zoneSlug ?? fileSlug;
+      corpses = mergeCorpseSave([], restore.corpses, saveZone, state.day);
+      nextCorpseId = corpses.reduce((m, c) => Math.max(m, c.id), 0) + 1;
+    }
+    if (Array.isArray(restore.alarms)) {
+      const saveZone = (restore.state as { zoneSlug?: string } | undefined)?.zoneSlug ?? fileSlug;
+      houseAlarms = mergeAlarmSave([], restore.alarms, saveZone, nowAbsMin());
+    }
     // loop6-animals: restore live animals + carcasses per-zone (old
     // saves have neither — they keep the fresh spawn from
     // spawnForMap above; zone-less entries belong to the save's zone).
@@ -6042,6 +6291,11 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
   // loop5-supplydrop: crate visuals follow the restored crates
   // (zone-filtered, unopened only). Runs on both paths like traps.
   refreshSupplyDropVisuals();
+  // loop12-pillar2: xác của quận đang vào (plain store, không bị
+  // loadZone wipe — chỉ cần vẽ lại visual) + mảnh kính đã dọn của
+  // quận này đã đặt lại vào clearedShardsLive trong
+  // applyBarricadesForZone ở trên.
+  refreshCorpseVisuals();
   // loop6-animals: restore this zone's stored animals + carcasses
   // (runs on both paths — portal / debug teleport pass restore ===
   // null, which is exactly where they used to respawn fresh). When
@@ -6253,6 +6507,14 @@ async function startNewCharacterRun(): Promise<void> {
   // loop5-supplydrop: fresh character, no supply crates anywhere.
   supplyDrops = [];
   nextSupplyDropId = 1;
+  // loop12-pillar2: fresh character, no corpses / ringing alarms
+  // anywhere (xác + còi của nhân vật cũ biến mất cùng nhân vật cũ).
+  corpses = [];
+  nextCorpseId = 1;
+  houseAlarms = [];
+  lastCorpsePurgeDay = 1;
+  clearedShardsLive.clear();
+  refreshCorpseVisuals();
   // loop6-animals: fresh character, no live animals / carcasses
   // anywhere. The live worldMgr animals are cleared too, so the
   // start-of-loadZone snapshot (which runs before clearAll) cannot
@@ -7109,6 +7371,10 @@ function animate(): void {
     trader = ensureTraderForDay(trader, state.day);
     refreshTraderVisual();
 
+    // loop12-pillar2: dọn xác hết hạn khi đổi ngày + còi báo động hú
+    // lại mỗi 10 phút game trong lúc hú.
+    tickPillar2();
+
     // loop6-radioquest: đổi ngày -> nhiệm vụ mới / quá hạn (lazy);
     // mesh người nhờ giúp theo quận hiện tại.
     refreshQuestVisual();
@@ -7181,11 +7447,21 @@ function animate(): void {
     // hoặc cửa sổ đã có ván (để gỡ) — không hiện mỗi khi đi dọc
     // tường ngoài phố (nhà nào cũng trong tầm 2.5m).
     const windowBars = nearW ? (interiorMgr.windowBarricades.get(nearW.bIdx) ?? 0) : 0;
-    const showWindowPrompt = !!nearW && (state.currentBuilding === nearW.bIdx || windowBars > 0);
+    // loop12-pillar2: prompt cửa sổ cũng hiện khi kính đã vỡ (để leo /
+    // dọn) hoặc khi đứng sát tường ngoài (<= 1,2m, để đập kính leo vào)
+    // — không chỉ khi trong nhà / có ván như trước.
+    const windowSmashed = !!nearW && zombieAi.isWindowSmashed(nearW.bIdx);
+    const showWindowPrompt = !!nearW && (state.currentBuilding === nearW.bIdx || windowBars > 0 || windowSmashed || nearW.dist < WINDOWCLIMB3D.smashReach);
     const windowPromptText = showWindowPrompt
       ? windowBars > 0
         ? `🪟 [E] Gỡ ván cửa sổ (${windowBars}/${BARRICADE3D.windowMaxPlanks})${barricadeHint(windowBars, BARRICADE3D.windowMaxPlanks)}`
-        : `🪟 [B] Đóng ván cửa sổ${barricadeHint(0, BARRICADE3D.windowMaxPlanks)}`
+        : windowSmashed
+          ? clearedShardsLive.has(nearW!.bIdx)
+            ? '🪟 [E] Leo qua cửa sổ (kính vỡ đã dọn — an toàn)'
+            : `🪟 [E] Leo qua cửa sổ (kính vỡ — ${Math.round(WINDOWCLIMB3D.cutChance * 100)}% cứa tay, có Găng tay thì không) · [Shift+E] Dọn mảnh kính (${WINDOWCLIMB3D.clearMinutes} phút)`
+          : (state.currentBuilding === nearW!.bIdx || nearW!.dist < WINDOWCLIMB3D.smashReach)
+            ? '🪟 [E] Đập vỡ kính để leo qua (tiếng vỡ vang 28m — nhà có báo động sẽ hú còi!)'
+            : `🪟 [B] Đóng ván cửa sổ${barricadeHint(0, BARRICADE3D.windowMaxPlanks)}`
       : '';
     // PILLAR A4 (5c): cầu thang — sau cửa + cửa sổ CÓ ván (hai
     // chỗ này chiếm [E]), trước xe và trước gợi ý [B] đóng ván cửa
@@ -7250,6 +7526,18 @@ function animate(): void {
     else if (nearV) promptText = nearV.kind === 'bicycle'
       ? `🚲 [V] Lên xe đạp ${nearV.name} (${vehicleCondText(nearV)}) · [E] Sửa xe / Mở giỏ`
       : `🏍️ [V] Lái ${nearV.name} (Xăng ${Math.round(nearV.fuel)}% · ${vehicleCondText(nearV)})${needsHotwire(nearV) ? ' · 🔑 Không chìa — [E] Kích điện' : ' · [E] Sửa xe / Mở cốp / Hút xăng'}`;
+    // loop12-pillar2 (slot 11/12): xác zombie + tắt báo động — SAU xe
+    // trong chuỗi prompt (khớp handler: thua mọi bước trên, thắng các
+    // hành động địa hình trong farmPromptText bên dưới).
+    else if (nearestCorpse(corpses, state.zoneSlug, player.x, player.z, state.day)) {
+      const c = nearestCorpse(corpses, state.zoneSlug, player.x, player.z, state.day)!;
+      const age = corpseAgeDays(c.dayDied, state.day);
+      const roleVi = c.role === 'police' ? 'Công an' : c.role === 'medic' ? 'Y tế' : c.role === 'worker' ? 'Công nhân' : 'Dân thường';
+      promptText = `🧟 [E] Lục xác zombie (${roleVi} · chết ${age === 0 ? 'hôm nay' : `${age} ngày trước`}${age >= CORPSE3D.foodRotDay ? ' · đồ ăn đã ôi' : ''})`;
+    }
+    else if (state.currentBuilding >= 0 && currentMap && ringingAlarmForHouse(houseAlarms, state.zoneSlug, state.currentBuilding, nowAbsMin())) {
+      promptText = `🚨 [E] Tắt báo động ${buildingDisplayName(currentMap.buildings[state.currentBuilding])} (đang hú — zombie đang kéo về!)`;
+    }
     // loop1-farming: fishing progress wins over the farm prompt (the
     // cast is already out); farmPromptText owns trap → barrel →
     // butcher → campfire → plot → forage/fish, matching tryInteractE.
@@ -7278,6 +7566,14 @@ function animate(): void {
         continue;
       }
       if (!zb.alive) {
+        if (zb.buried) {
+          // loop12-pillar2: xác đã có mesh riêng trong corpseGroup —
+          // giấu mesh nằm của zombie cũ, khỏi 2 xác chồng nhau.
+          setZombiePart(zombieHeadMesh, i, 0, -50, 0, 0, 0, 0, 0.01);
+          setZombiePart(zombieBodyMesh, i, 0, -50, 0, 0, 0, 0, 0.01);
+          setZombiePart(zombieArmsMesh, i, 0, -50, 0, 0, 0, 0, 0.01);
+          continue;
+        }
         // Xác nằm: thân + đầu + tay nằm ngang cạnh nhau.
         setZombiePart(zombieBodyMesh, i, zb.x, 0.22, zb.z, Math.PI / 2, zb.phase, 0, zb.scale);
         setZombiePart(zombieHeadMesh, i, zb.x + Math.sin(zb.phase) * 0.9, 0.22, zb.z + Math.cos(zb.phase) * 0.9, Math.PI / 2, zb.phase, 0, zb.scale);
@@ -8639,6 +8935,134 @@ async function autotestDoor(): Promise<AutotestOutcome> {
   return atOk(`zombie tới sát cửa (${minDist.toFixed(2)}m) mà máu không giảm, cửa vẫn đóng`);
 }
 
+/** loop12-pillar2: xác zombie lục được [E] → modal → lấy hết thì dọn xác;
+ *  leo cửa sổ kính vỡ (dọn mảnh kính Shift+[E] rồi leo an toàn);
+ *  báo động nhà hú còi kéo zombie trong 60m, [E] tắt ở bảng điều khiển. */
+async function autotestPillar2(): Promise<AutotestOutcome> {
+  if (!currentMap) return atFail('không có map');
+  // Dời NPC / thương nhân / quest / escape / xe ra xa để [E] không bị cướp.
+  for (const n of worldMgr.npcs) { n.x += 500; n.z += 500; }
+  if (traderAnchor) { traderAnchor.x += 500; traderAnchor.z += 500; }
+  if (questAnchor) { questAnchor.x += 500; questAnchor.z += 500; }
+  if (escapeAnchor) { escapeAnchor.x += 500; escapeAnchor.z += 500; }
+  for (const v of vehicleMgr.vehicles) { v.x += 500; v.z += 500; }
+  // --- 1) Xác: giết 1 zombie ở điểm đường trống (xa nhà để prompt
+  // không bị cửa/tủ cướp), lục bằng đúng phím E, lấy hết thì dọn xác.
+  let clear: { x: number; z: number } | null = null;
+  for (const r of currentMap.roads) {
+    for (let i = 0; i < r.pts.length; i += 2) {
+      const [x, z] = r.pts[i];
+      if (nearbyBuildingIds(x, z, 2).length === 0 && !insideAnyWater(currentMap, x, z)) { clear = { x, z }; break; }
+    }
+    if (clear) break;
+  }
+  if (!clear) return atFail('không tìm được điểm đường trống xa nhà để test xác');
+  const spot = debugFindWalkable(currentMap, clear.x, clear.z) ?? clear;
+  player.x = spot.x; player.z = spot.z;
+  playerGroup.position.set(player.x, 0, player.z);
+  await autotestFrames(3);
+  const zb: Zombie3D = { x: player.x + 2, z: player.z, vx: 0, vz: 0, hp: 70, maxHp: 70, speed: 3.0, kind: 'walker', scale: 1.0, alive: true, hitFlash: 0, atkCd: 0, phase: 0 };
+  zombies.push(zb);
+  const invBefore = inventory.reduce((n, s) => n + s.qty, 0);
+  damageZombie(zb, 999, 0, 0);
+  if (corpses.length !== 1) return atFail(`giết zombie mà không có xác nào (corpses=${corpses.length})`);
+  const c = corpses[0];
+  if (c.loot.length === 0) return atFail('xác roll ra 0 món (rollCorpseLoot phải luôn >= 1 stack)');
+  player.x = c.x + 1.2; player.z = c.z;
+  playerGroup.position.set(player.x, 0, player.z);
+  await autotestFrames(3);
+  const p0 = autotestPrompt();
+  if (!/Lục xác zombie/.test(p0)) return atFail(`đứng sát xác mà prompt là "${p0}" (mong đợi Lục xác zombie)`);
+  tryInteractE();
+  await autotestFrames(2);
+  if (modalLoot.style.display !== 'flex') return atFail(`bấm E cạnh xác mà modal lục không mở (toast: "${autotestLastToast()}")`);
+  if (!/Xác zombie/.test(document.getElementById('loot-title')?.textContent ?? '')) { closeAllModals(); return atFail('modal lục xác mở nhưng tiêu đề không phải Xác zombie'); }
+  document.getElementById('btn-loot-all')!.click();
+  await autotestFrames(2);
+  closeAllModals();
+  if (corpses.length > 0) return atFail(`lấy hết đồ mà xác vẫn còn (corpses=${corpses.length})`);
+  const invAfter = inventory.reduce((n, s) => n + s.qty, 0);
+  if (invAfter <= invBefore) return atFail('lấy hết đồ trong xác mà túi không tăng món nào');
+  // --- 2) Cửa sổ: vào nhà gần nhất, giả lập kính vỡ rồi dọn + leo qua.
+  debugEnterNearestHouse();
+  await autotestFrames(3);
+  const act = interiorMgr.getActive();
+  if (!act || !currentMap) return atFail('không vào được nhà nào để test leo cửa sổ');
+  const bIdx = act.bIdx;
+  const b = currentMap.buildings[bIdx];
+  const door = interiorMgr.getDoor(currentMap, bIdx);
+  zombieAi.applySmashedWindow(bIdx);
+  // Điểm trong nhà sát tường, xa cửa (> 4m) và xa tủ (< 3m thì [E] bị tủ cướp).
+  let climbSpot: { x: number; z: number } | null = null;
+  for (let i = 0; i < b.poly.length && !climbSpot; i++) {
+    const [ax, ay] = b.poly[i];
+    const [bx, by] = b.poly[(i + 1) % b.poly.length];
+    const mx = (ax + bx) / 2, mz = (ay + by) / 2;
+    const pt = closestBoundaryPoint(b.poly, mx, mz);
+    for (const depth of [0.8, 1.2] as const) {
+      const ix = pt.x - pt.nx * depth, iz = pt.z - pt.nz * depth;
+      if (!pointInPoly(ix, iz, b.poly) || isPlayerBlocked(currentMap, ix, iz)) continue;
+      if (Math.hypot(ix - door.mid.x, iz - door.mid.y) < 4) continue;
+      if (act.interior.furniture.some((f) => f.container && Math.hypot(f.x - ix, f.y - iz) < 3)) continue;
+      climbSpot = { x: ix, z: iz };
+      break;
+    }
+  }
+  if (!climbSpot) return atFail('không tìm được điểm sát tường trong nhà để test leo cửa sổ');
+  player.x = climbSpot.x; player.z = climbSpot.z;
+  playerGroup.position.set(player.x, 0, player.z);
+  await autotestFrames(3);
+  const p1 = autotestPrompt();
+  if (!/Leo qua cửa sổ/.test(p1)) return atFail(`đứng sát cửa sổ vỡ kính mà prompt là "${p1}" (mong đợi Leo qua cửa sổ)`);
+  // Shift+[E] dọn mảnh kính (5 phút game), rồi [E] leo qua an toàn.
+  const woundsBefore = med3d.wounds.length;
+  keys.add('ShiftLeft');
+  tryInteractE();
+  keys.delete('ShiftLeft');
+  await autotestFrames(2);
+  if (!clearedShardsLive.has(bIdx)) return atFail('Shift+[E] mà mảnh kính chưa được dọn (clearedShardsLive thiếu bIdx)');
+  const insideBefore = pointInPoly(player.x, player.z, b.poly);
+  tryInteractE();
+  await autotestFrames(2);
+  const insideAfter = pointInPoly(player.x, player.z, b.poly);
+  if (insideBefore === insideAfter) return atFail(`bấm E leo cửa sổ mà vẫn ${insideAfter ? 'trong' : 'ngoài'} nhà (toast: "${autotestLastToast()}")`);
+  if (med3d.wounds.length > woundsBefore) return atFail('leo qua kính ĐÃ dọn mà vẫn bị cứa tay');
+  // --- 3) Báo động: tìm nhà có báo động, hú còi, kiểm kéo zombie + tắt.
+  let alarmBIdx = -1;
+  for (let i = 0; i < currentMap.buildings.length; i++) {
+    if (houseHasAlarm(state.zoneSlug, i, currentMap.buildings[i])) { alarmBIdx = i; break; }
+  }
+  if (alarmBIdx < 0) return atFail('không tìm được nhà nào có báo động trong quận');
+  const ab = currentMap.buildings[alarmBIdx];
+  const acx = (ab.poly[0][0] + ab.poly[2][0]) / 2, acz = (ab.poly[0][1] + ab.poly[2][1]) / 2;
+  const zb2: Zombie3D = { x: acx + 30, z: acz, vx: 0, vz: 0, hp: 70, maxHp: 70, speed: 3.0, kind: 'walker', scale: 1.0, alive: true, hitFlash: 0, atkCd: 0, phase: 0 };
+  zombies.push(zb2);
+  maybeTriggerHouseAlarm(alarmBIdx, acx, acz, 'test');
+  if (!ringingAlarmForHouse(houseAlarms, state.zoneSlug, alarmBIdx, nowAbsMin())) return atFail('kích báo động mà nhà không hú (hash/tỉ lệ sai?)');
+  const pulled = zombieAi.lastAlerted;
+  if (pulled <= 0) return atFail('còi hú mà không kéo được zombie nào trong 60m (emitNoise trả 0)');
+  // Tìm điểm trong nhà đó mà prompt hiện Tắt báo động rồi bấm [E].
+  let silenced = false;
+  outer: for (let gx = -6; gx <= 6; gx += 2) {
+    for (let gz = -6; gz <= 6; gz += 2) {
+      const s2 = debugFindWalkable(currentMap, acx + gx, acz + gz);
+      if (!s2 || !pointInPoly(s2.x, s2.z, ab.poly)) continue;
+      player.x = s2.x; player.z = s2.z;
+      playerGroup.position.set(player.x, 0, player.z);
+      await autotestFrames(2);
+      if (/Tắt báo động/.test(autotestPrompt())) {
+        tryInteractE();
+        await autotestFrames(2);
+        silenced = true;
+        break outer;
+      }
+    }
+  }
+  if (!silenced) return atFail('không tìm được điểm trong nhà có báo động mà prompt hiện Tắt báo động');
+  if (ringingAlarmForHouse(houseAlarms, state.zoneSlug, alarmBIdx, nowAbsMin())) return atFail('bấm E tắt báo động mà còi vẫn hú');
+  return atOk(`xác ${c.role} lục được ${invAfter - invBefore} món rồi dọn xác; leo cửa sổ kính vỡ sau khi dọn mảnh kính, không cứa tay; báo động nhà hú kéo ${pulled} zombie trong 60m rồi tắt bằng [E]`);
+}
+
 /** loop10-dog: thuần hóa bằng Thịt tươi [E] → đi theo → modal túi
  *  4 kg → sủa báo zombie → theo qua đổi quận → đói 0 bỏ đi. */
 async function autotestDog(): Promise<AutotestOutcome> {
@@ -9258,6 +9682,7 @@ const AUTOTESTS: Record<string, () => Promise<AutotestOutcome>> = {
   stealth: autotestStealth,
   multifloor: autotestMultifloor,
   clothing: autotestClothing,
+  pillar2: autotestPillar2,
 };
 
 async function runAutotest(param: string): Promise<void> {
