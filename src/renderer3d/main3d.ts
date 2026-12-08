@@ -6340,6 +6340,20 @@ async function autotestGoContainer(): Promise<{ bIdx: number; fIdx: number; labe
   return null;
 }
 
+/** loop9-trader-fix BƯỚC 1 — instrumentation (CHỈ test, không sửa
+ *  logic game): chuỗi chẩn đoán trạng thái thương nhân tại thời điểm
+ *  fail, để probe live `autotest=trader` đọc được số liệu thật thay
+ *  vì đoán mò. Ghi vào detail của autotestLog qua atFail (hiện trong
+ *  #autotest-result trên live + console). */
+function traderDiagString(where: string): string {
+  try {
+    const spot = TRADER_SPOTS[trader.spotIdx];
+    return `${where} | spotIdx=${trader.spotIdx} trader.day=${trader.day} zone=${state.zoneSlug} spotZone=${spot ? spot.zoneSlug : '?'} anchor=${traderAnchor ? `(${traderAnchor.x.toFixed(1)},${traderAnchor.z.toFixed(1)})` : 'null'} key=${traderVisualKey || '(trống)'} currentMap=${currentMap ? 'có' : 'null'} phase=${gamePhase} trader=${trader ? 'có' : 'null'}`;
+  } catch (e) {
+    return `${where} | diag-lỗi: ${e instanceof Error ? e.message : String(e)}`;
+  }
+}
+
 /** Đưa người chơi tới cạnh thương nhân hôm nay (đổi quận nếu cần). */
 async function autotestGoTrader(): Promise<boolean> {
   trader = ensureTraderForDay(trader, state.day);
@@ -6607,7 +6621,7 @@ async function autotestTrader(): Promise<AutotestOutcome> {
   if (state.day !== 1) return atFail(`test trader cần ngày 1, đang ngày ${state.day}`);
   trader = ensureTraderForDay(trader, 1);
   const spot1 = TRADER_SPOTS[trader.spotIdx];
-  if (spot1.zoneSlug !== 'ga-hanoi') return atFail(`ngày 1 thương nhân ở ${spot1.zoneSlug}, mong đợi ga-hanoi`);
+  if (spot1.zoneSlug !== 'ga-hanoi') return atFail(`ngày 1 thương nhân ở ${spot1.zoneSlug}, mong đợi ga-hanoi — ${traderDiagString('fail-spot1')}`);
   // Tìm ngày có huyết thanh (tối đa 6 ngày — ~2/3 ngày có hàng).
   let serumDay = -1;
   for (let d = 0; d < 6; d++) {
@@ -6618,7 +6632,7 @@ async function autotestTrader(): Promise<AutotestOutcome> {
   }
   if (serumDay < 0) return atFail('6 ngày liên tiếp thương nhân đều không có huyết thanh');
   // Đứng cạnh thương nhân, mở modal bằng đúng phím E.
-  if (!await autotestGoTrader()) return atFail('không tới được chỗ thương nhân');
+  if (!await autotestGoTrader()) return atFail(`không tới được chỗ thương nhân — ${traderDiagString('fail-goTrader')}`);
   tryInteractE();
   await autotestFrames(2);
   if (modalTrader.style.display !== 'flex') return atFail('bấm E cạnh thương nhân mà modal không mở');
