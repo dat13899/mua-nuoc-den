@@ -57,6 +57,7 @@ const check = (name, cond, got = '') => {
 };
 
 const main3d = readFileSync('src/renderer3d/main3d.ts', 'utf8');
+const farmSrc = readFileSync('src/renderer3d/farming3d.ts', 'utf8'); // S6c2: farm entry lives here
 const lootSrc = readFileSync('src/renderer3d/loot3d.ts', 'utf8');
 
 /** Text between two markers (first occurrence of start, first end after it). */
@@ -171,7 +172,10 @@ check('cowardly: melee x0.85', main3d.includes("selectedTraits.has('cowardly') ?
 check('fast_reader: book +200 XP (was +120)', main3d.includes("state.traits.includes('fast_reader') ? 200 : 120"));
 check('outdoorsman: +2 effective Survival for farming/fishing',
   main3d.includes('effSurvivalLevel()') && main3d.includes("state.traits.includes('outdoorsman') ? 2 : 0"));
-check('outdoorsman: +1 harvest yield', main3d.includes("state.traits.includes('outdoorsman') ? 1 : 0"));
+check('outdoorsman: +1 harvest yield',
+  // S6c2: harvest moved to tryFarmInteract3D in farming3d.ts — the host's
+  // hasTrait('outdoorsman') delegates to state.traits.includes, same +1.
+  farmSrc.includes("host.hasTrait('outdoorsman') ? 1 : 0"));
 check('light_eater: hunger drain 0.24 -> 0.16', main3d.includes("state.traits.includes('light_eater') ? 0.16"));
 check('handy: crafting XP x1.5', main3d.includes('craftXp(') && main3d.includes("state.traits.includes('handy') ? 1.5"));
 
