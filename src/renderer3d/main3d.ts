@@ -90,11 +90,11 @@ import { playBark, playGunshot, playHitThud, playHurt, playLootChime, playMeleeS
 import { NOISE_RADIUS_3D, ZAI, ZombieAi3D, segmentCrossesBlocked, type AiEvent, type AiWorld } from './zombieAi3d';
 import { createSpatialIndex, type SpatialIndex } from './spatial3d';
 import {
-  LIVE_CAP, NEAR_TARGET, PER_TICK_CAP, RENDER_HIDE_DIST_SQ, SEPARATION_DIST, TIER2_DIST_SQ, ZOMBIE_SLOTS,
-  dematerialize, initZombiePop, materialize, metaCellKey,
-  noteKill, registerZombiePopHourly, registerZombiePopSave, separationPush, shouldStepTier, totalZombies, touchCellsNear,
-  zombieTierFor, zombieTierForSq, type LiveCellCount, type PlannedSpawn, type PopKind, type ZombiePop, type ZombiePopHourlyHost, type ZombiePopSaveHost,
+  RENDER_HIDE_DIST_SQ, ZOMBIE_SLOTS,
+  initZombiePop, noteKill, registerZombiePopHourly, registerZombiePopSave, shouldStepTier, totalZombies,
+  zombieTierFor, type PopKind, type ZombiePop, type ZombiePopHourlyHost, type ZombiePopSaveHost,
 } from './zombiePop3d';
+import { ZombieSim3D, type ZombieSimHost, type ZombieStepFrame } from './zombieSim3d';
 import {
   RADIO3D, RADIO_ITEMS, freshRadio3d,
   rainWillFall, registerPoliceRadioInteracts, registerRadioHourly, registerRadioSave,
@@ -140,10 +140,10 @@ import {
 // gom hành trang -> bàn giao ở Sân ga Hà Nội -> lên trực thăng
 // trong khung 14:00–15:00 ngày bay (8, 11, 14...) -> màn hình thắng.
 import {
-  ESCAPE3D, ESCAPE_CHECKLIST,
+  ESCAPE_CHECKLIST,
   checkBoarding, checkHandIn,
   completeBoarding, completeHandIn,
-  ensureEscapeForDay, escapeHordeSize, escapeHudLines,
+  ensureEscapeForDay, escapeHudLines,
   freshEscape3d,
   nextFlightDay, registerEscapeHourly, registerEscapeInteracts, registerEscapeSave, resolveEscapeAnchor,
   type EscapeAnchor, type EscapeHourlyHost, type EscapeInteractHost, type EscapeSaveHost, type EscapeState3D,
@@ -166,9 +166,9 @@ import {
   type SleepSave3D, type SleepSaveHost, type SleepSpot3D,
 } from './sleep3d';
 import {
-  SIEGE3D, STORM3D, freshSiege3d,
-  pickSiegeSpots, registerSiegeHourly, registerSiegeSave,
-  siegeNightOngoing, siegeSize,
+  STORM3D, freshSiege3d,
+  registerSiegeHourly, registerSiegeSave,
+  siegeNightOngoing,
   siegeWillHappen, stormBarrelFillMult,
   stormWillHappen,
   type SiegeHourlyHost, type SiegeSaveHost, type SiegeState3D,
@@ -807,10 +807,6 @@ let aiFrameNo = 0;
 /** S9: tiếng động lớn (bán kính ≥60m) trong giờ game hiện tại —
  *  runHourlyTick dùng để di cư meta về phía tiếng động rồi xóa. */
 let recentLoudNoises: { x: number; z: number; r: number }[] = [];
-/** S9: mảng tái dùng cho query separation (không alloc mỗi frame). */
-const sepScratch: number[] = [];
-/** Q12: object tái dùng cho separationPush (không alloc mỗi neighbour). */
-const sepPushScratch = { dx: 0, dz: 0 };
 /** AI zombie sâu (nghe / điều tra / đập cửa / bầy đàn) — xem zombieAi3d.ts. */
 const zombieAi = new ZombieAi3D();
 /** Bộ tích lũy tiếng máy xe (phát tiếng ồn mỗi 0.5s khi đang lái nhanh). */
@@ -1001,9 +997,6 @@ let escape: EscapeState3D = freshEscape3d();
  *  save sau khi chết) + chặn animate tiếp tục chạy game. Reset khi
  *  chơi mới. */
 let gameWon = false;
-/** Chỉ số (vào mảng `zombies`) của bầy cuối lúc đón ở điểm hẹn —
- *  chỉ sống trong phiên chơi, KHÔNG lưu save (như siegeZombieIdx). */
-let escapeZombieIdx: number[] = [];
 /** loop7-sleep: đêm sàn/xe liên tiếp + mốc uống bia/rượu + giờ báo
  *  thức nhớ lần trước (field save `sleep`, save cũ không có thì
  *  fresh — KHÔNG bump version). */
@@ -1011,11 +1004,6 @@ let sleepSave: SleepSave3D = freshSleepSave3D();
 /** loop7-siege: trạng thái đêm công thành đang diễn ra (field save
  *  `siege`, save cũ không có thì fresh — không đêm nào). */
 let siege: SiegeState3D = freshSiege3d();
-/** Chỉ số (vào mảng `zombies`) của bầy công thành đêm nay — chỉ
- *  sống trong phiên chơi, KHÔNG lưu save (loadZone spawn lại zombie
- *  nên chỉ số cũ vô nghĩa; load giữa đêm công thành thì spawn lại
- *  cả bầy — xem cuối loadZone). */
-let siegeZombieIdx: number[] = [];
 /** Vị trí đứng hôm nay của người nhờ giúp trên quận hiện tại (tính
  *  lại mỗi lần loadZone / đổi ngày); null khi không có nhiệm vụ mở
  *  hoặc người đó ở quận khác / map thiếu landmark. */
@@ -1193,6 +1181,37 @@ const combatHost: CombatHost = {
   onHpZero: () => { triggerGameOver('Bị zombie cắn tử vong'); },
 };
 const combat = new Combat3D(combatHost);
+// S10c: host nối sim zombie vào thế giới game (mảng zombie sống,
+// zombieIndex, zombiePop, map, player, combat.alert). Getter đọc
+// state sống lúc gọi; mảng zombies luôn lấy qua zombies() vì
+// loadZone gán lại mảng mới.
+const zombieSimHost: ZombieSimHost = {
+  ai: () => zombieAi,
+  index: () => zombieIndex,
+  zombies: () => zombies,
+  pop: () => zombiePop,
+  zoneSlug: () => state.zoneSlug,
+  hasMap: () => !!currentMap,
+  isPlaying: () => gamePhase === 'playing',
+  isDead: () => state.dead,
+  day: () => state.day,
+  nowAbsMin: () => nowAbsMin(),
+  difficultyMult: () => state.difficulty === 'apocalypse' ? 1.4 : state.difficulty === 'hard' ? 1.2 : 1.0,
+  player: () => player,
+  hitBuilding: (x, z) => currentMap ? hitBuildingFast(currentMap, x, z) : false,
+  inWater: (x, z) => currentMap ? insideAnyWater(currentMap, x, z) : false,
+  roads: () => currentMap ? currentMap.roads : [],
+  noteIndexLen: (len) => { zombieIndexLen = len; },
+  alert: (x, z, r, ignoreStorm) => combat.alert(x, z, r, ignoreStorm),
+  playerMotion: () => {
+    const moving = !drivingVehicle && (
+      keys.has('KeyW') || keys.has('KeyA') || keys.has('KeyS') || keys.has('KeyD') ||
+      keys.has('ArrowUp') || keys.has('ArrowDown') || keys.has('ArrowLeft') || keys.has('ArrowRight') ||
+      touchMoveX !== 0 || touchMoveZ !== 0);
+    return { moving, running: moving && !sneaking && keys.has('ShiftLeft') && state.stamina > 4 };
+  },
+};
+const zombieSim = new ZombieSim3D(zombieSimHost);
 // loop5-barter: trust + túi đồ riêng của từng NPC đồng hành (index
 // 0-2 khớp worldMgr.npcs; NPC chưa chiêu mộ cũng có túi sẵn nhưng
 // chỉ mở barter được sau khi chiêu mộ).
@@ -1492,147 +1511,6 @@ function dropSupplyCrate(): SupplyDropCrate | null {
 }
 
 // --- Siege night (loop7-siege) -------------------------------------------
-/** Spawn bầy công thành đêm nay: quân số siegeSize(ngày) — 15 +
- *  2×stage xói mòn, trần 40 — ở điểm trống ngoài trời vòng 60–110m
- *  quanh người chơi (pickSiegeSpots: không trong nhà/nước), rồi kéo
- *  cả bầy về phía người chơi bằng tiếng động 200m (bỏ qua giảm nghe
- *  của bão — bầy đã kéo về thì không lạc). Zombie thường đuổi người
- *  khi thấy/nghe/ngửi; khi người chơi trong nhà đóng cửa thì cơ chế
- *  đập cửa/cửa sổ của zombieAi3d lo phần còn lại. Trả số zombie đã
- *  spawn (0 khi hết chỗ trong MAX_ZOMBIES / không tìm được điểm). */
-function spawnSiegeHorde(): number {
-  if (!currentMap) return 0;
-  const n = siegeSize(state.day);
-  const spots = pickSiegeSpots(n, Math.random, player.x, player.z,
-    (x, z) => hitBuildingFast(currentMap!, x, z),
-    (x, z) => insideAnyWater(currentMap!, x, z));
-  const zMult = state.difficulty === 'apocalypse' ? 1.4 : state.difficulty === 'hard' ? 1.2 : 1.0;
-  siegeZombieIdx = [];
-  let spawned = 0;
-  for (const s of spots) {
-    if (zombies.length >= MAX_ZOMBIES) break;
-    const i = zombies.length;
-    const roll = i % 12;
-    const kind: ZombieKind = roll === 0 ? 'brute' : roll <= 2 ? 'runner' : 'walker';
-    const maxHp = Math.round((kind === 'brute' ? 150 : kind === 'runner' ? 50 : 70) * zMult);
-    const speed = kind === 'brute' ? 2.5 : kind === 'runner' ? 5.2 : 3.0;
-    const a = (i * 2.39996) % (Math.PI * 2);
-    zombies.push({ x: s.x, z: s.z, vx: Math.cos(a), vz: Math.sin(a), hp: maxHp, maxHp, speed, kind, scale: kind === 'brute' ? 1.4 : 1.0, alive: true, hitFlash: 0, atkCd: 0, phase: i, siege: true });
-    zombieIndex.insert(i, s.x, s.z); // S3: zombie mới vào index ngay (combat.alert ngay sau đó phải thấy nó)
-    siegeZombieIdx.push(i);
-    spawned++;
-  }
-  if (spawned > 0) combat.alert(player.x, player.z, SIEGE3D.alertRadius, true);
-  return spawned;
-}
-
-/** Bầy tan sau 05:00: mỗi zombie công thành còn sống được điều
- *  hướng tới 1 điểm cách người chơi 250m (đi xa dần như bầy di cư
- *  thường — không xóa zombie, không hồi sinh). Zombie đang đập
- *  cửa thì ở lại với cánh cửa (redirectZombie bỏ qua chúng). */
-function disperseSiegeHorde(): void {
-  const a = Math.random() * Math.PI * 2;
-  const tx = player.x + Math.cos(a) * SIEGE3D.disperseDist;
-  const tz = player.z + Math.sin(a) * SIEGE3D.disperseDist;
-  for (const i of siegeZombieIdx) {
-    const zb = zombies[i];
-    if (zb?.alive) zombieAi.redirectZombie(i, zb, tx, tz);
-  }
-  siegeZombieIdx = [];
-}
-
-// --- Zombie meta-population tick (refactor S9) ------------------------------
-/** Chọn điểm spawn cho 1 zombie materialize từ cell `key`: điểm
- *  giữa đường trong cell đó (không trong nhà/nước, cách người chơi
- *  ≥28m như spawn loadZone); không có đường trong cell thì thử vài
- *  điểm ngẫu nhiên trong cell, vẫn không được thì trả null (tick
- *  sau lên kế hoạch lại — không mất zombie vì materialize không
- *  trừ meta). */
-function pickMetaSpawnSpot(key: string): { x: number; z: number } | null {
-  if (!currentMap) return null;
-  const [, cxcz] = key.split(':');
-  const [cx, cz] = cxcz.split(',').map(Number);
-  const inCell = (x: number, z: number): boolean =>
-    Math.floor(x / 300) === cx && Math.floor(z / 300) === cz;
-  const okSpot = (x: number, z: number): boolean =>
-    inCell(x, z) && !hitBuildingFast(currentMap!, x, z) && !insideAnyWater(currentMap!, x, z)
-    && Math.hypot(x - player.x, z - player.z) >= 28;
-  const cands: { x: number; z: number }[] = [];
-  for (const r of currentMap.roads) {
-    for (const [rx, rz] of r.pts) if (okSpot(rx, rz)) cands.push({ x: rx, z: rz });
-  }
-  if (cands.length > 0) return cands[Math.floor(Math.random() * cands.length)];
-  for (let t = 0; t < 5; t++) {
-    const x = (cx + Math.random()) * 300;
-    const z = (cz + Math.random()) * 300;
-    if (okSpot(x, z)) return { x, z };
-  }
-  return null;
-}
-
-/** Tick meta 1 lần/giây (gọi từ animate + trực tiếp trong autotest
- *  zombiepop): dematerialize zombie fromMeta sống đi xa >300m (gỡ
- *  khỏi mảng live — meta giữ nguyên), đánh dấu cell gần là vừa
- *  thấy, rồi materialize bù live gần người chơi tới NEAR_TARGET
- *  (tối đa PER_TICK_CAP con/tick, không vượt LIVE_CAP / slot mesh).
- *  Zombie sự kiện/debug/autotest (không fromMeta) không đụng tới. */
-function tickZombiePop(): void {
-  if (!zombiePop || !currentMap || gamePhase !== 'playing' || state.dead) return;
-  // Q13: 1 lần duyệt duy nhất — tính distSq 1 lần/con, vừa gom con
-  // cần dematerialize vừa đếm live. Con sắp gỡ KHÔNG lọt số đếm
-  // (khớp mảng sau splice: liveCount/liveNear/liveByCell đều đếm
-  // trên tập còn lại; con xa >300m vốn không lọt liveNear).
-  const far: number[] = [];
-  const liveByCell = new Map<string, LiveCellCount>();
-  let liveNear = 0;
-  let liveCount = 0;
-  for (let i = 0; i < zombies.length; i++) {
-    const zb = zombies[i];
-    if (!zb?.alive) continue;
-    const dx = player.x - zb.x, dz = player.z - zb.z;
-    const distSq = dx * dx + dz * dz;
-    if (zb.fromMeta && !zb.siege && distSq > TIER2_DIST_SQ) { far.push(i); continue; }
-    liveCount++;
-    if (distSq <= TIER2_DIST_SQ) liveNear++;
-    if (!zb.fromMeta || !zb.metaCell) continue;
-    const e = liveByCell.get(zb.metaCell) ?? { count: 0, runners: 0, brutes: 0 };
-    e.count++;
-    if (zb.kind === 'runner') e.runners++;
-    else if (zb.kind === 'brute') e.brutes++;
-    liveByCell.set(zb.metaCell, e);
-  }
-  if (far.length > 0) {
-    for (let k = far.length - 1; k >= 0; k--) {
-      const zb = zombies[far[k]];
-      dematerialize(zombiePop, state.zoneSlug, zb);
-      zombies.splice(far[k], 1);
-    }
-    zombieIndex.clear();
-    for (let i = 0; i < zombies.length; i++) if (zombies[i].alive) zombieIndex.insert(i, zombies[i].x, zombies[i].z);
-    zombieIndexLen = zombies.length;
-  }
-  // 2) Cell gần người chơi là vừa thấy (luật respawn unseen 16h).
-  touchCellsNear(zombiePop, state.zoneSlug, player.x, player.z, nowAbsMin());
-  // 3) Materialize: đếm live fromMeta theo cell gốc + live trong 300m
-  // (đã đếm ở vòng duy nhất phía trên, trên tập còn lại sau khi gỡ
-  // con xa) — bù live gần người chơi tới NEAR_TARGET.
-  const budget = Math.max(0, Math.min(LIVE_CAP - liveCount, NEAR_TARGET - liveNear, PER_TICK_CAP));
-  if (budget <= 0) return;
-  const zMult = state.difficulty === 'apocalypse' ? 1.4 : state.difficulty === 'hard' ? 1.2 : 1.0;
-  const planned: PlannedSpawn[] = materialize(zombiePop, state.zoneSlug, player.x, player.z, budget, liveByCell);
-  for (const p of planned) {
-    if (zombies.length >= MAX_ZOMBIES) break;
-    const spot = pickMetaSpawnSpot(p.key);
-    if (!spot) continue;
-    const idx = zombies.length;
-    const maxHp = Math.round((p.kind === 'brute' ? 150 : p.kind === 'runner' ? 50 : 70) * zMult);
-    const speed = p.kind === 'brute' ? 2.5 : p.kind === 'runner' ? 5.2 : 3.0;
-    const a = (idx * 2.39996) % (Math.PI * 2);
-    zombies.push({ x: spot.x, z: spot.z, vx: Math.cos(a), vz: Math.sin(a), hp: maxHp, maxHp, speed, kind: p.kind, scale: p.kind === 'brute' ? 1.4 : 1.0, alive: true, hitFlash: 0, atkCd: 0, phase: idx, fromMeta: true, metaCell: p.key });
-    zombieIndex.insert(idx, spot.x, spot.z);
-  }
-}
-
 // --- Farming & deep fishing (loop1-farming) ---------------------------------
 // Plots live in memory + save (field `plots`, no SAVE_VERSION bump —
 // old saves just load with no plots). Meshes are plain flat-colour
@@ -1988,38 +1866,6 @@ function boardEscapeHelicopter(): void {
   escape = completeBoarding(escape, state.day);
   playLootChime();
   triggerWin();
-}
-
-/** loop9-escape: spawn bầy cuối lúc 14:00 ngày bay — quân số
- *  escapeHordeSize(ngày) (10 + 2×stage xói mòn, trần 30), ở điểm
- *  trống ngoài trời vòng 60–110m quanh người chơi (pickSiegeSpots
- *  như bầy công thành), rồi kéo cả bầy về phía người chơi bằng
- *  tiếng động 200m. Bầy KHÔNG tan sau 15:00 — lỡ chuyến thì chúng
- *  ở lại như zombie thường. Trả số zombie đã spawn. */
-function spawnEscapeHorde(): number {
-  if (!currentMap) return 0;
-  const n = escapeHordeSize(state.day);
-  const spots = pickSiegeSpots(n, Math.random, player.x, player.z,
-    (x, z) => hitBuildingFast(currentMap!, x, z),
-    (x, z) => insideAnyWater(currentMap!, x, z));
-  const zMult = state.difficulty === 'apocalypse' ? 1.4 : state.difficulty === 'hard' ? 1.2 : 1.0;
-  escapeZombieIdx = [];
-  let spawned = 0;
-  for (const s of spots) {
-    if (zombies.length >= MAX_ZOMBIES) break;
-    const i = zombies.length;
-    const roll = i % 12;
-    const kind: ZombieKind = roll === 0 ? 'brute' : roll <= 2 ? 'runner' : 'walker';
-    const maxHp = Math.round((kind === 'brute' ? 150 : kind === 'runner' ? 50 : 70) * zMult);
-    const speed = kind === 'brute' ? 2.5 : kind === 'runner' ? 5.2 : 3.0;
-    const a = (i * 2.39996) % (Math.PI * 2);
-    zombies.push({ x: s.x, z: s.z, vx: Math.cos(a), vz: Math.sin(a), hp: maxHp, maxHp, speed, kind, scale: kind === 'brute' ? 1.4 : 1.0, alive: true, hitFlash: 0, atkCd: 0, phase: i, siege: true });
-    zombieIndex.insert(i, s.x, s.z); // S3: zombie mới vào index ngay (combat.alert ngay sau đó phải thấy nó)
-    escapeZombieIdx.push(i);
-    spawned++;
-  }
-  if (spawned > 0) combat.alert(player.x, player.z, ESCAPE3D.hordeAlertRadius, true);
-  return spawned;
 }
 
 /** loop6-radioquest: giao đồ ở điểm hẹn — đủ đồ thì trừ ĐÚNG số
@@ -4972,8 +4818,8 @@ const skyHourlyHost: SkyHourlyHost = {
 const siegeHourlyHost: SiegeHourlyHost = {
   siege: () => siege,
   setSiege: (s) => { siege = s; },
-  spawnHorde: () => spawnSiegeHorde(),
-  disperseHorde: () => disperseSiegeHorde(),
+  spawnHorde: () => zombieSim.spawnSiegeHorde(),
+  disperseHorde: () => zombieSim.disperseSiegeHorde(),
 };
 const heliHourlyHost: HeliHourlyHost = {
   heliActive: () => worldMgr.heliActive,
@@ -4983,7 +4829,7 @@ const heliHourlyHost: HeliHourlyHost = {
 const escapeHourlyHost: EscapeHourlyHost = {
   escape: () => escape,
   setEscape: (s) => { escape = s; },
-  spawnHorde: () => spawnEscapeHorde(),
+  spawnHorde: () => zombieSim.spawnEscapeHorde(),
   triggerHeli: (x, z, dur, noise) => worldMgr.triggerHelicopter(x, z, { durationSec: dur, noiseRadius: noise }),
   heliActive: () => worldMgr.heliActive,
 };
@@ -5971,9 +5817,8 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
     }
   }
 
-  // Spawn zombies scaled by difficulty
-  const zMult = state.difficulty === 'apocalypse' ? 1.4 : state.difficulty === 'hard' ? 1.2 : 1.0;
-  const targetZ = Math.min(MAX_ZOMBIES, Math.round(130 * zMult));
+  // Spawn zombies scaled by difficulty (S10c: vòng spawn trong
+  // zombieSim3d.ts — spawnInitial tự tính targetZ theo độ khó).
   zombies = [];
   // S3: mảng zombie bị thay mới → index cũ bỏ hết.
   zombieIndex.clear();
@@ -5995,24 +5840,8 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
   // S9: spawn từ meta — mỗi điểm ứng cử chỉ spawn khi cell của nó
   // còn chỗ (live trong cell < meta count); zombie ghi metaCell +
   // fromMeta để giết trừ đúng cell gốc, khu đã dọn không spawn lại.
-  const liveInCell = new Map<string, number>();
-  for (let i = 0; i < targetZ; i++) {
-    const r = map.roads[(i * 19 + 7) % map.roads.length];
-    const pt = r.pts[Math.floor(r.pts.length / 2)];
-    if (Math.hypot(pt[0] - player.x, pt[1] - player.z) < 28) continue;
-    const key = metaCellKey(state.zoneSlug, pt[0], pt[1]);
-    const cell = zombiePop.meta.get(key);
-    const live = liveInCell.get(key) ?? 0;
-    if (!cell || live >= cell.count) continue;
-    liveInCell.set(key, live + 1);
-    const roll = i % 12;
-    const kind: ZombieKind = roll === 0 ? 'brute' : roll <= 2 ? 'runner' : 'walker';
-    const maxHp = Math.round((kind === 'brute' ? 150 : kind === 'runner' ? 50 : 70) * zMult);
-    const speed = kind === 'brute' ? 2.5 : kind === 'runner' ? 5.2 : 3.0;
-    const a = (i * 2.39996) % (Math.PI * 2);
-    zombies.push({ x: pt[0], z: pt[1], vx: Math.cos(a), vz: Math.sin(a), hp: maxHp, maxHp, speed, kind, scale: kind === 'brute' ? 1.4 : 1.0, alive: true, hitFlash: 0, atkCd: 0, phase: i, fromMeta: true, metaCell: key });
-    zombieIndex.insert(zombies.length - 1, pt[0], pt[1]); // S3 (i là vòng lặp, có `continue` nên slot = length - 1)
-  }
+  // S10c: vòng spawn sống trong zombieSim3d.ts.
+  zombieSim.spawnInitial();
 
   vehicleMgr.spawnForMap(map, player.x, player.z, (x, z) => hitBuildingFast(map, x, z));
   // loop6-animals: rabbit count follows the game day (5 + 1 per
@@ -6058,7 +5887,7 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
   // lại cả bầy — sự kiện tiếp tục, không reset.
   if (siege.day >= 0 && siege.spawned && !siege.dispersed
     && siegeNightOngoing(siege.day, state.day, Math.floor(state.gameMinutes / 60))) {
-    const n = spawnSiegeHorde();
+    const n = zombieSim.spawnSiegeHorde();
     if (n > 0) showToast(`🧟 Đêm công thành vẫn đang diễn ra — ${n} zombie đang kéo về phía bạn!`);
   }
   // loop3-gen-vanish: re-place this zone's stored generators (fuel =
@@ -6259,7 +6088,7 @@ async function startNewCharacterRun(): Promise<void> {
   // hàm hash theo ngày nên tự reset theo ngày 1 — chỉ cần dọn state
   // đêm đang diễn ra của nhân vật cũ).
   siege = freshSiege3d();
-  siegeZombieIdx = [];
+  zombieSim.clearSiegeIdx();
   // S9: nhân vật mới thì dân số zombie về mới (900 con theo độ khó) —
   // nhân vật cũ giết bao nhiêu cũng không thừa hưởng sang.
   zombiePop = initZombiePop(state.difficulty);
@@ -6268,7 +6097,7 @@ async function startNewCharacterRun(): Promise<void> {
   // chuyến lỡ của nhân vật cũ; gameWon về false để save lại chạy.
   escape = freshEscape3d();
   escapeVisualKey = '';
-  escapeZombieIdx = [];
+  zombieSim.clearEscapeIdx();
   gameWon = false;
   // loop12-lights: nhân vật mới thì vũng khô hẳn (không thừa hưởng
   // độ ướt của nhân vật cũ).
@@ -7161,6 +6990,16 @@ function animate(): void {
       doorPos: (bIdx) => zombieDoorPos(currentMap!, bIdx),
       wallTarget: (x, z) => zombieWallTarget(currentMap!, x, z),
     };
+    // S10c: frame sim zombie — hằng số theo frame (đêm/bão/lén/lái
+    // xe), chỉ slot i đổi theo từng zombie; dựng 1 lần trước vòng.
+    const stepFrame: ZombieStepFrame = {
+      dt, frameNo: aiFrameNo, frozen: debugFreezeZombies,
+      night: timeMode === 'night', bleeding: state.bleeding,
+      sneaking, inVehicle: !!drivingVehicle,
+      // loop7-siege: bão thì zombie nghe bước chân giảm một nửa.
+      hearingMult: stormWillHappen(state.day) ? STORM3D.hearingMult : 1,
+      world: zombieStepWorld,
+    };
     for (let i = 0; i < MAX_ZOMBIES; i++) {
       const zb = zombies[i];
       if (!zb) {
@@ -7202,78 +7041,23 @@ function animate(): void {
         }
         continue;
       }
-      if (zb.hitFlash > 0) zb.hitFlash -= dt;
-      if (zb.atkCd > 0) zb.atkCd -= dt;
-      // S9: tier AI theo khoảng cách (0: 0–40m full, 1: 40–120m mỗi
-      // 4 frame, 2: 120–300m 1 lần/giây, 3: >300m chỉ là số meta —
-      // tick 1 giây dematerialize). Q6: xếp tier bằng bình phương
-      // khoảng cách, khỏi Math.hypot (250 con/frame); distSq dùng
-      // chung cho tier + cắn + ẩn mesh tier 2 xa.
-      const dx = player.x - zb.x, dz = player.z - zb.z;
-      const distSq = dx * dx + dz * dz;
-      const tier = zombieTierForSq(distSq);
-      const stepped = shouldStepTier(tier, aiFrameNo, i);
-      // Debug: freeze zombies — no chase, no movement, no attack (the
-      // matrix update below still runs so they render standing still).
-      if (!debugFreezeZombies && stepped) {
-        const playerMoving = !drivingVehicle && (
-          keys.has('KeyW') || keys.has('KeyA') || keys.has('KeyS') || keys.has('KeyD') ||
-          keys.has('ArrowUp') || keys.has('ArrowDown') || keys.has('ArrowLeft') || keys.has('ArrowRight') ||
-          touchMoveX !== 0 || touchMoveZ !== 0);
-        const playerRunning = playerMoving && !sneaking && keys.has('ShiftLeft') && state.stamina > 4;
-        const step = zombieAi.step(i, zb, dt, {
-          playerX: player.x,
-          playerZ: player.z,
-          night: timeMode === 'night',
-          bleeding: state.bleeding,
-          playerMoving,
-          playerRunning,
-          // Pillar A1: lén lút — tầm nhìn ×0.55, bước chân 8m → 3m.
-          playerSneaking: sneaking,
-          playerInVehicle: !!drivingVehicle,
-          // loop7-siege: bão thì zombie nghe bước chân giảm một nửa.
-          hearingMult: stormWillHappen(state.day) ? STORM3D.hearingMult : 1,
-          // Q7: 6 closure world hoist ra ngoài vòng (zombieStepWorld).
-          ...zombieStepWorld,
-        }, zombies, zombieIndex, tier === 0);
-        zb.x += step.dx;
-        zb.z += step.dz;
-        if (step.dx !== 0 || step.dz !== 0) {
-          const len = Math.hypot(step.dx, step.dz) || 1;
-          zb.vx = (step.dx / len) * zb.speed;
-          zb.vz = (step.dz / len) * zb.speed;
-        }
-        // S9: separation tier 0–1 qua zombieIndex — zombie gần nhau
-        // hơn 0.8m thì đẩy nhau ra (mỗi bên chịu một nửa qua
-        // separationPush; chỉ đẩy zb này, bên kia tới lượt nó).
-        // Đẩy có thể lấn nhẹ vào mép tường (≤0.4m) — step sau có va
-        // chạm sẽ chặn lại, chấp nhận được.
-        if (tier <= 1) {
-          const near = zombieIndex.queryRadius(zb.x, zb.z, SEPARATION_DIST, sepScratch);
-          for (const j of near) {
-            if (j === i) continue;
-            const o = zombies[j];
-            if (!o?.alive) continue;
-            // Q12: separationPush ghi vào sepPushScratch tái dùng.
-            separationPush(zb.x, zb.z, o.x, o.z, sepPushScratch, SEPARATION_DIST);
-            zb.x += sepPushScratch.dx;
-            zb.z += sepPushScratch.dz;
-          }
-        }
-        for (const ev of step.events) handleZombieAiEvent(ev);
-        // Debug god mode: zombies never damage the player.
-        // loop3-bite-wall: chỉ cắn khi đường zombie→người chơi sạch —
-        // tường/cửa đóng/vách ngăn chặn cắn xuyên (vanilla: zombie phải
-        // đập vỡ cửa mà vào mới cắn được). Cửa mở/vỡ thì lối đi sạch.
-        // PILLAR A4: zombie tầng trệt KHÔNG cắn được người tầng trên —
-        // mọi zombie đều ở tầng trệt, cắn chỉ tính khi cùng tầng.
-        if (!debugGod && !drivingVehicle && playerFloor === 0 && distSq < (1.2 * zb.scale) * (1.2 * zb.scale) && zb.atkCd <= 0
-          && !segmentCrossesBlocked(zb.x, zb.z, player.x, player.z, (x, z) => isBiteBlocked(currentMap!, x, z))) {
-          zb.atkCd = 1.1;
-          // S10b: bite roll (vết thương + Knox + giáp đỡ theo vùng +
-          // mất máu) sống trong combat3d.ts — cổng cắn ở lại đây.
-          combat.resolveBite(zb);
-        }
+      // S10c: sim step (decay + tier + AI + separation) sống trong
+      // zombieSim3d.ts — trả tier/distSq/events cho render + cổng
+      // cắn + dispatch event dưới đây.
+      const r = zombieSim.stepOne(i, zb, stepFrame);
+      for (const ev of r.events) handleZombieAiEvent(ev);
+      // Debug god mode: zombies never damage the player.
+      // loop3-bite-wall: chỉ cắn khi đường zombie→người chơi sạch —
+      // tường/cửa đóng/vách ngăn chặn cắn xuyên (vanilla: zombie phải
+      // đập vỡ cửa mà vào mới cắn được). Cửa mở/vỡ thì lối đi sạch.
+      // PILLAR A4: zombie tầng trệt KHÔNG cắn được người tầng trên —
+      // mọi zombie đều ở tầng trệt, cắn chỉ tính khi cùng tầng.
+      if (!debugFreezeZombies && r.stepped && !debugGod && !drivingVehicle && playerFloor === 0 && r.distSq < (1.2 * zb.scale) * (1.2 * zb.scale) && zb.atkCd <= 0
+        && !segmentCrossesBlocked(zb.x, zb.z, player.x, player.z, (x, z) => isBiteBlocked(currentMap!, x, z))) {
+        zb.atkCd = 1.1;
+        // S10b: bite roll (vết thương + Knox + giáp đỡ theo vùng +
+        // mất máu) sống trong combat3d.ts — cổng cắn ở lại đây.
+        combat.resolveBite(zb);
       }
       // S3: đồng bộ index sau khi zombie di chuyển (kể cả knockback
       // từ damageZombie hay khi bị đóng băng — update no-op nếu cùng ô).
@@ -7283,7 +7067,7 @@ function animate(): void {
       // màu theo kind như cũ; nhún/lắc theo bước (phase).
       // S9: tier 2 xa hơn 150m thì giấu mesh (ngoài tầm camera) —
       // vẫn là entity (AI 1 lần/giây), chỉ không render.
-      if (tier === 2 && distSq > RENDER_HIDE_DIST_SQ) {
+      if (r.tier === 2 && r.distSq > RENDER_HIDE_DIST_SQ) {
         // O1b: giấu 1 lần rồi bỏ qua; lại gần thì nhánh else ghi lại.
         if (zombieSlotState[i] !== ZSLOT_HIDDEN) {
           hideZombieSlot(i);
@@ -7324,8 +7108,8 @@ function animate(): void {
 
     // S9: meta-population tick 1 lần/giây (dematerialize xa,
     // materialize gần, đánh dấu cell vừa thấy) — không chạy khi
-    // đóng băng zombie (test gọi tickZombiePop trực tiếp).
-    if (aiFrameNo % 60 === 0 && !debugFreezeZombies) tickZombiePop();
+    // đóng băng zombie (test gọi zombieSim.tickPop() trực tiếp).
+    if (aiFrameNo % 60 === 0 && !debugFreezeZombies) zombieSim.tickPop();
 
     // loop10-dog: chó đi theo / lang thang / bỏ chạy + sủa báo zombie
     // + zombie cắn chó (chạy sau vòng zombie để alertZombies của
@@ -8913,7 +8697,7 @@ async function autotestZombiepop(): Promise<AutotestOutcome> {
   // autotestFreshStart) — gọi tick thật để materialize zombie gần
   // người chơi từ meta, như game chạy (mỗi tick tối đa 10 con).
   // Cần >10 con để sau khi giết 10 vẫn còn con sống cho bước 2.
-  for (let t = 0; t < 4 && zombies.filter((z) => z?.alive && z.fromMeta).length < 15; t++) tickZombiePop();
+  for (let t = 0; t < 4 && zombies.filter((z) => z?.alive && z.fromMeta).length < 15; t++) zombieSim.tickPop();
   // 1) Giết 10 con gần nhất (fromMeta) → meta giảm đúng 10, đúng cell gốc.
   const near = zombies.filter((z) => z?.alive && z.fromMeta)
     .sort((a, b) => Math.hypot(a.x - player.x, a.z - player.z) - Math.hypot(b.x - player.x, b.z - player.z))
@@ -8936,19 +8720,19 @@ async function autotestZombiepop(): Promise<AutotestOutcome> {
   const totalBeforeTick = totalZombies(zombiePop);
   far1.x = player.x + 400; far1.z = player.z;
   zombieIndex.update(zombies.indexOf(far1), far1.x, far1.z);
-  tickZombiePop();
+  zombieSim.tickPop();
   if (zombies.includes(far1)) return atFail('zombie ở xa 400m mà tick không dematerialize');
   if (totalZombies(zombiePop) !== totalBeforeTick) return atFail(`dematerialize làm tổng meta đổi ${totalBeforeTick} → ${totalZombies(zombiePop)} (phải giữ nguyên)`);
   // 3) Đi xa rồi quay lại: ra xa 800m + tick → không còn con nào
   // từ cell gốc; về đúng cell gốc + tick → materialize lại từ cell đó.
   const px0 = player.x, pz0 = player.z;
   player.x = px0 + 800; player.z = pz0;
-  tickZombiePop();
+  zombieSim.tickPop();
   if (zombies.some((z) => z?.alive && z.fromMeta && z.metaCell === homeKey)) return atFail(`đi xa 800m mà vẫn còn zombie live từ cell ${homeKey}`);
   const [, homeCxCz] = homeKey.split(':');
   const [hcx, hcz] = homeCxCz.split(',').map(Number);
   player.x = (hcx + 0.5) * 300; player.z = (hcz + 0.5) * 300;
-  tickZombiePop();
+  zombieSim.tickPop();
   if (!zombies.some((z) => z?.alive && z.fromMeta && z.metaCell === homeKey)) return atFail(`quay lại cell ${homeKey} mà không materialize lại zombie nào`);
   player.x = px0; player.z = pz0;
   // 4) Tier gating thuần: ngưỡng + nhịp step.
@@ -8974,7 +8758,7 @@ async function autotestZombiepop(): Promise<AutotestOutcome> {
   if (zb2.x !== x0 || zb2.z !== z0) return atFail(`zombie tier 2 (200m) nhúc nhích sau 2 frame (${x0},${z0}) → (${zb2.x},${zb2.z})`);
   // 5) Siege vẫn kéo đủ quân (bầy sự kiện, không đếm trong meta).
   const siegeBefore = totalZombies(zombiePop);
-  const n = spawnSiegeHorde();
+  const n = zombieSim.spawnSiegeHorde();
   if (n <= 0) return atFail('spawnSiegeHorde() không spawn được quân nào');
   if (totalZombies(zombiePop) !== siegeBefore) return atFail('siege làm tổng meta đổi (bầy sự kiện không được đếm trong meta)');
   return atOk(`meta 900 con (live cap 250, slot 256): giết 10 trừ đúng meta, xa 400m dematerialize, quay lại materialize lại, tier 0/1/2 đúng nhịp, siege spawn ${n} quân`);
