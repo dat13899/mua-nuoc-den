@@ -50,6 +50,9 @@ export const SPOIL_DAYS_3D: Record<string, number> = {
   mushroom_toxic: 2,
   herbs: 5,
   lemongrass: 5,
+  // loop7-seasonal: bánh chưng Tết hỏng sau 4 ngày (như rau củ) —
+  // ăn sau Tết phải để ý hạn; mứt Tết là đồ khô nên KHÔNG hỏng.
+  banh_chung: 4,
 };
 
 export const SPOILABLE_IDS_3D: string[] = Object.keys(SPOIL_DAYS_3D);

@@ -108,6 +108,13 @@ export function barterUnitValue(id: string, kind: string, weight: number): numbe
     fuel: 25,
     molotov: 22,
     skill_book: 20,
+    // loop7-seasonal: đồ Tết + áo mưa — bánh chưng là món ăn Tết
+    // no lâu (12, ngang gạo), mứt Tết là đồ ăn nhẹ (8), lì xì
+    // đổi được như hàng Tết (10), áo mưa là đồ dùng mùa mưa (14).
+    banh_chung: 12,
+    mut_tet: 8,
+    li_xi: 10,
+    raincoat: 14,
     // Vũ khí (chỉ xuất hiện qua đồ hiếm / đồ người chơi đưa).
     pistol: 90,
     shotgun: 120,

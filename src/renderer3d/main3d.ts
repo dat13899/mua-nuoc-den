@@ -52,6 +52,8 @@ import {
   type TaintedDishMap3D,
 } from './cooking3d';
 import { createDeepSurvival, grantSkillXp, seasonForDay, tickDeepSurvival, xpForNextLevel, type SkillKey } from './survival3d';
+// loop7-seasonal: lịch game (ngày 1 = 1/1/2026) + mùa Hà Nội + Tết.
+import { gameDateForDay, isHumidSeasonDay, isTetDay, seasonLabelForDay, SEASONAL3D } from './seasonal3d';
 import { absoluteGameMinutes, addWound3d, antibioticsActive, applyZombieHit, bandageWound, bandageWorstBleedingWound, BODY_PART_NAME3D, cureKnoxWithSerum, deserializeMedical3d, freshMedical3d, isBleeding, isBandageDirty, isWoundInfected, knoxHoursLeft, knoxStage, KNOX_STAGE_NAME, removeBandage, serializeMedical3d, startAntibiotics, tickMedical3d, WOUND_NAME3D, woundSummary, type KnoxStage } from './medical3d';
 import { LivingWorld3D } from './world3d';
 import {
@@ -213,6 +215,15 @@ const ITEMS: Record<string, ItemDef> = {
   beer: { id: 'beer', name: '🍺 Bia', weight: 0.5, kind: 'water', desc: '+20 Khát, +5 Đói, −10 Thể lực' },
   painkillers: { id: 'painkillers', name: '💊 Thuốc giảm đau', weight: 0.1, kind: 'med', desc: '+20 Máu, +10 Thể lực' },
   vitamins: { id: 'vitamins', name: '💊 Vitamin', weight: 0.1, kind: 'med', desc: '+10 Máu, +20 Thể lực' },
+  // loop7-seasonal: +4 món (63 -> 67). Bánh chưng/mứt Tết chỉ lục
+  // được trong tuần Tết (ngày 45–55); áo mưa lục được quanh năm,
+  // nhiều nhất mùa mưa; lì xì mở ra 1–2 món nhỏ. Ô/dù KHÔNG thêm:
+  // áo mưa đã gánh vai trò chống ướt (ô chỉ che kém hơn mà trùng
+  // công dụng) — lì xì là món Tết đặc trưng hơn nên giữ trong 4 món.
+  banh_chung: { id: 'banh_chung', name: '🍚 Bánh chưng', weight: 0.8, kind: 'food', desc: '+40 Đói, +4 Máu — hỏng sau 4 ngày (chỉ có dịp Tết)' },
+  mut_tet: { id: 'mut_tet', name: '🍬 Mứt Tết', weight: 0.2, kind: 'food', desc: '+15 Đói, +2 Máu — đồ khô, để lâu được (chỉ có dịp Tết)' },
+  raincoat: { id: 'raincoat', name: '🌧️ Áo mưa', weight: 0.6, kind: 'mat', desc: 'Mang trong túi: đi mưa ướt chậm hơn 70% (không cần mặc)' },
+  li_xi: { id: 'li_xi', name: '🧧 Bao lì xì', weight: 0.05, kind: 'mat', desc: 'Dùng trong túi: mở ra 1–2 món nhỏ ngẫu nhiên (chỉ có dịp Tết)' },
 };
 // loop2-cooking: món nấu mới (cá nướng, súp, hầm) định nghĩa trong
 // cooking3d.ts — merge 1 dòng, không sửa literal ITEMS ở trên.
@@ -875,6 +886,45 @@ function refreshTrapVisuals(): void {
 // prompt cache (farmPromptText) refreshes.
 let rainBarrels: RainBarrel3D[] = [];
 let barrelVersion = 0;
+
+// --- Tet lanterns + Tet toast (loop7-seasonal) ---------------------------
+// Ngày đã toast Tết lần cuối (syncHud so sánh để toast 1 lần/ngày).
+let tetToastDay = 0;
+// Đèn lồng đỏ tuần Tết: 1 nhóm mesh riêng (không qua fxMgr.clearAll),
+// rebuild khi đổi ngày/quận; ngoài tuần Tết thì nhóm bị gỡ hẳn.
+let tetLanterns: THREE.Group | null = null;
+let tetLanternsDay = -1;
+let tetLanternsZone = '';
+/** Vẽ lại đèn lồng đỏ Tết (chỉ trong tuần Tết, ngày 45–55): 1 đèn
+ *  lồng đỏ (hình cầu, vật liệu không cần sáng — MeshBasicMaterial
+ *  màu đỏ luôn thấy cả ban đêm) treo trước cửa ~12 nhà gần người
+ *  chơi nhất trong 60m, cao ~2.6m ở mép trước của bbox nhà. */
+function refreshTetLanterns(): void {
+  if (tetLanterns) { scene.remove(tetLanterns); tetLanterns = null; }
+  tetLanternsDay = state.day;
+  tetLanternsZone = state.zoneSlug;
+  if (!isTetDay(state.day) || !currentMap) return;
+  const group = new THREE.Group();
+  const mat = new THREE.MeshBasicMaterial({ color: 0xe03131 });
+  const geo = new THREE.SphereGeometry(0.35, 8, 8);
+  const near = currentMap.buildings
+    .map((b, i) => {
+      const bb = polyBBox(b.poly);
+      const cx = (bb.minX + bb.maxX) / 2;
+      const cz = (bb.minY + bb.maxY) / 2;
+      return { i, d: Math.hypot(cx - player.x, cz - player.z), x: cx, z: bb.minY };
+    })
+    .filter((e) => e.d < 60)
+    .sort((a, b) => a.d - b.d)
+    .slice(0, 12);
+  for (const e of near) {
+    const lamp = new THREE.Mesh(geo, mat);
+    lamp.position.set(e.x, 2.6, e.z);
+    group.add(lamp);
+  }
+  scene.add(group);
+  tetLanterns = group;
+}
 /** Absolute game-minutes of the last rain-fill tick (see
  *  tickRainBarrelsHere). */
 let barrelLastAbsMin = 0;
@@ -1936,6 +1986,34 @@ function useInventoryItem(id: string): void {
     }
     playLootChime(); renderInventoryModal(); syncHud(); return;
   }
+  // loop7-seasonal: áo mưa là đồ thụ động — cứ mang trong túi là
+  // đi mưa ướt chậm hơn 70% (xem tickDeepSurvival), dùng chỉ để
+  // nhắc lại chứ không tốn món.
+  if (id === 'raincoat') {
+    showToast('🌧️ Áo mưa — cứ mang trong túi, đi mưa sẽ ướt chậm hơn 70% (không cần mặc).');
+    renderInventoryModal(); syncHud(); return;
+  }
+  // loop7-seasonal: mở bao lì xì — 70% ra 1 món nhỏ, 30% ra 2 món
+  // (đồ ăn/thuốc/cà-phê/thuốc lá); túi nặng quá thì không mở được
+  // và trả lại lì xì. Lì xì cũng đổi được với NPC/thương nhân theo
+  // thang barter (giá 10 — xem barter3d.ts).
+  if (id === 'li_xi') {
+    removeItem(id, 1);
+    const pool = ['canned_food', 'water_bottle', 'coffee', 'rice', 'bandage', 'painkillers', 'vitamins', 'cigarettes'];
+    const n = Math.random() < 0.3 ? 2 : 1;
+    const got: string[] = [];
+    for (let i = 0; i < n; i++) {
+      const pick = pool[Math.floor(Math.random() * pool.length)];
+      if (addItem(pick, 1)) got.push(ITEMS[pick].name);
+    }
+    if (got.length === 0) {
+      addItem('li_xi', 1);
+      showToast('🧧 Túi quá nặng — không mở được bao lì xì!');
+    } else {
+      showToast(`🧧 Mở bao lì xì được: ${got.join(', ')}!`);
+    }
+    playLootChime(); renderInventoryModal(); syncHud(); return;
+  }
   if (def.kind === 'weapon') {
     state.equippedId = state.equippedId === id ? null : id;
     showToast(state.equippedId ? `Trang bị ${def.name}` : 'Cất vũ khí (Tay không)');
@@ -2014,6 +2092,27 @@ function useInventoryItem(id: string): void {
       state.food = Math.min(100, state.food + 30);
       state.hp = Math.min(state.maxHp, state.hp + 2);
       showToast('🍜 Ăn mì gói (+30 Đói, +2 Máu)');
+    } else if (id === 'banh_chung') {
+      // loop7-seasonal: bánh chưng Tết — tươi +40 Đói/+4 Máu, hỏng
+      // sau 4 ngày (SPOIL_DAYS_3D); ôi/thiu theo luật spoil chung
+      // (nửa đói + có thể ngộ độc, thiu ngộ độc chắc).
+      const r = spoiledEat3D(id, stage, Math.random);
+      const food = stage === 'fresh' ? 40 : r.food;
+      const hp = stage === 'fresh' ? 4 : r.hp;
+      state.food = Math.min(100, state.food + food);
+      state.hp = Math.min(state.maxHp, state.hp + hp);
+      if (r.poisoned) {
+        deep.poison = Math.min(100, deep.poison + r.poison);
+        showToast(stage === 'rotten' ? '🤢 Bánh chưng đã thiu! Ngộ độc thực phẩm!' : '🤢 Bánh chưng đã ôi — ăn vào ngộ độc!');
+      } else {
+        showToast(stage === 'stale' ? `🍚 Ăn Bánh chưng (Ôi) (+${food} Đói)` : '🍚 Ăn Bánh chưng (+40 Đói, +4 Máu)');
+      }
+    } else if (id === 'mut_tet') {
+      // loop7-seasonal: mứt Tết — đồ khô, không hỏng (không có
+      // trong SPOIL_DAYS_3D nên stage luôn 'fresh').
+      state.food = Math.min(100, state.food + 15);
+      state.hp = Math.min(state.maxHp, state.hp + 2);
+      showToast('🍬 Ăn Mứt Tết (+15 Đói, +2 Máu)');
     } else if (id in COOKING_ITEMS) {
       const dish = COOKING_ITEMS[id];
       state.food = Math.min(100, state.food + dish.food);
@@ -2249,6 +2348,11 @@ function renderLootModal(): void {
         // loop5-lootrespawn: "looted" = took >= 1 item (2D GĐ13) —
         // every take re-starts the 7-day refill timer from today.
         stampContainerLooted(lootedContainers, lootKey, state.day);
+        // loop7-seasonal: mùa nồm (tháng 2–4) ẩm mốc — đồ ăn lục
+        // được đã "cũ" sẵn 1 ngày nên ôi sớm hơn 1 ngày (noteAcquired
+        // giữ ngày cũ nhất, xem cooking3d.ts; món không hỏng thì
+        // hàm này tự bỏ qua).
+        if (isHumidSeasonDay(state.day)) noteAcquired3D(cookingSpoil, it.id, state.day - 1);
         completeTut(1);
         playLootChime();
         renderLootModal();
@@ -4084,7 +4188,19 @@ function syncHud(): void {
   hudZone.textContent = `${ZONES[zId].name}, Hà Nội 2026`;
   const hh = String(Math.floor(state.gameMinutes / 60) % 24).padStart(2, '0');
   const mm = String(Math.floor(state.gameMinutes % 60)).padStart(2, '0');
-  hudClock.textContent = `Ngày ${state.day} | ${hh}:${mm}`;
+  // loop7-seasonal: đồng hồ hiện thêm tháng + mùa theo lịch thật
+  // (ngày 1 = 1/1/2026): "Ngày 48 · Tháng 2 · 🧧 Tết | 09:00".
+  const gd = gameDateForDay(state.day);
+  hudClock.textContent = `Ngày ${state.day} · Tháng ${gd.month} · ${seasonLabelForDay(state.day)} | ${hh}:${mm}`;
+  // loop7-seasonal: toast Tết 1 lần khi sang ngày 45 (đầu tuần Tết)
+  // / ngày 48 (Mùng 1). Đặt ở syncHud vì nó chạy mỗi khung hình
+  // nên bắt được MỌI đường tăng ngày (đi bộ, ngủ, nấu, hái lượm,
+  // xẻ thịt, debug đặt ngày...) mà không phải sửa 6 chỗ day++.
+  if (state.day !== tetToastDay) {
+    tetToastDay = state.day;
+    if (state.day === SEASONAL3D.tetStartDay) showToast('🧧 Tết đến — nhà nhà có bánh chưng, mứt Tết trong tủ');
+    else if (state.day === SEASONAL3D.tetDay) showToast('🧧 Mùng 1 Tết Bính Ngọ 2026 — chúc mừng năm mới!');
+  }
   const season = seasonForDay(state.day);
   // loop7-siege: HUD đọc được bão + đêm công thành đang diễn ra.
   const stormNow = stormWillHappen(state.day);
@@ -4139,6 +4255,9 @@ function syncHud(): void {
   if (Date.now() - lastDoorBangAtMs < 8000) badges.push('<span class="moodle warn">🔨 Nghe tiếng đập cửa gần đây!</span>');
   if (deep.poison > 5) badges.push('<span class="moodle">🤢 Ngộ độc</span>');
   if (deep.wetness > 50) badges.push('<span class="moodle warn">🌧️ Ướt lạnh</span>');
+  // loop7-seasonal: đang mưa mà có áo mưa trong túi thì hiện rõ là
+  // áo mưa đang chặn ướt (ướt chậm hơn 70%).
+  if (fxMgr.raining && countItem('raincoat') > 0) badges.push('<span class="moodle ok">🌧️ Áo mưa — ướt chậm hơn 70%</span>');
   if (deep.fatigue > 70) badges.push('<span class="moodle warn">😴 Mệt mỏi [Z]</span>');
   if (state.food < 30) badges.push('<span class="moodle warn">🍖 Đói</span>');
   if (state.water < 30) badges.push('<span class="moodle warn">💧 Khát</span>');
@@ -5100,6 +5219,9 @@ function animate(): void {
       if (state.gameMinutes >= 24 * 60) { state.gameMinutes -= 24 * 60; state.day++; showToast(`🌅 Ngày ${state.day} tại Hà Nội 2026`); }
     }
     const curHr = Math.floor(state.gameMinutes / 60);
+    // loop7-seasonal: đèn lồng Tết theo ngày/quận hiện tại (key-guard
+    // nên gọi mỗi frame vẫn rẻ — chỉ rebuild khi đổi ngày/quận).
+    if (state.day !== tetLanternsDay || state.zoneSlug !== tetLanternsZone) refreshTetLanterns();
     // loop1-farming: crops grow by whole days; a finished cast
     // resolves here (moving >2.5 m from the cast spot cancels it).
     tickFarmDays();
@@ -5141,7 +5263,10 @@ function animate(): void {
     }
 
     const nearHeat = fxMgr.fires.some((f) => Math.hypot(f.x - player.x, f.z - player.z) < 12) || fxMgr.generators.some((g) => g.fuel.running && Math.hypot(g.x - player.x, g.z - player.z) < GENERATOR3D.powerRadius) || campfiresHere().some((f) => f.fuel > 0 && Math.hypot(f.x - player.x, f.z - player.z) < CAMPFIRE3D.warmRadius);
-    const ds = tickDeepSurvival(deep, dt, state.day, fxMgr.raining, state.currentBuilding >= 0, nearHeat, keys.has('ShiftLeft'));
+    // loop7-seasonal: áo mưa trong túi chặn 70% tốc độ ướt khi đi
+    // mưa ngoài trời (SEASONAL3D.raincoatWetBlock); trong nhà thì
+    // tickDeepSurvival tự không tăng ướt nên hệ số này vô nghĩa.
+    const ds = tickDeepSurvival(deep, dt, state.day, fxMgr.raining, state.currentBuilding >= 0, nearHeat, keys.has('ShiftLeft'), countItem('raincoat') > 0 ? SEASONAL3D.raincoatWetBlock : 0);
     if (ds.hpDelta !== 0) state.hp = Math.max(0, state.hp + ds.hpDelta);
     if (state.hp <= 0) triggerGameOver(state.bleeding ? 'Mất máu quá nhiều' : deep.poison > 0 ? 'Ngộ độc thực phẩm' : 'Kiệt sức');
 

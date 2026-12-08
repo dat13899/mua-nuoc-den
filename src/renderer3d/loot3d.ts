@@ -29,6 +29,28 @@
 // probability roll is scaled, choices (canned vs water, which seed,
 // which of cloth/plank/book) are not — so a refilled fridge still
 // always holds food/drink, exactly like a first-open one.
+//
+// loop7-seasonal: the roll takes the GAME DAY and weights loot by
+// the real Hanoi season of that day (seasonal3d.ts — day 1 =
+// 1/1/2026). A REFILL rolls with the season of the REFILL day, not
+// the season of the first loot: loot a wardrobe in January, come
+// back in June, and the refill rolls rainy-season weights. Gun
+// rates are NOT touched by any season (pistol 10%, shotgun 5%).
+// Seasonal multipliers (× base rate, capped by the hit() roll):
+//   Mùa mưa (tháng 5–10):  áo mưa ×3; vải ×0.85; gạo/mì ×0.8;
+//     cà-phê ×0.7; đèn pin ×0.75 (đồ khô/đồ điện ít hơn một chút).
+//   Mùa lạnh/khô (tháng 11–4): vải ×1.3 (vải = chăn/áo ấm — catalog
+//     chưa có áo khoác/chăn riêng nên vải gánh vai này); cà-phê ×1.8
+//     (đồ uống nóng nhiều hơn).
+//   Mùa nồm ẩm (tháng 2–4, chồng lên mùa lạnh): thuốc giảm đau /
+//     vitamin ×1.5 (hay cảm cúm); gạo/mì ×1.3 (đồ khô); áo mưa ×1.5
+//     (ẩm ướt). Đồ ăn ôi sớm hơn 1 ngày trong mùa nồm — không làm
+//     trong roll này mà ở main3d lúc LẤY đồ (noteAcquired3D lùi
+//     1 ngày), vì spoil clock chỉ bắt đầu khi đồ vào túi.
+//   Tết (ngày 45–55, quanh Mùng 1 Tết 17/2): tủ nhà dân (mọi loại
+//     trừ cốp xe 'trunk') roll thêm bánh chưng 40%, mứt Tết 35%,
+//     bao lì xì 25% — ngoài tuần Tết tỉ lệ là 0.
+import { isHumidSeasonDay, isTetDay, seasonKeyForDay } from './seasonal3d';
 export interface LootStack {
   id: string;
   qty: number;
@@ -59,8 +81,23 @@ export function rollContainerLoot(
   rnd: () => number = Math.random,
   /** Probability scale: 1 = first roll, 0.6 = refill (2D GĐ13). */
   scale = 1,
+  /** Game day of the roll (day 1 = 1/1/2026) — drives the seasonal
+   *  weights + Tet loot. Defaults to 1 (January, cold, no Tet) so
+   *  old callers keep old behaviour. */
+  day = 1,
 ): LootStack[] {
   const gunBonus = lucky ? 0.15 : 0;
+  // loop7-seasonal: hệ số mùa (xem header). Nồm chồng lên lạnh nên
+  // hệ số tính từ cả hai: ví dụ tháng 3 (lạnh + nồm) thì vải ×1.3
+  // (lạnh), thuốc ×1.5 (nồm), gạo ×1.3 (nồm).
+  const season = seasonKeyForDay(day);
+  const humid = isHumidSeasonDay(day);
+  const mRaincoat = season === 'rainy' ? 3 : humid ? 1.5 : 1;
+  const mCloth = season === 'cold' ? 1.3 : 0.85;
+  const mCoffee = season === 'cold' ? 1.8 : 0.7;
+  const mMeds = humid ? 1.5 : 1;
+  const mDry = humid ? 1.3 : season === 'rainy' ? 0.8 : 1;
+  const mElec = season === 'rainy' ? 0.75 : 1;
   // Probability rolls scale with the refill factor; choices between
   // items (canned vs water, which seed, cloth vs plank vs book) do
   // not — the thematic minimum survives a refill untouched.
@@ -78,14 +115,18 @@ export function rollContainerLoot(
     else push('water_bottle', 1);
     if (hit(0.25)) push('raw_meat', 1);
     // loop2-content: gạo/mì là lương thực khô trong bếp Hà Nội.
-    if (hit(0.25)) push('rice', 1);
-    if (hit(0.2)) push('noodles', 1);
-    if (hit(0.15)) push('coffee', 1);
+    // loop7-seasonal: đồ khô ×mDry (nồm ×1.3, mưa ×0.8).
+    if (hit(0.25 * mDry)) push('rice', 1);
+    if (hit(0.2 * mDry)) push('noodles', 1);
+    // loop7-seasonal: cà-phê ×mCoffee (lạnh ×1.8, mưa ×0.7).
+    if (hit(0.15 * mCoffee)) push('coffee', 1);
     if (hit(0.12)) push('beer', 1);
   } else if (lootKind === 'wardrobe') {
     // Clothes: always >= 1 cloth, often a bandage too.
     push('cloth', 1 + (hit(0.5) ? 1 : 0));
     if (hit(0.3)) push('bandage', 1);
+    // loop7-seasonal: áo mưa treo trong tủ quần áo — mưa ×3, nồm ×1.5.
+    if (hit(0.06 * mRaincoat)) push('raincoat', 1);
     // loop2-content: chỉ/băng keo trong tủ quần áo (may vá).
     if (hit(0.2)) push('thread', 1);
     if (hit(0.15)) push('tape', 1);
@@ -117,24 +158,29 @@ export function rollContainerLoot(
   // drink; guns are rarer (see header).
   if (hit(0.6)) push('canned_food', 1);
   if (hit(0.55)) push('water_bottle', 1);
-  if (hit(0.45)) push('cloth', 1);
+  // loop7-seasonal: vải ×mCloth (lạnh ×1.3 = chăn/áo ấm, mưa ×0.85).
+  if (hit(0.45 * mCloth)) push('cloth', 1);
   if (hit(0.4)) push('plank', 1);
   if (hit(0.28 + gunBonus)) push('bat', 1);
   // loop2-content: món mới vào loot chung. Giáo/đuốc KHÔNG lục ra —
   // chỉ chế được (xem renderCraftModal). Tỉ lệ súng KHÔNG đổi:
   // lục 10%/tủ, shotgun 5%/tủ (xem dưới).
-  if (hit(0.15)) push('rice', 1);
-  if (hit(0.12)) push('noodles', 1);
-  if (hit(0.1)) push('coffee', 1);
+  // loop7-seasonal: áo mưa trong loot chung (cơ số 4%, mưa ×3);
+  // gạo/mì ×mDry; cà-phê ×mCoffee; thuốc ×mMeds (nồm ×1.5);
+  // đèn pin ×mElec (mưa ×0.75 — đồ điện ít hơn một chút).
+  if (hit(0.04 * mRaincoat)) push('raincoat', 1);
+  if (hit(0.15 * mDry)) push('rice', 1);
+  if (hit(0.12 * mDry)) push('noodles', 1);
+  if (hit(0.1 * mCoffee)) push('coffee', 1);
   if (hit(0.08)) push('beer', 1);
   if (hit(0.15)) push('nails', 2);
   if (hit(0.1)) push('rope', 1);
   if (hit(0.12)) push('tape', 1);
   if (hit(0.1)) push('thread', 1);
   if (hit(0.12)) push('lighter', 1);
-  if (hit(0.08)) push('flashlight', 1);
-  if (hit(0.1)) push('painkillers', 1);
-  if (hit(0.1)) push('vitamins', 1);
+  if (hit(0.08 * mElec)) push('flashlight', 1);
+  if (hit(0.1 * mMeds)) push('painkillers', 1);
+  if (hit(0.1 * mMeds)) push('vitamins', 1);
   if (hit(0.12)) push('hammer', 1);
   if (hit(0.1)) push('screwdriver', 1);
   if (hit(0.1)) push('wrench', 1);
@@ -153,19 +199,31 @@ export function rollContainerLoot(
   // loop5-trader: thuốc lá là hàng barter — lục được ở tủ/kệ/bàn để
   // có cái mà trả cho thương nhân lang thang.
   if (rnd() < 0.08) push('cigarettes', 1 + (rnd() < 0.3 ? 1 : 0));
+  // loop7-seasonal: Tết (ngày 45–55) — tủ NHÀ DÂN roll thêm đồ Tết.
+  // Cốp xe ('trunk') không phải tủ nhà nên không có bánh chưng.
+  // Ngoài tuần Tết các tỉ lệ này = 0 (check_seasonal3d pin).
+  if (isTetDay(day) && lootKind !== 'trunk') {
+    if (hit(0.4)) push('banh_chung', 1);
+    if (hit(0.35)) push('mut_tet', 1);
+    if (hit(0.25)) push('li_xi', 1);
+  }
   // Safety net (unreachable in practice: every kind above guarantees
   // at least one item, and the common rolls almost always add more).
   if (out.length === 0) push('cloth', 1);
   return out;
 }
 
-/** Refill roll: same table at 60% (2D GĐ13 LOOT_REFILL_QTY). */
+/** Refill roll: same table at 60% (2D GĐ13 LOOT_REFILL_QTY).
+ *  loop7-seasonal: the refill day decides the season — a refill
+ *  observed in June rolls rainy-season weights even if the first
+ *  loot was in January (openContainerLoot passes `today`). */
 export function rollContainerLootRefill(
   lootKind: string,
   lucky: boolean,
   rnd: () => number = Math.random,
+  day = 1,
 ): LootStack[] {
-  return rollContainerLoot(lootKind, lucky, rnd, LOOT_REFILL_SCALE);
+  return rollContainerLoot(lootKind, lucky, rnd, LOOT_REFILL_SCALE, day);
 }
 
 // --- Per-container loot book (pure state machine) -----------------------
@@ -211,7 +269,9 @@ export function openContainerLoot(
   if (cached) {
     if (st.state === 'due') {
       // Refill replaces leftovers (2D GĐ13) — the old roll is gone.
-      const refill = rollContainerLootRefill(lootKind, lucky, rnd);
+      // loop7-seasonal: refill rolls with TODAY's season, not the
+      // season of the first loot.
+      const refill = rollContainerLootRefill(lootKind, lucky, rnd, today);
       contents.set(key, refill);
       lastLootedDay.delete(key);
       return { items: refill, outcome: 'refill', daysLeft: 0 };
@@ -220,12 +280,12 @@ export function openContainerLoot(
   }
   if (st.state === 'waiting') return { items: [], outcome: 'waiting', daysLeft: st.daysLeft };
   if (st.state === 'due') {
-    const refill = rollContainerLootRefill(lootKind, lucky, rnd);
+    const refill = rollContainerLootRefill(lootKind, lucky, rnd, today);
     contents.set(key, refill);
     lastLootedDay.delete(key);
     return { items: refill, outcome: 'refill', daysLeft: 0 };
   }
-  const fresh = rollContainerLoot(lootKind, lucky, rnd);
+  const fresh = rollContainerLoot(lootKind, lucky, rnd, 1, today);
   contents.set(key, fresh);
   return { items: fresh, outcome: 'fresh', daysLeft: 0 };
 }

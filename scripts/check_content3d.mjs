@@ -5,6 +5,9 @@
 // esbuild and rolled with a seeded RNG to pin loot rates — gun rates
 // MUST stay pistol 10%/container, shotgun 5%/container (no increase).
 //
+// loop7-seasonal: catalog 63 -> 67 (+4: bánh chưng, mứt Tết, áo mưa,
+// bao lì xì); recipes stay 19 (no new recipe).
+//
 // What it pins (numbers from 2D + Zomboid B41/vanilla):
 //  - ITEMS 28 -> 48: katana 70 DMG (mạnh nhất cận chiến), spear 45,
 //    crowbar 38, hammer 28, wrench 24, saw 22, torch 20, screwdriver 18.
@@ -65,7 +68,7 @@ const countEntries = (s, indent) => (s.match(new RegExp(`^${indent}\\{ id: '`, '
 
 // --- 1. Catalog sizes -------------------------------------------------------
 const itemsBlock = section(main3d, 'const ITEMS: Record<string, ItemDef> = {', '\n};');
-check('ITEMS has 64 entries (28 + 20 content + 11 forage/trap + 3 animals + 1 rain barrel + 1 alarm clock)', countIds(itemsBlock) === 64, String(countIds(itemsBlock)));
+check('ITEMS has 68 entries (28 + 20 content + 11 forage/trap + 3 animals + 1 rain barrel + 1 alarm clock + 4 seasonal)', countIds(itemsBlock) === 68, String(countIds(itemsBlock)));
 const occBlock = section(main3d, 'const OCCUPATIONS = [', '\n];');
 check('OCCUPATIONS has 9 entries (5 + 4)', countEntries(occBlock, '  ') === 9, String(countEntries(occBlock, '  ')));
 const traitBlock = section(main3d, 'const TRAITS = [', '\n];');
@@ -92,6 +95,12 @@ for (const id of ANIMAL_ITEMS) check(`ITEMS has animal item '${id}'`, itemsBlock
 check(`ITEMS has loop7 item 'alarm_clock'`, itemsBlock.includes(`id: 'alarm_clock'`));
 check('alarm clock weighs 1.0 (vanilla)', itemsBlock.includes(`alarm_clock: { id: 'alarm_clock'`) && itemsBlock.includes('weight: 1.0'));
 check('loot3d rolls alarm_clock on shelf/desk/counter', lootSrc.includes(`push('alarm_clock', 1)`));
+// loop7-seasonal: 4 món mới — bánh chưng/mứt Tết (ăn Tết), áo mưa
+// (chống ướt), bao lì xì (mở ra đồ nhỏ). Hiệu ứng thật của chúng
+// được pin ở scripts/check_seasonal3d.mjs (ăn +40/+15, chặn ướt
+// 70%, mở lì xì, hỏng 4 ngày); ở đây chỉ pin "có trong catalog".
+const SEASONAL_ITEMS = ['banh_chung', 'mut_tet', 'raincoat', 'li_xi'];
+for (const id of SEASONAL_ITEMS) check(`ITEMS has seasonal item '${id}'`, itemsBlock.includes(`id: '${id}'`));
 const NEW_OCC = ['farmer', 'chef', 'nurse', 'electrician'];
 for (const id of NEW_OCC) check(`OCCUPATIONS has '${id}'`, occBlock.includes(`id: '${id}'`));
 const NEW_TRAITS = ['brave', 'cowardly', 'fast_reader', 'outdoorsman', 'light_eater', 'handy'];
@@ -215,8 +224,8 @@ check('loot3d keeps the loop1 seed/worm rolls (farming untouched)',
 // --- 10. README documents the new catalog ----------------------------------
 {
   const readme = readFileSync('README.md', 'utf8');
-  check('README: 48 món / 9 nghề / 12 trait / 15 công thức',
-    readme.includes('48 món') && readme.includes('9 nghề') && readme.includes('12 trait') && readme.includes('15 công thức'));
+  check('README: 67 món / 9 nghề / 12 trait / 19 công thức',
+    readme.includes('67 món') && readme.includes('9 nghề') && readme.includes('12 trait') && readme.includes('19 công thức'));
   check('README lists the new occupations + traits',
     readme.includes('Nông dân') && readme.includes('Đầu bếp') && readme.includes('Y tá')
     && readme.includes('Thợ điện') && readme.includes('Dũng cảm') && readme.includes('Dân dã'));

@@ -271,6 +271,26 @@ export interface RadioTickResult {
   wentSilent: boolean;
 }
 
+// loop7-seasonal: đài Knox nhắc mùa/Tết trong tin thời tiết —
+// câu nhắc chỉ là flavor (không hứa hẹn gameplay ngoài loot theo
+// mùa đã có trong tủ), tính từ lịch thật (ngày 1 = 1/1/2026).
+import { gameDateForDay, isTetDay } from './seasonal3d';
+
+/** Câu nhắc mùa/Tết gắn cuối mỗi bản tin thời tiết. */
+export function seasonalWeatherSuffix(day: number): string {
+  if (isTetDay(day)) {
+    return ' 🧧 Tết đang về — nhà dân khắp Hà Nội có bánh chưng, mứt Tết trong tủ, ra đường nhớ để ý đèn lồng đỏ.';
+  }
+  const gd = gameDateForDay(day);
+  if (gd.humid) {
+    return ' Đang mùa nồm ẩm Hà Nội — trời ẩm, đồ ăn trong tủ nhanh ôi hơn, thuốc cảm trong tủ thuốc cũng nhiều hơn thường lệ.';
+  }
+  if (gd.season === 'rainy') {
+    return ' Đang mùa mưa Hà Nội — áo mưa trong tủ nhà dân nhiều hơn thường lệ, đồ khô thì ít hơn một chút.';
+  }
+  return ' Đang mùa lạnh/khô Hà Nội — tủ quần áo nhà dân có nhiều vải ấm, cà-phê nóng cũng nhiều hơn thường lệ.';
+}
+
 /** Soạn 1 bản tin theo loại. `day`/`hour` là thời điểm phát. */
 export function buildBroadcastText(kind: BroadcastKind, ctx: RadioCtx, day: number, hour: number): string {
   switch (kind) {
@@ -291,16 +311,18 @@ export function buildBroadcastText(kind: BroadcastKind, ctx: RadioCtx, day: numb
     case 'power':
       return `⚡ CẢNH BÁO LƯỚI ĐIỆN: Đài thông báo lưới điện và nước sạch toàn thành phố sẽ BỊ CẮT vào ngày ${RADIO3D.powerCutDay}. Hãy tích trữ nước uống ngay và chuẩn bị máy phát điện nếu có!`;
     case 'weather': {
+      // loop7-seasonal: mọi bản tin thời tiết đều gắn câu nhắc mùa/Tết.
+      const suffix = seasonalWeatherSuffix(day);
       if (ctx.raining) {
-        return `🌦️ DỰ BÁO THỜI TIẾT (ngày ${day} ${hour}h): Trời đang mưa ở Hà Nội — mưa làm zombie chậm lại đôi chút nhưng tầm nhìn của bạn cũng kém đi. ${ctx.rainTomorrow ? 'Ngày mai trời vẫn có mưa.' : 'Ngày mai trời sẽ tạnh.'}`;
+        return `🌦️ DỰ BÁO THỜI TIẾT (ngày ${day} ${hour}h): Trời đang mưa ở Hà Nội — mưa làm zombie chậm lại đôi chút nhưng tầm nhìn của bạn cũng kém đi. ${ctx.rainTomorrow ? 'Ngày mai trời vẫn có mưa.' : 'Ngày mai trời sẽ tạnh.'}${suffix}`;
       }
       if (ctx.rainToday && hour < 6) {
-        return `🌦️ DỰ BÁO THỜI TIẾT (ngày ${day} ${hour}h): Đài dự báo sáng nay sẽ có mưa ở Hà Nội. Hãy tranh thủ làm việc ngoài trời trước khi mưa tới.`;
+        return `🌦️ DỰ BÁO THỜI TIẾT (ngày ${day} ${hour}h): Đài dự báo sáng nay sẽ có mưa ở Hà Nội. Hãy tranh thủ làm việc ngoài trời trước khi mưa tới.${suffix}`;
       }
       if (ctx.rainTomorrow) {
-        return `🌦️ DỰ BÁO THỜI TIẾT (ngày ${day} ${hour}h): Hôm nay trời quang, nhưng đài dự báo NGÀY MAI sẽ có mưa. Chuẩn bị chỗ trú và đồ khô từ bây giờ.`;
+        return `🌦️ DỰ BÁO THỜI TIẾT (ngày ${day} ${hour}h): Hôm nay trời quang, nhưng đài dự báo NGÀY MAI sẽ có mưa. Chuẩn bị chỗ trú và đồ khô từ bây giờ.${suffix}`;
       }
-      return `🌦️ DỰ BÁO THỜI TIẾT (ngày ${day} ${hour}h): Trời quang, không mưa trong 12 giờ tới. Thời tiết thuận lợi để ra ngoài tìm đồ.`;
+      return `🌦️ DỰ BÁO THỜI TIẾT (ngày ${day} ${hour}h): Trời quang, không mưa trong 12 giờ tới. Thời tiết thuận lợi để ra ngoài tìm đồ.${suffix}`;
     }
     case 'herd': {
       if (ctx.herd) {

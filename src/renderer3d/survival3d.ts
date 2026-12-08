@@ -1,6 +1,7 @@
 // Pack A — Deep Survival Systems for 3D Hanoi Game:
 // Skills & XP, Sleep/Fatigue, Cooking/Raw Food, Temperature/Wetness/Seasons,
 // Power & Water Grid, Books/VHS, Exercise, and Deep Medical (Bleeding/Poison).
+import { ambientCForMonth, gameDateForDay, seasonNameForDay } from './seasonal3d';
 
 export type SkillKey = 'melee' | 'aiming' | 'crafting' | 'medical' | 'survival' | 'mechanics';
 
@@ -69,12 +70,14 @@ export function grantSkillXp(ds: DeepSurvivalState, key: SkillKey, amount: numbe
   return leveled ? `⭐ Lên cấp ${s.name} Lv.${s.level}!` : null;
 }
 
+// loop7-seasonal: mùa + nhiệt độ theo LỊCH DƯƠNG THẬT từ 1/1/2026
+// (xem seasonal3d.ts) — thay cho chu kỳ 28 ngày Xuân/Hè/Thu/Đông
+// xoay vòng mỗi 7 ngày trước đây (không khớp Hà Nội thật, không
+// bao giờ có Tết). Tên mùa: Nồm (tháng 2–4) / Mưa (5–10) / Lạnh
+// (11–4); nhiệt độ trung bình tháng Hà Nội 17–30°C.
 export function seasonForDay(day: number): { name: string; ambientC: number } {
-  const m = ((day - 1) % 28);
-  if (m < 7) return { name: 'Xuân', ambientC: 24 };
-  if (m < 14) return { name: 'Hè', ambientC: 33 };
-  if (m < 21) return { name: 'Thu', ambientC: 25 };
-  return { name: 'Đông', ambientC: 14 };
+  const gd = gameDateForDay(day);
+  return { name: seasonNameForDay(day), ambientC: ambientCForMonth(gd.month) };
 }
 
 export function tickDeepSurvival(
@@ -85,6 +88,9 @@ export function tickDeepSurvival(
   indoors: boolean,
   nearHeat: boolean,
   sprinting: boolean,
+  /** loop7-seasonal: tỉ lệ tốc độ ướt bị chặn (0..1) — áo mưa trong
+   *  túi chặn 0.7, không có thì 0 (mặc định giữ hành vi cũ). */
+  rainProtection = 0,
 ): { hpDelta: number; statusMsg: string | null } {
   // Power & water shutoff after Day 14 (classic Zomboid tension)
   ds.powerOn = day < 14 || nearHeat;
@@ -92,7 +98,8 @@ export function tickDeepSurvival(
 
   // Wetness & body temperature
   if (raining && !indoors) {
-    ds.wetness = Math.min(100, ds.wetness + dt * 6.5);
+    const prot = Math.max(0, Math.min(1, rainProtection));
+    ds.wetness = Math.min(100, ds.wetness + dt * 6.5 * (1 - prot));
   } else {
     ds.wetness = Math.max(0, ds.wetness - dt * (nearHeat ? 14 : indoors ? 6 : 2.5));
   }
