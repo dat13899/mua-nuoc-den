@@ -48,6 +48,7 @@ import { advanceColdForSleep, COLD3D, coldEventToast, coldHudText, feelsLikeCFor
 import { applyExerciseSession, carryBonusKgForStrength, EXERCISE3D, EXERCISES, exerciseBlocker, exerciseDef, freshExercise3d, isSore, meleeMultForStrength, registerExerciseSave, soreHudText, staminaMaxForFitness, type ExerciseId, type ExercisePlayer, type ExerciseSave, type ExerciseSaveHost } from './exercise3d';
 import { FUEL3D, defaultTankFor, fuelStationsForZone, registerFuelInteracts, registerFuelSave, stationPowered, tankFor, type FuelInteractHost, type FuelSaveHost } from './fuel3d';
 import { FIRE3D, applyDouse, fireCampfireWarnToast, fireHudText, fireMolotovToast, findHouseFire, isHouseBurnt, registerFireHourly, registerFireInteracts, registerFireSave, tryIgniteHouse, type FireHourlyHost, type FireInteractHost, type FireSaveHost, type HouseFire3D, type HouseFireStage } from './fire3d';
+import { SKILLBOOKS3D, applyReadingSession, freshSkillBooks3d, isSkillBookId, readingBlocker, registerSkillBooksSave, skillBookDef, skillBookProgressLabel, type SkillBooksSave, type SkillBooksSaveHost } from './skillbooks3d';
 import { BARRICADE3D, barricadeCheck, barricadesForZone, registerBarricadeSave, registerDoorInteracts, registerWallSave, registerWindowInteracts, wallsForZone, type BarricadeLive, type BarricadeSave, type BarricadeSaveHost, type HouseInteractHost, type PlacedWallSave, type WallSaveHost } from './build3d';
 import { prepareBarricadeStoreForLoad, prepareGeneratorStoreForLoad, prepareWallStoreForLoad } from './newgame3d';
 import {
@@ -302,6 +303,52 @@ const ITEMS: Record<string, ItemDef> = {
   fuel: { id: 'fuel', name: '⛽ Can xăng', weight: 1.8, kind: 'mat', desc: 'Đổ xăng xe [R], máy phát điện hoặc Molotov' },
   molotov: { id: 'molotov', name: '🔥 Chai xăng Molotov', weight: 0.7, kind: 'throwable', desc: 'Ném đốt cả đàn zombie' },
   skill_book: { id: 'skill_book', name: '📖 Sách kỹ năng', weight: 0.5, kind: 'book', desc: 'Đọc để nhận +120 XP kỹ năng' },
+  // Đợt 4 — sách kỹ năng theo kỹ năng/cấp (skillbooks3d.ts): 8 kỹ
+  // năng × 5 cấp (Sơ cấp Lv.1–2 → Bậc thầy Lv.9–10). Đọc theo buổi
+  // 60 phút trong túi [I] (nút Đọc), xong nhận XP lớn đúng kỹ năng
+  // đó; đọc dở giữ tiến độ, đọc xong vẫn giữ sách (đọc lại không
+  // cho XP). Sách thường `skill_book` trên vẫn giữ nguyên (đọc ngay
+  // +120 XP ngẫu nhiên).
+  book_melee_1: { id: 'book_melee_1', name: '📖 Sách Cận chiến (Sơ cấp)', weight: 0.5, kind: 'book', desc: 'Đọc 120 phút: +350 XP Cận chiến (Lv.1–2)' },
+  book_melee_2: { id: 'book_melee_2', name: '📖 Sách Cận chiến (Trung cấp)', weight: 0.5, kind: 'book', desc: 'Đọc 180 phút: +600 XP Cận chiến (Lv.3–4)' },
+  book_melee_3: { id: 'book_melee_3', name: '📖 Sách Cận chiến (Nâng cao)', weight: 0.5, kind: 'book', desc: 'Đọc 240 phút: +850 XP Cận chiến (Lv.5–6)' },
+  book_melee_4: { id: 'book_melee_4', name: '📖 Sách Cận chiến (Chuyên gia)', weight: 0.5, kind: 'book', desc: 'Đọc 300 phút: +1100 XP Cận chiến (Lv.7–8)' },
+  book_melee_5: { id: 'book_melee_5', name: '📖 Sách Cận chiến (Bậc thầy)', weight: 0.5, kind: 'book', desc: 'Đọc 360 phút: +650 XP Cận chiến (Lv.9–10)' },
+  book_aiming_1: { id: 'book_aiming_1', name: '📖 Sách Bắn súng (Sơ cấp)', weight: 0.5, kind: 'book', desc: 'Đọc 120 phút: +350 XP Bắn súng (Lv.1–2)' },
+  book_aiming_2: { id: 'book_aiming_2', name: '📖 Sách Bắn súng (Trung cấp)', weight: 0.5, kind: 'book', desc: 'Đọc 180 phút: +600 XP Bắn súng (Lv.3–4)' },
+  book_aiming_3: { id: 'book_aiming_3', name: '📖 Sách Bắn súng (Nâng cao)', weight: 0.5, kind: 'book', desc: 'Đọc 240 phút: +850 XP Bắn súng (Lv.5–6)' },
+  book_aiming_4: { id: 'book_aiming_4', name: '📖 Sách Bắn súng (Chuyên gia)', weight: 0.5, kind: 'book', desc: 'Đọc 300 phút: +1100 XP Bắn súng (Lv.7–8)' },
+  book_aiming_5: { id: 'book_aiming_5', name: '📖 Sách Bắn súng (Bậc thầy)', weight: 0.5, kind: 'book', desc: 'Đọc 360 phút: +650 XP Bắn súng (Lv.9–10)' },
+  book_crafting_1: { id: 'book_crafting_1', name: '📖 Sách Chế tạo (Sơ cấp)', weight: 0.5, kind: 'book', desc: 'Đọc 120 phút: +350 XP Chế tạo (Lv.1–2)' },
+  book_crafting_2: { id: 'book_crafting_2', name: '📖 Sách Chế tạo (Trung cấp)', weight: 0.5, kind: 'book', desc: 'Đọc 180 phút: +600 XP Chế tạo (Lv.3–4)' },
+  book_crafting_3: { id: 'book_crafting_3', name: '📖 Sách Chế tạo (Nâng cao)', weight: 0.5, kind: 'book', desc: 'Đọc 240 phút: +850 XP Chế tạo (Lv.5–6)' },
+  book_crafting_4: { id: 'book_crafting_4', name: '📖 Sách Chế tạo (Chuyên gia)', weight: 0.5, kind: 'book', desc: 'Đọc 300 phút: +1100 XP Chế tạo (Lv.7–8)' },
+  book_crafting_5: { id: 'book_crafting_5', name: '📖 Sách Chế tạo (Bậc thầy)', weight: 0.5, kind: 'book', desc: 'Đọc 360 phút: +650 XP Chế tạo (Lv.9–10)' },
+  book_medical_1: { id: 'book_medical_1', name: '📖 Sách Y tế (Sơ cấp)', weight: 0.5, kind: 'book', desc: 'Đọc 120 phút: +350 XP Y tế (Lv.1–2)' },
+  book_medical_2: { id: 'book_medical_2', name: '📖 Sách Y tế (Trung cấp)', weight: 0.5, kind: 'book', desc: 'Đọc 180 phút: +600 XP Y tế (Lv.3–4)' },
+  book_medical_3: { id: 'book_medical_3', name: '📖 Sách Y tế (Nâng cao)', weight: 0.5, kind: 'book', desc: 'Đọc 240 phút: +850 XP Y tế (Lv.5–6)' },
+  book_medical_4: { id: 'book_medical_4', name: '📖 Sách Y tế (Chuyên gia)', weight: 0.5, kind: 'book', desc: 'Đọc 300 phút: +1100 XP Y tế (Lv.7–8)' },
+  book_medical_5: { id: 'book_medical_5', name: '📖 Sách Y tế (Bậc thầy)', weight: 0.5, kind: 'book', desc: 'Đọc 360 phút: +650 XP Y tế (Lv.9–10)' },
+  book_survival_1: { id: 'book_survival_1', name: '📖 Sách Sinh tồn (Sơ cấp)', weight: 0.5, kind: 'book', desc: 'Đọc 120 phút: +350 XP Sinh tồn (Lv.1–2)' },
+  book_survival_2: { id: 'book_survival_2', name: '📖 Sách Sinh tồn (Trung cấp)', weight: 0.5, kind: 'book', desc: 'Đọc 180 phút: +600 XP Sinh tồn (Lv.3–4)' },
+  book_survival_3: { id: 'book_survival_3', name: '📖 Sách Sinh tồn (Nâng cao)', weight: 0.5, kind: 'book', desc: 'Đọc 240 phút: +850 XP Sinh tồn (Lv.5–6)' },
+  book_survival_4: { id: 'book_survival_4', name: '📖 Sách Sinh tồn (Chuyên gia)', weight: 0.5, kind: 'book', desc: 'Đọc 300 phút: +1100 XP Sinh tồn (Lv.7–8)' },
+  book_survival_5: { id: 'book_survival_5', name: '📖 Sách Sinh tồn (Bậc thầy)', weight: 0.5, kind: 'book', desc: 'Đọc 360 phút: +650 XP Sinh tồn (Lv.9–10)' },
+  book_mechanics_1: { id: 'book_mechanics_1', name: '📖 Sách Cơ khí (Sơ cấp)', weight: 0.5, kind: 'book', desc: 'Đọc 120 phút: +350 XP Cơ khí (Lv.1–2)' },
+  book_mechanics_2: { id: 'book_mechanics_2', name: '📖 Sách Cơ khí (Trung cấp)', weight: 0.5, kind: 'book', desc: 'Đọc 180 phút: +600 XP Cơ khí (Lv.3–4)' },
+  book_mechanics_3: { id: 'book_mechanics_3', name: '📖 Sách Cơ khí (Nâng cao)', weight: 0.5, kind: 'book', desc: 'Đọc 240 phút: +850 XP Cơ khí (Lv.5–6)' },
+  book_mechanics_4: { id: 'book_mechanics_4', name: '📖 Sách Cơ khí (Chuyên gia)', weight: 0.5, kind: 'book', desc: 'Đọc 300 phút: +1100 XP Cơ khí (Lv.7–8)' },
+  book_mechanics_5: { id: 'book_mechanics_5', name: '📖 Sách Cơ khí (Bậc thầy)', weight: 0.5, kind: 'book', desc: 'Đọc 360 phút: +650 XP Cơ khí (Lv.9–10)' },
+  book_strength_1: { id: 'book_strength_1', name: '📖 Sách Sức mạnh (Sơ cấp)', weight: 0.5, kind: 'book', desc: 'Đọc 120 phút: +350 XP Sức mạnh (Lv.1–2)' },
+  book_strength_2: { id: 'book_strength_2', name: '📖 Sách Sức mạnh (Trung cấp)', weight: 0.5, kind: 'book', desc: 'Đọc 180 phút: +600 XP Sức mạnh (Lv.3–4)' },
+  book_strength_3: { id: 'book_strength_3', name: '📖 Sách Sức mạnh (Nâng cao)', weight: 0.5, kind: 'book', desc: 'Đọc 240 phút: +850 XP Sức mạnh (Lv.5–6)' },
+  book_strength_4: { id: 'book_strength_4', name: '📖 Sách Sức mạnh (Chuyên gia)', weight: 0.5, kind: 'book', desc: 'Đọc 300 phút: +1100 XP Sức mạnh (Lv.7–8)' },
+  book_strength_5: { id: 'book_strength_5', name: '📖 Sách Sức mạnh (Bậc thầy)', weight: 0.5, kind: 'book', desc: 'Đọc 360 phút: +650 XP Sức mạnh (Lv.9–10)' },
+  book_fitness_1: { id: 'book_fitness_1', name: '📖 Sách Thể lực (Sơ cấp)', weight: 0.5, kind: 'book', desc: 'Đọc 120 phút: +350 XP Thể lực (Lv.1–2)' },
+  book_fitness_2: { id: 'book_fitness_2', name: '📖 Sách Thể lực (Trung cấp)', weight: 0.5, kind: 'book', desc: 'Đọc 180 phút: +600 XP Thể lực (Lv.3–4)' },
+  book_fitness_3: { id: 'book_fitness_3', name: '📖 Sách Thể lực (Nâng cao)', weight: 0.5, kind: 'book', desc: 'Đọc 240 phút: +850 XP Thể lực (Lv.5–6)' },
+  book_fitness_4: { id: 'book_fitness_4', name: '📖 Sách Thể lực (Chuyên gia)', weight: 0.5, kind: 'book', desc: 'Đọc 300 phút: +1100 XP Thể lực (Lv.7–8)' },
+  book_fitness_5: { id: 'book_fitness_5', name: '📖 Sách Thể lực (Bậc thầy)', weight: 0.5, kind: 'book', desc: 'Đọc 360 phút: +650 XP Thể lực (Lv.9–10)' },
   // loop2-content: +20 món (28 -> 48). Vũ khí theo vanilla/2D; đồ ăn/thuốc
   // có hiệu ứng thật trong useInventoryItem; vật liệu dùng cho công thức mới.
   katana: { id: 'katana', name: '🗡️ Katana', weight: 1.4, kind: 'weapon', desc: 'Kiếm Nhật sắc bén, sát thương cao (70 DMG)', dmg: 70, range: 3.4, cd: 0.5, melee: true, noise: 6 },
@@ -387,7 +434,7 @@ const TRAITS = [
   // renderCraftModal / effSurvivalLevel) — không trait trang trí.
   { id: 'brave', name: 'Dũng cảm', cost: -3, desc: 'Cận chiến +15% sát thương.' },
   { id: 'cowardly', name: 'Nhát gan', cost: +3, desc: 'Cận chiến −15% sát thương (+3 điểm).' },
-  { id: 'fast_reader', name: 'Đọc nhanh', cost: -2, desc: 'Đọc sách nhận +200 XP thay vì +120.' },
+  { id: 'fast_reader', name: 'Đọc nhanh', cost: -2, desc: 'Đọc sách nhanh hơn: sách thường +200 XP thay vì +120; sách theo kỹ năng đọc 90 phút mỗi buổi thay vì 60.' },
   { id: 'outdoorsman', name: 'Dân dã', cost: -3, desc: 'Câu cá cắn câu nhanh hơn, thu hoạch +1, cây lớn nhanh hơn.' },
   { id: 'light_eater', name: 'Ăn ít', cost: -2, desc: 'Đói chậm hơn một phần ba.' },
   { id: 'handy', name: 'Khéo tay', cost: -2, desc: 'Chế tạo nhận XP gấp rưỡi.' },
@@ -1376,6 +1423,10 @@ let coldStaminaMult = 1;
  *  ngày — sống trong 1 object giữ tham chiếu, save fragment đọc/ghi
  *  qua exerciseSaveHost. */
 let exerciseState: ExerciseSave = freshExercise3d();
+/** Trạng thái đọc sách (skillbooks3d): tiến độ đọc dở theo id sách
+ *  + sách đã đọc xong — save fragment đọc/ghi qua
+ *  skillBooksSaveHost. */
+let skillBooksState: SkillBooksSave = freshSkillBooks3d();
 /** Thể lực tối đa theo cấp Thể lực (đợt 3 — tập thể dục: 100 +
  *  5/cấp trên 1, Lv.10 = 145). Thay mọi trần 100 cứng của stamina. */
 function staminaMax(): number { return staminaMaxForFitness(deep.skills.fitness.level); }
@@ -3277,13 +3328,21 @@ function useInventoryItem(id: string): void {
     }
     playLootChime();
   } else if (def.kind === 'book') {
-    removeItem(id, 1);
-    const ks: SkillKey[] = ['melee', 'aiming', 'crafting', 'medical', 'survival', 'mechanics'];
-    const pick = ks[Math.floor(Math.random() * ks.length)];
-    // loop2-content: trait Đọc nhanh +200 XP thay vì +120.
-    const amt = state.traits.includes('fast_reader') ? 200 : 120;
-    addXp(pick, amt);
-    showToast(`📖 Đọc sách (+${amt} XP ${deep.skills[pick].name})`);
+    // Đợt 4 — sách kỹ năng theo kỹ năng/cấp: đọc theo buổi (giữ
+    // sách trong túi, đọc dở giữ tiến độ, đọc xong giữ sách nhưng
+    // đọc lại không cho XP). Sách thường `skill_book` cũ giữ nguyên
+    // hành vi cũ: đọc ngay, +120 XP ngẫu nhiên (+200 nếu Đọc nhanh).
+    if (isSkillBookId(id)) {
+      doReadBook(id);
+    } else {
+      removeItem(id, 1);
+      const ks: SkillKey[] = ['melee', 'aiming', 'crafting', 'medical', 'survival', 'mechanics'];
+      const pick = ks[Math.floor(Math.random() * ks.length)];
+      // loop2-content: trait Đọc nhanh +200 XP thay vì +120.
+      const amt = state.traits.includes('fast_reader') ? 200 : 120;
+      addXp(pick, amt);
+      showToast(`📖 Đọc sách (+${amt} XP ${deep.skills[pick].name})`);
+    }
   } else if (def.kind === 'throwable') {
     closeAllModals();
     combat.throwMolotov();
@@ -3329,8 +3388,9 @@ function renderInventoryModal(): void {
       ? Math.max(0, Math.ceil((RADIO3D.batteryMinutes - radio.listenedMin) / 60)
           + (countItem('battery') - 1) * (RADIO3D.batteryMinutes / 60))
       : 0;
+    const bookLbl = isSkillBookId(st.id) ? skillBookProgressLabel(skillBooksState, st.id) : '';
     return `<div class="inv-row">
-      <div><b>${d.name} ×${st.qty}${eq ? ' <span style="color:#7ef2a6">[Đang cầm]</span>' : ''}${wornLbl}${st.id === 'radio' && radio.listening ? ' <span style="color:#7ef2a6">[ĐANG NGHE]</span>' : ''}${spoilSuffix3D(st.id, cookingSpoil[st.id], state.day) ? ` <span style="color:#ffb86b">${spoilSuffix3D(st.id, cookingSpoil[st.id], state.day)}</span>` : ''}</b><small>${d.desc} · ${(d.weight * st.qty).toFixed(1)} kg${listenH > 0 ? ` · Nghe được thêm ~${listenH} giờ` : ''}</small></div>
+      <div><b>${d.name} ×${st.qty}${eq ? ' <span style="color:#7ef2a6">[Đang cầm]</span>' : ''}${wornLbl}${st.id === 'radio' && radio.listening ? ' <span style="color:#7ef2a6">[ĐANG NGHE]</span>' : ''}${spoilSuffix3D(st.id, cookingSpoil[st.id], state.day) ? ` <span style="color:#ffb86b">${spoilSuffix3D(st.id, cookingSpoil[st.id], state.day)}</span>` : ''}${bookLbl ? ` <span style="color:#7ef2a6">[${bookLbl}]</span>` : ''}</b><small>${d.desc} · ${(d.weight * st.qty).toFixed(1)} kg${listenH > 0 ? ` · Nghe được thêm ~${listenH} giờ` : ''}</small></div>
       <div class="inv-acts">
         ${actLbl ? `<button class="sm-btn ok" data-use="${st.id}">${actLbl}</button>` : ''}
         ${repairBtn}
@@ -3369,7 +3429,10 @@ function openLootModal(key: string, title: string, lootKind: string, bIdx?: numb
     // cache was wiped on every load/zone change). A fresh or refilled
     // roll clears the grey searched mark (incl. an old save's mark,
     // which has no day record and counts as never looted).
-    const res = openContainerLoot(containerLootCache, lootedContainers, key, lootKind, state.traits.includes('lucky'), state.day, Math.random, gridOn(powerGrid, state.zoneSlug, state.day));
+    // Đợt 4 — sách kỹ năng: truyền loại tòa nhà để kệ sách ở
+    // trường học (cat 'school') roll sách nhiều hơn + luôn là
+    // sách theo kỹ năng (xem loot3d.rollContainerLoot).
+    const res = openContainerLoot(containerLootCache, lootedContainers, key, lootKind, state.traits.includes('lucky'), state.day, Math.random, gridOn(powerGrid, state.zoneSlug, state.day), bIdx !== undefined && currentMap ? currentMap.buildings[bIdx].cat : '');
     if ((res.outcome === 'fresh' || res.outcome === 'refill') && bIdx !== undefined && fIdx !== undefined) {
       interiorMgr.markFurnitureUnsearched(bIdx, fIdx);
     }
@@ -5990,6 +6053,10 @@ const fireSaveHost: FireSaveHost = {
   fires: () => houseFires,
   setFires: (f) => { houseFires = f; },
 };
+const skillBooksSaveHost: SkillBooksSaveHost = {
+  skillbooks: () => skillBooksState,
+  setSkillBooks: (s) => { skillBooksState = s; },
+};
 const worldFlagsSaveHost: WorldFlagsSaveHost = {
   bunkers: () => worldMgr.bunkers,
   npcs: () => worldMgr.npcs,
@@ -6151,6 +6218,7 @@ function buildSaveCtx(fileSlug: string, restore: unknown): SaveCtx {
     cold: coldSaveHost,
     survivor: survivorSaveHost,
     exercise: exerciseSaveHost,
+    skillbooks: skillBooksSaveHost,
   };
 }
 
@@ -6237,6 +6305,7 @@ function registerAllSaveFragments(): void {
   registerSurvivorSave();
   registerExerciseSave();
   registerFireSave();
+  registerSkillBooksSave();
 }
 registerAllSaveFragments();
 
@@ -7430,6 +7499,36 @@ function doExercise(id: ExerciseId): void {
   showToast(`${def.name} xong! (${r.minutes} phút)${r.halfXp ? ' — tập quá 3 buổi/ngày nên chỉ được nửa XP' : ''}${r.soreApplied ? ' 🥵 Tập khi mệt quá nên bị ĐAU CƠ 6 giờ — tốc độ ×0,9!' : ''}`);
   closeAllModals();
   renderSkillsModal();
+  syncHud(); saveGame(true);
+}
+
+// --- Đọc sách kỹ năng (đợt 4 — skillbooks3d) ------------------------------
+// 1 lần bấm Đọc trong túi [I] = 1 buổi đọc (60 phút game, Đọc
+// nhanh 90 phút): kiểm gate qua readingBlocker (zombie <15 m /
+// đã đọc xong / chưa đủ cấp / đã quá cấp), cộng giờ game + tick
+// y tế như buổi tập / nấu ăn. Đọc dở thì tiến độ ở lại trong
+// skillBooksState (lưu save); đọc xong thì addXp đúng kỹ năng
+// của sách, sách vẫn giữ trong túi (đọc lại không cho XP).
+function doReadBook(id: string): void {
+  const def = skillBookDef(id);
+  if (!def) { showToast('📖 Không đọc được cuốn sách này.'); renderInventoryModal(); syncHud(); return; }
+  const zb = nearestLiveZombieWithin(SKILLBOOKS3D.zombieSafeRadiusM);
+  const blocker = readingBlocker(def, deep.skills[def.skill].level, skillBooksState, {
+    nearestZombieDistM: zb ? Math.hypot(zb.x - player.x, zb.z - player.z) : Infinity,
+  });
+  if (blocker) { showToast(blocker); renderInventoryModal(); syncHud(); return; }
+  const r = applyReadingSession(skillBooksState, def, state.traits.includes('fast_reader'));
+  state.gameMinutes += r.minutes;
+  if (state.gameMinutes >= 24 * 60) { state.gameMinutes -= 24 * 60; state.day++; showToast(`🌅 Ngày ${state.day} tại Hà Nội 2026`); }
+  if (advanceMedical(r.minutes)) { triggerGameOver('☣️ Chết vì nhiễm Knox'); closeAllModals(); syncHud(); saveGame(true); return; }
+  if (r.completed) {
+    addXp(def.skill, r.xp);
+    playLootChime();
+    showToast(`📖 Đọc xong ${def.name}! (+${r.xp} XP ${deep.skills[def.skill].name})`);
+  } else {
+    showToast(`📖 Đọc ${def.name}: ${r.progressAfter}/${def.minutes} phút — đọc tiếp khi rảnh.`);
+  }
+  renderInventoryModal();
   syncHud(); saveGame(true);
 }
 

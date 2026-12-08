@@ -81,6 +81,7 @@ export const AUTOTEST_NAMES = [
   'sheetrope',
   'fuel',
   'fire',
+  'skillbooks',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -2372,6 +2373,54 @@ export class Autotest3D {
     return atOk(`nhà A bén lửa -> burning 90% sau 3h -> [E] dập 2 chai tắt hẳn; nhà B cháy rụi sau 12h, save giữ burnt`);
   }
 
+  async autotestSkillBooks(): Promise<AutotestOutcome> {
+    // Giết hết zombie sẵn có để gate zombie không chặn các bước
+    // đọc (gate bỏ qua zombie chết — như các test khác).
+    for (const z of this.sim.zombies) z.alive = false;
+    this.h.addItem('book_melee_1', 1);
+    this.h.addItem('book_crafting_3', 1);
+    const m0 = this.h.deep.skills.melee;
+    if (m0.level !== 1 || m0.xp !== 0) return atFail(`đầu game Cận chiến phải Lv.1 0 XP, được Lv.${m0.level} ${m0.xp} XP`);
+    // 1) Gate zombie: 1 zombie sống cách 5m thì không đọc được,
+    // giờ game cũng không trôi.
+    const zb: SimZombie = { x: this.sim.player.x + 5, z: this.sim.player.z, vx: 0, vz: 0, hp: 70, maxHp: 70, speed: 3.0, kind: 'walker', scale: 1.0, alive: true, hitFlash: 0, atkCd: 0, phase: 0 };
+    this.sim.zombies.push(zb);
+    this.sim.zombieIndex.insert(this.sim.zombies.length - 1, zb.x, zb.z);
+    const minBefore = this.h.state.gameMinutes;
+    this.h.useInventoryItem('book_melee_1');
+    zb.alive = false;
+    if (this.h.deep.skills.melee.xp !== 0) return atFail('zombie 5m mà vẫn đọc được sách (phải bị chặn)');
+    if (this.h.state.gameMinutes !== minBefore) return atFail('bị zombie chặn đọc mà giờ game vẫn trôi');
+    // 2) Gate cấp: sách Nâng cao Chế tạo cần Lv.5, nhân vật mới Lv.1.
+    this.h.useInventoryItem('book_crafting_3');
+    if (!/Cần .* Lv\.5/.test(this.autotestLastToast())) return atFail(`sách quá cấp mà toast không báo cần Lv.5: "${this.autotestLastToast()}"`);
+    if (this.h.deep.skills.crafting.xp !== 0) return atFail('chưa đủ cấp mà vẫn đọc được sách Nâng cao');
+    // 3) Đọc 2 buổi (60 phút/buổi, sách Sơ cấp cần 120 phút):
+    // buổi 1 chưa xong (chưa cho XP), buổi 2 xong +350 XP.
+    this.h.useInventoryItem('book_melee_1');
+    if (this.h.deep.skills.melee.xp !== 0) return atFail('đọc buổi 1 chưa xong sách mà đã cho XP');
+    this.h.useInventoryItem('book_melee_1');
+    const m = this.h.deep.skills.melee;
+    // Gán qua : number để TS không thu hẹp xp thành literal 10
+    // sau check dưới (so sánh tiếp ở bước 4 sẽ báo TS2367).
+    const mLevel: number = m.level;
+    const mXp: number = m.xp;
+    if (mLevel !== 3 || mXp !== 10) return atFail(`đọc xong Sơ cấp Cận chiến phải Lv.3 còn 10 XP (350 = 140 + 200 + 10 thừa), được Lv.${mLevel} ${mXp} XP`);
+    // Sách vẫn giữ trong túi sau khi đọc xong (không bị xóa).
+    if (this.h.countItem('book_melee_1') < 1) return atFail('đọc xong mà sách biến mất khỏi túi (phải giữ lại)');
+    // 4) Đọc lại sách đã xong không cho XP nữa.
+    this.h.useInventoryItem('book_melee_1');
+    const xpAfterReread: number = this.h.deep.skills.melee.xp;
+    if (xpAfterReread !== 10) return atFail('đọc lại sách đã xong mà vẫn cho XP');
+    if (!/Đã đọc xong/.test(this.autotestLastToast())) return atFail(`đọc lại mà toast không báo đã đọc xong: "${this.autotestLastToast()}"`);
+    // 5) Save giữ sách đã đọc (autosave + readSave).
+    this.h.autosaveTick();
+    const sv = this.h.readSave();
+    const read = (sv?.skillbooks as { read?: string[] } | undefined)?.read ?? [];
+    if (!read.includes('book_melee_1')) return atFail(`save không giữ sách đã đọc: ${JSON.stringify(sv?.skillbooks)}`);
+    return atOk('zombie 5m chặn đọc; sách Nâng cao chặn ở Lv.1 (cần Lv.5); đọc 2 buổi xong Sơ cấp Cận chiến +350 XP (Lv.1→Lv.3, thừa 10 XP), sách vẫn trong túi; đọc lại không cho XP; save giữ read: [book_melee_1]');
+  }
+
   /** loop12-A3: quần áo & giáp — mặc/tháo 4 slot, ấm/ướt, roll đỡ
    *  cắn thật bằng zombie sống, độ bền + vá, save/load giữ đồ mặc. */
   async autotestClothing(): Promise<AutotestOutcome> {
@@ -2490,6 +2539,7 @@ export class Autotest3D {
     sheetrope: () => this.autotestSheetrope(),
     fuel: () => this.autotestFuel(),
     fire: () => this.autotestFire(),
+    skillbooks: () => this.autotestSkillBooks(),
   };
 
   async runAutotest(param: string): Promise<void> {

@@ -51,6 +51,7 @@
 //     trừ cốp xe 'trunk') roll thêm bánh chưng 40%, mứt Tết 35%,
 //     bao lì xì 25% — ngoài tuần Tết tỉ lệ là 0.
 import { isHumidSeasonDay, isTetDay, seasonKeyForDay } from './seasonal3d';
+import { rollSkillBookId } from './skillbooks3d';
 import { registerInteract, type InteractCtx } from './interact3d';
 import { registerSaveFragment, type SaveCtx } from './save3d';
 export interface LootStack {
@@ -91,6 +92,10 @@ export function rollContainerLoot(
    *  tươi trong tủ lạnh đã hỏng (không roll raw_meat). Mặc định
    *  true giữ hành vi cũ cho caller chưa truyền. */
   powered = true,
+  /** Loại tòa nhà chứa tủ (MapBuilding.cat: 'school' = trường học
+   *  — kệ sách ở trường roll sách nhiều hơn + luôn là sách theo kỹ
+   *  năng; '' = không biết, giữ hành vi cũ). */
+  buildingCat = '',
 ): LootStack[] {
   const gunBonus = lucky ? 0.15 : 0;
   // loop7-seasonal: hệ số mùa (xem header). Nồm chồng lên lạnh nên
@@ -155,9 +160,16 @@ export function rollContainerLoot(
     if (hit(0.15)) push('tape', 1);
   } else if (lootKind === 'shelf' || lootKind === 'desk' || lootKind === 'counter') {
     // Shelf/desk/counter: always >= 1 of cloth / plank / book.
+    // Đợt 4 — sách kỹ năng (skillbooks3d): nhánh sách (30%) roll
+    // sách theo kỹ năng 60% / sách thường 40%; trường học là tủ
+    // sách thật — nhánh sách lên 55% và LUÔN là sách theo kỹ năng
+    // (tỉ lệ vải/ván/sách ngoài trường không đổi).
+    const clothCut = buildingCat === 'school' ? 0.25 : 0.4;
+    const plankCut = buildingCat === 'school' ? 0.45 : 0.7;
     const r = rnd();
-    if (r < 0.4) push('cloth', 1);
-    else if (r < 0.7) push('plank', 1);
+    if (r < clothCut) push('cloth', 1);
+    else if (r < plankCut) push('plank', 1);
+    else if (buildingCat === 'school' || rnd() < 0.6) push(rollSkillBookId(rnd), 1);
     else push('skill_book', 1);
     // loop2-content: đinh/bật lửa trên kệ bàn làm việc.
     if (hit(0.25)) push('nails', 2);
@@ -247,8 +259,10 @@ export function rollContainerLootRefill(
   day = 1,
   /** Lưới điện quận còn không — xem rollContainerLoot. */
   powered = true,
+  /** Loại tòa nhà chứa tủ — xem rollContainerLoot. */
+  buildingCat = '',
 ): LootStack[] {
-  return rollContainerLoot(lootKind, lucky, rnd, LOOT_REFILL_SCALE, day, powered);
+  return rollContainerLoot(lootKind, lucky, rnd, LOOT_REFILL_SCALE, day, powered, buildingCat);
 }
 
 // --- Per-container loot book (pure state machine) -----------------------
@@ -284,6 +298,8 @@ export function openContainerLoot(
   rnd: () => number = Math.random,
   /** Lưới điện quận còn không (power3d.gridOn) — xem rollContainerLoot. */
   powered = true,
+  /** Loại tòa nhà chứa tủ — xem rollContainerLoot. */
+  buildingCat = '',
 ): { items: LootStack[]; outcome: ContainerLootOutcome; daysLeft: number } {
   let cached = contents.get(key);
   if (cached && cached.length === 0) {
@@ -298,7 +314,7 @@ export function openContainerLoot(
       // Refill replaces leftovers (2D GĐ13) — the old roll is gone.
       // loop7-seasonal: refill rolls with TODAY's season, not the
       // season of the first loot.
-      const refill = rollContainerLootRefill(lootKind, lucky, rnd, today, powered);
+      const refill = rollContainerLootRefill(lootKind, lucky, rnd, today, powered, buildingCat);
       contents.set(key, refill);
       lastLootedDay.delete(key);
       return { items: refill, outcome: 'refill', daysLeft: 0 };
@@ -307,12 +323,12 @@ export function openContainerLoot(
   }
   if (st.state === 'waiting') return { items: [], outcome: 'waiting', daysLeft: st.daysLeft };
   if (st.state === 'due') {
-    const refill = rollContainerLootRefill(lootKind, lucky, rnd, today, powered);
+    const refill = rollContainerLootRefill(lootKind, lucky, rnd, today, powered, buildingCat);
     contents.set(key, refill);
     lastLootedDay.delete(key);
     return { items: refill, outcome: 'refill', daysLeft: 0 };
   }
-  const fresh = rollContainerLoot(lootKind, lucky, rnd, 1, today, powered);
+  const fresh = rollContainerLoot(lootKind, lucky, rnd, 1, today, powered, buildingCat);
   contents.set(key, fresh);
   return { items: fresh, outcome: 'fresh', daysLeft: 0 };
 }

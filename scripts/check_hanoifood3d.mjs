@@ -53,7 +53,7 @@ check('main3d: bread eat branch exists (fresh +18/+2)',
 check('main3d: hot broth warms you on eat (dish.warm -> deep.tempC)',
   main3d.includes('if (dish.warm) deep.tempC = Math.min(37.8, deep.tempC + dish.warm)'), 'no warm apply');
 check('main3d: cook modal lists the bread spoil time', main3d.includes('bánh mì sau 3 ngày'), 'no spoil note');
-check('README: 87 món (83 + 4 Hanoi)', readme.includes('87 món') && readme.includes('4 món Hà Nội'), 'README not updated');
+check('README: 127 món (123 + 4 Hanoi)', readme.includes('127 món') && readme.includes('4 món Hà Nội'), 'README not updated');
 
 // --- 1. Bundle ---------------------------------------------------------------
 const outDir = tmpdir();
