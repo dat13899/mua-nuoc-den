@@ -65,6 +65,7 @@ export const AUTOTEST_NAMES = [
   'newgame',
   'door',
   'dog',
+  'cat',
   'autosave',
   'city',
   'streets',
@@ -197,6 +198,7 @@ export interface AutotestHost {
   modalBarter: HTMLElement;
   modalCraft: HTMLElement;
   modalDog: HTMLElement;
+  modalCat: HTMLElement;
   modalTrader: HTMLElement;
   promptEl: HTMLElement;
   toastWrap: HTMLElement;
@@ -1279,6 +1281,84 @@ export class Autotest3D {
     return atOk(`thuần sau ${feeds} lần cho ăn, đi theo (${distBefore.toFixed(1)}m → ${distAfter.toFixed(1)}m), túi 4 kg gửi/lấy đúng, Shift+[E] sai đi lượm xác 8m mang về +1 chai nước, sủa báo zombie, theo qua Phố Cổ, đói 0 bỏ đi`);
   }
 
+  /** Đợt 3 — mèo hoang thuần hóa (song song chó): cho ăn Cá tươi
+   *  tới khi thuần (tối đa 12 lần) → đi theo lượn quanh → modal
+   *  Máu 20/20 → zombie 5m thì kêu meo meo (KHÔNG kéo zombie) →
+   *  theo qua Phố Cổ → tua 17 giờ thì đói 0 bỏ đi thành hoang. */
+  async autotestCat(): Promise<AutotestOutcome> {
+    this.h.addItem('fish', 5);
+    // Dời NPC / thương nhân / người nhờ giúp / CHÓ ra xa để [E]
+    // không bị cướp (chó priority 15 cao hơn mèo 16).
+    for (const n of this.sim.worldMgr.npcs) { n.x += 500; n.z += 500; }
+    for (const d of this.sim.dogs) { d.x += 500; d.z += 500; }
+    if (this.h.traderAnchor) { this.h.traderAnchor.x += 500; this.h.traderAnchor.z += 500; }
+    if (this.h.questAnchor) { this.h.questAnchor.x += 500; this.h.questAnchor.z += 500; }
+    if (this.h.escapeAnchor) { this.h.escapeAnchor.x += 500; this.h.escapeAnchor.z += 500; }
+    const c = this.sim.cats.find((cc) => !cc.tamed && cc.alive && (cc.zone ?? this.h.state.zoneSlug) === this.h.state.zoneSlug);
+    if (!c) return atFail('không có mèo hoang nào trong quận để test (ensureCatsForZone phải spawn 2/quận)');
+    await this.autotestTeleport(this.h.state.zoneSlug, c.x + 1.5, c.z, 'mèo hoang');
+    await this.autotestFrames(3);
+    const p0 = this.autotestPrompt();
+    if (!/thuần hóa|Mèo hoang/.test(p0)) return atFail(`đứng sát mèo hoang mà prompt là "${p0}" (mong đợi thuần hóa)`);
+    // Cho ăn bằng đúng phím E cho tới khi thuần (tối đa 12 lần: 1
+    // vòng 4 lần là 99% thuần, vòng 2 gần như chắc chắn).
+    let feeds = 0;
+    while (!c.tamed && feeds < 12) {
+      if (this.h.countItem('fish') < 1 && this.h.countItem('raw_meat') < 1) this.h.addItem('fish', 5);
+      this.h.tryInteractE();
+      await this.autotestFrames(2);
+      feeds++;
+    }
+    if (!c.tamed) return atFail(`cho ăn ${feeds} lần Cá tươi mà mèo vẫn chưa thuần (tỉ lệ 30/50/70/90% mỗi vòng 4 lần)`);
+    // Đi theo (lượn quanh ở ~3,2m, không dính sát như chó): dịch
+    // người chơi đi 25m, lái tickCats như autotestDog lái tickDogs
+    // (headless ~1 fps nên không chờ wall-clock được).
+    const px0 = this.sim.player.x + 25, pz0 = this.sim.player.z;
+    const spot = this.h.debug.debugFindWalkable(this.sim.currentMap!, px0, pz0) ?? { x: px0, z: pz0 };
+    this.sim.player.x = spot.x; this.sim.player.z = spot.z;
+    this.h.playerGroup.position.set(this.sim.player.x, 0, this.sim.player.z);
+    const distBefore = Math.hypot(c.x - this.sim.player.x, c.z - this.sim.player.z);
+    let distAfter = distBefore;
+    for (let i = 0; i < 600; i++) {
+      this.h.worldSim.tickCats(0.05, i * 0.05);
+      distAfter = Math.hypot(c.x - this.sim.player.x, c.z - this.sim.player.z);
+      if (distAfter < 8) break;
+    }
+    await this.autotestFrames(2);
+    if (distAfter >= 8) return atFail(`mèo thuần không đi theo (cách ${distBefore.toFixed(1)}m → ${distAfter.toFixed(1)}m sau 30 giây game, mong đợi < 8m)`);
+    // Modal mèo: Máu 20/20.
+    await this.autotestTeleport(this.h.state.zoneSlug, c.x + 1.5, c.z, 'mèo thuần');
+    this.h.tryInteractE();
+    await this.autotestFrames(2);
+    if (this.h.modalCat.style.display !== 'flex') return atFail(`bấm E cạnh mèo thuần mà modal mèo không mở (toast: "${this.autotestLastToast()}")`);
+    if (!/Máu 20\/20/.test(this.h.modalCat.textContent ?? '')) { this.h.closeAllModals(); return atFail('modal mèo mở nhưng không hiện Máu 20/20'); }
+    this.h.closeAllModals();
+    // Kêu meo meo: đặt 1 zombie test cách mèo 5m, lái tickCats 1
+    // lần — toast phải có "meo meo" và KHÔNG kéo zombie (khác chó sủa).
+    await this.autotestTeleport(this.h.state.zoneSlug, c.x + 1.5, c.z, 'mèo thuần');
+    const zb: SimZombie = { x: c.x + 5, z: c.z, vx: 0, vz: 0, hp: 70, maxHp: 70, speed: 3.0, kind: 'walker', scale: 1.0, alive: true, hitFlash: 0, atkCd: 0, phase: Math.random() * Math.PI * 2 };
+    this.sim.zombies.push(zb);
+    this.sim.zombieIndex.insert(this.sim.zombies.length - 1, zb.x, zb.z); // S3
+    this.h.worldSim.tickCats(0.05, 0);
+    const meowed = /meo meo/.test(this.autotestLastToast());
+    const zi = this.sim.zombies.indexOf(zb);
+    if (zi >= 0) this.sim.zombies.splice(zi, 1);
+    if (!meowed) return atFail(`zombie trong 5m mà mèo không kêu meo meo (toast: "${this.autotestLastToast()}")`);
+    // Theo qua đổi quận: teleport sang quận khác, mèo thuần phải đi cùng.
+    await this.h.debug.debugTeleportSpawn('pho-co', 'Phố Cổ');
+    await this.autotestFrames(3);
+    if (c.zone !== 'pho-co') return atFail(`đổi quận mà mèo thuần không đi theo (zone=${c.zone})`);
+    if (Math.hypot(c.x - this.sim.player.x, c.z - this.sim.player.z) > 10) return atFail(`mèo thuần sang quận mới mà không ở cạnh người chơi (${Math.hypot(c.x - this.sim.player.x, c.z - this.sim.player.z).toFixed(1)}m)`);
+    // Đói: tua 17 giờ game (đói 100 − 6×17 < 0) → mèo bỏ đi thành hoang.
+    c.hunger = 100;
+    this.h.debug.advanceClockNatural(17 * 60);
+    const leaveToast = this.autotestLastToast();
+    await this.autotestFrames(3);
+    if (c.tamed) return atFail('tua 17 giờ game (đói 100 − 102) mà mèo thuần vẫn chưa bỏ đi');
+    if (!/bỏ đi vì đói/.test(leaveToast) && !this.sim.cats.includes(c)) return atFail(`mèo bỏ đi mà không có toast báo (toast: "${leaveToast}")`);
+    return atOk(`thuần sau ${feeds} lần cho ăn Cá tươi, đi theo (${distBefore.toFixed(1)}m → ${distAfter.toFixed(1)}m), modal Máu 20/20, kêu meo meo báo zombie 5m (không kéo zombie), theo qua Phố Cổ, đói 0 bỏ đi`);
+  }
+
   /** Pillar A1: rig khớp + zombie 3 phần + lén lút [Ctrl] (toggle).
    *  Dùng đúng hàm thật: toggleSneak, moveSpeed3d, zombieAi.step,
    *  performAttack (katana khởi đầu). */
@@ -2224,6 +2304,7 @@ export class Autotest3D {
     newgame: () => this.autotestNewGame(),
     door: () => this.autotestDoor(),
     dog: () => this.autotestDog(),
+    cat: () => this.autotestCat(),
     autosave: () => this.autotestAutosave(),
     city: () => this.autotestCity(),
     streets: () => this.autotestStreets(),

@@ -20,6 +20,7 @@ const build3d = readFileSync('src/renderer3d/build3d.ts', 'utf8'); // S6a: door/
 const multifloor3d = readFileSync('src/renderer3d/multifloor3d.ts', 'utf8'); // S6a: stairs entry lives here
 const barter3d = readFileSync('src/renderer3d/barter3d.ts', 'utf8'); // S6b: npc entry lives here
 const dog3d = readFileSync('src/renderer3d/dog3d.ts', 'utf8'); // S6b: dog entry lives here
+const cat3d = readFileSync('src/renderer3d/cat3d.ts', 'utf8'); // Đợt 3: cat entry lives here
 const vehicles3d = readFileSync('src/renderer3d/vehicles3d.ts', 'utf8'); // S6b: vehicle entry lives here
 const trader3d = readFileSync('src/renderer3d/trader3d.ts', 'utf8'); // S6c1: trader entry lives here
 const radioquest3d = readFileSync('src/renderer3d/radioquest3d.ts', 'utf8'); // S6c1: radioquest entry lives here
@@ -119,6 +120,7 @@ const regPairs = [
   ...multifloor3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
   ...barter3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
   ...dog3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+  ...cat3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
   ...vehicles3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
   ...trader3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
   ...radioquest3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
@@ -137,7 +139,7 @@ const regPairs = [
   ...fuel3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
 ].map((m) => [m[1], Number(m[2])]).sort((a, b) => a[1] - b[1]);
 const wantPairs = [
-  ['trader', 0], ['radioquest', 5], ['escape', 6], ['npc', 10], ['dog-fetch', 14], ['dog', 15],
+  ['trader', 0], ['radioquest', 5], ['escape', 6], ['npc', 10], ['dog-fetch', 14], ['dog', 15], ['cat', 16],
   ['bunker', 20], ['police-radio', 25], ['portal', 30], ['generator', 35],
   ['container', 40], ['supply-crate', 45], ['door', 50], ['fuel-pump', 51], ['sheet-rope', 54], ['window-unboard', 55],
   ['stairs', 58], ['fishing-reel', 60], ['vehicle', 70], ['trap', 80],
@@ -145,7 +147,7 @@ const wantPairs = [
   ['forage', 95], ['corpse', 96], ['alarm', 97], ['fishing-cast', 100],
 ];
 check(
-  'prompt: registry has exactly the 28 [E] entries in true handler order',
+  'prompt: registry has exactly the 29 [E] entries in true handler order',
   JSON.stringify(regPairs) === JSON.stringify(wantPairs),
   `got ${JSON.stringify(regPairs)}`,
 );

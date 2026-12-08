@@ -494,6 +494,19 @@ if (dog3d.status !== 0) {
   failed = true;
   console.log(`!! check_dog3d.mjs FAILED (exit ${dog3d.status})`);
 }
+// Mèo hoang thuần hóa 3D (đợt 3): mèo hoang 2/quận thuần bằng Cá
+// tươi (ưa thích) / Thịt tươi [E] (30% lần đầu, +20%/lần, tối đa
+// 4 lần), lượn quanh người chơi ở ~3,2m, kêu meo meo báo zombie
+// trong 15m (KHÔNG kéo zombie tới, khác chó sủa), bắt chuột mang
+// về 1 Thịt tươi mỗi 1–3 giờ (60%), HP 20, đói −6/giờ, đói 0 bỏ
+// đi, leo được tầng trên. Fail-on-old: FAILS on master 13ecfb8
+// (no cat3d.ts).
+console.log('\n=== check_cat3d.mjs ===');
+const cat3d = spawnSync(process.execPath, ['scripts/check_cat3d.mjs'], { stdio: 'inherit' });
+if (cat3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_cat3d.mjs FAILED (exit ${cat3d.status})`);
+}
 // Chó thuần tha đồ (loop13-dogfetch): Shift+[E] sai chó đi lượm xác
 // chưa lục / thùng chưa mở trong 30m, lấy 1 món nhẹ vừa túi 4 kg,
 // mang về cho người chơi (vào túi nếu vừa, không thì ở lại túi

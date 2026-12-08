@@ -12,6 +12,7 @@ import type { HouseInteractHost } from './build3d';
 import type { StairInteractHost } from './multifloor3d';
 import type { NpcInteractHost } from './barter3d';
 import type { DogInteractHost } from './dog3d';
+import type { CatInteractHost } from './cat3d';
 import type { VehicleInteractHost } from './vehicles3d';
 import type { TraderInteractHost } from './trader3d';
 import type { QuestInteractHost } from './radioquest3d';
@@ -85,6 +86,9 @@ export interface InteractCtx {
   /** Dog [E] host (dog3d.ts, S6b) — chỉ entry 'dog' dùng: chó
    *  trong tầm + cho ăn/thuần + mở modal chó. */
   dog?: DogInteractHost;
+  /** Cat [E] host (cat3d.ts, đợt 3) — chỉ entry 'cat' dùng: mèo
+   *  trong tầm + cho ăn/thuần + mở modal mèo. */
+  cat?: CatInteractHost;
   /** Vehicle [E] host (vehicles3d.ts, S6b) — chỉ entry 'vehicle'
    *  dùng: xe trong tầm + kích điện + mở menu xe. */
   vehicle?: VehicleInteractHost;

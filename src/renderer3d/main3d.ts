@@ -90,8 +90,14 @@ import {
   wildDogCountForZone,
   type DogFetchSource, type DogHourlyHost, type DogInteractHost, type DogSaveHost, type DogState,
 } from './dog3d';
+// Đợt 3 — mèo hoang thuần hóa (pure module, mẫu dog3d.ts).
+import {
+  CAT3D, feedCat3D, feedTamedCat3D, newCat3D, registerCatHourly, registerCatInteracts, registerCatSave,
+  releaseCat3D, wildCatCountForZone,
+  type CatHourlyHost, type CatInteractHost, type CatSaveHost, type CatState,
+} from './cat3d';
 import { Coop3DManager, initMobileTouch3D } from './mobileAndCoop3d';
-import { playBark, playGunshot, playHitThud, playHurt, playLootChime, playMeleeSwing } from './sfx3d';
+import { playBark, playGunshot, playHitThud, playHurt, playLootChime, playMeleeSwing, playMeow } from './sfx3d';
 import { NOISE_RADIUS_3D, ZAI, ZombieAi3D, segmentCrossesBlocked, type AiEvent, type AiWorld } from './zombieAi3d';
 import { createSpatialIndex, type SpatialIndex } from './spatial3d';
 import {
@@ -436,6 +442,8 @@ const modalBarter = document.getElementById('modal-barter')!;
 const modalTrader = document.getElementById('modal-trader')!;
 // loop10-dog: modal chó đồng hành (modal-dog trong index.html).
 const modalDog = document.getElementById('modal-dog')!;
+// Đợt 3 — modal mèo đồng hành (modal-cat trong index.html).
+const modalCat = document.getElementById('modal-cat')!;
 const modalSleep = document.getElementById('modal-sleep')!;
 const modalPause = document.getElementById('modal-pause')!;
 const modalGameOver = document.getElementById('modal-gameover')!;
@@ -1659,6 +1667,19 @@ let nextDogId = 1;
 let dogVersion = 0;
 /** THREE group per live dog (id → mesh), owned by main3d. */
 const dogMeshes = new Map<number, THREE.Group>();
+
+// --- Companion cats (đợt 3) -------------------------------------------
+// Mèo hoang (2/quận) thuần bằng Cá tươi / Thịt tươi [E]; mèo thuần
+// lượn quanh người chơi, kêu meo meo báo zombie (không kéo zombie
+// tới, khác chó sủa), thỉnh thoảng bắt chuột mang về 1 Thịt tươi,
+// leo được tầng trên. Mèo sống trong `cats` ở main3d — KHÔNG vào
+// worldMgr (clearAll() mỗi loadZone sẽ wipe), như chó.
+let cats: CatState[] = [];
+let nextCatId = 1;
+/** Bump on any cat change so the [E] prompt re-reads cat state. */
+let catVersion = 0;
+/** THREE group per live cat (id → mesh), owned by main3d. */
+const catMeshes = new Map<number, THREE.Group>();
 /** Loud noises this frame (gunshots / molotov) — sleeping animals
  *  in worldMgr.update wake on them; cleared right after the update. */
 let noiseEvents: { x: number; z: number; radius: number }[] = [];
@@ -2292,6 +2313,7 @@ const sim: Sim = {
   get playerFloor() { return playerFloor; },
   get zombies() { return zombies; },
   get dogs() { return dogs; },
+  get cats() { return cats; },
   get farmPlots() { return farmPlots; },
   get forageTraps() { return forageTraps; },
   get rainBarrels() { return rainBarrels; },
@@ -2320,8 +2342,12 @@ const sim: Sim = {
   set barrelVersion(v: number) { barrelVersion = v; },
   get dogVersion() { return dogVersion; },
   set dogVersion(v: number) { dogVersion = v; },
+  get catVersion() { return catVersion; },
+  set catVersion(v: number) { catVersion = v; },
   get activeDog() { return activeDog; },
   set activeDog(d: DogState | null) { activeDog = d; },
+  get activeCat() { return activeCat; },
+  set activeCat(c: CatState | null) { activeCat = c; },
 };
 
 const worldSimHost: WorldSimHost = {
@@ -2338,6 +2364,7 @@ const worldSimHost: WorldSimHost = {
   refreshBarrelVisuals,
   playBark,
   playHurt,
+  playMeow,
   removeDogMesh,
   syncDogMesh: (d, elapsed) => {
     const m = dogMeshes.get(d.id);
@@ -2349,6 +2376,18 @@ const worldSimHost: WorldSimHost = {
     const ring = m.userData.ring as THREE.Mesh | undefined;
     if (ring) ring.visible = d.tamed;
   },
+  removeCatMesh,
+  syncCatMesh: (c, elapsed) => {
+    const m = catMeshes.get(c.id);
+    if (!m) return;
+    const moving = Math.hypot(c.vx, c.vz) > 0.1;
+    const bob = moving ? Math.abs(Math.sin(elapsed * 10 + c.phase)) * 0.05 : 0;
+    m.position.set(c.x, bob, c.z);
+    if (moving) m.rotation.y = Math.atan2(c.vx, c.vz);
+    const ring = m.userData.ring as THREE.Mesh | undefined;
+    if (ring) ring.visible = c.tamed;
+  },
+  deliverCatch: (c) => deliverCatCatch(c),
   itemName: (id) => ITEMS[id]?.name ?? id,
   fetchTake: (d, key) => fetchTakeFromSource(d, key),
   deliverFetch: (d, itemId) => deliverFetchToPlayer(d, itemId),
@@ -2687,7 +2726,7 @@ function discardBadSave(): boolean {
 }
 
 // --- Modal Management -------------------------------------------------------
-const ALL_MODALS = [modalInv, modalLoot, modalVehicle, modalHealth, modalSkills, modalCraft, modalCook, modalRadio, modalBarter, modalTrader, modalDog, modalSleep, modalPause, modalGameOver, modalWin];
+const ALL_MODALS = [modalInv, modalLoot, modalVehicle, modalHealth, modalSkills, modalCraft, modalCook, modalRadio, modalBarter, modalTrader, modalDog, modalCat, modalSleep, modalPause, modalGameOver, modalWin];
 function closeAllModals(): void {
   for (const m of ALL_MODALS) m.style.display = 'none';
   activeLootTarget = null;
@@ -4295,6 +4334,99 @@ function nearestDog(): DogState | undefined {
   return best;
 }
 
+// --- Companion cats (đợt 3) -------------------------------------------
+// Mèo hoang (2/quận) thuần bằng Cá tươi / Thịt tươi [E]; mèo thuần
+// lượn quanh người chơi, kêu meo meo báo zombie (không kéo zombie
+// tới), thỉnh thoảng bắt chuột mang về 1 Thịt tươi, leo được tầng
+// trên. Mesh hộp xám tự dựng (không asset mới), nhỏ hơn chó.
+
+function makeCatMesh(): THREE.Group {
+  const g = new THREE.Group();
+  const coat = new THREE.MeshLambertMaterial({ color: 0x9a9a9a });
+  const dark = new THREE.MeshLambertMaterial({ color: 0x5a5a5a });
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.22, 0.2), coat);
+  body.position.y = 0.32;
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.2, 0.2), coat);
+  head.position.set(0.32, 0.48, 0);
+  const earL = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.12, 0.05), dark);
+  earL.position.set(0.3, 0.62, 0.07);
+  earL.rotation.z = 0.15;
+  const earR = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.12, 0.05), dark);
+  earR.position.set(0.3, 0.62, -0.07);
+  earR.rotation.z = 0.15;
+  const tail = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.34, 0.06), dark);
+  tail.position.set(-0.3, 0.5, 0);
+  tail.rotation.z = -0.35;
+  g.add(body, head, earL, earR, tail);
+  for (const [lx, lz] of [[0.18, 0.07], [0.18, -0.07], [-0.18, 0.07], [-0.18, -0.07]] as const) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.2, 0.06), dark);
+    leg.position.set(lx, 0.1, lz);
+    g.add(leg);
+  }
+  // Vòng xanh lá dưới chân = mèo ĐÃ thuần (như vòng chó/NPC) —
+  // mèo hoang không có vòng, nhận ra ngay từ xa.
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(0.36, 0.5, 18),
+    new THREE.MeshBasicMaterial({ color: 0x2ecc71, side: THREE.DoubleSide }),
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.05;
+  ring.visible = false;
+  g.add(ring);
+  g.userData.ring = ring;
+  return g;
+}
+
+function removeCatMesh(id: number): void {
+  const m = catMeshes.get(id);
+  if (!m) return;
+  scene.remove(m);
+  m.traverse((o) => { if ((o as THREE.Mesh).geometry) (o as THREE.Mesh).geometry.dispose(); });
+  catMeshes.delete(id);
+}
+
+/** Rebuild cat meshes for the current zone (visibility + ring by
+ *  tamed state). Stale meshes (dead / removed cats) are dropped. */
+function refreshCatMeshes(): void {
+  const alive = new Set(cats.filter((c) => c.alive).map((c) => c.id));
+  for (const [id] of [...catMeshes]) if (!alive.has(id)) removeCatMesh(id);
+  for (const c of cats) {
+    if (!c.alive) continue;
+    let m = catMeshes.get(c.id);
+    if (!m) {
+      m = makeCatMesh();
+      scene.add(m);
+      catMeshes.set(c.id, m);
+    }
+    m.visible = (c.zone ?? state.zoneSlug) === state.zoneSlug;
+    m.position.set(c.x, 0, c.z);
+    const ring = m.userData.ring as THREE.Mesh | undefined;
+    if (ring) ring.visible = c.tamed;
+  }
+}
+
+/** Nearest live cat in this zone within [E] reach. */
+function nearestCat(): CatState | undefined {
+  let best: CatState | undefined;
+  let bestD = Infinity;
+  for (const c of cats) {
+    if (!c.alive || (c.zone ?? state.zoneSlug) !== state.zoneSlug) continue;
+    const dist = Math.hypot(c.x - player.x, c.z - player.z);
+    if (dist < CAT3D.interactReach && dist < bestD) {
+      best = c;
+      bestD = dist;
+    }
+  }
+  return best;
+}
+
+/** Mèo bắt được chuột: giao 1 Thịt tươi cho người chơi ('player')
+ *  hoặc túi đầy nên mèo tự ăn ('full'). */
+function deliverCatCatch(_c: CatState): 'player' | 'full' {
+  if (addItem(CAT3D.catchItemId, 1)) return 'player';
+  return 'full';
+}
+
 // --- Dog fetch (loop13-dogfetch) -------------------------------------------
 // Nguồn lượm của chó: xác zombie chưa lục hết + thùng tiếp tế chưa
 // mở, NGOÀI TRỜI, cùng quận, trong DOG3D.fetchRadius từ người chơi.
@@ -4451,6 +4583,33 @@ function ensureDogsForZone(zone: string): void {
   refreshDogMeshes();
 }
 
+/** Zone-entry cat bookkeeping (đợt 3 — như chó): mèo thuần đi theo
+ *  người chơi qua đổi quận (zone ghi lại + dịch tới cạnh người
+ *  chơi), mèo hoang top-up 2/quận. Mèo hoang spawn cùng điểm road
+ *  như chó (pickDogSpawnSpot — chỉ là điểm đường ≥30m, không phải
+ *  riêng chó). */
+function ensureCatsForZone(zone: string): void {
+  if (!currentMap) return;
+  let slot = 0;
+  for (const c of cats) {
+    if (!c.alive || !c.tamed) continue;
+    c.zone = zone;
+    const a = slot++ * 2.1 + 0.6;
+    c.x = player.x + Math.cos(a) * (CAT3D.prowlRadius + 0.8);
+    c.z = player.z + Math.sin(a) * (CAT3D.prowlRadius + 0.8);
+    c.tx = c.x;
+    c.tz = c.z;
+  }
+  const need = CAT3D.perZone - wildCatCountForZone(cats, zone);
+  for (let i = 0; i < need; i++) {
+    const spot = pickDogSpawnSpot();
+    if (!spot) break;
+    cats.push(newCat3D(nextCatId++, spot.x, spot.z, zone, Math.random));
+  }
+  if (need > 0) catVersion++;
+  refreshCatMeshes();
+}
+
 /** Per-frame dog step (called from animate's playing gate, right
  *  after the zombie loop): follow/wander/flee + bark + zombie
  *  bites + mesh pose. Dead dogs drop their bag back into the
@@ -4598,6 +4757,65 @@ modalDog.addEventListener('click', (e) => {
     }
     renderDogModal();
     syncHud(); saveGame(true);
+  }
+});
+
+
+// --- Cat modal (đợt 3) ------------------------------------------------------
+let activeCat: CatState | null = null;
+
+function openCatModal(c: CatState): void {
+  activeCat = c;
+  closeAllModals();
+  modalCat.style.display = 'flex';
+  renderCatModal();
+}
+
+function renderCatModal(): void {
+  const c = activeCat;
+  if (!c) return;
+  document.getElementById('cat-title')!.textContent = `🐱 ${c.name} — Mèo đồng hành`;
+  document.getElementById('cat-sub')!.textContent =
+    `Máu ${c.hp}/${CAT3D.hpMax} · Đói ${Math.round(c.hunger)}/100${c.hunger <= 24 ? ' — SẮP ĐÓI, cho ăn Cá/Thịt tươi kẻo nó bỏ đi!' : ''} · Kêu meo báo zombie trong ${CAT3D.meowRadius}m (KHÔNG kéo zombie tới) · Bắt chuột mang về 1 Thịt tươi · Đói −${CAT3D.hungerPerHour}/giờ`;
+  const feedBtn = document.getElementById('btn-cat-feed') as HTMLButtonElement;
+  const fish = countItem('fish');
+  const meat = countItem('raw_meat');
+  feedBtn.disabled = fish <= 0 && meat <= 0;
+  const food = fish > 0 ? 'Cá tươi' : 'Thịt tươi';
+  feedBtn.textContent = `🐟 Cho ăn ${food} (+${CAT3D.hungerFeedRestore} Đói) — có Cá ${fish} / Thịt ${meat}`;
+}
+
+modalCat.addEventListener('click', (e) => {
+  const t = (e.target as HTMLElement).closest('button') as HTMLElement | null;
+  if (!t || !activeCat) return;
+  const c = activeCat;
+  if (t.id === 'btn-cat-feed') {
+    // Cá tươi ưu tiên (ưa thích, 50% thuần/vòng), Thịt tươi dự phòng.
+    const food = countItem('fish') > 0 ? 'fish' : 'raw_meat';
+    if (countItem(food) <= 0) return;
+    if (c.tamed) {
+      feedTamedCat3D(c);
+    } else {
+      const r = feedCat3D(c, Math.random());
+      if (r.tamed) showToast(`🐱 ${c.name} đã thuần! Nó sẽ lượn quanh bạn, kêu meo báo zombie và bắt chuột mang về.`);
+    }
+    removeItem(food, 1);
+    catVersion++;
+    renderCatModal();
+    playLootChime();
+    syncHud(); saveGame(true);
+    return;
+  }
+  if (t.id === 'btn-cat-release') {
+    releaseCat3D(c);
+    catVersion++;
+    closeAllModals();
+    activeCat = null;
+    refreshCatMeshes();
+    playLootChime();
+    showToast(`🚶 Đã thả ${c.name} về hoang dã — nó ở lại quận này, cho ăn lại được.`);
+    syncHud(); saveGame(true);
+    return;
   }
 });
 
@@ -4796,6 +5014,19 @@ const dogHost: DogInteractHost = {
   nowAbsMin: () => nowAbsMin(),
   fetchSources: (x, z, radius) => fetchSourcesNear(x, z, radius),
   startFetch: (d, src) => { startFetch3D(d, src, nowAbsMin()); dogVersion++; },
+};
+
+/** Đợt 3: host mèo cho entry 'cat' (cat3d.ts) — bind 1 lần ở đây,
+ *  gắn vào InteractCtx qua buildInteractCtx(). */
+const catHost: CatInteractHost = {
+  nearestCat: (_x, _z) => nearestCat() ?? null,
+  feed: (c, _food) => { const r = feedCat3D(c, Math.random()); catVersion++; return r; },
+  openModal: (c) => openCatModal(c),
+  removeItem: (id, qty) => removeItem(id, qty),
+  addXp: (n) => addXp('survival', n),
+  chime: () => playLootChime(),
+  toast: (msg) => showToast(msg),
+  persist: () => { syncHud(); saveGame(true); },
 };
 
 /** S6b: host xe cho entry 'vehicle' (vehicles3d.ts) — bind 1 lần
@@ -5064,6 +5295,7 @@ function buildInteractCtx(): InteractCtx {
     stairs: stairHost,
     npc: npcHost,
     dog: dogHost,
+    cat: catHost,
     vehicle: vehicleHost,
     trader: traderHost,
     quest: questHost,
@@ -5120,6 +5352,10 @@ const escapeHourlyHost: EscapeHourlyHost = {
 const dogHourlyHost: DogHourlyHost = {
   dogs: () => dogs,
   dogLeft: (_d) => { dogVersion++; refreshDogMeshes(); },
+};
+const catHourlyHost: CatHourlyHost = {
+  cats: () => cats,
+  catLeft: (_c) => { catVersion++; refreshCatMeshes(); },
 };
 const radioHourlyHost: RadioHourlyHost = {
   radio: () => radio,
@@ -5206,6 +5442,7 @@ function buildHourlyCtx(prevAbsMin: number, curHr: number): HourlyCtx {
     heli: heliHourlyHost,
     escape: escapeHourlyHost,
     dog: dogHourlyHost,
+    cat: catHourlyHost,
     radio: radioHourlyHost,
     zombiePop: zombiePopHourlyHost,
     power: powerHourlyHost,
@@ -5251,6 +5488,7 @@ function registerAllInteracts(): void {
   // 1b) loop10-dog: chó đồng hành — NGAY SAU NPC (cùng họ đồng hành).
   // S6b: entry sống trong dog3d.ts (registerDogInteracts).
   registerDogInteracts();
+  registerCatInteracts();
   // 2) Explore 2026 Civil Defense Bunker — hầm trú, +1 huyết thanh.
   // S6c1: entry sống trong world3d.ts (registerBunkerInteracts).
   registerBunkerInteracts();
@@ -5371,6 +5609,7 @@ function registerHourlyCallbacks(): void {
   registerHelicopterHourly();
   registerEscapeHourly();
   registerDogHourly();
+  registerCatHourly();
   registerRadioHourly();
   registerPowerHourly();
   registerColdHourly();
@@ -5527,6 +5766,11 @@ const dogSaveHost: DogSaveHost = {
   setNextDogId: (n) => { nextDogId = n; },
   knownItem: (id) => id in ITEMS,
 };
+const catSaveHost: CatSaveHost = {
+  cats: () => cats,
+  setCats: (c) => { cats = c; },
+  setNextCatId: (n) => { nextCatId = n; },
+};
 const rainBarrelSaveHost: RainBarrelSaveHost = {
   barrels: () => rainBarrels,
   setBarrels: (b) => { rainBarrels = b; },
@@ -5573,6 +5817,7 @@ function buildSaveCtx(fileSlug: string, restore: unknown): SaveCtx {
     fuelStations: fuelSaveHost,
     animals: animalSaveHost,
     dogs: dogSaveHost,
+    cats: catSaveHost,
     rainBarrels: rainBarrelSaveHost,
     zombiePop: zombiePopSaveHost,
     cold: coldSaveHost,
@@ -5650,6 +5895,7 @@ function registerAllSaveFragments(): void {
   registerPillar2Save();
   registerAnimalSave();
   registerDogSave();
+  registerCatSave();
   registerRainBarrelSave();
   registerSheetRopeSave();
   registerColdSave();
@@ -6323,6 +6569,7 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
   // teleport pass restore === null, chính là chỗ chó từng biến mất
   // nếu sống trong worldMgr).
   ensureDogsForZone(fileSlug);
+  ensureCatsForZone(fileSlug);
 
   playerGroup.position.set(player.x, 0, player.z);
   cam.targetX = player.x;
@@ -6556,6 +6803,11 @@ async function startNewCharacterRun(): Promise<void> {
   nextDogId = 1;
   dogVersion++;
   refreshDogMeshes();
+  // Đợt 3 — mèo: nhân vật mới không mang mèo cũ theo.
+  cats = [];
+  nextCatId = 1;
+  catVersion++;
+  refreshCatMeshes();
   // loop7-sleep: fresh character, không đêm sàn cũ / mốc rượu cũ /
   // giờ báo thức cũ.
   sleepSave = freshSleepSave3D();
@@ -7465,6 +7717,7 @@ function animate(): void {
     // + zombie cắn chó (chạy sau vòng zombie để alertZombies của
     // tiếng sủa tính trên vị trí zombie mới nhất).
     worldSim.tickDogs(dt, elapsed);
+    worldSim.tickCats(dt, elapsed);
   } else {
     // Not playing (dead, a modal is open, or back at the menu): the
     // prompt is only refreshed inside the gate above, so hide it here
@@ -7728,6 +7981,7 @@ const autotestHost: AutotestHost = {
   modalBarter,
   modalCraft,
   modalDog,
+  modalCat,
   modalTrader,
   promptEl,
   toastWrap,

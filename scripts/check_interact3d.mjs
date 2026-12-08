@@ -189,7 +189,7 @@ check('wire: no farmPromptText function left (prompts live in entries)',
   !main3d.includes('function farmPromptText'), 'farmPromptText still defined');
 check('wire: old prompt chain is gone (no nearTrader/nearF computation)',
   !main3d.includes('const nearTrader = (traderAnchor') && !main3d.includes('const nearF = (!nearNpc'), 'old chain still present');
-check('wire: registerAllInteracts registers exactly 25 entries (0 inline — all 25 live in feature modules)',
+check('wire: registerAllInteracts registers exactly 29 entries (0 inline — all 29 live in feature modules)',
   (main3d.match(/registerInteract\(\{/g) || []).length === 0 &&
   main3d.includes('registerTrapInteracts();') &&
   main3d.includes('registerContainerInteracts();') &&
@@ -198,6 +198,7 @@ check('wire: registerAllInteracts registers exactly 25 entries (0 inline — all
   main3d.includes('registerStairInteracts();') &&
   main3d.includes('registerNpcInteracts();') &&
   main3d.includes('registerDogInteracts();') &&
+  main3d.includes('registerCatInteracts();') &&
   main3d.includes('registerVehicleInteracts();') &&
   main3d.includes('registerTraderInteracts();') &&
   main3d.includes('registerQuestInteracts();') &&
@@ -223,6 +224,7 @@ check('wire: registerAllInteracts registers exactly 25 entries (0 inline — all
   readFileSync('src/renderer3d/barter3d.ts', 'utf8').includes("id: 'npc', priority: 10") &&
   readFileSync('src/renderer3d/dog3d.ts', 'utf8').includes("id: 'dog-fetch', priority: 14") &&
   readFileSync('src/renderer3d/dog3d.ts', 'utf8').includes("id: 'dog', priority: 15") &&
+  readFileSync('src/renderer3d/cat3d.ts', 'utf8').includes("id: 'cat', priority: 16") &&
   readFileSync('src/renderer3d/vehicles3d.ts', 'utf8').includes("id: 'vehicle', priority: 70") &&
   readFileSync('src/renderer3d/trader3d.ts', 'utf8').includes("id: 'trader', priority: 0") &&
   readFileSync('src/renderer3d/radioquest3d.ts', 'utf8').includes("id: 'radioquest', priority: 5") &&

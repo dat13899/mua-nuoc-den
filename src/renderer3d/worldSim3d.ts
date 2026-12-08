@@ -20,6 +20,7 @@ import {
   type AnimalKind3D,
 } from './animals3d';
 import { DOG3D, cancelFetch3D, tickDog3D, tickDogFetch3D, type DogState, type TickDogEvents3D } from './dog3d';
+import { CAT3D, tickCat3D, type CatState, type TickCatEvents3D } from './cat3d';
 import { advancePlots, isMature3D, type Plot3D } from './farming3d';
 import {
   advanceTraps, tickTrapDay, TRAP_KIND_NAME_3D,
@@ -55,9 +56,17 @@ export interface WorldSimHost {
   /** Âm thanh chó sủa / chó bị cắn. */
   playBark(): void;
   playHurt(): void;
+  /** Âm thanh mèo kêu meo meo (cảnh báo lặng, không kéo zombie). */
+  playMeow(): void;
   /** Xóa mesh chó (chết / đổi quận) + đồng bộ mesh chó mỗi frame. */
   removeDogMesh(id: number): void;
   syncDogMesh(d: DogState, elapsed: number): void;
+  /** Xóa mesh mèo (chết / đổi quận) + đồng bộ mesh mèo mỗi frame. */
+  removeCatMesh(id: number): void;
+  syncCatMesh(c: CatState, elapsed: number): void;
+  /** Mèo bắt được chuột: giao 1 Thịt tươi cho người chơi ('player')
+   *  hoặc túi đầy nên mèo tự ăn ('full'). */
+  deliverCatch(c: CatState): 'player' | 'full';
   /** Tên hiển thị của món đồ (catalog ITEMS trong main3d). */
   itemName(id: string): string;
   /** loop13-dogfetch: chó lấy 1 món nhẹ từ nguồn loot ngoài trời
@@ -357,6 +366,62 @@ export class WorldSim {
       // chờ kỳ autosave 20s (lấy/giao đồ đã tự lưu trong host).
       if (fetchEnded) {
         sim.dogVersion++;
+        this.host.saveGame(true);
+      }
+    }
+  }
+
+  /** Đợt 3 — mèo: mèo đi theo (lượn quanh người, LEO ĐƯỢC TẦNG
+   *  TRÊN — khác chó chờ ở chân cầu thang) / lang thang / bỏ chạy
+   *  + kêu meo meo báo zombie (KHÔNG kéo zombie tới, khác chó sủa)
+   *  + bắt chuột mang về + zombie cắn mèo (chạy sau vòng zombie). */
+  tickCats(dt: number, elapsed: number): void {
+    const map = this.sim.currentMap;
+    if (!map) return;
+    const sim = this.sim;
+    for (let i = sim.cats.length - 1; i >= 0; i--) {
+      const c = sim.cats[i];
+      if (!c.alive) {
+        this.host.removeCatMesh(c.id);
+        sim.cats.splice(i, 1);
+        sim.catVersion++;
+        continue;
+      }
+      if ((c.zone ?? sim.state.zoneSlug) !== sim.state.zoneSlug) continue;
+      const ev: TickCatEvents3D = tickCat3D(c, dt, {
+        px: sim.player.x,
+        pz: sim.player.z,
+        zombies: sim.zombies,
+        zombieIndex: sim.zombieIndex, // O2a: mèo tìm zombie gần nhất qua index, không quét toàn mảng
+        isBlocked: (x, z) => this.host.hitBuilding(x, z) || this.host.inWater(x, z),
+        nowAbsMin: this.nowAbsMin(),
+        rand: Math.random,
+        deliverCatch: (cc) => this.host.deliverCatch(cc),
+        toast: (m) => this.host.showToast(m),
+      });
+      if (ev.meow) {
+        this.host.playMeow();
+        this.host.showToast(`🐱 ${c.name} kêu meo meo! Có zombie trong ${CAT3D.meowRadius}m — nhưng tiếng mèo KHÔNG kéo zombie tới.`);
+      }
+      if (ev.died) {
+        this.host.showToast(`💀 ${c.name} đã chết — zombie cắn chết mèo của bạn!`);
+        this.host.playHurt();
+        this.host.removeCatMesh(c.id);
+        sim.cats.splice(i, 1);
+        sim.catVersion++;
+        if (sim.activeCat === c) {
+          sim.activeCat = null;
+          this.host.closeAllModals();
+        }
+        this.host.syncHud();
+        this.host.saveGame(true);
+        continue;
+      }
+      this.host.syncCatMesh(c, elapsed);
+      // Mèo vừa bắt được chuột mang về thì lưu ngay (đồ đã vào
+      // túi người qua host, không chờ kỳ autosave 20s).
+      if (ev.caught) {
+        sim.catVersion++;
         this.host.saveGame(true);
       }
     }
