@@ -300,8 +300,8 @@ assert(build.includes('function tryClimbWindow3D'), 'build3d phải có tryClimb
 assert(build.includes('if (host.nearestStairwell()) return false;'), 'tryWindowInteract3D phải nhường [E] cho cầu thang khi đứng ở cầu thang (không đập kính/leo thay vì lên tầng)');
 assert(main.includes('maybeTriggerHouseAlarm'), 'main3d phải có maybeTriggerHouseAlarm (đột nhập hú còi)');
 assert(main.includes("ev.type === 'doorBroken'") && count(main, 'maybeTriggerHouseAlarm(ev.bIdx') >= 2, 'zombie phá cửa + đập vỡ kính đều phải kích báo động');
-assert(main.includes('corpses,') && main.includes('alarms: houseAlarms'), 'saveGame phải ghi field corpses + alarms (optional, không bump v5)');
-assert(main.includes('mergeCorpseSave') && main.includes('mergeAlarmSave'), 'loadZone phải restore corpses + alarms');
+assert(pillar2Src.includes('corpses: ctx.corpses!.corpses()') && pillar2Src.includes('alarms: ctx.alarms!.alarms().filter((a) => !a.silenced'), 'saveGame phải ghi field corpses + alarms (optional, không bump v5)');
+assert(pillar2Src.includes('mergeCorpseSave([], data.corpses') && pillar2Src.includes('mergeAlarmSave([], data.alarms'), 'loadZone phải restore corpses + alarms');
 assert(main.includes('refreshCorpseVisuals()'), 'loadZone / newgame phải vẽ lại visual xác');
 assert(main.includes('tickPillar2()'), 'animate phải gọi tickPillar2 (dọn xác hết hạn + hú lại)');
 assert(main.includes('clearedShardsLive'), 'main3d phải giữ live set mảnh kính đã dọn');

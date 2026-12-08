@@ -234,9 +234,10 @@ assert(!supplyDropWillHappen(1), 'no supply drop on day 1 (no heli before day 2)
   const world = readFileSync('src/renderer3d/world3d.ts', 'utf8');
   const radio = readFileSync('src/renderer3d/radio3d.ts', 'utf8');
   const html = readFileSync('index.html', 'utf8');
+  const supplydrop3d = readFileSync('src/renderer3d/supplydrop3d.ts', 'utf8');
   // S7: the 14:00 drop lives in world3d.ts (registerHelicopterHourly).
   assert(world.includes('supplyDropWillHappen(day)') && world.includes('dropSupplyCrate()'), 'heli 14:00 trigger must call dropSupplyCrate when the day has a drop');
-  assert(main.includes('supplyDrops,') && main.includes('mergeSupplyDropSave'), 'saveGame must serialise the supplyDrops field and loadZone must merge it (old saves load with none)');
+  assert(supplydrop3d.includes('supplyDrops: ctx.supplyDrops!.crates()') && supplydrop3d.includes('mergeSupplyDropSave([], data.supplyDrops'), 'saveGame must serialise the supplyDrops field and loadZone must merge it (old saves load with none)');
   assert(main.includes('refreshSupplyDropVisuals()'), 'loadZone / new game must rebuild crate visuals (smoke column) per zone');
   assert(main.includes("Object.assign(ITEMS, SUPPLYDROP_ITEMS)"), 'knox_serum item must be merged into ITEMS like RADIO_ITEMS');
   assert(main.includes("if (id === 'knox_serum')") && main.includes('cureKnoxWithSerum(med3d)'), 'using knox_serum must cure Knox (and count 1/3 serum)');
@@ -248,7 +249,6 @@ assert(!supplyDropWillHappen(1), 'no supply drop on day 1 (no heli before day 2)
   // S6c2: supply-crate lives in supplydrop3d.ts — merge it too.
   const loot3d = readFileSync('src/renderer3d/loot3d.ts', 'utf8');
   const build3d = readFileSync('src/renderer3d/build3d.ts', 'utf8');
-  const supplydrop3d = readFileSync('src/renderer3d/supplydrop3d.ts', 'utf8');
   const regPairs = [
     ...main.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
     ...loot3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),

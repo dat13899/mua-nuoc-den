@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import type { GameMap } from '../mapData';
 import { insideAnyWater } from '../zombies';
 import { registerInteract, type InteractCtx } from './interact3d';
+import { registerSaveFragment, type SaveCtx } from './save3d';
 
 /** Một món đồ trong cốp xe — cùng hình dạng với InvStack của main3d
  *  nhưng khai báo ở đây để module này không phụ thuộc main3d. */
@@ -830,5 +831,23 @@ export function registerVehicleInteracts(): void {
     },
     canAct: () => true,
     act: (_t, ctx) => { tryVehicleInteract3D(ctx); },
+  });
+}
+
+// --- Save fragment (S8) -----------------------------------------------------
+// S8: field `vehicles` (tình trạng + chìa + cốp từng xe, khớp theo
+// chỉ số spawn) sống ở đây, đăng ký ở boot trong main3d.ts
+// (registerVehicleSave) — thay cho payload inline trong saveGame +
+// khối restore trong loadZone. Save cũ không có thì giữ tình trạng
+// vừa spawn (applySave bỏ qua khi không phải mảng).
+export interface VehicleSaveHost {
+  serialize(): unknown;
+  applySave(saves: unknown): void;
+}
+export function registerVehicleSave(): void {
+  registerSaveFragment({
+    id: 'vehicles', keys: ['vehicles'], phase: 'main',
+    save: (ctx: SaveCtx) => ({ vehicles: ctx.vehicles!.serialize() }),
+    restore: (data, ctx) => { ctx.vehicles!.applySave(data.vehicles); },
   });
 }

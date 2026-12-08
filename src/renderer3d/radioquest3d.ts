@@ -41,6 +41,7 @@ import { hashDay } from './radio3d';
 import { TRADER_SPOTS, resolveTraderAnchor, traderSpotIndexForDay, traderValue, type TraderAnchor } from './trader3d';
 import { mulberry32 } from '../iso';
 import { registerInteract, type InteractCtx } from './interact3d';
+import { registerSaveFragment, type SaveCtx } from './save3d';
 
 /** Hằng số nhiệm vụ qua đài. */
 export const QUEST3D = {
@@ -468,5 +469,23 @@ export function registerQuestInteracts(): void {
     },
     canAct: () => true,
     act: (_t, ctx) => { tryQuestInteract3D(ctx); },
+  });
+}
+
+// --- Save fragment (S8) -----------------------------------------------------
+// S8: field `radioQuest` (nhiệm vụ cứu trợ qua đài) sống ở đây, đăng
+// ký ở boot trong main3d.ts (registerQuestSave) — thay cho payload
+// inline trong saveGame + khối restore trong loadZone. Save cũ thiếu
+// thì không nhiệm vụ mở; ngày lệch thì ensureQuestForDay roll lại /
+// hết hạn ngay sau loadZone.
+export interface QuestSaveHost {
+  state(): RadioQuestState3D;
+  setState(s: RadioQuestState3D): void;
+}
+export function registerQuestSave(): void {
+  registerSaveFragment({
+    id: 'radioQuest', keys: ['radioQuest'], phase: 'main',
+    save: (ctx: SaveCtx) => ({ radioQuest: serializeQuest(ctx.quest!.state()) }),
+    restore: (data, ctx) => { ctx.quest!.setState(deserializeQuest(data.radioQuest)); },
   });
 }

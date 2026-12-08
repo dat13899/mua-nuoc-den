@@ -53,6 +53,7 @@ const {
 } = M;
 const weatherSrc = readFileSync('src/renderer3d/weather3d.ts', 'utf8');
 const mainSrc = readFileSync('src/renderer3d/main3d.ts', 'utf8');
+const generatorSrc = readFileSync('src/renderer3d/generator3d.ts', 'utf8');
 
 // --- Constants -----------------------------------------------------------
 check('burn rate 4 fuel / game-hour', GENERATOR3D.burnPerHour === 4, GENERATOR3D.burnPerHour);
@@ -112,9 +113,9 @@ check('weather3d: placeGenerator takes a fuel level', /placeGenerator\(x: number
 check('weather3d: updateGenerators burns + pulses noise', /updateGenerators\(/.test(weatherSrc) && /burnFuel\(g\.fuel/.test(weatherSrc) && /noiseDue\(g\.fuel/.test(weatherSrc), 'no updateGenerators');
 check('weather3d: dry generator light goes dark', /applyGeneratorVisual/.test(weatherSrc) && /g\.light\.visible = g\.fuel\.running/.test(weatherSrc), 'no visual switch');
 check('weather3d: isPoweredAt only counts running generators', /isPoweredAt/.test(weatherSrc) && /g\.fuel\.running/.test(weatherSrc), 'no isPoweredAt');
-check('main3d: save stores fuel + zone per generator (all zones)', /generators: placedGenerators\.map\(\(g\) => \(\{[^{}]*fuel: Math\.round\(g\.fuel\), zone: g\.zone/.test(mainSrc), 'generators not saved per-zone');
-check('main3d: saveGame snapshots live fuel into the store first', /placedGenerators = snapshotGeneratorStore\(placedGenerators, state\.zoneSlug, liveGenerators\(\)\)/.test(mainSrc), 'save does not snapshot');
-check('main3d: load restores the saved fuel level via the store', /mergeGeneratorSave\(placedGenerators, restore\.generators/.test(mainSrc) && /for \(const g of generatorsForZone\(placedGenerators, fileSlug\)\) fxMgr\.placeGenerator\(g\.x, g\.z, g\.fuel/.test(mainSrc), 'fuel not loaded via store');
+check('main3d: save stores fuel + zone per generator (all zones)', /generators: h\.store\(\)\.map\(\(g\) => \(\{[^{}]*fuel: Math\.round\(g\.fuel\), zone: g\.zone/.test(generatorSrc), 'generators not saved per-zone');
+check('main3d: saveGame snapshots live fuel into the store first', /h\.setStore\(snapshotGeneratorStore\(h\.store\(\), ctx\.zoneSlug, h\.live\(\)\)\)/.test(generatorSrc), 'save does not snapshot');
+check('main3d: load restores the saved fuel level via the store', /mergeGeneratorSave\(h\.store\(\), data\.generators/.test(generatorSrc) && /for \(const g of generatorsForZone\(placedGenerators, fileSlug\)\) fxMgr\.placeGenerator\(g\.x, g\.z, g\.fuel/.test(mainSrc), 'fuel not loaded via store');
 check('main3d: no new save field / no version bump', !/generatorsFuel/.test(mainSrc) && /v: 5/.test(mainSrc), 'save shape changed');
 check('main3d: main loop burns fuel + alerts zombies on noise', /updateGenerators\(/.test(mainSrc) && /alertZombies\(x, z, GENERATOR3D\.noiseRadius\)/.test(mainSrc), 'no loop wiring');
 // fix-gen-cooking (vanilla): cooking works with a lit campfire nearby

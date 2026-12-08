@@ -56,7 +56,7 @@ assert(main.includes("if (!silent) showToast('💾 Đã lưu tiến trình!')"),
 
 // --- 4) không đổi key/version save ---------------------------------------------
 assert(main.includes("const SAVE_KEY = 'hanoi_2026_3d_zomboid_v1'"), 'SAVE_KEY must stay hanoi_2026_3d_zomboid_v1');
-assert(main.includes('v: 5, state, deep, inventory'), 'saveGame payload must stay version 5');
+assert(main.includes('v: 5,') && main.includes('...assembleSave(buildSaveCtx(state.zoneSlug, null))'), 'saveGame payload must stay version 5 (assembled via registry; field list pinned in check_save3d)');
 assert(main.includes('p.v === 5'), 'readSave must still accept only v5 saves');
 
 // --- 5) đổi quận đã lưu (đường cổng [E] có sẵn — pin, không thêm trigger) ------

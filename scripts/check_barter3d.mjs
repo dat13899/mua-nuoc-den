@@ -260,8 +260,8 @@ check('S6b: npc entry lives in barter3d.ts (registerNpcInteracts), called at boo
   check('S6b tryNpcInteract3D: no host -> false',
     tryNpcInteract3D({ ...w6.ctx, npc: undefined }) === false, '');
 }
-check('main3d: barter saved in saveGame', /npcBarter: serializeNpcBarter3D/.test(mainSrc), 'barter not saved');
-check('main3d: barter restored on load', /deserializeNpcBarter3D\(restore\.npcBarter/.test(mainSrc), 'barter not restored');
+check('main3d: barter saved in saveGame', /npcBarter: serializeNpcBarter3D\(ctx\.npcBarter!\.states\(\)\)/.test(barterSrc), 'barter not saved');
+check('main3d: barter restored on load', /deserializeNpcBarter3D\(data\.npcBarter/.test(barterSrc), 'barter not restored');
 check('main3d: trade button wired to doBarterTrade', /btn-barter-trade.*doBarterTrade/.test(mainSrc), 'trade button not wired');
 check('main3d: overweight trade is blocked', /Đổi xong túi sẽ quá nặng/.test(mainSrc), 'no weight guard on trade');
 check('main3d: trade button disabled when one side is empty', /tradeBtn\.disabled = playerOffer\.length === 0/.test(mainSrc), 'trade button not gated');

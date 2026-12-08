@@ -392,7 +392,7 @@ check('wire: campfire refuel via [E] near the fire', cookingSrc.includes('refuel
 check('burn-time: build picks canFuel with a can, clothFuel with cloth', main.includes('const fuelAmt = useFuel ? CAMPFIRE3D.canFuel : CAMPFIRE3D.clothFuel'), '');
 check('wire: cook handler records worst ingredient spoil stage BEFORE consuming', main.includes('worstIngredientStage3D(cookIds') && main.includes('noteTaintedDish3D(cookingTainted, r.makes, worstStage)'), '');
 check('wire: eating a cooked dish rolls tainted-dish poison', main.includes('eatTaintedDish(id, taintedStage)'), '');
-check('wire: tainted dishes saved + loaded + reset on new game', main.includes('cookingTainted,') && main.includes('restore.cookingTainted') && main.includes('cookingTainted = {};'), '');
+check('wire: tainted dishes saved + loaded + reset on new game', cookingSrc.includes('cookingTainted: h.tainted()') && cookingSrc.includes('data.cookingTainted') && main.includes('cookingTainted = {};'), '');
 check('wire: tainted map pruned when dishes leave the bag (drop / trunk)', main.includes('pruneTaintedDishes3D(cookingTainted, ownedDishQty)'), '');
 check('wire: campfire visuals (stone ring + flame + light)', main.includes('campStoneMat') && main.includes('campFlameMat') && main.includes('CAMPFIRE3D.lightRadius'), '');
 check('wire: index.html has the cooking modal', html.includes('id="modal-cook"') && html.includes('id="cook-list"'), '');

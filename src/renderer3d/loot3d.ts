@@ -52,6 +52,7 @@
 //     bao lì xì 25% — ngoài tuần Tết tỉ lệ là 0.
 import { isHumidSeasonDay, isTetDay, seasonKeyForDay } from './seasonal3d';
 import { registerInteract, type InteractCtx } from './interact3d';
+import { registerSaveFragment, type SaveCtx } from './save3d';
 export interface LootStack {
   id: string;
   qty: number;
@@ -453,5 +454,35 @@ export function registerContainerInteracts(): void {
     },
     canAct: () => true,
     act: (_t, ctx) => { tryContainerInteract3D(ctx); },
+  });
+}
+
+// --- Save fragment (S8) -----------------------------------------------------
+// S8: field `lootedContainers` + `containerLoot` (sổ loot — ngày lục
+// cuối + roll hiện tại từng tủ) sống ở đây, đăng ký ở boot trong
+// main3d.ts (registerLootSave) — thay cho payload inline trong
+// saveGame + khối restore trong loadZone. Sổ này KHÔNG bị loadZone
+// wipe (key đã tag zone) — chỉ nhân vật mới mới xóa.
+export interface LootSaveHost {
+  lootedDays(): Map<string, number>;
+  setLootedDays(m: Map<string, number>): void;
+  lootCache(): Map<string, LootStack[]>;
+  setLootCache(m: Map<string, LootStack[]>): void;
+}
+export function registerLootSave(): void {
+  registerSaveFragment({
+    id: 'loot', keys: ['lootedContainers', 'containerLoot'], phase: 'main',
+    save: (ctx: SaveCtx) => {
+      const h = ctx.loot!;
+      return {
+        lootedContainers: [...h.lootedDays().entries()],
+        containerLoot: [...h.lootCache().entries()].filter(([, items]) => items.length > 0),
+      };
+    },
+    restore: (data, ctx) => {
+      const h = ctx.loot!;
+      h.setLootedDays(parseLootedDays(data.lootedContainers));
+      h.setLootCache(parseContainerLoot(data.containerLoot));
+    },
   });
 }

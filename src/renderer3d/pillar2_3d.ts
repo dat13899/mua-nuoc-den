@@ -17,6 +17,7 @@
 
 import type { LootStack } from './loot3d';
 import { registerInteract, type InteractCtx } from './interact3d';
+import { registerSaveFragment, type SaveCtx } from './save3d';
 
 /** Nghề của zombie lúc còn sống — quyết định bảng loot xác. */
 export type CorpseRole = 'police' | 'medic' | 'civilian' | 'worker';
@@ -464,5 +465,44 @@ export function registerAlarmInteracts(): void {
     },
     canAct: () => true,
     act: (_t, ctx) => { trySilenceAlarm3D(ctx); },
+  });
+}
+
+// --- Save fragments (S8) ----------------------------------------------------
+// S8: field `corpses` (xác zombie lục được per-zone) + `alarms` (nhà
+// đang hú còi) sống ở đây, đăng ký ở boot trong main3d.ts
+// (registerPillar2Save) — thay cho payload inline trong saveGame +
+// khối restore trong loadZone. Save cũ thiếu thì không xác / không
+// còi nào; xác hết hạn 3 ngày bị bỏ lúc merge.
+export interface CorpseSaveHost {
+  corpses(): Corpse3D[];
+  setCorpses(c: Corpse3D[]): void;
+  setNextCorpseId(n: number): void;
+}
+export interface AlarmSaveHost {
+  alarms(): HouseAlarm3D[];
+  setAlarms(a: HouseAlarm3D[]): void;
+}
+export function registerPillar2Save(): void {
+  registerSaveFragment({
+    id: 'corpses', keys: ['corpses'], phase: 'main',
+    save: (ctx: SaveCtx) => ({ corpses: ctx.corpses!.corpses() }),
+    restore: (data, ctx) => {
+      const h = ctx.corpses!;
+      if (Array.isArray(data.corpses)) {
+        h.setCorpses(mergeCorpseSave([], data.corpses, ctx.saveZone, ctx.day));
+        h.setNextCorpseId(h.corpses().reduce((m, c) => Math.max(m, c.id), 0) + 1);
+      }
+    },
+  });
+  registerSaveFragment({
+    id: 'alarms', keys: ['alarms'], phase: 'main',
+    save: (ctx: SaveCtx) => ({
+      alarms: ctx.alarms!.alarms().filter((a) => !a.silenced && a.ringingUntilAbsMin !== null),
+    }),
+    restore: (data, ctx) => {
+      const h = ctx.alarms!;
+      if (Array.isArray(data.alarms)) h.setAlarms(mergeAlarmSave([], data.alarms, ctx.saveZone, ctx.nowAbsMin));
+    },
   });
 }

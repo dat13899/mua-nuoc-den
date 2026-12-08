@@ -192,15 +192,15 @@ assert(resolveTraderAnchor(fakeMap, 99) === null, 'bad spotIdx must resolve to n
 
 // --- 8) wiring tĩnh: main3d + index.html + loot + save --------------------
 const main = readFileSync('src/renderer3d/main3d.ts', 'utf8');
+const traderSrc = readFileSync('src/renderer3d/trader3d.ts', 'utf8');
 assert(count(main, "from './trader3d'") >= 1, 'main3d must import trader3d');
 assert(count(main, 'TRADER_ITEMS') >= 1 && main.includes('Object.assign(ITEMS, TRADER_ITEMS)'),
   'main3d must merge TRADER_ITEMS into ITEMS');
 assert(main.includes('modalTrader'), 'main3d must reference modalTrader');
 assert(main.includes('openTraderModal'), 'main3d must have openTraderModal');
-assert(main.includes('serializeTrader(trader)') && main.includes('deserializeTrader(restore.trader)'),
+assert(traderSrc.includes('serializeTrader(ctx.trader!.state())') && traderSrc.includes('deserializeTrader(data.trader)'),
   'save/load must carry the trader field');
 assert(main.includes('ensureTraderForDay(trader, state.day)'), 'tick must call ensureTraderForDay');
-const traderSrc = readFileSync('src/renderer3d/trader3d.ts', 'utf8');
 // S6c1: trader prompt lives in the trader3d.ts entry now, not in main3d.
 assert(traderSrc.includes('Giao dịch với'), 'prompt must offer trading with the trader');
 // [E] step 0: trader phải đứng TRƯỚC recruit NPC.

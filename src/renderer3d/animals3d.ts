@@ -66,6 +66,7 @@
 import { erosionStageForDay3D } from './forage3d';
 import type { SpatialIndex } from './spatial3d';
 import { registerInteract, type InteractCtx } from './interact3d';
+import { registerSaveFragment, type SaveCtx } from './save3d';
 
 export type AnimalKind3D = 'rabbit' | 'deer' | 'fawn';
 
@@ -942,5 +943,37 @@ export function registerButcherInteracts(): void {
     },
     canAct: () => true,
     act: (_t, ctx) => { tryButcherInteract3D(ctx); },
+  });
+}
+
+// --- Save fragment (S8) -----------------------------------------------------
+// S8: field `animals` + `animalCarcasses` (thú hoang + xác thú
+// per-zone) sống ở đây, đăng ký ở boot trong main3d.ts
+// (registerAnimalSave) — thay cho payload inline trong saveGame +
+// khối restore trong loadZone. Save snapshot live state vào store
+// trước (mẫu loop3-gen-vanish); restore merge vào store hiện tại
+// (không merge từ [] — thú spawn mới của quận này vẫn giữ).
+export interface AnimalSaveHost {
+  animals(): PlacedAnimalSave[];
+  setAnimals(s: PlacedAnimalSave[]): void;
+  liveAnimals(): Animal3DState[];
+  carcasses(): PlacedCarcassSave[];
+  setCarcasses(s: PlacedCarcassSave[]): void;
+  liveCarcasses(): AnimalCarcass3D[];
+}
+export function registerAnimalSave(): void {
+  registerSaveFragment({
+    id: 'animals', keys: ['animals', 'animalCarcasses'], phase: 'main',
+    save: (ctx: SaveCtx) => {
+      const h = ctx.animals!;
+      h.setAnimals(snapshotAnimalStore(h.animals(), ctx.zoneSlug, h.liveAnimals()));
+      h.setCarcasses(snapshotCarcassStore(h.carcasses(), ctx.zoneSlug, h.liveCarcasses()));
+      return { animals: h.animals(), animalCarcasses: h.carcasses() };
+    },
+    restore: (data, ctx) => {
+      const h = ctx.animals!;
+      if (Array.isArray(data.animals)) h.setAnimals(mergeAnimalSave(h.animals(), data.animals, ctx.saveZone));
+      if (Array.isArray(data.animalCarcasses)) h.setCarcasses(mergeCarcassSave(h.carcasses(), data.animalCarcasses, ctx.saveZone));
+    },
   });
 }

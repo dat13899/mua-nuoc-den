@@ -41,6 +41,7 @@ export interface DogBagStack {
 
 import type { SpatialIndex } from './spatial3d';
 import { registerInteract, type InteractCtx } from './interact3d';
+import { registerSaveFragment, type SaveCtx } from './save3d';
 import { onHour } from './clock3d';
 
 /** One dog as plain data (the scene's mesh in main3d.ts carries
@@ -670,4 +671,31 @@ export function registerDogHourly(): void {
       }
     }
   }, { id: 'dog' });
+}
+
+// --- Save fragment (S8) -----------------------------------------------------
+// S8: field `dogs` (chó đồng hành, mọi quận) sống ở đây, đăng ký ở
+// boot trong main3d.ts (registerDogSave) — thay cho payload inline
+// trong saveGame + khối restore trong loadZone. Save cũ thiếu thì
+// không chó nào (ensureDogsForZone ở cuối loadZone spawn chó hoang
+// mới); chó thuần đi theo người chơi nên zone ghi lại ở đó.
+export interface DogSaveHost {
+  dogs(): DogState[];
+  setDogs(d: DogState[]): void;
+  setNextDogId(n: number): void;
+  /** Item id có trong catalog không (lọc túi chó khỏi id lạ). */
+  knownItem(id: string): boolean;
+}
+export function registerDogSave(): void {
+  registerSaveFragment({
+    id: 'dogs', keys: ['dogs'], phase: 'main',
+    save: (ctx: SaveCtx) => ({ dogs: ctx.dogs!.dogs() }),
+    restore: (data, ctx) => {
+      const h = ctx.dogs!;
+      if (Array.isArray(data.dogs)) {
+        h.setDogs(mergeDogSave(h.dogs(), data.dogs, ctx.saveZone, (id) => h.knownItem(id)));
+        h.setNextDogId(h.dogs().reduce((m, d) => Math.max(m, d.id), 0) + 1);
+      }
+    },
+  });
 }

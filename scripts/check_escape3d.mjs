@@ -278,7 +278,7 @@ assert(escapeHordeSize(9999) <= ESCAPE3D.hordeMax, 'escape horde must never exce
 }
 
 // --- 14) wiring tĩnh: main3d.ts ----------------------------------------------
-assert(main.includes('escape: serializeEscape(escape)') && main.includes('deserializeEscape(restore.escape)'),
+assert(escapeSrc.includes('escape: serializeEscape(ctx.escape!.state())') && escapeSrc.includes('deserializeEscape(data.escape)'),
   'save/load must carry the escape field');
 assert(main.includes('escape = freshEscape3d();'), 'new game must reset the escape campaign');
 assert(main.includes('function triggerWin()'), 'main3d must have triggerWin (real win screen, not a toast)');
@@ -289,7 +289,7 @@ assert(main.includes('modalWin') && main.includes('modalGameOver, modalWin'),
 assert(main.includes('gameWon') && main.includes('state.dead || gameWon'),
   'saveGame must be blocked after winning (like after death)');
 assert(main.includes('ensureEscapeForDay(escape, state.day)'), 'hourly tick must ensure the escape campaign for the day');
-assert(main.includes('spawnEscapeHorde()') && main.includes('hordeSpawnedDay'),
+assert(main.includes('spawnEscapeHorde()') && escapeSrc.includes('hordeSpawnedDay') && escapeSrc.includes('spawnHorde()'),
   'hourly tick must spawn the final horde once on flight day 14:00');
 // S7: the 15:00 miss, broadcast ask/mark and contact advance live
 // in their modules now — markMissed + checkPrep in escape3d.ts

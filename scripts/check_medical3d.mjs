@@ -340,7 +340,7 @@ check('knox odds: scratch 7% / laceration 25% / bite 100%',
   // cố định 240 — ý định của check giữ nguyên: ngủ vẫn tick y tế.
   check('main3d: sleep advances medical time', main3d.includes('advanceMedical(r.sleptMinutes)'));
   check('main3d: save carries med3d', main3d.includes('med3d: serializeMedical3d(med3d)'));
-  check('main3d: load restores med3d (no version bump)', main3d.includes('deserializeMedical3d(restore.med3d'));
+  check('main3d: load restores med3d (no version bump)', main3d.includes('deserializeMedical3d(data.med3d, state.bleeding)'));
   check('main3d: health modal lists wounds + Knox + serum cure',
     main3d.includes('hl-serum') && main3d.includes('cureKnoxWithSerum') && main3d.includes('woundSummary'));
   check('main3d: serum cure costs 1 serum (tradeoff in code)',

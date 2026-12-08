@@ -14,7 +14,7 @@ import { MAP_FINGERPRINT, checkMapFp } from '../mapFingerprint';
 import { insideAnyWater } from '../zombies';
 import { ZONES, findZonePortals, type ZoneId } from '../zones';
 import { buildCity3D, buildingColors3D, planCityDetails, planPuddles, planStreetDetails, updatePuddleWetness, CURB_H, PHOENIX_RED, ROAD_DROP, type City3DBuildResult } from './cityMesh';
-import { FURN_LABEL_VI, Interior3DManager, buildingDisplayName } from './interior3d';
+import { FURN_LABEL_VI, Interior3DManager, buildingDisplayName, registerSearchedFurnSave, type SearchedFurnSaveHost } from './interior3d';
 import {
   buildingFloorCount3D, clampFloor,
   containerKeyForFloor, floorOfContainerKey, floorY,
@@ -22,60 +22,61 @@ import {
   type StairInteractHost,
 } from './multifloor3d';
 import { canChangeFloor, nearStairwell } from '../floors';
-import { containerLootStatus, openContainerLoot, parseContainerLoot, parseLootedDays, registerContainerInteracts, stampContainerLooted, type ContainerInteractHost } from './loot3d';
+import { containerLootStatus, openContainerLoot, registerContainerInteracts, registerLootSave, stampContainerLooted, type ContainerInteractHost, type LootSaveHost } from './loot3d';
 import {
   advancePlots, canDigAt3D, CROPS3D, growthStage3D, isMature3D, registerFarmInteracts,
-  registerFishingInteracts, resolveFishing3D, tryFish3D, type FarmInteractHost, type FishingInteractHost, type Plot3D } from './farming3d';
+  registerFarmSave, registerFishingInteracts, resolveFishing3D, tryFish3D, type FarmInteractHost, type FarmSaveHost, type FishingInteractHost, type Plot3D } from './farming3d';
 import {
-  advanceTraps, canPlaceTrapAt3D, mergeTrapSave,
-  registerForageInteracts, registerTrapInteracts, tickTrapDay, toxicMushroomEat3D, trapAnimalById3D,
+  advanceTraps, canPlaceTrapAt3D,
+  registerForageInteracts, registerTrapInteracts, registerTrapSave, tickTrapDay, toxicMushroomEat3D, trapAnimalById3D,
   trapAnimalBonus3D, TRAP_KIND_NAME_3D,
-  TRAPS3D, tryForageInteract3D, tryTrapInteract3D, type ForageInteractHost, type Trap3D, type TrapInteractHost } from './forage3d';
+  TRAPS3D, tryForageInteract3D, tryTrapInteract3D, type ForageInteractHost, type Trap3D, type TrapInteractHost, type TrapSaveHost } from './forage3d';
 import {
   RAINBARREL3D, barrelsForZone, canCraftRainBarrel,
-  canPlaceBarrelAt3D, mergeRainBarrelSave,
-  newRainBarrel3D, registerRainBarrelInteracts, tickRainBarrels, type RainBarrel3D, type RainBarrelInteractHost } from './rainbarrel3d';
+  canPlaceBarrelAt3D,
+  newRainBarrel3D, registerRainBarrelInteracts, registerRainBarrelSave, tickRainBarrels, type RainBarrel3D, type RainBarrelInteractHost, type RainBarrelSaveHost } from './rainbarrel3d';
 import { projectZombieDots } from './mapDots';
 import { projectDots } from './mapDots';
 import { createBuildingIndex, type BuildingIndex } from './spatial3d';
-import { Vehicle3DManager, VEHICLES3D, VEHICLE_PART_LABEL, attemptHotwire, bicycleMaxSpeed, bicycleMeasuredKmh, bicyclePedalDrainPerSec, bicycleRunOverZombie, BICYCLE3D, hotwireChance, isHeavilyDamaged, isVehicleDead, maxSpeedFor, needsHotwire, rechargeBattery, registerVehicleInteracts, repairPart, replaceBattery, runOverZombie, stallRoll, startEngine, trunkAdd, trunkCapacityKg, trunkRemove, trunkWeight, wearTiresByDistance, type Vehicle3D, type VehicleInteractHost, type VehiclePart } from './vehicles3d';
+import { Vehicle3DManager, VEHICLES3D, VEHICLE_PART_LABEL, attemptHotwire, bicycleMaxSpeed, bicycleMeasuredKmh, bicyclePedalDrainPerSec, bicycleRunOverZombie, BICYCLE3D, hotwireChance, isHeavilyDamaged, isVehicleDead, maxSpeedFor, needsHotwire, rechargeBattery, registerVehicleInteracts, registerVehicleSave, repairPart, replaceBattery, runOverZombie, stallRoll, startEngine, trunkAdd, trunkCapacityKg, trunkRemove, trunkWeight, wearTiresByDistance, type Vehicle3D, type VehicleInteractHost, type VehiclePart, type VehicleSaveHost } from './vehicles3d';
 import { WorldEffects3D, registerLightningHourly, registerPortalInteracts, registerSkyHourly, type PortalInteractHost, type SkyHourlyHost } from './weather3d';
-import { GENERATOR3D, generatorsForZone, mergeGeneratorSave, registerGeneratorInteracts, siphonAmount, snapshotGeneratorStore, type GeneratorInteractHost, type PlacedGeneratorSave } from './generator3d';
-import { BARRICADE3D, barricadeCheck, barricadesForZone, mergeBarricadeSave, mergeLegacyBarricadeSave, mergeWallSave, registerDoorInteracts, registerWindowInteracts, snapshotBarricadeStore, snapshotWallStore, wallsForZone, type BarricadeLive, type BarricadeSave, type HouseInteractHost, type PlacedWallSave } from './build3d';
+import { GENERATOR3D, generatorsForZone, registerGeneratorInteracts, registerGeneratorSave, siphonAmount, type GeneratorInteractHost, type GeneratorSaveHost, type PlacedGeneratorSave } from './generator3d';
+import { BARRICADE3D, barricadeCheck, barricadesForZone, registerBarricadeSave, registerDoorInteracts, registerWallSave, registerWindowInteracts, wallsForZone, type BarricadeLive, type BarricadeSave, type BarricadeSaveHost, type HouseInteractHost, type PlacedWallSave, type WallSaveHost } from './build3d';
 import { prepareBarricadeStoreForLoad, prepareGeneratorStoreForLoad, prepareWallStoreForLoad } from './newgame3d';
 import {
   CAMPFIRE3D, COOKING_ITEMS, COOK_RECIPES_3D,
   burnCampfire3D, campfireHoursLeft3D, campfireLowFuelDue3D, campfireNoiseDue3D,
   canCook3D, nearestLitCampfire3D, newCampfire3D, noteAcquired3D, noteTaintedDish3D,
-  pruneSpoilMap3D, pruneTaintedDishes3D, recipeNeedsText3D, registerCampfireInteracts, resolveVeg3D, spoilStage3D, spoilSuffix3D, spoiledEat3D, taintedDishEat3D,
-  worstIngredientStage3D, type Campfire3D, type CampfireInteractHost, type CookingSpoilMap, type SpoilStage,
+  pruneTaintedDishes3D, recipeNeedsText3D, registerCampfireInteracts, registerCookingSave, resolveVeg3D, spoilStage3D, spoilSuffix3D, spoiledEat3D, taintedDishEat3D,
+  worstIngredientStage3D, type Campfire3D, type CampfireInteractHost, type CookingSaveHost, type CookingSpoilMap, type SpoilStage,
   type TaintedDishMap3D } from './cooking3d';
 import { interactPrompt, resolveInteract, type InteractCtx } from './interact3d';
 import { runHourlyCallbacks, type HourlyCtx } from './clock3d';
+import { assembleSave, registerSaveFragment, restoreSave, type CoreSaveHost, type SaveCtx } from './save3d';
 import { createDeepSurvival, grantSkillXp, seasonForDay, tickDeepSurvival, xpForNextLevel, type SkillKey } from './survival3d';
 // loop9-hidecraft: công thức chế tạo từ da/gân/xương thú (pure module).
 import { biteDamageWithVest, canCraftHideRecipe, effMaxWeightKg, findHideCraftRecipe, HIDE_CRAFT_RECIPES, LEATHER_POUCH_BONUS_KG } from './hidecraft3d';
 // loop12-A3: quần áo & giáp chống cắn mặc theo slot (pure module) —
  // mở rộng mới của đợt này, không phải vanilla (xem clothing3d.ts).
-import { CLOTHING3D, clothingSlotOf, clothingWarmBonusC, clothingWetBlock, damageClothingItem, freshClothing, isClothingId, parseClothingSave, repairClothingItem, resolveClothingBlock, serializeClothingSave, unwearClothing, wearClothing, CLOTHING_SLOT_NAME, type ClothingSlot, type ClothingWorn } from './clothing3d';
+import { CLOTHING3D, clothingSlotOf, clothingWarmBonusC, clothingWetBlock, damageClothingItem, freshClothing, isClothingId, parseClothingSave, registerClothingSave, repairClothingItem, resolveClothingBlock, unwearClothing, wearClothing, CLOTHING_SLOT_NAME, type ClothingSaveHost, type ClothingSlot, type ClothingWorn } from './clothing3d';
 // loop10-feedback: text phản hồi chính xác cho nút chế / toast / cảnh báo nặng túi (pure module).
 import { debugGiveOverweightText, fitsWeight, hideCraftBlocker, missingItemsBlocker, overweightAddText, rainBarrelBlocker, shortBlocker } from './craftFeedback3d';
 // loop7-seasonal: lịch game (ngày 1 = 1/1/2026) + mùa Hà Nội + Tết.
 import { gameDateForDay, isHumidSeasonDay, isTetDay, seasonLabelForDay, SEASONAL3D } from './seasonal3d';
 import { absoluteGameMinutes, addWound3d, antibioticsActive, applyZombieHit, bandageWound, bandageWorstBleedingWound, BODY_PART_NAME3D, cureKnoxWithSerum, deserializeMedical3d, freshMedical3d, isBleeding, isBandageDirty, isWoundInfected, knoxHoursLeft, knoxStage, KNOX_STAGE_NAME, removeBandage, serializeMedical3d, startAntibiotics, tickMedical3d, WOUND_NAME3D, woundSummary, type KnoxStage } from './medical3d';
-import { LivingWorld3D, registerBunkerInteracts, registerHelicopterHourly, type BunkerInteractHost, type HeliHourlyHost } from './world3d';
+import { LivingWorld3D, registerBunkerInteracts, registerHelicopterHourly, registerWorldFlagsSave, type BunkerInteractHost, type HeliHourlyHost, type WorldFlagsSaveHost } from './world3d';
 import {
   ANIMALS3D, ANIMAL_NAME_3D, animalsForZone,
   carcassesForZone, countAnimalsNear3D,
-  isAnimalNightHour3D, mergeAnimalSave, mergeCarcassSave,
-  pickAnimalSpawn3D, rabbitCountForDay3D, registerButcherInteracts, snapshotAnimalStore, snapshotCarcassStore,
-  type AnimalCarcass3D, type AnimalKind3D, type ButcherInteractHost, type PlacedAnimalSave, type PlacedCarcassSave } from './animals3d';
+  isAnimalNightHour3D,
+  pickAnimalSpawn3D, rabbitCountForDay3D, registerAnimalSave, registerButcherInteracts, snapshotAnimalStore, snapshotCarcassStore,
+  type AnimalCarcass3D, type AnimalKind3D, type AnimalSaveHost, type ButcherInteractHost, type PlacedAnimalSave, type PlacedCarcassSave } from './animals3d';
 // loop10-dog: chó đồng hành thuần hóa bằng Thịt tươi (pure module).
 import {
   DOG3D, dogBagAdd3D, dogBagRemove3D, dogBagWeightKg3D,
-  feedDog3D, feedTamedDog3D, mergeDogSave, newDog3D, registerDogHourly, registerDogInteracts, releaseDog3D,
+  feedDog3D, feedTamedDog3D, newDog3D, registerDogHourly, registerDogInteracts, registerDogSave, releaseDog3D,
   tickDog3D, wildDogCountForZone,
-  type DogHourlyHost, type DogInteractHost, type DogState,
+  type DogHourlyHost, type DogInteractHost, type DogSaveHost, type DogState,
 } from './dog3d';
 import { Coop3DManager, initMobileTouch3D } from './mobileAndCoop3d';
 import { playBark, playGunshot, playHitThud, playHurt, playLootChime, playMeleeSwing } from './sfx3d';
@@ -83,49 +84,49 @@ import { NOISE_RADIUS_3D, ZAI, ZombieAi3D, segmentCrossesBlocked, type AiEvent, 
 import { createSpatialIndex, type SpatialIndex } from './spatial3d';
 import {
   LIVE_CAP, NEAR_TARGET, PER_TICK_CAP, RENDER_HIDE_DIST_SQ, SEPARATION_DIST, TIER2_DIST_SQ, ZOMBIE_SLOTS,
-  dematerialize, deserializeZombiePop, initZombiePop, materialize, metaCellKey,
-  noteKill, registerZombiePopHourly, separationPush, shouldStepTier, totalZombies, touchCellsNear, serializeZombiePop,
-  zombieTierFor, zombieTierForSq, type LiveCellCount, type MetaCell, type PlannedSpawn, type ZombiePop, type ZombiePopHourlyHost,
+  dematerialize, initZombiePop, materialize, metaCellKey,
+  noteKill, registerZombiePopHourly, registerZombiePopSave, separationPush, shouldStepTier, totalZombies, touchCellsNear,
+  zombieTierFor, zombieTierForSq, type LiveCellCount, type PlannedSpawn, type ZombiePop, type ZombiePopHourlyHost, type ZombiePopSaveHost,
 } from './zombiePop3d';
 import {
-  RADIO3D, RADIO_ITEMS, deserializeRadio, freshRadio3d,
-  rainWillFall, registerPoliceRadioInteracts, registerRadioHourly, serializeRadio,
-  type PoliceRadioInteractHost, type PoliceRadioSpot, type RadioHourlyHost,
+  RADIO3D, RADIO_ITEMS, freshRadio3d,
+  rainWillFall, registerPoliceRadioInteracts, registerRadioHourly, registerRadioSave,
+  type PoliceRadioInteractHost, type PoliceRadioSpot, type RadioHourlyHost, type RadioSaveHost,
 } from './radio3d';
 import {
-  BARTER3D, barterUnitValue, barterVerdict, deserializeNpcBarter3D,
+  BARTER3D, barterUnitValue, barterVerdict,
   executeBarter3D, freshNpcBarter3D, isNpcRefusing, maybeUnlockRare3D,
-  npcBarterRoleForIndex, registerNpcInteracts, serializeNpcBarter3D,
-  type BarterStack, type NpcBarterState, type NpcInteractHost,
+  npcBarterRoleForIndex, registerNpcBarterSave, registerNpcInteracts,
+  type BarterStack, type NpcBarterSaveHost, type NpcBarterState, type NpcInteractHost,
 } from './barter3d';
 import {
   TRADER_ACCEPTED_PAYMENT, TRADER_ITEMS, TRADER_SPOTS,
-  applyTradeToStock, checkTrade, deserializeTrader, ensureTraderForDay,
-  freshTrader3d, registerTraderInteracts, resolveTraderAnchor, serializeTrader, traderValue,
-  type TraderAnchor, type TraderInteractHost, type TraderState3D, type TradeLine,
+  applyTradeToStock, checkTrade, ensureTraderForDay,
+  freshTrader3d, registerTraderInteracts, registerTraderSave, resolveTraderAnchor, traderValue,
+  type TraderAnchor, type TraderInteractHost, type TraderSaveHost, type TraderState3D, type TradeLine,
 } from './trader3d';
 import {
   SUPPLYDROP3D, SUPPLYDROP_ITEMS, cratesForZone, dropAreaName,
-  mergeSupplyDropSave, nearestUnopenedCrate, newSupplyDropCrate,
-  openSupplyDrop, pickSupplyDropSpot, registerSupplyCrateInteracts, unopenedCountForZone,
-  type SupplyCrateInteractHost, type SupplyDropCrate,
+  nearestUnopenedCrate, newSupplyDropCrate,
+  openSupplyDrop, pickSupplyDropSpot, registerSupplyCrateInteracts, registerSupplyDropSave, unopenedCountForZone,
+  type SupplyCrateInteractHost, type SupplyDropCrate, type SupplyDropSaveHost,
 } from './supplydrop3d';
 // loop12-pillar2: loot xác zombie + báo động nhà + leo cửa sổ / mảnh
 // kính vỡ — module thuần (xem pillar2_3d.ts, header ghi rõ chỗ nào là
 // thiết kế mới không phải vanilla).
 import {
   ALARM3D, CORPSE3D, advanceGameClock,
-  alarmShouldReEmit, closestBoundaryPoint, corpseRoleLabel3D, corpsesForZone, houseHasAlarm, mergeAlarmSave,
-  mergeCorpseSave, purgeExpiredCorpses, registerAlarmInteracts,
-  registerCorpseInteracts, ringingAlarmForHouse,
+  alarmShouldReEmit, closestBoundaryPoint, corpseRoleLabel3D, corpsesForZone, houseHasAlarm,
+  purgeExpiredCorpses, registerAlarmInteracts,
+  registerCorpseInteracts, registerPillar2Save, ringingAlarmForHouse,
   rollCorpseLoot, rollZombieRole,
-  type AlarmInteractHost, type Corpse3D, type CorpseInteractHost, type HouseAlarm3D } from './pillar2_3d';
+  type AlarmInteractHost, type AlarmSaveHost, type Corpse3D, type CorpseInteractHost, type CorpseSaveHost, type HouseAlarm3D } from './pillar2_3d';
 import {
-  QUEST3D, checkQuestDelivery, completeQuest, deserializeQuest,
+  QUEST3D, checkQuestDelivery, completeQuest,
   ensureQuestForDay, freshRadioQuest3d, markQuestBroadcast,
   pendingQuestBroadcast, questGiverName, questSpotLabel,
-  registerQuestInteracts, resolveQuestAnchor, serializeQuest,
-  type QuestAnchor, type QuestInteractHost, type RadioQuestState3D,
+  registerQuestInteracts, registerQuestSave, resolveQuestAnchor,
+  type QuestAnchor, type QuestInteractHost, type QuestSaveHost, type RadioQuestState3D,
 } from './radioquest3d';
 // loop9-escape: chiến dịch thoát khỏi Hà Nội — "Chuyến bay cuối
 // cùng" (escape3d.ts): nghe đài liên lạc đoàn cứu hộ (ngày 5) ->
@@ -134,12 +135,11 @@ import {
 import {
   ESCAPE3D, ESCAPE_CHECKLIST,
   checkBoarding, checkHandIn,
-  completeBoarding, completeHandIn, deserializeEscape,
+  completeBoarding, completeHandIn,
   ensureEscapeForDay, escapeHordeSize, escapeHudLines,
   freshEscape3d,
-  nextFlightDay, registerEscapeHourly, registerEscapeInteracts, resolveEscapeAnchor,
-  serializeEscape,
-  type EscapeAnchor, type EscapeHourlyHost, type EscapeInteractHost, type EscapeState3D,
+  nextFlightDay, registerEscapeHourly, registerEscapeInteracts, registerEscapeSave, resolveEscapeAnchor,
+  type EscapeAnchor, type EscapeHourlyHost, type EscapeInteractHost, type EscapeSaveHost, type EscapeState3D,
 } from './escape3d';
 // loop-autotest: bộ tự kiểm trong game (?debug=1&autotest=...) — chỉ
 // lấy helper thuần (tên test, tính mốc phát sóng, format dòng kết quả);
@@ -152,19 +152,19 @@ import {
   ALARM_HOUR_MAX as SLEEP_ALARM_MAX, ALARM_HOUR_MIN as SLEEP_ALARM_MIN,
 } from '../press';
 import {
-  freshSleepSave3D, resolveSleep3D, sleepRestoreFor3D, sleepSaveFromSave,
+  freshSleepSave3D, registerSleepSave, resolveSleep3D, sleepRestoreFor3D,
   SLEEP_BED_REACH_M, SLEEP_HOURS_3D, SLEEP_HOUSE_GATE_M, SLEEP_VEHICLE_GATE_M,
   SLEEP_VEHICLE_REACH_M, SLEEP_WOKEN_RADIUS_M, SLEEP_DRUNK_WINDOW_MIN,
   SLEEP_SORE_FATIGUE, SLEEP_SPOT3D,
-  type SleepSave3D, type SleepSpot3D,
+  type SleepSave3D, type SleepSaveHost, type SleepSpot3D,
 } from './sleep3d';
 import {
-  SIEGE3D, STORM3D, deserializeSiege, freshSiege3d,
-  pickSiegeSpots, registerSiegeHourly,
-  serializeSiege, siegeNightOngoing, siegeSize,
+  SIEGE3D, STORM3D, freshSiege3d,
+  pickSiegeSpots, registerSiegeHourly, registerSiegeSave,
+  siegeNightOngoing, siegeSize,
   siegeWillHappen, stormBarrelFillMult, stormHearingRadius,
   stormWillHappen,
-  type SiegeHourlyHost, type SiegeState3D,
+  type SiegeHourlyHost, type SiegeSaveHost, type SiegeState3D,
 } from './siege3d';
 
 // --- Item Catalog (real weight-based inventory matching 2D survival) --------
@@ -2258,6 +2258,10 @@ const player = { x: 0, z: 0, yaw: 0 };
 // tầng × 3.2m). Zombie + chó + thú chỉ sống ở tầng trệt, nên mọi
 // tương tác cùng-tầng (cắn, chém, chó đi theo) đều so với số này.
 let playerFloor = 0;
+// S8: tầng đọc từ save trong lúc restore — hoist lên module scope để
+// core fragment (đăng ký ở boot) ghi được; reset ở đầu loadZone cạnh
+// playerFloor = 0, áp dụng ở cuối loadZone sau khi interior kích hoạt.
+let restoreFloor = 0;
 // loop12-A3: đồ đang mặc theo slot (đầu/thân/tay/chân) — xem
 // clothing3d.ts. Đồ mặc vẫn nằm trong túi (như vũ khí đang cầm),
 // vẫn tính cân nặng; save field optional `clothing`, không bump v5.
@@ -2650,124 +2654,16 @@ function toggleMapOverview(): void {
 function saveGame(silent = true): void {
   if (!currentMap || state.dead || gameWon || gamePhase !== 'playing' || zoneLoading) return;
   try {
-    // loop3-gen-vanish: snapshot the live generators' fuel into the
-    // per-zone store before serialising, so the save holds the
-    // current tank levels of every zone, not just this zone's.
-    placedGenerators = snapshotGeneratorStore(placedGenerators, state.zoneSlug, liveGenerators());
-    // loop6-animals: snapshot the live animals + carcasses of this
-    // zone into the per-zone store before serialising (same reason
-    // as generators — the 20s autosave must not wipe other zones).
-    animalStore = snapshotAnimalStore(animalStore, state.zoneSlug, worldMgr.liveAnimals());
-    animalCarcasses = snapshotCarcassStore(animalCarcasses, state.zoneSlug, worldMgr.carcasses);
-    // loop7-build: snapshot the live walls of this zone into the
-    // per-zone store before serialising (same reason — autosave sau
-    // teleport không được xóa tường các quận khác).
-    placedWalls = snapshotWallStore(placedWalls, state.zoneSlug, liveWalls());
-    // loop9-barricade-zone: snapshot the live barricade/door state
-    // of this zone into the per-zone store before serialising (same
-    // reason — autosave sau teleport không được xóa ván các quận khác).
-    barricadeStore = snapshotBarricadeStore(barricadeStore, state.zoneSlug, liveBarricades());
+    // S8: payload assemble qua registry — mỗi fragment snapshot live
+    // state của nó vào store trước khi serialize (mẫu loop3-gen-vanish:
+    // autosave 20s không được xóa đồ các quận khác sau teleport).
     // loop10-autosave: đo chi phí ghi (stringify + setItem đồng bộ)
     // để autotest assert không giật; payload xây 1 lần rồi ghi.
     const t0 = performance.now();
     const payload = JSON.stringify({
-      v: 5, state, deep, inventory, med3d: serializeMedical3d(med3d),
+      v: 5,
+      ...assembleSave(buildSaveCtx(state.zoneSlug, null)),
       savedAt: Date.now(), mapFp: MAP_FINGERPRINT,
-      x: +player.x.toFixed(2), z: +player.z.toFixed(2), yaw: +player.yaw.toFixed(2),
-      // PILLAR A4: tầng hiện tại (field optional, không bump v5 —
-      // save cũ không có thì load về tầng trệt; restore + kẹp theo
-      // số tầng thật của nhà ở cuối loadZone).
-      floor: playerFloor,
-      // loop9-barricade-zone: ván chắn cửa/cửa sổ + HP ván + HP cửa +
-      // cửa mở/vỡ + KÍNH VỠ (loop10, `smashed`), PER-ZONE
-      // (BarricadeSave[], mọi quận — xem build3d).
-      // Ghi đè 6 field bIdx trần cũ (openDoors / barricades [[bIdx,
-      // planks]] / windowBarricades / brokenDoors / doorDamage /
-      // windowDamage): bIdx trần của quận khác là nhà khác, và
-      // loadZone reset() xóa live state mỗi lần đổi quận. Save cũ
-      // vẫn đọc được qua mergeLegacyBarricadeSave (không bump v5).
-      barricades: barricadeStore,
-      searchedFurn: [...interiorMgr.searchedFurn],
-      // loop5-lootrespawn: the authoritative loot record — last-looted
-      // game day per container (key `${zone}:${bIdx}:${fIdx}`) + the
-      // current rolls (leftovers included). Old saves have neither:
-      // their containers roll fresh once (no day record = never
-      // looted), and no SAVE_VERSION bump is needed.
-      lootedContainers: [...lootedContainers.entries()],
-      containerLoot: [...containerLootCache.entries()].filter(([, items]) => items.length > 0),
-      walls: placedWalls.map((w) => ({ x: w.x, z: w.z, yaw: w.yaw, zone: w.zone })),
-      // loop3-gen-vanish: snapshot the live fuel first, then save ALL
-      // zones from the store — saving only the current zone's live
-      // generators used to let the 20s autosave overwrite the save
-      // with an empty list after a teleport, deleting the other
-      // zones' generators for good.
-      generators: placedGenerators.map((g) => ({ x: g.x, z: g.z, fuel: Math.round(g.fuel), zone: g.zone })),
-      lootedBunkers: worldMgr.bunkers.map((b, i) => (b.looted ? i : -1)).filter((i) => i >= 0),
-      recruitedNpcs: worldMgr.npcs.map((n, i) => (n.recruited ? i : -1)).filter((i) => i >= 0),
-      // loop1-farming: plots + farm clock (optional fields — old saves
-      // load with no plots; SAVE_VERSION stays v5).
-      plots: farmPlots,
-      farmLastDay,
-      // loop4-forage: traps (plain array, all zones — old saves load
-      // with no traps; SAVE_VERSION stays v5). The array is never
-      // wiped by loadZone, so no per-zone snapshot is needed here
-      // (unlike generators, which live in fxMgr).
-      traps: forageTraps,
-      // loop2-vehicles: tình trạng + chìa + cốp từng xe (optional —
-      // save cũ không có thì giữ tình trạng vừa spawn, không bump v5).
-      vehicles: vehicleMgr.serialize(),
-      // loop2-cooking: campfires + spoil clocks (optional fields —
-      // old saves load with no fires and fresh spoil clocks).
-      cookingCampfires: campfires.map((f) => ({ x: +f.x.toFixed(1), z: +f.z.toFixed(1), fuel: Math.round(f.fuel), zone: f.zone ?? state.zoneSlug })),
-      cookingSpoil,
-      cookingTainted,
-      // loop2-radio: trạng thái radio + nhật ký phát sóng (optional —
-      // save cũ không có thì load mặc định, không bump version).
-      radio: serializeRadio(radio),
-      // loop5-barter: trust + túi NPC (optional — save cũ không có
-      // thì load mặc định trust 20 + túi roll mới, không bump v5).
-      npcBarter: serializeNpcBarter3D(npcBarter),
-      // loop5-trader: vị trí hôm nay + stock (optional — save cũ
-      // không có thì fresh + roll lại, không bump version).
-      trader: serializeTrader(trader),
-      // loop5-supplydrop: thùng tiếp tế per-zone (optional — save cũ
-      // không có thì load với không thùng nào; thùng đã mở giữ
-      // opened=true + loot=[] nên không bao giờ hồi lại).
-      supplyDrops,
-      // loop12-pillar2: xác zombie lục được per-zone + nhà đang hú còi
-      // (optional — save cũ không có thì không xác / không còi nào;
-      // xác hết hạn 3 ngày bị bỏ lúc merge; không bump v5).
-      corpses,
-      alarms: houseAlarms.filter((a) => !a.silenced && a.ringingUntilAbsMin !== null),
-      // loop6-animals: live animals + carcasses per-zone (optional —
-      // old saves have neither and spawn fresh; no version bump).
-      animals: animalStore,
-      animalCarcasses,
-      // loop10-dog: chó đồng hành, mọi quận (optional — save cũ
-      // không có thì load với chó hoang mới spawn, không bump
-      // version; chó thuần đi theo người chơi qua đổi quận).
-      dogs,
-      // loop6-rainbarrel: thùng mưa per-zone (optional — save cũ
-      // không có thì load với không thùng nào; không bump version).
-      rainBarrels: rainBarrels.map((b) => ({ x: +b.x.toFixed(1), z: +b.z.toFixed(1), water: Math.round(b.water), zone: b.zone ?? state.zoneSlug })),
-      // loop6-radioquest: nhiệm vụ cứu trợ qua đài (optional — save
-      // cũ không có thì không nhiệm vụ mở, không bump version).
-      radioQuest: serializeQuest(quest),
-      // loop9-escape: chiến dịch thoát khỏi Hà Nội (optional — save
-      // cũ không có thì idle, không bump version).
-      escape: serializeEscape(escape),
-      // loop7-sleep: đêm sàn/xe liên tiếp + mốc uống rượu + giờ báo
-      // thức (optional — save cũ không có thì fresh, không bump v5).
-      sleep: sleepSave,
-      // loop7-siege: trạng thái đêm công thành đang diễn ra (optional
-      // — save cũ không có thì không đêm nào, không bump version).
-      siege: serializeSiege(siege),
-      // loop12-A3: đồ đang mặc theo slot (optional — save cũ không
-      // có thì mặc trống; parse kẹp độ bền + chặn id lạ, không bump v5).
-      clothing: serializeClothingSave(clothingWorn),
-      // S9: dân số zombie meta toàn thế giới (optional — save cũ
-      // không có thì khởi tạo mới theo độ khó ở loadZone; không bump v5).
-      zombieMeta: zombiePop ? serializeZombiePop(zombiePop) : undefined,
     });
     localStorage.setItem(SAVE_KEY, payload);
     lastSaveStats = { ms: Math.round((performance.now() - t0) * 10) / 10, bytes: payload.length, at: Date.now() };
@@ -2778,7 +2674,6 @@ function saveGame(silent = true): void {
     if (!silent) showToast('💾 Đã lưu tiến trình!');
   } catch { /* ignore */ }
 }
-
 function readSave(): Record<string, unknown> | null {
   try {
     const raw = localStorage.getItem(SAVE_KEY);
@@ -5407,6 +5302,259 @@ function registerHourlyCallbacks(): void {
 }
 registerHourlyCallbacks();
 
+// --- S8: save registry -------------------------------------------------------
+// Mỗi feature đăng ký fragment save của nó ở boot (registerAllSaveFragments);
+// saveGame chỉ assemble, loadZone chỉ restore qua registry. Thứ tự đăng ký
+// = thứ tự restore cũ trong loadZone (core → barricades → searchedFurn →
+// loot → walls → generators → world flags → npcBarter → farm → traps →
+// vehicles → cooking → radio → trader → quest → escape → sleep → siege →
+// clothing → supplyDrops → corpses → alarms → animals → dogs → rainBarrels;
+// zombieMeta riêng phase 'pre-spawn', trước khi loadZone spawn zombie).
+// Host = getter đọc state sống lúc gọi + setter ghi vào `let` của main3d
+// (mẫu *HourlyHost của S7). Tên field save + version v5 + cờ zoneLoading
+// giữ nguyên; save cũ thiếu field thì fragment tự chịu (optional).
+
+const coreSaveHost: CoreSaveHost = { setRestoreFloor: (n) => { restoreFloor = n; } };
+const barricadeSaveHost: BarricadeSaveHost = {
+  store: () => barricadeStore,
+  setStore: (s) => { barricadeStore = s; },
+  live: () => liveBarricades(),
+};
+const wallSaveHost: WallSaveHost = {
+  store: () => placedWalls,
+  setStore: (w) => { placedWalls = w; },
+  live: () => liveWalls(),
+};
+const searchedFurnSaveHost: SearchedFurnSaveHost = {
+  all: () => [...interiorMgr.searchedFurn],
+  add: (k) => { interiorMgr.searchedFurn.add(k); },
+};
+const lootSaveHost: LootSaveHost = {
+  lootedDays: () => lootedContainers,
+  setLootedDays: (m) => { lootedContainers = m; },
+  lootCache: () => containerLootCache,
+  setLootCache: (m) => { containerLootCache = m; },
+};
+const generatorSaveHost: GeneratorSaveHost = {
+  store: () => placedGenerators,
+  setStore: (s) => { placedGenerators = s; },
+  live: () => liveGenerators(),
+};
+const worldFlagsSaveHost: WorldFlagsSaveHost = {
+  bunkers: () => worldMgr.bunkers,
+  npcs: () => worldMgr.npcs,
+};
+const npcBarterSaveHost: NpcBarterSaveHost = {
+  states: () => npcBarter,
+  setStates: (b) => { npcBarter = b; },
+  npcCount: () => worldMgr.npcs.length,
+};
+const farmSaveHost: FarmSaveHost = {
+  plots: () => farmPlots,
+  setPlots: (p) => { farmPlots = p; },
+  farmLastDay: () => farmLastDay,
+  setFarmLastDay: (d) => { farmLastDay = d; },
+  refreshPlots: () => refreshPlotMeshes(),
+};
+const trapSaveHost: TrapSaveHost = {
+  traps: () => forageTraps,
+  setTraps: (t) => { forageTraps = t; },
+  setNextTrapId: (n) => { nextTrapId = n; },
+  setTrapLastDay: (d) => { trapLastDay = d; },
+};
+const vehicleSaveHost: VehicleSaveHost = {
+  serialize: () => vehicleMgr.serialize(),
+  applySave: (s) => vehicleMgr.applySave(s),
+};
+const cookingSaveHost: CookingSaveHost = {
+  campfires: () => campfires,
+  addCampfire: (f) => { campfires.push(f); },
+  spoil: () => cookingSpoil,
+  setSpoil: (s) => { cookingSpoil = s; },
+  tainted: () => cookingTainted,
+  setTainted: (t) => { cookingTainted = t; },
+  inventoryIds: () => inventory.map((s) => s.id),
+  ownedDishQty: (id) => ownedDishQty(id),
+};
+const radioSaveHost: RadioSaveHost = {
+  state: () => radio,
+  setState: (r) => { radio = r; },
+};
+const traderSaveHost: TraderSaveHost = {
+  state: () => trader,
+  setState: (t) => { trader = t; },
+};
+const questSaveHost: QuestSaveHost = {
+  state: () => quest,
+  setState: (q) => { quest = q; },
+};
+const escapeSaveHost: EscapeSaveHost = {
+  state: () => escape,
+  setState: (e) => { escape = e; },
+};
+const sleepSaveHost: SleepSaveHost = {
+  state: () => sleepSave,
+  setState: (s) => { sleepSave = s; },
+};
+const siegeSaveHost: SiegeSaveHost = {
+  state: () => siege,
+  setState: (s) => { siege = s; },
+};
+const clothingSaveHost: ClothingSaveHost = {
+  worn: () => clothingWorn,
+  setWorn: (w) => { clothingWorn = w; },
+  refreshClothing: () => refreshPlayerClothing(),
+};
+const supplyDropSaveHost: SupplyDropSaveHost = {
+  crates: () => supplyDrops,
+  setCrates: (d) => { supplyDrops = d; },
+  setNextSupplyDropId: (n) => { nextSupplyDropId = n; },
+};
+const corpseSaveHost: CorpseSaveHost = {
+  corpses: () => corpses,
+  setCorpses: (c) => { corpses = c; },
+  setNextCorpseId: (n) => { nextCorpseId = n; },
+};
+const alarmSaveHost: AlarmSaveHost = {
+  alarms: () => houseAlarms,
+  setAlarms: (a) => { houseAlarms = a; },
+};
+const animalSaveHost: AnimalSaveHost = {
+  animals: () => animalStore,
+  setAnimals: (a) => { animalStore = a; },
+  carcasses: () => animalCarcasses,
+  setCarcasses: (c) => { animalCarcasses = c; },
+  liveAnimals: () => worldMgr.liveAnimals(),
+  liveCarcasses: () => worldMgr.carcasses,
+};
+const dogSaveHost: DogSaveHost = {
+  dogs: () => dogs,
+  setDogs: (d) => { dogs = d; },
+  setNextDogId: (n) => { nextDogId = n; },
+  knownItem: (id) => id in ITEMS,
+};
+const rainBarrelSaveHost: RainBarrelSaveHost = {
+  barrels: () => rainBarrels,
+  setBarrels: (b) => { rainBarrels = b; },
+};
+const zombiePopSaveHost: ZombiePopSaveHost = {
+  pop: () => zombiePop,
+  setPop: (p) => { zombiePop = p; },
+  difficulty: () => state.difficulty,
+};
+
+/** SaveCtx cho một lần save/restore: `zoneSlug` = quận hiện tại (khi
+ *  save) / quận đang vào (khi restore); `saveZone` = quận của save
+ *  (fallback cho merge per-zone — save cũ không ghi zone thì thuộc
+ *  quận của save, như code cũ). */
+function buildSaveCtx(fileSlug: string, restore: unknown): SaveCtx {
+  return {
+    zoneSlug: state.zoneSlug,
+    saveZone: (restore as { state?: { zoneSlug?: string } } | null)?.state?.zoneSlug ?? fileSlug,
+    day: state.day,
+    nowAbsMin: nowAbsMin(),
+    generators: generatorSaveHost,
+    walls: wallSaveHost,
+    barricades: barricadeSaveHost,
+    searchedFurn: searchedFurnSaveHost,
+    loot: lootSaveHost,
+    worldFlags: worldFlagsSaveHost,
+    npcBarter: npcBarterSaveHost,
+    farm: farmSaveHost,
+    traps: trapSaveHost,
+    vehicles: vehicleSaveHost,
+    cooking: cookingSaveHost,
+    radio: radioSaveHost,
+    trader: traderSaveHost,
+    quest: questSaveHost,
+    escape: escapeSaveHost,
+    sleep: sleepSaveHost,
+    siege: siegeSaveHost,
+    clothing: clothingSaveHost,
+    supplyDrops: supplyDropSaveHost,
+    corpses: corpseSaveHost,
+    alarms: alarmSaveHost,
+    animals: animalSaveHost,
+    dogs: dogSaveHost,
+    rainBarrels: rainBarrelSaveHost,
+    zombiePop: zombiePopSaveHost,
+  };
+}
+
+/** Core fragment — state/deep/med3d/inventory/vị trí/tầng. Fragment duy
+ *  nhất sống trong main3d (đóng trực tiếp lên scope main3d, không qua
+ *  host module nào khác ngoài setRestoreFloor). */
+function registerCoreSave(): void {
+  registerSaveFragment({
+    id: 'core', keys: ['state', 'deep', 'med3d', 'inventory', 'x', 'z', 'yaw', 'floor'], phase: 'main',
+    save: (_ctx: SaveCtx) => ({
+      state,
+      deep,
+      med3d: serializeMedical3d(med3d),
+      inventory,
+      x: +player.x.toFixed(2), z: +player.z.toFixed(2), yaw: +player.yaw.toFixed(2),
+      // PILLAR A4: tầng hiện tại (field optional, không bump v5 —
+      // save cũ không có thì load về tầng trệt; restore + kẹp theo
+      // số tầng thật của nhà ở cuối loadZone).
+      floor: playerFloor,
+    }),
+    restore: (data, _ctx: SaveCtx) => {
+      Object.assign(state, data.state as object);
+      deep = { ...createDeepSurvival(), ...(data.deep as object) };
+      med3d = deserializeMedical3d(data.med3d, state.bleeding);
+      state.bleeding = isBleeding(med3d);
+      lastKnoxStage = knoxStage(med3d);
+      inventory = Array.isArray(data.inventory) ? (data.inventory as InvStack[]) : [];
+      // loop9-hidecraft: túi load từ save gán thẳng (không qua addItem)
+      // nên tính lại sức chứa — bao da trong túi phải +4 kg ngay.
+      recalcMaxWeight();
+      // loop10-autosave: tọa độ 0 là vị trí hợp lệ (gần tâm bản đồ) —
+      // `Number(x) || player.x` cũ coi 0 là thiếu và giữ điểm spawn
+      // ngẫu nhiên của loadZone, nên Tiếp tục từ save ở (0, z) đáp
+      // sai chỗ. Chỉ giữ vị trí hiện tại khi save thiếu/không phải
+      // số; yaw 0 cũng hợp lệ nên cùng cách kiểm.
+      const rx = Number(data.x);
+      if (Number.isFinite(rx)) player.x = rx;
+      const rz = Number(data.z);
+      if (Number.isFinite(rz)) player.z = rz;
+      const ryaw = Number(data.yaw);
+      if (Number.isFinite(ryaw)) player.yaw = ryaw;
+      // PILLAR A4: đọc tầng từ save (field optional `floor` — save
+      // cũ không có thì 0 = tầng trệt; áp dụng ở cuối loadZone).
+      coreSaveHost.setRestoreFloor(Number.isFinite(Number(data.floor)) ? Math.floor(Number(data.floor)) : 0);
+    },
+  });
+}
+
+function registerAllSaveFragments(): void {
+  registerCoreSave();
+  registerZombiePopSave(); // pre-spawn — phase quyết định thứ tự chạy
+  registerBarricadeSave();
+  registerSearchedFurnSave();
+  registerLootSave();
+  registerWallSave();
+  registerGeneratorSave();
+  registerWorldFlagsSave();
+  registerNpcBarterSave();
+  registerFarmSave();
+  registerTrapSave();
+  registerVehicleSave();
+  registerCookingSave();
+  registerRadioSave();
+  registerTraderSave();
+  registerQuestSave();
+  registerEscapeSave();
+  registerSleepSave();
+  registerSiegeSave();
+  registerClothingSave();
+  registerSupplyDropSave();
+  registerPillar2Save();
+  registerAnimalSave();
+  registerDogSave();
+  registerRainBarrelSave();
+}
+registerAllSaveFragments();
+
 /** [E] — S4: 1 lần resolve qua registry (cùng resolve với prompt
  *  nổi trong animate qua interactPrompt). Thứ tự ưu tiên sống
  *  trong registerAllInteracts() — hàm này không còn chứa chuỗi
@@ -5838,11 +5986,13 @@ function syncSearchedFurnVisual(): void {
 // màn hình loading, không load được map nữa.
 let zoneLoading = false;
 async function loadZone(fileSlug: string, restore: Record<string, unknown> | null = null, preservePlayer = false, freshStart = false): Promise<void> {
+  void preservePlayer; // giữ tham số cho call-site; restore null đã tự giữ vị trí người chơi
   zoneLoading = true;
   loadingEl.style.display = 'flex';
   // PILLAR A4: sang quận mới thì về tầng trệt — tầng restore (nếu
   // có) áp lại ở cuối hàm, sau khi interior kích hoạt lại.
   playerFloor = 0;
+  restoreFloor = 0;
   // loop3-gen-vanish: snapshot the zone being left BEFORE clearAll()
   // wipes its live generators — the old code snapshotted nothing, so
   // a portal / debug teleport (restore === null) lost them outright.
@@ -5939,15 +6089,15 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
   zombieIndexLen = 0;
   zombieAi.resetZombieStates();
   zombieAi.resetDoors();
-  // S9: dân số meta phải có TRƯỚC khi spawn — lần đầu của session
-  // thì restore từ save (nếu có), không thì khởi tạo mới theo độ
-  // khó; nhân vật mới đã init ở startNewCharacterRun, đổi quận
-  // trong session thì giữ bản trong bộ nhớ (không tua lại theo save).
-  if (!zombiePop) {
-    const saveDiff = (restore?.state as { difficulty?: string } | undefined)?.difficulty;
-    const diff = saveDiff === 'hard' || saveDiff === 'apocalypse' ? saveDiff : state.difficulty;
-    zombiePop = deserializeZombiePop(restore?.zombieMeta as [string, MetaCell][] | undefined, diff);
-  }
+  // S9 + S8: dân số meta phải có TRƯỚC khi spawn — fragment
+  // 'zombieMeta' phase 'pre-spawn' (lần đầu của session thì restore
+  // từ save nếu có, không thì khởi tạo mới theo độ khó; nhân vật mới
+  // đã init ở startNewCharacterRun, đổi quận trong session thì giữ
+  // bản trong bộ nhớ, không tua lại theo save).
+  restoreSave(restore, buildSaveCtx(fileSlug, restore), 'pre-spawn');
+  // S8: restore null (portal/teleport) thì fragment pre-spawn bỏ qua
+  // — session chưa có meta thì khởi tạo mới theo độ khó như code cũ.
+  if (!zombiePop) zombiePop = initZombiePop(state.difficulty);
   // loop12-pillar2: live set mảnh kính đã dọn chỉ thuộc quận hiện tại
   // — xóa rồi applyBarricadesForZone đặt lại từ store ở cuối loadZone.
   clearedShardsLive.clear();
@@ -5995,205 +6145,11 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
     ? { x: policePoi.x, z: policePoi.y, name: policePoi.name || 'Đồn công an' }
     : null;
 
-  // PILLAR A4: tầng lưu trong save — chỉ ghi nhận trong khối
-  // restore, áp dụng ở cuối loadZone sau khi interior kích hoạt lại
-  // (cần nhà chứa vị trí restore để kẹp tầng theo số tầng thật).
-  let restoreFloor = 0;
-  if (restore) {
-    Object.assign(state, restore.state as object);
-    deep = { ...createDeepSurvival(), ...(restore.deep as object) };
-    med3d = deserializeMedical3d(restore.med3d, state.bleeding);
-    state.bleeding = isBleeding(med3d);
-    lastKnoxStage = knoxStage(med3d);
-    inventory = (restore.inventory as InvStack[]) ?? [];
-    // loop9-hidecraft: túi load từ save gán thẳng (không qua addItem)
-    // nên tính lại sức chứa — bao da trong túi phải +4 kg ngay.
-    recalcMaxWeight();
-    // loop10-autosave: tọa độ 0 là vị trí hợp lệ (gần tâm bản đồ) —
-    // `Number(x) || player.x` cũ coi 0 là thiếu và giữ điểm spawn
-    // ngẫu nhiên của loadZone, nên Tiếp tục từ save ở (0, z) đáp
-    // sai chỗ (autotest autosave bắt được: save (0, -14) load ra
-    // (-11.90, -14)). Chỉ giữ vị trí hiện tại khi save thiếu/không
-    // phải số; yaw 0 cũng hợp lệ nên cùng cách kiểm.
-    const rx = Number(restore.x);
-    if (Number.isFinite(rx)) player.x = rx;
-    const rz = Number(restore.z);
-    if (Number.isFinite(rz)) player.z = rz;
-    const ry = Number(restore.yaw);
-    if (Number.isFinite(ry)) player.yaw = ry;
-    // PILLAR A4: đọc tầng từ save (field optional `floor` — save
-    // cũ không có thì 0 = tầng trệt; áp dụng ở cuối loadZone).
-    restoreFloor = Number.isFinite(Number(restore.floor)) ? Math.floor(Number(restore.floor)) : 0;
-    // loop9-barricade-zone: ván chắn/cửa/cửa sổ per-zone (xem
-    // build3d.ts) — save mới gom hết vào `barricades` (BarricadeSave[]
-    // tag zone, mọi quận); save cũ giữ 6 field bIdx trần — gộp hết
-    // vào cùng store theo quận của save, rồi đặt lại thực sự ở cuối
-    // loadZone cho quận đang vào (cả hai đường restore/null-restore,
-    // như máy phát đợt 3). KHÔNG restore trực tiếp vào interiorMgr /
-    // zombieAi ở đây: bIdx trần của quận khác là nhà khác, và reset()
-    // ở trên vừa xóa live state — apply ở cuối hàm lo phần đó.
-    {
-      const saveZone = (restore.state as { zoneSlug?: string } | undefined)?.zoneSlug ?? fileSlug;
-      barricadeStore = mergeBarricadeSave(barricadeStore, restore.barricades, saveZone);
-      barricadeStore = mergeLegacyBarricadeSave(barricadeStore, restore, saveZone);
-    }
-    if (Array.isArray(restore.searchedFurn)) for (const k of restore.searchedFurn) interiorMgr.searchedFurn.add(String(k));
-    // loop5-lootrespawn: restore the loot book (validated — junk
-    // entries dropped). This is what the old code never did: it
-    // restored searchedFurn but the loot roll never read it, so a
-    // searched container re-rolled fresh loot on every load (dupe).
-    // An old save has neither field and loads with empty maps.
-    lootedContainers = parseLootedDays(restore.lootedContainers);
-    containerLootCache = parseContainerLoot(restore.containerLoot);
-    if (Array.isArray(restore.walls)) {
-      // loop7-build: merge tường của save vào store per-zone (save cũ
-      // không `zone` thì thuộc quận của save) — đặt lại thực sự ở
-      // cuối loadZone, cho quận đang vào, trên CẢ hai đường (restore
-      // và portal/teleport null-restore), như máy phát đợt 3.
-      const saveZone = (restore.state as { zoneSlug?: string } | undefined)?.zoneSlug ?? fileSlug;
-      placedWalls = mergeWallSave(placedWalls, restore.walls, saveZone);
-    }
-    // loop3-gen-vanish: merge the save's generators into the
-    // per-zone store (old saves have no `zone` — they belong to the
-    // save's zone). The actual re-place happens below, for the zone
-    // being entered, on BOTH the restore and the null-restore path.
-    if (Array.isArray(restore.generators)) {
-      const saveZone = (restore.state as { zoneSlug?: string } | undefined)?.zoneSlug ?? fileSlug;
-      placedGenerators = mergeGeneratorSave(placedGenerators, restore.generators, saveZone);
-    }
-    if (Array.isArray(restore.lootedBunkers)) for (const bi of restore.lootedBunkers) if (worldMgr.bunkers[Number(bi)]) worldMgr.bunkers[Number(bi)].looted = true;
-    if (Array.isArray(restore.recruitedNpcs)) for (const ni of restore.recruitedNpcs) if (worldMgr.npcs[Number(ni)]) worldMgr.npcs[Number(ni)].recruited = true;
-    // loop5-barter: trust + túi NPC (save cũ không có thì giữ bản
-    // roll mới ở trên; mục hỏng thì roll lại mục đó).
-    if (restore.npcBarter !== undefined) npcBarter = deserializeNpcBarter3D(restore.npcBarter, worldMgr.npcs.length, Math.random);
-    // loop1-farming: restore plots (validate + normalise; a save
-    // without plots just starts with an empty farm).
-    if (Array.isArray(restore.plots)) {
-      farmPlots = (restore.plots as Partial<Plot3D>[]).filter((p): p is Plot3D =>
-        !!p && Number.isFinite(p.x) && Number.isFinite(p.z) &&
-        typeof p.progress === 'number' && typeof p.water === 'number');
-      for (const p of farmPlots) {
-        p.crop = p.crop ?? null;
-        p.dryDays = p.dryDays ?? 0;
-        p.dead = p.dead === true;
-        p.water = Math.max(0, Math.min(100, p.water));
-        p.progress = Math.max(0, Math.min(1, p.progress));
-      }
-      farmVersion++;
-      refreshPlotMeshes();
-    }
-    if (typeof restore.farmLastDay === 'number') farmLastDay = restore.farmLastDay;
-    // loop4-forage: restore traps (validate + normalise; a save
-    // without traps just starts with no traps). Zone-less entries
-    // belong to the save's zone; nextTrapId restarts past the max
-    // stored id so ids stay stable across loads.
-    if (Array.isArray(restore.traps)) {
-      const saveZone = (restore.state as { zoneSlug?: string } | undefined)?.zoneSlug ?? fileSlug;
-      forageTraps = mergeTrapSave([], restore.traps, saveZone);
-      nextTrapId = forageTraps.reduce((m, t) => Math.max(m, t.id), 0) + 1;
-      trapLastDay = state.day;
-    }
-    // loop2-vehicles: khôi phục tình trạng + chìa + cốp xe đã lưu.
-    vehicleMgr.applySave(restore.vehicles);
-    // loop2-cooking: restore campfires + spoil clocks (a save
-    // without them just starts with no fires / fresh clocks).
-    if (Array.isArray(restore.cookingCampfires)) {
-      for (const c of restore.cookingCampfires as { x: number; z: number; fuel?: number; zone?: string }[]) {
-        if (!Number.isFinite(c.x) || !Number.isFinite(c.z)) continue;
-        campfires.push(newCampfire3D(c.x, c.z, c.fuel ?? 0, absGameMinutes(), c.zone));
-      }
-    }
-    if (restore.cookingSpoil && typeof restore.cookingSpoil === 'object') {
-      cookingSpoil = {};
-      for (const [id, day] of Object.entries(restore.cookingSpoil as Record<string, unknown>)) {
-        if (typeof day === 'number' && Number.isFinite(day)) cookingSpoil[id] = day;
-      }
-      pruneSpoilMap3D(cookingSpoil, inventory.map((s) => s.id));
-    }
-    // loop4-e-hijack: restore tainted dishes (old saves have none).
-    if (restore.cookingTainted && typeof restore.cookingTainted === 'object') {
-      cookingTainted = {};
-      for (const [id, e] of Object.entries(restore.cookingTainted as Record<string, unknown>)) {
-        if (e && typeof e === 'object') {
-          const n = (e as { n?: unknown }).n;
-          const stage = (e as { stage?: unknown }).stage;
-          if (typeof n === 'number' && Number.isFinite(n) && (stage === 'stale' || stage === 'rotten')) cookingTainted[id] = { n, stage };
-        }
-      }
-      pruneTaintedDishes3D(cookingTainted, ownedDishQty);
-    }
-    // loop2-radio: restore trạng thái radio (save cũ thiếu -> mới).
-    radio = deserializeRadio(restore.radio);
-    // loop5-trader: restore vị trí hôm nay + stock (save cũ thiếu ->
-    // fresh; ngày lệch thì tickTrader roll lại ngay sau loadZone).
-    trader = deserializeTrader(restore.trader);
-    // loop6-radioquest: restore nhiệm vụ cứu trợ (save cũ thiếu ->
-    // không nhiệm vụ mở; ngày lệch thì ensureQuestForDay roll lại
-    // / hết hạn ngay sau loadZone).
-    quest = deserializeQuest(restore.radioQuest);
-    // loop9-escape: restore chiến dịch thoát (save cũ thiếu -> idle;
-    // ngày lệch thì ensureEscapeForDay kích hoạt / checkPrep lại
-    // ngay sau loadZone; đang 'wait' mà load giữa ngày bay thì
-    // runHourlyTick vẫn đón đúng giờ vì hordeSpawnedDay lưu trong save).
-    escape = deserializeEscape(restore.escape);
-    // loop7-sleep: restore đêm sàn/xe + mốc uống rượu + báo thức
-    // (save cũ thiếu -> fresh; sanitize trong sleep3d.ts).
-    sleepSave = sleepSaveFromSave(restore.sleep as SleepSave3D | undefined);
-    // loop7-siege: restore trạng thái đêm công thành (save cũ thiếu
-    // -> không đêm nào; load giữa đêm thì spawn lại bầy ở cuối
-    // loadZone — chỉ số zombie cũ vô nghĩa vì loadZone spawn mới).
-    siege = deserializeSiege(restore.siege);
-    // loop12-A3: restore đồ đang mặc (save cũ thiếu -> mặc trống;
-    // parse chặn id lạ / slot sai / độ bền ngoài [1, max]).
-    clothingWorn = parseClothingSave(restore.clothing);
-    refreshPlayerClothing();
-    // loop5-supplydrop: restore thùng tiếp tế per-zone (save cũ thiếu
-    // -> không thùng nào; thùng đã mở trong save giữ nguyên đã mở).
-    if (Array.isArray(restore.supplyDrops)) {
-      const saveZone = (restore.state as { zoneSlug?: string } | undefined)?.zoneSlug ?? fileSlug;
-      supplyDrops = mergeSupplyDropSave([], restore.supplyDrops, saveZone);
-      nextSupplyDropId = supplyDrops.reduce((m, c) => Math.max(m, c.id), 0) + 1;
-    }
-    // loop12-pillar2: restore xác zombie + nhà đang hú còi (save cũ
-    // thiếu -> không xác / không còi nào; xác hết hạn thì merge bỏ).
-    if (Array.isArray(restore.corpses)) {
-      const saveZone = (restore.state as { zoneSlug?: string } | undefined)?.zoneSlug ?? fileSlug;
-      corpses = mergeCorpseSave([], restore.corpses, saveZone, state.day);
-      nextCorpseId = corpses.reduce((m, c) => Math.max(m, c.id), 0) + 1;
-    }
-    if (Array.isArray(restore.alarms)) {
-      const saveZone = (restore.state as { zoneSlug?: string } | undefined)?.zoneSlug ?? fileSlug;
-      houseAlarms = mergeAlarmSave([], restore.alarms, saveZone, nowAbsMin());
-    }
-    // loop6-animals: restore live animals + carcasses per-zone (old
-    // saves have neither — they keep the fresh spawn from
-    // spawnForMap above; zone-less entries belong to the save's zone).
-    if (Array.isArray(restore.animals)) {
-      const saveZone = (restore.state as { zoneSlug?: string } | undefined)?.zoneSlug ?? fileSlug;
-      animalStore = mergeAnimalSave(animalStore, restore.animals, saveZone);
-    }
-    if (Array.isArray(restore.animalCarcasses)) {
-      const saveZone = (restore.state as { zoneSlug?: string } | undefined)?.zoneSlug ?? fileSlug;
-      animalCarcasses = mergeCarcassSave(animalCarcasses, restore.animalCarcasses, saveZone);
-    }
-    // loop10-dog: restore chó đồng hành (save cũ thiếu -> không chó
-    // nào, ensureDogsForZone ở cuối loadZone spawn chó hoang mới;
-    // chó thuần đi theo người chơi nên zone ghi lại ở đó).
-    if (Array.isArray(restore.dogs)) {
-      const saveZone = (restore.state as { zoneSlug?: string } | undefined)?.zoneSlug ?? fileSlug;
-      dogs = mergeDogSave(dogs, restore.dogs, saveZone, (id) => id in ITEMS);
-      nextDogId = dogs.reduce((m, d) => Math.max(m, d.id), 0) + 1;
-    }
-    // loop6-rainbarrel: restore thùng mưa per-zone (save cũ thiếu ->
-    // không thùng nào; mảng rainBarrels không bị loadZone wipe nên
-    // merge thẳng vào store, như traps).
-    if (Array.isArray(restore.rainBarrels)) {
-      const saveZone = (restore.state as { zoneSlug?: string } | undefined)?.zoneSlug ?? fileSlug;
-      rainBarrels = mergeRainBarrelSave([], restore.rainBarrels, saveZone);
-    }
-  } else if (!preservePlayer) {
-    // Fresh start already configured by startNewGame()
-  }
+  // S8: restore qua registry — các fragment chạy theo thứ tự đăng ký
+  // (giữ đúng thứ tự restore cũ). restore null (portal/teleport) thì
+  // restoreSave bỏ qua; tầng restore (nếu có) áp lại ở cuối hàm, sau
+  // khi interior kích hoạt lại.
+  restoreSave(restore, buildSaveCtx(fileSlug, restore), 'main');
   farmLastDay = state.day;
   // loop6-rainbarrel: reset the rain-fill clock on every zone load
   // (same point as farmLastDay) so the first tick after a teleport

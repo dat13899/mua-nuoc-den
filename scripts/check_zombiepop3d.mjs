@@ -45,8 +45,8 @@ check('zombiepop: MAX_ZOMBIES = ZOMBIE_SLOTS (256)', main3d.includes('const MAX_
 check('zombiepop: liveCap 250 + slots 256', popSrc.includes('export const LIVE_CAP = 250') && popSrc.includes('export const ZOMBIE_SLOTS = 256'), 'caps wrong');
 check('zombiepop: world 900 = 225/zone', popSrc.includes('export const WORLD_PER_ZONE = 225'), 'WORLD_PER_ZONE wrong');
 check('zombiepop: new run init pop', main3d.includes('zombiePop = initZombiePop(state.difficulty)'), 'no init in startNewCharacterRun');
-check('zombiepop: loadZone restore meta from save', main3d.includes('deserializeZombiePop(restore?.zombieMeta'), 'no deserialize in loadZone');
-check('zombiepop: save writes zombieMeta', main3d.includes('zombieMeta: zombiePop ? serializeZombiePop(zombiePop) : undefined'), 'no zombieMeta in saveGame');
+check('zombiepop: loadZone restore meta from save', main3d.includes("restoreSave(restore, buildSaveCtx(fileSlug, restore), 'pre-spawn')") && popSrc.includes('deserializeZombiePop(data.zombieMeta'), 'no deserialize in loadZone');
+check('zombiepop: save writes zombieMeta', popSrc.includes('zombieMeta: p ? serializeZombiePop(p) : undefined'), 'no zombieMeta in saveGame');
 check('zombiepop: kill subtracts meta', main3d.includes('noteKill(zombiePop, state.zoneSlug, zb.x, zb.z, zb.kind, zb.metaCell)'), 'no noteKill in damageZombie');
 check('zombiepop: hourly migrate + respawn', popSrc.includes('migrateMeta(pop, ctx.zoneSlug') && popSrc.includes('respawnMeta(pop, ctx.zoneSlug'), 'no hourly migrate/respawn');
 check('zombiepop: tick 1/s in animate', main3d.includes('if (aiFrameNo % 60 === 0 && !debugFreezeZombies) tickZombiePop();'), 'no tickZombiePop call');

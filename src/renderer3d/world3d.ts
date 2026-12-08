@@ -14,6 +14,7 @@ import {
 } from './animals3d';
 import type { SpatialIndex } from './spatial3d';
 import { registerInteract, type InteractCtx } from './interact3d';
+import { registerSaveFragment, type SaveCtx } from './save3d';
 import { onHour } from './clock3d';
 import { RADIO3D, heliWillFly, supplyDropWillHappen } from './radio3d';
 
@@ -738,4 +739,31 @@ export function registerHelicopterHourly(): void {
       if (supplyDropWillHappen(day)) h.dropSupplyCrate();
     }
   }, { id: 'helicopter' });
+}
+
+// --- Save fragment (S8) -----------------------------------------------------
+// S8: field `lootedBunkers` + `recruitedNpcs` (chỉ số hầm đã lục /
+// NPC đã chiêu mộ, theo thứ tự spawn của quận) sống ở đây, đăng ký
+// ở boot trong main3d.ts (registerWorldFlagsSave) — thay cho payload
+// inline trong saveGame + khối restore trong loadZone.
+export interface WorldFlagsSaveHost {
+  bunkers(): { looted: boolean }[];
+  npcs(): { recruited: boolean }[];
+}
+export function registerWorldFlagsSave(): void {
+  registerSaveFragment({
+    id: 'worldFlags', keys: ['lootedBunkers', 'recruitedNpcs'], phase: 'main',
+    save: (ctx: SaveCtx) => {
+      const h = ctx.worldFlags!;
+      return {
+        lootedBunkers: h.bunkers().map((b, i) => (b.looted ? i : -1)).filter((i) => i >= 0),
+        recruitedNpcs: h.npcs().map((n, i) => (n.recruited ? i : -1)).filter((i) => i >= 0),
+      };
+    },
+    restore: (data, ctx) => {
+      const h = ctx.worldFlags!;
+      if (Array.isArray(data.lootedBunkers)) for (const bi of data.lootedBunkers) if (h.bunkers()[Number(bi)]) h.bunkers()[Number(bi)].looted = true;
+      if (Array.isArray(data.recruitedNpcs)) for (const ni of data.recruitedNpcs) if (h.npcs()[Number(ni)]) h.npcs()[Number(ni)].recruited = true;
+    },
+  });
 }

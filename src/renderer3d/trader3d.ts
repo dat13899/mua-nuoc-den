@@ -33,6 +33,7 @@ import { barterValue } from '../npcs';
 import { mulberry32 } from '../iso';
 import type { ZoneId } from '../zones';
 import { registerInteract, type InteractCtx } from './interact3d';
+import { registerSaveFragment, type SaveCtx } from './save3d';
 
 /** Hằng số thương nhân. */
 export const TRADER3D = {
@@ -354,5 +355,22 @@ export function registerTraderInteracts(): void {
     },
     canAct: () => true,
     act: (_t, ctx) => { tryTraderInteract3D(ctx); },
+  });
+}
+
+// --- Save fragment (S8) -----------------------------------------------------
+// S8: field `trader` (vị trí hôm nay + stock) sống ở đây, đăng ký ở
+// boot trong main3d.ts (registerTraderSave) — thay cho payload inline
+// trong saveGame + khối restore trong loadZone. Save cũ thiếu thì
+// fresh; ngày lệch thì tickTrader roll lại ngay sau loadZone.
+export interface TraderSaveHost {
+  state(): TraderState3D;
+  setState(s: TraderState3D): void;
+}
+export function registerTraderSave(): void {
+  registerSaveFragment({
+    id: 'trader', keys: ['trader'], phase: 'main',
+    save: (ctx: SaveCtx) => ({ trader: serializeTrader(ctx.trader!.state()) }),
+    restore: (data, ctx) => { ctx.trader!.setState(deserializeTrader(data.trader)); },
   });
 }

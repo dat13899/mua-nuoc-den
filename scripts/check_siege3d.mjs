@@ -231,8 +231,8 @@ assert(count(siegeSrc, 'siegeWillHappen(day)') >= 2, 'wiring: siege3d checks sie
 assert(count(main3d, 'stormWillHappen') >= 5, 'wiring: main3d checks storm schedule (06:00 rain, lightning, barrels, hearing, HUD)');
 assert(count(main3d, 'spawnSiegeHorde') >= 2, 'wiring: main3d spawns siege horde (22:00 + load mid-siege)');
 assert(count(main3d, 'disperseSiegeHorde') >= 2, 'wiring: main3d disperses horde after 05:00');
-assert(count(main3d, 'siege: serializeSiege') >= 1, 'wiring: saveGame writes siege field');
-assert(count(main3d, 'deserializeSiege') >= 1, 'wiring: load restores siege field');
+assert(count(siegeSrc, 'siege: serializeSiege(ctx.siege!.state())') >= 1, 'wiring: saveGame writes siege field');
+assert(count(siegeSrc, 'deserializeSiege(data.siege)') >= 1, 'wiring: load restores siege field');
 assert(count(main3d, 'siege = freshSiege3d()') >= 1, 'wiring: new character resets siege state');
 assert(count(main3d, 'hearingMult') >= 1, 'wiring: AI world gets storm hearingMult');
 assert(count(main3d, 'flashLightning') >= 1, 'wiring: lightning flash called');

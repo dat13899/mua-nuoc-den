@@ -37,6 +37,7 @@
 //   định trust 20 + túi roll mới — không bump version (v5 giữ).
 
 import { registerInteract, type InteractCtx } from './interact3d';
+import { registerSaveFragment, type SaveCtx } from './save3d';
 import type { AllyNPC3D } from './world3d';
 
 export type NpcBarterRole = 'veteran' | 'medic' | 'mechanic';
@@ -491,5 +492,26 @@ export function registerNpcInteracts(): void {
     },
     canAct: () => true,
     act: (_t, ctx) => { tryNpcInteract3D(ctx); },
+  });
+}
+
+// --- Save fragment (S8) -----------------------------------------------------
+// S8: field `npcBarter` (trust + túi NPC) sống ở đây, đăng ký ở boot
+// trong main3d.ts (registerNpcBarterSave) — thay cho payload inline
+// trong saveGame + khối restore trong loadZone. Save cũ không có thì
+// giữ bản roll mới (loadZone roll trước khi restore chạy).
+export interface NpcBarterSaveHost {
+  states(): NpcBarterState[];
+  setStates(s: NpcBarterState[]): void;
+  npcCount(): number;
+}
+export function registerNpcBarterSave(): void {
+  registerSaveFragment({
+    id: 'npcBarter', keys: ['npcBarter'], phase: 'main',
+    save: (ctx: SaveCtx) => ({ npcBarter: serializeNpcBarter3D(ctx.npcBarter!.states()) }),
+    restore: (data, ctx) => {
+      const h = ctx.npcBarter!;
+      if (data.npcBarter !== undefined) h.setStates(deserializeNpcBarter3D(data.npcBarter, h.npcCount(), Math.random));
+    },
   });
 }

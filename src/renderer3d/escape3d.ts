@@ -55,6 +55,7 @@
 import { erosionStageForDay3D } from './forage3d';
 import { TRADER_SPOTS, resolveTraderAnchor, type TraderAnchor, type TraderAnchorInput } from './trader3d';
 import { registerInteract, type InteractCtx } from './interact3d';
+import { registerSaveFragment, type SaveCtx } from './save3d';
 import { onHour } from './clock3d';
 import { RADIO3D } from './radio3d';
 
@@ -534,4 +535,22 @@ export function registerEscapeHourly(): void {
       }
     }
   }, { id: 'escape' });
+}
+
+// --- Save fragment (S8) -----------------------------------------------------
+// S8: field `escape` (chiến dịch thoát khỏi Hà Nội) sống ở đây, đăng
+// ký ở boot trong main3d.ts (registerEscapeSave) — thay cho payload
+// inline trong saveGame + khối restore trong loadZone. Save cũ thiếu
+// thì idle; ngày lệch thì ensureEscapeForDay kích hoạt / checkPrep
+// lại ngay sau loadZone.
+export interface EscapeSaveHost {
+  state(): EscapeState3D;
+  setState(s: EscapeState3D): void;
+}
+export function registerEscapeSave(): void {
+  registerSaveFragment({
+    id: 'escape', keys: ['escape'], phase: 'main',
+    save: (ctx: SaveCtx) => ({ escape: serializeEscape(ctx.escape!.state()) }),
+    restore: (data, ctx) => { ctx.escape!.setState(deserializeEscape(data.escape)); },
+  });
 }

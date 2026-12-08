@@ -14,6 +14,7 @@
 import { supplyDropWillHappen } from './radio3d';
 import { rollSupplyDropLoot, type LootStack } from './loot3d';
 import { registerInteract, type InteractCtx } from './interact3d';
+import { registerSaveFragment, type SaveCtx } from './save3d';
 
 export { supplyDropWillHappen };
 
@@ -265,5 +266,30 @@ export function registerSupplyCrateInteracts(): void {
     },
     canAct: () => true,
     act: (_t, ctx) => { trySupplyCrateInteract3D(ctx); },
+  });
+}
+
+// --- Save fragment (S8) -----------------------------------------------------
+// S8: field `supplyDrops` (thùng tiếp tế per-zone) sống ở đây, đăng
+// ký ở boot trong main3d.ts (registerSupplyDropSave) — thay cho
+// payload inline trong saveGame + khối restore trong loadZone. Save
+// cũ thiếu thì không thùng nào; thùng đã mở giữ opened=true +
+// loot=[] nên không bao giờ hồi lại.
+export interface SupplyDropSaveHost {
+  crates(): SupplyDropCrate[];
+  setCrates(c: SupplyDropCrate[]): void;
+  setNextSupplyDropId(n: number): void;
+}
+export function registerSupplyDropSave(): void {
+  registerSaveFragment({
+    id: 'supplyDrops', keys: ['supplyDrops'], phase: 'main',
+    save: (ctx: SaveCtx) => ({ supplyDrops: ctx.supplyDrops!.crates() }),
+    restore: (data, ctx) => {
+      const h = ctx.supplyDrops!;
+      if (Array.isArray(data.supplyDrops)) {
+        h.setCrates(mergeSupplyDropSave([], data.supplyDrops, ctx.saveZone));
+        h.setNextSupplyDropId(h.crates().reduce((m, c) => Math.max(m, c.id), 0) + 1);
+      }
+    },
   });
 }

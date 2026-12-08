@@ -276,6 +276,7 @@ check('status: today before the loot day (debug day set back) -> waiting, daysLe
 // --- wiring in the live game ---------------------------------------------------
 const main3d = readFileSync('src/renderer3d/main3d.ts', 'utf8');
 const interior3d = readFileSync('src/renderer3d/interior3d.ts', 'utf8');
+const loot3dSrc = readFileSync('src/renderer3d/loot3d.ts', 'utf8');
 const readme = readFileSync('README.md', 'utf8');
 const sliceBetween = (src, from, to) => {
   const a = src.indexOf(from);
@@ -286,8 +287,8 @@ const sliceBetween = (src, from, to) => {
 
 check('wiring: main3d imports the respawn API from loot3d',
   main3d.includes("openContainerLoot") && main3d.includes("stampContainerLooted") &&
-  main3d.includes("parseLootedDays") && main3d.includes("parseContainerLoot") &&
-  main3d.includes("containerLootStatus"), '');
+  main3d.includes("registerLootSave") && main3d.includes("containerLootStatus") &&
+  loot3dSrc.includes("parseLootedDays(data.lootedContainers)") && loot3dSrc.includes("parseContainerLoot(data.containerLoot)"), '');
 check('wiring: openLootModal decides through openContainerLoot (not cache presence)',
   sliceBetween(main3d, 'function openLootModal', 'function renderLootModal').includes('openContainerLoot(containerLootCache, lootedContainers'), '');
 check('wiring: single take stamps the loot day',
@@ -295,12 +296,12 @@ check('wiring: single take stamps the loot day',
 check('wiring: take-all stamps the loot day when something was taken',
   sliceBetween(main3d, "btn-loot-all", 'act-sleep').includes('stampContainerLooted(lootedContainers, activeLootTarget.key, state.day)'), '');
 check('wiring: saveGame writes lootedContainers + containerLoot (no version bump)',
-  main3d.includes('lootedContainers: [...lootedContainers.entries()]') &&
-  main3d.includes('containerLoot: [...containerLootCache.entries()]') &&
-  main3d.includes('v: 5'), '');
+  loot3dSrc.includes('lootedContainers: [...h.lootedDays().entries()]') &&
+  loot3dSrc.includes('containerLoot: [...h.lootCache().entries()]') &&
+  main3d.includes('v: 5,'), '');
 check('wiring: load restores the loot book through the parsers',
-  main3d.includes('lootedContainers = parseLootedDays(restore.lootedContainers)') &&
-  main3d.includes('containerLootCache = parseContainerLoot(restore.containerLoot)'), '');
+  loot3dSrc.includes('parseLootedDays(data.lootedContainers)') &&
+  loot3dSrc.includes('parseContainerLoot(data.containerLoot)'), '');
 check('wiring: loadZone does NOT wipe the loot book (the dupe was the wipe)',
   !sliceBetween(main3d, 'async function loadZone', 'function calcTraitPts').includes('containerLootCache.clear()'), '');
 check('wiring: fresh character clears the loot book',

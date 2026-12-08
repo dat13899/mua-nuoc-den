@@ -21,6 +21,7 @@
 // có trực thăng / có mưa hay không — đúng như đài Knox trong Zomboid.
 
 import { registerInteract, type InteractCtx } from './interact3d';
+import { registerSaveFragment, type SaveCtx } from './save3d';
 import { onHour } from './clock3d';
 import { advanceContact, markEscapeBroadcast, pendingEscapeBroadcast, type EscapeState3D } from './escape3d';
 
@@ -619,4 +620,21 @@ export function registerRadioHourly(): void {
       ctx.save();
     }
   }, { id: 'radio' });
+}
+
+// --- Save fragment (S8) -----------------------------------------------------
+// S8: field `radio` (trạng thái radio + nhật ký phát sóng) sống ở
+// đây, đăng ký ở boot trong main3d.ts (registerRadioSave) — thay cho
+// payload inline trong saveGame + khối restore trong loadZone. Save
+// cũ thiếu thì load mặc định.
+export interface RadioSaveHost {
+  state(): RadioState3D;
+  setState(s: RadioState3D): void;
+}
+export function registerRadioSave(): void {
+  registerSaveFragment({
+    id: 'radio', keys: ['radio'], phase: 'main',
+    save: (ctx: SaveCtx) => ({ radio: serializeRadio(ctx.radio!.state()) }),
+    restore: (data, ctx) => { ctx.radio!.setState(deserializeRadio(data.radio)); },
+  });
 }

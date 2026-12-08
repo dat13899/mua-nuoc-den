@@ -200,9 +200,7 @@ assert(goBody.includes('state.dead = true') && goBody.includes('localStorage.rem
   'triggerGameOver must mark dead and delete the save on death');
 assert(main.includes('menuContinueBtn.addEventListener') && main.includes('loadZone(slug, sv, false)'),
   'continue button must still load the saved run');
-assert(main.includes('mergeGeneratorSave(placedGenerators, restore.generators, saveZone)')
-  && main.includes('deserializeTrader(restore.trader)') && main.includes('deserializeRadio(restore.radio)')
-  && main.includes('parseLootedDays(restore.lootedContainers)'),
+assert(main.includes("restoreSave(restore, buildSaveCtx(fileSlug, restore), 'main')"),
   'loadZone restore path must still merge the save (continue keeps everything)');
 
 console.log(`check_newgame3d.mjs: ${checks} checks passed, ${failures} failed`);

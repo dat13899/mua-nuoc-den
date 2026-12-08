@@ -293,8 +293,9 @@ const main = readFileSync('src/renderer3d/main3d.ts', 'utf8');
 const radio = readFileSync('src/renderer3d/radio3d.ts', 'utf8');
 const readme = readFileSync('README.md', 'utf8');
 const checkAll = readFileSync('scripts/check_all.mjs', 'utf8');
+const radioquestSrc = readFileSync('src/renderer3d/radioquest3d.ts', 'utf8');
 assert(main.includes("from './radioquest3d'"), 'main3d must import radioquest3d');
-assert(main.includes('serializeQuest(quest)') && main.includes('deserializeQuest(restore.radioQuest)'),
+assert(radioquestSrc.includes('serializeQuest(ctx.quest!.state())') && radioquestSrc.includes('deserializeQuest(data.radioQuest)'),
   'save/load must carry the radioQuest field');
 assert(main.includes('ensureQuestForDay(quest, state.day)'), 'tick must call ensureQuestForDay');
 assert(main.includes('pendingQuestBroadcast(quest'), 'hourly tick must ask for the pending quest broadcast');
@@ -311,7 +312,6 @@ assert(main.includes('refreshQuestVisual'), 'main3d must refresh the quest visua
 // S6b: the npc entry lives in barter3d.ts — merge both tables.
 // S6c1: the radioquest entry lives in radioquest3d.ts — merge it too.
 const barter = readFileSync('src/renderer3d/barter3d.ts', 'utf8');
-const radioquestSrc = readFileSync('src/renderer3d/radioquest3d.ts', 'utf8');
 const traderSrc = readFileSync('src/renderer3d/trader3d.ts', 'utf8'); // S6c1: trader entry lives here too
 const regPairs = [
   ...main.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),

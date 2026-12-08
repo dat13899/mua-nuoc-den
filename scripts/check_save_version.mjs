@@ -64,7 +64,7 @@ const check = (name, cond, got = '') => {
 };
 
 // --- 3D: version bump ---
-check('3d: saveGame writes v: 5', /v:\s*5,\s*state,\s*deep,\s*inventory/.test(main3d), 'v: 5 not found');
+check('3d: saveGame writes v: 5', /v:\s*5,\s*\.\.\.assembleSave\(buildSaveCtx/.test(main3d), 'v: 5 not found');
 check('3d: saveGame no longer writes v: 4', !/v:\s*4,\s*state,\s*deep,\s*inventory/.test(main3d), 'v: 4 still written');
 check('3d: readSave accepts only v === 5', /p\.v\s*===\s*5/.test(main3d), 'v === 5 check missing');
 check('3d: readSave no longer accepts v === 4', !/p\.v\s*===\s*4/.test(main3d), 'v === 4 still accepted');

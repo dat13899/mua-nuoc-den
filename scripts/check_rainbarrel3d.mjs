@@ -225,7 +225,7 @@ check('wire: barrel prompt lives in the rain-barrel registry entry (after trap, 
 check('wire: rain tick uses the live rain flag (no fresh roll)', main3d.includes('tickRainBarrelsHere()') && /fxMgr\.raining/.test(main3d.slice(main3d.indexOf('function tickRainBarrelsHere'), main3d.indexOf('function tickRainBarrelsHere') + 1200)), 'no live-rain tick');
 check('wire: barrel visuals rebuilt on loadZone', count(main3d, 'refreshBarrelVisuals()') >= 3, `only ${count(main3d, 'refreshBarrelVisuals()')} calls`);
 check('wire: saveGame serialises rainBarrels', main3d.includes('rainBarrels'), 'no save field');
-check('wire: loadZone merges saved barrels', main3d.includes('mergeRainBarrelSave'), 'no merge on load');
+check('wire: loadZone merges saved barrels', rainbarrelSrc.includes('mergeRainBarrelSave([], data.rainBarrels'), 'no merge on load');
 check('wire: fresh character clears barrels', (() => {
   const s = main3d.slice(main3d.indexOf('forageTraps = [];'), main3d.indexOf('forageTraps = [];') + 800);
   return s.includes('rainBarrels = [];');

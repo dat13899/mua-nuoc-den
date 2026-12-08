@@ -399,6 +399,15 @@ if (clock3d.status !== 0) {
   failed = true;
   console.log(`!! check_clock3d.mjs FAILED (exit ${clock3d.status})`);
 }
+// Save registry (S8 refactor): mỗi feature đăng ký fragment save của
+// nó; saveGame chỉ assemble, loadZone chỉ restore qua registry.
+// Fail-on-old: FAILS on master ad01e26 (no save3d.ts).
+console.log('\n=== check_save3d.mjs ===');
+const save3d = spawnSync(process.execPath, ['scripts/check_save3d.mjs'], { stdio: 'inherit' });
+if (save3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_save3d.mjs FAILED (exit ${save3d.status})`);
+}
 // Thú hoang sống 3D (loop6-animals): thỏ + hươu (+ hươu con theo
 // đàn) trên cỏ/công viên, gặm cỏ, bỏ chạy, ngủ đêm 22:00–05:00,
 // xẻ thịt [E] cho thịt + da/gân/xương, bẫy dính theo thú sống

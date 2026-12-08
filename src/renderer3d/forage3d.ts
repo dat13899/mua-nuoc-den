@@ -1,4 +1,5 @@
 import { registerInteract } from './interact3d';
+import { registerSaveFragment, type SaveCtx } from './save3d';
 import type { InteractCtx } from './interact3d';
 
 // Hái lượm + bẫy thú cho bản 3D (loop4-forage) — pure module, no
@@ -761,5 +762,33 @@ export function registerForageInteracts(): void {
     prompt: () => '🌿 [E] Hái lượm (30 phút)',
     canAct: () => true,
     act: (_t, ctx) => { tryForageInteract3D(ctx); },
+  });
+}
+
+// --- Save fragment (S8) -----------------------------------------------------
+// S8: field `traps` sống ở đây, đăng ký ở boot trong main3d.ts
+// (registerTrapSave) — thay cho payload inline trong saveGame +
+// khối restore trong loadZone. Mảng bẫy plain, mọi quận (không cần
+// snapshot per-zone như máy phát — mảng không bị loadZone wipe);
+// restore merge từ [] (save là source duy nhất), nextTrapId chạy
+// tiếp sau id lớn nhất để id ổn định qua các lần load.
+export interface TrapSaveHost {
+  traps(): Trap3D[];
+  setTraps(t: Trap3D[]): void;
+  setNextTrapId(n: number): void;
+  setTrapLastDay(n: number): void;
+}
+export function registerTrapSave(): void {
+  registerSaveFragment({
+    id: 'traps', keys: ['traps'], phase: 'main',
+    save: (ctx: SaveCtx) => ({ traps: ctx.traps!.traps() }),
+    restore: (data, ctx) => {
+      const h = ctx.traps!;
+      if (Array.isArray(data.traps)) {
+        h.setTraps(mergeTrapSave([], data.traps, ctx.saveZone));
+        h.setNextTrapId(h.traps().reduce((m, t) => Math.max(m, t.id), 0) + 1);
+        h.setTrapLastDay(ctx.day);
+      }
+    },
   });
 }

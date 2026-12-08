@@ -254,9 +254,9 @@ check('wiring: plots grow on day change (tickFarmDays in animate)',
 check('wiring: HUD warns when crops are ripe / thirsty',
   main3d.includes('Rau đã chín') && main3d.includes('Cây cần tưới nước'), '');
 check('wiring: save stores plots + farm clock without a version bump',
-  main3d.includes('plots: farmPlots') && main3d.includes('farmLastDay') && main3d.includes('v: 5'), '');
+  farmingSrc.includes('return { plots: h.plots(), farmLastDay: h.farmLastDay() }') && main3d.includes('v: 5,'), '');
 check('wiring: load restores plots from the save',
-  main3d.includes('Array.isArray(restore.plots)'), '');
+  farmingSrc.includes('if (Array.isArray(data.plots))'), '');
 check('wiring: loot can drop seeds and worms',
   loot3d.includes('seed_cabbage') && loot3d.includes("'worm'"), '');
 check('wiring: README documents 3D farming/fishing',

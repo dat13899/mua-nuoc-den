@@ -2,6 +2,7 @@
 // Pure TypeScript (no three.js, no DOM) so node can unit-check it from
 // scripts/check_build3d.mjs, like generator3d.ts / newgame3d.ts.
 import { registerInteract, type InteractCtx } from './interact3d';
+import { registerSaveFragment, type SaveCtx } from './save3d';
 import { NOISE_RADIUS_3D } from './zombieAi3d';
 import { WINDOWCLIMB3D, closestBoundaryPoint, windowClimbCut } from './pillar2_3d';
 import { DOOR_REACH } from '../interior';
@@ -693,4 +694,58 @@ export function mergeLegacyBarricadeSave(
     if (n) out.push(n);
   }
   return out;
+}
+
+// --- Save fragments (S8) ----------------------------------------------------
+// S8: field `walls` + `barricades` sống ở đây, đăng ký ở boot trong
+// main3d.ts (registerWallSave / registerBarricadeSave) — thay cho payload inline trong
+// saveGame + khối restore trong loadZone. Save snapshot live state
+// vào store trước (mẫu loop3-gen-vanish); restore merge vào store
+// rồi loadZone đặt lại thực sự ở cuối hàm cho quận đang vào (cả hai
+// đường restore / null-restore, như máy phát đợt 3).
+export interface WallSaveHost {
+  store(): PlacedWallSave[];
+  setStore(s: PlacedWallSave[]): void;
+  /** Tường gỗ đang dựng trong quận hiện tại. */
+  live(): { x: number; z: number; yaw: number }[];
+}
+export interface BarricadeSaveHost {
+  store(): BarricadeSave[];
+  setStore(s: BarricadeSave[]): void;
+  /** Ván chắn/cửa/cửa sổ live trong quận hiện tại. */
+  live(): BarricadeLive[];
+}
+// S8: hai fragment tách riêng để main3d giữ đúng thứ tự restore cũ
+// (barricades trước walls — xem loadZone cũ).
+export function registerWallSave(): void {
+  registerSaveFragment({
+    id: 'walls', keys: ['walls'], phase: 'main',
+    save: (ctx: SaveCtx) => {
+      const h = ctx.walls!;
+      h.setStore(snapshotWallStore(h.store(), ctx.zoneSlug, h.live()));
+      return { walls: h.store().map((w) => ({ x: w.x, z: w.z, yaw: w.yaw, zone: w.zone })) };
+    },
+    restore: (data, ctx) => {
+      const h = ctx.walls!;
+      h.setStore(mergeWallSave(h.store(), data.walls, ctx.saveZone));
+    },
+  });
+}
+export function registerBarricadeSave(): void {
+  registerSaveFragment({
+    id: 'barricades', keys: ['barricades'], phase: 'main',
+    save: (ctx: SaveCtx) => {
+      const h = ctx.barricades!;
+      h.setStore(snapshotBarricadeStore(h.store(), ctx.zoneSlug, h.live()));
+      return { barricades: h.store() };
+    },
+    restore: (data, ctx) => {
+      const h = ctx.barricades!;
+      let s = mergeBarricadeSave(h.store(), data.barricades, ctx.saveZone);
+      // Save cũ giữ 6 field bIdx trần — gộp hết vào cùng store theo
+      // quận của save (no-op với save mới, không ghi các field này).
+      s = mergeLegacyBarricadeSave(s, data, ctx.saveZone);
+      h.setStore(s);
+    },
+  });
 }

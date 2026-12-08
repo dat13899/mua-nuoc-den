@@ -573,10 +573,10 @@ check('wiring: respawn trickle tops rabbits up + one doe when the herd is gone',
   main3d.includes('trickleAnimals()') && main3d.includes('rabbitCountForDay3D(state.day)') &&
   main3d.includes("worldMgr.spawnAnimal('deer', spot.x, spot.z, { sex: 'doe' })"), '');
 check('wiring: save stores animals + carcasses, load merges them (no version bump)',
-  main3d.includes('animals: animalStore') && main3d.includes('animalCarcasses,') &&
-  main3d.includes('mergeAnimalSave(animalStore, restore.animals') &&
-  main3d.includes('mergeCarcassSave(animalCarcasses, restore.animalCarcasses') &&
-  main3d.includes('v: 5'), '');
+  animals3dSrc.includes('return { animals: h.animals(), animalCarcasses: h.carcasses() }') &&
+  animals3dSrc.includes('mergeAnimalSave(h.animals(), data.animals') &&
+  animals3dSrc.includes('mergeCarcassSave(h.carcasses(), data.animalCarcasses') &&
+  main3d.includes('v: 5,'), '');
 check('wiring: loadZone snapshots animals before clear + restores the zone store on both paths',
   main3d.includes('snapshotAnimalStore(animalStore, prevZone, worldMgr.liveAnimals())') &&
   main3d.includes('worldMgr.restoreAnimals(stored, carcassesForZone(animalCarcasses, fileSlug))'), '');

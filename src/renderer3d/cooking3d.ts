@@ -28,6 +28,7 @@
 //   chắn +50). Phần ôi ăn trước phần ngon trong cùng chồng.
 
 import { registerInteract, type InteractCtx } from './interact3d';
+import { registerSaveFragment, type SaveCtx } from './save3d';
 
 export type SpoilStage = 'fresh' | 'stale' | 'rotten';
 
@@ -493,5 +494,66 @@ export function registerCampfireInteracts(): void {
     },
     canAct: () => true,
     act: (_t, ctx) => { tryCampfireInteract3D(ctx); },
+  });
+}
+
+// --- Save fragment (S8) -----------------------------------------------------
+// S8: field `cookingCampfires` + `cookingSpoil` + `cookingTainted`
+// sống ở đây, đăng ký ở boot trong main3d.ts (registerCookingSave)
+// — thay cho payload inline trong saveGame + khối restore trong
+// loadZone. Save cũ thiếu thì bắt đầu với không lửa / đồng hồ spoil
+// mới / không món nhiễm độc.
+export interface CookingSaveHost {
+  campfires(): Campfire3D[];
+  addCampfire(f: Campfire3D): void;
+  spoil(): CookingSpoilMap;
+  setSpoil(m: CookingSpoilMap): void;
+  tainted(): TaintedDishMap3D;
+  setTainted(m: TaintedDishMap3D): void;
+  /** Id món đang cầm trong túi (để cắt spoil của món không còn). */
+  inventoryIds(): string[];
+  /** Số lượng món ăn đang sở hữu (để cắt món nhiễm độc không còn). */
+  ownedDishQty(id: string): number;
+}
+export function registerCookingSave(): void {
+  registerSaveFragment({
+    id: 'cooking', keys: ['cookingCampfires', 'cookingSpoil', 'cookingTainted'], phase: 'main',
+    save: (ctx: SaveCtx) => {
+      const h = ctx.cooking!;
+      return {
+        cookingCampfires: h.campfires().map((f) => ({ x: +f.x.toFixed(1), z: +f.z.toFixed(1), fuel: Math.round(f.fuel), zone: f.zone ?? ctx.zoneSlug })),
+        cookingSpoil: h.spoil(),
+        cookingTainted: h.tainted(),
+      };
+    },
+    restore: (data, ctx) => {
+      const h = ctx.cooking!;
+      if (Array.isArray(data.cookingCampfires)) {
+        for (const c of data.cookingCampfires as { x: number; z: number; fuel?: number; zone?: string }[]) {
+          if (!Number.isFinite(c.x) || !Number.isFinite(c.z)) continue;
+          h.addCampfire(newCampfire3D(c.x, c.z, c.fuel ?? 0, ctx.nowAbsMin, c.zone));
+        }
+      }
+      if (data.cookingSpoil && typeof data.cookingSpoil === 'object') {
+        const spoil: CookingSpoilMap = {};
+        for (const [id, day] of Object.entries(data.cookingSpoil as Record<string, unknown>)) {
+          if (typeof day === 'number' && Number.isFinite(day)) spoil[id] = day;
+        }
+        pruneSpoilMap3D(spoil, h.inventoryIds());
+        h.setSpoil(spoil);
+      }
+      if (data.cookingTainted && typeof data.cookingTainted === 'object') {
+        const tainted: TaintedDishMap3D = {};
+        for (const [id, e] of Object.entries(data.cookingTainted as Record<string, unknown>)) {
+          if (e && typeof e === 'object') {
+            const n = (e as { n?: unknown }).n;
+            const stage = (e as { stage?: unknown }).stage;
+            if (typeof n === 'number' && Number.isFinite(n) && (stage === 'stale' || stage === 'rotten')) tainted[id] = { n, stage };
+          }
+        }
+        pruneTaintedDishes3D(tainted, (id) => h.ownedDishQty(id));
+        h.setTainted(tainted);
+      }
+    },
   });
 }

@@ -414,8 +414,8 @@ const dog3dSrc = readFileSync('src/renderer3d/dog3d.ts', 'utf8');
 const indexHtml = readFileSync('index.html', 'utf8');
 const autotest3d = readFileSync('src/renderer3d/autotest3d.ts', 'utf8');
 const sfx3d = readFileSync('src/renderer3d/sfx3d.ts', 'utf8');
-check('main3d imports dog3d (DOG3D + tickDog3D + mergeDogSave)',
-  main3d.includes("from './dog3d'") && main3d.includes('DOG3D') && main3d.includes('tickDog3D') && main3d.includes('mergeDogSave'),
+check('main3d imports dog3d (DOG3D + tickDog3D + registerDogSave)',
+  main3d.includes("from './dog3d'") && main3d.includes('DOG3D') && main3d.includes('tickDog3D') && main3d.includes('registerDogSave'),
   '');
 // O2a: tickDogs passes the S3 zombie index into tickDog3D, and
 // dog3d queries it (radius = barkRadius) with the old full scan
@@ -536,7 +536,7 @@ check('S7 dog hourly (registerDogHourly) ticks dog hunger (tickDogHunger3D)',
   dog3dSrc.includes('tickDogHunger3D(d)') && dog3dSrc.includes('bỏ đi vì đói'), '');
 check('main3d saveGame serialises dogs', main3d.includes('dogs,'), '');
 check('main3d loadZone merges dogs + tops up the zone (ensureDogsForZone)',
-  main3d.includes('mergeDogSave(dogs, restore.dogs') && main3d.includes('ensureDogsForZone(fileSlug)'), '');
+  dog3dSrc.includes('mergeDogSave(h.dogs(), data.dogs') && main3d.includes('ensureDogsForZone(fileSlug)'), '');
 check('main3d fresh start clears dogs + meshes',
   main3d.includes('dogs = [];') && main3d.includes('refreshDogMeshes();'), '');
 check('main3d ALL_MODALS includes modalDog',

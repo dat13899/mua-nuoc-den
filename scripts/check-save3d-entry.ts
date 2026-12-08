@@ -1,0 +1,29 @@
+// Entry point for the S8 save-registry node self-check:
+// re-exports only what check_save3d.mjs needs (kept separate so the
+// other checks don't pay for bundling three.js via world3d / vehicles3d).
+export {
+  assembleSave, registerSaveFragment, restoreSave, saveFragmentIds, saveFragmentKeys,
+} from '../src/renderer3d/save3d';
+export { registerGeneratorSave } from '../src/renderer3d/generator3d';
+export { registerBarricadeSave, registerWallSave } from '../src/renderer3d/build3d';
+export { registerSearchedFurnSave } from '../src/renderer3d/interior3d';
+export { registerLootSave } from '../src/renderer3d/loot3d';
+export { registerWorldFlagsSave } from '../src/renderer3d/world3d';
+export { deserializeNpcBarter3D, registerNpcBarterSave } from '../src/renderer3d/barter3d';
+export { registerFarmSave } from '../src/renderer3d/farming3d';
+export { registerTrapSave } from '../src/renderer3d/forage3d';
+export { registerVehicleSave } from '../src/renderer3d/vehicles3d';
+export { newCampfire3D, registerCookingSave } from '../src/renderer3d/cooking3d';
+export { freshRadio3d, registerRadioSave } from '../src/renderer3d/radio3d';
+export { freshTrader3d, registerTraderSave } from '../src/renderer3d/trader3d';
+export { freshRadioQuest3d, registerQuestSave } from '../src/renderer3d/radioquest3d';
+export { freshEscape3d, registerEscapeSave } from '../src/renderer3d/escape3d';
+export { freshSleepSave3D, registerSleepSave } from '../src/renderer3d/sleep3d';
+export { freshSiege3d, registerSiegeSave } from '../src/renderer3d/siege3d';
+export { freshClothing, registerClothingSave } from '../src/renderer3d/clothing3d';
+export { registerSupplyDropSave } from '../src/renderer3d/supplydrop3d';
+export { registerPillar2Save } from '../src/renderer3d/pillar2_3d';
+export { registerAnimalSave } from '../src/renderer3d/animals3d';
+export { newDog3D, registerDogSave } from '../src/renderer3d/dog3d';
+export { newRainBarrel3D, registerRainBarrelSave } from '../src/renderer3d/rainbarrel3d';
+export { initZombiePop, registerZombiePopSave } from '../src/renderer3d/zombiePop3d';

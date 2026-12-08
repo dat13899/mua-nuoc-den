@@ -10,6 +10,7 @@
 // ~14 game-hours before it needs a refill.
 
 import { registerInteract, type InteractCtx } from './interact3d';
+import { registerSaveFragment, type SaveCtx } from './save3d';
 import type { Generator3D } from './weather3d';
 
 export const GENERATOR3D = {
@@ -262,5 +263,33 @@ export function registerGeneratorInteracts(): void {
     },
     canAct: () => true,
     act: (_t, ctx) => { tryGeneratorInteract3D(ctx); },
+  });
+}
+
+// --- Save fragment (S8) -----------------------------------------------------
+// S8: field `generators` sống ở đây, đăng ký ở boot trong main3d.ts
+// (registerGeneratorSave) — thay cho payload inline trong saveGame +
+// khối restore trong loadZone. Save snapshot live fuel vào store
+// trước (mẫu loop3-gen-vanish: autosave không được xóa máy phát các
+// quận khác); restore merge vào store (save không bao giờ mới hơn
+// snapshot lúc rời quận).
+export interface GeneratorSaveHost {
+  store(): PlacedGeneratorSave[];
+  setStore(s: PlacedGeneratorSave[]): void;
+  /** Máy phát đang chạy trong quận hiện tại (fuel sống). */
+  live(): { x: number; z: number; fuel: number }[];
+}
+export function registerGeneratorSave(): void {
+  registerSaveFragment({
+    id: 'generators', keys: ['generators'], phase: 'main',
+    save: (ctx: SaveCtx) => {
+      const h = ctx.generators!;
+      h.setStore(snapshotGeneratorStore(h.store(), ctx.zoneSlug, h.live()));
+      return { generators: h.store().map((g) => ({ x: g.x, z: g.z, fuel: Math.round(g.fuel), zone: g.zone })) };
+    },
+    restore: (data, ctx) => {
+      const h = ctx.generators!;
+      h.setStore(mergeGeneratorSave(h.store(), data.generators, ctx.saveZone));
+    },
   });
 }

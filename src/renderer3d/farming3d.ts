@@ -2,6 +2,7 @@
 // DOM, no three.js, so node checks can bundle it directly.
 //
 import { registerInteract, type InteractCtx } from './interact3d';
+import { registerSaveFragment, type SaveCtx } from './save3d';
 // Số liệu gốc từ bản 2D cũ (đã xóa), ghi rõ chỗ nào khác:
 // - 4 loại cây y hệt 2D: bắp cải 7 ngày, cà rốt 10, khoai tây 12,
 //   cà chua 14; yield 2-3 / 2-4 / 2-4 / 2-3.
@@ -565,5 +566,47 @@ export function registerFarmInteracts(): void {
     },
     canAct: () => true,
     act: (_t, ctx) => { tryFarmInteract3D(ctx); },
+  });
+}
+
+// --- Save fragment (S8) -----------------------------------------------------
+// S8: field `plots` + `farmLastDay` sống ở đây, đăng ký ở boot trong
+// main3d.ts (registerFarmSave) — thay cho payload inline trong
+// saveGame + khối restore trong loadZone. Restore validate +
+// normalise từng luống (save thiếu thì bắt đầu với nông trại trống);
+// loadZone vẫn gán farmLastDay = state.day sau restore như cũ.
+export interface FarmSaveHost {
+  plots(): Plot3D[];
+  setPlots(p: Plot3D[]): void;
+  farmLastDay(): number;
+  setFarmLastDay(n: number): void;
+  /** Bump farmVersion + vẽ lại mesh luống sau khi restore. */
+  refreshPlots(): void;
+}
+export function registerFarmSave(): void {
+  registerSaveFragment({
+    id: 'farm', keys: ['plots', 'farmLastDay'], phase: 'main',
+    save: (ctx: SaveCtx) => {
+      const h = ctx.farm!;
+      return { plots: h.plots(), farmLastDay: h.farmLastDay() };
+    },
+    restore: (data, ctx) => {
+      const h = ctx.farm!;
+      if (Array.isArray(data.plots)) {
+        const plots = (data.plots as Partial<Plot3D>[]).filter((p): p is Plot3D =>
+          !!p && Number.isFinite(p.x) && Number.isFinite(p.z) &&
+          typeof p.progress === 'number' && typeof p.water === 'number');
+        for (const p of plots) {
+          p.crop = p.crop ?? null;
+          p.dryDays = p.dryDays ?? 0;
+          p.dead = p.dead === true;
+          p.water = Math.max(0, Math.min(100, p.water));
+          p.progress = Math.max(0, Math.min(1, p.progress));
+        }
+        h.setPlots(plots);
+        h.refreshPlots();
+      }
+      if (typeof data.farmLastDay === 'number') h.setFarmLastDay(data.farmLastDay);
+    },
   });
 }

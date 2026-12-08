@@ -50,6 +50,7 @@
 //   nên không cần snapshot trước khi đổi quận; xem main3d.ts).
 
 import { registerInteract, type InteractCtx } from './interact3d';
+import { registerSaveFragment, type SaveCtx } from './save3d';
 import { CROPS3D, isMature3D, type Plot3D } from './farming3d';
 
 export const RAINBARREL3D = {
@@ -406,5 +407,28 @@ export function registerRainBarrelInteracts(): void {
     },
     canAct: () => true,
     act: (_t, ctx) => { tryBarrelInteract3D(ctx); },
+  });
+}
+
+// --- Save fragment (S8) -----------------------------------------------------
+// S8: field `rainBarrels` (thùng mưa per-zone) sống ở đây, đăng ký ở
+// boot trong main3d.ts (registerRainBarrelSave) — thay cho payload
+// inline trong saveGame + khối restore trong loadZone. Save cũ thiếu
+// thì không thùng nào; mảng rainBarrels không bị loadZone wipe nên
+// merge thẳng từ [] như traps.
+export interface RainBarrelSaveHost {
+  barrels(): RainBarrel3D[];
+  setBarrels(b: RainBarrel3D[]): void;
+}
+export function registerRainBarrelSave(): void {
+  registerSaveFragment({
+    id: 'rainBarrels', keys: ['rainBarrels'], phase: 'main',
+    save: (ctx: SaveCtx) => ({
+      rainBarrels: ctx.rainBarrels!.barrels().map((b) => ({ x: +b.x.toFixed(1), z: +b.z.toFixed(1), water: Math.round(b.water), zone: b.zone ?? ctx.zoneSlug })),
+    }),
+    restore: (data, ctx) => {
+      const h = ctx.rainBarrels!;
+      if (Array.isArray(data.rainBarrels)) h.setBarrels(mergeRainBarrelSave([], data.rainBarrels, ctx.saveZone));
+    },
   });
 }

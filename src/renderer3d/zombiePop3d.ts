@@ -16,6 +16,7 @@
 // hoặc di cư từ cell kề về phía tiếng động lớn.
 
 import { onHour } from './clock3d';
+import { registerSaveFragment, type SaveCtx } from './save3d';
 
 export type ZombieDifficulty = 'normal' | 'hard' | 'apocalypse';
 export type PopKind = 'walker' | 'runner' | 'brute';
@@ -464,4 +465,36 @@ export function registerZombiePopHourly(): void {
     if (noises.length > 0) migrateMeta(pop, ctx.zoneSlug, noises);
     respawnMeta(pop, ctx.zoneSlug, ctx.nowAbsMin);
   }, { id: 'zombiepop' });
+}
+
+// --- Save fragment (S8) -----------------------------------------------------
+// S8: field `zombieMeta` (dân số zombie meta toàn thế giới) sống ở
+// đây, đăng ký ở boot trong main3d.ts (registerZombiePopSave) — thay
+// cho payload inline trong saveGame + khối restore trong loadZone.
+// Đây là fragment DUY NHẤT phase 'pre-spawn': dân số meta phải có
+// TRƯỚC khi loadZone spawn zombie — lần đầu của session thì restore
+// từ save (nếu có), không thì khởi tạo mới theo độ khó; nhân vật mới
+// đã init ở startNewCharacterRun, đổi quận trong session thì giữ bản
+// trong bộ nhớ (không tua lại theo save).
+export interface ZombiePopSaveHost {
+  pop(): ZombiePop | null;
+  setPop(p: ZombiePop | null): void;
+  /** Độ khó hiện tại của session (state.difficulty). */
+  difficulty(): ZombieDifficulty;
+}
+export function registerZombiePopSave(): void {
+  registerSaveFragment({
+    id: 'zombieMeta', keys: ['zombieMeta'], phase: 'pre-spawn',
+    save: (ctx: SaveCtx) => {
+      const p = ctx.zombiePop!.pop();
+      return { zombieMeta: p ? serializeZombiePop(p) : undefined };
+    },
+    restore: (data, ctx) => {
+      const h = ctx.zombiePop!;
+      if (h.pop()) return;
+      const saveDiff = (data.state as { difficulty?: string } | undefined)?.difficulty;
+      const diff = saveDiff === 'hard' || saveDiff === 'apocalypse' ? saveDiff : h.difficulty();
+      h.setPop(deserializeZombiePop(data.zombieMeta as [string, MetaCell][] | undefined, diff));
+    },
+  });
 }

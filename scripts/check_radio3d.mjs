@@ -195,8 +195,8 @@ assert(main.includes("from './radio3d'"), 'main3d must import radio3d');
 assert(main.includes('Object.assign(ITEMS, RADIO_ITEMS)'), 'main3d must merge RADIO_ITEMS into ITEMS in one line');
 assert(main.indexOf('Object.assign(ITEMS, RADIO_ITEMS)') > main.indexOf("const TRAITS = ["), 'RADIO_ITEMS merge must sit after the TRAITS literal');
 assert(!/^\s*radio:\s*\{/m.test(main) && !main.includes("battery: { id: 'battery'"), 'radio/battery must NOT be added to the ITEMS literal');
-assert(main.includes('radio: serializeRadio(radio)'), 'save must store radio state in a `radio` field');
-assert(main.includes('deserializeRadio(restore.radio)'), 'load must restore radio state');
+assert(radioSrc.includes('radio: serializeRadio(ctx.radio!.state())'), 'save must store radio state in a `radio` field');
+assert(radioSrc.includes('deserializeRadio(data.radio)'), 'load must restore radio state');
 // S7: hourly blocks moved to their modules — tickRadio lives in
 // radio3d.ts (registerRadioHourly), heli in world3d.ts
 // (registerHelicopterHourly), 06:00 rain in weather3d.ts

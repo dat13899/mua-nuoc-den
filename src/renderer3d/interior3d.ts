@@ -2,6 +2,7 @@
 // Reuses src/interior.ts (computeDoor, generateInterior, isWallBlocked, distToDoorOpening).
 
 import * as THREE from 'three';
+import { registerSaveFragment, type SaveCtx } from './save3d';
 import type { GameMap, MapBuilding } from '../mapData';
 import { distToSegment, pointInPoly } from '../iso';
 import {
@@ -460,4 +461,24 @@ export function buildingDisplayName(b: MapBuilding): string {
     religious: 'Đền / Chùa',
   };
   return mapCat[b.cat] ?? 'Nhà dân Hà Nội';
+}
+
+// --- Save fragment (S8) -----------------------------------------------------
+// S8: field `searchedFurn` sống ở đây, đăng ký ở boot trong main3d.ts
+// (registerSearchedFurnSave) — thay cho payload inline trong saveGame
+// + khối restore trong loadZone. Dấu tủ đã lục là Set<string>
+// `${bIdx}:${fIdx}` sống trong InteriorManager3D.
+export interface SearchedFurnSaveHost {
+  all(): string[];
+  add(key: string): void;
+}
+export function registerSearchedFurnSave(): void {
+  registerSaveFragment({
+    id: 'searchedFurn', keys: ['searchedFurn'], phase: 'main',
+    save: (ctx: SaveCtx) => ({ searchedFurn: ctx.searchedFurn!.all() }),
+    restore: (data, ctx) => {
+      const h = ctx.searchedFurn!;
+      if (Array.isArray(data.searchedFurn)) for (const k of data.searchedFurn) h.add(String(k));
+    },
+  });
 }

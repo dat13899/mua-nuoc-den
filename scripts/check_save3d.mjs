@@ -1,0 +1,339 @@
+// S8 save registry (refactor): mỗi feature đăng ký fragment save của
+// nó; saveGame chỉ assemble, loadZone chỉ restore qua registry.
+// 23 module fragment + 1 core fragment trong main3d (state/deep/med3d/
+// inventory/vị trí/tầng). Thứ tự đăng ký = thứ tự restore cũ trong
+// loadZone; zombieMeta riêng phase 'pre-spawn' (phải có trước khi
+// loadZone spawn zombie). Registry là LIST có thứ tự (array), không
+// phải Map — như clock3d.ts ở S7.
+// Runtime test qua esbuild bundle (pattern check_clock3d.mjs) +
+// static wiring asserts trên main3d.ts (saveGame chỉ assemble,
+// loadZone không còn đọc field restore.* inline).
+// Fail-on-old: FAILS on master ad01e26 (no save3d.ts).
+// Run: node scripts/check_save3d.mjs
+import { buildSync } from 'esbuild';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { pathToFileURL } from 'node:url';
+import { readFileSync } from 'node:fs';
+
+let failures = 0;
+let checks = 0;
+const fail = (msg) => { failures++; console.log(`FAIL: ${msg}`); };
+const ok = () => { checks++; };
+const assert = (cond, msg) => { if (cond) ok(); else fail(msg); };
+const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+// sliceBetween: cắt từ marker bắt đầu tới marker kết thúc (hàm kế
+// tiếp) — miễn nhiễm với độ dài hàm như cửa sổ slice(i, i+N) cũ.
+const sliceBetween = (src, from, to) => {
+  const s = src.indexOf(from);
+  if (s < 0) return '';
+  const e = src.indexOf(to, s + from.length);
+  return e < 0 ? src.slice(s) : src.slice(s, e);
+};
+
+const out = join(tmpdir(), 'check-save3d-bundle.mjs');
+try {
+  buildSync({ entryPoints: ['scripts/check-save3d-entry.ts'], bundle: true, format: 'esm', outfile: out, logLevel: 'silent' });
+} catch (e) {
+  console.log(`FAIL: esbuild bundle failed: ${e.message}`);
+  process.exit(1);
+}
+const m = await import(pathToFileURL(out).href);
+const {
+  assembleSave, registerSaveFragment, restoreSave, saveFragmentIds, saveFragmentKeys,
+  registerGeneratorSave, registerBarricadeSave, registerWallSave, registerSearchedFurnSave,
+  registerLootSave, registerWorldFlagsSave, registerNpcBarterSave, registerFarmSave,
+  registerTrapSave, registerVehicleSave, registerCookingSave, registerRadioSave,
+  registerTraderSave, registerQuestSave, registerEscapeSave, registerSleepSave,
+  registerSiegeSave, registerClothingSave, registerSupplyDropSave, registerPillar2Save,
+  registerAnimalSave, registerDogSave, registerRainBarrelSave, registerZombiePopSave,
+  deserializeNpcBarter3D, newCampfire3D, newDog3D, newRainBarrel3D, initZombiePop,
+  freshRadio3d, freshTrader3d, freshRadioQuest3d, freshEscape3d, freshSleepSave3D,
+  freshSiege3d, freshClothing,
+} = m;
+
+const main3d = readFileSync('src/renderer3d/main3d.ts', 'utf8');
+const checkAll = readFileSync('scripts/check_all.mjs', 'utf8');
+
+// --- 1) register all module fragments in main3d order -------------------
+registerZombiePopSave();
+registerBarricadeSave();
+registerSearchedFurnSave();
+registerLootSave();
+registerWallSave();
+registerGeneratorSave();
+registerWorldFlagsSave();
+registerNpcBarterSave();
+registerFarmSave();
+registerTrapSave();
+registerVehicleSave();
+registerCookingSave();
+registerRadioSave();
+registerTraderSave();
+registerQuestSave();
+registerEscapeSave();
+registerSleepSave();
+registerSiegeSave();
+registerClothingSave();
+registerSupplyDropSave();
+registerPillar2Save();
+registerAnimalSave();
+registerDogSave();
+registerRainBarrelSave();
+const EXPECTED_IDS = ['zombieMeta', 'barricades', 'searchedFurn', 'loot', 'walls', 'generators',
+  'worldFlags', 'npcBarter', 'farm', 'traps', 'vehicles', 'cooking', 'radio', 'trader',
+  'radioQuest', 'escape', 'sleep', 'siege', 'clothing', 'supplyDrops', 'corpses', 'alarms',
+  'animals', 'dogs', 'rainBarrels'];
+assert(eq(saveFragmentIds(), EXPECTED_IDS),
+  `fragment order wrong: got ${JSON.stringify(saveFragmentIds())}`);
+const EXPECTED_KEYS = ['zombieMeta', 'barricades', 'searchedFurn', 'lootedContainers', 'containerLoot',
+  'walls', 'generators', 'lootedBunkers', 'recruitedNpcs', 'npcBarter', 'plots', 'farmLastDay',
+  'traps', 'vehicles', 'cookingCampfires', 'cookingSpoil', 'cookingTainted', 'radio', 'trader',
+  'radioQuest', 'escape', 'sleep', 'siege', 'clothing', 'supplyDrops', 'corpses', 'alarms',
+  'animals', 'animalCarcasses', 'dogs', 'rainBarrels'];
+assert(eq(saveFragmentKeys(), EXPECTED_KEYS),
+  `fragment keys wrong: got ${JSON.stringify(saveFragmentKeys())}`);
+
+// --- 2) duplicate id / key must throw (after real registration) ---------
+{
+  let threw = false;
+  try { registerSaveFragment({ id: 'loot', keys: ['__probe__'], phase: 'main', save: () => ({}), restore: () => {} }); } catch { threw = true; }
+  assert(threw, 'duplicate fragment id must throw');
+  threw = false;
+  try { registerSaveFragment({ id: '__probe__', keys: ['traps'], phase: 'main', save: () => ({}), restore: () => {} }); } catch { threw = true; }
+  assert(threw, 'duplicate fragment key must throw');
+  assert(eq(saveFragmentIds(), EXPECTED_IDS) && eq(saveFragmentKeys(), EXPECTED_KEYS),
+    'failed registrations must not pollute the registry');
+}
+
+// --- helpers: mock ctx + hosts -------------------------------------------
+// Mỗi setter ghi lại tên host vào touched (để assert phase), giá trị
+// vào state (để assert round-trip).
+const mkState = () => {
+  const st = {
+    touched: new Set(),
+    generators: [{ x: 10, z: 20, fuel: 42, zone: 'hoang-cau' }],
+    walls: [{ x: 1, z: 2, yaw: 0.5, zone: 'hoang-cau' }],
+    barricades: [{ zone: 'hoang-cau', bIdx: 3, doorPlanks: 2, doorPlankHp: 50, doorHp: 100, open: false, windowPlanks: 0, windowPlankHp: 0, smashed: false }],
+    searched: ['1:2'],
+    lootedDays: new Map([['hoang-cau:1:2', 5]]),
+    lootCache: new Map([['hoang-cau:1:2', [{ id: 'bread', qty: 2 }]]]),
+    bunkers: [{ looted: true }, { looted: false }],
+    npcs: [{ recruited: true }, { recruited: false }],
+    barter: deserializeNpcBarter3D(undefined, 2, () => 0.5),
+    plots: [{ x: 5, z: 6, crop: 'potato', progress: 0.5, water: 80, dryDays: 0, dead: false }],
+    farmLastDay: 7,
+    traps: [{ id: 3, x: 1, z: 1, kind: 'snare', bait: null, placedDay: 2, lastDay: 2, zone: 'hoang-cau' }],
+    nextTrapId: 0, trapLastDay: 0,
+    vehicles: null,
+    campfires: [newCampfire3D(1, 2, 5, 100, 'hoang-cau')],
+    spoil: { bread: 3 },
+    tainted: { stew: { n: 1, stage: 'stale' } },
+    radio: freshRadio3d(), trader: freshTrader3d(), quest: freshRadioQuest3d(),
+    escape: freshEscape3d(), sleep: freshSleepSave3D(), siege: freshSiege3d(),
+    clothing: freshClothing(),
+    crates: [{ id: 2, x: 1, z: 1, zone: 'hoang-cau', day: 3, area: 'Đường X', loot: [{ id: 'bread', qty: 1 }], opened: false }],
+    nextSupplyDropId: 0,
+    corpses: [{ id: 2, zone: 'hoang-cau', x: 1, z: 1, dayDied: 9, role: 'civilian', loot: [{ id: 'bread', qty: 1 }] }],
+    nextCorpseId: 0,
+    alarms: [{ zone: 'hoang-cau', bIdx: 1, ringingUntilAbsMin: 99999, silenced: false, lastPullAbsMin: 0 }],
+    animals: [{ x: 1, z: 1, kind: 'rabbit', zone: 'hoang-cau', alive: true }],
+    carcasses: [{ x: 2, z: 2, kind: 'rabbit', zone: 'hoang-cau' }],
+    dogs: [Object.assign(newDog3D(5, 1, 1, 'hoang-cau', () => 0.5), { tamed: true, feeds: 2, bag: [{ id: 'meat', qty: 1 }] })],
+    nextDogId: 0,
+    barrels: [Object.assign(newRainBarrel3D(1, 2, 'hoang-cau'), { water: 50 })],
+    zombiePop: initZombiePop('normal'),
+    zombiePopSet: null,
+  };
+  const touch = (k) => st.touched.add(k);
+  const ctx = {
+    zoneSlug: 'hoang-cau', saveZone: 'hoang-cau', day: 10, nowAbsMin: 10 * 1440 + 720,
+    generators: { store: () => st.generators, setStore: (s) => { touch('generators'); st.generators = s; }, live: () => [{ x: 10, z: 20, fuel: 42 }] },
+    walls: { store: () => st.walls, setStore: (s) => { touch('walls'); st.walls = s; }, live: () => [{ x: 1, z: 2, yaw: 0.5 }] },
+    barricades: { store: () => st.barricades, setStore: (s) => { touch('barricades'); st.barricades = s; }, live: () => [{ bIdx: 3, doorPlanks: 2, doorPlankHp: 50, doorHp: 100, open: false, windowPlanks: 0, windowPlankHp: 0, smashed: false }] },
+    searchedFurn: { all: () => [...st.searched], add: (k) => { touch('searchedFurn'); st.searched.push(k); } },
+    loot: { lootedDays: () => st.lootedDays, setLootedDays: (mm) => { touch('loot'); st.lootedDays = mm; }, lootCache: () => st.lootCache, setLootCache: (mm) => { touch('loot'); st.lootCache = mm; } },
+    worldFlags: { bunkers: () => st.bunkers, npcs: () => st.npcs },
+    npcBarter: { states: () => st.barter, setStates: (s) => { touch('npcBarter'); st.barter = s; }, npcCount: () => st.npcs.length },
+    farm: { plots: () => st.plots, setPlots: (p) => { touch('farm'); st.plots = p; }, farmLastDay: () => st.farmLastDay, setFarmLastDay: (n) => { touch('farm'); st.farmLastDay = n; }, refreshPlots: () => {} },
+    traps: { traps: () => st.traps, setTraps: (t) => { touch('traps'); st.traps = t; }, setNextTrapId: (n) => { touch('traps'); st.nextTrapId = n; }, setTrapLastDay: (n) => { touch('traps'); st.trapLastDay = n; } },
+    vehicles: { serialize: () => [{ body: 80, engine: 70, battery: 90, tires: 60, hasKey: true, hotwired: false, fuel: 30, trunk: [] }], applySave: (s) => { touch('vehicles'); st.vehicles = s; } },
+    cooking: { campfires: () => st.campfires, addCampfire: (f) => { touch('cooking'); st.campfires.push(f); }, spoil: () => st.spoil, setSpoil: (mm) => { touch('cooking'); st.spoil = mm; }, tainted: () => st.tainted, setTainted: (mm) => { touch('cooking'); st.tainted = mm; }, inventoryIds: () => ['bread'], ownedDishQty: (id) => (id === 'stew' ? 1 : 0) },
+    radio: { state: () => st.radio, setState: (s) => { touch('radio'); st.radio = s; } },
+    trader: { state: () => st.trader, setState: (s) => { touch('trader'); st.trader = s; } },
+    quest: { state: () => st.quest, setState: (s) => { touch('quest'); st.quest = s; } },
+    escape: { state: () => st.escape, setState: (s) => { touch('escape'); st.escape = s; } },
+    sleep: { state: () => st.sleep, setState: (s) => { touch('sleep'); st.sleep = s; } },
+    siege: { state: () => st.siege, setState: (s) => { touch('siege'); st.siege = s; } },
+    clothing: { worn: () => st.clothing, setWorn: (w) => { touch('clothing'); st.clothing = w; }, refreshClothing: () => {} },
+    supplyDrops: { crates: () => st.crates, setCrates: (c) => { touch('supplyDrops'); st.crates = c; }, setNextSupplyDropId: (n) => { touch('supplyDrops'); st.nextSupplyDropId = n; } },
+    corpses: { corpses: () => st.corpses, setCorpses: (c) => { touch('corpses'); st.corpses = c; }, setNextCorpseId: (n) => { touch('corpses'); st.nextCorpseId = n; } },
+    alarms: { alarms: () => st.alarms, setAlarms: (a) => { touch('alarms'); st.alarms = a; } },
+    animals: { animals: () => st.animals, setAnimals: (a) => { touch('animals'); st.animals = a; }, liveAnimals: () => [{ x: 1, z: 1, tx: 1, tz: 1, kind: 'rabbit', zone: 'hoang-cau', alive: true }], carcasses: () => st.carcasses, setCarcasses: (c) => { touch('animals'); st.carcasses = c; }, liveCarcasses: () => [{ x: 2, z: 2, kind: 'rabbit', zone: 'hoang-cau' }] },
+    dogs: { dogs: () => st.dogs, setDogs: (d) => { touch('dogs'); st.dogs = d; }, setNextDogId: (n) => { touch('dogs'); st.nextDogId = n; }, knownItem: () => true },
+    rainBarrels: { barrels: () => st.barrels, setBarrels: (b) => { touch('rainBarrels'); st.barrels = b; } },
+    zombiePop: { pop: () => st.zombiePop, setPop: (p) => { touch('zombiePop'); st.zombiePop = p; st.zombiePopSet = p; }, difficulty: () => 'normal' },
+  };
+  return { st, ctx };
+};
+
+// --- 3) assemble + round-trip: đồ không mất ------------------------------
+const seed = mkState();
+const payload = assembleSave(seed.ctx);
+assert(eq(Object.keys(payload), EXPECTED_KEYS),
+  `assembleSave keys wrong: got ${JSON.stringify(Object.keys(payload))}`);
+assert(Array.isArray(payload.zombieMeta) && payload.zombieMeta.length > 0,
+  'zombieMeta must serialize to a non-empty meta table');
+assert(eq(payload.lootedContainers, [['hoang-cau:1:2', 5]]),
+  `lootedContainers must round-trip the day map: got ${JSON.stringify(payload.lootedContainers)}`);
+assert(eq(payload.containerLoot, [['hoang-cau:1:2', [{ id: 'bread', qty: 2 }]]]),
+  `containerLoot must round-trip the rolls: got ${JSON.stringify(payload.containerLoot)}`);
+assert(eq(payload.searchedFurn, ['1:2']), 'searchedFurn must round-trip');
+assert(payload.plots.length === 1 && payload.plots[0].progress === 0.5 && payload.farmLastDay === 7,
+  'farm plots + farmLastDay must assemble');
+assert(payload.traps.length === 1 && payload.traps[0].id === 3, 'traps must assemble');
+assert(payload.barricades.length === 1 && payload.barricades[0].bIdx === 3, 'barricades must assemble');
+assert(payload.walls.length === 1 && payload.walls[0].yaw === 0.5, 'walls must assemble');
+assert(payload.generators.length === 1 && payload.generators[0].fuel === 42, 'generators must assemble');
+assert(eq(payload.lootedBunkers, [0]) && eq(payload.recruitedNpcs, [0]),
+  'world flags must assemble as index lists');
+assert(payload.cookingCampfires.length === 1 && payload.cookingCampfires[0].fuel === 5,
+  'campfires must assemble');
+assert(payload.cookingSpoil.bread === 3 && payload.cookingTainted.stew.n === 1,
+  'spoil/tainted clocks must assemble');
+assert(payload.dogs.length === 1 && payload.dogs[0].id === 5 && payload.dogs[0].tamed === true,
+  'dogs must assemble');
+assert(payload.rainBarrels.length === 1 && payload.rainBarrels[0].water === 50,
+  'rainBarrels must assemble');
+assert(payload.corpses.length === 1 && payload.corpses[0].id === 2, 'corpses must assemble');
+assert(payload.alarms.length === 1 && payload.alarms[0].bIdx === 1, 'alarms must assemble');
+assert(payload.supplyDrops.length === 1 && payload.supplyDrops[0].id === 2, 'supplyDrops must assemble');
+assert(payload.animals.length === 1 && payload.animalCarcasses.length === 1, 'animals must assemble');
+
+const fresh = mkState();
+// Xóa seed ở ctx nhận để chứng minh restore nạp lại từ payload.
+fresh.st.generators = []; fresh.st.walls = []; fresh.st.barricades = [];
+fresh.st.searched = []; fresh.st.lootedDays = new Map(); fresh.st.lootCache = new Map();
+fresh.st.bunkers = [{ looted: false }, { looted: false }];
+fresh.st.npcs = [{ recruited: false }, { recruited: false }];
+fresh.st.plots = []; fresh.st.farmLastDay = 1;
+fresh.st.traps = []; fresh.st.campfires = []; fresh.st.spoil = {}; fresh.st.tainted = {};
+fresh.st.crates = []; fresh.st.corpses = []; fresh.st.alarms = [];
+fresh.st.animals = []; fresh.st.carcasses = []; fresh.st.dogs = []; fresh.st.barrels = [];
+fresh.st.zombiePop = null;
+restoreSave(payload, fresh.ctx, 'main');
+assert(fresh.st.lootedDays.get('hoang-cau:1:2') === 5, 'restore: looted day must survive');
+assert(eq(fresh.st.lootCache.get('hoang-cau:1:2'), [{ id: 'bread', qty: 2 }]),
+  'restore: container roll must survive');
+assert(fresh.st.searched.includes('1:2'), 'restore: searchedFurn must survive');
+assert(fresh.st.plots.length === 1 && fresh.st.plots[0].progress === 0.5,
+  'restore: farm plot must survive');
+assert(fresh.st.traps.length === 1 && fresh.st.traps[0].id === 3 && fresh.st.nextTrapId === 4,
+  `restore: trap must survive + nextTrapId=4: got ${fresh.st.nextTrapId}`);
+assert(fresh.st.barricades.length === 1 && fresh.st.barricades[0].bIdx === 3,
+  'restore: barricade must survive');
+assert(fresh.st.walls.length === 1 && fresh.st.walls[0].yaw === 0.5, 'restore: wall must survive');
+assert(fresh.st.generators.length === 1 && fresh.st.generators[0].fuel === 42,
+  'restore: generator must survive');
+assert(fresh.st.bunkers[0].looted === true && fresh.st.npcs[0].recruited === true,
+  'restore: world flags must survive');
+assert(fresh.st.barter.length === 2 && fresh.st.barter[0].trust === seed.st.barter[0].trust,
+  'restore: npcBarter must survive');
+assert(fresh.st.campfires.length === 1 && fresh.st.campfires[0].fuel === 5,
+  'restore: campfire must survive');
+assert(fresh.st.spoil.bread === 3 && fresh.st.tainted.stew && fresh.st.tainted.stew.n === 1,
+  'restore: spoil/tainted must survive');
+assert(eq(fresh.st.radio, seed.st.radio) && eq(fresh.st.trader, seed.st.trader)
+  && eq(fresh.st.quest, seed.st.quest) && eq(fresh.st.escape, seed.st.escape)
+  && eq(fresh.st.sleep, seed.st.sleep) && eq(fresh.st.siege, seed.st.siege),
+  'restore: radio/trader/quest/escape/sleep/siege states must round-trip');
+assert(eq(fresh.st.clothing, seed.st.clothing), 'restore: clothing must round-trip');
+assert(fresh.st.crates.length === 1 && fresh.st.crates[0].id === 2 && fresh.st.nextSupplyDropId === 3,
+  `restore: supply drop must survive + nextId=3: got ${fresh.st.nextSupplyDropId}`);
+assert(fresh.st.corpses.length === 1 && fresh.st.corpses[0].id === 2 && fresh.st.nextCorpseId === 3,
+  `restore: corpse must survive + nextId=3: got ${fresh.st.nextCorpseId}`);
+assert(fresh.st.alarms.length === 1 && fresh.st.alarms[0].bIdx === 1, 'restore: alarm must survive');
+assert(fresh.st.animals.length === 1 && fresh.st.animals[0].kind === 'rabbit'
+  && fresh.st.carcasses.length === 1, 'restore: animals + carcasses must survive');
+assert(fresh.st.dogs.length === 1 && fresh.st.dogs[0].id === 5 && fresh.st.dogs[0].tamed === true
+  && fresh.st.nextDogId === 6, `restore: dog must survive + nextId=6: got ${fresh.st.nextDogId}`);
+assert(fresh.st.barrels.length === 1 && fresh.st.barrels[0].water === 50,
+  'restore: rain barrel must survive');
+assert(Array.isArray(fresh.st.vehicles) && fresh.st.vehicles.length === 1 && fresh.st.vehicles[0].body === 80,
+  'restore: vehicles must survive');
+assert(fresh.st.touched.has('zombiePop') === false,
+  'main-phase restore must NOT touch zombieMeta (pre-spawn only)');
+// Save thiếu field (save cũ) thì restore không throw, giữ mặc định.
+{
+  const old = mkState();
+  let threw = false;
+  try { restoreSave({}, old.ctx, 'main'); restoreSave({}, old.ctx, 'pre-spawn'); } catch { threw = true; }
+  assert(!threw, 'restore of an empty (old) save must not throw');
+}
+
+// --- 4) phase separation ---------------------------------------------------
+{
+  const ph = mkState();
+  ph.st.zombiePop = null;
+  ph.st.touched.clear();
+  restoreSave(payload, ph.ctx, 'pre-spawn');
+  assert(ph.st.touched.size === 1 && ph.st.touched.has('zombiePop'),
+    `pre-spawn must touch ONLY zombieMeta: got ${JSON.stringify([...ph.st.touched])}`);
+  assert(ph.st.zombiePop !== null && ph.st.zombiePop.meta.size > 0,
+    'pre-spawn must init zombiePop from save');
+  const nul = mkState();
+  nul.st.touched.clear();
+  restoreSave(null, nul.ctx, 'main');
+  restoreSave(null, nul.ctx, 'pre-spawn');
+  assert(nul.st.touched.size === 0, 'restoreSave(null) must be a no-op');
+}
+
+// --- 5) static wiring on main3d.ts -----------------------------------------
+{
+  const saveBody = sliceBetween(main3d, 'function saveGame(', 'function readSave(');
+  assert(saveBody.includes('...assembleSave(buildSaveCtx(state.zoneSlug, null))'),
+    'saveGame must assemble via assembleSave(buildSaveCtx(...))');
+  assert(saveBody.includes('v: 5,') && saveBody.includes('savedAt: Date.now(), mapFp: MAP_FINGERPRINT'),
+    'saveGame must keep v:5 + savedAt + mapFp');
+  assert(saveBody.includes("if (!currentMap || state.dead || gameWon || gamePhase !== 'playing' || zoneLoading) return;"),
+    'saveGame must keep the zoneLoading guard');
+  assert(saveBody.includes('lastSaveStats = { ms:') && saveBody.includes('hudSave.textContent')
+    && saveBody.includes("showToast('💾 Đã lưu tiến trình!')"),
+    'saveGame must keep lastSaveStats + HUD + toast');
+  assert(!saveBody.includes('snapshotGeneratorStore') && !saveBody.includes('barricades: barricadeStore')
+    && !saveBody.includes('lootedContainers: [...') && !saveBody.includes('serializeRadio(')
+    && !saveBody.includes('serializeTrader(') && !saveBody.includes('snapshotWallStore'),
+    'saveGame must not build any field inline anymore');
+  assert(main3d.includes("restoreSave(restore, buildSaveCtx(fileSlug, restore), 'pre-spawn')")
+    && main3d.includes("restoreSave(restore, buildSaveCtx(fileSlug, restore), 'main')"),
+    'loadZone must restore via restoreSave (pre-spawn + main)');
+  assert(main3d.includes('if (!zombiePop) zombiePop = initZombiePop(state.difficulty);'),
+    'loadZone must init zombiePop when restore is null and no meta exists yet');
+  for (const bad of ['restore.state', 'restore.plots', 'restore.traps', 'restore.dogs',
+    'restore.zombieMeta', 'restore.barricades', 'restore.generators', 'restore.corpses',
+    'restore.alarms', 'restore.clothing', 'restore.siege', 'restore.radioQuest',
+    'Object.assign(state, restore.state']) {
+    assert(!main3d.includes(bad), `loadZone must not read ${bad} inline anymore`);
+  }
+  const coreStart = main3d.indexOf('function registerCoreSave(): void {');
+  const coreBody = coreStart >= 0 ? main3d.slice(coreStart, main3d.indexOf('function registerAllSaveFragments', coreStart)) : '';
+  assert(coreBody.includes("keys: ['state', 'deep', 'med3d', 'inventory', 'x', 'z', 'yaw', 'floor']"),
+    'core fragment must own state/deep/med3d/inventory/x/z/yaw/floor');
+  assert(coreBody.includes('if (Number.isFinite(rx)) player.x = rx')
+    && coreBody.includes('if (Number.isFinite(rz)) player.z = rz')
+    && coreBody.includes('deserializeMedical3d(data.med3d, state.bleeding)')
+    && coreBody.includes('coreSaveHost.setRestoreFloor('),
+    'core fragment must keep the 0-coordinate fix + medical restore + restoreFloor');
+  const regStart = main3d.indexOf('function registerAllSaveFragments(): void {');
+  const regEnd = main3d.indexOf('registerAllSaveFragments();', regStart);
+  const regBlock = regStart >= 0 && regEnd > regStart ? main3d.slice(regStart, regEnd) : '';
+  const calls = [...regBlock.matchAll(/register(\w+)Save\(\);/g)].map((x) => x[1]);
+  assert(eq(calls, ['Core', 'ZombiePop', 'Barricade', 'SearchedFurn', 'Loot', 'Wall', 'Generator',
+    'WorldFlags', 'NpcBarter', 'Farm', 'Trap', 'Vehicle', 'Cooking', 'Radio', 'Trader', 'Quest',
+    'Escape', 'Sleep', 'Siege', 'Clothing', 'SupplyDrop', 'Pillar2', 'Animal', 'Dog', 'RainBarrel']),
+    `registerAllSaveFragments order wrong: got ${JSON.stringify(calls)}`);
+  assert(checkAll.includes('check_save3d.mjs'), 'check_all.mjs must register check_save3d.mjs');
+}
+
+console.log(`check_save3d: ${checks} checks, ${failures} failures`);
+if (failures > 0) process.exit(1);

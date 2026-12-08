@@ -25,6 +25,7 @@ const main3d = readFileSync('src/renderer3d/main3d.ts', 'utf8');
 const lootSrc = readFileSync('src/renderer3d/loot3d.ts', 'utf8');
 const survSrc = readFileSync('src/renderer3d/survival3d.ts', 'utf8');
 const hideSrc = readFileSync('src/renderer3d/hidecraft3d.ts', 'utf8');
+const clothingSrc = readFileSync('src/renderer3d/clothing3d.ts', 'utf8');
 
 async function bundle(entry, tag) {
   const out = join(tmpdir(), `${tag}-bundle.mjs`);
@@ -219,8 +220,8 @@ check('main3d: bite conditions kept (!debugGod, floor 0)', main3d.includes('!deb
 check('main3d: leather_vest passive 30% untouched', main3d.includes("biteDamageWithVest(zb.kind === 'brute' ? 20 : 10, countItem('leather_vest') > 0)"));
 check('main3d: warm/wet wired into survival tick', main3d.includes('clothingWetBlock(clothingWorn)') && main3d.includes('clothingWarmBonusC(clothingWorn)'));
 check('main3d: raincoat still caps wet block (max, not sum)', main3d.includes('Math.max(countItem(\'raincoat\')'));
-check('main3d: save has optional clothing field, v stays 5', main3d.includes('clothing: serializeClothingSave(clothingWorn)') && main3d.includes('v: 5, state, deep, inventory'));
-check('main3d: load restores clothing + refreshes model', main3d.includes('clothingWorn = parseClothingSave(restore.clothing)'));
+check('main3d: save has optional clothing field, v stays 5', clothingSrc.includes('clothing: serializeClothingSave(ctx.clothing!.worn())') && main3d.includes('v: 5,'));
+check('main3d: load restores clothing + refreshes model', clothingSrc.includes('parseClothingSave(data.clothing)') && clothingSrc.includes('refreshClothing()'));
 check('main3d: new character resets clothing', main3d.includes('clothingWorn = freshClothing()'));
 check('main3d: dropping a worn item unwears it', main3d.includes('if (clothingWorn[slot]?.id === id)'));
 check('main3d: refreshPlayerClothing draws on the A1 rig', main3d.includes('function refreshPlayerClothing') && main3d.includes('playerRig.hips'));

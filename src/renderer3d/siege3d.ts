@@ -27,6 +27,7 @@
 import { hashDay, supplyDropWillHappen } from './radio3d';
 import { erosionStageForDay3D } from './forage3d';
 import { onHour } from './clock3d';
+import { registerSaveFragment, type SaveCtx } from './save3d';
 
 /** Hằng số đêm công thành + siêu bão. */
 export const SIEGE3D = {
@@ -298,4 +299,22 @@ export function registerSiegeHourly(): void {
       ctx.save();
     }
   }, { id: 'siege' });
+}
+
+// --- Save fragment (S8) -----------------------------------------------------
+// S8: field `siege` (trạng thái đêm công thành đang diễn ra) sống ở
+// đây, đăng ký ở boot trong main3d.ts (registerSiegeSave) — thay cho
+// payload inline trong saveGame + khối restore trong loadZone. Save
+// cũ thiếu thì không đêm nào; load giữa đêm thì spawn lại bầy ở cuối
+// loadZone (chỉ số zombie cũ vô nghĩa vì loadZone spawn mới).
+export interface SiegeSaveHost {
+  state(): SiegeState3D;
+  setState(s: SiegeState3D): void;
+}
+export function registerSiegeSave(): void {
+  registerSaveFragment({
+    id: 'siege', keys: ['siege'], phase: 'main',
+    save: (ctx: SaveCtx) => ({ siege: serializeSiege(ctx.siege!.state()) }),
+    restore: (data, ctx) => { ctx.siege!.setState(deserializeSiege(data.siege)); },
+  });
 }

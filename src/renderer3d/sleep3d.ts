@@ -44,6 +44,7 @@
 
 import { alarmWakeAt } from '../press';
 import { roughNightsAfterWake, soreChanceFor } from '../sleep';
+import { registerSaveFragment, type SaveCtx } from './save3d';
 
 /** Chỗ ngủ 3D: giường khách sạn (tốt) / giường thường / sàn nhà / ghế xe. */
 export type SleepSpot3D = 'goodBed' | 'bed' | 'floor' | 'vehicle';
@@ -291,4 +292,21 @@ export function sleepSaveFromSave(v: SleepSave3D | undefined): SleepSave3D {
     drunkAtAbsMin: drunk,
     alarmHour: typeof ah === 'number' && Number.isInteger(ah) && ah >= 4 && ah <= 10 ? ah : null,
   };
+}
+
+// --- Save fragment (S8) -----------------------------------------------------
+// S8: field `sleep` (đêm sàn/xe liên tiếp + mốc uống rượu + giờ báo
+// thức) sống ở đây, đăng ký ở boot trong main3d.ts (registerSleepSave)
+// — thay cho payload inline trong saveGame + khối restore trong
+// loadZone. Save cũ thiếu thì fresh (sanitize trong sleepSaveFromSave).
+export interface SleepSaveHost {
+  state(): SleepSave3D;
+  setState(s: SleepSave3D): void;
+}
+export function registerSleepSave(): void {
+  registerSaveFragment({
+    id: 'sleep', keys: ['sleep'], phase: 'main',
+    save: (ctx: SaveCtx) => ({ sleep: ctx.sleep!.state() }),
+    restore: (data, ctx) => { ctx.sleep!.setState(sleepSaveFromSave(data.sleep as SleepSave3D | undefined)); },
+  });
 }

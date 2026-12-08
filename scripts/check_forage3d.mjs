@@ -592,8 +592,8 @@ check('wiring: craft modal has both trap recipes + trap list',
   main3d.includes("id: 'trap_snare'") && main3d.includes("id: 'trap_bird'") &&
   main3d.includes('Bẫy đã đặt'), '');
 check('wiring: save stores traps, load merges them (no version bump)',
-  main3d.includes('traps: forageTraps') && main3d.includes('mergeTrapSave([], restore.traps') &&
-  main3d.includes('v: 5'), '');
+  forage3d.includes('traps: ctx.traps!.traps()') && forage3d.includes('mergeTrapSave([], data.traps') &&
+  main3d.includes('v: 5,'), '');
 check('wiring: loadZone rebuilds trap visuals on both paths',
   main3d.includes('refreshTrapVisuals();'), '');
 check('wiring: README documents 3D foraging/trapping',

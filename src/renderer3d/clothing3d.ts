@@ -39,6 +39,8 @@
 //    không có thì mặc trống); parse kẹp/chặn id lạ, slot sai, độ
 //    bền ngoài [1, max].
 
+import { registerSaveFragment, type SaveCtx } from './save3d';
+
 export type ClothingSlot = 'head' | 'torso' | 'hands' | 'feet';
 
 export const CLOTHING_SLOT_NAME: Record<ClothingSlot, string> = {
@@ -237,4 +239,27 @@ export function parseClothingSave(value: unknown): ClothingWorn {
     };
   }
   return out;
+}
+
+// --- Save fragment (S8) -----------------------------------------------------
+// S8: field `clothing` (đồ đang mặc theo slot) sống ở đây, đăng ký ở
+// boot trong main3d.ts (registerClothingSave) — thay cho payload
+// inline trong saveGame + khối restore trong loadZone. Save cũ thiếu
+// thì mặc trống; parse chặn id lạ / slot sai / độ bền ngoài [1, max].
+export interface ClothingSaveHost {
+  worn(): ClothingWorn;
+  setWorn(w: ClothingWorn): void;
+  /** Vẽ lại model nhân vật theo đồ đang mặc. */
+  refreshClothing(): void;
+}
+export function registerClothingSave(): void {
+  registerSaveFragment({
+    id: 'clothing', keys: ['clothing'], phase: 'main',
+    save: (ctx: SaveCtx) => ({ clothing: serializeClothingSave(ctx.clothing!.worn()) }),
+    restore: (data, ctx) => {
+      const h = ctx.clothing!;
+      h.setWorn(parseClothingSave(data.clothing));
+      h.refreshClothing();
+    },
+  });
 }
