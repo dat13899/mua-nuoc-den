@@ -1055,6 +1055,15 @@ if (forage3d.status !== 0) {
   failed = true;
   console.log(`!! check_forage3d.mjs FAILED (exit ${forage3d.status})`);
 }
+// loop-autotest: bộ tự kiểm trong game (?debug=1&autotest=<tên|all>) +
+// tua nhanh debug (1x/10x/60x, tới mốc phát sóng, đốt hết lửa, qua 1
+// ngày). Fail-on-old: FAILS on master fc7100f (không có autotest3d.ts).
+console.log('\n=== check_autotest3d.mjs ===');
+const autotest3d = spawnSync(process.execPath, ['scripts/check_autotest3d.mjs'], { stdio: 'inherit' });
+if (autotest3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_autotest3d.mjs FAILED (exit ${autotest3d.status})`);
+}
 // loop5-trader: thương nhân lang thang (4 điểm đổi theo ngày bằng hash,
 // stock giới hạn + restock hôm sau, huyết thanh đắt nhất tối đa 1 liều,
 // đổi ngang giá ±20%, save/load giữ stock + vị trí). Fail-on-old:
