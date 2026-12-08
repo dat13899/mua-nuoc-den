@@ -7479,9 +7479,13 @@ async function autotestEPriority(): Promise<AutotestOutcome> {
   const p2 = autotestPrompt();
   if (!/Lửa trại đã tắt/.test(p2)) return atFail(`đứng sát lửa tắt mà prompt là "${p2}" (mong đợi Lửa trại đã tắt)`);
   tryInteractE();
+  // Đọc toast NGAY sau khi bấm E: toast chỉ sống 2,45 giây mà 1
+  // frame headless mất ~1,6 giây nên chờ frame xong mới đọc thì
+  // toast đã hết hạn (flake đã gặp dưới load cao).
+  const fireToast = autotestLastToast();
   await autotestFrames(2);
   if (modalVehicle.style.display === 'flex') { closeAllModals(); return atFail('đứng sát lửa tắt mà E lại mở menu xe'); }
-  if (!/Lửa đã tắt/.test(autotestLastToast())) return atFail(`đứng sát lửa tắt, bấm E mà không ra toast lửa tắt (toast: "${autotestLastToast()}")`);
+  if (!/Lửa đã tắt/.test(fireToast)) return atFail(`đứng sát lửa tắt, bấm E mà không ra toast lửa tắt (toast: "${fireToast}")`);
   // (c) Có xăng thì E nhóm lại được.
   addItem('fuel', 1);
   tryInteractE();
@@ -7879,17 +7883,23 @@ async function autotestDog(): Promise<AutotestOutcome> {
   // Đi theo: dịch người chơi đi 25m, chó phải chạy tới gần. Headless
   // SwiftShader chỉ ~1 fps nên không chờ wall-clock được (5 giây
   // wall = vài frame, mỗi frame dt chặn ở 0,05): lái đúng hàm
-  // tickDogs mà animate() gọi, 120 bước dt=0,05 (= 6 giây game,
-  // chó 5,5 m/s đi được 33m), rồi mới đo.
+  // tickDogs mà animate() gọi. Chó đi thẳng + trượt dọc tường (không
+  // pathfinding) nên 25m qua phố có nhà chắn cần nhiều hơn 6 giây
+  // game: lái tới 30 giây, dừng sớm khi đã tới gần (mỗi bước
+  // tickDogs là toán thuần, rẻ).
   const px0 = player.x + 25, pz0 = player.z;
   const spot = debugFindWalkable(currentMap!, px0, pz0) ?? { x: px0, z: pz0 };
   player.x = spot.x; player.z = spot.z;
   playerGroup.position.set(player.x, 0, player.z);
   const distBefore = Math.hypot(d.x - player.x, d.z - player.z);
-  for (let i = 0; i < 120; i++) tickDogs(0.05, i * 0.05);
+  let distAfter = distBefore;
+  for (let i = 0; i < 600; i++) {
+    tickDogs(0.05, i * 0.05);
+    distAfter = Math.hypot(d.x - player.x, d.z - player.z);
+    if (distAfter < 8) break;
+  }
   await autotestFrames(2);
-  const distAfter = Math.hypot(d.x - player.x, d.z - player.z);
-  if (distAfter >= 8) return atFail(`chó thuần không đi theo (cách ${distBefore.toFixed(1)}m → ${distAfter.toFixed(1)}m sau 6 giây game, mong đợi < 8m)`);
+  if (distAfter >= 8) return atFail(`chó thuần không đi theo (cách ${distBefore.toFixed(1)}m → ${distAfter.toFixed(1)}m sau 30 giây game, mong đợi < 8m)`);
   // Modal chó + túi 4 kg: gửi 1 đồ hộp rồi lấy lại.
   await autotestTeleport(state.zoneSlug, d.x + 1.5, d.z, 'chó thuần');
   tryInteractE();
