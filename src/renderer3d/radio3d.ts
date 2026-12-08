@@ -93,7 +93,7 @@ export function rainWillFall(day: number): boolean {
   return hashDay(day, 13) < RADIO3D.rainChance;
 }
 
-export type BroadcastKind = 'weather' | 'heli' | 'herd' | 'power' | 'rumor' | 'supplydrop' | 'quest' | 'siege' | 'storm';
+export type BroadcastKind = 'weather' | 'heli' | 'herd' | 'power' | 'rumor' | 'supplydrop' | 'quest' | 'siege' | 'storm' | 'escape';
 
 export interface RadioLogEntry {
   day: number;
@@ -250,6 +250,11 @@ export interface RadioCtx {
    *  soạn sẵn (main3d truyền vào). */
   questPending?: boolean;
   questText?: string;
+  /** loop9-escape: có tin chiến dịch thoát đang chờ phát không
+   *  (kích hoạt đoàn cứu hộ / nhắc chuyến bay ngày mai) + nội dung
+   *  do escape3d soạn sẵn (main3d truyền vào — cùng mẫu quest). */
+  escapePending?: boolean;
+  escapeText?: string;
   /** loop7-siege: ngày mai có đêm công thành / siêu bão không
    *  (main3d truyền siegeWillHappen(day+1) / stormWillHappen(day+1)
    *  — radio3d không import ngược siege3d để tránh vòng import). */
@@ -298,6 +303,10 @@ export function buildBroadcastText(kind: BroadcastKind, ctx: RadioCtx, day: numb
       // loop6-radioquest: nội dung do radioquest3d soạn (main3d đưa
       // qua ctx.questText) — radio3d không import ngược radioquest.
       return ctx.questText ?? '📻 NHIỆM VỤ CỨU TRỢ: Có người sống sót vừa gọi về đài nhờ giúp đỡ — mở nhật ký đài để đọc chi tiết.';
+    case 'escape':
+      // loop9-escape: nội dung do escape3d soạn (main3d đưa qua
+      // ctx.escapeText) — radio3d không import ngược escape3d.
+      return ctx.escapeText ?? '🚁 ĐOÀN CỨU HỘ: Đài vừa nhận tin đoàn cứu hộ sẽ đón người sống sót bằng trực thăng ở Sân ga Hà Nội — nghe kỹ bản tin tới để biết lịch bay và hành trang cần chuẩn bị.';
     case 'siege':
       return `🧟 CẢNH BÁO CÔNG THÀNH: Đài vừa nhận tin — một bầy zombie LỚN sẽ kéo về khu vực của bạn vào ĐÊM MAI, từ 22:00 tới 05:00 sáng! Chúng sẽ đập cửa nhà bạn đang trú — gia cố cửa bằng ván ngay, chuẩn bị vũ khí và đừng ra ngoài sau 22:00!`;
     case 'storm':
@@ -351,14 +360,17 @@ export function buildBroadcastText(kind: BroadcastKind, ctx: RadioCtx, day: numb
  *  (loop7-siege: 1 lần/ngày, khi ngày mai có bão) > cảnh báo cắt điện
  *  (1 lần, ngày 12–13) > tin nhiệm vụ cứu trợ (loop6-radioquest:
  *  nhiệm vụ mới / vừa quá hạn, chỉ 1 lần cho tới khi phát xong) >
- *  xoay thời tiết / bầy / tin đồn. */
-export function pickBroadcastKind(s: RadioState3D, day: number, slot: number, questPending = false, extra?: { siegeTomorrow?: boolean; stormTomorrow?: boolean }): BroadcastKind {
+ *  xoay thời tiết / bầy / tin đồn. Tin chiến dịch thoát (loop9-escape)
+ *  đứng SAU tin nhiệm vụ cứu trợ (cùng họ tin theo yêu cầu) và
+ *  trước tin xoay — chỉ phát 1 lần cho tới khi phát xong. */
+export function pickBroadcastKind(s: RadioState3D, day: number, slot: number, questPending = false, extra?: { siegeTomorrow?: boolean; stormTomorrow?: boolean; escapePending?: boolean }): BroadcastKind {
   if (supplyDropWillHappen(day + 1) && s.heliWarnedDay !== day) return 'supplydrop';
   if (heliWillFly(day + 1) && s.heliWarnedDay !== day) return 'heli';
   if (extra?.siegeTomorrow && s.siegeWarnedDay !== day) return 'siege';
   if (extra?.stormTomorrow && s.stormWarnedDay !== day) return 'storm';
   if ((day === 12 || day === 13) && !s.powerWarned) return 'power';
   if (questPending) return 'quest';
+  if (extra?.escapePending) return 'escape';
   const rot: BroadcastKind[] = ['weather', 'herd', 'rumor'];
   return rot[((slot % rot.length) + rot.length) % rot.length];
 }
@@ -416,9 +428,14 @@ export function tickRadio(
   // loop6-radioquest: tin nhiệm vụ chỉ phát 1 lần trong 1 lần tick
   // (không phát trùng 2 slot bù liên tiếp).
   let questPending = ctx.questPending ?? false;
+  // loop9-escape: tin chiến dịch cũng chỉ phát 1 lần trong 1 lần
+  // tick (cùng lý do — nhảy giờ debug qua 2 slot không được phát
+  // trùng tin đón / tin nhắc chuyến bay).
+  let escapePending = ctx.escapePending ?? false;
   for (let i = 0; i < missed; i++) {
-    const kind = pickBroadcastKind(s, ctx.day, s.lastSlot + 1 + i, questPending, { siegeTomorrow: ctx.siegeTomorrow, stormTomorrow: ctx.stormTomorrow });
+    const kind = pickBroadcastKind(s, ctx.day, s.lastSlot + 1 + i, questPending, { siegeTomorrow: ctx.siegeTomorrow, stormTomorrow: ctx.stormTomorrow, escapePending });
     if (kind === 'quest') questPending = false;
+    if (kind === 'escape') escapePending = false;
     if (kind === 'heli' || kind === 'supplydrop') s.heliWarnedDay = ctx.day;
     if (kind === 'siege') s.siegeWarnedDay = ctx.day;
     if (kind === 'storm') s.stormWarnedDay = ctx.day;

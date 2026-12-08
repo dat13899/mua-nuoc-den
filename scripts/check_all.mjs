@@ -1252,6 +1252,18 @@ if (radioquest3d.status !== 0) {
   failed = true;
   console.log(`!! check_radioquest3d.mjs FAILED (exit ${radioquest3d.status})`);
 }
+// Chiến dịch thoát khỏi Hà Nội (loop9-escape): "Chuyến bay cuối
+// cùng" — đài báo ngày 5, nghe radio để liên lạc, gom 4 xăng + 6 đồ
+// hộp + 3 băng gạc + 2 kháng sinh, bàn giao ở Sân ga Hà Nội, lên
+// trực thăng 14:00–15:00 ngày bay (8, 11, 14...), bầy cuối tràn tới
+// lúc 14:00, lỡ chuyến chờ chuyến sau, thắng = màn hình chiến thắng
+// + thống kê. Fail-on-old: FAILS on master a945238 (no escape3d.ts).
+console.log('\n=== check_escape3d.mjs ===');
+const escape3d = spawnSync(process.execPath, ['scripts/check_escape3d.mjs'], { stdio: 'inherit' });
+if (escape3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_escape3d.mjs FAILED (exit ${escape3d.status})`);
+}
 // Deep medical 3D (loop1-medical): Knox infection + wounds (scratch /
 // laceration / bite), dirty bandages, antibiotics slowing Knox, serum
 // curing Knox at the cost of 1 serum count. Fail-on-old: FAILS on

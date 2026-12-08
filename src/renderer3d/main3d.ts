@@ -97,6 +97,20 @@ import {
   resolveQuestAnchor, serializeQuest,
   type RadioQuestState3D,
 } from './radioquest3d';
+// loop9-escape: chiến dịch thoát khỏi Hà Nội — "Chuyến bay cuối
+// cùng" (escape3d.ts): nghe đài liên lạc đoàn cứu hộ (ngày 5) ->
+// gom hành trang -> bàn giao ở Sân ga Hà Nội -> lên trực thăng
+// trong khung 14:00–15:00 ngày bay (8, 11, 14...) -> màn hình thắng.
+import {
+  ESCAPE3D, ESCAPE_CHECKLIST, advanceContact,
+  checkBoarding, checkHandIn, checkPrep, checklistStatus,
+  completeBoarding, completeHandIn, deserializeEscape,
+  ensureEscapeForDay, escapeHordeSize, escapeHudLines,
+  freshEscape3d, isFlightDay, markEscapeBroadcast, markMissed,
+  nextFlightDay, pendingEscapeBroadcast, resolveEscapeAnchor,
+  serializeEscape,
+  type EscapeState3D,
+} from './escape3d';
 // loop-autotest: bộ tự kiểm trong game (?debug=1&autotest=...) — chỉ
 // lấy helper thuần (tên test, tính mốc phát sóng, format dòng kết quả);
 // phần lái game nằm trong chính file này (cần hàm nội bộ).
@@ -340,6 +354,8 @@ const modalTrader = document.getElementById('modal-trader')!;
 const modalSleep = document.getElementById('modal-sleep')!;
 const modalPause = document.getElementById('modal-pause')!;
 const modalGameOver = document.getElementById('modal-gameover')!;
+// loop9-escape: màn hình chiến thắng (modal-win trong index.html) —
+const modalWin = document.getElementById('modal-win')!;
 
 function showToast(msg: string): void {
   const el = document.createElement('div');
@@ -448,6 +464,23 @@ const questGroup = new THREE.Group();
 }
 questGroup.visible = false;
 scene.add(questGroup);
+
+// loop9-escape: dấu điểm hẹn trực thăng ở Sân ga Hà Nội — vòng tròn
+// xanh lá "H" trên mặt đất (chỉ mặt đất, không cần người đứng: đoàn
+// cứu hộ chỉ tới lúc 14:00 ngày bay). Hiện khi chiến dịch đã tới
+// bước ready/wait ở đúng quận Ga Hà Nội (refreshEscapeVisual điều
+// khiển); ẩn các bước trước để người chơi không mò tới điểm hẹn sớm
+// rồi tưởng bấm [E] là xong.
+const escapeGroup = new THREE.Group();
+{
+  const ring = new THREE.Mesh(new THREE.RingGeometry(1.6, 2.1, 32), new THREE.MeshBasicMaterial({ color: 0x51ff7a, side: THREE.DoubleSide }));
+  ring.rotation.x = -Math.PI / 2; ring.position.y = 0.18;
+  const inner = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.1, 32), new THREE.MeshBasicMaterial({ color: 0x51ff7a, side: THREE.DoubleSide }));
+  inner.rotation.x = -Math.PI / 2; inner.position.y = 0.18;
+  escapeGroup.add(ring, inner);
+}
+escapeGroup.visible = false;
+scene.add(escapeGroup);
 
 const aimRing = new THREE.Mesh(
   new THREE.RingGeometry(0.4, 0.58, 20),
@@ -579,6 +612,17 @@ const tradePay: Record<string, number> = {};
  *  mở tại một thời điểm (field save `radioQuest`, save cũ không có
  *  thì không nhiệm vụ mở). */
 let quest: RadioQuestState3D = freshRadioQuest3d();
+/** loop9-escape: chiến dịch thoát khỏi Hà Nội (field save `escape`,
+ *  save cũ không có thì idle — chưa kích hoạt, không bump version). */
+let escape: EscapeState3D = freshEscape3d();
+/** Đã thắng chiến dịch thoát (màn hình chiến thắng đang hiện) —
+ *  chặn saveGame ghi lại save sau khi thắng (như state.dead chặn
+ *  save sau khi chết) + chặn animate tiếp tục chạy game. Reset khi
+ *  chơi mới. */
+let gameWon = false;
+/** Chỉ số (vào mảng `zombies`) của bầy cuối lúc đón ở điểm hẹn —
+ *  chỉ sống trong phiên chơi, KHÔNG lưu save (như siegeZombieIdx). */
+let escapeZombieIdx: number[] = [];
 /** loop7-sleep: đêm sàn/xe liên tiếp + mốc uống bia/rượu + giờ báo
  *  thức nhớ lần trước (field save `sleep`, save cũ không có thì
  *  fresh — KHÔNG bump version). */
@@ -595,6 +639,17 @@ let siegeZombieIdx: number[] = [];
  *  lại mỗi lần loadZone / đổi ngày); null khi không có nhiệm vụ mở
  *  hoặc người đó ở quận khác / map thiếu landmark. */
 let questAnchor: { x: number; z: number; label: string; traderName: string; zone: string; zoneSlug: string; giverName: string } | null = null;
+/** loop9-escape: vị trí điểm hẹn trực thăng (Sân ga Hà Nội) trên
+ *  quận hiện tại; null khi đang ở quận khác / map thiếu landmark
+ *  (xem ghi chú probe trader trong escape3d.ts — anchor null thì
+ *  [E] không hiện, HUD báo "điểm hẹn chưa xác định", không crash). */
+let escapeAnchor: { x: number; z: number; label: string; traderName: string; zone: string; zoneSlug: string; spotLabel: string } | null = null;
+/** Key-guard cho refreshEscapeVisual (như questVisualKey). */
+let escapeVisualKey = '';
+/** loop9-escape: true khi đang ở Ga Hà Nội, đã ready/wait, mà
+ *  anchor điểm hẹn resolve ra null (map thiếu landmark — probe
+ *  trader đợt 9) — HUD báo "điểm hẹn chưa xác định". */
+let escapeAnchorMissing = false;
 /** Radio cố định trên bàn đồn công an gần nhất của quận hiện tại
  *  (tính lại mỗi lần loadZone từ map.pois kind 'police'); null khi
  *  quận không có đồn công an nào. */
@@ -1132,6 +1187,94 @@ function refreshQuestVisual(): void {
   }
   questGroup.position.set(questAnchor.x, 0, questAnchor.z);
   questGroup.visible = true;
+}
+
+/** loop9-escape: đặt lại vòng điểm hẹn + anchor Sân ga Hà Nội cho
+ *  quận/ngày hiện tại. Key-guard nên gọi mỗi frame vẫn rẻ. Chỉ hiện
+ *  vòng khi chiến dịch đã tới bước ready/wait ở đúng quận Ga Hà Nội
+ *  — các bước trước (idle/contact/prep) thì chưa tới lúc ra điểm hẹn.
+ *  Anchor null (map thiếu landmark — xem probe trader đợt 9) thì ẩn
+ *  vòng, HUD báo "điểm hẹn chưa xác định", [E] không hiện. */
+function refreshEscapeVisual(): void {
+  escape = ensureEscapeForDay(escape, state.day).state;
+  const key = `${state.zoneSlug}:${escape.status}:${escape.handedDay}:${escape.wonDay}`;
+  if (key === escapeVisualKey) return;
+  escapeVisualKey = key;
+  if ((escape.status !== 'ready' && escape.status !== 'wait') || state.zoneSlug !== 'ga-hanoi') {
+    escapeAnchor = null;
+    escapeAnchorMissing = false;
+    escapeGroup.visible = false;
+    return;
+  }
+  escapeAnchor = currentMap ? resolveEscapeAnchor(currentMap) : null;
+  escapeAnchorMissing = !escapeAnchor;
+  if (!escapeAnchor) {
+    escapeGroup.visible = false;
+    return;
+  }
+  escapeAnchorMissing = false;
+  escapeGroup.position.set(escapeAnchor.x, 0, escapeAnchor.z);
+  escapeGroup.visible = true;
+}
+
+/** loop9-escape: bàn giao hành trang ở điểm hẹn — đủ đồ thì trừ
+ *  ĐÚNG số lượng checklist rồi chuyển sang chờ chuyến bay, thiếu
+ *  thì từ chối (không trừ gì). Túi không còn chỗ không thành vấn đề
+ *  (bàn giao chỉ TRỪ đồ, không cộng gì). */
+function handInEscapeAtSpot(): void {
+  if (!escapeAnchor || escape.status !== 'ready') return;
+  const chk = checkHandIn(escape, (id) => countItem(id));
+  if (!chk.ok) { showToast(`🚁 ${chk.reason}`); return; }
+  for (const c of ESCAPE_CHECKLIST) removeItem(c.id, c.qty);
+  escape = completeHandIn(escape, state.day);
+  escapeVisualKey = '';
+  playLootChime();
+  showToast(`✅ Đã bàn giao hành trang cho đoàn cứu hộ! Chuyến bay ngày ${nextFlightDay(state.day, Math.floor(state.gameMinutes / 60))} lúc 14:00 ở Sân ga Hà Nội — có mặt trước 14:00, lên máy bay trước 15:00!`);
+  syncHud(); saveGame(true);
+}
+
+/** loop9-escape: lên trực thăng trong khung 14:00–15:00 ngày bay —
+ *  THẮNG. Ngoài khung / không phải ngày bay / chưa bàn giao thì
+ *  từ chối kèm lý do (không mất gì). */
+function boardEscapeHelicopter(): void {
+  if (!escapeAnchor) return;
+  const dist = Math.hypot(escapeAnchor.x - player.x, escapeAnchor.z - player.z);
+  const chk = checkBoarding(escape, state.day, Math.floor(state.gameMinutes / 60), dist);
+  if (!chk.ok) { showToast(`🚁 ${chk.reason}`); return; }
+  escape = completeBoarding(escape, state.day);
+  playLootChime();
+  triggerWin();
+}
+
+/** loop9-escape: spawn bầy cuối lúc 14:00 ngày bay — quân số
+ *  escapeHordeSize(ngày) (10 + 2×stage xói mòn, trần 30), ở điểm
+ *  trống ngoài trời vòng 60–110m quanh người chơi (pickSiegeSpots
+ *  như bầy công thành), rồi kéo cả bầy về phía người chơi bằng
+ *  tiếng động 200m. Bầy KHÔNG tan sau 15:00 — lỡ chuyến thì chúng
+ *  ở lại như zombie thường. Trả số zombie đã spawn. */
+function spawnEscapeHorde(): number {
+  if (!currentMap) return 0;
+  const n = escapeHordeSize(state.day);
+  const spots = pickSiegeSpots(n, Math.random, player.x, player.z,
+    (x, z) => hitBuildingFast(currentMap!, x, z),
+    (x, z) => insideAnyWater(currentMap!, x, z));
+  const zMult = state.difficulty === 'apocalypse' ? 1.4 : state.difficulty === 'hard' ? 1.2 : 1.0;
+  escapeZombieIdx = [];
+  let spawned = 0;
+  for (const s of spots) {
+    if (zombies.length >= MAX_ZOMBIES) break;
+    const i = zombies.length;
+    const roll = i % 12;
+    const kind: ZombieKind = roll === 0 ? 'brute' : roll <= 2 ? 'runner' : 'walker';
+    const maxHp = Math.round((kind === 'brute' ? 150 : kind === 'runner' ? 50 : 70) * zMult);
+    const speed = kind === 'brute' ? 2.5 : kind === 'runner' ? 5.2 : 3.0;
+    const a = (i * 2.39996) % (Math.PI * 2);
+    zombies.push({ x: s.x, z: s.z, vx: Math.cos(a), vz: Math.sin(a), hp: maxHp, maxHp, speed, kind, scale: kind === 'brute' ? 1.4 : 1.0, alive: true, hitFlash: 0, atkCd: 0, phase: i });
+    escapeZombieIdx.push(i);
+    spawned++;
+  }
+  if (spawned > 0) alertZombies(player.x, player.z, ESCAPE3D.hordeAlertRadius, true);
+  return spawned;
 }
 
 /** loop6-radioquest: giao đồ ở điểm hẹn — đủ đồ thì trừ ĐÚNG số
@@ -1915,7 +2058,7 @@ function toggleMapOverview(): void {
 
 // --- Save / Load ------------------------------------------------------------
 function saveGame(silent = true): void {
-  if (!currentMap || state.dead || gamePhase !== 'playing') return;
+  if (!currentMap || state.dead || gameWon || gamePhase !== 'playing') return;
   try {
     // loop3-gen-vanish: snapshot the live generators' fuel into the
     // per-zone store before serialising, so the save holds the
@@ -2003,6 +2146,9 @@ function saveGame(silent = true): void {
       // loop6-radioquest: nhiệm vụ cứu trợ qua đài (optional — save
       // cũ không có thì không nhiệm vụ mở, không bump version).
       radioQuest: serializeQuest(quest),
+      // loop9-escape: chiến dịch thoát khỏi Hà Nội (optional — save
+      // cũ không có thì idle, không bump version).
+      escape: serializeEscape(escape),
       // loop7-sleep: đêm sàn/xe liên tiếp + mốc uống rượu + giờ báo
       // thức (optional — save cũ không có thì fresh, không bump v5).
       sleep: sleepSave,
@@ -2046,7 +2192,7 @@ function discardBadSave(): boolean {
 }
 
 // --- Modal Management -------------------------------------------------------
-const ALL_MODALS = [modalInv, modalLoot, modalVehicle, modalHealth, modalSkills, modalCraft, modalCook, modalRadio, modalBarter, modalTrader, modalSleep, modalPause, modalGameOver];
+const ALL_MODALS = [modalInv, modalLoot, modalVehicle, modalHealth, modalSkills, modalCraft, modalCook, modalRadio, modalBarter, modalTrader, modalSleep, modalPause, modalGameOver, modalWin];
 function closeAllModals(): void {
   for (const m of ALL_MODALS) m.style.display = 'none';
   activeLootTarget = null;
@@ -3938,6 +4084,17 @@ function tryInteractE(): void {
     deliverQuestAtSpot();
     return;
   }
+  // 0c) loop9-escape: điểm hẹn trực thăng Sân ga Hà Nội — BƯỚC
+  // NGAY SAU nhiệm vụ radio (cùng họ điểm hẹn ngoài trời; prompt
+  // nổi cũng hiện escape ngay sau quest). Đã bàn giao + trong khung
+  // 14:00–15:00 ngày bay thì [E] lên máy bay = THẮNG; đủ hành trang
+  // thì [E] bàn giao; còn lại chỉ báo trạng thái (không trừ gì).
+  if (escapeAnchor && (escape.status === 'ready' || escape.status === 'wait')
+    && Math.hypot(escapeAnchor.x - player.x, escapeAnchor.z - player.z) < ESCAPE3D.reach) {
+    if (escape.status === 'wait') boardEscapeHelicopter();
+    else handInEscapeAtSpot();
+    return;
+  }
   // 1) Recruit NPC: chưa chiêu mộ thì [E] chiêu mộ (như cũ); đã chiêu mộ
   // thì [E] mở modal trao đổi đồ (loop5-barter). NPC bị từ chối vì
   // ép giá thì chỉ hiện toast, không mở modal.
@@ -4317,6 +4474,30 @@ function triggerGameOver(reason: string): void {
   syncHud();
 }
 
+/** loop9-escape: THẮNG chiến dịch thoát — màn hình chiến thắng thật
+ *  (modal-win, không phải toast): thống kê ngày sống sót, zombie đã
+ *  hạ, đồ mang theo lúc lên máy bay, số chuyến đã lỡ. Save bị xóa
+ *  như khi chết (chiến dịch đã kết thúc — chơi lại từ đầu), và
+ *  gameWon chặn saveGame + animate ghi lại save / chạy tiếp. */
+function triggerWin(): void {
+  if (gameWon || state.dead) return;
+  gameWon = true;
+  if (drivingVehicle) { drivingVehicle.speed = 0; drivingVehicle = null; playerGroup.visible = true; }
+  localStorage.removeItem(SAVE_KEY);
+  const carried = inventory.reduce((n, s) => n + (s?.qty ?? 0), 0);
+  const carriedKg = totalWeight().toFixed(1);
+  document.getElementById('win-summary')!.textContent = `${state.charName} đã lên trực thăng cứu hộ ở Sân ga Hà Nội và rời khỏi Hà Nội 2026 — sống sót!`;
+  document.getElementById('win-stats')!.innerHTML =
+    `Sống sót: <b>${state.day} ngày</b> · Zombie đã hạ: <b>${state.kills}</b><br>` +
+    `Đồ mang theo lúc lên máy bay: <b>${carried} món (${carriedKg} kg)</b><br>` +
+    `Hành trang đã bàn giao: <b>4 Can xăng · 6 Đồ hộp · 3 Băng gạc · 2 Kháng sinh</b><br>` +
+    `Chuyến bay đã lỡ: <b>${escape.missedCount}</b> · Nhiệm vụ cứu trợ đã giúp: <b>${quest.completedCount}</b> · Huyết thanh: <b>${deep.serum}/3</b>`;
+  closeAllModals();
+  hideInteractPrompt();
+  modalWin.style.display = 'flex';
+  syncHud();
+}
+
 // --- HUD Sync ---------------------------------------------------------------
 /** Mẫu đo tốc độ xe đạp cho đồng hồ HUD (loop6-bicycle-speedo): vị trí +
  *  thời điểm + km/h đã hiện ở lần syncHud trước, để tính km/h từ quãng
@@ -4407,6 +4588,16 @@ function syncHud(): void {
     el.className = 'tut-item' + (state.tut[i] ? ' done' : i === firstPending ? ' active' : '');
   }
   document.getElementById('tut-panel')!.style.display = doneCnt >= 5 ? 'none' : 'block';
+
+  // loop9-escape: panel chiến dịch thoát — giai đoạn + tiến độ gom
+  // hành trang + chuyến bay tiếp theo. Đọc trực tiếp từ túi nên
+  // tiến độ luôn đúng; hiện cả khi idle (báo đài sẽ nói ngày 5).
+  {
+    const escPanel = document.getElementById('escape-panel')!;
+    const escLines = escapeHudLines(escape, state.day, Math.floor(state.gameMinutes / 60), (id) => countItem(id), !escapeAnchorMissing);
+    escPanel.innerHTML = escLines.map((l, i) => i === 0 ? `<div class="tut-h">${l}</div>` : `<div class="tut-item">${l}</div>`).join('');
+    escPanel.style.display = 'block';
+  }
 
   // Moodles
   const badges: string[] = [];
@@ -4720,6 +4911,11 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
     // không nhiệm vụ mở; ngày lệch thì ensureQuestForDay roll lại
     // / hết hạn ngay sau loadZone).
     quest = deserializeQuest(restore.radioQuest);
+    // loop9-escape: restore chiến dịch thoát (save cũ thiếu -> idle;
+    // ngày lệch thì ensureEscapeForDay kích hoạt / checkPrep lại
+    // ngay sau loadZone; đang 'wait' mà load giữa ngày bay thì
+    // runHourlyTick vẫn đón đúng giờ vì hordeSpawnedDay lưu trong save).
+    escape = deserializeEscape(restore.escape);
     // loop7-sleep: restore đêm sàn/xe + mốc uống rượu + báo thức
     // (save cũ thiếu -> fresh; sanitize trong sleep3d.ts).
     sleepSave = sleepSaveFromSave(restore.sleep as SleepSave3D | undefined);
@@ -4926,6 +5122,13 @@ async function startNewCharacterRun(): Promise<void> {
   // đêm đang diễn ra của nhân vật cũ).
   siege = freshSiege3d();
   siegeZombieIdx = [];
+  // loop9-escape: nhân vật mới thì chiến dịch thoát về idle (ngày 5
+  // đài mới báo lại) — không thừa hưởng bước / đồ bàn giao / số
+  // chuyến lỡ của nhân vật cũ; gameWon về false để save lại chạy.
+  escape = freshEscape3d();
+  escapeVisualKey = '';
+  escapeZombieIdx = [];
+  gameWon = false;
   state.flashlightOn = false;
   document.getElementById('btn-flash')!.classList.remove('active');
   heliWasActive = false;
@@ -5060,6 +5263,12 @@ document.getElementById('pause-menu')!.addEventListener('click', () => {
   menuContinueBtn.style.display = readSave() ? 'block' : 'none'; screenMenu.style.display = 'flex';
 });
 document.getElementById('btn-respawn')!.addEventListener('click', () => {
+  closeAllModals(); hideInteractPrompt(); gamePhase = 'menu'; hudEl.style.display = 'none';
+  menuContinueBtn.style.display = 'none'; screenMenu.style.display = 'flex';
+});
+// loop9-escape: thắng xong về Menu chính (như chết — save đã xóa,
+// chơi lại từ đầu).
+document.getElementById('btn-win-menu')!.addEventListener('click', () => {
   closeAllModals(); hideInteractPrompt(); gamePhase = 'menu'; hudEl.style.display = 'none';
   menuContinueBtn.style.display = 'none'; screenMenu.style.display = 'flex';
 });
@@ -5315,6 +5524,44 @@ function runHourlyTick(prevAbsMin: number, curHr: number): void {
       // tế (lịch hash theo ngày — đài đã cảnh báo trước 1 ngày).
       if (supplyDropWillHappen(state.day)) dropSupplyCrate();
     }
+    // loop9-escape: chiến dịch thoát — kích hoạt ngày 5 (đài báo),
+    // gom đủ hành trang -> ready (toast 1 lần); 14:00 ngày bay mà
+    // đang chờ ở điểm hẹn thì trực thăng đón tới + bầy cuối tràn
+    // tới; 15:00 cùng ngày mà vẫn chưa lên máy bay thì lỡ chuyến
+    // (chờ chuyến sau 3 ngày, đồ bàn giao không phải gom lại).
+    // Trực thăng đón DÙNG CHUNG hình ảnh + tiếng ồn với trực thăng
+    // thường (triggerHelicopter) nhưng KHÔNG đụng lịch thả hàng:
+    // supplydrop chỉ thả trong block trực thăng thường ở trên.
+    {
+      const escEnsured = ensureEscapeForDay(escape, state.day);
+      escape = escEnsured.state;
+      if (escEnsured.justActivated) {
+        showToast('🚁 ĐÀI KNOX: Đoàn cứu hộ sẽ đón người sống sót bằng trực thăng ở Sân ga Hà Nội — bật radio trong túi [I] và nghe đài để liên lạc, chuẩn bị hành trang!');
+      }
+      const prep = checkPrep(escape, (id) => countItem(id));
+      escape = prep.state;
+      if (prep.justReady) {
+        showToast('✅ Đủ hành trang thoát khỏi Hà Nội! Tới Sân ga Hà Nội bàn giao [E] — chuyến bay ngày ' + nextFlightDay(state.day, curHr) + ' lúc 14:00!');
+        saveGame(true);
+      }
+      if (curHr === ESCAPE3D.flightHour && isFlightDay(state.day) && escape.status === 'wait' && escape.hordeSpawnedDay !== state.day) {
+        escape = { ...escape, hordeSpawnedDay: state.day };
+        if (!worldMgr.heliActive) worldMgr.triggerHelicopter(player.x, player.z, { durationSec: RADIO3D.heliDurationSec, noiseRadius: RADIO3D.heliNoiseRadius });
+        const n = spawnEscapeHorde();
+        showToast(n > 0
+          ? `🚁 TRỰC THĂNG ĐÓN ĐANG TỚI SÂN GA HÀ NỘI! ${n} zombie đang tràn tới điểm hẹn — lên máy bay [E] trước 15:00!`
+          : '🚁 TRỰC THĂNG ĐÓN ĐANG TỚI SÂN GA HÀ NỘI! Lên máy bay [E] trước 15:00!');
+        saveGame(true);
+      }
+      if (curHr === ESCAPE3D.flightHour + 1 && isFlightDay(state.day) && escape.status === 'wait') {
+        const before = escape.missedCount;
+        escape = markMissed(escape, state.day);
+        if (escape.missedCount !== before) {
+          showToast(`🚁 LỠ CHUYẾN BAY ngày ${state.day} — trực thăng đã cất cánh lúc 15:00. Chuyến sau ngày ${nextFlightDay(state.day, curHr)} lúc 14:00, đồ bàn giao vẫn còn, không cần gom lại.`);
+          saveGame(true);
+        }
+      }
+    }
     // loop2-radio: phát sóng mỗi 6 giờ game khi radio bật + còn
     // pin; nhóm zombie lảng vảng sau trực thăng cũng kéo nhẹ mỗi giờ.
     if (nowAbsMin() < radio.heliLingerUntilAbsMin) alertZombies(player.x, player.z, RADIO3D.heliPullRadius);
@@ -5328,6 +5575,7 @@ function runHourlyTick(prevAbsMin: number, curHr: number): void {
         showToast(`📻 Nhiệm vụ cứu trợ của ${questGiverName(quest.spotIdx)} ở ${questSpotLabel(quest.spotIdx)} đã quá hạn — đài sẽ báo chi tiết ở bản tin tới.`);
       }
       const questBc = pendingQuestBroadcast(quest, ITEMS[quest.itemId]?.name);
+      const escapeBc = pendingEscapeBroadcast(escape, state.day);
       const herds = [0, 1, 2, 3, 4, 5].map((i) => zombieAi.herdTarget(i));
       const r = tickRadio(radio, nowAbsMin(), nowAbsMin() - prevAbsMin, {
         hasRadio: countItem('radio') > 0,
@@ -5343,6 +5591,9 @@ function runHourlyTick(prevAbsMin: number, curHr: number): void {
         // loop6-radioquest: tin nhiệm vụ cứu trợ đang chờ phát.
         questPending: questBc !== null,
         questText: questBc?.text,
+        // loop9-escape: tin chiến dịch thoát đang chờ phát.
+        escapePending: escapeBc !== null,
+        escapeText: escapeBc?.text,
         // loop7-siege: đài cảnh báo công thành / bão ngày mai.
         siegeTomorrow: siegeWillHappen(state.day + 1),
         stormTomorrow: stormWillHappen(state.day + 1),
@@ -5354,6 +5605,20 @@ function runHourlyTick(prevAbsMin: number, curHr: number): void {
       // đã báo (không phát lại) + lưu ngay để load lại không báo nữa.
       if (questBc && r.broadcasts.some((b) => b.kind === 'quest')) {
         quest = markQuestBroadcast(quest, questBc.mode);
+        saveGame(true);
+      }
+      // loop9-escape: tin chiến dịch vừa phát xong thì đánh dấu
+      // đã báo (không phát lại) + lưu ngay. Nghe được BẤT KỲ bản
+      // tin nào trong lúc đang ở bước contact cũng là đã liên lạc
+      // được với đoàn cứu hộ (radio bật + còn pin + qua 1 slot) —
+      // bước contact chuyển sang prep.
+      if (escapeBc && r.broadcasts.some((b) => b.kind === 'escape')) {
+        escape = markEscapeBroadcast(escape, escapeBc.mode, state.day);
+        saveGame(true);
+      }
+      if (escape.status === 'contact' && r.broadcasts.length > 0) {
+        escape = advanceContact(escape, true);
+        showToast('📻 Đã liên lạc được với đoàn cứu hộ qua đài Knox! Gom hành trang (4 Can xăng · 6 Đồ hộp · 3 Băng gạc · 2 Kháng sinh) rồi tới Sân ga Hà Nội bàn giao.');
         saveGame(true);
       }
     }
@@ -5398,7 +5663,7 @@ function animate(): void {
   }
   bloodMesh.instanceMatrix.needsUpdate = true;
 
-  if (currentMap && !state.dead && !anyModalOpen()) {
+  if (currentMap && !state.dead && !gameWon && !anyModalOpen()) {
     // Natural time progression, automatic Day/Sunset/Night, natural rain & helicopter events
     const prevAbsMin = nowAbsMin();
     const prevHr = Math.floor(state.gameMinutes / 60);
@@ -5680,6 +5945,10 @@ function animate(): void {
     // mesh người nhờ giúp theo quận hiện tại.
     refreshQuestVisual();
 
+    // loop9-escape: đổi ngày / đổi bước -> vòng điểm hẹn theo quận
+    // hiện tại (chỉ hiện khi ready/wait ở Ga Hà Nội).
+    refreshEscapeVisual();
+
     // Context prompt
     let promptText = '';
     const nearTrader = (traderAnchor && Math.hypot(traderAnchor.x - player.x, traderAnchor.z - player.z) < TRADER3D.reach) ? traderAnchor : null;
@@ -5691,8 +5960,20 @@ function animate(): void {
     const questPromptText = nearQuest
       ? `📻 [E] Giao ${quest.qty}× ${ITEMS[quest.itemId]?.name ?? quest.itemId} cho ${questGiverName(quest.spotIdx)} (${questSpotLabel(quest.spotIdx)}) — có ${countItem(quest.itemId)}/${quest.qty} · hạn ngày ${quest.deadlineDay}`
       : '';
-    const nearNpc = !nearTrader && !nearQuest ? worldMgr.npcs.find((n) => Math.hypot(n.x - player.x, n.z - player.z) < BARTER3D.interactReach) : undefined;
-    const nearBk = !nearNpc && !nearQuest ? worldMgr.bunkers.find((b) => !b.looted && Math.hypot(b.x - player.x, b.z - player.z) < 4.5) : null;
+    // loop9-escape: điểm hẹn trực thăng — NGAY SAU nhiệm vụ radio
+    // trong cả handler [E] lẫn chuỗi prompt (cùng họ điểm hẹn ngoài
+    // trời). Chỉ hiện khi đã ready/wait (chưa tới lúc ra điểm hẹn
+    // thì không hiện để khỏi nhầm với thương nhân/nhiệm vụ).
+    const nearEscape = (!nearTrader && !nearQuest && escapeAnchor && (escape.status === 'ready' || escape.status === 'wait') && Math.hypot(escapeAnchor.x - player.x, escapeAnchor.z - player.z) < ESCAPE3D.reach) ? escapeAnchor : null;
+    const escapePromptText = nearEscape
+      ? escape.status === 'wait'
+        ? (isFlightDay(state.day) && Math.floor(state.gameMinutes / 60) >= ESCAPE3D.flightHour && Math.floor(state.gameMinutes / 60) < ESCAPE3D.flightHour + 1
+          ? '🚁 [E] LÊN TRỰC THĂNG — THOÁT KHỎI HÀ NỘI!'
+          : `🚁 Điểm hẹn trực thăng — chuyến sau ngày ${nextFlightDay(state.day, Math.floor(state.gameMinutes / 60))} lúc 14:00 (lên máy bay trước 15:00)`)
+        : `🚁 [E] Bàn giao hành trang cho đoàn cứu hộ (${checklistStatus((id) => countItem(id)).filter((l) => l.ok).length}/${ESCAPE_CHECKLIST.length} món đủ)`
+      : '';
+    const nearNpc = !nearTrader && !nearQuest && !nearEscape ? worldMgr.npcs.find((n) => Math.hypot(n.x - player.x, n.z - player.z) < BARTER3D.interactReach) : undefined;
+    const nearBk = !nearNpc && !nearQuest && !nearEscape ? worldMgr.bunkers.find((b) => !b.looted && Math.hypot(b.x - player.x, b.z - player.z) < 4.5) : null;
     // loop2-radio: radio cố định trên bàn đồn công an gần nhất.
     const nearRadio = (!nearNpc && !nearBk && !nearQuest && policeRadioSpot && !radio.policeTaken && Math.hypot(policeRadioSpot.x - player.x, policeRadioSpot.z - player.z) < 4.5) ? policeRadioSpot : null;
     const nearP = (!nearNpc && !nearBk && !nearRadio && !nearQuest) ? fxMgr.portals.find((p) => Math.hypot(p.x - player.x, p.z - player.z) < 5.5) : null;
@@ -5737,6 +6018,7 @@ function animate(): void {
     const nearV = (!nearNpc && !nearBk && !nearRadio && !nearP && !nearF && !nearD && !nearW && !nearG && !nearC && !drivingVehicle) ? vehicleMgr.findNearest(player.x, player.z, 4.2) : null;
     if (nearTrader) promptText = `💰 [E] Giao dịch với ${nearTrader.traderName} (${nearTrader.label})`;
     else if (nearQuest) promptText = questPromptText;
+    else if (nearEscape) promptText = escapePromptText;
     else if (nearNpc) {
       const ni = worldMgr.npcs.indexOf(nearNpc);
       const bs = npcBarter[ni];
