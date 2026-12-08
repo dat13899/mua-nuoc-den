@@ -40,8 +40,8 @@ import { projectDots } from './mapDots';
 import { Vehicle3DManager, VEHICLES3D, VEHICLE_PART_LABEL, attemptHotwire, bicycleMaxSpeed, bicycleMeasuredKmh, bicyclePedalDrainPerSec, bicycleRunOverZombie, BICYCLE3D, hotwireChance, isHeavilyDamaged, isVehicleDead, maxSpeedFor, needsHotwire, rechargeBattery, repairPart, replaceBattery, runOverZombie, stallRoll, startEngine, trunkAdd, trunkCapacityKg, trunkRemove, trunkWeight, wearTiresByDistance, type Vehicle3D, type VehiclePart } from './vehicles3d';
 import { WorldEffects3D } from './weather3d';
 import { GENERATOR3D, generatorsForZone, hoursLeft, mergeGeneratorSave, refuelWithCan, siphonAmount, snapshotGeneratorStore, type PlacedGeneratorSave } from './generator3d';
-import { BARRICADE3D, barricadeCheck, mergeWallSave, nearestWins, snapshotWallStore, wallsForZone, type PlacedWallSave } from './build3d';
-import { prepareGeneratorStoreForLoad, prepareWallStoreForLoad } from './newgame3d';
+import { BARRICADE3D, barricadeCheck, barricadesForZone, mergeBarricadeSave, mergeLegacyBarricadeSave, mergeWallSave, nearestWins, snapshotBarricadeStore, snapshotWallStore, wallsForZone, type BarricadeLive, type BarricadeSave, type PlacedWallSave } from './build3d';
+import { prepareBarricadeStoreForLoad, prepareGeneratorStoreForLoad, prepareWallStoreForLoad } from './newgame3d';
 import {
   CAMPFIRE3D, COOKING_ITEMS, COOK_RECIPES_3D,
   burnCampfire3D, campfireHoursLeft3D, campfireLowFuelDue3D, campfireNoiseDue3D,
@@ -65,7 +65,7 @@ import {
 } from './animals3d';
 import { Coop3DManager, initMobileTouch3D } from './mobileAndCoop3d';
 import { playGunshot, playHitThud, playHurt, playLootChime, playMeleeSwing } from './sfx3d';
-import { NOISE_RADIUS_3D, ZombieAi3D, segmentCrossesBlocked, type AiEvent } from './zombieAi3d';
+import { NOISE_RADIUS_3D, ZAI, ZombieAi3D, segmentCrossesBlocked, type AiEvent } from './zombieAi3d';
 import {
   RADIO3D, RADIO_ITEMS, deserializeRadio, freshRadio3d,
   heliWillFly, nearestHerd, rainWillFall, serializeRadio, supplyDropWillHappen, tickRadio,
@@ -680,6 +680,68 @@ let placedWalls: PlacedWallSave[] = [];
 /** Live walls as plain data. */
 function liveWalls(): { x: number; z: number; yaw: number }[] {
   return fxMgr.walls.map((w) => ({ x: w.x, z: w.z, yaw: w.yaw }));
+}
+
+// --- Placed barricades / door state, per zone (loop9-barricade-zone) --------
+// Plain-data store (see build3d.ts), mẫu loop3-gen-vanish như máy phát /
+// tường gỗ: ván chắn cửa + ván cửa sổ + HP ván đang đập dở + HP cửa +
+// cửa mở/vỡ đều key theo `bIdx` trần trong interiorMgr/zombieAi, mà
+// `bIdx` đổi theo map mỗi quận — loadZone reset() xóa sạch mỗi lần
+// đổi quận, đường portal/teleport không khôi phục lại, autosave sau
+// đó ghi đè save bằng danh sách trống. Store này — một entry/nhà có
+// bất kỳ trạng thái cửa/ván nào, tag zone — mới là thứ sống qua đổi
+// quận/teleport và là thứ saveGame serialise (mọi quận, field
+// `barricades`; save cũ đọc 6 field bIdx trần qua
+// mergeLegacyBarricadeSave, không bump version — như máy phát đợt 3).
+// interiorMgr + zombieAi vẫn là "live view" của QUẬN HIỆN TẠI (prompt
+// / handler [E] / render / AI đọc chúng như cũ, không đổi gì).
+let barricadeStore: BarricadeSave[] = [];
+
+/** Live barricade/door state of the current zone as plain data:
+// số ván lấy từ interiorMgr (số hiển thị/prompt), HP ván + HP cửa
+// lấy từ zombieAi (nó mới giữ tiến độ đập dở); cửa zombie đập dở
+// chưa có ván (doorHp < 100) cũng phải ghi lại, không thì quay lại
+// quận cửa lại nguyên 100 HP. */
+function liveBarricades(): BarricadeLive[] {
+  const bIdxs = new Set<number>();
+  for (const k of interiorMgr.barricades.keys()) bIdxs.add(k);
+  for (const k of interiorMgr.windowBarricades.keys()) bIdxs.add(k);
+  for (const k of interiorMgr.openDoors) bIdxs.add(k);
+  for (const k of interiorMgr.brokenDoors) bIdxs.add(k);
+  for (const [k, d] of zombieAi.doorEntries()) if (d.planks > 0 || d.doorHp < ZAI.doorHp) bIdxs.add(k);
+  for (const [k, w] of zombieAi.windowEntries()) if (w.planks > 0) bIdxs.add(k);
+  const out: BarricadeLive[] = [];
+  for (const bIdx of bIdxs) {
+    const d = zombieAi.doorState(bIdx);
+    const w = zombieAi.windowState(bIdx);
+    const doorPlanks = interiorMgr.barricades.get(bIdx) ?? 0;
+    const windowPlanks = interiorMgr.windowBarricades.get(bIdx) ?? 0;
+    const broken = interiorMgr.brokenDoors.has(bIdx) || (d?.doorHp ?? ZAI.doorHp) <= 0;
+    out.push({
+      bIdx,
+      doorPlanks,
+      doorPlankHp: doorPlanks > 0 ? (d?.plankHp ?? ZAI.plankHp) : 0,
+      doorHp: broken ? 0 : (d?.doorHp ?? ZAI.doorHp),
+      open: interiorMgr.openDoors.has(bIdx) || broken,
+      windowPlanks,
+      windowPlankHp: windowPlanks > 0 ? (w?.plankHp ?? ZAI.plankHp) : 0,
+    });
+  }
+  return out;
+}
+
+/** Re-apply one zone's stored barricade/door state into the live
+ *  view (interiorMgr + zombieAi) — chạy ở cuối loadZone cho quận
+ *  đang vào, trên cả hai đường restore/null-restore. */
+function applyBarricadesForZone(entries: BarricadeSave[]): void {
+  for (const e of entries) {
+    if (e.doorPlanks > 0) interiorMgr.barricades.set(e.bIdx, e.doorPlanks);
+    if (e.windowPlanks > 0) interiorMgr.windowBarricades.set(e.bIdx, e.windowPlanks);
+    if (e.open) interiorMgr.openDoors.add(e.bIdx);
+    if (e.doorHp <= 0) { interiorMgr.brokenDoors.add(e.bIdx); interiorMgr.openDoors.add(e.bIdx); }
+    if (e.doorPlanks > 0 || e.doorHp < ZAI.doorHp) zombieAi.applyDoorState(e.bIdx, e.doorPlanks, e.doorPlankHp, e.doorHp);
+    if (e.windowPlanks > 0) zombieAi.applyWindowState(e.bIdx, e.windowPlanks, e.windowPlankHp);
+  }
 }
 
 // --- Supply drops, per zone (loop5-supplydrop) -----------------------------
@@ -1833,21 +1895,22 @@ function saveGame(silent = true): void {
     // per-zone store before serialising (same reason — autosave sau
     // teleport không được xóa tường các quận khác).
     placedWalls = snapshotWallStore(placedWalls, state.zoneSlug, liveWalls());
+    // loop9-barricade-zone: snapshot the live barricade/door state
+    // of this zone into the per-zone store before serialising (same
+    // reason — autosave sau teleport không được xóa ván các quận khác).
+    barricadeStore = snapshotBarricadeStore(barricadeStore, state.zoneSlug, liveBarricades());
     localStorage.setItem(SAVE_KEY, JSON.stringify({
       v: 5, state, deep, inventory, med3d: serializeMedical3d(med3d),
       savedAt: Date.now(), mapFp: MAP_FINGERPRINT,
       x: +player.x.toFixed(2), z: +player.z.toFixed(2), yaw: +player.yaw.toFixed(2),
-      openDoors: [...interiorMgr.openDoors],
-      barricades: [...interiorMgr.barricades.entries()],
-      // loop7-build: ván chắn cửa sổ theo nhà + tiến độ đập dở của
-      // AI (optional, save cũ không có thì load mặc định — không
-      // bump version, cùng họ với barricades / doorDamage).
-      windowBarricades: [...interiorMgr.windowBarricades.entries()],
-      // loop1-zombieai: cửa bị zombie đập vỡ + tiến độ đập dở (optional,
-      // save cũ không có thì load mặc định an toàn — không bump version).
-      brokenDoors: [...interiorMgr.brokenDoors],
-      doorDamage: zombieAi.serializeDoors(),
-      windowDamage: zombieAi.serializeWindows(),
+      // loop9-barricade-zone: ván chắn cửa/cửa sổ + HP ván + HP cửa +
+      // cửa mở/vỡ, PER-ZONE (BarricadeSave[], mọi quận — xem build3d).
+      // Ghi đè 6 field bIdx trần cũ (openDoors / barricades [[bIdx,
+      // planks]] / windowBarricades / brokenDoors / doorDamage /
+      // windowDamage): bIdx trần của quận khác là nhà khác, và
+      // loadZone reset() xóa live state mỗi lần đổi quận. Save cũ
+      // vẫn đọc được qua mergeLegacyBarricadeSave (không bump v5).
+      barricades: barricadeStore,
       searchedFurn: [...interiorMgr.searchedFurn],
       // loop5-lootrespawn: the authoritative loot record — last-looted
       // game day per container (key `${zone}:${bIdx}:${fIdx}`) + the
@@ -4355,6 +4418,12 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
   // phát (loop3-gen-vanish), cùng cờ freshStart như đợt 6: nhân vật
   // mới thì BỎ QUA snapshot, tường cũ biến mất cùng nhân vật cũ.
   placedWalls = prepareWallStoreForLoad(placedWalls, prevZone, liveWalls(), freshStart);
+  // loop9-barricade-zone: ván chắn/cửa — cùng mẫu snapshot-trước-
+  // clearAll như máy phát/tường gỗ, cùng cờ freshStart như đợt 6:
+  // nhân vật mới thì BỎ QUA snapshot, ván chắn/cửa mở/cửa vỡ cũ
+  // biến mất cùng nhân vật cũ (interiorMgr.reset + resetDoors ở
+  // dưới xóa live state, nên snapshot phải chạy TRƯỚC chúng).
+  barricadeStore = prepareBarricadeStoreForLoad(barricadeStore, prevZone, liveBarricades(), freshStart);
   // loop6-animals: same snapshot-before-clear for the live animals
   // + carcasses of the zone being left (a portal / debug teleport
   // must not respawn the population or lose the carcasses) — NHƯNG
@@ -4469,13 +4538,19 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
     player.x = Number(restore.x) || player.x;
     player.z = Number(restore.z) || player.z;
     player.yaw = Number(restore.yaw) || 0;
-    if (Array.isArray(restore.openDoors)) for (const id of restore.openDoors) interiorMgr.openDoors.add(Number(id));
-    if (Array.isArray(restore.barricades)) for (const [k, v] of restore.barricades as [number, number][]) interiorMgr.barricades.set(k, v);
-    // loop7-build: ván chắn cửa sổ (save cũ không có thì không ván nào).
-    if (Array.isArray(restore.windowBarricades)) for (const [k, v] of restore.windowBarricades as [number, number][]) interiorMgr.windowBarricades.set(k, v);
-    if (Array.isArray(restore.brokenDoors)) for (const id of restore.brokenDoors) interiorMgr.brokenDoors.add(Number(id));
-    zombieAi.loadDoors(restore.doorDamage);
-    zombieAi.loadWindows(restore.windowDamage);
+    // loop9-barricade-zone: ván chắn/cửa/cửa sổ per-zone (xem
+    // build3d.ts) — save mới gom hết vào `barricades` (BarricadeSave[]
+    // tag zone, mọi quận); save cũ giữ 6 field bIdx trần — gộp hết
+    // vào cùng store theo quận của save, rồi đặt lại thực sự ở cuối
+    // loadZone cho quận đang vào (cả hai đường restore/null-restore,
+    // như máy phát đợt 3). KHÔNG restore trực tiếp vào interiorMgr /
+    // zombieAi ở đây: bIdx trần của quận khác là nhà khác, và reset()
+    // ở trên vừa xóa live state — apply ở cuối hàm lo phần đó.
+    {
+      const saveZone = (restore.state as { zoneSlug?: string } | undefined)?.zoneSlug ?? fileSlug;
+      barricadeStore = mergeBarricadeSave(barricadeStore, restore.barricades, saveZone);
+      barricadeStore = mergeLegacyBarricadeSave(barricadeStore, restore, saveZone);
+    }
     if (Array.isArray(restore.searchedFurn)) for (const k of restore.searchedFurn) interiorMgr.searchedFurn.add(String(k));
     // loop5-lootrespawn: restore the loot book (validated — junk
     // entries dropped). This is what the old code never did: it
@@ -4634,6 +4709,10 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
   // đường — portal / debug teleport pass restore === null, chính là
   // chỗ tường từng biến mất).
   for (const w of wallsForZone(placedWalls, fileSlug)) fxMgr.placeWall(w.x, w.z, w.yaw);
+  // loop9-barricade-zone: đặt lại ván chắn/cửa/cửa sổ của quận đang
+  // vào (chạy trên cả hai đường — portal / debug teleport pass
+  // restore === null, chính là chỗ ván từng biến mất).
+  applyBarricadesForZone(barricadesForZone(barricadeStore, fileSlug));
   // loop2-cooking: visuals follow the restored fires (zone-filtered).
   refreshCampfireVisuals();
   // loop4-forage: trap visuals follow the restored traps
@@ -4798,6 +4877,11 @@ async function startNewCharacterRun(): Promise<void> {
   // mẫu máy phát — loadZone freshStart=true cũng bỏ qua snapshot
   // nên tường LIVE của nhân vật cũ không hồi sinh lại).
   placedWalls = [];
+  // loop9-barricade-zone: fresh character, no barricades / open or
+  // broken doors anywhere (cùng mẫu máy phát/tường — loadZone
+  // freshStart=true cũng bỏ qua snapshot nên ván chắn LIVE của nhân
+  // vật cũ không hồi sinh lại).
+  barricadeStore = [];
   // loop4-forage: fresh character, no traps anywhere.
   forageTraps = [];
   trapLastDay = 1;

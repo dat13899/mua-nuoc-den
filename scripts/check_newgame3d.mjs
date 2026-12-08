@@ -171,7 +171,7 @@ const startFn = main.slice(main.indexOf('async function startNewCharacterRun()')
 const startBody = startFn.slice(0, startFn.indexOf('\n}\n'));
 for (const frag of [
   'med3d = freshMedical3d()', 'deep = createDeepSurvival()', 'radio = freshRadio3d()',
-  'trader = freshTrader3d()', 'placedGenerators = []', 'placedWalls = []', 'forageTraps = []',
+  'trader = freshTrader3d()', 'placedGenerators = []', 'placedWalls = []', 'barricadeStore = []', 'forageTraps = []',
   'campfires = []', 'cookingSpoil = {}', 'cookingTainted = {}',
   'containerLootCache.clear()', 'lootedContainers.clear()',
   'supplyDrops = []', 'nextSupplyDropId = 1',

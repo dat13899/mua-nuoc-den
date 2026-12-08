@@ -298,6 +298,46 @@ export class ZombieAi3D {
     return this.windows.get(bIdx) ?? null;
   }
 
+  /** Đặt lại trạng thái AI 1 cửa theo store per-zone (loop9):
+   *  loadZone đặt lại đúng quận đang vào sau resetDoors() — KHÔNG
+   *  clear các quận khác (chúng nằm trong store, không nằm trong map
+   *  AI này). Không còn gì để ghi (0 ván + cửa nguyên) thì xóa
+   *  entry; cửa vỡ (doorHp <= 0) thì broken = true. */
+  applyDoorState(bIdx: number, planks: number, plankHp: number, doorHp: number): void {
+    const p = Number.isFinite(planks) ? Math.max(0, Math.floor(planks)) : 0;
+    const dh = Number.isFinite(doorHp) ? Math.max(0, Math.min(ZAI.doorHp, Math.floor(doorHp))) : ZAI.doorHp;
+    if (p <= 0 && dh >= ZAI.doorHp) { this.doors.delete(bIdx); return; }
+    this.doors.set(bIdx, {
+      planks: p,
+      plankHp: p > 0 ? (Number.isFinite(plankHp) ? Math.max(0, Math.min(ZAI.plankHp, Math.floor(plankHp))) : ZAI.plankHp) : 0,
+      doorHp: dh,
+      broken: dh <= 0,
+    });
+  }
+
+  /** Đặt lại trạng thái AI 1 bộ cửa sổ theo store per-zone (loop9)
+   *  — như applyDoorState, nhưng cho cửa sổ. */
+  applyWindowState(bIdx: number, planks: number, plankHp: number): void {
+    const p = Number.isFinite(planks) ? Math.max(0, Math.floor(planks)) : 0;
+    if (p <= 0) { this.windows.delete(bIdx); return; }
+    this.windows.set(bIdx, {
+      planks: p,
+      plankHp: Number.isFinite(plankHp) ? Math.max(0, Math.min(ZAI.plankHp, Math.floor(plankHp))) : ZAI.plankHp,
+    });
+  }
+
+  /** Mọi trạng thái cửa AI hiện tại (cho snapshot per-zone ở main3d:
+   *  cả cửa zombie đập dở chưa có ván — doorHp < 100 — cũng phải
+   *  sống qua đổi quận, không chỉ cửa có ván). */
+  doorEntries(): [number, DoorAiState][] {
+    return [...this.doors.entries()];
+  }
+
+  /** Mọi trạng thái cửa sổ AI hiện tại (cho snapshot per-zone). */
+  windowEntries(): [number, { planks: number; plankHp: number }][] {
+    return [...this.windows.entries()];
+  }
+
   /** Serialize trạng thái ván cửa sổ đang bị đập dở (lưu save,
    *  optional — như serializeDoors). */
   serializeWindows(): [number, number, number][] {

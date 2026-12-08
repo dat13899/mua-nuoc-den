@@ -31,7 +31,7 @@
 // — nên cờ này CHỈ bật ở startNewCharacterRun, không bật ở
 // debugTeleport / portal / continue / boot.
 import { snapshotGeneratorStore, type PlacedGeneratorSave } from './generator3d';
-import { snapshotWallStore, type PlacedWallSave } from './build3d';
+import { snapshotBarricadeStore, snapshotWallStore, type BarricadeLive, type BarricadeSave, type PlacedWallSave } from './build3d';
 
 /** Chuẩn bị store máy phát khi loadZone vào một quận.
  *  `freshStart` (nhân vật mới): trả về store RỖNG — máy phát của nhân
@@ -64,4 +64,21 @@ export function prepareWallStoreForLoad(
 ): PlacedWallSave[] {
   if (freshStart) return [];
   return snapshotWallStore(store, prevZone, live);
+}
+
+/** Chuẩn bị store ván chắn/cửa khi loadZone vào một quận — y hệt
+ *  máy phát/tường ở trên (loop9-barricade-zone, cùng gốc bug
+ *  loop3-gen-vanish): `freshStart` (nhân vật mới): trả về store
+ *  RỖNG — ván chắn/cửa mở/cửa vỡ của nhân vật cũ biến mất cùng
+ *  nhân vật cũ, không snapshot lại từ interiorMgr/zombieAi.
+ *  `freshStart === false` (đổi quận / teleport / continue / boot):
+ *  snapshot như máy phát/tường — ván chắn sống qua đổi quận. */
+export function prepareBarricadeStoreForLoad(
+  store: BarricadeSave[],
+  prevZone: string,
+  live: BarricadeLive[],
+  freshStart: boolean,
+): BarricadeSave[] {
+  if (freshStart) return [];
+  return snapshotBarricadeStore(store, prevZone, live);
 }
