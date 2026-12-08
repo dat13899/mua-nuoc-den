@@ -127,6 +127,15 @@ export function rollContainerLoot(
     if (hit(0.3)) push('bandage', 1);
     // loop7-seasonal: áo mưa treo trong tủ quần áo — mưa ×3, nồm ×1.5.
     if (hit(0.06 * mRaincoat)) push('raincoat', 1);
+    // loop12-A3: tủ quần áo là nguồn chính của quần áo mặc được —
+    // mỗi món roll riêng (áo giáp da CHỈ chế được, không lục ra —
+    // như giáo/đuốc chỉ chế). Tỉ lệ theo CLOTHING3D.lootRate.
+    if (hit(0.12)) push('moto_helmet', 1);
+    if (hit(0.15)) push('winter_beanie', 1);
+    if (hit(0.15)) push('winter_jacket', 1);
+    if (hit(0.12)) push('leather_jacket', 1);
+    if (hit(0.1)) push('work_gloves', 1);
+    if (hit(0.1)) push('military_boots', 1);
     // loop2-content: chỉ/băng keo trong tủ quần áo (may vá).
     if (hit(0.2)) push('thread', 1);
     if (hit(0.15)) push('tape', 1);

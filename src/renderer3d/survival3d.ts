@@ -91,6 +91,9 @@ export function tickDeepSurvival(
   /** loop7-seasonal: tỉ lệ tốc độ ướt bị chặn (0..1) — áo mưa trong
    *  túi chặn 0.7, không có thì 0 (mặc định giữ hành vi cũ). */
   rainProtection = 0,
+  /** loop12-A3: °C giữ ấm cộng dồn của đồ đang mặc (mũ + áo +
+   *  găng + ủng) — cộng thẳng vào nhiệt độ mục tiêu của cơ thể. */
+  warmBonusC = 0,
 ): { hpDelta: number; statusMsg: string | null } {
   // Power & water shutoff after Day 14 (classic Zomboid tension)
   ds.powerOn = day < 14 || nearHeat;
@@ -105,7 +108,7 @@ export function tickDeepSurvival(
   }
 
   const season = seasonForDay(day);
-  const targetTemp = 37.0 + (season.ambientC - 26) * 0.06 - (ds.wetness / 100) * 1.4 + (nearHeat ? 0.6 : 0);
+  const targetTemp = 37.0 + (season.ambientC - 26) * 0.06 - (ds.wetness / 100) * 1.4 + (nearHeat ? 0.6 : 0) + warmBonusC;
   ds.tempC += (targetTemp - ds.tempC) * Math.min(1, dt * 0.35);
 
   // Fatigue builds gradually

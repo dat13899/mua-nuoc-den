@@ -1418,6 +1418,17 @@ if (hidecraft3d.status !== 0) {
   failed = true;
   console.log(`!! check_hidecraft3d.mjs FAILED (exit ${hidecraft3d.status})`);
 }
+// Quần áo & giáp chống cắn 3D (loop12-A3): 4 slot Đầu/Thân/Tay/Chân,
+// 7 món (giáp da thú chế được, 6 món lục tủ quần áo), roll đỡ cắn
+// theo vùng, độ bền + vá (+35, 1 Vải + 1 Chỉ), giữ ấm +°C / chống
+// ướt %, save field `clothing` (không bump v5). Fail-on-old: FAILS
+// on master 5990a20 (no clothing3d.ts, no 7 món, no hide_armor).
+console.log('\n=== check_clothing3d.mjs ===');
+const clothing3d = spawnSync(process.execPath, ['scripts/check_clothing3d.mjs'], { stdio: 'inherit' });
+if (clothing3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_clothing3d.mjs FAILED (exit ${clothing3d.status})`);
+}
 // Loot theo mùa + Tết Hà Nội 3D (loop7-seasonal): lịch game thật
 // (ngày 1 = 1/1/2026, Tết Mùng 1 = 17/2 = ngày 48), trọng số loot
 // đổi theo mùa Hà Nội (mưa 5–10 / lạnh 11–4 / nồm 2–4), loot Tết

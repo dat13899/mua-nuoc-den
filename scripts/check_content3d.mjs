@@ -73,7 +73,7 @@ const countEntries = (s, indent) => (s.match(new RegExp(`^${indent}\\{ id: '`, '
 
 // --- 1. Catalog sizes -------------------------------------------------------
 const itemsBlock = section(main3d, 'const ITEMS: Record<string, ItemDef> = {', '\n};');
-check('ITEMS has 75 entries (28 + 20 content + 11 forage/trap + 3 animals + 1 rain barrel + 1 alarm clock + 4 seasonal + 7 hidecraft)', countIds(itemsBlock) === 75, String(countIds(itemsBlock)));
+check('ITEMS has 82 entries (28 + 20 content + 11 forage/trap + 3 animals + 1 rain barrel + 1 alarm clock + 4 seasonal + 7 hidecraft + 7 clothing)', countIds(itemsBlock) === 82, String(countIds(itemsBlock)));
 const occBlock = section(main3d, 'const OCCUPATIONS = [', '\n];');
 check('OCCUPATIONS has 9 entries (5 + 4)', countEntries(occBlock, '  ') === 9, String(countEntries(occBlock, '  ')));
 const traitBlock = section(main3d, 'const TRAITS = [', '\n];');
@@ -86,8 +86,8 @@ const hideBlock = section(hideSrc, 'HIDE_CRAFT_RECIPES: HideCraftRecipe[] = [', 
 // so they are NOT literal `{ id: '` lines in recipeBlock — count
 // the table instead and add it to the 19 literals.
 const hideRecipeCount = (hideBlock.match(/^    id: '/gm) || []).length;
-check('craft recipes total 26 (19 literal + 7 hidecraft)', countEntries(recipeBlock, '    ') + hideRecipeCount === 26, String(countEntries(recipeBlock, '    ') + hideRecipeCount));
-const HIDE_ITEMS = ['bowstring', 'bow', 'arrow', 'bone_glue', 'bone_knife', 'leather_pouch', 'leather_vest'];
+check('craft recipes total 27 (19 literal + 8 hidecraft)', countEntries(recipeBlock, '    ') + hideRecipeCount === 27, String(countEntries(recipeBlock, '    ') + hideRecipeCount));
+const HIDE_ITEMS = ['bowstring', 'bow', 'arrow', 'bone_glue', 'bone_knife', 'leather_pouch', 'leather_vest', 'hide_armor'];
 for (const id of HIDE_ITEMS) check(`ITEMS has hidecraft item '${id}'`, itemsBlock.includes(`id: '${id}'`));
 for (const id of HIDE_ITEMS) check(`hidecraft recipe '${id}' in the table`, hideBlock.includes(`id: '${id}'`));
 check('craft modal spreads the hidecraft table into [C]', recipeBlock.includes('...HIDE_CRAFT_RECIPES.map'));
@@ -111,6 +111,13 @@ for (const id of ANIMAL_ITEMS) check(`ITEMS has animal item '${id}'`, itemsBlock
 check(`ITEMS has loop7 item 'alarm_clock'`, itemsBlock.includes(`id: 'alarm_clock'`));
 check('alarm clock weighs 1.0 (vanilla)', itemsBlock.includes(`alarm_clock: { id: 'alarm_clock'`) && itemsBlock.includes('weight: 1.0'));
 check('loot3d rolls alarm_clock on shelf/desk/counter', lootSrc.includes(`push('alarm_clock', 1)`));
+// loop12-A3: 7 món quần áo mặc được (xem clothing3d.ts) — 6 món lục
+// tủ quần áo, giáp da thú chỉ chế được [C] (2 Da hươu + 2 Gân thú
+// + 1 Chỉ). Hiệu ứng thật (đỡ cắn / ấm / ướt / độ bền / vá) được
+// pin ở scripts/check_clothing3d.mjs; ở đây chỉ pin "có trong catalog".
+const CLOTHING_ITEMS = ['moto_helmet', 'winter_beanie', 'winter_jacket', 'leather_jacket', 'hide_armor', 'work_gloves', 'military_boots'];
+for (const id of CLOTHING_ITEMS) check(`ITEMS has clothing item '${id}'`, itemsBlock.includes(`id: '${id}'`));
+check(`hidecraft recipe 'hide_armor' in the table`, hideBlock.includes(`id: 'hide_armor'`));
 // loop7-seasonal: 4 món mới — bánh chưng/mứt Tết (ăn Tết), áo mưa
 // (chống ướt), bao lì xì (mở ra đồ nhỏ). Hiệu ứng thật của chúng
 // được pin ở scripts/check_seasonal3d.mjs (ăn +40/+15, chặn ướt
@@ -240,8 +247,8 @@ check('loot3d keeps the loop1 seed/worm rolls (farming untouched)',
 // --- 10. README documents the new catalog ----------------------------------
 {
   const readme = readFileSync('README.md', 'utf8');
-  check('README: 67 món / 9 nghề / 12 trait / 19 công thức',
-    readme.includes('67 món') && readme.includes('9 nghề') && readme.includes('12 trait') && readme.includes('19 công thức'));
+  check('README: 82 món / 9 nghề / 12 trait / 27 công thức',
+    readme.includes('82 món') && readme.includes('9 nghề') && readme.includes('12 trait') && readme.includes('27 công thức'));
   check('README lists the new occupations + traits',
     readme.includes('Nông dân') && readme.includes('Đầu bếp') && readme.includes('Y tá')
     && readme.includes('Thợ điện') && readme.includes('Dũng cảm') && readme.includes('Dân dã'));

@@ -47,8 +47,8 @@ const {
 } = H;
 
 // --- 1. Recipe table --------------------------------------------------------
-check('7 hide recipes', HIDE_CRAFT_RECIPES.length === 7, String(HIDE_CRAFT_RECIPES.length));
-const IDS = ['bowstring', 'bow', 'arrow', 'bone_glue', 'bone_knife', 'leather_pouch', 'leather_vest'];
+check('8 hide recipes (7 loop9 + hide_armor loop12-A3)', HIDE_CRAFT_RECIPES.length === 8, String(HIDE_CRAFT_RECIPES.length));
+const IDS = ['bowstring', 'bow', 'arrow', 'bone_glue', 'bone_knife', 'leather_pouch', 'leather_vest', 'hide_armor'];
 for (const id of IDS) check(`recipe '${id}' exists`, !!findHideCraftRecipe(id));
 // Vanilla vs new is recorded per recipe (audit trail, not decoration).
 const VANILLA = ['bow', 'arrow'];
@@ -61,6 +61,18 @@ for (const id of IDS.filter((x) => !VANILLA.includes(x))) {
 check('bow needs Crafting 2', findHideCraftRecipe('bow')?.skillLevel === 2);
 check('leather_pouch needs Crafting 2', findHideCraftRecipe('leather_pouch')?.skillLevel === 2);
 check('leather_vest needs Crafting 3', findHideCraftRecipe('leather_vest')?.skillLevel === 3);
+// loop12-A3: giáp da thú — công thức 2 Da hươu + 2 Gân thú + 1 Chỉ,
+// Cần Chế tạo 3; hiệu ứng mặc (đỡ cắn 55%) pin ở check_clothing3d.mjs.
+check('hide_armor needs Crafting 3', findHideCraftRecipe('hide_armor')?.skillLevel === 3);
+check('hide_armor recipe: 2 deer_hide + 2 sinew + 1 thread',
+  JSON.stringify(findHideCraftRecipe('hide_armor')?.ingredients) === JSON.stringify([[{ id: 'deer_hide', qty: 2 }], [{ id: 'sinew', qty: 2 }], [{ id: 'thread', qty: 1 }]]));
+check('hide_armor crafts from the right bag (applyHideCraft)',
+  (() => {
+    const out = applyHideCraft(findHideCraftRecipe('hide_armor'), { deer_hide: 2, sinew: 2, thread: 1 }, 3);
+    return !!out && out.hide_armor === 1 && !('deer_hide' in out) && !('sinew' in out) && !('thread' in out);
+  })());
+check('hide_armor needs Crafting 3 (Lv.2 fails)',
+  applyHideCraft(findHideCraftRecipe('hide_armor'), { deer_hide: 2, sinew: 2, thread: 1 }, 2) === null);
 check('arrow crafts x3', findHideCraftRecipe('arrow')?.output.qty === 3);
 check('bow XP 40, vest XP 50', findHideCraftRecipe('bow')?.xp === 40 && findHideCraftRecipe('leather_vest')?.xp === 50);
 

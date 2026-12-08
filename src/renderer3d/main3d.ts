@@ -60,6 +60,9 @@ import {
 import { createDeepSurvival, grantSkillXp, seasonForDay, tickDeepSurvival, xpForNextLevel, type SkillKey } from './survival3d';
 // loop9-hidecraft: công thức chế tạo từ da/gân/xương thú (pure module).
 import { biteDamageWithVest, canCraftHideRecipe, effMaxWeightKg, findHideCraftRecipe, HIDE_CRAFT_RECIPES, LEATHER_POUCH_BONUS_KG } from './hidecraft3d';
+// loop12-A3: quần áo & giáp chống cắn mặc theo slot (pure module) —
+ // mở rộng mới của đợt này, không phải vanilla (xem clothing3d.ts).
+import { CLOTHING3D, clothingSlotOf, clothingWarmBonusC, clothingWetBlock, damageClothingItem, freshClothing, isClothingId, parseClothingSave, repairClothingItem, resolveClothingBlock, serializeClothingSave, unwearClothing, wearClothing, CLOTHING_SLOT_NAME, type ClothingSlot, type ClothingWorn } from './clothing3d';
 // loop10-feedback: text phản hồi chính xác cho nút chế / toast / cảnh báo nặng túi (pure module).
 import { debugGiveOverweightText, fitsWeight, hideCraftBlocker, missingItemsBlocker, overweightAddText, rainBarrelBlocker, shortBlocker } from './craftFeedback3d';
 // loop7-seasonal: lịch game (ngày 1 = 1/1/2026) + mùa Hà Nội + Tết.
@@ -224,6 +227,17 @@ const ITEMS: Record<string, ItemDef> = {
   bone_knife: { id: 'bone_knife', name: '🦴 Dao xương', weight: 0.4, kind: 'weapon', desc: 'Dao tự chế từ xương, xẻ thịt thú được (25 DMG)', dmg: 25, range: 2.8, cd: 0.42, melee: true, noise: 5 },
   leather_pouch: { id: 'leather_pouch', name: '🎒 Bao da', weight: 0.4, kind: 'mat', desc: 'Mang trong túi: sức chứa +4 kg (không cần mặc)' },
   leather_vest: { id: 'leather_vest', name: '🦺 Áo da thô', weight: 1.2, kind: 'mat', desc: 'Mang trong túi: zombie cắn nhẹ hơn 30% (10 → 7 máu)' },
+  // loop12-A3: quần áo mặc được theo slot Đầu/Thân/Tay/Chân (xem
+  // clothing3d.ts) — mặc trong túi [I], đỡ cắn theo vùng, giữ ấm +
+  // chống ướt, có độ bền + vá được. Giáp da thú CHỈ chế được [C]
+  // (2 Da hươu + 2 Gân thú + 1 Chỉ), không lục ra.
+  moto_helmet: { id: 'moto_helmet', name: '🪖 Mũ bảo hiểm', weight: 1.0, kind: 'mat', desc: 'Mặc (Đầu): đỡ cắn 15% mọi vùng, ấm +1°C, chống ướt 10%' },
+  winter_beanie: { id: 'winter_beanie', name: '🧶 Mũ len', weight: 0.1, kind: 'mat', desc: 'Mặc (Đầu): ấm +2°C' },
+  winter_jacket: { id: 'winter_jacket', name: '🧥 Áo khoác đông', weight: 1.2, kind: 'mat', desc: 'Mặc (Thân): đỡ cắn 25% thân/tay, ấm +4°C, chống ướt 20%' },
+  leather_jacket: { id: 'leather_jacket', name: '🧥 Áo khoác da', weight: 1.5, kind: 'mat', desc: 'Mặc (Thân): đỡ cắn 35% thân/tay, ấm +2°C, chống ướt 30%' },
+  hide_armor: { id: 'hide_armor', name: '🛡️ Giáp da thú', weight: 2.0, kind: 'mat', desc: 'Mặc (Thân): đỡ cắn 55% thân/tay, ấm +2°C — chỉ chế được [C]' },
+  work_gloves: { id: 'work_gloves', name: '🧤 Găng tay lao động', weight: 0.2, kind: 'mat', desc: 'Mặc (Tay): đỡ cắn 20% tay (khi không mặc áo), ấm +1°C' },
+  military_boots: { id: 'military_boots', name: '🥾 Ủng quân đội', weight: 1.0, kind: 'mat', desc: 'Mặc (Chân): đỡ cắn 30% chân, ấm +1°C, chống ướt 30%' },
   cabbage: { id: 'cabbage', name: '🥬 Bắp cải', weight: 0.4, kind: 'food', desc: '+30 Đói, +4 Máu' },
   carrot: { id: 'carrot', name: '🥕 Cà rốt', weight: 0.3, kind: 'food', desc: '+30 Đói, +4 Máu' },
   potato: { id: 'potato', name: '🥔 Khoai tây', weight: 0.4, kind: 'food', desc: '+30 Đói, +4 Máu' },
@@ -581,6 +595,58 @@ function refreshPlayerWeapon(): void {
   } else {
     add(new THREE.BoxGeometry(0.06, handleLen, 0.06), wood, 0, -0.12 - handleLen / 2, 0);
     add(new THREE.BoxGeometry(id === 'katana' ? 0.05 : 0.09, bladeLen, 0.03), steel, 0, -0.12 - handleLen - bladeLen / 2, 0);
+  }
+}
+
+/** loop12-A3: vẽ đồ đang mặc lên rig A1 (box phủ lên khớp sẵn có,
+ *  không tải model ngoài — như refreshPlayerWeapon). Mỗi món là 1
+ *  box hơi lớn hơn chi tương ứng, màu riêng theo món; tay áo phủ
+ *  lên pivot tay, ủng phủ lên cuối pivot chân nên xoay theo
+ *  animation đi/chạy/cúi lén. Gọi sau mỗi lần mặc/tháo/vá hỏng và
+ *  sau load save. */
+function refreshPlayerClothing(): void {
+  const tag = 'clothing';
+  const clearFrom = (g: THREE.Group): void => {
+    for (let i = g.children.length - 1; i >= 0; i--) {
+      if ((g.children[i] as THREE.Mesh).userData?.[tag]) g.remove(g.children[i]);
+    }
+  };
+  for (const g of [playerRig.hips, playerRig.armL, playerRig.armR, playerRig.legL, playerRig.legR]) clearFrom(g);
+  const add = (parent: THREE.Group, geo: THREE.BufferGeometry, color: number, x: number, y: number, z: number): void => {
+    const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color }));
+    m.position.set(x, y, z); m.castShadow = true; m.userData[tag] = true;
+    parent.add(m);
+  };
+  const worn = clothingWorn;
+  // Đầu: mũ bảo hiểm (vỏ + vành) / mũ len (trùm kín đầu).
+  if (worn.head?.id === 'moto_helmet') {
+    add(playerRig.hips, new THREE.BoxGeometry(0.56, 0.2, 0.56), 0x8a1f1f, 0, 0.98, 0);
+    add(playerRig.hips, new THREE.BoxGeometry(0.62, 0.05, 0.62), 0x8a1f1f, 0, 0.88, 0);
+  } else if (worn.head?.id === 'winter_beanie') {
+    add(playerRig.hips, new THREE.BoxGeometry(0.54, 0.2, 0.54), 0x3d5a80, 0, 0.96, 0);
+  }
+  // Thân: áo khoác/giáp phủ thân + tay áo phủ 2 pivot tay.
+  const torsoColor: Record<string, number> = { winter_jacket: 0x7a2e2e, leather_jacket: 0x4a2f1d, hide_armor: 0x6b5a2e };
+  if (worn.torso && torsoColor[worn.torso.id] !== undefined) {
+    const c = torsoColor[worn.torso.id];
+    add(playerRig.hips, new THREE.BoxGeometry(0.68, 0.64, 0.42), c, 0, 0.32, 0);
+    add(playerRig.armL, new THREE.BoxGeometry(0.22, 0.72, 0.24), c, 0, -0.33, 0);
+    add(playerRig.armR, new THREE.BoxGeometry(0.22, 0.72, 0.24), c, 0, -0.33, 0);
+    if (worn.torso.id === 'hide_armor') {
+      // Giáp da thú: thêm miếng vai (khác áo khoác thường).
+      add(playerRig.hips, new THREE.BoxGeometry(0.2, 0.1, 0.4), 0x4a3d1e, -0.36, 0.58, 0);
+      add(playerRig.hips, new THREE.BoxGeometry(0.2, 0.1, 0.4), 0x4a3d1e, 0.36, 0.58, 0);
+    }
+  }
+  // Tay: găng phủ cuối 2 pivot tay (chỉ khi tay không bị tay áo che).
+  if (worn.hands?.id === 'work_gloves' && !worn.torso) {
+    add(playerRig.armL, new THREE.BoxGeometry(0.2, 0.16, 0.22), 0x5c4632, 0, -0.7, 0);
+    add(playerRig.armR, new THREE.BoxGeometry(0.2, 0.16, 0.22), 0x5c4632, 0, -0.7, 0);
+  }
+  // Chân: ủng phủ cuối 2 pivot chân.
+  if (worn.feet?.id === 'military_boots') {
+    add(playerRig.legL, new THREE.BoxGeometry(0.26, 0.2, 0.34), 0x2c2f33, 0, -0.82, 0.03);
+    add(playerRig.legR, new THREE.BoxGeometry(0.26, 0.2, 0.34), 0x2c2f33, 0, -0.82, 0.03);
   }
 }
 
@@ -2043,6 +2109,10 @@ const player = { x: 0, z: 0, yaw: 0 };
 // tầng × 3.2m). Zombie + chó + thú chỉ sống ở tầng trệt, nên mọi
 // tương tác cùng-tầng (cắn, chém, chó đi theo) đều so với số này.
 let playerFloor = 0;
+// loop12-A3: đồ đang mặc theo slot (đầu/thân/tay/chân) — xem
+// clothing3d.ts. Đồ mặc vẫn nằm trong túi (như vũ khí đang cầm),
+// vẫn tính cân nặng; save field optional `clothing`, không bump v5.
+let clothingWorn: ClothingWorn = freshClothing();
 /** Độ cao y (m) của tầng người chơi đang đứng. */
 function floorYNow(): number { return floorY(playerFloor); }
 /** Số tầng 3D của nhà đang đứng (1 khi ngoài trời). */
@@ -2162,6 +2232,15 @@ function removeItem(id: string, qty = 1): boolean {
     // clock goes with it (a fresh stack starts fresh).
     delete cookingSpoil[id];
     if (state.equippedId === id) state.equippedId = null;
+    // loop12-A3: vứt món quần áo cuối cùng đang mặc thì tự tháo
+    // khỏi slot (không để slot trỏ tới món không còn trong túi).
+    if (isClothingId(id)) {
+      const slot = clothingSlotOf(id)!;
+      if (clothingWorn[slot]?.id === id) {
+        unwearClothing(clothingWorn, slot);
+        refreshPlayerClothing();
+      }
+    }
     // loop4-radio-on: radio cuối cùng rời túi (vứt/cất cốp) thì đài
     // tắt theo — không để listening=true kẹt lại rồi tự bật khi
     // nhặt được radio khác (HUD/modal cũng hết lệch trạng thái).
@@ -2543,6 +2622,9 @@ function saveGame(silent = true): void {
       // loop7-siege: trạng thái đêm công thành đang diễn ra (optional
       // — save cũ không có thì không đêm nào, không bump version).
       siege: serializeSiege(siege),
+      // loop12-A3: đồ đang mặc theo slot (optional — save cũ không
+      // có thì mặc trống; parse kẹp độ bền + chặn id lạ, không bump v5).
+      clothing: serializeClothingSave(clothingWorn),
     });
     localStorage.setItem(SAVE_KEY, payload);
     lastSaveStats = { ms: Math.round((performance.now() - t0) * 10) / 10, bytes: payload.length, at: Date.now() };
@@ -2609,9 +2691,54 @@ function toggleModal(el: HTMLElement, onOpen?: () => void): void {
 }
 
 // --- Real Inventory, Loot Container, Health, Skills & Craft UI --------------
+/** loop12-A3: mặc/tháo 1 món quần áo (bấm nút trong túi [I]).
+ *  Mặc cần món còn trong túi; mặc món mới thì món cũ ở slot đó
+ *  chỉ "về túi" (vẫn trong inventory) chứ không mất. */
+function toggleClothing(id: string): void {
+  const def = CLOTHING3D[id];
+  if (!def || countItem(id) <= 0) return;
+  const slot = def.slot;
+  const cur = clothingWorn[slot];
+  if (cur?.id === id) {
+    unwearClothing(clothingWorn, slot);
+    showToast(`👕 Đã tháo ${ITEMS[id].name} (${CLOTHING_SLOT_NAME[slot]})`);
+  } else {
+    const prev = wearClothing(clothingWorn, id);
+    showToast(prev && prev !== id
+      ? `👕 Đã mặc ${ITEMS[id].name} (thay ${ITEMS[prev].name} — món cũ vẫn trong túi)`
+      : `👕 Đã mặc ${ITEMS[id].name} (${CLOTHING_SLOT_NAME[slot]})`);
+  }
+  refreshPlayerClothing();
+  renderInventoryModal(); syncHud(); saveGame(true);
+}
+
+/** loop12-A3: vá món đang mặc ở slot: +35 độ bền, tốn 1 Vải + 1 Chỉ. */
+function repairClothing(slot: ClothingSlot): void {
+  const item = clothingWorn[slot];
+  if (!item) return;
+  if (countItem('cloth') < 1 || countItem('thread') < 1) {
+    showToast('🧵 Vá cần 1 Vải + 1 Chỉ trong túi!');
+    renderInventoryModal(); syncHud(); return;
+  }
+  const after = repairClothingItem(clothingWorn, slot);
+  if (after === null) {
+    showToast(`👕 ${ITEMS[item.id].name} còn đầy độ bền — không cần vá.`);
+    renderInventoryModal(); syncHud(); return;
+  }
+  removeItem('cloth', 1); removeItem('thread', 1);
+  showToast(`🧵 Đã vá ${ITEMS[item.id].name}: độ bền ${after}/${CLOTHING3D[item.id].durabilityMax} (−1 Vải, −1 Chỉ)`);
+  renderInventoryModal(); syncHud(); saveGame(true);
+}
+
 function useInventoryItem(id: string): void {
   const def = ITEMS[id];
   if (!def || countItem(id) <= 0) return;
+  // loop12-A3: quần áo mặc được — nút Mặc/Tháo trong túi [I]
+  // (phím [H] mở modal Y tế, không đụng). Vá bằng nút Vá riêng.
+  if (isClothingId(id)) {
+    toggleClothing(id);
+    return;
+  }
   // loop2-radio: dùng radio trong túi để bật/tắt nghe đài Knox.
   // Bật cần ít nhất 1 pin trong túi; tắt thì tiết kiệm pin.
   if (id === 'radio') {
@@ -2902,13 +3029,21 @@ function renderInventoryModal(): void {
     // actLbl '' (không nút) — radio PHẢI có nút Bật/Tắt riêng, vì
     // useInventoryItem('radio') đã có logic bật/tắt mà UI không tới
     // được (bug kiểm mắt đợt 2: trong túi chỉ có nút "Vứt").
-    const actLbl = st.id === 'radio' ? (radio.listening ? 'Tắt' : 'Bật')
+    // loop12-A3: quần áo có nút Mặc/Tháo (món đang mặc hiện độ bền
+    // + nút Vá riêng — vá tốn 1 Vải + 1 Chỉ, +35 độ bền).
+    const wornHere = isClothingId(st.id) ? clothingWorn[CLOTHING3D[st.id].slot] : null;
+    const isWorn = wornHere?.id === st.id;
+    const actLbl = isClothingId(st.id) ? (isWorn ? 'Tháo' : 'Mặc')
+      : st.id === 'radio' ? (radio.listening ? 'Tắt' : 'Bật')
       : d.kind === 'weapon' ? (eq ? 'Cất' : 'Trang bị')
       : d.kind === 'food' ? 'Ăn'
       : d.kind === 'water' ? 'Uống'
       : d.kind === 'med' ? 'Dùng'
       : d.kind === 'book' ? 'Đọc'
       : d.kind === 'throwable' ? 'Ném' : '';
+    const wornLbl = isWorn ? ` <span style="color:#7ef2a6">[Đang mặc · Độ bền ${wornHere!.durability}/${CLOTHING3D[st.id].durabilityMax}]</span>` : '';
+    const repairBtn = isWorn && wornHere!.durability < CLOTHING3D[st.id].durabilityMax
+      ? `<button class="sm-btn ok" data-repair="${CLOTHING3D[st.id].slot}">Vá (+35)</button>` : '';
     // loop4-radio-on: đang nghe thì hiện giờ pin còn lại trên viên
     // pin đang dùng + các pin còn trong túi (1 pin = 12 giờ nghe).
     const listenH = st.id === 'radio' && radio.listening
@@ -2916,14 +3051,16 @@ function renderInventoryModal(): void {
           + (countItem('battery') - 1) * (RADIO3D.batteryMinutes / 60))
       : 0;
     return `<div class="inv-row">
-      <div><b>${d.name} ×${st.qty}${eq ? ' <span style="color:#7ef2a6">[Đang cầm]</span>' : ''}${st.id === 'radio' && radio.listening ? ' <span style="color:#7ef2a6">[ĐANG NGHE]</span>' : ''}${spoilSuffix3D(st.id, cookingSpoil[st.id], state.day) ? ` <span style="color:#ffb86b">${spoilSuffix3D(st.id, cookingSpoil[st.id], state.day)}</span>` : ''}</b><small>${d.desc} · ${(d.weight * st.qty).toFixed(1)} kg${listenH > 0 ? ` · Nghe được thêm ~${listenH} giờ` : ''}</small></div>
+      <div><b>${d.name} ×${st.qty}${eq ? ' <span style="color:#7ef2a6">[Đang cầm]</span>' : ''}${wornLbl}${st.id === 'radio' && radio.listening ? ' <span style="color:#7ef2a6">[ĐANG NGHE]</span>' : ''}${spoilSuffix3D(st.id, cookingSpoil[st.id], state.day) ? ` <span style="color:#ffb86b">${spoilSuffix3D(st.id, cookingSpoil[st.id], state.day)}</span>` : ''}</b><small>${d.desc} · ${(d.weight * st.qty).toFixed(1)} kg${listenH > 0 ? ` · Nghe được thêm ~${listenH} giờ` : ''}</small></div>
       <div class="inv-acts">
         ${actLbl ? `<button class="sm-btn ok" data-use="${st.id}">${actLbl}</button>` : ''}
+        ${repairBtn}
         <button class="sm-btn" data-drop="${st.id}">Vứt</button>
       </div>
     </div>`;
   }).join('');
   list.querySelectorAll('button[data-use]').forEach((b) => b.addEventListener('click', () => useInventoryItem(b.getAttribute('data-use')!)));
+  list.querySelectorAll('button[data-repair]').forEach((b) => b.addEventListener('click', () => repairClothing(b.getAttribute('data-repair')! as ClothingSlot)));
   list.querySelectorAll('button[data-drop]').forEach((b) => b.addEventListener('click', () => { const did = b.getAttribute('data-drop')!; removeItem(did, 1); pruneTaintedDishes3D(cookingTainted, ownedDishQty); renderInventoryModal(); syncHud(); }));
 }
 
@@ -5461,6 +5598,16 @@ function syncHud(): void {
   // hiện rõ để người chơi biết hiệu ứng đang chạy.
   if (countItem('leather_pouch') > 0) badges.push('<span class="moodle ok">🎒 Bao da — sức chứa +4 kg</span>');
   if (countItem('leather_vest') > 0) badges.push('<span class="moodle ok">🦺 Áo da — zombie cắn nhẹ hơn 30%</span>');
+  // loop12-A3: đồ đang mặc — hiện đủ 4 slot + độ bền thấp nhất
+  // (món sắp hỏng báo vàng để người chơi kịp vá).
+  {
+    const wornList = (['head', 'torso', 'hands', 'feet'] as const)
+      .map((s) => clothingWorn[s]).filter((w): w is NonNullable<typeof w> => !!w);
+    if (wornList.length > 0) {
+      const minDur = Math.min(...wornList.map((w) => w.durability / CLOTHING3D[w.id].durabilityMax));
+      badges.push(`<span class="moodle ${minDur < 0.3 ? 'warn' : 'ok'}">👕 Đang mặc: ${wornList.map((w) => `${ITEMS[w.id].name} ${w.durability}/${CLOTHING3D[w.id].durabilityMax}`).join(' · ')}</span>`);
+    }
+  }
   if (deep.fatigue > 70) badges.push('<span class="moodle warn">😴 Mệt mỏi [Z]</span>');
   if (state.food < 30) badges.push('<span class="moodle warn">🍖 Đói</span>');
   if (state.water < 30) badges.push('<span class="moodle warn">💧 Khát</span>');
@@ -5798,6 +5945,10 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
     // -> không đêm nào; load giữa đêm thì spawn lại bầy ở cuối
     // loadZone — chỉ số zombie cũ vô nghĩa vì loadZone spawn mới).
     siege = deserializeSiege(restore.siege);
+    // loop12-A3: restore đồ đang mặc (save cũ thiếu -> mặc trống;
+    // parse chặn id lạ / slot sai / độ bền ngoài [1, max]).
+    clothingWorn = parseClothingSave(restore.clothing);
+    refreshPlayerClothing();
     // loop5-supplydrop: restore thùng tiếp tế per-zone (save cũ thiếu
     // -> không thùng nào; thùng đã mở trong save giữ nguyên đã mở).
     if (Array.isArray(restore.supplyDrops)) {
@@ -6025,6 +6176,10 @@ async function startNewCharacterRun(): Promise<void> {
   }
   med3d = freshMedical3d();
   lastKnoxStage = 'none';
+  // loop12-A3: nhân vật mới mặc trống (đồ cũ của nhân vật trước
+  // không thừa hưởng sang — như radio/trader ở dưới).
+  clothingWorn = freshClothing();
+  refreshPlayerClothing();
   // loop4-radio-on: nhân vật mới thì radio về trạng thái mới (không
   // thừa hưởng listening/log/radio cố định đã nhặt của nhân vật cũ).
   radio = freshRadio3d();
@@ -6722,7 +6877,9 @@ function animate(): void {
     // loop7-seasonal: áo mưa trong túi chặn 70% tốc độ ướt khi đi
     // mưa ngoài trời (SEASONAL3D.raincoatWetBlock); trong nhà thì
     // tickDeepSurvival tự không tăng ướt nên hệ số này vô nghĩa.
-    const ds = tickDeepSurvival(deep, dt, state.day, fxMgr.raining, state.currentBuilding >= 0, nearHeat, keys.has('ShiftLeft'), countItem('raincoat') > 0 ? SEASONAL3D.raincoatWetBlock : 0);
+    // loop12-A3: đồ đang mặc chặn ướt tối đa theo món (max với áo
+    // mưa, không cộng dồn) + giữ ấm cộng dồn °C vào nhiệt độ mục tiêu.
+    const ds = tickDeepSurvival(deep, dt, state.day, fxMgr.raining, state.currentBuilding >= 0, nearHeat, keys.has('ShiftLeft'), Math.max(countItem('raincoat') > 0 ? SEASONAL3D.raincoatWetBlock : 0, clothingWetBlock(clothingWorn)), clothingWarmBonusC(clothingWorn));
     if (ds.hpDelta !== 0) state.hp = Math.max(0, state.hp + ds.hpDelta);
     if (state.hp <= 0) triggerGameOver(state.bleeding ? 'Mất máu quá nhiều' : deep.poison > 0 ? 'Ngộ độc thực phẩm' : 'Kiệt sức');
 
@@ -7177,17 +7334,41 @@ function animate(): void {
         if (!debugGod && !drivingVehicle && playerFloor === 0 && dist < 1.2 * zb.scale && zb.atkCd <= 0
           && !segmentCrossesBlocked(zb.x, zb.z, player.x, player.z, (x, z) => isBiteBlocked(currentMap!, x, z))) {
           zb.atkCd = 1.1;
-          // loop9-hidecraft: áo da thô trong túi giảm 30% sát thương
-          // cắn (10 -> 7, brute 20 -> 14) — như quần áo da kháng cắn
-          // trong vanilla; vết thương + roll Knox không đổi.
-          state.hp = Math.max(0, state.hp - biteDamageWithVest(zb.kind === 'brute' ? 20 : 10, countItem('leather_vest') > 0));
           // Vết thương + roll nhiễm Knox (trầy 7% / rách 25% / cắn 100%).
           const hit = applyZombieHit(med3d, nowAbsMin(), { brute: zb.kind === 'brute' });
+          // loop12-A3: quần áo đang mặc roll đỡ theo vùng TRƯỚC khi
+          // áp sát thương — đỡ được thì KHÔNG mất máu / vết thương /
+          // Knox, chỉ trừ độ bền món đã đỡ (cắn 20 / rách 12 /
+          // trầy 6); độ bền về 0 thì món rách hỏng. Vết thương đã
+          // roll (kể cả Knox vừa nhiễm từ cú này) được gỡ bỏ.
+          let biteBlocked = false;
           if (hit.wound) {
-            state.bleeding = true;
-            showToast(hit.knoxInfected
-              ? `☣️ ${WOUND_NAME3D[hit.wound.type]} (${BODY_PART_NAME3D[hit.wound.part]}) — ĐÃ NHIỄM KNOX! Kháng sinh chỉ cầm cự, huyết thanh mới chữa được!`
-              : `🩸 ${WOUND_NAME3D[hit.wound.type]} (${BODY_PART_NAME3D[hit.wound.part]}) — băng bó ngay [H]!`);
+            const block = resolveClothingBlock(clothingWorn, hit.wound.part, hit.wound.type);
+            if (block.blocked && block.slot) {
+              biteBlocked = true;
+              med3d.wounds = med3d.wounds.filter((w) => w.id !== hit.wound!.id);
+              if (hit.knoxInfected) med3d.knox = null;
+              const broke = damageClothingItem(clothingWorn, block.slot, hit.wound.type);
+              if (broke === 'broke') {
+                removeItem(block.itemId!, 1);
+                refreshPlayerClothing();
+                showToast(`🛡️ ${ITEMS[block.itemId!].name} đỡ được cú cắn nhưng RÁCH HỎNG!`);
+              } else {
+                showToast(`🛡️ ${ITEMS[block.itemId!].name} đỡ được ${WOUND_NAME3D[hit.wound.type]} (${BODY_PART_NAME3D[hit.wound.part]}) — độ bền còn ${clothingWorn[block.slot]!.durability}/${CLOTHING3D[block.itemId!].durabilityMax}`);
+              }
+            }
+          }
+          if (!biteBlocked) {
+            // loop9-hidecraft: áo da thô trong túi giảm 30% sát thương
+            // cắn (10 -> 7, brute 20 -> 14) — như quần áo da kháng cắn
+            // trong vanilla; vết thương + roll Knox không đổi.
+            state.hp = Math.max(0, state.hp - biteDamageWithVest(zb.kind === 'brute' ? 20 : 10, countItem('leather_vest') > 0));
+            if (hit.wound) {
+              state.bleeding = true;
+              showToast(hit.knoxInfected
+                ? `☣️ ${WOUND_NAME3D[hit.wound.type]} (${BODY_PART_NAME3D[hit.wound.part]}) — ĐÃ NHIỄM KNOX! Kháng sinh chỉ cầm cự, huyết thanh mới chữa được!`
+                : `🩸 ${WOUND_NAME3D[hit.wound.type]} (${BODY_PART_NAME3D[hit.wound.part]}) — băng bó ngay [H]!`);
+            }
           }
           state.hurtTimer = 0.35; playHurt();
           if (state.hp <= 0) triggerGameOver('Bị zombie cắn tử vong');
@@ -8970,6 +9151,95 @@ async function autotestMultifloor(): Promise<AutotestOutcome> {
   return atOk(`nhà ${maxFloors} tầng: [E] cầu thang lên tầng 2 (y=3.2, HUD Tầng 2/${maxFloors}), PgUp/PgDn đổi tầng, zombie tầng trệt không cắn được, tủ tầng 2 key :f1 + bonus leather_vest, save/load giữ tầng 2`);
 }
 
+/** loop12-A3: quần áo & giáp — mặc/tháo 4 slot, ấm/ướt, roll đỡ
+ *  cắn thật bằng zombie sống, độ bền + vá, save/load giữ đồ mặc. */
+async function autotestClothing(): Promise<AutotestOutcome> {
+  await autotestFreshStart();
+  // Dọn túi khởi đầu (5 kg) để đủ chỗ cho 7 món + đồ vá (chỉ
+  // setup test, không đổi luật nặng túi của game).
+  inventory = [];
+  for (const id of ['moto_helmet', 'winter_beanie', 'winter_jacket', 'leather_jacket', 'hide_armor', 'work_gloves', 'military_boots', 'cloth', 'thread']) {
+    if (!addItem(id, 1)) return atFail(`không thêm được '${id}' vào túi trống`);
+  }
+  // 1) Mặc 4 slot qua đúng hàm thật (toggleClothing).
+  toggleClothing('moto_helmet');
+  toggleClothing('winter_jacket');
+  toggleClothing('work_gloves');
+  toggleClothing('military_boots');
+  if (clothingWorn.head?.id !== 'moto_helmet' || clothingWorn.torso?.id !== 'winter_jacket'
+    || clothingWorn.hands?.id !== 'work_gloves' || clothingWorn.feet?.id !== 'military_boots') {
+    return atFail(`mặc 4 slot mà trạng thái lệch: ${JSON.stringify(clothingWorn)}`);
+  }
+  if (clothingWarmBonusC(clothingWorn) !== 7) return atFail(`ấm cộng dồn phải là 1+4+1+1=7°C, đang ${clothingWarmBonusC(clothingWorn)}`);
+  if (Math.abs(clothingWetBlock(clothingWorn) - 0.3) > 1e-9) return atFail(`chống ướt phải lấy max 0.3 (ủng), đang ${clothingWetBlock(clothingWorn)}`);
+  // 2) Mặc món mới cùng slot thì món cũ về túi (không mất).
+  toggleClothing('winter_beanie');
+  const headId: string | undefined = clothingWorn.head?.id;
+  if (headId !== 'winter_beanie' || countItem('moto_helmet') !== 1) return atFail('đội mũ len mà mũ bảo hiểm không về túi');
+  toggleClothing('hide_armor');
+  const torsoId: string | undefined = clothingWorn.torso?.id;
+  if (torsoId !== 'hide_armor' || countItem('winter_jacket') !== 1) return atFail('mặc giáp da mà áo khoác đông không về túi');
+  if (clothingWarmBonusC(clothingWorn) !== 6) return atFail(`đổi sang giáp da thì ấm phải là 2+2+1+1=6°C, đang ${clothingWarmBonusC(clothingWorn)}`);
+  // 3) Roll đỡ thuần: rng 0 luôn đỡ (55%), rng 0.99 luôn trượt.
+  if (!resolveClothingBlock(clothingWorn, 'torso', 'bite', () => 0).blocked) return atFail('giáp da 55% mà rng=0 vẫn không đỡ được');
+  if (resolveClothingBlock(clothingWorn, 'torso', 'bite', () => 0.99).blocked) return atFail('giáp da 55% mà rng=0.99 vẫn đỡ được');
+  // 4) Cắn thật bằng zombie sống, Math.random stub hằng 0.5:
+  // applyZombieHit roll 0.5 → có vết thương (≥0.25), loại trầy
+  // (0.5<0.6), vùng tay trái (0.5→armL), không Knox (0.5≥0.07);
+  // roll đỡ tay → áo Thân 55% (0.5<0.55) → đỡ được, trừ 6 độ bền.
+  const zb: Zombie3D = { x: player.x, z: player.z, vx: 0, vz: 0, hp: 70, maxHp: 70, speed: 3.0, kind: 'walker', scale: 1.0, alive: true, hitFlash: 0, atkCd: 0, phase: Math.random() * Math.PI * 2 };
+  zombies.push(zb);
+  debugGod = false;
+  debugFreezeZombies = false;
+  const hpBefore = state.hp;
+  const woundsBefore = med3d.wounds.length;
+  const durBefore = clothingWorn.torso!.durability;
+  const realRandom = Math.random;
+  Math.random = () => 0.5;
+  let blocked = false;
+  try {
+    const t0 = performance.now();
+    while (performance.now() - t0 < 3000) {
+      await autotestFrames(1);
+      if ((clothingWorn.torso?.durability ?? durBefore) < durBefore) { blocked = true; break; }
+      if (state.hp < hpBefore || med3d.wounds.length > woundsBefore) break;
+    }
+  } finally {
+    Math.random = realRandom;
+  }
+  debugGod = true;
+  debugFreezeZombies = true;
+  const zi = zombies.indexOf(zb);
+  if (zi >= 0) zombies.splice(zi, 1);
+  if (!blocked) return atFail(`zombie cắn mà giáp không đỡ (máu ${hpBefore} → ${state.hp}, vết thương ${woundsBefore} → ${med3d.wounds.length})`);
+  if (state.hp !== hpBefore) return atFail(`đỡ được mà vẫn mất máu ${hpBefore} → ${state.hp}`);
+  if (med3d.wounds.length !== woundsBefore) return atFail('đỡ được mà vẫn có vết thương mới');
+  if (med3d.knox) return atFail('đỡ được mà vẫn nhiễm Knox');
+  if (clothingWorn.torso?.durability !== durBefore - 6) return atFail(`đỡ trầy phải trừ 6 độ bền (${durBefore} → ${durBefore - 6}), đang ${clothingWorn.torso?.durability}`);
+  // 5) Vá thật: +35 (kẹp max 120), tốn 1 Vải + 1 Chỉ.
+  repairClothing('torso');
+  if (clothingWorn.torso?.durability !== 120) return atFail(`vá phải về 120 độ bền, đang ${clothingWorn.torso?.durability}`);
+  if (countItem('cloth') !== 0 || countItem('thread') !== 0) return atFail('vá mà không trừ 1 Vải + 1 Chỉ');
+  // 6) Save/load giữ đồ mặc: lưu rồi đọc lại field `clothing`.
+  autosaveTick();
+  const sv = readSave();
+  if (!sv) return atFail('autosaveTick xong mà không có save');
+  const savedClothing = sv.clothing as Record<string, { id: string; durability: number }> | undefined;
+  if (savedClothing?.torso?.id !== 'hide_armor' || savedClothing?.torso?.durability !== 120) {
+    return atFail(`save không giữ giáp da: ${JSON.stringify(savedClothing)}`);
+  }
+  const parsed = parseClothingSave(savedClothing);
+  if (parsed.torso?.id !== 'hide_armor' || parsed.torso?.durability !== 120) return atFail('parseClothingSave(save.clothing) không round-trip được');
+  // 7) Tháo hết + vẽ lại model không lỗi.
+  toggleClothing('winter_beanie');
+  toggleClothing('hide_armor');
+  toggleClothing('work_gloves');
+  toggleClothing('military_boots');
+  if (clothingWorn.head || clothingWorn.torso || clothingWorn.hands || clothingWorn.feet) return atFail('tháo hết mà vẫn còn slot đang mặc');
+  refreshPlayerClothing();
+  return atOk('mặc 4 slot (ấm +7°C → +6°C khi đổi giáp), roll đỡ 55% thân/tay, zombie cắn thật bị giáp đỡ (không mất máu/vết thương/Knox, −6 độ bền), vá +35 tốn 1 Vải + 1 Chỉ, save giữ giáp da 120 độ bền');
+}
+
 const AUTOTESTS: Record<string, () => Promise<AutotestOutcome>> = {
   radio: autotestRadio,
   'e-priority': autotestEPriority,
@@ -8987,6 +9257,7 @@ const AUTOTESTS: Record<string, () => Promise<AutotestOutcome>> = {
   streets: autotestStreets,
   stealth: autotestStealth,
   multifloor: autotestMultifloor,
+  clothing: autotestClothing,
 };
 
 async function runAutotest(param: string): Promise<void> {

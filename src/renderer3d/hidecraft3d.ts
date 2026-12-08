@@ -54,7 +54,8 @@ export interface HideCraftRecipe {
   vanilla: string;
 }
 
-/** 7 công thức da/gân/xương (19 -> 26 công thức trong [C]). */
+/** 8 công thức da/gân/xương (19 -> 27 công thức trong [C] — món
+ *  thứ 8 là giáp da thú loop12-A3, xem clothing3d.ts). */
 export const HIDE_CRAFT_RECIPES: HideCraftRecipe[] = [
   {
     id: 'bowstring',
@@ -125,6 +126,16 @@ export const HIDE_CRAFT_RECIPES: HideCraftRecipe[] = [
     xp: 50,
     output: { id: 'leather_vest', qty: 1 },
     vanilla: 'MỚI theo logic vanilla (quần áo da kháng cắn/xước)',
+  },
+  {
+    id: 'hide_armor',
+    name: '🛡️ Giáp da thú',
+    req: '2 Da hươu + 2 Gân thú + 1 Chỉ · Cần Chế tạo 3',
+    ingredients: [[{ id: 'deer_hide', qty: 2 }], [{ id: 'sinew', qty: 2 }], [{ id: 'thread', qty: 1 }]],
+    skillLevel: 3,
+    xp: 50,
+    output: { id: 'hide_armor', qty: 1 },
+    vanilla: 'MỚI (loop12-A3: giáp mặc slot Thân, đỡ cắn 55% — xem clothing3d.ts)',
   },
 ];
 

@@ -34,8 +34,8 @@ if (typeof m.minutesToNextBroadcastSlot !== 'function' || typeof m.parseAutotest
 const { AUTOTEST_NAMES, BROADCAST_SLOTS, formatAutotestLine, minutesToNextBroadcastSlot, parseAutotestParam } = m;
 
 // --- 1) danh sách test ------------------------------------------------------
-assert(AUTOTEST_NAMES.length === 16, `AUTOTEST_NAMES must list 16 tests (got ${AUTOTEST_NAMES.length})`);
-for (const n of ['radio', 'e-priority', 'forage', 'bicycle', 'barter', 'lootrespawn', 'trader', 'supplydrop', 'newgame', 'door', 'dog', 'autosave', 'city', 'streets', 'stealth', 'multifloor']) {
+assert(AUTOTEST_NAMES.length === 17, `AUTOTEST_NAMES must list 17 tests (got ${AUTOTEST_NAMES.length})`);
+for (const n of ['radio', 'e-priority', 'forage', 'bicycle', 'barter', 'lootrespawn', 'trader', 'supplydrop', 'newgame', 'door', 'dog', 'autosave', 'city', 'streets', 'stealth', 'multifloor', 'clothing']) {
   assert(AUTOTEST_NAMES.includes(n), `AUTOTEST_NAMES must include '${n}'`);
 }
 assert(new Set(AUTOTEST_NAMES).size === AUTOTEST_NAMES.length, 'AUTOTEST_NAMES must not contain duplicates');
@@ -56,13 +56,13 @@ assert(minutesToNextBroadcastSlot(8 * 60 + 30.7) === 210, 'fractional minutes mu
 
 // --- 3) parseAutotestParam ---------------------------------------------------
 assert(parseAutotestParam('?debug=1') === null, 'no autotest param -> null (do not run)');
-assert(parseAutotestParam('?debug=1&autotest=all') !== null && parseAutotestParam('?debug=1&autotest=all').length === 16, "'all' -> all 16 tests");
+assert(parseAutotestParam('?debug=1&autotest=all') !== null && parseAutotestParam('?debug=1&autotest=all').length === 17, "'all' -> all 17 tests");
 assert(JSON.stringify(parseAutotestParam('?debug=1&autotest=all')) === JSON.stringify([...AUTOTEST_NAMES]), "'all' must return AUTOTEST_NAMES in order");
 assert(JSON.stringify(parseAutotestParam('?autotest=radio')) === JSON.stringify(['radio']), 'single name -> [name]');
 assert(JSON.stringify(parseAutotestParam('?autotest=radio,door')) === JSON.stringify(['radio', 'door']), 'comma list -> names in order');
 assert(JSON.stringify(parseAutotestParam('?autotest= radio , door ')) === JSON.stringify(['radio', 'door']), 'names must be trimmed');
 assert(JSON.stringify(parseAutotestParam('?autotest=nope')) === JSON.stringify(['nope']), 'unknown name must be kept (harness reports FAIL for it)');
-assert(parseAutotestParam('?autotest=') !== null && parseAutotestParam('?autotest=').length === 16, 'empty autotest value -> all tests');
+assert(parseAutotestParam('?autotest=') !== null && parseAutotestParam('?autotest=').length === 17, 'empty autotest value -> all tests');
 
 // --- 4) formatAutotestLine ---------------------------------------------------
 assert(formatAutotestLine('radio', true) === 'AUTOTEST radio: PASS', 'PASS line must be exactly "AUTOTEST <name>: PASS"');
@@ -166,6 +166,22 @@ assert(main.includes('city: autotestCity'), 'city test must be registered in the
 assert(main.includes('planCityDetails(currentMap)'), 'city test must read the real planCityDetails of the loaded zone');
 assert(main.includes('ACESFilmicToneMapping'), 'city test must assert the renderer runs ACES tone mapping');
 assert(main.includes('debugSetDay(day0 + 6)') && main.includes('debugSetDay(day0 + 7)'), 'lootrespawn test must check +6d empty and +7d refilled');
+// loop12-A3: clothing autotest — mặc thật 4 slot, cắn thật bằng
+// zombie sống (Math.random stub 0.5), vá thật, save giữ đồ mặc.
+assert(main.includes('async function autotestClothing'), 'clothing test must exist in main3d.ts (A3 clothing + bite block)');
+assert(main.includes('clothing: autotestClothing'), 'clothing test must be registered in the AUTOTESTS map');
+{
+  const clIdx = main.indexOf('async function autotestClothing');
+  const clBody = clIdx > 0 ? main.slice(clIdx, clIdx + 8000) : '';
+  assert(clBody.includes("toggleClothing('moto_helmet')"), 'clothing test must wear via the real toggleClothing');
+  assert(clBody.includes("toggleClothing('hide_armor')"), 'clothing test must wear the hide_armor torso item');
+  assert(clBody.includes('clothingWarmBonusC(clothingWorn)'), 'clothing test must assert the warm bonus of worn items');
+  assert(clBody.includes("resolveClothingBlock(clothingWorn, 'torso', 'bite'"), 'clothing test must pin the pure torso block roll');
+  assert(clBody.includes("Math.random = () => 0.5"), 'clothing test must stub Math.random to a fixed 0.5 for the live bite');
+  assert(clBody.includes("repairClothing('torso')"), 'clothing test must repair via the real repairClothing');
+  assert(clBody.includes('sv.clothing'), 'clothing test must assert the save keeps the worn clothing');
+  assert(clBody.includes('med3d.knox'), 'clothing test must assert a blocked bite leaves no Knox infection');
+}
 assert(checkAll.includes('check_autotest3d.mjs'), 'check_all.mjs must register check_autotest3d.mjs');
 
 console.log(`\nautotest3d: ${checks} checks, ${failures} failures`);
