@@ -133,7 +133,7 @@ const regPairs = [
   ...pillar2_3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
 ].map((m) => [m[1], Number(m[2])]).sort((a, b) => a[1] - b[1]);
 const wantPairs = [
-  ['trader', 0], ['radioquest', 5], ['escape', 6], ['npc', 10], ['dog', 15],
+  ['trader', 0], ['radioquest', 5], ['escape', 6], ['npc', 10], ['dog-fetch', 14], ['dog', 15],
   ['bunker', 20], ['police-radio', 25], ['portal', 30], ['generator', 35],
   ['container', 40], ['supply-crate', 45], ['door', 50], ['window-unboard', 55],
   ['stairs', 58], ['fishing-reel', 60], ['vehicle', 70], ['trap', 80],
@@ -141,7 +141,7 @@ const wantPairs = [
   ['forage', 95], ['corpse', 96], ['alarm', 97], ['fishing-cast', 100],
 ];
 check(
-  'prompt: registry has exactly the 25 [E] entries in true handler order',
+  'prompt: registry has exactly the 26 [E] entries in true handler order',
   JSON.stringify(regPairs) === JSON.stringify(wantPairs),
   `got ${JSON.stringify(regPairs)}`,
 );

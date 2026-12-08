@@ -221,6 +221,7 @@ check('wire: registerAllInteracts registers exactly 25 entries (0 inline — all
   readFileSync('src/renderer3d/build3d.ts', 'utf8').includes("id: 'window-unboard', priority: 55") &&
   readFileSync('src/renderer3d/multifloor3d.ts', 'utf8').includes("id: 'stairs', priority: 58") &&
   readFileSync('src/renderer3d/barter3d.ts', 'utf8').includes("id: 'npc', priority: 10") &&
+  readFileSync('src/renderer3d/dog3d.ts', 'utf8').includes("id: 'dog-fetch', priority: 14") &&
   readFileSync('src/renderer3d/dog3d.ts', 'utf8').includes("id: 'dog', priority: 15") &&
   readFileSync('src/renderer3d/vehicles3d.ts', 'utf8').includes("id: 'vehicle', priority: 70") &&
   readFileSync('src/renderer3d/trader3d.ts', 'utf8').includes("id: 'trader', priority: 0") &&
