@@ -2,6 +2,9 @@
 // insert/update/remove/clear/queryRadius/queryCell/forEachNear phải
 // khớp brute force (quét toàn bộ điểm, Math.hypot) trên fixture cố
 // định + stress xác định (LCG seed cố định, không Math.random).
+// S2 thêm: createBuildingIndex (nhà là diện tích) đối chiếu khớp hoàn
+// toàn (cả thứ tự) với bldGrid cũ + assert main3d.ts đã nối sang
+// buildingIndex.
 // Pure-module tests via esbuild bundle, như check_clothing3d.mjs.
 // Fail-on-old: FAILS on master f13f6cc (no spatial3d.ts).
 // Run: node scripts/check_spatial3d.mjs
@@ -224,6 +227,105 @@ check('clear: queryCell empty', idx.queryCell(0, 0).length === 0);
   let calls = 0;
   idx.forEachNear(0, 0, 1000, () => { calls++; return true; });
   check('clear: forEachNear visits nothing', calls === 0);
+}
+
+// --- 11. Building index (refactor S2) ---------------------------------------
+// Nhà là DIỆN TÍCH: mỗi nhà vào MỌI ô bbox chạm tới (như bldGrid cũ).
+// Đối chiếu KHỚP HOÀN TOÀN (cả thứ tự) với bản port trực tiếp code cũ
+// buildSpatialGrid / nearbyBuildingIds / hitBuildingFast — không chỉ
+// cùng tập hợp, vì caller duyệt theo thứ tự đó (isPlayerBlocked...).
+check('building: exports createBuildingIndex + BuildingIndex', src.includes('export function createBuildingIndex') && src.includes('export interface BuildingIndex'), 'missing export');
+check('building: bundle exports createBuildingIndex', typeof S.createBuildingIndex === 'function');
+check('building: cellSize 0 throws', (() => { try { S.createBuildingIndex(0, []); return false; } catch { return true; } })());
+
+// Fixture: nhà nhỏ trong 1 ô; nhà vắt 4 ô; nhà đúng biên ô; nhà tọa độ âm;
+// nhà KHỔNG LỒ vắt 14 ô (tâm ở ô (0,2) nhưng phủ tới ô (-3,1) — index
+// điểm theo tâm sẽ MẤT nhà này khi query ở mép xa, đây là case quyết
+// định vì sao nhà cần index diện tích riêng).
+const bboxes = [
+  { minX: 2, minY: 3, maxX: 10, maxY: 12 },       // 0: gọn trong ô (0,0)
+  { minX: 20, minY: 20, maxX: 30, maxY: 30 },    // 1: vắt 4 ô quanh (25,25)
+  { minX: 25, minY: 0, maxX: 50, maxY: 25 },     // 2: đúng biên ô 25/50
+  { minX: -30, minY: -30, maxX: -26, maxY: -26 }, // 3: tọa độ âm, ô (-2,-2)
+  { minX: -60, minY: 40, maxX: 90, maxY: 60 },   // 4: khổng lồ, 14 ô
+  { minX: 5, minY: 5, maxX: 5, maxY: 5 },        // 5: suy biến 1 điểm, ô (0,0)
+];
+const bIdx = S.createBuildingIndex(25, bboxes);
+check('building: cellSize exposed', bIdx.cellSize === 25, String(bIdx.cellSize));
+
+// --- Bản port trực tiếp code cũ (bldGrid) làm ground truth ---
+const oldGrid = new Map();
+for (let i = 0; i < bboxes.length; i++) {
+  const bb = bboxes[i];
+  for (let gx = Math.floor(bb.minX / 25); gx <= Math.floor(bb.maxX / 25); gx++) {
+    for (let gy = Math.floor(bb.minY / 25); gy <= Math.floor(bb.maxY / 25); gy++) {
+      const k = `${gx},${gy}`;
+      let list = oldGrid.get(k);
+      if (!list) { list = []; oldGrid.set(k, list); }
+      list.push(i);
+    }
+  }
+}
+const oldNearby = (x, z, r = 1) => {
+  const gx0 = Math.floor(x / 25);
+  const gy0 = Math.floor(z / 25);
+  const out = new Set();
+  for (let gx = gx0 - r; gx <= gx0 + r; gx++) {
+    for (let gy = gy0 - r; gy <= gy0 + r; gy++) {
+      const list = oldGrid.get(`${gx},${gy}`);
+      if (list) for (const id of list) out.add(id);
+    }
+  }
+  return [...out];
+};
+const oldCell = (x, z) => oldGrid.get(`${Math.floor(x / 25)},${Math.floor(z / 25)}`) ?? [];
+const sameOrder = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+
+// Case quyết định: nhà khổng lồ phải trúng ở mép xa, dù tâm ở ô khác.
+check('building: huge house found at far edge cell (-3,1)', bIdx.queryCell(-55, 45).includes(4), `[${bIdx.queryCell(-55, 45)}]`);
+check('building: huge house found at far edge cell (3,2)', bIdx.queryCell(85, 55).includes(4), `[${bIdx.queryCell(85, 55)}]`);
+check('building: boundary house in cell (1,0) and (2,1)', bIdx.queryCell(25, 0).includes(2) && bIdx.queryCell(50, 25).includes(2), '');
+check('building: negative-coord house in cell (-2,-2)', sameOrder(bIdx.queryCell(-27, -27), [3]), `[${bIdx.queryCell(-27, -27)}]`);
+
+// Đối chiếu toàn bộ lưới điểm probe × r: thứ tự + nội dung phải khớp hẳn.
+{
+  let cellFail = 0;
+  let nearbyFail = 0;
+  for (let x = -70; x <= 100; x += 7) {
+    for (let z = -40; z <= 70; z += 7) {
+      if (!sameOrder(bIdx.queryCell(x, z), oldCell(x, z))) {
+        cellFail++;
+        if (cellFail <= 3) console.log(`FAIL  building cell (${x},${z}): got [${bIdx.queryCell(x, z)}] want [${oldCell(x, z)}]`);
+      }
+      for (const r of [0, 1, 2]) {
+        if (!sameOrder(bIdx.queryNearby(x, z, r), oldNearby(x, z, r))) {
+          nearbyFail++;
+          if (nearbyFail <= 3) console.log(`FAIL  building nearby (${x},${z},r=${r}): got [${bIdx.queryNearby(x, z, r)}] want [${oldNearby(x, z, r)}]`);
+        }
+      }
+    }
+  }
+  check('building: queryCell matches old bldGrid on probe grid (order + content)', cellFail === 0, `${cellFail} mismatches`);
+  check('building: queryNearby matches old nearbyBuildingIds on probe grid x r=0,1,2', nearbyFail === 0, `${nearbyFail} mismatches`);
+}
+{
+  const c = bIdx.queryCell(0, 0);
+  c.push(9999);
+  check('building: queryCell returns a copy', sameOrder(bIdx.queryCell(0, 0), oldCell(0, 0)), `[${bIdx.queryCell(0, 0)}]`);
+}
+{
+  const empty = S.createBuildingIndex(25, []);
+  check('building: empty index queryCell []', empty.queryCell(0, 0).length === 0);
+  check('building: empty index queryNearby []', empty.queryNearby(0, 0, 2).length === 0);
+}
+
+// --- 12. main3d.ts đã nối sang buildingIndex (S2) ---------------------------
+{
+  const main = readFileSync('src/renderer3d/main3d.ts', 'utf8');
+  check('main3d: imports createBuildingIndex from spatial3d', main.includes("from './spatial3d'") && main.includes('createBuildingIndex'), 'no import');
+  check('main3d: buildingIndex declared', main.includes('let buildingIndex'), 'no buildingIndex');
+  check('main3d: buildSpatialGrid delegates to createBuildingIndex', main.includes('createBuildingIndex(BLD_CELL,'), 'not delegated');
+  check('main3d: no bldGrid code left (only comments may mention it)', !/\bbldGrid\s*=/.test(main) && !/bldGrid\.get/.test(main), 'bldGrid code remains');
 }
 
 console.log(`\nspatial3d: ${total - fail}/${total} checks passed, ${fail} failed`);

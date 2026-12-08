@@ -171,3 +171,79 @@ export function createSpatialIndex(cellSize: number): SpatialIndex {
     },
   };
 }
+
+// ---------------------------------------------------------------------------
+// Building index (refactor S2) — nhà là DIỆN TÍCH, không phải điểm.
+//
+// Khác với SpatialIndex ở trên (1 id = 1 điểm = 1 ô), mỗi nhà được chèn
+// vào MỌI ô mà bbox của nó chạm tới — đúng như bldGrid cũ trong main3d.ts
+// (buildSpatialGrid duyệt bbox rồi push i vào từng ô). Vì vậy index điểm
+// KHÔNG thể chứa nhà mà giữ nguyên ngữ nghĩa: nhà to có tâm ở ô khác vẫn
+// phải trúng hitBuildingFast khi đứng trong nhà. BuildingIndex này là code
+// cũ dời nguyên sang đây (cùng cell 25m, cùng key ô `${gx},${gz}`, cùng
+// thứ tự duyệt gx-ngoài/gy-trong + id tăng dần) — chỉ đổi chỗ ở, không đổi
+// ngữ nghĩa. Bẫy đã kiểm: thứ tự trả về của queryNearby phải khớp Set cũ
+// (ô duyệt theo gx rồi gy, id nào gặp trước đứng trước), vì caller như
+// isPlayerBlocked duyệt theo thứ tự đó để quyết định va chạm.
+// ---------------------------------------------------------------------------
+
+/** Bbox của 1 nhà, đúng shape polyBBox() trong ../iso trả về. */
+export interface BuildingBox {
+  minX: number;
+  minY: number;
+  maxX: number;
+  maxY: number;
+}
+
+export interface BuildingIndex {
+  readonly cellSize: number;
+  /** Mọi id nhà trong ô chứa (x, z), theo thứ tự chèn (id tăng dần).
+   *  Trả về mảng mới — caller không sửa được state nội bộ. */
+  queryCell(x: number, z: number): number[];
+  /** Mọi id nhà trong (2r+1)² ô quanh ô chứa (x, z), khử trùng, thứ tự
+   *  ổn định như nearbyBuildingIds cũ (gx ngoài, gy trong). */
+  queryNearby(x: number, z: number, r?: number): number[];
+}
+
+export function createBuildingIndex(cellSize: number, boxes: BuildingBox[]): BuildingIndex {
+  if (!Number.isFinite(cellSize) || cellSize <= 0) {
+    throw new Error(`createBuildingIndex: cellSize phải > 0, nhận ${cellSize}`);
+  }
+  const cells = new Map<string, number[]>();
+  for (let i = 0; i < boxes.length; i++) {
+    const bb = boxes[i];
+    for (let gx = Math.floor(bb.minX / cellSize); gx <= Math.floor(bb.maxX / cellSize); gx++) {
+      for (let gy = Math.floor(bb.minY / cellSize); gy <= Math.floor(bb.maxY / cellSize); gy++) {
+        const k = `${gx},${gy}`;
+        let list = cells.get(k);
+        if (!list) {
+          list = [];
+          cells.set(k, list);
+        }
+        list.push(i);
+      }
+    }
+  }
+
+  return {
+    cellSize,
+
+    queryCell(x: number, z: number): number[] {
+      const list = cells.get(`${Math.floor(x / cellSize)},${Math.floor(z / cellSize)}`);
+      return list ? [...list] : [];
+    },
+
+    queryNearby(x: number, z: number, r = 1): number[] {
+      const gx0 = Math.floor(x / cellSize);
+      const gy0 = Math.floor(z / cellSize);
+      const out = new Set<number>();
+      for (let gx = gx0 - r; gx <= gx0 + r; gx++) {
+        for (let gy = gy0 - r; gy <= gy0 + r; gy++) {
+          const list = cells.get(`${gx},${gy}`);
+          if (list) for (let i = 0; i < list.length; i++) out.add(list[i]);
+        }
+      }
+      return [...out];
+    },
+  };
+}

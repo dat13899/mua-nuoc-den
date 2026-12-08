@@ -43,6 +43,7 @@ import {
 } from './rainbarrel3d';
 import { projectZombieDots } from './mapDots';
 import { projectDots } from './mapDots';
+import { createBuildingIndex, type BuildingIndex } from './spatial3d';
 import { Vehicle3DManager, VEHICLES3D, VEHICLE_PART_LABEL, attemptHotwire, bicycleMaxSpeed, bicycleMeasuredKmh, bicyclePedalDrainPerSec, bicycleRunOverZombie, BICYCLE3D, hotwireChance, isHeavilyDamaged, isVehicleDead, maxSpeedFor, needsHotwire, rechargeBattery, repairPart, replaceBattery, runOverZombie, stallRoll, startEngine, trunkAdd, trunkCapacityKg, trunkRemove, trunkWeight, wearTiresByDistance, type Vehicle3D, type VehiclePart } from './vehicles3d';
 import { WorldEffects3D } from './weather3d';
 import { GENERATOR3D, generatorsForZone, hoursLeft, mergeGeneratorSave, refuelWithCan, siphonAmount, snapshotGeneratorStore, type PlacedGeneratorSave } from './generator3d';
@@ -940,7 +941,10 @@ for (let i = 0; i < MAX_TRADER_DOTS; i++) {
 }
 let dotsShown = false;
 const BLD_CELL = 25;
-let bldGrid = new Map<string, number[]>();
+// S2: grid nhà sống trong spatial3d.ts (createBuildingIndex) — bldGrid cũ
+// đã dời vào đó, hành vi giống hệt (cùng cell 25m, cùng key ô, cùng thứ
+// tự chèn). null trước lần loadZone đầu tiên (bldGrid cũ khi đó là Map rỗng).
+let buildingIndex: BuildingIndex | null = null;
 let lastShadowX = Infinity, lastShadowZ = Infinity, lastShadowExtent = 0;
 
 let deep = createDeepSurvival();
@@ -2302,38 +2306,20 @@ function completeTut(step: number): void {
 }
 
 // --- Spatial Grid & Collision -----------------------------------------------
+// S2: lưới ô của nhà sống trong spatial3d.ts (createBuildingIndex); 3 hàm
+// dưới chỉ còn là wrapper mỏng giữ nguyên chữ ký cho mọi call site cũ.
 function buildSpatialGrid(map: GameMap): void {
-  bldGrid = new Map();
-  for (let i = 0; i < map.buildings.length; i++) {
-    const bb = polyBBox(map.buildings[i].poly);
-    for (let gx = Math.floor(bb.minX / BLD_CELL); gx <= Math.floor(bb.maxX / BLD_CELL); gx++) {
-      for (let gy = Math.floor(bb.minY / BLD_CELL); gy <= Math.floor(bb.maxY / BLD_CELL); gy++) {
-        const k = `${gx},${gy}`;
-        let list = bldGrid.get(k);
-        if (!list) { list = []; bldGrid.set(k, list); }
-        list.push(i);
-      }
-    }
-  }
+  buildingIndex = createBuildingIndex(BLD_CELL, map.buildings.map((b) => polyBBox(b.poly)));
 }
 
 function nearbyBuildingIds(x: number, z: number, r = 1): number[] {
-  const gx0 = Math.floor(x / BLD_CELL), gy0 = Math.floor(z / BLD_CELL);
-  const out = new Set<number>();
-  for (let gx = gx0 - r; gx <= gx0 + r; gx++) {
-    for (let gy = gy0 - r; gy <= gy0 + r; gy++) {
-      const list = bldGrid.get(`${gx},${gy}`);
-      if (list) for (let i = 0; i < list.length; i++) out.add(list[i]);
-    }
-  }
-  return [...out];
+  return buildingIndex ? buildingIndex.queryNearby(x, z, r) : [];
 }
 
 function hitBuildingFast(map: GameMap, x: number, z: number): boolean {
-  const list = bldGrid.get(`${Math.floor(x / BLD_CELL)},${Math.floor(z / BLD_CELL)}`);
-  if (!list) return false;
-  for (let i = 0; i < list.length; i++) {
-    if (pointInPoly(x, z, map.buildings[list[i]].poly)) return true;
+  if (!buildingIndex) return false;
+  for (const i of buildingIndex.queryCell(x, z)) {
+    if (pointInPoly(x, z, map.buildings[i].poly)) return true;
   }
   return false;
 }
