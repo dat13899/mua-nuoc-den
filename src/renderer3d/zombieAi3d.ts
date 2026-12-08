@@ -98,7 +98,7 @@ export interface DoorAiState {
   broken: boolean;
 }
 
-export type AiEventType = 'plankBroken' | 'doorBroken' | 'windowSmashed' | 'heardNoise';
+export type AiEventType = 'plankBroken' | 'doorBroken' | 'windowSmashed' | 'windowPlankBroken' | 'heardNoise';
 
 /**
  * loop3-bite-wall: đoạn thẳng zombie→người chơi có đi qua điểm bị
@@ -154,6 +154,9 @@ export interface AiWorld {
   doorNear(x: number, z: number): { bIdx: number; dist: number } | null;
   /** Số ván đang chắn cửa bIdx (để zombie biết phải đập mấy ván trước). */
   doorPlanks(bIdx: number): number;
+  /** Số ván đang chắn cửa sổ nhà bIdx (loop7-build: zombie đập vỡ
+   *  từng ván cửa sổ — 30 HP/ván, như ván cửa — rồi mới tới kính). */
+  windowPlanks(bIdx: number): number;
   /** Vị trí mở cửa của nhà bIdx (để zombie tìm cửa sau khi vỡ kính). */
   doorPos(bIdx: number): { x: number; z: number } | null;
   /** Nhà mà zombie đang đập tường ngoài + người chơi đang ở trong đó
@@ -216,6 +219,11 @@ function freshSlot(x: number, z: number, slot: number): AiSlot {
 export class ZombieAi3D {
   private slots: AiSlot[] = [];
   private doors = new Map<number, DoorAiState>();
+  /** Ván chắn cửa sổ theo nhà (loop7-build): bIdx -> {planks,
+   *  plankHp} — trạng thái CHUNG của nhà (không phải mỗi zombie
+   *  một bản như windowHpLeft trong slot): 2 zombie cùng đập 1
+   *  cửa sổ phải cùng bào mòn 1 ván, như ván cửa trong `doors`. */
+  private windows = new Map<number, { planks: number; plankHp: number }>();
   private smashedWindows = new Set<number>();
   private herds: Herd[] = [];
   /** Số zombie được đánh động bởi tiếng ồn gần nhất (debug/test). */
@@ -235,6 +243,7 @@ export class ZombieAi3D {
   /** Xóa trạng thái cửa (sang quận/map mới — bIdx đổi theo map). */
   resetDoors(): void {
     this.doors.clear();
+    this.windows.clear();
     this.smashedWindows.clear();
   }
 
@@ -268,6 +277,48 @@ export class ZombieAi3D {
 
   doorState(bIdx: number): DoorAiState | null {
     return this.doors.get(bIdx) ?? null;
+  }
+
+  /** Đồng bộ số ván cửa sổ từ người chơi đóng/gỡ ván (main3d gọi)
+   *  — như setDoorPlanks, nhưng cho cửa sổ (loop7-build). */
+  setWindowPlanks(bIdx: number, planks: number): void {
+    const w = this.windows.get(bIdx);
+    if (w) {
+      w.planks = planks;
+      if (planks > 0) w.plankHp = ZAI.plankHp;
+    } else if (planks > 0) {
+      this.windows.set(bIdx, { planks, plankHp: ZAI.plankHp });
+    }
+  }
+
+  windowState(bIdx: number): { planks: number; plankHp: number } | null {
+    return this.windows.get(bIdx) ?? null;
+  }
+
+  /** Serialize trạng thái ván cửa sổ đang bị đập dở (lưu save,
+   *  optional — như serializeDoors). */
+  serializeWindows(): [number, number, number][] {
+    const out: [number, number, number][] = [];
+    for (const [bIdx, w] of this.windows) {
+      if (w.planks > 0 || w.plankHp < ZAI.plankHp) {
+        out.push([bIdx, w.planks, w.plankHp]);
+      }
+    }
+    return out;
+  }
+
+  loadWindows(entries: unknown): void {
+    this.windows.clear();
+    if (!Array.isArray(entries)) return;
+    for (const e of entries) {
+      if (!Array.isArray(e) || e.length < 3) continue;
+      const [bIdx, planks, plankHp] = e.map(Number);
+      if (!Number.isFinite(bIdx) || !Number.isFinite(planks)) continue;
+      this.windows.set(bIdx, {
+        planks: planks || 0,
+        plankHp: plankHp || 0,
+      });
+    }
   }
 
   isDoorBroken(bIdx: number): boolean {
@@ -458,6 +509,29 @@ export class ZombieAi3D {
   }
 
   /**
+   * Một cú đập vào cửa sổ (loop7-build): ván chắn (nếu có) chịu
+   * đòn TRƯỚC kính — mỗi ván 30 HP như ván cửa (walker 3 cú/ván),
+   * vỡ từng ván một rồi mới tới kính 36 HP. Trả về true khi cú này
+   * đánh vào kính (không còn ván), false khi đánh vào ván.
+   */
+  private bangWindowHit(z: AiZombieLike, bIdx: number, world: AiWorld, events: AiEvent[]): boolean {
+    let w = this.windows.get(bIdx);
+    if (!w) {
+      const planks = world.windowPlanks(bIdx);
+      w = { planks, plankHp: planks > 0 ? ZAI.plankHp : 0 };
+      this.windows.set(bIdx, w);
+    }
+    if (w.planks <= 0) return true;
+    w.plankHp -= ZAI.bangDmg[z.kind];
+    if (w.plankHp <= 0) {
+      w.planks--;
+      w.plankHp = w.planks > 0 ? ZAI.plankHp : 0;
+      events.push({ type: 'windowPlankBroken', bIdx, x: z.x, z: z.z });
+    }
+    return false;
+  }
+
+  /**
    * Một frame AI cho 1 zombie. Trả về độ dời đã kiểm va chạm + event
    * (ván/cửa/kính vỡ) để main3d đồng bộ cửa, toast, lưu save.
    * LƯU Ý: không chạm tới sát thương/cắn — phần đó vẫn ở main3d.
@@ -605,6 +679,11 @@ export class ZombieAi3D {
         s.bangCd -= dt;
         if (s.bangCd <= 0) {
           s.bangCd = ZAI.bangInterval;
+          // loop7-build: ván cửa sổ (nếu có) chịu đòn trước kính —
+          // mỗi ván 30 HP, walker 3 cú/ván; hết ván mới tới kính.
+          if (!this.bangWindowHit(z, s.bangBIdx, world, events)) {
+            return { dx: 0, dz: 0, events, state: s.state };
+          }
           s.windowHpLeft -= ZAI.windowBangDmg;
           if (s.windowHpLeft <= 0) {
             this.smashedWindows.add(s.bangBIdx);

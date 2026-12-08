@@ -71,6 +71,14 @@ export class Interior3DManager {
 
   public openDoors = new Set<number>();
   public barricades = new Map<number, number>(); // bIdx -> planks (1..3)
+  /** Ván chắn cửa sổ (loop7-build): bIdx -> planks (1..2). 3D không
+   *  có vị trí cửa sổ riêng — zombie đập kính vốn đã trừu tượng
+   *  theo tường nhà (zombieWallTarget) — nên ván cửa sổ key theo
+   *  nhà, không theo từng ô cửa sổ; zombie phải đập vỡ từng ván
+   *  (30 HP/ván, như ván cửa) rồi mới tới kính (36 HP). Lưu/load
+   *  trong save (field optional `windowBarricades`), cùng họ với
+   *  `barricades`; KHÔNG render mesh riêng vì chưa có mesh cửa sổ. */
+  public windowBarricades = new Map<number, number>();
   /** Cửa bị zombie đập vỡ (loop1-zombieai): lối đi mở vĩnh viễn, không
    *  đóng/ván lại được; lưu/load trong save (field optional). */
   public brokenDoors = new Set<number>();
@@ -90,6 +98,7 @@ export class Interior3DManager {
     if (clearProgress) {
       this.openDoors.clear();
       this.barricades.clear();
+      this.windowBarricades.clear();
       this.brokenDoors.clear();
       this.searchedFurn.clear();
     }
