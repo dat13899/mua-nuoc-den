@@ -28,7 +28,7 @@ if (typeof m.planCityDetails !== 'function' || typeof m.buildCity3D !== 'functio
   console.log('FAIL: planCityDetails/buildCity3D missing from src/renderer3d/cityMesh.ts (3D city beauty not implemented)');
   process.exit(1);
 }
-const { planCityDetails, buildCity3D, buildingColors3D, cityScatterTarget } = m;
+const { planCityDetails, planStreetDetails, buildCity3D, buildingColors3D, cityScatterTarget, LAMP_GLOW_VERTS } = m;
 const { distToSegment, pointInPoly, polyBBox, polyCentroid, mulberry32 } = m;
 
 // ---------- brute-force helpers over the raw map data ----------
@@ -235,7 +235,9 @@ for (const zone of ZONES) {
   assert(res.stats.drawCallsEst <= 21, `hoang-cau drawCallsEst ${res.stats.drawCallsEst} > 21 (baseline 18)`);
   assert(res.stats.triangles < 400000, `hoang-cau triangles ${res.stats.triangles} >= 400000`);
   // Lit mesh: one transparent MeshBasicMaterial mesh, vertex count exactly
-  // litWindows * 6 (one non-indexed quad per lit window).
+  // litWindows * 6 (one non-indexed quad per lit window) + lamp glow
+  // (loop12-lights: LAMP_GLOW_VERTS per lamp post, batched into the
+  // same mesh — 0 draw calls added).
   let litMesh = null; let bldMesh = null;
   res.group.traverse((o) => {
     if (o.isMesh && o.material && o.material.isMeshBasicMaterial && o.material.transparent) litMesh = o;
@@ -245,8 +247,10 @@ for (const zone of ZONES) {
   });
   assert(!!litMesh, 'hoang-cau: no lit-window mesh found');
   if (litMesh) {
-    assert(litMesh.geometry.attributes.position.count === plan.litWindows.length * 6,
-      `hoang-cau: lit mesh has ${litMesh.geometry.attributes.position.count} vertices, expected ${plan.litWindows.length * 6}`);
+    const lamps = planStreetDetails(map).props.filter((p) => p.kind === 'lamp').length;
+    const expectLitVerts = plan.litWindows.length * 6 + lamps * LAMP_GLOW_VERTS;
+    assert(litMesh.geometry.attributes.position.count === expectLitVerts,
+      `hoang-cau: lit mesh has ${litMesh.geometry.attributes.position.count} vertices, expected ${expectLitVerts} (windows ${plan.litWindows.length * 6} + lamps ${lamps * LAMP_GLOW_VERTS})`);
     res.setNightFactor(1);
     assert(litMesh.visible && litMesh.material.opacity >= 0.9, `hoang-cau: lit mesh not visible at night (visible=${litMesh.visible}, opacity=${litMesh.material.opacity})`);
     res.setNightFactor(0);

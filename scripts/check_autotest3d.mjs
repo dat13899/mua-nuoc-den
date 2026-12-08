@@ -34,8 +34,8 @@ if (typeof m.minutesToNextBroadcastSlot !== 'function' || typeof m.parseAutotest
 const { AUTOTEST_NAMES, BROADCAST_SLOTS, formatAutotestLine, minutesToNextBroadcastSlot, parseAutotestParam } = m;
 
 // --- 1) danh sách test ------------------------------------------------------
-assert(AUTOTEST_NAMES.length === 18, `AUTOTEST_NAMES must list 18 tests (got ${AUTOTEST_NAMES.length})`);
-for (const n of ['radio', 'e-priority', 'forage', 'bicycle', 'barter', 'lootrespawn', 'trader', 'supplydrop', 'newgame', 'door', 'dog', 'autosave', 'city', 'streets', 'stealth', 'multifloor', 'clothing', 'pillar2']) {
+assert(AUTOTEST_NAMES.length === 19, `AUTOTEST_NAMES must list 19 tests (got ${AUTOTEST_NAMES.length})`);
+for (const n of ['radio', 'e-priority', 'forage', 'bicycle', 'barter', 'lootrespawn', 'trader', 'supplydrop', 'newgame', 'door', 'dog', 'autosave', 'city', 'streets', 'lights', 'stealth', 'multifloor', 'clothing', 'pillar2']) {
   assert(AUTOTEST_NAMES.includes(n), `AUTOTEST_NAMES must include '${n}'`);
 }
 assert(new Set(AUTOTEST_NAMES).size === AUTOTEST_NAMES.length, 'AUTOTEST_NAMES must not contain duplicates');
@@ -56,13 +56,13 @@ assert(minutesToNextBroadcastSlot(8 * 60 + 30.7) === 210, 'fractional minutes mu
 
 // --- 3) parseAutotestParam ---------------------------------------------------
 assert(parseAutotestParam('?debug=1') === null, 'no autotest param -> null (do not run)');
-assert(parseAutotestParam('?debug=1&autotest=all') !== null && parseAutotestParam('?debug=1&autotest=all').length === 18, "'all' -> all 18 tests");
+assert(parseAutotestParam('?debug=1&autotest=all') !== null && parseAutotestParam('?debug=1&autotest=all').length === 19, "'all' -> all 19 tests");
 assert(JSON.stringify(parseAutotestParam('?debug=1&autotest=all')) === JSON.stringify([...AUTOTEST_NAMES]), "'all' must return AUTOTEST_NAMES in order");
 assert(JSON.stringify(parseAutotestParam('?autotest=radio')) === JSON.stringify(['radio']), 'single name -> [name]');
 assert(JSON.stringify(parseAutotestParam('?autotest=radio,door')) === JSON.stringify(['radio', 'door']), 'comma list -> names in order');
 assert(JSON.stringify(parseAutotestParam('?autotest= radio , door ')) === JSON.stringify(['radio', 'door']), 'names must be trimmed');
 assert(JSON.stringify(parseAutotestParam('?autotest=nope')) === JSON.stringify(['nope']), 'unknown name must be kept (harness reports FAIL for it)');
-assert(parseAutotestParam('?autotest=') !== null && parseAutotestParam('?autotest=').length === 18, 'empty autotest value -> all tests');
+assert(parseAutotestParam('?autotest=') !== null && parseAutotestParam('?autotest=').length === 19, 'empty autotest value -> all tests');
 
 // --- 4) formatAutotestLine ---------------------------------------------------
 assert(formatAutotestLine('radio', true) === 'AUTOTEST radio: PASS', 'PASS line must be exactly "AUTOTEST <name>: PASS"');
@@ -162,6 +162,19 @@ assert(main.includes('dropSupplyCrate()'), 'supplydrop test must drop a crate vi
 assert(main.includes("addWound3d(med3d, 'bite'"), 'newgame test must infect via the real addWound3d bite path');
 assert(main.includes('segmentCrossesBlocked'), 'door test wiring must go through the real segmentCrossesBlocked bite block');
 assert(main.includes('async function autotestCity'), 'city test must exist in main3d.ts (B1 Hanoi architecture)');
+assert(main.includes('async function autotestLights'), 'lights test must exist in main3d.ts (loop12-lights)');
+assert(main.includes('lights: autotestLights'), 'lights test must be registered in the AUTOTESTS map');
+{
+  const liIdx = main.indexOf('async function autotestLights');
+  const liBody = liIdx > 0 ? main.slice(liIdx, liIdx + 6000) : '';
+  assert(liBody.includes('planPuddles'), 'lights test must use the real planPuddles');
+  assert(liBody.includes('setPuddleWetness'), 'lights test must drive puddles through the real setPuddleWetness');
+  assert(liBody.includes('advanceClockNatural(90)'), 'lights test must fill puddles through the real clock advance (90 rain-min)');
+  assert(liBody.includes('fxMgr.setRaining(true)'), 'lights test must rain through the real fxMgr.setRaining');
+  assert(liBody.includes("applySkyLighting('night')"), 'lights test must check the lamps at night');
+  assert(liBody.includes('lights-puddlewater'), 'lights test must find the puddle mesh by name');
+  assert(liBody.includes('drawCallsEst'), 'lights test must assert the draw-call budget');
+}
 assert(main.includes('city: autotestCity'), 'city test must be registered in the AUTOTESTS map');
 assert(main.includes('planCityDetails(currentMap)'), 'city test must read the real planCityDetails of the loaded zone');
 assert(main.includes('ACESFilmicToneMapping'), 'city test must assert the renderer runs ACES tone mapping');

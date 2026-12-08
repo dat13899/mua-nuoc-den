@@ -1231,6 +1231,18 @@ if (b2streets.status !== 0) {
   failed = true;
   console.log(`!! check_b2streets3d.mjs FAILED (exit ${b2streets.status})`);
 }
+// loop12-lights: đèn đường phát sáng thật ban đêm (nón sáng + vệt sáng
+// mặt đường + quầng đầu đèn, batch vào lit mesh — 0 draw call mới, chỉ
+// sáng ban đêm) + vũng nước mưa (gộp vào mesh nước đầu tiên, shader
+// nước clone với uWet/aPuddle, đầy sau 90 phút mưa, khô sau 6 giờ
+// tạnh, chỉ visual — không trơn/trượt). Fail-on-old: FAILS on master
+// 5990a20 (no planPuddles / updatePuddleWetness / setPuddleWetness).
+console.log('\n=== check_lights3d.mjs ===');
+const lights3d = spawnSync(process.execPath, ['scripts/check_lights3d.mjs'], { stdio: 'inherit' });
+if (lights3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_lights3d.mjs FAILED (exit ${lights3d.status})`);
+}
 // Debug mode (?debug=1): teleport / set-time / god mode / freeze zombies
 // for fast eye-checks — no more 30+ minutes of walking and waiting for
 // the clock. Gated by the URL param: without it no panel exists in the

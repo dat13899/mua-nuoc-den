@@ -25,6 +25,7 @@ export const AUTOTEST_NAMES = [
   'autosave',
   'city',
   'streets',
+  'lights',
   'stealth',
   'multifloor',
   'clothing',

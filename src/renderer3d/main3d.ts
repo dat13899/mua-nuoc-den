@@ -13,7 +13,7 @@ import { DOOR_REACH, distToBoundary, distToDoorOpening, isFurnitureBlocked, isWa
 import { MAP_FINGERPRINT, checkMapFp } from '../mapFingerprint';
 import { insideAnyWater } from '../zombies';
 import { ZONES, findZonePortals, type ZoneId } from '../zones';
-import { buildCity3D, buildingColors3D, planCityDetails, planStreetDetails, CURB_H, PHOENIX_RED, ROAD_DROP, type City3DBuildResult } from './cityMesh';
+import { buildCity3D, buildingColors3D, planCityDetails, planPuddles, planStreetDetails, updatePuddleWetness, CURB_H, PHOENIX_RED, ROAD_DROP, type City3DBuildResult } from './cityMesh';
 import { FURN_LABEL_VI, Interior3DManager, buildingDisplayName } from './interior3d';
 import {
   buildingFloorCount3D, clampFloor,
@@ -879,6 +879,10 @@ const selectedTraits = new Set<string>();
 
 let currentMap: GameMap | null = null;
 let cityResult: City3DBuildResult | null = null;
+/** loop12-lights — độ ướt vũng nước mưa toàn cục (mưa là thời tiết
+ *  chung cả quận nên giữ nguyên khi đổi quận, chỉ reset khi nhân vật
+ *  mới). Đơn vị [0, 1], chạy theo PHÚT GAME trong animate(). */
+let puddleWet = 0;
 let labelNodes: { el: HTMLDivElement; lm: City3DBuildResult['landmarks'][number] }[] = [];
 /** Pooled red-dot divs for the map view (M): one per zombie slot
  *  (MAX_ZOMBIES), created once at boot and reused across zone loads.
@@ -5952,6 +5956,9 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
   labelNodes = [];
 
   cityResult = buildCity3D(map);
+  // loop12-lights: quận mới build lại mesh vũng — áp lại độ ướt hiện
+  // tại (mưa là thời tiết chung, không reset khi đổi quận).
+  cityResult.setPuddleWetness(puddleWet);
   buildSpatialGrid(map);
   scene.add(cityResult.group);
 
@@ -6460,6 +6467,9 @@ async function startNewCharacterRun(): Promise<void> {
   escapeVisualKey = '';
   escapeZombieIdx = [];
   gameWon = false;
+  // loop12-lights: nhân vật mới thì vũng khô hẳn (không thừa hưởng
+  // độ ướt của nhân vật cũ).
+  puddleWet = 0;
   state.flashlightOn = false;
   document.getElementById('btn-flash')!.classList.remove('active');
   heliWasActive = false;
@@ -7092,6 +7102,16 @@ function animate(): void {
       if (state.gameMinutes >= 24 * 60) { state.gameMinutes -= 24 * 60; state.day++; showToast(`🌅 Ngày ${state.day} tại Hà Nội 2026`); }
     }
     const curHr = Math.floor(state.gameMinutes / 60);
+    // loop12-lights: vũng nước đầy dần khi mưa (90 phút game), khô
+    // dần sau khi tạnh (6 giờ game) — theo PHÚT GAME, đóng băng time
+    // thì không đổi. Chỉ gọi setPuddleWetness khi độ ướt thật sự đổi.
+    if (!debugFreezeTime) {
+      const w = updatePuddleWetness(puddleWet, fxMgr.raining, dt * 4.0 * debugClockSpeed);
+      if (w !== puddleWet) {
+        puddleWet = w;
+        if (cityResult) cityResult.setPuddleWetness(w);
+      }
+    }
     // loop7-seasonal: đèn lồng Tết theo ngày/quận hiện tại (key-guard
     // nên gọi mỗi frame vẫn rẻ — chỉ rebuild khi đổi ngày/quận).
     if (state.day !== tetLanternsDay || state.zoneSlug !== tetLanternsZone) refreshTetLanterns();
@@ -7951,6 +7971,15 @@ function advanceClockNatural(minutes: number): void {
     if (curHr !== prevHr) runHourlyTick(prevAbs, curHr);
   }
   if (advanceMedical(nowAbsMin() - startAbs)) { triggerGameOver('☣️ Chết vì nhiễm Knox'); return; }
+  // loop12-lights: tua giờ cũng làm vũng đầy/khô theo đúng số phút
+  // đã tua (mưa lấy trạng thái hiện tại — mưa đổi theo ngày ở mốc 06:00).
+  {
+    const w = updatePuddleWetness(puddleWet, fxMgr.raining, nowAbsMin() - startAbs);
+    if (w !== puddleWet) {
+      puddleWet = w;
+      if (cityResult) cityResult.setPuddleWetness(w);
+    }
+  }
   applySkyLighting(debugModeForHour(Math.floor(state.gameMinutes / 60)));
   syncHud();
 }
@@ -9448,6 +9477,81 @@ async function autotestStreets(): Promise<AutotestOutcome> {
   return atOk(`đường thụt ${ROAD_DROP}m (lớn ${plan.roadY.major}/thường ${plan.roadY.minor}/lối ${plan.roadY.path}), bó vỉa ${plan.curbs.length} dải cao 17cm (đỉnh mesh ${curbMaxY.toFixed(2)}), lan can ${plan.railings.length} đoạn, vạch ${plan.crosswalks.length}, phượng đỏ ${redTrees}/${lakeTrees.length} cây hồ, đèn ${lamps} / ghế ${benches} / thùng ${bins} / tủ ${cabinets} / rào ${barriers}, drawCalls ${cityResult.stats.drawCallsEst}`);
 }
 
+// loop12-lights: đèn đường phát sáng thật ban đêm + vũng nước mưa —
+// đọc số thật từ plan + mesh trong scene (không assert bằng mắt).
+// Chạy ở Hồ Hoàng Cầu (fresh start) nên hồ lớn luôn có để gộp vũng.
+async function autotestLights(): Promise<AutotestOutcome> {
+  const map = currentMap;
+  if (!map) return atFail('không có map đang load');
+  if (!cityResult) return atFail('không có cityResult (chưa buildCity3D)');
+  const plan = planStreetDetails(map);
+  const lamps = plan.props.filter((p) => p.kind === 'lamp').length;
+  if (lamps < 10) return atFail(`chỉ có ${lamps} cột đèn (< 10)`);
+  const puddles = planPuddles(map);
+  if (puddles.length < 8) return atFail(`chỉ có ${puddles.length} vũng nước (< 8)`);
+  // 1) Lit mesh: cửa sổ sáng + glow đèn gộp chung, đúng số đỉnh
+  // (cửa sổ 6 đỉnh/cái + mỗi cột đèn 42 đỉnh: nón 12 + vệt 24 + quầng 6).
+  let litMesh: THREE.Mesh | null = null;
+  cityResult.group.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (mesh.isMesh && mesh.material && (mesh.material as THREE.MeshBasicMaterial).isMeshBasicMaterial && (mesh.material as THREE.MeshBasicMaterial).transparent) litMesh = mesh;
+  });
+  if (!litMesh) return atFail('không tìm thấy lit mesh trong scene');
+  const lm: THREE.Mesh = litMesh;
+  const city = planCityDetails(map);
+  const expectVerts = city.litWindows.length * 6 + lamps * 42;
+  const litVerts = (lm.geometry.getAttribute('position') as THREE.BufferAttribute).count;
+  if (litVerts !== expectVerts) return atFail(`lit mesh có ${litVerts} đỉnh, mong đợi ${expectVerts} (cửa sổ ${city.litWindows.length * 6} + đèn ${lamps * 42})`);
+  // 2) Ban đêm đèn sáng (opacity >= 0.9), ban ngày tắt hẳn.
+  applySkyLighting('night');
+  await autotestFrames(2);
+  if (!lm.visible || (lm.material as THREE.MeshBasicMaterial).opacity < 0.9) return atFail(`ban đêm mà lit mesh không sáng (visible=${lm.visible}, opacity=${(lm.material as THREE.MeshBasicMaterial).opacity})`);
+  applySkyLighting('day');
+  await autotestFrames(2);
+  if (lm.visible) return atFail('ban ngày mà lit mesh vẫn hiện (đèn phải tắt hẳn)');
+  // 3) Vũng: máy trạng thái thuần (đầy sau 90' mưa, khô sau 6h tạnh).
+  if (updatePuddleWetness(0, true, 90) !== 1) return atFail('90 phút mưa phải đầy vũng (wet=1)');
+  if (updatePuddleWetness(0, true, 45) !== 0.5) return atFail('45 phút mưa phải nửa vũng (wet=0.5)');
+  if (updatePuddleWetness(1, false, 6 * 60) !== 0) return atFail('6 giờ sau tạnh phải khô hẳn (wet=0)');
+  // 4) Mesh vũng: gộp vào mesh nước đầu tiên (tên lights-puddlewater),
+  // shader nước clone có uniform uWet + attribute aPuddle. Đi qua đúng
+  // đường thật: bật mưa rồi tua đồng hồ tự nhiên (advanceClockNatural)
+  // — tick game tự đầy/khô vũng, không set tay rồi đọc trong cùng
+  // frame (tick animate sẽ áp lại puddleWet ngay frame sau).
+  let puddleMesh: THREE.Mesh | null = null;
+  cityResult.group.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (mesh.isMesh && mesh.name === 'lights-puddlewater') puddleMesh = mesh;
+  });
+  if (!puddleMesh) return atFail('không tìm thấy mesh vũng nước (lights-puddlewater) trong scene');
+  const pm: THREE.Mesh = puddleMesh;
+  const pMat = pm.material as THREE.ShaderMaterial;
+  if (!pMat.uniforms || !pMat.uniforms.uWet) return atFail('mesh vũng thiếu uniform uWet (không phải shader nước clone)');
+  if (!pm.geometry.getAttribute('aPuddle')) return atFail('mesh vũng thiếu attribute aPuddle');
+  // Setter thuần (đọc ngay trong cùng frame, trước khi tick áp lại).
+  cityResult.setPuddleWetness(1);
+  if (pMat.uniforms.uWet.value !== 1) return atFail(`setPuddleWetness(1) mà uWet=${pMat.uniforms.uWet.value}`);
+  if (cityResult.getPuddleWetness() !== 1) return atFail('getPuddleWetness sau khi đầy phải là 1');
+  cityResult.setPuddleWetness(0);
+  if (pMat.uniforms.uWet.value !== 0) return atFail(`setPuddleWetness(0) mà uWet=${pMat.uniforms.uWet.value}`);
+  // Đường thật: mưa 90 phút game -> đầy; tạnh 6 giờ game -> khô.
+  fxMgr.setRaining(true);
+  advanceClockNatural(90);
+  await autotestFrames(2);
+  if (cityResult.getPuddleWetness() !== 1) return atFail(`mưa 90' mà vũng chỉ ${cityResult.getPuddleWetness()} (mong đợi 1)`);
+  if (pMat.uniforms.uWet.value !== 1) return atFail(`mưa 90' mà uWet=${pMat.uniforms.uWet.value} (mong đợi 1)`);
+  fxMgr.setRaining(false);
+  advanceClockNatural(6 * 60);
+  await autotestFrames(2);
+  if (cityResult.getPuddleWetness() !== 0) return atFail(`tạnh 6h mà vũng vẫn ${cityResult.getPuddleWetness()} (mong đợi 0)`);
+  if (pMat.uniforms.uWet.value !== 0) return atFail(`tạnh 6h mà uWet=${pMat.uniforms.uWet.value} (mong đợi 0)`);
+  // 5) Ngân sách draw call: loop12-lights không được thêm draw call nào.
+  if (cityResult.stats.drawCallsEst > 21) return atFail(`drawCallsEst ${cityResult.stats.drawCallsEst} > 21`);
+  // Khôi phục ánh sáng theo giờ hiện tại (test đã đổi day/night).
+  applySkyLighting(debugModeForHour(Math.floor(state.gameMinutes / 60)));
+  return atOk(`đèn ${lamps} cột (nón sáng + vệt r=2.2m + quầng đầu đèn, 42 verts/cột, chỉ sáng ban đêm), vũng ${puddles.length}/quận (đầy sau 90' mưa, khô sau 6h tạnh, shader nước phản chiếu, gộp vào mesh hồ), drawCalls ${cityResult.stats.drawCallsEst}`);
+}
+
 // --- Runner -----------------------------------------------------------------
 
 /** PILLAR A4: nhà nhiều tầng — [E] cầu thang lên tầng (y = tầng ×
@@ -9679,6 +9783,7 @@ const AUTOTESTS: Record<string, () => Promise<AutotestOutcome>> = {
   autosave: autotestAutosave,
   city: autotestCity,
   streets: autotestStreets,
+  lights: autotestLights,
   stealth: autotestStealth,
   multifloor: autotestMultifloor,
   clothing: autotestClothing,
