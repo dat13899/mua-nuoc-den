@@ -329,8 +329,13 @@ assert(checkAll.includes('check_radio3d.mjs'), 'check_all.mjs must register chec
   const radioEnd = main.indexOf('function renderCraftModal', radioStart);
   const radioBody = radioStart > 0 && radioEnd > radioStart ? main.slice(radioStart, radioEnd) : '';
   assert(radioBody.includes("getElementById('radio-toggle')") && radioBody.includes("useInventoryItem('radio')"), 'radio log modal must also offer a Bật/Tắt button wired to the same toggle');
+  // M7: cửa sổ cố định +2500 đã lấp 73% (`radio = freshRadio3d()` ở
+  // +1822) — cắt tới hàm kế tiếp (toggleFlashlight) để hàm có phình
+  // thêm cũng không đỏ.
   const runStart = main.indexOf('async function startNewCharacterRun');
-  assert(runStart > 0 && main.slice(runStart, runStart + 2500).includes('radio = freshRadio3d()'), 'new character must reset radio state (no inherited listening/log/taken flags)');
+  const runEnd = main.indexOf('function toggleFlashlight', runStart);
+  const runBody = runStart > 0 && runEnd > runStart ? main.slice(runStart, runEnd) : '';
+  assert(runBody.includes('radio = freshRadio3d()'), 'new character must reset radio state (no inherited listening/log/taken flags)');
   assert(main.includes("if (id === 'radio')") && main.includes("radio.listening = !radio.listening"), 'useInventoryItem must toggle listening on the radio id');
   assert(main.includes("countItem('battery') <= 0") && main.includes('Radio hết pin'), 'turning the radio on with no battery must refuse with a toast, not go silent');
 }

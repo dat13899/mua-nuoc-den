@@ -166,7 +166,12 @@ check(`overall: only-1x-cloth <= 1% (got ${pct(wOnlyCloth)})`, wOnlyCloth <= 0.0
 check(`overall: no food/drink <= 10% (got ${pct(wNoFoodDrink)})`, wNoFoodDrink <= 0.1, pct(wNoFoodDrink));
 
 // --- "take all" only completes tutorial step 2 on a real take ---
-const lootAll = main3d.slice(main3d.indexOf("btn-loot-all"), main3d.indexOf("btn-loot-all") + 800);
+// M7: cửa sổ cố định +800 đã lấp 93% (guard `if (took > 0)
+// completeTut(1);` ở +747) — cắt tới hàm kế tiếp (cookingHeatSource)
+// để wiring có phình thêm cũng không đỏ.
+const lootAllStart = main3d.indexOf("btn-loot-all");
+const lootAllEnd = main3d.indexOf('function cookingHeatSource', lootAllStart);
+const lootAll = lootAllStart > 0 && lootAllEnd > lootAllStart ? main3d.slice(lootAllStart, lootAllEnd) : '';
 check('loot-all: tutorial step 2 completes only when something was taken', lootAll.includes('if (took > 0) completeTut(1);'), 'took-guard missing');
 
 // --- S6a: container [E] entry lives in loot3d.ts ---------------------------

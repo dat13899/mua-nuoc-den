@@ -71,6 +71,16 @@ assert(formatAutotestLine('door', false) === 'AUTOTEST door: FAIL — không rõ
 
 // --- 5) wiring tĩnh trên main3d.ts ------------------------------------------
 const main = readFileSync('src/renderer3d/main3d.ts', 'utf8');
+
+// sliceBetween: cắt từ marker bắt đầu tới marker kết thúc (hàm kế tiếp)
+// — phủ đúng thân hàm dù hàm có phình thêm, không sợ cửa sổ cố định
+// hết hạn như slice(idx, idx + N). (Mẫu check_autosave3d.mjs, O3.)
+const sliceBetween = (src, from, to) => {
+  const a = src.indexOf(from);
+  if (a < 0) return '';
+  const b = to ? src.indexOf(to, a + from.length) : src.length;
+  return src.slice(a, b < 0 ? src.length : b);
+};
 const checkAll = readFileSync('scripts/check_all.mjs', 'utf8');
 assert(main.includes("from './autotest3d'"), 'main3d must import autotest3d');
 assert(main.includes('minutesToNextBroadcastSlot') && main.includes('parseAutotestParam') && main.includes('formatAutotestLine'), 'main3d must use the pure autotest helpers');
@@ -93,8 +103,9 @@ assert(main.includes('planStreetDetails'), 'streets test must use the real planS
 assert(main.includes('planCityDetails'), 'streets test must use the real planCityDetails (lakeside trees)');
 assert(main.includes('async function autotestStreets'), 'main3d must define autotestStreets');
 {
-  const stIdx = main.indexOf('async function autotestStreets');
-  const stBody = stIdx > 0 ? main.slice(stIdx, stIdx + 6000) : '';
+  // M7: cửa sổ cố định +6000 đã lấp 69% (`drawCallsEst` ở +4126) —
+  // cắt tới test kế tiếp (autotestLights) để test có phình cũng không đỏ.
+  const stBody = sliceBetween(main, 'async function autotestStreets', 'async function autotestLights');
   assert(stBody.includes("mesh.name === 'b2-road'"), 'streets test must read the depressed road surface from the scene mesh (b2-road)');
   assert(stBody.includes("mesh.name === 'b2-curb'"), 'streets test must read the 17cm curb from the scene mesh (b2-curb)');
   assert(stBody.includes('PHOENIX_RED'), 'streets test must assert phoenix-red lakeside trees');
@@ -153,8 +164,9 @@ assert(main.includes('executeTraderTrade()'), 'trader test must execute through 
 // thương nhân kẹt ở ngày cũ khi điểm mới cùng quận — autotestGoTrader
 // phải refresh anchor sau ensureTraderForDay (xem main3d.ts).
 {
-  const goTraderIdx = main.indexOf('async function autotestGoTrader');
-  const goTraderBody = goTraderIdx > 0 ? main.slice(goTraderIdx, goTraderIdx + 1400) : '';
+  // M7: cửa sổ cố định +1400 đã lấp 63% (`refreshTraderVisual()` ở
+  // +886) — cắt tới test kế tiếp (autotestRadio).
+  const goTraderBody = sliceBetween(main, 'async function autotestGoTrader', 'async function autotestRadio');
   assert(goTraderBody.includes('refreshTraderVisual()'), 'autotestGoTrader must refresh the trader anchor after ensureTraderForDay (debugSetDay does not trigger loadZone/hourly tick)');
   assert(goTraderBody.indexOf('refreshTraderVisual()') > goTraderBody.indexOf('ensureTraderForDay(trader, state.day)'), 'refreshTraderVisual must run after ensureTraderForDay in autotestGoTrader');
 }
@@ -165,8 +177,9 @@ assert(main.includes('async function autotestCity'), 'city test must exist in ma
 assert(main.includes('async function autotestLights'), 'lights test must exist in main3d.ts (loop12-lights)');
 assert(main.includes('lights: autotestLights'), 'lights test must be registered in the AUTOTESTS map');
 {
-  const liIdx = main.indexOf('async function autotestLights');
-  const liBody = liIdx > 0 ? main.slice(liIdx, liIdx + 6000) : '';
+  // M7: cửa sổ cố định +6000 đã lấp 74% (`drawCallsEst` ở +4468) —
+  // cắt tới test kế tiếp (autotestMultifloor).
+  const liBody = sliceBetween(main, 'async function autotestLights', 'async function autotestMultifloor');
   assert(liBody.includes('planPuddles'), 'lights test must use the real planPuddles');
   assert(liBody.includes('setPuddleWetness'), 'lights test must drive puddles through the real setPuddleWetness');
   assert(liBody.includes('advanceClockNatural(90)'), 'lights test must fill puddles through the real clock advance (90 rain-min)');
