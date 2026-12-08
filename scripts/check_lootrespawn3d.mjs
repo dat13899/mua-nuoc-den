@@ -1,6 +1,6 @@
 // loop5-lootrespawn check (node, no browser): 3D loot respawn after
 // 7 game-days + the dupe fix. Runtime test of the pure state machine
-// in src/renderer3d/loot3d.ts (bundled via check-entry.ts) — the
+// in src/renderer3d/loot3d.ts (bundled via check-3d-loot-entry.ts) — the
 // check drives the REAL open/take/save/load functions through the
 // full cycle — plus static wiring asserts on main3d.ts /
 // interior3d.ts / README.md (main3d touches document/THREE/WebGL at
@@ -53,7 +53,7 @@ function mulberry32(seed) {
 // --- bundle the pure module (fail-on-old: no respawn API on b9c6aed) ---
 const out = join(tmpdir(), 'lootrespawn3d-bundle.mjs');
 buildSync({
-  entryPoints: ['scripts/check-entry.ts'],
+  entryPoints: ['scripts/check-3d-loot-entry.ts'],
   bundle: true,
   format: 'esm',
   outfile: out,

@@ -57,7 +57,7 @@ function mulberry32(seed) {
 // --- bundle the pure module ----------------------------------------------
 const out = join(tmpdir(), 'lootdupe3d-bundle.mjs');
 buildSync({
-  entryPoints: ['scripts/check-entry.ts'],
+  entryPoints: ['scripts/check-3d-loot-entry.ts'],
   bundle: true,
   format: 'esm',
   outfile: out,

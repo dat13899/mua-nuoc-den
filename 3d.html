@@ -172,6 +172,44 @@
     .skill-lv { width: 40px; color: #f7d37a; font-weight: 700; font-family: ui-monospace, monospace; }
 
     #labels { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 10; }
+    #zombie-dots { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 11; }
+    .z-dot {
+      position: absolute; width: 8px; height: 8px; margin: -4px 0 0 -4px;
+      border-radius: 50%; background: #ff2222;
+      border: 1.5px solid rgba(255, 255, 255, 0.9);
+      box-shadow: 0 0 3px rgba(0, 0, 0, 0.6); display: none;
+    }
+    /* loop5-supplydrop: chấm VÀNG thùng tiếp tế trên map [M] — cùng
+       hệ chấm đỏ zombie, chỉ khác màu (vàng = hàng tiếp tế). */
+    #crate-dots { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 11; }
+    .crate-dot {
+      position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px;
+      border-radius: 50%; background: #f7d117;
+      border: 1.5px solid rgba(255, 255, 255, 0.9);
+      box-shadow: 0 0 4px rgba(0, 0, 0, 0.6); display: none;
+    }
+    /* loop11-npcmarkers: dấu NPC đã chiêu mộ + thương nhân trên map
+       [M] — cùng hệ chấm đỏ zombie / chấm vàng thùng, chỉ khác màu +
+       hình để phân biệt ngay bằng mắt:
+       - NPC chiêu mộ: XANH LÁ #2ecc71 (đúng màu áo + vòng halo của
+         NPC trong world3d.ts), hình THOI (vuông xoay 45°) — khác chấm
+         tròn đỏ zombie (#ff2222).
+       - Thương nhân: CAM #ff8c1a, hình VUÔNG — khác chấm tròn vàng
+         thùng (#f7d117) cả màu lẫn hình. Chỉ là dấu hiển thị, không
+         teleport tới, không đổi lịch spot / trade / NPC logic. */
+    #npc-dots { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 11; }
+    .npc-dot {
+      position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px;
+      background: #2ecc71; border: 1.5px solid rgba(255, 255, 255, 0.9);
+      box-shadow: 0 0 3px rgba(0, 0, 0, 0.6); display: none;
+      transform: rotate(45deg);
+    }
+    #trader-dots { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 11; }
+    .trader-dot {
+      position: absolute; width: 12px; height: 12px; margin: -6px 0 0 -6px;
+      background: #ff8c1a; border: 1.5px solid rgba(255, 255, 255, 0.9);
+      box-shadow: 0 0 4px rgba(0, 0, 0, 0.6); display: none;
+    }
     .lm-label {
       position: absolute; transform: translate(-50%, -100%);
       font-size: 11px; font-weight: 600; color: #161c24;
@@ -194,6 +232,28 @@
     .tbtn { width: 56px; height: 56px; border-radius: 50%; font-size: 11.5px; font-weight: 700; background: rgba(16,22,30,0.68); border: 2px solid rgba(247,211,122,0.65); color: #f7d37a; }
     .tbtn.red { background: rgba(192,57,43,0.78); border-color: #ff9f95; color: #fff; }
 
+    /* Debug panel (?debug=1 only — built by main3d.ts, never in normal play) */
+    #debug-panel {
+      position: fixed; top: 215px; right: 12px; width: 252px; z-index: 30;
+      background: rgba(12, 16, 22, 0.92); border: 1px solid rgba(247, 211, 122, 0.55);
+      border-radius: 8px; box-shadow: 0 4px 16px rgba(0,0,0,0.4); font-size: 12px;
+    }
+    .dbg-head { display: flex; justify-content: space-between; align-items: center; padding: 7px 10px; font-weight: 800; color: #f7d37a; border-bottom: 1px solid rgba(255,255,255,0.12); }
+    .dbg-head small { color: #9fb4c8; font-weight: 400; }
+    .dbg-head button { background: rgba(255,255,255,0.1); color: #fff; border: 1px solid rgba(255,255,255,0.2); border-radius: 4px; width: 22px; height: 22px; cursor: pointer; font-size: 14px; line-height: 1; }
+    .dbg-body { padding: 8px 10px; }
+    .dbg-sec { font-size: 11px; font-weight: 700; color: #f7d37a; text-transform: uppercase; letter-spacing: 0.5px; margin: 8px 0 5px; }
+    .dbg-sec:first-child { margin-top: 0; }
+    .dbg-row { display: flex; gap: 5px; }
+    .dbg-row input { flex: 1; min-width: 0; padding: 5px 7px; border-radius: 5px; font-size: 12px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.18); color: #fff; outline: none; }
+    .dbg-row select { flex: 2; min-width: 0; padding: 5px 7px; border-radius: 5px; font-size: 12px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.18); color: #fff; outline: none; }
+    .dbg-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-top: 5px; }
+    .dbg-btn { flex: 1; background: rgba(255,255,255,0.08); color: #eef2f6; border: 1px solid rgba(255,255,255,0.16); border-radius: 5px; padding: 5px 7px; font-size: 11.5px; font-weight: 600; cursor: pointer; text-align: left; }
+    .dbg-btn:hover { background: rgba(247,211,122,0.22); border-color: #f7d37a; color: #f7d37a; }
+    .dbg-btn.on { background: rgba(46,204,113,0.3); border-color: #58d68d; color: #b8f5cf; }
+    .dbg-pos { margin-top: 8px; font-size: 10.5px; color: #9fb4c8; font-family: ui-monospace, monospace; line-height: 1.5; }
+    .dbg-close { display: block; width: 100%; margin-top: 8px; background: rgba(192,57,43,0.25); color: #ffb3ad; border: 1px solid rgba(231,76,60,0.6); border-radius: 5px; padding: 5px 7px; font-size: 11.5px; cursor: pointer; }
+
     #loading {
       position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
       background: rgba(12, 16, 22, 0.9); z-index: 70; font-size: 15px; font-weight: 600; color: #f7d37a;
@@ -204,6 +264,10 @@
   <div id="canvas-wrap"></div>
   <div id="hurt-vignette"></div>
   <div id="labels"></div>
+  <div id="zombie-dots"></div>
+  <div id="crate-dots"></div>
+  <div id="npc-dots"></div>
+  <div id="trader-dots"></div>
   <div id="toast-wrap"></div>
   <div id="interact-prompt"></div>
   <div id="loading">Đang tải bản đồ Hà Nội 2026 (3D WebGL)...</div>
@@ -223,7 +287,6 @@
       <button class="menu-btn primary" id="menu-new">▶ Chơi mới [Enter]</button>
       <button class="menu-btn" id="menu-coop">🤝 Chơi Co-op 2–4 người</button>
       <button class="menu-btn" id="menu-help">📖 Hướng dẫn sinh tồn</button>
-      <button class="menu-btn" id="menu-2d">🕹️ Chuyển sang bản 2D cổ điển</button>
       <div id="menu-help-box" style="display:none;margin-top:10px;font-size:12px;color:#b8c8d8;line-height:1.6;padding:10px;background:rgba(255,255,255,0.05);border-radius:8px;">
         • <b>WASD</b> di chuyển · <b>Shift</b> chạy · <b>Chuột trái</b> đánh/bắn · <b>Space</b> xô đẩy zombie.<br>
         • <b>E</b> mở cửa vào nhà, lục tủ lấy từng món đồ, chiêu mộ đồng đội, khám phá hầm.<br>
@@ -260,7 +323,7 @@
   <div id="hud">
     <div id="hud-tl">
       <div class="panel">
-        <div class="info-line"><b id="hud-zone">Hồ Hoàng Cầu, Hà Nội 2026</b> · <span id="hud-clock">Ngày 1 | 09:00</span></div>
+        <div class="info-line"><b id="hud-zone">Hồ Hoàng Cầu, Hà Nội 2026</b> · <span id="hud-clock">Ngày 1 | 09:00</span> · <span id="hud-save" title="Lần lưu gần nhất — tự lưu mỗi 20 giây, khi đổi quận và khi ẩn/đóng tab">💾 --:--</span></div>
         <div class="info-line" id="hud-street">Đường: Phố Đặng Tiến Đông</div>
         <div class="info-line" id="hud-weather">Thời tiết: Trời quang 27°C · Mùa Xuân</div>
         <div class="info-line" id="hud-env">Ướt 0% · Thân nhiệt 37.0°C · Điện: CÓ · Nước: CÓ</div>
@@ -273,6 +336,9 @@
         <div class="tut-item" id="tut-2">○ 3. Mở túi & ăn/uống [I]</div>
         <div class="tut-item" id="tut-3">○ 4. Đóng ván chắn cửa [B]</div>
         <div class="tut-item" id="tut-4">○ 5. Ngủ hồi sức trong nhà [Z]</div>
+      </div>
+      <div class="panel" id="escape-panel">
+        <div class="tut-h">🚁 Chiến dịch thoát: đài Knox sẽ báo tin đoàn cứu hộ vào ngày 5</div>
       </div>
     </div>
 
@@ -297,6 +363,7 @@
         <button class="hud-btn" id="btn-skills">📊 Kỹ năng [K]</button>
         <button class="hud-btn" id="btn-craft">🔨 Chế tạo [C]</button>
         <button class="hud-btn" id="btn-map">🗺️ Bản đồ [M]</button>
+        <button class="hud-btn" id="btn-radio">📻 Radio</button>
         <button class="hud-btn" id="btn-flash">🔦 Đèn pin [F]</button>
         <button class="hud-btn" id="btn-pause">⏸ Menu [Esc]</button>
       </div>
@@ -317,10 +384,18 @@
 
   <div class="modal-backdrop" id="modal-loot">
     <div class="modal-card">
-      <h3><span id="loot-title">📦 Lục tủ đồ</span><button class="sm-btn" data-close="modal-loot">Đóng [Esc]</button></h3>
+      <h3><span id="loot-title">📦 Tủ đồ</span><button class="sm-btn" data-close="modal-loot">Đóng [Esc]</button></h3>
       <div class="modal-sub">Chọn từng món để nhặt vào túi (hoặc bấm Lấy tất cả).</div>
       <div id="loot-list"></div>
       <div style="text-align:right;margin-top:10px;"><button class="sm-btn ok" id="btn-loot-all">Lấy tất cả [E]</button></div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="modal-vehicle">
+    <div class="modal-card">
+      <h3><span id="vehicle-title">🏍️ Xe</span><button class="sm-btn" data-close="modal-vehicle">Đóng [Esc]</button></h3>
+      <div class="modal-sub" id="vehicle-sub"></div>
+      <div id="vehicle-body"></div>
     </div>
   </div>
 
@@ -338,10 +413,10 @@
       <div class="modal-sub" id="skills-sub"></div>
       <div id="skills-list"></div>
       <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:12px;">
-        <button class="sm-btn" id="act-sleep">🛌 Ngủ trong nhà [Z]</button>
+        <button class="sm-btn" id="act-sleep">🛌 Ngủ [Z]</button>
         <button class="sm-btn" id="act-fish">🎣 Câu cá ven hồ</button>
         <button class="sm-btn" id="act-exercise">🏋️ Tập thể dục</button>
-        <button class="sm-btn" id="act-cook">🍳 Nấu thịt/cá</button>
+        <button class="sm-btn" id="act-cook">🍳 Nấu ăn (cần lửa trại)</button>
       </div>
     </div>
   </div>
@@ -351,6 +426,88 @@
       <h3><span>🔨 Chế tạo & Xây dựng</span><button class="sm-btn" data-close="modal-craft">Đóng [C]</button></h3>
       <div class="modal-sub">Sử dụng vật phẩm trong túi để chế tạo đồ sinh tồn & xây căn cứ.</div>
       <div id="craft-list"></div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="modal-cook">
+    <div class="modal-card">
+      <h3><span>🍳 Nấu ăn bên lửa trại</span><button class="sm-btn" data-close="modal-cook">Đóng</button></h3>
+      <div class="modal-sub" id="cook-sub"></div>
+      <div id="cook-list"></div>
+    </div>
+  </div>
+
+  <!-- loop2-radio: nhật ký phát sóng đài Knox -->
+  <div class="modal-backdrop" id="modal-radio">
+    <div class="modal-card">
+      <h3><span>📻 Đài phát sóng Knox</span><button class="sm-btn" data-close="modal-radio">Đóng</button></h3>
+      <div class="modal-sub" id="radio-sub">Chưa có radio.</div>
+      <div id="radio-log"></div>
+    </div>
+  </div>
+
+  <!-- loop5-barter: trao đổi đồ với NPC đã chiêu mộ -->
+  <div class="modal-backdrop" id="modal-barter">
+    <div class="modal-card" style="max-width:640px;">
+      <h3><span id="barter-title">🤝 Trao đổi với NPC</span><button class="sm-btn" data-close="modal-barter">Đóng [Esc]</button></h3>
+      <div class="modal-sub" id="barter-sub"></div>
+      <div id="barter-body">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+          <div><div style="color:#f7d37a;font-size:13px;margin-bottom:6px;"><b>🎒 Đồ của bạn (đưa)</b></div><div id="barter-player-list"></div></div>
+          <div><div style="color:#7ef2a6;font-size:13px;margin-bottom:6px;"><b>🤝 Đồ của NPC (nhận)</b></div><div id="barter-npc-list"></div></div>
+        </div>
+        <div id="barter-verdict" style="font-size:12.5px;margin-top:12px;line-height:1.5;"></div>
+        <div style="text-align:right;margin-top:10px;"><button class="sm-btn ok" id="btn-barter-trade">🤝 Trao đổi</button></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- loop5-trader: thương nhân lang thang — giao dịch 2 cột, đổi ngang giá ±20% -->
+  <div class="modal-backdrop" id="modal-trader">
+    <div class="modal-card" style="max-width:640px;">
+      <h3><span>💰 Thương nhân lang thang</span><button class="sm-btn" data-close="modal-trader">Đóng</button></h3>
+      <div class="modal-sub" id="trader-sub"></div>
+      <div style="display:flex;gap:14px;flex-wrap:wrap;">
+        <div style="flex:1;min-width:260px;">
+          <div style="font-weight:700;margin:6px 0 2px;">🛒 Hàng của thương nhân (hôm nay)</div>
+          <div id="trader-stock"></div>
+        </div>
+        <div style="flex:1;min-width:260px;">
+          <div style="font-weight:700;margin:6px 0 2px;">🎒 Đồ bạn trả (chỉ nhận đồ barter)</div>
+          <div id="trader-pay"></div>
+        </div>
+      </div>
+      <div id="trader-fair" style="margin-top:10px;font-size:13px;line-height:1.6;"></div>
+      <div style="text-align:right;margin-top:10px;"><button class="sm-btn ok" id="trader-do">🤝 Đổi ngay</button></div>
+    </div>
+  </div>
+
+  <!-- loop10-dog: chó đồng hành — cho ăn, gửi/lấy đồ trong túi chó (4 kg), thả về hoang dã -->
+  <div class="modal-backdrop" id="modal-dog">
+    <div class="modal-card" style="max-width:640px;">
+      <h3><span id="dog-title">🐕 Chó đồng hành</span><button class="sm-btn" data-close="modal-dog">Đóng [Esc]</button></h3>
+      <div class="modal-sub" id="dog-sub"></div>
+      <div id="dog-body">
+        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
+          <button class="sm-btn ok" id="btn-dog-feed">🍖 Cho ăn Thịt tươi</button>
+          <button class="sm-btn" id="btn-dog-release">🚶 Thả về hoang dã</button>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+          <div><div style="color:#f7d37a;font-size:13px;margin-bottom:6px;"><b>🎒 Đồ của bạn (gửi chó mang)</b></div><div id="dog-player-list"></div></div>
+          <div><div style="color:#7ef2a6;font-size:13px;margin-bottom:6px;"><b>🐕 Túi của chó (tối đa 4 kg)</b></div><div id="dog-bag-list"></div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- loop7-sleep: chọn giờ ngủ + báo thức -->
+  <div class="modal-backdrop" id="modal-sleep">
+    <div class="modal-card" style="max-width:460px;">
+      <h3><span>🛌 Ngủ</span><button class="sm-btn" data-close="modal-sleep">Đóng [Esc]</button></h3>
+      <div class="modal-sub" id="sleep-sub"></div>
+      <div id="sleep-hours" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;"></div>
+      <div id="sleep-alarm-row" style="margin-bottom:12px;"></div>
+      <div style="text-align:right;"><button class="sm-btn ok" id="btn-sleep-go">🛌 Ngủ</button></div>
     </div>
   </div>
 
@@ -368,6 +525,15 @@
       <h3 style="justify-content:center;color:#ff6b6b;font-size:22px;margin-bottom:8px;">☠️ ĐÂY LÀ CÁCH BẠN ĐÃ CHẾT</h3>
       <p id="go-summary" style="color:#cbd6e2;font-size:13px;line-height:1.6;margin-bottom:16px;"></p>
       <button class="menu-btn primary" id="btn-respawn" style="text-align:center;">Về Menu chính</button>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="modal-win">
+    <div class="modal-card" style="max-width:420px;text-align:center;border-color:rgba(81,255,122,0.65);">
+      <h3 style="justify-content:center;color:#51ff7a;font-size:22px;margin-bottom:8px;">🚁 THOÁT KHỎI HÀ NỘI!</h3>
+      <p id="win-summary" style="color:#cbd6e2;font-size:13px;line-height:1.6;margin-bottom:12px;"></p>
+      <p id="win-stats" style="color:#f7d37a;font-size:13px;line-height:1.8;margin-bottom:16px;"></p>
+      <button class="menu-btn primary" id="btn-win-menu" style="text-align:center;">Về Menu chính</button>
     </div>
   </div>
 

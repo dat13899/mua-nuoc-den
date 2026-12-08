@@ -1,5 +1,5 @@
 // 3D container loot check (node, no browser): Monte Carlo on the
-// real rollContainerLoot (pure module, bundled via check-entry.ts)
+// real rollContainerLoot (pure module, bundled via check-3d-loot-entry.ts)
 // plus a house-level sweep on the real Hoang Cau map with the game's
 // own interior seed (bIdx + 1).
 //
@@ -24,7 +24,7 @@ import { readFileSync } from 'node:fs';
 
 const out = join(tmpdir(), 'loot3d-bundle.mjs');
 buildSync({
-  entryPoints: ['scripts/check-entry.ts'],
+  entryPoints: ['scripts/check-3d-loot-entry.ts'],
   bundle: true,
   format: 'esm',
   outfile: out,

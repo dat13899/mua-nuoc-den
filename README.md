@@ -2,7 +2,7 @@
 
 Game sinh tồn zombie kiểu **Project Zomboid**, chơi trên **bản đồ thật Hà Nội tỉ lệ 1:1** quanh 4 quận (Hoàng Cầu, Phố Cổ, Ga Hà Nội, Bạch Mai). Khám phá phố thật, loot nhà thật, chế tạo, xây căn cứ, sống sót qua từng ngày — hoặc chết và mất tất cả (permadeath).
 
-Chơi ngay: **https://game.btdat.io.vn/** — mặc định là **bản 3D WebGL**; bản 2D cổ điển vẫn chơi được ở `/2d.html`.
+Chơi ngay: **https://game.btdat.io.vn/** — **bản 3D WebGL** (bản 2D cũ đã xóa hẳn tháng 12/2026).
 
 ## Bản đồ
 
@@ -22,14 +22,13 @@ Chơi ngay: **https://game.btdat.io.vn/** — mặc định là **bản 3D WebGL
 
 ## Công nghệ
 
-- **2D: Phaser 3.90 + TypeScript + Vite**, render isometric. Nhân vật chính, zombie 3 loại, xe 2 bánh và vũ khí cầm tay: sprite pixel art 8 hướng (zero-GC sprite pool, có cờ rollback). Nhân vật chính là sprite ninja PixelLab (đi/chạy/idle 8 hướng).
-- **3D: Three.js ^0.187.0**, WebGL, entry mặc định `/` (`index.html`, script `src/renderer3d/main3d.ts`); `2d.html` là bản 2D cũ, `3d.html` trùng `index.html`. Code 3D ở `src/renderer3d/` (9 file, ~3.700 dòng).
-- Âm thanh tổng hợp bằng Web Audio (không file nhạc ngoài). 2D và 3D có hệ âm thanh riêng.
+- **3D: Three.js ^0.187.0**, WebGL, entry mặc định `/` (`index.html`, script `src/renderer3d/main3d.ts`); `3d.html` trùng `index.html`. Code 3D ở `src/renderer3d/` + vài helper thuần chia sẻ (`mapData`, `iso`, `interior`, `zones`, co-op `netClient`).
+- Âm thanh tổng hợp bằng Web Audio (không file nhạc ngoài).
 - Save/load bằng localStorage; chết là mất save (permadeath), xem mục Save & tương thích.
 
-## Bản 3D (mặc định)
+## Bản 3D
 
-Bản 3D là **bản cài đặt song song rút gọn** của game 2D — KHÔNG phải full parity. Nó chia sẻ dữ liệu map (`public/maps/*.json`) và vài helper với 2D (`mapData`, `iso`, `interior`, `zones`, co-op `netClient`), còn lại viết lại riêng: catalog, nghề/trait, sinh tồn, AI zombie, loot, chế tạo, xe, thời tiết, âm thanh, UI, điều khiển.
+Bản 3D là game duy nhất từ tháng 12/2026 (bản 2D cũ đã xóa hẳn). Nó dùng dữ liệu map (`public/maps/*.json`) và vài helper thuần (`mapData`, `iso`, `interior`, `zones`, co-op `netClient`); còn lại viết lại riêng: catalog, nghề/trait, sinh tồn, AI zombie, loot, chế tạo, xe, thời tiết, âm thanh, UI, điều khiển.
 
 - **82 món** (48 món cũ + 11 món hái lượm/bẫy + 3 món xẻ thịt thú + 1 thùng mưa + 1 đồng hồ báo thức + 4 món mùa/Tết: bánh chưng, mứt Tết, áo mưa, bao lì xì + 7 món da/gân/xương + 7 món quần áo mặc được), **9 nghề**, **12 trait**, **27 công thức** (băng gạc, molotov, tường gỗ, máy phát, mài sắc + giáo, đuốc, búa, xà-beng, tua-vít, cưa, cờ-lê, bảng đinh, băng keo y tế, băng vải khâu + lửa trại + 2 bẫy + thùng mưa + 7 công thức da/gân/xương + giáp da thú), **6 kỹ năng** (Cận chiến, Ngắm bắn, Chế tạo, Y tế, Sinh tồn, Cơ khí), XP `80 + 60×cấp`, cap 10.
 - **Quần áo & giáp chống cắn 3D (loop12-A3):** mặc trong túi [I] theo 4 slot Đầu/Thân/Tay/Chân — 🪖 Mũ bảo hiểm (đỡ 15% mọi vùng), 🧶 Mũ len (ấm +2°C), 🧥 Áo khoác đông (đỡ 25% thân/tay, ấm +4°C), 🧥 Áo khoác da (đỡ 35%), 🛡️ Giáp da thú (đỡ 55% thân/tay — chỉ chế được [C]: 2 Da hươu + 2 Gân thú + 1 Chỉ, Cần Chế tạo 3), 🧤 Găng tay (đỡ 20% tay khi không mặc áo), 🥾 Ủng quân đội (đỡ 30% chân). Đỡ được thì không mất máu/vết thương/Knox, chỉ trừ độ bền (cắn 20 / rách 12 / trầy 6); vá +35 độ bền tốn 1 Vải + 1 Chỉ; đồ mặc hiện lên model, giữ ấm cộng dồn °C, chống ướt lấy max (gộp với áo mưa 70%). Áo da thô trong túi (giảm cắn 30%) giữ nguyên, không đổi. Check: `scripts/check_clothing3d.mjs`.
@@ -48,7 +47,7 @@ Bản 3D là **bản cài đặt song song rút gọn** của game 2D — KHÔNG
 - Save cũ không có dữ liệu y tế vẫn load được (field mới optional, **không bump version v5**); save cũ đang chảy máu giữ lại 1 vết rách hở để không tự hết chảy máu.
 - NPC 3 đồng minh (Anh Minh, Chị Lan, Hùng), đứng gần bấm E chiêu mộ; thú hoang sống: thỏ 5–9/quận (theo xói mòn) + 1 đàn hươu/quận (1 đực + 2–3 cái + 1–2 con non) — xem mục Thú hoang sống 3D; co-op cùng backend với 2D (phòng mặc định `HN2026`).
 - Nhà 3D có cửa sổ + cửa ra vào nhìn thấy được từ đường + cây dọc đường + mái màu dịu (làm đẹp nhà 3D): cửa sổ Hoàng Cầu 28.813 / Phố Cổ 74.975 / Ga Hà Nội 41.256 / Bạch Mai 24.863, ~28% sáng đèn ấm về đêm; cây 403 / 599 / 392 / 452 mỗi quận; chỉ +1 draw call.
-- Tutorial vẫn 5 bước như 2D. Save 3D riêng, key `hanoi_2026_3d_zomboid_v1`, version v5 — không mang tiến trình qua lại với 2D.
+- Tutorial 5 bước. Save key `hanoi_2026_3d_zomboid_v1`, version v5.
 - **Chơi mới vs Tiếp tục (loop6-newgame-reset):** "Chơi mới" = thế giới + nhân vật hoàn toàn mới — máy phát/bẫy/lửa trại/vết thương/Knox/radio/trader/barter/loot/thùng tiếp tế/serum đều về 0, ngày về 1, save cũ bị xóa (trước đây snapshot rời-quận trong `loadZone` hồi sinh máy phát của nhân vật cũ). "Tiếp tục" giữ nguyên mọi thứ (máy phát, bẫy, vết thương, Knox, loot đã lục...). Check: `scripts/check_newgame3d.mjs`.
 
 ### Lịch, mùa & Tết Hà Nội 3D (loop7-seasonal)

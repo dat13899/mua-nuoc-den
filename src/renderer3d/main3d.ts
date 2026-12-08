@@ -7078,7 +7078,6 @@ document.getElementById('menu-help')!.addEventListener('click', () => {
   const box = document.getElementById('menu-help-box')!;
   box.style.display = box.style.display === 'none' ? 'block' : 'none';
 });
-document.getElementById('menu-2d')!.addEventListener('click', () => { window.location.href = '/2d.html'; });
 document.getElementById('create-back')!.addEventListener('click', () => {
   gamePhase = 'menu'; screenCreate.style.display = 'none'; screenMenu.style.display = 'flex';
 });

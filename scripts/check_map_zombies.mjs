@@ -106,9 +106,5 @@ assert(main3d.includes("if (camMode === 'map' && !state.dead && !anyModalOpen())
 assert(main3d.includes('projectZombieDots(zombies, MAX_ZOMBIES, camera, w, h)'), 'main3d: dot positions come from the live zombie array + camera');
 assert(/else if \(dotsShown\) \{\s*for \(const el of zombieDotEls\) el\.style\.display = 'none';/.test(main3d), 'main3d: closing the map hides every dot in one pass');
 
-// --- static: 2D build untouched ---
-const main2d = readFileSync('src/main.ts', 'utf8');
-assert(!main2d.includes('z-dot') && !main2d.includes('zombie-dots'), '2d: no zombie-dot code in the 2D build');
-
 console.log(failures === 0 ? `check_map_zombies: PASSED (${checks} checks)` : `check_map_zombies: ${failures} FAILURES (${checks} passed)`);
 process.exit(failures === 0 ? 0 : 1);
