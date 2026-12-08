@@ -5,6 +5,7 @@ export {
   assembleSave, registerSaveFragment, restoreSave, saveFragmentIds, saveFragmentKeys,
 } from '../src/renderer3d/save3d';
 export { registerGeneratorSave } from '../src/renderer3d/generator3d';
+export { registerPowerSave } from '../src/renderer3d/power3d';
 export { registerBarricadeSave, registerWallSave } from '../src/renderer3d/build3d';
 export { registerSearchedFurnSave } from '../src/renderer3d/interior3d';
 export { registerLootSave } from '../src/renderer3d/loot3d';

@@ -14,6 +14,7 @@ import type { EscapeHourlyHost } from './escape3d';
 import type { DogHourlyHost } from './dog3d';
 import type { RadioHourlyHost } from './radio3d';
 import type { ZombiePopHourlyHost } from './zombiePop3d';
+import type { PowerHourlyHost } from './power3d';
 
 /** Những gì 1 block theo giờ cần từ thế giới game. Các host là
  *  optional theo mẫu S5/S6: block nào không có host thì bỏ qua
@@ -47,6 +48,8 @@ export interface HourlyCtx {
   radio?: RadioHourlyHost;
   /** Block 8 (S9): di cư + hồi sinh meta (zombiePop3d). */
   zombiePop?: ZombiePopHourlyHost;
+  /** Block Power (lưới điện theo quận): báo mất điện 1 lần/quận. */
+  power?: PowerHourlyHost;
 }
 
 export type HourlyCallback = (ctx: HourlyCtx) => void;

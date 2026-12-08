@@ -41,7 +41,7 @@ try {
 const m = await import(pathToFileURL(out).href);
 const {
   assembleSave, registerSaveFragment, restoreSave, saveFragmentIds, saveFragmentKeys,
-  registerGeneratorSave, registerBarricadeSave, registerWallSave, registerSearchedFurnSave,
+  registerGeneratorSave, registerPowerSave, registerBarricadeSave, registerWallSave, registerSearchedFurnSave,
   registerLootSave, registerWorldFlagsSave, registerNpcBarterSave, registerFarmSave,
   registerTrapSave, registerVehicleSave, registerCookingSave, registerRadioSave,
   registerTraderSave, registerQuestSave, registerEscapeSave, registerSleepSave,
@@ -62,6 +62,7 @@ registerSearchedFurnSave();
 registerLootSave();
 registerWallSave();
 registerGeneratorSave();
+registerPowerSave();
 registerWorldFlagsSave();
 registerNpcBarterSave();
 registerFarmSave();
@@ -80,14 +81,14 @@ registerPillar2Save();
 registerAnimalSave();
 registerDogSave();
 registerRainBarrelSave();
-const EXPECTED_IDS = ['zombieMeta', 'barricades', 'searchedFurn', 'loot', 'walls', 'generators',
+const EXPECTED_IDS = ['zombieMeta', 'barricades', 'searchedFurn', 'loot', 'walls', 'generators', 'powerGrid',
   'worldFlags', 'npcBarter', 'farm', 'traps', 'vehicles', 'cooking', 'radio', 'trader',
   'radioQuest', 'escape', 'sleep', 'siege', 'clothing', 'supplyDrops', 'corpses', 'alarms',
   'animals', 'dogs', 'rainBarrels'];
 assert(eq(saveFragmentIds(), EXPECTED_IDS),
   `fragment order wrong: got ${JSON.stringify(saveFragmentIds())}`);
 const EXPECTED_KEYS = ['zombieMeta', 'barricades', 'searchedFurn', 'lootedContainers', 'containerLoot',
-  'walls', 'generators', 'lootedBunkers', 'recruitedNpcs', 'npcBarter', 'plots', 'farmLastDay',
+  'walls', 'generators', 'powerGrid', 'lootedBunkers', 'recruitedNpcs', 'npcBarter', 'plots', 'farmLastDay',
   'traps', 'vehicles', 'cookingCampfires', 'cookingSpoil', 'cookingTainted', 'radio', 'trader',
   'radioQuest', 'escape', 'sleep', 'siege', 'clothing', 'supplyDrops', 'corpses', 'alarms',
   'animals', 'animalCarcasses', 'dogs', 'rainBarrels'];
@@ -113,6 +114,7 @@ const mkState = () => {
   const st = {
     touched: new Set(),
     generators: [{ x: 10, z: 20, fuel: 42, zone: 'hoang-cau' }],
+    powerGrid: { 'hoang-cau': 12, 'pho-co': 9 },
     walls: [{ x: 1, z: 2, yaw: 0.5, zone: 'hoang-cau' }],
     barricades: [{ zone: 'hoang-cau', bIdx: 3, doorPlanks: 2, doorPlankHp: 50, doorHp: 100, open: false, windowPlanks: 0, windowPlankHp: 0, smashed: false }],
     searched: ['1:2'],
@@ -149,6 +151,7 @@ const mkState = () => {
   const ctx = {
     zoneSlug: 'hoang-cau', saveZone: 'hoang-cau', day: 10, nowAbsMin: 10 * 1440 + 720,
     generators: { store: () => st.generators, setStore: (s) => { touch('generators'); st.generators = s; }, live: () => [{ x: 10, z: 20, fuel: 42 }] },
+    power: { grid: () => st.powerGrid, setGrid: (g) => { touch('powerGrid'); st.powerGrid = g; } },
     walls: { store: () => st.walls, setStore: (s) => { touch('walls'); st.walls = s; }, live: () => [{ x: 1, z: 2, yaw: 0.5 }] },
     barricades: { store: () => st.barricades, setStore: (s) => { touch('barricades'); st.barricades = s; }, live: () => [{ bIdx: 3, doorPlanks: 2, doorPlankHp: 50, doorHp: 100, open: false, windowPlanks: 0, windowPlankHp: 0, smashed: false }] },
     searchedFurn: { all: () => [...st.searched], add: (k) => { touch('searchedFurn'); st.searched.push(k); } },
@@ -195,6 +198,7 @@ assert(payload.traps.length === 1 && payload.traps[0].id === 3, 'traps must asse
 assert(payload.barricades.length === 1 && payload.barricades[0].bIdx === 3, 'barricades must assemble');
 assert(payload.walls.length === 1 && payload.walls[0].yaw === 0.5, 'walls must assemble');
 assert(payload.generators.length === 1 && payload.generators[0].fuel === 42, 'generators must assemble');
+assert(eq(payload.powerGrid, { 'hoang-cau': 12, 'pho-co': 9 }), `powerGrid must assemble: got ${JSON.stringify(payload.powerGrid)}`);
 assert(eq(payload.lootedBunkers, [0]) && eq(payload.recruitedNpcs, [0]),
   'world flags must assemble as index lists');
 assert(payload.cookingCampfires.length === 1 && payload.cookingCampfires[0].fuel === 5,
@@ -328,7 +332,7 @@ assert(fresh.st.touched.has('zombiePop') === false,
   const regEnd = main3d.indexOf('registerAllSaveFragments();', regStart);
   const regBlock = regStart >= 0 && regEnd > regStart ? main3d.slice(regStart, regEnd) : '';
   const calls = [...regBlock.matchAll(/register(\w+)Save\(\);/g)].map((x) => x[1]);
-  assert(eq(calls, ['Core', 'ZombiePop', 'Barricade', 'SearchedFurn', 'Loot', 'Wall', 'Generator',
+  assert(eq(calls, ['Core', 'ZombiePop', 'Barricade', 'SearchedFurn', 'Loot', 'Wall', 'Generator', 'Power',
     'WorldFlags', 'NpcBarter', 'Farm', 'Trap', 'Vehicle', 'Cooking', 'Radio', 'Trader', 'Quest',
     'Escape', 'Sleep', 'Siege', 'Clothing', 'SupplyDrop', 'Pillar2', 'Animal', 'Dog', 'RainBarrel']),
     `registerAllSaveFragments order wrong: got ${JSON.stringify(calls)}`);

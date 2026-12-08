@@ -2,9 +2,9 @@
 // Pure TypeScript (no three.js) so node can unit-check it from
 // scripts/check_generator3d.mjs.
 //
-// Zomboid spirit: after the Day-14 blackout the grid is gone, so a
-// placed generator is the only power — but it burns fuel, it is loud,
-// and it stops dead when the tank runs dry. One Can xăng = 55 fuel
+// Zomboid spirit: sau ngày cắt điện của quận (power3d, roll 7–21
+// từng quận) lưới điện sập, máy phát là nguồn điện duy nhất — nhưng
+// nó đốt xăng, ồn, và chết máy khi hết xăng. One Can xăng = 55 fuel
 // (the same 55 a can adds to a vehicle in main3d.ts), so a freshly
 // crafted generator (built with 1 can) starts at 55% and runs
 // ~14 game-hours before it needs a refill.

@@ -72,6 +72,7 @@ export const AUTOTEST_NAMES = [
   'multifloor',
   'clothing',
   'pillar2',
+  'power',
   'zombiepop',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
@@ -243,6 +244,7 @@ export interface AutotestHost {
   autosaveOnTabHidden(): void;
   dropSupplyCrate(): SupplyDropCrate | null;
   maybeTriggerHouseAlarm(bIdx: number, x: number, z: number, why: string): void;
+  powerGridOn(zone: string, day: number): boolean;
   doBarterTrade(): void;
   executeTraderTrade(): void;
   repairClothing(slot: ClothingSlot): void;
@@ -1096,6 +1098,47 @@ export class Autotest3D {
     return atOk(`xác ${c.role} lục được ${invAfter - invBefore} món rồi dọn xác; leo cửa sổ kính vỡ sau khi dọn mảnh kính, không cứa tay; báo động nhà hú kéo ${pulled} zombie trong 60m rồi tắt bằng [E]`);
   }
 
+  /** feat-power: lưới điện theo quận — báo động hú ngày 1 (lưới còn),
+   *  tới ngày cắt của quận thì nhà mất điện: đột nhập nhà khác (chưa
+   *  từng hú) không hú, điện/nước sinh tồn tắt theo lưới.
+   *  Lưu ý: còi hú chỉ 90 phút game nên nhảy ngày là hết hạn tự
+   *  nhiên — không test "còi đang hú tắt giữa chừng" ở đây (đường
+   *  splice đó đã pin bằng static assert trong check_power3d). */
+  async autotestPower(): Promise<AutotestOutcome> {
+    if (!this.sim.currentMap) return atFail('không có map');
+    const map = this.sim.currentMap;
+    const alarmed: number[] = [];
+    for (let i = 0; i < map.buildings.length && alarmed.length < 2; i++) {
+      if (houseHasAlarm(this.h.state.zoneSlug, i, map.buildings[i])) alarmed.push(i);
+    }
+    if (alarmed.length < 2) return atFail(`quận chỉ có ${alarmed.length} nhà có báo động (cần 2: 1 hú ngày 1, 1 thử khi mất điện)`);
+    const [a1, a2] = alarmed;
+    const center = (bIdx: number) => {
+      const b = map.buildings[bIdx];
+      return { x: (b.poly[0][0] + b.poly[2][0]) / 2, z: (b.poly[0][1] + b.poly[2][1]) / 2 };
+    };
+    // 1) Ngày 1 lưới còn -> hú.
+    const c1 = center(a1);
+    this.h.maybeTriggerHouseAlarm(a1, c1.x, c1.z, 'test');
+    if (!ringingAlarmForHouse(this.h.houseAlarms, this.h.state.zoneSlug, a1, this.h.nowAbsMin())) return atFail('ngày 1 lưới còn mà kích báo động không hú');
+    // 2) Nhảy tới ngày cắt của quận (7..21, roll 1 lần lúc tạo run).
+    let blackoutDay = -1;
+    for (let d = 7; d <= 21; d++) {
+      if (!this.h.powerGridOn(this.h.state.zoneSlug, d)) { blackoutDay = d; break; }
+    }
+    if (blackoutDay < 0) return atFail('không tìm được ngày cắt điện của quận (7..21)');
+    this.h.debug.debugSetDay(blackoutDay);
+    await this.autotestFrames(3);
+    if (this.h.deep.powerOn) return atFail(`tới ngày cắt ${blackoutDay} mà điện sinh tồn vẫn BẬT`);
+    // 3) Nhà chưa từng hú, mất điện -> đột nhập không hú, không entry mới.
+    const c2 = center(a2);
+    this.h.maybeTriggerHouseAlarm(a2, c2.x, c2.z, 'test');
+    await this.autotestFrames(2);
+    if (ringingAlarmForHouse(this.h.houseAlarms, this.h.state.zoneSlug, a2, this.h.nowAbsMin())) return atFail(`nhà mất điện (ngày ${blackoutDay}) mà đột nhập vẫn hú báo động`);
+    if (this.h.houseAlarms.some((a) => a.zone === this.h.state.zoneSlug && a.bIdx === a2)) return atFail('nhà mất điện mà đột nhập vẫn tạo entry báo động');
+    return atOk(`báo động hú ngày 1 (lưới còn); tới ngày cắt ${blackoutDay} điện sinh tồn tắt, đột nhập nhà chưa hú không hú`);
+  }
+
   /** loop10-dog: thuần hóa bằng Thịt tươi [E] → đi theo → modal túi
    *  4 kg → sủa báo zombie → theo qua đổi quận → đói 0 bỏ đi. */
   async autotestDog(): Promise<AutotestOutcome> {
@@ -1885,6 +1928,7 @@ export class Autotest3D {
     multifloor: () => this.autotestMultifloor(),
     clothing: () => this.autotestClothing(),
     pillar2: () => this.autotestPillar2(),
+    power: () => this.autotestPower(),
     zombiepop: () => this.autotestZombiepop(),
   };
 

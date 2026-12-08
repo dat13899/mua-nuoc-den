@@ -22,3 +22,4 @@ export {
 } from '../src/renderer3d/radio3d';
 export { buildForecast } from '../src/renderer3d/radio3d';
 export { initZombiePop, registerZombiePopHourly } from '../src/renderer3d/zombiePop3d';
+export { registerPowerHourly } from '../src/renderer3d/power3d';

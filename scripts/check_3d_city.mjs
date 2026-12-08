@@ -296,6 +296,32 @@ for (const zone of ZONES) {
   console.log(`ok: ${zone} mesh tris=${res.stats.triangles} drawCallsEst=${res.stats.drawCallsEst}`);
   res.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
 }
+// ---------- power grid: blackout build has dark windows ----------
+// Lưới điện (power3d): quận đã cắt thì cửa sổ các nhà không có điện
+// không sáng — planCityDetails/buildCity3D nhận opts powerOut +
+// poweredBuildings; mặc định (không opts) giữ hành vi cũ.
+{
+  const map = loadZone('hoang-cau');
+  const dark = planCityDetails(map, { powerOut: true });
+  assert(dark.litWindows.length === 0, `blackout plan must have 0 lit windows, got ${dark.litWindows.length}`);
+  const plan = planCityDetails(map);
+  assert(plan.litWindows.length > 0, 'baseline plan must have lit windows');
+  // Một nhà được máy phát cấp điện thì chỉ nhà đó giữ cửa sổ sáng.
+  const bIdx = plan.litWindows[0].bIdx;
+  const lit = planCityDetails(map, { powerOut: true, poweredBuildings: new Set([bIdx]) });
+  assert(lit.litWindows.length > 0 && lit.litWindows.every((w) => w.bIdx === bIdx),
+    `blackout + generator must light only building ${bIdx}, got ${lit.litWindows.length} windows`);
+  const res = buildCity3D(map, { powerOut: true });
+  // Lit mesh chỉ còn quầng đèn đường (0 cửa sổ sáng).
+  let litMesh = null;
+  res.group.traverse((o) => {
+    if (o.isMesh && o.material && o.material.isMeshBasicMaterial && o.material.transparent) litMesh = o;
+  });
+  const lamps = planStreetDetails(map).props.filter((p) => p.kind === 'lamp').length;
+  assert(!!litMesh && litMesh.geometry.attributes.position.count === lamps * LAMP_GLOW_VERTS,
+    `blackout build lit mesh must be lamps only (${lamps * LAMP_GLOW_VERTS} verts), got ${litMesh ? litMesh.geometry.attributes.position.count : 'none'}`);
+  res.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+}
 function perBOf(plan) {
   const s = new Set(plan.windows.map((w) => w.bIdx));
   return [...s];

@@ -130,7 +130,7 @@ check('main3d: HUD shows "Máy phát" power source', /Máy phát/.test(mainSrc) 
 check('generator3d: E near generator refuels / reports', /refuelWithCan\(f\)/.test(readFileSync('src/renderer3d/generator3d.ts', 'utf8')), 'no E refuel');
 check('main3d: vehicle menu siphons fuel (moved from E by loop2-vehicles)', /siphonAmount\(v\.fuel\)/.test(mainSrc), 'no siphon');
 check('main3d: craft still costs 3 scrap + 1 can', /countItem\('scrap'\) >= 3 && countItem\('fuel'\) >= 1/.test(mainSrc), 'craft recipe changed');
-check('main3d: Day-14 blackout unchanged', /day < 14/.test(mainSrc), 'blackout day changed');
+check('main3d: blackout is per-zone (power3d grid), not global Day-14', /powerGrid = rollPowerGrid\(Object\.keys\(SLUG_TO_ZONE\)\);/.test(mainSrc) && /gridOn\(powerGrid, state\.zoneSlug, state\.day\) \? 'CÓ'/.test(mainSrc), 'per-zone grid missing');
 
 // --- Per-zone survival (loop3-gen-vanish) ---------------------------------
 // Bug on live: a generator placed in one zone vanished after a

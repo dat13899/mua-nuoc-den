@@ -68,6 +68,8 @@ export interface DebugHost {
   items: Record<string, { id: string; name: string; weight: number }>;
   maxZombies: number;
   zoneName(slug: string): string;
+  /** Lưới điện quận còn không (power3d.gridOn) — debugSetDay báo đúng. */
+  powerGridOn(zone: string, day: number): boolean;
   loadZone(slug: string, restore: Record<string, unknown> | null, preservePlayer: boolean): Promise<void>;
   applySkyLighting(mode: 'day' | 'sunset' | 'night'): void;
   advanceMedical(dtMin: number): boolean;
@@ -183,8 +185,9 @@ export class Debug3D {
     this.h.showToast(`📍 Debug: tới ${label} (điểm spawn)`);
   }
 
-  /** Debug: jump to a day number (power/water cut at day >= 14, helicopter
-   *  from day >= 2 at 14:00). Time-of-day is kept; only the day changes.
+  /** Debug: jump to a day number (power/water cut on the zone's own
+   *  blackout day — power3d —, helicopter from day >= 2 at 14:00).
+   *  Time-of-day is kept; only the day changes.
    *  BUG CŨ (loop3-med-tick): chỉ đổi state.day, không tick y tế —
    *  nhảy +2 ngày mà đồng hồ Knox chỉ nhích ~1 giờ (phần chạy theo
    *  frame sau đó), vết thương gần như không lành, băng không bẩn.
@@ -197,7 +200,7 @@ export class Debug3D {
     this.h.state.day = Math.floor(day);
     if (this.h.advanceMedical(this.h.nowAbsMin() - prevAbs)) { this.h.triggerGameOver('☣️ Chết vì nhiễm Knox'); return; }
     this.h.syncHud();
-    this.h.showToast(`📅 Debug: nhảy tới ngày ${this.h.state.day}${this.h.state.day >= 14 ? ' (điện/nước đã cắt)' : this.h.state.day >= 2 ? ' (trực thăng có thể xuất hiện lúc 14:00)' : ''}`);
+    this.h.showToast(`📅 Debug: nhảy tới ngày ${this.h.state.day}${!this.h.powerGridOn(this.h.state.zoneSlug, this.h.state.day) ? ' (điện/nước quận này đã cắt)' : this.h.state.day >= 2 ? ' (trực thăng có thể xuất hiện lúc 14:00)' : ''}`);
   }
 
   /** loop-autotest: tua đồng hồ tới trước `minutes` phút bằng ĐÚNG nhịp

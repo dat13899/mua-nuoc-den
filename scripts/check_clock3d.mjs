@@ -1,8 +1,8 @@
 // S7 hourly registry (refactor): runHourlyTick -> dispatcher.
-// 8 block cũ thành hàm đăng ký trong module của nó, giữ đúng thứ
-// tự: sky -> lightning -> siege -> helicopter -> escape -> dog ->
-// radio -> zombiepop. Registry là LIST có thứ tự (array), không
-// phải Map.
+// 8 block cũ + Power (lưới điện theo quận) thành hàm đăng ký trong
+// module của nó, giữ đúng thứ tự: sky -> lightning -> siege ->
+// helicopter -> escape -> dog -> radio -> power -> zombiepop.
+// Registry là LIST có thứ tự (array), không phải Map.
 // Runtime test qua esbuild bundle (pattern check_siege3d.mjs) +
 // static wiring asserts trên main3d.ts (thứ tự đăng ký boot +
 // runHourlyTick chỉ còn dispatcher).
@@ -37,7 +37,7 @@ const {
   dailyEntryIds, hourlyEntryIds, onDay, onHour, runHourlyCallbacks,
   registerSkyHourly, registerLightningHourly, registerSiegeHourly,
   registerHelicopterHourly, registerEscapeHourly, registerDogHourly,
-  registerRadioHourly, registerZombiePopHourly,
+  registerRadioHourly, registerPowerHourly, registerZombiePopHourly,
   buildForecast,
   freshSiege3d, freshEscape3d, freshRadio3d, newDog3D, initZombiePop,
   siegeWillHappen, stormWillHappen, lightningStrikesThisHour,
@@ -49,6 +49,8 @@ const dbg3d = readFileSync('src/renderer3d/debug3d.ts', 'utf8'); // S11: advance
 const checkAll = readFileSync('scripts/check_all.mjs', 'utf8');
 
 // --- 1) registration order = the old runHourlyTick block order --------
+// Power (lưới điện theo quận) đăng ký sau Radio, trước ZombiePop
+// (zombiePop vẫn cuối cùng).
 registerSkyHourly();
 registerLightningHourly();
 registerSiegeHourly();
@@ -56,9 +58,10 @@ registerHelicopterHourly();
 registerEscapeHourly();
 registerDogHourly();
 registerRadioHourly();
+registerPowerHourly();
 registerZombiePopHourly();
 assert(JSON.stringify(hourlyEntryIds()) === JSON.stringify(
-  ['sky', 'lightning', 'siege', 'helicopter', 'escape', 'dog', 'radio', 'zombiepop']),
+  ['sky', 'lightning', 'siege', 'helicopter', 'escape', 'dog', 'radio', 'power', 'zombiepop']),
   `hourly order wrong: got ${JSON.stringify(hourlyEntryIds())}`);
 
 // --- 2) main3d boot wires the same order + dispatcher -----------------
@@ -68,7 +71,7 @@ assert(JSON.stringify(hourlyEntryIds()) === JSON.stringify(
   const regBlock = regStart >= 0 && regEnd > regStart ? main3d.slice(regStart, regEnd) : '';
   const calls = [...regBlock.matchAll(/register(\w+)Hourly\(\);/g)].map((x) => x[1]);
   assert(JSON.stringify(calls) === JSON.stringify(
-    ['Sky', 'Lightning', 'Siege', 'Helicopter', 'Escape', 'Dog', 'Radio', 'ZombiePop']),
+    ['Sky', 'Lightning', 'Siege', 'Helicopter', 'Escape', 'Dog', 'Radio', 'Power', 'ZombiePop']),
     `main3d registerHourlyCallbacks order wrong: got ${JSON.stringify(calls)}`);
   const tickStart = main3d.indexOf('function runHourlyTick(prevAbsMin: number, curHr: number): void {');
   const tickBody = tickStart >= 0 ? main3d.slice(tickStart, main3d.indexOf('function animate(): void {', tickStart)) : '';
@@ -101,8 +104,8 @@ assert(JSON.stringify(hourlyEntryIds()) === JSON.stringify(
   let threw = false;
   try { onHour(() => {}, { id: 'sky' }); } catch { threw = true; }
   assert(threw, 'duplicate hourly id must throw');
-  assert(JSON.stringify(hourlyEntryIds().slice(0, 8)) === JSON.stringify(
-    ['sky', 'lightning', 'siege', 'helicopter', 'escape', 'dog', 'radio', 'zombiepop']),
+  assert(JSON.stringify(hourlyEntryIds().slice(0, 9)) === JSON.stringify(
+    ['sky', 'lightning', 'siege', 'helicopter', 'escape', 'dog', 'radio', 'power', 'zombiepop']),
     'mock registrations must not disturb the real order');
 }
 
