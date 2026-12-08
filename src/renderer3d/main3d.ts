@@ -7884,6 +7884,8 @@ async function autotestDog(): Promise<AutotestOutcome> {
   if (d.tamed) return atFail('tua 13 giờ game (đói 100 − 104) mà chó thuần vẫn chưa bỏ đi');
   if (!/bỏ đi vì đói/.test(leaveToast) && !dogs.includes(d)) return atFail(`chó bỏ đi mà không có toast báo (toast: "${leaveToast}")`);
   return atOk(`thuần sau ${feeds} lần cho ăn, đi theo (${distBefore.toFixed(1)}m → ${distAfter.toFixed(1)}m), túi 4 kg gửi/lấy đúng, sủa báo zombie, theo qua Phố Cổ, đói 0 bỏ đi`);
+}
+
 /** loop10-autosave: tick định kỳ ghi đúng state hiện tại + không giật,
  *  đổi quận được lưu, ẩn tab lưu ngay, load lại từ save qua đúng
  *  đường Tiếp tục khôi phục vị trí/túi/ngày, chết + chơi mới không

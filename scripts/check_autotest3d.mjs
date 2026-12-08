@@ -56,13 +56,13 @@ assert(minutesToNextBroadcastSlot(8 * 60 + 30.7) === 210, 'fractional minutes mu
 
 // --- 3) parseAutotestParam ---------------------------------------------------
 assert(parseAutotestParam('?debug=1') === null, 'no autotest param -> null (do not run)');
-assert(parseAutotestParam('?debug=1&autotest=all') !== null && parseAutotestParam('?debug=1&autotest=all').length === 11, "'all' -> all 11 tests");
+assert(parseAutotestParam('?debug=1&autotest=all') !== null && parseAutotestParam('?debug=1&autotest=all').length === 12, "'all' -> all 12 tests");
 assert(JSON.stringify(parseAutotestParam('?debug=1&autotest=all')) === JSON.stringify([...AUTOTEST_NAMES]), "'all' must return AUTOTEST_NAMES in order");
 assert(JSON.stringify(parseAutotestParam('?autotest=radio')) === JSON.stringify(['radio']), 'single name -> [name]');
 assert(JSON.stringify(parseAutotestParam('?autotest=radio,door')) === JSON.stringify(['radio', 'door']), 'comma list -> names in order');
 assert(JSON.stringify(parseAutotestParam('?autotest= radio , door ')) === JSON.stringify(['radio', 'door']), 'names must be trimmed');
 assert(JSON.stringify(parseAutotestParam('?autotest=nope')) === JSON.stringify(['nope']), 'unknown name must be kept (harness reports FAIL for it)');
-assert(parseAutotestParam('?autotest=') !== null && parseAutotestParam('?autotest=').length === 11, 'empty autotest value -> all tests');
+assert(parseAutotestParam('?autotest=') !== null && parseAutotestParam('?autotest=').length === 12, 'empty autotest value -> all tests');
 
 // --- 4) formatAutotestLine ---------------------------------------------------
 assert(formatAutotestLine('radio', true) === 'AUTOTEST radio: PASS', 'PASS line must be exactly "AUTOTEST <name>: PASS"');
