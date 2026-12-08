@@ -135,7 +135,8 @@ check(
   // không neo ") {" cuối — vẫn khẳng định god mode chặn cắn.
   // PILLAR A4: điều kiện cắn thêm `playerFloor === 0` (zombie tầng
   // trệt không cắn được người tầng trên) giữa !drivingVehicle và dist.
-  /if \(!debugGod && !drivingVehicle && (playerFloor === 0 && )?dist < 1\.2 \* zb\.scale && zb\.atkCd <= 0/.test(main3d),
+  // O4: cắn so bằng bình phương khoảng cách (distSq) thay vì dist.
+  /if \(!debugGod && !drivingVehicle && (playerFloor === 0 && )?distSq < \(1\.2 \* zb\.scale\) \* \(1\.2 \* zb\.scale\) && zb\.atkCd <= 0/.test(main3d),
   'zombie attack does not check debugGod',
 );
 
