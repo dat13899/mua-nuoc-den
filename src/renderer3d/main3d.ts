@@ -7880,6 +7880,7 @@ function animate(): void {
         isNight: isAnimalNightHour3D(Math.floor(state.gameMinutes / 60) % 24),
         noises: noiseEvents,
         zombies,
+        zombieIndex, // O1a: thú tra zombie đe dọa qua index, không quét toàn mảng
         day: state.day,
         onFled: (kind: AnimalKind3D) => showToast(`👀 Có ${ANIMAL_NAME_3D[kind]} hoang gần đây!`),
       },

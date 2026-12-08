@@ -81,7 +81,7 @@ const {
   pickAnimalSpawn3D, pickFawnNearDoe3D, pickHerdComposition3D,
   pruneCarcasses3D, rabbitCountForDay3D, snapshotAnimalStore,
   snapshotCarcassStore, animalsForZone, tickAnimal3D,
-  TRAPS3D, trapAnimalBonus3D, SPOIL_DAYS_3D,
+  TRAPS3D, trapAnimalBonus3D, SPOIL_DAYS_3D, createSpatialIndex,
 } = M;
 
 function mulberry32(seed) {
@@ -182,6 +182,82 @@ check('herdAlarmThreat3D: mate within 25m shares the threat; 30m away does not',
 check('noiseStartleThreat3D: noise in radius reaches the animal; out of radius does not',
   !!noiseStartleThreat3D([{ x: 10, z: 0, radius: 50 }], 0, 0) &&
   !noiseStartleThreat3D([{ x: 60, z: 0, radius: 50 }], 0, 0), '');
+
+// --- threat via zombie index (O1a) -----------------------------------------
+// Same threat as the full scan, but only candidates in the animal's
+// cells are measured: 19 animals x up to 250 zombies ~= 4750 hypot
+// per frame before, a handful of candidates after.
+/** Live-only index from a zombies array (same rule as S3: only live zombies are inserted). */
+function indexOfZombies(zs) {
+  const idx = createSpatialIndex(25);
+  zs.forEach((z, i) => { if (z.alive !== false) idx.insert(i, z.x, z.z); });
+  return idx;
+}
+const sameThreat = (t1, t2) => JSON.stringify(t1) === JSON.stringify(t2);
+{
+  // Fixed fixture: in-range, out-of-range, exactly-on-boundary, dead, far.
+  const zs = [
+    { x: 5, z: 0, alive: true },    // in range (nearest)
+    { x: 6, z: 6, alive: true },    // ~8.49: out for rabbit, in for deer
+    { x: -7, z: 0, alive: true },   // in range, farther
+    { x: 8, z: 0, alive: true },    // exactly at rabbit zr=8: must NOT scare
+    { x: 3, z: 0, alive: false },   // dead + closest: must NOT scare
+    { x: 100, z: 100, alive: true },
+    { x: -20, z: -20, alive: true },
+  ];
+  const idx = indexOfZombies(zs);
+  const spec = (k) => animalSpec3D(k);
+  check('animalThreat3D+index: rabbit picks the nearest live zombie (5,0), ignores dead (3,0) + boundary (8,0)',
+    sameThreat(animalThreat3D(mkAnimal('rabbit', 1), 1000, 1000, zs, spec('rabbit'), idx), { x: 5, z: 0 }), '');
+  check('animalThreat3D+index: deer also picks (5,0); (6,6) is in deer range but farther',
+    sameThreat(animalThreat3D(mkAnimal('deer', 1), 1000, 1000, zs, spec('deer'), idx), { x: 5, z: 0 }), '');
+  check('animalThreat3D+index: sleeping rabbit is safe (zr 8-4=4, dead at 3m ignored)',
+    animalThreat3D(mkAnimal('rabbit', 1, 0, 0, 'sleep'), 1000, 1000, zs, spec('rabbit'), idx) === null, '');
+  check('animalThreat3D+index: sleeping deer still flees the 5m zombie (zr 10-4=6)',
+    sameThreat(animalThreat3D(mkAnimal('deer', 1, 0, 0, 'sleep'), 1000, 1000, zs, spec('deer'), idx), { x: 5, z: 0 }), '');
+  check('animalThreat3D+index: grazing deer picks (5,0) (zr 10-2=8)',
+    sameThreat(animalThreat3D(mkAnimal('deer', 1, 0, 0, 'graze'), 1000, 1000, zs, spec('deer'), idx), { x: 5, z: 0 }), '');
+  check('animalThreat3D+index: zombie exactly at the flee radius does NOT scare (query returns <=, re-filter is <)',
+    animalThreat3D(mkAnimal('rabbit', 1), 1000, 1000, [{ x: 8, z: 0, alive: true }], spec('rabbit'), indexOfZombies([{ x: 8, z: 0, alive: true }])) === null, '');
+  check('animalThreat3D+index: stale dead entry in the index does not scare (alive guard)',
+    (() => {
+      const stale = createSpatialIndex(25);
+      stale.insert(0, 3, 0);
+      return animalThreat3D(mkAnimal('rabbit', 1), 1000, 1000, [{ x: 3, z: 0, alive: false }], spec('rabbit'), stale) === null;
+    })(), '');
+  // Randomised agreement: 250 zombies + 19 animals (audit's worst case),
+  // index vs full scan must agree for every animal/kind/state.
+  const rnd = mulberry32(1337);
+  const bigZs = [];
+  for (let i = 0; i < 250; i++) {
+    bigZs.push({ x: (rnd() * 2 - 1) * 200, z: (rnd() * 2 - 1) * 200, alive: rnd() > 0.1 });
+  }
+  const bigIdx = indexOfZombies(bigZs);
+  let agree = true;
+  const kinds = ['rabbit', 'deer', 'fawn'];
+  const states = ['wander', 'graze', 'sleep'];
+  for (let i = 0; i < 19; i++) {
+    const a = mkAnimal(kinds[i % 3], 100 + i, (rnd() * 2 - 1) * 200, (rnd() * 2 - 1) * 200, states[i % 3]);
+    const sp = spec(a.kind);
+    if (!sameThreat(
+      animalThreat3D(a, 1000, 1000, bigZs, sp, bigIdx),
+      animalThreat3D(a, 1000, 1000, bigZs, sp),
+    )) { agree = false; break; }
+  }
+  check('animalThreat3D+index: agrees with the full scan for 19 animals x 250 zombies (seeded)', agree, '');
+  check('tickAnimal3D+index: deer flees a 5m zombie through the index path',
+    (() => {
+      const a = mkAnimal('deer', 7);
+      const fled = tickAnimal3D(a, 1, baseCtx({
+        px: 1000, pz: 1000,
+        zombies: [{ x: 5, z: 0, alive: true }],
+        zombieIndex: indexOfZombies([{ x: 5, z: 0, alive: true }]),
+      }));
+      return fled === 'fled' && a.state === 'flee';
+    })(), '');
+}
+
+// --- the step: flee / calm ---------------------------------------------------
 
 // --- the step: flee / calm ---------------------------------------------------
 {
@@ -409,6 +485,7 @@ check('spoil: raw_meat 2 days (butchered meat rots on the cooking3d clock)',
 // --- static wiring ---------------------------------------------------------------
 const main3d = readFileSync('src/renderer3d/main3d.ts', 'utf8');
 const world3d = readFileSync('src/renderer3d/world3d.ts', 'utf8');
+const animals3dSrc = readFileSync('src/renderer3d/animals3d.ts', 'utf8');
 const readme = readFileSync('README.md', 'utf8');
 const sliceBetween = (src, from, to) => {
   const i = src.indexOf(from);
@@ -431,6 +508,13 @@ check('wiring: world3d restores stored animals + nearestCarcass for [E] butcher'
 check('wiring: main3d passes night + noises + zombies to worldMgr.update',
   main3d.includes('isNight: isAnimalNightHour3D(') && main3d.includes('noises: noiseEvents') &&
   main3d.includes('noiseEvents = [];'), '');
+check('wiring: main3d passes zombieIndex to worldMgr.update for animals (O1a)',
+  sliceBetween(main3d, 'worldMgr.update(', 'noiseEvents = [];').includes('zombieIndex,'), '');
+check('wiring: world3d forwards zombieIndex to tickAnimal3D (O1a)',
+  world3d.includes('zombieIndex: animalOpts?.zombieIndex'), '');
+check('wiring: animalThreat3D queries the zombie index, fallback scan kept (O1a)',
+  animals3dSrc.includes('zombieIndex.queryRadius(a.x, a.z, zr, threatScratch)') &&
+  animals3dSrc.includes('zombieIndex?: SpatialIndex | null'), '');
 check('wiring: gunshot + molotov register a loud noise (wakes sleepers)',
   sliceBetween(main3d, 'playGunshot(w.id', 'for (let p = 0;').includes('noiseEvents.push(') &&
   main3d.includes("noiseEvents.push({ x: tx, z: tz, radius: 45 })"), '');

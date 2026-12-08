@@ -21,3 +21,4 @@ export type {
 } from '../src/renderer3d/animals3d';
 export { TRAPS3D, trapAnimalBonus3D } from '../src/renderer3d/forage3d';
 export { SPOIL_DAYS_3D } from '../src/renderer3d/cooking3d';
+export { createSpatialIndex } from '../src/renderer3d/spatial3d';

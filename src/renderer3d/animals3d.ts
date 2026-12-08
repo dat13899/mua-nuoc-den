@@ -64,6 +64,7 @@
 //   cũ nhất bị dọn khi vượt cap).
 
 import { erosionStageForDay3D } from './forage3d';
+import type { SpatialIndex } from './spatial3d';
 
 export type AnimalKind3D = 'rabbit' | 'deer' | 'fawn';
 
@@ -312,12 +313,23 @@ export interface HerdAlarm3D {
  *  zombie. Zombies never CHASE animals (B42) — the animal only
  *  flees a zombie that wanders into range. Returns null when
  *  nothing is close enough to scare it. */
+
+// Scratch tái dùng cho queryRadius trong animalThreat3D — queryRadius
+// tự reset `out.length = 0`, dùng chung 1 mảng cho mọi thú trong frame
+// để không alloc mỗi lần gọi (JS đơn luồng, dùng xong ngay trong call).
+const threatScratch: number[] = [];
+
 export function animalThreat3D(
   a: Animal3DState,
   px: number,
   pz: number,
   zombies: { x: number; z: number; alive?: boolean }[],
   spec: AnimalSpec3D,
+  // O1a: zombie index (S3, id = slot trong `zombies[]`) — có thì tra
+  // theo ô thay vì quét toàn mảng; không có thì quét cũ (fallback,
+  // như emitNoise). Query trả `<= zr` nên vẫn lọc lại `< zr` bên
+  // dưới: zombie đúng biên bán kính vẫn không dọa, như cũ.
+  zombieIndex?: SpatialIndex | null,
 ): { x: number; z: number } | null {
   const pen =
     a.state === 'graze' ? ANIMALS3D.grazeAlertPenaltyM
@@ -331,12 +343,24 @@ export function animalThreat3D(
     best = { x: px, z: pz };
     bestD = pd;
   }
-  for (const z of zombies) {
-    if (z.alive === false) continue;
-    const zd = Math.hypot(z.x - a.x, z.z - a.z);
-    if (zd < zr && zd < bestD) {
-      best = { x: z.x, z: z.z };
-      bestD = zd;
+  if (zombieIndex) {
+    for (const id of zombieIndex.queryRadius(a.x, a.z, zr, threatScratch)) {
+      const z = zombies[id];
+      if (!z || z.alive === false) continue;
+      const zd = Math.hypot(z.x - a.x, z.z - a.z);
+      if (zd < zr && zd < bestD) {
+        best = { x: z.x, z: z.z };
+        bestD = zd;
+      }
+    }
+  } else {
+    for (const z of zombies) {
+      if (z.alive === false) continue;
+      const zd = Math.hypot(z.x - a.x, z.z - a.z);
+      if (zd < zr && zd < bestD) {
+        best = { x: z.x, z: z.z };
+        bestD = zd;
+      }
     }
   }
   return best;
@@ -390,6 +414,9 @@ export interface TickAnimalCtx3D {
   px: number;
   pz: number;
   zombies: { x: number; z: number; alive?: boolean }[];
+  /** O1a: zombie index (S3, id = slot trong `zombies[]`) — có thì
+   *  animalThreat3D tra theo ô, không có thì quét cũ. */
+  zombieIndex?: SpatialIndex | null;
   isBlocked: (x: number, z: number) => boolean;
   /** the scene's grass test (park/grass landuse) */
   isGrass: (x: number, z: number) => boolean;
@@ -439,7 +466,7 @@ export function tickAnimal3D(a: Animal3DState, dt: number, ctx: TickAnimalCtx3D)
   }
   if (!threat) {
     threat =
-      animalThreat3D(a, ctx.px, ctx.pz, ctx.zombies, spec) ??
+      animalThreat3D(a, ctx.px, ctx.pz, ctx.zombies, spec, ctx.zombieIndex ?? null) ??
       (a.kind === 'rabbit' ? null : (ctx.alarms ? herdAlarmThreat3D(ctx.alarms, a.x, a.z) : null));
   }
 

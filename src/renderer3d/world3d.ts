@@ -12,6 +12,7 @@ import {
   pruneCarcasses3D, rabbitCountForDay3D, tickAnimal3D,
   type Animal3DState, type AnimalCarcass3D, type AnimalKind3D, type HerdAlarm3D,
 } from './animals3d';
+import type { SpatialIndex } from './spatial3d';
 
 /** Live-animal runtime state (pure fields from animals3d.ts). */
 export type Animal3D = Animal3DState;
@@ -24,6 +25,9 @@ export interface AnimalOpts3D {
   /** live zombies (animals flee ones that wander close; zombies
    *  never chase animals) */
   zombies: { x: number; z: number; alive: boolean }[];
+  /** O1a: zombie index (S3, id = slot trong `zombies[]`) — có thì
+   *  thú tra theo ô thay vì quét toàn mảng; không có thì quét cũ. */
+  zombieIndex?: SpatialIndex | null;
   /** in-game day (stamped on carcasses for the save store) */
   day: number;
   /** first-sighting notice (once per kind per zone): "Có thỏ!" */
@@ -475,6 +479,7 @@ export class LivingWorld3D {
       const fled = tickAnimal3D(a, dt, {
         px: playerX, pz: playerZ,
         zombies: liveZombies,
+        zombieIndex: animalOpts?.zombieIndex ?? null,
         isBlocked: (x, z) => hitBuilding(x, z) || insideAnyWater(map, x, z),
         isGrass: (x, z) => isGrassPoint3D(map, x, z),
         isNight: animalOpts?.isNight ?? false,
