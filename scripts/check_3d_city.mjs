@@ -228,12 +228,27 @@ for (const zone of ZONES) {
 }
 
 // ---------- mesh-level: buildCity3D consumes the plan ----------
-{
-  const map = loadZone('hoang-cau');
+// M3: mesh stats (tris + drawCallsEst) cho cả 4 quận. Số đo 2026-12-09
+// trên map hiện tại (deterministic — cùng map cho cùng số):
+//   hoang-cau: 271133 tris / 21 calls | pho-co: 689119 / 22
+//   ga-hanoi:  374740 tris / 21 calls | bach-mai: 261732 / 26
+// drawCallsEst = số child của group — khác nhau theo quận vì mỗi vùng
+// nước thêm 1 ShaderMaterial mesh (HC 6 nước → 6, PC/GH 7, BM 12).
+// Trần tris ≈ số đo ×1.5 làm tròn (HC giữ trần cũ 400k); trần drawCalls
+// pin đúng số đo — thêm mesh mới phải nâng trần có chủ ý, không tự nâng.
+const MESH_BOUNDS = {
+  'hoang-cau': { tris: 400000, drawCalls: 21 },
+  'pho-co': { tris: 1000000, drawCalls: 22 },
+  'ga-hanoi': { tris: 550000, drawCalls: 21 },
+  'bach-mai': { tris: 400000, drawCalls: 26 },
+};
+for (const zone of ZONES) {
+  const map = loadZone(zone);
   const plan = planCityDetails(map);
   const res = buildCity3D(map);
-  assert(res.stats.drawCallsEst <= 21, `hoang-cau drawCallsEst ${res.stats.drawCallsEst} > 21 (baseline 18)`);
-  assert(res.stats.triangles < 400000, `hoang-cau triangles ${res.stats.triangles} >= 400000`);
+  const bound = MESH_BOUNDS[zone];
+  assert(res.stats.drawCallsEst <= bound.drawCalls, `${zone} drawCallsEst ${res.stats.drawCallsEst} > ${bound.drawCalls}`);
+  assert(res.stats.triangles < bound.tris, `${zone} triangles ${res.stats.triangles} >= ${bound.tris}`);
   // Lit mesh: one transparent MeshBasicMaterial mesh, vertex count exactly
   // litWindows * 6 (one non-indexed quad per lit window) + lamp glow
   // (loop12-lights: LAMP_GLOW_VERTS per lamp post, batched into the
@@ -245,23 +260,23 @@ for (const zone of ZONES) {
       if (!bldMesh || o.geometry.attributes.position.count > bldMesh.geometry.attributes.position.count) bldMesh = o;
     }
   });
-  assert(!!litMesh, 'hoang-cau: no lit-window mesh found');
+  assert(!!litMesh, `${zone}: no lit-window mesh found`);
   if (litMesh) {
     const lamps = planStreetDetails(map).props.filter((p) => p.kind === 'lamp').length;
     const expectLitVerts = plan.litWindows.length * 6 + lamps * LAMP_GLOW_VERTS;
     assert(litMesh.geometry.attributes.position.count === expectLitVerts,
-      `hoang-cau: lit mesh has ${litMesh.geometry.attributes.position.count} vertices, expected ${expectLitVerts} (windows ${plan.litWindows.length * 6} + lamps ${lamps * LAMP_GLOW_VERTS})`);
+      `${zone}: lit mesh has ${litMesh.geometry.attributes.position.count} vertices, expected ${expectLitVerts} (windows ${plan.litWindows.length * 6} + lamps ${lamps * LAMP_GLOW_VERTS})`);
     res.setNightFactor(1);
-    assert(litMesh.visible && litMesh.material.opacity >= 0.9, `hoang-cau: lit mesh not visible at night (visible=${litMesh.visible}, opacity=${litMesh.material.opacity})`);
+    assert(litMesh.visible && litMesh.material.opacity >= 0.9, `${zone}: lit mesh not visible at night (visible=${litMesh.visible}, opacity=${litMesh.material.opacity})`);
     res.setNightFactor(0);
-    assert(!litMesh.visible, 'hoang-cau: lit mesh still visible during the day');
+    assert(!litMesh.visible, `${zone}: lit mesh still visible during the day`);
   }
   // Windows are inside the building mesh (smoke: it is much bigger than the
   // pre-beauty baseline of ~84k triangles = ~250k vertices).
-  assert(!!bldMesh, 'hoang-cau: no building mesh found');
+  assert(!!bldMesh, `${zone}: no building mesh found`);
   if (bldMesh) {
     assert(bldMesh.geometry.attributes.position.count > 400000,
-      `hoang-cau: building mesh has ${bldMesh.geometry.attributes.position.count} vertices (windows missing?)`);
+      `${zone}: building mesh has ${bldMesh.geometry.attributes.position.count} vertices (windows missing?)`);
     // Cutaway collapses the window quads together with the walls, and
     // restores them.
     const withWin = [...perBOf(plan)].find((bIdx) => (plan.windows.filter((w) => w.bIdx === bIdx).length >= 4));
@@ -271,14 +286,14 @@ for (const zone of ZONES) {
     const collapsed = bldMesh.geometry.attributes.position.array;
     let moved = 0;
     for (let i = 0; i < collapsed.length; i += 3) if (collapsed[i + 1] === -2 && before[i + 1] !== -2) moved++;
-    assert(moved > 0, `hoang-cau: setCutawayBuilding(${bIdx}) moved no vertices to y=-2`);
+    assert(moved > 0, `${zone}: setCutawayBuilding(${bIdx}) moved no vertices to y=-2`);
     res.setCutawayBuilding(null);
     const after = bldMesh.geometry.attributes.position.array;
     let restored = true;
     for (let i = 0; i < after.length; i++) if (after[i] !== before[i]) { restored = false; break; }
-    assert(restored, 'hoang-cau: setCutawayBuilding(null) did not restore vertices');
+    assert(restored, `${zone}: setCutawayBuilding(null) did not restore vertices`);
   }
-  console.log(`ok: hoang-cau mesh tris=${res.stats.triangles} drawCallsEst=${res.stats.drawCallsEst}`);
+  console.log(`ok: ${zone} mesh tris=${res.stats.triangles} drawCallsEst=${res.stats.drawCallsEst}`);
   res.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
 }
 function perBOf(plan) {
