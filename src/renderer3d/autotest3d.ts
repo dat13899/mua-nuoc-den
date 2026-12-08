@@ -37,6 +37,7 @@ import { buildingFloorCount3D } from './multifloor3d';
 import { footstepNoiseRadius3d, moveSpeed3d, sightRange3d, STEALTH3D } from './stealth3d';
 import { tryForageInteract3D, tryTrapInteract3D } from './forage3d';
 import { minutesToNextForecastSlot } from './radio3d';
+import { minutesToNextSurvivorSlot, survivorSignal } from './survivor3d';
 import { fuelStationsForZone } from './fuel3d';
 
 // Autotest trong game (loop-autotest) — bộ tự kiểm chạy bằng đúng các
@@ -467,13 +468,25 @@ export class Autotest3D {
     // Cảnh báo khẩn (trực thăng/công thành/bão/nhiệm vụ) chen vào
     // được 1 lần/ngày nên thử tối đa 4 mốc dự báo liên tiếp (6 pin
     // = 72 giờ nghe, đủ cho 4 lần tua 12 giờ).
+    // XP: trong lúc tua, đài người sống sót cũng có thể phát (mốc
+    // 09:00/15:00/21:00) nên phải đếm grant của CẢ HAI đài theo
+    // từng lần heardDay đổi (+10 forecast / +5 survivor mỗi lần),
+    // thay vì giả định chỉ có forecast cộng XP.
     const xpBefore = this.h.deep.skills.survival.xp;
     const heardBefore = this.sim.radio.forecastHeardDay;
+    const survHeardBeforeF = this.sim.survivor.heardDay;
+    let forecastGrants = 0;
+    let survGrantsF = 0;
+    let prevFHeard = heardBefore;
+    let prevSHeardF = survHeardBeforeF;
     let forecastOk = false;
     for (let attempt = 0; attempt < 4 && !forecastOk; attempt++) {
       const logN = this.sim.radio.log.length;
       this.h.debug.advanceClockNatural(minutesToNextForecastSlot(this.h.state.gameMinutes));
       await this.autotestFrames(3);
+      // Đếm grant ngay sau mỗi lần tua (trước mọi continue/return).
+      if (this.sim.radio.forecastHeardDay !== prevFHeard) { forecastGrants++; prevFHeard = this.sim.radio.forecastHeardDay; }
+      if (this.sim.survivor.heardDay !== prevSHeardF) { survGrantsF++; prevSHeardF = this.sim.survivor.heardDay; }
       if (this.sim.radio.log.length <= logN) return atFail(`tua tới mốc dự báo nhưng log không thêm tin (trước ${logN}, sau ${this.sim.radio.log.length})`);
       const last = this.sim.radio.log[this.sim.radio.log.length - 1];
       if (last.kind !== 'forecast') continue; // cảnh báo khẩn chen vào — thử mốc sau
@@ -486,10 +499,63 @@ export class Autotest3D {
     const dayNow = this.h.state.day;
     if (this.sim.radio.forecastHeardDay !== dayNow) return atFail(`nghe forecast mà forecastHeardDay không phải hôm nay (got ${this.sim.radio.forecastHeardDay}, ngày ${dayNow})`);
     const xpAfter = this.h.deep.skills.survival.xp;
-    const xpExpect = heardBefore === dayNow ? xpBefore : xpBefore + 10;
-    if (xpAfter !== xpExpect) return atFail(`XP Sinh tồn sau forecast sai (trước ${xpBefore}, sau ${xpAfter}, mong ${xpExpect} — heardBefore ${heardBefore}, ngày ${dayNow})`);
+    const xpExpect = xpBefore + 10 * forecastGrants + 5 * survGrantsF;
+    if (xpAfter !== xpExpect) return atFail(`XP Sinh tồn sau forecast sai (trước ${xpBefore}, sau ${xpAfter}, mong ${xpExpect} = +${10 * forecastGrants} forecast +${5 * survGrantsF} survivor — heardBefore ${heardBefore}, ngày ${dayNow})`);
+    // Đài người sống sót: tua tới mốc phát sóng kế tiếp (09:00/15:00/
+    // 21:00) — sóng theo ngày: 60% rõ / 25% yếu / 15% mất sóng. Ngày
+    // mất sóng chỉ có toast rè 1 lần/ngày (không bản tin); ngày có
+    // sóng thì log thêm 1 tin kind 'survivor' + nghe lần đầu/ngày
+    // +5 XP Sinh tồn. Thử tối đa 9 mốc (3 ngày) để gặp 1 ngày có sóng.
+    // Lưu ý: tín hiệu thật còn chỉnh 1 nấc theo khoảng cách tới điểm
+    // hẹn (gần <400m rõ hơn, xa >1200m yếu hơn) nên ngày "mất sóng"
+    // theo lịch vẫn có thể lên yếu nếu đứng gần điểm hẹn — nhánh
+    // dead chỉ khẳng định khi log thật sự không thêm tin survivor.
+    const survXpBefore = this.h.deep.skills.survival.xp;
+    const survHeardBefore = this.sim.survivor.heardDay;
+    const foreHeardBefore = this.sim.radio.forecastHeardDay;
+    // Đếm grant của CẢ HAI đài theo từng lần heardDay đổi (như leg
+    // forecast ở trên): trong lúc tua tới mốc survivor, bản tin dự
+    // báo cũng có thể phát (+10 XP lần đầu/ngày).
+    let survGrants = 0;
+    let foreGrants = 0;
+    let prevSHeard = survHeardBefore;
+    let prevFHeardS = foreHeardBefore;
+    let survivorOk = false;
+    for (let attempt = 0; attempt < 9 && !survivorOk; attempt++) {
+      const dayAt = this.h.state.day;
+      const sig = survivorSignal(dayAt);
+      const logN = this.sim.radio.log.length;
+      this.h.debug.advanceClockNatural(minutesToNextSurvivorSlot(this.h.state.gameMinutes));
+      await this.autotestFrames(3);
+      // Đếm grant ngay sau mỗi lần tua (trước mọi continue/return).
+      if (this.sim.survivor.heardDay !== prevSHeard) { survGrants++; prevSHeard = this.sim.survivor.heardDay; }
+      if (this.sim.radio.forecastHeardDay !== prevFHeardS) { foreGrants++; prevFHeardS = this.sim.radio.forecastHeardDay; }
+      if (sig === 'dead') {
+        if (this.sim.radio.log.length > logN) {
+          const lastDead = this.sim.radio.log[this.sim.radio.log.length - 1];
+          // Sóng được đẩy lên yếu nhờ đứng gần điểm hẹn — bản tin
+          // survivor thật sự đã phát, tính là nghe được.
+          if (lastDead.kind === 'survivor') survivorOk = true;
+          // Tin Knox chen vào — không kết luận gì, thử mốc sau.
+        } else if (this.sim.survivor.staticWarnedDay !== dayAt) {
+          return atFail(`ngày mất sóng mà staticWarnedDay không phải hôm đó (got ${this.sim.survivor.staticWarnedDay}, ngày ${dayAt})`);
+        }
+        continue;
+      }
+      if (this.sim.radio.log.length <= logN) return atFail(`tua tới mốc đài người sống sót mà log không thêm tin (trước ${logN}, sau ${this.sim.radio.log.length})`);
+      const last = this.sim.radio.log[this.sim.radio.log.length - 1];
+      if (last.kind !== 'survivor') continue; // tin Knox chen vào — thử mốc sau
+      if (!/ĐÀI NGƯỜI SỐNG SÓT — Nhóm Cầu Giấy/.test(last.text)) return atFail(`bản tin survivor thiếu header (text: "${last.text.slice(0, 80)}")`);
+      survivorOk = true;
+    }
+    if (!survivorOk) return atFail('tua 9 mốc đài người sống sót mà không nghe được bản tin nào (mất sóng cả 3 ngày)');
+    const survDay = this.h.state.day;
+    if (this.sim.survivor.heardDay !== survDay) return atFail(`nghe đài người sống sót mà heardDay không phải hôm nay (got ${this.sim.survivor.heardDay}, ngày ${survDay})`);
+    const survXpAfter = this.h.deep.skills.survival.xp;
+    const survXpExpect = survXpBefore + 5 * survGrants + 10 * foreGrants;
+    if (survXpAfter !== survXpExpect) return atFail(`XP Sinh tồn sau đài người sống sót sai (trước ${survXpBefore}, sau ${survXpAfter}, mong ${survXpExpect} = +${5 * survGrants} survivor +${10 * foreGrants} forecast — heardBefore ${survHeardBefore}, ngày ${survDay})`);
     this.h.useInventoryItem('radio');
-    return atOk(`đang nghe, log ${logBefore} → ${this.sim.radio.log.length} tin sau khi qua mốc phát sóng; forecast 24h + XP đúng`);
+    return atOk(`đang nghe, log ${logBefore} → ${this.sim.radio.log.length} tin sau khi qua mốc phát sóng; forecast 24h + XP đúng; đài người sống sót nghe được + XP đúng`);
   }
 
   async autotestEPriority(): Promise<AutotestOutcome> {

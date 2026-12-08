@@ -29,6 +29,7 @@ import type { CampfireInteractHost } from './cooking3d';
 import type { CorpseInteractHost, AlarmInteractHost } from './pillar2_3d';
 import type { SheetRopeInteractHost } from './sheetrope3d';
 import type { FuelInteractHost } from './fuel3d';
+import type { SurvivorInteractHost } from './survivor3d';
 //
 // Thứ tự thật (xác nhận trên master f13f6cc, xem
 // registerAllInteracts() trong main3d.ts): priority = vị trí
@@ -147,6 +148,9 @@ export interface InteractCtx {
   /** Fuel-pump [E] host (fuel3d.ts) — chỉ entry 'fuel-pump' dùng:
    *  trạm xăng quận hiện tại + bể còn lại + điện để bơm. */
   fuel?: FuelInteractHost;
+  /** Survivor [E] host (survivor3d.ts) — chỉ entry 'survivor'
+   *  dùng: điểm hẹn đổi đồ của nhóm người sống sót + đổi đồ. */
+  survivor?: SurvivorInteractHost;
 }
 
 export type InteractGroup =

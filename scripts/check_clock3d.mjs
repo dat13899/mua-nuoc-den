@@ -38,7 +38,7 @@ const {
   dailyEntryIds, hourlyEntryIds, onDay, onHour, runHourlyCallbacks,
   registerSkyHourly, registerLightningHourly, registerSiegeHourly,
   registerHelicopterHourly, registerEscapeHourly, registerDogHourly,
-  registerRadioHourly, registerPowerHourly, registerColdHourly, registerZombiePopHourly,
+  registerRadioHourly, registerSurvivorHourly, registerPowerHourly, registerColdHourly, registerZombiePopHourly,
   buildForecast,
   freshSiege3d, freshEscape3d, freshRadio3d, newDog3D, initZombiePop,
   siegeWillHappen, stormWillHappen, lightningStrikesThisHour,
@@ -59,11 +59,12 @@ registerHelicopterHourly();
 registerEscapeHourly();
 registerDogHourly();
 registerRadioHourly();
+registerSurvivorHourly();
 registerPowerHourly();
 registerColdHourly();
 registerZombiePopHourly();
 assert(JSON.stringify(hourlyEntryIds()) === JSON.stringify(
-  ['sky', 'lightning', 'siege', 'helicopter', 'escape', 'dog', 'radio', 'power', 'cold', 'zombiepop']),
+  ['sky', 'lightning', 'siege', 'helicopter', 'escape', 'dog', 'radio', 'survivor', 'power', 'cold', 'zombiepop']),
   `hourly order wrong: got ${JSON.stringify(hourlyEntryIds())}`);
 
 // --- 2) main3d boot wires the same order + dispatcher -----------------
@@ -73,7 +74,7 @@ assert(JSON.stringify(hourlyEntryIds()) === JSON.stringify(
   const regBlock = regStart >= 0 && regEnd > regStart ? main3d.slice(regStart, regEnd) : '';
   const calls = [...regBlock.matchAll(/register(\w+)Hourly\(\);/g)].map((x) => x[1]);
   assert(JSON.stringify(calls) === JSON.stringify(
-    ['Sky', 'Lightning', 'Siege', 'Helicopter', 'Escape', 'Dog', 'Radio', 'Power', 'Cold', 'ZombiePop']),
+    ['Sky', 'Lightning', 'Siege', 'Helicopter', 'Escape', 'Dog', 'Radio', 'Survivor', 'Power', 'Cold', 'ZombiePop']),
     `main3d registerHourlyCallbacks order wrong: got ${JSON.stringify(calls)}`);
   const tickStart = main3d.indexOf('function runHourlyTick(prevAbsMin: number, curHr: number): void {');
   const tickBody = tickStart >= 0 ? main3d.slice(tickStart, main3d.indexOf('function animate(): void {', tickStart)) : '';
@@ -106,8 +107,8 @@ assert(JSON.stringify(hourlyEntryIds()) === JSON.stringify(
   let threw = false;
   try { onHour(() => {}, { id: 'sky' }); } catch { threw = true; }
   assert(threw, 'duplicate hourly id must throw');
-  assert(JSON.stringify(hourlyEntryIds().slice(0, 10)) === JSON.stringify(
-    ['sky', 'lightning', 'siege', 'helicopter', 'escape', 'dog', 'radio', 'power', 'cold', 'zombiepop']),
+  assert(JSON.stringify(hourlyEntryIds().slice(0, 11)) === JSON.stringify(
+    ['sky', 'lightning', 'siege', 'helicopter', 'escape', 'dog', 'radio', 'survivor', 'power', 'cold', 'zombiepop']),
     'mock registrations must not disturb the real order');
 }
 

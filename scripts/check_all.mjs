@@ -791,6 +791,16 @@ if (fuel3d.status !== 0) {
   failed = true;
   console.log(`!! check_fuel3d.mjs FAILED (exit ${fuel3d.status})`);
 }
+// Đài người sống sót "Nhóm Cầu Giấy" (phát 09:00/15:00/21:00, sóng
+// theo ngày 60/25/15, rao đổi đồ + điểm hẹn trong ngày, nghe lần
+// đầu/ngày +5 XP Sinh tồn, đổi đồ xong danh tiếng NPC +5, save
+// `survivor`). Fail-on-old: FAILS on master 13ecfb8 (no survivor radio).
+console.log('\n=== check_survivorradio3d.mjs ===');
+const survivorradio3d = spawnSync(process.execPath, ['scripts/check_survivorradio3d.mjs'], { stdio: 'inherit' });
+if (survivorradio3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_survivorradio3d.mjs FAILED (exit ${survivorradio3d.status})`);
+}
 console.log('\n=== check_pinch3d.mjs ===');
 const pinch3d = spawnSync(process.execPath, ['scripts/check_pinch3d.mjs'], { stdio: 'inherit' });
 if (pinch3d.status !== 0) {

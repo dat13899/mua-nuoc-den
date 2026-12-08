@@ -20,6 +20,7 @@ import type { Inventory3D } from './inventory3d';
 import type { Coop3DManager } from './mobileAndCoop3d';
 import type { Interior3DManager } from './interior3d';
 import type { RadioState3D } from './radio3d';
+import type { SurvivorState3D } from './survivor3d';
 import type { RainBarrel3D } from './rainbarrel3d';
 import type { SpatialIndex } from './spatial3d';
 import type { LivingWorld3D } from './world3d';
@@ -79,6 +80,8 @@ export interface Sim {
   readonly rainBarrels: RainBarrel3D[];
   /** Radio (trạng thái sóng/trực thăng; loadZone gán lại). */
   readonly radio: RadioState3D;
+  /** Đài người sống sót (đợt 3 loop3-survivor; loadZone gán lại). */
+  readonly survivor: SurvivorState3D;
   /** Tiếng động lớn trong frame này (worldMgr.update tiêu thụ). */
   readonly noiseEvents: SimNoiseEvent[];
   /** Xóa tiếng động sau worldMgr.update (1 phát súng không đánh

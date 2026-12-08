@@ -210,7 +210,7 @@ export function buildForecast(day: number, stormToday: boolean, stormTomorrow: b
   };
 }
 
-export type BroadcastKind = 'weather' | 'heli' | 'herd' | 'power' | 'rumor' | 'supplydrop' | 'quest' | 'siege' | 'storm' | 'escape' | 'forecast';
+export type BroadcastKind = 'weather' | 'heli' | 'herd' | 'power' | 'rumor' | 'supplydrop' | 'quest' | 'siege' | 'storm' | 'escape' | 'forecast' | 'survivor';
 
 export interface RadioLogEntry {
   day: number;
@@ -492,6 +492,12 @@ export function buildBroadcastText(kind: BroadcastKind, ctx: RadioCtx, day: numb
       const rumor = SAFE_ZONE_RUMORS[((day % SAFE_ZONE_RUMORS.length) + SAFE_ZONE_RUMORS.length) % SAFE_ZONE_RUMORS.length];
       return `📻 TIN ĐỒN: Có người gọi về đài nói có ${rumor}. Đài CHƯA XÁC THỰC được tin này — đừng vội vàng lên đường khi chưa chuẩn bị kỹ.`;
     }
+    case 'survivor':
+      // Đài người sống sót (survivor3d.ts) tự soạn bản tin của nó
+      // rồi đẩy thẳng vào log — không đi qua switch này (tránh vòng
+      // import survivor3d -> radio3d). Case này chỉ để switch đủ
+      // exhaustive theo union BroadcastKind, không bao giờ chạy thật.
+      return `📻 ĐÀI NGƯỜI SỐNG SÓT: Nhóm Cầu Giấy vừa phát tin — mở nhật ký đài để đọc lại bản tin.`;
   }
 }
 

@@ -103,7 +103,7 @@ import { ZombieSim3D, type ZombieSimHost, type ZombieStepFrame } from './zombieS
 import type { Sim } from './sim3d';
 import { WorldSim, type WorldSimHost } from './worldSim3d';
 import {
-  RADIO3D, RADIO_ITEMS, buildForecast, freshRadio3d,
+  RADIO3D, RADIO_ITEMS, buildForecast, freshRadio3d, nearestHerd,
   rainWillFall, registerPoliceRadioInteracts, registerRadioHourly, registerRadioSave,
   type Forecast3D, type PoliceRadioInteractHost, type PoliceRadioSpot, type RadioHourlyHost, type RadioSaveHost,
 } from './radio3d';
@@ -144,6 +144,17 @@ import {
   registerQuestInteracts, registerQuestSave, resolveQuestAnchor,
   type QuestAnchor, type QuestInteractHost, type QuestSaveHost, type RadioQuestState3D,
 } from './radioquest3d';
+// Đợt 3 loop3-survivor: đài người sống sót "Nhóm Cầu Giấy" — phát
+// sóng 09:00/15:00/21:00, rao đổi đồ + điểm hẹn đổi đồ trong ngày
+// (survivor3d.ts): nghe đài lần đầu/ngày +5 XP Sinh tồn, đổi đồ
+// xong thì danh tiếng với NPC +5 (cùng hàm nhiệm vụ radio).
+import {
+  checkSurvivorTrade, freshSurvivor3d, registerSurvivorHourly,
+  registerSurvivorInteracts, registerSurvivorSave, resolveSurvivorAnchor,
+  rollSurvivorMeetup, survivorContactName, survivorMeetupToday,
+  type SurvivorAnchor, type SurvivorHourlyHost, type SurvivorInteractHost,
+  type SurvivorSaveHost, type SurvivorState3D,
+} from './survivor3d';
 // loop9-escape: chiến dịch thoát khỏi Hà Nội — "Chuyến bay cuối
 // cùng" (escape3d.ts): nghe đài liên lạc đoàn cứu hộ (ngày 5) ->
 // gom hành trang -> bàn giao ở Sân ga Hà Nội -> lên trực thăng
@@ -1012,6 +1023,26 @@ for (let i = 0; i < MAX_FUEL_DOTS; i++) {
   fuelDotsEl.appendChild(el);
   fuelDotEls.push(el);
 }
+// Đợt 3 loop3-survivor: dấu tím cho điểm hẹn đổi đồ của nhóm trên
+// map [M] — tối đa 1 (chỉ 1 điểm hẹn/ngày). Chỉ là dấu hiển thị —
+// KHÔNG teleport tới, KHÔNG đổi logic đổi đồ. Điểm hẹn quận khác
+// hiện khi sang đó (survivorAnchor đã null khi ở quận khác).
+const MAX_SURVIVOR_DOTS = 1;
+let survivorDotsEl = document.getElementById('survivor-dots');
+if (!survivorDotsEl) {
+  survivorDotsEl = document.createElement('div');
+  survivorDotsEl.id = 'survivor-dots';
+  survivorDotsEl.style.cssText = 'position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:11';
+  document.body.appendChild(survivorDotsEl);
+}
+const survivorDotEls: HTMLDivElement[] = [];
+for (let i = 0; i < MAX_SURVIVOR_DOTS; i++) {
+  const el = document.createElement('div');
+  el.className = 'survivor-dot';
+  el.style.cssText = 'position:absolute;width:10px;height:10px;margin:-5px 0 0 -5px;background:#9b59b6;border:1.5px solid rgba(255,255,255,0.9);box-shadow:0 0 3px rgba(0,0,0,0.6);display:none;transform:rotate(45deg)';
+  survivorDotsEl.appendChild(el);
+  survivorDotEls.push(el);
+}
 let dotsShown = false;
 const BLD_CELL = 25;
 // S2: grid nhà sống trong spatial3d.ts (createBuildingIndex) — bldGrid cũ
@@ -1052,6 +1083,14 @@ const tradePay: Record<string, number> = {};
  *  mở tại một thời điểm (field save `radioQuest`, save cũ không có
  *  thì không nhiệm vụ mở). */
 let quest: RadioQuestState3D = freshRadioQuest3d();
+/** Đợt 3 loop3-survivor: đài người sống sót "Nhóm Cầu Giấy" —
+ *  phát sóng 09:00/15:00/21:00, điểm hẹn đổi đồ trong ngày (field
+ *  save `survivor`, save cũ không có thì chưa nghe đài nào). */
+let survivor: SurvivorState3D = freshSurvivor3d();
+/** Vị trí đứng hôm nay của nhóm ở điểm hẹn (tính lại mỗi lần
+ *  loadZone / đổi ngày); null khi không có hẹn ở quận này hoặc
+ *  map thiếu landmark. */
+let survivorAnchor: SurvivorAnchor | null = null;
 /** loop9-escape: chiến dịch thoát khỏi Hà Nội (field save `escape`,
  *  save cũ không có thì idle — chưa kích hoạt, không bump version). */
 let escape: EscapeState3D = freshEscape3d();
@@ -1884,6 +1923,26 @@ function refreshQuestVisual(): void {
   questGroup.visible = true;
 }
 
+/** Đợt 3 loop3-survivor: đặt lại anchor điểm hẹn đổi đồ của nhóm
+ *  cho quận/ngày hiện tại. Key-guard như refreshQuestVisual — chỉ
+ *  ghi key SAU khi resolve thành công, không cache kết quả null.
+ *  Chỉ hiện khi điểm hẹn đang mở hôm nay ở đúng quận (hết ngày là
+ *  hết hạn, đổi xong thì ẩn). */
+let survivorVisualKey = '';
+function refreshSurvivorVisual(): void {
+  const m = survivorMeetupToday(survivor, state.day);
+  const key = `${state.zoneSlug}:${survivor.meetupDay}:${survivor.meetupSpotIdx}:${survivor.tradedDay}`;
+  if (key === survivorVisualKey) return;
+  const specZone = TRADER_SPOTS[m?.spotIdx ?? -1]?.zoneSlug;
+  if (!m || survivor.tradedDay === state.day || !specZone || specZone !== state.zoneSlug) {
+    survivorAnchor = null;
+    return;
+  }
+  survivorAnchor = currentMap ? resolveSurvivorAnchor(currentMap, m.spotIdx) : null;
+  if (!survivorAnchor) return;
+  survivorVisualKey = key;
+}
+
 /** loop9-escape: đặt lại vòng điểm hẹn + anchor Sân ga Hà Nội cho
  *  quận/ngày hiện tại. Key-guard nên gọi mỗi frame vẫn rẻ. Chỉ hiện
  *  vòng khi chiến dịch đã tới bước ready/wait ở đúng quận Ga Hà Nội
@@ -1978,6 +2037,35 @@ function deliverQuestAtSpot(): void {
     ? ` + quà cảm ơn danh tiếng: ${repBonus.map((r) => `${ITEMS[r.id]?.name ?? r.id} ×${r.qty}`).join(', ')}`
     : '';
   showToast(`✅ Đã giúp ${giver}! Nhận thưởng: ${rewardText}${bonusText} (đã hoàn thành ${quest.completedCount} nhiệm vụ${quest.completedCount >= QUEST3D.veteranAfter ? ' — từ giờ nhiệm vụ sau thưởng tốt hơn 1 bậc!' : ''}) · Danh tiếng với NPC +${REP3D.questGain}.`);
+  syncHud(); saveGame(true);
+}
+
+/** Đợt 3 loop3-survivor: đổi đồ ở điểm hẹn — đủ đồ thì trừ ĐÚNG số
+ *  lượng nhóm cần + cộng đồ đổi, thiếu thì từ chối (không trừ gì).
+ *  Túi không còn chỗ cho đồ đổi thì cũng từ chối trước khi trừ đồ,
+ *  để không mất đồ oan (cùng luật deliverQuestAtSpot). */
+function deliverSurvivorTrade(): void {
+  if (!survivorAnchor) return;
+  const m = survivorMeetupToday(survivor, state.day);
+  if (!m) return;
+  const chk = checkSurvivorTrade(survivor, state.day, (id) => countItem(id));
+  if (!chk.ok) { showToast(`📻 ${chk.reason}`); return; }
+  const offerWeight = m.offer.reduce((s, r) => s + (ITEMS[r.id]?.weight ?? 0.2) * r.qty, 0);
+  const freedWeight = (ITEMS[m.wantId]?.weight ?? 0.2) * m.wantQty;
+  if (totalWeight() - freedWeight + offerWeight > state.maxWeight + 0.01) {
+    showToast('📻 Túi đầy — dọn chỗ cho đồ đổi rồi quay lại điểm hẹn.');
+    return;
+  }
+  removeItem(m.wantId, m.wantQty);
+  for (const r of m.offer) addItem(r.id, r.qty);
+  survivor.tradedDay = state.day;
+  survivorVisualKey = '';
+  // Danh tiếng: tiếng tốt lan xa — mọi NPC +5 tin cậy (cùng hàm
+  // nhiệm vụ radio: noteQuestCompleted).
+  for (const bs of npcBarter) noteQuestCompleted(bs);
+  playLootChime();
+  const offerText = m.offer.map((r) => `${ITEMS[r.id]?.name ?? r.id} ×${r.qty}`).join(', ');
+  showToast(`✅ Đã đổi ${m.wantQty}× ${ITEMS[m.wantId]?.name ?? m.wantId} với ${survivorContactName(m.spotIdx)} — nhận: ${offerText} · Danh tiếng với NPC +${REP3D.questGain}.`);
   syncHud(); saveGame(true);
 }
 
@@ -2296,6 +2384,7 @@ const sim: Sim = {
   get forageTraps() { return forageTraps; },
   get rainBarrels() { return rainBarrels; },
   get radio() { return radio; },
+  get survivor() { return survivor; },
   get noiseEvents() { return noiseEvents; },
   clearNoiseEvents() { noiseEvents = []; },
   inv,
@@ -4825,6 +4914,16 @@ const questHost: QuestInteractHost = {
   itemName: (id) => ITEMS[id]?.name ?? id,
 };
 
+/** Đợt 3 loop3-survivor: host đổi đồ với nhóm cho entry 'survivor'
+ *  (survivor3d.ts) — bind 1 lần ở đây, gắn vào InteractCtx qua
+ *  buildInteractCtx(). */
+const survivorInteractHost: SurvivorInteractHost = {
+  anchor: () => survivorAnchor,
+  survivor: () => survivor,
+  deliver: () => deliverSurvivorTrade(),
+  itemName: (id) => ITEMS[id]?.name ?? id,
+};
+
 /** S6c1: host điểm hẹn thoát cho entry 'escape' (escape3d.ts) —
  *  bind 1 lần ở đây, gắn vào InteractCtx qua buildInteractCtx(). */
 const escapeHost: EscapeInteractHost = {
@@ -5067,6 +5166,7 @@ function buildInteractCtx(): InteractCtx {
     vehicle: vehicleHost,
     trader: traderHost,
     quest: questHost,
+    survivor: survivorInteractHost,
     escape: escapeHost,
     bunker: bunkerHost,
     policeRadio: policeRadioHost,
@@ -5152,6 +5252,26 @@ const radioHourlyHost: RadioHourlyHost = {
   pendingQuestBroadcast: () => pendingQuestBroadcast(quest, ITEMS[quest.itemId]?.name),
   markQuestBroadcast: (mode) => { quest = markQuestBroadcast(quest, mode); },
 };
+/** Đợt 3 loop3-survivor: host đài người sống sót cho block giờ
+ *  'survivor' (survivor3d.ts) — bind 1 lần ở đây. */
+const survivorHourlyHost: SurvivorHourlyHost = {
+  radio: () => radio,
+  survivor: () => survivor,
+  herd: () => nearestHerd(player.x, player.z, [0, 1, 2, 3, 4, 5].map((i) => zombieAi.herdTarget(i))),
+  zombiesNear100: () => zombieIndex.queryRadius(player.x, player.z, 100).length,
+  rainTomorrow: () => rainWillFall(state.day + 1),
+  stormTomorrow: () => stormWillHappen(state.day + 1),
+  siegeTonight: () => siegeWillHappen(state.day),
+  meetupDist: () => {
+    if (!currentMap) return null;
+    const spec = rollSurvivorMeetup(state.day);
+    const a = resolveSurvivorAnchor(currentMap, spec.spotIdx);
+    if (!a) return null;
+    return Math.hypot(a.x - player.x, a.z - player.z);
+  },
+  addXp,
+  itemName: (id) => ITEMS[id]?.name ?? id,
+};
 const zombiePopHourlyHost: ZombiePopHourlyHost = {
   pop: () => zombiePop,
   drainLoudNoises: () => { const n = recentLoudNoises; recentLoudNoises = []; return n; },
@@ -5207,6 +5327,7 @@ function buildHourlyCtx(prevAbsMin: number, curHr: number): HourlyCtx {
     escape: escapeHourlyHost,
     dog: dogHourlyHost,
     radio: radioHourlyHost,
+    survivor: survivorHourlyHost,
     zombiePop: zombiePopHourlyHost,
     power: powerHourlyHost,
     cold: coldHourlyHost,
@@ -5242,6 +5363,10 @@ function registerAllInteracts(): void {
   // 0b) loop6-radioquest: người nhờ giúp qua đài — NGAY SAU thương nhân.
   // S6c1: entry sống trong radioquest3d.ts (registerQuestInteracts).
   registerQuestInteracts();
+  // 0b2) Đợt 3 loop3-survivor: điểm hẹn đổi đồ của nhóm người sống
+  // sót — NGAY SAU nhiệm vụ radio (cùng họ điểm hẹn ngoài trời).
+  // Entry sống trong survivor3d.ts (registerSurvivorInteracts).
+  registerSurvivorInteracts();
   // 0c) loop9-escape: điểm hẹn trực thăng Sân ga Hà Nội — NGAY SAU nhiệm vụ radio.
   // S6c1: entry sống trong escape3d.ts (registerEscapeInteracts).
   registerEscapeInteracts();
@@ -5372,6 +5497,7 @@ function registerHourlyCallbacks(): void {
   registerEscapeHourly();
   registerDogHourly();
   registerRadioHourly();
+  registerSurvivorHourly();
   registerPowerHourly();
   registerColdHourly();
   registerZombiePopHourly();
@@ -5478,6 +5604,10 @@ const questSaveHost: QuestSaveHost = {
   state: () => quest,
   setState: (q) => { quest = q; },
 };
+const survivorSaveHost: SurvivorSaveHost = {
+  state: () => survivor,
+  setState: (s) => { survivor = s; },
+};
 const escapeSaveHost: EscapeSaveHost = {
   state: () => escape,
   setState: (e) => { escape = e; },
@@ -5576,6 +5706,7 @@ function buildSaveCtx(fileSlug: string, restore: unknown): SaveCtx {
     rainBarrels: rainBarrelSaveHost,
     zombiePop: zombiePopSaveHost,
     cold: coldSaveHost,
+    survivor: survivorSaveHost,
   };
 }
 
@@ -5654,6 +5785,7 @@ function registerAllSaveFragments(): void {
   registerSheetRopeSave();
   registerColdSave();
   registerFuelSave();
+  registerSurvivorSave();
 }
 registerAllSaveFragments();
 
@@ -6301,6 +6433,9 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
   // (ngày lệch sau load save thì ensureQuestForDay roll lại / hết
   // hạn trong này).
   refreshQuestVisual();
+  // Đợt 3 loop3-survivor: anchor điểm hẹn đổi đồ theo quận/ngày
+  // hiện tại (hết ngày là hết hạn).
+  refreshSurvivorVisual();
   // loop5-supplydrop: crate visuals follow the restored crates
   // (zone-filtered, unopened only). Runs on both paths like traps.
   refreshSupplyDropVisuals();
@@ -7304,6 +7439,9 @@ function animate(): void {
     // mesh người nhờ giúp theo quận hiện tại.
     refreshQuestVisual();
 
+    // Đợt 3 loop3-survivor: đổi ngày -> điểm hẹn mới / hết hạn.
+    refreshSurvivorVisual();
+
     // loop9-escape: đổi ngày / đổi bước -> vòng điểm hẹn theo quận
     // hiện tại (chỉ hiện khi ready/wait ở Ga Hà Nội).
     refreshEscapeVisual();
@@ -7592,6 +7730,19 @@ function animate(): void {
       el.style.left = `${d.sx.toFixed(0)}px`;
       el.style.top = `${d.sy.toFixed(0)}px`;
     }
+    // Đợt 3 loop3-survivor: dấu tím cho điểm hẹn đổi đồ của nhóm
+    // (chỉ khi điểm hẹn đang mở hôm nay ở quận hiện tại —
+    // survivorAnchor đã null khi hết hạn / đổi xong / quận khác).
+    const survivorSources = survivorAnchor ? [{ x: survivorAnchor.x, z: survivorAnchor.z, alive: true }] : [];
+    const survivorDots = projectDots(survivorSources, MAX_SURVIVOR_DOTS, camera, w, h);
+    for (let i = 0; i < MAX_SURVIVOR_DOTS; i++) {
+      const el = survivorDotEls[i];
+      const d = survivorDots[i];
+      if (!d.visible) { if (el.style.display !== 'none') el.style.display = 'none'; continue; }
+      el.style.display = 'block';
+      el.style.left = `${d.sx.toFixed(0)}px`;
+      el.style.top = `${d.sy.toFixed(0)}px`;
+    }
     dotsShown = true;
   } else if (dotsShown) {
     for (const el of zombieDotEls) el.style.display = 'none';
@@ -7599,6 +7750,7 @@ function animate(): void {
     for (const el of npcDotEls) el.style.display = 'none';
     for (const el of traderDotEls) el.style.display = 'none';
     for (const el of fuelDotEls) el.style.display = 'none';
+    for (const el of survivorDotEls) el.style.display = 'none';
     dotsShown = false;
   }
 
