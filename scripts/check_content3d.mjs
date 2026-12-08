@@ -8,6 +8,11 @@
 // loop7-seasonal: catalog 63 -> 67 (+4: bánh chưng, mứt Tết, áo mưa,
 // bao lì xì); recipes stay 19 (no new recipe).
 //
+// loop9-hidecraft: catalog 68 -> 75 (+7: dây cung, cung gỗ, tên gỗ,
+// keo xương, dao xương, bao da, áo da thô); recipes 19 -> 26 (+7
+// công thức da/gân/xương). Pins updated below; the recipes'
+// behaviour is pinned in scripts/check_hidecraft3d.mjs.
+//
 // What it pins (numbers from 2D + Zomboid B41/vanilla):
 //  - ITEMS 28 -> 48: katana 70 DMG (mạnh nhất cận chiến), spear 45,
 //    crowbar 38, hammer 28, wrench 24, saw 22, torch 20, screwdriver 18.
@@ -68,13 +73,24 @@ const countEntries = (s, indent) => (s.match(new RegExp(`^${indent}\\{ id: '`, '
 
 // --- 1. Catalog sizes -------------------------------------------------------
 const itemsBlock = section(main3d, 'const ITEMS: Record<string, ItemDef> = {', '\n};');
-check('ITEMS has 68 entries (28 + 20 content + 11 forage/trap + 3 animals + 1 rain barrel + 1 alarm clock + 4 seasonal)', countIds(itemsBlock) === 68, String(countIds(itemsBlock)));
+check('ITEMS has 75 entries (28 + 20 content + 11 forage/trap + 3 animals + 1 rain barrel + 1 alarm clock + 4 seasonal + 7 hidecraft)', countIds(itemsBlock) === 75, String(countIds(itemsBlock)));
 const occBlock = section(main3d, 'const OCCUPATIONS = [', '\n];');
 check('OCCUPATIONS has 9 entries (5 + 4)', countEntries(occBlock, '  ') === 9, String(countEntries(occBlock, '  ')));
 const traitBlock = section(main3d, 'const TRAITS = [', '\n];');
 check('TRAITS has 12 entries (6 + 6)', countEntries(traitBlock, '  ') === 12, String(countEntries(traitBlock, '  ')));
 const recipeBlock = section(main3d, '  const recipes = [', '\n  ];');
-check('craft recipes total 19 (5 + 10 content + 1 campfire + 2 forage traps + 1 rain barrel)', countEntries(recipeBlock, '    ') === 19, String(countEntries(recipeBlock, '    ')));
+const hideSrc = readFileSync('src/renderer3d/hidecraft3d.ts', 'utf8');
+const hideBlock = section(hideSrc, 'HIDE_CRAFT_RECIPES: HideCraftRecipe[] = [', '\n];');
+// loop9-hidecraft: 7 recipes live in hidecraft3d.ts (data table) and
+// are spread into the [C] list (`...HIDE_CRAFT_RECIPES.map(...)`),
+// so they are NOT literal `{ id: '` lines in recipeBlock — count
+// the table instead and add it to the 19 literals.
+const hideRecipeCount = (hideBlock.match(/^    id: '/gm) || []).length;
+check('craft recipes total 26 (19 literal + 7 hidecraft)', countEntries(recipeBlock, '    ') + hideRecipeCount === 26, String(countEntries(recipeBlock, '    ') + hideRecipeCount));
+const HIDE_ITEMS = ['bowstring', 'bow', 'arrow', 'bone_glue', 'bone_knife', 'leather_pouch', 'leather_vest'];
+for (const id of HIDE_ITEMS) check(`ITEMS has hidecraft item '${id}'`, itemsBlock.includes(`id: '${id}'`));
+for (const id of HIDE_ITEMS) check(`hidecraft recipe '${id}' in the table`, hideBlock.includes(`id: '${id}'`));
+check('craft modal spreads the hidecraft table into [C]', recipeBlock.includes('...HIDE_CRAFT_RECIPES.map'));
 
 // --- 2. Every new id exists -------------------------------------------------
 const NEW_ITEMS = ['katana', 'hammer', 'screwdriver', 'saw', 'wrench', 'crowbar',

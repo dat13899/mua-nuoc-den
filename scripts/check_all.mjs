@@ -1273,6 +1273,17 @@ if (content3d.status !== 0) {
   failed = true;
   console.log(`!! check_content3d.mjs FAILED (exit ${content3d.status})`);
 }
+// Chế tạo từ da/gân/xương thú 3D (loop9-hidecraft): 7 công thức /
+// 7 món mới dùng vật liệu xẻ thịt đợt 6 (da hươu, gân, xương, da
+// thỏ) — cung tên bắn được, bao da +4 kg, dao xương xẻ thịt được,
+// áo da giảm 30% sát thương cắn. Fail-on-old: FAILS on master
+// a945238 (no hidecraft3d.ts, no bow/arrow/bone_knife/leather_*).
+console.log('\n=== check_hidecraft3d.mjs ===');
+const hidecraft3d = spawnSync(process.execPath, ['scripts/check_hidecraft3d.mjs'], { stdio: 'inherit' });
+if (hidecraft3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_hidecraft3d.mjs FAILED (exit ${hidecraft3d.status})`);
+}
 // Loot theo mùa + Tết Hà Nội 3D (loop7-seasonal): lịch game thật
 // (ngày 1 = 1/1/2026, Tết Mùng 1 = 17/2 = ngày 48), trọng số loot
 // đổi theo mùa Hà Nội (mưa 5–10 / lạnh 11–4 / nồm 2–4), loot Tết

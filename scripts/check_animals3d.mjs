@@ -338,12 +338,13 @@ check('butcherYield3D fawn: 2 meat + 1 rabbit_pelt (small hide) + 1 sinew, no bo
 check('butcherYieldText3D deer lists meat + hide + sinew + bones',
   butcherYieldText3D('deer') === '+6 Thịt tươi, +1 Da hươu, +2 Gân thú, +5 Xương thú',
   butcherYieldText3D('deer'));
-check('findButcherTool3D: katana preferred, axe fallback, null with neither (no knife item in 3D)',
+check('findButcherTool3D: katana preferred, axe fallback, bone_knife last, null with none',
   findButcherTool3D((id) => id === 'katana' || id === 'axe') === 'katana' &&
   findButcherTool3D((id) => id === 'axe') === 'axe' &&
+  findButcherTool3D((id) => id === 'bone_knife') === 'bone_knife' &&
   findButcherTool3D(() => false) === null, '');
-check('BUTCHER_TOOL_IDS_3D is [katana, axe]',
-  JSON.stringify([...BUTCHER_TOOL_IDS_3D]) === JSON.stringify(['katana', 'axe']), '');
+check('BUTCHER_TOOL_IDS_3D is [katana, axe, bone_knife] (loop9-hidecraft: crafted bone knife butchers too)',
+  JSON.stringify([...BUTCHER_TOOL_IDS_3D]) === JSON.stringify(['katana', 'axe', 'bone_knife']), '');
 check('spoil: raw_meat 2 days (butchered meat rots on the cooking3d clock)',
   SPOIL_DAYS_3D.raw_meat === 2, String(SPOIL_DAYS_3D.raw_meat));
 
