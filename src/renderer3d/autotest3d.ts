@@ -23,6 +23,7 @@ export const AUTOTEST_NAMES = [
   'door',
   'dog',
   'autosave',
+  'stealth',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 

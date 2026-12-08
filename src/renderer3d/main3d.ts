@@ -124,6 +124,9 @@ import {
 // lấy helper thuần (tên test, tính mốc phát sóng, format dòng kết quả);
 // phần lái game nằm trong chính file này (cần hàm nội bộ).
 import { formatAutotestLine, minutesToNextBroadcastSlot, parseAutotestParam } from './autotest3d';
+// Pillar A1 (phase 2): lén lút + rig số liệu — module thuần
+// (stealth3d.ts); mesh rig + zombie 3 phần + phím [Ctrl] ở dưới.
+import { footstepNoiseRadius3d, isAttackFromBehind3d, meleeDamageWithBackstab3d, moveSpeed3d, sightRange3d, STEALTH3D } from './stealth3d';
 import {
   ALARM_HOUR_MAX as SLEEP_ALARM_MAX, ALARM_HOUR_MIN as SLEEP_ALARM_MIN,
 } from '../press';
@@ -460,19 +463,175 @@ const muzzleLight = new THREE.PointLight(0xffb84d, 0, 18);
 scene.add(muzzleLight);
 
 // --- 3D Survivor + Aim + Slash Arc ------------------------------------------
+// Pillar A1: nhân vật có khớp (procedural, box + pivot như dog3d.ts —
+// KHÔNG tải model ngoài): đầu + tóc, thân, ba-lô, 2 tay + 2 chân có
+// pivot ở vai/hông để animation đi/chạy/cúi lén/vung vũ khí/giơ súng.
+// Tay phải cầm vũ khí 3D theo state.equippedId (refreshPlayerWeapon
+// chạy mỗi frame khi đổi đồ — xem animate). Đồ mặc (leather_vest...)
+// KHÔNG có slot mặc trong dữ liệu (chỉ thụ động trong túi, xem
+// biteDamageWithVest) nên không vẽ thêm gì lên model.
 const playerGroup = new THREE.Group();
+const playerRig = {
+  hips: null as unknown as THREE.Group,
+  torso: null as unknown as THREE.Mesh,
+  head: null as unknown as THREE.Mesh,
+  hair: null as unknown as THREE.Group,
+  armL: null as unknown as THREE.Group,
+  armR: null as unknown as THREE.Group,
+  legL: null as unknown as THREE.Group,
+  legR: null as unknown as THREE.Group,
+  weapon: null as unknown as THREE.Group,
+};
+let walkPhase = 0;
+let lastWeaponId: string | null | undefined = undefined;
 {
-  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.38, 0.85, 6, 10), new THREE.MeshLambertMaterial({ color: 0x2f68a8 }));
-  torso.position.y = 0.88; torso.castShadow = true;
-  const pack = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.56, 0.24), new THREE.MeshLambertMaterial({ color: 0x5c4632 }));
-  pack.position.set(0, 0.95, -0.34); pack.castShadow = true;
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 10), new THREE.MeshLambertMaterial({ color: 0xf2cfa8 }));
-  head.position.y = 1.66; head.castShadow = true;
+  const skin = new THREE.MeshLambertMaterial({ color: 0xf2cfa8 });
+  const shirt = new THREE.MeshLambertMaterial({ color: 0x2f68a8 });
+  const pants = new THREE.MeshLambertMaterial({ color: 0x3a3f4a });
+  const hairMat = new THREE.MeshLambertMaterial({ color: 0x1e1a16 });
+  const packMat = new THREE.MeshLambertMaterial({ color: 0x5c4632 });
+  const hips = new THREE.Group();
+  hips.position.y = 0.92;
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.6, 0.36), shirt);
+  torso.position.y = 0.32; torso.castShadow = true;
+  const pack = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.56, 0.24), packMat);
+  pack.position.set(0, 0.34, -0.32); pack.castShadow = true;
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.26, 10, 10), skin);
+  head.position.y = 0.82; head.castShadow = true;
+  const hair = new THREE.Group();
+  const hairTop = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.16, 0.5), hairMat);
+  hairTop.position.y = 0.16; hairTop.castShadow = true;
+  const hairBack = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.34, 0.12), hairMat);
+  hairBack.position.set(0, 0.02, -0.22); hairBack.castShadow = true;
+  hair.add(hairTop, hairBack);
+  hair.position.y = 0.82;
+  const mkLimb = (x: number, y: number, w: number, h: number, d: number, mat: THREE.Material): THREE.Group => {
+    const pivot = new THREE.Group();
+    pivot.position.set(x, y, 0);
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    m.position.y = -h / 2 + 0.02; m.castShadow = true;
+    pivot.add(m);
+    return pivot;
+  };
+  const armL = mkLimb(-0.4, 0.56, 0.18, 0.7, 0.2, shirt);
+  const armR = mkLimb(0.4, 0.56, 0.18, 0.7, 0.2, shirt);
+  const legL = mkLimb(-0.16, 0, 0.22, 0.88, 0.24, pants);
+  const legR = mkLimb(0.16, 0, 0.22, 0.88, 0.24, pants);
+  const weapon = new THREE.Group();
+  weapon.position.set(0, -0.68, 0.06);
+  armR.add(weapon);
+  hips.add(torso, pack, head, hair, armL, armR, legL, legR);
   const ring = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.78, 24), new THREE.MeshBasicMaterial({ color: 0xf7d37a, side: THREE.DoubleSide }));
   ring.rotation.x = -Math.PI / 2; ring.position.y = 0.18;
-  playerGroup.add(torso, pack, head, ring);
+  playerGroup.add(hips, ring);
+  Object.assign(playerRig, { hips, torso, head, hair, armL, armR, legL, legR, weapon });
 }
 scene.add(playerGroup);
+
+/** Vũ khí 3D trên tay phải theo state.equippedId — box đơn giản
+ *  theo họ vũ khí (lưỡi dài / cán dài / súng / cung), không bịa
+ *  item mới: mọi id đều có trong ITEMS. Tay không → không có mesh. */
+function refreshPlayerWeapon(): void {
+  const w = playerRig.weapon;
+  while (w.children.length > 0) w.remove(w.children[0]);
+  const id = state.equippedId;
+  if (!id) return;
+  const def = ITEMS[id];
+  if (!def || def.kind !== 'weapon') return;
+  const steel = new THREE.MeshLambertMaterial({ color: 0xb9c0c8 });
+  const darkSteel = new THREE.MeshLambertMaterial({ color: 0x6e7680 });
+  const wood = new THREE.MeshLambertMaterial({ color: 0x7a5230 });
+  const gunmetal = new THREE.MeshLambertMaterial({ color: 0x2c2f33 });
+  const add = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, rz = 0): void => {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(x, y, z); m.rotation.z = rz; m.castShadow = true;
+    w.add(m);
+  };
+  if (!def.melee) {
+    // Súng/cung: thân + nòng hướng về phía trước (+Z local của tay).
+    if (id === 'bow') {
+      add(new THREE.TorusGeometry(0.42, 0.03, 6, 12, Math.PI), wood, 0, -0.3, 0.1, Math.PI / 2);
+      add(new THREE.BoxGeometry(0.03, 0.84, 0.03), wood, 0, -0.3, 0.1);
+    } else {
+      const long = id === 'shotgun';
+      add(new THREE.BoxGeometry(0.09, 0.14, long ? 0.62 : 0.34), gunmetal, 0, -0.12, long ? 0.3 : 0.2);
+      add(new THREE.BoxGeometry(0.06, 0.06, long ? 0.5 : 0.26), darkSteel, 0, -0.08, long ? 0.62 : 0.42);
+      add(new THREE.BoxGeometry(0.07, 0.2, 0.1), wood, 0, -0.26, 0.02);
+    }
+    return;
+  }
+  // Cận chiến: cán + lưỡi (katana lưỡi dài mỏng, rìu đầu nặng,
+  // gậy/cán dài, dao ngắn).
+  const bladeLen = id === 'katana' ? 0.85 : id === 'spear' ? 0.5 : id === 'crowbar' ? 0.7 : id === 'bat' ? 0.75 : id === 'axe' ? 0.3 : id === 'bone_knife' || id === 'screwdriver' ? 0.3 : 0.45;
+  const handleLen = id === 'axe' ? 0.55 : id === 'spear' || id === 'crowbar' ? 0.7 : id === 'bat' ? 0.35 : 0.3;
+  if (id === 'axe') {
+    add(new THREE.BoxGeometry(0.07, handleLen, 0.07), wood, 0, -0.2 - handleLen / 2, 0);
+    add(new THREE.BoxGeometry(0.3, 0.2, 0.05), steel, 0, -0.2 - handleLen, 0.06);
+  } else if (id === 'bat') {
+    add(new THREE.CylinderGeometry(0.05, 0.07, 0.8, 8), wood, 0, -0.55, 0);
+  } else if (id === 'torch') {
+    add(new THREE.CylinderGeometry(0.04, 0.05, 0.5, 8), wood, 0, -0.35, 0);
+    add(new THREE.SphereGeometry(0.09, 8, 8), new THREE.MeshBasicMaterial({ color: 0xffa63d }), 0, -0.62, 0);
+  } else {
+    add(new THREE.BoxGeometry(0.06, handleLen, 0.06), wood, 0, -0.12 - handleLen / 2, 0);
+    add(new THREE.BoxGeometry(id === 'katana' ? 0.05 : 0.09, bladeLen, 0.03), steel, 0, -0.12 - handleLen - bladeLen / 2, 0);
+  }
+}
+
+/** Animation procedural cho rig player — chạy mỗi frame trong
+ *  animate (nhánh đi bộ): chân/tay đung đưa theo phase di chuyển,
+ *  cúi lén thì khom + bước ngắn, vung vũ khí thì tay phải chém,
+ *  cầm súng thì tay phải giơ ngang ngắm. */
+function updatePlayerRig(dt: number, moving: boolean, sprinting: boolean): void {
+  const r = playerRig;
+  const speed = moving ? (sprinting ? STEALTH3D.runSpeed : STEALTH3D.walkSpeed) * (sneaking ? STEALTH3D.speedMult : 1) : 0;
+  if (moving) walkPhase += dt * (2.2 + speed * 0.85);
+  const swing = Math.sin(walkPhase);
+  const amp = sneaking ? 0.32 : sprinting ? 0.85 : 0.55;
+  const crouch = sneaking ? 1 : 0;
+  r.hips.position.y = 0.92 - crouch * 0.16 + (moving ? Math.abs(Math.cos(walkPhase)) * 0.03 : 0);
+  r.hips.rotation.x = crouch * 0.28;
+  r.legL.rotation.x = moving ? swing * amp + crouch * 0.35 : crouch * 0.35;
+  r.legR.rotation.x = moving ? -swing * amp + crouch * 0.35 : crouch * 0.35;
+  const w = state.equippedId ? ITEMS[state.equippedId] : null;
+  const aimingGun = !!w && !w.melee;
+  if (state.slashTimer > 0) {
+    // Vung vũ khí: tay phải chém từ trên cao xuống (0.13s).
+    const p = 1 - state.slashTimer / 0.13;
+    r.armR.rotation.x = -2.1 + p * 2.9;
+    r.armR.rotation.z = -0.3;
+    r.armL.rotation.x = moving ? -swing * amp * 0.7 : 0;
+  } else if (aimingGun) {
+    // Giơ súng ngắm: tay phải ngang về phía trước, tay trái đỡ.
+    r.armR.rotation.x = -Math.PI / 2 + 0.08;
+    r.armR.rotation.z = 0;
+    r.armL.rotation.x = -Math.PI / 2 + 0.35;
+    r.armL.rotation.z = 0.35;
+  } else {
+    r.armR.rotation.x = moving ? -swing * amp * 0.7 + crouch * 0.5 : crouch * 0.5;
+    r.armR.rotation.z = 0;
+    r.armL.rotation.x = moving ? swing * amp * 0.7 + crouch * 0.5 : crouch * 0.5;
+    r.armL.rotation.z = 0;
+  }
+  // Vũ khí đổi → build lại mesh tay phải (chỉ khi đổi id).
+  if (lastWeaponId !== state.equippedId) {
+    lastWeaponId = state.equippedId;
+    refreshPlayerWeapon();
+  }
+}
+
+// Pillar A1: lén lút [Ctrl] là TOGGLE (bấm 1 lần bật, bấm nữa tắt).
+// Tốc ×0.56, bước chân ồn 8m → 3m, tầm nhìn zombie ×0.55 (xem
+// stealth3d.ts + zombieAi3d.ts). Shift (chạy) hoặc lên xe tự đứng
+// dậy — xem animate. Không lưu save (trạng thái phiên chơi).
+let sneaking = false;
+/** Bật/tắt lén lút — chỉ khi đang chơi, không lái xe. */
+function toggleSneak(): void {
+  if (gamePhase !== 'playing' || drivingVehicle) return;
+  sneaking = !sneaking;
+  showToast(sneaking ? '🤫 Lén lút — zombie khó thấy (tầm nhìn ×0.55), bước chân chỉ ồn 3m, tốc ×0.56' : '🚶 Hết lén lút');
+  syncHud();
+}
 
 // loop5-trader: mesh thương nhân — thân vàng hổ phách + mũ rộng vành +
 // vòng vàng đậm, khác hẳn NPC xanh lá chiêu mộ; ẩn khi thương nhân ở
@@ -564,13 +723,25 @@ const zombieAi = new ZombieAi3D();
 let carNoiseAcc = 0;
 /** Thời điểm (ms) có tiếng đập cửa/kính gần nhất — hiện moodle 8s. */
 let lastDoorBangAtMs = 0;
-const zombieMesh = new THREE.InstancedMesh(
+const zombieHeadMesh = new THREE.InstancedMesh(
+  new THREE.SphereGeometry(0.3, 8, 8),
+  new THREE.MeshLambertMaterial({ color: 0xffffff }),
+  MAX_ZOMBIES,
+);
+const zombieBodyMesh = new THREE.InstancedMesh(
   new THREE.CapsuleGeometry(0.36, 0.82, 5, 8),
   new THREE.MeshLambertMaterial({ color: 0xffffff }),
   MAX_ZOMBIES,
 );
-zombieMesh.castShadow = true;
-scene.add(zombieMesh);
+const zombieArmsMesh = new THREE.InstancedMesh(
+  new THREE.BoxGeometry(0.66, 0.18, 0.5),
+  new THREE.MeshLambertMaterial({ color: 0xffffff }),
+  MAX_ZOMBIES,
+);
+zombieHeadMesh.castShadow = true;
+zombieBodyMesh.castShadow = true;
+zombieArmsMesh.castShadow = true;
+scene.add(zombieHeadMesh, zombieBodyMesh, zombieArmsMesh);
 
 const Z_COLORS: Record<ZombieKind, THREE.Color> = {
   walker: new THREE.Color(0x5a7c4e),
@@ -3455,7 +3626,16 @@ function performAttack(shoveOnly = false): void {
       if ((dx * fx + dz * fz) / (dist || 1) > 0.25) {
         const kb = shoveOnly ? 2.4 : 1.1;
         const sk = 1 + (deep.skills.melee.level - 1) * 0.1;
-        damageZombie(zb, Math.round(dmg * state.meleeMult * sk), (dx / (dist || 1)) * kb, (dz / (dist || 1)) * kb);
+        // Pillar A1: đánh lén sau lưng ×1.6 (hướng mặt zombie lấy
+        // từ vận tốc; zombie đứng yên thì không tính sau lưng).
+        // dx/dz ở đây là vector người chơi → zombie nên phải đảo
+        // dấu mới thành vector zombie → người chơi.
+        // Không áp cho xô đẩy (shoveOnly chỉ hất văng, dmg cố định).
+        const fromBehind = !shoveOnly && isAttackFromBehind3d(zb.vx, zb.vz, -dx, -dz);
+        const baseDmg = Math.round(dmg * state.meleeMult * sk);
+        const finalDmg = fromBehind ? meleeDamageWithBackstab3d(baseDmg, true) : baseDmg;
+        damageZombie(zb, finalDmg, (dx / (dist || 1)) * kb, (dz / (dist || 1)) * kb);
+        if (fromBehind) showToast('🗡️ Đánh lén sau lưng ×1.6!');
         addXp('melee', shoveOnly ? 4 : 14);
         hit = true;
       }
@@ -5106,7 +5286,8 @@ function syncHud(): void {
 
   const wDef = state.equippedId ? ITEMS[state.equippedId] : null;
   const ammoTxt = wDef?.ammoId ? ` (${countItem(wDef.ammoId)})` : '';
-  hudWeapon.textContent = wDef ? `${wDef.name}${ammoTxt}` : 'Tay không';
+  // Pillar A1: HUD báo đang lén lút (cùng dòng vũ khí — luôn hiện).
+  hudWeapon.textContent = (wDef ? `${wDef.name}${ammoTxt}` : 'Tay không') + (sneaking ? ' · 🤫 Lén lút' : '');
   hudWeight.textContent = `${totalWeight().toFixed(1)}/${state.maxWeight.toFixed(1)} kg`;
   hudSerum.textContent = `${deep.serum}/3`;
   hudZ.textContent = String(zombies.filter((z) => z.alive).length);
@@ -6053,6 +6234,8 @@ window.addEventListener('keydown', (e) => {
   }
   if (e.code === 'KeyF') { toggleFlashlight(); }
   if (e.code === 'KeyM') toggleMapOverview();
+  // Pillar A1: lén lút [Ctrl] — TOGGLE (bấm 1 lần bật, bấm nữa tắt).
+  if (e.code === 'ControlLeft' || e.code === 'ControlRight') { toggleSneak(); }
   if (e.code === 'Space') { e.preventDefault(); performAttack(true); }
 });
 window.addEventListener('keyup', (e) => keys.delete(e.code));
@@ -6104,6 +6287,15 @@ initMobileTouch3D({
 const clock = new THREE.Clock();
 const dummy = new THREE.Object3D();
 const projVec = new THREE.Vector3();
+/** Ghi 1 instance vào 1 InstancedMesh zombie (đầu/thân/tay) — dùng
+ *  chung dummy để không cấp phát mỗi frame. */
+function setZombiePart(mesh: THREE.InstancedMesh, i: number, x: number, y: number, z: number, rx: number, ry: number, rz: number, s: number): void {
+  dummy.position.set(x, y, z);
+  dummy.rotation.set(rx, ry, rz);
+  dummy.scale.setScalar(s);
+  dummy.updateMatrix();
+  mesh.setMatrixAt(i, dummy.matrix);
+}
 let fpsAcc = 0, fpsFrames = 0, hudAcc = 0, streetAcc = 0;
 
 // --- Hourly tick (extracted, loop-autotest) ---------------------------
@@ -6481,6 +6673,8 @@ function animate(): void {
 
     // Driving OR walking
     if (drivingVehicle) {
+      // Pillar A1: lên xe tự đứng dậy khỏi lén lút.
+      if (sneaking) { sneaking = false; syncHud(); }
       // loop6-bicycle-speedo: joystick cảm ứng cũng lái được xe — trước
       // đây nhánh lái chỉ đọc `keys` nên trên điện thoại lên xe rồi đẩy
       // joystick cũng không đạp/chạy được (tốc độ kẹt 0, đồng hồ xe đạp
@@ -6574,18 +6768,23 @@ function animate(): void {
       if (keys.has('KeyA') || keys.has('ArrowLeft')) mx -= 1;
       if (keys.has('KeyD') || keys.has('ArrowRight')) mx += 1;
       const sprinting = keys.has('ShiftLeft') && state.stamina > 4 && (mx !== 0 || mz !== 0);
+      // Pillar A1: Shift chạy thì tự đứng dậy khỏi lén lút.
+      if (sprinting && sneaking) { sneaking = false; showToast('🚶 Đứng dậy chạy!'); syncHud(); }
       if (sprinting) state.stamina = Math.max(0, state.stamina - dt * (state.traits.includes('runner') ? 11 : 17));
       else state.stamina = Math.min(100, state.stamina + dt * 11);
       if (mx !== 0 || mz !== 0) {
         const len = Math.hypot(mx, mz); mx /= len; mz /= len;
         const sinT = Math.sin(cam.theta), cosT = Math.cos(cam.theta);
         const wx = mx * cosT + mz * sinT, wz = -mx * sinT + mz * cosT;
-        const spd = (sprinting ? 13 : 7.8) * (state.traits.includes('runner') ? 1.15 : 1.0);
+        // Pillar A1: tốc lén ×0.56 (đi 7.8 → 4.37 m/s).
+        const spd = moveSpeed3d({ sneaking, sprinting, runnerTrait: state.traits.includes('runner') });
         const [nx, nz] = moveAxisSeparated(player.x, player.z, wx, wz, spd * dt, (tx, tz) => isPlayerBlocked(currentMap!, tx, tz));
         player.x = nx; player.z = nz;
       }
       playerGroup.position.set(player.x, 0, player.z);
       playerGroup.rotation.y = player.yaw;
+      // Pillar A1: animation rig đi/chạy/cúi lén/vung vũ khí/giơ súng.
+      updatePlayerRig(dt, mx !== 0 || mz !== 0, sprinting);
     }
 
     // Cutaway 3D interior detection
@@ -6748,10 +6947,22 @@ function animate(): void {
     if (!debugFreezeZombies) zombieAi.tickHerds(dt);
     for (let i = 0; i < MAX_ZOMBIES; i++) {
       const zb = zombies[i];
-      if (!zb) { dummy.position.set(0, -50, 0); dummy.scale.setScalar(0.01); dummy.updateMatrix(); zombieMesh.setMatrixAt(i, dummy.matrix); continue; }
+      if (!zb) {
+        // Slot trống: giấu cả 3 phần dưới đất.
+        setZombiePart(zombieHeadMesh, i, 0, -50, 0, 0, 0, 0, 0.01);
+        setZombiePart(zombieBodyMesh, i, 0, -50, 0, 0, 0, 0, 0.01);
+        setZombiePart(zombieArmsMesh, i, 0, -50, 0, 0, 0, 0, 0.01);
+        continue;
+      }
       if (!zb.alive) {
-        dummy.position.set(zb.x, 0.22, zb.z); dummy.rotation.set(Math.PI / 2, zb.phase, 0); dummy.scale.setScalar(zb.scale);
-        dummy.updateMatrix(); zombieMesh.setMatrixAt(i, dummy.matrix); zombieMesh.setColorAt(i, Z_DEAD); continue;
+        // Xác nằm: thân + đầu + tay nằm ngang cạnh nhau.
+        setZombiePart(zombieBodyMesh, i, zb.x, 0.22, zb.z, Math.PI / 2, zb.phase, 0, zb.scale);
+        setZombiePart(zombieHeadMesh, i, zb.x + Math.sin(zb.phase) * 0.9, 0.22, zb.z + Math.cos(zb.phase) * 0.9, Math.PI / 2, zb.phase, 0, zb.scale);
+        setZombiePart(zombieArmsMesh, i, zb.x - Math.sin(zb.phase) * 0.9, 0.22, zb.z - Math.cos(zb.phase) * 0.9, Math.PI / 2, zb.phase, 0, zb.scale);
+        zombieHeadMesh.setColorAt(i, Z_DEAD);
+        zombieBodyMesh.setColorAt(i, Z_DEAD);
+        zombieArmsMesh.setColorAt(i, Z_DEAD);
+        continue;
       }
       if (zb.hitFlash > 0) zb.hitFlash -= dt;
       if (zb.atkCd > 0) zb.atkCd -= dt;
@@ -6763,7 +6974,7 @@ function animate(): void {
           keys.has('KeyW') || keys.has('KeyA') || keys.has('KeyS') || keys.has('KeyD') ||
           keys.has('ArrowUp') || keys.has('ArrowDown') || keys.has('ArrowLeft') || keys.has('ArrowRight') ||
           touchMoveX !== 0 || touchMoveZ !== 0);
-        const playerRunning = playerMoving && keys.has('ShiftLeft') && state.stamina > 4;
+        const playerRunning = playerMoving && !sneaking && keys.has('ShiftLeft') && state.stamina > 4;
         const step = zombieAi.step(i, zb, dt, {
           playerX: player.x,
           playerZ: player.z,
@@ -6771,6 +6982,8 @@ function animate(): void {
           bleeding: state.bleeding,
           playerMoving,
           playerRunning,
+          // Pillar A1: lén lút — tầm nhìn ×0.55, bước chân 8m → 3m.
+          playerSneaking: sneaking,
           playerInVehicle: !!drivingVehicle,
           // loop7-siege: bão thì zombie nghe bước chân giảm một nửa.
           hearingMult: stormWillHappen(state.day) ? STORM3D.hearingMult : 1,
@@ -6813,13 +7026,30 @@ function animate(): void {
           syncHud();
         }
       }
-      dummy.position.set(zb.x, 0.82 * zb.scale + Math.abs(Math.sin((debugFreezeZombies ? 0 : elapsed * 5) + zb.phase)) * 0.12, zb.z);
-      dummy.rotation.set(0, Math.atan2(zb.vx, zb.vz), 0); dummy.scale.setScalar(zb.scale);
-      dummy.updateMatrix(); zombieMesh.setMatrixAt(i, dummy.matrix);
-      zombieMesh.setColorAt(i, zb.hitFlash > 0 ? Z_FLASH : Z_COLORS[zb.kind]);
+      // Pillar A1: zombie 3 phần (đầu + thân khom + 2 tay giơ về
+      // phía trước) — 3 InstancedMesh, 3 draw call, tối đa 180 con,
+      // màu theo kind như cũ; nhún/lắc theo bước (phase).
+      const yaw = Math.atan2(zb.vx, zb.vz);
+      const bob = Math.abs(Math.sin((debugFreezeZombies ? 0 : elapsed * 5) + zb.phase)) * 0.12;
+      const stepSwing = Math.sin((debugFreezeZombies ? 0 : elapsed * 5) + zb.phase) * 0.1;
+      const fwdX = Math.sin(yaw), fwdZ = Math.cos(yaw);
+      const col = zb.hitFlash > 0 ? Z_FLASH : Z_COLORS[zb.kind];
+      // Thân khom về trước (nghiêng 0.22 rad) + nhún theo bước.
+      setZombiePart(zombieBodyMesh, i, zb.x, (0.78 * zb.scale) + bob, zb.z, 0.22, yaw, 0, zb.scale);
+      // Đầu hơi chúi về trước theo thân.
+      setZombiePart(zombieHeadMesh, i, zb.x + fwdX * 0.14 * zb.scale, (1.42 * zb.scale) + bob, zb.z + fwdZ * 0.14 * zb.scale, 0.35, yaw, 0, zb.scale);
+      // 2 tay giơ thẳng về phía trước, lắc nhẹ theo bước.
+      setZombiePart(zombieArmsMesh, i, zb.x + fwdX * 0.48 * zb.scale, (1.02 * zb.scale) + bob * 0.5 + stepSwing * 0.3, zb.z + fwdZ * 0.48 * zb.scale, 0, yaw, 0, zb.scale);
+      zombieHeadMesh.setColorAt(i, col);
+      zombieBodyMesh.setColorAt(i, col);
+      zombieArmsMesh.setColorAt(i, col);
     }
-    zombieMesh.instanceMatrix.needsUpdate = true;
-    if (zombieMesh.instanceColor) zombieMesh.instanceColor.needsUpdate = true;
+    zombieHeadMesh.instanceMatrix.needsUpdate = true;
+    zombieBodyMesh.instanceMatrix.needsUpdate = true;
+    zombieArmsMesh.instanceMatrix.needsUpdate = true;
+    if (zombieHeadMesh.instanceColor) zombieHeadMesh.instanceColor.needsUpdate = true;
+    if (zombieBodyMesh.instanceColor) zombieBodyMesh.instanceColor.needsUpdate = true;
+    if (zombieArmsMesh.instanceColor) zombieArmsMesh.instanceColor.needsUpdate = true;
 
     // loop10-dog: chó đi theo / lang thang / bỏ chạy + sủa báo zombie
     // + zombie cắn chó (chạy sau vòng zombie để alertZombies của
@@ -7456,6 +7686,7 @@ function autotestCleanup(): void {
   closeAllModals();
   if (drivingVehicle) toggleVehicle();
   keys.clear();
+  sneaking = false;
   debugGod = true;
   debugFreezeZombies = true;
   debugFreezeTime = false;
@@ -8156,6 +8387,90 @@ async function autotestDog(): Promise<AutotestOutcome> {
   return atOk(`thuần sau ${feeds} lần cho ăn, đi theo (${distBefore.toFixed(1)}m → ${distAfter.toFixed(1)}m), túi 4 kg gửi/lấy đúng, sủa báo zombie, theo qua Phố Cổ, đói 0 bỏ đi`);
 }
 
+/** Pillar A1: rig khớp + zombie 3 phần + lén lút [Ctrl] (toggle).
+ *  Dùng đúng hàm thật: toggleSneak, moveSpeed3d, zombieAi.step,
+ *  performAttack (katana khởi đầu). */
+async function autotestStealth(): Promise<AutotestOutcome> {
+  const approx = (a: number, b: number): boolean => Math.abs(a - b) < 1e-9;
+  // 1) Số liệu pin trong STEALTH3D.
+  if (!approx(STEALTH3D.speedMult, 0.56)) return atFail(`STEALTH3D.speedMult = ${STEALTH3D.speedMult}, mong đợi 0.56`);
+  if (!approx(STEALTH3D.sightMult, 0.55)) return atFail(`STEALTH3D.sightMult = ${STEALTH3D.sightMult}, mong đợi 0.55`);
+  if (!approx(STEALTH3D.backstabMult, 1.6)) return atFail(`STEALTH3D.backstabMult = ${STEALTH3D.backstabMult}, mong đợi 1.6`);
+  if (footstepNoiseRadius3d(8, true) !== 3) return atFail(`bước chân lén ồn ${footstepNoiseRadius3d(8, true)}m, mong đợi 3m`);
+  if (footstepNoiseRadius3d(8, false) !== 8) return atFail(`bước chân thường ồn ${footstepNoiseRadius3d(8, false)}m, mong đợi 8m`);
+  if (!approx(sightRange3d(false, true), 15.4)) return atFail(`tầm nhìn ngày khi lén ${sightRange3d(false, true)}m, mong đợi 15.4m`);
+  if (!approx(sightRange3d(false, false), 28)) return atFail(`tầm nhìn ngày thường ${sightRange3d(false, false)}m, mong đợi 28m`);
+  // 2) Tốc độ: đi 7.8 → lén 4.368, chạy 13.
+  if (!approx(moveSpeed3d({ sneaking: true, sprinting: false, runnerTrait: false }), 7.8 * 0.56)) return atFail(`tốc lén ${moveSpeed3d({ sneaking: true, sprinting: false, runnerTrait: false })} m/s, mong đợi ${7.8 * 0.56}`);
+  if (!approx(moveSpeed3d({ sneaking: false, sprinting: false, runnerTrait: false }), 7.8)) return atFail('tốc đi thường không còn 7.8 m/s');
+  if (!approx(moveSpeed3d({ sneaking: false, sprinting: true, runnerTrait: false }), 13)) return atFail('tốc chạy không còn 13 m/s');
+  // 3) Rig player có khớp + vũ khí trên tay (katana khởi đầu).
+  if (!playerRig.armL || !playerRig.armR || !playerRig.legL || !playerRig.legR || !playerRig.head || !playerRig.weapon) return atFail('playerRig thiếu khớp (tay/chân/đầu/vũ khí)');
+  if (playerGroup.children.length < 2) return atFail('playerGroup không còn rig + vòng vàng');
+  updatePlayerRig(0.05, false, false);
+  if (state.equippedId !== 'katana') return atFail(`đang cầm ${state.equippedId ?? 'tay không'} thay vì katana khởi đầu`);
+  if (playerRig.weapon.children.length === 0) return atFail('katana khởi đầu mà tay phải không có mesh vũ khí');
+  // 4) Zombie 3 phần trong scene, đúng 180 slot mỗi mesh.
+  if (!scene.children.includes(zombieHeadMesh) || !scene.children.includes(zombieBodyMesh) || !scene.children.includes(zombieArmsMesh)) return atFail('thiếu 1 trong 3 mesh zombie (đầu/thân/tay) trong scene');
+  if (zombieHeadMesh.count !== 180 || zombieBodyMesh.count !== 180 || zombieArmsMesh.count !== 180) return atFail(`số slot zombie: đầu ${zombieHeadMesh.count} / thân ${zombieBodyMesh.count} / tay ${zombieArmsMesh.count}, mong đợi 180 mỗi mesh`);
+  // 5) Toggle lén lút [Ctrl] + HUD báo trạng thái.
+  if (sneaking) return atFail('mới vào game mà sneaking đã true');
+  toggleSneak();
+  if (!sneaking) return atFail('toggleSneak() mà sneaking vẫn false');
+  if (!hudWeapon.textContent.includes('Lén lút')) return atFail('đang lén mà HUD vũ khí không hiện "Lén lút"');
+  toggleSneak();
+  if (sneaking) return atFail('toggleSneak() lần 2 mà sneaking vẫn true (phải là toggle)');
+  // 6) Tầm nhìn: zombie cách 20m, mặt hướng về người chơi (slot 0
+  // mới reset có hướng mặt +X — đặt zombie ở phía −X của người chơi
+  // để người chơi nằm đúng trong nón nhìn 120°). Ban ngày tầm nhìn
+  // thường 28m (thấy) nhưng lén chỉ 15.4m (không thấy).
+  if (timeMode !== 'day') return atFail(`test tầm nhìn cần ban ngày, đang là ${timeMode}`);
+  debugClearZombies();
+  await autotestFrames(2);
+  const zb: Zombie3D = { x: player.x - 20, z: player.z, vx: 0, vz: 0, hp: 70, maxHp: 70, speed: 3.0, kind: 'walker', scale: 1.0, alive: true, hitFlash: 0, atkCd: 0, phase: 0 };
+  zombies.push(zb);
+  const aiWorld = (sneak: boolean) => ({
+    playerX: player.x, playerZ: player.z, night: false, bleeding: false,
+    playerMoving: false, playerRunning: false, playerSneaking: sneak,
+    playerInVehicle: false, hearingMult: 1,
+    isBlocked: (x: number, z: number): boolean => isZombieBlocked(currentMap!, x, z),
+    doorNear: (x: number, z: number) => zombieDoorNear(currentMap!, x, z),
+    doorPlanks: (bIdx: number): number => interiorMgr.barricades.get(bIdx) ?? 0,
+    windowPlanks: (bIdx: number): number => interiorMgr.windowBarricades.get(bIdx) ?? 0,
+    doorPos: (bIdx: number) => zombieDoorPos(currentMap!, bIdx),
+    wallTarget: (x: number, z: number) => zombieWallTarget(currentMap!, x, z),
+  });
+  const rSneak = zombieAi.step(0, zb, 0.05, aiWorld(true), zombies);
+  if (rSneak.state === 'chase') { zombies.splice(zombies.indexOf(zb), 1); return atFail('zombie cách 20m vẫn đuổi khi người chơi lén (tầm nhìn lén phải là 15.4m)'); }
+  const rSeen = zombieAi.step(0, zb, 0.05, aiWorld(false), zombies);
+  if (rSeen.state !== 'chase') { zombies.splice(zombies.indexOf(zb), 1); return atFail(`zombie cách 20m không đuổi khi người chơi đứng thẳng (state=${rSeen.state}, mong đợi chase — tầm nhìn thường 28m)`); }
+  zombies.splice(zombies.indexOf(zb), 1);
+  // 7) Đánh lén sau lưng ×1.6 qua đúng performAttack (katana 70).
+  // Người chơi quay yaw 0 (hướng +Z); zombie đứng trước mặt (+Z),
+  // mặt quay +Z (quay lưng về người chơi) → sau lưng.
+  player.yaw = 0;
+  playerGroup.rotation.y = 0;
+  const zb2: Zombie3D = { x: player.x, z: player.z + 2.0, vx: 0, vz: 1, hp: 300, maxHp: 300, speed: 3.0, kind: 'walker', scale: 1.0, alive: true, hitFlash: 0, atkCd: 0, phase: 0 };
+  zombies.push(zb2);
+  state.atkCd = 0; state.stamina = 100;
+  performAttack(false);
+  await autotestFrames(2);
+  const backDmg = 300 - zb2.hp;
+  if (backDmg !== Math.round(70 * 1.6)) { zombies.splice(zombies.indexOf(zb2), 1); return atFail(`đánh sau lưng gây ${backDmg} dmg, mong đợi ${Math.round(70 * 1.6)} (katana 70 ×1.6)`); }
+  // Mặt đối mặt → không nhân hệ số. (Đặt lại yaw ngay trước đòn:
+  // animate() ở camMode follow xoay player.yaw theo chuột mỗi frame
+  // nên yaw đã lệch sau autotestFrames ở trên.)
+  zb2.hp = 300; zb2.x = player.x; zb2.z = player.z + 2.0; zb2.vx = 0; zb2.vz = -1;
+  player.yaw = 0; playerGroup.rotation.y = 0;
+  state.atkCd = 0; state.stamina = 100;
+  performAttack(false);
+  await autotestFrames(2);
+  const frontDmg = 300 - zb2.hp;
+  zombies.splice(zombies.indexOf(zb2), 1);
+  if (frontDmg !== 70) return atFail(`đánh mặt đối mặt gây ${frontDmg} dmg, mong đợi 70 (không ×1.6)`);
+  return atOk('rig đủ khớp + katana trên tay, zombie 3 mesh ×180 slot, tốc lén 4.37 m/s, tầm nhìn lén 15.4m (20m không thấy, đứng thẳng thấy), đánh sau lưng 112 dmg / mặt đối mặt 70 dmg');
+}
+
 /** loop10-autosave: tick định kỳ ghi đúng state hiện tại + không giật,
  *  đổi quận được lưu, ẩn tab lưu ngay, load lại từ save qua đúng
  *  đường Tiếp tục khôi phục vị trí/túi/ngày, chết + chơi mới không
@@ -8262,6 +8577,7 @@ const AUTOTESTS: Record<string, () => Promise<AutotestOutcome>> = {
   door: autotestDoor,
   dog: autotestDog,
   autosave: autotestAutosave,
+  stealth: autotestStealth,
 };
 
 async function runAutotest(param: string): Promise<void> {

@@ -1103,6 +1103,17 @@ if (autotest3d.status !== 0) {
   failed = true;
   console.log(`!! check_autotest3d.mjs FAILED (exit ${autotest3d.status})`);
 }
+// Pillar A1 (phase 2): nhân vật có khớp + zombie 3 phần + lén lút
+// [Ctrl] (tốc ×0.56, bước chân ồn 8m → 3m, tầm nhìn zombie ×0.55,
+// đánh lén sau lưng ×1.6). Fail-on-old: FAILS on master 580b6ea (no
+// stealth3d.ts, player vẫn capsule, zombie vẫn 1 InstancedMesh,
+// phím Ctrl trống).
+console.log('\n=== check_a1rig3d.mjs ===');
+const a1rig3d = spawnSync(process.execPath, ['scripts/check_a1rig3d.mjs'], { stdio: 'inherit' });
+if (a1rig3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_a1rig3d.mjs FAILED (exit ${a1rig3d.status})`);
+}
 // loop10-autosave: autosave định kỳ 20s + lưu khi ẩn/đóng tab +
 // chỉ báo HUD giờ lưu gần nhất; không đổi key/version save, không
 // hồi sinh save sau chết/thắng/chơi mới. Fail-on-old: FAILS on
