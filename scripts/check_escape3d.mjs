@@ -305,7 +305,12 @@ assert(main.includes('triggerHelicopter(player.x, player.z, { durationSec: RADIO
 // [E] bước 0c: escape phải đứng NGAY SAU nhiệm vụ radio (0b), TRƯỚC NPC (1).
 // S4: order lives in the registry priorities — prompt and handler
 // read the same table, so they cannot diverge.
-const regPairs = [...main.matchAll(/id: '([a-z-]+)', priority: (\d+)/g)].map((m) => [m[1], Number(m[2])]);
+// S6b: the npc entry lives in barter3d.ts — merge both tables.
+const barter = readFileSync('src/renderer3d/barter3d.ts', 'utf8');
+const regPairs = [
+  ...main.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+  ...barter.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+].map((m) => [m[1], Number(m[2])]);
 const pri = (id) => regPairs.find(([i]) => i === id)?.[1] ?? -1;
 assert(pri('radioquest') === 5 && pri('escape') === 6 && pri('npc') === 10,
   '[E] registry must order radio quest (5) -> escape (6) -> recruit NPC (10)');

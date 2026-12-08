@@ -58,6 +58,7 @@ const {
   trunkAdd,
   trunkRemove,
   Vehicle3DManager,
+  tryVehicleInteract3D,
 } = M;
 const mainSrc = readFileSync('src/renderer3d/main3d.ts', 'utf8');
 const vehSrc = readFileSync('src/renderer3d/vehicles3d.ts', 'utf8');
@@ -252,9 +253,9 @@ check('vehicles3d: starter vehicle always has a key', /starter\s*\?\s*\{[^}]*has
 check('main3d: V checks dead engine/body first', /isVehicleDead\(v\)/.test(mainSrc) && /hỏng động cơ \(0%\)/.test(mainSrc), 'no dead check');
 check('main3d: V blocks a keyless car until hotwired', /needsHotwire\(v\)/.test(mainSrc) && /không có chìa khóa/.test(mainSrc), 'no key gate');
 check('main3d: V starts the engine (battery cost)', /startEngine\(v\)/.test(mainSrc), 'no startEngine call');
-check('main3d: E near a keyless car hotwires it', /needsHotwire\(nearVeh\)/.test(mainSrc) && /tryHotwire\(nearVeh\)/.test(mainSrc), 'no E hotwire');
+check('vehicles3d: E near a keyless car hotwires it', /needsHotwire\(v\)/.test(vehSrc) && /host\.hotwire\(v\)/.test(vehSrc) && /hotwire: \(v\) => tryHotwire\(v\)/.test(mainSrc), 'no E hotwire');
 check('main3d: hotwire failure makes noise that pulls zombies', /tryHotwire/.test(mainSrc) && /emitNoise\(player\.x, player\.z, NOISE_RADIUS_3D\.car, zombies(, \{ zombieIndex \})?\)/.test(mainSrc), 'silent hotwire failure');
-check('main3d: E near a keyed car opens the vehicle menu', /openVehicleModal\(nearVeh\)/.test(mainSrc), 'no vehicle menu');
+check('vehicles3d: E near a keyed car opens the vehicle menu', /host\.openModal\(v\)/.test(vehSrc) && /openModal: \(v\) => openVehicleModal\(v\)/.test(mainSrc), 'no vehicle menu');
 check('main3d: repair spends scrap + grants mechanics XP', /repairPart\(v, part, deep\.skills\.mechanics\.level, countItem\('scrap'\)\)/.test(mainSrc) && /addXp\('mechanics', r\.xp\)/.test(mainSrc), 'no repair wiring');
 check('main3d: battery swap wired', /replaceBattery\(v, deep\.skills\.mechanics\.level, countItem\('scrap'\)\)/.test(mainSrc), 'no battery swap');
 check('main3d: trunk open/store/take wired', /data-open-trunk/.test(mainSrc) && /trunkAdd\(v\.trunk/.test(mainSrc) && /trunkRemove\(v\.trunk/.test(mainSrc), 'no trunk UI');
@@ -267,7 +268,71 @@ check('main3d: save stores the `vehicles` field', /vehicles: vehicleMgr\.seriali
 check('main3d: load restores the `vehicles` field', /vehicleMgr\.applySave\(restore\.vehicles\)/.test(mainSrc), 'vehicles not loaded');
 check('main3d: no save version bump', /v: 5/.test(mainSrc), 'save version changed');
 check('main3d: HUD shows full condition while driving', /Thân \$\{Math\.round\(drivingVehicle\.body\)\}.*Máy \$\{Math\.round\(drivingVehicle\.engine\)\}.*Ắc-quy \$\{Math\.round\(drivingVehicle\.battery\)\}.*Lốp \$\{Math\.round\(drivingVehicle\.tires\)\}/.test(mainSrc), 'no HUD condition');
-check('main3d: prompt near a car shows condition + key state', /Kích điện/.test(mainSrc) && /Sửa xe \/ Mở cốp \/ Hút xăng/.test(mainSrc), 'no prompt');
+check('vehicles3d: prompt near a car shows condition + key state', /Kích điện/.test(vehSrc) && /Sửa xe \/ Mở cốp \/ Hút xăng/.test(vehSrc), 'no prompt');
+check('S6b: vehicle entry lives in vehicles3d.ts (registerVehicleInteracts), called at boot in main3d.ts',
+  vehSrc.includes('export function registerVehicleInteracts()') &&
+  vehSrc.includes("id: 'vehicle', priority: 70") &&
+  mainSrc.includes('registerVehicleInteracts();') &&
+  !mainSrc.includes('function tryVehicleInteract('), '');
+// --- S6b: tryVehicleInteract3D with a mock host ------------------------------
+// The moved [E] action runs in node against a fake world: one parked
+// car, no driving. No browser, no main3d.
+{
+  const makeCar = (over = {}) => ({
+    id: 1, kind: over.kind ?? 'car', name: over.name ?? 'Xe máy cũ',
+    x: 1, z: 0, yaw: 0, speed: 0, fuel: 50,
+    body: 80, engine: 80, battery: 80, tires: 80,
+    hasKey: over.hasKey ?? false, hotwired: over.hotwired ?? false,
+    trunk: [], engineOff: false,
+  });
+  const makeWorld = (over = {}) => {
+    const state = { hotwired: null, opened: null };
+    const car = over.car ?? makeCar(over);
+    const host = {
+      nearestVehicle: (_x, _z) => ('vehicle' in over ? over.vehicle : car),
+      driving: () => over.driving ?? false,
+      condText: () => 'Thân 80%',
+      hotwire: (v) => { state.hotwired = v; },
+      openModal: (v) => { state.opened = v; },
+    };
+    const ctx = {
+      px: 0, pz: 0, floor: 0, day: 1, gameMinutes: 600, nowMs: 0,
+      fishing: null, shiftHeld: false,
+      countItem: () => 0,
+      vehicle: host,
+    };
+    return { car, host, ctx, state };
+  };
+  // Keyless car: [E] hotwires it (no menu yet).
+  const w1 = makeWorld();
+  check('S6b tryVehicleInteract3D: keyless car -> hotwire, no menu',
+    tryVehicleInteract3D(w1.ctx) === true && w1.state.hotwired === w1.car && w1.state.opened === null, '');
+  // Keyed car: [E] opens the vehicle menu.
+  const w2 = makeWorld({ hasKey: true });
+  check('S6b tryVehicleInteract3D: keyed car -> opens the vehicle menu',
+    tryVehicleInteract3D(w2.ctx) === true && w2.state.opened === w2.car && w2.state.hotwired === null, '');
+  // Already hotwired: [E] opens the menu, no second hotwire.
+  const w3 = makeWorld({ hotwired: true });
+  check('S6b tryVehicleInteract3D: hotwired car -> opens the menu',
+    tryVehicleInteract3D(w3.ctx) === true && w3.state.opened === w3.car && w3.state.hotwired === null, '');
+  // Bicycle (never needs a key — real spawns always set hasKey: true,
+  // "lên xe là đạp"): [E] opens the menu.
+  const w4 = makeWorld({ kind: 'bicycle', name: 'Xe đạp', hasKey: true });
+  check('S6b tryVehicleInteract3D: bicycle -> opens the menu (no key)',
+    tryVehicleInteract3D(w4.ctx) === true && w4.state.opened === w4.car, '');
+  // Driving: [E] is blocked entirely.
+  const w5 = makeWorld({ driving: true });
+  check('S6b tryVehicleInteract3D: driving -> false, nothing happens',
+    tryVehicleInteract3D(w5.ctx) === false && w5.state.opened === null && w5.state.hotwired === null, '');
+  // No car near: nothing to do.
+  const w6 = makeWorld({ vehicle: null });
+  check('S6b tryVehicleInteract3D: no car near -> false',
+    tryVehicleInteract3D(w6.ctx) === false, '');
+  // No host (entry without ctx.vehicle): nothing to do.
+  const w7 = makeWorld();
+  check('S6b tryVehicleInteract3D: no host -> false',
+    tryVehicleInteract3D({ ...w7.ctx, vehicle: undefined }) === false, '');
+}
 check('main3d: vehicle modal is in ALL_MODALS', /ALL_MODALS = \[modalInv, modalLoot, modalVehicle,/.test(mainSrc), 'modal not registered');
 check('main3d: siphon still works from the vehicle menu', /siphonAmount\(v\.fuel\)/.test(mainSrc), 'siphon lost');
 check('index.html: vehicle modal exists', /id="modal-vehicle"/.test(indexSrc) && /id="vehicle-body"/.test(indexSrc) && /id="vehicle-title"/.test(indexSrc), 'no modal-vehicle');

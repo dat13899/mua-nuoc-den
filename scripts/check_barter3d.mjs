@@ -51,8 +51,10 @@ const {
   rollNpcStock3D,
   serializeNpcBarter3D,
   deserializeNpcBarter3D,
+  tryNpcInteract3D,
 } = M;
 const mainSrc = readFileSync('src/renderer3d/main3d.ts', 'utf8');
+const barterSrc = readFileSync('src/renderer3d/barter3d.ts', 'utf8');
 const indexSrc = readFileSync('index.html', 'utf8');
 const checkAllSrc = readFileSync('scripts/check_all.mjs', 'utf8');
 
@@ -196,10 +198,68 @@ check('fair: 100 vs 120 passes (16.7% diff)', barterVerdict([{ id: 'scrap', qty:
 check('main3d: imports barter3d module', /from '\.\/barter3d'/.test(mainSrc), 'no barter3d import');
 check('main3d: barter modal is in ALL_MODALS', /modalBarter/.test(mainSrc) && /ALL_MODALS = \[.*modalBarter/.test(mainSrc), 'modalBarter not registered');
 check('main3d: [E] on recruited NPC opens barter modal', /openBarterModal\(ni\)/.test(mainSrc), 'no openBarterModal call in tryInteractE');
-check('main3d: unrecruited NPC still recruits on [E]', /Đã chiêu mộ/.test(mainSrc) && /n\.recruited = true/.test(mainSrc), 'recruit path changed');
-check('main3d: prompt shows barter for recruited NPC', /Trao đổi với/.test(mainSrc), 'no barter prompt');
-check('main3d: prompt still shows recruit for unrecruited NPC', /Chiêu mộ/.test(mainSrc), 'no recruit prompt');
-check('main3d: refused NPC shows refusal toast, no modal', /vẫn giận vụ ép giá/.test(mainSrc), 'no refusal toast');
+check('main3d: unrecruited NPC still recruits on [E]', /Đã chiêu mộ/.test(barterSrc) && /n\.recruited = true/.test(barterSrc), 'recruit path changed');
+check('main3d: prompt shows barter for recruited NPC', /Trao đổi với/.test(barterSrc), 'no barter prompt');
+check('main3d: prompt still shows recruit for unrecruited NPC', /Chiêu mộ/.test(barterSrc), 'no recruit prompt');
+check('main3d: refused NPC shows refusal toast, no modal', /vẫn giận vụ ép giá/.test(barterSrc), 'no refusal toast');
+check('S6b: npc entry lives in barter3d.ts (registerNpcInteracts), called at boot in main3d.ts',
+  barterSrc.includes('export function registerNpcInteracts()') &&
+  barterSrc.includes("id: 'npc', priority: 10") &&
+  mainSrc.includes('registerNpcInteracts();') &&
+  !mainSrc.includes('function tryNpcInteract('), '');
+// --- S6b: tryNpcInteract3D with a mock host ---------------------------------
+// The moved [E] action runs in node against a fake world: one NPC,
+// one barter state, toast sink. No browser, no main3d.
+{
+  const makeWorld = (over = {}) => {
+    const toasts = [];
+    const state = { opened: null, chimed: 0, hud: 0 };
+    const npc = { name: 'Anh Minh', x: 1, z: 0, yaw: 0, recruited: over.recruited ?? false, shootCd: 0, mesh: null };
+    const bs = { trust: over.trust ?? 20, refusedUntilDay: over.refusedUntilDay ?? 0, unfairAttempts: 0, rareGiven: false, stock: [] };
+    const host = {
+      npcInReach: (_x, _z) => ('npc' in over ? over.npc : { npc, index: 0 }),
+      barterState: (_i) => bs,
+      openBarter: (i) => { state.opened = i; },
+      chime: () => { state.chimed++; },
+      toast: (m) => { toasts.push(m); },
+      syncHud: () => { state.hud++; },
+    };
+    const ctx = {
+      px: 0, pz: 0, floor: 0, day: over.day ?? 1, gameMinutes: 600, nowMs: 0,
+      fishing: null, shiftHeld: false,
+      countItem: () => 0,
+      npc: host,
+    };
+    return { toasts, npc, bs, host, ctx, state };
+  };
+  // Unrecruited NPC: recruits, chimes, toasts, syncs HUD.
+  const w1 = makeWorld();
+  check('S6b tryNpcInteract3D: unrecruited NPC recruits on [E]',
+    tryNpcInteract3D(w1.ctx) === true && w1.npc.recruited === true &&
+    w1.state.chimed === 1 && w1.state.hud === 1 &&
+    w1.toasts.some((m) => m.includes('Đã chiêu mộ Anh Minh')), '');
+  // Recruited NPC, not refusing: opens the barter modal.
+  const w2 = makeWorld({ recruited: true });
+  check('S6b tryNpcInteract3D: recruited NPC opens the barter modal',
+    tryNpcInteract3D(w2.ctx) === true && w2.state.opened === 0, '');
+  // Recruited NPC refusing until day 3 (today is day 2): refusal toast, no modal.
+  const w3 = makeWorld({ recruited: true, refusedUntilDay: 3, day: 2 });
+  check('S6b tryNpcInteract3D: refusing NPC shows the refusal toast, no modal',
+    tryNpcInteract3D(w3.ctx) === true && w3.state.opened === null &&
+    w3.toasts.some((m) => m.includes('vẫn giận vụ ép giá') && m.includes('ngày 4')), '');
+  // Refusal expired (today is day 4): modal opens again.
+  const w4 = makeWorld({ recruited: true, refusedUntilDay: 3, day: 4 });
+  check('S6b tryNpcInteract3D: refusal expired -> barter modal opens',
+    tryNpcInteract3D(w4.ctx) === true && w4.state.opened === 0, '');
+  // No NPC near: nothing to do.
+  const w5 = makeWorld({ npc: null });
+  check('S6b tryNpcInteract3D: no NPC near -> false',
+    tryNpcInteract3D(w5.ctx) === false, '');
+  // No host (entry without ctx.npc): nothing to do.
+  const w6 = makeWorld();
+  check('S6b tryNpcInteract3D: no host -> false',
+    tryNpcInteract3D({ ...w6.ctx, npc: undefined }) === false, '');
+}
 check('main3d: barter saved in saveGame', /npcBarter: serializeNpcBarter3D/.test(mainSrc), 'barter not saved');
 check('main3d: barter restored on load', /deserializeNpcBarter3D\(restore\.npcBarter/.test(mainSrc), 'barter not restored');
 check('main3d: trade button wired to doBarterTrade', /btn-barter-trade.*doBarterTrade/.test(mainSrc), 'trade button not wired');

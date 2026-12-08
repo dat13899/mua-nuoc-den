@@ -36,6 +36,9 @@
 //   (index 0-2, khớp recruitedNpcs); save cũ không có thì mặc
 //   định trust 20 + túi roll mới — không bump version (v5 giữ).
 
+import { registerInteract, type InteractCtx } from './interact3d';
+import type { AllyNPC3D } from './world3d';
+
 export type NpcBarterRole = 'veteran' | 'medic' | 'mechanic';
 
 export interface BarterStack {
@@ -404,4 +407,89 @@ export function deserializeNpcBarter3D(raw: unknown, count: number, rand: () => 
     });
   }
   return out;
+}
+
+// --- NPC [E] entry (S6b) ------------------------------------------------------
+// S6b: entry 'npc' sống ở đây, đăng ký ở boot trong main3d.ts
+// (registerNpcInteracts) — thay cho entry inline trong
+// registerAllInteracts() + tryNpcInteract() cũ ở main3d.ts.
+// Logic giữ nguyên từng nhánh: chưa chiêu mộ thì chiêu mộ, đã
+// chiêu mộ mà đang giận (ép giá) thì toast từ chối, còn lại mở
+// modal trao đổi. Mọi thứ main3d sở hữu (NPC trong quận, trạng
+// thái barter, modal) đi qua NpcInteractHost gắn trên
+// InteractCtx — module này vẫn thuần, không import main3d,
+// không chạm DOM/THREE.
+
+/** Những gì logic NPC cần từ thế giới game — main3d bind 1 lần ở
+ *  boot (npcHost) và gắn vào InteractCtx; check node dùng mock
+ *  host để chạy tryNpcInteract3D mà không cần browser. */
+export interface NpcInteractHost {
+  /** NPC đồng hành đầu tiên trong tầm BARTER3D.interactReach
+   *  (theo thứ tự spawn, như find cũ), kèm index trong danh sách. */
+  npcInReach(x: number, z: number): { npc: AllyNPC3D; index: number } | null;
+  /** Trạng thái barter của NPC thứ index (undefined nếu chưa có). */
+  barterState(index: number): NpcBarterState | undefined;
+  /** Mở modal trao đổi với NPC thứ index (openBarterModal ở main3d). */
+  openBarter(index: number): void;
+  chime(): void;
+  toast(msg: string): void;
+  syncHud(): void;
+}
+
+/** Hành động [E] của NPC — dùng chung cho entry registry và
+ *  autotest (đường chạy thật). Trả true khi đã chiêu mộ / báo
+ *  từ chối / mở modal barter; false khi không có NPC ở đây. */
+export function tryNpcInteract3D(ctx: InteractCtx): boolean {
+  const host = ctx.npc;
+  if (!host) return false;
+  const found = host.npcInReach(ctx.px, ctx.pz);
+  if (!found) return false;
+  const { npc: n, index: ni } = found;
+  if (!n.recruited) {
+    n.recruited = true;
+    host.chime();
+    host.toast(`🤝 Đã chiêu mộ ${n.name}!`);
+    host.syncHud();
+    return true;
+  }
+  const bs = host.barterState(ni);
+  if (bs && isNpcRefusing(bs, ctx.day)) {
+    host.toast(`😤 ${n.name} vẫn giận vụ ép giá hôm trước — quay lại ngày ${bs.refusedUntilDay + 1} nhé.`);
+    return true;
+  }
+  host.openBarter(ni);
+  return true;
+}
+
+/** Đăng ký entry 'npc' vào registry [E] (gọi 1 lần ở boot trong
+ *  main3d.ts, thay cho entry inline cũ trong registerAllInteracts).
+ *  Priority 10, radius BARTER3D.interactReach, group 'companion'
+ *  — giữ nguyên thứ tự thật (sau trader/radioquest/escape, trước
+ *  dog 15). */
+export function registerNpcInteracts(): void {
+  registerInteract({
+    id: 'npc', priority: 10, group: 'companion', radius: BARTER3D.interactReach,
+    find: (ctx) => {
+      const host = ctx.npc;
+      if (!host) return null;
+      const found = host.npcInReach(ctx.px, ctx.pz);
+      if (!found) return null;
+      return { id: `npc:${found.index}`, dist: Math.hypot(found.npc.x - ctx.px, found.npc.z - ctx.pz), data: found };
+    },
+    prompt: (_t, ctx) => {
+      const host = ctx.npc;
+      if (!host) return null;
+      const found = host.npcInReach(ctx.px, ctx.pz);
+      if (!found) return null;
+      const { npc: n, index: ni } = found;
+      const bs = host.barterState(ni);
+      return n.recruited
+        ? (bs && isNpcRefusing(bs, ctx.day)
+          ? `😤 ${n.name} đang từ chối đổi đồ (ép giá) — quay lại ngày ${bs.refusedUntilDay + 1}`
+          : `🤝 [E] Trao đổi với ${n.name}${bs ? ` (Tin cậy ${bs.trust})` : ''}`)
+        : `🤝 [E] Chiêu mộ ${n.name}`;
+    },
+    canAct: () => true,
+    act: (_t, ctx) => { tryNpcInteract3D(ctx); },
+  });
 }

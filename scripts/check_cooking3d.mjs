@@ -163,7 +163,20 @@ check('campfire: cook reach 4.5m', CAMPFIRE3D.cookReach === 4.5, CAMPFIRE3D.cook
 // S4: the order lives in the registry priorities (one table) —
 // prompt and handler read the same table, so they cannot diverge.
 {
-  const regPairs = [...main.matchAll(/id: '([a-z-]+)', priority: (\d+)/g)].map((m) => [m[1], Number(m[2])]);
+  // S6b: vehicle lives in vehicles3d.ts, trap in forage3d.ts, npc in
+  // barter3d.ts, dog in dog3d.ts — merge all tables so the order
+  // asserts below read real priorities, not vacuous -1.
+  const forage = readFileSync('src/renderer3d/forage3d.ts', 'utf8');
+  const barter = readFileSync('src/renderer3d/barter3d.ts', 'utf8');
+  const dog = readFileSync('src/renderer3d/dog3d.ts', 'utf8');
+  const vehicles = readFileSync('src/renderer3d/vehicles3d.ts', 'utf8');
+  const regPairs = [
+    ...main.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+    ...forage.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+    ...barter.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+    ...dog.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+    ...vehicles.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+  ].map((m) => [m[1], Number(m[2])]);
   const pri = (id) => regPairs.find(([i]) => i === id)?.[1] ?? -1;
   const p = (id) => pri(id);
   check('e-order: campfire entry exists at priority 89', p('campfire') === 89, String(p('campfire')));

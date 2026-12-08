@@ -170,7 +170,7 @@ check('main3d: bicycle uses its own max speed', /bicycleMaxSpeed\(drivingVehicle
 check('main3d: pedaling drains stamina', /bicyclePedalDrainPerSec/.test(mainSrc) && /state\.stamina/.test(mainSrc), 'no pedal drain');
 check('main3d: bicycle makes no engine noise', /NOISE_RADIUS_3D\.car/.test(mainSrc) && /kind !== 'bicycle'/.test(mainSrc), 'bicycle still makes car noise');
 check('main3d: bicycle run-over needs higher speed + costs 3 frame', /bicycleRunOverZombie\(drivingVehicle\)/.test(mainSrc) && /runOverMinSpeed/.test(mainSrc), 'no bicycle run-over');
-check('main3d: prompt says "Lên xe đạp"', /Lên xe đạp/.test(mainSrc), 'no bicycle prompt');
+check('vehicles3d: prompt says "Lên xe đạp"', /Lên xe đạp/.test(vehSrc), 'no bicycle prompt');
 check('main3d: bicycle modal shows frame/tires/basket only (no engine/battery/fuel)', /Xe đạp/.test(mainSrc) && /Giỏ xe/.test(mainSrc) && !/bicycle.*Động cơ/.test(mainSrc), 'bicycle modal shows engine');
 check('main3d: bicycle needs no key and no engine start', /startEngine\(v\)/.test(mainSrc) && /kind === 'bicycle'/.test(mainSrc), 'bicycle still needs a key/start');
 check('main3d: R refuel does nothing on a bicycle', /KeyR/.test(mainSrc) && /v\.kind !== 'bicycle'/.test(mainSrc), 'R refuels a bicycle');

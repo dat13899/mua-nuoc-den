@@ -10,6 +10,9 @@ import type { TrapInteractHost } from './forage3d';
 import type { ContainerInteractHost } from './loot3d';
 import type { HouseInteractHost } from './build3d';
 import type { StairInteractHost } from './multifloor3d';
+import type { NpcInteractHost } from './barter3d';
+import type { DogInteractHost } from './dog3d';
+import type { VehicleInteractHost } from './vehicles3d';
 //
 // Thứ tự thật (xác nhận trên master f13f6cc, xem
 // registerAllInteracts() trong main3d.ts): priority = vị trí
@@ -60,6 +63,15 @@ export interface InteractCtx {
   /** Stairs [E] host (multifloor3d.ts, S6a) — chỉ entry 'stairs'
    *  dùng: cầu thang gần nhất + đổi tầng. */
   stairs?: StairInteractHost;
+  /** NPC [E] host (barter3d.ts, S6b) — chỉ entry 'npc' dùng:
+   *  NPC trong tầm + trạng thái barter + mở modal trao đổi. */
+  npc?: NpcInteractHost;
+  /** Dog [E] host (dog3d.ts, S6b) — chỉ entry 'dog' dùng: chó
+   *  trong tầm + cho ăn/thuần + mở modal chó. */
+  dog?: DogInteractHost;
+  /** Vehicle [E] host (vehicles3d.ts, S6b) — chỉ entry 'vehicle'
+   *  dùng: xe trong tầm + kích điện + mở menu xe. */
+  vehicle?: VehicleInteractHost;
 }
 
 export type InteractGroup =

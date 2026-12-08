@@ -34,6 +34,9 @@ const forageSrc = readFileSync('src/renderer3d/forage3d.ts', 'utf8'); // S5: tra
 const lootSrc = readFileSync('src/renderer3d/loot3d.ts', 'utf8'); // S6a: container entry lives here
 const buildSrc = readFileSync('src/renderer3d/build3d.ts', 'utf8'); // S6a: door/window entries live here
 const multifloorSrc = readFileSync('src/renderer3d/multifloor3d.ts', 'utf8'); // S6a: stairs entry lives here
+const barterSrc = readFileSync('src/renderer3d/barter3d.ts', 'utf8'); // S6b: npc entry lives here
+const dogSrc = readFileSync('src/renderer3d/dog3d.ts', 'utf8'); // S6b: dog entry lives here
+const vehiclesSrc = readFileSync('src/renderer3d/vehicles3d.ts', 'utf8'); // S6b: vehicle entry lives here
 const interiorSrc = readFileSync('src/renderer3d/interior3d.ts', 'utf8');
 const newgameSrc = readFileSync('src/renderer3d/newgame3d.ts', 'utf8');
 const interactSrc = readFileSync('src/renderer3d/interact3d.ts', 'utf8');
@@ -504,12 +507,16 @@ check('build3d: window entry prompt shows plank count + what is missing', /id: '
 // merge both tables, sort by priority, like check_prompt3d.mjs.
 // S6a: container moved to loot3d.ts, door/window to build3d.ts,
 // stairs to multifloor3d.ts — merge all tables.
+// S6b: npc to barter3d.ts, dog to dog3d.ts, vehicle to vehicles3d.ts.
 const regPairs = [
   ...mainSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
   ...forageSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
   ...lootSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
   ...buildSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
   ...multifloorSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+  ...barterSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+  ...dogSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+  ...vehiclesSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
 ].map((m) => [m[1], Number(m[2])]).sort((a, b) => a[1] - b[1]);
 const pri = (id) => regPairs.find(([i]) => i === id)?.[1] ?? -1;
 check('registry: door/container/crate form the nearest band (40/45/50)',

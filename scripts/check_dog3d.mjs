@@ -75,7 +75,7 @@ const {
   dogBagAdd3D, dogBagRemove3D, dogBagWeightKg3D, dogNameForId3D,
   dogsForZone, feedDog3D, feedTamedDog3D, mergeDogSave, newDog3D,
   releaseDog3D, tameChance3D, tickDog3D, tickDogHunger3D,
-  wildDogCountForZone, createSpatialIndex,
+  wildDogCountForZone, createSpatialIndex, registerDogInteracts, tryDogInteract3D,
 } = M;
 
 const rng = (() => { let s = 12345; return () => (s = (s * 1103515245 + 12345) % 2147483648) / 2147483648; })();
@@ -433,9 +433,14 @@ check('O2a: dog3d queries the zombie index (barkRadius) + keeps the fallback sca
 check('main3d imports playBark from sfx3d', main3d.includes('playBark'), '');
 check('sfx3d defines playBark', sfx3d.includes('export function playBark'), '');
 {
-  const npcIdx = main3d.indexOf('1) Recruit NPC');
-  const dogIdx = main3d.indexOf('1b) loop10-dog');
-  const bunkerIdx = main3d.indexOf('2) Explore 2026');
+  // S6b: npc/dog entries moved to their modules — order is by boot
+  // registration in registerAllInteracts now, not by comment text.
+  const regStart = main3d.indexOf('function registerAllInteracts');
+  const regEnd = main3d.indexOf('registerAllInteracts();', regStart);
+  const reg = regStart >= 0 && regEnd > regStart ? main3d.slice(regStart, regEnd) : '';
+  const npcIdx = reg.indexOf('registerNpcInteracts();');
+  const dogIdx = reg.indexOf('registerDogInteracts();');
+  const bunkerIdx = reg.indexOf("id: 'bunker'");
   check('[E] handler order: NPC (1) -> DOG (1b) -> bunker (2)',
     npcIdx > 0 && dogIdx > npcIdx && bunkerIdx > dogIdx, `${npcIdx}/${dogIdx}/${bunkerIdx}`);
 }
@@ -443,14 +448,86 @@ check('sfx3d defines playBark', sfx3d.includes('export function playBark'), '');
 // 15, between NPC 10 and bunker 20) owns both the [E] action and the
 // prompt text; the old `if (tryDogInteract()) return;` / nearDog chain
 // is gone, but the order and the text are unchanged.
-const regPairs = [...main3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g)].map((m) => [m[1], Number(m[2])]);
+// S6b: the npc entry lives in barter3d.ts, the dog entry in dog3d.ts
+// (dog3dSrc is already read above, line 413) — merge both tables
+// like check_prompt3d.mjs does.
+const barter3dSrc = readFileSync('src/renderer3d/barter3d.ts', 'utf8');
+const regPairs = [
+  ...main3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+  ...dog3dSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+  ...barter3dSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+].map((m) => [m[1], Number(m[2])]);
 const pri = (id) => regPairs.find(([i]) => i === id)?.[1] ?? -1;
 check('registry: dog entry sits between NPC (10) and bunker (20)',
   pri('npc') === 10 && pri('dog') === 15 && pri('bunker') === 20, `npc/dog/bunker = ${pri('npc')}/${pri('dog')}/${pri('bunker')}`);
-check('registry: dog entry act calls tryDogInteract',
-  /id: 'dog', priority: 15, group: 'companion', radius: DOG3D\.interactReach/.test(main3d) && main3d.includes('act: () => { tryDogInteract(); }'), '');
+check('registry: dog entry act calls tryDogInteract3D',
+  /id: 'dog', priority: 15, group: 'companion', radius: DOG3D\.interactReach/.test(dog3dSrc) && dog3dSrc.includes('act: (_t, ctx) => { tryDogInteract3D(ctx); }'), '');
 check('registry: dog entry prompt renders tamed + wild (feed to tame)',
-  main3d.includes('Cho') && main3d.includes('ăn Thịt tươi để thuần hóa') && /id: 'dog', priority: 15/.test(main3d), '');
+  dog3dSrc.includes('ăn Thịt tươi để thuần hóa') && /id: 'dog', priority: 15/.test(dog3dSrc), '');
+check('S6b: dog entry lives in dog3d.ts (registerDogInteracts), called at boot in main3d.ts',
+  dog3dSrc.includes('export function registerDogInteracts()') &&
+  dog3dSrc.includes("id: 'dog', priority: 15") &&
+  main3d.includes('registerDogInteracts();') &&
+  !main3d.includes('function tryDogInteract('), '');
+// --- S6b: tryDogInteract3D with a mock host ---------------------------------
+// The moved [E] action runs in node against a fake world: inventory map,
+// one wild dog, toast sink. No browser, no main3d.
+{
+  const makeWorld = (over = {}) => {
+    const inv = new Map([['raw_meat', 1]]);
+    const toasts = [];
+    const state = { opened: null, xp: 0, chimed: 0 };
+    const dog = newDog3D(1, 1, 0, 'hoang-cau', () => 0.5);
+    const host = {
+      nearestDog: (_x, _z) => ('dog' in over ? over.dog : dog),
+      feed: (d) => feedDog3D(d, over.roll ?? 0.01),
+      itemWeight: () => 0.2,
+      openModal: (d) => { state.opened = d; },
+      removeItem: (id, qty) => { const n = inv.get(id) ?? 0; if (n < qty) return false; inv.set(id, n - qty); return true; },
+      addXp: (n) => { state.xp += n; },
+      chime: () => { state.chimed++; },
+      toast: (m) => { toasts.push(m); },
+      persist: () => {},
+    };
+    const ctx = {
+      px: 0, pz: 0, floor: 0, day: 1, gameMinutes: 600, nowMs: 0,
+      fishing: null, shiftHeld: false,
+      countItem: (id) => inv.get(id) ?? 0,
+      dog: host,
+    };
+    return { inv, toasts, dog, host, ctx, state };
+  };
+  // Wild dog + meat + lucky roll (0.01 < 30%): tamed, meat spent, +25 XP.
+  const w1 = makeWorld();
+  check('S6b tryDogInteract3D: feeds a wild dog and tames it on a lucky roll',
+    tryDogInteract3D(w1.ctx) === true && w1.dog.tamed === true &&
+    (w1.inv.get('raw_meat') ?? 0) === 0 && w1.state.xp === 25 && w1.state.chimed === 1 &&
+    w1.toasts.some((m) => m.includes('Đã thuần hóa')), '');
+  // Wild dog + meat + unlucky roll (0.99): fed once, not tamed yet.
+  const w2 = makeWorld({ roll: 0.99 });
+  check('S6b tryDogInteract3D: unlucky feed leaves the dog wild (feeds 1)',
+    tryDogInteract3D(w2.ctx) === true && w2.dog.tamed === false && w2.dog.feeds === 1 &&
+    w2.toasts.some((m) => m.includes('ăn thịt nhưng chưa theo')), '');
+  // Wild dog, no meat: hint toast, nothing spent.
+  const w3 = makeWorld();
+  w3.inv.set('raw_meat', 0);
+  check('S6b tryDogInteract3D: wild dog without meat -> hint toast, no feed',
+    tryDogInteract3D(w3.ctx) === true && w3.dog.tamed === false && w3.dog.feeds === 0 &&
+    w3.toasts.some((m) => m.includes('cần Thịt tươi để thuần hóa')), '');
+  // Tamed dog: opens the dog modal.
+  const w4 = makeWorld();
+  w4.dog.tamed = true;
+  check('S6b tryDogInteract3D: tamed dog opens the dog modal',
+    tryDogInteract3D(w4.ctx) === true && w4.state.opened === w4.dog, '');
+  // No dog near: nothing to do.
+  const w5 = makeWorld({ dog: null });
+  check('S6b tryDogInteract3D: no dog near -> false',
+    tryDogInteract3D(w5.ctx) === false, '');
+  // No host (entry without ctx.dog): nothing to do.
+  const w6 = makeWorld();
+  check('S6b tryDogInteract3D: no host -> false',
+    tryDogInteract3D({ ...w6.ctx, dog: undefined }) === false, '');
+}
 check('main3d runHourlyTick ticks dog hunger (tickDogHunger3D)',
   main3d.includes('tickDogHunger3D(d)') && main3d.includes('bỏ đi vì đói'), '');
 check('main3d saveGame serialises dogs', main3d.includes('dogs,'), '');

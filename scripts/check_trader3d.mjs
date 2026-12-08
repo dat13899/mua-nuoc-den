@@ -204,7 +204,12 @@ assert(main.includes('Giao dịch với'), 'prompt must offer trading with the t
 // [E] step 0: trader phải đứng TRƯỚC recruit NPC.
 // S4: order lives in the registry priorities — prompt and handler
 // read the same table, so they cannot diverge.
-const regPairs = [...main.matchAll(/id: '([a-z-]+)', priority: (\d+)/g)].map((m) => [m[1], Number(m[2])]);
+// S6b: the npc entry lives in barter3d.ts — merge both tables.
+const barter = readFileSync('src/renderer3d/barter3d.ts', 'utf8');
+const regPairs = [
+  ...main.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+  ...barter.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+].map((m) => [m[1], Number(m[2])]);
 const pri = (id) => regPairs.find(([i]) => i === id)?.[1] ?? -1;
 assert(pri('trader') === 0 && pri('npc') === 10 && pri('trader') < pri('npc'),
   '[E] registry must check the trader (0) BEFORE recruit NPC (10)');

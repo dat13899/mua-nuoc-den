@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import type { GameMap } from '../mapData';
 import { insideAnyWater } from '../zombies';
+import { registerInteract, type InteractCtx } from './interact3d';
 
 /** Một món đồ trong cốp xe — cùng hình dạng với InvStack của main3d
  *  nhưng khai báo ở đây để module này không phụ thuộc main3d. */
@@ -762,4 +763,72 @@ export class Vehicle3DManager {
     }
     this.vehicles = [];
   }
+}
+
+// --- Vehicle [E] entry (S6b) ---------------------------------------------------
+// S6b: entry 'vehicle' sống ở đây, đăng ký ở boot trong main3d.ts
+// (registerVehicleInteracts) — thay cho entry inline trong
+// registerAllInteracts() + tryVehicleInteract() cũ ở main3d.ts.
+// Logic giữ nguyên: xe không chìa thì [E] kích điện (thất bại gây
+// tiếng động kéo zombie — tryHotwire ở main3d); xe có chìa / đã
+// kích điện thì mở menu xe. Mọi thứ main3d sở hữu (xe trong quận,
+// trạng thái lái, modal, kích điện) đi qua VehicleInteractHost
+// gắn trên InteractCtx — entry này không chạm DOM/THREE (manager
+// mesh của module vẫn ở trên, nhưng entry chỉ gọi host + hàm thuần).
+
+/** Những gì logic xe cần từ thế giới game — main3d bind 1 lần ở
+ *  boot (vehicleHost) và gắn vào InteractCtx; check node dùng mock
+ *  host để chạy tryVehicleInteract3D mà không cần browser. */
+export interface VehicleInteractHost {
+  /** Xe gần (x, z) nhất trong 4.2m (vehicleMgr.findNearest ở main3d). */
+  nearestVehicle(x: number, z: number): Vehicle3D | null;
+  /** Đang lái xe — [E] bị chặn hẳn khi đang lái. */
+  driving(): boolean;
+  /** Text tình trạng xe (vehicleCondText ở main3d). */
+  condText(v: Vehicle3D): string;
+  /** Kích điện 1 lần (tryHotwire ở main3d: roll + tiếng động khi trượt). */
+  hotwire(v: Vehicle3D): void;
+  /** Mở menu xe (openVehicleModal ở main3d). */
+  openModal(v: Vehicle3D): void;
+}
+
+/** Hành động [E] của xe — dùng chung cho entry registry và
+ *  autotest (đường chạy thật). Trả true khi đã kích điện / mở
+ *  menu xe; false khi đang lái hoặc không có xe ở đây. */
+export function tryVehicleInteract3D(ctx: InteractCtx): boolean {
+  const host = ctx.vehicle;
+  if (!host || host.driving()) return false;
+  const v = host.nearestVehicle(ctx.px, ctx.pz);
+  if (!v) return false;
+  if (needsHotwire(v)) { host.hotwire(v); return true; }
+  host.openModal(v);
+  return true;
+}
+
+/** Đăng ký entry 'vehicle' vào registry [E] (gọi 1 lần ở boot
+ *  trong main3d.ts, thay cho entry inline cũ trong
+ *  registerAllInteracts). Priority 70, radius 4.2, group 'placed'
+ *  — giữ nguyên thứ tự thật (sau fishing-reel 60, trước trap 80). */
+export function registerVehicleInteracts(): void {
+  registerInteract({
+    id: 'vehicle', priority: 70, group: 'placed', radius: 4.2,
+    find: (ctx) => {
+      const host = ctx.vehicle;
+      if (!host || host.driving()) return null;
+      const v = host.nearestVehicle(ctx.px, ctx.pz);
+      if (!v) return null;
+      return { id: `vehicle:${v.x},${v.z}`, dist: Math.hypot(v.x - ctx.px, v.z - ctx.pz), data: v };
+    },
+    prompt: (_t, ctx) => {
+      const host = ctx.vehicle;
+      if (!host || host.driving()) return null;
+      const v = host.nearestVehicle(ctx.px, ctx.pz);
+      if (!v) return null;
+      return v.kind === 'bicycle'
+        ? `🚲 [V] Lên xe đạp ${v.name} (${host.condText(v)}) · [E] Sửa xe / Mở giỏ`
+        : `🏍️ [V] Lái ${v.name} (Xăng ${Math.round(v.fuel)}% · ${host.condText(v)})${needsHotwire(v) ? ' · 🔑 Không chìa — [E] Kích điện' : ' · [E] Sửa xe / Mở cốp / Hút xăng'}`;
+    },
+    canAct: () => true,
+    act: (_t, ctx) => { tryVehicleInteract3D(ctx); },
+  });
 }

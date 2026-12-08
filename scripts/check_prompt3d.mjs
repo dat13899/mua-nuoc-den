@@ -18,6 +18,9 @@ const forage3d = readFileSync('src/renderer3d/forage3d.ts', 'utf8');
 const loot3d = readFileSync('src/renderer3d/loot3d.ts', 'utf8'); // S6a: container entry lives here
 const build3d = readFileSync('src/renderer3d/build3d.ts', 'utf8'); // S6a: door/window entries live here
 const multifloor3d = readFileSync('src/renderer3d/multifloor3d.ts', 'utf8'); // S6a: stairs entry lives here
+const barter3d = readFileSync('src/renderer3d/barter3d.ts', 'utf8'); // S6b: npc entry lives here
+const dog3d = readFileSync('src/renderer3d/dog3d.ts', 'utf8'); // S6b: dog entry lives here
+const vehicles3d = readFileSync('src/renderer3d/vehicles3d.ts', 'utf8'); // S6b: vehicle entry lives here
 
 let fail = 0;
 const check = (name, cond, got = '') => {
@@ -85,12 +88,16 @@ const regBlock = regStart >= 0 && regEnd > regStart ? main3d.slice(regStart, reg
 // S5: the trap entry lives in forage3d.ts (registerTrapInteracts),
 // S6a: container in loot3d.ts, door/window in build3d.ts, stairs
 // in multifloor3d.ts — merge all tables, sort by priority.
+// S6b: npc in barter3d.ts, dog in dog3d.ts, vehicle in vehicles3d.ts.
 const regPairs = [
   ...regBlock.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
   ...forage3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
   ...loot3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
   ...build3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
   ...multifloor3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+  ...barter3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+  ...dog3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+  ...vehicles3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
 ].map((m) => [m[1], Number(m[2])]).sort((a, b) => a[1] - b[1]);
 const wantPairs = [
   ['trader', 0], ['radioquest', 5], ['escape', 6], ['npc', 10], ['dog', 15],
@@ -145,6 +152,22 @@ check(
   !main3d.includes('function tryWindowInteract(') &&
   !main3d.includes('function tryStairInteract(') &&
   !main3d.includes('function barricadeHint('),
+  '',
+);
+check(
+  'prompt: S6b npc/dog/vehicle entries live in their modules, called at boot',
+  barter3d.includes('export function registerNpcInteracts()') &&
+  barter3d.includes("id: 'npc', priority: 10") &&
+  dog3d.includes('export function registerDogInteracts()') &&
+  dog3d.includes("id: 'dog', priority: 15") &&
+  vehicles3d.includes('export function registerVehicleInteracts()') &&
+  vehicles3d.includes("id: 'vehicle', priority: 70") &&
+  main3d.includes('registerNpcInteracts();') &&
+  main3d.includes('registerDogInteracts();') &&
+  main3d.includes('registerVehicleInteracts();') &&
+  !main3d.includes('function tryNpcInteract(') &&
+  !main3d.includes('function tryDogInteract(') &&
+  !main3d.includes('function tryVehicleInteract('),
   '',
 );
 

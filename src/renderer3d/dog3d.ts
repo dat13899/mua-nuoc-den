@@ -40,6 +40,7 @@ export interface DogBagStack {
 }
 
 import type { SpatialIndex } from './spatial3d';
+import { registerInteract, type InteractCtx } from './interact3d';
 
 /** One dog as plain data (the scene's mesh in main3d.ts carries
  *  exactly these fields + THREE bookkeeping). */
@@ -550,4 +551,96 @@ export function mergeDogSave(
     });
   }
   return out;
+}
+
+// --- Dog [E] entry (S6b) -------------------------------------------------------
+// S6b: entry 'dog' sống ở đây, đăng ký ở boot trong main3d.ts
+// (registerDogInteracts) — thay cho entry inline trong
+// registerAllInteracts() + tryDogInteract() cũ ở main3d.ts.
+// Logic giữ nguyên từng nhánh: chó hoang + Thịt tươi → cho ăn +
+// roll thuần; chó hoang không thịt → toast gợi ý; chó đã thuần
+// → mở modal chó. Mọi thứ main3d sở hữu (chó trong quận, túi
+// đồ, modal, XP) đi qua DogInteractHost gắn trên InteractCtx —
+// module này vẫn thuần, không import main3d, không chạm DOM/THREE.
+
+/** Những gì logic chó cần từ thế giới game — main3d bind 1 lần ở
+ *  boot (dogHost) và gắn vào InteractCtx; check node dùng mock
+ *  host để chạy tryDogInteract3D mà không cần browser. */
+export interface DogInteractHost {
+  /** Chó gần (x, z) nhất trong tầm DOG3D.interactReach, cùng quận,
+   *  còn sống (nearestDog ở main3d), null nếu không có. */
+  nearestDog(x: number, z: number): DogState | null;
+  /** Cho chó ăn 1 lần (feedDog3D + bump dogVersion). */
+  feed(d: DogState): FeedDogResult3D;
+  /** Cân nặng / tên hiển thị của 1 item (bảng ITEMS ở main3d). */
+  itemWeight(id: string): number;
+  /** Mở modal chó (openDogModal ở main3d). */
+  openModal(d: DogState): void;
+  removeItem(id: string, qty: number): boolean;
+  addXp(n: number): void;
+  chime(): void;
+  toast(msg: string): void;
+  /** syncHud + saveGame(true) sau mỗi hành động đổi state. */
+  persist(): void;
+}
+
+/** Hành động [E] của chó — dùng chung cho entry registry và
+ *  autotest (đường chạy thật). Trả true khi đã cho ăn / báo gợi
+ *  ý / mở modal chó; false khi không có chó ở đây. */
+export function tryDogInteract3D(ctx: InteractCtx): boolean {
+  const host = ctx.dog;
+  if (!host) return false;
+  const d = host.nearestDog(ctx.px, ctx.pz);
+  if (!d) return false;
+  if (!d.tamed) {
+    if (ctx.countItem('raw_meat') <= 0) {
+      host.toast(`🐕 ${d.name} là chó hoang — cần Thịt tươi để thuần hóa! Lần đầu 30%, mỗi lần sau +20% (tối đa 4 lần cho ăn).`);
+      return true;
+    }
+    host.removeItem('raw_meat', 1);
+    const r = host.feed(d);
+    if (r.tamed) {
+      host.addXp(25);
+      host.chime();
+      host.toast(`🐕 Đã thuần hóa ${d.name}! Nó sẽ đi theo bạn, sủa báo zombie trong ${DOG3D.barkRadius}m (tiếng sủa cũng kéo zombie trong ${DOG3D.barkPullRadius}m tới!) và mang hộ tối đa ${DOG3D.bagCapKg} kg. Nhớ cho ăn Thịt tươi kẻo nó đói bỏ đi!`);
+    } else if (r.reset) {
+      host.toast(`🐕 ${d.name} ăn no rồi chạy đi chơi — 4 lần cho ăn mà vẫn chưa theo. Cho ăn lại từ đầu nhé!`);
+    } else {
+      host.toast(`🐕 ${d.name} ăn thịt nhưng chưa theo bạn (${DOG3D.maxFeeds - d.feeds > 0 ? `đã cho ${d.feeds}/${DOG3D.maxFeeds} lần` : ''} — tỉ lệ lần sau ${Math.round(tameChance3D(d.feeds + 1) * 100)}%). Cho ăn tiếp!`);
+    }
+    host.persist();
+    return true;
+  }
+  host.openModal(d);
+  return true;
+}
+
+/** Đăng ký entry 'dog' vào registry [E] (gọi 1 lần ở boot trong
+ *  main3d.ts, thay cho entry inline cũ trong registerAllInteracts).
+ *  Priority 15, radius DOG3D.interactReach, group 'companion' —
+ *  giữ nguyên thứ tự thật (sau npc 10, trước bunker 20). */
+export function registerDogInteracts(): void {
+  registerInteract({
+    id: 'dog', priority: 15, group: 'companion', radius: DOG3D.interactReach,
+    find: (ctx) => {
+      const host = ctx.dog;
+      if (!host) return null;
+      const d = host.nearestDog(ctx.px, ctx.pz);
+      if (!d) return null;
+      return { id: `dog:${d.id}`, dist: Math.hypot(d.x - ctx.px, d.z - ctx.pz), data: d };
+    },
+    prompt: (_t, ctx) => {
+      const host = ctx.dog;
+      if (!host) return null;
+      const nearDog = host.nearestDog(ctx.px, ctx.pz);
+      if (!nearDog) return null;
+      return nearDog.tamed
+        ? `🐕 [E] ${nearDog.name} (Máu ${nearDog.hp}/${DOG3D.hpMax} · Đói ${Math.round(nearDog.hunger)} · Túi ${dogBagWeightKg3D(nearDog.bag, host.itemWeight).toFixed(1)}/${DOG3D.bagCapKg} kg)`
+        : ctx.countItem('raw_meat') > 0
+          ? `🐕 [E] Cho ${nearDog.name} ăn Thịt tươi để thuần hóa (${nearDog.feeds}/${DOG3D.maxFeeds} lần · tỉ lệ ${Math.round(tameChance3D(nearDog.feeds + 1) * 100)}%)`
+          : `🐕 Chó hoang ${nearDog.name} — cần Thịt tươi để thuần hóa (30% lần đầu, +20%/lần)`;
+    },
+    canAct: () => true,
+    act: (_t, ctx) => { tryDogInteract3D(ctx); },
+  });
 }

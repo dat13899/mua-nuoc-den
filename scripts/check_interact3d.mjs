@@ -189,18 +189,24 @@ check('wire: no farmPromptText function left (prompts live in entries)',
   !main3d.includes('function farmPromptText'), 'farmPromptText still defined');
 check('wire: old prompt chain is gone (no nearTrader/nearF computation)',
   !main3d.includes('const nearTrader = (traderAnchor') && !main3d.includes('const nearF = (!nearNpc'), 'old chain still present');
-check('wire: registerAllInteracts registers exactly 25 entries (20 inline + trap/container/door/window/stairs via modules)',
-  (main3d.match(/registerInteract\(\{/g) || []).length === 20 &&
+check('wire: registerAllInteracts registers exactly 25 entries (17 inline + trap/container/door/window/stairs/npc/dog/vehicle via modules)',
+  (main3d.match(/registerInteract\(\{/g) || []).length === 17 &&
   main3d.includes('registerTrapInteracts();') &&
   main3d.includes('registerContainerInteracts();') &&
   main3d.includes('registerDoorInteracts();') &&
   main3d.includes('registerWindowInteracts();') &&
   main3d.includes('registerStairInteracts();') &&
+  main3d.includes('registerNpcInteracts();') &&
+  main3d.includes('registerDogInteracts();') &&
+  main3d.includes('registerVehicleInteracts();') &&
   readFileSync('src/renderer3d/forage3d.ts', 'utf8').includes("id: 'trap', priority: 80") &&
   readFileSync('src/renderer3d/loot3d.ts', 'utf8').includes("id: 'container', priority: 40") &&
   readFileSync('src/renderer3d/build3d.ts', 'utf8').includes("id: 'door', priority: 50") &&
   readFileSync('src/renderer3d/build3d.ts', 'utf8').includes("id: 'window-unboard', priority: 55") &&
-  readFileSync('src/renderer3d/multifloor3d.ts', 'utf8').includes("id: 'stairs', priority: 58"),
+  readFileSync('src/renderer3d/multifloor3d.ts', 'utf8').includes("id: 'stairs', priority: 58") &&
+  readFileSync('src/renderer3d/barter3d.ts', 'utf8').includes("id: 'npc', priority: 10") &&
+  readFileSync('src/renderer3d/dog3d.ts', 'utf8').includes("id: 'dog', priority: 15") &&
+  readFileSync('src/renderer3d/vehicles3d.ts', 'utf8').includes("id: 'vehicle', priority: 70"),
   (main3d.match(/registerInteract\(\{/g) || []).length);
 check('wire: registry is built once at boot',
   main3d.includes('registerAllInteracts();') && main3d.indexOf('registerAllInteracts();') > main3d.indexOf('function registerAllInteracts'), '');

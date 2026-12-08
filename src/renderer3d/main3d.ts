@@ -44,7 +44,7 @@ import {
 import { projectZombieDots } from './mapDots';
 import { projectDots } from './mapDots';
 import { createBuildingIndex, type BuildingIndex } from './spatial3d';
-import { Vehicle3DManager, VEHICLES3D, VEHICLE_PART_LABEL, attemptHotwire, bicycleMaxSpeed, bicycleMeasuredKmh, bicyclePedalDrainPerSec, bicycleRunOverZombie, BICYCLE3D, hotwireChance, isHeavilyDamaged, isVehicleDead, maxSpeedFor, needsHotwire, rechargeBattery, repairPart, replaceBattery, runOverZombie, stallRoll, startEngine, trunkAdd, trunkCapacityKg, trunkRemove, trunkWeight, wearTiresByDistance, type Vehicle3D, type VehiclePart } from './vehicles3d';
+import { Vehicle3DManager, VEHICLES3D, VEHICLE_PART_LABEL, attemptHotwire, bicycleMaxSpeed, bicycleMeasuredKmh, bicyclePedalDrainPerSec, bicycleRunOverZombie, BICYCLE3D, hotwireChance, isHeavilyDamaged, isVehicleDead, maxSpeedFor, needsHotwire, rechargeBattery, registerVehicleInteracts, repairPart, replaceBattery, runOverZombie, stallRoll, startEngine, trunkAdd, trunkCapacityKg, trunkRemove, trunkWeight, wearTiresByDistance, type Vehicle3D, type VehicleInteractHost, type VehiclePart } from './vehicles3d';
 import { WorldEffects3D } from './weather3d';
 import { GENERATOR3D, generatorsForZone, hoursLeft, mergeGeneratorSave, refuelWithCan, siphonAmount, snapshotGeneratorStore, type PlacedGeneratorSave } from './generator3d';
 import { BARRICADE3D, barricadeCheck, barricadesForZone, mergeBarricadeSave, mergeLegacyBarricadeSave, mergeWallSave, registerDoorInteracts, registerWindowInteracts, snapshotBarricadeStore, snapshotWallStore, wallsForZone, type BarricadeLive, type BarricadeSave, type HouseInteractHost, type PlacedWallSave } from './build3d';
@@ -81,9 +81,9 @@ import {
 // loop10-dog: chó đồng hành thuần hóa bằng Thịt tươi (pure module).
 import {
   DOG3D, dogBagAdd3D, dogBagRemove3D, dogBagWeightKg3D,
-  feedDog3D, feedTamedDog3D, mergeDogSave, newDog3D, releaseDog3D,
-  tameChance3D, tickDog3D, tickDogHunger3D, wildDogCountForZone,
-  type DogState,
+  feedDog3D, feedTamedDog3D, mergeDogSave, newDog3D, registerDogInteracts, releaseDog3D,
+  tickDog3D, tickDogHunger3D, wildDogCountForZone,
+  type DogInteractHost, type DogState,
 } from './dog3d';
 import { Coop3DManager, initMobileTouch3D } from './mobileAndCoop3d';
 import { playBark, playGunshot, playHitThud, playHurt, playLootChime, playMeleeSwing } from './sfx3d';
@@ -102,8 +102,8 @@ import {
 import {
   BARTER3D, barterUnitValue, barterVerdict, deserializeNpcBarter3D,
   executeBarter3D, freshNpcBarter3D, isNpcRefusing, maybeUnlockRare3D,
-  npcBarterRoleForIndex, serializeNpcBarter3D,
-  type BarterStack, type NpcBarterState,
+  npcBarterRoleForIndex, registerNpcInteracts, serializeNpcBarter3D,
+  type BarterStack, type NpcBarterState, type NpcInteractHost,
 } from './barter3d';
 import {
   TRADER3D, TRADER_ACCEPTED_PAYMENT, TRADER_ITEMS, TRADER_SPOTS,
@@ -4809,36 +4809,6 @@ function ensureDogsForZone(zone: string): void {
   refreshDogMeshes();
 }
 
-/** Dog [E] action (handler step 1b — after NPC, before bunker):
- *  wild dog + raw_meat → feed + tame roll; wild dog without meat
- *  → hint toast; tamed dog → open the dog modal. */
-function tryDogInteract(): boolean {
-  const d = nearestDog();
-  if (!d) return false;
-  if (!d.tamed) {
-    if (countItem('raw_meat') <= 0) {
-      showToast(`🐕 ${d.name} là chó hoang — cần Thịt tươi để thuần hóa! Lần đầu 30%, mỗi lần sau +20% (tối đa 4 lần cho ăn).`);
-      return true;
-    }
-    removeItem('raw_meat', 1);
-    const r = feedDog3D(d, Math.random());
-    dogVersion++;
-    if (r.tamed) {
-      addXp('survival', 25);
-      playLootChime();
-      showToast(`🐕 Đã thuần hóa ${d.name}! Nó sẽ đi theo bạn, sủa báo zombie trong ${DOG3D.barkRadius}m (tiếng sủa cũng kéo zombie trong ${DOG3D.barkPullRadius}m tới!) và mang hộ tối đa ${DOG3D.bagCapKg} kg. Nhớ cho ăn Thịt tươi kẻo nó đói bỏ đi!`);
-    } else if (r.reset) {
-      showToast(`🐕 ${d.name} ăn no rồi chạy đi chơi — 4 lần cho ăn mà vẫn chưa theo. Cho ăn lại từ đầu nhé!`);
-    } else {
-      showToast(`🐕 ${d.name} ăn thịt nhưng chưa theo bạn (${DOG3D.maxFeeds - d.feeds > 0 ? `đã cho ${d.feeds}/${DOG3D.maxFeeds} lần` : ''} — tỉ lệ lần sau ${Math.round(tameChance3D(d.feeds + 1) * 100)}%). Cho ăn tiếp!`);
-    }
-    syncHud(); saveGame(true);
-    return true;
-  }
-  openDogModal(d);
-  return true;
-}
-
 /** Per-frame dog step (called from animate's playing gate, right
  *  after the zombie loop): follow/wander/flee + bark + zombie
  *  bites + mesh pose. Dead dogs drop their bag back into the
@@ -5123,25 +5093,6 @@ function tryEscapeInteract(): boolean {
 /** [E] Recruit NPC: chưa chiêu mộ thì [E] chiêu mộ (như cũ); đã
  *  chiêu mộ thì [E] mở modal trao đổi đồ (loop5-barter). NPC bị từ
  *  chối vì ép giá thì chỉ hiện toast, không mở modal. */
-function tryNpcInteract(): boolean {
-  for (let ni = 0; ni < worldMgr.npcs.length; ni++) {
-    const n = worldMgr.npcs[ni];
-    if (Math.hypot(n.x - player.x, n.z - player.z) >= BARTER3D.interactReach) continue;
-    if (!n.recruited) {
-      n.recruited = true; playLootChime();
-      showToast(`🤝 Đã chiêu mộ ${n.name}!`); syncHud(); return true;
-    }
-    const bs = npcBarter[ni];
-    if (bs && isNpcRefusing(bs, state.day)) {
-      showToast(`😤 ${n.name} vẫn giận vụ ép giá hôm trước — quay lại ngày ${bs.refusedUntilDay + 1} nhé.`);
-      return true;
-    }
-    openBarterModal(ni);
-    return true;
-  }
-  return false;
-}
-
 /** [E] Explore 2026 Civil Defense Bunker — khám phá hầm trú, +1
  *  huyết thanh (tối đa 3) + đạn/thuốc/sách; hầm đầu tiên còn có
  *  1 radio cầm tay + 2 pin AA. */
@@ -5241,18 +5192,6 @@ function tryCampfireInteract(): boolean {
 function tryReelInteract(): boolean {
   if (!fishing) return false;
   fishing = null; showToast('🎣 Thôi câu cá.'); syncHud(); return true;
-}
-
-/** [E] xe gần nhất (loop2-vehicles): xe không chìa thì [E] kích
- *  điện (thất bại gây tiếng động kéo zombie tới); xe có chìa / đã
- *  kích điện thì mở menu xe — sửa xe, mở cốp, hút xăng. */
-function tryVehicleInteract(): boolean {
-  if (drivingVehicle) return false;
-  const nearVeh = vehicleMgr.findNearest(player.x, player.z, 4.2);
-  if (!nearVeh) return false;
-  if (needsHotwire(nearVeh)) { tryHotwire(nearVeh); return true; }
-  openVehicleModal(nearVeh);
-  return true;
 }
 
 /** Ctx cho registry [E] (S4): chụp vị trí/tầng/ngày/giờ/trạng
@@ -5358,6 +5297,47 @@ const stairHost: StairInteractHost = {
   applyFloor: (f) => applyFloor(f),
 };
 
+/** S6b: host NPC cho entry 'npc' (barter3d.ts) — bind 1 lần ở
+ *  đây, gắn vào InteractCtx qua buildInteractCtx(). */
+const npcHost: NpcInteractHost = {
+  npcInReach: (x, z) => {
+    for (let ni = 0; ni < worldMgr.npcs.length; ni++) {
+      const n = worldMgr.npcs[ni];
+      if (Math.hypot(n.x - x, n.z - z) < BARTER3D.interactReach) return { npc: n, index: ni };
+    }
+    return null;
+  },
+  barterState: (ni) => npcBarter[ni],
+  openBarter: (ni) => openBarterModal(ni),
+  chime: () => playLootChime(),
+  toast: (msg) => showToast(msg),
+  syncHud: () => syncHud(),
+};
+
+/** S6b: host chó cho entry 'dog' (dog3d.ts) — bind 1 lần ở đây,
+ *  gắn vào InteractCtx qua buildInteractCtx(). */
+const dogHost: DogInteractHost = {
+  nearestDog: (_x, _z) => nearestDog() ?? null,
+  feed: (d) => { const r = feedDog3D(d, Math.random()); dogVersion++; return r; },
+  itemWeight: (id) => ITEMS[id]?.weight ?? 0.2,
+  openModal: (d) => openDogModal(d),
+  removeItem: (id, qty) => removeItem(id, qty),
+  addXp: (n) => addXp('survival', n),
+  chime: () => playLootChime(),
+  toast: (msg) => showToast(msg),
+  persist: () => { syncHud(); saveGame(true); },
+};
+
+/** S6b: host xe cho entry 'vehicle' (vehicles3d.ts) — bind 1 lần
+ *  ở đây, gắn vào InteractCtx qua buildInteractCtx(). */
+const vehicleHost: VehicleInteractHost = {
+  nearestVehicle: (x, z) => vehicleMgr.findNearest(x, z, 4.2),
+  driving: () => !!drivingVehicle,
+  condText: (v) => vehicleCondText(v),
+  hotwire: (v) => tryHotwire(v),
+  openModal: (v) => openVehicleModal(v),
+};
+
 function buildInteractCtx(): InteractCtx {
   return {
     px: player.x,
@@ -5373,6 +5353,9 @@ function buildInteractCtx(): InteractCtx {
     container: containerHost,
     house: houseHost,
     stairs: stairHost,
+    npc: npcHost,
+    dog: dogHost,
+    vehicle: vehicleHost,
   };
 }
 
@@ -5389,10 +5372,11 @@ function buildInteractCtx(): InteractCtx {
 // trong interact3d.ts — cửa gần nhất thắng, không thì tủ, không
 // thì thùng, không thì cửa (giữ đúng hành vi loop7-build).
 // Entry BỌC các hàm try* cũ — logic vẫn ở main3d.ts, trừ bẫy (S5:
-// sống trong forage3d.ts, đăng ký bằng registerTrapInteracts()) và
+// sống trong forage3d.ts, đăng ký bằng registerTrapInteracts()),
 // tủ/cửa/cửa sổ/cầu thang (S6a: sống trong loot3d.ts / build3d.ts /
-// multifloor3d.ts, đăng ký bằng register*Interacts()); S6 di dời
-// các entry còn lại.
+// multifloor3d.ts, đăng ký bằng register*Interacts()) và NPC/chó/
+// xe (S6b: sống trong barter3d.ts / dog3d.ts / vehicles3d.ts, đăng
+// ký bằng register*Interacts()); S6 di dời các entry còn lại.
 function registerAllInteracts(): void {
   // 0) loop5-trader: thương nhân lang thang — BƯỚC ĐẦU TIÊN.
   registerInteract({
@@ -5441,47 +5425,11 @@ function registerAllInteracts(): void {
     act: () => { tryEscapeInteract(); },
   });
   // 1) Recruit NPC: chưa chiêu mộ thì chiêu mộ, đã chiêu mộ thì mở modal trao đổi đồ.
-  registerInteract({
-    id: 'npc', priority: 10, group: 'companion', radius: BARTER3D.interactReach,
-    find: (ctx) => {
-      const n = worldMgr.npcs.find((nn) => Math.hypot(nn.x - ctx.px, nn.z - ctx.pz) < BARTER3D.interactReach);
-      if (!n) return null;
-      return { id: `npc:${worldMgr.npcs.indexOf(n)}`, dist: Math.hypot(n.x - ctx.px, n.z - ctx.pz), data: n };
-    },
-    prompt: () => {
-      const nearNpc = worldMgr.npcs.find((nn) => Math.hypot(nn.x - player.x, nn.z - player.z) < BARTER3D.interactReach);
-      if (!nearNpc) return null;
-      const ni = worldMgr.npcs.indexOf(nearNpc);
-      const bs = npcBarter[ni];
-      return nearNpc.recruited
-        ? (bs && isNpcRefusing(bs, state.day)
-          ? `😤 ${nearNpc.name} đang từ chối đổi đồ (ép giá) — quay lại ngày ${bs.refusedUntilDay + 1}`
-          : `🤝 [E] Trao đổi với ${nearNpc.name}${bs ? ` (Tin cậy ${bs.trust})` : ''}`)
-        : `🤝 [E] Chiêu mộ ${nearNpc.name}`;
-    },
-    canAct: () => true,
-    act: () => { tryNpcInteract(); },
-  });
+  // S6b: entry sống trong barter3d.ts (registerNpcInteracts).
+  registerNpcInteracts();
   // 1b) loop10-dog: chó đồng hành — NGAY SAU NPC (cùng họ đồng hành).
-  registerInteract({
-    id: 'dog', priority: 15, group: 'companion', radius: DOG3D.interactReach,
-    find: (ctx) => {
-      const d = nearestDog();
-      if (!d) return null;
-      return { id: `dog:${d.id}`, dist: Math.hypot(d.x - ctx.px, d.z - ctx.pz), data: d };
-    },
-    prompt: () => {
-      const nearDog = nearestDog();
-      if (!nearDog) return null;
-      return nearDog.tamed
-        ? `🐕 [E] ${nearDog.name} (Máu ${nearDog.hp}/${DOG3D.hpMax} · Đói ${Math.round(nearDog.hunger)} · Túi ${dogBagWeightKg3D(nearDog.bag, (id) => ITEMS[id]?.weight ?? 0.2).toFixed(1)}/${DOG3D.bagCapKg} kg)`
-        : countItem('raw_meat') > 0
-          ? `🐕 [E] Cho ${nearDog.name} ăn Thịt tươi để thuần hóa (${nearDog.feeds}/${DOG3D.maxFeeds} lần · tỉ lệ ${Math.round(tameChance3D(nearDog.feeds + 1) * 100)}%)`
-          : `🐕 Chó hoang ${nearDog.name} — cần Thịt tươi để thuần hóa (30% lần đầu, +20%/lần)`;
-    },
-    canAct: () => true,
-    act: () => { tryDogInteract(); },
-  });
+  // S6b: entry sống trong dog3d.ts (registerDogInteracts).
+  registerDogInteracts();
   // 2) Explore 2026 Civil Defense Bunker — hầm trú, +1 huyết thanh.
   registerInteract({
     id: 'bunker', priority: 20, group: 'shelter', radius: 4.5,
@@ -5596,25 +5544,8 @@ function registerAllInteracts(): void {
   // 7) Vehicle (loop2-vehicles): xe không chìa thì [E] kích điện
   // (thất bại gây tiếng động kéo zombie tới); xe có chìa / đã kích
   // điện thì mở menu xe — sửa xe, mở cốp, hút xăng.
-  registerInteract({
-    id: 'vehicle', priority: 70, group: 'placed', radius: 4.2,
-    find: (ctx) => {
-      if (drivingVehicle) return null;
-      const v = vehicleMgr.findNearest(ctx.px, ctx.pz, 4.2);
-      if (!v) return null;
-      return { id: `vehicle:${v.x},${v.z}`, dist: Math.hypot(v.x - ctx.px, v.z - ctx.pz), data: v };
-    },
-    prompt: () => {
-      if (drivingVehicle) return null;
-      const nearV = vehicleMgr.findNearest(player.x, player.z, 4.2);
-      if (!nearV) return null;
-      return nearV.kind === 'bicycle'
-        ? `🚲 [V] Lên xe đạp ${nearV.name} (${vehicleCondText(nearV)}) · [E] Sửa xe / Mở giỏ`
-        : `🏍️ [V] Lái ${nearV.name} (Xăng ${Math.round(nearV.fuel)}% · ${vehicleCondText(nearV)})${needsHotwire(nearV) ? ' · 🔑 Không chìa — [E] Kích điện' : ' · [E] Sửa xe / Mở cốp / Hút xăng'}`;
-    },
-    canAct: () => true,
-    act: () => { tryVehicleInteract(); },
-  });
+  // S6b: entry sống trong vehicles3d.ts (registerVehicleInteracts).
+  registerVehicleInteracts();
   // 8) Traps (loop4-forage): entry sống trong forage3d.ts (S5) —
   // [E] near a trap collects / baits / picks it up; holding a
   // crafted trap places it here. After the vehicle on purpose.
