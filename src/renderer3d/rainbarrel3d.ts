@@ -120,19 +120,20 @@ export function clampBarrelWater(w: number): number {
  * nothing; a full barrel stays full. Returns the units actually
  * collected (0 when dry / full).
  */
-export function fillBarrelRain(b: RainBarrel3D, gameHours: number, raining: boolean): number {
+export function fillBarrelRain(b: RainBarrel3D, gameHours: number, raining: boolean, rateMult = 1): number {
   if (!raining || gameHours <= 0) return 0;
   const before = b.water;
-  b.water = clampBarrelWater(b.water + RAINBARREL3D.fillPerHour * gameHours);
+  b.water = clampBarrelWater(b.water + RAINBARREL3D.fillPerHour * rateMult * gameHours);
   return b.water - before;
 }
 
 /** Fill every barrel in `barrels` for `gameHours` of rain. Returns
  *  the total units collected (the caller owns the rain flag — it
- *  must pass the live fxMgr.raining, never a fresh roll). */
-export function tickRainBarrels(barrels: RainBarrel3D[], gameHours: number, raining: boolean): number {
+ *  must pass the live fxMgr.raining, never a fresh roll).
+ *  `rateMult` = 2 trong siêu bão (loop7-siege: +8/giờ thay vì +4). */
+export function tickRainBarrels(barrels: RainBarrel3D[], gameHours: number, raining: boolean, rateMult = 1): number {
   let total = 0;
-  for (const b of barrels) total += fillBarrelRain(b, gameHours, raining);
+  for (const b of barrels) total += fillBarrelRain(b, gameHours, raining, rateMult);
   return total;
 }
 

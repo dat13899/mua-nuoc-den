@@ -143,6 +143,9 @@ export interface AiWorld {
   playerZ: number;
   night: boolean;
   bleeding: boolean;
+  /** loop7-siege: hệ số nghe trong bão = 0,5 (gió + mưa át tiếng);
+   *  mặc định 1 (không bão). */
+  hearingMult?: number;
   /** Người chơi đang di chuyển / đang chạy (nghe bước chân). */
   playerMoving: boolean;
   playerRunning: boolean;
@@ -355,6 +358,22 @@ export class ZombieAi3D {
     return h && h.seeded ? { x: h.tx, z: h.tz } : null;
   }
 
+  /** loop7-siege: buộc zombie slot `i` điều tra điểm (x, z) — dùng
+   *  cho bầy công thành tan (đi xa dần) và sét đánh (bỏ chạy khỏi
+   *  điểm sét). emitNoise không làm được việc này: nó chỉ kéo
+   *  zombie ĐANG Ở GẦN điểm ồn, còn zombie công thành thì ở xa
+   *  điểm tan. Zombie đang đập cửa/kính thì đã committed với cánh
+   *  cửa nên không bị kéo đi. */
+  redirectZombie(i: number, z: AiZombieLike, x: number, zz: number): void {
+    const s = this.slot(i, z);
+    if (s.state === 'bangDoor' || s.state === 'bangWindow') return;
+    s.state = 'investigate';
+    s.tx = x;
+    s.tz = zz;
+    s.lookTimer = 0;
+    s.detourBIdx = -1;
+  }
+
   /** Cập nhật di cư bầy — gọi ĐÚNG 1 lần/frame từ main3d (không gọi
    *  trong step: step chạy mỗi zombie nên bộ đếm sẽ trừ nhanh gấp ~130 lần). */
   tickHerds(dt: number): void {
@@ -392,7 +411,7 @@ export class ZombieAi3D {
   private canHear(z: AiZombieLike, world: AiWorld): boolean {
     if (!world.playerMoving || world.playerInVehicle) return false;
     const dist = Math.hypot(world.playerX - z.x, world.playerZ - z.z);
-    const r = world.playerRunning ? ZAI.hearRun[z.kind] : ZAI.hearWalk[z.kind];
+    const r = (world.playerRunning ? ZAI.hearRun[z.kind] : ZAI.hearWalk[z.kind]) * (world.hearingMult ?? 1);
     return dist < r;
   }
 

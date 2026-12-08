@@ -316,8 +316,8 @@ const npcPromptAt = main.indexOf('const nearNpc');
 assert(promptAt >= 0 && npcPromptAt > 0 && promptAt < npcPromptAt, 'prompt chain must check nearQuest right after nearTrader and before nearNpc');
 assert(main.includes('[E] Giao') && main.includes('hạn ngày'), 'quest prompt must show [E] deliver + deadline day');
 assert(radio.includes("'quest'") && radio.includes('questPending'), 'radio3d must have the quest broadcast kind + questPending ctx');
-assert(radio.includes('pickBroadcastKind(s, ctx.day, s.lastSlot + 1 + i, questPending)'),
-  'tickRadio must thread questPending into pickBroadcastKind');
+assert(radio.includes('pickBroadcastKind(s, ctx.day, s.lastSlot + 1 + i, questPending,'),
+  'tickRadio must thread questPending into pickBroadcastKind (loop7-siege adds a 5th siege/storm extra arg after it)');
 assert(readme.includes('Nhiệm vụ qua đài') || readme.includes('nhiệm vụ cứu trợ'),
   'README must document radio quests');
 assert(checkAll.includes('check_radioquest3d.mjs'), 'check_all.mjs must register check_radioquest3d.mjs');

@@ -93,7 +93,7 @@ export function rainWillFall(day: number): boolean {
   return hashDay(day, 13) < RADIO3D.rainChance;
 }
 
-export type BroadcastKind = 'weather' | 'heli' | 'herd' | 'power' | 'rumor' | 'supplydrop' | 'quest';
+export type BroadcastKind = 'weather' | 'heli' | 'herd' | 'power' | 'rumor' | 'supplydrop' | 'quest' | 'siege' | 'storm';
 
 export interface RadioLogEntry {
   day: number;
@@ -113,6 +113,10 @@ export interface RadioState3D {
   listenedMin: number;
   /** Ngày đã cảnh báo trực thăng ngày mai (tránh cảnh báo 2 lần/ngày). */
   heliWarnedDay: number;
+  /** loop7-siege: ngày đã cảnh báo công thành / bão ngày mai (mỗi
+   *  loại 1 lần/ngày — như heliWarnedDay). */
+  siegeWarnedDay: number;
+  stormWarnedDay: number;
   /** Đã cảnh báo cắt điện/nước chưa (chỉ 1 lần vào ngày 12–13). */
   powerWarned: boolean;
   /** Radio cố định đã nhặt: đồn công an / hầm trú (mỗi chỗ 1 cái). */
@@ -130,6 +134,8 @@ export function freshRadio3d(): RadioState3D {
     lastSlot: -1,
     listenedMin: 0,
     heliWarnedDay: -1,
+    siegeWarnedDay: -1,
+    stormWarnedDay: -1,
     powerWarned: false,
     policeTaken: false,
     bunkerTaken: false,
@@ -145,6 +151,8 @@ export function serializeRadio(s: RadioState3D): Record<string, unknown> {
     lastSlot: s.lastSlot,
     listenedMin: Math.round(s.listenedMin),
     heliWarnedDay: s.heliWarnedDay,
+    siegeWarnedDay: s.siegeWarnedDay,
+    stormWarnedDay: s.stormWarnedDay,
     powerWarned: s.powerWarned,
     policeTaken: s.policeTaken,
     bunkerTaken: s.bunkerTaken,
@@ -162,6 +170,8 @@ export function deserializeRadio(raw: unknown): RadioState3D {
   if (typeof r.lastSlot === 'number' && Number.isFinite(r.lastSlot)) s.lastSlot = Math.floor(r.lastSlot);
   if (typeof r.listenedMin === 'number' && Number.isFinite(r.listenedMin)) s.listenedMin = Math.max(0, r.listenedMin);
   if (typeof r.heliWarnedDay === 'number' && Number.isFinite(r.heliWarnedDay)) s.heliWarnedDay = Math.floor(r.heliWarnedDay);
+  if (typeof r.siegeWarnedDay === 'number' && Number.isFinite(r.siegeWarnedDay)) s.siegeWarnedDay = Math.floor(r.siegeWarnedDay);
+  if (typeof r.stormWarnedDay === 'number' && Number.isFinite(r.stormWarnedDay)) s.stormWarnedDay = Math.floor(r.stormWarnedDay);
   if (typeof r.powerWarned === 'boolean') s.powerWarned = r.powerWarned;
   if (typeof r.policeTaken === 'boolean') s.policeTaken = r.policeTaken;
   if (typeof r.bunkerTaken === 'boolean') s.bunkerTaken = r.bunkerTaken;
@@ -240,6 +250,11 @@ export interface RadioCtx {
    *  soạn sẵn (main3d truyền vào). */
   questPending?: boolean;
   questText?: string;
+  /** loop7-siege: ngày mai có đêm công thành / siêu bão không
+   *  (main3d truyền siegeWillHappen(day+1) / stormWillHappen(day+1)
+   *  — radio3d không import ngược siege3d để tránh vòng import). */
+  siegeTomorrow?: boolean;
+  stormTomorrow?: boolean;
 }
 
 export interface RadioBroadcast {
@@ -263,6 +278,10 @@ export function buildBroadcastText(kind: BroadcastKind, ctx: RadioCtx, day: numb
       // loop6-radioquest: nội dung do radioquest3d soạn (main3d đưa
       // qua ctx.questText) — radio3d không import ngược radioquest.
       return ctx.questText ?? '📻 NHIỆM VỤ CỨU TRỢ: Có người sống sót vừa gọi về đài nhờ giúp đỡ — mở nhật ký đài để đọc chi tiết.';
+    case 'siege':
+      return `🧟 CẢNH BÁO CÔNG THÀNH: Đài vừa nhận tin — một bầy zombie LỚN sẽ kéo về khu vực của bạn vào ĐÊM MAI, từ 22:00 tới 05:00 sáng! Chúng sẽ đập cửa nhà bạn đang trú — gia cố cửa bằng ván ngay, chuẩn bị vũ khí và đừng ra ngoài sau 22:00!`;
+    case 'storm':
+      return `🌪️ CẢNH BÁO SIÊU BÃO: Đài dự báo NGÀY MAI sẽ có SIÊU BÃO BẮC BỘ đổ bộ Hà Nội — mưa xối xả cả ngày, gió mạnh át hết tiếng động (zombie nghe kém đi một nửa) nhưng tầm nhìn của bạn cũng giảm. Sấm sét có thể đánh gần — tránh đứng ngoài trời trống trải, và tranh thủ hứng nước mưa (thùng mưa hứng nhanh gấp đôi trong bão)!`;
     case 'supplydrop': {
       const area = ctx.supplyDropArea ?? 'khu vực của bạn';
       return `📦 TIẾP TẾ TRỰC THĂNG: Đài vừa nhận tin — trực thăng cứu hộ sẽ bay qua và THẢ 1 THÙNG TIẾP TẾ ở ${area} vào NGÀY MAI lúc 14:00! Trong thùng có đạn, thuốc, đồ hộp và pin — tới lấy nhanh khi nó vừa rơi, vì tiếng trực thăng và thùng rơi sẽ kéo zombie tới đó!`;
@@ -305,13 +324,17 @@ export function buildBroadcastText(kind: BroadcastKind, ctx: RadioCtx, day: numb
 /** Chọn loại tin ưu tiên cho slot phát sóng này: cảnh báo thả hàng
  *  (1 lần/ngày, khi ngày mai có trực thăng thả hàng — tin này đã bao
  *  gồm cả cảnh báo trực thăng) > cảnh báo trực thăng (1 lần/ngày,
- *  khi ngày mai có trực thăng) > cảnh báo cắt điện
+ *  khi ngày mai có trực thăng) > cảnh báo công thành (loop7-siege:
+ *  1 lần/ngày, khi ngày mai có đêm công thành) > cảnh báo siêu bão
+ *  (loop7-siege: 1 lần/ngày, khi ngày mai có bão) > cảnh báo cắt điện
  *  (1 lần, ngày 12–13) > tin nhiệm vụ cứu trợ (loop6-radioquest:
  *  nhiệm vụ mới / vừa quá hạn, chỉ 1 lần cho tới khi phát xong) >
  *  xoay thời tiết / bầy / tin đồn. */
-export function pickBroadcastKind(s: RadioState3D, day: number, slot: number, questPending = false): BroadcastKind {
+export function pickBroadcastKind(s: RadioState3D, day: number, slot: number, questPending = false, extra?: { siegeTomorrow?: boolean; stormTomorrow?: boolean }): BroadcastKind {
   if (supplyDropWillHappen(day + 1) && s.heliWarnedDay !== day) return 'supplydrop';
   if (heliWillFly(day + 1) && s.heliWarnedDay !== day) return 'heli';
+  if (extra?.siegeTomorrow && s.siegeWarnedDay !== day) return 'siege';
+  if (extra?.stormTomorrow && s.stormWarnedDay !== day) return 'storm';
   if ((day === 12 || day === 13) && !s.powerWarned) return 'power';
   if (questPending) return 'quest';
   const rot: BroadcastKind[] = ['weather', 'herd', 'rumor'];
@@ -372,9 +395,11 @@ export function tickRadio(
   // (không phát trùng 2 slot bù liên tiếp).
   let questPending = ctx.questPending ?? false;
   for (let i = 0; i < missed; i++) {
-    const kind = pickBroadcastKind(s, ctx.day, s.lastSlot + 1 + i, questPending);
+    const kind = pickBroadcastKind(s, ctx.day, s.lastSlot + 1 + i, questPending, { siegeTomorrow: ctx.siegeTomorrow, stormTomorrow: ctx.stormTomorrow });
     if (kind === 'quest') questPending = false;
     if (kind === 'heli' || kind === 'supplydrop') s.heliWarnedDay = ctx.day;
+    if (kind === 'siege') s.siegeWarnedDay = ctx.day;
+    if (kind === 'storm') s.stormWarnedDay = ctx.day;
     if (kind === 'power') s.powerWarned = true;
     const text = buildBroadcastText(kind, ctx, ctx.day, ctx.hour);
     const entry: RadioLogEntry = { day: ctx.day, hour: ctx.hour, kind, text };

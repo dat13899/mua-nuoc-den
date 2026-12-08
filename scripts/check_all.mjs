@@ -1190,6 +1190,21 @@ if (supplydrop3d.status !== 0) {
   failed = true;
   console.log(`!! check_supplydrop3d.mjs FAILED (exit ${supplydrop3d.status})`);
 }
+// Đêm công thành + Siêu bão Bắc Bộ (loop7-siege): công thành ~1 đêm /
+// 10 ngày từ ngày 3 (22:00–05:00, 15 + 2×stage xói mòn, trần 40,
+// spawn ngoài trời vòng 60–110m, không trùng đêm trực thăng thả
+// hàng, tan sau 05:00), bão 8%/ngày trong mùa ngày 30–120 (mưa cả
+// ngày, zombie nghe giảm một nửa, sét làm zombie hoảng loạn, thùng
+// mưa hứng gấp đôi), đài cảnh báo trước 1 ngày (ưu tiên: thả hàng >
+// trực thăng > công thành > bão > cắt điện > nhiệm vụ > xoay
+// thường), save/load giữa sự kiện, chơi mới reset. Fail-on-old:
+// FAILS on master 2fedc46 (no siege3d.ts).
+console.log('\n=== check_siege3d.mjs ===');
+const siege3d = spawnSync(process.execPath, ['scripts/check_siege3d.mjs'], { stdio: 'inherit' });
+if (siege3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_siege3d.mjs FAILED (exit ${siege3d.status})`);
+}
 // Thú hoang sống 3D (loop6-animals): thỏ + hươu (+ hươu con theo
 // đàn) trên cỏ/công viên, gặm cỏ, bỏ chạy, ngủ đêm 22:00–05:00,
 // xẻ thịt [E] cho thịt + da/gân/xương, bẫy dính theo thú sống
