@@ -9166,6 +9166,11 @@ async function autotestAutosave(): Promise<AutotestOutcome> {
   const svEnd = readSave();
   const foodEnd = (svEnd?.inventory as { id: string; qty: number }[] | undefined)?.find((s) => s.id === 'canned_food')?.qty ?? 0;
   if (foodEnd !== foodBase + 5) return atFail(`tắt cờ rồi tick mà save không cập nhật (đồ hộp ${foodEnd}, mong đợi ${foodBase + 5})`);
+  // M5: đo saveGame thật — tổng ms/bytes + phần zombieMeta riêng, ghi
+  // thẳng vào kết quả (formatAutotestLine nuốt detail khi PASS nên
+  // atOk bên dưới không hiện số). Chỉ đo, không đổi logic save.
+  const zmBytes = JSON.stringify((readSave() as Record<string, unknown> | null)?.zombieMeta ?? []).length;
+  autotestResultEl().textContent += `M5 save: ${lastSaveStats.ms}ms/${(lastSaveStats.bytes / 1024).toFixed(1)}KB, zombieMeta ${(zmBytes / 1024).toFixed(1)}KB\n`;
   return atOk(`tick ghi đúng vị trí/ngày/túi, ghi ${lastSaveStats.ms}ms/${(lastSaveStats.bytes / 1024).toFixed(0)}KB, đổi quận + ẩn tab đều lưu, load lại đúng, chết/chơi mới không hồi save, tick giữa loadZone bị chặn`);
 }
 

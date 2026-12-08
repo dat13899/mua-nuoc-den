@@ -47,6 +47,7 @@ assert(count(main, 'autosaveOnTabHidden()') >= 3, 'all three hide/close listener
 
 // --- 3) đo chi phí ghi + chỉ báo HUD ------------------------------------------
 assert(main.includes('lastSaveStats = { ms:'), 'saveGame must record lastSaveStats (ms + bytes of the write)');
+assert(main.includes('M5 save:'), 'M5: autotest autosave must print the real save ms/bytes + zombieMeta share into #autotest-result (formatAutotestLine swallows PASS detail)');
 assert(main.includes('performance.now()'), 'saveGame must measure the write with performance.now()');
 assert(main.includes('const payload = JSON.stringify({'), 'saveGame must build the payload once so the measured write covers stringify + setItem');
 assert(html.includes('id="hud-save"'), 'index.html HUD must carry the #hud-save indicator span');
