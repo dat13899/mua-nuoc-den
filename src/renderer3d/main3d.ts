@@ -40,7 +40,8 @@ import { projectDots } from './mapDots';
 import { Vehicle3DManager, VEHICLES3D, VEHICLE_PART_LABEL, attemptHotwire, bicycleMaxSpeed, bicycleMeasuredKmh, bicyclePedalDrainPerSec, bicycleRunOverZombie, BICYCLE3D, hotwireChance, isHeavilyDamaged, isVehicleDead, maxSpeedFor, needsHotwire, rechargeBattery, repairPart, replaceBattery, runOverZombie, stallRoll, startEngine, trunkAdd, trunkCapacityKg, trunkRemove, trunkWeight, wearTiresByDistance, type Vehicle3D, type VehiclePart } from './vehicles3d';
 import { WorldEffects3D } from './weather3d';
 import { GENERATOR3D, generatorsForZone, hoursLeft, mergeGeneratorSave, refuelWithCan, siphonAmount, snapshotGeneratorStore, type PlacedGeneratorSave } from './generator3d';
-import { prepareGeneratorStoreForLoad } from './newgame3d';
+import { BARRICADE3D, barricadeCheck, mergeWallSave, nearestWins, snapshotWallStore, wallsForZone, type PlacedWallSave } from './build3d';
+import { prepareGeneratorStoreForLoad, prepareWallStoreForLoad } from './newgame3d';
 import {
   CAMPFIRE3D, COOKING_ITEMS, COOK_RECIPES_3D,
   burnCampfire3D, campfireHoursLeft3D, campfireLowFuelDue3D, campfireNoiseDue3D,
@@ -617,6 +618,19 @@ let placedGenerators: PlacedGeneratorSave[] = [];
 /** Live generators as plain data (fuel = current tank level). */
 function liveGenerators(): { x: number; z: number; fuel: number }[] {
   return fxMgr.generators.map((g) => ({ x: g.x, z: g.z, fuel: g.fuel.fuel }));
+}
+
+// --- Placed walls, per zone (loop7-build) ----------------------------------
+// Plain-data store (see build3d.ts), mẫu loop3-gen-vanish: tường đặt
+// trong fxMgr bị clearAll() wipe mỗi loadZone, nên store này — một
+// entry/tường đặt, tag zone — mới là thứ sống qua đổi quận/teleport
+// và là thứ saveGame serialise (mọi quận, không bump version —
+// save cũ không `zone` thì load về quận của save).
+let placedWalls: PlacedWallSave[] = [];
+
+/** Live walls as plain data. */
+function liveWalls(): { x: number; z: number; yaw: number }[] {
+  return fxMgr.walls.map((w) => ({ x: w.x, z: w.z, yaw: w.yaw }));
 }
 
 // --- Supply drops, per zone (loop5-supplydrop) -----------------------------
@@ -1567,6 +1581,17 @@ function handleZombieAiEvent(ev: AiEvent): void {
     interiorMgr.refreshNearbyDoors(currentMap, player.x, player.z, nearbyBuildingIds(player.x, player.z, 2), true);
     lastDoorBangAtMs = Date.now();
     if (near) showToast('🚪 Cửa bị zombie đập vỡ — chúng tràn vào!');
+  } else if (ev.type === 'windowPlankBroken') {
+    // loop7-build: zombie đập vỡ 1 ván cửa sổ — như plankBroken
+    // nhưng cho cửa sổ (AI đã trừ trong windows map của nó, đây là
+    // phía đếm ván hiển thị/prompt của interiorMgr).
+    const curW = interiorMgr.windowBarricades.get(ev.bIdx) ?? 0;
+    if (curW > 1) interiorMgr.windowBarricades.set(ev.bIdx, curW - 1);
+    else interiorMgr.windowBarricades.delete(ev.bIdx);
+    zombieAi.setWindowPlanks(ev.bIdx, Math.max(0, curW - 1));
+    interiorMgr.refreshNearbyDoors(currentMap, player.x, player.z, nearbyBuildingIds(player.x, player.z, 2), true);
+    lastDoorBangAtMs = Date.now();
+    if (near) showToast('🪵 Ván chắn cửa sổ bị zombie đập vỡ!');
   } else if (ev.type === 'windowSmashed') {
     lastDoorBangAtMs = Date.now();
     if (near) showToast('🪟 Zombie đập vỡ cửa sổ gần đây!');
@@ -1647,16 +1672,25 @@ function saveGame(silent = true): void {
     // as generators — the 20s autosave must not wipe other zones).
     animalStore = snapshotAnimalStore(animalStore, state.zoneSlug, worldMgr.liveAnimals());
     animalCarcasses = snapshotCarcassStore(animalCarcasses, state.zoneSlug, worldMgr.carcasses);
+    // loop7-build: snapshot the live walls of this zone into the
+    // per-zone store before serialising (same reason — autosave sau
+    // teleport không được xóa tường các quận khác).
+    placedWalls = snapshotWallStore(placedWalls, state.zoneSlug, liveWalls());
     localStorage.setItem(SAVE_KEY, JSON.stringify({
       v: 5, state, deep, inventory, med3d: serializeMedical3d(med3d),
       savedAt: Date.now(), mapFp: MAP_FINGERPRINT,
       x: +player.x.toFixed(2), z: +player.z.toFixed(2), yaw: +player.yaw.toFixed(2),
       openDoors: [...interiorMgr.openDoors],
       barricades: [...interiorMgr.barricades.entries()],
+      // loop7-build: ván chắn cửa sổ theo nhà + tiến độ đập dở của
+      // AI (optional, save cũ không có thì load mặc định — không
+      // bump version, cùng họ với barricades / doorDamage).
+      windowBarricades: [...interiorMgr.windowBarricades.entries()],
       // loop1-zombieai: cửa bị zombie đập vỡ + tiến độ đập dở (optional,
       // save cũ không có thì load mặc định an toàn — không bump version).
       brokenDoors: [...interiorMgr.brokenDoors],
       doorDamage: zombieAi.serializeDoors(),
+      windowDamage: zombieAi.serializeWindows(),
       searchedFurn: [...interiorMgr.searchedFurn],
       // loop5-lootrespawn: the authoritative loot record — last-looted
       // game day per container (key `${zone}:${bIdx}:${fIdx}`) + the
@@ -1665,7 +1699,7 @@ function saveGame(silent = true): void {
       // looted), and no SAVE_VERSION bump is needed.
       lootedContainers: [...lootedContainers.entries()],
       containerLoot: [...containerLootCache.entries()].filter(([, items]) => items.length > 0),
-      walls: fxMgr.walls.map((w) => ({ x: +w.x.toFixed(1), z: +w.z.toFixed(1), yaw: +w.yaw.toFixed(2) })),
+      walls: placedWalls.map((w) => ({ x: w.x, z: w.z, yaw: w.yaw, zone: w.zone })),
       // loop3-gen-vanish: snapshot the live fuel first, then save ALL
       // zones from the store — saving only the current zone's live
       // generators used to let the 20s autosave overwrite the save
@@ -2789,7 +2823,10 @@ function findNearestDoor(map: GameMap): { bIdx: number; dist: number } | null {
   return best;
 }
 
-function findNearestIndoorContainer(): { bIdx: number; fIdx: number; label: string; lootKind: string } | null {
+/** Tủ trong nhà gần nhất trong 2.8m — kèm khoảng cách `d` để
+ *  tryInteractE / prompt so được với cửa (loop7-build: vật GẦN
+ *  NHẤT thắng, không phải tủ luôn thắng cửa). */
+function findNearestIndoorContainer(): { bIdx: number; fIdx: number; label: string; lootKind: string; d: number } | null {
   const act = interiorMgr.getActive();
   if (!act) return null;
   let best: { bIdx: number; fIdx: number; label: string; lootKind: string; d: number } | null = null;
@@ -2803,25 +2840,148 @@ function findNearestIndoorContainer(): { bIdx: number; fIdx: number; label: stri
   return best;
 }
 
+/** [E] trên cửa nhà gần nhất: gỡ 1 ván (thu lại ván, mất đinh) /
+ *  đóng-mở cửa. Trả về true khi đã xử lý phím (kể cả chỉ báo
+ *  cửa vỡ). Tách riêng khỏi tryInteractE để bước cửa có thể chạy
+ *  TRƯỚC tủ khi cửa gần hơn (loop7-build) mà không nhân đôi code. */
+function tryDoorInteract(): boolean {
+  if (!currentMap) return false;
+  const nearDoor = findNearestDoor(currentMap);
+  if (!nearDoor) return false;
+  if (interiorMgr.brokenDoors.has(nearDoor.bIdx)) {
+    showToast('🚪 Cửa đã bị đập vỡ nát, không đóng được!');
+    return true;
+  }
+  const bars = interiorMgr.barricades.get(nearDoor.bIdx) ?? 0;
+  if (bars > 0) {
+    interiorMgr.barricades.set(nearDoor.bIdx, bars - 1);
+    addItem('plank', 1);
+    zombieAi.setDoorPlanks(nearDoor.bIdx, bars - 1);
+    interiorMgr.refreshNearbyDoors(currentMap, player.x, player.z, nearbyBuildingIds(player.x, player.z, 2), true);
+    zombieAi.emitNoise(player.x, player.z, NOISE_RADIUS_3D.door, zombies);
+    showToast(`🪵 Gỡ 1 ván cửa (còn ${bars - 1}/${BARRICADE3D.doorMaxPlanks})`); syncHud(); return true;
+  }
+  if (interiorMgr.openDoors.has(nearDoor.bIdx)) {
+    interiorMgr.openDoors.delete(nearDoor.bIdx); showToast('🚪 Đã đóng cửa');
+  } else {
+    interiorMgr.openDoors.add(nearDoor.bIdx);
+    completeTut(0);
+    showToast(`🚪 Đã mở cửa ${buildingDisplayName(currentMap.buildings[nearDoor.bIdx])}`);
+  }
+  playMeleeSwing();
+  // Sập cửa vang 15m (2D door) — zombie gần đó nghe thấy.
+  zombieAi.emitNoise(player.x, player.z, NOISE_RADIUS_3D.door, zombies);
+  interiorMgr.refreshNearbyDoors(currentMap, player.x, player.z, nearbyBuildingIds(player.x, player.z, 2), true);
+  return true;
+}
+
+/** [E] trên cửa sổ nhà gần nhất: gỡ 1 ván cửa sổ (thu lại ván,
+ *  mất đinh). Trả về true khi đã xử lý phím. Đứng sau cửa trong
+ *  tryInteractE — prompt cũng xếp cửa sổ sau cửa, hai bên khớp nhau. */
+function tryWindowInteract(): boolean {
+  if (!currentMap) return false;
+  const near = findNearestWindow(currentMap);
+  if (!near) return false;
+  const bars = interiorMgr.windowBarricades.get(near.bIdx) ?? 0;
+  if (bars <= 0) return false;
+  interiorMgr.windowBarricades.set(near.bIdx, bars - 1);
+  addItem('plank', 1);
+  zombieAi.setWindowPlanks(near.bIdx, bars - 1);
+  zombieAi.emitNoise(player.x, player.z, NOISE_RADIUS_3D.door, zombies);
+  showToast(`🪵 Gỡ 1 ván cửa sổ (còn ${bars - 1}/${BARRICADE3D.windowMaxPlanks})`); syncHud(); return true;
+}
+
+/** Hậu tố prompt [B] cho 1 chỗ chắn (cửa/cửa sổ): hiện rõ số ván +
+ *  cần gì để đóng thêm — thiếu đinh/búa/ván thì báo ĐÚNG thứ thiếu,
+ *  không báo chung chung (loop7-build). */
+function barricadeHint(cur: number, max: number): string {
+  if (cur >= max) return ` · Đủ ${max} ván`;
+  const chk = barricadeCheck({ planks: countItem('plank'), nails: countItem('nails'), hammer: countItem('hammer') > 0 }, cur, max);
+  if (chk.ok) return ` · [B] Đóng ván (1 Ván gỗ + 2 Đinh)`;
+  if (chk.missing === 'plank') return ' · [B] Cần Ván gỗ';
+  if (chk.missing === 'nails') return ` · [B] Cần ${BARRICADE3D.nailsPerPlank} Đinh`;
+  return ' · [B] Cần Búa trong túi';
+}
+
+/** Nhà có tường gần nhất trong tầm đóng ván cửa sổ (đứng sát tường
+ *  nhà nhưng KHÔNG sát cửa — cửa có findNearestDoor riêng và thắng
+ *  khi cả hai cùng trong tầm). Trả về nhà + khoảng cách tới tường. */
+function findNearestWindow(map: GameMap): { bIdx: number; dist: number } | null {
+  let best: { bIdx: number; dist: number } | null = null;
+  for (const bIdx of nearbyBuildingIds(player.x, player.z, 1)) {
+    const dWall = distToBoundary(player.x, player.z, map.buildings[bIdx]);
+    if (dWall >= BARRICADE3D.windowReach) continue;
+    // Đứng ngay cửa thì đó là chỗ chắn cửa, không phải cửa sổ.
+    if (distToDoorOpening(player.x, player.z, interiorMgr.getDoor(map, bIdx)) < DOOR_REACH) continue;
+    if (!best || dWall < best.dist) best = { bIdx, dist: dWall };
+  }
+  return best;
+}
+
+/** Đóng 1 ván lên chỗ chắn (cửa hoặc cửa sổ nhà bIdx): 1 Ván gỗ +
+ *  2 Đinh (vanilla B41), cần Búa trong túi (không tiêu hao), +10 XP
+ *  Chế tạo / Mộc mỗi ván. Trả về true khi đóng được. Gỡ ván thu
+ *  lại được ván, KHÔNG thu lại đinh (đã đóng gãy). */
+function doBarricade(kind: 'door' | 'window', bIdx: number, cur: number, max: number): boolean {
+  const chk = barricadeCheck({ planks: countItem('plank'), nails: countItem('nails'), hammer: countItem('hammer') > 0 }, cur, max);
+  if (!chk.ok) {
+    if (chk.missing === 'max') showToast(kind === 'door' ? `Cửa đã đóng tối đa ${max} ván!` : `Cửa sổ đã đóng tối đa ${max} ván!`);
+    else if (chk.missing === 'plank') showToast('Cần Ván gỗ trong túi để đóng ván!');
+    else if (chk.missing === 'nails') showToast(`Cần ${BARRICADE3D.nailsPerPlank} Đinh để đóng 1 ván!`);
+    else showToast('Cần Búa trong túi để đóng ván!');
+    return false;
+  }
+  removeItem('plank', 1);
+  removeItem('nails', BARRICADE3D.nailsPerPlank);
+  if (kind === 'door') {
+    interiorMgr.openDoors.delete(bIdx);
+    interiorMgr.barricades.set(bIdx, cur + 1);
+    zombieAi.setDoorPlanks(bIdx, cur + 1);
+  } else {
+    interiorMgr.windowBarricades.set(bIdx, cur + 1);
+    zombieAi.setWindowPlanks(bIdx, cur + 1);
+  }
+  interiorMgr.refreshNearbyDoors(currentMap!, player.x, player.z, nearbyBuildingIds(player.x, player.z, 2), true);
+  playHitThud();
+  // Đóng đinh vang 20m (2D dismantle) — zombie gần đó nghe thấy.
+  zombieAi.emitNoise(player.x, player.z, NOISE_RADIUS_3D.dismantle, zombies);
+  completeTut(3);
+  // XP Mộc (Carpentry): vanilla cho XP Mộc mỗi ván đóng; 3D +10
+  // XP/ván (cùng thang: Lv.2 cần 140 XP, chế giáo +40, đuốc +30).
+  addXp('crafting', BARRICADE3D.xpPerPlank);
+  showToast(kind === 'door'
+    ? `🪵 Đã đóng ván chắn cửa (${cur + 1}/${max}) · +${BARRICADE3D.xpPerPlank} XP Mộc`
+    : `🪵 Đã đóng ván chắn cửa sổ (${cur + 1}/${max}) · +${BARRICADE3D.xpPerPlank} XP Mộc`);
+  syncHud();
+  return true;
+}
+
 function tryBarricadeDoor(): void {
   if (!currentMap || state.dead) return;
   const near = findNearestDoor(currentMap);
   if (!near) return showToast('Hãy đứng gần cửa nhà để đóng ván [B].');
   if (interiorMgr.brokenDoors.has(near.bIdx)) return showToast('🚪 Cửa đã vỡ nát, không đóng ván được!');
   const cur = interiorMgr.barricades.get(near.bIdx) ?? 0;
-  if (cur >= 3) return showToast('Cửa đã đóng tối đa 3 ván!');
-  if (countItem('plank') <= 0) return showToast('Cần Ván gỗ trong túi để đóng ván!');
-  removeItem('plank', 1);
-  interiorMgr.openDoors.delete(near.bIdx);
-  interiorMgr.barricades.set(near.bIdx, cur + 1);
-  zombieAi.setDoorPlanks(near.bIdx, cur + 1);
-  interiorMgr.refreshNearbyDoors(currentMap, player.x, player.z, nearbyBuildingIds(player.x, player.z, 2), true);
-  playHitThud();
-  // Đóng đinh vang 20m (2D dismantle) — zombie gần đó nghe thấy.
-  zombieAi.emitNoise(player.x, player.z, NOISE_RADIUS_3D.dismantle, zombies);
-  completeTut(3);
-  showToast(`🪵 Đã đóng ván chắn cửa (${cur + 1}/3)`);
-  syncHud();
+  doBarricade('door', near.bIdx, cur, BARRICADE3D.doorMaxPlanks);
+}
+
+/** Đóng ván cửa sổ nhà gần nhất (loop7-build): [B] đứng sát tường
+ *  nhà (không sát cửa) thì đóng ván cửa sổ thay vì cửa. */
+function tryBarricadeWindow(): void {
+  if (!currentMap || state.dead) return;
+  const near = findNearestWindow(currentMap);
+  if (!near) return showToast('Hãy đứng sát tường nhà để đóng ván cửa sổ [B].');
+  const cur = interiorMgr.windowBarricades.get(near.bIdx) ?? 0;
+  doBarricade('window', near.bIdx, cur, BARRICADE3D.windowMaxPlanks);
+}
+
+/** [B]: cửa trước, cửa sổ sau — đứng sát cửa thì đóng ván cửa,
+ *  đứng sát tường (không sát cửa) thì đóng ván cửa sổ. */
+function tryBarricade(): void {
+  if (!currentMap || state.dead) return;
+  if (findNearestDoor(currentMap)) { tryBarricadeDoor(); return; }
+  if (findNearestWindow(currentMap)) { tryBarricadeWindow(); return; }
+  showToast('Hãy đứng gần cửa/cửa sổ nhà để đóng ván [B].');
 }
 
 function trySleep(): void {
@@ -3307,7 +3467,20 @@ function tryInteractE(): void {
     return;
   }
   // 4) Open indoor furniture container modal (exact 2D looting flow!)
+  // loop7-build: vật GẦN NHẤT thắng — tủ KHÔNG còn luôn thắng cửa
+  // (bug kiểm mắt đợt 4: từ trong nhà prompt tủ luôn thắng prompt
+  // cửa nên không đóng cửa bằng [E] được). Đứng sát cửa hơn tủ
+  // (cửa trong tầm tay trực tiếp) thì [E] đóng/mở cửa; đứng sát tủ
+  // hơn thì tủ thắng. So bằng khoảng cách thật (nearestWins) và
+  // prompt chain dùng cùng công thức nên hai bên không bao giờ lệch
+  // nhau (bẫy đợt 6). Thứ tự còn lại giữ nguyên: tủ → thùng 4b → cửa.
   const furn = findNearestIndoorContainer();
+  const nearCrate = nearestSupplyDrop();
+  const nearDoor = findNearestDoor(currentMap);
+  const doorFirst = !!nearDoor
+    && (!furn || nearestWins(nearDoor.dist, furn.d) === 'door')
+    && (!nearCrate || nearDoor.dist <= Math.hypot(nearCrate.x - player.x, nearCrate.z - player.z));
+  if (doorFirst && tryDoorInteract()) return;
   if (furn) {
     openLootModal(`${state.zoneSlug}:${furn.bIdx}:${furn.fIdx}`, furn.label, furn.lootKind, furn.bIdx, furn.fIdx);
     return;
@@ -3315,40 +3488,15 @@ function tryInteractE(): void {
   // 4b) loop5-supplydrop: thùng tiếp tế trực thăng — NGAY SAU tủ
   // (cùng họ container, loot 1 lần như mở tủ). Loot đã roll lúc
   // thả, nằm trên crate: mở modal với presetLoot là crate.loot.
-  const nearCrate = nearestSupplyDrop();
   if (nearCrate) {
     openLootModal(`supplydrop:${nearCrate.id}`, `Thùng tiếp tế trực thăng (${nearCrate.area})`, 'supplydrop', undefined, undefined, nearCrate.loot);
     return;
   }
-  // 5) Open / close door (or unbarricade)
-  const nearDoor = findNearestDoor(currentMap);
-  if (nearDoor) {
-    if (interiorMgr.brokenDoors.has(nearDoor.bIdx)) {
-      showToast('🚪 Cửa đã bị đập vỡ nát, không đóng được!');
-      return;
-    }
-    const bars = interiorMgr.barricades.get(nearDoor.bIdx) ?? 0;
-    if (bars > 0) {
-      interiorMgr.barricades.set(nearDoor.bIdx, bars - 1);
-      addItem('plank', 1);
-      zombieAi.setDoorPlanks(nearDoor.bIdx, bars - 1);
-      interiorMgr.refreshNearbyDoors(currentMap, player.x, player.z, nearbyBuildingIds(player.x, player.z, 2), true);
-      zombieAi.emitNoise(player.x, player.z, NOISE_RADIUS_3D.door, zombies);
-      showToast(`🪵 Gỡ 1 ván cửa (còn ${bars - 1}/3)`); syncHud(); return;
-    }
-    if (interiorMgr.openDoors.has(nearDoor.bIdx)) {
-      interiorMgr.openDoors.delete(nearDoor.bIdx); showToast('🚪 Đã đóng cửa');
-    } else {
-      interiorMgr.openDoors.add(nearDoor.bIdx);
-      completeTut(0);
-      showToast(`🚪 Đã mở cửa ${buildingDisplayName(currentMap.buildings[nearDoor.bIdx])}`);
-    }
-    playMeleeSwing();
-    // Sập cửa vang 15m (2D door) — zombie gần đó nghe thấy.
-    zombieAi.emitNoise(player.x, player.z, NOISE_RADIUS_3D.door, zombies);
-    interiorMgr.refreshNearbyDoors(currentMap, player.x, player.z, nearbyBuildingIds(player.x, player.z, 2), true);
-    return;
-  }
+  // 5) Open / close door (or unbarricade) — sau tủ/thùng như cũ.
+  if (tryDoorInteract()) return;
+  // 5b) loop7-build: gỡ ván cửa sổ — ngay sau cửa (cùng họ cửa),
+  // trước thu cần câu / xe. Prompt xếp cửa sổ sau cửa nên khớp.
+  if (tryWindowInteract()) return;
   // 6) Deep fishing: a line already out wins over everything below
   // (the prompt already shows the cast progress, so [E] reels in).
   if (fishing) { fishing = null; showToast('🎣 Thôi câu cá.'); syncHud(); return; }
@@ -3769,6 +3917,10 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
   // Đổi quận / teleport / continue / boot vẫn snapshot như cũ.
   const prevZone = state.zoneSlug;
   placedGenerators = prepareGeneratorStoreForLoad(placedGenerators, prevZone, liveGenerators(), freshStart);
+  // loop7-build: tường gỗ — cùng mẫu snapshot-trước-clearAll như máy
+  // phát (loop3-gen-vanish), cùng cờ freshStart như đợt 6: nhân vật
+  // mới thì BỎ QUA snapshot, tường cũ biến mất cùng nhân vật cũ.
+  placedWalls = prepareWallStoreForLoad(placedWalls, prevZone, liveWalls(), freshStart);
   // loop6-animals: same snapshot-before-clear for the live animals
   // + carcasses of the zone being left (a portal / debug teleport
   // must not respawn the population or lose the carcasses) — NHƯNG
@@ -3884,8 +4036,11 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
     player.yaw = Number(restore.yaw) || 0;
     if (Array.isArray(restore.openDoors)) for (const id of restore.openDoors) interiorMgr.openDoors.add(Number(id));
     if (Array.isArray(restore.barricades)) for (const [k, v] of restore.barricades as [number, number][]) interiorMgr.barricades.set(k, v);
+    // loop7-build: ván chắn cửa sổ (save cũ không có thì không ván nào).
+    if (Array.isArray(restore.windowBarricades)) for (const [k, v] of restore.windowBarricades as [number, number][]) interiorMgr.windowBarricades.set(k, v);
     if (Array.isArray(restore.brokenDoors)) for (const id of restore.brokenDoors) interiorMgr.brokenDoors.add(Number(id));
     zombieAi.loadDoors(restore.doorDamage);
+    zombieAi.loadWindows(restore.windowDamage);
     if (Array.isArray(restore.searchedFurn)) for (const k of restore.searchedFurn) interiorMgr.searchedFurn.add(String(k));
     // loop5-lootrespawn: restore the loot book (validated — junk
     // entries dropped). This is what the old code never did: it
@@ -3894,7 +4049,14 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
     // An old save has neither field and loads with empty maps.
     lootedContainers = parseLootedDays(restore.lootedContainers);
     containerLootCache = parseContainerLoot(restore.containerLoot);
-    if (Array.isArray(restore.walls)) for (const w of restore.walls as { x: number; z: number; yaw: number }[]) fxMgr.placeWall(w.x, w.z, w.yaw);
+    if (Array.isArray(restore.walls)) {
+      // loop7-build: merge tường của save vào store per-zone (save cũ
+      // không `zone` thì thuộc quận của save) — đặt lại thực sự ở
+      // cuối loadZone, cho quận đang vào, trên CẢ hai đường (restore
+      // và portal/teleport null-restore), như máy phát đợt 3.
+      const saveZone = (restore.state as { zoneSlug?: string } | undefined)?.zoneSlug ?? fileSlug;
+      placedWalls = mergeWallSave(placedWalls, restore.walls, saveZone);
+    }
     // loop3-gen-vanish: merge the save's generators into the
     // per-zone store (old saves have no `zone` — they belong to the
     // save's zone). The actual re-place happens below, for the zone
@@ -4011,6 +4173,10 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
   // newGeneratorFuel). Runs on both paths — portal / debug teleport
   // pass restore === null, which is exactly where they used to vanish.
   for (const g of generatorsForZone(placedGenerators, fileSlug)) fxMgr.placeGenerator(g.x, g.z, g.fuel, absGameMinutes());
+  // loop7-build: đặt lại tường của quận đang vào (chạy trên cả hai
+  // đường — portal / debug teleport pass restore === null, chính là
+  // chỗ tường từng biến mất).
+  for (const w of wallsForZone(placedWalls, fileSlug)) fxMgr.placeWall(w.x, w.z, w.yaw);
   // loop2-cooking: visuals follow the restored fires (zone-filtered).
   refreshCampfireVisuals();
   // loop4-forage: trap visuals follow the restored traps
@@ -4166,6 +4332,10 @@ async function startNewCharacterRun(): Promise<void> {
   cookingTainted = {};
   // loop3-gen-vanish: fresh character, no placed generators anywhere.
   placedGenerators = [];
+  // loop7-build: fresh character, no placed walls anywhere (cùng
+  // mẫu máy phát — loadZone freshStart=true cũng bỏ qua snapshot
+  // nên tường LIVE của nhân vật cũ không hồi sinh lại).
+  placedWalls = [];
   // loop4-forage: fresh character, no traps anywhere.
   forageTraps = [];
   trapLastDay = 1;
@@ -4388,7 +4558,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyC') { toggleModal(modalCraft, renderCraftModal); return; }
   if (anyModalOpen()) return;
   if (e.code === 'KeyE') tryInteractE();
-  if (e.code === 'KeyB') tryBarricadeDoor();
+  if (e.code === 'KeyB') tryBarricade();
   if (e.code === 'KeyZ') trySleep();
   if (e.code === 'KeyV') toggleVehicle();
   if (e.code === 'KeyR') {
@@ -4843,8 +5013,39 @@ function animate(): void {
     const nearF = (!nearNpc && !nearBk && !nearRadio && !nearP && !nearG) ? findNearestIndoorContainer() : null;
     // loop5-supplydrop: thùng tiếp tế NGAY SAU tủ (cùng họ container).
     const nearC = (!nearNpc && !nearBk && !nearRadio && !nearP && !nearG && !nearF) ? nearestSupplyDrop() : null;
-    const nearD = (!nearNpc && !nearBk && !nearRadio && !nearP && !nearF && !nearG && !nearC) ? findNearestDoor(currentMap) : null;
-    const nearV = (!nearNpc && !nearBk && !nearRadio && !nearP && !nearF && !nearD && !nearG && !nearC && !drivingVehicle) ? vehicleMgr.findNearest(player.x, player.z, 4.2) : null;
+    // loop7-build: cửa tính ĐỘC LẬP với tủ/thùng (không còn guard
+    // !nearF/!nearC) rồi so khoảng cách thật: vật gần nhất thắng —
+    // đứng sát cửa hơn tủ thì prompt cửa, đứng sát tủ hơn thì
+    // prompt tủ. Cùng công thức nearestWins với tryInteractE nên
+    // prompt và [E] không bao giờ lệch nhau (bẫy đợt 6).
+    const nearD = (!nearNpc && !nearBk && !nearRadio && !nearP && !nearG) ? findNearestDoor(currentMap) : null;
+    const nearW = (!nearNpc && !nearBk && !nearRadio && !nearP && !nearG && !nearD && currentMap) ? findNearestWindow(currentMap) : null;
+    const doorFirst = !!nearD
+      && (!nearF || nearestWins(nearD.dist, nearF.d) === 'door')
+      && (!nearC || nearD.dist <= Math.hypot(nearC.x - player.x, nearC.z - player.z));
+    // loop7-build: prompt cửa hiện số ván + cần gì để đóng thêm
+    // (barricadeHint: thiếu đinh/búa/ván thì báo đúng thứ thiếu).
+    const doorBars = nearD ? (interiorMgr.barricades.get(nearD.bIdx) ?? 0) : 0;
+    const doorPromptText = nearD
+      ? interiorMgr.brokenDoors.has(nearD.bIdx)
+        ? '🚪 Cửa đã bị đập vỡ (không đóng được)'
+        : doorBars > 0
+          ? `🪵 [E] Gỡ ván (${doorBars}/${BARRICADE3D.doorMaxPlanks})${barricadeHint(doorBars, BARRICADE3D.doorMaxPlanks)}`
+          : interiorMgr.openDoors.has(nearD.bIdx)
+            ? `🚪 [E] Đóng cửa${barricadeHint(0, BARRICADE3D.doorMaxPlanks)}`
+            : `🚪 [E] Mở cửa vào nhà${barricadeHint(0, BARRICADE3D.doorMaxPlanks)}`
+      : '';
+    // loop7-build: prompt cửa sổ chỉ hiện khi đang ở TRONG nhà đó
+    // hoặc cửa sổ đã có ván (để gỡ) — không hiện mỗi khi đi dọc
+    // tường ngoài phố (nhà nào cũng trong tầm 2.5m).
+    const windowBars = nearW ? (interiorMgr.windowBarricades.get(nearW.bIdx) ?? 0) : 0;
+    const showWindowPrompt = !!nearW && (state.currentBuilding === nearW.bIdx || windowBars > 0);
+    const windowPromptText = showWindowPrompt
+      ? windowBars > 0
+        ? `🪟 [E] Gỡ ván cửa sổ (${windowBars}/${BARRICADE3D.windowMaxPlanks})${barricadeHint(windowBars, BARRICADE3D.windowMaxPlanks)}`
+        : `🪟 [B] Đóng ván cửa sổ${barricadeHint(0, BARRICADE3D.windowMaxPlanks)}`
+      : '';
+    const nearV = (!nearNpc && !nearBk && !nearRadio && !nearP && !nearF && !nearD && !nearW && !nearG && !nearC && !drivingVehicle) ? vehicleMgr.findNearest(player.x, player.z, 4.2) : null;
     if (nearTrader) promptText = `💰 [E] Giao dịch với ${nearTrader.traderName} (${nearTrader.label})`;
     else if (nearQuest) promptText = questPromptText;
     else if (nearNpc) {
@@ -4862,6 +5063,7 @@ function animate(): void {
     else if (nearG) promptText = nearG.fuel.running
       ? `⚡ [E] Máy phát (Xăng ${Math.round(nearG.fuel.fuel)}% · ~${hoursLeft(nearG.fuel).toFixed(1)} giờ)${countItem('fuel') > 0 ? ' · Châm xăng' : ''}`
       : '⚡ [E] Máy phát hết xăng — châm Can xăng';
+    else if (nearD && doorFirst) promptText = doorPromptText;
     else if (nearF) {
       // loop5-lootrespawn: a looted container shows its refill
       // countdown in the prompt instead of a bare "loot" hint —
@@ -4875,10 +5077,9 @@ function animate(): void {
         : `📦 [E] Lục ${nearF.label}`;
     }
     else if (nearC) promptText = `📦 [E] Mở thùng tiếp tế trực thăng (${nearC.area})`;
-    else if (nearD) {
-      const bars = interiorMgr.barricades.get(nearD.bIdx) ?? 0;
-      promptText = interiorMgr.brokenDoors.has(nearD.bIdx) ? '🚪 Cửa đã bị đập vỡ (không đóng được)' : bars > 0 ? `🪵 [E] Gỡ ván (${bars}/3) · [B] Đóng thêm` : interiorMgr.openDoors.has(nearD.bIdx) ? '🚪 [E] Đóng cửa · [B] Đóng ván' : '🚪 [E] Mở cửa vào nhà · [B] Đóng ván';
-    } else if (nearV) promptText = nearV.kind === 'bicycle'
+    else if (nearD) promptText = doorPromptText;
+    else if (nearW && showWindowPrompt) promptText = windowPromptText;
+    else if (nearV) promptText = nearV.kind === 'bicycle'
       ? `🚲 [V] Lên xe đạp ${nearV.name} (${vehicleCondText(nearV)}) · [E] Sửa xe / Mở giỏ`
       : `🏍️ [V] Lái ${nearV.name} (Xăng ${Math.round(nearV.fuel)}% · ${vehicleCondText(nearV)})${needsHotwire(nearV) ? ' · 🔑 Không chìa — [E] Kích điện' : ' · [E] Sửa xe / Mở cốp / Hút xăng'}`;
     // loop1-farming: fishing progress wins over the farm prompt (the
@@ -4927,6 +5128,7 @@ function animate(): void {
           isBlocked: (x, z) => isZombieBlocked(currentMap!, x, z),
           doorNear: (x, z) => zombieDoorNear(currentMap!, x, z),
           doorPlanks: (bIdx) => interiorMgr.barricades.get(bIdx) ?? 0,
+          windowPlanks: (bIdx) => interiorMgr.windowBarricades.get(bIdx) ?? 0,
           doorPos: (bIdx) => zombieDoorPos(currentMap!, bIdx),
           wallTarget: (x, z) => zombieWallTarget(currentMap!, x, z),
         }, zombies);

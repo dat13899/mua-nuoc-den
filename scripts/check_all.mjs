@@ -1271,5 +1271,19 @@ if (rainbarrel3d.status !== 0) {
   failed = true;
   console.log(`!! check_rainbarrel3d.mjs FAILED (exit ${rainbarrel3d.status})`);
 }
+// Xây dựng bền vững (loop7-build): tường gỗ đặt sống qua teleport /
+// đổi quận (per-zone, mẫu loop3-gen-vanish; chơi mới dọn sạch), chắn
+// cửa sâu theo vanilla B41 (1 ván = 1 Ván gỗ + 2 Đinh + Búa, +10 XP
+// Mộc/ván, ván 30 HP), chắn cửa sổ (2 ván/nhà, zombie đập vỡ từng
+// ván rồi mới tới kính), prompt cửa hiện số ván + thứ còn thiếu,
+// cửa thắng tủ khi đứng gần hơn (prompt + handler [E] cùng công
+// thức nearest-wins). Fail-on-old: FAILS on master 2fedc46 (no
+// build3d.ts).
+console.log('\n=== check_build3d.mjs ===');
+const build3d = spawnSync(process.execPath, ['scripts/check_build3d.mjs'], { stdio: 'inherit' });
+if (build3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_build3d.mjs FAILED (exit ${build3d.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

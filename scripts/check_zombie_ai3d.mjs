@@ -51,6 +51,7 @@ const baseWorld = (over = {}) => ({
   isBlocked: () => false,
   doorNear: () => null,
   doorPlanks: () => 0,
+  windowPlanks: () => 0,
   doorPos: () => null,
   wallTarget: () => null,
   ...over,

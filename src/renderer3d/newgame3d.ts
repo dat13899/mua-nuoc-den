@@ -31,6 +31,7 @@
 // — nên cờ này CHỈ bật ở startNewCharacterRun, không bật ở
 // debugTeleport / portal / continue / boot.
 import { snapshotGeneratorStore, type PlacedGeneratorSave } from './generator3d';
+import { snapshotWallStore, type PlacedWallSave } from './build3d';
 
 /** Chuẩn bị store máy phát khi loadZone vào một quận.
  *  `freshStart` (nhân vật mới): trả về store RỖNG — máy phát của nhân
@@ -47,4 +48,20 @@ export function prepareGeneratorStoreForLoad(
 ): PlacedGeneratorSave[] {
   if (freshStart) return [];
   return snapshotGeneratorStore(store, prevZone, live);
+}
+
+/** Chuẩn bị store tường gỗ khi loadZone vào một quận — y hệt máy
+ *  phát ở trên (loop7-build, cùng gốc bug loop3-gen-vanish):
+ *  `freshStart` (nhân vật mới): trả về store RỖNG — tường của nhân
+ *  vật cũ biến mất cùng nhân vật cũ, không snapshot lại từ fxMgr.
+ *  `freshStart === false` (đổi quận / teleport / continue / boot):
+ *  snapshot như tường/máy phát — tường sống qua đổi quận. */
+export function prepareWallStoreForLoad(
+  store: PlacedWallSave[],
+  prevZone: string,
+  live: { x: number; z: number; yaw: number }[],
+  freshStart: boolean,
+): PlacedWallSave[] {
+  if (freshStart) return [];
+  return snapshotWallStore(store, prevZone, live);
 }

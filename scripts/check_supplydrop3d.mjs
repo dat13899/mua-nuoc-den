@@ -246,7 +246,10 @@ assert(!supplyDropWillHappen(1), 'no supply drop on day 1 (no heli before day 2)
   assert(eBody.includes("openLootModal(`supplydrop:${nearCrate.id}`"), '[E] on a crate must open the loot modal with the crate loot (1-time, like a container)');
   // Prompt dùng chung: tủ -> thùng -> cửa.
   const pStart = main.indexOf('const nearF = ');
-  const pBody = main.slice(pStart, pStart + 2500);
+  // loop7-build: cửa sổ này phải đủ dài để tới được prompt thùng —
+  // phần mở đầu prompt dài thêm ~2k ký tự vì tính doorFirst +
+  // doorPromptText/windowPromptText trước chuỗi else-if.
+  const pBody = main.slice(pStart, pStart + 5000);
   const pf = pBody.indexOf('nearF');
   const pc = pBody.indexOf('nearC');
   const pd = pBody.indexOf('nearD');
