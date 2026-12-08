@@ -40,3 +40,4 @@ export { freshSkillBooks3d, registerSkillBooksSave } from '../src/renderer3d/ski
 export { freshMarket3d, registerMarketSave } from '../src/renderer3d/market3d';
 export { freshBlackMarket3d, registerBlackMarketSave } from '../src/renderer3d/blackmarket3d';
 export { newDryingRack3D, registerPreserveSave } from '../src/renderer3d/preserve3d';
+export { registerCarPartsSave } from '../src/renderer3d/carparts3d';

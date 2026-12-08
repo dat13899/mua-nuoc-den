@@ -52,6 +52,7 @@
 //     bao lì xì 25% — ngoài tuần Tết tỉ lệ là 0.
 import { isHumidSeasonDay, isTetDay, seasonKeyForDay } from './seasonal3d';
 import { rollSkillBookId } from './skillbooks3d';
+import { rollCarPartId } from './carparts3d';
 import { registerInteract, type InteractCtx } from './interact3d';
 import { registerSaveFragment, type SaveCtx } from './save3d';
 export interface LootStack {
@@ -167,13 +168,22 @@ export function rollContainerLoot(
     // sách theo kỹ năng 60% / sách thường 40%; trường học là tủ
     // sách thật — nhánh sách lên 55% và LUÔN là sách theo kỹ năng
     // (tỉ lệ vải/ván/sách ngoài trường không đổi).
-    const clothCut = buildingCat === 'school' ? 0.25 : 0.4;
-    const plankCut = buildingCat === 'school' ? 0.45 : 0.7;
-    const r = rnd();
-    if (r < clothCut) push('cloth', 1);
-    else if (r < plankCut) push('plank', 1);
-    else if (buildingCat === 'school' || rnd() < 0.6) push(rollSkillBookId(rnd), 1);
-    else push('skill_book', 1);
+    // feat-carparts: gara/xưởng (industrial) + cửa hàng phụ tùng
+    // (commercial) — kệ roll phụ tùng xe thật thay cho 1 món vải/
+    // ván/sách: industrial 50%, commercial 25% (kệ vẫn luôn có
+    // tối thiểu 1 món, chỉ đổi chủ đề).
+    const partCut = buildingCat === 'industrial' ? 0.5 : buildingCat === 'commercial' ? 0.25 : 0;
+    if (rnd() < partCut) {
+      push(rollCarPartId(rnd), 1);
+    } else {
+      const clothCut = buildingCat === 'school' ? 0.25 : 0.4;
+      const plankCut = buildingCat === 'school' ? 0.45 : 0.7;
+      const r = rnd();
+      if (r < clothCut) push('cloth', 1);
+      else if (r < plankCut) push('plank', 1);
+      else if (buildingCat === 'school' || rnd() < 0.6) push(rollSkillBookId(rnd), 1);
+      else push('skill_book', 1);
+    }
     // loop2-content: đinh/bật lửa trên kệ bàn làm việc.
     if (hit(0.25)) push('nails', 2);
     if (hit(0.15)) push('lighter', 1);
@@ -183,6 +193,16 @@ export function rollContainerLoot(
     if (hit(0.08)) push('alarm_clock', 1);
   }
   // (trunk / unknown kinds: no guarantee — the old common table.)
+  // feat-carparts: cốp xe hỏng hay có đồ nghề / phụ tùng dự phòng
+  // (lốp dự phòng, ắc-quy, bugi, má phanh, bóng đèn) — bình xăng
+  // là món lớn nên chỉ có ở kệ gara, không nằm trong cốp.
+  if (lootKind === 'trunk') {
+    if (hit(0.15)) push('car_tire', 1);
+    if (hit(0.1)) push('car_battery', 1);
+    if (hit(0.12)) push('spark_plug', 1);
+    if (hit(0.08)) push('brake_pads', 1);
+    if (hit(0.1)) push('headlight_bulb', 1);
+  }
   // Farming seeds (loop1-farming): a seed packet or a worm turns up
   // in ~1 of 8 containers, so farming/fishing can start from loot
   // instead of only from the debug panel. Seeds are NOT food/drink,
@@ -222,6 +242,9 @@ export function rollContainerLoot(
   if (hit(0.12)) push('hammer', 1);
   if (hit(0.1)) push('screwdriver', 1);
   if (hit(0.1)) push('wrench', 1);
+  // feat-carparts: bugi / bóng đèn pha lác đác trong loot chung.
+  if (hit(0.04)) push('spark_plug', 1);
+  if (hit(0.03)) push('headlight_bulb', 1);
   if (hit(0.08)) push('saw', 1);
   if (hit(0.08)) push('crowbar', 1);
   if (hit(0.04)) push('katana', 1); // hiếm: vũ khí cận chiến mạnh nhất

@@ -233,5 +233,33 @@ check('S6a: registerContainerInteracts lives in loot3d.ts, called at boot in mai
   check('S6a container: no host -> false', M.tryContainerInteract3D({ px: 0, pz: 0, floor: 0, day: 1, gameMinutes: 0, nowMs: 0, fishing: null, shiftHeld: false, countItem: () => 0 }) === false, '');
 }
 
+// --- feat-carparts: phụ tùng xe trong loot ---------------------------------
+// Gara/xưởng (industrial): kệ roll phụ tùng 50%; cửa hàng phụ tùng
+// (commercial): 25%; cốp xe hỏng: lốp/ắc-quy/bugi/má phanh/bóng
+// đèn; loot chung: bugi 4% + bóng đèn 3%.
+{
+  const CAR_PART_IDS = ['car_tire', 'car_battery', 'spark_plug', 'brake_pads', 'headlight_bulb', 'gas_tank'];
+  const hasPart = (loot) => loot.some((s) => CAR_PART_IDS.includes(s.id));
+  const measureCat = (kind, cat, seed) => {
+    const rnd = mulberry32(seed);
+    let parts = 0;
+    const N2 = 20000;
+    for (let i = 0; i < N2; i++) {
+      if (hasPart(rollContainerLoot(kind, false, rnd, 1, 1, true, cat))) parts++;
+    }
+    return parts / N2;
+  };
+  const ind = measureCat('shelf', 'industrial', 11);
+  check('loot: kệ gara (industrial) roll phụ tùng ~50%', ind > 0.45 && ind < 0.60, ind);
+  const com = measureCat('shelf', 'commercial', 12);
+  check('loot: kệ cửa hàng (commercial) roll phụ tùng ~25%', com > 0.20 && com < 0.35, com);
+  const def = measureCat('shelf', '', 13);
+  check('loot: kệ nhà dân không roll phụ tùng theo chủ đề (chỉ loot chung ~7%)', def > 0.03 && def < 0.12, def);
+  const trk = measureCat('trunk', '', 14);
+  check('loot: cốp xe hỏng roll phụ tùng ~45%', trk > 0.35 && trk < 0.60, trk);
+  const fri = measureCat('fridge', '', 15);
+  check('loot: tủ lạnh chỉ có bugi/bóng đèn lác đác từ loot chung (~7%)', fri > 0.03 && fri < 0.12, fri);
+}
+
 console.log(fail === 0 ? 'ALL OK' : `${fail} FAILURES`);
 process.exit(fail === 0 ? 0 : 1);

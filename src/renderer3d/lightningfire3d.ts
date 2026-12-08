@@ -39,8 +39,8 @@
 //   vanilla); HUD dòng môi trường báo số cây đang cháy.
 //
 // Tick: cây cháy tick theo giờ ở block riêng 'treefire' trong clock
-// registry (sau 'fire', trước 'zombiepop' — zombiePop vẫn cuối).
-// Sét bén nhà/cây xảy ra ngay trong block 'lightning' (đầu giờ) qua
+// registry (sau 'fire', trước 'zombiepop'; block 'carparts' đứng
+// sau zombiepop). Sét bén nhà/cây xảy ra ngay trong block 'lightning' (đầu giờ) qua
 // hook onLightningStrike trên SkyHourlyHost; nhà vừa bén được block
 // 'fire' tick luôn trong cùng giờ đó.
 // Save: field optional `treeFires` qua save registry S8, không bump
@@ -349,7 +349,7 @@ export function tickTreeFiresHourly(
 }
 
 /** Đăng ký block giờ 'treefire': 1 nhịp/giờ game, sau 'fire',
- *  trước 'zombiepop' (zombiePop vẫn cuối cùng). */
+ *  trước 'zombiepop' (block 'carparts' đứng sau zombiepop). */
 export function registerTreeFireHourly(): void {
   onHour((ctx: HourlyCtx) => {
     const h = ctx.treefire;

@@ -39,7 +39,7 @@
 // dự báo (tin có thể sai 15% với mưa).
 //
 // Tick: block giờ 'cold' trong clock registry (sau 'power',
-// trước 'zombiepop' — zombiePop vẫn cuối). Ngủ không chạy
+// trước 'zombiepop'; block 'carparts' đứng sau zombiepop). Ngủ không chạy
 // runHourlyTick nên confirmSleep gọi advanceColdForSleep riêng
 // theo số giờ ngủ THỰC (ngủ ấm/khô = đường chữa chính).
 //

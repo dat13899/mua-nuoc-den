@@ -52,7 +52,16 @@ import { registerTreeFireHourly, registerTreeFireSave, resolveLightningStrike, t
 import { SKILLBOOKS3D, applyReadingSession, freshSkillBooks3d, isSkillBookId, readingBlocker, registerSkillBooksSave, skillBookDef, skillBookProgressLabel, type SkillBooksSave, type SkillBooksSaveHost } from './skillbooks3d';
 import { BOILWATER3D, barrelTaint, registerBoilWaterInteracts, taintedDrinkPoison3D, taintLabel, type BoilWaterInteractHost } from './boilwater3d';
 import { DRIED_EAT_3D, PRESERVE3D, canCraftDryingRack, canPlaceRackAt3D, newDryingRack3D, preserveHudText, rackCraftBlocker, rackListLine, rackSlotColor, registerPreserveHourly, registerPreserveInteracts, registerPreserveSave, saltedEat3D, type DryingRack3D, type PreserveHourlyHost, type PreserveInteractHost, type PreserveSaveHost } from './preserve3d';
-import { BARRICADE3D, barricadeCheck, barricadesForZone, registerBarricadeSave, registerDoorInteracts, registerWallSave, registerWindowInteracts, wallsForZone, type BarricadeLive, type BarricadeSave, type BarricadeSaveHost, type HouseInteractHost, type PlacedWallSave, type WallSaveHost } from './build3d';
+// feat-carparts (đợt 5): sửa xe bằng phụ tùng thật — tháo/lắp theo
+// kỹ năng Cơ khí, có tỉ lệ hỏng phụ tùng khi tháo kém (xem
+// carparts3d.ts); bình xăng nứt rò xăng theo giờ, phanh kém khó
+// dừng, đèn hỏng tắt/mờ cụm đèn pha.
+import {
+  CARPARTS3D, PART_DEFS, installPart, ledgerPopBest, ledgerPush, ledgerSetOne,
+  removeChance, removePart, brakeFactor, wearBrakesByDistance, registerCarPartsHourly,
+  registerCarPartsSave, sanitizeLedger, isCarPartItem,
+  type CarPart, type CarPartsHourlyHost, type CarPartsSaveHost, type PartCondLedger,
+} from './carparts3d';import { BARRICADE3D, barricadeCheck, barricadesForZone, registerBarricadeSave, registerDoorInteracts, registerWallSave, registerWindowInteracts, wallsForZone, type BarricadeLive, type BarricadeSave, type BarricadeSaveHost, type HouseInteractHost, type PlacedWallSave, type WallSaveHost } from './build3d';
 import { prepareBarricadeStoreForLoad, prepareGeneratorStoreForLoad, prepareWallStoreForLoad } from './newgame3d';
 import {
   CAMPFIRE3D, COOKING_ITEMS, COOK_RECIPES_3D,
@@ -333,6 +342,16 @@ const ITEMS: Record<string, ItemDef> = {
   antibiotic: { id: 'antibiotic', name: '💊 Thuốc kháng sinh', weight: 0.1, kind: 'med', desc: 'Chữa nhiễm trùng vết thương, làm chậm Knox 12h, chữa viêm phổi' },
   plank: { id: 'plank', name: '🪵 Ván gỗ', weight: 1.0, kind: 'mat', desc: 'Đóng ván cửa [B] hoặc xây tường [C]' },
   scrap: { id: 'scrap', name: '🔩 Phế liệu', weight: 0.6, kind: 'mat', desc: 'Chế tạo máy phát điện & nâng cấp vũ khí' },
+  // feat-carparts (đợt 5): phụ tùng xe thật — lục ở gara/xưởng
+  // (industrial), cửa hàng phụ tùng (commercial), cốp xe hỏng;
+  // tháo từ xe hỏng để lắp sang xe mình. Độ bền từng món nằm
+  // trong sổ carPartConds (carparts3d.ts), không nằm trong túi.
+  car_tire: { id: 'car_tire', name: '🛞 Lốp xe', weight: 3.5, kind: 'mat', desc: 'Phụ tùng xe: lắp vào khe Lốp (đã tháo) — cần Cờ-lê + Cơ khí 1' },
+  car_battery: { id: 'car_battery', name: '🔋 Ắc-quy xe', weight: 4.0, kind: 'mat', desc: 'Phụ tùng xe: lắp vào khe Ắc-quy (đã tháo) — cần Cờ-lê + Cơ khí 1' },
+  spark_plug: { id: 'spark_plug', name: '🔌 Bugi', weight: 0.2, kind: 'mat', desc: 'Phụ tùng xe: lắp vào khe Động cơ (đã tháo/chết) — cần Cờ-lê + Cơ khí 2' },
+  brake_pads: { id: 'brake_pads', name: '🛑 Má phanh', weight: 0.8, kind: 'mat', desc: 'Phụ tùng xe: lắp vào khe Phanh (đã tháo) — cần Cờ-lê + Cơ khí 2' },
+  headlight_bulb: { id: 'headlight_bulb', name: '💡 Bóng đèn pha', weight: 0.3, kind: 'mat', desc: 'Phụ tùng xe: lắp vào khe Đèn pha (đã tháo) — cần Tua-vít + Cơ khí 1' },
+  gas_tank: { id: 'gas_tank', name: '🛢️ Bình xăng xe', weight: 5.0, kind: 'mat', desc: 'Phụ tùng xe: lắp vào khe Bình xăng (đã tháo) — cần Cờ-lê + Cơ khí 2' },
   cloth: { id: 'cloth', name: '🧵 Vải sạch', weight: 0.15, kind: 'mat', desc: 'Chế băng gạc hoặc Molotov' },
   fuel: { id: 'fuel', name: '⛽ Can xăng', weight: 1.8, kind: 'mat', desc: 'Đổ xăng xe [R], máy phát điện hoặc Molotov' },
   molotov: { id: 'molotov', name: '🔥 Chai xăng Molotov', weight: 0.7, kind: 'throwable', desc: 'Ném đốt cả đàn zombie' },
@@ -3909,6 +3928,9 @@ function renderLootModal(): void {
       const it = items[idx];
       if (it && addItem(it.id, it.qty)) {
         items.splice(idx, 1);
+        // feat-carparts: phụ tùng lục được có độ bền 75% trong sổ
+        // (lắp vào ở 75% — xem carparts3d.ts).
+        if (isCarPartItem(it.id)) for (let i = 0; i < it.qty; i++) ledgerPush(carPartConds, it.id, CARPARTS3D.lootInstallCond);
         // loop5-lootrespawn: "looted" = took >= 1 item (2D GĐ13) —
         // every take re-starts the 7-day refill timer from today.
         stampContainerLooted(lootedContainers, lootKey, state.day);
@@ -6429,6 +6451,11 @@ const blackMarketHourlyHost: BlackMarketHourlyHost = {
   },
 };
 
+// feat-carparts: bình xăng nứt rò xăng theo giờ (xe đỗ cũng rò).
+const carPartsHourlyHost: CarPartsHourlyHost = {
+  vehicles: () => vehicleMgr.vehicles,
+};
+
 function buildHourlyCtx(prevAbsMin: number, curHr: number): HourlyCtx {
   return {
     day: state.day,
@@ -6458,8 +6485,9 @@ function buildHourlyCtx(prevAbsMin: number, curHr: number): HourlyCtx {
     treefire: treeFireHourlyHost,
     market: marketHourlyHost,
     blackmarket: blackMarketHourlyHost,
-    preserve: preserveHourlyHost,  };
-}
+    preserve: preserveHourlyHost,
+    carparts: carPartsHourlyHost,
+  };}
 
 // --- Bảng 30 entry [E] (S4) -------------------------------------------------
 // Thứ tự THẬT xác nhận trên master f13f6cc (đọc tryInteractE cũ +
@@ -6652,8 +6680,9 @@ function registerHourlyCallbacks(): void {
   registerTreeFireHourly();
   registerMarketHourly();
   registerBlackMarketHourly();
-  registerPreserveHourly();  registerZombiePopHourly();
-}
+  registerPreserveHourly();
+  registerZombiePopHourly();
+  registerCarPartsHourly();}
 registerHourlyCallbacks();
 
 // --- S8: save registry -------------------------------------------------------
@@ -6762,6 +6791,15 @@ const trapSaveHost: TrapSaveHost = {
 const vehicleSaveHost: VehicleSaveHost = {
   serialize: () => vehicleMgr.serialize(),
   applySave: (s) => vehicleMgr.applySave(s),
+};
+
+// feat-carparts: sổ tình trạng phụ tùng rời (trong túi) — xem
+// carparts3d.ts. Save cũ thiếu thì sổ trống (lắp phụ tùng lục
+// được ở 75% mặc định).
+let carPartConds: PartCondLedger = {};
+const carPartsSaveHost: CarPartsSaveHost = {
+  ledger: () => carPartConds,
+  setLedger: (l) => { carPartConds = sanitizeLedger(l); },
 };
 const cookingSaveHost: CookingSaveHost = {
   campfires: () => campfires,
@@ -6900,8 +6938,9 @@ function buildSaveCtx(fileSlug: string, restore: unknown): SaveCtx {
     skillbooks: skillBooksSaveHost,
     market: marketSaveHost,
     blackmarket: blackMarketSaveHost,
-    preserve: preserveSaveHost,  };
-}
+    preserve: preserveSaveHost,
+    carParts: carPartsSaveHost,
+  };}
 
 /** Core fragment — state/deep/med3d/inventory/vị trí/tầng. Fragment duy
  *  nhất sống trong main3d (đóng trực tiếp lên scope main3d, không qua
@@ -6990,8 +7029,9 @@ function registerAllSaveFragments(): void {
   registerSkillBooksSave();
   registerMarketSave();
   registerBlackMarketSave();
-  registerPreserveSave();}
-registerAllSaveFragments();
+  registerPreserveSave();
+  registerCarPartsSave();
+}registerAllSaveFragments();
 
 /** [E] — S4: 1 lần resolve qua registry (cùng resolve với prompt
  *  nổi trong animate qua interactPrompt). Thứ tự ưu tiên sống
@@ -7028,7 +7068,7 @@ function vehicleCondText(v: Vehicle3D): string {
   const mark = (n: number) => (n < 30 ? '🔴' : n < 50 ? '🟡' : '🟢');
   // Xe đạp chỉ có khung + lốp — không động cơ / ắc-quy để hiện.
   if (v.kind === 'bicycle') return `${mark(v.body)} Khung ${Math.round(v.body)}% · ${mark(v.tires)} Lốp ${Math.round(v.tires)}%`;
-  return `${mark(v.body)} Thân ${Math.round(v.body)}% · ${mark(v.engine)} Máy ${Math.round(v.engine)}% · ${mark(v.battery)} Ắc-quy ${Math.round(v.battery)}% · ${mark(v.tires)} Lốp ${Math.round(v.tires)}%`;
+  return `${mark(v.body)} Thân ${Math.round(v.body)}% · ${mark(v.engine)} Máy ${Math.round(v.engine)}% · ${mark(v.battery)} Ắc-quy ${Math.round(v.battery)}% · ${mark(v.tires)} Lốp ${Math.round(v.tires)}% · ${mark(v.tank)} Bình ${Math.round(v.tank)}% · ${mark(v.brakes)} Phanh ${Math.round(v.brakes)}% · ${mark(v.lights)} Đèn ${Math.round(v.lights)}%`;
 }
 
 function openVehicleModal(v: Vehicle3D): void {
@@ -7072,6 +7112,8 @@ function renderVehicleModal(): void {
       const fit = Math.min(st.qty, Math.floor((state.maxWeight - totalWeight() + 0.01) / w));
       if (fit <= 0) { showToast('⚠️ Túi đã đầy — không lấy thêm được!'); return; }
       if (trunkRemove(v.trunk, id, fit) && addItem(id, fit)) {
+        // feat-carparts: phụ tùng lấy từ cốp xe có độ bền 75% trong sổ.
+        if (isCarPartItem(id)) for (let i = 0; i < fit; i++) ledgerPush(carPartConds, id, CARPARTS3D.lootInstallCond);
         playLootChime();
         showToast(`📦 Lấy ${ITEMS[id].name} ×${fit} từ ${v.kind === 'bicycle' ? 'giỏ xe' : 'cốp xe'}.`);
         pruneTaintedDishes3D(cookingTainted, ownedDishQty);
@@ -7101,16 +7143,38 @@ function renderVehicleModal(): void {
   document.getElementById('vehicle-sub')!.textContent = v.kind === 'bicycle'
     ? `${vehicleCondText(v)} · Giỏ xe ${used.toFixed(1)}/${cap} kg · Không cần chìa — lên là đạp · Cơ khí cấp ${mech}${state.occupation === 'mechanic' ? ' (Thợ cơ khí)' : ''}`
     : `${vehicleCondText(v)} · Xăng ${Math.round(v.fuel)}% · ${v.hasKey ? '🔑 Có chìa khóa' : v.hotwired ? '🔑 Đã kích điện' : '🔑 Không chìa'} · Cơ khí cấp ${mech}${state.occupation === 'mechanic' ? ' (Thợ cơ khí)' : ''}`;
-  const parts: VehiclePart[] = v.kind === 'bicycle' ? ['body', 'tires'] : ['body', 'engine', 'battery', 'tires'];
+  const parts: VehiclePart[] = v.kind === 'bicycle' ? ['body', 'tires'] : ['body', 'engine', 'battery', 'tires', 'tank', 'brakes', 'lights'];
   const rows = parts.map((p) => {
     const val = Math.round(v[p]);
     const need = VEHICLES3D.repairMinLevel[p];
     const ok = val < 100 && mech >= need && countItem('scrap') >= 1;
     const why = val >= 100 ? 'Đã 100%' : mech < need ? `Cần Cơ khí ${need}` : countItem('scrap') < 1 ? 'Cần 1 Phế liệu' : '1 Phế liệu → +10';
-    return `<div class="inv-row"><div><b>${v.kind === 'bicycle' && p === 'body' ? 'Khung xe' : VEHICLE_PART_LABEL[p]}: ${val}%</b><small>Sửa: ${why} · +15 XP Cơ khí</small></div><button class="sm-btn ok" data-repair="${p}" ${ok ? '' : 'disabled style="opacity:.45"'}>Sửa</button></div>`;
+    const label = v.kind === 'bicycle' && p === 'body' ? 'Khung xe' : VEHICLE_PART_LABEL[p];
+    // feat-carparts: Tháo/Lắp phụ tùng thật (chỉ xe máy/ô tô, không
+    // phải thân xe và không phải xe đạp — lốp xe đạp không phải lốp
+    // ô tô). Lắp chỉ khi khe đã trống (0%): muốn thay bộ phận còn
+    // trên xe thì tháo cái cũ ra trước (đúng Zomboid).
+    let extra = '';
+    if (v.kind !== 'bicycle' && p !== 'body') {
+      const def = PART_DEFS[p as CarPart];
+      const toolId = def.tool === 'wrench' ? 'wrench' : 'screwdriver';
+      const toolLabel = def.tool === 'wrench' ? 'Cờ-lê' : 'Tua-vít';
+      const hasTool = countItem(toolId) >= 1;
+      const isMech = state.occupation === 'mechanic';
+      const removeOk = val > 0 && mech >= def.minLevel && hasTool;
+      const removePct = Math.round(removeChance(mech, def.minLevel, isMech) * 100);
+      const bestCond = carPartConds[def.itemId]?.length ? Math.max(...carPartConds[def.itemId]) : CARPARTS3D.lootInstallCond;
+      const installOk = val === 0 && mech >= def.minLevel && hasTool && countItem(def.itemId) >= 1;
+      const installWhy = val > 0 ? 'Tháo cái cũ ra trước' : mech < def.minLevel ? `Cần Cơ khí ${def.minLevel}` : !hasTool ? `Cần ${toolLabel}` : countItem(def.itemId) < 1 ? 'Không có phụ tùng trong túi' : `Lắp vào ở ${bestCond}%`;
+      extra = `<div style="display:flex;gap:4px;margin-top:4px;"><button class="sm-btn" data-remove-part="${p}" ${removeOk ? '' : 'disabled style="opacity:.45"'}>Tháo ${removePct}%</button><button class="sm-btn ok" data-install-part="${p}" ${installOk ? '' : 'disabled style="opacity:.45"'}>Lắp ${bestCond}%</button></div><div style="font-size:11.5px;color:#8fa0b0;">${installWhy} · cần ${toolLabel} + Cơ khí ${def.minLevel}</div>`;
+    }
+    return `<div class="inv-row"><div><b>${label}: ${val}%</b><small>Sửa: ${why} · +15 XP Cơ khí</small>${extra}</div><button class="sm-btn ok" data-repair="${p}" ${ok ? '' : 'disabled style="opacity:.45"'}>Sửa</button></div>`;
   }).join('');
   const batOk = v.kind !== 'bicycle' && v.battery < 100 && mech >= 1 && countItem('scrap') >= VEHICLES3D.batteryReplaceScrap;
   const siphonOk = v.kind !== 'bicycle' && v.fuel >= GENERATOR3D.siphonMinVehicleFuel;
+  // feat-carparts: xe chết hẳn vì bộ phận nào (động cơ/thân/lốp 0%)
+  // thì báo đúng bộ phận đó để người chơi biết sửa/thay cái gì.
+  const deadParts = (['engine', 'body', 'tires'] as const).filter((p) => v[p] <= 0).map((p) => VEHICLE_PART_LABEL[p]);
   body.innerHTML = `<div style="font-weight:700;margin:6px 0 2px;">🔧 Sửa xe (đứng gần xe mới sửa được)</div>${rows}
     ${v.kind === 'bicycle' ? '' : `<div class="inv-row"><div><b>🔋 Thay ắc-quy mới → 100%</b><small>${VEHICLES3D.batteryReplaceScrap} Phế liệu + Cơ khí 1 · +25 XP Cơ khí</small></div><button class="sm-btn ok" data-replace-battery ${batOk ? '' : 'disabled style="opacity:.45"'}>Thay</button></div>`}
     <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;">
@@ -7119,7 +7183,7 @@ function renderVehicleModal(): void {
     </div>
     ${v.kind === 'bicycle' && isHeavilyDamaged(v) ? '<div style="color:#ffb02e;font-size:12.5px;margin-top:10px;">🚲 Khung cong vênh (khung &lt; 30%) — tốc độ tối đa giảm 30%.</div>' : ''}
     ${v.kind !== 'bicycle' && isHeavilyDamaged(v) ? '<div style="color:#ffb02e;font-size:12.5px;margin-top:10px;">💨 Xe hỏng nặng (thân &lt; 30%) — đang bốc khói, tốc độ tối đa giảm 30%.</div>' : ''}
-    ${isVehicleDead(v) ? `<div style="color:#ff6b6b;font-size:12.5px;margin-top:6px;">☠️ ${v.kind === 'bicycle' ? 'Khung gãy hẳn (0%) — sửa khung về trên 0 mới đạp được.' : 'Xe chết hẳn — sửa động cơ / thân xe về trên 0 mới lái được.'}</div>` : ''}`;
+    ${isVehicleDead(v) ? `<div style="color:#ff6b6b;font-size:12.5px;margin-top:6px;">☠️ Xe chết hẳn (${deadParts.join(', ')} 0%) — sửa ${deadParts.join(' / ')} về trên 0 mới ${v.kind === 'bicycle' ? 'đạp' : 'lái'} được.</div>` : ''}`;
   body.querySelectorAll('button[data-repair]').forEach((b) => b.addEventListener('click', () => {
     const part = b.getAttribute('data-repair')! as VehiclePart;
     const r = repairPart(v, part, deep.skills.mechanics.level, countItem('scrap'));
@@ -7127,8 +7191,64 @@ function renderVehicleModal(): void {
     removeItem('scrap', r.scrapUsed);
     addXp('mechanics', r.xp);
     vehicleMgr.refreshSmoke(v);
+    vehicleMgr.refreshLights(v);
     playLootChime();
     showToast(`🔧 Sửa ${VEHICLE_PART_LABEL[part]} +10 → ${Math.round(v[part])}% (tốn 1 Phế liệu)`);
+    renderVehicleModal(); syncHud(); saveGame(true);
+  }));
+  // feat-carparts: Tháo phụ tùng khỏi xe (thành công thì phụ tùng vào
+  // túi với đúng độ bền vừa tháo; trượt thì bộ phận trên xe mẻ thêm,
+  // có thể vỡ hẳn — vẫn được ít XP).
+  body.querySelectorAll('button[data-remove-part]').forEach((b) => b.addEventListener('click', () => {
+    const part = b.getAttribute('data-remove-part')! as CarPart;
+    const def = PART_DEFS[part];
+    const toolId = def.tool === 'wrench' ? 'wrench' : 'screwdriver';
+    const r = removePart(v, part, mech, countItem(toolId) >= 1, state.occupation === 'mechanic');
+    if (!r.ok && r.xp === 0) { showToast(r.reason ?? 'Không tháo được.'); return; }
+    if (!r.ok) {
+      addXp('mechanics', r.xp);
+      vehicleMgr.refreshLights(v);
+      showToast(`⚠️ ${r.reason ?? 'Tháo trượt.'}`);
+      renderVehicleModal(); syncHud(); saveGame(true);
+      return;
+    }
+    addItem(def.itemId, 1);
+    ledgerPush(carPartConds, def.itemId, r.cond ?? CARPARTS3D.lootInstallCond);
+    addXp('mechanics', r.xp);
+    vehicleMgr.refreshLights(v);
+    playLootChime();
+    showToast(`🔧 Tháo ${def.label} (${Math.round(r.cond ?? 0)}%) khỏi ${v.name} — đã vào túi, lắp sang xe khác được.`);
+    renderVehicleModal(); syncHud(); saveGame(true);
+  }));
+  // feat-carparts: Lắp phụ tùng vào khe đã trống (muốn thay bộ phận
+  // còn trên xe thì tháo cái cũ ra trước). Lắp trượt thì phụ tùng
+  // trong túi mẻ −20 nhưng vẫn giữ lại để thử lại.
+  body.querySelectorAll('button[data-install-part]').forEach((b) => b.addEventListener('click', () => {
+    const part = b.getAttribute('data-install-part')! as CarPart;
+    const def = PART_DEFS[part];
+    const toolId = def.tool === 'wrench' ? 'wrench' : 'screwdriver';
+    if (countItem(def.itemId) < 1) { showToast(`Trong túi không có ${def.label} để lắp — lục ở gara / cốp xe hỏng / cửa hàng phụ tùng.`); return; }
+    const cond = ledgerPopBest(carPartConds, def.itemId) ?? CARPARTS3D.lootInstallCond;
+    const r = installPart(v, part, cond, mech, countItem(toolId) >= 1, state.occupation === 'mechanic');
+    if (!r.ok && r.xp === 0) {
+      // Gate (thiếu dụng cụ / cấp / khe chưa trống): trả lại độ bền
+      // vào sổ, không mất gì.
+      ledgerPush(carPartConds, def.itemId, cond);
+      showToast(r.reason ?? 'Không lắp được.');
+      return;
+    }
+    if (!r.ok) {
+      ledgerSetOne(carPartConds, def.itemId, r.damagedCond ?? cond);
+      addXp('mechanics', r.xp);
+      showToast(`⚠️ ${r.reason ?? 'Lắp trượt.'}`);
+      renderVehicleModal(); syncHud(); saveGame(true);
+      return;
+    }
+    removeItem(def.itemId, 1);
+    addXp('mechanics', r.xp);
+    vehicleMgr.refreshLights(v);
+    playLootChime();
+    showToast(`🔧 Lắp ${def.label} (${Math.round(cond)}%) vào ${v.name} — xe chạy ngon hơn hẳn!`);
     renderVehicleModal(); syncHud(); saveGame(true);
   }));
   body.querySelector('[data-replace-battery]')?.addEventListener('click', () => {
@@ -8657,7 +8777,9 @@ function animate(): void {
       } else if (drivingVehicle.engineOff) {
         // Động cơ chết máy giữa đường: xe trôi dần, bấm W để nổ máy
         // lại (tốn 5 ắc-quy); ắc-quy cạn thì phải xuống thay.
-        drivingVehicle.speed *= Math.max(0, 1 - 3.2 * dt);
+        // feat-carparts: phanh kém thì xe khó dừng (giảm tốc trôi
+        // ×0,4 ở phanh 0%).
+        drivingVehicle.speed *= Math.max(0, 1 - 3.2 * brakeFactor(drivingVehicle) * dt);
         if (accel > 0) {
           if (startEngine(drivingVehicle)) showToast(`🔑 Nổ máy lại (Ắc-quy còn ${Math.round(drivingVehicle.battery)}%)`);
           else showToast('🔋 Ắc-quy cạn — không nổ máy lại được! Xuống xe [V] để thay ắc-quy.');
@@ -8665,16 +8787,18 @@ function animate(): void {
       } else if (!deadVeh && drivingVehicle.fuel > 0 && accel !== 0) {
         drivingVehicle.speed = Math.max(-8, Math.min(maxSpd, drivingVehicle.speed + accel * 24 * dt));
         drivingVehicle.fuel = Math.max(0, drivingVehicle.fuel - Math.abs(accel) * (state.occupation === 'mechanic' ? 0.7 : 1.3) * dt);
-        // Lốp mòn theo quãng đường + ắc-quy sạc lại dần khi đang chạy.
+        // Lốp mòn theo quãng đường + phanh mòn nhẹ (0,5/km) +
+        // ắc-quy sạc lại dần khi đang chạy.
         const distM = Math.abs(drivingVehicle.speed) * dt;
         wearTiresByDistance(drivingVehicle, distM);
+        wearBrakesByDistance(drivingVehicle, distM);
         if (Math.abs(drivingVehicle.speed) > 1) rechargeBattery(drivingVehicle, dt);
         // Động cơ yếu (< 30) có tỉ lệ chết máy ngẫu nhiên khi chạy.
         if (stallRoll(drivingVehicle.engine, dt)) {
           drivingVehicle.engineOff = true;
           showToast('💥 Động cơ chết máy! Bấm [W] để nổ máy lại (tốn 5 Ắc-quy).');
         }
-      } else drivingVehicle.speed *= Math.max(0, 1 - 3.2 * dt);
+      } else drivingVehicle.speed *= Math.max(0, 1 - 3.2 * brakeFactor(drivingVehicle) * dt);
       if (Math.abs(drivingVehicle.speed) > 0.4) drivingVehicle.yaw += steer * 2.4 * dt * (drivingVehicle.speed >= 0 ? 1 : -1);
       const nx = drivingVehicle.x + Math.sin(drivingVehicle.yaw) * drivingVehicle.speed * dt;
       const nz = drivingVehicle.z + Math.cos(drivingVehicle.yaw) * drivingVehicle.speed * dt;

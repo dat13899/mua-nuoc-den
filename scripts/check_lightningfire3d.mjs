@@ -509,7 +509,7 @@ check('wiring: clock3d HourlyCtx có treefire host', clockSrc.includes('treefire
 check('wiring: save3d SaveCtx có treeFires host', saveSrc.includes('treeFires?: TreeFireSaveHost'), '');
 check('wiring: siege3d có lightningIsCloseStrike', siegeSrc.includes('export function lightningIsCloseStrike'), '');
 check('wiring: check_all đăng ký check_lightningfire3d', checkAll.includes('check_lightningfire3d.mjs'), '');
-check('wiring: check_clock3d pin thứ tự có treefire', checkClock.includes("'cold', 'fire', 'treefire', 'market', 'zombiepop'"), '');
+check('wiring: check_clock3d pin thứ tự có treefire', checkClock.includes("'cold', 'fire', 'treefire', 'market', 'blackmarket', 'preserve', 'zombiepop', 'carparts'"), '');
 check('wiring: check_save3d EXPECTED_IDS có treeFires cuối', checkSave.includes("'survivor', 'exercise', 'houseFires', 'treeFires'"), '');
 check('wiring: check_save3d EXPECTED_KEYS có treeFires cuối', checkSave.includes("'survivor', 'exercise', 'houseFires', 'treeFires'"), '');
 

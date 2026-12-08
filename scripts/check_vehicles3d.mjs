@@ -74,7 +74,7 @@ function lcg(seed) {
   };
 }
 const mkVeh = (over = {}) => ({
-  body: 80, engine: 80, battery: 80, tires: 80,
+  body: 80, engine: 80, battery: 80, tires: 80, tank: 80, brakes: 80, lights: 80,
   hasKey: true, hotwired: false, engineOff: false, ...over,
 });
 
@@ -91,7 +91,8 @@ check('battery/tires/body repair needs mechanics 1', VEHICLES3D.repairMinLevel.b
 check('trunk: car 30kg / bike 15kg', trunkCapacityKg('car') === 30 && trunkCapacityKg('motorbike') === 15, `${trunkCapacityKg('car')}/${trunkCapacityKg('motorbike')}`);
 check('hotwire base 20% + 15%/level + 20% mechanic', VEHICLES3D.hotwireBaseChance === 0.2 && VEHICLES3D.hotwirePerMechLevel === 0.15 && VEHICLES3D.hotwireMechanicBonus === 0.2, 'hotwire consts');
 check('60% of spawns have a key', VEHICLES3D.spawnHasKeyChance === 0.6, VEHICLES3D.spawnHasKeyChance);
-check('part labels are Vietnamese', VEHICLE_PART_LABEL.engine === 'Động cơ' && VEHICLE_PART_LABEL.battery === 'Ắc-quy', JSON.stringify(VEHICLE_PART_LABEL));
+check('part labels are Vietnamese', VEHICLE_PART_LABEL.engine === 'Động cơ' && VEHICLE_PART_LABEL.battery === 'Ắc-quy' && VEHICLE_PART_LABEL.tank === 'Bình xăng' && VEHICLE_PART_LABEL.brakes === 'Phanh' && VEHICLE_PART_LABEL.lights === 'Đèn pha', JSON.stringify(VEHICLE_PART_LABEL));
+check('tank/brakes repair needs mechanics 2, lights needs 1', VEHICLES3D.repairMinLevel.tank === 2 && VEHICLES3D.repairMinLevel.brakes === 2 && VEHICLES3D.repairMinLevel.lights === 1, JSON.stringify(VEHICLES3D.repairMinLevel));
 
 // --- Spawn distribution: old beat-up cars common, good cars rare ------
 {
@@ -103,7 +104,7 @@ check('part labels are Vietnamese', VEHICLE_PART_LABEL.engine === 'Động cơ' 
     if (c.hasKey) keys++;
     if (c.body < 60 && c.engine < 60) worn++;
     if (c.body >= 80 && c.engine >= 80) good++;
-    check('spawn condition clamped 0-100', c.body >= 0 && c.body <= 100 && c.engine >= 0 && c.engine <= 100 && c.battery >= 0 && c.battery <= 100 && c.tires >= 0 && c.tires <= 100, JSON.stringify(c));
+    check('spawn condition clamped 0-100', c.body >= 0 && c.body <= 100 && c.engine >= 0 && c.engine <= 100 && c.battery >= 0 && c.battery <= 100 && c.tires >= 0 && c.tires <= 100 && c.tank >= 0 && c.tank <= 100 && c.brakes >= 0 && c.brakes <= 100 && c.lights >= 0 && c.lights <= 100, JSON.stringify(c));
     if (i > 200) break; // keep the per-sample assert cheap; distribution below uses the full run
   }
   // Full-run distribution (fresh rand so the loop above does not skew it).
@@ -154,6 +155,8 @@ check('maxSpeedFor: car base 20 -> 15.5 at engine 15', Math.abs(maxSpeedFor(mkVe
 // --- Dead / heavily damaged -----------------------------------------------
 check('engine 0 = dead', isVehicleDead(mkVeh({ engine: 0 })), 'not dead');
 check('body 0 = dead', isVehicleDead(mkVeh({ body: 0 })), 'not dead');
+check('tires 0 = dead (no tires, no driving — feat-carparts)', isVehicleDead(mkVeh({ tires: 0 })), 'not dead');
+check('tank/brakes/lights 0 do NOT kill the car (leak / hard stop / dark only)', !isVehicleDead(mkVeh({ tank: 0, brakes: 0, lights: 0 })), 'dead');
 check('healthy car is not dead', !isVehicleDead(mkVeh()), 'dead');
 check('body 20 = heavily damaged (smoke)', isHeavilyDamaged(mkVeh({ body: 20 })), 'no smoke');
 check('body 30 is not heavily damaged', !isHeavilyDamaged(mkVeh({ body: 30 })), 'smoke at 30');
@@ -206,6 +209,9 @@ check('stall roll never fires at engine 80', stallRoll(80, 60, () => 0) === fals
   check('engine repair needs mechanics 2', repairPart(mkVeh({ engine: 50 }), 'engine', 1, 5).ok === false, 'repaired engine at level 1');
   check('engine repair works at mechanics 2', repairPart(mkVeh({ engine: 50 }), 'engine', 2, 1).ok === true, 'failed at level 2');
   check('repair caps at 100', (() => { const x = mkVeh({ tires: 95 }); return repairPart(x, 'tires', 1, 1).ok && x.tires === 100; })(), 'over 100');
+  check('tank repair needs mechanics 2, works at 2', repairPart(mkVeh({ tank: 50 }), 'tank', 1, 1).ok === false && repairPart(mkVeh({ tank: 50 }), 'tank', 2, 1).ok === true, 'tank level gate');
+  check('brakes repair needs mechanics 2, lights needs 1', repairPart(mkVeh({ brakes: 50 }), 'brakes', 1, 1).ok === false && repairPart(mkVeh({ lights: 50 }), 'lights', 1, 1).ok === true, 'brakes/lights level gate');
+  check('1 scrap repairs tank +10', (() => { const x = mkVeh({ tank: 50 }); return repairPart(x, 'tank', 2, 1).ok && x.tank === 60; })(), 'tank +10');
   check('repair at 100 is refused', repairPart(mkVeh({ body: 100 }), 'body', 1, 1).ok === false, 'repaired a perfect part');
   check('repair without scrap is refused', repairPart(mkVeh({ body: 50 }), 'body', 1, 0).ok === false, 'repaired for free');
 }
@@ -255,24 +261,31 @@ check('hotwire: level 0 = base 20%', hotwireChance(0, false) === 0.2, hotwireCha
   const fake = {
     id: 0, kind: 'car', name: 'Ô tô VinFast VF', x: 0, z: 0, yaw: 0, speed: 0,
     fuel: 65, maxFuel: 100, group: null, headlight: null,
-    body: 42, engine: 33, battery: 0, tires: 12, hasKey: false, hotwired: true,
-    engineOff: false, trunk: [{ id: 'scrap', qty: 4 }], smoke: null,
+    body: 42, engine: 33, battery: 0, tires: 12, tank: 20, brakes: 45, lights: 10, hasKey: false, hotwired: true,
+    engineOff: false, trunk: [{ id: 'scrap', qty: 4 }], smoke: null, headlightGlow: null,
   };
   mgr.vehicles.push(fake);
   const saved = mgr.serialize();
   check('serialize keeps condition + key + trunk', saved.length === 1 && saved[0].body === 42 && saved[0].engine === 33 && saved[0].battery === 0 && saved[0].hasKey === false && saved[0].hotwired === true && saved[0].trunk[0].qty === 4, JSON.stringify(saved[0]));
+  check('serialize keeps tank/brakes/lights (feat-carparts)', saved[0].tank === 20 && saved[0].brakes === 45 && saved[0].lights === 10, JSON.stringify(saved[0]));
   fake.body = 90; fake.battery = 90; fake.hotwired = false; fake.trunk = [];
+  fake.tank = 90; fake.brakes = 90; fake.lights = 90;
   mgr.applySave(saved);
   check('applySave restores the saved condition', fake.body === 42 && fake.battery === 0 && fake.hotwired === true && fake.trunk.length === 1 && fake.trunk[0].qty === 4, `${fake.body}/${fake.battery}/${fake.hotwired}`);
+  check('applySave restores tank/brakes/lights', fake.tank === 20 && fake.brakes === 45 && fake.lights === 10, `${fake.tank}/${fake.brakes}/${fake.lights}`);
   mgr.applySave(undefined);
   check('applySave tolerates a missing field (old save)', fake.body === 42, 'old save wiped state');
   mgr.applySave([{ body: 999, engine: -5, battery: 50, tires: 50, hasKey: true, hotwired: false, fuel: 500, trunk: [{ id: 'scrap', qty: 0 }, { id: 'fuel', qty: 2 }] }]);
   check('applySave clamps out-of-range values', fake.body === 100 && fake.engine === 0 && fake.fuel === 100, `${fake.body}/${fake.engine}/${fake.fuel}`);
+  check('applySave: old save without tank/brakes/lights defaults to 60', fake.tank === 60 && fake.brakes === 60 && fake.lights === 60, `${fake.tank}/${fake.brakes}/${fake.lights}`);
   check('applySave drops empty trunk stacks', fake.trunk.length === 1 && fake.trunk[0].id === 'fuel', JSON.stringify(fake.trunk));
 }
 
 // --- Scene wiring (source greps) -------------------------------------------------------
 check('vehicles3d: smoke shows when heavily damaged', /refreshSmoke\(v: Vehicle3D\)/.test(vehSrc) && /v\.smoke\.visible = isHeavilyDamaged\(v\)/.test(vehSrc), 'no smoke switch');
+check('vehicles3d: refreshLights toggles headlight glow by lights cond',
+  /refreshLights\(v: Vehicle3D\)/.test(vehSrc) && vehSrc.includes('glowOpacity(v.lights)')
+  && vehSrc.includes('v.headlightGlow.opacity = o;'), 'no lights switch');
 check('vehicles3d: starter vehicle always has a key', /starter\s*\?\s*\{[^}]*hasKey: true/.test(vehSrc), 'starter may need hotwire');
 check('main3d: V checks dead engine/body first', /isVehicleDead\(v\)/.test(mainSrc) && /hỏng động cơ \(0%\)/.test(mainSrc), 'no dead check');
 check('main3d: V blocks a keyless car until hotwired', /needsHotwire\(v\)/.test(mainSrc) && /không có chìa khóa/.test(mainSrc), 'no key gate');

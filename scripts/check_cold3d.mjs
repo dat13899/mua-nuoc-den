@@ -295,7 +295,7 @@ check('wiring: coldState khởi tạo freshCold3d', main3d.includes('const coldS
 check('wiring: clock3d HourlyCtx có cold host', clockSrc.includes('cold?: ColdHourlyHost'), '');
 check('wiring: save3d SaveCtx có cold host', saveSrc.includes('cold?: ColdSaveHost'), '');
 check('wiring: check_all đăng ký check_cold3d', checkAll.includes('check_cold3d.mjs'), '');
-check('wiring: check_clock3d pin thứ tự có cold', checkClock.includes("'power', 'cold', 'fire', 'treefire', 'market', 'zombiepop'"), '');
+check('wiring: check_clock3d pin thứ tự có cold', checkClock.includes("'power', 'cold', 'fire', 'treefire', 'market', 'blackmarket', 'preserve', 'zombiepop', 'carparts'"), '');
 check('wiring: check_save3d EXPECTED_IDS có cold cuối', checkSave.includes("'rainBarrels', 'sheetRopes', 'cold', 'fuelStations', 'survivor', 'exercise', 'houseFires'"), '');
 check('wiring: check_save3d EXPECTED_KEYS có cold cuối', checkSave.includes("'animalCarcasses', 'dogs', 'cats', 'rainBarrels', 'sheetRopes', 'cold', 'fuelStations', 'survivor', 'exercise', 'houseFires'"), '');
 

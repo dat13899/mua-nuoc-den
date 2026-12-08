@@ -31,3 +31,4 @@ export { registerTreeFireHourly } from '../src/renderer3d/lightningfire3d';
 export { registerMarketHourly } from '../src/renderer3d/market3d';
 export { registerBlackMarketHourly } from '../src/renderer3d/blackmarket3d';
 export { registerPreserveHourly } from '../src/renderer3d/preserve3d';
+export { registerCarPartsHourly } from '../src/renderer3d/carparts3d';

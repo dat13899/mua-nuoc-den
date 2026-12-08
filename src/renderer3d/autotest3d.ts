@@ -89,8 +89,9 @@ export const AUTOTEST_NAMES = [
   'market',
   'boilwater',
   'blackmarket',
-  'preserve',] as const;
-export type AutotestName = (typeof AUTOTEST_NAMES)[number];
+  'preserve',
+  'carparts',
+] as const;export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
 /** Các mốc phát sóng đài Knox trong ngày (giờ game) — khớp RADIO3D. */
 export const BROADCAST_SLOTS = [0, 6, 12, 18] as const;
@@ -2875,6 +2876,75 @@ export class Autotest3D {
     return atOk('mặc 4 slot (ấm +7°C → +6°C khi đổi giáp), roll đỡ 55% thân/tay, zombie cắn thật bị giáp đỡ (không mất máu/vết thương/Knox, −6 độ bền), vá +35 tốn 1 Vải + 1 Chỉ, save giữ giáp da 120 độ bền');
   }
 
+  /** feat-carparts (đợt 5): menu xe hiện 3 bộ phận mới (bình/phanh/
+   *  đèn) + nút Tháo/Lắp; lắp lốp vào xe mất lốp (sổ trống → 75%
+   *  mặc định) rồi tháo ra lấy lại lốp; xe mất lốp báo chết hẳn
+   *  đúng bộ phận. Tháo/lắp có tỉ lệ 95% ở Cơ khí 10 nên bấm lại
+   *  tối đa 6 lần (trượt liên tiếp 6 lần ~1,6e-8). */
+  async autotestCarparts(): Promise<AutotestOutcome> {
+    // Xe máy/ô tô có chìa (không phải xe đạp — xe đạp không có
+    // nút Tháo/Lắp) gần người chơi nhất.
+    const v = this.h.vehicleMgr.vehicles
+      .filter((vv) => vv.kind !== 'bicycle' && !needsHotwire(vv))
+      .sort((a, b) => Math.hypot(a.x - this.sim.player.x, a.z - this.sim.player.z) - Math.hypot(b.x - this.sim.player.x, b.z - this.sim.player.z))[0];
+    if (!v) return atFail('không tìm được xe máy/ô tô có chìa trong quận để test');
+    // Dời NPC / chó / mèo / thương nhân ra xa để [E] không bị cướp.
+    for (const n of this.sim.worldMgr.npcs) { n.x += 500; n.z += 500; }
+    for (const d of this.sim.dogs) { d.x += 500; d.z += 500; }
+    for (const c of this.sim.cats) { c.x += 500; c.z += 500; }
+    if (this.h.traderAnchor) { this.h.traderAnchor.x += 500; this.h.traderAnchor.z += 500; }
+    if (this.h.questAnchor) { this.h.questAnchor.x += 500; this.h.questAnchor.z += 500; }
+    if (this.h.escapeAnchor) { this.h.escapeAnchor.x += 500; this.h.escapeAnchor.z += 500; }
+    // Chuẩn bị: Cơ khí 10 (tỉ lệ tháo/lắp 95%), lốp xe mất hẳn,
+    // trong túi có 1 Lốp xe + 1 Cờ-lê.
+    this.h.deep.skills.mechanics.level = 10;
+    v.tires = 0;
+    if (!this.h.addItem('car_tire', 1)) return atFail('không thêm được Lốp xe vào túi');
+    if (!this.h.addItem('wrench', 1)) return atFail('không thêm được Cờ-lê vào túi');
+    // Đứng sát xe, [E] mở menu xe.
+    this.sim.player.x = v.x + 1.5; this.sim.player.z = v.z;
+    this.h.playerGroup.position.set(this.sim.player.x, 0, this.sim.player.z);
+    await this.autotestFrames(3);
+    if (!/Sửa xe|Mở cốp/.test(this.autotestPrompt())) return atFail(`đứng sát xe mất lốp mà prompt là "${this.autotestPrompt()}" (mong đợi Sửa xe/Mở cốp)`);
+    this.h.tryInteractE();
+    await this.autotestFrames(2);
+    if (this.h.modalVehicle.style.display !== 'flex') return atFail(`bấm E mà menu xe không mở (toast: "${this.autotestLastToast()}")`);
+    const modalText = () => this.h.modalVehicle.textContent ?? '';
+    // 1) Menu hiện đủ 3 bộ phận mới + nút Lắp lốp.
+    if (!modalText().includes('Bình xăng') || !modalText().includes('Phanh') || !modalText().includes('Đèn pha')) {
+      this.h.closeAllModals();
+      return atFail('menu xe thiếu bộ phận mới (bình/phanh/đèn)');
+    }
+    if (!document.querySelector('button[data-install-part="tires"]')) {
+      this.h.closeAllModals();
+      return atFail('menu xe mất lốp mà không có nút Lắp lốp');
+    }
+    // 2) Lắp lốp: sổ trống nên lắp ở 75% mặc định, tốn 1 Lốp xe.
+    // Đọc qua hàm (không đọc trực tiếp v.tires trong điều kiện —
+    // TS narrow v.tires thành literal 0 sau phép gán ở trên).
+    const tires = () => v.tires;
+    for (let i = 0; i < 6 && tires() === 0; i++) {
+      (document.querySelector('button[data-install-part="tires"]') as HTMLButtonElement | null)?.click();
+      await this.autotestFrames(2);
+    }
+    if (tires() !== 75) { this.h.closeAllModals(); return atFail(`lắp lốp 6 lần mà lốp vẫn ${tires()}% (mong đợi 75%)`); }
+    if (this.h.countItem('car_tire') !== 0) { this.h.closeAllModals(); return atFail(`lắp xong mà Lốp xe không trừ (còn ${this.h.countItem('car_tire')})`); }
+    // 3) Tháo lốp: xe mất lốp trở lại, Lốp xe về túi đúng 1 cái.
+    for (let i = 0; i < 6 && tires() > 0; i++) {
+      (document.querySelector('button[data-remove-part="tires"]') as HTMLButtonElement | null)?.click();
+      await this.autotestFrames(2);
+    }
+    if (tires() !== 0) { this.h.closeAllModals(); return atFail(`tháo lốp 6 lần mà lốp vẫn ${tires()}% (mong đợi 0%)`); }
+    if (this.h.countItem('car_tire') !== 1) { this.h.closeAllModals(); return atFail(`tháo xong mà Lốp xe không về túi đủ 1 (có ${this.h.countItem('car_tire')})`); }
+    // 4) Xe mất lốp báo chết hẳn đúng bộ phận.
+    if (!/Xe chết hẳn/.test(modalText()) || !/Lốp xe 0%/.test(modalText())) {
+      this.h.closeAllModals();
+      return atFail('xe mất lốp mà menu không báo chết hẳn vì Lốp xe');
+    }
+    this.h.closeAllModals();
+    return atOk('menu xe hiện bình/phanh/đèn + nút Tháo/Lắp; lắp lốp vào xe mất lốp (75%, tốn 1 Lốp xe) rồi tháo ra (lốp 0%, Lốp xe về túi); xe mất lốp báo chết hẳn đúng bộ phận');
+  }
+
   /** Registry test — giữ đúng tên + thứ tự chạy của AUTOTEST_NAMES.
    *  Arrow wrapper giữ `this` (method gọi trực tiếp sẽ mất this). */
   private readonly tests: Record<string, () => Promise<AutotestOutcome>> = {
@@ -2907,8 +2977,9 @@ export class Autotest3D {
     market: () => this.autotestMarket(),
     boilwater: () => this.autotestBoilwater(),
     blackmarket: () => this.autotestBlackmarket(),
-    preserve: () => this.autotestPreserve(),  };
-
+    preserve: () => this.autotestPreserve(),
+    carparts: () => this.autotestCarparts(),
+  };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);
     if (!names) return;
