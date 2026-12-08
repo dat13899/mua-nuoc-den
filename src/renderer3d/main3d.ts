@@ -2132,7 +2132,7 @@ function toggleMapOverview(): void {
 
 // --- Save / Load ------------------------------------------------------------
 function saveGame(silent = true): void {
-  if (!currentMap || state.dead || gameWon || gamePhase !== 'playing') return;
+  if (!currentMap || state.dead || gameWon || gamePhase !== 'playing' || zoneLoading) return;
   try {
     // loop3-gen-vanish: snapshot the live generators' fuel into the
     // per-zone store before serialising, so the save holds the
@@ -5117,7 +5117,18 @@ function syncSearchedFurnVisual(): void {
 }
 
 // --- Zone Loading & World Setup ---------------------------------------------
+// loop10-autosave: cờ chặn tick autosave ghi save dở dang giữa lúc
+// loadZone đang đổi quận — loadZone gán state.zoneSlug TRƯỚC khi
+// fetch map xong, nên tick 20s rơi vào đúng cửa sổ đó sẽ ghi save
+// mang zoneSlug mới với dữ liệu thế giới của quận cũ (save hỏng).
+// Cờ bật ở đầu loadZone, tắt ở cuối; saveGame chặn luôn khi cờ bật
+// (cả tick, ẩn/đóng tab lẫn lưu tay — lưu tay giữa lúc load cũng
+// không có ý nghĩa). Nếu loadZone throw (fetch map lỗi) cờ dính true
+// và mọi save đều dừng — chấp nhận được vì lúc đó game đã kẹt ở
+// màn hình loading, không load được map nữa.
+let zoneLoading = false;
 async function loadZone(fileSlug: string, restore: Record<string, unknown> | null = null, preservePlayer = false, freshStart = false): Promise<void> {
+  zoneLoading = true;
   loadingEl.style.display = 'flex';
   // loop3-gen-vanish: snapshot the zone being left BEFORE clearAll()
   // wipes its live generators — the old code snapshotted nothing, so
@@ -5502,6 +5513,7 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
   applySkyLighting(debugModeForHour(Math.floor(state.gameMinutes / 60)));
   syncHud();
   loadingEl.style.display = 'none';
+  zoneLoading = false;
 }
 
 // --- Menu & Character Creation UI Wiring ------------------------------------
@@ -7957,7 +7969,24 @@ async function autotestAutosave(): Promise<AutotestOutcome> {
     const bandN = invN.find((s) => s.id === 'bandage')?.qty ?? 0;
     if (foodN >= foodSaved || bandN >= bandageSaved) return atFail(`chơi mới mà save còn túi nhân vật cũ: đồ hộp ${foodN} (cũ ${foodSaved}), băng ${bandN} (cũ ${bandageSaved})`);
   }
-  return atOk(`tick ghi đúng vị trí/ngày/túi, ghi ${lastSaveStats.ms}ms/${(lastSaveStats.bytes / 1024).toFixed(0)}KB, đổi quận + ẩn tab đều lưu, load lại đúng, chết/chơi mới không hồi save`);
+  // 9) Cờ zoneLoading: tick rơi vào giữa loadZone không được ghi save
+  // dở dang — giả lập bằng tay (bật cờ → nhặt thêm đồ → tick →
+  // save không đổi; tắt cờ → tick → save cập nhật).
+  autosaveTick();
+  const svBase = readSave();
+  const foodBase = (svBase?.inventory as { id: string; qty: number }[] | undefined)?.find((s) => s.id === 'canned_food')?.qty ?? 0;
+  zoneLoading = true;
+  addItem('canned_food', 5);
+  autosaveTick();
+  const svMid = readSave();
+  const foodMid = (svMid?.inventory as { id: string; qty: number }[] | undefined)?.find((s) => s.id === 'canned_food')?.qty ?? 0;
+  zoneLoading = false;
+  if (foodMid !== foodBase) return atFail(`tick giữa loadZone vẫn ghi save (đồ hộp ${foodBase} → ${foodMid}, phải giữ nguyên)`);
+  autosaveTick();
+  const svEnd = readSave();
+  const foodEnd = (svEnd?.inventory as { id: string; qty: number }[] | undefined)?.find((s) => s.id === 'canned_food')?.qty ?? 0;
+  if (foodEnd !== foodBase + 5) return atFail(`tắt cờ rồi tick mà save không cập nhật (đồ hộp ${foodEnd}, mong đợi ${foodBase + 5})`);
+  return atOk(`tick ghi đúng vị trí/ngày/túi, ghi ${lastSaveStats.ms}ms/${(lastSaveStats.bytes / 1024).toFixed(0)}KB, đổi quận + ẩn tab đều lưu, load lại đúng, chết/chơi mới không hồi save, tick giữa loadZone bị chặn`);
 }
 
 // --- Runner -----------------------------------------------------------------

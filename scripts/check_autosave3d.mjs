@@ -84,7 +84,18 @@ assert(count(main, 'localStorage.removeItem(SAVE_KEY)') >= 3, 'death + win + new
   assert(ngBody.includes('state.dead = false'), 'startNewCharacterRun must clear state.dead');
 }
 
-// --- 7) load lại đúng vị trí kể cả tọa độ 0 ----------------------------------
+// --- 7) cờ zoneLoading: tick giữa loadZone không ghi save dở dang --------
+assert(main.includes('let zoneLoading = false'), 'main3d must declare the zoneLoading guard flag');
+assert(main.includes('zoneLoading = true;\n  loadingEl.style.display'), 'loadZone must raise zoneLoading at entry (before the map fetch)');
+assert(main.includes("loadingEl.style.display = 'none';\n  zoneLoading = false;"), 'loadZone must lower zoneLoading at the end (after the loading overlay hides)');
+{
+  const sgIdx = main.indexOf('function saveGame(');
+  const sgBody = sgIdx > 0 ? main.slice(sgIdx, sgIdx + 400) : '';
+  assert(sgBody.includes('zoneLoading'), 'saveGame must refuse to write while zoneLoading (tick landing mid-loadZone would save the new zoneSlug with the old zone world state)');
+}
+assert(main.includes('zoneLoading = true;\n  addItem'), 'autotest autosave must prove a tick with zoneLoading raised does not change the save');
+
+// --- 8) load lại đúng vị trí kể cả tọa độ 0 ----------------------------------
 assert(!main.includes('player.x = Number(restore.x) || player.x'), 'restore must NOT use Number(x) || player.x — saved x=0 is a valid position near the map centre, not a missing value');
 assert(main.includes('if (Number.isFinite(rx)) player.x = rx'), 'restore must accept finite 0 for player.x (Number.isFinite check)');
 assert(main.includes('if (Number.isFinite(rz)) player.z = rz'), 'restore must accept finite 0 for player.z (Number.isFinite check)');
