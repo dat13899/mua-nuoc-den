@@ -16,6 +16,8 @@
 //   brute 2.5 m/s), đêm ×1.18 (SURVIVAL.zombieNightSpeedMult); tốc độ
 //   lang thang = 40% tốc độ đuổi, tốc độ điều tra = 80%.
 
+import { footstepNoiseRadius3d, sightRange3d } from './stealth3d';
+
 export type AiKind = 'walker' | 'runner' | 'brute';
 export type AiState = 'wander' | 'chase' | 'investigate' | 'bangDoor' | 'bangWindow';
 
@@ -149,6 +151,9 @@ export interface AiWorld {
   /** Người chơi đang di chuyển / đang chạy (nghe bước chân). */
   playerMoving: boolean;
   playerRunning: boolean;
+  /** Pillar A1: người chơi đang lén lút [Ctrl] — tầm nhìn zombie
+   *  ×0.55, bước chân ồn 8m → 3m (xem stealth3d.ts). */
+  playerSneaking?: boolean;
   /** Đang lái xe (zombie không đuổi xe, chỉ nghe tiếng máy). */
   playerInVehicle: boolean;
   /** Chặn di chuyển: nước, tường nhà (cửa đóng/ván chắn), tường dựng. */
@@ -512,7 +517,9 @@ export class ZombieAi3D {
     const dx = world.playerX - z.x;
     const dz = world.playerZ - z.z;
     const dist = Math.hypot(dx, dz);
-    const range = world.night ? ZAI.sightNight : ZAI.sightDay;
+    // Pillar A1: lén lút thì tầm nhìn zombie ×0.55 (ngày 28 →
+    // 15.4m, đêm 16 → 8.8m); nhìn sau lưng 4m không đổi.
+    const range = sightRange3d(world.night, !!world.playerSneaking);
     if (dist > range) return false;
     if (dist <= ZAI.rearSight) return true;
     if (dist < 0.01) return true;
@@ -523,7 +530,10 @@ export class ZombieAi3D {
   private canHear(z: AiZombieLike, world: AiWorld): boolean {
     if (!world.playerMoving || world.playerInVehicle) return false;
     const dist = Math.hypot(world.playerX - z.x, world.playerZ - z.z);
-    const r = (world.playerRunning ? ZAI.hearRun[z.kind] : ZAI.hearWalk[z.kind]) * (world.hearingMult ?? 1);
+    const base = world.playerRunning ? ZAI.hearRun[z.kind] : ZAI.hearWalk[z.kind];
+    // Pillar A1: bước chân lén ồn 8m → 3m (×3/8); bão vẫn nhân
+    // thêm hearingMult như cũ.
+    const r = footstepNoiseRadius3d(base, !!world.playerSneaking) * (world.hearingMult ?? 1);
     return dist < r;
   }
 
