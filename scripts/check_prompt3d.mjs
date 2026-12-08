@@ -40,6 +40,7 @@ const fuel3d = readFileSync('src/renderer3d/fuel3d.ts', 'utf8'); // fuel-pump en
 const survivor3d = readFileSync('src/renderer3d/survivor3d.ts', 'utf8'); // survivor entry lives here
 const fire3d = readFileSync('src/renderer3d/fire3d.ts', 'utf8'); // fire-douse entry lives here (đợt 3)
 const market3d = readFileSync('src/renderer3d/market3d.ts', 'utf8'); // market entry lives here (đợt 4)
+const blackmarket3d = readFileSync('src/renderer3d/blackmarket3d.ts', 'utf8'); // blackmarket entry lives here (đợt 5)
 const boilwater3d = readFileSync('src/renderer3d/boilwater3d.ts', 'utf8'); // barrel-fill + scoop-water entries live here (đợt 4)
 
 let fail = 0;
@@ -144,10 +145,11 @@ const regPairs = [
   ...survivor3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
   ...fire3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
   ...market3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+  ...blackmarket3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
   ...boilwater3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
 ].map((m) => [m[1], Number(m[2])]).sort((a, b) => a[1] - b[1]);
 const wantPairs = [
-  ['trader', 0], ['market', 1], ['radioquest', 5], ['escape', 6], ['survivor', 7], ['npc', 10], ['dog-fetch', 14], ['dog', 15], ['cat', 16],
+  ['trader', 0], ['market', 1], ['blackmarket', 2], ['radioquest', 5], ['escape', 6], ['survivor', 7], ['npc', 10], ['dog-fetch', 14], ['dog', 15], ['cat', 16],
   ['bunker', 20], ['police-radio', 25], ['portal', 30], ['generator', 35],
   ['container', 40], ['supply-crate', 45], ['door', 50], ['fuel-pump', 51], ['sheet-rope', 54], ['window-unboard', 55],
   ['stairs', 58], ['fishing-reel', 60], ['vehicle', 70], ['trap', 80],
@@ -155,7 +157,7 @@ const wantPairs = [
   ['forage', 95], ['corpse', 96], ['alarm', 97], ['scoop-water', 99], ['fishing-cast', 100],
 ];
 check(
-  'prompt: registry has exactly the 32 [E] entries in true handler order',
+  'prompt: registry has exactly the 33 [E] entries in true handler order',
   JSON.stringify(regPairs) === JSON.stringify(wantPairs),
   `got ${JSON.stringify(regPairs)}`,
 );
@@ -207,7 +209,10 @@ check(
   main3d.includes('registerGeneratorInteracts();') &&
   market3d.includes('export function registerMarketInteracts()') &&
   market3d.includes("id: 'market', priority: 1") &&
-  main3d.includes('registerMarketInteracts();'),
+  main3d.includes('registerMarketInteracts();') &&
+  blackmarket3d.includes('export function registerBlackMarketInteracts()') &&
+  blackmarket3d.includes("id: 'blackmarket', priority: 2") &&
+  main3d.includes('registerBlackMarketInteracts();'),
   '',
 );
 check(

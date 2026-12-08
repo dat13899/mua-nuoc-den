@@ -223,6 +223,11 @@
       position: absolute; font-size: 14px; line-height: 1; margin: -7px 0 0 -7px;
       text-shadow: 0 0 3px rgba(0, 0, 0, 0.8); display: none;
     }
+    #blackmarket-dots { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 11; }
+    .blackmarket-dot {
+      position: absolute; font-size: 14px; line-height: 1; margin: -7px 0 0 -7px;
+      text-shadow: 0 0 3px rgba(0, 0, 0, 0.8); display: none;
+    }
     .fuel-dot {
       position: absolute; font-size: 14px; line-height: 1; margin: -7px 0 0 -7px;
       text-shadow: 0 0 3px rgba(0, 0, 0, 0.8); display: none;
@@ -288,6 +293,7 @@
   <div id="fuel-dots"></div>
   <div id="survivor-dots"></div>
   <div id="market-dots"></div>
+  <div id="blackmarket-dots"></div>
   <div id="toast-wrap"></div>
   <div id="interact-prompt"></div>
   <div id="loading">Đang tải bản đồ Hà Nội 2026 (3D WebGL)...</div>

@@ -38,3 +38,4 @@ export { registerFireSave } from '../src/renderer3d/fire3d';
 export { registerTreeFireSave } from '../src/renderer3d/lightningfire3d';
 export { freshSkillBooks3d, registerSkillBooksSave } from '../src/renderer3d/skillbooks3d';
 export { freshMarket3d, registerMarketSave } from '../src/renderer3d/market3d';
+export { freshBlackMarket3d, registerBlackMarketSave } from '../src/renderer3d/blackmarket3d';

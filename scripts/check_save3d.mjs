@@ -47,10 +47,10 @@ const {
   registerTraderSave, registerQuestSave, registerEscapeSave, registerSleepSave,
   registerSiegeSave, registerClothingSave, registerSupplyDropSave, registerPillar2Save,
   registerAnimalSave, registerDogSave, registerCatSave, registerRainBarrelSave, registerZombiePopSave,
-  registerSheetRopeSave, registerColdSave, registerFuelSave, registerSurvivorSave, registerExerciseSave, registerFireSave, registerTreeFireSave, registerSkillBooksSave, registerMarketSave,
+  registerSheetRopeSave, registerColdSave, registerFuelSave, registerSurvivorSave, registerExerciseSave, registerFireSave, registerTreeFireSave, registerSkillBooksSave, registerMarketSave, registerBlackMarketSave,
   deserializeNpcBarter3D, newCampfire3D, newDog3D, newCat3D, newRainBarrel3D, initZombiePop,
   freshRadio3d, freshTrader3d, freshRadioQuest3d, freshEscape3d, freshSleepSave3D,
-  freshSiege3d, freshClothing, freshSurvivor3d, freshSkillBooks3d, freshMarket3d,
+  freshSiege3d, freshClothing, freshSurvivor3d, freshSkillBooks3d, freshMarket3d, freshBlackMarket3d,
 } = m;
 
 const main3d = readFileSync('src/renderer3d/main3d.ts', 'utf8');
@@ -92,17 +92,18 @@ registerFireSave();
 registerTreeFireSave();
 registerSkillBooksSave();
 registerMarketSave();
+registerBlackMarketSave();
 const EXPECTED_IDS = ['zombieMeta', 'barricades', 'searchedFurn', 'loot', 'walls', 'generators', 'powerGrid',
   'worldFlags', 'npcBarter', 'farm', 'traps', 'vehicles', 'cooking', 'radio', 'trader',
   'radioQuest', 'escape', 'sleep', 'siege', 'clothing', 'supplyDrops', 'corpses', 'alarms',
-  'animals', 'dogs', 'cats', 'rainBarrels', 'sheetRopes', 'cold', 'fuelStations', 'survivor', 'exercise', 'houseFires', 'treeFires', 'skillbooks', 'market'];
+  'animals', 'dogs', 'cats', 'rainBarrels', 'sheetRopes', 'cold', 'fuelStations', 'survivor', 'exercise', 'houseFires', 'treeFires', 'skillbooks', 'market', 'blackmarket'];
 assert(eq(saveFragmentIds(), EXPECTED_IDS),
   `fragment order wrong: got ${JSON.stringify(saveFragmentIds())}`);
 const EXPECTED_KEYS = ['zombieMeta', 'barricades', 'searchedFurn', 'lootedContainers', 'containerLoot',
   'walls', 'generators', 'powerGrid', 'lootedBunkers', 'recruitedNpcs', 'npcBarter', 'repRescueAt', 'plots', 'farmLastDay',
   'traps', 'vehicles', 'cookingCampfires', 'cookingSpoil', 'cookingTainted', 'radio', 'trader',
   'radioQuest', 'escape', 'sleep', 'siege', 'clothing', 'supplyDrops', 'corpses', 'alarms',
-  'animals', 'animalCarcasses', 'dogs', 'cats', 'rainBarrels', 'sheetRopes', 'cold', 'fuelStations', 'survivor', 'exercise', 'houseFires', 'treeFires', 'skillbooks', 'market'];
+  'animals', 'animalCarcasses', 'dogs', 'cats', 'rainBarrels', 'sheetRopes', 'cold', 'fuelStations', 'survivor', 'exercise', 'houseFires', 'treeFires', 'skillbooks', 'market', 'blackmarket'];
 assert(eq(saveFragmentKeys(), EXPECTED_KEYS),
   `fragment keys wrong: got ${JSON.stringify(saveFragmentKeys())}`);
 
@@ -167,6 +168,7 @@ const mkState = () => {
     treeFires: [{ zone: 'hoang-cau', x: 20, z: 0, hoursLeft: 2, startedDay: 9, startedAbsMin: 14000 }],
     skillbooks: { progress: { book_melee_1: 60 }, read: ['book_aiming_2'] },
     market: Object.assign(freshMarket3d(), { weekKey: 0, stock: [{ id: 'bread', qty: 2 }, { id: 'coffee', qty: 3 }], questDoneWeek: -1 }),
+    blackmarket: Object.assign(freshBlackMarket3d(), { nightKey: 2, stock: [{ id: 'ammo9', qty: 10 }, { id: 'fuel', qty: 1 }], shakedownNight: 2 }),
     zombiePop: initZombiePop('normal'),
     zombiePopSet: null,
   };
@@ -208,6 +210,7 @@ const mkState = () => {
     treeFires: { fires: () => st.treeFires, setFires: (f) => { touch('treeFires'); st.treeFires = f; } },
     skillbooks: { skillbooks: () => st.skillbooks, setSkillBooks: (s) => { touch('skillbooks'); st.skillbooks = s; } },
     market: { state: () => st.market, setState: (s) => { touch('market'); st.market = s; } },
+    blackmarket: { state: () => st.blackmarket, setState: (s) => { touch('blackmarket'); st.blackmarket = s; } },
     zombiePop: { pop: () => st.zombiePop, setPop: (p) => { touch('zombiePop'); st.zombiePop = p; st.zombiePopSet = p; }, difficulty: () => 'normal' },
   };
   return { st, ctx };
@@ -263,6 +266,9 @@ assert(eq(payload.skillbooks, { progress: { book_melee_1: 60 }, read: ['book_aim
 assert(payload.market.weekKey === 0 && payload.market.stock.length === 2 && payload.market.stock[0].id === 'bread'
   && payload.market.stock[0].qty === 2 && payload.market.questDoneWeek === -1,
   `market must assemble: got ${JSON.stringify(payload.market)}`);
+assert(payload.blackmarket.nightKey === 2 && payload.blackmarket.stock.length === 2 && payload.blackmarket.stock[0].id === 'ammo9'
+  && payload.blackmarket.stock[0].qty === 10 && payload.blackmarket.shakedownNight === 2,
+  `blackmarket must assemble: got ${JSON.stringify(payload.blackmarket)}`);
 assert(payload.corpses.length === 1 && payload.corpses[0].id === 2, 'corpses must assemble');
 assert(payload.alarms.length === 1 && payload.alarms[0].bIdx === 1, 'alarms must assemble');
 assert(payload.supplyDrops.length === 1 && payload.supplyDrops[0].id === 2, 'supplyDrops must assemble');
@@ -419,7 +425,7 @@ assert(fresh.st.touched.has('zombiePop') === false,
   const calls = [...regBlock.matchAll(/register(\w+)Save\(\);/g)].map((x) => x[1]);
   assert(eq(calls, ['Core', 'ZombiePop', 'Barricade', 'SearchedFurn', 'Loot', 'Wall', 'Generator', 'Power',
     'WorldFlags', 'NpcBarter', 'Farm', 'Trap', 'Vehicle', 'Cooking', 'Radio', 'Trader', 'Quest',
-    'Escape', 'Sleep', 'Siege', 'Clothing', 'SupplyDrop', 'Pillar2', 'Animal', 'Dog', 'Cat', 'RainBarrel', 'SheetRope', 'Cold', 'Fuel', 'Survivor', 'Exercise', 'Fire', 'TreeFire', 'SkillBooks', 'Market']),
+    'Escape', 'Sleep', 'Siege', 'Clothing', 'SupplyDrop', 'Pillar2', 'Animal', 'Dog', 'Cat', 'RainBarrel', 'SheetRope', 'Cold', 'Fuel', 'Survivor', 'Exercise', 'Fire', 'TreeFire', 'SkillBooks', 'Market', 'BlackMarket']),
     `registerAllSaveFragments order wrong: got ${JSON.stringify(calls)}`);
   assert(checkAll.includes('check_save3d.mjs'), 'check_all.mjs must register check_save3d.mjs');
 }

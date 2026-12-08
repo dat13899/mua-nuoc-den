@@ -45,6 +45,7 @@ import type { FireSaveHost } from './fire3d';
 import type { TreeFireSaveHost } from './lightningfire3d';
 import type { SkillBooksSaveHost } from './skillbooks3d';
 import type { MarketSaveHost } from './market3d';
+import type { BlackMarketSaveHost } from './blackmarket3d';
 
 /** What every save fragment needs from the game world. Shared
  *  fields first; per-feature hosts are optional (a fragment reads
@@ -98,6 +99,7 @@ export interface SaveCtx {
   treeFires?: TreeFireSaveHost;
   skillbooks?: SkillBooksSaveHost;
   market?: MarketSaveHost;
+  blackmarket?: BlackMarketSaveHost;
 }
 
 /** Core player state save host (main3d.ts) — state/deep/medical/

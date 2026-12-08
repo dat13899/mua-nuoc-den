@@ -41,6 +41,8 @@ import { minutesToNextSurvivorSlot, survivorSignal } from './survivor3d';
 import { fuelStationsForZone } from './fuel3d';
 import type { MarketAnchor, MarketState3D } from './market3d';
 import { ensureMarketForWeek, rollMarketQuest, weekKeyForDay } from './market3d';
+import type { BlackMarketAnchor, BlackMarketState3D } from './blackmarket3d';
+import { ambushNight, ensureBlackMarketForNight, nightKeyForHour } from './blackmarket3d';
 import { houseCenter } from './power3d';
 
 // Autotest trong game (loop-autotest) — bộ tự kiểm chạy bằng đúng các
@@ -86,6 +88,7 @@ export const AUTOTEST_NAMES = [
   'skillbooks',
   'market',
   'boilwater',
+  'blackmarket',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -183,6 +186,11 @@ export interface AutotestHost {
    *  tuần + anchor điểm chợ (autotest `market` kiểm end-to-end). */
   market: MarketState3D;
   marketAnchor: MarketAnchor | null;
+  /** Đợt 5 — chợ đen (blackmarket3d, test hook): kho theo đêm +
+   *  đêm đã chặn đường + anchor điểm chợ (autotest `blackmarket`
+   *  kiểm end-to-end). */
+  blackmarket: BlackMarketState3D;
+  blackMarketAnchor: BlackMarketAnchor | null;
   npcBarter: NpcBarterState[];
   placedGenerators: PlacedGeneratorSave[];
   clearedShardsLive: Set<number>;
@@ -263,6 +271,7 @@ export interface AutotestHost {
   refreshPlayerClothing(): void;
   refreshTraderVisual(): void;
   refreshMarketVisual(): void;
+  refreshBlackMarketVisual(): void;
   renderCraftModal(): void;
   renderCookModal(): void;
   updatePlayerRig(dt: number, moving: boolean, sprinting: boolean): void;
@@ -2505,6 +2514,76 @@ export class Autotest3D {
     return atOk(`thứ Bảy ngày 3, 08:00 ở Phố Cổ: prompt chợ + giao nhiệm vụ chợ tuần 0 (nhận ${q.offer.map((o) => `${o.qty}× ${o.id}`).join(' + ')}) + mở modal chợ + đổi 1 mì (8 điểm) lấy 1 bánh mì giá chợ (7 điểm), kho chợ −1`);
   }
 
+  /** Đợt 5-blackmarket: đêm ngày 2, 23:00 ở Ga Hà Nội — chợ đen
+   *  đang mở: prompt [E] + chặn đường (đêm 2 có kẻ chặn: trả 2 thuốc
+   *  lá thì mở modal luôn) + mở modal chợ đen + đổi 3 đồ hộp lấy
+   *  1 đạn 9mm giá chợ đen (ngang giá 45 điểm). */
+  async autotestBlackmarket(): Promise<AutotestOutcome> {
+    // Đêm ngày 2, 23:00 — chợ đen đang mở, đêm này có kẻ chặn đường
+    // (hashDay(2, 131) < 0,4 — xem check_blackmarket3d). Đóng băng
+    // đồng hồ để giờ không trôi qua nửa đêm giữa test (đêm chợ đổi
+    // khóa lúc 0h).
+    this.h.debug.debugSetDay(2);
+    this.h.debug.debugSetTime(23);
+    debugFlags.freezeTime = true;
+    await this.autotestFrames(2);
+    if (this.h.state.zoneSlug !== 'ga-hanoi') {
+      await this.h.debug.debugTeleportSpawn('ga-hanoi', 'ga-hanoi');
+      await this.autotestFrames(3);
+    }
+    this.h.blackmarket = ensureBlackMarketForNight(this.h.blackmarket, nightKeyForHour(this.h.state.day, 23));
+    this.h.refreshBlackMarketVisual();
+    await this.autotestFrames(2);
+    if (!this.h.blackMarketAnchor) return atFail('23:00 ngày 2 ở Ga Hà Nội mà không có anchor chợ đen');
+    // Dời NPC / thương nhân / người nhờ giúp ra xa để [E] không bị
+    // cướp (như autotestMarket — prompt + handler ưu tiên họ trước).
+    for (const n of this.sim.worldMgr.npcs) { n.x += 500; n.z += 500; }
+    if (this.h.traderAnchor) { this.h.traderAnchor.x += 500; this.h.traderAnchor.z += 500; }
+    if (this.h.questAnchor) { this.h.questAnchor.x += 500; this.h.questAnchor.z += 500; }
+    if (this.h.escapeAnchor) { this.h.escapeAnchor.x += 500; this.h.escapeAnchor.z += 500; }
+    await this.autotestTeleport('ga-hanoi', this.h.blackMarketAnchor.x + 1.5, this.h.blackMarketAnchor.z, 'chợ đen');
+    await this.autotestFrames(2);
+    if (!/Chợ đen/.test(this.autotestPrompt())) return atFail(`prompt cạnh chợ đen không phải chợ đen: "${this.autotestPrompt()}"`);
+    const nk = nightKeyForHour(this.h.state.day, 23);
+    const ambush = ambushNight(nk);
+    // 1) Chặn đường: đêm nay có thì mang 2 thuốc lá — [E] trả đồ
+    // rồi mở modal luôn; đêm nay không có thì [E] mở modal thẳng.
+    if (ambush) {
+      this.h.addItem('cigarettes', 2);
+      const cigBefore = this.h.countItem('cigarettes');
+      this.h.tryInteractE();
+      await this.autotestFrames(2);
+      if (this.h.blackmarket.shakedownNight !== nk) return atFail(`đêm có chặn mà shakedownNight vẫn ${this.h.blackmarket.shakedownNight} (mong đợi ${nk})`);
+      if (this.h.countItem('cigarettes') !== cigBefore - 2) return atFail(`trả kẻ chặn mà thuốc lá không trừ 2 (${cigBefore} → ${this.h.countItem('cigarettes')})`);
+      if (this.h.modalTrader.style.display !== 'flex') return atFail('trả đồ cho kẻ chặn mà modal chợ đen không mở');
+    } else {
+      this.h.tryInteractE();
+      await this.autotestFrames(2);
+      if (this.h.modalTrader.style.display !== 'flex') return atFail('bấm E cạnh chợ đen mà modal không mở');
+    }
+    const sub = document.getElementById('trader-sub')?.textContent ?? '';
+    if (!sub.includes('Chợ đen')) { this.h.closeAllModals(); return atFail(`subtitle modal không phải chợ đen: "${sub}"`); }
+    // 2) Đổi 3 đồ hộp (45 điểm) lấy 1 đạn 9mm giá chợ đen (45 điểm)
+    // — ngang giá nên phải pass; kho chợ trừ đúng 1.
+    const ammoStock = this.h.blackmarket.stock.find((s) => s.id === 'ammo9');
+    if (!ammoStock || ammoStock.qty <= 0) { this.h.closeAllModals(); return atFail('kho chợ đen đêm 2 không có đạn 9mm'); }
+    const ammoBefore = this.h.countItem('ammo9');
+    const cannedBefore = this.h.countItem('canned_food');
+    const stockBefore = ammoStock.qty;
+    this.h.addItem('canned_food', 3);
+    for (const k of Object.keys(this.h.tradeBuy)) delete this.h.tradeBuy[k];
+    for (const k of Object.keys(this.h.tradePay)) delete this.h.tradePay[k];
+    this.h.tradeBuy['ammo9'] = 1;
+    this.h.tradePay['canned_food'] = 3;
+    this.h.executeTraderTrade();
+    await this.autotestFrames(2);
+    this.h.closeAllModals();
+    if (this.h.countItem('ammo9') !== ammoBefore + 1) return atFail(`đổi 3 đồ hộp mà đạn 9mm không +1 (${ammoBefore} → ${this.h.countItem('ammo9')})`);
+    if (this.h.countItem('canned_food') !== cannedBefore) return atFail(`đổi 3 đồ hộp mà đồ hộp không về mức ban đầu (trước ${cannedBefore}, còn ${this.h.countItem('canned_food')})`);
+    if (this.h.blackmarket.stock.find((s) => s.id === 'ammo9')?.qty !== stockBefore - 1) return atFail(`đổi xong mà kho chợ đen không trừ đạn 9mm (${stockBefore} → ${this.h.blackmarket.stock.find((s) => s.id === 'ammo9')?.qty})`);
+    return atOk(`đêm ngày 2, 23:00 ở Ga Hà Nội: prompt chợ đen + ${ambush ? 'trả 2 thuốc lá cho kẻ chặn đường' : 'đêm nay không có kẻ chặn'} + mở modal chợ đen + đổi 3 đồ hộp (45 điểm) lấy 1 đạn 9mm giá chợ đen (45 điểm), kho chợ −1`);
+  }
+
   /** Đợt 4-boilwater: đặt thùng mưa -> múc chai nước bẩn (Shift+[E])
    *  -> đun sôi ở lửa trại [K] thành nước sạch -> uống chai đã đun
    *  (không độc) + uống chai bẩn sống (đỡ khát, toast cảnh báo). */
@@ -2722,6 +2801,7 @@ export class Autotest3D {
     skillbooks: () => this.autotestSkillBooks(),
     market: () => this.autotestMarket(),
     boilwater: () => this.autotestBoilwater(),
+    blackmarket: () => this.autotestBlackmarket(),
   };
 
   async runAutotest(param: string): Promise<void> {

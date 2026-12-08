@@ -861,6 +861,18 @@ if (market3d.status !== 0) {
   failed = true;
   console.log(`!! check_market3d.mjs FAILED (exit ${market3d.status})`);
 }
+// Chợ đen ban đêm ở Ga Hà Nội (đợt 5): mọi đêm 22:00–04:00 ở bãi
+// xe sau Ga Hà Nội, bán đồ hiếm/cấm giá đắt gấp rưỡi thương nhân
+// thường, có súng lục/súng shotgun nguyên khẩu độc quyền, ~40%
+// đêm có kẻ chặn đường đòi đồ, mỗi giờ chợ mở phát nhịp ồn kéo
+// zombie tới, [E] priority 2, save `blackmarket`.
+// Fail-on-old: FAILS on master 898a475 (no blackmarket3d.ts).
+console.log('\n=== check_blackmarket3d.mjs ===');
+const blackmarket3d = spawnSync(process.execPath, ['scripts/check_blackmarket3d.mjs'], { stdio: 'inherit' });
+if (blackmarket3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_blackmarket3d.mjs FAILED (exit ${blackmarket3d.status})`);
+}
 // Đun sôi nước bẩn (đợt 4): thùng mưa nhiễm bẩn theo nguồn + bẩn dần
 // theo ngày, uống sống lăn ngộ độc, Shift+[E] múc chai, [E] múc nước
 // hồ, đun sôi [K] thành nước sạch, save `rainBarrels` giữ taint.

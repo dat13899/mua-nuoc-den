@@ -179,6 +179,20 @@ import {
   type MarketAnchor, type MarketHourlyHost, type MarketInteractHost,
   type MarketSaveHost, type MarketState3D,
 } from './market3d';
+// Đợt 5 — chợ đen ban đêm ở Ga Hà Nội (blackmarket3d.ts): 22:00–
+// 04:00 ở bãi xe sau Ga Hà Nội, bán đồ hiếm/cấm giá đắt gấp rưỡi,
+// có súng nguyên khẩu độc quyền, ~40% đêm có kẻ chặn đường đòi đồ,
+// mỗi giờ chợ mở phát nhịp ồn kéo zombie tới.
+import {
+  BLACKMARKET_SPOT, BLACKMARKET3D, ambushNight, blackMarketValue,
+  checkBlackMarketTrade, ensureBlackMarketForNight, freshBlackMarket3d,
+  isBlackMarketOpen, nightKeyForHour, registerBlackMarketHourly,
+  registerBlackMarketInteracts, registerBlackMarketSave,
+  resolveBlackMarketAnchor, shakedownDemand,
+  type BlackMarketAnchor, type BlackMarketHourlyHost,
+  type BlackMarketInteractHost, type BlackMarketSaveHost,
+  type BlackMarketState3D,
+} from './blackmarket3d';
 // loop9-escape: chiến dịch thoát khỏi Hà Nội — "Chuyến bay cuối
 // cùng" (escape3d.ts): nghe đài liên lạc đoàn cứu hộ (ngày 5) ->
 // gom hành trang -> bàn giao ở Sân ga Hà Nội -> lên trực thăng
@@ -874,6 +888,30 @@ const marketGroup = new THREE.Group();
 marketGroup.visible = false;
 scene.add(marketGroup);
 
+// Đợt 5 — chợ đen ban đêm: mesh quầy chợ đen ở Ga Hà Nội — người
+// bán áo tối + mũ lưỡi trai đen + bàn hàng + đèn lồng vàng mờ +
+// vòng tím trên mặt đất (khác thương nhân áo vàng + chợ phiên áo
+// đỏ); chỉ hiện khi chợ đang mở cửa ở Ga Hà Nội
+// (refreshBlackMarketVisual điều khiển — ban ngày / quận khác thì ẩn).
+const blackMarketGroup = new THREE.Group();
+{
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.38, 0.85, 6, 10), new THREE.MeshLambertMaterial({ color: 0x1a1a2e }));
+  body.position.y = 0.88; body.castShadow = true;
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 10), new THREE.MeshLambertMaterial({ color: 0xf2cfa8 }));
+  head.position.y = 1.66; head.castShadow = true;
+  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.32, 0.1, 12), new THREE.MeshLambertMaterial({ color: 0x0d0d0d }));
+  cap.position.y = 1.88; cap.castShadow = true;
+  const table = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.75, 0.8), new THREE.MeshLambertMaterial({ color: 0x3a2a1a }));
+  table.position.set(1.2, 0.38, 0); table.castShadow = true;
+  const lantern = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), new THREE.MeshBasicMaterial({ color: 0xffd700 }));
+  lantern.position.set(1.2, 1.05, 0);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.78, 24), new THREE.MeshBasicMaterial({ color: 0x9b59b6, side: THREE.DoubleSide }));
+  ring.rotation.x = -Math.PI / 2; ring.position.y = 0.18;
+  blackMarketGroup.add(body, head, cap, table, lantern, ring);
+}
+blackMarketGroup.visible = false;
+scene.add(blackMarketGroup);
+
 // loop9-escape: dấu điểm hẹn trực thăng ở Sân ga Hà Nội — vòng tròn
 // xanh lá "H" trên mặt đất (chỉ mặt đất, không cần người đứng: đoàn
 // cứu hộ chỉ tới lúc 14:00 ngày bay). Hiện khi chiến dịch đã tới
@@ -1168,6 +1206,26 @@ for (let i = 0; i < MAX_MARKET_DOTS; i++) {
   marketDotsEl.appendChild(el);
   marketDotEls.push(el);
 }
+// Đợt 5 — chợ đen: dấu 🌑 cho điểm chợ đen trên map [M] — tối đa 1
+// (chỉ 1 điểm chợ, chỉ hiện khi chợ đang mở ở Ga Hà Nội). Chỉ là dấu
+// hiển thị — KHÔNG teleport tới, KHÔNG đổi logic mua bán.
+const MAX_BLACKMARKET_DOTS = 1;
+let blackMarketDotsEl = document.getElementById('blackmarket-dots');
+if (!blackMarketDotsEl) {
+  blackMarketDotsEl = document.createElement('div');
+  blackMarketDotsEl.id = 'blackmarket-dots';
+  blackMarketDotsEl.style.cssText = 'position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:11';
+  document.body.appendChild(blackMarketDotsEl);
+}
+const blackMarketDotEls: HTMLDivElement[] = [];
+for (let i = 0; i < MAX_BLACKMARKET_DOTS; i++) {
+  const el = document.createElement('div');
+  el.className = 'blackmarket-dot';
+  el.style.cssText = 'position:absolute;font-size:14px;line-height:1;margin:-7px 0 0 -7px;text-shadow:0 0 3px rgba(0,0,0,0.8);display:none';
+  el.textContent = '🌑';
+  blackMarketDotsEl.appendChild(el);
+  blackMarketDotEls.push(el);
+}
 let dotsShown = false;
 const BLD_CELL = 25;
 // S2: grid nhà sống trong spatial3d.ts (createBuildingIndex) — bldGrid cũ
@@ -1208,6 +1266,11 @@ const tradePay: Record<string, number> = {};
  *  "thương nhân mode" (false). Cùng 1 modal, khác kho hàng + giá
  *  mua (chợ −10%) + subtitle; mở modal nào thì đặt cờ đó. */
 let marketMode = false;
+/** Đợt 5 — chợ đen: modal trader mở ở "chợ đen mode" (true) hay
+ *  không. Cùng 1 modal, kho hàng + giá mua (chợ đen đắt gấp rưỡi)
+ *  + subtitle của chợ đen; mở modal nào thì đặt cờ đó (chợ đen
+ *  mode tắt cả marketMode). */
+let blackMarketMode = false;
 /** loop6-radioquest: nhiệm vụ cứu trợ qua đài — tối đa 1 nhiệm vụ
  *  mở tại một thời điểm (field save `radioQuest`, save cũ không có
  *  thì không nhiệm vụ mở). */
@@ -1227,6 +1290,13 @@ let market: MarketState3D = freshMarket3d();
 /** Vị trí điểm chợ ở Phố Cổ (tính lại mỗi lần loadZone / đổi giờ);
  *  null khi chợ đóng cửa hoặc người chơi không ở Phố Cổ. */
 let marketAnchor: MarketAnchor | null = null;
+/** Đợt 5 — chợ đen ban đêm (blackmarket3d.ts): kho hàng theo đêm +
+ *  đêm đã xử lý chặn đường (field save `blackmarket`, save cũ
+ *  không có thì fresh — đêm đó chưa mở). */
+let blackmarket: BlackMarketState3D = freshBlackMarket3d();
+/** Vị trí điểm chợ đen ở Ga Hà Nội (tính lại mỗi lần loadZone /
+ *  đổi giờ); null khi chợ đóng cửa hoặc người chơi không ở Ga Hà Nội. */
+let blackMarketAnchor: BlackMarketAnchor | null = null;
 /** loop9-escape: chiến dịch thoát khỏi Hà Nội (field save `escape`,
  *  save cũ không có thì idle — chưa kích hoạt, không bump version). */
 let escape: EscapeState3D = freshEscape3d();
@@ -2136,6 +2206,32 @@ function refreshMarketVisual(): void {
   marketVisualKey = key;
   marketGroup.position.set(marketAnchor.x, 0, marketAnchor.z);
   marketGroup.visible = true;
+}
+
+/** Đợt 5 — chợ đen: làm mới visual chợ đen — kho theo đêm + anchor
+ *  theo giờ mở/đóng + quận hiện tại (key-guard nên gọi mỗi frame
+ *  vẫn rẻ). Ban ngày / quận khác thì ẩn quầy + anchor null. */
+let blackMarketVisualKey = '';
+function refreshBlackMarketVisual(): void {
+  const hour = Math.floor(state.gameMinutes / 60);
+  blackmarket = ensureBlackMarketForNight(blackmarket, nightKeyForHour(state.day, hour));
+  const open = isBlackMarketOpen(state.day, hour);
+  const key = `${state.zoneSlug}:${blackmarket.nightKey}:${open ? 'open' : 'closed'}`;
+  if (key === blackMarketVisualKey) return;
+  if (!open || state.zoneSlug !== BLACKMARKET_SPOT.zoneSlug) {
+    blackMarketAnchor = null;
+    blackMarketGroup.visible = false;
+    blackMarketVisualKey = key;
+    return;
+  }
+  blackMarketAnchor = currentMap ? resolveBlackMarketAnchor(currentMap) : null;
+  if (!blackMarketAnchor) {
+    blackMarketGroup.visible = false;
+    return;
+  }
+  blackMarketVisualKey = key;
+  blackMarketGroup.position.set(blackMarketAnchor.x, 0, blackMarketAnchor.z);
+  blackMarketGroup.visible = true;
 }
 
 /** loop9-escape: đặt lại vòng điểm hẹn + anchor Sân ga Hà Nội cho
@@ -4004,6 +4100,7 @@ function renderRadioModal(): void {
 // ±20% (checkTrade trong trader3d.ts, dùng chung với check script).
 function openTraderModal(): void {
   marketMode = false;
+  blackMarketMode = false;
   const title = document.querySelector('#modal-trader h3 span');
   if (title) title.textContent = '💰 Thương nhân lang thang';
   for (const k of Object.keys(tradeBuy)) delete tradeBuy[k];
@@ -4019,8 +4116,25 @@ function openTraderModal(): void {
  *  mang sang chợ). */
 function openMarketModal(): void {
   marketMode = true;
+  blackMarketMode = false;
   const title = document.querySelector('#modal-trader h3 span');
   if (title) title.textContent = '🛒 Chợ phiên Hồ Gươm';
+  for (const k of Object.keys(tradeBuy)) delete tradeBuy[k];
+  for (const k of Object.keys(tradePay)) delete tradePay[k];
+  closeAllModals();
+  modalTrader.style.display = 'flex';
+  renderTraderModal();
+}
+
+/** Đợt 5 — chợ đen: mở cùng modal trader nhưng ở "chợ đen mode" —
+ *  kho hàng + giá mua (giá chợ đen đắt gấp rưỡi) + subtitle của chợ
+ *  đen Ga Hà Nội. Giỏ chọn reset như mở modal trader (đồ chọn ở
+ *  thương nhân / chợ phiên không mang sang chợ đen). */
+function openBlackMarketModal(): void {
+  marketMode = false;
+  blackMarketMode = true;
+  const title = document.querySelector('#modal-trader h3 span');
+  if (title) title.textContent = '🌑 Chợ đen Ga Hà Nội';
   for (const k of Object.keys(tradeBuy)) delete tradeBuy[k];
   for (const k of Object.keys(tradePay)) delete tradePay[k];
   closeAllModals();
@@ -4035,11 +4149,16 @@ function tradeLines(sel: Record<string, number>): TradeLine[] {
 function renderTraderModal(): void {
   // Đợt 4 — chợ mode: cùng modal, kho hàng + giá mua + subtitle của
   // chợ; phía trả vẫn đủ giá traderValue (checkMarketTrade).
-  const anchor = marketMode ? marketAnchor : traderAnchor;
+  // Đợt 5 — chợ đen mode: cùng modal, kho hàng + giá mua đắt gấp
+  // rưỡi + subtitle của chợ đen; phía trả vẫn đủ giá traderValue
+  // (checkBlackMarketTrade).
+  const anchor = blackMarketMode ? blackMarketAnchor : marketMode ? marketAnchor : traderAnchor;
   if (!anchor) return;
-  const stock = marketMode ? market.stock : trader.stock;
-  const buyValueOf = marketMode ? marketValue : traderValue;
-  document.getElementById('trader-sub')!.textContent = marketMode
+  const stock = blackMarketMode ? blackmarket.stock : marketMode ? market.stock : trader.stock;
+  const buyValueOf = blackMarketMode ? blackMarketValue : marketMode ? marketValue : traderValue;
+  document.getElementById('trader-sub')!.textContent = blackMarketMode
+    ? `${BLACKMARKET_SPOT.vendorName} — ${anchor.label} · Chợ đen ban đêm · Ngày ${state.day} · Đắt gấp rưỡi giá thường · Đổi ngang giá ±20% · Cẩn thận, đêm nay không an toàn`
+    : marketMode
     ? `${MARKET_SPOT.vendorName} — ${anchor.label} · Chợ phiên cuối tuần · Ngày ${state.day} · Giảm 10% giá chợ · Đổi ngang giá ±20%`
     : `${traderAnchor!.traderName} — ${traderAnchor!.label} · Ngày ${state.day} · Huyết thanh Knox-26: ${deep.serum}/3 · Đổi ngang giá ±20%`;
   const stockEl = document.getElementById('trader-stock')!;
@@ -4126,11 +4245,15 @@ function executeTraderTrade(): void {
   const pay = tradeLines(tradePay);
   // Đợt 4 — chợ mode: kho hàng + check của chợ (giá mua −10%,
   // phía trả đủ giá); thương nhân giữ nguyên checkTrade cũ.
-  const st = marketMode ? market : trader;
-  const chk = marketMode
+  // Đợt 5 — chợ đen mode: kho hàng + check của chợ đen (giá mua
+  // đắt gấp rưỡi, phía trả đủ giá).
+  const st = blackMarketMode ? blackmarket : marketMode ? market : trader;
+  const chk = blackMarketMode
+    ? checkBlackMarketTrade(buy, pay, st.stock, countItem)
+    : marketMode
     ? checkMarketTrade(buy, pay, st.stock, countItem)
     : checkTrade(buy, pay, trader.stock, countItem);
-  if (!chk.ok) { showToast(`${marketMode ? '🛒' : '💰'} ${chk.reason}`); return; }
+  if (!chk.ok) { showToast(`${blackMarketMode ? '🌑' : marketMode ? '🛒' : '💰'} ${chk.reason}`); return; }
   const addW = buy.reduce((s, l) => s + (ITEMS[l.id]?.weight ?? 0.2) * l.qty, 0);
   const payW = pay.reduce((s, l) => s + (ITEMS[l.id]?.weight ?? 0.2) * l.qty, 0);
   if (totalWeight() - payW + addW > state.maxWeight + 0.01) { showToast('⚠️ Túi quá nặng — bớt món mua lại!'); return; }
@@ -4147,7 +4270,9 @@ function executeTraderTrade(): void {
   playLootChime();
   showToast(serumBought > 0
     ? `💉 Đã đổi được ${serumBought} liều huyết thanh Knox! (Huyết thanh Knox-26: ${deep.serum}/3)`
-    : marketMode
+    : blackMarketMode
+      ? `🌑 Đổi ở chợ đen xong — đổi ngang giá ${chk.giveValue} điểm!`
+      : marketMode
       ? `🛒 Đổi ở chợ xong — đổi ngang giá ${chk.giveValue} điểm!`
       : `💰 Giao dịch xong — đổi ngang giá ${chk.giveValue} điểm!`);
   renderTraderModal(); syncHud(); saveGame(true);
@@ -5569,6 +5694,43 @@ const marketInteractHost: MarketInteractHost = {
   itemName: (id) => ITEMS[id]?.name ?? id,
 };
 
+/** Đợt 5 — chợ đen: host chợ đen cho entry 'blackmarket'
+ *  (blackmarket3d.ts) — bind 1 lần ở đây, gắn vào InteractCtx qua
+ *  buildInteractCtx(). anchor() làm mới visual trước (key-guard
+ *  nên rẻ) để [E] luôn đọc đúng giờ mở/đóng + quận hiện tại.
+ *  Trả đồ cho kẻ chặn: trừ đồ + mọi NPC +5 tin cậy (tiếng tốt lan
+ *  xa, cùng hàm nhiệm vụ radio); từ chối: mọi NPC −5 tin cậy + kẻ
+ *  chặn hét lên kéo zombie trong 40 m. Cả hai đều ghi
+ *  shakedownNight (tối đa 1 lần/đêm). */
+const blackMarketInteractHost: BlackMarketInteractHost = {
+  anchor: () => { refreshBlackMarketVisual(); return blackMarketAnchor; },
+  blackmarket: () => blackmarket,
+  shakedownDue: () => {
+    const hour = Math.floor(state.gameMinutes / 60);
+    const nk = nightKeyForHour(state.day, hour);
+    return ambushNight(nk) && blackmarket.shakedownNight !== nk;
+  },
+  demand: () => shakedownDemand((id) => countItem(id)),
+  payDemand: (d) => {
+    const hour = Math.floor(state.gameMinutes / 60);
+    blackmarket.shakedownNight = nightKeyForHour(state.day, hour);
+    removeItem(d.id, d.qty);
+    for (const bs of npcBarter) noteQuestCompleted(bs);
+    showToast(`🌑 Đã đưa ${d.qty}× ${ITEMS[d.id]?.name ?? d.id} cho kẻ chặn đường — hắn gật đầu bỏ đi. Danh tiếng với NPC +${REP3D.questGain}.`);
+    syncHud(); saveGame(true);
+  },
+  refuseShakedown: () => {
+    const hour = Math.floor(state.gameMinutes / 60);
+    blackmarket.shakedownNight = nightKeyForHour(state.day, hour);
+    for (const bs of npcBarter) noteQuestExpired(bs);
+    if (blackMarketAnchor) combat.alert(blackMarketAnchor.x, blackMarketAnchor.z, BLACKMARKET3D.shoutRadius);
+    showToast(`🌑 Từ chối nộp đồ — kẻ chặn đường hét lên chửi bới, tiếng hét kéo zombie tới! Danh tiếng với NPC −${REP3D.questLoss}.`);
+    syncHud(); saveGame(true);
+  },
+  openBlackMarket: () => openBlackMarketModal(),
+  itemName: (id) => ITEMS[id]?.name ?? id,
+};
+
 /** S6c1: host điểm hẹn thoát cho entry 'escape' (escape3d.ts) —
  *  bind 1 lần ở đây, gắn vào InteractCtx qua buildInteractCtx(). */
 const escapeHost: EscapeInteractHost = {
@@ -5859,6 +6021,7 @@ function buildInteractCtx(): InteractCtx {
     quest: questHost,
     survivor: survivorInteractHost,
     market: marketInteractHost,
+    blackmarket: blackMarketInteractHost,
     escape: escapeHost,
     bunker: bunkerHost,
     policeRadio: policeRadioHost,
@@ -6091,6 +6254,16 @@ const treeFireHourlyHost: TreeFireHourlyHost = {
 const marketHourlyHost: MarketHourlyHost = {
   refresh: () => refreshMarketVisual(),};
 
+/** Đợt 5 — chợ đen: host block giờ 'blackmarket' (blackmarket3d.ts)
+ *  — bind 1 lần ở đây. refresh() làm mới visual + toast mở/đóng
+ *  chợ; crowdNoise() phát nhịp ồn tại điểm chợ kéo zombie tới. */
+const blackMarketHourlyHost: BlackMarketHourlyHost = {
+  refresh: () => refreshBlackMarketVisual(),
+  crowdNoise: () => {
+    if (blackMarketAnchor) combat.alert(blackMarketAnchor.x, blackMarketAnchor.z, BLACKMARKET3D.crowdNoiseRadius);
+  },
+};
+
 function buildHourlyCtx(prevAbsMin: number, curHr: number): HourlyCtx {
   return {
     day: state.day,
@@ -6119,6 +6292,7 @@ function buildHourlyCtx(prevAbsMin: number, curHr: number): HourlyCtx {
     fire: fireHourlyHost,
     treefire: treeFireHourlyHost,
     market: marketHourlyHost,
+    blackmarket: blackMarketHourlyHost,
   };
 }
 
@@ -6152,6 +6326,10 @@ function registerAllInteracts(): void {
   // nhân (priority 1, sau trader 0, trước radioquest 5; cùng họ
   // điểm bán ngoài trời). Entry sống trong market3d.ts.
   registerMarketInteracts();
+  // 0a2) Đợt 5 — chợ đen ban đêm ở Ga Hà Nội — NGAY SAU chợ phiên
+  // (priority 2, sau market 1, trước radioquest 5; cùng họ điểm
+  // bán ngoài trời). Entry sống trong blackmarket3d.ts.
+  registerBlackMarketInteracts();
   // 0b) loop6-radioquest: người nhờ giúp qua đài — NGAY SAU thương nhân.
   // S6c1: entry sống trong radioquest3d.ts (registerQuestInteracts).
   registerQuestInteracts();
@@ -6304,6 +6482,7 @@ function registerHourlyCallbacks(): void {
   registerFireHourly();
   registerTreeFireHourly();
   registerMarketHourly();
+  registerBlackMarketHourly();
   registerZombiePopHourly();
 }
 registerHourlyCallbacks();
@@ -6378,6 +6557,11 @@ const skillBooksSaveHost: SkillBooksSaveHost = {
 const marketSaveHost: MarketSaveHost = {
   state: () => market,
   setState: (s) => { market = s; },};
+/** Đợt 5 — chợ đen: save host cho fragment 'blackmarket'
+ *  (blackmarket3d.ts) — kho hàng theo đêm + đêm đã chặn đường. */
+const blackMarketSaveHost: BlackMarketSaveHost = {
+  state: () => blackmarket,
+  setState: (s) => { blackmarket = s; },};
 const worldFlagsSaveHost: WorldFlagsSaveHost = {
   bunkers: () => worldMgr.bunkers,
   npcs: () => worldMgr.npcs,
@@ -6542,6 +6726,7 @@ function buildSaveCtx(fileSlug: string, restore: unknown): SaveCtx {
     treeFires: treeFireSaveHost,
     skillbooks: skillBooksSaveHost,
     market: marketSaveHost,
+    blackmarket: blackMarketSaveHost,
   };
 }
 
@@ -6631,6 +6816,7 @@ function registerAllSaveFragments(): void {
   registerTreeFireSave();
   registerSkillBooksSave();
   registerMarketSave();
+  registerBlackMarketSave();
 }
 registerAllSaveFragments();
 
@@ -7288,6 +7474,9 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
   // Đợt 4 — chợ phiên: anchor điểm chợ + mesh quầy theo quận/giờ
   // hiện tại (chỉ mở thứ Bảy + Chủ nhật 07:00–17:00 ở Phố Cổ).
   refreshMarketVisual();
+  // Đợt 5 — chợ đen: anchor điểm chợ đen + mesh quầy theo quận/giờ
+  // hiện tại (chỉ mở 22:00–04:00 ở Ga Hà Nội).
+  refreshBlackMarketVisual();
   // loop5-supplydrop: crate visuals follow the restored crates
   // (zone-filtered, unopened only). Runs on both paths like traps.
   refreshSupplyDropVisuals();
@@ -8722,6 +8911,20 @@ function animate(): void {
       el.style.left = `${d.sx.toFixed(0)}px`;
       el.style.top = `${d.sy.toFixed(0)}px`;
     }
+    // Đợt 5 — chợ đen: dấu 🌑 cho điểm chợ đen (blackMarketAnchor chỉ
+    // non-null khi chợ đang mở ở Ga Hà Nội — refreshBlackMarketVisual
+    // đặt lại).
+    refreshBlackMarketVisual();
+    const blackMarketSources = blackMarketAnchor ? [{ x: blackMarketAnchor.x, z: blackMarketAnchor.z, alive: true }] : [];
+    const blackMarketDots = projectDots(blackMarketSources, MAX_BLACKMARKET_DOTS, camera, w, h);
+    for (let i = 0; i < MAX_BLACKMARKET_DOTS; i++) {
+      const el = blackMarketDotEls[i];
+      const d = blackMarketDots[i];
+      if (!d.visible) { if (el.style.display !== 'none') el.style.display = 'none'; continue; }
+      el.style.display = 'block';
+      el.style.left = `${d.sx.toFixed(0)}px`;
+      el.style.top = `${d.sy.toFixed(0)}px`;
+    }
     dotsShown = true;
   } else if (dotsShown) {
     for (const el of zombieDotEls) el.style.display = 'none';
@@ -8731,6 +8934,7 @@ function animate(): void {
     for (const el of fuelDotEls) el.style.display = 'none';
     for (const el of survivorDotEls) el.style.display = 'none';
     for (const el of marketDotEls) el.style.display = 'none';
+    for (const el of blackMarketDotEls) el.style.display = 'none';
     dotsShown = false;
   }
 
@@ -8849,6 +9053,12 @@ const autotestHost: AutotestHost = {
   get market() { return market; },
   set market(v) { market = v; },
   get marketAnchor() { return marketAnchor; },
+  /** Đợt 5 — chợ đen (blackmarket3d, test hook): kho theo đêm +
+   *  đêm đã chặn đường + anchor điểm chợ (autotest `blackmarket`
+   *  kiểm end-to-end). */
+  get blackmarket() { return blackmarket; },
+  set blackmarket(v) { blackmarket = v; },
+  get blackMarketAnchor() { return blackMarketAnchor; },
   get npcBarter() { return npcBarter; },
   get placedGenerators() { return placedGenerators; },
   clearedShardsLive,
@@ -8933,6 +9143,7 @@ const autotestHost: AutotestHost = {
   refreshPlayerClothing,
   refreshTraderVisual,
   refreshMarketVisual,
+  refreshBlackMarketVisual,
   renderCraftModal,
   renderCookModal,
   updatePlayerRig,
