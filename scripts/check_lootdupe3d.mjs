@@ -148,7 +148,9 @@ check('wiring: autotestGoContainer only accepts a standing spot INSIDE the house
   goContainer.includes('findContainingBuilding(currentMap, spot.x, spot.z') &&
   goContainer.includes('!== act.bIdx'), '');
 check('wiring: [E] handler still opens containers through openLootModal with a zone-qualified key',
-  tryE.includes("openLootModal(`${state.zoneSlug}:${furn.bIdx}:${furn.fIdx}`"), '');
+  // PILLAR A4: key giờ qua containerKeyForFloor (tầng trệt ra đúng
+  // key cũ `${zone}:${bIdx}:${fIdx}`, tầng trên thêm `:fN`).
+  tryE.includes('openLootModal(containerKeyForFloor(state.zoneSlug, furn.bIdx, furn.fIdx, playerFloor)'), '');
 
 console.log(fail === 0 ? `ALL OK (${total} checks)` : `${fail} FAILURES (${total} checks)`);
 process.exit(fail === 0 ? 0 : 1);
