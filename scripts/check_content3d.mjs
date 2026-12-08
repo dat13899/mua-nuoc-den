@@ -65,7 +65,7 @@ const countEntries = (s, indent) => (s.match(new RegExp(`^${indent}\\{ id: '`, '
 
 // --- 1. Catalog sizes -------------------------------------------------------
 const itemsBlock = section(main3d, 'const ITEMS: Record<string, ItemDef> = {', '\n};');
-check('ITEMS has 63 entries (28 + 20 content + 11 forage/trap + 3 animals + 1 rain barrel)', countIds(itemsBlock) === 63, String(countIds(itemsBlock)));
+check('ITEMS has 64 entries (28 + 20 content + 11 forage/trap + 3 animals + 1 rain barrel + 1 alarm clock)', countIds(itemsBlock) === 64, String(countIds(itemsBlock)));
 const occBlock = section(main3d, 'const OCCUPATIONS = [', '\n];');
 check('OCCUPATIONS has 9 entries (5 + 4)', countEntries(occBlock, '  ') === 9, String(countEntries(occBlock, '  ')));
 const traitBlock = section(main3d, 'const TRAITS = [', '\n];');
@@ -88,6 +88,10 @@ for (const id of FORAGE_ITEMS) check(`ITEMS has forage item '${id}'`, itemsBlock
 // rabbit pelt above is shared with the trap yield).
 const ANIMAL_ITEMS = ['deer_hide', 'sinew', 'bone'];
 for (const id of ANIMAL_ITEMS) check(`ITEMS has animal item '${id}'`, itemsBlock.includes(`id: '${id}'`));
+// loop7-sleep: alarm clock (vanilla weight 1.0, loot on shelf/desk).
+check(`ITEMS has loop7 item 'alarm_clock'`, itemsBlock.includes(`id: 'alarm_clock'`));
+check('alarm clock weighs 1.0 (vanilla)', itemsBlock.includes(`alarm_clock: { id: 'alarm_clock'`) && itemsBlock.includes('weight: 1.0'));
+check('loot3d rolls alarm_clock on shelf/desk/counter', lootSrc.includes(`push('alarm_clock', 1)`));
 const NEW_OCC = ['farmer', 'chef', 'nurse', 'electrician'];
 for (const id of NEW_OCC) check(`OCCUPATIONS has '${id}'`, occBlock.includes(`id: '${id}'`));
 const NEW_TRAITS = ['brave', 'cowardly', 'fast_reader', 'outdoorsman', 'light_eater', 'handy'];

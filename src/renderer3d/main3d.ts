@@ -92,6 +92,16 @@ import {
   resolveQuestAnchor, serializeQuest,
   type RadioQuestState3D,
 } from './radioquest3d';
+import {
+  ALARM_HOUR_MAX as SLEEP_ALARM_MAX, ALARM_HOUR_MIN as SLEEP_ALARM_MIN,
+} from '../press';
+import {
+  freshSleepSave3D, resolveSleep3D, sleepRestoreFor3D, sleepSaveFromSave,
+  SLEEP_BED_REACH_M, SLEEP_HOURS_3D, SLEEP_HOUSE_GATE_M, SLEEP_VEHICLE_GATE_M,
+  SLEEP_VEHICLE_REACH_M, SLEEP_WOKEN_RADIUS_M, SLEEP_DRUNK_WINDOW_MIN,
+  SLEEP_SORE_FATIGUE, SLEEP_SPOT3D,
+  type SleepSave3D, type SleepSpot3D,
+} from './sleep3d';
 
 // --- Item Catalog (real weight-based inventory matching 2D survival) --------
 interface ItemDef {
@@ -181,6 +191,9 @@ const ITEMS: Record<string, ItemDef> = {
   thread: { id: 'thread', name: '🧵 Chỉ', weight: 0.05, kind: 'mat', desc: 'Khâu băng vải, buộc cần câu' },
   lighter: { id: 'lighter', name: '🔥 Bật lửa', weight: 0.1, kind: 'mat', desc: 'Nhóm đuốc & Molotov' },
   flashlight: { id: 'flashlight', name: '🔦 Đèn pin', weight: 0.4, kind: 'mat', desc: 'Có trong túi mới bấm [F] bật đèn được' },
+  // loop7-sleep: đồng hồ báo thức — loot ở kệ/bàn (xem loot3d.ts),
+  // nặng 1.0 đúng vanilla B41/B42 (GĐ62 items.ts ALARM_CLOCK_DEF_ID).
+  alarm_clock: { id: 'alarm_clock', name: '⏰ Đồng hồ báo thức', weight: 1.0, kind: 'mat', desc: 'Đặt báo thức 04:00–10:00, dậy đúng giờ (chuông kêu 15m)' },
   rice: { id: 'rice', name: '🍚 Gạo', weight: 0.5, kind: 'food', desc: '+35 Đói, +3 Máu' },
   noodles: { id: 'noodles', name: '🍜 Mì gói', weight: 0.3, kind: 'food', desc: '+30 Đói, +2 Máu' },
   coffee: { id: 'coffee', name: '☕ Cà-phê', weight: 0.3, kind: 'water', desc: '+30 Khát, +40 Thể lực, bớt mệt' },
@@ -285,6 +298,7 @@ const modalCook = document.getElementById('modal-cook')!;
 const modalRadio = document.getElementById('modal-radio')!;
 const modalBarter = document.getElementById('modal-barter')!;
 const modalTrader = document.getElementById('modal-trader')!;
+const modalSleep = document.getElementById('modal-sleep')!;
 const modalPause = document.getElementById('modal-pause')!;
 const modalGameOver = document.getElementById('modal-gameover')!;
 
@@ -526,6 +540,10 @@ const tradePay: Record<string, number> = {};
  *  mở tại một thời điểm (field save `radioQuest`, save cũ không có
  *  thì không nhiệm vụ mở). */
 let quest: RadioQuestState3D = freshRadioQuest3d();
+/** loop7-sleep: đêm sàn/xe liên tiếp + mốc uống bia/rượu + giờ báo
+ *  thức nhớ lần trước (field save `sleep`, save cũ không có thì
+ *  fresh — KHÔNG bump version). */
+let sleepSave: SleepSave3D = freshSleepSave3D();
 /** Vị trí đứng hôm nay của người nhờ giúp trên quận hiện tại (tính
  *  lại mỗi lần loadZone / đổi ngày); null khi không có nhiệm vụ mở
  *  hoặc người đó ở quận khác / map thiếu landmark. */
@@ -1714,6 +1732,9 @@ function saveGame(silent = true): void {
       // loop6-radioquest: nhiệm vụ cứu trợ qua đài (optional — save
       // cũ không có thì không nhiệm vụ mở, không bump version).
       radioQuest: serializeQuest(quest),
+      // loop7-sleep: đêm sàn/xe liên tiếp + mốc uống rượu + giờ báo
+      // thức (optional — save cũ không có thì fresh, không bump v5).
+      sleep: sleepSave,
     }));
     if (!silent) showToast('💾 Đã lưu tiến trình!');
   } catch { /* ignore */ }
@@ -1751,7 +1772,7 @@ function discardBadSave(): boolean {
 }
 
 // --- Modal Management -------------------------------------------------------
-const ALL_MODALS = [modalInv, modalLoot, modalVehicle, modalHealth, modalSkills, modalCraft, modalCook, modalRadio, modalBarter, modalTrader, modalPause, modalGameOver];
+const ALL_MODALS = [modalInv, modalLoot, modalVehicle, modalHealth, modalSkills, modalCraft, modalCook, modalRadio, modalBarter, modalTrader, modalSleep, modalPause, modalGameOver];
 function closeAllModals(): void {
   for (const m of ALL_MODALS) m.style.display = 'none';
   activeLootTarget = null;
@@ -1911,6 +1932,9 @@ function useInventoryItem(id: string): void {
       showToast('☕ Uống cà-phê (+30 Khát, +40 Thể lực, bớt mệt)');
     } else if (id === 'beer') {
       // loop2-content: bia — đỡ khát nhưng mệt hơn (vanilla: alcohol).
+      // loop7-sleep: ghi mốc uống rượu — ngủ trong 6 giờ game sau
+      // khi uống thì giấc kém (hồi ×0.75, xem sleep3d.ts).
+      sleepSave.drunkAtAbsMin = nowAbsMin();
       state.water = Math.min(100, state.water + 20);
       state.food = Math.min(100, state.food + 5);
       state.stamina = Math.max(0, state.stamina - 10);
@@ -2300,7 +2324,7 @@ function renderHealthModal(): void {
     rows.push(`<div class="inv-row"><div><b>💊 Đang uống kháng sinh</b><small>Liệu trình còn tới ${String(Math.floor((med3d.antibioticsUntilMin - nowAbsMin()) / 60)).padStart(1, '0')}h — nhiễm trùng vết thương giảm dần, Knox chậm một nửa.</small></div></div>`);
   }
   rows.push(`<div class="inv-row"><div><b>Ngộ độc thực phẩm</b><small>${deep.poison > 5 ? `🤢 Ngộ độc (${Math.round(deep.poison)}%) — tự hết dần, kháng sinh không chữa` : 'Không bị ngộ độc'}</small></div>${(deep.poison > 5 || med3d.wounds.some(isWoundInfected) || med3d.knox) && countItem('antibiotic') > 0 ? '<button class="sm-btn ok" id="hl-med">Uống kháng sinh</button>' : ''}</div>`);
-  rows.push(`<div class="inv-row"><div><b>Mệt mỏi / Giấc ngủ</b><small>Mệt: ${Math.round(deep.fatigue)}% (Vào nhà bấm [Z] để ngủ)</small></div></div>`);
+  rows.push(`<div class="inv-row"><div><b>Mệt mỏi / Giấc ngủ</b><small>Mệt: ${Math.round(deep.fatigue)}% (Vào nhà hoặc cạnh xe đỗ, bấm [Z] để ngủ)</small></div></div>`);
   body.innerHTML = rows.join('');
   body.querySelectorAll('button[data-bandage-wound]').forEach((b) => b.addEventListener('click', () => {
     if (countItem('bandage') <= 0) return showToast('Hết băng gạc!');
@@ -2824,19 +2848,198 @@ function tryBarricadeDoor(): void {
   syncHud();
 }
 
-function trySleep(): void {
-  if (state.dead || drivingVehicle) return;
-  if (state.currentBuilding < 0) return showToast('🛌 Hãy vào trong nhà đóng cửa rồi ngủ [Z]!');
-  if (zombies.some((z) => z.alive && Math.hypot(z.x - player.x, z.z - player.z) < 12)) return showToast('⚠️ Có zombie gần đây — không thể ngủ!');
-  state.gameMinutes += 240;
-  if (state.gameMinutes >= 24 * 60) { state.gameMinutes -= 24 * 60; state.day++; }
-  if (advanceMedical(240)) { triggerGameOver('☣️ Chết vì nhiễm Knox trong lúc ngủ'); return; }
-  deep.fatigue = Math.max(0, deep.fatigue - 75);
-  state.stamina = 100;
-  state.hp = Math.min(state.maxHp, state.hp + 25);
+/** loop7-sleep — Ngủ sâu theo vanilla B41/B42 (xem sleep3d.ts):
+ *  giường/sàn/ghế xe hồi khác nhau, chọn 4/6/8 tiếng, ác mộng,
+ *  bị đánh thức bởi tiếng đập cửa, báo thức. [Z] / nút Ngủ mở
+ *  modal chọn giờ (openSleepModal); confirmSleep mới thực sự ngủ. */
+let sleepModalHours = 8;
+let sleepModalAlarm: number | null = null;
+
+/** Giường gần nhất trong nhà đang ở (tầm SLEEP_BED_REACH_M), kèm
+ *  giường khách sạn (tốt) hay giường thường — giường là đồ nội thất
+ *  thật (furniture kind 'bed', generateInterior), không phải sàn. */
+function nearestSleepBed(): { hotel: boolean } | null {
+  const act = interiorMgr.getActive();
+  if (!act || !currentMap) return null;
+  let near = false;
+  for (const f of act.interior.furniture) {
+    if (f.kind !== 'bed') continue;
+    if (Math.hypot(f.x - player.x, f.y - player.z) < SLEEP_BED_REACH_M) { near = true; break; }
+  }
+  if (!near) return null;
+  const b = currentMap.buildings[state.currentBuilding];
+  const hotel = b.type === 'hotel' || /khách sạn|hotel/i.test(b.name ?? '');
+  return { hotel };
+}
+
+/** Xe đỗ gần nhất có thể ngủ trong đó: không lái, còn nguyên
+ *  (không nát), và khóa được (có chìa / đã kích điện) — xe đạp
+ *  không cần chìa. Xe đang chạy máy / nát / không chìa thì không
+ *  ngủ được (đứng ngoài trời lạnh, không an toàn). */
+function nearestSleepVehicle(): Vehicle3D | null {
+  if (drivingVehicle) return null;
+  const v = vehicleMgr.findNearest(player.x, player.z, SLEEP_VEHICLE_REACH_M);
+  if (!v || isVehicleDead(v)) return null;
+  if (v.kind !== 'bicycle' && !v.hasKey && !v.hotwired) return null;
+  return v;
+}
+
+/** Chỗ ngủ hiện tại: trong nhà (giường/sàn) hoặc cạnh xe đỗ.
+ *  null = không ngủ được ở đây (ngoài trời, không xe). */
+function detectSleepSpot(): { spot: SleepSpot3D; label: string } | null {
+  if (state.currentBuilding >= 0) {
+    const bed = nearestSleepBed();
+    const spot: SleepSpot3D = bed ? (bed.hotel ? 'goodBed' : 'bed') : 'floor';
+    return { spot, label: SLEEP_SPOT3D[spot].label };
+  }
+  if (nearestSleepVehicle()) return { spot: 'vehicle', label: SLEEP_SPOT3D.vehicle.label };
+  return null;
+}
+
+/** Zombie sống gần nhất trong `radius` m (cho gate + roll bị đánh thức
+ *  + đặt nó ngoài cửa khi bị đánh thức — trả về đúng object zombie
+ *  để scene di chuyển được nó, không phải bản copy tọa độ). */
+function nearestLiveZombieWithin(radius: number): Zombie3D | null {
+  let best: Zombie3D | null = null;
+  let bestD = Infinity;
+  for (const z of zombies) {
+    if (!z.alive) continue;
+    const d = Math.hypot(z.x - player.x, z.z - player.z);
+    if (d < radius && d < bestD) { best = z; bestD = d; }
+  }
+  return best;
+}
+
+/** Đặt zombie đập cửa ngay ngoài cửa nhà (dùng DoorInfo.mid +
+ *  outward normal — zombie vẫn ở NGOÀI, cửa chưa vỡ) khi người
+ *  chơi bị đánh thức trong lúc ngủ. Trong xe thì đặt nó sát xe,
+ *  phía người chơi. */
+function placeWokenZombieAtDoor(): void {
+  const zb = nearestLiveZombieWithin(SLEEP_WOKEN_RADIUS_M);
+  if (!zb) return;
+  if (state.currentBuilding >= 0 && currentMap) {
+    const door = interiorMgr.getDoor(currentMap, state.currentBuilding);
+    zb.x = door.mid.x + door.nx * 1.5;
+    zb.z = door.mid.y + door.ny * 1.5;
+  } else {
+    const v = nearestSleepVehicle();
+    if (!v) return;
+    const dx = player.x - v.x, dz = player.z - v.z;
+    const len = Math.hypot(dx, dz) || 1;
+    zb.x = v.x + (dx / len) * 2;
+    zb.z = v.z + (dz / len) * 2;
+  }
+  lastDoorBangAtMs = Date.now();
+}
+
+/** Mở modal chọn giờ ngủ. Gate cũ giữ nguyên: trong nhà thì
+ *  zombie <12m không ngủ được; trong xe thì <8m không ngủ được. */
+function openSleepModal(): void {
+  if (state.dead) return;
+  if (drivingVehicle) return showToast('🛌 Xuống xe rồi ngủ — không ngủ được khi đang lái!');
+  const found = detectSleepSpot();
+  if (!found) return showToast('🛌 Hãy vào trong nhà đóng cửa rồi ngủ [Z]! (hoặc đứng cạnh xe đã đỗ có chìa/kích điện)');
+  const gate = found.spot === 'vehicle' ? SLEEP_VEHICLE_GATE_M : SLEEP_HOUSE_GATE_M;
+  if (nearestLiveZombieWithin(gate)) return showToast('⚠️ Có zombie gần đây — không thể ngủ!');
+  sleepModalHours = 8;
+  sleepModalAlarm = sleepSave.alarmHour;
+  renderSleepModal(found.spot);
+  closeAllModals();
+  modalSleep.style.display = 'flex';
+}
+
+/** Vẽ modal ngủ: loại chỗ ngủ + giờ ngủ (kèm hồi ước tính) + báo
+ *  thức nếu có đồng hồ trong túi. */
+function renderSleepModal(spot: SleepSpot3D): void {
+  const def = SLEEP_SPOT3D[spot];
+  const drunk = sleepSave.drunkAtAbsMin !== null
+    && nowAbsMin() - sleepSave.drunkAtAbsMin <= SLEEP_DRUNK_WINDOW_MIN;
+  document.getElementById('sleep-sub')!.textContent =
+    `${def.label} — ${def.detail}. Mệt hiện tại: ${Math.round(deep.fatigue)}%`
+    + (drunk ? ' · 🍺 Vừa uống rượu: giấc này sẽ chập chờn (hồi ×0.75).' : '');
+  const hoursEl = document.getElementById('sleep-hours')!;
+  hoursEl.innerHTML = '';
+  for (const h of SLEEP_HOURS_3D) {
+    const r = sleepRestoreFor3D(spot, h, deep.fatigue, drunk);
+    const b = document.createElement('button');
+    b.className = 'sm-btn' + (h === sleepModalHours ? ' ok' : '');
+    b.textContent = `${h} tiếng (−${Math.round(r.fatigueRestore)} mệt, +${Math.round(r.hpRestore)} Máu)`;
+    b.addEventListener('click', () => { sleepModalHours = h; renderSleepModal(spot); });
+    hoursEl.appendChild(b);
+  }
+  const alarmRow = document.getElementById('sleep-alarm-row')!;
+  const hasClock = countItem('alarm_clock') > 0;
+  if (!hasClock) {
+    alarmRow.innerHTML = '<span style="color:#9eb0c0;font-size:12px;">⏰ Chưa có Đồng hồ báo thức — lục kệ/bàn tìm (không có thì ngủ hết số giờ đã chọn).</span>';
+    sleepModalAlarm = null;
+  } else {
+    const opts: string[] = ['<option value="">Không báo thức</option>'];
+    for (let h = SLEEP_ALARM_MIN; h <= SLEEP_ALARM_MAX; h++) {
+      opts.push(`<option value="${h}"${sleepModalAlarm === h ? ' selected' : ''}>${String(h).padStart(2, '0')}:00</option>`);
+    }
+    alarmRow.innerHTML = `<label style="font-size:12px;">⏰ Báo thức (04:00–10:00): </label><select id="sleep-alarm-sel">${opts.join('')}</select> <span style="color:#9eb0c0;font-size:12px;">Chuông kêu 15m — zombie gần đó nghe thấy!</span>`;
+    document.getElementById('sleep-alarm-sel')!.addEventListener('change', (e) => {
+      const v = (e.target as HTMLSelectElement).value;
+      sleepModalAlarm = v === '' ? null : parseInt(v, 10);
+    });
+  }
+}
+
+/** Ngủ thật: giải giấc qua resolveSleep3D rồi áp kết quả — nhảy
+ *  đồng hồ theo số giờ ngủ THỰC, tick y tế như cũ (advanceMedical
+ *  chia nhỏ từng giờ; Knox giết trong lúc ngủ thì game over như
+ *  ngủ 4h cũ), hồi mệt/máu theo chỗ ngủ + giờ ngủ. */
+function confirmSleep(): void {
+  const found = detectSleepSpot();
+  if (!found) return showToast('🛌 Không ngủ được ở đây nữa — hãy vào nhà hoặc đứng cạnh xe đỗ!');
+  const gate = found.spot === 'vehicle' ? SLEEP_VEHICLE_GATE_M : SLEEP_HOUSE_GATE_M;
+  if (nearestLiveZombieWithin(gate)) return showToast('⚠️ Có zombie gần đây — không thể ngủ!');
+  const drunk = sleepSave.drunkAtAbsMin !== null
+    && nowAbsMin() - sleepSave.drunkAtAbsMin <= SLEEP_DRUNK_WINDOW_MIN;
+  let zombiesNear = 0;
+  for (const z of zombies) {
+    if (z.alive && Math.hypot(z.x - player.x, z.z - player.z) < SLEEP_WOKEN_RADIUS_M) zombiesNear++;
+  }
+  const startAbs = nowAbsMin();
+  const r = resolveSleep3D({
+    spot: found.spot,
+    plannedHours: sleepModalHours,
+    startAbsMin: startAbs,
+    fatigue: deep.fatigue,
+    drunk,
+    knox: med3d.knox !== null,
+    bleeding: isBleeding(med3d),
+    infectedWound: med3d.wounds.some(isWoundInfected),
+    heardBangRecently: Date.now() - lastDoorBangAtMs < 30000,
+    zombiesNear,
+    alarmHour: sleepModalAlarm,
+    roughNights: sleepSave.roughNights,
+  }, Math.random);
+  if (sleepModalAlarm !== null) sleepSave.alarmHour = sleepModalAlarm;
+  sleepSave.roughNights = r.roughNightsAfter;
+  state.gameMinutes += r.sleptMinutes;
+  if (state.gameMinutes >= 24 * 60) { state.gameMinutes -= 24 * 60; state.day++; showToast(`🌅 Ngày ${state.day} tại Hà Nội 2026`); }
+  if (advanceMedical(r.sleptMinutes)) { triggerGameOver('☣️ Chết vì nhiễm Knox trong lúc ngủ'); return; }
+  deep.fatigue = Math.max(0, deep.fatigue - r.fatigueRestore);
+  state.hp = Math.min(state.maxHp, state.hp + r.hpRestore);
+  // 3D không có thanh panic: "hoảng sợ" sau ác mộng = thể lực chỉ
+  // còn 50 khi dậy (không chạy nhanh được một lúc); ngủ thường thì
+  // thể lực đầy như cũ.
+  state.stamina = r.nightmare ? 50 : 100;
+  if (r.sore) deep.fatigue = Math.min(100, deep.fatigue + SLEEP_SORE_FATIGUE);
+  if (r.woken) placeWokenZombieAtDoor();
+  // Chuông báo thức là noise 15m (GĐ62 press.ts): zombie trong
+  // 15m nghe thấy và kéo tới điều tra (đúng hệ zombieAi.emitNoise).
+  if (r.alarmRang) zombieAi.emitNoise(player.x, player.z, 15, zombies);
   completeTut(4);
   playLootChime();
-  showToast('🛌 Đã ngủ 4 tiếng (+25 Máu, hồi sức)');
+  const parts = [`🛌 Đã ngủ ${r.sleptHours} tiếng trên ${SLEEP_SPOT3D[found.spot].label} (−${Math.round(r.fatigueRestore)} mệt, +${Math.round(r.hpRestore)} Máu)`];
+  if (r.nightmare) parts.push('😱 Ác mộng! Tỉnh dậy sớm, mệt chỉ hồi một nửa');
+  if (r.woken) parts.push('🔨 Bị đánh thức bởi tiếng đập cửa — zombie đang ở ngoài cửa!');
+  if (r.alarmRang) parts.push(`⏰ Báo thức reo đúng ${String(sleepModalAlarm).padStart(2, '0')}:00`);
+  if (r.sore) parts.push('😖 Đau cổ vì ngủ sàn/xe');
+  if (r.drunk) parts.push('🍺 Giấc chập chờn vì rượu');
+  showToast(parts.join(' · '));
   syncHud(); saveGame(true);
 }
 
@@ -3973,6 +4176,9 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
     // không nhiệm vụ mở; ngày lệch thì ensureQuestForDay roll lại
     // / hết hạn ngay sau loadZone).
     quest = deserializeQuest(restore.radioQuest);
+    // loop7-sleep: restore đêm sàn/xe + mốc uống rượu + báo thức
+    // (save cũ thiếu -> fresh; sanitize trong sleep3d.ts).
+    sleepSave = sleepSaveFromSave(restore.sleep as SleepSave3D | undefined);
     // loop5-supplydrop: restore thùng tiếp tế per-zone (save cũ thiếu
     // -> không thùng nào; thùng đã mở trong save giữ nguyên đã mở).
     if (Array.isArray(restore.supplyDrops)) {
@@ -4186,6 +4392,9 @@ async function startNewCharacterRun(): Promise<void> {
   // resurrect the old character's animals into the fresh store.
   animalStore = [];
   animalCarcasses = [];
+  // loop7-sleep: fresh character, không đêm sàn cũ / mốc rượu cũ /
+  // giờ báo thức cũ.
+  sleepSave = freshSleepSave3D();
   animalTrickleT = 0;
   worldMgr.clear();
   refreshSupplyDropVisuals();
@@ -4289,7 +4498,8 @@ document.getElementById('btn-loot-all')!.addEventListener('click', () => {
 // loop5-barter: nút Trao đổi trong modal barter (renderBarterModal
 // đã disable khi 1 bên trống; chênh giá vẫn bấm được để ghi ép giá).
 document.getElementById('btn-barter-trade')!.addEventListener('click', () => doBarterTrade());
-document.getElementById('act-sleep')!.addEventListener('click', () => { closeAllModals(); trySleep(); });
+document.getElementById('act-sleep')!.addEventListener('click', () => { closeAllModals(); openSleepModal(); });
+document.getElementById('btn-sleep-go')!.addEventListener('click', () => { closeAllModals(); confirmSleep(); });
 document.getElementById('act-fish')!.addEventListener('click', () => { closeAllModals(); tryFish(); });
 document.getElementById('act-exercise')!.addEventListener('click', () => {
   if (state.stamina < 25) return showToast('Quá mệt để tập thể dục!');
@@ -4389,7 +4599,7 @@ window.addEventListener('keydown', (e) => {
   if (anyModalOpen()) return;
   if (e.code === 'KeyE') tryInteractE();
   if (e.code === 'KeyB') tryBarricadeDoor();
-  if (e.code === 'KeyZ') trySleep();
+  if (e.code === 'KeyZ') openSleepModal();
   if (e.code === 'KeyV') toggleVehicle();
   if (e.code === 'KeyR') {
     const v = drivingVehicle ?? vehicleMgr.findNearest(player.x, player.z, 4.5);

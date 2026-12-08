@@ -128,6 +128,18 @@ Người sống sót khác gọi về đài Knox nhờ mang đồ tới điểm 
 - Người nhờ giúp đứng ở điểm hẹn (thân xanh ngọc + vòng xanh nhạt, khác thương nhân vàng hổ phách và NPC xanh lá); điểm hẹn tránh điểm thương nhân đứng trong ngày phát để [E] không bị cướp. Như thương nhân/NPC, người này không bị zombie nhắm tới.
 - Lưu trong save 3D (field `radioQuest` — save cũ không có thì chơi với không nhiệm vụ mở, KHÔNG bump version). Check: `scripts/check_radioquest3d.mjs`.
 
+### Ngủ sâu (loop7-sleep)
+
+Ngủ không còn là nhảy cố định 4 tiếng nữa — bấm **[Z]** (hoặc nút Ngủ) mở modal chọn giờ ngủ **4/6/8 tiếng**, hồi theo chỗ ngủ và số giờ thực ngủ (theo vanilla B41/B42, xem `src/renderer3d/sleep3d.ts`).
+
+- **Chỗ ngủ:** ngủ trên/cạnh giường trong nhà hồi tốt nhất — đêm đủ 8h: **giường −100 mệt / +35 Máu**, **giường khách sạn −100 / +40 Máu**; **sàn nhà −60 / +15 Máu** (đúng B42 sàn ×0.7) và 25% đau cổ khi dậy (+5%/đêm sàn liên tiếp, tối đa +15%); **ghế xe −50 / +12 Máu**, kém hơn sàn một chút. Ngủ ngắn thì hồi theo tỉ lệ giờ/8.
+- **Ngủ sâu / rượu:** mệt ≥80 thì ngủ sâu, hồi ×1.15; uống bia/rượu trong 6 giờ game trước khi ngủ thì giấc chập chờn, hồi ×0.75.
+- **Ác mộng:** nhiễm Knox (25%), vết thương chảy máu/nhiễm trùng (15%), mệt ≥90 (10%), vừa nghe đập cửa (15%) — cộng dồn, trần 40%. Ác mộng thì tỉnh dậy ở nửa giấc, mệt chỉ hồi một nửa, thể lực còn 50 khi dậy (3D không có thanh panic/stress như 2D nên hoảng sợ thể hiện bằng thể lực).
+- **Bị đánh thức:** mỗi giờ ngủ, mỗi zombie sống trong 30m quanh nhà/xe có 12% mò tới cửa và đập (dùng state bangDoor/bangWindow của zombieAi) — tỉnh dậy ngay, zombie gây ra vụ đó đứng ngay ngoài cửa.
+- **Ngủ trong xe:** đứng cạnh xe đã đỗ có chìa/đã kích điện (xe đạp không cần chìa) thì ngủ được trong xe; zombie trong 8m thì không ngủ được (trong nhà là 12m như cũ).
+- **Báo thức:** **Đồng hồ báo thức** (nặng 1.0, đúng vanilla) loot được ở kệ/bàn (~8%/tủ); mang theo thì đặt báo thức 04:00–10:00, dậy đúng giờ đó (tối đa tới sáng hôm sau); chuông kêu 15m — zombie gần đó nghe thấy.
+- Y tế trong lúc ngủ tick như cũ (`advanceMedical` chia nhỏ từng giờ — Knox/vết thương tiến triển đúng, chết vì Knox trong lúc ngủ thì game over). Lưu trong save 3D (field `sleep`: đêm sàn liên tiếp + mốc uống rượu + giờ báo thức — save cũ không có thì chơi bình thường, KHÔNG bump version). Check: `scripts/check_sleep3d.mjs`.
+
 ### AI zombie 3D (nghe, điều tra, đập cửa, bầy đàn)
 
 Module thuần `src/renderer3d/zombieAi3d.ts` (đối chiếu số liệu 2D `src/zombies.ts` / `src/crafting.ts` / `src/combat.ts`), móc vào `main3d.ts`:

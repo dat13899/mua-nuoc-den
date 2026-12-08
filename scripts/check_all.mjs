@@ -1271,5 +1271,23 @@ if (rainbarrel3d.status !== 0) {
   failed = true;
   console.log(`!! check_rainbarrel3d.mjs FAILED (exit ${rainbarrel3d.status})`);
 }
+// Ngủ sâu 3D (loop7-sleep): giường/sàn/ghế xe hồi khác nhau (đêm 8h:
+// giường −100 mệt/+35 Máu, sàn −60/+15, xe −50/+12, giường khách sạn
+// −100/+40), chọn 4/6/8 tiếng, mệt ≥80 ngủ sâu ×1.15, rượu ×0.75,
+// ác mộng (Knox/vết thương/mệt ≥90/đập cửa, trần 40% — dậy nửa
+// giấc, mệt hồi một nửa), bị đánh thức bởi tiếng đập cửa (zombie
+// trong 30m, 12%/giờ/zombie — zombie gây ra đứng ngay ngoài cửa),
+// ngủ trong xe đỗ có chìa/kích điện (gate zombie 8m), báo thức
+// 04:00–10:00 từ đồng hồ loot ở kệ/bàn (chuông 15m), save field
+// `sleep` (save cũ không có thì fresh, không bump version).
+// Fail-on-old: FAILS on master 2fedc46 (no sleep3d.ts, trySleep is
+// a flat +4h / -75 fatigue / +25 HP with no spot, nightmare, woken,
+// vehicle or alarm logic at all).
+console.log('\n=== check_sleep3d.mjs ===');
+const sleep3d = spawnSync(process.execPath, ['scripts/check_sleep3d.mjs'], { stdio: 'inherit' });
+if (sleep3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_sleep3d.mjs FAILED (exit ${sleep3d.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

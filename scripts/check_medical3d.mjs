@@ -338,7 +338,10 @@ check('knox odds: scratch 7% / laceration 25% / bite 100%',
   check('main3d: old 35% bleeding roll is gone', !main3d.includes("if (Math.random() < 0.35) state.bleeding = true;"));
   check('main3d: old flat 2.0/s bleed drain is gone', !main3d.includes('state.hp - dt * 2.0'));
   check('main3d: medical tick runs on the game clock', main3d.includes('advanceMedical(nowAbsMin() - prevAbsMin)'));
-  check('main3d: sleep advances medical time', main3d.includes('advanceMedical(240)'));
+  // loop7-sleep: ngủ 4/6/8 tiếng (hoặc ít hơn khi ác mộng/bị đánh
+  // thức/báo thức) nên tick y tế theo số phút ngủ THỰC, không còn
+  // cố định 240 — ý định của check giữ nguyên: ngủ vẫn tick y tế.
+  check('main3d: sleep advances medical time', main3d.includes('advanceMedical(r.sleptMinutes)'));
   check('main3d: save carries med3d', main3d.includes('med3d: serializeMedical3d(med3d)'));
   check('main3d: load restores med3d (no version bump)', main3d.includes('deserializeMedical3d(restore.med3d'));
   check('main3d: health modal lists wounds + Knox + serum cure',
