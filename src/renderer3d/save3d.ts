@@ -39,6 +39,7 @@ import type { PowerSaveHost } from './power3d';
 import type { SheetRopeSaveHost } from './sheetrope3d';
 import type { ColdSaveHost } from './cold3d';
 import type { SurvivorSaveHost } from './survivor3d';
+import type { ExerciseSaveHost } from './exercise3d';
 import type { FuelSaveHost } from './fuel3d';
 
 /** What every save fragment needs from the game world. Shared
@@ -88,6 +89,7 @@ export interface SaveCtx {
   cold?: ColdSaveHost;
   fuelStations?: FuelSaveHost;
   survivor?: SurvivorSaveHost;
+  exercise?: ExerciseSaveHost;
 }
 
 /** Core player state save host (main3d.ts) — state/deep/medical/

@@ -27,6 +27,8 @@ export interface InventoryHost {
   setMaxWeight(kg: number): void;
   hasStrong(): boolean;
   hasWeak(): boolean;
+  /** Cấp Sức mạnh — sức chứa +1 kg / cấp trên 1 (đợt 3, exercise3d). */
+  strengthLevel(): number;
   getEquippedId(): string | null;
   setEquippedId(id: string | null): void;
   /** Món vừa vào túi lần đầu — spoil clock (cooking3d). */
@@ -61,6 +63,7 @@ export class Inventory3D {
       this.host.hasStrong(),
       this.host.hasWeak(),
       this.count('leather_pouch') > 0,
+      this.host.strengthLevel(),
     ));
   }
 

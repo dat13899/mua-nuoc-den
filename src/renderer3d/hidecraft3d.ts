@@ -222,14 +222,17 @@ export function applyHideCraft(
 
 /** Sức chứa tối đa hiệu dụng: cơ bản 12 kg + trait Khỏe mạnh +4 /
  *  Thể trạng yếu −2 + bao da +4 (chỉ 1 bao có tác dụng — đeo 2 bao
- *  không cộng dồn, như mặc 2 áo mưa không chặn gấp đôi). */
+ *  không cộng dồn, như mặc 2 áo mưa không chặn gấp đôi) + Sức mạnh
+ *  (đợt 3 — tập thể dục: +1 kg / cấp trên 1, Lv.10: +9 kg). */
 export function effMaxWeightKg(
   hasStrong: boolean,
   hasWeak: boolean,
   hasLeatherPouch: boolean,
+  strengthLevel = 1,
 ): number {
   return 12.0 + (hasStrong ? 4 : 0) - (hasWeak ? 2 : 0)
-    + (hasLeatherPouch ? LEATHER_POUCH_BONUS_KG : 0);
+    + (hasLeatherPouch ? LEATHER_POUCH_BONUS_KG : 0)
+    + Math.max(0, Math.floor(strengthLevel) - 1);
 }
 
 /** Sát thương cắn zombie sau khi áo da thô giảm (làm tròn, tối

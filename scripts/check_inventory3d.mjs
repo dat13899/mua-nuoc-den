@@ -70,6 +70,7 @@ function mockHost(over = {}) {
     maxWeight: 12.0,
     strong: false,
     weak: false,
+    strengthLevelValue: 1,
     equipped: null,
     acquired: [],
     lastRemoved: [],
@@ -78,6 +79,7 @@ function mockHost(over = {}) {
     setMaxWeight(kg) { this.maxWeight = kg; },
     hasStrong() { return this.strong; },
     hasWeak() { return this.weak; },
+    strengthLevel() { return this.strengthLevelValue ?? 1; },
     getEquippedId() { return this.equipped; },
     setEquippedId(id) { this.equipped = id; },
     onAcquire(id) { this.acquired.push(id); },
@@ -161,6 +163,20 @@ const fresh = (over) => new I.Inventory3D(mockHost(over));
   const inv3 = new I.Inventory3D(host3);
   inv3.recalcMaxWeight();
   check('strong + weak: cap 14', host3.maxWeight === 14.0, String(host3.maxWeight));
+  // đợt 3 — tập thể dục: Sức mạnh Lv.5 cộng +4 kg trần (12 -> 16),
+  // Lv.10 cộng +9 kg; cộng dồn với trait strong (12 + 4 + 4 = 20).
+  const host4 = mockHost({ strengthLevelValue: 5 });
+  const inv4 = new I.Inventory3D(host4);
+  inv4.recalcMaxWeight();
+  check('strength Lv.5: cap 16', host4.maxWeight === 16.0, String(host4.maxWeight));
+  const host5 = mockHost({ strengthLevelValue: 10 });
+  const inv5 = new I.Inventory3D(host5);
+  inv5.recalcMaxWeight();
+  check('strength Lv.10: cap 21', host5.maxWeight === 21.0, String(host5.maxWeight));
+  const host6 = mockHost({ strong: true, strengthLevelValue: 5 });
+  const inv6 = new I.Inventory3D(host6);
+  inv6.recalcMaxWeight();
+  check('strong + strength Lv.5: cap 20', host6.maxWeight === 20.0, String(host6.maxWeight));
 }
 
 // --- 5. Tự cầm vũ khí đầu tiên --------------------------------------------------

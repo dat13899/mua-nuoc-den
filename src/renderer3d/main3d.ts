@@ -45,6 +45,7 @@ import { WorldEffects3D, registerLightningHourly, registerPortalInteracts, regis
 import { GENERATOR3D, generatorsForZone, registerGeneratorInteracts, registerGeneratorSave, siphonAmount, type GeneratorInteractHost, type GeneratorSaveHost, type PlacedGeneratorSave } from './generator3d';
 import { blackoutDayForZone, blackoutToastText, gridOn, houseCenter, housePowered, maybeNotifyBlackout, mergePowerGridSave, poweredBuildingIds, registerPowerHourly, registerPowerSave, rollPowerGrid, type PowerGrid, type PowerHourlyHost, type PowerSaveHost } from './power3d';
 import { advanceColdForSleep, COLD3D, coldEventToast, coldHudText, feelsLikeCForDay, freshCold3d, registerColdHourly, registerColdSave, staminaRegenMultForStage, type Cold3DState, type ColdHourlyHost, type ColdSaveHost } from './cold3d';
+import { applyExerciseSession, carryBonusKgForStrength, EXERCISE3D, EXERCISES, exerciseBlocker, exerciseDef, freshExercise3d, isSore, meleeMultForStrength, registerExerciseSave, soreHudText, staminaMaxForFitness, type ExerciseId, type ExercisePlayer, type ExerciseSave, type ExerciseSaveHost } from './exercise3d';
 import { FUEL3D, defaultTankFor, fuelStationsForZone, registerFuelInteracts, registerFuelSave, stationPowered, tankFor, type FuelInteractHost, type FuelSaveHost } from './fuel3d';
 import { BARRICADE3D, barricadeCheck, barricadesForZone, registerBarricadeSave, registerDoorInteracts, registerWallSave, registerWindowInteracts, wallsForZone, type BarricadeLive, type BarricadeSave, type BarricadeSaveHost, type HouseInteractHost, type PlacedWallSave, type WallSaveHost } from './build3d';
 import { prepareBarricadeStoreForLoad, prepareGeneratorStoreForLoad, prepareWallStoreForLoad } from './newgame3d';
@@ -448,6 +449,7 @@ const modalHealth = document.getElementById('modal-health')!;
 const modalSkills = document.getElementById('modal-skills')!;
 const modalCraft = document.getElementById('modal-craft')!;
 const modalCook = document.getElementById('modal-cook')!;
+const modalExercise = document.getElementById('modal-exercise')!;
 const modalRadio = document.getElementById('modal-radio')!;
 const modalBarter = document.getElementById('modal-barter')!;
 const modalTrader = document.getElementById('modal-trader')!;
@@ -1183,6 +1185,7 @@ const inventoryHost: InventoryHost = {
   setMaxWeight: (kg) => { state.maxWeight = kg; },
   hasStrong: () => state.traits.includes('strong'),
   hasWeak: () => state.traits.includes('weak'),
+  strengthLevel: () => deep.skills.strength.level,
   getEquippedId: () => state.equippedId,
   setEquippedId: (id) => { state.equippedId = id; },
   onAcquire: (id) => { noteAcquired3D(cookingSpoil, id, state.day); },
@@ -1221,7 +1224,7 @@ const combatHost: CombatHost = {
   setAtkCd: (v) => { state.atkCd = v; },
   getStamina: () => state.stamina,
   setStamina: (v) => { state.stamina = v; },
-  getMeleeMult: () => state.meleeMult,
+  getMeleeMult: () => state.meleeMult * meleeMultForStrength(deep.skills.strength.level),
   getHp: () => state.hp,
   setHp: (v) => { state.hp = v; },
   setBleeding: (v) => { state.bleeding = v; },
@@ -1368,6 +1371,17 @@ const powerToastedZones = new Set<string>();
  *  cảm lạnh + đường ngủ, áp ở 2 chỗ hồi thể lực trong animate. */
 const coldState: Cold3DState = freshCold3d();
 let coldStaminaMult = 1;
+/** Trạng thái tập thể dục (exercise3d): đau cơ + buổi đã tập trong
+ *  ngày — sống trong 1 object giữ tham chiếu, save fragment đọc/ghi
+ *  qua exerciseSaveHost. */
+let exerciseState: ExerciseSave = freshExercise3d();
+/** Thể lực tối đa theo cấp Thể lực (đợt 3 — tập thể dục: 100 +
+ *  5/cấp trên 1, Lv.10 = 145). Thay mọi trần 100 cứng của stamina. */
+function staminaMax(): number { return staminaMaxForFitness(deep.skills.fitness.level); }
+/** Hệ số hồi thể lực khi đau cơ (đợt 3): ×0,7 khi đang đau, 1 khi khỏe. */
+function soreRegenMult(): number { return isSore(exerciseState, nowAbsMin()) ? EXERCISE3D.soreRegenMult : 1; }
+/** Hệ số tốc độ di chuyển khi đau cơ (đợt 3): ×0,9 khi đang đau, 1 khi khỏe. */
+function soreSpeedMult(): number { return isSore(exerciseState, nowAbsMin()) ? EXERCISE3D.soreSpeedMult : 1; }
 /** Bể xăng trạm xăng (fuel3d): quận -> [can còn lại...] theo idx
  *  POI kind 'fuel' của quận. Quận chưa vào / save cũ thiếu thì
  *  bể mặc định theo hash (defaultTankFor); bơm trừ trực tiếp vào
@@ -2815,9 +2829,12 @@ function discardBadSave(): boolean {
 }
 
 // --- Modal Management -------------------------------------------------------
-const ALL_MODALS = [modalInv, modalLoot, modalVehicle, modalHealth, modalSkills, modalCraft, modalCook, modalRadio, modalBarter, modalTrader, modalDog, modalCat, modalSleep, modalPause, modalGameOver, modalWin];
+const ALL_MODALS = [modalInv, modalLoot, modalVehicle, modalHealth, modalSkills, modalCraft, modalCook, modalExercise, modalRadio, modalBarter, modalTrader, modalDog, modalCat, modalSleep, modalPause, modalGameOver, modalWin];
 function closeAllModals(): void {
-  for (const m of ALL_MODALS) m.style.display = 'none';
+  // Đợt 3 — exercise: modalExercise có thể null khi JS mới hơn HTML
+  // (deploy lệch cache / autotest intercept chạy dist worktree trên
+  // index.html master) — bỏ qua modal vắng, đừng throw giữa chừng.
+  for (const m of ALL_MODALS) if (m) m.style.display = 'none';
   activeLootTarget = null;
 }
 /** Hide the floating interaction prompt (#interact-prompt). The prompt
@@ -2826,7 +2843,7 @@ function closeAllModals(): void {
  *  — every exit from gameplay must clear it (death, quit to menu). */
 function hideInteractPrompt(): void { promptEl.style.display = 'none'; }
 function anyModalOpen(): boolean {
-  return ALL_MODALS.some((m) => m.style.display === 'flex');
+  return ALL_MODALS.some((m) => m?.style.display === 'flex');
 }
 function toggleModal(el: HTMLElement, onOpen?: () => void): void {
   const wasOpen = el.style.display === 'flex';
@@ -3082,7 +3099,7 @@ function useInventoryItem(id: string): void {
     if (id === 'coffee') {
       // loop2-content: cà-phê — tỉnh táo, bớt mệt (vanilla: coffee giảm mệt).
       state.water = Math.min(100, state.water + 30);
-      state.stamina = Math.min(100, state.stamina + 40);
+      state.stamina = Math.min(staminaMax(), state.stamina + 40);
       deep.fatigue = Math.max(0, deep.fatigue - 15);
       showToast('☕ Uống cà-phê (+30 Khát, +40 Thể lực, bớt mệt)');
     } else if (id === 'beer') {
@@ -3096,7 +3113,7 @@ function useInventoryItem(id: string): void {
       showToast('🍺 Uống bia (+20 Khát, +5 Đói, −10 Thể lực)');
     } else {
       state.water = Math.min(100, state.water + 45);
-      state.stamina = Math.min(100, state.stamina + 25);
+      state.stamina = Math.min(staminaMax(), state.stamina + 25);
       showToast('💧 Uống nước suối (+45 Khát)');
     }
     completeTut(2);
@@ -3120,7 +3137,7 @@ function useInventoryItem(id: string): void {
       // Đợt cảm lạnh: nén ho 4 giờ game (đỡ ồn, không chữa bệnh).
       removeItem(id, 1);
       state.hp = Math.min(state.maxHp, state.hp + 20);
-      state.stamina = Math.min(100, state.stamina + 10);
+      state.stamina = Math.min(staminaMax(), state.stamina + 10);
       addXp('medical', 15);
       if (coldState.stage !== 'none') {
         coldState.coughSuppressUntilMin = nowAbsMin() + COLD3D.painkillerSuppressMin;
@@ -3132,7 +3149,7 @@ function useInventoryItem(id: string): void {
       // loop2-content: vitamin — bồi bổ, hồi máu + thể lực.
       removeItem(id, 1);
       state.hp = Math.min(state.maxHp, state.hp + 10);
-      state.stamina = Math.min(100, state.stamina + 20);
+      state.stamina = Math.min(staminaMax(), state.stamina + 20);
       addXp('medical', 15);
       showToast('💊 Đã uống vitamin (+10 Máu, +20 Thể lực)');
     } else if (id === 'lemongrass') {
@@ -5310,7 +5327,7 @@ const barrelHost: RainBarrelInteractHost = {
   plotChanged: () => { farmVersion++; refreshPlotMeshes(); },
   drink: (thirst, stamina) => {
     state.water = Math.min(100, state.water + thirst);
-    state.stamina = Math.min(100, state.stamina + stamina);
+    state.stamina = Math.min(staminaMax(), state.stamina + stamina);
   },
   tut: (n) => completeTut(n),
   removeItem: (id, qty) => removeItem(id, qty),
@@ -5793,6 +5810,10 @@ const fuelSaveHost: FuelSaveHost = {
   tanks: () => fuelTanks,
   setTanks: (t) => { fuelTanks = t; },
 };
+const exerciseSaveHost: ExerciseSaveHost = {
+  exercise: () => exerciseState,
+  setExercise: (s) => { exerciseState = s; },
+};
 const worldFlagsSaveHost: WorldFlagsSaveHost = {
   bunkers: () => worldMgr.bunkers,
   npcs: () => worldMgr.npcs,
@@ -5952,6 +5973,7 @@ function buildSaveCtx(fileSlug: string, restore: unknown): SaveCtx {
     zombiePop: zombiePopSaveHost,
     cold: coldSaveHost,
     survivor: survivorSaveHost,
+    exercise: exerciseSaveHost,
   };
 }
 
@@ -5975,6 +5997,10 @@ function registerCoreSave(): void {
     restore: (data, _ctx: SaveCtx) => {
       Object.assign(state, data.state as object);
       deep = { ...createDeepSurvival(), ...(data.deep as object) };
+      // Đợt 3 — tập thể dục: save cũ chỉ có 6 kỹ năng, kỹ năng mới
+      // (Sức mạnh/Thể lực) thiếu thì lấy mặc định Lv.1 — spread
+      // nông ở trên thay cả object `skills` nên phải merge riêng.
+      deep.skills = { ...createDeepSurvival().skills, ...(deep.skills as object) };
       med3d = deserializeMedical3d(data.med3d, state.bleeding);
       state.bleeding = isBleeding(med3d);
       lastKnoxStage = knoxStage(med3d);
@@ -6032,6 +6058,7 @@ function registerAllSaveFragments(): void {
   registerColdSave();
   registerFuelSave();
   registerSurvivorSave();
+  registerExerciseSave();
 }
 registerAllSaveFragments();
 
@@ -6334,12 +6361,12 @@ function syncHud(): void {
   // trại gần đó. Máy phát khô / không có lửa thì điện CẮT.
   const genPower = fxMgr.generators.some((g) => g.fuel.running && Math.hypot(g.x - player.x, g.z - player.z) < GENERATOR3D.powerRadius);
   const powerTxt = !deep.powerOn ? 'CẮT' : gridOn(powerGrid, state.zoneSlug, state.day) ? 'CÓ' : genPower ? 'Máy phát' : 'Lửa';
-  hudEnv.textContent = `Ướt ${Math.round(deep.wetness)}% · Thân nhiệt ${deep.tempC.toFixed(1)}°C · Điện: ${powerTxt} · Nước: ${deep.waterGridOn ? 'CÓ' : 'CẮT'}${coldHudText(coldState) ? ` · ${coldHudText(coldState)}` : ''}`;
+  hudEnv.textContent = `Ướt ${Math.round(deep.wetness)}% · Thân nhiệt ${deep.tempC.toFixed(1)}°C · Điện: ${powerTxt} · Nước: ${deep.waterGridOn ? 'CÓ' : 'CẮT'}${coldHudText(coldState) ? ` · ${coldHudText(coldState)}` : ''}${soreHudText(exerciseState, nowAbsMin()) ? ` · ${soreHudText(exerciseState, nowAbsMin())}` : ''}`;
 
   barHp.style.width = `${Math.max(0, (state.hp / state.maxHp) * 100)}%`;
   barFood.style.width = `${Math.max(0, state.food)}%`;
   barWater.style.width = `${Math.max(0, state.water)}%`;
-  barStam.style.width = `${Math.max(0, state.stamina)}%`;
+  barStam.style.width = `${Math.max(0, (state.stamina / staminaMax()) * 100)}%`;
   valHp.textContent = String(Math.ceil(state.hp));
   valFood.textContent = String(Math.ceil(state.food));
   valWater.textContent = String(Math.ceil(state.water));
@@ -7079,8 +7106,7 @@ document.getElementById('act-sleep')!.addEventListener('click', () => { closeAll
 document.getElementById('btn-sleep-go')!.addEventListener('click', () => { closeAllModals(); confirmSleep(); });
 document.getElementById('act-fish')!.addEventListener('click', () => { closeAllModals(); tryFish3D(buildInteractCtx()); });
 document.getElementById('act-exercise')!.addEventListener('click', () => {
-  if (state.stamina < 25) return showToast('Quá mệt để tập thể dục!');
-  state.stamina -= 25; addXp('melee', 35); showToast('🏋️ Tập thể dục (+35 XP Cận chiến)'); renderSkillsModal(); syncHud();
+  toggleModal(modalExercise, renderExerciseModal);
 });
 /** Nguồn nhiệt để nấu (vanilla): bếp điện khi có điện (lưới quận còn
  *  theo ngày cắt riêng từng quận — power3d —, máy phát đang chạy sau
@@ -7165,6 +7191,65 @@ function renderCookModal(): void {
       syncHud(); saveGame(true);
     });
   });
+}
+
+/** Đợt 3 — tập thể dục (exercise3d): menu chọn 1 trong 3 bài tập.
+ *  Mỗi buổi 30 phút game (như nấu ăn: cộng gameMinutes + day
+ *  rollover + advanceMedical; giờ thay đổi thì hourly tick chạy
+ *  tự nhiên trong animate). */
+function renderExerciseModal(): void {
+  const str = deep.skills.strength;
+  const fit = deep.skills.fitness;
+  const sore = isSore(exerciseState, nowAbsMin());
+  document.getElementById('exercise-sub')!.textContent =
+    `Sức mạnh Lv.${str.level} (sức chứa +${carryBonusKgForStrength(str.level)} kg, cận chiến ×${meleeMultForStrength(str.level).toFixed(2)}) · Thể lực Lv.${fit.level} (thể lực tối đa ${staminaMaxForFitness(fit.level)})${sore ? ' · 🥵 Đang đau cơ — tốc độ ×0,9, hồi thể lực ×0,7' : ''} — mỗi buổi 30 phút game. Tập quá 3 buổi/ngày chỉ được nửa XP.`;
+  const zb = nearestLiveZombieWithin(EXERCISE3D.zombieSafeRadiusM);
+  const el = document.getElementById('exercise-list')!;
+  el.innerHTML = EXERCISES.map((def) => {
+    const pl: ExercisePlayer = {
+      stamina: state.stamina, food: state.food, water: state.water,
+      fatigue: deep.fatigue,
+      nearestZombieDistM: zb ? Math.hypot(zb.x - player.x, zb.z - player.z) : Infinity,
+    };
+    const blocker = exerciseBlocker(def, pl);
+    const xpText = def.xp.map((x) => `+${x.amt} XP ${deep.skills[x.key].name}`).join(' + ');
+    return `<div class="inv-row"><div><b>${def.name}</b><small>Tốn: −${def.staminaCost} Thể lực, −${def.foodCost} Đói, −${def.waterCost} Khát, +${def.fatigueCost} Mệt · ${xpText} · 30 phút</small></div><button class="sm-btn ${blocker ? '' : 'ok'}" data-exercise="${def.id}">${blocker ?? 'Tập (30 phút)'}</button></div>`;
+  }).join('');
+  el.querySelectorAll('button[data-exercise]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      doExercise(btn.getAttribute('data-exercise') as ExerciseId);
+    });
+  });
+}
+
+function doExercise(id: ExerciseId): void {
+  const def = exerciseDef(id);
+  const zb = nearestLiveZombieWithin(EXERCISE3D.zombieSafeRadiusM);
+  const pl: ExercisePlayer = {
+    stamina: state.stamina, food: state.food, water: state.water,
+    fatigue: deep.fatigue,
+    nearestZombieDistM: zb ? Math.hypot(zb.x - player.x, zb.z - player.z) : Infinity,
+  };
+  const blocker = exerciseBlocker(def, pl);
+  if (blocker) { showToast(blocker); return; }
+  const startMin = nowAbsMin();
+  const r = applyExerciseSession(exerciseState, def, pl, startMin);
+  state.stamina = Math.max(0, state.stamina + r.staminaDelta);
+  state.food = Math.max(0, state.food + r.foodDelta);
+  state.water = Math.max(0, state.water + r.waterDelta);
+  deep.fatigue = Math.min(100, deep.fatigue + r.fatigueDelta);
+  // 30 phút game trôi qua (như nấu ăn / ngủ: day rollover + y tế
+  // tick theo thời gian đó; hourly tick chạy tự nhiên trong animate
+  // nếu đổi giờ).
+  state.gameMinutes += r.minutes;
+  if (state.gameMinutes >= 24 * 60) { state.gameMinutes -= 24 * 60; state.day++; showToast(`🌅 Ngày ${state.day} tại Hà Nội 2026`); }
+  if (advanceMedical(r.minutes)) { triggerGameOver('☣️ Chết vì nhiễm Knox'); closeAllModals(); syncHud(); saveGame(true); return; }
+  for (const x of r.xp) addXp(x.key, x.amt);
+  playLootChime();
+  showToast(`${def.name} xong! (${r.minutes} phút)${r.halfXp ? ' — tập quá 3 buổi/ngày nên chỉ được nửa XP' : ''}${r.soreApplied ? ' 🥵 Tập khi mệt quá nên bị ĐAU CƠ 6 giờ — tốc độ ×0,9!' : ''}`);
+  closeAllModals();
+  renderSkillsModal();
+  syncHud(); saveGame(true);
 }
 
 // --- Keyboard & Pointer Input -----------------------------------------------
@@ -7444,7 +7529,7 @@ function animate(): void {
     // drains still run but food/water/hp are reset faster than they fall.
     if (debugFlags.god) {
       state.food = 100; state.water = 100; state.hp = state.maxHp;
-      state.stamina = 100; state.bleeding = false; deep.fatigue = 0;
+      state.stamina = staminaMax(); state.bleeding = false; deep.fatigue = 0;
     }
     // loop2-content: Ăn ít đói chậm hơn 1/3 (0.24 -> 0.16); Hay đói vẫn 0.36.
     const foodDrain = state.traits.includes('hungry') ? 0.36 : state.traits.includes('light_eater') ? 0.16 : 0.24;
@@ -7575,7 +7660,7 @@ function animate(): void {
         } else {
           drivingVehicle.speed *= Math.max(0, 1 - 3.2 * dt);
           // Trôi / đứng yên thì hồi thể lực như đi bộ (+11/s).
-          state.stamina = Math.min(100, state.stamina + dt * 11 * coldStaminaMult);
+          state.stamina = Math.min(staminaMax(), state.stamina + dt * 11 * coldStaminaMult * soreRegenMult());
         }
       } else if (drivingVehicle.engineOff) {
         // Động cơ chết máy giữa đường: xe trôi dần, bấm W để nổ máy
@@ -7645,13 +7730,13 @@ function animate(): void {
       // Pillar A1: Shift chạy thì tự đứng dậy khỏi lén lút.
       if (sprinting && sneaking) { sneaking = false; showToast('🚶 Đứng dậy chạy!'); syncHud(); }
       if (sprinting) state.stamina = Math.max(0, state.stamina - dt * (state.traits.includes('runner') ? 11 : 17));
-      else state.stamina = Math.min(100, state.stamina + dt * 11 * coldStaminaMult);
+      else state.stamina = Math.min(staminaMax(), state.stamina + dt * 11 * coldStaminaMult * soreRegenMult());
       if (mx !== 0 || mz !== 0) {
         const len = Math.hypot(mx, mz); mx /= len; mz /= len;
         const sinT = Math.sin(cam.theta), cosT = Math.cos(cam.theta);
         const wx = mx * cosT + mz * sinT, wz = -mx * sinT + mz * cosT;
         // Pillar A1: tốc lén ×0.56 (đi 7.8 → 4.37 m/s).
-        const spd = moveSpeed3d({ sneaking, sprinting, runnerTrait: state.traits.includes('runner') });
+        const spd = moveSpeed3d({ sneaking, sprinting, runnerTrait: state.traits.includes('runner') }) * soreSpeedMult();
         const [nx, nz] = moveAxisSeparated(player.x, player.z, wx, wz, spd * dt, (tx, tz) => isPlayerBlocked(currentMap!, tx, tz));
         player.x = nx; player.z = nz;
       }
