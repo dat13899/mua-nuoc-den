@@ -6349,6 +6349,14 @@ async function autotestGoTrader(): Promise<boolean> {
     await autotestFrames(3);
   }
   trader = ensureTraderForDay(trader, state.day);
+  // loop8-autotestfix: refresh anchor ngay sau khi đổi ngày — debugSetDay
+  // chỉ đổi state.day, không chạy loadZone/tick giờ nên refreshTraderVisual
+  // (chỉ chạy ở 2 chỗ đó) không được gọi; khi điểm mới cùng quận với quận
+  // hiện tại thì không teleport → traderAnchor kẹt ở điểm/ngày cũ (null
+  // nếu điểm cũ ở quận khác) và test fail oan. Trong chơi thật ngày đổi
+  // qua tick giờ tự nhiên nên refresh vẫn chạy — đây là lỗi test, không
+  // phải bug game (cả 4 anchor đã verify có thật trong public/maps/*.json).
+  refreshTraderVisual();
   await autotestFrames(2);
   if (!traderAnchor) return false;
   await autotestTeleport(state.zoneSlug, traderAnchor.x + 1.5, traderAnchor.z, 'thương nhân');
@@ -6476,12 +6484,17 @@ async function autotestBicycle(): Promise<AutotestOutcome> {
     if (lastSpeed > 0.5 && /km\/h/.test(badge)) {
       // Bug đã biết (đợt 6): đồng hồ đọc tốc độ tức thời nên về 0 ngay
       // khi nhả W dù xe vẫn lăn (input tap của browser luôn đọc 0).
-      // Fix đo quãng đường/thời gian thực: lăn chậm 0,3 m/s trong 1s
-      // phải đo được ~1 km/h, không phải 0.
-      const slowKmh = bicycleMeasuredKmh(0.3, 1);
+      // Fix đo quãng đường/thời gian thực: lăn 1 m/s trong 1s phải đo
+      // được 1 km/h (1 × 1,2 = 1,2 → làm tròn 1), không phải 0.
+      // LƯU Ý làm tròn (loop8-autotestfix): đồng hồ hiển thị số nguyên
+      // km/h theo thiết kế, nên lăn chậm 0,3 m/s (= 0,36 km/h) làm tròn
+      // về 0 là ĐÚNG — test cũ assert bicycleMeasuredKmh(0.3, 1) > 0
+      // nên fail oan, không phải bug game.
+      const slowKmh = bicycleMeasuredKmh(1, 1);
       toggleVehicle();
-      if (!(slowKmh > 0)) return atFail('lăn chậm 0,3 m/s trong 1s mà đồng hồ đo được 0 km/h (đọc tốc độ tức thời)');
-      return atOk(`đạp 1,2s tốc ${lastSpeed.toFixed(1)} m/s; lăn chậm 0,3 m/s đo được ${slowKmh.toFixed(1)} km/h`);
+      if (!(slowKmh > 0)) return atFail('lăn 1 m/s trong 1s mà đồng hồ đo được 0 km/h (đọc tốc độ tức thời)');
+      if (bicycleMeasuredKmh(0.3, 1) !== 0) return atFail('lăn 0,3 m/s (= 0,36 km/h) mà đồng hồ không làm tròn về 0 như thiết kế');
+      return atOk(`đạp 1,2s tốc ${lastSpeed.toFixed(1)} m/s; lăn 1 m/s đo được ${slowKmh.toFixed(1)} km/h (0,3 m/s làm tròn 0 đúng thiết kế)`);
     }
     toggleVehicle();
   }

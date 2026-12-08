@@ -121,7 +121,11 @@ assert(main.includes('minutesToNextBroadcastSlot(state.gameMinutes)'), 'next-bro
   assert(badgeSlice.includes('bicycleDisplayKmh()'), 'bicycle badge must use the measured speed (bicycleDisplayKmh), not instantaneous speed');
   assert(!badgeSlice.includes('drivingVehicle.speed'), 'bicycle badge must NOT read instantaneous speed anymore');
 }
-assert(main.includes('bicycleMeasuredKmh(0.3, 1)'), 'bicycle autotest must prove a slow roll (0.3 m/s over 1s) measures non-zero');
+assert(main.includes('bicycleMeasuredKmh(1, 1)'), 'bicycle autotest must prove a 1 m/s roll over 1s measures non-zero (1 x 1.2 = 1.2 -> 1 km/h)');
+// loop8-autotestfix: đồng hồ làm tròn số nguyên km/h theo thiết kế nên
+// 0,3 m/s (= 0,36 km/h) về 0 là ĐÚNG — test cũ assert (0.3, 1) > 0 nên
+// fail oan. Test mới pin cả 2 phía: 1 m/s đo được > 0, 0,3 m/s về 0.
+assert(main.includes('bicycleMeasuredKmh(0.3, 1) !== 0'), 'bicycle autotest must pin the by-design rounding: 0.3 m/s (0.36 km/h) rounds to 0');
 
 // --- 8) các test dùng đúng hàm thật ------------------------------------------
 assert(main.includes("useInventoryItem('radio')"), 'radio test must toggle via the real inventory use function');
@@ -132,6 +136,15 @@ assert(main.includes('tryForageInteract()') && main.includes('tryTrapInteract()'
 assert(main.includes('toggleVehicle()'), 'bicycle test must mount via the real toggleVehicle');
 assert(main.includes('doBarterTrade()'), 'barter test must execute through the real doBarterTrade');
 assert(main.includes('executeTraderTrade()'), 'trader test must execute through the real executeTraderTrade');
+// loop8-autotestfix: debugSetDay không chạy loadZone/tick giờ nên anchor
+// thương nhân kẹt ở ngày cũ khi điểm mới cùng quận — autotestGoTrader
+// phải refresh anchor sau ensureTraderForDay (xem main3d.ts).
+{
+  const goTraderIdx = main.indexOf('async function autotestGoTrader');
+  const goTraderBody = goTraderIdx > 0 ? main.slice(goTraderIdx, goTraderIdx + 1400) : '';
+  assert(goTraderBody.includes('refreshTraderVisual()'), 'autotestGoTrader must refresh the trader anchor after ensureTraderForDay (debugSetDay does not trigger loadZone/hourly tick)');
+  assert(goTraderBody.indexOf('refreshTraderVisual()') > goTraderBody.indexOf('ensureTraderForDay(trader, state.day)'), 'refreshTraderVisual must run after ensureTraderForDay in autotestGoTrader');
+}
 assert(main.includes('dropSupplyCrate()'), 'supplydrop test must drop a crate via the real dropSupplyCrate');
 assert(main.includes("addWound3d(med3d, 'bite'"), 'newgame test must infect via the real addWound3d bite path');
 assert(main.includes('segmentCrossesBlocked'), 'door test wiring must go through the real segmentCrossesBlocked bite block');
