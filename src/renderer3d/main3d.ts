@@ -8158,6 +8158,11 @@ async function autotestBarter(): Promise<AutotestOutcome> {
 async function autotestLootRespawn(): Promise<AutotestOutcome> {
   debugEnterNearestHouse();
   await autotestFrames(3);
+  // Túi khởi đầu 3D nặng 5,0 kg (katana + súng + đạn) nên roll tủ
+  // nặng có thể vượt trần 12 kg và "Lấy tất cả" chừa lại đồ — test
+  // hồi loot cần lấy hết thật nên dọn túi trước (chỉ setup test,
+  // không đổi luật nặng túi của game).
+  inventory = [];
   const c = await autotestGoContainer();
   if (!c) return atFail('vào nhà rồi mà không đứng cạnh được tủ nào');
   const key = `${state.zoneSlug}:${c.bIdx}:${c.fIdx}`;

@@ -317,6 +317,12 @@ check('wiring: interior3d can un-grey a refilled container',
   interior3d.includes('markFurnitureUnsearched(bIdx: number, fIdx: number)'), '');
 check('wiring: README no longer claims 3D has no loot respawn',
   !readme.includes('Không hồi loot sau 7 ngày như 2D') && readme.includes('Loot hồi sau 7 ngày'), '');
+// Test lootrespawn dọn túi trước khi lục: túi khởi đầu 3D nặng
+// 5,0 kg nên roll tủ nặng có thể vượt trần 12 kg và "Lấy tất cả"
+// chừa lại đồ — save giữ roll thừa thì assert "tủ đã lục hết"
+// flake theo roll. Dọn túi là setup test, không đổi luật nặng túi.
+check('wiring: autotestLootRespawn empties the bag first so take-all really takes all',
+  sliceBetween(main3d, 'async function autotestLootRespawn', 'tryInteractE();').includes('inventory = [];'), '');
 
 console.log(fail === 0 ? `ALL OK (${total} checks)` : `${fail} FAILURES (${total} checks)`);
 process.exit(fail === 0 ? 0 : 1);
