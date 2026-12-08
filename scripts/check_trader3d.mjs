@@ -201,15 +201,13 @@ assert(main.includes('serializeTrader(trader)') && main.includes('deserializeTra
   'save/load must carry the trader field');
 assert(main.includes('ensureTraderForDay(trader, state.day)'), 'tick must call ensureTraderForDay');
 assert(main.includes('Giao dịch với'), 'prompt must offer trading with the trader');
-// [E] step 0: trader phải đứng TRƯỚC recruit NPC trong tryInteractE.
-const eFn = main.slice(main.indexOf('function tryInteractE()'));
-const traderAt = eFn.indexOf('traderAnchor');
-const npcAt = eFn.indexOf('Recruit NPC');
-assert(traderAt >= 0 && npcAt > 0 && traderAt < npcAt, '[E] handler must check the trader BEFORE recruit NPC');
-// Prompt: trader cũng phải là bước đầu tiên trong chuỗi prompt.
-const promptAt = main.indexOf('const nearTrader');
-const npcPromptAt = main.indexOf('const nearNpc');
-assert(promptAt >= 0 && npcPromptAt > 0 && promptAt < npcPromptAt, 'prompt chain must check nearTrader BEFORE nearNpc');
+// [E] step 0: trader phải đứng TRƯỚC recruit NPC.
+// S4: order lives in the registry priorities — prompt and handler
+// read the same table, so they cannot diverge.
+const regPairs = [...main.matchAll(/id: '([a-z-]+)', priority: (\d+)/g)].map((m) => [m[1], Number(m[2])]);
+const pri = (id) => regPairs.find(([i]) => i === id)?.[1] ?? -1;
+assert(pri('trader') === 0 && pri('npc') === 10 && pri('trader') < pri('npc'),
+  '[E] registry must check the trader (0) BEFORE recruit NPC (10)');
 const html = readFileSync('index.html', 'utf8');
 assert(html.includes('id="modal-trader"'), 'index.html must have modal-trader');
 assert(html.includes('id="trader-sub"') && html.includes('id="trader-stock"') && html.includes('id="trader-pay"') && html.includes('id="trader-do"'),

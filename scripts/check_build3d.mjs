@@ -32,6 +32,7 @@ const N = await bundle('src/renderer3d/newgame3d.ts', 'build3d-newgame-bundle.mj
 const mainSrc = readFileSync('src/renderer3d/main3d.ts', 'utf8');
 const interiorSrc = readFileSync('src/renderer3d/interior3d.ts', 'utf8');
 const newgameSrc = readFileSync('src/renderer3d/newgame3d.ts', 'utf8');
+const interactSrc = readFileSync('src/renderer3d/interact3d.ts', 'utf8');
 
 let fail = 0;
 let total = 0;
@@ -482,51 +483,46 @@ check('main3d: fresh character clears the barricade store', /barricadeStore = \[
 check('newgame3d: prepareBarricadeStoreForLoad exists (freshStart skips snapshot)', /export function prepareBarricadeStoreForLoad/.test(newgameSrc) && /if \(freshStart\) return \[\];/.test(newgameSrc), 'helper missing');
 check('interior3d: windowBarricades map exists + reset clears it', /public windowBarricades = new Map<number, number>\(\);/.test(interiorSrc) && /this\.windowBarricades\.clear\(\);/.test(interiorSrc), 'windowBarricades missing');
 // --- Door prompt: planks + exact missing item ---
-check('main3d: door prompt shows plank count + what is missing', /doorPromptText/.test(mainSrc) && /barricadeHint\(doorBars, BARRICADE3D\.doorMaxPlanks\)/.test(mainSrc), 'door prompt has no hint');
-check('main3d: window prompt shows plank count + what is missing', /windowPromptText/.test(mainSrc) && /barricadeHint\(windowBars, BARRICADE3D\.windowMaxPlanks\)/.test(mainSrc), 'window prompt has no hint');
+// S4: the door/window prompt text now lives in the door/window
+// registry entries (registerAllInteracts), not in doorPromptText /
+// windowPromptText locals — the text itself is unchanged.
+check('main3d: door entry prompt shows plank count + what is missing', /id: 'door', priority: 50/.test(mainSrc) && /Gỡ ván \(\$\{doorBars\}\/\$\{BARRICADE3D\.doorMaxPlanks\}\)/.test(mainSrc) && /barricadeHint\(doorBars, BARRICADE3D\.doorMaxPlanks\)/.test(mainSrc), 'door prompt has no hint');
+check('main3d: window entry prompt shows plank count + what is missing', /id: 'window-unboard', priority: 55/.test(mainSrc) && /Gỡ ván cửa sổ \(\$\{windowBars\}\/\$\{BARRICADE3D\.windowMaxPlanks\}\)/.test(mainSrc) && /barricadeHint\(windowBars, BARRICADE3D\.windowMaxPlanks\)/.test(mainSrc), 'window prompt has no hint');
 // --- Door-vs-container: nearest wins, prompt + handler agree ---
-check('main3d: prompt computes nearD independently of nearF/nearC', /const nearD = \(!nearNpc && !nearBk && !nearRadio && !nearP && !nearG\) \? findNearestDoor\(currentMap\) : null;/.test(mainSrc), 'nearD still guarded by !nearF');
-check('main3d: prompt picks the nearer of door/container (doorFirst)', /const doorFirst = !!nearD/.test(mainSrc) && /nearestWins\(nearD\.dist, nearF\.d\)/.test(mainSrc), 'doorFirst missing in prompt');
-check('main3d: prompt shows the door first when it is nearer', /else if \(nearD && doorFirst\) promptText = doorPromptText;/.test(mainSrc), 'door-first prompt branch missing');
-check('main3d: handler computes the same doorFirst', /const doorFirst = !!nearDoor/.test(mainSrc) && /nearestWins\(nearDoor\.dist, furn\.d\)/.test(mainSrc), 'doorFirst missing in handler');
-check('main3d: handler runs the door before the container when nearer', /if \(doorFirst && tryDoorInteract\(\)\) return;/.test(mainSrc), 'door-first handler branch missing');
+// S4: the doorFirst rule moved into the registry band
+// (interact3d.ts pickBandWinner, using nearestWins) — prompt and
+// handler share the same resolve, so they cannot diverge anymore.
+const regPairs = [...mainSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g)].map((m) => [m[1], Number(m[2])]);
+const pri = (id) => regPairs.find(([i]) => i === id)?.[1] ?? -1;
+check('registry: door/container/crate form the nearest band (40/45/50)',
+  pri('container') === 40 && pri('supply-crate') === 45 && pri('door') === 50
+  && /id: 'container', priority: 40, group: 'container', radius: 2\.8, tieBreak: 'nearest'/.test(mainSrc)
+  && /id: 'door', priority: 50, group: 'door', radius: DOOR_REACH, tieBreak: 'nearest'/.test(mainSrc),
+  `priorities container/supply-crate/door = ${pri('container')}/${pri('supply-crate')}/${pri('door')}`);
+check('interact3d: band winner uses nearestWins (door wins ties) + crate distance',
+  /nearestWins\(door\.target\.dist, cont\.target\.dist\)/.test(interactSrc) && /door\.target\.dist <= crate\.target\.dist/.test(interactSrc), 'doorFirst rule missing in pickBandWinner');
+check('registry: door entry act opens/closes via tryDoorInteract',
+  /id: 'door', priority: 50/.test(mainSrc) && mainSrc.includes('act: () => { tryDoorInteract(); }'), 'door act missing');
 // --- [E] order is otherwise untouched ---------------------------------------
 // trader 0 -> quest 0b -> NPC 1 -> bunker -> radio -> portal -> generator
 // -> container 4 -> crate 4b -> door 5 -> window 5b -> fish/vehicle/
 // trap 8 -> barrel 8b -> butcher 8c -> farm 9 -> forage -> fish -> fire.
+// S4: order now lives in the registry priorities (one table), not in
+// a chain of if/return blocks — prompt and handler read the same table.
 {
-  const h = mainSrc.slice(mainSrc.indexOf('function tryInteractE'), mainSrc.indexOf('let activeVehicle'));
   const order = [
-    'if (doorFirst && tryDoorInteract()) return;',
-    'if (furn) {',
-    'if (nearCrate) {',
-    'if (tryDoorInteract()) return;',
-    'if (tryWindowInteract()) return;',
-    'if (tryTrapInteract()) return;',
-    'if (tryBarrelInteract()) return;',
-    'if (tryButcherInteract()) return;',
-    'if (tryFarmInteract()) return;',
-    'if (tryForageInteract()) return;',
-    'tryFish();',
+    ['trader', 0], ['radioquest', 5], ['escape', 6], ['npc', 10], ['dog', 15],
+    ['bunker', 20], ['police-radio', 25], ['portal', 30], ['generator', 35],
+    ['container', 40], ['supply-crate', 45], ['door', 50], ['window-unboard', 55],
+    ['stairs', 58], ['fishing-reel', 60], ['vehicle', 70], ['trap', 80],
+    ['rain-barrel', 85], ['butcher', 88], ['campfire', 89], ['farm', 90],
+    ['forage', 95], ['corpse', 96], ['alarm', 97], ['fishing-cast', 100],
   ];
-  let last = -1;
-  let okOrder = true;
-  for (const step of order) {
-    const i = h.indexOf(step);
-    if (i < 0 || i <= last) { okOrder = false; break; }
-    last = i;
+  let okOrder = regPairs.length === order.length;
+  for (let i = 0; okOrder && i < order.length; i++) {
+    if (regPairs[i][0] !== order[i][0] || regPairs[i][1] !== order[i][1]) okOrder = false;
   }
-  check('[E] order kept: door-first -> container -> crate -> door -> window -> trap -> barrel -> butcher -> farm -> forage -> fish', okOrder, 'order changed');
-  const p = mainSrc.slice(mainSrc.indexOf('// Context prompt'), mainSrc.indexOf('// Zombies AI'));
-  const porder = ['else if (nearD && doorFirst)', 'else if (nearF)', 'else if (nearC)', 'else if (nearD)', 'else if (nearW', 'else if (nearV)'];
-  let plast = -1;
-  let pok = true;
-  for (const step of porder) {
-    const i = p.indexOf(step);
-    if (i < 0 || i <= plast) { pok = false; break; }
-    plast = i;
-  }
-  check('prompt order kept: door-first -> container -> crate -> door -> window -> vehicle', pok, 'prompt order changed');
+  check('[E] order kept: trader -> quest -> escape -> npc -> dog -> bunker -> radio -> portal -> generator -> container -> crate -> door -> window -> stairs -> reel -> vehicle -> trap -> barrel -> butcher -> campfire -> farm -> forage -> corpse -> alarm -> fish', okOrder, `got ${JSON.stringify(regPairs)}`);
 }
 
 console.log(`\n${total - fail}/${total} checks passed`);

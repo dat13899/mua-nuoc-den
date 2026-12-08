@@ -318,12 +318,18 @@ check('sfx3d defines playBark', sfx3d.includes('export function playBark'), '');
   check('[E] handler order: NPC (1) -> DOG (1b) -> bunker (2)',
     npcIdx > 0 && dogIdx > npcIdx && bunkerIdx > dogIdx, `${npcIdx}/${dogIdx}/${bunkerIdx}`);
 }
-check('main3d handler calls tryDogInteract after the NPC loop',
-  main3d.includes('if (tryDogInteract()) return;'), '');
-check('main3d prompt chain has nearDog right after nearNpc',
-  main3d.includes('const nearDog = !nearTrader && !nearQuest && !nearEscape && !nearNpc ? nearestDog() : undefined;'), '');
-check('main3d prompt branch renders the dog prompt (tamed + wild)',
-  main3d.includes('else if (nearDog)') && main3d.includes('Cho') && main3d.includes('ăn Thịt tươi để thuần hóa'), '');
+// S4: handler + prompt share the registry — the dog entry (priority
+// 15, between NPC 10 and bunker 20) owns both the [E] action and the
+// prompt text; the old `if (tryDogInteract()) return;` / nearDog chain
+// is gone, but the order and the text are unchanged.
+const regPairs = [...main3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g)].map((m) => [m[1], Number(m[2])]);
+const pri = (id) => regPairs.find(([i]) => i === id)?.[1] ?? -1;
+check('registry: dog entry sits between NPC (10) and bunker (20)',
+  pri('npc') === 10 && pri('dog') === 15 && pri('bunker') === 20, `npc/dog/bunker = ${pri('npc')}/${pri('dog')}/${pri('bunker')}`);
+check('registry: dog entry act calls tryDogInteract',
+  /id: 'dog', priority: 15, group: 'companion', radius: DOG3D\.interactReach/.test(main3d) && main3d.includes('act: () => { tryDogInteract(); }'), '');
+check('registry: dog entry prompt renders tamed + wild (feed to tame)',
+  main3d.includes('Cho') && main3d.includes('ăn Thịt tươi để thuần hóa') && /id: 'dog', priority: 15/.test(main3d), '');
 check('main3d runHourlyTick ticks dog hunger (tickDogHunger3D)',
   main3d.includes('tickDogHunger3D(d)') && main3d.includes('bỏ đi vì đói'), '');
 check('main3d saveGame serialises dogs', main3d.includes('dogs,'), '');

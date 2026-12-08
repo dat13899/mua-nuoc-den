@@ -303,17 +303,12 @@ assert(main.includes("document.getElementById('escape-panel')"), 'syncHud must u
 assert(main.includes('triggerHelicopter(player.x, player.z, { durationSec: RADIO3D.heliDurationSec'),
   'extraction must reuse the helicopter visual (no separate heli system)');
 // [E] bước 0c: escape phải đứng NGAY SAU nhiệm vụ radio (0b), TRƯỚC NPC (1).
-const eFn = main.slice(main.indexOf('function tryInteractE()'));
-const escAt = eFn.indexOf('escapeAnchor');
-const questAt = eFn.indexOf('questAnchor');
-const npcAt = eFn.indexOf('Recruit NPC');
-assert(questAt >= 0 && escAt > questAt && npcAt > 0 && escAt < npcAt,
-  '[E] handler must check the escape spot right after the radio quest and before recruit NPC');
-// Prompt: escape cũng là bước ngay sau quest, trước NPC.
-const promptAt = main.indexOf('const nearEscape');
-const npcPromptAt = main.indexOf('const nearNpc');
-assert(promptAt >= 0 && npcPromptAt > 0 && promptAt < npcPromptAt,
-  'prompt chain must check nearEscape right after nearQuest and before nearNpc');
+// S4: order lives in the registry priorities — prompt and handler
+// read the same table, so they cannot diverge.
+const regPairs = [...main.matchAll(/id: '([a-z-]+)', priority: (\d+)/g)].map((m) => [m[1], Number(m[2])]);
+const pri = (id) => regPairs.find(([i]) => i === id)?.[1] ?? -1;
+assert(pri('radioquest') === 5 && pri('escape') === 6 && pri('npc') === 10,
+  '[E] registry must order radio quest (5) -> escape (6) -> recruit NPC (10)');
 assert(main.includes('[E] LÊN TRỰC THĂNG') && main.includes('[E] Bàn giao hành trang'),
   'escape prompt must show [E] board + [E] hand-in');
 // Trực thăng thả hàng + nhiệm vụ radio không được đụng: lịch cũ còn nguyên.

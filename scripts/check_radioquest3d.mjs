@@ -304,16 +304,12 @@ assert(main.includes('deliverQuestAtSpot'), 'main3d must have deliverQuestAtSpot
 assert(main.includes('questGroup'), 'main3d must have a quest giver mesh (questGroup)');
 assert(main.includes('refreshQuestVisual'), 'main3d must refresh the quest visual per frame / loadZone');
 // [E] bước 0b: quest phải đứng NGAY SAU thương nhân, TRƯỚC NPC.
-const eFn = main.slice(main.indexOf('function tryInteractE()'));
-const questAt = eFn.indexOf('questAnchor');
-const traderAt = eFn.indexOf('traderAnchor');
-const npcAt = eFn.indexOf('Recruit NPC');
-assert(traderAt >= 0 && questAt > traderAt && npcAt > 0 && questAt < npcAt,
-  '[E] handler must check the quest giver right after the trader and before recruit NPC');
-// Prompt: quest cũng là bước ngay sau trader, trước NPC.
-const promptAt = main.indexOf('const nearQuest');
-const npcPromptAt = main.indexOf('const nearNpc');
-assert(promptAt >= 0 && npcPromptAt > 0 && promptAt < npcPromptAt, 'prompt chain must check nearQuest right after nearTrader and before nearNpc');
+// S4: order lives in the registry priorities — prompt and handler
+// read the same table, so they cannot diverge.
+const regPairs = [...main.matchAll(/id: '([a-z-]+)', priority: (\d+)/g)].map((m) => [m[1], Number(m[2])]);
+const pri = (id) => regPairs.find(([i]) => i === id)?.[1] ?? -1;
+assert(pri('trader') === 0 && pri('radioquest') === 5 && pri('npc') === 10,
+  '[E] registry must order trader (0) -> quest giver (5) -> recruit NPC (10)');
 assert(main.includes('[E] Giao') && main.includes('hạn ngày'), 'quest prompt must show [E] deliver + deadline day');
 assert(radio.includes("'quest'") && radio.includes('questPending'), 'radio3d must have the quest broadcast kind + questPending ctx');
 assert(radio.includes('pickBroadcastKind(s, ctx.day, s.lastSlot + 1 + i, questPending,'),

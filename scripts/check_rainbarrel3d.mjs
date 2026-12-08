@@ -189,24 +189,25 @@ check('wire: craft recipe in renderCraftModal', main3d.includes("id: 'rain_barre
 check('wire: craft handler consumes 4 plank + 4 nails + 1 cloth', /id === 'rain_barrel'/.test(main3d) && main3d.includes("removeItem('plank', 4)") && main3d.includes("removeItem('nails', 4)") && main3d.includes("removeItem('cloth', 1)"), 'handler/materials missing');
 check('wire: craft handler gates on Crafting 3', main3d.includes('canCraftRainBarrel('), 'no canCraftRainBarrel gate');
 check('wire: tryBarrelInteract exists', main3d.includes('function tryBarrelInteract'), 'no tryBarrelInteract');
-check('wire: [E] calls tryBarrelInteract after traps, before farming', (() => {
-  const h = main3d.slice(main3d.indexOf('function tryInteractE'));
-  const ti = h.indexOf('tryTrapInteract()');
-  const bi = h.indexOf('tryBarrelInteract()');
-  const fi = h.indexOf('tryFarmInteract()');
-  return ti > 0 && bi > ti && fi > bi;
-})(), 'E order wrong (must be trap -> barrel -> farm)');
-check('wire: barrel prompt in farmPromptText (after trap, before plot)', (() => {
-  const f = main3d.slice(main3d.indexOf('function farmPromptText'), main3d.indexOf('function farmPromptText') + 5000);
-  const ti = f.indexOf('nearestTrap()');
-  // barrelLabel3D is the barrel prompt line (nearestBarrel() also
-  // appears earlier, in the cache-key computation); the plot branch
-  // is `const p = nearestPlot(2.8)` — the barrel block's own
-  // `const pp = nearestPlot(2.8)` (thirsty-plot probe) comes first.
-  const bi = f.indexOf('barrelLabel3D');
-  const pi = f.indexOf('const p = nearestPlot(2.8);');
-  return ti > 0 && bi > ti && pi > bi;
-})(), 'prompt order wrong (must be trap -> barrel -> plot)');
+check('wire: registry calls tryBarrelInteract after traps, before farming',
+  (() => {
+    const regPairs = [...main3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g)].map((m) => [m[1], Number(m[2])]);
+    const pri = (id) => regPairs.find(([i]) => i === id)?.[1] ?? -1;
+    return pri('trap') === 80 && pri('rain-barrel') === 85 && pri('farm') === 90
+      && main3d.includes('act: () => { tryBarrelInteract(); }');
+  })(), 'E order wrong (must be trap -> barrel -> farm)');
+check('wire: barrel prompt lives in the rain-barrel registry entry (after trap, before plot)',
+  (() => {
+    const regStart = main3d.indexOf('function registerAllInteracts');
+    const regEnd = main3d.indexOf('registerAllInteracts();', regStart);
+    const f = regStart >= 0 && regEnd > regStart ? main3d.slice(regStart, regEnd) : '';
+    const ti = f.indexOf("trapLabel3D");
+    // barrelLabel3D is the barrel prompt line; the plot branch is
+    // `plotLabel3D(p)` in the farm entry below.
+    const bi = f.indexOf('barrelLabel3D');
+    const pi = f.indexOf('plotLabel3D(p)');
+    return ti > 0 && bi > ti && pi > bi;
+  })(), 'prompt order wrong (must be trap -> barrel -> plot)');
 check('wire: rain tick uses the live rain flag (no fresh roll)', main3d.includes('tickRainBarrelsHere()') && /fxMgr\.raining/.test(main3d.slice(main3d.indexOf('function tickRainBarrelsHere'), main3d.indexOf('function tickRainBarrelsHere') + 1200)), 'no live-rain tick');
 check('wire: barrel visuals rebuilt on loadZone', count(main3d, 'refreshBarrelVisuals()') >= 3, `only ${count(main3d, 'refreshBarrelVisuals()')} calls`);
 check('wire: saveGame serialises rainBarrels', main3d.includes('rainBarrels'), 'no save field');

@@ -1,0 +1,182 @@
+// Interact registry (refactor S4) — THUẦN: không import 'three',
+// không chạm DOM, không import main3d.ts. Prompt nổi và handler
+// [E] dùng chung 1 lần resolve (xem plan-refactor.md §3.2), thay
+// cho 2 chuỗi song song trong main3d.ts (tryInteractE + prompt
+// chain trong animate) vốn lệch nhau ở các edge — vd pillar2 đặt
+// xác/báo động SAU xe trong prompt nhưng SAU nông trại/hái lượm
+// trong handler (prompt nói "Lục xác" mà [E] lại hái lượm).
+import { nearestWins } from './build3d';
+//
+// Thứ tự thật (xác nhận trên master f13f6cc, xem
+// registerAllInteracts() trong main3d.ts): priority = vị trí
+// thật × 10. Corpse (slot 11) và alarm (slot 12) KHÔNG ở 110/120:
+// trong tryInteractE chúng đứng SAU hái lượm 9b và TRƯỚC quăng
+// cần 10, nên priority là 96 / 97 — KHÔNG dùng 46 như ví dụ
+// trong plan (ví dụ đó viết trước khi pillar2 chọn slot 11/12).
+
+export interface InteractTarget {
+  /** id ổn định của ứng viên (vd `container:0:3`, crate id, bIdx). */
+  id: string;
+  /** Khoảng cách thật (m) từ người chơi — band container/door so
+   *  bằng số này (nearest-wins), không so priority. */
+  dist: number;
+  label?: string;
+  /** Dữ liệu gốc cho act()/prompt() (furn, crate, NPC, ...). */
+  data?: unknown;
+}
+
+export interface InteractCtx {
+  px: number;
+  pz: number;
+  /** Tầng hiện tại của người chơi (0 = mặt đất). */
+  floor: number;
+  day: number;
+  gameMinutes: number;
+  /** Date.now() lúc resolve — để prompt tiến độ câu tính % mà
+   *  không cần gọi Date trong module thuần. */
+  nowMs: number;
+  /** Đang câu (line đã quăng) hay không — prompt luôn hiện tiến
+   *  độ câu khi đang câu (hành vi cũ trong animate ghi đè mọi
+   *  prompt khác). */
+  fishing: { startedAt: number; waitMs: number } | null;
+  /** Shift đang giữ — cửa sổ kính vỡ: Shift+[E] = dọn mảnh kính. */
+  shiftHeld: boolean;
+  countItem(id: string): number;
+}
+
+export type InteractGroup =
+  | 'outdoor-spot'
+  | 'companion'
+  | 'shelter'
+  | 'container'
+  | 'door'
+  | 'placed'
+  | 'terrain';
+
+export interface InteractEntry {
+  id: string;
+  /** Thứ tự ưu tiên: số càng nhỏ càng thắng. Slot cũ × 10 để
+   *  chèn entry mới giữa 2 slot cũ mà không cần đánh số lại. */
+  priority: number;
+  group: InteractGroup;
+  /** Bán kính tương tác (m) — thông tin cho check/debug; find()
+   *  vẫn là nơi quyết định ứng viên có trong tầm hay không. */
+  radius: number;
+  /** Ứng viên gần nhất trong tầm, null nếu không có. Không được
+   *  có side effect (resolve chạy mỗi frame cho prompt). */
+  find(ctx: InteractCtx): InteractTarget | null;
+  /** Text prompt cho ứng viên — null = không hiện prompt (vd
+   *  quăng cần khi không gần nước: [E] vẫn toast, prompt trống). */
+  prompt(t: InteractTarget, ctx: InteractCtx): string | null;
+  /** [E] có xử lý được ứng viên này không (vd: cửa sổ không ván
+   *  mà có cầu thang gần thì [E] thuộc về cầu thang). */
+  canAct(t: InteractTarget, ctx: InteractCtx): boolean;
+  /** Thực hiện hành động (mở modal / đổi state / toast). Nhận ctx
+   *  chứa callback đã bind từ main3d — không import main3d. */
+  act(t: InteractTarget, ctx: InteractCtx): void;
+  /** Chỉ dùng cho band container/door (xem pickBandWinner): các
+   *  entry trong band được đánh giá cùng lúc, so dist thật. */
+  tieBreak?: 'nearest';
+}
+
+export interface ResolvedInteract {
+  entry: InteractEntry;
+  target: InteractTarget;
+}
+
+const ENTRIES: InteractEntry[] = [];
+
+/** Đăng ký 1 entry. Throw khi trùng id hoặc trùng priority —
+ *  trùng priority là lỗi cấu hình (2 vật cùng tranh [E] mà
+ *  không có thứ tự rõ ràng), phải sửa lúc viết code, không được
+ *  lặng lẽ lấy 1 trong 2. */
+export function registerInteract(e: InteractEntry): void {
+  const dupId = ENTRIES.find((x) => x.id === e.id);
+  if (dupId) throw new Error(`interact3d: trùng id '${e.id}'`);
+  const dupPri = ENTRIES.find((x) => x.priority === e.priority);
+  if (dupPri) throw new Error(`interact3d: trùng priority ${e.priority} ('${e.id}' vs '${dupPri.id}')`);
+  ENTRIES.push(e);
+  ENTRIES.sort((a, b) => a.priority - b.priority);
+}
+
+/** Bảng entry hiện tại, đã sắp theo priority tăng dần. */
+export function interactEntries(): readonly InteractEntry[] {
+  return ENTRIES;
+}
+
+/** Chỉ dùng cho test (check_interact3d.mjs): dọn bảng để mỗi
+ *  scenario đăng ký lại từ đầu. Không gọi trong game. */
+export function clearInteracts(): void {
+  ENTRIES.length = 0;
+}
+
+// Band container/door — 3 entry duy nhất có tieBreak 'nearest':
+// container (40), supply-crate (45), door (50). Luật chọn giữ
+// đúng tryInteractE cũ (loop7-build, biến doorFirst):
+//  - cửa thắng khi gần hơn tủ (ngang nhau cửa cũng thắng — lối
+//    thoát ưu tiên, xem nearestWins) VÀ không xa hơn thùng;
+//  - không thì tủ thắng (dù thùng có gần hơn tủ);
+//  - không thì thùng thắng; còn lại cửa thắng.
+// KHÔNG phải "dist nhỏ nhất thắng" thuần túy — tủ luôn thắng
+// thùng khi cửa không phải gần nhất.
+function pickBandWinner(band: ResolvedInteract[]): ResolvedInteract | null {
+  if (band.length === 0) return null;
+  const byId = (id: string): ResolvedInteract | undefined => band.find((b) => b.entry.id === id);
+  const door = byId('door');
+  const cont = byId('container');
+  const crate = byId('supply-crate');
+  if (door && (!cont || nearestWins(door.target.dist, cont.target.dist) === 'door') && (!crate || door.target.dist <= crate.target.dist)) {
+    return door;
+  }
+  if (cont) return cont;
+  if (crate) return crate;
+  return door ?? null;
+}
+
+/** Resolve 1 lần, dùng chung cho handler [E] và prompt nổi:
+ *  entry đầu tiên (priority thấp nhất) có find() != null &&
+ *  canAct() thì thắng. Ngoại lệ duy nhất: band container/door
+ *  (priority 40–50) được đánh giá cùng lúc rồi chọn theo luật
+ *  doorFirst ở trên — các entry trong band phải đứng liền nhau
+ *  trong bảng priority (không có entry ngoài band xen giữa). */
+export function resolveInteract(ctx: InteractCtx): ResolvedInteract | null {
+  let band: ResolvedInteract[] = [];
+  let inBand = false;
+  for (const e of ENTRIES) {
+    if (e.tieBreak === 'nearest') {
+      inBand = true;
+      const t = e.find(ctx);
+      if (t && e.canAct(t, ctx)) band.push({ entry: e, target: t });
+      continue;
+    }
+    if (inBand) {
+      // Đã qua band: band thắng mọi entry sau nó (nó đứng trước
+      // chúng); band trống thì tiếp tục như thường.
+      const w = pickBandWinner(band);
+      if (w) return w;
+      inBand = false;
+      band = [];
+    }
+    const t = e.find(ctx);
+    if (t && e.canAct(t, ctx)) return { entry: e, target: t };
+  }
+  // Band ở cuối bảng (không còn entry nào sau nó).
+  if (band.length > 0) return pickBandWinner(band);
+  return null;
+}
+
+/** Prompt nổi: resolve 1 lần (cùng resolve với handler), trả
+ *  text của entry thắng — null thì trả '' (không hiện prompt).
+ *  Ngoại lệ duy nhất: đang câu thì luôn hiện tiến độ câu, ghi đè
+ *  mọi prompt khác (hành vi cũ trong animate — prompt "Đang câu"
+ *  thắng cả thương nhân/NPC đứng cạnh, còn handler thì [E] vẫn
+ *  theo thứ tự slot 6). */
+export function interactPrompt(ctx: InteractCtx): string {
+  if (ctx.fishing) {
+    const pct = Math.min(99, Math.floor(((ctx.nowMs - ctx.fishing.startedAt) / ctx.fishing.waitMs) * 100));
+    return `🎣 Đang câu... ${pct}% — đứng yên!`;
+  }
+  const r = resolveInteract(ctx);
+  if (!r) return '';
+  return r.entry.prompt(r.target, ctx) ?? '';
+}

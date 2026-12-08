@@ -237,29 +237,22 @@ assert(!supplyDropWillHappen(1), 'no supply drop on day 1 (no heli before day 2)
   assert(main.includes("Object.assign(ITEMS, SUPPLYDROP_ITEMS)"), 'knox_serum item must be merged into ITEMS like RADIO_ITEMS');
   assert(main.includes("if (id === 'knox_serum')") && main.includes('cureKnoxWithSerum(med3d)'), 'using knox_serum must cure Knox (and count 1/3 serum)');
   // [E] đúng thứ tự: tủ (4) -> thùng (4b) -> cửa (5).
-  const eStart = main.indexOf('function tryInteractE');
-  const eBody = main.slice(eStart, main.indexOf('let activeVehicle', eStart));
-  const furnIdx = eBody.indexOf('findNearestIndoorContainer()');
-  const crateIdx = eBody.indexOf('nearestSupplyDrop()');
-  const doorIdx = eBody.indexOf('findNearestDoor(currentMap)');
-  assert(furnIdx > 0 && crateIdx > furnIdx && doorIdx > crateIdx, '[E] order must be container -> supply crate -> door');
-  assert(eBody.includes("openLootModal(`supplydrop:${nearCrate.id}`"), '[E] on a crate must open the loot modal with the crate loot (1-time, like a container)');
-  // Prompt dùng chung: tủ -> thùng -> cửa.
-  const pStart = main.indexOf('const nearF = ');
-  // loop7-build: cửa sổ này phải đủ dài để tới được prompt thùng —
-  // phần mở đầu prompt dài thêm ~2k ký tự vì tính doorFirst +
-  // doorPromptText/windowPromptText trước chuỗi else-if.
-  // loop10-dog: nhánh prompt chó (else if nearDog) sau NPC dài thêm
-  // ~700 ký tự nữa nên cửa sổ 5000 không còn tới được prompt thùng
-  // (5124 ký tự) — nới lên 6000, ý nghĩa check không đổi.
-  // loop12-pillar2: nhánh prompt xác zombie + báo động chèn thêm
-  // ~600 ký tự trước prompt thùng (giờ ở +6621) — nới lên 7500.
-  const pBody = main.slice(pStart, pStart + 7500);
-  const pf = pBody.indexOf('nearF');
-  const pc = pBody.indexOf('nearC');
-  const pd = pBody.indexOf('nearD');
-  assert(pc > pf && pd > pc, 'prompt chain must be container -> crate -> door');
-  assert(pBody.includes('Mở thùng tiếp tế trực thăng'), 'prompt must offer [E] to open the supply crate');
+  // S4: order lives in the registry priorities (40/45/50) — prompt
+  // and handler read the same table, so they cannot diverge.
+  const regPairs = [...main.matchAll(/id: '([a-z-]+)', priority: (\d+)/g)].map((m) => [m[1], Number(m[2])]);
+  const pri = (id) => regPairs.find(([i]) => i === id)?.[1] ?? -1;
+  assert(pri('container') === 40 && pri('supply-crate') === 45 && pri('door') === 50, '[E] order must be container (40) -> supply crate (45) -> door (50)');
+  assert(main.includes("openLootModal(`supplydrop:${nearCrate.id}`"), '[E] on a crate must open the loot modal with the crate loot (1-time, like a container)');
+  // Prompt dùng chung 1 resolve: text thùng nằm trong entry
+  // supply-crate (priority 45), giữa container (40) và door (50).
+  const regStart = main.indexOf('function registerAllInteracts');
+  const regEnd = main.indexOf('registerAllInteracts();', regStart);
+  const regBlock = regStart >= 0 && regEnd > regStart ? main.slice(regStart, regEnd) : '';
+  const pf = regBlock.indexOf("id: 'container', priority: 40");
+  const pc = regBlock.indexOf("id: 'supply-crate', priority: 45");
+  const pd = regBlock.indexOf("id: 'door', priority: 50");
+  assert(pf > 0 && pc > pf && pd > pc, 'registry order must be container -> crate -> door');
+  assert(regBlock.includes('Mở thùng tiếp tế trực thăng'), 'prompt must offer [E] to open the supply crate');
   assert(main.includes('SUPPLYDROP3D.dropNoiseRadius') && main.includes('alertZombies(spot.x, spot.z'), 'dropping a crate must alert zombies to the drop point');
   assert(main.includes('crate-dots') && main.includes('crateDotEls') && main.includes('projectDots(crateSources'), 'map [M] must render yellow crate dots via the shared projector');
   // Test supplydrop lia camera map tới thùng trước khi đọc dấu

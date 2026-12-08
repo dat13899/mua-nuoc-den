@@ -160,51 +160,47 @@ check('campfire: cook reach 4.5m', CAMPFIRE3D.cookReach === 4.5, CAMPFIRE3D.cook
 // must never swallow [E] from a vehicle). Handler order must equal
 // prompt order, and both now put the fire between butcher (8c) and
 // farm (9).
+// S4: the order lives in the registry priorities (one table) —
+// prompt and handler read the same table, so they cannot diverge.
 {
-  const eFn = main.slice(main.indexOf('function tryInteractE'));
-  const eEnd = eFn.indexOf('\nlet activeVehicle');
-  const body = eFn.slice(0, eEnd);
-  const iFishCancel = body.indexOf('if (fishing) { fishing = null;');
-  const iVeh = body.indexOf('openVehicleModal(nearVeh)');
-  const iTrap = body.indexOf('if (tryTrapInteract()) return;');
-  const iBarrel = body.indexOf('if (tryBarrelInteract()) return;');
-  const iButcher = body.indexOf('if (tryButcherInteract()) return;');
-  const iFarm = body.indexOf('if (tryFarmInteract()) return;');
-  const iForage = body.indexOf('if (tryForageInteract()) return;');
-  const iFish = body.indexOf('tryFish();');
-  const iFire = body.indexOf('const nearFire = campfiresHere()');
-  check('e-order: campfire block exists in tryInteractE', iFire > 0, String(iFire));
-  check('e-order: fishing-cancel before vehicle', iFishCancel > 0 && iFishCancel < iVeh, `${iFishCancel}/${iVeh}`);
-  check('e-order: vehicle before farm', iVeh > 0 && iVeh < iFarm, `${iVeh}/${iFarm}`);
-  check('e-order: campfire after vehicle/trap/barrel/butcher (loop4 fix stands)', iFire > iVeh && iFire > iTrap && iFire > iBarrel && iFire > iButcher, `${iFire} vs veh ${iVeh} trap ${iTrap} barrel ${iBarrel} butcher ${iButcher}`);
-  check('e-order: campfire before farm (8d < 9)', iFire > 0 && iFire < iFarm, `${iFire}/${iFarm}`);
-  check('e-order: campfire before forage', iFire > 0 && iFire < iForage, `${iFire}/${iForage}`);
-  check('e-order: campfire before fishing-cast', iFire > 0 && iFire < iFish, `${iFire}/${iFish}`);
-  check('e-order: farm before forage before fishing-cast', iFarm > 0 && iFarm < iForage && iForage < iFish, `${iFarm}/${iForage}/${iFish}`);
-  check('e-order: only farm/forage/fishing claim [E] after the campfire block', !/openVehicleModal\(nearVeh\)|tryTrapInteract\(\)|tryBarrelInteract\(\)|tryButcherInteract\(\)/.test(body.slice(iFire)), body.slice(iFire).slice(-120));
-  check('e-order: no second campfire block left at the end of tryInteractE', body.indexOf('const nearFire = campfiresHere()', iFire + 1) === -1, '');
+  const regPairs = [...main.matchAll(/id: '([a-z-]+)', priority: (\d+)/g)].map((m) => [m[1], Number(m[2])]);
+  const pri = (id) => regPairs.find(([i]) => i === id)?.[1] ?? -1;
+  const p = (id) => pri(id);
+  check('e-order: campfire entry exists at priority 89', p('campfire') === 89, String(p('campfire')));
+  check('e-order: fishing-reel before vehicle', p('fishing-reel') > 0 && p('fishing-reel') < p('vehicle'), `${p('fishing-reel')}/${p('vehicle')}`);
+  check('e-order: vehicle before farm', p('vehicle') > 0 && p('vehicle') < p('farm'), `${p('vehicle')}/${p('farm')}`);
+  check('e-order: campfire after vehicle/trap/barrel/butcher (loop4 fix stands)', p('campfire') > p('vehicle') && p('campfire') > p('trap') && p('campfire') > p('rain-barrel') && p('campfire') > p('butcher'), `${p('campfire')} vs veh ${p('vehicle')} trap ${p('trap')} barrel ${p('rain-barrel')} butcher ${p('butcher')}`);
+  check('e-order: campfire before farm (8d < 9)', p('campfire') > 0 && p('campfire') < p('farm'), `${p('campfire')}/${p('farm')}`);
+  check('e-order: campfire before forage', p('campfire') > 0 && p('campfire') < p('forage'), `${p('campfire')}/${p('forage')}`);
+  check('e-order: campfire before fishing-cast', p('campfire') > 0 && p('campfire') < p('fishing-cast'), `${p('campfire')}/${p('fishing-cast')}`);
+  check('e-order: farm before forage before fishing-cast', p('farm') > 0 && p('farm') < p('forage') && p('forage') < p('fishing-cast'), `${p('farm')}/${p('forage')}/${p('fishing-cast')}`);
+  check('e-order: only farm/forage/corpse/alarm/fishing claim [E] after the campfire entry',
+    regPairs.filter(([, pr]) => pr > p('campfire')).every(([id]) => ['farm', 'forage', 'corpse', 'alarm', 'fishing-cast'].includes(id)),
+    JSON.stringify(regPairs.filter(([, pr]) => pr > p('campfire'))));
+  check('e-order: exactly one campfire entry (no duplicate block)', regPairs.filter(([id]) => id === 'campfire').length === 1, '');
 }
 {
-  // The prompt must show the same order: the campfire text lives
-  // INSIDE farmPromptText, between the butcher prompt and the
-  // dig-plot / forage / fish branches — and the old standalone
-  // campfire block at the end of the main prompt chain is gone.
-  const fStart = main.indexOf('function farmPromptText');
-  const fEnd = main.indexOf('\nconst player =', fStart);
-  const farm = main.slice(fStart, fEnd);
-  const iButcherP = farm.indexOf('butcherPromptText()');
-  const iFireP = farm.indexOf('Lửa trại đã tắt — châm xăng/vải để nhóm lại');
-  const iPlotP = farm.indexOf('Đào luống trồng rau');
-  const iForageP = farm.indexOf('Hái lượm (30 phút)');
-  const iFishP = farm.indexOf('Câu cá (đã có mồi)');
-  check('e-order: prompt campfire lives inside farmPromptText', fStart > 0 && iFireP > 0, String(iFireP));
+  // The prompt must show the same order: the campfire prompt text
+  // lives in the campfire registry entry (priority 89), between the
+  // butcher prompt (88) and the farm/forage/fish prompts — and the
+  // old farmPromptText + the old standalone campfire block at the
+  // end of the main prompt chain are gone.
+  const regStart = main.indexOf('function registerAllInteracts');
+  const regEnd = main.indexOf('registerAllInteracts();', regStart);
+  const reg = regStart >= 0 && regEnd > regStart ? main.slice(regStart, regEnd) : '';
+  const iButcherP = reg.indexOf('butcherPromptText()');
+  const iFireP = reg.indexOf('Lửa trại đã tắt — châm xăng/vải để nhóm lại');
+  const iPlotP = reg.indexOf('Đào luống trồng rau');
+  const iForageP = reg.indexOf('Hái lượm (30 phút)');
+  const iFishP = reg.indexOf('Câu cá (đã có mồi)');
+  check('e-order: prompt campfire lives in the campfire registry entry', regStart > 0 && iFireP > 0, String(iFireP));
   check('e-order: prompt campfire after butcher, before dig-plot', iButcherP > 0 && iButcherP < iFireP && iFireP < iPlotP, `${iButcherP}/${iFireP}/${iPlotP}`);
   check('e-order: prompt campfire before forage', iFireP > 0 && iFireP < iForageP, `${iFireP}/${iForageP}`);
   check('e-order: prompt campfire before fishing-cast', iFireP > 0 && iFireP < iFishP, `${iFireP}/${iFishP}`);
-  check('e-order: prompt campfire shows lit-fire [K] cooking hint', farm.includes("· [K] nấu ăn"), '');
+  check('e-order: prompt campfire shows lit-fire [K] cooking hint', reg.includes("· [K] nấu ăn"), '');
   check('e-order: old standalone campfire prompt block is gone from the main chain', !main.includes('loop2-cooking: campfire prompt when nothing else claims [E]'), '');
-  check('e-order: main chain still calls farmPromptText for the farm/campfire prompt', main.includes("else if (!promptText) { const ft = farmPromptText(); if (ft) promptText = ft; }"), '');
-  check('e-order: farm prompt cache key includes nearest fire + floored fuel', farm.includes('cfKey') && farm.includes('Math.floor(cfKey.fuel)'), '');
+  check('e-order: animate prompt goes through interactPrompt (one resolve, no farmPromptText)', main.includes('const promptText = interactPrompt(buildInteractCtx());') && !main.includes('function farmPromptText'), '');
+  check('e-order: no farm prompt cache left (resolve is fresh every frame)', !main.includes('farmPromptCache'), '');
 }
 {
   const f = newCampfire3D(10, 20, CAMPFIRE3D.canFuel, 0);

@@ -50,10 +50,13 @@ assert(main.includes('v: 5, state, deep, inventory'), 'saveGame payload must sta
 assert(main.includes('p.v === 5'), 'readSave must still accept only v5 saves');
 
 // --- 5) đổi quận đã lưu (đường cổng [E] có sẵn — pin, không thêm trigger) ------
+// S4: vòng cổng sống trong tryPortalInteract (wrapper của entry
+// portal, priority 30) thay vì inline trong tryInteractE.
 {
-  const portalIdx = main.indexOf('for (const p of fxMgr.portals)');
-  assert(portalIdx > 0, 'portal [E] block must exist in tryInteractE');
-  const portalBody = portalIdx > 0 ? main.slice(portalIdx, portalIdx + 400) : '';
+  const portalIdx = main.indexOf('function tryPortalInteract(): boolean {');
+  assert(portalIdx > 0, 'portal [E] wrapper tryPortalInteract must exist');
+  const portalBody = portalIdx > 0 ? main.slice(portalIdx, portalIdx + 600) : '';
+  assert(portalBody.includes('for (const p of fxMgr.portals)'), 'portal [E] must loop fxMgr.portals');
   assert(portalBody.includes('saveGame(true)'), 'portal [E] must save before switching zones');
   assert(portalBody.indexOf('saveGame(true)') < portalBody.indexOf('loadZone(p.slug'), 'portal save must run BEFORE loadZone (otherwise the old zone state is lost)');
 }

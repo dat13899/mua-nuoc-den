@@ -241,8 +241,12 @@ check('wiring: tryFish no longer grants a fish instantly',
 check('wiring: tryFish waits (fishWaitSec3D) and resolves by bite chance (resolveFishing)',
   main3d.includes('fishWaitSec3D(') && main3d.includes('function resolveFishing()') &&
   main3d.includes('fishBiteChance3D('), '');
-check('wiring: tryInteractE routes to farming then fishing',
-  main3d.includes('if (tryFarmInteract()) return;') && main3d.includes('tryFish();'), '');
+check('wiring: registry routes farming (90) then fishing-cast (100)',
+  (() => {
+    const regPairs = [...main3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g)].map((m) => [m[1], Number(m[2])]);
+    const pri = (id) => regPairs.find(([i]) => i === id)?.[1] ?? -1;
+    return pri('farm') === 90 && pri('fishing-cast') === 100 && main3d.includes('act: () => { tryFarmInteract(); }') && main3d.includes('act: () => { tryFish(); }');
+  })(), '');
 check('wiring: plots grow on day change (tickFarmDays in animate)',
   main3d.includes('tickFarmDays();'), '');
 check('wiring: HUD warns when crops are ripe / thirsty',
@@ -318,8 +322,12 @@ check('wiring: bite roll uses the CAST hour, not the resolve hour (fishing.hour)
   sliceBetween(main3d, 'function tryFish()', 'function resolveFishing()').includes('hour: Math.floor(state.gameMinutes / 60) % 24') &&
   sliceBetween(main3d, 'function resolveFishing()', 'function tryFarmInteract()').includes('const hour = f.hour;') &&
   !sliceBetween(main3d, 'function resolveFishing()', 'function tryFarmInteract()').includes('Math.floor(state.gameMinutes / 60)'), '');
-check('wiring: prompt cache key includes the worm count (no stale "đã có mồi" at 0 worms)',
-  /const key = `[^`]*countItem\('worm'\)[^`]*`/.test(main3d), '');
+check('wiring: fishing-cast prompt reads the worm count live (no stale "đã có mồi" at 0 worms)',
+  // S4: farmPromptText + its cache are gone — the registry resolves
+  // fresh every frame, so the prompt cannot go stale; the worm
+  // count is read live in the fishing-cast entry prompt.
+  !main3d.includes('farmPromptCache') && /id: 'fishing-cast', priority: 100/.test(main3d)
+  && main3d.includes("countItem('worm') > 0 ? '🎣 [E] Câu cá (đã có mồi)' : '🎣 [E] Câu cá (cần Giun làm mồi)'"), '');
 check('wiring: README still documents the bite rates (35% +20% dawn/dusk)',
   readme.includes('35% cơ bản, +20% lúc bình minh'), '');
 

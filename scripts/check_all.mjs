@@ -1018,6 +1018,16 @@ if (loot3d.status !== 0) {
   failed = true;
   console.log(`!! check_loot3d.mjs FAILED (exit ${loot3d.status})`);
 }
+// S4 interact registry (refactor): prompt + handler [E] share one
+// resolve (interact3d.ts) — duplicate id/priority throws, the
+// container/door band follows the doorFirst rule, fishing overrides
+// the prompt. Fail-on-old: FAILS on master f13f6cc (no registry).
+console.log('\n=== check_interact3d.mjs ===');
+const interact3d = spawnSync(process.execPath, ['scripts/check_interact3d.mjs'], { stdio: 'inherit' });
+if (interact3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_interact3d.mjs FAILED (exit ${interact3d.status})`);
+}
 // loop5-lootrespawn: 3D loot respawns 7 game-days after looting
 // (2D GĐ13 rule: looted = took >= 1 item, refill = same table at
 // 60%, replaces leftovers, one refill per loot) + the dupe fix (a

@@ -20,7 +20,7 @@ import {
   containerKeyForFloor, floorOfContainerKey, floorY,
   rollUpperFloorBonus, stairwellFor3D,
 } from './multifloor3d';
-import { canChangeFloor, nearStairwell, nextFloorAfterStairs } from '../floors';
+import { canChangeFloor, nearStairwell, nextFloorAfterStairs, STAIR_REACH } from '../floors';
 import { containerLootStatus, openContainerLoot, parseContainerLoot, parseLootedDays, stampContainerLooted } from './loot3d';
 import {
   advancePlots, canDigAt3D, CROPS3D, CROP_IDS_3D, FISHING3D, fishBiteChance3D, fishWaitSec3D,
@@ -46,7 +46,7 @@ import { projectDots } from './mapDots';
 import { Vehicle3DManager, VEHICLES3D, VEHICLE_PART_LABEL, attemptHotwire, bicycleMaxSpeed, bicycleMeasuredKmh, bicyclePedalDrainPerSec, bicycleRunOverZombie, BICYCLE3D, hotwireChance, isHeavilyDamaged, isVehicleDead, maxSpeedFor, needsHotwire, rechargeBattery, repairPart, replaceBattery, runOverZombie, stallRoll, startEngine, trunkAdd, trunkCapacityKg, trunkRemove, trunkWeight, wearTiresByDistance, type Vehicle3D, type VehiclePart } from './vehicles3d';
 import { WorldEffects3D } from './weather3d';
 import { GENERATOR3D, generatorsForZone, hoursLeft, mergeGeneratorSave, refuelWithCan, siphonAmount, snapshotGeneratorStore, type PlacedGeneratorSave } from './generator3d';
-import { BARRICADE3D, barricadeCheck, barricadesForZone, mergeBarricadeSave, mergeLegacyBarricadeSave, mergeWallSave, nearestWins, snapshotBarricadeStore, snapshotWallStore, wallsForZone, type BarricadeLive, type BarricadeSave, type PlacedWallSave } from './build3d';
+import { BARRICADE3D, barricadeCheck, barricadesForZone, mergeBarricadeSave, mergeLegacyBarricadeSave, mergeWallSave, snapshotBarricadeStore, snapshotWallStore, wallsForZone, type BarricadeLive, type BarricadeSave, type PlacedWallSave } from './build3d';
 import { prepareBarricadeStoreForLoad, prepareGeneratorStoreForLoad, prepareWallStoreForLoad } from './newgame3d';
 import {
   CAMPFIRE3D, COOKING_ITEMS, COOK_RECIPES_3D,
@@ -57,6 +57,7 @@ import {
   worstIngredientStage3D, type Campfire3D, type CookingSpoilMap, type SpoilStage,
   type TaintedDishMap3D,
 } from './cooking3d';
+import { interactPrompt, registerInteract, resolveInteract, type InteractCtx } from './interact3d';
 import { createDeepSurvival, grantSkillXp, seasonForDay, tickDeepSurvival, xpForNextLevel, type SkillKey } from './survival3d';
 // loop9-hidecraft: công thức chế tạo từ da/gân/xương thú (pure module).
 import { biteDamageWithVest, canCraftHideRecipe, effMaxWeightKg, findHideCraftRecipe, HIDE_CRAFT_RECIPES, LEATHER_POUCH_BONUS_KG } from './hidecraft3d';
@@ -2142,96 +2143,6 @@ function tickFarmDays(): void {
   refreshPlotMeshes();
   const ripe = plotsHere().filter(isMature3D).length;
   if (ripe > 0) showToast(`🌱 Có ${ripe} luống rau đã chín — về thu hoạch!`);
-}
-
-/** Context prompt for farming/fishing, cached by whole-metre player
- *  position + farm version (the road scan is too dear per frame). */
-let farmPromptCache = { key: '', text: '' };
-function farmPromptText(): string {
-  // loop3-fishing: the cache key MUST include the worm count — the
-  // prompt text itself depends on it ("đã có mồi" vs "cần Giun làm
-  // mồi"). Without it the prompt stays "đã có mồi" after the last
-  // worm is cast (same metre, same farmVersion), and [E] then only
-  // answers with the "Cần Giun làm mồi!" toast.
-  // loop6-rainbarrel: same rule for barrels — the prompt shows the
-  // barrel's water level, so the key includes barrelVersion + the
-  // held-barrel count + the nearest barrel's floored level.
-  // loop6-animals + loop6-rainbarrel merge: the butcher prompt moved
-  // INSIDE farmPromptText (between barrel and plot, matching
-  // tryInteractE 8c), so the key must also include the nearest
-  // carcass id + butcher-tool counts — otherwise killing an animal
-  // while standing still leaves a stale farm/forage prompt cached
-  // even though [E] would butcher.
-  // loop8-e-priority: same rule for the campfire — it moved INSIDE
-  // farmPromptText too (between butcher and plot, matching
-  // tryInteractE 8d), so the key must include the nearest fire in
-  // reach + its floored fuel, or the prompt stays "đã tắt" after
-  // refuelling while standing still.
-  const nbKey = nearestBarrel();
-  const ncKey = nearestCarcass();
-  const cfKey = campfiresHere().find((f) => Math.hypot(f.x - player.x, f.z - player.z) < CAMPFIRE3D.cookReach);
-  const key = `${Math.round(player.x)},${Math.round(player.z)},${farmVersion},${fishing ? 1 : 0},${countItem('worm')},${trapVersion},${countItem('trap_snare')},${countItem('trap_bird')},${countItem('berries')},${barrelVersion},${countItem('rain_barrel')},${nbKey ? Math.floor(nbKey.water) : -1},${ncKey ? ncKey.id : -1},${countItem('katana')},${countItem('axe')},${cfKey ? `${Math.round(cfKey.x)},${Math.round(cfKey.z)},${Math.floor(cfKey.fuel)}` : -1}`;
-  if (farmPromptCache.key === key) return farmPromptCache.text;
-  let text = '';
-  // loop4-forage: a trap in reach claims [E] first (collect / bait /
-  // pick up); holding a crafted trap offers to place it.
-  const nt = nearestTrap();
-  if (nt) text = `🪤 [E] ${trapLabel3D(nt)}`;
-  else if (countItem('trap_snare') > 0 || countItem('trap_bird') > 0) {
-    const spot = farmDigSpot();
-    // Placement is offered on forage ground only (see tryTrapInteract).
-    const chk = isOnForageGround(spot.x, spot.z)
-      ? canPlaceTrapAt3D(spot.x, spot.z, trapWorld(), forageTraps.length)
-      : { ok: false, reason: '' };
-    if (chk.ok) text = `🪤 [E] Đặt ${countItem('trap_snare') > 0 ? 'Bẫy thỏ' : 'Bẫy chim'} ở đây (${forageTraps.length}/${TRAPS3D.maxTraps})`;
-  }
-  if (!text) {
-    // loop6-rainbarrel: a barrel in reach claims [E] next (drink /
-    // water a plot); holding a crafted barrel offers to place it
-    // outdoors. After traps, before plots — same order as [E].
-    const nb = nearestBarrel();
-    if (nb) {
-      const pp = nearestPlot(2.8);
-      const plotThirsty = !!pp && !!pp.crop && !pp.dead && !isMature3D(pp) && pp.water < 100;
-      text = `🛢️ [E] ${barrelLabel3D(nb, plotThirsty)}`;
-    } else if (countItem('rain_barrel') > 0) {
-      const spot = farmDigSpot();
-      if (canPlaceBarrelAt3D(spot.x, spot.z, barrelWorld()).ok) text = '🛢️ [E] Đặt thùng chứa nước mưa ở đây (chỉ ngoài trời)';
-    }
-  }
-  if (!text) {
-    // loop6-animals: a carcass in reach claims [E] after the barrel,
-    // before the farm plot — same order as tryInteractE (8c). Lives
-    // here (not in the main chain) because farmPromptText already
-    // owns the trap → barrel → farm order.
-    const cb = butcherPromptText();
-    if (cb) text = cb;
-  }
-  if (!text) {
-    // loop8-e-priority: a PLACED campfire claims [E] before the farm
-    // plot / forage ground — a fire 1m away beats a terrain action
-    // at the dig spot (same order as tryInteractE 8d). Lives here
-    // (not in the main chain) because farmPromptText already owns
-    // the trap → barrel → butcher → farm order, and the main chain
-    // calls it only when nothing above the vehicle claims [E] — so
-    // the fire still loses to trader/NPC/door/vehicle/trap/barrel/
-    // butcher, exactly like the handler. Lit fire keeps its [K]
-    // cooking hint; dead fire offers refuel.
-    const cf = campfiresHere().find((f) => Math.hypot(f.x - player.x, f.z - player.z) < CAMPFIRE3D.cookReach);
-    if (cf) text = cf.fuel > 0 ? `🔥 [E] Lửa trại (~${campfireHoursLeft3D(cf).toFixed(1)} giờ) · [K] nấu ăn` : '🔥 [E] Lửa trại đã tắt — châm xăng/vải để nhóm lại';
-  }
-  if (!text) {
-    const p = nearestPlot(2.8);
-    if (p) text = `🌱 [E] ${plotLabel3D(p)}`;
-    else {
-      const spot = farmDigSpot();
-      if (isOnForageGround(spot.x, spot.z)) text = '🌿 [E] Hái lượm (30 phút)';
-      else if (canDigAt3D(spot.x, spot.z, farmWorld()).ok) text = '🌱 [E] Đào luống trồng rau';
-      else if (isNearWater()) text = countItem('worm') > 0 ? '🎣 [E] Câu cá (đã có mồi)' : '🎣 [E] Câu cá (cần Giun làm mồi)';
-    }
-  }
-  farmPromptCache = { key, text };
-  return text;
 }
 
 const player = { x: 0, z: 0, yaw: 0 };
@@ -5271,57 +5182,77 @@ function tryBarrelInteract(): boolean {
   return true;
 }
 
-function tryInteractE(): void {
-  if (!currentMap || state.dead) return;
-  // 0) loop5-trader: thương nhân lang thang — BƯỚC ĐẦU TIÊN trong
-  // handler (prompt nổi cũng hiện trader trước NPC; handler + prompt
-  // dùng chung thứ tự này — xem skill interaction_key_fallthrough).
+// --- [E] interact wrappers (S4) -------------------------------------------
+// tryInteractE cũ là 1 hàm ~215 dòng chứa toàn bộ chuỗi ưu tiên +
+// logic inline của từng bước. S4 tách mỗi bước thành 1 hàm try*
+// trả về boolean (true = đã xử lý phím) để registry gọi — logic
+// giữ nguyên từng điều kiện và side effect, chỉ bọc lại, CHƯA di
+// dời ra module (S5/S6 mới làm việc đó). Thứ tự ưu tiên sống
+// trong registerAllInteracts() bên dưới; prompt + handler dùng
+// chung 1 lần resolve qua interact3d.ts.
+
+/** [E] thương nhân lang thang — BƯỚC ĐẦU TIÊN trong handler
+ *  (prompt nổi cũng hiện trader trước NPC; handler + prompt dùng
+ *  chung thứ tự này — xem skill interaction_key_fallthrough). */
+function tryTraderInteract(): boolean {
   if (traderAnchor && Math.hypot(traderAnchor.x - player.x, traderAnchor.z - player.z) < TRADER3D.reach) {
     openTraderModal();
-    return;
+    return true;
   }
-  // 0b) loop6-radioquest: người nhờ giúp qua đài — BƯỚC NGAY SAU
-  // thương nhân (cùng họ điểm hẹn ngoài trời; prompt nổi cũng hiện
-  // quest ngay sau trader). Đủ đồ thì giao + nhận thưởng, thiếu thì
-  // từ chối — xem deliverQuestAtSpot.
+  return false;
+}
+
+/** [E] người nhờ giúp qua đài — BƯỚC NGAY SAU thương nhân (cùng
+ *  họ điểm hẹn ngoài trời). Đủ đồ thì giao + nhận thưởng, thiếu
+ *  thì từ chối — xem deliverQuestAtSpot. */
+function tryQuestInteract(): boolean {
   if (questAnchor && quest.status === 'open' && Math.hypot(questAnchor.x - player.x, questAnchor.z - player.z) < QUEST3D.reach) {
     deliverQuestAtSpot();
-    return;
+    return true;
   }
-  // 0c) loop9-escape: điểm hẹn trực thăng Sân ga Hà Nội — BƯỚC
-  // NGAY SAU nhiệm vụ radio (cùng họ điểm hẹn ngoài trời; prompt
-  // nổi cũng hiện escape ngay sau quest). Đã bàn giao + trong khung
-  // 14:00–15:00 ngày bay thì [E] lên máy bay = THẮNG; đủ hành trang
-  // thì [E] bàn giao; còn lại chỉ báo trạng thái (không trừ gì).
+  return false;
+}
+
+/** [E] điểm hẹn trực thăng Sân ga Hà Nội — BƯỚC NGAY SAU nhiệm vụ
+ *  radio (cùng họ điểm hẹn ngoài trời). Đã bàn giao + trong khung
+ *  14:00–15:00 ngày bay thì [E] lên máy bay = THẮNG; đủ hành trang
+ *  thì [E] bàn giao; còn lại chỉ báo trạng thái (không trừ gì). */
+function tryEscapeInteract(): boolean {
   if (escapeAnchor && (escape.status === 'ready' || escape.status === 'wait')
     && Math.hypot(escapeAnchor.x - player.x, escapeAnchor.z - player.z) < ESCAPE3D.reach) {
     if (escape.status === 'wait') boardEscapeHelicopter();
     else handInEscapeAtSpot();
-    return;
+    return true;
   }
-  // 1) Recruit NPC: chưa chiêu mộ thì [E] chiêu mộ (như cũ); đã chiêu mộ
-  // thì [E] mở modal trao đổi đồ (loop5-barter). NPC bị từ chối vì
-  // ép giá thì chỉ hiện toast, không mở modal.
+  return false;
+}
+
+/** [E] Recruit NPC: chưa chiêu mộ thì [E] chiêu mộ (như cũ); đã
+ *  chiêu mộ thì [E] mở modal trao đổi đồ (loop5-barter). NPC bị từ
+ *  chối vì ép giá thì chỉ hiện toast, không mở modal. */
+function tryNpcInteract(): boolean {
   for (let ni = 0; ni < worldMgr.npcs.length; ni++) {
     const n = worldMgr.npcs[ni];
     if (Math.hypot(n.x - player.x, n.z - player.z) >= BARTER3D.interactReach) continue;
     if (!n.recruited) {
       n.recruited = true; playLootChime();
-      showToast(`🤝 Đã chiêu mộ ${n.name}!`); syncHud(); return;
+      showToast(`🤝 Đã chiêu mộ ${n.name}!`); syncHud(); return true;
     }
     const bs = npcBarter[ni];
     if (bs && isNpcRefusing(bs, state.day)) {
       showToast(`😤 ${n.name} vẫn giận vụ ép giá hôm trước — quay lại ngày ${bs.refusedUntilDay + 1} nhé.`);
-      return;
+      return true;
     }
     openBarterModal(ni);
-    return;
+    return true;
   }
-  // 1b) loop10-dog: chó đồng hành — NGAY SAU NPC (cùng họ đồng hành;
-  // prompt nổi cũng hiện chó ngay sau NPC). Chó hoang: [E] cho ăn
-  // Thịt tươi để thuần; chó thuần: [E] mở modal chó.
-  if (tryDogInteract()) return;
-  // 2) Explore 2026 Civil Defense Bunker
+  return false;
+}
+
+/** [E] Explore 2026 Civil Defense Bunker — khám phá hầm trú, +1
+ *  huyết thanh (tối đa 3) + đạn/thuốc/sách; hầm đầu tiên còn có
+ *  1 radio cầm tay + 2 pin AA. */
+function tryBunkerInteract(): boolean {
   for (const bk of worldMgr.bunkers) {
     if (!bk.looted && Math.hypot(bk.x - player.x, bk.z - player.z) < 4.5) {
       bk.looted = true; deep.serum = Math.min(3, deep.serum + 1);
@@ -5336,42 +5267,282 @@ function tryInteractE(): void {
       }
       playLootChime();
       showToast(deep.serum >= 3 ? '🏆 ĐỦ 3/3 HUYẾT THANH KNOX-26! Đã cứu Hà Nội 2026!' : `🧪 ${bk.name}: +1 Huyết thanh (${deep.serum}/3)`);
-      syncHud(); saveGame(true); return;
+      syncHud(); saveGame(true); return true;
     }
   }
-  // 2b) loop2-radio: radio cố định trên bàn đồn công an gần nhất.
+  return false;
+}
+
+/** [E] radio cố định trên bàn đồn công an gần nhất (loop2-radio). */
+function tryPoliceRadioInteract(): boolean {
   if (policeRadioSpot && !radio.policeTaken && Math.hypot(policeRadioSpot.x - player.x, policeRadioSpot.z - player.z) < 4.5) {
     radio.policeTaken = true;
     addItem('radio', 1); addItem('battery', 2);
     playLootChime();
     showToast('📻 Nhặt được Radio cầm tay + 2 Pin AA! Mở túi [I], dùng radio để bật nghe đài Knox.');
-    syncHud(); saveGame(true); return;
+    syncHud(); saveGame(true); return true;
   }
-  // 3) Zone Portal
+  return false;
+}
+
+/** [E] Zone Portal — chuyển quận (lưu game trước khi load quận
+ *  mới, kẻo mất trạng thái quận cũ). */
+function tryPortalInteract(): boolean {
   for (const p of fxMgr.portals) {
     if (Math.hypot(p.x - player.x, p.z - player.z) < 5.5) {
       saveGame(true); showToast(`🚦 Chuyển sang ${p.label}...`);
-      loadZone(p.slug, null, true); return;
+      loadZone(p.slug, null, true); return true;
     }
   }
+  return false;
+}
+
+/** [E] máy phát gần nhất: có Can xăng + chưa đầy thì châm xăng;
+ *  không thì báo mức xăng / thời gian chạy còn lại. */
+function tryGeneratorInteract(): boolean {
+  const nearGen = fxMgr.generators.find((g) => Math.hypot(g.x - player.x, g.z - player.z) < GENERATOR3D.interactReach);
+  if (!nearGen) return false;
+  const f = nearGen.fuel;
+  if (countItem('fuel') > 0 && f.fuel < GENERATOR3D.fuelMax) {
+    removeItem('fuel', 1);
+    const added = refuelWithCan(f);
+    fxMgr.applyGeneratorVisual(nearGen);
+    playLootChime();
+    showToast(`⛽ Đã châm xăng máy phát (+${added}% → ${Math.round(f.fuel)}%, chạy ~${hoursLeft(f).toFixed(1)} giờ)`);
+    syncHud(); saveGame(true); return true;
+  }
+  if (!f.running) showToast('⚡ Máy phát đã hết xăng! Cần Can xăng để châm lại.');
+  else if (f.fuel >= GENERATOR3D.fuelMax) showToast('⚡ Máy phát đã đầy xăng (100%) — đang chạy.');
+  else showToast(`⚡ Máy phát đang chạy — Xăng ${Math.round(f.fuel)}% (~${hoursLeft(f).toFixed(1)} giờ nữa)${countItem('fuel') > 0 ? '' : ' · Cần Can xăng để châm'}`);
+  return true;
+}
+
+/** [E] lửa trại đã đặt gần nhất (loop8-e-priority): có xăng/vải
+ *  thì châm thêm; không thì báo thời gian cháy còn lại / đã tắt.
+ *  Lửa đặt sẵn thắng các hành động địa hình (nông trại/hái lượm/
+ *  câu cá) nhưng thua mọi vật đặt sẵn + xe phía trên. */
+function tryCampfireInteract(): boolean {
+  const nearFire = campfiresHere().find((f) => Math.hypot(f.x - player.x, f.z - player.z) < CAMPFIRE3D.cookReach);
+  if (!nearFire) return false;
+  if (countItem('fuel') > 0 && nearFire.fuel < CAMPFIRE3D.fuelMax) {
+    removeItem('fuel', 1);
+    const added = refuelCampfire3D(nearFire);
+    playLootChime();
+    showToast(`⛽ Đã châm xăng lửa trại (+${added}% → ${Math.round(nearFire.fuel)}%, cháy ~${campfireHoursLeft3D(nearFire).toFixed(1)} giờ nữa)`);
+    syncHud(); saveGame(true); return true;
+  }
+  if (countItem('cloth') > 0 && nearFire.fuel < CAMPFIRE3D.fuelMax) {
+    removeItem('cloth', 1);
+    const added = refuelCampfire3D(nearFire, CAMPFIRE3D.clothFuel);
+    playLootChime();
+    showToast(`🧵 Đã thêm vải làm mồi (+${added}% → ${Math.round(nearFire.fuel)}%, cháy ~${campfireHoursLeft3D(nearFire).toFixed(1)} giờ nữa)`);
+    syncHud(); saveGame(true); return true;
+  }
+  if (nearFire.fuel <= 0) showToast('🔥 Lửa đã tắt! Cần Can xăng hoặc Vải để nhóm lại.');
+  else showToast(`🔥 Lửa trại đang cháy — còn ~${campfireHoursLeft3D(nearFire).toFixed(1)} giờ${countItem('fuel') > 0 || countItem('cloth') > 0 ? ' · [E] châm thêm' : ' · Cần Can xăng/Vải để châm thêm'} · [K] nấu ăn`);
+  return true;
+}
+
+/** [E] thu cần câu đang quăng (line đã ra) — hủy câu, không mất
+ *  mồi (mồi đã mất lúc quăng, xem tryFish). */
+function tryReelInteract(): boolean {
+  if (!fishing) return false;
+  fishing = null; showToast('🎣 Thôi câu cá.'); syncHud(); return true;
+}
+
+/** [E] xe gần nhất (loop2-vehicles): xe không chìa thì [E] kích
+ *  điện (thất bại gây tiếng động kéo zombie tới); xe có chìa / đã
+ *  kích điện thì mở menu xe — sửa xe, mở cốp, hút xăng. */
+function tryVehicleInteract(): boolean {
+  if (drivingVehicle) return false;
+  const nearVeh = vehicleMgr.findNearest(player.x, player.z, 4.2);
+  if (!nearVeh) return false;
+  if (needsHotwire(nearVeh)) { tryHotwire(nearVeh); return true; }
+  openVehicleModal(nearVeh);
+  return true;
+}
+
+/** Ctx cho registry [E] (S4): chụp vị trí/tầng/ngày/giờ/trạng
+ *  thái câu lúc resolve — resolve và act dùng CHUNG 1 ctx trong
+ *  1 lần bấm E / 1 frame prompt. */
+function buildInteractCtx(): InteractCtx {
+  return {
+    px: player.x,
+    pz: player.z,
+    floor: playerFloor,
+    day: state.day,
+    gameMinutes: state.gameMinutes,
+    nowMs: Date.now(),
+    fishing,
+    shiftHeld: keys.has('ShiftLeft') || keys.has('ShiftRight'),
+    countItem: (id) => countItem(id),
+  };
+}
+
+// --- Bảng 25 entry [E] (S4) -------------------------------------------------
+// Thứ tự THẬT xác nhận trên master f13f6cc (đọc tryInteractE cũ +
+// chuỗi prompt cũ): priority = vị trí thật × 10. Corpse (slot 11)
+// và alarm (slot 12) KHÔNG ở 110/120: trong handler chúng đứng
+// SAU hái lượm 9b và TRƯỚC quăng cần 10, nên priority là 96/97.
+// (Prompt cũ xếp xác/báo động TRƯỚC farmPromptText — tức trước cả
+// bẫy/thùng/nông trại — trong khi handler xếp chúng SAU các bước
+// đó: prompt cũ NÓI DỐI về [E] khi đứng cạnh cả xác lẫn bẫy/luống.
+// Registry lấy handler làm chuẩn nên prompt giờ khớp [E].)
+// Band container/door (40–50, tieBreak 'nearest'): luật doorFirst
+// trong interact3d.ts — cửa gần nhất thắng, không thì tủ, không
+// thì thùng, không thì cửa (giữ đúng hành vi loop7-build).
+// Entry chỉ BỌC các hàm try* cũ — logic vẫn ở main3d.ts, S5/S6
+// mới di dời từng entry ra module của nó.
+function registerAllInteracts(): void {
+  // 0) loop5-trader: thương nhân lang thang — BƯỚC ĐẦU TIÊN.
+  registerInteract({
+    id: 'trader', priority: 0, group: 'outdoor-spot', radius: TRADER3D.reach,
+    find: (ctx) => {
+      if (!traderAnchor) return null;
+      const d = Math.hypot(traderAnchor.x - ctx.px, traderAnchor.z - ctx.pz);
+      return d < TRADER3D.reach ? { id: 'trader', dist: d, data: traderAnchor } : null;
+    },
+    prompt: () => (traderAnchor ? `💰 [E] Giao dịch với ${traderAnchor.traderName} (${traderAnchor.label})` : null),
+    canAct: () => true,
+    act: () => { tryTraderInteract(); },
+  });
+  // 0b) loop6-radioquest: người nhờ giúp qua đài — NGAY SAU thương nhân.
+  registerInteract({
+    id: 'radioquest', priority: 5, group: 'outdoor-spot', radius: QUEST3D.reach,
+    find: (ctx) => {
+      if (!questAnchor || quest.status !== 'open') return null;
+      const d = Math.hypot(questAnchor.x - ctx.px, questAnchor.z - ctx.pz);
+      return d < QUEST3D.reach ? { id: 'radioquest', dist: d, data: questAnchor } : null;
+    },
+    prompt: () => (questAnchor
+      ? `📻 [E] Giao ${quest.qty}× ${ITEMS[quest.itemId]?.name ?? quest.itemId} cho ${questGiverName(quest.spotIdx)} (${questSpotLabel(quest.spotIdx)}) — có ${countItem(quest.itemId)}/${quest.qty} · hạn ngày ${quest.deadlineDay}`
+      : null),
+    canAct: () => true,
+    act: () => { tryQuestInteract(); },
+  });
+  // 0c) loop9-escape: điểm hẹn trực thăng Sân ga Hà Nội — NGAY SAU nhiệm vụ radio.
+  registerInteract({
+    id: 'escape', priority: 6, group: 'outdoor-spot', radius: ESCAPE3D.reach,
+    find: (ctx) => {
+      if (!escapeAnchor || (escape.status !== 'ready' && escape.status !== 'wait')) return null;
+      const d = Math.hypot(escapeAnchor.x - ctx.px, escapeAnchor.z - ctx.pz);
+      return d < ESCAPE3D.reach ? { id: 'escape', dist: d, data: escapeAnchor } : null;
+    },
+    prompt: () => {
+      if (!escapeAnchor) return null;
+      if (escape.status === 'wait') {
+        return (isFlightDay(state.day) && Math.floor(state.gameMinutes / 60) >= ESCAPE3D.flightHour && Math.floor(state.gameMinutes / 60) < ESCAPE3D.flightHour + 1
+          ? '🚁 [E] LÊN TRỰC THĂNG — THOÁT KHỎI HÀ NỘI!'
+          : `🚁 Điểm hẹn trực thăng — chuyến sau ngày ${nextFlightDay(state.day, Math.floor(state.gameMinutes / 60))} lúc 14:00 (lên máy bay trước 15:00)`);
+      }
+      return `🚁 [E] Bàn giao hành trang cho đoàn cứu hộ (${checklistStatus((id) => countItem(id)).filter((l) => l.ok).length}/${ESCAPE_CHECKLIST.length} món đủ)`;
+    },
+    canAct: () => true,
+    act: () => { tryEscapeInteract(); },
+  });
+  // 1) Recruit NPC: chưa chiêu mộ thì chiêu mộ, đã chiêu mộ thì mở modal trao đổi đồ.
+  registerInteract({
+    id: 'npc', priority: 10, group: 'companion', radius: BARTER3D.interactReach,
+    find: (ctx) => {
+      const n = worldMgr.npcs.find((nn) => Math.hypot(nn.x - ctx.px, nn.z - ctx.pz) < BARTER3D.interactReach);
+      if (!n) return null;
+      return { id: `npc:${worldMgr.npcs.indexOf(n)}`, dist: Math.hypot(n.x - ctx.px, n.z - ctx.pz), data: n };
+    },
+    prompt: () => {
+      const nearNpc = worldMgr.npcs.find((nn) => Math.hypot(nn.x - player.x, nn.z - player.z) < BARTER3D.interactReach);
+      if (!nearNpc) return null;
+      const ni = worldMgr.npcs.indexOf(nearNpc);
+      const bs = npcBarter[ni];
+      return nearNpc.recruited
+        ? (bs && isNpcRefusing(bs, state.day)
+          ? `😤 ${nearNpc.name} đang từ chối đổi đồ (ép giá) — quay lại ngày ${bs.refusedUntilDay + 1}`
+          : `🤝 [E] Trao đổi với ${nearNpc.name}${bs ? ` (Tin cậy ${bs.trust})` : ''}`)
+        : `🤝 [E] Chiêu mộ ${nearNpc.name}`;
+    },
+    canAct: () => true,
+    act: () => { tryNpcInteract(); },
+  });
+  // 1b) loop10-dog: chó đồng hành — NGAY SAU NPC (cùng họ đồng hành).
+  registerInteract({
+    id: 'dog', priority: 15, group: 'companion', radius: DOG3D.interactReach,
+    find: (ctx) => {
+      const d = nearestDog();
+      if (!d) return null;
+      return { id: `dog:${d.id}`, dist: Math.hypot(d.x - ctx.px, d.z - ctx.pz), data: d };
+    },
+    prompt: () => {
+      const nearDog = nearestDog();
+      if (!nearDog) return null;
+      return nearDog.tamed
+        ? `🐕 [E] ${nearDog.name} (Máu ${nearDog.hp}/${DOG3D.hpMax} · Đói ${Math.round(nearDog.hunger)} · Túi ${dogBagWeightKg3D(nearDog.bag, (id) => ITEMS[id]?.weight ?? 0.2).toFixed(1)}/${DOG3D.bagCapKg} kg)`
+        : countItem('raw_meat') > 0
+          ? `🐕 [E] Cho ${nearDog.name} ăn Thịt tươi để thuần hóa (${nearDog.feeds}/${DOG3D.maxFeeds} lần · tỉ lệ ${Math.round(tameChance3D(nearDog.feeds + 1) * 100)}%)`
+          : `🐕 Chó hoang ${nearDog.name} — cần Thịt tươi để thuần hóa (30% lần đầu, +20%/lần)`;
+    },
+    canAct: () => true,
+    act: () => { tryDogInteract(); },
+  });
+  // 2) Explore 2026 Civil Defense Bunker — hầm trú, +1 huyết thanh.
+  registerInteract({
+    id: 'bunker', priority: 20, group: 'shelter', radius: 4.5,
+    find: (ctx) => {
+      const b = worldMgr.bunkers.find((bb) => !bb.looted && Math.hypot(bb.x - ctx.px, bb.z - ctx.pz) < 4.5);
+      if (!b) return null;
+      return { id: `bunker:${b.name}`, dist: Math.hypot(b.x - ctx.px, b.z - ctx.pz), data: b };
+    },
+    prompt: () => {
+      const nearBk = worldMgr.bunkers.find((bb) => !bb.looted && Math.hypot(bb.x - player.x, bb.z - player.z) < 4.5);
+      return nearBk ? `🧪 [E] Khám phá ${nearBk.name}` : null;
+    },
+    canAct: () => true,
+    act: () => { tryBunkerInteract(); },
+  });
+  // 2b) loop2-radio: radio cố định trên bàn đồn công an gần nhất.
+  registerInteract({
+    id: 'police-radio', priority: 25, group: 'shelter', radius: 4.5,
+    find: (ctx) => {
+      if (!policeRadioSpot || radio.policeTaken) return null;
+      const d = Math.hypot(policeRadioSpot.x - ctx.px, policeRadioSpot.z - ctx.pz);
+      return d < 4.5 ? { id: 'police-radio', dist: d, data: policeRadioSpot } : null;
+    },
+    prompt: () => (policeRadioSpot ? `📻 [E] Lấy Radio cầm tay (trên bàn ${policeRadioSpot.name})` : null),
+    canAct: () => true,
+    act: () => { tryPoliceRadioInteract(); },
+  });
+  // 3) Zone Portal — cổng chuyển quận.
+  registerInteract({
+    id: 'portal', priority: 30, group: 'outdoor-spot', radius: 5.5,
+    find: (ctx) => {
+      const p = fxMgr.portals.find((pp) => Math.hypot(pp.x - ctx.px, pp.z - ctx.pz) < 5.5);
+      if (!p) return null;
+      return { id: `portal:${p.slug}`, dist: Math.hypot(p.x - ctx.px, p.z - ctx.pz), data: p };
+    },
+    prompt: () => {
+      const nearP = fxMgr.portals.find((pp) => Math.hypot(pp.x - player.x, pp.z - player.z) < 5.5);
+      return nearP ? `🚦 [E] ${nearP.label}` : null;
+    },
+    canAct: () => true,
+    act: () => { tryPortalInteract(); },
+  });
   // 3b) Generator: [E] near it refuels with a Can xăng, or reports
   // its level / remaining runtime when no can is spent.
-  const nearGen = fxMgr.generators.find((g) => Math.hypot(g.x - player.x, g.z - player.z) < GENERATOR3D.interactReach);
-  if (nearGen) {
-    const f = nearGen.fuel;
-    if (countItem('fuel') > 0 && f.fuel < GENERATOR3D.fuelMax) {
-      removeItem('fuel', 1);
-      const added = refuelWithCan(f);
-      fxMgr.applyGeneratorVisual(nearGen);
-      playLootChime();
-      showToast(`⛽ Đã châm xăng máy phát (+${added}% → ${Math.round(f.fuel)}%, chạy ~${hoursLeft(f).toFixed(1)} giờ)`);
-      syncHud(); saveGame(true); return;
-    }
-    if (!f.running) showToast('⚡ Máy phát đã hết xăng! Cần Can xăng để châm lại.');
-    else if (f.fuel >= GENERATOR3D.fuelMax) showToast('⚡ Máy phát đã đầy xăng (100%) — đang chạy.');
-    else showToast(`⚡ Máy phát đang chạy — Xăng ${Math.round(f.fuel)}% (~${hoursLeft(f).toFixed(1)} giờ nữa)${countItem('fuel') > 0 ? '' : ' · Cần Can xăng để châm'}`);
-    return;
-  }
+  registerInteract({
+    id: 'generator', priority: 35, group: 'placed', radius: GENERATOR3D.interactReach,
+    find: (ctx) => {
+      const g = fxMgr.generators.find((gg) => Math.hypot(gg.x - ctx.px, gg.z - ctx.pz) < GENERATOR3D.interactReach);
+      if (!g) return null;
+      return { id: `generator:${g.x},${g.z}`, dist: Math.hypot(g.x - ctx.px, g.z - ctx.pz), data: g };
+    },
+    prompt: () => {
+      const nearG = fxMgr.generators.find((gg) => Math.hypot(gg.x - player.x, gg.z - player.z) < GENERATOR3D.interactReach);
+      if (!nearG) return null;
+      return nearG.fuel.running
+        ? `⚡ [E] Máy phát (Xăng ${Math.round(nearG.fuel.fuel)}% · ~${hoursLeft(nearG.fuel).toFixed(1)} giờ)${countItem('fuel') > 0 ? ' · Châm xăng' : ''}`
+        : '⚡ [E] Máy phát hết xăng — châm Can xăng';
+    },
+    canAct: () => true,
+    act: () => { tryGeneratorInteract(); },
+  });
   // 4) Open indoor furniture container modal (exact 2D looting flow!)
   // loop7-build: vật GẦN NHẤT thắng — tủ KHÔNG còn luôn thắng cửa
   // (bug kiểm mắt đợt 4: từ trong nhà prompt tủ luôn thắng prompt
@@ -5379,112 +5550,418 @@ function tryInteractE(): void {
   // (cửa trong tầm tay trực tiếp) thì [E] đóng/mở cửa; đứng sát tủ
   // hơn thì tủ thắng. So bằng khoảng cách thật (nearestWins) và
   // prompt chain dùng cùng công thức nên hai bên không bao giờ lệch
-  // nhau (bẫy đợt 6). Thứ tự còn lại giữ nguyên: tủ → thùng 4b → cửa.
-  const furn = findNearestIndoorContainer();
-  const nearCrate = nearestSupplyDrop();
-  const nearDoor = findNearestDoor(currentMap);
-  const doorFirst = !!nearDoor
-    && (!furn || nearestWins(nearDoor.dist, furn.d) === 'door')
-    && (!nearCrate || nearDoor.dist <= Math.hypot(nearCrate.x - player.x, nearCrate.z - player.z));
-  if (doorFirst && tryDoorInteract()) return;
-  if (furn) {
-    openLootModal(containerKeyForFloor(state.zoneSlug, furn.bIdx, furn.fIdx, playerFloor), furn.label, furn.lootKind, furn.bIdx, furn.fIdx);
-    return;
-  }
+  // nhau (bẫy đợt 6). Band container/door xem pickBandWinner.
+  registerInteract({
+    id: 'container', priority: 40, group: 'container', radius: 2.8, tieBreak: 'nearest',
+    find: () => {
+      const f = findNearestIndoorContainer();
+      if (!f) return null;
+      return { id: `container:${f.bIdx}:${f.fIdx}`, dist: f.d, data: f };
+    },
+    prompt: () => {
+      const nearF = findNearestIndoorContainer();
+      if (!nearF) return null;
+      // loop5-lootrespawn: a looted container shows its refill
+      // countdown in the prompt instead of a bare "loot" hint —
+      // unless it still holds leftovers (half-looted), which stay
+      // lootable until the 7 days are up and the refill replaces them.
+      const fKey = containerKeyForFloor(state.zoneSlug, nearF.bIdx, nearF.fIdx, playerFloor);
+      const hasLeftovers = (containerLootCache.get(fKey)?.length ?? 0) > 0;
+      const st = containerLootStatus(lootedContainers.get(fKey) ?? null, state.day);
+      return !hasLeftovers && st.state === 'waiting'
+        ? `📦 ${nearF.label} (trống — loot hồi sau ${st.daysLeft} ngày)`
+        : `📦 [E] Lục ${nearF.label}`;
+    },
+    canAct: () => true,
+    act: () => {
+      const furn = findNearestIndoorContainer();
+      if (!furn) return;
+      openLootModal(containerKeyForFloor(state.zoneSlug, furn.bIdx, furn.fIdx, playerFloor), furn.label, furn.lootKind, furn.bIdx, furn.fIdx);
+    },
+  });
   // 4b) loop5-supplydrop: thùng tiếp tế trực thăng — NGAY SAU tủ
   // (cùng họ container, loot 1 lần như mở tủ). Loot đã roll lúc
   // thả, nằm trên crate: mở modal với presetLoot là crate.loot.
-  if (nearCrate) {
-    openLootModal(`supplydrop:${nearCrate.id}`, `Thùng tiếp tế trực thăng (${nearCrate.area})`, 'supplydrop', undefined, undefined, nearCrate.loot);
-    return;
-  }
+  registerInteract({
+    id: 'supply-crate', priority: 45, group: 'container', radius: SUPPLYDROP3D.interactReach, tieBreak: 'nearest',
+    find: (ctx) => {
+      const c = nearestSupplyDrop();
+      if (!c) return null;
+      return { id: `crate:${c.id}`, dist: Math.hypot(c.x - ctx.px, c.z - ctx.pz), data: c };
+    },
+    prompt: () => {
+      const nearC = nearestSupplyDrop();
+      return nearC ? `📦 [E] Mở thùng tiếp tế trực thăng (${nearC.area})` : null;
+    },
+    canAct: () => true,
+    act: () => {
+      const nearCrate = nearestSupplyDrop();
+      if (!nearCrate) return;
+      openLootModal(`supplydrop:${nearCrate.id}`, `Thùng tiếp tế trực thăng (${nearCrate.area})`, 'supplydrop', undefined, undefined, nearCrate.loot);
+    },
+  });
   // 5) Open / close door (or unbarricade) — sau tủ/thùng như cũ.
-  if (tryDoorInteract()) return;
+  registerInteract({
+    id: 'door', priority: 50, group: 'door', radius: DOOR_REACH, tieBreak: 'nearest',
+    find: () => {
+      if (!currentMap) return null;
+      const nearDoor = findNearestDoor(currentMap);
+      if (!nearDoor) return null;
+      return { id: `door:${nearDoor.bIdx}`, dist: nearDoor.dist, data: nearDoor };
+    },
+    prompt: () => {
+      if (!currentMap) return null;
+      const nearD = findNearestDoor(currentMap);
+      if (!nearD) return null;
+      // loop7-build: prompt cửa hiện số ván + cần gì để đóng thêm
+      // (barricadeHint: thiếu đinh/búa/ván thì báo đúng thứ thiếu).
+      const doorBars = interiorMgr.barricades.get(nearD.bIdx) ?? 0;
+      return interiorMgr.brokenDoors.has(nearD.bIdx)
+        ? '🚪 Cửa đã bị đập vỡ (không đóng được)'
+        : doorBars > 0
+          ? `🪵 [E] Gỡ ván (${doorBars}/${BARRICADE3D.doorMaxPlanks})${barricadeHint(doorBars, BARRICADE3D.doorMaxPlanks)}`
+          : interiorMgr.openDoors.has(nearD.bIdx)
+            ? `🚪 [E] Đóng cửa${barricadeHint(0, BARRICADE3D.doorMaxPlanks)}`
+            : `🚪 [E] Mở cửa vào nhà${barricadeHint(0, BARRICADE3D.doorMaxPlanks)}`;
+    },
+    canAct: () => true,
+    act: () => { tryDoorInteract(); },
+  });
   // 5b) loop7-build: gỡ ván cửa sổ — ngay sau cửa (cùng họ cửa),
   // trước thu cần câu / xe. Prompt xếp cửa sổ sau cửa nên khớp.
-  if (tryWindowInteract()) return;
+  // loop12-pillar2: kính vỡ + leo cửa sổ mở rộng tryWindowInteract
+  // cũ (trước đây chỉ gỡ ván) — không chèn bước [E] mới giữa các
+  // bước cũ. find() mã hóa đúng cây quyết định của
+  // tryWindowInteract: có ván thì gỡ (thắng cả cầu thang); không
+  // ván mà có cầu thang gần thì [E] thuộc về cầu thang; chưa vỡ
+  // thì chỉ đập khi đang trong nhà hoặc sát tường; đã vỡ thì
+  // Shift+[E] dọn mảnh, còn leo chỉ ở tầng trệt.
+  registerInteract({
+    id: 'window-unboard', priority: 55, group: 'door', radius: BARRICADE3D.windowReach,
+    find: (ctx) => {
+      if (!currentMap) return null;
+      const near = findNearestWindow(currentMap);
+      if (!near) return null;
+      const bars = interiorMgr.windowBarricades.get(near.bIdx) ?? 0;
+      if (bars > 0) return { id: `window:${near.bIdx}`, dist: near.dist, data: near };
+      // loop12-pillar2: đứng ở cầu thang thì [E] thuộc về cầu thang
+      // (5c), không đập kính / leo cửa sổ — prompt cũng xếp cầu
+      // thang trước cửa sổ không ván nên hai bên khớp (bẫy
+      // multifloor: [E] ở cầu thang trong nhà đập kính thay vì lên
+      // tầng). Gỡ ván (bars > 0) thì vẫn thắng cầu thang như prompt.
+      if (findNearestStairwell()) return null;
+      const smashed = zombieAi.isWindowSmashed(near.bIdx);
+      const inside = state.currentBuilding === near.bIdx;
+      if (!smashed) {
+        // Đập vỡ kính để leo vào/ra — chỉ khi đang trong nhà đó
+        // hoặc đứng sát tường (<= 1,2m): đi dọc phố cách tường thì
+        // [E] không được đập kính bừa (prompt cũng chỉ hiện trong
+        // 2 trường hợp này).
+        if (!inside && near.dist >= WINDOWCLIMB3D.smashReach) return null;
+        return { id: `window:${near.bIdx}`, dist: near.dist, data: near };
+      }
+      // Kính đã vỡ: Shift+[E] = dọn mảnh kính (5 phút game, yên
+      // lặng), [E] thường = leo qua (chỉ tầng trệt).
+      if (ctx.shiftHeld && !clearedShardsLive.has(near.bIdx)) return { id: `window:${near.bIdx}`, dist: near.dist, data: near };
+      if (ctx.floor !== 0) return null;
+      return { id: `window:${near.bIdx}`, dist: near.dist, data: near };
+    },
+    prompt: () => {
+      if (!currentMap) return null;
+      const nearW = findNearestWindow(currentMap);
+      if (!nearW) return null;
+      const windowBars = interiorMgr.windowBarricades.get(nearW.bIdx) ?? 0;
+      // loop12-pillar2: prompt cửa sổ cũng hiện khi kính đã vỡ (để
+      // leo / dọn) hoặc khi đứng sát tường ngoài (<= 1,2m, để đập
+      // kính leo vào) — không chỉ khi trong nhà / có ván như trước.
+      const windowSmashed = zombieAi.isWindowSmashed(nearW.bIdx);
+      const showWindowPrompt = state.currentBuilding === nearW.bIdx || windowBars > 0 || windowSmashed || nearW.dist < WINDOWCLIMB3D.smashReach;
+      if (!showWindowPrompt) return null;
+      return windowBars > 0
+        ? `🪟 [E] Gỡ ván cửa sổ (${windowBars}/${BARRICADE3D.windowMaxPlanks})${barricadeHint(windowBars, BARRICADE3D.windowMaxPlanks)}`
+        : windowSmashed
+          ? clearedShardsLive.has(nearW.bIdx)
+            ? '🪟 [E] Leo qua cửa sổ (kính vỡ đã dọn — an toàn)'
+            : `🪟 [E] Leo qua cửa sổ (kính vỡ — ${Math.round(WINDOWCLIMB3D.cutChance * 100)}% cứa tay, có Găng tay thì không) · [Shift+E] Dọn mảnh kính (${WINDOWCLIMB3D.clearMinutes} phút)`
+          : (state.currentBuilding === nearW.bIdx || nearW.dist < WINDOWCLIMB3D.smashReach)
+            ? '🪟 [E] Đập vỡ kính để leo qua (tiếng vỡ vang 28m — nhà có báo động sẽ hú còi!)'
+            : `🪟 [B] Đóng ván cửa sổ${barricadeHint(0, BARRICADE3D.windowMaxPlanks)}`;
+    },
+    canAct: () => true,
+    act: () => { tryWindowInteract(); },
+  });
   // 5c) PILLAR A4: cầu thang — ngay sau cửa/cửa sổ (cùng họ nhà),
   // trước thu cần câu / xe. Prompt xếp cầu thang sau cửa sổ nên khớp.
-  if (tryStairInteract()) return;
+  registerInteract({
+    id: 'stairs', priority: 58, group: 'shelter', radius: STAIR_REACH,
+    find: () => {
+      // tryStairInteract trả false khi đang lái xe (lái xe thì [E]
+      // không đổi tầng) nên find cũng null để resolve đi tiếp xuống
+      // các bước sau thay vì dừng ở cầu thang rồi không làm gì.
+      if (drivingVehicle) return null;
+      const near = findNearestStairwell();
+      if (!near) return null;
+      return { id: `stairs:${near.bIdx}`, dist: near.d, data: near };
+    },
+    prompt: () => {
+      const nearStair = findNearestStairwell();
+      if (!nearStair) return null;
+      // PILLAR A4 (5c): [E] lên tầng kế (tới nóc thì vòng về trệt);
+      // PgUp/PgDn cũng đổi tầng khi đứng ở cầu thang.
+      const maxF = nearStair.stair.maxFloors;
+      const next = nextFloorAfterStairs(playerFloor, maxF);
+      return next === 0
+        ? `🪜 [E] Xuống tầng trệt (đang tầng ${playerFloor + 1}/${maxF}) · [PgDn]`
+        : `🪜 [E] Lên tầng ${next + 1}/${maxF} · [PgUp/PgDn] đổi tầng`;
+    },
+    canAct: () => true,
+    act: () => { tryStairInteract(); },
+  });
   // 6) Deep fishing: a line already out wins over everything below
   // (the prompt already shows the cast progress, so [E] reels in).
-  if (fishing) { fishing = null; showToast('🎣 Thôi câu cá.'); syncHud(); return; }
+  registerInteract({
+    id: 'fishing-reel', priority: 60, group: 'terrain', radius: 0,
+    find: (ctx) => (ctx.fishing ? { id: 'fishing-reel', dist: 0 } : null),
+    prompt: (_t, ctx) => (ctx.fishing
+      ? `🎣 Đang câu... ${Math.min(99, Math.floor(((ctx.nowMs - ctx.fishing.startedAt) / ctx.fishing.waitMs) * 100))}% — đứng yên!`
+      : null),
+    canAct: () => true,
+    act: () => { tryReelInteract(); },
+  });
   // 7) Vehicle (loop2-vehicles): xe không chìa thì [E] kích điện
   // (thất bại gây tiếng động kéo zombie tới); xe có chìa / đã kích
   // điện thì mở menu xe — sửa xe, mở cốp, hút xăng.
-  if (!drivingVehicle) {
-    const nearVeh = vehicleMgr.findNearest(player.x, player.z, 4.2);
-    if (nearVeh) {
-      if (needsHotwire(nearVeh)) { tryHotwire(nearVeh); return; }
-      openVehicleModal(nearVeh);
-      return;
-    }
-  }
+  registerInteract({
+    id: 'vehicle', priority: 70, group: 'placed', radius: 4.2,
+    find: (ctx) => {
+      if (drivingVehicle) return null;
+      const v = vehicleMgr.findNearest(ctx.px, ctx.pz, 4.2);
+      if (!v) return null;
+      return { id: `vehicle:${v.x},${v.z}`, dist: Math.hypot(v.x - ctx.px, v.z - ctx.pz), data: v };
+    },
+    prompt: () => {
+      if (drivingVehicle) return null;
+      const nearV = vehicleMgr.findNearest(player.x, player.z, 4.2);
+      if (!nearV) return null;
+      return nearV.kind === 'bicycle'
+        ? `🚲 [V] Lên xe đạp ${nearV.name} (${vehicleCondText(nearV)}) · [E] Sửa xe / Mở giỏ`
+        : `🏍️ [V] Lái ${nearV.name} (Xăng ${Math.round(nearV.fuel)}% · ${vehicleCondText(nearV)})${needsHotwire(nearV) ? ' · 🔑 Không chìa — [E] Kích điện' : ' · [E] Sửa xe / Mở cốp / Hút xăng'}`;
+    },
+    canAct: () => true,
+    act: () => { tryVehicleInteract(); },
+  });
   // 8) Traps (loop4-forage): [E] near a trap collects / baits /
   // picks it up; holding a crafted trap places it here. After the
   // vehicle on purpose — the prompt chain shows the trap prompt
   // after the vehicle prompt, so [E] must agree.
-  if (tryTrapInteract()) return;
+  registerInteract({
+    id: 'trap', priority: 80, group: 'placed', radius: TRAPS3D.reach,
+    find: () => {
+      const t = nearestTrap();
+      if (t) return { id: `trap:${t.x},${t.z}`, dist: Math.hypot(t.x - player.x, t.z - player.z), data: t };
+      // Đặt bẫy đang cầm: chỉ trên đất hái lượm (tryTrapInteract
+      // trả false ngoài bãi cỏ — [E] không bị bẫy cầm tay cướp
+      // khỏi cửa/tủ/cổng trong phố); đặt hỏng (đủ bẫy / sát nhau)
+      // thì vẫn chiếm [E] để báo lý do.
+      if (countItem('trap_snare') <= 0 && countItem('trap_bird') <= 0) return null;
+      const spot = farmDigSpot();
+      if (!isOnForageGround(spot.x, spot.z)) return null;
+      return { id: 'trap-place', dist: 0 };
+    },
+    prompt: () => {
+      // loop4-forage: a trap in reach claims [E] first (collect /
+      // bait / pick up); holding a crafted trap offers to place it.
+      const nt = nearestTrap();
+      if (nt) return `🪤 [E] ${trapLabel3D(nt)}`;
+      if (countItem('trap_snare') > 0 || countItem('trap_bird') > 0) {
+        const spot = farmDigSpot();
+        // Placement is offered on forage ground only (see
+        // tryTrapInteract).
+        const chk = isOnForageGround(spot.x, spot.z)
+          ? canPlaceTrapAt3D(spot.x, spot.z, trapWorld(), forageTraps.length)
+          : { ok: false, reason: '' };
+        if (chk.ok) return `🪤 [E] Đặt ${countItem('trap_snare') > 0 ? 'Bẫy thỏ' : 'Bẫy chim'} ở đây (${forageTraps.length}/${TRAPS3D.maxTraps})`;
+      }
+      return null;
+    },
+    canAct: () => true,
+    act: () => { tryTrapInteract(); },
+  });
   // 8b) Rain barrel (loop6-rainbarrel): [E] near a barrel drinks /
   // waters a plot from it; holding a crafted barrel places it here.
   // After traps, before butchering/farming — the prompt chain shows
   // the barrel prompt after the trap prompt and before the plot
   // prompt, so [E] must agree.
-  if (tryBarrelInteract()) return;
+  registerInteract({
+    id: 'rain-barrel', priority: 85, group: 'placed', radius: RAINBARREL3D.reach,
+    find: () => {
+      const b = nearestBarrel();
+      if (b) return { id: `barrel:${b.x},${b.z}`, dist: Math.hypot(b.x - player.x, b.z - player.z), data: b };
+      // Đặt thùng đang cầm (chỉ ngoài trời — canPlaceBarrelAt3D
+      // từ chối điểm trong nhà); đặt hỏng thì vẫn chiếm [E] để báo
+      // lý do (tryBarrelInteract toast + return true).
+      if (countItem('rain_barrel') <= 0) return null;
+      return { id: 'barrel-place', dist: 0 };
+    },
+    prompt: () => {
+      const nb = nearestBarrel();
+      if (nb) {
+        const pp = nearestPlot(2.8);
+        const plotThirsty = !!pp && !!pp.crop && !pp.dead && !isMature3D(pp) && pp.water < 100;
+        return `🛢️ [E] ${barrelLabel3D(nb, plotThirsty)}`;
+      }
+      if (countItem('rain_barrel') > 0) {
+        const spot = farmDigSpot();
+        if (canPlaceBarrelAt3D(spot.x, spot.z, barrelWorld()).ok) return '🛢️ [E] Đặt thùng chứa nước mưa ở đây (chỉ ngoài trời)';
+      }
+      return null;
+    },
+    canAct: () => true,
+    act: () => { tryBarrelInteract(); },
+  });
   // 8c) Butchering (loop6-animals): [E] near a carcass butchers it
   // (needs a sharp blade). After the rain barrel on purpose — the
   // prompt chain shows the carcass prompt before the farm/forage
   // prompt, so [E] must agree.
-  if (tryButcherInteract()) return;
+  registerInteract({
+    id: 'butcher', priority: 88, group: 'terrain', radius: ANIMALS3D.butcherReach,
+    find: (ctx) => {
+      const c = nearestCarcass();
+      if (!c) return null;
+      return { id: `carcass:${c.id}`, dist: Math.hypot(c.x - ctx.px, c.z - ctx.pz), data: c };
+    },
+    prompt: () => {
+      const cb = butcherPromptText();
+      return cb === '' ? null : cb;
+    },
+    canAct: () => true,
+    act: () => { tryButcherInteract(); },
+  });
   // 8d) Campfire (loop8-e-priority): a PLACED fire claims [E] before
   // the farm / forage / fishing terrain actions — a fire 1m away
   // beats digging a plot at the same spot (autotest e-priority
   // FAIL: prompt said "Đào luống" next to a dead fire). It still
   // sits AFTER vehicle/trap/barrel/butcher, so the loop4-e-hijack
   // fix stands: a dead fire never swallows [E] from a vehicle or
-  // any other placed object, only from terrain actions. Prompt and
-  // handler agree (the fire prompt lives in farmPromptText between
-  // butcher and plot, same order). Lit fire: [E] refuels when fuel
-  // or cloth is held, otherwise an info toast; [K] still cooks.
-  const nearFire = campfiresHere().find((f) => Math.hypot(f.x - player.x, f.z - player.z) < CAMPFIRE3D.cookReach);
-  if (nearFire) {
-    if (countItem('fuel') > 0 && nearFire.fuel < CAMPFIRE3D.fuelMax) {
-      removeItem('fuel', 1);
-      const added = refuelCampfire3D(nearFire);
-      playLootChime();
-      showToast(`⛽ Đã châm xăng lửa trại (+${added}% → ${Math.round(nearFire.fuel)}%, cháy ~${campfireHoursLeft3D(nearFire).toFixed(1)} giờ nữa)`);
-      syncHud(); saveGame(true); return;
-    }
-    if (countItem('cloth') > 0 && nearFire.fuel < CAMPFIRE3D.fuelMax) {
-      removeItem('cloth', 1);
-      const added = refuelCampfire3D(nearFire, CAMPFIRE3D.clothFuel);
-      playLootChime();
-      showToast(`🧵 Đã thêm vải làm mồi (+${added}% → ${Math.round(nearFire.fuel)}%, cháy ~${campfireHoursLeft3D(nearFire).toFixed(1)} giờ nữa)`);
-      syncHud(); saveGame(true); return;
-    }
-    if (nearFire.fuel <= 0) showToast('🔥 Lửa đã tắt! Cần Can xăng hoặc Vải để nhóm lại.');
-    else showToast(`🔥 Lửa trại đang cháy — còn ~${campfireHoursLeft3D(nearFire).toFixed(1)} giờ${countItem('fuel') > 0 || countItem('cloth') > 0 ? ' · [E] châm thêm' : ' · Cần Can xăng/Vải để châm thêm'} · [K] nấu ăn`);
-    return;
-  }
+  // any other placed object, only from terrain actions.
+  registerInteract({
+    id: 'campfire', priority: 89, group: 'placed', radius: CAMPFIRE3D.cookReach,
+    find: (ctx) => {
+      const f = campfiresHere().find((ff) => Math.hypot(ff.x - ctx.px, ff.z - ctx.pz) < CAMPFIRE3D.cookReach);
+      if (!f) return null;
+      return { id: `campfire:${f.x},${f.z}`, dist: Math.hypot(f.x - ctx.px, f.z - ctx.pz), data: f };
+    },
+    prompt: () => {
+      const cf = campfiresHere().find((ff) => Math.hypot(ff.x - player.x, ff.z - player.z) < CAMPFIRE3D.cookReach);
+      if (!cf) return null;
+      return cf.fuel > 0 ? `🔥 [E] Lửa trại (~${campfireHoursLeft3D(cf).toFixed(1)} giờ) · [K] nấu ăn` : '🔥 [E] Lửa trại đã tắt — châm xăng/vải để nhóm lại';
+    },
+    canAct: () => true,
+    act: () => { tryCampfireInteract(); },
+  });
   // 9) Farming: dig / plant / water / harvest a plot in reach.
-  if (tryFarmInteract()) return;
+  registerInteract({
+    id: 'farm', priority: 90, group: 'terrain', radius: 2.8,
+    find: () => {
+      const p = nearestPlot(2.8);
+      if (p) return { id: `plot:${p.x},${p.z}`, dist: Math.hypot(p.x - player.x, p.z - player.z), data: p };
+      const spot = farmDigSpot();
+      // loop4-forage: inside a park/grass polygon [E] forages
+      // instead of digging — tryFarmInteract trả false trên đất
+      // hái lượm để nhường cho forage (95).
+      if (isOnForageGround(spot.x, spot.z)) return null;
+      if (!canDigAt3D(spot.x, spot.z, farmWorld()).ok) return null;
+      return { id: 'farm-dig', dist: 0 };
+    },
+    prompt: () => {
+      const p = nearestPlot(2.8);
+      if (p) return `🌱 [E] ${plotLabel3D(p)}`;
+      return '🌱 [E] Đào luống trồng rau';
+    },
+    canAct: () => true,
+    act: () => { tryFarmInteract(); },
+  });
   // 9b) Foraging (loop4-forage): on park/grass landuse [E] searches
   // for 30 game-minutes (tryFarmInteract already declined there).
-  if (tryForageInteract()) return;
-  // 11) loop12-pillar2: xác zombie — bước MỚI sau các bước cũ (không
-  // chèn giữa): xác là vật đặt sẵn như bẫy/thùng nên thắng các hành
-  // động địa hình bên dưới (nông trại 9 / hái lượm 9b / quăng cần 10),
-  // nhưng thua mọi vật đặt sẵn + xe phía trên (prompt xếp xác sau xe
-  // nên khớp — xem nearCorpse trong animate).
-  if (tryCorpseInteract()) return;
+  registerInteract({
+    id: 'forage', priority: 95, group: 'terrain', radius: 0,
+    find: (ctx) => {
+      // tryForageInteract trả false khi đang lái xe nên find cũng
+      // null để resolve đi tiếp xuống xác/báo động/câu cá.
+      if (drivingVehicle) return null;
+      return isOnForageGround(ctx.px, ctx.pz) ? { id: 'forage', dist: 0 } : null;
+    },
+    prompt: () => '🌿 [E] Hái lượm (30 phút)',
+    canAct: () => true,
+    act: () => { tryForageInteract(); },
+  });
+  // 11) loop12-pillar2: xác zombie — SAU nông trại/hái lượm (9/9b),
+  // TRƯỚC quăng cần (10) trong handler (xem ghi chú đầu bảng:
+  // prompt cũ xếp xác trước farmPromptText nên NÓI DỐI khi đứng
+  // cạnh cả xác lẫn bẫy/luống — registry lấy handler làm chuẩn).
+  // Xác là vật đặt sẵn như bẫy/thùng nên thắng quăng cần, nhưng
+  // thua mọi vật đặt sẵn + xe phía trên.
+  registerInteract({
+    id: 'corpse', priority: 96, group: 'container', radius: CORPSE3D.reach,
+    find: (ctx) => {
+      const c = nearestCorpse(corpses, state.zoneSlug, ctx.px, ctx.pz, state.day);
+      if (!c) return null;
+      return { id: `corpse:${c.id}`, dist: Math.hypot(c.x - ctx.px, c.z - ctx.pz), data: c };
+    },
+    prompt: () => {
+      const c = nearestCorpse(corpses, state.zoneSlug, player.x, player.z, state.day);
+      if (!c) return null;
+      const age = corpseAgeDays(c.dayDied, state.day);
+      const roleVi = c.role === 'police' ? 'Công an' : c.role === 'medic' ? 'Y tế' : c.role === 'worker' ? 'Công nhân' : 'Dân thường';
+      return `🧟 [E] Lục xác zombie (${roleVi} · chết ${age === 0 ? 'hôm nay' : `${age} ngày trước`}${age >= CORPSE3D.foodRotDay ? ' · đồ ăn đã ôi' : ''})`;
+    },
+    canAct: () => true,
+    act: () => { tryCorpseInteract(); },
+  });
   // 12) loop12-pillar2: tắt báo động ở bảng điều khiển trong nhà đang
   // hú — bước MỚI sau xác (cùng họ "trong nhà", prompt xếp sau xác).
-  if (trySilenceAlarm()) return;
+  registerInteract({
+    id: 'alarm', priority: 97, group: 'shelter', radius: 0,
+    find: () => {
+      if (state.currentBuilding < 0 || !currentMap) return null;
+      const a = ringingAlarmForHouse(houseAlarms, state.zoneSlug, state.currentBuilding, nowAbsMin());
+      return a ? { id: 'alarm', dist: 0, data: a } : null;
+    },
+    prompt: () => {
+      if (state.currentBuilding < 0 || !currentMap) return null;
+      if (!ringingAlarmForHouse(houseAlarms, state.zoneSlug, state.currentBuilding, nowAbsMin())) return null;
+      return `🚨 [E] Tắt báo động ${buildingDisplayName(currentMap.buildings[state.currentBuilding])} (đang hú — zombie đang kéo về!)`;
+    },
+    canAct: () => true,
+    act: () => { trySilenceAlarm(); },
+  });
   // 10) Deep fishing: needs a worm, then a visible wait + skill roll.
-  tryFish();
-  // loop8-e-priority: the campfire block used to sit here, LAST (11)
-  // — it now claims [E] at 8d, before farm/forage/fishing (see
-  // above). Nothing left to do after tryFish().
+  // Entry cuối cùng, LUÔN khớp (fallback): handler cũ gọi tryFish()
+  // vô điều kiện ở cuối — không gần nước thì toast "Hãy đứng sát
+  // bờ hồ", không có mồi thì toast "Cần Giun làm mồi!". Prompt thì
+  // chỉ hiện khi gần nước (null ngoài bờ hồ → không hiện prompt).
+  registerInteract({
+    id: 'fishing-cast', priority: 100, group: 'terrain', radius: 0,
+    find: () => ({ id: 'fishing-cast', dist: 0 }),
+    prompt: () => {
+      if (!isNearWater()) return null;
+      return countItem('worm') > 0 ? '🎣 [E] Câu cá (đã có mồi)' : '🎣 [E] Câu cá (cần Giun làm mồi)';
+    },
+    canAct: () => true,
+    act: () => { tryFish(); },
+  });
+}
+registerAllInteracts();
+
+/** [E] — S4: 1 lần resolve qua registry (cùng resolve với prompt
+ *  nổi trong animate qua interactPrompt). Thứ tự ưu tiên sống
+ *  trong registerAllInteracts() — hàm này không còn chứa chuỗi
+ *  if/else riêng nữa. */
+function tryInteractE(): void {
+  if (!currentMap || state.dead) return;
+  const ctx = buildInteractCtx();
+  const r = resolveInteract(ctx);
+  if (r) r.entry.act(r.target, ctx);
 }
 
 let activeVehicle: Vehicle3D | null = null;
@@ -7403,172 +7880,15 @@ function animate(): void {
     // hiện tại (chỉ hiện khi ready/wait ở Ga Hà Nội).
     refreshEscapeVisual();
 
-    // Context prompt
-    let promptText = '';
-    const nearTrader = (traderAnchor && Math.hypot(traderAnchor.x - player.x, traderAnchor.z - player.z) < TRADER3D.reach) ? traderAnchor : null;
-    // loop6-radioquest: người nhờ giúp — NGAY SAU thương nhân trong
-    // cả handler [E] lẫn chuỗi prompt (cùng họ điểm hẹn ngoài trời).
-    const nearQuest = (!nearTrader && questAnchor && quest.status === 'open' && Math.hypot(questAnchor.x - player.x, questAnchor.z - player.z) < QUEST3D.reach) ? questAnchor : null;
-    // Chuỗi prompt dài của quest tính sẵn ở đây (trước nearF) để
-    // nhánh else-if bên dưới ngắn gọn.
-    const questPromptText = nearQuest
-      ? `📻 [E] Giao ${quest.qty}× ${ITEMS[quest.itemId]?.name ?? quest.itemId} cho ${questGiverName(quest.spotIdx)} (${questSpotLabel(quest.spotIdx)}) — có ${countItem(quest.itemId)}/${quest.qty} · hạn ngày ${quest.deadlineDay}`
-      : '';
-    // loop9-escape: điểm hẹn trực thăng — NGAY SAU nhiệm vụ radio
-    // trong cả handler [E] lẫn chuỗi prompt (cùng họ điểm hẹn ngoài
-    // trời). Chỉ hiện khi đã ready/wait (chưa tới lúc ra điểm hẹn
-    // thì không hiện để khỏi nhầm với thương nhân/nhiệm vụ).
-    const nearEscape = (!nearTrader && !nearQuest && escapeAnchor && (escape.status === 'ready' || escape.status === 'wait') && Math.hypot(escapeAnchor.x - player.x, escapeAnchor.z - player.z) < ESCAPE3D.reach) ? escapeAnchor : null;
-    const escapePromptText = nearEscape
-      ? escape.status === 'wait'
-        ? (isFlightDay(state.day) && Math.floor(state.gameMinutes / 60) >= ESCAPE3D.flightHour && Math.floor(state.gameMinutes / 60) < ESCAPE3D.flightHour + 1
-          ? '🚁 [E] LÊN TRỰC THĂNG — THOÁT KHỎI HÀ NỘI!'
-          : `🚁 Điểm hẹn trực thăng — chuyến sau ngày ${nextFlightDay(state.day, Math.floor(state.gameMinutes / 60))} lúc 14:00 (lên máy bay trước 15:00)`)
-        : `🚁 [E] Bàn giao hành trang cho đoàn cứu hộ (${checklistStatus((id) => countItem(id)).filter((l) => l.ok).length}/${ESCAPE_CHECKLIST.length} món đủ)`
-      : '';
-    const nearNpc = !nearTrader && !nearQuest && !nearEscape ? worldMgr.npcs.find((n) => Math.hypot(n.x - player.x, n.z - player.z) < BARTER3D.interactReach) : undefined;
-    // loop10-dog: chó đồng hành — NGAY SAU NPC trong cả handler [E]
-    // lẫn chuỗi prompt (cùng họ đồng hành). Chó hoang: cho ăn để
-    // thuần; chó thuần: mở modal chó.
-    const nearDog = !nearTrader && !nearQuest && !nearEscape && !nearNpc ? nearestDog() : undefined;
-    const nearBk = !nearNpc && !nearDog && !nearQuest && !nearEscape ? worldMgr.bunkers.find((b) => !b.looted && Math.hypot(b.x - player.x, b.z - player.z) < 4.5) : null;
-    // loop2-radio: radio cố định trên bàn đồn công an gần nhất.
-    const nearRadio = (!nearNpc && !nearBk && !nearQuest && policeRadioSpot && !radio.policeTaken && Math.hypot(policeRadioSpot.x - player.x, policeRadioSpot.z - player.z) < 4.5) ? policeRadioSpot : null;
-    const nearP = (!nearNpc && !nearBk && !nearRadio && !nearQuest) ? fxMgr.portals.find((p) => Math.hypot(p.x - player.x, p.z - player.z) < 5.5) : null;
-    const nearG = (!nearNpc && !nearBk && !nearRadio && !nearP && !nearQuest) ? fxMgr.generators.find((g) => Math.hypot(g.x - player.x, g.z - player.z) < GENERATOR3D.interactReach) : null;
-    // (nearF/nearC/nearD/nearV bên dưới KHÔNG cần guard !nearQuest:
-    // chuỗi if/else đã xét nearQuest trước chúng nên prompt vẫn đúng.)
-    const nearF = (!nearNpc && !nearBk && !nearRadio && !nearP && !nearG) ? findNearestIndoorContainer() : null;
-    // loop5-supplydrop: thùng tiếp tế NGAY SAU tủ (cùng họ container).
-    const nearC = (!nearNpc && !nearBk && !nearRadio && !nearP && !nearG && !nearF) ? nearestSupplyDrop() : null;
-    // loop7-build: cửa tính ĐỘC LẬP với tủ/thùng (không còn guard
-    // !nearF/!nearC) rồi so khoảng cách thật: vật gần nhất thắng —
-    // đứng sát cửa hơn tủ thì prompt cửa, đứng sát tủ hơn thì
-    // prompt tủ. Cùng công thức nearestWins với tryInteractE nên
-    // prompt và [E] không bao giờ lệch nhau (bẫy đợt 6).
-    const nearD = (!nearNpc && !nearBk && !nearRadio && !nearP && !nearG) ? findNearestDoor(currentMap) : null;
-    const nearW = (!nearNpc && !nearBk && !nearRadio && !nearP && !nearG && !nearD && currentMap) ? findNearestWindow(currentMap) : null;
-    const doorFirst = !!nearD
-      && (!nearF || nearestWins(nearD.dist, nearF.d) === 'door')
-      && (!nearC || nearD.dist <= Math.hypot(nearC.x - player.x, nearC.z - player.z));
-    // loop7-build: prompt cửa hiện số ván + cần gì để đóng thêm
-    // (barricadeHint: thiếu đinh/búa/ván thì báo đúng thứ thiếu).
-    const doorBars = nearD ? (interiorMgr.barricades.get(nearD.bIdx) ?? 0) : 0;
-    const doorPromptText = nearD
-      ? interiorMgr.brokenDoors.has(nearD.bIdx)
-        ? '🚪 Cửa đã bị đập vỡ (không đóng được)'
-        : doorBars > 0
-          ? `🪵 [E] Gỡ ván (${doorBars}/${BARRICADE3D.doorMaxPlanks})${barricadeHint(doorBars, BARRICADE3D.doorMaxPlanks)}`
-          : interiorMgr.openDoors.has(nearD.bIdx)
-            ? `🚪 [E] Đóng cửa${barricadeHint(0, BARRICADE3D.doorMaxPlanks)}`
-            : `🚪 [E] Mở cửa vào nhà${barricadeHint(0, BARRICADE3D.doorMaxPlanks)}`
-      : '';
-    // loop7-build: prompt cửa sổ chỉ hiện khi đang ở TRONG nhà đó
-    // hoặc cửa sổ đã có ván (để gỡ) — không hiện mỗi khi đi dọc
-    // tường ngoài phố (nhà nào cũng trong tầm 2.5m).
-    const windowBars = nearW ? (interiorMgr.windowBarricades.get(nearW.bIdx) ?? 0) : 0;
-    // loop12-pillar2: prompt cửa sổ cũng hiện khi kính đã vỡ (để leo /
-    // dọn) hoặc khi đứng sát tường ngoài (<= 1,2m, để đập kính leo vào)
-    // — không chỉ khi trong nhà / có ván như trước.
-    const windowSmashed = !!nearW && zombieAi.isWindowSmashed(nearW.bIdx);
-    const showWindowPrompt = !!nearW && (state.currentBuilding === nearW.bIdx || windowBars > 0 || windowSmashed || nearW.dist < WINDOWCLIMB3D.smashReach);
-    const windowPromptText = showWindowPrompt
-      ? windowBars > 0
-        ? `🪟 [E] Gỡ ván cửa sổ (${windowBars}/${BARRICADE3D.windowMaxPlanks})${barricadeHint(windowBars, BARRICADE3D.windowMaxPlanks)}`
-        : windowSmashed
-          ? clearedShardsLive.has(nearW!.bIdx)
-            ? '🪟 [E] Leo qua cửa sổ (kính vỡ đã dọn — an toàn)'
-            : `🪟 [E] Leo qua cửa sổ (kính vỡ — ${Math.round(WINDOWCLIMB3D.cutChance * 100)}% cứa tay, có Găng tay thì không) · [Shift+E] Dọn mảnh kính (${WINDOWCLIMB3D.clearMinutes} phút)`
-          : (state.currentBuilding === nearW!.bIdx || nearW!.dist < WINDOWCLIMB3D.smashReach)
-            ? '🪟 [E] Đập vỡ kính để leo qua (tiếng vỡ vang 28m — nhà có báo động sẽ hú còi!)'
-            : `🪟 [B] Đóng ván cửa sổ${barricadeHint(0, BARRICADE3D.windowMaxPlanks)}`
-      : '';
-    // PILLAR A4 (5c): cầu thang — sau cửa + cửa sổ CÓ ván (hai
-    // chỗ này chiếm [E]), trước xe và trước gợi ý [B] đóng ván cửa
-    // sổ (gợi ý [B] không chiếm [E] nên nhường cầu thang — đúng
-    // như handler: tryWindowInteract trả false khi không có ván).
-    // nearW không ván vẫn cho nearStair khác null, nhánh else-if
-    // bên dưới xếp cửa sổ có ván trước cầu thang, cầu thang trước
-    // cửa sổ không ván.
-    const nearStair = (!nearNpc && !nearDog && !nearBk && !nearRadio && !nearP && !nearG && !nearF && !nearD && !nearC && (!nearW || windowBars === 0)) ? findNearestStairwell() : null;
-    const nearV = (!nearNpc && !nearBk && !nearRadio && !nearP && !nearF && !nearD && !nearW && !nearG && !nearC && !nearStair && !drivingVehicle) ? vehicleMgr.findNearest(player.x, player.z, 4.2) : null;
-    if (nearTrader) promptText = `💰 [E] Giao dịch với ${nearTrader.traderName} (${nearTrader.label})`;
-    else if (nearQuest) promptText = questPromptText;
-    else if (nearEscape) promptText = escapePromptText;
-    else if (nearNpc) {
-      const ni = worldMgr.npcs.indexOf(nearNpc);
-      const bs = npcBarter[ni];
-      promptText = nearNpc.recruited
-        ? (bs && isNpcRefusing(bs, state.day)
-          ? `😤 ${nearNpc.name} đang từ chối đổi đồ (ép giá) — quay lại ngày ${bs.refusedUntilDay + 1}`
-          : `🤝 [E] Trao đổi với ${nearNpc.name}${bs ? ` (Tin cậy ${bs.trust})` : ''}`)
-        : `🤝 [E] Chiêu mộ ${nearNpc.name}`;
-    }
-    else if (nearDog) {
-      promptText = nearDog.tamed
-        ? `🐕 [E] ${nearDog.name} (Máu ${nearDog.hp}/${DOG3D.hpMax} · Đói ${Math.round(nearDog.hunger)} · Túi ${dogBagWeightKg3D(nearDog.bag, (id) => ITEMS[id]?.weight ?? 0.2).toFixed(1)}/${DOG3D.bagCapKg} kg)`
-        : countItem('raw_meat') > 0
-          ? `🐕 [E] Cho ${nearDog.name} ăn Thịt tươi để thuần hóa (${nearDog.feeds}/${DOG3D.maxFeeds} lần · tỉ lệ ${Math.round(tameChance3D(nearDog.feeds + 1) * 100)}%)`
-          : `🐕 Chó hoang ${nearDog.name} — cần Thịt tươi để thuần hóa (30% lần đầu, +20%/lần)`;
-    }
-    else if (nearBk) promptText = `🧪 [E] Khám phá ${nearBk.name}`;
-    else if (nearRadio) promptText = `📻 [E] Lấy Radio cầm tay (trên bàn ${nearRadio.name})`;
-    else if (nearP) promptText = `🚦 [E] ${nearP.label}`;
-    else if (nearG) promptText = nearG.fuel.running
-      ? `⚡ [E] Máy phát (Xăng ${Math.round(nearG.fuel.fuel)}% · ~${hoursLeft(nearG.fuel).toFixed(1)} giờ)${countItem('fuel') > 0 ? ' · Châm xăng' : ''}`
-      : '⚡ [E] Máy phát hết xăng — châm Can xăng';
-    else if (nearD && doorFirst) promptText = doorPromptText;
-    else if (nearF) {
-      // loop5-lootrespawn: a looted container shows its refill
-      // countdown in the prompt instead of a bare "loot" hint —
-      // unless it still holds leftovers (half-looted), which stay
-      // lootable until the 7 days are up and the refill replaces them.
-      const fKey = containerKeyForFloor(state.zoneSlug, nearF.bIdx, nearF.fIdx, playerFloor);
-      const hasLeftovers = (containerLootCache.get(fKey)?.length ?? 0) > 0;
-      const st = containerLootStatus(lootedContainers.get(fKey) ?? null, state.day);
-      promptText = !hasLeftovers && st.state === 'waiting'
-        ? `📦 ${nearF.label} (trống — loot hồi sau ${st.daysLeft} ngày)`
-        : `📦 [E] Lục ${nearF.label}`;
-    }
-    else if (nearC) promptText = `📦 [E] Mở thùng tiếp tế trực thăng (${nearC.area})`;
-    else if (nearD) promptText = doorPromptText;
-    else if (nearW && showWindowPrompt && windowBars > 0) promptText = windowPromptText;
-    else if (nearStair) {
-      // PILLAR A4 (5c): [E] lên tầng kế (tới nóc thì vòng về trệt);
-      // PgUp/PgDn cũng đổi tầng khi đứng ở cầu thang.
-      const maxF = nearStair.stair.maxFloors;
-      const next = nextFloorAfterStairs(playerFloor, maxF);
-      promptText = next === 0
-        ? `🪜 [E] Xuống tầng trệt (đang tầng ${playerFloor + 1}/${maxF}) · [PgDn]`
-        : `🪜 [E] Lên tầng ${next + 1}/${maxF} · [PgUp/PgDn] đổi tầng`;
-    }
-    else if (nearW && showWindowPrompt) promptText = windowPromptText;
-    else if (nearV) promptText = nearV.kind === 'bicycle'
-      ? `🚲 [V] Lên xe đạp ${nearV.name} (${vehicleCondText(nearV)}) · [E] Sửa xe / Mở giỏ`
-      : `🏍️ [V] Lái ${nearV.name} (Xăng ${Math.round(nearV.fuel)}% · ${vehicleCondText(nearV)})${needsHotwire(nearV) ? ' · 🔑 Không chìa — [E] Kích điện' : ' · [E] Sửa xe / Mở cốp / Hút xăng'}`;
-    // loop12-pillar2 (slot 11/12): xác zombie + tắt báo động — SAU xe
-    // trong chuỗi prompt (khớp handler: thua mọi bước trên, thắng các
-    // hành động địa hình trong farmPromptText bên dưới).
-    else if (nearestCorpse(corpses, state.zoneSlug, player.x, player.z, state.day)) {
-      const c = nearestCorpse(corpses, state.zoneSlug, player.x, player.z, state.day)!;
-      const age = corpseAgeDays(c.dayDied, state.day);
-      const roleVi = c.role === 'police' ? 'Công an' : c.role === 'medic' ? 'Y tế' : c.role === 'worker' ? 'Công nhân' : 'Dân thường';
-      promptText = `🧟 [E] Lục xác zombie (${roleVi} · chết ${age === 0 ? 'hôm nay' : `${age} ngày trước`}${age >= CORPSE3D.foodRotDay ? ' · đồ ăn đã ôi' : ''})`;
-    }
-    else if (state.currentBuilding >= 0 && currentMap && ringingAlarmForHouse(houseAlarms, state.zoneSlug, state.currentBuilding, nowAbsMin())) {
-      promptText = `🚨 [E] Tắt báo động ${buildingDisplayName(currentMap.buildings[state.currentBuilding])} (đang hú — zombie đang kéo về!)`;
-    }
-    // loop1-farming: fishing progress wins over the farm prompt (the
-    // cast is already out); farmPromptText owns trap → barrel →
-    // butcher → campfire → plot → forage/fish, matching tryInteractE.
-    if (fishing) promptText = `🎣 Đang câu... ${Math.min(99, Math.floor(((Date.now() - fishing.startedAt) / fishing.waitMs) * 100))}% — đứng yên!`;
-    else if (!promptText) { const ft = farmPromptText(); if (ft) promptText = ft; }
-    // loop8-e-priority: the campfire prompt used to live here, LAST
-    // in the main chain — after farmPromptText, so a dead fire lost
-    // to dig-plot/forage even 1m away (autotest e-priority FAIL).
-    // It now lives INSIDE farmPromptText (between butcher and plot),
-    // so prompt and handler agree: placed fire beats terrain
-    // actions, still loses to everything above the vehicle.
+    // Context prompt — S4: 1 lần resolve qua registry
+    // (interactPrompt), CÙNG thứ tự với tryInteractE. Chuỗi
+    // prompt cũ (~170 dòng: nearTrader..nearV + farmPromptText)
+    // đã xóa — prompt và handler không còn 2 chuỗi riêng nữa
+    // (bẫy quen thuộc: prompt nói 1 đằng, [E] làm 1 nẻo).
+    // farmPromptText cũng xóa theo (prompt của từng entry sống
+    // trong registerAllInteracts(); resolve tính mới mỗi frame
+    // nên không còn cache prompt để stale như trước).
+    const promptText = interactPrompt(buildInteractCtx());
     promptEl.style.display = promptText ? 'block' : 'none';
     if (promptText) promptEl.textContent = promptText;
 

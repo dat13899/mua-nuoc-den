@@ -115,7 +115,6 @@ const takeAll = sliceBetween(main3d, "btn-loot-all", 'act-sleep');
 const lootTest = sliceBetween(main3d, 'async function autotestLootRespawn', 'async function autotestTrader');
 const goContainer = sliceBetween(main3d, 'async function autotestGoContainer', 'function traderDiagString');
 const saveGameFn = sliceBetween(main3d, 'function saveGame', 'function readSave');
-const tryE = sliceBetween(main3d, 'function tryInteractE', 'function renderVehicleModal');
 
 check('wiring: loadZone re-activates the interior for the player position at the end of the load',
   loadZone.includes('findContainingBuilding(map, player.x, player.z') &&
@@ -150,7 +149,14 @@ check('wiring: autotestGoContainer only accepts a standing spot INSIDE the house
 check('wiring: [E] handler still opens containers through openLootModal with a zone-qualified key',
   // PILLAR A4: key giờ qua containerKeyForFloor (tầng trệt ra đúng
   // key cũ `${zone}:${bIdx}:${fIdx}`, tầng trên thêm `:fN`).
-  tryE.includes('openLootModal(containerKeyForFloor(state.zoneSlug, furn.bIdx, furn.fIdx, playerFloor)'), '');
+  // S4: the openLootModal call lives in the container entry's act
+  // (registerAllInteracts), not inline in tryInteractE.
+  (() => {
+    const cStart = main3d.indexOf("id: 'container', priority: 40");
+    const cEnd = main3d.indexOf("id: 'supply-crate'", cStart);
+    const cEntry = cStart >= 0 && cEnd > cStart ? main3d.slice(cStart, cEnd) : '';
+    return cEntry.includes('openLootModal(containerKeyForFloor(state.zoneSlug, furn.bIdx, furn.fIdx, playerFloor)');
+  })(), '');
 
 console.log(fail === 0 ? `ALL OK (${total} checks)` : `${fail} FAILURES (${total} checks)`);
 process.exit(fail === 0 ? 0 : 1);

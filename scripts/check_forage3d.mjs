@@ -368,19 +368,19 @@ check('wiring: lemongrass is a med that cuts poison (-12)',
   sliceBetween(main3d, "id === 'lemongrass'", "function renderInventoryModal").includes('deep.poison = Math.max(0, deep.poison - 12)'), '');
 check('wiring: toxic mushroom eaten raw always poisons (toxicMushroomEat3D)',
   main3d.includes("id === 'mushroom_toxic'") && main3d.includes('toxicMushroomEat3D(stage)'), '');
-check('wiring: tryInteractE routes to traps, then farming, then foraging, then fishing',
-  main3d.includes('if (tryTrapInteract()) return;') &&
-  main3d.includes('if (tryFarmInteract()) return;') &&
-  main3d.includes('if (tryForageInteract()) return;') &&
-  main3d.indexOf('tryTrapInteract()) return;') < main3d.indexOf('tryFarmInteract()) return;') &&
-  main3d.indexOf('tryFarmInteract()) return;') < main3d.indexOf('tryForageInteract()) return;'), '');
+check('wiring: registry routes traps (80), then farming (90), then foraging (95), then fishing-cast (100)',
+  (() => {
+    const regPairs = [...main3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g)].map((m) => [m[1], Number(m[2])]);
+    const pri = (id) => regPairs.find(([i]) => i === id)?.[1] ?? -1;
+    return pri('trap') === 80 && pri('farm') === 90 && pri('forage') === 95 && pri('fishing-cast') === 100;
+  })(), '');
 check('wiring: farm plot digging declines on forage ground (parks forage instead)',
   sliceBetween(main3d, 'function tryFarmInteract()', 'function tryForageInteract()').includes('isOnForageGround(spot.x, spot.z)) return false'), '');
 check('wiring: forage advances the clock 30 game-minutes + medical tick',
   sliceBetween(main3d, 'function tryForageInteract()', 'function tryTrapInteract()').includes('FORAGE3D.minutes') &&
   sliceBetween(main3d, 'function tryForageInteract()', 'function tryTrapInteract()').includes('advanceMedical(FORAGE3D.minutes)'), '');
 check('wiring: forage prompt shows on park/grass landuse',
-  main3d.includes("text = '🌿 [E] Hái lượm (30 phút)'"), '');
+  /id: 'forage', priority: 95, group: 'terrain'/.test(main3d) && main3d.includes("prompt: () => '🌿 [E] Hái lượm (30 phút)'"), '');
 check('wiring: traps tick every frame on day change (tickTrapDays in animate)',
   main3d.includes('tickTrapDays();'), '');
 check('wiring: trap rolls on approach (checkTrapOnApproach in animate)',

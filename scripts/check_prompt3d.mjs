@@ -69,5 +69,41 @@ check(
   count(main3d, 'hideInteractPrompt();'),
 );
 
+// --- S4: bảng priority 25 entry [E] (registry thay 2 chuỗi riêng) ----------
+// Thứ tự thật xác nhận trên master f13f6cc (đọc tryInteractE cũ +
+// chuỗi prompt cũ): priority = vị trí thật × 10. Corpse (slot 11)
+// và alarm (slot 12) KHÔNG ở 110/120: trong handler chúng đứng SAU
+// hái lượm 9b và TRƯỚC quăng cần 10, nên priority là 96/97.
+// Band container/door (40–50) là 3 entry duy nhất có tieBreak.
+const regStart = main3d.indexOf('function registerAllInteracts(): void {');
+const regEnd = main3d.indexOf('registerAllInteracts();', regStart);
+const regBlock = regStart >= 0 && regEnd > regStart ? main3d.slice(regStart, regEnd) : '';
+const regPairs = [...regBlock.matchAll(/id: '([a-z-]+)', priority: (\d+)/g)].map((m) => [m[1], Number(m[2])]);
+const wantPairs = [
+  ['trader', 0], ['radioquest', 5], ['escape', 6], ['npc', 10], ['dog', 15],
+  ['bunker', 20], ['police-radio', 25], ['portal', 30], ['generator', 35],
+  ['container', 40], ['supply-crate', 45], ['door', 50], ['window-unboard', 55],
+  ['stairs', 58], ['fishing-reel', 60], ['vehicle', 70], ['trap', 80],
+  ['rain-barrel', 85], ['butcher', 88], ['campfire', 89], ['farm', 90],
+  ['forage', 95], ['corpse', 96], ['alarm', 97], ['fishing-cast', 100],
+];
+check(
+  'prompt: registry has exactly the 25 [E] entries in true handler order',
+  JSON.stringify(regPairs) === JSON.stringify(wantPairs),
+  `got ${JSON.stringify(regPairs)}`,
+);
+check(
+  'prompt: no duplicate priority in the registry',
+  new Set(regPairs.map(([, p]) => p)).size === regPairs.length,
+  `dup in ${JSON.stringify(regPairs.map(([, p]) => p))}`,
+);
+const bandChunks = regBlock.split('registerInteract({').slice(1);
+const bandIds = bandChunks.filter((c) => c.includes("tieBreak: 'nearest'")).map((c) => (c.match(/id: '([a-z-]+)'/) || [])[1]);
+check(
+  'prompt: only container/supply-crate/door are in the nearest band',
+  JSON.stringify(bandIds.sort()) === JSON.stringify(['container', 'door', 'supply-crate']),
+  `got ${JSON.stringify(bandIds)}`,
+);
+
 console.log(fail === 0 ? 'ALL OK' : `${fail} FAILURES`);
 process.exit(fail === 0 ? 0 : 1);
