@@ -7,7 +7,7 @@
 // wiring itself is asserted statically; the eye-check after deploy
 // covers the real behaviour).
 //
-// What it pins (numbers mirror 2D src/food.ts / src/fishing.ts):
+// What it pins (numbers mirror the old 2D design + Zomboid vanilla):
 // - 4 crops, Zomboid growth days 7/10/12/14, yields 2-3/2-4/2-4/2-3;
 // - growth needs water (dry soil grows 0, 3 dry days kill), watering
 //   +50 capped at 100, rain +30/day keeps a plot alive but slow;

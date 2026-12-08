@@ -1,5 +1,5 @@
 // GĐ7 — Kỹ năng & tạo nhân vật (kiểu Project Zomboid).
-// Pure TypeScript (no Phaser) so it can be unit-checked from node.
+// Pure TypeScript so it can be unit-checked from node.
 //
 // Zomboid rules followed here:
 // - Skills 0-10, XP earned BY DOING (Zomboid: you level by using the

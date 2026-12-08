@@ -1,5 +1,5 @@
 // GĐ72 — Cửa sổ xe (kiểu Project Zomboid).
-// Pure TypeScript (no Phaser) so it can be unit-checked from node.
+// Pure TypeScript so it can be unit-checked from node.
 //
 // AUDIT — xe đã có gì trước GĐ72 (xem src/vehicles.ts + src/carparts.ts):
 //   CÓ: khóa xe / chìa khóa (đánh lửa / hộc găng / không có) / câu dây

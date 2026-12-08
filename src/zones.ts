@@ -1,5 +1,5 @@
 // GĐ35 — Hà Nội đa quận: registry vùng, cổng chuyển vùng trên đường thật & khóa lưu trạng thái.
-// Pure TypeScript (no Phaser). Vùng mới CHỈ bật khi file JSON của nó đã có trong
+// Pure TypeScript. Vùng mới CHỈ bật khi file JSON của nó đã có trong
 // public/maps/zones.json (manifest) — chưa có dữ liệu thì game chạy y như cũ.
 
 import type { GameMap } from './mapData';

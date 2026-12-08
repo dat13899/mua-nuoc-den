@@ -5,7 +5,7 @@
 // meshes + per-frame step live in world3d.ts (LivingWorld3D); the [E]
 // butcher action + save wiring live in main3d.ts.
 //
-// Số liệu theo Zomboid vanilla (B42) + mirror 2D src/animals.ts
+// Số liệu theo Zomboid vanilla (B42) + mirror bản 2D cũ
 // GĐ74–GĐ81, ghi rõ chỗ nào khác:
 // - HP: thỏ 10, hươu 40, hươu con 15 (2D RABBIT_HP / DEER_HP /
 //   FAWN_HP — B42 không công bố HP thú; brief loop6 cũng chốt thỏ

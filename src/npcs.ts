@@ -1,5 +1,5 @@
 // GĐ32 — Hệ thống NPC Người sống sót, Trao đổi (Barter), Đồng hành & Nhóm cướp Hà Nội 1993.
-// Pure TypeScript (no Phaser) so it can be unit-checked from node.
+// Pure TypeScript so it can be unit-checked from node.
 
 import type { GameMap } from './mapData';
 import { ITEM_DEFS } from './items';

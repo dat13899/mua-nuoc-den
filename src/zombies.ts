@@ -1,5 +1,5 @@
 // GĐ3 — Zombie types, senses, line-of-sight, noise, hordes, population.
-// Pure TypeScript (no Phaser) so it can be unit-checked from node.
+// Pure TypeScript so it can be unit-checked from node.
 //
 // Zomboid rules followed here:
 // - Three types. Shambler = the GĐ1 zombie (numbers unchanged).

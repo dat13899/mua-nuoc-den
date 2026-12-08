@@ -1,7 +1,7 @@
 // Nông trại + câu cá sâu cho bản 3D (loop1-farming) — pure module, no
 // DOM, no three.js, so node checks can bundle it directly.
 //
-// Đối chiếu 2D (src/food.ts, src/fishing.ts, src/compost.ts):
+// Số liệu gốc từ bản 2D cũ (đã xóa), ghi rõ chỗ nào khác:
 // - 4 loại cây y hệt 2D: bắp cải 7 ngày, cà rốt 10, khoai tây 12,
 //   cà chua 14; yield 2-3 / 2-4 / 2-4 / 2-3.
 // - Đất khô gần như không lớn (growthMult 1 / 0.7 / 0.3 / 0), khô

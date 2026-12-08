@@ -1,5 +1,5 @@
 // GĐ17 (1/2) — Cửa sổ, rèm cửa, mảnh kính & chắn ván (kiểu Project Zomboid).
-// Pure TypeScript (no Phaser) so it can be unit-checked from node.
+// Pure TypeScript so it can be unit-checked from node.
 
 import type { MapBuilding } from './mapData';
 import type { DoorInfo } from './interior';

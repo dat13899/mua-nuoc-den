@@ -4,7 +4,7 @@
 //
 // Số liệu theo Zomboid vanilla (B41/B42) + mirror 2D, ghi rõ chỗ
 // nào khác:
-// - Hái lượm (2D src/food.ts forageRoll): 40% quả dại 1-2, 25% nấm
+// - Hái lượm (bản 2D cũ, forageRoll): 40% quả dại 1-2, 25% nấm
 //   1-2, 10% thảo mộc 1, 5% sả chanh 1 — giữ nguyên 4 band ăn được
 //   này; thêm 10% cành cây 1-2, 5% đá 1, 5% giun 1-2 (đồ hái lượm
 //   không ăn được nhưng làm bẫy/mồi câu — 3D mới, không có trong
@@ -13,13 +13,13 @@
 //   vì 3D hái tốn 30 phút game, không phải 8 giây thật.
 // - Tỉ lệ tìm thấy 3D: cơ bản 40% +4%/cấp Sinh tồn trên Lv.1
 //   +10% ban ngày (06-18h) / -10% ban đêm +4%/stage xói mòn (cap
-//   +16%, y hệt forageBonus() trong src/erosion.ts) — cap 85%
+//   +16%, y hệt forageBonus() bản 2D cũ) — cap 85%
 //   (cùng cap với câu cá 3D). Lv.1 trưa ngày 1: 50%; Lv.10 trưa
 //   stage 4: 40+36+10+16 = 102% -> cap 85%.
-// - Xói mòn (2D src/erosion.ts EROSION_STAGE_FIRST_DAY): stage 1
+// - Xói mòn (bản 2D cũ, EROSION_STAGE_FIRST_DAY): stage 1
 //   từ ngày 31, stage 2 từ 61, stage 3 từ 121, stage 4 từ 241 —
 //   mirror y hệt ở đây vì 3D không có state xói mòn riêng.
-// - Nấm độc (2D src/food.ts FRESH.mushroomPoisonChance): 15% số
+// - Nấm độc (bản 2D cũ, FRESH.mushroomPoisonChance): 15% số
 //   nấm hái được là nấm độc — ăn sống ngộ độc (+30 poison thang
 //   3D, -5 Máu như 2D), nấu chín (công thức Nấm nướng trong
 //   cooking3d.ts) thì an toàn.
@@ -29,7 +29,7 @@
 // - Hạn hỏng (2D src/items.ts shelfLifeMin): quả dại/nấm 2 ngày,
 //   thảo mộc/sả chanh 5 ngày — ghi vào SPOIL_DAYS_3D của
 //   cooking3d.ts (nối với luật spoil sẵn có: tươi -> ôi -> thiu).
-// - Bẫy (2D src/trapping.ts GĐ15): bẫy dây (dây thừng + cành)
+// - Bẫy (bản 2D cũ, GĐ15): bẫy dây (dây thừng + cành)
 //   bắt thú mặt đất, bẫy lồng bắt cả chim; bẫy không mồi KHÔNG BAO
 //   GIỜ dính; kiểm tra 1 lần/ngày game; tỉ lệ dính cơ bản 25%
 //   +3%/cấp +15% điểm tốt (trong cỏ/công viên, gần nước) + mồi
@@ -102,7 +102,7 @@ export function erosionStageForDay3D(day: number): number {
 }
 
 /** Forage find bonus from the erosion stage (+4%/stage, cap +16% —
- *  same numbers as forageBonus() in src/erosion.ts). */
+ *  same numbers as the old 2D forageBonus()). */
 export function forageBonus3D(stage: number): number {
   const s = Math.max(0, Math.min(4, Math.floor(stage)));
   return Math.min(FORAGE3D.erosionPerStage * s, FORAGE3D.erosionMaxBonus);

@@ -1,5 +1,5 @@
 // GĐ2 — Items, inventory (Zomboid-style, weight-based) and loot tables.
-// Pure TypeScript (no Phaser) so it can be unit-checked from node.
+// Pure TypeScript so it can be unit-checked from node.
 //
 // Zomboid rules followed here:
 // - Carry capacity: 12 kg base (Zomboid default, no bag). Backpacks add:
@@ -173,7 +173,7 @@ export const ITEM_DEFS: Record<string, ItemDef> = {
   bat: { id: 'bat', name: 'Gậy bóng chày', kind: 'weapon', weight: 1.2, damage: 20, range: 1.8, cooldown: 0.7, durability: 25, knockback: 1.6 },
   katana: { id: 'katana', name: 'Katana', kind: 'weapon', weight: 1.5, damage: SURVIVAL.attackDamage, range: SURVIVAL.attackRange, cooldown: SURVIVAL.attackCooldown, durability: 50, knockback: SURVIVAL.attackKnockback },
   // --- GĐ6: medical — bandage/alcohol are now WOUND treatments, not
-  // instant heals (see src/medical.ts). A bandage stops bleeding and
+  // instant heals (xem y tế 3D trong src/renderer3d/medical3d.ts). A bandage stops bleeding and
   // starts healing the wound; alcohol disinfects it. Painkillers clear
   // pain for ~6 game-hours; antibiotics clear NORMAL wound infection
   // over a 12-hour course (they do NOT cure the Knox infection).

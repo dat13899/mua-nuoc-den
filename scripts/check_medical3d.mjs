@@ -1,12 +1,10 @@
 // Deep medical 3D check (node, no browser): Knox infection + wounds
 // (loop1-medical) on the real pure module src/renderer3d/medical3d.ts
-// (bundled directly with esbuild — the old 2D mega-entry
-// scripts/check-entry.ts was deleted with the 2D game, and it used to
-// `export *` 2D src/medical.ts, which would have shadowed the
-// same-named knoxStage/isBleeding), plus static asserts that main3d.ts
+// (bundled directly with esbuild — the module is dependency-free, so
+// bundling it alone is exact), plus static asserts that main3d.ts
 // is wired
 //
-// What it pins (numbers from 2D src/medical.ts MED + Zomboid B41):
+// What it pins (numbers from the old 2D MED table + Zomboid B41):
 //  - Knox odds by wound: scratch 7%, laceration 25%, bite 100%.
 //  - Knox kills in 48–72 game-hours, through stages incubation
 //    (<12h, no drain) -> nausea (12–24h, 0.5 HP/h) -> fever
@@ -39,10 +37,7 @@ const check = (name, cond, got = '') => {
 };
 const approx = (a, b, eps = 1e-6) => Math.abs(a - b) <= eps;
 
-// Bundle the module DIRECTLY (not via the old 2D mega-entry): that
-// entry also re-exported 2D src/medical.ts, which exports the same names
-// knoxStage / isBleeding — `export *` drops ambiguous names, so the
-// bundle would silently lose them. medical3d.ts is dependency-free,
+// Bundle the module DIRECTLY: medical3d.ts is dependency-free,
 // so bundling it alone is exact.
 let M = null;
 try {

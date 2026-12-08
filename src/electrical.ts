@@ -1,5 +1,5 @@
 // GĐ14 — Kỹ năng Điện (Electrical), kiểu Project Zomboid.
-// Pure TypeScript (no Phaser) so it can be unit-checked from node.
+// Pure TypeScript so it can be unit-checked from node.
 //
 // Zomboid rules followed here:
 // - Electrical 0-10 like every other skill (XP 100*(n+1) per level,

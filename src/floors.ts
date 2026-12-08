@@ -1,5 +1,5 @@
 // GĐ17 (2/2) — Cầu thang đa tầng & Dây vải thoát hiểm (Sheet Rope).
-// Pure TypeScript (no Phaser) so it can be unit-checked from node.
+// Pure TypeScript so it can be unit-checked from node.
 
 import type { MapBuilding } from './mapData';
 import type { DoorInfo } from './interior';

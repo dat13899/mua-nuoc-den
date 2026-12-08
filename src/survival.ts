@@ -1,5 +1,5 @@
 // GĐ1 — Sống còn cơ bản + GĐ2 — ngày dài theo chuẩn Zomboid:
-// tuning numbers + pure helpers (no Phaser here, so they can be
+// tuning numbers + pure helpers so they can be
 // unit-checked from node with esbuild).
 //
 // Time (Zomboid default: 1 real hour = 1 game day):

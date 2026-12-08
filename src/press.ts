@@ -1,6 +1,6 @@
 // GĐ62 — Newspapers, skill magazines & alarm clocks (Project Zomboid).
 // GĐ71 — Magazines reworked to vanilla recipe magazines (see below).
-// Pure TypeScript (no Phaser) so it can be unit-checked from node.
+// Pure TypeScript so it can be unit-checked from node.
 //
 // Zomboid grounding:
 // - NEWSPAPER: vanilla B41/B42 literature. Magazines and newspapers

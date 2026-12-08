@@ -1,5 +1,5 @@
 // GĐ2 — Doors, hollow-building collision and procedural interiors.
-// Pure TypeScript (no Phaser) so it can be unit-checked from node.
+// Pure TypeScript so it can be unit-checked from node.
 //
 // A building is a hollow shell: only its walls block movement (a 0.5m band
 // around the footprint boundary), not the whole footprint — that is what

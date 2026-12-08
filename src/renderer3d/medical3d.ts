@@ -1,11 +1,11 @@
 // Y tế sâu 3D — mô hình nhiễm Knox + vết thương đầy đủ (loop1-medical).
 // Pure TypeScript (không DOM, không three.js) để node check được qua
 // esbuild, giống loot3d.ts. Đưa 3D về gần Zomboid vanilla / 2D
-// (src/medical.ts GĐ6) — trước đây 3D chỉ có 1 cờ `state.bleeding`
+// (bản 2D cũ, GĐ6) — trước đây 3D chỉ có 1 cờ `state.bleeding`
 // boolean, zombie cắn 35% là chảy máu, băng gạc xóa cờ, không phân
 // biệt loại vết thương, không có nhiễm Knox, không lành theo thời gian.
 //
-// Số liệu lấy thẳng từ 2D (MED trong src/medical.ts) và wiki Zomboid
+// Số liệu lấy thẳng từ bản 2D cũ (bảng MED) và wiki Zomboid
 // B41 — mọi số dưới đây đều có nguồn đó, trừ những chỗ ghi rõ "3D":
 // - Knox theo loại vết thương: trầy 7%, rách 25%, cắn 100%.
 // - Knox giết sau 48–72 giờ game (2–3 ngày), tiến triển qua các giai

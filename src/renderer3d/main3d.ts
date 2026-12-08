@@ -1653,7 +1653,7 @@ function refreshTrapVisuals(): void {
 // by loadZone/clearAll, so a barrel survives teleports; rain is
 // global per day, so barrels in other zones keep filling while the
 // player is away. barrelVersion bumps on any level change so the
-// prompt cache (farmPromptText) refreshes.
+// prompt [E] refreshes.
 let rainBarrels: RainBarrel3D[] = [];
 let barrelVersion = 0;
 
@@ -5521,9 +5521,9 @@ function buildInteractCtx(): InteractCtx {
 // chuỗi prompt cũ): priority = vị trí thật × 10. Corpse (slot 11)
 // và alarm (slot 12) KHÔNG ở 110/120: trong handler chúng đứng
 // SAU hái lượm 9b và TRƯỚC quăng cần 10, nên priority là 96/97.
-// (Prompt cũ xếp xác/báo động TRƯỚC farmPromptText — tức trước cả
-// bẫy/thùng/nông trại — trong khi handler xếp chúng SAU các bước
-// đó: prompt cũ NÓI DỐI về [E] khi đứng cạnh cả xác lẫn bẫy/luống.
+// (Prompt cũ xếp xác/báo động TRƯỚC bẫy/thùng/nông trại —
+// trong khi handler xếp chúng SAU các bước đó: prompt cũ
+// NÓI DỐI về [E] khi đứng cạnh cả xác lẫn bẫy/luống.
 // Registry lấy handler làm chuẩn nên prompt giờ khớp [E].)
 // Band container/door (40–50, tieBreak 'nearest'): luật doorFirst
 // trong interact3d.ts — cửa gần nhất thắng, không thì tủ, không
@@ -6034,7 +6034,7 @@ function registerAllInteracts(): void {
   });
   // 11) loop12-pillar2: xác zombie — SAU nông trại/hái lượm (9/9b),
   // TRƯỚC quăng cần (10) trong handler (xem ghi chú đầu bảng:
-  // prompt cũ xếp xác trước farmPromptText nên NÓI DỐI khi đứng
+  // prompt cũ xếp xác trước bẫy/luống nên NÓI DỐI khi đứng
   // cạnh cả xác lẫn bẫy/luống — registry lấy handler làm chuẩn).
   // Xác là vật đặt sẵn như bẫy/thùng nên thắng quăng cần, nhưng
   // thua mọi vật đặt sẵn + xe phía trên.
@@ -8145,12 +8145,12 @@ function animate(): void {
 
     // Context prompt — S4: 1 lần resolve qua registry
     // (interactPrompt), CÙNG thứ tự với tryInteractE. Chuỗi
-    // prompt cũ (~170 dòng: nearTrader..nearV + farmPromptText)
-    // đã xóa — prompt và handler không còn 2 chuỗi riêng nữa
+    // prompt cũ (~170 dòng: nearTrader..nearV) đã xóa —
+    // prompt và handler không còn 2 chuỗi riêng nữa
     // (bẫy quen thuộc: prompt nói 1 đằng, [E] làm 1 nẻo).
-    // farmPromptText cũng xóa theo (prompt của từng entry sống
-    // trong registerAllInteracts(); resolve tính mới mỗi frame
-    // nên không còn cache prompt để stale như trước).
+    // Prompt của từng entry sống trong registerAllInteracts();
+    // resolve tính mới mỗi frame nên không còn cache prompt
+    // để stale như trước.
     const promptText = interactPrompt(buildInteractCtx());
     promptEl.style.display = promptText ? 'block' : 'none';
     if (promptText) promptEl.textContent = promptText;

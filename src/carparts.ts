@@ -1,5 +1,5 @@
 // GĐ57 — Chi tiết từng bộ phận xe kiểu Project Zomboid.
-// Pure TypeScript (no Phaser) so it can be unit-checked from node.
+// Pure TypeScript so it can be unit-checked from node.
 //
 // AUDIT — xe đã có gì trước GĐ57 (xem src/vehicles.ts):
 //   CÓ: động cơ 0-100 (tốc độ tối đa / tăng tốc / nổ máy khó dưới 20),

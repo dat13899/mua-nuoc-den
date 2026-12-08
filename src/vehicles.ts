@@ -1,5 +1,5 @@
 // GĐ9 — Xe cộ (kiểu Project Zomboid).
-// Pure TypeScript (no Phaser) so it can be unit-checked from node.
+// Pure TypeScript so it can be unit-checked from node.
 //
 // Zomboid rules followed here:
 // - Cars park at the roadside (offset from the road centreline, aligned

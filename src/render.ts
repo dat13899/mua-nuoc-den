@@ -1,5 +1,5 @@
-// GĐ10 — Pure rendering helpers (no Phaser) so they can be
-// unit-checked from node. MapScene imports these.
+// GĐ10 — Pure rendering helpers so they can be
+// unit-checked from node. cityMesh.ts imports these.
 //
 // 1. Building colour variety (GĐ0 debt: every house had the same red
 //    roof + cream walls). Colours are picked DETERMINISTICALLY from

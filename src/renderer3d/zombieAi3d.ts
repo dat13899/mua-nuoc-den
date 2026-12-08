@@ -1,7 +1,7 @@
 // Zombie AI sâu cho bản 3D — nghe, điều tra, đập cửa/cửa sổ, bầy đàn.
 // Pure TypeScript (không THREE, không DOM) để node-check được.
 //
-// Đối chiếu 2D trong repo (src/zombies.ts, src/crafting.ts, src/combat.ts):
+// Số liệu tham chiếu (Zomboid vanilla; gốc từ bản 2D cũ):
 // - Bán kính tiếng ồn NOISE_RADIUS: swing 8, door 15, gunshot 60,
 //   dismantle 20, break 25, car 25, crash 30, alarm 100 (m).
 // - Nghe bước chân: shambler đi 8 / chạy 20m (SURVIVAL.zombieHearWalk/Run).

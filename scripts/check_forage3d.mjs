@@ -7,8 +7,7 @@
 // asserted statically; the eye-check after deploy covers the real
 // behaviour).
 //
-// What it pins (numbers mirror 2D src/food.ts / src/trapping.ts /
-// src/erosion.ts):
+// What it pins (numbers mirror the old 2D design + Zomboid vanilla):
 // - forage: 40% base +4%/Survival level above Lv.1, +10% day
 //   (06-18h) / -10% night, +4%/erosion stage (cap +16%), cap 85%;
 //   table berries 40% 1-2 / mushroom 25% 1-2 / herbs 10% /

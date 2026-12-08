@@ -9,7 +9,7 @@
 // itself is asserted statically; the eye-check after deploy covers
 // the real behaviour).
 //
-// What it pins (numbers mirror 2D src/animals.ts GĐ74–GĐ81):
+// What it pins (numbers mirror the old 2D design, GĐ74–GĐ81):
 // - HP rabbit 10 / deer 40 / fawn 15; flee speed 5.5 / 7.0 / 4.5
 //   m/s (deer outruns a sprinting player, fawn does not); flee
 //   radius rabbit 8 / deer 12 / fawn 8 m (brief "~8m" — 2D uses

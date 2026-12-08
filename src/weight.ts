@@ -1,5 +1,5 @@
 // GĐ51 — Cân nặng (Project Zomboid, faithfully).
-// Pure TypeScript (no Phaser) so it can be unit-checked from node.
+// Pure TypeScript so it can be unit-checked from node.
 //
 // Zomboid rules followed here:
 // - Weight is tracked in kilograms: Zomboid starts a survivor at
