@@ -1736,17 +1736,34 @@ function refreshBarrelVisuals(): void {
   }
 }
 
-function nearestBarrel(maxD: number = RAINBARREL3D.reach): RainBarrel3D | null {
-  let best: RainBarrel3D | null = null, bd = maxD;
-  for (const b of barrelsHere()) {
-    const d = Math.hypot(b.x - player.x, b.z - player.z);
-    if (d < bd) { bd = d; best = b; }
+/** Nearest item in a list to the player within maxD (M2): the
+ *  three nearest* helpers shared this loop, so one generic now
+ *  serves all three — each keeps its own signature + default
+ *  maxD, so call sites don't change. */
+function nearestToPlayer<T extends { x: number; z: number }>(items: readonly T[], maxD: number): T | null {
+  let best: T | null = null, bd = maxD;
+  for (const it of items) {
+    const d = Math.hypot(it.x - player.x, it.z - player.z);
+    if (d < bd) { bd = d; best = it; }
   }
   return best;
 }
 
-/** The canPlaceBarrelAt3D world adapter for the live 3D map. */
-function barrelWorld(): { isWater(x: number, z: number): boolean; isInsideBuilding(x: number, z: number): boolean; roadEdgeDist(x: number, z: number): number; builtNear(x: number, z: number, r: number): boolean; barrelNear(x: number, z: number, r: number): boolean; inBounds(x: number, z: number): boolean } {
+function nearestBarrel(maxD: number = RAINBARREL3D.reach): RainBarrel3D | null {
+  return nearestToPlayer(barrelsHere(), maxD);
+}
+
+/** The shared placement-world adapter for rain barrels, traps
+ *  and farm plots (M1): the three adapters were line-identical
+ *  except the final `*Near` field, so one object now serves all
+ *  three pure placement checks (canPlaceBarrelAt3D /
+ *  canPlaceTrapAt3D / canDigAt3D) — the extra fields are ignored
+ *  by each interface (structural typing). builtNear blocks walls
+ *  + generators + campfires for all three: farmWorld used to miss
+ *  the campfire clause only because it predates campfires
+ *  (farming 7f7dca3 17:39 < cooking 113c234 19:49, same day) — an
+ *  oversight, not a rule, so plots now block near campfires too. */
+function placementWorld(): { isWater(x: number, z: number): boolean; isInsideBuilding(x: number, z: number): boolean; roadEdgeDist(x: number, z: number): number; builtNear(x: number, z: number, r: number): boolean; barrelNear(x: number, z: number, r: number): boolean; trapNear(x: number, z: number, r: number): boolean; plotNear(x: number, z: number, r: number): boolean; inBounds(x: number, z: number): boolean } {
   const map = currentMap!;
   return {
     isWater: (x, z) => insideAnyWater(map, x, z),
@@ -1754,6 +1771,8 @@ function barrelWorld(): { isWater(x: number, z: number): boolean; isInsideBuildi
     roadEdgeDist: (x, z) => nearestRoadEdgeDist(x, z),
     builtNear: (x, z, r) => fxMgr.walls.some((w) => Math.hypot(w.x - x, w.z - z) < r + 1.2) || fxMgr.generators.some((g) => Math.hypot(g.x - x, g.z - z) < r + 1.2) || campfires.some((f) => Math.hypot(f.x - x, f.z - z) < r + 1.2),
     barrelNear: (x, z, r) => rainBarrels.some((b) => Math.hypot(b.x - x, b.z - z) < r),
+    trapNear: (x, z, r) => forageTraps.some((t) => Math.hypot(t.x - x, t.z - z) < r),
+    plotNear: (x, z, r) => farmPlots.some((p) => Math.hypot(p.x - x, p.z - z) < r),
     inBounds: (x, z) => Math.abs(x) < 2000 && Math.abs(z) < 2000,
   };
 }
@@ -1957,12 +1976,7 @@ function deliverQuestAtSpot(): void {
 }
 
 function nearestTrap(maxD: number = TRAPS3D.reach): Trap3D | null {
-  let best: Trap3D | null = null, bd = maxD;
-  for (const t of trapsHere()) {
-    const d = Math.hypot(t.x - player.x, t.z - player.z);
-    if (d < bd) { bd = d; best = t; }
-  }
-  return best;
+  return nearestToPlayer(trapsHere(), maxD);
 }
 
 /** Is (x, z) inside a park/grass landuse polygon? Forage ground
@@ -2062,19 +2076,6 @@ function trickleAnimals(): void {
   if (!spot) return;
   if (wantRabbit) worldMgr.spawnAnimal('rabbit', spot.x, spot.z);
   else worldMgr.spawnAnimal('deer', spot.x, spot.z, { sex: 'doe' });
-}
-
-/** The canPlaceTrapAt3D world adapter for the live 3D map. */
-function trapWorld(): { isWater(x: number, z: number): boolean; isInsideBuilding(x: number, z: number): boolean; roadEdgeDist(x: number, z: number): number; builtNear(x: number, z: number, r: number): boolean; trapNear(x: number, z: number, r: number): boolean; inBounds(x: number, z: number): boolean } {
-  const map = currentMap!;
-  return {
-    isWater: (x, z) => insideAnyWater(map, x, z),
-    isInsideBuilding: (x, z) => hitBuildingFast(map, x, z),
-    roadEdgeDist: (x, z) => nearestRoadEdgeDist(x, z),
-    builtNear: (x, z, r) => fxMgr.walls.some((w) => Math.hypot(w.x - x, w.z - z) < r + 1.2) || fxMgr.generators.some((g) => Math.hypot(g.x - x, g.z - z) < r + 1.2) || campfires.some((f) => Math.hypot(f.x - x, f.z - z) < r + 1.2),
-    trapNear: (x, z, r) => forageTraps.some((t) => Math.hypot(t.x - x, t.z - z) < r),
-    inBounds: (x, z) => Math.abs(x) < 2000 && Math.abs(z) < 2000,
-  };
 }
 
 // --- Campfire & cooking (loop2-cooking) ------------------------------------
@@ -2223,12 +2224,7 @@ function refreshPlotMeshes(): void {
 }
 
 function nearestPlot(maxD = 2.8): Plot3D | null {
-  let best: Plot3D | null = null, bd = maxD;
-  for (const p of plotsHere()) {
-    const d = Math.hypot(p.x - player.x, p.z - player.z);
-    if (d < bd) { bd = d; best = p; }
-  }
-  return best;
+  return nearestToPlayer(plotsHere(), maxD);
 }
 
 /** Metres from the road surface edge at (x, z). */
@@ -2242,19 +2238,6 @@ function nearestRoadEdgeDist(x: number, z: number): number {
     }
   }
   return best;
-}
-
-/** The canDigAt3D world adapter for the live 3D map. */
-function farmWorld(): { isWater(x: number, z: number): boolean; isInsideBuilding(x: number, z: number): boolean; roadEdgeDist(x: number, z: number): number; builtNear(x: number, z: number, r: number): boolean; plotNear(x: number, z: number, r: number): boolean; inBounds(x: number, z: number): boolean } {
-  const map = currentMap!;
-  return {
-    isWater: (x, z) => insideAnyWater(map, x, z),
-    isInsideBuilding: (x, z) => hitBuildingFast(map, x, z),
-    roadEdgeDist: (x, z) => nearestRoadEdgeDist(x, z),
-    builtNear: (x, z, r) => fxMgr.walls.some((w) => Math.hypot(w.x - x, w.z - z) < r + 1.2) || fxMgr.generators.some((g) => Math.hypot(g.x - x, g.z - z) < r + 1.2),
-    plotNear: (x, z, r) => farmPlots.some((p) => Math.hypot(p.x - x, p.z - z) < r),
-    inBounds: (x, z) => Math.abs(x) < 2000 && Math.abs(z) < 2000,
-  };
 }
 
 function farmDigSpot(): { x: number; z: number } {
@@ -4727,7 +4710,7 @@ function tryFarmInteract(): boolean {
   // plots inside a park (dug before this change) still work: the
   // nearestPlot branch above already handled them.
   if (isOnForageGround(spot.x, spot.z)) return false;
-  if (!canDigAt3D(spot.x, spot.z, farmWorld()).ok) return false;
+  if (!canDigAt3D(spot.x, spot.z, placementWorld()).ok) return false;
   const plot = freshPlot3D(spot.x, spot.z);
   plot.zone = state.zoneSlug;
   farmPlots.push(plot);
@@ -5245,7 +5228,7 @@ function tryTrapInteract(): boolean {
   if (!kind) return false;
   const spot = farmDigSpot();
   if (!isOnForageGround(spot.x, spot.z)) return false;
-  const chk = canPlaceTrapAt3D(spot.x, spot.z, trapWorld(), forageTraps.length);
+  const chk = canPlaceTrapAt3D(spot.x, spot.z, placementWorld(), forageTraps.length);
   if (!chk.ok) { showToast(`🪤 ${chk.reason}`); return true; }
   removeItem(TRAP_KIND_ITEM_3D[kind], 1);
   const trap = newTrap3D(nextTrapId++, spot.x, spot.z, kind, state.day, state.zoneSlug, trapSiteBonusAt(spot.x, spot.z));
@@ -5309,7 +5292,7 @@ function tryBarrelInteract(): boolean {
   // decoration that can never fill).
   if (countItem('rain_barrel') <= 0) return false;
   const spot = farmDigSpot();
-  const chk = canPlaceBarrelAt3D(spot.x, spot.z, barrelWorld());
+  const chk = canPlaceBarrelAt3D(spot.x, spot.z, placementWorld());
   if (!chk.ok) { showToast(`🛢️ ${chk.reason}`); return true; }
   removeItem('rain_barrel', 1);
   rainBarrels.push(newRainBarrel3D(spot.x, spot.z, state.zoneSlug));
@@ -5918,7 +5901,7 @@ function registerAllInteracts(): void {
         // Placement is offered on forage ground only (see
         // tryTrapInteract).
         const chk = isOnForageGround(spot.x, spot.z)
-          ? canPlaceTrapAt3D(spot.x, spot.z, trapWorld(), forageTraps.length)
+          ? canPlaceTrapAt3D(spot.x, spot.z, placementWorld(), forageTraps.length)
           : { ok: false, reason: '' };
         if (chk.ok) return `🪤 [E] Đặt ${countItem('trap_snare') > 0 ? 'Bẫy thỏ' : 'Bẫy chim'} ở đây (${forageTraps.length}/${TRAPS3D.maxTraps})`;
       }
@@ -5952,7 +5935,7 @@ function registerAllInteracts(): void {
       }
       if (countItem('rain_barrel') > 0) {
         const spot = farmDigSpot();
-        if (canPlaceBarrelAt3D(spot.x, spot.z, barrelWorld()).ok) return '🛢️ [E] Đặt thùng chứa nước mưa ở đây (chỉ ngoài trời)';
+        if (canPlaceBarrelAt3D(spot.x, spot.z, placementWorld()).ok) return '🛢️ [E] Đặt thùng chứa nước mưa ở đây (chỉ ngoài trời)';
       }
       return null;
     },
@@ -6010,7 +5993,7 @@ function registerAllInteracts(): void {
       // instead of digging — tryFarmInteract trả false trên đất
       // hái lượm để nhường cho forage (95).
       if (isOnForageGround(spot.x, spot.z)) return null;
-      if (!canDigAt3D(spot.x, spot.z, farmWorld()).ok) return null;
+      if (!canDigAt3D(spot.x, spot.z, placementWorld()).ok) return null;
       return { id: 'farm-dig', dist: 0 };
     },
     prompt: () => {
