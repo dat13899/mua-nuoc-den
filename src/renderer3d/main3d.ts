@@ -804,7 +804,7 @@ const zombieIndex: SpatialIndex = createSpatialIndex(25);
  *  mảng lúc query, zombie chết giữa chừng không ảnh hưởng vòng lặp). */
 const nearestZombieScratch: number[] = [];
 const fireQueryScratch: number[] = [];
-const npcQueryScratch: number[] = [];
+// (npcQueryScratch đã dời vào worldSim3d.ts cùng callback NPC bắn — S10d.)
 /** Độ dài mảng `zombies` ở lần đồng bộ index gần nhất (phát hiện mảng co do splice). */
 let zombieIndexLen = 0;
 /** S9: dân số zombie toàn thế giới (meta-population, 900 con) —
@@ -6676,7 +6676,6 @@ function animate(): void {
     // S10d: tick thế giới sống (NPC/thú/trực thăng + trickle thú +
     // trực thăng kéo zombie + tick co-op) sống trong worldSim3d.ts.
     worldSim.tickFrame(dt, elapsed);
->>>>>>> 32a3ca0 (S10d: Sim struct + world ticks sang worldSim3d.ts (main3d 9349 -> 9204 dong))
 
     // Driving OR walking
     if (drivingVehicle) {
