@@ -35,9 +35,9 @@ check('zombieindex: insert lúc spawn', count(main3d, 'zombieIndex.insert(') >= 
 check('zombieindex: clear khi mảng bị xóa', count(main3d, 'zombieIndex.clear()') >= 2, String(count(main3d, 'zombieIndex.clear()')));
 check('zombieindex: update khi di chuyển', main3d.includes('zombieIndex.update(i, zb.x, zb.z)'));
 check('zombieindex: remove khi chết', main3d.includes('zombieIndex.remove(i)'));
-check('zombieindex: 4 queryRadius trong main3d (nearest/lửa/NPC/radio)', count(main3d, 'zombieIndex.queryRadius(') === 4, String(count(main3d, 'zombieIndex.queryRadius(')));
+check('zombieindex: 5 queryRadius trong main3d (nearest/lửa/NPC/radio/separation)', count(main3d, 'zombieIndex.queryRadius(') === 5, String(count(main3d, 'zombieIndex.queryRadius(')));
 check('zombieindex: alertZombies truyền index cho emitNoise', main3d.includes('zombieAi.emitNoise(x, z, r, zombies, { zombieIndex })'));
-check('zombieindex: step() nhận index', main3d.includes('}, zombies, zombieIndex);'));
+check('zombieindex: step() nhận index', main3d.includes('}, zombies, zombieIndex, tier === 0);'));
 check('zombieindex: rebuild khi mảng co do splice', main3d.includes('zombies.length < zombieIndexLen'));
 check('zombieindex: lửa không còn quét toàn mảng', !main3d.includes('for (const zb of zombies) if (zb.alive && Math.hypot(zb.x - f.x'));
 check('zombieindex: radio không còn reduce toàn mảng', !main3d.includes('zombies.reduce((n, z) => n + (z.alive'));

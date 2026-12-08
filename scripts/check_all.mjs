@@ -642,5 +642,17 @@ if (zombieindex3d.status !== 0) {
   failed = true;
   console.log(`!! check_zombieindex3d.mjs FAILED (exit ${zombieindex3d.status})`);
 }
+
+// S9 (refactor): zombie x5 — meta-population 900 con (normal), chỉ
+// ~250 con gần là entity thật chạy AI (tier 0/1/2 theo khoảng cách);
+// giết trừ meta, đi xa dematerialize, quay lại materialize lại,
+// respawn 10%/72h + di cư theo tiếng động (Zomboid B42).
+// Fail-on-old: FAILS on master 73b3114 (no zombiePop3d.ts).
+console.log('\n=== check_zombiepop3d.mjs ===');
+const zombiepop3d = spawnSync(process.execPath, ['scripts/check_zombiepop3d.mjs'], { stdio: 'inherit' });
+if (zombiepop3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_zombiepop3d.mjs FAILED (exit ${zombiepop3d.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

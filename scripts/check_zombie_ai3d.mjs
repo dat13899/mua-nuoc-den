@@ -128,6 +128,55 @@ assert(m.NOISE_RADIUS_3D.car === 25, `noise: car 25m (2D) (got ${m.NOISE_RADIUS_
   runSteps(ai, zombies, { ...world, isBlocked: () => false }, 2);
   assert(zb.x > 5, `bang: cửa vỡ xong zombie đi qua được (x=${zb.x.toFixed(2)})`);
 }
+// --- 3b) S9: tier 1/2 không đập cửa/kính (allowBang=false) ------------------
+{
+  // Cùng fixture đập cửa §3: zombie ở (0,0), người chơi trong nhà (10,0).
+  const doorPos = { x: 5, z: 0 };
+  const world = baseWorld({
+    playerX: 10, playerZ: 0,
+    isBlocked: (x) => x > 5,
+    doorNear: (x, z) => (Math.hypot(x - 5, z) < 2.2 ? { bIdx: 7, dist: Math.hypot(x - 5, z) } : null),
+    doorPos: () => doorPos,
+  });
+  const runStepsNoBang = (ai, zombies, w, seconds, dt = 0.1) => {
+    const events = [];
+    const states = new Set();
+    const n = Math.round(seconds / dt);
+    for (let f = 0; f < n; f++) {
+      for (let i = 0; i < zombies.length; i++) {
+        if (!zombies[i].alive) continue;
+        const r = ai.step(i, zombies[i], dt, w, zombies, null, false);
+        zombies[i].x += r.dx;
+        zombies[i].z += r.dz;
+        states.add(ai.aiStateOf(i));
+        events.push(...r.events);
+      }
+    }
+    return { events, states };
+  };
+  const ai = new ZombieAi3D();
+  ai.setDoorPlanks(7, 1);
+  const zb = mkZombie(0, 0);
+  const { events, states } = runStepsNoBang(ai, [zb], world, 20);
+  assert(!states.has('bangDoor') && !states.has('bangWindow'), `allowBang=false: zombie không vào trạng thái đập (thấy ${[...states].join(',')})`);
+  assert(!events.some((e) => e.type === 'plankBroken' || e.type === 'doorBroken'), 'allowBang=false: không ván/cửa nào vỡ');
+  assert(!ai.isDoorBroken(7), 'allowBang=false: cửa bIdx 7 còn nguyên');
+  // Mặc định (không truyền allowBang) vẫn đập cửa như cũ.
+  const ai2 = new ZombieAi3D();
+  ai2.setDoorPlanks(7, 1);
+  const zb2 = mkZombie(0, 0);
+  runSteps(ai2, [zb2], world, 4);
+  assert(ai2.aiStateOf(0) === 'bangDoor', `allowBang mặc định: zombie vẫn đập cửa (state=${ai2.aiStateOf(0)})`);
+  // Zombie đang đập mà ra khỏi tầm gần → bước sau bỏ cửa, về điều tra.
+  const ai3 = new ZombieAi3D();
+  ai3.setDoorPlanks(7, 1);
+  const zb3 = mkZombie(0, 0);
+  runSteps(ai3, [zb3], world, 4);
+  assert(ai3.aiStateOf(0) === 'bangDoor', `setup: zombie phải đang đập cửa (got ${ai3.aiStateOf(0)})`);
+  ai3.step(0, zb3, 0.1, world, [zb3], null, false);
+  assert(ai3.aiStateOf(0) === 'investigate', `allowBang=false: zombie đang đập chuyển về điều tra (got ${ai3.aiStateOf(0)})`);
+}
+
 {
   // Brute 20 dmg/cú: cửa không ván vỡ sau 5 cú ≈ 5.5s.
   const world = baseWorld({

@@ -633,8 +633,10 @@ export class ZombieAi3D {
    * Một frame AI cho 1 zombie. Trả về độ dời đã kiểm va chạm + event
    * (ván/cửa/kính vỡ) để main3d đồng bộ cửa, toast, lưu save.
    * LƯU Ý: không chạm tới sát thương/cắn — phần đó vẫn ở main3d.
+   * S9: allowBang=false (tier 1/2, xa người chơi) thì zombie không
+   * vào/trụ ở trạng thái đập cửa/kính — chỉ đuổi/điều tra/lang thang.
    */
-  step(i: number, z: AiZombieLike, dt: number, world: AiWorld, zombies: readonly AiZombieLike[], zombieIndex?: SpatialIndex | null): AiStepResult {
+  step(i: number, z: AiZombieLike, dt: number, world: AiWorld, zombies: readonly AiZombieLike[], zombieIndex?: SpatialIndex | null, allowBang = true): AiStepResult {
     const s = this.slot(i, z);
     const events: AiEvent[] = [];
     const speed = z.speed * (world.night ? ZAI.nightSpeedMult : 1);
@@ -682,6 +684,16 @@ export class ZombieAi3D {
     // --- bầy di cư: đích đổi mỗi 60–120s, trôi 0.5 m/s (tickHerds) ---
     const herd = this.herds[s.herdId];
 
+    // S9: tier 1/2 không đập cửa/kính — zombie đang đập mà ra khỏi
+    // tầm gần thì bỏ cửa, quay lại điều tra vị trí người chơi.
+    if (!allowBang && (s.state === 'bangDoor' || s.state === 'bangWindow')) {
+      s.state = 'investigate';
+      s.tx = world.playerX;
+      s.tz = world.playerZ;
+      s.lookTimer = 0;
+      s.bangBIdx = -1;
+    }
+
     // --- hành vi theo trạng thái ----------------------------------------
     switch (s.state) {
       case 'chase':
@@ -706,14 +718,14 @@ export class ZombieAi3D {
         // lại thì đứng lại — kẹt quá 3s thì bỏ cuộc, đi lang thang
         // (tránh dí tường mãi khi thấy người xuyên tường).
         const door = world.doorNear(z.x, z.z);
-        if (door && !this.isDoorBroken(door.bIdx)) {
+        if (allowBang && door && !this.isDoorBroken(door.bIdx)) {
           s.state = 'bangDoor';
           s.bangBIdx = door.bIdx;
           s.bangCd = 0;
           break;
         }
         const wall = world.wallTarget(z.x, z.z);
-        if (wall && !this.smashedWindows.has(wall.bIdx)) {
+        if (allowBang && wall && !this.smashedWindows.has(wall.bIdx)) {
           s.state = 'bangWindow';
           s.bangBIdx = wall.bIdx;
           s.bangCd = 0;
