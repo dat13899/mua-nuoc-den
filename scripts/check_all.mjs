@@ -650,6 +650,17 @@ if (spatial3d.status !== 0) {
   failed = true;
   console.log(`!! check_spatial3d.mjs FAILED (exit ${spatial3d.status})`);
 }
+// Inventory 3D (refactor S10a): túi đồ dời khỏi main3d.ts sang module
+// thuần inventory3d.ts — Inventory3D + UNIVERSAL_START + grantStarterKit
+// giữ y hệt hành vi (trần nặng + 0.01, bao da nâng trần trước, tự cầm
+// vũ khí đầu tiên, spoil/radio/quần áo qua host). Fail-on-old:
+// FAILS on master b6d34da (no inventory3d.ts).
+console.log('\n=== check_inventory3d.mjs ===');
+const inventory3d = spawnSync(process.execPath, ['scripts/check_inventory3d.mjs'], { stdio: 'inherit' });
+if (inventory3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_inventory3d.mjs FAILED (exit ${inventory3d.status})`);
+}
 // Zombie index 3D (refactor S3): zombie sống tra theo ô spatial thay
 // vì quét toàn mảng — emitNoise qua index khớp brute force trên fixture
 // cố định (di chuyển qua biên ô, chết, đúng biên bán kính) + step()

@@ -55,7 +55,11 @@ import { runHourlyCallbacks, type HourlyCtx } from './clock3d';
 import { assembleSave, registerSaveFragment, restoreSave, type CoreSaveHost, type SaveCtx } from './save3d';
 import { createDeepSurvival, grantSkillXp, seasonForDay, tickDeepSurvival, xpForNextLevel, type SkillKey } from './survival3d';
 // loop9-hidecraft: công thức chế tạo từ da/gân/xương thú (pure module).
-import { biteDamageWithVest, canCraftHideRecipe, effMaxWeightKg, findHideCraftRecipe, HIDE_CRAFT_RECIPES, LEATHER_POUCH_BONUS_KG } from './hidecraft3d';
+import { biteDamageWithVest, canCraftHideRecipe, findHideCraftRecipe, HIDE_CRAFT_RECIPES, LEATHER_POUCH_BONUS_KG } from './hidecraft3d';
+// S10a: túi đồ sống trong inventory3d.ts — main3d chỉ giữ 1 instance
+// + host nối vào state (equipped/maxWeight/traits) và side effect
+// (spoil/radio/quần áo) + 5 wrapper mỏng cùng tên cho call site cũ.
+import { grantStarterKit, Inventory3D, type InventoryHost, type InvStack } from './inventory3d';
 // loop12-A3: quần áo & giáp chống cắn mặc theo slot (pure module) —
  // mở rộng mới của đợt này, không phải vanilla (xem clothing3d.ts).
 import { CLOTHING3D, clothingSlotOf, clothingWarmBonusC, clothingWetBlock, damageClothingItem, freshClothing, isClothingId, parseClothingSave, registerClothingSave, repairClothingItem, resolveClothingBlock, unwearClothing, wearClothing, CLOTHING_SLOT_NAME, type ClothingSaveHost, type ClothingSlot, type ClothingWorn } from './clothing3d';
@@ -302,38 +306,10 @@ const ITEMS: Record<string, ItemDef> = {
 // cooking3d.ts — merge 1 dòng, không sửa literal ITEMS ở trên.
 Object.assign(ITEMS, COOKING_ITEMS);
 
-interface InvStack { id: string; qty: number; }
-
 // --- Character Creation Data (matching 2D CreationScene) --------------------
-// loop11-starter — BỘ ĐỒ KHỞI ĐẦU CHUNG (port 2D GĐ82, MapScene.ts
-// create): MỌI nhân vật mới đều có bộ này TRÊN CÙNG kit nghề —
-// trước đây 3D chỉ cấp kit nghề nên nghề mặc định 'unemployed' chỉ
-// có canned 1 + water 1 + bandage 1 = 1,25 kg (kiểm mắt đợt 6 thấy
-// 1,3 kg, không katana/súng lục), trong khi 2D GĐ82 cho mọi nhân
-// vật katana + súng lục 9mm nạp sẵn 15 viên + 15 viên rời + đồ hộp
-// + nước + đèn pin. Không phải thiết kế cố tình khác 2D (không có
-// comment nào nói 3D bắt đầu tay không; animals3d.ts còn mặc định
-// "a starting character can hold" Katana/Rìu) — đây là thiếu sót
-// port từ bản viết lại rút gọn, sửa ở đây.
-// Ánh xạ đạn: 2D có cơ chế băng đạn (pistol.ammo = 15 trong súng +
-// 15 viên rời trong túi); 3D KHÔNG có băng đạn — mỗi phát bắn trừ
-// 1 ammo9 trong túi (dòng bắn ở dưới) — nên 15 + 15 gộp thành
-// 30 viên ammo9 trong túi, cùng tổng 30 phát bắn.
-// Trọng lượng (theo ITEMS 3D): katana 1,4 + pistol 1,2 + ammo9
-// 30×0,03 = 0,9 + canned 0,6 + water 0,5 + flashlight 0,4 = 5,0 kg.
-// Kit nghề nặng nhất sau fix là thợ cơ khí 4,4 kg nên tổng nặng
-// nhất 9,4 kg < 10 kg (trần yếu nhất: Weak −2 kg) — addItem chặn
-// vượt trần nên tổng vượt là mất đồ lúc tạo nhân vật (xem
-// check_starter3d.mjs). Katana đứng ĐẦU để addItem tự cầm vũ khí
-// đầu tiên (equippedId) — khớp 2D (equippedWeapon = katana).
-const UNIVERSAL_START: { id: string; qty: number }[] = [
-  { id: 'katana', qty: 1 },
-  { id: 'pistol', qty: 1 },
-  { id: 'ammo9', qty: 30 },
-  { id: 'canned_food', qty: 1 },
-  { id: 'water_bottle', qty: 1 },
-  { id: 'flashlight', qty: 1 },
-];
+// loop11-starter — BỘ ĐỒ KHỞI ĐẦU CHUNG sống trong inventory3d.ts
+// (UNIVERSAL_START + grantStarterKit, port 2D GĐ82): MỌI nhân vật
+// mới đều có bộ đó TRÊN CÙNG kit nghề — xem check_starter3d.mjs.
 const OCCUPATIONS = [
   { id: 'unemployed', name: 'Người dân Hà Nội', pts: 4, desc: 'Cân bằng, thêm 4 điểm chọn đặc điểm.', start: [{ id: 'canned_food', qty: 1 }, { id: 'water_bottle', qty: 1 }, { id: 'bandage', qty: 1 }] },
   { id: 'firefighter', name: 'Lính cứu hỏa', pts: 0, desc: 'Khởi đầu có Rìu cứu hỏa, +20% cận chiến & +15 Máu.', start: [{ id: 'axe', qty: 1 }, { id: 'bandage', qty: 2 }, { id: 'water_bottle', qty: 1 }] },
@@ -1101,7 +1077,39 @@ function advanceMedical(dtMin: number): boolean {
   }
   return died;
 }
-let inventory: InvStack[] = [];
+// S10a: túi đồ sống trong inventory3d.ts — main3d chỉ giữ 1 instance
+// `inv` + host nối vào state (equipped/maxWeight/traits) và side
+// effect (spoil clock, radio, quần áo đang mặc). 5 hàm countItem /
+// addItem / removeItem / totalWeight / recalcMaxWeight dưới kia là
+// wrapper mỏng giữ nguyên chữ ký cho mọi call site cũ.
+const inventoryHost: InventoryHost = {
+  items: ITEMS,
+  getMaxWeight: () => state.maxWeight,
+  setMaxWeight: (kg) => { state.maxWeight = kg; },
+  hasStrong: () => state.traits.includes('strong'),
+  hasWeak: () => state.traits.includes('weak'),
+  getEquippedId: () => state.equippedId,
+  setEquippedId: (id) => { state.equippedId = id; },
+  onAcquire: (id) => { noteAcquired3D(cookingSpoil, id, state.day); },
+  onLastRemoved: (id) => {
+    // loop2-cooking: món spoilable cuối cùng rời túi thì xóa spoil clock.
+    delete cookingSpoil[id];
+    // loop12-A3: vứt món quần áo cuối cùng đang mặc thì tự tháo khỏi slot.
+    if (isClothingId(id)) {
+      const slot = clothingSlotOf(id)!;
+      if (clothingWorn[slot]?.id === id) {
+        unwearClothing(clothingWorn, slot);
+        refreshPlayerClothing();
+      }
+    }
+    // loop4-radio-on: radio cuối cùng rời túi thì đài tắt theo.
+    if (id === 'radio' && radio.listening) { radio.listening = false; radio.listenedMin = 0; }
+  },
+  onOverweight: (name, qty, weight, currentKg, cap) => {
+    showToast(overweightAddText(name, qty, weight, currentKg, cap));
+  },
+};
+const inv = new Inventory3D(inventoryHost);
 // loop5-barter: trust + túi đồ riêng của từng NPC đồng hành (index
 // 0-2 khớp worldMgr.npcs; NPC chưa chiêu mộ cũng có túi sẵn nhưng
 // chỉ mở barter được sau khi chiêu mộ).
@@ -2327,81 +2335,26 @@ let timeMode: 'day' | 'sunset' | 'night' = 'day';
 const cam = { targetX: 0, targetZ: 0, dist: 42, theta: 0.56, phi: 0.66 };
 
 // --- Inventory Helpers ------------------------------------------------------
+// S10a: logic sống trong inventory3d.ts (Inventory3D) — 5 hàm dưới chỉ
+// là wrapper mỏng giữ nguyên chữ ký cho mọi call site cũ.
 function countItem(id: string): number {
-  return inventory.find((s) => s.id === id)?.qty ?? 0;
+  return inv.count(id);
 }
 
 function totalWeight(): number {
-  return inventory.reduce((s, st) => s + (ITEMS[st.id]?.weight ?? 0.2) * st.qty, 0);
+  return inv.totalWeight();
 }
 
-/** loop9-hidecraft: sức chứa tối đa hiệu dụng — cơ bản 12 kg + trait
- *  Khỏe mạnh +4 / Thể trạng yếu −2 + bao da +4 khi mang trong túi
- *  (chỉ 1 bao có tác dụng). Gọi lại sau mỗi lần túi đổi đồ, vì bao
- *  da có thể được chế ra, nhặt lên hay dùng hết bất cứ lúc nào. */
 function recalcMaxWeight(): void {
-  state.maxWeight = effMaxWeightKg(
-    state.traits.includes('strong'),
-    state.traits.includes('weak'),
-    countItem('leather_pouch') > 0,
-  );
+  inv.recalcMaxWeight();
 }
 
 function addItem(id: string, qty = 1): boolean {
-  const def = ITEMS[id];
-  if (!def || qty <= 0) return false;
-  // loop9-hidecraft: bao da đầu tiên tự nâng sức chứa (+4 kg) nên
-  // được tính vào trần TRƯỚC khi kiểm nặng — túi đang 12/12 kg vẫn
-  // nhặt được bao da (12,4 kg <= 16 kg), bao thứ hai thì không.
-  const cap = id === 'leather_pouch' && countItem('leather_pouch') === 0
-    ? state.maxWeight + LEATHER_POUCH_BONUS_KG : state.maxWeight;
-  if (totalWeight() + def.weight * qty > cap + 0.01) {
-    // loop10-feedback (c): toast hiện SỐ KG SẼ CÓ sau khi nhặt món
-    // này — con số đó vượt trần thật (vd 12.6/12.0 kg), không còn
-    // hiện số kg hiện tại (vd 8.6/12.0 kg) khiến cảnh báo trông như
-    // hiện cả khi chưa quá giới hạn. Điều kiện chặn không đổi:
-    // vừa đúng giới hạn (<= cap + 0.01) vẫn nhặt được.
-    showToast(overweightAddText(def.name, qty, def.weight, totalWeight(), cap));
-    return false;
-  }
-  const ex = inventory.find((s) => s.id === id);
-  if (ex) ex.qty += qty;
-  else inventory.push({ id, qty });
-  // loop2-cooking: spoil clock starts the day a perishable first
-  // lands in the bag (stack merges keep the oldest day).
-  noteAcquired3D(cookingSpoil, id, state.day);
-  if (def.kind === 'weapon' && !state.equippedId) state.equippedId = id;
-  recalcMaxWeight();
-  return true;
+  return inv.add(id, qty);
 }
 
 function removeItem(id: string, qty = 1): boolean {
-  const idx = inventory.findIndex((s) => s.id === id);
-  if (idx < 0 || inventory[idx].qty < qty) return false;
-  inventory[idx].qty -= qty;
-  if (inventory[idx].qty <= 0) {
-    inventory.splice(idx, 1);
-    // loop2-cooking: last of a spoilable leaves the bag — its spoil
-    // clock goes with it (a fresh stack starts fresh).
-    delete cookingSpoil[id];
-    if (state.equippedId === id) state.equippedId = null;
-    // loop12-A3: vứt món quần áo cuối cùng đang mặc thì tự tháo
-    // khỏi slot (không để slot trỏ tới món không còn trong túi).
-    if (isClothingId(id)) {
-      const slot = clothingSlotOf(id)!;
-      if (clothingWorn[slot]?.id === id) {
-        unwearClothing(clothingWorn, slot);
-        refreshPlayerClothing();
-      }
-    }
-    // loop4-radio-on: radio cuối cùng rời túi (vứt/cất cốp) thì đài
-    // tắt theo — không để listening=true kẹt lại rồi tự bật khi
-    // nhặt được radio khác (HUD/modal cũng hết lệch trạng thái).
-    if (id === 'radio' && radio.listening) { radio.listening = false; radio.listenedMin = 0; }
-  }
-  // loop9-hidecraft: vứt/mất bao da thì sức chứa tụt lại ngay.
-  recalcMaxWeight();
-  return true;
+  return inv.remove(id, qty);
 }
 
 function completeTut(step: number): void {
@@ -3056,11 +3009,11 @@ function renderInventoryModal(): void {
   const sub = document.getElementById('inv-sub')!;
   const list = document.getElementById('inv-list')!;
   sub.textContent = `Trọng lượng: ${totalWeight().toFixed(1)} / ${state.maxWeight.toFixed(1)} kg · Đang cầm: ${state.equippedId ? ITEMS[state.equippedId].name : 'Tay không'}`;
-  if (inventory.length === 0) {
+  if (inv.stacks.length === 0) {
     list.innerHTML = '<div style="color:#8fa0b0;font-size:12.5px;padding:12px 0;">Túi đang trống — hãy vào nhà lục tủ [E]!</div>';
     return;
   }
-  list.innerHTML = inventory.map((st) => {
+  list.innerHTML = inv.stacks.map((st) => {
     const d = ITEMS[st.id];
     const eq = state.equippedId === st.id;
     // loop4-radio-on: radio kind 'mat' nên chuỗi kind dưới đây cho
@@ -3293,9 +3246,9 @@ function renderBarterModal(): void {
       `<button class="sm-btn ok" data-barter-plus="${side}:${st.id}" ${picked >= st.qty ? 'disabled' : ''}>+</button></div></div>`;
   };
   document.getElementById('barter-player-list')!.innerHTML =
-    inventory.length === 0
+    inv.stacks.length === 0
       ? '<div style="color:#8fa0b0;font-size:12.5px;padding:10px 0;">Túi của bạn đang trống.</div>'
-      : inventory.map((st) => rowHtml(st, barterSelPlayer, 'player')).join('');
+      : inv.stacks.map((st) => rowHtml(st, barterSelPlayer, 'player')).join('');
   document.getElementById('barter-npc-list')!.innerHTML =
     bs.stock.length === 0
       ? '<div style="color:#8fa0b0;font-size:12.5px;padding:10px 0;">NPC đã hết đồ để đổi.</div>'
@@ -3350,7 +3303,7 @@ function doBarterTrade(): void {
     showToast(`⚠️ Đổi xong túi sẽ quá nặng (${(totalWeight() + netKg).toFixed(1)}/${state.maxWeight.toFixed(1)} kg)! Bớt đồ NPC lại.`);
     return;
   }
-  const r = executeBarter3D(inventory, bs, playerOffer, npcOffer, state.day, barterValueOf);
+  const r = executeBarter3D(inv.stacks, bs, playerOffer, npcOffer, state.day, barterValueOf);
   if (!r.ok) {
     if (r.reason === 'refused') {
       showToast(`😤 ${n.name} vẫn đang từ chối đổi đồ — quay lại ngày ${bs.refusedUntilDay + 1}.`);
@@ -4550,9 +4503,9 @@ function renderDogModal(): void {
   feedBtn.disabled = countItem('raw_meat') <= 0;
   feedBtn.textContent = `🍖 Cho ăn Thịt tươi (+${DOG3D.hungerFeedRestore} Đói) — có ${countItem('raw_meat')}`;
   const playerList = document.getElementById('dog-player-list')!;
-  playerList.innerHTML = inventory.length === 0
+  playerList.innerHTML = inv.stacks.length === 0
     ? '<div style="color:#8fa0b0;font-size:12.5px;padding:10px 0;">Túi bạn đang trống.</div>'
-    : inventory.map((st) => {
+    : inv.stacks.map((st) => {
       const it = ITEMS[st.id];
       const fits = w + (it?.weight ?? 0.2) <= DOG3D.bagCapKg + 1e-9;
       return `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid #22303f;"><span>${it?.name ?? st.id} ×${st.qty} (${(it?.weight ?? 0.2).toFixed(1)} kg/cái)</span><button class="sm-btn" data-dog-give="${st.id}" ${fits ? '' : 'disabled'}>Gửi</button></div>`;
@@ -5373,7 +5326,7 @@ const cookingSaveHost: CookingSaveHost = {
   setSpoil: (s) => { cookingSpoil = s; },
   tainted: () => cookingTainted,
   setTainted: (t) => { cookingTainted = t; },
-  inventoryIds: () => inventory.map((s) => s.id),
+  inventoryIds: () => inv.stacks.map((s) => s.id),
   ownedDishQty: (id) => ownedDishQty(id),
 };
 const radioSaveHost: RadioSaveHost = {
@@ -5491,7 +5444,7 @@ function registerCoreSave(): void {
       state,
       deep,
       med3d: serializeMedical3d(med3d),
-      inventory,
+      inventory: inv.stacks,
       x: +player.x.toFixed(2), z: +player.z.toFixed(2), yaw: +player.yaw.toFixed(2),
       // PILLAR A4: tầng hiện tại (field optional, không bump v5 —
       // save cũ không có thì load về tầng trệt; restore + kẹp theo
@@ -5504,7 +5457,7 @@ function registerCoreSave(): void {
       med3d = deserializeMedical3d(data.med3d, state.bleeding);
       state.bleeding = isBleeding(med3d);
       lastKnoxStage = knoxStage(med3d);
-      inventory = Array.isArray(data.inventory) ? (data.inventory as InvStack[]) : [];
+      inv.replace(Array.isArray(data.inventory) ? (data.inventory as InvStack[]) : []);
       // loop9-hidecraft: túi load từ save gán thẳng (không qua addItem)
       // nên tính lại sức chứa — bao da trong túi phải +4 kg ngay.
       recalcMaxWeight();
@@ -5617,9 +5570,9 @@ function renderVehicleModal(): void {
           const d = ITEMS[st.id];
           return `<div class="inv-row"><div><b>${d ? d.name : st.id} ×${st.qty}</b><small>${d ? d.desc : ''} · ${((d?.weight ?? 0.2) * st.qty).toFixed(1)} kg</small></div><button class="sm-btn ok" data-trunk-take="${st.id}">Lấy</button></div>`;
         }).join('');
-    const invRows = inventory.length === 0
+    const invRows = inv.stacks.length === 0
       ? '<div style="color:#8fa0b0;font-size:12.5px;padding:10px 0;">Túi đang trống.</div>'
-      : inventory.map((st) => {
+      : inv.stacks.map((st) => {
           const d = ITEMS[st.id];
           return `<div class="inv-row"><div><b>${d.name} ×${st.qty}</b><small>${d.desc} · ${(d.weight * st.qty).toFixed(1)} kg</small></div><button class="sm-btn" data-trunk-store="${st.id}">Cất</button></div>`;
         }).join('');
@@ -5642,7 +5595,7 @@ function renderVehicleModal(): void {
     }));
     body.querySelectorAll('button[data-trunk-store]').forEach((b) => b.addEventListener('click', () => {
       const id = b.getAttribute('data-trunk-store')!;
-      const st = inventory.find((s) => s.id === id);
+      const st = inv.stacks.find((s) => s.id === id);
       if (!st) return;
       const w = ITEMS[id]?.weight ?? 0.2;
       const fit = Math.min(st.qty, Math.floor((cap - used + 0.01) / w));
@@ -5783,7 +5736,7 @@ function triggerWin(): void {
   gameWon = true;
   if (drivingVehicle) { drivingVehicle.speed = 0; drivingVehicle = null; playerGroup.visible = true; }
   localStorage.removeItem(SAVE_KEY);
-  const carried = inventory.reduce((n, s) => n + (s?.qty ?? 0), 0);
+  const carried = inv.stacks.reduce((n, s) => n + (s?.qty ?? 0), 0);
   const carriedKg = totalWeight().toFixed(1);
   document.getElementById('win-summary')!.textContent = `${state.charName} đã lên trực thăng cứu hộ ở Sân ga Hà Nội và rời khỏi Hà Nội 2026 — sống sót!`;
   document.getElementById('win-stats')!.innerHTML =
@@ -5950,7 +5903,7 @@ function syncHud(): void {
   // loop2-cooking: lit campfire nearby warms you; spoiled food warns.
   const nearFire = campfiresHere().find((f) => f.fuel > 0 && Math.hypot(f.x - player.x, f.z - player.z) < CAMPFIRE3D.warmRadius);
   if (nearFire) badges.push(`<span class="moodle ok">🔥 Lửa trại — ấm áp (~${campfireHoursLeft3D(nearFire).toFixed(1)} giờ) · [K] nấu ăn</span>`);
-  if (inventory.some((st) => spoilStage3D(st.id, cookingSpoil[st.id], state.day) !== 'fresh')) badges.push('<span class="moodle warn">🤢 Có đồ ăn đã ôi/thiu trong túi!</span>');
+  if (inv.stacks.some((st) => spoilStage3D(st.id, cookingSpoil[st.id], state.day) !== 'fresh')) badges.push('<span class="moodle warn">🤢 Có đồ ăn đã ôi/thiu trong túi!</span>');
   moodlesEl.innerHTML = badges.join('');
   debugRefreshPos();
 }
@@ -6394,7 +6347,7 @@ async function startNewCharacterRun(): Promise<void> {
   activeLootTarget = null;
   lastDoorBangAtMs = 0;
   state.atkCd = 0; state.slashTimer = 0; state.muzzleTimer = 0; state.hurtTimer = 0;
-  inventory = [];
+  inv.clear();
   farmPlots = [];
   farmLastDay = 1;
   fishing = null;
@@ -6461,14 +6414,10 @@ async function startNewCharacterRun(): Promise<void> {
   refreshBarrelVisuals();
   state.equippedId = null;
   localStorage.removeItem(SAVE_KEY);
-  // loop11-starter: bộ đồ khởi đầu chung 2D GĐ82 (UNIVERSAL_START)
-  // cấp TRƯỚC kit nghề — katana đứng đầu nên tự thành vũ khí đang
-  // cầm; kit nghề cộng thêm trên cùng (công an/thợ cơ khí đã gọn
-  // lại trong OCCUPATIONS để tổng không vượt trần Weak 10 kg).
-  // (Cấp đồ đặt SAU removeItem: check_autosave3d.mjs chỉ đọc
-  // 6000 ký tự đầu của hàm này, removeItem phải nằm trong đó.)
-  for (const s of UNIVERSAL_START) addItem(s.id, s.qty);
-  for (const s of occ.start) addItem(s.id, s.qty);
+  // S10a: bộ đồ khởi đầu chung 2D GĐ82 (UNIVERSAL_START) cấp TRƯỚC
+  // kit nghề — katana đứng đầu nên tự thành vũ khí đang cầm; kit nghề
+  // cộng thêm trên cùng (xem grantStarterKit trong inventory3d.ts).
+  grantStarterKit(inv, occ.start);
   // loop6-newgame-reset: freshStart=true — loadZone BỎ QUA snapshot
   // rời-quận (xem newgame3d.ts), nếu không máy phát của nhân vật cũ
   // sẽ được snapshot lại vào store vừa dọn rồi đặt lại ra thế giới.
@@ -8444,7 +8393,7 @@ async function autotestLootRespawn(): Promise<AutotestOutcome> {
   // nặng có thể vượt trần 12 kg và "Lấy tất cả" chừa lại đồ — test
   // hồi loot cần lấy hết thật nên dọn túi trước (chỉ setup test,
   // không đổi luật nặng túi của game).
-  inventory = [];
+  inv.clear();
   const c = await autotestGoContainer();
   if (!c) return atFail('vào nhà rồi mà không đứng cạnh được tủ nào');
   const key = `${state.zoneSlug}:${c.bIdx}:${c.fIdx}`;
@@ -8758,7 +8707,7 @@ async function autotestPillar2(): Promise<AutotestOutcome> {
   const zb: Zombie3D = { x: player.x + 2, z: player.z, vx: 0, vz: 0, hp: 70, maxHp: 70, speed: 3.0, kind: 'walker', scale: 1.0, alive: true, hitFlash: 0, atkCd: 0, phase: 0 };
   zombies.push(zb);
   zombieIndex.insert(zombies.length - 1, zb.x, zb.z); // S3
-  const invBefore = inventory.reduce((n, s) => n + s.qty, 0);
+  const invBefore = inv.stacks.reduce((n, s) => n + s.qty, 0);
   damageZombie(zb, 999, 0, 0);
   if (corpses.length !== 1) return atFail(`giết zombie mà không có xác nào (corpses=${corpses.length})`);
   const c = corpses[0];
@@ -8776,7 +8725,7 @@ async function autotestPillar2(): Promise<AutotestOutcome> {
   await autotestFrames(2);
   closeAllModals();
   if (corpses.length > 0) return atFail(`lấy hết đồ mà xác vẫn còn (corpses=${corpses.length})`);
-  const invAfter = inventory.reduce((n, s) => n + s.qty, 0);
+  const invAfter = inv.stacks.reduce((n, s) => n + s.qty, 0);
   if (invAfter <= invBefore) return atFail('lấy hết đồ trong xác mà túi không tăng món nào');
   // --- 2) Cửa sổ: vào nhà gần nhất, giả lập kính vỡ rồi dọn + leo qua.
   debugEnterNearestHouse();
@@ -9537,7 +9486,7 @@ async function autotestClothing(): Promise<AutotestOutcome> {
   await autotestFreshStart();
   // Dọn túi khởi đầu (5 kg) để đủ chỗ cho 7 món + đồ vá (chỉ
   // setup test, không đổi luật nặng túi của game).
-  inventory = [];
+  inv.clear();
   for (const id of ['moto_helmet', 'winter_beanie', 'winter_jacket', 'leather_jacket', 'hide_armor', 'work_gloves', 'military_boots', 'cloth', 'thread']) {
     if (!addItem(id, 1)) return atFail(`không thêm được '${id}' vào túi trống`);
   }

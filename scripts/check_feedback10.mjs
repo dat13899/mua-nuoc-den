@@ -189,6 +189,7 @@ check('(d) debug toast: món nào + nặng bao nhiêu + túi còn trống bao nh
 
 // --- static wiring: main3d.ts ----------------------------------------------
 const main3d = readFileSync(main3dPath, 'utf8');
+const invSrc = readFileSync('src/renderer3d/inventory3d.ts', 'utf8'); // S10a: addItem logic lives here
 const html = readFileSync(htmlPath, 'utf8');
 const interior3d = readFileSync('src/renderer3d/interior3d.ts', 'utf8');
 const interior = readFileSync('src/interior.ts', 'utf8');
@@ -224,11 +225,13 @@ check('(b) wiring: FURN_LABEL_VI phủ đủ mọi loại container trong src/in
     const uniq = [...new Set(kinds)];
     return uniq.length > 0 && uniq.every((k) => new RegExp(`^  ${k}: '`, 'm').test(interior3d));
   })(), '');
-check('(c) wiring: addItem toast dùng overweightAddText (số kg sẽ có), không còn mẫu cũ hiện số kg hiện tại',
-  main3d.includes('showToast(overweightAddText(def.name, qty, def.weight, totalWeight(), cap));')
-  && !main3d.includes("showToast(`⚠️ Túi quá nặng (${totalWeight().toFixed(1)}/${cap.toFixed(1)} kg)!`);"), '');
-check('(c) wiring: điều kiện chặn addItem vẫn là vượt trần + 0.01 (vừa đúng giới hạn vẫn được)',
-  main3d.includes('if (totalWeight() + def.weight * qty > cap + 0.01) {'), '');
+check('(c) wiring: addItem toast dùng overweightAddText (số kg sẽ có), không còn mẫu cũ hiện số kg hiện tại (S10a: logic add trong inventory3d, toast trong host main3d)',
+  invSrc.includes('this.host.onOverweight(def.name, qty, def.weight, this.totalWeight(), cap);')
+  && main3d.includes('showToast(overweightAddText(name, qty, weight, currentKg, cap));')
+  && !main3d.includes("showToast(`⚠️ Túi quá nặng (${totalWeight().toFixed(1)}/${cap.toFixed(1)} kg)!`);")
+  && !invSrc.includes('Túi quá nặng (${'), '');
+check('(c) wiring: điều kiện chặn addItem vẫn là vượt trần + 0.01 (vừa đúng giới hạn vẫn được) (S10a)',
+  invSrc.includes('if (this.totalWeight() + def.weight * qty > cap + 0.01) {'), '');
 check('(d) wiring: debugGiveItem pre-check fitsWeight + toast chi tiết TRƯỚC addItem',
   (() => {
     const start = main3d.indexOf('function debugGiveItem(');
