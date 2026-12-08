@@ -86,6 +86,53 @@ export interface DogState {
   stuckT?: number;
   /** distance to the follow slot on the previous tick (stuck rescue) */
   lastD?: number;
+  /** Đang đi lượm đồ cho người chơi (loop13-dogfetch) — null khi
+   *  không lượm. Chỉ sống trong RAM: save KHÔNG ghi field này
+   *  (registerDogSave lược bỏ), load lại thì chó về đi theo bình
+   *  thường, không kẹt trạng thái lượm dở. */
+  fetch?: DogFetchState;
+  /** Phút game tuyệt đối khi được sai đi lượm tiếp (cooldown 1 giờ
+   *  game, tính từ lúc SAI ĐI — không phải lúc về). Có trong save
+   *  (mergeDogSave giữ lại, validate như hunger). */
+  fetchReadyAtAbsMin?: number;
+}
+
+/** Một lần đi lượm (loop13-dogfetch): chó chạy tới nguồn loot
+ *  ngoài trời (xác zombie chưa lục hết / thùng tiếp tế chưa mở),
+ *  lấy 1 món nhẹ vừa túi rồi mang về cho người chơi. */
+export interface DogFetchState {
+  /** 'go' = đang chạy tới nguồn, 'back' = đang mang đồ về */
+  phase: 'go' | 'back';
+  /** key nguồn loot: 'corpse:<id>' | 'supplydrop:<id>' */
+  key: string;
+  /** Nhãn nguồn hiển thị (vd 'Xác zombie (Dân thường)'). */
+  label: string;
+  /** Vị trí nguồn loot (m). */
+  tx: number;
+  tz: number;
+  /** Quận lúc sai đi — đổi quận giữa chừng thì hủy lượm (nguồn ở
+   *  quận cũ, chó đi theo người chơi sang quận mới). */
+  zone: string;
+  /** Món đã lấy (phase 'back'), qty luôn 1. */
+  itemId?: string;
+  /** Giây thật đã đi lượm (cả 2 chặng) — quá FETCH_TIMEOUT_SEC
+   *  thì bỏ về, không kẹt mãi sau tường. */
+  elapsed: number;
+}
+
+/** Một nguồn loot ngoài trời chó lượm được (host liệt kê, thuần
+ *  chỉ chọn) — xác chưa lục hết / thùng tiếp tế chưa mở, ngoài
+ *  footprint nhà (chó không vào được nhà), cùng quận, trong tầm. */
+export interface DogFetchSource {
+  key: string;
+  label: string;
+  x: number;
+  z: number;
+  /** Quận của nguồn (khóa loot đã tag zone) — đổi quận giữa chừng
+   *  thì hủy lượm. */
+  zone: string;
+  /** Khoảng cách từ người chơi (m) — sắp xếp gần trước. */
+  d: number;
 }
 
 export const DOG3D = {
@@ -141,6 +188,27 @@ export const DOG3D = {
   /** seconds with no progress toward the player before the
    *  stuck rescue teleports the dog to a walkable spot nearby */
   stuckRescueSec: 5,
+  /** loop13-dogfetch: sai chó đi lượm trong bán kính này từ người
+   *  chơi (m) — xác zombie / thùng tiếp tế ngoài trời. */
+  fetchRadius: 30,
+  /** loop13-dogfetch: cooldown giữa 2 lần sai (phút game). */
+  fetchCooldownMin: 60,
+  /** loop13-dogfetch: đói <= mức này thì không sai được (sắp bỏ
+   *  đi, cho ăn trước đã) — cùng ngưỡng cảnh báo "SẮP ĐÓI" ở modal
+   *  chó (hunger <= 24). */
+  fetchMinHunger: 25,
+  /** loop13-dogfetch: chó tới gần nguồn loot này thì coi là tới
+   *  (m) — slot đi theo của tickDog3D cách mục tiêu 2,6m, chó dừng
+   *  trong 0,6m quanh slot nên khoảng cách tới nguồn lúc tới là
+   *  2,0–3,2m; 3,5m cho chắc. */
+  fetchArriveDist: 3.5,
+  /** loop13-dogfetch: chó về gần người chơi này thì giao đồ (m) —
+   *  cùng lý do slot 2,6m như trên. */
+  fetchDeliverDist: 3.5,
+  /** loop13-dogfetch: quá từng này giây thật mà chưa xong 1 lần
+   *  lượm (cả 2 chặng) thì bỏ về — chó không kẹt mãi sau tường nhà
+   *  khi nguồn ở phía bên kia tường mà rescue không với tới. */
+  fetchTimeoutSec: 30,
 } as const;
 
 /** Stray names — a dog keeps its name for life (tamed or wild). */
@@ -216,7 +284,8 @@ export function feedTamedDog3D(dog: DogState): boolean {
 /** Release a tamed dog back to the wild (modal button): it stays
  *  in the current zone as a stray with an empty bag — the bag's
  *  contents go back to the player first (the caller moves them;
- *  this only flips the flags). Returns false when not tamed. */
+ *  this only flips the flags). Returns false when not tamed.
+ *  Đang đi lượm mà thả thì hủy lượm luôn (túi đã trả về trước). */
 export function releaseDog3D(dog: DogState): boolean {
   if (!dog.tamed) return false;
   dog.tamed = false;
@@ -224,6 +293,7 @@ export function releaseDog3D(dog: DogState): boolean {
   dog.hunger = DOG3D.hungerAfterLeaving;
   dog.state = 'wander';
   dog.bag = [];
+  dog.fetch = undefined;
   return true;
 }
 
@@ -259,6 +329,174 @@ export function dogBagRemove3D(bag: DogBagStack[], id: string, qty: number): num
   return n;
 }
 
+// --- đi lượm đồ (loop13-dogfetch) -------------------------------------------
+// Chó thuần chạy tới xác zombie chưa lục hết / thùng tiếp tế chưa
+// mở gần người chơi, lấy 1 món nhẹ vừa túi 4 kg rồi mang về.
+// Chỉ nguồn NGOÀI TRỜI mới lượm được: chó đi theo isBlocked =
+// footprint nhà + nước nên không bao giờ vào được trong nhà (kể cả
+// rescue — điểm rescue trong nhà cũng bị footprint chặn), vì vậy
+// tủ trong nhà KHÔNG phải mục tiêu lượm (host fetchSources chỉ liệt
+// kê xác/thùng ngoài trời, ngoài footprint). Món lấy là món NHẸ
+// NHẤT vừa chỗ trống còn lại trong túi chó (qty 1) — chó không
+// khuân được đồ nặng, đúng túi 4 kg.
+
+/** Lý do chưa sai được chó đi lượm (null = sai được). Dùng chung
+ *  cho [E] Shift, nút modal và lệnh sai — 1 chỗ quyết định, không
+ *  mỗi nơi 1 luật. */
+export function fetchBlockReason3D(dog: DogState, nowAbsMin: number, playerFloor: number): string | null {
+  if (!dog.alive || !dog.tamed) return 'chưa thuần';
+  if (dog.fetch) return 'đang đi lượm';
+  if (dog.hunger <= DOG3D.fetchMinHunger) return 'đói';
+  if (nowAbsMin < (dog.fetchReadyAtAbsMin ?? 0)) return 'đang nghỉ';
+  if (playerFloor > 0) return 'trên tầng';
+  return null;
+}
+
+/** Sai được chó đi lượm không (thuần + sống + không đang lượm +
+ *  đói > 25 + hết cooldown + người chơi ở tầng trệt). Túi chó còn
+ *  chỗ + có nguồn gần là việc của host (fetchSources), không nằm
+ *  ở đây — hàm này chỉ xét trạng thái chó + người chơi. */
+export function canFetch3D(dog: DogState, nowAbsMin: number, playerFloor: number): boolean {
+  return fetchBlockReason3D(dog, nowAbsMin, playerFloor) === null;
+}
+
+/** Chỗ trống còn lại trong túi chó (kg) — món lượm phải nhẹ hơn
+ *  hoặc bằng số này (qty 1). Không bao giờ âm (túi quá tải do save
+ *  cũ / cho tay thì tính là 0, không phải số âm). */
+export function fetchBagRoomKg3D(dog: DogState, weightOf: (id: string) => number): number {
+  return Math.max(0, DOG3D.bagCapKg - dogBagWeightKg3D(dog.bag, weightOf));
+}
+
+/** Chọn 1 món để chó lượm từ loot của nguồn: món NHẸ NHẤT mà 1
+ *  đơn vị vừa chỗ trống trong túi chó; bằng cân thì lấy món đứng
+ *  trước trong danh sách (roll order). Trả id món, null khi không
+ *  có món nào vừa (túi chó đầy / toàn đồ nặng). Chỉ chọn, không
+ *  trừ khỏi loot — caller (host) trừ + cho vào túi chó. */
+export function pickFetchItem3D(
+  items: readonly { id: string; qty: number }[],
+  weightOf: (id: string) => number,
+  bagRoomKg: number,
+): string | null {
+  let best: string | null = null;
+  let bestW = Infinity;
+  for (const st of items) {
+    if (st.qty <= 0) continue;
+    const w = weightOf(st.id);
+    if (w <= bagRoomKg + 1e-9 && w < bestW) {
+      bestW = w;
+      best = st.id;
+    }
+  }
+  return best;
+}
+
+/** Bắt đầu 1 lần đi lượm: chó chạy tới nguồn, cooldown 1 giờ game
+ *  tính từ lúc SAI ĐI (không phải lúc về — sai liên tục không được).
+ *  Caller đã kiểm tra canFetch3D + có nguồn (tryFetchCommand3D). */
+export function startFetch3D(dog: DogState, src: DogFetchSource, nowAbsMin: number): void {
+  dog.fetch = { phase: 'go', key: src.key, label: src.label, tx: src.x, tz: src.z, zone: src.zone, elapsed: 0 };
+  dog.fetchReadyAtAbsMin = nowAbsMin + DOG3D.fetchCooldownMin;
+}
+
+/** Hủy lần lượm đang dở (hết giờ / lên tầng / đổi quận / đói bỏ
+ *  đi / thả chó) — đồ đã lấy vẫn ở trong túi chó, không mất. */
+export function cancelFetch3D(dog: DogState): void {
+  dog.fetch = undefined;
+}
+
+export interface DogFetchCtx3D extends TickDogCtx3D {
+  /** Lấy 1 món nhẹ từ nguồn loot (host roll + trừ khỏi nguồn +
+   *  cho vào túi chó + lưu save). Trả id món đã lấy, null khi
+   *  nguồn trống / không còn món vừa túi. */
+  takeFromSource(dog: DogState, key: string): string | null;
+  /** Giao món chó đang mang cho người chơi: 'player' = vào túi
+   *  người (host trừ khỏi túi chó), 'bag' = túi người đầy, món ở
+   *  lại túi chó. */
+  deliverToPlayer(dog: DogState, itemId: string): 'player' | 'bag';
+  toast(msg: string): void;
+  /** Tên hiển thị của món (catalog ở main3d). */
+  itemName(id: string): string;
+}
+
+export interface DogFetchEvents3D extends TickDogEvents3D {
+  /** Lần lượm vừa kết thúc (thành công / hủy / hết giờ / chó
+   *  chết) — caller lưu save + bump version. */
+  fetchEnded: boolean;
+}
+
+/** Một bước của chó ĐANG ĐI LƯỢM (gọi thay tickDog3D trong
+ *  tickDogs khi dog.fetch còn hiệu lực). Chặng 'go': đi theo tới
+ *  nguồn loot (px/pz = vị trí nguồn — slot đi theo + rescue kẹt
+ *  của tickDog3D tự làm việc quanh nguồn); tới nơi thì lấy đồ qua
+ *  host rồi chuyển chặng 'back'. Chặng 'back': đi theo về chỗ
+ *  người chơi rồi giao đồ. Sủa báo zombie + zombie cắn chó vẫn
+ *  chạy như chó đi theo thường (tickDog3D làm hết) — chó lượm vẫn
+ *  sủa, vẫn bị cắn, vẫn chết được. Hết giờ thì hủy lượm, chó về
+ *  đi theo bình thường. */
+export function tickDogFetch3D(dog: DogState, dt: number, ctx: DogFetchCtx3D): DogFetchEvents3D {
+  const ev: DogFetchEvents3D = { bark: false, died: false, fetchEnded: false };
+  const f = dog.fetch;
+  if (!f) return ev;
+  // Chó đã chết trước tick này (tickDog3D trả về sớm mà không báo
+  // died cho chó chết sẵn): hủy lượm, báo died để worldSim xử lý
+  // xác chó như cũ. Chó chết TRONG tick thì step.died báo ở dưới.
+  if (!dog.alive) {
+    dog.fetch = undefined;
+    ev.died = true;
+    ev.fetchEnded = true;
+    return ev;
+  }
+  f.elapsed += dt;
+  if (f.elapsed > DOG3D.fetchTimeoutSec) {
+    dog.fetch = undefined;
+    ctx.toast(`🐕 ${dog.name} không tới được chỗ lượm — quay lại theo bạn.`);
+    ev.fetchEnded = true;
+    return ev;
+  }
+  if (f.phase === 'go') {
+    const step = tickDog3D(dog, dt, { ...ctx, px: f.tx, pz: f.tz });
+    ev.bark = step.bark;
+    ev.died = step.died;
+    if (step.died) {
+      dog.fetch = undefined;
+      ev.fetchEnded = true;
+      return ev;
+    }
+    if (Math.hypot(dog.x - f.tx, dog.z - f.tz) <= DOG3D.fetchArriveDist) {
+      const itemId = ctx.takeFromSource(dog, f.key);
+      if (!itemId) {
+        dog.fetch = undefined;
+        ctx.toast(`🐕 ${dog.name} tới nơi rồi nhưng không lượm được gì nhẹ vừa túi.`);
+        ev.fetchEnded = true;
+        return ev;
+      }
+      f.phase = 'back';
+      f.itemId = itemId;
+      f.elapsed = 0;
+      ctx.toast(`🐕 ${dog.name} đã lấy được ${ctx.itemName(itemId)} — đang mang về cho bạn!`);
+    }
+    return ev;
+  }
+  // phase 'back': về chỗ người chơi rồi giao đồ.
+  const step = tickDog3D(dog, dt, ctx);
+  ev.bark = step.bark;
+  ev.died = step.died;
+  if (step.died) {
+    dog.fetch = undefined;
+    ev.fetchEnded = true;
+    return ev;
+  }
+  if (Math.hypot(dog.x - ctx.px, dog.z - ctx.pz) <= DOG3D.fetchDeliverDist) {
+    const itemId = f.itemId ?? '';
+    const res = ctx.deliverToPlayer(dog, itemId);
+    dog.fetch = undefined;
+    ev.fetchEnded = true;
+    if (res === 'player') ctx.toast(`🐕 ${dog.name} mang về ${ctx.itemName(itemId)}!`);
+    else ctx.toast(`🐕 ${dog.name} mang về ${ctx.itemName(itemId)} nhưng túi bạn đầy — đồ vẫn ở trong túi chó, mở modal chó để lấy.`);
+  }
+  return ev;
+}
+
 // --- hourly hunger ----------------------------------------------------------
 
 /** One game-hour hunger tick for a tamed dog: −8 hunger. At 0 the
@@ -275,6 +513,9 @@ export function tickDogHunger3D(dog: DogState): 'left' | null {
     dog.feeds = 0;
     dog.hunger = DOG3D.hungerAfterLeaving;
     dog.state = 'wander';
+    // loop13-dogfetch: đói bỏ đi giữa lần lượm thì hủy lượm (túi
+    // đồ vẫn ở trên chó — thuần lại để lấy về, như cũ).
+    dog.fetch = undefined;
     return 'left';
   }
   return null;
@@ -550,6 +791,12 @@ export function mergeDogSave(
       seed: typeof e.seed === 'number' ? e.seed : Math.random() * 100,
       vx: 0,
       vz: 0,
+      // loop13-dogfetch: lần lượm dở KHÔNG load lại (fetch bị lược
+      // khỏi object mới này — chó về đi theo bình thường, không kẹt
+      // trạng thái); cooldown thì GIỮ (sai đi rồi save/load không
+      // reset được cooldown).
+      fetchReadyAtAbsMin: typeof e.fetchReadyAtAbsMin === 'number' && Number.isFinite(e.fetchReadyAtAbsMin) && e.fetchReadyAtAbsMin > 0
+        ? Math.floor(e.fetchReadyAtAbsMin) : 0,
     });
   }
   return out;
@@ -584,6 +831,14 @@ export interface DogInteractHost {
   toast(msg: string): void;
   /** syncHud + saveGame(true) sau mỗi hành động đổi state. */
   persist(): void;
+  /** Phút game tuyệt đối (nowAbsMin ở main3d) — cooldown lượm. */
+  nowAbsMin(): number;
+  /** Nguồn loot ngoài trời lượm được gần (x, z): xác chưa lục hết
+   *  + thùng tiếp tế chưa mở, ngoài footprint nhà, cùng quận, đã
+   *  sắp gần trước. Không có side effect (find/prompt gọi mỗi frame). */
+  fetchSources(x: number, z: number, radius: number): DogFetchSource[];
+  /** Bắt đầu 1 lần lượm (startFetch3D + bump dogVersion). */
+  startFetch(d: DogState, src: DogFetchSource): void;
 }
 
 /** Hành động [E] của chó — dùng chung cho entry registry và
@@ -617,11 +872,72 @@ export function tryDogInteract3D(ctx: InteractCtx): boolean {
   return true;
 }
 
+/** Sai chó đi lượm (loop13-dogfetch) — dùng chung cho entry
+ *  'dog-fetch' (Shift+[E]) và nút modal chó. Trả true khi đã xử lý
+ *  (sai đi / báo lý do không sai được); false khi không có chó ở
+ *  đây. Lý do chặn nào cũng toast rõ, không im lặng. */
+export function tryFetchCommand3D(ctx: InteractCtx): boolean {
+  const host = ctx.dog;
+  if (!host) return false;
+  const d = host.nearestDog(ctx.px, ctx.pz);
+  if (!d) return false;
+  const reason = fetchBlockReason3D(d, host.nowAbsMin(), ctx.floor);
+  if (reason) {
+    if (reason === 'đang đi lượm') host.toast(`🐕 ${d.name} đang đi lượm rồi!`);
+    else if (reason === 'đói') host.toast(`🐕 ${d.name} đang đói (Đói ${Math.round(d.hunger)}) — cho ăn Thịt tươi trước đã!`);
+    else if (reason === 'đang nghỉ') host.toast(`🐕 ${d.name} cần nghỉ một lúc đã rồi mới sai đi lượm tiếp.`);
+    else if (reason === 'trên tầng') host.toast(`🐕 ${d.name} không leo cầu thang được — xuống tầng trệt đã!`);
+    else host.toast(`🐕 ${d.name} chưa thuần — thuần hóa trước đã!`);
+    return true;
+  }
+  if (fetchBagRoomKg3D(d, host.itemWeight) <= 0) {
+    host.toast(`🐕 Túi của ${d.name} đã đầy (${DOG3D.bagCapKg} kg) — lấy bớt đồ ra trước đã!`);
+    return true;
+  }
+  const srcs = host.fetchSources(ctx.px, ctx.pz, DOG3D.fetchRadius);
+  if (srcs.length === 0) {
+    host.toast(`🐕 Không có xác zombie hay thùng tiếp tế nào chưa lục trong ${DOG3D.fetchRadius}m quanh đây để sai ${d.name} đi lượm.`);
+    return true;
+  }
+  host.startFetch(d, srcs[0]);
+  host.toast(`🐕 ${d.name} chạy đi lượm ${srcs[0].label}!`);
+  host.persist();
+  return true;
+}
+
 /** Đăng ký entry 'dog' vào registry [E] (gọi 1 lần ở boot trong
  *  main3d.ts, thay cho entry inline cũ trong registerAllInteracts).
  *  Priority 15, radius DOG3D.interactReach, group 'companion' —
- *  giữ nguyên thứ tự thật (sau npc 10, trước bunker 20). */
+ *  giữ nguyên thứ tự thật (sau npc 10, trước bunker 20).
+ *
+ *  loop13-dogfetch: thêm entry 'dog-fetch' (priority 14) — Shift+[E]
+ *  để sai chó đi lượm. KHÔNG để plain [E] sai chó: [E] thường phải
+ *  mở modal chó (đường duy nhất cho ăn / quản túi chó); nếu entry
+ *  lượm thắng plain [E] thì người chơi không cho chó ăn được nữa.
+ *  Shift+[E] là mẫu đã có (cửa sổ kính vỡ: Shift+[E] dọn mảnh).
+ *  Entry lượm chỉ match khi giữ Shift + sai được + có nguồn gần —
+ *  không giữ Shift thì entry 'dog' thắng như cũ. */
 export function registerDogInteracts(): void {
+  registerInteract({
+    id: 'dog-fetch', priority: 14, group: 'companion', radius: DOG3D.interactReach,
+    find: (ctx) => {
+      const host = ctx.dog;
+      if (!host || !ctx.shiftHeld) return null;
+      const d = host.nearestDog(ctx.px, ctx.pz);
+      if (!d) return null;
+      if (fetchBlockReason3D(d, host.nowAbsMin(), ctx.floor) !== null) return null;
+      if (fetchBagRoomKg3D(d, host.itemWeight) <= 0) return null;
+      const srcs = host.fetchSources(ctx.px, ctx.pz, DOG3D.fetchRadius);
+      if (srcs.length === 0) return null;
+      return { id: `dog-fetch:${d.id}`, dist: Math.hypot(d.x - ctx.px, d.z - ctx.pz), data: { dog: d, source: srcs[0] } };
+    },
+    prompt: (t, _ctx) => {
+      const data = t.data as { dog: DogState; source: DogFetchSource };
+      return `🐕 [E] Sai ${data.dog.name} đi lượm ${data.source.label}`;
+    },
+    canAct: () => true,
+    act: (_t, ctx) => { tryFetchCommand3D(ctx); },
+  });
   registerInteract({
     id: 'dog', priority: 15, group: 'companion', radius: DOG3D.interactReach,
     find: (ctx) => {
@@ -636,8 +952,16 @@ export function registerDogInteracts(): void {
       if (!host) return null;
       const nearDog = host.nearestDog(ctx.px, ctx.pz);
       if (!nearDog) return null;
+      // loop13-dogfetch: chó thuần + sai được + có nguồn gần thì
+      // gợi ý Shift+[E] ngay trong prompt thường (không giữ Shift
+      // thì prompt này thắng, entry lượm không tranh).
+      const fetchHint = nearDog.tamed && !nearDog.fetch
+        && fetchBlockReason3D(nearDog, host.nowAbsMin(), ctx.floor) === null
+        && fetchBagRoomKg3D(nearDog, host.itemWeight) > 0
+        && host.fetchSources(ctx.px, ctx.pz, DOG3D.fetchRadius).length > 0
+        ? ' · Shift+[E] sai đi lượm' : '';
       return nearDog.tamed
-        ? `🐕 [E] ${nearDog.name} (Máu ${nearDog.hp}/${DOG3D.hpMax} · Đói ${Math.round(nearDog.hunger)} · Túi ${dogBagWeightKg3D(nearDog.bag, host.itemWeight).toFixed(1)}/${DOG3D.bagCapKg} kg)`
+        ? `🐕 [E] ${nearDog.name} (Máu ${nearDog.hp}/${DOG3D.hpMax} · Đói ${Math.round(nearDog.hunger)} · Túi ${dogBagWeightKg3D(nearDog.bag, host.itemWeight).toFixed(1)}/${DOG3D.bagCapKg} kg)${fetchHint}`
         : ctx.countItem('raw_meat') > 0
           ? `🐕 [E] Cho ${nearDog.name} ăn Thịt tươi để thuần hóa (${nearDog.feeds}/${DOG3D.maxFeeds} lần · tỉ lệ ${Math.round(tameChance3D(nearDog.feeds + 1) * 100)}%)`
           : `🐕 Chó hoang ${nearDog.name} — cần Thịt tươi để thuần hóa (30% lần đầu, +20%/lần)`;
@@ -689,7 +1013,10 @@ export interface DogSaveHost {
 export function registerDogSave(): void {
   registerSaveFragment({
     id: 'dogs', keys: ['dogs'], phase: 'main',
-    save: (ctx: SaveCtx) => ({ dogs: ctx.dogs!.dogs() }),
+    // loop13-dogfetch: lược field `fetch` khỏi save (lần lượm dở
+    // không load lại — mergeDogSave cũng lược nó; chỉ cooldown
+    // fetchReadyAtAbsMin là được giữ, đã validate trong merge).
+    save: (ctx: SaveCtx) => ({ dogs: ctx.dogs!.dogs().map((d) => ({ ...d, fetch: undefined })) }),
     restore: (data, ctx) => {
       const h = ctx.dogs!;
       if (Array.isArray(data.dogs)) {

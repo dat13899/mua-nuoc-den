@@ -19,7 +19,7 @@ import {
   pickAnimalSpawn3D, rabbitCountForDay3D,
   type AnimalKind3D,
 } from './animals3d';
-import { DOG3D, tickDog3D, type DogState } from './dog3d';
+import { DOG3D, cancelFetch3D, tickDog3D, tickDogFetch3D, type DogState, type TickDogEvents3D } from './dog3d';
 import { advancePlots, isMature3D, type Plot3D } from './farming3d';
 import {
   advanceTraps, tickTrapDay, TRAP_KIND_NAME_3D,
@@ -60,6 +60,14 @@ export interface WorldSimHost {
   syncDogMesh(d: DogState, elapsed: number): void;
   /** Tên hiển thị của món đồ (catalog ITEMS trong main3d). */
   itemName(id: string): string;
+  /** loop13-dogfetch: chó lấy 1 món nhẹ từ nguồn loot ngoài trời
+   *  (xác/thùng): host roll + trừ khỏi nguồn + cho vào túi chó +
+   *  lưu save. Trả id món đã lấy, null khi không lấy được. */
+  fetchTake(d: DogState, key: string): string | null;
+  /** loop13-dogfetch: giao món chó mang về cho người chơi:
+   *  'player' = vào túi người (host trừ khỏi túi chó), 'bag' =
+   *  túi người đầy, món ở lại túi chó. */
+  deliverFetch(d: DogState, itemId: string): 'player' | 'bag';
   closeAllModals(): void;
   syncHud(): void;
   saveGame(silent?: boolean): void;
@@ -275,13 +283,46 @@ export class WorldSim {
         const st = sim.interiorMgr.getStairwell(map, sim.state.currentBuilding);
         if (st) { followX = st.x; followZ = st.y; }
       }
-      const ev = tickDog3D(d, dt, {
-        px: followX,
-        pz: followZ,
-        zombies: sim.zombies,
-        zombieIndex: sim.zombieIndex, // O2a: chó tìm zombie gần nhất qua index, không quét toàn mảng
-        isBlocked: (x, z) => this.host.hitBuilding(x, z) || this.host.inWater(x, z),
-      });
+      // loop13-dogfetch: chó đang đi lượm thì tickDogFetch3D lái
+      // (đi tới nguồn → lấy đồ → mang về); sủa/cắn/chết vẫn chạy
+      // như chó đi theo thường (bark/died xử lý chung dưới đây).
+      // Lượm chỉ chạy khi chó còn thuần + người ở tầng trệt + cùng
+      // quận với nguồn — không thì hủy lượm, về đi theo bình thường
+      // (đồ đã lấy vẫn ở trong túi chó, không mất).
+      let ev: TickDogEvents3D;
+      let fetchEnded = false;
+      if (d.fetch && d.tamed && sim.playerFloor === 0 && d.fetch.zone === sim.state.zoneSlug) {
+        const fev = tickDogFetch3D(d, dt, {
+          px: sim.player.x,
+          pz: sim.player.z,
+          zombies: sim.zombies,
+          zombieIndex: sim.zombieIndex,
+          isBlocked: (x, z) => this.host.hitBuilding(x, z) || this.host.inWater(x, z),
+          takeFromSource: (dd, key) => this.host.fetchTake(dd, key),
+          deliverToPlayer: (dd, itemId) => this.host.deliverFetch(dd, itemId),
+          toast: (m) => this.host.showToast(m),
+          itemName: (id) => this.host.itemName(id),
+        });
+        ev = fev;
+        fetchEnded = fev.fetchEnded;
+      } else {
+        if (d.fetch) {
+          const why = !d.tamed
+            ? ''
+            : sim.playerFloor > 0
+              ? `🐕 ${d.name} không leo cầu thang được — hủy lượm.`
+              : `🐕 ${d.name} đổi quận giữa chừng — hủy lượm.`;
+          cancelFetch3D(d);
+          if (why) this.host.showToast(why);
+        }
+        ev = tickDog3D(d, dt, {
+          px: followX,
+          pz: followZ,
+          zombies: sim.zombies,
+          zombieIndex: sim.zombieIndex, // O2a: chó tìm zombie gần nhất qua index, không quét toàn mảng
+          isBlocked: (x, z) => this.host.hitBuilding(x, z) || this.host.inWater(x, z),
+        });
+      }
       if (ev.bark) {
         this.host.playBark();
         sim.combat.alert(d.x, d.z, DOG3D.barkPullRadius);
@@ -311,6 +352,13 @@ export class WorldSim {
         continue;
       }
       this.host.syncDogMesh(d, elapsed);
+      // loop13-dogfetch: lần lượm vừa kết thúc (thành công / hủy /
+      // hết giờ) thì lưu ngay — trạng thái fetch + cooldown không
+      // chờ kỳ autosave 20s (lấy/giao đồ đã tự lưu trong host).
+      if (fetchEnded) {
+        sim.dogVersion++;
+        this.host.saveGame(true);
+      }
     }
   }
 }

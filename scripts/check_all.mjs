@@ -456,6 +456,17 @@ if (dog3d.status !== 0) {
   failed = true;
   console.log(`!! check_dog3d.mjs FAILED (exit ${dog3d.status})`);
 }
+// Chó thuần tha đồ (loop13-dogfetch): Shift+[E] sai chó đi lượm xác
+// chưa lục / thùng chưa mở trong 30m, lấy 1 món nhẹ vừa túi 4 kg,
+// mang về cho người chơi (vào túi nếu vừa, không thì ở lại túi
+// chó); đang lượm vẫn sủa/đói/chết được, save/load hủy lượm dở.
+// Fail-on-old: FAILS on master 8fdb5ee (no fetch in dog3d.ts).
+console.log('\n=== check_dogfetch3d.mjs ===');
+const dogfetch3d = spawnSync(process.execPath, ['scripts/check_dogfetch3d.mjs'], { stdio: 'inherit' });
+if (dogfetch3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_dogfetch3d.mjs FAILED (exit ${dogfetch3d.status})`);
+}
 // Dấu map cho NPC đã chiêu mộ + thương nhân (loop11-npcmarkers):
 // NPC chiêu mộ = chấm xanh lá #2ecc71 hình thoi, thương nhân = chấm
 // cam #ff8c1a hình vuông trên map [M] (phân biệt với chấm đỏ zombie

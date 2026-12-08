@@ -1141,6 +1141,40 @@ export class Autotest3D {
     if (d.bag.some((st) => st.id === 'canned_food')) { this.h.closeAllModals(); return atFail('bấm Lấy mà túi chó vẫn còn Đồ hộp'); }
     if (this.h.countItem('canned_food') !== cannedBefore) { this.h.closeAllModals(); return atFail('lấy đồ khỏi túi chó mà túi bạn không nhận lại Đồ hộp'); }
     this.h.closeAllModals();
+    // loop13-dogfetch: sai chó đi lượm — đặt 1 xác test có 1 chai
+    // nước ở chỗ đi được cách người chơi ~8m (ngoài nhà, trong
+    // 30m), giữ Shift rồi bấm E: prompt phải có "lượm", chó chạy
+    // tới xác, lấy chai nước, chạy về, túi người +1 chai. Lái
+    // tickDogs trực tiếp như chặng đi theo (headless ~1 fps).
+    await this.autotestTeleport(this.h.state.zoneSlug, d.x + 1.5, d.z, 'chó thuần');
+    d.hunger = 100;
+    const waterBefore = this.h.countItem('water_bottle');
+    const spotF = this.h.debug.debugFindWalkable(this.sim.currentMap!, this.sim.player.x + 8, this.sim.player.z) ?? { x: this.sim.player.x + 8, z: this.sim.player.z };
+    const testCorpse: Corpse3D = { id: 999001, x: spotF.x, z: spotF.z, dayDied: this.h.state.day, role: 'civilian', loot: [{ id: 'water_bottle', qty: 1 }], zone: this.h.state.zoneSlug };
+    this.h.corpses.push(testCorpse);
+    this.h.keys.add('ShiftLeft');
+    await this.autotestFrames(2);
+    const fetchPrompt = this.autotestPrompt();
+    if (!/lượm/.test(fetchPrompt)) {
+      this.h.keys.delete('ShiftLeft');
+      const ci0 = this.h.corpses.indexOf(testCorpse);
+      if (ci0 >= 0) this.h.corpses.splice(ci0, 1);
+      return atFail(`giữ Shift cạnh chó thuần + xác 8m mà prompt là "${fetchPrompt}" (mong đợi "lượm")`);
+    }
+    this.h.tryInteractE();
+    await this.autotestFrames(2);
+    this.h.keys.delete('ShiftLeft');
+    if (!d.fetch) return atFail(`Shift+[E] mà chó không đi lượm (toast: "${this.autotestLastToast()}")`);
+    let fetched = false;
+    for (let i = 0; i < 600 && d.fetch; i++) {
+      this.h.worldSim.tickDogs(0.05, i * 0.05);
+      if (!d.fetch) { fetched = true; break; }
+    }
+    await this.autotestFrames(2);
+    const ciF = this.h.corpses.indexOf(testCorpse);
+    if (ciF >= 0) this.h.corpses.splice(ciF, 1);
+    if (!fetched) return atFail('chó đi lượm 30 giây game mà chưa về (kẹt đường / timeout 30 giây thật)');
+    if (this.h.countItem('water_bottle') !== waterBefore + 1) return atFail(`chó lượm về mà túi bạn không +1 chai nước (trước ${waterBefore}, sau ${this.h.countItem('water_bottle')}, túi chó còn: ${JSON.stringify(d.bag)})`);
     // Sủa: đứng cạnh chó rồi đặt 1 zombie cách chó 5m (trong 18m),
     // chó phải sủa 1 lần (teleport TRƯỚC khi đặt zombie — teleport
     // có thể load lại zone và xóa zombie test). Toast chỉ sống
@@ -1169,7 +1203,7 @@ export class Autotest3D {
     await this.autotestFrames(3);
     if (d.tamed) return atFail('tua 13 giờ game (đói 100 − 104) mà chó thuần vẫn chưa bỏ đi');
     if (!/bỏ đi vì đói/.test(leaveToast) && !this.sim.dogs.includes(d)) return atFail(`chó bỏ đi mà không có toast báo (toast: "${leaveToast}")`);
-    return atOk(`thuần sau ${feeds} lần cho ăn, đi theo (${distBefore.toFixed(1)}m → ${distAfter.toFixed(1)}m), túi 4 kg gửi/lấy đúng, sủa báo zombie, theo qua Phố Cổ, đói 0 bỏ đi`);
+    return atOk(`thuần sau ${feeds} lần cho ăn, đi theo (${distBefore.toFixed(1)}m → ${distAfter.toFixed(1)}m), túi 4 kg gửi/lấy đúng, Shift+[E] sai đi lượm xác 8m mang về +1 chai nước, sủa báo zombie, theo qua Phố Cổ, đói 0 bỏ đi`);
   }
 
   /** Pillar A1: rig khớp + zombie 3 phần + lén lút [Ctrl] (toggle).

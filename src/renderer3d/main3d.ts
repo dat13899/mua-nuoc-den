@@ -79,10 +79,11 @@ import {
   type AnimalCarcass3D, type AnimalKind3D, type AnimalSaveHost, type ButcherInteractHost, type PlacedAnimalSave, type PlacedCarcassSave } from './animals3d';
 // loop10-dog: chó đồng hành thuần hóa bằng Thịt tươi (pure module).
 import {
-  DOG3D, dogBagAdd3D, dogBagRemove3D, dogBagWeightKg3D,
-  feedDog3D, feedTamedDog3D, newDog3D, registerDogHourly, registerDogInteracts, registerDogSave, releaseDog3D,
+  DOG3D, dogBagAdd3D, dogBagRemove3D, dogBagWeightKg3D, fetchBagRoomKg3D, fetchBlockReason3D,
+  feedDog3D, feedTamedDog3D, newDog3D, pickFetchItem3D, registerDogHourly, registerDogInteracts, registerDogSave, releaseDog3D,
+  startFetch3D, tryFetchCommand3D,
   wildDogCountForZone,
-  type DogHourlyHost, type DogInteractHost, type DogSaveHost, type DogState,
+  type DogFetchSource, type DogHourlyHost, type DogInteractHost, type DogSaveHost, type DogState,
 } from './dog3d';
 import { Coop3DManager, initMobileTouch3D } from './mobileAndCoop3d';
 import { playBark, playGunshot, playHitThud, playHurt, playLootChime, playMeleeSwing } from './sfx3d';
@@ -124,7 +125,8 @@ import {
 // thiết kế mới không phải vanilla).
 import {
   ALARM3D, CORPSE3D, advanceGameClock,
-  alarmShouldReEmit, corpseRoleLabel3D, corpsesForZone, houseHasAlarm,
+  alarmShouldReEmit, corpseAgeDays, corpseLootForAge, corpseRoleLabel3D, corpsesForZone, houseHasAlarm,
+  isCorpseExpired,
   purgeExpiredCorpses, registerAlarmInteracts,
   registerCorpseInteracts, registerPillar2Save, ringingAlarmForHouse,
   rollCorpseLoot, rollZombieRole,
@@ -2245,6 +2247,8 @@ const worldSimHost: WorldSimHost = {
     if (ring) ring.visible = d.tamed;
   },
   itemName: (id) => ITEMS[id]?.name ?? id,
+  fetchTake: (d, key) => fetchTakeFromSource(d, key),
+  deliverFetch: (d, itemId) => deliverFetchToPlayer(d, itemId),
   closeAllModals,
   syncHud,
   saveGame,
@@ -4141,6 +4145,116 @@ function nearestDog(): DogState | undefined {
   return best;
 }
 
+// --- Dog fetch (loop13-dogfetch) -------------------------------------------
+// Nguồn lượm của chó: xác zombie chưa lục hết + thùng tiếp tế chưa
+// mở, NGOÀI TRỜI, cùng quận, trong DOG3D.fetchRadius từ người chơi.
+// Tủ trong nhà KHÔNG lượm được: chó đi theo isBlocked = footprint
+// nhà + nước nên không vào được trong nhà (kể cả rescue — điểm
+// rescue trong nhà cũng bị footprint chặn), vì vậy host chỉ liệt kê
+// nguồn ngoài footprint. Xác trong nhà (zombie chết trong nhà) cũng
+// bị loại bằng cùng 1 kiểm tra.
+
+/** Nguồn lượm gần (x, z), sắp gần trước. Không có side effect
+ *  (find/prompt [E] gọi mỗi frame) — chỉ đọc loot, không roll. */
+function fetchSourcesNear(x: number, z: number, radius: number): DogFetchSource[] {
+  if (!currentMap) return [];
+  const out: DogFetchSource[] = [];
+  for (const c of corpses) {
+    if (c.zone !== state.zoneSlug || isCorpseExpired(c.dayDied, state.day)) continue;
+    const d = Math.hypot(c.x - x, c.z - z);
+    if (d > radius) continue;
+    if (hitBuildingFast(currentMap, c.x, c.z)) continue;
+    // Xác thối theo ngày: đồ ăn ôi từ ngày 2, còn 1 nửa từ ngày 3 —
+    // xác không còn gì (sau lọc tuổi) thì không phải nguồn.
+    if (corpseLootForAge(c.loot, corpseAgeDays(c.dayDied, state.day)).length === 0) continue;
+    out.push({ key: `corpse:${c.id}`, label: `Xác zombie (${corpseRoleLabel3D(c.role)})`, x: c.x, z: c.z, zone: c.zone, d });
+  }
+  for (const c of supplyDrops) {
+    if (c.zone !== state.zoneSlug || c.opened || c.loot.length === 0) continue;
+    const d = Math.hypot(c.x - x, c.z - z);
+    if (d > radius) continue;
+    if (hitBuildingFast(currentMap, c.x, c.z)) continue;
+    out.push({ key: `supplydrop:${c.id}`, label: `Thùng tiếp tế (${c.area})`, x: c.x, z: c.z, zone: c.zone, d });
+  }
+  out.sort((a, b) => a.d - b.d);
+  return out;
+}
+
+/** Chó lấy 1 món nhẹ từ nguồn (gọi khi chó tới nơi — tickDogFetch3D
+ *  chặng 'go'). Trả id món đã lấy (qty 1), null khi nguồn trống /
+ *  không còn món vừa túi chó. Thứ tự an toàn: chọn món → cho vào
+ *  túi chó TRƯỚC → mới trừ khỏi nguồn (cho vào túi thất bại thì
+ *  nguồn nguyên vẹn, không mất đồ). Lấy xong mà nguồn hết đồ thì
+ *  dọn nguồn như khi người chơi lục hết (xác biến mất / thùng đánh
+ *  dấu đã mở) + xóa cache modal cũ để lần mở sau đọc từ nguồn. */
+function fetchTakeFromSource(d: DogState, key: string): string | null {
+  const weightOf = (id: string): number => ITEMS[id]?.weight ?? 0.2;
+  const room = fetchBagRoomKg3D(d, weightOf);
+  if (room <= 0) return null;
+  const corpseMatch = /^corpse:(\d+)$/.exec(key);
+  if (corpseMatch) {
+    const c = corpses.find((cc) => cc.id === Number(corpseMatch[1]));
+    if (!c || c.zone !== state.zoneSlug) return null;
+    c.loot = corpseLootForAge(c.loot, corpseAgeDays(c.dayDied, state.day));
+    const itemId = pickFetchItem3D(c.loot, weightOf, room);
+    if (!itemId) return null;
+    if (!dogBagAdd3D(d.bag, itemId, 1, weightOf)) return null;
+    const st = c.loot.find((s) => s.id === itemId);
+    if (st) {
+      st.qty -= 1;
+      if (st.qty <= 0) c.loot.splice(c.loot.indexOf(st), 1);
+    }
+    containerLootCache.delete(key);
+    if (c.loot.length === 0) {
+      corpses.splice(corpses.indexOf(c), 1);
+      refreshCorpseVisuals();
+    }
+    dogVersion++;
+    saveGame(true);
+    return itemId;
+  }
+  const dropMatch = /^supplydrop:(\d+)$/.exec(key);
+  if (dropMatch) {
+    const crate = supplyDrops.find((cc) => cc.id === Number(dropMatch[1]));
+    if (!crate || crate.opened || crate.loot.length === 0) return null;
+    const itemId = pickFetchItem3D(crate.loot, weightOf, room);
+    if (!itemId) return null;
+    if (!dogBagAdd3D(d.bag, itemId, 1, weightOf)) return null;
+    const st = crate.loot.find((s) => s.id === itemId);
+    if (st) {
+      st.qty -= 1;
+      if (st.qty <= 0) crate.loot.splice(crate.loot.indexOf(st), 1);
+    }
+    containerLootCache.delete(key);
+    if (crate.loot.length === 0) {
+      openSupplyDrop(crate);
+      refreshSupplyDropVisuals();
+    }
+    dogVersion++;
+    saveGame(true);
+    return itemId;
+  }
+  return null;
+}
+
+/** Giao món chó mang về cho người chơi (gọi khi chó về tới nơi —
+ *  tickDogFetch3D chặng 'back'). 'player' = vào túi người (trừ
+ *  khỏi túi chó + spoil clock như khi tự lục được); 'bag' = túi
+ *  người đầy, món ở lại túi chó (lấy ở modal chó). */
+function deliverFetchToPlayer(d: DogState, itemId: string): 'player' | 'bag' {
+  if (inv.add(itemId, 1)) {
+    dogBagRemove3D(d.bag, itemId, 1);
+    // loop7-seasonal: mùa nồm thì đồ lục được đã "cũ" sẵn 1 ngày,
+    // như khi tự tay lục (xem handler Lấy trong renderLootModal).
+    if (isHumidSeasonDay(state.day)) noteAcquired3D(cookingSpoil, itemId, state.day - 1);
+    dogVersion++;
+    syncHud();
+    saveGame(true);
+    return 'player';
+  }
+  return 'bag';
+}
+
 /** Pick a stray spawn spot: a road point ≥30 m from the player,
  *  not in a building / water (same road-point trick as the NPC
  *  spawn). Null when the map has no acceptable spot — the zone
@@ -4213,6 +4327,39 @@ function renderDogModal(): void {
   const feedBtn = document.getElementById('btn-dog-feed') as HTMLButtonElement;
   feedBtn.disabled = countItem('raw_meat') <= 0;
   feedBtn.textContent = `🍖 Cho ăn Thịt tươi (+${DOG3D.hungerFeedRestore} Đói) — có ${countItem('raw_meat')}`;
+  // loop13-dogfetch: nút sai đi lượm — cùng luật với entry Shift+[E]
+  // (fetchBlockReason3D), nhãn ghi rõ nguồn gần nhất sẽ lượm.
+  // Guard null: index.html không hash như JS — người chơi giữ bản
+  // HTML cache cũ (chưa có nút này) mà JS mới thì modal vẫn mở
+  // được, chỉ thiếu nút lượm (Shift+[E] vẫn chạy).
+  const fetchBtn = document.getElementById('btn-dog-fetch') as HTMLButtonElement | null;
+  if (fetchBtn) {
+    const fetchReason = fetchBlockReason3D(d, nowAbsMin(), playerFloor);
+    const fetchRoom = fetchBagRoomKg3D(d, (id) => ITEMS[id]?.weight ?? 0.2);
+    const fetchSrc = !fetchReason && fetchRoom > 0 ? fetchSourcesNear(player.x, player.z, DOG3D.fetchRadius)[0] ?? null : null;
+    if (d.fetch) {
+      fetchBtn.disabled = true;
+      fetchBtn.textContent = `🐕 ${d.name} đang đi lượm...`;
+    } else if (fetchReason === 'đói') {
+      fetchBtn.disabled = true;
+      fetchBtn.textContent = '🐕 Chó đang đói — cho ăn trước đã';
+    } else if (fetchReason === 'đang nghỉ') {
+      fetchBtn.disabled = true;
+      fetchBtn.textContent = '🐕 Chó cần nghỉ một lúc đã';
+    } else if (fetchReason === 'trên tầng') {
+      fetchBtn.disabled = true;
+      fetchBtn.textContent = '🐕 Chó không leo cầu thang được';
+    } else if (fetchRoom <= 0) {
+      fetchBtn.disabled = true;
+      fetchBtn.textContent = '🐕 Túi chó đã đầy';
+    } else if (!fetchSrc) {
+      fetchBtn.disabled = true;
+      fetchBtn.textContent = '🐕 Sai đi lượm (không có xác/thùng gần đây)';
+    } else {
+      fetchBtn.disabled = false;
+      fetchBtn.textContent = `🐕 Sai đi lượm ${fetchSrc.label}`;
+    }
+  }
   const playerList = document.getElementById('dog-player-list')!;
   playerList.innerHTML = inv.stacks.length === 0
     ? '<div style="color:#8fa0b0;font-size:12.5px;padding:10px 0;">Túi bạn đang trống.</div>'
@@ -4248,6 +4395,15 @@ modalDog.addEventListener('click', (e) => {
     showToast(`🍖 ${d.name} ăn thịt (+${DOG3D.hungerFeedRestore} Đói → ${Math.round(d.hunger)}/100).`);
     renderDogModal();
     syncHud(); saveGame(true);
+    return;
+  }
+  // loop13-dogfetch: sai chó đi lượm từ modal — cùng lệnh với
+  // Shift+[E] (tryFetchCommand3D), modal đóng lại để thấy chó chạy đi.
+  if (t.id === 'btn-dog-fetch') {
+    if (tryFetchCommand3D(buildInteractCtx())) {
+      closeAllModals();
+      activeDog = null;
+    }
     return;
   }
   if (t.id === 'btn-dog-release') {
@@ -4441,6 +4597,9 @@ const dogHost: DogInteractHost = {
   chime: () => playLootChime(),
   toast: (msg) => showToast(msg),
   persist: () => { syncHud(); saveGame(true); },
+  nowAbsMin: () => nowAbsMin(),
+  fetchSources: (x, z, radius) => fetchSourcesNear(x, z, radius),
+  startFetch: (d, src) => { startFetch3D(d, src, nowAbsMin()); dogVersion++; },
 };
 
 /** S6b: host xe cho entry 'vehicle' (vehicles3d.ts) — bind 1 lần
