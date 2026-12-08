@@ -127,6 +127,11 @@ export function rollContainerLoot(
     // loop7-seasonal: đồ khô ×mDry (nồm ×1.3, mưa ×0.8).
     if (hit(0.25 * mDry)) push('rice', 1);
     if (hit(0.2 * mDry)) push('noodles', 1);
+    // feat-hanoifood: bánh phở/bún khô + bánh mì tươi trong bếp —
+    // nguyên liệu món Hà Nội, cùng hệ số đồ khô mùa (×mDry).
+    if (hit(0.15 * mDry)) push('rice_noodles', 1);
+    if (hit(0.15 * mDry)) push('rice_vermicelli', 1);
+    if (hit(0.12)) push('bread', 1);
     // loop7-seasonal: cà-phê ×mCoffee (lạnh ×1.8, mưa ×0.7).
     if (hit(0.15 * mCoffee)) push('coffee', 1);
     if (hit(0.12)) push('beer', 1);
@@ -167,7 +172,7 @@ export function rollContainerLoot(
   // in ~1 of 8 containers, so farming/fishing can start from loot
   // instead of only from the debug panel. Seeds are NOT food/drink,
   // so the kitchen guarantees above are unaffected.
-  const SEED_IDS = ['seed_cabbage', 'seed_carrot', 'seed_potato', 'seed_tomato'] as const;
+  const SEED_IDS = ['seed_cabbage', 'seed_carrot', 'seed_potato', 'seed_tomato', 'seed_herbs'] as const;
   if (hit(0.12)) push(SEED_IDS[Math.floor(rnd() * SEED_IDS.length)], 1);
   if (hit(0.1)) push('worm', 1 + (hit(0.5) ? 1 : 0));
   // Common rolls (every kind). Food/drink are slightly more common

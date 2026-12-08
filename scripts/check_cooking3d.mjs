@@ -79,7 +79,7 @@ const {
   burnCampfire3D, campfireHoursLeft3D, campfireLowFuelDue3D, campfireNoiseDue3D,
   campfireLit3D, canCook3D, nearestLitCampfire3D, newCampfire3D, noteAcquired3D,
   noteTaintedDish3D, pruneSpoilMap3D, pruneTaintedDishes3D, refuelCampfire3D,
-  resolveVeg3D, spoilStage3D, spoilSuffix3D, spoiledEat3D, rawMeatPoisons3D,
+  resolveVeg3D, recipeNeedsText3D, spoilStage3D, spoilSuffix3D, spoiledEat3D, rawMeatPoisons3D,
   nearCampfireWarmth3D, taintedDishEat3D, worstIngredientStage3D,
   tryCampfireInteract3D,
 } = M;
@@ -277,18 +277,23 @@ check('campfire: cook reach 4.5m', CAMPFIRE3D.cookReach === 4.5, CAMPFIRE3D.cook
 }
 
 // --- recipes ----------------------------------------------------------------
-check('recipes: 5 (grilled meat/fish, soup, stew, grilled mushroom)', COOK_RECIPES_3D.length === 5, COOK_RECIPES_3D.map((r) => r.id).join());
+check('recipes: 10 (5 old + 5 Hanoi: pho_ga/bun_cha/banh_mi/com_rang/canh_chua)', COOK_RECIPES_3D.length === 10, COOK_RECIPES_3D.map((r) => r.id).join());
 check('recipes: every dish takes 10 game-minutes', COOK_RECIPES_3D.every((r) => r.minutes === 10), '');
 // loop4-forage: nấm độc nướng chín thành an toàn (món thứ 5).
 check('recipes: grilled mushroom needs a toxic mushroom, makes cooked_mushroom, +25 XP',
   COOK_RECIPES_3D.find((r) => r.id === 'grilled_mushroom').needs.join() === 'mushroom_toxic' &&
   COOK_RECIPES_3D.find((r) => r.id === 'grilled_mushroom').makes === 'cooked_mushroom' &&
   COOK_RECIPES_3D.find((r) => r.id === 'grilled_mushroom').xp === 25, '');
-check('recipes: XP 25/25/30/40',
+check('recipes: XP 25/25/30/40 + Hanoi 50/45/40/40/45',
   COOK_RECIPES_3D.find((r) => r.id === 'grilled_meat').xp === 25 &&
   COOK_RECIPES_3D.find((r) => r.id === 'grilled_fish').xp === 25 &&
   COOK_RECIPES_3D.find((r) => r.id === 'soup').xp === 30 &&
-  COOK_RECIPES_3D.find((r) => r.id === 'stew').xp === 40, '');
+  COOK_RECIPES_3D.find((r) => r.id === 'stew').xp === 40 &&
+  COOK_RECIPES_3D.find((r) => r.id === 'pho_ga').xp === 50 &&
+  COOK_RECIPES_3D.find((r) => r.id === 'bun_cha').xp === 45 &&
+  COOK_RECIPES_3D.find((r) => r.id === 'banh_mi').xp === 40 &&
+  COOK_RECIPES_3D.find((r) => r.id === 'com_rang').xp === 40 &&
+  COOK_RECIPES_3D.find((r) => r.id === 'canh_chua').xp === 45, '');
 check('recipes: grilled meat makes the existing cooked_food', COOK_RECIPES_3D.find((r) => r.id === 'grilled_meat').makes === 'cooked_food', '');
 check('recipes: soup needs veg + water, stew needs meat + veg + water',
   COOK_RECIPES_3D.find((r) => r.id === 'soup').needs.join() === 'veg,water_bottle' &&
@@ -302,6 +307,34 @@ check('dishes: cooked dishes beat canned food (+38/+6)',
   COOKING_ITEMS.grilled_fish.food > 38 && COOKING_ITEMS.soup.food > 38 && COOKING_ITEMS.stew.food > 38, '');
 check('dishes: soup/stew ease fatigue (mood boost)', COOKING_ITEMS.soup.fatigue < 0 && COOKING_ITEMS.stew.fatigue < 0, '');
 check('dishes: cooked_food NOT redefined in COOKING_ITEMS', !('cooked_food' in COOKING_ITEMS), Object.keys(COOKING_ITEMS).join());
+// feat-hanoifood: 5 món Hà Nội — nguyên liệu đúng vị, món nào cũng
+// hơn đồ hộp (+38/+6); món nước bù khát + ấm người; món nào cũng
+// đỡ mệt (tâm trạng tốt).
+check('recipes: pho_ga needs meat + rice noodles + herbs + water, makes pho_ga',
+  COOK_RECIPES_3D.find((r) => r.id === 'pho_ga').needs.join() === 'raw_meat,rice_noodles,herbs,water_bottle' &&
+  COOK_RECIPES_3D.find((r) => r.id === 'pho_ga').makes === 'pho_ga', '');
+check('recipes: bun_cha needs meat + vermicelli + herbs; banh_mi needs bread + meat + herbs',
+  COOK_RECIPES_3D.find((r) => r.id === 'bun_cha').needs.join() === 'raw_meat,rice_vermicelli,herbs' &&
+  COOK_RECIPES_3D.find((r) => r.id === 'banh_mi').needs.join() === 'bread,raw_meat,herbs', '');
+check('recipes: com_rang needs rice + meat + veg, makes fried_rice; canh_chua needs fish + tomato + water',
+  COOK_RECIPES_3D.find((r) => r.id === 'com_rang').needs.join() === 'rice,raw_meat,veg' &&
+  COOK_RECIPES_3D.find((r) => r.id === 'com_rang').makes === 'fried_rice' &&
+  COOK_RECIPES_3D.find((r) => r.id === 'canh_chua').needs.join() === 'fish,tomato,water_bottle' &&
+  COOK_RECIPES_3D.find((r) => r.id === 'canh_chua').makes === 'canh_chua', '');
+check('dishes: Hanoi dishes beat canned food (+38/+6)',
+  COOKING_ITEMS.pho_ga.food === 70 && COOKING_ITEMS.bun_cha.food === 75 &&
+  COOKING_ITEMS.banh_mi.food === 65 && COOKING_ITEMS.fried_rice.food === 60 &&
+  COOKING_ITEMS.canh_chua.food === 55, '');
+check('dishes: broth dishes restore water (pho 30, canh chua 30, bun cha 10)',
+  COOKING_ITEMS.pho_ga.water === 30 && COOKING_ITEMS.canh_chua.water === 30 &&
+  COOKING_ITEMS.bun_cha.water === 10 && COOKING_ITEMS.banh_mi.water === 0, '');
+check('dishes: hot broth warms you (pho + canh chua warm 0.5, others no warm field)',
+  COOKING_ITEMS.pho_ga.warm === 0.5 && COOKING_ITEMS.canh_chua.warm === 0.5 &&
+  COOKING_ITEMS.bun_cha.warm === undefined && COOKING_ITEMS.fried_rice.warm === undefined, '');
+check('dishes: all 5 Hanoi dishes ease fatigue (mood boost)',
+  COOKING_ITEMS.pho_ga.fatigue < 0 && COOKING_ITEMS.bun_cha.fatigue < 0 &&
+  COOKING_ITEMS.banh_mi.fatigue < 0 && COOKING_ITEMS.fried_rice.fatigue < 0 &&
+  COOKING_ITEMS.canh_chua.fatigue < 0, '');
 
 {
   const bag = { raw_meat: 1, fish: 0, cabbage: 2, water_bottle: 1 };
@@ -318,16 +351,45 @@ check('dishes: cooked_food NOT redefined in COOKING_ITEMS', !('cooked_food' in C
   check('cook: resolveVeg picks a held veg', resolveVeg3D(count) === 'cabbage' && resolveVeg3D(() => 0) === null, String(resolveVeg3D(count)));
 }
 
+// feat-hanoifood: nấu món Hà Nội — đủ nguyên liệu thì nấu được,
+// thiếu 1 món là không; 'veg' của cơm rang nhận rau bất kỳ.
+{
+  const hanoi = {
+    raw_meat: 1, fish: 1, rice: 1, bread: 1, tomato: 1, herbs: 2,
+    rice_noodles: 1, rice_vermicelli: 1, water_bottle: 2, cabbage: 1,
+  };
+  const count = (id) => hanoi[id] ?? 0;
+  const pho = COOK_RECIPES_3D.find((r) => r.id === 'pho_ga');
+  const bun = COOK_RECIPES_3D.find((r) => r.id === 'bun_cha');
+  const bmi = COOK_RECIPES_3D.find((r) => r.id === 'banh_mi');
+  const rang = COOK_RECIPES_3D.find((r) => r.id === 'com_rang');
+  const chua = COOK_RECIPES_3D.find((r) => r.id === 'canh_chua');
+  check('cook: pho_ga cookable with meat + noodles + herbs + water', canCook3D(pho, count), '');
+  check('cook: bun_cha cookable with meat + vermicelli + herbs', canCook3D(bun, count), '');
+  check('cook: banh_mi cookable with bread + meat + herbs', canCook3D(bmi, count), '');
+  check('cook: com_rang cookable with rice + meat + cabbage (veg slot)', canCook3D(rang, count), '');
+  check('cook: canh_chua cookable with fish + tomato + water', canCook3D(chua, count), '');
+  check('cook: pho_ga NOT cookable without herbs', !canCook3D(pho, (id) => (id === 'herbs' ? 0 : count(id))), '');
+  check('cook: pho_ga NOT cookable without rice noodles', !canCook3D(pho, (id) => (id === 'rice_noodles' ? 0 : count(id))), '');
+  check('cook: bun_cha NOT cookable without vermicelli', !canCook3D(bun, (id) => (id === 'rice_vermicelli' ? 0 : count(id))), '');
+  check('cook: banh_mi NOT cookable without bread', !canCook3D(bmi, (id) => (id === 'bread' ? 0 : count(id))), '');
+  check('cook: canh_chua NOT cookable with cabbage instead of tomato', !canCook3D(chua, (id) => (id === 'tomato' ? 0 : count(id))), '');
+  check('cook: com_rang NOT cookable without any veg', !canCook3D(rang, (id) => (['cabbage', 'carrot', 'potato', 'tomato'].includes(id) ? 0 : count(id))), '');
+  check('cook: recipeNeedsText names the Hanoi ingredients',
+    recipeNeedsText3D(pho, (id) => id).includes('rice_noodles') && recipeNeedsText3D(bun, (id) => id).includes('rice_vermicelli'), '');
+}
+
 // --- spoilage ----------------------------------------------------------------
 check('spoil: meat/fish 2 days, veg 4 days',
   SPOIL_DAYS_3D.raw_meat === 2 && SPOIL_DAYS_3D.fish === 2 &&
   SPOIL_DAYS_3D.cabbage === 4 && SPOIL_DAYS_3D.carrot === 4 &&
   SPOIL_DAYS_3D.potato === 4 && SPOIL_DAYS_3D.tomato === 4, JSON.stringify(SPOIL_DAYS_3D));
-check('spoil: 12 spoilable ids, canned food not spoilable (6 old + 5 forage: berries/mushroom/mushroom_toxic/herbs/lemongrass + 1 seasonal: banh_chung)',
-  SPOILABLE_IDS_3D.length === 12 && !SPOILABLE_IDS_3D.includes('canned_food') &&
+check('spoil: 13 spoilable ids, canned food not spoilable (6 old + 5 forage: berries/mushroom/mushroom_toxic/herbs/lemongrass + 1 seasonal: banh_chung + 1 Hanoi: bread 3 days)',
+  SPOILABLE_IDS_3D.length === 13 && !SPOILABLE_IDS_3D.includes('canned_food') &&
   SPOIL_DAYS_3D.berries === 2 && SPOIL_DAYS_3D.mushroom === 2 &&
   SPOIL_DAYS_3D.mushroom_toxic === 2 && SPOIL_DAYS_3D.herbs === 5 &&
-  SPOIL_DAYS_3D.lemongrass === 5 && SPOIL_DAYS_3D.banh_chung === 4, SPOILABLE_IDS_3D.join());
+  SPOIL_DAYS_3D.lemongrass === 5 && SPOIL_DAYS_3D.banh_chung === 4 &&
+  SPOIL_DAYS_3D.bread === 3, SPOILABLE_IDS_3D.join());
 {
   check('spoil: meat day 0-1 fresh', spoilStage3D('raw_meat', 1, 1) === 'fresh' && spoilStage3D('raw_meat', 1, 2) === 'fresh', '');
   check('spoil: meat day 2 stale (age == spoilDays)', spoilStage3D('raw_meat', 1, 3) === 'stale', spoilStage3D('raw_meat', 1, 3));
@@ -384,6 +446,11 @@ check('wire: cooking costs 10 game-minutes', main.includes('state.gameMinutes +=
 check('wire: spoil clock noted on addItem, cleared on removeItem', main.includes('noteAcquired3D(cookingSpoil, id, state.day)') && main.includes('delete cookingSpoil[id]'), '');
 check('wire: eating uses spoilStage3D + spoiledEat3D', main.includes('spoilStage3D(id, cookingSpoil[id], state.day)') && main.includes('spoiledEat3D(id, stage'), '');
 check('wire: cooked dishes use COOKING_ITEMS effects', main.includes('const dish = COOKING_ITEMS[id]'), '');
+check('wire: hot broth warms you on eat (dish.warm -> deep.tempC, capped 37.8)',
+  main.includes('if (dish.warm) deep.tempC = Math.min(37.8, deep.tempC + dish.warm)'), '');
+check('wire: bread has its own eat branch (fresh +18/+2, stale/rotten via spoil)',
+  main.includes("} else if (id === 'bread') {") && main.includes('Ăn Bánh mì (+18 Đói, +2 Máu)'), '');
+check('wire: cook modal lists the bread spoil time', main.includes('bánh mì sau 3 ngày'), '');
 check('wire: save/load use cooking-prefixed fields', main.includes('cookingCampfires') && main.includes('cookingSpoil'), '');
 check('wire: campfire burn + night noise run in animate()', main.includes('burnCampfire3D(f, debugFlags.freezeTime') && main.includes('campfireNoiseDue3D(f, absGameMinutes()'), '');
 check('wire: campfire warmth feeds nearHeat', main.includes('CAMPFIRE3D.warmRadius'), '');

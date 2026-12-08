@@ -85,6 +85,11 @@ export const TRADER_STOCK_RULES: Record<string, { min: number; max: number; step
   battery: { min: 1, max: 3, step: 1 },
   lighter: { min: 1, max: 2, step: 1 },
   coffee: { min: 1, max: 3, step: 1 },
+  // feat-hanoifood: hàng chợ — thương nhân đứng ở chợ (Thái Hà /
+  // Đồng Xuân) nên bán thêm bánh mì tươi + bánh phở khô, nguồn
+  // nguyên liệu món Hà Nội khi bếp nhà dân đã lục hết.
+  bread: { min: 1, max: 2, step: 1 },
+  rice_noodles: { min: 1, max: 2, step: 1 },
 };
 
 export interface TraderStockEntry {
@@ -117,6 +122,9 @@ export const TRADER_VALUE: Record<string, number> = {
   battery: 15,
   lighter: 15,
   coffee: 10,
+  // feat-hanoifood: hàng chợ theo thang đồ khô (mì 8, gạo 10).
+  bread: 8,
+  rice_noodles: 8,
   // Hàng thương nhân nhận làm tiền barter:
   canned_food: 15,
   beer: 10,

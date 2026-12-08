@@ -104,6 +104,20 @@ assert(traderValue('ammo9') === 30 && traderValue('canned_food') === 15,
   'ammo9 30 pts = 2 canned_food per bullet');
 assert(traderValue('canned_food') === 15, 'canned_food must be 15 like npcs.barterValue (shared scale)');
 assert(traderValue('gasoline') === 30, 'unknown-to-trader ids must fall back to npcs.barterValue (gasoline 30)');
+// feat-hanoifood: hàng chợ — bánh mì + bánh phở có giá theo thang
+// đồ khô (mì 8, gạo 10), stock 1-2/ngày trong 30 ngày.
+assert(traderValue('bread') === 8 && traderValue('rice_noodles') === 8,
+  'bread + rice_noodles must cost 8 points (dry-goods scale)');
+assert(TRADER_STOCK_RULES.bread.min === 1 && TRADER_STOCK_RULES.bread.max === 2 &&
+  TRADER_STOCK_RULES.rice_noodles.min === 1 && TRADER_STOCK_RULES.rice_noodles.max === 2,
+  'bread + rice_noodles stock must be 1-2/day');
+for (let d = 1; d <= 30; d++) {
+  const stock = rollTraderStock(d, 0);
+  const b = stock.find((e) => e.id === 'bread');
+  const n = stock.find((e) => e.id === 'rice_noodles');
+  assert(b && b.qty >= 1 && b.qty <= 2, `bread must be in stock 1-2 on day ${d}`);
+  assert(n && n.qty >= 1 && n.qty <= 2, `rice_noodles must be in stock 1-2 on day ${d}`);
+}
 assert(TRADER_ITEMS.cigarettes && TRADER_ITEMS.cigarettes.id === 'cigarettes', 'TRADER_ITEMS must define cigarettes');
 assert(TRADER_ACCEPTED_PAYMENT.includes('canned_food') && TRADER_ACCEPTED_PAYMENT.includes('cigarettes')
   && TRADER_ACCEPTED_PAYMENT.includes('beer') && TRADER_ACCEPTED_PAYMENT.includes('scrap'),
