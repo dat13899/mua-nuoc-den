@@ -107,6 +107,14 @@ import {
   SLEEP_SORE_FATIGUE, SLEEP_SPOT3D,
   type SleepSave3D, type SleepSpot3D,
 } from './sleep3d';
+import {
+  SIEGE3D, STORM3D, deserializeSiege, freshSiege3d,
+  lightningFleeTarget, lightningStrikesThisHour, pickSiegeSpots,
+  serializeSiege, siegeNightOngoing, siegeShouldDisperse, siegeSize,
+  siegeWillHappen, stormBarrelFillMult, stormHearingRadius,
+  stormWillHappen,
+  type SiegeState3D,
+} from './siege3d';
 
 // --- Item Catalog (real weight-based inventory matching 2D survival) --------
 interface ItemDef {
@@ -549,6 +557,14 @@ let quest: RadioQuestState3D = freshRadioQuest3d();
  *  thức nhớ lần trước (field save `sleep`, save cũ không có thì
  *  fresh — KHÔNG bump version). */
 let sleepSave: SleepSave3D = freshSleepSave3D();
+/** loop7-siege: trạng thái đêm công thành đang diễn ra (field save
+ *  `siege`, save cũ không có thì fresh — không đêm nào). */
+let siege: SiegeState3D = freshSiege3d();
+/** Chỉ số (vào mảng `zombies`) của bầy công thành đêm nay — chỉ
+ *  sống trong phiên chơi, KHÔNG lưu save (loadZone spawn lại zombie
+ *  nên chỉ số cũ vô nghĩa; load giữa đêm công thành thì spawn lại
+ *  cả bầy — xem cuối loadZone). */
+let siegeZombieIdx: number[] = [];
 /** Vị trí đứng hôm nay của người nhờ giúp trên quận hiện tại (tính
  *  lại mỗi lần loadZone / đổi ngày); null khi không có nhiệm vụ mở
  *  hoặc người đó ở quận khác / map thiếu landmark. */
@@ -729,6 +745,55 @@ function dropSupplyCrate(): SupplyDropCrate | null {
   return crate;
 }
 
+// --- Siege night (loop7-siege) -------------------------------------------
+/** Spawn bầy công thành đêm nay: quân số siegeSize(ngày) — 15 +
+ *  2×stage xói mòn, trần 40 — ở điểm trống ngoài trời vòng 60–110m
+ *  quanh người chơi (pickSiegeSpots: không trong nhà/nước), rồi kéo
+ *  cả bầy về phía người chơi bằng tiếng động 200m (bỏ qua giảm nghe
+ *  của bão — bầy đã kéo về thì không lạc). Zombie thường đuổi người
+ *  khi thấy/nghe/ngửi; khi người chơi trong nhà đóng cửa thì cơ chế
+ *  đập cửa/cửa sổ của zombieAi3d lo phần còn lại. Trả số zombie đã
+ *  spawn (0 khi hết chỗ trong MAX_ZOMBIES / không tìm được điểm). */
+function spawnSiegeHorde(): number {
+  if (!currentMap) return 0;
+  const n = siegeSize(state.day);
+  const spots = pickSiegeSpots(n, Math.random, player.x, player.z,
+    (x, z) => hitBuildingFast(currentMap!, x, z),
+    (x, z) => insideAnyWater(currentMap!, x, z));
+  const zMult = state.difficulty === 'apocalypse' ? 1.4 : state.difficulty === 'hard' ? 1.2 : 1.0;
+  siegeZombieIdx = [];
+  let spawned = 0;
+  for (const s of spots) {
+    if (zombies.length >= MAX_ZOMBIES) break;
+    const i = zombies.length;
+    const roll = i % 12;
+    const kind: ZombieKind = roll === 0 ? 'brute' : roll <= 2 ? 'runner' : 'walker';
+    const maxHp = Math.round((kind === 'brute' ? 150 : kind === 'runner' ? 50 : 70) * zMult);
+    const speed = kind === 'brute' ? 2.5 : kind === 'runner' ? 5.2 : 3.0;
+    const a = (i * 2.39996) % (Math.PI * 2);
+    zombies.push({ x: s.x, z: s.z, vx: Math.cos(a), vz: Math.sin(a), hp: maxHp, maxHp, speed, kind, scale: kind === 'brute' ? 1.4 : 1.0, alive: true, hitFlash: 0, atkCd: 0, phase: i });
+    siegeZombieIdx.push(i);
+    spawned++;
+  }
+  if (spawned > 0) alertZombies(player.x, player.z, SIEGE3D.alertRadius, true);
+  return spawned;
+}
+
+/** Bầy tan sau 05:00: mỗi zombie công thành còn sống được điều
+ *  hướng tới 1 điểm cách người chơi 250m (đi xa dần như bầy di cư
+ *  thường — không xóa zombie, không hồi sinh). Zombie đang đập
+ *  cửa thì ở lại với cánh cửa (redirectZombie bỏ qua chúng). */
+function disperseSiegeHorde(): void {
+  const a = Math.random() * Math.PI * 2;
+  const tx = player.x + Math.cos(a) * SIEGE3D.disperseDist;
+  const tz = player.z + Math.sin(a) * SIEGE3D.disperseDist;
+  for (const i of siegeZombieIdx) {
+    const zb = zombies[i];
+    if (zb?.alive) zombieAi.redirectZombie(i, zb, tx, tz);
+  }
+  siegeZombieIdx = [];
+}
+
 // --- Farming & deep fishing (loop1-farming) ---------------------------------
 // Plots live in memory + save (field `plots`, no SAVE_VERSION bump —
 // old saves just load with no plots). Meshes are plain flat-colour
@@ -888,7 +953,8 @@ function tickRainBarrelsHere(): void {
   barrelLastAbsMin = now;
   if (elapsedMin <= 0 || !fxMgr.raining) return;
   const before = rainBarrels.reduce((s, b) => s + Math.floor(b.water), 0);
-  tickRainBarrels(rainBarrels, elapsedMin / 60, true);
+  // loop7-siege: thùng mưa hứng nhanh gấp đôi trong siêu bão (+8/giờ).
+  tickRainBarrels(rainBarrels, elapsedMin / 60, true, stormBarrelFillMult(stormWillHappen(state.day)));
   const after = rainBarrels.reduce((s, b) => s + Math.floor(b.water), 0);
   if (after !== before) {
     barrelVersion++;
@@ -1773,6 +1839,9 @@ function saveGame(silent = true): void {
       // loop7-sleep: đêm sàn/xe liên tiếp + mốc uống rượu + giờ báo
       // thức (optional — save cũ không có thì fresh, không bump v5).
       sleep: sleepSave,
+      // loop7-siege: trạng thái đêm công thành đang diễn ra (optional
+      // — save cũ không có thì không đêm nào, không bump version).
+      siege: serializeSiege(siege),
     }));
     if (!silent) showToast('💾 Đã lưu tiến trình!');
   } catch { /* ignore */ }
@@ -2728,9 +2797,13 @@ function spawnTracer(ax: number, az: number, bx: number, bz: number): void {
 
 /** Một tiếng động vang lên: zombie trong bán kính nghe được chuyển sang
  *  điều tra điểm phát tiếng (AI sâu — xem zombieAi3d.ts). Các điểm phát
- *  tiếng (súng, molotov, cận chiến, NPC bắn) đều gọi hàm này. */
-function alertZombies(x: number, z: number, radius: number): void {
-  zombieAi.emitNoise(x, z, radius, zombies);
+ *  tiếng (súng, molotov, cận chiến, NPC bắn) đều gọi hàm này.
+ *  loop7-siege: trong siêu bão, gió + mưa át tiếng nên bán kính nghe
+ *  giảm một nửa (stormHearingRadius) — trừ tiếng gọi bầy công thành
+ *  (ignoreStorm=true: bầy đã kéo về thì không bị bão làm lạc). */
+function alertZombies(x: number, z: number, radius: number, ignoreStorm = false): void {
+  const r = !ignoreStorm && stormWillHappen(state.day) ? stormHearingRadius(radius) : radius;
+  zombieAi.emitNoise(x, z, r, zombies);
 }
 
 function damageZombie(zb: Zombie3D, dmg: number, kx: number, kz: number): void {
@@ -4013,7 +4086,10 @@ function syncHud(): void {
   const mm = String(Math.floor(state.gameMinutes % 60)).padStart(2, '0');
   hudClock.textContent = `Ngày ${state.day} | ${hh}:${mm}`;
   const season = seasonForDay(state.day);
-  hudWeather.textContent = `Thời tiết: ${fxMgr.raining ? 'Mưa rào' : 'Trời quang'} ${season.ambientC}°C · Mùa ${season.name}`;
+  // loop7-siege: HUD đọc được bão + đêm công thành đang diễn ra.
+  const stormNow = stormWillHappen(state.day);
+  const siegeNow = siegeNightOngoing(siege.day, state.day, Math.floor(state.gameMinutes / 60));
+  hudWeather.textContent = `Thời tiết: ${stormNow ? '🌪️ Siêu bão Bắc Bộ' : fxMgr.raining ? 'Mưa rào' : 'Trời quang'} ${season.ambientC}°C · Mùa ${season.name}${siegeNow ? ' · 🧟 Đêm công thành' : ''}`;
   // Power source: grid before Day 14, a running generator after
   // (a dry generator gives no power), otherwise a nearby fire.
   const genPower = fxMgr.generators.some((g) => g.fuel.running && Math.hypot(g.x - player.x, g.z - player.z) < GENERATOR3D.powerRadius);
@@ -4345,6 +4421,10 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
     // loop7-sleep: restore đêm sàn/xe + mốc uống rượu + báo thức
     // (save cũ thiếu -> fresh; sanitize trong sleep3d.ts).
     sleepSave = sleepSaveFromSave(restore.sleep as SleepSave3D | undefined);
+    // loop7-siege: restore trạng thái đêm công thành (save cũ thiếu
+    // -> không đêm nào; load giữa đêm thì spawn lại bầy ở cuối
+    // loadZone — chỉ số zombie cũ vô nghĩa vì loadZone spawn mới).
+    siege = deserializeSiege(restore.siege);
     // loop5-supplydrop: restore thùng tiếp tế per-zone (save cũ thiếu
     // -> không thùng nào; thùng đã mở trong save giữ nguyên đã mở).
     if (Array.isArray(restore.supplyDrops)) {
@@ -4378,6 +4458,21 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
   // (same point as farmLastDay) so the first tick after a teleport
   // does not bill the whole trip as rain time.
   barrelLastAbsMin = nowAbsMin();
+  // loop7-siege: mưa/bão theo lịch ngày (không chờ tới 06:00) để
+  // load giữa ngày bão thì trời vẫn mưa, thùng vẫn hứng gấp đôi.
+  {
+    const stormToday = stormWillHappen(state.day);
+    fxMgr.setRaining(rainWillFall(state.day) || stormToday);
+    fxMgr.setStorm(stormToday);
+  }
+  // loop7-siege: load giữa đêm công thành (save giữ siege.day +
+  // spawned, nhưng zombie đã spawn lại mới khi loadZone) thì spawn
+  // lại cả bầy — sự kiện tiếp tục, không reset.
+  if (siege.day >= 0 && siege.spawned && !siege.dispersed
+    && siegeNightOngoing(siege.day, state.day, Math.floor(state.gameMinutes / 60))) {
+    const n = spawnSiegeHorde();
+    if (n > 0) showToast(`🧟 Đêm công thành vẫn đang diễn ra — ${n} zombie đang kéo về phía bạn!`);
+  }
   // loop3-gen-vanish: re-place this zone's stored generators (fuel =
   // stored level; a dry one restores switched off via
   // newGeneratorFuel). Runs on both paths — portal / debug teleport
@@ -4520,6 +4615,11 @@ async function startNewCharacterRun(): Promise<void> {
   // giỏ barter/trader đang chọn dở, mục loot đang mở, tiếng đập cửa,
   // timer hiệu ứng. NPC barter roll mới trong loadZone; zombie /
   // xe / hầm / cửa / tường dọn trong loadZone (clearAll + spawn mới).
+  // loop7-siege: nhân vật mới thì lịch công thành/bão về mới (lịch là
+  // hàm hash theo ngày nên tự reset theo ngày 1 — chỉ cần dọn state
+  // đêm đang diễn ra của nhân vật cũ).
+  siege = freshSiege3d();
+  siegeZombieIdx = [];
   state.flashlightOn = false;
   document.getElementById('btn-flash')!.classList.remove('active');
   heliWasActive = false;
@@ -4846,9 +4946,54 @@ function runHourlyTick(prevAbsMin: number, curHr: number): void {
       applySkyLighting('day');
       // loop2-radio: mưa theo lịch hash theo ngày (vẫn 25%/ngày)
       // để đài Knox dự báo trước được — thay Math.random() cũ.
-      fxMgr.setRaining(rainWillFall(state.day));
+      // loop7-siege: ngày siêu bão thì mưa xối xả CẢ NGÀY (mưa
+      // thường + bão), kèm toast báo bão đầu ngày.
+      const stormToday = stormWillHappen(state.day);
+      fxMgr.setRaining(rainWillFall(state.day) || stormToday);
+      fxMgr.setStorm(stormToday);
+      if (stormToday) showToast('🌪️ SIÊU BÃO BẮC BỘ hôm nay! Mưa xối xả cả ngày, gió át hết tiếng động — zombie nghe kém đi một nửa, thùng mưa hứng nhanh gấp đôi. Tránh đứng ngoài trời trống khi có sấm sét!');
     } else if (curHr === 17) applySkyLighting('sunset');
     else if (curHr === 20) applySkyLighting('night');
+    // loop7-siege: sấm sét trong ngày bão (35%/giờ) — chớp sáng
+    // màn hình; sét đánh cách người chơi 40–90m, zombie trong
+    // 25m quanh điểm sét hoảng loạn bỏ chạy ra xa điểm sét.
+    if (stormWillHappen(state.day) && lightningStrikesThisHour(state.day, curHr)) {
+      const a = Math.random() * Math.PI * 2;
+      const d = STORM3D.lightningDistMin + Math.random() * (STORM3D.lightningDistMax - STORM3D.lightningDistMin);
+      const sx = player.x + Math.cos(a) * d;
+      const sz = player.z + Math.sin(a) * d;
+      fxMgr.flashLightning(sx, sz);
+      let fled = 0;
+      for (let i = 0; i < zombies.length; i++) {
+        const zb = zombies[i];
+        if (!zb?.alive) continue;
+        if (Math.hypot(zb.x - sx, zb.z - sz) > STORM3D.lightningPanicRadius) continue;
+        const t = lightningFleeTarget(sx, sz, zb.x, zb.z);
+        zombieAi.redirectZombie(i, zb, t.x, t.z);
+        fled++;
+      }
+      if (fled > 0) showToast(`⚡ Sét đánh gần! ${fled} zombie hoảng loạn bỏ chạy khỏi điểm sét.`);
+    }
+    // loop7-siege: đêm công thành — 21:00 cảnh báo lần cuối,
+    // 22:00 bầy tới (quân số theo ngày + stage xói mòn), sau
+    // 05:00 sáng hôm sau bầy tan dần.
+    if (curHr === 21 && siegeWillHappen(state.day)) {
+      showToast('🧟 ĐÊM NAY CÓ CÔNG THÀNH! Một bầy zombie lớn sẽ kéo tới lúc 22:00 — gia cố cửa bằng ván, chuẩn bị vũ khí, đừng ra ngoài sau 22:00!');
+    }
+    if (curHr === 22 && siegeWillHappen(state.day) && siege.day !== state.day) {
+      siege = { day: state.day, spawned: true, dispersed: false };
+      const n = spawnSiegeHorde();
+      showToast(n > 0
+        ? `🧟 ĐÊM CÔNG THÀNH! ${n} zombie đang kéo về phía bạn — chúng sẽ đập cửa nhà bạn đang trú! Giữ cửa, đừng để chúng tràn vào!`
+        : '🧟 ĐÊM CÔNG THÀNH! Bầy zombie đang kéo về phía bạn!');
+      saveGame(true);
+    }
+    if (siege.day >= 0 && !siege.dispersed && siegeShouldDisperse(siege.day, state.day, curHr)) {
+      siege.dispersed = true;
+      disperseSiegeHorde();
+      showToast('🌅 Bầy công thành tan dần khi trời sáng — chúng tản đi như bầy di cư thường. Bạn đã sống qua đêm công thành!');
+      saveGame(true);
+    }
     // loop2-radio: trực thăng theo lịch hash theo ngày (vẫn ngày
     // >= 2, 14:00, 35%/ngày) — đài đã cảnh báo trước 1 ngày; bản
     // sâu bay lâu hơn (30s) và ồn hơn (130m).
@@ -4887,6 +5032,9 @@ function runHourlyTick(prevAbsMin: number, curHr: number): void {
         // loop6-radioquest: tin nhiệm vụ cứu trợ đang chờ phát.
         questPending: questBc !== null,
         questText: questBc?.text,
+        // loop7-siege: đài cảnh báo công thành / bão ngày mai.
+        siegeTomorrow: siegeWillHappen(state.day + 1),
+        stormTomorrow: stormWillHappen(state.day + 1),
       });
       for (let i = 0; i < r.batteriesUsed; i++) removeItem('battery', 1);
       if (r.wentSilent) showToast('📻 Radio đã hết pin và tự tắt! Tìm Pin AA để nghe tiếp.');
@@ -5349,6 +5497,8 @@ function animate(): void {
           playerMoving,
           playerRunning,
           playerInVehicle: !!drivingVehicle,
+          // loop7-siege: bão thì zombie nghe bước chân giảm một nửa.
+          hearingMult: stormWillHappen(state.day) ? STORM3D.hearingMult : 1,
           isBlocked: (x, z) => isZombieBlocked(currentMap!, x, z),
           doorNear: (x, z) => zombieDoorNear(currentMap!, x, z),
           doorPlanks: (bIdx) => interiorMgr.barricades.get(bIdx) ?? 0,

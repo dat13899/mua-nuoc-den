@@ -59,6 +59,11 @@ export class WorldEffects3D {
 
   private fxGroup = new THREE.Group();
   private dummy = new THREE.Object3D();
+  /** loop7-siege: bão thì mưa nặng hạt hơn (tốc độ rơi ×1,6, mờ
+   *  hơn) — setStorm bật/tắt cùng setRaining lúc 06:00. */
+  private stormMode = false;
+  private flashLight: THREE.PointLight;
+  private flashT = 0;
 
   constructor(private readonly scene: THREE.Scene) {
     this.scene.add(this.fxGroup);
@@ -67,6 +72,10 @@ export class WorldEffects3D {
     this.rainMesh = new THREE.InstancedMesh(rainGeo, rainMat, this.RAIN_COUNT);
     this.rainMesh.visible = false;
     this.scene.add(this.rainMesh);
+    // loop7-siege: chớp sét — đèn trắng mạnh, tắt dần trong 0,5s.
+    this.flashLight = new THREE.PointLight(0xdfeaff, 0, 120);
+    this.flashLight.position.set(0, 40, 0);
+    this.scene.add(this.flashLight);
 
     for (let i = 0; i < this.RAIN_COUNT; i++) {
       this.rainData.push({
@@ -81,6 +90,24 @@ export class WorldEffects3D {
   setRaining(on: boolean): void {
     this.raining = on;
     this.rainMesh.visible = on;
+  }
+
+  /** loop7-siege: bật/tắt chế độ bão (mưa xối xả: rơi nhanh ×1,6,
+   *  hạt mưa đục hơn). Chỉ có ý nghĩa khi đang mưa. */
+  setStorm(on: boolean): void {
+    this.stormMode = on;
+    (this.rainMesh.material as THREE.MeshBasicMaterial).opacity = on ? 0.75 : 0.48;
+  }
+
+  get isStorm(): boolean {
+    return this.stormMode;
+  }
+
+  /** loop7-siege: chớp sáng màn hình khi sét đánh gần. */
+  flashLightning(focusX: number, focusZ: number): void {
+    this.flashLight.position.set(focusX, 40, focusZ);
+    this.flashT = 0.5;
+    this.flashLight.intensity = 500;
   }
 
   spawnFirePool(x: number, z: number, radius = 3.6, ttl = 9.0): void {
@@ -190,10 +217,14 @@ export class WorldEffects3D {
   }
 
   update(dt: number, elapsed: number, focusX: number, focusZ: number): void {
+    if (this.flashT > 0) {
+      this.flashT = Math.max(0, this.flashT - dt);
+      this.flashLight.intensity = 500 * (this.flashT / 0.5);
+    }
     if (this.raining) {
       for (let i = 0; i < this.RAIN_COUNT; i++) {
         const r = this.rainData[i];
-        r.oy -= r.sp * dt;
+        r.oy -= r.sp * (this.stormMode ? 1.6 : 1) * dt;
         if (r.oy < 0.2) r.oy = 36 + Math.random() * 6;
         this.dummy.position.set(focusX + r.ox, r.oy, focusZ + r.oz);
         this.dummy.rotation.set(0, 0, 0.14);
