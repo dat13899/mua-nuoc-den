@@ -260,6 +260,10 @@ assert(!supplyDropWillHappen(1), 'no supply drop on day 1 (no heli before day 2)
   assert(pBody.includes('Mở thùng tiếp tế trực thăng'), 'prompt must offer [E] to open the supply crate');
   assert(main.includes('SUPPLYDROP3D.dropNoiseRadius') && main.includes('alertZombies(spot.x, spot.z'), 'dropping a crate must alert zombies to the drop point');
   assert(main.includes('crate-dots') && main.includes('crateDotEls') && main.includes('projectDots(crateSources'), 'map [M] must render yellow crate dots via the shared projector');
+  // Test supplydrop lia camera map tới thùng trước khi đọc dấu
+  // vàng (map mặc định lấy tâm hồ quận, thùng rơi tới 250m nên có
+  // thể ngoài khung — không lia thì test flake theo điểm rơi).
+  assert(main.includes('cam.targetX = crate.x') && main.includes('cam.targetZ = crate.z'), 'autotestSupplyDrop must pan the map camera to the crate before reading the yellow dot');
   assert(main.includes("supplyDropArea: ZONES["), 'radio tick must pass the zone name so the broadcast can name the drop area');
   assert(count(main, 'refreshSupplyDropVisuals()') >= 3, 'crate visuals must refresh on drop, loadZone and new game');
   assert(html.includes('id="crate-dots"') && html.includes('.crate-dot'), 'index.html must have the #crate-dots layer and .crate-dot (yellow) style');

@@ -7903,8 +7903,13 @@ async function autotestSupplyDrop(): Promise<AutotestOutcome> {
   if (!crate) return atFail('gọi dropSupplyCrate 3 lần mà không thả được thùng nào');
   await autotestFrames(2);
   if (!supplyDrops.some((c) => c.id === crate!.id)) return atFail('thùng thả ra không nằm trong supplyDrops');
-  // Dấu vàng trên map M.
+  // Dấu vàng trên map M: mở map rồi lia camera tới thùng (map mặc
+  // định lấy tâm là hồ của quận, thùng rơi cách người chơi tới
+  // 250m nên có thể ngoài khung — người chơi thật cũng lia map để
+  // tìm dấu). Chỉ lia trong test, không đổi tâm mặc định của map.
   toggleMapOverview();
+  cam.targetX = crate.x;
+  cam.targetZ = crate.z;
   await autotestFrames(3);
   const dots = [...document.querySelectorAll('#crate-dots .crate-dot')].filter((el) => (el as HTMLElement).style.display !== 'none');
   toggleMapOverview();
