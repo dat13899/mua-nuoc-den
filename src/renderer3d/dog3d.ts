@@ -39,6 +39,8 @@ export interface DogBagStack {
   qty: number;
 }
 
+import type { SpatialIndex } from './spatial3d';
+
 /** One dog as plain data (the scene's mesh in main3d.ts carries
  *  exactly these fields + THREE bookkeeping). */
 export interface DogState {
@@ -277,10 +279,19 @@ export function tickDogHunger3D(dog: DogState): 'left' | null {
 
 // --- the step ---------------------------------------------------------------
 
+// Scratch tái dùng cho queryRadius trong tickDog3D — queryRadius tự
+// reset `out.length = 0`, dùng chung 1 mảng cho mọi chó trong frame
+// để không alloc mỗi lần gọi (JS đơn luồng, dùng xong ngay trong call).
+const nearScratch: number[] = [];
+
 export interface TickDogCtx3D {
   px: number;
   pz: number;
   zombies: { x: number; z: number; alive?: boolean; scale?: number }[];
+  /** O2a: zombie index (S3, id = slot trong `zombies[]`) — có thì
+   *  tìm zombie gần nhất qua ô thay vì quét toàn mảng; không có thì
+   *  quét cũ (fallback, như emitNoise / O1a). */
+  zombieIndex?: SpatialIndex | null;
   isBlocked: (x: number, z: number) => boolean;
 }
 
@@ -309,15 +320,37 @@ export function tickDog3D(dog: DogState, dt: number, ctx: TickDogCtx3D): TickDog
   if (dog.hurtCd > 0) dog.hurtCd -= dt;
   if (dog.retarget === undefined) dog.retarget = 0;
 
-  // Nearest live zombie (for bark / flee / bite).
+  // Nearest live zombie (for bark / flee / bite). O2a: tra index
+  // thay vì quét toàn mảng — `nearZ` chỉ được dùng trong 3 ngưỡng
+  // (sủa 18m / chạy 10m / cắn ~1,2m) nên query đúng bán kính lớn
+  // nhất DOG3D.barkRadius là đủ: zombie gần nhất mà ở ngoài 18m
+  // thì cả 3 nhánh đều trượt y như khi nearZ được set từ quét cũ.
+  // Query trả `<= radius` nên zombie đúng biên 18m vẫn vào danh
+  // sách, và sủa dùng `<= barkRadius` (bao hàm) — giữ y biên cũ.
+  // Không lọc lại khoảng cách: ứng viên gần nhất trong query CHÍNH
+  // là zombie gần nhất toàn cục khi nó trong 18m; ngoài 18m thì
+  // nearZ = null cho cùng kết quả ở cả 3 nhánh. Guard `alive`
+  // giữ lại cho entry chết sót trong index (như O1a).
   let nearZ: { x: number; z: number; scale: number } | null = null;
   let nearZd = Infinity;
-  for (const z of ctx.zombies) {
-    if (z.alive === false) continue;
-    const d = Math.hypot(z.x - dog.x, z.z - dog.z);
-    if (d < nearZd) {
-      nearZd = d;
-      nearZ = { x: z.x, z: z.z, scale: z.scale ?? 1 };
+  if (ctx.zombieIndex) {
+    for (const id of ctx.zombieIndex.queryRadius(dog.x, dog.z, DOG3D.barkRadius, nearScratch)) {
+      const z = ctx.zombies[id];
+      if (!z || z.alive === false) continue;
+      const d = Math.hypot(z.x - dog.x, z.z - dog.z);
+      if (d < nearZd) {
+        nearZd = d;
+        nearZ = { x: z.x, z: z.z, scale: z.scale ?? 1 };
+      }
+    }
+  } else {
+    for (const z of ctx.zombies) {
+      if (z.alive === false) continue;
+      const d = Math.hypot(z.x - dog.x, z.z - dog.z);
+      if (d < nearZd) {
+        nearZd = d;
+        nearZ = { x: z.x, z: z.z, scale: z.scale ?? 1 };
+      }
     }
   }
 

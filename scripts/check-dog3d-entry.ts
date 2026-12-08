@@ -10,3 +10,4 @@ export {
   wildDogCountForZone,
 } from '../src/renderer3d/dog3d';
 export type { DogBagStack, DogState, FeedDogResult3D, TickDogCtx3D, TickDogEvents3D } from '../src/renderer3d/dog3d';
+export { createSpatialIndex } from '../src/renderer3d/spatial3d';

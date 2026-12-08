@@ -5018,6 +5018,7 @@ function tickDogs(dt: number, elapsed: number): void {
       px: followX,
       pz: followZ,
       zombies,
+      zombieIndex, // O2a: chó tìm zombie gần nhất qua index, không quét toàn mảng
       isBlocked: (x, z) => hitBuildingFast(currentMap!, x, z) || insideAnyWater(currentMap!, x, z),
     });
     if (ev.bark) {

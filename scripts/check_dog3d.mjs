@@ -17,6 +17,10 @@
 //   max 4 feeds/round — 4 failed feeds reset the counter;
 // - bark: tamed only, zombie within 18 m, 20 s cooldown; wild dogs
 //   flee zombies within 10 m instead of barking;
+// - O2a: nearest-zombie lookup goes through zombieIndex
+//   (queryRadius 18 m = barkRadius, the largest radius nearZ is
+//   ever used for) with the full scan kept as fallback; index vs
+//   scan must agree exactly (12 dogs x 250 zombies, seeded);
 // - bag cap 4 kg (whole-stack or nothing); HP 40, zombie bite 10
 //   dmg / 1.1 s (4 bites kill); hunger −8/hour, 0 = walks away
 //   (wild again, hunger 50, keeps its bag);
@@ -71,7 +75,7 @@ const {
   dogBagAdd3D, dogBagRemove3D, dogBagWeightKg3D, dogNameForId3D,
   dogsForZone, feedDog3D, feedTamedDog3D, mergeDogSave, newDog3D,
   releaseDog3D, tameChance3D, tickDog3D, tickDogHunger3D,
-  wildDogCountForZone,
+  wildDogCountForZone, createSpatialIndex,
 } = M;
 
 const rng = (() => { let s = 12345; return () => (s = (s * 1103515245 + 12345) % 2147483648) / 2147483648; })();
@@ -266,6 +270,109 @@ check('tameChance3D: 30/50/70/90% for feeds 1-4, capped at 90%',
     diedAt === 4 && d.alive === false && d.hp === 0, `diedAt=${diedAt} hp=${d.hp}`);
   check('tickDog3D a dead dog stops stepping', tickDog3D(d, 1, ctx).died === false && tickDog3D(d, 1, ctx).bark === false, '');
 }
+// --- nearest zombie via index (O2a) ----------------------------------------
+// Same bark / flee / bite as the full scan, but only candidates in
+// the dog's cells are measured: 1-3 dogs x up to 250 zombies ~=
+// 250-750 hypot per frame before, a handful of candidates after.
+// The query radius is DOG3D.barkRadius (18 m) — the largest radius
+// at which nearZ is ever used (bark 18 / flee 10 / bite ~1.2 m),
+// so a nearest zombie outside 18 m fails all three branches
+// exactly as before, whether nearZ is set (scan) or null (index).
+/** Live-only index from a zombies array (same rule as S3: only live zombies are inserted). */
+function indexOfZombies(zs) {
+  const idx = createSpatialIndex(25);
+  zs.forEach((z, i) => { if (z.alive !== false) idx.insert(i, z.x, z.z); });
+  return idx;
+}
+{
+  // Tamed dog barks at a 5 m zombie through the index path, and the
+  // boundary zombie at exactly 18 m still barks (query returns <=,
+  // bark uses <= — the inclusive boundary is preserved).
+  const d = newDog3D(30, 0, 0, 'hoang-cau', rng);
+  feedDog3D(d, 0.0);
+  const zb = [{ x: 5, z: 0, alive: true, scale: 1 }];
+  check('tickDog3D+index: tamed dog barks at a zombie 5m away',
+    tickDog3D(d, 0.1, { px: 0, pz: 0, zombies: zb, zombieIndex: indexOfZombies(zb), isBlocked: noBlock }).bark === true, '');
+  const edge = [{ x: 18, z: 0, alive: true, scale: 1 }];
+  const dEdge = newDog3D(31, 0, 0, 'hoang-cau', rng);
+  feedDog3D(dEdge, 0.0);
+  check('tickDog3D+index: zombie exactly at 18m still barks (inclusive boundary)',
+    tickDog3D(dEdge, 0.1, { px: 0, pz: 0, zombies: edge, zombieIndex: indexOfZombies(edge), isBlocked: noBlock }).bark === true, '');
+  const far = [{ x: 25, z: 0, alive: true, scale: 1 }];
+  const dFar = newDog3D(32, 0, 0, 'hoang-cau', rng);
+  feedDog3D(dFar, 0.0);
+  check('tickDog3D+index: no bark for a zombie 25m away (outside the 18m query)',
+    tickDog3D(dFar, 0.1, { px: 0, pz: 0, zombies: far, zombieIndex: indexOfZombies(far), isBlocked: noBlock }).bark === false, '');
+  const dead = [{ x: 3, z: 0, alive: false, scale: 1 }];
+  const dDead = newDog3D(33, 0, 0, 'hoang-cau', rng);
+  feedDog3D(dDead, 0.0);
+  check('tickDog3D+index: dead zombie at 3m does not trigger a bark',
+    tickDog3D(dDead, 0.1, { px: 0, pz: 0, zombies: dead, zombieIndex: indexOfZombies(dead), isBlocked: noBlock }).bark === false, '');
+  check('tickDog3D+index: stale dead entry in the index does not bark (alive guard)',
+    (() => {
+      const stale = createSpatialIndex(25);
+      stale.insert(0, 3, 0);
+      const dStale = newDog3D(34, 0, 0, 'hoang-cau', rng);
+      feedDog3D(dStale, 0.0);
+      return tickDog3D(dStale, 0.1, { px: 0, pz: 0, zombies: [{ x: 3, z: 0, alive: false, scale: 1 }], zombieIndex: stale, isBlocked: noBlock }).bark === false;
+    })(), '');
+}
+{
+  // Wild dog flees a 5 m zombie through the index path, but NOT a
+  // 15 m one (inside the 18 m query, outside the 10 m flee radius).
+  const wClose = newDog3D(35, 0, 0, 'hoang-cau', rng);
+  const zbClose = [{ x: 5, z: 0, alive: true, scale: 1 }];
+  tickDog3D(wClose, 0.1, { px: 100, pz: 100, zombies: zbClose, zombieIndex: indexOfZombies(zbClose), isBlocked: noBlock });
+  check('tickDog3D+index: wild dog flees a zombie 5m away', wClose.state === 'flee', wClose.state);
+  const wMid = newDog3D(36, 0, 0, 'hoang-cau', rng);
+  const zbMid = [{ x: 15, z: 0, alive: true, scale: 1 }];
+  tickDog3D(wMid, 0.1, { px: 100, pz: 100, zombies: zbMid, zombieIndex: indexOfZombies(zbMid), isBlocked: noBlock });
+  check('tickDog3D+index: wild dog does NOT flee a zombie 15m away (outside flee 10m)', wMid.state === 'wander', wMid.state);
+}
+{
+  // Bite through the index path: zombie at 0.5 m deals 10 dmg.
+  const d = newDog3D(37, 0, 0, 'hoang-cau', rng);
+  feedDog3D(d, 0.0);
+  const zb = [{ x: 0.5, z: 0, alive: true, scale: 1 }];
+  d.hurtCd = 0;
+  const ev = tickDog3D(d, 0.1, { px: 0, pz: 0, zombies: zb, zombieIndex: indexOfZombies(zb), isBlocked: () => true });
+  check('tickDog3D+index: zombie bite deals 10 dmg (40 -> 30 HP)',
+    ev.died === false && d.hp === 30 && d.alive === true, `hp=${d.hp}`);
+}
+{
+  // Randomised agreement: 12 dogs (tamed + wild) x 250 zombies
+  // (seeded) — one tick through the index must match the full scan
+  // exactly (events + full dog snapshot: pos / state / cds / hp).
+  const rnd2 = (() => { let s = 777; return () => (s = (s * 1103515245 + 12345) % 2147483648) / 2147483648; })();
+  const bigZs = [];
+  for (let i = 0; i < 250; i++) {
+    bigZs.push({ x: (rnd2() * 2 - 1) * 200, z: (rnd2() * 2 - 1) * 200, alive: rnd2() > 0.1, scale: 1 });
+  }
+  const bigIdx = indexOfZombies(bigZs);
+  const snap = (d) => JSON.stringify({ x: d.x, z: d.z, state: d.state, barkCd: d.barkCd, hurtCd: d.hurtCd, hp: d.hp, alive: d.alive });
+  let agree = true;
+  let firstBad = '';
+  for (let i = 0; i < 12; i++) {
+    const base = newDog3D(40 + i, (rnd2() * 2 - 1) * 150, (rnd2() * 2 - 1) * 150, 'hoang-cau', rnd2);
+    if (i % 2 === 0) feedDog3D(base, 0.0);
+    const a = JSON.parse(JSON.stringify(base));
+    const b = JSON.parse(JSON.stringify(base));
+    const evA = tickDog3D(a, 0.1, { px: 0, pz: 0, zombies: bigZs, zombieIndex: bigIdx, isBlocked: noBlock });
+    const evB = tickDog3D(b, 0.1, { px: 0, pz: 0, zombies: bigZs, isBlocked: noBlock });
+    if (JSON.stringify(evA) !== JSON.stringify(evB) || snap(a) !== snap(b)) {
+      agree = false;
+      firstBad = `dog#${i} tamed=${base.tamed} ev ${JSON.stringify(evA)} vs ${JSON.stringify(evB)} snap ${snap(a)} vs ${snap(b)}`;
+      break;
+    }
+  }
+  check('tickDog3D+index: agrees with the full scan for 12 dogs x 250 zombies (seeded)', agree, firstBad);
+  // No index at all still works (fallback scan) — the ctx field is optional.
+  const dNoIdx = newDog3D(52, 0, 0, 'hoang-cau', rng);
+  feedDog3D(dNoIdx, 0.0);
+  check('tickDog3D without zombieIndex still barks (fallback scan kept)',
+    tickDog3D(dNoIdx, 0.1, { px: 0, pz: 0, zombies: [{ x: 5, z: 0, alive: true, scale: 1 }], isBlocked: noBlock }).bark === true, '');
+}
+
 {
   // Wild wander: no zombie nearby, the dog keeps wandering (moves).
   const d = newDog3D(12, 0, 0, 'hoang-cau', rng);
@@ -303,12 +410,26 @@ check('tameChance3D: 30/50/70/90% for feeds 1-4, capped at 90%',
 
 // --- static wiring --------------------------------------------------------------------
 const main3d = readFileSync('src/renderer3d/main3d.ts', 'utf8');
+const dog3dSrc = readFileSync('src/renderer3d/dog3d.ts', 'utf8');
 const indexHtml = readFileSync('index.html', 'utf8');
 const autotest3d = readFileSync('src/renderer3d/autotest3d.ts', 'utf8');
 const sfx3d = readFileSync('src/renderer3d/sfx3d.ts', 'utf8');
 check('main3d imports dog3d (DOG3D + tickDog3D + mergeDogSave)',
   main3d.includes("from './dog3d'") && main3d.includes('DOG3D') && main3d.includes('tickDog3D') && main3d.includes('mergeDogSave'),
   '');
+// O2a: tickDogs passes the S3 zombie index into tickDog3D, and
+// dog3d queries it (radius = barkRadius) with the old full scan
+// kept as the fallback when no index is given.
+{
+  const callAt = main3d.indexOf('tickDog3D(d, dt, {');
+  const callSlice = callAt >= 0 ? main3d.slice(callAt, callAt + 300) : '';
+  check('O2a: main3d tickDogs passes zombieIndex to tickDog3D',
+    callSlice.includes('zombieIndex,'), callSlice.slice(0, 120));
+}
+check('O2a: dog3d queries the zombie index (barkRadius) + keeps the fallback scan',
+  dog3dSrc.includes('ctx.zombieIndex.queryRadius(dog.x, dog.z, DOG3D.barkRadius, nearScratch)')
+  && dog3dSrc.includes('zombieIndex?: SpatialIndex | null')
+  && dog3dSrc.includes("import type { SpatialIndex } from './spatial3d'"), '');
 check('main3d imports playBark from sfx3d', main3d.includes('playBark'), '');
 check('sfx3d defines playBark', sfx3d.includes('export function playBark'), '');
 {
