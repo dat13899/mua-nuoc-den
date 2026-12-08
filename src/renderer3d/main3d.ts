@@ -7752,6 +7752,33 @@ async function autotestLootRespawn(): Promise<AutotestOutcome> {
   await autotestFrames(2);
   const day0 = state.day;
   if (lootedContainers.get(key) !== day0) { closeAllModals(); return atFail('lấy hết đồ mà tủ không được đánh dấu đã lục'); }
+  // loop11-lootdupe: save → load lại (đúng đường Tiếp tục từ save).
+  // Ghi save rồi loadZone lại từ save đã parse — tủ đã lục phải vẫn
+  // trống, KHÔNG roll mới (dupe backlog: load lại roll mới). Mô phỏng
+  // cả bước boot sau F5 (loadZone null) rồi mới Continue loadZone(sv).
+  saveGame(true);
+  await autotestFrames(2);
+  const sv = readSave();
+  if (!sv) { closeAllModals(); return atFail('lưu xong mà readSave() không đọc được save'); }
+  const svLooted = sv.lootedContainers as [string, number][] | undefined;
+  if (!svLooted || !svLooted.some(([k, d]) => k === key && d === day0)) { closeAllModals(); return atFail('save không ghi ngày đã lục của tủ (lootedContainers thiếu key)'); }
+  const svLoot = sv.containerLoot as [string, unknown[]][] | undefined;
+  if (svLoot && svLoot.some(([k]) => k === key)) { closeAllModals(); return atFail('save còn giữ roll của tủ đã lục hết (containerLoot phải trống với tủ này)'); }
+  await loadZone('hoang-cau', null, false);
+  await autotestFrames(2);
+  await loadZone((sv.state as { zoneSlug: string }).zoneSlug, sv, false);
+  await autotestFrames(2);
+  if (lootedContainers.get(key) !== day0) { closeAllModals(); return atFail('load lại từ save mà tủ mất dấu đã lục (lootedContainers không còn key)'); }
+  // Mở lại bằng đúng phím E (đường thật, không gọi openLootModal trực
+  // tiếp): trên code cũ interior không kích hoạt lại sau loadZone nên
+  // findNearestIndoorContainer trả null và [E] không mở được modal
+  // loot (fail) — tủ trông như reset sau khi load lại.
+  tryInteractE();
+  await autotestFrames(2);
+  if (modalLoot.style.display !== 'flex') { closeAllModals(); return atFail('load lại từ save mà bấm E cạnh tủ không mở được modal loot (interior chưa kích hoạt lại sau load)'); }
+  const itemsAfterLoad = containerLootCache.get(key);
+  closeAllModals();
+  if (itemsAfterLoad && itemsAfterLoad.length > 0) return atFail(`load lại từ save mà tủ có ${itemsAfterLoad.length} món mới (dupe: roll lại sau khi đã lục)`);
   // +6 ngày: vẫn trống (chưa tới 7 ngày).
   debugSetDay(day0 + 6);
   openLootModal(key, c.label, c.lootKind, c.bIdx, c.fIdx);
@@ -7770,7 +7797,7 @@ async function autotestLootRespawn(): Promise<AutotestOutcome> {
     const hasFood = items7.some((s) => { const it = ITEMS[s.id]; return it && (it.kind === 'food' || it.kind === 'water'); });
     if (!hasFood) return atFail('tủ lạnh hồi loot mà không có đồ ăn/nước nào');
   }
-  return atOk(`lục tủ lấy ${n0} món, +6 ngày vẫn trống, +7 ngày hồi ${items7.length} món${c.lootKind === 'fridge' ? ' (tủ lạnh có đồ ăn/nước)' : ''}`);
+  return atOk(`lục tủ lấy ${n0} món, save/load lại vẫn trống (không dupe), +6 ngày vẫn trống, +7 ngày hồi ${items7.length} món${c.lootKind === 'fridge' ? ' (tủ lạnh có đồ ăn/nước)' : ''}`);
 }
 
 async function autotestTrader(): Promise<AutotestOutcome> {
