@@ -126,6 +126,21 @@ if (sheetrope3d.status !== 0) {
   failed = true;
   console.log(`!! check_sheetrope3d.mjs FAILED (exit ${sheetrope3d.status})`);
 }
+// Món ăn Hà Nội (feat-hanoifood): 5 món nấu [K] — phở gà (thịt +
+// bánh phở + thảo mộc + nước), bún chả (thịt + bún + thảo mộc),
+// bánh mì thịt nướng (bánh mì + thịt + thảo mộc), cơm rang (gạo +
+// thịt + rau bất kỳ), canh chua cá (cá + cà chua + nước); món nào
+// cũng hơn đồ hộp (+38/+6), món nước bù khát + ấm người (warm),
+// món nào cũng đỡ mệt. Nguyên liệu: bánh phở/bún/bánh mì trong tủ
+// bếp, hạt rau thơm trong gói hạt + trồng được (cây 5 ngày),
+// bánh mì + bánh phở bán ở chợ (thương nhân).
+// Fail-on-old: FAILS on master f33d673 (không có món Hà Nội).
+console.log('\n=== check_hanoifood3d.mjs ===');
+const hanoifood3d = spawnSync(process.execPath, ['scripts/check_hanoifood3d.mjs'], { stdio: 'inherit' });
+if (hanoifood3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_hanoifood3d.mjs FAILED (exit ${hanoifood3d.status})`);
+}
 // loop8-lootmodal (P0): openLootModal must call closeAllModals()
 // BEFORE assigning activeLootTarget — closeAllModals() nulls the
 // target (intended on real close), so the old order (assign then

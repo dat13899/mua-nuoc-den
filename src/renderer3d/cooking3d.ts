@@ -56,6 +56,9 @@ export const SPOIL_DAYS_3D: Record<string, number> = {
   // loop7-seasonal: bánh chưng Tết hỏng sau 4 ngày (như rau củ) —
   // ăn sau Tết phải để ý hạn; mứt Tết là đồ khô nên KHÔNG hỏng.
   banh_chung: 4,
+  // feat-hanoifood: bánh mì tươi hỏng sau 3 ngày (đúng hạn 2D
+  // items.ts shelfLifeMin 3 ngày); bánh phở/bún khô không hỏng.
+  bread: 3,
 };
 
 export const SPOILABLE_IDS_3D: string[] = Object.keys(SPOIL_DAYS_3D);
@@ -250,6 +253,16 @@ export const COOK_RECIPES_3D: CookRecipe3D[] = [
   // loop4-forage: nấm độc nướng chín thành an toàn (B42 — nấu chín
   // khử độc nấm); nấm thường nướng cũng ra món này.
   { id: 'grilled_mushroom', name: '🍄 Nấm nướng', needs: ['mushroom_toxic'], makes: 'cooked_mushroom', minutes: 10, xp: 25 },
+  // feat-hanoifood: 5 món Hà Nội — nguyên liệu đúng vị: phở cần
+  // bánh phở khô + thảo mộc + nước dùng; bún chả cần bún rối +
+  // thảo mộc; bánh mì kẹp thịt nướng; cơm rang cần gạo + thịt +
+  // rau bất kỳ; canh chua cần cá + cà chua + nước. Tất cả 10 phút
+  // như mọi món nấu khác; XP cao hơn vì nhiều nguyên liệu hơn.
+  { id: 'pho_ga', name: '🍜 Phở gà', needs: ['raw_meat', 'rice_noodles', 'herbs', 'water_bottle'], makes: 'pho_ga', minutes: 10, xp: 50 },
+  { id: 'bun_cha', name: '🍖 Bún chả', needs: ['raw_meat', 'rice_vermicelli', 'herbs'], makes: 'bun_cha', minutes: 10, xp: 45 },
+  { id: 'banh_mi', name: '🥖 Bánh mì thịt nướng', needs: ['bread', 'raw_meat', 'herbs'], makes: 'banh_mi', minutes: 10, xp: 40 },
+  { id: 'com_rang', name: '🍚 Cơm rang', needs: ['rice', 'raw_meat', 'veg'], makes: 'fried_rice', minutes: 10, xp: 40 },
+  { id: 'canh_chua', name: '🍲 Canh chua cá', needs: ['fish', 'tomato', 'water_bottle'], makes: 'canh_chua', minutes: 10, xp: 45 },
 ];
 
 /** Dishes introduced by loop2-cooking. `cooked_food` already exists
@@ -257,16 +270,26 @@ export const COOK_RECIPES_3D: CookRecipe3D[] = [
  *  beat canned food (+38 Đói, +6 Máu) — hot cooked food is the
  *  reward for hauling fuel and standing by a fire. Soup/stew also
  *  restore water (they are cooked with a bottle) and ease fatigue
- *  (món ngon, tâm trạng tốt). */
+ *  (món ngon, tâm trạng tốt). feat-hanoifood: món nước nóng (phở,
+ *  canh chua) còn ấm người — `warm` cộng thẳng vào nhiệt độ cơ thể
+ *  (deep.tempC, cùng hệ lạnh của survival3d), tối đa 37,8°C. */
 export const COOKING_ITEMS: Record<string, {
   id: string; name: string; weight: number; kind: 'food'; desc: string;
-  food: number; hp: number; water: number; fatigue: number;
+  food: number; hp: number; water: number; fatigue: number; warm?: number;
 }> = {
   grilled_fish: { id: 'grilled_fish', name: '🐟 Cá nướng nóng', weight: 0.5, kind: 'food', desc: '+50 Đói, +12 Máu', food: 50, hp: 12, water: 0, fatigue: 0 },
   soup: { id: 'soup', name: '🍲 Súp rau nóng', weight: 0.6, kind: 'food', desc: '+60 Đói, +20 Máu, +25 Khát, đỡ mệt', food: 60, hp: 20, water: 25, fatigue: -10 },
   stew: { id: 'stew', name: '🥘 Thịt hầm rau củ', weight: 0.7, kind: 'food', desc: '+75 Đói, +25 Máu, +10 Khát, tâm trạng tốt', food: 75, hp: 25, water: 10, fatigue: -15 },
   // loop4-forage: nấm nướng — kể cả nấm độc, nấu chín là ăn được.
   cooked_mushroom: { id: 'cooked_mushroom', name: '🍄 Nấm nướng nóng', weight: 0.3, kind: 'food', desc: '+30 Đói, +8 Máu (nấm độc nấu chín thành an toàn)', food: 30, hp: 8, water: 0, fatigue: 0 },
+  // feat-hanoifood: 5 món Hà Nội — đều hơn đồ hộp (+38/+6) như mọi
+  // món nấu khác; phở/canh chua là món nước nên bù khát nhiều +
+  // ấm người; bún chả/cơm rang/bánh mì đỡ mệt (tâm trạng tốt).
+  pho_ga: { id: 'pho_ga', name: '🍜 Phở gà nóng', weight: 0.7, kind: 'food', desc: '+70 Đói, +25 Máu, +30 Khát, ấm người', food: 70, hp: 25, water: 30, fatigue: -15, warm: 0.5 },
+  bun_cha: { id: 'bun_cha', name: '🍖 Bún chả', weight: 0.7, kind: 'food', desc: '+75 Đói, +20 Máu, +10 Khát, tâm trạng tốt', food: 75, hp: 20, water: 10, fatigue: -15 },
+  banh_mi: { id: 'banh_mi', name: '🥖 Bánh mì thịt nướng', weight: 0.5, kind: 'food', desc: '+65 Đói, +15 Máu, ăn được ngay khi đi đường', food: 65, hp: 15, water: 0, fatigue: -10 },
+  fried_rice: { id: 'fried_rice', name: '🍚 Cơm rang', weight: 0.5, kind: 'food', desc: '+60 Đói, +20 Máu, tâm trạng tốt', food: 60, hp: 20, water: 0, fatigue: -10 },
+  canh_chua: { id: 'canh_chua', name: '🍲 Canh chua cá', weight: 0.7, kind: 'food', desc: '+55 Đói, +15 Máu, +30 Khát, ấm người', food: 55, hp: 15, water: 30, fatigue: -10, warm: 0.5 },
 };
 
 /** Resolve a 'veg' slot to the vegetable the player actually holds

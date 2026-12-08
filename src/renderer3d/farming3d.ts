@@ -4,8 +4,12 @@
 import { registerInteract, type InteractCtx } from './interact3d';
 import { registerSaveFragment, type SaveCtx } from './save3d';
 // Số liệu gốc từ bản 2D cũ (đã xóa), ghi rõ chỗ nào khác:
-// - 4 loại cây y hệt 2D: bắp cải 7 ngày, cà rốt 10, khoai tây 12,
-//   cà chua 14; yield 2-3 / 2-4 / 2-4 / 2-3.
+// - 5 loại cây y hệt 2D + rau thơm: bắp cải 7 ngày, cà rốt 10,
+//   khoai tây 12, cà chua 14, rau thơm 5; yield 2-3 / 2-4 / 2-4 /
+//   2-3 / 2-3. Rau thơm (feat-hanoifood) là nguyên liệu món Hà
+//   Nội — trồng như rau thường, thu hoạch ra Thảo mộc (`herbs`).
+//   id cây là 'herbs' (= id món thu hoạch) để khớp luật
+//   seedId/foodId trong check_farming3d (seed_herbs / herbs).
 // - Đất khô gần như không lớn (growthMult 1 / 0.7 / 0.3 / 0), khô
 //   3 ngày liên tiếp thì cây chết, tưới 1 chai nước +50 (2D: 1 đơn
 //   vị bình tưới +50), đất khô 20/ngày — giữ nguyên các số 2D.
@@ -24,7 +28,7 @@ import { registerSaveFragment, type SaveCtx } from './save3d';
 //   hiếm khi đạt 50; vẫn phải tưới tay khi nắng.
 // - Không có phân compost 3D (chưa có item phân) nên không có
 //   bonus bón phân; không có cần câu riêng — câu bằng tay + giun.
-export type CropId3D = 'cabbage' | 'carrot' | 'potato' | 'tomato';
+export type CropId3D = 'cabbage' | 'carrot' | 'potato' | 'tomato' | 'herbs';
 
 export interface CropDef3D {
   id: CropId3D;
@@ -45,9 +49,10 @@ export const CROPS3D: Record<CropId3D, CropDef3D> = {
   carrot: { id: 'carrot', name: 'Cà rốt', seedId: 'seed_carrot', growthDays: 10, yieldMin: 2, yieldMax: 4, foodId: 'carrot', ripeColor: 0xe67e22 },
   potato: { id: 'potato', name: 'Khoai tây', seedId: 'seed_potato', growthDays: 12, yieldMin: 2, yieldMax: 4, foodId: 'potato', ripeColor: 0xd9a441 },
   tomato: { id: 'tomato', name: 'Cà chua', seedId: 'seed_tomato', growthDays: 14, yieldMin: 2, yieldMax: 3, foodId: 'tomato', ripeColor: 0xe74c3c },
+  herbs: { id: 'herbs', name: 'Rau thơm', seedId: 'seed_herbs', growthDays: 5, yieldMin: 2, yieldMax: 3, foodId: 'herbs', ripeColor: 0x7ec850 },
 };
 
-export const CROP_IDS_3D: CropId3D[] = ['cabbage', 'carrot', 'potato', 'tomato'];
+export const CROP_IDS_3D: CropId3D[] = ['cabbage', 'carrot', 'potato', 'tomato', 'herbs'];
 
 /** Seed item id -> crop (inventory lookup order for planting). */
 export const SEED_TO_CROP: Record<string, CropId3D> = {
@@ -55,6 +60,7 @@ export const SEED_TO_CROP: Record<string, CropId3D> = {
   seed_carrot: 'carrot',
   seed_potato: 'potato',
   seed_tomato: 'tomato',
+  seed_herbs: 'herbs',
 };
 
 export const FARM3D = {

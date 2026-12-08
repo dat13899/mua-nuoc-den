@@ -55,7 +55,7 @@ if (typeof M.tickPlotDay !== 'function' || typeof M.fishBiteChance3D !== 'functi
   process.exit(1);
 }
 const {
-  CROPS3D, CROP_IDS_3D, FARM3D,
+  CROPS3D, CROP_IDS_3D, SEED_TO_CROP, FARM3D,
   freshPlot3D, growthMult3D, farmingGrowthMult3D, farmingYieldBonus3D,
   tickPlotDay, advancePlots, waterPlot, growthStage3D, isMature3D,
   harvestYield3D, plotLabel3D, canDigAt3D, rollDigWorms,
@@ -75,15 +75,19 @@ function mulberry32(seed) {
 }
 
 // --- crops: same table as 2D food.ts ---------------------------------------
-check('crops: 4 kinds (cabbage/carrot/potato/tomato)', CROP_IDS_3D.join() === 'cabbage,carrot,potato,tomato', CROP_IDS_3D.join());
-check('crops: Zomboid growth days 7/10/12/14',
+check('crops: 5 kinds (cabbage/carrot/potato/tomato/herbs)', CROP_IDS_3D.join() === 'cabbage,carrot,potato,tomato,herbs', CROP_IDS_3D.join());
+check('crops: Zomboid growth days 7/10/12/14 + herbs 5',
   CROPS3D.cabbage.growthDays === 7 && CROPS3D.carrot.growthDays === 10 &&
-  CROPS3D.potato.growthDays === 12 && CROPS3D.tomato.growthDays === 14, '');
-check('crops: yields 2-3/2-4/2-4/2-3',
+  CROPS3D.potato.growthDays === 12 && CROPS3D.tomato.growthDays === 14 &&
+  CROPS3D.herbs.growthDays === 5, '');
+check('crops: yields 2-3/2-4/2-4/2-3 + herbs 2-3',
   CROPS3D.cabbage.yieldMin === 2 && CROPS3D.cabbage.yieldMax === 3 &&
   CROPS3D.carrot.yieldMin === 2 && CROPS3D.carrot.yieldMax === 4 &&
   CROPS3D.potato.yieldMin === 2 && CROPS3D.potato.yieldMax === 4 &&
-  CROPS3D.tomato.yieldMin === 2 && CROPS3D.tomato.yieldMax === 3, '');
+  CROPS3D.tomato.yieldMin === 2 && CROPS3D.tomato.yieldMax === 3 &&
+  CROPS3D.herbs.yieldMin === 2 && CROPS3D.herbs.yieldMax === 3, '');
+check('crops: herb crop maps seed_herbs -> herbs (food id = crop id)',
+  CROPS3D.herbs.seedId === 'seed_herbs' && CROPS3D.herbs.foodId === 'herbs' && SEED_TO_CROP.seed_herbs === 'herbs', '');
 check('crops: seed ids seed_<crop>, food id = crop id',
   CROP_IDS_3D.every((c) => CROPS3D[c].seedId === `seed_${c}` && CROPS3D[c].foodId === c), '');
 
@@ -106,6 +110,16 @@ check('farmingYieldBonus3D: Lv.1/3 -> 0, Lv.4 -> +1, Lv.10 -> +3',
   for (let d = 0; d < 7; d++) { p.water = 100; tickPlotDay(p, false, 1); }
   check('growth: watered cabbage matures in 7 days', isMature3D(p) && p.progress >= 0.999, p.progress);
   check('growth: stage of a mature plot is 4', growthStage3D(p) === 4, growthStage3D(p));
+}
+// feat-hanoifood: rau thơm chín nhanh nhất (5 ngày), thu hoạch ra
+// Thảo mộc — nguyên liệu phở/bún chả/bánh mì.
+{
+  const p = freshPlot3D(0.5, 0.5);
+  p.crop = 'herbs';
+  for (let d = 0; d < 5; d++) { p.water = 100; tickPlotDay(p, false, 1); }
+  check('growth: watered herbs matures in 5 days', isMature3D(p) && p.progress >= 0.999, p.progress);
+  check('growth: herbs yield 2-3 (Lv.1)', harvestYield3D('herbs', () => 0, 1) === 2 && harvestYield3D('herbs', () => 0.999, 1) === 3, '');
+  check('growth: herb plot label says Rau thơm', plotLabel3D(p).includes('Rau thơm'), plotLabel3D(p));
 }
 // Dry soil: no growth at all, dead after 3 dry days.
 {

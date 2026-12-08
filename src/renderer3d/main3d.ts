@@ -302,6 +302,13 @@ const ITEMS: Record<string, ItemDef> = {
   alarm_clock: { id: 'alarm_clock', name: '⏰ Đồng hồ báo thức', weight: 1.0, kind: 'mat', desc: 'Đặt báo thức 04:00–10:00, dậy đúng giờ (chuông kêu 15m)' },
   rice: { id: 'rice', name: '🍚 Gạo', weight: 0.5, kind: 'food', desc: '+35 Đói, +3 Máu' },
   noodles: { id: 'noodles', name: '🍜 Mì gói', weight: 0.3, kind: 'food', desc: '+30 Đói, +2 Máu' },
+  // feat-hanoifood: nguyên liệu món Hà Nội — bánh phở/bún khô là
+  // vật liệu (không ăn sống, chỉ nấu [K]); bánh mì tươi ăn được,
+  // hỏng sau 3 ngày (SPOIL_DAYS_3D); hạt rau thơm gieo như hạt rau.
+  rice_noodles: { id: 'rice_noodles', name: '🍜 Bánh phở khô', weight: 0.3, kind: 'mat', desc: 'Nấu phở gà [K] (1 Thịt + 1 Bánh phở + 1 Thảo mộc + 1 Nước)' },
+  rice_vermicelli: { id: 'rice_vermicelli', name: '🍜 Bún rối khô', weight: 0.3, kind: 'mat', desc: 'Nấu bún chả [K] (1 Thịt + 1 Bún + 1 Thảo mộc)' },
+  bread: { id: 'bread', name: '🥖 Bánh mì', weight: 0.5, kind: 'food', desc: '+18 Đói, +2 Máu — hỏng sau 3 ngày' },
+  seed_herbs: { id: 'seed_herbs', name: '🌱 Hạt thảo mộc', weight: 0.05, kind: 'mat', desc: 'Gieo xuống luống đã đào [E] (chín sau 5 ngày)' },
   coffee: { id: 'coffee', name: '☕ Cà-phê', weight: 0.3, kind: 'water', desc: '+30 Khát, +40 Thể lực, bớt mệt' },
   beer: { id: 'beer', name: '🍺 Bia', weight: 0.5, kind: 'water', desc: '+20 Khát, +5 Đói, −10 Thể lực' },
   painkillers: { id: 'painkillers', name: '💊 Thuốc giảm đau', weight: 0.1, kind: 'med', desc: '+20 Máu, +10 Thể lực' },
@@ -2869,13 +2876,31 @@ function useInventoryItem(id: string): void {
       state.food = Math.min(100, state.food + 15);
       state.hp = Math.min(state.maxHp, state.hp + 2);
       showToast('🍬 Ăn Mứt Tết (+15 Đói, +2 Máu)');
+    } else if (id === 'bread') {
+      // feat-hanoifood: bánh mì tươi — hỏng sau 3 ngày (SPOIL_DAYS_3D);
+      // tươi +18/+2, ôi/thiu theo luật spoil chung như bánh chưng.
+      const r = spoiledEat3D(id, stage, Math.random);
+      const food = stage === 'fresh' ? 18 : r.food;
+      const hp = stage === 'fresh' ? 2 : r.hp;
+      state.food = Math.min(100, state.food + food);
+      state.hp = Math.min(state.maxHp, state.hp + hp);
+      if (r.poisoned) {
+        deep.poison = Math.min(100, deep.poison + r.poison);
+        showToast(stage === 'rotten' ? '🤢 Bánh mì đã thiu! Ngộ độc thực phẩm!' : '🤢 Bánh mì đã ôi — ăn vào ngộ độc!');
+      } else {
+        showToast(stage === 'stale' ? `🥖 Ăn Bánh mì (Ôi) (+${food} Đói)` : '🥖 Ăn Bánh mì (+18 Đói, +2 Máu)');
+      }
     } else if (id in COOKING_ITEMS) {
       const dish = COOKING_ITEMS[id];
       state.food = Math.min(100, state.food + dish.food);
       state.hp = Math.min(state.maxHp, state.hp + dish.hp);
       state.water = Math.min(100, state.water + dish.water);
       deep.fatigue = Math.max(0, deep.fatigue + dish.fatigue);
-      showToast(`${dish.name} (${dish.desc})${dish.fatigue < 0 ? ' — tâm trạng tốt!' : ''}`);
+      // feat-hanoifood: món nước nóng (phở, canh chua) ấm người —
+      // cộng thẳng vào nhiệt độ cơ thể (cùng hệ lạnh survival3d),
+      // tối đa 37,8°C.
+      if (dish.warm) deep.tempC = Math.min(37.8, deep.tempC + dish.warm);
+      showToast(`${dish.name} (${dish.desc})${dish.fatigue < 0 ? ' — tâm trạng tốt!' : ''}${dish.warm ? ' — ấm người!' : ''}`);
       eatTaintedDish(id, taintedStage);
     } else {
       state.food = Math.min(100, state.food + 38);
@@ -6561,7 +6586,7 @@ document.getElementById('act-cook')!.addEventListener('click', () => {
  *  in the bag. Cooking a dish takes 10 game-minutes at the heat source. */
 function renderCookModal(): void {
   const heat = cookingHeatSource();
-  document.getElementById('cook-sub')!.textContent = `${heat === 'Bếp điện' ? 'Bếp điện đang có điện' : 'Lửa trại đang cháy'} — chọn món để nấu (mỗi món ~10 phút game). Thịt/cá sống hỏng sau 2 ngày, rau củ sau 4 ngày; quả dại/nấm hỏng sau 2 ngày, thảo mộc/sả chanh sau 5 ngày.`;
+  document.getElementById('cook-sub')!.textContent = `${heat === 'Bếp điện' ? 'Bếp điện đang có điện' : 'Lửa trại đang cháy'} — chọn món để nấu (mỗi món ~10 phút game). Thịt/cá sống hỏng sau 2 ngày, rau củ sau 4 ngày; quả dại/nấm hỏng sau 2 ngày, thảo mộc/sả chanh sau 5 ngày; bánh mì sau 3 ngày.`;
   const el = document.getElementById('cook-list')!;
   // loop10-feedback (a): món nấu cũng hiện đúng món thiếu (kèm số
   // còn thiếu) thay cho "Thiếu đồ" chung chung; 'veg' = rau bất kỳ

@@ -74,7 +74,7 @@ const countEntries = (s, indent) => (s.match(new RegExp(`^${indent}\\{ id: '`, '
 
 // --- 1. Catalog sizes -------------------------------------------------------
 const itemsBlock = section(main3d, 'const ITEMS: Record<string, ItemDef> = {', '\n};');
-check('ITEMS has 83 entries (28 + 20 content + 11 forage/trap + 3 animals + 1 rain barrel + 1 alarm clock + 4 seasonal + 8 hidecraft + 7 clothing)', countIds(itemsBlock) === 83, String(countIds(itemsBlock)));
+check('ITEMS has 87 entries (28 + 20 content + 11 forage/trap + 3 animals + 1 rain barrel + 1 alarm clock + 4 seasonal + 8 hidecraft + 7 clothing + 4 Hanoi food)', countIds(itemsBlock) === 87, String(countIds(itemsBlock)));
 const occBlock = section(main3d, 'const OCCUPATIONS = [', '\n];');
 check('OCCUPATIONS has 9 entries (5 + 4)', countEntries(occBlock, '  ') === 9, String(countEntries(occBlock, '  ')));
 const traitBlock = section(main3d, 'const TRAITS = [', '\n];');
@@ -125,6 +125,13 @@ check(`hidecraft recipe 'hide_armor' in the table`, hideBlock.includes(`id: 'hid
 // 70%, mở lì xì, hỏng 4 ngày); ở đây chỉ pin "có trong catalog".
 const SEASONAL_ITEMS = ['banh_chung', 'mut_tet', 'raincoat', 'li_xi'];
 for (const id of SEASONAL_ITEMS) check(`ITEMS has seasonal item '${id}'`, itemsBlock.includes(`id: '${id}'`));
+// feat-hanoifood: 4 món Hà Nội trong literal ITEMS (bánh phở/bún
+// khô + bánh mì + hạt rau thơm) — 5 món nấu (phở/bún chả/bánh mì/
+// cơm rang/canh chua) sống trong COOKING_ITEMS (cooking3d.ts),
+// không tính vào literal này.
+const HANOI_ITEMS = ['rice_noodles', 'rice_vermicelli', 'bread', 'seed_herbs'];
+for (const id of HANOI_ITEMS) check(`ITEMS has Hanoi food item '${id}'`, itemsBlock.includes(`id: '${id}'`));
+check('Hanoi dry noodles are materials (not eaten raw)', itemsBlock.includes(`rice_noodles: { id: 'rice_noodles'`) && itemsBlock.includes(`kind: 'mat'`) && itemsBlock.includes(`rice_vermicelli: { id: 'rice_vermicelli'`));
 const NEW_OCC = ['farmer', 'chef', 'nurse', 'electrician'];
 for (const id of NEW_OCC) check(`OCCUPATIONS has '${id}'`, occBlock.includes(`id: '${id}'`));
 const NEW_TRAITS = ['brave', 'cowardly', 'fast_reader', 'outdoorsman', 'light_eater', 'handy'];
@@ -251,8 +258,8 @@ check('loot3d keeps the loop1 seed/worm rolls (farming untouched)',
 // --- 10. README documents the new catalog ----------------------------------
 {
   const readme = readFileSync('README.md', 'utf8');
-  check('README: 83 món / 9 nghề / 12 trait / 28 công thức',
-    readme.includes('83 món') && readme.includes('9 nghề') && readme.includes('12 trait') && readme.includes('28 công thức'));
+  check('README: 87 món / 9 nghề / 12 trait / 28 công thức',
+    readme.includes('87 món') && readme.includes('9 nghề') && readme.includes('12 trait') && readme.includes('28 công thức'));
   check('README lists the new occupations + traits',
     readme.includes('Nông dân') && readme.includes('Đầu bếp') && readme.includes('Y tá')
     && readme.includes('Thợ điện') && readme.includes('Dũng cảm') && readme.includes('Dân dã'));

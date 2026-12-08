@@ -75,18 +75,32 @@ function measure(kind, seed) {
   let noFoodDrink = 0;
   let pistol = 0;
   let shotgun = 0;
+  // feat-hanoifood: tỉ lệ nguyên liệu món Hà Nội trong tủ bếp +
+  // hạt rau thơm trong gói hạt giống.
+  let riceNoodles = 0;
+  let riceVermicelli = 0;
+  let bread = 0;
+  let seedHerbs = 0;
   for (let i = 0; i < N; i++) {
     const loot = rollContainerLoot(kind, false, rnd);
     if (loot.length === 1 && loot[0].id === 'cloth' && loot[0].qty === 1) onlyCloth++;
     if (!loot.some(isFoodDrink)) noFoodDrink++;
     if (loot.some((s) => s.id === 'pistol')) pistol++;
     if (loot.some((s) => s.id === 'shotgun')) shotgun++;
+    if (loot.some((s) => s.id === 'rice_noodles')) riceNoodles++;
+    if (loot.some((s) => s.id === 'rice_vermicelli')) riceVermicelli++;
+    if (loot.some((s) => s.id === 'bread')) bread++;
+    if (loot.some((s) => s.id === 'seed_herbs')) seedHerbs++;
   }
   return {
     onlyCloth: onlyCloth / N,
     noFoodDrink: noFoodDrink / N,
     pistol: pistol / N,
     shotgun: shotgun / N,
+    riceNoodles: riceNoodles / N,
+    riceVermicelli: riceVermicelli / N,
+    bread: bread / N,
+    seedHerbs: seedHerbs / N,
   };
 }
 
@@ -102,6 +116,18 @@ for (let k = 0; k < KINDS.length; k++) {
 // Kitchen containers always hold food/drink (deterministic guarantee).
 for (const kind of ['fridge', 'cupboard']) {
   check(`${kind}: always holds food/drink (onlyCloth=${pct(measured[kind].onlyCloth)} noFoodDrink=${pct(measured[kind].noFoodDrink)})`, measured[kind].onlyCloth === 0 && measured[kind].noFoodDrink === 0, `${pct(measured[kind].onlyCloth)}/${pct(measured[kind].noFoodDrink)}`);
+}
+// feat-hanoifood: tủ bếp là nguồn bánh phở/bún/bánh mì — tỉ lệ kỳ
+// vọng (ngày 1, mùa lạnh, mDry=1): bánh phở/bún 15%, bánh mì 12%.
+// Hạt rau thơm: gói hạt 12% × 1/5 loại = 2,4%/tủ (mọi loại tủ).
+for (const kind of ['fridge', 'cupboard']) {
+  const m = measured[kind];
+  check(`${kind}: rice_noodles ~15% (got ${pct(m.riceNoodles)})`, m.riceNoodles > 0.10 && m.riceNoodles < 0.20, pct(m.riceNoodles));
+  check(`${kind}: rice_vermicelli ~15% (got ${pct(m.riceVermicelli)})`, m.riceVermicelli > 0.10 && m.riceVermicelli < 0.20, pct(m.riceVermicelli));
+  check(`${kind}: bread ~12% (got ${pct(m.bread)})`, m.bread > 0.07 && m.bread < 0.18, pct(m.bread));
+}
+for (const kind of KINDS) {
+  check(`${kind}: seed_herbs ~2.4% of seed rolls (got ${pct(measured[kind].seedHerbs)})`, measured[kind].seedHerbs > 0.01 && measured[kind].seedHerbs < 0.05, pct(measured[kind].seedHerbs));
 }
 // Other kinds: "feels empty" is rare, food/drink usually present.
 for (const kind of ['wardrobe', 'shelf', 'desk', 'counter']) {
