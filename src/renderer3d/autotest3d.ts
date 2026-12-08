@@ -37,6 +37,7 @@ import { buildingFloorCount3D } from './multifloor3d';
 import { footstepNoiseRadius3d, moveSpeed3d, sightRange3d, STEALTH3D } from './stealth3d';
 import { tryForageInteract3D, tryTrapInteract3D } from './forage3d';
 import { minutesToNextForecastSlot } from './radio3d';
+import { fuelStationsForZone } from './fuel3d';
 
 // Autotest trong game (loop-autotest) — bộ tự kiểm chạy bằng đúng các
 // hàm thật của game qua ?debug=1&autotest=<tên|all>.
@@ -75,6 +76,7 @@ export const AUTOTEST_NAMES = [
   'power',
   'zombiepop',
   'sheetrope',
+  'fuel',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -2029,6 +2031,95 @@ export class Autotest3D {
     return atOk(`dây thừng ga: đập kính + gắn dây tầng 2 (tốn 1 dây + 1 đinh, save giữ sheetRopes), leo xuống đất an toàn, leo lên tầng 2, Shift+[E] thu dây${maxFloors === 3 ? ', tầng 3 cần 2 dây (1/2 chưa leo được), leo xuống/lên tầng 3' : ''}`);
   }
 
+  /** Trạm xăng + hút xăng — bơm Can xăng ở cây xăng (POI kind
+   *  'fuel' của map thật), bể hữu hạn 20–50 can, save giữ bể,
+   *  mất điện thì bơm không được (trừ khi có máy phát gần đó). */
+  async autotestFuel(): Promise<AutotestOutcome> {
+    if (!this.sim.currentMap) return atFail('không có map');
+    const map = this.sim.currentMap;
+    const stations = fuelStationsForZone(map);
+    if (stations.length === 0) return atFail('quận không có trạm xăng nào (POI kind fuel)');
+    const st = stations[0];
+    // Dời NPC / thương nhân / người nhờ giúp ra xa để [E] không bị
+    // cướp (như autotestDog — prompt + handler ưu tiên họ trước trạm).
+    for (const n of this.sim.worldMgr.npcs) { n.x += 500; n.z += 500; }
+    if (this.h.traderAnchor) { this.h.traderAnchor.x += 500; this.h.traderAnchor.z += 500; }
+    if (this.h.questAnchor) { this.h.questAnchor.x += 500; this.h.questAnchor.z += 500; }
+    if (this.h.escapeAnchor) { this.h.escapeAnchor.x += 500; this.h.escapeAnchor.z += 500; }
+    // 1) Đứng sát cây xăng: teleport đúng POI, không được thì thử
+    // các điểm đi được quanh đó (vẫn trong tầm bơm 2.5m).
+    await this.autotestTeleport(this.h.state.zoneSlug, st.x, st.z, 'trạm xăng');
+    const tankOf = (): number | null => {
+      const m = /trạm còn (\d+)/.exec(this.autotestPrompt());
+      return m ? Number(m[1]) : null;
+    };
+    let atPump = /Bơm xăng/.test(this.autotestPrompt());
+    if (!atPump) {
+      for (const [dx, dz] of [[2, 0], [-2, 0], [0, 2], [0, -2], [1.5, 1.5], [-1.5, -1.5], [2, 2], [-2, -2]] as const) {
+        const spot = this.h.debug.debugFindWalkable(map, st.x + dx, st.z + dz);
+        if (!spot) continue;
+        this.sim.player.x = spot.x; this.sim.player.z = spot.z;
+        this.h.playerGroup.position.set(this.sim.player.x, this.h.floorYNow(), this.sim.player.z);
+        await this.autotestFrames(2);
+        if (/Bơm xăng/.test(this.autotestPrompt())) { atPump = true; break; }
+      }
+    }
+    if (!atPump) return atFail(`đứng quanh trạm xăng mà prompt là "${this.autotestPrompt()}" (mong đợi Bơm xăng)`);
+    // 2) Bơm 1 can: túi +1 Can xăng, bể −1, save giữ bể mới.
+    const tank0 = tankOf();
+    if (tank0 === null || tank0 < 20 || tank0 > 50) return atFail(`bể trạm ban đầu đọc được ${tank0} (mong đợi 20–50)`);
+    const fuelBefore = this.h.countItem('fuel');
+    this.h.tryInteractE();
+    await this.autotestFrames(2);
+    if (this.h.countItem('fuel') !== fuelBefore + 1) return atFail(`bơm 1 lần mà túi có ${this.h.countItem('fuel')} Can xăng (mong đợi ${fuelBefore + 1})`);
+    if (tankOf() !== tank0 - 1) return atFail(`bơm 1 lần mà bể còn ${tankOf()} (mong đợi ${tank0 - 1})`);
+    this.h.autosaveTick();
+    const sv = this.h.readSave();
+    if (!sv) return atFail('autosaveTick xong mà không có save');
+    const savedTanks = (sv as { fuelStations?: Record<string, number[]> }).fuelStations;
+    const savedTank = savedTanks?.[this.h.state.zoneSlug]?.[st.idx];
+    if (savedTank !== tank0 - 1) return atFail(`save không giữ bể trạm: fuelStations=${JSON.stringify(savedTanks)} (mong đợi ${tank0 - 1} ở idx ${st.idx})`);
+    // 3) Bơm tới cạn: tổng số can bơm được đúng bằng bể ban đầu.
+    // Mỗi can bơm xong bỏ ra khỏi túi ngay (đặt xuống đất) — túi
+    // người chỉ chở được vài can 1,8 kg, game đúng là từ chối bơm
+    // khi quá nặng, nên test phải dọn can thì mới bơm cạn được
+    // bể 20–50 can. Đếm can bơm được qua số bể giảm (không qua túi).
+    let pumped = 1;
+    this.h.removeItem('fuel', 1); // can ở bước 2: bỏ ra, túi về mức ban đầu
+    for (let i = 0; i < 60 && !/cạn xăng/.test(this.autotestPrompt()); i++) {
+      const cansBefore = this.h.countItem('fuel');
+      this.h.tryInteractE();
+      await this.autotestFrames(2);
+      // Đếm qua túi (không qua số bể): lần bơm cuối làm bể về 0 thì
+      // prompt đổi thành "cạn xăng" và không còn số để đọc.
+      if (this.h.countItem('fuel') === cansBefore + 1) {
+        pumped++;
+        this.h.removeItem('fuel', 1); // bỏ can vừa bơm ra khỏi túi
+      }
+    }
+    if (!/cạn xăng/.test(this.autotestPrompt())) return atFail(`bơm ${pumped} lần mà prompt vẫn "${this.autotestPrompt()}" (mong đợi cạn xăng)`);
+    if (pumped !== tank0) return atFail(`bơm tới cạn mà chỉ bơm được ${pumped} can (mong đợi ${tank0})`);
+    if (this.h.countItem('fuel') !== fuelBefore) return atFail(`bơm tới cạn mà túi có ${this.h.countItem('fuel')} Can xăng (mong đợi ${fuelBefore} — can đã bỏ ra hết)`);
+    this.h.tryInteractE();
+    await this.autotestFrames(2);
+    if (this.h.countItem('fuel') !== fuelBefore) return atFail('trạm cạn mà bấm E vẫn thêm xăng');
+    // 4) Mất điện thì bơm không được: nhảy tới ngày cắt của quận
+    // (7..21, như autotestPower) — prompt phải báo mất điện, bấm E
+    // không thêm xăng (dù trạm đã cạn, mất điện vẫn thắng cạn).
+    let blackoutDay = -1;
+    for (let d = 7; d <= 21; d++) {
+      if (!this.h.powerGridOn(this.h.state.zoneSlug, d)) { blackoutDay = d; break; }
+    }
+    if (blackoutDay < 0) return atFail('không tìm được ngày cắt điện của quận (7..21)');
+    this.h.debug.debugSetDay(blackoutDay);
+    await this.autotestFrames(3);
+    if (!/mất điện/.test(this.autotestPrompt())) return atFail(`tới ngày cắt ${blackoutDay} mà prompt là "${this.autotestPrompt()}" (mong đợi mất điện)`);
+    this.h.tryInteractE();
+    await this.autotestFrames(2);
+    if (this.h.countItem('fuel') !== fuelBefore) return atFail('trạm mất điện mà bấm E vẫn thêm xăng');
+    return atOk(`trạm xăng ${st.name || '(không tên)'}: bơm 1 can (bể ${tank0} → ${tank0 - 1}, save giữ fuelStations), bơm tới cạn đúng ${tank0} can, mất điện ngày ${blackoutDay} thì bơm không được`);
+  }
+
   /** loop12-A3: quần áo & giáp — mặc/tháo 4 slot, ấm/ướt, roll đỡ
    *  cắn thật bằng zombie sống, độ bền + vá, save/load giữ đồ mặc. */
   async autotestClothing(): Promise<AutotestOutcome> {
@@ -2144,6 +2235,7 @@ export class Autotest3D {
     power: () => this.autotestPower(),
     zombiepop: () => this.autotestZombiepop(),
     sheetrope: () => this.autotestSheetrope(),
+    fuel: () => this.autotestFuel(),
   };
 
   async runAutotest(param: string): Promise<void> {

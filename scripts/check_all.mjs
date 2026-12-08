@@ -752,6 +752,16 @@ if (power3d.status !== 0) {
   failed = true;
   console.log(`!! check_power3d.mjs FAILED (exit ${power3d.status})`);
 }
+// Trạm xăng + hút xăng (bơm Can xăng ở cây xăng POI kind 'fuel',
+// bể hữu hạn 20–50 can, bơm cần điện, save `fuelStations`, xăng xe
+// spawn roll theo loại). Fail-on-old: FAILS on master f33d673
+// (no fuel stations, no rollVehicleFuel).
+console.log('\n=== check_fuel3d.mjs ===');
+const fuel3d = spawnSync(process.execPath, ['scripts/check_fuel3d.mjs'], { stdio: 'inherit' });
+if (fuel3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_fuel3d.mjs FAILED (exit ${fuel3d.status})`);
+}
 console.log('\n=== check_pinch3d.mjs ===');
 const pinch3d = spawnSync(process.execPath, ['scripts/check_pinch3d.mjs'], { stdio: 'inherit' });
 if (pinch3d.status !== 0) {

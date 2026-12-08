@@ -210,6 +210,11 @@
       background: #ff8c1a; border: 1.5px solid rgba(255, 255, 255, 0.9);
       box-shadow: 0 0 4px rgba(0, 0, 0, 0.6); display: none;
     }
+    #fuel-dots { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 11; }
+    .fuel-dot {
+      position: absolute; font-size: 14px; line-height: 1; margin: -7px 0 0 -7px;
+      text-shadow: 0 0 3px rgba(0, 0, 0, 0.8); display: none;
+    }
     .lm-label {
       position: absolute; transform: translate(-50%, -100%);
       font-size: 11px; font-weight: 600; color: #161c24;
@@ -268,6 +273,7 @@
   <div id="crate-dots"></div>
   <div id="npc-dots"></div>
   <div id="trader-dots"></div>
+  <div id="fuel-dots"></div>
   <div id="toast-wrap"></div>
   <div id="interact-prompt"></div>
   <div id="loading">Đang tải bản đồ Hà Nội 2026 (3D WebGL)...</div>

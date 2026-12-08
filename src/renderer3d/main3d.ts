@@ -44,6 +44,7 @@ import { Vehicle3DManager, VEHICLES3D, VEHICLE_PART_LABEL, attemptHotwire, bicyc
 import { WorldEffects3D, registerLightningHourly, registerPortalInteracts, registerSkyHourly, type PortalInteractHost, type SkyHourlyHost } from './weather3d';
 import { GENERATOR3D, generatorsForZone, registerGeneratorInteracts, registerGeneratorSave, siphonAmount, type GeneratorInteractHost, type GeneratorSaveHost, type PlacedGeneratorSave } from './generator3d';
 import { blackoutDayForZone, blackoutToastText, gridOn, houseCenter, housePowered, maybeNotifyBlackout, mergePowerGridSave, poweredBuildingIds, registerPowerHourly, registerPowerSave, rollPowerGrid, type PowerGrid, type PowerHourlyHost, type PowerSaveHost } from './power3d';
+import { FUEL3D, defaultTankFor, fuelStationsForZone, registerFuelInteracts, registerFuelSave, stationPowered, tankFor, type FuelInteractHost, type FuelSaveHost } from './fuel3d';
 import { BARRICADE3D, barricadeCheck, barricadesForZone, registerBarricadeSave, registerDoorInteracts, registerWallSave, registerWindowInteracts, wallsForZone, type BarricadeLive, type BarricadeSave, type BarricadeSaveHost, type HouseInteractHost, type PlacedWallSave, type WallSaveHost } from './build3d';
 import { prepareBarricadeStoreForLoad, prepareGeneratorStoreForLoad, prepareWallStoreForLoad } from './newgame3d';
 import {
@@ -973,6 +974,31 @@ for (let i = 0; i < MAX_TRADER_DOTS; i++) {
   traderDotsEl.appendChild(el);
   traderDotEls.push(el);
 }
+// Trạm xăng: dấu ⛽ cho trạm xăng (POI kind 'fuel') trên map [M] —
+// tối đa 4 = số trạm nhiều nhất 1 quận (Hoàng Cầu). Chỉ là dấu hiển
+// thị — KHÔNG teleport tới, KHÔNG đổi logic bơm xăng. Trạm quận khác
+// hiện khi sang đó (nguồn tính lại mỗi frame từ map hiện tại).
+const MAX_FUEL_DOTS = 4;
+// #fuel-dots có thể chưa có trong HTML đang serve (preview chung serve
+// index.html từ master; deploy cũ) — tạo động để không crash boot như
+// các chấm NPC/thương nhân vẫn giả định div có sẵn. CSS inline khớp
+// .fuel-dot trong index.html để chấm vẫn hiện đúng khi thiếu CSS.
+let fuelDotsEl = document.getElementById('fuel-dots');
+if (!fuelDotsEl) {
+  fuelDotsEl = document.createElement('div');
+  fuelDotsEl.id = 'fuel-dots';
+  fuelDotsEl.style.cssText = 'position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:11';
+  document.body.appendChild(fuelDotsEl);
+}
+const fuelDotEls: HTMLDivElement[] = [];
+for (let i = 0; i < MAX_FUEL_DOTS; i++) {
+  const el = document.createElement('div');
+  el.className = 'fuel-dot';
+  el.style.cssText = 'position:absolute;font-size:14px;line-height:1;margin:-7px 0 0 -7px;text-shadow:0 0 3px rgba(0,0,0,0.8);display:none';
+  el.textContent = '⛽';
+  fuelDotsEl.appendChild(el);
+  fuelDotEls.push(el);
+}
 let dotsShown = false;
 const BLD_CELL = 25;
 // S2: grid nhà sống trong spatial3d.ts (createBuildingIndex) — bldGrid cũ
@@ -1271,6 +1297,12 @@ let placedGenerators: PlacedGeneratorSave[] = [];
  *  lại trong ván này (cả toast hourly lẫn toast vào quận). */
 let powerGrid: PowerGrid = {};
 const powerToastedZones = new Set<string>();
+
+/** Bể xăng trạm xăng (fuel3d): quận -> [can còn lại...] theo idx
+ *  POI kind 'fuel' của quận. Quận chưa vào / save cũ thiếu thì
+ *  bể mặc định theo hash (defaultTankFor); bơm trừ trực tiếp vào
+ *  đây, lưu save field `fuelStations`, không bump v5. */
+let fuelTanks: Record<string, number[]> = {};
 
 /** Live generators as plain data (fuel = current tank level). */
 function liveGenerators(): { x: number; z: number; fuel: number }[] {
@@ -4625,6 +4657,30 @@ const sheetRopeHost: SheetRopeInteractHost = {
   removeItem: (id, qty) => removeItem(id, qty),
 };
 
+/** Host trạm xăng cho entry 'fuel-pump' (fuel3d.ts) — bind 1 lần
+ *  ở đây, gắn vào InteractCtx qua buildInteractCtx(). Trạm lấy từ
+ *  map.pois kind 'fuel' của quận hiện tại; bể xăng sống trong
+ *  fuelTanks (per-zone); điện để bơm = lưới quận còn HOẶC máy phát
+ *  đang chạy trong 22m của trạm (cùng luật nhà có điện). */
+const fuelHost: FuelInteractHost = {
+  zoneSlug: () => state.zoneSlug,
+  stations: () => (currentMap ? fuelStationsForZone(currentMap) : []),
+  tank: (idx) => tankFor(fuelTanks, state.zoneSlug, idx),
+  setTank: (idx, v) => {
+    if (!Array.isArray(fuelTanks[state.zoneSlug])) {
+      const stations = currentMap ? fuelStationsForZone(currentMap) : [];
+      fuelTanks[state.zoneSlug] = stations.map((s) => defaultTankFor(state.zoneSlug, s.idx));
+    }
+    fuelTanks[state.zoneSlug][idx] = Math.max(0, Math.min(FUEL3D.tankMaxCans, Math.floor(v)));
+  },
+  powered: (x, z) => stationPowered(powerGrid, state.zoneSlug, state.day,
+    fxMgr.generators.map((g) => ({ x: g.x, z: g.z, running: g.fuel.running })), x, z),
+  blocked: () => !currentMap || state.dead || !!drivingVehicle,
+  addItem: (id, qty) => addItem(id, qty),
+  toast: (msg) => showToast(msg),
+  persist: () => { syncHud(); saveGame(true); },
+};
+
 /** S6b: host NPC cho entry 'npc' (barter3d.ts) — bind 1 lần ở
  *  đây, gắn vào InteractCtx qua buildInteractCtx(). */
 const npcHost: NpcInteractHost = {
@@ -4943,6 +4999,7 @@ function buildInteractCtx(): InteractCtx {
     corpse: corpseHost,
     alarm: alarmHost,
     sheetRope: sheetRopeHost,
+    fuel: fuelHost,
   };
 }
 
@@ -5119,6 +5176,10 @@ function registerAllInteracts(): void {
   // (registerSheetRopeInteracts): priority 54, thắng cửa sổ (55)
   // khi leo lên qua dây ở ngoài trời.
   registerSheetRopeInteracts();
+  // Trạm xăng — ngay sau dây thừng (cùng họ placed ngoài trời).
+  // Entry sống trong fuel3d.ts (registerFuelInteracts): priority
+  // 51, sau band container/thùng/cửa (40–50), trước dây thừng (54).
+  registerFuelInteracts();
   // 6) Deep fishing: a line already out wins over everything below
   // (the prompt already shows the cast progress, so [E] reels in).
   // S6c2: 2 entry 'fishing-reel' (60) + 'fishing-cast' (100) sống
@@ -5241,6 +5302,10 @@ const generatorSaveHost: GeneratorSaveHost = {
 const powerSaveHost: PowerSaveHost = {
   grid: () => powerGrid,
   setGrid: (g) => { powerGrid = g; },
+};
+const fuelSaveHost: FuelSaveHost = {
+  tanks: () => fuelTanks,
+  setTanks: (t) => { fuelTanks = t; },
 };
 const worldFlagsSaveHost: WorldFlagsSaveHost = {
   bunkers: () => worldMgr.bunkers,
@@ -5382,6 +5447,7 @@ function buildSaveCtx(fileSlug: string, restore: unknown): SaveCtx {
     corpses: corpseSaveHost,
     alarms: alarmSaveHost,
     sheetRopes: sheetRopeSaveHost,
+    fuelStations: fuelSaveHost,
     animals: animalSaveHost,
     dogs: dogSaveHost,
     rainBarrels: rainBarrelSaveHost,
@@ -5462,6 +5528,7 @@ function registerAllSaveFragments(): void {
   registerDogSave();
   registerRainBarrelSave();
   registerSheetRopeSave();
+  registerFuelSave();
 }
 registerAllSaveFragments();
 
@@ -7367,12 +7434,25 @@ function animate(): void {
       el.style.left = `${d.sx.toFixed(0)}px`;
       el.style.top = `${d.sy.toFixed(0)}px`;
     }
+    // Trạm xăng: dấu ⛽ cho trạm xăng quận hiện tại (POI kind 'fuel'
+    // trong map — cùng cơ chế projectDots như chấm NPC/thương nhân).
+    const fuelSources = currentMap ? fuelStationsForZone(currentMap).map((s) => ({ x: s.x, z: s.z, alive: true })) : [];
+    const fuelDots = projectDots(fuelSources, MAX_FUEL_DOTS, camera, w, h);
+    for (let i = 0; i < MAX_FUEL_DOTS; i++) {
+      const el = fuelDotEls[i];
+      const d = fuelDots[i];
+      if (!d.visible) { if (el.style.display !== 'none') el.style.display = 'none'; continue; }
+      el.style.display = 'block';
+      el.style.left = `${d.sx.toFixed(0)}px`;
+      el.style.top = `${d.sy.toFixed(0)}px`;
+    }
     dotsShown = true;
   } else if (dotsShown) {
     for (const el of zombieDotEls) el.style.display = 'none';
     for (const el of crateDotEls) el.style.display = 'none';
     for (const el of npcDotEls) el.style.display = 'none';
     for (const el of traderDotEls) el.style.display = 'none';
+    for (const el of fuelDotEls) el.style.display = 'none';
     dotsShown = false;
   }
 

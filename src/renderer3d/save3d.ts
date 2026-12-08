@@ -36,6 +36,7 @@ import type { RainBarrelSaveHost } from './rainbarrel3d';
 import type { ZombiePopSaveHost } from './zombiePop3d';
 import type { PowerSaveHost } from './power3d';
 import type { SheetRopeSaveHost } from './sheetrope3d';
+import type { FuelSaveHost } from './fuel3d';
 
 /** What every save fragment needs from the game world. Shared
  *  fields first; per-feature hosts are optional (a fragment reads
@@ -80,6 +81,7 @@ export interface SaveCtx {
   zombiePop?: ZombiePopSaveHost;
   power?: PowerSaveHost;
   sheetRopes?: SheetRopeSaveHost;
+  fuelStations?: FuelSaveHost;
 }
 
 /** Core player state save host (main3d.ts) — state/deep/medical/
