@@ -39,6 +39,8 @@ import { tryForageInteract3D, tryTrapInteract3D } from './forage3d';
 import { minutesToNextForecastSlot } from './radio3d';
 import { minutesToNextSurvivorSlot, survivorSignal } from './survivor3d';
 import { fuelStationsForZone } from './fuel3d';
+import type { MarketAnchor, MarketState3D } from './market3d';
+import { ensureMarketForWeek, rollMarketQuest, weekKeyForDay } from './market3d';
 import { houseCenter } from './power3d';
 
 // Autotest trong game (loop-autotest) — bộ tự kiểm chạy bằng đúng các
@@ -82,6 +84,7 @@ export const AUTOTEST_NAMES = [
   'fuel',
   'fire',
   'skillbooks',
+  'market',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -171,6 +174,10 @@ export interface AutotestHost {
   supplyDrops: SupplyDropCrate[];
   trader: TraderState3D;
   traderVisualKey: string;
+  /** Đợt 4 — chợ phiên (market3d, test hook): kho + nhiệm vụ theo
+   *  tuần + anchor điểm chợ (autotest `market` kiểm end-to-end). */
+  market: MarketState3D;
+  marketAnchor: MarketAnchor | null;
   npcBarter: NpcBarterState[];
   placedGenerators: PlacedGeneratorSave[];
   clearedShardsLive: Set<number>;
@@ -249,6 +256,7 @@ export interface AutotestHost {
   refreshCampfireVisuals(): void;
   refreshPlayerClothing(): void;
   refreshTraderVisual(): void;
+  refreshMarketVisual(): void;
   renderCraftModal(): void;
   updatePlayerRig(dt: number, moving: boolean, sprinting: boolean): void;
   applySkyLighting(mode: 'day' | 'sunset' | 'night'): void;
@@ -2421,6 +2429,75 @@ export class Autotest3D {
     return atOk('zombie 5m chặn đọc; sách Nâng cao chặn ở Lv.1 (cần Lv.5); đọc 2 buổi xong Sơ cấp Cận chiến +350 XP (Lv.1→Lv.3, thừa 10 XP), sách vẫn trong túi; đọc lại không cho XP; save giữ read: [book_melee_1]');
   }
 
+  /** Đợt 4 — chợ phiên cuối tuần ở Hồ Gươm: thứ Bảy 08:00 ở Phố Cổ
+   *  có quầy chợ + prompt [E] chợ, giao nhiệm vụ chợ tuần 0 (nhận
+   *  đồ đổi + questDoneWeek), mở modal chợ (subtitle chợ) rồi đổi
+   *  1 mì lấy 1 bánh mì đúng giá chợ −10% (7 vs 8 điểm, chênh
+   *  12,5% trong ±20%), kho chợ trừ đúng 1. */
+  async autotestMarket(): Promise<AutotestOutcome> {
+    // Thứ Bảy ngày 3 (ngày 1 = thứ Năm), 08:00 — chợ đang mở.
+    this.h.debug.debugSetDay(3);
+    this.h.debug.debugSetTime(8);
+    await this.autotestFrames(2);
+    if (this.h.state.zoneSlug !== 'pho-co') {
+      await this.h.debug.debugTeleportSpawn('pho-co', 'pho-co');
+      await this.autotestFrames(3);
+    }
+    this.h.market = ensureMarketForWeek(this.h.market, this.h.state.day);
+    this.h.refreshMarketVisual();
+    await this.autotestFrames(2);
+    if (!this.h.marketAnchor) return atFail('thứ Bảy 08:00 ở Phố Cổ mà không có anchor chợ');
+    // Dời NPC / thương nhân / người nhờ giúp ra xa để [E] không bị
+    // cướp (như autotestFire — prompt + handler ưu tiên họ trước).
+    for (const n of this.sim.worldMgr.npcs) { n.x += 500; n.z += 500; }
+    if (this.h.traderAnchor) { this.h.traderAnchor.x += 500; this.h.traderAnchor.z += 500; }
+    if (this.h.questAnchor) { this.h.questAnchor.x += 500; this.h.questAnchor.z += 500; }
+    if (this.h.escapeAnchor) { this.h.escapeAnchor.x += 500; this.h.escapeAnchor.z += 500; }
+    await this.autotestTeleport('pho-co', this.h.marketAnchor.x + 1.5, this.h.marketAnchor.z, 'chợ phiên');
+    await this.autotestFrames(2);
+    if (!/Chợ phiên/.test(this.autotestPrompt())) return atFail(`prompt cạnh chợ không phải chợ: "${this.autotestPrompt()}"`);
+    // 1) Nhiệm vụ chợ tuần 0: mang đủ đồ cần thì [E] giao trước
+    // (không mở modal) — nhận đúng đồ đổi, questDoneWeek = 0.
+    const q = rollMarketQuest(weekKeyForDay(this.h.state.day));
+    const offerBefore = q.offer.map((o) => this.h.countItem(o.id));
+    const wantBefore = this.h.countItem(q.want.id);
+    this.h.removeItem('water_bottle', 1);
+    if (!this.h.addItem(q.want.id, q.want.qty)) return atFail(`không thêm được ${q.want.qty}× ${q.want.id} cho nhiệm vụ chợ`);
+    this.h.tryInteractE();
+    await this.autotestFrames(2);
+    if (this.h.market.questDoneWeek !== 0) return atFail(`giao nhiệm vụ chợ mà questDoneWeek vẫn ${this.h.market.questDoneWeek} (mong đợi 0)`);
+    if (this.h.countItem(q.want.id) !== wantBefore) return atFail(`giao nhiệm vụ chợ mà đồ cần không trừ đúng ${q.want.qty} (mong đợi ${wantBefore}, còn ${this.h.countItem(q.want.id)})`);
+    for (let i = 0; i < q.offer.length; i++) {
+      if (this.h.countItem(q.offer[i].id) !== offerBefore[i] + q.offer[i].qty) {
+        return atFail(`giao nhiệm vụ chợ mà không nhận đủ ${q.offer[i].id} (mong đợi ${offerBefore[i] + q.offer[i].qty}, được ${this.h.countItem(q.offer[i].id)})`);
+      }
+    }
+    // 2) [E] lần nữa (nhiệm vụ đã xong) thì mở modal chợ.
+    this.h.tryInteractE();
+    await this.autotestFrames(2);
+    if (this.h.modalTrader.style.display !== 'flex') return atFail('bấm E lần 2 cạnh chợ mà modal không mở');
+    const sub = document.getElementById('trader-sub')?.textContent ?? '';
+    if (!sub.includes('Chợ phiên')) { this.h.closeAllModals(); return atFail(`subtitle modal không phải chợ: "${sub}"`); }
+    // 3) Đổi 1 mì (8 điểm) lấy 1 bánh mì giá chợ (7 điểm) — chênh
+    // 12,5% trong ±20% nên phải pass; kho chợ trừ đúng 1.
+    const breadStock = this.h.market.stock.find((s) => s.id === 'bread');
+    if (!breadStock || breadStock.qty <= 0) { this.h.closeAllModals(); return atFail('kho chợ tuần 0 không có bánh mì'); }
+    const breadBefore = this.h.countItem('bread');
+    const stockBefore = breadStock.qty;
+    this.h.addItem('noodles', 1);
+    for (const k of Object.keys(this.h.tradeBuy)) delete this.h.tradeBuy[k];
+    for (const k of Object.keys(this.h.tradePay)) delete this.h.tradePay[k];
+    this.h.tradeBuy['bread'] = 1;
+    this.h.tradePay['noodles'] = 1;
+    this.h.executeTraderTrade();
+    await this.autotestFrames(2);
+    this.h.closeAllModals();
+    if (this.h.countItem('bread') !== breadBefore + 1) return atFail(`đổi 1 mì mà bánh mì không +1 (${breadBefore} → ${this.h.countItem('bread')})`);
+    if (this.h.countItem('noodles') !== 0) return atFail(`đổi 1 mì mà mì không trừ hết (còn ${this.h.countItem('noodles')})`);
+    if (this.h.market.stock.find((s) => s.id === 'bread')?.qty !== stockBefore - 1) return atFail(`đổi xong mà kho chợ không trừ bánh mì (${stockBefore} → ${this.h.market.stock.find((s) => s.id === 'bread')?.qty})`);
+    return atOk(`thứ Bảy ngày 3, 08:00 ở Phố Cổ: prompt chợ + giao nhiệm vụ chợ tuần 0 (nhận ${q.offer.map((o) => `${o.qty}× ${o.id}`).join(' + ')}) + mở modal chợ + đổi 1 mì (8 điểm) lấy 1 bánh mì giá chợ (7 điểm), kho chợ −1`);
+  }
+
   /** loop12-A3: quần áo & giáp — mặc/tháo 4 slot, ấm/ướt, roll đỡ
    *  cắn thật bằng zombie sống, độ bền + vá, save/load giữ đồ mặc. */
   async autotestClothing(): Promise<AutotestOutcome> {
@@ -2540,6 +2617,7 @@ export class Autotest3D {
     fuel: () => this.autotestFuel(),
     fire: () => this.autotestFire(),
     skillbooks: () => this.autotestSkillBooks(),
+    market: () => this.autotestMarket(),
   };
 
   async runAutotest(param: string): Promise<void> {

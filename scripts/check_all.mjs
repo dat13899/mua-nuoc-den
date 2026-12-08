@@ -850,6 +850,17 @@ if (skillbooks3d.status !== 0) {
   failed = true;
   console.log(`!! check_skillbooks3d.mjs FAILED (exit ${skillbooks3d.status})`);
 }
+// Chợ phiên cuối tuần ở Hồ Gươm (đợt 4): thứ Bảy + Chủ nhật
+// 07:00–17:00 ở Chợ Đêm Hàng Đào – Đồng Xuân (Phố Cổ), kho hàng
+// theo tuần, giá mua −10%, nhiệm vụ chợ 1 lần/tuần, bản tin dự
+// báo nhắc chợ, [E] priority 1, save `market`.
+// Fail-on-old: FAILS on master 113dd81 (no market3d.ts).
+console.log('\n=== check_market3d.mjs ===');
+const market3d = spawnSync(process.execPath, ['scripts/check_market3d.mjs'], { stdio: 'inherit' });
+if (market3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_market3d.mjs FAILED (exit ${market3d.status})`);
+}
 console.log('\n=== check_pinch3d.mjs ===');
 const pinch3d = spawnSync(process.execPath, ['scripts/check_pinch3d.mjs'], { stdio: 'inherit' });
 if (pinch3d.status !== 0) {

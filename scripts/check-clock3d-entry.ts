@@ -28,3 +28,4 @@ export { registerColdHourly } from '../src/renderer3d/cold3d';
 export { registerSurvivorHourly } from '../src/renderer3d/survivor3d';
 export { registerFireHourly } from '../src/renderer3d/fire3d';
 export { registerTreeFireHourly } from '../src/renderer3d/lightningfire3d';
+export { registerMarketHourly } from '../src/renderer3d/market3d';

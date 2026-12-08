@@ -55,6 +55,7 @@ const sheetropeSrc = readFileSync('src/renderer3d/sheetrope3d.ts', 'utf8'); // s
 const fuelSrc = readFileSync('src/renderer3d/fuel3d.ts', 'utf8'); // fuel-pump entry lives here
 const survivorSrc = readFileSync('src/renderer3d/survivor3d.ts', 'utf8'); // survivor entry lives here
 const fireSrc = readFileSync('src/renderer3d/fire3d.ts', 'utf8'); // fire-douse entry lives here (đợt 3)
+const marketSrc = readFileSync('src/renderer3d/market3d.ts', 'utf8'); // market entry lives here (đợt 4)
 const interiorSrc = readFileSync('src/renderer3d/interior3d.ts', 'utf8');
 const newgameSrc = readFileSync('src/renderer3d/newgame3d.ts', 'utf8');
 const interactSrc = readFileSync('src/renderer3d/interact3d.ts', 'utf8');
@@ -560,6 +561,7 @@ const regPairs = [
   ...fuelSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
   ...survivorSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
   ...fireSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+  ...marketSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
 ].map((m) => [m[1], Number(m[2])]).sort((a, b) => a[1] - b[1]);
 const pri = (id) => regPairs.find(([i]) => i === id)?.[1] ?? -1;
 check('registry: door/container/crate form the nearest band (40/45/50)',
@@ -579,7 +581,7 @@ check('registry: door entry act opens/closes via tryDoorInteract3D',
 // a chain of if/return blocks — prompt and handler read the same table.
 {
   const order = [
-    ['trader', 0], ['radioquest', 5], ['escape', 6], ['survivor', 7], ['npc', 10], ['dog-fetch', 14], ['dog', 15], ['cat', 16],
+    ['trader', 0], ['market', 1], ['radioquest', 5], ['escape', 6], ['survivor', 7], ['npc', 10], ['dog-fetch', 14], ['dog', 15], ['cat', 16],
     ['bunker', 20], ['police-radio', 25], ['portal', 30], ['generator', 35],
     ['container', 40], ['supply-crate', 45], ['door', 50], ['fuel-pump', 51], ['sheet-rope', 54], ['window-unboard', 55],
     ['stairs', 58], ['fishing-reel', 60], ['vehicle', 70], ['trap', 80],
@@ -590,7 +592,7 @@ check('registry: door entry act opens/closes via tryDoorInteract3D',
   for (let i = 0; okOrder && i < order.length; i++) {
     if (regPairs[i][0] !== order[i][0] || regPairs[i][1] !== order[i][1]) okOrder = false;
   }
-  check('[E] order kept: trader -> quest -> escape -> survivor -> npc -> dog-fetch -> dog -> cat -> bunker -> radio -> portal -> generator -> container -> crate -> door -> fuel-pump -> sheet-rope -> window -> stairs -> reel -> vehicle -> trap -> barrel -> butcher -> campfire -> farm -> forage -> corpse -> alarm -> fish', okOrder, `got ${JSON.stringify(regPairs)}`);
+  check('[E] order kept: trader -> market -> quest -> escape -> survivor -> npc -> dog-fetch -> dog -> cat -> bunker -> radio -> portal -> generator -> container -> crate -> door -> fuel-pump -> sheet-rope -> window -> stairs -> reel -> vehicle -> trap -> barrel -> butcher -> campfire -> farm -> forage -> corpse -> alarm -> fish', okOrder, `got ${JSON.stringify(regPairs)}`);
 }
 
 // --- S6a: mock-host tests for tryDoorInteract3D / tryWindowInteract3D ------

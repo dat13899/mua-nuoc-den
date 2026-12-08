@@ -32,6 +32,7 @@ import type { SheetRopeInteractHost } from './sheetrope3d';
 import type { FuelInteractHost } from './fuel3d';
 import type { SurvivorInteractHost } from './survivor3d';
 import type { FireInteractHost } from './fire3d';
+import type { MarketInteractHost } from './market3d';
 //
 // Thứ tự thật (xác nhận trên master f13f6cc, xem
 // registerAllInteracts() trong main3d.ts): priority = vị trí
@@ -159,6 +160,9 @@ export interface InteractCtx {
   /** Fire-douse [E] host (fire3d.ts) — chỉ entry 'fire-douse'
    *  dùng: nhà đang cháy gần nhất + dội nước dập lửa. */
   fire?: FireInteractHost;
+  /** Market [E] host (market3d.ts, đợt 4) — chỉ entry 'market'
+   *  dùng: chợ phiên cuối tuần ở Hồ Gươm + nhiệm vụ chợ. */
+  market?: MarketInteractHost;
 }
 
 export type InteractGroup =
