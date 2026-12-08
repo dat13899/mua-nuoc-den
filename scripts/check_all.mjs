@@ -1159,6 +1159,18 @@ if (city3d.status !== 0) {
   failed = true;
   console.log(`!! check_3d_city.mjs FAILED (exit ${city3d.status})`);
 }
+// PILLAR B2 streets/lakeside: lòng đường thụt -0.045m + bó vỉa cao
+// 17cm (thụt ở ngã rẽ), vạch sang đường ở ngã rẽ, lan can xanh ven hồ,
+// hàng cây ven hồ (phượng đỏ), cột đèn / ghế đá / thùng rác / tủ điện /
+// rào chắn, texture vỉa hè + nhựa đường procedural. Tối đa +1 draw
+// call (trần 21). Fail-on-old: FAILS on master 580b6ea (no
+// planStreetDetails).
+console.log('\n=== check_b2streets3d.mjs ===');
+const b2streets = spawnSync(process.execPath, ['scripts/check_b2streets3d.mjs'], { stdio: 'inherit' });
+if (b2streets.status !== 0) {
+  failed = true;
+  console.log(`!! check_b2streets3d.mjs FAILED (exit ${b2streets.status})`);
+}
 // Debug mode (?debug=1): teleport / set-time / god mode / freeze zombies
 // for fast eye-checks — no more 30+ minutes of walking and waiting for
 // the clock. Gated by the URL param: without it no panel exists in the
