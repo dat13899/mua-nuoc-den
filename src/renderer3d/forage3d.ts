@@ -1,3 +1,6 @@
+import { registerInteract } from './interact3d';
+import type { InteractCtx } from './interact3d';
+
 // Hái lượm + bẫy thú cho bản 3D (loop4-forage) — pure module, no
 // DOM, no three.js, so node checks can bundle it directly (same
 // pattern as farming3d.ts / cooking3d.ts / generator3d.ts).
@@ -469,4 +472,200 @@ export function mergeTrapSave(
     });
   }
   return out;
+}
+
+// --- Trap [E] entry (S5) ------------------------------------------------------
+// S5: entry 'trap' sống ở đây, đăng ký ở boot trong main3d.ts
+// (registerTrapInteracts) — thay cho entry inline trong
+// registerAllInteracts() + tryTrapInteract() cũ ở main3d.ts.
+// Logic giữ nguyên từng nhánh: thu hoạch / đặt mồi / nhặt lại /
+// báo tỉ lệ dính / đặt bẫy đang cầm. Mọi thứ main3d sở hữu
+// (bẫy đã đặt, túi đồ, state, toast, visual, save) đi qua
+// TrapInteractHost gắn trên InteractCtx — module này vẫn thuần,
+// không import main3d, không chạm DOM/THREE.
+
+/** Những gì logic bẫy cần từ thế giới game — main3d bind 1 lần ở
+ *  boot (trapHost) và gắn vào InteractCtx; check node dùng mock
+ *  host để chạy tryTrapInteract3D mà không cần browser. */
+export interface TrapInteractHost {
+  /** Bẫy đã đặt gần (x, z) nhất trong tầm TRAPS3D.reach, null nếu không có. */
+  nearestTrap(x: number, z: number): Trap3D | null;
+  /** Điểm đặt đồ trước mặt người chơi (chân người chơi). */
+  digSpot(): { x: number; z: number };
+  /** (x, z) có phải đất hái lượm (cỏ/công viên) không? */
+  isForageGround(x: number, z: number): boolean;
+  /** Đặt bẫy ở (x, z) có hợp lệ không (số bẫy hiện tại tính trong này). */
+  placeCheck(x: number, z: number): { ok: boolean; reason: string };
+  /** Số bẫy đã đặt (cho prompt/toast "n/5"). */
+  trapCount(): number;
+  /** Một tủ/cửa trong tầm đang chiếm [E] trước bẫy đã đặt. */
+  blockedByContainerOrDoor(): boolean;
+  /** Roll check dính của ngày khi người chơi vừa đi tới bẫy. */
+  checkOnApproach(t: Trap3D): void;
+  /** Site bonus (+15% cỏ / +15% gần nước) khóa lúc đặt ở (x, z). */
+  siteBonusAt(x: number, z: number): number;
+  /** Bonus mật độ thú sống quanh bẫy (chỉ có nghĩa ở quận hiện tại). */
+  animalBonus(t: Trap3D): number;
+  /** Cấp Sinh tồn hiệu dụng (đã tính nghề). */
+  survivalLevel(): number;
+  /** Cấp id ổn định tiếp theo cho bẫy mới đặt. */
+  nextTrapId(): number;
+  /** Thêm bẫy mới vào danh sách live. */
+  addTrap(t: Trap3D): void;
+  /** Gỡ bẫy đã nhặt lại / hỏng khỏi danh sách live. */
+  removeTrap(t: Trap3D): void;
+  /** Bẫy đổi trạng thái: bump trapVersion + refresh visual. */
+  trapChanged(): void;
+  /** Túi còn chỗ cho thêm extraWeightKg kg nữa không? */
+  fits(extraWeightKg: number): boolean;
+  /** Cân nặng / tên hiển thị của 1 item (bảng ITEMS ở main3d). */
+  itemWeight(id: string): number;
+  itemName(id: string): string;
+  addItem(id: string, qty: number): boolean;
+  removeItem(id: string, qty: number): boolean;
+  toast(msg: string): void;
+  chime(): void;
+  addSurvivalXp(n: number): void;
+  /** syncHud + saveGame(true) sau mỗi hành động đổi state. */
+  persist(): void;
+  /** [E] bị chặn hẳn: chưa có map / đã chết / đang lái xe. */
+  blocked(): boolean;
+  /** Slug quận hiện tại (ghi lên bẫy mới đặt). */
+  zoneSlug(): string;
+}
+
+/** Hành động [E] của bẫy — dùng chung cho entry registry và
+ *  autotest (đường chạy thật, không gọi vòng qua tryInteractE để
+ *  tránh entry khác tranh [E] trong test). Trả true khi bẫy đã xử
+ *  lý [E] (thu hoạch / mồi / nhặt / báo tỉ lệ / đặt); false khi
+ *  không có việc bẫy ở đây. */
+export function tryTrapInteract3D(ctx: InteractCtx): boolean {
+  const host = ctx.trap;
+  if (!host || host.blocked()) return false;
+  const t = host.nearestTrap(ctx.px, ctx.pz);
+  // A container or door in reach claims [E] first (the prompt chain
+  // shows those over the trap prompt, so [E] must agree — a trap
+  // next to a house door is collected once you step away from it).
+  if (t && host.blockedByContainerOrDoor()) return false;
+  if (t) {
+    host.checkOnApproach(t);
+    if (t.caught) {
+      const animal = trapAnimalById3D(t.caught);
+      const gives: [string, number][] = [['raw_meat', animal.meat]];
+      if (t.caught === 'rabbit') gives.push(['rabbit_pelt', 1]);
+      if (t.caught === 'bird') gives.push(['feather', 2]);
+      // Check the whole yield fits BEFORE adding anything — a
+      // partial add would dupe meat if the player re-presses [E].
+      const yieldWeight = gives.reduce((s, [id, qty]) => s + host.itemWeight(id) * qty, 0);
+      if (!host.fits(yieldWeight)) {
+        host.toast('⚠️ Túi quá nặng — không thu hoạch được, dọn chỗ rồi bấm [E] lại!');
+        return true;
+      }
+      for (const [id, qty] of gives) host.addItem(id, qty);
+      t.caught = null;
+      host.addSurvivalXp(TRAPS3D.xpPerCatch);
+      host.chime();
+      const yieldText = gives.map(([id, qty]) => `+${qty} ${host.itemName(id)}`).join(' ');
+      if (trapBreaksAfterCatch3D(Math.random)) {
+        host.removeTrap(t);
+        host.toast(`🪤 Thu hoạch ${yieldText} — bẫy đã hỏng sau khi dính!`);
+      } else {
+        host.toast(`🪤 Thu hoạch ${yieldText}! Bẫy còn dùng được — đặt mồi [E] để bẫy tiếp.`);
+      }
+      host.trapChanged();
+      host.persist();
+      return true;
+    }
+    if (!t.bait) {
+      // Bait it (worm first — best bait), else pick it back up.
+      if (ctx.countItem('worm') > 0) {
+        host.removeItem('worm', 1);
+        t.bait = 'worm';
+        host.trapChanged();
+        host.toast(`🪤 Đã đặt mồi Giun (+${Math.round(TRAPS3D.wormBonus * 100)}% dính) — kiểm tra lại ngày mai!`);
+        host.persist();
+        return true;
+      }
+      if (ctx.countItem('berries') > 0) {
+        host.removeItem('berries', 1);
+        t.bait = 'berries';
+        host.trapChanged();
+        host.toast(`🪤 Đã đặt mồi Quả dại (+${Math.round(TRAPS3D.berriesBonus * 100)}% dính) — kiểm tra lại ngày mai!`);
+        host.persist();
+        return true;
+      }
+      if (host.addItem(TRAP_KIND_ITEM_3D[t.kind], 1)) {
+        host.removeTrap(t);
+        host.trapChanged();
+        host.toast(`🪤 Đã nhặt lại ${TRAP_KIND_NAME_3D[t.kind]} (chưa có mồi — cần Giun/Quả dại để đặt mồi).`);
+        host.persist();
+      }
+      return true;
+    }
+    const chance = trapCatchChance3D(host.survivalLevel(), t.siteBonus ?? 0, trapBaitBonus3D(t.bait), host.animalBonus(t));
+    host.toast(`🪤 ${TRAP_KIND_NAME_3D[t.kind]} đã có mồi (${t.bait === 'worm' ? 'Giun' : 'Quả dại'}) — tỉ lệ dính ${Math.round(chance * 100)}%/ngày, kiểm tra lại ngày mai.`);
+    return true;
+  }
+  // Place a held trap (snare first) on forage ground only — traps
+  // belong in grass/woods, and gating on park/grass keeps a held
+  // trap from stealing [E] off doors, containers and portals in town.
+  const kind: TrapKind3D | null = ctx.countItem('trap_snare') > 0 ? 'snare' : ctx.countItem('trap_bird') > 0 ? 'bird' : null;
+  if (!kind) return false;
+  const spot = host.digSpot();
+  if (!host.isForageGround(spot.x, spot.z)) return false;
+  const chk = host.placeCheck(spot.x, spot.z);
+  if (!chk.ok) { host.toast(`🪤 ${chk.reason}`); return true; }
+  host.removeItem(TRAP_KIND_ITEM_3D[kind], 1);
+  const trap = newTrap3D(host.nextTrapId(), spot.x, spot.z, kind, ctx.day, host.zoneSlug(), host.siteBonusAt(spot.x, spot.z));
+  host.addTrap(trap);
+  host.trapChanged();
+  host.addSurvivalXp(TRAPS3D.xpPerPlace);
+  host.chime();
+  host.toast(`🪤 Đã đặt ${TRAP_KIND_NAME_3D[kind]} (${host.trapCount()}/${TRAPS3D.maxTraps})! Đặt mồi [E] (Giun/Quả dại) để bắt đầu bẫy.`);
+  host.persist();
+  return true;
+}
+
+/** Đăng ký entry 'trap' vào registry [E] (gọi 1 lần ở boot trong
+ *  main3d.ts, thay cho entry inline cũ trong registerAllInteracts).
+ *  Priority 80, radius TRAPS3D.reach, group 'placed' — giữ nguyên
+ *  thứ tự thật (sau vehicle 70, trước rain-barrel 85). */
+export function registerTrapInteracts(): void {
+  registerInteract({
+    id: 'trap', priority: 80, group: 'placed', radius: TRAPS3D.reach,
+    find: (ctx) => {
+      const host = ctx.trap;
+      if (!host) return null;
+      const t = host.nearestTrap(ctx.px, ctx.pz);
+      if (t) return { id: `trap:${t.x},${t.z}`, dist: Math.hypot(t.x - ctx.px, t.z - ctx.pz), data: t };
+      // Đặt bẫy đang cầm: chỉ trên đất hái lượm (tryTrapInteract3D
+      // trả false ngoài bãi cỏ — [E] không bị bẫy cầm tay cướp
+      // khỏi cửa/tủ/cổng trong phố); đặt hỏng (đủ bẫy / sát nhau)
+      // thì vẫn chiếm [E] để báo lý do.
+      if (ctx.countItem('trap_snare') <= 0 && ctx.countItem('trap_bird') <= 0) return null;
+      const spot = host.digSpot();
+      if (!host.isForageGround(spot.x, spot.z)) return null;
+      return { id: 'trap-place', dist: 0 };
+    },
+    prompt: (_t, ctx) => {
+      // loop4-forage: a trap in reach claims [E] first (collect /
+      // bait / pick up); holding a crafted trap offers to place it.
+      const host = ctx.trap;
+      if (!host) return null;
+      const nt = host.nearestTrap(ctx.px, ctx.pz);
+      if (nt) return `🪤 [E] ${trapLabel3D(nt)}`;
+      if (ctx.countItem('trap_snare') > 0 || ctx.countItem('trap_bird') > 0) {
+        const spot = host.digSpot();
+        // Placement is offered on forage ground only (see
+        // tryTrapInteract3D).
+        const chk = host.isForageGround(spot.x, spot.z)
+          ? host.placeCheck(spot.x, spot.z)
+          : { ok: false, reason: '' };
+        if (chk.ok) return `🪤 [E] Đặt ${ctx.countItem('trap_snare') > 0 ? 'Bẫy thỏ' : 'Bẫy chim'} ở đây (${host.trapCount()}/${TRAPS3D.maxTraps})`;
+      }
+      return null;
+    },
+    canAct: () => true,
+    act: (_t, ctx) => { tryTrapInteract3D(ctx); },
+  });
 }

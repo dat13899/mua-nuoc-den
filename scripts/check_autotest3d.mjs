@@ -145,7 +145,7 @@ assert(main.includes("useInventoryItem('radio')"), 'radio test must toggle via t
 assert(main.includes('advanceClockNatural(minutesToNextBroadcastSlot(state.gameMinutes))'), 'radio test must advance the clock through the natural tick');
 assert(main.includes("placeCampfire("), 'e-priority test must place a real campfire');
 assert(main.includes('tryInteractE()'), 'tests must drive the game through the real [E] handler');
-assert(main.includes('tryForageInteract()') && main.includes('tryTrapInteract()'), 'forage test must use the real forage/trap interact functions');
+assert(main.includes('tryForageInteract()') && main.includes('tryTrapInteract3D('), 'forage test must use the real forage/trap interact functions');
 assert(main.includes('toggleVehicle()'), 'bicycle test must mount via the real toggleVehicle');
 assert(main.includes('doBarterTrade()'), 'barter test must execute through the real doBarterTrade');
 assert(main.includes('executeTraderTrade()'), 'trader test must execute through the real executeTraderTrade');

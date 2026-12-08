@@ -525,7 +525,13 @@ check('wiring: gun kill also leaves a carcass (hitAnimalNear at the impact point
   sliceBetween(main3d, 'const aim = 1 + (deep.skills.aiming.level - 1) * 0.1;', 'syncHud();\n}\n\nfunction throwMolotov').includes('hitAnimalNear(player.x + dx * hitDist'), '');
 check('wiring: registry order is traps (80) -> barrel (85) -> butcher (88) -> farming (90)',
   (() => {
-    const regPairs = [...main3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g)].map((m) => [m[1], Number(m[2])]);
+    // S5: the trap entry lives in forage3d.ts (registerTrapInteracts) —
+    // merge both tables like check_forage3d.mjs does.
+    const forage3d = readFileSync('src/renderer3d/forage3d.ts', 'utf8');
+    const regPairs = [
+      ...main3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+      ...forage3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+    ].map((m) => [m[1], Number(m[2])]);
     const pri = (id) => regPairs.find(([i]) => i === id)?.[1] ?? -1;
     return pri('trap') === 80 && pri('rain-barrel') === 85 && pri('butcher') === 88 && pri('farm') === 90;
   })(), '');
@@ -541,11 +547,11 @@ check('wiring: butcher prompt lives in the butcher registry entry after the barr
 check('wiring: no stale prompt after a kill (registry resolves fresh every frame, no farm prompt cache)',
   !main3d.includes('function farmPromptText') && !main3d.includes('farmPromptCache') && main3d.includes('const promptText = interactPrompt(buildInteractCtx());'), '');
 check('wiring: butcher advances the clock + medical tick and pays the 2D yield',
-  sliceBetween(main3d, 'function tryButcherInteract()', 'function tryTrapInteract()').includes('ANIMALS3D.butcherMinutes[c.kind]') &&
-  sliceBetween(main3d, 'function tryButcherInteract()', 'function tryTrapInteract()').includes('advanceMedical(mins)') &&
-  sliceBetween(main3d, 'function tryButcherInteract()', 'function tryTrapInteract()').includes("addItem(y.hideId, y.hide)"), '');
+  sliceBetween(main3d, 'function tryButcherInteract()', 'function tryBarrelInteract()').includes('ANIMALS3D.butcherMinutes[c.kind]') &&
+  sliceBetween(main3d, 'function tryButcherInteract()', 'function tryBarrelInteract()').includes('advanceMedical(mins)') &&
+  sliceBetween(main3d, 'function tryButcherInteract()', 'function tryBarrelInteract()').includes("addItem(y.hideId, y.hide)"), '');
 check('wiring: butcher needs a sharp blade (Katana/Rìu) or shows the toast',
-  sliceBetween(main3d, 'function tryButcherInteract()', 'function tryTrapInteract()').includes('findButcherTool3D'), '');
+  sliceBetween(main3d, 'function tryButcherInteract()', 'function tryBarrelInteract()').includes('findButcherTool3D'), '');
 check('wiring: trap density counts real live animals (countAnimalsNear3D)',
   sliceBetween(main3d, 'function trapSite(', 'function tickTrapDays').includes('countAnimalsNear3D(worldMgr.animals'), '');
 check('wiring: respawn trickle tops rabbits up + one doe when the herd is gone',

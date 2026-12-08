@@ -189,8 +189,11 @@ check('wire: no farmPromptText function left (prompts live in entries)',
   !main3d.includes('function farmPromptText'), 'farmPromptText still defined');
 check('wire: old prompt chain is gone (no nearTrader/nearF computation)',
   !main3d.includes('const nearTrader = (traderAnchor') && !main3d.includes('const nearF = (!nearNpc'), 'old chain still present');
-check('wire: registerAllInteracts registers exactly 25 entries',
-  (main3d.match(/registerInteract\(\{/g) || []).length === 25, (main3d.match(/registerInteract\(\{/g) || []).length);
+check('wire: registerAllInteracts registers exactly 25 entries (24 inline + trap via forage3d)',
+  (main3d.match(/registerInteract\(\{/g) || []).length === 24 &&
+  main3d.includes('registerTrapInteracts();') &&
+  readFileSync('src/renderer3d/forage3d.ts', 'utf8').includes("id: 'trap', priority: 80"),
+  (main3d.match(/registerInteract\(\{/g) || []).length);
 check('wire: registry is built once at boot',
   main3d.includes('registerAllInteracts();') && main3d.indexOf('registerAllInteracts();') > main3d.indexOf('function registerAllInteracts'), '');
 

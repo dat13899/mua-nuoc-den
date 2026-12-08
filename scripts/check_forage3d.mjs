@@ -72,6 +72,7 @@ const {
   trapBreaksAfterCatch3D, trapCatchChance3D, trapLabel3D,
   canPlaceTrapAt3D, newTrap3D, pickTrapAnimal3D, tickTrapDay,
   advanceTraps, snapshotTrapStore, trapsForZone, mergeTrapSave,
+  tryTrapInteract3D,
   COOK_RECIPES_3D, COOKING_ITEMS, SPOIL_DAYS_3D, SPOILABLE_IDS_3D,
   spoilStage3D,
 } = M;
@@ -348,8 +349,104 @@ const fullBonus = () => ({ siteBonus: 0.3, animalBonus: 0.15 });
     !merged.some((t) => t.x === 40.5) && !merged.some((t) => Number.isNaN(t.x)), '');
 }
 
+// --- S5: tryTrapInteract3D with a mock host --------------------------------
+// The moved [E] action runs in node against a fake world: inventory map,
+// live trap list, toast sink. No browser, no main3d.
+{
+  const makeWorld = (over = {}) => {
+    const inv = new Map([['trap_snare', 1], ['worm', 1], ['berries', 0]]);
+    const traps = [];
+    const toasts = [];
+    let nextId = 1;
+    const host = {
+      nearestTrap: (_x, _z) => traps[0] ?? null,
+      digSpot: () => ({ x: 0, z: 0 }),
+      isForageGround: () => over.forageGround ?? true,
+      placeCheck: () => over.placeCheck ?? { ok: true, reason: '' },
+      trapCount: () => traps.length,
+      blockedByContainerOrDoor: () => over.blockedByDoor ?? false,
+      checkOnApproach: () => {},
+      siteBonusAt: () => 0.15,
+      animalBonus: () => 0,
+      survivalLevel: () => 1,
+      nextTrapId: () => nextId++,
+      addTrap: (t) => { traps.push(t); },
+      removeTrap: (t) => { const i = traps.indexOf(t); if (i >= 0) traps.splice(i, 1); },
+      trapChanged: () => {},
+      fits: () => over.fits ?? true,
+      itemWeight: () => 0.2,
+      itemName: (id) => id,
+      addItem: (id, qty) => { inv.set(id, (inv.get(id) ?? 0) + qty); return true; },
+      removeItem: (id, qty) => { const n = inv.get(id) ?? 0; if (n < qty) return false; inv.set(id, n - qty); return true; },
+      toast: (m) => { toasts.push(m); },
+      chime: () => {},
+      addSurvivalXp: () => {},
+      persist: () => {},
+      blocked: () => over.blocked ?? false,
+      zoneSlug: () => 'pho-co',
+    };
+    const ctx = {
+      px: 0, pz: 0, floor: 0, day: 1, gameMinutes: 600, nowMs: 0,
+      fishing: null, shiftHeld: false,
+      countItem: (id) => inv.get(id) ?? 0,
+      trap: host,
+    };
+    return { inv, traps, toasts, host, ctx };
+  };
+  // Place a held snare.
+  const w1 = makeWorld();
+  check('S5 tryTrapInteract3D: places a held snare on forage ground',
+    tryTrapInteract3D(w1.ctx) === true && w1.traps.length === 1 && w1.traps[0].kind === 'snare' &&
+    (w1.inv.get('trap_snare') ?? 0) === 0 && w1.toasts.some((m) => m.includes('Đã đặt Bẫy thỏ')),
+    `${w1.traps.length} traps, toasts=${w1.toasts.join('|')}`);
+  // Bait it with a worm (worm first).
+  check('S5 tryTrapInteract3D: baits an unbaited trap with a worm',
+    tryTrapInteract3D(w1.ctx) === true && w1.traps[0].bait === 'worm' && (w1.inv.get('worm') ?? 0) === 0, '');
+  // A baited trap reports its catch chance.
+  check('S5 tryTrapInteract3D: baited trap reports the daily chance',
+    tryTrapInteract3D(w1.ctx) === true && w1.toasts.some((m) => m.includes('tỉ lệ dính')), '');
+  // Collect a caught rabbit: 2 meat + 1 pelt, trap unbaited again.
+  // (The trap itself may break 50% after a catch — hold the object
+  // reference instead of reading traps[0] after the call.)
+  const w2 = makeWorld();
+  tryTrapInteract3D(w2.ctx);
+  const w2trap = w2.traps[0];
+  w2trap.caught = 'rabbit';
+  check('S5 tryTrapInteract3D: collects a caught rabbit (2 meat + 1 pelt)',
+    tryTrapInteract3D(w2.ctx) === true && w2trap.caught === null &&
+    (w2.inv.get('raw_meat') ?? 0) === 2 && (w2.inv.get('rabbit_pelt') ?? 0) === 1, '');
+  // Overweight bag refuses the harvest (no partial add, no dupe).
+  const w3 = makeWorld({ fits: false });
+  tryTrapInteract3D(w3.ctx);
+  w3.traps[0].caught = 'mouse';
+  check('S5 tryTrapInteract3D: overweight bag refuses the harvest',
+    tryTrapInteract3D(w3.ctx) === true && w3.traps[0].caught === 'mouse' &&
+    (w3.inv.get('raw_meat') ?? 0) === 0 && w3.toasts.some((m) => m.includes('Túi quá nặng')), '');
+  // No trap held and none near: nothing to do.
+  const w4 = makeWorld();
+  w4.inv.set('trap_snare', 0);
+  check('S5 tryTrapInteract3D: no trap held, none near -> false',
+    tryTrapInteract3D(w4.ctx) === false && w4.traps.length === 0, '');
+  // Blocked world (dead / driving / no map): nothing happens.
+  const w5 = makeWorld({ blocked: true });
+  check('S5 tryTrapInteract3D: blocked world -> false, no trap placed',
+    tryTrapInteract3D(w5.ctx) === false && w5.traps.length === 0, '');
+  // A container/door in reach claims [E] before a placed trap.
+  const w6 = makeWorld({ blockedByDoor: true });
+  tryTrapInteract3D(w6.ctx);
+  check('S5 tryTrapInteract3D: container/door near a placed trap -> [E] yields (false)',
+    tryTrapInteract3D(w6.ctx) === false, '');
+  // Unbaited trap with no bait in the bag is picked back up.
+  const w7 = makeWorld();
+  tryTrapInteract3D(w7.ctx);
+  w7.inv.set('worm', 0);
+  check('S5 tryTrapInteract3D: unbaited trap + no bait -> picked back up',
+    tryTrapInteract3D(w7.ctx) === true && w7.traps.length === 0 && (w7.inv.get('trap_snare') ?? 0) === 1, '');
+}
+
 // --- wiring in the live game ---------------------------------------------------
 const main3d = readFileSync('src/renderer3d/main3d.ts', 'utf8');
+const forage3d = readFileSync('src/renderer3d/forage3d.ts', 'utf8');
 const readme = readFileSync('README.md', 'utf8');
 const sliceBetween = (src, from, to) => {
   const a = src.indexOf(from);
@@ -369,15 +466,27 @@ check('wiring: toxic mushroom eaten raw always poisons (toxicMushroomEat3D)',
   main3d.includes("id === 'mushroom_toxic'") && main3d.includes('toxicMushroomEat3D(stage)'), '');
 check('wiring: registry routes traps (80), then farming (90), then foraging (95), then fishing-cast (100)',
   (() => {
-    const regPairs = [...main3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g)].map((m) => [m[1], Number(m[2])]);
+    // S5: the trap entry lives in forage3d.ts (registerTrapInteracts),
+    // the other 24 stay in main3d.ts — merge both tables, sort by priority.
+    const regPairs = [
+      ...main3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+      ...forage3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+    ].map((m) => [m[1], Number(m[2])]).sort((a, b) => a[1] - b[1]);
     const pri = (id) => regPairs.find(([i]) => i === id)?.[1] ?? -1;
     return pri('trap') === 80 && pri('farm') === 90 && pri('forage') === 95 && pri('fishing-cast') === 100;
   })(), '');
+check('wiring: S5 trap entry lives in forage3d.ts, registered at boot in main3d.ts',
+  forage3d.includes('export function registerTrapInteracts()') &&
+  forage3d.includes("id: 'trap', priority: 80") &&
+  main3d.includes('registerTrapInteracts();') &&
+  !main3d.includes('function tryTrapInteract('), '');
+check('wiring: autotest drives the trap through the real module action',
+  main3d.includes('tryTrapInteract3D(buildInteractCtx())'), '');
 check('wiring: farm plot digging declines on forage ground (parks forage instead)',
   sliceBetween(main3d, 'function tryFarmInteract()', 'function tryForageInteract()').includes('isOnForageGround(spot.x, spot.z)) return false'), '');
 check('wiring: forage advances the clock 30 game-minutes + medical tick',
-  sliceBetween(main3d, 'function tryForageInteract()', 'function tryTrapInteract()').includes('FORAGE3D.minutes') &&
-  sliceBetween(main3d, 'function tryForageInteract()', 'function tryTrapInteract()').includes('advanceMedical(FORAGE3D.minutes)'), '');
+  sliceBetween(main3d, 'function tryForageInteract()', 'function tryBarrelInteract()').includes('FORAGE3D.minutes') &&
+  sliceBetween(main3d, 'function tryForageInteract()', 'function tryBarrelInteract()').includes('advanceMedical(FORAGE3D.minutes)'), '');
 check('wiring: forage prompt shows on park/grass landuse',
   /id: 'forage', priority: 95, group: 'terrain'/.test(main3d) && main3d.includes("prompt: () => '🌿 [E] Hái lượm (30 phút)'"), '');
 check('wiring: traps tick every frame on day change (tickTrapDays in animate)',
@@ -385,12 +494,12 @@ check('wiring: traps tick every frame on day change (tickTrapDays in animate)',
 check('wiring: trap rolls on approach (checkTrapOnApproach in animate)',
   main3d.includes('checkTrapOnApproach(nearT)'), '');
 check('wiring: trap collect gives meat + pelt/feather, 50% break (trapBreaksAfterCatch3D)',
-  main3d.includes('trapBreaksAfterCatch3D(Math.random)') && main3d.includes("'rabbit_pelt'") && main3d.includes("'feather'"), '');
+  forage3d.includes('trapBreaksAfterCatch3D(Math.random)') && main3d.includes("'rabbit_pelt'") && main3d.includes("'feather'"), '');
 check('wiring: baiting prefers worms, then berries (trap bait)',
-  sliceBetween(main3d, 'function tryTrapInteract()', 'function tryInteractE()').includes("countItem('worm') > 0") &&
-  sliceBetween(main3d, 'function tryTrapInteract()', 'function tryInteractE()').includes("countItem('berries') > 0"), '');
+  sliceBetween(forage3d, 'function tryTrapInteract3D', 'function registerTrapInteracts').includes("countItem('worm') > 0") &&
+  sliceBetween(forage3d, 'function tryTrapInteract3D', 'function registerTrapInteracts').includes("countItem('berries') > 0"), '');
 check('wiring: trap placement is gated on forage ground (no [E] steal in town)',
-  sliceBetween(main3d, 'function tryTrapInteract()', 'function tryInteractE()').includes('isOnForageGround(spot.x, spot.z)) return false'), '');
+  sliceBetween(forage3d, 'function tryTrapInteract3D', 'function registerTrapInteracts').includes('isForageGround(spot.x, spot.z)) return false'), '');
 check('wiring: craft modal has both trap recipes + trap list',
   main3d.includes("id: 'trap_snare'") && main3d.includes("id: 'trap_bird'") &&
   main3d.includes('Bẫy đã đặt'), '');

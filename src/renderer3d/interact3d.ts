@@ -6,6 +6,7 @@
 // xác/báo động SAU xe trong prompt nhưng SAU nông trại/hái lượm
 // trong handler (prompt nói "Lục xác" mà [E] lại hái lượm).
 import { nearestWins } from './build3d';
+import type { TrapInteractHost } from './forage3d';
 //
 // Thứ tự thật (xác nhận trên master f13f6cc, xem
 // registerAllInteracts() trong main3d.ts): priority = vị trí
@@ -42,6 +43,10 @@ export interface InteractCtx {
   /** Shift đang giữ — cửa sổ kính vỡ: Shift+[E] = dọn mảnh kính. */
   shiftHeld: boolean;
   countItem(id: string): number;
+  /** Trap [E] host (forage3d.ts, S5) — chỉ entry 'trap' dùng:
+   *  mọi thứ logic bẫy cần từ thế giới game (bẫy đã đặt, túi đồ,
+   *  visual, save...). Các entry khác không chạm field này. */
+  trap?: TrapInteractHost;
 }
 
 export type InteractGroup =

@@ -14,6 +14,7 @@
 import { readFileSync } from 'node:fs';
 
 const main3d = readFileSync('src/renderer3d/main3d.ts', 'utf8');
+const forage3d = readFileSync('src/renderer3d/forage3d.ts', 'utf8');
 
 let fail = 0;
 const check = (name, cond, got = '') => {
@@ -78,7 +79,12 @@ check(
 const regStart = main3d.indexOf('function registerAllInteracts(): void {');
 const regEnd = main3d.indexOf('registerAllInteracts();', regStart);
 const regBlock = regStart >= 0 && regEnd > regStart ? main3d.slice(regStart, regEnd) : '';
-const regPairs = [...regBlock.matchAll(/id: '([a-z-]+)', priority: (\d+)/g)].map((m) => [m[1], Number(m[2])]);
+// S5: the trap entry lives in forage3d.ts (registerTrapInteracts),
+// the other 24 stay in main3d.ts — merge both tables, sort by priority.
+const regPairs = [
+  ...regBlock.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+  ...forage3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+].map((m) => [m[1], Number(m[2])]).sort((a, b) => a[1] - b[1]);
 const wantPairs = [
   ['trader', 0], ['radioquest', 5], ['escape', 6], ['npc', 10], ['dog', 15],
   ['bunker', 20], ['police-radio', 25], ['portal', 30], ['generator', 35],
@@ -103,6 +109,13 @@ check(
   'prompt: only container/supply-crate/door are in the nearest band',
   JSON.stringify(bandIds.sort()) === JSON.stringify(['container', 'door', 'supply-crate']),
   `got ${JSON.stringify(bandIds)}`,
+);
+check(
+  'prompt: S5 trap entry lives in forage3d.ts (registerTrapInteracts), called at boot',
+  forage3d.includes('export function registerTrapInteracts()') &&
+  forage3d.includes("id: 'trap', priority: 80") &&
+  main3d.includes('registerTrapInteracts();'),
+  '',
 );
 
 console.log(fail === 0 ? 'ALL OK' : `${fail} FAILURES`);
