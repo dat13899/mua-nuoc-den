@@ -253,7 +253,7 @@ check('main3d: V checks dead engine/body first', /isVehicleDead\(v\)/.test(mainS
 check('main3d: V blocks a keyless car until hotwired', /needsHotwire\(v\)/.test(mainSrc) && /không có chìa khóa/.test(mainSrc), 'no key gate');
 check('main3d: V starts the engine (battery cost)', /startEngine\(v\)/.test(mainSrc), 'no startEngine call');
 check('main3d: E near a keyless car hotwires it', /needsHotwire\(nearVeh\)/.test(mainSrc) && /tryHotwire\(nearVeh\)/.test(mainSrc), 'no E hotwire');
-check('main3d: hotwire failure makes noise that pulls zombies', /tryHotwire/.test(mainSrc) && /emitNoise\(player\.x, player\.z, NOISE_RADIUS_3D\.car, zombies\)/.test(mainSrc), 'silent hotwire failure');
+check('main3d: hotwire failure makes noise that pulls zombies', /tryHotwire/.test(mainSrc) && /emitNoise\(player\.x, player\.z, NOISE_RADIUS_3D\.car, zombies(, \{ zombieIndex \})?\)/.test(mainSrc), 'silent hotwire failure');
 check('main3d: E near a keyed car opens the vehicle menu', /openVehicleModal\(nearVeh\)/.test(mainSrc), 'no vehicle menu');
 check('main3d: repair spends scrap + grants mechanics XP', /repairPart\(v, part, deep\.skills\.mechanics\.level, countItem\('scrap'\)\)/.test(mainSrc) && /addXp\('mechanics', r\.xp\)/.test(mainSrc), 'no repair wiring');
 check('main3d: battery swap wired', /replaceBattery\(v, deep\.skills\.mechanics\.level, countItem\('scrap'\)\)/.test(mainSrc), 'no battery swap');
