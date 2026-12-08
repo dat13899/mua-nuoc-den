@@ -145,6 +145,7 @@ check('dao xương 25 sau lưng → 40', meleeDamageWithBackstab3d(25, true) ===
 // --- 6) wiring tĩnh trên main3d.ts ------------------------------------------
 const main = readFileSync('src/renderer3d/main3d.ts', 'utf8');
 const combat = readFileSync('src/renderer3d/combat3d.ts', 'utf8'); // S10b: performAttack + backstab sống ở đây
+const sim = readFileSync('src/renderer3d/zombieSim3d.ts', 'utf8'); // S10c: AiWorld dựng trong stepOne
 const auto = readFileSync('src/renderer3d/autotest3d.ts', 'utf8');
 const checkAll = readFileSync('scripts/check_all.mjs', 'utf8');
 check('main3d import stealth3d', main.includes("from './stealth3d'"), 'missing import');
@@ -160,7 +161,7 @@ check('lén lút: toggleSneak + phím Ctrl', main.includes('function toggleSneak
 check('lén lút: Shift chạy tự đứng dậy', main.includes('sprinting && sneaking'), 'sprint stand-up missing');
 check('lén lút: lên xe tự đứng dậy', main.includes('if (sneaking) { sneaking = false; syncHud(); }'), 'vehicle stand-up missing');
 check('lén lút: tốc qua moveSpeed3d', main.includes('moveSpeed3d({ sneaking, sprinting'), 'moveSpeed3d not used in movement');
-check('lén lút: AI nhận playerSneaking', main.includes('playerSneaking: sneaking'), 'AiWorld playerSneaking not passed');
+check('lén lút: AI nhận playerSneaking (S10c: stepFrame → sim)', main.includes('sneaking, inVehicle') && sim.includes('playerSneaking: f.sneaking'), 'AiWorld playerSneaking not passed');
 check('lén lút: HUD báo "Lén lút"', main.includes("Lén lút"), 'HUD sneak indicator missing');
 check('đánh lén: combat.attack dùng isAttackFromBehind3d (S10b)', combat.includes('isAttackFromBehind3d(zb.vx, zb.vz, -dx, -dz)'), 'backstab check missing in combat.attack');
 check('đánh lén: không nhân cho xô đẩy (S10b)', combat.includes("!shoveOnly && isAttackFromBehind3d"), 'shove must not backstab');

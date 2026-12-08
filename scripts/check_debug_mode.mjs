@@ -13,6 +13,7 @@
 import { readFileSync } from 'node:fs';
 
 const main3d = readFileSync('src/renderer3d/main3d.ts', 'utf8');
+const sim3d = readFileSync('src/renderer3d/zombieSim3d.ts', 'utf8'); // S10c: step AI + freeze guard sống ở đây
 const weather3d = readFileSync('src/renderer3d/weather3d.ts', 'utf8');
 const indexHtml = readFileSync('index.html', 'utf8');
 const readme = readFileSync('README.md', 'utf8');
@@ -137,7 +138,9 @@ check(
   // PILLAR A4: điều kiện cắn thêm `playerFloor === 0` (zombie tầng
   // trệt không cắn được người tầng trên) giữa !drivingVehicle và dist.
   // O4: cắn so bằng bình phương khoảng cách (distSq) thay vì dist.
-  /if \(!debugGod && !drivingVehicle && (playerFloor === 0 && )?distSq < \(1\.2 \* zb\.scale\) \* \(1\.2 \* zb\.scale\) && zb\.atkCd <= 0/.test(main3d),
+  // S10c: cổng cắn đọc kết quả sim (r.stepped/r.distSq) + tiền tố
+  // !debugFreezeZombies — god mode vẫn chặn cắn qua !debugGod.
+  /if \(!debugFreezeZombies && r\.stepped && !debugGod && !drivingVehicle && playerFloor === 0 && r\.distSq < \(1\.2 \* zb\.scale\) \* \(1\.2 \* zb\.scale\) && zb\.atkCd <= 0/.test(main3d),
   'zombie attack does not check debugGod',
 );
 
@@ -145,12 +148,16 @@ check(
 // loop1-zombieai: di chuyển/đuổi/điều tra/đập cửa giờ đi qua zombieAi.step
 // (thay cho code đuổi inline cũ) — freeze guard vẫn bọc step + cắn
 // (S9 thêm && stepped: tier 1/2 chỉ step theo nhịp, tier 0 luôn step).
-const freezeBlock = sliceBetween(main3d, 'if (!debugFreezeZombies && stepped) {', 'dummy.position.set(zb.x, 0.82');
+// S10c: step dời vào sim — main3d truyền cờ frozen qua stepFrame,
+// sim bọc step bằng `if (!f.frozen && stepped)`; cổng cắn ở main3d
+// vẫn chặn bằng !debugFreezeZombies && r.stepped.
 check(
   'debug: freeze zombies wraps chase + move + attack',
-  freezeBlock.includes('zombieAi.step(')
-    && freezeBlock.includes('zb.x += step.dx;')
-    && freezeBlock.includes('if (!debugGod && !drivingVehicle'),
+  main3d.includes('frozen: debugFreezeZombies')
+    && sim3d.includes('if (!f.frozen && stepped)')
+    && sim3d.includes('h.ai().step(')
+    && sim3d.includes('zb.x += step.dx;')
+    && main3d.includes('if (!debugFreezeZombies && r.stepped && !debugGod && !drivingVehicle'),
   'freeze guard does not wrap the zombie AI',
 );
 check(
