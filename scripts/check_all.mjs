@@ -773,6 +773,14 @@ if (reputation3d.status !== 0) {
   failed = true;
   console.log(`!! check_reputation3d.mjs FAILED (exit ${reputation3d.status})`);
 }
+// Cảm lạnh vì ướt + lạnh (cold3d): phơi nhiễm, ho kéo zombie,
+// sốt, viêm phổi, kháng sinh chữa, ngủ ấm/khô khỏi hẳn.
+console.log('\n=== check_cold3d.mjs ===');
+const cold3d = spawnSync(process.execPath, ['scripts/check_cold3d.mjs'], { stdio: 'inherit' });
+if (cold3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_cold3d.mjs FAILED (exit ${cold3d.status})`);
+}
 console.log('\n=== check_pinch3d.mjs ===');
 const pinch3d = spawnSync(process.execPath, ['scripts/check_pinch3d.mjs'], { stdio: 'inherit' });
 if (pinch3d.status !== 0) {

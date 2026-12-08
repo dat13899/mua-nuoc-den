@@ -44,6 +44,7 @@ import { Vehicle3DManager, VEHICLES3D, VEHICLE_PART_LABEL, attemptHotwire, bicyc
 import { WorldEffects3D, registerLightningHourly, registerPortalInteracts, registerSkyHourly, type PortalInteractHost, type SkyHourlyHost } from './weather3d';
 import { GENERATOR3D, generatorsForZone, registerGeneratorInteracts, registerGeneratorSave, siphonAmount, type GeneratorInteractHost, type GeneratorSaveHost, type PlacedGeneratorSave } from './generator3d';
 import { blackoutDayForZone, blackoutToastText, gridOn, houseCenter, housePowered, maybeNotifyBlackout, mergePowerGridSave, poweredBuildingIds, registerPowerHourly, registerPowerSave, rollPowerGrid, type PowerGrid, type PowerHourlyHost, type PowerSaveHost } from './power3d';
+import { advanceColdForSleep, COLD3D, coldEventToast, coldHudText, feelsLikeCForDay, freshCold3d, registerColdHourly, registerColdSave, staminaRegenMultForStage, type Cold3DState, type ColdHourlyHost, type ColdSaveHost } from './cold3d';
 import { BARRICADE3D, barricadeCheck, barricadesForZone, registerBarricadeSave, registerDoorInteracts, registerWallSave, registerWindowInteracts, wallsForZone, type BarricadeLive, type BarricadeSave, type BarricadeSaveHost, type HouseInteractHost, type PlacedWallSave, type WallSaveHost } from './build3d';
 import { prepareBarricadeStoreForLoad, prepareGeneratorStoreForLoad, prepareWallStoreForLoad } from './newgame3d';
 import {
@@ -274,7 +275,7 @@ const ITEMS: Record<string, ItemDef> = {
   tomato: { id: 'tomato', name: '🍅 Cà chua', weight: 0.3, kind: 'food', desc: '+30 Đói, +4 Máu' },
   water_bottle: { id: 'water_bottle', name: '💧 Chai nước suối', weight: 0.5, kind: 'water', desc: '+45 Khát, +25 Thể lực' },
   bandage: { id: 'bandage', name: '🩹 Băng gạc', weight: 0.15, kind: 'med', desc: 'Cầm máu & hồi Máu' },
-  antibiotic: { id: 'antibiotic', name: '💊 Thuốc kháng sinh', weight: 0.1, kind: 'med', desc: 'Chữa nhiễm trùng vết thương, làm chậm Knox 12h' },
+  antibiotic: { id: 'antibiotic', name: '💊 Thuốc kháng sinh', weight: 0.1, kind: 'med', desc: 'Chữa nhiễm trùng vết thương, làm chậm Knox 12h, chữa viêm phổi' },
   plank: { id: 'plank', name: '🪵 Ván gỗ', weight: 1.0, kind: 'mat', desc: 'Đóng ván cửa [B] hoặc xây tường [C]' },
   scrap: { id: 'scrap', name: '🔩 Phế liệu', weight: 0.6, kind: 'mat', desc: 'Chế tạo máy phát điện & nâng cấp vũ khí' },
   cloth: { id: 'cloth', name: '🧵 Vải sạch', weight: 0.15, kind: 'mat', desc: 'Chế băng gạc hoặc Molotov' },
@@ -1286,6 +1287,14 @@ let placedGenerators: PlacedGeneratorSave[] = [];
  *  lại trong ván này (cả toast hourly lẫn toast vào quận). */
 let powerGrid: PowerGrid = {};
 const powerToastedZones = new Set<string>();
+
+/** Trạng thái cảm lạnh (cold3d): phơi nhiễm / giai đoạn ốm sống
+ *  trong 1 object giữ tham chiếu — host giờ + host save cùng đọc
+ *  object này; `coldStaminaMult` là hệ số hồi thể lực hiện tại
+ *  (1 / 0,7 cảm lạnh / 0,4 viêm phổi), cập nhật bởi block giờ
+ *  cảm lạnh + đường ngủ, áp ở 2 chỗ hồi thể lực trong animate. */
+const coldState: Cold3DState = freshCold3d();
+let coldStaminaMult = 1;
 
 /** Live generators as plain data (fuel = current tank level). */
 function liveGenerators(): { x: number; z: number; fuel: number }[] {
@@ -2949,11 +2958,17 @@ function useInventoryItem(id: string): void {
     } else if (id === 'painkillers') {
       // loop2-content: thuốc giảm đau — hồi máu + thể lực, không chữa
       // nhiễm trùng/Knox/ngộ độc (như vanilla: chỉ giảm đau).
+      // Đợt cảm lạnh: nén ho 4 giờ game (đỡ ồn, không chữa bệnh).
       removeItem(id, 1);
       state.hp = Math.min(state.maxHp, state.hp + 20);
       state.stamina = Math.min(100, state.stamina + 10);
       addXp('medical', 15);
-      showToast('💊 Đã uống thuốc giảm đau (+20 Máu, +10 Thể lực)');
+      if (coldState.stage !== 'none') {
+        coldState.coughSuppressUntilMin = nowAbsMin() + COLD3D.painkillerSuppressMin;
+        showToast('💊 Đã uống thuốc giảm đau (+20 Máu, +10 Thể lực) — đỡ ho 4 giờ');
+      } else {
+        showToast('💊 Đã uống thuốc giảm đau (+20 Máu, +10 Thể lực)');
+      }
     } else if (id === 'vitamins') {
       // loop2-content: vitamin — bồi bổ, hồi máu + thể lực.
       removeItem(id, 1);
@@ -4111,6 +4126,24 @@ function confirmSleep(): void {
   state.gameMinutes += r.sleptMinutes;
   if (state.gameMinutes >= 24 * 60) { state.gameMinutes -= 24 * 60; state.day++; showToast(`🌅 Ngày ${state.day} tại Hà Nội 2026`); }
   if (advanceMedical(r.sleptMinutes)) { triggerGameOver('☣️ Chết vì nhiễm Knox trong lúc ngủ'); return; }
+  // Cảm lạnh theo giờ ngủ THỰC (ngủ không chạy runHourlyTick):
+  // ngủ ấm/khô chữa cảm (tích chậm một nửa, giảm nhanh gấp đôi);
+  // ngủ ướt/lạnh thì vẫn tích phơi nhiễm (chậm một nửa).
+  {
+    const coldSleep = advanceColdForSleep(coldState, r.sleptMinutes / 60, {
+      wetness: deep.wetness,
+      bodyTempC: deep.tempC,
+      feelsLikeC: feelsLikeCForDay(state.day, fxMgr.raining, stormWillHappen(state.day)),
+      nearHeat: nearHeatNow(),
+      indoors: found.spot !== 'vehicle',
+      onAntibiotics: (m) => antibioticsActive(med3d, m),
+      nowMin: startAbs,
+    });
+    if (coldSleep.hpDelta !== 0) state.hp = Math.max(0, Math.min(state.maxHp, state.hp + coldSleep.hpDelta));
+    coldStaminaMult = staminaRegenMultForStage(coldState.stage);
+    for (const e of coldSleep.events) showToast(coldEventToast(e));
+    if (coldSleep.coughed) combat.alert(player.x, player.z, coldSleep.coughRadius);
+  }
   deep.fatigue = Math.max(0, deep.fatigue - r.fatigueRestore);
   state.hp = Math.min(state.maxHp, state.hp + r.hpRestore);
   // 3D không có thanh panic: "hoảng sợ" sau ác mộng = thể lực chỉ
@@ -5074,6 +5107,30 @@ const powerHourlyHost: PowerHourlyHost = {
   markBlackoutNotified: (z) => { powerToastedZones.add(z); },
 };
 
+/** Gần nguồn nhiệt lúc này hay không — cùng biểu thức nearHeat
+ *  trong animate (lửa molotov 12m / máy phát đang chạy / lửa trại
+ *  còn củi trong warmRadius); tính tươi 1 lần/giờ cho block cảm
+ *  lạnh + lúc ngủ, không đụng vòng frame (Q8 giữ nguyên). */
+function nearHeatNow(): boolean {
+  return fxMgr.fires.some((f) => Math.hypot(f.x - player.x, f.z - player.z) < 12)
+    || fxMgr.generators.some((g) => g.fuel.running && Math.hypot(g.x - player.x, g.z - player.z) < GENERATOR3D.powerRadius)
+    || campfiresHere().some((f) => f.fuel > 0 && Math.hypot(f.x - player.x, f.z - player.z) < CAMPFIRE3D.warmRadius);
+}
+
+const coldHourlyHost: ColdHourlyHost = {
+  cold: () => coldState,
+  wetness: () => deep.wetness,
+  bodyTempC: () => deep.tempC,
+  raining: () => fxMgr.raining,
+  stormToday: () => stormWillHappen(state.day),
+  nearHeat: () => nearHeatNow(),
+  indoors: () => state.currentBuilding >= 0,
+  onAntibiotics: (m) => antibioticsActive(med3d, m),
+  cough: (r) => combat.alert(player.x, player.z, r),
+  addHp: (d) => { state.hp = Math.max(0, Math.min(state.maxHp, state.hp + d)); },
+  setStaminaMult: (m) => { coldStaminaMult = m; },
+};
+
 function buildHourlyCtx(prevAbsMin: number, curHr: number): HourlyCtx {
   return {
     day: state.day,
@@ -5096,6 +5153,7 @@ function buildHourlyCtx(prevAbsMin: number, curHr: number): HourlyCtx {
     radio: radioHourlyHost,
     zombiePop: zombiePopHourlyHost,
     power: powerHourlyHost,
+    cold: coldHourlyHost,
   };
 }
 
@@ -5255,6 +5313,7 @@ function registerHourlyCallbacks(): void {
   registerDogHourly();
   registerRadioHourly();
   registerPowerHourly();
+  registerColdHourly();
   registerZombiePopHourly();
 }
 registerHourlyCallbacks();
@@ -5300,6 +5359,10 @@ const generatorSaveHost: GeneratorSaveHost = {
 const powerSaveHost: PowerSaveHost = {
   grid: () => powerGrid,
   setGrid: (g) => { powerGrid = g; },
+};
+const coldSaveHost: ColdSaveHost = {
+  cold: () => coldState,
+  setCold: (s) => { Object.assign(coldState, s); coldStaminaMult = staminaRegenMultForStage(coldState.stage); },
 };
 const worldFlagsSaveHost: WorldFlagsSaveHost = {
   bunkers: () => worldMgr.bunkers,
@@ -5447,6 +5510,7 @@ function buildSaveCtx(fileSlug: string, restore: unknown): SaveCtx {
     dogs: dogSaveHost,
     rainBarrels: rainBarrelSaveHost,
     zombiePop: zombiePopSaveHost,
+    cold: coldSaveHost,
   };
 }
 
@@ -5523,6 +5587,7 @@ function registerAllSaveFragments(): void {
   registerDogSave();
   registerRainBarrelSave();
   registerSheetRopeSave();
+  registerColdSave();
 }
 registerAllSaveFragments();
 
@@ -5825,7 +5890,7 @@ function syncHud(): void {
   // trại gần đó. Máy phát khô / không có lửa thì điện CẮT.
   const genPower = fxMgr.generators.some((g) => g.fuel.running && Math.hypot(g.x - player.x, g.z - player.z) < GENERATOR3D.powerRadius);
   const powerTxt = !deep.powerOn ? 'CẮT' : gridOn(powerGrid, state.zoneSlug, state.day) ? 'CÓ' : genPower ? 'Máy phát' : 'Lửa';
-  hudEnv.textContent = `Ướt ${Math.round(deep.wetness)}% · Thân nhiệt ${deep.tempC.toFixed(1)}°C · Điện: ${powerTxt} · Nước: ${deep.waterGridOn ? 'CÓ' : 'CẮT'}`;
+  hudEnv.textContent = `Ướt ${Math.round(deep.wetness)}% · Thân nhiệt ${deep.tempC.toFixed(1)}°C · Điện: ${powerTxt} · Nước: ${deep.waterGridOn ? 'CÓ' : 'CẮT'}${coldHudText(coldState) ? ` · ${coldHudText(coldState)}` : ''}`;
 
   barHp.style.width = `${Math.max(0, (state.hp / state.maxHp) * 100)}%`;
   barFood.style.width = `${Math.max(0, state.food)}%`;
@@ -7057,7 +7122,7 @@ function animate(): void {
         } else {
           drivingVehicle.speed *= Math.max(0, 1 - 3.2 * dt);
           // Trôi / đứng yên thì hồi thể lực như đi bộ (+11/s).
-          state.stamina = Math.min(100, state.stamina + dt * 11);
+          state.stamina = Math.min(100, state.stamina + dt * 11 * coldStaminaMult);
         }
       } else if (drivingVehicle.engineOff) {
         // Động cơ chết máy giữa đường: xe trôi dần, bấm W để nổ máy
@@ -7127,7 +7192,7 @@ function animate(): void {
       // Pillar A1: Shift chạy thì tự đứng dậy khỏi lén lút.
       if (sprinting && sneaking) { sneaking = false; showToast('🚶 Đứng dậy chạy!'); syncHud(); }
       if (sprinting) state.stamina = Math.max(0, state.stamina - dt * (state.traits.includes('runner') ? 11 : 17));
-      else state.stamina = Math.min(100, state.stamina + dt * 11);
+      else state.stamina = Math.min(100, state.stamina + dt * 11 * coldStaminaMult);
       if (mx !== 0 || mz !== 0) {
         const len = Math.hypot(mx, mz); mx /= len; mz /= len;
         const sinT = Math.sin(cam.theta), cosT = Math.cos(cam.theta);
