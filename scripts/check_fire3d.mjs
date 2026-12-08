@@ -441,7 +441,7 @@ check('wiring: clock3d HourlyCtx có fire host', clockSrc.includes('fire?: FireH
 check('wiring: save3d SaveCtx có fires host', saveSrc.includes('fires?: FireSaveHost'), '');
 check('wiring: interact3d InteractCtx có fire host', interactSrc.includes('fire?: FireInteractHost'), '');
 check('wiring: check_all đăng ký check_fire3d', checkAll.includes('check_fire3d.mjs'), '');
-check('wiring: check_clock3d pin thứ tự có fire', checkClock.includes("'power', 'cold', 'fire', 'zombiepop'"), '');
+check('wiring: check_clock3d pin thứ tự có fire', checkClock.includes("'power', 'cold', 'fire', 'treefire', 'zombiepop'"), '');
 check('wiring: check_save3d EXPECTED_IDS có houseFires cuối', checkSave.includes("'sheetRopes', 'cold', 'fuelStations', 'survivor', 'exercise', 'houseFires'"), '');
 check('wiring: check_save3d EXPECTED_KEYS có houseFires cuối', checkSave.includes("'sheetRopes', 'cold', 'fuelStations', 'survivor', 'exercise', 'houseFires'"), '');
 

@@ -830,6 +830,16 @@ if (fire3d.status !== 0) {
   failed = true;
   console.log(`!! check_fire3d.mjs FAILED (exit ${fire3d.status})`);
 }
+// Sét đánh bén lửa (đợt 4): sét gần 8% giết zombie/giật người chơi,
+// bén nhà (độ cháy 100) / bén cây 3 giờ lan cây gần, save `treeFires`,
+// block giờ 'treefire' sau 'fire' trước 'zombiepop'.
+// Fail-on-old: FAILS on master 113dd81 (no lightningfire3d.ts).
+console.log('\n=== check_lightningfire3d.mjs ===');
+const lightningfire3d = spawnSync(process.execPath, ['scripts/check_lightningfire3d.mjs'], { stdio: 'inherit' });
+if (lightningfire3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_lightningfire3d.mjs FAILED (exit ${lightningfire3d.status})`);
+}
 console.log('\n=== check_pinch3d.mjs ===');
 const pinch3d = spawnSync(process.execPath, ['scripts/check_pinch3d.mjs'], { stdio: 'inherit' });
 if (pinch3d.status !== 0) {

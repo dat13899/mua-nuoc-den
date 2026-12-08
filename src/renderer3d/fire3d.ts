@@ -146,12 +146,17 @@ export function isHouseBurning(fires: readonly HouseFire3D[], zone: string, bIdx
 }
 
 /** Bén lửa cho nhà chưa có trong danh sách (đã cháy/cháy rụi thì
- *  không bén lại). Trả về nhà vừa bén, hoặc null khi đã có. */
+ *  không bén lại). Trả về nhà vừa bén, hoặc null khi đã có.
+ *  `intensity` mặc định 30 (lửa trại bén); sét đánh truyền 100 —
+ *  nguồn nhiệt cực mạnh nên lửa phải đủ lớn để sống qua giờ bão
+ *  đầu tiên (bão −30 độ cháy/giờ, nhà bén ở 30 sẽ bị dập tắt ngay
+ *  trong cùng giờ, sét bén nhà thành vô nghĩa). */
 export function tryIgniteHouse(
   fires: HouseFire3D[], zone: string, bIdx: number, floors: number, day: number, nowAbsMin: number,
+  intensity: number = FIRE3D.igniteIntensity,
 ): HouseFire3D | null {
   if (findHouseFire(fires, zone, bIdx)) return null;
-  const f = newHouseFire3D(zone, bIdx, floors, day, nowAbsMin);
+  const f = newHouseFire3D(zone, bIdx, floors, day, nowAbsMin, intensity);
   fires.push(f);
   return f;
 }

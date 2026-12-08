@@ -13,7 +13,8 @@ import {
 import { registerInteract, type InteractCtx } from './interact3d';
 import { onHour } from './clock3d';
 import { rainWillFall } from './radio3d';
-import { STORM3D, lightningFleeTarget, lightningStrikesThisHour, stormWillHappen } from './siege3d';
+import { STORM3D, lightningFleeTarget, lightningIsCloseStrike, lightningStrikesThisHour, stormWillHappen } from './siege3d';
+import { LIGHTNINGFIRE3D, lightningCloseToast, lightningHouseToast, lightningKillToast, lightningShockToast, lightningTreeToast, type LightningStrikeResult } from './lightningfire3d';
 
 export interface FirePool3D {
   x: number;
@@ -348,6 +349,12 @@ export interface SkyHourlyHost {
   /** Zombie sống lúc gọi (host trả mảng live của main3d). */
   zombies(): ReadonlyArray<{ alive: boolean; x: number; z: number }>;
   redirectZombie(i: number, x: number, z: number): void;
+  /** Sét đánh bén lửa (lightningfire3d): giải quyết hậu quả ngay
+   *  lúc sét giáng xuống (giết zombie gần điểm sét, giật người
+   *  chơi ngoài trời, bén nhà/cây) — gọi sau chớp sáng, trước vòng
+   *  zombie hoảng loạn (zombie chết rồi thì không chạy). Optional:
+   *  host cũ/mock không có thì sét chỉ chớp + dọa như trước. */
+  onLightningStrike?(x: number, z: number): LightningStrikeResult | void;
 }
 
 /** Block 1: 06:00 sáng + mưa/bão theo lịch hash; 17:00 hoàng hôn;
@@ -372,18 +379,28 @@ export function registerSkyHourly(): void {
 }
 
 /** Block 2: sấm sét trong ngày bão (35%/giờ) — chớp sáng màn hình;
- *  sét đánh cách người chơi 40–90m, zombie trong 25m quanh điểm
- *  sét hoảng loạn bỏ chạy ra xa điểm sét. */
+ *  sét đánh cách người chơi 40–90m, 8% số cú là sét đánh GẦN
+ *  (6–15m, xác định theo hash ngày-giờ); zombie trong 25m quanh
+ *  điểm sét hoảng loạn bỏ chạy ra xa điểm sét. Sét còn để lại hậu
+ *  quả thật qua hook onLightningStrike (giết zombie gần điểm sét,
+ *  giật người chơi ngoài trời, bén nhà/cây — lightningfire3d). */
 export function registerLightningHourly(): void {
   onHour((ctx) => {
     const h = ctx.sky; if (!h) return;
     const day = ctx.day, curHr = ctx.hour;
     if (stormWillHappen(day) && lightningStrikesThisHour(day, curHr)) {
+      const close = lightningIsCloseStrike(day, curHr);
       const a = Math.random() * Math.PI * 2;
-      const d = STORM3D.lightningDistMin + Math.random() * (STORM3D.lightningDistMax - STORM3D.lightningDistMin);
+      const d = close
+        ? STORM3D.lightningCloseDistMin + Math.random() * (STORM3D.lightningCloseDistMax - STORM3D.lightningCloseDistMin)
+        : STORM3D.lightningDistMin + Math.random() * (STORM3D.lightningDistMax - STORM3D.lightningDistMin);
       const sx = ctx.px + Math.cos(a) * d;
       const sz = ctx.pz + Math.sin(a) * d;
       h.flashLightning(sx, sz);
+      // Hậu quả sét (giết zombie gần điểm sét / giật người chơi /
+      // bén nhà/cây) — TRƯỚC vòng bỏ chạy để zombie chết không chạy.
+      const strike = h.onLightningStrike?.(sx, sz);
+      const killed = strike?.zombiesKilled ?? 0;
       let fled = 0;
       const zombies = h.zombies();
       for (let i = 0; i < zombies.length; i++) {
@@ -394,7 +411,14 @@ export function registerLightningHourly(): void {
         h.redirectZombie(i, t.x, t.z);
         fled++;
       }
-      if (fled > 0) ctx.toast(`⚡ Sét đánh gần! ${fled} zombie hoảng loạn bỏ chạy khỏi điểm sét.`);
+      // Toast theo mức độ: người bị giật > bén lửa gần > chết/chạy > sét gần.
+      if (strike?.playerHit) ctx.toast(lightningShockToast());
+      else if (close) ctx.toast(lightningCloseToast());
+      if (strike?.houseIgnited !== null && strike?.houseIgnited !== undefined
+        && Math.hypot(ctx.px - sx, ctx.pz - sz) <= LIGHTNINGFIRE3D.nearToastDist) ctx.toast(lightningHouseToast());
+      if (strike?.treeIgnited
+        && Math.hypot(ctx.px - sx, ctx.pz - sz) <= LIGHTNINGFIRE3D.nearToastDist) ctx.toast(lightningTreeToast());
+      if (killed > 0 || fled > 0) ctx.toast(lightningKillToast(killed, fled));
     }
   }, { id: 'lightning' });
 }

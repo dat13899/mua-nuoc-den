@@ -76,6 +76,16 @@ export const STORM3D = {
   /** Sét đánh cách người chơi 40–90m. */
   lightningDistMin: 40,
   lightningDistMax: 90,
+  /** Muối hash sét đánh gần theo (ngày, giờ) — riêng với muối sét
+   *  (muối 45: đúng ~8% số giờ sét trong mùa, 5/64 giờ). */
+  lightningCloseSalt: 45,
+  /** Xác suất 1 cú sét là sét đánh GẦN (6–15m quanh người chơi
+   *  thay vì 40–90m — sét gần mới đe dọa được người chơi ngoài
+   *  trời, xem lightningfire3d). */
+  lightningCloseChance: 0.08,
+  /** Sét đánh gần: cách người chơi 6–15m. */
+  lightningCloseDistMin: 6,
+  lightningCloseDistMax: 15,
   /** Zombie trong 25m quanh điểm sét thì hoảng loạn bỏ chạy. */
   lightningPanicRadius: 25,
   /** Điểm bỏ chạy: 60m từ zombie, hướng ra xa điểm sét. */
@@ -148,6 +158,13 @@ export function stormRainsAllDay(day: number): boolean {
 export function lightningStrikesThisHour(day: number, hour: number): boolean {
   if (!stormWillHappen(day)) return false;
   return hashDay(day * 24 + hour, STORM3D.lightningSalt) < STORM3D.lightningChancePerHour;
+}
+
+/** Cú sét giờ `hour` ngày `day` có phải sét đánh GẦN (6–15m quanh
+ *  người chơi) không — hash riêng theo (ngày, giờ), 8% số cú sét.
+ *  Chỉ có ý nghĩa khi lightningStrikesThisHour cùng giờ là true. */
+export function lightningIsCloseStrike(day: number, hour: number): boolean {
+  return hashDay(day * 24 + hour, STORM3D.lightningCloseSalt) < STORM3D.lightningCloseChance;
 }
 
 /** Bán kính nghe của zombie trong bão: giảm một nửa (gió + tiếng

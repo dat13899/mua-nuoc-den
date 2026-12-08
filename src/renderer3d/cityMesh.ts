@@ -37,6 +37,9 @@ export interface City3DBuildResult {
   disposeStreetSigns: () => void;
   /** B2 — plan đường phố / bờ hồ của quận đang build (curb, vạch, lan can, đồ). */
   street: StreetDetails;
+  /** Cây của quận (planCityDetails — vị trí tán cây để sét đánh
+   *  bén lửa cây, lightningfire3d). */
+  trees: CityTreeSpot[];
 }
 
 class GeomBuilder {
@@ -2768,5 +2771,6 @@ export function buildCity3D(map: GameMap, power?: CityPowerOpts): City3DBuildRes
     streetSigns: streetSignsBuilt.signs,
     disposeStreetSigns: streetSignsBuilt.dispose,
     street,
+    trees: details.trees,
   };
 }
