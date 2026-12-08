@@ -5510,10 +5510,10 @@ function syncSearchedFurnVisual(): void {
 let zoneLoading = false;
 async function loadZone(fileSlug: string, restore: Record<string, unknown> | null = null, preservePlayer = false, freshStart = false): Promise<void> {
   zoneLoading = true;
+  loadingEl.style.display = 'flex';
   // PILLAR A4: sang quận mới thì về tầng trệt — tầng restore (nếu
   // có) áp lại ở cuối hàm, sau khi interior kích hoạt lại.
   playerFloor = 0;
-  loadingEl.style.display = 'flex';
   // loop3-gen-vanish: snapshot the zone being left BEFORE clearAll()
   // wipes its live generators — the old code snapshotted nothing, so
   // a portal / debug teleport (restore === null) lost them outright.

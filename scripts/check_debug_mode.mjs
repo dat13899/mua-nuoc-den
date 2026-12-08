@@ -133,7 +133,9 @@ check(
   // loop3-bite-wall: điều kiện cắn dài thêm mệnh đề chặn cắn xuyên
   // tường (segmentCrossesBlocked) nên regex chỉ neo đầu điều kiện,
   // không neo ") {" cuối — vẫn khẳng định god mode chặn cắn.
-  /if \(!debugGod && !drivingVehicle && dist < 1\.2 \* zb\.scale && zb\.atkCd <= 0/.test(main3d),
+  // PILLAR A4: điều kiện cắn thêm `playerFloor === 0` (zombie tầng
+  // trệt không cắn được người tầng trên) giữa !drivingVehicle và dist.
+  /if \(!debugGod && !drivingVehicle && (playerFloor === 0 && )?dist < 1\.2 \* zb\.scale && zb\.atkCd <= 0/.test(main3d),
   'zombie attack does not check debugGod',
 );
 
