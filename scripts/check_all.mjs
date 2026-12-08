@@ -752,6 +752,12 @@ if (power3d.status !== 0) {
   failed = true;
   console.log(`!! check_power3d.mjs FAILED (exit ${power3d.status})`);
 }
+console.log('\n=== check_reputation3d.mjs ===');
+const reputation3d = spawnSync(process.execPath, ['scripts/check_reputation3d.mjs'], { stdio: 'inherit' });
+if (reputation3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_reputation3d.mjs FAILED (exit ${reputation3d.status})`);
+}
 console.log('\n=== check_pinch3d.mjs ===');
 const pinch3d = spawnSync(process.execPath, ['scripts/check_pinch3d.mjs'], { stdio: 'inherit' });
 if (pinch3d.status !== 0) {

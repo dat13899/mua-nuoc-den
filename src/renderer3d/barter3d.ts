@@ -75,6 +75,122 @@ export const BARTER3D = {
   interactReach: 4.5,
 } as const;
 
+// - Danh tiếng (reputation, đợt 2 vòng lặp): `trust` (0-100) CHÍNH
+//   là điểm danh tiếng với NPC đó — không thêm field điểm riêng,
+//   save cũ giữ nguyên (field `npcBarter` đã lưu trust). Bậc theo
+//   trust: <10 Thù địch (NPC từ chối đổi đồ — chỉ làm nhiệm vụ
+//   radio mới lấy lại lòng tin), 10-39 Xa lạ, 40-59 Quen,
+//   60-79 Tin cậy, 80+ Thân thiết. Giá barter theo bậc: khi trả
+//   THIẾU, dung sai chênh lệch nới từ 20% lên 25% / 30% / 35%
+//   (NPC chịu thiệt vì tin bạn); trả thừa vẫn 20% như cũ. Đổi hào
+//   hạn -5 cho mọi NPC (tiếng tốt/xấu lan xa); NPC Thân thiết
+//   thì nhiệm vụ được thêm quà cảm ơn + xả đạn cứu khi người chơi
+//   bị ≥3 zombie vây trong 10m (cooldown 1 giờ game, lưu save
+//   ở key `repRescueAt` trong fragment npcBarter).
+
+/** Hằng số danh tiếng (đợt 2). */
+export const REP3D = {
+  /** Trust để đạt bậc Thân thiết (mở cứu viện + quà nhiệm vụ). */
+  closeTrust: 80,
+  /** Trust để đạt bậc Tin cậy. */
+  trustedTrust: 60,
+  /** Trust để đạt bậc Quen. */
+  acquaintanceTrust: 40,
+  /** Dưới ngưỡng này là Thù địch (NPC từ chối đổi đồ). */
+  hostileTrust: 10,
+  /** Trust + khi hoàn thành 1 nhiệm vụ radio (mọi NPC). */
+  questGain: 5,
+  /** Trust - khi 1 nhiệm vụ radio quá hạn (mọi NPC). */
+  questLoss: 5,
+  /** Đưa hơn giá trị nhận bao nhiêu thì tính là hào phóng. */
+  generousOverpayRatio: 0.1,
+  /** Trust + thêm khi đổi hào phóng. */
+  generousBonus: 3,
+  /** Cứu viện: cần ít nhất từng này zombie trong bán kính. */
+  rescueMinZombies: 3,
+  /** Cứu viện: bán kính tính zombie vây quanh người chơi (m). */
+  rescueRadius: 10,
+  /** Cứu viện: cooldown giữa 2 lần xả đạn cứu (phút game). */
+  rescueCooldownMin: 60,
+  /** Cứu viện: sát thương 1 phát (bằng phát bắn thường của NPC). */
+  rescueDamage: 32,
+} as const;
+
+export type RepTierId = 'hostile' | 'stranger' | 'acquaintance' | 'trusted' | 'close';
+
+export interface RepTier {
+  id: RepTierId;
+  label: string;
+  /** Hệ số nhân giá trị đồ NPC khi tính ngang giá (cao = rẻ hơn). */
+  priceFactor: number;
+  /** Gợi ý ngắn cho người chơi (hiện trong modal trao đổi). */
+  hint: string;
+}
+
+export const REP_TIERS: RepTier[] = [
+  { id: 'hostile', label: 'Thù địch', priceFactor: 1, hint: 'NPC từ chối đổi đồ — làm nhiệm vụ radio để lấy lại lòng tin.' },
+  { id: 'stranger', label: 'Xa lạ', priceFactor: 1, hint: 'Đổi công bằng để tăng tin cậy.' },
+  { id: 'acquaintance', label: 'Quen', priceFactor: 1.05, hint: 'Đồ NPC rẻ hơn 5% — lên Tin cậy (60) để được 10%.' },
+  { id: 'trusted', label: 'Tin cậy', priceFactor: 1.1, hint: 'Đồ NPC rẻ hơn 10% — lên Thân thiết (80) để được 15% + NPC xả đạn cứu khi bị vây.' },
+  { id: 'close', label: 'Thân thiết', priceFactor: 1.15, hint: 'Đồ NPC rẻ hơn 15% — NPC xả đạn cứu bạn khi bị zombie vây, nhiệm vụ có thêm quà cảm ơn.' },
+];
+
+/** Bậc danh tiếng theo trust (0-100). */
+export function repTierForTrust(trust: number): RepTier {
+  const t = Math.max(0, Math.min(100, Math.floor(trust)));
+  if (t < REP3D.hostileTrust) return REP_TIERS[0]!;
+  if (t < REP3D.acquaintanceTrust) return REP_TIERS[1]!;
+  if (t < REP3D.trustedTrust) return REP_TIERS[2]!;
+  if (t < REP3D.closeTrust) return REP_TIERS[3]!;
+  return REP_TIERS[4]!;
+}
+
+/** Hệ số giá barter theo trust (1.00 / 1.05 / 1.10 / 1.15). */
+export function repPriceFactor(trust: number): number {
+  return repTierForTrust(trust).priceFactor;
+}
+
+/** NPC có đang thù địch (từ chối đổi đồ) không. */
+export function isNpcHostile(state: NpcBarterState): boolean {
+  return repTierForTrust(state.trust).id === 'hostile';
+}
+
+/** Hoàn thành 1 nhiệm vụ radio: tiếng tốt lan xa, +trust cho NPC. */
+export function noteQuestCompleted(state: NpcBarterState): void {
+  state.trust = Math.min(BARTER3D.trustMax, state.trust + REP3D.questGain);
+}
+
+/** 1 nhiệm vụ radio quá hạn (bỏ mặc): tiếng xấu lan xa, -trust. */
+export function noteQuestExpired(state: NpcBarterState): void {
+  state.trust = Math.max(0, state.trust - REP3D.questLoss);
+}
+
+/** Quà cảm ơn khi làm nhiệm vụ mà có NPC Thân thiết đã chiêu mộ. */
+export const REP_QUEST_BONUS: { id: string; qty: number }[] = [
+  { id: 'ammo9', qty: 2 },
+  { id: 'canned_food', qty: 1 },
+];
+
+/** Có NPC nào đã chiêu mộ mà đạt bậc Thân thiết không (đủ điều
+ *  kiện nhận quà cảm ơn nhiệm vụ). */
+export function repQuestBonusEligible(entries: { trust: number; recruited: boolean }[]): boolean {
+  return entries.some((e) => e.recruited && e.trust >= REP3D.closeTrust);
+}
+
+/** Quyết định cứu viện: trả về index NPC sẽ xả đạn cứu, hoặc -1.
+ *  Điều kiện: có NPC đã chiêu mộ đạt Thân thiết, ≥3 zombie sống
+ *  trong 10m quanh người chơi, đã qua cooldown 1 giờ game kể từ
+ *  lần cứu trước. Ưu tiên NPC Thân thiết đầu tiên trong danh sách. */
+export function shouldRepRescue(
+  entries: { trust: number; recruited: boolean }[],
+  zombiesNear: number,
+  nowAbsMin: number,
+  lastRescueAbsMin: number,
+): number {
+  if (zombiesNear < REP3D.rescueMinZombies) return -1;
+  if (nowAbsMin - lastRescueAbsMin < REP3D.rescueCooldownMin) return -1;
+  return entries.findIndex((e) => e.recruited && e.trust >= REP3D.closeTrust);
+}
 /** Giá trị 1 đơn vị món, theo hạng: đạn > thuốc > đồ ăn > phế liệu.
  *  `kind`/`weight` lấy từ ITEMS của main3d.ts (truyền vào, module
  *  này không import main3d để tránh kéo DOM/three vào check). */
@@ -178,26 +294,41 @@ export interface BarterVerdict {
   npcValue: number;
   /** |A-B| / max(A,B), 0 khi cả 2 bên đều 0 (nhưng ok=false). */
   diffRatio: number;
+  /** Dung sai chênh lệch đã áp dụng cho lần này (0.20 mặc định,
+   *  nới ra khi danh tiếng cao và người chơi trả thiếu). */
+  allowedDiff: number;
   reason: string;
 }
 
 /** Chênh lệch trong ±20% (tính trên phía lớn hơn) thì đổi được;
- *  cả 2 bên đều phải có ít nhất 1 món. */
+ *  cả 2 bên đều phải có ít nhất 1 món. `repFactor` là hệ số giá
+ *  theo danh tiếng (repPriceFactor: 1.00 / 1.05 / 1.10 / 1.15):
+ *  khi người chơi TRẢ THIẾU (đồ mình rẻ hơn đồ NPC), dung sai
+ *  nới thêm (repFactor - 1) — NPC Thân thiết chịu thiệt tới 35%
+ *  vì tin bạn. Khi người chơi TRẢ THỪA thì dung sai vẫn 20% như
+ *  cũ (không cho hào phóng quá đà). Mặc định repFactor = 1, hành
+ *  vi cũ giữ nguyên. Giá trị hiển thị luôn là giá trị GỐC. */
 export function barterVerdict(
   playerOffer: BarterStack[],
   npcOffer: BarterStack[],
   valueOf: (id: string) => number,
+  repFactor = 1,
 ): BarterVerdict {
   const playerValue = barterStackValue(playerOffer, valueOf);
   const npcValue = barterStackValue(npcOffer, valueOf);
   if (playerValue <= 0 || npcValue <= 0) {
-    return { ok: false, playerValue, npcValue, diffRatio: 1, reason: 'empty' };
+    return { ok: false, playerValue, npcValue, diffRatio: 1, allowedDiff: BARTER3D.fairTolerance, reason: 'empty' };
   }
   const diffRatio = Math.abs(playerValue - npcValue) / Math.max(playerValue, npcValue);
-  if (diffRatio > BARTER3D.fairTolerance) {
-    return { ok: false, playerValue, npcValue, diffRatio, reason: 'unfair' };
+  // Làm tròn 2 chữ số để tránh nhiễu float (0.2 + 0.05 phải ra
+  // đúng 0.25, modal hiện % sạch và check so sánh chính xác).
+  const allowedDiff = Math.round((playerValue < npcValue
+    ? BARTER3D.fairTolerance + Math.max(0, repFactor - 1)
+    : BARTER3D.fairTolerance) * 100) / 100;
+  if (diffRatio > allowedDiff) {
+    return { ok: false, playerValue, npcValue, diffRatio, allowedDiff, reason: 'unfair' };
   }
-  return { ok: true, playerValue, npcValue, diffRatio, reason: 'fair' };
+  return { ok: true, playerValue, npcValue, diffRatio, allowedDiff, reason: 'fair' };
 }
 
 /** NPC có đang từ chối đổi không (ngày hiện tại <= ngày hết từ chối). */
@@ -308,14 +439,20 @@ function giveTo(stacks: BarterStack[], id: string, qty: number): void {
 export interface BarterTradeResult {
   ok: boolean;
   reason: string;
+  /** true khi lần đổi này được tính là hào phóng (đưa hơn giá trị
+   *  nhận ≥10% — trust +3 thêm). Luôn có mặt để main3d báo toast. */
+  generous: boolean;
 }
 
 /** Thực hiện 1 lần trao đổi (đã kiểm tra fair ở ngoài bằng
  *  barterVerdict): trừ đồ 2 bên, cộng đồ đổi được vào túi đối
- *  phương, trust +5. Không đụng tới cân nặng túi người chơi —
- *  main3d kiểm tra trước khi gọi (vì module này không biết
- *  maxWeight). Trả về ok=false + reason khi thiếu đồ / đang bị
- *  từ chối / chênh giá (và ghi luôn 1 lần ép giá nếu chênh). */
+ *  phương, trust +5 (+3 nữa nếu hào phóng). NPC Thù địch thì từ
+ *  chối thẳng (reason 'hostile'). `repFactor` là hệ số giá theo
+ *  danh tiếng (repPriceFactor của NPC này) — mặc định 1. Không
+ *  đụng tới cân nặng túi người chơi — main3d kiểm tra trước khi
+ *  gọi (vì module này không biết maxWeight). Trả về ok=false +
+ *  reason khi thiếu đồ / đang bị từ chối / chênh giá (và ghi luôn
+ *  1 lần ép giá nếu chênh). */
 export function executeBarter3D(
   playerInv: BarterStack[],
   npc: NpcBarterState,
@@ -323,20 +460,22 @@ export function executeBarter3D(
   npcOffer: BarterStack[],
   day: number,
   valueOf: (id: string) => number,
+  repFactor = 1,
 ): BarterTradeResult {
-  if (isNpcRefusing(npc, day)) return { ok: false, reason: 'refused' };
-  const verdict = barterVerdict(playerOffer, npcOffer, valueOf);
+  if (isNpcRefusing(npc, day)) return { ok: false, reason: 'refused', generous: false };
+  if (isNpcHostile(npc)) return { ok: false, reason: 'hostile', generous: false };
+  const verdict = barterVerdict(playerOffer, npcOffer, valueOf, repFactor);
   if (!verdict.ok) {
     if (verdict.reason === 'unfair') noteUnfairAttempt(npc, day);
-    return { ok: false, reason: verdict.reason };
+    return { ok: false, reason: verdict.reason, generous: false };
   }
   for (const o of playerOffer) {
     const st = playerInv.find((s) => s.id === o.id);
-    if (!st || st.qty < o.qty) return { ok: false, reason: 'missing-player-item' };
+    if (!st || st.qty < o.qty) return { ok: false, reason: 'missing-player-item', generous: false };
   }
   for (const o of npcOffer) {
     const st = npc.stock.find((s) => s.id === o.id);
-    if (!st || st.qty < o.qty) return { ok: false, reason: 'missing-npc-item' };
+    if (!st || st.qty < o.qty) return { ok: false, reason: 'missing-npc-item', generous: false };
   }
   for (const o of playerOffer) {
     takeFrom(playerInv, o.id, o.qty);
@@ -346,8 +485,15 @@ export function executeBarter3D(
     takeFrom(npc.stock, o.id, o.qty);
     giveTo(playerInv, o.id, o.qty);
   }
-  npc.trust = Math.min(BARTER3D.trustMax, npc.trust + BARTER3D.trustGainPerTrade);
-  return { ok: true, reason: 'fair' };
+  // Hào phóng: đưa hơn giá trị nhận được ≥10% thì +3 trust thêm
+  // (tính trên giá trị GỐC — dung sai trả thừa không đổi theo
+  // danh tiếng nên bonus này chạm được ở mọi bậc).
+  const generous = verdict.playerValue >= verdict.npcValue * (1 + REP3D.generousOverpayRatio);
+  npc.trust = Math.min(
+    BARTER3D.trustMax,
+    npc.trust + BARTER3D.trustGainPerTrade + (generous ? REP3D.generousBonus : 0),
+  );
+  return { ok: true, reason: 'fair', generous };
 }
 
 // --- Save / Load -----------------------------------------------------------
@@ -458,6 +604,10 @@ export function tryNpcInteract3D(ctx: InteractCtx): boolean {
     host.toast(`😤 ${n.name} vẫn giận vụ ép giá hôm trước — quay lại ngày ${bs.refusedUntilDay + 1} nhé.`);
     return true;
   }
+  if (bs && isNpcHostile(bs)) {
+    host.toast(`😠 ${n.name} coi bạn là kẻ thù — không đời nào đổi đồ với bạn. Làm nhiệm vụ radio giúp người khác để lấy lại lòng tin.`);
+    return true;
+  }
   host.openBarter(ni);
   return true;
 }
@@ -484,11 +634,10 @@ export function registerNpcInteracts(): void {
       if (!found) return null;
       const { npc: n, index: ni } = found;
       const bs = host.barterState(ni);
-      return n.recruited
-        ? (bs && isNpcRefusing(bs, ctx.day)
-          ? `😤 ${n.name} đang từ chối đổi đồ (ép giá) — quay lại ngày ${bs.refusedUntilDay + 1}`
-          : `🤝 [E] Trao đổi với ${n.name}${bs ? ` (Tin cậy ${bs.trust})` : ''}`)
-        : `🤝 [E] Chiêu mộ ${n.name}`;
+      if (!n.recruited) return `🤝 [E] Chiêu mộ ${n.name}`;
+      if (bs && isNpcRefusing(bs, ctx.day)) return `😤 ${n.name} đang từ chối đổi đồ (ép giá) — quay lại ngày ${bs.refusedUntilDay + 1}`;
+      if (bs && isNpcHostile(bs)) return `😠 ${n.name} thù địch — không đổi đồ (làm nhiệm vụ radio để lấy lại lòng tin)`;
+      return `🤝 [E] Trao đổi với ${n.name}${bs ? ` (${repTierForTrust(bs.trust).label} · Tin cậy ${bs.trust})` : ''}`;
     },
     canAct: () => true,
     act: (_t, ctx) => { tryNpcInteract3D(ctx); },
@@ -504,14 +653,22 @@ export interface NpcBarterSaveHost {
   states(): NpcBarterState[];
   setStates(s: NpcBarterState[]): void;
   npcCount(): number;
+  /** Mốc phút game của lần NPC xả đạn cứu gần nhất (0 = chưa cứu
+   *  bao giờ) — cooldown cứu viện 1 giờ game, lưu để load lại
+   *  không reset cooldown. */
+  rescueAt(): number;
+  setRescueAt(v: number): void;
 }
 export function registerNpcBarterSave(): void {
   registerSaveFragment({
-    id: 'npcBarter', keys: ['npcBarter'], phase: 'main',
-    save: (ctx: SaveCtx) => ({ npcBarter: serializeNpcBarter3D(ctx.npcBarter!.states()) }),
+    id: 'npcBarter', keys: ['npcBarter', 'repRescueAt'], phase: 'main',
+    save: (ctx: SaveCtx) => ({ npcBarter: serializeNpcBarter3D(ctx.npcBarter!.states()), repRescueAt: ctx.npcBarter!.rescueAt() }),
     restore: (data, ctx) => {
       const h = ctx.npcBarter!;
       if (data.npcBarter !== undefined) h.setStates(deserializeNpcBarter3D(data.npcBarter, h.npcCount(), Math.random));
+      if (typeof data.repRescueAt === 'number' && Number.isFinite(data.repRescueAt) && data.repRescueAt > 0) {
+        h.setRescueAt(Math.floor(data.repRescueAt));
+      }
     },
   });
 }

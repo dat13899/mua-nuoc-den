@@ -108,7 +108,8 @@ import {
 import {
   BARTER3D, barterUnitValue, barterVerdict,
   executeBarter3D, freshNpcBarter3D, isNpcRefusing, maybeUnlockRare3D,
-  npcBarterRoleForIndex, registerNpcBarterSave, registerNpcInteracts,
+  noteQuestCompleted, noteQuestExpired, npcBarterRoleForIndex, registerNpcBarterSave, registerNpcInteracts,
+  REP3D, REP_QUEST_BONUS, repPriceFactor, repQuestBonusEligible, repTierForTrust, shouldRepRescue,
   type BarterStack, type NpcBarterSaveHost, type NpcBarterState, type NpcInteractHost,
 } from './barter3d';
 import {
@@ -813,6 +814,10 @@ const zombieIndex: SpatialIndex = createSpatialIndex(25);
  *  mảng lúc query, zombie chết giữa chừng không ảnh hưởng vòng lặp). */
 const nearestZombieScratch: number[] = [];
 const fireQueryScratch: number[] = [];
+// Danh tiếng: scratch riêng cho query đếm zombie vây quanh người
+// chơi lúc xét cứu viện (không dùng chung nearestZombieScratch vì
+// rescue chạy trong animate, tránh phá mảng đang duyệt ở nơi khác).
+const repRescueScratch: number[] = [];
 // (npcQueryScratch đã dời vào worldSim3d.ts cùng callback NPC bắn — S10d.)
 /** Độ dài mảng `zombies` ở lần đồng bộ index gần nhất (phát hiện mảng co do splice). */
 let zombieIndexLen = 0;
@@ -1234,6 +1239,9 @@ const zombieSim = new ZombieSim3D(zombieSimHost);
 // 0-2 khớp worldMgr.npcs; NPC chưa chiêu mộ cũng có túi sẵn nhưng
 // chỉ mở barter được sau khi chiêu mộ).
 let npcBarter: NpcBarterState[] = [];
+// Danh tiếng: mốc phút game của lần NPC Thân thiết xả đạn cứu gần
+// nhất (cooldown cứu viện 1 giờ game, lưu save qua fragment npcBarter).
+let lastRepRescueAbsMin = 0;
 let activeBarterNpc = -1;
 let barterSelPlayer = new Map<string, number>();
 let barterSelNpc = new Map<string, number>();
@@ -1896,7 +1904,12 @@ function deliverQuestAtSpot(): void {
   if (!questAnchor || quest.status !== 'open') return;
   const chk = checkQuestDelivery(quest, state.day, (id) => countItem(id));
   if (!chk.ok) { showToast(`📻 ${chk.reason}`); return; }
-  const rewardWeight = quest.reward.reduce((s, r) => s + (ITEMS[r.id]?.weight ?? 0.2) * r.qty, 0);
+  // Danh tiếng: có NPC Thân thiết đã chiêu mộ thì nhiệm vụ được
+  // thêm quà cảm ơn (tính luôn vào cân nặng phải chừa chỗ).
+  const repBonusEligible = repQuestBonusEligible(npcBarter.map((bs, i) => ({ trust: bs.trust, recruited: worldMgr.npcs[i]?.recruited ?? false })));
+  const repBonus = repBonusEligible ? REP_QUEST_BONUS : [];
+  const rewardWeight = quest.reward.reduce((s, r) => s + (ITEMS[r.id]?.weight ?? 0.2) * r.qty, 0)
+    + repBonus.reduce((s, r) => s + (ITEMS[r.id]?.weight ?? 0.2) * r.qty, 0);
   const freedWeight = (ITEMS[quest.itemId]?.weight ?? 0.2) * quest.qty;
   if (totalWeight() - freedWeight + rewardWeight > state.maxWeight + 0.01) {
     showToast('📻 Túi đầy — dọn chỗ cho phần thưởng rồi quay lại giao đồ.');
@@ -1905,11 +1918,19 @@ function deliverQuestAtSpot(): void {
   removeItem(quest.itemId, quest.qty);
   const rewardText = quest.reward.map((r) => `${ITEMS[r.id]?.name ?? r.id} ×${r.qty}`).join(', ');
   for (const r of quest.reward) addItem(r.id, r.qty);
+  if (repBonus.length > 0) {
+    for (const r of repBonus) addItem(r.id, r.qty);
+  }
   const giver = questGiverName(quest.spotIdx);
   quest = completeQuest(quest);
   questVisualKey = '';
+  // Danh tiếng: tiếng tốt lan xa — mọi NPC +5 tin cậy.
+  for (const bs of npcBarter) noteQuestCompleted(bs);
   playLootChime();
-  showToast(`✅ Đã giúp ${giver}! Nhận thưởng: ${rewardText} (đã hoàn thành ${quest.completedCount} nhiệm vụ${quest.completedCount >= QUEST3D.veteranAfter ? ' — từ giờ nhiệm vụ sau thưởng tốt hơn 1 bậc!' : ''})`);
+  const bonusText = repBonus.length > 0
+    ? ` + quà cảm ơn danh tiếng: ${repBonus.map((r) => `${ITEMS[r.id]?.name ?? r.id} ×${r.qty}`).join(', ')}`
+    : '';
+  showToast(`✅ Đã giúp ${giver}! Nhận thưởng: ${rewardText}${bonusText} (đã hoàn thành ${quest.completedCount} nhiệm vụ${quest.completedCount >= QUEST3D.veteranAfter ? ' — từ giờ nhiệm vụ sau thưởng tốt hơn 1 bậc!' : ''}) · Danh tiếng với NPC +${REP3D.questGain}.`);
   syncHud(); saveGame(true);
 }
 
@@ -3191,11 +3212,12 @@ function renderBarterModal(): void {
   const bs = npcBarter[ni];
   if (!n || !bs) return;
   document.getElementById('barter-title')!.textContent = `🤝 Trao đổi với ${n.name}`;
+  const rep = repTierForTrust(bs.trust);
   const trustNote = bs.trust >= BARTER3D.rareUnlockTrust
     ? 'Tin cậy cao — đã mở khóa đồ hiếm!'
     : `Tin cậy ${bs.trust}/100 (đạt ${BARTER3D.rareUnlockTrust} mở khóa đồ hiếm) · Đổi thành công +${BARTER3D.trustGainPerTrade} tin cậy`;
   document.getElementById('barter-sub')!.textContent =
-    `${trustNote} · Ép giá quá 20% đủ ${BARTER3D.unfairAttemptsToRefuse} lần: NPC từ chối đổi tới hết ngày mai (đã ép ${bs.unfairAttempts}/${BARTER3D.unfairAttemptsToRefuse}).`;
+    `Danh tiếng: ${rep.label} (Tin cậy ${bs.trust}/100) · ${rep.hint} ${trustNote} · Ép giá quá 20% đủ ${BARTER3D.unfairAttemptsToRefuse} lần: NPC từ chối đổi tới hết ngày mai (đã ép ${bs.unfairAttempts}/${BARTER3D.unfairAttemptsToRefuse}).`;
   const rowHtml = (st: { id: string; qty: number }, sel: Map<string, number>, side: 'player' | 'npc'): string => {
     const d = ITEMS[st.id];
     if (!d) return '';
@@ -3215,16 +3237,18 @@ function renderBarterModal(): void {
       : bs.stock.map((st) => rowHtml(st, barterSelNpc, 'npc')).join('');
   const playerOffer = barterSelStacks(barterSelPlayer);
   const npcOffer = barterSelStacks(barterSelNpc);
-  const v = barterVerdict(playerOffer, npcOffer, barterValueOf);
+  // Danh tiếng: đồ NPC nhân hệ số theo bậc (Thân thiết ×1.15).
+  const repFactor = repPriceFactor(bs.trust);
+  const v = barterVerdict(playerOffer, npcOffer, barterValueOf, repFactor);
   const verdictEl = document.getElementById('barter-verdict')!;
   if (playerOffer.length === 0 || npcOffer.length === 0) {
     verdictEl.textContent = 'Chọn đồ ở cả 2 bên để trao đổi.';
     verdictEl.style.color = '#9eb0c0';
   } else if (v.ok) {
-    verdictEl.textContent = `✅ Ngang giá! Bạn đưa ${v.playerValue} ⇄ NPC đưa ${v.npcValue} (chênh ${Math.round(v.diffRatio * 100)}% ≤ 20%) — bấm Trao đổi.`;
+    verdictEl.textContent = `✅ Ngang giá! Bạn đưa ${v.playerValue} ⇄ NPC đưa ${v.npcValue} (chênh ${Math.round(v.diffRatio * 100)}% ≤ ${Math.round(v.allowedDiff * 100)}%${repFactor !== 1 ? ` — nhờ danh tiếng ${rep.label}` : ''}) — bấm Trao đổi.`;
     verdictEl.style.color = '#7ef2a6';
   } else {
-    verdictEl.textContent = `⚠️ Chênh giá ${Math.round(v.diffRatio * 100)}% (bạn ${v.playerValue} ⇄ NPC ${v.npcValue}) — NPC chỉ đổi khi chênh ≤ 20%. Ép giá đủ ${BARTER3D.unfairAttemptsToRefuse} lần sẽ bị từ chối 1 ngày!`;
+    verdictEl.textContent = `⚠️ Chênh giá ${Math.round(v.diffRatio * 100)}% (bạn ${v.playerValue} ⇄ NPC ${v.npcValue}) — NPC chỉ đổi khi chênh ≤ ${Math.round(v.allowedDiff * 100)}%${repFactor !== 1 ? ` (đã nới nhờ danh tiếng ${rep.label})` : ''}. Ép giá đủ ${BARTER3D.unfairAttemptsToRefuse} lần sẽ bị từ chối 1 ngày!`;
     verdictEl.style.color = '#ffb86b';
   }
   const tradeBtn = document.getElementById('btn-barter-trade') as HTMLButtonElement;
@@ -3263,10 +3287,12 @@ function doBarterTrade(): void {
     showToast(`⚠️ Đổi xong túi sẽ quá nặng (${(totalWeight() + netKg).toFixed(1)}/${state.maxWeight.toFixed(1)} kg)! Bớt đồ NPC lại.`);
     return;
   }
-  const r = executeBarter3D(inv.stacks, bs, playerOffer, npcOffer, state.day, barterValueOf);
+  const r = executeBarter3D(inv.stacks, bs, playerOffer, npcOffer, state.day, barterValueOf, repPriceFactor(bs.trust));
   if (!r.ok) {
     if (r.reason === 'refused') {
       showToast(`😤 ${n.name} vẫn đang từ chối đổi đồ — quay lại ngày ${bs.refusedUntilDay + 1}.`);
+    } else if (r.reason === 'hostile') {
+      showToast(`😠 ${n.name} coi bạn là kẻ thù — không đời nào đổi đồ. Làm nhiệm vụ radio giúp người khác để lấy lại lòng tin.`);
     } else if (r.reason === 'unfair') {
       // executeBarter3D đã ghi 1 lần ép giá.
       if (isNpcRefusing(bs, state.day)) {
@@ -3292,7 +3318,7 @@ function doBarterTrade(): void {
   // Đồ mới nhận bắt đầu tính hạn hỏng từ hôm nay.
   for (const o of npcOffer) noteAcquired3D(cookingSpoil, o.id, state.day);
   playLootChime();
-  showToast(`🤝 Đổi xong với ${n.name}! Tin cậy +${BARTER3D.trustGainPerTrade} (giờ ${bs.trust}/100).`);
+  showToast(`🤝 Đổi xong với ${n.name}! Tin cậy +${BARTER3D.trustGainPerTrade}${r.generous ? ` +${REP3D.generousBonus} hào phóng` : ''} (giờ ${bs.trust}/100 · ${repTierForTrust(bs.trust).label}).`);
   barterSelPlayer = new Map();
   barterSelNpc = new Map();
   renderBarterModal();
@@ -4999,6 +5025,14 @@ const radioHourlyHost: RadioHourlyHost = {
   ensureQuest: () => {
     const q = ensureQuestForDay(quest, state.day);
     quest = q.state;
+    // Danh tiếng: nhiệm vụ vừa quá hạn (bỏ mặc) thì tiếng xấu lan
+    // xa — mọi NPC -5 tin cậy. Chạy đúng 1 lần vì justExpired chỉ
+    // bật ở frame chuyển trạng thái (runHourlyTick chạy trước
+    // refreshQuestVisual trong animate).
+    if (q.justExpired) {
+      for (const bs of npcBarter) noteQuestExpired(bs);
+      showToast(`💔 Bỏ mặc nhiệm vụ cứu trợ — danh tiếng với các NPC -${REP3D.questLoss}.`);
+    }
     return { justExpired: q.justExpired, giverName: questGiverName(quest.spotIdx), spotLabel: questSpotLabel(quest.spotIdx) };
   },
   pendingQuestBroadcast: () => pendingQuestBroadcast(quest, ITEMS[quest.itemId]?.name),
@@ -5250,6 +5284,8 @@ const npcBarterSaveHost: NpcBarterSaveHost = {
   states: () => npcBarter,
   setStates: (b) => { npcBarter = b; },
   npcCount: () => worldMgr.npcs.length,
+  rescueAt: () => lastRepRescueAbsMin,
+  setRescueAt: (v) => { lastRepRescueAbsMin = v; },
 };
 const farmSaveHost: FarmSaveHost = {
   plots: () => farmPlots,
@@ -6944,6 +6980,27 @@ function animate(): void {
     // S10d: tick thế giới sống (NPC/thú/trực thăng + trickle thú +
     // trực thăng kéo zombie + tick co-op) sống trong worldSim3d.ts.
     worldSim.tickFrame(dt, elapsed);
+
+    // Danh tiếng: NPC Thân thiết xả đạn cứu khi người chơi bị ≥3
+    // zombie vây trong 10m (cooldown 1 giờ game, lưu save).
+    // Quyết định thuần ở barter3d (shouldRepRescue); ở đây chỉ
+    // bắn + tracer + toast, dùng combat.damage có sẵn.
+    {
+      const rescuer = shouldRepRescue(
+        npcBarter.map((bs, i) => ({ trust: bs.trust, recruited: worldMgr.npcs[i]?.recruited ?? false })),
+        zombieIndex.queryRadius(player.x, player.z, REP3D.rescueRadius, repRescueScratch).length,
+        nowAbsMin(), lastRepRescueAbsMin);
+      if (rescuer >= 0) {
+        const zb = nearestLiveZombieWithin(REP3D.rescueRadius);
+        const n = worldMgr.npcs[rescuer];
+        if (zb && n) {
+          lastRepRescueAbsMin = nowAbsMin();
+          spawnTracer(n.x, n.z, zb.x, zb.z);
+          combat.damage(zb, REP3D.rescueDamage, 0, 0);
+          showToast(`🔫 ${n.name} xả đạn yểm trợ bạn! (Danh tiếng Thân thiết)`);
+        }
+      }
+    }
 
     // Driving OR walking
     if (drivingVehicle) {

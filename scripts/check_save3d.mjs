@@ -90,7 +90,7 @@ const EXPECTED_IDS = ['zombieMeta', 'barricades', 'searchedFurn', 'loot', 'walls
 assert(eq(saveFragmentIds(), EXPECTED_IDS),
   `fragment order wrong: got ${JSON.stringify(saveFragmentIds())}`);
 const EXPECTED_KEYS = ['zombieMeta', 'barricades', 'searchedFurn', 'lootedContainers', 'containerLoot',
-  'walls', 'generators', 'powerGrid', 'lootedBunkers', 'recruitedNpcs', 'npcBarter', 'plots', 'farmLastDay',
+  'walls', 'generators', 'powerGrid', 'lootedBunkers', 'recruitedNpcs', 'npcBarter', 'repRescueAt', 'plots', 'farmLastDay',
   'traps', 'vehicles', 'cookingCampfires', 'cookingSpoil', 'cookingTainted', 'radio', 'trader',
   'radioQuest', 'escape', 'sleep', 'siege', 'clothing', 'supplyDrops', 'corpses', 'alarms',
   'animals', 'animalCarcasses', 'dogs', 'rainBarrels', 'sheetRopes'];
@@ -125,6 +125,7 @@ const mkState = () => {
     bunkers: [{ looted: true }, { looted: false }],
     npcs: [{ recruited: true }, { recruited: false }],
     barter: deserializeNpcBarter3D(undefined, 2, () => 0.5),
+    repRescueAt: 4320,
     plots: [{ x: 5, z: 6, crop: 'potato', progress: 0.5, water: 80, dryDays: 0, dead: false }],
     farmLastDay: 7,
     traps: [{ id: 3, x: 1, z: 1, kind: 'snare', bait: null, placedDay: 2, lastDay: 2, zone: 'hoang-cau' }],
@@ -160,7 +161,7 @@ const mkState = () => {
     searchedFurn: { all: () => [...st.searched], add: (k) => { touch('searchedFurn'); st.searched.push(k); } },
     loot: { lootedDays: () => st.lootedDays, setLootedDays: (mm) => { touch('loot'); st.lootedDays = mm; }, lootCache: () => st.lootCache, setLootCache: (mm) => { touch('loot'); st.lootCache = mm; } },
     worldFlags: { bunkers: () => st.bunkers, npcs: () => st.npcs },
-    npcBarter: { states: () => st.barter, setStates: (s) => { touch('npcBarter'); st.barter = s; }, npcCount: () => st.npcs.length },
+    npcBarter: { states: () => st.barter, setStates: (s) => { touch('npcBarter'); st.barter = s; }, npcCount: () => st.npcs.length, rescueAt: () => st.repRescueAt, setRescueAt: (v) => { touch('npcBarter'); st.repRescueAt = v; } },
     farm: { plots: () => st.plots, setPlots: (p) => { touch('farm'); st.plots = p; }, farmLastDay: () => st.farmLastDay, setFarmLastDay: (n) => { touch('farm'); st.farmLastDay = n; }, refreshPlots: () => {} },
     traps: { traps: () => st.traps, setTraps: (t) => { touch('traps'); st.traps = t; }, setNextTrapId: (n) => { touch('traps'); st.nextTrapId = n; }, setTrapLastDay: (n) => { touch('traps'); st.trapLastDay = n; } },
     vehicles: { serialize: () => [{ body: 80, engine: 70, battery: 90, tires: 60, hasKey: true, hotwired: false, fuel: 30, trunk: [] }], applySave: (s) => { touch('vehicles'); st.vehicles = s; } },
@@ -251,6 +252,7 @@ assert(fresh.st.bunkers[0].looted === true && fresh.st.npcs[0].recruited === tru
   'restore: world flags must survive');
 assert(fresh.st.barter.length === 2 && fresh.st.barter[0].trust === seed.st.barter[0].trust,
   'restore: npcBarter must survive');
+assert(fresh.st.repRescueAt === 4320, 'restore: repRescueAt must survive');
 assert(fresh.st.campfires.length === 1 && fresh.st.campfires[0].fuel === 5,
   'restore: campfire must survive');
 assert(fresh.st.spoil.bread === 3 && fresh.st.tainted.stew && fresh.st.tainted.stew.n === 1,
