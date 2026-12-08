@@ -20,6 +20,13 @@ import type { BunkerInteractHost } from './world3d';
 import type { PoliceRadioInteractHost } from './radio3d';
 import type { PortalInteractHost } from './weather3d';
 import type { GeneratorInteractHost } from './generator3d';
+import type { SupplyCrateInteractHost } from './supplydrop3d';
+import type { FishingInteractHost, FarmInteractHost } from './farming3d';
+import type { ForageInteractHost } from './forage3d';
+import type { RainBarrelInteractHost } from './rainbarrel3d';
+import type { ButcherInteractHost } from './animals3d';
+import type { CampfireInteractHost } from './cooking3d';
+import type { CorpseInteractHost, AlarmInteractHost } from './pillar2_3d';
 //
 // Thứ tự thật (xác nhận trên master f13f6cc, xem
 // registerAllInteracts() trong main3d.ts): priority = vị trí
@@ -102,6 +109,36 @@ export interface InteractCtx {
   /** Generator [E] host (generator3d.ts, S6c1) — chỉ entry
    *  'generator' dùng: máy phát gần nhất + châm xăng + visual. */
   generator?: GeneratorInteractHost;
+  /** Supply-crate [E] host (supplydrop3d.ts, S6c2) — chỉ entry
+   *  'supply-crate' dùng: thùng chưa mở gần nhất + mở modal loot.
+   *  Entry này nằm trong band container/door (tieBreak 'nearest'). */
+  supplyCrate?: SupplyCrateInteractHost;
+  /** Fishing [E] host (farming3d.ts, S6c2) — chỉ entry
+   *  'fishing-reel' / 'fishing-cast' dùng: trạng thái cần câu +
+   *  bờ nước + quăng/thu/resolve. (Tên 'fish' để khỏi đụng field
+   *  'fishing' ở trên — trạng thái cần câu đang quăng.) */
+  fish?: FishingInteractHost;
+  /** Farm [E] host (farming3d.ts, S6c2) — chỉ entry 'farm' dùng:
+   *  luống gần nhất + đào/gieo/tưới/thu hoạch. */
+  farm?: FarmInteractHost;
+  /** Forage [E] host (forage3d.ts, S6c2) — chỉ entry 'forage'
+   *  dùng: đất hái lượm + đồng hồ + medical tick. */
+  forage?: ForageInteractHost;
+  /** Rain-barrel [E] host (rainbarrel3d.ts, S6c2) — chỉ entry
+   *  'rain-barrel' dùng: thùng gần nhất + uống/tưới/đặt thùng. */
+  barrel?: RainBarrelInteractHost;
+  /** Butcher [E] host (animals3d.ts, S6c2) — chỉ entry 'butcher'
+   *  dùng: xác thú gần nhất + xẻ thịt. */
+  butcher?: ButcherInteractHost;
+  /** Campfire [E] host (cooking3d.ts, S6c2) — chỉ entry 'campfire'
+   *  dùng: lửa trại gần nhất + châm xăng/vải. */
+  campfire?: CampfireInteractHost;
+  /** Corpse [E] host (pillar2_3d.ts, S6c2) — chỉ entry 'corpse'
+   *  dùng: xác zombie trong quận + mở modal loot. */
+  corpse?: CorpseInteractHost;
+  /** Alarm [E] host (pillar2_3d.ts, S6c2) — chỉ entry 'alarm'
+   *  dùng: báo động đang hú trong nhà + tắt báo động. */
+  alarm?: AlarmInteractHost;
 }
 
 export type InteractGroup =

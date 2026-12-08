@@ -24,23 +24,17 @@ import {
 import { canChangeFloor, nearStairwell } from '../floors';
 import { containerLootStatus, openContainerLoot, parseContainerLoot, parseLootedDays, registerContainerInteracts, stampContainerLooted, type ContainerInteractHost } from './loot3d';
 import {
-  advancePlots, canDigAt3D, CROPS3D, CROP_IDS_3D, FISHING3D, fishBiteChance3D, fishWaitSec3D,
-  freshPlot3D, growthStage3D, harvestYield3D, isMature3D, plotLabel3D, rollCatchSpecies3D,
-  rollDigWorms, waterPlot, type Plot3D,
-} from './farming3d';
+  advancePlots, canDigAt3D, CROPS3D, growthStage3D, isMature3D, registerFarmInteracts,
+  registerFishingInteracts, resolveFishing3D, tryFish3D, type FarmInteractHost, type FishingInteractHost, type Plot3D } from './farming3d';
 import {
-  advanceTraps, canPlaceTrapAt3D, FORAGE3D, forageFindChance3D,
-  erosionStageForDay3D, isDayForageHour3D, mergeTrapSave,
-  registerTrapInteracts, rollForageFind, tickTrapDay, toxicMushroomEat3D, trapAnimalById3D,
+  advanceTraps, canPlaceTrapAt3D, mergeTrapSave,
+  registerForageInteracts, registerTrapInteracts, tickTrapDay, toxicMushroomEat3D, trapAnimalById3D,
   trapAnimalBonus3D, TRAP_KIND_NAME_3D,
-  TRAPS3D, tryTrapInteract3D, type Trap3D, type TrapInteractHost,
-} from './forage3d';
+  TRAPS3D, tryForageInteract3D, tryTrapInteract3D, type ForageInteractHost, type Trap3D, type TrapInteractHost } from './forage3d';
 import {
-  RAINBARREL3D, barrelLabel3D, barrelsForZone, canCraftRainBarrel,
-  canPlaceBarrelAt3D, drinkFromBarrel, mergeRainBarrelSave,
-  newRainBarrel3D, tickRainBarrels, waterPlotFromBarrel,
-  type RainBarrel3D,
-} from './rainbarrel3d';
+  RAINBARREL3D, barrelsForZone, canCraftRainBarrel,
+  canPlaceBarrelAt3D, mergeRainBarrelSave,
+  newRainBarrel3D, registerRainBarrelInteracts, tickRainBarrels, type RainBarrel3D, type RainBarrelInteractHost } from './rainbarrel3d';
 import { projectZombieDots } from './mapDots';
 import { projectDots } from './mapDots';
 import { createBuildingIndex, type BuildingIndex } from './spatial3d';
@@ -53,12 +47,10 @@ import {
   CAMPFIRE3D, COOKING_ITEMS, COOK_RECIPES_3D,
   burnCampfire3D, campfireHoursLeft3D, campfireLowFuelDue3D, campfireNoiseDue3D,
   canCook3D, nearestLitCampfire3D, newCampfire3D, noteAcquired3D, noteTaintedDish3D,
-  pruneSpoilMap3D, pruneTaintedDishes3D, recipeNeedsText3D, refuelCampfire3D,
-  resolveVeg3D, spoilStage3D, spoilSuffix3D, spoiledEat3D, taintedDishEat3D,
-  worstIngredientStage3D, type Campfire3D, type CookingSpoilMap, type SpoilStage,
-  type TaintedDishMap3D,
-} from './cooking3d';
-import { interactPrompt, registerInteract, resolveInteract, type InteractCtx } from './interact3d';
+  pruneSpoilMap3D, pruneTaintedDishes3D, recipeNeedsText3D, registerCampfireInteracts, resolveVeg3D, spoilStage3D, spoilSuffix3D, spoiledEat3D, taintedDishEat3D,
+  worstIngredientStage3D, type Campfire3D, type CampfireInteractHost, type CookingSpoilMap, type SpoilStage,
+  type TaintedDishMap3D } from './cooking3d';
+import { interactPrompt, resolveInteract, type InteractCtx } from './interact3d';
 import { createDeepSurvival, grantSkillXp, seasonForDay, tickDeepSurvival, xpForNextLevel, type SkillKey } from './survival3d';
 // loop9-hidecraft: công thức chế tạo từ da/gân/xương thú (pure module).
 import { biteDamageWithVest, canCraftHideRecipe, effMaxWeightKg, findHideCraftRecipe, HIDE_CRAFT_RECIPES, LEATHER_POUCH_BONUS_KG } from './hidecraft3d';
@@ -73,11 +65,10 @@ import { absoluteGameMinutes, addWound3d, antibioticsActive, applyZombieHit, ban
 import { LivingWorld3D, registerBunkerInteracts, type BunkerInteractHost } from './world3d';
 import {
   ANIMALS3D, ANIMAL_NAME_3D, animalsForZone,
-  butcherYield3D, butcherYieldText3D, carcassesForZone, countAnimalsNear3D,
-  findButcherTool3D, isAnimalNightHour3D, mergeAnimalSave, mergeCarcassSave,
-  pickAnimalSpawn3D, rabbitCountForDay3D, snapshotAnimalStore, snapshotCarcassStore,
-  type AnimalCarcass3D, type AnimalKind3D, type PlacedAnimalSave, type PlacedCarcassSave,
-} from './animals3d';
+  carcassesForZone, countAnimalsNear3D,
+  isAnimalNightHour3D, mergeAnimalSave, mergeCarcassSave,
+  pickAnimalSpawn3D, rabbitCountForDay3D, registerButcherInteracts, snapshotAnimalStore, snapshotCarcassStore,
+  type AnimalCarcass3D, type AnimalKind3D, type ButcherInteractHost, type PlacedAnimalSave, type PlacedCarcassSave } from './animals3d';
 // loop10-dog: chó đồng hành thuần hóa bằng Thịt tươi (pure module).
 import {
   DOG3D, dogBagAdd3D, dogBagRemove3D, dogBagWeightKg3D,
@@ -115,20 +106,19 @@ import {
 import {
   SUPPLYDROP3D, SUPPLYDROP_ITEMS, cratesForZone, dropAreaName,
   mergeSupplyDropSave, nearestUnopenedCrate, newSupplyDropCrate,
-  openSupplyDrop, pickSupplyDropSpot, unopenedCountForZone,
-  type SupplyDropCrate,
+  openSupplyDrop, pickSupplyDropSpot, registerSupplyCrateInteracts, unopenedCountForZone,
+  type SupplyCrateInteractHost, type SupplyDropCrate,
 } from './supplydrop3d';
 // loop12-pillar2: loot xác zombie + báo động nhà + leo cửa sổ / mảnh
 // kính vỡ — module thuần (xem pillar2_3d.ts, header ghi rõ chỗ nào là
 // thiết kế mới không phải vanilla).
 import {
   ALARM3D, CORPSE3D, advanceGameClock,
-  alarmShouldReEmit, closestBoundaryPoint, corpseAgeDays, corpseLootForAge,
-  corpsesForZone, houseHasAlarm, mergeAlarmSave,
-  mergeCorpseSave, nearestCorpse, purgeExpiredCorpses, ringingAlarmForHouse,
+  alarmShouldReEmit, closestBoundaryPoint, corpseRoleLabel3D, corpsesForZone, houseHasAlarm, mergeAlarmSave,
+  mergeCorpseSave, purgeExpiredCorpses, registerAlarmInteracts,
+  registerCorpseInteracts, ringingAlarmForHouse,
   rollCorpseLoot, rollZombieRole,
-  type Corpse3D, type HouseAlarm3D,
-} from './pillar2_3d';
+  type AlarmInteractHost, type Corpse3D, type CorpseInteractHost, type HouseAlarm3D } from './pillar2_3d';
 import {
   QUEST3D, checkQuestDelivery, completeQuest, deserializeQuest,
   ensureQuestForDay, freshRadioQuest3d, markQuestBroadcast,
@@ -1334,20 +1324,6 @@ function maybeTriggerHouseAlarm(bIdx: number, x: number, z: number, why: string)
   saveGame(true);
 }
 
-/** [E] tắt báo động ở bảng điều khiển trong nhà đang hú (slot 12,
- *  sau xác 11). Trả về true khi đã xử lý phím. */
-function trySilenceAlarm(): boolean {
-  if (!currentMap || state.currentBuilding < 0) return false;
-  const bIdx = state.currentBuilding;
-  const a = ringingAlarmForHouse(houseAlarms, state.zoneSlug, bIdx, nowAbsMin());
-  if (!a) return false;
-  a.silenced = true;
-  a.ringingUntilAbsMin = null;
-  showToast(`🔕 Đã tắt báo động ${buildingDisplayName(currentMap.buildings[bIdx])} ở bảng điều khiển.`);
-  playLootChime();
-  syncHud(); saveGame(true);
-  return true;
-}
 
 // --- Supply drops, per zone (loop5-supplydrop) -----------------------------
 // Thùng tiếp tế trực thăng thả: plain-data store như máy phát đợt 3
@@ -4136,18 +4112,6 @@ function findNearestIndoorContainer(): { bIdx: number; fIdx: number; label: stri
   return best;
 }
 
-/** loop12-pillar2 (slot 11): [E] lục xác zombie gần nhất — loot đã
- *  áp tuổi xác (đồ ăn ôi từ ngày 2, số lượng giảm từ ngày 3), mở modal
- *  lục như tủ/thùng (presetLoot = corpse.loot, cùng tham chiếu). */
-function tryCorpseInteract(): boolean {
-  if (!currentMap) return false;
-  const c = nearestCorpse(corpses, state.zoneSlug, player.x, player.z, state.day);
-  if (!c) return false;
-  c.loot = corpseLootForAge(c.loot, corpseAgeDays(c.dayDied, state.day));
-  const roleVi = c.role === 'police' ? 'Công an' : c.role === 'medic' ? 'Y tế' : c.role === 'worker' ? 'Công nhân' : 'Dân thường';
-  openLootModal(`corpse:${c.id}`, `Xác zombie (${roleVi})`, 'corpse', undefined, undefined, c.loot);
-  return true;
-}
 
 /** PILLAR A4 — cầu thang gần nhất trong nhà đang đứng (trong
  *  STAIR_REACH 2.0m của computeStairwell). Ngoài trời / nhà 1 tầng
@@ -4455,228 +4419,16 @@ function confirmSleep(): void {
   syncHud(); saveGame(true);
 }
 
-function tryFish(): void {
-  if (!currentMap || state.dead || drivingVehicle) return;
-  // Pressing again while a line is out reels it in (cancel).
-  if (fishing) { fishing = null; showToast('🎣 Thôi câu cá.'); syncHud(); return; }
-  if (!isNearWater()) return showToast('🎣 Hãy đứng sát bờ hồ để câu cá!');
-  if (countItem('worm') <= 0) return showToast('🎣 Cần Giun làm mồi! Đào luống [E] có thể tìm thấy giun, hoặc lục tủ.');
-  // Zomboid-faithful: the bait is gone the moment the line goes in,
-  // even if nothing bites.
-  removeItem('worm', 1);
-  const waitMs = fishWaitSec3D(effSurvivalLevel(), Math.random) * 1000;
-  // loop3-fishing: snapshot the CAST hour — the bite roll in
-  // resolveFishing uses this, not the hour at resolve time. The
-  // game clock runs 4 game-min per real second, so a Lv.1 cast
-  // waits 14-20s = ~1 game-hour: rolling at resolve time silently
-  // dropped the +20% dawn/dusk bonus for casts in the last hour of
-  // each window (07:xx / 19:xx resolved outside it ~99% of the
-  // time — measured 0.8% / 0.7% kept the bonus).
-  fishing = { startedAt: Date.now(), waitMs, x: player.x, z: player.z, hour: Math.floor(state.gameMinutes / 60) % 24 };
-  showToast('🎣 Đã quăng cần — chờ cá cắn câu... (đừng di chuyển!)');
-  syncHud();
-}
 
-/** Resolve a finished cast: bite roll by hour + Survival level. */
-function resolveFishing(): void {
-  const f = fishing;
-  fishing = null;
-  if (!f) return;
-  // loop3-fishing: bite chance by the CAST hour (f.hour), not the
-  // resolve hour — see tryFish.
-  const hour = f.hour;
-  if (Math.random() < fishBiteChance3D(hour, effSurvivalLevel())) {
-    const species = rollCatchSpecies3D(effSurvivalLevel(), Math.random);
-    if (addItem('fish', 1)) {
-      addXp('survival', FISHING3D.xpPerCatch);
-      playLootChime();
-      showToast(`🎣 Câu được +1 ${species}! Nướng lên trong [K] để ăn.`);
-    }
-  } else {
-    addXp('survival', 5);
-    showToast('🎣 Cá không cắn câu... thử lại lúc bình minh/hoàng hôn nhé.');
-  }
-  syncHud();
-  saveGame(true);
-}
 
-/** Farming [E] action. Returns true when a plot was in reach (the
- *  action ran or reported why it could not) or a new plot was dug;
- *  false when there is nothing farmable here (caller falls through
- *  to fishing). */
-function tryFarmInteract(): boolean {
-  if (!currentMap || state.dead) return false;
-  const p = nearestPlot(2.8);
-  if (p) {
-    if (p.dead) {
-      farmPlots.splice(farmPlots.indexOf(p), 1);
-      farmVersion++;
-      refreshPlotMeshes();
-      showToast('🌱 Đã dọn luống cây chết.');
-      syncHud(); saveGame(true);
-      return true;
-    }
-    if (!p.crop) {
-      // Plant the first seed type in the bag (cabbage first).
-      for (const cid of CROP_IDS_3D) {
-        const seedId = CROPS3D[cid].seedId;
-        if (countItem(seedId) > 0) {
-          removeItem(seedId, 1);
-          p.crop = cid; p.progress = 0; p.dryDays = 0;
-          farmVersion++;
-          refreshPlotMeshes();
-          addXp('survival', 10);
-          showToast(`🌱 Đã gieo ${CROPS3D[cid].name} — chín sau ${CROPS3D[cid].growthDays} ngày, nhớ tưới nước!`);
-          syncHud(); saveGame(true);
-          return true;
-        }
-      }
-      showToast('🌱 Cần Hạt giống trong túi để gieo — lục tủ hoặc tìm quanh nhà!');
-      return true;
-    }
-    if (isMature3D(p)) {
-      const cropId = p.crop!;
-      const crop = CROPS3D[cropId];
-      // loop2-content: Dân dã thu hoạch thêm +1 (ngoài bonus cấp Sinh tồn).
-      const qty = harvestYield3D(cropId, Math.random, effSurvivalLevel())
-        + (state.traits.includes('outdoorsman') ? 1 : 0);
-      if (addItem(crop.foodId, qty)) {
-        addXp('survival', 20);
-        playLootChime();
-        showToast(`🌱 Thu hoạch +${qty} ${crop.name}!`);
-        p.crop = null; p.progress = 0; p.water = 20; p.dryDays = 0;
-        farmVersion++;
-        refreshPlotMeshes();
-        syncHud(); saveGame(true);
-      }
-      return true;
-    }
-    if (p.water >= 100) {
-      showToast('💧 Đất đã đủ ẩm, chưa cần tưới.');
-      return true;
-    }
-    if (countItem('water_bottle') <= 0) {
-      showToast('💧 Cần Chai nước suối trong túi để tưới!');
-      return true;
-    }
-    removeItem('water_bottle', 1);
-    const w = waterPlot(p);
-    farmVersion++;
-    refreshPlotMeshes();
-    addXp('survival', 5);
-    showToast(`💧 Đã tưới luống ${CROPS3D[p.crop!].name} (nước ${Math.round(w)}%)`);
-    syncHud(); saveGame(true);
-    return true;
-  }
-  const spot = farmDigSpot();
-  // loop4-forage: inside a park/grass polygon [E] forages instead of
-  // digging — a public park is for foraging, farm plots go on the
-  // verges/yards outside it (canDigAt still allows those). Existing
-  // plots inside a park (dug before this change) still work: the
-  // nearestPlot branch above already handled them.
-  if (isOnForageGround(spot.x, spot.z)) return false;
-  if (!canDigAt3D(spot.x, spot.z, placementWorld()).ok) return false;
-  const plot = freshPlot3D(spot.x, spot.z);
-  plot.zone = state.zoneSlug;
-  farmPlots.push(plot);
-  farmVersion++;
-  refreshPlotMeshes();
-  addXp('survival', 10);
-  const worms = rollDigWorms(Math.random);
-  if (worms > 0 && addItem('worm', worms)) {
-    playLootChime();
-    showToast(`🌱 Đã đào luống mới! Đào được +${worms} Giun làm mồi câu.`);
-  } else {
-    showToast('🌱 Đã đào luống mới! Gieo hạt [E] khi có hạt giống.');
-  }
-  syncHud(); saveGame(true);
-  return true;
-}
 
-/** Foraging [E] action. Returns true when the player is on forage
- *  ground (the attempt ran — found or not); false elsewhere (the
- *  caller falls through to fishing). One attempt advances the game
- *  clock 30 minutes (the same wrap + medical tick as sleep/cooking
- *  jumps) and rolls find chance by hour + Survival level + erosion
- *  stage. */
-function tryForageInteract(): boolean {
-  if (!currentMap || state.dead || drivingVehicle) return false;
-  if (!isOnForageGround(player.x, player.z)) return false;
-  const hour = Math.floor(state.gameMinutes / 60) % 24;
-  const chance = forageFindChance3D(hour, effSurvivalLevel(), erosionStageForDay3D(state.day));
-  state.gameMinutes += FORAGE3D.minutes;
-  if (state.gameMinutes >= 24 * 60) { state.gameMinutes -= 24 * 60; state.day++; showToast(`🌅 Ngày ${state.day} tại Hà Nội 2026`); }
-  if (advanceMedical(FORAGE3D.minutes)) { triggerGameOver('☣️ Chết vì nhiễm Knox trong lúc hái lượm'); syncHud(); saveGame(true); return true; }
-  const found = rollForageFind(Math.random, hour, effSurvivalLevel(), erosionStageForDay3D(state.day));
-  addXp('survival', FORAGE3D.xpPerAttempt);
-  if (!found) {
-    showToast(`🌿 Hái lượm 30 phút — không tìm thấy gì (tỉ lệ ${Math.round(chance * 100)}% lúc này)${isDayForageHour3D(hour) ? '' : ' · Ban đêm khó tìm hơn, thử lại ban ngày'}.`);
-  } else if (addItem(found.id, found.count)) {
-    addXp('survival', FORAGE3D.xpPerFind);
-    playLootChime();
-    const names: Record<string, string> = {
-      berries: 'Quả dại', mushroom: 'Nấm', mushroom_toxic: 'Nấm độc ☠️',
-      herbs: 'Thảo mộc', lemongrass: 'Sả chanh', branch: 'Cành cây',
-      stone: 'Đá', worm: 'Giun',
-    };
-    showToast(found.id === 'mushroom_toxic'
-      ? `🌿 Hái được +${found.count} Nấm độc! Ăn sống sẽ ngộ độc — nướng [K] cho an toàn.`
-      : `🌿 Hái được +${found.count} ${names[found.id]}!`);
-  }
-  syncHud(); saveGame(true);
-  return true;
-}
 
 /** Nearest butcherable carcass in the current zone (loop6-animals). */
 function nearestCarcass(maxD: number = ANIMALS3D.butcherReach): AnimalCarcass3D | null {
   return worldMgr.nearestCarcass(player.x, player.z, maxD);
 }
 
-/** Butcher prompt text (shown when a carcass is in reach and
- *  nothing earlier in the [E] chain claims the key). */
-function butcherPromptText(): string {
-  const c = nearestCarcass();
-  if (!c) return '';
-  const tool = findButcherTool3D((id) => countItem(id) > 0);
-  const mins = ANIMALS3D.butcherMinutes[c.kind];
-  return tool
-    ? `🔪 [E] Xẻ thịt ${ANIMAL_NAME_3D[c.kind]} (${mins} phút)`
-    : `🔪 Xẻ thịt ${ANIMAL_NAME_3D[c.kind]} — cần Katana/Rìu sắc`;
-}
 
-/** Butcher [E] action (loop6-animals, step 8c — after traps + rain
- *  barrel, before farming). Returns true when a carcass was in reach (the action
- *  ran, or the missing-tool toast showed); false when there is no
- *  carcass here (caller falls through to farming). The job advances
- *  the game clock like foraging + the medical tick; the meat lands
- *  in the bag on the raw_meat 2-day spoil clock (addItem records
- *  the day) and cooks through the existing recipes. */
-function tryButcherInteract(): boolean {
-  if (!currentMap || state.dead || drivingVehicle) return false;
-  const c = nearestCarcass();
-  if (!c) return false;
-  const tool = findButcherTool3D((id) => countItem(id) > 0);
-  if (!tool) {
-    showToast('🔪 Cần dao sắc để xẻ thịt — mang theo Katana hoặc Rìu cứu hỏa!');
-    return true;
-  }
-  const mins = ANIMALS3D.butcherMinutes[c.kind];
-  const y = butcherYield3D(c.kind);
-  state.gameMinutes += mins;
-  if (state.gameMinutes >= 24 * 60) { state.gameMinutes -= 24 * 60; state.day++; showToast(`🌅 Ngày ${state.day} tại Hà Nội 2026`); }
-  if (advanceMedical(mins)) { triggerGameOver('☣️ Chết vì nhiễm Knox trong lúc xẻ thịt'); syncHud(); saveGame(true); return true; }
-  worldMgr.removeCarcass(c.id);
-  animalCarcasses = animalCarcasses.filter((cc) => cc.id !== c.id);
-  addItem('raw_meat', y.meat);
-  addItem(y.hideId, y.hide);
-  if (y.sinew > 0) addItem('sinew', y.sinew);
-  if (y.bones > 0) addItem('bone', y.bones);
-  addXp('survival', ANIMALS3D.xpPerButcher);
-  playLootChime();
-  showToast(`🔪 Xẻ thịt ${ANIMAL_NAME_3D[c.kind]}: ${butcherYieldText3D(c.kind)}`);
-  syncHud(); saveGame(true);
-  return true;
-}
 
 // --- Companion dogs (loop10-dog) -------------------------------------------
 // Chó hoang (2/quận) thuần bằng Thịt tươi [E]; chó thuần đi theo,
@@ -4983,110 +4735,19 @@ modalDog.addEventListener('click', (e) => {
   }
 });
 
-/** Rain barrel [E] action (loop6-rainbarrel). Returns true when a
- *  barrel was in reach (the action ran) or a held barrel was placed;
- *  false when there is no barrel business here (caller falls through
- *  to farming). Near a barrel: water a thirsty planted plot first
- *  (10 units = +50 soil water, same as 1 bottle), else drink
- *  straight from the barrel (10 units = 1 bottle: +45 Khát, +25 Thể
- *  lực — rain water is clean in 3D, see rainbarrel3d.ts). Holding a
- *  crafted barrel places it here — outdoors only, so [E] never
- *  plants a useless indoor barrel. */
-function tryBarrelInteract(): boolean {
-  if (!currentMap || state.dead || drivingVehicle) return false;
-  const b = nearestBarrel();
-  // A container or door in reach claims [E] first (the prompt chain
-  // shows those over the barrel prompt, so [E] must agree — a barrel
-  // next to a house door is used once you step away from it).
-  if (b && (findNearestIndoorContainer() || findNearestDoor(currentMap))) return false;
-  if (b) {
-    const p = nearestPlot(2.8);
-    const plotThirsty = !!p && !!p.crop && !p.dead && !isMature3D(p) && p.water < 100;
-    if (plotThirsty && b.water >= RAINBARREL3D.unitsPerBottle) {
-      const w = waterPlotFromBarrel(b, p);
-      farmVersion++;
-      barrelVersion++;
-      refreshPlotMeshes();
-      refreshBarrelVisuals();
-      addXp('survival', 5);
-      showToast(`💧 Đã tưới luống ${CROPS3D[p.crop!].name} từ thùng mưa (nước ${Math.round(w)}% · thùng còn ${Math.floor(b.water)} đơn vị)`);
-      syncHud(); saveGame(true);
-      return true;
-    }
-    if (b.water > 0) {
-      const d = drinkFromBarrel(b);
-      state.water = Math.min(100, state.water + d.thirst);
-      state.stamina = Math.min(100, state.stamina + d.stamina);
-      barrelVersion++;
-      refreshBarrelVisuals();
-      completeTut(2);
-      playLootChime();
-      showToast(`💧 Uống nước mưa từ thùng (+${d.thirst} Khát${d.taken < RAINBARREL3D.unitsPerBottle ? ` — thùng chỉ còn ${d.taken} đơn vị, đã uống hết` : ''} · thùng còn ${Math.floor(b.water)} đơn vị)`);
-      syncHud(); saveGame(true);
-      return true;
-    }
-    showToast('🛢️ Thùng đang trống — chờ trời mưa mới có nước!');
-    return true;
-  }
-  // Place a held barrel (outdoors only — the placement check
-  // refuses indoor spots, so a crafted barrel never becomes a
-  // decoration that can never fill).
-  if (countItem('rain_barrel') <= 0) return false;
-  const spot = farmDigSpot();
-  const chk = canPlaceBarrelAt3D(spot.x, spot.z, placementWorld());
-  if (!chk.ok) { showToast(`🛢️ ${chk.reason}`); return true; }
-  removeItem('rain_barrel', 1);
-  rainBarrels.push(newRainBarrel3D(spot.x, spot.z, state.zoneSlug));
-  barrelVersion++;
-  refreshBarrelVisuals();
-  addXp('survival', 10);
-  playLootChime();
-  showToast('🛢️ Đã đặt Thùng chứa nước mưa! Trời mưa sẽ tự đầy (tối đa 100 đơn vị = 10 chai) — đứng gần bấm [E] để uống hoặc tưới luống.');
-  syncHud(); saveGame(true);
-  return true;
-}
 
 // --- [E] interact wrappers (S4) -------------------------------------------
 // tryInteractE cũ là 1 hàm ~215 dòng chứa toàn bộ chuỗi ưu tiên +
 // logic inline của từng bước. S4 tách mỗi bước thành 1 hàm try*
 // trả về boolean (true = đã xử lý phím) để registry gọi — logic
-// giữ nguyên từng điều kiện và side effect, chỉ bọc lại, CHƯA di
-// dời ra module (S5/S6 mới làm việc đó). Thứ tự ưu tiên sống
-// trong registerAllInteracts() bên dưới; prompt + handler dùng
-// chung 1 lần resolve qua interact3d.ts.
+// giữ nguyên từng điều kiện và side effect, chỉ bọc lại. S5/S6
+// (xong ở S6c2) di dời toàn bộ 25 entry ra module feature, mỗi
+// entry sống trong module của nó (register*Interacts) và chỉ còn
+// host + lời gọi đăng ký ở đây. Thứ tự ưu tiên sống trong
+// registerAllInteracts() bên dưới; prompt + handler dùng chung
+// 1 lần resolve qua interact3d.ts.
 
-/** [E] lửa trại đã đặt gần nhất (loop8-e-priority): có xăng/vải
- *  thì châm thêm; không thì báo thời gian cháy còn lại / đã tắt.
- *  Lửa đặt sẵn thắng các hành động địa hình (nông trại/hái lượm/
- *  câu cá) nhưng thua mọi vật đặt sẵn + xe phía trên. */
-function tryCampfireInteract(): boolean {
-  const nearFire = campfiresHere().find((f) => Math.hypot(f.x - player.x, f.z - player.z) < CAMPFIRE3D.cookReach);
-  if (!nearFire) return false;
-  if (countItem('fuel') > 0 && nearFire.fuel < CAMPFIRE3D.fuelMax) {
-    removeItem('fuel', 1);
-    const added = refuelCampfire3D(nearFire);
-    playLootChime();
-    showToast(`⛽ Đã châm xăng lửa trại (+${added}% → ${Math.round(nearFire.fuel)}%, cháy ~${campfireHoursLeft3D(nearFire).toFixed(1)} giờ nữa)`);
-    syncHud(); saveGame(true); return true;
-  }
-  if (countItem('cloth') > 0 && nearFire.fuel < CAMPFIRE3D.fuelMax) {
-    removeItem('cloth', 1);
-    const added = refuelCampfire3D(nearFire, CAMPFIRE3D.clothFuel);
-    playLootChime();
-    showToast(`🧵 Đã thêm vải làm mồi (+${added}% → ${Math.round(nearFire.fuel)}%, cháy ~${campfireHoursLeft3D(nearFire).toFixed(1)} giờ nữa)`);
-    syncHud(); saveGame(true); return true;
-  }
-  if (nearFire.fuel <= 0) showToast('🔥 Lửa đã tắt! Cần Can xăng hoặc Vải để nhóm lại.');
-  else showToast(`🔥 Lửa trại đang cháy — còn ~${campfireHoursLeft3D(nearFire).toFixed(1)} giờ${countItem('fuel') > 0 || countItem('cloth') > 0 ? ' · [E] châm thêm' : ' · Cần Can xăng/Vải để châm thêm'} · [K] nấu ăn`);
-  return true;
-}
 
-/** [E] thu cần câu đang quăng (line đã ra) — hủy câu, không mất
- *  mồi (mồi đã mất lúc quăng, xem tryFish). */
-function tryReelInteract(): boolean {
-  if (!fishing) return false;
-  fishing = null; showToast('🎣 Thôi câu cá.'); syncHud(); return true;
-}
 
 /** Ctx cho registry [E] (S4): chụp vị trí/tầng/ngày/giờ/trạng
  *  thái câu lúc resolve — resolve và act dùng CHUNG 1 ctx trong
@@ -5317,6 +4978,160 @@ const generatorHost: GeneratorInteractHost = {
   persist: () => { syncHud(); saveGame(true); },
 };
 
+/** S6c2: host thùng tiếp tế cho entry 'supply-crate'
+ *  (supplydrop3d.ts) — bind 1 lần ở đây, gắn vào InteractCtx qua
+ *  buildInteractCtx(). */
+const supplyCrateHost: SupplyCrateInteractHost = {
+  nearestCrate: () => nearestSupplyDrop(),
+  openCrate: (c) => openLootModal(`supplydrop:${c.id}`, `Thùng tiếp tế trực thăng (${c.area})`, 'supplydrop', undefined, undefined, c.loot),
+};
+
+/** S6c2: host câu cá cho 2 entry 'fishing-reel' + 'fishing-cast'
+ *  (farming3d.ts) — bind 1 lần ở đây, gắn vào InteractCtx qua
+ *  buildInteractCtx(). */
+const fishingHost: FishingInteractHost = {
+  fishing: () => fishing,
+  setFishing: (f) => { fishing = f; },
+  isNearWater: () => isNearWater(),
+  survivalLevel: () => effSurvivalLevel(),
+  playerPos: () => ({ x: player.x, z: player.z }),
+  addItem: (id, qty) => addItem(id, qty),
+  removeItem: (id, qty) => removeItem(id, qty),
+  addSurvivalXp: (n) => addXp('survival', n),
+  chime: () => playLootChime(),
+  toast: (msg) => showToast(msg),
+  syncHud: () => syncHud(),
+  persist: () => { syncHud(); saveGame(true); },
+  blocked: () => !currentMap || state.dead || !!drivingVehicle,
+};
+
+/** S6c2: host nông trại cho entry 'farm' (farming3d.ts) — bind 1
+ *  lần ở đây, gắn vào InteractCtx qua buildInteractCtx(). */
+const farmHost: FarmInteractHost = {
+  nearestPlot: (maxD) => nearestPlot(maxD),
+  digSpot: () => farmDigSpot(),
+  isForageGround: (x, z) => isOnForageGround(x, z),
+  placeCheck: (x, z) => canDigAt3D(x, z, placementWorld()),
+  removePlot: (p) => { farmPlots.splice(farmPlots.indexOf(p), 1); },
+  addPlot: (p) => { farmPlots.push(p); },
+  plotChanged: () => { farmVersion++; refreshPlotMeshes(); },
+  hasTrait: (id) => state.traits.includes(id),
+  survivalLevel: () => effSurvivalLevel(),
+  addItem: (id, qty) => addItem(id, qty),
+  removeItem: (id, qty) => removeItem(id, qty),
+  addSurvivalXp: (n) => addXp('survival', n),
+  chime: () => playLootChime(),
+  toast: (msg) => showToast(msg),
+  persist: () => { syncHud(); saveGame(true); },
+  blocked: () => !currentMap || state.dead,
+  zoneSlug: () => state.zoneSlug,
+};
+
+/** S6c2: host hái lượm cho entry 'forage' (forage3d.ts) — bind 1
+ *  lần ở đây, gắn vào InteractCtx qua buildInteractCtx(). */
+const forageHost: ForageInteractHost = {
+  isForageGround: (x, z) => isOnForageGround(x, z),
+  survivalLevel: () => effSurvivalLevel(),
+  advanceClock: (mins) => {
+    const c = advanceGameClock(state.day, state.gameMinutes, mins);
+    if (c.day !== state.day) showToast(`🌅 Ngày ${c.day} tại Hà Nội 2026`);
+    state.day = c.day; state.gameMinutes = c.gameMinutes;
+  },
+  advanceMedical: (mins) => advanceMedical(mins),
+  gameOver: (msg) => triggerGameOver(msg),
+  addItem: (id, qty) => addItem(id, qty),
+  addSurvivalXp: (n) => addXp('survival', n),
+  chime: () => playLootChime(),
+  toast: (msg) => showToast(msg),
+  persist: () => { syncHud(); saveGame(true); },
+  blocked: () => !currentMap || state.dead || !!drivingVehicle,
+  driving: () => !!drivingVehicle,
+};
+
+/** S6c2: host thùng mưa cho entry 'rain-barrel' (rainbarrel3d.ts)
+ *  — bind 1 lần ở đây, gắn vào InteractCtx qua buildInteractCtx(). */
+const barrelHost: RainBarrelInteractHost = {
+  nearestBarrel: () => nearestBarrel(),
+  blockedByContainerOrDoor: () => !!currentMap && !!(findNearestIndoorContainer() || findNearestDoor(currentMap)),
+  nearestPlot: (maxD) => nearestPlot(maxD),
+  digSpot: () => farmDigSpot(),
+  placeCheck: (x, z) => canPlaceBarrelAt3D(x, z, placementWorld()),
+  placeBarrel: (x, z) => {
+    rainBarrels.push(newRainBarrel3D(x, z, state.zoneSlug));
+    barrelVersion++;
+    refreshBarrelVisuals();
+  },
+  barrelChanged: () => { barrelVersion++; refreshBarrelVisuals(); },
+  plotChanged: () => { farmVersion++; refreshPlotMeshes(); },
+  drink: (thirst, stamina) => {
+    state.water = Math.min(100, state.water + thirst);
+    state.stamina = Math.min(100, state.stamina + stamina);
+  },
+  tut: (n) => completeTut(n),
+  removeItem: (id, qty) => removeItem(id, qty),
+  addSurvivalXp: (n) => addXp('survival', n),
+  chime: () => playLootChime(),
+  toast: (msg) => showToast(msg),
+  persist: () => { syncHud(); saveGame(true); },
+  blocked: () => !currentMap || state.dead || !!drivingVehicle,
+  zoneSlug: () => state.zoneSlug,
+};
+
+/** S6c2: host xẻ thịt cho entry 'butcher' (animals3d.ts) — bind 1
+ *  lần ở đây, gắn vào InteractCtx qua buildInteractCtx(). */
+const butcherHost: ButcherInteractHost = {
+  nearestCarcass: () => nearestCarcass(),
+  removeCarcass: (id) => {
+    worldMgr.removeCarcass(id);
+    animalCarcasses = animalCarcasses.filter((cc) => cc.id !== id);
+  },
+  advanceClock: (mins) => {
+    const c = advanceGameClock(state.day, state.gameMinutes, mins);
+    if (c.day !== state.day) showToast(`🌅 Ngày ${c.day} tại Hà Nội 2026`);
+    state.day = c.day; state.gameMinutes = c.gameMinutes;
+  },
+  advanceMedical: (mins) => advanceMedical(mins),
+  gameOver: (msg) => triggerGameOver(msg),
+  addItem: (id, qty) => addItem(id, qty),
+  addSurvivalXp: (n) => addXp('survival', n),
+  chime: () => playLootChime(),
+  toast: (msg) => showToast(msg),
+  persist: () => { syncHud(); saveGame(true); },
+  blocked: () => !currentMap || state.dead || !!drivingVehicle,
+};
+
+/** S6c2: host lửa trại cho entry 'campfire' (cooking3d.ts) — bind
+ *  1 lần ở đây, gắn vào InteractCtx qua buildInteractCtx(). */
+const campfireHost: CampfireInteractHost = {
+  nearestCampfire: () => campfiresHere().find((f) => Math.hypot(f.x - player.x, f.z - player.z) < CAMPFIRE3D.cookReach) ?? null,
+  removeItem: (id, qty) => removeItem(id, qty),
+  chime: () => playLootChime(),
+  toast: (msg) => showToast(msg),
+  persist: () => { syncHud(); saveGame(true); },
+};
+
+/** S6c2: host lục xác cho entry 'corpse' (pillar2_3d.ts) — bind 1
+ *  lần ở đây, gắn vào InteractCtx qua buildInteractCtx(). */
+const corpseHost: CorpseInteractHost = {
+  corpses: () => corpses,
+  zoneSlug: () => state.zoneSlug,
+  openCorpse: (c) => openLootModal(`corpse:${c.id}`, `Xác zombie (${corpseRoleLabel3D(c.role)})`, 'corpse', undefined, undefined, c.loot),
+  blocked: () => !currentMap,
+};
+
+/** S6c2: host báo động cho entry 'alarm' (pillar2_3d.ts) — bind 1
+ *  lần ở đây, gắn vào InteractCtx qua buildInteractCtx(). */
+const alarmHost: AlarmInteractHost = {
+  ringingAlarm: () => {
+    if (state.currentBuilding < 0 || !currentMap) return null;
+    return ringingAlarmForHouse(houseAlarms, state.zoneSlug, state.currentBuilding, nowAbsMin());
+  },
+  buildingName: () => (currentMap && state.currentBuilding >= 0 ? buildingDisplayName(currentMap.buildings[state.currentBuilding]) : ''),
+  chime: () => playLootChime(),
+  toast: (msg) => showToast(msg),
+  persist: () => { syncHud(); saveGame(true); },
+};
+
 function buildInteractCtx(): InteractCtx {
   return {
     px: player.x,
@@ -5342,6 +5157,15 @@ function buildInteractCtx(): InteractCtx {
     policeRadio: policeRadioHost,
     portal: portalHost,
     generator: generatorHost,
+    supplyCrate: supplyCrateHost,
+    fish: fishingHost,
+    farm: farmHost,
+    forage: forageHost,
+    barrel: barrelHost,
+    butcher: butcherHost,
+    campfire: campfireHost,
+    corpse: corpseHost,
+    alarm: alarmHost,
   };
 }
 
@@ -5405,24 +5229,8 @@ function registerAllInteracts(): void {
   // 4b) loop5-supplydrop: thùng tiếp tế trực thăng — NGAY SAU tủ
   // (cùng họ container, loot 1 lần như mở tủ). Loot đã roll lúc
   // thả, nằm trên crate: mở modal với presetLoot là crate.loot.
-  registerInteract({
-    id: 'supply-crate', priority: 45, group: 'container', radius: SUPPLYDROP3D.interactReach, tieBreak: 'nearest',
-    find: (ctx) => {
-      const c = nearestSupplyDrop();
-      if (!c) return null;
-      return { id: `crate:${c.id}`, dist: Math.hypot(c.x - ctx.px, c.z - ctx.pz), data: c };
-    },
-    prompt: () => {
-      const nearC = nearestSupplyDrop();
-      return nearC ? `📦 [E] Mở thùng tiếp tế trực thăng (${nearC.area})` : null;
-    },
-    canAct: () => true,
-    act: () => {
-      const nearCrate = nearestSupplyDrop();
-      if (!nearCrate) return;
-      openLootModal(`supplydrop:${nearCrate.id}`, `Thùng tiếp tế trực thăng (${nearCrate.area})`, 'supplydrop', undefined, undefined, nearCrate.loot);
-    },
-  });
+  // S6c2: entry sống trong supplydrop3d.ts (registerSupplyCrateInteracts).
+  registerSupplyCrateInteracts();
   // 5) Open / close door (or unbarricade) — sau tủ/thùng như cũ.
   // S6a: entry sống trong build3d.ts (registerDoorInteracts).
   registerDoorInteracts();
@@ -5437,15 +5245,13 @@ function registerAllInteracts(): void {
   registerStairInteracts();
   // 6) Deep fishing: a line already out wins over everything below
   // (the prompt already shows the cast progress, so [E] reels in).
-  registerInteract({
-    id: 'fishing-reel', priority: 60, group: 'terrain', radius: 0,
-    find: (ctx) => (ctx.fishing ? { id: 'fishing-reel', dist: 0 } : null),
-    prompt: (_t, ctx) => (ctx.fishing
-      ? `🎣 Đang câu... ${Math.min(99, Math.floor(((ctx.nowMs - ctx.fishing.startedAt) / ctx.fishing.waitMs) * 100))}% — đứng yên!`
-      : null),
-    canAct: () => true,
-    act: () => { tryReelInteract(); },
-  });
+  // S6c2: 2 entry 'fishing-reel' (60) + 'fishing-cast' (100) sống
+  // trong farming3d.ts (registerFishingInteracts) — cast là entry
+  // cuối cùng, LUÔN khớp (fallback): entry cũ gọi hàm quăng cần vô
+  // điều kiện ở cuối — không gần nước thì toast "Hãy đứng sát
+  // bờ hồ", không có mồi thì toast "Cần Giun làm mồi!". Prompt thì
+  // chỉ hiện khi gần nước (null ngoài bờ hồ → không hiện prompt).
+  registerFishingInteracts();
   // 7) Vehicle (loop2-vehicles): xe không chìa thì [E] kích điện
   // (thất bại gây tiếng động kéo zombie tới); xe có chìa / đã kích
   // điện thì mở menu xe — sửa xe, mở cốp, hút xăng.
@@ -5460,51 +5266,14 @@ function registerAllInteracts(): void {
   // After traps, before butchering/farming — the prompt chain shows
   // the barrel prompt after the trap prompt and before the plot
   // prompt, so [E] must agree.
-  registerInteract({
-    id: 'rain-barrel', priority: 85, group: 'placed', radius: RAINBARREL3D.reach,
-    find: () => {
-      const b = nearestBarrel();
-      if (b) return { id: `barrel:${b.x},${b.z}`, dist: Math.hypot(b.x - player.x, b.z - player.z), data: b };
-      // Đặt thùng đang cầm (chỉ ngoài trời — canPlaceBarrelAt3D
-      // từ chối điểm trong nhà); đặt hỏng thì vẫn chiếm [E] để báo
-      // lý do (tryBarrelInteract toast + return true).
-      if (countItem('rain_barrel') <= 0) return null;
-      return { id: 'barrel-place', dist: 0 };
-    },
-    prompt: () => {
-      const nb = nearestBarrel();
-      if (nb) {
-        const pp = nearestPlot(2.8);
-        const plotThirsty = !!pp && !!pp.crop && !pp.dead && !isMature3D(pp) && pp.water < 100;
-        return `🛢️ [E] ${barrelLabel3D(nb, plotThirsty)}`;
-      }
-      if (countItem('rain_barrel') > 0) {
-        const spot = farmDigSpot();
-        if (canPlaceBarrelAt3D(spot.x, spot.z, placementWorld()).ok) return '🛢️ [E] Đặt thùng chứa nước mưa ở đây (chỉ ngoài trời)';
-      }
-      return null;
-    },
-    canAct: () => true,
-    act: () => { tryBarrelInteract(); },
-  });
+  // S6c2: entry sống trong rainbarrel3d.ts (registerRainBarrelInteracts).
+  registerRainBarrelInteracts();
   // 8c) Butchering (loop6-animals): [E] near a carcass butchers it
   // (needs a sharp blade). After the rain barrel on purpose — the
   // prompt chain shows the carcass prompt before the farm/forage
   // prompt, so [E] must agree.
-  registerInteract({
-    id: 'butcher', priority: 88, group: 'terrain', radius: ANIMALS3D.butcherReach,
-    find: (ctx) => {
-      const c = nearestCarcass();
-      if (!c) return null;
-      return { id: `carcass:${c.id}`, dist: Math.hypot(c.x - ctx.px, c.z - ctx.pz), data: c };
-    },
-    prompt: () => {
-      const cb = butcherPromptText();
-      return cb === '' ? null : cb;
-    },
-    canAct: () => true,
-    act: () => { tryButcherInteract(); },
-  });
+  // S6c2: entry sống trong animals3d.ts (registerButcherInteracts).
+  registerButcherInteracts();
   // 8d) Campfire (loop8-e-priority): a PLACED fire claims [E] before
   // the farm / forage / fishing terrain actions — a fire 1m away
   // beats digging a plot at the same spot (autotest e-priority
@@ -5512,112 +5281,27 @@ function registerAllInteracts(): void {
   // sits AFTER vehicle/trap/barrel/butcher, so the loop4-e-hijack
   // fix stands: a dead fire never swallows [E] from a vehicle or
   // any other placed object, only from terrain actions.
-  registerInteract({
-    id: 'campfire', priority: 89, group: 'placed', radius: CAMPFIRE3D.cookReach,
-    find: (ctx) => {
-      const f = campfiresHere().find((ff) => Math.hypot(ff.x - ctx.px, ff.z - ctx.pz) < CAMPFIRE3D.cookReach);
-      if (!f) return null;
-      return { id: `campfire:${f.x},${f.z}`, dist: Math.hypot(f.x - ctx.px, f.z - ctx.pz), data: f };
-    },
-    prompt: () => {
-      const cf = campfiresHere().find((ff) => Math.hypot(ff.x - player.x, ff.z - player.z) < CAMPFIRE3D.cookReach);
-      if (!cf) return null;
-      return cf.fuel > 0 ? `🔥 [E] Lửa trại (~${campfireHoursLeft3D(cf).toFixed(1)} giờ) · [K] nấu ăn` : '🔥 [E] Lửa trại đã tắt — châm xăng/vải để nhóm lại';
-    },
-    canAct: () => true,
-    act: () => { tryCampfireInteract(); },
-  });
+  // S6c2: entry sống trong cooking3d.ts (registerCampfireInteracts).
+  registerCampfireInteracts();
   // 9) Farming: dig / plant / water / harvest a plot in reach.
-  registerInteract({
-    id: 'farm', priority: 90, group: 'terrain', radius: 2.8,
-    find: () => {
-      const p = nearestPlot(2.8);
-      if (p) return { id: `plot:${p.x},${p.z}`, dist: Math.hypot(p.x - player.x, p.z - player.z), data: p };
-      const spot = farmDigSpot();
-      // loop4-forage: inside a park/grass polygon [E] forages
-      // instead of digging — tryFarmInteract trả false trên đất
-      // hái lượm để nhường cho forage (95).
-      if (isOnForageGround(spot.x, spot.z)) return null;
-      if (!canDigAt3D(spot.x, spot.z, placementWorld()).ok) return null;
-      return { id: 'farm-dig', dist: 0 };
-    },
-    prompt: () => {
-      const p = nearestPlot(2.8);
-      if (p) return `🌱 [E] ${plotLabel3D(p)}`;
-      return '🌱 [E] Đào luống trồng rau';
-    },
-    canAct: () => true,
-    act: () => { tryFarmInteract(); },
-  });
+  // S6c2: entry sống trong farming3d.ts (registerFarmInteracts).
+  registerFarmInteracts();
   // 9b) Foraging (loop4-forage): on park/grass landuse [E] searches
-  // for 30 game-minutes (tryFarmInteract already declined there).
-  registerInteract({
-    id: 'forage', priority: 95, group: 'terrain', radius: 0,
-    find: (ctx) => {
-      // tryForageInteract trả false khi đang lái xe nên find cũng
-      // null để resolve đi tiếp xuống xác/báo động/câu cá.
-      if (drivingVehicle) return null;
-      return isOnForageGround(ctx.px, ctx.pz) ? { id: 'forage', dist: 0 } : null;
-    },
-    prompt: () => '🌿 [E] Hái lượm (30 phút)',
-    canAct: () => true,
-    act: () => { tryForageInteract(); },
-  });
+  // for 30 game-minutes (tryFarmInteract3D already declined there).
+  // S6c2: entry sống trong forage3d.ts (registerForageInteracts).
+  registerForageInteracts();
   // 11) loop12-pillar2: xác zombie — SAU nông trại/hái lượm (9/9b),
   // TRƯỚC quăng cần (10) trong handler (xem ghi chú đầu bảng:
   // prompt cũ xếp xác trước bẫy/luống nên NÓI DỐI khi đứng
   // cạnh cả xác lẫn bẫy/luống — registry lấy handler làm chuẩn).
   // Xác là vật đặt sẵn như bẫy/thùng nên thắng quăng cần, nhưng
   // thua mọi vật đặt sẵn + xe phía trên.
-  registerInteract({
-    id: 'corpse', priority: 96, group: 'container', radius: CORPSE3D.reach,
-    find: (ctx) => {
-      const c = nearestCorpse(corpses, state.zoneSlug, ctx.px, ctx.pz, state.day);
-      if (!c) return null;
-      return { id: `corpse:${c.id}`, dist: Math.hypot(c.x - ctx.px, c.z - ctx.pz), data: c };
-    },
-    prompt: () => {
-      const c = nearestCorpse(corpses, state.zoneSlug, player.x, player.z, state.day);
-      if (!c) return null;
-      const age = corpseAgeDays(c.dayDied, state.day);
-      const roleVi = c.role === 'police' ? 'Công an' : c.role === 'medic' ? 'Y tế' : c.role === 'worker' ? 'Công nhân' : 'Dân thường';
-      return `🧟 [E] Lục xác zombie (${roleVi} · chết ${age === 0 ? 'hôm nay' : `${age} ngày trước`}${age >= CORPSE3D.foodRotDay ? ' · đồ ăn đã ôi' : ''})`;
-    },
-    canAct: () => true,
-    act: () => { tryCorpseInteract(); },
-  });
+  // S6c2: entry sống trong pillar2_3d.ts (registerCorpseInteracts).
+  registerCorpseInteracts();
   // 12) loop12-pillar2: tắt báo động ở bảng điều khiển trong nhà đang
   // hú — bước MỚI sau xác (cùng họ "trong nhà", prompt xếp sau xác).
-  registerInteract({
-    id: 'alarm', priority: 97, group: 'shelter', radius: 0,
-    find: () => {
-      if (state.currentBuilding < 0 || !currentMap) return null;
-      const a = ringingAlarmForHouse(houseAlarms, state.zoneSlug, state.currentBuilding, nowAbsMin());
-      return a ? { id: 'alarm', dist: 0, data: a } : null;
-    },
-    prompt: () => {
-      if (state.currentBuilding < 0 || !currentMap) return null;
-      if (!ringingAlarmForHouse(houseAlarms, state.zoneSlug, state.currentBuilding, nowAbsMin())) return null;
-      return `🚨 [E] Tắt báo động ${buildingDisplayName(currentMap.buildings[state.currentBuilding])} (đang hú — zombie đang kéo về!)`;
-    },
-    canAct: () => true,
-    act: () => { trySilenceAlarm(); },
-  });
-  // 10) Deep fishing: needs a worm, then a visible wait + skill roll.
-  // Entry cuối cùng, LUÔN khớp (fallback): handler cũ gọi tryFish()
-  // vô điều kiện ở cuối — không gần nước thì toast "Hãy đứng sát
-  // bờ hồ", không có mồi thì toast "Cần Giun làm mồi!". Prompt thì
-  // chỉ hiện khi gần nước (null ngoài bờ hồ → không hiện prompt).
-  registerInteract({
-    id: 'fishing-cast', priority: 100, group: 'terrain', radius: 0,
-    find: () => ({ id: 'fishing-cast', dist: 0 }),
-    prompt: () => {
-      if (!isNearWater()) return null;
-      return countItem('worm') > 0 ? '🎣 [E] Câu cá (đã có mồi)' : '🎣 [E] Câu cá (cần Giun làm mồi)';
-    },
-    canAct: () => true,
-    act: () => { tryFish(); },
-  });
+  // S6c2: entry sống trong pillar2_3d.ts (registerAlarmInteracts).
+  registerAlarmInteracts();
 }
 registerAllInteracts();
 
@@ -6846,7 +6530,7 @@ document.getElementById('btn-loot-all')!.addEventListener('click', () => {
 document.getElementById('btn-barter-trade')!.addEventListener('click', () => doBarterTrade());
 document.getElementById('act-sleep')!.addEventListener('click', () => { closeAllModals(); openSleepModal(); });
 document.getElementById('btn-sleep-go')!.addEventListener('click', () => { closeAllModals(); confirmSleep(); });
-document.getElementById('act-fish')!.addEventListener('click', () => { closeAllModals(); tryFish(); });
+document.getElementById('act-fish')!.addEventListener('click', () => { closeAllModals(); tryFish3D(buildInteractCtx()); });
 document.getElementById('act-exercise')!.addEventListener('click', () => {
   if (state.stamina < 25) return showToast('Quá mệt để tập thể dục!');
   state.stamina -= 25; addXp('melee', 35); showToast('🏋️ Tập thể dục (+35 XP Cận chiến)'); renderSkillsModal(); syncHud();
@@ -7386,7 +7070,7 @@ function animate(): void {
         showToast('🎣 Di chuyển nên mất cá rồi!');
         syncHud();
       } else if (Date.now() - fishing.startedAt >= fishing.waitMs) {
-        resolveFishing();
+        resolveFishing3D(buildInteractCtx());
       }
     }
     if (curHr !== prevHr) runHourlyTick(prevAbsMin, curHr);
@@ -7684,9 +7368,9 @@ function animate(): void {
     // prompt cũ (~170 dòng: nearTrader..nearV) đã xóa —
     // prompt và handler không còn 2 chuỗi riêng nữa
     // (bẫy quen thuộc: prompt nói 1 đằng, [E] làm 1 nẻo).
-    // Prompt của từng entry sống trong registerAllInteracts();
-    // resolve tính mới mỗi frame nên không còn cache prompt
-    // để stale như trước.
+    // Prompt của từng entry sống trong module feature của nó
+    // (đăng ký ở registerAllInteracts); resolve tính mới mỗi
+    // frame nên không còn cache prompt để stale như trước.
     const promptText = interactPrompt(buildInteractCtx());
     promptEl.style.display = promptText ? 'block' : 'none';
     if (promptText) promptEl.textContent = promptText;
@@ -8748,7 +8432,7 @@ async function autotestForage(): Promise<AutotestOutcome> {
   const before = autotestForageItemCount();
   let found = false;
   for (let i = 0; i < 6; i++) {
-    tryForageInteract();
+    tryForageInteract3D(buildInteractCtx());
     await autotestFrames(2);
     if (autotestForageItemCount() > before) { found = true; break; }
   }

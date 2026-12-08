@@ -8,5 +8,6 @@ export {
   hash01, houseAlarmChance, houseHasAlarm, isCorpseExpired,
   mergeAlarmSave, mergeCorpseSave, nearestCorpse, purgeExpiredCorpses,
   ringingAlarmForHouse, rollCorpseLoot, rollZombieRole, windowClimbCut,
+  tryCorpseInteract3D, trySilenceAlarm3D,
 } from '../src/renderer3d/pillar2_3d';
 export type { Corpse3D, CorpseRole, HouseAlarm3D } from '../src/renderer3d/pillar2_3d';

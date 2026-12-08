@@ -44,6 +44,12 @@ const worldSrc = readFileSync('src/renderer3d/world3d.ts', 'utf8'); // S6c1: bun
 const radioSrc = readFileSync('src/renderer3d/radio3d.ts', 'utf8'); // S6c1: police-radio entry lives here
 const weatherSrc = readFileSync('src/renderer3d/weather3d.ts', 'utf8'); // S6c1: portal entry lives here
 const generatorSrc = readFileSync('src/renderer3d/generator3d.ts', 'utf8'); // S6c1: generator entry lives here
+const supplydropSrc = readFileSync('src/renderer3d/supplydrop3d.ts', 'utf8'); // S6c2: supply-crate entry lives here
+const farmingSrc = readFileSync('src/renderer3d/farming3d.ts', 'utf8'); // S6c2: fishing-reel/farm/fishing-cast entries live here
+const rainbarrelSrc = readFileSync('src/renderer3d/rainbarrel3d.ts', 'utf8'); // S6c2: rain-barrel entry lives here
+const animalsSrc = readFileSync('src/renderer3d/animals3d.ts', 'utf8'); // S6c2: butcher entry lives here
+const cookingSrc = readFileSync('src/renderer3d/cooking3d.ts', 'utf8'); // S6c2: campfire entry lives here
+const pillar2Src = readFileSync('src/renderer3d/pillar2_3d.ts', 'utf8'); // S6c2: corpse/alarm entries live here
 const interiorSrc = readFileSync('src/renderer3d/interior3d.ts', 'utf8');
 const newgameSrc = readFileSync('src/renderer3d/newgame3d.ts', 'utf8');
 const interactSrc = readFileSync('src/renderer3d/interact3d.ts', 'utf8');
@@ -518,6 +524,10 @@ check('build3d: window entry prompt shows plank count + what is missing', /id: '
 // S6c1: trader to trader3d.ts, radioquest to radioquest3d.ts, escape
 // to escape3d.ts, bunker to world3d.ts, police-radio to radio3d.ts,
 // portal to weather3d.ts, generator to generator3d.ts.
+// S6c2: supply-crate to supplydrop3d.ts, fishing-reel/farm/
+// fishing-cast to farming3d.ts, rain-barrel to rainbarrel3d.ts,
+// butcher to animals3d.ts, campfire to cooking3d.ts, corpse/
+// alarm to pillar2_3d.ts (forage already in forage3d.ts).
 const regPairs = [
   ...mainSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
   ...forageSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
@@ -534,6 +544,12 @@ const regPairs = [
   ...radioSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
   ...weatherSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
   ...generatorSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+  ...supplydropSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+  ...farmingSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+  ...rainbarrelSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+  ...animalsSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+  ...cookingSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+  ...pillar2Src.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
 ].map((m) => [m[1], Number(m[2])]).sort((a, b) => a[1] - b[1]);
 const pri = (id) => regPairs.find(([i]) => i === id)?.[1] ?? -1;
 check('registry: door/container/crate form the nearest band (40/45/50)',

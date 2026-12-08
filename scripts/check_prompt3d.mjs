@@ -28,6 +28,12 @@ const world3d = readFileSync('src/renderer3d/world3d.ts', 'utf8'); // S6c1: bunk
 const radio3d = readFileSync('src/renderer3d/radio3d.ts', 'utf8'); // S6c1: police-radio entry lives here
 const weather3d = readFileSync('src/renderer3d/weather3d.ts', 'utf8'); // S6c1: portal entry lives here
 const generator3d = readFileSync('src/renderer3d/generator3d.ts', 'utf8'); // S6c1: generator entry lives here
+const supplydrop3d = readFileSync('src/renderer3d/supplydrop3d.ts', 'utf8'); // S6c2: supply-crate entry lives here
+const farming3d = readFileSync('src/renderer3d/farming3d.ts', 'utf8'); // S6c2: fishing-reel/farm/fishing-cast entries live here
+const rainbarrel3d = readFileSync('src/renderer3d/rainbarrel3d.ts', 'utf8'); // S6c2: rain-barrel entry lives here
+const animals3d = readFileSync('src/renderer3d/animals3d.ts', 'utf8'); // S6c2: butcher entry lives here
+const cooking3d = readFileSync('src/renderer3d/cooking3d.ts', 'utf8'); // S6c2: campfire entry lives here
+const pillar2_3d = readFileSync('src/renderer3d/pillar2_3d.ts', 'utf8'); // S6c2: corpse/alarm entries live here
 
 let fail = 0;
 const check = (name, cond, got = '') => {
@@ -99,6 +105,10 @@ const regBlock = regStart >= 0 && regEnd > regStart ? main3d.slice(regStart, reg
 // S6c1: trader in trader3d.ts, radioquest in radioquest3d.ts, escape
 // in escape3d.ts, bunker in world3d.ts, police-radio in radio3d.ts,
 // portal in weather3d.ts, generator in generator3d.ts.
+// S6c2: supply-crate in supplydrop3d.ts, fishing-reel/farm/
+// fishing-cast in farming3d.ts, rain-barrel in rainbarrel3d.ts,
+// butcher in animals3d.ts, campfire in cooking3d.ts, corpse/
+// alarm in pillar2_3d.ts (forage already in forage3d.ts).
 const regPairs = [
   ...regBlock.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
   ...forage3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
@@ -115,6 +125,12 @@ const regPairs = [
   ...radio3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
   ...weather3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
   ...generator3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+  ...supplydrop3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+  ...farming3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+  ...rainbarrel3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+  ...animals3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+  ...cooking3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+  ...pillar2_3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
 ].map((m) => [m[1], Number(m[2])]).sort((a, b) => a[1] - b[1]);
 const wantPairs = [
   ['trader', 0], ['radioquest', 5], ['escape', 6], ['npc', 10], ['dog', 15],
@@ -137,7 +153,8 @@ check(
 // S6a: the band entries live in 3 files now (container in loot3d,
 // door in build3d, supply-crate still inline in main3d) — scan the
 // merged sources for tieBreak, like the table merge above.
-const bandChunks = (regBlock + loot3d + build3d).split('registerInteract({').slice(1);
+// S6c2: supply-crate moved to supplydrop3d.ts — scan that too.
+const bandChunks = (regBlock + loot3d + build3d + supplydrop3d).split('registerInteract({').slice(1);
 const bandIds = bandChunks.filter((c) => c.includes("tieBreak: 'nearest'")).map((c) => (c.match(/id: '([a-z-]+)'/) || [])[1]);
 check(
   'prompt: only container/supply-crate/door are in the nearest band',
@@ -210,6 +227,50 @@ check(
   !main3d.includes('function tryNpcInteract(') &&
   !main3d.includes('function tryDogInteract(') &&
   !main3d.includes('function tryVehicleInteract('),
+  '',
+);
+
+check(
+  'prompt: S6c2 entries live in their modules, called at boot',
+  supplydrop3d.includes('export function registerSupplyCrateInteracts()') &&
+  supplydrop3d.includes("id: 'supply-crate', priority: 45") &&
+  supplydrop3d.includes("tieBreak: 'nearest'") &&
+  main3d.includes('registerSupplyCrateInteracts();') &&
+  farming3d.includes('export function registerFishingInteracts()') &&
+  farming3d.includes("id: 'fishing-reel', priority: 60") &&
+  farming3d.includes("id: 'fishing-cast', priority: 100") &&
+  farming3d.includes('export function registerFarmInteracts()') &&
+  farming3d.includes("id: 'farm', priority: 90") &&
+  main3d.includes('registerFishingInteracts();') &&
+  main3d.includes('registerFarmInteracts();') &&
+  rainbarrel3d.includes('export function registerRainBarrelInteracts()') &&
+  rainbarrel3d.includes("id: 'rain-barrel', priority: 85") &&
+  main3d.includes('registerRainBarrelInteracts();') &&
+  animals3d.includes('export function registerButcherInteracts()') &&
+  animals3d.includes("id: 'butcher', priority: 88") &&
+  main3d.includes('registerButcherInteracts();') &&
+  cooking3d.includes('export function registerCampfireInteracts()') &&
+  cooking3d.includes("id: 'campfire', priority: 89") &&
+  main3d.includes('registerCampfireInteracts();') &&
+  forage3d.includes('export function registerForageInteracts()') &&
+  forage3d.includes("id: 'forage', priority: 95") &&
+  main3d.includes('registerForageInteracts();') &&
+  pillar2_3d.includes('export function registerCorpseInteracts()') &&
+  pillar2_3d.includes("id: 'corpse', priority: 96") &&
+  pillar2_3d.includes('export function registerAlarmInteracts()') &&
+  pillar2_3d.includes("id: 'alarm', priority: 97") &&
+  main3d.includes('registerCorpseInteracts();') &&
+  main3d.includes('registerAlarmInteracts();') &&
+  !main3d.includes('function tryFish(') &&
+  !main3d.includes('function resolveFishing(') &&
+  !main3d.includes('function tryFarmInteract(') &&
+  !main3d.includes('function tryForageInteract(') &&
+  !main3d.includes('function tryBarrelInteract(') &&
+  !main3d.includes('function tryButcherInteract(') &&
+  !main3d.includes('function tryCampfireInteract(') &&
+  !main3d.includes('function tryReelInteract(') &&
+  !main3d.includes('function tryCorpseInteract(') &&
+  !main3d.includes('function trySilenceAlarm('),
   '',
 );
 

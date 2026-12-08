@@ -65,7 +65,7 @@ const {
   canCraftRainBarrel, canPlaceBarrelAt3D, clampBarrelWater,
   drinkFromBarrel, fillBarrelRain, mergeRainBarrelSave,
   newRainBarrel3D, snapshotRainBarrelStore, tickRainBarrels,
-  waterPlotFromBarrel,
+  waterPlotFromBarrel, tryBarrelInteract3D,
 } = m;
 
 // --- constants (vanilla B42 barrel, scaled to 3D — see header) ---
@@ -181,6 +181,8 @@ check('place: out of bounds refused', !canPlaceBarrelAt3D(10.5, 20.5, { ...openW
 // --- static wiring: main3d.ts + README.md ---
 const main3d = readFileSync('src/renderer3d/main3d.ts', 'utf8');
 const forage3d = readFileSync('src/renderer3d/forage3d.ts', 'utf8'); // S5: trap entry lives here
+const rainbarrelSrc = readFileSync('src/renderer3d/rainbarrel3d.ts', 'utf8'); // S6c2: rain-barrel entry lives here
+const farmingSrc = readFileSync('src/renderer3d/farming3d.ts', 'utf8'); // S6c2: farm entry lives here
 const readme = readFileSync('README.md', 'utf8');
 const count = (src, sub) => src.split(sub).length - 1;
 
@@ -189,30 +191,36 @@ check('wire: rain_barrel item in the catalog', /rain_barrel: \{ id: 'rain_barrel
 check('wire: craft recipe in renderCraftModal', main3d.includes("id: 'rain_barrel'"), 'no recipe');
 check('wire: craft handler consumes 4 plank + 4 nails + 1 cloth', /id === 'rain_barrel'/.test(main3d) && main3d.includes("removeItem('plank', 4)") && main3d.includes("removeItem('nails', 4)") && main3d.includes("removeItem('cloth', 1)"), 'handler/materials missing');
 check('wire: craft handler gates on Crafting 3', main3d.includes('canCraftRainBarrel('), 'no canCraftRainBarrel gate');
-check('wire: tryBarrelInteract exists', main3d.includes('function tryBarrelInteract'), 'no tryBarrelInteract');
+check('wire: tryBarrelInteract exists', rainbarrelSrc.includes('export function tryBarrelInteract3D'), 'no tryBarrelInteract3D');
 check('wire: registry calls tryBarrelInteract after traps, before farming',
   (() => {
-    // S5: trap entry moved to forage3d.ts — merge both tables like check_prompt3d.
+    // S5: trap entry moved to forage3d.ts; S6c2: rain-barrel to
+    // rainbarrel3d.ts, farm to farming3d.ts — merge all tables.
     const regPairs = [
       ...main3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
       ...forage3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+      ...rainbarrelSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+      ...farmingSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
     ].map((m) => [m[1], Number(m[2])]);
     const pri = (id) => regPairs.find(([i]) => i === id)?.[1] ?? -1;
     return pri('trap') === 80 && pri('rain-barrel') === 85 && pri('farm') === 90
-      && main3d.includes('act: () => { tryBarrelInteract(); }');
+      && rainbarrelSrc.includes('act: (_t, ctx) => { tryBarrelInteract3D(ctx); }');
   })(), 'E order wrong (must be trap -> barrel -> farm)');
 check('wire: barrel prompt lives in the rain-barrel registry entry (after trap, before plot)',
   (() => {
-    // S5: trap prompt now lives in the forage3d trap entry; order is by
-    // registry priority, not by text position in main3d anymore.
+    // S5: trap prompt now lives in the forage3d trap entry; S6c2:
+    // barrel prompt in rainbarrel3d, plot prompt in farming3d —
+    // order is by registry priority, not by text position anymore.
     const regPairs = [
       ...main3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
       ...forage3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+      ...rainbarrelSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+      ...farmingSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
     ].map((m) => [m[1], Number(m[2])]);
     const pri = (id) => regPairs.find(([i]) => i === id)?.[1] ?? -1;
     return pri('trap') === 80 && pri('rain-barrel') === 85 && pri('farm') === 90
       && forage3d.includes('trapLabel3D') // trap entry prompt (forage3d)
-      && main3d.includes('barrelLabel3D') && main3d.includes('plotLabel3D(p)');
+      && rainbarrelSrc.includes('barrelLabel3D') && farmingSrc.includes('plotLabel3D(p)');
   })(), 'prompt order wrong (must be trap -> barrel -> plot)');
 check('wire: rain tick uses the live rain flag (no fresh roll)', main3d.includes('tickRainBarrelsHere()') && /fxMgr\.raining/.test(main3d.slice(main3d.indexOf('function tickRainBarrelsHere'), main3d.indexOf('function tickRainBarrelsHere') + 1200)), 'no live-rain tick');
 check('wire: barrel visuals rebuilt on loadZone', count(main3d, 'refreshBarrelVisuals()') >= 3, `only ${count(main3d, 'refreshBarrelVisuals()')} calls`);
@@ -225,6 +233,95 @@ check('wire: fresh character clears barrels', (() => {
 check('wire: barrel water level shown in the craft modal list', main3d.includes('barrelListHtml'), 'no barrel list in [C]');
 check('wire: README documents the barrel', /Thùng chứa nước mưa/.test(readme) && /100 đơn vị/.test(readme), 'README missing');
 check('wire: README [E] order lists the barrel between trap and farm', /bẫy → .*thùng mưa.* → .*nông trại/.test(readme), 'README E order missing barrel');
+
+// --- S6c2: tryBarrelInteract3D with a mock host -----------------------------
+// The moved [E] action runs in node against a fake world: barrel list,
+// plot list, inventory, toast sink. No browser, no main3d.
+{
+  const makeWorld = (over = {}) => {
+    const inv = new Map([['rain_barrel', over.held ?? 0]]);
+    const barrels = over.barrels ?? [];
+    const plots = over.plots ?? [];
+    const toasts = [];
+    const drinks = [];
+    const xpCalls = [];
+    const placed = [];
+    const removed = [];
+    let tutDone = 0;
+    const host = {
+      nearestBarrel: () => barrels[0] ?? null,
+      blockedByContainerOrDoor: () => over.blockedByDoor ?? false,
+      nearestPlot: (_maxD) => plots[0] ?? null,
+      digSpot: () => ({ x: 1, z: 2 }),
+      placeCheck: (_x, _z) => over.placeCheck ?? { ok: true, reason: '' },
+      placeBarrel: (x, z) => { placed.push([x, z]); },
+      barrelChanged: () => {},
+      plotChanged: () => {},
+      drink: (thirst, stamina) => { drinks.push([thirst, stamina]); },
+      tut: (n) => { tutDone = n; },
+      removeItem: (id, qty) => { removed.push([id, qty]); inv.set(id, (inv.get(id) ?? 0) - qty); return true; },
+      addSurvivalXp: (n) => { xpCalls.push(n); },
+      chime: () => {},
+      toast: (m) => { toasts.push(m); },
+      persist: () => {},
+      blocked: () => over.blocked ?? false,
+      zoneSlug: () => 'pho-co',
+    };
+    const ctx = {
+      px: 0, pz: 0, floor: 0, day: 1, gameMinutes: 600, nowMs: 0,
+      fishing: null, shiftHeld: false,
+      countItem: (id) => inv.get(id) ?? 0,
+      barrel: host,
+    };
+    return { inv, barrels, plots, toasts, drinks, xpCalls, placed, removed, host, ctx, get tutDone() { return tutDone; } };
+  };
+  // Drink from a full barrel: +45 thirst +25 stamina, toast, true.
+  const w1 = makeWorld({ barrels: [newRainBarrel3D(0, 0, 'pho-co')] });
+  w1.barrels[0].water = 50;
+  check('S6c2 tryBarrelInteract3D: drinks from a barrel (+45 khát)',
+    tryBarrelInteract3D(w1.ctx) === true && w1.drinks.join() === '45,25' &&
+    w1.barrels[0].water === 40 && w1.toasts.some((m) => m.includes('Uống nước mưa')), `${w1.drinks}`);
+  // Empty barrel: toast, true, no drink.
+  const w2 = makeWorld({ barrels: [newRainBarrel3D(0, 0, 'pho-co')] });
+  w2.barrels[0].water = 0;
+  check('S6c2 tryBarrelInteract3D: empty barrel -> toast, no drink',
+    tryBarrelInteract3D(w2.ctx) === true && w2.drinks.length === 0 &&
+    w2.toasts.some((m) => m.includes('Thùng đang trống')), '');
+  // Thirsty plot + barrel with water: waters the plot first (not drink).
+  const w3 = makeWorld({
+    barrels: [newRainBarrel3D(0, 0, 'pho-co')],
+    plots: [{ x: 0, z: 0, crop: 'cabbage', progress: 0.5, water: 50, dryDays: 0, dead: false }],
+  });
+  w3.barrels[0].water = 50;
+  check('S6c2 tryBarrelInteract3D: thirsty plot is watered before drinking',
+    tryBarrelInteract3D(w3.ctx) === true && w3.plots[0].water === 100 &&
+    w3.barrels[0].water === 40 && w3.drinks.length === 0 &&
+    w3.toasts.some((m) => m.includes('Đã tưới luống')) && w3.xpCalls.includes(5), '');
+  // Container/door in reach claims [E] first.
+  const w4 = makeWorld({ barrels: [newRainBarrel3D(0, 0, 'pho-co')], blockedByDoor: true });
+  w4.barrels[0].water = 50;
+  check('S6c2 tryBarrelInteract3D: container/door near a barrel -> [E] yields (false)',
+    tryBarrelInteract3D(w4.ctx) === false && w4.drinks.length === 0, '');
+  // Blocked world: nothing happens.
+  const w5 = makeWorld({ blocked: true, barrels: [newRainBarrel3D(0, 0, 'pho-co')] });
+  check('S6c2 tryBarrelInteract3D: blocked world -> false',
+    tryBarrelInteract3D(w5.ctx) === false, '');
+  // Place a held barrel outdoors.
+  const w6 = makeWorld({ held: 1 });
+  check('S6c2 tryBarrelInteract3D: places a held barrel outdoors',
+    tryBarrelInteract3D(w6.ctx) === true && w6.placed.join() === '1,2' &&
+    w6.removed.some(([id]) => id === 'rain_barrel') &&
+    w6.toasts.some((m) => m.includes('Đã đặt Thùng chứa nước mưa')), '');
+  // No barrel, none held: nothing to do.
+  const w7 = makeWorld();
+  check('S6c2 tryBarrelInteract3D: no barrel, none held -> false',
+    tryBarrelInteract3D(w7.ctx) === false, '');
+  // Placement refused indoors: toast with the reason, no place.
+  const w8 = makeWorld({ held: 1, placeCheck: { ok: false, reason: 'Chỉ đặt ngoài trời!' } });
+  check('S6c2 tryBarrelInteract3D: refused placement -> toast, no barrel placed',
+    tryBarrelInteract3D(w8.ctx) === true && w8.placed.length === 0 &&
+    w8.toasts.some((m) => m.includes('Chỉ đặt ngoài trời')), '');
+}
 
 console.log(`\n${total - fail}/${total} checks passed`);
 if (fail > 0) {

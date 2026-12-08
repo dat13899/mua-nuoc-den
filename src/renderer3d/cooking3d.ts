@@ -27,6 +27,8 @@
 //   vào lăn ngộ độc như ăn đồ ôi/thiu sống (ôi 50% +30, thiu chắc
 //   chắn +50). Phần ôi ăn trước phần ngon trong cùng chồng.
 
+import { registerInteract, type InteractCtx } from './interact3d';
+
 export type SpoilStage = 'fresh' | 'stale' | 'rotten';
 
 export const SPOIL_STAGE_NAME: Record<SpoilStage, string> = {
@@ -413,4 +415,83 @@ export function pruneTaintedDishes3D(map: TaintedDishMap3D, owned: (id: string) 
     e.n = Math.min(Math.max(0, Math.floor(e.n)), owned(id));
     if (e.n <= 0) delete map[id];
   }
+}
+
+// --- Campfire [E] entry (S6c2) ----------------------------------------------
+// S6c2: entry 'campfire' sống ở đây, đăng ký ở boot trong main3d.ts
+// (registerCampfireInteracts) — thay cho entry inline trong
+// registerAllInteracts() + tryCampfireInteract() cũ ở main3d.ts.
+// Logic giữ nguyên từng nhánh: có xăng/vải thì châm thêm; không
+// thì báo thời gian cháy còn lại / đã tắt. Lửa đặt sẵn thắng các
+// hành động địa hình (nông trại/hái lượm/câu cá) nhưng thua mọi vật
+// đặt sẵn + xe phía trên. Mọi thứ main3d sở hữu (lửa gần nhất, túi
+// đồ) đi qua CampfireInteractHost gắn trên InteractCtx — module này
+// vẫn thuần, không import main3d, không chạm DOM/THREE.
+
+/** Những gì logic lửa trại cần từ thế giới game — main3d bind 1
+ *  lần ở boot (campfireHost) và gắn vào InteractCtx; check node
+ *  dùng mock host để chạy tryCampfireInteract3D mà không cần
+ *  browser. */
+export interface CampfireInteractHost {
+  /** Lửa trại đã đặt gần nhất trong tầm nấu, null nếu không có. */
+  nearestCampfire(): Campfire3D | null;
+  removeItem(id: string, qty: number): boolean;
+  chime(): void;
+  toast(msg: string): void;
+  /** syncHud + saveGame(true) sau khi châm thêm nhiên liệu. */
+  persist(): void;
+}
+
+/** [E] lửa trại đã đặt gần nhất (loop8-e-priority): có xăng/vải
+ *  thì châm thêm; không thì báo thời gian cháy còn lại / đã tắt.
+ *  Lửa đặt sẵn thắng các hành động địa hình (nông trại/hái lượm/
+ *  câu cá) nhưng thua mọi vật đặt sẵn + xe phía trên. */
+export function tryCampfireInteract3D(ctx: InteractCtx): boolean {
+  const host = ctx.campfire;
+  if (!host) return false;
+  const nearFire = host.nearestCampfire();
+  if (!nearFire) return false;
+  if (ctx.countItem('fuel') > 0 && nearFire.fuel < CAMPFIRE3D.fuelMax) {
+    host.removeItem('fuel', 1);
+    const added = refuelCampfire3D(nearFire);
+    host.chime();
+    host.toast(`⛽ Đã châm xăng lửa trại (+${added}% → ${Math.round(nearFire.fuel)}%, cháy ~${campfireHoursLeft3D(nearFire).toFixed(1)} giờ nữa)`);
+    host.persist(); return true;
+  }
+  if (ctx.countItem('cloth') > 0 && nearFire.fuel < CAMPFIRE3D.fuelMax) {
+    host.removeItem('cloth', 1);
+    const added = refuelCampfire3D(nearFire, CAMPFIRE3D.clothFuel);
+    host.chime();
+    host.toast(`🧵 Đã thêm vải làm mồi (+${added}% → ${Math.round(nearFire.fuel)}%, cháy ~${campfireHoursLeft3D(nearFire).toFixed(1)} giờ nữa)`);
+    host.persist(); return true;
+  }
+  if (nearFire.fuel <= 0) host.toast('🔥 Lửa đã tắt! Cần Can xăng hoặc Vải để nhóm lại.');
+  else host.toast(`🔥 Lửa trại đang cháy — còn ~${campfireHoursLeft3D(nearFire).toFixed(1)} giờ${ctx.countItem('fuel') > 0 || ctx.countItem('cloth') > 0 ? ' · [E] châm thêm' : ' · Cần Can xăng/Vải để châm thêm'} · [K] nấu ăn`);
+  return true;
+}
+
+/** Đăng ký entry 'campfire' vào registry [E] (gọi 1 lần ở boot
+ *  trong main3d.ts, thay cho entry inline cũ trong
+ *  registerAllInteracts). Priority 89, radius CAMPFIRE3D.cookReach,
+ *  group 'placed' — sau xẻ thịt (88), trước nông trại (90). */
+export function registerCampfireInteracts(): void {
+  registerInteract({
+    id: 'campfire', priority: 89, group: 'placed', radius: CAMPFIRE3D.cookReach,
+    find: (ctx) => {
+      const host = ctx.campfire;
+      if (!host) return null;
+      const f = host.nearestCampfire();
+      if (!f) return null;
+      return { id: `campfire:${f.x},${f.z}`, dist: Math.hypot(f.x - ctx.px, f.z - ctx.pz), data: f };
+    },
+    prompt: (_t, ctx) => {
+      const host = ctx.campfire;
+      if (!host) return null;
+      const cf = host.nearestCampfire();
+      if (!cf) return null;
+      return cf.fuel > 0 ? `🔥 [E] Lửa trại (~${campfireHoursLeft3D(cf).toFixed(1)} giờ) · [K] nấu ăn` : '🔥 [E] Lửa trại đã tắt — châm xăng/vải để nhóm lại';
+    },
+    canAct: () => true,
+    act: (_t, ctx) => { tryCampfireInteract3D(ctx); },
+  });
 }

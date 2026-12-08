@@ -81,6 +81,7 @@ const {
   pickAnimalSpawn3D, pickFawnNearDoe3D, pickHerdComposition3D,
   pruneCarcasses3D, rabbitCountForDay3D, snapshotAnimalStore,
   snapshotCarcassStore, animalsForZone, tickAnimal3D,
+  tryButcherInteract3D,
   TRAPS3D, trapAnimalBonus3D, SPOIL_DAYS_3D, createSpatialIndex,
 } = M;
 
@@ -525,33 +526,47 @@ check('wiring: gun kill also leaves a carcass (hitAnimalNear at the impact point
   sliceBetween(main3d, 'const aim = 1 + (deep.skills.aiming.level - 1) * 0.1;', 'syncHud();\n}\n\nfunction throwMolotov').includes('hitAnimalNear(player.x + dx * hitDist'), '');
 check('wiring: registry order is traps (80) -> barrel (85) -> butcher (88) -> farming (90)',
   (() => {
-    // S5: the trap entry lives in forage3d.ts (registerTrapInteracts) —
-    // merge both tables like check_forage3d.mjs does.
+    // S5: the trap entry lives in forage3d.ts (registerTrapInteracts);
+    // S6c2: rain-barrel in rainbarrel3d.ts, butcher in animals3d.ts,
+    // farm in farming3d.ts — merge all tables like check_forage3d.
     const forage3d = readFileSync('src/renderer3d/forage3d.ts', 'utf8');
+    const rainbarrel3d = readFileSync('src/renderer3d/rainbarrel3d.ts', 'utf8');
+    const farming3d = readFileSync('src/renderer3d/farming3d.ts', 'utf8');
     const regPairs = [
       ...main3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
       ...forage3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+      ...rainbarrel3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+      ...animals3dSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+      ...farming3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
     ].map((m) => [m[1], Number(m[2])]);
     const pri = (id) => regPairs.find(([i]) => i === id)?.[1] ?? -1;
     return pri('trap') === 80 && pri('rain-barrel') === 85 && pri('butcher') === 88 && pri('farm') === 90;
   })(), '');
 check('wiring: butcher prompt lives in the butcher registry entry after the barrel, before the farm plot (same order as the handler)',
   (() => {
-    const regStart = main3d.indexOf('function registerAllInteracts');
-    const regEnd = main3d.indexOf('registerAllInteracts();', regStart);
-    const s = regStart >= 0 && regEnd > regStart ? main3d.slice(regStart, regEnd) : '';
-    return s.includes('butcherPromptText()') && s.includes('barrelLabel3D(') && s.includes('plotLabel3D(p)') &&
-      s.indexOf('barrelLabel3D(') < s.indexOf('butcherPromptText()') &&
-      s.indexOf('butcherPromptText()') < s.indexOf('plotLabel3D(p)');
+    // S6c2: prompts live in their own modules now — order is by
+    // registry priority (85 barrel < 88 butcher < 90 farm), and each
+    // prompt string lives in its module's entry.
+    const rainbarrel3d = readFileSync('src/renderer3d/rainbarrel3d.ts', 'utf8');
+    const farming3d = readFileSync('src/renderer3d/farming3d.ts', 'utf8');
+    const regPairs = [
+      ...rainbarrel3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+      ...animals3dSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+      ...farming3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+    ].map((m) => [m[1], Number(m[2])]);
+    const pri = (id) => regPairs.find(([i]) => i === id)?.[1] ?? -1;
+    return pri('rain-barrel') === 85 && pri('butcher') === 88 && pri('farm') === 90 &&
+      rainbarrel3d.includes('barrelLabel3D(') && animals3dSrc.includes('butcherPromptText3D(ctx)') &&
+      farming3d.includes('plotLabel3D(p)');
   })(), '');
 check('wiring: no stale prompt after a kill (registry resolves fresh every frame, no farm prompt cache)',
   !main3d.includes('function farmPromptText') && !main3d.includes('farmPromptCache') && main3d.includes('const promptText = interactPrompt(buildInteractCtx());'), '');
 check('wiring: butcher advances the clock + medical tick and pays the 2D yield',
-  sliceBetween(main3d, 'function tryButcherInteract()', 'function tryBarrelInteract()').includes('ANIMALS3D.butcherMinutes[c.kind]') &&
-  sliceBetween(main3d, 'function tryButcherInteract()', 'function tryBarrelInteract()').includes('advanceMedical(mins)') &&
-  sliceBetween(main3d, 'function tryButcherInteract()', 'function tryBarrelInteract()').includes("addItem(y.hideId, y.hide)"), '');
+  sliceBetween(animals3dSrc, 'export function tryButcherInteract3D', 'export function registerButcherInteracts').includes('ANIMALS3D.butcherMinutes[c.kind]') &&
+  sliceBetween(animals3dSrc, 'export function tryButcherInteract3D', 'export function registerButcherInteracts').includes('advanceMedical(mins)') &&
+  sliceBetween(animals3dSrc, 'export function tryButcherInteract3D', 'export function registerButcherInteracts').includes("addItem(y.hideId, y.hide)"), '');
 check('wiring: butcher needs a sharp blade (Katana/Rìu) or shows the toast',
-  sliceBetween(main3d, 'function tryButcherInteract()', 'function tryBarrelInteract()').includes('findButcherTool3D'), '');
+  sliceBetween(animals3dSrc, 'export function tryButcherInteract3D', 'export function registerButcherInteracts').includes('findButcherTool3D'), '');
 check('wiring: trap density counts real live animals (countAnimalsNear3D)',
   sliceBetween(main3d, 'function trapSite(', 'function tickTrapDays').includes('countAnimalsNear3D(worldMgr.animals'), '');
 check('wiring: respawn trickle tops rabbits up + one doe when the herd is gone',
@@ -573,6 +588,74 @@ check('wiring: new items deer_hide / sinew / bone exist in the catalog',
   main3d.includes("bone: { id: 'bone'"), '');
 check('wiring: README documents live 3D animals',
   readme.includes('Thú hoang sống 3D'), '');
+
+// --- S6c2: tryButcherInteract3D with a mock host -----------------------------
+// The moved [E] action runs in node against a fake world: carcass list,
+// inventory map, clock/medical recorders, toast sink. No browser.
+{
+  const makeWorld = (over = {}) => {
+    const inv = new Map(over.inv ?? [['katana', 1]]);
+    const carcasses = over.carcasses ?? [{ id: 'c1', kind: 'rabbit', x: 0, z: 0, dayDied: 1, loot: null }];
+    const removed = [];
+    const toasts = [];
+    const clockCalls = [];
+    const medCalls = [];
+    const gameOvers = [];
+    const xpCalls = [];
+    const host = {
+      nearestCarcass: () => carcasses[0] ?? null,
+      removeCarcass: (id) => { removed.push(id); const i = carcasses.findIndex((c) => c.id === id); if (i >= 0) carcasses.splice(i, 1); },
+      advanceClock: (mins) => { clockCalls.push(mins); },
+      advanceMedical: (mins) => { medCalls.push(mins); return over.medicalDeath ?? false; },
+      gameOver: (msg) => { gameOvers.push(msg); },
+      addItem: (id, qty) => { inv.set(id, (inv.get(id) ?? 0) + qty); return true; },
+      addSurvivalXp: (n) => { xpCalls.push(n); },
+      chime: () => {},
+      toast: (m) => { toasts.push(m); },
+      persist: () => {},
+      blocked: () => over.blocked ?? false,
+    };
+    const ctx = {
+      px: 0, pz: 0, floor: 0, day: 1, gameMinutes: 600, nowMs: 0,
+      fishing: null, shiftHeld: false,
+      countItem: (id) => inv.get(id) ?? 0,
+      butcher: host,
+    };
+    return { inv, carcasses, removed, toasts, clockCalls, medCalls, gameOvers, xpCalls, host, ctx };
+  };
+  // Rabbit + katana: 10 min, yield paid, carcass removed.
+  const w1 = makeWorld();
+  const y1 = butcherYield3D('rabbit');
+  check('S6c2 tryButcherInteract3D: butchers a rabbit in 10 min, pays the yield',
+    tryButcherInteract3D(w1.ctx) === true && w1.clockCalls.join() === '10' &&
+    (w1.inv.get('raw_meat') ?? 0) === y1.meat && (w1.inv.get(y1.hideId) ?? 0) === y1.hide &&
+    w1.removed.join() === 'c1' && w1.toasts.some((m) => m.includes('Xẻ thịt')),
+    `${[...w1.inv.entries()]}`);
+  // Deer takes 20 min.
+  const w2 = makeWorld({ carcasses: [{ id: 'c2', kind: 'deer', x: 0, z: 0, dayDied: 1, loot: null }] });
+  const y2 = butcherYield3D('deer');
+  check('S6c2 tryButcherInteract3D: deer takes 20 min',
+    tryButcherInteract3D(w2.ctx) === true && w2.clockCalls.join() === '20' &&
+    (w2.inv.get('raw_meat') ?? 0) === y2.meat, '');
+  // No sharp blade: toast, carcass kept, no clock.
+  const w3 = makeWorld({ inv: [] });
+  check('S6c2 tryButcherInteract3D: no blade -> toast, carcass kept',
+    tryButcherInteract3D(w3.ctx) === true && w3.carcasses.length === 1 &&
+    w3.clockCalls.length === 0 && w3.toasts.some((m) => m.includes('Cần dao sắc')), '');
+  // No carcass: false.
+  const w4 = makeWorld({ carcasses: [] });
+  check('S6c2 tryButcherInteract3D: no carcass -> false',
+    tryButcherInteract3D(w4.ctx) === false, '');
+  // Blocked world: false.
+  const w5 = makeWorld({ blocked: true });
+  check('S6c2 tryButcherInteract3D: blocked world -> false',
+    tryButcherInteract3D(w5.ctx) === false && w5.carcasses.length === 1, '');
+  // Knox death during butchering: game over, carcass kept.
+  const w6 = makeWorld({ medicalDeath: true });
+  check('S6c2 tryButcherInteract3D: Knox death -> game over, carcass kept',
+    tryButcherInteract3D(w6.ctx) === true && w6.gameOvers.some((m) => m.includes('nhiễm Knox')) &&
+    w6.carcasses.length === 1, '');
+}
 
 console.log(fail === 0 ? `ALL OK (${total} checks)` : `${fail} FAILURES (${total} checks)`);
 process.exit(fail === 0 ? 0 : 1);

@@ -669,3 +669,97 @@ export function registerTrapInteracts(): void {
     act: (_t, ctx) => { tryTrapInteract3D(ctx); },
   });
 }
+
+// --- Forage [E] entry (S6c2) -----------------------------------------------
+// S6c2: entry 'forage' sống ở đây (cùng module với bẫy từ S5), đăng
+// ký ở boot trong main3d.ts (registerForageInteracts) — thay cho
+// entry inline trong registerAllInteracts() + tryForageInteract()
+// cũ ở main3d.ts. Logic giữ nguyên: trên đất hái lượm (cỏ/công
+// viên) thì [E] hái 30 phút game (tiến đồng hồ + medical tick +
+// roll tỉ lệ theo giờ + cấp Sinh tồn + giai đoạn xói mòn). Mọi thứ
+// main3d sở hữu (đất hái lượm, đồng hồ, medical tick, túi đồ) đi
+// qua ForageInteractHost gắn trên InteractCtx — module này vẫn
+// thuần, không import main3d, không chạm DOM/THREE.
+
+/** Những gì logic hái lượm cần từ thế giới game — main3d bind 1
+ *  lần ở boot (forageHost) và gắn vào InteractCtx; check node dùng
+ *  mock host để chạy tryForageInteract3D mà không cần browser. */
+export interface ForageInteractHost {
+  /** (x, z) có phải đất hái lượm (cỏ/công viên) không? */
+  isForageGround(x: number, z: number): boolean;
+  /** Cấp Sinh tồn hiệu dụng (đã tính nghề). */
+  survivalLevel(): number;
+  /** Tiến đồng hồ game thêm minutes (kèm toast sang ngày mới). */
+  advanceClock(minutes: number): void;
+  /** Medical tick sau khi hái (trả true khi nhiễm Knox giết chết). */
+  advanceMedical(minutes: number): boolean;
+  /** Chết vì nhiễm Knox trong lúc hái lượm (game over). */
+  gameOver(msg: string): void;
+  addItem(id: string, qty: number): boolean;
+  addSurvivalXp(n: number): void;
+  chime(): void;
+  toast(msg: string): void;
+  /** syncHud + saveGame(true) sau mỗi lần hái. */
+  persist(): void;
+  /** [E] bị chặn hẳn: chưa có map / đã chết / đang lái xe. */
+  blocked(): boolean;
+  /** Đang lái xe (find trả null để resolve đi tiếp xuống dưới). */
+  driving(): boolean;
+}
+
+/** Foraging [E] action — dùng chung cho entry registry và autotest
+ *  (đường chạy thật, không gọi vòng qua tryInteractE để tránh entry
+ *  khác tranh [E] trong test). Returns true when the player is on
+ *  forage ground (the attempt ran — found or not); false elsewhere
+ *  (the caller falls through to fishing). One attempt advances the
+ *  game clock 30 minutes (the same wrap + medical tick as
+ *  sleep/cooking jumps) and rolls find chance by hour + Survival
+ *  level + erosion stage. */
+export function tryForageInteract3D(ctx: InteractCtx): boolean {
+  const host = ctx.forage;
+  if (!host || host.blocked()) return false;
+  if (!host.isForageGround(ctx.px, ctx.pz)) return false;
+  const hour = Math.floor(ctx.gameMinutes / 60) % 24;
+  const chance = forageFindChance3D(hour, host.survivalLevel(), erosionStageForDay3D(ctx.day));
+  host.advanceClock(FORAGE3D.minutes);
+  if (host.advanceMedical(FORAGE3D.minutes)) { host.gameOver('☣️ Chết vì nhiễm Knox trong lúc hái lượm'); host.persist(); return true; }
+  const found = rollForageFind(Math.random, hour, host.survivalLevel(), erosionStageForDay3D(ctx.day));
+  host.addSurvivalXp(FORAGE3D.xpPerAttempt);
+  if (!found) {
+    host.toast(`🌿 Hái lượm 30 phút — không tìm thấy gì (tỉ lệ ${Math.round(chance * 100)}% lúc này)${isDayForageHour3D(hour) ? '' : ' · Ban đêm khó tìm hơn, thử lại ban ngày'}.`);
+  } else if (host.addItem(found.id, found.count)) {
+    host.addSurvivalXp(FORAGE3D.xpPerFind);
+    host.chime();
+    const names: Record<string, string> = {
+      berries: 'Quả dại', mushroom: 'Nấm', mushroom_toxic: 'Nấm độc ☠️',
+      herbs: 'Thảo mộc', lemongrass: 'Sả chanh', branch: 'Cành cây',
+      stone: 'Đá', worm: 'Giun',
+    };
+    host.toast(found.id === 'mushroom_toxic'
+      ? `🌿 Hái được +${found.count} Nấm độc! Ăn sống sẽ ngộ độc — nướng [K] cho an toàn.`
+      : `🌿 Hái được +${found.count} ${names[found.id]}!`);
+  }
+  host.persist();
+  return true;
+}
+
+/** Đăng ký entry 'forage' vào registry [E] (gọi 1 lần ở boot trong
+ *  main3d.ts, thay cho entry inline cũ trong registerAllInteracts).
+ *  Priority 95, radius 0, group 'terrain' — trên đất hái lượm
+ *  (cỏ/công viên) thì [E] hái lượm 30 phút. */
+export function registerForageInteracts(): void {
+  registerInteract({
+    id: 'forage', priority: 95, group: 'terrain', radius: 0,
+    find: (ctx) => {
+      const host = ctx.forage;
+      if (!host) return null;
+      // tryForageInteract3D trả false khi đang lái xe nên find cũng
+      // null để resolve đi tiếp xuống xác/báo động/câu cá.
+      if (host.driving()) return null;
+      return host.isForageGround(ctx.px, ctx.pz) ? { id: 'forage', dist: 0 } : null;
+    },
+    prompt: () => '🌿 [E] Hái lượm (30 phút)',
+    canAct: () => true,
+    act: (_t, ctx) => { tryForageInteract3D(ctx); },
+  });
+}

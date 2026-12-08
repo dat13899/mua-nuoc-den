@@ -65,6 +65,7 @@
 
 import { erosionStageForDay3D } from './forage3d';
 import type { SpatialIndex } from './spatial3d';
+import { registerInteract, type InteractCtx } from './interact3d';
 
 export type AnimalKind3D = 'rabbit' | 'deer' | 'fawn';
 
@@ -836,4 +837,110 @@ export function pruneCarcasses3D(list: AnimalCarcass3D[]): AnimalCarcass3D[] {
     out.unshift(c);
   }
   return out;
+}
+
+// --- Butcher [E] entry (S6c2) -----------------------------------------------
+// S6c2: entry 'butcher' sống ở đây, đăng ký ở boot trong main3d.ts
+// (registerButcherInteracts) — thay cho entry inline trong
+// registerAllInteracts() + tryButcherInteract() / butcherPromptText()
+// cũ ở main3d.ts. Logic giữ nguyên từng nhánh: cần dao sắc (Katana
+// / Rìu), xẻ thịt tiến đồng hồ + medical tick, thịt vào túi theo
+// hạn hỏng raw_meat 2 ngày. Mọi thứ main3d sở hữu (xác thú gần
+// nhất, đồng hồ, túi đồ) đi qua ButcherInteractHost gắn trên
+// InteractCtx — module này vẫn thuần, không import main3d, không
+// chạm DOM/THREE.
+
+/** Những gì logic xẻ thịt cần từ thế giới game — main3d bind 1
+ *  lần ở boot (butcherHost) và gắn vào InteractCtx; check node dùng
+ *  mock host để chạy tryButcherInteract3D mà không cần browser. */
+export interface ButcherInteractHost {
+  /** Xác thú có thể xẻ gần nhất trong tầm, null nếu không có. */
+  nearestCarcass(): AnimalCarcass3D | null;
+  /** Gỡ xác đã xẻ khỏi thế giới (worldMgr + danh sách live). */
+  removeCarcass(id: number): void;
+  /** Tiến đồng hồ game thêm minutes (kèm toast sang ngày mới). */
+  advanceClock(minutes: number): void;
+  /** Medical tick sau khi xẻ (trả true khi nhiễm Knox giết chết). */
+  advanceMedical(minutes: number): boolean;
+  /** Chết vì nhiễm Knox trong lúc xẻ thịt (game over). */
+  gameOver(msg: string): void;
+  addItem(id: string, qty: number): boolean;
+  addSurvivalXp(n: number): void;
+  chime(): void;
+  toast(msg: string): void;
+  /** syncHud + saveGame(true) sau mỗi lần xẻ. */
+  persist(): void;
+  /** [E] bị chặn hẳn: chưa có map / đã chết / đang lái xe. */
+  blocked(): boolean;
+}
+
+/** Butcher prompt text (shown when a carcass is in reach and
+ *  nothing earlier in the [E] chain claims the key). */
+export function butcherPromptText3D(ctx: InteractCtx): string {
+  const host = ctx.butcher;
+  if (!host) return '';
+  const c = host.nearestCarcass();
+  if (!c) return '';
+  const tool = findButcherTool3D((id) => ctx.countItem(id) > 0);
+  const mins = ANIMALS3D.butcherMinutes[c.kind];
+  return tool
+    ? `🔪 [E] Xẻ thịt ${ANIMAL_NAME_3D[c.kind]} (${mins} phút)`
+    : `🔪 Xẻ thịt ${ANIMAL_NAME_3D[c.kind]} — cần Katana/Rìu sắc`;
+}
+
+/** Butcher [E] action (loop6-animals, step 8c — after traps + rain
+ *  barrel, before farming). Returns true when a carcass was in reach (the action
+ *  ran, or the missing-tool toast showed); false when there is no
+ *  carcass here (caller falls through to farming). The job advances
+ *  the game clock like foraging + the medical tick; the meat lands
+ *  in the bag on the raw_meat 2-day spoil clock (addItem records
+ *  the day) and cooks through the existing recipes. */
+export function tryButcherInteract3D(ctx: InteractCtx): boolean {
+  const host = ctx.butcher;
+  if (!host || host.blocked()) return false;
+  const c = host.nearestCarcass();
+  if (!c) return false;
+  const tool = findButcherTool3D((id) => ctx.countItem(id) > 0);
+  if (!tool) {
+    host.toast('🔪 Cần dao sắc để xẻ thịt — mang theo Katana hoặc Rìu cứu hỏa!');
+    return true;
+  }
+  const mins = ANIMALS3D.butcherMinutes[c.kind];
+  const y = butcherYield3D(c.kind);
+  host.advanceClock(mins);
+  if (host.advanceMedical(mins)) { host.gameOver('☣️ Chết vì nhiễm Knox trong lúc xẻ thịt'); host.persist(); return true; }
+  host.removeCarcass(c.id);
+  host.addItem('raw_meat', y.meat);
+  host.addItem(y.hideId, y.hide);
+  if (y.sinew > 0) host.addItem('sinew', y.sinew);
+  if (y.bones > 0) host.addItem('bone', y.bones);
+  host.addSurvivalXp(ANIMALS3D.xpPerButcher);
+  host.chime();
+  host.toast(`🔪 Xẻ thịt ${ANIMAL_NAME_3D[c.kind]}: ${butcherYieldText3D(c.kind)}`);
+  host.persist();
+  return true;
+}
+
+/** Đăng ký entry 'butcher' vào registry [E] (gọi 1 lần ở boot
+ *  trong main3d.ts, thay cho entry inline cũ trong
+ *  registerAllInteracts). Priority 88, radius
+ *  ANIMALS3D.butcherReach, group 'terrain' — sau thùng mưa (85),
+ *  trước lửa trại (89). */
+export function registerButcherInteracts(): void {
+  registerInteract({
+    id: 'butcher', priority: 88, group: 'terrain', radius: ANIMALS3D.butcherReach,
+    find: (ctx) => {
+      const host = ctx.butcher;
+      if (!host) return null;
+      const c = host.nearestCarcass();
+      if (!c) return null;
+      return { id: `carcass:${c.id}`, dist: Math.hypot(c.x - ctx.px, c.z - ctx.pz), data: c };
+    },
+    prompt: (_t, ctx) => {
+      const cb = butcherPromptText3D(ctx);
+      return cb === '' ? null : cb;
+    },
+    canAct: () => true,
+    act: (_t, ctx) => { tryButcherInteract3D(ctx); },
+  });
 }

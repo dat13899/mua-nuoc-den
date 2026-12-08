@@ -72,7 +72,7 @@ const {
   trapBreaksAfterCatch3D, trapCatchChance3D, trapLabel3D,
   canPlaceTrapAt3D, newTrap3D, pickTrapAnimal3D, tickTrapDay,
   advanceTraps, snapshotTrapStore, trapsForZone, mergeTrapSave,
-  tryTrapInteract3D,
+  tryTrapInteract3D, tryForageInteract3D,
   COOK_RECIPES_3D, COOKING_ITEMS, SPOIL_DAYS_3D, SPOILABLE_IDS_3D,
   spoilStage3D,
 } = M;
@@ -444,9 +444,95 @@ const fullBonus = () => ({ siteBonus: 0.3, animalBonus: 0.15 });
     tryTrapInteract3D(w7.ctx) === true && w7.traps.length === 0 && (w7.inv.get('trap_snare') ?? 0) === 1, '');
 }
 
+// --- S6c2: tryForageInteract3D with a mock host ------------------------------
+// The moved [E] action runs in node against a fake world: inventory map,
+// clock/medical recorders, toast sink. Math.random is stubbed with a
+// fixed draw sequence for the find roll (restored after each test).
+{
+  const makeWorld = (over = {}) => {
+    const inv = new Map();
+    const toasts = [];
+    const clockCalls = [];
+    const medCalls = [];
+    const xpCalls = [];
+    const gameOvers = [];
+    let persisted = 0;
+    const host = {
+      isForageGround: (_x, _z) => over.forageGround ?? true,
+      survivalLevel: () => over.level ?? 1,
+      advanceClock: (mins) => { clockCalls.push(mins); },
+      advanceMedical: (mins) => { medCalls.push(mins); return over.medicalDeath ?? false; },
+      gameOver: (msg) => { gameOvers.push(msg); },
+      addItem: (id, qty) => {
+        if (over.addItemFail) return false;
+        inv.set(id, (inv.get(id) ?? 0) + qty);
+        return true;
+      },
+      addSurvivalXp: (n) => { xpCalls.push(n); },
+      chime: () => {},
+      toast: (m) => { toasts.push(m); },
+      persist: () => { persisted++; },
+      blocked: () => over.blocked ?? false,
+      driving: () => over.driving ?? false,
+    };
+    const ctx = {
+      px: 0, pz: 0, floor: 0, day: 1, gameMinutes: 600, nowMs: 0,
+      fishing: null, shiftHeld: false,
+      countItem: (id) => inv.get(id) ?? 0,
+      forage: host,
+    };
+    return { inv, toasts, clockCalls, medCalls, xpCalls, gameOvers, host, ctx, get persisted() { return persisted; } };
+  };
+  const withRandom = (seq, fn) => {
+    const real = Math.random;
+    Math.random = seqRng(seq);
+    try { return fn(); } finally { Math.random = real; }
+  };
+  // Day hour on forage ground: clock +30, medical tick +30, true.
+  const w1 = makeWorld();
+  check('S6c2 tryForageInteract3D: day forage advances clock + medical 30 min',
+    tryForageInteract3D(w1.ctx) === true && w1.clockCalls.join() === '30' && w1.medCalls.join() === '30', '');
+  // Not forage ground: nothing happens.
+  const w2 = makeWorld({ forageGround: false });
+  check('S6c2 tryForageInteract3D: not forage ground -> false, no clock advance',
+    tryForageInteract3D(w2.ctx) === false && w2.clockCalls.length === 0, '');
+  // Blocked world: nothing happens.
+  const w3 = makeWorld({ blocked: true });
+  check('S6c2 tryForageInteract3D: blocked world -> false',
+    tryForageInteract3D(w3.ctx) === false && w3.clockCalls.length === 0, '');
+  // Forced find (draw 0.1 < 50% chance, then 0.1 -> berries): item + XP.
+  const w4 = makeWorld();
+  const r4 = withRandom([0.1, 0.1, 0.5], () => tryForageInteract3D(w4.ctx));
+  check('S6c2 tryForageInteract3D: forced find adds berries + find XP',
+    r4 === true && (w4.inv.get('berries') ?? 0) >= 1 && w4.xpCalls.includes(FORAGE3D.xpPerFind) &&
+    w4.toasts.some((m) => m.includes('Hái được')), `${[...w4.inv.entries()]}`);
+  // Forced miss (draw 0.9 >= 50%): true, no item, toast says nothing found.
+  const w5 = makeWorld();
+  const r5 = withRandom([0.9], () => tryForageInteract3D(w5.ctx));
+  check('S6c2 tryForageInteract3D: forced miss -> true, no item, toast reports the chance',
+    r5 === true && w5.inv.size === 0 && w5.toasts.some((m) => m.includes('không tìm thấy gì')), '');
+  // Forced toxic mushroom (find, 0.5 -> mushroom branch, 0.1 < 15% toxic).
+  const w6 = makeWorld();
+  const r6 = withRandom([0.1, 0.5, 0.1], () => tryForageInteract3D(w6.ctx));
+  check('S6c2 tryForageInteract3D: forced toxic mushroom warns about poison',
+    r6 === true && (w6.inv.get('mushroom_toxic') ?? 0) >= 1 &&
+    w6.toasts.some((m) => m.includes('Nấm độc')), '');
+  // Medical tick kills (Knox): game over, no find roll.
+  const w7 = makeWorld({ medicalDeath: true });
+  check('S6c2 tryForageInteract3D: Knox death during forage -> game over',
+    tryForageInteract3D(w7.ctx) === true && w7.gameOvers.some((m) => m.includes('nhiễm Knox')) &&
+    w7.inv.size === 0, '');
+  // Bag full (addItem fails): still true, no find XP.
+  const w8 = makeWorld({ addItemFail: true });
+  const r8 = withRandom([0.1, 0.1, 0.5], () => tryForageInteract3D(w8.ctx));
+  check('S6c2 tryForageInteract3D: bag full -> true, no find XP',
+    r8 === true && !w8.xpCalls.includes(FORAGE3D.xpPerFind), '');
+}
+
 // --- wiring in the live game ---------------------------------------------------
 const main3d = readFileSync('src/renderer3d/main3d.ts', 'utf8');
 const forage3d = readFileSync('src/renderer3d/forage3d.ts', 'utf8');
+const farmingSrc = readFileSync('src/renderer3d/farming3d.ts', 'utf8'); // S6c2: farm/fishing entries live here
 const readme = readFileSync('README.md', 'utf8');
 const sliceBetween = (src, from, to) => {
   const a = src.indexOf(from);
@@ -467,10 +553,12 @@ check('wiring: toxic mushroom eaten raw always poisons (toxicMushroomEat3D)',
 check('wiring: registry routes traps (80), then farming (90), then foraging (95), then fishing-cast (100)',
   (() => {
     // S5: the trap entry lives in forage3d.ts (registerTrapInteracts),
-    // the other 24 stay in main3d.ts — merge both tables, sort by priority.
+    // S6c2: farm + fishing-cast live in farming3d.ts — merge all
+    // tables, sort by priority.
     const regPairs = [
       ...main3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
       ...forage3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+      ...farmingSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
     ].map((m) => [m[1], Number(m[2])]).sort((a, b) => a[1] - b[1]);
     const pri = (id) => regPairs.find(([i]) => i === id)?.[1] ?? -1;
     return pri('trap') === 80 && pri('farm') === 90 && pri('forage') === 95 && pri('fishing-cast') === 100;
@@ -483,12 +571,12 @@ check('wiring: S5 trap entry lives in forage3d.ts, registered at boot in main3d.
 check('wiring: autotest drives the trap through the real module action',
   main3d.includes('tryTrapInteract3D(buildInteractCtx())'), '');
 check('wiring: farm plot digging declines on forage ground (parks forage instead)',
-  sliceBetween(main3d, 'function tryFarmInteract()', 'function tryForageInteract()').includes('isOnForageGround(spot.x, spot.z)) return false'), '');
+  sliceBetween(farmingSrc, 'export function tryFarmInteract3D', 'export function registerFarmInteracts').includes('isForageGround(spot.x, spot.z)) return false'), '');
 check('wiring: forage advances the clock 30 game-minutes + medical tick',
-  sliceBetween(main3d, 'function tryForageInteract()', 'function tryBarrelInteract()').includes('FORAGE3D.minutes') &&
-  sliceBetween(main3d, 'function tryForageInteract()', 'function tryBarrelInteract()').includes('advanceMedical(FORAGE3D.minutes)'), '');
+  sliceBetween(forage3d, 'export function tryForageInteract3D', 'export function registerForageInteracts').includes('FORAGE3D.minutes') &&
+  sliceBetween(forage3d, 'export function tryForageInteract3D', 'export function registerForageInteracts').includes('advanceMedical(FORAGE3D.minutes)'), '');
 check('wiring: forage prompt shows on park/grass landuse',
-  /id: 'forage', priority: 95, group: 'terrain'/.test(main3d) && main3d.includes("prompt: () => '🌿 [E] Hái lượm (30 phút)'"), '');
+  /id: 'forage', priority: 95, group: 'terrain'/.test(forage3d) && forage3d.includes("prompt: () => '🌿 [E] Hái lượm (30 phút)'"), '');
 check('wiring: traps tick every frame on day change (tickTrapDays in animate)',
   main3d.includes('tickTrapDays();'), '');
 check('wiring: trap rolls on approach (checkTrapOnApproach in animate)',

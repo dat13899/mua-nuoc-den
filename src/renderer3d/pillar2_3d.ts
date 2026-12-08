@@ -16,6 +16,7 @@
 //    không có mùi xác); tỉ lệ báo động theo quận/khu cũng vậy.
 
 import type { LootStack } from './loot3d';
+import { registerInteract, type InteractCtx } from './interact3d';
 
 /** Nghề của zombie lúc còn sống — quyết định bảng loot xác. */
 export type CorpseRole = 'police' | 'medic' | 'civilian' | 'worker';
@@ -338,4 +339,130 @@ export function mergeAlarmSave(store: HouseAlarm3D[], list: unknown, fallbackZon
     });
   }
   return out;
+}
+
+// --- Corpse + alarm [E] entries (S6c2) ---------------------------------------
+// S6c2: entry 'corpse' + 'alarm' sống ở đây, đăng ký ở boot trong
+// main3d.ts (registerCorpseInteracts / registerAlarmInteracts) —
+// thay cho 2 entry inline trong registerAllInteracts() +
+// tryCorpseInteract() / trySilenceAlarm() cũ ở main3d.ts. Logic giữ
+// nguyên từng nhánh: lục xác (loot roll theo tuổi xác, mở modal
+// loot 1 lần như tủ) / tắt báo động đang hú ở bảng điều khiển.
+// Mọi thứ main3d sở hữu (xác/báo động trong quận, modal loot,
+// tên nhà) đi qua CorpseInteractHost / AlarmInteractHost gắn trên
+// InteractCtx — module này vẫn thuần, không import main3d, không
+// chạm DOM/THREE.
+
+/** Tên nghề tiếng Việt cho prompt lục xác. */
+export function corpseRoleLabel3D(role: CorpseRole): string {
+  return role === 'police' ? 'Công an' : role === 'medic' ? 'Y tế' : role === 'worker' ? 'Công nhân' : 'Dân thường';
+}
+
+/** Những gì logic lục xác cần từ thế giới game — main3d bind 1
+ *  lần ở boot (corpseHost) và gắn vào InteractCtx; check node dùng
+ *  mock host để chạy tryCorpseInteract3D mà không cần browser. */
+export interface CorpseInteractHost {
+  /** Xác zombie trong quận hiện tại (đã lọc hết hạn). */
+  corpses(): Corpse3D[];
+  /** Slug quận hiện tại. */
+  zoneSlug(): string;
+  /** Mở modal loot của xác (openLootModal ở main3d). */
+  openCorpse(c: Corpse3D): void;
+  /** [E] bị chặn hẳn: chưa có map. */
+  blocked(): boolean;
+}
+
+/** Hành động [E] lục xác zombie — dùng chung cho entry registry và
+ *  autotest (đường chạy thật). Trả true khi mở modal xác; false
+ *  khi không có xác nào trong tầm. */
+export function tryCorpseInteract3D(ctx: InteractCtx): boolean {
+  const host = ctx.corpse;
+  if (!host || host.blocked()) return false;
+  const c = nearestCorpse(host.corpses(), host.zoneSlug(), ctx.px, ctx.pz, ctx.day);
+  if (!c) return false;
+  c.loot = corpseLootForAge(c.loot, corpseAgeDays(c.dayDied, ctx.day));
+  host.openCorpse(c);
+  return true;
+}
+
+/** Đăng ký entry 'corpse' vào registry [E] (gọi 1 lần ở boot trong
+ *  main3d.ts, thay cho entry inline cũ trong registerAllInteracts).
+ *  Priority 96, radius CORPSE3D.reach, group 'container' — SAU
+ *  nông trại/hái lượm (90/95), TRƯỚC quăng cần (100). */
+export function registerCorpseInteracts(): void {
+  registerInteract({
+    id: 'corpse', priority: 96, group: 'container', radius: CORPSE3D.reach,
+    find: (ctx) => {
+      const host = ctx.corpse;
+      if (!host) return null;
+      const c = nearestCorpse(host.corpses(), host.zoneSlug(), ctx.px, ctx.pz, ctx.day);
+      if (!c) return null;
+      return { id: `corpse:${c.id}`, dist: Math.hypot(c.x - ctx.px, c.z - ctx.pz), data: c };
+    },
+    prompt: (_t, ctx) => {
+      const host = ctx.corpse;
+      if (!host) return null;
+      const c = nearestCorpse(host.corpses(), host.zoneSlug(), ctx.px, ctx.pz, ctx.day);
+      if (!c) return null;
+      const age = corpseAgeDays(c.dayDied, ctx.day);
+      const roleVi = corpseRoleLabel3D(c.role);
+      return `🧟 [E] Lục xác zombie (${roleVi} · chết ${age === 0 ? 'hôm nay' : `${age} ngày trước`}${age >= CORPSE3D.foodRotDay ? ' · đồ ăn đã ôi' : ''})`;
+    },
+    canAct: () => true,
+    act: (_t, ctx) => { tryCorpseInteract3D(ctx); },
+  });
+}
+
+/** Những gì logic tắt báo động cần từ thế giới game — main3d bind
+ *  1 lần ở boot (alarmHost) và gắn vào InteractCtx; check node dùng
+ *  mock host để chạy trySilenceAlarm3D mà không cần browser. */
+export interface AlarmInteractHost {
+  /** Báo động đang hú trong nhà người chơi đang đứng, null nếu không có. */
+  ringingAlarm(): HouseAlarm3D | null;
+  /** Tên hiển thị của nhà đang đứng (cho toast đã tắt). */
+  buildingName(): string;
+  chime(): void;
+  toast(msg: string): void;
+  /** syncHud + saveGame(true) sau khi tắt. */
+  persist(): void;
+}
+
+/** Tắt báo động ở bảng điều khiển trong nhà đang hú — dùng chung
+ *  cho entry registry và autotest (đường chạy thật). Trả true khi
+ *  tắt được 1 báo động; false khi không có báo động nào đang hú. */
+export function trySilenceAlarm3D(ctx: InteractCtx): boolean {
+  const host = ctx.alarm;
+  if (!host) return false;
+  const a = host.ringingAlarm();
+  if (!a) return false;
+  a.silenced = true;
+  a.ringingUntilAbsMin = null;
+  host.toast(`🔕 Đã tắt báo động ${host.buildingName()} ở bảng điều khiển.`);
+  host.chime();
+  host.persist();
+  return true;
+}
+
+/** Đăng ký entry 'alarm' vào registry [E] (gọi 1 lần ở boot trong
+ *  main3d.ts, thay cho entry inline cũ trong registerAllInteracts).
+ *  Priority 97, radius 0, group 'shelter' — ngay sau xác (96),
+ *  trước quăng cần (100). */
+export function registerAlarmInteracts(): void {
+  registerInteract({
+    id: 'alarm', priority: 97, group: 'shelter', radius: 0,
+    find: (ctx) => {
+      const host = ctx.alarm;
+      if (!host) return null;
+      const a = host.ringingAlarm();
+      return a ? { id: 'alarm', dist: 0, data: a } : null;
+    },
+    prompt: (_t, ctx) => {
+      const host = ctx.alarm;
+      if (!host) return null;
+      if (!host.ringingAlarm()) return null;
+      return `🚨 [E] Tắt báo động ${host.buildingName()} (đang hú — zombie đang kéo về!)`;
+    },
+    canAct: () => true,
+    act: (_t, ctx) => { trySilenceAlarm3D(ctx); },
+  });
 }

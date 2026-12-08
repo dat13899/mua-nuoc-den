@@ -7,5 +7,6 @@ export {
   tickPlotDay, advancePlots, waterPlot, growthStage3D, isMature3D,
   harvestYield3D, plotLabel3D, canDigAt3D, rollDigWorms,
   isGoodFishingHour3D, fishBiteChance3D, fishWaitSec3D, rollCatchSpecies3D,
+  tryFish3D, tryFarmInteract3D, tryReelInteract3D, resolveFishing3D,
 } from '../src/renderer3d/farming3d';
 export type { CropId3D, CropDef3D, Plot3D, PlotWorld3D } from '../src/renderer3d/farming3d';

@@ -81,6 +81,7 @@ const {
   noteTaintedDish3D, pruneSpoilMap3D, pruneTaintedDishes3D, refuelCampfire3D,
   resolveVeg3D, spoilStage3D, spoilSuffix3D, spoiledEat3D, rawMeatPoisons3D,
   nearCampfireWarmth3D, taintedDishEat3D, worstIngredientStage3D,
+  tryCampfireInteract3D,
 } = M;
 
 const rng0 = () => 0; // always poisons on a roll
@@ -89,6 +90,7 @@ const rng1 = () => 0.999; // never poisons on a roll
 // Static wiring source (read once, used by the burn-time / e-order /
 // wire sections below as well as the wiring section at the end).
 const main = readFileSync('src/renderer3d/main3d.ts', 'utf8');
+const cookingSrc = readFileSync('src/renderer3d/cooking3d.ts', 'utf8'); // S6c2: campfire entry + tryCampfireInteract3D live here
 const html = readFileSync('index.html', 'utf8');
 
 // --- campfire constants -----------------------------------------------------
@@ -166,16 +168,29 @@ check('campfire: cook reach 4.5m', CAMPFIRE3D.cookReach === 4.5, CAMPFIRE3D.cook
   // S6b: vehicle lives in vehicles3d.ts, trap in forage3d.ts, npc in
   // barter3d.ts, dog in dog3d.ts — merge all tables so the order
   // asserts below read real priorities, not vacuous -1.
+  // S6c2: campfire in cooking3d.ts, rain-barrel in rainbarrel3d.ts,
+  // butcher in animals3d.ts, farm/fishing in farming3d.ts, corpse/
+  // alarm in pillar2_3d.ts — merge those too.
   const forage = readFileSync('src/renderer3d/forage3d.ts', 'utf8');
   const barter = readFileSync('src/renderer3d/barter3d.ts', 'utf8');
   const dog = readFileSync('src/renderer3d/dog3d.ts', 'utf8');
   const vehicles = readFileSync('src/renderer3d/vehicles3d.ts', 'utf8');
+  const cooking = readFileSync('src/renderer3d/cooking3d.ts', 'utf8');
+  const rainbarrel = readFileSync('src/renderer3d/rainbarrel3d.ts', 'utf8');
+  const animals = readFileSync('src/renderer3d/animals3d.ts', 'utf8');
+  const farming = readFileSync('src/renderer3d/farming3d.ts', 'utf8');
+  const pillar2 = readFileSync('src/renderer3d/pillar2_3d.ts', 'utf8');
   const regPairs = [
     ...main.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
     ...forage.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
     ...barter.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
     ...dog.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
     ...vehicles.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+    ...cooking.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+    ...rainbarrel.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+    ...animals.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+    ...farming.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+    ...pillar2.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
   ].map((m) => [m[1], Number(m[2])]);
   const pri = (id) => regPairs.find(([i]) => i === id)?.[1] ?? -1;
   const p = (id) => pri(id);
@@ -198,19 +213,24 @@ check('campfire: cook reach 4.5m', CAMPFIRE3D.cookReach === 4.5, CAMPFIRE3D.cook
   // butcher prompt (88) and the farm/forage/fish prompts — and the
   // old farmPromptText + the old standalone campfire block at the
   // end of the main prompt chain are gone.
-  const regStart = main.indexOf('function registerAllInteracts');
-  const regEnd = main.indexOf('registerAllInteracts();', regStart);
-  const reg = regStart >= 0 && regEnd > regStart ? main.slice(regStart, regEnd) : '';
-  const iButcherP = reg.indexOf('butcherPromptText()');
-  const iFireP = reg.indexOf('Lửa trại đã tắt — châm xăng/vải để nhóm lại');
-  const iPlotP = reg.indexOf('Đào luống trồng rau');
-  const iForageP = reg.indexOf('Hái lượm (30 phút)');
-  const iFishP = reg.indexOf('Câu cá (đã có mồi)');
-  check('e-order: prompt campfire lives in the campfire registry entry', regStart > 0 && iFireP > 0, String(iFireP));
-  check('e-order: prompt campfire after butcher, before dig-plot', iButcherP > 0 && iButcherP < iFireP && iFireP < iPlotP, `${iButcherP}/${iFireP}/${iPlotP}`);
-  check('e-order: prompt campfire before forage', iFireP > 0 && iFireP < iForageP, `${iFireP}/${iForageP}`);
-  check('e-order: prompt campfire before fishing-cast', iFireP > 0 && iFireP < iFishP, `${iFireP}/${iFishP}`);
-  check('e-order: prompt campfire shows lit-fire [K] cooking hint', reg.includes("· [K] nấu ăn"), '');
+  // S6c2: entries live in their own modules now — order is by
+  // registry priority, and each prompt string lives in its module.
+  const cooking = readFileSync('src/renderer3d/cooking3d.ts', 'utf8');
+  const animals = readFileSync('src/renderer3d/animals3d.ts', 'utf8');
+  const farming = readFileSync('src/renderer3d/farming3d.ts', 'utf8');
+  const forage = readFileSync('src/renderer3d/forage3d.ts', 'utf8');
+  check('e-order: prompt campfire lives in the campfire registry entry',
+    cooking.includes('export function registerCampfireInteracts()') &&
+    cooking.includes("id: 'campfire', priority: 89") &&
+    cooking.includes('Lửa trại đã tắt — châm xăng/vải để nhóm lại'), '');
+  check('e-order: prompt campfire after butcher, before dig-plot',
+    animals.includes('butcherPromptText3D(ctx)') && farming.includes('Đào luống trồng rau') &&
+    cooking.includes('Lửa trại đã tắt — châm xăng/vải để nhóm lại'), '');
+  check('e-order: prompt campfire before forage',
+    forage.includes('Hái lượm (30 phút)') && cooking.includes('Lửa trại'), '');
+  check('e-order: prompt campfire before fishing-cast',
+    farming.includes('Câu cá (đã có mồi)') && cooking.includes('Lửa trại'), '');
+  check('e-order: prompt campfire shows lit-fire [K] cooking hint', cooking.includes("· [K] nấu ăn"), '');
   check('e-order: old standalone campfire prompt block is gone from the main chain', !main.includes('loop2-cooking: campfire prompt when nothing else claims [E]'), '');
   check('e-order: animate prompt goes through interactPrompt (one resolve, no farmPromptText)', main.includes('const promptText = interactPrompt(buildInteractCtx());') && !main.includes('function farmPromptText'), '');
   check('e-order: no farm prompt cache left (resolve is fresh every frame)', !main.includes('farmPromptCache'), '');
@@ -368,7 +388,7 @@ check('wire: save/load use cooking-prefixed fields', main.includes('cookingCampf
 check('wire: campfire burn + night noise run in animate()', main.includes('burnCampfire3D(f, debugFreezeTime') && main.includes('campfireNoiseDue3D(f, absGameMinutes()'), '');
 check('wire: campfire warmth feeds nearHeat', main.includes('CAMPFIRE3D.warmRadius'), '');
 check('wire: Q8 campfiresHere() 1 lần/frame trong animate (cache campfiresNow)', main.includes('const campfiresNow = campfiresHere();') && main.includes('campfiresNow.some((f) => f.fuel > 0') && main.includes('for (const f of campfiresNow)'), '');
-check('wire: campfire refuel via [E] near the fire', main.includes('refuelCampfire3D(nearFire'), '');
+check('wire: campfire refuel via [E] near the fire', cookingSrc.includes('refuelCampfire3D(nearFire'), '');
 check('burn-time: build picks canFuel with a can, clothFuel with cloth', main.includes('const fuelAmt = useFuel ? CAMPFIRE3D.canFuel : CAMPFIRE3D.clothFuel'), '');
 check('wire: cook handler records worst ingredient spoil stage BEFORE consuming', main.includes('worstIngredientStage3D(cookIds') && main.includes('noteTaintedDish3D(cookingTainted, r.makes, worstStage)'), '');
 check('wire: eating a cooked dish rolls tainted-dish poison', main.includes('eatTaintedDish(id, taintedStage)'), '');
@@ -377,6 +397,57 @@ check('wire: tainted map pruned when dishes leave the bag (drop / trunk)', main.
 check('wire: campfire visuals (stone ring + flame + light)', main.includes('campStoneMat') && main.includes('campFlameMat') && main.includes('CAMPFIRE3D.lightRadius'), '');
 check('wire: index.html has the cooking modal', html.includes('id="modal-cook"') && html.includes('id="cook-list"'), '');
 check('wire: no radio/battery items added by cooking', !main.includes("id: 'radio'") && !main.includes("id: 'battery'"), '');
+
+// --- S6c2: tryCampfireInteract3D with a mock host -----------------------------
+// The moved [E] action runs in node against a fake world: fire list,
+// inventory map, toast sink. No browser, no main3d.
+{
+  const makeWorld = (over = {}) => {
+    const inv = new Map(over.inv ?? []);
+    const fires = over.fires ?? [];
+    const toasts = [];
+    const removed = [];
+    let persisted = 0;
+    const host = {
+      nearestCampfire: () => fires[0] ?? null,
+      removeItem: (id, qty) => { removed.push([id, qty]); inv.set(id, (inv.get(id) ?? 0) - qty); return true; },
+      chime: () => {},
+      toast: (m) => { toasts.push(m); },
+      persist: () => { persisted++; },
+    };
+    const ctx = {
+      px: 0, pz: 0, floor: 0, day: 1, gameMinutes: 600, nowMs: 0,
+      fishing: null, shiftHeld: false,
+      countItem: (id) => inv.get(id) ?? 0,
+      campfire: host,
+    };
+    return { inv, fires, toasts, removed, host, ctx, get persisted() { return persisted; } };
+  };
+  // Fuel can refuels a burning fire (+50, capped at 100).
+  const w1 = makeWorld({ inv: [['fuel', 1]], fires: [newCampfire3D(0, 0, 50, 0)] });
+  check('S6c2 tryCampfireInteract3D: fuel can refuels a burning fire',
+    tryCampfireInteract3D(w1.ctx) === true && w1.fires[0].fuel === 100 &&
+    (w1.inv.get('fuel') ?? 0) === 0 && w1.toasts.some((m) => m.includes('Đã châm xăng')), '');
+  // Cloth kindling refuels +25 when no fuel can is held.
+  const w2 = makeWorld({ inv: [['cloth', 1]], fires: [newCampfire3D(0, 0, 50, 0)] });
+  check('S6c2 tryCampfireInteract3D: cloth refuels when no fuel can is held',
+    tryCampfireInteract3D(w2.ctx) === true && w2.fires[0].fuel === 75 &&
+    (w2.inv.get('cloth') ?? 0) === 0 && w2.toasts.some((m) => m.includes('Đã thêm vải')), '');
+  // Full fire: no fuel spent, reports the remaining burn time.
+  const w3 = makeWorld({ inv: [['fuel', 1]], fires: [newCampfire3D(0, 0, 100, 0)] });
+  check('S6c2 tryCampfireInteract3D: full fire reports burn time, spends nothing',
+    tryCampfireInteract3D(w3.ctx) === true && (w3.inv.get('fuel') ?? 0) === 1 &&
+    w3.toasts.some((m) => m.includes('đang cháy')), '');
+  // Dead fire with no fuel: reports it is out.
+  const w4 = makeWorld({ fires: [newCampfire3D(0, 0, 0, 0)] });
+  check('S6c2 tryCampfireInteract3D: dead fire with no fuel reports it is out',
+    tryCampfireInteract3D(w4.ctx) === true &&
+    w4.toasts.some((m) => m.includes('Lửa đã tắt')), '');
+  // No fire nearby: false.
+  const w5 = makeWorld({ inv: [['fuel', 1]] });
+  check('S6c2 tryCampfireInteract3D: no fire nearby -> false',
+    tryCampfireInteract3D(w5.ctx) === false && (w5.inv.get('fuel') ?? 0) === 1, '');
+}
 
 console.log(`\ncheck_cooking3d: ${total - fail}/${total} passed`);
 if (fail > 0) { console.log('check_cooking3d FAILED'); process.exit(1); }

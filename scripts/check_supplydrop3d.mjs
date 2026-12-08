@@ -42,6 +42,7 @@ const {
   mergeSupplyDropSave, nearestUnopenedCrate, newSupplyDropCrate,
   openSupplyDrop, pickSupplyDropSpot, isValidDropSpot,
   unopenedCountForZone, supplyDropWillHappen, rollSupplyDropLoot,
+  trySupplyCrateInteract3D,
   RADIO3D, buildBroadcastText, freshRadio3d, heliWillFly,
   pickBroadcastKind, projectDots, projectZombieDots,
 } = m;
@@ -241,28 +242,61 @@ assert(!supplyDropWillHappen(1), 'no supply drop on day 1 (no heli before day 2)
   // and handler read the same table, so they cannot diverge.
   // S6a: container lives in loot3d.ts, door in build3d.ts — merge
   // all tables like check_prompt3d.mjs does.
+  // S6c2: supply-crate lives in supplydrop3d.ts — merge it too.
   const loot3d = readFileSync('src/renderer3d/loot3d.ts', 'utf8');
   const build3d = readFileSync('src/renderer3d/build3d.ts', 'utf8');
+  const supplydrop3d = readFileSync('src/renderer3d/supplydrop3d.ts', 'utf8');
   const regPairs = [
     ...main.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
     ...loot3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
     ...build3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+    ...supplydrop3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
   ].map((m) => [m[1], Number(m[2])]).sort((a, b) => a[1] - b[1]);
   const pri = (id) => regPairs.find(([i]) => i === id)?.[1] ?? -1;
   assert(pri('container') === 40 && pri('supply-crate') === 45 && pri('door') === 50, '[E] order must be container (40) -> supply crate (45) -> door (50)');
-  assert(main.includes("openLootModal(`supplydrop:${nearCrate.id}`"), '[E] on a crate must open the loot modal with the crate loot (1-time, like a container)');
+  assert(main.includes("openLootModal(`supplydrop:${c.id}`"), '[E] on a crate must open the loot modal with the crate loot (1-time, like a container)');
   // Prompt dùng chung 1 resolve: text thùng nằm trong entry
   // supply-crate (priority 45), giữa container (40) và door (50).
   // S6a: container/door entries moved out of main3d — order is by
   // registry priority now, not by text position in main3d.
   assert(pri('container') < pri('supply-crate') && pri('supply-crate') < pri('door'), 'registry order must be container -> crate -> door');
-  assert(main.includes('Mở thùng tiếp tế trực thăng'), 'prompt must offer [E] to open the supply crate');
+  assert(supplydrop3d.includes('Mở thùng tiếp tế trực thăng'), 'prompt must offer [E] to open the supply crate');
   assert(main.includes('SUPPLYDROP3D.dropNoiseRadius') && main.includes('alertZombies(spot.x, spot.z'), 'dropping a crate must alert zombies to the drop point');
   assert(main.includes('crate-dots') && main.includes('crateDotEls') && main.includes('projectDots(crateSources'), 'map [M] must render yellow crate dots via the shared projector');
   // Test supplydrop lia camera map tới thùng trước khi đọc dấu
   // vàng (map mặc định lấy tâm hồ quận, thùng rơi tới 250m nên có
   // thể ngoài khung — không lia thì test flake theo điểm rơi).
   assert(main.includes('cam.targetX = crate.x') && main.includes('cam.targetZ = crate.z'), 'autotestSupplyDrop must pan the map camera to the crate before reading the yellow dot');
+  // S6c2: trySupplyCrateInteract3D with a mock host (node, no browser).
+  {
+    const mkCtx = (host) => ({
+      px: 0, pz: 0, floor: 0, day: 1, gameMinutes: 600, nowMs: 0,
+      fishing: null, shiftHeld: false, countItem: () => 0, supplyCrate: host,
+    });
+    const crate = { id: 3, x: 1, z: 0, area: 'Hoàng Cầu', loot: [{ id: 'ammo9', qty: 15 }] };
+    const opened = [];
+    const ctx1 = mkCtx({
+      nearestCrate: () => crate,
+      openCrate: (c) => { opened.push(c.id); },
+      blocked: () => false,
+    });
+    assert(trySupplyCrateInteract3D(ctx1) === true && opened.join() === '3',
+      'S6c2: trySupplyCrateInteract3D opens the loot modal for the nearest unopened crate');
+    const ctx2 = mkCtx({
+      nearestCrate: () => null,
+      openCrate: (c) => { opened.push(c.id); },
+      blocked: () => false,
+    });
+    assert(trySupplyCrateInteract3D(ctx2) === false && opened.length === 1,
+      'S6c2: no unopened crate nearby -> false');
+    // No host on the ctx (entry not wired): false. There is no
+    // blocked() gate here by design — the old inline act had none
+    // either; nearestSupplyDrop() returns null with no map, and
+    // tryInteractE itself gates on !currentMap before resolve.
+    const ctx3 = mkCtx(undefined);
+    assert(trySupplyCrateInteract3D(ctx3) === false && opened.length === 1,
+      'S6c2: no supplyCrate host on the ctx -> false');
+  }
   assert(main.includes("supplyDropArea: ZONES["), 'radio tick must pass the zone name so the broadcast can name the drop area');
   assert(count(main, 'refreshSupplyDropVisuals()') >= 3, 'crate visuals must refresh on drop, loadZone and new game');
   assert(html.includes('id="crate-dots"') && html.includes('.crate-dot'), 'index.html must have the #crate-dots layer and .crate-dot (yellow) style');

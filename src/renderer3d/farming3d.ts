@@ -1,6 +1,7 @@
 // Nông trại + câu cá sâu cho bản 3D (loop1-farming) — pure module, no
 // DOM, no three.js, so node checks can bundle it directly.
 //
+import { registerInteract, type InteractCtx } from './interact3d';
 // Số liệu gốc từ bản 2D cũ (đã xóa), ghi rõ chỗ nào khác:
 // - 4 loại cây y hệt 2D: bắp cải 7 ngày, cà rốt 10, khoai tây 12,
 //   cà chua 14; yield 2-3 / 2-4 / 2-4 / 2-3.
@@ -256,4 +257,313 @@ export function rollCatchSpecies3D(survivalLevel: number, rng: () => number): st
   if (survivalLevel >= 4 && r < 0.25) return 'Cá trê';
   if (survivalLevel >= 2 && r < 0.55) return 'Cá chép';
   return r < 0.5 ? 'Cá rô' : 'Cá diếc';
+}
+
+// --- Fishing [E] entries (S6c2) ---------------------------------------------
+// S6c2: entry 'fishing-reel' + 'fishing-cast' sống ở đây, đăng ký
+// ở boot trong main3d.ts (registerFishingInteracts) — thay cho 2
+// entry inline trong registerAllInteracts() + tryFish() /
+// tryReelInteract() / resolveFishing() cũ ở main3d.ts. Logic giữ
+// nguyên từng nhánh: quăng cần mất mồi ngay lúc quăng, chờ theo
+// cấp Sinh tồn, cắn câu roll theo GIỜ QUĂNG (không phải giờ resolve
+// — xem ghi chú trong tryFish3D). Mọi thứ main3d sở hữu (trạng thái
+// cần câu, bờ nước, túi đồ, đồng hồ game) đi qua
+// FishingInteractHost gắn trên InteractCtx — module này vẫn thuần,
+// không import main3d, không chạm DOM/THREE.
+
+/** Một lần quăng cần đang chờ cá cắn — snapshot giờ quăng để
+ *  roll cắn câu (xem tryFish3D). */
+export interface FishingLine3D {
+  startedAt: number;
+  waitMs: number;
+  x: number;
+  z: number;
+  hour: number;
+}
+
+/** Những gì logic câu cá cần từ thế giới game — main3d bind 1 lần
+ *  ở boot (fishingHost) và gắn vào InteractCtx; check node dùng
+ *  mock host để chạy tryFish3D / resolveFishing3D mà không cần
+ *  browser. */
+export interface FishingInteractHost {
+  /** Cần câu đang quăng (null khi chưa quăng). */
+  fishing(): FishingLine3D | null;
+  /** Đặt / hủy trạng thái cần câu (quăng cần, thu cần, resolve). */
+  setFishing(f: FishingLine3D | null): void;
+  /** Người chơi có đứng sát bờ hồ (8 hướng × 7m) không? */
+  isNearWater(): boolean;
+  /** Cấp Sinh tồn hiệu dụng (đã tính nghề). */
+  survivalLevel(): number;
+  /** Vị trí người chơi lúc quăng (cần câu cắm ở đó). */
+  playerPos(): { x: number; z: number };
+  addItem(id: string, qty: number): boolean;
+  removeItem(id: string, qty: number): boolean;
+  addSurvivalXp(n: number): void;
+  chime(): void;
+  toast(msg: string): void;
+  syncHud(): void;
+  /** syncHud + saveGame(true) sau khi câu xong / cá cắn. */
+  persist(): void;
+  /** [E] bị chặn hẳn: chưa có map / đã chết / đang lái xe. */
+  blocked(): boolean;
+}
+
+/** Quăng cần câu — dùng chung cho entry registry và nút [🎣] trong
+ *  modal hành động (đường chạy thật). Trả true khi hành động chạy
+ *  (quăng / thu cần / báo thiếu mồi / báo xa bờ); false khi bị
+ *  chặn (chưa có map / đã chết / đang lái xe) hoặc không có host. */
+export function tryFish3D(ctx: InteractCtx): boolean {
+  const host = ctx.fish;
+  if (!host || host.blocked()) return false;
+  // Pressing again while a line is out reels it in (cancel).
+  if (host.fishing()) { host.setFishing(null); host.toast('🎣 Thôi câu cá.'); host.syncHud(); return true; }
+  if (!host.isNearWater()) { host.toast('🎣 Hãy đứng sát bờ hồ để câu cá!'); return true; }
+  if (ctx.countItem('worm') <= 0) { host.toast('🎣 Cần Giun làm mồi! Đào luống [E] có thể tìm thấy giun, hoặc lục tủ.'); return true; }
+  // Zomboid-faithful: the bait is gone the moment the line goes in,
+  // even if nothing bites.
+  host.removeItem('worm', 1);
+  const waitMs = fishWaitSec3D(host.survivalLevel(), Math.random) * 1000;
+  // loop3-fishing: snapshot the CAST hour — the bite roll in
+  // resolveFishing3D uses this, not the hour at resolve time. The
+  // game clock runs 4 game-min per real second, so a Lv.1 cast
+  // waits 14-20s = ~1 game-hour: rolling at resolve time silently
+  // dropped the +20% dawn/dusk bonus for casts in the last hour of
+  // each window (07:xx / 19:xx resolved outside it ~99% of the
+  // time — measured 0.8% / 0.7% kept the bonus).
+  const p = host.playerPos();
+  host.setFishing({ startedAt: ctx.nowMs, waitMs, x: p.x, z: p.z, hour: Math.floor(ctx.gameMinutes / 60) % 24 });
+  host.toast('🎣 Đã quăng cần — chờ cá cắn câu... (đừng di chuyển!)');
+  host.syncHud();
+  return true;
+}
+
+/** Resolve a finished cast: bite roll by hour + Survival level. */
+export function resolveFishing3D(ctx: InteractCtx): void {
+  const host = ctx.fish;
+  if (!host) return;
+  const f = host.fishing();
+  host.setFishing(null);
+  if (!f) return;
+  // loop3-fishing: bite chance by the CAST hour (f.hour), not the
+  // resolve hour — see tryFish3D.
+  const hour = f.hour;
+  if (Math.random() < fishBiteChance3D(hour, host.survivalLevel())) {
+    const species = rollCatchSpecies3D(host.survivalLevel(), Math.random);
+    if (host.addItem('fish', 1)) {
+      host.addSurvivalXp(FISHING3D.xpPerCatch);
+      host.chime();
+      host.toast(`🎣 Câu được +1 ${species}! Nướng lên trong [K] để ăn.`);
+    }
+  } else {
+    host.addSurvivalXp(5);
+    host.toast('🎣 Cá không cắn câu... thử lại lúc bình minh/hoàng hôn nhé.');
+  }
+  host.persist();
+}
+
+/** [E] thu cần câu đang quăng (line đã ra) — hủy câu, không mất
+ *  mồi (mồi đã mất lúc quăng, xem tryFish3D). */
+export function tryReelInteract3D(ctx: InteractCtx): boolean {
+  const host = ctx.fish;
+  if (!host || !host.fishing()) return false;
+  host.setFishing(null); host.toast('🎣 Thôi câu cá.'); host.syncHud(); return true;
+}
+
+/** Đăng ký entry 'fishing-reel' + 'fishing-cast' vào registry [E]
+ *  (gọi 1 lần ở boot trong main3d.ts, thay cho 2 entry inline cũ
+ *  trong registerAllInteracts). Priority 60 (reel — line đã ra
+ *  thắng mọi thứ phía dưới) và 100 (cast — entry cuối cùng, LUÔN
+ *  khớp fallback: handler cũ gọi tryFish() vô điều kiện ở cuối —
+ *  không gần nước thì toast, không có mồi thì toast). Prompt
+ *  quăng cần chỉ hiện khi gần nước (null ngoài bờ hồ → không hiện
+ *  prompt). */
+export function registerFishingInteracts(): void {
+  registerInteract({
+    id: 'fishing-reel', priority: 60, group: 'terrain', radius: 0,
+    find: (ctx) => (ctx.fishing ? { id: 'fishing-reel', dist: 0 } : null),
+    prompt: (_t, ctx) => (ctx.fishing
+      ? `🎣 Đang câu... ${Math.min(99, Math.floor(((ctx.nowMs - ctx.fishing.startedAt) / ctx.fishing.waitMs) * 100))}% — đứng yên!`
+      : null),
+    canAct: () => true,
+    act: (_t, ctx) => { tryReelInteract3D(ctx); },
+  });
+  registerInteract({
+    id: 'fishing-cast', priority: 100, group: 'terrain', radius: 0,
+    find: () => ({ id: 'fishing-cast', dist: 0 }),
+    prompt: (_t, ctx) => {
+      const host = ctx.fish;
+      if (!host || !host.isNearWater()) return null;
+      return ctx.countItem('worm') > 0 ? '🎣 [E] Câu cá (đã có mồi)' : '🎣 [E] Câu cá (cần Giun làm mồi)';
+    },
+    canAct: () => true,
+    act: (_t, ctx) => { tryFish3D(ctx); },
+  });
+}
+
+// --- Farm [E] entry (S6c2) --------------------------------------------------
+// S6c2: entry 'farm' sống ở đây, đăng ký ở boot trong main3d.ts
+// (registerFarmInteracts) — thay cho entry inline trong
+// registerAllInteracts() + tryFarmInteract() cũ ở main3d.ts.
+// Logic giữ nguyên từng nhánh: dọn luống chết / gieo hạt (bắp cải
+// trước) / thu hoạch (+1 Dân dã) / tưới / đào luống mới (đào được
+// giun). Mọi thứ main3d sở hữu (luống đã đào, điểm đào, đất hái
+// lượm, túi đồ, visual) đi qua FarmInteractHost gắn trên
+// InteractCtx — module này vẫn thuần, không import main3d, không
+// chạm DOM/THREE.
+
+/** Những gì logic nông trại cần từ thế giới game — main3d bind 1
+ *  lần ở boot (farmHost) và gắn vào InteractCtx; check node dùng
+ *  mock host để chạy tryFarmInteract3D mà không cần browser. */
+export interface FarmInteractHost {
+  /** Luống gần nhất trong tầm maxD, null nếu không có. */
+  nearestPlot(maxD: number): Plot3D | null;
+  /** Điểm đào luống trước mặt người chơi (chân người chơi). */
+  digSpot(): { x: number; z: number };
+  /** (x, z) có phải đất hái lượm (cỏ/công viên) không? */
+  isForageGround(x: number, z: number): boolean;
+  /** Đào luống ở (x, z) có hợp lệ không? */
+  placeCheck(x: number, z: number): { ok: boolean; reason: string };
+  /** Gỡ luống đã dọn khỏi danh sách live. */
+  removePlot(p: Plot3D): void;
+  /** Thêm luống mới đào vào danh sách live. */
+  addPlot(p: Plot3D): void;
+  /** Luống đổi trạng thái: bump farmVersion + refresh visual. */
+  plotChanged(): void;
+  /** Người chơi có trait id không (vd 'outdoorsman' +1 thu hoạch). */
+  hasTrait(id: string): boolean;
+  /** Cấp Sinh tồn hiệu dụng (đã tính nghề). */
+  survivalLevel(): number;
+  addItem(id: string, qty: number): boolean;
+  removeItem(id: string, qty: number): boolean;
+  addSurvivalXp(n: number): void;
+  chime(): void;
+  toast(msg: string): void;
+  /** syncHud + saveGame(true) sau mỗi hành động đổi state. */
+  persist(): void;
+  /** [E] bị chặn hẳn: chưa có map / đã chết. */
+  blocked(): boolean;
+  /** Slug quận hiện tại (ghi lên luống mới đào). */
+  zoneSlug(): string;
+}
+
+/** Farming [E] action — dùng chung cho entry registry và autotest
+ *  (đường chạy thật). Returns true when a plot was in reach (the
+ *  action ran or reported why it could not) or a new plot was dug;
+ *  false when there is nothing farmable here (caller falls through
+ *  to fishing). */
+export function tryFarmInteract3D(ctx: InteractCtx): boolean {
+  const host = ctx.farm;
+  if (!host || host.blocked()) return false;
+  const p = host.nearestPlot(2.8);
+  if (p) {
+    if (p.dead) {
+      host.removePlot(p);
+      host.plotChanged();
+      host.toast('🌱 Đã dọn luống cây chết.');
+      host.persist();
+      return true;
+    }
+    if (!p.crop) {
+      // Plant the first seed type in the bag (cabbage first).
+      for (const cid of CROP_IDS_3D) {
+        const seedId = CROPS3D[cid].seedId;
+        if (ctx.countItem(seedId) > 0) {
+          host.removeItem(seedId, 1);
+          p.crop = cid; p.progress = 0; p.dryDays = 0;
+          host.plotChanged();
+          host.addSurvivalXp(10);
+          host.toast(`🌱 Đã gieo ${CROPS3D[cid].name} — chín sau ${CROPS3D[cid].growthDays} ngày, nhớ tưới nước!`);
+          host.persist();
+          return true;
+        }
+      }
+      host.toast('🌱 Cần Hạt giống trong túi để gieo — lục tủ hoặc tìm quanh nhà!');
+      return true;
+    }
+    if (isMature3D(p)) {
+      const cropId = p.crop!;
+      const crop = CROPS3D[cropId];
+      // loop2-content: Dân dã thu hoạch thêm +1 (ngoài bonus cấp Sinh tồn).
+      const qty = harvestYield3D(cropId, Math.random, host.survivalLevel())
+        + (host.hasTrait('outdoorsman') ? 1 : 0);
+      if (host.addItem(crop.foodId, qty)) {
+        host.addSurvivalXp(20);
+        host.chime();
+        host.toast(`🌱 Thu hoạch +${qty} ${crop.name}!`);
+        p.crop = null; p.progress = 0; p.water = 20; p.dryDays = 0;
+        host.plotChanged();
+        host.persist();
+      }
+      return true;
+    }
+    if (p.water >= 100) {
+      host.toast('💧 Đất đã đủ ẩm, chưa cần tưới.');
+      return true;
+    }
+    if (ctx.countItem('water_bottle') <= 0) {
+      host.toast('💧 Cần Chai nước suối trong túi để tưới!');
+      return true;
+    }
+    host.removeItem('water_bottle', 1);
+    const w = waterPlot(p);
+    host.plotChanged();
+    host.addSurvivalXp(5);
+    host.toast(`💧 Đã tưới luống ${CROPS3D[p.crop!].name} (nước ${Math.round(w)}%)`);
+    host.persist();
+    return true;
+  }
+  const spot = host.digSpot();
+  // loop4-forage: inside a park/grass polygon [E] forages instead of
+  // digging — a public park is for foraging, farm plots go on the
+  // verges/yards outside it (canDigAt still allows those). Existing
+  // plots inside a park (dug before this change) still work: the
+  // nearestPlot branch above already handled them.
+  if (host.isForageGround(spot.x, spot.z)) return false;
+  if (!host.placeCheck(spot.x, spot.z).ok) return false;
+  const plot = freshPlot3D(spot.x, spot.z);
+  plot.zone = host.zoneSlug();
+  host.addPlot(plot);
+  host.plotChanged();
+  host.addSurvivalXp(10);
+  const worms = rollDigWorms(Math.random);
+  if (worms > 0 && host.addItem('worm', worms)) {
+    host.chime();
+    host.toast(`🌱 Đã đào luống mới! Đào được +${worms} Giun làm mồi câu.`);
+  } else {
+    host.toast('🌱 Đã đào luống mới! Gieo hạt [E] khi có hạt giống.');
+  }
+  host.persist();
+  return true;
+}
+
+/** Đăng ký entry 'farm' vào registry [E] (gọi 1 lần ở boot trong
+ *  main3d.ts, thay cho entry inline cũ trong registerAllInteracts).
+ *  Priority 90, radius 2.8, group 'terrain' — đào / gieo / tưới /
+ *  thu hoạch luống trong tầm. */
+export function registerFarmInteracts(): void {
+  registerInteract({
+    id: 'farm', priority: 90, group: 'terrain', radius: 2.8,
+    find: (ctx) => {
+      const host = ctx.farm;
+      if (!host) return null;
+      const p = host.nearestPlot(2.8);
+      if (p) return { id: `plot:${p.x},${p.z}`, dist: Math.hypot(p.x - ctx.px, p.z - ctx.pz), data: p };
+      const spot = host.digSpot();
+      // loop4-forage: inside a park/grass polygon [E] forages
+      // instead of digging — tryFarmInteract3D trả false trên đất
+      // hái lượm để nhường cho forage (95).
+      if (host.isForageGround(spot.x, spot.z)) return null;
+      if (!host.placeCheck(spot.x, spot.z).ok) return null;
+      return { id: 'farm-dig', dist: 0 };
+    },
+    prompt: (_t, ctx) => {
+      const host = ctx.farm;
+      if (!host) return null;
+      const p = host.nearestPlot(2.8);
+      if (p) return `🌱 [E] ${plotLabel3D(p)}`;
+      return '🌱 [E] Đào luống trồng rau';
+    },
+    canAct: () => true,
+    act: (_t, ctx) => { tryFarmInteract3D(ctx); },
+  });
 }

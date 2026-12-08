@@ -30,7 +30,68 @@ const m = await import(pathToFileURL(out).href);
 for (const fn of ['rollZombieRole', 'rollCorpseLoot', 'corpseLootForAge', 'isCorpseExpired', 'nearestCorpse', 'houseHasAlarm', 'houseAlarmChance', 'closestBoundaryPoint', 'windowClimbCut', 'mergeCorpseSave', 'mergeAlarmSave']) {
   assert(typeof m[fn] === 'function', `${fn} missing from pillar2_3d.ts`);
 }
-if (failures > 0) { console.log(`pillar2_3d: ${checks} checks, ${failures} failures`); process.exit(1); }
+if (failures > 0) { // --- S6c2: tryCorpseInteract3D + trySilenceAlarm3D with mock hosts ----------
+// The moved [E] actions run in node against fake worlds: corpse/alarm
+// lists, toast sink. No browser, no main3d.
+{
+  const mkCtx = (host, over = {}) => ({
+    px: 0, pz: 0, floor: 0, day: over.day ?? 1, gameMinutes: 600, nowMs: 0,
+    fishing: null, shiftHeld: false, countItem: () => 0, ...host,
+  });
+  // Corpse: opens the loot modal for the nearest corpse in reach.
+  const corpses = [{ id: 7, x: 1, z: 0, role: 'police', dayDied: 1, loot: null }];
+  const opened = [];
+  const ctx1 = mkCtx({ corpse: {
+    corpses: () => corpses,
+    zoneSlug: () => 'pho-co',
+    openCorpse: (c) => { opened.push(c.id); },
+    blocked: () => false,
+  } });
+  assert(tryCorpseInteract3D(ctx1) === true && opened.join() === '7',
+    'S6c2: tryCorpseInteract3D mở modal xác gần nhất');
+  assert(corpses[0].loot !== null, 'S6c2: loot xác được roll theo tuổi xác trước khi mở modal');
+  // No corpse in reach: false.
+  const ctx2 = mkCtx({ corpse: {
+    corpses: () => [],
+    zoneSlug: () => 'pho-co',
+    openCorpse: (c) => { opened.push(c.id); },
+    blocked: () => false,
+  } });
+  assert(tryCorpseInteract3D(ctx2) === false && opened.length === 1,
+    'S6c2: không có xác trong tầm -> false');
+  // Blocked (no map): false.
+  const ctx3 = mkCtx({ corpse: {
+    corpses: () => corpses,
+    zoneSlug: () => 'pho-co',
+    openCorpse: (c) => { opened.push(c.id); },
+    blocked: () => true,
+  } });
+  assert(tryCorpseInteract3D(ctx3) === false, 'S6c2: chưa có map -> false');
+  // Alarm: silences the ringing alarm, toast + chime.
+  const alarm = { silenced: false, ringingUntilAbsMin: 6000 };
+  const toasts = [];
+  const ctx4 = mkCtx({ alarm: {
+    ringingAlarm: () => alarm,
+    buildingName: () => 'Nhà 12 Hoàng Cầu',
+    chime: () => {},
+    toast: (m) => { toasts.push(m); },
+    persist: () => {},
+  } });
+  assert(trySilenceAlarm3D(ctx4) === true && alarm.silenced === true && alarm.ringingUntilAbsMin === null,
+    'S6c2: trySilenceAlarm3D tắt báo động đang hú');
+  assert(toasts.some((m) => m.includes('Đã tắt báo động')), 'S6c2: toast đã tắt báo động');
+  // No alarm ringing: false.
+  const ctx5 = mkCtx({ alarm: {
+    ringingAlarm: () => null,
+    buildingName: () => '',
+    chime: () => {},
+    toast: (m) => { toasts.push(m); },
+    persist: () => {},
+  } });
+  assert(trySilenceAlarm3D(ctx5) === false, 'S6c2: không có báo động đang hú -> false');
+}
+
+console.log(`pillar2_3d: ${checks} checks, ${failures} failures`); process.exit(1); }
 const {
   ALARM3D, CORPSE3D, WINDOWCLIMB3D,
   advanceGameClock, alarmIsRinging, alarmShouldReEmit,
@@ -38,6 +99,7 @@ const {
   hash01, houseAlarmChance, houseHasAlarm, isCorpseExpired,
   mergeAlarmSave, mergeCorpseSave, nearestCorpse, purgeExpiredCorpses,
   ringingAlarmForHouse, rollCorpseLoot, rollZombieRole, windowClimbCut,
+  tryCorpseInteract3D, trySilenceAlarm3D,
 } = m;
 
 // LCG xác định để test tỉ lệ (không dùng Math.random trong check).
@@ -224,6 +286,7 @@ assert(windowClimbCut(() => 0.01, true) === false, 'có găng tay thì không c�
 
 // --- 11) wiring tĩnh trên main3d.ts / build3d.ts / check_all.mjs ---
 const main = readFileSync('src/renderer3d/main3d.ts', 'utf8');
+const pillar2Src = readFileSync('src/renderer3d/pillar2_3d.ts', 'utf8'); // S6c2: corpse/alarm entries + try*3D live here
 const build = readFileSync('src/renderer3d/build3d.ts', 'utf8');
 const checkAll = readFileSync('scripts/check_all.mjs', 'utf8');
 const auto = readFileSync('src/renderer3d/autotest3d.ts', 'utf8');
@@ -231,8 +294,8 @@ assert(main.includes("from './pillar2_3d'"), 'main3d phải import pillar2_3d');
 assert(main.includes('addCorpseForZombie'), 'main3d phải có addCorpseForZombie (zombie chết -> xác)');
 assert(main.includes('damageZombie') && main.includes('addCorpseForZombie(zb)'), 'damageZombie phải tạo xác khi zombie chết');
 assert(!main.includes("if (Math.random() < 0.25) {\n      if (addItem('cloth', 1)) showToast('+1 Vải sạch từ xác zombie');"), 'không còn +1 Vải ngẫu nhiên 25% khi giết zombie (đã thay bằng xác lục)');
-assert(main.includes('function tryCorpseInteract'), 'main3d phải có tryCorpseInteract (slot 11)');
-assert(main.includes('function trySilenceAlarm'), 'main3d phải có trySilenceAlarm (slot 12)');
+assert(pillar2Src.includes('export function tryCorpseInteract3D'), 'pillar2_3d phải có tryCorpseInteract3D (slot 11, S6c2 dời từ main3d)');
+assert(pillar2Src.includes('export function trySilenceAlarm3D'), 'pillar2_3d phải có trySilenceAlarm3D (slot 12, S6c2 dời từ main3d)');
 assert(build.includes('function tryClimbWindow3D'), 'build3d phải có tryClimbWindow3D (leo cửa sổ, S6a dời từ main3d)');
 assert(build.includes('if (host.nearestStairwell()) return false;'), 'tryWindowInteract3D phải nhường [E] cho cầu thang khi đứng ở cầu thang (không đập kính/leo thay vì lên tầng)');
 assert(main.includes('maybeTriggerHouseAlarm'), 'main3d phải có maybeTriggerHouseAlarm (đột nhập hú còi)');

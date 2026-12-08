@@ -49,6 +49,9 @@
 //   loadZone/clearAll wipe — khác máy phát sống trong fxMgr —
 //   nên không cần snapshot trước khi đổi quận; xem main3d.ts).
 
+import { registerInteract, type InteractCtx } from './interact3d';
+import { CROPS3D, isMature3D, type Plot3D } from './farming3d';
+
 export const RAINBARREL3D = {
   /** tank capacity, in 3D water units (10 units = 1 water bottle). */
   capacity: 100,
@@ -259,4 +262,149 @@ export function mergeRainBarrelSave(
     out.push({ x: +(e.x as number).toFixed(1), z: +(e.z as number).toFixed(1), water, zone });
   }
   return out;
+}
+
+// --- Rain-barrel [E] entry (S6c2) -------------------------------------------
+// S6c2: entry 'rain-barrel' sống ở đây, đăng ký ở boot trong
+// main3d.ts (registerRainBarrelInteracts) — thay cho entry inline
+// trong registerAllInteracts() + tryBarrelInteract() cũ ở
+// main3d.ts. Logic giữ nguyên từng nhánh: gần thùng thì tưới luống
+// khát trước (10 đơn vị = +50 nước), không thì uống (10 đơn vị =
+// 1 chai); thùng trống thì báo chờ mưa; cầm thùng thì đặt ngoài
+// trời. Mọi thứ main3d sở hữu (thùng gần nhất, tủ/cửa chiếm [E],
+// luống gần nhất, điểm đặt, túi đồ, visual, nước/khát) đi qua
+// RainBarrelInteractHost gắn trên InteractCtx — module này vẫn
+// thuần, không import main3d, không chạm DOM/THREE.
+
+/** Những gì logic thùng mưa cần từ thế giới game — main3d bind 1
+ *  lần ở boot (barrelHost) và gắn vào InteractCtx; check node dùng
+ *  mock host để chạy tryBarrelInteract3D mà không cần browser. */
+export interface RainBarrelInteractHost {
+  /** Thùng gần nhất trong tầm [E], null nếu không có. */
+  nearestBarrel(): RainBarrel3D | null;
+  /** Một tủ/cửa trong tầm đang chiếm [E] trước thùng đã đặt. */
+  blockedByContainerOrDoor(): boolean;
+  /** Luống gần nhất trong tầm maxD, null nếu không có. */
+  nearestPlot(maxD: number): Plot3D | null;
+  /** Điểm đặt đồ trước mặt người chơi (chân người chơi). */
+  digSpot(): { x: number; z: number };
+  /** Đặt thùng ở (x, z) có hợp lệ không (chỉ ngoài trời)? */
+  placeCheck(x: number, z: number): { ok: boolean; reason: string };
+  /** Đặt thùng mới vào danh sách live + refresh visual. */
+  placeBarrel(x: number, z: number): void;
+  /** Thùng đổi trạng thái: bump barrelVersion + refresh visual. */
+  barrelChanged(): void;
+  /** Luống đổi trạng thái: bump farmVersion + refresh visual. */
+  plotChanged(): void;
+  /** Uống nước (đã tính khát/thể lực): cộng vào Khát/Thể lực, cap 100. */
+  drink(thirst: number, stamina: number): void;
+  /** Hoàn thành tutorial step n (uống nước mưa = step 2). */
+  tut(n: number): void;
+  removeItem(id: string, qty: number): boolean;
+  addSurvivalXp(n: number): void;
+  chime(): void;
+  toast(msg: string): void;
+  /** syncHud + saveGame(true) sau mỗi hành động đổi state. */
+  persist(): void;
+  /** [E] bị chặn hẳn: chưa có map / đã chết / đang lái xe. */
+  blocked(): boolean;
+  /** Slug quận hiện tại (ghi lên thùng mới đặt). */
+  zoneSlug(): string;
+}
+
+/** Rain barrel [E] action — dùng chung cho entry registry và
+ *  autotest (đường chạy thật). Returns true when a barrel was in
+ *  reach (the action ran) or a held barrel was placed; false when
+ *  there is no barrel business here (caller falls through to
+ *  farming). Near a barrel: water a thirsty planted plot first
+ *  (10 units = +50 soil water, same as 1 bottle), else drink
+ *  straight from the barrel (10 units = 1 bottle: +45 Khát, +25 Thể
+ *  lực — rain water is clean in 3D, see rainbarrel3d.ts). Holding a
+ *  crafted barrel places it here — outdoors only, so [E] never
+ *  plants a useless indoor barrel. */
+export function tryBarrelInteract3D(ctx: InteractCtx): boolean {
+  const host = ctx.barrel;
+  if (!host || host.blocked()) return false;
+  const b = host.nearestBarrel();
+  // A container or door in reach claims [E] first (the prompt chain
+  // shows those over the barrel prompt, so [E] must agree — a barrel
+  // next to a house door is used once you step away from it).
+  if (b && host.blockedByContainerOrDoor()) return false;
+  if (b) {
+    const p = host.nearestPlot(2.8);
+    const plotThirsty = !!p && !!p.crop && !p.dead && !isMature3D(p) && p.water < 100;
+    if (plotThirsty && b.water >= RAINBARREL3D.unitsPerBottle) {
+      const w = waterPlotFromBarrel(b, p);
+      host.plotChanged();
+      host.barrelChanged();
+      host.addSurvivalXp(5);
+      host.toast(`💧 Đã tưới luống ${CROPS3D[p.crop!].name} từ thùng mưa (nước ${Math.round(w)}% · thùng còn ${Math.floor(b.water)} đơn vị)`);
+      host.persist();
+      return true;
+    }
+    if (b.water > 0) {
+      const d = drinkFromBarrel(b);
+      host.drink(d.thirst, d.stamina);
+      host.barrelChanged();
+      host.tut(2);
+      host.chime();
+      host.toast(`💧 Uống nước mưa từ thùng (+${d.thirst} Khát${d.taken < RAINBARREL3D.unitsPerBottle ? ` — thùng chỉ còn ${d.taken} đơn vị, đã uống hết` : ''} · thùng còn ${Math.floor(b.water)} đơn vị)`);
+      host.persist();
+      return true;
+    }
+    host.toast('🛢️ Thùng đang trống — chờ trời mưa mới có nước!');
+    return true;
+  }
+  // Place a held barrel (outdoors only — the placement check
+  // refuses indoor spots, so a crafted barrel never becomes a
+  // decoration that can never fill).
+  if (ctx.countItem('rain_barrel') <= 0) return false;
+  const spot = host.digSpot();
+  const chk = host.placeCheck(spot.x, spot.z);
+  if (!chk.ok) { host.toast(`🛢️ ${chk.reason}`); return true; }
+  host.removeItem('rain_barrel', 1);
+  host.placeBarrel(spot.x, spot.z);
+  host.addSurvivalXp(10);
+  host.chime();
+  host.toast('🛢️ Đã đặt Thùng chứa nước mưa! Trời mưa sẽ tự đầy (tối đa 100 đơn vị = 10 chai) — đứng gần bấm [E] để uống hoặc tưới luống.');
+  host.persist();
+  return true;
+}
+
+/** Đăng ký entry 'rain-barrel' vào registry [E] (gọi 1 lần ở boot
+ *  trong main3d.ts, thay cho entry inline cũ trong
+ *  registerAllInteracts). Priority 85, radius RAINBARREL3D.reach,
+ *  group 'placed' — sau bẫy (80), trước xẻ thịt (88). */
+export function registerRainBarrelInteracts(): void {
+  registerInteract({
+    id: 'rain-barrel', priority: 85, group: 'placed', radius: RAINBARREL3D.reach,
+    find: (ctx) => {
+      const host = ctx.barrel;
+      if (!host) return null;
+      const b = host.nearestBarrel();
+      if (b) return { id: `barrel:${b.x},${b.z}`, dist: Math.hypot(b.x - ctx.px, b.z - ctx.pz), data: b };
+      // Đặt thùng đang cầm (chỉ ngoài trời — canPlaceBarrelAt3D
+      // từ chối điểm trong nhà); đặt hỏng thì vẫn chiếm [E] để báo
+      // lý do (tryBarrelInteract3D toast + return true).
+      if (ctx.countItem('rain_barrel') <= 0) return null;
+      return { id: 'barrel-place', dist: 0 };
+    },
+    prompt: (_t, ctx) => {
+      const host = ctx.barrel;
+      if (!host) return null;
+      const nb = host.nearestBarrel();
+      if (nb) {
+        const pp = host.nearestPlot(2.8);
+        const plotThirsty = !!pp && !!pp.crop && !pp.dead && !isMature3D(pp) && pp.water < 100;
+        return `🛢️ [E] ${barrelLabel3D(nb, plotThirsty)}`;
+      }
+      if (ctx.countItem('rain_barrel') > 0) {
+        const spot = host.digSpot();
+        if (host.placeCheck(spot.x, spot.z).ok) return '🛢️ [E] Đặt thùng chứa nước mưa ở đây (chỉ ngoài trời)';
+      }
+      return null;
+    },
+    canAct: () => true,
+    act: (_t, ctx) => { tryBarrelInteract3D(ctx); },
+  });
 }

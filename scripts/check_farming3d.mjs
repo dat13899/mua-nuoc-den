@@ -60,6 +60,7 @@ const {
   tickPlotDay, advancePlots, waterPlot, growthStage3D, isMature3D,
   harvestYield3D, plotLabel3D, canDigAt3D, rollDigWorms,
   fishBiteChance3D, fishWaitSec3D, rollCatchSpecies3D,
+  tryFish3D, tryFarmInteract3D, tryReelInteract3D, resolveFishing3D,
 } = M;
 
 function mulberry32(seed) {
@@ -221,6 +222,7 @@ check('rollCatchSpecies3D: Lv.2 rng 0.3 -> Ca chep (needs Lv.2+)',
 
 // --- wiring in the live game ---------------------------------------------------
 const main3d = readFileSync('src/renderer3d/main3d.ts', 'utf8');
+const farmingSrc = readFileSync('src/renderer3d/farming3d.ts', 'utf8'); // S6c2: farm/fishing entries + try*3D live here
 const loot3d = readFileSync('src/renderer3d/loot3d.ts', 'utf8');
 const readme = readFileSync('README.md', 'utf8');
 const sliceBetween = (src, from, to) => {
@@ -235,17 +237,17 @@ check('wiring: catalog has 4 seeds + worm + 4 veg',
   ['seed_cabbage', 'seed_carrot', 'seed_potato', 'seed_tomato', 'worm', 'cabbage', 'carrot', 'potato', 'tomato']
     .every((id) => main3d.includes(`id: '${id}'`)), '');
 check('wiring: tryFish consumes a worm at the cast',
-  sliceBetween(main3d, 'function tryFish()', 'function resolveFishing()').includes("removeItem('worm', 1)"), '');
+  sliceBetween(farmingSrc, 'export function tryFish3D', 'export function resolveFishing3D').includes("removeItem('worm', 1)"), '');
 check('wiring: tryFish no longer grants a fish instantly',
-  !sliceBetween(main3d, 'function tryFish()', 'function resolveFishing()').includes("addItem('fish'"), '');
+  !sliceBetween(farmingSrc, 'export function tryFish3D', 'export function resolveFishing3D').includes("addItem('fish'"), '');
 check('wiring: tryFish waits (fishWaitSec3D) and resolves by bite chance (resolveFishing)',
-  main3d.includes('fishWaitSec3D(') && main3d.includes('function resolveFishing()') &&
-  main3d.includes('fishBiteChance3D('), '');
+  farmingSrc.includes('fishWaitSec3D(') && farmingSrc.includes('export function resolveFishing3D') &&
+  farmingSrc.includes('fishBiteChance3D('), '');
 check('wiring: registry routes farming (90) then fishing-cast (100)',
   (() => {
-    const regPairs = [...main3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g)].map((m) => [m[1], Number(m[2])]);
+    const regPairs = [...farmingSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g)].map((m) => [m[1], Number(m[2])]);
     const pri = (id) => regPairs.find(([i]) => i === id)?.[1] ?? -1;
-    return pri('farm') === 90 && pri('fishing-cast') === 100 && main3d.includes('act: () => { tryFarmInteract(); }') && main3d.includes('act: () => { tryFish(); }');
+    return pri('farm') === 90 && pri('fishing-cast') === 100 && farmingSrc.includes('act: (_t, ctx) => { tryFarmInteract3D(ctx); }') && farmingSrc.includes('act: (_t, ctx) => { tryFish3D(ctx); }');
   })(), '');
 check('wiring: plots grow on day change (tickFarmDays in animate)',
   main3d.includes('tickFarmDays();'), '');
@@ -319,17 +321,160 @@ check('wiring: README documents 3D farming/fishing',
 
 // --- loop3-fishing wiring ------------------------------------------------------
 check('wiring: bite roll uses the CAST hour, not the resolve hour (fishing.hour)',
-  sliceBetween(main3d, 'function tryFish()', 'function resolveFishing()').includes('hour: Math.floor(state.gameMinutes / 60) % 24') &&
-  sliceBetween(main3d, 'function resolveFishing()', 'function tryFarmInteract()').includes('const hour = f.hour;') &&
-  !sliceBetween(main3d, 'function resolveFishing()', 'function tryFarmInteract()').includes('Math.floor(state.gameMinutes / 60)'), '');
+  sliceBetween(farmingSrc, 'export function tryFish3D', 'export function resolveFishing3D').includes('hour: Math.floor(ctx.gameMinutes / 60) % 24') &&
+  sliceBetween(farmingSrc, 'export function resolveFishing3D', 'export function tryReelInteract3D').includes('const hour = f.hour;') &&
+  !sliceBetween(farmingSrc, 'export function resolveFishing3D', 'export function tryReelInteract3D').includes('Math.floor(ctx.gameMinutes / 60)'), '');
 check('wiring: fishing-cast prompt reads the worm count live (no stale "đã có mồi" at 0 worms)',
   // S4: farmPromptText + its cache are gone — the registry resolves
   // fresh every frame, so the prompt cannot go stale; the worm
   // count is read live in the fishing-cast entry prompt.
-  !main3d.includes('farmPromptCache') && /id: 'fishing-cast', priority: 100/.test(main3d)
-  && main3d.includes("countItem('worm') > 0 ? '🎣 [E] Câu cá (đã có mồi)' : '🎣 [E] Câu cá (cần Giun làm mồi)'"), '');
+  !main3d.includes('farmPromptCache') && /id: 'fishing-cast', priority: 100/.test(farmingSrc)
+  && farmingSrc.includes("countItem('worm') > 0 ? '🎣 [E] Câu cá (đã có mồi)' : '🎣 [E] Câu cá (cần Giun làm mồi)'"), '');
 check('wiring: README still documents the bite rates (35% +20% dawn/dusk)',
   readme.includes('35% cơ bản, +20% lúc bình minh'), '');
+
+// --- S6c2: tryFish3D / resolveFishing3D / tryFarmInteract3D with mock hosts --
+// The moved [E] actions run in node against fake worlds: inventory map,
+// plot list, fishing state, toast sink. No browser, no main3d.
+{
+  const makeFishWorld = (over = {}) => {
+    const inv = new Map(over.inv ?? [['worm', 2]]);
+    let fishing = over.fishing ?? null;
+    const toasts = [];
+    const xpCalls = [];
+    const host = {
+      fishing: () => fishing,
+      setFishing: (f) => { fishing = f; },
+      isNearWater: () => over.nearWater ?? true,
+      survivalLevel: () => over.level ?? 1,
+      playerPos: () => ({ x: 0, z: 0 }),
+      addItem: (id, qty) => { inv.set(id, (inv.get(id) ?? 0) + qty); return true; },
+      removeItem: (id, qty) => { inv.set(id, (inv.get(id) ?? 0) - qty); return true; },
+      addSurvivalXp: (n) => { xpCalls.push(n); },
+      chime: () => {},
+      toast: (m) => { toasts.push(m); },
+      syncHud: () => {},
+      persist: () => {},
+      blocked: () => over.blocked ?? false,
+    };
+    const ctx = {
+      px: 0, pz: 0, floor: 0, day: 1, gameMinutes: 360, nowMs: 1000,
+      fishing: null, shiftHeld: false,
+      countItem: (id) => inv.get(id) ?? 0,
+      fish: host,
+    };
+    return { inv, toasts, xpCalls, host, ctx, get fishing() { return fishing; } };
+  };
+  // Cast with a worm near water: worm gone, line out with CAST hour 6.
+  const f1 = makeFishWorld();
+  check('S6c2 tryFish3D: casts with a worm, snapshots the cast hour',
+    tryFish3D(f1.ctx) === true && (f1.inv.get('worm') ?? 0) === 1 &&
+    f1.fishing !== null && f1.fishing.hour === 6 &&
+    f1.toasts.some((m) => m.includes('Đã quăng cần')), '');
+  // Cast again while the line is out: reels in (cancel).
+  check('S6c2 tryFish3D: casting again reels the line in',
+    tryFish3D(f1.ctx) === true && f1.fishing === null &&
+    f1.toasts.some((m) => m.includes('Thôi câu cá')), '');
+  // Not near water: toast, no worm spent.
+  const f2 = makeFishWorld({ nearWater: false });
+  check('S6c2 tryFish3D: not near water -> toast, no worm spent',
+    tryFish3D(f2.ctx) === true && (f2.inv.get('worm') ?? 0) === 2 &&
+    f2.fishing === null && f2.toasts.some((m) => m.includes('sát bờ hồ')), '');
+  // No worm: toast, no cast.
+  const f3 = makeFishWorld({ inv: [] });
+  check('S6c2 tryFish3D: no worm -> toast, no cast',
+    tryFish3D(f3.ctx) === true && f3.fishing === null &&
+    f3.toasts.some((m) => m.includes('Cần Giun làm mồi')), '');
+  // Blocked world: false.
+  const f4 = makeFishWorld({ blocked: true });
+  check('S6c2 tryFish3D: blocked world -> false',
+    tryFish3D(f4.ctx) === false, '');
+  // Resolve with a forced bite (rng 0): +1 fish, line cleared.
+  const f5 = makeFishWorld({ fishing: { startedAt: 0, waitMs: 15000, x: 0, z: 0, hour: 6 } });
+  const realRandom = Math.random;
+  Math.random = () => 0;
+  try { resolveFishing3D(f5.ctx); } finally { Math.random = realRandom; }
+  check('S6c2 resolveFishing3D: forced bite at the cast hour -> +1 fish',
+    f5.fishing === null && (f5.inv.get('fish') ?? 0) === 1 &&
+    f5.toasts.some((m) => m.includes('Câu được')), '');
+  // Resolve with a forced miss (rng 0.99): +5 XP, no fish.
+  const f6 = makeFishWorld({ fishing: { startedAt: 0, waitMs: 15000, x: 0, z: 0, hour: 6 } });
+  Math.random = () => 0.99;
+  try { resolveFishing3D(f6.ctx); } finally { Math.random = realRandom; }
+  check('S6c2 resolveFishing3D: forced miss -> +5 XP, no fish',
+    f6.fishing === null && (f6.inv.get('fish') ?? 0) === 0 &&
+    f6.xpCalls.includes(5) && f6.toasts.some((m) => m.includes('không cắn câu')), '');
+  // Reel entry: only while a line is out.
+  check('S6c2 tryReelInteract3D: reels in only while a line is out',
+    tryReelInteract3D(f1.ctx) === false && tryReelInteract3D(f5.ctx) === false, '');
+}
+{
+  const makeFarmWorld = (over = {}) => {
+    const inv = new Map(over.inv ?? []);
+    const plots = over.plots ?? [];
+    const toasts = [];
+    const xpCalls = [];
+    const host = {
+      nearestPlot: (_maxD) => plots[0] ?? null,
+      digSpot: () => ({ x: 1, z: 2 }),
+      isForageGround: (_x, _z) => over.forageGround ?? false,
+      placeCheck: (_x, _z) => over.placeCheck ?? { ok: true, reason: '' },
+      removePlot: (pl) => { const i = plots.indexOf(pl); if (i >= 0) plots.splice(i, 1); },
+      addPlot: (pl) => { plots.push(pl); },
+      plotChanged: () => {},
+      hasTrait: (_id) => false,
+      survivalLevel: () => 1,
+      addItem: (id, qty) => { inv.set(id, (inv.get(id) ?? 0) + qty); return true; },
+      removeItem: (id, qty) => { inv.set(id, (inv.get(id) ?? 0) - qty); return true; },
+      addSurvivalXp: (n) => { xpCalls.push(n); },
+      chime: () => {},
+      toast: (m) => { toasts.push(m); },
+      persist: () => {},
+      blocked: () => over.blocked ?? false,
+      zoneSlug: () => 'pho-co',
+    };
+    const ctx = {
+      px: 0, pz: 0, floor: 0, day: 1, gameMinutes: 600, nowMs: 0,
+      fishing: null, shiftHeld: false,
+      countItem: (id) => inv.get(id) ?? 0,
+      farm: host,
+    };
+    return { inv, plots, toasts, xpCalls, host, ctx };
+  };
+  // Dead plot: cleared.
+  const g1 = makeFarmWorld({ plots: [{ x: 0, z: 0, crop: 'cabbage', progress: 0.5, water: 50, dryDays: 0, dead: true }] });
+  check('S6c2 tryFarmInteract3D: clears a dead plot',
+    tryFarmInteract3D(g1.ctx) === true && g1.plots.length === 0 &&
+    g1.toasts.some((m) => m.includes('Đã dọn luống cây chết')), '');
+  // Empty plot + cabbage seed: plants cabbage first.
+  const g2 = makeFarmWorld({ inv: [['seed_cabbage', 1]], plots: [{ x: 0, z: 0, crop: null, progress: 0, water: 50, dryDays: 0, dead: false }] });
+  check('S6c2 tryFarmInteract3D: plants cabbage from the first seed in the bag',
+    tryFarmInteract3D(g2.ctx) === true && g2.plots[0].crop === 'cabbage' &&
+    (g2.inv.get('seed_cabbage') ?? 0) === 0 && g2.xpCalls.includes(10), '');
+  // Empty plot, no seeds: toast.
+  const g3 = makeFarmWorld({ plots: [{ x: 0, z: 0, crop: null, progress: 0, water: 50, dryDays: 0, dead: false }] });
+  check('S6c2 tryFarmInteract3D: empty plot with no seeds -> toast',
+    tryFarmInteract3D(g3.ctx) === true &&
+    g3.toasts.some((m) => m.includes('Cần Hạt giống')), '');
+  // Mature plot: harvests, plot resets.
+  const g4 = makeFarmWorld({ plots: [{ x: 0, z: 0, crop: 'cabbage', progress: 1, water: 50, dryDays: 0, dead: false }] });
+  check('S6c2 tryFarmInteract3D: harvests a mature plot and resets it',
+    tryFarmInteract3D(g4.ctx) === true && (g4.inv.get('cabbage') ?? 0) >= 1 &&
+    g4.plots[0].crop === null && g4.xpCalls.includes(20), '');
+  // No plot on forage ground: declines (forage claims [E] instead).
+  const g5 = makeFarmWorld({ forageGround: true });
+  check('S6c2 tryFarmInteract3D: no plot on forage ground -> false',
+    tryFarmInteract3D(g5.ctx) === false && g5.plots.length === 0, '');
+  // No plot, diggable spot: digs a new plot.
+  const g6 = makeFarmWorld();
+  check('S6c2 tryFarmInteract3D: digs a new plot on diggable ground',
+    tryFarmInteract3D(g6.ctx) === true && g6.plots.length === 1 &&
+    g6.plots[0].zone === 'pho-co' && g6.xpCalls.includes(10), '');
+  // Blocked world: false.
+  const g7 = makeFarmWorld({ blocked: true });
+  check('S6c2 tryFarmInteract3D: blocked world -> false',
+    tryFarmInteract3D(g7.ctx) === false, '');
+}
 
 console.log(fail === 0 ? `ALL OK (${total} checks)` : `${fail} FAILURES (${total} checks)`);
 process.exit(fail === 0 ? 0 : 1);

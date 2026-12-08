@@ -13,6 +13,7 @@ export {
   pickAnimalSpawn3D, pickFawnNearDoe3D, pickHerdComposition3D,
   pruneCarcasses3D, rabbitCountForDay3D, snapshotAnimalStore,
   snapshotCarcassStore, animalsForZone, tickAnimal3D,
+  tryButcherInteract3D,
 } from '../src/renderer3d/animals3d';
 export type {
   Animal3DState, AnimalCarcass3D, AnimalKind3D, AnimalSpec3D,

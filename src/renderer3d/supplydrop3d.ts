@@ -13,6 +13,7 @@
 // (rollSupplyDropLoot — luôn có đạn/thuốc/đồ hộp/pin, huyết thanh 5%).
 import { supplyDropWillHappen } from './radio3d';
 import { rollSupplyDropLoot, type LootStack } from './loot3d';
+import { registerInteract, type InteractCtx } from './interact3d';
 
 export { supplyDropWillHappen };
 
@@ -202,4 +203,67 @@ export function mergeSupplyDropSave(
     });
   }
   return out;
+}
+
+// --- Supply-crate [E] entry (S6c2) -----------------------------------------
+// S6c2: entry 'supply-crate' sống ở đây, đăng ký ở boot trong
+// main3d.ts (registerSupplyCrateInteracts) — thay cho entry inline
+// trong registerAllInteracts(). Logic giữ nguyên: thùng chưa mở
+// trong tầm thì [E] mở modal loot (presetLoot = crate.loot, loot
+// 1 lần như mở tủ). Mọi thứ main3d sở hữu (thùng gần nhất, modal
+// loot) đi qua SupplyCrateInteractHost gắn trên InteractCtx —
+// module này vẫn thuần, không import main3d, không chạm DOM/THREE.
+//
+// Entry này NẰM TRONG BAND container/door (40/45/50) — GIỮ
+// tieBreak 'nearest', pickBandWinner trong interact3d.ts không
+// đổi (cửa gần nhất thắng, không thì tủ, không thì thùng).
+
+/** Những gì logic thùng tiếp tế cần từ thế giới game — main3d
+ *  bind 1 lần ở boot (supplyCrateHost) và gắn vào InteractCtx;
+ *  check node dùng mock host để chạy trySupplyCrateInteract3D mà
+ *  không cần browser. */
+export interface SupplyCrateInteractHost {
+  /** Thùng chưa mở gần nhất trong tầm [E], null nếu không có. */
+  nearestCrate(): SupplyDropCrate | null;
+  /** Mở modal loot của thùng (openLootModal ở main3d). */
+  openCrate(c: SupplyDropCrate): void;
+}
+
+/** Hành động [E] của thùng tiếp tế — dùng chung cho entry
+ *  registry và autotest (đường chạy thật). Trả true khi mở modal
+ *  thùng; false khi không có thùng nào trong tầm. */
+export function trySupplyCrateInteract3D(ctx: InteractCtx): boolean {
+  const host = ctx.supplyCrate;
+  if (!host) return false;
+  const c = host.nearestCrate();
+  if (!c) return false;
+  host.openCrate(c);
+  return true;
+}
+
+/** Đăng ký entry 'supply-crate' vào registry [E] (gọi 1 lần ở
+ *  boot trong main3d.ts, thay cho entry inline cũ trong
+ *  registerAllInteracts). Priority 45, radius
+ *  SUPPLYDROP3D.interactReach, group 'container', tieBreak
+ *  'nearest' — NGAY SAU tủ (40), TRƯỚC cửa (50), giữ nguyên
+ *  thứ tự thật trong band. */
+export function registerSupplyCrateInteracts(): void {
+  registerInteract({
+    id: 'supply-crate', priority: 45, group: 'container', radius: SUPPLYDROP3D.interactReach, tieBreak: 'nearest',
+    find: (ctx) => {
+      const host = ctx.supplyCrate;
+      if (!host) return null;
+      const c = host.nearestCrate();
+      if (!c) return null;
+      return { id: `crate:${c.id}`, dist: Math.hypot(c.x - ctx.px, c.z - ctx.pz), data: c };
+    },
+    prompt: (_t, ctx) => {
+      const host = ctx.supplyCrate;
+      if (!host) return null;
+      const nearC = host.nearestCrate();
+      return nearC ? `📦 [E] Mở thùng tiếp tế trực thăng (${nearC.area})` : null;
+    },
+    canAct: () => true,
+    act: (_t, ctx) => { trySupplyCrateInteract3D(ctx); },
+  });
 }

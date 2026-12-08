@@ -7,6 +7,6 @@ export {
   canCraftRainBarrel, canPlaceBarrelAt3D, clampBarrelWater,
   drinkFromBarrel, fillBarrelRain, mergeRainBarrelSave,
   newRainBarrel3D, snapshotRainBarrelStore, tickRainBarrels,
-  waterPlotFromBarrel,
+  waterPlotFromBarrel, tryBarrelInteract3D,
 } from '../src/renderer3d/rainbarrel3d';
 export type { BarrelWorld3D, PlacedRainBarrelSave, RainBarrel3D } from '../src/renderer3d/rainbarrel3d';

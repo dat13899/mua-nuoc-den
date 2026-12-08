@@ -11,7 +11,7 @@ export {
   trapBreaksAfterCatch3D, trapCatchChance3D, trapLabel3D,
   canPlaceTrapAt3D, newTrap3D, pickTrapAnimal3D, tickTrapDay,
   advanceTraps, snapshotTrapStore, trapsForZone, mergeTrapSave,
-  tryTrapInteract3D,
+  tryTrapInteract3D, tryForageInteract3D,
 } from '../src/renderer3d/forage3d';
 export type { ForageFindId, ForageResult, Trap3D, TrapKind3D, TrapAnimalId3D, TrapWorld3D, PlacedTrapSave } from '../src/renderer3d/forage3d';
 export {

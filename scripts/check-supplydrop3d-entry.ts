@@ -5,7 +5,7 @@ export {
   SUPPLYDROP3D, SUPPLYDROP_ITEMS, cratesForZone, dropAreaName,
   mergeSupplyDropSave, nearestUnopenedCrate, newSupplyDropCrate,
   openSupplyDrop, pickSupplyDropSpot, isValidDropSpot,
-  unopenedCountForZone, supplyDropWillHappen,
+  unopenedCountForZone, supplyDropWillHappen, trySupplyCrateInteract3D,
 } from '../src/renderer3d/supplydrop3d';
 export type { SupplyDropCrate, DropSpotWorld } from '../src/renderer3d/supplydrop3d';
 export { rollSupplyDropLoot } from '../src/renderer3d/loot3d';

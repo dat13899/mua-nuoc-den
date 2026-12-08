@@ -172,8 +172,8 @@ check('resolve: handler still follows slot order while fishing (reel at 60, not 
 
 // --- 5) static wiring on main3d.ts --------------------------------------------
 const main3d = readFileSync('src/renderer3d/main3d.ts', 'utf8');
-check('wire: main3d imports the registry (register/resolve/prompt)',
-  main3d.includes("from './interact3d'") && main3d.includes('registerInteract') && main3d.includes('resolveInteract') && main3d.includes('interactPrompt'), '');
+check('wire: main3d imports the registry (resolve/prompt; S6c2: no inline registerInteract left — all entries register from their own modules)',
+  main3d.includes("from './interact3d'") && !main3d.includes('registerInteract(') && main3d.includes('resolveInteract') && main3d.includes('interactPrompt'), '');
 const tryE = (() => {
   const a = main3d.indexOf('function tryInteractE(): void {');
   const b = main3d.indexOf('let activeVehicle', a);
@@ -189,8 +189,8 @@ check('wire: no farmPromptText function left (prompts live in entries)',
   !main3d.includes('function farmPromptText'), 'farmPromptText still defined');
 check('wire: old prompt chain is gone (no nearTrader/nearF computation)',
   !main3d.includes('const nearTrader = (traderAnchor') && !main3d.includes('const nearF = (!nearNpc'), 'old chain still present');
-check('wire: registerAllInteracts registers exactly 25 entries (10 inline + trap/container/door/window/stairs/npc/dog/vehicle/trader/radioquest/escape/bunker/police-radio/portal/generator via modules)',
-  (main3d.match(/registerInteract\(\{/g) || []).length === 10 &&
+check('wire: registerAllInteracts registers exactly 25 entries (0 inline — all 25 live in feature modules)',
+  (main3d.match(/registerInteract\(\{/g) || []).length === 0 &&
   main3d.includes('registerTrapInteracts();') &&
   main3d.includes('registerContainerInteracts();') &&
   main3d.includes('registerDoorInteracts();') &&
@@ -206,6 +206,15 @@ check('wire: registerAllInteracts registers exactly 25 entries (10 inline + trap
   main3d.includes('registerPoliceRadioInteracts();') &&
   main3d.includes('registerPortalInteracts();') &&
   main3d.includes('registerGeneratorInteracts();') &&
+  main3d.includes('registerSupplyCrateInteracts();') &&
+  main3d.includes('registerFishingInteracts();') &&
+  main3d.includes('registerRainBarrelInteracts();') &&
+  main3d.includes('registerButcherInteracts();') &&
+  main3d.includes('registerCampfireInteracts();') &&
+  main3d.includes('registerFarmInteracts();') &&
+  main3d.includes('registerForageInteracts();') &&
+  main3d.includes('registerCorpseInteracts();') &&
+  main3d.includes('registerAlarmInteracts();') &&
   readFileSync('src/renderer3d/forage3d.ts', 'utf8').includes("id: 'trap', priority: 80") &&
   readFileSync('src/renderer3d/loot3d.ts', 'utf8').includes("id: 'container', priority: 40") &&
   readFileSync('src/renderer3d/build3d.ts', 'utf8').includes("id: 'door', priority: 50") &&
@@ -220,7 +229,17 @@ check('wire: registerAllInteracts registers exactly 25 entries (10 inline + trap
   readFileSync('src/renderer3d/world3d.ts', 'utf8').includes("id: 'bunker', priority: 20") &&
   readFileSync('src/renderer3d/radio3d.ts', 'utf8').includes("id: 'police-radio', priority: 25") &&
   readFileSync('src/renderer3d/weather3d.ts', 'utf8').includes("id: 'portal', priority: 30") &&
-  readFileSync('src/renderer3d/generator3d.ts', 'utf8').includes("id: 'generator', priority: 35"),
+  readFileSync('src/renderer3d/generator3d.ts', 'utf8').includes("id: 'generator', priority: 35") &&
+  readFileSync('src/renderer3d/supplydrop3d.ts', 'utf8').includes("id: 'supply-crate', priority: 45") &&
+  readFileSync('src/renderer3d/farming3d.ts', 'utf8').includes("id: 'fishing-reel', priority: 60") &&
+  readFileSync('src/renderer3d/rainbarrel3d.ts', 'utf8').includes("id: 'rain-barrel', priority: 85") &&
+  readFileSync('src/renderer3d/animals3d.ts', 'utf8').includes("id: 'butcher', priority: 88") &&
+  readFileSync('src/renderer3d/cooking3d.ts', 'utf8').includes("id: 'campfire', priority: 89") &&
+  readFileSync('src/renderer3d/farming3d.ts', 'utf8').includes("id: 'farm', priority: 90") &&
+  readFileSync('src/renderer3d/forage3d.ts', 'utf8').includes("id: 'forage', priority: 95") &&
+  readFileSync('src/renderer3d/pillar2_3d.ts', 'utf8').includes("id: 'corpse', priority: 96") &&
+  readFileSync('src/renderer3d/pillar2_3d.ts', 'utf8').includes("id: 'alarm', priority: 97") &&
+  readFileSync('src/renderer3d/farming3d.ts', 'utf8').includes("id: 'fishing-cast', priority: 100"),
   (main3d.match(/registerInteract\(\{/g) || []).length);
 check('wire: registry is built once at boot',
   main3d.includes('registerAllInteracts();') && main3d.indexOf('registerAllInteracts();') > main3d.indexOf('function registerAllInteracts'), '');
