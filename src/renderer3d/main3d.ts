@@ -270,12 +270,50 @@ Object.assign(ITEMS, COOKING_ITEMS);
 interface InvStack { id: string; qty: number; }
 
 // --- Character Creation Data (matching 2D CreationScene) --------------------
+// loop11-starter — BỘ ĐỒ KHỞI ĐẦU CHUNG (port 2D GĐ82, MapScene.ts
+// create): MỌI nhân vật mới đều có bộ này TRÊN CÙNG kit nghề —
+// trước đây 3D chỉ cấp kit nghề nên nghề mặc định 'unemployed' chỉ
+// có canned 1 + water 1 + bandage 1 = 1,25 kg (kiểm mắt đợt 6 thấy
+// 1,3 kg, không katana/súng lục), trong khi 2D GĐ82 cho mọi nhân
+// vật katana + súng lục 9mm nạp sẵn 15 viên + 15 viên rời + đồ hộp
+// + nước + đèn pin. Không phải thiết kế cố tình khác 2D (không có
+// comment nào nói 3D bắt đầu tay không; animals3d.ts còn mặc định
+// "a starting character can hold" Katana/Rìu) — đây là thiếu sót
+// port từ bản viết lại rút gọn, sửa ở đây.
+// Ánh xạ đạn: 2D có cơ chế băng đạn (pistol.ammo = 15 trong súng +
+// 15 viên rời trong túi); 3D KHÔNG có băng đạn — mỗi phát bắn trừ
+// 1 ammo9 trong túi (dòng bắn ở dưới) — nên 15 + 15 gộp thành
+// 30 viên ammo9 trong túi, cùng tổng 30 phát bắn.
+// Trọng lượng (theo ITEMS 3D): katana 1,4 + pistol 1,2 + ammo9
+// 30×0,03 = 0,9 + canned 0,6 + water 0,5 + flashlight 0,4 = 5,0 kg.
+// Kit nghề nặng nhất sau fix là thợ cơ khí 4,4 kg nên tổng nặng
+// nhất 9,4 kg < 10 kg (trần yếu nhất: Weak −2 kg) — addItem chặn
+// vượt trần nên tổng vượt là mất đồ lúc tạo nhân vật (xem
+// check_starter3d.mjs). Katana đứng ĐẦU để addItem tự cầm vũ khí
+// đầu tiên (equippedId) — khớp 2D (equippedWeapon = katana).
+const UNIVERSAL_START: { id: string; qty: number }[] = [
+  { id: 'katana', qty: 1 },
+  { id: 'pistol', qty: 1 },
+  { id: 'ammo9', qty: 30 },
+  { id: 'canned_food', qty: 1 },
+  { id: 'water_bottle', qty: 1 },
+  { id: 'flashlight', qty: 1 },
+];
 const OCCUPATIONS = [
   { id: 'unemployed', name: 'Người dân Hà Nội', pts: 4, desc: 'Cân bằng, thêm 4 điểm chọn đặc điểm.', start: [{ id: 'canned_food', qty: 1 }, { id: 'water_bottle', qty: 1 }, { id: 'bandage', qty: 1 }] },
   { id: 'firefighter', name: 'Lính cứu hỏa', pts: 0, desc: 'Khởi đầu có Rìu cứu hỏa, +20% cận chiến & +15 Máu.', start: [{ id: 'axe', qty: 1 }, { id: 'bandage', qty: 2 }, { id: 'water_bottle', qty: 1 }] },
-  { id: 'police', name: 'Công an phường', pts: -2, desc: 'Khởi đầu có Súng lục 9mm & 18 viên đạn.', start: [{ id: 'pistol', qty: 1 }, { id: 'ammo9', qty: 18 }, { id: 'bandage', qty: 1 }] },
+  // loop11-starter: súng lục + đạn 9mm giờ nằm trong bộ đồ chung
+  // UNIVERSAL_START (mọi nghề đều có), nên kit nghề công an bỏ
+  // pistol/ammo9 — giữ bat ×1 như kit police 2D + bandage ×1
+  // (để nguyên pistol trong kit nghề sẽ thành 2 khẩu trong túi).
+  { id: 'police', name: 'Công an phường', pts: -2, desc: 'Khởi đầu có Gậy bóng chày (súng lục 9mm nằm trong bộ đồ chung).', start: [{ id: 'bat', qty: 1 }, { id: 'bandage', qty: 1 }] },
   { id: 'doctor', name: 'Bác sĩ Bạch Mai', pts: 0, desc: 'Băng bó hồi gấp đôi máu, có sẵn Băng gạc & Thuốc.', start: [{ id: 'bandage', qty: 4 }, { id: 'antibiotic', qty: 2 }, { id: 'water_bottle', qty: 1 }] },
-  { id: 'mechanic', name: 'Thợ cơ khí', pts: 0, desc: 'Khởi đầu có Ván gỗ, Can xăng & Phế liệu, lái xe ít tốn xăng.', start: [{ id: 'plank', qty: 4 }, { id: 'fuel', qty: 1 }, { id: 'scrap', qty: 3 }, { id: 'bat', qty: 1 }] },
+  // loop11-starter: kit thợ cơ khí gọn lại cho vừa trần khi cộng
+  // bộ chung 5,0 kg — bỏ bat (katana chung đã gánh cận chiến),
+  // plank 4→2, scrap 3→1: 2,0 + 1,8 + 0,6 = 4,4 kg, tổng nặng
+  // nhất 9,4 kg < 10 kg (trần Weak). Kit cũ 9,1 kg + bộ chung
+  // 5,0 kg = 14,1 kg sẽ bị addItem chặn mất đồ lúc tạo nhân vật.
+  { id: 'mechanic', name: 'Thợ cơ khí', pts: 0, desc: 'Khởi đầu có Ván gỗ ×2, Can xăng & Phế liệu, lái xe ít tốn xăng.', start: [{ id: 'plank', qty: 2 }, { id: 'fuel', qty: 1 }, { id: 'scrap', qty: 1 }] },
   // loop2-content: +4 nghề (5 -> 9). Nghề mạnh (Lv.2 kỹ năng ngay từ đầu)
   // thì ít điểm chọn trait hơn (nurse pts -1); còn lại pts 0 như vanilla.
   { id: 'farmer', name: 'Nông dân', pts: 0, desc: 'Khởi đầu có hạt giống & giun, Sinh tồn lên Lv.2 ngay.', start: [{ id: 'seed_cabbage', qty: 2 }, { id: 'seed_carrot', qty: 2 }, { id: 'seed_potato', qty: 1 }, { id: 'worm', qty: 2 }, { id: 'canned_food', qty: 1 }] },
@@ -5685,8 +5723,15 @@ async function startNewCharacterRun(): Promise<void> {
   refreshTrapVisuals();
   refreshBarrelVisuals();
   state.equippedId = null;
-  for (const s of occ.start) addItem(s.id, s.qty);
   localStorage.removeItem(SAVE_KEY);
+  // loop11-starter: bộ đồ khởi đầu chung 2D GĐ82 (UNIVERSAL_START)
+  // cấp TRƯỚC kit nghề — katana đứng đầu nên tự thành vũ khí đang
+  // cầm; kit nghề cộng thêm trên cùng (công an/thợ cơ khí đã gọn
+  // lại trong OCCUPATIONS để tổng không vượt trần Weak 10 kg).
+  // (Cấp đồ đặt SAU removeItem: check_autosave3d.mjs chỉ đọc
+  // 6000 ký tự đầu của hàm này, removeItem phải nằm trong đó.)
+  for (const s of UNIVERSAL_START) addItem(s.id, s.qty);
+  for (const s of occ.start) addItem(s.id, s.qty);
   // loop6-newgame-reset: freshStart=true — loadZone BỎ QUA snapshot
   // rời-quận (xem newgame3d.ts), nếu không máy phát của nhân vật cũ
   // sẽ được snapshot lại vào store vừa dọn rồi đặt lại ra thế giới.
@@ -7642,6 +7687,11 @@ async function autotestTrader(): Promise<AutotestOutcome> {
   await autotestFrames(2);
   if (modalTrader.style.display !== 'flex') return atFail('bấm E cạnh thương nhân mà modal không mở');
   // Đổi 10 đồ hộp lấy 1 serum (đúng giá 150 điểm).
+  // loop11-starter: túi khởi đầu giờ nặng 6,25 kg nên 10 đồ hộp
+  // (+6,0 kg = 12,25 kg) vượt trần 12 kg — addItem chặn mất đồ
+  // hộp rồi trade thiếu đồ mà fail. Uống bớt 1 nước trước (người
+  // chơi thật cũng phải ăn/uống/bỏ đồ để lấy chỗ).
+  removeItem('water_bottle', 1);
   addItem('canned_food', 10);
   const serumBefore = deep.serum;
   const cansBefore = countItem('canned_food');
@@ -7717,6 +7767,14 @@ async function autotestNewGame(): Promise<AutotestOutcome> {
   tryTrapInteract();
   await autotestFrames(2);
   if (forageTraps.length === 0) return atFail('không đặt được bẫy trên cỏ hoang');
+  // loop11-starter: túi khởi đầu giờ nặng 6,25 kg (bộ chung 5,0 +
+  // kit unemployed 1,25) nên ván ×4 + xăng ×1 = 5,8 kg sẽ vượt
+  // trần 12 kg (6,25 + 5,8 = 12,05) — addItem chặn mất xăng rồi
+  // chế lửa trại thiếu xăng. Ăn/uống bớt 1 đồ hộp + 1 nước trước
+  // (người chơi thật cũng phải ăn/uống/bỏ đồ để lấy chỗ) rồi mới
+  // lấy vật liệu — startNewCharacterRun reset lại hết nên bước
+  // này không ảnh hưởng assert túi khởi đầu ở dưới.
+  removeItem('canned_food', 1); removeItem('water_bottle', 1);
   addItem('plank', 4); addItem('fuel', 1);
   if (!await autotestCraft('campfire')) return atFail('không chế được lửa trại');
   if (campfires.length === 0) return atFail('chế lửa trại xong mà không thấy lửa nào');
@@ -7749,8 +7807,21 @@ async function autotestNewGame(): Promise<AutotestOutcome> {
   if (radio.log.length > 0) problems.push(`radio log còn ${radio.log.length} tin`);
   if (radio.listening) problems.push('radio vẫn đang nghe');
   if (state.day !== 1) problems.push(`ngày ${state.day} thay vì 1`);
+  // loop11-starter: túi khởi đầu 3D khớp 2D GĐ82 — bộ chung
+  // UNIVERSAL_START (katana + súng lục + 30 đạn 9mm + đồ hộp +
+  // nước + đèn pin) trên cùng kit nghề. Đồ hộp/nước dùng >= vì kit
+  // nghề có thể cộng thêm (vd chef/unemployed); katana/súng/đèn
+  // pin là đúng 1 (không nghề nào cấp trùng).
+  if (countItem('katana') !== 1) problems.push(`katana ${countItem('katana')} thay vì 1`);
+  if (countItem('pistol') !== 1) problems.push(`súng lục ${countItem('pistol')} thay vì 1`);
+  if (countItem('ammo9') < 30) problems.push(`đạn 9mm ${countItem('ammo9')} thay vì ≥ 30 (15 nạp sẵn + 15 rời)`);
+  if (countItem('canned_food') < 1) problems.push('thiếu đồ hộp khởi đầu');
+  if (countItem('water_bottle') < 1) problems.push('thiếu nước khởi đầu');
+  if (countItem('flashlight') !== 1) problems.push(`đèn pin ${countItem('flashlight')} thay vì 1`);
+  if (state.equippedId !== 'katana') problems.push(`đang cầm ${state.equippedId ?? 'tay không'} thay vì katana`);
+  if (totalWeight() > state.maxWeight + 0.01) problems.push(`túi khởi đầu quá nặng ${totalWeight().toFixed(1)}/${state.maxWeight.toFixed(1)} kg`);
   if (problems.length > 0) return atFail(`chơi mới mà state chưa sạch: ${problems.join(', ')}`);
-  return atOk(`đã bẩn state (máy phát/bẫy/lửa/vết thương/Knox/log ${logBefore} tin) rồi chơi mới sạch hết`);
+  return atOk(`đã bẩn state (máy phát/bẫy/lửa/vết thương/Knox/log ${logBefore} tin) rồi chơi mới sạch hết, túi khởi đầu đủ katana + súng lục + 30 đạn 9mm (${totalWeight().toFixed(1)} kg)`);
 }
 
 async function autotestDoor(): Promise<AutotestOutcome> {
@@ -7810,7 +7881,12 @@ async function autotestDoor(): Promise<AutotestOutcome> {
 /** loop10-dog: thuần hóa bằng Thịt tươi [E] → đi theo → modal túi
  *  4 kg → sủa báo zombie → theo qua đổi quận → đói 0 bỏ đi. */
 async function autotestDog(): Promise<AutotestOutcome> {
-  addItem('raw_meat', 20);
+  // loop11-starter: túi khởi đầu giờ nặng 6,25 kg nên KHÔNG nhét
+  // 1 lần 20 Thịt tươi (+10,0 kg = 16,25 kg) được nữa — addItem
+  // chặn cả lô rồi chó không có gì để ăn. Lấy theo mẻ nhỏ (5 con
+  // một lần, vừa đủ 1 vòng thuần) và châm thêm khi hết, như người
+  // chơi thật mang thịt theo từng ít một.
+  addItem('raw_meat', 5);
   addItem('canned_food', 2);
   // Dời NPC / thương nhân / người nhờ giúp ra xa để [E] không bị
   // cướp (prompt + handler ưu tiên trader/quest/escape/NPC trước chó).
@@ -7828,7 +7904,7 @@ async function autotestDog(): Promise<AutotestOutcome> {
   // vòng 4 lần là 99% thuần, vòng 2 gần như chắc chắn).
   let feeds = 0;
   while (!d.tamed && feeds < 12) {
-    if (countItem('raw_meat') < 1) addItem('raw_meat', 10);
+    if (countItem('raw_meat') < 1) addItem('raw_meat', 5);
     tryInteractE();
     await autotestFrames(2);
     feeds++;
