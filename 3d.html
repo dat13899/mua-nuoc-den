@@ -210,6 +210,28 @@
       background: #ff8c1a; border: 1.5px solid rgba(255, 255, 255, 0.9);
       box-shadow: 0 0 4px rgba(0, 0, 0, 0.6); display: none;
     }
+    /* Đợt 6 — marker người chơi đặt trên map [M]: chấm TRÒN to 18px
+       (to hơn mọi chấm khác) viền trắng, emoji ở giữa theo loại;
+       tên hiện khi zoom gần (cam.dist ≤ 200) dưới dạng label vàng.
+       4 màu loại khác hẳn chấm đỏ zombie / chấm vàng thùng / thoi
+       xanh NPC / vuông cam thương nhân / ⛽ trạm xăng / thoi tím
+       survivor / 🛒 chợ phiên / 🌑 chợ đen. */
+    #mark-dots { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 12; }
+    .mark-dot {
+      position: absolute; width: 18px; height: 18px; margin: -9px 0 0 -9px;
+      border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.95);
+      box-shadow: 0 0 5px rgba(0, 0, 0, 0.7); display: none;
+      font-size: 11px; line-height: 14px; text-align: center;
+    }
+    .mark-label {
+      position: absolute; font-size: 11px; font-weight: 700; color: #ffe27a;
+      text-shadow: 0 1px 2px #000, 0 0 4px #000; white-space: nowrap;
+      transform: translateX(-50%); display: none; pointer-events: none;
+    }
+    /* La bàn mini trên HUD: dòng bấm được, bấm để đổi marker đích. */
+    #hud-compass { cursor: pointer; color: #9fd8ff; font-weight: 700; }
+    #hud-compass:hover { color: #fff; }
+    #mark-kinds button.active { outline: 2px solid #f7d37a; }
     #fuel-dots { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 11; }
     #survivor-dots { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 11; }
     .survivor-dot {
@@ -294,6 +316,7 @@
   <div id="survivor-dots"></div>
   <div id="market-dots"></div>
   <div id="blackmarket-dots"></div>
+  <div id="mark-dots"></div>
   <div id="toast-wrap"></div>
   <div id="interact-prompt"></div>
   <div id="loading">Đang tải bản đồ Hà Nội 2026 (3D WebGL)...</div>
@@ -354,6 +377,7 @@
         <div class="info-line" id="hud-weather">Thời tiết: Trời quang 27°C · Mùa Xuân</div>
         <div class="info-line" id="hud-env">Ướt 0% · Thân nhiệt 37.0°C · Điện: CÓ · Nước: CÓ</div>
         <div class="info-line" id="hud-indoor" style="display:none;color:#7ef2a6;font-weight:700;"></div>
+        <div class="info-line"><span id="hud-compass" title="Chưa có marker — mở map [M] rồi click để đặt">🧭 —</span></div>
       </div>
       <div class="panel" id="tut-panel">
         <div class="tut-h" id="tut-title">Nhiệm vụ mở đầu (0/5)</div>
@@ -389,6 +413,7 @@
         <button class="hud-btn" id="btn-skills">📊 Kỹ năng [K]</button>
         <button class="hud-btn" id="btn-craft">🔨 Chế tạo [C]</button>
         <button class="hud-btn" id="btn-map">🗺️ Bản đồ [M]</button>
+        <button class="hud-btn" id="btn-marks">📍 Đánh dấu</button>
         <button class="hud-btn" id="btn-radio">📻 Radio</button>
         <button class="hud-btn" id="btn-flash">🔦 Đèn pin [F]</button>
         <button class="hud-btn" id="btn-pause">⏸ Menu [Esc]</button>
@@ -578,6 +603,38 @@
           <button class="sm-btn" id="btn-coop-clean">🧹 Dọn chuồng</button>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- Đợt 6 — map marks: modal thêm/sửa marker + danh sách marker.
+       Modal thêm/sửa dùng chung: thêm thì tên mặc định theo đường/quận
+       gần nhất, sửa thì nút Xóa hiện. Đặt marker bằng click trên map
+       [M] (tối đa 8); la bàn 🧭 trên HUD chỉ đích đang chọn. -->
+  <div class="modal-backdrop" id="modal-mark">
+    <div class="modal-card" style="max-width:460px;">
+      <h3><span id="mark-title">📍 Đặt marker mới</span><button class="sm-btn" data-close="modal-mark">Đóng [Esc]</button></h3>
+      <div class="modal-sub" id="mark-sub"></div>
+      <div style="display:flex;gap:8px;margin:10px 0;">
+        <input id="mark-name" maxlength="24" placeholder="Tên marker (tối đa 24 ký tự)" style="flex:1;padding:8px;border-radius:6px;border:1px solid #556;background:#1b2530;color:#eef;" />
+      </div>
+      <div id="mark-kinds" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+        <button class="sm-btn" data-kind="home">🏠 Nhà</button>
+        <button class="sm-btn" data-kind="loot">📦 Loot</button>
+        <button class="sm-btn" data-kind="danger">⚠️ Nguy hiểm</button>
+        <button class="sm-btn" data-kind="meet">🤝 Gặp mặt</button>
+      </div>
+      <div style="display:flex;gap:8px;">
+        <button class="sm-btn ok" id="btn-mark-save">💾 Lưu marker</button>
+        <button class="sm-btn" id="btn-mark-del" style="display:none;">🗑️ Xóa marker</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="modal-marklist">
+    <div class="modal-card" style="max-width:560px;">
+      <h3><span>📍 Marker của bạn</span><button class="sm-btn" data-close="modal-marklist">Đóng [Esc]</button></h3>
+      <div class="modal-sub" id="marklist-sub">Quận hiện tại lên trước — 🎯 chọn đích la bàn, ✏️ sửa, 🗑️ xóa.</div>
+      <div id="marklist-body"></div>
     </div>
   </div>
 

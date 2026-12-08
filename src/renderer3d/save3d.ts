@@ -48,7 +48,8 @@ import type { SkillBooksSaveHost } from './skillbooks3d';
 import type { MarketSaveHost } from './market3d';
 import type { BlackMarketSaveHost } from './blackmarket3d';
 import type { PreserveSaveHost } from './preserve3d';
-import type { CarPartsSaveHost } from './carparts3d';/** What every save fragment needs from the game world. Shared
+import type { CarPartsSaveHost } from './carparts3d';
+import type { MapMarkSaveHost } from './mapmark3d';/** What every save fragment needs from the game world. Shared
  *  fields first; per-feature hosts are optional (a fragment reads
  *  only its own host — same rule as InteractCtx in S5/S6). */
 export interface SaveCtx {
@@ -104,6 +105,7 @@ export interface SaveCtx {
   blackmarket?: BlackMarketSaveHost;
   preserve?: PreserveSaveHost;
   carParts?: CarPartsSaveHost;
+  mapMarks?: MapMarkSaveHost;
 }
 /** Core player state save host (main3d.ts) — state/deep/medical/
  *  inventory/position/floor. The fragment closes over main3d scope

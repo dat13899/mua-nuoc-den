@@ -44,6 +44,8 @@ import { ensureMarketForWeek, rollMarketQuest, weekKeyForDay } from './market3d'
 import type { BlackMarketAnchor, BlackMarketState3D } from './blackmarket3d';
 import { ambushNight, ensureBlackMarketForNight, nightKeyForHour } from './blackmarket3d';
 import { houseCenter } from './power3d';
+import type { MapMark3D } from './mapmark3d';
+import { MAPMARK3D } from './mapmark3d';
 
 // Autotest trong game (loop-autotest) — bộ tự kiểm chạy bằng đúng các
 // hàm thật của game qua ?debug=1&autotest=<tên|all>.
@@ -92,6 +94,7 @@ export const AUTOTEST_NAMES = [
   'preserve',
   'carparts',
   'chicken',
+  'mapmark',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -238,6 +241,17 @@ export interface AutotestHost {
   modalChicken: HTMLElement;
   modalCoop: HTMLElement;
   modalTrader: HTMLElement;
+  /** Đợt 6 — map marks (mapmark3d, test hook): marker do người chơi
+   *  đặt + đích la bàn + modal thêm/sửa/danh sách + dòng la bàn HUD. */
+  modalMark: HTMLElement;
+  modalMarkList: HTMLElement;
+  hudCompass: HTMLElement;
+  mapMarks: MapMark3D[];
+  targetMarkId: number | null;
+  openMarkModalAt(x: number, z: number): void;
+  cycleMarkTarget(): void;
+  refreshCompass(): void;
+  markDotsShown(): number;
   promptEl: HTMLElement;
   toastWrap: HTMLElement;
   moodlesEl: HTMLElement;
@@ -1612,6 +1626,120 @@ export class Autotest3D {
     if (c.alive) return atFail('bấm thịt gà mà gà vẫn còn sống');
     if (this.h.countItem('raw_meat') < meatBefore + 2) return atFail(`thịt gà mái trưởng thành mà chỉ được ${this.h.countItem('raw_meat') - meatBefore} Thịt gà (mong đợi 2)`);
     return atOk(`thuần sau ${feeds} lần cho ăn Gạo, modal Máu 10/10, cục tác báo zombie 5m, chế + đặt chuồng [C]/[E], gà tự vào chuồng, tua 3 ngày đẻ trứng, thu trứng [E], thịt gà lấy 2 Thịt gà`);
+  }
+
+  /** Đợt 6 — map marks: đặt marker qua đúng modal thật (mở bằng
+   *  openMarkModalAt như click trên map [M]), đổi loại, la bàn HUD
+   *  chỉ đích + đổi đích, chấm hiện trên map, đổi tên + xóa qua danh
+   *  sách, chạm trần 8 marker, save round-trip qua localStorage.
+   *  Không test click chuột thật lên canvas (raycast đã phủ bằng
+   *  check node: screen→world dùng chung groundPlane với aim súng). */
+  async autotestMapmark(): Promise<AutotestOutcome> {
+    const px = this.sim.player.x;
+    const pz = this.sim.player.z;
+    // markCount() là hàm (không phải property) để TS không narrow
+    // length về 0 sau lần check đầu (getter host trả về mảng live).
+    const markCount = () => this.h.mapMarks.length;
+    if (markCount() !== 0) return atFail(`nhân vật mới mà đã có ${markCount()} marker (startNewCharacterRun phải dọn)`);
+    if (!/—/.test(this.h.hudCompass.textContent ?? '')) return atFail(`chưa có marker mà la bàn không hiện '—' (đang: "${this.h.hudCompass.textContent}")`);
+    // Mở map [M] bằng đúng nút/toggle thật.
+    this.h.toggleMapOverview();
+    await this.autotestFrames(2);
+    // Marker 1: mở modal tại điểm cách người chơi 30m về phía Đông,
+    // gõ tên, chọn loại Loot, bấm Lưu thật.
+    this.h.openMarkModalAt(px + 30, pz);
+    await this.autotestFrames(2);
+    if (this.h.modalMark.style.display !== 'flex') return atFail('openMarkModalAt mà modal marker không mở');
+    const nameInput = document.getElementById('mark-name') as HTMLInputElement | null;
+    if (!nameInput) { this.h.closeAllModals(); return atFail('modal marker mở nhưng thiếu ô nhập tên'); }
+    nameInput.value = 'Kho loot';
+    const lootBtn = document.querySelector('#mark-kinds button[data-kind="loot"]') as HTMLButtonElement | null;
+    const saveBtn = document.getElementById('btn-mark-save') as HTMLButtonElement | null;
+    if (!lootBtn || !saveBtn) { this.h.closeAllModals(); return atFail('modal marker mở nhưng thiếu nút chọn loại / Lưu'); }
+    lootBtn.click();
+    saveBtn.click();
+    await this.autotestFrames(2);
+    if (markCount() !== 1) return atFail(`bấm Lưu mà không có marker nào (toast: "${this.autotestLastToast()}")`);
+    const m1 = this.h.mapMarks[0];
+    if (m1.name !== 'Kho loot' || m1.kind !== 'loot') return atFail(`marker lưu sai tên/loại: "${m1.name}"/${m1.kind} (mong đợi Kho loot/loot)`);
+    if (Math.abs(m1.x - (px + 30)) > 1 || Math.abs(m1.z - pz) > 1) return atFail(`marker lưu sai vị trí (${m1.x}, ${m1.z}) — mong đợi (${px + 30}, ${pz})`);
+    // La bàn: đích mặc định = marker gần nhất → tên + khoảng cách 30m.
+    const c1 = this.h.hudCompass.textContent ?? '';
+    if (!/Kho loot/.test(c1) || !/30m/.test(c1)) return atFail(`la bàn không chỉ marker 1 (đang: "${c1}" — mong đợi Kho loot · 30m)`);
+    // Marker 2 (Nguy hiểm) cách 200m về phía Bắc; la bàn vẫn chỉ
+    // marker 1 (gần hơn), bấm la bàn để đổi đích sang marker 2.
+    this.h.openMarkModalAt(px, pz - 200);
+    await this.autotestFrames(2);
+    const nameInput2 = document.getElementById('mark-name') as HTMLInputElement | null;
+    const dangerBtn = document.querySelector('#mark-kinds button[data-kind="danger"]') as HTMLButtonElement | null;
+    const saveBtn2 = document.getElementById('btn-mark-save') as HTMLButtonElement | null;
+    if (!nameInput2 || !dangerBtn || !saveBtn2) { this.h.closeAllModals(); return atFail('mở modal marker 2 mà thiếu ô tên / nút loại / Lưu'); }
+    nameInput2.value = 'Ổ zombie';
+    dangerBtn.click();
+    saveBtn2.click();
+    await this.autotestFrames(2);
+    if (markCount() !== 2) return atFail(`đặt marker 2 mà chỉ có ${markCount()} marker`);
+    const m2 = this.h.mapMarks[1];
+    this.h.cycleMarkTarget();
+    await this.autotestFrames(2);
+    const c2 = this.h.hudCompass.textContent ?? '';
+    if (this.h.targetMarkId !== m2.id || !/Ổ zombie/.test(c2) || !/200m/.test(c2)) return atFail(`bấm la bàn mà đích không đổi sang marker 2 (target=${this.h.targetMarkId}, la bàn: "${c2}")`);
+    // Chấm trên map: lia camera về điểm giữa 2 marker + zoom mặc
+    // định của map mode (390) để cả 2 cùng lọt vào khung hình, chờ
+    // vài frame rồi đếm chấm đang hiện. (dist 100 thì marker cách
+    // 200m nằm ngoài frustum — chấm ẩn là đúng thiết kế, không phải
+    // bug; đừng thu hẹp khung hình khi đếm chấm.)
+    this.h.cam.targetX = px + 15; this.h.cam.targetZ = pz - 100; this.h.cam.dist = 390;
+    await this.autotestFrames(5);
+    if (this.h.markDotsShown() !== 2) return atFail(`map [M] mở mà chỉ thấy ${this.h.markDotsShown()}/2 chấm marker`);
+    // Đổi tên marker 1 qua danh sách: mở list, bấm ✏️, gõ tên mới, Lưu.
+    const listBtn = document.getElementById('btn-marks') as HTMLButtonElement | null;
+    if (!listBtn) return atFail('thiếu nút 📍 Đánh dấu trên HUD');
+    listBtn.click();
+    await this.autotestFrames(2);
+    if (this.h.modalMarkList.style.display !== 'flex') return atFail('bấm nút 📍 mà modal danh sách marker không mở');
+    const editBtn = document.querySelector(`#marklist-body button[data-act="edit"][data-id="${m1.id}"]`) as HTMLButtonElement | null;
+    if (!editBtn) { this.h.closeAllModals(); return atFail('danh sách marker mở nhưng không có nút ✏️ cho marker 1'); }
+    editBtn.click();
+    await this.autotestFrames(2);
+    if (this.h.modalMark.style.display !== 'flex') return atFail('bấm ✏️ mà modal sửa marker không mở');
+    const nameInput3 = document.getElementById('mark-name') as HTMLInputElement | null;
+    const saveBtn3 = document.getElementById('btn-mark-save') as HTMLButtonElement | null;
+    if (!nameInput3 || !saveBtn3) { this.h.closeAllModals(); return atFail('modal sửa mở nhưng thiếu ô tên / nút Lưu'); }
+    nameInput3.value = 'Kho loot to';
+    saveBtn3.click();
+    await this.autotestFrames(2);
+    if (this.h.mapMarks[0].name !== 'Kho loot to') return atFail(`đổi tên mà marker 1 vẫn là "${this.h.mapMarks[0].name}"`);
+    // Xóa marker 2 qua danh sách.
+    listBtn.click();
+    await this.autotestFrames(2);
+    const delBtn = document.querySelector(`#marklist-body button[data-act="del"][data-id="${m2.id}"]`) as HTMLButtonElement | null;
+    if (!delBtn) { this.h.closeAllModals(); return atFail('danh sách marker mở nhưng không có nút 🗑️ cho marker 2'); }
+    delBtn.click();
+    await this.autotestFrames(2);
+    if (markCount() !== 1 || this.h.mapMarks[0].id !== m1.id) return atFail(`xóa marker 2 mà còn ${markCount()} marker`);
+    // Save round-trip: lưu rồi đọc lại từ localStorage.
+    this.h.saveGame(true);
+    const saved = this.h.readSave();
+    const savedMarks = (saved?.mapMarks as unknown[] | undefined) ?? [];
+    if (savedMarks.length !== 1 || (savedMarks[0] as { name?: unknown }).name !== 'Kho loot to') return atFail(`saveGame rồi mà payload không có marker đã đổi tên (đọc được ${JSON.stringify(savedMarks)})`);
+    // Trần 8: nhồi đủ 8 marker rồi mở modal thêm — phải bị từ chối
+    // bằng toast, modal không mở.
+    const zoneSlug = this.h.state.zoneSlug;
+    while (markCount() < MAPMARK3D.maxMarks) {
+      const n = markCount();
+      this.h.mapMarks.push({ id: 100 + n, name: `Nháp ${n}`, kind: 'home', x: px + 10 * n, z: pz + 10 * n, zone: zoneSlug });
+    }
+    this.h.openMarkModalAt(px + 500, pz);
+    // Toast tự xóa sau 2450ms, mà dưới SwiftShader 2 frame có thể
+    // chậm hơn thế — đọc toast NGAY (đồng bộ), rồi mới chờ frame để
+    // kiểm tra modal (modal thì ở lại, không tự biến mất).
+    if (!/Đã đủ 8 marker/.test(this.autotestLastToast())) return atFail(`đủ 8 marker mà không có toast báo trần (toast: "${this.autotestLastToast()}")`);
+    await this.autotestFrames(2);
+    if (this.h.modalMark.style.display === 'flex') { this.h.closeAllModals(); return atFail('đủ 8 marker mà modal đặt thêm vẫn mở'); }
+    if (this.h.modalMarkList.style.display !== 'flex') { this.h.closeAllModals(); return atFail('đủ 8 marker mà modal danh sách không mở để người chơi xóa bớt'); }
+    this.h.toggleMapOverview();
+    return atOk('đặt 2 marker qua modal thật (tên/loại/vị trí đúng), la bàn chỉ gần nhất 30m + đổi đích 200m, 2 chấm hiện trên map, đổi tên + xóa qua danh sách, save round-trip, trần 8 bị chặn bằng toast');
   }
 
   /** Pillar A1: rig khớp + zombie 3 phần + lén lút [Ctrl] (toggle).
@@ -3133,6 +3261,7 @@ export class Autotest3D {
     preserve: () => this.autotestPreserve(),
     carparts: () => this.autotestCarparts(),
     chicken: () => this.autotestChicken(),
+    mapmark: () => this.autotestMapmark(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);

@@ -521,6 +521,18 @@ if (chicken3d.status !== 0) {
   failed = true;
   console.log(`!! check_chicken3d.mjs FAILED (exit ${chicken3d.status})`);
 }
+// Đánh dấu bản đồ [M] (đợt 6): waypoint/marker do người chơi đặt
+// (tối đa 8, 4 loại Nhà/Loot/Nguy hiểm/Gặp mặt), chấm hiện trên map +
+// tên khi zoom gần, la bàn mini ở HUD chỉ hướng + khoảng cách tới
+// marker đích (bấm để đổi đích), xóa/đổi tên được, lưu qua save
+// (field optional mới, không bump save v5). Fail-on-old: FAILS on
+// master f91fbed (no mapmark3d.ts).
+console.log('\n=== check_mapmark3d.mjs ===');
+const mapmark3d = spawnSync(process.execPath, ['scripts/check_mapmark3d.mjs'], { stdio: 'inherit' });
+if (mapmark3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_mapmark3d.mjs FAILED (exit ${mapmark3d.status})`);
+}
 // Chó thuần tha đồ (loop13-dogfetch): Shift+[E] sai chó đi lượm xác
 // chưa lục / thùng chưa mở trong 30m, lấy 1 món nhẹ vừa túi 4 kg,
 // mang về cho người chơi (vào túi nếu vừa, không thì ở lại túi
