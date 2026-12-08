@@ -39,6 +39,7 @@ import { tryForageInteract3D, tryTrapInteract3D } from './forage3d';
 import { minutesToNextForecastSlot } from './radio3d';
 import { minutesToNextSurvivorSlot, survivorSignal } from './survivor3d';
 import { fuelStationsForZone } from './fuel3d';
+import { houseCenter } from './power3d';
 
 // Autotest trong game (loop-autotest) — bộ tự kiểm chạy bằng đúng các
 // hàm thật của game qua ?debug=1&autotest=<tên|all>.
@@ -79,6 +80,7 @@ export const AUTOTEST_NAMES = [
   'zombiepop',
   'sheetrope',
   'fuel',
+  'fire',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -156,6 +158,12 @@ export interface AutotestHost {
   sneaking: boolean;
   zoneLoading: boolean;
   campfires: Campfire3D[];
+  /** Lửa lan (fire3d, test hook): bén lửa cho nhà bIdx ở quận hiện
+   *  tại (trả false khi nhà không có / đã cháy), đọc trạng thái +
+   *  độ cháy của nhà (để autotest `fire` kiểm end-to-end). */
+  igniteHouseFire(bIdx: number): boolean;
+  houseFireStage(bIdx: number): 'none' | 'smolder' | 'burning' | 'burnt';
+  houseFireIntensity(bIdx: number): number;
   corpses: Corpse3D[];
   lootedContainers: Map<string, number>;
   containerLootCache: Map<string, InvStack[]>;
@@ -2266,6 +2274,104 @@ export class Autotest3D {
     return atOk(`trạm xăng ${st.name || '(không tên)'}: bơm 1 can (bể ${tank0} → ${tank0 - 1}, save giữ fuelStations), bơm tới cạn đúng ${tank0} can, mất điện ngày ${blackoutDay} thì bơm không được`);
   }
 
+  /** Lửa lan + cháy nhà (đợt 3): bén lửa → cháy lớn sau 3h → [E] dập
+   *  bằng chai nước (2 chai cho lửa 90%) → cháy rụi sau ~9h (nhà 1
+   *  tầng) + save giữ nhà cháy rụi. */
+  async autotestFire(): Promise<AutotestOutcome> {
+    if (!this.sim.currentMap) return atFail('không có map');
+    const map = this.sim.currentMap;
+    // Dời NPC / thương nhân / người nhờ giúp ra xa để [E] không bị
+    // cướp (như autotestFuel — prompt + handler ưu tiên họ trước lửa).
+    for (const n of this.sim.worldMgr.npcs) { n.x += 500; n.z += 500; }
+    if (this.h.traderAnchor) { this.h.traderAnchor.x += 500; this.h.traderAnchor.z += 500; }
+    if (this.h.questAnchor) { this.h.questAnchor.x += 500; this.h.questAnchor.z += 500; }
+    if (this.h.escapeAnchor) { this.h.escapeAnchor.x += 500; this.h.escapeAnchor.z += 500; }
+    // Ép khô ráo xác định: mưa làm lửa lớn chậm (+5/h thay vì +20/h)
+    // nên test ép trời quang + đặt giờ 08:00 trước mỗi lần tua (không
+    // vượt mốc 06:00 — sky block quyết mưa lại ở 06:00; bão thì mùa
+    // bão bắt đầu ngày 30 nên ngày 1–2 không bao giờ bão).
+    this.h.debug.debugSetTime(8);
+    this.h.fxMgr.setRaining(false);
+    // 1) Nhà A: nhà có cửa gần người chơi nhất lúc bắt đầu.
+    const centerOf = (bIdx: number) => houseCenter(map.buildings[bIdx].poly);
+    let aIdx = -1; let aDist = Infinity;
+    for (let i = 0; i < map.buildings.length; i++) {
+      if (!this.sim.interiorMgr.getDoor(map, i)) continue;
+      const c = centerOf(i);
+      const d = Math.hypot(c.x - this.sim.player.x, c.z - this.sim.player.z);
+      if (d < aDist) { aDist = d; aIdx = i; }
+    }
+    if (aIdx < 0) return atFail('không tìm được nhà có cửa gần người chơi');
+    const aCenter = centerOf(aIdx);
+    // Nhà B: nhà có cửa, 1 TẦNG (cháy rụi sau 9h: 4h lên 100% + 6h),
+    // xa A (> 50m, để lửa A không lan sang khi tua giờ) — gần điểm
+    // cách A 80m về phía đông nhất.
+    let bIdx = -1; let bDist = Infinity;
+    for (let i = 0; i < map.buildings.length; i++) {
+      if (i === aIdx || !this.sim.interiorMgr.getDoor(map, i)) continue;
+      if (buildingFloorCount3D(map.buildings[i]) !== 1) continue;
+      const c = centerOf(i);
+      if (Math.hypot(c.x - aCenter.x, c.z - aCenter.z) < 50) continue;
+      const d = Math.hypot(c.x - (aCenter.x + 80), c.z - aCenter.z);
+      if (d < bDist) { bDist = d; bIdx = i; }
+    }
+    if (bIdx < 0) return atFail('không tìm được nhà B cách A > 50m');
+    // 2) Bén lửa nhà A (test hook), tua 3h -> cháy lớn 90%.
+    if (!this.h.igniteHouseFire(aIdx)) return atFail(`không bén được lửa nhà A (bIdx ${aIdx})`);
+    if (this.h.houseFireStage(aIdx) !== 'smolder' || this.h.houseFireIntensity(aIdx) !== 30) {
+      return atFail(`nhà A mới bén phải smolder 30%, được ${this.h.houseFireStage(aIdx)} ${this.h.houseFireIntensity(aIdx)}%`);
+    }
+    this.h.debug.advanceClockNatural(180);
+    if (this.h.houseFireStage(aIdx) !== 'burning' || this.h.houseFireIntensity(aIdx) !== 90) {
+      return atFail(`tua 3h nhà A phải burning 90%, được ${this.h.houseFireStage(aIdx)} ${this.h.houseFireIntensity(aIdx)}%`);
+    }
+    // 3) Đứng sát tường nhà A (2m ngoài tường, xa cửa > 4m để [E]
+    // không bị cửa cướp): prompt phải hiện Dập lửa, [E] 2 lần với 2
+    // chai nước thì lửa tắt hẳn.
+    const b = map.buildings[aIdx];
+    const door = this.sim.interiorMgr.getDoor(map, aIdx);
+    let stood = false;
+    for (let i = 0; i < b.poly.length && !stood; i++) {
+      const [ax, ay] = b.poly[i];
+      const [bx, by] = b.poly[(i + 1) % b.poly.length];
+      const mx = (ax + bx) / 2, mz = (ay + by) / 2;
+      const pt = closestBoundaryPoint(b.poly, mx, mz);
+      const sx = pt.x + pt.nx * 2, sz = pt.z + pt.nz * 2;
+      if (door && Math.hypot(sx - door.mid.x, sz - door.mid.y) < 4) continue;
+      const walk = this.h.debug.debugFindWalkable(map, sx, sz);
+      if (!walk) continue;
+      this.sim.player.x = walk.x; this.sim.player.z = walk.z;
+      this.h.playerGroup.position.set(this.sim.player.x, this.h.floorYNow(), this.sim.player.z);
+      await this.autotestFrames(2);
+      if (/Dập lửa/.test(this.autotestPrompt())) stood = true;
+    }
+    if (!stood) return atFail(`đứng quanh nhà A mà prompt là "${this.autotestPrompt()}" (mong đợi Dập lửa)`);
+    // Túi khởi đầu đã có sẵn chai nước nên đếm tương đối, không đoán 0.
+    const water0 = this.h.countItem('water_bottle');
+    this.h.addItem('water_bottle', 2);
+    this.h.tryInteractE();
+    await this.autotestFrames(2);
+    if (this.h.houseFireIntensity(aIdx) !== 40) return atFail(`dội 1 chai mà lửa còn ${this.h.houseFireIntensity(aIdx)}% (mong đợi 40%)`);
+    if (this.h.countItem('water_bottle') !== water0 + 1) return atFail(`dội 1 chai mà túi còn ${this.h.countItem('water_bottle')} chai (mong đợi ${water0 + 1})`);
+    this.h.tryInteractE();
+    await this.autotestFrames(2);
+    if (this.h.houseFireStage(aIdx) !== 'none') return atFail(`dội chai thứ 2 mà nhà A vẫn ${this.h.houseFireStage(aIdx)} (mong đợi tắt hẳn)`);
+    if (this.h.countItem('water_bottle') !== water0) return atFail(`dội 2 chai mà túi còn ${this.h.countItem('water_bottle')} chai (mong đợi ${water0})`);
+    // 4) Nhà B: bén lửa, tua 12h -> cháy rụi (1 tầng cần 9h), save giữ.
+    if (!this.h.igniteHouseFire(bIdx)) return atFail(`không bén được lửa nhà B (bIdx ${bIdx})`);
+    this.h.debug.debugSetTime(8);
+    this.h.fxMgr.setRaining(false);
+    this.h.debug.advanceClockNatural(12 * 60);
+    if (this.h.houseFireStage(bIdx) !== 'burnt') return atFail(`tua 12h nhà B phải burnt, được ${this.h.houseFireStage(bIdx)} ${this.h.houseFireIntensity(bIdx)}%`);
+    this.h.autosaveTick();
+    const sv = this.h.readSave();
+    if (!sv) return atFail('autosaveTick xong mà không có save');
+    const savedFires = (sv as { houseFires?: { zone: string; bIdx: number; stage: string }[] }).houseFires;
+    const savedB = savedFires?.find((f) => f.bIdx === bIdx);
+    if (!savedB || savedB.stage !== 'burnt') return atFail(`save không giữ nhà B cháy rụi: houseFires=${JSON.stringify(savedFires)}`);
+    return atOk(`nhà A bén lửa -> burning 90% sau 3h -> [E] dập 2 chai tắt hẳn; nhà B cháy rụi sau 12h, save giữ burnt`);
+  }
+
   /** loop12-A3: quần áo & giáp — mặc/tháo 4 slot, ấm/ướt, roll đỡ
    *  cắn thật bằng zombie sống, độ bền + vá, save/load giữ đồ mặc. */
   async autotestClothing(): Promise<AutotestOutcome> {
@@ -2383,6 +2489,7 @@ export class Autotest3D {
     zombiepop: () => this.autotestZombiepop(),
     sheetrope: () => this.autotestSheetrope(),
     fuel: () => this.autotestFuel(),
+    fire: () => this.autotestFire(),
   };
 
   async runAutotest(param: string): Promise<void> {

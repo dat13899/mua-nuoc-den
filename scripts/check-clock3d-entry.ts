@@ -26,3 +26,4 @@ export { initZombiePop, registerZombiePopHourly } from '../src/renderer3d/zombie
 export { registerPowerHourly } from '../src/renderer3d/power3d';
 export { registerColdHourly } from '../src/renderer3d/cold3d';
 export { registerSurvivorHourly } from '../src/renderer3d/survivor3d';
+export { registerFireHourly } from '../src/renderer3d/fire3d';

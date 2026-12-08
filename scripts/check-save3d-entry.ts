@@ -34,3 +34,4 @@ export { registerColdSave } from '../src/renderer3d/cold3d';
 export { registerFuelSave } from '../src/renderer3d/fuel3d';
 export { freshSurvivor3d, registerSurvivorSave } from '../src/renderer3d/survivor3d';
 export { registerExerciseSave } from '../src/renderer3d/exercise3d';
+export { registerFireSave } from '../src/renderer3d/fire3d';

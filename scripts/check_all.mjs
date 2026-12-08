@@ -820,6 +820,16 @@ if (exercise3d.status !== 0) {
   failed = true;
   console.log(`!! check_exercise3d.mjs FAILED (exit ${exercise3d.status})`);
 }
+// Lửa lan + cháy nhà (đợt 3): lửa trại/molotov bén nhà, lan nhà→nhà,
+// cháy rụi sau 6h+2h/tầng, khói ngạt, lửa kéo zombie 40m, nổ máy phát
+// trong 6m, dập bằng chai nước ([E] 87), save `houseFires`.
+// Fail-on-old: FAILS on master 13ecfb8 (no fire3d.ts).
+console.log('\n=== check_fire3d.mjs ===');
+const fire3d = spawnSync(process.execPath, ['scripts/check_fire3d.mjs'], { stdio: 'inherit' });
+if (fire3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_fire3d.mjs FAILED (exit ${fire3d.status})`);
+}
 console.log('\n=== check_pinch3d.mjs ===');
 const pinch3d = spawnSync(process.execPath, ['scripts/check_pinch3d.mjs'], { stdio: 'inherit' });
 if (pinch3d.status !== 0) {
