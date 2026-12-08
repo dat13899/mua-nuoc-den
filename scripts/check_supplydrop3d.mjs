@@ -252,7 +252,9 @@ assert(!supplyDropWillHappen(1), 'no supply drop on day 1 (no heli before day 2)
   // loop10-dog: nhánh prompt chó (else if nearDog) sau NPC dài thêm
   // ~700 ký tự nữa nên cửa sổ 5000 không còn tới được prompt thùng
   // (5124 ký tự) — nới lên 6000, ý nghĩa check không đổi.
-  const pBody = main.slice(pStart, pStart + 6000);
+  // loop12-pillar2: nhánh prompt xác zombie + báo động chèn thêm
+  // ~600 ký tự trước prompt thùng (giờ ở +6621) — nới lên 7500.
+  const pBody = main.slice(pStart, pStart + 7500);
   const pf = pBody.indexOf('nearF');
   const pc = pBody.indexOf('nearC');
   const pd = pBody.indexOf('nearD');

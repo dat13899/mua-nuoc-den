@@ -79,7 +79,11 @@ assert(count(main, 'localStorage.removeItem(SAVE_KEY)') >= 3, 'death + win + new
 }
 {
   const ngIdx = main.indexOf('async function startNewCharacterRun(');
-  const ngBody = ngIdx > 0 ? main.slice(ngIdx, ngIdx + 6000) : '';
+  // loop12-A3: reset quần áo (clothingWorn = freshClothing() +
+  // refreshPlayerClothing()) chèn thêm ~170 ký tự trước removeItem
+  // (removeItem giờ ở +6164) nên cửa sổ 6000 không tới — nới lên
+  // 7000, ý nghĩa check không đổi.
+  const ngBody = ngIdx > 0 ? main.slice(ngIdx, ngIdx + 7000) : '';
   assert(ngBody.includes('localStorage.removeItem(SAVE_KEY)'), 'startNewCharacterRun must delete the old character save');
   assert(ngBody.includes('state.dead = false'), 'startNewCharacterRun must clear state.dead');
 }
