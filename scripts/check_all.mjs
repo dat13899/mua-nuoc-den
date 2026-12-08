@@ -661,6 +661,17 @@ if (inventory3d.status !== 0) {
   failed = true;
   console.log(`!! check_inventory3d.mjs FAILED (exit ${inventory3d.status})`);
 }
+// Combat 3D (refactor S10b): performAttack / damageZombie /
+// alertZombies / throwMolotov + bite roll dời khỏi main3d.ts sang
+// module thuần combat3d.ts — giữ y hệt hành vi (cd/tầm/dmg, đánh
+// lén ×1.6, XP, tiếng động, bite qua medical + giáp đỡ theo vùng).
+// Fail-on-old: FAILS on master 1b2a4f3 (no combat3d.ts).
+console.log('\n=== check_combat3d.mjs ===');
+const combat3d = spawnSync(process.execPath, ['scripts/check_combat3d.mjs'], { stdio: 'inherit' });
+if (combat3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_combat3d.mjs FAILED (exit ${combat3d.status})`);
+}
 // Zombie index 3D (refactor S3): zombie sống tra theo ô spatial thay
 // vì quét toàn mảng — emitNoise qua index khớp brute force trên fixture
 // cố định (di chuyển qua biên ô, chết, đúng biên bán kính) + step()

@@ -330,8 +330,9 @@ check('knox odds: scratch 7% / laceration 25% / bite 100%',
 // --- 10. Wiring: main3d.ts uses the module, old boolean path is gone -----------
 {
   const main3d = readFileSync('src/renderer3d/main3d.ts', 'utf8');
+  const combatSrc = readFileSync('src/renderer3d/combat3d.ts', 'utf8'); // S10b: bite roll sống ở đây
   check('main3d imports medical3d', main3d.includes("from './medical3d'"));
-  check('main3d calls applyZombieHit on zombie damage', main3d.includes('applyZombieHit(med3d, nowAbsMin()'));
+  check('combat3d calls applyZombieHit on zombie bite (S10b)', combatSrc.includes('applyZombieHit(h.med(), h.nowAbsMin()'));
   check('main3d: old 35% bleeding roll is gone', !main3d.includes("if (Math.random() < 0.35) state.bleeding = true;"));
   check('main3d: old flat 2.0/s bleed drain is gone', !main3d.includes('state.hp - dt * 2.0'));
   check('main3d: medical tick runs on the game clock', main3d.includes('advanceMedical(nowAbsMin() - prevAbsMin)'));

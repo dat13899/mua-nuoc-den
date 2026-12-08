@@ -51,11 +51,11 @@ const pdBody = sliceBetween(
   "window.addEventListener('pointerup'",
 );
 check(
-  'pinch: 2nd finger starts pinch before any attack (size check precedes performAttack, with return)',
+  'pinch: 2nd finger starts pinch before any attack (size check precedes combat.attack, with return) (S10b)',
   pdBody.indexOf('pinchPointers.size >= 2') > 0
-    && pdBody.indexOf('pinchPointers.size >= 2') < pdBody.indexOf('performAttack(false)')
-    && pdBody.slice(pdBody.indexOf('pinchPointers.size >= 2'), pdBody.indexOf('performAttack(false)')).includes('return;'),
-  'pinch branch does not return before performAttack',
+    && pdBody.indexOf('pinchPointers.size >= 2') < pdBody.indexOf('combat.attack(false)')
+    && pdBody.slice(pdBody.indexOf('pinchPointers.size >= 2'), pdBody.indexOf('combat.attack(false)')).includes('return;'),
+  'pinch branch does not return before combat.attack',
 );
 check(
   'pinch: starting a pinch cancels the drag (dragBtn = -1, so the move handler stops rotate/pan)',

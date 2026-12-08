@@ -47,7 +47,7 @@ check('zombiepop: world 900 = 225/zone', popSrc.includes('export const WORLD_PER
 check('zombiepop: new run init pop', main3d.includes('zombiePop = initZombiePop(state.difficulty)'), 'no init in startNewCharacterRun');
 check('zombiepop: loadZone restore meta from save', main3d.includes("restoreSave(restore, buildSaveCtx(fileSlug, restore), 'pre-spawn')") && popSrc.includes('deserializeZombiePop(data.zombieMeta'), 'no deserialize in loadZone');
 check('zombiepop: save writes zombieMeta', popSrc.includes('zombieMeta: p ? serializeZombiePop(p) : undefined'), 'no zombieMeta in saveGame');
-check('zombiepop: kill subtracts meta', main3d.includes('noteKill(zombiePop, state.zoneSlug, zb.x, zb.z, zb.kind, zb.metaCell)'), 'no noteKill in damageZombie');
+check('zombiepop: kill subtracts meta', main3d.includes('noteKill(zombiePop, state.zoneSlug, zb.x, zb.z, zb.kind as PopKind, zb.metaCell)'), 'no noteKill in damageZombie');
 check('zombiepop: hourly migrate + respawn', popSrc.includes('migrateMeta(pop, ctx.zoneSlug') && popSrc.includes('respawnMeta(pop, ctx.zoneSlug'), 'no hourly migrate/respawn');
 check('zombiepop: tick 1/s in animate', main3d.includes('if (aiFrameNo % 60 === 0 && !debugFreezeZombies) tickZombiePop();'), 'no tickZombiePop call');
 check('zombiepop: tier gating in zombie loop', main3d.includes('const distSq = dx * dx + dz * dz;') && main3d.includes('const tier = zombieTierForSq(distSq);') && main3d.includes('const stepped = shouldStepTier(tier, aiFrameNo, i);') && main3d.includes('if (!debugFreezeZombies && stepped) {') && !main3d.includes('Math.hypot(player.x - zb.x, player.z - zb.z)'), 'no tier gating');

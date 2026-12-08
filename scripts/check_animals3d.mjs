@@ -485,6 +485,7 @@ check('spoil: raw_meat 2 days (butchered meat rots on the cooking3d clock)',
 
 // --- static wiring ---------------------------------------------------------------
 const main3d = readFileSync('src/renderer3d/main3d.ts', 'utf8');
+const combatSrc = readFileSync('src/renderer3d/combat3d.ts', 'utf8'); // S10b: performAttack + throwMolotov sống ở đây
 const world3d = readFileSync('src/renderer3d/world3d.ts', 'utf8');
 const animals3dSrc = readFileSync('src/renderer3d/animals3d.ts', 'utf8');
 const readme = readFileSync('README.md', 'utf8');
@@ -516,14 +517,15 @@ check('wiring: world3d forwards zombieIndex to tickAnimal3D (O1a)',
 check('wiring: animalThreat3D queries the zombie index, fallback scan kept (O1a)',
   animals3dSrc.includes('zombieIndex.queryRadius(a.x, a.z, zr, threatScratch)') &&
   animals3dSrc.includes('zombieIndex?: SpatialIndex | null'), '');
-check('wiring: gunshot + molotov register a loud noise (wakes sleepers)',
-  sliceBetween(main3d, 'playGunshot(w.id', 'for (let p = 0;').includes('noiseEvents.push(') &&
-  main3d.includes("noiseEvents.push({ x: tx, z: tz, radius: 45 })"), '');
-check('wiring: melee kill leaves a carcass + [E] hint (no auto meat)',
-  sliceBetween(main3d, 'if (hit) playHitThud();', 'alertZombies(player.x, player.z, w?.noise').includes('Đã hạ') &&
+check('wiring: gunshot + molotov register a loud noise (wakes sleepers) (S10b)',
+  sliceBetween(combatSrc, 'h.playGunshot(w.id', 'for (let pi = 0;').includes('h.noiseEvent(p.x, p.z, w.noise')
+  && combatSrc.includes('h.noiseEvent(tx, tz, 45)')
+  && main3d.includes('noiseEvent: (x, z, radius) => { noiseEvents.push({ x, z, radius }); }'), '');
+check('wiring: melee kill leaves a carcass + [E] hint (no auto meat) (S10b)',
+  sliceBetween(combatSrc, 'if (hit) h.playHitThud();', 'this.alert(p.x, p.z, w?.noise').includes('Đã hạ') &&
   !main3d.includes("hunted === 'deer' ? 3 : 1"), '');
-check('wiring: gun kill also leaves a carcass (hitAnimalNear at the impact point)',
-  sliceBetween(main3d, 'const aim = 1 + (deep.skills.aiming.level - 1) * 0.1;', 'syncHud();\n}\n\nfunction throwMolotov').includes('hitAnimalNear(player.x + dx * hitDist'), '');
+check('wiring: gun kill also leaves a carcass (hitAnimalNear at the impact point) (S10b)',
+  sliceBetween(combatSrc, 'const aim = 1 + (h.aimingLevel() - 1) * 0.1;', 'h.syncHud();\n  }\n\n  throwMolotov(): void {').includes('hitAnimalNear(p.x + dx * hitDist'), '');
 check('wiring: registry order is traps (80) -> barrel (85) -> butcher (88) -> farming (90)',
   (() => {
     // S5: the trap entry lives in forage3d.ts (registerTrapInteracts);

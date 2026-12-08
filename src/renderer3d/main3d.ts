@@ -55,19 +55,22 @@ import { runHourlyCallbacks, type HourlyCtx } from './clock3d';
 import { assembleSave, registerSaveFragment, restoreSave, type CoreSaveHost, type SaveCtx } from './save3d';
 import { createDeepSurvival, grantSkillXp, seasonForDay, tickDeepSurvival, xpForNextLevel, type SkillKey } from './survival3d';
 // loop9-hidecraft: công thức chế tạo từ da/gân/xương thú (pure module).
-import { biteDamageWithVest, canCraftHideRecipe, findHideCraftRecipe, HIDE_CRAFT_RECIPES, LEATHER_POUCH_BONUS_KG } from './hidecraft3d';
+import { canCraftHideRecipe, findHideCraftRecipe, HIDE_CRAFT_RECIPES, LEATHER_POUCH_BONUS_KG } from './hidecraft3d';
 // S10a: túi đồ sống trong inventory3d.ts — main3d chỉ giữ 1 instance
 // + host nối vào state (equipped/maxWeight/traits) và side effect
 // (spoil/radio/quần áo) + 5 wrapper mỏng cùng tên cho call site cũ.
 import { grantStarterKit, Inventory3D, type InventoryHost, type InvStack } from './inventory3d';
+// S10b: combat sống trong combat3d.ts — main3d chỉ giữ 1 instance
+// `combat` + host nối vào state/zombie/inventory/render/sfx.
+import { Combat3D, type CombatHost } from './combat3d';
 // loop12-A3: quần áo & giáp chống cắn mặc theo slot (pure module) —
  // mở rộng mới của đợt này, không phải vanilla (xem clothing3d.ts).
-import { CLOTHING3D, clothingSlotOf, clothingWarmBonusC, clothingWetBlock, damageClothingItem, freshClothing, isClothingId, parseClothingSave, registerClothingSave, repairClothingItem, resolveClothingBlock, unwearClothing, wearClothing, CLOTHING_SLOT_NAME, type ClothingSaveHost, type ClothingSlot, type ClothingWorn } from './clothing3d';
+import { CLOTHING3D, clothingSlotOf, clothingWarmBonusC, clothingWetBlock, freshClothing, isClothingId, parseClothingSave, registerClothingSave, repairClothingItem, resolveClothingBlock, unwearClothing, wearClothing, CLOTHING_SLOT_NAME, type ClothingSaveHost, type ClothingSlot, type ClothingWorn } from './clothing3d';
 // loop10-feedback: text phản hồi chính xác cho nút chế / toast / cảnh báo nặng túi (pure module).
 import { debugGiveOverweightText, fitsWeight, hideCraftBlocker, missingItemsBlocker, overweightAddText, rainBarrelBlocker, shortBlocker } from './craftFeedback3d';
 // loop7-seasonal: lịch game (ngày 1 = 1/1/2026) + mùa Hà Nội + Tết.
 import { gameDateForDay, isHumidSeasonDay, isTetDay, seasonLabelForDay, SEASONAL3D } from './seasonal3d';
-import { absoluteGameMinutes, addWound3d, antibioticsActive, applyZombieHit, bandageWound, bandageWorstBleedingWound, BODY_PART_NAME3D, cureKnoxWithSerum, deserializeMedical3d, freshMedical3d, isBleeding, isBandageDirty, isWoundInfected, knoxHoursLeft, knoxStage, KNOX_STAGE_NAME, removeBandage, serializeMedical3d, startAntibiotics, tickMedical3d, WOUND_NAME3D, woundSummary, type KnoxStage } from './medical3d';
+import { absoluteGameMinutes, addWound3d, antibioticsActive, bandageWound, bandageWorstBleedingWound, BODY_PART_NAME3D, cureKnoxWithSerum, deserializeMedical3d, freshMedical3d, isBleeding, isBandageDirty, isWoundInfected, knoxHoursLeft, knoxStage, KNOX_STAGE_NAME, removeBandage, serializeMedical3d, startAntibiotics, tickMedical3d, WOUND_NAME3D, woundSummary, type KnoxStage } from './medical3d';
 import { LivingWorld3D, registerBunkerInteracts, registerHelicopterHourly, registerWorldFlagsSave, type BunkerInteractHost, type HeliHourlyHost, type WorldFlagsSaveHost } from './world3d';
 import {
   ANIMALS3D, ANIMAL_NAME_3D, animalsForZone,
@@ -90,7 +93,7 @@ import {
   LIVE_CAP, NEAR_TARGET, PER_TICK_CAP, RENDER_HIDE_DIST_SQ, SEPARATION_DIST, TIER2_DIST_SQ, ZOMBIE_SLOTS,
   dematerialize, initZombiePop, materialize, metaCellKey,
   noteKill, registerZombiePopHourly, registerZombiePopSave, separationPush, shouldStepTier, totalZombies, touchCellsNear,
-  zombieTierFor, zombieTierForSq, type LiveCellCount, type PlannedSpawn, type ZombiePop, type ZombiePopHourlyHost, type ZombiePopSaveHost,
+  zombieTierFor, zombieTierForSq, type LiveCellCount, type PlannedSpawn, type PopKind, type ZombiePop, type ZombiePopHourlyHost, type ZombiePopSaveHost,
 } from './zombiePop3d';
 import {
   RADIO3D, RADIO_ITEMS, freshRadio3d,
@@ -151,7 +154,7 @@ import {
 import { formatAutotestLine, minutesToNextBroadcastSlot, parseAutotestParam } from './autotest3d';
 // Pillar A1 (phase 2): lén lút + rig số liệu — module thuần
 // (stealth3d.ts); mesh rig + zombie 3 phần + phím [Ctrl] ở dưới.
-import { footstepNoiseRadius3d, isAttackFromBehind3d, meleeDamageWithBackstab3d, moveSpeed3d, sightRange3d, STEALTH3D } from './stealth3d';
+import { footstepNoiseRadius3d, moveSpeed3d, sightRange3d, STEALTH3D } from './stealth3d';
 import {
   ALARM_HOUR_MAX as SLEEP_ALARM_MAX, ALARM_HOUR_MIN as SLEEP_ALARM_MIN,
 } from '../press';
@@ -166,7 +169,7 @@ import {
   SIEGE3D, STORM3D, freshSiege3d,
   pickSiegeSpots, registerSiegeHourly, registerSiegeSave,
   siegeNightOngoing, siegeSize,
-  siegeWillHappen, stormBarrelFillMult, stormHearingRadius,
+  siegeWillHappen, stormBarrelFillMult,
   stormWillHappen,
   type SiegeHourlyHost, type SiegeSaveHost, type SiegeState3D,
 } from './siege3d';
@@ -1110,6 +1113,86 @@ const inventoryHost: InventoryHost = {
   },
 };
 const inv = new Inventory3D(inventoryHost);
+
+// S10b: combat sống trong combat3d.ts — main3d chỉ giữ 1 instance
+// `combat` + host nối vào state/zombie/inventory/render/sfx.
+// Không giữ wrapper mỏng alertZombies/damageZombie/performAttack/
+// throwMolotov — call site đổi sang combat.alert/damage/attack/
+// throwMolotov trực tiếp (S10a giữ wrapper vì 258 call site;
+// combat chỉ có ~20 chỗ gọi).
+const combatHost: CombatHost = {
+  player: () => player,
+  playerFloor: () => playerFloor,
+  isDriving: () => !!drivingVehicle,
+  isDead: () => state.dead,
+  getAtkCd: () => state.atkCd,
+  setAtkCd: (v) => { state.atkCd = v; },
+  getStamina: () => state.stamina,
+  setStamina: (v) => { state.stamina = v; },
+  getMeleeMult: () => state.meleeMult,
+  getHp: () => state.hp,
+  setHp: (v) => { state.hp = v; },
+  setBleeding: (v) => { state.bleeding = v; },
+  setHurtTimer: (v) => { state.hurtTimer = v; },
+  setSlashTimer: (v) => { state.slashTimer = v; },
+  setMuzzleTimer: (v) => { state.muzzleTimer = v; },
+  getEquipped: () => (state.equippedId ? ITEMS[state.equippedId] : null),
+  itemName: (id) => ITEMS[id]?.name ?? id,
+  meleeLevel: () => deep.skills.melee.level,
+  aimingLevel: () => deep.skills.aiming.level,
+  floorY: () => floorYNow(),
+  zombies: () => zombies,
+  countItem,
+  removeItem,
+  blockedAt: (x, z) => (currentMap ? hitBuildingFast(currentMap, x, z) : false),
+  hitAnimalNear: (x, z, r, dmg, day) => worldMgr.hitAnimalNear(x, z, r, dmg, day),
+  animalName: (kind) => ANIMAL_NAME_3D[kind as AnimalKind3D],
+  day: () => state.day,
+  spawnFirePool: (x, z, r, dur) => { fxMgr.spawnFirePool(x, z, r, dur); },
+  emitNoise: (x, z, r) => { zombieAi.emitNoise(x, z, r, zombies, { zombieIndex }); },
+  stormToday: () => stormWillHappen(state.day),
+  loudNoiseCount: () => recentLoudNoises.length,
+  recordLoudNoise: (x, z, r) => { recentLoudNoises.push({ x, z, r }); },
+  noiseEvent: (x, z, radius) => { noiseEvents.push({ x, z, radius }); },
+  spawnBlood,
+  spawnTracer,
+  showSlashArc: (x, y, z, yaw) => {
+    slashArc.position.set(x, y, z);
+    slashArc.rotation.z = yaw;
+  },
+  showMuzzle: (x, y, z, intensity) => {
+    muzzleLight.position.set(x, y, z);
+    muzzleLight.intensity = intensity;
+  },
+  playSwing: () => { playMeleeSwing(); },
+  playGunshot: (shotgun) => { playGunshot(shotgun); },
+  playHitThud: () => { playHitThud(); },
+  playHurt: () => { playHurt(); },
+  addXp,
+  toast: (msg) => { showToast(msg); },
+  syncHud: () => { syncHud(); },
+  onZombieKilled: (zb) => {
+    state.kills++;
+    // S9: giết zombie từ meta thì trừ đúng cell gốc của nó (phố đã
+    // dọn vẫn vắng); zombie sự kiện/debug/autotest không đếm trong
+    // meta nên không trừ.
+    if (zb.fromMeta && zombiePop) noteKill(zombiePop, state.zoneSlug, zb.x, zb.z, zb.kind as PopKind, zb.metaCell);
+    // loop12-pillar2: zombie chết để lại xác lục được (loot theo nghề)
+    // thay cho +1 Vải ngẫu nhiên 25% trước đây — xác thối theo ngày,
+    // mùi kéo zombie gần, hết hạn sau 3 ngày.
+    addCorpseForZombie(zb as Zombie3D);
+    syncHud();
+  },
+  med: () => med3d,
+  worn: () => clothingWorn,
+  nowAbsMin: () => nowAbsMin(),
+  onClothingBroke: (itemId) => {
+    removeItem(itemId, 1);
+    refreshPlayerClothing();
+  },
+  onHpZero: () => { triggerGameOver('Bị zombie cắn tử vong'); },
+};
+const combat = new Combat3D(combatHost);
 // loop5-barter: trust + túi đồ riêng của từng NPC đồng hành (index
 // 0-2 khớp worldMgr.npcs; NPC chưa chiêu mộ cũng có túi sẵn nhưng
 // chỉ mở barter được sau khi chiêu mộ).
@@ -1402,7 +1485,7 @@ function dropSupplyCrate(): SupplyDropCrate | null {
   supplyDrops.push(crate);
   refreshSupplyDropVisuals();
   // Tiếng thùng rơi + trực thăng quần thảo: kéo zombie về điểm thả.
-  alertZombies(spot.x, spot.z, SUPPLYDROP3D.dropNoiseRadius);
+  combat.alert(spot.x, spot.z, SUPPLYDROP3D.dropNoiseRadius);
   showToast(`📦 Trực thăng vừa thả hàng tiếp tế ở ${crate.area}! Tới lấy nhanh — tiếng ồn đang kéo zombie tới đó!`);
   syncHud(); saveGame(true);
   return crate;
@@ -1435,11 +1518,11 @@ function spawnSiegeHorde(): number {
     const speed = kind === 'brute' ? 2.5 : kind === 'runner' ? 5.2 : 3.0;
     const a = (i * 2.39996) % (Math.PI * 2);
     zombies.push({ x: s.x, z: s.z, vx: Math.cos(a), vz: Math.sin(a), hp: maxHp, maxHp, speed, kind, scale: kind === 'brute' ? 1.4 : 1.0, alive: true, hitFlash: 0, atkCd: 0, phase: i, siege: true });
-    zombieIndex.insert(i, s.x, s.z); // S3: zombie mới vào index ngay (alertZombies ngay sau đó phải thấy nó)
+    zombieIndex.insert(i, s.x, s.z); // S3: zombie mới vào index ngay (combat.alert ngay sau đó phải thấy nó)
     siegeZombieIdx.push(i);
     spawned++;
   }
-  if (spawned > 0) alertZombies(player.x, player.z, SIEGE3D.alertRadius, true);
+  if (spawned > 0) combat.alert(player.x, player.z, SIEGE3D.alertRadius, true);
   return spawned;
 }
 
@@ -1931,11 +2014,11 @@ function spawnEscapeHorde(): number {
     const speed = kind === 'brute' ? 2.5 : kind === 'runner' ? 5.2 : 3.0;
     const a = (i * 2.39996) % (Math.PI * 2);
     zombies.push({ x: s.x, z: s.z, vx: Math.cos(a), vz: Math.sin(a), hp: maxHp, maxHp, speed, kind, scale: kind === 'brute' ? 1.4 : 1.0, alive: true, hitFlash: 0, atkCd: 0, phase: i, siege: true });
-    zombieIndex.insert(i, s.x, s.z); // S3: zombie mới vào index ngay (alertZombies ngay sau đó phải thấy nó)
+    zombieIndex.insert(i, s.x, s.z); // S3: zombie mới vào index ngay (combat.alert ngay sau đó phải thấy nó)
     escapeZombieIdx.push(i);
     spawned++;
   }
-  if (spawned > 0) alertZombies(player.x, player.z, ESCAPE3D.hordeAlertRadius, true);
+  if (spawned > 0) combat.alert(player.x, player.z, ESCAPE3D.hordeAlertRadius, true);
   return spawned;
 }
 
@@ -2998,7 +3081,7 @@ function useInventoryItem(id: string): void {
     showToast(`📖 Đọc sách (+${amt} XP ${deep.skills[pick].name})`);
   } else if (def.kind === 'throwable') {
     closeAllModals();
-    throwMolotov();
+    combat.throwMolotov();
     return;
   }
   renderInventoryModal();
@@ -3789,151 +3872,6 @@ function spawnTracer(ax: number, az: number, bx: number, bz: number): void {
   tracers.push({ line, ttl: 0.08 });
 }
 
-/** Một tiếng động vang lên: zombie trong bán kính nghe được chuyển sang
- *  điều tra điểm phát tiếng (AI sâu — xem zombieAi3d.ts). Các điểm phát
- *  tiếng (súng, molotov, cận chiến, NPC bắn) đều gọi hàm này.
- *  loop7-siege: trong siêu bão, gió + mưa át tiếng nên bán kính nghe
- *  giảm một nửa (stormHearingRadius) — trừ tiếng gọi bầy công thành
- *  (ignoreStorm=true: bầy đã kéo về thì không bị bão làm lạc). */
-function alertZombies(x: number, z: number, radius: number, ignoreStorm = false): void {
-  const r = !ignoreStorm && stormWillHappen(state.day) ? stormHearingRadius(radius) : radius;
-  // S9: tiếng động lớn (≥60m: súng, còi báo động, trực thăng) kéo
-  // cả meta di cư về phía đó theo giờ — ghi lại cho runHourlyTick.
-  if (r >= 60 && recentLoudNoises.length < 8) recentLoudNoises.push({ x, z, r });
-  zombieAi.emitNoise(x, z, r, zombies, { zombieIndex });
-}
-
-function damageZombie(zb: Zombie3D, dmg: number, kx: number, kz: number): void {
-  zb.hp -= dmg; zb.hitFlash = 0.14; zb.x += kx; zb.z += kz;
-  spawnBlood(zb.x, zb.z, 5);
-  if (zb.hp <= 0) {
-    zb.alive = false;
-    state.kills++;
-    // S9: giết zombie từ meta thì trừ đúng cell gốc của nó (phố đã
-    // dọn vẫn vắng); zombie sự kiện/debug/autotest không đếm trong
-    // meta nên không trừ.
-    if (zb.fromMeta && zombiePop) noteKill(zombiePop, state.zoneSlug, zb.x, zb.z, zb.kind, zb.metaCell);
-    // loop12-pillar2: zombie chết để lại xác lục được (loot theo nghề)
-    // thay cho +1 Vải ngẫu nhiên 25% trước đây — xác thối theo ngày,
-    // mùi kéo zombie gần, hết hạn sau 3 ngày.
-    addCorpseForZombie(zb);
-    syncHud();
-  }
-}
-
-function performAttack(shoveOnly = false): void {
-  if (state.dead || state.atkCd > 0 || drivingVehicle) return;
-  const w = !shoveOnly && state.equippedId ? ITEMS[state.equippedId] : null;
-  const fx = Math.sin(player.yaw), fz = Math.cos(player.yaw);
-
-  if (shoveOnly || !w || w.melee) {
-    const cd = shoveOnly ? 0.36 : (w?.cd ?? 0.38);
-    const range = shoveOnly ? 2.6 : (w?.range ?? 2.4);
-    const dmg = shoveOnly ? 8 : (w?.dmg ?? 16);
-    if (state.stamina < 5) return showToast('Hết thể lực!');
-    state.atkCd = cd;
-    state.stamina = Math.max(0, state.stamina - (shoveOnly ? 5 : 8));
-    playMeleeSwing();
-    state.slashTimer = 0.13;
-    slashArc.position.set(player.x, 1.08 + floorYNow(), player.z);
-    slashArc.rotation.z = -player.yaw + Math.PI * 0.5;
-    let hit = false;
-    for (const zb of zombies) {
-      // PILLAR A4: chém/đẩy chỉ trúng zombie cùng tầng — zombie đều
-      // ở tầng trệt, đứng tầng trên không chém xuyên sàn được.
-      if (!zb.alive || playerFloor !== 0) continue;
-      const dx = zb.x - player.x, dz = zb.z - player.z, dist = Math.hypot(dx, dz);
-      if (dist > range + zb.scale * 0.4) continue;
-      if ((dx * fx + dz * fz) / (dist || 1) > 0.25) {
-        const kb = shoveOnly ? 2.4 : 1.1;
-        const sk = 1 + (deep.skills.melee.level - 1) * 0.1;
-        // Pillar A1: đánh lén sau lưng ×1.6 (hướng mặt zombie lấy
-        // từ vận tốc; zombie đứng yên thì không tính sau lưng).
-        // dx/dz ở đây là vector người chơi → zombie nên phải đảo
-        // dấu mới thành vector zombie → người chơi.
-        // Không áp cho xô đẩy (shoveOnly chỉ hất văng, dmg cố định).
-        const fromBehind = !shoveOnly && isAttackFromBehind3d(zb.vx, zb.vz, -dx, -dz);
-        const baseDmg = Math.round(dmg * state.meleeMult * sk);
-        const finalDmg = fromBehind ? meleeDamageWithBackstab3d(baseDmg, true) : baseDmg;
-        damageZombie(zb, finalDmg, (dx / (dist || 1)) * kb, (dz / (dist || 1)) * kb);
-        if (fromBehind) showToast('🗡️ Đánh lén sau lưng ×1.6!');
-        addXp('melee', shoveOnly ? 4 : 14);
-        hit = true;
-      }
-    }
-    if (hit) playHitThud();
-    // loop6-animals: a kill leaves a carcass — meat goes in the bag
-    // only after [E] butchering (2D: the corpse appears where the
-    // animal dies), never straight from the swing.
-    // PILLAR A4: thú cũng ở tầng trệt — đứng tầng trên không hạ
-    // được thú dưới đất.
-    const hunted = playerFloor === 0 ? worldMgr.hitAnimalNear(player.x + fx * 2.0, player.z + fz * 2.0, 2.8, dmg, state.day) : null;
-    if (hunted) { addXp('survival', 25); showToast(`🎯 Đã hạ ${ANIMAL_NAME_3D[hunted]}! Đứng gần xác bấm [E] để xẻ thịt.`); }
-    alertZombies(player.x, player.z, w?.noise ?? 6);
-  } else {
-    if (w.ammoId && countItem(w.ammoId) <= 0) return showToast(`Hết ${ITEMS[w.ammoId].name}! Mở túi [I] đổi vũ khí.`);
-    if (w.ammoId) removeItem(w.ammoId, 1);
-    state.atkCd = w.cd ?? 0.3;
-    // loop9-hidecraft: cung gỗ bắn im lặng — không tiếng súng, không
-    // chớp nòng (chỉ tiếng vút dây), zombie không nghe thấy từ xa.
-    if (w.id === 'bow') playMeleeSwing();
-    else playGunshot(w.id === 'shotgun');
-    if (w.id !== 'bow') {
-      state.muzzleTimer = 0.06;
-      muzzleLight.position.set(player.x + fx * 1.1, 1.4, player.z + fz * 1.1);
-      muzzleLight.intensity = w.id === 'shotgun' ? 22 : 12;
-    }
-    alertZombies(player.x, player.z, w.noise ?? 50);
-    // loop6-animals: a gunshot is a loud noise — sleeping animals
-    // within earshot wake and flee (consumed by worldMgr.update
-    // this frame, then cleared).
-    noiseEvents.push({ x: player.x, z: player.z, radius: w.noise ?? 50 });
-
-    for (let p = 0; p < (w.pellets ?? 1); p++) {
-      const ang = player.yaw + (Math.random() - 0.5) * (w.spread ?? 0.04);
-      const dx = Math.sin(ang), dz = Math.cos(ang);
-      let hitDist = w.range ?? 30;
-      let hitZb: Zombie3D | null = null;
-      if (currentMap) {
-        for (let t = 1.2; t < hitDist; t += 1.2) {
-          if (hitBuildingFast(currentMap, player.x + dx * t, player.z + dz * t)) { hitDist = t; break; }
-        }
-      }
-      for (const zb of zombies) {
-        if (!zb.alive) continue;
-        const rx = zb.x - player.x, rz = zb.z - player.z, proj = rx * dx + rz * dz;
-        if (proj < 0.4 || proj > hitDist) continue;
-        if (Math.abs(rx * dz - rz * dx) < 0.65 * zb.scale) { hitDist = proj; hitZb = zb; }
-      }
-      spawnTracer(player.x + dx * 0.7, player.z + dz * 0.7, player.x + dx * hitDist, player.z + dz * hitDist);
-      const aim = 1 + (deep.skills.aiming.level - 1) * 0.1;
-      if (hitZb) {
-        damageZombie(hitZb, Math.round((w.dmg ?? 40) * aim), dx * 0.7, dz * 0.7);
-        addXp('aiming', 16); playHitThud();
-      } else {
-        // loop6-animals: a bullet that misses every zombie can still
-        // hit an animal at the impact point (wall / max range) — a
-        // kill leaves a carcass to butcher with [E].
-        const hunted = worldMgr.hitAnimalNear(player.x + dx * hitDist, player.z + dz * hitDist, 1.0, Math.round((w.dmg ?? 40) * aim), state.day);
-        if (hunted) { addXp('survival', 25); showToast(`🎯 Bắn hạ ${ANIMAL_NAME_3D[hunted]}! Đứng gần xác bấm [E] để xẻ thịt.`); }
-      }
-    }
-  }
-  syncHud();
-}
-
-function throwMolotov(): void {
-  if (state.dead || drivingVehicle || countItem('molotov') <= 0) return;
-  removeItem('molotov', 1);
-  const tx = player.x + Math.sin(player.yaw) * 9.5, tz = player.z + Math.cos(player.yaw) * 9.5;
-  fxMgr.spawnFirePool(tx, tz, 4.2, 10);
-  playGunshot(true);
-  alertZombies(tx, tz, 45);
-  // loop6-animals: the blast wakes sleeping animals nearby.
-  noiseEvents.push({ x: tx, z: tz, radius: 45 });
-  showToast('🔥 Đã ném chai xăng Molotov!');
-  syncHud();
-}
 
 function findNearestDoor(map: GameMap): { bIdx: number; dist: number } | null {
   let best: { bIdx: number; dist: number } | null = null;
@@ -4445,7 +4383,7 @@ function tickDogs(dt: number, elapsed: number): void {
     });
     if (ev.bark) {
       playBark();
-      alertZombies(d.x, d.z, DOG3D.barkPullRadius);
+      combat.alert(d.x, d.z, DOG3D.barkPullRadius);
       showToast(`🐕 ${d.name} sủa! Có zombie trong ${DOG3D.barkRadius}m — tiếng sủa kéo zombie trong ${DOG3D.barkPullRadius}m tới!`);
     }
     if (ev.died) {
@@ -5057,7 +4995,7 @@ const radioHourlyHost: RadioHourlyHost = {
   radio: () => radio,
   escape: () => escape,
   setEscape: (s) => { escape = s; },
-  alertZombies: (x, z, r) => alertZombies(x, z, r),
+  alertZombies: (x, z, r) => combat.alert(x, z, r),
   herdTargets: () => [0, 1, 2, 3, 4, 5].map((i) => zombieAi.herdTarget(i)),
   zombiesNear100: () => zombieIndex.queryRadius(player.x, player.z, 100).length,
   raining: () => fxMgr.raining,
@@ -6666,7 +6604,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyM') toggleMapOverview();
   // Pillar A1: lén lút [Ctrl] — TOGGLE (bấm 1 lần bật, bấm nữa tắt).
   if (e.code === 'ControlLeft' || e.code === 'ControlRight') { toggleSneak(); }
-  if (e.code === 'Space') { e.preventDefault(); performAttack(true); }
+  if (e.code === 'Space') { e.preventDefault(); combat.attack(true); }
 });
 window.addEventListener('keyup', (e) => keys.delete(e.code));
 
@@ -6708,7 +6646,7 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
     }
   }
   dragBtn = e.button; lastX = e.clientX; lastY = e.clientY;
-  if (e.button === 0 && camMode === 'follow') performAttack(false);
+  if (e.button === 0 && camMode === 'follow') combat.attack(false);
 });
 window.addEventListener('pointerup', pinchEndPointer);
 window.addEventListener('pointercancel', pinchEndPointer);
@@ -6757,7 +6695,7 @@ window.addEventListener('resize', () => {
 
 initMobileTouch3D({
   onMove: (dx, dz) => { touchMoveX = dx; touchMoveZ = dz; },
-  onAttack: () => performAttack(false),
+  onAttack: () => combat.attack(false),
   onInteract: () => tryInteractE(),
   onVehicle: () => toggleVehicle(),
   onMolotov: () => toggleModal(modalInv, renderInventoryModal),
@@ -6943,7 +6881,7 @@ function animate(): void {
     // growls every 30 game-minutes and pulls zombies in 40m.
     if (!state.dead) {
       fxMgr.updateGenerators(debugFreezeTime ? 0 : (dt * 4) / 60, absGameMinutes(),
-        (x, z) => alertZombies(x, z, GENERATOR3D.noiseRadius),
+        (x, z) => combat.alert(x, z, GENERATOR3D.noiseRadius),
         () => showToast('⚡ Máy phát đã hết xăng và tắt! Châm Can xăng để chạy lại.'),
         (g) => showToast(`⚠️ Máy phát sắp hết xăng (còn ${Math.round(g.fuel.fuel)}%)!`),
       );
@@ -6955,7 +6893,7 @@ function animate(): void {
     for (const f of fxMgr.fires) {
       for (const id of zombieIndex.queryRadius(f.x, f.z, f.radius)) {
         const zb = zombies[id];
-        if (zb?.alive && Math.hypot(zb.x - f.x, zb.z - f.z) < f.radius) damageZombie(zb, 28 * dt, 0, 0);
+        if (zb?.alive && Math.hypot(zb.x - f.x, zb.z - f.z) < f.radius) combat.damage(zb, 28 * dt, 0, 0);
       }
     }
     // Campfires burn with the game clock (frozen time = no burn):
@@ -6966,7 +6904,7 @@ function animate(): void {
       for (const f of campfiresNow) {
         if (burnCampfire3D(f, debugFreezeTime ? 0 : (dt * 4) / 60)) showToast('🔥 Lửa trại đã tắt ngóm! Châm Can xăng hoặc Vải để nhóm lại.');
         if (campfireLowFuelDue3D(f)) showToast(`⚠️ Lửa trại sắp tắt (còn ~${campfireHoursLeft3D(f).toFixed(1)} giờ)!`);
-        if (campfireNoiseDue3D(f, absGameMinutes(), hour)) alertZombies(f.x, f.z, CAMPFIRE3D.noiseRadius);
+        if (campfireNoiseDue3D(f, absGameMinutes(), hour)) combat.alert(f.x, f.z, CAMPFIRE3D.noiseRadius);
       }
     }
     // Flicker lit campfire flames + rising smoke (visuals only).
@@ -6998,9 +6936,9 @@ function animate(): void {
           const d = Math.hypot(z.x - nx, z.z - nz);
           if (d < bd) { bd = d; best = z; }
         }
-        return best ? { x: best.x, z: best.z, hit: (dmg) => damageZombie(best!, dmg, 0, 0) } : null;
+        return best ? { x: best.x, z: best.z, hit: (dmg) => combat.damage(best!, dmg, 0, 0) } : null;
       },
-      spawnTracer, alertZombies,
+      spawnTracer, (x: number, z: number, r: number) => combat.alert(x, z, r),
       // loop6-animals: night window + this frame's loud noises +
       // live zombies (animals flee zombies that wander close; a
       // gunshot wakes sleepers). Noises are consumed here, then
@@ -7028,14 +6966,14 @@ function animate(): void {
     // quanh người chơi trong 6 giờ game (kéo nhẹ mỗi giờ ở trên).
     if (worldMgr.heliActive) {
       heliPullAcc += dt;
-      if (heliPullAcc >= 1) { heliPullAcc = 0; alertZombies(player.x, player.z, RADIO3D.heliPullRadius); }
+      if (heliPullAcc >= 1) { heliPullAcc = 0; combat.alert(player.x, player.z, RADIO3D.heliPullRadius); }
       heliWasActive = true;
     } else if (heliWasActive) {
       heliWasActive = false;
       radio.heliLingerUntilAbsMin = nowAbsMin() + RADIO3D.heliLingerMin;
       for (let i = 0; i < 3; i++) {
         const a = (i * 2.39996) % (Math.PI * 2);
-        alertZombies(player.x + Math.cos(a) * 10, player.z + Math.sin(a) * 10, 60);
+        combat.alert(player.x + Math.cos(a) * 10, player.z + Math.sin(a) * 10, 60);
       }
       showToast('🚁 Trực thăng đã bay xa — nhưng vài con zombie vẫn lảng vảng quanh đây, cẩn thận!');
     }
@@ -7108,7 +7046,7 @@ function animate(): void {
       if (Math.abs(drivingVehicle.speed) > runOverMin) {
         for (const zb of zombies) if (zb.alive && Math.hypot(zb.x - drivingVehicle.x, zb.z - drivingVehicle.z) < 1.9) {
           const wasHeavy = isHeavilyDamaged(drivingVehicle);
-          damageZombie(zb, 85, Math.sin(drivingVehicle.yaw) * 2, Math.cos(drivingVehicle.yaw) * 2); playHitThud();
+          combat.damage(zb, 85, Math.sin(drivingVehicle.yaw) * 2, Math.cos(drivingVehicle.yaw) * 2); playHitThud();
           // Chỉ tính cán xe khi con zombie chết vì cú cán này:
           // mỗi con cán trừ 2 thân xe + mòn lốp (xe đạp trừ 3 khung).
           if (!zb.alive) {
@@ -7332,45 +7270,9 @@ function animate(): void {
         if (!debugGod && !drivingVehicle && playerFloor === 0 && distSq < (1.2 * zb.scale) * (1.2 * zb.scale) && zb.atkCd <= 0
           && !segmentCrossesBlocked(zb.x, zb.z, player.x, player.z, (x, z) => isBiteBlocked(currentMap!, x, z))) {
           zb.atkCd = 1.1;
-          // Vết thương + roll nhiễm Knox (trầy 7% / rách 25% / cắn 100%).
-          const hit = applyZombieHit(med3d, nowAbsMin(), { brute: zb.kind === 'brute' });
-          // loop12-A3: quần áo đang mặc roll đỡ theo vùng TRƯỚC khi
-          // áp sát thương — đỡ được thì KHÔNG mất máu / vết thương /
-          // Knox, chỉ trừ độ bền món đã đỡ (cắn 20 / rách 12 /
-          // trầy 6); độ bền về 0 thì món rách hỏng. Vết thương đã
-          // roll (kể cả Knox vừa nhiễm từ cú này) được gỡ bỏ.
-          let biteBlocked = false;
-          if (hit.wound) {
-            const block = resolveClothingBlock(clothingWorn, hit.wound.part, hit.wound.type);
-            if (block.blocked && block.slot) {
-              biteBlocked = true;
-              med3d.wounds = med3d.wounds.filter((w) => w.id !== hit.wound!.id);
-              if (hit.knoxInfected) med3d.knox = null;
-              const broke = damageClothingItem(clothingWorn, block.slot, hit.wound.type);
-              if (broke === 'broke') {
-                removeItem(block.itemId!, 1);
-                refreshPlayerClothing();
-                showToast(`🛡️ ${ITEMS[block.itemId!].name} đỡ được cú cắn nhưng RÁCH HỎNG!`);
-              } else {
-                showToast(`🛡️ ${ITEMS[block.itemId!].name} đỡ được ${WOUND_NAME3D[hit.wound.type]} (${BODY_PART_NAME3D[hit.wound.part]}) — độ bền còn ${clothingWorn[block.slot]!.durability}/${CLOTHING3D[block.itemId!].durabilityMax}`);
-              }
-            }
-          }
-          if (!biteBlocked) {
-            // loop9-hidecraft: áo da thô trong túi giảm 30% sát thương
-            // cắn (10 -> 7, brute 20 -> 14) — như quần áo da kháng cắn
-            // trong vanilla; vết thương + roll Knox không đổi.
-            state.hp = Math.max(0, state.hp - biteDamageWithVest(zb.kind === 'brute' ? 20 : 10, countItem('leather_vest') > 0));
-            if (hit.wound) {
-              state.bleeding = true;
-              showToast(hit.knoxInfected
-                ? `☣️ ${WOUND_NAME3D[hit.wound.type]} (${BODY_PART_NAME3D[hit.wound.part]}) — ĐÃ NHIỄM KNOX! Kháng sinh chỉ cầm cự, huyết thanh mới chữa được!`
-                : `🩸 ${WOUND_NAME3D[hit.wound.type]} (${BODY_PART_NAME3D[hit.wound.part]}) — băng bó ngay [H]!`);
-            }
-          }
-          state.hurtTimer = 0.35; playHurt();
-          if (state.hp <= 0) triggerGameOver('Bị zombie cắn tử vong');
-          syncHud();
+          // S10b: bite roll (vết thương + Knox + giáp đỡ theo vùng +
+          // mất máu) sống trong combat3d.ts — cổng cắn ở lại đây.
+          combat.resolveBite(zb);
         }
       }
       // S3: đồng bộ index sau khi zombie di chuyển (kể cả knockback
@@ -8708,7 +8610,7 @@ async function autotestPillar2(): Promise<AutotestOutcome> {
   zombies.push(zb);
   zombieIndex.insert(zombies.length - 1, zb.x, zb.z); // S3
   const invBefore = inv.stacks.reduce((n, s) => n + s.qty, 0);
-  damageZombie(zb, 999, 0, 0);
+  combat.damage(zb, 999, 0, 0);
   if (corpses.length !== 1) return atFail(`giết zombie mà không có xác nào (corpses=${corpses.length})`);
   const c = corpses[0];
   if (c.loot.length === 0) return atFail('xác roll ra 0 món (rollCorpseLoot phải luôn >= 1 stack)');
@@ -8979,7 +8881,7 @@ async function autotestStealth(): Promise<AutotestOutcome> {
   zombies.push(zb2);
   zombieIndex.insert(zombies.length - 1, zb2.x, zb2.z); // S3
   state.atkCd = 0; state.stamina = 100;
-  performAttack(false);
+  combat.attack(false);
   await autotestFrames(2);
   const backDmg = 300 - zb2.hp;
   if (backDmg !== Math.round(70 * 1.6)) { zombies.splice(zombies.indexOf(zb2), 1); return atFail(`đánh sau lưng gây ${backDmg} dmg, mong đợi ${Math.round(70 * 1.6)} (katana 70 ×1.6)`); }
@@ -8989,7 +8891,7 @@ async function autotestStealth(): Promise<AutotestOutcome> {
   zb2.hp = 300; zb2.x = player.x; zb2.z = player.z + 2.0; zb2.vx = 0; zb2.vz = -1;
   player.yaw = 0; playerGroup.rotation.y = 0;
   state.atkCd = 0; state.stamina = 100;
-  performAttack(false);
+  combat.attack(false);
   await autotestFrames(2);
   const frontDmg = 300 - zb2.hp;
   zombies.splice(zombies.indexOf(zb2), 1);
@@ -9021,7 +8923,7 @@ async function autotestZombiepop(): Promise<AutotestOutcome> {
   for (const zb of near) victims.set(zb.metaCell!, (victims.get(zb.metaCell!) ?? 0) + 1);
   const beforeCells = new Map<string, number>();
   for (const k of victims.keys()) beforeCells.set(k, zombiePop.meta.get(k)!.count);
-  for (const zb of near) damageZombie(zb, 999, 0, 0);
+  for (const zb of near) combat.damage(zb, 999, 0, 0);
   if (totalZombies(zombiePop) !== total0 - 10) return atFail(`giết 10 mà tổng meta ${totalZombies(zombiePop)}, mong đợi ${total0 - 10}`);
   for (const [k, n] of victims) {
     if (zombiePop.meta.get(k)!.count !== beforeCells.get(k)! - n) return atFail(`cell ${k} giảm sai sau khi giết ${n} con`);

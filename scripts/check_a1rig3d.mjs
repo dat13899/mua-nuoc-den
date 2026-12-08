@@ -144,6 +144,7 @@ check('dao xương 25 sau lưng → 40', meleeDamageWithBackstab3d(25, true) ===
 
 // --- 6) wiring tĩnh trên main3d.ts ------------------------------------------
 const main = readFileSync('src/renderer3d/main3d.ts', 'utf8');
+const combat = readFileSync('src/renderer3d/combat3d.ts', 'utf8'); // S10b: performAttack + backstab sống ở đây
 const auto = readFileSync('src/renderer3d/autotest3d.ts', 'utf8');
 const checkAll = readFileSync('scripts/check_all.mjs', 'utf8');
 check('main3d import stealth3d', main.includes("from './stealth3d'"), 'missing import');
@@ -161,8 +162,8 @@ check('lén lút: lên xe tự đứng dậy', main.includes('if (sneaking) { sn
 check('lén lút: tốc qua moveSpeed3d', main.includes('moveSpeed3d({ sneaking, sprinting'), 'moveSpeed3d not used in movement');
 check('lén lút: AI nhận playerSneaking', main.includes('playerSneaking: sneaking'), 'AiWorld playerSneaking not passed');
 check('lén lút: HUD báo "Lén lút"', main.includes("Lén lút"), 'HUD sneak indicator missing');
-check('đánh lén: performAttack dùng isAttackFromBehind3d', main.includes('isAttackFromBehind3d(zb.vx, zb.vz, -dx, -dz)'), 'backstab check missing in performAttack');
-check('đánh lén: không nhân cho xô đẩy', main.includes("!shoveOnly && isAttackFromBehind3d"), 'shove must not backstab');
+check('đánh lén: combat.attack dùng isAttackFromBehind3d (S10b)', combat.includes('isAttackFromBehind3d(zb.vx, zb.vz, -dx, -dz)'), 'backstab check missing in combat.attack');
+check('đánh lén: không nhân cho xô đẩy (S10b)', combat.includes("!shoveOnly && isAttackFromBehind3d"), 'shove must not backstab');
 check('autotest3d: có tên stealth', auto.includes("'stealth'"), 'AUTOTEST_NAMES missing stealth');
 check('main3d: autotestStealth đăng ký trong AUTOTESTS', main.includes('stealth: autotestStealth'), 'AUTOTESTS missing stealth');
 check('main3d: có hàm autotestStealth', main.includes('async function autotestStealth'), 'autotestStealth missing');

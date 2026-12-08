@@ -415,7 +415,7 @@ assert(main3d.includes('zombieAi.step(') || main3d.includes('zombieAi.step'), 'w
 assert(main3d.includes('zombieAi.emitNoise'), 'wiring: tiếng động đi qua zombieAi.emitNoise');
 assert(main3d.includes('brokenDoors'), 'wiring: main3d có brokenDoors (cửa vỡ lưu/load)');
 assert(main3d.includes('doorBroken'), 'wiring: main3d xử lý event doorBroken (toast + mở cửa)');
-assert(count(main3d, 'alertZombies') >= 1, 'wiring: alertZombies còn tồn tại (NPC/world callback)');
+assert(main3d.includes('combat.alert('), 'wiring: combat.alert còn tồn tại (NPC/world callback)');
 const interior3d = readFileSync('src/renderer3d/interior3d.ts', 'utf8');
 assert(interior3d.includes('brokenDoors'), 'wiring: Interior3DManager có brokenDoors (cửa vỡ = lối đi mở)');
 

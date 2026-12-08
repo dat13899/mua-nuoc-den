@@ -286,13 +286,14 @@ assert(windowClimbCut(() => 0.01, true) === false, 'có găng tay thì không c�
 
 // --- 11) wiring tĩnh trên main3d.ts / build3d.ts / check_all.mjs ---
 const main = readFileSync('src/renderer3d/main3d.ts', 'utf8');
+const combatSrc = readFileSync('src/renderer3d/combat3d.ts', 'utf8'); // S10b: damageZombie sống ở đây, xác tạo qua host onZombieKilled
 const pillar2Src = readFileSync('src/renderer3d/pillar2_3d.ts', 'utf8'); // S6c2: corpse/alarm entries + try*3D live here
 const build = readFileSync('src/renderer3d/build3d.ts', 'utf8');
 const checkAll = readFileSync('scripts/check_all.mjs', 'utf8');
 const auto = readFileSync('src/renderer3d/autotest3d.ts', 'utf8');
 assert(main.includes("from './pillar2_3d'"), 'main3d phải import pillar2_3d');
 assert(main.includes('addCorpseForZombie'), 'main3d phải có addCorpseForZombie (zombie chết -> xác)');
-assert(main.includes('damageZombie') && main.includes('addCorpseForZombie(zb)'), 'damageZombie phải tạo xác khi zombie chết');
+assert(combatSrc.includes('onZombieKilled') && main.includes('addCorpseForZombie(zb as Zombie3D)'), 'damageZombie phải tạo xác khi zombie chết');
 assert(!main.includes("if (Math.random() < 0.25) {\n      if (addItem('cloth', 1)) showToast('+1 Vải sạch từ xác zombie');"), 'không còn +1 Vải ngẫu nhiên 25% khi giết zombie (đã thay bằng xác lục)');
 assert(pillar2Src.includes('export function tryCorpseInteract3D'), 'pillar2_3d phải có tryCorpseInteract3D (slot 11, S6c2 dời từ main3d)');
 assert(pillar2Src.includes('export function trySilenceAlarm3D'), 'pillar2_3d phải có trySilenceAlarm3D (slot 12, S6c2 dời từ main3d)');

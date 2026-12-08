@@ -117,7 +117,7 @@ check('main3d: save stores fuel + zone per generator (all zones)', /generators: 
 check('main3d: saveGame snapshots live fuel into the store first', /h\.setStore\(snapshotGeneratorStore\(h\.store\(\), ctx\.zoneSlug, h\.live\(\)\)\)/.test(generatorSrc), 'save does not snapshot');
 check('main3d: load restores the saved fuel level via the store', /mergeGeneratorSave\(h\.store\(\), data\.generators/.test(generatorSrc) && /for \(const g of generatorsForZone\(placedGenerators, fileSlug\)\) fxMgr\.placeGenerator\(g\.x, g\.z, g\.fuel/.test(mainSrc), 'fuel not loaded via store');
 check('main3d: no new save field / no version bump', !/generatorsFuel/.test(mainSrc) && /v: 5/.test(mainSrc), 'save shape changed');
-check('main3d: main loop burns fuel + alerts zombies on noise', /updateGenerators\(/.test(mainSrc) && /alertZombies\(x, z, GENERATOR3D\.noiseRadius\)/.test(mainSrc), 'no loop wiring');
+check('main3d: main loop burns fuel + alerts zombies on noise', /updateGenerators\(/.test(mainSrc) && /combat\.alert\(x, z, GENERATOR3D\.noiseRadius\)/.test(mainSrc), 'no loop wiring');
 // fix-gen-cooking (vanilla): cooking works with a lit campfire nearby
 // OR power (deep.powerOn — grid before Day 14, a running generator
 // after). The generator still owns running-only heat/power (checked
