@@ -1077,6 +1077,17 @@ if (autotest3d.status !== 0) {
   failed = true;
   console.log(`!! check_autotest3d.mjs FAILED (exit ${autotest3d.status})`);
 }
+// loop10-autosave: autosave định kỳ 20s + lưu khi ẩn/đóng tab +
+// chỉ báo HUD giờ lưu gần nhất; không đổi key/version save, không
+// hồi sinh save sau chết/thắng/chơi mới. Fail-on-old: FAILS on
+// master 9a62ec7 (no AUTOSAVE3D / autosaveTick / autosaveOnTabHidden
+// / hud-save / autotest autosave).
+console.log('\n=== check_autosave3d.mjs ===');
+const autosave3d = spawnSync(process.execPath, ['scripts/check_autosave3d.mjs'], { stdio: 'inherit' });
+if (autosave3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_autosave3d.mjs FAILED (exit ${autosave3d.status})`);
+}
 // loop5-trader: thương nhân lang thang (4 điểm đổi theo ngày bằng hash,
 // stock giới hạn + restock hôm sau, huyết thanh đắt nhất tối đa 1 liều,
 // đổi ngang giá ±20%, save/load giữ stock + vị trí). Fail-on-old:
