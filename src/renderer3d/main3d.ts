@@ -319,6 +319,8 @@ const menuContinueBtn = document.getElementById('menu-continue')!;
 
 const hudZone = document.getElementById('hud-zone')!;
 const hudClock = document.getElementById('hud-clock')!;
+// loop10-autosave: giờ thật của lần lưu gần nhất (xem saveGame).
+const hudSave = document.getElementById('hud-save')!;
 const hudStreet = document.getElementById('hud-street')!;
 const hudWeather = document.getElementById('hud-weather')!;
 const hudEnv = document.getElementById('hud-env')!;
@@ -546,6 +548,21 @@ const coopMgr = new Coop3DManager(scene);
 
 // --- Game State -------------------------------------------------------------
 const SAVE_KEY = 'hanoi_2026_3d_zomboid_v1';
+// loop10-autosave: autosave định kỳ + lưu khi ẩn/đóng tab (bug kiểm
+// mắt đợt 6: mất tab thì mất lượt vì chỉ có lưu tay qua Esc).
+// Vanilla PZ tự lưu định kỳ trong lúc chơi; ở đây save là 1 lần ghi
+// localStorage đồng bộ nên chu kỳ phải đủ thưa để không giật — 20s
+// là chu kỳ đã có từ lúc launch 3D (setInterval cuối file), giữ
+// nguyên vì đo thực tế ghi save chỉ vài ms (xem autotest autosave);
+// lưu tay (Esc) + lưu sau mọi hành động vẫn giữ nguyên, autosave
+// chỉ là lưới an toàn cho lúc đi bộ/chờ không làm gì. Đổi quận đã
+// lưu ngay trước loadZone ở cổng [E] (tryInteractE) nên không cần
+// thêm trigger riêng ở đó. maxWriteMs: ngưỡng giật — ghi chậm hơn
+// thì autotest autosave FAIL để còn hạ chu kỳ / tách save.
+const AUTOSAVE3D = { intervalMs: 20000, maxWriteMs: 50 } as const;
+/** Lần ghi save gần nhất: ms ghi (stringify + setItem) + số byte —
+// autotest autosave assert không giật (> maxWriteMs là fail). */
+let lastSaveStats = { ms: 0, bytes: 0, at: 0 };
 const SLUG_TO_ZONE: Record<string, ZoneId> = { 'hoang-cau': 'hoang_cau', 'pho-co': 'pho_co', 'ga-hanoi': 'ga_hanoi', 'bach-mai': 'bach_mai' };
 const ZONE_TO_SLUG: Record<ZoneId, string> = { hoang_cau: 'hoang-cau', pho_co: 'pho-co', ga_hanoi: 'ga-hanoi', bach_mai: 'bach-mai' };
 
@@ -2089,7 +2106,10 @@ function saveGame(silent = true): void {
     // of this zone into the per-zone store before serialising (same
     // reason — autosave sau teleport không được xóa ván các quận khác).
     barricadeStore = snapshotBarricadeStore(barricadeStore, state.zoneSlug, liveBarricades());
-    localStorage.setItem(SAVE_KEY, JSON.stringify({
+    // loop10-autosave: đo chi phí ghi (stringify + setItem đồng bộ)
+    // để autotest assert không giật; payload xây 1 lần rồi ghi.
+    const t0 = performance.now();
+    const payload = JSON.stringify({
       v: 5, state, deep, inventory, med3d: serializeMedical3d(med3d),
       savedAt: Date.now(), mapFp: MAP_FINGERPRINT,
       x: +player.x.toFixed(2), z: +player.z.toFixed(2), yaw: +player.yaw.toFixed(2),
@@ -2167,7 +2187,13 @@ function saveGame(silent = true): void {
       // loop7-siege: trạng thái đêm công thành đang diễn ra (optional
       // — save cũ không có thì không đêm nào, không bump version).
       siege: serializeSiege(siege),
-    }));
+    });
+    localStorage.setItem(SAVE_KEY, payload);
+    lastSaveStats = { ms: Math.round((performance.now() - t0) * 10) / 10, bytes: payload.length, at: Date.now() };
+    // loop10-autosave: chỉ báo nhẹ — giờ thật của lần lưu gần nhất
+    // trên HUD (cập nhật ở mọi lần ghi thành công, cả lưu tay lẫn
+    // autosave; không toast vì autosave 20s/lần sẽ spam).
+    hudSave.textContent = `💾 ${new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}`;
     if (!silent) showToast('💾 Đã lưu tiến trình!');
   } catch { /* ignore */ }
 }
@@ -4813,9 +4839,18 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
     // loop9-hidecraft: túi load từ save gán thẳng (không qua addItem)
     // nên tính lại sức chứa — bao da trong túi phải +4 kg ngay.
     recalcMaxWeight();
-    player.x = Number(restore.x) || player.x;
-    player.z = Number(restore.z) || player.z;
-    player.yaw = Number(restore.yaw) || 0;
+    // loop10-autosave: tọa độ 0 là vị trí hợp lệ (gần tâm bản đồ) —
+    // `Number(x) || player.x` cũ coi 0 là thiếu và giữ điểm spawn
+    // ngẫu nhiên của loadZone, nên Tiếp tục từ save ở (0, z) đáp
+    // sai chỗ (autotest autosave bắt được: save (0, -14) load ra
+    // (-11.90, -14)). Chỉ giữ vị trí hiện tại khi save thiếu/không
+    // phải số; yaw 0 cũng hợp lệ nên cùng cách kiểm.
+    const rx = Number(restore.x);
+    if (Number.isFinite(rx)) player.x = rx;
+    const rz = Number(restore.z);
+    if (Number.isFinite(rz)) player.z = rz;
+    const ry = Number(restore.yaw);
+    if (Number.isFinite(ry)) player.yaw = ry;
     // loop9-barricade-zone: ván chắn/cửa/cửa sổ per-zone (xem
     // build3d.ts) — save mới gom hết vào `barricades` (BarricadeSave[]
     // tag zone, mọi quận); save cũ giữ 6 field bIdx trần — gộp hết
@@ -7258,6 +7293,80 @@ async function autotestDoor(): Promise<AutotestOutcome> {
   return atOk(`zombie tới sát cửa (${minDist.toFixed(2)}m) mà máu không giảm, cửa vẫn đóng`);
 }
 
+/** loop10-autosave: tick định kỳ ghi đúng state hiện tại + không giật,
+ *  đổi quận được lưu, ẩn tab lưu ngay, load lại từ save qua đúng
+ *  đường Tiếp tục khôi phục vị trí/túi/ngày, chết + chơi mới không
+ *  hồi sinh save cũ. */
+async function autotestAutosave(): Promise<AutotestOutcome> {
+  // 1) Tick định kỳ: gọi đúng hàm của setInterval (không chờ 20s thật).
+  addItem('canned_food', 2);
+  const x0 = player.x, z0 = player.z;
+  autosaveTick();
+  await autotestFrames(2);
+  const sv1 = readSave();
+  if (!sv1) return atFail('autosaveTick xong mà không có save trong localStorage');
+  if (Math.abs(Number(sv1.x) - x0) > 0.01 || Math.abs(Number(sv1.z) - z0) > 0.01) return atFail(`save ghi sai vị trí: (${sv1.x}, ${sv1.z}) thay vì (${x0.toFixed(2)}, ${z0.toFixed(2)})`);
+  const st1 = sv1.state as { zoneSlug?: string; day?: number };
+  if (st1.day !== state.day) return atFail(`save ghi sai ngày: ${st1.day} thay vì ${state.day}`);
+  if (st1.zoneSlug !== state.zoneSlug) return atFail(`save ghi sai quận: ${st1.zoneSlug} thay vì ${state.zoneSlug}`);
+  const inv1 = (sv1.inventory as { id: string; qty: number }[]) ?? [];
+  const foodSaved = inv1.find((s) => s.id === 'canned_food')?.qty ?? 0;
+  if (foodSaved < 2) return atFail(`save thiếu đồ hộp vừa nhặt: ${foodSaved} thay vì >= 2`);
+  // 2) Không giật: ghi save phải dưới ngưỡng (đo thật ở saveGame).
+  if (lastSaveStats.bytes <= 0) return atFail('không đo được kích thước save');
+  if (lastSaveStats.ms > AUTOSAVE3D.maxWriteMs) return atFail(`ghi save mất ${lastSaveStats.ms}ms (> ${AUTOSAVE3D.maxWriteMs}ms — gây giật, phải hạ chu kỳ/tách save)`);
+  // 3) Đổi quận: teleport sang Phố Cổ rồi autosave — save mang quận mới.
+  await autotestTeleport('pho-co', 0, 0, 'Phố Cổ');
+  autosaveTick();
+  const sv2 = readSave();
+  if (!sv2) return atFail('đổi quận rồi autosave mà mất save');
+  if ((sv2.state as { zoneSlug?: string }).zoneSlug !== 'pho-co') return atFail(`đổi quận rồi mà save vẫn ở quận cũ: ${(sv2.state as { zoneSlug?: string }).zoneSlug}`);
+  // 4) Ẩn tab: đổi state rồi gọi đúng handler ẩn tab — save cập nhật ngay.
+  addItem('bandage', 1);
+  autosaveOnTabHidden();
+  const sv3 = readSave();
+  const inv3 = (sv3?.inventory as { id: string; qty: number }[]) ?? [];
+  const bandageSaved = inv3.find((s) => s.id === 'bandage')?.qty ?? 0;
+  if (bandageSaved < 1) return atFail('handler ẩn tab không lưu băng gạc vừa nhặt');
+  // 5) Chỉ báo HUD: sau lần ghi phải hiện giờ thật, không còn --:--.
+  if (hudSave.textContent.includes('--:--')) return atFail('HUD vẫn hiện 💾 --:-- sau khi autosave đã ghi');
+  // 6) Vòng save → load qua đúng đường Tiếp tục: làm bẩn live state
+  // rồi loadZone(slug, sv) — vị trí + túi + ngày phải về đúng save.
+  const sv = readSave();
+  if (!sv) return atFail('mất save trước bước load lại');
+  const sx = Number(sv.x), sz = Number(sv.z);
+  const svDay = (sv.state as { day?: number }).day;
+  player.x += 50; player.z += 50;
+  removeItem('canned_food', 2);
+  if (countItem('canned_food') >= foodSaved) return atFail('không xóa được đồ hộp để test load lại');
+  await loadZone((sv.state as { zoneSlug: string }).zoneSlug, sv, false);
+  enterPlayingPhase();
+  await autotestFrames(3);
+  if (Math.abs(player.x - sx) > 0.01 || Math.abs(player.z - sz) > 0.01) return atFail(`load lại sai vị trí: (${player.x.toFixed(2)}, ${player.z.toFixed(2)}) thay vì save (${sx}, ${sz})`);
+  if (countItem('canned_food') !== foodSaved) return atFail(`load lại sai đồ hộp: ${countItem('canned_food')} thay vì ${foodSaved} trong save`);
+  if (state.day !== svDay) return atFail(`load lại sai ngày: ${state.day} thay vì ${svDay} trong save`);
+  // 7) Chết: save bị xóa và autosave không ghi lại (state.dead chặn).
+  triggerGameOver('test autosave');
+  autosaveTick();
+  if (readSave() !== null || localStorage.getItem(SAVE_KEY) !== null) return atFail('chết rồi mà autosave ghi lại save');
+  // 8) Chơi mới: save của nhân vật cũ không hồi lại (đồng thời dọn
+  // state.dead để test sau chạy tiếp). Lưu ý: tick interval 20s có
+  // thể chạy trong lúc startNewCharacterRun đang loadZone nên save
+  // lúc này có thể đã là save của nhân vật MỚI — assert đúng là
+  // túi của nhân vật mới (đồ hộp/băng về lại mức khởi đầu), không
+  // phải key vắng tuyệt đối.
+  await startNewCharacterRun();
+  await autotestFrames(3);
+  const svNew = readSave();
+  if (svNew) {
+    const invN = (svNew.inventory as { id: string; qty: number }[]) ?? [];
+    const foodN = invN.find((s) => s.id === 'canned_food')?.qty ?? 0;
+    const bandN = invN.find((s) => s.id === 'bandage')?.qty ?? 0;
+    if (foodN >= foodSaved || bandN >= bandageSaved) return atFail(`chơi mới mà save còn túi nhân vật cũ: đồ hộp ${foodN} (cũ ${foodSaved}), băng ${bandN} (cũ ${bandageSaved})`);
+  }
+  return atOk(`tick ghi đúng vị trí/ngày/túi, ghi ${lastSaveStats.ms}ms/${(lastSaveStats.bytes / 1024).toFixed(0)}KB, đổi quận + ẩn tab đều lưu, load lại đúng, chết/chơi mới không hồi save`);
+}
+
 // --- Runner -----------------------------------------------------------------
 
 const AUTOTESTS: Record<string, () => Promise<AutotestOutcome>> = {
@@ -7271,6 +7380,7 @@ const AUTOTESTS: Record<string, () => Promise<AutotestOutcome>> = {
   supplydrop: autotestSupplyDrop,
   newgame: autotestNewGame,
   door: autotestDoor,
+  autosave: autotestAutosave,
 };
 
 async function runAutotest(param: string): Promise<void> {
@@ -7318,5 +7428,21 @@ if (DEBUG_MODE) {
 const badSaveDiscarded = discardBadSave();
 menuContinueBtn.style.display = readSave() ? 'block' : 'none';
 if (badSaveDiscarded) showToast('Lưu cũ không tương thích với bản này nên đã xóa — chơi mới nhé.');
-setInterval(() => saveGame(true), 20000);
+// loop10-autosave: tick định kỳ (giữ 20s từ launch — xem AUTOSAVE3D)
+// + lưu ngay khi tab bị ẩn/đóng. Chrome/Firefox throttle setInterval
+// ở tab nền xuống ~1 phút/lần nên chỉ trông vào interval thì đóng
+// tab sau khi ẩn lâu sẽ mất cả phút chơi; visibilitychange chạy
+// trước khi tab bị đóng/bỏ, còn beforeunload/pagehide là lưới cuối
+// (ghi localStorage là đồng bộ nên kịp hoàn thành trước khi tab mất;
+// không toast được lúc này nên chỉ cập nhật giờ trên HUD).
+function autosaveTick(): void { saveGame(true); }
+/** Lưu khi tab sắp mất — chỉ gọi khi tab đã ẩn (visibilitychange)
+ *  hoặc đang đóng (beforeunload/pagehide); saveGame tự chặn khi
+ *  không ở trạng thái playing / đã chết / đã thắng nên autosave
+ *  không bao giờ hồi sinh save đã xóa. */
+function autosaveOnTabHidden(): void { saveGame(true); }
+setInterval(autosaveTick, AUTOSAVE3D.intervalMs);
+document.addEventListener('visibilitychange', () => { if (document.hidden) autosaveOnTabHidden(); });
+window.addEventListener('beforeunload', () => { autosaveOnTabHidden(); });
+window.addEventListener('pagehide', () => { autosaveOnTabHidden(); });
 loadZone('hoang-cau', null, false).then(() => animate());

@@ -1,0 +1,104 @@
+// check_autosave3d.mjs — Autosave 3D (loop10-autosave): tick định kỳ +
+// lưu khi ẩn/đóng tab + chỉ báo HUD giờ lưu gần nhất, không phá save
+// tay, không đổi key/version, không hồi sinh save sau chết/chơi mới.
+// Static wiring asserts trên main3d.ts / index.html / autotest3d.ts /
+// check_all.mjs (phần chạy thật nằm trong autotest `autosave`).
+// Fail-on-old: FAILS on master 9a62ec7 (không có AUTOSAVE3D,
+// autosaveTick/autosaveOnTabHidden, listener ẩn/đóng tab, hud-save,
+// autotest autosave).
+// Run: node scripts/check_autosave3d.mjs
+import { readFileSync } from 'node:fs';
+
+let failures = 0;
+let checks = 0;
+const fail = (msg) => { failures++; console.log(`FAIL: ${msg}`); };
+const ok = () => { checks++; };
+const assert = (cond, msg) => { if (cond) ok(); else fail(msg); };
+const count = (src, sub) => src.split(sub).length - 1;
+
+const main = readFileSync('src/renderer3d/main3d.ts', 'utf8');
+const html = readFileSync('index.html', 'utf8');
+const autotest = readFileSync('src/renderer3d/autotest3d.ts', 'utf8');
+const checkAll = readFileSync('scripts/check_all.mjs', 'utf8');
+
+// --- 1) chu kỳ + ngưỡng giật -------------------------------------------------
+assert(main.includes('const AUTOSAVE3D = { intervalMs: 20000, maxWriteMs: 50 }'), 'AUTOSAVE3D must pin intervalMs 20000 + maxWriteMs 50 (chu kỳ đã có từ launch 3D, giữ nguyên vì ghi chỉ vài ms)');
+assert(main.includes('function autosaveTick'), 'main3d must define autosaveTick (named interval callback, autotest calls it directly instead of waiting 20s)');
+assert(main.includes('setInterval(autosaveTick, AUTOSAVE3D.intervalMs)'), 'interval must call autosaveTick with AUTOSAVE3D.intervalMs');
+assert(!main.includes('setInterval(() => saveGame(true), 20000)'), 'bare anonymous 20s interval must be gone (replaced by the named autosaveTick)');
+
+// --- 2) lưu khi ẩn/đóng tab ---------------------------------------------------
+assert(main.includes('function autosaveOnTabHidden'), 'main3d must define autosaveOnTabHidden (shared hide/unload save path)');
+assert(main.includes("document.addEventListener('visibilitychange'"), 'must listen for visibilitychange (background-tab timers are throttled to ~1/min, interval alone loses minutes)');
+assert(main.includes('if (document.hidden) autosaveOnTabHidden()'), 'visibilitychange handler must save only when the tab becomes hidden');
+assert(main.includes("window.addEventListener('beforeunload'"), 'must listen for beforeunload (last chance to write before the tab closes)');
+assert(main.includes("window.addEventListener('pagehide'"), 'must listen for pagehide (mobile Safari does not reliably fire beforeunload)');
+assert(count(main, 'autosaveOnTabHidden()') >= 3, 'all three hide/close listeners must call autosaveOnTabHidden');
+
+// --- 3) đo chi phí ghi + chỉ báo HUD ------------------------------------------
+assert(main.includes('lastSaveStats = { ms:'), 'saveGame must record lastSaveStats (ms + bytes of the write)');
+assert(main.includes('performance.now()'), 'saveGame must measure the write with performance.now()');
+assert(main.includes('const payload = JSON.stringify({'), 'saveGame must build the payload once so the measured write covers stringify + setItem');
+assert(html.includes('id="hud-save"'), 'index.html HUD must carry the #hud-save indicator span');
+assert(main.includes("const hudSave = document.getElementById('hud-save')!"), 'main3d must grab #hud-save');
+assert(main.includes('hudSave.textContent = `💾 ${new Date().toLocaleTimeString'), 'saveGame must update the HUD indicator with the real time of the last successful write');
+assert(main.includes("if (!silent) showToast('💾 Đã lưu tiến trình!')"), 'manual save toast must stay gated on !silent (autosave calls saveGame(true) so it never toasts)');
+
+// --- 4) không đổi key/version save ---------------------------------------------
+assert(main.includes("const SAVE_KEY = 'hanoi_2026_3d_zomboid_v1'"), 'SAVE_KEY must stay hanoi_2026_3d_zomboid_v1');
+assert(main.includes('v: 5, state, deep, inventory'), 'saveGame payload must stay version 5');
+assert(main.includes('p.v === 5'), 'readSave must still accept only v5 saves');
+
+// --- 5) đổi quận đã lưu (đường cổng [E] có sẵn — pin, không thêm trigger) ------
+{
+  const portalIdx = main.indexOf('for (const p of fxMgr.portals)');
+  assert(portalIdx > 0, 'portal [E] block must exist in tryInteractE');
+  const portalBody = portalIdx > 0 ? main.slice(portalIdx, portalIdx + 400) : '';
+  assert(portalBody.includes('saveGame(true)'), 'portal [E] must save before switching zones');
+  assert(portalBody.indexOf('saveGame(true)') < portalBody.indexOf('loadZone(p.slug'), 'portal save must run BEFORE loadZone (otherwise the old zone state is lost)');
+}
+
+// --- 6) autosave không hồi sinh save sau chết/thắng/chơi mới ------------------
+{
+  const sgIdx = main.indexOf('function saveGame(');
+  const sgBody = sgIdx > 0 ? main.slice(sgIdx, sgIdx + 400) : '';
+  assert(sgBody.includes('state.dead'), 'saveGame must refuse to write when dead');
+  assert(sgBody.includes('gameWon'), 'saveGame must refuse to write after winning');
+  assert(sgBody.includes("gamePhase !== 'playing'"), 'saveGame must refuse to write outside playing');
+}
+assert(count(main, 'localStorage.removeItem(SAVE_KEY)') >= 3, 'death + win + new game must all delete the save (autosave must never resurrect it)');
+{
+  const goIdx = main.indexOf('function triggerGameOver(');
+  const goBody = goIdx > 0 ? main.slice(goIdx, goIdx + 500) : '';
+  assert(goBody.includes('localStorage.removeItem(SAVE_KEY)'), 'triggerGameOver must delete the save');
+}
+{
+  const winIdx = main.indexOf('function triggerWin(');
+  const winBody = winIdx > 0 ? main.slice(winIdx, winIdx + 500) : '';
+  assert(winBody.includes('localStorage.removeItem(SAVE_KEY)'), 'triggerWin must delete the save');
+}
+{
+  const ngIdx = main.indexOf('async function startNewCharacterRun(');
+  const ngBody = ngIdx > 0 ? main.slice(ngIdx, ngIdx + 6000) : '';
+  assert(ngBody.includes('localStorage.removeItem(SAVE_KEY)'), 'startNewCharacterRun must delete the old character save');
+  assert(ngBody.includes('state.dead = false'), 'startNewCharacterRun must clear state.dead');
+}
+
+// --- 7) load lại đúng vị trí kể cả tọa độ 0 ----------------------------------
+assert(!main.includes('player.x = Number(restore.x) || player.x'), 'restore must NOT use Number(x) || player.x — saved x=0 is a valid position near the map centre, not a missing value');
+assert(main.includes('if (Number.isFinite(rx)) player.x = rx'), 'restore must accept finite 0 for player.x (Number.isFinite check)');
+assert(main.includes('if (Number.isFinite(rz)) player.z = rz'), 'restore must accept finite 0 for player.z (Number.isFinite check)');
+
+// --- 8) autotest autosave -------------------------------------------------------
+assert(autotest.includes("'autosave'"), 'AUTOTEST_NAMES in autotest3d.ts must include autosave');
+assert(main.includes('async function autotestAutosave'), 'main3d must define autotestAutosave');
+assert(main.includes('autosave: autotestAutosave'), 'AUTOTESTS record must register autosave');
+assert(main.includes('autosaveTick()'), 'autosave test must drive the real interval callback');
+assert(main.includes('autosaveOnTabHidden()'), 'autosave test must drive the real tab-hidden handler');
+assert(main.includes("triggerGameOver('test autosave')"), 'autosave test must prove a dead character autosave does not recreate the save');
+assert(main.includes('hudSave.textContent.includes'), 'autosave test must assert the HUD indicator updated');
+assert(main.includes("loadZone((sv.state as { zoneSlug: string }).zoneSlug, sv, false)"), 'autosave test must round-trip save -> load through the real Continue path (loadZone with the save object)');
+assert(checkAll.includes('check_autosave3d.mjs'), 'check_all.mjs must register check_autosave3d.mjs');
+
+console.log(`\nautosave3d: ${checks} checks, ${failures} failures`);
+process.exit(failures ? 1 : 0);

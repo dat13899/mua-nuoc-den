@@ -34,8 +34,8 @@ if (typeof m.minutesToNextBroadcastSlot !== 'function' || typeof m.parseAutotest
 const { AUTOTEST_NAMES, BROADCAST_SLOTS, formatAutotestLine, minutesToNextBroadcastSlot, parseAutotestParam } = m;
 
 // --- 1) danh sách test ------------------------------------------------------
-assert(AUTOTEST_NAMES.length === 10, `AUTOTEST_NAMES must list 10 tests (got ${AUTOTEST_NAMES.length})`);
-for (const n of ['radio', 'e-priority', 'forage', 'bicycle', 'barter', 'lootrespawn', 'trader', 'supplydrop', 'newgame', 'door']) {
+assert(AUTOTEST_NAMES.length === 11, `AUTOTEST_NAMES must list 11 tests (got ${AUTOTEST_NAMES.length})`);
+for (const n of ['radio', 'e-priority', 'forage', 'bicycle', 'barter', 'lootrespawn', 'trader', 'supplydrop', 'newgame', 'door', 'autosave']) {
   assert(AUTOTEST_NAMES.includes(n), `AUTOTEST_NAMES must include '${n}'`);
 }
 assert(new Set(AUTOTEST_NAMES).size === AUTOTEST_NAMES.length, 'AUTOTEST_NAMES must not contain duplicates');
@@ -56,13 +56,13 @@ assert(minutesToNextBroadcastSlot(8 * 60 + 30.7) === 210, 'fractional minutes mu
 
 // --- 3) parseAutotestParam ---------------------------------------------------
 assert(parseAutotestParam('?debug=1') === null, 'no autotest param -> null (do not run)');
-assert(parseAutotestParam('?debug=1&autotest=all') !== null && parseAutotestParam('?debug=1&autotest=all').length === 10, "'all' -> all 10 tests");
+assert(parseAutotestParam('?debug=1&autotest=all') !== null && parseAutotestParam('?debug=1&autotest=all').length === 11, "'all' -> all 11 tests");
 assert(JSON.stringify(parseAutotestParam('?debug=1&autotest=all')) === JSON.stringify([...AUTOTEST_NAMES]), "'all' must return AUTOTEST_NAMES in order");
 assert(JSON.stringify(parseAutotestParam('?autotest=radio')) === JSON.stringify(['radio']), 'single name -> [name]');
 assert(JSON.stringify(parseAutotestParam('?autotest=radio,door')) === JSON.stringify(['radio', 'door']), 'comma list -> names in order');
 assert(JSON.stringify(parseAutotestParam('?autotest= radio , door ')) === JSON.stringify(['radio', 'door']), 'names must be trimmed');
 assert(JSON.stringify(parseAutotestParam('?autotest=nope')) === JSON.stringify(['nope']), 'unknown name must be kept (harness reports FAIL for it)');
-assert(parseAutotestParam('?autotest=') !== null && parseAutotestParam('?autotest=').length === 10, 'empty autotest value -> all tests');
+assert(parseAutotestParam('?autotest=') !== null && parseAutotestParam('?autotest=').length === 11, 'empty autotest value -> all tests');
 
 // --- 4) formatAutotestLine ---------------------------------------------------
 assert(formatAutotestLine('radio', true) === 'AUTOTEST radio: PASS', 'PASS line must be exactly "AUTOTEST <name>: PASS"');
@@ -82,7 +82,7 @@ assert(main.includes("el.id = 'autotest-result'"), 'result div must carry id aut
 for (const n of AUTOTEST_NAMES) {
   assert(main.includes(`${n}: autotest`) || main.includes(`'${n}': autotest`), `AUTOTESTS record must register '${n}'`);
 }
-assert(count(main, 'async function autotest') >= 10, 'all 10 autotest functions must exist in main3d.ts');
+assert(count(main, 'async function autotest') >= 11, 'all 11 autotest functions must exist in main3d.ts');
 assert(main.includes('function autotestFreshStart'), 'each test must start from a fresh save (autotestFreshStart)');
 assert(main.includes('function autotestCleanup'), 'each test must clean up after itself (autotestCleanup)');
 assert(main.includes('startNewCharacterRun()'), 'fresh start must use the real new-character reset');
