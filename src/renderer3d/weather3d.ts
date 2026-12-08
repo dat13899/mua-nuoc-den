@@ -11,6 +11,9 @@ import {
   type GeneratorFuelState,
 } from './generator3d';
 import { registerInteract, type InteractCtx } from './interact3d';
+import { onHour } from './clock3d';
+import { rainWillFall } from './radio3d';
+import { STORM3D, lightningFleeTarget, lightningStrikesThisHour, stormWillHappen } from './siege3d';
 
 export interface FirePool3D {
   x: number;
@@ -320,4 +323,67 @@ export function registerPortalInteracts(): void {
     canAct: () => true,
     act: (_t, ctx) => { tryPortalInteract3D(ctx); },
   });
+}
+
+// --- Hourly (S7): trời/bão/sét — block 1+2 của runHourlyTick --------
+// Thứ tự: 'sky' (06:00/17:00/20:00 đổi sáng + mưa/bão theo lịch
+// hash) trước 'lightning' (sét giờ bão). Cả hai dùng chung host
+// SkyHourlyHost (ánh sáng + fxMgr + zombie sống để sét dọa chạy).
+export interface SkyHourlyHost {
+  setSky(mode: 'day' | 'sunset' | 'night'): void;
+  setRaining(b: boolean): void;
+  setStorm(b: boolean): void;
+  flashLightning(x: number, z: number): void;
+  /** Zombie sống lúc gọi (host trả mảng live của main3d). */
+  zombies(): ReadonlyArray<{ alive: boolean; x: number; z: number }>;
+  redirectZombie(i: number, x: number, z: number): void;
+}
+
+/** Block 1: 06:00 sáng + mưa/bão theo lịch hash; 17:00 hoàng hôn;
+ *  20:00 đêm. Giữ nguyên văn logic + toast cũ trong runHourlyTick. */
+export function registerSkyHourly(): void {
+  onHour((ctx) => {
+    const h = ctx.sky; if (!h) return;
+    const day = ctx.day, curHr = ctx.hour;
+    if (curHr === 6) {
+      h.setSky('day');
+      // loop2-radio: mưa theo lịch hash theo ngày (vẫn 25%/ngày)
+      // để đài Knox dự báo trước được — thay Math.random() cũ.
+      // loop7-siege: ngày siêu bão thì mưa xối xả CẢ NGÀY (mưa
+      // thường + bão), kèm toast báo bão đầu ngày.
+      const stormToday = stormWillHappen(day);
+      h.setRaining(rainWillFall(day) || stormToday);
+      h.setStorm(stormToday);
+      if (stormToday) ctx.toast('🌪️ SIÊU BÃO BẮC BỘ hôm nay! Mưa xối xả cả ngày, gió át hết tiếng động — zombie nghe kém đi một nửa, thùng mưa hứng nhanh gấp đôi. Tránh đứng ngoài trời trống khi có sấm sét!');
+    } else if (curHr === 17) h.setSky('sunset');
+    else if (curHr === 20) h.setSky('night');
+  }, { id: 'sky' });
+}
+
+/** Block 2: sấm sét trong ngày bão (35%/giờ) — chớp sáng màn hình;
+ *  sét đánh cách người chơi 40–90m, zombie trong 25m quanh điểm
+ *  sét hoảng loạn bỏ chạy ra xa điểm sét. */
+export function registerLightningHourly(): void {
+  onHour((ctx) => {
+    const h = ctx.sky; if (!h) return;
+    const day = ctx.day, curHr = ctx.hour;
+    if (stormWillHappen(day) && lightningStrikesThisHour(day, curHr)) {
+      const a = Math.random() * Math.PI * 2;
+      const d = STORM3D.lightningDistMin + Math.random() * (STORM3D.lightningDistMax - STORM3D.lightningDistMin);
+      const sx = ctx.px + Math.cos(a) * d;
+      const sz = ctx.pz + Math.sin(a) * d;
+      h.flashLightning(sx, sz);
+      let fled = 0;
+      const zombies = h.zombies();
+      for (let i = 0; i < zombies.length; i++) {
+        const zb = zombies[i];
+        if (!zb?.alive) continue;
+        if (Math.hypot(zb.x - sx, zb.z - sz) > STORM3D.lightningPanicRadius) continue;
+        const t = lightningFleeTarget(sx, sz, zb.x, zb.z);
+        h.redirectZombie(i, t.x, t.z);
+        fled++;
+      }
+      if (fled > 0) ctx.toast(`⚡ Sét đánh gần! ${fled} zombie hoảng loạn bỏ chạy khỏi điểm sét.`);
+    }
+  }, { id: 'lightning' });
 }

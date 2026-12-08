@@ -298,7 +298,9 @@ assert(main.includes('serializeQuest(quest)') && main.includes('deserializeQuest
   'save/load must carry the radioQuest field');
 assert(main.includes('ensureQuestForDay(quest, state.day)'), 'tick must call ensureQuestForDay');
 assert(main.includes('pendingQuestBroadcast(quest'), 'hourly tick must ask for the pending quest broadcast');
-assert(main.includes('questPending:') && main.includes('questText:'), 'tickRadio ctx must carry questPending + questText');
+// S7: the tickRadio ctx lives in radio3d.ts now (registerRadioHourly);
+// the quest host in main3d only feeds it.
+assert(radio.includes('questPending:') && radio.includes('questText:'), 'tickRadio ctx must carry questPending + questText');
 assert(main.includes('markQuestBroadcast(quest,'), 'broadcast quest must be marked announced after tickRadio');
 assert(main.includes('deliverQuestAtSpot'), 'main3d must have deliverQuestAtSpot');
 assert(main.includes('questGroup'), 'main3d must have a quest giver mesh (questGroup)');

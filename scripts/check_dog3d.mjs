@@ -532,8 +532,8 @@ check('S6b: dog entry lives in dog3d.ts (registerDogInteracts), called at boot i
   check('S6b tryDogInteract3D: no host -> false',
     tryDogInteract3D({ ...w6.ctx, dog: undefined }) === false, '');
 }
-check('main3d runHourlyTick ticks dog hunger (tickDogHunger3D)',
-  main3d.includes('tickDogHunger3D(d)') && main3d.includes('bỏ đi vì đói'), '');
+check('S7 dog hourly (registerDogHourly) ticks dog hunger (tickDogHunger3D)',
+  dog3dSrc.includes('tickDogHunger3D(d)') && dog3dSrc.includes('bỏ đi vì đói'), '');
 check('main3d saveGame serialises dogs', main3d.includes('dogs,'), '');
 check('main3d loadZone merges dogs + tops up the zone (ensureDogsForZone)',
   main3d.includes('mergeDogSave(dogs, restore.dogs') && main3d.includes('ensureDogsForZone(fileSlug)'), '');

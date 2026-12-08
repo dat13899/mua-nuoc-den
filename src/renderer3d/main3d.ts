@@ -39,7 +39,7 @@ import { projectZombieDots } from './mapDots';
 import { projectDots } from './mapDots';
 import { createBuildingIndex, type BuildingIndex } from './spatial3d';
 import { Vehicle3DManager, VEHICLES3D, VEHICLE_PART_LABEL, attemptHotwire, bicycleMaxSpeed, bicycleMeasuredKmh, bicyclePedalDrainPerSec, bicycleRunOverZombie, BICYCLE3D, hotwireChance, isHeavilyDamaged, isVehicleDead, maxSpeedFor, needsHotwire, rechargeBattery, registerVehicleInteracts, repairPart, replaceBattery, runOverZombie, stallRoll, startEngine, trunkAdd, trunkCapacityKg, trunkRemove, trunkWeight, wearTiresByDistance, type Vehicle3D, type VehicleInteractHost, type VehiclePart } from './vehicles3d';
-import { WorldEffects3D, registerPortalInteracts, type PortalInteractHost } from './weather3d';
+import { WorldEffects3D, registerLightningHourly, registerPortalInteracts, registerSkyHourly, type PortalInteractHost, type SkyHourlyHost } from './weather3d';
 import { GENERATOR3D, generatorsForZone, mergeGeneratorSave, registerGeneratorInteracts, siphonAmount, snapshotGeneratorStore, type GeneratorInteractHost, type PlacedGeneratorSave } from './generator3d';
 import { BARRICADE3D, barricadeCheck, barricadesForZone, mergeBarricadeSave, mergeLegacyBarricadeSave, mergeWallSave, registerDoorInteracts, registerWindowInteracts, snapshotBarricadeStore, snapshotWallStore, wallsForZone, type BarricadeLive, type BarricadeSave, type HouseInteractHost, type PlacedWallSave } from './build3d';
 import { prepareBarricadeStoreForLoad, prepareGeneratorStoreForLoad, prepareWallStoreForLoad } from './newgame3d';
@@ -51,6 +51,7 @@ import {
   worstIngredientStage3D, type Campfire3D, type CampfireInteractHost, type CookingSpoilMap, type SpoilStage,
   type TaintedDishMap3D } from './cooking3d';
 import { interactPrompt, resolveInteract, type InteractCtx } from './interact3d';
+import { runHourlyCallbacks, type HourlyCtx } from './clock3d';
 import { createDeepSurvival, grantSkillXp, seasonForDay, tickDeepSurvival, xpForNextLevel, type SkillKey } from './survival3d';
 // loop9-hidecraft: công thức chế tạo từ da/gân/xương thú (pure module).
 import { biteDamageWithVest, canCraftHideRecipe, effMaxWeightKg, findHideCraftRecipe, HIDE_CRAFT_RECIPES, LEATHER_POUCH_BONUS_KG } from './hidecraft3d';
@@ -62,7 +63,7 @@ import { debugGiveOverweightText, fitsWeight, hideCraftBlocker, missingItemsBloc
 // loop7-seasonal: lịch game (ngày 1 = 1/1/2026) + mùa Hà Nội + Tết.
 import { gameDateForDay, isHumidSeasonDay, isTetDay, seasonLabelForDay, SEASONAL3D } from './seasonal3d';
 import { absoluteGameMinutes, addWound3d, antibioticsActive, applyZombieHit, bandageWound, bandageWorstBleedingWound, BODY_PART_NAME3D, cureKnoxWithSerum, deserializeMedical3d, freshMedical3d, isBleeding, isBandageDirty, isWoundInfected, knoxHoursLeft, knoxStage, KNOX_STAGE_NAME, removeBandage, serializeMedical3d, startAntibiotics, tickMedical3d, WOUND_NAME3D, woundSummary, type KnoxStage } from './medical3d';
-import { LivingWorld3D, registerBunkerInteracts, type BunkerInteractHost } from './world3d';
+import { LivingWorld3D, registerBunkerInteracts, registerHelicopterHourly, type BunkerInteractHost, type HeliHourlyHost } from './world3d';
 import {
   ANIMALS3D, ANIMAL_NAME_3D, animalsForZone,
   carcassesForZone, countAnimalsNear3D,
@@ -72,9 +73,9 @@ import {
 // loop10-dog: chó đồng hành thuần hóa bằng Thịt tươi (pure module).
 import {
   DOG3D, dogBagAdd3D, dogBagRemove3D, dogBagWeightKg3D,
-  feedDog3D, feedTamedDog3D, mergeDogSave, newDog3D, registerDogInteracts, releaseDog3D,
-  tickDog3D, tickDogHunger3D, wildDogCountForZone,
-  type DogInteractHost, type DogState,
+  feedDog3D, feedTamedDog3D, mergeDogSave, newDog3D, registerDogHourly, registerDogInteracts, releaseDog3D,
+  tickDog3D, wildDogCountForZone,
+  type DogHourlyHost, type DogInteractHost, type DogState,
 } from './dog3d';
 import { Coop3DManager, initMobileTouch3D } from './mobileAndCoop3d';
 import { playBark, playGunshot, playHitThud, playHurt, playLootChime, playMeleeSwing } from './sfx3d';
@@ -82,14 +83,14 @@ import { NOISE_RADIUS_3D, ZAI, ZombieAi3D, segmentCrossesBlocked, type AiEvent, 
 import { createSpatialIndex, type SpatialIndex } from './spatial3d';
 import {
   LIVE_CAP, NEAR_TARGET, PER_TICK_CAP, RENDER_HIDE_DIST_SQ, SEPARATION_DIST, TIER2_DIST_SQ, ZOMBIE_SLOTS,
-  dematerialize, deserializeZombiePop, initZombiePop, materialize, metaCellKey, migrateMeta,
-  noteKill, respawnMeta, separationPush, shouldStepTier, totalZombies, touchCellsNear, serializeZombiePop,
-  zombieTierFor, zombieTierForSq, type LiveCellCount, type MetaCell, type PlannedSpawn, type ZombiePop,
+  dematerialize, deserializeZombiePop, initZombiePop, materialize, metaCellKey,
+  noteKill, registerZombiePopHourly, separationPush, shouldStepTier, totalZombies, touchCellsNear, serializeZombiePop,
+  zombieTierFor, zombieTierForSq, type LiveCellCount, type MetaCell, type PlannedSpawn, type ZombiePop, type ZombiePopHourlyHost,
 } from './zombiePop3d';
 import {
   RADIO3D, RADIO_ITEMS, deserializeRadio, freshRadio3d,
-  heliWillFly, nearestHerd, rainWillFall, registerPoliceRadioInteracts, serializeRadio, supplyDropWillHappen, tickRadio,
-  type PoliceRadioInteractHost, type PoliceRadioSpot,
+  rainWillFall, registerPoliceRadioInteracts, registerRadioHourly, serializeRadio,
+  type PoliceRadioInteractHost, type PoliceRadioSpot, type RadioHourlyHost,
 } from './radio3d';
 import {
   BARTER3D, barterUnitValue, barterVerdict, deserializeNpcBarter3D,
@@ -131,14 +132,14 @@ import {
 // gom hành trang -> bàn giao ở Sân ga Hà Nội -> lên trực thăng
 // trong khung 14:00–15:00 ngày bay (8, 11, 14...) -> màn hình thắng.
 import {
-  ESCAPE3D, ESCAPE_CHECKLIST, advanceContact,
-  checkBoarding, checkHandIn, checkPrep,
+  ESCAPE3D, ESCAPE_CHECKLIST,
+  checkBoarding, checkHandIn,
   completeBoarding, completeHandIn, deserializeEscape,
   ensureEscapeForDay, escapeHordeSize, escapeHudLines,
-  freshEscape3d, isFlightDay, markEscapeBroadcast, markMissed,
-  nextFlightDay, pendingEscapeBroadcast, registerEscapeInteracts, resolveEscapeAnchor,
+  freshEscape3d,
+  nextFlightDay, registerEscapeHourly, registerEscapeInteracts, resolveEscapeAnchor,
   serializeEscape,
-  type EscapeAnchor, type EscapeInteractHost, type EscapeState3D,
+  type EscapeAnchor, type EscapeHourlyHost, type EscapeInteractHost, type EscapeState3D,
 } from './escape3d';
 // loop-autotest: bộ tự kiểm trong game (?debug=1&autotest=...) — chỉ
 // lấy helper thuần (tên test, tính mốc phát sóng, format dòng kết quả);
@@ -159,11 +160,11 @@ import {
 } from './sleep3d';
 import {
   SIEGE3D, STORM3D, deserializeSiege, freshSiege3d,
-  lightningFleeTarget, lightningStrikesThisHour, pickSiegeSpots,
-  serializeSiege, siegeNightOngoing, siegeShouldDisperse, siegeSize,
+  pickSiegeSpots, registerSiegeHourly,
+  serializeSiege, siegeNightOngoing, siegeSize,
   siegeWillHappen, stormBarrelFillMult, stormHearingRadius,
   stormWillHappen,
-  type SiegeState3D,
+  type SiegeHourlyHost, type SiegeState3D,
 } from './siege3d';
 
 // --- Item Catalog (real weight-based inventory matching 2D survival) --------
@@ -5169,6 +5170,89 @@ function buildInteractCtx(): InteractCtx {
   };
 }
 
+// --- Hourly hosts (S7) ------------------------------------------------------
+// Host cho 8 block giờ trong clock3d.ts — getter đọc state sống lúc
+// gọi (block sau thấy state block trước vừa đổi: radio đọc escape
+// sau block escape), setter ghi lại vào `let` của main3d. Tên có
+// hậu tố Hourly để khỏi đụng host [E] cùng tên (escapeHost/dogHost).
+const skyHourlyHost: SkyHourlyHost = {
+  setSky: (mode) => applySkyLighting(mode),
+  setRaining: (b) => fxMgr.setRaining(b),
+  setStorm: (b) => fxMgr.setStorm(b),
+  flashLightning: (x, z) => fxMgr.flashLightning(x, z),
+  zombies: () => zombies,
+  redirectZombie: (i, x, z) => zombieAi.redirectZombie(i, zombies[i], x, z),
+};
+const siegeHourlyHost: SiegeHourlyHost = {
+  siege: () => siege,
+  setSiege: (s) => { siege = s; },
+  spawnHorde: () => spawnSiegeHorde(),
+  disperseHorde: () => disperseSiegeHorde(),
+};
+const heliHourlyHost: HeliHourlyHost = {
+  heliActive: () => worldMgr.heliActive,
+  triggerHeli: (x, z, dur, noise) => worldMgr.triggerHelicopter(x, z, { durationSec: dur, noiseRadius: noise }),
+  dropSupplyCrate: () => dropSupplyCrate(),
+};
+const escapeHourlyHost: EscapeHourlyHost = {
+  escape: () => escape,
+  setEscape: (s) => { escape = s; },
+  spawnHorde: () => spawnEscapeHorde(),
+  triggerHeli: (x, z, dur, noise) => worldMgr.triggerHelicopter(x, z, { durationSec: dur, noiseRadius: noise }),
+  heliActive: () => worldMgr.heliActive,
+};
+const dogHourlyHost: DogHourlyHost = {
+  dogs: () => dogs,
+  dogLeft: (_d) => { dogVersion++; refreshDogMeshes(); },
+};
+const radioHourlyHost: RadioHourlyHost = {
+  radio: () => radio,
+  escape: () => escape,
+  setEscape: (s) => { escape = s; },
+  alertZombies: (x, z, r) => alertZombies(x, z, r),
+  herdTargets: () => [0, 1, 2, 3, 4, 5].map((i) => zombieAi.herdTarget(i)),
+  zombiesNear100: () => zombieIndex.queryRadius(player.x, player.z, 100).length,
+  raining: () => fxMgr.raining,
+  zoneName: () => ZONES[SLUG_TO_ZONE[state.zoneSlug] ?? 'hoang_cau'].name,
+  siegeTomorrow: () => siegeWillHappen(state.day + 1),
+  stormTomorrow: () => stormWillHappen(state.day + 1),
+  ensureQuest: () => {
+    const q = ensureQuestForDay(quest, state.day);
+    quest = q.state;
+    return { justExpired: q.justExpired, giverName: questGiverName(quest.spotIdx), spotLabel: questSpotLabel(quest.spotIdx) };
+  },
+  pendingQuestBroadcast: () => pendingQuestBroadcast(quest, ITEMS[quest.itemId]?.name),
+  markQuestBroadcast: (mode) => { quest = markQuestBroadcast(quest, mode); },
+};
+const zombiePopHourlyHost: ZombiePopHourlyHost = {
+  pop: () => zombiePop,
+  drainLoudNoises: () => { const n = recentLoudNoises; recentLoudNoises = []; return n; },
+};
+
+function buildHourlyCtx(prevAbsMin: number, curHr: number): HourlyCtx {
+  return {
+    day: state.day,
+    hour: curHr,
+    prevAbsMin,
+    nowAbsMin: nowAbsMin(),
+    zoneSlug: state.zoneSlug,
+    px: player.x,
+    pz: player.z,
+    countItem: (id) => countItem(id),
+    removeItem: (id, qty) => removeItem(id, qty),
+    itemName: (id) => ITEMS[id]?.name,
+    toast: (m) => showToast(m),
+    save: () => saveGame(true),
+    sky: skyHourlyHost,
+    siege: siegeHourlyHost,
+    heli: heliHourlyHost,
+    escape: escapeHourlyHost,
+    dog: dogHourlyHost,
+    radio: radioHourlyHost,
+    zombiePop: zombiePopHourlyHost,
+  };
+}
+
 // --- Bảng 25 entry [E] (S4) -------------------------------------------------
 // Thứ tự THẬT xác nhận trên master f13f6cc (đọc tryInteractE cũ +
 // chuỗi prompt cũ): priority = vị trí thật × 10. Corpse (slot 11)
@@ -5304,6 +5388,24 @@ function registerAllInteracts(): void {
   registerAlarmInteracts();
 }
 registerAllInteracts();
+
+// --- Bảng 8 block giờ (S7) --------------------------------------------------
+// Thứ tự THẬT của runHourlyTick cũ — hợp đồng, check_clock3d pin:
+// sky (06:00/17:00/20:00) -> lightning -> siege -> helicopter ->
+// escape -> dog -> radio -> zombiepop (di cư/hồi sinh meta lặng).
+// Đổi thứ tự là đổi game: trực thăng phải trước thả hàng, escape
+// phải trước radio (radio báo tin escape).
+function registerHourlyCallbacks(): void {
+  registerSkyHourly();
+  registerLightningHourly();
+  registerSiegeHourly();
+  registerHelicopterHourly();
+  registerEscapeHourly();
+  registerDogHourly();
+  registerRadioHourly();
+  registerZombiePopHourly();
+}
+registerHourlyCallbacks();
 
 /** [E] — S4: 1 lần resolve qua registry (cùng resolve với prompt
  *  nổi trong animate qua interactPrompt). Thứ tự ưu tiên sống
@@ -6784,191 +6886,12 @@ let fpsAcc = 0, fpsFrames = 0, hudAcc = 0, streetAcc = 0;
 // debug fast-forward (advanceClockNatural) can step through it hour
 // by hour exactly like natural play — a clock jump must fire the
 // broadcasts/helicopter a natural wait would have fired.
+/** Tick theo giờ (S7): chỉ còn là dispatcher — 8 block cũ sống
+ *  trong module của nó, đăng ký ở registerHourlyCallbacks() theo
+ *  đúng thứ tự cũ. Chữ ký giữ nguyên cho 2 điểm gọi (animate +
+ *  advanceClockNatural). */
 function runHourlyTick(prevAbsMin: number, curHr: number): void {
-    if (curHr === 6) {
-      applySkyLighting('day');
-      // loop2-radio: mưa theo lịch hash theo ngày (vẫn 25%/ngày)
-      // để đài Knox dự báo trước được — thay Math.random() cũ.
-      // loop7-siege: ngày siêu bão thì mưa xối xả CẢ NGÀY (mưa
-      // thường + bão), kèm toast báo bão đầu ngày.
-      const stormToday = stormWillHappen(state.day);
-      fxMgr.setRaining(rainWillFall(state.day) || stormToday);
-      fxMgr.setStorm(stormToday);
-      if (stormToday) showToast('🌪️ SIÊU BÃO BẮC BỘ hôm nay! Mưa xối xả cả ngày, gió át hết tiếng động — zombie nghe kém đi một nửa, thùng mưa hứng nhanh gấp đôi. Tránh đứng ngoài trời trống khi có sấm sét!');
-    } else if (curHr === 17) applySkyLighting('sunset');
-    else if (curHr === 20) applySkyLighting('night');
-    // loop7-siege: sấm sét trong ngày bão (35%/giờ) — chớp sáng
-    // màn hình; sét đánh cách người chơi 40–90m, zombie trong
-    // 25m quanh điểm sét hoảng loạn bỏ chạy ra xa điểm sét.
-    if (stormWillHappen(state.day) && lightningStrikesThisHour(state.day, curHr)) {
-      const a = Math.random() * Math.PI * 2;
-      const d = STORM3D.lightningDistMin + Math.random() * (STORM3D.lightningDistMax - STORM3D.lightningDistMin);
-      const sx = player.x + Math.cos(a) * d;
-      const sz = player.z + Math.sin(a) * d;
-      fxMgr.flashLightning(sx, sz);
-      let fled = 0;
-      for (let i = 0; i < zombies.length; i++) {
-        const zb = zombies[i];
-        if (!zb?.alive) continue;
-        if (Math.hypot(zb.x - sx, zb.z - sz) > STORM3D.lightningPanicRadius) continue;
-        const t = lightningFleeTarget(sx, sz, zb.x, zb.z);
-        zombieAi.redirectZombie(i, zb, t.x, t.z);
-        fled++;
-      }
-      if (fled > 0) showToast(`⚡ Sét đánh gần! ${fled} zombie hoảng loạn bỏ chạy khỏi điểm sét.`);
-    }
-    // loop7-siege: đêm công thành — 21:00 cảnh báo lần cuối,
-    // 22:00 bầy tới (quân số theo ngày + stage xói mòn), sau
-    // 05:00 sáng hôm sau bầy tan dần.
-    if (curHr === 21 && siegeWillHappen(state.day)) {
-      showToast('🧟 ĐÊM NAY CÓ CÔNG THÀNH! Một bầy zombie lớn sẽ kéo tới lúc 22:00 — gia cố cửa bằng ván, chuẩn bị vũ khí, đừng ra ngoài sau 22:00!');
-    }
-    if (curHr === 22 && siegeWillHappen(state.day) && siege.day !== state.day) {
-      siege = { day: state.day, spawned: true, dispersed: false };
-      const n = spawnSiegeHorde();
-      showToast(n > 0
-        ? `🧟 ĐÊM CÔNG THÀNH! ${n} zombie đang kéo về phía bạn — chúng sẽ đập cửa nhà bạn đang trú! Giữ cửa, đừng để chúng tràn vào!`
-        : '🧟 ĐÊM CÔNG THÀNH! Bầy zombie đang kéo về phía bạn!');
-      saveGame(true);
-    }
-    if (siege.day >= 0 && !siege.dispersed && siegeShouldDisperse(siege.day, state.day, curHr)) {
-      siege.dispersed = true;
-      disperseSiegeHorde();
-      showToast('🌅 Bầy công thành tan dần khi trời sáng — chúng tản đi như bầy di cư thường. Bạn đã sống qua đêm công thành!');
-      saveGame(true);
-    }
-    // loop2-radio: trực thăng theo lịch hash theo ngày (vẫn ngày
-    // >= 2, 14:00, 35%/ngày) — đài đã cảnh báo trước 1 ngày; bản
-    // sâu bay lâu hơn (30s) và ồn hơn (130m).
-    if (state.day >= 2 && curHr === 14 && !worldMgr.heliActive && heliWillFly(state.day)) {
-      worldMgr.triggerHelicopter(player.x, player.z, { durationSec: RADIO3D.heliDurationSec, noiseRadius: RADIO3D.heliNoiseRadius });
-      showToast('🚁 TRỰC THĂNG CỨU HỘ ĐANG BAY QUA! Tiếng ồn cực lớn — zombie khắp nơi sẽ kéo về phía bạn!');
-      // loop5-supplydrop: ~50% các đợt trực thăng thả 1 thùng tiếp
-      // tế (lịch hash theo ngày — đài đã cảnh báo trước 1 ngày).
-      if (supplyDropWillHappen(state.day)) dropSupplyCrate();
-    }
-    // loop9-escape: chiến dịch thoát — kích hoạt ngày 5 (đài báo),
-    // gom đủ hành trang -> ready (toast 1 lần); 14:00 ngày bay mà
-    // đang chờ ở điểm hẹn thì trực thăng đón tới + bầy cuối tràn
-    // tới; 15:00 cùng ngày mà vẫn chưa lên máy bay thì lỡ chuyến
-    // (chờ chuyến sau 3 ngày, đồ bàn giao không phải gom lại).
-    // Trực thăng đón DÙNG CHUNG hình ảnh + tiếng ồn với trực thăng
-    // thường (triggerHelicopter) nhưng KHÔNG đụng lịch thả hàng:
-    // supplydrop chỉ thả trong block trực thăng thường ở trên.
-    {
-      const escEnsured = ensureEscapeForDay(escape, state.day);
-      escape = escEnsured.state;
-      if (escEnsured.justActivated) {
-        showToast('🚁 ĐÀI KNOX: Đoàn cứu hộ sẽ đón người sống sót bằng trực thăng ở Sân ga Hà Nội — bật radio trong túi [I] và nghe đài để liên lạc, chuẩn bị hành trang!');
-      }
-      const prep = checkPrep(escape, (id) => countItem(id));
-      escape = prep.state;
-      if (prep.justReady) {
-        showToast('✅ Đủ hành trang thoát khỏi Hà Nội! Tới Sân ga Hà Nội bàn giao [E] — chuyến bay ngày ' + nextFlightDay(state.day, curHr) + ' lúc 14:00!');
-        saveGame(true);
-      }
-      if (curHr === ESCAPE3D.flightHour && isFlightDay(state.day) && escape.status === 'wait' && escape.hordeSpawnedDay !== state.day) {
-        escape = { ...escape, hordeSpawnedDay: state.day };
-        if (!worldMgr.heliActive) worldMgr.triggerHelicopter(player.x, player.z, { durationSec: RADIO3D.heliDurationSec, noiseRadius: RADIO3D.heliNoiseRadius });
-        const n = spawnEscapeHorde();
-        showToast(n > 0
-          ? `🚁 TRỰC THĂNG ĐÓN ĐANG TỚI SÂN GA HÀ NỘI! ${n} zombie đang tràn tới điểm hẹn — lên máy bay [E] trước 15:00!`
-          : '🚁 TRỰC THĂNG ĐÓN ĐANG TỚI SÂN GA HÀ NỘI! Lên máy bay [E] trước 15:00!');
-        saveGame(true);
-      }
-      if (curHr === ESCAPE3D.flightHour + 1 && isFlightDay(state.day) && escape.status === 'wait') {
-        const before = escape.missedCount;
-        escape = markMissed(escape, state.day);
-        if (escape.missedCount !== before) {
-          showToast(`🚁 LỠ CHUYẾN BAY ngày ${state.day} — trực thăng đã cất cánh lúc 15:00. Chuyến sau ngày ${nextFlightDay(state.day, curHr)} lúc 14:00, đồ bàn giao vẫn còn, không cần gom lại.`);
-          saveGame(true);
-        }
-      }
-    }
-    // loop10-dog: chó thuần đói −8/giờ; đói 0 thì BỎ ĐI (thành chó
-    // hoang lại ngay quận hiện tại, mang theo túi đồ — thuần lại nó
-    // để lấy đồ về; chó hoang không đói). Chó chết không nằm ở đây
-    // (chết do zombie cắn trong tickDogs, có toast riêng).
-    for (const d of dogs) {
-      if (!d.alive || !d.tamed) continue;
-      if (tickDogHunger3D(d) === 'left') {
-        dogVersion++;
-        refreshDogMeshes();
-        showToast(`🐕 ${d.name} bỏ đi vì đói! Nó thành chó hoang lại ở quận này (mang theo túi đồ — cho ăn Thịt tươi để thuần lại). Nhớ cho chó ăn mỗi ngày!`);
-        saveGame(true);
-      }
-    }
-    // loop2-radio: phát sóng mỗi 6 giờ game khi radio bật + còn
-    // pin; nhóm zombie lảng vảng sau trực thăng cũng kéo nhẹ mỗi giờ.
-    if (nowAbsMin() < radio.heliLingerUntilAbsMin) alertZombies(player.x, player.z, RADIO3D.heliPullRadius);
-    {
-      // loop6-radioquest: nhiệm vụ theo lịch ngày — quá hạn thì
-      // hết (toast 1 lần), nhiệm vụ mới phát thì đài báo ở slot
-      // tới (tin 'quest', sau cảnh báo trực thăng/cắt điện).
-      const qEnsured = ensureQuestForDay(quest, state.day);
-      quest = qEnsured.state;
-      if (qEnsured.justExpired) {
-        showToast(`📻 Nhiệm vụ cứu trợ của ${questGiverName(quest.spotIdx)} ở ${questSpotLabel(quest.spotIdx)} đã quá hạn — đài sẽ báo chi tiết ở bản tin tới.`);
-      }
-      const questBc = pendingQuestBroadcast(quest, ITEMS[quest.itemId]?.name);
-      const escapeBc = pendingEscapeBroadcast(escape, state.day);
-      const herds = [0, 1, 2, 3, 4, 5].map((i) => zombieAi.herdTarget(i));
-      const r = tickRadio(radio, nowAbsMin(), nowAbsMin() - prevAbsMin, {
-        hasRadio: countItem('radio') > 0,
-        batteryCount: countItem('battery'),
-        day: state.day, hour: curHr,
-        raining: fxMgr.raining,
-        rainToday: rainWillFall(state.day),
-        rainTomorrow: rainWillFall(state.day + 1),
-        herd: nearestHerd(player.x, player.z, herds),
-        // S3: đếm zombie sống trong 100m qua index (chỉ chứa zombie sống, query lọc `<= 100`) — cùng số với reduce cũ.
-        zombiesNear100: zombieIndex.queryRadius(player.x, player.z, 100).length,
-        // loop5-supplydrop: đài cảnh báo thả hàng theo tên quận.
-        supplyDropArea: ZONES[SLUG_TO_ZONE[state.zoneSlug] ?? 'hoang_cau'].name,
-        // loop6-radioquest: tin nhiệm vụ cứu trợ đang chờ phát.
-        questPending: questBc !== null,
-        questText: questBc?.text,
-        // loop9-escape: tin chiến dịch thoát đang chờ phát.
-        escapePending: escapeBc !== null,
-        escapeText: escapeBc?.text,
-        // loop7-siege: đài cảnh báo công thành / bão ngày mai.
-        siegeTomorrow: siegeWillHappen(state.day + 1),
-        stormTomorrow: stormWillHappen(state.day + 1),
-      });
-      for (let i = 0; i < r.batteriesUsed; i++) removeItem('battery', 1);
-      if (r.wentSilent) showToast('📻 Radio đã hết pin và tự tắt! Tìm Pin AA để nghe tiếp.');
-      for (const b of r.broadcasts) showToast(b.text);
-      // loop6-radioquest: tin nhiệm vụ vừa phát xong thì đánh dấu
-      // đã báo (không phát lại) + lưu ngay để load lại không báo nữa.
-      if (questBc && r.broadcasts.some((b) => b.kind === 'quest')) {
-        quest = markQuestBroadcast(quest, questBc.mode);
-        saveGame(true);
-      }
-      // loop9-escape: tin chiến dịch vừa phát xong thì đánh dấu
-      // đã báo (không phát lại) + lưu ngay. Nghe được BẤT KỲ bản
-      // tin nào trong lúc đang ở bước contact cũng là đã liên lạc
-      // được với đoàn cứu hộ (radio bật + còn pin + qua 1 slot) —
-      // bước contact chuyển sang prep.
-      if (escapeBc && r.broadcasts.some((b) => b.kind === 'escape')) {
-        escape = markEscapeBroadcast(escape, escapeBc.mode, state.day);
-        saveGame(true);
-      }
-      if (escape.status === 'contact' && r.broadcasts.length > 0) {
-        escape = advanceContact(escape, true);
-        showToast('📻 Đã liên lạc được với đoàn cứu hộ qua đài Knox! Gom hành trang (4 Can xăng · 6 Đồ hộp · 3 Băng gạc · 2 Kháng sinh) rồi tới Sân ga Hà Nội bàn giao.');
-        saveGame(true);
-      }
-    }
-    // S9: di cư + hồi sinh meta theo giờ (Zomboid B42: di cư về phía
-    // tiếng động lớn trong giờ, hồi sinh 10% mục tiêu cell / 72 giờ,
-    // chỉ cell không ai nhìn ≥16 giờ). Diễn ra lặng, không toast.
-    if (zombiePop) {
-      if (recentLoudNoises.length > 0) {
-        migrateMeta(zombiePop, state.zoneSlug, recentLoudNoises);
-        recentLoudNoises = [];
-      }
-      respawnMeta(zombiePop, state.zoneSlug, nowAbsMin());
-    }
+  runHourlyCallbacks(buildHourlyCtx(prevAbsMin, curHr));
 }
 
 function animate(): void {

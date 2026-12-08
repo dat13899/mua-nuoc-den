@@ -26,6 +26,7 @@
 
 import { hashDay, supplyDropWillHappen } from './radio3d';
 import { erosionStageForDay3D } from './forage3d';
+import { onHour } from './clock3d';
 
 /** Hằng số đêm công thành + siêu bão. */
 export const SIEGE3D = {
@@ -262,4 +263,39 @@ export function lightningFleeTarget(
     x: zombieX + (dx / d) * STORM3D.lightningFleeDist,
     z: zombieZ + (dz / d) * STORM3D.lightningFleeDist,
   };
+}
+
+// --- Hourly (S7): đêm công thành — block 3 của runHourlyTick --------
+// 21:00 cảnh báo lần cuối, 22:00 bầy tới (quân số theo ngày +
+// stage xói mòn), sau 05:00 sáng hôm sau bầy tan dần.
+export interface SiegeHourlyHost {
+  /** State công thành sống trong main3d (getter đọc lúc gọi). */
+  siege(): SiegeState3D;
+  setSiege(s: SiegeState3D): void;
+  spawnHorde(): number;
+  disperseHorde(): void;
+}
+
+export function registerSiegeHourly(): void {
+  onHour((ctx) => {
+    const h = ctx.siege; if (!h) return;
+    const day = ctx.day, curHr = ctx.hour;
+    if (curHr === 21 && siegeWillHappen(day)) {
+      ctx.toast('🧟 ĐÊM NAY CÓ CÔNG THÀNH! Một bầy zombie lớn sẽ kéo tới lúc 22:00 — gia cố cửa bằng ván, chuẩn bị vũ khí, đừng ra ngoài sau 22:00!');
+    }
+    if (curHr === 22 && siegeWillHappen(day) && h.siege().day !== day) {
+      h.setSiege({ day, spawned: true, dispersed: false });
+      const n = h.spawnHorde();
+      ctx.toast(n > 0
+        ? `🧟 ĐÊM CÔNG THÀNH! ${n} zombie đang kéo về phía bạn — chúng sẽ đập cửa nhà bạn đang trú! Giữ cửa, đừng để chúng tràn vào!`
+        : '🧟 ĐÊM CÔNG THÀNH! Bầy zombie đang kéo về phía bạn!');
+      ctx.save();
+    }
+    if (h.siege().day >= 0 && !h.siege().dispersed && siegeShouldDisperse(h.siege().day, day, curHr)) {
+      const s = h.siege(); s.dispersed = true; h.setSiege(s);
+      h.disperseHorde();
+      ctx.toast('🌅 Bầy công thành tan dần khi trời sáng — chúng tản đi như bầy di cư thường. Bạn đã sống qua đêm công thành!');
+      ctx.save();
+    }
+  }, { id: 'siege' });
 }

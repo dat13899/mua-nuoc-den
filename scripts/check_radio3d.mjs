@@ -187,6 +187,8 @@ assert(directionName(1, 0) === 'Đông' && directionName(0, 1) === 'Nam' && dire
 // --- 9) wiring tĩnh ---------------------------------------------------------
 const main = readFileSync('src/renderer3d/main3d.ts', 'utf8');
 const world = readFileSync('src/renderer3d/world3d.ts', 'utf8');
+const radioSrc = readFileSync('src/renderer3d/radio3d.ts', 'utf8');
+const weather = readFileSync('src/renderer3d/weather3d.ts', 'utf8');
 const index = readFileSync('index.html', 'utf8');
 const checkAll = readFileSync('scripts/check_all.mjs', 'utf8');
 assert(main.includes("from './radio3d'"), 'main3d must import radio3d');
@@ -195,9 +197,13 @@ assert(main.indexOf('Object.assign(ITEMS, RADIO_ITEMS)') > main.indexOf("const T
 assert(!/^\s*radio:\s*\{/m.test(main) && !main.includes("battery: { id: 'battery'"), 'radio/battery must NOT be added to the ITEMS literal');
 assert(main.includes('radio: serializeRadio(radio)'), 'save must store radio state in a `radio` field');
 assert(main.includes('deserializeRadio(restore.radio)'), 'load must restore radio state');
-assert(main.includes('tickRadio(radio,'), 'hourly tick must call tickRadio');
-assert(main.includes('heliWillFly(state.day)'), 'heli trigger must use the deterministic heliWillFly schedule');
-assert(main.includes('rainWillFall(state.day)'), '06:00 rain must use the deterministic rainWillFall schedule');
+// S7: hourly blocks moved to their modules — tickRadio lives in
+// radio3d.ts (registerRadioHourly), heli in world3d.ts
+// (registerHelicopterHourly), 06:00 rain in weather3d.ts
+// (registerSkyHourly); main3d only wires them at boot.
+assert(radioSrc.includes('tickRadio(h.radio(),'), 'hourly tick must call tickRadio');
+assert(world.includes('heliWillFly(day)'), 'heli trigger must use the deterministic heliWillFly schedule');
+assert(weather.includes('rainWillFall(day)'), '06:00 rain must use the deterministic rainWillFall schedule');
 assert(main.includes('policeRadioSpot') && main.includes("p.kind === 'police'"), 'fixed police radio must come from a police POI');
 assert(main.includes('radio.bunkerTaken') && main.includes('radio.policeTaken'), 'both fixed radios must be tracked once-only');
 assert(main.includes('heliLingerUntilAbsMin'), 'heli linger group must be tracked in radio state');
@@ -213,7 +219,6 @@ assert(checkAll.includes('check_radio3d.mjs'), 'check_all.mjs must register chec
 // entry 'bunker' lives in world3d.ts (registerBunkerInteracts) — prompt
 // + act moved out of main3d.ts, main3d only calls them at boot.
 {
-  const radioSrc = readFileSync('src/renderer3d/radio3d.ts', 'utf8');
   assert(radioSrc.includes('export function registerPoliceRadioInteracts()') &&
     radioSrc.includes("id: 'police-radio', priority: 25") && main.includes('registerPoliceRadioInteracts();'),
     'S6c1: police-radio entry must live in radio3d.ts (registerPoliceRadioInteracts), called at boot in main3d.ts');

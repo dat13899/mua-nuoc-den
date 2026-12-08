@@ -13,6 +13,7 @@
 import { readFileSync } from 'node:fs';
 
 const main3d = readFileSync('src/renderer3d/main3d.ts', 'utf8');
+const weather3d = readFileSync('src/renderer3d/weather3d.ts', 'utf8');
 const indexHtml = readFileSync('index.html', 'utf8');
 const readme = readFileSync('README.md', 'utf8');
 
@@ -174,13 +175,15 @@ check(
 // --- loadZone lighting follows the clock (no daylight flash at night) ---
 // loop12-lights: autotestLights gọi applySkyLighting('day') để kiểm
 // đèn tắt ban ngày, nên đếm toàn file ra 2. Ý của check là code game
-// chỉ có 1 lần hardcode day (06:00 trong runHourlyTick) — đếm trong
-// phần code game (trước section `// --- Các test ---`) thay vì toàn file.
+// không hardcode day trong main3d — 06:00 day sống trong weather3d.ts
+// (registerSkyHourly) dưới dạng setSky('day').
+// S7: applySkyLighting('day') moved out of main3d entirely.
 const gameCode = main3d.slice(0, main3d.indexOf('// --- Các test ---'));
 check(
   'debug: loadZone lighting follows the clock hour, not hardcoded day',
   main3d.includes('applySkyLighting(debugModeForHour(Math.floor(state.gameMinutes / 60)));')
-    && count(gameCode, "applySkyLighting('day');") === 1,
+    && count(gameCode, "applySkyLighting('day');") === 0
+    && weather3d.includes('curHr === 6') && weather3d.includes("setSky('day')"),
   'loadZone does not follow the clock',
 );
 

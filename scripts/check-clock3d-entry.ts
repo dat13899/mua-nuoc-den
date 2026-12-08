@@ -1,0 +1,23 @@
+// Entry point for the S7 hourly-registry node self-check:
+// re-exports only what check_clock3d.mjs needs (kept separate so
+// the other checks don't pay for bundling three.js via world3d /
+// weather3d).
+export {
+  dailyEntryIds, hourlyEntryIds, onDay, onHour, runHourlyCallbacks,
+} from '../src/renderer3d/clock3d';
+export {
+  registerLightningHourly, registerSkyHourly,
+} from '../src/renderer3d/weather3d';
+export {
+  freshSiege3d, lightningStrikesThisHour, registerSiegeHourly,
+  siegeWillHappen, stormWillHappen,
+} from '../src/renderer3d/siege3d';
+export { registerHelicopterHourly } from '../src/renderer3d/world3d';
+export {
+  freshEscape3d, isFlightDay, registerEscapeHourly,
+} from '../src/renderer3d/escape3d';
+export { newDog3D, registerDogHourly } from '../src/renderer3d/dog3d';
+export {
+  freshRadio3d, heliWillFly, rainWillFall, registerRadioHourly,
+} from '../src/renderer3d/radio3d';
+export { initZombiePop, registerZombiePopHourly } from '../src/renderer3d/zombiePop3d';

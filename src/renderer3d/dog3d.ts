@@ -41,6 +41,7 @@ export interface DogBagStack {
 
 import type { SpatialIndex } from './spatial3d';
 import { registerInteract, type InteractCtx } from './interact3d';
+import { onHour } from './clock3d';
 
 /** One dog as plain data (the scene's mesh in main3d.ts carries
  *  exactly these fields + THREE bookkeeping). */
@@ -643,4 +644,30 @@ export function registerDogInteracts(): void {
     canAct: () => true,
     act: (_t, ctx) => { tryDogInteract3D(ctx); },
   });
+}
+
+// --- Hourly (S7): chó thuần đói — block 6 của runHourlyTick ------------
+// Chó thuần đói −8/giờ; đói 0 thì BỎ ĐI (thành chó hoang lại ngay
+// quận hiện tại, mang theo túi đồ — thuần lại nó để lấy đồ về;
+// chó hoang không đói). Chó chết không nằm ở đây (chết do zombie
+// cắn trong tickDogs, có toast riêng).
+export interface DogHourlyHost {
+  /** Chó sống trong main3d (getter đọc lúc gọi). */
+  dogs(): DogState[];
+  /** Chó bỏ đi: bump version + refresh mesh (host làm, callback chỉ toast/save). */
+  dogLeft(d: DogState): void;
+}
+
+export function registerDogHourly(): void {
+  onHour((ctx) => {
+    const h = ctx.dog; if (!h) return;
+    for (const d of h.dogs()) {
+      if (!d.alive || !d.tamed) continue;
+      if (tickDogHunger3D(d) === 'left') {
+        h.dogLeft(d);
+        ctx.toast(`🐕 ${d.name} bỏ đi vì đói! Nó thành chó hoang lại ở quận này (mang theo túi đồ — cho ăn Thịt tươi để thuần lại). Nhớ cho chó ăn mỗi ngày!`);
+        ctx.save();
+      }
+    }
+  }, { id: 'dog' });
 }

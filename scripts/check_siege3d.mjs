@@ -223,7 +223,11 @@ assert(stormHearingRadius(20) === 10 && stormHearingRadius(60) === 30, 'stormHea
 
 // --- 11. Static wiring: main3d / radio3d / weather3d / zombieAi3d --------
 assert(count(main3d, "from './siege3d'") >= 1, 'wiring: main3d imports siege3d');
-assert(count(main3d, 'siegeWillHappen') >= 4, 'wiring: main3d checks siege schedule (21:00 warn, 22:00 spawn, radio ctx, import)');
+// S7: the 21:00 warn + 22:00 spawn live in siege3d.ts
+// (registerSiegeHourly); main3d only keeps the radio host check.
+const siegeSrc = readFileSync('src/renderer3d/siege3d.ts', 'utf8');
+assert(count(main3d, 'siegeWillHappen') >= 2, 'wiring: main3d checks siege schedule (radio host, import)');
+assert(count(siegeSrc, 'siegeWillHappen(day)') >= 2, 'wiring: siege3d checks siege schedule (21:00 warn, 22:00 spawn)');
 assert(count(main3d, 'stormWillHappen') >= 5, 'wiring: main3d checks storm schedule (06:00 rain, lightning, barrels, hearing, HUD)');
 assert(count(main3d, 'spawnSiegeHorde') >= 2, 'wiring: main3d spawns siege horde (22:00 + load mid-siege)');
 assert(count(main3d, 'disperseSiegeHorde') >= 2, 'wiring: main3d disperses horde after 05:00');

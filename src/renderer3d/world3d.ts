@@ -14,6 +14,8 @@ import {
 } from './animals3d';
 import type { SpatialIndex } from './spatial3d';
 import { registerInteract, type InteractCtx } from './interact3d';
+import { onHour } from './clock3d';
+import { RADIO3D, heliWillFly, supplyDropWillHappen } from './radio3d';
 
 /** Live-animal runtime state (pure fields from animals3d.ts). */
 export type Animal3D = Animal3DState;
@@ -711,4 +713,29 @@ export function registerBunkerInteracts(): void {
     canAct: () => true,
     act: (_t, ctx) => { tryBunkerInteract3D(ctx); },
   });
+}
+
+// --- Hourly (S7): trực thăng — block 4 của runHourlyTick --------------
+// 14:00 (ngày >= 2, hash 35%/ngày) trực thăng cứu hộ bay qua; ~50%
+// các đợt trực thăng thả 1 thùng tiếp tế (lịch hash theo ngày).
+// Trực thăng đón của chiến dịch thoát DÙNG CHUNG hình ảnh + tiếng
+// ồn nhưng KHÔNG đụng lịch thả hàng: thả hàng chỉ ở block này.
+export interface HeliHourlyHost {
+  heliActive(): boolean;
+  triggerHeli(x: number, z: number, durationSec: number, noiseRadius: number): void;
+  dropSupplyCrate(): void;
+}
+
+export function registerHelicopterHourly(): void {
+  onHour((ctx) => {
+    const h = ctx.heli; if (!h) return;
+    const day = ctx.day, curHr = ctx.hour;
+    if (day >= 2 && curHr === 14 && !h.heliActive() && heliWillFly(day)) {
+      h.triggerHeli(ctx.px, ctx.pz, RADIO3D.heliDurationSec, RADIO3D.heliNoiseRadius);
+      ctx.toast('🚁 TRỰC THĂNG CỨU HỘ ĐANG BAY QUA! Tiếng ồn cực lớn — zombie khắp nơi sẽ kéo về phía bạn!');
+      // loop5-supplydrop: ~50% các đợt trực thăng thả 1 thùng tiếp
+      // tế (lịch hash theo ngày — đài đã cảnh báo trước 1 ngày).
+      if (supplyDropWillHappen(day)) h.dropSupplyCrate();
+    }
+  }, { id: 'helicopter' });
 }

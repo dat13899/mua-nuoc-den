@@ -55,6 +55,8 @@
 import { erosionStageForDay3D } from './forage3d';
 import { TRADER_SPOTS, resolveTraderAnchor, type TraderAnchor, type TraderAnchorInput } from './trader3d';
 import { registerInteract, type InteractCtx } from './interact3d';
+import { onHour } from './clock3d';
+import { RADIO3D } from './radio3d';
 
 /** Hằng số chiến dịch thoát. */
 export const ESCAPE3D = {
@@ -481,4 +483,55 @@ export function registerEscapeInteracts(): void {
     canAct: () => true,
     act: (_t, ctx) => { tryEscapeInteract3D(ctx); },
   });
+}
+
+// --- Hourly (S7): chiến dịch thoát — block 5 của runHourlyTick --------
+// Kích hoạt ngày 5 (đài báo), gom đủ hành trang -> ready (toast
+// 1 lần); 14:00 ngày bay mà đang chờ ở điểm hẹn thì trực thăng
+// đón tới + bầy cuối tràn tới; 15:00 cùng ngày mà vẫn chưa lên
+// máy bay thì lỡ chuyến (chờ chuyến sau 3 ngày, đồ bàn giao không
+// phải gom lại). Trực thăng đón DÙNG CHUNG hình ảnh + tiếng ồn với
+// trực thăng thường nhưng KHÔNG đụng lịch thả hàng.
+export interface EscapeHourlyHost {
+  escape(): EscapeState3D;
+  setEscape(s: EscapeState3D): void;
+  spawnHorde(): number;
+  triggerHeli(x: number, z: number, durationSec: number, noiseRadius: number): void;
+  heliActive(): boolean;
+}
+
+export function registerEscapeHourly(): void {
+  onHour((ctx) => {
+    const h = ctx.escape; if (!h) return;
+    const day = ctx.day, curHr = ctx.hour;
+    const escEnsured = ensureEscapeForDay(h.escape(), day);
+    h.setEscape(escEnsured.state);
+    if (escEnsured.justActivated) {
+      ctx.toast('🚁 ĐÀI KNOX: Đoàn cứu hộ sẽ đón người sống sót bằng trực thăng ở Sân ga Hà Nội — bật radio trong túi [I] và nghe đài để liên lạc, chuẩn bị hành trang!');
+    }
+    const prep = checkPrep(h.escape(), (id) => ctx.countItem(id));
+    h.setEscape(prep.state);
+    if (prep.justReady) {
+      ctx.toast('✅ Đủ hành trang thoát khỏi Hà Nội! Tới Sân ga Hà Nội bàn giao [E] — chuyến bay ngày ' + nextFlightDay(day, curHr) + ' lúc 14:00!');
+      ctx.save();
+    }
+    if (curHr === ESCAPE3D.flightHour && isFlightDay(day) && h.escape().status === 'wait' && h.escape().hordeSpawnedDay !== day) {
+      h.setEscape({ ...h.escape(), hordeSpawnedDay: day });
+      if (!h.heliActive()) h.triggerHeli(ctx.px, ctx.pz, RADIO3D.heliDurationSec, RADIO3D.heliNoiseRadius);
+      const n = h.spawnHorde();
+      ctx.toast(n > 0
+        ? `🚁 TRỰC THĂNG ĐÓN ĐANG TỚI SÂN GA HÀ NỘI! ${n} zombie đang tràn tới điểm hẹn — lên máy bay [E] trước 15:00!`
+        : '🚁 TRỰC THĂNG ĐÓN ĐANG TỚI SÂN GA HÀ NỘI! Lên máy bay [E] trước 15:00!');
+      ctx.save();
+    }
+    if (curHr === ESCAPE3D.flightHour + 1 && isFlightDay(day) && h.escape().status === 'wait') {
+      const before = h.escape().missedCount;
+      const next = markMissed(h.escape(), day);
+      h.setEscape(next);
+      if (next.missedCount !== before) {
+        ctx.toast(`🚁 LỠ CHUYẾN BAY ngày ${day} — trực thăng đã cất cánh lúc 15:00. Chuyến sau ngày ${nextFlightDay(day, curHr)} lúc 14:00, đồ bàn giao vẫn còn, không cần gom lại.`);
+        ctx.save();
+      }
+    }
+  }, { id: 'escape' });
 }

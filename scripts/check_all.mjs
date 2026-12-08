@@ -389,6 +389,16 @@ if (siege3d.status !== 0) {
   failed = true;
   console.log(`!! check_siege3d.mjs FAILED (exit ${siege3d.status})`);
 }
+// Hourly registry (refactor S7): runHourlyTick -> dispatcher, 8 block
+// giờ đăng ký theo đúng thứ tự cũ (sky -> lightning -> siege ->
+// helicopter -> escape -> dog -> radio -> zombiepop). Fail-on-old:
+// FAILS on master d547236 (no clock3d.ts).
+console.log('\n=== check_clock3d.mjs ===');
+const clock3d = spawnSync(process.execPath, ['scripts/check_clock3d.mjs'], { stdio: 'inherit' });
+if (clock3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_clock3d.mjs FAILED (exit ${clock3d.status})`);
+}
 // Thú hoang sống 3D (loop6-animals): thỏ + hươu (+ hươu con theo
 // đàn) trên cỏ/công viên, gặm cỏ, bỏ chạy, ngủ đêm 22:00–05:00,
 // xẻ thịt [E] cho thịt + da/gân/xương, bẫy dính theo thú sống

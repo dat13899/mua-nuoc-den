@@ -231,8 +231,11 @@ assert(!supplyDropWillHappen(1), 'no supply drop on day 1 (no heli before day 2)
 // --- 9) wiring tĩnh: main3d / index.html / save -------------------------------
 {
   const main = readFileSync('src/renderer3d/main3d.ts', 'utf8');
+  const world = readFileSync('src/renderer3d/world3d.ts', 'utf8');
+  const radio = readFileSync('src/renderer3d/radio3d.ts', 'utf8');
   const html = readFileSync('index.html', 'utf8');
-  assert(main.includes('supplyDropWillHappen(state.day)') && main.includes('dropSupplyCrate()'), 'heli 14:00 trigger must call dropSupplyCrate when the day has a drop');
+  // S7: the 14:00 drop lives in world3d.ts (registerHelicopterHourly).
+  assert(world.includes('supplyDropWillHappen(day)') && world.includes('dropSupplyCrate()'), 'heli 14:00 trigger must call dropSupplyCrate when the day has a drop');
   assert(main.includes('supplyDrops,') && main.includes('mergeSupplyDropSave'), 'saveGame must serialise the supplyDrops field and loadZone must merge it (old saves load with none)');
   assert(main.includes('refreshSupplyDropVisuals()'), 'loadZone / new game must rebuild crate visuals (smoke column) per zone');
   assert(main.includes("Object.assign(ITEMS, SUPPLYDROP_ITEMS)"), 'knox_serum item must be merged into ITEMS like RADIO_ITEMS');
@@ -297,7 +300,11 @@ assert(!supplyDropWillHappen(1), 'no supply drop on day 1 (no heli before day 2)
     assert(trySupplyCrateInteract3D(ctx3) === false && opened.length === 1,
       'S6c2: no supplyCrate host on the ctx -> false');
   }
-  assert(main.includes("supplyDropArea: ZONES["), 'radio tick must pass the zone name so the broadcast can name the drop area');
+  // S7: the tickRadio ctx (incl. supplyDropArea) is built in radio3d.ts
+  // (registerRadioHourly); the zone name comes from the radio host
+  // in main3d (ZONES lookup there, not inline).
+  assert(radio.includes('supplyDropArea: h.zoneName()') && main.includes("zoneName: () => ZONES[SLUG_TO_ZONE[state.zoneSlug]"),
+    'radio tick must pass the zone name so the broadcast can name the drop area');
   assert(count(main, 'refreshSupplyDropVisuals()') >= 3, 'crate visuals must refresh on drop, loadZone and new game');
   assert(html.includes('id="crate-dots"') && html.includes('.crate-dot'), 'index.html must have the #crate-dots layer and .crate-dot (yellow) style');
   assert(html.includes('#f7d117'), 'crate dot colour must be yellow #f7d117 (not zombie red)');

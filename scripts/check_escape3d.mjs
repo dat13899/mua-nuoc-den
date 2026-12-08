@@ -56,6 +56,8 @@ const {
 
 const main = readFileSync('src/renderer3d/main3d.ts', 'utf8');
 const radio = readFileSync('src/renderer3d/radio3d.ts', 'utf8');
+const escapeSrc = readFileSync('src/renderer3d/escape3d.ts', 'utf8');
+const world = readFileSync('src/renderer3d/world3d.ts', 'utf8');
 const html = readFileSync('index.html', 'utf8');
 const readme = readFileSync('README.md', 'utf8');
 const checkAll = readFileSync('scripts/check_all.mjs', 'utf8');
@@ -289,18 +291,22 @@ assert(main.includes('gameWon') && main.includes('state.dead || gameWon'),
 assert(main.includes('ensureEscapeForDay(escape, state.day)'), 'hourly tick must ensure the escape campaign for the day');
 assert(main.includes('spawnEscapeHorde()') && main.includes('hordeSpawnedDay'),
   'hourly tick must spawn the final horde once on flight day 14:00');
-assert(main.includes('markMissed(escape, state.day)'), 'hourly tick must mark a missed flight at 15:00');
-assert(main.includes('pendingEscapeBroadcast(escape'), 'hourly tick must ask for the pending escape broadcast');
-assert(main.includes('escapePending:') && main.includes('escapeText:'), 'tickRadio ctx must carry escapePending + escapeText');
-assert(main.includes('markEscapeBroadcast(escape,'), 'broadcast escape must be marked announced after tickRadio');
-assert(main.includes('advanceContact(escape, true)'), 'hearing a broadcast in contact must advance the campaign');
-assert(main.includes('checkPrep(escape,'), 'hourly tick must check the prep checklist');
+// S7: the 15:00 miss, broadcast ask/mark and contact advance live
+// in their modules now — markMissed + checkPrep in escape3d.ts
+// (registerEscapeHourly), the broadcast fields in radio3d.ts
+// (registerRadioHourly); main3d only feeds the hosts.
+assert(escapeSrc.includes('markMissed(h.escape(), day)'), 'hourly tick must mark a missed flight at 15:00');
+assert(radio.includes('pendingEscapeBroadcast(h.escape(), day)'), 'hourly tick must ask for the pending escape broadcast');
+assert(radio.includes('escapePending:') && radio.includes('escapeText:'), 'tickRadio ctx must carry escapePending + escapeText');
+assert(radio.includes('markEscapeBroadcast(h.escape(),'), 'broadcast escape must be marked announced after tickRadio');
+assert(radio.includes('advanceContact(h.escape(), true)'), 'hearing a broadcast in contact must advance the campaign');
+assert(escapeSrc.includes('checkPrep(h.escape(),'), 'hourly tick must check the prep checklist');
 assert(main.includes('handInEscapeAtSpot') && main.includes('boardEscapeHelicopter'),
   'main3d must have hand-in + boarding handlers');
 assert(main.includes('escapeGroup') && main.includes('refreshEscapeVisual'),
   'main3d must have the rendezvous marker (escapeGroup) + refreshEscapeVisual');
 assert(main.includes("document.getElementById('escape-panel')"), 'syncHud must update the escape panel');
-assert(main.includes('triggerHelicopter(player.x, player.z, { durationSec: RADIO3D.heliDurationSec'),
+assert(escapeSrc.includes('triggerHeli(ctx.px, ctx.pz, RADIO3D.heliDurationSec'),
   'extraction must reuse the helicopter visual (no separate heli system)');
 // [E] bước 0c: escape phải đứng NGAY SAU nhiệm vụ radio (0b), TRƯỚC NPC (1).
 // S4: order lives in the registry priorities — prompt and handler
@@ -308,7 +314,6 @@ assert(main.includes('triggerHelicopter(player.x, player.z, { durationSec: RADIO
 // S6b: the npc entry lives in barter3d.ts — merge both tables.
 // S6c1: the escape + radioquest entries live in their modules — merge them too.
 const barter = readFileSync('src/renderer3d/barter3d.ts', 'utf8');
-const escapeSrc = readFileSync('src/renderer3d/escape3d.ts', 'utf8');
 const radioquestSrc = readFileSync('src/renderer3d/radioquest3d.ts', 'utf8');
 const regPairs = [
   ...main.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
@@ -350,7 +355,8 @@ assert(escapeSrc.includes('export function registerEscapeInteracts()') &&
     'S6c1 tryEscapeInteract3D: no host -> false');
 }
 // Trực thăng thả hàng + nhiệm vụ radio không được đụng: lịch cũ còn nguyên.
-assert(main.includes('supplyDropWillHappen(state.day)) dropSupplyCrate()'),
+// S7: the drop lives in world3d.ts (registerHelicopterHourly).
+assert(world.includes('supplyDropWillHappen(day)') && world.includes('dropSupplyCrate()'),
   'supply drop must still fire from the regular helicopter block only');
 assert(main.includes('deliverQuestAtSpot'), 'radio quest delivery must still exist untouched');
 

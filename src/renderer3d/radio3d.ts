@@ -21,6 +21,8 @@
 // có trực thăng / có mưa hay không — đúng như đài Knox trong Zomboid.
 
 import { registerInteract, type InteractCtx } from './interact3d';
+import { onHour } from './clock3d';
+import { advanceContact, markEscapeBroadcast, pendingEscapeBroadcast, type EscapeState3D } from './escape3d';
 
 /** Hằng số radio / phát sóng / trực thăng sâu. */
 export const RADIO3D = {
@@ -528,4 +530,93 @@ export function registerPoliceRadioInteracts(): void {
     canAct: () => true,
     act: (_t, ctx) => { tryPoliceRadioInteract3D(ctx); },
   });
+}
+
+// --- Hourly (S7): radio — block 7 của runHourlyTick ---------------------
+// Phát sóng mỗi 6 giờ game khi radio bật + còn pin; nhóm zombie
+// lảng vảng sau trực thăng cũng kéo nhẹ mỗi giờ. Nhiệm vụ theo
+// lịch ngày (quá hạn / mới phát) + tin chiến dịch thoát được đài
+// báo ở slot tới. Tin vừa phát xong thì đánh dấu đã báo (không
+// phát lại) + lưu ngay. Nghe được BẤT KỲ bản tin nào trong lúc
+// đang ở bước contact cũng là đã liên lạc được với đoàn cứu hộ.
+// Quest đi qua HOST (không import radioquest3d.ts): radioquest3d
+// import radio3d (hashDay) nên import ngược sẽ thành vòng import.
+export interface RadioHourlyHost {
+  radio(): RadioState3D;
+  escape(): EscapeState3D;
+  setEscape(s: EscapeState3D): void;
+  alertZombies(x: number, z: number, r: number): void;
+  herdTargets(): Array<{ x: number; z: number } | null>;
+  zombiesNear100(): number;
+  raining(): boolean;
+  zoneName(): string;
+  siegeTomorrow(): boolean;
+  stormTomorrow(): boolean;
+  /** Quest (radioquest3d, qua host để tránh vòng import). */
+  ensureQuest(): { justExpired: boolean; giverName: string; spotLabel: string };
+  pendingQuestBroadcast(): { mode: 'announce' | 'expired'; text: string } | null;
+  markQuestBroadcast(mode: 'announce' | 'expired'): void;
+}
+
+export function registerRadioHourly(): void {
+  onHour((ctx) => {
+    const h = ctx.radio; if (!h) return;
+    const day = ctx.day, curHr = ctx.hour;
+    if (ctx.nowAbsMin < h.radio().heliLingerUntilAbsMin) h.alertZombies(ctx.px, ctx.pz, RADIO3D.heliPullRadius);
+    // loop6-radioquest: nhiệm vụ theo lịch ngày — quá hạn thì
+    // hết (toast 1 lần), nhiệm vụ mới phát thì đài báo ở slot
+    // tới (tin 'quest', sau cảnh báo trực thăng/cắt điện).
+    const qEnsured = h.ensureQuest();
+    if (qEnsured.justExpired) {
+      ctx.toast(`📻 Nhiệm vụ cứu trợ của ${qEnsured.giverName} ở ${qEnsured.spotLabel} đã quá hạn — đài sẽ báo chi tiết ở bản tin tới.`);
+    }
+    const questBc = h.pendingQuestBroadcast();
+    const escapeBc = pendingEscapeBroadcast(h.escape(), day);
+    const herds = h.herdTargets();
+    const r = tickRadio(h.radio(), ctx.nowAbsMin, ctx.nowAbsMin - ctx.prevAbsMin, {
+      hasRadio: ctx.countItem('radio') > 0,
+      batteryCount: ctx.countItem('battery'),
+      day, hour: curHr,
+      raining: h.raining(),
+      rainToday: rainWillFall(day),
+      rainTomorrow: rainWillFall(day + 1),
+      herd: nearestHerd(ctx.px, ctx.pz, herds),
+      // S3: đếm zombie sống trong 100m qua index (chỉ chứa zombie sống, query lọc `<= 100`) — cùng số với reduce cũ.
+      zombiesNear100: h.zombiesNear100(),
+      // loop5-supplydrop: đài cảnh báo thả hàng theo tên quận.
+      supplyDropArea: h.zoneName(),
+      // loop6-radioquest: tin nhiệm vụ cứu trợ đang chờ phát.
+      questPending: questBc !== null,
+      questText: questBc?.text,
+      // loop9-escape: tin chiến dịch thoát đang chờ phát.
+      escapePending: escapeBc !== null,
+      escapeText: escapeBc?.text,
+      // loop7-siege: đài cảnh báo công thành / bão ngày mai.
+      siegeTomorrow: h.siegeTomorrow(),
+      stormTomorrow: h.stormTomorrow(),
+    });
+    for (let i = 0; i < r.batteriesUsed; i++) ctx.removeItem('battery', 1);
+    if (r.wentSilent) ctx.toast('📻 Radio đã hết pin và tự tắt! Tìm Pin AA để nghe tiếp.');
+    for (const b of r.broadcasts) ctx.toast(b.text);
+    // loop6-radioquest: tin nhiệm vụ vừa phát xong thì đánh dấu
+    // đã báo (không phát lại) + lưu ngay để load lại không báo nữa.
+    if (questBc && r.broadcasts.some((b) => b.kind === 'quest')) {
+      h.markQuestBroadcast(questBc.mode);
+      ctx.save();
+    }
+    // loop9-escape: tin chiến dịch vừa phát xong thì đánh dấu
+    // đã báo (không phát lại) + lưu ngay. Nghe được BẤT KỲ bản
+    // tin nào trong lúc đang ở bước contact cũng là đã liên lạc
+    // được với đoàn cứu hộ (radio bật + còn pin + qua 1 slot) —
+    // bước contact chuyển sang prep.
+    if (escapeBc && r.broadcasts.some((b) => b.kind === 'escape')) {
+      h.setEscape(markEscapeBroadcast(h.escape(), escapeBc.mode, day));
+      ctx.save();
+    }
+    if (h.escape().status === 'contact' && r.broadcasts.length > 0) {
+      h.setEscape(advanceContact(h.escape(), true));
+      ctx.toast('📻 Đã liên lạc được với đoàn cứu hộ qua đài Knox! Gom hành trang (4 Can xăng · 6 Đồ hộp · 3 Băng gạc · 2 Kháng sinh) rồi tới Sân ga Hà Nội bàn giao.');
+      ctx.save();
+    }
+  }, { id: 'radio' });
 }

@@ -15,6 +15,8 @@
 // không tự đầy lại trừ khi respawn 72h (10%, cell unseen ≥16h)
 // hoặc di cư từ cell kề về phía tiếng động lớn.
 
+import { onHour } from './clock3d';
+
 export type ZombieDifficulty = 'normal' | 'hard' | 'apocalypse';
 export type PopKind = 'walker' | 'runner' | 'brute';
 
@@ -440,4 +442,26 @@ export function deserializeZombiePop(
     if (Number.isFinite(lr)) cell.lastRespawnAbsMin = lr;
   }
   return pop;
+}
+
+// --- Hourly (S7): di cư + hồi sinh meta — block 8 của runHourlyTick ---
+// Zomboid B42: di cư về phía tiếng động lớn trong giờ, hồi sinh 10%
+// mục tiêu cell / 72 giờ, chỉ cell không ai nhìn ≥16 giờ. Diễn ra
+// lặng, không toast. Block này không có trong plan §2.2(b) (viết
+// trước S9) — đăng ký cuối cùng, sau block radio, giữ đúng thứ tự cũ.
+export interface ZombiePopHourlyHost {
+  /** Meta-population sống trong main3d (null trước khi loadZone tạo). */
+  pop(): ZombiePop | null;
+  /** Lấy + xóa sạch tiếng động lớn tích lũy trong giờ (main3d giữ). */
+  drainLoudNoises(): { x: number; z: number; r: number }[];
+}
+
+export function registerZombiePopHourly(): void {
+  onHour((ctx) => {
+    const h = ctx.zombiePop; if (!h) return;
+    const pop = h.pop(); if (!pop) return;
+    const noises = h.drainLoudNoises();
+    if (noises.length > 0) migrateMeta(pop, ctx.zoneSlug, noises);
+    respawnMeta(pop, ctx.zoneSlug, ctx.nowAbsMin);
+  }, { id: 'zombiepop' });
 }
