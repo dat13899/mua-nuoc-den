@@ -631,5 +631,16 @@ if (spatial3d.status !== 0) {
   failed = true;
   console.log(`!! check_spatial3d.mjs FAILED (exit ${spatial3d.status})`);
 }
+// Zombie index 3D (refactor S3): zombie sống tra theo ô spatial thay
+// vì quét toàn mảng — emitNoise qua index khớp brute force trên fixture
+// cố định (di chuyển qua biên ô, chết, đúng biên bán kính) + step()
+// luồn index xuống emitNoise. Fail-on-old: FAILS on master 05b877f
+// (no zombieIndex in main3d).
+console.log('\n=== check_zombieindex3d.mjs ===');
+const zombieindex3d = spawnSync(process.execPath, ['scripts/check_zombieindex3d.mjs'], { stdio: 'inherit' });
+if (zombieindex3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_zombieindex3d.mjs FAILED (exit ${zombieindex3d.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

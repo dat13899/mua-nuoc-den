@@ -17,6 +17,7 @@
 //   lang thang = 40% tốc độ đuổi, tốc độ điều tra = 80%.
 
 import { footstepNoiseRadius3d, sightRange3d } from './stealth3d';
+import type { SpatialIndex } from './spatial3d';
 
 export type AiKind = 'walker' | 'runner' | 'brute';
 export type AiState = 'wander' | 'chase' | 'investigate' | 'bangDoor' | 'bangWindow';
@@ -438,12 +439,19 @@ export class ZombieAi3D {
     z: number,
     radius: number,
     zombies: readonly AiZombieLike[],
-    opts?: { herdPull?: boolean },
+    opts?: { herdPull?: boolean; zombieIndex?: SpatialIndex | null },
   ): number {
     let n = 0;
-    for (let i = 0; i < zombies.length; i++) {
+    // S3: có index thì chỉ duyệt zombie trong bán kính (query đã lọc
+    // dist <= radius) thay vì quét toàn mảng; không có index (test cũ
+    // / caller chưa nối) thì quét như trước. Giữ nguyên check
+    // `>= radius` nên ngữ nghĩa biên giống hệt cả hai đường.
+    const ids: Iterable<number> = opts?.zombieIndex
+      ? opts.zombieIndex.queryRadius(x, z, radius)
+      : zombies.keys();
+    for (const i of ids) {
       const zb = zombies[i];
-      if (!zb.alive) continue;
+      if (!zb || !zb.alive) continue;
       if (Math.hypot(zb.x - x, zb.z - z) >= radius) continue;
       const s = this.slot(i, zb);
       // Đang đuổi người thì ưu tiên người; đang đập cửa/kính thì đã
@@ -626,7 +634,7 @@ export class ZombieAi3D {
    * (ván/cửa/kính vỡ) để main3d đồng bộ cửa, toast, lưu save.
    * LƯU Ý: không chạm tới sát thương/cắn — phần đó vẫn ở main3d.
    */
-  step(i: number, z: AiZombieLike, dt: number, world: AiWorld, zombies: readonly AiZombieLike[]): AiStepResult {
+  step(i: number, z: AiZombieLike, dt: number, world: AiWorld, zombies: readonly AiZombieLike[], zombieIndex?: SpatialIndex | null): AiStepResult {
     const s = this.slot(i, z);
     const events: AiEvent[] = [];
     const speed = z.speed * (world.night ? ZAI.nightSpeedMult : 1);
@@ -744,7 +752,7 @@ export class ZombieAi3D {
           s.bangCd = ZAI.bangInterval;
           this.bangDoorHit(z, s.bangBIdx, world, events);
           // Tiếng đập vang 25m: kéo zombie gần đó tới cùng đập cửa.
-          this.emitNoise(z.x, z.z, ZAI.bangNoise, zombies, { herdPull: false });
+          this.emitNoise(z.x, z.z, ZAI.bangNoise, zombies, { herdPull: false, zombieIndex });
         }
         return { dx: 0, dz: 0, events, state: s.state };
       }
@@ -778,7 +786,7 @@ export class ZombieAi3D {
           if (s.windowHpLeft <= 0) {
             this.smashedWindows.add(s.bangBIdx);
             events.push({ type: 'windowSmashed', bIdx: s.bangBIdx, x: z.x, z: z.z });
-            this.emitNoise(z.x, z.z, ZAI.windowSmashNoise, zombies, { herdPull: false });
+            this.emitNoise(z.x, z.z, ZAI.windowSmashNoise, zombies, { herdPull: false, zombieIndex });
             // Vỡ kính xong → tìm cửa mà vào thay vì đập tường tiếp.
             s.state = 'investigate';
             s.detourBIdx = s.bangBIdx;

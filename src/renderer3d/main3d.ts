@@ -88,6 +88,7 @@ import {
 import { Coop3DManager, initMobileTouch3D } from './mobileAndCoop3d';
 import { playBark, playGunshot, playHitThud, playHurt, playLootChime, playMeleeSwing } from './sfx3d';
 import { NOISE_RADIUS_3D, ZAI, ZombieAi3D, segmentCrossesBlocked, type AiEvent } from './zombieAi3d';
+import { createSpatialIndex, type SpatialIndex } from './spatial3d';
 import {
   RADIO3D, RADIO_ITEMS, deserializeRadio, freshRadio3d,
   heliWillFly, nearestHerd, rainWillFall, serializeRadio, supplyDropWillHappen, tickRadio,
@@ -805,6 +806,15 @@ interface Zombie3D {
 }
 const MAX_ZOMBIES = 180;
 let zombies: Zombie3D[] = [];
+/** S3: index zombie sống theo ô 25m (id = slot trong `zombies[]`) —
+ *  emitNoise / lửa / NPC bắn / nearestLiveZombieWithin / radio tick
+ *  tra theo ô thay vì quét toàn mảng. Chỉ chứa zombie sống; đồng bộ
+ *  ở vòng zombie trong animate (update khi di chuyển, remove khi
+ *  chết) + insert lúc spawn + clear khi mảng bị xóa. Autotest splice
+ *  làm slot dời — animate rebuild khi mảng co lại (zombieIndexLen). */
+const zombieIndex: SpatialIndex = createSpatialIndex(25);
+/** Độ dài mảng `zombies` ở lần đồng bộ index gần nhất (phát hiện mảng co do splice). */
+let zombieIndexLen = 0;
 /** AI zombie sâu (nghe / điều tra / đập cửa / bầy đàn) — xem zombieAi3d.ts. */
 const zombieAi = new ZombieAi3D();
 /** Bộ tích lũy tiếng máy xe (phát tiếng ồn mỗi 0.5s khi đang lái nhanh). */
@@ -1400,6 +1410,7 @@ function spawnSiegeHorde(): number {
     const speed = kind === 'brute' ? 2.5 : kind === 'runner' ? 5.2 : 3.0;
     const a = (i * 2.39996) % (Math.PI * 2);
     zombies.push({ x: s.x, z: s.z, vx: Math.cos(a), vz: Math.sin(a), hp: maxHp, maxHp, speed, kind, scale: kind === 'brute' ? 1.4 : 1.0, alive: true, hitFlash: 0, atkCd: 0, phase: i });
+    zombieIndex.insert(i, s.x, s.z); // S3: zombie mới vào index ngay (alertZombies ngay sau đó phải thấy nó)
     siegeZombieIdx.push(i);
     spawned++;
   }
@@ -1784,6 +1795,7 @@ function spawnEscapeHorde(): number {
     const speed = kind === 'brute' ? 2.5 : kind === 'runner' ? 5.2 : 3.0;
     const a = (i * 2.39996) % (Math.PI * 2);
     zombies.push({ x: s.x, z: s.z, vx: Math.cos(a), vz: Math.sin(a), hp: maxHp, maxHp, speed, kind, scale: kind === 'brute' ? 1.4 : 1.0, alive: true, hitFlash: 0, atkCd: 0, phase: i });
+    zombieIndex.insert(i, s.x, s.z); // S3: zombie mới vào index ngay (alertZombies ngay sau đó phải thấy nó)
     escapeZombieIdx.push(i);
     spawned++;
   }
@@ -3842,7 +3854,7 @@ function spawnTracer(ax: number, az: number, bx: number, bz: number): void {
  *  (ignoreStorm=true: bầy đã kéo về thì không bị bão làm lạc). */
 function alertZombies(x: number, z: number, radius: number, ignoreStorm = false): void {
   const r = !ignoreStorm && stormWillHappen(state.day) ? stormHearingRadius(radius) : radius;
-  zombieAi.emitNoise(x, z, r, zombies);
+  zombieAi.emitNoise(x, z, r, zombies, { zombieIndex });
 }
 
 function damageZombie(zb: Zombie3D, dmg: number, kx: number, kz: number): void {
@@ -4311,10 +4323,13 @@ function detectSleepSpot(): { spot: SleepSpot3D; label: string } | null {
  *  + đặt nó ngoài cửa khi bị đánh thức — trả về đúng object zombie
  *  để scene di chuyển được nó, không phải bản copy tọa độ). */
 function nearestLiveZombieWithin(radius: number): Zombie3D | null {
+  // S3: tra index thay vì quét toàn mảng; giữ `d < radius` (query trả
+  // `<= radius`) nên zombie được chọn giống hệt, kể cả biên.
   let best: Zombie3D | null = null;
   let bestD = Infinity;
-  for (const z of zombies) {
-    if (!z.alive) continue;
+  for (const id of zombieIndex.queryRadius(player.x, player.z, radius)) {
+    const z = zombies[id];
+    if (!z || !z.alive) continue;
     const d = Math.hypot(z.x - player.x, z.z - player.z);
     if (d < radius && d < bestD) { best = z; bestD = d; }
   }
@@ -6466,6 +6481,9 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
   const zMult = state.difficulty === 'apocalypse' ? 1.4 : state.difficulty === 'hard' ? 1.2 : 1.0;
   const targetZ = Math.min(MAX_ZOMBIES, Math.round(130 * zMult));
   zombies = [];
+  // S3: mảng zombie bị thay mới → index cũ bỏ hết.
+  zombieIndex.clear();
+  zombieIndexLen = 0;
   zombieAi.resetZombieStates();
   zombieAi.resetDoors();
   // loop12-pillar2: live set mảnh kính đã dọn chỉ thuộc quận hiện tại
@@ -6481,6 +6499,7 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
     const speed = kind === 'brute' ? 2.5 : kind === 'runner' ? 5.2 : 3.0;
     const a = (i * 2.39996) % (Math.PI * 2);
     zombies.push({ x: pt[0], z: pt[1], vx: Math.cos(a), vz: Math.sin(a), hp: maxHp, maxHp, speed, kind, scale: kind === 'brute' ? 1.4 : 1.0, alive: true, hitFlash: 0, atkCd: 0, phase: i });
+    zombieIndex.insert(zombies.length - 1, pt[0], pt[1]); // S3 (i là vòng lặp, có `continue` nên slot = length - 1)
   }
 
   vehicleMgr.spawnForMap(map, player.x, player.z, (x, z) => hitBuildingFast(map, x, z));
@@ -7473,7 +7492,8 @@ function runHourlyTick(prevAbsMin: number, curHr: number): void {
         rainToday: rainWillFall(state.day),
         rainTomorrow: rainWillFall(state.day + 1),
         herd: nearestHerd(player.x, player.z, herds),
-        zombiesNear100: zombies.reduce((n, z) => n + (z.alive && Math.hypot(z.x - player.x, z.z - player.z) <= 100 ? 1 : 0), 0),
+        // S3: đếm zombie sống trong 100m qua index (chỉ chứa zombie sống, query lọc `<= 100`) — cùng số với reduce cũ.
+        zombiesNear100: zombieIndex.queryRadius(player.x, player.z, 100).length,
         // loop5-supplydrop: đài cảnh báo thả hàng theo tên quận.
         supplyDropArea: ZONES[SLUG_TO_ZONE[state.zoneSlug] ?? 'hoang_cau'].name,
         // loop6-radioquest: tin nhiệm vụ cứu trợ đang chờ phát.
@@ -7552,6 +7572,14 @@ function animate(): void {
   bloodMesh.instanceMatrix.needsUpdate = true;
 
   if (currentMap && !state.dead && !gameWon && !anyModalOpen()) {
+    // S3: autotest splice (xóa 1 zombie khỏi mảng) làm mọi slot sau
+    // dời xuống 1 — index cũ lệch id; rebuild 1 lần khi mảng co lại
+    // (spawn/moves/chết thì vòng zombie dưới đã đồng bộ từng slot).
+    if (zombies.length < zombieIndexLen) {
+      zombieIndex.clear();
+      for (let i = 0; i < zombies.length; i++) if (zombies[i].alive) zombieIndex.insert(i, zombies[i].x, zombies[i].z);
+    }
+    zombieIndexLen = zombies.length;
     // Natural time progression, automatic Day/Sunset/Night, natural rain & helicopter events
     const prevAbsMin = nowAbsMin();
     const prevHr = Math.floor(state.gameMinutes / 60);
@@ -7638,8 +7666,15 @@ function animate(): void {
         (g) => showToast(`⚠️ Máy phát sắp hết xăng (còn ${Math.round(g.fuel.fuel)}%)!`),
       );
     }
+    // S3: lửa chỉ đốt zombie sống trong bán kính — tra index thay vì
+    // quét toàn mảng; giữ check `< f.radius` (query trả `<=`) nên tập
+    // zombie trúng lửa giống hệt. Query trả snapshot nên damageZombie
+    // giết zombie giữa chừng cũng không ảnh hưởng vòng lặp.
     for (const f of fxMgr.fires) {
-      for (const zb of zombies) if (zb.alive && Math.hypot(zb.x - f.x, zb.z - f.z) < f.radius) damageZombie(zb, 28 * dt, 0, 0);
+      for (const id of zombieIndex.queryRadius(f.x, f.z, f.radius)) {
+        const zb = zombies[id];
+        if (zb?.alive && Math.hypot(zb.x - f.x, zb.z - f.z) < f.radius) damageZombie(zb, 28 * dt, 0, 0);
+      }
     }
     // Campfires burn with the game clock (frozen time = no burn):
     // a dry one goes out, a lit one crackles every 30 game-minutes
@@ -7671,8 +7706,16 @@ function animate(): void {
       dt, elapsed, player.x, player.z, currentMap,
       (x, z) => hitBuildingFast(currentMap!, x, z),
       (nx, nz, maxD) => {
+        // S3: NPC bắn zombie gần nhất — tra index thay vì quét toàn
+        // mảng; giữ `d < bd` (query trả `<= maxD`) nên zombie được
+        // chọn giống hệt, kể cả biên (đúng maxD vẫn loại).
         let best: Zombie3D | null = null, bd = maxD;
-        for (const z of zombies) if (z.alive) { const d = Math.hypot(z.x - nx, z.z - nz); if (d < bd) { bd = d; best = z; } }
+        for (const id of zombieIndex.queryRadius(nx, nz, maxD)) {
+          const z = zombies[id];
+          if (!z?.alive) continue;
+          const d = Math.hypot(z.x - nx, z.z - nz);
+          if (d < bd) { bd = d; best = z; }
+        }
         return best ? { x: best.x, z: best.z, hit: (dmg) => damageZombie(best!, dmg, 0, 0) } : null;
       },
       spawnTracer, alertZombies,
@@ -7891,6 +7934,9 @@ function animate(): void {
         continue;
       }
       if (!zb.alive) {
+        // S3: zombie chết thì ra khỏi index (mọi đường chết đều đi
+        // qua vòng này thay vì phải chèn remove vào damageZombie).
+        zombieIndex.remove(i);
         if (zb.buried) {
           // loop12-pillar2: xác đã có mesh riêng trong corpseGroup —
           // giấu mesh nằm của zombie cũ, khỏi 2 xác chồng nhau.
@@ -7937,7 +7983,7 @@ function animate(): void {
           windowPlanks: (bIdx) => interiorMgr.windowBarricades.get(bIdx) ?? 0,
           doorPos: (bIdx) => zombieDoorPos(currentMap!, bIdx),
           wallTarget: (x, z) => zombieWallTarget(currentMap!, x, z),
-        }, zombies);
+        }, zombies, zombieIndex);
         zb.x += step.dx;
         zb.z += step.dz;
         if (step.dx !== 0 || step.dz !== 0) {
@@ -7996,6 +8042,9 @@ function animate(): void {
           syncHud();
         }
       }
+      // S3: đồng bộ index sau khi zombie di chuyển (kể cả knockback
+      // từ damageZombie hay khi bị đóng băng — update no-op nếu cùng ô).
+      zombieIndex.update(i, zb.x, zb.z);
       // Pillar A1: zombie 3 phần (đầu + thân khom + 2 tay giơ về
       // phía trước) — 3 InstancedMesh, 3 draw call, tối đa 180 con,
       // màu theo kind như cũ; nhún/lắc theo bước (phase).
@@ -8329,6 +8378,7 @@ function debugSpawnZombieNear(): void {
     ?? debugFindWalkable(currentMap, player.x, player.z);
   if (!spot) { showToast('⚠️ Debug: không tìm được chỗ spawn zombie gần đây!'); return; }
   zombies.push({ x: spot.x, z: spot.z, vx: 0, vz: 0, hp: 70, maxHp: 70, speed: 3.0, kind: 'walker', scale: 1.0, alive: true, hitFlash: 0, atkCd: 0, phase: Math.random() * Math.PI * 2 });
+  zombieIndex.insert(zombies.length - 1, spot.x, spot.z); // S3
   syncHud();
   showToast(`🧟 Debug: spawn zombie ở (${Math.round(spot.x)}, ${Math.round(spot.z)})`);
 }
@@ -8340,6 +8390,9 @@ function debugClearZombies(): void {
   if (gamePhase !== 'playing') { showToast('⚠️ Debug: bắt đầu chơi rồi mới xóa zombie!'); return; }
   const n = zombies.length;
   zombies.length = 0;
+  // S3: mảng bị xóa sạch → index cũ bỏ hết.
+  zombieIndex.clear();
+  zombieIndexLen = 0;
   zombieAi.resetZombieStates();
   syncHud();
   showToast(`🧟 Debug: đã xóa ${n} zombie`);
@@ -9243,6 +9296,7 @@ async function autotestDoor(): Promise<AutotestOutcome> {
   playerGroup.position.set(player.x, 0, player.z);
   const zb: Zombie3D = { x: outsideSpot.x, z: outsideSpot.z, vx: 0, vz: 0, hp: 70, maxHp: 70, speed: 3.0, kind: 'walker', scale: 1.0, alive: true, hitFlash: 0, atkCd: 0, phase: Math.random() * Math.PI * 2 };
   zombies.push(zb);
+  zombieIndex.insert(zombies.length - 1, zb.x, zb.z); // S3
   // Tắt god + bật AI zombie: zombie phải tự đi tới cửa và cắn (bị chặn).
   debugGod = false;
   debugFreezeZombies = false;
@@ -9297,6 +9351,7 @@ async function autotestPillar2(): Promise<AutotestOutcome> {
   await autotestFrames(3);
   const zb: Zombie3D = { x: player.x + 2, z: player.z, vx: 0, vz: 0, hp: 70, maxHp: 70, speed: 3.0, kind: 'walker', scale: 1.0, alive: true, hitFlash: 0, atkCd: 0, phase: 0 };
   zombies.push(zb);
+  zombieIndex.insert(zombies.length - 1, zb.x, zb.z); // S3
   const invBefore = inventory.reduce((n, s) => n + s.qty, 0);
   damageZombie(zb, 999, 0, 0);
   if (corpses.length !== 1) return atFail(`giết zombie mà không có xác nào (corpses=${corpses.length})`);
@@ -9371,6 +9426,7 @@ async function autotestPillar2(): Promise<AutotestOutcome> {
   const acx = (ab.poly[0][0] + ab.poly[2][0]) / 2, acz = (ab.poly[0][1] + ab.poly[2][1]) / 2;
   const zb2: Zombie3D = { x: acx + 30, z: acz, vx: 0, vz: 0, hp: 70, maxHp: 70, speed: 3.0, kind: 'walker', scale: 1.0, alive: true, hitFlash: 0, atkCd: 0, phase: 0 };
   zombies.push(zb2);
+  zombieIndex.insert(zombies.length - 1, zb2.x, zb2.z); // S3
   maybeTriggerHouseAlarm(alarmBIdx, acx, acz, 'test');
   if (!ringingAlarmForHouse(houseAlarms, state.zoneSlug, alarmBIdx, nowAbsMin())) return atFail('kích báo động mà nhà không hú (hash/tỉ lệ sai?)');
   const pulled = zombieAi.lastAlerted;
@@ -9477,6 +9533,7 @@ async function autotestDog(): Promise<AutotestOutcome> {
   await autotestTeleport(state.zoneSlug, d.x + 1.5, d.z, 'chó thuần');
   const zb: Zombie3D = { x: d.x + 5, z: d.z, vx: 0, vz: 0, hp: 70, maxHp: 70, speed: 3.0, kind: 'walker', scale: 1.0, alive: true, hitFlash: 0, atkCd: 0, phase: Math.random() * Math.PI * 2 };
   zombies.push(zb);
+  zombieIndex.insert(zombies.length - 1, zb.x, zb.z); // S3
   tickDogs(0.05, 0);
   const barked = /sủa/.test(autotestLastToast());
   const zi = zombies.indexOf(zb);
@@ -9541,6 +9598,7 @@ async function autotestStealth(): Promise<AutotestOutcome> {
   await autotestFrames(2);
   const zb: Zombie3D = { x: player.x - 20, z: player.z, vx: 0, vz: 0, hp: 70, maxHp: 70, speed: 3.0, kind: 'walker', scale: 1.0, alive: true, hitFlash: 0, atkCd: 0, phase: 0 };
   zombies.push(zb);
+  zombieIndex.insert(zombies.length - 1, zb.x, zb.z); // S3
   const aiWorld = (sneak: boolean) => ({
     playerX: player.x, playerZ: player.z, night: false, bleeding: false,
     playerMoving: false, playerRunning: false, playerSneaking: sneak,
@@ -9564,6 +9622,7 @@ async function autotestStealth(): Promise<AutotestOutcome> {
   playerGroup.rotation.y = 0;
   const zb2: Zombie3D = { x: player.x, z: player.z + 2.0, vx: 0, vz: 1, hp: 300, maxHp: 300, speed: 3.0, kind: 'walker', scale: 1.0, alive: true, hitFlash: 0, atkCd: 0, phase: 0 };
   zombies.push(zb2);
+  zombieIndex.insert(zombies.length - 1, zb2.x, zb2.z); // S3
   state.atkCd = 0; state.stamina = 100;
   performAttack(false);
   await autotestFrames(2);
@@ -9939,6 +9998,7 @@ async function autotestMultifloor(): Promise<AutotestOutcome> {
   // (cùng x/z), tắt god, mở AI — như autotestDoor nhưng khác tầng.
   const zb: Zombie3D = { x: player.x, z: player.z, vx: 0, vz: 0, hp: 70, maxHp: 70, speed: 3.0, kind: 'walker', scale: 1.0, alive: true, hitFlash: 0, atkCd: 0, phase: Math.random() * Math.PI * 2 };
   zombies.push(zb);
+  zombieIndex.insert(zombies.length - 1, zb.x, zb.z); // S3
   debugGod = false;
   debugFreezeZombies = false;
   const hpBefore = state.hp;
@@ -10022,6 +10082,7 @@ async function autotestClothing(): Promise<AutotestOutcome> {
   // roll đỡ tay → áo Thân 55% (0.5<0.55) → đỡ được, trừ 6 độ bền.
   const zb: Zombie3D = { x: player.x, z: player.z, vx: 0, vz: 0, hp: 70, maxHp: 70, speed: 3.0, kind: 'walker', scale: 1.0, alive: true, hitFlash: 0, atkCd: 0, phase: Math.random() * Math.PI * 2 };
   zombies.push(zb);
+  zombieIndex.insert(zombies.length - 1, zb.x, zb.z); // S3
   debugGod = false;
   debugFreezeZombies = false;
   const hpBefore = state.hp;
