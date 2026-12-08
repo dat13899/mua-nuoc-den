@@ -521,6 +521,20 @@ if (chicken3d.status !== 0) {
   failed = true;
   console.log(`!! check_chicken3d.mjs FAILED (exit ${chicken3d.status})`);
 }
+// Ngủ trong xe 3D (đợt 6): ghế xe hồi ~70% giường (mệt −70 / +25
+// Máu sau 8h), lạnh hơn trong nhà (trừ khi có chăn = 1 Vải trong
+// túi), zombie sát xe (8m) đập cửa tỉnh giấc (25%/giờ/con, thân
+// < 30% thì nhân đôi), gate: chỉ ô tô, xe đỗ hẳn + có chìa/kích
+// điện, không đói/khát nặng (≤ 10), mưa to + thân < 30% thì xe dột.
+// Nút "Ngủ trong xe" trong menu xe (chỉ ô tô). Save: carNights
+// trong field `sleep` có sẵn. Fail-on-old: FAILS on master f91fbed
+// (no carsleep3d.ts).
+console.log('\n=== check_carsleep3d.mjs ===');
+const carsleep3d = spawnSync(process.execPath, ['scripts/check_carsleep3d.mjs'], { stdio: 'inherit' });
+if (carsleep3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_carsleep3d.mjs FAILED (exit ${carsleep3d.status})`);
+}
 // Chó thuần tha đồ (loop13-dogfetch): Shift+[E] sai chó đi lượm xác
 // chưa lục / thùng chưa mở trong 30m, lấy 1 món nhẹ vừa túi 4 kg,
 // mang về cho người chơi (vào túi nếu vừa, không thì ở lại túi

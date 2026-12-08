@@ -84,8 +84,8 @@ check('bed 8h restores 100 fatigue', SLEEP_SPOT3D.bed.fatigue8h === 100, SLEEP_S
 check('bed 8h restores 35 HP', SLEEP_SPOT3D.bed.hp8h === 35, SLEEP_SPOT3D.bed.hp8h);
 check('floor 8h restores only 60 fatigue (worse than bed)', SLEEP_SPOT3D.floor.fatigue8h === 60, SLEEP_SPOT3D.floor.fatigue8h);
 check('floor 8h restores only 15 HP', SLEEP_SPOT3D.floor.hp8h === 15, SLEEP_SPOT3D.floor.hp8h);
-check('vehicle 8h restores less than floor (50 fatigue)', SLEEP_SPOT3D.vehicle.fatigue8h === 50, SLEEP_SPOT3D.vehicle.fatigue8h);
-check('vehicle 8h restores less HP than floor (12)', SLEEP_SPOT3D.vehicle.hp8h === 12, SLEEP_SPOT3D.vehicle.hp8h);
+check('vehicle 8h restores 70% of bed (70 fatigue)', SLEEP_SPOT3D.vehicle.fatigue8h === 70, SLEEP_SPOT3D.vehicle.fatigue8h);
+check('vehicle 8h restores less HP than floor (25)', SLEEP_SPOT3D.vehicle.hp8h === 25, SLEEP_SPOT3D.vehicle.hp8h);
 check('goodBed (hotel) 8h restores 100 fatigue / 40 HP', SLEEP_SPOT3D.goodBed.fatigue8h === 100 && SLEEP_SPOT3D.goodBed.hp8h === 40, `${SLEEP_SPOT3D.goodBed.fatigue8h}/${SLEEP_SPOT3D.goodBed.hp8h}`);
 check('floor sore chance 25%, bed 0%', SLEEP_SPOT3D.floor.soreChance === 0.25 && SLEEP_SPOT3D.bed.soreChance === 0, `${SLEEP_SPOT3D.floor.soreChance}/${SLEEP_SPOT3D.bed.soreChance}`);
 check('sleep hours offered are 4/6/8', JSON.stringify(SLEEP_HOURS_3D) === JSON.stringify([4, 6, 8]), JSON.stringify(SLEEP_HOURS_3D));
@@ -197,7 +197,7 @@ check('no zombies nearby -> never woken', rollWokenHour3D(8, 0, doomed) === null
 }
 
 // --- 9. Save round-trip (old saves have no `sleep` field) --------------------
-check('fresh sleep save is all-default', JSON.stringify(freshSleepSave3D()) === JSON.stringify({ roughNights: 0, drunkAtAbsMin: null, alarmHour: null }), JSON.stringify(freshSleepSave3D()));
+check('fresh sleep save is all-default', JSON.stringify(freshSleepSave3D()) === JSON.stringify({ roughNights: 0, drunkAtAbsMin: null, alarmHour: null, carNights: 0 }), JSON.stringify(freshSleepSave3D()));
 check('missing save field loads fresh', sleepSaveFromSave(undefined).roughNights === 0 && sleepSaveFromSave(undefined).alarmHour === null, 'not fresh');
 {
   const s = sleepSaveFromSave({ roughNights: 3, drunkAtAbsMin: 12345, alarmHour: 7 });

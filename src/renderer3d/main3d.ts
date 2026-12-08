@@ -243,6 +243,9 @@ import {
   type SleepSave3D, type SleepSaveHost, type SleepSpot3D,
 } from './sleep3d';
 import {
+  CARSLEEP3D, carSleepBlocker, hasCarBlanket3D, rollCarBangHour3D,
+} from './carsleep3d';
+import {
   STORM3D, freshSiege3d,
   registerSiegeHourly, registerSiegeSave,
   siegeNightOngoing,
@@ -4916,15 +4919,18 @@ function nearestSleepBed(): { hotel: boolean } | null {
   return { hotel };
 }
 
-/** Xe đỗ gần nhất có thể ngủ trong đó: không lái, còn nguyên
- *  (không nát), và khóa được (có chìa / đã kích điện) — xe đạp
- *  không cần chìa. Xe đang chạy máy / nát / không chìa thì không
- *  ngủ được (đứng ngoài trời lạnh, không an toàn). */
+/** Xe đỗ gần nhất có thể ngủ trong đó: chỉ ô tô (đợt 6-carsleep —
+ *  xe máy/xe đạp không có chỗ ngủ), không lái, còn nguyên (không
+ *  nát), đỗ hẳn (speed 0), và khóa được (có chìa / đã kích điện).
+ *  Xe đang chạy máy / nát / không chìa thì không ngủ được (đứng
+ *  ngoài trời lạnh, không an toàn). */
 function nearestSleepVehicle(): Vehicle3D | null {
   if (drivingVehicle) return null;
   const v = vehicleMgr.findNearest(player.x, player.z, SLEEP_VEHICLE_REACH_M);
   if (!v || isVehicleDead(v)) return null;
-  if (v.kind !== 'bicycle' && !v.hasKey && !v.hotwired) return null;
+  if (v.kind !== 'car') return null;
+  if (v.speed > 0) return null;
+  if (!v.hasKey && !v.hotwired) return null;
   return v;
 }
 
@@ -4980,14 +4986,30 @@ function placeWokenZombieAtDoor(): void {
 }
 
 /** Mở modal chọn giờ ngủ. Gate cũ giữ nguyên: trong nhà thì
- *  zombie <12m không ngủ được; trong xe thì <8m không ngủ được. */
+ *  zombie <12m không ngủ được; trong xe thì <8m không ngủ được.
+ *  Đợt 6-carsleep: ngủ xe còn qua carSleepBlocker (xe máy/xe đạp,
+ *  xe đang chạy, đói/khát nặng, mưa to + xe dột). */
 function openSleepModal(): void {
   if (state.dead) return;
   if (drivingVehicle) return showToast('🛌 Xuống xe rồi ngủ — không ngủ được khi đang lái!');
   const found = detectSleepSpot();
   if (!found) return showToast('🛌 Hãy vào trong nhà đóng cửa rồi ngủ [Z]! (hoặc đứng cạnh xe đã đỗ có chìa/kích điện)');
   const gate = found.spot === 'vehicle' ? SLEEP_VEHICLE_GATE_M : SLEEP_HOUSE_GATE_M;
-  if (nearestLiveZombieWithin(gate)) return showToast('⚠️ Có zombie gần đây — không thể ngủ!');
+  const zombieNear = !!nearestLiveZombieWithin(gate);
+  if (found.spot === 'vehicle') {
+    const v = nearestSleepVehicle();
+    const reason = v ? carSleepBlocker(v, {
+      driving: !!drivingVehicle,
+      raining: fxMgr.raining,
+      stormToday: stormWillHappen(state.day),
+      food: state.food,
+      water: state.water,
+      zombieNear,
+    }) : '🛌 Hãy vào trong nhà đóng cửa rồi ngủ [Z]! (hoặc đứng cạnh xe đã đỗ có chìa/kích điện)';
+    if (reason) return showToast(reason);
+  } else if (zombieNear) {
+    return showToast('⚠️ Có zombie gần đây — không thể ngủ!');
+  }
   sleepModalHours = 8;
   sleepModalAlarm = sleepSave.alarmHour;
   renderSleepModal(found.spot);
@@ -5003,6 +5025,7 @@ function renderSleepModal(spot: SleepSpot3D): void {
     && nowAbsMin() - sleepSave.drunkAtAbsMin <= SLEEP_DRUNK_WINDOW_MIN;
   document.getElementById('sleep-sub')!.textContent =
     `${def.label} — ${def.detail}. Mệt hiện tại: ${Math.round(deep.fatigue)}%`
+    + (spot === 'vehicle' ? ` · Đã ngủ trong xe ${sleepSave.carNights} đêm.` : '')
     + (drunk ? ' · 🍺 Vừa uống rượu: giấc này sẽ chập chờn (hồi ×0.75).' : '');
   const hoursEl = document.getElementById('sleep-hours')!;
   hoursEl.innerHTML = '';
@@ -5040,12 +5063,32 @@ function confirmSleep(): void {
   const found = detectSleepSpot();
   if (!found) return showToast('🛌 Không ngủ được ở đây nữa — hãy vào nhà hoặc đứng cạnh xe đỗ!');
   const gate = found.spot === 'vehicle' ? SLEEP_VEHICLE_GATE_M : SLEEP_HOUSE_GATE_M;
-  if (nearestLiveZombieWithin(gate)) return showToast('⚠️ Có zombie gần đây — không thể ngủ!');
+  const zombieNear = !!nearestLiveZombieWithin(gate);
+  // Đợt 6-carsleep: kiểm lại gate xe lúc bấm Ngủ (zombie có thể vừa
+  // tới, trời có thể vừa đổ mưa) — cùng luật với openSleepModal.
+  const carV = found.spot === 'vehicle' ? nearestSleepVehicle() : null;
+  if (found.spot === 'vehicle') {
+    const reason = carV ? carSleepBlocker(carV, {
+      driving: !!drivingVehicle,
+      raining: fxMgr.raining,
+      stormToday: stormWillHappen(state.day),
+      food: state.food,
+      water: state.water,
+      zombieNear,
+    }) : '🛌 Không ngủ được ở đây nữa — hãy vào nhà hoặc đứng cạnh xe đỗ!';
+    if (reason) return showToast(reason);
+  } else if (zombieNear) {
+    return showToast('⚠️ Có zombie gần đây — không thể ngủ!');
+  }
   const drunk = sleepSave.drunkAtAbsMin !== null
     && nowAbsMin() - sleepSave.drunkAtAbsMin <= SLEEP_DRUNK_WINDOW_MIN;
   let zombiesNear = 0;
+  let zombiesWithin8m = 0;
   for (const z of zombies) {
-    if (z.alive && Math.hypot(z.x - player.x, z.z - player.z) < SLEEP_WOKEN_RADIUS_M) zombiesNear++;
+    if (!z.alive) continue;
+    const d = Math.hypot(z.x - player.x, z.z - player.z);
+    if (d < SLEEP_WOKEN_RADIUS_M) zombiesNear++;
+    if (d < CARSLEEP3D.bangRadiusM) zombiesWithin8m++;
   }
   const startAbs = nowAbsMin();
   const r = resolveSleep3D({
@@ -5059,11 +5102,17 @@ function confirmSleep(): void {
     infectedWound: med3d.wounds.some(isWoundInfected),
     heardBangRecently: Date.now() - lastDoorBangAtMs < 30000,
     zombiesNear,
+    // Đợt 6-carsleep: zombie sát xe đập cửa (roll trước ở đây, giờ
+    // thắng sẽ cắt giấc — xem carsleep3d.rollCarBangHour3D).
+    carBangHour: found.spot === 'vehicle' && carV
+      ? rollCarBangHour3D(sleepModalHours, zombiesWithin8m, carV.body, Math.random)
+      : null,
     alarmHour: sleepModalAlarm,
     roughNights: sleepSave.roughNights,
   }, Math.random);
   if (sleepModalAlarm !== null) sleepSave.alarmHour = sleepModalAlarm;
   sleepSave.roughNights = r.roughNightsAfter;
+  if (found.spot === 'vehicle') sleepSave.carNights++;
   state.gameMinutes += r.sleptMinutes;
   if (state.gameMinutes >= 24 * 60) { state.gameMinutes -= 24 * 60; state.day++; showToast(`🌅 Ngày ${state.day} tại Hà Nội 2026`); }
   if (advanceMedical(r.sleptMinutes)) { triggerGameOver('☣️ Chết vì nhiễm Knox trong lúc ngủ'); return; }
@@ -5076,7 +5125,10 @@ function confirmSleep(): void {
       bodyTempC: deep.tempC,
       feelsLikeC: feelsLikeCForDay(state.day, fxMgr.raining, stormWillHappen(state.day)),
       nearHeat: nearHeatNow(),
-      indoors: found.spot !== 'vehicle',
+      // Đợt 6-carsleep: ngủ xe lạnh hơn trong nhà — trừ khi có chăn
+      // (1 Vải trong túi, không tốn): ấm như trong nhà cho riêng
+      // nhịp ngủ này (xem carsleep3d.hasCarBlanket3D).
+      indoors: found.spot !== 'vehicle' || hasCarBlanket3D(countItem(CARSLEEP3D.blanketItemId)),
       onAntibiotics: (m) => antibioticsActive(med3d, m),
       nowMin: startAbs,
     });
@@ -5100,7 +5152,8 @@ function confirmSleep(): void {
   playLootChime();
   const parts = [`🛌 Đã ngủ ${r.sleptHours} tiếng trên ${SLEEP_SPOT3D[found.spot].label} (−${Math.round(r.fatigueRestore)} mệt, +${Math.round(r.hpRestore)} Máu)`];
   if (r.nightmare) parts.push('😱 Ác mộng! Tỉnh dậy sớm, mệt chỉ hồi một nửa');
-  if (r.woken) parts.push('🔨 Bị đánh thức bởi tiếng đập cửa — zombie đang ở ngoài cửa!');
+  if (r.woken && r.wokenBy === 'carBang') parts.push('🔨 Zombie đập cửa xe đánh thức bạn — nó đang đứng sát xe!');
+  else if (r.woken) parts.push('🔨 Bị đánh thức bởi tiếng đập cửa — zombie đang ở ngoài cửa!');
   if (r.alarmRang) parts.push(`⏰ Báo thức reo đúng ${String(sleepModalAlarm).padStart(2, '0')}:00`);
   if (r.sore) parts.push('😖 Đau cổ vì ngủ sàn/xe');
   if (r.drunk) parts.push('🍺 Giấc chập chờn vì rượu');
@@ -7679,7 +7732,17 @@ function renderVehicleModal(): void {
   // feat-carparts: xe chết hẳn vì bộ phận nào (động cơ/thân/lốp 0%)
   // thì báo đúng bộ phận đó để người chơi biết sửa/thay cái gì.
   const deadParts = (['engine', 'body', 'tires'] as const).filter((p) => v[p] <= 0).map((p) => VEHICLE_PART_LABEL[p]);
-  body.innerHTML = `<div style="font-weight:700;margin:6px 0 2px;">🔧 Sửa xe (đứng gần xe mới sửa được)</div>${rows}
+  // Đợt 6-carsleep: nút Ngủ trong xe (chỉ ô tô — xe máy/xe đạp không
+  // có chỗ ngủ). Xe chết hẳn / không chìa thì disable kèm lý do
+  // (các gate còn lại — zombie gần, đói/khát, mưa dột — do
+  // openSleepModal báo bằng toast khi bấm).
+  const sleepBtnHtml = v.kind !== 'car' ? ''
+    : isVehicleDead(v)
+      ? `<button class="sm-btn" disabled style="opacity:.45">🛌 Ngủ trong xe (xe chết hẳn)</button>`
+      : !v.hasKey && !v.hotwired
+        ? `<button class="sm-btn" disabled style="opacity:.45">🛌 Ngủ trong xe (cần chìa/kích điện)</button>`
+        : `<button class="sm-btn ok" data-car-sleep>🛌 Ngủ trong xe</button>`;
+  body.innerHTML = `${sleepBtnHtml ? `<div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap;">${sleepBtnHtml}</div>` : ''}<div style="font-weight:700;margin:6px 0 2px;">🔧 Sửa xe (đứng gần xe mới sửa được)</div>${rows}
     ${v.kind === 'bicycle' ? '' : `<div class="inv-row"><div><b>🔋 Thay ắc-quy mới → 100%</b><small>${VEHICLES3D.batteryReplaceScrap} Phế liệu + Cơ khí 1 · +25 XP Cơ khí</small></div><button class="sm-btn ok" data-replace-battery ${batOk ? '' : 'disabled style="opacity:.45"'}>Thay</button></div>`}
     <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;">
       <button class="sm-btn ok" data-open-trunk>📦 Mở ${v.kind === 'bicycle' ? 'giỏ xe' : 'cốp'} (${used.toFixed(1)}/${cap} kg)</button>
@@ -7765,6 +7828,12 @@ function renderVehicleModal(): void {
     renderVehicleModal(); syncHud(); saveGame(true);
   });
   body.querySelector('[data-open-trunk]')!.addEventListener('click', () => { vehicleModalMode = 'trunk'; renderVehicleModal(); });
+  // Đợt 6-carsleep: nút Ngủ trong xe mở modal ngủ (gate do
+  // openSleepModal kiểm — xe máy/xe đạp không có nút này).
+  body.querySelector('button[data-car-sleep]')?.addEventListener('click', () => {
+    closeAllModals();
+    openSleepModal();
+  });
   body.querySelector('[data-siphon]')?.addEventListener('click', () => {
     const amt = siphonAmount(v.fuel);
     if (amt > 0) {

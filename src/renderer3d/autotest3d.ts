@@ -92,6 +92,7 @@ export const AUTOTEST_NAMES = [
   'preserve',
   'carparts',
   'chicken',
+  'carsleep',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -1614,6 +1615,100 @@ export class Autotest3D {
     return atOk(`thuần sau ${feeds} lần cho ăn Gạo, modal Máu 10/10, cục tác báo zombie 5m, chế + đặt chuồng [C]/[E], gà tự vào chuồng, tua 3 ngày đẻ trứng, thu trứng [E], thịt gà lấy 2 Thịt gà`);
   }
 
+  /** Đợt 6 — ngủ trong xe: nút "Ngủ trong xe" trong menu ô tô, ngủ
+   *  8h hồi ~70% giường, zombie gần chặn ngủ, xe máy/xe đạp không
+   *  có nút ngủ. Dùng đúng luồng thật: [E] mở menu xe → bấm nút
+   *  ngủ → modal ngủ → bấm Ngủ. */
+  async autotestCarsleep(): Promise<AutotestOutcome> {
+    // Ô tô gần người chơi nhất (gắn chìa trong setup test để không
+    // phụ thuộc roll 60% có chìa của từng xe trong quận).
+    const v = this.h.vehicleMgr.vehicles
+      .filter((vv) => vv.kind === 'car')
+      .sort((a, b) => Math.hypot(a.x - this.sim.player.x, a.z - this.sim.player.z) - Math.hypot(b.x - this.sim.player.x, b.z - this.sim.player.z))[0];
+    if (!v) return atFail('không tìm được ô tô nào trong quận để test');
+    // Dời NPC / chó / mèo / gà / thương nhân ra xa để [E] không bị
+    // cướp (chó 15, mèo 16, gà 17 đều cao hơn xe 70).
+    for (const n of this.sim.worldMgr.npcs) { n.x += 500; n.z += 500; }
+    for (const d of this.sim.dogs) { d.x += 500; d.z += 500; }
+    for (const c of this.sim.cats) { c.x += 500; c.z += 500; }
+    for (const c of this.sim.chickens) { c.x += 500; c.z += 500; }
+    if (this.h.traderAnchor) { this.h.traderAnchor.x += 500; this.h.traderAnchor.z += 500; }
+    if (this.h.questAnchor) { this.h.questAnchor.x += 500; this.h.questAnchor.z += 500; }
+    if (this.h.escapeAnchor) { this.h.escapeAnchor.x += 500; this.h.escapeAnchor.z += 500; }
+    // Chuẩn bị: xe nguyên vẹn, đỗ hẳn, có chìa; tắt god để mệt không bị reset
+    // về 0 mỗi frame; mệt 79 (dưới ngưỡng ngủ sâu 80 và ác mộng 90
+    // nên giấc 8h là xác định: hồi đúng 70 mệt, không ác mộng).
+    v.body = 100; v.engine = 100; v.tires = 100; v.speed = 0; v.hasKey = true; v.hotwired = false;
+    debugFlags.god = false;
+    this.h.deep.fatigue = 79;
+    this.h.state.food = 80;
+    this.h.state.water = 80;
+    const sleepModal = document.getElementById('modal-sleep') as HTMLElement;
+    const sleepBtn = () => document.querySelector('button[data-car-sleep]') as HTMLButtonElement | null;
+    const openCarMenu = async (): Promise<boolean> => {
+      this.sim.player.x = v.x + 1.5; this.sim.player.z = v.z;
+      this.h.playerGroup.position.set(this.sim.player.x, 0, this.sim.player.z);
+      await this.autotestFrames(3);
+      if (!/Sửa xe|Mở cốp/.test(this.autotestPrompt())) return false;
+      this.h.tryInteractE();
+      await this.autotestFrames(2);
+      return this.h.modalVehicle.style.display === 'flex';
+    };
+    // 1) Menu xe ô tô có nút Ngủ trong xe.
+    if (!await openCarMenu()) { debugFlags.god = true; return atFail(`đứng sát ô tô mà menu xe không mở (prompt: "${this.autotestPrompt()}", toast: "${this.autotestLastToast()}")`); }
+    if (!sleepBtn()) { this.h.closeAllModals(); debugFlags.god = true; return atFail('menu ô tô mở nhưng thiếu nút Ngủ trong xe'); }
+    // 2) Zombie gần chặn ngủ: đặt 1 zombie test cách xe 5m, bấm nút
+    // ngủ → modal ngủ KHÔNG mở, toast báo zombie.
+    const zb: SimZombie = { x: v.x + 5, z: v.z, vx: 0, vz: 0, hp: 70, maxHp: 70, speed: 3.0, kind: 'walker', scale: 1.0, alive: true, hitFlash: 0, atkCd: 0, phase: Math.random() * Math.PI * 2 };
+    this.sim.zombies.push(zb);
+    this.sim.zombieIndex.insert(this.sim.zombies.length - 1, zb.x, zb.z); // S3
+    sleepBtn()!.click();
+    // Đọc toast NGAY sau click đồng bộ: toast chỉ sống 2,45s wall-clock
+    // trong khi 1 frame headless có thể chậm hơn thế.
+    const gateToast = this.autotestLastToast();
+    await this.autotestFrames(2);
+    const gateBlocked = sleepModal.style.display !== 'flex' && /zombie/i.test(gateToast);
+    const zi = this.sim.zombies.indexOf(zb);
+    if (zi >= 0) this.sim.zombies.splice(zi, 1);
+    if (!gateBlocked) { this.h.closeAllModals(); debugFlags.god = true; return atFail(`zombie cách xe 5m mà bấm ngủ không bị chặn (modal ngủ: "${sleepModal.style.display}", toast: "${gateToast}")`); }
+    this.h.closeAllModals();
+    // 3) Ngủ thật 8h: mở lại menu xe, bấm nút ngủ → modal ngủ hiện
+    // "Ghế xe", bấm Ngủ → đồng hồ nhảy đúng 480 phút, mệt 79 → ~9.
+    if (!await openCarMenu()) { debugFlags.god = true; return atFail('mở lại menu xe sau gate test mà menu không mở'); }
+    if (!sleepBtn()) { this.h.closeAllModals(); debugFlags.god = true; return atFail('mở lại menu xe mà mất nút Ngủ trong xe'); }
+    sleepBtn()!.click();
+    await this.autotestFrames(2);
+    if (sleepModal.style.display !== 'flex') { this.h.closeAllModals(); debugFlags.god = true; return atFail(`bấm Ngủ trong xe mà modal ngủ không mở (toast: "${this.autotestLastToast()}")`); }
+    if (!/Ghế xe/.test(sleepModal.textContent ?? '')) { this.h.closeAllModals(); debugFlags.god = true; return atFail('modal ngủ mở nhưng không hiện chỗ ngủ Ghế xe'); }
+    const absBefore = this.h.state.day * 24 * 60 + this.h.state.gameMinutes;
+    const fatigueBefore = this.h.deep.fatigue;
+    (document.getElementById('btn-sleep-go') as HTMLButtonElement | null)?.click();
+    // Đọc toast NGAY sau click đồng bộ (toast chỉ sống 2,45s wall-clock).
+    const sleepToast = this.autotestLastToast();
+    await this.autotestFrames(3);
+    this.h.closeAllModals();
+    const absAfter = this.h.state.day * 24 * 60 + this.h.state.gameMinutes;
+    const sleptMin = absAfter - absBefore;
+    const fatigueAfter = this.h.deep.fatigue;
+    // Đồng hồ vẫn chạy trong vài frame sau khi tỉnh (± vài phút lẻ),
+    // nên chỉ cần nhảy ít nhất đủ 480 phút và không quá 485.
+    if (!(sleptMin >= 480 && sleptMin < 485)) { debugFlags.god = true; return atFail(`ngủ xe 8h mà đồng hồ chỉ nhảy ${sleptMin.toFixed(1)} phút (mong đợi 480)`); }
+    if (!(fatigueAfter <= fatigueBefore - 55 && fatigueAfter < 35)) { debugFlags.god = true; return atFail(`ngủ xe 8h mà mệt ${fatigueBefore.toFixed(1)} → ${fatigueAfter.toFixed(1)} (mong đợi hồi ~70, còn ~9)`); }
+    if (!/Đã ngủ 8 tiếng trên Ghế xe/.test(sleepToast)) { debugFlags.god = true; return atFail(`ngủ xong mà toast không báo ngủ trên Ghế xe: "${sleepToast}"`); }
+    // 4) Xe máy/xe đạp không có nút ngủ.
+    const other = this.h.vehicleMgr.vehicles.find((vv) => vv.kind !== 'car');
+    if (other) {
+      await this.autotestTeleport(this.h.state.zoneSlug, other.x + 1.5, other.z, 'xe máy/xe đạp');
+      this.h.tryInteractE();
+      await this.autotestFrames(2);
+      if (this.h.modalVehicle.style.display !== 'flex') { debugFlags.god = true; return atFail('bấm E cạnh xe máy/xe đạp mà menu xe không mở để kiểm nút ngủ'); }
+      if (sleepBtn()) { this.h.closeAllModals(); debugFlags.god = true; return atFail(`menu ${other.kind} vẫn có nút Ngủ trong xe (chỉ ô tô mới được ngủ)`); }
+      this.h.closeAllModals();
+    }
+    debugFlags.god = true;
+    return atOk(`menu ô tô có nút Ngủ trong xe, zombie 5m chặn ngủ, ngủ 8h nhảy đúng 480 phút + mệt ${fatigueBefore.toFixed(0)} → ${Math.round(fatigueAfter)}, xe máy/xe đạp không có nút ngủ`);
+  }
+
   /** Pillar A1: rig khớp + zombie 3 phần + lén lút [Ctrl] (toggle).
    *  Dùng đúng hàm thật: toggleSneak, moveSpeed3d, zombieAi.step,
    *  performAttack (katana khởi đầu). */
@@ -3133,6 +3228,7 @@ export class Autotest3D {
     preserve: () => this.autotestPreserve(),
     carparts: () => this.autotestCarparts(),
     chicken: () => this.autotestChicken(),
+    carsleep: () => this.autotestCarsleep(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);
