@@ -1,5 +1,5 @@
 // check_b1city3d.mjs — PILLAR B1: Kiến trúc Hà Nội 2026 cho game 3D.
-// Bảng màu F4map (tường 85% về trắng, mái 55% về trắng), texture
+// Bảng màu F4map (tường giữ 95% màu gốc, mái giữ 85%), texture
 // stucco/bê-tông procedural, ban công, mái hiên di động, biển hiệu
 // tầng 1, parapet, mái dốc, tum cầu thang, bồn nước inox, khối HVAC,
 // đèn tuýp trắng xen vàng, ACES tone mapping — tất cả batch vào
@@ -69,8 +69,13 @@ const loadZone = (zone) => JSON.parse(readFileSync(`public/maps/${zone}.json`, '
 const colKey = (c) => c.map((v) => v.toFixed(3)).join(',');
 
 // ---------- 0) static wiring: palette mix, stucco texture, ACES ----------
-assert(citySrc.includes('0.15') && citySrc.includes('85%'), 'cityMesh.ts: wall mix must be 85% toward white (mix weight 0.15)');
-assert(citySrc.includes('0.45') && citySrc.includes('55%'), 'cityMesh.ts: roof mix must be 55% toward white (mix weight 0.45)');
+// loop12-eyefix: số liệu đổi theo kiểm mắt — mái/tường cũ trộn
+// quá nhiều trắng (mái giữ 45%, tường giữ 15%) nên nhà ra xám nhợt
+// (#b8b8b6); nay mái giữ 85% màu gốc (trộn 15% về trắng), tường giữ
+// 95% (trộn 5% về trắng). mix01(a, b, t) = a*t + b*(1−t) nên trọng
+// số chính là phần màu gốc được giữ.
+assert(citySrc.includes('0.95') && citySrc.includes('95%'), 'cityMesh.ts: wall mix must keep 95% of the palette colour (mix weight 0.95)');
+assert(citySrc.includes('0.85') && citySrc.includes('85%'), 'cityMesh.ts: roof mix must keep 85% of the palette colour (mix weight 0.85)');
 assert(citySrc.includes('createElement') && citySrc.includes('canvas'), 'cityMesh.ts: stucco texture must be a procedural canvas texture');
 assert(citySrc.includes('RepeatWrapping'), 'cityMesh.ts: stucco texture must use RepeatWrapping');
 assert(citySrc.includes("typeof document === 'undefined'"), 'cityMesh.ts: stucco texture must guard node (no document) so node checks keep working');
@@ -210,14 +215,26 @@ for (const zone of ZONES) {
   assert(tumShare >= 0.1 * roofBoxes.length, `${zone}: only ${tumShare}/${roofBoxes.length} roof boxes are stairwell tums`);
   assert(hvacShare >= 0.1 * roofBoxes.length, `${zone}: only ${hvacShare}/${roofBoxes.length} roof boxes are HVAC`);
 
-  // Palette: walls near-white (85% toward white), roofs 55% toward
-  // white — visible but still tinted, never saturated.
+  // Palette (loop12-eyefix): walls keep 95% of the warm palette /
+  // roofs keep 85% — the district must read warm, not grey-white.
+  // The old pins (walls near-white ≥ 0.8/channel, roofs ≥ 0.55)
+  // encoded the washed-out look the eye-check rejected (facades
+  // sampled #b8b8b6, R≈G≈B). New pins: walls light (max ≥ 0.6) and
+  // warm on average (mean R−B ≥ 0.08); roofs never saturated
+  // (spread ≤ 0.5, unchanged) but coloured on average (mean spread
+  // ≥ 0.12) and never black (min channel ≥ 0.25).
+  let wallWarmSum = 0; let roofSpreadSum = 0; let nSamp = 0;
   for (const i of sample(validIdx, 120, 47)) {
     const { wall, roof } = buildingColors3D(map.buildings[i], i);
-    assert(wall.every((c) => c >= 0.8), `${zone}: wall of building ${i} not near-white (${wall.map((c) => c.toFixed(2)).join(',')})`);
-    assert(roof.every((c) => c >= 0.55), `${zone}: roof of building ${i} too dark (${roof.map((c) => c.toFixed(2)).join(',')})`);
+    assert(Math.max(...wall) >= 0.6, `${zone}: wall of building ${i} too dark (${wall.map((c) => c.toFixed(2)).join(',')})`);
+    assert(Math.min(...roof) >= 0.25, `${zone}: roof of building ${i} too dark (${roof.map((c) => c.toFixed(2)).join(',')})`);
     assert(Math.max(...roof) - Math.min(...roof) <= 0.5, `${zone}: roof of building ${i} too saturated (${roof.map((c) => c.toFixed(2)).join(',')})`);
+    wallWarmSum += wall[0] - wall[2];
+    roofSpreadSum += Math.max(...roof) - Math.min(...roof);
+    nSamp++;
   }
+  assert(wallWarmSum / nSamp >= 0.08, `${zone}: walls average R-B ${(wallWarmSum / nSamp).toFixed(3)} (< 0.08) — district reads grey, not warm`);
+  assert(roofSpreadSum / nSamp >= 0.12, `${zone}: roofs average spread ${(roofSpreadSum / nSamp).toFixed(3)} (< 0.12) — roofs read grey, not terracotta/brown`);
 
   console.log(`ok: ${zone} balconies=${balconies.length} awnings=${awnings.length} signs=${signs.length} parapets=${parapets.length} sloped=${slopedRoofs.length} roofBoxes=${roofBoxes.length} (tank=${tankShare} tum=${tumShare} hvac=${hvacShare})`);
 }

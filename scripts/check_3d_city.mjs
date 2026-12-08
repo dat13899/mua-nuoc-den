@@ -202,7 +202,10 @@ for (const zone of ZONES) {
   for (const i of sample(validIdx, 200, 19)) {
     const { roof } = buildingColors3D(map.buildings[i], i);
     roofCols.add(roof.map((c) => c.toFixed(2)).join(','));
-    assert(roof.every((c) => c >= 0.5), `${zone}: roof of building ${i} too dark (${roof.map((c) => c.toFixed(2)).join(',')})`);
+    // loop12-eyefix: mái giữ 85% màu gốc nên kênh thấp nhất của ngói
+    // đỏ chỉ ~0.34 — pin cũ (mọi kênh ≥ 0.5) ép mái về xám nhợt.
+    // Mới: không đen (min ≥ 0.25), vẫn muted (spread ≤ 0.55).
+    assert(Math.min(...roof) >= 0.25, `${zone}: roof of building ${i} too dark (${roof.map((c) => c.toFixed(2)).join(',')})`);
     assert(Math.max(...roof) - Math.min(...roof) <= 0.55, `${zone}: roof of building ${i} too saturated (${roof.map((c) => c.toFixed(2)).join(',')})`);
   }
   assert(roofCols.size >= 5, `${zone}: only ${roofCols.size} distinct roof colours in sample`);

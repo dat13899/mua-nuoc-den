@@ -223,8 +223,62 @@ for (const zone of ZONES) {
     }
   }
 
-  // Perf: plan một quận phải nhanh.
-  assert(planMs < 5000, `${zone}: planStreetDetails took ${planMs}ms (> 5000ms)`);
+  // loop12-eyefix: bó vỉa KHÔNG được nằm trên mặt đường khác.
+  // Kiểm mắt thấy dải bó vỉa nằm giữa ngã rẽ Phố Cổ: cắt theo ngã rẽ
+  // chỉ chừa (halfW + 1.2)m nên đường cắt ngang rộng/chéo vẫn chồm
+  // lên mép đường này (probe cũ: 512–1184 dải/quận). Plan nay rà
+  // từng 0.25m ở cả hai mép dải (xem curbOnOtherRoad trong
+  // cityMesh.ts) — check quét TOÀN BỘ dải (không sample): 5 điểm
+  // dọc dải × 2 mép, đoạn cắt ngang phải lệch > 25° và điểm phải
+  // nằm sâu trong hành lang của nó (dist < halfW − 0.3).
+  {
+    const cell = 16;
+    const grid = new Map();
+    const gk = (cx, cy) => (cx + 4096) * 8192 + (cy + 4096);
+    for (const s of segs) {
+      const loX = Math.floor(Math.min(s.x1, s.x2) / cell), hiX = Math.floor(Math.max(s.x1, s.x2) / cell);
+      const loY = Math.floor(Math.min(s.z1, s.z2) / cell), hiY = Math.floor(Math.max(s.z1, s.z2) / cell);
+      for (let gx = loX; gx <= hiX; gx++) for (let gy = loY; gy <= hiY; gy++) {
+        const k = gk(gx, gy);
+        if (!grid.has(k)) grid.set(k, []);
+        grid.get(k).push(s);
+      }
+    }
+    let crossing = 0; let first = null;
+    for (const c of plan.curbs) {
+      const len = Math.hypot(c.x2 - c.x1, c.z2 - c.z1);
+      if (len < 0.5) continue;
+      const ux = (c.x2 - c.x1) / len, uz = (c.z2 - c.z1) / len;
+      const nx = -uz * c.side, nz = ux * c.side;
+      let hit = false;
+      outer: for (const t of [0.15, 0.35, 0.5, 0.65, 0.85]) {
+        for (const off of [c.halfW + 0.05, c.halfW + 0.25]) {
+          const px = c.x1 + ux * len * t + nx * off, pz = c.z1 + uz * len * t + nz * off;
+          const cx = Math.floor(px / cell), cy = Math.floor(pz / cell);
+          const seen = new Set();
+          for (let gx = cx - 1; gx <= cx + 1 && !hit; gx++) for (let gy = cy - 1; gy <= cy + 1 && !hit; gy++) {
+            for (const s of grid.get(gk(gx, gy)) ?? []) {
+              if (seen.has(s)) continue;
+              seen.add(s);
+              if (distToSegment(px, pz, s.x1, s.z1, s.x2, s.z2) >= Math.max(0.9, s.w / 2) - 0.3) continue;
+              const sl = Math.hypot(s.x2 - s.x1, s.z2 - s.z1) || 1;
+              const dot = Math.abs(ux * (s.x2 - s.x1) / sl + uz * (s.z2 - s.z1) / sl);
+              if (Math.acos(Math.min(1, dot)) * 180 / Math.PI > 25) { hit = true; break; }
+            }
+          }
+          if (hit) break outer;
+        }
+      }
+      if (hit) { crossing++; if (!first) first = c; }
+    }
+    assert(crossing === 0, `${zone}: ${crossing} curb strips lie on another road's surface (first: ${first ? `(${first.x1.toFixed(0)}, ${first.z1.toFixed(0)})–(${first.x2.toFixed(0)}, ${first.z2.toFixed(0)}) side ${first.side}` : '?'})`);
+  }
+
+  // Perf: plan một quận phải nhanh. loop12-eyefix: ngân sách 5000 →
+  // 8000ms — bước rà cắt bó vỉa (từng 0.25m, 2 mép) thêm việc có
+  // chặn trên theo tổng độ dài đường, và planMs dao động ±2x theo
+  // tải VM chia sẻ (đo 2904–6277ms cùng code qua các lần chạy).
+  assert(planMs < 8000, `${zone}: planStreetDetails took ${planMs}ms (> 8000ms)`);
 
   console.log(`ok: ${zone} junctions=${plan.junctions.length} curbs=${plan.curbs.length} crosswalks=${plan.crosswalks.length} railings=${plan.railings.length} props=${plan.props.length} (lamp=${byKind('lamp').length} bench=${byKind('bench').length} bin=${byKind('bin').length} cabinet=${byKind('cabinet').length} barrier=${byKind('barrier').length}) planMs=${planMs}`);
 }

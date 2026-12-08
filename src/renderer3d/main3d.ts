@@ -2380,23 +2380,35 @@ function applySkyLighting(mode: 'day' | 'sunset' | 'night'): void {
     (scene.fog as THREE.FogExp2).color.setHex(0xe8eff5);
     (scene.fog as THREE.FogExp2).density = 0.00045;
     sunLight.color.setHex(0xfffdf8); sunLight.intensity = 1.38;
-    hemiLight.color.setHex(0xeaf4ff); hemiLight.groundColor.setHex(0x8896a8); hemiLight.intensity = 0.92;
+    // loop12-eyefix: hemi cũ (trời 0xeaf4ff xanh-trắng / đất 0x8896a8
+    // xám-xanh) làm mặt tường khuất nắng ra xám trung tính, mất hẳn
+    // sắc vàng đất của bảng màu. Hemi ấm (trời kem / đất nâu-xám)
+    // giữ sắc tường, mặt trời vẫn trắng để không ám vàng toàn cảnh.
+    hemiLight.color.setHex(0xfff3e2); hemiLight.groundColor.setHex(0x9a8d76); hemiLight.intensity = 0.92;
     if (cityResult) cityResult.waterUniforms.uNight.value = 0;
     if (cityResult) cityResult.setNightFactor(0);
   } else if (mode === 'sunset') {
     scene.background = new THREE.Color(0xdc9f76);
     (scene.fog as THREE.FogExp2).color.setHex(0xd89870);
     (scene.fog as THREE.FogExp2).density = 0.0008;
-    sunLight.color.setHex(0xff9c54); sunLight.intensity = 1.65;
-    hemiLight.color.setHex(0xffcca4); hemiLight.groundColor.setHex(0x52464c); hemiLight.intensity = 0.66;
+    // loop12-eyefix: hoàng hôn cũ nhuộm cả đường nhựa thành nâu
+    // sô-cô-la (mẫu pixel đường #6b442a) — mặt trời 0xff9c54 +
+    // hemi 0xffcca4 quá cam. Nhạt bớt cả hai + giảm cường độ để
+    // vẫn rõ hoàng hôn mà nhựa đường giữ xám ấm.
+    sunLight.color.setHex(0xffab6e); sunLight.intensity = 1.5;
+    hemiLight.color.setHex(0xffd9b8); hemiLight.groundColor.setHex(0x5a4a42); hemiLight.intensity = 0.66;
     if (cityResult) cityResult.waterUniforms.uNight.value = 0.25;
     if (cityResult) cityResult.setNightFactor(0.45);
   } else {
     scene.background = new THREE.Color(0x0b1220);
     (scene.fog as THREE.FogExp2).color.setHex(0x0d1626);
     (scene.fog as THREE.FogExp2).density = 0.0014;
-    sunLight.color.setHex(0x6b8ec2); sunLight.intensity = 0.48;
-    hemiLight.color.setHex(0x2c4062); hemiLight.groundColor.setHex(0x161b24); hemiLight.intensity = 0.38;
+    // loop12-eyefix: đêm cũ tối đến mức nhân vật gần như tàng hình
+    // (mẫu pixel đường #030917, chỉ còn vòng vàng dưới chân) — nhích
+    // mặt trời 0.48 → 0.55 và hemi 0.38 → 0.46 để đường/vỉa đọc được,
+    // đêm vẫn tối (đèn pin [F] vẫn có việc).
+    sunLight.color.setHex(0x6b8ec2); sunLight.intensity = 0.55;
+    hemiLight.color.setHex(0x2c4062); hemiLight.groundColor.setHex(0x161b24); hemiLight.intensity = 0.46;
     if (cityResult) cityResult.waterUniforms.uNight.value = 0.92;
     if (cityResult) cityResult.setNightFactor(0.95);
   }
@@ -8742,9 +8754,11 @@ async function autotestCity(): Promise<AutotestOutcome> {
   if (hvacs < 50) return atFail(`HVAC chỉ ${hvacs} (< 50)`);
   // ACES đang bật.
   if (renderer.toneMapping !== THREE.ACESFilmicToneMapping) return atFail(`toneMapping không phải ACES (đang ${renderer.toneMapping})`);
-  // Bảng màu: tường gần trắng.
+  // Bảng màu (loop12-eyefix): tường giữ sắc ấm, không gần trắng nữa —
+  // mix cũ (giữ 15% màu gốc) làm mặt tiền ra xám nhợt (#b8b8b6);
+  // nay tường giữ 95% nên phải sáng (max ≥ 0.8) mà vẫn ấm (R−B ≥ 0.1).
   const { wall } = buildingColors3D(currentMap.buildings[0], 0);
-  if (!wall.every((c) => c >= 0.8)) return atFail(`tường nhà đầu tiên không gần trắng (${wall.map((c) => c.toFixed(2)).join(',')})`);
+  if (Math.max(...wall) < 0.8 || wall[0] - wall[2] < 0.1) return atFail(`tường nhà đầu tiên không sáng/ấm (${wall.map((c) => c.toFixed(2)).join(',')})`);
   // Stucco texture trên building mesh + ngân sách draw call.
   const candidates: THREE.Mesh[] = [];
   cityResult.group.traverse((o) => {

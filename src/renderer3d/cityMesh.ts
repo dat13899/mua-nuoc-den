@@ -120,9 +120,9 @@ const WHITE01: [number, number, number] = [1, 1, 1];
 
 /**
  * 3D building colours (B1 — bảng màu Hà Nội nhìn thấy được, kiểu
- * F4map): tường trộn 85% về trắng, mái trộn 55% về trắng — không
- * vàng Pháp cổ riêng, không kính xanh cao ốc. Towers + hospitals
- * keep the near-white glass palette.
+ * F4map): tường giữ 95% màu gốc (trộn 5% về trắng), mái giữ 85%
+ * (trộn 15% về trắng) — không vàng Pháp cổ riêng, không kính xanh
+ * cao ốc. Towers + hospitals keep the near-white glass palette.
  */
 export function buildingColors3D(b: MapBuilding, idx: number): { wall: [number, number, number]; roof: [number, number, number] } {
   const u = hash01(idx);
@@ -140,8 +140,15 @@ export function buildingColors3D(b: MapBuilding, idx: number): { wall: [number, 
     };
   }
   const v = 0.96 + u * 0.04;
-  const roof = mix01(hex01(roofColorFor(b.cat, idx)), WHITE01, 0.45);
-  const wallBase = mix01(hex01(wallColorFor(b.cat, idx, 'E')), WHITE01, 0.15);
+  // loop12-eyefix: kiểm mắt thấy mái/tường nhà nhỏ ra xám nhợt
+  // (#b8b8b6, R≈G≈B) — mix01(a, b, t) = a*t + b*(1−t) nên trọng số
+  // cũ 0.45/0.15 nghĩa là mái CHỈ GIỮ 45% màu gốc (55% trắng),
+  // tường chỉ giữ 15% (85% trắng) — màu ngói đỏ/vàng đất bị giết
+  // hẳn. Đảo lại: mái giữ 85% màu gốc (trộn 15% về trắng), tường
+  // giữ 95% (trộn 5% về trắng). Tháp/hospital vẫn giữ palette
+  // trắng F4map riêng ở trên.
+  const roof = mix01(hex01(roofColorFor(b.cat, idx)), WHITE01, 0.85);
+  const wallBase = mix01(hex01(wallColorFor(b.cat, idx, 'E')), WHITE01, 0.95);
   return {
     wall: [wallBase[0] * v, wallBase[1] * v, wallBase[2] * v],
     roof,
@@ -934,10 +941,70 @@ export function planStreetDetails(map: GameMap): StreetDetails {
 
   const isPath = (t: string): boolean => t === 'footway' || t === 'path' || t === 'steps' || t === 'cycleway';
 
+  // --- lưới đoạn đường (KỂ CẢ lối đi bộ) để cắt bó vỉa khỏi mặt đường khác ---
+  // loop12-eyefix: kiểm mắt thấy dải bó vỉa nằm giữa ngã rẽ Phố Cổ
+  // (crop_slabs) — cắt theo ngã rẽ chỉ chừa (halfW + 1.2)m dọc đoạn,
+  // nhưng đường cắt ngang rộng (halfW tới 6.4m) hoặc chéo góc hẹp thì
+  // hành lang của nó còn chồm lên mép đường này xa hơn thế; probe
+  // node đếm 512–1184 dải/quận nằm trên mặt đường khác. Lưới này chỉ
+  // dùng cho bó vỉa (vạch sang đường có lưới riêng ở dưới, bỏ lối đi bộ).
+  const curbSegCell = 16;
+  const curbSegGrid = new Map<number, { ax: number; az: number; bx: number; bz: number; halfW: number }[]>();
+  const curbSegKey = (cx: number, cy: number): number => (cx + 1024) * 2048 + (cy + 1024);
+  for (const r of map.roads ?? []) {
+    const halfW = Math.max(0.9, (r.w ?? 6) * 0.5);
+    for (let i = 0; i < (r.pts?.length ?? 0) - 1; i++) {
+      const [ax, az] = r.pts[i];
+      const [bx, bz] = r.pts[i + 1];
+      const seg = { ax, az, bx, bz, halfW };
+      // Index MỌI ô bbox chạm tới (không chỉ 2 ô đầu mút như lưới
+      // vạch sang đường): đoạn dài 100m đi qua ~7 ô, chỉ index đầu
+      // mút thì điểm giữa đoạn không tra được → sót cắt.
+      const loX = Math.floor(Math.min(ax, bx) / curbSegCell), hiX = Math.floor(Math.max(ax, bx) / curbSegCell);
+      const loY = Math.floor(Math.min(az, bz) / curbSegCell), hiY = Math.floor(Math.max(az, bz) / curbSegCell);
+      for (let gx = loX; gx <= hiX; gx++) {
+        for (let gy = loY; gy <= hiY; gy++) {
+          const k = curbSegKey(gx, gy);
+          const list = curbSegGrid.get(k);
+          if (list) list.push(seg);
+          else curbSegGrid.set(k, [seg]);
+        }
+      }
+    }
+  }
+  /** Điểm (x, z) trên dải bó vỉa (chạy dọc hướng ux/uz) có nằm trên
+   *  mặt một đoạn đường KHÁC không — tức trong hành lang của đoạn đó
+   *  (dist < halfW − 0.3) mà đoạn đó không song song với dải (> 25°).
+   *  Đoạn của chính dải không bao giờ trúng: điểm cách tim nó đúng
+   *  halfW, ngoài ngưỡng halfW − 0.3. (Ngưỡng 0.3 khớp probe/check
+   *  bó-vỉa — đừng nới lỏng về 0.2: các dải sót lại đều là mẩu ~1m
+   *  nằm sát mép hành lang.) */
+  const curbOnOtherRoad = (x: number, z: number, ux: number, uz: number): boolean => {
+    const cx = Math.floor(x / curbSegCell), cy = Math.floor(z / curbSegCell);
+    // Không dùng Set chống trùng: cùng đoạn xuất hiện ở nhiều ô thì
+    // tính lại distToSegment vẫn rẻ hơn cấp phát Set mỗi điểm rà
+    // (kế hoạch rà ~10^5 điểm/quận — Set là nút thắt, xem planMs).
+    for (let gx = cx - 1; gx <= cx + 1; gx++) {
+      for (let gy = cy - 1; gy <= cy + 1; gy++) {
+        for (const s of curbSegGrid.get(curbSegKey(gx, gy)) ?? []) {
+          if (distToSegment(x, z, s.ax, s.az, s.bx, s.bz) >= s.halfW - 0.3) continue;
+          const sl = Math.hypot(s.bx - s.ax, s.bz - s.az) || 1;
+          const dot = Math.abs(ux * (s.bx - s.ax) / sl + uz * (s.bz - s.az) / sl);
+          // dot < cos(25°) ≈ 0.9063 ⟺ góc > 25° (tránh Math.acos).
+          if (dot < 0.9063) return true;
+        }
+      }
+    }
+    return false;
+  };
+
   // --- bó vỉa: dọc 2 phía đoạn đường (trừ lối đi bộ) ---
   // Mỗi ngã rẽ (kể cả chữ T giữa đoạn, không chỉ đầu đoạn) cắt một
   // khoảng trống (halfW + 1.2)m dọc đoạn để xe/người rẽ không bị bó
   // vỉa chặn; phần còn lại chia thành các dải, dải < 1m thì bỏ.
+  // loop12-eyefix: sau bước cắt theo ngã rẽ, mỗi phía còn được rà
+  // từng 0.75m (xem curbOnOtherRoad) để cắt nốt phần chồm lên mặt
+  // đường khác — xem lưới đoạn đường ở trên.
   const curbs: StreetCurb[] = [];
   // --- đầu cụt (đặt rào chắn) ---
   const deadEnds: StreetDetails['deadEnds'] = [];
@@ -985,10 +1052,39 @@ export function planStreetDetails(map: GameMap): StreetDetails {
       }
       if (1 - t0 >= 1 / len) runs.push([t0, 1]);
       for (const [r0, r1] of runs) {
-        const sx = ax + ux * r0 * len, sz = az + uz * r0 * len;
-        const ex = ax + ux * r1 * len, ez = az + uz * r1 * len;
         for (const side of [1, -1] as const) {
-          curbs.push({ x1: sx, z1: sz, x2: ex, z2: ez, side, halfW, roadY: y, topY: y + CURB_H });
+          // loop12-eyefix: rà từng 0.25m dọc dải, ở cả mép trong
+          // (halfW + 0.05) lẫn mép ngoài (halfW + 0.25) — điểm nào
+          // nằm trên mặt đường khác thì cắt bỏ đoạn đó; đoạn lành còn
+          // lại < 1m thì bỏ hẳn (cùng luật với bước cắt theo ngã rẽ ở
+          // trên). Bước rà 0.25m (không phải 0.75m): mẩu dải ~1m ở
+          // mép hành lang vẫn lọt qua lưới thưa.
+          const runLen = (r1 - r0) * len;
+          const nSteps = Math.max(1, Math.ceil(runLen / 0.25));
+          const step = runLen / nSteps;
+          const nx = -uz * side, nz = ux * side;
+          let goodStart: number | null = null;
+          const flush = (goodEnd: number): void => {
+            if (goodStart === null) return;
+            const sLen = goodEnd - goodStart;
+            if (sLen >= 1) {
+              const gsx = ax + ux * goodStart, gsz = az + uz * goodStart;
+              const gex = ax + ux * goodEnd, gez = az + uz * goodEnd;
+              curbs.push({ x1: gsx, z1: gsz, x2: gex, z2: gez, side, halfW, roadY: y, topY: y + CURB_H });
+            }
+            goodStart = null;
+          };
+          for (let k = 0; k <= nSteps; k++) {
+            const d = r0 * len + k * step;
+            // Rà cả mép trong (halfW + 0.05) lẫn mép ngoài (halfW +
+            // 0.25): chỉ rà giữa dải thì mẩu ~1m nằm sát mép hành
+            // lang vẫn lọt (probe/check rà cả hai mép).
+            const bad = curbOnOtherRoad(ax + ux * d + nx * (halfW + 0.05), az + uz * d + nz * (halfW + 0.05), ux, uz)
+              || curbOnOtherRoad(ax + ux * d + nx * (halfW + 0.25), az + uz * d + nz * (halfW + 0.25), ux, uz);
+            if (bad) flush(d - step / 2);
+            else if (goodStart === null) goodStart = Math.max(r0 * len, d - step / 2);
+          }
+          flush(r1 * len);
         }
       }
     }

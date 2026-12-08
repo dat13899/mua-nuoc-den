@@ -1127,6 +1127,17 @@ if (a1rig3d.status !== 0) {
   failed = true;
   console.log(`!! check_a1rig3d.mjs FAILED (exit ${a1rig3d.status})`);
 }
+// loop12-eyefix: kiểm mắt + sửa visual phase 2 — mái/tường giữ màu
+// gốc (xám nhợt → ngói đỏ/vàng đất), hemi ngày ấm, hoàng hôn bớt
+// cam, đêm sáng hơn một chút, ACES exposure giữ 1.15, bó vỉa không
+// còn nằm trên mặt đường khác. Fail-on-old: FAILS on master 5990a20
+// (mix cũ + hemi/hoàng hôn/đêm cũ).
+console.log('\n=== check_eyefix12.mjs ===');
+const eyefix12 = spawnSync(process.execPath, ['scripts/check_eyefix12.mjs'], { stdio: 'inherit' });
+if (eyefix12.status !== 0) {
+  failed = true;
+  console.log(`!! check_eyefix12.mjs FAILED (exit ${eyefix12.status})`);
+}
 // loop10-autosave: autosave định kỳ 20s + lưu khi ẩn/đóng tab +
 // chỉ báo HUD giờ lưu gần nhất; không đổi key/version save, không
 // hồi sinh save sau chết/thắng/chơi mới. Fail-on-old: FAILS on
