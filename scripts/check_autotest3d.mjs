@@ -34,8 +34,8 @@ if (typeof m.minutesToNextBroadcastSlot !== 'function' || typeof m.parseAutotest
 const { AUTOTEST_NAMES, BROADCAST_SLOTS, formatAutotestLine, minutesToNextBroadcastSlot, parseAutotestParam } = m;
 
 // --- 1) danh sách test ------------------------------------------------------
-assert(AUTOTEST_NAMES.length === 13, `AUTOTEST_NAMES must list 13 tests (got ${AUTOTEST_NAMES.length})`);
-for (const n of ['radio', 'e-priority', 'forage', 'bicycle', 'barter', 'lootrespawn', 'trader', 'supplydrop', 'newgame', 'door', 'dog', 'autosave', 'city']) {
+assert(AUTOTEST_NAMES.length === 14, `AUTOTEST_NAMES must list 14 tests (got ${AUTOTEST_NAMES.length})`);
+for (const n of ['radio', 'e-priority', 'forage', 'bicycle', 'barter', 'lootrespawn', 'trader', 'supplydrop', 'newgame', 'door', 'dog', 'autosave', 'city', 'streets']) {
   assert(AUTOTEST_NAMES.includes(n), `AUTOTEST_NAMES must include '${n}'`);
 }
 assert(new Set(AUTOTEST_NAMES).size === AUTOTEST_NAMES.length, 'AUTOTEST_NAMES must not contain duplicates');
@@ -56,13 +56,13 @@ assert(minutesToNextBroadcastSlot(8 * 60 + 30.7) === 210, 'fractional minutes mu
 
 // --- 3) parseAutotestParam ---------------------------------------------------
 assert(parseAutotestParam('?debug=1') === null, 'no autotest param -> null (do not run)');
-assert(parseAutotestParam('?debug=1&autotest=all') !== null && parseAutotestParam('?debug=1&autotest=all').length === 13, "'all' -> all 13 tests");
+assert(parseAutotestParam('?debug=1&autotest=all') !== null && parseAutotestParam('?debug=1&autotest=all').length === 14, "'all' -> all 14 tests");
 assert(JSON.stringify(parseAutotestParam('?debug=1&autotest=all')) === JSON.stringify([...AUTOTEST_NAMES]), "'all' must return AUTOTEST_NAMES in order");
 assert(JSON.stringify(parseAutotestParam('?autotest=radio')) === JSON.stringify(['radio']), 'single name -> [name]');
 assert(JSON.stringify(parseAutotestParam('?autotest=radio,door')) === JSON.stringify(['radio', 'door']), 'comma list -> names in order');
 assert(JSON.stringify(parseAutotestParam('?autotest= radio , door ')) === JSON.stringify(['radio', 'door']), 'names must be trimmed');
 assert(JSON.stringify(parseAutotestParam('?autotest=nope')) === JSON.stringify(['nope']), 'unknown name must be kept (harness reports FAIL for it)');
-assert(parseAutotestParam('?autotest=') !== null && parseAutotestParam('?autotest=').length === 13, 'empty autotest value -> all tests');
+assert(parseAutotestParam('?autotest=') !== null && parseAutotestParam('?autotest=').length === 14, 'empty autotest value -> all tests');
 
 // --- 4) formatAutotestLine ---------------------------------------------------
 assert(formatAutotestLine('radio', true) === 'AUTOTEST radio: PASS', 'PASS line must be exactly "AUTOTEST <name>: PASS"');
@@ -82,11 +82,24 @@ assert(main.includes("el.id = 'autotest-result'"), 'result div must carry id aut
 for (const n of AUTOTEST_NAMES) {
   assert(main.includes(`${n}: autotest`) || main.includes(`'${n}': autotest`), `AUTOTESTS record must register '${n}'`);
 }
-assert(count(main, 'async function autotest') >= 11, 'all 11 autotest functions must exist in main3d.ts');
+assert(count(main, 'async function autotest') >= 12, 'all 12 autotest functions must exist in main3d.ts');
 assert(main.includes('function autotestFreshStart'), 'each test must start from a fresh save (autotestFreshStart)');
 assert(main.includes('function autotestCleanup'), 'each test must clean up after itself (autotestCleanup)');
 assert(main.includes('startNewCharacterRun()'), 'fresh start must use the real new-character reset');
 assert(main.includes('debugGod = true') && main.includes('debugFreezeZombies = true'), 'fresh start must enable god mode + freeze zombies');
+
+// --- 5b) B2 streets autotest: dùng đúng plan + mesh thật ---
+assert(main.includes('planStreetDetails'), 'streets test must use the real planStreetDetails');
+assert(main.includes('planCityDetails'), 'streets test must use the real planCityDetails (lakeside trees)');
+assert(main.includes('async function autotestStreets'), 'main3d must define autotestStreets');
+{
+  const stIdx = main.indexOf('async function autotestStreets');
+  const stBody = stIdx > 0 ? main.slice(stIdx, stIdx + 6000) : '';
+  assert(stBody.includes("mesh.name === 'b2-road'"), 'streets test must read the depressed road surface from the scene mesh (b2-road)');
+  assert(stBody.includes("mesh.name === 'b2-curb'"), 'streets test must read the 17cm curb from the scene mesh (b2-curb)');
+  assert(stBody.includes('PHOENIX_RED'), 'streets test must assert phoenix-red lakeside trees');
+  assert(stBody.includes('drawCallsEst'), 'streets test must assert the draw-call budget');
+}
 
 // --- 6) tua nhanh debug ------------------------------------------------------
 assert(main.includes('let debugClockSpeed = 1'), 'debug clock speed must start at 1x');

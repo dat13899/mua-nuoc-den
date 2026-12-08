@@ -13,7 +13,7 @@ import { DOOR_REACH, distToBoundary, distToDoorOpening, isFurnitureBlocked, isWa
 import { MAP_FINGERPRINT, checkMapFp } from '../mapFingerprint';
 import { insideAnyWater } from '../zombies';
 import { ZONES, findZonePortals, type ZoneId } from '../zones';
-import { buildCity3D, buildingColors3D, planCityDetails, type City3DBuildResult } from './cityMesh';
+import { buildCity3D, buildingColors3D, planCityDetails, planStreetDetails, CURB_H, PHOENIX_RED, ROAD_DROP, type City3DBuildResult } from './cityMesh';
 import { FURN_LABEL_VI, Interior3DManager, buildingDisplayName } from './interior3d';
 import { containerLootStatus, openContainerLoot, parseContainerLoot, parseLootedDays, stampContainerLooted } from './loot3d';
 import {
@@ -8284,6 +8284,74 @@ async function autotestCity(): Promise<AutotestOutcome> {
   if (cityResult.stats.drawCallsEst > 21) return atFail(`drawCallsEst ${cityResult.stats.drawCallsEst} > 21`);
   return atOk(`ban công ${plan.balconies.length}, mái hiên ${plan.awnings.length}, biển ${plan.signs.length}, parapet ${plan.parapets.length}, mái dốc ${plan.slopedRoofs.length}, khối mái ${plan.roofBoxes.length} (bồn ${tanks}, HVAC ${hvacs}), ACES bật, stucco có map, tris=${cityResult.stats.triangles} drawCalls=${cityResult.stats.drawCallsEst}`);
 }
+// B2 streets: lòng đường thụt + bó vỉa 17cm + lan can hồ + phượng đỏ +
+// cột đèn — đọc số đo thật từ plan + mesh trong scene (không assert
+// bằng mắt). Chạy ở Hồ Hoàng Cầu (fresh start) nên hồ lớn luôn có.
+async function autotestStreets(): Promise<AutotestOutcome> {
+  const map = currentMap;
+  if (!map) return atFail('không có map đang load');
+  if (!cityResult) return atFail('không có cityResult (chưa buildCity3D)');
+  const plan = planStreetDetails(map);
+  // 1) Lòng đường đã thụt đúng ROAD_DROP so với mặt đường cũ.
+  if (Math.abs(plan.roadY.major - (0.16 - ROAD_DROP)) > 1e-9) return atFail(`mặt đường lớn y=${plan.roadY.major}, mong đợi ${0.16 - ROAD_DROP}`);
+  if (Math.abs(plan.roadY.minor - (0.13 - ROAD_DROP)) > 1e-9) return atFail(`mặt đường thường y=${plan.roadY.minor}, mong đợi ${0.13 - ROAD_DROP}`);
+  if (Math.abs(plan.roadY.path - (0.10 - ROAD_DROP)) > 1e-9) return atFail(`mặt lối đi y=${plan.roadY.path}, mong đợi ${0.10 - ROAD_DROP}`);
+  if (plan.curbs.length < 100) return atFail(`chỉ có ${plan.curbs.length} dải bó vỉa (< 100)`);
+  if (!plan.curbs.every((c) => Math.abs((c.topY - c.roadY) - CURB_H) < 1e-9)) return atFail('có dải bó vỉa cao khác 17cm tính từ mặt đường');
+  // 2) Trong scene: mesh đường có đỉnh tối đa đúng 0.115 (đường lớn cũ
+  // 0.16 phải biến mất), mesh bó vỉa có đỉnh >= 0.255 (đường thường
+  // 0.085 + 0.17), mesh đồ đường phố có mặt.
+  let roadMesh: THREE.Mesh | null = null;
+  let curbMesh: THREE.Mesh | null = null;
+  let streetMesh: THREE.Mesh | null = null;
+  cityResult.group.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    if (mesh.name === 'b2-road') roadMesh = mesh;
+    if (mesh.name === 'b2-curb') curbMesh = mesh;
+    if (mesh.name === 'b2-streetprops') streetMesh = mesh;
+  });
+  if (!roadMesh) return atFail('không tìm thấy mesh đường (b2-road) trong scene');
+  if (!curbMesh) return atFail('không tìm thấy mesh bó vỉa (b2-curb) trong scene');
+  if (!streetMesh) return atFail('không tìm thấy mesh đồ đường phố (b2-streetprops) trong scene');
+  // TS không thấy phép gán trong closure traverse nên phải giữ lại
+  // vào biến cục bộ (không thì roadMesh/curbMesh bị narrow thành never).
+  const rm: THREE.Mesh = roadMesh;
+  const cm: THREE.Mesh = curbMesh;
+  const sm: THREE.Mesh = streetMesh;
+  const maxY = (mesh: THREE.Mesh): number => {
+    const pos = (mesh.geometry.getAttribute('position') as THREE.BufferAttribute).array as Float32Array;
+    let m = -Infinity;
+    for (let i = 1; i < pos.length; i += 3) if (pos[i] > m) m = pos[i];
+    return m;
+  };
+  const roadMaxY = maxY(rm);
+  if (roadMaxY > 0.12) return atFail(`mesh đường vẫn có đỉnh y=${roadMaxY.toFixed(3)} (> 0.12 — lòng đường chưa thụt)`);
+  const curbMaxY = maxY(cm);
+  if (curbMaxY < 0.25) return atFail(`mesh bó vỉa cao nhất y=${curbMaxY.toFixed(3)} (< 0.25 — thiếu bó vỉa 17cm)`);
+  const streetVerts = (sm.geometry.getAttribute('position') as THREE.BufferAttribute).count;
+  if (streetVerts <= 0) return atFail('mesh đồ đường phố rỗng (thiếu lan can / đèn / ghế)');
+  // 3) Lan can hồ / phượng đỏ / cột đèn trong plan.
+  if (plan.railings.length < 20) return atFail(`chỉ có ${plan.railings.length} đoạn lan can hồ (< 20)`);
+  if (plan.crosswalks.length < 5) return atFail(`chỉ có ${plan.crosswalks.length} vạch sang đường (< 5)`);
+  const city = planCityDetails(map);
+  const lakeTrees = city.trees.filter((t) => t.source === 'lake');
+  const redTrees = lakeTrees.filter((t) => t.color === PHOENIX_RED).length;
+  if (lakeTrees.length < 5) return atFail(`chỉ có ${lakeTrees.length} cây ven hồ (< 5)`);
+  if (redTrees === 0) return atFail('không có cây phượng đỏ nào ven hồ');
+  const lamps = plan.props.filter((p) => p.kind === 'lamp').length;
+  const benches = plan.props.filter((p) => p.kind === 'bench').length;
+  const bins = plan.props.filter((p) => p.kind === 'bin').length;
+  const cabinets = plan.props.filter((p) => p.kind === 'cabinet').length;
+  const barriers = plan.props.filter((p) => p.kind === 'barrier').length;
+  if (lamps < 10) return atFail(`chỉ có ${lamps} cột đèn (< 10)`);
+  if (benches < 3) return atFail(`chỉ có ${benches} ghế đá (< 3)`);
+  if (bins < 1) return atFail('không có thùng rác nào');
+  if (cabinets < 1) return atFail('không có tủ điện nào');
+  // 4) Ngân sách draw call: B2 chỉ được +1 (trần 21).
+  if (cityResult.stats.drawCallsEst > 21) return atFail(`drawCallsEst ${cityResult.stats.drawCallsEst} > 21`);
+  return atOk(`đường thụt ${ROAD_DROP}m (lớn ${plan.roadY.major}/thường ${plan.roadY.minor}/lối ${plan.roadY.path}), bó vỉa ${plan.curbs.length} dải cao 17cm (đỉnh mesh ${curbMaxY.toFixed(2)}), lan can ${plan.railings.length} đoạn, vạch ${plan.crosswalks.length}, phượng đỏ ${redTrees}/${lakeTrees.length} cây hồ, đèn ${lamps} / ghế ${benches} / thùng ${bins} / tủ ${cabinets} / rào ${barriers}, drawCalls ${cityResult.stats.drawCallsEst}`);
+}
 
 // --- Runner -----------------------------------------------------------------
 
@@ -8301,6 +8369,7 @@ const AUTOTESTS: Record<string, () => Promise<AutotestOutcome>> = {
   dog: autotestDog,
   autosave: autotestAutosave,
   city: autotestCity,
+  streets: autotestStreets,
 };
 
 async function runAutotest(param: string): Promise<void> {

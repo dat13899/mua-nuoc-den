@@ -29,6 +29,8 @@ export interface City3DBuildResult {
   streetSigns: StreetSign[];
   /** Giải phóng CanvasTexture của biển (gọi khi loadZone dỡ group cũ). */
   disposeStreetSigns: () => void;
+  /** B2 — plan đường phố / bờ hồ của quận đang build (curb, vạch, lan can, đồ). */
+  street: StreetDetails;
 }
 
 class GeomBuilder {
@@ -37,9 +39,14 @@ class GeomBuilder {
   col: number[] = [];
   uv: number[] = [];
 
+  /** True once any pushed primitive carried UVs (explicit uvs or the
+   *  planar default below — a material with `map` never hits a missing
+   *  attribute). */
+  hasUV = false;
+
   /** Planar UV by dominant normal (~0.35/m, stucco tile repeats every
-   * ~2.9m): walls map (along-wall, up), roofs map (x, z). Every vertex
-   * gets one, so a material with `map` never hits a missing attribute. */
+   * ~2.9m): walls map (along-wall, up), roofs map (x, z). Default for
+   *  every triangle that does not pass explicit `uvs` (B2 asphalt). */
   private pushUv(x: number, y: number, z: number, nx: number, ny: number, nz: number): void {
     const s = 0.35;
     if (Math.abs(ny) > 0.5) this.uv.push(x * s, z * s);
@@ -56,13 +63,18 @@ class GeomBuilder {
     ra = r, ga = g, ba = b,
     rb = r, gb = g, bb = b,
     rc = r, gc = g, bc = b,
+    uvs?: [number, number, number, number, number, number],
   ): void {
     this.pos.push(ax, ay, az, bx, by, bz, cx, cy, cz);
     this.norm.push(nx, ny, nz, nx, ny, nz, nx, ny, nz);
     this.col.push(ra, ga, ba, rb, gb, bb, rc, gc, bc);
-    this.pushUv(ax, ay, az, nx, ny, nz);
-    this.pushUv(bx, by, bz, nx, ny, nz);
-    this.pushUv(cx, cy, cz, nx, ny, nz);
+    if (uvs) { this.hasUV = true; this.uv.push(...uvs); }
+    else {
+      this.pushUv(ax, ay, az, nx, ny, nz);
+      this.pushUv(bx, by, bz, nx, ny, nz);
+      this.pushUv(cx, cy, cz, nx, ny, nz);
+      this.hasUV = true;
+    }
   }
 
   pushQuad(
@@ -73,10 +85,11 @@ class GeomBuilder {
     nx: number, ny: number, nz: number,
     rBot: number, gBot: number, bBot: number,
     rTop = rBot, gTop = gBot, bTop = bBot,
+    uvs?: [number, number, number, number, number, number, number, number],
   ): void {
     // a,b = bottom; c,d = top (CCW)
-    this.pushTri(ax, ay, az, bx, by, bz, cx, cy, cz, nx, ny, nz, 0, 0, 0, rBot, gBot, bBot, rBot, gBot, bBot, rTop, gTop, bTop);
-    this.pushTri(ax, ay, az, cx, cy, cz, dx, dy, dz, nx, ny, nz, 0, 0, 0, rBot, gBot, bBot, rTop, gTop, bTop, rTop, gTop, bTop);
+    this.pushTri(ax, ay, az, bx, by, bz, cx, cy, cz, nx, ny, nz, 0, 0, 0, rBot, gBot, bBot, rBot, gBot, bBot, rTop, gTop, bTop, uvs ? [uvs[0], uvs[1], uvs[2], uvs[3], uvs[4], uvs[5]] : undefined);
+    this.pushTri(ax, ay, az, cx, cy, cz, dx, dy, dz, nx, ny, nz, 0, 0, 0, rBot, gBot, bBot, rTop, gTop, bTop, rTop, gTop, bTop, uvs ? [uvs[0], uvs[1], uvs[4], uvs[5], uvs[6], uvs[7]] : undefined);
   }
 
   toGeometry(): THREE.BufferGeometry {
@@ -84,7 +97,7 @@ class GeomBuilder {
     geom.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
     geom.setAttribute('normal', new THREE.Float32BufferAttribute(this.norm, 3));
     geom.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
-    geom.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
+    if (this.hasUV) geom.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
     geom.computeBoundingSphere();
     return geom;
   }
@@ -210,7 +223,7 @@ export interface CityTreeSpot {
   x: number; z: number;
   scale: number;
   color: number;
-  source: 'park' | 'scatter';
+  source: 'park' | 'scatter' | 'lake';
 }
 
 /** B1 — ban công tầng trên (mặt tiền phố): sàn nhô ra + lan can. */
@@ -406,6 +419,26 @@ class RoadGrid {
     }
     return false;
   }
+
+  /** True when a road segment passes within d metres. Unlike
+   * nearestDist this search is BOUNDED (rings only up to ceil(d/cell))
+   * — nearestDist quét vòng mở rộng tới khi gặp đường gần nhất, gọi
+   * hàng nghìn lần (lan can ven hồ) sẽ chậm tới hàng chục giây. */
+  nearWithin(x: number, z: number, d: number): boolean {
+    const cx = Math.floor(x / this.cell), cy = Math.floor(z / this.cell);
+    const R = Math.max(0, Math.ceil(d / this.cell));
+    for (let r = 0; r <= R; r++) {
+      for (let gx = cx - r; gx <= cx + r; gx++) {
+        for (let gy = cy - r; gy <= cy + r; gy++) {
+          if (r > 0 && Math.abs(gx - cx) < r && Math.abs(gy - cy) < r) continue;
+          for (const s of this.cellSegs(gx, gy)) {
+            if (distToSegment(x, z, s.x1, s.z1, s.x2, s.z2) < d) return true;
+          }
+        }
+      }
+    }
+    return false;
+  }
 }
 
 /** Coarse spatial grid over building footprints (same idea as BLD_CELL). */
@@ -439,6 +472,9 @@ class BuildingGrid {
 }
 
 const CANOPY_COLORS = [0x4a6a3a, 0x3f5f33, 0x55703f, 0x46663a];
+/** Hoa phượng đỏ — chỉ cây ven hồ (B2), KHÔNG lẫn vào CANOPY_COLORS
+ *  (cây park/scatter vẫn chỉ xanh). */
+export const PHOENIX_RED = 0xc23b2a;
 
 export function planCityDetails(map: GameMap): CityDetails {
   const windows: CityWindow[] = [];
@@ -637,11 +673,81 @@ export function planCityDetails(map: GameMap): CityDetails {
       trees.push({ x: tx, z: tz, scale, color: CANOPY_COLORS[Math.floor(hash01(trees.length * 5 + 7) * CANOPY_COLORS.length)], source: 'park' });
     }
   }
+  // Lưới khoảng cách cây (dùng chung cho cây hồ + scatter): cây mới
+  // phải cách mọi cây đã đặt >= 6m.
+  const bGrid = new BuildingGrid(map);
+  const placed = new Map<number, [number, number][]>();
+  const pkey = (gx: number, gy: number): number => (gx + 1024) * 2048 + (gy + 1024);
+  const addPlaced = (x: number, z: number): void => {
+    const gx = Math.floor(x / 6), gy = Math.floor(z / 6);
+    const list = placed.get(pkey(gx, gy));
+    if (list) list.push([x, z]);
+    else placed.set(pkey(gx, gy), [[x, z]]);
+  };
+  const nearPlaced = (x: number, z: number, d: number): boolean => {
+    const gx = Math.floor(x / 6), gy = Math.floor(z / 6);
+    for (let ax = gx - 1; ax <= gx + 1; ax++) {
+      for (let ay = gy - 1; ay <= gy + 1; ay++) {
+        for (const [px, pz] of placed.get(pkey(ax, ay)) ?? []) {
+          if (Math.hypot(px - x, pz - z) < d) return true;
+        }
+      }
+    }
+    return false;
+  };
+  // Seed lưới bằng cây park để cây hồ/scatter không đè lên tán park.
+  for (const t of trees) addPlaced(t.x, t.z);
+  // B2 — hàng cây ven hồ: dọc mép hồ lớn (bbox >= 3000 m2), cách mép
+  // nước 3m về phía bờ, bước ~8m, không trong nhà/nước, không sát
+  // đường, cách nhau >= 6m. ~50% nở hoa phượng đỏ (mùa hè), còn lại
+  // xanh như cây thường. Tối đa 120 cây/quận.
+  let lakeTrees = 0;
+  for (const w of map.water ?? []) {
+    if (lakeTrees >= 120) break;
+    const wRing = w.poly;
+    if (wRing.length < 3) continue;
+    const ring = wRing[0][0] === wRing[wRing.length - 1][0] && wRing[0][1] === wRing[wRing.length - 1][1]
+      ? wRing.slice(0, -1)
+      : wRing;
+    const bb = polyBBox(ring);
+    if ((bb.maxX - bb.minX) * (bb.maxY - bb.minY) < 3000) continue;
+    // Loại sông (bbox >= 600000 m2 — sông Hồng bbox ~30 km2, chu vi
+    // ~26km — cùng ngưỡng lakeCenter đã dùng): cây hồ chỉ trồng
+    // quanh hồ trong quận, không dọc sông ngoài vùng chơi.
+    if ((bb.maxX - bb.minX) * (bb.maxY - bb.minY) >= 600000) continue;
+    const c = polyCentroid(ring);
+    for (let i = 0; i < ring.length && lakeTrees < 120; i++) {
+      const [x1, z1] = ring[i];
+      const [x2, z2] = ring[(i + 1) % ring.length];
+      const len = Math.hypot(x2 - x1, z2 - z1);
+      const steps = Math.max(1, Math.floor(len / 8));
+      for (let s = 0; s < steps && lakeTrees < 120; s++) {
+        const t = (s + 0.5) / steps;
+        const ex = x1 + (x2 - x1) * t, ez = z1 + (z2 - z1) * t;
+        let ox = ex - c.x, oz = ez - c.y;
+        const ol = Math.hypot(ox, oz) || 1;
+        ox /= ol; oz /= ol;
+        const tx = ex + ox * 3, tz = ez + oz * 3;
+        if (insideAnyWater(map, tx, tz)) continue;
+        if (bGrid.insideAny(tx, tz)) continue;
+        if (roadGrid.nearRoad(tx, tz)) continue;
+        if (nearPlaced(tx, tz, 6)) continue;
+        addPlaced(tx, tz);
+        lakeTrees++;
+        const h = hash01(Math.floor(tx) * 7 + Math.floor(tz) * 13 + 5);
+        trees.push({
+          x: tx, z: tz,
+          scale: 0.8 + hash01(Math.floor(tx) * 3 + Math.floor(tz) * 11 + 9) * 0.6,
+          color: h < 0.5 ? PHOENIX_RED : CANOPY_COLORS[Math.floor(h * 2) % CANOPY_COLORS.length],
+          source: 'lake',
+        });
+      }
+    }
+  }
   // Street scatter (grid-accelerated so zone load stays fast: the naive
   // 2D scatterTrees costs 0.6-2.7s here because insideAnyBuilding is O(n)
   // per probe; the building/road grids make each probe O(nearby)).
   {
-    const bGrid = new BuildingGrid(map);
     const rnd = mulberry32(20261210);
     const xs = map.buildings.flatMap((b) => b.poly.map((p) => p[0]));
     const ys = map.buildings.flatMap((b) => b.poly.map((p) => p[1]));
@@ -651,27 +757,6 @@ export function planCityDetails(map: GameMap): CityDetails {
     for (const b of map.buildings) for (const [px, py] of b.poly) { ccx += px; ccy += py; cn++; }
     ccx /= cn; ccy /= cn;
     const target = cityScatterTarget(map);
-    const placed = new Map<number, [number, number][]>();
-    const pkey = (gx: number, gy: number): number => (gx + 1024) * 2048 + (gy + 1024);
-    // Seed the spacing grid with the park trees so a scattered tree never
-    // lands on top of a park canopy.
-    for (const t of trees) {
-      const gx = Math.floor(t.x / 6), gy = Math.floor(t.z / 6);
-      const list = placed.get(pkey(gx, gy));
-      if (list) list.push([t.x, t.z]);
-      else placed.set(pkey(gx, gy), [[t.x, t.z]]);
-    }
-    const nearPlaced = (x: number, z: number, d: number): boolean => {
-      const gx = Math.floor(x / 6), gy = Math.floor(z / 6);
-      for (let ax = gx - 1; ax <= gx + 1; ax++) {
-        for (let ay = gy - 1; ay <= gy + 1; ay++) {
-          for (const [px, pz] of placed.get(pkey(ax, ay)) ?? []) {
-            if (Math.hypot(px - x, pz - z) < d) return true;
-          }
-        }
-      }
-      return false;
-    };
     let tries = 0;
     let scattered = 0;
     while (scattered < target && tries < target * 40) {
@@ -682,10 +767,7 @@ export function planCityDetails(map: GameMap): CityDetails {
       if (bGrid.insideAny(x, y) || insideAnyWater(map, x, y)) continue;
       if (roadGrid.nearRoad(x, y)) continue;
       if (nearPlaced(x, y, 6)) continue;
-      const gx = Math.floor(x / 6), gy = Math.floor(y / 6);
-      const list = placed.get(pkey(gx, gy));
-      if (list) list.push([x, y]);
-      else placed.set(pkey(gx, gy), [[x, y]]);
+      addPlaced(x, y);
       scattered++;
       trees.push({
         x, z: y,
@@ -697,6 +779,528 @@ export function planCityDetails(map: GameMap): CityDetails {
   }
 
   return { windows, litWindows, doors, trees, balconies, awnings, signs, parapets, slopedRoofs, roofBoxes };
+}
+
+// --- B2 streets / lakeside (plan thuần, không THREE) -------------------------
+// Lòng đường thụt + bó vỉa + vạch sang đường + lan can hồ + đồ đường phố.
+// Mọi số đo theo plan (1 đơn vị = 1m).
+
+/** Lòng đường hạ đúng 0.045m so với mặt đường cũ (0.16 / 0.13 / 0.10). */
+export const ROAD_DROP = 0.045;
+/** Bó vỉa cao 17cm, tính từ mặt đường đã hạ (đỉnh = mặt đường + 0.17). */
+export const CURB_H = 0.17;
+/** Bề rộng dải bó vỉa (tính từ mép đường ra ngoài). */
+export const CURB_W = 0.3;
+/** Mặt đường sau khi hạ (m): đường lớn 0.115, đường thường 0.085, lối đi 0.055. */
+export const ROAD_Y = { major: 0.115, minor: 0.085, path: 0.055 } as const;
+/** Mặt đường cũ (trước B2) — chỉ để đối chiếu trong check/autotest. */
+export const ROAD_Y_OLD = { major: 0.16, minor: 0.13, path: 0.10 } as const;
+
+export function roadSurfaceY(type: string): number {
+  if (type === 'primary' || type === 'secondary' || type === 'trunk' || type === 'tertiary') return ROAD_Y.major;
+  if (type === 'footway' || type === 'path' || type === 'steps' || type === 'cycleway') return ROAD_Y.path;
+  return ROAD_Y.minor;
+}
+
+/** Một dải bó vỉa dọc một phía của một đoạn đường (đã trừ khoảng trống ở ngã rẽ). */
+export interface StreetCurb {
+  x1: number; z1: number; x2: number; z2: number;
+  /** +1 = phía trái hướng đi của đoạn, -1 = phía phải. */
+  side: 1 | -1;
+  /** Nửa bề rộng đường (m) — mép đường = tim + side * halfW. */
+  halfW: number;
+  /** y mặt đường đã hạ tại đoạn này. */
+  roadY: number;
+  /** y đỉnh bó vỉa = roadY + CURB_H. */
+  topY: number;
+}
+
+/** Vạch sang đường (ngựa vằn) tại một ngã rẽ. */
+export interface StreetCrosswalk {
+  x: number; z: number;
+  /** Hướng dọc đường (đơn vị). */
+  ux: number; uz: number;
+  /** Bề rộng đường (m) — vạch kẻ ngang hết bề rộng. */
+  w: number;
+  roadY: number;
+}
+
+/** Một đoạn lan can ven hồ (2 thanh ngang + cọc). */
+export interface StreetRailing {
+  x1: number; z1: number; x2: number; z2: number;
+  /** y 2 thanh ngang. */
+  y1: number; y2: number;
+}
+
+/** Đồ đường phố: cột đèn / ghế đá / thùng rác / tủ điện / rào chắn. */
+export interface StreetProp {
+  kind: 'lamp' | 'bench' | 'bin' | 'cabinet' | 'barrier';
+  x: number; z: number;
+  /** Hướng mặt ra (đơn vị): đèn -> phía đường, ghế -> phía hồ, rào -> dọc đường. */
+  ux: number; uz: number;
+  /** Bề rộng đường tại vị trí đặt (chỉ rào chắn dùng). */
+  w: number;
+}
+
+export interface StreetDetails {
+  /** Ngã rẽ (điểm giao ≥ 2 đường) — bó vỉa thụt và vạch sang đường neo vào đây. */
+  junctions: { x: number; z: number }[];
+  /** Đầu cụt (điểm cuối đường không giao đường khác) — đặt rào chắn. */
+  deadEnds: { x: number; z: number; ux: number; uz: number; w: number }[];
+  curbs: StreetCurb[];
+  crosswalks: StreetCrosswalk[];
+  railings: StreetRailing[];
+  props: StreetProp[];
+  roadY: typeof ROAD_Y;
+}
+
+/**
+ * Tính ngã rẽ bằng lưới: một đỉnh đường là ngã rẽ khi trong vòng 2m có
+ * đỉnh của một đường KHÁC. O(đỉnh × lân cận) nhờ lưới 4m.
+ */
+function findJunctions(map: GameMap): { x: number; z: number }[] {
+  const cell = 4;
+  const grid = new Map<number, { x: number; z: number; road: number }[]>();
+  const key = (cx: number, cy: number): number => (cx + 4096) * 8192 + (cy + 4096);
+  const vtx: { x: number; z: number; road: number }[] = [];
+  (map.roads ?? []).forEach((r, ri) => {
+    for (const [x, z] of r.pts) {
+      vtx.push({ x, z, road: ri });
+      const k = key(Math.floor(x / cell), Math.floor(z / cell));
+      const list = grid.get(k);
+      if (list) list.push({ x, z, road: ri });
+      else grid.set(k, [{ x, z, road: ri }]);
+    }
+  });
+  const junctions: { x: number; z: number }[] = [];
+  const jGrid = new Map<number, { x: number; z: number }[]>();
+  const jKey = (cx: number, cy: number): number => (cx + 4096) * 8192 + (cy + 4096);
+  for (const v of vtx) {
+    const cx = Math.floor(v.x / cell), cy = Math.floor(v.z / cell);
+    let isJ = false;
+    for (let gx = cx - 1; gx <= cx + 1 && !isJ; gx++) {
+      for (let gy = cy - 1; gy <= cy + 1 && !isJ; gy++) {
+        for (const o of grid.get(key(gx, gy)) ?? []) {
+          if (o.road !== v.road && Math.hypot(o.x - v.x, o.z - v.z) < 2) { isJ = true; break; }
+        }
+      }
+    }
+    if (!isJ) continue;
+    // Gộp các đỉnh kề của cùng một ngã rẽ (cách nhau < 2m) thành 1 điểm.
+    const jcx = Math.floor(v.x / 2), jcy = Math.floor(v.z / 2);
+    let dup = false;
+    for (let gx = jcx - 1; gx <= jcx + 1 && !dup; gx++) {
+      for (let gy = jcy - 1; gy <= jcy + 1 && !dup; gy++) {
+        for (const j of jGrid.get(jKey(gx, gy)) ?? []) {
+          if (Math.hypot(j.x - v.x, j.z - v.z) < 2) { dup = true; break; }
+        }
+      }
+    }
+    if (dup) continue;
+    junctions.push({ x: v.x, z: v.z });
+    const k = jKey(jcx, jcy);
+    const list = jGrid.get(k);
+    if (list) list.push({ x: v.x, z: v.z });
+    else jGrid.set(k, [{ x: v.x, z: v.z }]);
+  }
+  return junctions;
+}
+
+export function planStreetDetails(map: GameMap): StreetDetails {
+  const roadGrid = new RoadGrid(map.roads);
+  const bGrid = new BuildingGrid(map);
+  const junctions = findJunctions(map);
+  // Lưới ngã rẽ để tra nhanh khi cắt bó vỉa / đặt vạch.
+  const jCell = 8;
+  const jGrid = new Map<number, { x: number; z: number }[]>();
+  const jKey = (cx: number, cy: number): number => (cx + 1024) * 2048 + (cy + 1024);
+  for (const j of junctions) {
+    const k = jKey(Math.floor(j.x / jCell), Math.floor(j.z / jCell));
+    const list = jGrid.get(k);
+    if (list) list.push(j);
+    else jGrid.set(k, [j]);
+  }
+  const nearJunction = (x: number, z: number, d: number): boolean => {
+    const cx = Math.floor(x / jCell), cy = Math.floor(z / jCell);
+    for (let gx = cx - 1; gx <= cx + 1; gx++) {
+      for (let gy = cy - 1; gy <= cy + 1; gy++) {
+        for (const j of jGrid.get(jKey(gx, gy)) ?? []) {
+          if (Math.hypot(j.x - x, j.z - z) < d) return true;
+        }
+      }
+    }
+    return false;
+  };
+
+  const isPath = (t: string): boolean => t === 'footway' || t === 'path' || t === 'steps' || t === 'cycleway';
+
+  // --- bó vỉa: dọc 2 phía đoạn đường (trừ lối đi bộ) ---
+  // Mỗi ngã rẽ (kể cả chữ T giữa đoạn, không chỉ đầu đoạn) cắt một
+  // khoảng trống (halfW + 1.2)m dọc đoạn để xe/người rẽ không bị bó
+  // vỉa chặn; phần còn lại chia thành các dải, dải < 1m thì bỏ.
+  const curbs: StreetCurb[] = [];
+  // --- đầu cụt (đặt rào chắn) ---
+  const deadEnds: StreetDetails['deadEnds'] = [];
+  for (const r of map.roads ?? []) {
+    if (isPath(r.type)) continue;
+    const halfW = Math.max(0.9, r.w * 0.5);
+    const y = roadSurfaceY(r.type);
+    for (let i = 0; i < r.pts.length - 1; i++) {
+      const [ax, az] = r.pts[i];
+      const [bx, bz] = r.pts[i + 1];
+      const dx = bx - ax, dz = bz - az;
+      const len = Math.hypot(dx, dz);
+      if (len < 1) continue;
+      const ux = dx / len, uz = dz / len;
+      // Ngã rẽ gần đoạn này (lưới 8m quét theo bbox đoạn).
+      const gaps: [number, number][] = [];
+      const loX = Math.floor((Math.min(ax, bx) - halfW - 3) / jCell), hiX = Math.floor((Math.max(ax, bx) + halfW + 3) / jCell);
+      const loY = Math.floor((Math.min(az, bz) - halfW - 3) / jCell), hiY = Math.floor((Math.max(az, bz) + halfW + 3) / jCell);
+      const seenJ = new Set<object>();
+      for (let gx = loX; gx <= hiX; gx++) {
+        for (let gy = loY; gy <= hiY; gy++) {
+          for (const j of jGrid.get(jKey(gx, gy)) ?? []) {
+            if (seenJ.has(j)) continue;
+            seenJ.add(j);
+            if (distToSegment(j.x, j.z, ax, az, bx, bz) > halfW + 2.5) continue;
+            const t = Math.max(0, Math.min(1, ((j.x - ax) * dx + (j.z - az) * dz) / (len * len)));
+            const th = (halfW + 1.2) / len;
+            gaps.push([Math.max(0, t - th), Math.min(1, t + th)]);
+          }
+        }
+      }
+      gaps.sort((a, b) => a[0] - b[0]);
+      const merged: [number, number][] = [];
+      for (const g of gaps) {
+        const last = merged[merged.length - 1];
+        if (last && g[0] <= last[1]) last[1] = Math.max(last[1], g[1]);
+        else merged.push([g[0], g[1]]);
+      }
+      // Phần bù của các khoảng trống = các dải bó vỉa.
+      let t0 = 0;
+      const runs: [number, number][] = [];
+      for (const [g0, g1] of merged) {
+        if (g0 - t0 >= 1 / len) runs.push([t0, g0]);
+        t0 = Math.max(t0, g1);
+      }
+      if (1 - t0 >= 1 / len) runs.push([t0, 1]);
+      for (const [r0, r1] of runs) {
+        const sx = ax + ux * r0 * len, sz = az + uz * r0 * len;
+        const ex = ax + ux * r1 * len, ez = az + uz * r1 * len;
+        for (const side of [1, -1] as const) {
+          curbs.push({ x1: sx, z1: sz, x2: ex, z2: ez, side, halfW, roadY: y, topY: y + CURB_H });
+        }
+      }
+    }
+    // Đầu cụt: đỉnh đầu/cuối polyline không gần ngã rẽ nào.
+    const ends: [number, number, number, number][] = [];
+    if (r.pts.length >= 2) {
+      ends.push([r.pts[0][0], r.pts[0][1], r.pts[1][0], r.pts[1][1]]);
+      const n = r.pts.length;
+      ends.push([r.pts[n - 1][0], r.pts[n - 1][1], r.pts[n - 2][0], r.pts[n - 2][1]]);
+    }
+    for (const [ex, ez, nx, nz] of ends) {
+      if (nearJunction(ex, ez, 3)) continue;
+      const dx = ex - nx, dz = ez - nz;
+      const len = Math.hypot(dx, dz) || 1;
+      deadEnds.push({ x: ex, z: ez, ux: dx / len, uz: dz / len, w: r.w });
+    }
+  }
+
+  // --- vạch sang đường: tại mỗi ngã rẽ, trên mỗi đoạn đường chĩa vào ngã rẽ ---
+  // Vạch đặt cách tâm ngã rẽ (halfW + 2.5)m, 3 sọc trắng ngang hết bề
+  // rộng đường. Chỉ ngã rẽ có đường lớn/thường; tối đa 80 vạch/quận.
+  // (Lưới đoạn đường theo đầu mút để không quét toàn bộ đường cho mỗi ngã rẽ.)
+  const crosswalks: StreetCrosswalk[] = [];
+  const placedCw = new Set<string>();
+  {
+    const segCell = 16;
+    const segGrid = new Map<number, { ax: number; az: number; bx: number; bz: number; halfW: number; roadY: number }[]>();
+    const sKey = (cx: number, cy: number): number => (cx + 1024) * 2048 + (cy + 1024);
+    for (const r of map.roads ?? []) {
+      if (isPath(r.type)) continue;
+      const halfW = Math.max(0.9, r.w * 0.5);
+      const y = roadSurfaceY(r.type);
+      for (let i = 0; i < r.pts.length - 1; i++) {
+        const [ax, az] = r.pts[i];
+        const [bx, bz] = r.pts[i + 1];
+        const seg = { ax, az, bx, bz, halfW, roadY: y };
+        for (const [px, pz] of [[ax, az], [bx, bz]] as const) {
+          const k = sKey(Math.floor(px / segCell), Math.floor(pz / segCell));
+          const list = segGrid.get(k);
+          if (list) list.push(seg);
+          else segGrid.set(k, [seg]);
+        }
+      }
+    }
+    for (const j of junctions) {
+      if (crosswalks.length >= 80) break;
+      const jcx = Math.floor(j.x / segCell), jcy = Math.floor(j.z / segCell);
+      const seenSegs = new Set<object>();
+      for (let gx = jcx - 1; gx <= jcx + 1; gx++) {
+        for (let gy = jcy - 1; gy <= jcy + 1; gy++) {
+          for (const s of segGrid.get(sKey(gx, gy)) ?? []) {
+            if (seenSegs.has(s)) continue;
+            seenSegs.add(s);
+            const dA = Math.hypot(s.ax - j.x, s.az - j.z);
+            const dB = Math.hypot(s.bx - j.x, s.bz - j.z);
+            // Đoạn chĩa vào ngã rẽ: một đầu gần tâm ngã rẽ, đầu kia xa.
+            if (Math.min(dA, dB) > 2.5 || Math.max(dA, dB) < 2.5) continue;
+            const nearIsA = dA <= dB;
+            const nx = nearIsA ? s.ax : s.bx, nz = nearIsA ? s.az : s.bz;
+            const fx = nearIsA ? s.bx : s.ax, fz = nearIsA ? s.bz : s.az;
+            const dx = fx - nx, dz = fz - nz;
+            const len = Math.hypot(dx, dz) || 1;
+            const ux = dx / len, uz = dz / len;
+            const cx = j.x + ux * (s.halfW + 2.5), cz = j.z + uz * (s.halfW + 2.5);
+            const key = `${Math.round(cx / 4)}:${Math.round(cz / 4)}`;
+            if (placedCw.has(key)) continue;
+            placedCw.add(key);
+            crosswalks.push({ x: cx, z: cz, ux, uz, w: s.halfW * 2, roadY: s.roadY });
+            if (crosswalks.length >= 80) break;
+          }
+          if (crosswalks.length >= 80) break;
+        }
+        if (crosswalks.length >= 80) break;
+      }
+    }
+  }
+
+  // --- lan can hồ: dọc mép hồ lớn, lệch 0.4m về phía bờ ---
+  // Bỏ đoạn nào mép đường chạy sát hồ (< 2m) để lan can không chắn cầu/đường.
+  // Hồ "vừa": bbox 2000–600000 m2 (loại ao nhỏ và sông Hồng ~30 km2).
+  // Tối đa 2500 đoạn/quận để giữ ngân sách tris.
+  const railings: StreetRailing[] = [];
+  for (const w of map.water ?? []) {
+    if (railings.length >= 2500) break;
+    const wRing = w.poly;
+    if (wRing.length < 3) continue;
+    const ring = wRing[0][0] === wRing[wRing.length - 1][0] && wRing[0][1] === wRing[wRing.length - 1][1]
+      ? wRing.slice(0, -1)
+      : wRing;
+    const bb = polyBBox(ring);
+    const bbArea = (bb.maxX - bb.minX) * (bb.maxY - bb.minY);
+    if (bbArea < 2000 || bbArea >= 600000) continue;
+    const c = polyCentroid(ring);
+    for (let i = 0; i < ring.length && railings.length < 2500; i++) {
+      const [x1, z1] = ring[i];
+      const [x2, z2] = ring[(i + 1) % ring.length];
+      const len = Math.hypot(x2 - x1, z2 - z1);
+      const pieces = Math.max(1, Math.floor(len / 4));
+      for (let s = 0; s < pieces && railings.length < 2500; s++) {
+        const t0 = s / pieces, t1 = (s + 1) / pieces;
+        const px1 = x1 + (x2 - x1) * t0, pz1 = z1 + (z2 - z1) * t0;
+        const px2 = x1 + (x2 - x1) * t1, pz2 = z1 + (z2 - z1) * t1;
+        const mx = (px1 + px2) / 2, mz = (pz1 + pz2) / 2;
+        let ox = mx - c.x, oz = mz - c.y;
+        const ol = Math.hypot(ox, oz) || 1;
+        ox /= ol; oz /= ol;
+        // Hướng "ra ngoài" theo centroid sai ở hồ lõm (vịnh/khúc cong:
+        // phía ngoài có thể chĩa vào nước). Thử cả 2 phía, lấy phía
+        // nào đứng trên bờ (không trong nước/nhà, không sát đường).
+        for (const sgn of [1, -1]) {
+          const rx = mx + ox * 0.4 * sgn, rz = mz + oz * 0.4 * sgn;
+          if (insideAnyWater(map, rx, rz)) continue;
+          if (bGrid.insideAny(rx, rz)) continue;
+          // nearWithin có giới hạn bán kính (không dùng nearestDist không
+          // giới hạn — gọi hàng nghìn lần sẽ chậm tới hàng chục giây).
+          if (roadGrid.nearWithin(rx, rz, 2)) continue;
+          railings.push({
+            x1: px1 + ox * 0.4 * sgn, z1: pz1 + oz * 0.4 * sgn,
+            x2: px2 + ox * 0.4 * sgn, z2: pz2 + oz * 0.4 * sgn,
+            y1: 0.55, y2: 1.0,
+          });
+          break;
+        }
+      }
+    }
+  }
+
+  // --- đồ đường phố ---
+  const props: StreetProp[] = [];
+  const onLand = (x: number, z: number): boolean => !insideAnyWater(map, x, z) && !bGrid.insideAny(x, z);
+  // Cột đèn: dọc đường lớn/thường, mỗi ~35m, xen kẽ 2 phía, lệch mép đường 0.7m.
+  let lampCount = 0;
+  for (const r of map.roads ?? []) {
+    if (lampCount >= 80 || isPath(r.type)) continue;
+    const halfW = Math.max(0.9, r.w * 0.5);
+    let acc = 17; // lệch pha để đèn không trùng ngã rẽ
+    let side = 1;
+    for (let i = 0; i < r.pts.length - 1 && lampCount < 80; i++) {
+      const [ax, az] = r.pts[i];
+      const [bx, bz] = r.pts[i + 1];
+      const dx = bx - ax, dz = bz - az;
+      const len = Math.hypot(dx, dz);
+      if (len < 1) continue;
+      const ux = dx / len, uz = dz / len;
+      const nx = -uz, nz = ux;
+      acc += len;
+      while (acc >= 35 && lampCount < 80) {
+        acc -= 35;
+        const t = Math.min(1, Math.max(0, (len - acc) / len));
+        const px = ax + dx * t + nx * side * (halfW + 0.7);
+        const pz = az + dz * t + nz * side * (halfW + 0.7);
+        side = -side as 1 | -1;
+        if (!onLand(px, pz)) continue;
+        if (nearJunction(px, pz, 5)) continue;
+        props.push({ kind: 'lamp', x: px, z: pz, ux: -nx * side, uz: -nz * side, w: r.w });
+        lampCount++;
+      }
+    }
+  }
+  // Ghế đá + thùng rác: dọc mép hồ lớn (cách mép 4.5m về phía bờ), mỗi
+  // ~30m; thùng rác cạnh mỗi ghế chẵn. Thêm 1 ghế ở mỗi công viên lớn.
+  let benchCount = 0;
+  const benchSpots: { x: number; z: number; ux: number; uz: number }[] = [];
+  for (const w of map.water ?? []) {
+    if (benchCount >= 16) break;
+    const wRing = w.poly;
+    if (wRing.length < 3) continue;
+    const ring = wRing[0][0] === wRing[wRing.length - 1][0] && wRing[0][1] === wRing[wRing.length - 1][1]
+      ? wRing.slice(0, -1)
+      : wRing;
+    const bb = polyBBox(ring);
+    const bbArea = (bb.maxX - bb.minX) * (bb.maxY - bb.minY);
+    if (bbArea < 2000 || bbArea >= 600000) continue; // loại ao nhỏ + sông Hồng
+    const c = polyCentroid(ring);
+    let acc = 0;
+    for (let i = 0; i < ring.length && benchCount < 16; i++) {
+      const [x1, z1] = ring[i];
+      const [x2, z2] = ring[(i + 1) % ring.length];
+      const len = Math.hypot(x2 - x1, z2 - z1);
+      acc += len;
+      while (acc >= 30 && benchCount < 16) {
+        acc -= 30;
+        const t = 1 - acc / len;
+        const ex = x1 + (x2 - x1) * t, ez = z1 + (z2 - z1) * t;
+        let ox = ex - c.x, oz = ez - c.y;
+        const ol = Math.hypot(ox, oz) || 1;
+        ox /= ol; oz /= ol;
+        const bx = ex + ox * 4.5, bz = ez + oz * 4.5;
+        if (!onLand(bx, bz)) continue;
+        if (roadGrid.nearRoad(bx, bz)) continue;
+        benchSpots.push({ x: bx, z: bz, ux: -ox, uz: -oz });
+        benchCount++;
+      }
+    }
+  }
+  for (const lu of map.landuse ?? []) {
+    if (benchCount >= 24 || lu.kind !== 'park') continue;
+    const bb = polyBBox(lu.poly);
+    if ((bb.maxX - bb.minX) * (bb.maxY - bb.minY) < 5000) continue;
+    const c = polyCentroid(lu.poly);
+    if (!onLand(c.x, c.y)) continue;
+    benchSpots.push({ x: c.x, z: c.y, ux: 0, uz: 1 });
+    benchCount++;
+  }
+  benchSpots.forEach((b, i) => {
+    props.push({ kind: 'bench', x: b.x, z: b.z, ux: b.ux, uz: b.uz, w: 0 });
+    if (i % 2 === 0 && props.filter((p) => p.kind === 'bin').length < 24) {
+      const bx = b.x + b.uz * 1.4, bz = b.z - b.ux * 1.4;
+      if (onLand(bx, bz)) props.push({ kind: 'bin', x: bx, z: bz, ux: b.ux, uz: b.uz, w: 0 });
+    }
+  });
+  // Tủ điện: cạnh mỗi ngã rẽ thứ 5. Ngã rẽ nằm GIỮA đường nên lệch 3m
+  // vẫn còn trên mặt đường (đường rộng 6–12m) — lệch 8m và thử 4 hướng
+  // (mỗi 90°), lấy hướng đầu tiên đứng ngoài mặt đường (cách tim đường
+  // gần nhất > 1.5m) mà vẫn trên đất.
+  let cabinetCount = 0;
+  junctions.forEach((j, i) => {
+    if (i % 5 !== 0 || cabinetCount >= 12) return;
+    const baseA = hash01(i * 17 + 3) * Math.PI * 2;
+    for (let k = 0; k < 4; k++) {
+      const a = baseA + (k * Math.PI) / 2;
+      const cx = j.x + Math.cos(a) * 8, cz = j.z + Math.sin(a) * 8;
+      if (!onLand(cx, cz)) continue;
+      if (roadGrid.nearWithin(cx, cz, 1.5)) continue;
+      props.push({ kind: 'cabinet', x: cx, z: cz, ux: Math.cos(a), uz: Math.sin(a), w: 0 });
+      cabinetCount++;
+      break;
+    }
+  });
+  // Rào chắn đỏ-trắng: chắn ngang đầu cụt (tối đa 12).
+  for (const d of deadEnds.slice(0, 12)) {
+    props.push({ kind: 'barrier', x: d.x - d.ux * 0.6, z: d.z - d.uz * 0.6, ux: d.ux, uz: d.uz, w: d.w });
+  }
+
+  return { junctions, deadEnds, curbs, crosswalks, railings, props, roadY: ROAD_Y };
+}
+
+// --- B2 procedural textures (canvas, không tải ảnh ngoài) ------------------
+// Trả null khi không có document (node check) — material lúc đó dùng
+// màu trơn như cũ. Singleton theo module để loadZone nhiều lần không
+// tạo lại texture.
+let groundTex: THREE.CanvasTexture | null | undefined;
+function makeGroundTexture(): THREE.CanvasTexture | null {
+  if (groundTex !== undefined) return groundTex;
+  if (typeof document === 'undefined') { groundTex = null; return groundTex; }
+  const S = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = S; canvas.height = S;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) { groundTex = null; return groundTex; }
+  // Vỉa hè lát gạch: nền #f4f2eb (màu đất cũ), gạch 2m (4 viên / 8m),
+  // mỗi viên lệch sáng nhẹ theo hash, mạch gạch #d8d2c2.
+  ctx.fillStyle = '#f4f2eb';
+  ctx.fillRect(0, 0, S, S);
+  const tile = S / 4;
+  for (let ix = 0; ix < 4; ix++) {
+    for (let iz = 0; iz < 4; iz++) {
+      const h = hash01(ix * 7 + iz * 13 + 1);
+      const v = 0.93 + h * 0.07;
+      const r = Math.round(244 * v), g = Math.round(242 * v), b = Math.round(235 * v);
+      ctx.fillStyle = `rgb(${r},${g},${b})`;
+      ctx.fillRect(ix * tile + 1, iz * tile + 1, tile - 2, tile - 2);
+      // Vài đốm sần trong viên gạch.
+      for (let k = 0; k < 6; k++) {
+        const sx = ix * tile + 4 + hash01(ix * 31 + iz * 17 + k * 5) * (tile - 8);
+        const sz = iz * tile + 4 + hash01(ix * 19 + iz * 23 + k * 7) * (tile - 8);
+        ctx.fillStyle = h > 0.5 ? 'rgba(120,110,90,0.10)' : 'rgba(255,255,255,0.12)';
+        ctx.fillRect(sx, sz, 2, 2);
+      }
+    }
+  }
+  ctx.strokeStyle = '#d8d2c2';
+  ctx.lineWidth = 2;
+  for (let i = 0; i <= 4; i++) {
+    ctx.beginPath(); ctx.moveTo(i * tile, 0); ctx.lineTo(i * tile, S); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, i * tile); ctx.lineTo(S, i * tile); ctx.stroke();
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  groundTex = tex;
+  return groundTex;
+}
+
+let asphaltTex: THREE.CanvasTexture | null | undefined;
+function makeAsphaltTexture(): THREE.CanvasTexture | null {
+  if (asphaltTex !== undefined) return asphaltTex;
+  if (typeof document === 'undefined') { asphaltTex = null; return asphaltTex; }
+  const S = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = S; canvas.height = S;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) { asphaltTex = null; return asphaltTex; }
+  // Nhựa đường sần: nền gần trắng (nhân với vertex color xám của đường
+  // nên mặt đường giữ đúng màu cũ), đốm sần đậm/nhạt ngẫu nhiên.
+  ctx.fillStyle = '#f2f2f2';
+  ctx.fillRect(0, 0, S, S);
+  for (let k = 0; k < 900; k++) {
+    const h = hash01(k * 3 + 1);
+    const v = 0.80 + h * 0.20;
+    const g = Math.round(255 * v);
+    ctx.fillStyle = `rgb(${g},${g},${g})`;
+    const s = h < 0.15 ? 3 : 1;
+    ctx.fillRect(hash01(k * 7 + 2) * S, hash01(k * 11 + 3) * S, s, s);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  asphaltTex = tex;
+  return asphaltTex;
 }
 
 function makeWaterShader(uniforms: City3DBuildResult['waterUniforms']): THREE.ShaderMaterial {
@@ -771,6 +1375,8 @@ export function buildCity3D(map: GameMap): City3DBuildResult {
 
   // Windows / doors / trees, planned once and deterministically.
   const details = planCityDetails(map);
+  // B2 — đường phố / bờ hồ, plan thuần (curb, vạch, lan can, đồ).
+  const street = planStreetDetails(map);
 
   // 1) Base ground plane (clean F4map light warm stone-grey ground)
   let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
@@ -787,8 +1393,13 @@ export function buildCity3D(map: GameMap): City3DBuildResult {
   const gh = maxZ - minZ + pad * 2;
   const groundGeo = new THREE.PlaneGeometry(gw, gh);
   groundGeo.rotateX(-Math.PI / 2);
-  const groundMat = new THREE.MeshLambertMaterial({ color: 0xf4f2eb });
+  // B2 — vỉa hè lát gạch procedural (1 repeat = 8m -> gạch 2m); ở node
+  // (không có document) texture null, material giữ màu trơn cũ.
+  const gTex = makeGroundTexture();
+  if (gTex) { gTex.repeat.set(gw / 8, gh / 8); }
+  const groundMat = new THREE.MeshLambertMaterial({ color: gTex ? 0xffffff : 0xf4f2eb, map: gTex ?? null });
   const groundMesh = new THREE.Mesh(groundGeo, groundMat);
+  groundMesh.name = 'b2-ground';
   groundMesh.position.set((minX + maxX) * 0.5, 0, (minZ + maxZ) * 0.5);
   groundMesh.receiveShadow = true;
   group.add(groundMesh);
@@ -809,11 +1420,15 @@ export function buildCity3D(map: GameMap): City3DBuildResult {
     builder: GeomBuilder,
     ax: number, az: number, bx: number, bz: number,
     halfW: number, y: number, r: number, g: number, b: number,
+    uvScale?: number,
   ): void => {
     const dx = bx - ax, dz = bz - az;
     const len = Math.hypot(dx, dz);
     if (len < 0.05) return;
     const nx = (-dz / len) * halfW, nz = (dx / len) * halfW;
+    // UV theo mét (uvScale = mét / 1 repeat): u dọc đoạn, v ngang đoạn.
+    const uvs: [number, number, number, number, number, number, number, number] | undefined =
+      uvScale ? [0, 0, len / uvScale, 0, len / uvScale, (halfW * 2) / uvScale, 0, (halfW * 2) / uvScale] : undefined;
     builder.pushQuad(
       ax + nx, y, az + nz,
       bx + nx, y, bz + nz,
@@ -821,6 +1436,8 @@ export function buildCity3D(map: GameMap): City3DBuildResult {
       ax - nx, y, az - nz,
       0, 1, 0,
       r, g, b,
+      r, g, b,
+      uvs,
     );
   };
 
@@ -884,6 +1501,17 @@ export function buildCity3D(map: GameMap): City3DBuildResult {
   }
 
   // 3) Batched Roads (separated casing, asphalt & dashes with polygonOffset = ZERO Z-fighting!)
+  // B2 — LỚP CAO ĐỘ SAU KHI HẠ LÒNG ĐƯỜNG −0.045m (mặt đất y=0 là vỉa hè):
+  //   mặt đường lớn 0.115 / thường 0.085 / lối đi 0.055 (vẫn nổi trên
+  //   đất 0 / landuse 0.03–0.045 / nước 0.06 nên không z-fight; đĩa nối
+  //   khớp thấp hơn mặt đường 0.015); vạch tim +0.05 trên mặt đường;
+  //   vạch sang đường +0.05; bó vỉa đỉnh = mặt đường + 0.17 (mặt trên
+  //   ngang + 2 mặt đứng, cùng mesh casing nên không thêm draw call).
+  //   Người/zombie đứng y=0: chân vẫn chìm dưới mặt đường như trước
+  //   (đường cũ nổi 0.10–0.16), nhưng B2 chìm ÍT hơn (0.055–0.115
+  //   thay vì 0.10–0.16). Cầu/đường qua hồ: mặt đường thường 0.085
+  //   chỉ còn cao hơn mặt nước 0.06 đúng 0.025m — polygonOffset của
+  //   road mesh giữ thứ tự vẽ, không z-fight.
   const casingBuilder = new GeomBuilder();
   const roadBuilder = new GeomBuilder();
   const dashBuilder = new GeomBuilder();
@@ -892,14 +1520,14 @@ export function buildCity3D(map: GameMap): City3DBuildResult {
     const isPath = r.type === 'footway' || r.type === 'path' || r.type === 'steps' || r.type === 'cycleway';
     const c = isPath ? 0.58 : isMajor ? 0.36 : 0.46;
     const halfW = Math.max(0.9, r.w * 0.5);
-    const y = isMajor ? 0.16 : isPath ? 0.10 : 0.13;
+    const y = roadSurfaceY(r.type);
     for (let i = 0; i < r.pts.length - 1; i++) {
       const [ax, az] = r.pts[i];
       const [bx, bz] = r.pts[i + 1];
       if (!isPath) {
         addLineQuad(casingBuilder, ax, az, bx, bz, halfW + 0.75, 0.07, 0.98, 0.98, 0.97);
       }
-      addLineQuad(roadBuilder, ax, az, bx, bz, halfW, y, c, c + 0.015, c + 0.03);
+      addLineQuad(roadBuilder, ax, az, bx, bz, halfW, y, c, c + 0.015, c + 0.03, 4);
       if (isMajor) {
         const dx = bx - ax, dz = bz - az;
         const len = Math.hypot(dx, dz);
@@ -931,6 +1559,49 @@ export function buildCity3D(map: GameMap): City3DBuildResult {
       }
     }
   }
+  // B2 — bó vỉa (vào casingBuilder = cùng mesh cũ, 0 draw call mới):
+  // mỗi dải = mặt trên ngang ở topY + mặt trong đứng (mép đường, từ mặt
+  // đường lên đỉnh) + mặt ngoài đứng (từ đất y=0 lên đỉnh). Màu bê-tông
+  // xám, mặt trên sáng hơn mặt đứng một chút. Chỗ dải bó vỉa của 2 đoạn
+  // kề gặp nhau ở góc cua có thể chồng/chừa khe nhỏ (giới hạn đã biết —
+  // plan chỉ cắt ở ngã rẽ, không bo góc).
+  for (const cu of street.curbs) {
+    const dx = cu.x2 - cu.x1, dz = cu.z2 - cu.z1;
+    const len = Math.hypot(dx, dz);
+    if (len < 0.1) continue;
+    const ux = dx / len, uz = dz / len;
+    const nx = -uz * cu.side, nz = ux * cu.side;
+    const inX1 = cu.x1 + nx * cu.halfW, inZ1 = cu.z1 + nz * cu.halfW;
+    const inX2 = cu.x2 + nx * cu.halfW, inZ2 = cu.z2 + nz * cu.halfW;
+    const outX1 = cu.x1 + nx * (cu.halfW + CURB_W), outZ1 = cu.z1 + nz * (cu.halfW + CURB_W);
+    const outX2 = cu.x2 + nx * (cu.halfW + CURB_W), outZ2 = cu.z2 + nz * (cu.halfW + CURB_W);
+    // Mặt trên (ngang, y = topY).
+    casingBuilder.pushQuad(
+      inX1, cu.topY, inZ1, inX2, cu.topY, inZ2, outX2, cu.topY, outZ2, outX1, cu.topY, outZ1,
+      0, 1, 0, 0.80, 0.80, 0.78,
+    );
+    // Mặt trong (đứng, nhìn về phía lòng đường).
+    casingBuilder.pushQuad(
+      inX2, cu.roadY, inZ2, inX1, cu.roadY, inZ1, inX1, cu.topY, inZ1, inX2, cu.topY, inZ2,
+      -nx, 0, -nz, 0.68, 0.68, 0.66,
+    );
+    // Mặt ngoài (đứng, nhìn ra vỉa hè, chân ở đất y=0).
+    casingBuilder.pushQuad(
+      outX1, 0, outZ1, outX2, 0, outZ2, outX2, cu.topY, outZ2, outX1, cu.topY, outZ1,
+      nx, 0, nz, 0.68, 0.68, 0.66,
+    );
+  }
+  // B2 — vạch sang đường (vào dashBuilder = cùng mesh vạch cũ):
+  // 3 sọc trắng ngang hết bề rộng đường, mỗi sọc rộng 0.55m dọc đường,
+  // cách nhau 1.15m, ở y = mặt đường + 0.05.
+  for (const cw of street.crosswalks) {
+    const px = -cw.uz, pz = cw.ux; // ngang đường
+    const halfSpan = cw.w / 2;
+    for (let s = -1; s <= 1; s++) {
+      const ox = cw.x + cw.ux * s * 1.15, oz = cw.z + cw.uz * s * 1.15;
+      addLineQuad(dashBuilder, ox - px * halfSpan, oz - pz * halfSpan, ox + px * halfSpan, oz + pz * halfSpan, 0.275, cw.roadY + 0.05, 0.98, 0.98, 0.96);
+    }
+  }
   if (casingBuilder.pos.length > 0) {
     const casingMesh = new THREE.Mesh(
       casingBuilder.toGeometry(),
@@ -942,20 +1613,26 @@ export function buildCity3D(map: GameMap): City3DBuildResult {
         polygonOffsetUnits: 2,
       }),
     );
+    casingMesh.name = 'b2-curb';
     casingMesh.receiveShadow = true;
     group.add(casingMesh);
   }
   if (roadBuilder.pos.length > 0) {
+    // B2 — nhựa đường sần procedural (map gần trắng nên nhân với vertex
+    // color xám giữ đúng màu đường cũ; UV theo mét, 1 repeat = 4m).
+    const aTex = makeAsphaltTexture();
     const roadMesh = new THREE.Mesh(
       roadBuilder.toGeometry(),
       new THREE.MeshLambertMaterial({
         vertexColors: true,
+        map: aTex ?? null,
         side: THREE.DoubleSide,
         polygonOffset: true,
         polygonOffsetFactor: -1,
         polygonOffsetUnits: -1,
       }),
     );
+    roadMesh.name = 'b2-road';
     roadMesh.receiveShadow = true;
     group.add(roadMesh);
     totalTris += roadBuilder.pos.length / 9;
@@ -971,6 +1648,7 @@ export function buildCity3D(map: GameMap): City3DBuildResult {
         polygonOffsetUnits: -3,
       }),
     );
+    dashMesh.name = 'b2-dash';
     group.add(dashMesh);
   }
 
@@ -1531,6 +2209,123 @@ export function buildCity3D(map: GameMap): City3DBuildResult {
     group.add(trunks, canopies);
   }
 
+  // B2 — 7b) Lan can hồ + đồ đường phố, gộp CHUNG 1 mesh batched
+  // (Lambert vertexColors, DoubleSide) = +1 draw call duy nhất của B2
+  // (tổng vẫn <= trần 21). Chỉ trang trí — không va chạm, không tương tác.
+  const streetBuilder = new GeomBuilder();
+  // Helper: quad đứng (dọc đoạn ax,az -> bx,bz, từ yBot lên yTop).
+  const pushVQuad = (
+    ax: number, az: number, bx: number, bz: number,
+    yBot: number, yTop: number, r: number, g: number, b: number,
+  ): void => {
+    const dx = bx - ax, dz = bz - az;
+    const len = Math.hypot(dx, dz) || 1;
+    const nx = -dz / len, nz = dx / len;
+    streetBuilder.pushQuad(ax, yBot, az, bx, yBot, bz, bx, yTop, bz, ax, yTop, az, nx, 0, nz, r, g, b);
+  };
+  // Helper: quad ngang (hình chữ nhật tâm cx,cz, hướng ux,uz, dài len, rộng wid, ở y).
+  const pushHQuad = (
+    cx: number, cz: number, ux: number, uz: number,
+    len: number, wid: number, y: number, r: number, g: number, b: number,
+  ): void => {
+    const px = -uz, pz = ux;
+    const hx = ux * len / 2, hz = uz * len / 2;
+    const wx = px * wid / 2, wz = pz * wid / 2;
+    streetBuilder.pushQuad(
+      cx - hx - wx, y, cz - hz - wz,
+      cx + hx - wx, y, cz + hz - wz,
+      cx + hx + wx, y, cz + hz + wz,
+      cx - hx + wx, y, cz - hz + wz,
+      0, 1, 0, r, g, b,
+    );
+  };
+  // Helper: hộp đứng (w dọc ux,uz; d ngang; từ yBot lên yTop) — 4 mặt + nóc.
+  const pushPropBox = (
+    cx: number, cz: number, ux: number, uz: number,
+    w: number, d: number, yBot: number, yTop: number,
+    r: number, g: number, b: number,
+  ): void => {
+    const px = -uz, pz = ux;
+    const hw = w / 2, hd = d / 2;
+    const c = (sx: number, sz: number): [number, number] => [
+      cx + ux * sx * hw + px * sz * hd,
+      cz + uz * sx * hw + pz * sz * hd,
+    ];
+    const [ax, az] = c(-1, -1); const [bx, bz] = c(1, -1);
+    const [ccx, ccz] = c(1, 1); const [dx2, dz2] = c(-1, 1);
+    pushVQuad(ax, az, bx, bz, yBot, yTop, r, g, b);
+    pushVQuad(bx, bz, ccx, ccz, yBot, yTop, r, g, b);
+    pushVQuad(ccx, ccz, dx2, dz2, yBot, yTop, r, g, b);
+    pushVQuad(dx2, dz2, ax, az, yBot, yTop, r, g, b);
+    pushHQuad(cx, cz, ux, uz, w, d, yTop, Math.min(1, r + 0.06), Math.min(1, g + 0.06), Math.min(1, b + 0.06));
+  };
+  // Lan can xanh ven hồ: 2 thanh ngang (y1=0.55, y2=1.0, dày 0.07) +
+  // 1 cọc đứng giữa đoạn (rộng 0.09, cao 0→1.05).
+  for (const rl of street.railings) {
+    pushVQuad(rl.x1, rl.z1, rl.x2, rl.z2, rl.y1 - 0.035, rl.y1 + 0.035, 0.18, 0.49, 0.31);
+    pushVQuad(rl.x1, rl.z1, rl.x2, rl.z2, rl.y2 - 0.035, rl.y2 + 0.035, 0.18, 0.49, 0.31);
+    const mx = (rl.x1 + rl.x2) / 2, mz = (rl.z1 + rl.z2) / 2;
+    const dx = rl.x2 - rl.x1, dz = rl.z2 - rl.z1;
+    const len = Math.hypot(dx, dz) || 1;
+    const px = -dz / len, pz = dx / len;
+    pushVQuad(mx - px * 0.045, mz - pz * 0.045, mx + px * 0.045, mz + pz * 0.045, 0, 1.05, 0.15, 0.42, 0.26);
+  }
+  for (const p of street.props) {
+    if (p.kind === 'lamp') {
+      // Cột đèn đường cao 5m: cột + tay vươn 1.3m về phía đường + đầu đèn.
+      pushVQuad(p.x - p.uz * 0.09, p.z + p.ux * 0.09, p.x + p.uz * 0.09, p.z - p.ux * 0.09, 0, 5.0, 0.23, 0.27, 0.28);
+      const hx = p.x + p.ux * 1.3, hz = p.z + p.uz * 1.3;
+      pushVQuad(p.x, p.z, hx, hz, 4.92, 5.04, 0.23, 0.27, 0.28);
+      pushVQuad(hx - p.uz * 0.28, hz + p.ux * 0.28, hx + p.uz * 0.28, hz - p.ux * 0.28, 4.82, 5.04, 1.0, 0.91, 0.66);
+    } else if (p.kind === 'bench') {
+      // Ghế đá: mặt ngồi dài 1.8m (vuông góc hướng nhìn ra hồ) × sâu
+      // 0.55m ở y=0.45, lưng tựa cao 0.5m ở mép sau, 2 chân.
+      const bx = -p.uz, bz = p.ux; // trục dài ghế
+      pushHQuad(p.x, p.z, bx, bz, 1.8, 0.55, 0.45, 0.54, 0.42, 0.27);
+      const backX = p.x - p.ux * 0.26, backZ = p.z - p.uz * 0.26;
+      pushVQuad(backX - bx * 0.9, backZ - bz * 0.9, backX + bx * 0.9, backZ + bz * 0.9, 0.45, 0.95, 0.48, 0.37, 0.24);
+      const lx = p.x - bx * 0.7, lz = p.z - bz * 0.7;
+      const rx = p.x + bx * 0.7, rz = p.z + bz * 0.7;
+      pushVQuad(lx - p.uz * 0.08, lz + p.ux * 0.08, lx + p.uz * 0.08, lz - p.ux * 0.08, 0, 0.45, 0.42, 0.42, 0.40);
+      pushVQuad(rx - p.uz * 0.08, rz + p.ux * 0.08, rx + p.uz * 0.08, rz - p.ux * 0.08, 0, 0.45, 0.42, 0.42, 0.40);
+    } else if (p.kind === 'bin') {
+      // Thùng rác xanh 0.5×0.9×0.5 + nắp.
+      pushPropBox(p.x, p.z, p.ux, p.uz, 0.5, 0.5, 0, 0.9, 0.18, 0.49, 0.20);
+      pushHQuad(p.x, p.z, p.ux, p.uz, 0.54, 0.54, 0.92, 0.15, 0.42, 0.17);
+    } else if (p.kind === 'cabinet') {
+      // Tủ điện xám-xanh 1.2×1.8×0.5.
+      pushPropBox(p.x, p.z, p.ux, p.uz, 1.2, 0.5, 0, 1.8, 0.49, 0.54, 0.48);
+    } else {
+      // Rào chắn đỏ-trắng chắn ngang đầu cụt: thanh ngang y 0.55–0.95,
+      // 5 sọc dọc xen kẽ đỏ/trắng, 2 chân chống.
+      const px = -p.uz, pz = p.ux;
+      const halfW = Math.max(0.9, p.w * 0.5);
+      const nStripe = 5;
+      for (let s = 0; s < nStripe; s++) {
+        const t0 = -halfW + (s / nStripe) * halfW * 2;
+        const t1 = -halfW + ((s + 1) / nStripe) * halfW * 2;
+        const red = s % 2 === 0;
+        pushVQuad(
+          p.x + px * t0, p.z + pz * t0, p.x + px * t1, p.z + pz * t1,
+          0.55, 0.95, red ? 0.76 : 0.95, red ? 0.23 : 0.95, red ? 0.17 : 0.95,
+        );
+      }
+      pushVQuad(p.x - px * halfW - p.uz * 0.06, p.z - pz * halfW + p.ux * 0.06, p.x - px * halfW + p.uz * 0.06, p.z - pz * halfW - p.ux * 0.06, 0, 0.55, 0.35, 0.35, 0.35);
+      pushVQuad(p.x + px * halfW - p.uz * 0.06, p.z + pz * halfW + p.ux * 0.06, p.x + px * halfW + p.uz * 0.06, p.z + pz * halfW - p.ux * 0.06, 0, 0.55, 0.35, 0.35, 0.35);
+    }
+  }
+  if (streetBuilder.pos.length > 0) {
+    const streetMesh = new THREE.Mesh(
+      streetBuilder.toGeometry(),
+      new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }),
+    );
+    streetMesh.name = 'b2-streetprops';
+    streetMesh.castShadow = true;
+    streetMesh.receiveShadow = true;
+    group.add(streetMesh);
+    totalTris += streetBuilder.pos.length / 9;
+  }
+
   // Sort landmarks by prominence
   landmarks.sort((a, b) => b.priority - a.priority);
 
@@ -1555,5 +2350,6 @@ export function buildCity3D(map: GameMap): City3DBuildResult {
     setNightFactor,
     streetSigns: streetSignsBuilt.signs,
     disposeStreetSigns: streetSignsBuilt.dispose,
+    street,
   };
 }
