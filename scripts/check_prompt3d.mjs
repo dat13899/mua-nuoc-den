@@ -1,7 +1,7 @@
 // 3D interact-prompt freeze check (node, no browser): the prompt
 // (#interact-prompt) is only refreshed inside animate()'s playing
-// gate (if currentMap && !state.dead && !anyModalOpen()), so dying
-// next to an open door froze "🚪 [E] Đóng cửa · [B] Đóng ván" onto
+// gate (if currentMap && !state.dead && !gameWon && !anyModalOpen()),
+// so dying next to an open door froze "🚪 [E] Đóng cửa · [B] Đóng ván" onto
 // the game-over screen and the main menu — the gate never runs again
 // once state.dead is true, and neither menu path cleared it.
 // The fix adds hideInteractPrompt() and calls it on game over, on
@@ -47,7 +47,11 @@ check('prompt: respawn handler hides the prompt', respawn.includes('hideInteract
 // --- the animate gate has an else branch that hides the prompt ---
 // The gate's own close is the first 2-space "} else {" after it; the
 // else body hides the prompt (with a comment explaining why).
-const gateIdx = main3d.indexOf('if (currentMap && !state.dead && !anyModalOpen())');
+// loop9-escape: the gate also blocks after winning (!gameWon — Esc
+// closes the win modal via closeAllModals, so anyModalOpen alone
+// cannot stop the game resuming after a win).
+const gateIdx = main3d.indexOf('if (currentMap && !state.dead && !gameWon && !anyModalOpen())');
+check('prompt: animate() gate blocks after winning (!gameWon)', gateIdx >= 0, 'gate must include !gameWon so Esc cannot resume play after the win screen');
 const elseIdx = gateIdx >= 0 ? main3d.indexOf('\n  } else {', gateIdx) : -1;
 const elseBody = elseIdx >= 0 ? main3d.slice(elseIdx, elseIdx + 600) : '';
 check(
