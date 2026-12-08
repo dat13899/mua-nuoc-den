@@ -325,7 +325,7 @@ check('wiring: check_save3d EXPECTED_IDS có skillbooks cuối',
 check('wiring: check_autotest3d có 26 test + tên skillbooks',
   checkAutotest.includes('26') && checkAutotest.includes("'skillbooks'"), '');
 check('wiring: README có mục sách kỹ năng', readme.includes('### Sách kỹ năng 3D'), '');
-check('wiring: README đếm 127 món', readme.includes('127 món'), '');
+check('wiring: README đếm 128 món', readme.includes('128 món'), '');
 
 console.log(`\nskillbooks3d: ${total - fail}/${total} checks passed, ${fail} failed`);
 if (fail > 0) process.exit(1);

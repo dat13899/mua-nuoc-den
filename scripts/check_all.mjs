@@ -861,6 +861,16 @@ if (market3d.status !== 0) {
   failed = true;
   console.log(`!! check_market3d.mjs FAILED (exit ${market3d.status})`);
 }
+// Đun sôi nước bẩn (đợt 4): thùng mưa nhiễm bẩn theo nguồn + bẩn dần
+// theo ngày, uống sống lăn ngộ độc, Shift+[E] múc chai, [E] múc nước
+// hồ, đun sôi [K] thành nước sạch, save `rainBarrels` giữ taint.
+// Fail-on-old: FAILS on master 113dd81 (no boilwater3d.ts).
+console.log('\n=== check_boilwater3d.mjs ===');
+const boilwater3d = spawnSync(process.execPath, ['scripts/check_boilwater3d.mjs'], { stdio: 'inherit' });
+if (boilwater3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_boilwater3d.mjs FAILED (exit ${boilwater3d.status})`);
+}
 console.log('\n=== check_pinch3d.mjs ===');
 const pinch3d = spawnSync(process.execPath, ['scripts/check_pinch3d.mjs'], { stdio: 'inherit' });
 if (pinch3d.status !== 0) {

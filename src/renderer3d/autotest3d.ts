@@ -85,6 +85,7 @@ export const AUTOTEST_NAMES = [
   'fire',
   'skillbooks',
   'market',
+  'boilwater',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -128,6 +129,7 @@ export interface AutotestState {
   currentBuilding: number;
   hp: number;
   maxHp: number;
+  water: number;
   stamina: number;
   equippedId: string | null;
   maxWeight: number;
@@ -168,6 +170,9 @@ export interface AutotestHost {
   igniteHouseFire(bIdx: number): boolean;
   houseFireStage(bIdx: number): 'none' | 'smolder' | 'burning' | 'burnt';
   houseFireIntensity(bIdx: number): number;
+  /** Đun sôi nước (boilwater3d, test hook): đặt nước + độ bẩn cho
+   *  thùng đầu tiên trong quận hiện tại (autotest `boilwater`). */
+  setBarrelWater(water: number, taint: number): boolean;
   corpses: Corpse3D[];
   lootedContainers: Map<string, number>;
   containerLootCache: Map<string, InvStack[]>;
@@ -214,6 +219,7 @@ export interface AutotestHost {
   modalLoot: HTMLElement;
   modalBarter: HTMLElement;
   modalCraft: HTMLElement;
+  modalCook: HTMLElement;
   modalDog: HTMLElement;
   modalCat: HTMLElement;
   modalTrader: HTMLElement;
@@ -258,6 +264,7 @@ export interface AutotestHost {
   refreshTraderVisual(): void;
   refreshMarketVisual(): void;
   renderCraftModal(): void;
+  renderCookModal(): void;
   updatePlayerRig(dt: number, moving: boolean, sprinting: boolean): void;
   applySkyLighting(mode: 'day' | 'sunset' | 'night'): void;
   nowAbsMin(): number;
@@ -2498,6 +2505,102 @@ export class Autotest3D {
     return atOk(`thứ Bảy ngày 3, 08:00 ở Phố Cổ: prompt chợ + giao nhiệm vụ chợ tuần 0 (nhận ${q.offer.map((o) => `${o.qty}× ${o.id}`).join(' + ')}) + mở modal chợ + đổi 1 mì (8 điểm) lấy 1 bánh mì giá chợ (7 điểm), kho chợ −1`);
   }
 
+  /** Đợt 4-boilwater: đặt thùng mưa -> múc chai nước bẩn (Shift+[E])
+   *  -> đun sôi ở lửa trại [K] thành nước sạch -> uống chai đã đun
+   *  (không độc) + uống chai bẩn sống (đỡ khát, toast cảnh báo). */
+  async autotestBoilwater(): Promise<AutotestOutcome> {
+    if (!this.sim.currentMap) return atFail('không có map');
+    // Dời NPC / thương nhân / người nhờ giúp / chó / mèo ra xa để [E]
+    // không bị cướp (barrel-fill 84 thua chó 15/mèo 16 khi đứng gần).
+    for (const n of this.sim.worldMgr.npcs) { n.x += 500; n.z += 500; }
+    for (const d of this.sim.dogs) { d.x += 500; d.z += 500; }
+    for (const c of this.sim.cats) { c.x += 500; c.z += 500; }
+    if (this.h.traderAnchor) { this.h.traderAnchor.x += 500; this.h.traderAnchor.z += 500; }
+    if (this.h.questAnchor) { this.h.questAnchor.x += 500; this.h.questAnchor.z += 500; }
+    if (this.h.escapeAnchor) { this.h.escapeAnchor.x += 500; this.h.escapeAnchor.z += 500; }
+    // 1) Đặt thùng: cầm thùng đã chế sẵn, thử các điểm quanh người
+    // chơi tới khi đặt được (chỗ phải ngoài trời + không trên đường).
+    this.h.addItem('rain_barrel', 1);
+    const barrels0 = this.sim.rainBarrels.length;
+    let placed = false;
+    for (const [dx, dz] of [[0, 0], [3, 0], [-3, 0], [0, 3], [0, -3], [6, 0], [-6, 0], [0, 6], [0, -6], [10, 0], [-10, 0], [0, 10], [0, -10]] as const) {
+      const spot = this.h.debug.debugFindWalkable(this.sim.currentMap, this.sim.player.x + dx, this.sim.player.z + dz);
+      if (!spot) continue;
+      this.sim.player.x = spot.x; this.sim.player.z = spot.z;
+      this.h.playerGroup.position.set(this.sim.player.x, 0, this.sim.player.z);
+      await this.autotestFrames(2);
+      this.h.tryInteractE();
+      await this.autotestFrames(2);
+      if (this.sim.rainBarrels.length > barrels0) { placed = true; break; }
+    }
+    if (!placed) return atFail('thử 13 điểm quanh người chơi mà không đặt được thùng mưa (prompt: "' + this.autotestPrompt() + '")');
+    // [E] ở một điểm thử có thể đã mở modal loot (tủ gần điểm spawn)
+    // thay vì đặt thùng — prompt chỉ refresh khi không có modal mở,
+    // nên đóng hết modal rồi mới đọc prompt ở các bước sau.
+    this.h.closeAllModals();
+    await this.autotestFrames(2);
+    // 2) Đổ nước bẩn vào thùng (test hook — mưa thật thì ngẫu nhiên),
+    // prompt phải báo nước rất bẩn + gợi ý Shift+[E] múc chai.
+    if (!this.h.setBarrelWater(50, 80)) return atFail('setBarrelWater hook không tìm được thùng vừa đặt');
+    await this.autotestFrames(2);
+    const p0 = this.autotestPrompt();
+    const dbg = `player=(${this.sim.player.x.toFixed(1)},${this.sim.player.z.toFixed(1)}) zone=${this.h.state.zoneSlug} barrels=${JSON.stringify(this.sim.rainBarrels.map((b) => [b.x, b.z, b.water, b.taint, b.zone]))}`;
+    if (!/rất bẩn/.test(p0)) return atFail(`thùng nước 80% bẩn mà prompt là "${p0}" (mong đợi "rất bẩn") [${dbg}]`);
+    if (!/Shift\+\[E\] múc chai/.test(p0)) return atFail(`prompt thùng không gợi ý Shift+[E] múc chai: "${p0}"`);
+    // 3) Shift+[E] múc 1 chai nước bẩn: thùng 50 -> 40, túi +1 chai bẩn.
+    this.h.keys.add('ShiftLeft');
+    await this.autotestFrames(2);
+    const p1 = this.autotestPrompt();
+    if (!/Múc 1 chai nước bẩn/.test(p1)) {
+      this.h.keys.delete('ShiftLeft');
+      return atFail(`giữ Shift cạnh thùng bẩn mà prompt là "${p1}" (mong đợi "Múc 1 chai nước bẩn")`);
+    }
+    this.h.tryInteractE();
+    await this.autotestFrames(2);
+    this.h.keys.delete('ShiftLeft');
+    const barrel = this.sim.rainBarrels[this.sim.rainBarrels.length - 1];
+    if (this.h.countItem('dirty_water') !== 1) return atFail(`Shift+[E] múc mà túi không có chai nước bẩn (toast: "${this.autotestLastToast()}")`);
+    if (Math.floor(barrel.water) !== 40) return atFail(`múc 1 chai mà thùng còn ${Math.floor(barrel.water)} đơn vị (mong đợi 40)`);
+    // 4) Đun sôi ở lửa trại [K]: đặt lửa trại tại chỗ, mở modal nấu,
+    // bấm Đun sôi nước -> -1 chai bẩn, +1 chai sạch, đồng hồ +10 phút.
+    this.h.placeCampfire(this.sim.player.x, this.sim.player.z, 50);
+    await this.autotestFrames(2);
+    const mins0 = this.h.state.gameMinutes;
+    const day0 = this.h.state.day;
+    const water0 = this.h.countItem('water_bottle');
+    this.h.toggleModal(this.h.modalCook, this.h.renderCookModal);
+    await this.autotestFrames(2);
+    const boilBtn = document.querySelector('button[data-cook="boil_water"]') as HTMLButtonElement | null;
+    if (!boilBtn) { this.h.closeAllModals(); return atFail('modal nấu [K] không có nút Đun sôi nước'); }
+    if (boilBtn.textContent !== 'Nấu (10 phút)') { this.h.closeAllModals(); return atFail(`nút Đun sôi nước hiện "${boilBtn.textContent}" (mong đợi "Nấu (10 phút)")`); }
+    boilBtn.click();
+    await this.autotestFrames(2);
+    if (this.h.countItem('dirty_water') !== 0) return atFail(`đun sôi xong mà túi vẫn còn ${this.h.countItem('dirty_water')} chai bẩn`);
+    if (this.h.countItem('water_bottle') !== water0 + 1) return atFail(`đun sôi xong mà túi không +1 chai sạch (trước ${water0}, sau ${this.h.countItem('water_bottle')})`);
+    // Đồng hồ vừa nhảy +10 phút nấu, vừa trôi theo thời gian thật
+    // trong lúc mở modal/bấm nút (đồng hồ 3D chạy nhanh) — chấp
+    // nhận 10–11 phút, tính cả qua nửa đêm.
+    let dMin = this.h.state.gameMinutes - mins0 + 1440 * (this.h.state.day - day0);
+    if (dMin < 10 || dMin > 11) return atFail(`đun sôi mà đồng hồ không +10 phút (trước ${mins0} ngày ${day0}, sau ${this.h.state.gameMinutes} ngày ${this.h.state.day} = +${dMin.toFixed(1)} phút)`);
+    // 5) Uống chai đã đun: +45 Khát, không độc.
+    const thirst0 = this.h.state.water;
+    this.h.deep.poison = 0;
+    this.h.useInventoryItem('water_bottle');
+    if (this.h.state.water <= thirst0) return atFail(`uống chai đã đun mà Khát không tăng (${thirst0} -> ${this.h.state.water})`);
+    if (this.h.deep.poison !== 0) return atFail(`uống chai đã đun mà ngộ độc ${this.h.deep.poison}% (mong đợi 0)`);
+    // 6) Uống chai bẩn sống: vẫn +45 Khát nhưng toast phải cảnh báo
+    // nước bẩn (ngộ độc 50% nên chỉ kiểm toast + khát, không đoán
+    // số độc — roll xác định đã có trong check node).
+    this.h.addItem('dirty_water', 1);
+    const thirst1 = this.h.state.water;
+    this.h.useInventoryItem('dirty_water');
+    const rawToast = this.autotestLastToast();
+    if (this.h.state.water <= thirst1 && this.h.state.water < 100) return atFail(`uống chai bẩn mà Khát không tăng (${thirst1} -> ${this.h.state.water})`);
+    if (!/nước bẩn/.test(rawToast)) return atFail(`uống chai bẩn mà toast không nhắc nước bẩn: "${rawToast}"`);
+    return atOk('thùng mưa đặt được -> Shift+[E] múc 1 chai bẩn (thùng 50->40) -> [K] đun sôi thành chai sạch (+10 phút) -> uống chai sạch không độc; uống chai bẩn sống vẫn đỡ khát + toast cảnh báo');
+  }
+
+
   /** loop12-A3: quần áo & giáp — mặc/tháo 4 slot, ấm/ướt, roll đỡ
    *  cắn thật bằng zombie sống, độ bền + vá, save/load giữ đồ mặc. */
   async autotestClothing(): Promise<AutotestOutcome> {
@@ -2618,6 +2721,7 @@ export class Autotest3D {
     fire: () => this.autotestFire(),
     skillbooks: () => this.autotestSkillBooks(),
     market: () => this.autotestMarket(),
+    boilwater: () => this.autotestBoilwater(),
   };
 
   async runAutotest(param: string): Promise<void> {

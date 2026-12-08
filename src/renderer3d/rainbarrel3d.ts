@@ -35,13 +35,15 @@
 //   (~1 ngày mưa, đúng spec). Mưa 3D là nhị phân theo ngày
 //   (rainWillFall, 25%/ngày, set lúc 06:00 — xem radio3d.ts), nên
 //   không có cường độ mưa 0..1 để nhân vào.
-// - Nước mưa 3D UỐNG ĐƯỢC NGAY, không ngộ độc — lệch vanilla B42
-//   có chủ ý: 3D không có hệ thống nước nhiễm bẩn / đun sôi /
-//   nối ống vòi, cũng không có uống nước sông để phân biệt; theo
-//   spec đợt 6, nước mưa 3D được ghi rõ là sạch.
-// - Uống 10 đơn vị = +45 Khát, +25 Thể lực (y hệt 1 chai nước
-//   suối trong useInventoryItem); tưới luống 10 đơn vị = +50 độ
-//   ẩm đất (y hệt 1 chai trong waterPlot, farming3d.ts).
+// - Nước mưa 3D TRƯỚC ĐÂY uống được ngay, không ngộ độc — lệch
+//   vanilla B42 có chủ ý vì lúc đó chưa có hệ đun sôi; từ đợt 4-
+//   boilwater, lệch đó ĐÃ BỎ: nước thùng mưa giờ nhiễm bẩn như
+//   vanilla (mưa mới vào độ bẩn 30, để lâu bẩn dần +6/ngày — xem
+//   boilwater3d.ts), uống sống lăn ngộ độc, phải đun sôi ở lửa
+//   trại/bếp [K] mới sạch. Uống 10 đơn vị = +45 Khát, +25 Thể lực
+//   (y hệt 1 chai nước suối trong useInventoryItem); tưới luống 10
+//   đơn vị = +50 độ ẩm đất (y hệt 1 chai trong waterPlot,
+//   farming3d.ts) — tưới không cần nước sạch (cây không ngộ độc).
 // - Không giới hạn số thùng (vanilla cũng không giới hạn) — chỉ
 //   cách nhau tối thiểu 2 m, đặt ngoài trời.
 // - Thùng lưu per-zone như bẫy đợt 4 / máy phát đợt 3 (plain data
@@ -52,6 +54,9 @@
 import { registerInteract, type InteractCtx } from './interact3d';
 import { registerSaveFragment, type SaveCtx } from './save3d';
 import { CROPS3D, isMature3D, type Plot3D } from './farming3d';
+import {
+  BOILWATER3D, barrelTaint, mixRainTaint, taintedDrinkPoison3D, taintLabel,
+} from './boilwater3d';
 
 export const RAINBARREL3D = {
   /** tank capacity, in 3D water units (10 units = 1 water bottle). */
@@ -104,13 +109,17 @@ export interface RainBarrel3D {
   z: number;
   /** 0..100 water units currently in the barrel. */
   water: number;
+  /** 0..100 độ bẩn của nước trong thùng (đợt 4-boilwater): mưa mới
+   *  vào ở mức 30, để lâu bẩn dần; undefined = save cũ (nước sạch
+   *  theo luật cũ, xem barrelTaint trong boilwater3d.ts). */
+  taint?: number;
   zone?: string;
 }
 
 export type PlacedRainBarrelSave = RainBarrel3D;
 
 export function newRainBarrel3D(x: number, z: number, zone?: string): RainBarrel3D {
-  return { x, z, water: 0, zone };
+  return { x, z, water: 0, taint: 0, zone };
 }
 
 /** Clamp a water level to 0..capacity (a barrel never overflows —
@@ -122,13 +131,17 @@ export function clampBarrelWater(w: number): number {
 /**
  * Collect rain for `gameHours` of rain. No rain (or no time) adds
  * nothing; a full barrel stays full. Returns the units actually
- * collected (0 when dry / full).
+ * collected (0 when dry / full). Fresh rain enters at taint 30, so
+ * it dilutes a dirtier barrel toward 30 (weighted mix).
  */
 export function fillBarrelRain(b: RainBarrel3D, gameHours: number, raining: boolean, rateMult = 1): number {
   if (!raining || gameHours <= 0) return 0;
   const before = b.water;
-  b.water = clampBarrelWater(b.water + RAINBARREL3D.fillPerHour * rateMult * gameHours);
-  return b.water - before;
+  const added = RAINBARREL3D.fillPerHour * rateMult * gameHours;
+  b.water = clampBarrelWater(b.water + added);
+  const got = b.water - before;
+  if (got > 0) b.taint = mixRainTaint(before, barrelTaint(b), got);
+  return got;
 }
 
 /** Fill every barrel in `barrels` for `gameHours` of rain. Returns
@@ -210,13 +223,15 @@ export function canPlaceBarrelAt3D(
 /**
  * One-line state for the interact prompt. When a planted plot
  * nearby needs water, [E] waters it from the barrel instead of
- * drinking (same [E] priority the handler uses).
+ * drinking (same [E] priority the handler uses). The label always
+ * says how dirty the water is + how to get a clean drink (boil it).
  */
 export function barrelLabel3D(b: RainBarrel3D, plotNeedsWater = false): string {
-  const level = `Thùng mưa: ${Math.floor(b.water)}/${RAINBARREL3D.capacity}`;
+  const level = `Thùng mưa: ${Math.floor(b.water)}/${RAINBARREL3D.capacity} · nước ${taintLabel(barrelTaint(b))}`;
   if (b.water <= 0) return `${level} (trống — chờ trời mưa)`;
-  if (plotNeedsWater) return `${level} — [E] tưới luống (10 đơn vị = +50 nước)`;
-  return `${level} — [E] uống (${barrelBottlesLeft(b)} chai còn lại)`;
+  const fillHint = b.water >= BOILWATER3D.unitsPerBottle ? ' · Shift+[E] múc chai' : '';
+  if (plotNeedsWater) return `${level} — [E] tưới luống (10 đơn vị = +50 nước)${fillHint}`;
+  return `${level} — [E] uống (${barrelBottlesLeft(b)} chai còn lại${barrelTaint(b) >= BOILWATER3D.cleanBelow ? ', uống sống có thể ngộ độc — đun sôi mới an toàn' : ''})${fillHint}`;
 }
 
 // --- Per-zone save store (loop3-gen-vanish pattern, plain-data
@@ -239,7 +254,7 @@ export function snapshotRainBarrelStore(
 ): PlacedRainBarrelSave[] {
   const kept = store.filter((b) => (b.zone ?? zone) !== zone);
   for (const b of live) {
-    kept.push({ x: +b.x.toFixed(1), z: +b.z.toFixed(1), water: Math.round(b.water), zone });
+    kept.push({ x: +b.x.toFixed(1), z: +b.z.toFixed(1), water: Math.round(b.water), taint: Math.round(barrelTaint(b)), zone });
   }
   return kept;
 }
@@ -259,8 +274,10 @@ export function mergeRainBarrelSave(
     if (!e || !Number.isFinite(e.x) || !Number.isFinite(e.z)) continue;
     const zone = typeof e.zone === 'string' && e.zone ? e.zone : fallbackZone;
     const water = clampBarrelWater(typeof e.water === 'number' && Number.isFinite(e.water) ? e.water : 0);
+    // Đợt 4-boilwater: save cũ thiếu taint -> sạch (0), đúng luật cũ.
+    const taint = typeof e.taint === 'number' && Number.isFinite(e.taint) ? Math.max(0, Math.min(100, e.taint)) : 0;
     if (out.some((b) => (b.zone ?? fallbackZone) === zone && Math.hypot(b.x - (e.x as number), b.z - (e.z as number)) < 0.6)) continue;
-    out.push({ x: +(e.x as number).toFixed(1), z: +(e.z as number).toFixed(1), water, zone });
+    out.push({ x: +(e.x as number).toFixed(1), z: +(e.z as number).toFixed(1), water, taint, zone });
   }
   return out;
 }
@@ -299,6 +316,9 @@ export interface RainBarrelInteractHost {
   plotChanged(): void;
   /** Uống nước (đã tính khát/thể lực): cộng vào Khát/Thể lực, cap 100. */
   drink(thirst: number, stamina: number): void;
+  /** Cộng ngộ độc vào deep.poison (uống nước bẩn sống — xem
+   *  boilwater3d.ts; kháng sinh không chữa ngộ độc). */
+  poison(n: number): void;
   /** Hoàn thành tutorial step n (uống nước mưa = step 2). */
   tut(n: number): void;
   removeItem(id: string, qty: number): boolean;
@@ -320,9 +340,11 @@ export interface RainBarrelInteractHost {
  *  farming). Near a barrel: water a thirsty planted plot first
  *  (10 units = +50 soil water, same as 1 bottle), else drink
  *  straight from the barrel (10 units = 1 bottle: +45 Khát, +25 Thể
- *  lực — rain water is clean in 3D, see rainbarrel3d.ts). Holding a
- *  crafted barrel places it here — outdoors only, so [E] never
- *  plants a useless indoor barrel. */
+ *  lực — nước thùng nhiễm bẩn từ đợt 4-boilwater, uống sống lăn
+ *  ngộ độc theo độ bẩn; Shift+[E] múc chai rồi đun sôi ở lửa
+ *  trại/bếp [K] mới an toàn). Holding a crafted barrel places it
+ *  here — outdoors only, so [E] never plants a useless indoor
+ *  barrel. */
 export function tryBarrelInteract3D(ctx: InteractCtx): boolean {
   const host = ctx.barrel;
   if (!host || host.blocked()) return false;
@@ -345,11 +367,19 @@ export function tryBarrelInteract3D(ctx: InteractCtx): boolean {
     }
     if (b.water > 0) {
       const d = drinkFromBarrel(b);
+      // Đợt 4-boilwater: nước thùng nhiễm bẩn (vanilla B42) — uống
+      // sống lăn ngộ độc theo độ bẩn của thùng (sạch < 25 thì an
+      // toàn; hơi bẩn 25% +20; rất bẩn 50% +30). Muốn uống an toàn
+      // thì Shift+[E] múc chai rồi đun sôi ở lửa trại/bếp [K].
+      const pr = taintedDrinkPoison3D(barrelTaint(b));
       host.drink(d.thirst, d.stamina);
+      if (pr.poisoned) host.poison(pr.poison);
       host.barrelChanged();
       host.tut(2);
       host.chime();
-      host.toast(`💧 Uống nước mưa từ thùng (+${d.thirst} Khát${d.taken < RAINBARREL3D.unitsPerBottle ? ` — thùng chỉ còn ${d.taken} đơn vị, đã uống hết` : ''} · thùng còn ${Math.floor(b.water)} đơn vị)`);
+      host.toast(pr.poisoned
+        ? `🤢 Uống nước bẩn từ thùng (+${d.thirst} Khát) — ngộ độc +${pr.poison}! Đun sôi ở lửa trại/bếp [K] mới uống an toàn.`
+        : `💧 Uống nước mưa từ thùng (+${d.thirst} Khát${d.taken < RAINBARREL3D.unitsPerBottle ? ` — thùng chỉ còn ${d.taken} đơn vị, đã uống hết` : ''} · thùng còn ${Math.floor(b.water)} đơn vị${barrelTaint(b) >= BOILWATER3D.cleanBelow ? ' · nước hơi bẩn, lần sau có thể ngộ độc — đun sôi cho chắc' : ''})`);
       host.persist();
       return true;
     }
@@ -424,7 +454,7 @@ export function registerRainBarrelSave(): void {
   registerSaveFragment({
     id: 'rainBarrels', keys: ['rainBarrels'], phase: 'main',
     save: (ctx: SaveCtx) => ({
-      rainBarrels: ctx.rainBarrels!.barrels().map((b) => ({ x: +b.x.toFixed(1), z: +b.z.toFixed(1), water: Math.round(b.water), zone: b.zone ?? ctx.zoneSlug })),
+      rainBarrels: ctx.rainBarrels!.barrels().map((b) => ({ x: +b.x.toFixed(1), z: +b.z.toFixed(1), water: Math.round(b.water), taint: Math.round(barrelTaint(b)), zone: b.zone ?? ctx.zoneSlug })),
     }),
     restore: (data, ctx) => {
       const h = ctx.rainBarrels!;
