@@ -647,6 +647,35 @@ for (let i = 0; i < MAX_CRATE_DOTS; i++) {
   crateDotsEl.appendChild(el);
   crateDotEls.push(el);
 }
+// loop11-npcmarkers: dấu NPC đã chiêu mộ + thương nhân trên map [M]
+// (đợt 5–6 kiểm mắt: NPC barter + thương nhân khó tìm, không dấu).
+// NPC: tối đa 3 = số NPC mỗi quận (world3d.ts npcNames); thương nhân:
+// 1 chấm duy nhất. Chỉ là dấu hiển thị — KHÔNG teleport tới, KHÔNG
+// đổi lịch spot / trade logic / NPC logic. Chỉ hiện ở quận hiện tại:
+// worldMgr.npcs vốn chỉ spawn theo quận hiện tại (loadZone clear +
+// spawn lại), NPC chưa chiêu mộ không có dấu; traderAnchor đã null
+// khi thương nhân ở quận khác (refreshTraderVisual kiểm tra zoneSlug
+// trước khi resolve). Màu/hình xem CSS index.html: NPC xanh lá thoi,
+// thương nhân cam vuông — phân biệt với chấm đỏ zombie + chấm vàng
+// thùng cả màu lẫn hình.
+const MAX_NPC_DOTS = 3;
+const npcDotsEl = document.getElementById('npc-dots')!;
+const npcDotEls: HTMLDivElement[] = [];
+for (let i = 0; i < MAX_NPC_DOTS; i++) {
+  const el = document.createElement('div');
+  el.className = 'npc-dot';
+  npcDotsEl.appendChild(el);
+  npcDotEls.push(el);
+}
+const MAX_TRADER_DOTS = 1;
+const traderDotsEl = document.getElementById('trader-dots')!;
+const traderDotEls: HTMLDivElement[] = [];
+for (let i = 0; i < MAX_TRADER_DOTS; i++) {
+  const el = document.createElement('div');
+  el.className = 'trader-dot';
+  traderDotsEl.appendChild(el);
+  traderDotEls.push(el);
+}
 let dotsShown = false;
 const BLD_CELL = 25;
 let bldGrid = new Map<string, number[]>();
@@ -6854,10 +6883,41 @@ function animate(): void {
       el.style.left = `${d.sx.toFixed(0)}px`;
       el.style.top = `${d.sy.toFixed(0)}px`;
     }
+    // loop11-npcmarkers: dấu NPC ĐÃ CHIÊU MỘ + thương nhân trên map
+    // [M] — tính lại mỗi frame khi map mở, cùng cơ chế refresh như
+    // chấm đỏ zombie / chấm vàng thùng. KHÔNG cache (bài học fix
+    // trader đợt 9: không bao giờ cache kết quả null; NPC chiêu mộ
+    // đi theo người chơi nên vị trí đổi liên tục, cache càng sai).
+    // Chỉ quận hiện tại: worldMgr.npcs chỉ tồn tại theo quận hiện
+    // tại (loadZone clear + spawn lại), NPC chưa chiêu mộ không có
+    // dấu; traderAnchor null khi thương nhân ở quận khác nên nguồn
+    // rỗng là dấu tự biến mất khi sang quận khác / đổi ngày đổi chỗ.
+    const npcSources = worldMgr.npcs.filter((n) => n.recruited).map((n) => ({ x: n.x, z: n.z, alive: true }));
+    const npcDots = projectDots(npcSources, MAX_NPC_DOTS, camera, w, h);
+    for (let i = 0; i < MAX_NPC_DOTS; i++) {
+      const el = npcDotEls[i];
+      const d = npcDots[i];
+      if (!d.visible) { if (el.style.display !== 'none') el.style.display = 'none'; continue; }
+      el.style.display = 'block';
+      el.style.left = `${d.sx.toFixed(0)}px`;
+      el.style.top = `${d.sy.toFixed(0)}px`;
+    }
+    const traderSources = traderAnchor ? [{ x: traderAnchor.x, z: traderAnchor.z, alive: true }] : [];
+    const traderDots = projectDots(traderSources, MAX_TRADER_DOTS, camera, w, h);
+    for (let i = 0; i < MAX_TRADER_DOTS; i++) {
+      const el = traderDotEls[i];
+      const d = traderDots[i];
+      if (!d.visible) { if (el.style.display !== 'none') el.style.display = 'none'; continue; }
+      el.style.display = 'block';
+      el.style.left = `${d.sx.toFixed(0)}px`;
+      el.style.top = `${d.sy.toFixed(0)}px`;
+    }
     dotsShown = true;
   } else if (dotsShown) {
     for (const el of zombieDotEls) el.style.display = 'none';
     for (const el of crateDotEls) el.style.display = 'none';
+    for (const el of npcDotEls) el.style.display = 'none';
+    for (const el of traderDotEls) el.style.display = 'none';
     dotsShown = false;
   }
 

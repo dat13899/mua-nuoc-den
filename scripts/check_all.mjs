@@ -1295,6 +1295,21 @@ if (dog3d.status !== 0) {
   failed = true;
   console.log(`!! check_dog3d.mjs FAILED (exit ${dog3d.status})`);
 }
+// Dấu map cho NPC đã chiêu mộ + thương nhân (loop11-npcmarkers):
+// NPC chiêu mộ = chấm xanh lá #2ecc71 hình thoi, thương nhân = chấm
+// cam #ff8c1a hình vuông trên map [M] (phân biệt với chấm đỏ zombie
+// + chấm vàng thùng cả màu lẫn hình), chỉ hiện ở quận hiện tại (NPC
+// spawn theo quận, traderAnchor null khi thương nhân ở quận khác),
+// tính lại mỗi frame khi map mở, không cache kết quả null, chỉ là
+// dấu hiển thị (không teleport, không đổi lịch spot / trade / NPC
+// logic). Fail-on-old: FAILS on master ec6cb87 (no npc-dots /
+// trader-dots).
+console.log('\n=== check_npcmarkers3d.mjs ===');
+const npcmarkers3d = spawnSync(process.execPath, ['scripts/check_npcmarkers3d.mjs'], { stdio: 'inherit' });
+if (npcmarkers3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_npcmarkers3d.mjs FAILED (exit ${npcmarkers3d.status})`);
+}
 // Deep medical 3D (loop1-medical): Knox infection + wounds (scratch /
 // laceration / bite), dirty bandages, antibiotics slowing Knox, serum
 // curing Knox at the cost of 1 serum count. Fail-on-old: FAILS on

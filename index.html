@@ -188,6 +188,28 @@
       border: 1.5px solid rgba(255, 255, 255, 0.9);
       box-shadow: 0 0 4px rgba(0, 0, 0, 0.6); display: none;
     }
+    /* loop11-npcmarkers: dấu NPC đã chiêu mộ + thương nhân trên map
+       [M] — cùng hệ chấm đỏ zombie / chấm vàng thùng, chỉ khác màu +
+       hình để phân biệt ngay bằng mắt:
+       - NPC chiêu mộ: XANH LÁ #2ecc71 (đúng màu áo + vòng halo của
+         NPC trong world3d.ts), hình THOI (vuông xoay 45°) — khác chấm
+         tròn đỏ zombie (#ff2222).
+       - Thương nhân: CAM #ff8c1a, hình VUÔNG — khác chấm tròn vàng
+         thùng (#f7d117) cả màu lẫn hình. Chỉ là dấu hiển thị, không
+         teleport tới, không đổi lịch spot / trade / NPC logic. */
+    #npc-dots { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 11; }
+    .npc-dot {
+      position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px;
+      background: #2ecc71; border: 1.5px solid rgba(255, 255, 255, 0.9);
+      box-shadow: 0 0 3px rgba(0, 0, 0, 0.6); display: none;
+      transform: rotate(45deg);
+    }
+    #trader-dots { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 11; }
+    .trader-dot {
+      position: absolute; width: 12px; height: 12px; margin: -6px 0 0 -6px;
+      background: #ff8c1a; border: 1.5px solid rgba(255, 255, 255, 0.9);
+      box-shadow: 0 0 4px rgba(0, 0, 0, 0.6); display: none;
+    }
     .lm-label {
       position: absolute; transform: translate(-50%, -100%);
       font-size: 11px; font-weight: 600; color: #161c24;
@@ -244,6 +266,8 @@
   <div id="labels"></div>
   <div id="zombie-dots"></div>
   <div id="crate-dots"></div>
+  <div id="npc-dots"></div>
+  <div id="trader-dots"></div>
   <div id="toast-wrap"></div>
   <div id="interact-prompt"></div>
   <div id="loading">Đang tải bản đồ Hà Nội 2026 (3D WebGL)...</div>
