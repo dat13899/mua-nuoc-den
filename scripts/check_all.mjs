@@ -883,6 +883,16 @@ if (boilwater3d.status !== 0) {
   failed = true;
   console.log(`!! check_boilwater3d.mjs FAILED (exit ${boilwater3d.status})`);
 }
+// Phơi khô / muối thực phẩm (đợt 5): giá phơi [C] + ướp muối [C],
+// phơi theo giờ nắng, mưa ướt lại, 03:00 thú/zombie phá giá, đồ khô
+// không hỏng + ăn sống an toàn, save `dryingRacks`.
+// Fail-on-old: FAILS on master 898a475 (no preserve3d.ts).
+console.log('\n=== check_preserve3d.mjs ===');
+const preserve3d = spawnSync(process.execPath, ['scripts/check_preserve3d.mjs'], { stdio: 'inherit' });
+if (preserve3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_preserve3d.mjs FAILED (exit ${preserve3d.status})`);
+}
 console.log('\n=== check_pinch3d.mjs ===');
 const pinch3d = spawnSync(process.execPath, ['scripts/check_pinch3d.mjs'], { stdio: 'inherit' });
 if (pinch3d.status !== 0) {

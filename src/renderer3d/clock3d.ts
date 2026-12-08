@@ -22,7 +22,7 @@ import type { FireHourlyHost } from './fire3d';
 import type { TreeFireHourlyHost } from './lightningfire3d';
 import type { MarketHourlyHost } from './market3d';
 import type { BlackMarketHourlyHost } from './blackmarket3d';
-
+import type { PreserveHourlyHost } from './preserve3d';
 /** Những gì 1 block theo giờ cần từ thế giới game. Các host là
  *  optional theo mẫu S5/S6: block nào không có host thì bỏ qua
  *  (cho phép test mock từng block riêng lẻ). Getter phải đọc state
@@ -72,7 +72,9 @@ export interface HourlyCtx {
   /** Block chợ đen (blackmarket3d): 22:00 mở / 04:00 đóng chợ +
    *  nhịp ồn mỗi giờ chợ mở. */
   blackmarket?: BlackMarketHourlyHost;
-}
+  /** Block phơi khô (preserve3d): khô/ướt lại theo nắng mưa +
+   *  03:00 roll thú/zombie phá giá. */
+  preserve?: PreserveHourlyHost;}
 
 export type HourlyCallback = (ctx: HourlyCtx) => void;
 

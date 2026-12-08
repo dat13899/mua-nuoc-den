@@ -42,6 +42,7 @@ const fire3d = readFileSync('src/renderer3d/fire3d.ts', 'utf8'); // fire-douse e
 const market3d = readFileSync('src/renderer3d/market3d.ts', 'utf8'); // market entry lives here (đợt 4)
 const blackmarket3d = readFileSync('src/renderer3d/blackmarket3d.ts', 'utf8'); // blackmarket entry lives here (đợt 5)
 const boilwater3d = readFileSync('src/renderer3d/boilwater3d.ts', 'utf8'); // barrel-fill + scoop-water entries live here (đợt 4)
+const preserve3d = readFileSync('src/renderer3d/preserve3d.ts', 'utf8'); // drying-rack entry lives here (đợt 5)
 
 let fail = 0;
 const check = (name, cond, got = '') => {
@@ -147,13 +148,14 @@ const regPairs = [
   ...market3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
   ...blackmarket3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
   ...boilwater3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+  ...preserve3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
 ].map((m) => [m[1], Number(m[2])]).sort((a, b) => a[1] - b[1]);
 const wantPairs = [
   ['trader', 0], ['market', 1], ['blackmarket', 2], ['radioquest', 5], ['escape', 6], ['survivor', 7], ['npc', 10], ['dog-fetch', 14], ['dog', 15], ['cat', 16],
   ['bunker', 20], ['police-radio', 25], ['portal', 30], ['generator', 35],
   ['container', 40], ['supply-crate', 45], ['door', 50], ['fuel-pump', 51], ['sheet-rope', 54], ['window-unboard', 55],
   ['stairs', 58], ['fishing-reel', 60], ['vehicle', 70], ['trap', 80],
-  ['barrel-fill', 84], ['rain-barrel', 85], ['fire-douse', 87], ['butcher', 88], ['campfire', 89], ['farm', 90],
+  ['barrel-fill', 84], ['rain-barrel', 85], ['drying-rack', 86], ['fire-douse', 87], ['butcher', 88], ['campfire', 89], ['farm', 90],
   ['forage', 95], ['corpse', 96], ['alarm', 97], ['scoop-water', 99], ['fishing-cast', 100],
 ];
 check(

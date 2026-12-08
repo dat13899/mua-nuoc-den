@@ -35,6 +35,7 @@ import type { FireInteractHost } from './fire3d';
 import type { MarketInteractHost } from './market3d';
 import type { BlackMarketInteractHost } from './blackmarket3d';
 import type { BoilWaterInteractHost } from './boilwater3d';
+import type { PreserveInteractHost } from './preserve3d';
 //
 // Thứ tự thật (xác nhận trên master f13f6cc, xem
 // registerAllInteracts() trong main3d.ts): priority = vị trí
@@ -171,6 +172,9 @@ export interface InteractCtx {
   /** Boil-water [E] host (boilwater3d.ts) — chỉ entry 'barrel-fill'
    *  + 'scoop-water' dùng: múc chai nước từ thùng / múc nước hồ. */
   boilWater?: BoilWaterInteractHost;
+  /** Preserve [E] host (preserve3d.ts) — chỉ entry 'drying-rack'
+   *  dùng: đặt giá phơi / treo đồ / thu hoạch đồ khô. */
+  preserve?: PreserveInteractHost;
 }
 
 export type InteractGroup =

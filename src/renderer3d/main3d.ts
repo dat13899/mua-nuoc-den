@@ -51,6 +51,7 @@ import { FIRE3D, applyDouse, fireCampfireWarnToast, fireHudText, fireMolotovToas
 import { registerTreeFireHourly, registerTreeFireSave, resolveLightningStrike, treeFireHudText, type LightningFireHost, type TreeFire3D, type TreeFireHourlyHost, type TreeFireSaveHost } from './lightningfire3d';
 import { SKILLBOOKS3D, applyReadingSession, freshSkillBooks3d, isSkillBookId, readingBlocker, registerSkillBooksSave, skillBookDef, skillBookProgressLabel, type SkillBooksSave, type SkillBooksSaveHost } from './skillbooks3d';
 import { BOILWATER3D, barrelTaint, registerBoilWaterInteracts, taintedDrinkPoison3D, taintLabel, type BoilWaterInteractHost } from './boilwater3d';
+import { DRIED_EAT_3D, PRESERVE3D, canCraftDryingRack, canPlaceRackAt3D, newDryingRack3D, preserveHudText, rackCraftBlocker, rackListLine, rackSlotColor, registerPreserveHourly, registerPreserveInteracts, registerPreserveSave, saltedEat3D, type DryingRack3D, type PreserveHourlyHost, type PreserveInteractHost, type PreserveSaveHost } from './preserve3d';
 import { BARRICADE3D, barricadeCheck, barricadesForZone, registerBarricadeSave, registerDoorInteracts, registerWallSave, registerWindowInteracts, wallsForZone, type BarricadeLive, type BarricadeSave, type BarricadeSaveHost, type HouseInteractHost, type PlacedWallSave, type WallSaveHost } from './build3d';
 import { prepareBarricadeStoreForLoad, prepareGeneratorStoreForLoad, prepareWallStoreForLoad } from './newgame3d';
 import {
@@ -423,6 +424,17 @@ const ITEMS: Record<string, ItemDef> = {
   mut_tet: { id: 'mut_tet', name: '🍬 Mứt Tết', weight: 0.2, kind: 'food', desc: '+15 Đói, +2 Máu — đồ khô, để lâu được (chỉ có dịp Tết)' },
   raincoat: { id: 'raincoat', name: '🌧️ Áo mưa', weight: 0.6, kind: 'mat', desc: 'Mang trong túi: đi mưa ướt chậm hơn 70% (không cần mặc)' },
   li_xi: { id: 'li_xi', name: '🧧 Bao lì xì', weight: 0.05, kind: 'mat', desc: 'Dùng trong túi: mở ra 1–2 món nhỏ ngẫu nhiên (chỉ có dịp Tết)' },
+  // Đợt 5-preserve: muối + giá phơi + đồ muối/khô — ướp muối rồi
+  // phơi khô ngoài nắng thì không hỏng nữa (xem preserve3d.ts).
+  salt: { id: 'salt', name: '🧂 Muối', weight: 0.1, kind: 'mat', desc: 'Ướp thịt/cá [C] trước khi phơi khô (muối nhân đôi hạn dùng)' },
+  drying_rack: { id: 'drying_rack', name: '☀️ Giá phơi', weight: 2.0, kind: 'mat', desc: 'Đặt ngoài trời [E] — treo đồ lên phơi khô bằng nắng' },
+  salted_meat: { id: 'salted_meat', name: '🥩 Thịt đã muối', weight: 0.5, kind: 'food', desc: 'Ăn sống an toàn (+15 Đói) — hạn 4 ngày, phơi khô [E] ở giá phơi' },
+  salted_fish: { id: 'salted_fish', name: '🐟 Cá đã muối', weight: 0.5, kind: 'food', desc: 'Ăn sống an toàn (+15 Đói) — hạn 4 ngày, phơi khô [E] ở giá phơi' },
+  dried_meat: { id: 'dried_meat', name: '🥩 Thịt khô', weight: 0.4, kind: 'food', desc: '+30 Đói, +4 Máu — không hỏng, ăn sống an toàn' },
+  dried_fish: { id: 'dried_fish', name: '🐟 Cá khô', weight: 0.4, kind: 'food', desc: '+30 Đói, +4 Máu — không hỏng, ăn sống an toàn' },
+  dried_veg: { id: 'dried_veg', name: '🥬 Rau củ khô', weight: 0.3, kind: 'food', desc: '+20 Đói, +3 Máu — không hỏng, ăn sống an toàn' },
+  dried_berries: { id: 'dried_berries', name: '🫐 Quả dại khô', weight: 0.2, kind: 'food', desc: '+12 Đói, +2 Máu — không hỏng, ăn sống an toàn' },
+  dried_mushroom: { id: 'dried_mushroom', name: '🍄 Nấm khô', weight: 0.2, kind: 'food', desc: '+15 Đói, +3 Máu — không hỏng, ăn sống an toàn' },
 };
 // loop2-cooking: món nấu mới (cá nướng, súp, hầm) định nghĩa trong
 // cooking3d.ts — merge 1 dòng, không sửa literal ITEMS ở trên.
@@ -1985,6 +1997,13 @@ function refreshTrapVisuals(): void {
 let rainBarrels: RainBarrel3D[] = [];
 let barrelVersion = 0;
 
+// --- Drying racks (đợt 5-preserve) ----------------------------------------
+// Giá phơi sống trong plain array + save (field `dryingRacks`, no
+// SAVE_VERSION bump — old saves load with no racks), cùng mẫu với
+// thùng mưa: array KHÔNG bị loadZone xóa, giá theo quận.
+let dryingRacks: DryingRack3D[] = [];
+let rackVersion = 0;
+
 // --- Tet lanterns + Tet toast (loop7-seasonal) ---------------------------
 // Ngày đã toast Tết lần cuối (syncHud so sánh để toast 1 lần/ngày).
 let tetToastDay = 0;
@@ -2032,6 +2051,52 @@ const barrelBodyMat = new THREE.MeshLambertMaterial({ color: 0x7a5230 });
 const barrelRimMat = new THREE.MeshLambertMaterial({ color: 0x5d3d22 });
 const barrelWaterMat = new THREE.MeshLambertMaterial({ color: 0x3d7ab8 });
 
+// Đợt 5-preserve: giá phơi — 2 cột gỗ + 2 thanh ngang, món đang
+// phơi treo thành hộp nhỏ màu theo món trên thanh ngang trên.
+const rackGroup = new THREE.Group();
+scene.add(rackGroup);
+const rackWoodMat = new THREE.MeshLambertMaterial({ color: 0x8a6a3f });
+const rackSlotMats = new Map<number, THREE.MeshLambertMaterial>();
+function rackSlotMat(color: number): THREE.MeshLambertMaterial {
+  let m = rackSlotMats.get(color);
+  if (!m) { m = new THREE.MeshLambertMaterial({ color }); rackSlotMats.set(color, m); }
+  return m;
+}
+
+/** Giá trong quận hiện tại (chỉ render quận này, như thùng mưa). */
+function racksHere(): DryingRack3D[] {
+  return dryingRacks.filter((r) => (r.zone ?? state.zoneSlug) === state.zoneSlug);
+}
+
+function refreshRackVisuals(): void {
+  rackGroup.clear();
+  for (const r of racksHere()) {
+    const g = new THREE.Group();
+    const postGeo = new THREE.BoxGeometry(0.08, 1.6, 0.08);
+    for (const px of [-0.8, 0.8]) {
+      const post = new THREE.Mesh(postGeo, rackWoodMat);
+      post.position.set(px, 0.8, 0);
+      post.castShadow = true;
+      g.add(post);
+    }
+    const barGeo = new THREE.BoxGeometry(1.68, 0.06, 0.06);
+    for (const by of [0.9, 1.4]) {
+      const bar = new THREE.Mesh(barGeo, rackWoodMat);
+      bar.position.set(0, by, 0);
+      g.add(bar);
+    }
+    // Món đang phơi: hộp nhỏ treo dưới thanh ngang (ô 0–1 thanh
+    // trên, ô 2–3 thanh dưới), màu theo món.
+    r.slots.forEach((s, i) => {
+      const piece = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.35, 0.05), rackSlotMat(rackSlotColor(s.foodId)));
+      piece.position.set(-0.6 + (i % 2) * 1.2, (i < 2 ? 1.4 : 0.9) - 0.22, 0);
+      g.add(piece);
+    });
+    g.position.set(r.x, 0, r.z);
+    rackGroup.add(g);
+  }
+}
+
 /** Barrels placed in the current zone (other zones' barrels keep
  *  filling while the player is away, but only render here). */
 function barrelsHere(): RainBarrel3D[] {
@@ -2078,6 +2143,11 @@ function nearestBarrel(maxD: number = RAINBARREL3D.reach): RainBarrel3D | null {
   return nearestToPlayer(barrelsHere(), maxD);
 }
 
+/** Đợt 5-preserve: giá gần người chơi nhất trong tầm [E]. */
+function nearestRack(maxD: number = PRESERVE3D.rackReach): DryingRack3D | null {
+  return nearestToPlayer(racksHere(), maxD);
+}
+
 /** The shared placement-world adapter for rain barrels, traps
  *  and farm plots (M1): the three adapters were line-identical
  *  except the final `*Near` field, so one object now serves all
@@ -2088,7 +2158,7 @@ function nearestBarrel(maxD: number = RAINBARREL3D.reach): RainBarrel3D | null {
  *  the campfire clause only because it predates campfires
  *  (farming 7f7dca3 17:39 < cooking 113c234 19:49, same day) — an
  *  oversight, not a rule, so plots now block near campfires too. */
-function placementWorld(): { isWater(x: number, z: number): boolean; isInsideBuilding(x: number, z: number): boolean; roadEdgeDist(x: number, z: number): number; builtNear(x: number, z: number, r: number): boolean; barrelNear(x: number, z: number, r: number): boolean; trapNear(x: number, z: number, r: number): boolean; plotNear(x: number, z: number, r: number): boolean; inBounds(x: number, z: number): boolean } {
+function placementWorld(): { isWater(x: number, z: number): boolean; isInsideBuilding(x: number, z: number): boolean; roadEdgeDist(x: number, z: number): number; builtNear(x: number, z: number, r: number): boolean; barrelNear(x: number, z: number, r: number): boolean; trapNear(x: number, z: number, r: number): boolean; plotNear(x: number, z: number, r: number): boolean; rackNear(x: number, z: number, r: number): boolean; inBounds(x: number, z: number): boolean } {
   const map = currentMap!;
   return {
     isWater: (x, z) => insideAnyWater(map, x, z),
@@ -2096,6 +2166,7 @@ function placementWorld(): { isWater(x: number, z: number): boolean; isInsideBui
     roadEdgeDist: (x, z) => nearestRoadEdgeDist(x, z),
     builtNear: (x, z, r) => fxMgr.walls.some((w) => Math.hypot(w.x - x, w.z - z) < r + 1.2) || fxMgr.generators.some((g) => Math.hypot(g.x - x, g.z - z) < r + 1.2) || campfires.some((f) => Math.hypot(f.x - x, f.z - z) < r + 1.2),
     barrelNear: (x, z, r) => rainBarrels.some((b) => Math.hypot(b.x - x, b.z - z) < r),
+    rackNear: (x, z, r) => dryingRacks.some((rk) => Math.hypot(rk.x - x, rk.z - z) < r),
     trapNear: (x, z, r) => forageTraps.some((t) => Math.hypot(t.x - x, t.z - z) < r),
     plotNear: (x, z, r) => farmPlots.some((p) => Math.hypot(p.x - x, p.z - z) < r),
     inBounds: (x, z) => Math.abs(x) < 2000 && Math.abs(z) < 2000,
@@ -2835,6 +2906,7 @@ const sim: Sim = {
   get farmPlots() { return farmPlots; },
   get forageTraps() { return forageTraps; },
   get rainBarrels() { return rainBarrels; },
+  get dryingRacks() { return dryingRacks; },
   get radio() { return radio; },
   get survivor() { return survivor; },
   get noiseEvents() { return noiseEvents; },
@@ -2859,6 +2931,8 @@ const sim: Sim = {
   set trapVersion(v: number) { trapVersion = v; },
   get barrelVersion() { return barrelVersion; },
   set barrelVersion(v: number) { barrelVersion = v; },
+  get rackVersion() { return rackVersion; },
+  set rackVersion(v: number) { rackVersion = v; },
   get dogVersion() { return dogVersion; },
   set dogVersion(v: number) { dogVersion = v; },
   get catVersion() { return catVersion; },
@@ -3491,6 +3565,25 @@ function useInventoryItem(id: string): void {
       } else {
         showToast(stage === 'stale' ? `🥖 Ăn Bánh mì (Ôi) (+${food} Đói)` : '🥖 Ăn Bánh mì (+18 Đói, +2 Máu)');
       }
+    } else if (id === 'salted_meat' || id === 'salted_fish') {
+      // Đợt 5-preserve: thịt/cá đã muối — ăn sống an toàn khi tươi
+      // (+15/+2); ôi/thiu theo luật spoil chung (hạn 4 ngày).
+      const r = saltedEat3D(stage, Math.random);
+      state.food = Math.min(100, state.food + r.food);
+      state.hp = Math.min(state.maxHp, state.hp + r.hp);
+      if (r.poisoned) {
+        deep.poison = Math.min(100, deep.poison + r.poison);
+        showToast(stage === 'rotten' ? `🤢 ${def.name} đã thiu! Ngộ độc thực phẩm!` : `🤢 ${def.name} đã ôi — ăn vào ngộ độc!`);
+      } else {
+        showToast(stage === 'stale' ? `🥩 Ăn ${def.name} (Ôi) (+${r.food} Đói)` : `🥩 Ăn ${def.name} (+${r.food} Đói, +${r.hp} Máu) — muối giữ cho ăn sống an toàn`);
+      }
+    } else if (id in DRIED_EAT_3D) {
+      // Đợt 5-preserve: đồ khô — không hỏng (không có trong
+      // SPOIL_DAYS_3D nên stage luôn 'fresh'), ăn sống an toàn.
+      const d = DRIED_EAT_3D[id]!;
+      state.food = Math.min(100, state.food + d.food);
+      state.hp = Math.min(state.maxHp, state.hp + d.hp);
+      showToast(`☀️ Ăn ${def.name} (+${d.food} Đói, +${d.hp} Máu) — đồ khô để lâu được`);
     } else if (id in COOKING_ITEMS) {
       const dish = COOKING_ITEMS[id];
       state.food = Math.min(100, state.food + dish.food);
@@ -4331,6 +4424,12 @@ function renderCraftModal(): void {
     // Chế tạo 3 thì nút phải nói "Cần Chế tạo 3 (đang …)", không
     // được nói "Thiếu đồ".
     { id: 'rain_barrel', name: '🛢️ Thùng chứa nước mưa', req: '4 Ván gỗ + 4 Đinh + 1 Vải · Cần Chế tạo 3', ok: canCraftRainBarrel(countItem('plank'), countItem('nails'), countItem('cloth'), deep.skills.crafting.level).ok, blocker: rainBarrelBlocker(countItem('plank'), countItem('nails'), countItem('cloth'), deep.skills.crafting.level) },
+    // Đợt 5-preserve: giá phơi + ướp muối thịt/cá — ướp muối trước
+    // rồi treo lên giá phơi ngoài nắng (xem preserve3d.ts: thịt/cá
+    // tươi KHÔNG phơi thẳng được, bắt buộc ướp muối trước).
+    { id: 'drying_rack', name: '☀️ Giá phơi', req: '4 Ván gỗ + 2 Dây thừng · Cần Chế tạo 1', ok: canCraftDryingRack(countItem('plank'), countItem('rope'), deep.skills.crafting.level).ok, blocker: rackCraftBlocker(countItem('plank'), countItem('rope'), deep.skills.crafting.level) },
+    { id: 'salted_meat', name: '🧂 Ướp muối Thịt tươi', req: '1 Thịt tươi + 1 Muối', ok: countItem('raw_meat') >= 1 && countItem('salt') >= 1, blocker: miss([{ id: 'raw_meat', qty: 1 }, { id: 'salt', qty: 1 }]) },
+    { id: 'salted_fish', name: '🧂 Ướp muối Cá tươi', req: '1 Cá tươi + 1 Muối', ok: countItem('fish') >= 1 && countItem('salt') >= 1, blocker: miss([{ id: 'fish', qty: 1 }, { id: 'salt', qty: 1 }]) },
     // loop9-hidecraft: 7 công thức da/gân/xương (hidecraft3d.ts) —
     // nút sáng khi đủ đồ + đủ cấp Chế tạo, không thì hiện đúng
     // blocker (cấp trước, rồi mới tới đồ thiếu).
@@ -4361,7 +4460,15 @@ function renderCraftModal(): void {
       const status = b.water <= 0 ? '⚪ trống — chờ trời mưa' : `💧 ${Math.floor(b.water)}/${RAINBARREL3D.capacity} đơn vị (${Math.floor(b.water / RAINBARREL3D.unitsPerBottle)} chai) · nước ${taintLabel(barrelTaint(b))}${barrelTaint(b) >= BOILWATER3D.cleanBelow ? ' — đun sôi [K] mới uống được' : ''}`;
       return `<div class="inv-row"><div><b>Thùng chứa nước mưa</b><small>${status} · ${dist}${here && fxMgr.raining ? ' · 🌧️ đang hứng mưa' : ''}</small></div></div>`;
     }).join('');
-  el.innerHTML = trapListHtml + barrelListHtml + recipes.map((r) => `<div class="inv-row"><div><b>${r.name}</b><small>Cần: ${r.req}</small></div><button class="sm-btn ${r.ok ? 'ok' : ''}" data-craft="${r.id}">${r.ok ? 'Chế tạo' : shortBlocker(r.blocker ?? 'Thiếu đồ')}</button></div>`).join('');
+  // Đợt 5-preserve: danh sách giá phơi đã đặt (tiến độ khô, vị
+  // trí) — đặt trên cùng modal chế tạo như bẫy/thùng, cập nhật
+  // mỗi lần mở [C].
+  const rackListHtml = dryingRacks.length === 0
+    ? '<div style="color:#8fa0b0;font-size:12.5px;padding:6px 0 10px;">☀️ Chưa đặt giá phơi nào — chế giá ở dưới, ra ngoài trời đặt [E]; treo Thịt/Cá đã muối, rau củ, quả dại hoặc nấm lên phơi nắng (rau/quả/nấm 24 giờ nắng, cá muối 48, thịt muối 72 — mưa làm ướt lại, coi chừng thú phá ban đêm).</div>'
+    : `<div style="font-weight:700;margin:6px 0 2px;">☀️ Giá phơi đã đặt (${dryingRacks.length})</div>` + dryingRacks.map((r) => {
+      return `<div class="inv-row"><div><b>Giá phơi</b><small>${rackListLine(r, player.x, player.z, state.zoneSlug, (id) => ITEMS[id]?.name)}</small></div></div>`;
+    }).join('');
+  el.innerHTML = trapListHtml + barrelListHtml + rackListHtml + recipes.map((r) => `<div class="inv-row"><div><b>${r.name}</b><small>Cần: ${r.req}</small></div><button class="sm-btn ${r.ok ? 'ok' : ''}" data-craft="${r.id}">${r.ok ? 'Chế tạo' : shortBlocker(r.blocker ?? 'Thiếu đồ')}</button></div>`).join('');
   // loop10-feedback (a): tra blocker theo id để toast khi bấm nút
   // chế đang kẹt hiện đúng lý do (thiếu món nào / thiếu cấp nào).
   const blockerById = new Map(recipes.map((r) => [r.id, r.blocker]));
@@ -4438,6 +4545,30 @@ function renderCraftModal(): void {
           return;
         }
         craftXp(RAINBARREL3D.craftXp); showToast('🛢️ Chế tạo +1 Thùng chứa nước mưa! Ra ngoài trời [E] đặt thùng — trời mưa sẽ tự đầy (tối đa 100 đơn vị = 10 chai).');
+      } else if (id === 'drying_rack' && canCraftDryingRack(countItem('plank'), countItem('rope'), deep.skills.crafting.level).ok) {
+        removeItem('plank', PRESERVE3D.craftPlanks); removeItem('rope', PRESERVE3D.craftRope);
+        if (!addItem('drying_rack', 1)) {
+          addItem('plank', PRESERVE3D.craftPlanks); addItem('rope', PRESERVE3D.craftRope);
+          showToast('⚠️ Túi quá nặng — không cầm nổi giá phơi! Dọn chỗ rồi chế lại (đã hoàn nguyên liệu).');
+          return;
+        }
+        craftXp(PRESERVE3D.craftXp); showToast('☀️ Chế tạo +1 Giá phơi! Ra ngoài trời [E] đặt giá — treo Thịt/Cá đã muối, rau củ, quả dại hoặc nấm lên phơi nắng.');
+      } else if (id === 'salted_meat' && countItem('raw_meat') >= 1 && countItem('salt') >= 1) {
+        removeItem('raw_meat', 1); removeItem('salt', 1);
+        if (!addItem('salted_meat', 1)) {
+          addItem('raw_meat', 1); addItem('salt', 1);
+          showToast('⚠️ Túi quá nặng — không cầm nổi thịt đã muối! Dọn chỗ rồi ướp lại (đã hoàn nguyên liệu).');
+          return;
+        }
+        craftXp(PRESERVE3D.saltXp); showToast('🧂 Ướp muối +1 Thịt đã muối! Hạn 4 ngày — treo lên giá phơi [E] để thành thịt khô không hỏng.');
+      } else if (id === 'salted_fish' && countItem('fish') >= 1 && countItem('salt') >= 1) {
+        removeItem('fish', 1); removeItem('salt', 1);
+        if (!addItem('salted_fish', 1)) {
+          addItem('fish', 1); addItem('salt', 1);
+          showToast('⚠️ Túi quá nặng — không cầm nổi cá đã muối! Dọn chỗ rồi ướp lại (đã hoàn nguyên liệu).');
+          return;
+        }
+        craftXp(PRESERVE3D.saltXp); showToast('🧂 Ướp muối +1 Cá đã muối! Hạn 4 ngày — treo lên giá phơi [E] để thành cá khô không hỏng.');
       } else if (findHideCraftRecipe(id)) {
         // loop9-hidecraft: 7 công thức da/gân/xương (hidecraft3d.ts) —
         // trừ nguyên liệu theo nhóm đã chọn (bao da ưu tiên da hươu
@@ -5916,6 +6047,30 @@ const boilWaterHost: BoilWaterInteractHost = {
   blocked: () => !currentMap || state.dead || !!drivingVehicle,
 };
 
+/** Đợt 5-preserve: host giá phơi cho entry 'drying-rack'
+ *  (preserve3d.ts) — bind 1 lần ở đây, gắn vào InteractCtx qua
+ *  buildInteractCtx(). */
+const preserveHost: PreserveInteractHost = {
+  nearestRack: () => nearestRack(),
+  digSpot: () => farmDigSpot(),
+  placeCheck: (x, z) => canPlaceRackAt3D(x, z, placementWorld()),
+  placeRack: (x, z) => {
+    dryingRacks.push(newDryingRack3D(x, z, state.zoneSlug));
+    rackVersion++;
+    refreshRackVisuals();
+  },
+  rackChanged: () => { rackVersion++; refreshRackVisuals(); },
+  itemName: (id) => ITEMS[id]?.name,
+  removeItem: (id, qty) => removeItem(id, qty),
+  addItem: (id, qty) => addItem(id, qty),
+  addSurvivalXp: (n) => addXp('survival', n),
+  chime: () => playLootChime(),
+  toast: (msg) => showToast(msg),
+  persist: () => { syncHud(); saveGame(true); },
+  blocked: () => !currentMap || state.dead || !!drivingVehicle,
+  zoneSlug: () => state.zoneSlug,
+};
+
 /** S6c2: host xẻ thịt cho entry 'butcher' (animals3d.ts) — bind 1
  *  lần ở đây, gắn vào InteractCtx qua buildInteractCtx(). */
 const butcherHost: ButcherInteractHost = {
@@ -6040,6 +6195,7 @@ function buildInteractCtx(): InteractCtx {
     fuel: fuelHost,
     fire: fireHost,
     boilWater: boilWaterHost,
+    preserve: preserveHost,
   };
 }
 
@@ -6253,6 +6409,15 @@ const treeFireHourlyHost: TreeFireHourlyHost = {
  *  1 lần ở đây. refresh() làm mới visual + toast mở/đóng chợ. */
 const marketHourlyHost: MarketHourlyHost = {
   refresh: () => refreshMarketVisual(),};
+/** Đợt 5-preserve: host phơi khô cho block giờ 'preserve'
+ *  (preserve3d.ts) — bind 1 lần ở đây. */
+const preserveHourlyHost: PreserveHourlyHost = {
+  racks: () => dryingRacks,
+  zone: () => state.zoneSlug,
+  raining: () => fxMgr.raining,
+  zombiesNear: (x, z, r) => zombieIndex.queryRadius(x, z, r).length,
+  afterTick: () => { rackVersion++; refreshRackVisuals(); },
+};
 
 /** Đợt 5 — chợ đen: host block giờ 'blackmarket' (blackmarket3d.ts)
  *  — bind 1 lần ở đây. refresh() làm mới visual + toast mở/đóng
@@ -6293,7 +6458,7 @@ function buildHourlyCtx(prevAbsMin: number, curHr: number): HourlyCtx {
     treefire: treeFireHourlyHost,
     market: marketHourlyHost,
     blackmarket: blackMarketHourlyHost,
-  };
+    preserve: preserveHourlyHost,  };
 }
 
 // --- Bảng 30 entry [E] (S4) -------------------------------------------------
@@ -6420,6 +6585,10 @@ function registerAllInteracts(): void {
   // Đợt 4-boilwater: múc chai nước từ thùng (Shift+[E]) + múc nước
   // hồ ở bờ nước — entry sống trong boilwater3d.ts.
   registerBoilWaterInteracts();
+  // Đợt 5-preserve: giá phơi — ngay sau thùng mưa (cùng họ placed
+  // ngoài trời, priority 86 sau rain-barrel 85, trước fire-douse
+  // 87). Entry sống trong preserve3d.ts (registerPreserveInteracts).
+  registerPreserveInteracts();
   // 8c) Butchering (loop6-animals): [E] near a carcass butchers it
   // (needs a sharp blade). After the rain barrel on purpose — the
   // prompt chain shows the carcass prompt before the farm/forage
@@ -6483,7 +6652,7 @@ function registerHourlyCallbacks(): void {
   registerTreeFireHourly();
   registerMarketHourly();
   registerBlackMarketHourly();
-  registerZombiePopHourly();
+  registerPreserveHourly();  registerZombiePopHourly();
 }
 registerHourlyCallbacks();
 
@@ -6562,7 +6731,11 @@ const marketSaveHost: MarketSaveHost = {
 const blackMarketSaveHost: BlackMarketSaveHost = {
   state: () => blackmarket,
   setState: (s) => { blackmarket = s; },};
-const worldFlagsSaveHost: WorldFlagsSaveHost = {
+/** Đợt 5-preserve: host save giá phơi (preserve3d.ts). */
+const preserveSaveHost: PreserveSaveHost = {
+  racks: () => dryingRacks,
+  setRacks: (r) => { dryingRacks = r; },
+};const worldFlagsSaveHost: WorldFlagsSaveHost = {
   bunkers: () => worldMgr.bunkers,
   npcs: () => worldMgr.npcs,
 };
@@ -6727,7 +6900,7 @@ function buildSaveCtx(fileSlug: string, restore: unknown): SaveCtx {
     skillbooks: skillBooksSaveHost,
     market: marketSaveHost,
     blackmarket: blackMarketSaveHost,
-  };
+    preserve: preserveSaveHost,  };
 }
 
 /** Core fragment — state/deep/med3d/inventory/vị trí/tầng. Fragment duy
@@ -6817,7 +6990,7 @@ function registerAllSaveFragments(): void {
   registerSkillBooksSave();
   registerMarketSave();
   registerBlackMarketSave();
-}
+  registerPreserveSave();}
 registerAllSaveFragments();
 
 /** [E] — S4: 1 lần resolve qua registry (cùng resolve với prompt
@@ -7119,7 +7292,7 @@ function syncHud(): void {
   // trại gần đó. Máy phát khô / không có lửa thì điện CẮT.
   const genPower = fxMgr.generators.some((g) => g.fuel.running && Math.hypot(g.x - player.x, g.z - player.z) < GENERATOR3D.powerRadius);
   const powerTxt = !deep.powerOn ? 'CẮT' : gridOn(powerGrid, state.zoneSlug, state.day) ? 'CÓ' : genPower ? 'Máy phát' : 'Lửa';
-  hudEnv.textContent = `Ướt ${Math.round(deep.wetness)}% · Thân nhiệt ${deep.tempC.toFixed(1)}°C · Điện: ${powerTxt} · Nước: ${deep.waterGridOn ? 'CÓ' : 'CẮT'}${coldHudText(coldState) ? ` · ${coldHudText(coldState)}` : ''}${soreHudText(exerciseState, nowAbsMin()) ? ` · ${soreHudText(exerciseState, nowAbsMin())}` : ''}${fireHudText(houseFires, state.zoneSlug) ? ` · ${fireHudText(houseFires, state.zoneSlug)}` : ''}${treeFireHudText(treeFires, state.zoneSlug) ? ` · ${treeFireHudText(treeFires, state.zoneSlug)}` : ''}`;
+  hudEnv.textContent = `Ướt ${Math.round(deep.wetness)}% · Thân nhiệt ${deep.tempC.toFixed(1)}°C · Điện: ${powerTxt} · Nước: ${deep.waterGridOn ? 'CÓ' : 'CẮT'}${coldHudText(coldState) ? ` · ${coldHudText(coldState)}` : ''}${soreHudText(exerciseState, nowAbsMin()) ? ` · ${soreHudText(exerciseState, nowAbsMin())}` : ''}${fireHudText(houseFires, state.zoneSlug) ? ` · ${fireHudText(houseFires, state.zoneSlug)}` : ''}${treeFireHudText(treeFires, state.zoneSlug) ? ` · ${treeFireHudText(treeFires, state.zoneSlug)}` : ''}${preserveHudText(dryingRacks, state.zoneSlug) ? ` · ${preserveHudText(dryingRacks, state.zoneSlug)}` : ''}`;
 
   barHp.style.width = `${Math.max(0, (state.hp / state.maxHp) * 100)}%`;
   barFood.style.width = `${Math.max(0, state.food)}%`;
@@ -7457,6 +7630,9 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
   // loop6-rainbarrel: barrel visuals follow the restored barrels
   // (zone-filtered, same plain-array pattern as traps).
   refreshBarrelVisuals();
+  // Đợt 5-preserve: rack visuals follow the restored racks
+  // (zone-filtered, same plain-array pattern as barrels).
+  refreshRackVisuals();
   // loop5-lootrespawn: rebuild the grey searched marks for this
   // zone from the loot book (reset above wiped them; the restore
   // block re-added only the old format's entries).
@@ -7707,6 +7883,9 @@ async function startNewCharacterRun(): Promise<void> {
   rainBarrels = [];
   barrelVersion = 0;
   barrelLastAbsMin = 0;
+  // Đợt 5-preserve: fresh character, no drying racks anywhere.
+  dryingRacks = [];
+  rackVersion = 0;
   // loop5-lootrespawn: fresh character, no loot history anywhere.
   containerLootCache.clear();
   lootedContainers.clear();

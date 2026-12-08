@@ -89,7 +89,7 @@ export const AUTOTEST_NAMES = [
   'market',
   'boilwater',
   'blackmarket',
-] as const;
+  'preserve',] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
 /** Các mốc phát sóng đài Knox trong ngày (giờ game) — khớp RADIO3D. */
@@ -133,6 +133,8 @@ export interface AutotestState {
   hp: number;
   maxHp: number;
   water: number;
+  /** Đói 0..100 (state.food) — autotest preserve đọc để kiểm ăn đồ khô. */
+  food: number;
   stamina: number;
   equippedId: string | null;
   maxWeight: number;
@@ -2679,6 +2681,109 @@ export class Autotest3D {
     return atOk('thùng mưa đặt được -> Shift+[E] múc 1 chai bẩn (thùng 50->40) -> [K] đun sôi thành chai sạch (+10 phút) -> uống chai sạch không độc; uống chai bẩn sống vẫn đỡ khát + toast cảnh báo');
   }
 
+  /** Đợt 5-preserve: chế giá phơi [C] -> đặt giá [E] -> ướp muối
+   *  thịt [C] -> treo thịt muối + bắp cải lên giá -> tua 25 giờ
+   *  nắng (bắp cải khô xong, thịt muối ~35%) -> [E] thu hoạch rau
+   *  khô -> 1 giờ mưa làm thịt ướt lại -5% -> 03:00 thú phá mất
+   *  thịt muối (Math.random stub 0) -> ăn rau khô +20 Đói, không độc. */
+  async autotestPreserve(): Promise<AutotestOutcome> {
+    if (!this.sim.currentMap) return atFail('không có map');
+    // Dời NPC / thương nhân / người nhờ giúp / chó / mèo ra xa để [E]
+    // không bị cướp (drying-rack 86 thua chó 15/mèo 16 khi đứng gần).
+    for (const n of this.sim.worldMgr.npcs) { n.x += 500; n.z += 500; }
+    for (const d of this.sim.dogs) { d.x += 500; d.z += 500; }
+    for (const c of this.sim.cats) { c.x += 500; c.z += 500; }
+    if (this.h.traderAnchor) { this.h.traderAnchor.x += 500; this.h.traderAnchor.z += 500; }
+    if (this.h.questAnchor) { this.h.questAnchor.x += 500; this.h.questAnchor.z += 500; }
+    if (this.h.escapeAnchor) { this.h.escapeAnchor.x += 500; this.h.escapeAnchor.z += 500; }
+    // 1) Chế giá phơi [C]: 4 ván + 2 dây (cần Chế tạo 1 — nhân vật
+    // mới mặc định Chế tạo Lv.1 nên đủ).
+    this.h.addItem('plank', 4);
+    this.h.addItem('rope', 2);
+    if (!await this.autotestCraft('drying_rack')) return atFail('không chế được Giá phơi (đủ 4 ván + 2 dây, cần Chế tạo 1)');
+    if (this.h.countItem('drying_rack') !== 1) return atFail('chế xong mà túi không có Giá phơi');
+    // 2) Đặt giá: thử các điểm quanh người chơi tới khi đặt được
+    // (chỗ phải ngoài trời + không trên đường).
+    const racks0 = this.sim.dryingRacks.length;
+    let placed = false;
+    for (const [dx, dz] of [[0, 0], [3, 0], [-3, 0], [0, 3], [0, -3], [6, 0], [-6, 0], [0, 6], [0, -6], [10, 0], [-10, 0], [0, 10], [0, -10]] as const) {
+      const spot = this.h.debug.debugFindWalkable(this.sim.currentMap, this.sim.player.x + dx, this.sim.player.z + dz);
+      if (!spot) continue;
+      this.sim.player.x = spot.x; this.sim.player.z = spot.z;
+      this.h.playerGroup.position.set(this.sim.player.x, 0, this.sim.player.z);
+      await this.autotestFrames(2);
+      this.h.tryInteractE();
+      await this.autotestFrames(2);
+      if (this.sim.dryingRacks.length > racks0) { placed = true; break; }
+    }
+    if (!placed) return atFail('thử 13 điểm quanh người chơi mà không đặt được giá phơi (prompt: "' + this.autotestPrompt() + '")');
+    this.h.closeAllModals();
+    await this.autotestFrames(2);
+    const rack = this.sim.dryingRacks[this.sim.dryingRacks.length - 1]!;
+    // Đọc độ dài slots qua hàm (trả number) để TS không narrow
+    // literal sau mỗi lần assert length (slots đổi theo từng [E]).
+    const slotCount = (): number => rack.slots.length;
+    // 3) Ướp muối thịt [C]: 1 thịt tươi + 1 muối -> thịt đã muối.
+    this.h.addItem('raw_meat', 1);
+    this.h.addItem('salt', 1);
+    if (!await this.autotestCraft('salted_meat')) return atFail('không ướp muối được thịt (đủ 1 thịt tươi + 1 muối)');
+    if (this.h.countItem('salted_meat') !== 1) return atFail('ướp xong mà túi không có Thịt đã muối');
+    // 4) Treo thịt muối + bắp cải: [E] treo món ưu tiên trước.
+    this.h.tryInteractE();
+    await this.autotestFrames(2);
+    if (slotCount() !== 1 || rack.slots[0]!.foodId !== 'salted_meat') return atFail(`[E] lần 1 mà giá không treo thịt muối (slots=${JSON.stringify(rack.slots)})`);
+    this.h.addItem('cabbage', 1);
+    this.h.tryInteractE();
+    await this.autotestFrames(2);
+    if (slotCount() !== 2 || rack.slots[1]!.foodId !== 'cabbage') return atFail(`[E] lần 2 mà giá không treo bắp cải (slots=${JSON.stringify(rack.slots)})`);
+    // 5) Tua 25 giờ nắng: ngày 1 là ngày mưa nên ép trời quang;
+    // tua theo từng chặng 08:00->19:00 để không vượt mốc 06:00
+    // (sky block quyết mưa lại ở 06:00). Bắp cải cần 24 giờ nắng,
+    // thịt muối cần 72.
+    this.h.debug.debugSetTime(8);
+    this.h.fxMgr.setRaining(false);
+    this.h.debug.advanceClockNatural(11 * 60);
+    this.h.debug.debugSetTime(8);
+    this.h.fxMgr.setRaining(false);
+    this.h.debug.advanceClockNatural(11 * 60);
+    this.h.debug.debugSetTime(8);
+    this.h.fxMgr.setRaining(false);
+    this.h.debug.advanceClockNatural(3 * 60);
+    const cabbage = rack.slots.find((s) => s.foodId === 'cabbage');
+    const meat = rack.slots.find((s) => s.foodId === 'salted_meat');
+    if (!cabbage || cabbage.progress < 100) return atFail(`tua 25 giờ nắng mà bắp cải chỉ ${cabbage?.progress ?? 'mất'}% (mong đợi 100%)`);
+    if (!meat || meat.progress < 30 || meat.progress > 40) return atFail(`tua 25 giờ nắng mà thịt muối ${meat?.progress ?? 'mất'}% (mong đợi ~35%)`);
+    // 6) [E] thu hoạch rau khô (thịt muối còn đang phơi thì ở lại).
+    this.h.tryInteractE();
+    await this.autotestFrames(2);
+    if (this.h.countItem('dried_veg') !== 1) return atFail(`[E] thu hoạch mà túi không có Rau củ khô (toast: "${this.autotestLastToast()}")`);
+    if (slotCount() !== 1 || rack.slots[0]!.foodId !== 'salted_meat') return atFail(`thu hoạch xong mà giá còn ${JSON.stringify(rack.slots)} (mong đợi chỉ còn thịt muối)`);
+    // 7) 1 giờ mưa (11:00->12:00): thịt ướt lại -5%.
+    const meatBefore = meat.progress;
+    this.h.fxMgr.setRaining(true);
+    this.h.debug.advanceClockNatural(60);
+    this.h.fxMgr.setRaining(false);
+    if (meat.progress >= meatBefore || meat.progress < meatBefore - 6) return atFail(`1 giờ mưa mà thịt muối ${meatBefore}% -> ${meat.progress}% (mong đợi -5%)`);
+    // 8) 03:00 thú phá: stub Math.random = 0 để roll phá trúng
+    // (8% cơ bản) — lấy trộm ô đầu tiên (thịt muối).
+    this.h.debug.debugSetTime(2);
+    const realRandom = Math.random;
+    Math.random = () => 0;
+    try {
+      this.h.debug.advanceClockNatural(60);
+    } finally {
+      Math.random = realRandom;
+    }
+    if (slotCount() !== 0) return atFail(`03:00 thú phá mà giá còn ${JSON.stringify(rack.slots)} (mong đợi trống)`);
+    // 9) Ăn rau khô đã thu: +20 Đói, không độc.
+    this.h.state.food = 50;
+    this.h.deep.poison = 0;
+    this.h.useInventoryItem('dried_veg');
+    if (this.h.state.food !== 70) return atFail(`ăn rau khô mà Đói 50 -> ${this.h.state.food} (mong đợi 70)`);
+    if (this.h.deep.poison !== 0) return atFail(`ăn rau khô mà ngộ độc ${this.h.deep.poison}% (mong đợi 0)`);
+    return atOk('chế giá phơi [C] -> đặt giá [E] -> ướp muối thịt [C] -> treo thịt muối + bắp cải -> 25 giờ nắng: bắp cải khô 100%, thịt muối ~35% -> [E] thu hoạch rau khô -> 1 giờ mưa thịt ướt lại -5% -> 03:00 thú phá mất thịt muối -> ăn rau khô +20 Đói, không độc');
+  }
+
 
   /** loop12-A3: quần áo & giáp — mặc/tháo 4 slot, ấm/ướt, roll đỡ
    *  cắn thật bằng zombie sống, độ bền + vá, save/load giữ đồ mặc. */
@@ -2802,7 +2907,7 @@ export class Autotest3D {
     market: () => this.autotestMarket(),
     boilwater: () => this.autotestBoilwater(),
     blackmarket: () => this.autotestBlackmarket(),
-  };
+    preserve: () => this.autotestPreserve(),  };
 
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);

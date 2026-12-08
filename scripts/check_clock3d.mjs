@@ -39,8 +39,7 @@ const {
   registerSkyHourly, registerLightningHourly, registerSiegeHourly,
   registerHelicopterHourly, registerEscapeHourly, registerDogHourly,
   registerCatHourly,
-  registerRadioHourly, registerSurvivorHourly, registerPowerHourly, registerColdHourly, registerFireHourly, registerTreeFireHourly, registerMarketHourly, registerBlackMarketHourly, registerZombiePopHourly,
-  buildForecast,
+  registerRadioHourly, registerSurvivorHourly, registerPowerHourly, registerColdHourly, registerFireHourly, registerTreeFireHourly, registerMarketHourly, registerBlackMarketHourly, registerPreserveHourly, registerZombiePopHourly,  buildForecast,
   freshSiege3d, freshEscape3d, freshRadio3d, newDog3D, initZombiePop,
   siegeWillHappen, stormWillHappen, lightningStrikesThisHour,
   heliWillFly, rainWillFall, isFlightDay,
@@ -68,10 +67,10 @@ registerFireHourly();
 registerTreeFireHourly();
 registerMarketHourly();
 registerBlackMarketHourly();
+registerPreserveHourly();
 registerZombiePopHourly();
 assert(JSON.stringify(hourlyEntryIds()) === JSON.stringify(
-  ['sky', 'lightning', 'siege', 'helicopter', 'escape', 'dog', 'cat', 'radio', 'survivor', 'power', 'cold', 'fire', 'treefire', 'market', 'blackmarket', 'zombiepop']),
-  `hourly order wrong: got ${JSON.stringify(hourlyEntryIds())}`);
+  ['sky', 'lightning', 'siege', 'helicopter', 'escape', 'dog', 'cat', 'radio', 'survivor', 'power', 'cold', 'fire', 'treefire', 'market', 'blackmarket', 'preserve', 'zombiepop']),  `hourly order wrong: got ${JSON.stringify(hourlyEntryIds())}`);
 
 // --- 2) main3d boot wires the same order + dispatcher -----------------
 {
@@ -80,8 +79,7 @@ assert(JSON.stringify(hourlyEntryIds()) === JSON.stringify(
   const regBlock = regStart >= 0 && regEnd > regStart ? main3d.slice(regStart, regEnd) : '';
   const calls = [...regBlock.matchAll(/register(\w+)Hourly\(\);/g)].map((x) => x[1]);
   assert(JSON.stringify(calls) === JSON.stringify(
-    ['Sky', 'Lightning', 'Siege', 'Helicopter', 'Escape', 'Dog', 'Cat', 'Radio', 'Survivor', 'Power', 'Cold', 'Fire', 'TreeFire', 'Market', 'BlackMarket', 'ZombiePop']),
-    `main3d registerHourlyCallbacks order wrong: got ${JSON.stringify(calls)}`);
+    ['Sky', 'Lightning', 'Siege', 'Helicopter', 'Escape', 'Dog', 'Cat', 'Radio', 'Survivor', 'Power', 'Cold', 'Fire', 'TreeFire', 'Market', 'BlackMarket', 'Preserve', 'ZombiePop']),    `main3d registerHourlyCallbacks order wrong: got ${JSON.stringify(calls)}`);
   const tickStart = main3d.indexOf('function runHourlyTick(prevAbsMin: number, curHr: number): void {');
   const tickBody = tickStart >= 0 ? main3d.slice(tickStart, main3d.indexOf('function animate(): void {', tickStart)) : '';
   assert(tickBody.includes('runHourlyCallbacks(buildHourlyCtx(prevAbsMin, curHr))')
@@ -113,9 +111,8 @@ assert(JSON.stringify(hourlyEntryIds()) === JSON.stringify(
   let threw = false;
   try { onHour(() => {}, { id: 'sky' }); } catch { threw = true; }
   assert(threw, 'duplicate hourly id must throw');
-  assert(JSON.stringify(hourlyEntryIds().slice(0, 16)) === JSON.stringify(
-    ['sky', 'lightning', 'siege', 'helicopter', 'escape', 'dog', 'cat', 'radio', 'survivor', 'power', 'cold', 'fire', 'treefire', 'market', 'blackmarket', 'zombiepop']),
-    'mock registrations must not disturb the real order');
+  assert(JSON.stringify(hourlyEntryIds().slice(0, 17)) === JSON.stringify(
+    ['sky', 'lightning', 'siege', 'helicopter', 'escape', 'dog', 'cat', 'radio', 'survivor', 'power', 'cold', 'fire', 'treefire', 'market', 'blackmarket', 'preserve', 'zombiepop']),    'mock registrations must not disturb the real order');
 }
 
 // --- helpers: mock ctx + hosts ------------------------------------------
