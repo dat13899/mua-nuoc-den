@@ -13,6 +13,7 @@ import { distToSegment, mulberry32, pointInPoly, polyBBox, polyCentroid } from '
 import { insideAnyWater } from '../zombies';
 import { computeDoor, type DoorInfo } from '../interior';
 import { roofColorFor, wallColorFor } from '../render';
+import { buildStreetSigns, type StreetSign } from './streetsigns3d';
 
 export interface City3DBuildResult {
   group: THREE.Group;
@@ -24,6 +25,10 @@ export interface City3DBuildResult {
   setCutawayBuilding: (bIdx: number | null) => void;
   /** Night-lit window glow: 0 = day (hidden), 1 = full night glow. Driven by applySkyLighting. */
   setNightFactor: (f: number) => void;
+  /** Biển tên đường Hà Nội (loop8-streetsigns): cột ở nút giao 2 đường có tên. */
+  streetSigns: StreetSign[];
+  /** Giải phóng CanvasTexture của biển (gọi khi loadZone dỡ group cũ). */
+  disposeStreetSigns: () => void;
 }
 
 class GeomBuilder {
@@ -1142,6 +1147,13 @@ export function buildCity3D(map: GameMap): City3DBuildResult {
   // Sort landmarks by prominence
   landmarks.sort((a, b) => b.priority - a.priority);
 
+  // 8) Biển tên đường Hà Nội (loop8-streetsigns): cột đỏ-trắng ở nút
+  // giao 2 đường có tên, biển xanh chữ trắng render bằng canvas
+  // texture (1 texture / tên đường). Chỉ trang trí — không va chạm,
+  // không tương tác; rebuild lại mỗi lần loadZone từ dữ liệu map.
+  const streetSignsBuilt = buildStreetSigns(map);
+  group.add(streetSignsBuilt.group);
+
   return {
     group,
     waterUniforms,
@@ -1154,5 +1166,7 @@ export function buildCity3D(map: GameMap): City3DBuildResult {
     },
     setCutawayBuilding,
     setNightFactor,
+    streetSigns: streetSignsBuilt.signs,
+    disposeStreetSigns: streetSignsBuilt.dispose,
   };
 }

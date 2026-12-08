@@ -1353,5 +1353,18 @@ if (build3d.status !== 0) {
   failed = true;
   console.log(`!! check_build3d.mjs FAILED (exit ${build3d.status})`);
 }
+// Biển tên đường Hà Nội 3D (loop8-streetsigns): cột đỏ-trắng ở ngã
+// rẽ, 2 biển xanh chữ trắng + logo Hà Nội (mẫu ảnh user gửi: "ĐƯỜNG
+// THANH NIÊN" + "PHỐ NGUYỄN ĐÌNH THI", "ĐƯỜNG PHẠM HÙNG" + "PHỐ MẠC
+// THÁI TÔNG"), tên thật từ dữ liệu đường OSM, tối đa 48 cột/quận,
+// ưu tiên đường lớn, cách nhau ≥ 40m, chỉ trang trí (không [E],
+// không va chạm, không save). Fail-on-old: FAILS on master f6395bd
+// (no streetsigns3d.ts).
+console.log('\n=== check_streetsigns3d.mjs ===');
+const streetsigns3d = spawnSync(process.execPath, ['scripts/check_streetsigns3d.mjs'], { stdio: 'inherit' });
+if (streetsigns3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_streetsigns3d.mjs FAILED (exit ${streetsigns3d.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

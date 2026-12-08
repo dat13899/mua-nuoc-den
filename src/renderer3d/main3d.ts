@@ -4371,6 +4371,7 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
   currentMap = map;
 
   if (cityResult) {
+    cityResult.disposeStreetSigns?.();
     scene.remove(cityResult.group);
     cityResult.group.traverse((o) => { if ((o as THREE.Mesh).geometry) (o as THREE.Mesh).geometry.dispose(); });
   }
