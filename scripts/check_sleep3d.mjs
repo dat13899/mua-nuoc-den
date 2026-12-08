@@ -55,6 +55,7 @@ const {
   sleepSaveFromSave,
 } = M;
 const mainSrc = readFileSync('src/renderer3d/main3d.ts', 'utf8');
+const sleepSrc = readFileSync('src/renderer3d/sleep3d.ts', 'utf8'); // S8: sleep save fragment lives here
 const lootSrc = readFileSync('src/renderer3d/loot3d.ts', 'utf8');
 const checkAllSrc = readFileSync('scripts/check_all.mjs', 'utf8');
 const indexSrc = readFileSync('index.html', 'utf8');
@@ -242,7 +243,7 @@ check('main3d alarm ring is a 15m noise event (zombies hear it)', /emitNoise\(pl
 check('main3d moves the banging zombie outside the door on wake', /placeWokenZombieAtDoor\(/.test(mainSrc) && /lastDoorBangAtMs = Date\.now\(\)/.test(mainSrc), 'no placeWokenZombieAtDoor');
 check('main3d beer marks the drunk timestamp for sleep', /drunkAtAbsMin = nowAbsMin\(\)/.test(mainSrc), 'beer does not mark drunk time');
 check('main3d saves the sleep field (no version bump)', /sleep: sleepSave/.test(mainSrc), 'no sleep save field');
-check('main3d loads the sleep field through the sanitizer', /sleepSaveFromSave\(/.test(mainSrc), 'no sleepSaveFromSave');
+check('sleep3d: load restores the sleep field through the sanitizer (S8)', /sleepSaveFromSave\(data\.sleep/.test(sleepSrc) && mainSrc.includes('registerSleepSave();'), 'no sleepSaveFromSave');
 check('main3d resets sleep state on a fresh character', /sleepSave = freshSleepSave3D\(\)/.test(mainSrc), 'no fresh sleep reset');
 check('main3d ITEMS has the alarm clock (1.0kg, vanilla weight)', /alarm_clock: \{ id: 'alarm_clock'/.test(mainSrc) && /weight: 1\.0/.test(mainSrc), 'no alarm_clock item');
 check('index.html has the sleep modal', /id="modal-sleep"/.test(indexSrc), 'no modal-sleep');

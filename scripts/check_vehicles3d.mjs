@@ -264,8 +264,8 @@ check('main3d: driving wears tires + recharges battery', /wearTiresByDistance\(d
 check('main3d: weak engine can stall while driving', /stallRoll\(drivingVehicle\.engine, dt\)/.test(mainSrc) && /engineOff = true/.test(mainSrc), 'no stall');
 check('main3d: stalled engine restarts on W (battery cost)', /drivingVehicle\.engineOff/.test(mainSrc) && /Nổ máy lại/.test(mainSrc), 'no restart');
 check('main3d: running over a zombie damages the body', /runOverZombie\(drivingVehicle\)/.test(mainSrc), 'no run-over damage');
-check('main3d: save stores the `vehicles` field', /vehicles: vehicleMgr\.serialize\(\)/.test(mainSrc), 'vehicles not saved');
-check('main3d: load restores the `vehicles` field', /vehicleMgr\.applySave\(restore\.vehicles\)/.test(mainSrc), 'vehicles not loaded');
+check('vehicles3d: save fragment stores the `vehicles` field (S8)', /vehicles: ctx\.vehicles!\.serialize\(\)/.test(vehSrc) && mainSrc.includes('registerVehicleSave();'), 'vehicles not saved');
+check('vehicles3d: load restores the `vehicles` field (S8)', /ctx\.vehicles!\.applySave\(data\.vehicles\)/.test(vehSrc), 'vehicles not loaded');
 check('main3d: no save version bump', /v: 5/.test(mainSrc), 'save version changed');
 check('main3d: HUD shows full condition while driving', /Thân \$\{Math\.round\(drivingVehicle\.body\)\}.*Máy \$\{Math\.round\(drivingVehicle\.engine\)\}.*Ắc-quy \$\{Math\.round\(drivingVehicle\.battery\)\}.*Lốp \$\{Math\.round\(drivingVehicle\.tires\)\}/.test(mainSrc), 'no HUD condition');
 check('vehicles3d: prompt near a car shows condition + key state', /Kích điện/.test(vehSrc) && /Sửa xe \/ Mở cốp \/ Hút xăng/.test(vehSrc), 'no prompt');

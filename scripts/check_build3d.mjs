@@ -420,7 +420,7 @@ if (hasBarrStore) {
 }
 check('main3d: liveBarricades collects smashed glass from zombieAi', /for \(const k of zombieAi\.smashedWindowEntries\(\)\) bIdxs\.add\(k\);/.test(mainSrc) && /smashed: zombieAi\.isWindowSmashed\(bIdx\)/.test(mainSrc), 'liveBarricades misses smashed glass');
 check('main3d: applyBarricadesForZone restores smashed glass into zombieAi', /if \(e\.smashed\) zombieAi\.applySmashedWindow\(e\.bIdx\);/.test(mainSrc), 'no smashed re-apply');
-check('main3d: save still serialises barricades as one per-zone field (smashed rides along)', /barricades: barricadeStore,/.test(mainSrc), 'barricade save field missing');
+check('build3d: save fragment serialises barricades as one per-zone field (smashed rides along) (S8)', /barricades: h\.store\(\)/.test(buildSrc) && mainSrc.includes('registerBarricadeSave();'), 'barricade save field missing');
 
 // --- Zombie AI: apply per-zone door/window state (loop9) -------------------
 // Cửa zombie đập dở (doorHp < 100, chưa có ván) cũng phải sống qua đổi
@@ -455,15 +455,15 @@ check('main3d: save still serialises barricades as one per-zone field (smashed r
 
 // --- Scene wiring (source greps) -------------------------------------------
 const idx = (sub) => mainSrc.indexOf(sub);
-check('main3d: imports wall store + barricade rules from build3d', /from '\.\/build3d'/.test(mainSrc) && /mergeWallSave/.test(mainSrc) && /barricadeCheck/.test(mainSrc) && /nearestWins/.test(mainSrc), 'build3d import missing');
-check('main3d: save snapshots live walls into the store first', /placedWalls = snapshotWallStore\(placedWalls, state\.zoneSlug, liveWalls\(\)\)/.test(mainSrc), 'save does not snapshot walls');
-check('main3d: save stores walls per-zone (all zones, with zone)', /walls: placedWalls\.map\(\(w\) => \(\{[^{}]*zone: w\.zone/.test(mainSrc), 'walls not saved per-zone');
+check('main3d: imports wall store + barricade rules from build3d', /from '\.\/build3d'/.test(mainSrc) && /mergeWallSave/.test(buildSrc) && /barricadeCheck/.test(mainSrc) && /nearestWins/.test(mainSrc), 'build3d import missing');
+check('build3d: save fragment snapshots live walls into the store first (S8)', /snapshotWallStore\(h\.store\(\), ctx\.zoneSlug, h\.live\(\)\)/.test(buildSrc), 'save does not snapshot walls');
+check('build3d: save fragment stores walls per-zone (all zones, with zone) (S8)', /walls: h\.store\(\)\.map\(\(w\) => \(\{[^{}]*zone: w\.zone/.test(buildSrc), 'walls not saved per-zone');
 check('main3d: flat wall save is gone (no fxMgr.walls.map in save)', !/walls: fxMgr\.walls\.map/.test(mainSrc), 'flat save still present');
 check('main3d: loadZone snapshots the zone being left (freshStart-gated) before clearAll',
   idx('placedWalls = prepareWallStoreForLoad(placedWalls, prevZone, liveWalls(), freshStart)') >= 0
   && idx('placedWalls = prepareWallStoreForLoad(placedWalls, prevZone, liveWalls(), freshStart)') < idx('fxMgr.clearAll()'),
   'wall snapshot gate missing or after clearAll');
-check('main3d: load merges the save walls into the store', /placedWalls = mergeWallSave\(placedWalls, restore\.walls/.test(mainSrc), 'walls not merged on load');
+check('build3d: load fragment merges the save walls into the store (S8)', /mergeWallSave\(h\.store\(\), data\.walls, ctx\.saveZone\)/.test(buildSrc), 'walls not merged on load');
 check('main3d: re-place runs for the entered zone (both restore paths)', /for \(const w of wallsForZone\(placedWalls, fileSlug\)\) fxMgr\.placeWall\(w\.x, w\.z, w\.yaw\)/.test(mainSrc), 'no per-zone wall re-place');
 check('main3d: fresh character clears the wall store', /placedWalls = \[\];/.test(mainSrc), 'wall store not cleared on new character');
 check('main3d: no new save field / no version bump', /v: 5/.test(mainSrc) && !/saveVersion/.test(mainSrc), 'save shape changed');
@@ -487,14 +487,14 @@ check('main3d: KeyB calls the dispatcher (not door-only)', /if \(e\.code === 'Ke
 check('main3d: window barricade uses the shared doBarricade', /doBarricade\('window', near\.bIdx, cur, BARRICADE3D\.windowMaxPlanks\)/.test(mainSrc) && /doBarricade\('door', near\.bIdx, cur, BARRICADE3D\.doorMaxPlanks\)/.test(mainSrc), 'window does not share the door mechanism');
 check('main3d: zombie AI gets window planks in the world', /windowPlanks: \(bIdx\) => interiorMgr\.windowBarricades\.get\(bIdx\) \?\? 0/.test(mainSrc), 'AI world missing windowPlanks');
 check('main3d: window plank broken syncs interior + AI + toast', /ev\.type === 'windowPlankBroken'/.test(mainSrc) && /Ván chắn cửa sổ bị zombie đập vỡ/.test(mainSrc), 'windowPlankBroken not handled');
-check('main3d: window barricades saved per-zone (one field, all zones)', /barricades: barricadeStore,/.test(mainSrc)
+check('build3d: window barricades saved per-zone (one field, all zones) (S8)', /barricades: h\.store\(\)/.test(buildSrc)
   && !/windowBarricades: \[\.\.\.interiorMgr\.windowBarricades\.entries\(\)\]/.test(mainSrc)
   && !/doorDamage: zombieAi\.serializeDoors\(\)/.test(mainSrc) && !/windowDamage: zombieAi\.serializeWindows\(\)/.test(mainSrc)
   && !/openDoors: \[\.\.\.interiorMgr\.openDoors\]/.test(mainSrc) && !/brokenDoors: \[\.\.\.interiorMgr\.brokenDoors\]/.test(mainSrc),
   'flat bIdx save still present or per-zone save missing');
-check('main3d: save snapshots live barricades into the store first', /barricadeStore = snapshotBarricadeStore\(barricadeStore, state\.zoneSlug, liveBarricades\(\)\)/.test(mainSrc), 'save does not snapshot barricades');
-check('main3d: barricades restored per-zone (new save + legacy fold, no direct bIdx restore)', /barricadeStore = mergeBarricadeSave\(barricadeStore, restore\.barricades/.test(mainSrc)
-  && /barricadeStore = mergeLegacyBarricadeSave\(barricadeStore, restore/.test(mainSrc)
+check('build3d: save fragment snapshots live barricades into the store first (S8)', /snapshotBarricadeStore\(h\.store\(\), ctx\.zoneSlug, h\.live\(\)\)/.test(buildSrc), 'save does not snapshot barricades');
+check('build3d: barricades restored per-zone (new save + legacy fold, no direct bIdx restore) (S8)', /mergeBarricadeSave\(h\.store\(\), data\.barricades, ctx\.saveZone\)/.test(buildSrc)
+  && /mergeLegacyBarricadeSave\(s, data, ctx\.saveZone\)/.test(buildSrc)
   && !/interiorMgr\.barricades\.set\(k, v\)/.test(mainSrc) && !/zombieAi\.loadDoors\(restore\.doorDamage\)/.test(mainSrc) && !/zombieAi\.loadWindows\(restore\.windowDamage\)/.test(mainSrc), 'barricade restore missing or old direct restore still present');
 check('main3d: loadZone snapshots the zone being left (freshStart-gated) before clearAll',
   idx('barricadeStore = prepareBarricadeStoreForLoad(barricadeStore, prevZone, liveBarricades(), freshStart)') >= 0
