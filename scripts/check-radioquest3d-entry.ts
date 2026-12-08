@@ -7,7 +7,8 @@ export {
   completeQuest, deserializeQuest, ensureQuestForDay,
   freshRadioQuest3d, markQuestBroadcast, pendingQuestBroadcast,
   questBaseTier, questGiverName, questIssuesOnDay, questRequestValue,
-  questSpotLabel, resolveQuestAnchor, rollQuestSpec, serializeQuest,
+  questSpotLabel, registerQuestInteracts, resolveQuestAnchor, rollQuestSpec,
+  serializeQuest, tryQuestInteract3D,
 } from '../src/renderer3d/radioquest3d';
 export type { QuestSpec, RadioQuestState3D } from '../src/renderer3d/radioquest3d';
 // Radio wiring (broadcast kind 'quest' + priority) lives in radio3d.

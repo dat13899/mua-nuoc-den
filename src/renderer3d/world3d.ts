@@ -13,6 +13,7 @@ import {
   type Animal3DState, type AnimalCarcass3D, type AnimalKind3D, type HerdAlarm3D,
 } from './animals3d';
 import type { SpatialIndex } from './spatial3d';
+import { registerInteract, type InteractCtx } from './interact3d';
 
 /** Live-animal runtime state (pure fields from animals3d.ts). */
 export type Animal3D = Animal3DState;
@@ -629,4 +630,85 @@ export class LivingWorld3D {
     this.heliActive = false;
     this.heliGroup.visible = false;
   }
+}
+
+// --- Bunker [E] entry (S6c1) -------------------------------------------------
+// S6c1: entry 'bunker' sống ở đây, đăng ký ở boot trong main3d.ts
+// (registerBunkerInteracts) — thay cho entry inline trong
+// registerAllInteracts() + tryBunkerInteract() cũ ở main3d.ts.
+// Logic giữ nguyên: hầm chưa lục trong 4.5m thì [E] khám phá — +1
+// huyết thanh (tối đa 3) + đạn/thuốc/sách; hầm đầu tiên còn có 1
+// radio cầm tay + 2 pin AA. Mọi thứ main3d sở hữu (danh sách hầm,
+// huyết thanh, radio hầm, túi đồ) đi qua BunkerInteractHost gắn
+// trên InteractCtx — entry không import main3d, không chạm DOM
+// (visual hầm vẫn do LivingWorld3D giữ như cũ).
+
+/** Những gì logic khám phá hầm cần từ thế giới game — main3d bind
+ *  1 lần ở boot (bunkerHost) và gắn vào InteractCtx; check node
+ *  dùng mock host để chạy tryBunkerInteract3D mà không cần browser. */
+export interface BunkerInteractHost {
+  /** Hầm chưa lục gần nhất trong 4.5m (theo thứ tự spawn, như find cũ). */
+  nearestBunker(x: number, z: number): Bunker3D | null;
+  /** Huyết thanh Knox-26 hiện có (deep.serum). */
+  serum(): number;
+  setSerum(n: number): void;
+  /** Hầm đầu tiên đã cho radio cầm tay chưa (radio.bunkerTaken). */
+  bunkerRadioTaken(): boolean;
+  setBunkerRadioTaken(): void;
+  addItem(id: string, qty: number): void;
+  chime(): void;
+  toast(msg: string): void;
+  /** Đồng bộ HUD + lưu game sau khi lục hầm. */
+  persist(): void;
+}
+
+/** Hành động [E] của hầm trú — dùng chung cho entry registry và
+ *  autotest (đường chạy thật). Trả true khi khám phá 1 hầm; false
+ *  khi không có hầm chưa lục ở đây. */
+export function tryBunkerInteract3D(ctx: InteractCtx): boolean {
+  const host = ctx.bunker;
+  if (!host) return false;
+  const bk = host.nearestBunker(ctx.px, ctx.pz);
+  if (!bk) return false;
+  bk.looted = true;
+  const serum = Math.min(3, host.serum() + 1);
+  host.setSerum(serum);
+  host.addItem('ammo9', 15);
+  host.addItem('antibiotic', 1);
+  host.addItem('skill_book', 1);
+  // loop2-radio: hầm trú đầu tiên khám phá còn có 1 radio cầm
+  // tay + 2 pin AA (radio cố định thứ hai, ngoài đồn công an).
+  if (!host.bunkerRadioTaken()) {
+    host.setBunkerRadioTaken();
+    if (ctx.countItem('radio') <= 0) host.addItem('radio', 1);
+    host.addItem('battery', 2);
+    host.toast('📻 Trong hầm còn 1 Radio cầm tay + 2 Pin AA!');
+  }
+  host.chime();
+  host.toast(serum >= 3 ? '🏆 ĐỦ 3/3 HUYẾT THANH KNOX-26! Đã cứu Hà Nội 2026!' : `🧪 ${bk.name}: +1 Huyết thanh (${serum}/3)`);
+  host.persist();
+  return true;
+}
+
+/** Đăng ký entry 'bunker' vào registry [E] (gọi 1 lần ở boot trong
+ *  main3d.ts, thay cho entry inline cũ trong registerAllInteracts).
+ *  Priority 20, radius 4.5, group 'shelter' — giữ nguyên thứ tự
+ *  thật (sau chó 15, trước radio đồn 25). */
+export function registerBunkerInteracts(): void {
+  registerInteract({
+    id: 'bunker', priority: 20, group: 'shelter', radius: 4.5,
+    find: (ctx) => {
+      const host = ctx.bunker;
+      if (!host) return null;
+      const b = host.nearestBunker(ctx.px, ctx.pz);
+      if (!b) return null;
+      return { id: `bunker:${b.name}`, dist: Math.hypot(b.x - ctx.px, b.z - ctx.pz), data: b };
+    },
+    prompt: (_t, ctx) => {
+      const b = ctx.bunker?.nearestBunker(ctx.px, ctx.pz);
+      return b ? `🧪 [E] Khám phá ${b.name}` : null;
+    },
+    canAct: () => true,
+    act: (_t, ctx) => { tryBunkerInteract3D(ctx); },
+  });
 }

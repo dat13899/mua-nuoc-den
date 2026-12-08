@@ -307,15 +307,45 @@ assert(main.includes('refreshQuestVisual'), 'main3d must refresh the quest visua
 // S4: order lives in the registry priorities — prompt and handler
 // read the same table, so they cannot diverge.
 // S6b: the npc entry lives in barter3d.ts — merge both tables.
+// S6c1: the radioquest entry lives in radioquest3d.ts — merge it too.
 const barter = readFileSync('src/renderer3d/barter3d.ts', 'utf8');
+const radioquestSrc = readFileSync('src/renderer3d/radioquest3d.ts', 'utf8');
+const traderSrc = readFileSync('src/renderer3d/trader3d.ts', 'utf8'); // S6c1: trader entry lives here too
 const regPairs = [
   ...main.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
   ...barter.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+  ...radioquestSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+  ...traderSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
 ].map((m) => [m[1], Number(m[2])]);
 const pri = (id) => regPairs.find(([i]) => i === id)?.[1] ?? -1;
 assert(pri('trader') === 0 && pri('radioquest') === 5 && pri('npc') === 10,
   '[E] registry must order trader (0) -> quest giver (5) -> recruit NPC (10)');
-assert(main.includes('[E] Giao') && main.includes('hạn ngày'), 'quest prompt must show [E] deliver + deadline day');
+// S6c1: quest prompt lives in the radioquest3d.ts entry now, not in main3d.
+assert(radioquestSrc.includes('[E] Giao') && radioquestSrc.includes('hạn ngày'), 'quest prompt must show [E] deliver + deadline day');
+assert(radioquestSrc.includes('export function registerQuestInteracts()') &&
+  radioquestSrc.includes("id: 'radioquest', priority: 5") && main.includes('registerQuestInteracts();'),
+  'S6c1: radioquest entry must live in radioquest3d.ts (registerQuestInteracts), called at boot in main3d.ts');
+// --- S6c1: tryQuestInteract3D with a mock host ---------------------------
+// Same pattern as S6b's mock-host tests in check_vehicles3d.mjs: a fake
+// QuestInteractHost records the deliver call, so the moved [E] logic
+// runs without a browser.
+{
+  const anchor = { x: 10, z: 10, label: 'Chợ Đồng Xuân', traderName: 'Chị Ba', zone: 'pho_co', zoneSlug: 'pho-co', giverName: 'Chị Ba' };
+  const openQuest = { status: 'open', spotIdx: 0, itemId: 'canned_food', qty: 2, deadlineDay: 5, reward: [], completedCount: 0 };
+  const mkCtx = (host) => ({ px: 10, pz: 11, floor: 0, day: 1, gameMinutes: 480, nowMs: 0, fishing: null, shiftHeld: false, countItem: () => 5, quest: host });
+  const state = { delivered: 0 };
+  const host = { anchor: () => anchor, quest: () => openQuest, deliver: () => { state.delivered++; }, itemName: (id) => id };
+  assert(m.tryQuestInteract3D(mkCtx(host)) === true && state.delivered === 1,
+    'S6c1 tryQuestInteract3D: open quest in reach -> delivers');
+  const closed = { ...host, quest: () => ({ ...openQuest, status: 'done' }) };
+  assert(m.tryQuestInteract3D(mkCtx(closed)) === false && state.delivered === 1,
+    'S6c1 tryQuestInteract3D: quest not open -> false, no deliver');
+  const far = { ...host, anchor: () => ({ ...anchor, x: 100, z: 100 }) };
+  assert(m.tryQuestInteract3D(mkCtx(far)) === false && state.delivered === 1,
+    'S6c1 tryQuestInteract3D: anchor out of reach -> false, no deliver');
+  assert(m.tryQuestInteract3D(mkCtx(undefined)) === false,
+    'S6c1 tryQuestInteract3D: no host -> false');
+}
 assert(radio.includes("'quest'") && radio.includes('questPending'), 'radio3d must have the quest broadcast kind + questPending ctx');
 assert(radio.includes('pickBroadcastKind(s, ctx.day, s.lastSlot + 1 + i, questPending,'),
   'tickRadio must thread questPending into pickBroadcastKind (loop7-siege adds a 5th siege/storm extra arg after it)');

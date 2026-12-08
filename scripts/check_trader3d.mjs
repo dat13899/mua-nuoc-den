@@ -200,19 +200,46 @@ assert(main.includes('openTraderModal'), 'main3d must have openTraderModal');
 assert(main.includes('serializeTrader(trader)') && main.includes('deserializeTrader(restore.trader)'),
   'save/load must carry the trader field');
 assert(main.includes('ensureTraderForDay(trader, state.day)'), 'tick must call ensureTraderForDay');
-assert(main.includes('Giao dịch với'), 'prompt must offer trading with the trader');
+const traderSrc = readFileSync('src/renderer3d/trader3d.ts', 'utf8');
+// S6c1: trader prompt lives in the trader3d.ts entry now, not in main3d.
+assert(traderSrc.includes('Giao dịch với'), 'prompt must offer trading with the trader');
 // [E] step 0: trader phải đứng TRƯỚC recruit NPC.
 // S4: order lives in the registry priorities — prompt and handler
 // read the same table, so they cannot diverge.
 // S6b: the npc entry lives in barter3d.ts — merge both tables.
+// S6c1: the trader entry lives in trader3d.ts — merge it too.
 const barter = readFileSync('src/renderer3d/barter3d.ts', 'utf8');
 const regPairs = [
   ...main.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
   ...barter.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+  ...traderSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
 ].map((m) => [m[1], Number(m[2])]);
 const pri = (id) => regPairs.find(([i]) => i === id)?.[1] ?? -1;
 assert(pri('trader') === 0 && pri('npc') === 10 && pri('trader') < pri('npc'),
   '[E] registry must check the trader (0) BEFORE recruit NPC (10)');
+assert(traderSrc.includes('export function registerTraderInteracts()') &&
+  traderSrc.includes("id: 'trader', priority: 0") && main.includes('registerTraderInteracts();'),
+  'S6c1: trader entry must live in trader3d.ts (registerTraderInteracts), called at boot in main3d.ts');
+// --- S6c1: tryTraderInteract3D with a mock host ---------------------------
+// Same pattern as S6b's mock-host tests in check_vehicles3d.mjs: a fake
+// TraderInteractHost records the openTrader call, so the moved [E]
+// logic runs without a browser.
+{
+  const anchor = { x: 10, z: 10, traderName: 'Chú Tư', label: 'Chợ Đồng Xuân' };
+  const mkCtx = (host) => ({ px: 10, pz: 11, floor: 0, day: 1, gameMinutes: 480, nowMs: 0, fishing: null, shiftHeld: false, countItem: () => 0, trader: host });
+  const state = { opened: 0 };
+  const host = { anchor: () => anchor, openTrader: () => { state.opened++; } };
+  assert(m.tryTraderInteract3D(mkCtx(host)) === true && state.opened === 1,
+    'S6c1 tryTraderInteract3D: anchor in reach -> opens the trader modal');
+  const far = { ...host, anchor: () => ({ ...anchor, x: 100, z: 100 }) };
+  assert(m.tryTraderInteract3D(mkCtx(far)) === false && state.opened === 1,
+    'S6c1 tryTraderInteract3D: anchor out of reach -> false, no modal');
+  const noAnchor = { ...host, anchor: () => null };
+  assert(m.tryTraderInteract3D(mkCtx(noAnchor)) === false,
+    'S6c1 tryTraderInteract3D: no anchor (other zone) -> false');
+  assert(m.tryTraderInteract3D(mkCtx(undefined)) === false,
+    'S6c1 tryTraderInteract3D: no host -> false');
+}
 const html = readFileSync('index.html', 'utf8');
 assert(html.includes('id="modal-trader"'), 'index.html must have modal-trader');
 assert(html.includes('id="trader-sub"') && html.includes('id="trader-stock"') && html.includes('id="trader-pay"') && html.includes('id="trader-do"'),

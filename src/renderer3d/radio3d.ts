@@ -20,6 +20,8 @@
 // tại chỗ: cùng 35% / 25% xác suất, nhưng đài biết trước ngày mai
 // có trực thăng / có mưa hay không — đúng như đài Knox trong Zomboid.
 
+import { registerInteract, type InteractCtx } from './interact3d';
+
 /** Hằng số radio / phát sóng / trực thăng sâu. */
 export const RADIO3D = {
   /** 1 bản tin mỗi 6 giờ game (00 / 06 / 12 / 18). */
@@ -448,4 +450,82 @@ export function tickRadio(
   }
   s.lastSlot = slot;
   return res;
+}
+
+// --- Police-radio [E] entry (S6c1) -------------------------------------------
+// S6c1: entry 'police-radio' sống ở đây, đăng ký ở boot trong
+// main3d.ts (registerPoliceRadioInteracts) — thay cho entry inline
+// trong registerAllInteracts() + tryPoliceRadioInteract() cũ ở
+// main3d.ts. Logic giữ nguyên: đồn công an gần nhất còn radio
+// chưa lấy trong 4.5m thì [E] lấy Radio cầm tay + 2 Pin AA. Mọi
+// thứ main3d sở hữu (điểm radio đồn, cờ đã lấy, túi đồ) đi qua
+// PoliceRadioInteractHost gắn trên InteractCtx — module này vẫn
+// thuần, không import main3d, không chạm DOM/THREE.
+
+/** Điểm radio cố định trên bàn đồn công an gần nhất (main3d tính
+ *  lại mỗi lần loadZone từ map.pois kind 'police'); null khi quận
+ *  không có đồn công an nào. */
+export interface PoliceRadioSpot {
+  x: number;
+  z: number;
+  name: string;
+}
+
+/** Những gì logic lấy radio đồn cần từ thế giới game — main3d
+ *  bind 1 lần ở boot (policeRadioHost) và gắn vào InteractCtx;
+ *  check node dùng mock host để chạy tryPoliceRadioInteract3D mà
+ *  không cần browser. */
+export interface PoliceRadioInteractHost {
+  /** Điểm radio cố định của quận hiện tại (null khi không có đồn). */
+  spot(): PoliceRadioSpot | null;
+  /** Đã lấy radio ở đồn này chưa (radio.policeTaken). */
+  policeTaken(): boolean;
+  setPoliceTaken(): void;
+  addItem(id: string, qty: number): void;
+  chime(): void;
+  toast(msg: string): void;
+  /** Đồng bộ HUD + lưu game sau khi lấy radio. */
+  persist(): void;
+}
+
+/** Hành động [E] của radio đồn công an — dùng chung cho entry
+ *  registry và autotest (đường chạy thật). Trả true khi lấy radio;
+ *  false khi không có radio chưa lấy ở đây. */
+export function tryPoliceRadioInteract3D(ctx: InteractCtx): boolean {
+  const host = ctx.policeRadio;
+  if (!host) return false;
+  const spot = host.spot();
+  if (!spot || host.policeTaken()) return false;
+  if (Math.hypot(spot.x - ctx.px, spot.z - ctx.pz) >= 4.5) return false;
+  host.setPoliceTaken();
+  host.addItem('radio', 1);
+  host.addItem('battery', 2);
+  host.chime();
+  host.toast('📻 Nhặt được Radio cầm tay + 2 Pin AA! Mở túi [I], dùng radio để bật nghe đài Knox.');
+  host.persist();
+  return true;
+}
+
+/** Đăng ký entry 'police-radio' vào registry [E] (gọi 1 lần ở boot
+ *  trong main3d.ts, thay cho entry inline cũ trong
+ *  registerAllInteracts). Priority 25, radius 4.5, group 'shelter'
+ *  — giữ nguyên thứ tự thật (sau hầm 20, trước cổng 30). */
+export function registerPoliceRadioInteracts(): void {
+  registerInteract({
+    id: 'police-radio', priority: 25, group: 'shelter', radius: 4.5,
+    find: (ctx) => {
+      const host = ctx.policeRadio;
+      if (!host) return null;
+      const spot = host.spot();
+      if (!spot || host.policeTaken()) return null;
+      const d = Math.hypot(spot.x - ctx.px, spot.z - ctx.pz);
+      return d < 4.5 ? { id: 'police-radio', dist: d, data: spot } : null;
+    },
+    prompt: (_t, ctx) => {
+      const spot = ctx.policeRadio?.spot();
+      return spot ? `📻 [E] Lấy Radio cầm tay (trên bàn ${spot.name})` : null;
+    },
+    canAct: () => true,
+    act: (_t, ctx) => { tryPoliceRadioInteract3D(ctx); },
+  });
 }

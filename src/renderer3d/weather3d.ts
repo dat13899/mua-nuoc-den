@@ -10,6 +10,7 @@ import {
   noiseDue,
   type GeneratorFuelState,
 } from './generator3d';
+import { registerInteract, type InteractCtx } from './interact3d';
 
 export interface FirePool3D {
   x: number;
@@ -263,4 +264,60 @@ export class WorldEffects3D {
     this.generators = [];
     this.portals = [];
   }
+}
+
+// --- Portal [E] entry (S6c1) -------------------------------------------------
+// S6c1: entry 'portal' sống ở đây, đăng ký ở boot trong main3d.ts
+// (registerPortalInteracts) — thay cho entry inline trong
+// registerAllInteracts() + tryPortalInteract() cũ ở main3d.ts.
+// Logic giữ nguyên: cổng chuyển quận gần nhất trong 5.5m thì [E]
+// chuyển quận (lưu game trước khi load quận mới, kẻo mất trạng
+// thái quận cũ). Danh sách cổng sống trong WorldEffects3D này;
+// việc lưu/load quận đi qua PortalInteractHost gắn trên
+// InteractCtx — entry không import main3d.
+
+/** Những gì logic cổng chuyển quận cần từ thế giới game — main3d
+ *  bind 1 lần ở boot (portalHost) và gắn vào InteractCtx; check
+ *  node dùng mock host để chạy tryPortalInteract3D mà không cần
+ *  browser. */
+export interface PortalInteractHost {
+  /** Cổng chuyển quận gần nhất trong 5.5m (fxMgr.portals). */
+  nearestPortal(x: number, z: number): ZonePortal3D | null;
+  /** Chuyển quận: lưu game trước rồi load quận mới (main3d). */
+  travel(p: ZonePortal3D): void;
+}
+
+/** Hành động [E] của cổng chuyển quận — dùng chung cho entry
+ *  registry và autotest (đường chạy thật). Trả true khi chuyển
+ *  quận; false khi không có cổng ở đây. */
+export function tryPortalInteract3D(ctx: InteractCtx): boolean {
+  const host = ctx.portal;
+  if (!host) return false;
+  const p = host.nearestPortal(ctx.px, ctx.pz);
+  if (!p) return false;
+  host.travel(p);
+  return true;
+}
+
+/** Đăng ký entry 'portal' vào registry [E] (gọi 1 lần ở boot trong
+ *  main3d.ts, thay cho entry inline cũ trong registerAllInteracts).
+ *  Priority 30, radius 5.5, group 'outdoor-spot' — giữ nguyên thứ
+ *  tự thật (sau radio đồn 25, trước máy phát 35). */
+export function registerPortalInteracts(): void {
+  registerInteract({
+    id: 'portal', priority: 30, group: 'outdoor-spot', radius: 5.5,
+    find: (ctx) => {
+      const host = ctx.portal;
+      if (!host) return null;
+      const p = host.nearestPortal(ctx.px, ctx.pz);
+      if (!p) return null;
+      return { id: `portal:${p.slug}`, dist: Math.hypot(p.x - ctx.px, p.z - ctx.pz), data: p };
+    },
+    prompt: (_t, ctx) => {
+      const p = ctx.portal?.nearestPortal(ctx.px, ctx.pz);
+      return p ? `🚦 [E] ${p.label}` : null;
+    },
+    canAct: () => true,
+    act: (_t, ctx) => { tryPortalInteract3D(ctx); },
+  });
 }

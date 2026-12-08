@@ -4,6 +4,7 @@
 export {
   RADIO3D, RADIO_ITEMS, SAFE_ZONE_RUMORS, buildBroadcastText,
   deserializeRadio, directionName, freshRadio3d, hashDay, heliWillFly,
-  nearestHerd, pickBroadcastKind, rainWillFall, serializeRadio, tickRadio,
+  nearestHerd, pickBroadcastKind, rainWillFall, registerPoliceRadioInteracts,
+  serializeRadio, tickRadio, tryPoliceRadioInteract3D,
 } from '../src/renderer3d/radio3d';
 export type { RadioCtx, RadioState3D } from '../src/renderer3d/radio3d';

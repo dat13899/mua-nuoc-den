@@ -124,7 +124,9 @@ check('main3d: main loop burns fuel + alerts zombies on noise', /updateGenerator
 check('main3d: cooking works with a lit campfire OR power (stove)', /cookingHeatSource/.test(mainSrc) && /nearestLitCampfire3D\(campfiresHere\(\)/.test(mainSrc) && /if \(deep\.powerOn\) return 'Bếp điện'/.test(mainSrc), 'cooking still campfire-only');
 check('main3d: heat/power only counts running generators', /g\.fuel\.running && Math\.hypot\(g\.x - player\.x, g\.z - player\.z\) < GENERATOR3D\.powerRadius/.test(mainSrc), 'nearHeat still any-generator');
 check('main3d: HUD shows "Máy phát" power source', /Máy phát/.test(mainSrc) && /powerTxt/.test(mainSrc), 'no HUD text');
-check('main3d: E near generator refuels / reports', /refuelWithCan\(f\)/.test(mainSrc), 'no E refuel');
+// S6c1: the [E] generator entry moved to generator3d.ts — the refuel
+// call now lives in tryGeneratorInteract3D, not in main3d.
+check('generator3d: E near generator refuels / reports', /refuelWithCan\(f\)/.test(readFileSync('src/renderer3d/generator3d.ts', 'utf8')), 'no E refuel');
 check('main3d: vehicle menu siphons fuel (moved from E by loop2-vehicles)', /siphonAmount\(v\.fuel\)/.test(mainSrc), 'no siphon');
 check('main3d: craft still costs 3 scrap + 1 can', /countItem\('scrap'\) >= 3 && countItem\('fuel'\) >= 1/.test(mainSrc), 'craft recipe changed');
 check('main3d: Day-14 blackout unchanged', /day < 14/.test(mainSrc), 'blackout day changed');
@@ -181,6 +183,105 @@ check('main3d: generator snapshot is gated by freshStart, before clearAll',
   'snapshot gate missing or after clearAll');
 check('main3d: re-place runs for the entered zone (both restore paths)', /for \(const g of generatorsForZone\(placedGenerators, fileSlug\)\) fxMgr\.placeGenerator\(g\.x, g\.z, g\.fuel, absGameMinutes\(\)\)/.test(mainSrc), 'no per-zone re-place');
 check('main3d: fresh character clears the generator store', /placedGenerators = \[\];/.test(mainSrc), 'store not cleared on new character');
+
+// --- S6c1: generator entry lives in generator3d.ts -----------------------
+// Entry 'generator' moved out of main3d.ts (registerGeneratorInteracts)
+// — prompt + act live in generator3d.ts now, main3d only calls it at boot.
+{
+  const genSrc = readFileSync('src/renderer3d/generator3d.ts', 'utf8');
+  check('S6c1: generator entry lives in generator3d.ts (registerGeneratorInteracts), called at boot',
+    genSrc.includes('export function registerGeneratorInteracts()') &&
+    genSrc.includes("id: 'generator', priority: 35") &&
+    mainSrc.includes('registerGeneratorInteracts();'),
+    '');
+  check('S6c1: generator prompt lives in the generator3d.ts entry',
+    genSrc.includes('Máy phát hết xăng — châm Can xăng') && genSrc.includes('Châm xăng'),
+    '');
+}
+// --- S6c1: tryGeneratorInteract3D with a mock host ------------------------
+// Same pattern as S6b's mock-host tests in check_vehicles3d.mjs: a fake
+// GeneratorInteractHost records refuel/visual/persist calls, so the
+// moved [E] logic runs without a browser.
+{
+  const mkGen = (fuel) => ({ x: 10, z: 10, fuel: newGeneratorFuel(fuel, 0) });
+  const mkCtx = (host, cans) => ({
+    px: 10, pz: 11, floor: 0, day: 1, gameMinutes: 480, nowMs: 0, fishing: null, shiftHeld: false,
+    countItem: (id) => (id === 'fuel' ? cans : 0), generator: host,
+  });
+  const mkHost = (gen, state) => ({
+    nearestGenerator: () => gen,
+    applyVisual: () => { state.visual++; },
+    removeItem: () => { state.removed++; },
+    chime: () => { state.chimed++; },
+    toast: (msg) => { state.toasts.push(msg); },
+    persist: () => { state.persisted++; },
+  });
+  const s1 = { visual: 0, removed: 0, chimed: 0, toasts: [], persisted: 0 };
+  const g1 = mkGen(50);
+  check('S6c1 tryGeneratorInteract3D: has can + not full -> refuels',
+    M.tryGeneratorInteract3D(mkCtx(mkHost(g1, s1), 1)) === true && g1.fuel.fuel === 100 && s1.removed === 1 && s1.visual === 1 && s1.persisted === 1,
+    `${g1.fuel.fuel}/${s1.removed}/${s1.visual}`);
+  const s2 = { visual: 0, removed: 0, chimed: 0, toasts: [], persisted: 0 };
+  const g2 = mkGen(100);
+  check('S6c1 tryGeneratorInteract3D: full tank + can -> reports full, no refuel',
+    M.tryGeneratorInteract3D(mkCtx(mkHost(g2, s2), 1)) === true && s2.removed === 0 && s2.toasts.some((t) => t.includes('đã đầy xăng')),
+    s2.toasts.join('|'));
+  const s3 = { visual: 0, removed: 0, chimed: 0, toasts: [], persisted: 0 };
+  const g3 = mkGen(0);
+  check('S6c1 tryGeneratorInteract3D: dry + no can -> reports out of fuel',
+    M.tryGeneratorInteract3D(mkCtx(mkHost(g3, s3), 0)) === true && s3.toasts.some((t) => t.includes('hết xăng')),
+    s3.toasts.join('|'));
+  const s4 = { visual: 0, removed: 0, chimed: 0, toasts: [], persisted: 0 };
+  const g4 = mkGen(30);
+  check('S6c1 tryGeneratorInteract3D: running partial + no can -> reports level',
+    M.tryGeneratorInteract3D(mkCtx(mkHost(g4, s4), 0)) === true && s4.removed === 0 && s4.toasts.some((t) => t.includes('đang chạy')),
+    s4.toasts.join('|'));
+  const s5 = { visual: 0, removed: 0, chimed: 0, toasts: [], persisted: 0 };
+  const noGen = { ...mkHost(null, s5) };
+  check('S6c1 tryGeneratorInteract3D: no generator near -> false',
+    M.tryGeneratorInteract3D(mkCtx(noGen, 1)) === false, '');
+  check('S6c1 tryGeneratorInteract3D: no host -> false',
+    M.tryGeneratorInteract3D(mkCtx(undefined, 1)) === false, '');
+}
+
+// --- S6c1: portal entry lives in weather3d.ts ------------------------------
+// Entry 'portal' moved out of main3d.ts (registerPortalInteracts) —
+// prompt + act live in weather3d.ts now, main3d only calls it at boot.
+// (weather3d.ts imports three, so it is bundled separately like
+// check_vehicles3d.mjs bundles vehicles3d.ts.)
+const outW = __checkJoin(__checkTmpdir(), 'weather3d-portal-bundle.mjs');
+buildSync({
+  entryPoints: ['src/renderer3d/weather3d.ts'],
+  bundle: true,
+  format: 'esm',
+  outfile: outW,
+  logLevel: 'silent',
+});
+const W = await import(__checkFileURL(outW).href);
+{
+  check('S6c1: portal entry lives in weather3d.ts (registerPortalInteracts), called at boot',
+    weatherSrc.includes('export function registerPortalInteracts()') &&
+    weatherSrc.includes("id: 'portal', priority: 30") &&
+    mainSrc.includes('registerPortalInteracts();'),
+    '');
+  check('S6c1: portal prompt lives in the weather3d.ts entry',
+    weatherSrc.includes("`🚦 [E] ${p.label}`"),
+    '');
+  const mkCtx = (host) => ({
+    px: 10, pz: 11, floor: 0, day: 1, gameMinutes: 480, nowMs: 0, fishing: null, shiftHeld: false,
+    countItem: () => 0, portal: host,
+  });
+  const portal = { to: 'pho_co', slug: 'pho-co', label: 'Phố Cổ — Hồ Gươm', x: 10, z: 10 };
+  const state = { travelled: null };
+  const host = { nearestPortal: () => portal, travel: (p) => { state.travelled = p; } };
+  check('S6c1 tryPortalInteract3D: portal near -> travels',
+    W.tryPortalInteract3D(mkCtx(host)) === true && state.travelled === portal, '');
+  const far = { ...host, nearestPortal: () => null };
+  check('S6c1 tryPortalInteract3D: no portal near -> false',
+    W.tryPortalInteract3D(mkCtx(far)) === false && state.travelled === portal, '');
+  check('S6c1 tryPortalInteract3D: no host -> false',
+    W.tryPortalInteract3D(mkCtx(undefined)) === false, '');
+}
 
 console.log(`\n${total - fail}/${total} checks passed`);
 process.exit(fail ? 1 : 0);

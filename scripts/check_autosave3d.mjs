@@ -60,15 +60,22 @@ assert(main.includes('v: 5, state, deep, inventory'), 'saveGame payload must sta
 assert(main.includes('p.v === 5'), 'readSave must still accept only v5 saves');
 
 // --- 5) đổi quận đã lưu (đường cổng [E] có sẵn — pin, không thêm trigger) ------
-// S4: vòng cổng sống trong tryPortalInteract (wrapper của entry
-// portal, priority 30) thay vì inline trong tryInteractE.
+// S6c1: tryPortalInteract3D moved to weather3d.ts (registerPortalInteracts);
+// the zone-switch pin now reads the moved [E] handler + the
+// portalHost.travel callback in main3d (which still saves first).
 {
-  const portalIdx = main.indexOf('function tryPortalInteract(): boolean {');
-  assert(portalIdx > 0, 'portal [E] wrapper tryPortalInteract must exist');
-  const portalBody = portalIdx > 0 ? main.slice(portalIdx, portalIdx + 600) : '';
-  assert(portalBody.includes('for (const p of fxMgr.portals)'), 'portal [E] must loop fxMgr.portals');
-  assert(portalBody.includes('saveGame(true)'), 'portal [E] must save before switching zones');
-  assert(portalBody.indexOf('saveGame(true)') < portalBody.indexOf('loadZone(p.slug'), 'portal save must run BEFORE loadZone (otherwise the old zone state is lost)');
+  const weatherSrc = readFileSync('src/renderer3d/weather3d.ts', 'utf8');
+  assert(weatherSrc.includes('export function tryPortalInteract3D') &&
+    weatherSrc.includes('host.travel(p)'),
+    'tryPortalInteract3D (weather3d.ts) must call host.travel(p) for a nearby portal');
+  assert(weatherSrc.includes('host.nearestPortal(ctx.px, ctx.pz)'),
+    'tryPortalInteract3D must find the nearest portal via the host');
+  assert(main.includes('registerPortalInteracts();'),
+    'main3d must call registerPortalInteracts() at boot');
+  const travelIdx = main.indexOf('travel: (p) => {');
+  const travelBody = travelIdx > 0 ? main.slice(travelIdx, travelIdx + 300) : '';
+  assert(travelBody.includes('saveGame(true)'), 'portal travel must save before switching zones');
+  assert(travelBody.indexOf('saveGame(true)') < travelBody.indexOf('loadZone(p.slug'), 'portal save must run BEFORE loadZone (otherwise the old zone state is lost)');
 }
 
 // --- 6) autosave không hồi sinh save sau chết/thắng/chơi mới ------------------

@@ -32,6 +32,7 @@ import { hashDay } from './radio3d';
 import { barterValue } from '../npcs';
 import { mulberry32 } from '../iso';
 import type { ZoneId } from '../zones';
+import { registerInteract, type InteractCtx } from './interact3d';
 
 /** Hằng số thương nhân. */
 export const TRADER3D = {
@@ -299,3 +300,59 @@ export const TRADER_ITEMS: Record<string, {
     desc: 'Chữa nhiễm Knox — mua xong đếm vào 3/3 cứu Hà Nội (tiêm trong [H])',
   },
 };
+
+// --- Trader [E] entry (S6c1) -------------------------------------------------
+// S6c1: entry 'trader' sống ở đây, đăng ký ở boot trong main3d.ts
+// (registerTraderInteracts) — thay cho entry inline trong
+// registerAllInteracts() + tryTraderInteract() cũ ở main3d.ts.
+// Logic giữ nguyên: anchor trong tầm TRADER3D.reach thì [E] mở
+// modal giao dịch. Mọi thứ main3d sở hữu (anchor hôm nay, modal)
+// đi qua TraderInteractHost gắn trên InteractCtx — module này vẫn
+// thuần, không import main3d, không chạm DOM/THREE.
+
+/** Những gì logic thương nhân cần từ thế giới game — main3d bind
+ *  1 lần ở boot (traderHost) và gắn vào InteractCtx; check node
+ *  dùng mock host để chạy tryTraderInteract3D mà không cần browser. */
+export interface TraderInteractHost {
+  /** Anchor hôm nay của thương nhân (null khi ở quận khác). */
+  anchor(): TraderAnchor | null;
+  /** Mở modal giao dịch (openTraderModal ở main3d). */
+  openTrader(): void;
+}
+
+/** Hành động [E] của thương nhân — dùng chung cho entry registry
+ *  và autotest (đường chạy thật). Trả true khi mở modal giao
+ *  dịch; false khi thương nhân không ở đây. */
+export function tryTraderInteract3D(ctx: InteractCtx): boolean {
+  const host = ctx.trader;
+  if (!host) return false;
+  const a = host.anchor();
+  if (!a) return false;
+  if (Math.hypot(a.x - ctx.px, a.z - ctx.pz) >= TRADER3D.reach) return false;
+  host.openTrader();
+  return true;
+}
+
+/** Đăng ký entry 'trader' vào registry [E] (gọi 1 lần ở boot trong
+ *  main3d.ts, thay cho entry inline cũ trong registerAllInteracts).
+ *  Priority 0, radius TRADER3D.reach, group 'outdoor-spot' — BƯỚC
+ *  ĐẦU TIÊN, giữ nguyên thứ tự thật. */
+export function registerTraderInteracts(): void {
+  registerInteract({
+    id: 'trader', priority: 0, group: 'outdoor-spot', radius: TRADER3D.reach,
+    find: (ctx) => {
+      const host = ctx.trader;
+      if (!host) return null;
+      const a = host.anchor();
+      if (!a) return null;
+      const d = Math.hypot(a.x - ctx.px, a.z - ctx.pz);
+      return d < TRADER3D.reach ? { id: 'trader', dist: d, data: a } : null;
+    },
+    prompt: (_t, ctx) => {
+      const a = ctx.trader?.anchor();
+      return a ? `💰 [E] Giao dịch với ${a.traderName} (${a.label})` : null;
+    },
+    canAct: () => true,
+    act: (_t, ctx) => { tryTraderInteract3D(ctx); },
+  });
+}

@@ -13,6 +13,13 @@ import type { StairInteractHost } from './multifloor3d';
 import type { NpcInteractHost } from './barter3d';
 import type { DogInteractHost } from './dog3d';
 import type { VehicleInteractHost } from './vehicles3d';
+import type { TraderInteractHost } from './trader3d';
+import type { QuestInteractHost } from './radioquest3d';
+import type { EscapeInteractHost } from './escape3d';
+import type { BunkerInteractHost } from './world3d';
+import type { PoliceRadioInteractHost } from './radio3d';
+import type { PortalInteractHost } from './weather3d';
+import type { GeneratorInteractHost } from './generator3d';
 //
 // Thứ tự thật (xác nhận trên master f13f6cc, xem
 // registerAllInteracts() trong main3d.ts): priority = vị trí
@@ -72,6 +79,29 @@ export interface InteractCtx {
   /** Vehicle [E] host (vehicles3d.ts, S6b) — chỉ entry 'vehicle'
    *  dùng: xe trong tầm + kích điện + mở menu xe. */
   vehicle?: VehicleInteractHost;
+  /** Trader [E] host (trader3d.ts, S6c1) — chỉ entry 'trader'
+   *  dùng: anchor thương nhân hôm nay + mở modal giao dịch. */
+  trader?: TraderInteractHost;
+  /** Radio-quest [E] host (radioquest3d.ts, S6c1) — chỉ entry
+   *  'radioquest' dùng: anchor người nhờ giúp + state nhiệm vụ +
+   *  giao đồ + tên món. */
+  quest?: QuestInteractHost;
+  /** Escape [E] host (escape3d.ts, S6c1) — chỉ entry 'escape'
+   *  dùng: anchor điểm hẹn + state chiến dịch + lên máy bay /
+   *  bàn giao hành trang. */
+  escape?: EscapeInteractHost;
+  /** Bunker [E] host (world3d.ts, S6c1) — chỉ entry 'bunker'
+   *  dùng: hầm chưa lục gần nhất + huyết thanh + radio hầm. */
+  bunker?: BunkerInteractHost;
+  /** Police-radio [E] host (radio3d.ts, S6c1) — chỉ entry
+   *  'police-radio' dùng: điểm radio đồn + cờ đã lấy. */
+  policeRadio?: PoliceRadioInteractHost;
+  /** Portal [E] host (weather3d.ts, S6c1) — chỉ entry 'portal'
+   *  dùng: cổng chuyển quận gần nhất + chuyển quận. */
+  portal?: PortalInteractHost;
+  /** Generator [E] host (generator3d.ts, S6c1) — chỉ entry
+   *  'generator' dùng: máy phát gần nhất + châm xăng + visual. */
+  generator?: GeneratorInteractHost;
 }
 
 export type InteractGroup =

@@ -5,7 +5,7 @@ export {
   TRADER3D, TRADER_ACCEPTED_PAYMENT, TRADER_ITEMS, TRADER_SPOTS,
   TRADER_STOCK_RULES, TRADER_VALUE, applyTradeToStock, checkTrade,
   deserializeTrader, ensureTraderForDay, freshTrader3d,
-  isFairTrade, resolveTraderAnchor, rollTraderStock,
-  serializeTrader, traderSpotIndexForDay, traderValue,
+  isFairTrade, registerTraderInteracts, resolveTraderAnchor, rollTraderStock,
+  serializeTrader, traderSpotIndexForDay, traderValue, tryTraderInteract3D,
 } from '../src/renderer3d/trader3d';
 export type { TraderAnchorInput, TraderState3D, TraderStockEntry, TradeLine } from '../src/renderer3d/trader3d';

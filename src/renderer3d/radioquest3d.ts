@@ -40,6 +40,7 @@
 import { hashDay } from './radio3d';
 import { TRADER_SPOTS, resolveTraderAnchor, traderSpotIndexForDay, traderValue, type TraderAnchor } from './trader3d';
 import { mulberry32 } from '../iso';
+import { registerInteract, type InteractCtx } from './interact3d';
 
 /** Hằng số nhiệm vụ qua đài. */
 export const QUEST3D = {
@@ -337,10 +338,11 @@ export function completeQuest(s: RadioQuestState3D): RadioQuestState3D {
 /** Vị trí đứng của người nhờ giúp trên map thật — cùng anchor với
  *  thương nhân (resolveTraderAnchor) nhưng tên là người nhờ giúp,
  *  không phải tên thương nhân. Null khi map thiếu landmark. */
+export type QuestAnchor = TraderAnchor & { giverName: string };
 export function resolveQuestAnchor(
   map: { pois: { kind: string; name?: string; x: number; y: number }[]; buildings: { name?: string; poly: [number, number][] }[]; roads: { pts: [number, number][] }[] },
   spotIdx: number,
-): (TraderAnchor & { giverName: string }) | null {
+): QuestAnchor | null {
   const a = resolveTraderAnchor(map, spotIdx);
   if (!a) return null;
   return { ...a, giverName: questGiverName(spotIdx) };
@@ -399,4 +401,72 @@ export function deserializeQuest(raw: unknown): RadioQuestState3D {
   // Nhiệm vụ mở mà thiếu món/hạn (save hỏng) thì coi như chưa có.
   if (s.status === 'open' && (!s.itemId || s.qty <= 0 || s.deadlineDay <= 0)) return freshRadioQuest3d();
   return s;
+}
+
+// --- Radio-quest [E] entry (S6c1) --------------------------------------------
+// S6c1: entry 'radioquest' sống ở đây, đăng ký ở boot trong main3d.ts
+// (registerQuestInteracts) — thay cho entry inline trong
+// registerAllInteracts() + tryQuestInteract() cũ ở main3d.ts.
+// Logic giữ nguyên: nhiệm vụ đang mở + người nhờ giúp trong tầm
+// QUEST3D.reach thì [E] giao đồ (deliverQuestAtSpot). Mọi thứ
+// main3d sở hữu (anchor, state nhiệm vụ, giao đồ, tên món) đi qua
+// QuestInteractHost gắn trên InteractCtx — module này vẫn thuần,
+// không import main3d, không chạm DOM/THREE.
+
+/** Những gì logic nhiệm vụ radio cần từ thế giới game — main3d
+ *  bind 1 lần ở boot (questHost) và gắn vào InteractCtx; check
+ *  node dùng mock host để chạy tryQuestInteract3D mà không cần
+ *  browser. */
+export interface QuestInteractHost {
+  /** Anchor hôm nay của người nhờ giúp (null khi ở quận khác). */
+  anchor(): QuestAnchor | null;
+  /** State nhiệm vụ hiện tại (RadioQuestState3D ở main3d). */
+  quest(): RadioQuestState3D;
+  /** Giao đồ ở điểm hẹn (deliverQuestAtSpot ở main3d). */
+  deliver(): void;
+  /** Tên hiển thị của món (ITEMS[id]?.name). */
+  itemName(id: string): string;
+}
+
+/** Hành động [E] của nhiệm vụ radio — dùng chung cho entry
+ *  registry và autotest (đường chạy thật). Trả true khi giao đồ
+ *  ở điểm hẹn; false khi không có nhiệm vụ mở ở đây. */
+export function tryQuestInteract3D(ctx: InteractCtx): boolean {
+  const host = ctx.quest;
+  if (!host) return false;
+  const a = host.anchor();
+  const q = host.quest();
+  if (!a || q.status !== 'open') return false;
+  if (Math.hypot(a.x - ctx.px, a.z - ctx.pz) >= QUEST3D.reach) return false;
+  host.deliver();
+  return true;
+}
+
+/** Đăng ký entry 'radioquest' vào registry [E] (gọi 1 lần ở boot
+ *  trong main3d.ts, thay cho entry inline cũ trong
+ *  registerAllInteracts). Priority 5, radius QUEST3D.reach, group
+ *  'outdoor-spot' — NGAY SAU thương nhân, giữ nguyên thứ tự thật. */
+export function registerQuestInteracts(): void {
+  registerInteract({
+    id: 'radioquest', priority: 5, group: 'outdoor-spot', radius: QUEST3D.reach,
+    find: (ctx) => {
+      const host = ctx.quest;
+      if (!host) return null;
+      const a = host.anchor();
+      const q = host.quest();
+      if (!a || q.status !== 'open') return null;
+      const d = Math.hypot(a.x - ctx.px, a.z - ctx.pz);
+      return d < QUEST3D.reach ? { id: 'radioquest', dist: d, data: a } : null;
+    },
+    prompt: (_t, ctx) => {
+      const host = ctx.quest;
+      if (!host) return null;
+      const a = host.anchor();
+      if (!a) return null;
+      const q = host.quest();
+      return `📻 [E] Giao ${q.qty}× ${host.itemName(q.itemId)} cho ${questGiverName(q.spotIdx)} (${questSpotLabel(q.spotIdx)}) — có ${ctx.countItem(q.itemId)}/${q.qty} · hạn ngày ${q.deadlineDay}`;
+    },
+    canAct: () => true,
+    act: (_t, ctx) => { tryQuestInteract3D(ctx); },
+  });
 }

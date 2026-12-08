@@ -21,6 +21,13 @@ const multifloor3d = readFileSync('src/renderer3d/multifloor3d.ts', 'utf8'); // 
 const barter3d = readFileSync('src/renderer3d/barter3d.ts', 'utf8'); // S6b: npc entry lives here
 const dog3d = readFileSync('src/renderer3d/dog3d.ts', 'utf8'); // S6b: dog entry lives here
 const vehicles3d = readFileSync('src/renderer3d/vehicles3d.ts', 'utf8'); // S6b: vehicle entry lives here
+const trader3d = readFileSync('src/renderer3d/trader3d.ts', 'utf8'); // S6c1: trader entry lives here
+const radioquest3d = readFileSync('src/renderer3d/radioquest3d.ts', 'utf8'); // S6c1: radioquest entry lives here
+const escape3d = readFileSync('src/renderer3d/escape3d.ts', 'utf8'); // S6c1: escape entry lives here
+const world3d = readFileSync('src/renderer3d/world3d.ts', 'utf8'); // S6c1: bunker entry lives here
+const radio3d = readFileSync('src/renderer3d/radio3d.ts', 'utf8'); // S6c1: police-radio entry lives here
+const weather3d = readFileSync('src/renderer3d/weather3d.ts', 'utf8'); // S6c1: portal entry lives here
+const generator3d = readFileSync('src/renderer3d/generator3d.ts', 'utf8'); // S6c1: generator entry lives here
 
 let fail = 0;
 const check = (name, cond, got = '') => {
@@ -89,6 +96,9 @@ const regBlock = regStart >= 0 && regEnd > regStart ? main3d.slice(regStart, reg
 // S6a: container in loot3d.ts, door/window in build3d.ts, stairs
 // in multifloor3d.ts — merge all tables, sort by priority.
 // S6b: npc in barter3d.ts, dog in dog3d.ts, vehicle in vehicles3d.ts.
+// S6c1: trader in trader3d.ts, radioquest in radioquest3d.ts, escape
+// in escape3d.ts, bunker in world3d.ts, police-radio in radio3d.ts,
+// portal in weather3d.ts, generator in generator3d.ts.
 const regPairs = [
   ...regBlock.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
   ...forage3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
@@ -98,6 +108,13 @@ const regPairs = [
   ...barter3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
   ...dog3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
   ...vehicles3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+  ...trader3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+  ...radioquest3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+  ...escape3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+  ...world3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+  ...radio3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+  ...weather3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+  ...generator3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
 ].map((m) => [m[1], Number(m[2])]).sort((a, b) => a[1] - b[1]);
 const wantPairs = [
   ['trader', 0], ['radioquest', 5], ['escape', 6], ['npc', 10], ['dog', 15],
@@ -132,6 +149,31 @@ check(
   forage3d.includes('export function registerTrapInteracts()') &&
   forage3d.includes("id: 'trap', priority: 80") &&
   main3d.includes('registerTrapInteracts();'),
+  '',
+);
+check(
+  'prompt: S6c1 entries live in their modules, called at boot',
+  trader3d.includes('export function registerTraderInteracts()') &&
+  trader3d.includes("id: 'trader', priority: 0") &&
+  main3d.includes('registerTraderInteracts();') &&
+  radioquest3d.includes('export function registerQuestInteracts()') &&
+  radioquest3d.includes("id: 'radioquest', priority: 5") &&
+  main3d.includes('registerQuestInteracts();') &&
+  escape3d.includes('export function registerEscapeInteracts()') &&
+  escape3d.includes("id: 'escape', priority: 6") &&
+  main3d.includes('registerEscapeInteracts();') &&
+  world3d.includes('export function registerBunkerInteracts()') &&
+  world3d.includes("id: 'bunker', priority: 20") &&
+  main3d.includes('registerBunkerInteracts();') &&
+  radio3d.includes('export function registerPoliceRadioInteracts()') &&
+  radio3d.includes("id: 'police-radio', priority: 25") &&
+  main3d.includes('registerPoliceRadioInteracts();') &&
+  weather3d.includes('export function registerPortalInteracts()') &&
+  weather3d.includes("id: 'portal', priority: 30") &&
+  main3d.includes('registerPortalInteracts();') &&
+  generator3d.includes('export function registerGeneratorInteracts()') &&
+  generator3d.includes("id: 'generator', priority: 35") &&
+  main3d.includes('registerGeneratorInteracts();'),
   '',
 );
 check(

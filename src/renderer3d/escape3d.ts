@@ -54,6 +54,7 @@
 
 import { erosionStageForDay3D } from './forage3d';
 import { TRADER_SPOTS, resolveTraderAnchor, type TraderAnchor, type TraderAnchorInput } from './trader3d';
+import { registerInteract, type InteractCtx } from './interact3d';
 
 /** Hằng số chiến dịch thoát. */
 export const ESCAPE3D = {
@@ -316,7 +317,8 @@ export function buildEscapeFlightReminderText(_s: EscapeState3D, flightDay: numb
 /** Vị trí điểm hẹn trên map thật — cùng anchor Ga Hà Nội với
  *  thương nhân (resolveTraderAnchor, spotIdx 2). Null khi map
  *  thiếu landmark (xem ghi chú đầu file về probe trader đợt 9). */
-export function resolveEscapeAnchor(map: TraderAnchorInput): (TraderAnchor & { spotLabel: string }) | null {
+export type EscapeAnchor = TraderAnchor & { spotLabel: string };
+export function resolveEscapeAnchor(map: TraderAnchorInput): EscapeAnchor | null {
   const a = resolveTraderAnchor(map, ESCAPE3D.rendezvousSpotIdx);
   if (!a) return null;
   return { ...a, spotLabel: ESCAPE_SPOT_LABEL };
@@ -404,4 +406,79 @@ export function deserializeEscape(raw: unknown): EscapeState3D {
   if (s.status !== 'idle' && s.status !== 'won' && s.activatedDay <= 0) return freshEscape3d();
   if (s.status === 'won' && s.wonDay <= 0) return freshEscape3d();
   return s;
+}
+
+// --- Escape [E] entry (S6c1) -------------------------------------------------
+// S6c1: entry 'escape' sống ở đây, đăng ký ở boot trong main3d.ts
+// (registerEscapeInteracts) — thay cho entry inline trong
+// registerAllInteracts() + tryEscapeInteract() cũ ở main3d.ts.
+// Logic giữ nguyên: đã bàn giao + trong khung 14:00–15:00 ngày bay
+// thì [E] lên máy bay = THẮNG; đủ hành trang thì [E] bàn giao; còn
+// lại chỉ báo trạng thái (không trừ gì). Mọi thứ main3d sở hữu
+// (anchor điểm hẹn, state chiến dịch, lên máy bay / bàn giao) đi
+// qua EscapeInteractHost gắn trên InteractCtx — module này vẫn
+// thuần, không import main3d, không chạm DOM/THREE.
+
+/** Những gì logic điểm hẹn thoát cần từ thế giới game — main3d
+ *  bind 1 lần ở boot (escapeHost) và gắn vào InteractCtx; check
+ *  node dùng mock host để chạy tryEscapeInteract3D mà không cần
+ *  browser. */
+export interface EscapeInteractHost {
+  /** Anchor điểm hẹn trực thăng (null khi đang ở quận khác). */
+  anchor(): EscapeAnchor | null;
+  /** State chiến dịch hiện tại (EscapeState3D ở main3d). */
+  escape(): EscapeState3D;
+  /** Lên trực thăng trong khung bay (boardEscapeHelicopter ở main3d). */
+  board(): void;
+  /** Bàn giao hành trang (handInEscapeAtSpot ở main3d). */
+  handIn(): void;
+}
+
+/** Hành động [E] của điểm hẹn thoát — dùng chung cho entry
+ *  registry và autotest (đường chạy thật). Trả true khi lên máy
+ *  bay / bàn giao hành trang; false khi điểm hẹn không ở đây. */
+export function tryEscapeInteract3D(ctx: InteractCtx): boolean {
+  const host = ctx.escape;
+  if (!host) return false;
+  const a = host.anchor();
+  const s = host.escape();
+  if (!a || (s.status !== 'ready' && s.status !== 'wait')) return false;
+  if (Math.hypot(a.x - ctx.px, a.z - ctx.pz) >= ESCAPE3D.reach) return false;
+  if (s.status === 'wait') host.board();
+  else host.handIn();
+  return true;
+}
+
+/** Đăng ký entry 'escape' vào registry [E] (gọi 1 lần ở boot trong
+ *  main3d.ts, thay cho entry inline cũ trong registerAllInteracts).
+ *  Priority 6, radius ESCAPE3D.reach, group 'outdoor-spot' — NGAY
+ *  SAU nhiệm vụ radio, giữ nguyên thứ tự thật. */
+export function registerEscapeInteracts(): void {
+  registerInteract({
+    id: 'escape', priority: 6, group: 'outdoor-spot', radius: ESCAPE3D.reach,
+    find: (ctx) => {
+      const host = ctx.escape;
+      if (!host) return null;
+      const a = host.anchor();
+      const s = host.escape();
+      if (!a || (s.status !== 'ready' && s.status !== 'wait')) return null;
+      const d = Math.hypot(a.x - ctx.px, a.z - ctx.pz);
+      return d < ESCAPE3D.reach ? { id: 'escape', dist: d, data: a } : null;
+    },
+    prompt: (_t, ctx) => {
+      const host = ctx.escape;
+      if (!host) return null;
+      const a = host.anchor();
+      if (!a) return null;
+      const s = host.escape();
+      if (s.status === 'wait') {
+        return (isFlightDay(ctx.day) && Math.floor(ctx.gameMinutes / 60) >= ESCAPE3D.flightHour && Math.floor(ctx.gameMinutes / 60) < ESCAPE3D.flightHour + 1
+          ? '🚁 [E] LÊN TRỰC THĂNG — THOÁT KHỎI HÀ NỘI!'
+          : `🚁 Điểm hẹn trực thăng — chuyến sau ngày ${nextFlightDay(ctx.day, Math.floor(ctx.gameMinutes / 60))} lúc 14:00 (lên máy bay trước 15:00)`);
+      }
+      return `🚁 [E] Bàn giao hành trang cho đoàn cứu hộ (${checklistStatus((id) => ctx.countItem(id)).filter((l) => l.ok).length}/${ESCAPE_CHECKLIST.length} món đủ)`;
+    },
+    canAct: () => true,
+    act: (_t, ctx) => { tryEscapeInteract3D(ctx); },
+  });
 }

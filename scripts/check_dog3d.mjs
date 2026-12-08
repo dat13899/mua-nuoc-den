@@ -435,12 +435,13 @@ check('sfx3d defines playBark', sfx3d.includes('export function playBark'), '');
 {
   // S6b: npc/dog entries moved to their modules — order is by boot
   // registration in registerAllInteracts now, not by comment text.
+  // S6c1: the bunker entry moved to world3d.ts too.
   const regStart = main3d.indexOf('function registerAllInteracts');
   const regEnd = main3d.indexOf('registerAllInteracts();', regStart);
   const reg = regStart >= 0 && regEnd > regStart ? main3d.slice(regStart, regEnd) : '';
   const npcIdx = reg.indexOf('registerNpcInteracts();');
   const dogIdx = reg.indexOf('registerDogInteracts();');
-  const bunkerIdx = reg.indexOf("id: 'bunker'");
+  const bunkerIdx = reg.indexOf('registerBunkerInteracts();');
   check('[E] handler order: NPC (1) -> DOG (1b) -> bunker (2)',
     npcIdx > 0 && dogIdx > npcIdx && bunkerIdx > dogIdx, `${npcIdx}/${dogIdx}/${bunkerIdx}`);
 }
@@ -451,11 +452,14 @@ check('sfx3d defines playBark', sfx3d.includes('export function playBark'), '');
 // S6b: the npc entry lives in barter3d.ts, the dog entry in dog3d.ts
 // (dog3dSrc is already read above, line 413) — merge both tables
 // like check_prompt3d.mjs does.
+// S6c1: the bunker entry lives in world3d.ts — merge it too.
 const barter3dSrc = readFileSync('src/renderer3d/barter3d.ts', 'utf8');
+const world3dSrc = readFileSync('src/renderer3d/world3d.ts', 'utf8');
 const regPairs = [
   ...main3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
   ...dog3dSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
   ...barter3dSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+  ...world3dSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
 ].map((m) => [m[1], Number(m[2])]);
 const pri = (id) => regPairs.find(([i]) => i === id)?.[1] ?? -1;
 check('registry: dog entry sits between NPC (10) and bunker (20)',

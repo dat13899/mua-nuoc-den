@@ -306,16 +306,49 @@ assert(main.includes('triggerHelicopter(player.x, player.z, { durationSec: RADIO
 // S4: order lives in the registry priorities — prompt and handler
 // read the same table, so they cannot diverge.
 // S6b: the npc entry lives in barter3d.ts — merge both tables.
+// S6c1: the escape + radioquest entries live in their modules — merge them too.
 const barter = readFileSync('src/renderer3d/barter3d.ts', 'utf8');
+const escapeSrc = readFileSync('src/renderer3d/escape3d.ts', 'utf8');
+const radioquestSrc = readFileSync('src/renderer3d/radioquest3d.ts', 'utf8');
 const regPairs = [
   ...main.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
   ...barter.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+  ...escapeSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+  ...radioquestSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
 ].map((m) => [m[1], Number(m[2])]);
 const pri = (id) => regPairs.find(([i]) => i === id)?.[1] ?? -1;
 assert(pri('radioquest') === 5 && pri('escape') === 6 && pri('npc') === 10,
   '[E] registry must order radio quest (5) -> escape (6) -> recruit NPC (10)');
-assert(main.includes('[E] LÊN TRỰC THĂNG') && main.includes('[E] Bàn giao hành trang'),
+// S6c1: escape prompt lives in the escape3d.ts entry now, not in main3d.
+assert(escapeSrc.includes('[E] LÊN TRỰC THĂNG') && escapeSrc.includes('[E] Bàn giao hành trang'),
   'escape prompt must show [E] board + [E] hand-in');
+assert(escapeSrc.includes('export function registerEscapeInteracts()') &&
+  escapeSrc.includes("id: 'escape', priority: 6") && main.includes('registerEscapeInteracts();'),
+  'S6c1: escape entry must live in escape3d.ts (registerEscapeInteracts), called at boot in main3d.ts');
+// --- S6c1: tryEscapeInteract3D with a mock host ---------------------------
+// Same pattern as S6b's mock-host tests in check_vehicles3d.mjs: a fake
+// EscapeInteractHost records board/handIn calls, so the moved [E]
+// logic runs without a browser.
+{
+  const anchor = { x: 10, z: 10, label: 'Ga Hà Nội', traderName: 'Ga Hà Nội', zone: 'ga_hanoi', zoneSlug: 'ga-hanoi', spotLabel: 'Sân ga Hà Nội — điểm hẹn trực thăng' };
+  const mkCtx = (host) => ({ px: 10, pz: 11, floor: 0, day: 8, gameMinutes: 14 * 60, nowMs: 0, fishing: null, shiftHeld: false, countItem: () => 9, escape: host });
+  const state = { boarded: 0, handedIn: 0 };
+  const mkHost = (status) => ({
+    anchor: () => anchor, escape: () => ({ status }),
+    board: () => { state.boarded++; }, handIn: () => { state.handedIn++; },
+  });
+  assert(m.tryEscapeInteract3D(mkCtx(mkHost('ready'))) === true && state.handedIn === 1 && state.boarded === 0,
+    'S6c1 tryEscapeInteract3D: ready -> hands in the checklist');
+  assert(m.tryEscapeInteract3D(mkCtx(mkHost('wait'))) === true && state.boarded === 1,
+    'S6c1 tryEscapeInteract3D: wait -> boards the helicopter');
+  assert(m.tryEscapeInteract3D(mkCtx(mkHost('prep'))) === false && state.boarded === 1 && state.handedIn === 1,
+    'S6c1 tryEscapeInteract3D: prep (not ready/wait) -> false, nothing happens');
+  const far = { ...mkHost('ready'), anchor: () => ({ ...anchor, x: 100, z: 100 }) };
+  assert(m.tryEscapeInteract3D(mkCtx(far)) === false && state.handedIn === 1,
+    'S6c1 tryEscapeInteract3D: anchor out of reach -> false, no hand-in');
+  assert(m.tryEscapeInteract3D(mkCtx(undefined)) === false,
+    'S6c1 tryEscapeInteract3D: no host -> false');
+}
 // Trực thăng thả hàng + nhiệm vụ radio không được đụng: lịch cũ còn nguyên.
 assert(main.includes('supplyDropWillHappen(state.day)) dropSupplyCrate()'),
   'supply drop must still fire from the regular helicopter block only');

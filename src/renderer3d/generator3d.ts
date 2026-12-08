@@ -9,6 +9,9 @@
 // crafted generator (built with 1 can) starts at 55% and runs
 // ~14 game-hours before it needs a refill.
 
+import { registerInteract, type InteractCtx } from './interact3d';
+import type { Generator3D } from './weather3d';
+
 export const GENERATOR3D = {
   /** tank capacity, 0-100 (same 0-100 scale as vehicle fuel). */
   fuelMax: 100,
@@ -179,4 +182,85 @@ export function mergeGeneratorSave(
     out.push({ x: +(e.x as number).toFixed(1), z: +(e.z as number).toFixed(1), fuel, zone });
   }
   return out;
+}
+
+// --- Generator [E] entry (S6c1) ----------------------------------------------
+// S6c1: entry 'generator' sống ở đây, đăng ký ở boot trong main3d.ts
+// (registerGeneratorInteracts) — thay cho entry inline trong
+// registerAllInteracts() + tryGeneratorInteract() cũ ở main3d.ts.
+// Logic giữ nguyên: máy phát gần nhất — có Can xăng + chưa đầy thì
+// châm xăng; không thì báo mức xăng / thời gian chạy còn lại. Danh
+// sách máy phát sống trong fxMgr (weather3d.ts); việc vẽ lại visual
+// + túi đồ đi qua GeneratorInteractHost gắn trên InteractCtx —
+// module này vẫn thuần, không import main3d, không chạm DOM/THREE.
+// (import type Generator3D từ weather3d.ts là type-only, bị xóa lúc
+// biên dịch nên không tạo vòng import runtime với weather3d.)
+
+/** Những gì logic máy phát cần từ thế giới game — main3d bind 1
+ *  lần ở boot (generatorHost) và gắn vào InteractCtx; check node
+ *  dùng mock host để chạy tryGeneratorInteract3D mà không cần
+ *  browser. */
+export interface GeneratorInteractHost {
+  /** Máy phát gần nhất trong GENERATOR3D.interactReach. */
+  nearestGenerator(x: number, z: number): Generator3D | null;
+  /** Vẽ lại visual máy phát sau khi châm xăng (fxMgr). */
+  applyVisual(g: Generator3D): void;
+  removeItem(id: string, qty: number): void;
+  chime(): void;
+  toast(msg: string): void;
+  /** Đồng bộ HUD + lưu game sau khi châm xăng. */
+  persist(): void;
+}
+
+/** Hành động [E] của máy phát — dùng chung cho entry registry và
+ *  autotest (đường chạy thật). Trả true khi châm xăng / báo mức
+ *  xăng; false khi không có máy phát ở đây. */
+export function tryGeneratorInteract3D(ctx: InteractCtx): boolean {
+  const host = ctx.generator;
+  if (!host) return false;
+  const nearGen = host.nearestGenerator(ctx.px, ctx.pz);
+  if (!nearGen) return false;
+  const f = nearGen.fuel;
+  if (ctx.countItem('fuel') > 0 && f.fuel < GENERATOR3D.fuelMax) {
+    host.removeItem('fuel', 1);
+    const added = refuelWithCan(f);
+    host.applyVisual(nearGen);
+    host.chime();
+    host.toast(`⛽ Đã châm xăng máy phát (+${added}% → ${Math.round(f.fuel)}%, chạy ~${hoursLeft(f).toFixed(1)} giờ)`);
+    host.persist();
+    return true;
+  }
+  if (!f.running) host.toast('⚡ Máy phát đã hết xăng! Cần Can xăng để châm lại.');
+  else if (f.fuel >= GENERATOR3D.fuelMax) host.toast('⚡ Máy phát đã đầy xăng (100%) — đang chạy.');
+  else host.toast(`⚡ Máy phát đang chạy — Xăng ${Math.round(f.fuel)}% (~${hoursLeft(f).toFixed(1)} giờ nữa)${ctx.countItem('fuel') > 0 ? '' : ' · Cần Can xăng để châm'}`);
+  return true;
+}
+
+/** Đăng ký entry 'generator' vào registry [E] (gọi 1 lần ở boot
+ *  trong main3d.ts, thay cho entry inline cũ trong
+ *  registerAllInteracts). Priority 35, radius
+ *  GENERATOR3D.interactReach, group 'placed' — giữ nguyên thứ tự
+ *  thật (sau cổng 30, trước tủ 40). */
+export function registerGeneratorInteracts(): void {
+  registerInteract({
+    id: 'generator', priority: 35, group: 'placed', radius: GENERATOR3D.interactReach,
+    find: (ctx) => {
+      const host = ctx.generator;
+      if (!host) return null;
+      const g = host.nearestGenerator(ctx.px, ctx.pz);
+      if (!g) return null;
+      return { id: `generator:${g.x},${g.z}`, dist: Math.hypot(g.x - ctx.px, g.z - ctx.pz), data: g };
+    },
+    prompt: (_t, ctx) => {
+      const host = ctx.generator;
+      if (!host) return null;
+      const nearG = host.nearestGenerator(ctx.px, ctx.pz);
+      if (!nearG) return null;
+      return nearG.fuel.running
+        ? `⚡ [E] Máy phát (Xăng ${Math.round(nearG.fuel.fuel)}% · ~${hoursLeft(nearG.fuel).toFixed(1)} giờ)${ctx.countItem('fuel') > 0 ? ' · Châm xăng' : ''}`
+        : '⚡ [E] Máy phát hết xăng — châm Can xăng';
+    },
+    canAct: () => true,
+    act: (_t, ctx) => { tryGeneratorInteract3D(ctx); },
+  });
 }

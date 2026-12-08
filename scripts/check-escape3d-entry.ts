@@ -8,8 +8,8 @@ export {
   checklistStatus, completeBoarding, completeHandIn, deserializeEscape,
   ensureEscapeForDay, escapeHordeSize, escapeHudLines, escapeSpotLabel,
   freshEscape3d, isFlightDay, markEscapeBroadcast, markMissed,
-  nextFlightDay, pendingEscapeBroadcast, resolveEscapeAnchor,
-  serializeEscape,
+  nextFlightDay, pendingEscapeBroadcast, registerEscapeInteracts,
+  resolveEscapeAnchor, serializeEscape, tryEscapeInteract3D,
 } from '../src/renderer3d/escape3d';
 export type { EscapeState3D, EscapeStatus } from '../src/renderer3d/escape3d';
 // Radio wiring (broadcast kind 'escape' + priority) lives in radio3d.

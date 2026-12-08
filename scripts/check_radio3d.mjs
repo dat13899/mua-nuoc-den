@@ -208,6 +208,100 @@ assert(world.includes('durationSec') && world.includes('heliNoiseRadius'), 'worl
 assert(index.includes('id="btn-radio"') && index.includes('id="modal-radio"') && index.includes('id="radio-log"'), 'index.html must have radio HUD button + log modal');
 assert(checkAll.includes('check_radio3d.mjs'), 'check_all.mjs must register check_radio3d.mjs');
 
+// --- 9b) S6c1: police-radio + bunker entries moved to their modules ------
+// Entry 'police-radio' lives in radio3d.ts (registerPoliceRadioInteracts),
+// entry 'bunker' lives in world3d.ts (registerBunkerInteracts) — prompt
+// + act moved out of main3d.ts, main3d only calls them at boot.
+{
+  const radioSrc = readFileSync('src/renderer3d/radio3d.ts', 'utf8');
+  assert(radioSrc.includes('export function registerPoliceRadioInteracts()') &&
+    radioSrc.includes("id: 'police-radio', priority: 25") && main.includes('registerPoliceRadioInteracts();'),
+    'S6c1: police-radio entry must live in radio3d.ts (registerPoliceRadioInteracts), called at boot in main3d.ts');
+  assert(radioSrc.includes('📻 [E] Lấy Radio cầm tay'), 'S6c1: police-radio prompt must live in the radio3d.ts entry');
+  assert(world.includes('export function registerBunkerInteracts()') &&
+    world.includes("id: 'bunker', priority: 20") && main.includes('registerBunkerInteracts();'),
+    'S6c1: bunker entry must live in world3d.ts (registerBunkerInteracts), called at boot in main3d.ts');
+  assert(world.includes('[E] Khám phá'), 'S6c1: bunker prompt must live in the world3d.ts entry');
+}
+// --- S6c1: tryPoliceRadioInteract3D with a mock host -----------------------
+// Same pattern as S6b's mock-host tests in check_vehicles3d.mjs: a fake
+// PoliceRadioInteractHost records the pickup, so the moved [E] logic
+// runs without a browser.
+{
+  const spot = { x: 10, z: 10, name: 'Đồn Công an Hoàng Cầu' };
+  const mkCtx = (host) => ({ px: 10, pz: 11, floor: 0, day: 1, gameMinutes: 480, nowMs: 0, fishing: null, shiftHeld: false, countItem: () => 0, policeRadio: host });
+  const mkHost = (state) => ({
+    spot: () => spot,
+    policeTaken: () => state.taken,
+    setPoliceTaken: () => { state.taken = true; },
+    addItem: (id, qty) => { state.added.push([id, qty]); },
+    chime: () => { state.chimed++; },
+    toast: (msg) => { state.toasts.push(msg); },
+    persist: () => { state.persisted++; },
+  });
+  const s1 = { taken: false, added: [], chimed: 0, toasts: [], persisted: 0 };
+  assert(m.tryPoliceRadioInteract3D(mkCtx(mkHost(s1))) === true && s1.taken && s1.added.length === 2 &&
+    s1.added[0][0] === 'radio' && s1.added[1][0] === 'battery' && s1.added[1][1] === 2 && s1.persisted === 1,
+    'S6c1 tryPoliceRadioInteract3D: spot near + not taken -> +1 radio +2 battery');
+  const s2 = { taken: true, added: [], chimed: 0, toasts: [], persisted: 0 };
+  assert(m.tryPoliceRadioInteract3D(mkCtx(mkHost(s2))) === false && s2.added.length === 0,
+    'S6c1 tryPoliceRadioInteract3D: already taken -> false, nothing added');
+  const noSpot = { ...mkHost({ taken: false, added: [], chimed: 0, toasts: [], persisted: 0 }), spot: () => null };
+  assert(m.tryPoliceRadioInteract3D(mkCtx(noSpot)) === false,
+    'S6c1 tryPoliceRadioInteract3D: no police spot in this zone -> false');
+  const far = { ...mkHost({ taken: false, added: [], chimed: 0, toasts: [], persisted: 0 }), spot: () => ({ ...spot, x: 100, z: 100 }) };
+  assert(m.tryPoliceRadioInteract3D(mkCtx(far)) === false,
+    'S6c1 tryPoliceRadioInteract3D: spot out of reach -> false');
+  assert(m.tryPoliceRadioInteract3D(mkCtx(undefined)) === false,
+    'S6c1 tryPoliceRadioInteract3D: no host -> false');
+}
+// --- S6c1: tryBunkerInteract3D with a mock host ----------------------------
+// world3d.ts imports three, so it is bundled separately (like
+// check_vehicles3d.mjs bundles vehicles3d.ts) to run the bunker logic.
+{
+  const outW = join(tmpdir(), 'check-radio3d-world-bundle.mjs');
+  try {
+    buildSync({ entryPoints: ['src/renderer3d/world3d.ts'], bundle: true, format: 'esm', outfile: outW, logLevel: 'silent' });
+  } catch (e) {
+    console.log(`FAIL: esbuild bundle failed (world3d): ${e.message}`);
+    process.exit(1);
+  }
+  const mw = await import(pathToFileURL(outW).href);
+  if (typeof mw.tryBunkerInteract3D !== 'function') {
+    console.log('FAIL: tryBunkerInteract3D missing from src/renderer3d/world3d.ts');
+    process.exit(1);
+  }
+  const mkBunker = () => ({ name: 'Hầm trú Hoàng Cầu', x: 10, z: 10, looted: false, mesh: null });
+  const mkCtx = (host) => ({ px: 10, pz: 11, floor: 0, day: 1, gameMinutes: 480, nowMs: 0, fishing: null, shiftHeld: false, countItem: (id) => (id === 'radio' ? 0 : 0), bunker: host });
+  const mkHost = (bk, state) => ({
+    nearestBunker: () => bk,
+    serum: () => state.serum,
+    setSerum: (n) => { state.serum = n; },
+    bunkerRadioTaken: () => state.radioTaken,
+    setBunkerRadioTaken: () => { state.radioTaken = true; },
+    addItem: (id, qty) => { state.added.push([id, qty]); },
+    chime: () => { state.chimed++; },
+    toast: (msg) => { state.toasts.push(msg); },
+    persist: () => { state.persisted++; },
+  });
+  const bk1 = mkBunker();
+  const s1 = { serum: 0, radioTaken: false, added: [], chimed: 0, toasts: [], persisted: 0 };
+  assert(mw.tryBunkerInteract3D(mkCtx(mkHost(bk1, s1))) === true && bk1.looted && s1.serum === 1 &&
+    s1.added.some(([id, q]) => id === 'ammo9' && q === 15) && s1.added.some(([id]) => id === 'radio') &&
+    s1.added.some(([id, q]) => id === 'battery' && q === 2) && s1.persisted === 1,
+    'S6c1 tryBunkerInteract3D: unlooted bunker near -> loot + serum + radio (first bunker)');
+  const bk2 = mkBunker();
+  const s2 = { serum: 2, radioTaken: true, added: [], chimed: 0, toasts: [], persisted: 0 };
+  assert(mw.tryBunkerInteract3D(mkCtx(mkHost(bk2, s2))) === true && s2.serum === 3 &&
+    s2.toasts.some((t) => t.includes('ĐỦ 3/3')) && !s2.added.some(([id]) => id === 'radio'),
+    'S6c1 tryBunkerInteract3D: serum capped at 3, no second radio');
+  const s3 = { serum: 0, radioTaken: false, added: [], chimed: 0, toasts: [], persisted: 0 };
+  assert(mw.tryBunkerInteract3D(mkCtx(mkHost(null, s3))) === false && s3.added.length === 0,
+    'S6c1 tryBunkerInteract3D: no bunker near -> false');
+  assert(mw.tryBunkerInteract3D(mkCtx(undefined)) === false,
+    'S6c1 tryBunkerInteract3D: no host -> false');
+}
+
 // --- 10) loop4-radio-on: nút Bật/Tắt radio trong túi [I] -------------
 // Bug kiểm mắt đợt 2: radio kind 'mat' nên chuỗi nhãn theo kind cho
 // actLbl '' -> túi chỉ render nút "Vứt", useInventoryItem('radio')

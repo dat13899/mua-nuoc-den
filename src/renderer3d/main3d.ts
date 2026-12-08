@@ -45,8 +45,8 @@ import { projectZombieDots } from './mapDots';
 import { projectDots } from './mapDots';
 import { createBuildingIndex, type BuildingIndex } from './spatial3d';
 import { Vehicle3DManager, VEHICLES3D, VEHICLE_PART_LABEL, attemptHotwire, bicycleMaxSpeed, bicycleMeasuredKmh, bicyclePedalDrainPerSec, bicycleRunOverZombie, BICYCLE3D, hotwireChance, isHeavilyDamaged, isVehicleDead, maxSpeedFor, needsHotwire, rechargeBattery, registerVehicleInteracts, repairPart, replaceBattery, runOverZombie, stallRoll, startEngine, trunkAdd, trunkCapacityKg, trunkRemove, trunkWeight, wearTiresByDistance, type Vehicle3D, type VehicleInteractHost, type VehiclePart } from './vehicles3d';
-import { WorldEffects3D } from './weather3d';
-import { GENERATOR3D, generatorsForZone, hoursLeft, mergeGeneratorSave, refuelWithCan, siphonAmount, snapshotGeneratorStore, type PlacedGeneratorSave } from './generator3d';
+import { WorldEffects3D, registerPortalInteracts, type PortalInteractHost } from './weather3d';
+import { GENERATOR3D, generatorsForZone, mergeGeneratorSave, registerGeneratorInteracts, siphonAmount, snapshotGeneratorStore, type GeneratorInteractHost, type PlacedGeneratorSave } from './generator3d';
 import { BARRICADE3D, barricadeCheck, barricadesForZone, mergeBarricadeSave, mergeLegacyBarricadeSave, mergeWallSave, registerDoorInteracts, registerWindowInteracts, snapshotBarricadeStore, snapshotWallStore, wallsForZone, type BarricadeLive, type BarricadeSave, type HouseInteractHost, type PlacedWallSave } from './build3d';
 import { prepareBarricadeStoreForLoad, prepareGeneratorStoreForLoad, prepareWallStoreForLoad } from './newgame3d';
 import {
@@ -70,7 +70,7 @@ import { debugGiveOverweightText, fitsWeight, hideCraftBlocker, missingItemsBloc
 // loop7-seasonal: lịch game (ngày 1 = 1/1/2026) + mùa Hà Nội + Tết.
 import { gameDateForDay, isHumidSeasonDay, isTetDay, seasonLabelForDay, SEASONAL3D } from './seasonal3d';
 import { absoluteGameMinutes, addWound3d, antibioticsActive, applyZombieHit, bandageWound, bandageWorstBleedingWound, BODY_PART_NAME3D, cureKnoxWithSerum, deserializeMedical3d, freshMedical3d, isBleeding, isBandageDirty, isWoundInfected, knoxHoursLeft, knoxStage, KNOX_STAGE_NAME, removeBandage, serializeMedical3d, startAntibiotics, tickMedical3d, WOUND_NAME3D, woundSummary, type KnoxStage } from './medical3d';
-import { LivingWorld3D } from './world3d';
+import { LivingWorld3D, registerBunkerInteracts, type BunkerInteractHost } from './world3d';
 import {
   ANIMALS3D, ANIMAL_NAME_3D, animalsForZone,
   butcherYield3D, butcherYieldText3D, carcassesForZone, countAnimalsNear3D,
@@ -97,7 +97,8 @@ import {
 } from './zombiePop3d';
 import {
   RADIO3D, RADIO_ITEMS, deserializeRadio, freshRadio3d,
-  heliWillFly, nearestHerd, rainWillFall, serializeRadio, supplyDropWillHappen, tickRadio,
+  heliWillFly, nearestHerd, rainWillFall, registerPoliceRadioInteracts, serializeRadio, supplyDropWillHappen, tickRadio,
+  type PoliceRadioInteractHost, type PoliceRadioSpot,
 } from './radio3d';
 import {
   BARTER3D, barterUnitValue, barterVerdict, deserializeNpcBarter3D,
@@ -106,10 +107,10 @@ import {
   type BarterStack, type NpcBarterState, type NpcInteractHost,
 } from './barter3d';
 import {
-  TRADER3D, TRADER_ACCEPTED_PAYMENT, TRADER_ITEMS, TRADER_SPOTS,
+  TRADER_ACCEPTED_PAYMENT, TRADER_ITEMS, TRADER_SPOTS,
   applyTradeToStock, checkTrade, deserializeTrader, ensureTraderForDay,
-  freshTrader3d, resolveTraderAnchor, serializeTrader, traderValue,
-  type TraderAnchor, type TraderState3D, type TradeLine,
+  freshTrader3d, registerTraderInteracts, resolveTraderAnchor, serializeTrader, traderValue,
+  type TraderAnchor, type TraderInteractHost, type TraderState3D, type TradeLine,
 } from './trader3d';
 import {
   SUPPLYDROP3D, SUPPLYDROP_ITEMS, cratesForZone, dropAreaName,
@@ -132,8 +133,8 @@ import {
   QUEST3D, checkQuestDelivery, completeQuest, deserializeQuest,
   ensureQuestForDay, freshRadioQuest3d, markQuestBroadcast,
   pendingQuestBroadcast, questGiverName, questSpotLabel,
-  resolveQuestAnchor, serializeQuest,
-  type RadioQuestState3D,
+  registerQuestInteracts, resolveQuestAnchor, serializeQuest,
+  type QuestAnchor, type QuestInteractHost, type RadioQuestState3D,
 } from './radioquest3d';
 // loop9-escape: chiến dịch thoát khỏi Hà Nội — "Chuyến bay cuối
 // cùng" (escape3d.ts): nghe đài liên lạc đoàn cứu hộ (ngày 5) ->
@@ -141,13 +142,13 @@ import {
 // trong khung 14:00–15:00 ngày bay (8, 11, 14...) -> màn hình thắng.
 import {
   ESCAPE3D, ESCAPE_CHECKLIST, advanceContact,
-  checkBoarding, checkHandIn, checkPrep, checklistStatus,
+  checkBoarding, checkHandIn, checkPrep,
   completeBoarding, completeHandIn, deserializeEscape,
   ensureEscapeForDay, escapeHordeSize, escapeHudLines,
   freshEscape3d, isFlightDay, markEscapeBroadcast, markMissed,
-  nextFlightDay, pendingEscapeBroadcast, resolveEscapeAnchor,
+  nextFlightDay, pendingEscapeBroadcast, registerEscapeInteracts, resolveEscapeAnchor,
   serializeEscape,
-  type EscapeState3D,
+  type EscapeAnchor, type EscapeInteractHost, type EscapeState3D,
 } from './escape3d';
 // loop-autotest: bộ tự kiểm trong game (?debug=1&autotest=...) — chỉ
 // lấy helper thuần (tên test, tính mốc phát sóng, format dòng kết quả);
@@ -1048,12 +1049,12 @@ let siegeZombieIdx: number[] = [];
 /** Vị trí đứng hôm nay của người nhờ giúp trên quận hiện tại (tính
  *  lại mỗi lần loadZone / đổi ngày); null khi không có nhiệm vụ mở
  *  hoặc người đó ở quận khác / map thiếu landmark. */
-let questAnchor: { x: number; z: number; label: string; traderName: string; zone: string; zoneSlug: string; giverName: string } | null = null;
+let questAnchor: QuestAnchor | null = null;
 /** loop9-escape: vị trí điểm hẹn trực thăng (Sân ga Hà Nội) trên
  *  quận hiện tại; null khi đang ở quận khác / map thiếu landmark
  *  (xem ghi chú probe trader trong escape3d.ts — anchor null thì
  *  [E] không hiện, HUD báo "điểm hẹn chưa xác định", không crash). */
-let escapeAnchor: { x: number; z: number; label: string; traderName: string; zone: string; zoneSlug: string; spotLabel: string } | null = null;
+let escapeAnchor: EscapeAnchor | null = null;
 /** Key-guard cho refreshEscapeVisual (như questVisualKey). */
 let escapeVisualKey = '';
 /** loop9-escape: true khi đang ở Ga Hà Nội, đã ready/wait, mà
@@ -1063,7 +1064,7 @@ let escapeAnchorMissing = false;
 /** Radio cố định trên bàn đồn công an gần nhất của quận hiện tại
  *  (tính lại mỗi lần loadZone từ map.pois kind 'police'); null khi
  *  quận không có đồn công an nào. */
-let policeRadioSpot: { x: number; z: number; name: string } | null = null;
+let policeRadioSpot: PoliceRadioSpot | null = null;
 /** Trực thăng có đang bay không (nhịp trước) — để phát hiện lúc nó
  *  vừa bay đi và để lại nhóm zombie lảng vảng gần người chơi. */
 let heliWasActive = false;
@@ -5054,113 +5055,6 @@ function tryBarrelInteract(): boolean {
 // trong registerAllInteracts() bên dưới; prompt + handler dùng
 // chung 1 lần resolve qua interact3d.ts.
 
-/** [E] thương nhân lang thang — BƯỚC ĐẦU TIÊN trong handler
- *  (prompt nổi cũng hiện trader trước NPC; handler + prompt dùng
- *  chung thứ tự này — xem skill interaction_key_fallthrough). */
-function tryTraderInteract(): boolean {
-  if (traderAnchor && Math.hypot(traderAnchor.x - player.x, traderAnchor.z - player.z) < TRADER3D.reach) {
-    openTraderModal();
-    return true;
-  }
-  return false;
-}
-
-/** [E] người nhờ giúp qua đài — BƯỚC NGAY SAU thương nhân (cùng
- *  họ điểm hẹn ngoài trời). Đủ đồ thì giao + nhận thưởng, thiếu
- *  thì từ chối — xem deliverQuestAtSpot. */
-function tryQuestInteract(): boolean {
-  if (questAnchor && quest.status === 'open' && Math.hypot(questAnchor.x - player.x, questAnchor.z - player.z) < QUEST3D.reach) {
-    deliverQuestAtSpot();
-    return true;
-  }
-  return false;
-}
-
-/** [E] điểm hẹn trực thăng Sân ga Hà Nội — BƯỚC NGAY SAU nhiệm vụ
- *  radio (cùng họ điểm hẹn ngoài trời). Đã bàn giao + trong khung
- *  14:00–15:00 ngày bay thì [E] lên máy bay = THẮNG; đủ hành trang
- *  thì [E] bàn giao; còn lại chỉ báo trạng thái (không trừ gì). */
-function tryEscapeInteract(): boolean {
-  if (escapeAnchor && (escape.status === 'ready' || escape.status === 'wait')
-    && Math.hypot(escapeAnchor.x - player.x, escapeAnchor.z - player.z) < ESCAPE3D.reach) {
-    if (escape.status === 'wait') boardEscapeHelicopter();
-    else handInEscapeAtSpot();
-    return true;
-  }
-  return false;
-}
-
-/** [E] Recruit NPC: chưa chiêu mộ thì [E] chiêu mộ (như cũ); đã
- *  chiêu mộ thì [E] mở modal trao đổi đồ (loop5-barter). NPC bị từ
- *  chối vì ép giá thì chỉ hiện toast, không mở modal. */
-/** [E] Explore 2026 Civil Defense Bunker — khám phá hầm trú, +1
- *  huyết thanh (tối đa 3) + đạn/thuốc/sách; hầm đầu tiên còn có
- *  1 radio cầm tay + 2 pin AA. */
-function tryBunkerInteract(): boolean {
-  for (const bk of worldMgr.bunkers) {
-    if (!bk.looted && Math.hypot(bk.x - player.x, bk.z - player.z) < 4.5) {
-      bk.looted = true; deep.serum = Math.min(3, deep.serum + 1);
-      addItem('ammo9', 15); addItem('antibiotic', 1); addItem('skill_book', 1);
-      // loop2-radio: hầm trú đầu tiên khám phá còn có 1 radio cầm
-      // tay + 2 pin AA (radio cố định thứ hai, ngoài đồn công an).
-      if (!radio.bunkerTaken) {
-        radio.bunkerTaken = true;
-        if (countItem('radio') <= 0) addItem('radio', 1);
-        addItem('battery', 2);
-        showToast('📻 Trong hầm còn 1 Radio cầm tay + 2 Pin AA!');
-      }
-      playLootChime();
-      showToast(deep.serum >= 3 ? '🏆 ĐỦ 3/3 HUYẾT THANH KNOX-26! Đã cứu Hà Nội 2026!' : `🧪 ${bk.name}: +1 Huyết thanh (${deep.serum}/3)`);
-      syncHud(); saveGame(true); return true;
-    }
-  }
-  return false;
-}
-
-/** [E] radio cố định trên bàn đồn công an gần nhất (loop2-radio). */
-function tryPoliceRadioInteract(): boolean {
-  if (policeRadioSpot && !radio.policeTaken && Math.hypot(policeRadioSpot.x - player.x, policeRadioSpot.z - player.z) < 4.5) {
-    radio.policeTaken = true;
-    addItem('radio', 1); addItem('battery', 2);
-    playLootChime();
-    showToast('📻 Nhặt được Radio cầm tay + 2 Pin AA! Mở túi [I], dùng radio để bật nghe đài Knox.');
-    syncHud(); saveGame(true); return true;
-  }
-  return false;
-}
-
-/** [E] Zone Portal — chuyển quận (lưu game trước khi load quận
- *  mới, kẻo mất trạng thái quận cũ). */
-function tryPortalInteract(): boolean {
-  for (const p of fxMgr.portals) {
-    if (Math.hypot(p.x - player.x, p.z - player.z) < 5.5) {
-      saveGame(true); showToast(`🚦 Chuyển sang ${p.label}...`);
-      loadZone(p.slug, null, true); return true;
-    }
-  }
-  return false;
-}
-
-/** [E] máy phát gần nhất: có Can xăng + chưa đầy thì châm xăng;
- *  không thì báo mức xăng / thời gian chạy còn lại. */
-function tryGeneratorInteract(): boolean {
-  const nearGen = fxMgr.generators.find((g) => Math.hypot(g.x - player.x, g.z - player.z) < GENERATOR3D.interactReach);
-  if (!nearGen) return false;
-  const f = nearGen.fuel;
-  if (countItem('fuel') > 0 && f.fuel < GENERATOR3D.fuelMax) {
-    removeItem('fuel', 1);
-    const added = refuelWithCan(f);
-    fxMgr.applyGeneratorVisual(nearGen);
-    playLootChime();
-    showToast(`⛽ Đã châm xăng máy phát (+${added}% → ${Math.round(f.fuel)}%, chạy ~${hoursLeft(f).toFixed(1)} giờ)`);
-    syncHud(); saveGame(true); return true;
-  }
-  if (!f.running) showToast('⚡ Máy phát đã hết xăng! Cần Can xăng để châm lại.');
-  else if (f.fuel >= GENERATOR3D.fuelMax) showToast('⚡ Máy phát đã đầy xăng (100%) — đang chạy.');
-  else showToast(`⚡ Máy phát đang chạy — Xăng ${Math.round(f.fuel)}% (~${hoursLeft(f).toFixed(1)} giờ nữa)${countItem('fuel') > 0 ? '' : ' · Cần Can xăng để châm'}`);
-  return true;
-}
-
 /** [E] lửa trại đã đặt gần nhất (loop8-e-priority): có xăng/vải
  *  thì châm thêm; không thì báo thời gian cháy còn lại / đã tắt.
  *  Lửa đặt sẵn thắng các hành động địa hình (nông trại/hái lượm/
@@ -5338,6 +5232,91 @@ const vehicleHost: VehicleInteractHost = {
   openModal: (v) => openVehicleModal(v),
 };
 
+/** S6c1: host thương nhân cho entry 'trader' (trader3d.ts) — bind
+ *  1 lần ở đây, gắn vào InteractCtx qua buildInteractCtx(). */
+const traderHost: TraderInteractHost = {
+  anchor: () => traderAnchor,
+  openTrader: () => openTraderModal(),
+};
+
+/** S6c1: host nhiệm vụ radio cho entry 'radioquest'
+ *  (radioquest3d.ts) — bind 1 lần ở đây, gắn vào InteractCtx qua
+ *  buildInteractCtx(). */
+const questHost: QuestInteractHost = {
+  anchor: () => questAnchor,
+  quest: () => quest,
+  deliver: () => deliverQuestAtSpot(),
+  itemName: (id) => ITEMS[id]?.name ?? id,
+};
+
+/** S6c1: host điểm hẹn thoát cho entry 'escape' (escape3d.ts) —
+ *  bind 1 lần ở đây, gắn vào InteractCtx qua buildInteractCtx(). */
+const escapeHost: EscapeInteractHost = {
+  anchor: () => escapeAnchor,
+  escape: () => escape,
+  board: () => boardEscapeHelicopter(),
+  handIn: () => handInEscapeAtSpot(),
+};
+
+/** S6c1: host hầm trú cho entry 'bunker' (world3d.ts) — bind 1
+ *  lần ở đây, gắn vào InteractCtx qua buildInteractCtx(). */
+const bunkerHost: BunkerInteractHost = {
+  nearestBunker: (x, z) => {
+    for (const bk of worldMgr.bunkers) {
+      if (!bk.looted && Math.hypot(bk.x - x, bk.z - z) < 4.5) return bk;
+    }
+    return null;
+  },
+  serum: () => deep.serum,
+  setSerum: (n) => { deep.serum = n; },
+  bunkerRadioTaken: () => radio.bunkerTaken,
+  setBunkerRadioTaken: () => { radio.bunkerTaken = true; },
+  addItem: (id, qty) => addItem(id, qty),
+  chime: () => playLootChime(),
+  toast: (msg) => showToast(msg),
+  persist: () => { syncHud(); saveGame(true); },
+};
+
+/** S6c1: host radio đồn công an cho entry 'police-radio'
+ *  (radio3d.ts) — bind 1 lần ở đây, gắn vào InteractCtx qua
+ *  buildInteractCtx(). */
+const policeRadioHost: PoliceRadioInteractHost = {
+  spot: () => policeRadioSpot,
+  policeTaken: () => radio.policeTaken,
+  setPoliceTaken: () => { radio.policeTaken = true; },
+  addItem: (id, qty) => addItem(id, qty),
+  chime: () => playLootChime(),
+  toast: (msg) => showToast(msg),
+  persist: () => { syncHud(); saveGame(true); },
+};
+
+/** S6c1: host cổng chuyển quận cho entry 'portal' (weather3d.ts)
+ *  — bind 1 lần ở đây, gắn vào InteractCtx qua buildInteractCtx(). */
+const portalHost: PortalInteractHost = {
+  nearestPortal: (x, z) => {
+    for (const p of fxMgr.portals) {
+      if (Math.hypot(p.x - x, p.z - z) < 5.5) return p;
+    }
+    return null;
+  },
+  travel: (p) => {
+    saveGame(true);
+    showToast(`🚦 Chuyển sang ${p.label}...`);
+    loadZone(p.slug, null, true);
+  },
+};
+
+/** S6c1: host máy phát cho entry 'generator' (generator3d.ts) —
+ *  bind 1 lần ở đây, gắn vào InteractCtx qua buildInteractCtx(). */
+const generatorHost: GeneratorInteractHost = {
+  nearestGenerator: (x, z) => fxMgr.generators.find((g) => Math.hypot(g.x - x, g.z - z) < GENERATOR3D.interactReach) ?? null,
+  applyVisual: (g) => fxMgr.applyGeneratorVisual(g),
+  removeItem: (id, qty) => removeItem(id, qty),
+  chime: () => playLootChime(),
+  toast: (msg) => showToast(msg),
+  persist: () => { syncHud(); saveGame(true); },
+};
+
 function buildInteractCtx(): InteractCtx {
   return {
     px: player.x,
@@ -5356,6 +5335,13 @@ function buildInteractCtx(): InteractCtx {
     npc: npcHost,
     dog: dogHost,
     vehicle: vehicleHost,
+    trader: traderHost,
+    quest: questHost,
+    escape: escapeHost,
+    bunker: bunkerHost,
+    policeRadio: policeRadioHost,
+    portal: portalHost,
+    generator: generatorHost,
   };
 }
 
@@ -5374,56 +5360,23 @@ function buildInteractCtx(): InteractCtx {
 // Entry BỌC các hàm try* cũ — logic vẫn ở main3d.ts, trừ bẫy (S5:
 // sống trong forage3d.ts, đăng ký bằng registerTrapInteracts()),
 // tủ/cửa/cửa sổ/cầu thang (S6a: sống trong loot3d.ts / build3d.ts /
-// multifloor3d.ts, đăng ký bằng register*Interacts()) và NPC/chó/
+// multifloor3d.ts, đăng ký bằng register*Interacts()), NPC/chó/
 // xe (S6b: sống trong barter3d.ts / dog3d.ts / vehicles3d.ts, đăng
-// ký bằng register*Interacts()); S6 di dời các entry còn lại.
+// ký bằng register*Interacts()) và thương nhân/nhiệm vụ radio/
+// điểm hẹn/hầm/radio đồn/cổng/máy phát (S6c1: sống trong
+// trader3d.ts / radioquest3d.ts / escape3d.ts / world3d.ts /
+// radio3d.ts / weather3d.ts / generator3d.ts, đăng ký bằng
+// register*Interacts()); S6 di dời các entry còn lại.
 function registerAllInteracts(): void {
   // 0) loop5-trader: thương nhân lang thang — BƯỚC ĐẦU TIÊN.
-  registerInteract({
-    id: 'trader', priority: 0, group: 'outdoor-spot', radius: TRADER3D.reach,
-    find: (ctx) => {
-      if (!traderAnchor) return null;
-      const d = Math.hypot(traderAnchor.x - ctx.px, traderAnchor.z - ctx.pz);
-      return d < TRADER3D.reach ? { id: 'trader', dist: d, data: traderAnchor } : null;
-    },
-    prompt: () => (traderAnchor ? `💰 [E] Giao dịch với ${traderAnchor.traderName} (${traderAnchor.label})` : null),
-    canAct: () => true,
-    act: () => { tryTraderInteract(); },
-  });
+  // S6c1: entry sống trong trader3d.ts (registerTraderInteracts).
+  registerTraderInteracts();
   // 0b) loop6-radioquest: người nhờ giúp qua đài — NGAY SAU thương nhân.
-  registerInteract({
-    id: 'radioquest', priority: 5, group: 'outdoor-spot', radius: QUEST3D.reach,
-    find: (ctx) => {
-      if (!questAnchor || quest.status !== 'open') return null;
-      const d = Math.hypot(questAnchor.x - ctx.px, questAnchor.z - ctx.pz);
-      return d < QUEST3D.reach ? { id: 'radioquest', dist: d, data: questAnchor } : null;
-    },
-    prompt: () => (questAnchor
-      ? `📻 [E] Giao ${quest.qty}× ${ITEMS[quest.itemId]?.name ?? quest.itemId} cho ${questGiverName(quest.spotIdx)} (${questSpotLabel(quest.spotIdx)}) — có ${countItem(quest.itemId)}/${quest.qty} · hạn ngày ${quest.deadlineDay}`
-      : null),
-    canAct: () => true,
-    act: () => { tryQuestInteract(); },
-  });
+  // S6c1: entry sống trong radioquest3d.ts (registerQuestInteracts).
+  registerQuestInteracts();
   // 0c) loop9-escape: điểm hẹn trực thăng Sân ga Hà Nội — NGAY SAU nhiệm vụ radio.
-  registerInteract({
-    id: 'escape', priority: 6, group: 'outdoor-spot', radius: ESCAPE3D.reach,
-    find: (ctx) => {
-      if (!escapeAnchor || (escape.status !== 'ready' && escape.status !== 'wait')) return null;
-      const d = Math.hypot(escapeAnchor.x - ctx.px, escapeAnchor.z - ctx.pz);
-      return d < ESCAPE3D.reach ? { id: 'escape', dist: d, data: escapeAnchor } : null;
-    },
-    prompt: () => {
-      if (!escapeAnchor) return null;
-      if (escape.status === 'wait') {
-        return (isFlightDay(state.day) && Math.floor(state.gameMinutes / 60) >= ESCAPE3D.flightHour && Math.floor(state.gameMinutes / 60) < ESCAPE3D.flightHour + 1
-          ? '🚁 [E] LÊN TRỰC THĂNG — THOÁT KHỎI HÀ NỘI!'
-          : `🚁 Điểm hẹn trực thăng — chuyến sau ngày ${nextFlightDay(state.day, Math.floor(state.gameMinutes / 60))} lúc 14:00 (lên máy bay trước 15:00)`);
-      }
-      return `🚁 [E] Bàn giao hành trang cho đoàn cứu hộ (${checklistStatus((id) => countItem(id)).filter((l) => l.ok).length}/${ESCAPE_CHECKLIST.length} món đủ)`;
-    },
-    canAct: () => true,
-    act: () => { tryEscapeInteract(); },
-  });
+  // S6c1: entry sống trong escape3d.ts (registerEscapeInteracts).
+  registerEscapeInteracts();
   // 1) Recruit NPC: chưa chiêu mộ thì chiêu mộ, đã chiêu mộ thì mở modal trao đổi đồ.
   // S6b: entry sống trong barter3d.ts (registerNpcInteracts).
   registerNpcInteracts();
@@ -5431,66 +5384,18 @@ function registerAllInteracts(): void {
   // S6b: entry sống trong dog3d.ts (registerDogInteracts).
   registerDogInteracts();
   // 2) Explore 2026 Civil Defense Bunker — hầm trú, +1 huyết thanh.
-  registerInteract({
-    id: 'bunker', priority: 20, group: 'shelter', radius: 4.5,
-    find: (ctx) => {
-      const b = worldMgr.bunkers.find((bb) => !bb.looted && Math.hypot(bb.x - ctx.px, bb.z - ctx.pz) < 4.5);
-      if (!b) return null;
-      return { id: `bunker:${b.name}`, dist: Math.hypot(b.x - ctx.px, b.z - ctx.pz), data: b };
-    },
-    prompt: () => {
-      const nearBk = worldMgr.bunkers.find((bb) => !bb.looted && Math.hypot(bb.x - player.x, bb.z - player.z) < 4.5);
-      return nearBk ? `🧪 [E] Khám phá ${nearBk.name}` : null;
-    },
-    canAct: () => true,
-    act: () => { tryBunkerInteract(); },
-  });
+  // S6c1: entry sống trong world3d.ts (registerBunkerInteracts).
+  registerBunkerInteracts();
   // 2b) loop2-radio: radio cố định trên bàn đồn công an gần nhất.
-  registerInteract({
-    id: 'police-radio', priority: 25, group: 'shelter', radius: 4.5,
-    find: (ctx) => {
-      if (!policeRadioSpot || radio.policeTaken) return null;
-      const d = Math.hypot(policeRadioSpot.x - ctx.px, policeRadioSpot.z - ctx.pz);
-      return d < 4.5 ? { id: 'police-radio', dist: d, data: policeRadioSpot } : null;
-    },
-    prompt: () => (policeRadioSpot ? `📻 [E] Lấy Radio cầm tay (trên bàn ${policeRadioSpot.name})` : null),
-    canAct: () => true,
-    act: () => { tryPoliceRadioInteract(); },
-  });
+  // S6c1: entry sống trong radio3d.ts (registerPoliceRadioInteracts).
+  registerPoliceRadioInteracts();
   // 3) Zone Portal — cổng chuyển quận.
-  registerInteract({
-    id: 'portal', priority: 30, group: 'outdoor-spot', radius: 5.5,
-    find: (ctx) => {
-      const p = fxMgr.portals.find((pp) => Math.hypot(pp.x - ctx.px, pp.z - ctx.pz) < 5.5);
-      if (!p) return null;
-      return { id: `portal:${p.slug}`, dist: Math.hypot(p.x - ctx.px, p.z - ctx.pz), data: p };
-    },
-    prompt: () => {
-      const nearP = fxMgr.portals.find((pp) => Math.hypot(pp.x - player.x, pp.z - player.z) < 5.5);
-      return nearP ? `🚦 [E] ${nearP.label}` : null;
-    },
-    canAct: () => true,
-    act: () => { tryPortalInteract(); },
-  });
+  // S6c1: entry sống trong weather3d.ts (registerPortalInteracts).
+  registerPortalInteracts();
   // 3b) Generator: [E] near it refuels with a Can xăng, or reports
   // its level / remaining runtime when no can is spent.
-  registerInteract({
-    id: 'generator', priority: 35, group: 'placed', radius: GENERATOR3D.interactReach,
-    find: (ctx) => {
-      const g = fxMgr.generators.find((gg) => Math.hypot(gg.x - ctx.px, gg.z - ctx.pz) < GENERATOR3D.interactReach);
-      if (!g) return null;
-      return { id: `generator:${g.x},${g.z}`, dist: Math.hypot(g.x - ctx.px, g.z - ctx.pz), data: g };
-    },
-    prompt: () => {
-      const nearG = fxMgr.generators.find((gg) => Math.hypot(gg.x - player.x, gg.z - player.z) < GENERATOR3D.interactReach);
-      if (!nearG) return null;
-      return nearG.fuel.running
-        ? `⚡ [E] Máy phát (Xăng ${Math.round(nearG.fuel.fuel)}% · ~${hoursLeft(nearG.fuel).toFixed(1)} giờ)${countItem('fuel') > 0 ? ' · Châm xăng' : ''}`
-        : '⚡ [E] Máy phát hết xăng — châm Can xăng';
-    },
-    canAct: () => true,
-    act: () => { tryGeneratorInteract(); },
-  });
+  // S6c1: entry sống trong generator3d.ts (registerGeneratorInteracts).
+  registerGeneratorInteracts();
   // 4) Open indoor furniture container modal (exact 2D looting flow!)
   // S6a: entry sống trong loot3d.ts (registerContainerInteracts) —
   // loop7-build: vật GẦN NHẤT thắng — tủ KHÔNG còn luôn thắng cửa
