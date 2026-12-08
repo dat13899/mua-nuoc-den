@@ -132,6 +132,15 @@ if (eyefix6.status !== 0) {
   failed = true;
   console.log(`!! check_eyefix6.mjs FAILED (exit ${eyefix6.status})`);
 }
+// eye-fix11 check (loop11 — 3 leftover bugs from the đợt 6 eye-check:
+// Bạch Mai gate preset, stale street label after teleport, 2nd
+// character keeping the previous occupation)
+console.log('\n=== check_eyefix11.mjs ===');
+const eyefix11 = spawnSync(process.execPath, ['scripts/check_eyefix11.mjs'], { stdio: 'inherit' });
+if (eyefix11.status !== 0) {
+  failed = true;
+  console.log(`!! check_eyefix11.mjs FAILED (exit ${eyefix11.status})`);
+}
 // House alarms check (GĐ13 — not a numbered phase)
 console.log('\n=== check_alarms.mjs ===');
 const alarms = spawnSync(process.execPath, ['scripts/check_alarms.mjs'], { stdio: 'inherit' });

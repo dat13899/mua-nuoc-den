@@ -85,8 +85,12 @@ check(
   'Ho Linh Quang preset missing or wrong coords',
 );
 check(
-  'debug: preset Cong Bach Mai is at the hospital POI (-262, 238)',
-  main3d.includes("debugTeleport('bach-mai', -262, 238, 'Cổng Bạch Mai')"),
+  // loop11-eyefix6 (a): the OLD (-262, 238) was the "Bệnh viện Bạch Mai"
+  // POI node (hospital centroid deep inside the grounds, ~205 m east
+  // of Giải Phóng) — NOT a gate. The real gate is on Đường Giải Phóng
+  // at the mouth of the hospital driveway: (-80, 200).
+  'debug: preset Cong Bach Mai is at the real gate on Giai Phong (-80, 200)',
+  main3d.includes("debugTeleport('bach-mai', -80, 200, 'Cổng Bạch Mai')"),
   'Cong Bach Mai preset missing or wrong coords',
 );
 check(

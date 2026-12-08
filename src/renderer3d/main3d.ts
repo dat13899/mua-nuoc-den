@@ -2081,6 +2081,20 @@ function nearestStreetName(map: GameMap, x: number, z: number): string {
   return bestName;
 }
 
+/** loop11-eyefix6 (b): the street label's ONLY writer used to be the
+ *  1.2 s throttle in animate() — syncHud() never touched it. After a
+ *  teleport / portal / zone load the old district's street stayed
+ *  visible until the next throttle tick (and a tick landing mid-load,
+ *  with currentMap already new but the player still at old coords,
+ *  could even write a wrong name). Refresh it synchronously whenever
+ *  the player is repositioned, so the label is correct the moment the
+ *  loading screen lifts; the walking throttle below still handles
+ *  ordinary movement. */
+function refreshStreetLabel(): void {
+  if (!currentMap) return;
+  hudStreet.textContent = `Đường: ${nearestStreetName(currentMap, player.x, player.z)}`;
+}
+
 // --- Lighting & Camera ------------------------------------------------------
 function applySkyLighting(mode: 'day' | 'sunset' | 'night'): void {
   timeMode = mode;
@@ -5512,6 +5526,13 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
   // next hour change even though the clock said 20:xx.
   applySkyLighting(debugModeForHour(Math.floor(state.gameMinutes / 60)));
   syncHud();
+  // loop11-eyefix6 (b): every zone change (portal / debug teleport /
+  // spawn / continue / new game) funnels through here — refresh the
+  // street label for the final position NOW, not on the next 1.2 s
+  // throttle tick, and restart the throttle so it does not rewrite
+  // the same name a frame later.
+  refreshStreetLabel();
+  streetAcc = 0;
   loadingEl.style.display = 'none';
   zoneLoading = false;
 }
@@ -5702,6 +5723,15 @@ document.querySelectorAll('.diff-btn').forEach((b) => b.addEventListener('click'
 }));
 document.getElementById('menu-new')!.addEventListener('click', () => {
   gamePhase = 'create';
+  // loop11-eyefix6 (c): reset the picks on EVERY open — selectedOcc /
+  // selectedDiff / selectedTraits are module-level and used to survive
+  // into the next character, so the 2nd character defaulted to the
+  // previous occupation (e.g. Nông dân) instead of Người dân Hà Nội.
+  // The diff-button highlight is reset to match (Sinh tồn / normal).
+  selectedOcc = 'unemployed';
+  selectedDiff = 'normal';
+  selectedTraits.clear();
+  document.querySelectorAll('.diff-btn').forEach((x) => x.classList.toggle('active', x.getAttribute('data-diff') === 'normal'));
   screenMenu.style.display = 'none';
   screenCreate.style.display = 'flex';
   renderCreationUI();
@@ -6788,7 +6818,7 @@ function animate(): void {
 
   hudAcc += dt; streetAcc += dt;
   if (hudAcc >= 0.3) { syncHud(); hudAcc = 0; }
-  if (streetAcc >= 1.2 && currentMap) { hudStreet.textContent = `Đường: ${nearestStreetName(currentMap, player.x, player.z)}`; streetAcc = 0; }
+  if (streetAcc >= 1.2 && currentMap) { refreshStreetLabel(); streetAcc = 0; }
   fpsAcc += dt; fpsFrames++;
   if (fpsAcc >= 0.4) { stFps.textContent = String(Math.round(fpsFrames / fpsAcc)); stDc.textContent = String(renderer.info.render.calls); fpsAcc = 0; fpsFrames = 0; }
 }
@@ -6856,6 +6886,12 @@ async function debugTeleport(slug: string, x: number, z: number, label: string):
   cam.targetX = player.x; cam.targetZ = player.z;
   interiorMgr.refreshNearbyDoors(map, player.x, player.z, nearbyBuildingIds(player.x, player.z, 2), true);
   syncHud();
+  // loop11-eyefix6 (b): same-zone teleport has no loadZone, so refresh
+  // the street label here for the new position (and restart the
+  // throttle); without this the old street stayed until the next
+  // 1.2 s tick — the stale label the eye-check saw.
+  refreshStreetLabel();
+  streetAcc = 0;
   showToast(`📍 Debug: tới ${label} (${Math.round(spot.x)}, ${Math.round(spot.z)})`);
 }
 
@@ -7039,15 +7075,21 @@ function debugGiveItem(id: string, qty: number): void {
 // Đặng Tiến Đông road point near the Hoàng Cầu spawn; Hồ Linh Quang
 // (-760, -83) is IN the lake, so the walkable search lands on its east
 // shore edge (~-747) instead of dry land 60 m east; Cổng Bạch Mai =
-// Bạch Mai Hospital POI (-262, 238), the walkable search lands just
-// outside the building, at the gate/street.
+// (-80, 200), on Đường Giải Phóng at the mouth of the hospital's own
+// driveway (w=3.5, (-238, 199) → (-81, 200)) — the real main gate
+// (78 Giải Phóng). loop11-eyefix6 (a): the OLD (-262, 238) was NOT
+// the gate — it is the "Bệnh viện Bạch Mai" POI node (-262.3, 237.6),
+// the hospital centroid deep inside the grounds (nhà A9/A10/A11
+// around it, ~205 m east of Giải Phóng), so the walkable search
+// landed inside the complex, 318 m from the zone spawn (-55.5, -3.7)
+// on Giải Phóng that the eye-check cited as the hospital.
 const DEBUG_PRESETS: { label: string; run: () => void }[] = [
   { label: '🏠 Spawn Hoàng Cầu', run: () => { void debugTeleportSpawn('hoang-cau', 'Hoàng Cầu'); } },
   { label: '🛣️ Đặng Tiến Đông', run: () => { void debugTeleport('hoang-cau', 16, -23, 'Đặng Tiến Đông'); } },
   { label: '🏞️ Hồ Linh Quang', run: () => { void debugTeleport('ga-hanoi', -760, -83, 'Hồ Linh Quang'); } },
   { label: '🏮 Phố Cổ', run: () => { void debugTeleportSpawn('pho-co', 'Phố Cổ'); } },
   { label: '🏥 Bạch Mai', run: () => { void debugTeleportSpawn('bach-mai', 'Bạch Mai'); } },
-  { label: '🚪 Cổng Bạch Mai', run: () => { void debugTeleport('bach-mai', -262, 238, 'Cổng Bạch Mai'); } },
+  { label: '🚪 Cổng Bạch Mai', run: () => { void debugTeleport('bach-mai', -80, 200, 'Cổng Bạch Mai'); } },
 ];
 const DEBUG_TIMES = [6, 12, 17, 20, 0];
 
