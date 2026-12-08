@@ -796,6 +796,14 @@ let zombies: Zombie3D[] = [];
  *  chết) + insert lúc spawn + clear khi mảng bị xóa. Autotest splice
  *  làm slot dời — animate rebuild khi mảng co lại (zombieIndexLen). */
 const zombieIndex: SpatialIndex = createSpatialIndex(25);
+/** Q16: scratch tái dùng cho các queryRadius nóng chưa truyền out
+ *  (mỗi site 1 mảng riêng — query lồng nhau qua combat.damage →
+ *  alert → emitNoise dùng scratch riêng của emitNoise nên không
+ *  phá mảng ngoài đang duyệt; snapshot vẫn giữ vì id đã copy vào
+ *  mảng lúc query, zombie chết giữa chừng không ảnh hưởng vòng lặp). */
+const nearestZombieScratch: number[] = [];
+const fireQueryScratch: number[] = [];
+const npcQueryScratch: number[] = [];
 /** Độ dài mảng `zombies` ở lần đồng bộ index gần nhất (phát hiện mảng co do splice). */
 let zombieIndexLen = 0;
 /** S9: dân số zombie toàn thế giới (meta-population, 900 con) —
@@ -961,6 +969,12 @@ const BLD_CELL = 25;
 // đã dời vào đó, hành vi giống hệt (cùng cell 25m, cùng key ô, cùng thứ
 // tự chèn). null trước lần loadZone đầu tiên (bldGrid cũ khi đó là Map rỗng).
 let buildingIndex: BuildingIndex | null = null;
+/** Q16: scratch tái dùng cho query nhà đường nóng (mỗi frame):
+ *  nearbyBuildingIds / hitBuildingFast chỉ dùng kết quả đồng bộ
+ *  trong cùng câu lệnh (for..of / truyền vào refreshNearby*) nên 1
+ *  mảng riêng mỗi hàm là đủ, không sợ gọi lồng phá nhau. */
+const nearbyScratch: number[] = [];
+const buildingCellScratch: number[] = [];
 let lastShadowX = Infinity, lastShadowZ = Infinity, lastShadowExtent = 0;
 
 let deep = createDeepSurvival();
@@ -2303,12 +2317,12 @@ function buildSpatialGrid(map: GameMap): void {
 }
 
 function nearbyBuildingIds(x: number, z: number, r = 1): number[] {
-  return buildingIndex ? buildingIndex.queryNearby(x, z, r) : [];
+  return buildingIndex ? buildingIndex.queryNearby(x, z, r, nearbyScratch) : [];
 }
 
 function hitBuildingFast(map: GameMap, x: number, z: number): boolean {
   if (!buildingIndex) return false;
-  for (const i of buildingIndex.queryCell(x, z)) {
+  for (const i of buildingIndex.queryCell(x, z, buildingCellScratch)) {
     if (pointInPoly(x, z, map.buildings[i].poly)) return true;
   }
   return false;
@@ -3910,7 +3924,7 @@ function nearestLiveZombieWithin(radius: number): Zombie3D | null {
   // `<= radius`) nên zombie được chọn giống hệt, kể cả biên.
   let best: Zombie3D | null = null;
   let bestD = Infinity;
-  for (const id of zombieIndex.queryRadius(player.x, player.z, radius)) {
+  for (const id of zombieIndex.queryRadius(player.x, player.z, radius, nearestZombieScratch)) {
     const z = zombies[id];
     if (!z || !z.alive) continue;
     const d = Math.hypot(z.x - player.x, z.z - player.z);
@@ -6720,7 +6734,7 @@ function animate(): void {
     // zombie trúng lửa giống hệt. Query trả snapshot nên damageZombie
     // giết zombie giữa chừng cũng không ảnh hưởng vòng lặp.
     for (const f of fxMgr.fires) {
-      for (const id of zombieIndex.queryRadius(f.x, f.z, f.radius)) {
+      for (const id of zombieIndex.queryRadius(f.x, f.z, f.radius, fireQueryScratch)) {
         const zb = zombies[id];
         if (zb?.alive && Math.hypot(zb.x - f.x, zb.z - f.z) < f.radius) combat.damage(zb, 28 * dt, 0, 0);
       }
@@ -6759,7 +6773,7 @@ function animate(): void {
         // mảng; giữ `d < bd` (query trả `<= maxD`) nên zombie được
         // chọn giống hệt, kể cả biên (đúng maxD vẫn loại).
         let best: Zombie3D | null = null, bd = maxD;
-        for (const id of zombieIndex.queryRadius(nx, nz, maxD)) {
+        for (const id of zombieIndex.queryRadius(nx, nz, maxD, npcQueryScratch)) {
           const z = zombies[id];
           if (!z?.alive) continue;
           const d = Math.hypot(z.x - nx, z.z - nz);

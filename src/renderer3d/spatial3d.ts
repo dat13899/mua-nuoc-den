@@ -35,8 +35,10 @@ export interface SpatialIndex {
   /** Mọi id trong hình tròn (x, z, r), đã lọc chính xác bằng khoảng
    *  cách thật; out tái dùng để không alloc mỗi frame. */
   queryRadius(x: number, z: number, r: number, out?: number[]): number[];
-  /** Mọi id trong ô chứa (x, z). Trả về mảng mới (không phải mảng nội bộ). */
-  queryCell(x: number, z: number): number[];
+  /** Mọi id trong ô chứa (x, z). Không có out → trả mảng mới (caller
+   *  sửa thoải mái); có out → ghi vào out và trả chính nó (caller
+   *  chỉ dùng đồng bộ, lần query sau ghi đè — như queryRadius). */
+  queryCell(x: number, z: number, out?: number[]): number[];
   /** Duyệt id gần (x, z, r), dừng sớm khi fn trả false. */
   forEachNear(x: number, z: number, r: number, fn: (id: number) => boolean): void;
 }
@@ -86,12 +88,25 @@ export function createSpatialIndex(cellSize: number): SpatialIndex {
 
   // Các ô mà hình tròn (x, z, r) chạm tới, duyệt theo hàng để thứ tự
   // kết quả ổn định (deterministic) giữa các lần gọi.
-  const cellRange = (x: number, z: number, r: number): { gx0: number; gx1: number; gz0: number; gz1: number } => ({
-    gx0: Math.floor((x - r) / cellSize),
-    gx1: Math.floor((x + r) / cellSize),
-    gz0: Math.floor((z - r) / cellSize),
-    gz1: Math.floor((z + r) / cellSize),
-  });
+  // Q16: scratch tái dùng — tránh alloc 1 object mỗi query. Caller
+  // destructure ngay sau khi gọi nên giá trị đã copy vào local,
+  // gọi lồng nhau (fn trong forEachNear gọi queryRadius) vẫn an toàn.
+  const rangeScratch = { gx0: 0, gx1: 0, gz0: 0, gz1: 0 };
+  const cellRange = (x: number, z: number, r: number): { gx0: number; gx1: number; gz0: number; gz1: number } => {
+    rangeScratch.gx0 = Math.floor((x - r) / cellSize);
+    rangeScratch.gx1 = Math.floor((x + r) / cellSize);
+    rangeScratch.gz0 = Math.floor((z - r) / cellSize);
+    rangeScratch.gz1 = Math.floor((z + r) / cellSize);
+    return rangeScratch;
+  };
+
+  // Scratch tái dùng cho bản copy mỗi ô trong forEachNear (Q16): fn có
+  // thể remove/insert trong lúc duyệt nên vẫn cần copy từng ô, nhưng
+  // copy vào mảng tái dùng thay vì alloc mới mỗi ô. Depth guard: fn
+  // gọi lồng forEachNear trên cùng index thì lần lồng dùng copy mới
+  // để không phá bản copy của lần ngoài đang duyệt dở.
+  const nearCopyScratch: number[] = [];
+  let forEachDepth = 0;
 
   return {
     cellSize,
@@ -146,27 +161,42 @@ export function createSpatialIndex(cellSize: number): SpatialIndex {
       return res;
     },
 
-    queryCell(x: number, z: number): number[] {
+    queryCell(x: number, z: number, out?: number[]): number[] {
       const list = cells.get(cellKey(x, z));
+      if (out) {
+        out.length = 0;
+        if (list) for (let i = 0; i < list.length; i++) out.push(list[i]);
+        return out;
+      }
       return list ? [...list] : [];
     },
 
     forEachNear(x: number, z: number, r: number, fn: (id: number) => boolean): void {
       if (!(r >= 0)) return;
       const { gx0, gx1, gz0, gz1 } = cellRange(x, z, r);
-      for (let gx = gx0; gx <= gx1; gx++) {
-        for (let gz = gz0; gz <= gz1; gz++) {
-          const list = cells.get(`${gx},${gz}`);
-          if (!list) continue;
-          // Copy: fn có thể remove/insert trong lúc duyệt.
-          for (const id of [...list]) {
-            const e = entries.get(id);
-            if (!e) continue;
-            if (Math.hypot(e.x - x, e.z - z) <= r) {
-              if (fn(id) === false) return;
+      forEachDepth++;
+      try {
+        for (let gx = gx0; gx <= gx1; gx++) {
+          for (let gz = gz0; gz <= gz1; gz++) {
+            const list = cells.get(`${gx},${gz}`);
+            if (!list) continue;
+            // Copy: fn có thể remove/insert trong lúc duyệt.
+            const copy = forEachDepth === 1 ? nearCopyScratch : [...list];
+            if (forEachDepth === 1) {
+              copy.length = 0;
+              for (let i = 0; i < list.length; i++) copy.push(list[i]);
+            }
+            for (const id of copy) {
+              const e = entries.get(id);
+              if (!e) continue;
+              if (Math.hypot(e.x - x, e.z - z) <= r) {
+                if (fn(id) === false) return;
+              }
             }
           }
         }
+      } finally {
+        forEachDepth--;
       }
     },
   };
@@ -198,11 +228,13 @@ export interface BuildingBox {
 export interface BuildingIndex {
   readonly cellSize: number;
   /** Mọi id nhà trong ô chứa (x, z), theo thứ tự chèn (id tăng dần).
-   *  Trả về mảng mới — caller không sửa được state nội bộ. */
-  queryCell(x: number, z: number): number[];
+   *  Không có out → trả mảng mới; có out → ghi vào out và trả chính
+   *  nó (caller chỉ dùng đồng bộ, lần query sau ghi đè). */
+  queryCell(x: number, z: number, out?: number[]): number[];
   /** Mọi id nhà trong (2r+1)² ô quanh ô chứa (x, z), khử trùng, thứ tự
-   *  ổn định như nearbyBuildingIds cũ (gx ngoài, gy trong). */
-  queryNearby(x: number, z: number, r?: number): number[];
+   *  ổn định như nearbyBuildingIds cũ (gx ngoài, gy trong). Không có
+   *  out → trả mảng mới; có out → ghi vào out và trả chính nó. */
+  queryNearby(x: number, z: number, r?: number, out?: number[]): number[];
 }
 
 export function createBuildingIndex(cellSize: number, boxes: BuildingBox[]): BuildingIndex {
@@ -225,25 +257,41 @@ export function createBuildingIndex(cellSize: number, boxes: BuildingBox[]): Bui
     }
   }
 
+  // Scratch Set tái dùng cho khử trùng trong queryNearby (Q16): queryNearby
+  // đồng bộ, không callback nên không gọi lồng được — Set tái dùng
+  // an toàn, tránh alloc 1 Set + 1 mảng mỗi lần gọi (đường nóng:
+  // isPlayerBlocked / isZombieBlocked gọi mỗi frame).
+  const nearSetScratch = new Set<number>();
+
   return {
     cellSize,
 
-    queryCell(x: number, z: number): number[] {
+    queryCell(x: number, z: number, out?: number[]): number[] {
       const list = cells.get(`${Math.floor(x / cellSize)},${Math.floor(z / cellSize)}`);
+      if (out) {
+        out.length = 0;
+        if (list) for (let i = 0; i < list.length; i++) out.push(list[i]);
+        return out;
+      }
       return list ? [...list] : [];
     },
 
-    queryNearby(x: number, z: number, r = 1): number[] {
+    queryNearby(x: number, z: number, r = 1, out?: number[]): number[] {
       const gx0 = Math.floor(x / cellSize);
       const gy0 = Math.floor(z / cellSize);
-      const out = new Set<number>();
+      nearSetScratch.clear();
       for (let gx = gx0 - r; gx <= gx0 + r; gx++) {
         for (let gy = gy0 - r; gy <= gy0 + r; gy++) {
           const list = cells.get(`${gx},${gy}`);
-          if (list) for (let i = 0; i < list.length; i++) out.add(list[i]);
+          if (list) for (let i = 0; i < list.length; i++) nearSetScratch.add(list[i]);
         }
       }
-      return [...out];
+      if (out) {
+        out.length = 0;
+        for (const id of nearSetScratch) out.push(id);
+        return out;
+      }
+      return [...nearSetScratch];
     },
   };
 }

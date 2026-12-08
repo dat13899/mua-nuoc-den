@@ -235,6 +235,9 @@ export class ZombieAi3D {
   private windows = new Map<number, { planks: number; plankHp: number }>();
   private smashedWindows = new Set<number>();
   private herds: Herd[] = [];
+  /** Q16: scratch tái dùng cho queryRadius trong emitNoise — emitNoise
+   *  chỉ set state slot, không callback nên không gọi lồng được. */
+  private emitScratch: number[] = [];
   /** Số zombie được đánh động bởi tiếng ồn gần nhất (debug/test). */
   public lastAlerted = 0;
 
@@ -447,7 +450,7 @@ export class ZombieAi3D {
     // / caller chưa nối) thì quét như trước. Giữ nguyên check
     // `>= radius` nên ngữ nghĩa biên giống hệt cả hai đường.
     const ids: Iterable<number> = opts?.zombieIndex
-      ? opts.zombieIndex.queryRadius(x, z, radius)
+      ? opts.zombieIndex.queryRadius(x, z, radius, this.emitScratch)
       : zombies.keys();
     for (const i of ids) {
       const zb = zombies[i];

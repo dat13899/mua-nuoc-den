@@ -155,6 +155,22 @@ expectRadius('after remove (100,100,r=30)', 100, 100, 30);
   check('queryRadius(out) reuse overwrites (no leftovers)', sameSet(out, [12]), `[${out}]`);
 }
 
+// --- 7b. queryCell với out tái dùng (Q16) --------------------------------------
+// Không out → vẫn mảng mới (mục 3 đã pin); có out → trả chính out, nội
+// dung đúng, gọi lại ghi đè không còn dư. Fixture lúc này: ô (0,0) có
+// {2, 10, 99} (id 1 đã dời sang (300,300) ở mục 5, id 3 sang (200,200)).
+{
+  const out = [];
+  const c1 = idx.queryCell(0, 0, out);
+  check('queryCell(out) returns the same array', c1 === out);
+  check('queryCell(out) contents match the cell', sameSet(out, [2, 10, 99]), `[${sorted(out)}]`);
+  idx.queryCell(200, 200, out); // gọi lại với out cũ: không còn dư
+  check('queryCell(out) reuse overwrites (no leftovers)', sameSet(out, [3]), `[${sorted(out)}]`);
+  const a = idx.queryRadius(0, 0, 130);
+  const b = idx.queryRadius(0, 0, 130);
+  check('queryRadius without out returns a fresh array each call', a !== b && sameSet(a, b));
+}
+
 // --- 8. forEachNear --------------------------------------------------------------
 {
   const seen = [];
@@ -167,6 +183,23 @@ expectRadius('after remove (100,100,r=30)', 100, 100, 30);
   idx.forEachNear(0, 0, -1, () => { negCalls++; return true; });
   check('forEachNear with r<0 calls fn 0 times', negCalls === 0);
   check('queryRadius with r<0 returns []', idx.queryRadius(0, 0, -1).length === 0);
+  // Q16: gọi lồng forEachNear trong fn (depth guard) — lần ngoài vẫn
+  // duyệt đủ tập, lần trong cũng đủ tập, không phá copy của nhau.
+  {
+    const outerSeen = [];
+    const innerSeen = [];
+    let nested = false;
+    idx.forEachNear(0, 0, 130, (id) => {
+      outerSeen.push(id);
+      if (!nested) {
+        nested = true;
+        idx.forEachNear(0, 0, 130, (inner) => { innerSeen.push(inner); return true; });
+      }
+      return true;
+    });
+    check('forEachNear nested call: outer still visits the full set', sameSet(outerSeen, bruteRadius(0, 0, 130)), `[${sorted(outerSeen)}]`);
+    check('forEachNear nested call: inner visits the full set', sameSet(innerSeen, bruteRadius(0, 0, 130)), `[${sorted(innerSeen)}]`);
+  }
 }
 
 // --- 9. Stress xác định (LCG seed cố định) --------------------------------------
@@ -313,6 +346,22 @@ check('building: negative-coord house in cell (-2,-2)', sameOrder(bIdx.queryCell
   c.push(9999);
   check('building: queryCell returns a copy', sameOrder(bIdx.queryCell(0, 0), oldCell(0, 0)), `[${bIdx.queryCell(0, 0)}]`);
 }
+// --- Q16: queryCell / queryNearby với out tái dùng ---------------------------
+// Không out → vẫn mảng mới (đã pin ở trên); có out → trả chính out,
+// nội dung + thứ tự khớp bản cũ, gọi lại ghi đè không còn dư.
+{
+  const out = [];
+  const c1 = bIdx.queryCell(0, 0, out);
+  check('building: queryCell(out) returns the same array', c1 === out);
+  check('building: queryCell(out) contents match (order + content)', sameOrder(out, oldCell(0, 0)), `[${out}]`);
+  bIdx.queryCell(-27, -27, out);
+  check('building: queryCell(out) reuse overwrites (no leftovers)', sameOrder(out, [3]), `[${out}]`);
+  const n1 = bIdx.queryNearby(0, 0, 1, out);
+  check('building: queryNearby(out) returns the same array', n1 === out);
+  check('building: queryNearby(out) contents match old (order + content)', sameOrder(out, oldNearby(0, 0, 1)), `[${out}]`);
+  bIdx.queryNearby(85, 55, 0, out);
+  check('building: queryNearby(out) reuse overwrites (no leftovers)', sameOrder(out, oldNearby(85, 55, 0)), `[${out}]`);
+}
 {
   const empty = S.createBuildingIndex(25, []);
   check('building: empty index queryCell []', empty.queryCell(0, 0).length === 0);
@@ -326,6 +375,18 @@ check('building: negative-coord house in cell (-2,-2)', sameOrder(bIdx.queryCell
   check('main3d: buildingIndex declared', main.includes('let buildingIndex'), 'no buildingIndex');
   check('main3d: buildSpatialGrid delegates to createBuildingIndex', main.includes('createBuildingIndex(BLD_CELL,'), 'not delegated');
   check('main3d: no bldGrid code left (only comments may mention it)', !/\bbldGrid\s*=/.test(main) && !/bldGrid\.get/.test(main), 'bldGrid code remains');
+}
+
+// --- 13. Q16: call site nóng truyền scratch (không alloc mỗi frame) -----------
+{
+  const main = readFileSync('src/renderer3d/main3d.ts', 'utf8');
+  const ai = readFileSync('src/renderer3d/zombieAi3d.ts', 'utf8');
+  check('Q16: nearbyBuildingIds passes scratch to queryNearby', main.includes('queryNearby(x, z, r, nearbyScratch)'), 'no nearbyScratch');
+  check('Q16: hitBuildingFast passes scratch to queryCell', main.includes('queryCell(x, z, buildingCellScratch)'), 'no buildingCellScratch');
+  check('Q16: nearestLiveZombieWithin passes scratch to queryRadius', main.includes('queryRadius(player.x, player.z, radius, nearestZombieScratch)'), 'no nearestZombieScratch');
+  check('Q16: fire loop passes scratch to queryRadius', main.includes('queryRadius(f.x, f.z, f.radius, fireQueryScratch)'), 'no fireQueryScratch');
+  check('Q16: NPC callback passes scratch to queryRadius', main.includes('queryRadius(nx, nz, maxD, npcQueryScratch)'), 'no npcQueryScratch');
+  check('Q16: emitNoise passes scratch to queryRadius', ai.includes('queryRadius(x, z, radius, this.emitScratch)'), 'no emitScratch');
 }
 
 console.log(`\nspatial3d: ${total - fail}/${total} checks passed, ${fail} failed`);
