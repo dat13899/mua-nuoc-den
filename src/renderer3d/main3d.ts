@@ -2795,6 +2795,12 @@ function renderLootModal(): void {
         // loop5-lootrespawn: "looted" = took >= 1 item (2D GĐ13) —
         // every take re-starts the 7-day refill timer from today.
         stampContainerLooted(lootedContainers, lootKey, state.day);
+        // loop11-lootdupe: lưu NGAY sau khi lấy — dấu đã lục chỉ nằm
+        // trong bộ nhớ cho tới kỳ autosave 20s / ẩn tab; reload hoặc
+        // crash trong cửa sổ đó làm save trên đĩa vẫn là bản trước khi
+        // lục nên tủ roll mới (dupe thật). Ghi đồng bộ vài ms, theo
+        // mẫu lưu-sau-hành-động đã có (châm xăng, thùng tiếp tế).
+        saveGame(true);
         // loop7-seasonal: mùa nồm (tháng 2–4) ẩm mốc — đồ ăn lục
         // được đã "cũ" sẵn 1 ngày nên ôi sớm hơn 1 ngày (noteAcquired
         // giữ ngày cũ nhất, xem cooking3d.ts; món không hỏng thì
@@ -5588,6 +5594,27 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
   cam.targetX = player.x;
   cam.targetZ = player.z;
   interiorMgr.refreshNearbyDoors(map, player.x, player.z, nearbyBuildingIds(player.x, player.z, 2), true);
+  // loop11-lootdupe: kích hoạt lại interior theo vị trí người chơi.
+  // loadZone reset() xóa interior đang hiện, còn animate() chỉ dựng
+  // lại nó khi nhà chứa người chơi ĐỔI — nhưng save lưu trong nhà sẽ
+  // restore state.currentBuilding về đúng nhà đó, nên sau Continue
+  // trên heap mới người chơi đứng trong nhà mà getActive() vẫn null
+  // mãi: không prompt lục tủ, [E] làm việc khác, tủ đã lục trông như
+  // reset (đây là mặt "load lại roll mới" người chơi thấy — sổ loot
+  // thì vẫn còn, nhưng tủ không mở được cho tới khi ra/vào lại nhà).
+  // Kích hoạt ngay tại đây khi người chơi đang trong nhà, trên cả hai
+  // đường restore / portal-teleport; ngoài trời là no-op
+  // (findContainingBuilding trả -1, interior vẫn null như cũ).
+  {
+    const inB0 = interiorMgr.findContainingBuilding(map, player.x, player.z, nearbyBuildingIds(player.x, player.z, 2));
+    if (inB0 >= 0) {
+      state.currentBuilding = inB0;
+      cityResult?.setCutawayBuilding(inB0);
+      interiorMgr.setActiveBuilding(map, inB0);
+      hudIndoor.style.display = 'block';
+      hudIndoor.textContent = `🏠 Trong nhà: ${buildingDisplayName(map.buildings[inB0])}`;
+    }
+  }
   // Sky follows the clock, not a hardcoded day: crossing zones at night
   // (portal or debug teleport) used to flash bright daylight until the
   // next hour change even though the clock said 20:xx.
@@ -5881,6 +5908,7 @@ document.getElementById('btn-loot-all')!.addEventListener('click', () => {
   // loop5-lootrespawn: taking >= 1 item counts as looting (2D GĐ13)
   // and re-starts the 7-day refill timer from today.
   if (took > 0) stampContainerLooted(lootedContainers, activeLootTarget.key, state.day);
+  if (took > 0) saveGame(true); // loop11-lootdupe: lưu ngay sau khi lấy (xem renderLootModal)
   // Tutorial step 2 only completes when something was actually taken —
   // pressing "take all" on an already-empty container is not looting.
   if (took > 0) completeTut(1);
@@ -7483,6 +7511,11 @@ async function autotestGoContainer(): Promise<{ bIdx: number; fIdx: number; labe
     for (const [dx, dz] of [[1.5, 0], [-1.5, 0], [0, 1.5], [0, -1.5], [2, 0], [-2, 0], [0, 2], [0, -2]] as const) {
       const spot = debugFindWalkable(currentMap, f.x + dx, f.y + dz);
       if (!spot) continue;
+      // loop11-lootdupe: chỉ nhận điểm đứng NẰM TRONG polygon nhà —
+      // điểm ngoài tường (vẫn < 2.8m tới tủ) thì người chơi thật không
+      // bao giờ đứng được (ra khỏi nhà là interior tắt), và save/load
+      // ở điểm đó cũng không kích hoạt lại interior được.
+      if (interiorMgr.findContainingBuilding(currentMap, spot.x, spot.z, nearbyBuildingIds(spot.x, spot.z, 2)) !== act.bIdx) continue;
       player.x = spot.x; player.z = spot.z;
       playerGroup.position.set(player.x, 0, player.z);
       const near = findNearestIndoorContainer();
@@ -7775,7 +7808,12 @@ async function autotestLootRespawn(): Promise<AutotestOutcome> {
   // loot (fail) — tủ trông như reset sau khi load lại.
   tryInteractE();
   await autotestFrames(2);
-  if (modalLoot.style.display !== 'flex') { closeAllModals(); return atFail('load lại từ save mà bấm E cạnh tủ không mở được modal loot (interior chưa kích hoạt lại sau load)'); }
+  if (modalLoot.style.display !== 'flex') {
+    const act = interiorMgr.getActive();
+    const nearF = findNearestIndoorContainer();
+    closeAllModals();
+    return atFail(`load lại từ save mà bấm E cạnh tủ không mở được modal loot (interior chưa kích hoạt lại sau load) [active=${act ? act.bIdx : 'null'} curB=${state.currentBuilding} wantB=${c.bIdx} nearF=${nearF ? `${nearF.bIdx}:${nearF.fIdx}` : 'null'} prompt=${autotestPrompt()}]`);
+  }
   const itemsAfterLoad = containerLootCache.get(key);
   closeAllModals();
   if (itemsAfterLoad && itemsAfterLoad.length > 0) return atFail(`load lại từ save mà tủ có ${itemsAfterLoad.length} món mới (dupe: roll lại sau khi đã lục)`);
