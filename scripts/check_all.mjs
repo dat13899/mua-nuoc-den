@@ -1400,5 +1400,24 @@ if (streetsigns3d.status !== 0) {
   failed = true;
   console.log(`!! check_streetsigns3d.mjs FAILED (exit ${streetsigns3d.status})`);
 }
+// Loạt thông báo / feedback sai (loop10-feedback): nút chế + toast
+// chế đồ nói ĐÚNG lý do kẹt (thiếu món nào kèm số còn thiếu, hay
+// thiếu cấp Chế tạo nào kèm cấp hiện tại — bug gốc: thùng mưa đủ đồ
+// mà thiếu cấp vẫn báo "Thiếu đồ"); modal loot hiện TÊN TỦ THẬT
+// theo loại container, tủ trống báo rõ bằng tên tủ, "Lấy tất cả"
+// trên tủ trống có toast; cảnh báo nặng túi hiện SỐ KG SẼ CÓ sau
+// khi nhặt (vừa đúng giới hạn vẫn được, bao da +4 kg → trần 16 kg);
+// debug "Cho đồ" quá nặng toast rõ món + nặng bao nhiêu + túi còn
+// trống bao nhiêu. Chỉ sửa text / điều kiện hiển thị, không đụng
+// logic gameplay hay logic loot (P0 modal loot xem
+// check_lootmodal3d.mjs). Fail-on-old: FAILS on master 9a62ec7 (no
+// craftFeedback3d.ts, nút chế vẫn 'Thiếu đồ', tiêu đề modal vẫn
+// tĩnh "Lục tủ đồ").
+console.log('\n=== check_feedback10.mjs ===');
+const feedback10 = spawnSync(process.execPath, ['scripts/check_feedback10.mjs'], { stdio: 'inherit' });
+if (feedback10.status !== 0) {
+  failed = true;
+  console.log(`!! check_feedback10.mjs FAILED (exit ${feedback10.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

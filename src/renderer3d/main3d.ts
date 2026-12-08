@@ -54,6 +54,8 @@ import {
 import { createDeepSurvival, grantSkillXp, seasonForDay, tickDeepSurvival, xpForNextLevel, type SkillKey } from './survival3d';
 // loop9-hidecraft: công thức chế tạo từ da/gân/xương thú (pure module).
 import { biteDamageWithVest, canCraftHideRecipe, effMaxWeightKg, findHideCraftRecipe, HIDE_CRAFT_RECIPES, LEATHER_POUCH_BONUS_KG } from './hidecraft3d';
+// loop10-feedback: text phản hồi chính xác cho nút chế / toast / cảnh báo nặng túi (pure module).
+import { debugGiveOverweightText, fitsWeight, hideCraftBlocker, missingItemsBlocker, overweightAddText, rainBarrelBlocker, shortBlocker } from './craftFeedback3d';
 // loop7-seasonal: lịch game (ngày 1 = 1/1/2026) + mùa Hà Nội + Tết.
 import { gameDateForDay, isHumidSeasonDay, isTetDay, seasonLabelForDay, SEASONAL3D } from './seasonal3d';
 import { absoluteGameMinutes, addWound3d, antibioticsActive, applyZombieHit, bandageWound, bandageWorstBleedingWound, BODY_PART_NAME3D, cureKnoxWithSerum, deserializeMedical3d, freshMedical3d, isBleeding, isBandageDirty, isWoundInfected, knoxHoursLeft, knoxStage, KNOX_STAGE_NAME, removeBandage, serializeMedical3d, startAntibiotics, tickMedical3d, WOUND_NAME3D, woundSummary, type KnoxStage } from './medical3d';
@@ -730,7 +732,7 @@ let containerLootCache = new Map<string, InvStack[]>();
 // already carry the zone) and are cleared only for a fresh
 // character in startNewCharacterRun.
 let lootedContainers = new Map<string, number>();
-let activeLootTarget: { key: string; title: string; bIdx?: number; fIdx?: number } | null = null;
+let activeLootTarget: { key: string; title: string; lootKind: string; bIdx?: number; fIdx?: number } | null = null;
 let drivingVehicle: Vehicle3D | null = null;
 let touchMoveX = 0, touchMoveZ = 0;
 
@@ -1826,7 +1828,12 @@ function addItem(id: string, qty = 1): boolean {
   const cap = id === 'leather_pouch' && countItem('leather_pouch') === 0
     ? state.maxWeight + LEATHER_POUCH_BONUS_KG : state.maxWeight;
   if (totalWeight() + def.weight * qty > cap + 0.01) {
-    showToast(`⚠️ Túi quá nặng (${totalWeight().toFixed(1)}/${cap.toFixed(1)} kg)!`);
+    // loop10-feedback (c): toast hiện SỐ KG SẼ CÓ sau khi nhặt món
+    // này — con số đó vượt trần thật (vd 12.6/12.0 kg), không còn
+    // hiện số kg hiện tại (vd 8.6/12.0 kg) khiến cảnh báo trông như
+    // hiện cả khi chưa quá giới hạn. Điều kiện chặn không đổi:
+    // vừa đúng giới hạn (<= cap + 0.01) vẫn nhặt được.
+    showToast(overweightAddText(def.name, qty, def.weight, totalWeight(), cap));
     return false;
   }
   const ex = inventory.find((s) => s.id === id);
@@ -2608,7 +2615,7 @@ function openLootModal(key: string, title: string, lootKind: string, bIdx?: numb
   // chưa bao giờ chạy được kể từ commit ra mắt 3D 3ac8323.
   // Check: scripts/check_lootmodal3d.mjs.
   closeAllModals();
-  activeLootTarget = { key, title, bIdx, fIdx };
+  activeLootTarget = { key, title, lootKind, bIdx, fIdx };
   modalLoot.style.display = 'flex';
   renderLootModal();
 }
@@ -2616,7 +2623,13 @@ function openLootModal(key: string, title: string, lootKind: string, bIdx?: numb
 function renderLootModal(): void {
   if (!activeLootTarget) return;
   const lootKey = activeLootTarget.key;
-  document.getElementById('loot-title')!.textContent = `📦 ${activeLootTarget.title}`;
+  // loop10-feedback (b): tiêu đề lấy TÊN THẬT của loại container
+  // từ FURN_LABEL_VI (tủ lạnh / tủ bếp / tủ quần áo / kệ hàng /
+  // quầy bếp / bàn làm việc) — không còn tiêu đề chung "Lục tủ đồ"
+  // cho mọi tủ. Thùng tiếp tế không có trong bảng tên tủ nên giữ
+  // title truyền vào ("Thùng tiếp tế trực thăng (khu vực)").
+  const lootLabel = FURN_LABEL_VI[activeLootTarget.lootKind] ?? activeLootTarget.title;
+  document.getElementById('loot-title')!.textContent = `📦 ${lootLabel}`;
   const items = containerLootCache.get(activeLootTarget.key) ?? [];
   const list = document.getElementById('loot-list')!;
   if (items.length === 0) {
@@ -2627,9 +2640,11 @@ function renderLootModal(): void {
     containerLootCache.delete(activeLootTarget.key);
     const last = lootedContainers.get(activeLootTarget.key) ?? null;
     const st = containerLootStatus(last, state.day);
+    // loop10-feedback (b): tủ trống phải nói rõ BẰNG TÊN TỦ THẬT
+    // ("Tủ lạnh trống …") thay vì "Tủ đã trống rỗng" chung chung.
     list.innerHTML = st.state === 'waiting'
-      ? `<div style="color:#8fa0b0;font-size:12.5px;padding:10px 0;">Tủ đã trống rỗng — loot sẽ hồi sau ${st.daysLeft} ngày nữa.</div>`
-      : '<div style="color:#8fa0b0;font-size:12.5px;padding:10px 0;">Tủ đã trống rỗng.</div>';
+      ? `<div style="color:#8fa0b0;font-size:12.5px;padding:10px 0;">${lootLabel} trống — loot sẽ hồi sau ${st.daysLeft} ngày nữa.</div>`
+      : `<div style="color:#8fa0b0;font-size:12.5px;padding:10px 0;">${lootLabel} trống.</div>`;
     if (activeLootTarget.bIdx !== undefined && activeLootTarget.fIdx !== undefined) {
       interiorMgr.markFurnitureSearched(activeLootTarget.bIdx, activeLootTarget.fIdx);
     }
@@ -3045,44 +3060,65 @@ function executeTraderTrade(): void {
 }
 
 function renderCraftModal(): void {
+  // loop10-feedback (a): mỗi công thức mang theo `blocker` — lý do
+  // ĐÚNG khiến nút không sáng: thiếu món nào (kèm số còn thiếu +
+  // số đang có) hay thiếu cấp kỹ năng nào (kèm cấp hiện tại → cấp
+  // cần). Nút hiện blocker rút gọn, bấm vào thì toast hiện đủ bản
+  // dài. `ok` giữ nguyên điều kiện cũ (không đổi logic chế tạo).
+  const itemName = (id: string): string => ITEMS[id]?.name ?? id;
+  const miss = (needs: { id: string; qty: number }[]): string | null =>
+    missingItemsBlocker(needs, countItem, itemName);
+  // Lửa trại: mồi là Can xăng HOẶC Vải — thiếu cả hai mới kẹt ở mồi.
+  const campfireBlocker = (): string | null => {
+    const planks = miss([{ id: 'plank', qty: 4 }]);
+    if (planks) return planks;
+    return countItem('fuel') >= 1 || countItem('cloth') >= 1 ? null : 'Thiếu 1 Can xăng hoặc 1 Vải làm mồi';
+  };
   const recipes = [
-    { id: 'bandage', name: '🩹 Băng gạc sạch (×2)', req: '1 Vải + 1 Nước suối', ok: countItem('cloth') >= 1 && countItem('water_bottle') >= 1 },
-    { id: 'molotov', name: '🔥 Chai xăng Molotov (×2)', req: '1 Can xăng + 1 Vải', ok: countItem('fuel') >= 1 && countItem('cloth') >= 1 },
-    { id: 'wall', name: '🧱 Dựng Tường gỗ 3D trước mặt', req: '2 Ván gỗ', ok: countItem('plank') >= 2 },
-    { id: 'generator', name: '⚡ Đặt Máy phát điện 3D', req: '3 Phế liệu + 1 Can xăng', ok: countItem('scrap') >= 3 && countItem('fuel') >= 1 },
+    { id: 'bandage', name: '🩹 Băng gạc sạch (×2)', req: '1 Vải + 1 Nước suối', ok: countItem('cloth') >= 1 && countItem('water_bottle') >= 1, blocker: miss([{ id: 'cloth', qty: 1 }, { id: 'water_bottle', qty: 1 }]) },
+    { id: 'molotov', name: '🔥 Chai xăng Molotov (×2)', req: '1 Can xăng + 1 Vải', ok: countItem('fuel') >= 1 && countItem('cloth') >= 1, blocker: miss([{ id: 'fuel', qty: 1 }, { id: 'cloth', qty: 1 }]) },
+    { id: 'wall', name: '🧱 Dựng Tường gỗ 3D trước mặt', req: '2 Ván gỗ', ok: countItem('plank') >= 2, blocker: miss([{ id: 'plank', qty: 2 }]) },
+    { id: 'generator', name: '⚡ Đặt Máy phát điện 3D', req: '3 Phế liệu + 1 Can xăng', ok: countItem('scrap') >= 3 && countItem('fuel') >= 1, blocker: miss([{ id: 'scrap', qty: 3 }, { id: 'fuel', qty: 1 }]) },
     // loop2-cooking: lửa trại — 4 ván + 1 can xăng (cháy ~2 giờ) hoặc
     // 1 vải làm mồi (cháy ~1 giờ). Đốt ngoài trời, sưởi ấm + nấu ăn.
-    { id: 'campfire', name: '🔥 Đốt Lửa trại', req: '4 Ván gỗ + 1 Can xăng (hoặc 1 Vải làm mồi)', ok: countItem('plank') >= 4 && (countItem('fuel') >= 1 || countItem('cloth') >= 1) },
-    { id: 'upgrade', name: '🪓 Mài sắc cận chiến (+20% DMG)', req: '2 Phế liệu + 2 Ván gỗ', ok: countItem('scrap') >= 2 && countItem('plank') >= 2 },
+    { id: 'campfire', name: '🔥 Đốt Lửa trại', req: '4 Ván gỗ + 1 Can xăng (hoặc 1 Vải làm mồi)', ok: countItem('plank') >= 4 && (countItem('fuel') >= 1 || countItem('cloth') >= 1), blocker: campfireBlocker() },
+    { id: 'upgrade', name: '🪓 Mài sắc cận chiến (+20% DMG)', req: '2 Phế liệu + 2 Ván gỗ', ok: countItem('scrap') >= 2 && countItem('plank') >= 2, blocker: miss([{ id: 'scrap', qty: 2 }, { id: 'plank', qty: 2 }]) },
     // loop2-content: +10 công thức (5 -> 15), KHÔNG món ăn (của agent
     // cooking). Giáo/đuốc chế từ vật liệu thật; dụng cụ chế từ phế liệu;
     // bảng đinh là ván chắn cửa đặt xuống đất; băng keo/chỉ khâu ra băng gạc.
     // Nẹp bột KHÔNG thêm: medical3d đợt 1 không có gãy xương nên nẹp sẽ
     // chỉ là đồ trang trí (yêu cầu: mỗi thứ thêm vào phải có hiệu ứng thật).
-    { id: 'spear', name: '🔱 Giáo tự chế', req: '1 Ván gỗ + 1 Phế liệu + 1 Dây thừng', ok: countItem('plank') >= 1 && countItem('scrap') >= 1 && countItem('rope') >= 1 },
-    { id: 'torch', name: '🔥 Đuốc', req: '1 Ván gỗ + 1 Vải + 1 Can xăng', ok: countItem('plank') >= 1 && countItem('cloth') >= 1 && countItem('fuel') >= 1 },
-    { id: 'hammer', name: '🔨 Búa tự chế', req: '1 Ván gỗ + 1 Phế liệu', ok: countItem('plank') >= 1 && countItem('scrap') >= 1 },
-    { id: 'crowbar', name: '⛏️ Xà-beng tự chế', req: '2 Phế liệu + 1 Ván gỗ', ok: countItem('scrap') >= 2 && countItem('plank') >= 1 },
-    { id: 'screwdriver', name: '🪛 Tua-vít tự chế', req: '1 Phế liệu + 2 Đinh', ok: countItem('scrap') >= 1 && countItem('nails') >= 2 },
-    { id: 'saw', name: '🪚 Cưa tay tự chế', req: '1 Ván gỗ + 2 Phế liệu', ok: countItem('plank') >= 1 && countItem('scrap') >= 2 },
-    { id: 'wrench', name: '🔧 Cờ-lê tự chế', req: '2 Phế liệu + 2 Đinh', ok: countItem('scrap') >= 2 && countItem('nails') >= 2 },
-    { id: 'nailboard', name: '📌 Bảng đinh chắn cửa', req: '2 Ván gỗ + 4 Đinh', ok: countItem('plank') >= 2 && countItem('nails') >= 4 },
-    { id: 'tape_bandage', name: '🩹 Băng keo y tế', req: '1 Băng keo + 1 Vải', ok: countItem('tape') >= 1 && countItem('cloth') >= 1 },
-    { id: 'thread_bandage', name: '🩹 Băng vải khâu (×2)', req: '1 Vải + 1 Chỉ', ok: countItem('cloth') >= 1 && countItem('thread') >= 1 },
+    { id: 'spear', name: '🔱 Giáo tự chế', req: '1 Ván gỗ + 1 Phế liệu + 1 Dây thừng', ok: countItem('plank') >= 1 && countItem('scrap') >= 1 && countItem('rope') >= 1, blocker: miss([{ id: 'plank', qty: 1 }, { id: 'scrap', qty: 1 }, { id: 'rope', qty: 1 }]) },
+    { id: 'torch', name: '🔥 Đuốc', req: '1 Ván gỗ + 1 Vải + 1 Can xăng', ok: countItem('plank') >= 1 && countItem('cloth') >= 1 && countItem('fuel') >= 1, blocker: miss([{ id: 'plank', qty: 1 }, { id: 'cloth', qty: 1 }, { id: 'fuel', qty: 1 }]) },
+    { id: 'hammer', name: '🔨 Búa tự chế', req: '1 Ván gỗ + 1 Phế liệu', ok: countItem('plank') >= 1 && countItem('scrap') >= 1, blocker: miss([{ id: 'plank', qty: 1 }, { id: 'scrap', qty: 1 }]) },
+    { id: 'crowbar', name: '⛏️ Xà-beng tự chế', req: '2 Phế liệu + 1 Ván gỗ', ok: countItem('scrap') >= 2 && countItem('plank') >= 1, blocker: miss([{ id: 'scrap', qty: 2 }, { id: 'plank', qty: 1 }]) },
+    { id: 'screwdriver', name: '🪛 Tua-vít tự chế', req: '1 Phế liệu + 2 Đinh', ok: countItem('scrap') >= 1 && countItem('nails') >= 2, blocker: miss([{ id: 'scrap', qty: 1 }, { id: 'nails', qty: 2 }]) },
+    { id: 'saw', name: '🪚 Cưa tay tự chế', req: '1 Ván gỗ + 2 Phế liệu', ok: countItem('plank') >= 1 && countItem('scrap') >= 2, blocker: miss([{ id: 'plank', qty: 1 }, { id: 'scrap', qty: 2 }]) },
+    { id: 'wrench', name: '🔧 Cờ-lê tự chế', req: '2 Phế liệu + 2 Đinh', ok: countItem('scrap') >= 2 && countItem('nails') >= 2, blocker: miss([{ id: 'scrap', qty: 2 }, { id: 'nails', qty: 2 }]) },
+    { id: 'nailboard', name: '📌 Bảng đinh chắn cửa', req: '2 Ván gỗ + 4 Đinh', ok: countItem('plank') >= 2 && countItem('nails') >= 4, blocker: miss([{ id: 'plank', qty: 2 }, { id: 'nails', qty: 4 }]) },
+    { id: 'tape_bandage', name: '🩹 Băng keo y tế', req: '1 Băng keo + 1 Vải', ok: countItem('tape') >= 1 && countItem('cloth') >= 1, blocker: miss([{ id: 'tape', qty: 1 }, { id: 'cloth', qty: 1 }]) },
+    { id: 'thread_bandage', name: '🩹 Băng vải khâu (×2)', req: '1 Vải + 1 Chỉ', ok: countItem('cloth') >= 1 && countItem('thread') >= 1, blocker: miss([{ id: 'cloth', qty: 1 }, { id: 'thread', qty: 1 }]) },
     // loop4-forage: bẫy thú — chế xong cầm ra công viên [E] đặt
     // (cần Sinh tồn 1 — ai cũng đủ từ đầu, như 2D bẫy dây/chim).
-    { id: 'trap_snare', name: '🪤 Bẫy thỏ', req: '2 Cành cây + 1 Dây thừng · Cần Sinh tồn 1', ok: countItem('branch') >= 2 && countItem('rope') >= 1 },
-    { id: 'trap_bird', name: '🪤 Bẫy chim', req: '1 Cành cây + 1 Chỉ · Cần Sinh tồn 1', ok: countItem('branch') >= 1 && countItem('thread') >= 1 },
+    // Không có cổng cấp thật trong `ok` nên blocker chỉ tính đồ
+    // thiếu — KHÔNG tự bịa thêm cổng cấp (đó là đổi logic gameplay).
+    { id: 'trap_snare', name: '🪤 Bẫy thỏ', req: '2 Cành cây + 1 Dây thừng · Cần Sinh tồn 1', ok: countItem('branch') >= 2 && countItem('rope') >= 1, blocker: miss([{ id: 'branch', qty: 2 }, { id: 'rope', qty: 1 }]) },
+    { id: 'trap_bird', name: '🪤 Bẫy chim', req: '1 Cành cây + 1 Chỉ · Cần Sinh tồn 1', ok: countItem('branch') >= 1 && countItem('thread') >= 1, blocker: miss([{ id: 'branch', qty: 1 }, { id: 'thread', qty: 1 }]) },
     // loop6-rainbarrel: thùng hứng nước mưa — vanilla B42 barrel
     // (Mộc 5, 6 ván + 5 đinh + bạt) thu gọn cho 3D: 4 ván + 4 đinh
     // + 1 vải làm lớp lót, cần Chế tạo 3, +50 XP. Chế xong cầm ra
     // ngoài trời [E] đặt (chỉ ngoài trời mới hứng được mưa).
-    { id: 'rain_barrel', name: '🛢️ Thùng chứa nước mưa', req: '4 Ván gỗ + 4 Đinh + 1 Vải · Cần Chế tạo 3', ok: canCraftRainBarrel(countItem('plank'), countItem('nails'), countItem('cloth'), deep.skills.crafting.level).ok },
+    // loop10-feedback: đây chính là bug gốc — đủ đồ mà thiếu cấp
+    // Chế tạo 3 thì nút phải nói "Cần Chế tạo 3 (đang …)", không
+    // được nói "Thiếu đồ".
+    { id: 'rain_barrel', name: '🛢️ Thùng chứa nước mưa', req: '4 Ván gỗ + 4 Đinh + 1 Vải · Cần Chế tạo 3', ok: canCraftRainBarrel(countItem('plank'), countItem('nails'), countItem('cloth'), deep.skills.crafting.level).ok, blocker: rainBarrelBlocker(countItem('plank'), countItem('nails'), countItem('cloth'), deep.skills.crafting.level) },
     // loop9-hidecraft: 7 công thức da/gân/xương (hidecraft3d.ts) —
-    // nút sáng khi đủ đồ + đủ cấp Chế tạo, không thì 'Thiếu đồ'.
+    // nút sáng khi đủ đồ + đủ cấp Chế tạo, không thì hiện đúng
+    // blocker (cấp trước, rồi mới tới đồ thiếu).
     ...HIDE_CRAFT_RECIPES.map((r) => ({
       id: r.id, name: r.name, req: r.req,
       ok: canCraftHideRecipe(r, (id) => countItem(id), deep.skills.crafting.level).ok,
+      blocker: hideCraftBlocker(r, (id) => countItem(id), deep.skills.crafting.level, itemName),
     })),
   ];
   const el = document.getElementById('craft-list')!;
@@ -3106,7 +3142,10 @@ function renderCraftModal(): void {
       const status = b.water <= 0 ? '⚪ trống — chờ trời mưa' : `💧 ${Math.floor(b.water)}/${RAINBARREL3D.capacity} đơn vị (${Math.floor(b.water / RAINBARREL3D.unitsPerBottle)} chai)`;
       return `<div class="inv-row"><div><b>Thùng chứa nước mưa</b><small>${status} · ${dist}${here && fxMgr.raining ? ' · 🌧️ đang hứng mưa' : ''}</small></div></div>`;
     }).join('');
-  el.innerHTML = trapListHtml + barrelListHtml + recipes.map((r) => `<div class="inv-row"><div><b>${r.name}</b><small>Cần: ${r.req}</small></div><button class="sm-btn ${r.ok ? 'ok' : ''}" data-craft="${r.id}">${r.ok ? 'Chế tạo' : 'Thiếu đồ'}</button></div>`).join('');
+  el.innerHTML = trapListHtml + barrelListHtml + recipes.map((r) => `<div class="inv-row"><div><b>${r.name}</b><small>Cần: ${r.req}</small></div><button class="sm-btn ${r.ok ? 'ok' : ''}" data-craft="${r.id}">${r.ok ? 'Chế tạo' : shortBlocker(r.blocker ?? 'Thiếu đồ')}</button></div>`).join('');
+  // loop10-feedback (a): tra blocker theo id để toast khi bấm nút
+  // chế đang kẹt hiện đúng lý do (thiếu món nào / thiếu cấp nào).
+  const blockerById = new Map(recipes.map((r) => [r.id, r.blocker]));
   el.querySelectorAll('button[data-craft]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const id = btn.getAttribute('data-craft')!;
@@ -3187,7 +3226,7 @@ function renderCraftModal(): void {
         // vào túi (túi đầy thì hoàn nguyên liệu như thùng mưa).
         const recipe = findHideCraftRecipe(id)!;
         const chk = canCraftHideRecipe(recipe, (x) => countItem(x), deep.skills.crafting.level);
-        if (!chk.ok || !chk.picks) { showToast('Không đủ nguyên liệu trong túi!'); return; }
+        if (!chk.ok || !chk.picks) { showToast(blockerById.get(id) ?? 'Không đủ nguyên liệu trong túi!'); return; }
         recipe.ingredients.forEach((group, i) => {
           const ing = group[chk.picks![i]];
           removeItem(ing.id, ing.qty);
@@ -3203,7 +3242,10 @@ function renderCraftModal(): void {
         craftXp(recipe.xp);
         showToast(`✅ Chế tạo +${recipe.output.qty} ${ITEMS[recipe.output.id].name}!`);
       } else {
-        showToast('Không đủ nguyên liệu trong túi!');
+        // loop10-feedback (a): toast hiện đúng blocker của công thức
+        // vừa bấm (thiếu món nào / thiếu cấp nào) thay cho câu chung
+        // "Không đủ nguyên liệu trong túi!".
+        showToast(blockerById.get(id) ?? 'Không đủ nguyên liệu trong túi!');
         return;
       }
       playLootChime(); renderCraftModal(); syncHud(); saveGame(true);
@@ -5677,6 +5719,15 @@ document.getElementById('btn-loot-all')!.addEventListener('click', () => {
   // pressing "take all" on an already-empty container is not looting.
   if (took > 0) completeTut(1);
   playLootChime(); renderLootModal(); syncHud();
+  // loop10-feedback (b): bấm "Lấy tất cả" trên tủ trống phải có
+  // phản hồi rõ bằng tên tủ thật — trước đây im lặng đóng modal.
+  // (took === 0 + tủ rỗng = tủ đã trống từ đầu, vì món nào lấy
+  // được cũng đã splice khỏi items; tủ có đồ nhưng nhặt không nổi
+  // thì addItem đã toast lý do nặng túi từng món.)
+  if (took === 0 && items.length === 0) {
+    const label = FURN_LABEL_VI[activeLootTarget.lootKind] ?? activeLootTarget.title;
+    showToast(`${label} trống, không có gì để lấy.`);
+  }
   if (items.length === 0) closeAllModals();
 });
 // loop5-barter: nút Trao đổi trong modal barter (renderBarterModal
@@ -5713,17 +5764,33 @@ function renderCookModal(): void {
   const heat = cookingHeatSource();
   document.getElementById('cook-sub')!.textContent = `${heat === 'Bếp điện' ? 'Bếp điện đang có điện' : 'Lửa trại đang cháy'} — chọn món để nấu (mỗi món ~10 phút game). Thịt/cá sống hỏng sau 2 ngày, rau củ sau 4 ngày; quả dại/nấm hỏng sau 2 ngày, thảo mộc/sả chanh sau 5 ngày.`;
   const el = document.getElementById('cook-list')!;
+  // loop10-feedback (a): món nấu cũng hiện đúng món thiếu (kèm số
+  // còn thiếu) thay cho "Thiếu đồ" chung chung; 'veg' = rau bất kỳ
+  // đang có trong túi, thiếu rau thì báo rõ là thiếu rau.
+  const cookBlocker = (r: (typeof COOK_RECIPES_3D)[number]): string | null => {
+    const need = new Map<string, number>();
+    for (const n of r.needs) {
+      const id = n === 'veg' ? resolveVeg3D(countItem) : n;
+      if (id === null) return 'Thiếu 1 Rau bất kỳ (có 0/1)';
+      need.set(id, (need.get(id) ?? 0) + 1);
+    }
+    return missingItemsBlocker(
+      [...need.entries()].map(([id, qty]) => ({ id, qty })),
+      countItem,
+      (id) => ITEMS[id]?.name ?? id,
+    );
+  };
   el.innerHTML = COOK_RECIPES_3D.map((r) => {
     const ok = canCook3D(r, countItem);
     const dish = ITEMS[r.makes];
-    return `<div class="inv-row"><div><b>${r.name}</b><small>Cần: ${recipeNeedsText3D(r, (id) => ITEMS[id]?.name ?? id)} · ${dish?.desc ?? ''} · +${r.xp} XP Sinh tồn</small></div><button class="sm-btn ${ok ? 'ok' : ''}" data-cook="${r.id}">${ok ? 'Nấu (10 phút)' : 'Thiếu đồ'}</button></div>`;
+    return `<div class="inv-row"><div><b>${r.name}</b><small>Cần: ${recipeNeedsText3D(r, (id) => ITEMS[id]?.name ?? id)} · ${dish?.desc ?? ''} · +${r.xp} XP Sinh tồn</small></div><button class="sm-btn ${ok ? 'ok' : ''}" data-cook="${r.id}">${ok ? 'Nấu (10 phút)' : shortBlocker(cookBlocker(r) ?? 'Thiếu đồ')}</button></div>`;
   }).join('');
   el.querySelectorAll('button[data-cook]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const r = COOK_RECIPES_3D.find((x) => x.id === btn.getAttribute('data-cook'))!;
       const heat = cookingHeatSource();
       if (!heat) { showToast('🔥 Hết nguồn nhiệt — lửa tắt / mất điện!'); closeAllModals(); return; }
-      if (!canCook3D(r, countItem)) { showToast('Không đủ nguyên liệu trong túi!'); return; }
+      if (!canCook3D(r, countItem)) { showToast(cookBlocker(r) ?? 'Không đủ nguyên liệu trong túi!'); return; }
       // loop4-e-hijack: vanilla B41 — nấu KHÔNG làm sạch đồ ôi/thiu.
       // Ghi lại độ hỏng nặng nhất của đúng nguyên liệu sẽ tiêu thụ
       // TRƯỚC khi removeItem (hết stack là mất luôn spoil clock).
@@ -6882,15 +6949,28 @@ function debugEnterNearestHouse(): void {
 
 /** Debug: give an item from the 3D catalog. The id comes from a <select>
  *  built from ITEMS, so it always exists; the guard is for safety.
- *  addItem() still enforces the carry-weight cap. */
+ *  addItem() still enforces the carry-weight cap as a backstop, but
+ *  loop10-feedback (d): the pre-check below toasts the EXACT reason
+ *  first (which item + how heavy + how much room is left) — before,
+ *  an overweight give failed silently inside addItem's generic
+ *  toast (and the old toast even showed the current weight, which
+ *  looked under the cap). The pouch cap rule mirrors addItem: a
+ *  first leather pouch raises the cap BEFORE the fit check. */
 function debugGiveItem(id: string, qty: number): void {
   if (gamePhase !== 'playing') { showToast('⚠️ Debug: bắt đầu chơi rồi mới cho đồ!'); return; }
   const def = ITEMS[id];
   if (!def) { showToast(`⚠️ Debug: không có item '${id}' trong catalog 3D!`); return; }
   if (!Number.isFinite(qty) || qty < 1) { showToast('⚠️ Debug: nhập số lượng >= 1!'); return; }
-  if (!addItem(id, Math.floor(qty))) return; // addItem toasts the reason (overweight)
+  const n = Math.floor(qty);
+  const cap = id === 'leather_pouch' && countItem('leather_pouch') === 0
+    ? state.maxWeight + LEATHER_POUCH_BONUS_KG : state.maxWeight;
+  if (!fitsWeight(totalWeight(), def.weight * n, cap)) {
+    showToast(debugGiveOverweightText(def.name, n, def.weight, totalWeight(), cap));
+    return;
+  }
+  if (!addItem(id, Math.floor(qty))) return; // backstop: addItem toasts the reason (overweight)
   syncHud();
-  showToast(`🎒 Debug: cho ${Math.floor(qty)}× ${def.name}`);
+  showToast(`🎒 Debug: cho ${n}× ${def.name}`);
 }
 
 // Teleport presets — coordinates verified against the real map data:
