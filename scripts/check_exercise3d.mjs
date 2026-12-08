@@ -219,7 +219,7 @@ check('wiring: main3d import exercise3d', main3d.includes("from './exercise3d'")
 check('wiring: exerciseState khởi tạo freshExercise3d', main3d.includes('let exerciseState: ExerciseSave = freshExercise3d()'), '');
 check('wiring: staminaMax() theo cấp Thể lực', main3d.includes('function staminaMax(): number { return staminaMaxForFitness(deep.skills.fitness.level); }'), '');
 check('wiring: không còn trần 100 cứng cho stamina', !/Math\.min\(100, state\.stamina/.test(main3d), '');
-check('wiring: 7 chỗ hồi stamina dùng staminaMax()', (main3d.match(/Math\.min\(staminaMax\(\), state\.stamina/g) || []).length === 7, '');
+check('wiring: 8 chỗ hồi stamina dùng staminaMax()', (main3d.match(/Math\.min\(staminaMax\(\), state\.stamina/g) || []).length === 8, '');
 check('wiring: hồi stamina nhân soreRegenMult (2 chỗ animate)',
   (main3d.match(/coldStaminaMult \* soreRegenMult\(\)/g) || []).length === 2, '');
 check('wiring: tốc độ di chuyển nhân soreSpeedMult',
