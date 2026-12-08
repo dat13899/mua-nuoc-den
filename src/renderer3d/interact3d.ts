@@ -28,6 +28,7 @@ import type { ButcherInteractHost } from './animals3d';
 import type { CampfireInteractHost } from './cooking3d';
 import type { CorpseInteractHost, AlarmInteractHost } from './pillar2_3d';
 import type { SheetRopeInteractHost } from './sheetrope3d';
+import type { FuelInteractHost } from './fuel3d';
 //
 // Thứ tự thật (xác nhận trên master f13f6cc, xem
 // registerAllInteracts() trong main3d.ts): priority = vị trí
@@ -143,6 +144,9 @@ export interface InteractCtx {
   /** Sheet-rope [E] host (sheetrope3d.ts) — chỉ entry 'sheet-rope'
    *  dùng: dây thừng ga đã gắn + đổi tầng + vào nhà ở tầng trên. */
   sheetRope?: SheetRopeInteractHost;
+  /** Fuel-pump [E] host (fuel3d.ts) — chỉ entry 'fuel-pump' dùng:
+   *  trạm xăng quận hiện tại + bể còn lại + điện để bơm. */
+  fuel?: FuelInteractHost;
 }
 
 export type InteractGroup =

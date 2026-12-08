@@ -38,6 +38,7 @@ const {
   VEHICLE_PART_LABEL,
   clampCond,
   rollVehicleCondition,
+  rollVehicleFuel,
   maxSpeedFactor,
   maxSpeedFor,
   isVehicleDead,
@@ -117,6 +118,29 @@ check('part labels are Vietnamese', VEHICLE_PART_LABEL.engine === 'Động cơ' 
   check('~60% spawn with key (55-65%)', keys / N > 0.55 && keys / N < 0.65, keys / N);
   check('worn cars are common (>40% body < 60)', worn / N > 0.4, worn / N);
   check('good cars are rare (<30% body >= 80)', good / N < 0.3, good / N);
+}
+
+// --- Spawn fuel: rolled per kind (fuel3d — trạm xăng) -----------------------
+// Vanilla: xe spawn với bình ngẫu nhiên. Xe khởi đầu giữ mức cao như
+// cũ (ô tô 70 / xe máy 80); xe rải rác: ô tô 25–75, xe máy 35–85.
+check('rollVehicleFuel: starter car 70 / bike 80',
+  rollVehicleFuel('car', true) === 70 && rollVehicleFuel('motorbike', true) === 80, '');
+check('rollVehicleFuel: scattered car 25–75, bike 35–85 (biên)',
+  rollVehicleFuel('car', false, () => 0) === 25 && rollVehicleFuel('car', false, () => 0.999) === 75
+  && rollVehicleFuel('motorbike', false, () => 0) === 35 && rollVehicleFuel('motorbike', false, () => 0.999) === 85, '');
+{
+  const rand = lcg(4242);
+  let carMin = 100, carMax = 0, bikeMin = 100, bikeMax = 0;
+  for (let i = 0; i < 500; i++) {
+    const c = rollVehicleFuel('car', false, rand);
+    const b = rollVehicleFuel('motorbike', false, rand);
+    carMin = Math.min(carMin, c); carMax = Math.max(carMax, c);
+    bikeMin = Math.min(bikeMin, b); bikeMax = Math.max(bikeMax, b);
+  }
+  check('rollVehicleFuel: 500 xe rải rác nằm trong khoảng, có biên độ thật',
+    carMin >= 25 && carMax <= 75 && carMax - carMin > 40
+    && bikeMin >= 35 && bikeMax <= 85 && bikeMax - bikeMin > 40,
+    `car ${carMin}..${carMax} bike ${bikeMin}..${bikeMax}`);
 }
 
 // --- Speed factor ----------------------------------------------------------

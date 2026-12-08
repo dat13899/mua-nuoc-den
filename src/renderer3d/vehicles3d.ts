@@ -172,6 +172,23 @@ export function rollVehicleCondition(rand: () => number = Math.random): {
   };
 }
 
+/**
+ * Tung xăng lúc xe spawn theo loại xe (vanilla: bình ngẫu nhiên).
+ * Xe khởi đầu gần chỗ spawn giữ mức cao như cũ để người chơi làm
+ * quen lái xe ngay; xe rải rác tung: ô tô 25–75, xe máy 35–85
+ * (xe máy bình nhỏ hơn nhưng thường đầy hơn xe bỏ hoang).
+ * (fuel3d.ts — trạm xăng dùng chung luật "bình ngẫu nhiên" này.)
+ */
+export function rollVehicleFuel(
+  kind: 'car' | 'motorbike',
+  starter: boolean,
+  rand: () => number = Math.random,
+): number {
+  if (starter) return kind === 'car' ? 70 : 80;
+  if (kind === 'car') return 25 + Math.floor(rand() * 51);
+  return 35 + Math.floor(rand() * 51);
+}
+
 /** Hệ số tốc độ tối đa theo tình trạng xe (nhân với tốc độ gốc). */
 export function maxSpeedFactor(v: Pick<Vehicle3D, 'body' | 'engine' | 'tires'>): number {
   let f = 1;
@@ -623,7 +640,7 @@ export class Vehicle3DManager {
         z,
         yaw,
         speed: 0,
-        fuel: kind === 'car' ? 65 : 80,
+        fuel: rollVehicleFuel(kind, starter),
         maxFuel: 100,
         group,
         headlight: null,
