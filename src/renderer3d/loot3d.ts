@@ -239,6 +239,10 @@ export function rollContainerLoot(
   if (hit(0.08 * mElec)) push('flashlight', 1);
   if (hit(0.1 * mMeds)) push('painkillers', 1);
   if (hit(0.1 * mMeds)) push('vitamins', 1);
+  // Đợt 6-herbal: thuốc thảo dược trong tủ thuốc nhà dân (tỉ lệ
+  // thấp hơn thuốc tây — đồ tự chế, không phải hàng nhà thuốc).
+  if (hit(0.06 * mMeds)) push('herbal_painkiller', 1);
+  if (hit(0.06 * mMeds)) push('herbal_bandage', 1);
   if (hit(0.12)) push('hammer', 1);
   if (hit(0.1)) push('screwdriver', 1);
   if (hit(0.1)) push('wrench', 1);

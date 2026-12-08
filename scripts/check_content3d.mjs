@@ -74,7 +74,7 @@ const countEntries = (s, indent) => (s.match(new RegExp(`^${indent}\\{ id: '`, '
 
 // --- 1. Catalog sizes -------------------------------------------------------
 const itemsBlock = section(main3d, 'const ITEMS: Record<string, ItemDef> = {', '\n};');
-check('ITEMS has 147 entries (28 + 20 content + 11 forage/trap + 3 animals + 1 rain barrel + 1 alarm clock + 4 seasonal + 8 hidecraft + 7 clothing + 4 Hanoi food + 40 skill books + 1 dirty water + 9 preserve + 6 car parts + 4 chicken)', countIds(itemsBlock) === 147, String(countIds(itemsBlock)));
+check('ITEMS has 151 entries (28 + 20 content + 11 forage/trap + 3 animals + 1 rain barrel + 1 alarm clock + 4 seasonal + 8 hidecraft + 7 clothing + 4 Hanoi food + 40 skill books + 1 dirty water + 9 preserve + 6 car parts + 4 chicken + 4 herbal)', countIds(itemsBlock) === 151, String(countIds(itemsBlock)));
 const occBlock = section(main3d, 'const OCCUPATIONS = [', '\n];');
 check('OCCUPATIONS has 9 entries (5 + 4)', countEntries(occBlock, '  ') === 9, String(countEntries(occBlock, '  ')));
 const traitBlock = section(main3d, 'const TRAITS = [', '\n];');
@@ -86,8 +86,17 @@ const hideBlock = section(hideSrc, 'HIDE_CRAFT_RECIPES: HideCraftRecipe[] = [', 
 // are spread into the [C] list (`...HIDE_CRAFT_RECIPES.map(...)`),
 // so they are NOT literal `{ id: '` lines in recipeBlock — count
 // the table instead and add it to the 19 literals.
+// đợt 6-herbal: y hệt — 4 công thức sống trong HERBAL_RECIPES
+// (herbal3d.ts), spread vào [C] qua `...HERBAL_RECIPES.map(...)`.
 const hideRecipeCount = (hideBlock.match(/^    id: '/gm) || []).length;
-check('craft recipes total 32 (23 literal + 9 hidecraft)', countEntries(recipeBlock, '    ') + hideRecipeCount === 32, String(countEntries(recipeBlock, '    ') + hideRecipeCount));
+const herbalSrc = readFileSync('src/renderer3d/herbal3d.ts', 'utf8');
+const herbalBlock = section(herbalSrc, 'HERBAL_RECIPES: readonly HerbalRecipe3D[] = [', '\n];');
+const herbalRecipeCount = (herbalBlock.match(/^    id: '/gm) || []).length;
+check('craft recipes total 36 (23 literal + 9 hidecraft + 4 herbal)', countEntries(recipeBlock, '    ') + hideRecipeCount + herbalRecipeCount === 36, String(countEntries(recipeBlock, '    ') + hideRecipeCount + herbalRecipeCount));
+const HERBAL_ITEMS = ['herbal_painkiller', 'herbal_bandage', 'fever_tea', 'herbal_poison'];
+for (const id of HERBAL_ITEMS) check(`ITEMS has herbal item '${id}'`, itemsBlock.includes(`id: '${id}'`));
+for (const id of HERBAL_ITEMS) check(`herbal recipe '${id}' in the table`, herbalBlock.includes(`id: '${id}'`));
+check('craft modal spreads the herbal table into [C]', recipeBlock.includes('...HERBAL_RECIPES.map'));
 const HIDE_ITEMS = ['bowstring', 'bow', 'arrow', 'bone_glue', 'bone_knife', 'leather_pouch', 'leather_vest', 'hide_armor', 'sheet_rope'];
 for (const id of HIDE_ITEMS) check(`ITEMS has hidecraft item '${id}'`, itemsBlock.includes(`id: '${id}'`));
 for (const id of HIDE_ITEMS) check(`hidecraft recipe '${id}' in the table`, hideBlock.includes(`id: '${id}'`));
@@ -258,8 +267,8 @@ check('loot3d keeps the loop1 seed/worm rolls (farming untouched)',
 // --- 10. README documents the new catalog ----------------------------------
 {
   const readme = readFileSync('README.md', 'utf8');
-  check('README: 147 món / 9 nghề / 12 trait / 32 công thức',
-    readme.includes('147 món') && readme.includes('9 nghề') && readme.includes('12 trait') && readme.includes('32 công thức'));
+  check('README: 151 món / 9 nghề / 12 trait / 36 công thức',
+    readme.includes('151 món') && readme.includes('9 nghề') && readme.includes('12 trait') && readme.includes('36 công thức'));
   check('README lists the new occupations + traits',
     readme.includes('Nông dân') && readme.includes('Đầu bếp') && readme.includes('Y tá')
     && readme.includes('Thợ điện') && readme.includes('Dũng cảm') && readme.includes('Dân dã'));

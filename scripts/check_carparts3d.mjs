@@ -108,8 +108,8 @@ check('loot3d: industrial/commercial shelf + trunk + common part rolls',
   && lootSrc.includes("if (lootKind === 'trunk') {") && lootSrc.includes("if (hit(0.15)) push('car_tire', 1);")
   && lootSrc.includes("if (hit(0.04)) push('spark_plug', 1);"),
   'no loot rolls');
-check('README: 147 món + mục sửa xe phụ tùng',
-  readme.includes('147 món') && readme.includes('phụ tùng'), 'README not updated');
+check('README: 151 món + mục sửa xe phụ tùng',
+  readme.includes('151 món') && readme.includes('phụ tùng'), 'README not updated');
 check('autotest: carparts test registered',
   autoSrc.includes("'carparts'") && autoSrc.includes('carparts: () => this.autotestCarparts()')
   && autoSrc.includes('async autotestCarparts('), 'no autotest');

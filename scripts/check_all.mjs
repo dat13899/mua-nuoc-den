@@ -521,6 +521,17 @@ if (chicken3d.status !== 0) {
   failed = true;
   console.log(`!! check_chicken3d.mjs FAILED (exit ${chicken3d.status})`);
 }
+// Thuốc thảo dược 3D (đợt 6): 4 công thức [C] từ cây hái (giảm đau /
+// băng Y tế 1, trà hạ sốt Y tế 2, thuốc độc Y tế 1), hiệu ứng bằng
+// một nửa thuốc tây, trà chữa khỏi cảm lạnh (không chữa viêm phổi),
+// thuốc độc uống vào +40 ngộ độc, save `remediesCrafted` qua S8.
+// Fail-on-old: FAILS on master f91fbed (no herbal3d.ts).
+console.log('\n=== check_herbal3d.mjs ===');
+const herbal3d = spawnSync(process.execPath, ['scripts/check_herbal3d.mjs'], { stdio: 'inherit' });
+if (herbal3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_herbal3d.mjs FAILED (exit ${herbal3d.status})`);
+}
 // Chó thuần tha đồ (loop13-dogfetch): Shift+[E] sai chó đi lượm xác
 // chưa lục / thùng chưa mở trong 30m, lấy 1 món nhẹ vừa túi 4 kg,
 // mang về cho người chơi (vào túi nếu vừa, không thì ở lại túi

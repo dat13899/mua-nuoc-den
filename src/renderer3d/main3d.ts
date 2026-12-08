@@ -52,6 +52,8 @@ import { registerTreeFireHourly, registerTreeFireSave, resolveLightningStrike, t
 import { SKILLBOOKS3D, applyReadingSession, freshSkillBooks3d, isSkillBookId, readingBlocker, registerSkillBooksSave, skillBookDef, skillBookProgressLabel, type SkillBooksSave, type SkillBooksSaveHost } from './skillbooks3d';
 import { BOILWATER3D, barrelTaint, registerBoilWaterInteracts, taintedDrinkPoison3D, taintLabel, type BoilWaterInteractHost } from './boilwater3d';
 import { DRIED_EAT_3D, PRESERVE3D, canCraftDryingRack, canPlaceRackAt3D, newDryingRack3D, preserveHudText, rackCraftBlocker, rackListLine, rackSlotColor, registerPreserveHourly, registerPreserveInteracts, registerPreserveSave, saltedEat3D, type DryingRack3D, type PreserveHourlyHost, type PreserveInteractHost, type PreserveSaveHost } from './preserve3d';
+// Đợt 6-herbal: thuốc thảo dược — chế từ cây hái (xem herbal3d.ts).
+import { HERBAL3D, HERBAL_RECIPES, bumpHerbalRemediesCrafted, canCraftHerbalRecipe, getHerbalRemediesCrafted, herbalCraftBlocker, herbalRecipeById, registerHerbalSave, setHerbalRemediesCrafted, type HerbalSaveHost } from './herbal3d';
 // feat-carparts (đợt 5): sửa xe bằng phụ tùng thật — tháo/lắp theo
 // kỹ năng Cơ khí, có tỉ lệ hỏng phụ tùng khi tháo kém (xem
 // carparts3d.ts); bình xăng nứt rò xăng theo giờ, phanh kém khó
@@ -447,6 +449,12 @@ const ITEMS: Record<string, ItemDef> = {
   coffee: { id: 'coffee', name: '☕ Cà-phê', weight: 0.3, kind: 'water', desc: '+30 Khát, +40 Thể lực, bớt mệt' },
   beer: { id: 'beer', name: '🍺 Bia', weight: 0.5, kind: 'water', desc: '+20 Khát, +5 Đói, −10 Thể lực' },
   painkillers: { id: 'painkillers', name: '💊 Thuốc giảm đau', weight: 0.1, kind: 'med', desc: '+20 Máu, +10 Thể lực' },
+  // Đợt 6-herbal: thuốc thảo dược — yếu hơn thuốc tây một nửa (đúng
+  // vanilla B42), chế được từ cây hái khi có Y tế 1/2 (xem herbal3d.ts).
+  herbal_painkiller: { id: 'herbal_painkiller', name: '🌿 Thuốc giảm đau thảo dược', weight: 0.1, kind: 'med', desc: '+10 Máu, +5 Thể lực — yếu hơn thuốc tây, đỡ ho 2 giờ' },
+  herbal_bandage: { id: 'herbal_bandage', name: '🌿 Băng thảo dược', weight: 0.15, kind: 'med', desc: 'Băng vết thương chảy máu, +20 Máu — yếu hơn băng gạc' },
+  fever_tea: { id: 'fever_tea', name: '🍵 Trà hạ sốt', weight: 0.2, kind: 'med', desc: 'Chữa khỏi cảm lạnh (không chữa viêm phổi)' },
+  herbal_poison: { id: 'herbal_poison', name: '☠️ Thuốc độc thảo dược', weight: 0.1, kind: 'med', desc: 'ĐỪNG UỐNG — uống vào +40 ngộ độc!' },
   vitamins: { id: 'vitamins', name: '💊 Vitamin', weight: 0.1, kind: 'med', desc: '+10 Máu, +20 Thể lực' },
   // loop7-seasonal: +4 món (63 -> 67). Bánh chưng/mứt Tết chỉ lục
   // được trong tuần Tết (ngày 45–55); áo mưa lục được quanh năm,
@@ -3789,6 +3797,54 @@ function useInventoryItem(id: string): void {
       state.food = Math.min(100, state.food + 5);
       addXp('medical', 10);
       showToast('🌱 Đã dùng Sả chanh (−12 ngộ độc, +5 Đói)');
+    } else if (id === 'herbal_painkiller') {
+      // Đợt 6-herbal: thuốc giảm đau thảo dược — một nửa thuốc tây
+      // (+10 Máu/+5 Thể lực thay vì +20/+10), nén ho 2 giờ thay vì 4.
+      removeItem(id, 1);
+      state.hp = Math.min(state.maxHp, state.hp + HERBAL3D.painkillerHp);
+      state.stamina = Math.min(staminaMax(), state.stamina + HERBAL3D.painkillerStamina);
+      addXp('medical', HERBAL3D.painkillerUseXp);
+      if (coldState.stage !== 'none') {
+        coldState.coughSuppressUntilMin = nowAbsMin() + HERBAL3D.painkillerSuppressMin;
+        showToast('🌿 Đã uống thuốc giảm đau thảo dược (+10 Máu, +5 Thể lực) — đỡ ho 2 giờ');
+      } else {
+        showToast('🌿 Đã uống thuốc giảm đau thảo dược (+10 Máu, +5 Thể lực)');
+      }
+    } else if (id === 'herbal_bandage') {
+      // Đợt 6-herbal: băng thảo dược — băng vết chảy máu nặng nhất,
+      // hồi bằng một nửa băng gạc theo nghề (thường +20 thay vì +40).
+      const w = bandageWorstBleedingWound(med3d);
+      if (!w) { showToast('Không có vết thương nào đang chảy máu — giữ băng thảo dược lại.'); renderInventoryModal(); syncHud(); return; }
+      removeItem(id, 1);
+      const heal = Math.floor((state.occupation === 'doctor' ? 75 : state.occupation === 'nurse' ? 55 : 40) / HERBAL3D.bandageHealDivisor);
+      state.hp = Math.min(state.maxHp, state.hp + heal);
+      state.bleeding = isBleeding(med3d);
+      addXp('medical', HERBAL3D.bandageUseXp);
+      showToast(`🌿 Đã băng thảo dược ${WOUND_NAME3D[w.type]} (${BODY_PART_NAME3D[w.part]}) — cầm máu (+${heal} Máu)`);
+    } else if (id === 'fever_tea') {
+      // Đợt 6-herbal: trà hạ sốt — chữa KHỎI cảm lạnh (stage 'cold'
+      // -> 'none'); viêm phổi không chữa được (cần kháng sinh), trà
+      // chỉ nén ho 2 giờ; đang khỏe thì giữ trà lại, đừng uống phí.
+      if (coldState.stage === 'none') { showToast('Đang khỏe mạnh — giữ trà hạ sốt lại, đừng uống phí!'); renderInventoryModal(); syncHud(); return; }
+      removeItem(id, 1);
+      if (coldState.stage === 'cold') {
+        coldState.stage = 'none';
+        coldState.exposure = 0;
+        coldState.sickHours = 0;
+        coldState.stageStartMin = nowAbsMin();
+        addXp('medical', HERBAL3D.teaUseXp);
+        showToast('🍵 Đã uống trà hạ sốt — khỏi cảm lạnh!');
+      } else {
+        coldState.coughSuppressUntilMin = nowAbsMin() + HERBAL3D.teaSuppressMin;
+        addXp('medical', HERBAL3D.teaUseXp);
+        showToast('🍵 Trà hạ sốt chỉ đỡ ho 2 giờ — viêm phổi cần kháng sinh!');
+      }
+    } else if (id === 'herbal_poison') {
+      // Đợt 6-herbal: thuốc độc thảo dược — uống vào +40 ngộ độc.
+      // Mô tả item đã cảnh báo rõ; ai cố uống thì chịu hậu quả.
+      removeItem(id, 1);
+      deep.poison = Math.min(100, deep.poison + HERBAL3D.poisonAmount);
+      showToast('☠️ Đã uống thuốc độc thảo dược! Ngộ độc +40 — tìm Sả chanh hoặc chờ thải độc!');
     } else if (id === 'knox_serum') {
       // loop5-supplydrop: huyết thanh Knox trong thùng tiếp tế — chỉ
       // tiêm khi đang nhiễm Knox (chữa khỏi ngay + tính 1/3 liều
@@ -4546,6 +4602,14 @@ function renderCraftModal(): void {
     // không cần vải, Chế tạo 2) để làm sớm được; chế xong cầm ra
     // ngoài trời [E] đặt (chỉ ngoài trời mới nuôi gà được).
     { id: 'chicken_coop', name: '🛖 Chuồng gà', req: '6 Ván gỗ + 6 Đinh · Cần Chế tạo 2', ok: canCraftChickenCoop(countItem('plank'), countItem('nails'), deep.skills.crafting.level).ok, blocker: chickenCoopBlocker(countItem('plank'), countItem('nails'), deep.skills.crafting.level) },
+    // Đợt 6-herbal: thuốc thảo dược — chế từ cây hái, cần Y tế 1/2
+    // (xem herbal3d.ts); yếu hơn thuốc tây một nửa, trà hạ sốt chỉ
+    // chữa cảm lạnh (viêm phổi vẫn cần kháng sinh).
+    ...HERBAL_RECIPES.map((r) => ({
+      id: r.id, name: r.name, req: r.req,
+      ok: canCraftHerbalRecipe(r, (x) => countItem(x), deep.skills.medical.level).ok,
+      blocker: herbalCraftBlocker(r, (x) => countItem(x), deep.skills.medical.level, itemName),
+    })),
     // loop9-hidecraft: 7 công thức da/gân/xương (hidecraft3d.ts) —
     // nút sáng khi đủ đồ + đủ cấp Chế tạo, không thì hiện đúng
     // blocker (cấp trước, rồi mới tới đồ thiếu).
@@ -4584,7 +4648,12 @@ function renderCraftModal(): void {
     : `<div style="font-weight:700;margin:6px 0 2px;">☀️ Giá phơi đã đặt (${dryingRacks.length})</div>` + dryingRacks.map((r) => {
       return `<div class="inv-row"><div><b>Giá phơi</b><small>${rackListLine(r, player.x, player.z, state.zoneSlug, (id) => ITEMS[id]?.name)}</small></div></div>`;
     }).join('');
-  el.innerHTML = trapListHtml + barrelListHtml + rackListHtml + recipes.map((r) => `<div class="inv-row"><div><b>${r.name}</b><small>Cần: ${r.req}</small></div><button class="sm-btn ${r.ok ? 'ok' : ''}" data-craft="${r.id}">${r.ok ? 'Chế tạo' : shortBlocker(r.blocker ?? 'Thiếu đồ')}</button></div>`).join('');
+  // Đợt 6-herbal: dòng nhắc thuốc thảo dược + số đã chế — đặt trên
+  // cùng modal chế tạo như bẫy/thùng/giá, cập nhật mỗi lần mở [C].
+  const herbalLineHtml = getHerbalRemediesCrafted() === 0
+    ? '<div style="color:#8fa0b0;font-size:12.5px;padding:6px 0 10px;">🌿 Thuốc thảo dược: chế ở dưới từ Thảo mộc/Sả chanh/Nấm độc — yếu hơn thuốc tây một nửa nhưng làm được từ cây hái. Cần Y tế 1 (trà hạ sốt cần Y tế 2).</div>'
+    : `<div style="color:#8fa0b0;font-size:12.5px;padding:6px 0 10px;">🌿 Đã chế ${getHerbalRemediesCrafted()} thuốc thảo dược — chế thêm ở dưới từ Thảo mộc/Sả chanh/Nấm độc (cần Y tế 1, trà hạ sốt cần Y tế 2).</div>`;
+  el.innerHTML = trapListHtml + barrelListHtml + rackListHtml + herbalLineHtml + recipes.map((r) => `<div class="inv-row"><div><b>${r.name}</b><small>Cần: ${r.req}</small></div><button class="sm-btn ${r.ok ? 'ok' : ''}" data-craft="${r.id}">${r.ok ? 'Chế tạo' : shortBlocker(r.blocker ?? 'Thiếu đồ')}</button></div>`).join('');
   // loop10-feedback (a): tra blocker theo id để toast khi bấm nút
   // chế đang kẹt hiện đúng lý do (thiếu món nào / thiếu cấp nào).
   const blockerById = new Map(recipes.map((r) => [r.id, r.blocker]));
@@ -4694,6 +4763,22 @@ function renderCraftModal(): void {
           return;
         }
         craftXp(CHICKEN3D.craftXp); showToast('🛖 Chế tạo +1 Chuồng gà! Ra ngoài trời [E] đặt chuồng — gà mái thuần trong 8m sẽ tự vào, cho ăn Gạo + nước để gà đẻ trứng mỗi ngày.');
+      } else if (herbalRecipeById(id) && canCraftHerbalRecipe(herbalRecipeById(id)!, (x) => countItem(x), deep.skills.medical.level).ok) {
+        // Đợt 6-herbal: thuốc thảo dược — trừ nguyên liệu theo bảng,
+        // cộng XP Y tế (không phải XP Chế tạo), thuốc chữa bệnh tính
+        // vào số đã chế (lưu save); thuốc độc không tính.
+        const recipe = herbalRecipeById(id)!;
+        recipe.ingredients.forEach(([ing, qty]) => removeItem(ing, qty));
+        if (!addItem(recipe.id, 1)) {
+          recipe.ingredients.forEach(([ing, qty]) => addItem(ing, qty));
+          showToast('⚠️ Túi quá nặng — không cầm nổi thành phẩm! Dọn chỗ rồi chế lại (đã hoàn nguyên liệu).');
+          return;
+        }
+        addXp('medical', recipe.xp);
+        if (recipe.countsAsRemedy) bumpHerbalRemediesCrafted();
+        showToast(recipe.id === 'herbal_poison'
+          ? '☠️ Chế tạo +1 Thuốc độc thảo dược! ĐỪNG UỐNG — uống vào +40 ngộ độc!'
+          : `🌿 Chế tạo +1 ${ITEMS[recipe.id].name}! Yếu hơn thuốc tây một nửa nhưng làm được từ cây hái.`);
       } else if (findHideCraftRecipe(id)) {
         // loop9-hidecraft: 7 công thức da/gân/xương (hidecraft3d.ts) —
         // trừ nguyên liệu theo nhóm đã chọn (bao da ưu tiên da hươu
@@ -7295,6 +7380,12 @@ const carPartsSaveHost: CarPartsSaveHost = {
   ledger: () => carPartConds,
   setLedger: (l) => { carPartConds = sanitizeLedger(l); },
 };
+// Đợt 6-herbal: số thuốc thảo dược đã chế — xem herbal3d.ts. Save cũ
+// thiếu thì bắt đầu từ 0 (restore mặc định 0 khi field vắng).
+const herbalSaveHost: HerbalSaveHost = {
+  remediesCrafted: () => getHerbalRemediesCrafted(),
+  setRemediesCrafted: (n) => setHerbalRemediesCrafted(n),
+};
 const cookingSaveHost: CookingSaveHost = {
   campfires: () => campfires,
   addCampfire: (f) => { campfires.push(f); },
@@ -7443,6 +7534,7 @@ function buildSaveCtx(fileSlug: string, restore: unknown): SaveCtx {
     blackmarket: blackMarketSaveHost,
     preserve: preserveSaveHost,
     carParts: carPartsSaveHost,
+    herbal: herbalSaveHost,
   };}
 
 /** Core fragment — state/deep/med3d/inventory/vị trí/tầng. Fragment duy
@@ -7535,6 +7627,7 @@ function registerAllSaveFragments(): void {
   registerBlackMarketSave();
   registerPreserveSave();
   registerCarPartsSave();
+  registerHerbalSave();
 }registerAllSaveFragments();
 
 /** [E] — S4: 1 lần resolve qua registry (cùng resolve với prompt
@@ -9899,6 +9992,8 @@ const autotestHost: AutotestHost = {
   keys,
   get med3d() { return med3d; },
   get deep() { return deep; },
+  /** Trạng thái cảm lạnh/sốt (đợt 6-herbal: autotest `herbal` kiểm trà hạ sốt). */
+  cold: () => coldState,
   get clothingWorn() { return clothingWorn; },
   get aiFrameNo() { return aiFrameNo; },
   get timeMode() { return timeMode; },

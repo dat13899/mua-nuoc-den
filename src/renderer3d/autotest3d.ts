@@ -12,6 +12,7 @@ import type { Vehicle3D, Vehicle3DManager } from './vehicles3d';
 import type { Medical3DState } from './medical3d';
 import { addWound3d } from './medical3d';
 import type { DeepSurvivalState } from './survival3d';
+import type { Cold3DState } from './cold3d';
 import type { ClothingSlot, ClothingWorn } from './clothing3d';
 import { clothingWarmBonusC, clothingWetBlock, parseClothingSave, resolveClothingBlock } from './clothing3d';
 import type { NpcBarterState } from './barter3d';
@@ -92,6 +93,7 @@ export const AUTOTEST_NAMES = [
   'preserve',
   'carparts',
   'chicken',
+  'herbal',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -216,6 +218,8 @@ export interface AutotestHost {
   keys: Set<string>;
   med3d: Medical3DState;
   deep: DeepSurvivalState;
+  /** Trạng thái cảm lạnh/sốt (đợt 6-herbal: autotest `herbal` đặt stage 'cold' rồi uống trà hạ sốt để kiểm chữa khỏi). */
+  cold: () => Cold3DState;
   clothingWorn: ClothingWorn;
   readonly aiFrameNo: number;
   readonly timeMode: 'day' | 'sunset' | 'night';
@@ -3034,6 +3038,57 @@ export class Autotest3D {
    *  mặc định) rồi tháo ra lấy lại lốp; xe mất lốp báo chết hẳn
    *  đúng bộ phận. Tháo/lắp có tỉ lệ 95% ở Cơ khí 10 nên bấm lại
    *  tối đa 6 lần (trượt liên tiếp 6 lần ~1,6e-8). */
+  async autotestHerbal(): Promise<AutotestOutcome> {
+    if (!this.sim.currentMap) return atFail('không có map');
+    // 1) Gate cấp: Y tế 0 thì nút thuốc giảm đau thảo dược phải kẹt
+    // (không phải "Chế tạo").
+    this.h.deep.skills.medical.level = 0;
+    this.h.addItem('herbs', 4);
+    this.h.addItem('lemongrass', 4);
+    if (await this.autotestCraft('herbal_painkiller')) return atFail('Y tế 0 mà vẫn chế được thuốc giảm đau thảo dược (cần Y tế 1)');
+    // 2) Y tế 1: chế thuốc giảm đau + băng thảo dược [C].
+    this.h.deep.skills.medical.level = 1;
+    if (!await this.autotestCraft('herbal_painkiller')) return atFail('không chế được thuốc giảm đau thảo dược (đủ 2 thảo mộc + 1 sả, cần Y tế 1)');
+    if (this.h.countItem('herbal_painkiller') !== 1) return atFail('chế xong mà túi không có thuốc giảm đau thảo dược');
+    this.h.addItem('cloth', 1);
+    if (!await this.autotestCraft('herbal_bandage')) return atFail('không chế được băng thảo dược (đủ 1 vải + 2 thảo mộc, cần Y tế 1)');
+    if (this.h.countItem('herbal_bandage') !== 1) return atFail('chế xong mà túi không có băng thảo dược');
+    // 3) Y tế 2: chế trà hạ sốt + thuốc độc [C].
+    this.h.deep.skills.medical.level = 2;
+    this.h.addItem('water_bottle', 1);
+    if (!await this.autotestCraft('fever_tea')) return atFail('không chế được trà hạ sốt (đủ 2 sả + 1 nước, cần Y tế 2)');
+    if (this.h.countItem('fever_tea') !== 1) return atFail('chế xong mà túi không có trà hạ sốt');
+    this.h.addItem('mushroom_toxic', 2);
+    if (!await this.autotestCraft('herbal_poison')) return atFail('không chế được thuốc độc thảo dược (đủ 2 nấm độc, cần Y tế 1)');
+    if (this.h.countItem('herbal_poison') !== 1) return atFail('chế xong mà túi không có thuốc độc thảo dược');
+    // 4) Save: 3 thuốc chữa bệnh đã chế (thuốc độc không tính).
+    this.h.autosaveTick();
+    const sv = this.h.readSave();
+    if (!sv) return atFail('autosave xong mà không đọc được save');
+    if (Number(sv.remediesCrafted) !== 3) return atFail(`save ghi remediesCrafted=${sv.remediesCrafted} (mong đợi 3 — thuốc độc không tính)`);
+    // 5) Uống thuốc giảm đau thảo dược: +10 Máu (một nửa thuốc tây).
+    this.h.state.hp = 50;
+    this.h.useInventoryItem('herbal_painkiller');
+    const hpAfterPainkiller: number = this.h.state.hp;
+    if (hpAfterPainkiller !== 60) return atFail(`uống thuốc giảm đau thảo dược mà Máu ${hpAfterPainkiller} (mong đợi 60 = 50 + 10)`);
+    // 6) Băng thảo dược: cắn 1 vết rồi băng — +20 Máu (một nửa băng gạc).
+    addWound3d(this.h.med3d, 'bite', 'torso', this.h.nowAbsMin(), () => 0);
+    this.h.useInventoryItem('herbal_bandage');
+    const hpAfterBandage: number = this.h.state.hp;
+    if (hpAfterBandage !== 80) return atFail(`băng thảo dược mà Máu ${hpAfterBandage} (mong đợi 80 = 60 + 20)`);
+    if (this.h.countItem('herbal_bandage') !== 0) return atFail('băng xong mà túi vẫn còn băng thảo dược');
+    // 7) Trà hạ sốt: đặt stage 'cold' rồi uống — phải khỏi hẳn.
+    this.h.cold().stage = 'cold';
+    this.h.cold().stageStartMin = this.h.nowAbsMin();
+    this.h.useInventoryItem('fever_tea');
+    if (this.h.cold().stage !== 'none') return atFail(`uống trà hạ sốt mà vẫn ${this.h.cold().stage} (mong đợi khỏi hẳn)`);
+    // 8) Thuốc độc: uống vào +40 ngộ độc.
+    const poisonBefore = this.h.deep.poison;
+    this.h.useInventoryItem('herbal_poison');
+    if (this.h.deep.poison < poisonBefore + 40) return atFail(`uống thuốc độc mà ngộ độc chỉ ${this.h.deep.poison} (mong đợi >= ${poisonBefore + 40})`);
+    return atOk('gate Y tế 0 kẹt, Y tế 1 chế giảm đau/băng, Y tế 2 chế trà/độc, save remediesCrafted=3, uống +10 Máu, băng +20 Máu, trà chữa khỏi cảm lạnh, độc +40 ngộ độc');
+  }
+
   async autotestCarparts(): Promise<AutotestOutcome> {
     // Xe máy/ô tô có chìa (không phải xe đạp — xe đạp không có
     // nút Tháo/Lắp) gần người chơi nhất.
@@ -3133,6 +3188,7 @@ export class Autotest3D {
     preserve: () => this.autotestPreserve(),
     carparts: () => this.autotestCarparts(),
     chicken: () => this.autotestChicken(),
+    herbal: () => this.autotestHerbal(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);

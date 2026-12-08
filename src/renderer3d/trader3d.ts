@@ -97,6 +97,10 @@ export const TRADER_STOCK_RULES: Record<string, { min: number; max: number; step
   // con gà sống để bán (cách lấy gà mái/trống nhanh nhất nếu không
   // thuần được gà hoang); trứng thì chợ phiên bán (market3d).
   live_chicken: { min: 0, max: 1, step: 1 },
+  // Đợt 6-herbal: thuốc thảo dược — thương nhân bán ít (0–2), trà
+  // hạ sốt + thuốc độc chỉ người chơi tự chế (không bán).
+  herbal_painkiller: { min: 0, max: 2, step: 1 },
+  herbal_bandage: { min: 0, max: 2, step: 1 },
 };
 
 export interface TraderStockEntry {
@@ -163,6 +167,14 @@ export const TRADER_VALUE: Record<string, number> = {
   // đắt vì mua 1 lần đẻ cả năm); trứng rẻ (6, ngang rau củ).
   egg: 6,
   live_chicken: 40,
+  // Đợt 6-herbal: thuốc thảo dược rẻ hơn thuốc tây một nửa (đúng
+  // hiệu quả: giảm đau thảo dược 10 ~ nửa thuốc tây; băng thảo dược
+  // 8; trà hạ sốt 8; thuốc độc 3 — chỉ để đổi chác, không ai mua
+  // thuốc độc giá cao).
+  herbal_painkiller: 10,
+  herbal_bandage: 8,
+  fever_tea: 8,
+  herbal_poison: 3,
   // Hàng thương nhân nhận làm tiền barter:
   canned_food: 15,
   beer: 10,
