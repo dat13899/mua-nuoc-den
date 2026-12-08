@@ -11,6 +11,12 @@ import {
   type DoorInfo,
   type Interior,
 } from '../interior';
+import {
+  FLOOR_HEIGHT_3D,
+  floorY,
+  stairwellFor3D,
+  type Stairwell,
+} from './multifloor3d';
 
 export interface ActiveInterior3D {
   bIdx: number;
@@ -61,6 +67,18 @@ export const FURN_LABEL_VI: Record<string, string> = {
   tv: 'Tivi',
 };
 
+// PILLAR A4 — geometry/material cầu thang dùng chung cho MỌI
+// cầu thang (tạo 1 lần ở module load): dốc dài
+// hypot(3.2, 2.2) ≈ 3,88m, chiếu nghỉ 1,4m, lan can. clearStairs
+// chỉ remove mesh, không dispose — không rò GPU qua mỗi refresh.
+const STAIR_RAMP_LEN = Math.hypot(FLOOR_HEIGHT_3D, 2.2);
+const STAIR_RAMP_ANGLE = Math.atan2(FLOOR_HEIGHT_3D, 2.2);
+const STAIR_RAMP_GEO = new THREE.BoxGeometry(STAIR_RAMP_LEN, 0.14, 1.3);
+const STAIR_LAND_GEO = new THREE.BoxGeometry(1.4, 0.14, 1.4);
+const STAIR_RAIL_GEO = new THREE.BoxGeometry(STAIR_RAMP_LEN, 0.9, 0.08);
+const STAIR_WOOD_MAT = new THREE.MeshLambertMaterial({ color: 0x8a6a42 });
+const STAIR_RAIL_MAT = new THREE.MeshLambertMaterial({ color: 0x6b4e2e });
+
 export class Interior3DManager {
   private doorCache = new Map<number, DoorInfo>();
   private interiorCache = new Map<number, Interior>();
@@ -68,6 +86,17 @@ export class Interior3DManager {
   private active: ActiveInterior3D | null = null;
   private lastDoorScanX = Infinity;
   private lastDoorScanZ = Infinity;
+  // PILLAR A4 — cầu thang gỗ 3D: 1 nhóm mesh riêng (chỉ nhà GẦN
+  // người chơi, cùng nhịp với refreshNearbyDoors — KHÔNG 1 mesh riêng
+  // mỗi nhà trong 4.667 nhà có cầu thang). Mỗi cầu thang = 2 mesh
+  // chia sẻ geometry/material (dốc + chiếu nghỉ), rẻ hơn nhiều so
+  // với 1 mesh riêng mỗi bậc. Vị trí từ stairwellFor3D
+  // (computeStairwell 2D, deterministic theo bIdx).
+  private stairGroup = new THREE.Group();
+  private stairCache = new Map<number, Stairwell | null>();
+  private lastStairScanX = Infinity;
+  private lastStairScanZ = Infinity;
+  private lastStairFloor = -1;
 
   public openDoors = new Set<number>();
   public barricades = new Map<number, number>(); // bIdx -> planks (1..3)
@@ -86,6 +115,7 @@ export class Interior3DManager {
 
   constructor(private readonly scene: THREE.Scene) {
     this.scene.add(this.doorGroup);
+    this.scene.add(this.stairGroup);
   }
 
   reset(clearProgress = true): void {
@@ -93,8 +123,13 @@ export class Interior3DManager {
     this.interiorCache.clear();
     this.clearActive();
     this.clearDoors();
+    this.clearStairs();
+    this.stairCache.clear();
     this.lastDoorScanX = Infinity;
     this.lastDoorScanZ = Infinity;
+    this.lastStairScanX = Infinity;
+    this.lastStairScanZ = Infinity;
+    this.lastStairFloor = -1;
     if (clearProgress) {
       this.openDoors.clear();
       this.barricades.clear();
@@ -138,7 +173,7 @@ export class Interior3DManager {
   }
 
   /** Enter or exit a building cutaway in 3D. */
-  setActiveBuilding(map: GameMap, bIdx: number | null): void {
+  setActiveBuilding(map: GameMap, bIdx: number | null, floor = 0): void {
     if (this.active?.bIdx === bIdx) return;
     this.clearActive();
     if (bIdx === null) return;
@@ -236,7 +271,72 @@ export class Interior3DManager {
     });
 
     this.scene.add(group);
+    // PILLAR A4 — nội thất tầng trên: toàn bộ group nội thất
+    // (sàn + tường thấp + tủ) nâng nguyên khối theo tầng, nên tủ
+    // tầng trên đứng đúng cao độ và lục được như tầng trệt. GIỚI
+    // HẠN (ghi rõ): nội thất tầng trên là BẢN SAO y hệt tầng trệt
+    // (cùng vị trí tủ/tường ngăn) — không có bố cục riêng từng
+    // tầng; tường ngăn/tủ không che khuất vì cutaway sập toàn bộ
+    // mesh nhà (setCutawayBuilding theo nhà, không theo tầng).
+    group.position.y = floorY(floor);
     this.active = { bIdx, interior, group, furnMeshes };
+  }
+
+  /** PILLAR A4 — nâng/hạ nội thất đang hiện theo tầng (gọi khi
+   *  người chơi lên/xuống cầu thang; không dựng lại group). */
+  setFloor(floor: number): void {
+    if (this.active) this.active.group.position.y = floorY(floor);
+  }
+
+  /** Cầu thang 3D của 1 nhà (cache theo bIdx — deterministic). */
+  getStairwell(map: GameMap, bIdx: number): Stairwell | null {
+    let s = this.stairCache.get(bIdx);
+    if (s === undefined) {
+      s = stairwellFor3D(map.buildings[bIdx], bIdx, this.getDoor(map, bIdx));
+      this.stairCache.set(bIdx, s);
+    }
+    return s;
+  }
+
+  /** PILLAR A4 — dựng lại cầu thang gỗ cho nhà gần người chơi.
+   *  Mỗi cầu thang là 1 dốc gỗ (dài ~3,9m cho 3,2m cao / 2,2m
+   *  chạy) + 1 chiếu nghỉ ở đầu trên, từ tầng hiện tại lên tầng
+   *  kế — lên tầng 2 thì dốc vẽ từ 3,2m lên 6,4m. Geometry và
+   *  material dùng chung cho mọi cầu thang nên chỉ tốn 2 draw
+   *  call / nhà gần. Gọi cùng nhịp refreshNearbyDoors; force = true
+   *  khi đổi tầng (dốc phải vẽ lại ở cao độ mới). */
+  refreshNearbyStairs(map: GameMap, px: number, pz: number, nearbyBIds: number[], floor: number, force = false): void {
+    if (!force && Math.hypot(px - this.lastStairScanX, pz - this.lastStairScanZ) < 12 && floor === this.lastStairFloor) return;
+    this.lastStairScanX = px;
+    this.lastStairScanZ = pz;
+    this.lastStairFloor = floor;
+    this.clearStairs();
+    const baseY = floorY(floor);
+    for (const bIdx of nearbyBIds) {
+      const s = this.getStairwell(map, bIdx);
+      if (!s || floor >= s.maxFloors - 1) continue;
+      const ramp = new THREE.Mesh(STAIR_RAMP_GEO, STAIR_WOOD_MAT);
+      ramp.position.set(s.x, baseY + FLOOR_HEIGHT_3D / 2, s.y);
+      ramp.rotation.z = STAIR_RAMP_ANGLE;
+      ramp.castShadow = true;
+      ramp.receiveShadow = true;
+      this.stairGroup.add(ramp);
+      const land = new THREE.Mesh(STAIR_LAND_GEO, STAIR_WOOD_MAT);
+      land.position.set(s.x + 1.1 + 0.6, baseY + FLOOR_HEIGHT_3D - 0.07, s.y);
+      land.castShadow = true;
+      land.receiveShadow = true;
+      this.stairGroup.add(land);
+      const rail = new THREE.Mesh(STAIR_RAIL_GEO, STAIR_RAIL_MAT);
+      rail.position.set(s.x, baseY + FLOOR_HEIGHT_3D / 2 + 0.5, s.y + 0.65);
+      rail.rotation.z = STAIR_RAMP_ANGLE;
+      this.stairGroup.add(rail);
+    }
+  }
+
+  private clearStairs(): void {
+    while (this.stairGroup.children.length > 0) {
+      this.stairGroup.remove(this.stairGroup.children[0]);
+    }
   }
 
   markFurnitureSearched(bIdx: number, fIdx: number): void {

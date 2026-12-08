@@ -1047,6 +1047,19 @@ if (lootdupe3d.status !== 0) {
   failed = true;
   console.log(`!! check_lootdupe3d.mjs FAILED (exit ${lootdupe3d.status})`);
 }
+// PILLAR A4 — nhà nhiều tầng 3D: tầng theo chiều cao OSM (tối đa
+// 3, khác 2D tối đa 4), cầu thang computeStairwell 2D tái dùng
+// (4.667 nhà có cầu thang: HC 817 / PC 1582 / GH 1503 / BM 765),
+// [E] slot 5c + PgUp/PgDn, zombie tầng trệt không cắn được người
+// tầng trên, tủ tầng trên +20% đồ hiếm/giáp mỗi tầng (key `:fN`),
+// tầng lưu save (field optional `floor`, không bump v5).
+// Fail-on-old: FAILS on master 580b6ea (không có multifloor3d.ts).
+console.log('\n=== check_multifloor3d.mjs ===');
+const multifloor3d = spawnSync(process.execPath, ['scripts/check_multifloor3d.mjs'], { stdio: 'inherit' });
+if (multifloor3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_multifloor3d.mjs FAILED (exit ${multifloor3d.status})`);
+}
 // loop8-lootmodal (P0): openLootModal must call closeAllModals()
 // BEFORE assigning activeLootTarget — closeAllModals() nulls the
 // target (intended on real close), so the old order (assign then

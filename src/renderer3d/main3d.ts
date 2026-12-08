@@ -15,6 +15,12 @@ import { insideAnyWater } from '../zombies';
 import { ZONES, findZonePortals, type ZoneId } from '../zones';
 import { buildCity3D, type City3DBuildResult } from './cityMesh';
 import { FURN_LABEL_VI, Interior3DManager, buildingDisplayName } from './interior3d';
+import {
+  buildingFloorCount3D, clampFloor,
+  containerKeyForFloor, floorOfContainerKey, floorY,
+  rollUpperFloorBonus, stairwellFor3D,
+} from './multifloor3d';
+import { canChangeFloor, nearStairwell, nextFloorAfterStairs } from '../floors';
 import { containerLootStatus, openContainerLoot, parseContainerLoot, parseLootedDays, stampContainerLooted } from './loot3d';
 import {
   advancePlots, canDigAt3D, CROPS3D, CROP_IDS_3D, FISHING3D, fishBiteChance3D, fishWaitSec3D,
@@ -1862,6 +1868,38 @@ function farmPromptText(): string {
 }
 
 const player = { x: 0, z: 0, yaw: 0 };
+// PILLAR A4 — tầng hiện tại của người chơi (0 = mặt đất; y =
+// tầng × 3.2m). Zombie + chó + thú chỉ sống ở tầng trệt, nên mọi
+// tương tác cùng-tầng (cắn, chém, chó đi theo) đều so với số này.
+let playerFloor = 0;
+/** Độ cao y (m) của tầng người chơi đang đứng. */
+function floorYNow(): number { return floorY(playerFloor); }
+/** Số tầng 3D của nhà đang đứng (1 khi ngoài trời). */
+function currentBuildingMaxFloors(): number {
+  if (state.currentBuilding < 0 || !currentMap) return 1;
+  return buildingFloorCount3D(currentMap.buildings[state.currentBuilding]);
+}
+/** Text HUD "Trong nhà" kèm tầng — `🏠 Trong nhà: <tên> — Tầng X/Y`. */
+function indoorHudText(bIdx: number): string {
+  const maxF = currentMap ? buildingFloorCount3D(currentMap.buildings[bIdx]) : 1;
+  return `🏠 Trong nhà: ${buildingDisplayName(currentMap!.buildings[bIdx])} — Tầng ${playerFloor + 1}/${maxF}`;
+}
+/** Đổi tầng: nâng người + nội thất + cầu thang + HUD theo tầng mới.
+ *  silent = true khi restore save (không toast, không save lại —
+ *  loadZone đang bật cờ zoneLoading nên saveGame cũng tự chặn). */
+function applyFloor(floor: number, silent = false): void {
+  const maxF = currentBuildingMaxFloors();
+  const next = clampFloor(floor, maxF);
+  playerFloor = next;
+  playerGroup.position.y = floorYNow();
+  interiorMgr.setFloor(next);
+  if (currentMap) interiorMgr.refreshNearbyStairs(currentMap, player.x, player.z, nearbyBuildingIds(player.x, player.z, 2), next, true);
+  if (state.currentBuilding >= 0) hudIndoor.textContent = indoorHudText(state.currentBuilding);
+  if (!silent) {
+    showToast(next === 0 ? '🪜 Xuống tầng trệt' : `🪜 Lên tầng ${next + 1}/${maxF}`);
+    syncHud(); saveGame(true);
+  }
+}
 const state = {
   charName: 'Nguyễn Minh',
   occupation: 'unemployed',
@@ -2239,6 +2277,10 @@ function saveGame(silent = true): void {
       v: 5, state, deep, inventory, med3d: serializeMedical3d(med3d),
       savedAt: Date.now(), mapFp: MAP_FINGERPRINT,
       x: +player.x.toFixed(2), z: +player.z.toFixed(2), yaw: +player.yaw.toFixed(2),
+      // PILLAR A4: tầng hiện tại (field optional, không bump v5 —
+      // save cũ không có thì load về tầng trệt; restore + kẹp theo
+      // số tầng thật của nhà ở cuối loadZone).
+      floor: playerFloor,
       // loop9-barricade-zone: ván chắn cửa/cửa sổ + HP ván + HP cửa +
       // cửa mở/vỡ + KÍNH VỠ (loop10, `smashed`), PER-ZONE
       // (BarricadeSave[], mọi quận — xem build3d).
@@ -2726,6 +2768,21 @@ function openLootModal(key: string, title: string, lootKind: string, bIdx?: numb
     if ((res.outcome === 'fresh' || res.outcome === 'refill') && bIdx !== undefined && fIdx !== undefined) {
       interiorMgr.markFurnitureUnsearched(bIdx, fIdx);
     }
+    // PILLAR A4: tủ tầng trên +20% đồ hiếm/giáp MỖI tầng — key đã
+    // mang hậu tố `:fN` (xem containerKeyForFloor); bonus chỉ roll
+    // khi vừa roll mới / refill (mở lại tủ đã lục thì outcome là
+    // 'leftovers'/'waiting', không bonus thêm — không dupe).
+    const bonusFloor = floorOfContainerKey(key);
+    if (bonusFloor > 0 && (res.outcome === 'fresh' || res.outcome === 'refill')) {
+      const cached = containerLootCache.get(key);
+      if (cached) {
+        for (const st of rollUpperFloorBonus(bonusFloor)) {
+          const ex = cached.find((x) => x.id === st.id);
+          if (ex) ex.qty += st.qty;
+          else cached.push({ ...st });
+        }
+      }
+    }
   }
   // loop8-lootmodal (P0): closeAllModals() nulls activeLootTarget
   // (nó null target là ĐÚNG khi đóng modal thật) — nên nó PHẢI chạy
@@ -2749,7 +2806,9 @@ function renderLootModal(): void {
   // cho mọi tủ. Thùng tiếp tế không có trong bảng tên tủ nên giữ
   // title truyền vào ("Thùng tiếp tế trực thăng (khu vực)").
   const lootLabel = FURN_LABEL_VI[activeLootTarget.lootKind] ?? activeLootTarget.title;
-  document.getElementById('loot-title')!.textContent = `📦 ${lootLabel}`;
+  // PILLAR A4: tủ tầng trên ghi rõ tầng trong tiêu đề modal.
+  const lootFloor = floorOfContainerKey(activeLootTarget.key);
+  document.getElementById('loot-title')!.textContent = `📦 ${lootLabel}${lootFloor > 0 ? ` — Tầng ${lootFloor + 1}` : ''}`;
   const items = containerLootCache.get(activeLootTarget.key) ?? [];
   const list = document.getElementById('loot-list')!;
   if (items.length === 0) {
@@ -3445,11 +3504,13 @@ function performAttack(shoveOnly = false): void {
     state.stamina = Math.max(0, state.stamina - (shoveOnly ? 5 : 8));
     playMeleeSwing();
     state.slashTimer = 0.13;
-    slashArc.position.set(player.x, 1.08, player.z);
+    slashArc.position.set(player.x, 1.08 + floorYNow(), player.z);
     slashArc.rotation.z = -player.yaw + Math.PI * 0.5;
     let hit = false;
     for (const zb of zombies) {
-      if (!zb.alive) continue;
+      // PILLAR A4: chém/đẩy chỉ trúng zombie cùng tầng — zombie đều
+      // ở tầng trệt, đứng tầng trên không chém xuyên sàn được.
+      if (!zb.alive || playerFloor !== 0) continue;
       const dx = zb.x - player.x, dz = zb.z - player.z, dist = Math.hypot(dx, dz);
       if (dist > range + zb.scale * 0.4) continue;
       if ((dx * fx + dz * fz) / (dist || 1) > 0.25) {
@@ -3464,7 +3525,9 @@ function performAttack(shoveOnly = false): void {
     // loop6-animals: a kill leaves a carcass — meat goes in the bag
     // only after [E] butchering (2D: the corpse appears where the
     // animal dies), never straight from the swing.
-    const hunted = worldMgr.hitAnimalNear(player.x + fx * 2.0, player.z + fz * 2.0, 2.8, dmg, state.day);
+    // PILLAR A4: thú cũng ở tầng trệt — đứng tầng trên không hạ
+    // được thú dưới đất.
+    const hunted = playerFloor === 0 ? worldMgr.hitAnimalNear(player.x + fx * 2.0, player.z + fz * 2.0, 2.8, dmg, state.day) : null;
     if (hunted) { addXp('survival', 25); showToast(`🎯 Đã hạ ${ANIMAL_NAME_3D[hunted]}! Đứng gần xác bấm [E] để xẻ thịt.`); }
     alertZombies(player.x, player.z, w?.noise ?? 6);
   } else {
@@ -3607,6 +3670,44 @@ function tryWindowInteract(): boolean {
   zombieAi.setWindowPlanks(near.bIdx, bars - 1);
   zombieAi.emitNoise(player.x, player.z, NOISE_RADIUS_3D.door, zombies);
   showToast(`🪵 Gỡ 1 ván cửa sổ (còn ${bars - 1}/${BARRICADE3D.windowMaxPlanks})`); syncHud(); return true;
+}
+
+/** PILLAR A4 — cầu thang gần nhất trong nhà đang đứng (trong
+ *  STAIR_REACH 2.0m của computeStairwell). Ngoài trời / nhà 1 tầng
+ *  thì null — cầu thang chỉ có trong nhà nhiều tầng. */
+function findNearestStairwell(): { bIdx: number; stair: NonNullable<ReturnType<typeof stairwellFor3D>>; d: number } | null {
+  if (!currentMap || state.currentBuilding < 0) return null;
+  const bIdx = state.currentBuilding;
+  const stair = interiorMgr.getStairwell(currentMap, bIdx);
+  if (!stair) return null;
+  const d = Math.hypot(stair.x - player.x, stair.y - player.z);
+  if (!nearStairwell(player.x, player.z, stair)) return null;
+  return { bIdx, stair, d };
+}
+
+/** PILLAR A4 — đổi tầng theo phím PgUp (+1) / PgDn (−1), chỉ khi
+ *  đang đứng ở cầu thang. Hết tầng thì báo, không làm gì. */
+function tryChangeFloor(delta: 1 | -1): boolean {
+  if (!currentMap || state.dead || drivingVehicle) return false;
+  const near = findNearestStairwell();
+  if (!near) return false;
+  if (!canChangeFloor(playerFloor, delta, near.stair.maxFloors)) {
+    showToast(delta > 0 ? `🪜 Đã ở tầng cao nhất (tầng ${near.stair.maxFloors}/${near.stair.maxFloors})!` : '🪜 Đã ở tầng trệt!');
+    return true;
+  }
+  applyFloor(playerFloor + delta);
+  return true;
+}
+
+/** PILLAR A4 — [E] trên cầu thang: lên 1 tầng, tới nóc thì vòng
+ *  về tầng trệt (nextFloorAfterStairs 2D). Trả về true khi đã xử
+ *  lý phím. */
+function tryStairInteract(): boolean {
+  if (!currentMap || state.dead || drivingVehicle) return false;
+  const near = findNearestStairwell();
+  if (!near) return false;
+  applyFloor(nextFloorAfterStairs(playerFloor, near.stair.maxFloors));
+  return true;
 }
 
 /** Hậu tố prompt [B] cho 1 chỗ chắn (cửa/cửa sổ): hiện rõ số ván +
@@ -4298,9 +4399,18 @@ function tickDogs(dt: number, elapsed: number): void {
       continue;
     }
     if ((d.zone ?? state.zoneSlug) !== state.zoneSlug) continue;
+    // PILLAR A4: chó KHÔNG leo cầu thang gỗ — người lên tầng thì
+    // chó thuần CHỜ Ở CHÂN CẦU THANG tầng trệt (đi theo điểm chờ,
+    // không theo lên); về tầng trệt thì đi theo lại như cũ. Chó
+    // hoang không đi theo ai nên không bị ảnh hưởng.
+    let followX = player.x, followZ = player.z;
+    if (playerFloor > 0 && d.tamed && state.currentBuilding >= 0 && currentMap) {
+      const st = interiorMgr.getStairwell(currentMap, state.currentBuilding);
+      if (st) { followX = st.x; followZ = st.y; }
+    }
     const ev = tickDog3D(d, dt, {
-      px: player.x,
-      pz: player.z,
+      px: followX,
+      pz: followZ,
       zombies,
       isBlocked: (x, z) => hitBuildingFast(currentMap!, x, z) || insideAnyWater(currentMap!, x, z),
     });
@@ -4719,7 +4829,7 @@ function tryInteractE(): void {
     && (!nearCrate || nearDoor.dist <= Math.hypot(nearCrate.x - player.x, nearCrate.z - player.z));
   if (doorFirst && tryDoorInteract()) return;
   if (furn) {
-    openLootModal(`${state.zoneSlug}:${furn.bIdx}:${furn.fIdx}`, furn.label, furn.lootKind, furn.bIdx, furn.fIdx);
+    openLootModal(containerKeyForFloor(state.zoneSlug, furn.bIdx, furn.fIdx, playerFloor), furn.label, furn.lootKind, furn.bIdx, furn.fIdx);
     return;
   }
   // 4b) loop5-supplydrop: thùng tiếp tế trực thăng — NGAY SAU tủ
@@ -4734,6 +4844,9 @@ function tryInteractE(): void {
   // 5b) loop7-build: gỡ ván cửa sổ — ngay sau cửa (cùng họ cửa),
   // trước thu cần câu / xe. Prompt xếp cửa sổ sau cửa nên khớp.
   if (tryWindowInteract()) return;
+  // 5c) PILLAR A4: cầu thang — ngay sau cửa/cửa sổ (cùng họ nhà),
+  // trước thu cần câu / xe. Prompt xếp cầu thang sau cửa sổ nên khớp.
+  if (tryStairInteract()) return;
   // 6) Deep fishing: a line already out wins over everything below
   // (the prompt already shows the cast progress, so [E] reels in).
   if (fishing) { fishing = null; showToast('🎣 Thôi câu cá.'); syncHud(); return; }
@@ -5216,6 +5329,9 @@ function syncSearchedFurnVisual(): void {
 let zoneLoading = false;
 async function loadZone(fileSlug: string, restore: Record<string, unknown> | null = null, preservePlayer = false, freshStart = false): Promise<void> {
   zoneLoading = true;
+  // PILLAR A4: sang quận mới thì về tầng trệt — tầng restore (nếu
+  // có) áp lại ở cuối hàm, sau khi interior kích hoạt lại.
+  playerFloor = 0;
   loadingEl.style.display = 'flex';
   // loop3-gen-vanish: snapshot the zone being left BEFORE clearAll()
   // wipes its live generators — the old code snapshotted nothing, so
@@ -5341,6 +5457,10 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
     ? { x: policePoi.x, z: policePoi.y, name: policePoi.name || 'Đồn công an' }
     : null;
 
+  // PILLAR A4: tầng lưu trong save — chỉ ghi nhận trong khối
+  // restore, áp dụng ở cuối loadZone sau khi interior kích hoạt lại
+  // (cần nhà chứa vị trí restore để kẹp tầng theo số tầng thật).
+  let restoreFloor = 0;
   if (restore) {
     Object.assign(state, restore.state as object);
     deep = { ...createDeepSurvival(), ...(restore.deep as object) };
@@ -5363,6 +5483,9 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
     if (Number.isFinite(rz)) player.z = rz;
     const ry = Number(restore.yaw);
     if (Number.isFinite(ry)) player.yaw = ry;
+    // PILLAR A4: đọc tầng từ save (field optional `floor` — save
+    // cũ không có thì 0 = tầng trệt; áp dụng ở cuối loadZone).
+    restoreFloor = Number.isFinite(Number(restore.floor)) ? Math.floor(Number(restore.floor)) : 0;
     // loop9-barricade-zone: ván chắn/cửa/cửa sổ per-zone (xem
     // build3d.ts) — save mới gom hết vào `barricades` (BarricadeSave[]
     // tag zone, mọi quận); save cũ giữ 6 field bIdx trần — gộp hết
@@ -5612,7 +5735,12 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
       cityResult?.setCutawayBuilding(inB0);
       interiorMgr.setActiveBuilding(map, inB0);
       hudIndoor.style.display = 'block';
-      hudIndoor.textContent = `🏠 Trong nhà: ${buildingDisplayName(map.buildings[inB0])}`;
+      hudIndoor.textContent = indoorHudText(inB0);
+      // PILLAR A4: restore tầng sau load — kẹp theo số tầng thật
+      // của nhà đang đứng (save tầng 2 trong nhà 1 tầng thì về
+      // trệt); silent = không toast, không save lại (đang trong
+      // loadZone, saveGame cũng bị cờ zoneLoading chặn).
+      if (restoreFloor > 0) applyFloor(clampFloor(restoreFloor, buildingFloorCount3D(map.buildings[inB0])), true);
     }
   }
   // Sky follows the clock, not a hardcoded day: crossing zones at night
@@ -6043,6 +6171,9 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyC') { toggleModal(modalCraft, renderCraftModal); return; }
   if (anyModalOpen()) return;
   if (e.code === 'KeyE') tryInteractE();
+  // PILLAR A4: PgUp/PgDn đổi tầng khi đứng ở cầu thang.
+  if (e.code === 'PageUp') { tryChangeFloor(1); return; }
+  if (e.code === 'PageDown') { tryChangeFloor(-1); return; }
   if (e.code === 'KeyB') tryBarricade();
   if (e.code === 'KeyZ') openSleepModal();
   if (e.code === 'KeyV') toggleVehicle();
@@ -6584,20 +6715,25 @@ function animate(): void {
         const [nx, nz] = moveAxisSeparated(player.x, player.z, wx, wz, spd * dt, (tx, tz) => isPlayerBlocked(currentMap!, tx, tz));
         player.x = nx; player.z = nz;
       }
-      playerGroup.position.set(player.x, 0, player.z);
+      playerGroup.position.set(player.x, floorYNow(), player.z);
       playerGroup.rotation.y = player.yaw;
     }
 
     // Cutaway 3D interior detection
     const nearBIds = nearbyBuildingIds(player.x, player.z, 2);
     interiorMgr.refreshNearbyDoors(currentMap, player.x, player.z, nearBIds);
+    // PILLAR A4: cầu thang gần cũng refresh cùng nhịp với cửa.
+    interiorMgr.refreshNearbyStairs(currentMap, player.x, player.z, nearBIds, playerFloor);
     const inB = interiorMgr.findContainingBuilding(currentMap, player.x, player.z, nearBIds);
     if (inB !== state.currentBuilding) {
       state.currentBuilding = inB;
+      // PILLAR A4: ra khỏi nhà / sang nhà khác thì về tầng trệt —
+      // cầu thang chỉ nối các tầng trong cùng 1 nhà.
+      if (playerFloor !== 0) { playerFloor = 0; interiorMgr.setFloor(0); }
       cityResult?.setCutawayBuilding(inB >= 0 ? inB : null);
       interiorMgr.setActiveBuilding(currentMap, inB >= 0 ? inB : null);
       hudIndoor.style.display = inB >= 0 ? 'block' : 'none';
-      if (inB >= 0) hudIndoor.textContent = `🏠 Trong nhà: ${buildingDisplayName(currentMap.buildings[inB])}`;
+      if (inB >= 0) hudIndoor.textContent = indoorHudText(inB);
     }
 
     // loop5-trader: đổi ngày -> đổi chỗ + restock (lazy nên nhảy ngày
@@ -6683,7 +6819,15 @@ function animate(): void {
         ? `🪟 [E] Gỡ ván cửa sổ (${windowBars}/${BARRICADE3D.windowMaxPlanks})${barricadeHint(windowBars, BARRICADE3D.windowMaxPlanks)}`
         : `🪟 [B] Đóng ván cửa sổ${barricadeHint(0, BARRICADE3D.windowMaxPlanks)}`
       : '';
-    const nearV = (!nearNpc && !nearBk && !nearRadio && !nearP && !nearF && !nearD && !nearW && !nearG && !nearC && !drivingVehicle) ? vehicleMgr.findNearest(player.x, player.z, 4.2) : null;
+    // PILLAR A4 (5c): cầu thang — sau cửa + cửa sổ CÓ ván (hai
+    // chỗ này chiếm [E]), trước xe và trước gợi ý [B] đóng ván cửa
+    // sổ (gợi ý [B] không chiếm [E] nên nhường cầu thang — đúng
+    // như handler: tryWindowInteract trả false khi không có ván).
+    // nearW không ván vẫn cho nearStair khác null, nhánh else-if
+    // bên dưới xếp cửa sổ có ván trước cầu thang, cầu thang trước
+    // cửa sổ không ván.
+    const nearStair = (!nearNpc && !nearDog && !nearBk && !nearRadio && !nearP && !nearG && !nearF && !nearD && !nearC && (!nearW || windowBars === 0)) ? findNearestStairwell() : null;
+    const nearV = (!nearNpc && !nearBk && !nearRadio && !nearP && !nearF && !nearD && !nearW && !nearG && !nearC && !nearStair && !drivingVehicle) ? vehicleMgr.findNearest(player.x, player.z, 4.2) : null;
     if (nearTrader) promptText = `💰 [E] Giao dịch với ${nearTrader.traderName} (${nearTrader.label})`;
     else if (nearQuest) promptText = questPromptText;
     else if (nearEscape) promptText = escapePromptText;
@@ -6715,7 +6859,7 @@ function animate(): void {
       // countdown in the prompt instead of a bare "loot" hint —
       // unless it still holds leftovers (half-looted), which stay
       // lootable until the 7 days are up and the refill replaces them.
-      const fKey = `${state.zoneSlug}:${nearF.bIdx}:${nearF.fIdx}`;
+      const fKey = containerKeyForFloor(state.zoneSlug, nearF.bIdx, nearF.fIdx, playerFloor);
       const hasLeftovers = (containerLootCache.get(fKey)?.length ?? 0) > 0;
       const st = containerLootStatus(lootedContainers.get(fKey) ?? null, state.day);
       promptText = !hasLeftovers && st.state === 'waiting'
@@ -6724,6 +6868,16 @@ function animate(): void {
     }
     else if (nearC) promptText = `📦 [E] Mở thùng tiếp tế trực thăng (${nearC.area})`;
     else if (nearD) promptText = doorPromptText;
+    else if (nearW && showWindowPrompt && windowBars > 0) promptText = windowPromptText;
+    else if (nearStair) {
+      // PILLAR A4 (5c): [E] lên tầng kế (tới nóc thì vòng về trệt);
+      // PgUp/PgDn cũng đổi tầng khi đứng ở cầu thang.
+      const maxF = nearStair.stair.maxFloors;
+      const next = nextFloorAfterStairs(playerFloor, maxF);
+      promptText = next === 0
+        ? `🪜 [E] Xuống tầng trệt (đang tầng ${playerFloor + 1}/${maxF}) · [PgDn]`
+        : `🪜 [E] Lên tầng ${next + 1}/${maxF} · [PgUp/PgDn] đổi tầng`;
+    }
     else if (nearW && showWindowPrompt) promptText = windowPromptText;
     else if (nearV) promptText = nearV.kind === 'bicycle'
       ? `🚲 [V] Lên xe đạp ${nearV.name} (${vehicleCondText(nearV)}) · [E] Sửa xe / Mở giỏ`
@@ -6793,7 +6947,9 @@ function animate(): void {
         // loop3-bite-wall: chỉ cắn khi đường zombie→người chơi sạch —
         // tường/cửa đóng/vách ngăn chặn cắn xuyên (vanilla: zombie phải
         // đập vỡ cửa mà vào mới cắn được). Cửa mở/vỡ thì lối đi sạch.
-        if (!debugGod && !drivingVehicle && dist < 1.2 * zb.scale && zb.atkCd <= 0
+        // PILLAR A4: zombie tầng trệt KHÔNG cắn được người tầng trên —
+        // mọi zombie đều ở tầng trệt, cắn chỉ tính khi cùng tầng.
+        if (!debugGod && !drivingVehicle && playerFloor === 0 && dist < 1.2 * zb.scale && zb.atkCd <= 0
           && !segmentCrossesBlocked(zb.x, zb.z, player.x, player.z, (x, z) => isBiteBlocked(currentMap!, x, z))) {
           zb.atkCd = 1.1;
           // loop9-hidecraft: áo da thô trong túi giảm 30% sát thương
@@ -6842,7 +6998,7 @@ function animate(): void {
     Math.max(5, cam.dist * Math.cos(cam.phi)),
     cam.targetZ + cam.dist * Math.sin(cam.phi) * Math.cos(cam.theta),
   );
-  camera.lookAt(cam.targetX, 1.5, cam.targetZ);
+  camera.lookAt(cam.targetX, 1.5 + floorYNow(), cam.targetZ);
 
   const desiredExtent = Math.max(55, Math.min(260, cam.dist * 0.72));
   if (Math.hypot(cam.targetX - lastShadowX, cam.targetZ - lastShadowZ) > desiredExtent * 0.18 || Math.abs(desiredExtent - lastShadowExtent) / (lastShadowExtent || 1) > 0.22) {
@@ -6861,8 +7017,8 @@ function animate(): void {
   const torchLit = state.equippedId === 'torch';
   flashlight.intensity = state.flashlightOn ? (timeMode === 'night' ? 32 : 8) : torchLit ? (timeMode === 'night' ? 12 : 4) : 0;
   if (flashlight.intensity > 0) {
-    flashlight.position.set(player.x, 2.2, player.z);
-    flashlight.target.position.set(player.x + Math.sin(player.yaw) * 20, 0.4, player.z + Math.cos(player.yaw) * 20);
+    flashlight.position.set(player.x, 2.2 + floorYNow(), player.z);
+    flashlight.target.position.set(player.x + Math.sin(player.yaw) * 20, 0.4 + floorYNow(), player.z + Math.cos(player.yaw) * 20);
     flashlight.target.updateMatrixWorld();
   }
 
@@ -8249,6 +8405,131 @@ async function autotestAutosave(): Promise<AutotestOutcome> {
 
 // --- Runner -----------------------------------------------------------------
 
+/** PILLAR A4: nhà nhiều tầng — [E] cầu thang lên tầng (y = tầng ×
+ *  3.2, HUD Tầng X/Y) → PgUp/PgDn đổi tầng → zombie tầng trệt
+ *  không cắn được người tầng trên → tủ tầng trên key `:f1` +
+ *  bonus đồ hiếm (ép bằng Math.random stub) → save/load giữ tầng. */
+async function autotestMultifloor(): Promise<AutotestOutcome> {
+  if (!currentMap) return atFail('không có map');
+  // 1) Tìm nhà 3 tầng có cầu thang (ưu tiên), không thì 2 tầng.
+  let target: { bIdx: number; maxFloors: number } | null = null;
+  for (let i = 0; i < currentMap.buildings.length; i++) {
+    const fc = buildingFloorCount3D(currentMap.buildings[i]);
+    if (fc < 2) continue;
+    if (!interiorMgr.getStairwell(currentMap, i)) continue;
+    if (!target || fc > target.maxFloors) target = { bIdx: i, maxFloors: fc };
+    if (fc === 3) break;
+  }
+  if (!target) return atFail('không tìm được nhà 2-3 tầng có cầu thang ở Hoàng Cầu');
+  const bIdx = target.bIdx;
+  const maxFloors = target.maxFloors;
+  const door = interiorMgr.getDoor(currentMap, bIdx);
+  // Dời NPC / thương nhân / người nhờ giúp ra xa để [E] không bị
+  // cướp (như autotestDog — prompt + handler ưu tiên họ trước nhà).
+  for (const n of worldMgr.npcs) { n.x += 500; n.z += 500; }
+  if (traderAnchor) { traderAnchor.x += 500; traderAnchor.z += 500; }
+  if (questAnchor) { questAnchor.x += 500; questAnchor.z += 500; }
+  if (escapeAnchor) { escapeAnchor.x += 500; escapeAnchor.z += 500; }
+  await autotestTeleport(state.zoneSlug, door.mid.x - door.nx * 2, door.mid.y - door.ny * 2, 'nhà nhiều tầng');
+  debugEnterNearestHouse();
+  await autotestFrames(3);
+  const act = interiorMgr.getActive();
+  if (!act || act.bIdx !== bIdx) return atFail(`vào nhà mà interior là ${act?.bIdx} thay vì ${bIdx}`);
+  // 2) Đứng sát cầu thang (thử các điểm quanh đó cho tới khi
+  // prompt hiện cầu thang — tủ/cửa gần đó có thể cướp [E]).
+  const stair = interiorMgr.getStairwell(currentMap, bIdx)!;
+  let stairPrompt = false;
+  for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1.5, 0], [-1.5, 0], [0, 1.5], [0, -1.5], [0, 0]] as const) {
+    const spot = debugFindWalkable(currentMap, stair.x + dx, stair.y + dz);
+    if (!spot) continue;
+    if (interiorMgr.findContainingBuilding(currentMap, spot.x, spot.z, nearbyBuildingIds(spot.x, spot.z, 2)) !== bIdx) continue;
+    player.x = spot.x; player.z = spot.z;
+    playerGroup.position.set(player.x, floorYNow(), player.z);
+    await autotestFrames(2);
+    if (/🪜/.test(autotestPrompt())) { stairPrompt = true; break; }
+  }
+  if (!stairPrompt) return atFail(`đứng quanh cầu thang mà prompt không hiện cầu thang (prompt cuối: "${autotestPrompt()}")`);
+  tryInteractE();
+  await autotestFrames(3);
+  if (playerFloor !== 1) return atFail(`bấm E ở cầu thang mà vẫn tầng ${playerFloor + 1} (mong đợi tầng 2)`);
+  if (Math.abs(playerGroup.position.y - 3.2) > 0.01) return atFail(`y người chơi ${playerGroup.position.y} thay vì 3.2 ở tầng 2`);
+  if (!/Tầng 2\//.test(hudIndoor.textContent)) return atFail(`HUD không hiện tầng 2: "${hudIndoor.textContent}"`);
+  // 3) PgUp lên tiếp (nhà 3 tầng) / đứng yên ở nóc (nhà 2 tầng),
+  // rồi PgDn xuống 1 tầng — qua đúng phím thật (KeyboardEvent).
+  // Đọc tầng qua pf() (không so trực tiếp playerFloor: TS narrow
+  // biến thành literal sau các early-return `!== 1` ở trên).
+  const pf = (): number => playerFloor;
+  window.dispatchEvent(new KeyboardEvent('keydown', { code: 'PageUp' }));
+  await autotestFrames(2);
+  if (maxFloors === 3) {
+    if (pf() !== 2) return atFail(`PgUp ở tầng 2 nhà 3 tầng mà vẫn tầng ${pf() + 1} (mong đợi tầng 3)`);
+    if (Math.abs(playerGroup.position.y - 6.4) > 0.01) return atFail(`y người chơi ${playerGroup.position.y} thay vì 6.4 ở tầng 3`);
+  } else if (pf() !== 1) {
+    return atFail(`PgUp ở tầng cao nhất nhà 2 tầng phải đứng yên tầng 2, đang tầng ${pf() + 1}`);
+  }
+  window.dispatchEvent(new KeyboardEvent('keydown', { code: 'PageDown' }));
+  await autotestFrames(2);
+  const expectAfterDn = maxFloors === 3 ? 1 : 0;
+  if (pf() !== expectAfterDn) return atFail(`PgDn mà tầng ${pf() + 1} thay vì ${expectAfterDn + 1}`);
+  // Về tầng 2 để test cắn + loot (nhà 2 tầng thì PgDn đã về trệt —
+  // lên lại bằng [E] ở cầu thang).
+  if (pf() === 0) {
+    player.x = stair.x + 1; player.z = stair.y;
+    playerGroup.position.set(player.x, floorYNow(), player.z);
+    await autotestFrames(2);
+    tryInteractE();
+    await autotestFrames(2);
+  }
+  if (pf() !== 1) return atFail(`lên lại tầng 2 mà đang tầng ${pf() + 1} (prompt: "${autotestPrompt()}")`);
+  // 4) Zombie tầng trệt không cắn được: đặt zombie ngay dưới chân
+  // (cùng x/z), tắt god, mở AI — như autotestDoor nhưng khác tầng.
+  const zb: Zombie3D = { x: player.x, z: player.z, vx: 0, vz: 0, hp: 70, maxHp: 70, speed: 3.0, kind: 'walker', scale: 1.0, alive: true, hitFlash: 0, atkCd: 0, phase: Math.random() * Math.PI * 2 };
+  zombies.push(zb);
+  debugGod = false;
+  debugFreezeZombies = false;
+  const hpBefore = state.hp;
+  const woundsBefore = med3d.wounds.length;
+  const t0 = performance.now();
+  while (performance.now() - t0 < 2500) {
+    await autotestFrames(1);
+    if (state.hp < hpBefore) break;
+  }
+  debugGod = true;
+  debugFreezeZombies = true;
+  const zi = zombies.indexOf(zb);
+  if (zi >= 0) zombies.splice(zi, 1);
+  if (state.hp < hpBefore) return atFail(`zombie tầng trệt cắn được người tầng 2: máu ${hpBefore} → ${state.hp}`);
+  if (med3d.wounds.length > woundsBefore) return atFail('zombie tầng trệt cắn được người tầng 2: có vết thương mới');
+  // 5) Tủ tầng trên: mở bằng [E] thật — key phải có `:f1`, bonus
+  // đồ hiếm ép bằng Math.random stub (() => 0.01 luôn trúng, món
+  // đầu pool là leather_vest — món bảng tủ thường không roll ra).
+  const near = await autotestGoContainer();
+  if (!near) return atFail('tầng 2 không tìm được tủ nào trong tầm để lục');
+  const realRandom = Math.random;
+  Math.random = () => 0.01;
+  tryInteractE();
+  await autotestFrames(2);
+  Math.random = realRandom;
+  if (modalLoot.style.display !== 'flex') return atFail(`bấm E cạnh tủ tầng 2 mà modal loot không mở (toast: "${autotestLastToast()}", prompt: "${autotestPrompt()}")`);
+  const key = activeLootTarget?.key ?? '';
+  if (!key.endsWith(':f1')) { closeAllModals(); return atFail(`key tủ tầng 2 phải có hậu tố :f1, đang là "${key}"`); }
+  const cached = containerLootCache.get(key) ?? [];
+  if (!cached.some((st) => st.id === 'leather_vest')) { closeAllModals(); return atFail(`tủ tầng 2 không có bonus leather_vest (loot: ${cached.map((s) => s.id).join(',') || 'trống'})`); }
+  closeAllModals();
+  // 6) Save/load giữ tầng: lưu rồi load lại qua đúng đường loadZone.
+  autosaveTick();
+  const sv = readSave();
+  if (!sv) return atFail('autosaveTick xong mà không có save');
+  if (Number(sv.floor) !== 1) return atFail(`save không giữ tầng: floor=${sv.floor} thay vì 1`);
+  playerFloor = 0; interiorMgr.setFloor(0);
+  await loadZone((sv.state as { zoneSlug: string }).zoneSlug, sv, false);
+  enterPlayingPhase();
+  await autotestFrames(3);
+  if (playerFloor !== 1) return atFail(`load lại mà tầng ${playerFloor + 1} thay vì tầng 2 (save floor=1)`);
+  if (Math.abs(playerGroup.position.y - 3.2) > 0.01) return atFail(`load lại mà y người chơi ${playerGroup.position.y} thay vì 3.2`);
+  return atOk(`nhà ${maxFloors} tầng: [E] cầu thang lên tầng 2 (y=3.2, HUD Tầng 2/${maxFloors}), PgUp/PgDn đổi tầng, zombie tầng trệt không cắn được, tủ tầng 2 key :f1 + bonus leather_vest, save/load giữ tầng 2`);
+}
+
 const AUTOTESTS: Record<string, () => Promise<AutotestOutcome>> = {
   radio: autotestRadio,
   'e-priority': autotestEPriority,
@@ -8262,6 +8543,7 @@ const AUTOTESTS: Record<string, () => Promise<AutotestOutcome>> = {
   door: autotestDoor,
   dog: autotestDog,
   autosave: autotestAutosave,
+  multifloor: autotestMultifloor,
 };
 
 async function runAutotest(param: string): Promise<void> {
