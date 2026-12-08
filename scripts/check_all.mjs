@@ -1579,5 +1579,16 @@ if (feedback10.status !== 0) {
   failed = true;
   console.log(`!! check_feedback10.mjs FAILED (exit ${feedback10.status})`);
 }
+// Spatial index 3D (refactor S1): module thuần spatial3d.ts —
+// insert/update/remove/clear/queryRadius/queryCell/forEachNear khớp
+// brute force trên fixture cố định + stress xác định. Dead code có
+// chủ ý: chưa nối vào game, instance tạo ở S2/S3. Fail-on-old:
+// FAILS on master f13f6cc (no spatial3d.ts).
+console.log('\n=== check_spatial3d.mjs ===');
+const spatial3d = spawnSync(process.execPath, ['scripts/check_spatial3d.mjs'], { stdio: 'inherit' });
+if (spatial3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_spatial3d.mjs FAILED (exit ${spatial3d.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);
