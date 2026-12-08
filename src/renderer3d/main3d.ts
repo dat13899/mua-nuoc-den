@@ -863,6 +863,16 @@ zombieHeadMesh.castShadow = true;
 zombieBodyMesh.castShadow = true;
 zombieArmsMesh.castShadow = true;
 scene.add(zombieHeadMesh, zombieBodyMesh, zombieArmsMesh);
+// O1b: trạng thái render từng slot zombie — 0 = chưa ghi lần nào
+// (mesh mới tạo có matrix identity ở gốc, frame đầu phải ghi hết;
+// Uint8Array khởi tạo toàn 0 nên không cần constant riêng), 1 = đang
+// hiện sống, 2 = xác nằm, 3 = đang ẩn. Vòng zombie chỉ ghi lại
+// matrix/color khi trạng thái slot đổi (slot trống/ẩn/xác đã ghi rồi
+// thì bỏ qua setMatrixAt); giữ đúng 256 slot / 3 draw call.
+const ZSLOT_VISIBLE = 1;
+const ZSLOT_CORPSE = 2;
+const ZSLOT_HIDDEN = 3;
+const zombieSlotState = new Uint8Array(MAX_ZOMBIES);
 
 const Z_COLORS: Record<ZombieKind, THREE.Color> = {
   walker: new THREE.Color(0x5a7c4e),
@@ -879,6 +889,10 @@ const MAX_BLOOD = 100;
 const bloodDots: BloodDot[] = [];
 const bloodMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.22, 0.22, 0.22), new THREE.MeshBasicMaterial({ color: 0xaa1616 }), MAX_BLOOD);
 scene.add(bloodMesh);
+// O1b: số giọt máu frame trước — khởi tạo = MAX_BLOOD để frame đầu
+// giấu hết 100 slot (mesh mới tạo có matrix identity ở gốc); các
+// frame sau chỉ ghi slot đang hiện + slot vừa tắt.
+let prevBloodCount = MAX_BLOOD;
 
 // --- Subsystems -------------------------------------------------------------
 const interiorMgr = new Interior3DManager(scene);
@@ -7489,6 +7503,13 @@ function setZombiePart(mesh: THREE.InstancedMesh, i: number, x: number, y: numbe
   dummy.updateMatrix();
   mesh.setMatrixAt(i, dummy.matrix);
 }
+/** Giấu cả 3 phần của 1 slot zombie (dưới đất, scale 0.01) — dùng
+ *  chung cho slot trống / xác đã chôn / tier 2 quá xa. */
+function hideZombieSlot(i: number): void {
+  setZombiePart(zombieHeadMesh, i, 0, -50, 0, 0, 0, 0, 0.01);
+  setZombiePart(zombieBodyMesh, i, 0, -50, 0, 0, 0, 0, 0.01);
+  setZombiePart(zombieArmsMesh, i, 0, -50, 0, 0, 0, 0, 0.01);
+}
 let fpsAcc = 0, fpsFrames = 0, hudAcc = 0, streetAcc = 0;
 
 // --- Hourly tick (extracted, loop-autotest) ---------------------------
@@ -7717,12 +7738,21 @@ function animate(): void {
     if (b.ttl <= 0) { bloodDots.splice(i, 1); continue; }
     b.vy -= 14 * dt; b.x += b.vx * dt; b.y = Math.max(0.18, b.y + b.vy * dt); b.z += b.vz * dt;
   }
-  for (let i = 0; i < MAX_BLOOD; i++) {
-    if (i < bloodDots.length) { dummy.position.set(bloodDots[i].x, bloodDots[i].y, bloodDots[i].z); dummy.scale.setScalar(1); }
-    else { dummy.position.set(0, -50, 0); dummy.scale.setScalar(0.01); }
-    dummy.updateMatrix(); bloodMesh.setMatrixAt(i, dummy.matrix);
+  // O1b: vòng máu chỉ chạy khi có giọt máu hoặc vừa hết máu (cần giấu
+  // nốt các slot vừa hiện) — khi không có máu thì bỏ qua cả vòng lẫn
+  // needsUpdate.
+  if (bloodDots.length > 0 || prevBloodCount > 0) {
+    for (let i = 0; i < bloodDots.length; i++) {
+      dummy.position.set(bloodDots[i].x, bloodDots[i].y, bloodDots[i].z); dummy.scale.setScalar(1);
+      dummy.updateMatrix(); bloodMesh.setMatrixAt(i, dummy.matrix);
+    }
+    for (let i = bloodDots.length; i < prevBloodCount; i++) {
+      dummy.position.set(0, -50, 0); dummy.scale.setScalar(0.01);
+      dummy.updateMatrix(); bloodMesh.setMatrixAt(i, dummy.matrix);
+    }
+    bloodMesh.instanceMatrix.needsUpdate = true;
+    prevBloodCount = bloodDots.length;
   }
-  bloodMesh.instanceMatrix.needsUpdate = true;
 
   if (currentMap && !state.dead && !gameWon && !anyModalOpen()) {
     // S3: autotest splice (xóa 1 zombie khỏi mảng) làm mọi slot sau
@@ -8078,13 +8108,19 @@ function animate(): void {
     // Di chuyển + trạng thái do module quyết; cắn/sát thương vẫn ở dưới.
     // Đóng băng zombie cũng đóng băng di cư bầy (tickHerds trong guard).
     if (!debugFreezeZombies) zombieAi.tickHerds(dt);
+    // O1b: chỉ ghi matrix/color zombie khi có thay đổi trong frame —
+    // slot trống/ẩn/xác đã ghi rồi thì bỏ qua setMatrixAt.
+    let zombieMatricesDirty = false;
+    let zombieColorsDirty = false;
     for (let i = 0; i < MAX_ZOMBIES; i++) {
       const zb = zombies[i];
       if (!zb) {
-        // Slot trống: giấu cả 3 phần dưới đất.
-        setZombiePart(zombieHeadMesh, i, 0, -50, 0, 0, 0, 0, 0.01);
-        setZombiePart(zombieBodyMesh, i, 0, -50, 0, 0, 0, 0, 0.01);
-        setZombiePart(zombieArmsMesh, i, 0, -50, 0, 0, 0, 0, 0.01);
+        // Slot trống: giấu 1 lần rồi các frame sau bỏ qua.
+        if (zombieSlotState[i] !== ZSLOT_HIDDEN) {
+          hideZombieSlot(i);
+          zombieSlotState[i] = ZSLOT_HIDDEN;
+          zombieMatricesDirty = true;
+        }
         continue;
       }
       if (!zb.alive) {
@@ -8094,18 +8130,27 @@ function animate(): void {
         if (zb.buried) {
           // loop12-pillar2: xác đã có mesh riêng trong corpseGroup —
           // giấu mesh nằm của zombie cũ, khỏi 2 xác chồng nhau.
-          setZombiePart(zombieHeadMesh, i, 0, -50, 0, 0, 0, 0, 0.01);
-          setZombiePart(zombieBodyMesh, i, 0, -50, 0, 0, 0, 0, 0.01);
-          setZombiePart(zombieArmsMesh, i, 0, -50, 0, 0, 0, 0, 0.01);
+          // O1b: giấu 1 lần rồi bỏ qua (buried không đổi lại false).
+          if (zombieSlotState[i] !== ZSLOT_HIDDEN) {
+            hideZombieSlot(i);
+            zombieSlotState[i] = ZSLOT_HIDDEN;
+            zombieMatricesDirty = true;
+          }
           continue;
         }
-        // Xác nằm: thân + đầu + tay nằm ngang cạnh nhau.
-        setZombiePart(zombieBodyMesh, i, zb.x, 0.22, zb.z, Math.PI / 2, zb.phase, 0, zb.scale);
-        setZombiePart(zombieHeadMesh, i, zb.x + Math.sin(zb.phase) * 0.9, 0.22, zb.z + Math.cos(zb.phase) * 0.9, Math.PI / 2, zb.phase, 0, zb.scale);
-        setZombiePart(zombieArmsMesh, i, zb.x - Math.sin(zb.phase) * 0.9, 0.22, zb.z - Math.cos(zb.phase) * 0.9, Math.PI / 2, zb.phase, 0, zb.scale);
-        zombieHeadMesh.setColorAt(i, Z_DEAD);
-        zombieBodyMesh.setColorAt(i, Z_DEAD);
-        zombieArmsMesh.setColorAt(i, Z_DEAD);
+        // Xác nằm: thân + đầu + tay nằm ngang cạnh nhau. Tư thế tĩnh
+        // (x/z/phase/scale không đổi sau khi chết) nên chỉ ghi 1 lần.
+        if (zombieSlotState[i] !== ZSLOT_CORPSE) {
+          setZombiePart(zombieBodyMesh, i, zb.x, 0.22, zb.z, Math.PI / 2, zb.phase, 0, zb.scale);
+          setZombiePart(zombieHeadMesh, i, zb.x + Math.sin(zb.phase) * 0.9, 0.22, zb.z + Math.cos(zb.phase) * 0.9, Math.PI / 2, zb.phase, 0, zb.scale);
+          setZombiePart(zombieArmsMesh, i, zb.x - Math.sin(zb.phase) * 0.9, 0.22, zb.z - Math.cos(zb.phase) * 0.9, Math.PI / 2, zb.phase, 0, zb.scale);
+          zombieHeadMesh.setColorAt(i, Z_DEAD);
+          zombieBodyMesh.setColorAt(i, Z_DEAD);
+          zombieArmsMesh.setColorAt(i, Z_DEAD);
+          zombieSlotState[i] = ZSLOT_CORPSE;
+          zombieMatricesDirty = true;
+          zombieColorsDirty = true;
+        }
         continue;
       }
       if (zb.hitFlash > 0) zb.hitFlash -= dt;
@@ -8227,9 +8272,12 @@ function animate(): void {
       // S9: tier 2 xa hơn 150m thì giấu mesh (ngoài tầm camera) —
       // vẫn là entity (AI 1 lần/giây), chỉ không render.
       if (tier === 2 && dist > RENDER_HIDE_DIST) {
-        setZombiePart(zombieHeadMesh, i, 0, -50, 0, 0, 0, 0, 0.01);
-        setZombiePart(zombieBodyMesh, i, 0, -50, 0, 0, 0, 0, 0.01);
-        setZombiePart(zombieArmsMesh, i, 0, -50, 0, 0, 0, 0, 0.01);
+        // O1b: giấu 1 lần rồi bỏ qua; lại gần thì nhánh else ghi lại.
+        if (zombieSlotState[i] !== ZSLOT_HIDDEN) {
+          hideZombieSlot(i);
+          zombieSlotState[i] = ZSLOT_HIDDEN;
+          zombieMatricesDirty = true;
+        }
       } else {
         const yaw = Math.atan2(zb.vx, zb.vz);
         const bob = Math.abs(Math.sin((debugFreezeZombies ? 0 : elapsed * 5) + zb.phase)) * 0.12;
@@ -8245,14 +8293,22 @@ function animate(): void {
         zombieHeadMesh.setColorAt(i, col);
         zombieBodyMesh.setColorAt(i, col);
         zombieArmsMesh.setColorAt(i, col);
+        zombieSlotState[i] = ZSLOT_VISIBLE;
+        zombieMatricesDirty = true;
+        zombieColorsDirty = true;
       }
     }
-    zombieHeadMesh.instanceMatrix.needsUpdate = true;
-    zombieBodyMesh.instanceMatrix.needsUpdate = true;
-    zombieArmsMesh.instanceMatrix.needsUpdate = true;
-    if (zombieHeadMesh.instanceColor) zombieHeadMesh.instanceColor.needsUpdate = true;
-    if (zombieBodyMesh.instanceColor) zombieBodyMesh.instanceColor.needsUpdate = true;
-    if (zombieArmsMesh.instanceColor) zombieArmsMesh.instanceColor.needsUpdate = true;
+    // O1b: chỉ upload buffer khi thực sự có matrix/color đổi trong frame.
+    if (zombieMatricesDirty) {
+      zombieHeadMesh.instanceMatrix.needsUpdate = true;
+      zombieBodyMesh.instanceMatrix.needsUpdate = true;
+      zombieArmsMesh.instanceMatrix.needsUpdate = true;
+    }
+    if (zombieColorsDirty) {
+      if (zombieHeadMesh.instanceColor) zombieHeadMesh.instanceColor.needsUpdate = true;
+      if (zombieBodyMesh.instanceColor) zombieBodyMesh.instanceColor.needsUpdate = true;
+      if (zombieArmsMesh.instanceColor) zombieArmsMesh.instanceColor.needsUpdate = true;
+    }
 
     // S9: meta-population tick 1 lần/giây (dematerialize xa,
     // materialize gần, đánh dấu cell vừa thấy) — không chạy khi
