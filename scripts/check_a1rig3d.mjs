@@ -39,6 +39,15 @@ const check = (name, cond, got = '') => {
   }
 };
 const approx = (a, b, eps = 1e-9) => Math.abs(a - b) < eps;
+// sliceBetween: cắt từ marker bắt đầu tới marker kết thúc (hàm kế tiếp)
+// — phủ đúng thân hàm dù hàm có phình thêm (mẫu check_prompt3d.mjs).
+// Hết marker kết thúc thì cắt tới cuối file.
+const sliceBetween = (src, from, to) => {
+  const a = src.indexOf(from);
+  if (a < 0) return '';
+  const b = to ? src.indexOf(to, a + from.length) : src.length;
+  return src.slice(a, b < 0 ? src.length : b);
+};
 
 // --- bundle các module thuần (fail-on-old: không có stealth3d.ts) ---
 const out = join(tmpdir(), 'check-a1rig3d-bundle.mjs');
@@ -161,9 +170,15 @@ check('check_all.mjs đăng ký check_a1rig3d.mjs', checkAll.includes('check_a1r
 {
   // Lén lút là trạng thái phiên chơi — không được lọt vào saveGame
   // (key/version không đổi, save cũ vẫn đọc được).
+  // Q9 (plan-optimize): cửa sổ cố định 4000 ký tự chỉ phủ ~nửa đầu
+  // saveGame (dài 8.112 ký tự tới hàm kế tiếp readSave) nên field
+  // sneak* thêm ở nửa sau sẽ không bị bắt (false-negative). Dùng
+  // sliceBetween tới hàm kế tiếp để phủ hết thân saveGame dù hàm có
+  // phình thêm; guard marker kết thúc để slice không chạy lặng tới
+  // cuối file nếu readSave bị đổi tên/xóa.
   const svStart = main.indexOf('function saveGame');
-  const svBody = svStart > 0 ? main.slice(svStart, svStart + 4000) : '';
-  check('save: không thêm field save mới (không bump version)', svStart > 0 && !svBody.includes('sneak') && main.includes("const SAVE_KEY = 'hanoi_2026_3d_zomboid_v1'"), 'sneaking leaked into saveGame or SAVE_KEY changed');
+  const svBody = sliceBetween(main, 'function saveGame', 'function readSave');
+  check('save: không thêm field save mới (không bump version)', svStart > 0 && main.indexOf('function readSave', svStart) > svStart && !svBody.includes('sneak') && main.includes("const SAVE_KEY = 'hanoi_2026_3d_zomboid_v1'"), 'sneaking leaked into saveGame or SAVE_KEY changed');
 }
 
 console.log(`\na1rig3d: ${total} checks, ${fail} failures`);

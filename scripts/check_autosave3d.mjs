@@ -15,6 +15,16 @@ const fail = (msg) => { failures++; console.log(`FAIL: ${msg}`); };
 const ok = () => { checks++; };
 const assert = (cond, msg) => { if (cond) ok(); else fail(msg); };
 const count = (src, sub) => src.split(sub).length - 1;
+// sliceBetween: cắt từ marker bắt đầu tới marker kết thúc (hàm kế tiếp)
+// — phủ đúng thân hàm dù hàm có phình thêm, không sợ cửa sổ cố định
+// hết hạn như slice(idx, idx + N). Hết marker kết thúc thì cắt tới
+// cuối file (mẫu check_prompt3d.mjs / check_animals3d.mjs).
+const sliceBetween = (src, from, to) => {
+  const a = src.indexOf(from);
+  if (a < 0) return '';
+  const b = to ? src.indexOf(to, a + from.length) : src.length;
+  return src.slice(a, b < 0 ? src.length : b);
+};
 
 const main = readFileSync('src/renderer3d/main3d.ts', 'utf8');
 const html = readFileSync('index.html', 'utf8');
@@ -81,12 +91,17 @@ assert(count(main, 'localStorage.removeItem(SAVE_KEY)') >= 3, 'death + win + new
   assert(winBody.includes('localStorage.removeItem(SAVE_KEY)'), 'triggerWin must delete the save');
 }
 {
-  const ngIdx = main.indexOf('async function startNewCharacterRun(');
-  // loop12-A3: reset quần áo (clothingWorn = freshClothing() +
-  // refreshPlayerClothing()) chèn thêm ~170 ký tự trước removeItem
-  // (removeItem giờ ở +6164) nên cửa sổ 6000 không tới — nới lên
-  // 7000, ý nghĩa check không đổi.
-  const ngBody = ngIdx > 0 ? main.slice(ngIdx, ngIdx + 7000) : '';
+  // Q9 (plan-optimize): cửa sổ cố định 7000 ký tự đã ở 91%
+  // (removeItem ở +6342) — thêm ~660 ký tự vào startNewCharacterRun
+  // trước dòng đó là vỡ. Dùng sliceBetween tới hàm kế tiếp
+  // (toggleFlashlight) thay vì nới cửa sổ: nới chỉ hoãn vỡ
+  // (loop12-A3 đã nới 6000 → 7000 vì reset quần áo chèn ~170 ký
+  // tự trước removeItem), còn sliceBetween miễn nhiễm với độ dài
+  // hàm. Guard marker kết thúc để slice không chạy lặng tới cuối
+  // file nếu hàm kế tiếp bị đổi tên/xóa.
+  const ngStart = main.indexOf('async function startNewCharacterRun(');
+  assert(ngStart > 0 && main.indexOf('function toggleFlashlight', ngStart) > ngStart, 'startNewCharacterRun must be followed by toggleFlashlight (sliceBetween end marker must exist)');
+  const ngBody = sliceBetween(main, 'async function startNewCharacterRun(', 'function toggleFlashlight');
   assert(ngBody.includes('localStorage.removeItem(SAVE_KEY)'), 'startNewCharacterRun must delete the old character save');
   assert(ngBody.includes('state.dead = false'), 'startNewCharacterRun must clear state.dead');
 }
