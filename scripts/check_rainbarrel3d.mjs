@@ -180,6 +180,7 @@ check('place: out of bounds refused', !canPlaceBarrelAt3D(10.5, 20.5, { ...openW
 
 // --- static wiring: main3d.ts + README.md ---
 const main3d = readFileSync('src/renderer3d/main3d.ts', 'utf8');
+const forage3d = readFileSync('src/renderer3d/forage3d.ts', 'utf8'); // S5: trap entry lives here
 const readme = readFileSync('README.md', 'utf8');
 const count = (src, sub) => src.split(sub).length - 1;
 
@@ -191,22 +192,27 @@ check('wire: craft handler gates on Crafting 3', main3d.includes('canCraftRainBa
 check('wire: tryBarrelInteract exists', main3d.includes('function tryBarrelInteract'), 'no tryBarrelInteract');
 check('wire: registry calls tryBarrelInteract after traps, before farming',
   (() => {
-    const regPairs = [...main3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g)].map((m) => [m[1], Number(m[2])]);
+    // S5: trap entry moved to forage3d.ts — merge both tables like check_prompt3d.
+    const regPairs = [
+      ...main3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+      ...forage3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+    ].map((m) => [m[1], Number(m[2])]);
     const pri = (id) => regPairs.find(([i]) => i === id)?.[1] ?? -1;
     return pri('trap') === 80 && pri('rain-barrel') === 85 && pri('farm') === 90
       && main3d.includes('act: () => { tryBarrelInteract(); }');
   })(), 'E order wrong (must be trap -> barrel -> farm)');
 check('wire: barrel prompt lives in the rain-barrel registry entry (after trap, before plot)',
   (() => {
-    const regStart = main3d.indexOf('function registerAllInteracts');
-    const regEnd = main3d.indexOf('registerAllInteracts();', regStart);
-    const f = regStart >= 0 && regEnd > regStart ? main3d.slice(regStart, regEnd) : '';
-    const ti = f.indexOf("trapLabel3D");
-    // barrelLabel3D is the barrel prompt line; the plot branch is
-    // `plotLabel3D(p)` in the farm entry below.
-    const bi = f.indexOf('barrelLabel3D');
-    const pi = f.indexOf('plotLabel3D(p)');
-    return ti > 0 && bi > ti && pi > bi;
+    // S5: trap prompt now lives in the forage3d trap entry; order is by
+    // registry priority, not by text position in main3d anymore.
+    const regPairs = [
+      ...main3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+      ...forage3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+    ].map((m) => [m[1], Number(m[2])]);
+    const pri = (id) => regPairs.find(([i]) => i === id)?.[1] ?? -1;
+    return pri('trap') === 80 && pri('rain-barrel') === 85 && pri('farm') === 90
+      && forage3d.includes('trapLabel3D') // trap entry prompt (forage3d)
+      && main3d.includes('barrelLabel3D') && main3d.includes('plotLabel3D(p)');
   })(), 'prompt order wrong (must be trap -> barrel -> plot)');
 check('wire: rain tick uses the live rain flag (no fresh roll)', main3d.includes('tickRainBarrelsHere()') && /fxMgr\.raining/.test(main3d.slice(main3d.indexOf('function tickRainBarrelsHere'), main3d.indexOf('function tickRainBarrelsHere') + 1200)), 'no live-rain tick');
 check('wire: barrel visuals rebuilt on loadZone', count(main3d, 'refreshBarrelVisuals()') >= 3, `only ${count(main3d, 'refreshBarrelVisuals()')} calls`);

@@ -30,6 +30,7 @@ const B = await bundle('src/renderer3d/build3d.ts', 'build3d-bundle.mjs');
 const Z = await bundle('src/renderer3d/zombieAi3d.ts', 'build3d-zombie-bundle.mjs');
 const N = await bundle('src/renderer3d/newgame3d.ts', 'build3d-newgame-bundle.mjs');
 const mainSrc = readFileSync('src/renderer3d/main3d.ts', 'utf8');
+const forageSrc = readFileSync('src/renderer3d/forage3d.ts', 'utf8'); // S5: trap entry lives here
 const interiorSrc = readFileSync('src/renderer3d/interior3d.ts', 'utf8');
 const newgameSrc = readFileSync('src/renderer3d/newgame3d.ts', 'utf8');
 const interactSrc = readFileSync('src/renderer3d/interact3d.ts', 'utf8');
@@ -492,7 +493,12 @@ check('main3d: window entry prompt shows plank count + what is missing', /id: 'w
 // S4: the doorFirst rule moved into the registry band
 // (interact3d.ts pickBandWinner, using nearestWins) — prompt and
 // handler share the same resolve, so they cannot diverge anymore.
-const regPairs = [...mainSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g)].map((m) => [m[1], Number(m[2])]);
+// S5: the trap entry moved to forage3d.ts (registerTrapInteracts) —
+// merge both tables, sort by priority, like check_prompt3d.mjs.
+const regPairs = [
+  ...mainSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+  ...forageSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+].map((m) => [m[1], Number(m[2])]).sort((a, b) => a[1] - b[1]);
 const pri = (id) => regPairs.find(([i]) => i === id)?.[1] ?? -1;
 check('registry: door/container/crate form the nearest band (40/45/50)',
   pri('container') === 40 && pri('supply-crate') === 45 && pri('door') === 50
