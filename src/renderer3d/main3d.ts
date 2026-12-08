@@ -13,7 +13,7 @@ import { DOOR_REACH, distToBoundary, distToDoorOpening, isFurnitureBlocked, isWa
 import { MAP_FINGERPRINT, checkMapFp } from '../mapFingerprint';
 import { insideAnyWater } from '../zombies';
 import { ZONES, findZonePortals, type ZoneId } from '../zones';
-import { buildCity3D, type City3DBuildResult } from './cityMesh';
+import { buildCity3D, buildingColors3D, planCityDetails, type City3DBuildResult } from './cityMesh';
 import { FURN_LABEL_VI, Interior3DManager, buildingDisplayName } from './interior3d';
 import { containerLootStatus, openContainerLoot, parseContainerLoot, parseLootedDays, stampContainerLooted } from './loot3d';
 import {
@@ -8247,6 +8247,44 @@ async function autotestAutosave(): Promise<AutotestOutcome> {
   return atOk(`tick ghi đúng vị trí/ngày/túi, ghi ${lastSaveStats.ms}ms/${(lastSaveStats.bytes / 1024).toFixed(0)}KB, đổi quận + ẩn tab đều lưu, load lại đúng, chết/chơi mới không hồi save, tick giữa loadZone bị chặn`);
 }
 
+/** PILLAR B1 — Kiến trúc Hà Nội 2026: bảng màu / ban công / mái hiên /
+ * parapet / mái dốc / bồn nước / HVAC có mặt trong scene + ACES đang
+ * bật + stucco texture trên building mesh, không vượt trần draw call. */
+async function autotestCity(): Promise<AutotestOutcome> {
+  if (!currentMap || !cityResult) return atFail('chưa load xong map/scene');
+  await autotestFrames(3);
+  const plan = planCityDetails(currentMap);
+  if (plan.balconies.length < 100) return atFail(`ban công chỉ ${plan.balconies.length} (< 100)`);
+  if (plan.awnings.length < 100) return atFail(`mái hiên chỉ ${plan.awnings.length} (< 100)`);
+  if (plan.signs.length < 100) return atFail(`biển hiệu chỉ ${plan.signs.length} (< 100)`);
+  if (plan.parapets.length < 200) return atFail(`parapet chỉ ${plan.parapets.length} (< 200)`);
+  if (plan.slopedRoofs.length < 100) return atFail(`mái dốc chỉ ${plan.slopedRoofs.length} (< 100)`);
+  if (plan.roofBoxes.length < 100) return atFail(`khối mái chỉ ${plan.roofBoxes.length} (< 100)`);
+  const tanks = plan.roofBoxes.filter((b) => b.kind === 'tank').length;
+  const hvacs = plan.roofBoxes.filter((b) => b.kind === 'hvac').length;
+  if (tanks < 50) return atFail(`bồn nước chỉ ${tanks} (< 50)`);
+  if (hvacs < 50) return atFail(`HVAC chỉ ${hvacs} (< 50)`);
+  // ACES đang bật.
+  if (renderer.toneMapping !== THREE.ACESFilmicToneMapping) return atFail(`toneMapping không phải ACES (đang ${renderer.toneMapping})`);
+  // Bảng màu: tường gần trắng.
+  const { wall } = buildingColors3D(currentMap.buildings[0], 0);
+  if (!wall.every((c) => c >= 0.8)) return atFail(`tường nhà đầu tiên không gần trắng (${wall.map((c) => c.toFixed(2)).join(',')})`);
+  // Stucco texture trên building mesh + ngân sách draw call.
+  const candidates: THREE.Mesh[] = [];
+  cityResult.group.traverse((o) => {
+    const mm = o as THREE.Mesh;
+    if (mm.isMesh && mm.material && (mm.material as THREE.MeshLambertMaterial).isMeshLambertMaterial) candidates.push(mm);
+  });
+  candidates.sort((a, b) => b.geometry.attributes.position.count - a.geometry.attributes.position.count);
+  const bldMesh = candidates[0] ?? null;
+  if (!bldMesh) return atFail('không tìm thấy building mesh trong scene');
+  const mat = bldMesh.material as THREE.MeshLambertMaterial;
+  if (!mat.map) return atFail('building mesh thiếu stucco texture (material.map null)');
+  if (!bldMesh.geometry.attributes.uv) return atFail('building mesh thiếu uv attribute cho stucco');
+  if (cityResult.stats.drawCallsEst > 21) return atFail(`drawCallsEst ${cityResult.stats.drawCallsEst} > 21`);
+  return atOk(`ban công ${plan.balconies.length}, mái hiên ${plan.awnings.length}, biển ${plan.signs.length}, parapet ${plan.parapets.length}, mái dốc ${plan.slopedRoofs.length}, khối mái ${plan.roofBoxes.length} (bồn ${tanks}, HVAC ${hvacs}), ACES bật, stucco có map, tris=${cityResult.stats.triangles} drawCalls=${cityResult.stats.drawCallsEst}`);
+}
+
 // --- Runner -----------------------------------------------------------------
 
 const AUTOTESTS: Record<string, () => Promise<AutotestOutcome>> = {
@@ -8262,6 +8300,7 @@ const AUTOTESTS: Record<string, () => Promise<AutotestOutcome>> = {
   door: autotestDoor,
   dog: autotestDog,
   autosave: autotestAutosave,
+  city: autotestCity,
 };
 
 async function runAutotest(param: string): Promise<void> {

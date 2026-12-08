@@ -35,6 +35,17 @@ class GeomBuilder {
   pos: number[] = [];
   norm: number[] = [];
   col: number[] = [];
+  uv: number[] = [];
+
+  /** Planar UV by dominant normal (~0.35/m, stucco tile repeats every
+   * ~2.9m): walls map (along-wall, up), roofs map (x, z). Every vertex
+   * gets one, so a material with `map` never hits a missing attribute. */
+  private pushUv(x: number, y: number, z: number, nx: number, ny: number, nz: number): void {
+    const s = 0.35;
+    if (Math.abs(ny) > 0.5) this.uv.push(x * s, z * s);
+    else if (Math.abs(nx) > Math.abs(nz)) this.uv.push(z * s, y * s);
+    else this.uv.push(x * s, y * s);
+  }
 
   pushTri(
     ax: number, ay: number, az: number,
@@ -49,6 +60,9 @@ class GeomBuilder {
     this.pos.push(ax, ay, az, bx, by, bz, cx, cy, cz);
     this.norm.push(nx, ny, nz, nx, ny, nz, nx, ny, nz);
     this.col.push(ra, ga, ba, rb, gb, bb, rc, gc, bc);
+    this.pushUv(ax, ay, az, nx, ny, nz);
+    this.pushUv(bx, by, bz, nx, ny, nz);
+    this.pushUv(cx, cy, cz, nx, ny, nz);
   }
 
   pushQuad(
@@ -70,6 +84,7 @@ class GeomBuilder {
     geom.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
     geom.setAttribute('normal', new THREE.Float32BufferAttribute(this.norm, 3));
     geom.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
+    geom.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
     geom.computeBoundingSphere();
     return geom;
   }
@@ -91,10 +106,10 @@ function mix01(a: [number, number, number], b: [number, number, number], t: numb
 const WHITE01: [number, number, number] = [1, 1, 1];
 
 /**
- * 3D building colours: same deterministic 2D palettes (roofColorFor /
- * wallColorFor), lightened toward white so the F4map bright look stays —
- * roofs keep a soft terracotta / brown / grey tint, walls a faint warm
- * cream. Towers + hospitals keep the near-white glass palette.
+ * 3D building colours (B1 — bảng màu Hà Nội nhìn thấy được, kiểu
+ * F4map): tường trộn 85% về trắng, mái trộn 55% về trắng — không
+ * vàng Pháp cổ riêng, không kính xanh cao ốc. Towers + hospitals
+ * keep the near-white glass palette.
  */
 export function buildingColors3D(b: MapBuilding, idx: number): { wall: [number, number, number]; roof: [number, number, number] } {
   const u = hash01(idx);
@@ -112,12 +127,50 @@ export function buildingColors3D(b: MapBuilding, idx: number): { wall: [number, 
     };
   }
   const v = 0.96 + u * 0.04;
-  const roof = mix01(hex01(roofColorFor(b.cat, idx)), WHITE01, 0.55);
-  const wallBase = mix01(hex01(wallColorFor(b.cat, idx, 'E')), WHITE01, 0.85);
+  const roof = mix01(hex01(roofColorFor(b.cat, idx)), WHITE01, 0.45);
+  const wallBase = mix01(hex01(wallColorFor(b.cat, idx, 'E')), WHITE01, 0.15);
   return {
     wall: [wallBase[0] * v, wallBase[1] * v, wallBase[2] * v],
     roof,
   };
+}
+
+/** Stucco / bê-tông cho tường nhà: procedural canvas texture (không
+ * tải ảnh ngoài) — hạt speckle + vết loang thạch cao nhạt trên nền
+ * gần trắng, nhân với vertexColors nên bảng màu tường giữ nguyên.
+ * Trả null khi không có document (node check) — material map lúc đó
+ * để trống, UV vẫn được bake sẵn trong geometry. */
+function makeStuccoTexture(): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  const S = 128;
+  const cv = document.createElement('canvas');
+  cv.width = S;
+  cv.height = S;
+  const ctx = cv.getContext('2d');
+  if (!ctx) return null;
+  ctx.fillStyle = '#fbfaf7';
+  ctx.fillRect(0, 0, S, S);
+  for (let i = 0; i < 2600; i++) {
+    const g = 200 + Math.floor(Math.random() * 55);
+    ctx.fillStyle = `rgba(${g},${g},${g - 6},${0.05 + Math.random() * 0.09})`;
+    ctx.fillRect(Math.random() * S, Math.random() * S, 1 + Math.random() * 1.6, 1 + Math.random() * 1.6);
+  }
+  for (let i = 0; i < 14; i++) {
+    const r = 6 + Math.random() * 16;
+    const cx = Math.random() * S, cy = Math.random() * S;
+    const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+    grad.addColorStop(0, 'rgba(178,172,160,0.10)');
+    grad.addColorStop(1, 'rgba(178,172,160,0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
 }
 
 // --- city detail planning (pure data, no THREE objects) ---------------------
@@ -160,11 +213,61 @@ export interface CityTreeSpot {
   source: 'park' | 'scatter';
 }
 
+/** B1 — ban công tầng trên (mặt tiền phố): sàn nhô ra + lan can. */
+export interface CityBalcony {
+  bIdx: number;
+  /** slab centre (world x, height y, world z) — slab top at y */
+  x: number; y: number; z: number;
+  nx: number; nz: number;
+  ux: number; uz: number;
+  w: number; depth: number;
+  floor: number;
+}
+
+/** B1 — mái hiên di động tầng trệt (mặt tiền phố): tấm nghiêng + diềm. */
+export interface CityAwning {
+  bIdx: number;
+  /** inner top edge centre (at the wall, y ~ 2.95) */
+  x: number; y: number; z: number;
+  nx: number; nz: number;
+  ux: number; uz: number;
+  w: number;
+  color: [number, number, number];
+}
+
+/** B1 — biển hiệu tầng 1, treo trên cửa chính. */
+export interface CitySign {
+  bIdx: number;
+  x: number; y: number; z: number;
+  nx: number; nz: number;
+  ux: number; uz: number;
+  w: number; h: number;
+  color: [number, number, number];
+}
+
+/** B1 — khối trên mái: tum cầu thang / bồn nước inox / khối HVAC. */
+export interface CityRoofBox {
+  bIdx: number;
+  kind: 'tum' | 'tank' | 'hvac';
+  /** box centre (world x, roof height y, world z) */
+  x: number; y: number; z: number;
+  w: number; d: number; h: number;
+  color: [number, number, number];
+}
+
 export interface CityDetails {
   windows: CityWindow[];
   litWindows: CityWindow[];
   doors: CityDoorQuad[];
   trees: CityTreeSpot[];
+  balconies: CityBalcony[];
+  awnings: CityAwning[];
+  signs: CitySign[];
+  /** bIdx of low flat-roof houses that get a parapet rim. */
+  parapets: number[];
+  /** bIdx of rectangular low houses that get a gable roof. */
+  slopedRoofs: number[];
+  roofBoxes: CityRoofBox[];
 }
 
 /** Window geometry (m). */
@@ -176,6 +279,33 @@ export const CITY_LIT_FRAC = 0.28;
 /** Static door recess (m) — dark opening the hinged panel covers when closed. */
 export const CITY_DOOR_W = 1.7;
 export const CITY_DOOR_H = 2.5;
+/** B1 — balcony slab depth (m). */
+export const CITY_BALCONY_DEPTH = 0.9;
+/** B1 — parapet rim height above the flat roof (m). */
+export const CITY_PARAPET_H = 0.45;
+/** B1 — gable roof ridge rise above the flat roofline (m). */
+export const CITY_SLOPE_RISE = 0.9;
+/** B1 — mái hiên di động Hà Nội: xanh lá / đỏ / xanh dương / vàng. */
+export const AWNING_COLORS: [number, number, number][] = [
+  [0.18, 0.49, 0.31],
+  [0.69, 0.23, 0.18],
+  [0.18, 0.37, 0.64],
+  [0.85, 0.66, 0.13],
+];
+/** B1 — biển hiệu tầng 1: đỏ / vàng / xanh dương / trắng. */
+export const SIGN_COLORS: [number, number, number][] = [
+  [0.78, 0.16, 0.12],
+  [0.92, 0.72, 0.10],
+  [0.12, 0.32, 0.62],
+  [0.94, 0.93, 0.88],
+];
+/** B1 — đèn cửa sổ ban đêm: đèn tuýp trắng xen vàng (2 trắng + 2 ấm). */
+export const LIT_COLORS_3D: [number, number, number][] = [
+  [0.93, 0.96, 1.0],
+  [0.98, 0.78, 0.45],
+  [1.0, 0.97, 0.88],
+  [1.0, 0.85, 0.60],
+];
 
 /** Target scattered (street) trees for a Hoang-Cau-sized zone (~2.9 km2);
  * scales with the map extent so tree density stays ~2D-like everywhere. */
@@ -314,6 +444,12 @@ export function planCityDetails(map: GameMap): CityDetails {
   const windows: CityWindow[] = [];
   const litWindows: CityWindow[] = [];
   const doors: CityDoorQuad[] = [];
+  const balconies: CityBalcony[] = [];
+  const awnings: CityAwning[] = [];
+  const signs: CitySign[] = [];
+  const parapets: number[] = [];
+  const slopedRoofs: number[] = [];
+  const roofBoxes: CityRoofBox[] = [];
   const roadGrid = new RoadGrid(map.roads);
   const nearestRoadDist = (x: number, y: number): number => roadGrid.nearestDist(x, y);
 
@@ -354,6 +490,7 @@ export function planCityDetails(map: GameMap): CityDetails {
       signedArea += x1 * z2 - x2 * z1;
     }
     const wSign = signedArea >= 0 ? 1 : -1;
+    const streetEdges: { mx: number; mz: number; ux: number; uz: number; nx: number; nz: number; len: number; e: number }[] = [];
     for (let e = 0; e < ring.length; e++) {
       const [x1, z1] = ring[e];
       const [x2, z2] = ring[(e + 1) % ring.length];
@@ -370,6 +507,7 @@ export function planCityDetails(map: GameMap): CityDetails {
         rp && rp.d < 20 &&
         ((rp.x - mx) * nx + (rp.z - mz) * nz) / (rp.d || 1) > 0.25,
       );
+      if (streetFacing) streetEdges.push({ mx, mz, ux, uz, nx, nz, len, e });
       const spacing = streetFacing ? 3.0 : 5.5;
       const nWin = Math.floor((len - 0.6) / spacing);
       if (nWin < 1) continue;
@@ -393,6 +531,91 @@ export function planCityDetails(map: GameMap): CityDetails {
     for (const win of bWins.slice(0, 16)) {
       windows.push(win);
       if (win.lit) litWindows.push(win);
+    }
+
+    // --- B1: ban công / mái hiên / biển hiệu / parapet / mái dốc / khối mái ---
+    // Balcony: first street edge >= 3.5m, floor 1 (needs h >= ~5.8m so
+    // the slab sits under a 2nd-floor window), at most one per house.
+    if (h >= 5.8) {
+      for (const se of streetEdges) {
+        if (se.len < 3.5) continue;
+        if (hash01(bIdx * 31 + se.e * 7) >= 0.45) continue;
+        balconies.push({
+          bIdx,
+          x: se.mx, y: 1.9 + 3.0 - CITY_WIN_H / 2 - 0.05, z: se.mz,
+          nx: se.nx, nz: se.nz, ux: se.ux, uz: se.uz,
+          w: Math.min(2.4, se.len * 0.55), depth: CITY_BALCONY_DEPTH,
+          floor: 1,
+        });
+        break;
+      }
+    }
+    // Awning: first street edge >= 2.6m, ground floor just above the
+    // door / ground-floor window tops (y ~ 2.95), one per house.
+    for (const se of streetEdges) {
+      if (se.len < 2.6) continue;
+      if (hash01(bIdx * 37 + se.e * 11 + 3) >= 0.5) continue;
+      awnings.push({
+        bIdx,
+        x: se.mx, y: 2.95, z: se.mz,
+        nx: se.nx, nz: se.nz, ux: se.ux, uz: se.uz,
+        w: Math.min(2.6, se.len * 0.6),
+        color: AWNING_COLORS[Math.floor(hash01(bIdx * 41 + se.e * 5) * AWNING_COLORS.length)],
+      });
+      break;
+    }
+    // Shop sign above the front door (ground floor).
+    if (hash01(bIdx * 43 + 9) < 0.55) {
+      signs.push({
+        bIdx,
+        x: door.mid.x, y: 3.05, z: door.mid.y,
+        nx: door.nx, nz: door.ny, ux: door.ux, uz: door.uy,
+        w: Math.min(CITY_DOOR_W + 1.2, Math.max(1.0, doors[doors.length - 1].edgeLen * 0.8)),
+        h: 0.75,
+        color: SIGN_COLORS[Math.floor(hash01(bIdx * 47 + 4) * SIGN_COLORS.length)],
+      });
+    }
+    // Sloped (gable) roof: rectangular low houses only; parapet is the
+    // flat-roof counterpart and never coexists with a gable.
+    const area = Math.abs(signedArea) / 2;
+    if (ring.length === 4 && h <= 10 && hash01(bIdx * 13 + 5) < 0.55) {
+      slopedRoofs.push(bIdx);
+    } else if (h <= 12 && area >= 25 && hash01(bIdx * 43 + 2) < 0.8) {
+      parapets.push(bIdx);
+    }
+    // Roof boxes (tum / bồn inox / HVAC) on roofs >= 6m: around the
+    // footprint centroid (falling back to the longest edge midpoint
+    // inset 1.5m when the centroid of a concave house sits outside).
+    if (h >= 6) {
+      const c = polyCentroid(ring);
+      let bx = c.x, bz = c.y;
+      if (!pointInPoly(bx, bz, ring)) {
+        let bestLen = -1, bestMx = bx, bestMz = bz, bestNx = 0, bestNz = 0;
+        for (let e = 0; e < ring.length; e++) {
+          const [x1, z1] = ring[e];
+          const [x2, z2] = ring[(e + 1) % ring.length];
+          const el = Math.hypot(x2 - x1, z2 - z1);
+          if (el > bestLen) {
+            bestLen = el;
+            bestMx = (x1 + x2) / 2; bestMz = (z1 + z2) / 2;
+            const eux = (x2 - x1) / (el || 1), euz = (z2 - z1) / (el || 1);
+            bestNx = -wSign * euz; bestNz = wSign * eux;
+          }
+        }
+        bx = bestMx + bestNx * 1.5;
+        bz = bestMz + bestNz * 1.5;
+      }
+      const { wall } = buildingColors3D(b, bIdx);
+      const boxAt = (seed: number, kind: 'tum' | 'tank' | 'hvac', w: number, d: number, hh: number, col: [number, number, number]): void => {
+        const ox = (hash01(bIdx * 53 + seed) - 0.5) * 2.4;
+        const oz = (hash01(bIdx * 59 + seed) - 0.5) * 2.4;
+        const x = bx + ox, z = bz + oz;
+        if (!pointInPoly(x, z, ring)) return;
+        roofBoxes.push({ bIdx, kind, x, y: h, z, w, d, h: hh, color: col });
+      };
+      if (hash01(bIdx * 47 + 1) < 0.35) boxAt(1, 'tum', 1.8, 1.5, 1.4, [wall[0] * 0.85, wall[1] * 0.85, wall[2] * 0.85]);
+      if (hash01(bIdx * 47 + 2) < 0.35) boxAt(2, 'tank', 1.3, 1.3, 1.1, [0.78, 0.80, 0.83]);
+      if (hash01(bIdx * 47 + 3) < 0.3) boxAt(3, 'hvac', 1.0, 0.6, 0.6, [0.55, 0.58, 0.60]);
     }
   }
 
@@ -473,7 +696,7 @@ export function planCityDetails(map: GameMap): CityDetails {
     }
   }
 
-  return { windows, litWindows, doors, trees };
+  return { windows, litWindows, doors, trees, balconies, awnings, signs, parapets, slopedRoofs, roofBoxes };
 }
 
 function makeWaterShader(uniforms: City3DBuildResult['waterUniforms']): THREE.ShaderMaterial {
@@ -826,6 +1049,9 @@ export function buildCity3D(map: GameMap): City3DBuildResult {
   const litRanges = new Map<number, { start: number; count: number }>();
   const seenNames = new Set<string>();
   let winPtr = 0, litPtr = 0, doorPtr = 0;
+  let balPtr = 0, awnPtr = 0, signPtr = 0, boxPtr = 0;
+  const parapetSet = new Set(details.parapets);
+  const slopedSet = new Set(details.slopedRoofs);
 
   // Push one quad lying in a wall plane: (cx, yc, cz) is the quad centre,
   // (ux, uz) the along-wall unit vector, (nx, nz) the outward normal.
@@ -848,11 +1074,55 @@ export function buildCity3D(map: GameMap): City3DBuildResult {
       builder.pushQuad(ax, yBot, az, bx, yBot, bz, bx, yTop, bz, ax, yTop, az, nx, 0, nz, col[0], col[1], col[2]);
     }
   };
-  const LIT_COLORS: [number, number, number][] = [
-    [0.98, 0.78, 0.45],
-    [0.98, 0.70, 0.37],
-    [1.0, 0.88, 0.62],
-  ];
+  const LIT_COLORS = LIT_COLORS_3D;
+  // Push a triangle / quad, flipping the winding so its geometric
+  // normal faces the desired direction — used for sloped roofs,
+  // awning slopes and slab tops, where the wall wSign convention
+  // does not apply.
+  const pushTriOriented = (
+    builder: GeomBuilder,
+    ax: number, ay: number, az: number,
+    bx: number, by: number, bz: number,
+    cx: number, cy: number, cz: number,
+    nx: number, ny: number, nz: number,
+    col: [number, number, number],
+  ): void => {
+    const ux = bx - ax, uy = by - ay, uz = bz - az;
+    const vx = cx - ax, vy = cy - ay, vz = cz - az;
+    const cxn = uy * vz - uz * vy, cyn = uz * vx - ux * vz, czn = ux * vy - uy * vx;
+    if (cxn * nx + cyn * ny + czn * nz >= 0) {
+      builder.pushTri(ax, ay, az, bx, by, bz, cx, cy, cz, nx, ny, nz, col[0], col[1], col[2]);
+    } else {
+      builder.pushTri(ax, ay, az, cx, cy, cz, bx, by, bz, nx, ny, nz, col[0], col[1], col[2]);
+    }
+  };
+  const pushQuadOriented = (
+    builder: GeomBuilder,
+    ax: number, ay: number, az: number,
+    bx: number, by: number, bz: number,
+    cx: number, cy: number, cz: number,
+    dx: number, dy: number, dz: number,
+    nx: number, ny: number, nz: number,
+    col: [number, number, number],
+  ): void => {
+    pushTriOriented(builder, ax, ay, az, bx, by, bz, cx, cy, cz, nx, ny, nz, col);
+    pushTriOriented(builder, ax, ay, az, cx, cy, cz, dx, dy, dz, nx, ny, nz, col);
+  };
+  /** Small roof box (tum / tank / HVAC): top + 4 sides, 10 tris. */
+  const pushBox = (
+    builder: GeomBuilder,
+    cx: number, yBase: number, cz: number,
+    w: number, d: number, h: number,
+    col: [number, number, number],
+  ): void => {
+    const hw = w / 2, hd = d / 2, yT = yBase + h;
+    const side: [number, number, number] = [col[0] * 0.82, col[1] * 0.82, col[2] * 0.82];
+    pushQuadOriented(builder, cx - hw, yT, cz - hd, cx + hw, yT, cz - hd, cx + hw, yT, cz + hd, cx - hw, yT, cz + hd, 0, 1, 0, col);
+    pushQuadOriented(builder, cx + hw, yBase, cz - hd, cx + hw, yBase, cz + hd, cx + hw, yT, cz + hd, cx + hw, yT, cz - hd, 1, 0, 0, side);
+    pushQuadOriented(builder, cx - hw, yBase, cz + hd, cx - hw, yBase, cz - hd, cx - hw, yT, cz - hd, cx - hw, yT, cz + hd, -1, 0, 0, side);
+    pushQuadOriented(builder, cx - hw, yBase, cz + hd, cx + hw, yBase, cz + hd, cx + hw, yT, cz + hd, cx - hw, yT, cz + hd, 0, 0, 1, side);
+    pushQuadOriented(builder, cx + hw, yBase, cz - hd, cx - hw, yBase, cz - hd, cx - hw, yT, cz - hd, cx + hw, yT, cz - hd, 0, 0, -1, side);
+  };
   for (let bIdx = 0; bIdx < map.buildings.length; bIdx++) {
     const b = map.buildings[bIdx];
     const raw = b.poly;
@@ -877,6 +1147,8 @@ export function buildCity3D(map: GameMap): City3DBuildResult {
 
     // Extrude walls with subtle vertical AO (darker near ground, crisp white near roof)
     const ao = 0.88;
+    const hasParapet = parapetSet.has(bIdx);
+    const parapetCol: [number, number, number] = [wall[0] * 0.72, wall[1] * 0.72, wall[2] * 0.72];
     for (let i = 0; i < ring.length; i++) {
       const [x1, z1] = ring[i];
       const [x2, z2] = ring[(i + 1) % ring.length];
@@ -893,6 +1165,13 @@ export function buildCity3D(map: GameMap): City3DBuildResult {
           wall[0] * ao, wall[1] * ao, wall[2] * ao,
           wall[0], wall[1], wall[2],
         );
+        if (hasParapet) {
+          bldBuilder.pushQuad(
+            x2, h, z2, x1, h, z1, x1, h + CITY_PARAPET_H, z1, x2, h + CITY_PARAPET_H, z2,
+            nx, 0, nz,
+            parapetCol[0], parapetCol[1], parapetCol[2],
+          );
+        }
       } else {
         bldBuilder.pushQuad(
           x1, 0, z1, x2, 0, z2, x2, h, z2, x1, h, z1,
@@ -900,6 +1179,13 @@ export function buildCity3D(map: GameMap): City3DBuildResult {
           wall[0] * ao, wall[1] * ao, wall[2] * ao,
           wall[0], wall[1], wall[2],
         );
+        if (hasParapet) {
+          bldBuilder.pushQuad(
+            x1, h, z1, x2, h, z2, x2, h + CITY_PARAPET_H, z2, x1, h + CITY_PARAPET_H, z1,
+            nx, 0, nz,
+            parapetCol[0], parapetCol[1], parapetCol[2],
+          );
+        }
       }
     }
 
@@ -924,6 +1210,63 @@ export function buildCity3D(map: GameMap): City3DBuildResult {
       const dq = details.doors[doorPtr++];
       pushWallQuad(bldBuilder, dq.x, dq.y, dq.z, dq.ux, dq.uz, dq.nx, dq.nz, wSign, dq.w, dq.h, 0.02, [0.20, 0.14, 0.09]);
     }
+    // B1 — balcony (slab + front + railing), awning (sloped sheet +
+    // valance) and shop sign — all baked into the building mesh so
+    // the interior cutaway hides them with the walls.
+    while (balPtr < details.balconies.length && details.balconies[balPtr].bIdx < bIdx) balPtr++;
+    if (balPtr < details.balconies.length && details.balconies[balPtr].bIdx === bIdx) {
+      const bc = details.balconies[balPtr++];
+      const hw = bc.w / 2, hd = bc.depth / 2;
+      const ocx = bc.x + bc.nx * hd, ocz = bc.z + bc.nz * hd;
+      const slabCol: [number, number, number] = [wall[0] * 0.9, wall[1] * 0.9, wall[2] * 0.9];
+      // Slab top (horizontal, y = bc.y).
+      pushQuadOriented(bldBuilder,
+        ocx - bc.ux * hw - bc.nx * hd, bc.y, ocz - bc.uz * hw - bc.nz * hd,
+        ocx + bc.ux * hw - bc.nx * hd, bc.y, ocz + bc.uz * hw - bc.nz * hd,
+        ocx + bc.ux * hw + bc.nx * hd, bc.y, ocz + bc.uz * hw + bc.nz * hd,
+        ocx - bc.ux * hw + bc.nx * hd, bc.y, ocz - bc.uz * hw + bc.nz * hd,
+        0, 1, 0, slabCol);
+      // Slab front face + railing (dark metal) on the outer edge.
+      pushWallQuad(bldBuilder, bc.x + bc.nx * bc.depth, bc.y - 0.06, bc.z + bc.nz * bc.depth, bc.ux, bc.uz, bc.nx, bc.nz, wSign, bc.w, 0.12, 0, slabCol);
+      pushWallQuad(bldBuilder, bc.x + bc.nx * bc.depth, bc.y + 0.45, bc.z + bc.nz * bc.depth, bc.ux, bc.uz, bc.nx, bc.nz, wSign, bc.w, 0.9, 0, [0.22, 0.24, 0.27]);
+      // Railing side faces.
+      const railCol: [number, number, number] = [0.22, 0.24, 0.27];
+      pushQuadOriented(bldBuilder,
+        bc.x - bc.ux * hw, bc.y, bc.z - bc.uz * hw,
+        bc.x - bc.ux * hw + bc.nx * bc.depth, bc.y, bc.z - bc.uz * hw + bc.nz * bc.depth,
+        bc.x - bc.ux * hw + bc.nx * bc.depth, bc.y + 0.9, bc.z - bc.uz * hw + bc.nz * bc.depth,
+        bc.x - bc.ux * hw, bc.y + 0.9, bc.z - bc.uz * hw,
+        -bc.ux, 0, -bc.uz, railCol);
+      pushQuadOriented(bldBuilder,
+        bc.x + bc.ux * hw + bc.nx * bc.depth, bc.y, bc.z + bc.uz * hw + bc.nz * bc.depth,
+        bc.x + bc.ux * hw, bc.y, bc.z + bc.uz * hw,
+        bc.x + bc.ux * hw, bc.y + 0.9, bc.z + bc.uz * hw,
+        bc.x + bc.ux * hw + bc.nx * bc.depth, bc.y + 0.9, bc.z + bc.uz * hw + bc.nz * bc.depth,
+        bc.ux, 0, bc.uz, railCol);
+    }
+    while (awnPtr < details.awnings.length && details.awnings[awnPtr].bIdx < bIdx) awnPtr++;
+    if (awnPtr < details.awnings.length && details.awnings[awnPtr].bIdx === bIdx) {
+      const aw = details.awnings[awnPtr++];
+      const hw = aw.w / 2, d = 0.9;
+      const yIn = aw.y + 0.22, yOut = aw.y - 0.12;
+      const nLen = Math.hypot(aw.nx * 0.35, 1, aw.nz * 0.35);
+      const snx = (aw.nx * 0.35) / nLen, sny = 1 / nLen, snz = (aw.nz * 0.35) / nLen;
+      // Sloped sheet: inner edge at the wall, outer edge lower + out.
+      pushQuadOriented(bldBuilder,
+        aw.x - aw.ux * hw, yIn, aw.z - aw.uz * hw,
+        aw.x + aw.ux * hw, yIn, aw.z + aw.uz * hw,
+        aw.x + aw.ux * hw + aw.nx * d, yOut, aw.z + aw.uz * hw + aw.nz * d,
+        aw.x - aw.ux * hw + aw.nx * d, yOut, aw.z - aw.uz * hw + aw.nz * d,
+        snx, sny, snz, aw.color);
+      // Front valance (darker shade of the awning colour).
+      pushWallQuad(bldBuilder, aw.x + aw.nx * d, yOut - 0.09, aw.z + aw.nz * d, aw.ux, aw.uz, aw.nx, aw.nz, wSign, aw.w, 0.18, 0, [aw.color[0] * 0.7, aw.color[1] * 0.7, aw.color[2] * 0.7]);
+    }
+    while (signPtr < details.signs.length && details.signs[signPtr].bIdx < bIdx) signPtr++;
+    if (signPtr < details.signs.length && details.signs[signPtr].bIdx === bIdx) {
+      const sg = details.signs[signPtr++];
+      pushWallQuad(bldBuilder, sg.x, sg.y, sg.z, sg.ux, sg.uz, sg.nx, sg.nz, wSign, sg.w + 0.14, sg.h + 0.14, 0.02, [0.16, 0.14, 0.12]);
+      pushWallQuad(bldBuilder, sg.x, sg.y, sg.z, sg.ux, sg.uz, sg.nx, sg.nz, wSign, sg.w, sg.h, 0.05, sg.color);
+    }
     // Night-lit window glow (separate mesh — its material opacity follows
     // the day/night cycle; same cutaway ranges as the building mesh).
     const litStart = litBuilder.pos.length / 3;
@@ -938,19 +1281,59 @@ export function buildCity3D(map: GameMap): City3DBuildResult {
     if (litEnd > litStart) litRanges.set(bIdx, { start: litStart, count: litEnd - litStart });
 
     // Triangulate roof (handles concave / L-shaped / U-shaped complexes perfectly)
-    const contour = ring.map(([x, y]) => new THREE.Vector2(x, -y));
-    const tris = THREE.ShapeUtils.triangulateShape(contour, []);
-    for (const [i0, i1, i2] of tris) {
-      const p0 = ring[i0], p1 = ring[i1], p2 = ring[i2];
-      // Ensure upward-facing winding (+Y)
-      const ux = p1[0] - p0[0], uz = p1[1] - p0[1];
-      const vx = p2[0] - p0[0], vz = p2[1] - p0[1];
-      const crossY = uz * vx - ux * vz;
-      if (crossY >= 0) {
-        bldBuilder.pushTri(p0[0], h, p0[1], p1[0], h, p1[1], p2[0], h, p2[1], 0, 1, 0, roof[0], roof[1], roof[2]);
-      } else {
-        bldBuilder.pushTri(p0[0], h, p0[1], p2[0], h, p2[1], p1[0], h, p1[1], 0, 1, 0, roof[0], roof[1], roof[2]);
+    // — or a B1 gable roof on rectangular low houses.
+    if (slopedSet.has(bIdx)) {
+      const c = polyCentroid(ring);
+      const e0x = ring[1][0] - ring[0][0], e0z = ring[1][1] - ring[0][1];
+      const e1x = ring[2][0] - ring[1][0], e1z = ring[2][1] - ring[1][1];
+      const l0 = Math.hypot(e0x, e0z), l1 = Math.hypot(e1x, e1z);
+      let ux: number, uz: number;
+      if (l0 >= l1) { ux = e0x / (l0 || 1); uz = e0z / (l0 || 1); }
+      else { ux = e1x / (l1 || 1); uz = e1z / (l1 || 1); }
+      const vx = -uz, vz = ux;
+      let hu = 0, hv = 0;
+      for (const [px, pz] of ring) {
+        const du = (px - c.x) * ux + (pz - c.y) * uz;
+        const dv = (px - c.x) * vx + (pz - c.y) * vz;
+        hu = Math.max(hu, Math.abs(du));
+        hv = Math.max(hv, Math.abs(dv));
       }
+      const ridgeY = h + CITY_SLOPE_RISE;
+      const P = (du: number, dv: number, y: number): [number, number, number] => [c.x + ux * du + vx * dv, y, c.y + uz * du + vz * dv];
+      const slopeLen = Math.hypot(CITY_SLOPE_RISE, hv) || 1;
+      const sUp = CITY_SLOPE_RISE / slopeLen, sOut = hv / slopeLen;
+      // Two slopes (+v / -v sides), ridge along the longer axis.
+      const pA = P(-hu, hv, h), pB = P(hu, hv, h), pC = P(hu, 0, ridgeY), pD = P(-hu, 0, ridgeY);
+      pushQuadOriented(bldBuilder, pA[0], pA[1], pA[2], pB[0], pB[1], pB[2], pC[0], pC[1], pC[2], pD[0], pD[1], pD[2], vx * sUp, sOut, vz * sUp, roof);
+      const qA = P(hu, -hv, h), qB = P(-hu, -hv, h), qC = P(-hu, 0, ridgeY), qD = P(hu, 0, ridgeY);
+      pushQuadOriented(bldBuilder, qA[0], qA[1], qA[2], qB[0], qB[1], qB[2], qC[0], qC[1], qC[2], qD[0], qD[1], qD[2], -vx * sUp, sOut, -vz * sUp, roof);
+      // Gable-end triangles (wall colour) at both ridge ends.
+      const g1a = P(hu, -hv, h), g1b = P(hu, hv, h), g1c = P(hu, 0, ridgeY);
+      pushTriOriented(bldBuilder, g1a[0], g1a[1], g1a[2], g1b[0], g1b[1], g1b[2], g1c[0], g1c[1], g1c[2], ux, 0, uz, wall);
+      const g2a = P(-hu, hv, h), g2b = P(-hu, -hv, h), g2c = P(-hu, 0, ridgeY);
+      pushTriOriented(bldBuilder, g2a[0], g2a[1], g2a[2], g2b[0], g2b[1], g2b[2], g2c[0], g2c[1], g2c[2], -ux, 0, -uz, wall);
+    } else {
+      const contour = ring.map(([x, y]) => new THREE.Vector2(x, -y));
+      const tris = THREE.ShapeUtils.triangulateShape(contour, []);
+      for (const [i0, i1, i2] of tris) {
+        const p0 = ring[i0], p1 = ring[i1], p2 = ring[i2];
+        // Ensure upward-facing winding (+Y)
+        const ux = p1[0] - p0[0], uz = p1[1] - p0[1];
+        const vx = p2[0] - p0[0], vz = p2[1] - p0[1];
+        const crossY = uz * vx - ux * vz;
+        if (crossY >= 0) {
+          bldBuilder.pushTri(p0[0], h, p0[1], p1[0], h, p1[1], p2[0], h, p2[1], 0, 1, 0, roof[0], roof[1], roof[2]);
+        } else {
+          bldBuilder.pushTri(p0[0], h, p0[1], p2[0], h, p2[1], p1[0], h, p1[1], 0, 1, 0, roof[0], roof[1], roof[2]);
+        }
+      }
+    }
+
+    // B1 — roof boxes (tum cầu thang / bồn nước inox / HVAC).
+    while (boxPtr < details.roofBoxes.length && details.roofBoxes[boxPtr].bIdx < bIdx) boxPtr++;
+    while (boxPtr < details.roofBoxes.length && details.roofBoxes[boxPtr].bIdx === bIdx) {
+      const rb = details.roofBoxes[boxPtr++];
+      pushBox(bldBuilder, rb.x, rb.y, rb.z, rb.w, rb.d, rb.h, rb.color);
     }
 
     // Record vertex slice for instant O(1) 3D interior cutaway
@@ -1012,10 +1395,14 @@ export function buildCity3D(map: GameMap): City3DBuildResult {
     litPosAttr.needsUpdate = true;
   };
 
+  const stuccoTex = makeStuccoTexture();
   const bldMesh = new THREE.Mesh(
     bldGeo,
     new THREE.MeshLambertMaterial({
       vertexColors: true,
+      // B1 stucco/bê-tông: procedural canvas texture (null in node —
+      // document guard inside makeStuccoTexture).
+      ...(stuccoTex ? { map: stuccoTex } : {}),
     }),
   );
   bldMesh.castShadow = true;

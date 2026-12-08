@@ -34,8 +34,8 @@ if (typeof m.minutesToNextBroadcastSlot !== 'function' || typeof m.parseAutotest
 const { AUTOTEST_NAMES, BROADCAST_SLOTS, formatAutotestLine, minutesToNextBroadcastSlot, parseAutotestParam } = m;
 
 // --- 1) danh sách test ------------------------------------------------------
-assert(AUTOTEST_NAMES.length === 12, `AUTOTEST_NAMES must list 12 tests (got ${AUTOTEST_NAMES.length})`);
-for (const n of ['radio', 'e-priority', 'forage', 'bicycle', 'barter', 'lootrespawn', 'trader', 'supplydrop', 'newgame', 'door', 'dog', 'autosave']) {
+assert(AUTOTEST_NAMES.length === 13, `AUTOTEST_NAMES must list 13 tests (got ${AUTOTEST_NAMES.length})`);
+for (const n of ['radio', 'e-priority', 'forage', 'bicycle', 'barter', 'lootrespawn', 'trader', 'supplydrop', 'newgame', 'door', 'dog', 'autosave', 'city']) {
   assert(AUTOTEST_NAMES.includes(n), `AUTOTEST_NAMES must include '${n}'`);
 }
 assert(new Set(AUTOTEST_NAMES).size === AUTOTEST_NAMES.length, 'AUTOTEST_NAMES must not contain duplicates');
@@ -56,13 +56,13 @@ assert(minutesToNextBroadcastSlot(8 * 60 + 30.7) === 210, 'fractional minutes mu
 
 // --- 3) parseAutotestParam ---------------------------------------------------
 assert(parseAutotestParam('?debug=1') === null, 'no autotest param -> null (do not run)');
-assert(parseAutotestParam('?debug=1&autotest=all') !== null && parseAutotestParam('?debug=1&autotest=all').length === 12, "'all' -> all 12 tests");
+assert(parseAutotestParam('?debug=1&autotest=all') !== null && parseAutotestParam('?debug=1&autotest=all').length === 13, "'all' -> all 13 tests");
 assert(JSON.stringify(parseAutotestParam('?debug=1&autotest=all')) === JSON.stringify([...AUTOTEST_NAMES]), "'all' must return AUTOTEST_NAMES in order");
 assert(JSON.stringify(parseAutotestParam('?autotest=radio')) === JSON.stringify(['radio']), 'single name -> [name]');
 assert(JSON.stringify(parseAutotestParam('?autotest=radio,door')) === JSON.stringify(['radio', 'door']), 'comma list -> names in order');
 assert(JSON.stringify(parseAutotestParam('?autotest= radio , door ')) === JSON.stringify(['radio', 'door']), 'names must be trimmed');
 assert(JSON.stringify(parseAutotestParam('?autotest=nope')) === JSON.stringify(['nope']), 'unknown name must be kept (harness reports FAIL for it)');
-assert(parseAutotestParam('?autotest=') !== null && parseAutotestParam('?autotest=').length === 12, 'empty autotest value -> all tests');
+assert(parseAutotestParam('?autotest=') !== null && parseAutotestParam('?autotest=').length === 13, 'empty autotest value -> all tests');
 
 // --- 4) formatAutotestLine ---------------------------------------------------
 assert(formatAutotestLine('radio', true) === 'AUTOTEST radio: PASS', 'PASS line must be exactly "AUTOTEST <name>: PASS"');
@@ -148,6 +148,10 @@ assert(main.includes('executeTraderTrade()'), 'trader test must execute through 
 assert(main.includes('dropSupplyCrate()'), 'supplydrop test must drop a crate via the real dropSupplyCrate');
 assert(main.includes("addWound3d(med3d, 'bite'"), 'newgame test must infect via the real addWound3d bite path');
 assert(main.includes('segmentCrossesBlocked'), 'door test wiring must go through the real segmentCrossesBlocked bite block');
+assert(main.includes('async function autotestCity'), 'city test must exist in main3d.ts (B1 Hanoi architecture)');
+assert(main.includes('city: autotestCity'), 'city test must be registered in the AUTOTESTS map');
+assert(main.includes('planCityDetails(currentMap)'), 'city test must read the real planCityDetails of the loaded zone');
+assert(main.includes('ACESFilmicToneMapping'), 'city test must assert the renderer runs ACES tone mapping');
 assert(main.includes('debugSetDay(day0 + 6)') && main.includes('debugSetDay(day0 + 7)'), 'lootrespawn test must check +6d empty and +7d refilled');
 assert(checkAll.includes('check_autotest3d.mjs'), 'check_all.mjs must register check_autotest3d.mjs');
 

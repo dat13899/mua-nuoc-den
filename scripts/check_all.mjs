@@ -1159,6 +1159,18 @@ if (city3d.status !== 0) {
   failed = true;
   console.log(`!! check_3d_city.mjs FAILED (exit ${city3d.status})`);
 }
+// PILLAR B1 — Kiến trúc Hà Nội 2026: bảng màu F4map (tường 85% về
+// trắng, mái 55% về trắng), texture stucco procedural, ban công, mái
+// hiên di động, biển hiệu tầng 1, parapet, mái dốc, tum cầu thang,
+// bồn nước inox, khối HVAC, đèn tuýp trắng xen vàng, ACES — tất cả
+// batch vào bldBuilder/litBuilder, không thêm draw call (trần 21).
+// Fail-on-old: FAILS on master 580b6ea (không có plan B1 nào).
+console.log('\n=== check_b1city3d.mjs ===');
+const b1city3d = spawnSync(process.execPath, ['scripts/check_b1city3d.mjs'], { stdio: 'inherit' });
+if (b1city3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_b1city3d.mjs FAILED (exit ${b1city3d.status})`);
+}
 // Debug mode (?debug=1): teleport / set-time / god mode / freeze zombies
 // for fast eye-checks — no more 30+ minutes of walking and waiting for
 // the clock. Gated by the URL param: without it no panel exists in the
