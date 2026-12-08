@@ -266,7 +266,7 @@ check('wiring: check_all đăng ký check_exercise3d', checkAll.includes('check_
 check('wiring: check_save3d EXPECTED_IDS có exercise cuối',
   checkSave.includes("'rainBarrels', 'sheetRopes', 'cold', 'fuelStations', 'survivor', 'exercise'"), '');
 check('wiring: check_save3d EXPECTED_KEYS có exercise cuối',
-  checkSave.includes("'animalCarcasses', 'dogs', 'cats', 'rainBarrels', 'sheetRopes', 'cold', 'fuelStations', 'survivor', 'exercise'"), '');
+  checkSave.includes("'animalCarcasses', 'dogs', 'cats', 'chickens', 'coops', 'rainBarrels', 'sheetRopes', 'cold', 'fuelStations', 'survivor', 'exercise'"), '');
 check('wiring: README 8 kỹ năng', readme.includes('8 kỹ năng'), '');
 check('wiring: README có mục tập thể dục', readme.includes('### Tập thể dục 3D'), '');
 
