@@ -266,6 +266,141 @@ if (hasBarrStore) {
   check('barricade: non-fresh snapshots the zone being left (replaces it)', false, 'no helpers on old code');
 }
 
+// --- Smashed windows per-zone (loop10-smashed-windows) --------------------
+// GỐC BUG: kính vỡ chỉ sống trong zombieAi.smashedWindows (Set bIdx
+// trần, resetDoors() xóa sạch mỗi lần đổi quận) — kính "lành lại"
+// khi quay về, và bIdx trần của quận khác là nhà khác. Fix: kính vỡ
+// là 1 field `smashed` trong BarricadeSave (cùng store per-zone như
+// ván chắn đợt 9) — snapshot ghi, apply đặt lại vào zombieAi, save
+// gom chung field `barricades`, save cũ không field thì kính lành
+// (không bump v5), chơi mới dọn sạch. Luật vanilla B41 không đổi:
+// zombie đập vỡ từng ván rồi mới tới kính (đã kiểm ở trên).
+if (hasBarrStore) {
+  // Entry CHỈ có kính vỡ (không ván, cửa nguyên, cửa đóng) vẫn là
+  // state — snapshot phải giữ, không thì kính lành lại khi đổi quận.
+  const smashedOnly = [
+    { bIdx: 12, doorPlanks: 0, doorPlankHp: 0, doorHp: 100, open: false, windowPlanks: 0, windowPlankHp: 0, smashed: true },
+  ];
+  let sStore = snapshotBarricadeStore([], 'hoang-cau', smashedOnly);
+  check('smashed: snapshot keeps a smashed-only entry (glass is state)', sStore.length === 1 && sStore[0].smashed === true && sStore[0].bIdx === 12, JSON.stringify(sStore));
+  sStore = snapshotBarricadeStore(sStore, 'pho_co', []);
+  check('smashed: glass stays broken after leaving the zone', barricadesForZone(sStore, 'hoang-cau').length === 1
+    && barricadesForZone(sStore, 'hoang-cau')[0]?.smashed === true, JSON.stringify(sStore));
+  check('smashed: other zone has no smashed glass after teleport', barricadesForZone(sStore, 'pho_co').length === 0, 'leaked across zones');
+  // Cùng bIdx ở quận khác là nhà khác: vỡ ở HC, lành ở PC.
+  sStore = snapshotBarricadeStore(sStore, 'pho_co', [{ bIdx: 12, doorPlanks: 0, doorPlankHp: 0, doorHp: 100, open: false, windowPlanks: 0, windowPlankHp: 0, smashed: false }]);
+  check('smashed: same bIdx in another zone is a different house (intact there)', barricadesForZone(sStore, 'pho_co').length === 0
+    && barricadesForZone(sStore, 'hoang-cau')[0]?.smashed === true, JSON.stringify(sStore));
+  // Vỡ kính + ván cửa cùng nhà: snapshot giữ cả hai, quay lại còn cả hai.
+  sStore = snapshotBarricadeStore(sStore, 'hoang-cau', [
+    { bIdx: 12, doorPlanks: 0, doorPlankHp: 0, doorHp: 100, open: false, windowPlanks: 0, windowPlankHp: 0, smashed: true },
+    { bIdx: 14, doorPlanks: 2, doorPlankHp: 30, doorHp: 100, open: false, windowPlanks: 0, windowPlankHp: 0, smashed: false },
+  ]);
+  sStore = snapshotBarricadeStore(sStore, 'pho_co', []);
+  sStore = snapshotBarricadeStore(sStore, 'hoang-cau', [
+    { bIdx: 12, doorPlanks: 0, doorPlankHp: 0, doorHp: 100, open: false, windowPlanks: 0, windowPlankHp: 0, smashed: true },
+    { bIdx: 14, doorPlanks: 2, doorPlankHp: 30, doorHp: 100, open: false, windowPlanks: 0, windowPlankHp: 0, smashed: false },
+  ]);
+  check('smashed: survives a second zone switch with planks intact', barricadesForZone(sStore, 'hoang-cau').length === 2
+    && barricadesForZone(sStore, 'hoang-cau').find((e) => e.bIdx === 12)?.smashed === true
+    && barricadesForZone(sStore, 'hoang-cau').find((e) => e.bIdx === 14)?.doorPlanks === 2, JSON.stringify(sStore));
+  // Save/load giữa chừng: JSON qua lại rồi merge — kính vỡ còn nguyên.
+  const sStore2 = mergeBarricadeSave([], JSON.parse(JSON.stringify(sStore)), 'hoang-cau');
+  check('smashed: save/load round-trip keeps smashed glass', sStore2.length === 2
+    && sStore2.find((e) => e.bIdx === 12)?.smashed === true && sStore2.find((e) => e.bIdx === 12)?.zone === 'hoang-cau', JSON.stringify(sStore2));
+  // Merge không ghi đè snapshot live: save cũ hơn nói kính lành thì live vỡ thắng.
+  const sStore3 = mergeBarricadeSave(sStore, [{ zone: 'hoang-cau', bIdx: 12, doorPlanks: 0, doorPlankHp: 0, doorHp: 100, open: false, windowPlanks: 0, windowPlankHp: 0, smashed: false }], 'hoang-cau');
+  check('smashed: merge never overwrites the live snapshot (stale intact loses)', sStore3.find((e) => e.bIdx === 12)?.smashed === true, JSON.stringify(sStore3));
+  // Entry cũ không có field `smashed` → kính lành (mặc định false).
+  const sStore4 = mergeBarricadeSave([], [{ zone: 'ga_hanoi', bIdx: 3, doorPlanks: 1, doorPlankHp: 30, doorHp: 100, open: false, windowPlanks: 0, windowPlankHp: 0 }], 'ga_hanoi');
+  check('smashed: old entry without the field loads as intact glass', sStore4.length === 1 && sStore4[0].smashed === false, JSON.stringify(sStore4));
+  // Save cũ (6 field bIdx trần) không có thông tin kính vỡ → lành.
+  const sStore5 = mergeLegacyBarricadeSave([], { barricades: [[5, 2]], windowBarricades: [[5, 1]], doorDamage: [[5, 2, 17, 80]], windowDamage: [[5, 1, 30]], openDoors: [7], brokenDoors: [9] }, 'ga_hanoi');
+  check('smashed: legacy save folds with glass intact (no smashed info in old saves)', sStore5.length === 3 && sStore5.every((e) => e.smashed === false), JSON.stringify(sStore5));
+  // Chơi mới: freshStart dọn sạch cả kính vỡ, không snapshot lại.
+  const sFresh = prepareBarricadeStoreForLoad(sStore, 'hoang-cau', smashedOnly, true);
+  check('smashed: freshStart returns an empty store (broken glass does not resurrect)', sFresh.length === 0, JSON.stringify(sFresh));
+  const sKept = prepareBarricadeStoreForLoad(sStore, 'hoang-cau', smashedOnly, false);
+  check('smashed: non-fresh snapshots the smashed glass of the zone being left', sKept.some((e) => e.zone === 'hoang-cau' && e.bIdx === 12 && e.smashed === true), JSON.stringify(sKept));
+  // AI-level: zombie đập vỡ kính, giả lập đổi quận (resetDoors xóa
+  // live view) rồi đặt lại từ store — zombie quay về KHÔNG đập lại
+  // kính đó mà đi vòng ra cửa.
+  {
+    const ai = new ZombieAi3D();
+    const hasSmash = typeof ai.applySmashedWindow === 'function'
+      && typeof ai.isWindowSmashed === 'function' && typeof ai.smashedWindowEntries === 'function';
+    check('smashed: applySmashedWindow/isWindowSmashed/smashedWindowEntries exist', hasSmash, 'smash methods missing');
+    if (hasSmash) {
+      check('smashed: fresh AI has no smashed glass', ai.isWindowSmashed(9) === false && ai.smashedWindowEntries().length === 0, 'stale glass on fresh AI');
+      ai.applySmashedWindow(9);
+      check('smashed: apply marks the glass broken', ai.isWindowSmashed(9) === true && ai.smashedWindowEntries().includes(9), JSON.stringify(ai.smashedWindowEntries()));
+      ai.applySmashedWindow(-1);
+      ai.applySmashedWindow(NaN);
+      check('smashed: apply ignores invalid bIdx', ai.smashedWindowEntries().length === 1, JSON.stringify(ai.smashedWindowEntries()));
+      ai.resetDoors();
+      check('smashed: resetDoors clears smashed glass (loadZone wipe)', ai.isWindowSmashed(9) === false && ai.smashedWindowEntries().length === 0, 'glass survived resetDoors');
+      ai.applySmashedWindow(9);
+      const worldS = {
+        playerX: 10, playerZ: 0, night: false, bleeding: false,
+        playerMoving: false, playerRunning: false, playerInVehicle: false,
+        isBlocked: (x) => x > 5,
+        doorNear: () => null,
+        doorPlanks: () => 0,
+        windowPlanks: (b) => ai.windowState(b)?.planks ?? 0,
+        doorPos: () => ({ x: 5, z: 8 }),
+        wallTarget: (x) => (x > 4 ? { bIdx: 9 } : null),
+      };
+      const zbS = { x: 0, z: 0, vx: 0, vz: 0, speed: 3.0, kind: 'walker', alive: true };
+      const evS = [];
+      const statesS = new Set();
+      let maxZ = 0;
+      for (let f = 0; f < 100; f++) {
+        const r = ai.step(0, zbS, 0.1, worldS, [zbS]);
+        zbS.x += r.dx; zbS.z += r.dz;
+        evS.push(...r.events);
+        statesS.add(r.state);
+        maxZ = Math.max(maxZ, zbS.z);
+      }
+      check('smashed: restored glass is never re-smashed (no second windowSmashed)', !evS.some((e) => e.type === 'windowSmashed'), `got ${evS.filter((e) => e.type === 'windowSmashed').length}`);
+      check('smashed: zombie never re-enters bangWindow on restored glass', !statesS.has('bangWindow'), [...statesS].join(','));
+      // Đi vòng ra cửa (5,8): z tăng rõ rệt giữa chừng; sau đó mock
+      // doorNear() luôn null nên nó quay lại tường — chỉ đo đỉnh z.
+      check('smashed: zombie detours toward the door (max z > 1)', maxZ > 1, `maxZ=${maxZ.toFixed(1)}`);
+    } else {
+      check('smashed: fresh AI has no smashed glass', false, 'no smash methods on old code');
+      check('smashed: apply marks the glass broken', false, 'no smash methods on old code');
+      check('smashed: apply ignores invalid bIdx', false, 'no smash methods on old code');
+      check('smashed: resetDoors clears smashed glass (loadZone wipe)', false, 'no smash methods on old code');
+      check('smashed: restored glass is never re-smashed (no second windowSmashed)', false, 'no smash methods on old code');
+      check('smashed: zombie never re-enters bangWindow on restored glass', false, 'no smash methods on old code');
+      check('smashed: zombie detours toward the door (max z > 1)', false, 'no smash methods on old code');
+    }
+  }
+} else {
+  check('smashed: snapshot keeps a smashed-only entry (glass is state)', false, 'no helpers on old code');
+  check('smashed: glass stays broken after leaving the zone', false, 'no helpers on old code');
+  check('smashed: other zone has no smashed glass after teleport', false, 'no helpers on old code');
+  check('smashed: same bIdx in another zone is a different house (intact there)', false, 'no helpers on old code');
+  check('smashed: survives a second zone switch with planks intact', false, 'no helpers on old code');
+  check('smashed: save/load round-trip keeps smashed glass', false, 'no helpers on old code');
+  check('smashed: merge never overwrites the live snapshot (stale intact loses)', false, 'no helpers on old code');
+  check('smashed: old entry without the field loads as intact glass', false, 'no helpers on old code');
+  check('smashed: legacy save folds with glass intact (no smashed info in old saves)', false, 'no helpers on old code');
+  check('smashed: freshStart returns an empty store (broken glass does not resurrect)', false, 'no helpers on old code');
+  check('smashed: non-fresh snapshots the smashed glass of the zone being left', false, 'no helpers on old code');
+  check('smashed: applySmashedWindow/isWindowSmashed/smashedWindowEntries exist', false, 'no helpers on old code');
+  check('smashed: fresh AI has no smashed glass', false, 'no helpers on old code');
+  check('smashed: apply marks the glass broken', false, 'no helpers on old code');
+  check('smashed: apply ignores invalid bIdx', false, 'no helpers on old code');
+  check('smashed: resetDoors clears smashed glass (loadZone wipe)', false, 'no helpers on old code');
+  check('smashed: restored glass is never re-smashed (no second windowSmashed)', false, 'no helpers on old code');
+  check('smashed: zombie never re-enters bangWindow on restored glass', false, 'no helpers on old code');
+  check('smashed: zombie detours to the door instead (heads +z)', false, 'no helpers on old code');
+}
+check('main3d: liveBarricades collects smashed glass from zombieAi', /for \(const k of zombieAi\.smashedWindowEntries\(\)\) bIdxs\.add\(k\);/.test(mainSrc) && /smashed: zombieAi\.isWindowSmashed\(bIdx\)/.test(mainSrc), 'liveBarricades misses smashed glass');
+check('main3d: applyBarricadesForZone restores smashed glass into zombieAi', /if \(e\.smashed\) zombieAi\.applySmashedWindow\(e\.bIdx\);/.test(mainSrc), 'no smashed re-apply');
+check('main3d: save still serialises barricades as one per-zone field (smashed rides along)', /barricades: barricadeStore,/.test(mainSrc), 'barricade save field missing');
+
 // --- Zombie AI: apply per-zone door/window state (loop9) -------------------
 // Cửa zombie đập dở (doorHp < 100, chưa có ván) cũng phải sống qua đổi
 // quận — AI map là live view của quận hiện tại, store mới là truth.

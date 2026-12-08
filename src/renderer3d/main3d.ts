@@ -755,7 +755,10 @@ function liveWalls(): { x: number; z: number; yaw: number }[] {
 // --- Placed barricades / door state, per zone (loop9-barricade-zone) --------
 // Plain-data store (see build3d.ts), mẫu loop3-gen-vanish như máy phát /
 // tường gỗ: ván chắn cửa + ván cửa sổ + HP ván đang đập dở + HP cửa +
-// cửa mở/vỡ đều key theo `bIdx` trần trong interiorMgr/zombieAi, mà
+// cửa mở/vỡ + KÍNH VỠ (loop10-smashed-windows: `smashed` trong
+// BarricadeSave — trước đó kính vỡ chỉ sống trong zombieAi
+// smashedWindows, resetDoors() xóa mỗi lần đổi quận) đều key theo
+// `bIdx` trần trong interiorMgr/zombieAi, mà
 // `bIdx` đổi theo map mỗi quận — loadZone reset() xóa sạch mỗi lần
 // đổi quận, đường portal/teleport không khôi phục lại, autosave sau
 // đó ghi đè save bằng danh sách trống. Store này — một entry/nhà có
@@ -780,6 +783,10 @@ function liveBarricades(): BarricadeLive[] {
   for (const k of interiorMgr.brokenDoors) bIdxs.add(k);
   for (const [k, d] of zombieAi.doorEntries()) if (d.planks > 0 || d.doorHp < ZAI.doorHp) bIdxs.add(k);
   for (const [k, w] of zombieAi.windowEntries()) if (w.planks > 0) bIdxs.add(k);
+  // loop10-smashed-windows: kính vỡ chỉ sống trong zombieAi
+  // (smashedWindows) — không ghi vào đây thì snapshot bỏ qua, kính
+  // "lành lại" khi đổi quận rồi quay về.
+  for (const k of zombieAi.smashedWindowEntries()) bIdxs.add(k);
   const out: BarricadeLive[] = [];
   for (const bIdx of bIdxs) {
     const d = zombieAi.doorState(bIdx);
@@ -795,6 +802,7 @@ function liveBarricades(): BarricadeLive[] {
       open: interiorMgr.openDoors.has(bIdx) || broken,
       windowPlanks,
       windowPlankHp: windowPlanks > 0 ? (w?.plankHp ?? ZAI.plankHp) : 0,
+      smashed: zombieAi.isWindowSmashed(bIdx),
     });
   }
   return out;
@@ -811,6 +819,10 @@ function applyBarricadesForZone(entries: BarricadeSave[]): void {
     if (e.doorHp <= 0) { interiorMgr.brokenDoors.add(e.bIdx); interiorMgr.openDoors.add(e.bIdx); }
     if (e.doorPlanks > 0 || e.doorHp < ZAI.doorHp) zombieAi.applyDoorState(e.bIdx, e.doorPlanks, e.doorPlankHp, e.doorHp);
     if (e.windowPlanks > 0) zombieAi.applyWindowState(e.bIdx, e.windowPlanks, e.windowPlankHp);
+    // loop10-smashed-windows: kính vỡ phải đặt lại vào zombieAi,
+    // không thì zombie đập lại từ đầu khi quay về quận này (và
+    // resetDoors() ở loadZone đã xóa nó khỏi live view).
+    if (e.smashed) zombieAi.applySmashedWindow(e.bIdx);
   }
 }
 
@@ -2094,7 +2106,8 @@ function saveGame(silent = true): void {
       savedAt: Date.now(), mapFp: MAP_FINGERPRINT,
       x: +player.x.toFixed(2), z: +player.z.toFixed(2), yaw: +player.yaw.toFixed(2),
       // loop9-barricade-zone: ván chắn cửa/cửa sổ + HP ván + HP cửa +
-      // cửa mở/vỡ, PER-ZONE (BarricadeSave[], mọi quận — xem build3d).
+      // cửa mở/vỡ + KÍNH VỠ (loop10, `smashed`), PER-ZONE
+      // (BarricadeSave[], mọi quận — xem build3d).
       // Ghi đè 6 field bIdx trần cũ (openDoors / barricades [[bIdx,
       // planks]] / windowBarricades / brokenDoors / doorDamage /
       // windowDamage): bIdx trần của quận khác là nhà khác, và
@@ -5171,6 +5184,8 @@ async function startNewCharacterRun(): Promise<void> {
   // broken doors anywhere (cùng mẫu máy phát/tường — loadZone
   // freshStart=true cũng bỏ qua snapshot nên ván chắn LIVE của nhân
   // vật cũ không hồi sinh lại).
+  // loop10-smashed-windows: kính vỡ nằm trong cùng store nên cũng
+  // sạch theo — nhân vật mới bắt đầu với mọi kính còn nguyên.
   barricadeStore = [];
   // loop4-forage: fresh character, no traps anywhere.
   forageTraps = [];

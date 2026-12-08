@@ -326,6 +326,27 @@ export class ZombieAi3D {
     });
   }
 
+  /** Kính nhà bIdx đã vỡ chưa (live view của quận hiện tại). */
+  isWindowSmashed(bIdx: number): boolean {
+    return this.smashedWindows.has(bIdx);
+  }
+
+  /** Mọi nhà có kính vỡ trong quận hiện tại (cho snapshot
+   *  per-zone ở main3d — như doorEntries/windowEntries). */
+  smashedWindowEntries(): number[] {
+    return [...this.smashedWindows];
+  }
+
+  /** Đặt lại 1 kính vỡ theo store per-zone (loop10): loadZone đặt
+   *  lại đúng quận đang vào sau resetDoors() — như applyDoorState /
+   *  applyWindowState. Kính vỡ rồi thì zombie không đập lại nữa
+   *  (step kiểm `!smashedWindows.has(...)` trước khi vào
+   *  bangWindow) mà đi vòng ra cửa. */
+  applySmashedWindow(bIdx: number): void {
+    if (!Number.isFinite(bIdx) || (bIdx as number) < 0) return;
+    this.smashedWindows.add(Math.floor(bIdx as number));
+  }
+
   /** Mọi trạng thái cửa AI hiện tại (cho snapshot per-zone ở main3d:
    *  cả cửa zombie đập dở chưa có ván — doorHp < 100 — cũng phải
    *  sống qua đổi quận, không chỉ cửa có ván). */

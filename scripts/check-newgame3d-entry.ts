@@ -1,7 +1,7 @@
 // Entry point for the new-game-reset node self-check: re-exports only
 // what check_newgame3d.mjs needs (kept separate so the other checks
 // don't pay for bundling three.js).
-export { prepareGeneratorStoreForLoad } from '../src/renderer3d/newgame3d';
+export { prepareGeneratorStoreForLoad, prepareBarricadeStoreForLoad } from '../src/renderer3d/newgame3d';
 export {
   GENERATOR3D, generatorsForZone, mergeGeneratorSave,
   snapshotGeneratorStore,
