@@ -115,6 +115,10 @@ export const MARKET_STOCK_RULES: Record<string, { min: number; max: number; step
   ammo9: { min: 5, max: 10, step: 5 },
   coffee: { min: 2, max: 4, step: 1 },
   battery: { min: 1, max: 3, step: 1 },
+  // Đợt 5-chicken: chợ phiên bán trứng tươi + thỉnh thoảng 1 con
+  // gà sống (nguồn gà thứ ba, sau thuần gà hoang + thương nhân).
+  egg: { min: 2, max: 6, step: 1 },
+  live_chicken: { min: 0, max: 1, step: 1 },
 };
 
 /** Roll kho hàng của tuần chợ `weekKey` — xác định, không

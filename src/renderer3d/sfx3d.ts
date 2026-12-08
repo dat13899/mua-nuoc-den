@@ -123,6 +123,27 @@ export function playMeow(): void {
   osc.stop(now + 0.36);
 }
 
+export function playCluck(): void {
+  const c = getCtx();
+  if (!c) return;
+  const now = c.currentTime;
+  // Cục tác: 2 nốt ngắn 500→350Hz (giọng gà, khác meo meo sine lên
+  // cao của mèo) — 1 lần cục tác = 2 tiếng "cục-tác".
+  for (let i = 0; i < 2; i++) {
+    const t = now + i * 0.16;
+    const osc = c.createOscillator();
+    const g = c.createGain();
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(500, t);
+    osc.frequency.exponentialRampToValueAtTime(350, t + 0.12);
+    g.gain.setValueAtTime(0.05, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.13);
+    osc.connect(g).connect(c.destination);
+    osc.start(t);
+    osc.stop(t + 0.14);
+  }
+}
+
 export function playHurt(): void {
   const c = getCtx();
   if (!c) return;

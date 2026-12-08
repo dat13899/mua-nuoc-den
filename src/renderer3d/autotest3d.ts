@@ -86,6 +86,7 @@ export const AUTOTEST_NAMES = [
   'skillbooks',
   'market',
   'boilwater',
+  'chicken',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -222,6 +223,8 @@ export interface AutotestHost {
   modalCook: HTMLElement;
   modalDog: HTMLElement;
   modalCat: HTMLElement;
+  modalChicken: HTMLElement;
+  modalCoop: HTMLElement;
   modalTrader: HTMLElement;
   promptEl: HTMLElement;
   toastWrap: HTMLElement;
@@ -1447,6 +1450,155 @@ export class Autotest3D {
     if (c.tamed) return atFail('tua 17 giờ game (đói 100 − 102) mà mèo thuần vẫn chưa bỏ đi');
     if (!/bỏ đi vì đói/.test(leaveToast) && !this.sim.cats.includes(c)) return atFail(`mèo bỏ đi mà không có toast báo (toast: "${leaveToast}")`);
     return atOk(`thuần sau ${feeds} lần cho ăn Cá tươi, đi theo (${distBefore.toFixed(1)}m → ${distAfter.toFixed(1)}m), modal Máu 20/20, kêu meo meo báo zombie 5m (không kéo zombie), theo qua Phố Cổ, đói 0 bỏ đi`);
+  }
+
+  /** Đợt 5 — nuôi gà lấy trứng: thuần gà hoang bằng Gạo, modal gà,
+   *  cục tác báo zombie (kéo zombie 10m), chế chuồng [C] + đặt [E],
+   *  gà tự vào chuồng, đổ gạo/nước qua modal chuồng, tua 3 ngày →
+   *  gà mái đẻ trứng, thu trứng [E], thịt gà lấy thịt. */
+  async autotestChicken(): Promise<AutotestOutcome> {
+    this.h.addItem('rice', 10);
+    // Dời NPC / thương nhân / người nhờ giúp / CHÓ / MÈO ra xa để [E]
+    // không bị cướp (chó 15, mèo 16 cao hơn gà 17).
+    for (const n of this.sim.worldMgr.npcs) { n.x += 500; n.z += 500; }
+    for (const d of this.sim.dogs) { d.x += 500; d.z += 500; }
+    for (const cc of this.sim.cats) { cc.x += 500; cc.z += 500; }
+    if (this.h.traderAnchor) { this.h.traderAnchor.x += 500; this.h.traderAnchor.z += 500; }
+    if (this.h.questAnchor) { this.h.questAnchor.x += 500; this.h.questAnchor.z += 500; }
+    if (this.h.escapeAnchor) { this.h.escapeAnchor.x += 500; this.h.escapeAnchor.z += 500; }
+    const c = this.sim.chickens.find((cc) => !cc.tamed && cc.alive && (cc.zone ?? this.h.state.zoneSlug) === this.h.state.zoneSlug);
+    if (!c) return atFail('không có gà hoang nào trong quận để test (ensureChickensForZone phải spawn 3/quận)');
+    await this.autotestTeleport(this.h.state.zoneSlug, c.x + 1.5, c.z, 'gà hoang');
+    await this.autotestFrames(3);
+    const p0 = this.autotestPrompt();
+    if (!/thuần hóa|Gà hoang/.test(p0)) return atFail(`đứng sát gà hoang mà prompt là "${p0}" (mong đợi thuần hóa)`);
+    // Cho ăn bằng đúng phím E cho tới khi thuần (tối đa 12 lần: 1
+    // vòng 4 lần là 100% thuần ở lần thứ 4). Gà hoang bỏ chạy khi
+    // người lại gần 3m (4 m/s) — đứng yên chờ thì gà chạy khỏi tầm
+    // [E] 2,8m sau 1–2 lần cho ăn, nên mỗi lần dịch thẳng tới cạnh
+    // gà rồi bấm [E] ngay trong cùng tick (không chờ frame).
+    let feeds = 0;
+    while (!c.tamed && feeds < 12) {
+      if (this.h.countItem('rice') < 1) this.h.addItem('rice', 5);
+      this.sim.player.x = c.x + 1.5;
+      this.sim.player.z = c.z;
+      this.h.playerGroup.position.set(this.sim.player.x, 0, this.sim.player.z);
+      this.h.tryInteractE();
+      await this.autotestFrames(2);
+      feeds++;
+    }
+    if (!c.tamed) return atFail(`cho ăn ${feeds} lần Gạo mà gà vẫn chưa thuần (tỉ lệ 40/60/80/100% mỗi vòng 4 lần)`);
+    // Ép gà mái trưởng thành để test đẻ trứng (giới tính ngẫu nhiên
+    // 50/50 ngoài đời — test cần gà mái chắc chắn).
+    c.sex = 'hen';
+    c.ageDays = 100;
+    c.ageLastDay = this.h.state.day;
+    c.hunger = 100;
+    c.thirst = 100;
+    // Modal gà: Máu 10/10.
+    await this.autotestTeleport(this.h.state.zoneSlug, c.x + 1.5, c.z, 'gà thuần');
+    this.h.tryInteractE();
+    await this.autotestFrames(2);
+    if (this.h.modalChicken.style.display !== 'flex') return atFail(`bấm E cạnh gà thuần mà modal gà không mở (toast: "${this.autotestLastToast()}")`);
+    if (!/Máu 10\/10/.test(this.h.modalChicken.textContent ?? '')) { this.h.closeAllModals(); return atFail('modal gà mở nhưng không hiện Máu 10/10'); }
+    this.h.closeAllModals();
+    // Cục tác: đặt 1 zombie test cách gà 5m, lái tickChickens —
+    // toast phải có "cục tác" (25% mỗi lần thử, reset cooldown để
+    // thử lại; 20 lần ≈ 99,7% có ít nhất 1 lần).
+    const zb: SimZombie = { x: c.x + 5, z: c.z, vx: 0, vz: 0, hp: 70, maxHp: 70, speed: 3.0, kind: 'walker', scale: 1.0, alive: true, hitFlash: 0, atkCd: 0, phase: Math.random() * Math.PI * 2 };
+    this.sim.zombies.push(zb);
+    this.sim.zombieIndex.insert(this.sim.zombies.length - 1, zb.x, zb.z); // S3
+    let clucked = false;
+    for (let i = 0; i < 20 && !clucked; i++) {
+      c.cluckCd = 0;
+      this.h.worldSim.tickChickens(0.05, 0);
+      clucked = /cục tác/.test(this.autotestLastToast());
+    }
+    const zi = this.sim.zombies.indexOf(zb);
+    if (zi >= 0) this.sim.zombies.splice(zi, 1);
+    if (!clucked) return atFail('zombie trong 5m mà gà không cục tác sau 20 lần thử (25% mỗi lần)');
+    // Chế chuồng [C] bằng đúng nút chế tạo (cần Chế tạo 2 — nhân vật
+    // mới bắt đầu ở cấp 1 nên test nâng cấp trước). Túi khởi đầu
+    // 6,25 kg / trần 12 kg: vật liệu chuồng (6 ván + 6 đinh = 7,2 kg)
+    // không vừa túi đang mang Gạo thừa — người chơi thật phải dọn
+    // túi trước (bỏ đồ hộp/nước/đạn/Gạo thừa: giải phóng đúng
+    // 2,0 kg + Gạo thừa, chừa 7,75 kg > 7,2 kg cần).
+    this.h.deep.skills.crafting.level = 2;
+    this.h.removeItem('canned_food', 1);
+    this.h.removeItem('water_bottle', 1);
+    this.h.removeItem('ammo9', 30);
+    this.h.removeItem('rice', this.h.countItem('rice'));
+    this.h.addItem('plank', 6);
+    this.h.addItem('nails', 6);
+    if (!await this.autotestCraft('chicken_coop')) return atFail(`không chế được Chuồng gà (ván ${this.h.countItem('plank')}/6, đinh ${this.h.countItem('nails')}/6, Chế tạo ${this.h.deep.skills.crafting.level}, túi ${this.h.totalWeight().toFixed(1)}/${this.h.state.maxWeight} kg)`);
+    if (this.h.countItem('chicken_coop') < 1) return atFail('chế xong mà túi không có Chuồng gà');
+    // Đặt chuồng [E] — đứng cách gà > 2,8m để entry chuồng (86)
+    // không bị entry gà (17) cướp [E].
+    const spot = this.h.debug.debugFindWalkable(this.sim.currentMap!, c.x + 5, c.z) ?? { x: c.x + 5, z: c.z };
+    await this.autotestTeleport(this.h.state.zoneSlug, spot.x, spot.z, 'đặt chuồng');
+    await this.autotestFrames(2);
+    const p1 = this.autotestPrompt();
+    if (!/Đặt chuồng gà/.test(p1)) return atFail(`cầm chuồng mà prompt là "${p1}" (mong đợi đặt chuồng)`);
+    this.h.tryInteractE();
+    await this.autotestFrames(2);
+    const coop = this.sim.coops.find((k) => (k.zone ?? this.h.state.zoneSlug) === this.h.state.zoneSlug);
+    if (!coop) return atFail('bấm E mà chuồng không đặt xuống');
+    // Cho gà vào chuồng: dịch gà tới cạnh chuồng, tua 1 giờ → hourly
+    // tick tự gán gà vào chuồng (8m).
+    c.x = coop.x + 1; c.z = coop.z;
+    this.h.debug.advanceClockNatural(60);
+    if (c.coopId !== coop.id) return atFail(`gà thuần đứng cạnh chuồng 1 giờ mà không vào chuồng (coopId=${c.coopId})`);
+    // Đổ đầy máng ăn + máng nước qua modal chuồng, tua 3 ngày → gà
+    // mái đẻ trứng (90%/ngày, 3 ngày ≈ 99,9% có ít nhất 1 trứng).
+    // Mỗi ngày mở lại modal (gà dịch ra xa để [E] không bị entry gà
+    // 17 cướp) rồi đổ đầy máng trước khi tua. Gà ăn tối đa 0,05 kg
+    // Gạo/giờ (~1,2 kg/ngày) nên mỗi ngày chỉ cần 5 Gạo + 2 nước —
+    // người chơi thật cũng đi nhiều chuyến thay vì vác 30 Gạo một lúc.
+    for (let day = 0; day < 3; day++) {
+      this.h.addItem('rice', 5);
+      this.h.addItem('water_bottle', 2);
+      c.x = coop.x + 5; c.z = coop.z + 5;
+      await this.autotestTeleport(this.h.state.zoneSlug, coop.x + 1.5, coop.z, 'chuồng gà');
+      this.h.tryInteractE();
+      await this.autotestFrames(2);
+      if (this.h.modalCoop.style.display !== 'flex') return atFail(`bấm E cạnh chuồng mà modal chuồng không mở (toast: "${this.autotestLastToast()}")`);
+      const feedBtn = document.getElementById('btn-coop-feed') as HTMLButtonElement | null;
+      const waterBtn = document.getElementById('btn-coop-water') as HTMLButtonElement | null;
+      if (!feedBtn || !waterBtn) { this.h.closeAllModals(); return atFail('modal chuồng mở nhưng thiếu nút đổ gạo/nước'); }
+      for (let i = 0; i < 5; i++) feedBtn.click();
+      for (let i = 0; i < 2; i++) waterBtn.click();
+      this.h.closeAllModals();
+      this.h.debug.advanceClockNatural(24 * 60);
+      if (!c.alive) return atFail(`gà chết trong lúc tua ${day + 1} ngày (đói ${Math.round(c.hunger)}, khát ${Math.round(c.thirst)})`);
+    }
+    if (coop.eggs < 1) return atFail(`tua 3 ngày (máng đầy) mà chuồng không có trứng nào (gà mái 100 ngày tuổi, Đói ${Math.round(c.hunger)}, Khát ${Math.round(c.thirst)})`);
+    // Thu trứng: mở modal chuồng, bấm nút thu trứng thật.
+    c.x = coop.x + 5; c.z = coop.z + 5;
+    await this.autotestTeleport(this.h.state.zoneSlug, coop.x + 1.5, coop.z, 'chuồng gà');
+    this.h.tryInteractE();
+    await this.autotestFrames(2);
+    if (this.h.modalCoop.style.display !== 'flex') return atFail('bấm E cạnh chuồng mà modal chuồng không mở để thu trứng');
+    const eggsBefore = this.h.countItem('egg');
+    const eggsBtn = document.getElementById('btn-coop-eggs') as HTMLButtonElement | null;
+    if (!eggsBtn) { this.h.closeAllModals(); return atFail('modal chuồng mở nhưng thiếu nút thu trứng'); }
+    eggsBtn.click();
+    await this.autotestFrames(2);
+    this.h.closeAllModals();
+    if (this.h.countItem('egg') <= eggsBefore) return atFail(`bấm thu trứng mà túi không thêm trứng nào (trước ${eggsBefore}, chuồng còn ${coop.eggs})`);
+    // Thịt gà: mở modal gà, bấm nút thịt — gà mái trưởng thành cho 2 Thịt gà.
+    const meatBefore = this.h.countItem('raw_meat');
+    await this.autotestTeleport(this.h.state.zoneSlug, c.x + 1.5, c.z, 'gà thuần');
+    this.h.tryInteractE();
+    await this.autotestFrames(2);
+    if (this.h.modalChicken.style.display !== 'flex') return atFail('bấm E cạnh gà thuần mà modal gà không mở để thịt');
+    const butcherBtn = document.getElementById('btn-chicken-butcher') as HTMLButtonElement | null;
+    if (!butcherBtn) { this.h.closeAllModals(); return atFail('modal gà mở nhưng thiếu nút thịt gà'); }
+    butcherBtn.click();
+    await this.autotestFrames(2);
+    this.h.closeAllModals();
+    if (c.alive) return atFail('bấm thịt gà mà gà vẫn còn sống');
+    if (this.h.countItem('raw_meat') < meatBefore + 2) return atFail(`thịt gà mái trưởng thành mà chỉ được ${this.h.countItem('raw_meat') - meatBefore} Thịt gà (mong đợi 2)`);
+    return atOk(`thuần sau ${feeds} lần cho ăn Gạo, modal Máu 10/10, cục tác báo zombie 5m, chế + đặt chuồng [C]/[E], gà tự vào chuồng, tua 3 ngày đẻ trứng, thu trứng [E], thịt gà lấy 2 Thịt gà`);
   }
 
   /** Pillar A1: rig khớp + zombie 3 phần + lén lút [Ctrl] (toggle).
@@ -2722,6 +2874,7 @@ export class Autotest3D {
     skillbooks: () => this.autotestSkillBooks(),
     market: () => this.autotestMarket(),
     boilwater: () => this.autotestBoilwater(),
+    chicken: () => this.autotestChicken(),
   };
 
   async runAutotest(param: string): Promise<void> {

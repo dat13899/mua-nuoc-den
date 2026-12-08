@@ -15,6 +15,7 @@ import type { GameMap } from '../mapData';
 import type { Combat3D } from './combat3d';
 import type { DogState } from './dog3d';
 import type { CatState } from './cat3d';
+import type { ChickenState3D, CoopState3D } from './chicken3d';
 import type { Plot3D } from './farming3d';
 import type { Trap3D } from './forage3d';
 import type { Inventory3D } from './inventory3d';
@@ -75,6 +76,11 @@ export interface Sim {
   readonly dogs: DogState[];
   /** Mèo (thuần + hoang) trong thế giới. */
   readonly cats: CatState[];
+  /** Gà (thuần + hoang) trong thế giới — gà thuần KHÔNG đi theo
+   *  qua quận (ở lại chuồng/quận của nó, khác chó/mèo). */
+  readonly chickens: ChickenState3D[];
+  /** Chuồng gà đã đặt (theo quận). */
+  readonly coops: CoopState3D[];
   /** Luống rau theo quận. */
   readonly farmPlots: Plot3D[];
   /** Bẫy theo quận. */
@@ -118,8 +124,13 @@ export interface Sim {
   barrelVersion: number;
   dogVersion: number;
   catVersion: number;
+  chickenVersion: number;
   /** Chó đang mở modal (null khi không mở). */
   activeDog: DogState | null;
   /** Mèo đang mở modal (null khi không mở). */
   activeCat: CatState | null;
+  /** Gà đang mở modal (null khi không mở). */
+  activeChicken: ChickenState3D | null;
+  /** Chuồng đang mở modal (null khi không mở). */
+  activeCoop: CoopState3D | null;
 }

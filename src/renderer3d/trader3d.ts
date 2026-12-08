@@ -91,6 +91,10 @@ export const TRADER_STOCK_RULES: Record<string, { min: number; max: number; step
   // nguyên liệu món Hà Nội khi bếp nhà dân đã lục hết.
   bread: { min: 1, max: 2, step: 1 },
   rice_noodles: { min: 1, max: 2, step: 1 },
+  // Đợt 5-chicken: gà sống — thương nhân thỉnh thoảng mang theo 1
+  // con gà sống để bán (cách lấy gà mái/trống nhanh nhất nếu không
+  // thuần được gà hoang); trứng thì chợ phiên bán (market3d).
+  live_chicken: { min: 0, max: 1, step: 1 },
 };
 
 export interface TraderStockEntry {
@@ -141,6 +145,10 @@ export const TRADER_VALUE: Record<string, number> = {
   // feat-hanoifood: hàng chợ theo thang đồ khô (mì 8, gạo 10).
   bread: 8,
   rice_noodles: 8,
+  // Đợt 5-chicken: gà sống là tài sản đẻ trứng (40 ≈ 3 đồ hộp —
+  // đắt vì mua 1 lần đẻ cả năm); trứng rẻ (6, ngang rau củ).
+  egg: 6,
+  live_chicken: 40,
   // Hàng thương nhân nhận làm tiền barter:
   canned_food: 15,
   beer: 10,

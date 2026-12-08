@@ -250,7 +250,7 @@ check('mix: không mưa thêm -> giữ nguyên', m.mixRainTaint(50, 80, 0) === 8
   check('cook: có công thức boil_water 1 dirty_water -> water_bottle, 10 phút, +15 XP',
     boil !== undefined && JSON.stringify(boil.needs) === JSON.stringify(['dirty_water'])
     && boil.makes === 'water_bottle' && boil.minutes === 10 && boil.xp === 15, JSON.stringify(boil));
-  check('cook: tổng 11 công thức nấu', m.COOK_RECIPES_3D.length === 11, String(m.COOK_RECIPES_3D.length));
+  check('cook: tổng 12 công thức nấu', m.COOK_RECIPES_3D.length === 12, String(m.COOK_RECIPES_3D.length));
   const bag = new Map([['dirty_water', 1]]);
   check('cook: canCook với 1 chai bẩn', boil !== undefined && m.canCook3D(boil, (id) => bag.get(id) ?? 0), '');
   check('cook: canCook không chai bẩn -> không nấu được', boil !== undefined && !m.canCook3D(boil, () => 0), '');
@@ -396,11 +396,11 @@ check('wiring: worldSim3d lão hóa taint cả khi không mưa', simSrc.includes
 check('wiring: interact3d InteractCtx có boilWater host', interactSrc.includes('boilWater?: BoilWaterInteractHost'), '');
 check('wiring: check_all đăng ký check_boilwater3d', checkAll.includes('check_boilwater3d.mjs'), '');
 check('wiring: check_cooking3d pin 11 công thức', checkCooking.includes('11'), '');
-check('wiring: check_content3d pin 88 món', checkContent.includes('128'), '');
+check('wiring: check_content3d pin 132 món', checkContent.includes('132'), '');
 check('wiring: check_autotest3d pin 26 test', checkAutotest.includes('26'), '');
 check('wiring: check_build3d có barrel-fill 84 + scoop-water 99', checkBuild.includes("['barrel-fill', 84]") && checkBuild.includes("['scoop-water', 99]"), '');
 check('wiring: check_prompt3d có barrel-fill 84 + scoop-water 99', checkPrompt.includes("['barrel-fill', 84]") && checkPrompt.includes("['scoop-water', 99]"), '');
-check('wiring: README 88 món + mục đun sôi nước', readme.includes('128 món') && readme.includes('đun sôi nước'), '');
+check('wiring: README 88 món + mục đun sôi nước', readme.includes('132 món') && readme.includes('đun sôi nước'), '');
 
 console.log(`\nboilwater3d: ${total - fail}/${total} checks passed, ${fail} failed`);
 if (fail > 0) process.exit(1);

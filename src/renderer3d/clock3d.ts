@@ -13,6 +13,7 @@ import type { HeliHourlyHost } from './world3d';
 import type { EscapeHourlyHost } from './escape3d';
 import type { DogHourlyHost } from './dog3d';
 import type { CatHourlyHost } from './cat3d';
+import type { ChickenHourlyHost } from './chicken3d';
 import type { RadioHourlyHost } from './radio3d';
 import type { ZombiePopHourlyHost } from './zombiePop3d';
 import type { PowerHourlyHost } from './power3d';
@@ -52,6 +53,8 @@ export interface HourlyCtx {
   dog?: DogHourlyHost;
   /** Block 6b: mèo thuần đói (cat3d) — ngay sau chó. */
   cat?: CatHourlyHost;
+  /** Block 6c: gà thuần đói/khát/đẻ/bệnh (chicken3d) — ngay sau mèo. */
+  chicken?: ChickenHourlyHost;
   /** Block 7: radio + quest/escape broadcast (radio3d). */
   radio?: RadioHourlyHost;
   /** Block 8 (S9): di cư + hồi sinh meta (zombiePop3d). */

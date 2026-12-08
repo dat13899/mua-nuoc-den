@@ -214,6 +214,10 @@ export function barterUnitValue(id: string, kind: string, weight: number): numbe
     noodles: 10,
     fish: 9,
     raw_meat: 8,
+    // Đợt 5-chicken: trứng rẻ (6, ngang rau củ); gà sống là tài sản
+    // đẻ trứng nên đắt (40 ≈ 3 đồ hộp).
+    egg: 6,
+    live_chicken: 40,
     cabbage: 8,
     carrot: 7,
     potato: 7,

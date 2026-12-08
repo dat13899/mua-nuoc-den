@@ -53,7 +53,7 @@ check('main3d: bread eat branch exists (fresh +18/+2)',
 check('main3d: hot broth warms you on eat (dish.warm -> deep.tempC)',
   main3d.includes('if (dish.warm) deep.tempC = Math.min(37.8, deep.tempC + dish.warm)'), 'no warm apply');
 check('main3d: cook modal lists the bread spoil time', main3d.includes('bánh mì sau 3 ngày'), 'no spoil note');
-check('README: 128 món (124 + 4 Hanoi)', readme.includes('128 món') && readme.includes('4 món Hà Nội'), 'README not updated');
+check('README: 132 món (128 + 4 Hanoi)', readme.includes('132 món') && readme.includes('4 món Hà Nội'), 'README not updated');
 
 // --- 1. Bundle ---------------------------------------------------------------
 const outDir = tmpdir();
@@ -74,7 +74,7 @@ const {
 
 // --- 2. Công thức: 5 món Hà Nội, đúng nguyên liệu ----------------------------
 const byId = (id) => COOK_RECIPES_3D.find((r) => r.id === id);
-check('recipes: 11 total (5 old + 5 Hanoi + 1 boil)', COOK_RECIPES_3D.length === 11, COOK_RECIPES_3D.map((r) => r.id).join());
+check('recipes: 12 total (5 old + 5 Hanoi + 1 boil + 1 boiled egg)', COOK_RECIPES_3D.length === 12, COOK_RECIPES_3D.map((r) => r.id).join());
 check('recipes: every Hanoi dish takes 10 game-minutes',
   ['pho_ga', 'bun_cha', 'banh_mi', 'com_rang', 'canh_chua'].every((id) => byId(id).minutes === 10), '');
 check('recipes: pho_ga = meat + rice noodles + herbs + water, xp 50',
