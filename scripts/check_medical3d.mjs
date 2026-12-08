@@ -314,7 +314,7 @@ check('knox odds: scratch 7% / laceration 25% / bite 100%',
   };
   const dayFn = sliceBetween(main3d, 'function debugSetDay', 'function debugSetWeather');
   const timeFn = sliceBetween(main3d, 'function debugSetTime', 'function debugFindWalkable');
-  const advFn = sliceBetween(main3d, 'function advanceMedical', 'let inventory');
+  const advFn = sliceBetween(main3d, 'function advanceMedical', 'const inventoryHost'); // S10a: `let inventory` đã dời vào inventory3d.ts, neo cuối mới là host nối inventory
   check('wiring: debugSetDay ticks medical by the jumped delta',
     dayFn.includes('advanceMedical(nowAbsMin() - prevAbs)'), dayFn.slice(0, 120));
   check('wiring: debugSetTime ticks medical by the jumped delta (forward only)',

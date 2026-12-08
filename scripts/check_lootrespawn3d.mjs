@@ -324,7 +324,7 @@ check('wiring: README no longer claims 3D has no loot respawn',
 // chừa lại đồ — save giữ roll thừa thì assert "tủ đã lục hết"
 // flake theo roll. Dọn túi là setup test, không đổi luật nặng túi.
 check('wiring: autotestLootRespawn empties the bag first so take-all really takes all',
-  sliceBetween(main3d, 'async function autotestLootRespawn', 'tryInteractE();').includes('inventory = [];'), '');
+  sliceBetween(main3d, 'async function autotestLootRespawn', 'tryInteractE();').includes('inv.clear();'), '');
 
 console.log(fail === 0 ? `ALL OK (${total} checks)` : `${fail} FAILURES (${total} checks)`);
 process.exit(fail === 0 ? 0 : 1);
