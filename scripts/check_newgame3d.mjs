@@ -48,7 +48,7 @@ if (typeof m.prepareGeneratorStoreForLoad !== 'function' || typeof m.freshMedica
   process.exit(1);
 }
 const {
-  prepareGeneratorStoreForLoad,
+  prepareGeneratorStoreForLoad, prepareBarricadeStoreForLoad,
   mergeGeneratorSave, snapshotGeneratorStore,
   freshMedical3d, createDeepSurvival,
   deserializeRadio, freshRadio3d, serializeRadio,
@@ -153,6 +153,19 @@ const crateSaved = [{ id: 1, x: 7, z: 8, zone: 'hoang-cau', day: 3, area: 'Hoàn
 const crateBack = mergeSupplyDropSave([], crateSaved, 'hoang-cau');
 assert(crateBack.length === 1 && crateBack[0].opened === true && crateBack[0].loot.length === 0,
   'continue must keep opened crates opened with no loot (never respawn)');
+
+// loop10-smashed-windows: kính vỡ nằm trong BarricadeSave nên chơi
+// mới phải dọn sạch theo cùng cờ freshStart (không snapshot lại
+// kính vỡ LIVE của nhân vật cũ); đổi quận thì snapshot giữ nguyên.
+const smashedLive = [{ bIdx: 12, doorPlanks: 0, doorPlankHp: 0, doorHp: 100, open: false, windowPlanks: 0, windowPlankHp: 0, smashed: true }];
+assert(typeof prepareBarricadeStoreForLoad === 'function', 'prepareBarricadeStoreForLoad must be exported for the fresh-start check');
+if (typeof prepareBarricadeStoreForLoad === 'function') {
+  assert(prepareBarricadeStoreForLoad([], 'hoang-cau', smashedLive, true).length === 0,
+    'freshStart must drop smashed glass (new character starts with all glass intact)');
+  const keptSmash = prepareBarricadeStoreForLoad([], 'hoang-cau', smashedLive, false);
+  assert(keptSmash.length === 1 && keptSmash[0].smashed === true && keptSmash[0].zone === 'hoang-cau',
+    'non-fresh must snapshot the smashed glass of the zone being left');
+}
 
 // --- 4) wiring tĩnh: main3d.ts ------------------------------------------
 const main = readFileSync('src/renderer3d/main3d.ts', 'utf8');

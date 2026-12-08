@@ -152,6 +152,13 @@ export function mergeWallSave(
 // 2 Đinh + Búa, +10 XP/ván, ván 30 HP, cửa 3 ván / cửa sổ 2 ván/nhà,
 // gỡ ván thu lại ván mất đinh, zombie đập vỡ từng ván rồi mới tới
 // kính/cửa (100 HP).
+// loop10-smashed-windows: KÍNH VỠ cũng nằm trong entry này
+// (`smashed`) — trước đó nó chỉ sống trong `smashedWindows` của
+// zombieAi3d (Set bIdx trần, resetDoors() xóa sạch mỗi lần đổi
+// quận) nên kính "lành lại" khi quay về, và bIdx trần của quận
+// khác là nhà khác. Kính vỡ không sửa được (vanilla B41 không có
+// sửa kính — chỉ dọn mảnh vỡ), nên chỉ có 2 chuyển đổi: lành → vỡ
+// (zombie đập xong) và vỡ → hết (chơi mới / nhân vật chết).
 // `doorHp` 100 = cửa nguyên; 0 = cửa vỡ (không đóng/ván lại được).
 // `doorPlankHp` / `windowPlankHp` là HP của ván NGOÀI CÙNG đang bị
 // đập dở (30 khi nguyên; 0 khi không còn ván) — zombie bào mòn từng
@@ -159,8 +166,11 @@ export function mergeWallSave(
 
 /** One building's barricade/door state as plain save data. `zone`
  *  is the zone slug it was placed in; an entry with no planks, a
- *  full-HP closed door and no window planks carries no state and is
- *  never stored. */
+ *  full-HP closed door, no window planks and unbroken glass carries
+ *  no state and is never stored. `smashed` (loop10) is the window
+ *  glass: true once a zombie has smashed through it (after the
+ *  planks, vanilla B41 order) — it survives zone changes like the
+ *  planks, and an old save without the field loads as unbroken. */
 export interface BarricadeSave {
   zone: string;
   bIdx: number;
@@ -170,6 +180,7 @@ export interface BarricadeSave {
   open: boolean;
   windowPlanks: number;
   windowPlankHp: number;
+  smashed: boolean;
 }
 
 /** Live barricade/door state of one building (same fields as
@@ -186,15 +197,18 @@ function clampInt(v: number, lo: number, hi: number): number {
 }
 
 /** Normalise one entry; returns null when it carries no state (no
- *  planks, full-HP closed door, no window planks) or the bIdx is
- *  invalid. Out-of-range numbers are clamped to the vanilla caps
- *  instead of dropping the entry. */
+ *  planks, full-HP closed door, no window planks, unbroken glass)
+ *  or the bIdx is invalid. Out-of-range numbers are clamped to the
+ *  vanilla caps instead of dropping the entry. A smashed-only
+ *  entry (glass broken, everything else intact) IS state — it must
+ *  survive the snapshot, or the glass "heals" on zone change. */
 function normalizeBarricadeEntry(
   zone: string,
   bIdx: number,
   p: {
     doorPlanks?: unknown; doorPlankHp?: unknown; doorHp?: unknown;
     open?: unknown; windowPlanks?: unknown; windowPlankHp?: unknown;
+    smashed?: unknown;
   },
 ): BarricadeSave | null {
   if (!Number.isFinite(bIdx) || (bIdx as number) < 0) return null;
@@ -211,8 +225,11 @@ function normalizeBarricadeEntry(
     ? (Number.isFinite(p.windowPlankHp) ? clampInt(p.windowPlankHp as number, 0, BARRICADE3D.plankHp) : BARRICADE3D.plankHp)
     : 0;
   const open = p.open === true || doorHp <= 0;
-  if (doorPlanks === 0 && windowPlanks === 0 && doorHp >= DOOR_HP_FULL && !open) return null;
-  return { zone, bIdx: Math.floor(bIdx as number), doorPlanks, doorPlankHp, doorHp, open, windowPlanks, windowPlankHp };
+  // loop10: save cũ / entry cũ không có field này → kính lành
+  // (mặc định false, không bump version save v5).
+  const smashed = p.smashed === true;
+  if (doorPlanks === 0 && windowPlanks === 0 && doorHp >= DOOR_HP_FULL && !open && !smashed) return null;
+  return { zone, bIdx: Math.floor(bIdx as number), doorPlanks, doorPlankHp, doorHp, open, windowPlanks, windowPlankHp, smashed };
 }
 
 /** Snapshot the live barricades of one zone into the store,
@@ -251,7 +268,7 @@ export function mergeBarricadeSave(
 ): BarricadeSave[] {
   if (!Array.isArray(list)) return store;
   const out = [...store];
-  for (const e of list as { bIdx?: unknown; zone?: unknown; doorPlanks?: unknown; doorPlankHp?: unknown; doorHp?: unknown; open?: unknown; windowPlanks?: unknown; windowPlankHp?: unknown }[]) {
+  for (const e of list as { bIdx?: unknown; zone?: unknown; doorPlanks?: unknown; doorPlankHp?: unknown; doorHp?: unknown; open?: unknown; windowPlanks?: unknown; windowPlankHp?: unknown; smashed?: unknown }[]) {
     if (!e || Array.isArray(e) || !Number.isFinite(e.bIdx)) continue;
     const zone = typeof e.zone === 'string' && e.zone ? e.zone : fallbackZone;
     if (out.some((b) => b.zone === zone && b.bIdx === (e.bIdx as number))) continue;
@@ -272,6 +289,9 @@ export function mergeBarricadeSave(
  *  handleZombieAiEvent records it). New saves write none of these
  *  fields, so this is a no-op for them. Entries already in the store
  *  (same zone + bIdx) are kept — the live snapshot is fresher.
+ *  loop10: no legacy field ever recorded smashed glass, so legacy
+ *  entries load with `smashed: false` (glass intact by default) —
+ *  the same no-bump rule as every other optional field.
  *  Returns the new store (the input array is not mutated). */
 export function mergeLegacyBarricadeSave(
   store: BarricadeSave[],

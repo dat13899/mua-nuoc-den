@@ -164,6 +164,75 @@ assert(m.NOISE_RADIUS_3D.car === 25, `noise: car 25m (2D) (got ${m.NOISE_RADIUS_
   assert(zb.z > 1, `window: vỡ kính xong zombie tìm cửa (z=${zb.z.toFixed(1)}, cần > 1 sau 8s)`);
 }
 
+// --- 4b) kính vỡ per-zone: đập vỡ → đổi quận → đặt lại, không đập lại --
+// (loop10-smashed-windows) — GỐC BUG: smashedWindows chỉ sống trong
+// AI map (bIdx trần, resetDoors() xóa mỗi lần loadZone) nên kính
+// "lành lại" khi quay về quận. Fix: kính vỡ là field `smashed`
+// trong BarricadeSave per-zone (xem check_build3d.mjs); AI chỉ cần
+// 3 hàm: isWindowSmashed / smashedWindowEntries (snapshot) /
+// applySmashedWindow (đặt lại sau resetDoors).
+{
+  const world = baseWorld({
+    playerX: 10, playerZ: 0,
+    isBlocked: (x) => x > 5,
+    doorNear: () => null, // không đứng sát cửa
+    doorPos: () => ({ x: 5, z: 8 }),
+    wallTarget: (x) => (x > 4 ? { bIdx: 9 } : null),
+  });
+  const ai = new ZombieAi3D();
+  const zb = mkZombie(0, 0);
+  const events = runSteps(ai, [zb], world, 8);
+  assert(events.some((e) => e.type === 'windowSmashed'), 'smashed: 3 cú đập vỡ kính trong ~3.3s');
+  const hasSmash = typeof ai.isWindowSmashed === 'function'
+    && typeof ai.smashedWindowEntries === 'function' && typeof ai.applySmashedWindow === 'function';
+  assert(hasSmash, 'smashed: isWindowSmashed/smashedWindowEntries/applySmashedWindow exist');
+  if (hasSmash) {
+    assert(ai.isWindowSmashed(9), 'smashed: AI ghi nhận kính bIdx 9 đã vỡ sau khi đập');
+    assert(ai.smashedWindowEntries().includes(9), 'smashed: smashedWindowEntries liệt kê nhà vỡ kính (cho snapshot)');
+    assert(!ai.isWindowSmashed(7), 'smashed: nhà chưa đập thì kính còn nguyên');
+    // Giả lập đổi quận: loadZone resetDoors() xóa live view…
+    ai.resetDoors();
+    assert(!ai.isWindowSmashed(9), 'smashed: resetDoors clears smashed glass (loadZone wipe)');
+    // …rồi apply lại từ store per-zone của quận đang vào.
+    ai.applySmashedWindow(9);
+    assert(ai.isWindowSmashed(9), 'smashed: applySmashedWindow restores the broken glass');
+    ai.applySmashedWindow(-1);
+    ai.applySmashedWindow(NaN);
+    assert(ai.smashedWindowEntries().length === 1, 'smashed: apply ignores invalid bIdx');
+    // Zombie khác tới cùng bức tường: không vào bangWindow, không
+    // có event windowSmashed thứ hai, mà đi vòng ra cửa (5,8).
+    const ai2 = new ZombieAi3D();
+    ai2.applySmashedWindow(9);
+    const zb2 = mkZombie(0, 0);
+    const states = new Set();
+    const ev2 = [];
+    let maxZ2 = 0;
+    for (let f = 0; f < 80; f++) {
+      const r = ai2.step(0, zb2, 0.1, world, [zb2]);
+      zb2.x += r.dx; zb2.z += r.dz;
+      ev2.push(...r.events);
+      states.add(r.state);
+      maxZ2 = Math.max(maxZ2, zb2.z);
+    }
+    assert(!ev2.some((e) => e.type === 'windowSmashed'), 'smashed: restored glass is never re-smashed');
+    assert(!states.has('bangWindow'), 'smashed: zombie never re-enters bangWindow on restored glass');
+    // Đi vòng ra cửa (5,8): z tăng rõ rệt giữa chừng; sau đó mock
+    // doorNear() luôn null nên nó quay lại tường — chỉ đo đỉnh z.
+    assert(maxZ2 > 1, `smashed: zombie detours toward the door (maxZ=${maxZ2.toFixed(1)}, cần > 1 sau 8s)`);
+  } else {
+    // Fail-on-old: code cũ không có 3 hàm smash — đếm fail thay vì crash.
+    assert(false, 'smashed: AI ghi nhận kính bIdx 9 đã vỡ sau khi đập');
+    assert(false, 'smashed: smashedWindowEntries liệt kê nhà vỡ kính (cho snapshot)');
+    assert(false, 'smashed: nhà chưa đập thì kính còn nguyên');
+    assert(false, 'smashed: resetDoors clears smashed glass (loadZone wipe)');
+    assert(false, 'smashed: applySmashedWindow restores the broken glass');
+    assert(false, 'smashed: apply ignores invalid bIdx');
+    assert(false, 'smashed: restored glass is never re-smashed');
+    assert(false, 'smashed: zombie never re-enters bangWindow on restored glass');
+    assert(false, 'smashed: zombie detours toward the door (maxZ, cần > 1 sau 8s)');
+  }
+}
+
 // --- 5) bầy di cư: tâm bầy trôi 0.5 m/s, zombie lang thang tụ về bầy ----
 {
   const ai = new ZombieAi3D();
