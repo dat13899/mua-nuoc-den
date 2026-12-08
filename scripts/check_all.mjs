@@ -1021,6 +1021,23 @@ if (lootrespawn3d.status !== 0) {
   failed = true;
   console.log(`!! check_lootrespawn3d.mjs FAILED (exit ${lootrespawn3d.status})`);
 }
+// loop11-lootdupe: a looted container must not roll fresh loot after
+// a save/load. Two root causes: (1) loadZone never re-activated the
+// interior after Continue from an indoor save (animate() only rebuilds
+// it when the containing building changes, but the save restores
+// currentBuilding to that house — getActive() stayed null, no loot
+// prompt, [E] did something else); (2) the looted stamp lived only in
+// memory until the 20s autosave, so a reload/crash in that window
+// re-rolled the container. Fix: re-activate the interior at the end of
+// loadZone + saveGame(true) right after every take. Fail-on-old:
+// FAILS on master ec6cb87 (no interior re-activation, no save after
+// takes, autotest opens the container directly instead of via [E]).
+console.log('\n=== check_lootdupe3d.mjs ===');
+const lootdupe3d = spawnSync(process.execPath, ['scripts/check_lootdupe3d.mjs'], { stdio: 'inherit' });
+if (lootdupe3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_lootdupe3d.mjs FAILED (exit ${lootdupe3d.status})`);
+}
 // loop8-lootmodal (P0): openLootModal must call closeAllModals()
 // BEFORE assigning activeLootTarget — closeAllModals() nulls the
 // target (intended on real close), so the old order (assign then
