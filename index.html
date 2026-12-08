@@ -458,6 +458,24 @@
     </div>
   </div>
 
+  <!-- loop10-dog: chó đồng hành — cho ăn, gửi/lấy đồ trong túi chó (4 kg), thả về hoang dã -->
+  <div class="modal-backdrop" id="modal-dog">
+    <div class="modal-card" style="max-width:640px;">
+      <h3><span id="dog-title">🐕 Chó đồng hành</span><button class="sm-btn" data-close="modal-dog">Đóng [Esc]</button></h3>
+      <div class="modal-sub" id="dog-sub"></div>
+      <div id="dog-body">
+        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
+          <button class="sm-btn ok" id="btn-dog-feed">🍖 Cho ăn Thịt tươi</button>
+          <button class="sm-btn" id="btn-dog-release">🚶 Thả về hoang dã</button>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+          <div><div style="color:#f7d37a;font-size:13px;margin-bottom:6px;"><b>🎒 Đồ của bạn (gửi chó mang)</b></div><div id="dog-player-list"></div></div>
+          <div><div style="color:#7ef2a6;font-size:13px;margin-bottom:6px;"><b>🐕 Túi của chó (tối đa 4 kg)</b></div><div id="dog-bag-list"></div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- loop7-sleep: chọn giờ ngủ + báo thức -->
   <div class="modal-backdrop" id="modal-sleep">
     <div class="modal-card" style="max-width:460px;">

@@ -249,7 +249,10 @@ assert(!supplyDropWillHappen(1), 'no supply drop on day 1 (no heli before day 2)
   // loop7-build: cửa sổ này phải đủ dài để tới được prompt thùng —
   // phần mở đầu prompt dài thêm ~2k ký tự vì tính doorFirst +
   // doorPromptText/windowPromptText trước chuỗi else-if.
-  const pBody = main.slice(pStart, pStart + 5000);
+  // loop10-dog: nhánh prompt chó (else if nearDog) sau NPC dài thêm
+  // ~700 ký tự nữa nên cửa sổ 5000 không còn tới được prompt thùng
+  // (5124 ký tự) — nới lên 6000, ý nghĩa check không đổi.
+  const pBody = main.slice(pStart, pStart + 6000);
   const pf = pBody.indexOf('nearF');
   const pc = pBody.indexOf('nearC');
   const pd = pBody.indexOf('nearD');

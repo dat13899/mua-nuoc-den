@@ -1264,6 +1264,17 @@ if (escape3d.status !== 0) {
   failed = true;
   console.log(`!! check_escape3d.mjs FAILED (exit ${escape3d.status})`);
 }
+// Chó đồng hành 3D (loop10-dog): chó hoang 2/quận thuần bằng Thịt
+// tươi [E] (30% lần đầu, +20%/lần, tối đa 4 lần), đi theo người chơi
+// qua đổi quận, sủa báo zombie trong 18m (kéo zombie trong 30m tới),
+// mang hộ 4 kg, HP 40, đói −8/giờ, đói 0 bỏ đi. Fail-on-old:
+// FAILS on master 9a62ec7 (no dog3d.ts).
+console.log('\n=== check_dog3d.mjs ===');
+const dog3d = spawnSync(process.execPath, ['scripts/check_dog3d.mjs'], { stdio: 'inherit' });
+if (dog3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_dog3d.mjs FAILED (exit ${dog3d.status})`);
+}
 // Deep medical 3D (loop1-medical): Knox infection + wounds (scratch /
 // laceration / bite), dirty bandages, antibiotics slowing Knox, serum
 // curing Knox at the cost of 1 serum count. Fail-on-old: FAILS on

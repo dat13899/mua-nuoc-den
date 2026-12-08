@@ -83,6 +83,27 @@ export function playLootChime(): void {
   });
 }
 
+/** loop10-dog: two quick yaps — a tamed dog's bark when a zombie
+ *  comes within 18 m (warning the player, but the bark also pulls
+ *  zombies within 30 m to the dog). Square wave, 700 → 300 Hz. */
+export function playBark(): void {
+  const c = getCtx();
+  if (!c) return;
+  const now = c.currentTime;
+  [0, 0.14].forEach((off) => {
+    const osc = c.createOscillator();
+    const g = c.createGain();
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(700, now + off);
+    osc.frequency.exponentialRampToValueAtTime(300, now + off + 0.09);
+    g.gain.setValueAtTime(0.12, now + off);
+    g.gain.exponentialRampToValueAtTime(0.001, now + off + 0.1);
+    osc.connect(g).connect(c.destination);
+    osc.start(now + off);
+    osc.stop(now + off + 0.11);
+  });
+}
+
 export function playHurt(): void {
   const c = getCtx();
   if (!c) return;

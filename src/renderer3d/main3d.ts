@@ -65,8 +65,15 @@ import {
   pickAnimalSpawn3D, rabbitCountForDay3D, snapshotAnimalStore, snapshotCarcassStore,
   type AnimalCarcass3D, type AnimalKind3D, type PlacedAnimalSave, type PlacedCarcassSave,
 } from './animals3d';
+// loop10-dog: chó đồng hành thuần hóa bằng Thịt tươi (pure module).
+import {
+  DOG3D, dogBagAdd3D, dogBagRemove3D, dogBagWeightKg3D,
+  feedDog3D, feedTamedDog3D, mergeDogSave, newDog3D, releaseDog3D,
+  tameChance3D, tickDog3D, tickDogHunger3D, wildDogCountForZone,
+  type DogState,
+} from './dog3d';
 import { Coop3DManager, initMobileTouch3D } from './mobileAndCoop3d';
-import { playGunshot, playHitThud, playHurt, playLootChime, playMeleeSwing } from './sfx3d';
+import { playBark, playGunshot, playHitThud, playHurt, playLootChime, playMeleeSwing } from './sfx3d';
 import { NOISE_RADIUS_3D, ZAI, ZombieAi3D, segmentCrossesBlocked, type AiEvent } from './zombieAi3d';
 import {
   RADIO3D, RADIO_ITEMS, deserializeRadio, freshRadio3d,
@@ -351,6 +358,8 @@ const modalCook = document.getElementById('modal-cook')!;
 const modalRadio = document.getElementById('modal-radio')!;
 const modalBarter = document.getElementById('modal-barter')!;
 const modalTrader = document.getElementById('modal-trader')!;
+// loop10-dog: modal chó đồng hành (modal-dog trong index.html).
+const modalDog = document.getElementById('modal-dog')!;
 const modalSleep = document.getElementById('modal-sleep')!;
 const modalPause = document.getElementById('modal-pause')!;
 const modalGameOver = document.getElementById('modal-gameover')!;
@@ -967,6 +976,23 @@ let nextTrapId = 1;
 let animalStore: PlacedAnimalSave[] = [];
 let animalCarcasses: PlacedCarcassSave[] = [];
 let animalTrickleT = 0;
+
+// --- Companion dogs (loop10-dog) -------------------------------------------
+// Dogs live in THIS plain array in main3d.ts — NOT in worldMgr (its
+// clearAll() on every loadZone would wipe them, the loop3-gen-vanish
+// lesson). The array itself is the store (the forageTraps pattern,
+// not the generator pattern): each dog carries its zone, tamed dogs
+// travel with the player (their zone is rewritten on loadZone),
+// wild dogs stay in their zone. saveGame serialises the whole array
+// (field `dogs`); old saves have none and just spawn fresh.
+let dogs: DogState[] = [];
+let nextDogId = 1;
+/** Bump on any dog change so the [E] prompt re-reads dog state
+ *  (the main-chain prompt is computed every frame, but the dog
+ *  modal + follow slot read this too). */
+let dogVersion = 0;
+/** THREE group per live dog (id → mesh), owned by main3d. */
+const dogMeshes = new Map<number, THREE.Group>();
 /** Loud noises this frame (gunshots / molotov) — sleeping animals
  *  in worldMgr.update wake on them; cleared right after the update. */
 let noiseEvents: { x: number; z: number; radius: number }[] = [];
@@ -2152,6 +2178,10 @@ function saveGame(silent = true): void {
       // old saves have neither and spawn fresh; no version bump).
       animals: animalStore,
       animalCarcasses,
+      // loop10-dog: chó đồng hành, mọi quận (optional — save cũ
+      // không có thì load với chó hoang mới spawn, không bump
+      // version; chó thuần đi theo người chơi qua đổi quận).
+      dogs,
       // loop6-rainbarrel: thùng mưa per-zone (optional — save cũ
       // không có thì load với không thùng nào; không bump version).
       rainBarrels: rainBarrels.map((b) => ({ x: +b.x.toFixed(1), z: +b.z.toFixed(1), water: Math.round(b.water), zone: b.zone ?? state.zoneSlug })),
@@ -2204,7 +2234,7 @@ function discardBadSave(): boolean {
 }
 
 // --- Modal Management -------------------------------------------------------
-const ALL_MODALS = [modalInv, modalLoot, modalVehicle, modalHealth, modalSkills, modalCraft, modalCook, modalRadio, modalBarter, modalTrader, modalSleep, modalPause, modalGameOver, modalWin];
+const ALL_MODALS = [modalInv, modalLoot, modalVehicle, modalHealth, modalSkills, modalCraft, modalCook, modalRadio, modalBarter, modalTrader, modalDog, modalSleep, modalPause, modalGameOver, modalWin];
 function closeAllModals(): void {
   for (const m of ALL_MODALS) m.style.display = 'none';
   activeLootTarget = null;
@@ -3922,6 +3952,331 @@ function tryButcherInteract(): boolean {
   return true;
 }
 
+// --- Companion dogs (loop10-dog) -------------------------------------------
+// Chó hoang (2/quận) thuần bằng Thịt tươi [E]; chó thuần đi theo,
+// sủa báo zombie, mang hộ 4 kg. Chó sống trong `dogs` ở main3d (xem
+// khai báo state) — KHÔNG vào worldMgr (clearAll() mỗi loadZone sẽ
+// wipe). Mesh hộp nâu tự dựng (không asset mới).
+
+function makeDogMesh(): THREE.Group {
+  const g = new THREE.Group();
+  const coat = new THREE.MeshLambertMaterial({ color: 0x8a5a2b });
+  const dark = new THREE.MeshLambertMaterial({ color: 0x5d3a1a });
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.34, 0.32), coat);
+  body.position.y = 0.42;
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.28, 0.28), coat);
+  head.position.set(0.48, 0.62, 0);
+  const snout = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.14, 0.16), dark);
+  snout.position.set(0.68, 0.56, 0);
+  const earL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.16, 0.06), dark);
+  earL.position.set(0.44, 0.8, 0.1);
+  const earR = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.16, 0.06), dark);
+  earR.position.set(0.44, 0.8, -0.1);
+  const tail = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.06, 0.06), dark);
+  tail.position.set(-0.5, 0.62, 0);
+  tail.rotation.z = 0.6;
+  g.add(body, head, snout, earL, earR, tail);
+  for (const [lx, lz] of [[0.26, 0.11], [0.26, -0.11], [-0.26, 0.11], [-0.26, -0.11]] as const) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.28, 0.09), dark);
+    leg.position.set(lx, 0.14, lz);
+    g.add(leg);
+  }
+  // Vòng xanh lá dưới chân = chó ĐÃ thuần (như vòng NPC xanh lá) —
+  // chó hoang không có vòng, nhận ra ngay từ xa.
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(0.5, 0.68, 18),
+    new THREE.MeshBasicMaterial({ color: 0x2ecc71, side: THREE.DoubleSide }),
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.05;
+  ring.visible = false;
+  g.add(ring);
+  g.userData.ring = ring;
+  return g;
+}
+
+function removeDogMesh(id: number): void {
+  const m = dogMeshes.get(id);
+  if (!m) return;
+  scene.remove(m);
+  m.traverse((o) => { if ((o as THREE.Mesh).geometry) (o as THREE.Mesh).geometry.dispose(); });
+  dogMeshes.delete(id);
+}
+
+/** Rebuild dog meshes for the current zone (visibility + ring by
+ *  tamed state). Stale meshes (dead / removed dogs) are dropped. */
+function refreshDogMeshes(): void {
+  const alive = new Set(dogs.filter((d) => d.alive).map((d) => d.id));
+  for (const [id] of [...dogMeshes]) if (!alive.has(id)) removeDogMesh(id);
+  for (const d of dogs) {
+    if (!d.alive) continue;
+    let m = dogMeshes.get(d.id);
+    if (!m) {
+      m = makeDogMesh();
+      scene.add(m);
+      dogMeshes.set(d.id, m);
+    }
+    m.visible = (d.zone ?? state.zoneSlug) === state.zoneSlug;
+    m.position.set(d.x, 0, d.z);
+    const ring = m.userData.ring as THREE.Mesh | undefined;
+    if (ring) ring.visible = d.tamed;
+  }
+}
+
+/** Nearest live dog in this zone within [E] reach. */
+function nearestDog(): DogState | undefined {
+  let best: DogState | undefined;
+  let bestD = Infinity;
+  for (const d of dogs) {
+    if (!d.alive || (d.zone ?? state.zoneSlug) !== state.zoneSlug) continue;
+    const dist = Math.hypot(d.x - player.x, d.z - player.z);
+    if (dist < DOG3D.interactReach && dist < bestD) {
+      best = d;
+      bestD = dist;
+    }
+  }
+  return best;
+}
+
+/** Pick a stray spawn spot: a road point ≥30 m from the player,
+ *  not in a building / water (same road-point trick as the NPC
+ *  spawn). Null when the map has no acceptable spot — the zone
+ *  simply gets fewer dogs. */
+function pickDogSpawnSpot(): { x: number; z: number } | null {
+  if (!currentMap) return null;
+  const roads = currentMap.roads;
+  if (roads.length === 0) return null;
+  for (let t = 0; t < 40; t++) {
+    const r = roads[Math.floor(Math.random() * roads.length)];
+    const pt = r.pts[Math.floor(Math.random() * r.pts.length)];
+    const x = pt[0] + (Math.random() - 0.5) * 6;
+    const z = pt[1] + (Math.random() - 0.5) * 6;
+    if (Math.hypot(x - player.x, z - player.z) < DOG3D.spawnMinPlayerDist) continue;
+    if (hitBuildingFast(currentMap, x, z) || insideAnyWater(currentMap, x, z)) continue;
+    return { x, z };
+  }
+  return null;
+}
+
+/** Zone-entry dog bookkeeping (runs on BOTH loadZone paths, like
+ *  the generator / wall re-place): tamed dogs travel with the
+ *  player (zone rewritten + teleported next to the player), wild
+ *  dogs top up to 2 per zone. */
+function ensureDogsForZone(zone: string): void {
+  if (!currentMap) return;
+  let slot = 0;
+  for (const d of dogs) {
+    if (!d.alive || !d.tamed) continue;
+    d.zone = zone;
+    const a = slot++ * 2.1 + 0.6;
+    d.x = player.x + Math.cos(a) * (DOG3D.followOffset + 0.8);
+    d.z = player.z + Math.sin(a) * (DOG3D.followOffset + 0.8);
+    d.tx = d.x;
+    d.tz = d.z;
+  }
+  const need = DOG3D.perZone - wildDogCountForZone(dogs, zone);
+  for (let i = 0; i < need; i++) {
+    const spot = pickDogSpawnSpot();
+    if (!spot) break;
+    dogs.push(newDog3D(nextDogId++, spot.x, spot.z, zone, Math.random));
+  }
+  if (need > 0) dogVersion++;
+  refreshDogMeshes();
+}
+
+/** Dog [E] action (handler step 1b — after NPC, before bunker):
+ *  wild dog + raw_meat → feed + tame roll; wild dog without meat
+ *  → hint toast; tamed dog → open the dog modal. */
+function tryDogInteract(): boolean {
+  const d = nearestDog();
+  if (!d) return false;
+  if (!d.tamed) {
+    if (countItem('raw_meat') <= 0) {
+      showToast(`🐕 ${d.name} là chó hoang — cần Thịt tươi để thuần hóa! Lần đầu 30%, mỗi lần sau +20% (tối đa 4 lần cho ăn).`);
+      return true;
+    }
+    removeItem('raw_meat', 1);
+    const r = feedDog3D(d, Math.random());
+    dogVersion++;
+    if (r.tamed) {
+      addXp('survival', 25);
+      playLootChime();
+      showToast(`🐕 Đã thuần hóa ${d.name}! Nó sẽ đi theo bạn, sủa báo zombie trong ${DOG3D.barkRadius}m (tiếng sủa cũng kéo zombie trong ${DOG3D.barkPullRadius}m tới!) và mang hộ tối đa ${DOG3D.bagCapKg} kg. Nhớ cho ăn Thịt tươi kẻo nó đói bỏ đi!`);
+    } else if (r.reset) {
+      showToast(`🐕 ${d.name} ăn no rồi chạy đi chơi — 4 lần cho ăn mà vẫn chưa theo. Cho ăn lại từ đầu nhé!`);
+    } else {
+      showToast(`🐕 ${d.name} ăn thịt nhưng chưa theo bạn (${DOG3D.maxFeeds - d.feeds > 0 ? `đã cho ${d.feeds}/${DOG3D.maxFeeds} lần` : ''} — tỉ lệ lần sau ${Math.round(tameChance3D(d.feeds + 1) * 100)}%). Cho ăn tiếp!`);
+    }
+    syncHud(); saveGame(true);
+    return true;
+  }
+  openDogModal(d);
+  return true;
+}
+
+/** Per-frame dog step (called from animate's playing gate, right
+ *  after the zombie loop): follow/wander/flee + bark + zombie
+ *  bites + mesh pose. Dead dogs drop their bag back into the
+ *  player's bag as far as it fits (leftovers are lost — the toast
+ *  names them, so nothing vanishes silently). */
+function tickDogs(dt: number, elapsed: number): void {
+  if (!currentMap) return;
+  for (let i = dogs.length - 1; i >= 0; i--) {
+    const d = dogs[i];
+    if (!d.alive) {
+      removeDogMesh(d.id);
+      dogs.splice(i, 1);
+      dogVersion++;
+      continue;
+    }
+    if ((d.zone ?? state.zoneSlug) !== state.zoneSlug) continue;
+    const ev = tickDog3D(d, dt, {
+      px: player.x,
+      pz: player.z,
+      zombies,
+      isBlocked: (x, z) => hitBuildingFast(currentMap!, x, z) || insideAnyWater(currentMap!, x, z),
+    });
+    if (ev.bark) {
+      playBark();
+      alertZombies(d.x, d.z, DOG3D.barkPullRadius);
+      showToast(`🐕 ${d.name} sủa! Có zombie trong ${DOG3D.barkRadius}m — tiếng sủa kéo zombie trong ${DOG3D.barkPullRadius}m tới!`);
+    }
+    if (ev.died) {
+      const lost: string[] = [];
+      for (const st of [...d.bag]) {
+        let kept = 0;
+        for (let k = 0; k < st.qty; k++) {
+          if (addItem(st.id, 1)) kept++;
+          else break;
+        }
+        if (kept < st.qty) lost.push(`${st.qty - kept}× ${ITEMS[st.id]?.name ?? st.id}`);
+      }
+      showToast(`💀 ${d.name} đã chết — zombie cắn chết chó của bạn!${lost.length > 0 ? ` Đồ trong túi chó không mang hết được, mất: ${lost.join(', ')}.` : d.bag.length > 0 ? ' Đồ trong túi chó đã trả lại vào túi bạn.' : ''}`);
+      playHurt();
+      removeDogMesh(d.id);
+      dogs.splice(i, 1);
+      dogVersion++;
+      if (activeDog === d) {
+        activeDog = null;
+        closeAllModals();
+      }
+      syncHud(); saveGame(true);
+      continue;
+    }
+    const m = dogMeshes.get(d.id);
+    if (m) {
+      const moving = Math.hypot(d.vx, d.vz) > 0.1;
+      const bob = moving ? Math.abs(Math.sin(elapsed * 8 + d.phase)) * 0.06 : 0;
+      m.position.set(d.x, bob, d.z);
+      if (moving) m.rotation.y = Math.atan2(d.vx, d.vz);
+      const ring = m.userData.ring as THREE.Mesh | undefined;
+      if (ring) ring.visible = d.tamed;
+    }
+  }
+}
+
+// --- Dog modal ---------------------------------------------------------------
+let activeDog: DogState | null = null;
+
+function openDogModal(d: DogState): void {
+  activeDog = d;
+  closeAllModals();
+  modalDog.style.display = 'flex';
+  renderDogModal();
+}
+
+function renderDogModal(): void {
+  const d = activeDog;
+  if (!d) return;
+  document.getElementById('dog-title')!.textContent = `🐕 ${d.name} — Chó đồng hành`;
+  const w = dogBagWeightKg3D(d.bag, (id) => ITEMS[id]?.weight ?? 0.2);
+  document.getElementById('dog-sub')!.textContent =
+    `Máu ${d.hp}/${DOG3D.hpMax} · Đói ${Math.round(d.hunger)}/100${d.hunger <= 24 ? ' — SẮP ĐÓI, cho ăn Thịt tươi kẻo nó bỏ đi!' : ''} · Túi ${w.toFixed(1)}/${DOG3D.bagCapKg} kg · Sủa báo zombie trong ${DOG3D.barkRadius}m (kéo zombie trong ${DOG3D.barkPullRadius}m tới) · Đói −${DOG3D.hungerPerHour}/giờ`;
+  const feedBtn = document.getElementById('btn-dog-feed') as HTMLButtonElement;
+  feedBtn.disabled = countItem('raw_meat') <= 0;
+  feedBtn.textContent = `🍖 Cho ăn Thịt tươi (+${DOG3D.hungerFeedRestore} Đói) — có ${countItem('raw_meat')}`;
+  const playerList = document.getElementById('dog-player-list')!;
+  playerList.innerHTML = inventory.length === 0
+    ? '<div style="color:#8fa0b0;font-size:12.5px;padding:10px 0;">Túi bạn đang trống.</div>'
+    : inventory.map((st) => {
+      const it = ITEMS[st.id];
+      const fits = w + (it?.weight ?? 0.2) <= DOG3D.bagCapKg + 1e-9;
+      return `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid #22303f;"><span>${it?.name ?? st.id} ×${st.qty} (${(it?.weight ?? 0.2).toFixed(1)} kg/cái)</span><button class="sm-btn" data-dog-give="${st.id}" ${fits ? '' : 'disabled'}>Gửi</button></div>`;
+    }).join('');
+  const bagList = document.getElementById('dog-bag-list')!;
+  bagList.innerHTML = d.bag.length === 0
+    ? '<div style="color:#8fa0b0;font-size:12.5px;padding:10px 0;">Túi chó đang trống.</div>'
+    : d.bag.map((st) => {
+      const it = ITEMS[st.id];
+      return `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid #22303f;"><span>${it?.name ?? st.id} ×${st.qty}</span><button class="sm-btn" data-dog-take="${st.id}">Lấy</button></div>`;
+    }).join('');
+}
+
+/** Dog modal buttons (one delegated listener — the lists re-render
+ *  on every change, so per-button wiring would go stale). */
+modalDog.addEventListener('click', (e) => {
+  const t = (e.target as HTMLElement).closest('button') as HTMLButtonElement | null;
+  const d = activeDog;
+  if (!t || !d || !d.alive) return;
+  const weightOf = (id: string): number => ITEMS[id]?.weight ?? 0.2;
+  if (t.id === 'btn-dog-feed') {
+    if (countItem('raw_meat') <= 0) {
+      showToast('🐕 Không còn Thịt tươi để cho ăn!');
+      return;
+    }
+    removeItem('raw_meat', 1);
+    feedTamedDog3D(d);
+    playLootChime();
+    showToast(`🍖 ${d.name} ăn thịt (+${DOG3D.hungerFeedRestore} Đói → ${Math.round(d.hunger)}/100).`);
+    renderDogModal();
+    syncHud(); saveGame(true);
+    return;
+  }
+  if (t.id === 'btn-dog-release') {
+    // Trả đồ về túi bạn trước — túi bạn không đủ chỗ thì KHÔNG thả
+    // (không mất đồ lặng lẽ).
+    const bagW = dogBagWeightKg3D(d.bag, weightOf);
+    if (totalWeight() + bagW > state.maxWeight + 0.01) {
+      showToast(`⚠️ Túi bạn không đủ chỗ chứa đồ của ${d.name} (${bagW.toFixed(1)} kg) — lấy bớt đồ khỏi túi chó trước đã!`);
+      return;
+    }
+    for (const st of [...d.bag]) addItem(st.id, st.qty);
+    releaseDog3D(d);
+    dogVersion++;
+    closeAllModals();
+    activeDog = null;
+    refreshDogMeshes();
+    playLootChime();
+    showToast(`🚶 Đã thả ${d.name} về hoang dã — nó ở lại quận này, cho ăn lại được.`);
+    syncHud(); saveGame(true);
+    return;
+  }
+  const give = t.getAttribute('data-dog-give');
+  const take = t.getAttribute('data-dog-take');
+  if (give) {
+    if (countItem(give) <= 0) return;
+    if (!dogBagAdd3D(d.bag, give, 1, weightOf)) {
+      showToast(`⚠️ Túi ${d.name} đầy (${DOG3D.bagCapKg} kg) — không gửi thêm được!`);
+      return;
+    }
+    removeItem(give, 1);
+    renderDogModal();
+    syncHud(); saveGame(true);
+    return;
+  }
+  if (take) {
+    const n = dogBagRemove3D(d.bag, take, 1);
+    if (n <= 0) return;
+    if (!addItem(take, n)) {
+      // Túi bạn đầy (addItem đã toast) — trả lại vào túi chó.
+      dogBagAdd3D(d.bag, take, n, weightOf);
+      return;
+    }
+    renderDogModal();
+    syncHud(); saveGame(true);
+  }
+});
+
 /** Trap [E] action. Returns true when a trap was in reach (the
  *  action ran) or a held trap was placed; false when there is no
  *  trap business here (caller falls through to farming). */
@@ -4125,6 +4480,10 @@ function tryInteractE(): void {
     openBarterModal(ni);
     return;
   }
+  // 1b) loop10-dog: chó đồng hành — NGAY SAU NPC (cùng họ đồng hành;
+  // prompt nổi cũng hiện chó ngay sau NPC). Chó hoang: [E] cho ăn
+  // Thịt tươi để thuần; chó thuần: [E] mở modal chó.
+  if (tryDogInteract()) return;
   // 2) Explore 2026 Civil Defense Bunker
   for (const bk of worldMgr.bunkers) {
     if (!bk.looted && Math.hypot(bk.x - player.x, bk.z - player.z) < 4.5) {
@@ -4953,6 +5312,14 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
       const saveZone = (restore.state as { zoneSlug?: string } | undefined)?.zoneSlug ?? fileSlug;
       animalCarcasses = mergeCarcassSave(animalCarcasses, restore.animalCarcasses, saveZone);
     }
+    // loop10-dog: restore chó đồng hành (save cũ thiếu -> không chó
+    // nào, ensureDogsForZone ở cuối loadZone spawn chó hoang mới;
+    // chó thuần đi theo người chơi nên zone ghi lại ở đó).
+    if (Array.isArray(restore.dogs)) {
+      const saveZone = (restore.state as { zoneSlug?: string } | undefined)?.zoneSlug ?? fileSlug;
+      dogs = mergeDogSave(dogs, restore.dogs, saveZone, (id) => id in ITEMS);
+      nextDogId = dogs.reduce((m, d) => Math.max(m, d.id), 0) + 1;
+    }
     // loop6-rainbarrel: restore thùng mưa per-zone (save cũ thiếu ->
     // không thùng nào; mảng rainBarrels không bị loadZone wipe nên
     // merge thẳng vào store, như traps).
@@ -5029,6 +5396,11 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
     const stored = animalsForZone(animalStore, fileSlug);
     if (stored.length > 0) worldMgr.restoreAnimals(stored, carcassesForZone(animalCarcasses, fileSlug));
   }
+  // loop10-dog: chó thuần đi theo người chơi qua đổi quận + chó
+  // hoang top-up 2/quận (chạy trên cả hai đường — portal / debug
+  // teleport pass restore === null, chính là chỗ chó từng biến mất
+  // nếu sống trong worldMgr).
+  ensureDogsForZone(fileSlug);
 
   playerGroup.position.set(player.x, 0, player.z);
   cam.targetX = player.x;
@@ -5192,6 +5564,12 @@ async function startNewCharacterRun(): Promise<void> {
   // resurrect the old character's animals into the fresh store.
   animalStore = [];
   animalCarcasses = [];
+  // loop10-dog: fresh character, no dogs anywhere (chó thuần của
+  // nhân vật cũ không đi theo nhân vật mới; mesh dọn cùng).
+  dogs = [];
+  nextDogId = 1;
+  dogVersion++;
+  refreshDogMeshes();
   // loop7-sleep: fresh character, không đêm sàn cũ / mốc rượu cũ /
   // giờ báo thức cũ.
   sleepSave = freshSleepSave3D();
@@ -5572,6 +5950,19 @@ function runHourlyTick(prevAbsMin: number, curHr: number): void {
           showToast(`🚁 LỠ CHUYẾN BAY ngày ${state.day} — trực thăng đã cất cánh lúc 15:00. Chuyến sau ngày ${nextFlightDay(state.day, curHr)} lúc 14:00, đồ bàn giao vẫn còn, không cần gom lại.`);
           saveGame(true);
         }
+      }
+    }
+    // loop10-dog: chó thuần đói −8/giờ; đói 0 thì BỎ ĐI (thành chó
+    // hoang lại ngay quận hiện tại, mang theo túi đồ — thuần lại nó
+    // để lấy đồ về; chó hoang không đói). Chó chết không nằm ở đây
+    // (chết do zombie cắn trong tickDogs, có toast riêng).
+    for (const d of dogs) {
+      if (!d.alive || !d.tamed) continue;
+      if (tickDogHunger3D(d) === 'left') {
+        dogVersion++;
+        refreshDogMeshes();
+        showToast(`🐕 ${d.name} bỏ đi vì đói! Nó thành chó hoang lại ở quận này (mang theo túi đồ — cho ăn Thịt tươi để thuần lại). Nhớ cho chó ăn mỗi ngày!`);
+        saveGame(true);
       }
     }
     // loop2-radio: phát sóng mỗi 6 giờ game khi radio bật + còn
@@ -5985,7 +6376,11 @@ function animate(): void {
         : `🚁 [E] Bàn giao hành trang cho đoàn cứu hộ (${checklistStatus((id) => countItem(id)).filter((l) => l.ok).length}/${ESCAPE_CHECKLIST.length} món đủ)`
       : '';
     const nearNpc = !nearTrader && !nearQuest && !nearEscape ? worldMgr.npcs.find((n) => Math.hypot(n.x - player.x, n.z - player.z) < BARTER3D.interactReach) : undefined;
-    const nearBk = !nearNpc && !nearQuest && !nearEscape ? worldMgr.bunkers.find((b) => !b.looted && Math.hypot(b.x - player.x, b.z - player.z) < 4.5) : null;
+    // loop10-dog: chó đồng hành — NGAY SAU NPC trong cả handler [E]
+    // lẫn chuỗi prompt (cùng họ đồng hành). Chó hoang: cho ăn để
+    // thuần; chó thuần: mở modal chó.
+    const nearDog = !nearTrader && !nearQuest && !nearEscape && !nearNpc ? nearestDog() : undefined;
+    const nearBk = !nearNpc && !nearDog && !nearQuest && !nearEscape ? worldMgr.bunkers.find((b) => !b.looted && Math.hypot(b.x - player.x, b.z - player.z) < 4.5) : null;
     // loop2-radio: radio cố định trên bàn đồn công an gần nhất.
     const nearRadio = (!nearNpc && !nearBk && !nearQuest && policeRadioSpot && !radio.policeTaken && Math.hypot(policeRadioSpot.x - player.x, policeRadioSpot.z - player.z) < 4.5) ? policeRadioSpot : null;
     const nearP = (!nearNpc && !nearBk && !nearRadio && !nearQuest) ? fxMgr.portals.find((p) => Math.hypot(p.x - player.x, p.z - player.z) < 5.5) : null;
@@ -6039,6 +6434,13 @@ function animate(): void {
           ? `😤 ${nearNpc.name} đang từ chối đổi đồ (ép giá) — quay lại ngày ${bs.refusedUntilDay + 1}`
           : `🤝 [E] Trao đổi với ${nearNpc.name}${bs ? ` (Tin cậy ${bs.trust})` : ''}`)
         : `🤝 [E] Chiêu mộ ${nearNpc.name}`;
+    }
+    else if (nearDog) {
+      promptText = nearDog.tamed
+        ? `🐕 [E] ${nearDog.name} (Máu ${nearDog.hp}/${DOG3D.hpMax} · Đói ${Math.round(nearDog.hunger)} · Túi ${dogBagWeightKg3D(nearDog.bag, (id) => ITEMS[id]?.weight ?? 0.2).toFixed(1)}/${DOG3D.bagCapKg} kg)`
+        : countItem('raw_meat') > 0
+          ? `🐕 [E] Cho ${nearDog.name} ăn Thịt tươi để thuần hóa (${nearDog.feeds}/${DOG3D.maxFeeds} lần · tỉ lệ ${Math.round(tameChance3D(nearDog.feeds + 1) * 100)}%)`
+          : `🐕 Chó hoang ${nearDog.name} — cần Thịt tươi để thuần hóa (30% lần đầu, +20%/lần)`;
     }
     else if (nearBk) promptText = `🧪 [E] Khám phá ${nearBk.name}`;
     else if (nearRadio) promptText = `📻 [E] Lấy Radio cầm tay (trên bàn ${nearRadio.name})`;
@@ -6157,6 +6559,11 @@ function animate(): void {
     }
     zombieMesh.instanceMatrix.needsUpdate = true;
     if (zombieMesh.instanceColor) zombieMesh.instanceColor.needsUpdate = true;
+
+    // loop10-dog: chó đi theo / lang thang / bỏ chạy + sủa báo zombie
+    // + zombie cắn chó (chạy sau vòng zombie để alertZombies của
+    // tiếng sủa tính trên vị trí zombie mới nhất).
+    tickDogs(dt, elapsed);
   } else {
     // Not playing (dead, a modal is open, or back at the menu): the
     // prompt is only refreshed inside the gate above, so hide it here
@@ -7258,6 +7665,97 @@ async function autotestDoor(): Promise<AutotestOutcome> {
   return atOk(`zombie tới sát cửa (${minDist.toFixed(2)}m) mà máu không giảm, cửa vẫn đóng`);
 }
 
+/** loop10-dog: thuần hóa bằng Thịt tươi [E] → đi theo → modal túi
+ *  4 kg → sủa báo zombie → theo qua đổi quận → đói 0 bỏ đi. */
+async function autotestDog(): Promise<AutotestOutcome> {
+  addItem('raw_meat', 20);
+  addItem('canned_food', 2);
+  // Dời NPC / thương nhân / người nhờ giúp ra xa để [E] không bị
+  // cướp (prompt + handler ưu tiên trader/quest/escape/NPC trước chó).
+  for (const n of worldMgr.npcs) { n.x += 500; n.z += 500; }
+  if (traderAnchor) { traderAnchor.x += 500; traderAnchor.z += 500; }
+  if (questAnchor) { questAnchor.x += 500; questAnchor.z += 500; }
+  if (escapeAnchor) { escapeAnchor.x += 500; escapeAnchor.z += 500; }
+  const d = dogs.find((dd) => !dd.tamed && dd.alive && (dd.zone ?? state.zoneSlug) === state.zoneSlug);
+  if (!d) return atFail('không có chó hoang nào trong quận để test (ensureDogsForZone phải spawn 2/quận)');
+  await autotestTeleport(state.zoneSlug, d.x + 1.5, d.z, 'chó hoang');
+  await autotestFrames(3);
+  const p0 = autotestPrompt();
+  if (!/thuần hóa|Chó hoang/.test(p0)) return atFail(`đứng sát chó hoang mà prompt là "${p0}" (mong đợi thuần hóa)`);
+  // Cho ăn bằng đúng phím E cho tới khi thuần (tối đa 12 lần: 1
+  // vòng 4 lần là 99% thuần, vòng 2 gần như chắc chắn).
+  let feeds = 0;
+  while (!d.tamed && feeds < 12) {
+    if (countItem('raw_meat') < 1) addItem('raw_meat', 10);
+    tryInteractE();
+    await autotestFrames(2);
+    feeds++;
+  }
+  if (!d.tamed) return atFail(`cho ăn ${feeds} lần Thịt tươi mà chó vẫn chưa thuần (tỉ lệ 30/50/70/90% mỗi vòng 4 lần)`);
+  // Đi theo: dịch người chơi đi 25m, chó phải chạy tới gần. Headless
+  // SwiftShader chỉ ~1 fps nên không chờ wall-clock được (5 giây
+  // wall = vài frame, mỗi frame dt chặn ở 0,05): lái đúng hàm
+  // tickDogs mà animate() gọi, 120 bước dt=0,05 (= 6 giây game,
+  // chó 5,5 m/s đi được 33m), rồi mới đo.
+  const px0 = player.x + 25, pz0 = player.z;
+  const spot = debugFindWalkable(currentMap!, px0, pz0) ?? { x: px0, z: pz0 };
+  player.x = spot.x; player.z = spot.z;
+  playerGroup.position.set(player.x, 0, player.z);
+  const distBefore = Math.hypot(d.x - player.x, d.z - player.z);
+  for (let i = 0; i < 120; i++) tickDogs(0.05, i * 0.05);
+  await autotestFrames(2);
+  const distAfter = Math.hypot(d.x - player.x, d.z - player.z);
+  if (distAfter >= 8) return atFail(`chó thuần không đi theo (cách ${distBefore.toFixed(1)}m → ${distAfter.toFixed(1)}m sau 6 giây game, mong đợi < 8m)`);
+  // Modal chó + túi 4 kg: gửi 1 đồ hộp rồi lấy lại.
+  await autotestTeleport(state.zoneSlug, d.x + 1.5, d.z, 'chó thuần');
+  tryInteractE();
+  await autotestFrames(2);
+  if (modalDog.style.display !== 'flex') return atFail(`bấm E cạnh chó thuần mà modal chó không mở (toast: "${autotestLastToast()}")`);
+  if (!/Máu 40\/40/.test(modalDog.textContent ?? '')) { closeAllModals(); return atFail('modal chó mở nhưng không hiện Máu 40/40'); }
+  const giveBtn = document.querySelector('button[data-dog-give="canned_food"]') as HTMLButtonElement | null;
+  if (!giveBtn) { closeAllModals(); return atFail('modal chó không có nút Gửi cho Đồ hộp'); }
+  const cannedBefore = countItem('canned_food');
+  giveBtn.click();
+  await autotestFrames(2);
+  if (!d.bag.some((st) => st.id === 'canned_food')) { closeAllModals(); return atFail('bấm Gửi mà túi chó không có Đồ hộp'); }
+  if (countItem('canned_food') !== cannedBefore - 1) { closeAllModals(); return atFail('gửi đồ cho chó mà túi bạn không trừ Đồ hộp'); }
+  const takeBtn = document.querySelector('button[data-dog-take="canned_food"]') as HTMLButtonElement | null;
+  if (!takeBtn) { closeAllModals(); return atFail('modal chó không có nút Lấy cho Đồ hộp'); }
+  takeBtn.click();
+  await autotestFrames(2);
+  if (d.bag.some((st) => st.id === 'canned_food')) { closeAllModals(); return atFail('bấm Lấy mà túi chó vẫn còn Đồ hộp'); }
+  if (countItem('canned_food') !== cannedBefore) { closeAllModals(); return atFail('lấy đồ khỏi túi chó mà túi bạn không nhận lại Đồ hộp'); }
+  closeAllModals();
+  // Sủa: đứng cạnh chó rồi đặt 1 zombie cách chó 5m (trong 18m),
+  // chó phải sủa 1 lần (teleport TRƯỚC khi đặt zombie — teleport
+  // có thể load lại zone và xóa zombie test). Toast chỉ sống
+  // 2,45 giây mà 1 frame headless mất ~1,6 giây nên không chờ
+  // frame: lái đúng hàm tickDogs mà animate() gọi rồi đọc toast ngay.
+  await autotestTeleport(state.zoneSlug, d.x + 1.5, d.z, 'chó thuần');
+  const zb: Zombie3D = { x: d.x + 5, z: d.z, vx: 0, vz: 0, hp: 70, maxHp: 70, speed: 3.0, kind: 'walker', scale: 1.0, alive: true, hitFlash: 0, atkCd: 0, phase: Math.random() * Math.PI * 2 };
+  zombies.push(zb);
+  tickDogs(0.05, 0);
+  const barked = /sủa/.test(autotestLastToast());
+  const zi = zombies.indexOf(zb);
+  if (zi >= 0) zombies.splice(zi, 1);
+  if (!barked) return atFail(`zombie trong 5m mà chó không sủa (toast: "${autotestLastToast()}")`);
+  // Theo qua đổi quận: teleport sang quận khác, chó thuần phải đi cùng.
+  await debugTeleportSpawn('pho-co', 'Phố Cổ');
+  await autotestFrames(3);
+  if (d.zone !== 'pho-co') return atFail(`đổi quận mà chó thuần không đi theo (zone=${d.zone})`);
+  if (Math.hypot(d.x - player.x, d.z - player.z) > 10) return atFail(`chó thuần sang quận mới mà không ở cạnh người chơi (${Math.hypot(d.x - player.x, d.z - player.z).toFixed(1)}m)`);
+  // Đói: tua 13 giờ game (đói 100 − 8×13 < 0) → chó bỏ đi thành hoang.
+  // Đọc toast NGAY sau khi tua (toast chỉ sống 2,45 giây, frame
+  // headless chậm hơn thế nhiều).
+  d.hunger = 100;
+  advanceClockNatural(13 * 60);
+  const leaveToast = autotestLastToast();
+  await autotestFrames(3);
+  if (d.tamed) return atFail('tua 13 giờ game (đói 100 − 104) mà chó thuần vẫn chưa bỏ đi');
+  if (!/bỏ đi vì đói/.test(leaveToast) && !dogs.includes(d)) return atFail(`chó bỏ đi mà không có toast báo (toast: "${leaveToast}")`);
+  return atOk(`thuần sau ${feeds} lần cho ăn, đi theo (${distBefore.toFixed(1)}m → ${distAfter.toFixed(1)}m), túi 4 kg gửi/lấy đúng, sủa báo zombie, theo qua Phố Cổ, đói 0 bỏ đi`);
+}
+
 // --- Runner -----------------------------------------------------------------
 
 const AUTOTESTS: Record<string, () => Promise<AutotestOutcome>> = {
@@ -7271,6 +7769,7 @@ const AUTOTESTS: Record<string, () => Promise<AutotestOutcome>> = {
   supplydrop: autotestSupplyDrop,
   newgame: autotestNewGame,
   door: autotestDoor,
+  dog: autotestDog,
 };
 
 async function runAutotest(param: string): Promise<void> {
