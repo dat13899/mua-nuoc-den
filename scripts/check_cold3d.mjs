@@ -297,7 +297,7 @@ check('wiring: save3d SaveCtx có cold host', saveSrc.includes('cold?: ColdSaveH
 check('wiring: check_all đăng ký check_cold3d', checkAll.includes('check_cold3d.mjs'), '');
 check('wiring: check_clock3d pin thứ tự có cold', checkClock.includes("'power', 'cold', 'fire', 'treefire', 'market', 'blackmarket', 'preserve', 'zombiepop', 'carparts'"), '');
 check('wiring: check_save3d EXPECTED_IDS có cold cuối', checkSave.includes("'rainBarrels', 'sheetRopes', 'cold', 'fuelStations', 'survivor', 'exercise', 'houseFires'"), '');
-check('wiring: check_save3d EXPECTED_KEYS có cold cuối', checkSave.includes("'animalCarcasses', 'dogs', 'cats', 'rainBarrels', 'sheetRopes', 'cold', 'fuelStations', 'survivor', 'exercise', 'houseFires'"), '');
+check('wiring: check_save3d EXPECTED_KEYS có cold cuối', checkSave.includes("'animalCarcasses', 'dogs', 'cats', 'chickens', 'coops', 'rainBarrels', 'sheetRopes', 'cold', 'fuelStations', 'survivor', 'exercise', 'houseFires'"), '');
 
 console.log(`\ncold3d: ${total - fail}/${total} checks passed, ${fail} failed`);
 if (fail > 0) process.exit(1);

@@ -37,6 +37,7 @@ const multifloorSrc = readFileSync('src/renderer3d/multifloor3d.ts', 'utf8'); //
 const barterSrc = readFileSync('src/renderer3d/barter3d.ts', 'utf8'); // S6b: npc entry lives here
 const dogSrc = readFileSync('src/renderer3d/dog3d.ts', 'utf8'); // S6b: dog entry lives here
 const catSrc = readFileSync('src/renderer3d/cat3d.ts', 'utf8'); // Đợt 3: cat entry lives here
+const chickenSrc = readFileSync('src/renderer3d/chicken3d.ts', 'utf8'); // Đợt 5: chicken + chicken-coop entries live here
 const vehiclesSrc = readFileSync('src/renderer3d/vehicles3d.ts', 'utf8'); // S6b: vehicle entry lives here
 const traderSrc = readFileSync('src/renderer3d/trader3d.ts', 'utf8'); // S6c1: trader entry lives here
 const radioquestSrc = readFileSync('src/renderer3d/radioquest3d.ts', 'utf8'); // S6c1: radioquest entry lives here
@@ -546,6 +547,7 @@ const regPairs = [
   ...barterSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
   ...dogSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
   ...catSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+  ...chickenSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
   ...vehiclesSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
   ...traderSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
   ...radioquestSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
@@ -587,18 +589,19 @@ check('registry: door entry act opens/closes via tryDoorInteract3D',
 // a chain of if/return blocks — prompt and handler read the same table.
 {
   const order = [
-    ['trader', 0], ['market', 1], ['blackmarket', 2], ['radioquest', 5], ['escape', 6], ['survivor', 7], ['npc', 10], ['dog-fetch', 14], ['dog', 15], ['cat', 16],
+    ['trader', 0], ['market', 1], ['blackmarket', 2], ['radioquest', 5], ['escape', 6], ['survivor', 7], ['npc', 10], ['dog-fetch', 14], ['dog', 15], ['cat', 16], ['chicken', 17],
     ['bunker', 20], ['police-radio', 25], ['portal', 30], ['generator', 35],
     ['container', 40], ['supply-crate', 45], ['door', 50], ['fuel-pump', 51], ['sheet-rope', 54], ['window-unboard', 55],
     ['stairs', 58], ['fishing-reel', 60], ['vehicle', 70], ['trap', 80],
     ['barrel-fill', 84], ['rain-barrel', 85], ['drying-rack', 86], ['fire-douse', 87], ['butcher', 88], ['campfire', 89], ['farm', 90],
-    ['forage', 95], ['corpse', 96], ['alarm', 97], ['scoop-water', 99], ['fishing-cast', 100],
+    ['chicken-coop', 91], ['forage', 95], ['corpse', 96], ['alarm', 97], ['scoop-water', 99], ['fishing-cast', 100],
   ];
   let okOrder = regPairs.length === order.length;
   for (let i = 0; okOrder && i < order.length; i++) {
     if (regPairs[i][0] !== order[i][0] || regPairs[i][1] !== order[i][1]) okOrder = false;
   }
-  check('[E] order kept: trader -> market -> blackmarket -> quest -> escape -> survivor -> npc -> dog-fetch -> dog -> cat -> bunker -> radio -> portal -> generator -> container -> crate -> door -> fuel-pump -> sheet-rope -> window -> stairs -> reel -> vehicle -> trap -> barrel-fill -> barrel -> rack -> butcher -> campfire -> farm -> forage -> corpse -> alarm -> scoop-water -> fish', okOrder, `got ${JSON.stringify(regPairs)}`);}
+  check('[E] order kept: trader -> market -> blackmarket -> quest -> escape -> survivor -> npc -> dog-fetch -> dog -> cat -> chicken -> bunker -> radio -> portal -> generator -> container -> crate -> door -> fuel-pump -> sheet-rope -> window -> stairs -> reel -> vehicle -> trap -> barrel-fill -> barrel -> rack -> butcher -> campfire -> farm -> chicken-coop -> forage -> corpse -> alarm -> scoop-water -> fish', okOrder, `got ${JSON.stringify(regPairs)}`);
+}
 
 // --- S6a: mock-host tests for tryDoorInteract3D / tryWindowInteract3D ------
 // Same pattern as S5's mock-host tests in check_forage3d.mjs: a fake

@@ -111,8 +111,16 @@ import {
   releaseCat3D, wildCatCountForZone,
   type CatHourlyHost, type CatInteractHost, type CatSaveHost, type CatState,
 } from './cat3d';
+import {
+  CHICKEN3D, butcherChicken3D, canCraftChickenCoop, chickenCoopBlocker,
+  collectEggs3D, coopChickenCount, feedChicken3D, feedCoop3D, feedTamedChicken3D,
+  newChicken3D, newCoop3D, registerChickenHourly, registerChickenInteracts, registerChickenSave,
+  releaseChicken3D, waterCoop3D, cleanCoop3D, wildChickenCountForZone,
+  type ChickenHourlyHost, type ChickenInteractHost, type ChickenSaveHost, type ChickenState3D,
+  type CoopInteractHost, type CoopState3D,
+} from './chicken3d';
 import { Coop3DManager, initMobileTouch3D } from './mobileAndCoop3d';
-import { playBark, playGunshot, playHitThud, playHurt, playLootChime, playMeleeSwing, playMeow } from './sfx3d';
+import { playBark, playCluck, playGunshot, playHitThud, playHurt, playLootChime, playMeleeSwing, playMeow } from './sfx3d';
 import { NOISE_RADIUS_3D, ZAI, ZombieAi3D, segmentCrossesBlocked, type AiEvent, type AiWorld } from './zombieAi3d';
 import { createSpatialIndex, type SpatialIndex } from './spatial3d';
 import {
@@ -293,6 +301,12 @@ const ITEMS: Record<string, ItemDef> = {
   // loop6-rainbarrel: thùng hứng nước mưa đã chế — đặt ngoài trời
   // [E] để hứng mưa (100 đơn vị = 10 chai); uống/tưới từ thùng [E].
   rain_barrel: { id: 'rain_barrel', name: '🛢️ Thùng chứa nước mưa', weight: 2.0, kind: 'mat', desc: 'Thùng đã chế — đặt ngoài trời [E] để hứng nước mưa (tối đa 100 đơn vị = 10 chai)' },
+  // Đợt 5-chicken: nuôi gà lấy trứng — trứng ăn sống/luộc được,
+  // gà sống mua/thuần rồi thả nuôi, chuồng chế [C] rồi đặt [E].
+  egg: { id: 'egg', name: '🥚 Trứng gà', weight: 0.06, kind: 'food', desc: 'Trứng gà tươi — ăn sống +12 Đói, luộc [K] thành Trứng luộc +25 Đói; hỏng sau 7 ngày' },
+  boiled_egg: { id: 'boiled_egg', name: '🥚 Trứng luộc', weight: 0.06, kind: 'food', desc: 'Trứng luộc chín — +25 Đói, +3 Máu; hỏng sau 3 ngày' },
+  live_chicken: { id: 'live_chicken', name: '🐔 Gà sống', weight: 2.0, kind: 'mat', desc: 'Gà sống — dùng trong túi [I] để thả nuôi thành gà thuần (cần chuồng để gà mái đẻ trứng)' },
+  chicken_coop: { id: 'chicken_coop', name: '🛖 Chuồng gà', weight: 4.0, kind: 'mat', desc: 'Chuồng gà đã chế — đặt ngoài trời [E] để nuôi gà mái đẻ trứng (tối đa 6 gà/chuồng)' },
   rabbit_pelt: { id: 'rabbit_pelt', name: '🐇 Da thỏ', weight: 0.3, kind: 'mat', desc: 'Da thỏ — xẻ thịt thú / từ bẫy' },
   feather: { id: 'feather', name: '🪶 Lông chim', weight: 0.05, kind: 'mat', desc: 'Lông chim từ bẫy — vật liệu' },
   // loop6-animals: đồ xẻ thịt thú sống (hươu 6 thịt + 1 da hươu +
@@ -569,6 +583,10 @@ const modalTrader = document.getElementById('modal-trader')!;
 const modalDog = document.getElementById('modal-dog')!;
 // Đợt 3 — modal mèo đồng hành (modal-cat trong index.html).
 const modalCat = document.getElementById('modal-cat')!;
+// Đợt 5 — modal gà đồng hành + modal chuồng gà (modal-chicken /
+// modal-coop trong index.html).
+const modalChicken = document.getElementById('modal-chicken')!;
+const modalCoop = document.getElementById('modal-coop')!;
 const modalSleep = document.getElementById('modal-sleep')!;
 const modalPause = document.getElementById('modal-pause')!;
 const modalGameOver = document.getElementById('modal-gameover')!;
@@ -1964,6 +1982,26 @@ let nextCatId = 1;
 let catVersion = 0;
 /** THREE group per live cat (id → mesh), owned by main3d. */
 const catMeshes = new Map<number, THREE.Group>();
+
+// --- Chickens + coops (đợt 5) ------------------------------------------
+// Gà hoang (3/quận) thuần bằng Gạo [E]; gà mái đã thuần cần chuồng
+// mới đẻ trứng (1 trứng/ngày, 90%); chuồng chế [C] 6 Ván + 6 Đinh
+// (Chế tạo 2), đặt ngoài trời [E]; gà ăn Gạo từ máng + uống nước từ
+// máng, chuồng bẩn thì gà bệnh, đói/khát 24h thì gà chết; trống +
+// mái trong chuồng sinh sản 15%/ngày. Gà thuần KHÔNG đi theo qua
+// quận (khác chó/mèo) — ở lại chuồng/quận của nó. Gà + chuồng sống
+// trong `chickens` / `coops` ở main3d — KHÔNG vào worldMgr
+// (clearAll() mỗi loadZone sẽ wipe), như chó/mèo.
+let chickens: ChickenState3D[] = [];
+let nextChickenId = 1;
+let coops: CoopState3D[] = [];
+let nextCoopId = 1;
+/** Bump on any chicken/coop change so the [E] prompt re-reads state. */
+let chickenVersion = 0;
+/** THREE group per live chicken (id → mesh), owned by main3d. */
+const chickenMeshes = new Map<number, THREE.Group>();
+/** THREE group per placed coop (id → mesh), owned by main3d. */
+const coopMeshes = new Map<number, THREE.Group>();
 /** Loud noises this frame (gunshots / molotov) — sleeping animals
  *  in worldMgr.update wake on them; cleared right after the update. */
 let noiseEvents: { x: number; z: number; radius: number }[] = [];
@@ -2922,6 +2960,8 @@ const sim: Sim = {
   get zombies() { return zombies; },
   get dogs() { return dogs; },
   get cats() { return cats; },
+  get chickens() { return chickens; },
+  get coops() { return coops; },
   get farmPlots() { return farmPlots; },
   get forageTraps() { return forageTraps; },
   get rainBarrels() { return rainBarrels; },
@@ -2956,10 +2996,16 @@ const sim: Sim = {
   set dogVersion(v: number) { dogVersion = v; },
   get catVersion() { return catVersion; },
   set catVersion(v: number) { catVersion = v; },
+  get chickenVersion() { return chickenVersion; },
+  set chickenVersion(v: number) { chickenVersion = v; },
   get activeDog() { return activeDog; },
   set activeDog(d: DogState | null) { activeDog = d; },
   get activeCat() { return activeCat; },
   set activeCat(c: CatState | null) { activeCat = c; },
+  get activeChicken() { return activeChicken; },
+  set activeChicken(c: ChickenState3D | null) { activeChicken = c; },
+  get activeCoop() { return activeCoop; },
+  set activeCoop(k: CoopState3D | null) { activeCoop = k; },
 };
 
 const worldSimHost: WorldSimHost = {
@@ -2977,6 +3023,7 @@ const worldSimHost: WorldSimHost = {
   playBark,
   playHurt,
   playMeow,
+  playCluck,
   removeDogMesh,
   syncDogMesh: (d, elapsed) => {
     const m = dogMeshes.get(d.id);
@@ -3000,6 +3047,17 @@ const worldSimHost: WorldSimHost = {
     if (ring) ring.visible = c.tamed;
   },
   deliverCatch: (c) => deliverCatCatch(c),
+  removeChickenMesh,
+  syncChickenMesh: (c, elapsed) => {
+    const m = chickenMeshes.get(c.id);
+    if (!m) return;
+    const moving = Math.hypot(c.vx, c.vz) > 0.1;
+    const bob = moving ? Math.abs(Math.sin(elapsed * 10 + c.phase)) * 0.04 : 0;
+    m.position.set(c.x, bob, c.z);
+    if (moving) m.rotation.y = Math.atan2(c.vx, c.vz);
+    const ring = m.userData.ring as THREE.Mesh | undefined;
+    if (ring) ring.visible = c.tamed;
+  },
   itemName: (id) => ITEMS[id]?.name ?? id,
   fetchTake: (d, key) => fetchTakeFromSource(d, key),
   deliverFetch: (d, itemId) => deliverFetchToPlayer(d, itemId),
@@ -3338,7 +3396,7 @@ function discardBadSave(): boolean {
 }
 
 // --- Modal Management -------------------------------------------------------
-const ALL_MODALS = [modalInv, modalLoot, modalVehicle, modalHealth, modalSkills, modalCraft, modalCook, modalExercise, modalRadio, modalBarter, modalTrader, modalDog, modalCat, modalSleep, modalPause, modalGameOver, modalWin];
+const ALL_MODALS = [modalInv, modalLoot, modalVehicle, modalHealth, modalSkills, modalCraft, modalCook, modalExercise, modalRadio, modalBarter, modalTrader, modalDog, modalCat, modalChicken, modalCoop, modalSleep, modalPause, modalGameOver, modalWin];
 function closeAllModals(): void {
   // Đợt 3 — exercise: modalExercise có thể null khi JS mới hơn HTML
   // (deploy lệch cache / autotest intercept chạy dist worktree trên
@@ -3430,6 +3488,23 @@ function useInventoryItem(id: string): void {
   if (id === 'battery') {
     showToast('🔋 Pin AA dùng cho radio cầm tay (tự tốn 1 pin / 12 giờ nghe).');
     renderInventoryModal(); syncHud(); return;
+  }
+  // Đợt 5-chicken: dùng gà sống trong túi để thả nuôi thành gà
+  // thuần ngay tại chỗ (70% gà mái — mua/thuần gà chủ yếu để lấy
+  // trứng). Gà thuần KHÔNG đi theo qua quận: nó ở lại quận này,
+  // tự vào chuồng gần nhất (8m) ở kỳ giờ sau, gà mái có chuồng mới
+  // đẻ trứng.
+  if (id === 'live_chicken') {
+    removeItem(id, 1);
+    const c = newChicken3D(nextChickenId++, player.x + 1, player.z, state.zoneSlug, Math.random);
+    c.sex = Math.random() < 0.7 ? 'hen' : 'rooster';
+    c.tamed = true;
+    c.state = 'follow';
+    chickens.push(c);
+    chickenVersion++;
+    refreshChickenMeshes();
+    showToast(`🐔 Đã thả nuôi ${c.name} (${c.sex === 'hen' ? 'gà mái' : 'gà trống'})! ${c.sex === 'hen' ? 'Chế chuồng [C] (6 Ván + 6 Đinh) rồi đặt [E] gần đây để nó đẻ trứng mỗi ngày.' : 'Nuôi chung chuồng với gà mái để có gà con!'}`);
+    playLootChime(); renderInventoryModal(); syncHud(); saveGame(true); return;
   }
   // loop5-trader: huyết thanh (lưới an toàn — đường chính là mua từ
   // thương nhân cộng thẳng deep.serum, không qua túi; nếu bằng cách
@@ -3603,6 +3678,21 @@ function useInventoryItem(id: string): void {
       state.food = Math.min(100, state.food + d.food);
       state.hp = Math.min(state.maxHp, state.hp + d.hp);
       showToast(`☀️ Ăn ${def.name} (+${d.food} Đói, +${d.hp} Máu) — đồ khô để lâu được`);
+    } else if (id === 'egg') {
+      // Đợt 5-chicken: trứng sống ăn được — tươi +12 Đói/+1 Máu;
+      // ôi/thiu theo luật spoil chung như rau củ/bánh mì. Luộc [K]
+      // ngon hơn (+25 Đói, +3 Máu).
+      const r = spoiledEat3D(id, stage, Math.random);
+      const food = stage === 'fresh' ? 12 : r.food;
+      const hp = stage === 'fresh' ? 1 : r.hp;
+      state.food = Math.min(100, state.food + food);
+      state.hp = Math.min(state.maxHp, state.hp + hp);
+      if (r.poisoned) {
+        deep.poison = Math.min(100, deep.poison + r.poison);
+        showToast(stage === 'rotten' ? '🤢 Trứng đã thiu! Ngộ độc thực phẩm!' : '🤢 Trứng đã ôi — ăn vào ngộ độc!');
+      } else {
+        showToast(stage === 'stale' ? `🥚 Ăn Trứng sống (Ôi) (+${food} Đói)` : '🥚 Ăn Trứng sống (+12 Đói, +1 Máu) — luộc [K] sẽ ngon hơn (+25 Đói)!');
+      }
     } else if (id in COOKING_ITEMS) {
       const dish = COOKING_ITEMS[id];
       state.food = Math.min(100, state.food + dish.food);
@@ -4452,6 +4542,10 @@ function renderCraftModal(): void {
     { id: 'drying_rack', name: '☀️ Giá phơi', req: '4 Ván gỗ + 2 Dây thừng · Cần Chế tạo 1', ok: canCraftDryingRack(countItem('plank'), countItem('rope'), deep.skills.crafting.level).ok, blocker: rackCraftBlocker(countItem('plank'), countItem('rope'), deep.skills.crafting.level) },
     { id: 'salted_meat', name: '🧂 Ướp muối Thịt tươi', req: '1 Thịt tươi + 1 Muối', ok: countItem('raw_meat') >= 1 && countItem('salt') >= 1, blocker: miss([{ id: 'raw_meat', qty: 1 }, { id: 'salt', qty: 1 }]) },
     { id: 'salted_fish', name: '🧂 Ướp muối Cá tươi', req: '1 Cá tươi + 1 Muối', ok: countItem('fish') >= 1 && countItem('salt') >= 1, blocker: miss([{ id: 'fish', qty: 1 }, { id: 'salt', qty: 1 }]) },
+    // Đợt 5-chicken: chuồng gà — rẻ hơn thùng mưa (6 ván + 6 đinh,
+    // không cần vải, Chế tạo 2) để làm sớm được; chế xong cầm ra
+    // ngoài trời [E] đặt (chỉ ngoài trời mới nuôi gà được).
+    { id: 'chicken_coop', name: '🛖 Chuồng gà', req: '6 Ván gỗ + 6 Đinh · Cần Chế tạo 2', ok: canCraftChickenCoop(countItem('plank'), countItem('nails'), deep.skills.crafting.level).ok, blocker: chickenCoopBlocker(countItem('plank'), countItem('nails'), deep.skills.crafting.level) },
     // loop9-hidecraft: 7 công thức da/gân/xương (hidecraft3d.ts) —
     // nút sáng khi đủ đồ + đủ cấp Chế tạo, không thì hiện đúng
     // blocker (cấp trước, rồi mới tới đồ thiếu).
@@ -4591,6 +4685,15 @@ function renderCraftModal(): void {
           return;
         }
         craftXp(PRESERVE3D.saltXp); showToast('🧂 Ướp muối +1 Cá đã muối! Hạn 4 ngày — treo lên giá phơi [E] để thành cá khô không hỏng.');
+      } else if (id === 'chicken_coop' && canCraftChickenCoop(countItem('plank'), countItem('nails'), deep.skills.crafting.level).ok) {
+        removeItem('plank', CHICKEN3D.craftPlanks); removeItem('nails', CHICKEN3D.craftNails);
+        if (!addItem('chicken_coop', 1)) {
+          // Túi đầy sau khi đã trừ nguyên liệu: hoàn lại đủ đồ.
+          addItem('plank', CHICKEN3D.craftPlanks); addItem('nails', CHICKEN3D.craftNails);
+          showToast('⚠️ Túi quá nặng — không cầm nổi chuồng! Dọn chỗ rồi chế lại (đã hoàn nguyên liệu).');
+          return;
+        }
+        craftXp(CHICKEN3D.craftXp); showToast('🛖 Chế tạo +1 Chuồng gà! Ra ngoài trời [E] đặt chuồng — gà mái thuần trong 8m sẽ tự vào, cho ăn Gạo + nước để gà đẻ trứng mỗi ngày.');
       } else if (findHideCraftRecipe(id)) {
         // loop9-hidecraft: 7 công thức da/gân/xương (hidecraft3d.ts) —
         // trừ nguyên liệu theo nhóm đã chọn (bao da ưu tiên da hươu
@@ -5188,6 +5291,155 @@ function nearestCat(): CatState | undefined {
   return best;
 }
 
+// --- Chickens + coops (đợt 5) -------------------------------------------
+// Gà: mesh hộp trắng/mào đỏ tự dựng (không asset mới), nhỏ hơn mèo.
+// Chuồng: hộp gỗ thấp + mái nghiêng + hàng rào thấp (nhận ra ngay là
+// chuồng nuôi, không lẫn thùng mưa / bẫy).
+
+function makeChickenMesh(): THREE.Group {
+  const g = new THREE.Group();
+  const white = new THREE.MeshLambertMaterial({ color: 0xf2ead8 });
+  const red = new THREE.MeshLambertMaterial({ color: 0xc0392b });
+  const orange = new THREE.MeshLambertMaterial({ color: 0xe67e22 });
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.26, 0.24), white);
+  body.position.y = 0.3;
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 0.16), white);
+  head.position.set(0.22, 0.5, 0);
+  const comb = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.08, 0.04), red);
+  comb.position.set(0.22, 0.62, 0);
+  const beak = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.05, 0.06), orange);
+  beak.position.set(0.34, 0.48, 0);
+  const tail = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.1, 0.2), white);
+  tail.position.set(-0.22, 0.42, 0);
+  tail.rotation.z = 0.5;
+  g.add(body, head, comb, beak, tail);
+  for (const [lx, lz] of [[0.1, 0.07], [0.1, -0.07], [-0.1, 0.07], [-0.1, -0.07]] as const) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.18, 0.04), orange);
+    leg.position.set(lx, 0.09, lz);
+    g.add(leg);
+  }
+  // Vòng xanh lá dưới chân = gà ĐÃ thuần (như vòng chó/mèo/NPC) —
+  // gà hoang không có vòng, nhận ra ngay từ xa.
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(0.3, 0.42, 18),
+    new THREE.MeshBasicMaterial({ color: 0x2ecc71, side: THREE.DoubleSide }),
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.05;
+  ring.visible = false;
+  g.add(ring);
+  g.userData.ring = ring;
+  return g;
+}
+
+function makeCoopMesh(): THREE.Group {
+  const g = new THREE.Group();
+  const wood = new THREE.MeshLambertMaterial({ color: 0x8a5a2b });
+  const darkWood = new THREE.MeshLambertMaterial({ color: 0x6b4423 });
+  const roof = new THREE.MeshLambertMaterial({ color: 0x7a4a21 });
+  // Hộp chuồng thấp 1,6 × 0,7 × 1,2 m + mái nghiêng.
+  const box = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.7, 1.2), wood);
+  box.position.y = 0.35;
+  const roofTop = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.08, 1.4), roof);
+  roofTop.position.y = 0.78;
+  roofTop.rotation.z = 0.12;
+  g.add(box, roofTop);
+  // Cửa chuồng (ô vuông tối phía trước) + hàng rào thấp 3 mặt.
+  const door = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.4, 0.4), darkWood);
+  door.position.set(0.82, 0.25, 0);
+  g.add(door);
+  for (const [fx, fz, ry] of [[0, 0.85, 0], [0, -0.85, 0], [-1.05, 0, Math.PI / 2]] as const) {
+    const fence = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.35, 0.05), darkWood);
+    fence.position.set(fx, 0.18, fz);
+    fence.rotation.y = ry;
+    g.add(fence);
+  }
+  return g;
+}
+
+function removeChickenMesh(id: number): void {
+  const m = chickenMeshes.get(id);
+  if (!m) return;
+  scene.remove(m);
+  m.traverse((o) => { if ((o as THREE.Mesh).geometry) (o as THREE.Mesh).geometry.dispose(); });
+  chickenMeshes.delete(id);
+}
+
+/** Rebuild chicken meshes for the current zone (visibility + ring by
+ *  tamed state). Stale meshes (dead / removed chickens) are dropped. */
+function refreshChickenMeshes(): void {
+  const alive = new Set(chickens.filter((c) => c.alive).map((c) => c.id));
+  for (const [id] of [...chickenMeshes]) if (!alive.has(id)) removeChickenMesh(id);
+  for (const c of chickens) {
+    if (!c.alive) continue;
+    let m = chickenMeshes.get(c.id);
+    if (!m) {
+      m = makeChickenMesh();
+      scene.add(m);
+      chickenMeshes.set(c.id, m);
+    }
+    m.visible = (c.zone ?? state.zoneSlug) === state.zoneSlug;
+    m.position.set(c.x, 0, c.z);
+    const ring = m.userData.ring as THREE.Mesh | undefined;
+    if (ring) ring.visible = c.tamed;
+  }
+}
+
+function removeCoopMesh(id: number): void {
+  const m = coopMeshes.get(id);
+  if (!m) return;
+  scene.remove(m);
+  m.traverse((o) => { if ((o as THREE.Mesh).geometry) (o as THREE.Mesh).geometry.dispose(); });
+  coopMeshes.delete(id);
+}
+
+/** Rebuild coop meshes for the current zone. Stale meshes (removed
+ *  coops) are dropped. */
+function refreshCoopMeshes(): void {
+  const ids = new Set(coops.map((k) => k.id));
+  for (const [id] of [...coopMeshes]) if (!ids.has(id)) removeCoopMesh(id);
+  for (const k of coops) {
+    let m = coopMeshes.get(k.id);
+    if (!m) {
+      m = makeCoopMesh();
+      scene.add(m);
+      coopMeshes.set(k.id, m);
+    }
+    m.visible = (k.zone ?? state.zoneSlug) === state.zoneSlug;
+    m.position.set(k.x, 0, k.z);
+  }
+}
+
+/** Nearest live chicken in this zone within [E] reach. */
+function nearestChicken(): ChickenState3D | undefined {
+  let best: ChickenState3D | undefined;
+  let bestD = Infinity;
+  for (const c of chickens) {
+    if (!c.alive || (c.zone ?? state.zoneSlug) !== state.zoneSlug) continue;
+    const dist = Math.hypot(c.x - player.x, c.z - player.z);
+    if (dist < CHICKEN3D.interactReach && dist < bestD) {
+      best = c;
+      bestD = dist;
+    }
+  }
+  return best;
+}
+
+/** Nearest coop in this zone within [E] reach. */
+function nearestCoop(): CoopState3D | undefined {
+  let best: CoopState3D | undefined;
+  let bestD = Infinity;
+  for (const k of coops) {
+    if ((k.zone ?? state.zoneSlug) !== state.zoneSlug) continue;
+    const dist = Math.hypot(k.x - player.x, k.z - player.z);
+    if (dist < CHICKEN3D.interactReach && dist < bestD) {
+      best = k;
+      bestD = dist;
+    }
+  }
+  return best;
+}
+
 /** Mèo bắt được chuột: giao 1 Thịt tươi cho người chơi ('player')
  *  hoặc túi đầy nên mèo tự ăn ('full'). */
 function deliverCatCatch(_c: CatState): 'player' | 'full' {
@@ -5376,6 +5628,23 @@ function ensureCatsForZone(zone: string): void {
   }
   if (need > 0) catVersion++;
   refreshCatMeshes();
+}
+
+/** Zone-entry chicken bookkeeping (runs on loadZone, like
+ *  ensureCatsForZone): wild chickens top up to 3 per zone. Tamed
+ *  chickens do NOT travel (they stay in their zone/coop, unlike
+ *  dogs/cats), so no zone rewrite here. */
+function ensureChickensForZone(zone: string): void {
+  if (!currentMap) return;
+  const need = CHICKEN3D.perZone - wildChickenCountForZone(chickens, zone);
+  for (let i = 0; i < need; i++) {
+    const spot = pickDogSpawnSpot();
+    if (!spot) break;
+    chickens.push(newChicken3D(nextChickenId++, spot.x, spot.z, zone, Math.random));
+  }
+  if (need > 0) chickenVersion++;
+  refreshChickenMeshes();
+  refreshCoopMeshes();
 }
 
 /** Per-frame dog step (called from animate's playing gate, right
@@ -5588,6 +5857,172 @@ modalCat.addEventListener('click', (e) => {
 });
 
 
+// --- Chicken + coop modals (đợt 5) ---------------------------------------
+let activeChicken: ChickenState3D | null = null;
+let activeCoop: CoopState3D | null = null;
+
+function openChickenModal(c: ChickenState3D): void {
+  activeChicken = c;
+  closeAllModals();
+  modalChicken.style.display = 'flex';
+  renderChickenModal();
+}
+
+function renderChickenModal(): void {
+  const c = activeChicken;
+  if (!c) return;
+  const sex = c.sex === 'hen' ? 'Gà mái' : 'Gà trống';
+  const age = c.ageDays < CHICKEN3D.adultAgeDays
+    ? `gà con (${c.ageDays} ngày)`
+    : c.ageDays > CHICKEN3D.oldAgeDays ? `GIÀ (${c.ageDays} ngày, đã ngừng đẻ)` : `${c.ageDays} ngày tuổi`;
+  document.getElementById('chicken-title')!.textContent = `🐔 ${c.name} — ${sex}`;
+  document.getElementById('chicken-sub')!.textContent =
+    `Máu ${c.hp}/${CHICKEN3D.hpMax} · ${age} · Đói ${Math.round(c.hunger)}/100 · Khát ${Math.round(c.thirst)}/100${c.sick ? ' · 🤒 ĐANG BỆNH (dọn chuồng sạch ≥ 60% + ăn no 12 giờ để khỏi)' : ''}${c.hunger <= 24 || c.thirst <= 24 ? ' — SẮP CHẾT ĐÓI/KHÁT, cho ăn Gạo ngay!' : ''} · Đói −${CHICKEN3D.hungerPerHour}/giờ · Khát −${CHICKEN3D.thirstPerHour}/giờ${c.coopId != null ? ' · 🛖 trong chuồng' : ' · lang thang (cần chuồng để đẻ trứng)'}`;
+  const feedBtn = document.getElementById('btn-chicken-feed') as HTMLButtonElement;
+  const rice = countItem('rice');
+  feedBtn.disabled = rice <= 0;
+  feedBtn.textContent = `🍚 Cho ăn Gạo (+${CHICKEN3D.hungerFeedRestore} Đói) — có Gạo ${rice}`;
+  const butcherBtn = document.getElementById('btn-chicken-butcher') as HTMLButtonElement;
+  butcherBtn.textContent = `🔪 Thịt gà lấy ${butcherChicken3D(c)} Thịt gà`;
+}
+
+modalChicken.addEventListener('click', (e) => {
+  const t = (e.target as HTMLElement).closest('button') as HTMLElement | null;
+  if (!t || !activeChicken) return;
+  const c = activeChicken;
+  if (t.id === 'btn-chicken-feed') {
+    if (countItem('rice') <= 0) return;
+    feedTamedChicken3D(c);
+    removeItem('rice', 1);
+    chickenVersion++;
+    renderChickenModal();
+    playLootChime();
+    syncHud(); saveGame(true);
+    return;
+  }
+  if (t.id === 'btn-chicken-butcher') {
+    const meat = butcherChicken3D(c);
+    if (meat <= 0) return;
+    c.alive = false;
+    if (addItem('raw_meat', meat)) {
+      addXp('survival', CHICKEN3D.butcherXp);
+      showToast(`🔪 Đã thịt ${c.name} lấy ${meat} Thịt gà!`);
+    } else {
+      // Túi đầy: addItem all-or-nothing nên gà chưa bị thịt.
+      c.alive = true;
+      showToast('⚠️ Túi quá nặng — không mang nổi thịt gà!');
+      return;
+    }
+    chickenVersion++;
+    closeAllModals();
+    activeChicken = null;
+    refreshChickenMeshes();
+    playLootChime();
+    syncHud(); saveGame(true);
+    return;
+  }
+  if (t.id === 'btn-chicken-release') {
+    releaseChicken3D(c);
+    chickenVersion++;
+    closeAllModals();
+    activeChicken = null;
+    refreshChickenMeshes();
+    playLootChime();
+    showToast(`🚶 Đã thả ${c.name} về hoang dã — nó ở lại quận này, cho ăn Gạo lại được.`);
+    syncHud(); saveGame(true);
+    return;
+  }
+});
+
+function openCoopModal(k: CoopState3D): void {
+  activeCoop = k;
+  closeAllModals();
+  modalCoop.style.display = 'flex';
+  renderCoopModal();
+}
+
+function renderCoopModal(): void {
+  const k = activeCoop;
+  if (!k) return;
+  const n = coopChickenCount(chickens, k.id);
+  document.getElementById('coop-title')!.textContent = `🛖 Chuồng gà (${n}/${CHICKEN3D.coopCapacity} gà)`;
+  document.getElementById('coop-sub')!.textContent =
+    `Trứng trong chuồng: ${k.eggs}/${CHICKEN3D.coopEggCap} · Thức ăn: ${k.feedKg.toFixed(1)}/${CHICKEN3D.feederCapKg} kg · Nước: ${Math.round(k.water)}/${CHICKEN3D.troughCap} · Sạch: ${Math.round(k.cleanliness)}%${k.cleanliness < CHICKEN3D.sickCleanliness ? ' — ⚠️ BẨN, gà dễ bệnh!' : ''} · Gà mái đẻ 90%/ngày khi no + khỏe`;
+  const feedBtn = document.getElementById('btn-coop-feed') as HTMLButtonElement;
+  const rice = countItem('rice');
+  feedBtn.disabled = rice <= 0 || k.feedKg >= CHICKEN3D.feederCapKg;
+  feedBtn.textContent = `🍚 Đổ 1 Gạo vào máng (+${CHICKEN3D.feedKgPerRice} kg) — có Gạo ${rice}`;
+  const waterBtn = document.getElementById('btn-coop-water') as HTMLButtonElement;
+  const bottles = countItem('water_bottle');
+  waterBtn.disabled = bottles <= 0 || k.water >= CHICKEN3D.troughCap;
+  waterBtn.textContent = `💧 Đổ 1 Chai nước vào máng (+${CHICKEN3D.waterPerBottle}) — có Chai ${bottles}`;
+  const eggsBtn = document.getElementById('btn-coop-eggs') as HTMLButtonElement;
+  eggsBtn.disabled = k.eggs <= 0;
+  eggsBtn.textContent = `🥚 Thu ${k.eggs} trứng`;
+  const cleanBtn = document.getElementById('btn-coop-clean') as HTMLButtonElement;
+  cleanBtn.disabled = k.cleanliness >= 100;
+  cleanBtn.textContent = '🧹 Dọn chuồng (sạch 100%)';
+}
+
+modalCoop.addEventListener('click', (e) => {
+  const t = (e.target as HTMLElement).closest('button') as HTMLElement | null;
+  if (!t || !activeCoop) return;
+  const k = activeCoop;
+  if (t.id === 'btn-coop-feed') {
+    if (countItem('rice') <= 0) return;
+    const added = feedCoop3D(k, CHICKEN3D.feedKgPerRice);
+    if (added <= 0) return;
+    removeItem('rice', 1);
+    chickenVersion++;
+    renderCoopModal();
+    playLootChime();
+    syncHud(); saveGame(true);
+    return;
+  }
+  if (t.id === 'btn-coop-water') {
+    if (countItem('water_bottle') <= 0) return;
+    const added = waterCoop3D(k, CHICKEN3D.waterPerBottle);
+    if (added <= 0) return;
+    removeItem('water_bottle', 1);
+    chickenVersion++;
+    renderCoopModal();
+    playLootChime();
+    syncHud(); saveGame(true);
+    return;
+  }
+  if (t.id === 'btn-coop-eggs') {
+    const n = collectEggs3D(k);
+    if (n <= 0) return;
+    let got = 0;
+    for (let i = 0; i < n; i++) {
+      if (addItem('egg', 1)) got++;
+      else break;
+    }
+    if (got < n) {
+      // Túi đầy giữa chừng: trả trứng chưa lấy lại chuồng.
+      k.eggs += n - got;
+      showToast(`🥚 Thu được ${got}/${n} trứng — túi đầy, ${n - got} trứng còn trong chuồng!`);
+    } else {
+      showToast(`🥚 Thu ${got} trứng từ chuồng! Ăn sống hoặc luộc [K] (+25 Đói).`);
+    }
+    chickenVersion++;
+    renderCoopModal();
+    playLootChime();
+    syncHud(); saveGame(true);
+    return;
+  }
+  if (t.id === 'btn-coop-clean') {
+    cleanCoop3D(k);
+    chickenVersion++;
+    renderCoopModal();
+    playLootChime();
+    showToast('🧹 Đã dọn chuồng sạch 100% — gà bệnh sẽ khỏi sau 12 giờ ăn no.');
+    syncHud(); saveGame(true);
+    return;
+  }
+});
+
+
 // --- [E] interact wrappers (S4) -------------------------------------------
 // tryInteractE cũ là 1 hàm ~215 dòng chứa toàn bộ chuỗi ưu tiên +
 // logic inline của từng bước. S4 tách mỗi bước thành 1 hàm try*
@@ -5793,6 +6228,48 @@ const catHost: CatInteractHost = {
   removeItem: (id, qty) => removeItem(id, qty),
   addXp: (n) => addXp('survival', n),
   chime: () => playLootChime(),
+  toast: (msg) => showToast(msg),
+  persist: () => { syncHud(); saveGame(true); },
+};
+
+/** Đợt 5: host gà cho entry 'chicken' (chicken3d.ts) — bind 1 lần ở
+ *  đây, gắn vào InteractCtx qua buildInteractCtx(). */
+const chickenHost: ChickenInteractHost = {
+  nearestChicken: (_x, _z) => nearestChicken() ?? null,
+  feed: (c, _food) => { const r = feedChicken3D(c, Math.random()); chickenVersion++; return r; },
+  openModal: (c) => openChickenModal(c),
+  removeItem: (id, qty) => removeItem(id, qty),
+  addXp: (n) => addXp('survival', n),
+  chime: () => playLootChime(),
+  toast: (msg) => showToast(msg),
+  persist: () => { syncHud(); saveGame(true); },
+};
+
+/** Đợt 5: host chuồng cho entry 'chicken-coop' (chicken3d.ts) —
+ *  bind 1 lần ở đây, gắn vào InteractCtx qua buildInteractCtx(). */
+const coopHost: CoopInteractHost = {
+  nearestCoop: (_x, _z) => nearestCoop() ?? null,
+  hasCoopItem: () => countItem('chicken_coop') > 0,
+  placeCoop: (x, z) => {
+    if (!currentMap) return null;
+    // Chỉ ngoài trời: trong nhà / dưới nước / quá gần chuồng khác
+    // thì không đặt được (báo lý do, không trừ đồ).
+    if (hitBuildingFast(currentMap, x, z)) { showToast('🛖 Không đặt chuồng được trong nhà — chuồng gà cần đặt ngoài trời!'); return null; }
+    if (insideAnyWater(currentMap, x, z)) { showToast('🛖 Không đặt chuồng được dưới nước!'); return null; }
+    for (const k of coops) {
+      if ((k.zone ?? state.zoneSlug) === state.zoneSlug && Math.hypot(k.x - x, k.z - z) < CHICKEN3D.coopSpacing) {
+        showToast('🛖 Quá gần chuồng gà khác — đặt cách ra ít nhất 3m!');
+        return null;
+      }
+    }
+    if (!removeItem('chicken_coop', 1)) return null;
+    const coop = newCoop3D(nextCoopId++, x, z, state.zoneSlug);
+    coops.push(coop);
+    chickenVersion++;
+    refreshCoopMeshes();
+    return coop;
+  },
+  openModal: (k) => openCoopModal(k),
   toast: (msg) => showToast(msg),
   persist: () => { syncHud(); saveGame(true); },
 };
@@ -6193,6 +6670,8 @@ function buildInteractCtx(): InteractCtx {
     npc: npcHost,
     dog: dogHost,
     cat: catHost,
+    chicken: chickenHost,
+    coop: coopHost,
     vehicle: vehicleHost,
     trader: traderHost,
     quest: questHost,
@@ -6268,6 +6747,18 @@ const dogHourlyHost: DogHourlyHost = {
 const catHourlyHost: CatHourlyHost = {
   cats: () => cats,
   catLeft: (_c) => { catVersion++; refreshCatMeshes(); },
+};
+const chickenHourlyHost: ChickenHourlyHost = {
+  chickens: () => chickens,
+  coops: () => coops,
+  addChicken: (c) => {
+    chickens.push(c);
+    nextChickenId = Math.max(nextChickenId, c.id + 1);
+    chickenVersion++;
+    refreshChickenMeshes();
+  },
+  nextChickenId: () => nextChickenId,
+  chickenDied: (_c) => { chickenVersion++; refreshChickenMeshes(); },
 };
 const radioHourlyHost: RadioHourlyHost = {
   radio: () => radio,
@@ -6476,6 +6967,7 @@ function buildHourlyCtx(prevAbsMin: number, curHr: number): HourlyCtx {
     escape: escapeHourlyHost,
     dog: dogHourlyHost,
     cat: catHourlyHost,
+    chicken: chickenHourlyHost,
     radio: radioHourlyHost,
     survivor: survivorHourlyHost,
     zombiePop: zombiePopHourlyHost,
@@ -6540,6 +7032,7 @@ function registerAllInteracts(): void {
   // S6b: entry sống trong dog3d.ts (registerDogInteracts).
   registerDogInteracts();
   registerCatInteracts();
+  registerChickenInteracts();
   // 2) Explore 2026 Civil Defense Bunker — hầm trú, +1 huyết thanh.
   // S6c1: entry sống trong world3d.ts (registerBunkerInteracts).
   registerBunkerInteracts();
@@ -6672,6 +7165,7 @@ function registerHourlyCallbacks(): void {
   registerEscapeHourly();
   registerDogHourly();
   registerCatHourly();
+  registerChickenHourly();
   registerRadioHourly();
   registerSurvivorHourly();
   registerPowerHourly();
@@ -6881,6 +7375,14 @@ const catSaveHost: CatSaveHost = {
   setCats: (c) => { cats = c; },
   setNextCatId: (n) => { nextCatId = n; },
 };
+const chickenSaveHost: ChickenSaveHost = {
+  chickens: () => chickens,
+  setChickens: (c) => { chickens = c; },
+  setNextChickenId: (n) => { nextChickenId = n; },
+  coops: () => coops,
+  setCoops: (k) => { coops = k; },
+  setNextCoopId: (n) => { nextCoopId = n; },
+};
 const rainBarrelSaveHost: RainBarrelSaveHost = {
   barrels: () => rainBarrels,
   setBarrels: (b) => { rainBarrels = b; },
@@ -6929,6 +7431,7 @@ function buildSaveCtx(fileSlug: string, restore: unknown): SaveCtx {
     animals: animalSaveHost,
     dogs: dogSaveHost,
     cats: catSaveHost,
+    chickens: chickenSaveHost,
     rainBarrels: rainBarrelSaveHost,
     zombiePop: zombiePopSaveHost,
     cold: coldSaveHost,
@@ -7018,6 +7521,7 @@ function registerAllSaveFragments(): void {
   registerAnimalSave();
   registerDogSave();
   registerCatSave();
+  registerChickenSave();
   registerRainBarrelSave();
   registerSheetRopeSave();
   registerColdSave();
@@ -7796,6 +8300,7 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
   // nếu sống trong worldMgr).
   ensureDogsForZone(fileSlug);
   ensureCatsForZone(fileSlug);
+  ensureChickensForZone(fileSlug);
 
   playerGroup.position.set(player.x, 0, player.z);
   cam.targetX = player.x;
@@ -8037,6 +8542,15 @@ async function startNewCharacterRun(): Promise<void> {
   nextCatId = 1;
   catVersion++;
   refreshCatMeshes();
+  // Đợt 5 — gà + chuồng: nhân vật mới không mang gà/chuồng cũ theo
+  // (gà thuần ở lại quận cũ nhưng thuộc về nhân vật cũ — dọn hết).
+  chickens = [];
+  nextChickenId = 1;
+  coops = [];
+  nextCoopId = 1;
+  chickenVersion++;
+  refreshChickenMeshes();
+  refreshCoopMeshes();
   // loop7-sleep: fresh character, không đêm sàn cũ / mốc rượu cũ /
   // giờ báo thức cũ.
   sleepSave = freshSleepSave3D();
@@ -9061,6 +9575,7 @@ function animate(): void {
     // tiếng sủa tính trên vị trí zombie mới nhất).
     worldSim.tickDogs(dt, elapsed);
     worldSim.tickCats(dt, elapsed);
+    worldSim.tickChickens(dt, elapsed);
   } else {
     // Not playing (dead, a modal is open, or back at the menu): the
     // prompt is only refreshed inside the gate above, so hide it here
@@ -9403,6 +9918,8 @@ const autotestHost: AutotestHost = {
   modalCook,
   modalDog,
   modalCat,
+  modalChicken,
+  modalCoop,
   modalTrader,
   promptEl,
   toastWrap,

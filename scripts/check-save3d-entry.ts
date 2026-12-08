@@ -41,3 +41,4 @@ export { freshMarket3d, registerMarketSave } from '../src/renderer3d/market3d';
 export { freshBlackMarket3d, registerBlackMarketSave } from '../src/renderer3d/blackmarket3d';
 export { newDryingRack3D, registerPreserveSave } from '../src/renderer3d/preserve3d';
 export { registerCarPartsSave } from '../src/renderer3d/carparts3d';
+export { newChicken3D, newCoop3D, registerChickenSave } from '../src/renderer3d/chicken3d';

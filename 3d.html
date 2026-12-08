@@ -550,6 +550,37 @@
     </div>
   </div>
 
+  <!-- Đợt 5 — gà đồng hành: cho ăn Gạo, thịt lấy thịt gà, thả về hoang dã (gà mái cần chuồng mới đẻ trứng) -->
+  <div class="modal-backdrop" id="modal-chicken">
+    <div class="modal-card" style="max-width:640px;">
+      <h3><span id="chicken-title">🐔 Gà đồng hành</span><button class="sm-btn" data-close="modal-chicken">Đóng [Esc]</button></h3>
+      <div class="modal-sub" id="chicken-sub"></div>
+      <div id="chicken-body">
+        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
+          <button class="sm-btn ok" id="btn-chicken-feed">🍚 Cho ăn Gạo</button>
+          <button class="sm-btn" id="btn-chicken-butcher">🔪 Thịt gà</button>
+          <button class="sm-btn" id="btn-chicken-release">🚶 Thả về hoang dã</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Đợt 5 — chuồng gà: thu trứng, đổ gạo/nước vào máng, dọn chuồng -->
+  <div class="modal-backdrop" id="modal-coop">
+    <div class="modal-card" style="max-width:640px;">
+      <h3><span id="coop-title">🛖 Chuồng gà</span><button class="sm-btn" data-close="modal-coop">Đóng [Esc]</button></h3>
+      <div class="modal-sub" id="coop-sub"></div>
+      <div id="coop-body">
+        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
+          <button class="sm-btn ok" id="btn-coop-eggs">🥚 Thu trứng</button>
+          <button class="sm-btn" id="btn-coop-feed">🍚 Đổ Gạo vào máng</button>
+          <button class="sm-btn" id="btn-coop-water">💧 Đổ nước vào máng</button>
+          <button class="sm-btn" id="btn-coop-clean">🧹 Dọn chuồng</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- loop7-sleep: chọn giờ ngủ + báo thức -->
   <div class="modal-backdrop" id="modal-sleep">
     <div class="modal-card" style="max-width:460px;">

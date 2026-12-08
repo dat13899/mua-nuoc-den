@@ -64,6 +64,10 @@ export const SPOIL_DAYS_3D: Record<string, number> = {
   // đồ khô (dried_*) KHÔNG có trong bảng này nên không hỏng.
   salted_meat: 4,
   salted_fish: 4,
+  // Đợt 5-chicken: trứng tươi hỏng sau 7 ngày (trứng luộc 3 ngày
+  // như bánh mì — đồ nấu chín ăn trong vài ngày).
+  egg: 7,
+  boiled_egg: 3,
 };
 
 export const SPOILABLE_IDS_3D: string[] = Object.keys(SPOIL_DAYS_3D);
@@ -261,6 +265,11 @@ export const COOK_RECIPES_3D: CookRecipe3D[] = [
   // +15 XP (ít hơn món ăn — chỉ là việc vặt); cần lửa trại đang
   // cháy hoặc bếp điện có điện như mọi công thức [K] khác.
   { id: 'boil_water', name: '💧 Đun sôi nước', needs: ['dirty_water'], makes: 'water_bottle', minutes: 10, xp: 15 },
+  // Đợt 5-chicken: luộc trứng — 1 trứng sống → 1 trứng luộc, 10
+  // phút như mọi món nấu khác, +20 XP (ít hơn món chính vì chỉ 1
+  // nguyên liệu); cần lửa trại đang cháy hoặc bếp điện có điện như
+  // mọi công thức [K] khác.
+  { id: 'boiled_egg', name: '🥚 Trứng luộc', needs: ['egg'], makes: 'boiled_egg', minutes: 10, xp: 20 },
   // loop4-forage: nấm độc nướng chín thành an toàn (B42 — nấu chín
   // khử độc nấm); nấm thường nướng cũng ra món này.
   { id: 'grilled_mushroom', name: '🍄 Nấm nướng', needs: ['mushroom_toxic'], makes: 'cooked_mushroom', minutes: 10, xp: 25 },
@@ -301,6 +310,9 @@ export const COOKING_ITEMS: Record<string, {
   banh_mi: { id: 'banh_mi', name: '🥖 Bánh mì thịt nướng', weight: 0.5, kind: 'food', desc: '+65 Đói, +15 Máu, ăn được ngay khi đi đường', food: 65, hp: 15, water: 0, fatigue: -10 },
   fried_rice: { id: 'fried_rice', name: '🍚 Cơm rang', weight: 0.5, kind: 'food', desc: '+60 Đói, +20 Máu, tâm trạng tốt', food: 60, hp: 20, water: 0, fatigue: -10 },
   canh_chua: { id: 'canh_chua', name: '🍲 Canh chua cá', weight: 0.7, kind: 'food', desc: '+55 Đói, +15 Máu, +30 Khát, ấm người', food: 55, hp: 15, water: 30, fatigue: -10, warm: 0.5 },
+  // Đợt 5-chicken: trứng luộc — hơn trứng sống (+12/+1) vì đã nấu
+  // chín, vẫn kém đồ hộp (+38/+6) như mọi món nấu 1 nguyên liệu.
+  boiled_egg: { id: 'boiled_egg', name: '🥚 Trứng luộc', weight: 0.06, kind: 'food', desc: '+25 Đói, +3 Máu', food: 25, hp: 3, water: 0, fatigue: 0 },
 };
 
 /** Resolve a 'veg' slot to the vegetable the player actually holds

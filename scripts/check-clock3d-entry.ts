@@ -18,6 +18,7 @@ export {
 } from '../src/renderer3d/escape3d';
 export { newDog3D, registerDogHourly } from '../src/renderer3d/dog3d';
 export { registerCatHourly } from '../src/renderer3d/cat3d';
+export { registerChickenHourly } from '../src/renderer3d/chicken3d';
 export {
   freshRadio3d, heliWillFly, rainWillFall, registerRadioHourly,
 } from '../src/renderer3d/radio3d';

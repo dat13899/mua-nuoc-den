@@ -507,6 +507,20 @@ if (cat3d.status !== 0) {
   failed = true;
   console.log(`!! check_cat3d.mjs FAILED (exit ${cat3d.status})`);
 }
+// Nuôi gà lấy trứng 3D (đợt 5): gà hoang 3/quận thuần bằng Gạo [E]
+// (40% lần đầu, +20%/lần, tối đa 4 lần), gà mái đã thuần cần chuồng
+// mới đẻ trứng (90%/ngày, 1 trứng/ngày vào chuồng), chuồng chế [C]
+// 6 Ván + 6 Đinh (Chế tạo 2, tối đa 6 gà/chuồng), gà ăn Gạo + uống
+// nước từ máng, chuồng bẩn thì gà bệnh, đói/khát 24h thì gà chết,
+// trống + mái sinh sản 15%/ngày, gà cục tác khi zombie trong 20m
+// (KÉO zombie trong 10m — nhỏ hơn chó sủa 30m). Fail-on-old: FAILS
+// on master 898a475 (no chicken3d.ts).
+console.log('\n=== check_chicken3d.mjs ===');
+const chicken3d = spawnSync(process.execPath, ['scripts/check_chicken3d.mjs'], { stdio: 'inherit' });
+if (chicken3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_chicken3d.mjs FAILED (exit ${chicken3d.status})`);
+}
 // Chó thuần tha đồ (loop13-dogfetch): Shift+[E] sai chó đi lượm xác
 // chưa lục / thùng chưa mở trong 30m, lấy 1 món nhẹ vừa túi 4 kg,
 // mang về cho người chơi (vào túi nếu vừa, không thì ở lại túi

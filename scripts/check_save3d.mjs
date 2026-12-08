@@ -47,10 +47,10 @@ const {
   registerTraderSave, registerQuestSave, registerEscapeSave, registerSleepSave,
   registerSiegeSave, registerClothingSave, registerSupplyDropSave, registerPillar2Save,
   registerAnimalSave, registerDogSave, registerCatSave, registerRainBarrelSave, registerZombiePopSave,
-  registerSheetRopeSave, registerColdSave, registerFuelSave, registerSurvivorSave, registerExerciseSave, registerFireSave, registerTreeFireSave, registerSkillBooksSave, registerMarketSave, registerBlackMarketSave, registerPreserveSave, registerCarPartsSave,
-  deserializeNpcBarter3D, newCampfire3D, newDog3D, newCat3D, newRainBarrel3D, initZombiePop, newDryingRack3D,
+  registerSheetRopeSave, registerColdSave, registerFuelSave, registerSurvivorSave, registerExerciseSave, registerFireSave, registerTreeFireSave, registerSkillBooksSave, registerMarketSave, registerBlackMarketSave, registerPreserveSave, registerCarPartsSave, registerChickenSave,
+  deserializeNpcBarter3D, newCampfire3D, newDog3D, newCat3D, newChicken3D, newCoop3D, newRainBarrel3D, initZombiePop, newDryingRack3D,
   freshRadio3d, freshTrader3d, freshRadioQuest3d, freshEscape3d, freshSleepSave3D,
-  freshSiege3d, freshClothing, freshSurvivor3d, freshSkillBooks3d, freshMarket3d, freshBlackMarket3d,} = m;
+  freshSiege3d, freshClothing, freshSurvivor3d, freshSkillBooks3d, freshMarket3d, freshBlackMarket3d, } = m;
 
 const main3d = readFileSync('src/renderer3d/main3d.ts', 'utf8');
 const checkAll = readFileSync('scripts/check_all.mjs', 'utf8');
@@ -81,6 +81,7 @@ registerPillar2Save();
 registerAnimalSave();
 registerDogSave();
 registerCatSave();
+registerChickenSave();
 registerRainBarrelSave();
 registerSheetRopeSave();
 registerColdSave();
@@ -97,14 +98,16 @@ registerCarPartsSave();
 const EXPECTED_IDS = ['zombieMeta', 'barricades', 'searchedFurn', 'loot', 'walls', 'generators', 'powerGrid',
   'worldFlags', 'npcBarter', 'farm', 'traps', 'vehicles', 'cooking', 'radio', 'trader',
   'radioQuest', 'escape', 'sleep', 'siege', 'clothing', 'supplyDrops', 'corpses', 'alarms',
-  'animals', 'dogs', 'cats', 'rainBarrels', 'sheetRopes', 'cold', 'fuelStations', 'survivor', 'exercise', 'houseFires', 'treeFires', 'skillbooks', 'market', 'blackmarket', 'preserve', 'carParts'];
-assert(eq(saveFragmentIds(), EXPECTED_IDS),  `fragment order wrong: got ${JSON.stringify(saveFragmentIds())}`);
+  'animals', 'dogs', 'cats', 'chickens', 'rainBarrels', 'sheetRopes', 'cold', 'fuelStations', 'survivor', 'exercise', 'houseFires', 'treeFires', 'skillbooks', 'market', 'blackmarket', 'preserve', 'carParts'];
+assert(eq(saveFragmentIds(), EXPECTED_IDS),
+  `fragment order wrong: got ${JSON.stringify(saveFragmentIds())}`);
 const EXPECTED_KEYS = ['zombieMeta', 'barricades', 'searchedFurn', 'lootedContainers', 'containerLoot',
   'walls', 'generators', 'powerGrid', 'lootedBunkers', 'recruitedNpcs', 'npcBarter', 'repRescueAt', 'plots', 'farmLastDay',
   'traps', 'vehicles', 'cookingCampfires', 'cookingSpoil', 'cookingTainted', 'radio', 'trader',
   'radioQuest', 'escape', 'sleep', 'siege', 'clothing', 'supplyDrops', 'corpses', 'alarms',
-  'animals', 'animalCarcasses', 'dogs', 'cats', 'rainBarrels', 'sheetRopes', 'cold', 'fuelStations', 'survivor', 'exercise', 'houseFires', 'treeFires', 'skillbooks', 'market', 'blackmarket', 'dryingRacks', 'carPartConds'];
-assert(eq(saveFragmentKeys(), EXPECTED_KEYS),  `fragment keys wrong: got ${JSON.stringify(saveFragmentKeys())}`);
+  'animals', 'animalCarcasses', 'dogs', 'cats', 'chickens', 'coops', 'rainBarrels', 'sheetRopes', 'cold', 'fuelStations', 'survivor', 'exercise', 'houseFires', 'treeFires', 'skillbooks', 'market', 'blackmarket', 'dryingRacks', 'carPartConds'];
+assert(eq(saveFragmentKeys(), EXPECTED_KEYS),
+  `fragment keys wrong: got ${JSON.stringify(saveFragmentKeys())}`);
 
 // --- 2) duplicate id / key must throw (after real registration) ---------
 {
@@ -157,6 +160,10 @@ const mkState = () => {
     nextDogId: 0,
     cats: [Object.assign(newCat3D(7, 1, 1, 'hoang-cau', () => 0.5), { tamed: true, feeds: 0, hunger: 80, hp: 15 })],
     nextCatId: 0,
+    chickens: [Object.assign(newChicken3D(11, 1, 1, 'hoang-cau', () => 0.5), { tamed: true, hunger: 80, hp: 8, sex: 'hen', ageDays: 120 })],
+    nextChickenId: 0,
+    coops: [Object.assign(newCoop3D(1, 2, 1, 'hoang-cau'), { feedKg: 4, water: 60, cleanliness: 80, eggs: 2 })],
+    nextCoopId: 0,
     barrels: [Object.assign(newRainBarrel3D(1, 2, 'hoang-cau'), { water: 50 })],
     sheetRopes: [{ zone: 'hoang-cau', bIdx: 7, floor: 2, count: 2 }],
     cold: { exposure: 40, stage: 'cold', stageStartMin: 500, sickHours: 3, coughSuppressUntilMin: 0 },
@@ -200,6 +207,7 @@ const mkState = () => {
     animals: { animals: () => st.animals, setAnimals: (a) => { touch('animals'); st.animals = a; }, liveAnimals: () => [{ x: 1, z: 1, tx: 1, tz: 1, kind: 'rabbit', zone: 'hoang-cau', alive: true }], carcasses: () => st.carcasses, setCarcasses: (c) => { touch('animals'); st.carcasses = c; }, liveCarcasses: () => [{ x: 2, z: 2, kind: 'rabbit', zone: 'hoang-cau' }] },
     dogs: { dogs: () => st.dogs, setDogs: (d) => { touch('dogs'); st.dogs = d; }, setNextDogId: (n) => { touch('dogs'); st.nextDogId = n; }, knownItem: () => true },
     cats: { cats: () => st.cats, setCats: (c) => { touch('cats'); st.cats = c; }, setNextCatId: (n) => { touch('cats'); st.nextCatId = n; } },
+    chickens: { chickens: () => st.chickens, setChickens: (c) => { touch('chickens'); st.chickens = c; }, setNextChickenId: (n) => { touch('chickens'); st.nextChickenId = n; }, coops: () => st.coops, setCoops: (c) => { touch('chickens'); st.coops = c; }, setNextCoopId: (n) => { touch('chickens'); st.nextCoopId = n; } },
     rainBarrels: { barrels: () => st.barrels, setBarrels: (b) => { touch('rainBarrels'); st.barrels = b; } },
     sheetRopes: { ropes: () => st.sheetRopes, setRopes: (r) => { touch('sheetRopes'); st.sheetRopes = r; } },
     cold: { cold: () => st.cold, setCold: (s) => { touch('cold'); st.cold = s; } },
@@ -245,6 +253,12 @@ assert(payload.cookingSpoil.bread === 3 && payload.cookingTainted.stew.n === 1,
   'spoil/tainted clocks must assemble');
 assert(payload.dogs.length === 1 && payload.dogs[0].id === 5 && payload.dogs[0].tamed === true,
   'dogs must assemble');
+assert(payload.chickens.length === 1 && payload.chickens[0].id === 11 && payload.chickens[0].tamed === true
+  && payload.chickens[0].hunger === 80 && payload.chickens[0].sex === 'hen' && payload.chickens[0].ageDays === 120,
+  'chickens must assemble');
+assert(payload.coops.length === 1 && payload.coops[0].id === 1 && payload.coops[0].eggs === 2
+  && payload.coops[0].feedKg === 4 && payload.coops[0].water === 60 && payload.coops[0].cleanliness === 80,
+  'coops must assemble');
 assert(payload.rainBarrels.length === 1 && payload.rainBarrels[0].water === 50,
   'rainBarrels must assemble');
 assert(payload.sheetRopes.length === 1 && payload.sheetRopes[0].bIdx === 7
@@ -291,6 +305,7 @@ fresh.st.plots = []; fresh.st.farmLastDay = 1;
 fresh.st.traps = []; fresh.st.campfires = []; fresh.st.spoil = {}; fresh.st.tainted = {};
 fresh.st.crates = []; fresh.st.corpses = []; fresh.st.alarms = [];
 fresh.st.animals = []; fresh.st.carcasses = []; fresh.st.dogs = []; fresh.st.barrels = [];
+fresh.st.chickens = []; fresh.st.coops = [];
 fresh.st.sheetRopes = []; fresh.st.houseFires = []; fresh.st.treeFires = [];
 fresh.st.skillbooks = { progress: {}, read: [] };
 fresh.st.market = freshMarket3d();
@@ -339,6 +354,13 @@ assert(fresh.st.dogs.length === 1 && fresh.st.dogs[0].id === 5 && fresh.st.dogs[
 assert(fresh.st.cats.length === 1 && fresh.st.cats[0].id === 7 && fresh.st.cats[0].tamed === true
   && fresh.st.cats[0].hunger === 80 && fresh.st.cats[0].hp === 15
   && fresh.st.nextCatId === 8, `restore: cat must survive + nextId=8: got ${fresh.st.nextCatId}`);
+assert(fresh.st.chickens.length === 1 && fresh.st.chickens[0].id === 11 && fresh.st.chickens[0].tamed === true
+  && fresh.st.chickens[0].hunger === 80 && fresh.st.chickens[0].hp === 8 && fresh.st.chickens[0].sex === 'hen'
+  && fresh.st.chickens[0].ageDays === 120
+  && fresh.st.nextChickenId === 12, `restore: chicken must survive + nextId=12: got ${fresh.st.nextChickenId}`);
+assert(fresh.st.coops.length === 1 && fresh.st.coops[0].id === 1 && fresh.st.coops[0].eggs === 2
+  && fresh.st.coops[0].feedKg === 4 && fresh.st.coops[0].water === 60 && fresh.st.coops[0].cleanliness === 80
+  && fresh.st.nextCoopId === 2, `restore: coop must survive + nextId=2: got ${fresh.st.nextCoopId}`);
 assert(fresh.st.barrels.length === 1 && fresh.st.barrels[0].water === 50,
   'restore: rain barrel must survive');
 assert(fresh.st.sheetRopes.length === 1 && fresh.st.sheetRopes[0].bIdx === 7
@@ -438,8 +460,9 @@ assert(fresh.st.touched.has('zombiePop') === false,
   const calls = [...regBlock.matchAll(/register(\w+)Save\(\);/g)].map((x) => x[1]);
   assert(eq(calls, ['Core', 'ZombiePop', 'Barricade', 'SearchedFurn', 'Loot', 'Wall', 'Generator', 'Power',
     'WorldFlags', 'NpcBarter', 'Farm', 'Trap', 'Vehicle', 'Cooking', 'Radio', 'Trader', 'Quest',
-    'Escape', 'Sleep', 'Siege', 'Clothing', 'SupplyDrop', 'Pillar2', 'Animal', 'Dog', 'Cat', 'RainBarrel', 'SheetRope', 'Cold', 'Fuel', 'Survivor', 'Exercise', 'Fire', 'TreeFire', 'SkillBooks', 'Market', 'BlackMarket', 'Preserve', 'CarParts']),
-    `registerAllSaveFragments order wrong: got ${JSON.stringify(calls)}`);  assert(checkAll.includes('check_save3d.mjs'), 'check_all.mjs must register check_save3d.mjs');
+    'Escape', 'Sleep', 'Siege', 'Clothing', 'SupplyDrop', 'Pillar2', 'Animal', 'Dog', 'Cat', 'Chicken', 'RainBarrel', 'SheetRope', 'Cold', 'Fuel', 'Survivor', 'Exercise', 'Fire', 'TreeFire', 'SkillBooks', 'Market', 'BlackMarket', 'Preserve', 'CarParts']),
+    `registerAllSaveFragments order wrong: got ${JSON.stringify(calls)}`);
+  assert(checkAll.includes('check_save3d.mjs'), 'check_all.mjs must register check_save3d.mjs');
 }
 
 console.log(`check_save3d: ${checks} checks, ${failures} failures`);

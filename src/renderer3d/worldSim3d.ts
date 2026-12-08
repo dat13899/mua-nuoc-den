@@ -21,6 +21,7 @@ import {
 } from './animals3d';
 import { DOG3D, cancelFetch3D, tickDog3D, tickDogFetch3D, type DogState, type TickDogEvents3D } from './dog3d';
 import { CAT3D, tickCat3D, type CatState, type TickCatEvents3D } from './cat3d';
+import { CHICKEN3D, tickChicken3D, type ChickenState3D, type TickChickenEvents3D } from './chicken3d';
 import { advancePlots, isMature3D, type Plot3D } from './farming3d';
 import {
   advanceTraps, tickTrapDay, TRAP_KIND_NAME_3D,
@@ -59,12 +60,17 @@ export interface WorldSimHost {
   playHurt(): void;
   /** Âm thanh mèo kêu meo meo (cảnh báo lặng, không kéo zombie). */
   playMeow(): void;
+  /** Âm thanh gà cục tác (kéo zombie 10m — nhỏ hơn chó sủa). */
+  playCluck(): void;
   /** Xóa mesh chó (chết / đổi quận) + đồng bộ mesh chó mỗi frame. */
   removeDogMesh(id: number): void;
   syncDogMesh(d: DogState, elapsed: number): void;
   /** Xóa mesh mèo (chết / đổi quận) + đồng bộ mesh mèo mỗi frame. */
   removeCatMesh(id: number): void;
   syncCatMesh(c: CatState, elapsed: number): void;
+  /** Xóa mesh gà (chết / đổi quận) + đồng bộ mesh gà mỗi frame. */
+  removeChickenMesh(id: number): void;
+  syncChickenMesh(c: ChickenState3D, elapsed: number): void;
   /** Mèo bắt được chuột: giao 1 Thịt tươi cho người chơi ('player')
    *  hoặc túi đầy nên mèo tự ăn ('full'). */
   deliverCatch(c: CatState): 'player' | 'full';
@@ -430,6 +436,60 @@ export class WorldSim {
         sim.catVersion++;
         this.host.saveGame(true);
       }
+    }
+  }
+
+  /** Đợt 5 — gà: gà ở chuồng / đi theo lỏng (không có chuồng) /
+   *  lang thang / bỏ chạy + cục tác báo zombie (KÉO zombie 10m,
+   *  nhỏ hơn chó sủa 30m) + zombie cắn gà (1 phát là chết). */
+  tickChickens(dt: number, elapsed: number): void {
+    const map = this.sim.currentMap;
+    if (!map) return;
+    const sim = this.sim;
+    for (let i = sim.chickens.length - 1; i >= 0; i--) {
+      const c = sim.chickens[i];
+      if (!c.alive) {
+        this.host.removeChickenMesh(c.id);
+        sim.chickens.splice(i, 1);
+        sim.chickenVersion++;
+        continue;
+      }
+      if ((c.zone ?? sim.state.zoneSlug) !== sim.state.zoneSlug) continue;
+      const ev: TickChickenEvents3D = tickChicken3D(c, dt, {
+        px: sim.player.x,
+        pz: sim.player.z,
+        zombies: sim.zombies,
+        zombieIndex: sim.zombieIndex, // O2a: gà tìm zombie gần nhất qua index, không quét toàn mảng
+        isBlocked: (x, z) => this.host.hitBuilding(x, z) || this.host.inWater(x, z),
+        nowAbsMin: this.nowAbsMin(),
+        rand: Math.random,
+        coopFor: (cc) => {
+          if (cc.coopId == null) return null;
+          const coop = sim.coops.find((k) => k.id === cc.coopId);
+          return coop && coop.zone === sim.state.zoneSlug ? { x: coop.x, z: coop.z } : null;
+        },
+        toast: (m) => this.host.showToast(m),
+      });
+      if (ev.cluck) {
+        this.host.playCluck();
+        sim.combat.alert(c.x, c.z, CHICKEN3D.cluckPullRadius);
+        this.host.showToast(`🐔 ${c.name} cục tác! Có zombie trong ${CHICKEN3D.cluckRadius}m — tiếng gà KÉO zombie trong ${CHICKEN3D.cluckPullRadius}m tới (nhỏ hơn chó sủa)!`);
+      }
+      if (ev.died) {
+        this.host.showToast(`💀 ${c.name} đã chết — zombie cắn chết gà của bạn!`);
+        this.host.playHurt();
+        this.host.removeChickenMesh(c.id);
+        sim.chickens.splice(i, 1);
+        sim.chickenVersion++;
+        if (sim.activeChicken === c) {
+          sim.activeChicken = null;
+          this.host.closeAllModals();
+        }
+        this.host.syncHud();
+        this.host.saveGame(true);
+        continue;
+      }
+      this.host.syncChickenMesh(c, elapsed);
     }
   }
 }
