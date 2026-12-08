@@ -32,9 +32,13 @@
 //     ghi rõ). Bị đánh thức thì zombie gây ra vụ đó được đặt ngay
 //     ngoài cửa (scene làm, dùng DoorInfo.mid + outward normal).
 //   - Ngủ trong xe: B42 ghế xe là bề mặt ngủ tệ (+1h độ dài) — ở
-//     đây hồi kém hơn sàn trong nhà một chút, nhưng an toàn hơn ngủ
-//     ngoài trời (ngủ ngoài trời vẫn bị cấm như cũ: gate trong nhà
-//     hoặc trong xe).
+//     đây hồi ~70% giường (mệt −70 / +25 Máu sau 8h — đợt 6, tăng
+//     từ 50/12 cũ: ghế xe chật nhưng có mái che, không tệ bằng ngủ
+//     sàn ngoài trời), lạnh hơn trong nhà (cold tính ngoài trời,
+//     trừ khi có chăn — xem carsleep3d.ts), và zombie SÁT xe (trong
+//     8m) có roll đập cửa riêng (25%/giờ/con — xem carsleep3d.ts
+//     rollCarBangHour3D, caller roll trước rồi truyền giờ vào qua
+//     ctx.carBangHour; cùng giờ thì đập xe thắng ác mộng).
 //   - Báo thức: dùng alarmWakeAt trong src/press.ts (GĐ62, B42.22:
 //     báo thức 04:00–10:00, ngủ tối thiểu 3h, tối đa 16h; tiếng chuông
 //     là noise 15m — zombie nghe thấy, scene emitNoise khi chuông reo).
@@ -95,13 +99,14 @@ export interface SleepSpotDef3D {
 
 /** Bảng hồi 1 đêm đủ giấc (8h) — số task brief chốt theo vanilla:
  *  giường mệt −100 / +35 Máu; sàn mệt −60 / +15 Máu (kém hơn hẳn,
- *  đúng B42 ×0.7 độ dài); ghế xe kém hơn sàn một chút (mệt −50 /
- *  +12 Máu); giường khách sạn tốt nhất (mệt −100 / +40 Máu). */
+ *  đúng B42 ×0.7 độ dài); ghế xe ~70% giường (mệt −70 / +25 Máu —
+ *  đợt 6 tăng từ 50/12: có mái che nên không tệ bằng sàn ngoài
+ *  trời); giường khách sạn tốt nhất (mệt −100 / +40 Máu). */
 export const SLEEP_SPOT3D: Record<SleepSpot3D, SleepSpotDef3D> = {
   goodBed: { label: 'Giường khách sạn', detail: 'giường êm, ngủ ngon nhất', fatigue8h: 100, hp8h: 40, soreChance: 0 },
   bed: { label: 'Giường', detail: 'giường thường, ngủ bình thường', fatigue8h: 100, hp8h: 35, soreChance: 0 },
   floor: { label: 'Sàn nhà', detail: 'sàn cứng — hồi mệt chậm, có thể đau cổ khi dậy', fatigue8h: 60, hp8h: 15, soreChance: 0.25 },
-  vehicle: { label: 'Ghế xe', detail: 'ghế xe chật — hồi kém hơn sàn trong nhà một chút', fatigue8h: 50, hp8h: 12, soreChance: 0.15 },
+  vehicle: { label: 'Ghế xe', detail: 'ghế xe chật — hồi ~70% giường, lạnh hơn trong nhà', fatigue8h: 70, hp8h: 25, soreChance: 0.15 },
 };
 
 /** Tỉ lệ ác mộng theo từng yếu tố (cộng dồn, trần 40% — số tự
@@ -179,6 +184,10 @@ export interface SleepCtx3D {
   infectedWound: boolean;
   heardBangRecently: boolean;
   zombiesNear: number; // zombie sống trong 30m quanh nhà/xe
+  /** Giờ bị zombie SÁT xe đập tỉnh (1-based, đã roll trước ở
+   *  caller qua carsleep3d.rollCarBangHour3D) — chỉ có nghĩa khi
+   *  spot === 'vehicle'; null/undefined = không bị đập tỉnh. */
+  carBangHour?: number | null;
   alarmHour: number | null; // giờ báo thức đã chọn (04–10), null = không báo thức
   roughNights: number; // số đêm sàn/xe liên tiếp trước đó
 }
@@ -192,6 +201,9 @@ export interface SleepResult3D {
   nightmare: boolean;
   woken: boolean;
   wokenHour: number | null;
+  /** Bị đánh thức bởi gì: đập cửa/kính nhà ('door') hay đập cửa
+   *  xe ('carBang'); null = không bị đánh thức. */
+  wokenBy: 'door' | 'carBang' | null;
   alarmRang: boolean;
   sore: boolean;
   roughNightsAfter: number;
@@ -202,8 +214,9 @@ export interface SleepResult3D {
 
 /** Giải 1 giấc ngủ: báo thức cắt giờ dậy trước, rồi ác mộng / bị
  *  đánh thức cắt sớm hơn nữa (sự kiện nào tới trước thì thắng;
- *  cùng giờ thì tiếng đập cửa thắng ác mộng). Mệt chỉ hồi theo số
- *  giờ ngủ THỰC, ác mộng cắt một nửa mệt hồi. */
+ *  cùng giờ thì tiếng đập cửa thắng ác mộng; đập xe và đập cửa
+ *  cùng giờ thì đập xe thắng — zombie đã ở sát xe). Mệt chỉ hồi
+ *  theo số giờ ngủ THỰC, ác mộng cắt một nửa mệt hồi. */
 export function resolveSleep3D(ctx: SleepCtx3D, rng: () => number = Math.random): SleepResult3D {
   let cappedHours = Math.max(1, Math.min(16, Math.floor(ctx.plannedHours)));
   let alarmRang = false;
@@ -220,11 +233,17 @@ export function resolveSleep3D(ctx: SleepCtx3D, rng: () => number = Math.random)
   // Ác mộng: tỉnh dậy ở nửa giấc (ít nhất 1 giờ sau khi ngủ).
   const nightmareHour = nightmare ? Math.max(1, Math.floor(cappedHours / 2)) : null;
   const wokenHour = rollWokenHour3D(cappedHours, ctx.zombiesNear, rng);
+  // Đợt 6-carsleep: đập cửa xe (chỉ khi ngủ trong xe) — giờ đã roll
+  // trước ở caller, lấy giờ sớm hơn trong hai loại đập cửa.
+  const carBangHour = ctx.spot === 'vehicle' ? (ctx.carBangHour ?? null) : null;
+  const bangHour = carBangHour !== null && (wokenHour === null || carBangHour <= wokenHour) ? carBangHour : wokenHour;
+  const bangBy: 'door' | 'carBang' | null = bangHour === null ? null
+    : carBangHour !== null && carBangHour <= (wokenHour ?? Infinity) ? 'carBang' : 'door';
   let sleptHours = cappedHours;
   let woken = false;
   let wokeByNightmare = false;
-  if (wokenHour !== null && (nightmareHour === null || wokenHour <= nightmareHour)) {
-    sleptHours = wokenHour;
+  if (bangHour !== null && (nightmareHour === null || bangHour <= nightmareHour)) {
+    sleptHours = bangHour;
     woken = true;
   } else if (nightmareHour !== null) {
     sleptHours = nightmareHour;
@@ -253,7 +272,8 @@ export function resolveSleep3D(ctx: SleepCtx3D, rng: () => number = Math.random)
     hpRestore: restore.hpRestore,
     nightmare: wokeByNightmare,
     woken,
-    wokenHour: woken ? wokenHour : null,
+    wokenHour: woken ? bangHour : null,
+    wokenBy: woken ? bangBy : null,
     alarmRang,
     sore,
     roughNightsAfter,
@@ -266,16 +286,18 @@ export function resolveSleep3D(ctx: SleepCtx3D, rng: () => number = Math.random)
 // --- save ------------------------------------------------------------------
 /** loop7-sleep save: số đêm sàn/xe liên tiếp (đau cổ), mốc uống
  *  bia/rượu gần nhất (phút game tuyệt đối, null = chưa uống), giờ
- *  báo thức nhớ lần trước (04–10, null = chưa đặt). Optional —
- *  save cũ không có thì chơi bình thường, KHÔNG bump version. */
+ *  báo thức nhớ lần trước (04–10, null = chưa đặt), số đêm đã ngủ
+ *  trong xe (đợt 6-carsleep — thống kê, hiện trong modal ngủ xe).
+ *  Optional — save cũ không có thì chơi bình thường, KHÔNG bump version. */
 export interface SleepSave3D {
   roughNights: number;
   drunkAtAbsMin: number | null;
   alarmHour: number | null;
+  carNights: number;
 }
 
 export function freshSleepSave3D(): SleepSave3D {
-  return { roughNights: 0, drunkAtAbsMin: null, alarmHour: null };
+  return { roughNights: 0, drunkAtAbsMin: null, alarmHour: null, carNights: 0 };
 }
 
 /** Sanitize a loaded save (old saves have no `sleep` field → fresh;
@@ -287,10 +309,12 @@ export function sleepSaveFromSave(v: SleepSave3D | undefined): SleepSave3D {
     ? Math.floor(v.drunkAtAbsMin)
     : null;
   const ah = v.alarmHour;
+  const cn = Math.floor(v.carNights);
   return {
     roughNights: Number.isFinite(rn) && rn >= 0 ? rn : 0,
     drunkAtAbsMin: drunk,
     alarmHour: typeof ah === 'number' && Number.isInteger(ah) && ah >= 4 && ah <= 10 ? ah : null,
+    carNights: Number.isFinite(cn) && cn >= 0 ? cn : 0,
   };
 }
 
