@@ -1433,9 +1433,15 @@ function farmPromptText(): string {
   // carcass id + butcher-tool counts — otherwise killing an animal
   // while standing still leaves a stale farm/forage prompt cached
   // even though [E] would butcher.
+  // loop8-e-priority: same rule for the campfire — it moved INSIDE
+  // farmPromptText too (between butcher and plot, matching
+  // tryInteractE 8d), so the key must include the nearest fire in
+  // reach + its floored fuel, or the prompt stays "đã tắt" after
+  // refuelling while standing still.
   const nbKey = nearestBarrel();
   const ncKey = nearestCarcass();
-  const key = `${Math.round(player.x)},${Math.round(player.z)},${farmVersion},${fishing ? 1 : 0},${countItem('worm')},${trapVersion},${countItem('trap_snare')},${countItem('trap_bird')},${countItem('berries')},${barrelVersion},${countItem('rain_barrel')},${nbKey ? Math.floor(nbKey.water) : -1},${ncKey ? ncKey.id : -1},${countItem('katana')},${countItem('axe')}`;
+  const cfKey = campfiresHere().find((f) => Math.hypot(f.x - player.x, f.z - player.z) < CAMPFIRE3D.cookReach);
+  const key = `${Math.round(player.x)},${Math.round(player.z)},${farmVersion},${fishing ? 1 : 0},${countItem('worm')},${trapVersion},${countItem('trap_snare')},${countItem('trap_bird')},${countItem('berries')},${barrelVersion},${countItem('rain_barrel')},${nbKey ? Math.floor(nbKey.water) : -1},${ncKey ? ncKey.id : -1},${countItem('katana')},${countItem('axe')},${cfKey ? `${Math.round(cfKey.x)},${Math.round(cfKey.z)},${Math.floor(cfKey.fuel)}` : -1}`;
   if (farmPromptCache.key === key) return farmPromptCache.text;
   let text = '';
   // loop4-forage: a trap in reach claims [E] first (collect / bait /
@@ -1471,6 +1477,19 @@ function farmPromptText(): string {
     // owns the trap → barrel → farm order.
     const cb = butcherPromptText();
     if (cb) text = cb;
+  }
+  if (!text) {
+    // loop8-e-priority: a PLACED campfire claims [E] before the farm
+    // plot / forage ground — a fire 1m away beats a terrain action
+    // at the dig spot (same order as tryInteractE 8d). Lives here
+    // (not in the main chain) because farmPromptText already owns
+    // the trap → barrel → butcher → farm order, and the main chain
+    // calls it only when nothing above the vehicle claims [E] — so
+    // the fire still loses to trader/NPC/door/vehicle/trap/barrel/
+    // butcher, exactly like the handler. Lit fire keeps its [K]
+    // cooking hint; dead fire offers refuel.
+    const cf = campfiresHere().find((f) => Math.hypot(f.x - player.x, f.z - player.z) < CAMPFIRE3D.cookReach);
+    if (cf) text = cf.fuel > 0 ? `🔥 [E] Lửa trại (~${campfireHoursLeft3D(cf).toFixed(1)} giờ) · [K] nấu ăn` : '🔥 [E] Lửa trại đã tắt — châm xăng/vải để nhóm lại';
   }
   if (!text) {
     const p = nearestPlot(2.8);
@@ -3918,20 +3937,16 @@ function tryInteractE(): void {
   // prompt chain shows the carcass prompt before the farm/forage
   // prompt, so [E] must agree.
   if (tryButcherInteract()) return;
-  // 9) Farming: dig / plant / water / harvest a plot in reach.
-  if (tryFarmInteract()) return;
-  // 9b) Foraging (loop4-forage): on park/grass landuse [E] searches
-  // for 30 game-minutes (tryFarmInteract already declined there).
-  if (tryForageInteract()) return;
-  // 10) Deep fishing: needs a worm, then a visible wait + skill roll.
-  tryFish();
-  // 11) Campfire LAST (loop4-e-hijack): this used to sit at 3c, ahead
-  // of furniture / doors / farm / fishing / vehicles, while the
-  // floating prompt lists the campfire LAST — so near a dead fire +
-  // a vehicle the prompt said "[E] Sửa xe..." but [E] only showed
-  // the "Lửa đã tắt!" toast and swallowed the key. A notice-only
-  // handler must never block a real task: the fire now claims [E]
-  // only when nothing above it does, exactly like the prompt.
+  // 8d) Campfire (loop8-e-priority): a PLACED fire claims [E] before
+  // the farm / forage / fishing terrain actions — a fire 1m away
+  // beats digging a plot at the same spot (autotest e-priority
+  // FAIL: prompt said "Đào luống" next to a dead fire). It still
+  // sits AFTER vehicle/trap/barrel/butcher, so the loop4-e-hijack
+  // fix stands: a dead fire never swallows [E] from a vehicle or
+  // any other placed object, only from terrain actions. Prompt and
+  // handler agree (the fire prompt lives in farmPromptText between
+  // butcher and plot, same order). Lit fire: [E] refuels when fuel
+  // or cloth is held, otherwise an info toast; [K] still cooks.
   const nearFire = campfiresHere().find((f) => Math.hypot(f.x - player.x, f.z - player.z) < CAMPFIRE3D.cookReach);
   if (nearFire) {
     if (countItem('fuel') > 0 && nearFire.fuel < CAMPFIRE3D.fuelMax) {
@@ -3952,6 +3967,16 @@ function tryInteractE(): void {
     else showToast(`🔥 Lửa trại đang cháy — còn ~${campfireHoursLeft3D(nearFire).toFixed(1)} giờ${countItem('fuel') > 0 || countItem('cloth') > 0 ? ' · [E] châm thêm' : ' · Cần Can xăng/Vải để châm thêm'} · [K] nấu ăn`);
     return;
   }
+  // 9) Farming: dig / plant / water / harvest a plot in reach.
+  if (tryFarmInteract()) return;
+  // 9b) Foraging (loop4-forage): on park/grass landuse [E] searches
+  // for 30 game-minutes (tryFarmInteract already declined there).
+  if (tryForageInteract()) return;
+  // 10) Deep fishing: needs a worm, then a visible wait + skill roll.
+  tryFish();
+  // loop8-e-priority: the campfire block used to sit here, LAST (11)
+  // — it now claims [E] at 8d, before farm/forage/fishing (see
+  // above). Nothing left to do after tryFish().
 }
 
 let activeVehicle: Vehicle3D | null = null;
@@ -5588,14 +5613,15 @@ function animate(): void {
       : `🏍️ [V] Lái ${nearV.name} (Xăng ${Math.round(nearV.fuel)}% · ${vehicleCondText(nearV)})${needsHotwire(nearV) ? ' · 🔑 Không chìa — [E] Kích điện' : ' · [E] Sửa xe / Mở cốp / Hút xăng'}`;
     // loop1-farming: fishing progress wins over the farm prompt (the
     // cast is already out); farmPromptText owns trap → barrel →
-    // butcher → plot → forage/fish, matching tryInteractE.
+    // butcher → campfire → plot → forage/fish, matching tryInteractE.
     if (fishing) promptText = `🎣 Đang câu... ${Math.min(99, Math.floor(((Date.now() - fishing.startedAt) / fishing.waitMs) * 100))}% — đứng yên!`;
     else if (!promptText) { const ft = farmPromptText(); if (ft) promptText = ft; }
-    // loop2-cooking: campfire prompt when nothing else claims [E].
-    if (!promptText) {
-      const cf = campfiresHere().find((f) => Math.hypot(f.x - player.x, f.z - player.z) < CAMPFIRE3D.cookReach);
-      if (cf) promptText = cf.fuel > 0 ? `🔥 [E] Lửa trại (~${campfireHoursLeft3D(cf).toFixed(1)} giờ) · [K] nấu ăn` : '🔥 [E] Lửa trại đã tắt — châm xăng/vải để nhóm lại';
-    }
+    // loop8-e-priority: the campfire prompt used to live here, LAST
+    // in the main chain — after farmPromptText, so a dead fire lost
+    // to dig-plot/forage even 1m away (autotest e-priority FAIL).
+    // It now lives INSIDE farmPromptText (between butcher and plot),
+    // so prompt and handler agree: placed fire beats terrain
+    // actions, still loses to everything above the vehicle.
     promptEl.style.display = promptText ? 'block' : 'none';
     if (promptText) promptEl.textContent = promptText;
 

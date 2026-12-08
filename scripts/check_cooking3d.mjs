@@ -20,17 +20,22 @@
 //   always poisons; raw meat poisons ~60% (not the old always);
 // - spoil clock lives in a separate id->day map (InvStack shape
 //   unchanged) and merges keep the oldest day.
-// - [E] priority (loop4-e-hijack): tryInteractE must claim [E] in the
-//   same order the floating prompt shows — campfire LAST, after
-//   vehicle/farm/fishing — so a dead fire's notice toast can never
-//   swallow the key when a real task is nearer.
+// - [E] priority (loop4-e-hijack + loop8-e-priority): tryInteractE
+//   must claim [E] in the same order the floating prompt shows —
+//   campfire at 8d, AFTER vehicle/trap/barrel/butcher but BEFORE
+//   farm/forage/fishing. A placed fire 1m away beats a terrain
+//   action at the dig spot; it still never swallows [E] from a
+//   placed object (loop4 fix stands).
 // - cooking with spoiled ingredients (loop4-e-hijack): vanilla B41,
 //   cooking does NOT clean rotten food — the dish is tainted and
 //   poisons on eating (stale 50% +30, rotten certain +50).
 // - burn time (loop4-e-hijack investigation 1): NOT a bug — 1 can =
 //   50 fuel at 25/h = 2.0 game-hours; the ~1h fire the eye-check saw
 //   is the cloth build (25 fuel = 1h by design).
-// Fail-on-old: FAILS on master e111c0e (no cooking3d.ts at all).
+// Fail-on-old: FAILS on master e111c0e (no cooking3d.ts at all) and
+// on f6395bd for the loop8 e-order asserts (campfire sat LAST in
+// tryInteractE and after farmPromptText in the prompt chain, so a
+// dead fire lost [E] to dig-plot/forage — autotest e-priority FAIL).
 // Run: node scripts/check_cooking3d.mjs
 import { buildSync } from 'esbuild';
 import { join } from 'node:path';
@@ -144,33 +149,62 @@ check('campfire: cook reach 4.5m', CAMPFIRE3D.cookReach === 4.5, CAMPFIRE3D.cook
   check('taint-map: prune drops entries with nothing owned', !('stew' in map), JSON.stringify(map));
 }
 
-// --- [E] priority: campfire LAST (loop4-e-hijack) --------------------------
-// Root cause of the eye-check bug: the floating prompt lists the
-// campfire LAST, but tryInteractE had it at 3c, ahead of furniture /
-// doors / farm / fishing / vehicles — near a dead fire + a vehicle the
-// prompt said "[E] Sửa xe..." while [E] only showed "Lửa đã tắt!" and
-// swallowed the key. Handler order must equal prompt order.
+// --- [E] priority: campfire at 8d (loop8-e-priority) ----------------------
+// Root cause of the eye-check / autotest bug: the floating prompt
+// showed "🌱 [E] Đào luống trồng rau" next to a DEAD campfire 1m
+// away, because farmPromptText (step 9, dig-plot/forage/fish) ran
+// before the campfire prompt, and tryInteractE had the fire LAST
+// (step 11), after farm/forage/fishing. A placed fire must beat a
+// terrain action at the dig spot — but it must still lose to every
+// placed object above it (loop4-e-hijack: a dead fire's notice toast
+// must never swallow [E] from a vehicle). Handler order must equal
+// prompt order, and both now put the fire between butcher (8c) and
+// farm (9).
 {
   const eFn = main.slice(main.indexOf('function tryInteractE'));
   const eEnd = eFn.indexOf('\nlet activeVehicle');
   const body = eFn.slice(0, eEnd);
   const iFishCancel = body.indexOf('if (fishing) { fishing = null;');
   const iVeh = body.indexOf('openVehicleModal(nearVeh)');
+  const iTrap = body.indexOf('if (tryTrapInteract()) return;');
+  const iBarrel = body.indexOf('if (tryBarrelInteract()) return;');
+  const iButcher = body.indexOf('if (tryButcherInteract()) return;');
   const iFarm = body.indexOf('if (tryFarmInteract()) return;');
+  const iForage = body.indexOf('if (tryForageInteract()) return;');
   const iFish = body.indexOf('tryFish();');
   const iFire = body.indexOf('const nearFire = campfiresHere()');
   check('e-order: campfire block exists in tryInteractE', iFire > 0, String(iFire));
   check('e-order: fishing-cancel before vehicle', iFishCancel > 0 && iFishCancel < iVeh, `${iFishCancel}/${iVeh}`);
   check('e-order: vehicle before farm', iVeh > 0 && iVeh < iFarm, `${iVeh}/${iFarm}`);
-  check('e-order: farm before fishing-cast', iFarm > 0 && iFarm < iFish, `${iFarm}/${iFish}`);
-  check('e-order: campfire LAST (after vehicle/farm/fishing)', iFire > iVeh && iFire > iFarm && iFish > 0 && iFire > iFish, `${iFire} vs veh ${iVeh} farm ${iFarm} fish ${iFish}`);
-  check('e-order: nothing claims [E] after the campfire block', !/openVehicleModal\(nearVeh\)|tryFarmInteract\(\)|tryFish\(\)/.test(body.slice(iFire)), body.slice(iFire).slice(-120));
+  check('e-order: campfire after vehicle/trap/barrel/butcher (loop4 fix stands)', iFire > iVeh && iFire > iTrap && iFire > iBarrel && iFire > iButcher, `${iFire} vs veh ${iVeh} trap ${iTrap} barrel ${iBarrel} butcher ${iButcher}`);
+  check('e-order: campfire before farm (8d < 9)', iFire > 0 && iFire < iFarm, `${iFire}/${iFarm}`);
+  check('e-order: campfire before forage', iFire > 0 && iFire < iForage, `${iFire}/${iForage}`);
+  check('e-order: campfire before fishing-cast', iFire > 0 && iFire < iFish, `${iFire}/${iFish}`);
+  check('e-order: farm before forage before fishing-cast', iFarm > 0 && iFarm < iForage && iForage < iFish, `${iFarm}/${iForage}/${iFish}`);
+  check('e-order: only farm/forage/fishing claim [E] after the campfire block', !/openVehicleModal\(nearVeh\)|tryTrapInteract\(\)|tryBarrelInteract\(\)|tryButcherInteract\(\)/.test(body.slice(iFire)), body.slice(iFire).slice(-120));
+  check('e-order: no second campfire block left at the end of tryInteractE', body.indexOf('const nearFire = campfiresHere()', iFire + 1) === -1, '');
 }
 {
-  // The prompt chain must show the same order: campfire only when
-  // nothing else claims [E].
-  const pIdx = main.indexOf('loop2-cooking: campfire prompt when nothing else claims [E]');
-  check('e-order: prompt shows campfire only when nothing else claims [E]', pIdx > 0 && main.indexOf('else if (nearV) promptText', 0) < pIdx, String(pIdx));
+  // The prompt must show the same order: the campfire text lives
+  // INSIDE farmPromptText, between the butcher prompt and the
+  // dig-plot / forage / fish branches — and the old standalone
+  // campfire block at the end of the main prompt chain is gone.
+  const fStart = main.indexOf('function farmPromptText');
+  const fEnd = main.indexOf('\nconst player =', fStart);
+  const farm = main.slice(fStart, fEnd);
+  const iButcherP = farm.indexOf('butcherPromptText()');
+  const iFireP = farm.indexOf('Lửa trại đã tắt — châm xăng/vải để nhóm lại');
+  const iPlotP = farm.indexOf('Đào luống trồng rau');
+  const iForageP = farm.indexOf('Hái lượm (30 phút)');
+  const iFishP = farm.indexOf('Câu cá (đã có mồi)');
+  check('e-order: prompt campfire lives inside farmPromptText', fStart > 0 && iFireP > 0, String(iFireP));
+  check('e-order: prompt campfire after butcher, before dig-plot', iButcherP > 0 && iButcherP < iFireP && iFireP < iPlotP, `${iButcherP}/${iFireP}/${iPlotP}`);
+  check('e-order: prompt campfire before forage', iFireP > 0 && iFireP < iForageP, `${iFireP}/${iForageP}`);
+  check('e-order: prompt campfire before fishing-cast', iFireP > 0 && iFireP < iFishP, `${iFireP}/${iFishP}`);
+  check('e-order: prompt campfire shows lit-fire [K] cooking hint', farm.includes("· [K] nấu ăn"), '');
+  check('e-order: old standalone campfire prompt block is gone from the main chain', !main.includes('loop2-cooking: campfire prompt when nothing else claims [E]'), '');
+  check('e-order: main chain still calls farmPromptText for the farm/campfire prompt', main.includes("else if (!promptText) { const ft = farmPromptText(); if (ft) promptText = ft; }"), '');
+  check('e-order: farm prompt cache key includes nearest fire + floored fuel', farm.includes('cfKey') && farm.includes('Math.floor(cfKey.fuel)'), '');
 }
 {
   const f = newCampfire3D(10, 20, CAMPFIRE3D.canFuel, 0);
