@@ -31,3 +31,4 @@ export { initZombiePop, registerZombiePopSave } from '../src/renderer3d/zombiePo
 export { registerSheetRopeSave } from '../src/renderer3d/sheetrope3d';
 export { registerColdSave } from '../src/renderer3d/cold3d';
 export { registerFuelSave } from '../src/renderer3d/fuel3d';
+export { registerFireSave } from '../src/renderer3d/fire3d';

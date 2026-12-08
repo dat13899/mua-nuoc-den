@@ -165,6 +165,17 @@ export class WorldEffects3D {
     this.generators.push(gen);
   }
 
+  /** Gỡ 1 máy phát khỏi thế giới (lửa cháy nổ — fire3d): gỡ cả
+   *  mesh + đèn khỏi fxGroup, không chỉ tắt. Trả true khi gỡ được. */
+  removeGeneratorAt(x: number, z: number): boolean {
+    const i = this.generators.findIndex((g) => g.x === x && g.z === z);
+    if (i < 0) return false;
+    const g = this.generators[i];
+    this.fxGroup.remove(g.mesh, g.light);
+    this.generators.splice(i, 1);
+    return true;
+  }
+
   /** Light + beacon follow the running state: a dry generator goes
    *  dark (no more free power). Call after any refuel. */
   applyGeneratorVisual(g: Generator3D): void {

@@ -52,6 +52,7 @@ const cookingSrc = readFileSync('src/renderer3d/cooking3d.ts', 'utf8'); // S6c2:
 const pillar2Src = readFileSync('src/renderer3d/pillar2_3d.ts', 'utf8'); // S6c2: corpse/alarm entries live here
 const sheetropeSrc = readFileSync('src/renderer3d/sheetrope3d.ts', 'utf8'); // sheet-rope entry lives here
 const fuelSrc = readFileSync('src/renderer3d/fuel3d.ts', 'utf8'); // fuel-pump entry lives here
+const fireSrc = readFileSync('src/renderer3d/fire3d.ts', 'utf8'); // fire-douse entry lives here (đợt 3)
 const interiorSrc = readFileSync('src/renderer3d/interior3d.ts', 'utf8');
 const newgameSrc = readFileSync('src/renderer3d/newgame3d.ts', 'utf8');
 const interactSrc = readFileSync('src/renderer3d/interact3d.ts', 'utf8');
@@ -554,6 +555,7 @@ const regPairs = [
   ...pillar2Src.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
   ...sheetropeSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
   ...fuelSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+  ...fireSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
 ].map((m) => [m[1], Number(m[2])]).sort((a, b) => a[1] - b[1]);
 const pri = (id) => regPairs.find(([i]) => i === id)?.[1] ?? -1;
 check('registry: door/container/crate form the nearest band (40/45/50)',
@@ -577,7 +579,7 @@ check('registry: door entry act opens/closes via tryDoorInteract3D',
     ['bunker', 20], ['police-radio', 25], ['portal', 30], ['generator', 35],
     ['container', 40], ['supply-crate', 45], ['door', 50], ['fuel-pump', 51], ['sheet-rope', 54], ['window-unboard', 55],
     ['stairs', 58], ['fishing-reel', 60], ['vehicle', 70], ['trap', 80],
-    ['rain-barrel', 85], ['butcher', 88], ['campfire', 89], ['farm', 90],
+    ['rain-barrel', 85], ['fire-douse', 87], ['butcher', 88], ['campfire', 89], ['farm', 90],
     ['forage', 95], ['corpse', 96], ['alarm', 97], ['fishing-cast', 100],
   ];
   let okOrder = regPairs.length === order.length;

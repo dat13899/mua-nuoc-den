@@ -46,6 +46,7 @@ import { GENERATOR3D, generatorsForZone, registerGeneratorInteracts, registerGen
 import { blackoutDayForZone, blackoutToastText, gridOn, houseCenter, housePowered, maybeNotifyBlackout, mergePowerGridSave, poweredBuildingIds, registerPowerHourly, registerPowerSave, rollPowerGrid, type PowerGrid, type PowerHourlyHost, type PowerSaveHost } from './power3d';
 import { advanceColdForSleep, COLD3D, coldEventToast, coldHudText, feelsLikeCForDay, freshCold3d, registerColdHourly, registerColdSave, staminaRegenMultForStage, type Cold3DState, type ColdHourlyHost, type ColdSaveHost } from './cold3d';
 import { FUEL3D, defaultTankFor, fuelStationsForZone, registerFuelInteracts, registerFuelSave, stationPowered, tankFor, type FuelInteractHost, type FuelSaveHost } from './fuel3d';
+import { FIRE3D, applyDouse, fireCampfireWarnToast, fireHudText, fireMolotovToast, findHouseFire, isHouseBurnt, registerFireHourly, registerFireInteracts, registerFireSave, tryIgniteHouse, type FireHourlyHost, type FireInteractHost, type FireSaveHost, type HouseFire3D, type HouseFireStage } from './fire3d';
 import { BARRICADE3D, barricadeCheck, barricadesForZone, registerBarricadeSave, registerDoorInteracts, registerWallSave, registerWindowInteracts, wallsForZone, type BarricadeLive, type BarricadeSave, type BarricadeSaveHost, type HouseInteractHost, type PlacedWallSave, type WallSaveHost } from './build3d';
 import { prepareBarricadeStoreForLoad, prepareGeneratorStoreForLoad, prepareWallStoreForLoad } from './newgame3d';
 import {
@@ -1193,7 +1194,7 @@ const combatHost: CombatHost = {
   hitAnimalNear: (x, z, r, dmg, day) => worldMgr.hitAnimalNear(x, z, r, dmg, day),
   animalName: (kind) => ANIMAL_NAME_3D[kind as AnimalKind3D],
   day: () => state.day,
-  spawnFirePool: (x, z, r, dur) => { fxMgr.spawnFirePool(x, z, r, dur); },
+  spawnFirePool: (x, z, r, dur) => { fxMgr.spawnFirePool(x, z, r, dur); igniteFromFirePool(x, z, r); },
   emitNoise: (x, z, r) => { zombieAi.emitNoise(x, z, r, zombies, { zombieIndex }); },
   stormToday: () => stormWillHappen(state.day),
   loudNoiseCount: () => recentLoudNoises.length,
@@ -2036,6 +2037,10 @@ function trapSite(t: Trap3D): { siteBonus: number; animalBonus: number } {
 // meshes + a PointLight, no hand-drawn textures: a stone ring, a
 // log cone and a flickering flame cone + grey smoke puffs.
 let campfires: Campfire3D[] = [];
+/** Nhà đang / đã cháy (lửa lan — fire3d.ts). Nhà cháy rụi vẫn giữ
+ *  trong danh sách để loot vẫn tro + không bén lại; save qua
+ *  fragment 'houseFires' (optional, không bump v5). */
+let houseFires: HouseFire3D[] = [];
 /** id -> in-game day the stack was first acquired (spoil clock). */
 let cookingSpoil: CookingSpoilMap = {};
 /** loop4-e-hijack: món nấu từ nguyên liệu ôi/thiu (xem cooking3d.ts —
@@ -2121,6 +2126,85 @@ function refreshCampfireVisuals(): void {
   for (const f of campfiresHere()) addCampfireVisual(f);
 }
 
+// --- House fire visuals (fire3d) -------------------------------------------
+// Ngọn lửa + cột khói + đèn cam tại tâm nhà đang cháy, scale theo
+// độ cháy (âm ỉ nhỏ, cháy lớn to). Nhóm riêng, refresh ở loadZone +
+// mỗi lần lửa đổi trạng thái (tick giờ / dập / molotov / cháy rụi).
+interface HouseFireVisual { fire: HouseFire3D; group: THREE.Group; flame: THREE.Mesh; smoke: THREE.Mesh; light: THREE.PointLight; baseScale: number; }
+let houseFireVisuals: HouseFireVisual[] = [];
+const houseFireGroup = new THREE.Group();
+scene.add(houseFireGroup);
+const houseFireFlameGeo = new THREE.ConeGeometry(2.2, 6, 8);
+const houseFireFlameMat = new THREE.MeshBasicMaterial({ color: 0xff7a1a, transparent: true, opacity: 0.9 });
+const houseFireSmokeGeo = new THREE.CylinderGeometry(1.4, 2.6, 20, 10, 1, true);
+const houseFireSmokeMat = new THREE.MeshBasicMaterial({ color: 0x6b6f75, transparent: true, opacity: 0.3, side: THREE.DoubleSide });
+
+function addHouseFireVisual(f: HouseFire3D): void {
+  if (!currentMap || !currentMap.buildings[f.bIdx]) return;
+  const c = houseCenter(currentMap.buildings[f.bIdx].poly);
+  const group = new THREE.Group();
+  const flame = new THREE.Mesh(houseFireFlameGeo, houseFireFlameMat);
+  flame.position.y = 3;
+  group.add(flame);
+  const smoke = new THREE.Mesh(houseFireSmokeGeo, houseFireSmokeMat);
+  smoke.position.y = 12;
+  group.add(smoke);
+  const light = new THREE.PointLight(0xff7b24, 2.2, 32, 1.5);
+  light.position.y = 4;
+  group.add(light);
+  group.position.set(c.x, 0, c.z);
+  houseFireGroup.add(group);
+  const v: HouseFireVisual = { fire: f, group, flame, smoke, light, baseScale: 1 };
+  houseFireVisuals.push(v);
+  updateHouseFireVisualScale(v);
+}
+
+function updateHouseFireVisualScale(v: HouseFireVisual): void {
+  const f = v.fire;
+  const s = 0.35 + (f.intensity / 100) * 0.85;
+  v.baseScale = s;
+  v.flame.scale.set(s, s, s);
+  v.smoke.scale.set(0.6 + f.intensity / 150, 1, 0.6 + f.intensity / 150);
+  v.light.intensity = f.stage === 'burning' ? 2.4 : 0.7;
+}
+
+function refreshHouseFireVisuals(): void {
+  for (const v of houseFireVisuals) houseFireGroup.remove(v.group);
+  houseFireVisuals = [];
+  if (!currentMap) return;
+  for (const f of houseFires) {
+    if (f.zone !== state.zoneSlug || f.stage === 'burnt') continue;
+    addHouseFireVisual(f);
+  }
+}
+
+/** Nhà có tường gần điểm (x, z) nhất trong quận hiện tại + khoảng
+ *  cách tới tường (distToBoundary tính theo biên footprint — điểm
+ *  trong nhà vẫn đo tới tường gần nhất, không phải 0). */
+function nearestHouseBoundaryDist(x: number, z: number): { bIdx: number; dist: number } | null {
+  if (!currentMap) return null;
+  let best: { bIdx: number; dist: number } | null = null;
+  for (let i = 0; i < currentMap.buildings.length; i++) {
+    const d = distToBoundary(x, z, currentMap.buildings[i]);
+    if (best === null || d < best.dist) best = { bIdx: i, dist: d };
+  }
+  return best;
+}
+
+/** Molotov vừa nổ: vũng lửa chạm tường nhà thì có 60% bén lửa
+ *  (fire3d — vũng lửa chỉ sống 9 giây thực nên tick giờ không bắt
+ *  được, phải hook ngay lúc ném). */
+function igniteFromFirePool(x: number, z: number, r: number): void {
+  if (!currentMap) return;
+  const near = nearestHouseBoundaryDist(x, z);
+  if (!near || near.dist > r + FIRE3D.molotovIgniteMargin) return;
+  if (Math.random() >= FIRE3D.molotovIgniteChance) return;
+  const f = tryIgniteHouse(houseFires, state.zoneSlug, near.bIdx, buildingFloorCount3D(currentMap.buildings[near.bIdx]), state.day, nowAbsMin());
+  if (!f) return;
+  showToast(fireMolotovToast());
+  refreshHouseFireVisuals();
+}
+
 /** Place a campfire: state + visual. Returns the fire, or null when
  *  the spot is not walkable ground (inside a building / in water /
  *  on a road centre / too close to another build). */
@@ -2133,6 +2217,13 @@ function placeCampfire(x: number, z: number, fuel: number): Campfire3D | null {
   const f = newCampfire3D(x, z, fuel, nowAbsMin(), state.zoneSlug);
   campfires.push(f);
   addCampfireVisual(f);
+  // Phòng cháy (fire3d): lửa trại đặt trong 8m tường nhà thì cảnh
+  // báo ngay lúc đặt — vẫn cho đặt (vanilla cho đặt lửa gần đồ
+  // gỗ, người chơi tự chịu), nhưng phải biết nguy cơ bén lửa.
+  const nearHouse = nearestHouseBoundaryDist(x, z);
+  if (nearHouse && nearHouse.dist < FIRE3D.safeDist) {
+    showToast(fireCampfireWarnToast(Math.round(nearHouse.dist)));
+  }
   return f;
 }
 const plotGroup = new THREE.Group();
@@ -3119,6 +3210,12 @@ function openLootModal(key: string, title: string, lootKind: string, bIdx?: numb
   // loop5-lootrespawn.
   if (presetLoot !== undefined) {
     containerLootCache.set(key, presetLoot);
+  } else if (bIdx !== undefined && isHouseBurnt(houseFires, state.zoneSlug, bIdx)) {
+    // Lửa lan (fire3d): nhà đã cháy rụi thì đồ trong tủ thành tro
+    // — tủ trống VĨNH VIỄN (không roll lại, không refill sau 7 ngày
+    // như loot thường; nhà cháy rụi không hồi như mới).
+    containerLootCache.set(key, []);
+    showToast('🔥 Tủ đã cháy rụi — chỉ còn tro!');
   } else {
     // loop5-lootrespawn: the roll is decided by openContainerLoot
     // (loot3d.ts), NOT by cache presence alone. A container looted
@@ -5025,6 +5122,33 @@ const campfireHost: CampfireInteractHost = {
   persist: () => { syncHud(); saveGame(true); },
 };
 
+/** Host dập lửa cho entry 'fire-douse' (fire3d.ts) — bind 1 lần ở
+ *  đây, gắn vào InteractCtx qua buildInteractCtx(). */
+const fireHost: FireInteractHost = {
+  nearestBurningHouse: () => {
+    if (!currentMap) return null;
+    let best: { bIdx: number; dist: number; intensity: number; stage: HouseFireStage } | null = null;
+    for (const f of houseFires) {
+      if (f.zone !== state.zoneSlug || f.stage === 'burnt') continue;
+      const d = distToBoundary(player.x, player.z, currentMap.buildings[f.bIdx]);
+      if (d >= FIRE3D.douseReach) continue;
+      if (!best || d < best.dist) best = { bIdx: f.bIdx, dist: d, intensity: f.intensity, stage: f.stage };
+    }
+    return best;
+  },
+  douse: (bIdx) => {
+    const f = findHouseFire(houseFires, state.zoneSlug, bIdx);
+    if (!f) return { out: true, intensity: 0 };
+    const out = applyDouse(f);
+    if (out) houseFires = houseFires.filter((x) => x !== f);
+    refreshHouseFireVisuals();
+    return { out, intensity: f.intensity };
+  },
+  removeItem: (id, qty) => removeItem(id, qty),
+  toast: (msg) => showToast(msg),
+  persist: () => { syncHud(); saveGame(true); },
+};
+
 /** S6c2: host lục xác cho entry 'corpse' (pillar2_3d.ts) — bind 1
  *  lần ở đây, gắn vào InteractCtx qua buildInteractCtx(). */
 const corpseHost: CorpseInteractHost = {
@@ -5083,6 +5207,7 @@ function buildInteractCtx(): InteractCtx {
     alarm: alarmHost,
     sheetRope: sheetRopeHost,
     fuel: fuelHost,
+    fire: fireHost,
   };
 }
 
@@ -5187,6 +5312,47 @@ const coldHourlyHost: ColdHourlyHost = {
   setStaminaMult: (m) => { coldStaminaMult = m; },
 };
 
+/** Nhà vừa cháy rụi (fire3d — gọi từ tick lửa theo giờ, chỉ nhà ở
+ *  quận hiện tại): ván chắn thành tro (gỡ khỏi store không thì
+ *  loadZone apply lại) + dọn live state; cửa vỡ nát, mở toang
+ *  (snapshot lúc đổi quận vẫn giữ doorHp 0 / open — nhà cháy rụi
+ *  mãi mở toang); kính vỡ hết. Loot tro: hook ở openLootModal. */
+function onHouseBurntOut(zone: string, bIdx: number): void {
+  barricadeStore = barricadeStore.filter((b) => !(b.zone === zone && b.bIdx === bIdx));
+  if (zone !== state.zoneSlug) return;
+  interiorMgr.barricades.delete(bIdx);
+  interiorMgr.windowBarricades.delete(bIdx);
+  interiorMgr.brokenDoors.add(bIdx);
+  interiorMgr.openDoors.add(bIdx);
+  zombieAi.applyDoorState(bIdx, 0, 0, 0);
+  zombieAi.applyWindowState(bIdx, 0, 0);
+  zombieAi.applySmashedWindow(bIdx);
+  refreshHouseFireVisuals();
+}
+
+const fireHourlyHost: FireHourlyHost = {
+  fires: () => houseFires,
+  zone: () => state.zoneSlug,
+  raining: () => fxMgr.raining,
+  stormToday: () => stormWillHappen(state.day),
+  litCampfires: () => campfiresHere().filter((f) => f.fuel > 0),
+  houses: () => currentMap ? currentMap.buildings.map((b, i) => {
+    const c = houseCenter(b.poly);
+    return { bIdx: i, x: c.x, z: c.z, floors: buildingFloorCount3D(b) };
+  }) : [],
+  nearestHouseDist: (x, z) => nearestHouseBoundaryDist(x, z),
+  playerInsideBIdx: () => state.currentBuilding,
+  generators: () => fxMgr.generators.map((g) => ({ x: g.x, z: g.z, running: g.fuel.running })),
+  alert: (x, z, r) => combat.alert(x, z, r),
+  addHp: (d) => { state.hp = Math.max(0, Math.min(state.maxHp, state.hp + d)); },
+  destroyGenerator: (x, z) => {
+    if (!fxMgr.removeGeneratorAt(x, z)) return;
+    placedGenerators = placedGenerators.filter((g) => !(g.zone === state.zoneSlug && g.x === x && g.z === z));
+  },
+  onBurntOut: (zone, bIdx) => onHouseBurntOut(zone, bIdx),
+  afterTick: () => refreshHouseFireVisuals(),
+};
+
 function buildHourlyCtx(prevAbsMin: number, curHr: number): HourlyCtx {
   return {
     day: state.day,
@@ -5210,6 +5376,7 @@ function buildHourlyCtx(prevAbsMin: number, curHr: number): HourlyCtx {
     zombiePop: zombiePopHourlyHost,
     power: powerHourlyHost,
     cold: coldHourlyHost,
+    fire: fireHourlyHost,
   };
 }
 
@@ -5336,6 +5503,10 @@ function registerAllInteracts(): void {
   // any other placed object, only from terrain actions.
   // S6c2: entry sống trong cooking3d.ts (registerCampfireInteracts).
   registerCampfireInteracts();
+  // Lửa lan (đợt 3): entry 'fire-douse' sống trong fire3d.ts
+  // (registerFireInteracts) — priority 87, thắng lửa trại (89) /
+  // xẻ thịt (88) khi đứng sát nhà cháy để dập được ngay.
+  registerFireInteracts();
   // 9) Farming: dig / plant / water / harvest a plot in reach.
   // S6c2: entry sống trong farming3d.ts (registerFarmInteracts).
   registerFarmInteracts();
@@ -5374,6 +5545,7 @@ function registerHourlyCallbacks(): void {
   registerRadioHourly();
   registerPowerHourly();
   registerColdHourly();
+  registerFireHourly();
   registerZombiePopHourly();
 }
 registerHourlyCallbacks();
@@ -5427,6 +5599,10 @@ const coldSaveHost: ColdSaveHost = {
 const fuelSaveHost: FuelSaveHost = {
   tanks: () => fuelTanks,
   setTanks: (t) => { fuelTanks = t; },
+};
+const fireSaveHost: FireSaveHost = {
+  fires: () => houseFires,
+  setFires: (f) => { houseFires = f; },
 };
 const worldFlagsSaveHost: WorldFlagsSaveHost = {
   bunkers: () => worldMgr.bunkers,
@@ -5571,6 +5747,7 @@ function buildSaveCtx(fileSlug: string, restore: unknown): SaveCtx {
     alarms: alarmSaveHost,
     sheetRopes: sheetRopeSaveHost,
     fuelStations: fuelSaveHost,
+    fires: fireSaveHost,
     animals: animalSaveHost,
     dogs: dogSaveHost,
     rainBarrels: rainBarrelSaveHost,
@@ -5654,6 +5831,7 @@ function registerAllSaveFragments(): void {
   registerSheetRopeSave();
   registerColdSave();
   registerFuelSave();
+  registerFireSave();
 }
 registerAllSaveFragments();
 
@@ -5956,7 +6134,7 @@ function syncHud(): void {
   // trại gần đó. Máy phát khô / không có lửa thì điện CẮT.
   const genPower = fxMgr.generators.some((g) => g.fuel.running && Math.hypot(g.x - player.x, g.z - player.z) < GENERATOR3D.powerRadius);
   const powerTxt = !deep.powerOn ? 'CẮT' : gridOn(powerGrid, state.zoneSlug, state.day) ? 'CÓ' : genPower ? 'Máy phát' : 'Lửa';
-  hudEnv.textContent = `Ướt ${Math.round(deep.wetness)}% · Thân nhiệt ${deep.tempC.toFixed(1)}°C · Điện: ${powerTxt} · Nước: ${deep.waterGridOn ? 'CÓ' : 'CẮT'}${coldHudText(coldState) ? ` · ${coldHudText(coldState)}` : ''}`;
+  hudEnv.textContent = `Ướt ${Math.round(deep.wetness)}% · Thân nhiệt ${deep.tempC.toFixed(1)}°C · Điện: ${powerTxt} · Nước: ${deep.waterGridOn ? 'CÓ' : 'CẮT'}${coldHudText(coldState) ? ` · ${coldHudText(coldState)}` : ''}${fireHudText(houseFires, state.zoneSlug) ? ` · ${fireHudText(houseFires, state.zoneSlug)}` : ''}`;
 
   barHp.style.width = `${Math.max(0, (state.hp / state.maxHp) * 100)}%`;
   barFood.style.width = `${Math.max(0, state.food)}%`;
@@ -6177,6 +6355,7 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
   fishing = null;
   refreshPlotMeshes();
   refreshCampfireVisuals();
+  refreshHouseFireVisuals();
   playerGroup.visible = true;
   state.currentBuilding = -1;
   hudIndoor.style.display = 'none';
@@ -6282,6 +6461,7 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
   applyBarricadesForZone(barricadesForZone(barricadeStore, fileSlug));
   // loop2-cooking: visuals follow the restored fires (zone-filtered).
   refreshCampfireVisuals();
+  refreshHouseFireVisuals();
   // loop4-forage: trap visuals follow the restored traps
   // (zone-filtered). Runs on both paths — portal / debug teleport
   // pass restore === null, and the plain forageTraps array was never
@@ -6562,6 +6742,7 @@ async function startNewCharacterRun(): Promise<void> {
   worldMgr.clear();
   refreshSupplyDropVisuals();
   refreshCampfireVisuals();
+  refreshHouseFireVisuals();
   refreshPlotMeshes();
   refreshTrapVisuals();
   refreshBarrelVisuals();
@@ -7133,6 +7314,19 @@ function animate(): void {
       });
     }
 
+    // Flicker burning-house flames + drifting smoke (visuals only,
+    // fire3d — scale gốc theo độ cháy nằm trong baseScale).
+    for (const v of houseFireVisuals) {
+      const pulse = 0.9 + Math.sin(elapsed * 11 + v.fire.bIdx * 1.7) * 0.12;
+      v.flame.scale.set(
+        v.baseScale * pulse,
+        v.baseScale * pulse * (0.92 + Math.sin(elapsed * 15 + v.fire.bIdx) * 0.08),
+        v.baseScale * pulse,
+      );
+      v.light.intensity = (v.fire.stage === 'burning' ? 2.4 : 0.7) * pulse;
+      v.smoke.position.x = Math.sin(elapsed * 0.8 + v.fire.bIdx) * 0.6;
+    }
+
     // S10d: tick thế giới sống (NPC/thú/trực thăng + trickle thú +
     // trực thăng kéo zombie + tick co-op) sống trong worldSim3d.ts.
     worldSim.tickFrame(dt, elapsed);
@@ -7682,6 +7876,18 @@ const autotestHost: AutotestHost = {
   get zoneLoading() { return zoneLoading; },
   set zoneLoading(v) { zoneLoading = v; },
   get campfires() { return campfires; },
+  /** Lửa lan (fire3d, test hook): bén lửa cho nhà bIdx ở quận hiện
+   *  tại (false khi nhà không có / đã cháy), đọc trạng thái + độ
+   *  cháy của nhà (autotest `fire` kiểm end-to-end). */
+  igniteHouseFire: (bIdx) => {
+    if (!currentMap || !currentMap.buildings[bIdx]) return false;
+    const f = tryIgniteHouse(houseFires, state.zoneSlug, bIdx, buildingFloorCount3D(currentMap.buildings[bIdx]), state.day, nowAbsMin());
+    if (!f) return false;
+    refreshHouseFireVisuals();
+    return true;
+  },
+  houseFireStage: (bIdx) => findHouseFire(houseFires, state.zoneSlug, bIdx)?.stage ?? 'none',
+  houseFireIntensity: (bIdx) => findHouseFire(houseFires, state.zoneSlug, bIdx)?.intensity ?? 0,
   get corpses() { return corpses; },
   get lootedContainers() { return lootedContainers; },
   get containerLootCache() { return containerLootCache; },

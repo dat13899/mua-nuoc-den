@@ -16,6 +16,7 @@ import type { RadioHourlyHost } from './radio3d';
 import type { ZombiePopHourlyHost } from './zombiePop3d';
 import type { PowerHourlyHost } from './power3d';
 import type { ColdHourlyHost } from './cold3d';
+import type { FireHourlyHost } from './fire3d';
 
 /** Những gì 1 block theo giờ cần từ thế giới game. Các host là
  *  optional theo mẫu S5/S6: block nào không có host thì bỏ qua
@@ -53,6 +54,8 @@ export interface HourlyCtx {
   power?: PowerHourlyHost;
   /** Block cảm lạnh (cold3d): phơi nhiễm / ho / sốt theo giờ. */
   cold?: ColdHourlyHost;
+  /** Block lửa lan + cháy nhà (fire3d): bén/lan/cháy rụi theo giờ. */
+  fire?: FireHourlyHost;
 }
 
 export type HourlyCallback = (ctx: HourlyCtx) => void;
