@@ -119,6 +119,16 @@ import {
   type ChickenHourlyHost, type ChickenInteractHost, type ChickenSaveHost, type ChickenState3D,
   type CoopInteractHost, type CoopState3D,
 } from './chicken3d';
+// feat-traps2 (đợt 6): bẫy phòng thủ — hố gai + hàng rào điện quanh
+// căn cứ (xem traps23d.ts); zombie dính hố mất 15 máu + 25% kẹt
+// 1 giờ game, rào giật 25 máu + choáng 3 giây khi có điện.
+import {
+  TRAPS2, canCraftElectricFence, canCraftSpikePit, canPlaceFenceAt3D, canPlaceSpikePitAt3D,
+  electricFenceCraftBlocker, fenceListLine, fencePoweredAt, fencesHere, isZombieHeld,
+  newElectricFence3D, newSpikePit3D, pitListLine, pitsHere, registerTraps2Interacts,
+  registerTraps2Save, spikePitCraftBlocker, tickTrapsFrame,
+  type ElectricFence3D, type SpikePit3D, type Traps2InteractHost, type Traps2SaveHost,
+} from './traps23d';
 import { Coop3DManager, initMobileTouch3D } from './mobileAndCoop3d';
 import { playBark, playCluck, playGunshot, playHitThud, playHurt, playLootChime, playMeleeSwing, playMeow } from './sfx3d';
 import { NOISE_RADIUS_3D, ZAI, ZombieAi3D, segmentCrossesBlocked, type AiEvent, type AiWorld } from './zombieAi3d';
@@ -307,6 +317,10 @@ const ITEMS: Record<string, ItemDef> = {
   boiled_egg: { id: 'boiled_egg', name: '🥚 Trứng luộc', weight: 0.06, kind: 'food', desc: 'Trứng luộc chín — +25 Đói, +3 Máu; hỏng sau 3 ngày' },
   live_chicken: { id: 'live_chicken', name: '🐔 Gà sống', weight: 2.0, kind: 'mat', desc: 'Gà sống — dùng trong túi [I] để thả nuôi thành gà thuần (cần chuồng để gà mái đẻ trứng)' },
   chicken_coop: { id: 'chicken_coop', name: '🛖 Chuồng gà', weight: 4.0, kind: 'mat', desc: 'Chuồng gà đã chế — đặt ngoài trời [E] để nuôi gà mái đẻ trứng (tối đa 6 gà/chuồng)' },
+  // Đợt 6-traps2: bẫy phòng thủ quanh căn cứ — hố gai (rẻ, thụ động)
+  // + hàng rào điện (đắt, cần điện mới giật). Bẫy chỉ hại zombie.
+  spike_pit: { id: 'spike_pit', name: '🕳️ Hố gai', weight: 3.0, kind: 'mat', desc: 'Hố gai đã chế — đặt ngoài trời [E] (tối đa 6 hố): zombie bước qua mất 15 máu, 25% kẹt chân 1 giờ; hố mòn dần, 5 lần dính thì vỡ' },
+  electric_fence: { id: 'electric_fence', name: '⚡ Hàng rào điện', weight: 5.0, kind: 'mat', desc: 'Hàng rào điện đã chế — đặt ngoài trời [E]: zombie chạm vào mất 25 máu + choáng 3 giây, chỉ giật khi có điện (lưới hoặc máy phát trong 22m), mỗi lần giật tốn 1 xăng máy phát' },
   rabbit_pelt: { id: 'rabbit_pelt', name: '🐇 Da thỏ', weight: 0.3, kind: 'mat', desc: 'Da thỏ — xẻ thịt thú / từ bẫy' },
   feather: { id: 'feather', name: '🪶 Lông chim', weight: 0.05, kind: 'mat', desc: 'Lông chim từ bẫy — vật liệu' },
   // loop6-animals: đồ xẻ thịt thú sống (hươu 6 thịt + 1 da hươu +
@@ -1009,6 +1023,15 @@ interface Zombie3D {
   /** S9: zombie hiện hình từ meta — giết trừ đúng cell gốc (metaCell). */
   fromMeta?: boolean;
   metaCell?: string;
+  /** Đợt 6-traps2: bẫy phòng thủ — phút game tuyệt đối tới khi hết
+   *  kẹt chân (hố gai); mốc ms thật tới khi hết choáng (rào điện);
+   *  mốc ms thật tới khi dính bẫy lại được; id các hố gai đã dính
+   *  (đã "thấy" — lần sau đi qua có 50% né). Chỉ sống trong phiên
+   *  chơi (zombie không lưu save). */
+  snareUntilAbsMin?: number;
+  stunUntilMs?: number;
+  trapCdUntilMs?: number;
+  seenPits?: Set<number>;
 }
 const MAX_ZOMBIES = ZOMBIE_SLOTS;
 let zombies: Zombie3D[] = [];
@@ -2061,6 +2084,17 @@ let barrelVersion = 0;
 let dryingRacks: DryingRack3D[] = [];
 let rackVersion = 0;
 
+// --- Bẫy phòng thủ (đợt 6-traps2) -----------------------------------------
+// Hố gai + hàng rào điện sống trong plain array + save (fragment
+// `traps2`, không bump SAVE_VERSION — save cũ thiếu field thì bắt
+// đầu từ 0), cùng mẫu thùng mưa/giá phơi: array KHÔNG bị loadZone
+// xóa, bẫy theo quận. Hố gai tối đa 6 toàn thế giới.
+let spikePits: SpikePit3D[] = [];
+let electricFences: ElectricFence3D[] = [];
+// nextTrapId đã có cho bẫy thú (forage) — traps2 dùng tên riêng.
+let nextTrap2Id = 1;
+let trap2Version = 0;
+
 // --- Tet lanterns + Tet toast (loop7-seasonal) ---------------------------
 // Ngày đã toast Tết lần cuối (syncHud so sánh để toast 1 lần/ngày).
 let tetToastDay = 0;
@@ -2205,6 +2239,74 @@ function nearestRack(maxD: number = PRESERVE3D.rackReach): DryingRack3D | null {
   return nearestToPlayer(racksHere(), maxD);
 }
 
+/** Đợt 6-traps2: hố gai / hàng rào điện gần người chơi nhất trong tầm [E]. */
+function nearestPit(maxD: number = TRAPS2.pitReach): SpikePit3D | null {
+  return nearestToPlayer(pitsHere(spikePits, state.zoneSlug), maxD);
+}
+function nearestFence(maxD: number = TRAPS2.fenceReach): ElectricFence3D | null {
+  return nearestToPlayer(fencesHere(electricFences, state.zoneSlug), maxD);
+}
+
+// Đợt 6-traps2: bẫy phòng thủ — hố = đĩa đất tối + cọc nhọn,
+// rào = 2 cột + 2 sợi dây ngang (sáng vàng khi có điện, xám khi
+// mất điện — màu dây quyết lúc refresh theo fencePoweredAt).
+const trap2Group = new THREE.Group();
+scene.add(trap2Group);
+const pitDirtMat = new THREE.MeshLambertMaterial({ color: 0x2a1c10 });
+const spikeMat = new THREE.MeshLambertMaterial({ color: 0xb9b3a4 });
+const fencePostMat = new THREE.MeshLambertMaterial({ color: 0x5a5a5a });
+const fenceWireOnMat = new THREE.MeshLambertMaterial({ color: 0xffd23f });
+const fenceWireOffMat = new THREE.MeshLambertMaterial({ color: 0x777777 });
+function refreshTrap2Visuals(): void {
+  trap2Group.clear();
+  for (const p of pitsHere(spikePits, state.zoneSlug)) {
+    const g = new THREE.Group();
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(TRAPS2.pitRadius, 16), pitDirtMat);
+    disc.rotation.x = -Math.PI / 2;
+    disc.position.y = 0.02;
+    g.add(disc);
+    // 6 cọc nhọn chĩa lên, nghiêng ra ngoài như hố gai thật.
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const spike = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.7, 6), spikeMat);
+      spike.position.set(Math.cos(a) * 0.7, 0.3, Math.sin(a) * 0.7);
+      spike.rotation.z = -Math.cos(a) * 0.35;
+      spike.rotation.x = Math.sin(a) * 0.35;
+      g.add(spike);
+    }
+    // Hố mòn thì cọc gãy dần (mòn 20% = gãy ~1 cọc) — nhìn là
+    // biết hố sắp vỡ.
+    const broken = Math.floor((100 - p.cond) / 20);
+    for (let i = 0; i < broken && i < g.children.length - 1; i++) {
+      const spike = g.children[i + 1];
+      if (spike) spike.visible = false;
+    }
+    g.position.set(p.x, 0, p.z);
+    trap2Group.add(g);
+  }
+  for (const f of fencesHere(electricFences, state.zoneSlug)) {
+    const g = new THREE.Group();
+    const postGeo = new THREE.BoxGeometry(0.12, 1.4, 0.12);
+    for (const px of [-0.9, 0.9]) {
+      const post = new THREE.Mesh(postGeo, fencePostMat);
+      post.position.set(px, 0.7, 0);
+      post.castShadow = true;
+      g.add(post);
+    }
+    const powered = fencePoweredAt(powerGrid, state.zoneSlug, state.day, f.x, f.z,
+      fxMgr.generators.map((gen) => ({ x: gen.x, z: gen.z, running: gen.fuel.running })));
+    const wireMat = powered ? fenceWireOnMat : fenceWireOffMat;
+    const wireGeo = new THREE.BoxGeometry(1.92, 0.04, 0.04);
+    for (const wy of [0.6, 1.1]) {
+      const wire = new THREE.Mesh(wireGeo, wireMat);
+      wire.position.set(0, wy, 0);
+      g.add(wire);
+    }
+    g.position.set(f.x, 0, f.z);
+    trap2Group.add(g);
+  }
+}
+
 /** The shared placement-world adapter for rain barrels, traps
  *  and farm plots (M1): the three adapters were line-identical
  *  except the final `*Near` field, so one object now serves all
@@ -2215,7 +2317,7 @@ function nearestRack(maxD: number = PRESERVE3D.rackReach): DryingRack3D | null {
  *  the campfire clause only because it predates campfires
  *  (farming 7f7dca3 17:39 < cooking 113c234 19:49, same day) — an
  *  oversight, not a rule, so plots now block near campfires too. */
-function placementWorld(): { isWater(x: number, z: number): boolean; isInsideBuilding(x: number, z: number): boolean; roadEdgeDist(x: number, z: number): number; builtNear(x: number, z: number, r: number): boolean; barrelNear(x: number, z: number, r: number): boolean; trapNear(x: number, z: number, r: number): boolean; plotNear(x: number, z: number, r: number): boolean; rackNear(x: number, z: number, r: number): boolean; inBounds(x: number, z: number): boolean } {
+function placementWorld(): { isWater(x: number, z: number): boolean; isInsideBuilding(x: number, z: number): boolean; roadEdgeDist(x: number, z: number): number; builtNear(x: number, z: number, r: number): boolean; barrelNear(x: number, z: number, r: number): boolean; trapNear(x: number, z: number, r: number): boolean; plotNear(x: number, z: number, r: number): boolean; rackNear(x: number, z: number, r: number): boolean; pitNear(x: number, z: number, r: number): boolean; fenceNear(x: number, z: number, r: number): boolean; inBounds(x: number, z: number): boolean } {
   const map = currentMap!;
   return {
     isWater: (x, z) => insideAnyWater(map, x, z),
@@ -2226,6 +2328,8 @@ function placementWorld(): { isWater(x: number, z: number): boolean; isInsideBui
     rackNear: (x, z, r) => dryingRacks.some((rk) => Math.hypot(rk.x - x, rk.z - z) < r),
     trapNear: (x, z, r) => forageTraps.some((t) => Math.hypot(t.x - x, t.z - z) < r),
     plotNear: (x, z, r) => farmPlots.some((p) => Math.hypot(p.x - x, p.z - z) < r),
+    pitNear: (x, z, r) => spikePits.some((p) => Math.hypot(p.x - x, p.z - z) < r),
+    fenceNear: (x, z, r) => electricFences.some((f) => Math.hypot(f.x - x, f.z - z) < r),
     inBounds: (x, z) => Math.abs(x) < 2000 && Math.abs(z) < 2000,
   };
 }
@@ -2966,6 +3070,10 @@ const sim: Sim = {
   get forageTraps() { return forageTraps; },
   get rainBarrels() { return rainBarrels; },
   get dryingRacks() { return dryingRacks; },
+  get spikePits() { return spikePits; },
+  get electricFences() { return electricFences; },
+  get trap2Version() { return trap2Version; },
+  set trap2Version(v: number) { trap2Version = v; },
   get radio() { return radio; },
   get survivor() { return survivor; },
   get noiseEvents() { return noiseEvents; },
@@ -4546,6 +4654,12 @@ function renderCraftModal(): void {
     // không cần vải, Chế tạo 2) để làm sớm được; chế xong cầm ra
     // ngoài trời [E] đặt (chỉ ngoài trời mới nuôi gà được).
     { id: 'chicken_coop', name: '🛖 Chuồng gà', req: '6 Ván gỗ + 6 Đinh · Cần Chế tạo 2', ok: canCraftChickenCoop(countItem('plank'), countItem('nails'), deep.skills.crafting.level).ok, blocker: chickenCoopBlocker(countItem('plank'), countItem('nails'), deep.skills.crafting.level) },
+    // Đợt 6-traps2: bẫy phòng thủ — hố gai rẻ (4 ván + 4 đinh,
+    // Chế tạo 1) để vây căn cứ sớm; hàng rào điện đắt (6 dây +
+    // 4 phế liệu + 1 ắc-quy, Chế tạo 2 + Cơ khí 1) vì giật mạnh
+    // + cần điện. Chế xong cầm ra ngoài trời [E] đặt.
+    { id: 'spike_pit', name: '🕳️ Hố gai', req: '4 Ván gỗ + 4 Đinh · Cần Chế tạo 1', ok: canCraftSpikePit(countItem('plank'), countItem('nails'), deep.skills.crafting.level).ok, blocker: spikePitCraftBlocker(countItem('plank'), countItem('nails'), deep.skills.crafting.level) },
+    { id: 'electric_fence', name: '⚡ Hàng rào điện', req: '6 Dây thừng + 4 Phế liệu + 1 Ắc-quy xe · Cần Chế tạo 2 + Cơ khí 1', ok: canCraftElectricFence(countItem('rope'), countItem('scrap'), countItem('car_battery'), deep.skills.crafting.level, deep.skills.mechanics.level).ok, blocker: electricFenceCraftBlocker(countItem('rope'), countItem('scrap'), countItem('car_battery'), deep.skills.crafting.level, deep.skills.mechanics.level) },
     // loop9-hidecraft: 7 công thức da/gân/xương (hidecraft3d.ts) —
     // nút sáng khi đủ đồ + đủ cấp Chế tạo, không thì hiện đúng
     // blocker (cấp trước, rồi mới tới đồ thiếu).
@@ -4584,7 +4698,18 @@ function renderCraftModal(): void {
     : `<div style="font-weight:700;margin:6px 0 2px;">☀️ Giá phơi đã đặt (${dryingRacks.length})</div>` + dryingRacks.map((r) => {
       return `<div class="inv-row"><div><b>Giá phơi</b><small>${rackListLine(r, player.x, player.z, state.zoneSlug, (id) => ITEMS[id]?.name)}</small></div></div>`;
     }).join('');
-  el.innerHTML = trapListHtml + barrelListHtml + rackListHtml + recipes.map((r) => `<div class="inv-row"><div><b>${r.name}</b><small>Cần: ${r.req}</small></div><button class="sm-btn ${r.ok ? 'ok' : ''}" data-craft="${r.id}">${r.ok ? 'Chế tạo' : shortBlocker(r.blocker ?? 'Thiếu đồ')}</button></div>`).join('');
+  // Đợt 6-traps2: bẫy phòng thủ đã đặt — hố gai (độ bền) + rào điện
+  // (có điện hay không — rào mất điện thì không giật).
+  const trap2ListHtml = spikePits.length === 0 && electricFences.length === 0
+    ? '<div style="color:#8fa0b0;font-size:12.5px;padding:6px 0 10px;">🕳️ Chưa đặt bẫy phòng thủ nào — chế hố gai / hàng rào điện ở dưới, ra ngoài trời đặt [E] quanh căn cứ (tối đa 6 hố; rào chỉ giật khi có điện).</div>'
+    : `<div style="font-weight:700;margin:6px 0 2px;">🕳️ Bẫy phòng thủ đã đặt (${spikePits.length} hố gai · ${electricFences.length} hàng rào điện)</div>`
+      + spikePits.map((p) => `<div class="inv-row"><div><b>Hố gai</b><small>${pitListLine(p, player.x, player.z, state.zoneSlug)}</small></div></div>`).join('')
+      + electricFences.map((f) => {
+        const powered = fencePoweredAt(powerGrid, state.zoneSlug, state.day, f.x, f.z,
+          fxMgr.generators.map((gen) => ({ x: gen.x, z: gen.z, running: gen.fuel.running })));
+        return `<div class="inv-row"><div><b>Hàng rào điện</b><small>${fenceListLine(f, player.x, player.z, state.zoneSlug, powered)}</small></div></div>`;
+      }).join('');
+  el.innerHTML = trapListHtml + barrelListHtml + rackListHtml + trap2ListHtml + recipes.map((r) => `<div class="inv-row"><div><b>${r.name}</b><small>Cần: ${r.req}</small></div><button class="sm-btn ${r.ok ? 'ok' : ''}" data-craft="${r.id}">${r.ok ? 'Chế tạo' : shortBlocker(r.blocker ?? 'Thiếu đồ')}</button></div>`).join('');
   // loop10-feedback (a): tra blocker theo id để toast khi bấm nút
   // chế đang kẹt hiện đúng lý do (thiếu món nào / thiếu cấp nào).
   const blockerById = new Map(recipes.map((r) => [r.id, r.blocker]));
@@ -4694,6 +4819,23 @@ function renderCraftModal(): void {
           return;
         }
         craftXp(CHICKEN3D.craftXp); showToast('🛖 Chế tạo +1 Chuồng gà! Ra ngoài trời [E] đặt chuồng — gà mái thuần trong 8m sẽ tự vào, cho ăn Gạo + nước để gà đẻ trứng mỗi ngày.');
+      } else if (id === 'spike_pit' && canCraftSpikePit(countItem('plank'), countItem('nails'), deep.skills.crafting.level).ok) {
+        removeItem('plank', TRAPS2.pitCraftPlanks); removeItem('nails', TRAPS2.pitCraftNails);
+        if (!addItem('spike_pit', 1)) {
+          // Túi đầy sau khi đã trừ nguyên liệu: hoàn lại đủ đồ.
+          addItem('plank', TRAPS2.pitCraftPlanks); addItem('nails', TRAPS2.pitCraftNails);
+          showToast('⚠️ Túi quá nặng — không cầm nổi hố gai! Dọn chỗ rồi chế lại (đã hoàn nguyên liệu).');
+          return;
+        }
+        craftXp(TRAPS2.pitCraftXp); showToast('🕳️ Chế tạo +1 Hố gai! Ra ngoài trời [E] đặt hố (tối đa 6 hố) — zombie bước qua mất 15 máu, 25% kẹt chân 1 giờ; hố mòn dần, 5 lần dính thì vỡ.');
+      } else if (id === 'electric_fence' && canCraftElectricFence(countItem('rope'), countItem('scrap'), countItem('car_battery'), deep.skills.crafting.level, deep.skills.mechanics.level).ok) {
+        removeItem('rope', TRAPS2.fenceCraftRope); removeItem('scrap', TRAPS2.fenceCraftScrap); removeItem('car_battery', TRAPS2.fenceCraftBattery);
+        if (!addItem('electric_fence', 1)) {
+          addItem('rope', TRAPS2.fenceCraftRope); addItem('scrap', TRAPS2.fenceCraftScrap); addItem('car_battery', TRAPS2.fenceCraftBattery);
+          showToast('⚠️ Túi quá nặng — không cầm nổi hàng rào điện! Dọn chỗ rồi chế lại (đã hoàn nguyên liệu).');
+          return;
+        }
+        craftXp(TRAPS2.fenceCraftXp); showToast('⚡ Chế tạo +1 Hàng rào điện! Ra ngoài trời [E] đặt rào — zombie chạm vào mất 25 máu + choáng 3 giây, chỉ giật khi có điện (lưới hoặc máy phát trong 22m).');
       } else if (findHideCraftRecipe(id)) {
         // loop9-hidecraft: 7 công thức da/gân/xương (hidecraft3d.ts) —
         // trừ nguyên liệu theo nhóm đã chọn (bao da ưu tiên da hươu
@@ -6570,6 +6712,40 @@ const preserveHost: PreserveInteractHost = {
   zoneSlug: () => state.zoneSlug,
 };
 
+/** Đợt 6-traps2: host bẫy phòng thủ cho entry 'spike-pit' +
+ *  'electric-fence' (traps23d.ts) — bind 1 lần ở đây, gắn vào
+ *  InteractCtx qua buildInteractCtx(). */
+const traps2Host: Traps2InteractHost = {
+  nearestPit: () => nearestPit(),
+  nearestFence: () => nearestFence(),
+  digSpot: () => farmDigSpot(),
+  pitCount: () => spikePits.length,
+  placePitCheck: (x, z) => canPlaceSpikePitAt3D(x, z, placementWorld(), spikePits.length),
+  placeFenceCheck: (x, z) => canPlaceFenceAt3D(x, z, placementWorld()),
+  placePit: (x, z) => {
+    spikePits.push(newSpikePit3D(nextTrap2Id++, x, z, state.zoneSlug));
+    trap2Version++;
+    refreshTrap2Visuals();
+  },
+  placeFence: (x, z) => {
+    electricFences.push(newElectricFence3D(nextTrap2Id++, x, z, state.zoneSlug));
+    trap2Version++;
+    refreshTrap2Visuals();
+  },
+  trapsChanged: () => { trap2Version++; refreshTrap2Visuals(); },
+  poweredAt: (x, z) => fencePoweredAt(powerGrid, state.zoneSlug, state.day, x, z,
+    fxMgr.generators.map((g) => ({ x: g.x, z: g.z, running: g.fuel.running }))),
+  itemName: (id) => ITEMS[id]?.name,
+  removeItem: (id, qty) => removeItem(id, qty),
+  addItem: (id, qty) => addItem(id, qty),
+  addSurvivalXp: (n) => addXp('survival', n),
+  chime: () => playLootChime(),
+  toast: (msg) => showToast(msg),
+  persist: () => { syncHud(); saveGame(true); },
+  blocked: () => !currentMap || state.dead || !!drivingVehicle,
+  zoneSlug: () => state.zoneSlug,
+};
+
 /** S6c2: host xẻ thịt cho entry 'butcher' (animals3d.ts) — bind 1
  *  lần ở đây, gắn vào InteractCtx qua buildInteractCtx(). */
 const butcherHost: ButcherInteractHost = {
@@ -6697,6 +6873,7 @@ function buildInteractCtx(): InteractCtx {
     fire: fireHost,
     boilWater: boilWaterHost,
     preserve: preserveHost,
+    traps2: traps2Host,
   };
 }
 
@@ -7110,6 +7287,10 @@ function registerAllInteracts(): void {
   // ngoài trời, priority 86 sau rain-barrel 85, trước fire-douse
   // 87). Entry sống trong preserve3d.ts (registerPreserveInteracts).
   registerPreserveInteracts();
+  // Đợt 6-traps2: bẫy phòng thủ — ngay sau giá phơi (cùng họ placed
+  // ngoài trời, spike-pit 92 + electric-fence 93 sau chicken-coop
+  // 91, trước forage 95). Entry sống trong traps23d.ts.
+  registerTraps2Interacts();
   // 8c) Butchering (loop6-animals): [E] near a carcass butchers it
   // (needs a sharp blade). After the rain barrel on purpose — the
   // prompt chain shows the carcass prompt before the farm/forage
@@ -7258,6 +7439,18 @@ const blackMarketSaveHost: BlackMarketSaveHost = {
 const preserveSaveHost: PreserveSaveHost = {
   racks: () => dryingRacks,
   setRacks: (r) => { dryingRacks = r; },
+};
+/** Đợt 6-traps2: save host bẫy phòng thủ (fragment `traps2`) —
+ *  hố gai + hàng rào điện + nextTrap2Id (riêng với nextTrapId
+ *  của bẫy thú). Sau restore thì refresh visual (loadZone gọi
+ *  refreshTrap2Visuals ở cuối, như rack/barrel). */
+const traps2SaveHost: Traps2SaveHost = {
+  pits: () => spikePits,
+  setPits: (p) => { spikePits = p; },
+  fences: () => electricFences,
+  setFences: (f) => { electricFences = f; },
+  nextId: () => nextTrap2Id,
+  setNextId: (n) => { nextTrap2Id = n; },
 };const worldFlagsSaveHost: WorldFlagsSaveHost = {
   bunkers: () => worldMgr.bunkers,
   npcs: () => worldMgr.npcs,
@@ -7443,6 +7636,7 @@ function buildSaveCtx(fileSlug: string, restore: unknown): SaveCtx {
     blackmarket: blackMarketSaveHost,
     preserve: preserveSaveHost,
     carParts: carPartsSaveHost,
+    traps2: traps2SaveHost,
   };}
 
 /** Core fragment — state/deep/med3d/inventory/vị trí/tầng. Fragment duy
@@ -7535,6 +7729,7 @@ function registerAllSaveFragments(): void {
   registerBlackMarketSave();
   registerPreserveSave();
   registerCarPartsSave();
+  registerTraps2Save();
 }registerAllSaveFragments();
 
 /** [E] — S4: 1 lần resolve qua registry (cùng resolve với prompt
@@ -8257,6 +8452,9 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
   // Đợt 5-preserve: rack visuals follow the restored racks
   // (zone-filtered, same plain-array pattern as barrels).
   refreshRackVisuals();
+  // Đợt 6-traps2: trap visuals follow the restored pits/fences
+  // (zone-filtered, same plain-array pattern as racks).
+  refreshTrap2Visuals();
   // loop5-lootrespawn: rebuild the grey searched marks for this
   // zone from the loot book (reset above wiped them; the restore
   // block re-added only the old format's entries).
@@ -9192,6 +9390,36 @@ function animate(): void {
         if (zb?.alive && Math.hypot(zb.x - f.x, zb.z - f.z) < f.radius) combat.damage(zb, 28 * dt, 0, 0);
       }
     }
+    // Đợt 6-traps2: bẫy phòng thủ — hố gai dính zombie trong 1,5m
+    // (15 máu + 25% kẹt 1 giờ, mòn 20%/lần, vỡ thì gỡ), rào điện
+    // giật zombie trong 1,5m khi có điện (25 máu + choáng 3 giây,
+    // tốn 1 xăng máy phát/lần). Tick sau vòng lửa, trước vòng
+    // zombie để zombie bị giữ từ frame này được xử lý đúng. Bẫy
+    // CHỈ chạm zombie — người/chó/mèo/gà không bao giờ dính.
+    if (spikePits.length > 0 || electricFences.length > 0) {
+      tickTrapsFrame({
+        pits: () => spikePits,
+        fences: () => electricFences,
+        zone: () => state.zoneSlug,
+        day: () => state.day,
+        nowAbsMin: () => nowAbsMin(),
+        nowMs: () => performance.now(),
+        grid: () => powerGrid,
+        generators: () => fxMgr.generators,
+        queryZombies: (x, z, r, out) => zombieIndex.queryRadius(x, z, r, out),
+        zombies: () => zombies,
+        damageZombie: (i, dmg) => { const zb = zombies[i]; if (zb?.alive) combat.damage(zb, dmg, 0, 0); },
+        removePit: (id) => {
+          spikePits = spikePits.filter((p) => p.id !== id);
+          trap2Version++;
+          refreshTrap2Visuals();
+        },
+        onPitBroke: (pit) => {
+          if (Math.hypot(pit.x - player.x, pit.z - player.z) < 30) showToast('🕳️ Hố gai đã vỡ vụn sau nhiều lần dính zombie!');
+        },
+        onGeneratorDry: () => showToast('⚡ Máy phát đã hết xăng và tắt! Châm Can xăng để chạy lại (hàng rào điện cũng tắt theo).'),
+      });
+    }
     // Campfires burn with the game clock (frozen time = no burn):
     // a dry one goes out, a lit one crackles every 30 game-minutes
     // at night and pulls zombies in 20m.
@@ -9503,7 +9731,12 @@ function animate(): void {
       // S10c: sim step (decay + tier + AI + separation) sống trong
       // zombieSim3d.ts — trả tier/distSq/events cho render + cổng
       // cắn + dispatch event dưới đây.
-      const r = zombieSim.stepOne(i, zb, stepFrame);
+      // Đợt 6-traps2: zombie bị kẹt chân (hố gai) hoặc choáng (rào
+      // điện) thì đứng yên — step với frozen frame (decay hitFlash
+      // / atkCd vẫn chạy, stepped=false nên không di chuyển và
+      // không cắn được).
+      const held = isZombieHeld(zb, nowAbsMin(), performance.now());
+      const r = zombieSim.stepOne(i, zb, held ? { ...stepFrame, frozen: true } : stepFrame);
       for (const ev of r.events) handleZombieAiEvent(ev);
       // Debug god mode: zombies never damage the player.
       // loop3-bite-wall: chỉ cắn khi đường zombie→người chơi sạch —

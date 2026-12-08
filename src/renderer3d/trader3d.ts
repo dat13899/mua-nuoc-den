@@ -163,6 +163,10 @@ export const TRADER_VALUE: Record<string, number> = {
   // đắt vì mua 1 lần đẻ cả năm); trứng rẻ (6, ngang rau củ).
   egg: 6,
   live_chicken: 40,
+  // Đợt 6-traps2: hố gai rẻ (12, ngang đồ hộp — chỉ là gỗ + đinh
+  // đã chế sẵn); rào điện đắt (25, vì ắc-quy xe khan + cần điện).
+  spike_pit: 12,
+  electric_fence: 25,
   // Hàng thương nhân nhận làm tiền barter:
   canned_food: 15,
   beer: 10,

@@ -44,6 +44,7 @@ const market3d = readFileSync('src/renderer3d/market3d.ts', 'utf8'); // market e
 const blackmarket3d = readFileSync('src/renderer3d/blackmarket3d.ts', 'utf8'); // blackmarket entry lives here (đợt 5)
 const boilwater3d = readFileSync('src/renderer3d/boilwater3d.ts', 'utf8'); // barrel-fill + scoop-water entries live here (đợt 4)
 const preserve3d = readFileSync('src/renderer3d/preserve3d.ts', 'utf8'); // drying-rack entry lives here (đợt 5)
+const traps23d = readFileSync('src/renderer3d/traps23d.ts', 'utf8'); // spike-pit + electric-fence entries live here (đợt 6)
 
 let fail = 0;
 const check = (name, cond, got = '') => {
@@ -151,6 +152,7 @@ const regPairs = [
   ...blackmarket3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
   ...boilwater3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
   ...preserve3d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+  ...traps23d.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
 ].map((m) => [m[1], Number(m[2])]).sort((a, b) => a[1] - b[1]);
 const wantPairs = [
   ['trader', 0], ['market', 1], ['blackmarket', 2], ['radioquest', 5], ['escape', 6], ['survivor', 7], ['npc', 10], ['dog-fetch', 14], ['dog', 15], ['cat', 16], ['chicken', 17],
@@ -158,10 +160,10 @@ const wantPairs = [
   ['container', 40], ['supply-crate', 45], ['door', 50], ['fuel-pump', 51], ['sheet-rope', 54], ['window-unboard', 55],
   ['stairs', 58], ['fishing-reel', 60], ['vehicle', 70], ['trap', 80],
   ['barrel-fill', 84], ['rain-barrel', 85], ['drying-rack', 86], ['fire-douse', 87], ['butcher', 88], ['campfire', 89], ['farm', 90],
-  ['chicken-coop', 91], ['forage', 95], ['corpse', 96], ['alarm', 97], ['scoop-water', 99], ['fishing-cast', 100],
+  ['chicken-coop', 91], ['spike-pit', 92], ['electric-fence', 93], ['forage', 95], ['corpse', 96], ['alarm', 97], ['scoop-water', 99], ['fishing-cast', 100],
 ];
 check(
-  'prompt: registry has exactly the 38 [E] entries in true handler order',
+  'prompt: registry has exactly the 40 [E] entries in true handler order',
   JSON.stringify(regPairs) === JSON.stringify(wantPairs),
   `got ${JSON.stringify(regPairs)}`,
 );
