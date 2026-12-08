@@ -1,0 +1,156 @@
+// check_starter3d.mjs — túi khởi đầu 3D khớp 2D GĐ82 (loop11-starter)
+//
+// VẤN ĐỀ (kiểm mắt đợt 6): túi khởi đầu 3D chỉ có đồ hộp + nước +
+// băng (1,3 kg), không thấy katana/súng lục như 2D GĐ82.
+// GỐC RỄ: bản 3D viết lại rút gọn KHÔNG port bộ đồ chung của 2D —
+// startNewCharacterRun chỉ cấp kit theo nghề (occ.start), nghề mặc
+// định 'unemployed' là canned_food 1 + water_bottle 1 + bandage 1
+// = 0,6 + 0,5 + 0,15 = 1,25 kg (đúng 1,3 kg mắt thấy). Không có
+// comment nào nói 3D cố tình bắt đầu tay không — animals3d.ts còn
+// mặc định "a starting character can hold" Katana/Rìu — nên đây là
+// thiếu sót port, không phải thiết kế cố tình.
+//
+// FIX (khớp 2D GĐ82, MapScene.ts create): MỌI nhân vật mới đều có
+// bộ đồ chung UNIVERSAL_START trên cùng kit nghề:
+//   katana ×1, pistol ×1, ammo9 ×30, canned_food ×1,
+//   water_bottle ×1, flashlight ×1.
+// Ánh xạ đạn: 2D là "súng nạp sẵn 15 viên + 15 viên rời" (cơ chế
+// băng đạn: pistol.ammo = 15); 3D KHÔNG có cơ chế băng đạn — mỗi
+// phát bắn trừ 1 ammo9 trong túi (main3d.ts:3385) — nên 15 + 15
+// gộp thành 30 viên ammo9 trong túi, cùng tổng 30 phát bắn.
+// Trọng lượng bộ chung (theo ITEMS 3D): katana 1,4 + pistol 1,2 +
+// ammo9 30×0,03 = 0,9 + canned 0,6 + water 0,5 + flashlight 0,4
+// = 5,0 kg. Kit nghề nặng nhất sau fix là thợ cơ khí 4,4 kg
+// (plank ×2 + fuel ×1 + scrap ×1 — đã cắt bat thừa vì katana
+// chung đã gánh cận chiến, và cắt plank/scrap cho vừa trần) nên
+// tổng nặng nhất 9,4 kg < 10 kg (trần yếu nhất: Weak −2 kg).
+// Nghề công an bỏ súng/đạn khỏi kit nghề (bộ chung đã cấp —
+// trùng súng sẽ thành 2 khẩu trong túi), giữ bat ×1 như 2D
+// (police kit 2D: bat 1) + bandage ×1.
+// Fail-on-old: FAILS on master ec6cb87 (no UNIVERSAL_START,
+// startNewCharacterRun only grants occ.start).
+// Run: node scripts/check_starter3d.mjs
+import { readFileSync } from 'node:fs';
+
+let fail = 0;
+let pass = 0;
+const check = (name, cond, got = '') => {
+  if (cond) { pass++; }
+  else { fail++; console.log(`FAIL: ${name}${got === '' ? '' : ` — got: ${got}`}`); }
+};
+
+const main3d = readFileSync('src/renderer3d/main3d.ts', 'utf8');
+
+// --- 1) UNIVERSAL_START: đúng món/số lượng 2D GĐ82 -----------------------
+const uniMatch = main3d.match(/const UNIVERSAL_START[^=]*=\s*\[([\s\S]*?)\n\];/);
+check('UNIVERSAL_START is defined in main3d.ts', uniMatch !== null);
+const uniItems = [];
+if (uniMatch) {
+  for (const m of uniMatch[1].matchAll(/\{\s*id:\s*'(\w+)',\s*qty:\s*(\d+)\s*\}/g)) {
+    uniItems.push([m[1], Number(m[2])]);
+  }
+}
+const uni = Object.fromEntries(uniItems);
+check('universal kit has katana x1', uni.katana === 1, String(uni.katana));
+check('universal kit has pistol x1', uni.pistol === 1, String(uni.pistol));
+check('universal kit has ammo9 x30 (15 loaded + 15 loose, 3D has no mag mechanism)', uni.ammo9 === 30, String(uni.ammo9));
+check('universal kit has canned_food x1', uni.canned_food === 1, String(uni.canned_food));
+check('universal kit has water_bottle x1', uni.water_bottle === 1, String(uni.water_bottle));
+check('universal kit has flashlight x1', uni.flashlight === 1, String(uni.flashlight));
+check('universal kit has exactly 6 entries', uniItems.length === 6, String(uniItems.length));
+check('katana is first in UNIVERSAL_START (addItem auto-equips the first weapon)',
+  uniItems.length > 0 && uniItems[0][0] === 'katana', uniItems[0]?.[0] ?? '');
+
+// --- 2) Đạn đúng loại: pistol 3D dùng ammo9 ------------------------------
+const pistolEntry = main3d.match(/pistol:\s*\{[^}]*ammoId:\s*'(\w+)'/);
+check("pistol ammoId is 'ammo9'", pistolEntry?.[1] === 'ammo9', pistolEntry?.[1] ?? '');
+check('ammo9 exists in ITEMS', main3d.includes("ammo9: { id: 'ammo9'"));
+
+// --- 3) Trọng lượng: mọi nghề + bộ chung đều vừa trần yếu nhất ---------
+// Parse ITEMS weights from the literal (single-line entries).
+const weights = {};
+for (const m of main3d.matchAll(/^  (\w+): \{ id: '(\w+)'[^}]*weight: ([\d.]+)/gm)) {
+  weights[m[2]] = Number(m[3]);
+}
+const uniWeight = uniItems.reduce((s, [id, q]) => s + (weights[id] ?? NaN) * q, 0);
+check('universal kit weighs 5.0 kg (1.4 + 1.2 + 0.9 + 0.6 + 0.5 + 0.4)',
+  Math.abs(uniWeight - 5.0) < 0.001, String(uniWeight));
+// Parse each occupation start list from the OCCUPATIONS literal.
+const occBlock = main3d.slice(main3d.indexOf('const OCCUPATIONS = ['), main3d.indexOf('\n];', main3d.indexOf('const OCCUPATIONS = [')));
+const occStarts = {};
+for (const m of occBlock.matchAll(/\{\s*id:\s*'(\w+)',\s*name:[^}]*?start:\s*\[([\s\S]*?)\]\s*\}/g)) {
+  const items = [...m[2].matchAll(/\{\s*id:\s*'(\w+)',\s*qty:\s*(\d+)\s*\}/g)].map((x) => [x[1], Number(x[2])]);
+  occStarts[m[1]] = items;
+}
+check('OCCUPATIONS has 9 entries with a start list', Object.keys(occStarts).length === 9, String(Object.keys(occStarts).length));
+for (const [occId, items] of Object.entries(occStarts)) {
+  const missing = items.filter(([id]) => weights[id] === undefined).map(([id]) => id);
+  check(`occ '${occId}': every start item exists in ITEMS`, missing.length === 0, missing.join(','));
+  const occW = items.reduce((s, [id, q]) => s + (weights[id] ?? 0) * q, 0);
+  const total = uniWeight + occW;
+  // Trần yếu nhất: base 12 kg − Weak 2 kg = 10 kg (recalcMaxWeight /
+  // effMaxWeightKg; addItem chặn > cap + 0.01 nên vượt là mất đồ).
+  check(`occ '${occId}': universal + occ kit = ${total.toFixed(1)} kg fits the 10 kg Weak-trait cap`,
+    total <= 10.0 + 0.001, `${total.toFixed(2)} kg`);
+}
+// Không nghề nào cấp trùng súng/đạn của bộ chung (trùng là 2 khẩu).
+for (const [occId, items] of Object.entries(occStarts)) {
+  check(`occ '${occId}': start list has no pistol/ammo9 (universal kit covers them)`,
+    !items.some(([id]) => id === 'pistol' || id === 'ammo9'));
+}
+// Police giữ bat như 2D (police kit 2D: bat 1), không còn súng riêng.
+check("police start is bat x1 + bandage x1 (2D police kit, pistol now universal)",
+  JSON.stringify(occStarts.police) === JSON.stringify([['bat', 1], ['bandage', 1]]),
+  JSON.stringify(occStarts.police));
+// Mechanic đã gọn lại cho vừa trần (không còn bat thừa / plank ×4).
+check("mechanic start is plank x2 + fuel x1 + scrap x1 (fits the cap, bat dropped — universal katana covers melee)",
+  JSON.stringify(occStarts.mechanic) === JSON.stringify([['plank', 2], ['fuel', 1], ['scrap', 1]]),
+  JSON.stringify(occStarts.mechanic));
+
+// --- 4) Wiring: startNewCharacterRun cấp bộ chung + kit nghề ------------
+const startFn = main3d.slice(main3d.indexOf('async function startNewCharacterRun()'));
+const startBody = startFn.slice(0, startFn.indexOf('\n}\n'));
+check('startNewCharacterRun grants UNIVERSAL_START', startBody.includes('UNIVERSAL_START'));
+check('startNewCharacterRun still grants the occupation kit (occ.start)',
+  startBody.includes('occ.start'));
+check('startNewCharacterRun grants the universal kit BEFORE the occupation kit (katana equips first)',
+  startBody.indexOf('UNIVERSAL_START') < startBody.indexOf('occ.start'));
+
+// --- 5) Màn tạo nhân vật nói rõ bộ chung ----------------------------------
+for (const html of ['index.html', '3d.html']) {
+  const src = readFileSync(html, 'utf8');
+  check(`${html}: create screen lists the universal starter kit`,
+    src.includes('Bộ đồ khởi đầu chung') && src.includes('Katana') && src.includes('30 viên'));
+}
+
+// --- 6) Autotest newgame: làm bẩn state phải chừa chỗ cho vật liệu -----
+// Túi khởi đầu unemployed 6,25 kg + ván ×4 + xăng ×1 (5,8 kg) =
+// 12,05 kg > trần 12 kg nên addItem chặn mất xăng rồi chế lửa trại
+// thiếu xăng — test phải ăn/uống bớt trước khi lấy vật liệu.
+{
+  const ng = main3d.slice(main3d.indexOf('async function autotestNewGame()'));
+  const ngBody = ng.slice(0, ng.indexOf('\n}\n'));
+  const plankAt = ngBody.indexOf("addItem('plank', 4)");
+  check('autotestNewGame frees bag room before adding campfire mats (6.25 kg starter + 5.8 kg mats > 12 kg cap)',
+    plankAt > 0 && ngBody.slice(0, plankAt).includes("removeItem('canned_food', 1)")
+    && ngBody.slice(0, plankAt).includes("removeItem('water_bottle', 1)"));
+}
+// Trader: 10 đồ hộp (+6,0 kg) cũng vượt trần khi cộng túi 6,25 kg.
+{
+  const tr = main3d.slice(main3d.indexOf('async function autotestTrader()'));
+  const trBody = tr.slice(0, tr.indexOf('\n}\n'));
+  const cansAt = trBody.indexOf("addItem('canned_food', 10)");
+  check('autotestTrader frees bag room before adding 10 canned food (6.25 kg starter + 6.0 kg cans > 12 kg cap)',
+    cansAt > 0 && trBody.slice(0, cansAt).includes("removeItem('water_bottle', 1)"));
+}
+// Dog: 20 Thịt tươi 1 lần (+10,0 kg) không bao giờ vừa túi 6,25 kg.
+{
+  const dg = main3d.slice(main3d.indexOf('async function autotestDog()'));
+  const dgBody = dg.slice(0, dg.indexOf('\n}\n'));
+  check('autotestDog takes raw meat in small batches, never 20 at once (6.25 kg starter + 10.0 kg meat > 12 kg cap)',
+    !dgBody.includes("addItem('raw_meat', 20)") && !dgBody.includes("addItem('raw_meat', 10)")
+    && dgBody.includes("addItem('raw_meat', 5)"));
+}
+
+console.log(fail === 0 ? `\ncheck_starter3d: ALL OK (${pass} checks)` : `\ncheck_starter3d: ${fail} FAILURES (${pass} passed)`);
+process.exit(fail === 0 ? 0 : 1);

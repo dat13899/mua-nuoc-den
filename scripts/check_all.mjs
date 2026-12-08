@@ -1363,6 +1363,19 @@ if (newgame3d.status !== 0) {
   failed = true;
   console.log(`!! check_newgame3d.mjs FAILED (exit ${newgame3d.status})`);
 }
+// Túi khởi đầu 3D khớp 2D GĐ82 (loop11-starter): mọi nhân vật
+// mới đều có bộ chung UNIVERSAL_START (katana + súng lục 9mm +
+// 30 viên đạn 9mm + đồ hộp + nước + đèn pin, 5,0 kg) trên cùng kit
+// nghề; kit công an bỏ súng riêng (bộ chung đã cấp), kit thợ cơ
+// khí gọn lại (plank ×2 + fuel ×1 + scrap ×1) để tổng nặng nhất
+// 9,4 kg < 10 kg (trần Weak). Fail-on-old: FAILS on master
+// ec6cb87 (no UNIVERSAL_START, chỉ cấp occ.start).
+console.log('\n=== check_starter3d.mjs ===');
+const starter3d = spawnSync(process.execPath, ['scripts/check_starter3d.mjs'], { stdio: 'inherit' });
+if (starter3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_starter3d.mjs FAILED (exit ${starter3d.status})`);
+}
 // Thùng chứa nước mưa 3D (loop6-rainbarrel): chế 4 ván + 4 đinh +
 // 1 vải (Chế tạo 3, +50 XP), đặt ngoài trời bằng [E], hứng +4 đơn
 // vị/giờ mưa (đầy 100 = 10 chai sau ~1 ngày mưa), uống 10 đơn vị =
