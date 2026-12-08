@@ -654,5 +654,11 @@ if (zombiepop3d.status !== 0) {
   failed = true;
   console.log(`!! check_zombiepop3d.mjs FAILED (exit ${zombiepop3d.status})`);
 }
+console.log('\n=== check_pinch3d.mjs ===');
+const pinch3d = spawnSync(process.execPath, ['scripts/check_pinch3d.mjs'], { stdio: 'inherit' });
+if (pinch3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_pinch3d.mjs FAILED (exit ${pinch3d.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

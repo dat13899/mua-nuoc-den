@@ -7449,13 +7449,63 @@ window.addEventListener('keydown', (e) => {
 window.addEventListener('keyup', (e) => keys.delete(e.code));
 
 let dragBtn = -1, lastX = 0, lastY = 0;
+// M10 pinch-zoom: 2 ngón chụm/xòe để zoom camera trên mobile (khôi phục
+// tính năng bản 2D cũ; bản 3D chưa từng có). Chỉ track pointer touch —
+// chuột/bút vẫn 1 pointerId nên hành vi chuột không đổi. Giới hạn zoom
+// dùng chung với wheel: cam.dist 20–540 (xem handler 'wheel' bên dưới).
+const pinchPointers = new Map<number, { x: number; y: number; button: number }>();
+let pinchPrevDist = 0;
+function pinchDist(): number {
+  const [a, b] = [...pinchPointers.values()];
+  return Math.hypot(a.x - b.x, a.y - b.y);
+}
+// Ngón nhấc lên / bị hủy: dỡ pointer khỏi map; còn đúng 1 ngón thì trả
+// lại hành vi kéo 1 ngón bình thường cho ngón còn lại (đặt lại dragBtn
+// + lastX/lastY theo vị trí hiện tại của nó để camera không nhảy).
+function pinchEndPointer(e: PointerEvent): void {
+  pinchPointers.delete(e.pointerId);
+  if (pinchPointers.size < 2) pinchPrevDist = 0;
+  if (pinchPointers.size === 1) {
+    const [p] = [...pinchPointers.values()];
+    dragBtn = p.button; lastX = p.x; lastY = p.y;
+  } else {
+    dragBtn = -1;
+  }
+}
 renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
 renderer.domElement.addEventListener('pointerdown', (e) => {
   if (gamePhase !== 'playing' || anyModalOpen()) return;
+  // Ngón touch thứ 2 trở đi thì bắt đầu pinch — không tấn công, không
+  // kéo; ngón đầu đã tấn công lúc chạm xuống là hành vi cũ (không delay).
+  if (e.pointerType === 'touch') {
+    pinchPointers.set(e.pointerId, { x: e.clientX, y: e.clientY, button: e.button });
+    if (pinchPointers.size >= 2) {
+      dragBtn = -1;
+      pinchPrevDist = pinchDist();
+      return;
+    }
+  }
   dragBtn = e.button; lastX = e.clientX; lastY = e.clientY;
   if (e.button === 0 && camMode === 'follow') performAttack(false);
 });
-window.addEventListener('pointerup', () => { dragBtn = -1; });
+window.addEventListener('pointerup', pinchEndPointer);
+window.addEventListener('pointercancel', pinchEndPointer);
+window.addEventListener('pointermove', (e) => {
+  // Pinch đang chạy: cập nhật vị trí ngón đang di chuyển rồi zoom theo
+  // tỉ lệ khoảng cách 2 ngón (chụm lại = zoom ra, xòe ra = zoom vào),
+  // clamp đúng giới hạn wheel. Handler pointermove chính bên dưới đã
+  // dừng xoay/lia camera khi dragBtn < 0 (pinch đặt dragBtn = -1).
+  const pp = pinchPointers.get(e.pointerId);
+  if (pp) { pp.x = e.clientX; pp.y = e.clientY; }
+  if (pinchPointers.size >= 2) {
+    if (gamePhase !== 'playing' || anyModalOpen()) return;
+    const d = pinchDist();
+    if (pinchPrevDist > 0 && d > 0) {
+      cam.dist = Math.max(20, Math.min(540, cam.dist * (pinchPrevDist / d)));
+    }
+    pinchPrevDist = d;
+  }
+});
 window.addEventListener('pointermove', (e) => {
   mouseNdc.x = (e.clientX / window.innerWidth) * 2 - 1;
   mouseNdc.y = -(e.clientY / window.innerHeight) * 2 + 1;
