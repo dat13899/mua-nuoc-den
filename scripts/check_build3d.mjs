@@ -60,6 +60,7 @@ const marketSrc = readFileSync('src/renderer3d/market3d.ts', 'utf8'); // market 
 const blackmarketSrc = readFileSync('src/renderer3d/blackmarket3d.ts', 'utf8'); // blackmarket entry lives here (đợt 5)
 const boilwaterSrc = readFileSync('src/renderer3d/boilwater3d.ts', 'utf8'); // barrel-fill + scoop-water entries live here (đợt 4)
 const preserveSrc = readFileSync('src/renderer3d/preserve3d.ts', 'utf8'); // drying-rack entry lives here (đợt 5)
+const traps2Src = readFileSync('src/renderer3d/traps23d.ts', 'utf8'); // spike-pit + electric-fence entries live here (đợt 6)
 const interiorSrc = readFileSync('src/renderer3d/interior3d.ts', 'utf8');
 const newgameSrc = readFileSync('src/renderer3d/newgame3d.ts', 'utf8');
 const interactSrc = readFileSync('src/renderer3d/interact3d.ts', 'utf8');
@@ -570,6 +571,7 @@ const regPairs = [
   ...blackmarketSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
   ...boilwaterSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
   ...preserveSrc.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
+  ...traps2Src.matchAll(/id: '([a-z-]+)', priority: (\d+)/g),
 ].map((m) => [m[1], Number(m[2])]).sort((a, b) => a[1] - b[1]);
 const pri = (id) => regPairs.find(([i]) => i === id)?.[1] ?? -1;
 check('registry: door/container/crate form the nearest band (40/45/50)',
@@ -594,13 +596,13 @@ check('registry: door entry act opens/closes via tryDoorInteract3D',
     ['container', 40], ['supply-crate', 45], ['door', 50], ['fuel-pump', 51], ['sheet-rope', 54], ['window-unboard', 55],
     ['stairs', 58], ['fishing-reel', 60], ['vehicle', 70], ['trap', 80],
     ['barrel-fill', 84], ['rain-barrel', 85], ['drying-rack', 86], ['fire-douse', 87], ['butcher', 88], ['campfire', 89], ['farm', 90],
-    ['chicken-coop', 91], ['forage', 95], ['corpse', 96], ['alarm', 97], ['scoop-water', 99], ['fishing-cast', 100],
+    ['chicken-coop', 91], ['spike-pit', 92], ['electric-fence', 93], ['forage', 95], ['corpse', 96], ['alarm', 97], ['scoop-water', 99], ['fishing-cast', 100],
   ];
   let okOrder = regPairs.length === order.length;
   for (let i = 0; okOrder && i < order.length; i++) {
     if (regPairs[i][0] !== order[i][0] || regPairs[i][1] !== order[i][1]) okOrder = false;
   }
-  check('[E] order kept: trader -> market -> blackmarket -> quest -> escape -> survivor -> npc -> dog-fetch -> dog -> cat -> chicken -> bunker -> radio -> portal -> generator -> container -> crate -> door -> fuel-pump -> sheet-rope -> window -> stairs -> reel -> vehicle -> trap -> barrel-fill -> barrel -> rack -> butcher -> campfire -> farm -> chicken-coop -> forage -> corpse -> alarm -> scoop-water -> fish', okOrder, `got ${JSON.stringify(regPairs)}`);
+  check('[E] order kept: trader -> market -> blackmarket -> quest -> escape -> survivor -> npc -> dog-fetch -> dog -> cat -> chicken -> bunker -> radio -> portal -> generator -> container -> crate -> door -> fuel-pump -> sheet-rope -> window -> stairs -> reel -> vehicle -> trap -> barrel-fill -> barrel -> rack -> butcher -> campfire -> farm -> chicken-coop -> spike-pit -> electric-fence -> forage -> corpse -> alarm -> scoop-water -> fish', okOrder, `got ${JSON.stringify(regPairs)}`);
 }
 
 // --- S6a: mock-host tests for tryDoorInteract3D / tryWindowInteract3D ------

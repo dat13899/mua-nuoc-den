@@ -37,6 +37,7 @@ import type { MarketInteractHost } from './market3d';
 import type { BlackMarketInteractHost } from './blackmarket3d';
 import type { BoilWaterInteractHost } from './boilwater3d';
 import type { PreserveInteractHost } from './preserve3d';
+import type { Traps2InteractHost } from './traps23d';
 //
 // Thứ tự thật (xác nhận trên master f13f6cc, xem
 // registerAllInteracts() trong main3d.ts): priority = vị trí
@@ -182,6 +183,10 @@ export interface InteractCtx {
   /** Preserve [E] host (preserve3d.ts) — chỉ entry 'drying-rack'
    *  dùng: đặt giá phơi / treo đồ / thu hoạch đồ khô. */
   preserve?: PreserveInteractHost;
+  /** Traps2 [E] host (traps23d.ts, đợt 6) — chỉ entry 'spike-pit'
+   *  + 'electric-fence' dùng: đặt hố gai / hàng rào điện + báo
+   *  trạng thái (độ bền hố, có điện/mất điện của rào). */
+  traps2?: Traps2InteractHost;
 }
 
 export type InteractGroup =

@@ -558,6 +558,19 @@ if (carsleep3d.status !== 0) {
   failed = true;
   console.log(`!! check_carsleep3d.mjs FAILED (exit ${carsleep3d.status})`);
 }
+// Bẫy phòng thủ (đợt 6-traps2): hố gai [C] (4 ván + 4 đinh, Chế
+// tạo 1) + hàng rào điện [C] (6 dây + 4 phế + 1 ắc-quy, Chế tạo 2
+// + Cơ khí 1, chỉ giật khi có điện lưới/máy phát 22m); zombie
+// dính hố mất 15 máu + 25% kẹt 1 giờ, hố mòn 20%/lần (5 lần vỡ);
+// rào giật mất 25 máu + choáng 3 giây, tốn 1 xăng máy phát/lần;
+// zombie né hố đã thấy 50% lần 2; bẫy chỉ hại zombie.
+// Fail-on-old: FAILS on master f91fbed (no traps23d.ts).
+console.log('\n=== check_traps23d.mjs ===');
+const traps23d = spawnSync(process.execPath, ['scripts/check_traps23d.mjs'], { stdio: 'inherit' });
+if (traps23d.status !== 0) {
+  failed = true;
+  console.log(`!! check_traps23d.mjs FAILED (exit ${traps23d.status})`);
+}
 // Chó thuần tha đồ (loop13-dogfetch): Shift+[E] sai chó đi lượm xác
 // chưa lục / thùng chưa mở trong 30m, lấy 1 món nhẹ vừa túi 4 kg,
 // mang về cho người chơi (vào túi nếu vừa, không thì ở lại túi

@@ -254,7 +254,7 @@ check('radio: tin thời tiết nhắc Tết/mùa (seasonalWeatherSuffix)',
 }
 
 // --- 10. README ghi đúng lịch/mùa/Tết + tổng catalog mới -------------------
-check('README: 151 món / 36 công thức', readme.includes('151 món') && readme.includes('36 công thức'), '');
+check('README: 153 món / 38 công thức', readme.includes('153 món') && readme.includes('38 công thức'), '');
 check('README: lịch ngày 1 = 1/1/2026 + Tết 17/2 (ngày 48)',
   readme.includes('1/1/2026') && readme.includes('17/2'), '');
 check('README: bảng mùa (mưa tháng 5–10, lạnh tháng 11–4, nồm tháng 2–4)',

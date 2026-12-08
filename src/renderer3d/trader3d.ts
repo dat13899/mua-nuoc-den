@@ -175,6 +175,10 @@ export const TRADER_VALUE: Record<string, number> = {
   herbal_bandage: 8,
   fever_tea: 8,
   herbal_poison: 3,
+  // Đợt 6-traps2: hố gai rẻ (12, ngang đồ hộp — chỉ là gỗ + đinh
+  // đã chế sẵn); rào điện đắt (25, vì ắc-quy xe khan + cần điện).
+  spike_pit: 12,
+  electric_fence: 25,
   // Hàng thương nhân nhận làm tiền barter:
   canned_food: 15,
   beer: 10,

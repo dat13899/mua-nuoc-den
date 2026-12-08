@@ -98,6 +98,7 @@ export const AUTOTEST_NAMES = [
   'herbal',
   'mapmark',
   'carsleep',
+  'traps2',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -1841,6 +1842,150 @@ export class Autotest3D {
     return atOk(`menu ô tô có nút Ngủ trong xe, zombie 5m chặn ngủ, ngủ 8h nhảy đúng 480 phút + mệt ${fatigueBefore.toFixed(0)} → ${Math.round(fatigueAfter)}, xe máy/xe đạp không có nút ngủ`);
   }
 
+  /** Đợt 6-traps2: bẫy phòng thủ — chế hố gai [C] + đặt [E],
+   *  zombie dính hố mất 15 máu + mòn 20%; chế rào điện [C] +
+   *  đặt [E], zombie chạm rào (ngày 1 lưới còn) mất 25 máu +
+   *  choáng 3 giây; người chơi đứng trên hố không mất máu (bẫy
+   *  chỉ hại zombie). Kẹt chân 25% + logic điện (mất điện / máy
+   *  phát hết xăng) chỉ phủ bằng node check với rng mock — không
+   *  ép tỉ lệ trong browser (flake). */
+  async autotestTraps2(): Promise<AutotestOutcome> {
+    if (!this.sim.currentMap) return atFail('không có map');
+    // Dời NPC / thương nhân / người nhờ giúp / chó / mèo ra xa để [E]
+    // không bị cướp (spike-pit 92 / electric-fence 93 thua xa chó 15,
+    // mèo 16, NPC 10 khi đứng gần).
+    for (const n of this.sim.worldMgr.npcs) { n.x += 500; n.z += 500; }
+    for (const d of this.sim.dogs) { d.x += 500; d.z += 500; }
+    for (const c of this.sim.cats) { c.x += 500; c.z += 500; }
+    if (this.h.traderAnchor) { this.h.traderAnchor.x += 500; this.h.traderAnchor.z += 500; }
+    if (this.h.questAnchor) { this.h.questAnchor.x += 500; this.h.questAnchor.z += 500; }
+    if (this.h.escapeAnchor) { this.h.escapeAnchor.x += 500; this.h.escapeAnchor.z += 500; }
+    // 1) Chế hố gai [C]: 4 ván + 4 đinh (cần Chế tạo 1 — nhân vật
+    // mới mặc định Chế tạo Lv.1 nên đủ).
+    this.h.addItem('plank', 4);
+    this.h.addItem('nails', 4);
+    if (!await this.autotestCraft('spike_pit')) return atFail('không chế được Hố gai (đủ 4 ván + 4 đinh, cần Chế tạo 1)');
+    if (this.h.countItem('spike_pit') !== 1) return atFail('chế xong mà túi không có Hố gai');
+    // 2) Đặt hố: ra bãi cỏ hoang Phố Cổ (điểm đã kiểm mắt (-18,-22)
+    // như autotestForage/autotestNewGame) — farm (90) thắng hố gai
+    // (92) trên đất đào được nên phải đặt trên cỏ (farm nhường cho
+    // forage ở đó, hố gai thắng forage 95); trên đường thì hố gai
+    // từ chối (roadEdgeDist < 0,5).
+    await this.autotestTeleport('pho-co', -18, -22, 'bãi cỏ Phố Cổ');
+    if (!await this.autotestGoForageGround(this.sim.player.x, this.sim.player.z)) return atFail('không tìm được cỏ hoang gần bãi cỏ Phố Cổ để đặt hố gai');
+    const pits0 = this.sim.spikePits.length;
+    let placed = false;
+    const diags: string[] = [];
+    for (const [dx, dz] of [[0, 0], [3, 0], [-3, 0], [0, 3], [0, -3], [6, 0], [-6, 0], [0, 6], [0, -6], [10, 0], [-10, 0], [0, 10], [0, -10]] as const) {
+      const spot = this.h.debug.debugFindWalkable(this.sim.currentMap, this.sim.player.x + dx, this.sim.player.z + dz);
+      if (!spot) continue;
+      this.sim.player.x = spot.x; this.sim.player.z = spot.z;
+      this.h.playerGroup.position.set(this.sim.player.x, 0, this.sim.player.z);
+      await this.autotestFrames(2);
+      const promptBefore = this.autotestPrompt();
+      this.h.tryInteractE();
+      const toastAfter = this.autotestLastToast();
+      await this.autotestFrames(2);
+      diags.push(`(${spot.x.toFixed(0)},${spot.z.toFixed(0)}) prompt="${promptBefore}" toast="${toastAfter}" pits=${this.sim.spikePits.length} plots=${this.sim.farmPlots.length} bag=${this.h.countItem('spike_pit')}`);
+      if (this.sim.spikePits.length > pits0) { placed = true; break; }
+    }
+    if (!placed) return atFail('thử 13 điểm quanh bãi cỏ Phố Cổ mà không đặt được hố gai:\n' + diags.join('\n'));
+    this.h.closeAllModals();
+    await this.autotestFrames(2);
+    const pit = this.sim.spikePits[this.sim.spikePits.length - 1]!;
+    // 3) Người chơi đứng trên hố không mất máu (bẫy chỉ hại zombie).
+    const hpBefore = this.h.state.hp;
+    this.sim.player.x = pit.x; this.sim.player.z = pit.z;
+    this.h.playerGroup.position.set(this.sim.player.x, 0, this.sim.player.z);
+    await this.autotestFrames(5);
+    if (this.h.state.hp < hpBefore) return atFail(`đứng trên hố gai mà mất máu ${hpBefore} → ${this.h.state.hp} (bẫy chỉ được hại zombie)`);
+    // 4) Zombie dính hố: spawn walker 70 HP, teleport lên tâm hố,
+    // bật AI zombie, chạy vài frame — máu 70→55, hố mòn 100→80.
+    const zb: SimZombie = { x: pit.x, z: pit.z, vx: 0, vz: 0, hp: 70, maxHp: 70, speed: 3.0, kind: 'walker', scale: 1.0, alive: true, hitFlash: 0, atkCd: 0, phase: 0 };
+    this.sim.zombies.push(zb);
+    const zi = this.sim.zombies.length - 1;
+    this.sim.zombieIndex.insert(zi, zb.x, zb.z);
+    debugFlags.freezeZombies = false;
+    let hit = false;
+    for (let i = 0; i < 30 && !hit; i++) {
+      await this.autotestFrames(1);
+      if (zb.hp < 70) hit = true;
+    }
+    debugFlags.freezeZombies = true;
+    const zIdx = this.sim.zombies.indexOf(zb);
+    if (zIdx >= 0) this.sim.zombies.splice(zIdx, 1);
+    if (!hit) return atFail(`zombie đứng trên hố gai 30 frame mà không mất máu (hp=${zb.hp}, cond=${pit.cond})`);
+    if (zb.hp !== 55) return atFail(`zombie dính hố mà máu ${zb.hp} (mong đợi 55 = 70 - 15)`);
+    if (pit.cond !== 80) return atFail(`hố dính 1 lần mà độ bền ${pit.cond} (mong đợi 80 = 100 - 20)`);
+    // 5) Chế rào điện [C]: 6 dây + 4 phế liệu + 1 ắc-quy (cần Chế
+    // tạo 2 + Cơ khí 1 — set trực tiếp như autotestCarparts).
+    // Vật liệu rào nặng 9,4 kg (dây 3,0 + phế 2,4 + ắc-quy 4,0)
+    // mà túi khởi đầu chỉ còn trống 5,75 kg — dọn túi trước như
+    // autotestChicken (bỏ đồ hộp/nước/đạn/súng/katana — test này
+    // không cần vũ khí, god mode bật sẵn): giải phóng 4,15 kg,
+    // chừa 9,9 kg > 9,4 kg cần.
+    this.h.deep.skills.crafting.level = 2;
+    this.h.deep.skills.mechanics.level = 1;
+    this.h.removeItem('canned_food', 1);
+    this.h.removeItem('water_bottle', 1);
+    this.h.removeItem('ammo9', this.h.countItem('ammo9'));
+    this.h.removeItem('pistol', 1);
+    this.h.removeItem('katana', 1);
+    this.h.addItem('rope', 6);
+    this.h.addItem('scrap', 4);
+    this.h.addItem('car_battery', 1);
+    if (this.h.countItem('car_battery') !== 1 || this.h.countItem('rope') < 6 || this.h.countItem('scrap') < 4) return atFail(`không nhét đủ vật liệu rào vào túi (dây ${this.h.countItem('rope')}/6, phế ${this.h.countItem('scrap')}/4, ắc-quy ${this.h.countItem('car_battery')}/1, túi ${this.h.totalWeight().toFixed(1)}/${this.h.state.maxWeight} kg)`);
+    if (!await this.autotestCraft('electric_fence')) return atFail('không chế được Hàng rào điện (đủ 6 dây + 4 phế + 1 ắc-quy, cần Chế tạo 2 + Cơ khí 1)');
+    if (this.h.countItem('electric_fence') !== 1) return atFail('chế xong mà túi không có Hàng rào điện');
+    // 6) Đặt rào: thử các điểm quanh hố (vẫn trên bãi cỏ Phố Cổ —
+    // điểm (0,0) trùng hố nên bị chặn khoảng cách 2m, các điểm
+    // ±3m quanh hố vẫn trên cỏ nên đặt được; ngày 1 lưới điện còn
+    // nên rào có điện ngay khi đặt).
+    const fences0 = this.sim.electricFences.length;
+    let fencePlaced = false;
+    const fenceDiags: string[] = [];
+    for (const [dx, dz] of [[0, 0], [3, 0], [-3, 0], [0, 3], [0, -3], [6, 0], [-6, 0], [0, 6], [0, -6], [10, 0], [-10, 0], [0, 10], [0, -10]] as const) {
+      const spot = this.h.debug.debugFindWalkable(this.sim.currentMap, this.sim.player.x + dx, this.sim.player.z + dz);
+      if (!spot) continue;
+      this.sim.player.x = spot.x; this.sim.player.z = spot.z;
+      this.h.playerGroup.position.set(this.sim.player.x, 0, this.sim.player.z);
+      await this.autotestFrames(2);
+      const promptBefore = this.autotestPrompt();
+      this.h.tryInteractE();
+      const toastAfter = this.autotestLastToast();
+      await this.autotestFrames(2);
+      fenceDiags.push(`(${spot.x.toFixed(0)},${spot.z.toFixed(0)}) prompt="${promptBefore}" toast="${toastAfter}" fences=${this.sim.electricFences.length} bag=${this.h.countItem('electric_fence')}`);
+      if (this.sim.electricFences.length > fences0) { fencePlaced = true; break; }
+    }
+    if (!fencePlaced) return atFail('thử 13 điểm quanh bãi cỏ Phố Cổ mà không đặt được hàng rào điện:\n' + fenceDiags.join('\n'));
+    this.h.closeAllModals();
+    await this.autotestFrames(2);
+    const fence = this.sim.electricFences[this.sim.electricFences.length - 1]!;
+    // 7) Zombie chạm rào: spawn walker 70 HP, teleport lên rào, bật
+    // AI, chạy vài frame — máu 70→45, choáng (stunUntilMs set),
+    // zombie không di chuyển trong lúc choáng.
+    const zb2: SimZombie = { x: fence.x, z: fence.z, vx: 0, vz: 0, hp: 70, maxHp: 70, speed: 3.0, kind: 'walker', scale: 1.0, alive: true, hitFlash: 0, atkCd: 0, phase: 0 };
+    this.sim.zombies.push(zb2);
+    const zi2 = this.sim.zombies.length - 1;
+    this.sim.zombieIndex.insert(zi2, zb2.x, zb2.z);
+    const fx0 = zb2.x; const fz0 = zb2.z;
+    debugFlags.freezeZombies = false;
+    let zapped = false;
+    for (let i = 0; i < 30 && !zapped; i++) {
+      await this.autotestFrames(1);
+      if (zb2.hp < 70) zapped = true;
+    }
+    const movedWhileStunned = Math.hypot(zb2.x - fx0, zb2.z - fz0);
+    debugFlags.freezeZombies = true;
+    const zIdx2 = this.sim.zombies.indexOf(zb2);
+    if (zIdx2 >= 0) this.sim.zombies.splice(zIdx2, 1);
+    if (!zapped) return atFail(`zombie đứng trên hàng rào điện (ngày 1, lưới còn) 30 frame mà không mất máu (hp=${zb2.hp}, zaps=${fence.zaps})`);
+    if (zb2.hp !== 45) return atFail(`zombie bị giật mà máu ${zb2.hp} (mong đợi 45 = 70 - 25)`);
+    if (fence.zaps !== 1) return atFail(`rào giật 1 lần mà zaps=${fence.zaps} (mong đợi 1)`);
+    if (movedWhileStunned > 0.5) return atFail(`zombie bị choáng mà vẫn di chuyển ${movedWhileStunned.toFixed(2)}m trong lúc giật`);
+    return atOk('chế + đặt hố gai [C]/[E], người đứng trên hố không mất máu, zombie dính hố 70→55 máu + hố mòn 100→80, chế + đặt rào điện [C]/[E], zombie chạm rào 70→45 máu + choáng đứng yên (ngày 1 lưới còn)');
+  }
+
   /** Pillar A1: rig khớp + zombie 3 phần + lén lút [Ctrl] (toggle).
    *  Dùng đúng hàm thật: toggleSneak, moveSpeed3d, zombieAi.step,
    *  performAttack (katana khởi đầu). */
@@ -3414,6 +3559,7 @@ export class Autotest3D {
     herbal: () => this.autotestHerbal(),
     mapmark: () => this.autotestMapmark(),
     carsleep: () => this.autotestCarsleep(),
+    traps2: () => this.autotestTraps2(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);

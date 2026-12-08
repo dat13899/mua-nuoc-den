@@ -25,6 +25,7 @@ import type { RadioState3D } from './radio3d';
 import type { SurvivorState3D } from './survivor3d';
 import type { RainBarrel3D } from './rainbarrel3d';
 import type { DryingRack3D } from './preserve3d';
+import type { ElectricFence3D, SpikePit3D } from './traps23d';
 import type { SpatialIndex } from './spatial3d';
 import type { LivingWorld3D } from './world3d';
 import type { SimZombie, ZombieSim3D } from './zombieSim3d';
@@ -90,6 +91,10 @@ export interface Sim {
   readonly rainBarrels: RainBarrel3D[];
   /** Giá phơi theo quận (đợt 5-preserve; loadZone gán lại). */
   readonly dryingRacks: DryingRack3D[];
+  /** Hố gai theo quận (đợt 6-traps2; loadZone gán lại). */
+  readonly spikePits: SpikePit3D[];
+  /** Hàng rào điện theo quận (đợt 6-traps2; loadZone gán lại). */
+  readonly electricFences: ElectricFence3D[];
   /** Radio (trạng thái sóng/trực thăng; loadZone gán lại). */
   readonly radio: RadioState3D;
   /** Đài người sống sót (đợt 3 loop3-survivor; loadZone gán lại). */
@@ -127,6 +132,8 @@ export interface Sim {
   barrelVersion: number;
   /** Version tăng khi giá phơi đổi (refresh mesh). */
   rackVersion: number;
+  /** Version tăng khi hố gai / hàng rào điện đổi (refresh mesh). */
+  trap2Version: number;
   dogVersion: number;
   catVersion: number;
   chickenVersion: number;
