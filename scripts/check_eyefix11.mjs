@@ -12,6 +12,7 @@ const ok = (msg) => { checks++; console.log(`ok: ${msg}`); };
 const assert = (cond, msg) => { if (cond) ok(msg); else fail(msg); };
 
 const src = readFileSync('src/renderer3d/main3d.ts', 'utf8');
+const dbg = readFileSync('src/renderer3d/debug3d.ts', 'utf8'); // S11: DEBUG_PRESETS + debugTeleport sống ở đây
 const bm = JSON.parse(readFileSync('public/maps/bach-mai.json', 'utf8'));
 
 const dist = (x1, y1, x2, y2) => Math.hypot(x1 - x2, y1 - y2);
@@ -40,9 +41,17 @@ function sliceBetween(from, to) {
   const b = to ? src.indexOf(to, a + from.length) : src.length;
   return src.slice(a, b < 0 ? src.length : b);
 }
+// S11: same helper on the debug module source.
+function sliceBetweenDbg(from, to) {
+  const a = dbg.indexOf(from);
+  if (a < 0) return '';
+  const b = to ? dbg.indexOf(to, a + from.length) : dbg.length;
+  return dbg.slice(a, b < 0 ? dbg.length : b);
+}
 
 // ---------- (a) preset "Cổng Bạch Mai" ----------
-const preset = src.match(/label: '🚪 Cổng Bạch Mai', run: \(\) => \{ void debugTeleport\('bach-mai', (-?[\d.]+), (-?[\d.]+), 'Cổng Bạch Mai'\)/);
+// S11: DEBUG_PRESETS sống trong debug3d.ts, entry gọi d.debugTeleport.
+const preset = dbg.match(/label: '🚪 Cổng Bạch Mai', run: \(d\) => \{ void d\.debugTeleport\('bach-mai', (-?[\d.]+), (-?[\d.]+), 'Cổng Bạch Mai'\)/);
 assert(preset !== null, '(a) preset Cổng Bạch Mai exists in DEBUG_PRESETS');
 const px = preset ? Number(preset[1]) : NaN;
 const pz = preset ? Number(preset[2]) : NaN;
@@ -103,9 +112,10 @@ assert(src.includes('function refreshStreetLabel(): void'),
 }
 {
   // Same-zone debug teleport has no loadZone, so it refreshes itself.
-  const dt = sliceBetween('async function debugTeleport(', 'async function debugTeleportSpawn(');
-  assert(dt.includes('refreshStreetLabel();'), '(b) debugTeleport() (same-zone path) calls refreshStreetLabel()');
-  assert(dt.indexOf('refreshStreetLabel();') > dt.indexOf('player.x = spot.x'),
+  // S11: debugTeleport là method trong debug3d.ts, gọi qua host.
+  const dt = sliceBetweenDbg('async debugTeleport(', 'async debugTeleportSpawn(');
+  assert(dt.includes('this.h.refreshStreetLabel();'), '(b) debugTeleport() (same-zone path) calls refreshStreetLabel()');
+  assert(dt.indexOf('this.h.refreshStreetLabel();') > dt.indexOf('this.h.player.x = spot.x'),
     '(b) debugTeleport() refreshes after the player is moved to the walkable spot');
 }
 {

@@ -29,6 +29,7 @@ const check = (name, cond, got = '') => {
 const src = readFileSync('src/renderer3d/worldSim3d.ts', 'utf8');
 const simSrc = readFileSync('src/renderer3d/sim3d.ts', 'utf8');
 const main3d = readFileSync('src/renderer3d/main3d.ts', 'utf8');
+const autoSrc = readFileSync('src/renderer3d/autotest3d.ts', 'utf8'); // S11: autotest dog loop sống ở đây
 
 // --- 0. Tĩnh: module thuần — không three, không DOM -------------------------
 check('worldSim3d: no three import', !/from\s+['"]three['"]/.test(src) && !src.includes("require('three')"), 'imports three');
@@ -53,7 +54,7 @@ check('main3d: animate calls worldSim.tickDogs', main3d.includes('worldSim.tickD
 check('main3d: debugSetTime advances through sim', main3d.includes('worldSim.tickFarmDays();') && main3d.includes('worldSim.tickTrapDays();'), 'debug ticks missing');
 check('main3d: new run resets world sim', main3d.includes('worldSim.reset();'), 'no reset call');
 check('main3d: forage host delegates trap approach to sim', main3d.includes('checkOnApproach: (t) => worldSim.checkTrapOnApproach(t)'), 'host not delegated');
-check('main3d: autotest dog ticks through sim', main3d.includes('worldSim.tickDogs(0.05, i * 0.05);'), 'autotest not delegated');
+check('autotest: autotest dog ticks through sim (S11: Autotest3D gọi worldSim qua host)', autoSrc.includes('this.h.worldSim.tickDogs(0.05, i * 0.05);'), 'autotest not delegated');
 check('main3d: old tick fns gone', !main3d.includes('function tickFarmDays') && !main3d.includes('function tickTrapDays')
   && !main3d.includes('function checkTrapOnApproach') && !main3d.includes('function trickleAnimals')
   && !main3d.includes('function tickRainBarrelsHere') && !main3d.includes('function tickDogs'), 'old fn left');

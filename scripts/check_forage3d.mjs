@@ -531,6 +531,7 @@ const fullBonus = () => ({ siteBonus: 0.3, animalBonus: 0.15 });
 
 // --- wiring in the live game ---------------------------------------------------
 const main3d = readFileSync('src/renderer3d/main3d.ts', 'utf8');
+const autoSrc = readFileSync('src/renderer3d/autotest3d.ts', 'utf8'); // S11: autotest driver sống ở đây
 const forage3d = readFileSync('src/renderer3d/forage3d.ts', 'utf8');
 const farmingSrc = readFileSync('src/renderer3d/farming3d.ts', 'utf8'); // S6c2: farm/fishing entries live here
 const readme = readFileSync('README.md', 'utf8');
@@ -568,8 +569,8 @@ check('wiring: S5 trap entry lives in forage3d.ts, registered at boot in main3d.
   forage3d.includes("id: 'trap', priority: 80") &&
   main3d.includes('registerTrapInteracts();') &&
   !main3d.includes('function tryTrapInteract('), '');
-check('wiring: autotest drives the trap through the real module action',
-  main3d.includes('tryTrapInteract3D(buildInteractCtx())'), '');
+check('wiring: autotest drives the trap through the real module action (S11: autotest3d.ts)',
+  autoSrc.includes('tryTrapInteract3D(this.h.buildInteractCtx())'), '');
 check('wiring: farm plot digging declines on forage ground (parks forage instead)',
   sliceBetween(farmingSrc, 'export function tryFarmInteract3D', 'export function registerFarmInteracts').includes('isForageGround(spot.x, spot.z)) return false'), '');
 check('wiring: forage advances the clock 30 game-minutes + medical tick',

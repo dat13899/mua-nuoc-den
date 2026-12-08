@@ -169,6 +169,7 @@ if (typeof prepareBarricadeStoreForLoad === 'function') {
 
 // --- 4) wiring tĩnh: main3d.ts ------------------------------------------
 const main = readFileSync('src/renderer3d/main3d.ts', 'utf8');
+const dbg = readFileSync('src/renderer3d/debug3d.ts', 'utf8'); // S11: debug-teleport loadZone sống ở đây
 assert(main.includes("from './newgame3d'") && main.includes('prepareGeneratorStoreForLoad'),
   'main3d must import prepareGeneratorStoreForLoad from newgame3d');
 assert(main.includes('prepareGeneratorStoreForLoad(placedGenerators, prevZone, liveGenerators(), freshStart)'),
@@ -177,7 +178,7 @@ assert(main.includes('async function loadZone(fileSlug: string, restore: Record<
   'loadZone must take a freshStart flag defaulting to false');
 assert(count(main, "loadZone('hoang-cau', null, false, true)") === 1,
   'exactly one loadZone call passes freshStart=true (startNewCharacterRun)');
-assert(main.includes("loadZone('hoang-cau', null, false)") && main.includes('loadZone(slug, null, true)'),
+assert(main.includes("loadZone('hoang-cau', null, false)") && dbg.includes('loadZone(slug, null, true)'),
   'boot + debug-teleport loadZone calls must keep the default freshStart=false (generators survive teleport)');
 // startNewCharacterRun: đủ các reset (cũ + mới bổ sung đợt 6).
 const startFn = main.slice(main.indexOf('async function startNewCharacterRun()'));

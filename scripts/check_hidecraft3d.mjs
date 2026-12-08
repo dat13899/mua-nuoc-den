@@ -173,8 +173,8 @@ check('craft handler implements hide recipes generically',
   main3d.includes('findHideCraftRecipe(id)') && main3d.includes('canCraftHideRecipe(recipe, (x) => countItem(x)'));
 check('craft handler refunds ingredients when the bag is full',
   main3d.includes('Túi quá nặng — không cầm nổi thành phẩm!'));
-check('pouch raises the cap in addItem (first pouch counts before the check)',
-  main3d.includes("id === 'leather_pouch'") && main3d.includes('LEATHER_POUCH_BONUS_KG'));
+check('pouch raises the cap in addItem (first pouch counts before the check) (S10a: logic trong inventory3d.ts)',
+  invSrc.includes("id === 'leather_pouch'") && invSrc.includes('LEATHER_POUCH_BONUS_KG'));
 check('maxWeight recalculated on every bag change + on save load (S10a: wrapper in main3d, effMaxWeightKg in inventory3d)',
   main3d.includes('recalcMaxWeight()') && invSrc.includes('effMaxWeightKg('));
 check('bow shoots silently: no gunshot / no muzzle flash for the bow (S10b: performAttack in combat3d)',

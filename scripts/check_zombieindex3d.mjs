@@ -26,6 +26,8 @@ const check = (name, cond, got = '') => {
 
 const main3d = readFileSync('src/renderer3d/main3d.ts', 'utf8');
 const simSrc = readFileSync('src/renderer3d/zombieSim3d.ts', 'utf8'); // S10c: spawn/pop inserts live here
+const dbgSrc = readFileSync('src/renderer3d/debug3d.ts', 'utf8'); // S11: debug spawn insert sống ở đây
+const autoSrc = readFileSync('src/renderer3d/autotest3d.ts', 'utf8'); // S11: autotest spawn inserts sống ở đây
 const worldSimSrc = readFileSync('src/renderer3d/worldSim3d.ts', 'utf8'); // S10d: callback NPC bắn sống ở đây
 const aiSrc = readFileSync('src/renderer3d/zombieAi3d.ts', 'utf8');
 const count = (src, sub) => src.split(sub).length - 1;
@@ -33,7 +35,7 @@ const count = (src, sub) => src.split(sub).length - 1;
 // --- 0. Tĩnh: wiring index trong main3d + zombieAi3d -----------------------
 check('zombieindex: main3d import spatial3d', main3d.includes("from './spatial3d'"));
 check('zombieindex: zombieIndex = createSpatialIndex(25)', main3d.includes('const zombieIndex: SpatialIndex = createSpatialIndex(25)'));
-check('zombieindex: insert lúc spawn (S10c: main3d + sim)', count(main3d, 'zombieIndex.insert(') + count(simSrc, 'h.index().insert(') >= 12, String(count(main3d, 'zombieIndex.insert(') + count(simSrc, 'h.index().insert(')));
+check('zombieindex: insert lúc spawn (S10c: main3d + sim, S11: + debug + autotest)', count(main3d, 'zombieIndex.insert(') + count(simSrc, 'h.index().insert(') + count(dbgSrc, 'zombieIndex.insert(') + count(autoSrc, 'zombieIndex.insert(') >= 12, String(count(main3d, 'zombieIndex.insert(') + count(simSrc, 'h.index().insert(') + count(dbgSrc, 'zombieIndex.insert(') + count(autoSrc, 'zombieIndex.insert(')));
 check('zombieindex: clear khi mảng bị xóa', count(main3d, 'zombieIndex.clear()') >= 2, String(count(main3d, 'zombieIndex.clear()')));
 check('zombieindex: update khi di chuyển', main3d.includes('zombieIndex.update(i, zb.x, zb.z)'));
 check('zombieindex: remove khi chết', main3d.includes('zombieIndex.remove(i)'));

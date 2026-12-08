@@ -44,6 +44,7 @@ const {
 } = m;
 
 const main3d = readFileSync('src/renderer3d/main3d.ts', 'utf8');
+const dbg3d = readFileSync('src/renderer3d/debug3d.ts', 'utf8'); // S11: advanceClockNatural sống ở đây
 const checkAll = readFileSync('scripts/check_all.mjs', 'utf8');
 
 // --- 1) registration order = the old runHourlyTick block order --------
@@ -74,8 +75,8 @@ assert(JSON.stringify(hourlyEntryIds()) === JSON.stringify(
     && !tickBody.includes('siegeWillHappen') && !tickBody.includes('tickRadio'),
     'runHourlyTick must be only a dispatcher (no block logic left)');
   assert(count(main3d, 'runHourlyTick(prevAbsMin, curHr)') >= 1
-    && count(main3d, 'runHourlyTick(prevAbs, curHr)') >= 1,
-    'the 2 runHourlyTick call sites (animate + advanceClockNatural) must stay');
+    && count(dbg3d, 'runHourlyTick(prevAbs, curHr)') >= 1,
+    'the 2 runHourlyTick call sites (animate + advanceClockNatural in debug3d) must stay');
   assert(checkAll.includes('check_clock3d.mjs'), 'check_all.mjs must register check_clock3d.mjs');
 }
 

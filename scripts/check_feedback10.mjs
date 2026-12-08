@@ -189,6 +189,7 @@ check('(d) debug toast: món nào + nặng bao nhiêu + túi còn trống bao nh
 
 // --- static wiring: main3d.ts ----------------------------------------------
 const main3d = readFileSync(main3dPath, 'utf8');
+const dbg3d = readFileSync('src/renderer3d/debug3d.ts', 'utf8'); // S11: debugGiveItem sống ở đây
 const invSrc = readFileSync('src/renderer3d/inventory3d.ts', 'utf8'); // S10a: addItem logic lives here
 const html = readFileSync(htmlPath, 'utf8');
 const interior3d = readFileSync('src/renderer3d/interior3d.ts', 'utf8');
@@ -232,17 +233,17 @@ check('(c) wiring: addItem toast dùng overweightAddText (số kg sẽ có), kh�
   && !invSrc.includes('Túi quá nặng (${'), '');
 check('(c) wiring: điều kiện chặn addItem vẫn là vượt trần + 0.01 (vừa đúng giới hạn vẫn được) (S10a)',
   invSrc.includes('if (this.totalWeight() + def.weight * qty > cap + 0.01) {'), '');
-check('(d) wiring: debugGiveItem pre-check fitsWeight + toast chi tiết TRƯỚC addItem',
+check('(d) wiring: debugGiveItem pre-check fitsWeight + toast chi tiết TRƯỚC addItem (S11: debug3d.ts)',
   (() => {
-    const start = main3d.indexOf('function debugGiveItem(');
-    const end = main3d.indexOf('const DEBUG_PRESETS', start);
-    const body = main3d.slice(start, end);
-    return body.includes('fitsWeight(totalWeight(), def.weight * n, cap)')
-      && body.includes('debugGiveOverweightText(def.name, n, def.weight, totalWeight(), cap)')
+    const start = dbg3d.indexOf('debugGiveItem(id: string, qty: number)');
+    const end = dbg3d.indexOf('debugBuildPanel()', start);
+    const body = dbg3d.slice(start, end);
+    return body.includes('fitsWeight(this.h.totalWeight(), def.weight * n, cap)')
+      && body.includes('debugGiveOverweightText(def.name, n, def.weight, this.h.totalWeight(), cap)')
       && body.indexOf('fitsWeight(') < body.indexOf('addItem(id, Math.floor(qty))');
   })(), '');
-check('(d) wiring: debugGiveItem vẫn gọi addItem(id, Math.floor(qty)) làm backstop',
-  main3d.includes('addItem(id, Math.floor(qty))'), '');
+check('(d) wiring: debugGiveItem vẫn gọi addItem(id, Math.floor(qty)) làm backstop (S11: debug3d.ts)',
+  dbg3d.includes('addItem(id, Math.floor(qty))'), '');
 
 console.log(fail === 0 ? `\nALL FEEDBACK10 CHECKS PASSED (${total} asserts)` : `\nFEEDBACK10 CHECKS FAILED: ${fail}/${total}`);
 process.exit(fail === 0 ? 0 : 1);

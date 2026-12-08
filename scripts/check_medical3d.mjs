@@ -306,19 +306,21 @@ check('knox odds: scratch 7% / laceration 25% / bite 100%',
   check('bandage NOT dirty after ~12h (dirt ~50 < 70)',
     !isBandageDirty(d12.wounds[0]) && d12.wounds[0].dirt < 70, `dirt=${d12.wounds[0]?.dirt}`);
   // Wiring: every clock jump in main3d.ts ticks medical.
+  // S11: debugSetDay/debugSetTime là method trong debug3d.ts, tick y tế qua host.
   const main3d = readFileSync('src/renderer3d/main3d.ts', 'utf8');
+  const dbg3d = readFileSync('src/renderer3d/debug3d.ts', 'utf8');
   const sliceBetween = (src, from, to) => {
     const a = src.indexOf(from);
     const b = src.indexOf(to, a + 1);
     return a < 0 || b < 0 ? '' : src.slice(a, b);
   };
-  const dayFn = sliceBetween(main3d, 'function debugSetDay', 'function debugSetWeather');
-  const timeFn = sliceBetween(main3d, 'function debugSetTime', 'function debugFindWalkable');
+  const dayFn = sliceBetween(dbg3d, 'debugSetDay(day: number)', 'advanceClockNatural');
+  const timeFn = sliceBetween(dbg3d, 'debugSetTime(hour: number)', 'debugFindWalkable');
   const advFn = sliceBetween(main3d, 'function advanceMedical', 'const inventoryHost'); // S10a: `let inventory` đã dời vào inventory3d.ts, neo cuối mới là host nối inventory
   check('wiring: debugSetDay ticks medical by the jumped delta',
-    dayFn.includes('advanceMedical(nowAbsMin() - prevAbs)'), dayFn.slice(0, 120));
+    dayFn.includes('advanceMedical(this.h.nowAbsMin() - prevAbs)'), dayFn.slice(0, 120));
   check('wiring: debugSetTime ticks medical by the jumped delta (forward only)',
-    timeFn.includes('advanceMedical(nowAbsMin() - prevAbs)'), timeFn.slice(0, 120));
+    timeFn.includes('advanceMedical(this.h.nowAbsMin() - prevAbs)'), timeFn.slice(0, 120));
   check('wiring: cooking +10 min ticks medical',
     main3d.includes('advanceMedical(r.minutes)'));
   check('wiring: advanceMedical chunks long jumps into <=1h steps (antibiotics expiry / Knox stage changes mid-jump)',
