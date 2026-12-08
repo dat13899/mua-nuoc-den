@@ -47,7 +47,7 @@ assert(count(main, 'autosaveOnTabHidden()') >= 3, 'all three hide/close listener
 
 // --- 3) đo chi phí ghi + chỉ báo HUD ------------------------------------------
 assert(main.includes('lastSaveStats = { ms:'), 'saveGame must record lastSaveStats (ms + bytes of the write)');
-assert(main.includes('M5 save:'), 'M5: autotest autosave must print the real save ms/bytes + zombieMeta share into #autotest-result (formatAutotestLine swallows PASS detail)');
+assert(autotest.includes('M5 save:'), 'M5: autotest autosave must print the real save ms/bytes + zombieMeta share into #autotest-result (formatAutotestLine swallows PASS detail)');
 assert(main.includes('performance.now()'), 'saveGame must measure the write with performance.now()');
 assert(main.includes('const payload = JSON.stringify({'), 'saveGame must build the payload once so the measured write covers stringify + setItem');
 assert(html.includes('id="hud-save"'), 'index.html HUD must carry the #hud-save indicator span');
@@ -123,7 +123,7 @@ assert(main.includes("loadingEl.style.display = 'none';\n  zoneLoading = false;"
   const sgBody = sgIdx > 0 ? main.slice(sgIdx, sgIdx + 400) : '';
   assert(sgBody.includes('zoneLoading'), 'saveGame must refuse to write while zoneLoading (tick landing mid-loadZone would save the new zoneSlug with the old zone world state)');
 }
-assert(main.includes('zoneLoading = true;\n  addItem'), 'autotest autosave must prove a tick with zoneLoading raised does not change the save');
+assert(autotest.includes('zoneLoading = true;\n    this.h.addItem'), 'autotest autosave must prove a tick with zoneLoading raised does not change the save');
 
 // --- 8) load lại đúng vị trí kể cả tọa độ 0 ----------------------------------
 assert(!main.includes('player.x = Number(restore.x) || player.x'), 'restore must NOT use Number(x) || player.x — saved x=0 is a valid position near the map centre, not a missing value');
@@ -132,13 +132,13 @@ assert(main.includes('if (Number.isFinite(rz)) player.z = rz'), 'restore must ac
 
 // --- 8) autotest autosave -------------------------------------------------------
 assert(autotest.includes("'autosave'"), 'AUTOTEST_NAMES in autotest3d.ts must include autosave');
-assert(main.includes('async function autotestAutosave'), 'main3d must define autotestAutosave');
-assert(main.includes('autosave: autotestAutosave'), 'AUTOTESTS record must register autosave');
-assert(main.includes('autosaveTick()'), 'autosave test must drive the real interval callback');
-assert(main.includes('autosaveOnTabHidden()'), 'autosave test must drive the real tab-hidden handler');
-assert(main.includes("triggerGameOver('test autosave')"), 'autosave test must prove a dead character autosave does not recreate the save');
-assert(main.includes('hudSave.textContent.includes'), 'autosave test must assert the HUD indicator updated');
-assert(main.includes("loadZone((sv.state as { zoneSlug: string }).zoneSlug, sv, false)"), 'autosave test must round-trip save -> load through the real Continue path (loadZone with the save object)');
+assert(autotest.includes('async autotestAutosave('), 'autotest3d.ts must define autotestAutosave (S11)');
+assert(autotest.includes('autosave: () => this.autotestAutosave()'), 'tests record must register autosave (S11)');
+assert(autotest.includes('autosaveTick()'), 'autosave test must drive the real interval callback');
+assert(autotest.includes('autosaveOnTabHidden()'), 'autosave test must drive the real tab-hidden handler');
+assert(autotest.includes("triggerGameOver('test autosave')"), 'autosave test must prove a dead character autosave does not recreate the save');
+assert(autotest.includes('hudSave.textContent.includes'), 'autosave test must assert the HUD indicator updated');
+assert(autotest.includes("loadZone((sv.state as { zoneSlug: string }).zoneSlug, sv, false)"), 'autosave test must round-trip save -> load through the real Continue path (loadZone with the save object)');
 assert(checkAll.includes('check_autosave3d.mjs'), 'check_all.mjs must register check_autosave3d.mjs');
 
 console.log(`\nautosave3d: ${checks} checks, ${failures} failures`);

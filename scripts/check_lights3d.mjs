@@ -245,15 +245,16 @@ for (const zone of ZONES) {
 // ---------- wiring tĩnh trên main3d.ts / autotest / check_all ----------
 {
   const main = readFileSync('src/renderer3d/main3d.ts', 'utf8');
+  const at = readFileSync('src/renderer3d/autotest3d.ts', 'utf8'); // S11: autotestLights sống ở đây
   const checkAll = readFileSync('scripts/check_all.mjs', 'utf8');
-  assert(main.includes('planPuddles'), 'main3d must import planPuddles');
+  assert(at.includes('planPuddles'), 'autotestLights must use the real planPuddles (S11)');
   assert(main.includes('updatePuddleWetness'), 'main3d must use updatePuddleWetness in the game tick');
   assert(main.includes('cityResult.setPuddleWetness(puddleWet)'), 'loadZone must re-apply the puddle wetness to the rebuilt city');
   assert(main.includes('let puddleWet = 0'), 'main3d must track the global puddle wetness');
-  assert(main.includes('async function autotestLights'), 'main3d must define autotestLights');
-  assert(main.includes('lights: autotestLights'), 'AUTOTESTS record must register lights');
-  assert(main.includes('lights-puddlewater'), 'autotestLights must find the puddle mesh by name');
-  assert(main.includes("applySkyLighting('night')"), 'autotestLights must check the lamps at night');
+  assert(at.includes('async autotestLights('), 'autotest3d.ts must define autotestLights (S11)');
+  assert(at.includes('lights: () => this.autotestLights()'), 'tests record must register lights (S11)');
+  assert(at.includes('lights-puddlewater'), 'autotestLights must find the puddle mesh by name');
+  assert(at.includes("applySkyLighting('night')"), 'autotestLights must check the lamps at night');
   assert(checkAll.includes('check_lights3d.mjs'), 'check_all.mjs must register check_lights3d.mjs');
 }
 

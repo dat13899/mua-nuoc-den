@@ -231,6 +231,7 @@ assert(!supplyDropWillHappen(1), 'no supply drop on day 1 (no heli before day 2)
 // --- 9) wiring tĩnh: main3d / index.html / save -------------------------------
 {
   const main = readFileSync('src/renderer3d/main3d.ts', 'utf8');
+  const auto = readFileSync('src/renderer3d/autotest3d.ts', 'utf8'); // S11: autotestSupplyDrop sống ở đây
   const world = readFileSync('src/renderer3d/world3d.ts', 'utf8');
   const radio = readFileSync('src/renderer3d/radio3d.ts', 'utf8');
   const html = readFileSync('index.html', 'utf8');
@@ -269,7 +270,7 @@ assert(!supplyDropWillHappen(1), 'no supply drop on day 1 (no heli before day 2)
   // Test supplydrop lia camera map tới thùng trước khi đọc dấu
   // vàng (map mặc định lấy tâm hồ quận, thùng rơi tới 250m nên có
   // thể ngoài khung — không lia thì test flake theo điểm rơi).
-  assert(main.includes('cam.targetX = crate.x') && main.includes('cam.targetZ = crate.z'), 'autotestSupplyDrop must pan the map camera to the crate before reading the yellow dot');
+  assert(auto.includes('cam.targetX = crate.x') && auto.includes('cam.targetZ = crate.z'), 'autotestSupplyDrop must pan the map camera to the crate before reading the yellow dot');
   // S6c2: trySupplyCrateInteract3D with a mock host (node, no browser).
   {
     const mkCtx = (host) => ({

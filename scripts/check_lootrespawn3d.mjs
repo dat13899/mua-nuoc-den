@@ -275,6 +275,7 @@ check('status: today before the loot day (debug day set back) -> waiting, daysLe
 
 // --- wiring in the live game ---------------------------------------------------
 const main3d = readFileSync('src/renderer3d/main3d.ts', 'utf8');
+const autotest3d = readFileSync('src/renderer3d/autotest3d.ts', 'utf8'); // S11: autotestLootRespawn sống ở đây
 const interior3d = readFileSync('src/renderer3d/interior3d.ts', 'utf8');
 const loot3dSrc = readFileSync('src/renderer3d/loot3d.ts', 'utf8');
 const readme = readFileSync('README.md', 'utf8');
@@ -324,7 +325,7 @@ check('wiring: README no longer claims 3D has no loot respawn',
 // chừa lại đồ — save giữ roll thừa thì assert "tủ đã lục hết"
 // flake theo roll. Dọn túi là setup test, không đổi luật nặng túi.
 check('wiring: autotestLootRespawn empties the bag first so take-all really takes all',
-  sliceBetween(main3d, 'async function autotestLootRespawn', 'tryInteractE();').includes('inv.clear();'), '');
+  sliceBetween(autotest3d, 'async autotestLootRespawn', 'tryInteractE();').includes('inv.clear();'), '');
 
 console.log(fail === 0 ? `ALL OK (${total} checks)` : `${fail} FAILURES (${total} checks)`);
 process.exit(fail === 0 ? 0 : 1);

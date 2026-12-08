@@ -50,7 +50,7 @@ check('zombiepop: loadZone restore meta from save', main3d.includes("restoreSave
 check('zombiepop: save writes zombieMeta', popSrc.includes('zombieMeta: p ? serializeZombiePop(p) : undefined'), 'no zombieMeta in saveGame');
 check('zombiepop: kill subtracts meta', main3d.includes('noteKill(zombiePop, state.zoneSlug, zb.x, zb.z, zb.kind as PopKind, zb.metaCell)'), 'no noteKill in damageZombie');
 check('zombiepop: hourly migrate + respawn', popSrc.includes('migrateMeta(pop, ctx.zoneSlug') && popSrc.includes('respawnMeta(pop, ctx.zoneSlug'), 'no hourly migrate/respawn');
-check('zombiepop: tick 1/s in animate (S10c: through sim)', main3d.includes('if (aiFrameNo % 60 === 0 && !debugFreezeZombies) zombieSim.tickPop();'), 'no tickPop call');
+check('zombiepop: tick 1/s in animate (S10c: through sim; S11: debugFlags)', main3d.includes('if (aiFrameNo % 60 === 0 && !debugFlags.freezeZombies) zombieSim.tickPop();'), 'no tickPop call');
 check('zombiepop: tier gating in zombie sim (S10c)', simSrc.includes('const distSq = dx * dx + dz * dz;') && simSrc.includes('const tier = zombieTierForSq(distSq);') && simSrc.includes('const stepped = shouldStepTier(tier, f.frameNo, i);') && simSrc.includes('if (!f.frozen && stepped) {') && !simSrc.includes('Math.hypot(p.x - zb.x, p.z - zb.z)'), 'no tier gating');
 check('zombiepop: tier 0 only may bang (S10c)', simSrc.includes('}, h.zombies(), h.index(), tier === 0);'), 'allowBang not tier-gated');
 check('zombiepop: separation tier 0-1 (S10c)', simSrc.includes('if (tier <= 1) {') && simSrc.includes('separationPush(zb.x, zb.z, o.x, o.z, this.sepPushScratch, SEPARATION_DIST)'), 'no separation');
@@ -59,7 +59,7 @@ check('zombiepop: Q7 world closures hoisted (S10c: passed as stepFrame.world)', 
 check('zombiepop: tickZombiePop 300m by squared dist (S10c)', simSrc.includes('distSq > TIER2_DIST_SQ') && simSrc.includes('distSq <= TIER2_DIST_SQ'), 'tickZombiePop still hypot');
 check('zombiepop: Q13 tickZombiePop 1 vòng duy nhất (gom far + đếm live) (S10c)', simSrc.includes('if (zb.fromMeta && !zb.siege && distSq > TIER2_DIST_SQ) { far.push(i); continue; }'), 'tickZombiePop still two loops');
 check('zombiepop: siege zombies flagged siege (S10c)', count(simSrc, 'siege: true') >= 2, String(count(simSrc, 'siege: true')));
-check('zombiepop: autotest registered', main3d.includes('zombiepop: autotestZombiepop') && autotestSrc.includes("'zombiepop'"), 'zombiepop autotest not registered');
+check('zombiepop: autotest registered', autotestSrc.includes('zombiepop: () => this.autotestZombiepop()') && autotestSrc.includes("'zombiepop'"), 'zombiepop autotest not registered');
 check('zombiepop: check_all registers it', checkAll.includes('check_zombiepop3d.mjs'), 'not in check_all.mjs');
 check('zombiepop: allowBang param in zombieAi3d', aiSrc.includes('allowBang = true') && aiSrc.includes('if (!allowBang && (s.state === \'bangDoor\' || s.state === \'bangWindow\'))'), 'allowBang missing');
 

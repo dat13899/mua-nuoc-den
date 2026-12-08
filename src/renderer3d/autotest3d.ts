@@ -1,9 +1,50 @@
+import * as THREE from 'three';
+import type { GameMap } from '../mapData';
+import { pointInPoly } from '../iso';
+import { insideAnyWater } from '../zombies';
+import type { Sim } from './sim3d';
+import { debugFlags, type Debug3D } from './debug3d';
+import type { SimZombie } from './zombieSim3d';
+import type { ZombieAi3D } from './zombieAi3d';
+import type { WorldSim } from './worldSim3d';
+import type { WorldEffects3D } from './weather3d';
+import type { Vehicle3D, Vehicle3DManager } from './vehicles3d';
+import type { Medical3DState } from './medical3d';
+import { addWound3d } from './medical3d';
+import type { DeepSurvivalState } from './survival3d';
+import type { ClothingSlot, ClothingWorn } from './clothing3d';
+import { clothingWarmBonusC, clothingWetBlock, parseClothingSave, resolveClothingBlock } from './clothing3d';
+import type { NpcBarterState } from './barter3d';
+import type { PlacedGeneratorSave } from './generator3d';
+import type { HouseAlarm3D } from './pillar2_3d';
+import type { TraderAnchor, TraderState3D } from './trader3d';
+import { checkTrade, ensureTraderForDay, TRADER_SPOTS } from './trader3d';
+import type { QuestAnchor } from './radioquest3d';
+import type { EscapeAnchor } from './escape3d';
+import type { ZombiePop } from './zombiePop3d';
+import { shouldStepTier, totalZombies, zombieTierFor } from './zombiePop3d';
+import type { Corpse3D } from './pillar2_3d';
+import { closestBoundaryPoint, houseHasAlarm, ringingAlarmForHouse } from './pillar2_3d';
+import type { SupplyDropCrate } from './supplydrop3d';
+import type { City3DBuildResult } from './cityMesh';
+import { buildingColors3D, CURB_H, PHOENIX_RED, planCityDetails, planPuddles, planStreetDetails, ROAD_DROP, updatePuddleWetness } from './cityMesh';
+import type { Campfire3D } from './cooking3d';
+import type { InvStack } from './inventory3d';
+import type { InteractCtx } from './interact3d';
+import { barterVerdict } from './barter3d';
+import { bicycleMeasuredKmh, needsHotwire } from './vehicles3d';
+import { buildingFloorCount3D } from './multifloor3d';
+import { footstepNoiseRadius3d, moveSpeed3d, sightRange3d, STEALTH3D } from './stealth3d';
+import { tryForageInteract3D, tryTrapInteract3D } from './forage3d';
+
 // Autotest trong game (loop-autotest) — bộ tự kiểm chạy bằng đúng các
 // hàm thật của game qua ?debug=1&autotest=<tên|all>.
-// File này thuần (không THREE/DOM) để node-check được từ
-// scripts/check_autotest3d.mjs; phần lái game (gọi hàm nội bộ
-// main3d.ts: cho đồ, mở modal, nhảy ngày, đặt zombie...) nằm trong
-// main3d.ts. Kết quả mỗi test là 1 dòng `AUTOTEST <tên>: PASS` hoặc
+// Phần thuần (tên test, tính mốc phát sóng, parse param, format dòng
+// kết quả) không THREE/DOM để node-check được từ
+// scripts/check_autotest3d.mjs; phần lái game (class Autotest3D dưới
+// đây) chỉ chạm DOM/THREE trong method lúc chạy test trong browser,
+// không chạm ở top-level nên node-check vẫn load được module.
+// Kết quả mỗi test là 1 dòng `AUTOTEST <tên>: PASS` hoặc
 // `FAIL — lý do`, ghi vào div #autotest-result + console.log.
 // Vì sao cần: kiểm mắt bằng browser agent mất ~1 giờ/đợt vì mỗi bước
 // đọc màn hình tốn 30–60 giây; autotest chạy hết kịch bản trong 1 lần
@@ -64,4 +105,1791 @@ export function parseAutotestParam(search: string): string[] | null {
  *  đọc được trên 1 màn hình. */
 export function formatAutotestLine(name: string, ok: boolean, detail = ''): string {
   return ok ? `AUTOTEST ${name}: PASS` : `AUTOTEST ${name}: FAIL — ${detail || 'không rõ lý do'}`;
+}
+
+/** Những field của `state` (main3d) mà autotest dùng — structural. */
+export interface AutotestState {
+  day: number;
+  gameMinutes: number;
+  zoneSlug: string;
+  currentBuilding: number;
+  hp: number;
+  maxHp: number;
+  stamina: number;
+  equippedId: string | null;
+  maxWeight: number;
+  dead: boolean;
+  atkCd: number;
+}
+
+/** Camera — autotest chỉ đọc/đẩy target. */
+export interface AutotestCam { targetX: number; targetZ: number; dist: number; theta: number; phi: number; }
+
+/** Nhóm THREE của người chơi — test tự đặt vị trí + hướng. */
+export interface AutotestPlayerGroup {
+  position: { y: number; set(x: number, y: number, z: number): void };
+  rotation: { y: number };
+  children: THREE.Object3D[];
+}
+
+/** Rig người chơi — test lén lút đọc tư thế. */
+export interface AutotestPlayerRig {
+  hips: THREE.Group; torso: THREE.Mesh; head: THREE.Mesh; hair: THREE.Group;
+  armL: THREE.Group; armR: THREE.Group; legL: THREE.Group; legR: THREE.Group;
+  weapon: THREE.Group;
+}
+
+/** Những gì autotest cần từ main3d ngoài `sim` — host tạo 1 lần ở boot. */
+export interface AutotestHost {
+  debug: Debug3D;
+  state: AutotestState;
+  playerFloor: number;
+  readonly gamePhase: 'menu' | 'create' | 'playing';
+  readonly drivingVehicle: Vehicle3D | null;
+  sneaking: boolean;
+  zoneLoading: boolean;
+  campfires: Campfire3D[];
+  corpses: Corpse3D[];
+  lootedContainers: Map<string, number>;
+  containerLootCache: Map<string, InvStack[]>;
+  supplyDrops: SupplyDropCrate[];
+  trader: TraderState3D;
+  traderVisualKey: string;
+  npcBarter: NpcBarterState[];
+  placedGenerators: PlacedGeneratorSave[];
+  clearedShardsLive: Set<number>;
+  houseAlarms: HouseAlarm3D[];
+  zombieDoorNear: (map: GameMap, x: number, z: number) => { bIdx: number; dist: number } | null;
+  zombieDoorPos: (map: GameMap, bIdx: number) => { x: number; z: number } | null;
+  zombieWallTarget: (map: GameMap, x: number, z: number) => { bIdx: number } | null;
+  floorYNow: () => number;
+  hudIndoor: HTMLElement;
+  traderAnchor: TraderAnchor | null;
+  questAnchor: QuestAnchor | null;
+  escapeAnchor: EscapeAnchor | null;
+  zombiePop: ZombiePop | null;
+  lastSaveStats: { ms: number; bytes: number; at: number };
+  selectedOcc: string;
+  selectedDiff: 'normal' | 'hard' | 'apocalypse';
+  selectedTraits: Set<string>;
+  keys: Set<string>;
+  med3d: Medical3DState;
+  deep: DeepSurvivalState;
+  clothingWorn: ClothingWorn;
+  readonly aiFrameNo: number;
+  readonly timeMode: 'day' | 'sunset' | 'night';
+  readonly cityResult: City3DBuildResult | null;
+  cam: AutotestCam;
+  scene: THREE.Scene;
+  renderer: THREE.WebGLRenderer;
+  playerGroup: AutotestPlayerGroup;
+  playerRig: AutotestPlayerRig;
+  zombieHeadMesh: THREE.InstancedMesh;
+  zombieBodyMesh: THREE.InstancedMesh;
+  zombieArmsMesh: THREE.InstancedMesh;
+  modalVehicle: HTMLElement;
+  modalLoot: HTMLElement;
+  modalBarter: HTMLElement;
+  modalCraft: HTMLElement;
+  modalDog: HTMLElement;
+  modalTrader: HTMLElement;
+  promptEl: HTMLElement;
+  toastWrap: HTMLElement;
+  moodlesEl: HTMLElement;
+  hudSave: HTMLElement;
+  hudWeapon: HTMLElement;
+  barterSelNpc: Map<string, number>;
+  barterSelPlayer: Map<string, number>;
+  items: Record<string, { id: string; name: string; weight: number; kind?: string }>;
+  maxZombies: number;
+  saveKey: string;
+  autosave: { readonly intervalMs: number; readonly maxWriteMs: number };
+  fxMgr: WorldEffects3D;
+  vehicleMgr: Vehicle3DManager;
+  zombieAi: ZombieAi3D;
+  worldSim: WorldSim;
+  activeLootTarget: { key: string; title: string; lootKind: string; bIdx?: number; fIdx?: number } | null;
+  tradeBuy: Record<string, number>;
+  tradePay: Record<string, number>;
+  tryInteractE(): void;
+  saveGame(silent?: boolean): void;
+  loadZone(fileSlug: string, restore?: Record<string, unknown> | null, preservePlayer?: boolean, freshStart?: boolean): Promise<void>;
+  startNewCharacterRun(): Promise<void>;
+  enterPlayingPhase(): void;
+  closeAllModals(): void;
+  openLootModal(key: string, title: string, lootKind: string, bIdx?: number, fIdx?: number, presetLoot?: InvStack[]): void;
+  toggleModal(el: HTMLElement, onOpen?: () => void): void;
+  toggleMapOverview(): void;
+  toggleSneak(): void;
+  toggleClothing(id: string): void;
+  toggleVehicle(): void;
+  useInventoryItem(id: string): void;
+  addItem(id: string, qty?: number): boolean;
+  removeItem(id: string, qty?: number): boolean;
+  countItem(id: string): number;
+  totalWeight(): number;
+  placeCampfire(x: number, z: number, fuel: number): Campfire3D | null;
+  refreshCampfireVisuals(): void;
+  refreshPlayerClothing(): void;
+  refreshTraderVisual(): void;
+  renderCraftModal(): void;
+  updatePlayerRig(dt: number, moving: boolean, sprinting: boolean): void;
+  applySkyLighting(mode: 'day' | 'sunset' | 'night'): void;
+  nowAbsMin(): number;
+  triggerGameOver(reason: string): void;
+  readSave(): Record<string, unknown> | null;
+  autosaveTick(): void;
+  autosaveOnTabHidden(): void;
+  dropSupplyCrate(): SupplyDropCrate | null;
+  maybeTriggerHouseAlarm(bIdx: number, x: number, z: number, why: string): void;
+  doBarterTrade(): void;
+  executeTraderTrade(): void;
+  repairClothing(slot: ClothingSlot): void;
+  isOnForageGround(x: number, z: number): boolean;
+  isPlayerBlocked(map: GameMap, x: number, z: number): boolean;
+  isZombieBlocked(map: GameMap, x: number, z: number): boolean;
+  nearbyBuildingIds(x: number, z: number, r?: number): number[];
+  findNearestIndoorContainer(): { bIdx: number; fIdx: number; label: string; lootKind: string; d: number } | null;
+  buildInteractCtx(): InteractCtx;
+  barterValueOf(id: string): number;
+}
+
+// --- Autotest driver (S11 — dời từ main3d.ts, giữ nguyên hành vi) --------
+// Mỗi test chạy trên save mới (startNewCharacterRun) để không nhiễm nhau;
+// test nào cũng dọn state sau khi chạy (closeAllModals, xuống xe, god
+// bật lại). Kết quả vào div #autotest-result (LỚN, đọc được trên 1 màn
+// hình) + console.log; chạy xong dừng ở màn hình kết quả.
+// Harness gọi ĐÚNG các hàm thật của game (cho đồ, bật radio, mở modal,
+// nhảy ngày, đặt zombie, bấm E) — không click DOM giả, trừ những chỗ
+// game vốn dùng DOM (nút "Lấy tất cả", nút "Chế tạo").
+// State dùng chung đi qua `sim` (S10d); debug qua `debug` (debug3d.ts);
+// còn lại qua `AutotestHost` (main3d nối vào). Module chỉ chạm DOM
+// trong method (lúc chạy test trong browser), không chạm DOM ở top-level
+// nên node-check vẫn load được.
+
+export type AutotestOutcome = { ok: boolean; detail: string };
+const atOk = (detail = ''): AutotestOutcome => ({ ok: true, detail });
+const atFail = (detail: string): AutotestOutcome => ({ ok: false, detail });
+
+const AUTOTEST_FORAGE_ITEMS = ['berries', 'mushroom', 'mushroom_toxic', 'herbs', 'lemongrass', 'branch', 'stone', 'worm'] as const;
+
+export class Autotest3D {
+  private sim: Sim;
+  private h: AutotestHost;
+
+  constructor(sim: Sim, host: AutotestHost) {
+    this.sim = sim;
+    this.h = host;
+  }
+
+
+  private autotestSleep(ms: number): Promise<void> { return new Promise((r) => setTimeout(r, ms)); }
+  async autotestFrames(n: number): Promise<void> {
+    for (let i = 0; i < n; i++) await new Promise<void>((r) => requestAnimationFrame(() => r()));
+  }
+
+  autotestResultEl(): HTMLDivElement {
+    let el = document.getElementById('autotest-result') as HTMLDivElement | null;
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'autotest-result';
+      el.style.cssText = 'position:fixed;left:12px;top:12px;z-index:99999;max-width:680px;max-height:88vh;overflow:auto;background:rgba(8,12,18,.95);color:#e8f0f8;border:2px solid #3a7bd5;border-radius:10px;padding:14px 16px;font:15px/1.7 system-ui,sans-serif;white-space:pre-wrap;';
+      document.body.appendChild(el);
+    }
+    return el;
+  }
+
+  autotestLog(name: string, ok: boolean, detail = ''): void {
+    const line = formatAutotestLine(name, ok, detail);
+    console.log(line);
+    this.autotestResultEl().textContent += `${line}\n`;
+  }
+
+  autotestLastToast(): string {
+    return this.h.toastWrap.lastElementChild?.textContent ?? '';
+  }
+
+  autotestPrompt(): string {
+    return this.h.promptEl.style.display === 'none' ? '' : (this.h.promptEl.textContent ?? '');
+  }
+
+
+
+  /** Mỗi test bắt đầu bằng save mới: nhân vật mới, ngày 1, god bật,
+   *  zombie đóng băng (trừ test door tự tắt), đồng hồ chạy 1x. */
+  async autotestFreshStart(): Promise<void> {
+    this.h.selectedOcc = 'unemployed';
+    this.h.selectedDiff = 'normal';
+    this.h.selectedTraits.clear();
+    debugFlags.god = true;
+    debugFlags.freezeZombies = true;
+    debugFlags.freezeTime = false;
+    debugFlags.clockSpeed = 1;
+    await this.h.startNewCharacterRun();
+    this.h.debug.debugClearZombies();
+    await this.autotestFrames(3);
+  }
+
+  /** Dọn sau mỗi test: đóng modal, xuống xe, god + đóng băng zombie bật lại. */
+  autotestCleanup(): void {
+    this.h.closeAllModals();
+    if (this.h.drivingVehicle) this.h.toggleVehicle();
+    this.h.keys.clear();
+    this.h.sneaking = false;
+    debugFlags.god = true;
+    debugFlags.freezeZombies = true;
+    debugFlags.freezeTime = false;
+    debugFlags.clockSpeed = 1;
+    this.h.debug.debugClearZombies();
+  }
+
+  async autotestTeleport(slug: string, x: number, z: number, label: string): Promise<void> {
+    await this.h.debug.debugTeleport(slug, x, z, label);
+    await this.autotestFrames(3);
+  }
+
+  /** Chế đồ bằng đúng nút "Chế tạo" trong modal [C]. */
+  async autotestCraft(id: string): Promise<boolean> {
+    this.h.toggleModal(this.h.modalCraft, this.h.renderCraftModal);
+    await this.autotestFrames(2);
+    const btn = document.querySelector(`button[data-craft="${id}"]`) as HTMLButtonElement | null;
+    if (!btn || btn.textContent !== 'Chế tạo') { this.h.closeAllModals(); return false; }
+    btn.click();
+    await this.autotestFrames(2);
+    this.h.closeAllModals();
+    return true;
+  }
+
+  /** Đưa người chơi lên điểm hái lượm gần (x, z) — thử các điểm quanh đó. */
+  async autotestGoForageGround(x: number, z: number): Promise<boolean> {
+    if (!this.sim.currentMap) return false;
+    for (const [dx, dz] of [[0, 0], [3, 0], [-3, 0], [0, 3], [0, -3], [6, 0], [-6, 0], [0, 6], [0, -6], [10, 0], [-10, 0], [0, 10], [0, -10]] as const) {
+      const spot = this.h.debug.debugFindWalkable(this.sim.currentMap, x + dx, z + dz);
+      if (!spot) continue;
+      this.sim.player.x = spot.x; this.sim.player.z = spot.z;
+      this.h.playerGroup.position.set(this.sim.player.x, 0, this.sim.player.z);
+      if (this.h.isOnForageGround(this.sim.player.x, this.sim.player.z)) return true;
+    }
+    return false;
+  }
+
+  autotestForageItemCount(): number {
+    return AUTOTEST_FORAGE_ITEMS.reduce((n, id) => n + this.h.countItem(id), 0);
+  }
+
+  /** Đứng cạnh 1 tủ trong nhà đang ở (ưu tiên tủ lạnh — refill luôn có
+   *  đồ ăn/nước), trả về thông tin để mở lại đúng tủ đó sau khi nhảy ngày. */
+  async autotestGoContainer(): Promise<{ bIdx: number; fIdx: number; label: string; lootKind: string } | null> {
+    const act = this.sim.interiorMgr.getActive();
+    if (!act || !this.sim.currentMap) return null;
+    const furns = act.interior.furniture
+      .map((f, fIdx) => ({ f, fIdx }))
+      .filter(({ f }) => f.container);
+    furns.sort((a, b) => (a.f.kind === 'fridge' ? 0 : 1) - (b.f.kind === 'fridge' ? 0 : 1));
+    for (const { f, fIdx } of furns) {
+      for (const [dx, dz] of [[1.5, 0], [-1.5, 0], [0, 1.5], [0, -1.5], [2, 0], [-2, 0], [0, 2], [0, -2]] as const) {
+        const spot = this.h.debug.debugFindWalkable(this.sim.currentMap, f.x + dx, f.y + dz);
+        if (!spot) continue;
+        // loop11-lootdupe: chỉ nhận điểm đứng NẰM TRONG polygon nhà —
+        // điểm ngoài tường (vẫn < 2.8m tới tủ) thì người chơi thật không
+        // bao giờ đứng được (ra khỏi nhà là interior tắt), và save/load
+        // ở điểm đó cũng không kích hoạt lại interior được.
+        if (this.sim.interiorMgr.findContainingBuilding(this.sim.currentMap, spot.x, spot.z, this.h.nearbyBuildingIds(spot.x, spot.z, 2)) !== act.bIdx) continue;
+        this.sim.player.x = spot.x; this.sim.player.z = spot.z;
+        this.h.playerGroup.position.set(this.sim.player.x, 0, this.sim.player.z);
+        const near = this.h.findNearestIndoorContainer();
+        if (near && near.bIdx === act.bIdx && near.fIdx === fIdx) return near;
+      }
+    }
+    return null;
+  }
+
+  /** loop9-trader-fix BƯỚC 1 — instrumentation (CHỈ test, không sửa
+   *  logic game): chuỗi chẩn đoán trạng thái thương nhân tại thời điểm
+   *  fail, để probe live `autotest=trader` đọc được số liệu thật thay
+   *  vì đoán mò. Ghi vào detail của autotestLog qua atFail (hiện trong
+   *  #autotest-result trên live + console). */
+  private traderDiagString(where: string): string {
+    try {
+      const spot = TRADER_SPOTS[this.h.trader.spotIdx];
+      return `${where} | spotIdx=${this.h.trader.spotIdx} trader.day=${this.h.trader.day} zone=${this.h.state.zoneSlug} spotZone=${spot ? spot.zoneSlug : '?'} anchor=${this.h.traderAnchor ? `(${this.h.traderAnchor.x.toFixed(1)},${this.h.traderAnchor.z.toFixed(1)})` : 'null'} key=${this.h.traderVisualKey || '(trống)'} currentMap=${this.sim.currentMap ? 'có' : 'null'} phase=${this.h.gamePhase} trader=${this.h.trader ? 'có' : 'null'}`;
+    } catch (e) {
+      return `${where} | diag-lỗi: ${e instanceof Error ? e.message : String(e)}`;
+    }
+  }
+
+  /** Đưa người chơi tới cạnh thương nhân hôm nay (đổi quận nếu cần). */
+  async autotestGoTrader(): Promise<boolean> {
+    this.h.trader = ensureTraderForDay(this.h.trader, this.h.state.day);
+    await this.autotestFrames(2);
+    const spot = TRADER_SPOTS[this.h.trader.spotIdx];
+    if (spot.zoneSlug !== this.h.state.zoneSlug) {
+      await this.h.debug.debugTeleportSpawn(spot.zoneSlug, spot.zoneSlug);
+      await this.autotestFrames(3);
+    }
+    this.h.trader = ensureTraderForDay(this.h.trader, this.h.state.day);
+    // loop8-autotestfix: refresh anchor ngay sau khi đổi ngày — debugSetDay
+    // chỉ đổi state.day, không chạy loadZone/tick giờ nên refreshTraderVisual
+    // (chỉ chạy ở 2 chỗ đó) không được gọi; khi điểm mới cùng quận với quận
+    // hiện tại thì không teleport → traderAnchor kẹt ở điểm/ngày cũ (null
+    // nếu điểm cũ ở quận khác) và test fail oan. Trong chơi thật ngày đổi
+    // qua tick giờ tự nhiên nên refresh vẫn chạy — đây là lỗi test, không
+    // phải bug game (cả 4 anchor đã verify có thật trong public/maps/*.json).
+    this.h.refreshTraderVisual();
+    await this.autotestFrames(2);
+    if (!this.h.traderAnchor) return false;
+    await this.autotestTeleport(this.h.state.zoneSlug, this.h.traderAnchor.x + 1.5, this.h.traderAnchor.z, 'thương nhân');
+    await this.autotestFrames(2);
+    return !!this.h.traderAnchor;
+  }
+
+  // --- Các test ---------------------------------------------------------------
+
+  async autotestRadio(): Promise<AutotestOutcome> {
+    this.h.addItem('radio', 1);
+    this.h.addItem('battery', 2);
+    // Bật bằng đúng hàm nút Bật trong túi (useInventoryItem('radio')).
+    this.h.useInventoryItem('radio');
+    if (!this.sim.radio.listening) return atFail('bật radio bằng useInventoryItem nhưng radio.listening vẫn false');
+    const logBefore = this.sim.radio.log.length;
+    // Tua đồng hồ tới mốc phát sóng KẾ TIẾP bằng đúng nhịp tự nhiên.
+    this.h.debug.advanceClockNatural(minutesToNextBroadcastSlot(this.h.state.gameMinutes));
+    await this.autotestFrames(3);
+    if (this.sim.radio.log.length <= logBefore) return atFail(`tua tới mốc phát sóng nhưng log không thêm tin (trước ${logBefore}, sau ${this.sim.radio.log.length})`);
+    this.h.useInventoryItem('radio');
+    return atOk(`đang nghe, log ${logBefore} → ${this.sim.radio.log.length} tin sau khi qua mốc phát sóng`);
+  }
+
+  async autotestEPriority(): Promise<AutotestOutcome> {
+    // Tìm xe gần nhất KHÔNG cần kích điện (xe cần chìa thì E chỉ kích điện).
+    let v = this.h.vehicleMgr.vehicles
+      .filter((vv) => !needsHotwire(vv))
+      .sort((a, b) => Math.hypot(a.x - this.sim.player.x, a.z - this.sim.player.z) - Math.hypot(b.x - this.sim.player.x, b.z - this.sim.player.z))[0];
+    if (!v) {
+      await this.autotestTeleport('hoang-cau', 16, -23, 'Đặng Tiến Đông');
+      v = this.h.vehicleMgr.vehicles.filter((vv) => !needsHotwire(vv))[0];
+    }
+    if (!v) return atFail('không tìm được xe nào (không cần chìa) trong quận để test');
+    // Đặt lửa trại ĐÃ TẮT (fuel 0) cách xe 6m — đủ xa để prompt xe không
+    // lấn lửa khi đứng sát lửa (tầm prompt xe 4,2m), đủ gần để so sánh.
+    let fire: Campfire3D | null = null;
+    for (const [dx, dz] of [[6, 0], [-6, 0], [0, 6], [0, -6], [6, 6], [-6, -6]] as const) {
+      fire = this.h.placeCampfire(v.x + dx, v.z + dz, 0);
+      if (fire) break;
+    }
+    if (!fire) return atFail('không đặt được lửa trại đã tắt cạnh xe');
+    await this.autotestFrames(2);
+    // (a) Đứng sát xe hơn lửa → prompt + E phải là xe.
+    this.sim.player.x = v.x + 1.5; this.sim.player.z = v.z;
+    this.h.playerGroup.position.set(this.sim.player.x, 0, this.sim.player.z);
+    await this.autotestFrames(3);
+    const p1 = this.autotestPrompt();
+    if (!/Sửa xe|Mở cốp|Mở giỏ/.test(p1)) return atFail(`đứng sát xe mà prompt là "${p1}" (mong đợi Sửa xe/Mở cốp)`);
+    this.h.tryInteractE();
+    await this.autotestFrames(2);
+    if (this.h.modalVehicle.style.display !== 'flex') return atFail(`đứng sát xe, bấm E mà menu xe không mở (toast: "${this.autotestLastToast()}")`);
+    this.h.closeAllModals();
+    // (b) Đứng sát lửa tắt hơn xe → prompt + E phải là lửa tắt.
+    this.sim.player.x = fire.x + 1; this.sim.player.z = fire.z;
+    this.h.playerGroup.position.set(this.sim.player.x, 0, this.sim.player.z);
+    await this.autotestFrames(3);
+    const p2 = this.autotestPrompt();
+    if (!/Lửa trại đã tắt/.test(p2)) return atFail(`đứng sát lửa tắt mà prompt là "${p2}" (mong đợi Lửa trại đã tắt)`);
+    this.h.tryInteractE();
+    // Đọc toast NGAY sau khi bấm E: toast chỉ sống 2,45 giây mà 1
+    // frame headless mất ~1,6 giây nên chờ frame xong mới đọc thì
+    // toast đã hết hạn (flake đã gặp dưới load cao).
+    const fireToast = this.autotestLastToast();
+    await this.autotestFrames(2);
+    if (this.h.modalVehicle.style.display === 'flex') { this.h.closeAllModals(); return atFail('đứng sát lửa tắt mà E lại mở menu xe'); }
+    if (!/Lửa đã tắt/.test(fireToast)) return atFail(`đứng sát lửa tắt, bấm E mà không ra toast lửa tắt (toast: "${fireToast}")`);
+    // (c) Có xăng thì E nhóm lại được.
+    this.h.addItem('fuel', 1);
+    this.h.tryInteractE();
+    await this.autotestFrames(2);
+    if (fire.fuel <= 0) return atFail('có xăng, bấm E mà lửa không cháy lại');
+    this.h.campfires.splice(this.h.campfires.indexOf(fire), 1);
+    this.h.refreshCampfireVisuals();
+    return atOk('prompt/handler khớp cả 2 phía; có xăng nhóm lại được');
+  }
+
+  async autotestForage(): Promise<AutotestOutcome> {
+    // Ban ngày, trên bãi cỏ hoang Phố Cổ (điểm đã kiểm mắt: (-18,-22)).
+    this.h.debug.debugSetTime(10);
+    await this.autotestTeleport('pho-co', -18, -22, 'bãi cỏ Phố Cổ');
+    if (!await this.autotestGoForageGround(this.sim.player.x, this.sim.player.z)) return atFail('không tìm được điểm hái lượm gần bãi cỏ Phố Cổ');
+    const before = this.autotestForageItemCount();
+    let found = false;
+    for (let i = 0; i < 6; i++) {
+      tryForageInteract3D(this.h.buildInteractCtx());
+      await this.autotestFrames(2);
+      if (this.autotestForageItemCount() > before) { found = true; break; }
+    }
+    if (!found) return atFail('hái 6 lần ban ngày trên cỏ hoang mà không được món nào (tỉ lệ ~54%/lần)');
+    // Chế bẫy thỏ bằng đúng nút Chế tạo, đặt bẫy, cho mồi giun.
+    this.h.addItem('branch', 2); this.h.addItem('rope', 1); this.h.addItem('worm', 1);
+    if (!await this.autotestCraft('trap_snare')) return atFail('không chế được Bẫy thỏ (đủ 2 cành + 1 dây)');
+    if (this.h.countItem('trap_snare') < 1) return atFail('chế xong mà túi không có Bẫy thỏ');
+    const trapsBefore = this.sim.forageTraps.length;
+    tryTrapInteract3D(this.h.buildInteractCtx());
+    await this.autotestFrames(2);
+    if (this.sim.forageTraps.length !== trapsBefore + 1) return atFail('bấm E mà bẫy không đặt xuống cỏ (có thể ô đất không phải cỏ hoang)');
+    tryTrapInteract3D(this.h.buildInteractCtx());
+    await this.autotestFrames(2);
+    const t = this.sim.forageTraps[this.sim.forageTraps.length - 1];
+    if (t.bait !== 'worm') return atFail(`bẫy đã đặt nhưng không có mồi giun (bait=${t.bait ?? 'không'})`);
+    this.h.toggleModal(this.h.modalCraft, this.h.renderCraftModal);
+    await this.autotestFrames(2);
+    const txt = document.getElementById('craft-list')?.textContent ?? '';
+    this.h.closeAllModals();
+    if (!/Bẫy đã đặt/.test(txt)) return atFail('danh sách bẫy trong [C] không hiện bẫy vừa đặt');
+    return atOk('hái được đồ ban ngày; bẫy thỏ đặt + mồi giun + hiện trong [C]');
+  }
+
+  async autotestBicycle(): Promise<AutotestOutcome> {
+    const bikes = this.h.vehicleMgr.vehicles.filter((v) => v.kind === 'bicycle');
+    if (bikes.length === 0) return atFail('không có xe đạp nào trong quận để test');
+    let lastSpeed = 0;
+    for (const bike of bikes.slice(0, 3)) {
+      await this.autotestTeleport(this.h.state.zoneSlug, bike.x, bike.z, 'xe đạp');
+      this.sim.player.x = bike.x + 1.5; this.sim.player.z = bike.z;
+      this.h.playerGroup.position.set(this.sim.player.x, 0, this.sim.player.z);
+      await this.autotestFrames(2);
+      this.h.toggleVehicle();
+      await this.autotestFrames(2);
+      if (!this.h.drivingVehicle || this.h.drivingVehicle.kind !== 'bicycle') continue;
+      this.h.keys.add('KeyW');
+      await this.autotestSleep(1200);
+      this.h.keys.delete('KeyW');
+      await this.autotestFrames(2);
+      lastSpeed = Math.abs(this.h.drivingVehicle.speed);
+      const badge = this.h.moodlesEl.textContent ?? '';
+      if (lastSpeed > 0.5 && /km\/h/.test(badge)) {
+        // Bug đã biết (đợt 6): đồng hồ đọc tốc độ tức thời nên về 0 ngay
+        // khi nhả W dù xe vẫn lăn (input tap của browser luôn đọc 0).
+        // Fix đo quãng đường/thời gian thực: lăn 1 m/s trong 1s phải đo
+        // được 1 km/h (1 × 1,2 = 1,2 → làm tròn 1), không phải 0.
+        // LƯU Ý làm tròn (loop8-autotestfix): đồng hồ hiển thị số nguyên
+        // km/h theo thiết kế, nên lăn chậm 0,3 m/s (= 0,36 km/h) làm tròn
+        // về 0 là ĐÚNG — test cũ assert bicycleMeasuredKmh(0.3, 1) > 0
+        // nên fail oan, không phải bug game.
+        const slowKmh = bicycleMeasuredKmh(1, 1);
+        this.h.toggleVehicle();
+        if (!(slowKmh > 0)) return atFail('lăn 1 m/s trong 1s mà đồng hồ đo được 0 km/h (đọc tốc độ tức thời)');
+        if (bicycleMeasuredKmh(0.3, 1) !== 0) return atFail('lăn 0,3 m/s (= 0,36 km/h) mà đồng hồ không làm tròn về 0 như thiết kế');
+        return atOk(`đạp 1,2s tốc ${lastSpeed.toFixed(1)} m/s; lăn 1 m/s đo được ${slowKmh.toFixed(1)} km/h (0,3 m/s làm tròn 0 đúng thiết kế)`);
+      }
+      this.h.toggleVehicle();
+    }
+    return atFail(`đạp 3 xe đạp mà tốc độ cao nhất chỉ ${lastSpeed.toFixed(2)} m/s (xe không chạy hoặc đâm tường ngay)`);
+  }
+
+  async autotestBarter(): Promise<AutotestOutcome> {
+    let ni = -1, best = Infinity;
+    this.sim.worldMgr.npcs.forEach((n, i) => {
+      const d = Math.hypot(n.x - this.sim.player.x, n.z - this.sim.player.z);
+      if (d < best) { best = d; ni = i; }
+    });
+    if (ni < 0) return atFail('không có NPC nào trong quận để test');
+    const npc = this.sim.worldMgr.npcs[ni];
+    await this.autotestTeleport(this.h.state.zoneSlug, npc.x + 1.5, npc.z, 'NPC');
+    await this.autotestFrames(2);
+    // Chiêu mộ bằng đúng phím E.
+    this.h.tryInteractE();
+    await this.autotestFrames(2);
+    if (!npc.recruited) return atFail('bấm E cạnh NPC mà không chiêu mộ được');
+    // Mở modal trao đổi bằng đúng phím E.
+    this.h.tryInteractE();
+    await this.autotestFrames(2);
+    if (this.h.modalBarter.style.display !== 'flex') return atFail('bấm E cạnh NPC đã chiêu mộ mà modal trao đổi không mở');
+    if (!/Tin cậy/.test(this.h.modalBarter.textContent ?? '')) { this.h.closeAllModals(); return atFail('modal trao đổi mở nhưng không hiện mức Tin cậy'); }
+    const bs = this.h.npcBarter[ni];
+    if (!bs || bs.stock.length === 0) { this.h.closeAllModals(); return atFail('NPC không có đồ để đổi'); }
+    // Đổi ngang giá: tìm món NPC + số lượng đồ mình sao cho verdict ok.
+    let fair: { npcId: string; myId: string; myQty: number } | null = null;
+    outer: for (const s of bs.stock) {
+      for (const myId of ['canned_food', 'scrap', 'cloth', 'plank', 'fuel', 'water_bottle']) {
+        for (let myQty = 1; myQty <= 10; myQty++) {
+          const v = barterVerdict([{ id: myId, qty: myQty }], [{ id: s.id, qty: 1 }], this.h.barterValueOf);
+          if (v.ok) { fair = { npcId: s.id, myId, myQty }; break outer; }
+        }
+      }
+    }
+    if (!fair) { this.h.closeAllModals(); return atFail('không tìm được combo đổi ngang giá nào với kho NPC hôm nay'); }
+    const trustBefore = bs.trust;
+    const npcQtyBefore = this.h.countItem(fair.npcId);
+    this.h.addItem(fair.myId, fair.myQty);
+    this.h.barterSelPlayer = new Map([[fair.myId, fair.myQty]]);
+    this.h.barterSelNpc = new Map([[fair.npcId, 1]]);
+    this.h.doBarterTrade();
+    await this.autotestFrames(2);
+    if (this.h.countItem(fair.npcId) !== npcQtyBefore + 1) { this.h.closeAllModals(); return atFail(`đổi ngang giá mà không nhận được ${fair.npcId}`); }
+    if (bs.trust < trustBefore + 5) { this.h.closeAllModals(); return atFail(`đổi ngang giá mà trust không tăng (trước ${trustBefore}, sau ${bs.trust})`); }
+    // Đổi lệch >20%: trả rẻ, assert bị chặn (đồ không đổi chủ, số lần ép giá tăng).
+    const unfairAttemptsBefore = bs.unfairAttempts;
+    const cheap = bs.stock.find((s) => s.id !== fair!.npcId) ?? bs.stock[0];
+    let unfairQty = 0;
+    for (let q = 1; q <= 5; q++) {
+      if (!barterVerdict([{ id: 'scrap', qty: 1 }], [{ id: cheap.id, qty: q }], this.h.barterValueOf).ok) { unfairQty = q; break; }
+    }
+    if (unfairQty === 0) { this.h.closeAllModals(); return atFail('không tìm được combo lệch giá để test chặn'); }
+    this.h.addItem('scrap', 1);
+    const scrapBefore = this.h.countItem('scrap');
+    const npcItemBefore = this.h.countItem(cheap.id);
+    this.h.barterSelPlayer = new Map([['scrap', 1]]);
+    this.h.barterSelNpc = new Map([[cheap.id, unfairQty]]);
+    this.h.doBarterTrade();
+    await this.autotestFrames(2);
+    this.h.closeAllModals();
+    if (this.h.countItem(cheap.id) !== npcItemBefore) return atFail('đổi lệch giá mà vẫn nhận được đồ NPC');
+    if (this.h.countItem('scrap') !== scrapBefore) return atFail('đổi lệch giá mà đồ của mình vẫn bị trừ');
+    if (bs.unfairAttempts !== unfairAttemptsBefore + 1) return atFail(`đổi lệch giá mà số lần ép giá không tăng (${unfairAttemptsBefore} → ${bs.unfairAttempts})`);
+    return atOk(`modal hiện + trust ${trustBefore}; đổi ngang giá pass (trust +5), đổi lệch bị chặn (ép giá ${unfairAttemptsBefore} → ${bs.unfairAttempts})`);
+  }
+
+  async autotestLootRespawn(): Promise<AutotestOutcome> {
+    this.h.debug.debugEnterNearestHouse();
+    await this.autotestFrames(3);
+    // Túi khởi đầu 3D nặng 5,0 kg (katana + súng + đạn) nên roll tủ
+    // nặng có thể vượt trần 12 kg và "Lấy tất cả" chừa lại đồ — test
+    // hồi loot cần lấy hết thật nên dọn túi trước (chỉ setup test,
+    // không đổi luật nặng túi của game).
+    this.sim.inv.clear();
+    const c = await this.autotestGoContainer();
+    if (!c) return atFail('vào nhà rồi mà không đứng cạnh được tủ nào');
+    const key = `${this.h.state.zoneSlug}:${c.bIdx}:${c.fIdx}`;
+    // Mở tủ bằng đúng phím E, lấy hết đồ bằng nút "Lấy tất cả" thật.
+    this.h.tryInteractE();
+    await this.autotestFrames(2);
+    if (this.h.modalLoot.style.display !== 'flex') return atFail('bấm E cạnh tủ mà modal loot không mở');
+    const items0 = this.h.containerLootCache.get(key);
+    if (!items0 || items0.length === 0) { this.h.closeAllModals(); return atFail('tủ mở ra đã trống ngay từ đầu (không có đồ để test hồi loot)'); }
+    const n0 = items0.length;
+    document.getElementById('btn-loot-all')!.click();
+    await this.autotestFrames(2);
+    const day0 = this.h.state.day;
+    if (this.h.lootedContainers.get(key) !== day0) { this.h.closeAllModals(); return atFail('lấy hết đồ mà tủ không được đánh dấu đã lục'); }
+    // loop11-lootdupe: save → load lại (đúng đường Tiếp tục từ save).
+    // Ghi save rồi loadZone lại từ save đã parse — tủ đã lục phải vẫn
+    // trống, KHÔNG roll mới (dupe backlog: load lại roll mới). Mô phỏng
+    // cả bước boot sau F5 (loadZone null) rồi mới Continue loadZone(sv).
+    this.h.saveGame(true);
+    await this.autotestFrames(2);
+    const sv = this.h.readSave();
+    if (!sv) { this.h.closeAllModals(); return atFail('lưu xong mà readSave() không đọc được save'); }
+    const svLooted = sv.lootedContainers as [string, number][] | undefined;
+    if (!svLooted || !svLooted.some(([k, d]) => k === key && d === day0)) { this.h.closeAllModals(); return atFail('save không ghi ngày đã lục của tủ (lootedContainers thiếu key)'); }
+    const svLoot = sv.containerLoot as [string, unknown[]][] | undefined;
+    if (svLoot && svLoot.some(([k]) => k === key)) { this.h.closeAllModals(); return atFail('save còn giữ roll của tủ đã lục hết (containerLoot phải trống với tủ này)'); }
+    await this.h.loadZone('hoang-cau', null, false);
+    await this.autotestFrames(2);
+    await this.h.loadZone((sv.state as { zoneSlug: string }).zoneSlug, sv, false);
+    await this.autotestFrames(2);
+    if (this.h.lootedContainers.get(key) !== day0) { this.h.closeAllModals(); return atFail('load lại từ save mà tủ mất dấu đã lục (lootedContainers không còn key)'); }
+    // Mở lại bằng đúng phím E (đường thật, không gọi openLootModal trực
+    // tiếp): trên code cũ interior không kích hoạt lại sau loadZone nên
+    // findNearestIndoorContainer trả null và [E] không mở được modal
+    // loot (fail) — tủ trông như reset sau khi load lại.
+    this.h.tryInteractE();
+    await this.autotestFrames(2);
+    if (this.h.modalLoot.style.display !== 'flex') {
+      const act = this.sim.interiorMgr.getActive();
+      const nearF = this.h.findNearestIndoorContainer();
+      this.h.closeAllModals();
+      return atFail(`load lại từ save mà bấm E cạnh tủ không mở được modal loot (interior chưa kích hoạt lại sau load) [active=${act ? act.bIdx : 'null'} curB=${this.h.state.currentBuilding} wantB=${c.bIdx} nearF=${nearF ? `${nearF.bIdx}:${nearF.fIdx}` : 'null'} prompt=${this.autotestPrompt()}]`);
+    }
+    const itemsAfterLoad = this.h.containerLootCache.get(key);
+    this.h.closeAllModals();
+    if (itemsAfterLoad && itemsAfterLoad.length > 0) return atFail(`load lại từ save mà tủ có ${itemsAfterLoad.length} món mới (dupe: roll lại sau khi đã lục)`);
+    // +6 ngày: vẫn trống (chưa tới 7 ngày).
+    this.h.debug.debugSetDay(day0 + 6);
+    this.h.openLootModal(key, c.label, c.lootKind, c.bIdx, c.fIdx);
+    await this.autotestFrames(2);
+    const items6 = this.h.containerLootCache.get(key);
+    this.h.closeAllModals();
+    if (items6 && items6.length > 0) return atFail('+6 ngày mà tủ đã có loot mới (chưa tới 7 ngày, lẽ ra vẫn trống)');
+    // +7 ngày: có loot mới; tủ lạnh luôn có đồ ăn/nước.
+    this.h.debug.debugSetDay(day0 + 7);
+    this.h.openLootModal(key, c.label, c.lootKind, c.bIdx, c.fIdx);
+    await this.autotestFrames(2);
+    const items7 = this.h.containerLootCache.get(key) ?? [];
+    this.h.closeAllModals();
+    if (items7.length === 0) return atFail('+7 ngày mà tủ vẫn trống (lẽ ra đã hồi loot)');
+    if (c.lootKind === 'fridge') {
+      const hasFood = items7.some((s) => { const it = this.h.items[s.id]; return it && (it.kind === 'food' || it.kind === 'water'); });
+      if (!hasFood) return atFail('tủ lạnh hồi loot mà không có đồ ăn/nước nào');
+    }
+    return atOk(`lục tủ lấy ${n0} món, save/load lại vẫn trống (không dupe), +6 ngày vẫn trống, +7 ngày hồi ${items7.length} món${c.lootKind === 'fridge' ? ' (tủ lạnh có đồ ăn/nước)' : ''}`);
+  }
+
+  async autotestTrader(): Promise<AutotestOutcome> {
+    if (this.h.state.day !== 1) return atFail(`test trader cần ngày 1, đang ngày ${this.h.state.day}`);
+    this.h.trader = ensureTraderForDay(this.h.trader, 1);
+    const spot1 = TRADER_SPOTS[this.h.trader.spotIdx];
+    if (spot1.zoneSlug !== 'ga-hanoi') return atFail(`ngày 1 thương nhân ở ${spot1.zoneSlug}, mong đợi ga-hanoi — ${this.traderDiagString('fail-spot1')}`);
+    // Tìm ngày có huyết thanh (tối đa 6 ngày — ~2/3 ngày có hàng).
+    let serumDay = -1;
+    for (let d = 0; d < 6; d++) {
+      this.h.trader = ensureTraderForDay(this.h.trader, this.h.state.day);
+      if (this.h.trader.stock.some((s) => s.id === 'knox_serum' && s.qty > 0)) { serumDay = this.h.state.day; break; }
+      this.h.debug.debugSetDay(this.h.state.day + 1);
+      await this.autotestGoTrader();
+    }
+    if (serumDay < 0) return atFail('6 ngày liên tiếp thương nhân đều không có huyết thanh');
+    // Đứng cạnh thương nhân, mở modal bằng đúng phím E.
+    if (!await this.autotestGoTrader()) return atFail(`không tới được chỗ thương nhân — ${this.traderDiagString('fail-goTrader')}`);
+    this.h.tryInteractE();
+    await this.autotestFrames(2);
+    if (this.h.modalTrader.style.display !== 'flex') return atFail('bấm E cạnh thương nhân mà modal không mở');
+    // Đổi 10 đồ hộp lấy 1 serum (đúng giá 150 điểm).
+    // loop11-starter: túi khởi đầu giờ nặng 6,25 kg nên 10 đồ hộp
+    // (+6,0 kg = 12,25 kg) vượt trần 12 kg — addItem chặn mất đồ
+    // hộp rồi trade thiếu đồ mà fail. Uống bớt 1 nước trước (người
+    // chơi thật cũng phải ăn/uống/bỏ đồ để lấy chỗ).
+    this.h.removeItem('water_bottle', 1);
+    this.h.addItem('canned_food', 10);
+    const serumBefore = this.h.deep.serum;
+    const cansBefore = this.h.countItem('canned_food');
+    for (const k of Object.keys(this.h.tradeBuy)) delete this.h.tradeBuy[k];
+    for (const k of Object.keys(this.h.tradePay)) delete this.h.tradePay[k];
+    this.h.tradeBuy['knox_serum'] = 1;
+    this.h.tradePay['canned_food'] = 10;
+    this.h.executeTraderTrade();
+    await this.autotestFrames(2);
+    if (this.h.deep.serum !== serumBefore + 1) { this.h.closeAllModals(); return atFail(`đổi 10 đồ hộp mà không nhận được serum (serum ${serumBefore} → ${this.h.deep.serum})`); }
+    if (this.h.countItem('canned_food') !== cansBefore - 10) { this.h.closeAllModals(); return atFail('đổi serum mà số đồ hộp không trừ đúng 10'); }
+    // Trả thiếu: assert bị từ chối (đồ không đổi chủ).
+    const stockNow = this.h.trader.stock.find((s) => s.qty > 0 && s.id !== 'knox_serum') ?? this.h.trader.stock.find((s) => s.qty > 0);
+    if (!stockNow) { this.h.closeAllModals(); return atOk(`ngày ${serumDay} đổi 10 đồ hộp lấy 1 serum pass; kho hết đồ nên không test được trả thiếu`); }
+    let unfairQty = 0;
+    for (let q = 1; q <= 5; q++) {
+      if (!checkTrade([{ id: stockNow.id, qty: q }], [{ id: 'canned_food', qty: 1 }], this.h.trader.stock, this.h.countItem).ok) { unfairQty = q; break; }
+    }
+    if (unfairQty === 0) { this.h.closeAllModals(); return atOk(`ngày ${serumDay} đổi serum pass; không tìm được combo trả thiếu để test`); }
+    this.h.addItem('canned_food', 1);
+    const cansBefore2 = this.h.countItem('canned_food');
+    const itemBefore = this.h.countItem(stockNow.id);
+    for (const k of Object.keys(this.h.tradeBuy)) delete this.h.tradeBuy[k];
+    for (const k of Object.keys(this.h.tradePay)) delete this.h.tradePay[k];
+    this.h.tradeBuy[stockNow.id] = unfairQty;
+    this.h.tradePay['canned_food'] = 1;
+    this.h.executeTraderTrade();
+    await this.autotestFrames(2);
+    this.h.closeAllModals();
+    if (this.h.countItem(stockNow.id) !== itemBefore) return atFail('trả thiếu mà vẫn nhận được đồ thương nhân');
+    if (this.h.countItem('canned_food') !== cansBefore2) return atFail('trả thiếu mà đồ hộp vẫn bị trừ');
+    return atOk(`ngày 1 ở Ga Hà Nội; ngày ${serumDay} đổi 10 đồ hộp lấy 1 serum pass; trả thiếu bị từ chối`);
+  }
+
+  async autotestSupplyDrop(): Promise<AutotestOutcome> {
+    let crate = this.h.dropSupplyCrate();
+    for (let i = 0; i < 3 && !crate; i++) crate = this.h.dropSupplyCrate();
+    if (!crate) return atFail('gọi dropSupplyCrate 3 lần mà không thả được thùng nào');
+    await this.autotestFrames(2);
+    if (!this.h.supplyDrops.some((c) => c.id === crate!.id)) return atFail('thùng thả ra không nằm trong supplyDrops');
+    // Dấu vàng trên map M: mở map rồi lia camera tới thùng (map mặc
+    // định lấy tâm là hồ của quận, thùng rơi cách người chơi tới
+    // 250m nên có thể ngoài khung — người chơi thật cũng lia map để
+    // tìm dấu). Chỉ lia trong test, không đổi tâm mặc định của map.
+    this.h.toggleMapOverview();
+    this.h.cam.targetX = crate.x;
+    this.h.cam.targetZ = crate.z;
+    await this.autotestFrames(3);
+    const dots = [...document.querySelectorAll('#crate-dots .crate-dot')].filter((el) => (el as HTMLElement).style.display !== 'none');
+    this.h.toggleMapOverview();
+    if (dots.length === 0) return atFail('thùng đã thả nhưng map M không hiện dấu vàng nào');
+    // Tới thùng, mở bằng đúng phím E.
+    await this.autotestTeleport(this.h.state.zoneSlug, crate.x + 1.5, crate.z, 'thùng tiếp tế');
+    await this.autotestFrames(2);
+    this.h.tryInteractE();
+    await this.autotestFrames(2);
+    if (this.h.modalLoot.style.display !== 'flex') return atFail('bấm E cạnh thùng mà modal loot không mở');
+    document.getElementById('btn-loot-all')!.click();
+    await this.autotestFrames(2);
+    if (!crate.opened) return atFail('lấy hết đồ mà thùng chưa đánh dấu đã mở');
+    // Mở lại lần 2 phải không được.
+    this.h.tryInteractE();
+    await this.autotestFrames(2);
+    if (this.h.modalLoot.style.display === 'flex') { this.h.closeAllModals(); return atFail('thùng đã mở mà E vẫn mở lại được'); }
+    return atOk('thùng có dấu vàng trên map, lấy được loot, không mở lại được lần 2');
+  }
+
+  async autotestNewGame(): Promise<AutotestOutcome> {
+    // Làm bẩn state bằng đúng các đường chơi thật.
+    this.h.addItem('scrap', 3); this.h.addItem('fuel', 1);
+    if (!await this.autotestCraft('generator')) return atFail('không chế được máy phát để làm bẩn state');
+    if (this.h.fxMgr.generators.length === 0) return atFail('chế máy phát xong mà không thấy máy nào được đặt');
+    // Bẫy + lửa trại trên cỏ hoang Phố Cổ.
+    await this.autotestTeleport('pho-co', -18, -22, 'bãi cỏ Phố Cổ');
+    if (!await this.autotestGoForageGround(this.sim.player.x, this.sim.player.z)) return atFail('không tìm được cỏ hoang để đặt bẫy/lửa');
+    this.h.addItem('branch', 2); this.h.addItem('rope', 1);
+    if (!await this.autotestCraft('trap_snare')) return atFail('không chế được bẫy thỏ');
+    tryTrapInteract3D(this.h.buildInteractCtx());
+    await this.autotestFrames(2);
+    if (this.sim.forageTraps.length === 0) return atFail('không đặt được bẫy trên cỏ hoang');
+    // loop11-starter: túi khởi đầu giờ nặng 6,25 kg (bộ chung 5,0 +
+    // kit unemployed 1,25) nên ván ×4 + xăng ×1 = 5,8 kg sẽ vượt
+    // trần 12 kg (6,25 + 5,8 = 12,05) — addItem chặn mất xăng rồi
+    // chế lửa trại thiếu xăng. Ăn/uống bớt 1 đồ hộp + 1 nước trước
+    // (người chơi thật cũng phải ăn/uống/bỏ đồ để lấy chỗ) rồi mới
+    // lấy vật liệu — startNewCharacterRun reset lại hết nên bước
+    // này không ảnh hưởng assert túi khởi đầu ở dưới.
+    this.h.removeItem('canned_food', 1); this.h.removeItem('water_bottle', 1);
+    this.h.addItem('plank', 4); this.h.addItem('fuel', 1);
+    if (!await this.autotestCraft('campfire')) return atFail('không chế được lửa trại');
+    if (this.h.campfires.length === 0) return atFail('chế lửa trại xong mà không thấy lửa nào');
+    // Vết thương + nhiễm Knox (cắn thật, 100% nhiễm).
+    const hit = addWound3d(this.h.med3d, 'bite', 'torso', this.h.nowAbsMin(), () => 0);
+    if (!hit.knoxInfected) return atFail('không nhiễm được Knox để test reset');
+    // Radio log: bật radio rồi tua tới mốc phát sóng.
+    this.h.addItem('radio', 1); this.h.addItem('battery', 2);
+    this.h.useInventoryItem('radio');
+    this.h.debug.advanceClockNatural(minutesToNextBroadcastSlot(this.h.state.gameMinutes));
+    const logBefore = this.sim.radio.log.length;
+    if (logBefore === 0) return atFail('không tạo được log radio để test reset');
+    // Chơi mới bằng đúng đường reset (startNewCharacterRun).
+    // loop6-newgame-reset: đặt thêm 1 máy phát NGAY TRONG QUẬN HIỆN
+    // TẠI rồi chơi mới luôn (không teleport) — bug cũ là loadZone
+    // snapshot rời-quận hồi sinh máy phát LIVE của quận đang đứng;
+    // đặt máy ở quận khác rồi teleport đi thì snapshot không chạm
+    // được máy đó nên test cũ không bắt được bug.
+    this.h.addItem('scrap', 3); this.h.addItem('fuel', 1);
+    if (!await this.autotestCraft('generator')) return atFail('không chế được máy phát thứ hai để test reset cùng quận');
+    if (this.h.fxMgr.generators.length === 0) return atFail('chế máy phát thứ hai xong mà không thấy máy nào được đặt');
+    await this.h.startNewCharacterRun();
+    await this.autotestFrames(3);
+    const problems: string[] = [];
+    if (this.h.placedGenerators.length > 0 || this.h.fxMgr.generators.length > 0) problems.push('máy phát còn');
+    if (this.sim.forageTraps.length > 0) problems.push('bẫy còn');
+    if (this.h.campfires.length > 0) problems.push('lửa trại còn');
+    if (this.h.med3d.wounds.length > 0) problems.push('vết thương còn');
+    if (this.h.med3d.knox) problems.push('Knox còn');
+    if (this.sim.radio.log.length > 0) problems.push(`radio log còn ${this.sim.radio.log.length} tin`);
+    if (this.sim.radio.listening) problems.push('radio vẫn đang nghe');
+    if (this.h.state.day !== 1) problems.push(`ngày ${this.h.state.day} thay vì 1`);
+    // loop11-starter: túi khởi đầu 3D khớp 2D GĐ82 — bộ chung
+    // UNIVERSAL_START (katana + súng lục + 30 đạn 9mm + đồ hộp +
+    // nước + đèn pin) trên cùng kit nghề. Đồ hộp/nước dùng >= vì kit
+    // nghề có thể cộng thêm (vd chef/unemployed); katana/súng/đèn
+    // pin là đúng 1 (không nghề nào cấp trùng).
+    if (this.h.countItem('katana') !== 1) problems.push(`katana ${this.h.countItem('katana')} thay vì 1`);
+    if (this.h.countItem('pistol') !== 1) problems.push(`súng lục ${this.h.countItem('pistol')} thay vì 1`);
+    if (this.h.countItem('ammo9') < 30) problems.push(`đạn 9mm ${this.h.countItem('ammo9')} thay vì ≥ 30 (15 nạp sẵn + 15 rời)`);
+    if (this.h.countItem('canned_food') < 1) problems.push('thiếu đồ hộp khởi đầu');
+    if (this.h.countItem('water_bottle') < 1) problems.push('thiếu nước khởi đầu');
+    if (this.h.countItem('flashlight') !== 1) problems.push(`đèn pin ${this.h.countItem('flashlight')} thay vì 1`);
+    if (this.h.state.equippedId !== 'katana') problems.push(`đang cầm ${this.h.state.equippedId ?? 'tay không'} thay vì katana`);
+    if (this.h.totalWeight() > this.h.state.maxWeight + 0.01) problems.push(`túi khởi đầu quá nặng ${this.h.totalWeight().toFixed(1)}/${this.h.state.maxWeight.toFixed(1)} kg`);
+    if (problems.length > 0) return atFail(`chơi mới mà state chưa sạch: ${problems.join(', ')}`);
+    return atOk(`đã bẩn state (máy phát/bẫy/lửa/vết thương/Knox/log ${logBefore} tin) rồi chơi mới sạch hết, túi khởi đầu đủ katana + súng lục + 30 đạn 9mm (${this.h.totalWeight().toFixed(1)} kg)`);
+  }
+
+  async autotestDoor(): Promise<AutotestOutcome> {
+    this.h.debug.debugEnterNearestHouse();
+    await this.autotestFrames(3);
+    const act = this.sim.interiorMgr.getActive();
+    if (!act || !this.sim.currentMap) return atFail('không vào được nhà nào');
+    const bIdx = act.bIdx;
+    const door = this.sim.interiorMgr.getDoor(this.sim.currentMap, bIdx);
+    // Đóng cửa, gỡ ván — chỉ còn cửa đóng chặn.
+    this.sim.interiorMgr.openDoors.delete(bIdx);
+    this.sim.interiorMgr.barricades.delete(bIdx);
+    this.sim.interiorMgr.brokenDoors.delete(bIdx);
+    this.h.zombieAi.setDoorPlanks(bIdx, 0);
+    // Người chơi sát cửa phía trong, zombie sát cửa phía ngoài
+    // (pháp tuyến nx/ny của cửa hướng RA NGOÀI nhà).
+    const b = this.sim.currentMap.buildings[bIdx];
+    let insideSpot: { x: number; z: number } | null = null;
+    let outsideSpot: { x: number; z: number } | null = null;
+    for (const depth of [0.6, 0.9, 1.3] as const) {
+      const ix = door.mid.x - door.nx * depth, iz = door.mid.y - door.ny * depth;
+      const ox = door.mid.x + door.nx * depth, oz = door.mid.y + door.ny * depth;
+      if (!insideSpot && pointInPoly(ix, iz, b.poly) && !this.h.isPlayerBlocked(this.sim.currentMap, ix, iz)) insideSpot = { x: ix, z: iz };
+      if (!outsideSpot && !pointInPoly(ox, oz, b.poly) && !this.h.isPlayerBlocked(this.sim.currentMap, ox, oz)) outsideSpot = { x: ox, z: oz };
+    }
+    if (!insideSpot || !outsideSpot) return atFail('không tìm được điểm trong/ngoài cửa để đặt người và zombie');
+    this.sim.player.x = insideSpot.x; this.sim.player.z = insideSpot.z;
+    this.h.playerGroup.position.set(this.sim.player.x, 0, this.sim.player.z);
+    const zb: SimZombie = { x: outsideSpot.x, z: outsideSpot.z, vx: 0, vz: 0, hp: 70, maxHp: 70, speed: 3.0, kind: 'walker', scale: 1.0, alive: true, hitFlash: 0, atkCd: 0, phase: Math.random() * Math.PI * 2 };
+    this.sim.zombies.push(zb);
+    this.sim.zombieIndex.insert(this.sim.zombies.length - 1, zb.x, zb.z); // S3
+    // Tắt god + bật AI zombie: zombie phải tự đi tới cửa và cắn (bị chặn).
+    debugFlags.god = false;
+    debugFlags.freezeZombies = false;
+    const hpBefore = this.h.state.hp;
+    const woundsBefore = this.h.med3d.wounds.length;
+    let minDist = Infinity;
+    const t0 = performance.now();
+    while (performance.now() - t0 < 3500) {
+      await this.autotestFrames(1);
+      minDist = Math.min(minDist, Math.hypot(zb.x - this.sim.player.x, zb.z - this.sim.player.z));
+      if (this.h.state.hp < hpBefore) break;
+    }
+    const hpAfter = this.h.state.hp;
+    const doorStillClosed = !this.sim.interiorMgr.openDoors.has(bIdx) && !this.sim.interiorMgr.brokenDoors.has(bIdx);
+    // Dọn: xóa zombie test, god + đóng băng zombie bật lại.
+    const zi = this.sim.zombies.indexOf(zb);
+    if (zi >= 0) this.sim.zombies.splice(zi, 1);
+    debugFlags.god = true;
+    debugFlags.freezeZombies = true;
+    if (hpAfter < hpBefore) return atFail(`zombie cắn xuyên cửa đóng: máu ${hpBefore} → ${hpAfter} (cửa ${doorStillClosed ? 'vẫn đóng' : 'đã mở/vỡ'})`);
+    if (this.h.med3d.wounds.length > woundsBefore) return atFail('zombie cắn xuyên cửa đóng: có vết thương mới');
+    if (minDist >= 1.2) return atFail(`zombie không tới được tầm cắn (khoảng cách gần nhất ${minDist.toFixed(2)}m) — test chưa kiểm được wiring chặn cắn`);
+    if (!doorStillClosed) return atFail('cửa đã mở/vỡ trong lúc test (zombie đập vỡ cửa trước khi cắn)');
+    return atOk(`zombie tới sát cửa (${minDist.toFixed(2)}m) mà máu không giảm, cửa vẫn đóng`);
+  }
+
+  /** loop12-pillar2: xác zombie lục được [E] → modal → lấy hết thì dọn xác;
+   *  leo cửa sổ kính vỡ (dọn mảnh kính Shift+[E] rồi leo an toàn);
+   *  báo động nhà hú còi kéo zombie trong 60m, [E] tắt ở bảng điều khiển. */
+  async autotestPillar2(): Promise<AutotestOutcome> {
+    if (!this.sim.currentMap) return atFail('không có map');
+    // Dời NPC / thương nhân / quest / escape / xe ra xa để [E] không bị cướp.
+    for (const n of this.sim.worldMgr.npcs) { n.x += 500; n.z += 500; }
+    if (this.h.traderAnchor) { this.h.traderAnchor.x += 500; this.h.traderAnchor.z += 500; }
+    if (this.h.questAnchor) { this.h.questAnchor.x += 500; this.h.questAnchor.z += 500; }
+    if (this.h.escapeAnchor) { this.h.escapeAnchor.x += 500; this.h.escapeAnchor.z += 500; }
+    for (const v of this.h.vehicleMgr.vehicles) { v.x += 500; v.z += 500; }
+    // --- 1) Xác: giết 1 zombie ở điểm đường trống (xa nhà để prompt
+    // không bị cửa/tủ cướp), lục bằng đúng phím E, lấy hết thì dọn xác.
+    let clear: { x: number; z: number } | null = null;
+    for (const r of this.sim.currentMap.roads) {
+      for (let i = 0; i < r.pts.length; i += 2) {
+        const [x, z] = r.pts[i];
+        if (this.h.nearbyBuildingIds(x, z, 2).length === 0 && !insideAnyWater(this.sim.currentMap, x, z)) { clear = { x, z }; break; }
+      }
+      if (clear) break;
+    }
+    if (!clear) return atFail('không tìm được điểm đường trống xa nhà để test xác');
+    const spot = this.h.debug.debugFindWalkable(this.sim.currentMap, clear.x, clear.z) ?? clear;
+    this.sim.player.x = spot.x; this.sim.player.z = spot.z;
+    this.h.playerGroup.position.set(this.sim.player.x, 0, this.sim.player.z);
+    await this.autotestFrames(3);
+    const zb: SimZombie = { x: this.sim.player.x + 2, z: this.sim.player.z, vx: 0, vz: 0, hp: 70, maxHp: 70, speed: 3.0, kind: 'walker', scale: 1.0, alive: true, hitFlash: 0, atkCd: 0, phase: 0 };
+    this.sim.zombies.push(zb);
+    this.sim.zombieIndex.insert(this.sim.zombies.length - 1, zb.x, zb.z); // S3
+    const invBefore = this.sim.inv.stacks.reduce((n, s) => n + s.qty, 0);
+    this.sim.combat.damage(zb, 999, 0, 0);
+    if (this.h.corpses.length !== 1) return atFail(`giết zombie mà không có xác nào (corpses=${this.h.corpses.length})`);
+    const c = this.h.corpses[0];
+    if (c.loot.length === 0) return atFail('xác roll ra 0 món (rollCorpseLoot phải luôn >= 1 stack)');
+    this.sim.player.x = c.x + 1.2; this.sim.player.z = c.z;
+    this.h.playerGroup.position.set(this.sim.player.x, 0, this.sim.player.z);
+    await this.autotestFrames(3);
+    const p0 = this.autotestPrompt();
+    if (!/Lục xác zombie/.test(p0)) return atFail(`đứng sát xác mà prompt là "${p0}" (mong đợi Lục xác zombie)`);
+    this.h.tryInteractE();
+    await this.autotestFrames(2);
+    if (this.h.modalLoot.style.display !== 'flex') return atFail(`bấm E cạnh xác mà modal lục không mở (toast: "${this.autotestLastToast()}")`);
+    if (!/Xác zombie/.test(document.getElementById('loot-title')?.textContent ?? '')) { this.h.closeAllModals(); return atFail('modal lục xác mở nhưng tiêu đề không phải Xác zombie'); }
+    document.getElementById('btn-loot-all')!.click();
+    await this.autotestFrames(2);
+    this.h.closeAllModals();
+    if (this.h.corpses.length > 0) return atFail(`lấy hết đồ mà xác vẫn còn (corpses=${this.h.corpses.length})`);
+    const invAfter = this.sim.inv.stacks.reduce((n, s) => n + s.qty, 0);
+    if (invAfter <= invBefore) return atFail('lấy hết đồ trong xác mà túi không tăng món nào');
+    // --- 2) Cửa sổ: vào nhà gần nhất, giả lập kính vỡ rồi dọn + leo qua.
+    this.h.debug.debugEnterNearestHouse();
+    await this.autotestFrames(3);
+    const act = this.sim.interiorMgr.getActive();
+    if (!act || !this.sim.currentMap) return atFail('không vào được nhà nào để test leo cửa sổ');
+    const bIdx = act.bIdx;
+    const b = this.sim.currentMap.buildings[bIdx];
+    const door = this.sim.interiorMgr.getDoor(this.sim.currentMap, bIdx);
+    this.h.zombieAi.applySmashedWindow(bIdx);
+    // Điểm trong nhà sát tường, xa cửa (> 4m) và xa tủ (< 3m thì [E] bị tủ cướp).
+    let climbSpot: { x: number; z: number } | null = null;
+    for (let i = 0; i < b.poly.length && !climbSpot; i++) {
+      const [ax, ay] = b.poly[i];
+      const [bx, by] = b.poly[(i + 1) % b.poly.length];
+      const mx = (ax + bx) / 2, mz = (ay + by) / 2;
+      const pt = closestBoundaryPoint(b.poly, mx, mz);
+      for (const depth of [0.8, 1.2] as const) {
+        const ix = pt.x - pt.nx * depth, iz = pt.z - pt.nz * depth;
+        if (!pointInPoly(ix, iz, b.poly) || this.h.isPlayerBlocked(this.sim.currentMap, ix, iz)) continue;
+        if (Math.hypot(ix - door.mid.x, iz - door.mid.y) < 4) continue;
+        if (act.interior.furniture.some((f) => f.container && Math.hypot(f.x - ix, f.y - iz) < 3)) continue;
+        climbSpot = { x: ix, z: iz };
+        break;
+      }
+    }
+    if (!climbSpot) return atFail('không tìm được điểm sát tường trong nhà để test leo cửa sổ');
+    this.sim.player.x = climbSpot.x; this.sim.player.z = climbSpot.z;
+    this.h.playerGroup.position.set(this.sim.player.x, 0, this.sim.player.z);
+    await this.autotestFrames(3);
+    const p1 = this.autotestPrompt();
+    if (!/Leo qua cửa sổ/.test(p1)) return atFail(`đứng sát cửa sổ vỡ kính mà prompt là "${p1}" (mong đợi Leo qua cửa sổ)`);
+    // Shift+[E] dọn mảnh kính (5 phút game), rồi [E] leo qua an toàn.
+    const woundsBefore = this.h.med3d.wounds.length;
+    this.h.keys.add('ShiftLeft');
+    this.h.tryInteractE();
+    this.h.keys.delete('ShiftLeft');
+    await this.autotestFrames(2);
+    if (!this.h.clearedShardsLive.has(bIdx)) return atFail('Shift+[E] mà mảnh kính chưa được dọn (this.h.clearedShardsLive thiếu bIdx)');
+    const insideBefore = pointInPoly(this.sim.player.x, this.sim.player.z, b.poly);
+    this.h.tryInteractE();
+    await this.autotestFrames(2);
+    const insideAfter = pointInPoly(this.sim.player.x, this.sim.player.z, b.poly);
+    if (insideBefore === insideAfter) return atFail(`bấm E leo cửa sổ mà vẫn ${insideAfter ? 'trong' : 'ngoài'} nhà (toast: "${this.autotestLastToast()}")`);
+    if (this.h.med3d.wounds.length > woundsBefore) return atFail('leo qua kính ĐÃ dọn mà vẫn bị cứa tay');
+    // --- 3) Báo động: tìm nhà có báo động, hú còi, kiểm kéo zombie + tắt.
+    let alarmBIdx = -1;
+    for (let i = 0; i < this.sim.currentMap.buildings.length; i++) {
+      if (houseHasAlarm(this.h.state.zoneSlug, i, this.sim.currentMap.buildings[i])) { alarmBIdx = i; break; }
+    }
+    if (alarmBIdx < 0) return atFail('không tìm được nhà nào có báo động trong quận');
+    const ab = this.sim.currentMap.buildings[alarmBIdx];
+    const acx = (ab.poly[0][0] + ab.poly[2][0]) / 2, acz = (ab.poly[0][1] + ab.poly[2][1]) / 2;
+    const zb2: SimZombie = { x: acx + 30, z: acz, vx: 0, vz: 0, hp: 70, maxHp: 70, speed: 3.0, kind: 'walker', scale: 1.0, alive: true, hitFlash: 0, atkCd: 0, phase: 0 };
+    this.sim.zombies.push(zb2);
+    this.sim.zombieIndex.insert(this.sim.zombies.length - 1, zb2.x, zb2.z); // S3
+    this.h.maybeTriggerHouseAlarm(alarmBIdx, acx, acz, 'test');
+    if (!ringingAlarmForHouse(this.h.houseAlarms, this.h.state.zoneSlug, alarmBIdx, this.h.nowAbsMin())) return atFail('kích báo động mà nhà không hú (hash/tỉ lệ sai?)');
+    const pulled = this.h.zombieAi.lastAlerted;
+    if (pulled <= 0) return atFail('còi hú mà không kéo được zombie nào trong 60m (emitNoise trả 0)');
+    // Tìm điểm trong nhà đó mà prompt hiện Tắt báo động rồi bấm [E].
+    let silenced = false;
+    outer: for (let gx = -6; gx <= 6; gx += 2) {
+      for (let gz = -6; gz <= 6; gz += 2) {
+        const s2 = this.h.debug.debugFindWalkable(this.sim.currentMap, acx + gx, acz + gz);
+        if (!s2 || !pointInPoly(s2.x, s2.z, ab.poly)) continue;
+        this.sim.player.x = s2.x; this.sim.player.z = s2.z;
+        this.h.playerGroup.position.set(this.sim.player.x, 0, this.sim.player.z);
+        await this.autotestFrames(2);
+        if (/Tắt báo động/.test(this.autotestPrompt())) {
+          this.h.tryInteractE();
+          await this.autotestFrames(2);
+          silenced = true;
+          break outer;
+        }
+      }
+    }
+    if (!silenced) return atFail('không tìm được điểm trong nhà có báo động mà prompt hiện Tắt báo động');
+    if (ringingAlarmForHouse(this.h.houseAlarms, this.h.state.zoneSlug, alarmBIdx, this.h.nowAbsMin())) return atFail('bấm E tắt báo động mà còi vẫn hú');
+    return atOk(`xác ${c.role} lục được ${invAfter - invBefore} món rồi dọn xác; leo cửa sổ kính vỡ sau khi dọn mảnh kính, không cứa tay; báo động nhà hú kéo ${pulled} zombie trong 60m rồi tắt bằng [E]`);
+  }
+
+  /** loop10-dog: thuần hóa bằng Thịt tươi [E] → đi theo → modal túi
+   *  4 kg → sủa báo zombie → theo qua đổi quận → đói 0 bỏ đi. */
+  async autotestDog(): Promise<AutotestOutcome> {
+    // loop11-starter: túi khởi đầu giờ nặng 6,25 kg nên KHÔNG nhét
+    // 1 lần 20 Thịt tươi (+10,0 kg = 16,25 kg) được nữa — addItem
+    // chặn cả lô rồi chó không có gì để ăn. Lấy theo mẻ nhỏ (5 con
+    // một lần, vừa đủ 1 vòng thuần) và châm thêm khi hết, như người
+    // chơi thật mang thịt theo từng ít một.
+    this.h.addItem('raw_meat', 5);
+    this.h.addItem('canned_food', 2);
+    // Dời NPC / thương nhân / người nhờ giúp ra xa để [E] không bị
+    // cướp (prompt + handler ưu tiên trader/quest/escape/NPC trước chó).
+    for (const n of this.sim.worldMgr.npcs) { n.x += 500; n.z += 500; }
+    if (this.h.traderAnchor) { this.h.traderAnchor.x += 500; this.h.traderAnchor.z += 500; }
+    if (this.h.questAnchor) { this.h.questAnchor.x += 500; this.h.questAnchor.z += 500; }
+    if (this.h.escapeAnchor) { this.h.escapeAnchor.x += 500; this.h.escapeAnchor.z += 500; }
+    const d = this.sim.dogs.find((dd) => !dd.tamed && dd.alive && (dd.zone ?? this.h.state.zoneSlug) === this.h.state.zoneSlug);
+    if (!d) return atFail('không có chó hoang nào trong quận để test (ensureDogsForZone phải spawn 2/quận)');
+    await this.autotestTeleport(this.h.state.zoneSlug, d.x + 1.5, d.z, 'chó hoang');
+    await this.autotestFrames(3);
+    const p0 = this.autotestPrompt();
+    if (!/thuần hóa|Chó hoang/.test(p0)) return atFail(`đứng sát chó hoang mà prompt là "${p0}" (mong đợi thuần hóa)`);
+    // Cho ăn bằng đúng phím E cho tới khi thuần (tối đa 12 lần: 1
+    // vòng 4 lần là 99% thuần, vòng 2 gần như chắc chắn).
+    let feeds = 0;
+    while (!d.tamed && feeds < 12) {
+      if (this.h.countItem('raw_meat') < 1) this.h.addItem('raw_meat', 5);
+      this.h.tryInteractE();
+      await this.autotestFrames(2);
+      feeds++;
+    }
+    if (!d.tamed) return atFail(`cho ăn ${feeds} lần Thịt tươi mà chó vẫn chưa thuần (tỉ lệ 30/50/70/90% mỗi vòng 4 lần)`);
+    // Đi theo: dịch người chơi đi 25m, chó phải chạy tới gần. Headless
+    // SwiftShader chỉ ~1 fps nên không chờ wall-clock được (5 giây
+    // wall = vài frame, mỗi frame dt chặn ở 0,05): lái đúng hàm
+    // tickDogs mà animate() gọi. Chó đi thẳng + trượt dọc tường (không
+    // pathfinding) nên 25m qua phố có nhà chắn cần nhiều hơn 6 giây
+    // game: lái tới 30 giây, dừng sớm khi đã tới gần (mỗi bước
+    // tickDogs là toán thuần, rẻ).
+    const px0 = this.sim.player.x + 25, pz0 = this.sim.player.z;
+    const spot = this.h.debug.debugFindWalkable(this.sim.currentMap!, px0, pz0) ?? { x: px0, z: pz0 };
+    this.sim.player.x = spot.x; this.sim.player.z = spot.z;
+    this.h.playerGroup.position.set(this.sim.player.x, 0, this.sim.player.z);
+    const distBefore = Math.hypot(d.x - this.sim.player.x, d.z - this.sim.player.z);
+    let distAfter = distBefore;
+    for (let i = 0; i < 600; i++) {
+      this.h.worldSim.tickDogs(0.05, i * 0.05);
+      distAfter = Math.hypot(d.x - this.sim.player.x, d.z - this.sim.player.z);
+      if (distAfter < 8) break;
+    }
+    await this.autotestFrames(2);
+    if (distAfter >= 8) return atFail(`chó thuần không đi theo (cách ${distBefore.toFixed(1)}m → ${distAfter.toFixed(1)}m sau 30 giây game, mong đợi < 8m)`);
+    // Modal chó + túi 4 kg: gửi 1 đồ hộp rồi lấy lại.
+    await this.autotestTeleport(this.h.state.zoneSlug, d.x + 1.5, d.z, 'chó thuần');
+    this.h.tryInteractE();
+    await this.autotestFrames(2);
+    if (this.h.modalDog.style.display !== 'flex') return atFail(`bấm E cạnh chó thuần mà modal chó không mở (toast: "${this.autotestLastToast()}")`);
+    if (!/Máu 40\/40/.test(this.h.modalDog.textContent ?? '')) { this.h.closeAllModals(); return atFail('modal chó mở nhưng không hiện Máu 40/40'); }
+    const giveBtn = document.querySelector('button[data-dog-give="canned_food"]') as HTMLButtonElement | null;
+    if (!giveBtn) { this.h.closeAllModals(); return atFail('modal chó không có nút Gửi cho Đồ hộp'); }
+    const cannedBefore = this.h.countItem('canned_food');
+    giveBtn.click();
+    await this.autotestFrames(2);
+    if (!d.bag.some((st) => st.id === 'canned_food')) { this.h.closeAllModals(); return atFail('bấm Gửi mà túi chó không có Đồ hộp'); }
+    if (this.h.countItem('canned_food') !== cannedBefore - 1) { this.h.closeAllModals(); return atFail('gửi đồ cho chó mà túi bạn không trừ Đồ hộp'); }
+    const takeBtn = document.querySelector('button[data-dog-take="canned_food"]') as HTMLButtonElement | null;
+    if (!takeBtn) { this.h.closeAllModals(); return atFail('modal chó không có nút Lấy cho Đồ hộp'); }
+    takeBtn.click();
+    await this.autotestFrames(2);
+    if (d.bag.some((st) => st.id === 'canned_food')) { this.h.closeAllModals(); return atFail('bấm Lấy mà túi chó vẫn còn Đồ hộp'); }
+    if (this.h.countItem('canned_food') !== cannedBefore) { this.h.closeAllModals(); return atFail('lấy đồ khỏi túi chó mà túi bạn không nhận lại Đồ hộp'); }
+    this.h.closeAllModals();
+    // Sủa: đứng cạnh chó rồi đặt 1 zombie cách chó 5m (trong 18m),
+    // chó phải sủa 1 lần (teleport TRƯỚC khi đặt zombie — teleport
+    // có thể load lại zone và xóa zombie test). Toast chỉ sống
+    // 2,45 giây mà 1 frame headless mất ~1,6 giây nên không chờ
+    // frame: lái đúng hàm tickDogs mà animate() gọi rồi đọc toast ngay.
+    await this.autotestTeleport(this.h.state.zoneSlug, d.x + 1.5, d.z, 'chó thuần');
+    const zb: SimZombie = { x: d.x + 5, z: d.z, vx: 0, vz: 0, hp: 70, maxHp: 70, speed: 3.0, kind: 'walker', scale: 1.0, alive: true, hitFlash: 0, atkCd: 0, phase: Math.random() * Math.PI * 2 };
+    this.sim.zombies.push(zb);
+    this.sim.zombieIndex.insert(this.sim.zombies.length - 1, zb.x, zb.z); // S3
+    this.h.worldSim.tickDogs(0.05, 0);
+    const barked = /sủa/.test(this.autotestLastToast());
+    const zi = this.sim.zombies.indexOf(zb);
+    if (zi >= 0) this.sim.zombies.splice(zi, 1);
+    if (!barked) return atFail(`zombie trong 5m mà chó không sủa (toast: "${this.autotestLastToast()}")`);
+    // Theo qua đổi quận: teleport sang quận khác, chó thuần phải đi cùng.
+    await this.h.debug.debugTeleportSpawn('pho-co', 'Phố Cổ');
+    await this.autotestFrames(3);
+    if (d.zone !== 'pho-co') return atFail(`đổi quận mà chó thuần không đi theo (zone=${d.zone})`);
+    if (Math.hypot(d.x - this.sim.player.x, d.z - this.sim.player.z) > 10) return atFail(`chó thuần sang quận mới mà không ở cạnh người chơi (${Math.hypot(d.x - this.sim.player.x, d.z - this.sim.player.z).toFixed(1)}m)`);
+    // Đói: tua 13 giờ game (đói 100 − 8×13 < 0) → chó bỏ đi thành hoang.
+    // Đọc toast NGAY sau khi tua (toast chỉ sống 2,45 giây, frame
+    // headless chậm hơn thế nhiều).
+    d.hunger = 100;
+    this.h.debug.advanceClockNatural(13 * 60);
+    const leaveToast = this.autotestLastToast();
+    await this.autotestFrames(3);
+    if (d.tamed) return atFail('tua 13 giờ game (đói 100 − 104) mà chó thuần vẫn chưa bỏ đi');
+    if (!/bỏ đi vì đói/.test(leaveToast) && !this.sim.dogs.includes(d)) return atFail(`chó bỏ đi mà không có toast báo (toast: "${leaveToast}")`);
+    return atOk(`thuần sau ${feeds} lần cho ăn, đi theo (${distBefore.toFixed(1)}m → ${distAfter.toFixed(1)}m), túi 4 kg gửi/lấy đúng, sủa báo zombie, theo qua Phố Cổ, đói 0 bỏ đi`);
+  }
+
+  /** Pillar A1: rig khớp + zombie 3 phần + lén lút [Ctrl] (toggle).
+   *  Dùng đúng hàm thật: toggleSneak, moveSpeed3d, zombieAi.step,
+   *  performAttack (katana khởi đầu). */
+  async autotestStealth(): Promise<AutotestOutcome> {
+    const approx = (a: number, b: number): boolean => Math.abs(a - b) < 1e-9;
+    // 1) Số liệu pin trong STEALTH3D.
+    if (!approx(STEALTH3D.speedMult, 0.56)) return atFail(`STEALTH3D.speedMult = ${STEALTH3D.speedMult}, mong đợi 0.56`);
+    if (!approx(STEALTH3D.sightMult, 0.55)) return atFail(`STEALTH3D.sightMult = ${STEALTH3D.sightMult}, mong đợi 0.55`);
+    if (!approx(STEALTH3D.backstabMult, 1.6)) return atFail(`STEALTH3D.backstabMult = ${STEALTH3D.backstabMult}, mong đợi 1.6`);
+    if (footstepNoiseRadius3d(8, true) !== 3) return atFail(`bước chân lén ồn ${footstepNoiseRadius3d(8, true)}m, mong đợi 3m`);
+    if (footstepNoiseRadius3d(8, false) !== 8) return atFail(`bước chân thường ồn ${footstepNoiseRadius3d(8, false)}m, mong đợi 8m`);
+    if (!approx(sightRange3d(false, true), 15.4)) return atFail(`tầm nhìn ngày khi lén ${sightRange3d(false, true)}m, mong đợi 15.4m`);
+    if (!approx(sightRange3d(false, false), 28)) return atFail(`tầm nhìn ngày thường ${sightRange3d(false, false)}m, mong đợi 28m`);
+    // 2) Tốc độ: đi 7.8 → lén 4.368, chạy 13.
+    if (!approx(moveSpeed3d({ sneaking: true, sprinting: false, runnerTrait: false }), 7.8 * 0.56)) return atFail(`tốc lén ${moveSpeed3d({ sneaking: true, sprinting: false, runnerTrait: false })} m/s, mong đợi ${7.8 * 0.56}`);
+    if (!approx(moveSpeed3d({ sneaking: false, sprinting: false, runnerTrait: false }), 7.8)) return atFail('tốc đi thường không còn 7.8 m/s');
+    if (!approx(moveSpeed3d({ sneaking: false, sprinting: true, runnerTrait: false }), 13)) return atFail('tốc chạy không còn 13 m/s');
+    // 3) Rig player có khớp + vũ khí trên tay (katana khởi đầu).
+    if (!this.h.playerRig.armL || !this.h.playerRig.armR || !this.h.playerRig.legL || !this.h.playerRig.legR || !this.h.playerRig.head || !this.h.playerRig.weapon) return atFail('playerRig thiếu khớp (tay/chân/đầu/vũ khí)');
+    if (this.h.playerGroup.children.length < 2) return atFail('playerGroup không còn rig + vòng vàng');
+    this.h.updatePlayerRig(0.05, false, false);
+    if (this.h.state.equippedId !== 'katana') return atFail(`đang cầm ${this.h.state.equippedId ?? 'tay không'} thay vì katana khởi đầu`);
+    if (this.h.playerRig.weapon.children.length === 0) return atFail('katana khởi đầu mà tay phải không có mesh vũ khí');
+    // 4) Zombie 3 phần trong scene, đúng 256 slot mỗi mesh.
+    if (!this.h.scene.children.includes(this.h.zombieHeadMesh) || !this.h.scene.children.includes(this.h.zombieBodyMesh) || !this.h.scene.children.includes(this.h.zombieArmsMesh)) return atFail('thiếu 1 trong 3 mesh zombie (đầu/thân/tay) trong scene');
+    if (this.h.zombieHeadMesh.count !== 256 || this.h.zombieBodyMesh.count !== 256 || this.h.zombieArmsMesh.count !== 256) return atFail(`số slot zombie: đầu ${this.h.zombieHeadMesh.count} / thân ${this.h.zombieBodyMesh.count} / tay ${this.h.zombieArmsMesh.count}, mong đợi 256 mỗi mesh`);
+    // 5) Toggle lén lút [Ctrl] + HUD báo trạng thái.
+    if (this.h.sneaking) return atFail('mới vào game mà sneaking đã true');
+    this.h.toggleSneak();
+    if (!this.h.sneaking) return atFail('toggleSneak() mà sneaking vẫn false');
+    if (!this.h.hudWeapon.textContent.includes('Lén lút')) return atFail('đang lén mà HUD vũ khí không hiện "Lén lút"');
+    this.h.toggleSneak();
+    if (this.h.sneaking) return atFail('toggleSneak() lần 2 mà sneaking vẫn true (phải là toggle)');
+    // 6) Tầm nhìn: zombie cách 20m, mặt hướng về người chơi (slot 0
+    // mới reset có hướng mặt +X — đặt zombie ở phía −X của người chơi
+    // để người chơi nằm đúng trong nón nhìn 120°). Ban ngày tầm nhìn
+    // thường 28m (thấy) nhưng lén chỉ 15.4m (không thấy).
+    if (this.h.timeMode !== 'day') return atFail(`test tầm nhìn cần ban ngày, đang là ${this.h.timeMode}`);
+    this.h.debug.debugClearZombies();
+    await this.autotestFrames(2);
+    const zb: SimZombie = { x: this.sim.player.x - 20, z: this.sim.player.z, vx: 0, vz: 0, hp: 70, maxHp: 70, speed: 3.0, kind: 'walker', scale: 1.0, alive: true, hitFlash: 0, atkCd: 0, phase: 0 };
+    this.sim.zombies.push(zb);
+    this.sim.zombieIndex.insert(this.sim.zombies.length - 1, zb.x, zb.z); // S3
+    const aiWorld = (sneak: boolean) => ({
+      playerX: this.sim.player.x, playerZ: this.sim.player.z, night: false, bleeding: false,
+      playerMoving: false, playerRunning: false, playerSneaking: sneak,
+      playerInVehicle: false, hearingMult: 1,
+      isBlocked: (x: number, z: number): boolean => this.h.isZombieBlocked(this.sim.currentMap!, x, z),
+      doorNear: (x: number, z: number) => this.h.zombieDoorNear(this.sim.currentMap!, x, z),
+      doorPlanks: (bIdx: number): number => this.sim.interiorMgr.barricades.get(bIdx) ?? 0,
+      windowPlanks: (bIdx: number): number => this.sim.interiorMgr.windowBarricades.get(bIdx) ?? 0,
+      doorPos: (bIdx: number) => this.h.zombieDoorPos(this.sim.currentMap!, bIdx),
+      wallTarget: (x: number, z: number) => this.h.zombieWallTarget(this.sim.currentMap!, x, z),
+    });
+    const rSneak = this.h.zombieAi.step(0, zb, 0.05, aiWorld(true), this.sim.zombies);
+    if (rSneak.state === 'chase') { this.sim.zombies.splice(this.sim.zombies.indexOf(zb), 1); return atFail('zombie cách 20m vẫn đuổi khi người chơi lén (tầm nhìn lén phải là 15.4m)'); }
+    const rSeen = this.h.zombieAi.step(0, zb, 0.05, aiWorld(false), this.sim.zombies);
+    if (rSeen.state !== 'chase') { this.sim.zombies.splice(this.sim.zombies.indexOf(zb), 1); return atFail(`zombie cách 20m không đuổi khi người chơi đứng thẳng (state=${rSeen.state}, mong đợi chase — tầm nhìn thường 28m)`); }
+    this.sim.zombies.splice(this.sim.zombies.indexOf(zb), 1);
+    // 7) Đánh lén sau lưng ×1.6 qua đúng performAttack (katana 70).
+    // Người chơi quay yaw 0 (hướng +Z); zombie đứng trước mặt (+Z),
+    // mặt quay +Z (quay lưng về người chơi) → sau lưng.
+    this.sim.player.yaw = 0;
+    this.h.playerGroup.rotation.y = 0;
+    const zb2: SimZombie = { x: this.sim.player.x, z: this.sim.player.z + 2.0, vx: 0, vz: 1, hp: 300, maxHp: 300, speed: 3.0, kind: 'walker', scale: 1.0, alive: true, hitFlash: 0, atkCd: 0, phase: 0 };
+    this.sim.zombies.push(zb2);
+    this.sim.zombieIndex.insert(this.sim.zombies.length - 1, zb2.x, zb2.z); // S3
+    this.h.state.atkCd = 0; this.h.state.stamina = 100;
+    this.sim.combat.attack(false);
+    await this.autotestFrames(2);
+    const backDmg = 300 - zb2.hp;
+    if (backDmg !== Math.round(70 * 1.6)) { this.sim.zombies.splice(this.sim.zombies.indexOf(zb2), 1); return atFail(`đánh sau lưng gây ${backDmg} dmg, mong đợi ${Math.round(70 * 1.6)} (katana 70 ×1.6)`); }
+    // Mặt đối mặt → không nhân hệ số. (Đặt lại yaw ngay trước đòn:
+    // animate() ở camMode follow xoay player.yaw theo chuột mỗi frame
+    // nên yaw đã lệch sau autotestFrames ở trên.)
+    zb2.hp = 300; zb2.x = this.sim.player.x; zb2.z = this.sim.player.z + 2.0; zb2.vx = 0; zb2.vz = -1;
+    this.sim.player.yaw = 0; this.h.playerGroup.rotation.y = 0;
+    this.h.state.atkCd = 0; this.h.state.stamina = 100;
+    this.sim.combat.attack(false);
+    await this.autotestFrames(2);
+    const frontDmg = 300 - zb2.hp;
+    this.sim.zombies.splice(this.sim.zombies.indexOf(zb2), 1);
+    if (frontDmg !== 70) return atFail(`đánh mặt đối mặt gây ${frontDmg} dmg, mong đợi 70 (không ×1.6)`);
+    return atOk('rig đủ khớp + katana trên tay, zombie 3 mesh ×256 slot, tốc lén 4.37 m/s, tầm nhìn lén 15.4m (20m không thấy, đứng thẳng thấy), đánh sau lưng 112 dmg / mặt đối mặt 70 dmg');
+  }
+
+  /** S9: zombie x5 — meta-population 900 con: giết trừ meta đúng cell,
+   *  đi xa dematerialize (meta không đổi), quay lại materialize lại
+   *  đúng số, tier AI theo khoảng cách, siege vẫn đủ quân. */
+  async autotestZombiepop(): Promise<AutotestOutcome> {
+    if (!this.h.zombiePop) return atFail('không có zombiePop sau fresh start');
+    if (this.h.zombiePop.liveCap !== 250) return atFail(`liveCap ${this.h.zombiePop.liveCap}, mong đợi 250`);
+    if (this.h.maxZombies !== 256) return atFail(`MAX_ZOMBIES ${this.h.maxZombies}, mong đợi 256 slot`);
+    const total0 = totalZombies(this.h.zombiePop);
+    if (total0 !== this.h.zombiePop.worldTarget) return atFail(`tổng meta ${total0} khác worldTarget ${this.h.zombiePop.worldTarget}`);
+    if (this.h.zombiePop.worldTarget !== 900) return atFail(`worldTarget ${this.h.zombiePop.worldTarget}, mong đợi 900 ở normal`);
+    // Fresh start xóa hết zombie (debugClearZombies trong
+    // autotestFreshStart) — gọi tick thật để materialize zombie gần
+    // người chơi từ meta, như game chạy (mỗi tick tối đa 10 con).
+    // Cần >10 con để sau khi giết 10 vẫn còn con sống cho bước 2.
+    for (let t = 0; t < 4 && this.sim.zombies.filter((z) => z?.alive && z.fromMeta).length < 15; t++) this.sim.zombieSim.tickPop();
+    // 1) Giết 10 con gần nhất (fromMeta) → meta giảm đúng 10, đúng cell gốc.
+    const near = this.sim.zombies.filter((z) => z?.alive && z.fromMeta)
+      .sort((a, b) => Math.hypot(a.x - this.sim.player.x, a.z - this.sim.player.z) - Math.hypot(b.x - this.sim.player.x, b.z - this.sim.player.z))
+      .slice(0, 10);
+    if (near.length < 10) return atFail(`chỉ có ${near.length} zombie fromMeta sống, cần 10`);
+    const victims = new Map<string, number>();
+    for (const zb of near) victims.set(zb.metaCell!, (victims.get(zb.metaCell!) ?? 0) + 1);
+    const beforeCells = new Map<string, number>();
+    for (const k of victims.keys()) beforeCells.set(k, this.h.zombiePop.meta.get(k)!.count);
+    for (const zb of near) this.sim.combat.damage(zb, 999, 0, 0);
+    if (totalZombies(this.h.zombiePop) !== total0 - 10) return atFail(`giết 10 mà tổng meta ${totalZombies(this.h.zombiePop)}, mong đợi ${total0 - 10}`);
+    for (const [k, n] of victims) {
+      if (this.h.zombiePop.meta.get(k)!.count !== beforeCells.get(k)! - n) return atFail(`cell ${k} giảm sai sau khi giết ${n} con`);
+    }
+    // 2) Dematerialize: đưa 1 con sống (cell còn ≥2 con) ra xa 400m,
+    // tick → gỡ khỏi mảng, meta không đổi.
+    const far1 = this.sim.zombies.find((z) => z?.alive && z.fromMeta && !z.siege && (this.h.zombiePop!.meta.get(z.metaCell!)?.count ?? 0) >= 2);
+    if (!far1) return atFail('không còn zombie fromMeta sống ở cell còn ≥2 con để test dematerialize');
+    const homeKey = far1.metaCell!;
+    const totalBeforeTick = totalZombies(this.h.zombiePop);
+    far1.x = this.sim.player.x + 400; far1.z = this.sim.player.z;
+    this.sim.zombieIndex.update(this.sim.zombies.indexOf(far1), far1.x, far1.z);
+    this.sim.zombieSim.tickPop();
+    if (this.sim.zombies.includes(far1)) return atFail('zombie ở xa 400m mà tick không dematerialize');
+    if (totalZombies(this.h.zombiePop) !== totalBeforeTick) return atFail(`dematerialize làm tổng meta đổi ${totalBeforeTick} → ${totalZombies(this.h.zombiePop)} (phải giữ nguyên)`);
+    // 3) Đi xa rồi quay lại: ra xa 800m + tick → không còn con nào
+    // từ cell gốc; về đúng cell gốc + tick → materialize lại từ cell đó.
+    const px0 = this.sim.player.x, pz0 = this.sim.player.z;
+    this.sim.player.x = px0 + 800; this.sim.player.z = pz0;
+    this.sim.zombieSim.tickPop();
+    if (this.sim.zombies.some((z) => z?.alive && z.fromMeta && z.metaCell === homeKey)) return atFail(`đi xa 800m mà vẫn còn zombie live từ cell ${homeKey}`);
+    const [, homeCxCz] = homeKey.split(':');
+    const [hcx, hcz] = homeCxCz.split(',').map(Number);
+    this.sim.player.x = (hcx + 0.5) * 300; this.sim.player.z = (hcz + 0.5) * 300;
+    this.sim.zombieSim.tickPop();
+    if (!this.sim.zombies.some((z) => z?.alive && z.fromMeta && z.metaCell === homeKey)) return atFail(`quay lại cell ${homeKey} mà không materialize lại zombie nào`);
+    this.sim.player.x = px0; this.sim.player.z = pz0;
+    // 4) Tier gating thuần: ngưỡng + nhịp step.
+    if (zombieTierFor(30) !== 0 || zombieTierFor(80) !== 1 || zombieTierFor(200) !== 2 || zombieTierFor(400) !== 3) return atFail('zombieTierFor sai ngưỡng 40/120/300');
+    let t1 = 0; for (let f = 0; f < 4; f++) if (shouldStepTier(1, f, 0)) t1++;
+    if (t1 !== 1) return atFail(`tier 1 step ${t1}/4 frame, mong đợi đúng 1`);
+    let t2 = 0; for (let f = 0; f < 60; f++) if (shouldStepTier(2, f, 0)) t2++;
+    if (t2 !== 1) return atFail(`tier 2 step ${t2}/60 frame, mong đợi đúng 1`);
+    // Tier 2 đứng yên giữa 2 lần step: đặt zombie ở 200m, tìm cửa sổ
+    // 2 frame không step, assert không nhúc nhích.
+    const zb2: SimZombie = { x: this.sim.player.x + 200, z: this.sim.player.z, vx: 0, vz: 0, hp: 70, maxHp: 70, speed: 3.0, kind: 'walker', scale: 1.0, alive: true, hitFlash: 0, atkCd: 0, phase: 0 };
+    this.sim.zombies.push(zb2);
+    const slot2 = this.sim.zombies.length - 1;
+    this.sim.zombieIndex.insert(slot2, zb2.x, zb2.z);
+    for (let tries = 0; tries < 70; tries++) {
+      if (!shouldStepTier(2, this.h.aiFrameNo, slot2) && !shouldStepTier(2, this.h.aiFrameNo + 1, slot2)) break;
+      await this.autotestFrames(1);
+      if (tries === 69) { this.sim.zombies.splice(this.sim.zombies.indexOf(zb2), 1); return atFail('không tìm được cửa sổ 2 frame không step cho tier 2'); }
+    }
+    const x0 = zb2.x, z0 = zb2.z;
+    await this.autotestFrames(2);
+    this.sim.zombies.splice(this.sim.zombies.indexOf(zb2), 1);
+    if (zb2.x !== x0 || zb2.z !== z0) return atFail(`zombie tier 2 (200m) nhúc nhích sau 2 frame (${x0},${z0}) → (${zb2.x},${zb2.z})`);
+    // 5) Siege vẫn kéo đủ quân (bầy sự kiện, không đếm trong meta).
+    const siegeBefore = totalZombies(this.h.zombiePop);
+    const n = this.sim.zombieSim.spawnSiegeHorde();
+    if (n <= 0) return atFail('spawnSiegeHorde() không spawn được quân nào');
+    if (totalZombies(this.h.zombiePop) !== siegeBefore) return atFail('siege làm tổng meta đổi (bầy sự kiện không được đếm trong meta)');
+    return atOk(`meta 900 con (live cap 250, slot 256): giết 10 trừ đúng meta, xa 400m dematerialize, quay lại materialize lại, tier 0/1/2 đúng nhịp, siege spawn ${n} quân`);
+  }
+
+  /** loop10-autosave: tick định kỳ ghi đúng state hiện tại + không giật,
+   *  đổi quận được lưu, ẩn tab lưu ngay, load lại từ save qua đúng
+   *  đường Tiếp tục khôi phục vị trí/túi/ngày, chết + chơi mới không
+   *  hồi sinh save cũ. */
+  async autotestAutosave(): Promise<AutotestOutcome> {
+    // 1) Tick định kỳ: gọi đúng hàm của setInterval (không chờ 20s thật).
+    this.h.addItem('canned_food', 2);
+    const x0 = this.sim.player.x, z0 = this.sim.player.z;
+    this.h.autosaveTick();
+    await this.autotestFrames(2);
+    const sv1 = this.h.readSave();
+    if (!sv1) return atFail('autosaveTick xong mà không có save trong localStorage');
+    if (Math.abs(Number(sv1.x) - x0) > 0.01 || Math.abs(Number(sv1.z) - z0) > 0.01) return atFail(`save ghi sai vị trí: (${sv1.x}, ${sv1.z}) thay vì (${x0.toFixed(2)}, ${z0.toFixed(2)})`);
+    const st1 = sv1.state as { zoneSlug?: string; day?: number };
+    if (st1.day !== this.h.state.day) return atFail(`save ghi sai ngày: ${st1.day} thay vì ${this.h.state.day}`);
+    if (st1.zoneSlug !== this.h.state.zoneSlug) return atFail(`save ghi sai quận: ${st1.zoneSlug} thay vì ${this.h.state.zoneSlug}`);
+    const inv1 = (sv1.inventory as { id: string; qty: number }[]) ?? [];
+    const foodSaved = inv1.find((s) => s.id === 'canned_food')?.qty ?? 0;
+    if (foodSaved < 2) return atFail(`save thiếu đồ hộp vừa nhặt: ${foodSaved} thay vì >= 2`);
+    // 2) Không giật: ghi save phải dưới ngưỡng (đo thật ở saveGame).
+    if (this.h.lastSaveStats.bytes <= 0) return atFail('không đo được kích thước save');
+    if (this.h.lastSaveStats.ms > this.h.autosave.maxWriteMs) return atFail(`ghi save mất ${this.h.lastSaveStats.ms}ms (> ${this.h.autosave.maxWriteMs}ms — gây giật, phải hạ chu kỳ/tách save)`);
+    // 3) Đổi quận: teleport sang Phố Cổ rồi autosave — save mang quận mới.
+    await this.autotestTeleport('pho-co', 0, 0, 'Phố Cổ');
+    this.h.autosaveTick();
+    const sv2 = this.h.readSave();
+    if (!sv2) return atFail('đổi quận rồi autosave mà mất save');
+    if ((sv2.state as { zoneSlug?: string }).zoneSlug !== 'pho-co') return atFail(`đổi quận rồi mà save vẫn ở quận cũ: ${(sv2.state as { zoneSlug?: string }).zoneSlug}`);
+    // 4) Ẩn tab: đổi state rồi gọi đúng handler ẩn tab — save cập nhật ngay.
+    this.h.addItem('bandage', 1);
+    this.h.autosaveOnTabHidden();
+    const sv3 = this.h.readSave();
+    const inv3 = (sv3?.inventory as { id: string; qty: number }[]) ?? [];
+    const bandageSaved = inv3.find((s) => s.id === 'bandage')?.qty ?? 0;
+    if (bandageSaved < 1) return atFail('handler ẩn tab không lưu băng gạc vừa nhặt');
+    // 5) Chỉ báo HUD: sau lần ghi phải hiện giờ thật, không còn --:--.
+    if (this.h.hudSave.textContent.includes('--:--')) return atFail('HUD vẫn hiện 💾 --:-- sau khi autosave đã ghi');
+    // 6) Vòng save → load qua đúng đường Tiếp tục: làm bẩn live state
+    // rồi loadZone(slug, sv) — vị trí + túi + ngày phải về đúng save.
+    const sv = this.h.readSave();
+    if (!sv) return atFail('mất save trước bước load lại');
+    const sx = Number(sv.x), sz = Number(sv.z);
+    const svDay = (sv.state as { day?: number }).day;
+    this.sim.player.x += 50; this.sim.player.z += 50;
+    this.h.removeItem('canned_food', 2);
+    if (this.h.countItem('canned_food') >= foodSaved) return atFail('không xóa được đồ hộp để test load lại');
+    await this.h.loadZone((sv.state as { zoneSlug: string }).zoneSlug, sv, false);
+    this.h.enterPlayingPhase();
+    await this.autotestFrames(3);
+    if (Math.abs(this.sim.player.x - sx) > 0.01 || Math.abs(this.sim.player.z - sz) > 0.01) return atFail(`load lại sai vị trí: (${this.sim.player.x.toFixed(2)}, ${this.sim.player.z.toFixed(2)}) thay vì save (${sx}, ${sz})`);
+    if (this.h.countItem('canned_food') !== foodSaved) return atFail(`load lại sai đồ hộp: ${this.h.countItem('canned_food')} thay vì ${foodSaved} trong save`);
+    if (this.h.state.day !== svDay) return atFail(`load lại sai ngày: ${this.h.state.day} thay vì ${svDay} trong save`);
+    // 7) Chết: save bị xóa và autosave không ghi lại (state.dead chặn).
+    this.h.triggerGameOver('test autosave');
+    this.h.autosaveTick();
+    if (this.h.readSave() !== null || localStorage.getItem(this.h.saveKey) !== null) return atFail('chết rồi mà autosave ghi lại save');
+    // 8) Chơi mới: save của nhân vật cũ không hồi lại (đồng thời dọn
+    // state.dead để test sau chạy tiếp). Lưu ý: tick interval 20s có
+    // thể chạy trong lúc startNewCharacterRun đang loadZone nên save
+    // lúc này có thể đã là save của nhân vật MỚI — assert đúng là
+    // túi của nhân vật mới (đồ hộp/băng về lại mức khởi đầu), không
+    // phải key vắng tuyệt đối.
+    await this.h.startNewCharacterRun();
+    await this.autotestFrames(3);
+    const svNew = this.h.readSave();
+    if (svNew) {
+      const invN = (svNew.inventory as { id: string; qty: number }[]) ?? [];
+      const foodN = invN.find((s) => s.id === 'canned_food')?.qty ?? 0;
+      const bandN = invN.find((s) => s.id === 'bandage')?.qty ?? 0;
+      if (foodN >= foodSaved || bandN >= bandageSaved) return atFail(`chơi mới mà save còn túi nhân vật cũ: đồ hộp ${foodN} (cũ ${foodSaved}), băng ${bandN} (cũ ${bandageSaved})`);
+    }
+    // 9) Cờ zoneLoading: tick rơi vào giữa loadZone không được ghi save
+    // dở dang — giả lập bằng tay (bật cờ → nhặt thêm đồ → tick →
+    // save không đổi; tắt cờ → tick → save cập nhật).
+    this.h.autosaveTick();
+    const svBase = this.h.readSave();
+    const foodBase = (svBase?.inventory as { id: string; qty: number }[] | undefined)?.find((s) => s.id === 'canned_food')?.qty ?? 0;
+    this.h.zoneLoading = true;
+    this.h.addItem('canned_food', 5);
+    this.h.autosaveTick();
+    const svMid = this.h.readSave();
+    const foodMid = (svMid?.inventory as { id: string; qty: number }[] | undefined)?.find((s) => s.id === 'canned_food')?.qty ?? 0;
+    this.h.zoneLoading = false;
+    if (foodMid !== foodBase) return atFail(`tick giữa loadZone vẫn ghi save (đồ hộp ${foodBase} → ${foodMid}, phải giữ nguyên)`);
+    this.h.autosaveTick();
+    const svEnd = this.h.readSave();
+    const foodEnd = (svEnd?.inventory as { id: string; qty: number }[] | undefined)?.find((s) => s.id === 'canned_food')?.qty ?? 0;
+    if (foodEnd !== foodBase + 5) return atFail(`tắt cờ rồi tick mà save không cập nhật (đồ hộp ${foodEnd}, mong đợi ${foodBase + 5})`);
+    // M5: đo saveGame thật — tổng ms/bytes + phần zombieMeta riêng, ghi
+    // thẳng vào kết quả (formatAutotestLine nuốt detail khi PASS nên
+    // atOk bên dưới không hiện số). Chỉ đo, không đổi logic save.
+    const zmBytes = JSON.stringify((this.h.readSave() as Record<string, unknown> | null)?.zombieMeta ?? []).length;
+    this.autotestResultEl().textContent += `M5 save: ${this.h.lastSaveStats.ms}ms/${(this.h.lastSaveStats.bytes / 1024).toFixed(1)}KB, zombieMeta ${(zmBytes / 1024).toFixed(1)}KB\n`;
+    return atOk(`tick ghi đúng vị trí/ngày/túi, ghi ${this.h.lastSaveStats.ms}ms/${(this.h.lastSaveStats.bytes / 1024).toFixed(0)}KB, đổi quận + ẩn tab đều lưu, load lại đúng, chết/chơi mới không hồi save, tick giữa loadZone bị chặn`);
+  }
+
+  /** PILLAR B1 — Kiến trúc Hà Nội 2026: bảng màu / ban công / mái hiên /
+   * parapet / mái dốc / bồn nước / HVAC có mặt trong scene + ACES đang
+   * bật + stucco texture trên building mesh, không vượt trần draw call. */
+  async autotestCity(): Promise<AutotestOutcome> {
+    if (!this.sim.currentMap || !this.h.cityResult) return atFail('chưa load xong map/scene');
+    await this.autotestFrames(3);
+    const plan = planCityDetails(this.sim.currentMap);
+    if (plan.balconies.length < 100) return atFail(`ban công chỉ ${plan.balconies.length} (< 100)`);
+    if (plan.awnings.length < 100) return atFail(`mái hiên chỉ ${plan.awnings.length} (< 100)`);
+    if (plan.signs.length < 100) return atFail(`biển hiệu chỉ ${plan.signs.length} (< 100)`);
+    if (plan.parapets.length < 200) return atFail(`parapet chỉ ${plan.parapets.length} (< 200)`);
+    if (plan.slopedRoofs.length < 100) return atFail(`mái dốc chỉ ${plan.slopedRoofs.length} (< 100)`);
+    if (plan.roofBoxes.length < 100) return atFail(`khối mái chỉ ${plan.roofBoxes.length} (< 100)`);
+    const tanks = plan.roofBoxes.filter((b) => b.kind === 'tank').length;
+    const hvacs = plan.roofBoxes.filter((b) => b.kind === 'hvac').length;
+    if (tanks < 50) return atFail(`bồn nước chỉ ${tanks} (< 50)`);
+    if (hvacs < 50) return atFail(`HVAC chỉ ${hvacs} (< 50)`);
+    // ACES đang bật.
+    if (this.h.renderer.toneMapping !== THREE.ACESFilmicToneMapping) return atFail(`toneMapping không phải ACES (đang ${this.h.renderer.toneMapping})`);
+    // Bảng màu (loop12-eyefix): tường giữ sắc ấm, không gần trắng nữa —
+    // mix cũ (giữ 15% màu gốc) làm mặt tiền ra xám nhợt (#b8b8b6);
+    // nay tường giữ 95% nên phải sáng (max ≥ 0.8) mà vẫn ấm (R−B ≥ 0.1).
+    const { wall } = buildingColors3D(this.sim.currentMap.buildings[0], 0);
+    if (Math.max(...wall) < 0.8 || wall[0] - wall[2] < 0.1) return atFail(`tường nhà đầu tiên không sáng/ấm (${wall.map((c) => c.toFixed(2)).join(',')})`);
+    // Stucco texture trên building mesh + ngân sách draw call.
+    const candidates: THREE.Mesh[] = [];
+    this.h.cityResult.group.traverse((o) => {
+      const mm = o as THREE.Mesh;
+      if (mm.isMesh && mm.material && (mm.material as THREE.MeshLambertMaterial).isMeshLambertMaterial) candidates.push(mm);
+    });
+    candidates.sort((a, b) => b.geometry.attributes.position.count - a.geometry.attributes.position.count);
+    const bldMesh = candidates[0] ?? null;
+    if (!bldMesh) return atFail('không tìm thấy building mesh trong scene');
+    const mat = bldMesh.material as THREE.MeshLambertMaterial;
+    if (!mat.map) return atFail('building mesh thiếu stucco texture (material.map null)');
+    if (!bldMesh.geometry.attributes.uv) return atFail('building mesh thiếu uv attribute cho stucco');
+    if (this.h.cityResult.stats.drawCallsEst > 21) return atFail(`drawCallsEst ${this.h.cityResult.stats.drawCallsEst} > 21`);
+    return atOk(`ban công ${plan.balconies.length}, mái hiên ${plan.awnings.length}, biển ${plan.signs.length}, parapet ${plan.parapets.length}, mái dốc ${plan.slopedRoofs.length}, khối mái ${plan.roofBoxes.length} (bồn ${tanks}, HVAC ${hvacs}), ACES bật, stucco có map, tris=${this.h.cityResult.stats.triangles} drawCalls=${this.h.cityResult.stats.drawCallsEst}`);
+  }
+  // B2 streets: lòng đường thụt + bó vỉa 17cm + lan can hồ + phượng đỏ +
+  // cột đèn — đọc số đo thật từ plan + mesh trong scene (không assert
+  // bằng mắt). Chạy ở Hồ Hoàng Cầu (fresh start) nên hồ lớn luôn có.
+  async autotestStreets(): Promise<AutotestOutcome> {
+    const map = this.sim.currentMap;
+    if (!map) return atFail('không có map đang load');
+    if (!this.h.cityResult) return atFail('không có cityResult (chưa buildCity3D)');
+    const plan = planStreetDetails(map);
+    // 1) Lòng đường đã thụt đúng ROAD_DROP so với mặt đường cũ.
+    if (Math.abs(plan.roadY.major - (0.16 - ROAD_DROP)) > 1e-9) return atFail(`mặt đường lớn y=${plan.roadY.major}, mong đợi ${0.16 - ROAD_DROP}`);
+    if (Math.abs(plan.roadY.minor - (0.13 - ROAD_DROP)) > 1e-9) return atFail(`mặt đường thường y=${plan.roadY.minor}, mong đợi ${0.13 - ROAD_DROP}`);
+    if (Math.abs(plan.roadY.path - (0.10 - ROAD_DROP)) > 1e-9) return atFail(`mặt lối đi y=${plan.roadY.path}, mong đợi ${0.10 - ROAD_DROP}`);
+    if (plan.curbs.length < 100) return atFail(`chỉ có ${plan.curbs.length} dải bó vỉa (< 100)`);
+    if (!plan.curbs.every((c) => Math.abs((c.topY - c.roadY) - CURB_H) < 1e-9)) return atFail('có dải bó vỉa cao khác 17cm tính từ mặt đường');
+    // 2) Trong scene: mesh đường có đỉnh tối đa đúng 0.115 (đường lớn cũ
+    // 0.16 phải biến mất), mesh bó vỉa có đỉnh >= 0.255 (đường thường
+    // 0.085 + 0.17), mesh đồ đường phố có mặt.
+    let roadMesh: THREE.Mesh | null = null;
+    let curbMesh: THREE.Mesh | null = null;
+    let streetMesh: THREE.Mesh | null = null;
+    this.h.cityResult.group.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      if (mesh.name === 'b2-road') roadMesh = mesh;
+      if (mesh.name === 'b2-curb') curbMesh = mesh;
+      if (mesh.name === 'b2-streetprops') streetMesh = mesh;
+    });
+    if (!roadMesh) return atFail('không tìm thấy mesh đường (b2-road) trong scene');
+    if (!curbMesh) return atFail('không tìm thấy mesh bó vỉa (b2-curb) trong scene');
+    if (!streetMesh) return atFail('không tìm thấy mesh đồ đường phố (b2-streetprops) trong scene');
+    // TS không thấy phép gán trong closure traverse nên phải giữ lại
+    // vào biến cục bộ (không thì roadMesh/curbMesh bị narrow thành never).
+    const rm: THREE.Mesh = roadMesh;
+    const cm: THREE.Mesh = curbMesh;
+    const sm: THREE.Mesh = streetMesh;
+    const maxY = (mesh: THREE.Mesh): number => {
+      const pos = (mesh.geometry.getAttribute('position') as THREE.BufferAttribute).array as Float32Array;
+      let m = -Infinity;
+      for (let i = 1; i < pos.length; i += 3) if (pos[i] > m) m = pos[i];
+      return m;
+    };
+    const roadMaxY = maxY(rm);
+    if (roadMaxY > 0.12) return atFail(`mesh đường vẫn có đỉnh y=${roadMaxY.toFixed(3)} (> 0.12 — lòng đường chưa thụt)`);
+    const curbMaxY = maxY(cm);
+    if (curbMaxY < 0.25) return atFail(`mesh bó vỉa cao nhất y=${curbMaxY.toFixed(3)} (< 0.25 — thiếu bó vỉa 17cm)`);
+    const streetVerts = (sm.geometry.getAttribute('position') as THREE.BufferAttribute).count;
+    if (streetVerts <= 0) return atFail('mesh đồ đường phố rỗng (thiếu lan can / đèn / ghế)');
+    // 3) Lan can hồ / phượng đỏ / cột đèn trong plan.
+    if (plan.railings.length < 20) return atFail(`chỉ có ${plan.railings.length} đoạn lan can hồ (< 20)`);
+    if (plan.crosswalks.length < 5) return atFail(`chỉ có ${plan.crosswalks.length} vạch sang đường (< 5)`);
+    const city = planCityDetails(map);
+    const lakeTrees = city.trees.filter((t) => t.source === 'lake');
+    const redTrees = lakeTrees.filter((t) => t.color === PHOENIX_RED).length;
+    if (lakeTrees.length < 5) return atFail(`chỉ có ${lakeTrees.length} cây ven hồ (< 5)`);
+    if (redTrees === 0) return atFail('không có cây phượng đỏ nào ven hồ');
+    const lamps = plan.props.filter((p) => p.kind === 'lamp').length;
+    const benches = plan.props.filter((p) => p.kind === 'bench').length;
+    const bins = plan.props.filter((p) => p.kind === 'bin').length;
+    const cabinets = plan.props.filter((p) => p.kind === 'cabinet').length;
+    const barriers = plan.props.filter((p) => p.kind === 'barrier').length;
+    if (lamps < 10) return atFail(`chỉ có ${lamps} cột đèn (< 10)`);
+    if (benches < 3) return atFail(`chỉ có ${benches} ghế đá (< 3)`);
+    if (bins < 1) return atFail('không có thùng rác nào');
+    if (cabinets < 1) return atFail('không có tủ điện nào');
+    // 4) Ngân sách draw call: B2 chỉ được +1 (trần 21).
+    if (this.h.cityResult.stats.drawCallsEst > 21) return atFail(`drawCallsEst ${this.h.cityResult.stats.drawCallsEst} > 21`);
+    return atOk(`đường thụt ${ROAD_DROP}m (lớn ${plan.roadY.major}/thường ${plan.roadY.minor}/lối ${plan.roadY.path}), bó vỉa ${plan.curbs.length} dải cao 17cm (đỉnh mesh ${curbMaxY.toFixed(2)}), lan can ${plan.railings.length} đoạn, vạch ${plan.crosswalks.length}, phượng đỏ ${redTrees}/${lakeTrees.length} cây hồ, đèn ${lamps} / ghế ${benches} / thùng ${bins} / tủ ${cabinets} / rào ${barriers}, drawCalls ${this.h.cityResult.stats.drawCallsEst}`);
+  }
+
+  // loop12-lights: đèn đường phát sáng thật ban đêm + vũng nước mưa —
+  // đọc số thật từ plan + mesh trong scene (không assert bằng mắt).
+  // Chạy ở Hồ Hoàng Cầu (fresh start) nên hồ lớn luôn có để gộp vũng.
+  async autotestLights(): Promise<AutotestOutcome> {
+    const map = this.sim.currentMap;
+    if (!map) return atFail('không có map đang load');
+    if (!this.h.cityResult) return atFail('không có cityResult (chưa buildCity3D)');
+    const plan = planStreetDetails(map);
+    const lamps = plan.props.filter((p) => p.kind === 'lamp').length;
+    if (lamps < 10) return atFail(`chỉ có ${lamps} cột đèn (< 10)`);
+    const puddles = planPuddles(map);
+    if (puddles.length < 8) return atFail(`chỉ có ${puddles.length} vũng nước (< 8)`);
+    // 1) Lit mesh: cửa sổ sáng + glow đèn gộp chung, đúng số đỉnh
+    // (cửa sổ 6 đỉnh/cái + mỗi cột đèn 42 đỉnh: nón 12 + vệt 24 + quầng 6).
+    let litMesh: THREE.Mesh | null = null;
+    this.h.cityResult.group.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (mesh.isMesh && mesh.material && (mesh.material as THREE.MeshBasicMaterial).isMeshBasicMaterial && (mesh.material as THREE.MeshBasicMaterial).transparent) litMesh = mesh;
+    });
+    if (!litMesh) return atFail('không tìm thấy lit mesh trong scene');
+    const lm: THREE.Mesh = litMesh;
+    const city = planCityDetails(map);
+    const expectVerts = city.litWindows.length * 6 + lamps * 42;
+    const litVerts = (lm.geometry.getAttribute('position') as THREE.BufferAttribute).count;
+    if (litVerts !== expectVerts) return atFail(`lit mesh có ${litVerts} đỉnh, mong đợi ${expectVerts} (cửa sổ ${city.litWindows.length * 6} + đèn ${lamps * 42})`);
+    // 2) Ban đêm đèn sáng (opacity >= 0.9), ban ngày tắt hẳn.
+    this.h.applySkyLighting('night');
+    await this.autotestFrames(2);
+    if (!lm.visible || (lm.material as THREE.MeshBasicMaterial).opacity < 0.9) return atFail(`ban đêm mà lit mesh không sáng (visible=${lm.visible}, opacity=${(lm.material as THREE.MeshBasicMaterial).opacity})`);
+    this.h.applySkyLighting('day');
+    await this.autotestFrames(2);
+    if (lm.visible) return atFail('ban ngày mà lit mesh vẫn hiện (đèn phải tắt hẳn)');
+    // 3) Vũng: máy trạng thái thuần (đầy sau 90' mưa, khô sau 6h tạnh).
+    if (updatePuddleWetness(0, true, 90) !== 1) return atFail('90 phút mưa phải đầy vũng (wet=1)');
+    if (updatePuddleWetness(0, true, 45) !== 0.5) return atFail('45 phút mưa phải nửa vũng (wet=0.5)');
+    if (updatePuddleWetness(1, false, 6 * 60) !== 0) return atFail('6 giờ sau tạnh phải khô hẳn (wet=0)');
+    // 4) Mesh vũng: gộp vào mesh nước đầu tiên (tên lights-puddlewater),
+    // shader nước clone có uniform uWet + attribute aPuddle. Đi qua đúng
+    // đường thật: bật mưa rồi tua đồng hồ tự nhiên (advanceClockNatural)
+    // — tick game tự đầy/khô vũng, không set tay rồi đọc trong cùng
+    // frame (tick animate sẽ áp lại puddleWet ngay frame sau).
+    let puddleMesh: THREE.Mesh | null = null;
+    this.h.cityResult.group.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (mesh.isMesh && mesh.name === 'lights-puddlewater') puddleMesh = mesh;
+    });
+    if (!puddleMesh) return atFail('không tìm thấy mesh vũng nước (lights-puddlewater) trong scene');
+    const pm: THREE.Mesh = puddleMesh;
+    const pMat = pm.material as THREE.ShaderMaterial;
+    if (!pMat.uniforms || !pMat.uniforms.uWet) return atFail('mesh vũng thiếu uniform uWet (không phải shader nước clone)');
+    if (!pm.geometry.getAttribute('aPuddle')) return atFail('mesh vũng thiếu attribute aPuddle');
+    // Setter thuần (đọc ngay trong cùng frame, trước khi tick áp lại).
+    this.h.cityResult.setPuddleWetness(1);
+    if (pMat.uniforms.uWet.value !== 1) return atFail(`setPuddleWetness(1) mà uWet=${pMat.uniforms.uWet.value}`);
+    if (this.h.cityResult.getPuddleWetness() !== 1) return atFail('getPuddleWetness sau khi đầy phải là 1');
+    this.h.cityResult.setPuddleWetness(0);
+    if (pMat.uniforms.uWet.value !== 0) return atFail(`setPuddleWetness(0) mà uWet=${pMat.uniforms.uWet.value}`);
+    // Đường thật: mưa 90 phút game -> đầy; tạnh 6 giờ game -> khô.
+    this.h.fxMgr.setRaining(true);
+    this.h.debug.advanceClockNatural(90);
+    await this.autotestFrames(2);
+    if (this.h.cityResult.getPuddleWetness() !== 1) return atFail(`mưa 90' mà vũng chỉ ${this.h.cityResult.getPuddleWetness()} (mong đợi 1)`);
+    if (pMat.uniforms.uWet.value !== 1) return atFail(`mưa 90' mà uWet=${pMat.uniforms.uWet.value} (mong đợi 1)`);
+    this.h.fxMgr.setRaining(false);
+    this.h.debug.advanceClockNatural(6 * 60);
+    await this.autotestFrames(2);
+    if (this.h.cityResult.getPuddleWetness() !== 0) return atFail(`tạnh 6h mà vũng vẫn ${this.h.cityResult.getPuddleWetness()} (mong đợi 0)`);
+    if (pMat.uniforms.uWet.value !== 0) return atFail(`tạnh 6h mà uWet=${pMat.uniforms.uWet.value} (mong đợi 0)`);
+    // 5) Ngân sách draw call: loop12-lights không được thêm draw call nào.
+    if (this.h.cityResult.stats.drawCallsEst > 21) return atFail(`drawCallsEst ${this.h.cityResult.stats.drawCallsEst} > 21`);
+    // Khôi phục ánh sáng theo giờ hiện tại (test đã đổi day/night).
+    this.h.applySkyLighting(this.h.debug.debugModeForHour(Math.floor(this.h.state.gameMinutes / 60)));
+    return atOk(`đèn ${lamps} cột (nón sáng + vệt r=2.2m + quầng đầu đèn, 42 verts/cột, chỉ sáng ban đêm), vũng ${puddles.length}/quận (đầy sau 90' mưa, khô sau 6h tạnh, shader nước phản chiếu, gộp vào mesh hồ), drawCalls ${this.h.cityResult.stats.drawCallsEst}`);
+  }
+
+  // --- Runner -----------------------------------------------------------------
+
+  /** PILLAR A4: nhà nhiều tầng — [E] cầu thang lên tầng (y = tầng ×
+   *  3.2, HUD Tầng X/Y) → PgUp/PgDn đổi tầng → zombie tầng trệt
+   *  không cắn được người tầng trên → tủ tầng trên key `:f1` +
+   *  bonus đồ hiếm (ép bằng Math.random stub) → save/load giữ tầng. */
+  async autotestMultifloor(): Promise<AutotestOutcome> {
+    if (!this.sim.currentMap) return atFail('không có map');
+    // 1) Tìm nhà 3 tầng có cầu thang (ưu tiên), không thì 2 tầng.
+    let target: { bIdx: number; maxFloors: number } | null = null;
+    for (let i = 0; i < this.sim.currentMap.buildings.length; i++) {
+      const fc = buildingFloorCount3D(this.sim.currentMap.buildings[i]);
+      if (fc < 2) continue;
+      if (!this.sim.interiorMgr.getStairwell(this.sim.currentMap, i)) continue;
+      if (!target || fc > target.maxFloors) target = { bIdx: i, maxFloors: fc };
+      if (fc === 3) break;
+    }
+    if (!target) return atFail('không tìm được nhà 2-3 tầng có cầu thang ở Hoàng Cầu');
+    const bIdx = target.bIdx;
+    const maxFloors = target.maxFloors;
+    const door = this.sim.interiorMgr.getDoor(this.sim.currentMap, bIdx);
+    // Dời NPC / thương nhân / người nhờ giúp ra xa để [E] không bị
+    // cướp (như autotestDog — prompt + handler ưu tiên họ trước nhà).
+    for (const n of this.sim.worldMgr.npcs) { n.x += 500; n.z += 500; }
+    if (this.h.traderAnchor) { this.h.traderAnchor.x += 500; this.h.traderAnchor.z += 500; }
+    if (this.h.questAnchor) { this.h.questAnchor.x += 500; this.h.questAnchor.z += 500; }
+    if (this.h.escapeAnchor) { this.h.escapeAnchor.x += 500; this.h.escapeAnchor.z += 500; }
+    await this.autotestTeleport(this.h.state.zoneSlug, door.mid.x - door.nx * 2, door.mid.y - door.ny * 2, 'nhà nhiều tầng');
+    this.h.debug.debugEnterNearestHouse();
+    await this.autotestFrames(3);
+    const act = this.sim.interiorMgr.getActive();
+    if (!act || act.bIdx !== bIdx) return atFail(`vào nhà mà interior là ${act?.bIdx} thay vì ${bIdx}`);
+    // 2) Đứng sát cầu thang (thử các điểm quanh đó cho tới khi
+    // prompt hiện cầu thang — tủ/cửa gần đó có thể cướp [E]).
+    const stair = this.sim.interiorMgr.getStairwell(this.sim.currentMap, bIdx)!;
+    let stairPrompt = false;
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1.5, 0], [-1.5, 0], [0, 1.5], [0, -1.5], [0, 0]] as const) {
+      const spot = this.h.debug.debugFindWalkable(this.sim.currentMap, stair.x + dx, stair.y + dz);
+      if (!spot) continue;
+      if (this.sim.interiorMgr.findContainingBuilding(this.sim.currentMap, spot.x, spot.z, this.h.nearbyBuildingIds(spot.x, spot.z, 2)) !== bIdx) continue;
+      this.sim.player.x = spot.x; this.sim.player.z = spot.z;
+      this.h.playerGroup.position.set(this.sim.player.x, this.h.floorYNow(), this.sim.player.z);
+      await this.autotestFrames(2);
+      if (/🪜/.test(this.autotestPrompt())) { stairPrompt = true; break; }
+    }
+    if (!stairPrompt) return atFail(`đứng quanh cầu thang mà prompt không hiện cầu thang (prompt cuối: "${this.autotestPrompt()}")`);
+    this.h.tryInteractE();
+    await this.autotestFrames(3);
+    if (this.h.playerFloor !== 1) return atFail(`bấm E ở cầu thang mà vẫn tầng ${this.h.playerFloor + 1} (mong đợi tầng 2)`);
+    if (Math.abs(this.h.playerGroup.position.y - 3.2) > 0.01) return atFail(`y người chơi ${this.h.playerGroup.position.y} thay vì 3.2 ở tầng 2`);
+    if (!/Tầng 2\//.test(this.h.hudIndoor.textContent)) return atFail(`HUD không hiện tầng 2: "${this.h.hudIndoor.textContent}"`);
+    // 3) PgUp lên tiếp (nhà 3 tầng) / đứng yên ở nóc (nhà 2 tầng),
+    // rồi PgDn xuống 1 tầng — qua đúng phím thật (KeyboardEvent).
+    // Đọc tầng qua pf() (không so trực tiếp playerFloor: TS narrow
+    // biến thành literal sau các early-return `!== 1` ở trên).
+    const pf = (): number => this.h.playerFloor;
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'PageUp' }));
+    await this.autotestFrames(2);
+    if (maxFloors === 3) {
+      if (pf() !== 2) return atFail(`PgUp ở tầng 2 nhà 3 tầng mà vẫn tầng ${pf() + 1} (mong đợi tầng 3)`);
+      if (Math.abs(this.h.playerGroup.position.y - 6.4) > 0.01) return atFail(`y người chơi ${this.h.playerGroup.position.y} thay vì 6.4 ở tầng 3`);
+    } else if (pf() !== 1) {
+      return atFail(`PgUp ở tầng cao nhất nhà 2 tầng phải đứng yên tầng 2, đang tầng ${pf() + 1}`);
+    }
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'PageDown' }));
+    await this.autotestFrames(2);
+    const expectAfterDn = maxFloors === 3 ? 1 : 0;
+    if (pf() !== expectAfterDn) return atFail(`PgDn mà tầng ${pf() + 1} thay vì ${expectAfterDn + 1}`);
+    // Về tầng 2 để test cắn + loot (nhà 2 tầng thì PgDn đã về trệt —
+    // lên lại bằng [E] ở cầu thang).
+    if (pf() === 0) {
+      this.sim.player.x = stair.x + 1; this.sim.player.z = stair.y;
+      this.h.playerGroup.position.set(this.sim.player.x, this.h.floorYNow(), this.sim.player.z);
+      await this.autotestFrames(2);
+      this.h.tryInteractE();
+      await this.autotestFrames(2);
+    }
+    if (pf() !== 1) return atFail(`lên lại tầng 2 mà đang tầng ${pf() + 1} (prompt: "${this.autotestPrompt()}")`);
+    // 4) Zombie tầng trệt không cắn được: đặt zombie ngay dưới chân
+    // (cùng x/z), tắt god, mở AI — như autotestDoor nhưng khác tầng.
+    const zb: SimZombie = { x: this.sim.player.x, z: this.sim.player.z, vx: 0, vz: 0, hp: 70, maxHp: 70, speed: 3.0, kind: 'walker', scale: 1.0, alive: true, hitFlash: 0, atkCd: 0, phase: Math.random() * Math.PI * 2 };
+    this.sim.zombies.push(zb);
+    this.sim.zombieIndex.insert(this.sim.zombies.length - 1, zb.x, zb.z); // S3
+    debugFlags.god = false;
+    debugFlags.freezeZombies = false;
+    const hpBefore = this.h.state.hp;
+    const woundsBefore = this.h.med3d.wounds.length;
+    const t0 = performance.now();
+    while (performance.now() - t0 < 2500) {
+      await this.autotestFrames(1);
+      if (this.h.state.hp < hpBefore) break;
+    }
+    debugFlags.god = true;
+    debugFlags.freezeZombies = true;
+    const zi = this.sim.zombies.indexOf(zb);
+    if (zi >= 0) this.sim.zombies.splice(zi, 1);
+    if (this.h.state.hp < hpBefore) return atFail(`zombie tầng trệt cắn được người tầng 2: máu ${hpBefore} → ${this.h.state.hp}`);
+    if (this.h.med3d.wounds.length > woundsBefore) return atFail('zombie tầng trệt cắn được người tầng 2: có vết thương mới');
+    // 5) Tủ tầng trên: mở bằng [E] thật — key phải có `:f1`, bonus
+    // đồ hiếm ép bằng Math.random stub (() => 0.01 luôn trúng, món
+    // đầu pool là leather_vest — món bảng tủ thường không roll ra).
+    const near = await this.autotestGoContainer();
+    if (!near) return atFail('tầng 2 không tìm được tủ nào trong tầm để lục');
+    const realRandom = Math.random;
+    Math.random = () => 0.01;
+    this.h.tryInteractE();
+    await this.autotestFrames(2);
+    Math.random = realRandom;
+    if (this.h.modalLoot.style.display !== 'flex') return atFail(`bấm E cạnh tủ tầng 2 mà modal loot không mở (toast: "${this.autotestLastToast()}", prompt: "${this.autotestPrompt()}")`);
+    const key = this.h.activeLootTarget?.key ?? '';
+    if (!key.endsWith(':f1')) { this.h.closeAllModals(); return atFail(`key tủ tầng 2 phải có hậu tố :f1, đang là "${key}"`); }
+    const cached = this.h.containerLootCache.get(key) ?? [];
+    if (!cached.some((st) => st.id === 'leather_vest')) { this.h.closeAllModals(); return atFail(`tủ tầng 2 không có bonus leather_vest (loot: ${cached.map((s) => s.id).join(',') || 'trống'})`); }
+    this.h.closeAllModals();
+    // 6) Save/load giữ tầng: lưu rồi load lại qua đúng đường loadZone.
+    this.h.autosaveTick();
+    const sv = this.h.readSave();
+    if (!sv) return atFail('autosaveTick xong mà không có save');
+    if (Number(sv.floor) !== 1) return atFail(`save không giữ tầng: floor=${sv.floor} thay vì 1`);
+    this.h.playerFloor = 0; this.sim.interiorMgr.setFloor(0);
+    await this.h.loadZone((sv.state as { zoneSlug: string }).zoneSlug, sv, false);
+    this.h.enterPlayingPhase();
+    await this.autotestFrames(3);
+    if (this.h.playerFloor !== 1) return atFail(`load lại mà tầng ${this.h.playerFloor + 1} thay vì tầng 2 (save floor=1)`);
+    if (Math.abs(this.h.playerGroup.position.y - 3.2) > 0.01) return atFail(`load lại mà y người chơi ${this.h.playerGroup.position.y} thay vì 3.2`);
+    return atOk(`nhà ${maxFloors} tầng: [E] cầu thang lên tầng 2 (y=3.2, HUD Tầng 2/${maxFloors}), PgUp/PgDn đổi tầng, zombie tầng trệt không cắn được, tủ tầng 2 key :f1 + bonus leather_vest, save/load giữ tầng 2`);
+  }
+
+  /** loop12-A3: quần áo & giáp — mặc/tháo 4 slot, ấm/ướt, roll đỡ
+   *  cắn thật bằng zombie sống, độ bền + vá, save/load giữ đồ mặc. */
+  async autotestClothing(): Promise<AutotestOutcome> {
+    await this.autotestFreshStart();
+    // Dọn túi khởi đầu (5 kg) để đủ chỗ cho 7 món + đồ vá (chỉ
+    // setup test, không đổi luật nặng túi của game).
+    this.sim.inv.clear();
+    for (const id of ['moto_helmet', 'winter_beanie', 'winter_jacket', 'leather_jacket', 'hide_armor', 'work_gloves', 'military_boots', 'cloth', 'thread']) {
+      if (!this.h.addItem(id, 1)) return atFail(`không thêm được '${id}' vào túi trống`);
+    }
+    // 1) Mặc 4 slot qua đúng hàm thật (toggleClothing).
+    this.h.toggleClothing('moto_helmet');
+    this.h.toggleClothing('winter_jacket');
+    this.h.toggleClothing('work_gloves');
+    this.h.toggleClothing('military_boots');
+    if (this.h.clothingWorn.head?.id !== 'moto_helmet' || this.h.clothingWorn.torso?.id !== 'winter_jacket'
+      || this.h.clothingWorn.hands?.id !== 'work_gloves' || this.h.clothingWorn.feet?.id !== 'military_boots') {
+      return atFail(`mặc 4 slot mà trạng thái lệch: ${JSON.stringify(this.h.clothingWorn)}`);
+    }
+    if (clothingWarmBonusC(this.h.clothingWorn) !== 7) return atFail(`ấm cộng dồn phải là 1+4+1+1=7°C, đang ${clothingWarmBonusC(this.h.clothingWorn)}`);
+    if (Math.abs(clothingWetBlock(this.h.clothingWorn) - 0.3) > 1e-9) return atFail(`chống ướt phải lấy max 0.3 (ủng), đang ${clothingWetBlock(this.h.clothingWorn)}`);
+    // 2) Mặc món mới cùng slot thì món cũ về túi (không mất).
+    this.h.toggleClothing('winter_beanie');
+    const headId: string | undefined = this.h.clothingWorn.head?.id;
+    if (headId !== 'winter_beanie' || this.h.countItem('moto_helmet') !== 1) return atFail('đội mũ len mà mũ bảo hiểm không về túi');
+    this.h.toggleClothing('hide_armor');
+    const torsoId: string | undefined = this.h.clothingWorn.torso?.id;
+    if (torsoId !== 'hide_armor' || this.h.countItem('winter_jacket') !== 1) return atFail('mặc giáp da mà áo khoác đông không về túi');
+    if (clothingWarmBonusC(this.h.clothingWorn) !== 6) return atFail(`đổi sang giáp da thì ấm phải là 2+2+1+1=6°C, đang ${clothingWarmBonusC(this.h.clothingWorn)}`);
+    // 3) Roll đỡ thuần: rng 0 luôn đỡ (55%), rng 0.99 luôn trượt.
+    if (!resolveClothingBlock(this.h.clothingWorn, 'torso', 'bite', () => 0).blocked) return atFail('giáp da 55% mà rng=0 vẫn không đỡ được');
+    if (resolveClothingBlock(this.h.clothingWorn, 'torso', 'bite', () => 0.99).blocked) return atFail('giáp da 55% mà rng=0.99 vẫn đỡ được');
+    // 4) Cắn thật bằng zombie sống, Math.random stub hằng 0.5:
+    // applyZombieHit roll 0.5 → có vết thương (≥0.25), loại trầy
+    // (0.5<0.6), vùng tay trái (0.5→armL), không Knox (0.5≥0.07);
+    // roll đỡ tay → áo Thân 55% (0.5<0.55) → đỡ được, trừ 6 độ bền.
+    const zb: SimZombie = { x: this.sim.player.x, z: this.sim.player.z, vx: 0, vz: 0, hp: 70, maxHp: 70, speed: 3.0, kind: 'walker', scale: 1.0, alive: true, hitFlash: 0, atkCd: 0, phase: Math.random() * Math.PI * 2 };
+    this.sim.zombies.push(zb);
+    this.sim.zombieIndex.insert(this.sim.zombies.length - 1, zb.x, zb.z); // S3
+    debugFlags.god = false;
+    debugFlags.freezeZombies = false;
+    const hpBefore = this.h.state.hp;
+    const woundsBefore = this.h.med3d.wounds.length;
+    const durBefore = this.h.clothingWorn.torso!.durability;
+    const realRandom = Math.random;
+    Math.random = () => 0.5;
+    let blocked = false;
+    try {
+      const t0 = performance.now();
+      while (performance.now() - t0 < 3000) {
+        await this.autotestFrames(1);
+        if ((this.h.clothingWorn.torso?.durability ?? durBefore) < durBefore) { blocked = true; break; }
+        if (this.h.state.hp < hpBefore || this.h.med3d.wounds.length > woundsBefore) break;
+      }
+    } finally {
+      Math.random = realRandom;
+    }
+    debugFlags.god = true;
+    debugFlags.freezeZombies = true;
+    const zi = this.sim.zombies.indexOf(zb);
+    if (zi >= 0) this.sim.zombies.splice(zi, 1);
+    if (!blocked) return atFail(`zombie cắn mà giáp không đỡ (máu ${hpBefore} → ${this.h.state.hp}, vết thương ${woundsBefore} → ${this.h.med3d.wounds.length})`);
+    if (this.h.state.hp !== hpBefore) return atFail(`đỡ được mà vẫn mất máu ${hpBefore} → ${this.h.state.hp}`);
+    if (this.h.med3d.wounds.length !== woundsBefore) return atFail('đỡ được mà vẫn có vết thương mới');
+    if (this.h.med3d.knox) return atFail('đỡ được mà vẫn nhiễm Knox');
+    if (this.h.clothingWorn.torso?.durability !== durBefore - 6) return atFail(`đỡ trầy phải trừ 6 độ bền (${durBefore} → ${durBefore - 6}), đang ${this.h.clothingWorn.torso?.durability}`);
+    // 5) Vá thật: +35 (kẹp max 120), tốn 1 Vải + 1 Chỉ.
+    this.h.repairClothing('torso');
+    if (this.h.clothingWorn.torso?.durability !== 120) return atFail(`vá phải về 120 độ bền, đang ${this.h.clothingWorn.torso?.durability}`);
+    if (this.h.countItem('cloth') !== 0 || this.h.countItem('thread') !== 0) return atFail('vá mà không trừ 1 Vải + 1 Chỉ');
+    // 6) Save/load giữ đồ mặc: lưu rồi đọc lại field `clothing`.
+    this.h.autosaveTick();
+    const sv = this.h.readSave();
+    if (!sv) return atFail('autosaveTick xong mà không có save');
+    const savedClothing = sv.clothing as Record<string, { id: string; durability: number }> | undefined;
+    if (savedClothing?.torso?.id !== 'hide_armor' || savedClothing?.torso?.durability !== 120) {
+      return atFail(`save không giữ giáp da: ${JSON.stringify(savedClothing)}`);
+    }
+    const parsed = parseClothingSave(savedClothing);
+    if (parsed.torso?.id !== 'hide_armor' || parsed.torso?.durability !== 120) return atFail('parseClothingSave(save.clothing) không round-trip được');
+    // 7) Tháo hết + vẽ lại model không lỗi.
+    this.h.toggleClothing('winter_beanie');
+    this.h.toggleClothing('hide_armor');
+    this.h.toggleClothing('work_gloves');
+    this.h.toggleClothing('military_boots');
+    if (this.h.clothingWorn.head || this.h.clothingWorn.torso || this.h.clothingWorn.hands || this.h.clothingWorn.feet) return atFail('tháo hết mà vẫn còn slot đang mặc');
+    this.h.refreshPlayerClothing();
+    return atOk('mặc 4 slot (ấm +7°C → +6°C khi đổi giáp), roll đỡ 55% thân/tay, zombie cắn thật bị giáp đỡ (không mất máu/vết thương/Knox, −6 độ bền), vá +35 tốn 1 Vải + 1 Chỉ, save giữ giáp da 120 độ bền');
+  }
+
+  /** Registry test — giữ đúng tên + thứ tự chạy của AUTOTEST_NAMES.
+   *  Arrow wrapper giữ `this` (method gọi trực tiếp sẽ mất this). */
+  private readonly tests: Record<string, () => Promise<AutotestOutcome>> = {
+    radio: () => this.autotestRadio(),
+    'e-priority': () => this.autotestEPriority(),
+    forage: () => this.autotestForage(),
+    bicycle: () => this.autotestBicycle(),
+    barter: () => this.autotestBarter(),
+    lootrespawn: () => this.autotestLootRespawn(),
+    trader: () => this.autotestTrader(),
+    supplydrop: () => this.autotestSupplyDrop(),
+    newgame: () => this.autotestNewGame(),
+    door: () => this.autotestDoor(),
+    dog: () => this.autotestDog(),
+    autosave: () => this.autotestAutosave(),
+    city: () => this.autotestCity(),
+    streets: () => this.autotestStreets(),
+    lights: () => this.autotestLights(),
+    stealth: () => this.autotestStealth(),
+    multifloor: () => this.autotestMultifloor(),
+    clothing: () => this.autotestClothing(),
+    pillar2: () => this.autotestPillar2(),
+    zombiepop: () => this.autotestZombiepop(),
+  };
+
+  async runAutotest(param: string): Promise<void> {
+    const names = parseAutotestParam(`?autotest=${param}`);
+    if (!names) return;
+    const el = this.autotestResultEl();
+    el.textContent = `🧪 AUTOTEST — ${names.join(', ')}\n(đang chạy, mỗi test bắt đầu bằng save mới…)\n`;
+    console.log(`AUTOTEST start: ${names.join(', ')}`);
+    const results: { name: string; ok: boolean }[] = [];
+    for (const name of names) {
+      const fn = this.tests[name];
+      if (!fn) {
+        this.autotestLog(name, false, 'không có test này');
+        results.push({ name, ok: false });
+        continue;
+      }
+      try {
+        await this.autotestFreshStart();
+        const r = await fn();
+        this.autotestLog(name, r.ok, r.detail);
+        results.push({ name, ok: r.ok });
+      } catch (e) {
+        this.autotestLog(name, false, `exception: ${e instanceof Error ? e.message : String(e)}`);
+        results.push({ name, ok: false });
+      } finally {
+        this.autotestCleanup();
+      }
+    }
+    const passed = results.filter((r) => r.ok).length;
+    const line = `\n🏁 AUTOTEST xong: ${passed}/${results.length} PASS`;
+    console.log(line);
+    el.textContent += `${line}\n`;
+  }
 }

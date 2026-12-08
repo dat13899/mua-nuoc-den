@@ -557,8 +557,8 @@ check('index.html has the dog modal (modal-dog + feed/release + lists)',
   && indexHtml.includes('id="btn-dog-release"') && indexHtml.includes('id="dog-player-list"')
   && indexHtml.includes('id="dog-bag-list"'), '');
 check('autotest3d lists the dog test', autotest3d.includes("'dog'"), '');
-check('main3d autotest runner has dog: autotestDog',
-  main3d.includes('dog: autotestDog,') && main3d.includes('async function autotestDog'), '');
+check('autotest3d runner has dog: autotestDog (S11)',
+  autotest3d.includes('dog: () => this.autotestDog()') && autotest3d.includes('async autotestDog('), '');
 check('main3d dog state lives in main3d, NOT in worldMgr (no worldMgr.dogs)',
   !main3d.includes('worldMgr.dogs') && main3d.includes('let dogs: DogState[] = [];'), '');
 

@@ -41,6 +41,7 @@ try {
 }
 const M = await import(pathToFileURL(out).href);
 const main = readFileSync('src/renderer3d/main3d.ts', 'utf8');
+const auto = readFileSync('src/renderer3d/autotest3d.ts', 'utf8'); // S11: autotestMultifloor sống ở đây
 const worldSim = readFileSync('src/renderer3d/worldSim3d.ts', 'utf8'); // S10d: tickDogs sống ở đây
 const multifloor = readFileSync('src/renderer3d/multifloor3d.ts', 'utf8');
 const interior = readFileSync('src/renderer3d/interior3d.ts', 'utf8');
@@ -150,7 +151,7 @@ check('main3d: loadZone restore floor + kẹp theo nhà', main.includes('restore
 check('main3d: mở tủ dùng key theo tầng', main.includes('containerKeyForFloor(state.zoneSlug'), '');
 check('S6a: prompt cầu thang sống trong multifloor3d.ts (slot 5c, sau cửa sổ trước xe)', multifloor.includes("id: 'stairs', priority: 58") && multifloor.includes('Lên tầng') && multifloor.includes('Xuống tầng trệt'), '');
 check('worldSim: chó chờ ở chân cầu thang khi người lên tầng (S10d: tickDogs)', worldSim.includes('sim.playerFloor > 0'), '');
-check('main3d: autotest multifloor đăng ký', main.includes('multifloor: autotestMultifloor'), '');
+check('autotest3d: autotest multifloor đăng ký (S11)', auto.includes('multifloor: () => this.autotestMultifloor()'), '');
 check('interior3d: setFloor nâng nội thất theo tầng', interior.includes('setFloor'), '');
 check('interior3d: refreshNearbyStairs render cầu thang gần', interior.includes('refreshNearbyStairs'), '');
 check('check_all.mjs đăng ký check_multifloor3d.mjs', checkAll.includes('check_multifloor3d.mjs'), '');

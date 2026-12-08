@@ -217,7 +217,7 @@ check('combat3d: bite path rolls clothing block before damage (S10b)', combatSrc
 check('combat3d: blocked bite removes wound + clears knox (S10b)', combatSrc.includes('med.wounds = med.wounds.filter') && combatSrc.includes('if (hit.knoxInfected) med.knox = null'));
 check('combat3d: blocked bite damages durability (S10b)', combatSrc.includes('damageClothingItem(h.worn(), block.slot, hit.wound.type)'));
 check('combat3d: broken item removed from bag + model refreshed (S10b)', combatSrc.includes('h.onClothingBroke(block.itemId!)') && main3d.includes('removeItem(itemId, 1)') && main3d.includes('refreshPlayerClothing()'));
-check('main3d: bite conditions kept (!debugGod, floor 0)', main3d.includes('!debugGod && !drivingVehicle && playerFloor === 0'));
+check('main3d: bite conditions kept (!debugFlags.god, floor 0) (S11: debugFlags)', main3d.includes('!debugFlags.god && !drivingVehicle && playerFloor === 0'));
 check('combat3d: leather_vest passive 30% untouched (S10b)', combatSrc.includes("biteDamageWithVest(zb.kind === 'brute' ? 20 : 10, h.countItem('leather_vest') > 0)"));
 check('main3d: warm/wet wired into survival tick', main3d.includes('clothingWetBlock(clothingWorn)') && main3d.includes('clothingWarmBonusC(clothingWorn)'));
 check('main3d: raincoat still caps wet block (max, not sum)', main3d.includes('Math.max(countItem(\'raincoat\')'));

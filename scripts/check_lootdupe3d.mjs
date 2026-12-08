@@ -103,6 +103,7 @@ check('luật hồi không đổi: refill 60%', LOOT_REFILL_SCALE === 0.6, LOOT_
 
 // --- wiring in the live game ----------------------------------------------
 const main3d = readFileSync('src/renderer3d/main3d.ts', 'utf8');
+const autotest3d = readFileSync('src/renderer3d/autotest3d.ts', 'utf8'); // S11: autotestLootRespawn + autotestGoContainer sống ở đây
 const sliceBetween = (src, from, to) => {
   const a = src.indexOf(from);
   if (a < 0) return '';
@@ -112,8 +113,8 @@ const sliceBetween = (src, from, to) => {
 const loadZone = sliceBetween(main3d, 'async function loadZone', 'function calcTraitPts');
 const renderLoot = sliceBetween(main3d, 'function renderLootModal', 'function renderHealthModal');
 const takeAll = sliceBetween(main3d, "btn-loot-all", 'act-sleep');
-const lootTest = sliceBetween(main3d, 'async function autotestLootRespawn', 'async function autotestTrader');
-const goContainer = sliceBetween(main3d, 'async function autotestGoContainer', 'function traderDiagString');
+const lootTest = sliceBetween(autotest3d, 'async autotestLootRespawn', 'async autotestTrader');
+const goContainer = sliceBetween(autotest3d, 'async autotestGoContainer', 'private traderDiagString');
 const saveGameFn = sliceBetween(main3d, 'function saveGame', 'function readSave');
 
 check('wiring: loadZone re-activates the interior for the player position at the end of the load',
@@ -144,7 +145,7 @@ check('wiring: autotest lootrespawn covers save -> load -> real [E] reopen',
 check('wiring: autotest lootrespawn still checks +6d empty and +7d refilled',
   lootTest.includes('debugSetDay(day0 + 6)') && lootTest.includes('debugSetDay(day0 + 7)'), '');
 check('wiring: autotestGoContainer only accepts a standing spot INSIDE the house polygon',
-  goContainer.includes('findContainingBuilding(currentMap, spot.x, spot.z') &&
+  goContainer.includes('findContainingBuilding(this.sim.currentMap, spot.x, spot.z') &&
   goContainer.includes('!== act.bIdx'), '');
 check('wiring: [E] handler still opens containers through openLootModal with a zone-qualified key',
   // PILLAR A4: key giờ qua containerKeyForFloor (tầng trệt ra đúng

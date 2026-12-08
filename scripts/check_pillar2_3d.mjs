@@ -308,8 +308,8 @@ assert(main.includes('tickPillar2()'), 'animate phải gọi tickPillar2 (dọn 
 assert(main.includes('clearedShardsLive'), 'main3d phải giữ live set mảnh kính đã dọn');
 assert(main.includes("openLootModal(`corpse:${c.id}`"), 'lục xác phải mở loot modal bằng presetLoot (như thùng tiếp tế)');
 assert(main.includes("const corpseMatch = /^corpse:(\\d+)$/"), 'modal lục hết xác phải dọn xác khỏi store');
-assert(main.includes('pillar2: autotestPillar2'), 'AUTOTESTS phải có test pillar2');
-assert(main.includes('function autotestPillar2'), 'main3d phải định nghĩa autotestPillar2');
+assert(auto.includes('pillar2: () => this.autotestPillar2()'), 'tests map phải có test pillar2 (S11)');
+assert(auto.includes('async autotestPillar2('), 'autotest3d.ts phải định nghĩa autotestPillar2 (S11)');
 assert(auto.includes("'pillar2'"), 'AUTOTEST_NAMES phải có pillar2');
 assert(build.includes('shardsCleared'), 'BarricadeSave phải có field shardsCleared (tận dụng store đợt 10, không store mới)');
 assert(checkAll.includes('check_pillar2_3d.mjs'), 'check_all.mjs phải đăng ký check_pillar2_3d.mjs');

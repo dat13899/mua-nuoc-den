@@ -42,7 +42,7 @@ check('zombieSim3d: exports ZombieSimHost + ZombieStepFrame + SimZombie',
 check('zombieSim3d: no main3d import', !src.includes("from './main3d'"), 'imports main3d');
 check('main3d: keeps one zombieSim instance + host', main3d.includes('new ZombieSim3D(zombieSimHost)') && main3d.includes('const zombieSimHost: ZombieSimHost'), 'no instance');
 check('main3d: animate calls zombieSim.stepOne per zombie', main3d.includes('zombieSim.stepOne(i, zb, stepFrame)'), 'no stepOne call');
-check('main3d: animate ticks pop 1/s through sim', main3d.includes('if (aiFrameNo % 60 === 0 && !debugFreezeZombies) zombieSim.tickPop();'), 'no tickPop call');
+check('main3d: animate ticks pop 1/s through sim (S11: debugFlags)', main3d.includes('if (aiFrameNo % 60 === 0 && !debugFlags.freezeZombies) zombieSim.tickPop();'), 'no tickPop call');
 check('main3d: loadZone spawns initial through sim', main3d.includes('zombieSim.spawnInitial();'), 'no spawnInitial call');
 check('main3d: bite gate stays in animate (not in sim)', main3d.includes('combat.resolveBite(zb)') && !src.includes('resolveBite'), 'bite moved or gate lost');
 

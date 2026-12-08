@@ -385,7 +385,7 @@ check('wire: spoil clock noted on addItem, cleared on removeItem', main.includes
 check('wire: eating uses spoilStage3D + spoiledEat3D', main.includes('spoilStage3D(id, cookingSpoil[id], state.day)') && main.includes('spoiledEat3D(id, stage'), '');
 check('wire: cooked dishes use COOKING_ITEMS effects', main.includes('const dish = COOKING_ITEMS[id]'), '');
 check('wire: save/load use cooking-prefixed fields', main.includes('cookingCampfires') && main.includes('cookingSpoil'), '');
-check('wire: campfire burn + night noise run in animate()', main.includes('burnCampfire3D(f, debugFreezeTime') && main.includes('campfireNoiseDue3D(f, absGameMinutes()'), '');
+check('wire: campfire burn + night noise run in animate()', main.includes('burnCampfire3D(f, debugFlags.freezeTime') && main.includes('campfireNoiseDue3D(f, absGameMinutes()'), '');
 check('wire: campfire warmth feeds nearHeat', main.includes('CAMPFIRE3D.warmRadius'), '');
 check('wire: Q8 campfiresHere() 1 lần/frame trong animate (cache campfiresNow)', main.includes('const campfiresNow = campfiresHere();') && main.includes('campfiresNow.some((f) => f.fuel > 0') && main.includes('for (const f of campfiresNow)'), '');
 check('wire: campfire refuel via [E] near the fire', cookingSrc.includes('refuelCampfire3D(nearFire'), '');

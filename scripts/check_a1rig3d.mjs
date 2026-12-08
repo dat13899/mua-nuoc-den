@@ -166,8 +166,8 @@ check('lén lút: HUD báo "Lén lút"', main.includes("Lén lút"), 'HUD sneak 
 check('đánh lén: combat.attack dùng isAttackFromBehind3d (S10b)', combat.includes('isAttackFromBehind3d(zb.vx, zb.vz, -dx, -dz)'), 'backstab check missing in combat.attack');
 check('đánh lén: không nhân cho xô đẩy (S10b)', combat.includes("!shoveOnly && isAttackFromBehind3d"), 'shove must not backstab');
 check('autotest3d: có tên stealth', auto.includes("'stealth'"), 'AUTOTEST_NAMES missing stealth');
-check('main3d: autotestStealth đăng ký trong AUTOTESTS', main.includes('stealth: autotestStealth'), 'AUTOTESTS missing stealth');
-check('main3d: có hàm autotestStealth', main.includes('async function autotestStealth'), 'autotestStealth missing');
+check('autotest3d: autotestStealth đăng ký trong tests map (S11)', auto.includes('stealth: () => this.autotestStealth()'), 'tests map missing stealth');
+check('autotest3d: có method autotestStealth (S11)', auto.includes('async autotestStealth('), 'autotestStealth missing');
 check('check_all.mjs đăng ký check_a1rig3d.mjs', checkAll.includes('check_a1rig3d.mjs'), 'check_all missing a1rig3d');
 {
   // Lén lút là trạng thái phiên chơi — không được lọt vào saveGame

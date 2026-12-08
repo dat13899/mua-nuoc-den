@@ -40,6 +40,7 @@ const check = (name, cond, got = '') => {
 };
 
 const main3d = readFileSync('src/renderer3d/main3d.ts', 'utf8');
+const auto = readFileSync('src/renderer3d/autotest3d.ts', 'utf8'); // S11: các test newgame/trader/dog sống ở đây
 const invSrc = readFileSync('src/renderer3d/inventory3d.ts', 'utf8'); // S10a: UNIVERSAL_START lives here
 
 // --- 1) UNIVERSAL_START: đúng món/số lượng 2D GĐ82 -----------------------
@@ -136,8 +137,7 @@ for (const html of ['index.html', '3d.html']) {
 // 12,05 kg > trần 12 kg nên addItem chặn mất xăng rồi chế lửa trại
 // thiếu xăng — test phải ăn/uống bớt trước khi lấy vật liệu.
 {
-  const ng = main3d.slice(main3d.indexOf('async function autotestNewGame()'));
-  const ngBody = ng.slice(0, ng.indexOf('\n}\n'));
+  const ngBody = auto.slice(auto.indexOf('async autotestNewGame'), auto.indexOf('async autotestDoor'));
   const plankAt = ngBody.indexOf("addItem('plank', 4)");
   check('autotestNewGame frees bag room before adding campfire mats (6.25 kg starter + 5.8 kg mats > 12 kg cap)',
     plankAt > 0 && ngBody.slice(0, plankAt).includes("removeItem('canned_food', 1)")
@@ -145,16 +145,14 @@ for (const html of ['index.html', '3d.html']) {
 }
 // Trader: 10 đồ hộp (+6,0 kg) cũng vượt trần khi cộng túi 6,25 kg.
 {
-  const tr = main3d.slice(main3d.indexOf('async function autotestTrader()'));
-  const trBody = tr.slice(0, tr.indexOf('\n}\n'));
+  const trBody = auto.slice(auto.indexOf('async autotestTrader'), auto.indexOf('async autotestSupplyDrop'));
   const cansAt = trBody.indexOf("addItem('canned_food', 10)");
   check('autotestTrader frees bag room before adding 10 canned food (6.25 kg starter + 6.0 kg cans > 12 kg cap)',
     cansAt > 0 && trBody.slice(0, cansAt).includes("removeItem('water_bottle', 1)"));
 }
 // Dog: 20 Thịt tươi 1 lần (+10,0 kg) không bao giờ vừa túi 6,25 kg.
 {
-  const dg = main3d.slice(main3d.indexOf('async function autotestDog()'));
-  const dgBody = dg.slice(0, dg.indexOf('\n}\n'));
+  const dgBody = auto.slice(auto.indexOf('async autotestDog'), auto.indexOf('async autotestStealth'));
   check('autotestDog takes raw meat in small batches, never 20 at once (6.25 kg starter + 10.0 kg meat > 12 kg cap)',
     !dgBody.includes("addItem('raw_meat', 20)") && !dgBody.includes("addItem('raw_meat', 10)")
     && dgBody.includes("addItem('raw_meat', 5)"));
