@@ -74,7 +74,7 @@ const countEntries = (s, indent) => (s.match(new RegExp(`^${indent}\\{ id: '`, '
 
 // --- 1. Catalog sizes -------------------------------------------------------
 const itemsBlock = section(main3d, 'const ITEMS: Record<string, ItemDef> = {', '\n};');
-check('ITEMS has 128 entries (28 + 20 content + 11 forage/trap + 3 animals + 1 rain barrel + 1 alarm clock + 4 seasonal + 8 hidecraft + 7 clothing + 4 Hanoi food + 40 skill books + 1 dirty water)', countIds(itemsBlock) === 128, String(countIds(itemsBlock)));
+check('ITEMS has 137 entries (28 + 20 content + 11 forage/trap + 3 animals + 1 rain barrel + 1 alarm clock + 4 seasonal + 8 hidecraft + 7 clothing + 4 Hanoi food + 40 skill books + 1 dirty water + 9 preserve)', countIds(itemsBlock) === 137, String(countIds(itemsBlock)));
 const occBlock = section(main3d, 'const OCCUPATIONS = [', '\n];');
 check('OCCUPATIONS has 9 entries (5 + 4)', countEntries(occBlock, '  ') === 9, String(countEntries(occBlock, '  ')));
 const traitBlock = section(main3d, 'const TRAITS = [', '\n];');
@@ -87,7 +87,7 @@ const hideBlock = section(hideSrc, 'HIDE_CRAFT_RECIPES: HideCraftRecipe[] = [', 
 // so they are NOT literal `{ id: '` lines in recipeBlock — count
 // the table instead and add it to the 19 literals.
 const hideRecipeCount = (hideBlock.match(/^    id: '/gm) || []).length;
-check('craft recipes total 28 (19 literal + 9 hidecraft)', countEntries(recipeBlock, '    ') + hideRecipeCount === 28, String(countEntries(recipeBlock, '    ') + hideRecipeCount));
+check('craft recipes total 31 (22 literal + 9 hidecraft)', countEntries(recipeBlock, '    ') + hideRecipeCount === 31, String(countEntries(recipeBlock, '    ') + hideRecipeCount));
 const HIDE_ITEMS = ['bowstring', 'bow', 'arrow', 'bone_glue', 'bone_knife', 'leather_pouch', 'leather_vest', 'hide_armor', 'sheet_rope'];
 for (const id of HIDE_ITEMS) check(`ITEMS has hidecraft item '${id}'`, itemsBlock.includes(`id: '${id}'`));
 for (const id of HIDE_ITEMS) check(`hidecraft recipe '${id}' in the table`, hideBlock.includes(`id: '${id}'`));
@@ -258,8 +258,8 @@ check('loot3d keeps the loop1 seed/worm rolls (farming untouched)',
 // --- 10. README documents the new catalog ----------------------------------
 {
   const readme = readFileSync('README.md', 'utf8');
-  check('README: 128 món / 9 nghề / 12 trait / 28 công thức',
-    readme.includes('128 món') && readme.includes('9 nghề') && readme.includes('12 trait') && readme.includes('28 công thức'));
+  check('README: 137 món / 9 nghề / 12 trait / 31 công thức',
+    readme.includes('137 món') && readme.includes('9 nghề') && readme.includes('12 trait') && readme.includes('31 công thức'));
   check('README lists the new occupations + traits',
     readme.includes('Nông dân') && readme.includes('Đầu bếp') && readme.includes('Y tá')
     && readme.includes('Thợ điện') && readme.includes('Dũng cảm') && readme.includes('Dân dã'));

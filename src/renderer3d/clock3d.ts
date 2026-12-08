@@ -21,6 +21,7 @@ import type { SurvivorHourlyHost } from './survivor3d';
 import type { FireHourlyHost } from './fire3d';
 import type { TreeFireHourlyHost } from './lightningfire3d';
 import type { MarketHourlyHost } from './market3d';
+import type { PreserveHourlyHost } from './preserve3d';
 
 /** Những gì 1 block theo giờ cần từ thế giới game. Các host là
  *  optional theo mẫu S5/S6: block nào không có host thì bỏ qua
@@ -68,6 +69,9 @@ export interface HourlyCtx {
   treefire?: TreeFireHourlyHost;
   /** Block chợ phiên (market3d): 07:00 mở / 17:00 đóng chợ. */
   market?: MarketHourlyHost;
+  /** Block phơi khô (preserve3d): khô/ướt lại theo nắng mưa +
+   *  03:00 roll thú/zombie phá giá. */
+  preserve?: PreserveHourlyHost;
 }
 
 export type HourlyCallback = (ctx: HourlyCtx) => void;

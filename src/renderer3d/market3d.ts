@@ -110,6 +110,8 @@ export const MARKET_STOCK_RULES: Record<string, { min: number; max: number; step
   rice_noodles: { min: 2, max: 3, step: 1 },
   rice_vermicelli: { min: 2, max: 3, step: 1 },
   herbs: { min: 2, max: 4, step: 1 },
+  // Đợt 5-preserve: muối — ướp thịt/cá [C] trước khi phơi khô.
+  salt: { min: 2, max: 4, step: 1 },
   // Đồ hiếm.
   antibiotic: { min: 1, max: 2, step: 1 },
   ammo9: { min: 5, max: 10, step: 5 },

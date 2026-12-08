@@ -59,6 +59,11 @@ export const SPOIL_DAYS_3D: Record<string, number> = {
   // feat-hanoifood: bánh mì tươi hỏng sau 3 ngày (đúng hạn 2D
   // items.ts shelfLifeMin 3 ngày); bánh phở/bún khô không hỏng.
   bread: 3,
+  // Đợt 5-preserve: thịt/cá đã muối — muối nhân đôi hạn dùng của
+  // thịt/cá tươi (2 -> 4 ngày, đúng luật mod Food Drying B42);
+  // đồ khô (dried_*) KHÔNG có trong bảng này nên không hỏng.
+  salted_meat: 4,
+  salted_fish: 4,
 };
 
 export const SPOILABLE_IDS_3D: string[] = Object.keys(SPOIL_DAYS_3D);

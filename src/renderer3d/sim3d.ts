@@ -23,6 +23,7 @@ import type { Interior3DManager } from './interior3d';
 import type { RadioState3D } from './radio3d';
 import type { SurvivorState3D } from './survivor3d';
 import type { RainBarrel3D } from './rainbarrel3d';
+import type { DryingRack3D } from './preserve3d';
 import type { SpatialIndex } from './spatial3d';
 import type { LivingWorld3D } from './world3d';
 import type { SimZombie, ZombieSim3D } from './zombieSim3d';
@@ -81,6 +82,8 @@ export interface Sim {
   readonly forageTraps: Trap3D[];
   /** Thùng mưa theo quận. */
   readonly rainBarrels: RainBarrel3D[];
+  /** Giá phơi theo quận (đợt 5-preserve; loadZone gán lại). */
+  readonly dryingRacks: DryingRack3D[];
   /** Radio (trạng thái sóng/trực thăng; loadZone gán lại). */
   readonly radio: RadioState3D;
   /** Đài người sống sót (đợt 3 loop3-survivor; loadZone gán lại). */
@@ -116,6 +119,8 @@ export interface Sim {
   farmVersion: number;
   trapVersion: number;
   barrelVersion: number;
+  /** Version tăng khi giá phơi đổi (refresh mesh). */
+  rackVersion: number;
   dogVersion: number;
   catVersion: number;
   /** Chó đang mở modal (null khi không mở). */

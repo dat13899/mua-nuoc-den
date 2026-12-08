@@ -140,6 +140,9 @@ export function rollContainerLoot(
     // loop7-seasonal: cà-phê ×mCoffee (lạnh ×1.8, mưa ×0.7).
     if (hit(0.15 * mCoffee)) push('coffee', 1);
     if (hit(0.12)) push('beer', 1);
+    // Đợt 5-preserve: muối trong bếp — ướp thịt/cá [C] trước khi
+    // phơi khô (vanilla B42: muối là nguyên liệu đóng lọ).
+    if (hit(0.12)) push('salt', 1);
   } else if (lootKind === 'wardrobe') {
     // Clothes: always >= 1 cloth, often a bandage too.
     push('cloth', 1 + (hit(0.5) ? 1 : 0));

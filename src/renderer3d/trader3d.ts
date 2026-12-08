@@ -91,6 +91,8 @@ export const TRADER_STOCK_RULES: Record<string, { min: number; max: number; step
   // nguyên liệu món Hà Nội khi bếp nhà dân đã lục hết.
   bread: { min: 1, max: 2, step: 1 },
   rice_noodles: { min: 1, max: 2, step: 1 },
+  // Đợt 5-preserve: muối — ướp thịt/cá [C] trước khi phơi khô.
+  salt: { min: 1, max: 3, step: 1 },
 };
 
 export interface TraderStockEntry {
@@ -141,6 +143,18 @@ export const TRADER_VALUE: Record<string, number> = {
   // feat-hanoifood: hàng chợ theo thang đồ khô (mì 8, gạo 10).
   bread: 8,
   rice_noodles: 8,
+  // Đợt 5-preserve: muối rẻ như gia vị; đồ muối giữ giá thịt/cá
+  // tươi; đồ khô đắt hơn nhờ không hỏng (thịt khô 20 ~ đồ hộp 15
+  // + phí bảo quản). Thương nhân KHÔNG bán đồ khô (chỉ người chơi
+  // làm ra) — giá này để đổi chác/NPC/nhiệm vụ tính điểm.
+  salt: 4,
+  salted_meat: 12,
+  salted_fish: 12,
+  dried_meat: 20,
+  dried_fish: 20,
+  dried_veg: 10,
+  dried_berries: 8,
+  dried_mushroom: 10,
   // Hàng thương nhân nhận làm tiền barter:
   canned_food: 15,
   beer: 10,
