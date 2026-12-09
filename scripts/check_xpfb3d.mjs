@@ -159,15 +159,15 @@ check('index.html: CSS float (fixed, pointer-events none, z-index 24 dưới pro
   && indexHtml.includes('.xp-float-aim { color: #7ec8ff; }')
   && !indexHtml.includes('xpFloatRise') && !indexHtml.includes('xp-float-anim'), '');
 
-// --- 4. Autotest xpfb (thứ 70) ----------------------------------------------
+// --- 4. Autotest xpfb (thứ 71) ----------------------------------------------
 check('autotest: có test xpfb (NAMES + dispatch + method)',
   autoSrc.includes("'xpfb'") && autoSrc.includes('xpfb: () => this.autotestXpfb()')
   && autoSrc.includes('async autotestXpfb()'), '');
 check('autotest: chém 1 +14, chém 2 gộp +28, hết 1,5s biến mất, súng 2 phát +32 Bắn súng',
   autoSrc.includes("'+14 XP Cận chiến'") && autoSrc.includes("'+28 XP Cận chiến'")
   && autoSrc.includes("'+32 XP Bắn súng'") && autoSrc.includes('quá 10s mà float +28 vẫn còn'), '');
-check('wiring: check_autotest3d pin 70 test (xpfb là test thứ 70)',
-  checkAutotest.includes('length === 70') && checkAutotest.includes("'xpfb'"), '');
+check('wiring: check_autotest3d pin 71 test (xpfb là test thứ 71)',
+  checkAutotest.includes('length === 71') && checkAutotest.includes("'xpfb'"), '');
 
 // --- 5. Đăng ký check_all + README -------------------------------------------
 check('check_all: đăng ký check_xpfb3d sau check_dragdrop3d',
