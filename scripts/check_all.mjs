@@ -1573,5 +1573,18 @@ if (bartersearch3d.status !== 0) {
   failed = true;
   console.log(`!! check_bartersearch3d.mjs FAILED (exit ${bartersearch3d.status})`);
 }
+// Tìm kiếm + sắp xếp modal chó kiểu Zomboid (UI đợt 14): mỗi phía
+// (túi của bạn / túi chó) có ô tìm kiếm + dropdown Sắp xếp riêng,
+// tái dùng INV_SORTS + comparator của loot đợt 10 và inv2Match —
+// cùng mẫu barter đợt 13; sort chỉ đổi hiển thị, inv.stacks /
+// d.bag gốc giữ nguyên; nhớ theo phiên, không lưu save, không bump
+// v5. Không đổi logic túi chó (cap 4 kg, "Gửi" 1 cái mỗi lần).
+// Fail-on-old: FAILS on master 75f444a (no #dog-search-player).
+console.log('\n=== check_dogsearch3d.mjs ===');
+const dogsearch3d = spawnSync(process.execPath, ['scripts/check_dogsearch3d.mjs'], { stdio: 'inherit' });
+if (dogsearch3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_dogsearch3d.mjs FAILED (exit ${dogsearch3d.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

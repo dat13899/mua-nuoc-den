@@ -8487,6 +8487,32 @@ function openDogModal(d: DogState): void {
   renderDogModal();
 }
 
+/** UI đợt 14 — tìm kiếm + sắp xếp modal chó: mỗi phía (túi của bạn
+ *  / túi chó) có ô tìm kiếm + dropdown Sắp xếp riêng, tái dùng
+ *  INV_SORTS + comparator của loot đợt 10 và inv2Match (tìm theo
+ *  tên/id, không phân biệt hoa thường) — cùng mẫu barter đợt 13;
+ *  túi chó thường ngắn nhưng làm cả 2 cho nhất quán; sort chỉ đổi
+ *  cách hiển thị, inv.stacks / d.bag gốc không đổi; tìm kiếm + sort
+ *  nhớ theo phiên, không lưu save, không bump v5. Không đổi logic
+ *  túi chó (cap 4 kg, "Gửi" 1 cái mỗi lần), không đổi kho chó. */
+const dogSort: { player: InvSortId; bag: InvSortId } = { player: 'added', bag: 'added' };
+const dogFilter: { player: Inv2Filter; bag: Inv2Filter } = {
+  player: { q: '', cat: 'all' },
+  bag: { q: '', cat: 'all' },
+};
+/** Đồng bộ dropdown Sắp xếp 1 phía của modal chó — cùng mẫu
+ *  renderBarterSort (option nạp 1 lần; select nằm ngoài list render
+ *  lại nên không mất focus/selection). */
+function renderDogSort(side: 'player' | 'bag'): void {
+  const sel = document.getElementById(side === 'player' ? 'dog-sort-player' : 'dog-sort-bag') as HTMLSelectElement | null;
+  if (!sel) return; // HTML cũ lệch cache thì chỉ mất sort, không throw
+  if (sel.options.length === 0) {
+    sel.innerHTML = INV_SORTS.map((s) => `<option value="${s.id}">${s.label}</option>`).join('');
+    sel.addEventListener('change', () => { dogSort[side] = sel.value as InvSortId; renderDogModal(); });
+  }
+  sel.value = dogSort[side];
+}
+
 function renderDogModal(): void {
   const d = activeDog;
   if (!d) return;
@@ -8530,20 +8556,34 @@ function renderDogModal(): void {
       fetchBtn.textContent = `🐕 Sai đi lượm ${fetchSrc.label}`;
     }
   }
+  // UI đợt 14 — tìm kiếm + sắp xếp 2 phía (cùng mẫu barter đợt 13):
+  // lọc bằng inv2Match rồi sort bằng compareInvStacks; filter trả
+  // mảng mới nên sort không động inv.stacks / d.bag gốc; Thứ tự nhặt
+  // giữ nguyên thứ tự túi / thứ tự gửi vào túi chó.
+  renderDogSort('player');
+  renderDogSort('bag');
+  const playerShown = inv.stacks.filter((st) => ITEMS[st.id] && inv2Match(st.id, dogFilter.player));
+  if (dogSort.player !== 'added') playerShown.sort((a, b) => compareInvStacks(a, b, dogSort.player, ITEMS));
+  const bagShown = d.bag.filter((st) => ITEMS[st.id] && inv2Match(st.id, dogFilter.bag));
+  if (dogSort.bag !== 'added') bagShown.sort((a, b) => compareInvStacks(a, b, dogSort.bag, ITEMS));
   const playerList = document.getElementById('dog-player-list')!;
-  playerList.innerHTML = inv.stacks.length === 0
-    ? '<div style="color:#8fa0b0;font-size:12.5px;padding:10px 0;">Túi bạn đang trống.</div>'
-    : inv.stacks.map((st) => {
+  playerList.innerHTML = playerShown.length === 0
+    ? (dogFilter.player.q.trim()
+      ? `<div style="color:#8fa0b0;font-size:12.5px;padding:10px 0;">Không món nào khớp “${dogFilter.player.q.trim()}” — thử từ khác.</div>`
+      : '<div style="color:#8fa0b0;font-size:12.5px;padding:10px 0;">Túi bạn đang trống.</div>')
+    : playerShown.map((st) => {
       const it = ITEMS[st.id];
       const fits = w + (it?.weight ?? 0.2) <= DOG3D.bagCapKg + 1e-9;
-      return `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid #22303f;"><span>${it?.name ?? st.id} ×${st.qty} (${(it?.weight ?? 0.2).toFixed(1)} kg/cái)</span><button class="sm-btn" data-dog-give="${st.id}" ${fits ? '' : 'disabled'}>Gửi</button></div>`;
+      return `<div data-dog-id="${st.id}" style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid #22303f;"><span>${it?.name ?? st.id} ×${st.qty} (${(it?.weight ?? 0.2).toFixed(1)} kg/cái)</span><button class="sm-btn" data-dog-give="${st.id}" ${fits ? '' : 'disabled'}>Gửi</button></div>`;
     }).join('');
   const bagList = document.getElementById('dog-bag-list')!;
-  bagList.innerHTML = d.bag.length === 0
-    ? '<div style="color:#8fa0b0;font-size:12.5px;padding:10px 0;">Túi chó đang trống.</div>'
-    : d.bag.map((st) => {
+  bagList.innerHTML = bagShown.length === 0
+    ? (dogFilter.bag.q.trim()
+      ? `<div style="color:#8fa0b0;font-size:12.5px;padding:10px 0;">Không món nào khớp “${dogFilter.bag.q.trim()}” — thử từ khác.</div>`
+      : '<div style="color:#8fa0b0;font-size:12.5px;padding:10px 0;">Túi chó đang trống.</div>')
+    : bagShown.map((st) => {
       const it = ITEMS[st.id];
-      return `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid #22303f;"><span>${it?.name ?? st.id} ×${st.qty}</span><button class="sm-btn" data-dog-take="${st.id}">Lấy</button></div>`;
+      return `<div data-dog-id="${st.id}" style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid #22303f;"><span>${it?.name ?? st.id} ×${st.qty}</span><button class="sm-btn" data-dog-take="${st.id}">Lấy</button></div>`;
     }).join('');
 }
 
@@ -12146,6 +12186,14 @@ const barterSearchPlayer = document.getElementById('barter-search-player') as HT
 const barterSearchNpc = document.getElementById('barter-search-npc') as HTMLInputElement | null;
 barterSearchPlayer?.addEventListener('input', () => { barterFilter.player.q = barterSearchPlayer.value; renderBarterModal(); });
 barterSearchNpc?.addEventListener('input', () => { barterFilter.npc.q = barterSearchNpc.value; renderBarterModal(); });
+// UI đợt 14 — ô tìm kiếm 2 phía modal chó (cùng mẫu barter-search;
+// input nằm ngoài list render lại nên không mất focus; guard null
+// như #btn-marks: HTML cũ thiếu input thì chỉ mất tìm kiếm, không
+// throw lúc boot).
+const dogSearchPlayer = document.getElementById('dog-search-player') as HTMLInputElement | null;
+const dogSearchBag = document.getElementById('dog-search-bag') as HTMLInputElement | null;
+dogSearchPlayer?.addEventListener('input', () => { dogFilter.player.q = dogSearchPlayer.value; renderDogModal(); });
+dogSearchBag?.addEventListener('input', () => { dogFilter.bag.q = dogSearchBag.value; renderDogModal(); });
 // UI đợt 4 — ô tìm kiếm modal Chế tạo [C] / Nấu ăn [K] (gõ là lọc
 // ngay, cùng mẫu 2-pane [I]; input nằm ngoài list render lại nên
 // không mất focus). Guard null như #btn-marks: HTML cũ (deploy lệch

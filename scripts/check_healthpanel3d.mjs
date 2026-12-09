@@ -172,5 +172,5 @@ check('wiring: autotest healthpanel đăng ký tên + dispatch + mở panel th�
   && autoSrc.includes("modalHealth"), '');
 check('wiring: check_all đăng ký check_healthpanel3d',
   checkAll.includes('check_healthpanel3d.mjs'), 'not registered');
-check('pins: check_autotest3d pin 85 test',
-  checkAutotest.includes('length === 85'), '');console.log(`\nhealthpanel3d: ${total - fail}/${total} checks passed, ${fail} failed`);if (fail > 0) process.exit(1);
+check('pins: check_autotest3d pin 86 test',
+  checkAutotest.includes('length === 86'), '');console.log(`\nhealthpanel3d: ${total - fail}/${total} checks passed, ${fail} failed`);if (fail > 0) process.exit(1);

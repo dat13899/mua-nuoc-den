@@ -1317,8 +1317,21 @@
           <button class="sm-btn" id="btn-dog-release">🚶 Thả về hoang dã</button>
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
-          <div><div style="color:#f7d37a;font-size:13px;margin-bottom:6px;"><b>🎒 Đồ của bạn (gửi chó mang)</b></div><div id="dog-player-list"></div></div>
-          <div><div style="color:#7ef2a6;font-size:13px;margin-bottom:6px;"><b>🐕 Túi của chó (tối đa 4 kg)</b></div><div id="dog-bag-list"></div></div>
+          <div><div style="color:#f7d37a;font-size:13px;margin-bottom:6px;"><b>🎒 Đồ của bạn (gửi chó mang)</b></div>
+            <!-- UI đợt 14 — tìm kiếm + sắp xếp phía túi (cùng mẫu barter
+                 đợt 13: ô tìm kiếm + dropdown Sắp xếp, tái dùng
+                 INV_SORTS; input nằm ngoài list render lại nên gõ
+                 không mất focus). -->
+            <input class="inv2-search" id="dog-search-player" type="text" placeholder="Tìm trong túi…" autocomplete="off">
+            <div class="inv2-sort-row">Sắp xếp <select class="inv2-sort" id="dog-sort-player" aria-label="Sắp xếp đồ của bạn"></select></div>
+            <div id="dog-player-list"></div></div>
+          <div><div style="color:#7ef2a6;font-size:13px;margin-bottom:6px;"><b>🐕 Túi của chó (tối đa 4 kg)</b></div>
+            <!-- UI đợt 14 — tìm kiếm + sắp xếp phía túi chó (cùng mẫu
+                 phía túi; túi chó thường ngắn nhưng làm cả 2 cho nhất
+                 quán với barter). -->
+            <input class="inv2-search" id="dog-search-bag" type="text" placeholder="Tìm trong túi chó…" autocomplete="off">
+            <div class="inv2-sort-row">Sắp xếp <select class="inv2-sort" id="dog-sort-bag" aria-label="Sắp xếp túi chó"></select></div>
+            <div id="dog-bag-list"></div></div>
         </div>
       </div>
     </div>

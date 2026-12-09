@@ -161,6 +161,7 @@ export const AUTOTEST_NAMES = [
   'questfilter',
   'hudenv',
   'bartersearch',
+  'dogsearch',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -5887,6 +5888,144 @@ export class Autotest3D {
     h.closeAllModals();
     return atOk('modal barter tìm kiếm + sort đủ cả 2 phía; tìm túi/NPC lọc đúng từng phía, sort Nặng nhất/Tên/Loại đúng thứ tự, sort chỉ đổi hiển thị (inv.stacks gốc giữ nguyên), nút +/- vẫn chạy sau lọc/sort, đóng/mở lại vẫn giữ tìm kiếm + sort');
   }
+  /** UI đợt 14 — tìm kiếm + sắp xếp modal chó kiểu Zomboid: mỗi
+   *  phía (túi của bạn / túi chó) có ô tìm kiếm + dropdown Sắp xếp
+   *  riêng, tái dùng INV_SORTS + comparator của loot đợt 10 và
+   *  inv2Match — cùng mẫu barter đợt 13; sort chỉ đổi hiển thị,
+   *  inv.stacks / d.bag gốc giữ nguyên; "Gửi" 1 cái mỗi lần vẫn chạy
+   *  sau lọc/sort; đóng/mở lại vẫn giữ tìm kiếm + sort. */
+  async autotestDogsearch(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const fail = (msg: string): AutotestOutcome => { h.closeAllModals(); return atFail(msg); };
+    const playerIds = (): string[] => [...document.querySelectorAll('#dog-player-list [data-dog-id]')]
+      .map((r) => r.getAttribute('data-dog-id')!);
+    const bagIds = (): string[] => [...document.querySelectorAll('#dog-bag-list [data-dog-id]')]
+      .map((r) => r.getAttribute('data-dog-id')!);
+    const setSearch = async (id: string, v: string): Promise<void> => {
+      const el = document.getElementById(id) as HTMLInputElement;
+      el.value = v;
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      await this.autotestFrames(2);
+    };
+    const setSort = async (id: string, v: string): Promise<void> => {
+      const sel = document.getElementById(id) as HTMLSelectElement;
+      sel.value = v;
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+      await this.autotestFrames(2);
+    };
+    // 0) Dời NPC / thương nhân / người nhờ giúp ra xa để [E] không bị
+    // cướp (cùng mẫu autotestDog), rồi thuần chó hoang bằng đúng
+    // phím E (cho ăn Thịt tươi tới khi thuần, tối đa 12 lần).
+    this.h.addItem('raw_meat', 5);
+    for (const n of this.sim.worldMgr.npcs) { n.x += 500; n.z += 500; }
+    if (this.h.traderAnchor) { this.h.traderAnchor.x += 500; this.h.traderAnchor.z += 500; }
+    if (this.h.questAnchor) { this.h.questAnchor.x += 500; this.h.questAnchor.z += 500; }
+    if (this.h.escapeAnchor) { this.h.escapeAnchor.x += 500; this.h.escapeAnchor.z += 500; }
+    const d = this.sim.dogs.find((dd) => !dd.tamed && dd.alive && (dd.zone ?? this.h.state.zoneSlug) === this.h.state.zoneSlug);
+    if (!d) return fail('không có chó hoang nào trong quận để test (ensureDogsForZone phải spawn 2/quận)');
+    await this.autotestTeleport(this.h.state.zoneSlug, d.x + 1.5, d.z, 'chó hoang');
+    await this.autotestFrames(3);
+    let feeds = 0;
+    while (!d.tamed && feeds < 12) {
+      if (this.h.countItem('raw_meat') < 1) this.h.addItem('raw_meat', 5);
+      this.h.tryInteractE();
+      await this.autotestFrames(2);
+      feeds++;
+    }
+    if (!d.tamed) return fail(`cho ăn ${feeds} lần Thịt tươi mà chó vẫn chưa thuần`);
+    // Túi xác định (cùng bộ 6 món như phía túi của bartersearch để
+    // thứ tự mong đợi đã được kiểm chứng): đồ hộp 1, bia 3, phế
+    // liệu 2, mì 3, gạo 1, thuốc lá 4.
+    this.sim.inv.clear();
+    h.addItem('canned_food', 1); h.addItem('beer', 3); h.addItem('scrap', 2);
+    h.addItem('noodles', 3); h.addItem('rice', 1); h.addItem('cigarettes', 4);
+    // Túi chó xác định (2,3/4 kg): đồ hộp ×2 (1,2 kg), bia ×1
+    // (0,5 kg), phế liệu ×1 (0,6 kg).
+    d.bag = [
+      { id: 'canned_food', qty: 2 }, { id: 'beer', qty: 1 }, { id: 'scrap', qty: 1 },
+    ];
+    await this.autotestTeleport(this.h.state.zoneSlug, d.x + 1.5, d.z, 'chó thuần');
+    this.h.tryInteractE();
+    await this.autotestFrames(2);
+    if (h.modalDog.style.display !== 'flex') return fail(`bấm E cạnh chó thuần mà modal chó không mở (toast: "${this.autotestLastToast()}")`);
+    // 1) Cả 2 phía có đủ ô tìm kiếm + dropdown 4 lựa chọn, mặc định Thứ tự nhặt.
+    for (const [sId, qId] of [['dog-sort-player', 'dog-search-player'], ['dog-sort-bag', 'dog-search-bag']] as const) {
+      const sel = document.getElementById(sId) as HTMLSelectElement | null;
+      if (!sel) return fail(`modal chó thiếu dropdown #${sId}`);
+      if (!document.getElementById(qId)) return fail(`modal chó thiếu ô tìm kiếm #${qId}`);
+      const opts = [...sel.options].map((o) => o.value).join(',');
+      if (opts !== 'added,name,weight,kind') return fail(`dropdown #${sId} sai lựa chọn: ${opts} (mong added,name,weight,kind)`);
+      if (sel.value !== 'added') return fail(`sort #${sId} mặc định phải là Thứ tự nhặt, đang là ${sel.value}`);
+    }
+    if (playerIds().join(',') !== 'canned_food,beer,scrap,noodles,rice,cigarettes') return fail(`thứ tự túi mặc định sai: ${playerIds().join(',')} (mong thứ tự nhặt vào)`);
+    if (bagIds().join(',') !== 'canned_food,beer,scrap') return fail(`thứ tự túi chó mặc định sai: ${bagIds().join(',')} (mong thứ tự preset)`);
+    // 2) Tìm phía túi: gõ "bia" chỉ còn bia; phía túi chó không đổi.
+    await setSearch('dog-search-player', 'bia');
+    if (playerIds().join(',') !== 'beer') return fail(`tìm túi "bia" mà còn ${playerIds().join(',')} (mong chỉ bia)`);
+    if (bagIds().join(',') !== 'canned_food,beer,scrap') return fail(`tìm túi mà phía túi chó cũng đổi: ${bagIds().join(',')}`);
+    // Tìm không khớp: báo rõ, không hiện hàng nào.
+    await setSearch('dog-search-player', 'zzz');
+    if (playerIds().length !== 0) return fail(`tìm túi "zzz" mà vẫn còn ${playerIds().join(',')}`);
+    if (!document.getElementById('dog-player-list')!.textContent!.includes('Không món nào khớp')) return fail('tìm túi không khớp mà không có dòng báo rõ');
+    await setSearch('dog-search-player', '');
+    if (playerIds().join(',') !== 'canned_food,beer,scrap,noodles,rice,cigarettes') return fail(`xóa tìm túi mà không về đủ túi: ${playerIds().join(',')}`);
+    // 3) Sort túi Nặng nhất: bia 1,5 -> phế liệu 1,2 -> mì 0,9 ->
+    // đồ hộp 0,6 -> gạo 0,5 -> thuốc lá 0,2.
+    await setSort('dog-sort-player', 'weight');
+    if (playerIds().join(',') !== 'beer,scrap,noodles,canned_food,rice,cigarettes') return fail(`sort túi Nặng nhất sai: ${playerIds().join(',')} (mong bia,phế liệu,mì,đồ hộp,gạo,thuốc lá)`);
+    // Sort chỉ đổi hiển thị: inv.stacks gốc giữ nguyên.
+    if (this.sim.inv.stacks.map((s) => s.id).join(',') !== 'canned_food,beer,scrap,noodles,rice,cigarettes') return fail(`sort làm đổi cả inv.stacks gốc: ${this.sim.inv.stacks.map((s) => s.id).join(',')}`);
+    // Sort túi Tên A–Z / Loại (cùng thứ tự đã kiểm ở bartersearch).
+    await setSort('dog-sort-player', 'name');
+    if (playerIds().join(',') !== 'rice,noodles,beer,scrap,canned_food,cigarettes') return fail(`sort túi Tên sai: ${playerIds().join(',')}`);
+    await setSort('dog-sort-player', 'kind');
+    if (playerIds().join(',') !== 'rice,noodles,canned_food,beer,scrap,cigarettes') return fail(`sort túi Loại sai: ${playerIds().join(',')} (mong đồ ăn rồi nước rồi vật liệu)`);
+    await setSort('dog-sort-player', 'added');
+    if (playerIds().join(',') !== 'canned_food,beer,scrap,noodles,rice,cigarettes') return fail(`về Thứ tự nhặt sai: ${playerIds().join(',')}`);
+    // 4) Tìm phía túi chó: gõ "đồ hộp" chỉ còn đồ hộp; phía túi không đổi.
+    await setSearch('dog-search-bag', 'đồ hộp');
+    if (bagIds().join(',') !== 'canned_food') return fail(`tìm túi chó "đồ hộp" mà còn ${bagIds().join(',')} (mong chỉ đồ hộp)`);
+    if (playerIds().join(',') !== 'canned_food,beer,scrap,noodles,rice,cigarettes') return fail(`tìm túi chó mà phía túi cũng đổi: ${playerIds().join(',')}`);
+    await setSearch('dog-search-bag', '');
+    // Sort túi chó Nặng nhất: đồ hộp 1,2 -> phế liệu 0,6 -> bia 0,5.
+    await setSort('dog-sort-bag', 'weight');
+    if (bagIds().join(',') !== 'canned_food,scrap,beer') return fail(`sort túi chó Nặng nhất sai: ${bagIds().join(',')} (mong đồ hộp,phế liệu,bia)`);
+    // Sort túi chó Tên: cùng thứ tự tương đối như trong bộ 6 món
+    // (bia < phế liệu < đồ hộp theo comparator 'vi' + emoji).
+    await setSort('dog-sort-bag', 'name');
+    if (bagIds().join(',') !== 'beer,scrap,canned_food') return fail(`sort túi chó Tên sai: ${bagIds().join(',')} (mong bia,phế liệu,đồ hộp)`);
+    await setSort('dog-sort-bag', 'added');
+    if (bagIds().join(',') !== 'canned_food,beer,scrap') return fail(`túi chó về Thứ tự nhặt sai: ${bagIds().join(',')}`);
+    // 5) Nút "Gửi" vẫn chạy sau khi lọc/sort: tìm "bia" rồi gửi 1 bia.
+    await setSearch('dog-search-player', 'bia');
+    const giveBtn = document.querySelector('#dog-player-list button[data-dog-give="beer"]') as HTMLButtonElement | null;
+    if (!giveBtn) return fail('không thấy nút Gửi cho Bia sau khi lọc túi');
+    const beerBefore = this.h.countItem('beer');
+    giveBtn.click();
+    await this.autotestFrames(2);
+    if (!d.bag.some((st) => st.id === 'beer' && st.qty === 2)) return fail('bấm Gửi mà túi chó không nhận thêm Bia (mong bia ×2)');
+    if (this.h.countItem('beer') !== beerBefore - 1) return fail('gửi Bia cho chó mà túi bạn không trừ Bia');
+    await setSearch('dog-search-player', '');
+    // 6) Nhớ theo phiên: đóng/mở lại modal vẫn giữ tìm kiếm + sort.
+    await setSearch('dog-search-player', 'mì');
+    await setSort('dog-sort-player', 'weight');
+    h.closeAllModals();
+    await this.autotestFrames(1);
+    await this.autotestTeleport(this.h.state.zoneSlug, d.x + 1.5, d.z, 'chó thuần');
+    this.h.tryInteractE();
+    await this.autotestFrames(2);
+    if (h.modalDog.style.display !== 'flex') return fail('mở lại modal chó mà modal không hiện');
+    if ((document.getElementById('dog-search-player') as HTMLInputElement).value !== 'mì') return fail('đóng/mở lại mà mất từ tìm túi');
+    if ((document.getElementById('dog-sort-player') as HTMLSelectElement).value !== 'weight') return fail('đóng/mở lại mà mất sort túi Nặng nhất');
+    if (playerIds().join(',') !== 'noodles') return fail(`mở lại mà túi lọc sai: ${playerIds().join(',')} (mong chỉ mì)`);
+    // Showcase kiểm mắt: về mặc định, giữ khung.
+    await setSearch('dog-search-player', '');
+    await setSort('dog-sort-player', 'added');
+    document.getElementById('modal-dog')!.dataset.showcase = 'dogsearch';
+    await this.autotestSleep(60000);
+    h.closeAllModals();
+    return atOk('modal chó tìm kiếm + sort đủ cả 2 phía; tìm túi/túi chó lọc đúng từng phía, sort Nặng nhất/Tên/Loại đúng thứ tự, sort chỉ đổi hiển thị (inv.stacks gốc giữ nguyên), nút Gửi vẫn chạy sau lọc/sort, đóng/mở lại vẫn giữ tìm kiếm + sort');
+  }
   /** UI đợt 10 — sort modal loot [E] kiểu Zomboid: dropdown Sắp xếp
    *  cùng 4 lựa chọn như 2 pane [I] (Thứ tự nhặt / Tên A–Z / Nặng
    *  nhất / Loại), dùng chung lựa chọn sort của pane loot nên đổi ở
@@ -8255,6 +8394,7 @@ export class Autotest3D {
     questfilter: () => this.autotestQuestfilter(),
     hudenv: () => this.autotestHudenv(),
     bartersearch: () => this.autotestBartersearch(),
+    dogsearch: () => this.autotestDogsearch(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);
