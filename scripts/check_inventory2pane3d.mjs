@@ -59,7 +59,7 @@ check('main3d: openInventoryModal chụp loot trước closeAllModals',
 check('main3d: không còn toggleModal(modalInv) trực tiếp', !main3d.includes('toggleModal(modalInv, renderInventoryModal)'), '');
 check('main3d: nút 🎒 + phím [I] + hook molotov mở qua openInventoryModal',
   main3d.includes("addEventListener('click', () => openInventoryModal())")
-  && main3d.includes("if (e.code === kb().inventory) { openInventoryModal(); return; }")
+  && main3d.includes("if (e.code === kb().inventory && !typingInField) { openInventoryModal(); return; }")
   && main3d.includes('onMolotov: () => openInventoryModal(),'), '');
 check('main3d: nhân vật mới clear invLootTarget', main3d.includes('invLootTarget = null; // UI đợt 1'), '');
 
@@ -82,7 +82,7 @@ check('main3d: pane phải Lấy tất cả qua takeAllFromInvPane',
   main3d.includes('function takeAllFromInvPane(): void')
   && main3d.includes("addEventListener('click', () => takeAllFromInvPane())"), '');
 check('main3d: phím [E] trong modal [I] = Lấy tất cả pane phải',
-  main3d.includes("if (modalInv.style.display === 'flex' && e.code === kb().interact) { takeAllFromInvPane(); return; }"), '');
+  main3d.includes("if (modalInv.style.display === 'flex' && e.code === kb().interact && !typingInField) { takeAllFromInvPane(); return; }"), '');
 
 // --- 4. Cất đồ vào container ---------------------------------------------------
 check('main3d: storeItemIntoContainer tồn tại (qty = 1 mặc định, UI đợt 5 thêm Cất một nửa/tất cả)', main3d.includes('function storeItemIntoContainer(id: string, qty = 1): boolean'), '');

@@ -107,6 +107,7 @@ import { canDisinfect, selectionLabel, togglePartSelection, woundsForSelection, 
 import { buildItemTipHtml, type ItemTipInput } from './itemtip3d';
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type GameSettings } from './settings3d';
 import { bindKey, hotbarSlotForCode, isBindableCode, keyLabel, KEY_ACTIONS, type KeyAction, type Keymap } from './keybind3d';
+import { keybindSearchMatch } from './keybindsearch3d';
 // UI đợt 4 — tìm kiếm + lọc trong modal Chế tạo [C] / Nấu ăn [K]
 // (pure module: chuẩn hoá tiếng Việt + bảng phân nhóm + hàm khớp).
 import { COOK_CATS, CRAFT_CATS, cookRecipeMatch } from './craftsearch3d';
@@ -1758,12 +1759,16 @@ function syncMixerRows(): void {
  *  mỗi lần gán phím / khôi phục mặc định). Mỗi dòng: tên hành động
  *  + nút kbd hiện phím hiện tại; bấm nút thì chờ nhấn phím mới
  *  (Esc hủy). Dòng Shift + E chỉ là thông tin (theo phím Chạy +
- *  Tương tác), không gán được. */
+ *  Tương tác), không gán được.
+ *  UI đợt 14 — ô tìm kiếm trên bảng: chỉ vẽ hành động khớp
+ *  keybindSearchQ (tên + nhóm + id, không dấu); nhóm nào không còn
+ *  hành động khớp thì ẩn cả nhóm; không khớp gì thì báo trống. */
 function renderKeybindRows(): void {
   const wrap = document.getElementById('set-keys')!;
   wrap.replaceChildren();
   let lastGroup = '';
-  for (const a of KEY_ACTIONS) {
+  const shown = KEY_ACTIONS.filter((a) => keybindSearchMatch(a, keybindSearchQ));
+  for (const a of shown) {
     if (a.group !== lastGroup) {
       lastGroup = a.group;
       const g = document.createElement('div');
@@ -1784,15 +1789,24 @@ function renderKeybindRows(): void {
     wrap.appendChild(row);
   }
   // Shift + E: chó tha đồ / múc nước — theo phím Chạy + Tương tác.
-  const info = document.createElement('div');
-  info.className = 'kb-info';
-  const span = document.createElement('span');
-  span.textContent = 'Chó tha đồ / Múc nước';
-  const kbd = document.createElement('kbd');
-  kbd.textContent = `${keyLabel(settings.keymap.sprint)} + ${keyLabel(settings.keymap.interact)}`;
-  info.appendChild(span);
-  info.appendChild(kbd);
-  wrap.appendChild(info);
+  const infoShown = keybindSearchMatch({ label: 'Chó tha đồ / Múc nước', group: '' }, keybindSearchQ);
+  if (infoShown) {
+    const info = document.createElement('div');
+    info.className = 'kb-info';
+    const span = document.createElement('span');
+    span.textContent = 'Chó tha đồ / Múc nước';
+    const kbd = document.createElement('kbd');
+    kbd.textContent = `${keyLabel(settings.keymap.sprint)} + ${keyLabel(settings.keymap.interact)}`;
+    info.appendChild(span);
+    info.appendChild(kbd);
+    wrap.appendChild(info);
+  }
+  if (shown.length === 0 && !infoShown) {
+    const empty = document.createElement('div');
+    empty.className = 'kb-empty';
+    empty.textContent = 'Không tìm thấy phím tắt nào.';
+    wrap.appendChild(empty);
+  }
 }
 
 /** Đồng bộ hint-line dưới HUD theo keymap hiện tại (gọi lúc boot qua
@@ -12146,6 +12160,13 @@ const barterSearchPlayer = document.getElementById('barter-search-player') as HT
 const barterSearchNpc = document.getElementById('barter-search-npc') as HTMLInputElement | null;
 barterSearchPlayer?.addEventListener('input', () => { barterFilter.player.q = barterSearchPlayer.value; renderBarterModal(); });
 barterSearchNpc?.addEventListener('input', () => { barterFilter.npc.q = barterSearchNpc.value; renderBarterModal(); });
+// UI đợt 14 — ô tìm kiếm bảng đổi phím trong Cài đặt (cùng mẫu
+// loot-search; input nằm ngoài #set-keys render lại nên không mất
+// focus; guard null như #btn-marks: HTML cũ thiếu input thì chỉ
+// mất tìm kiếm, không throw lúc boot). Nhớ theo phiên, không lưu save.
+let keybindSearchQ = '';
+const keybindSearchEl = document.getElementById('set-keybind-search') as HTMLInputElement | null;
+keybindSearchEl?.addEventListener('input', () => { keybindSearchQ = keybindSearchEl.value; renderKeybindRows(); });
 // UI đợt 4 — ô tìm kiếm modal Chế tạo [C] / Nấu ăn [K] (gõ là lọc
 // ngay, cùng mẫu 2-pane [I]; input nằm ngoài list render lại nên
 // không mất focus). Guard null như #btn-marks: HTML cũ (deploy lệch
@@ -12521,6 +12542,12 @@ window.addEventListener('keydown', (e) => {
   if (gamePhase === 'menu' && e.code === 'Enter' && modalSettings.style.display !== 'flex' && modalConfirm.style.display !== 'flex') { document.getElementById('menu-new')!.click(); return; }
   if (gamePhase === 'create' && e.code === 'Enter') { if (modalConfirm.style.display !== 'flex') requestStartNewCharacter(); return; }
   if (gamePhase !== 'playing') return;
+  // UI đợt 14 — đang gõ trong ô nhập (tìm kiếm...) thì phím chữ
+  // không mở modal / không "Lấy tất cả": 'c' trong "chạy", 'i' trong
+  // "túi đồ", 'e' trong "xe" đều là chữ thường gặp — cùng lý do với
+  // guard [T] ở dưới. Esc vẫn đóng modal như cũ.
+  const tag = (e.target as HTMLElement | null)?.tagName;
+  const typingInField = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
   keys.add(e.code);
   if (e.code === 'Escape') {
     // UI đợt 3 — Esc đóng menu chuột phải trước (lớp trên cùng), Esc
@@ -12530,21 +12557,20 @@ window.addEventListener('keydown', (e) => {
     else toggleModal(modalPause);
     return;
   }
-  if (modalLoot.style.display === 'flex' && e.code === kb().interact) { document.getElementById('btn-loot-all')!.click(); return; }
+  if (modalLoot.style.display === 'flex' && e.code === kb().interact && !typingInField) { document.getElementById('btn-loot-all')!.click(); return; }
   // UI đợt 1 — [E] trong modal túi 2-pane = "Lấy tất cả" từ container
   // ở pane phải (giống [E] trong modal loot).
-  if (modalInv.style.display === 'flex' && e.code === kb().interact) { takeAllFromInvPane(); return; }
-  if (e.code === kb().inventory) { openInventoryModal(); return; }
-  if (e.code === kb().health) { openHealthModal(); return; }
-  if (e.code === kb().skills) { toggleModal(modalSkills, renderSkillsModal); return; }
-  if (e.code === kb().craft) { toggleModal(modalCraft, renderCraftModal); return; }
-  if (e.code === kb().quest) { openQuestModal(); return; }
+  if (modalInv.style.display === 'flex' && e.code === kb().interact && !typingInField) { takeAllFromInvPane(); return; }
+  if (e.code === kb().inventory && !typingInField) { openInventoryModal(); return; }
+  if (e.code === kb().health && !typingInField) { openHealthModal(); return; }
+  if (e.code === kb().skills && !typingInField) { toggleModal(modalSkills, renderSkillsModal); return; }
+  if (e.code === kb().craft && !typingInField) { toggleModal(modalCraft, renderCraftModal); return; }
+  if (e.code === kb().quest && !typingInField) { openQuestModal(); return; }
   if (e.code === kb().timespeed) {
     // UI đợt 5 — [T] xoay tốc độ thời gian 1× → 2× → 3× → tạm dừng → 1×
     // (làm được cả khi modal đang mở, như nút trên HUD). Không xoay khi
     // đang gõ trong ô tìm kiếm — 't' là chữ thường gặp ('thịt', 'tủ'...).
-    const tag = (e.target as HTMLElement | null)?.tagName;
-    if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') setTimeSpeed(nextTimeSpeed(timeSpeed));
+    if (!typingInField) setTimeSpeed(nextTimeSpeed(timeSpeed));
     return;
   }
   if (anyModalOpen()) return;

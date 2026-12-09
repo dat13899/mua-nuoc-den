@@ -179,7 +179,8 @@ check('html: dòng FPS có id hud-fps-line để toggle',
   indexHtml.includes('<div id="hud-fps-line"') && html3d.includes('<div id="hud-fps-line"'), '');
 check('html: bảng phím tắt vẽ động từ KEY_ACTIONS (đúng phím thật trong code)',
   indexHtml.includes('<div class="set-keys" id="set-keys"></div>')
-  && main3d.includes('for (const a of KEY_ACTIONS)')
+  && main3d.includes('KEY_ACTIONS.filter((a) => keybindSearchMatch(a, keybindSearchQ))')
+  && main3d.includes('for (const a of shown)')
   && kbSrc.includes("id: 'inventory'") && kbSrc.includes("id: 'quest'")
   && kbSrc.includes("id: 'health'") && kbSrc.includes("id: 'timespeed'")
   && kbSrc.includes("id: 'hotbar1'") && kbSrc.includes("id: 'hotbar5'"), '');
@@ -196,8 +197,8 @@ check('autotest: settings kiểm lưu localStorage + ẩn/hiện + reset + Esc v
   autoSrc.includes("localStorage.getItem('hanoi_2026_3d_settings_v1')")
   && autoSrc.includes("document.getElementById('settings-reset')!.click()")
   && autoSrc.includes("code: 'Escape'"), '');
-check('wiring: check_autotest3d pin 85 test (settings là test thứ 47)',
-  checkAutotest.includes('length === 85') && checkAutotest.includes("'settings'"), '');check('wiring: check_all đăng ký check_settings3d',  checkAll.includes("console.log('\\n=== check_settings3d.mjs ===');")  && checkAll.includes("spawnSync(process.execPath, ['scripts/check_settings3d.mjs']"), '');
+check('wiring: check_autotest3d pin 86 test (settings là test thứ 47)',
+  checkAutotest.includes('length === 86') && checkAutotest.includes("'settings'"), '');check('wiring: check_all đăng ký check_settings3d',  checkAll.includes("console.log('\\n=== check_settings3d.mjs ===');")  && checkAll.includes("spawnSync(process.execPath, ['scripts/check_settings3d.mjs']"), '');
 
 console.log(`\nsettings3d: ${total} checks, ${fail} failures`);
 process.exit(fail ? 1 : 0);
