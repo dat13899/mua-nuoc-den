@@ -53,6 +53,7 @@ import type { HerbalSaveHost } from './herbal3d';
 import type { MapMarkSaveHost } from './mapmark3d';
 import type { Traps2SaveHost } from './traps23d';
 import type { HotbarSaveHost } from './hotbar3d';
+import type { InvpolishSaveHost } from './invpolish3d';
 /** What every save fragment needs from the game world. Shared
  *  fields first; per-feature hosts are optional (a fragment reads
  *  only its own host — same rule as InteractCtx in S5/S6). */
@@ -113,6 +114,7 @@ export interface SaveCtx {
   mapMarks?: MapMarkSaveHost;
   traps2?: Traps2SaveHost;
   hotbar?: HotbarSaveHost;
+  invpolish?: InvpolishSaveHost;
 }
 /** Core player state save host (main3d.ts) — state/deep/medical/
  *  inventory/position/floor. The fragment closes over main3d scope

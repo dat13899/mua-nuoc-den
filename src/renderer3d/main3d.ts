@@ -172,6 +172,14 @@ import {
   unassignHotbarItem as unassignHotbarItemPure,
   type HotbarSaveHost, type HotbarSlots,
 } from './hotbar3d';
+// UI đợt 5 — inventory polish kiểu Zomboid (xem invpolish3d.ts):
+// sort 2 pane, lấy/cất theo số lượng, favorite (star), modal loot
+// [E] thống nhất với pane [I] (tìm kiếm + tab lọc + cân từng món).
+import {
+  INV_SORTS, compareInvStacks, registerInvpolishSave, sanitizeFavorites,
+  sortInvStacks, splitQty, toggleFavoriteIn,
+  type InvSortId, type InvpolishSaveHost,
+} from './invpolish3d';
 import { Coop3DManager, initMobileTouch3D } from './mobileAndCoop3d';
 import { playBark, playCluck, playGunshot, playHitThud, playHurt, playLootChime, playMeleeSwing, playMeow, setSfxMuted, setSfxVolume } from './sfx3d';
 import { NOISE_RADIUS_3D, ZAI, ZombieAi3D, segmentCrossesBlocked, type AiEvent, type AiWorld } from './zombieAi3d';
@@ -741,6 +749,8 @@ function openRowCtxMenuAt(x: number, y: number, row: HTMLElement): boolean {
   row.querySelectorAll('button').forEach((b) => {
     const label = (b.textContent ?? '').trim();
     if (!label || b.disabled) return;
+    // UI đợt 5 — nút ☆/★ favorite không phải hành động, không vào menu.
+    if (b.hasAttribute('data-fav')) return;
     const key = b.hasAttribute('data-use') ? 'use'
       : b.hasAttribute('data-repair') ? 'repair'
       : (b.hasAttribute('data-take') || b.hasAttribute('data-take2')) ? 'take'
@@ -776,12 +786,62 @@ function openRowCtxMenuAt(x: number, y: number, row: HTMLElement): boolean {
       }
     }
   }
+  // UI đợt 5 — lấy/cất theo số lượng (xem rowQtyCtxItems).
+  items.push(...rowQtyCtxItems(row, list?.id ?? ''));
+
   // Mục "Nhìn": tên × số lượng + mô tả món (từ ITEMS, không đoán).
   const look = rowCtxInspect(row, list?.id ?? '');
   if (look) items.push({ id: 'inspect', label: 'Nhìn', icon: '🔍', run: () => showToast(look) });
   if (items.length === 0) return false;
   openCtxMenu(x, y, items);
   return true;
+}
+/** UI đợt 5 — mục menu lấy/cất theo số lượng cho 1 hàng đồ.
+ *  Hàng loot (pane phải [I] + modal [E]): "Lấy 1" / "Lấy một nửa"
+ *  (nút Lấy sẵn có = lấy cả stack). Hàng túi khi có container mở:
+ *  "Cất một nửa" / "Cất tất cả" (nút ◀ Cất sẵn có = cất 1 cái).
+ *  Chỉ hiện khi stack >= 2 cái (1 cái thì nút cũ đã đủ). */
+function rowQtyCtxItems(row: HTMLElement, listId: string): CtxMenuAction[] {
+  const out: CtxMenuAction[] = [];
+  if (listId === 'inv-list') {
+    if (!invLootTarget) return out;
+    const id = row.getAttribute('data-row-id');
+    if (!id) return out;
+    const qty = inv.stacks.find((st) => st.id === id)?.qty ?? 0;
+    if (qty < 2) return out;
+    const half = splitQty(qty, 'half');
+    out.push({
+      id: 'storehalf', label: `Cất một nửa (${half})`, icon: '📤',
+      run: () => { if (storeItemIntoContainer(id, half)) { renderInventoryModal(); syncHud(); } },
+    });
+    out.push({
+      id: 'storeall', label: `Cất tất cả (${qty})`, icon: '📤',
+      run: () => { if (storeItemIntoContainer(id, qty)) { renderInventoryModal(); syncHud(); } },
+    });
+    return out;
+  }
+  // Hàng loot: pane phải [I] đọc theo invLootTarget, modal [E]
+  // đọc theo activeLootTarget (cùng cách rowCtxInspect đọc idx).
+  const idx = Number(row.getAttribute('data-row-idx') ?? row.querySelector('[data-take2], [data-take]')?.getAttribute('data-take2') ?? row.querySelector('[data-take]')?.getAttribute('data-take') ?? -1);
+  const target = listId === 'inv2-loot-list' ? invLootTarget : activeLootTarget;
+  const key = target?.key;
+  const st = key ? containerLootCache.get(key)?.[idx] : undefined;
+  if (!st || !target || st.qty < 2) return out;
+  const half = splitQty(st.qty, 'half');
+  const rerender = (): void => {
+    if (listId === 'inv2-loot-list') renderInventoryModal();
+    else renderLootModal();
+    syncHud();
+  };
+  out.push({
+    id: 'take1', label: 'Lấy 1', icon: '📥',
+    run: () => { if (takeLootItemQtyFrom(target, idx, 1)) rerender(); },
+  });
+  out.push({
+    id: 'takehalf', label: `Lấy một nửa (${half})`, icon: '📥',
+    run: () => { if (takeLootItemQtyFrom(target, idx, half)) rerender(); },
+  });
+  return out;
 }
 /** Text toast "Nhìn" cho 1 hàng đồ: pane trái [I] đọc theo data-row-id,
  *  pane phải [I] + modal loot đọc theo data-row-idx trong cache tủ. */
@@ -4640,6 +4700,32 @@ const inv2Filter: { player: Inv2Filter; loot: Inv2Filter } = {
   player: { q: '', cat: 'all' },
   loot: { q: '', cat: 'all' },
 };
+/** UI đợt 5 — sort 2 pane [I] (dropdown Sắp xếp) + bộ lọc modal
+ *  loot [E] (tìm kiếm + tab nhóm như pane phải [I]). Sort mặc định
+ *  "Thứ tự nhặt" nên không đổi thứ tự hiển thị cũ. */
+const invSort: { player: InvSortId; loot: InvSortId } = { player: 'added', loot: 'added' };
+const lootFilter: Inv2Filter = { q: '', cat: 'all' };
+/** Đồng bộ dropdown Sắp xếp của 1 pane (option nạp 1 lần; select
+ *  nằm ngoài list render lại nên không mất focus/selection). */
+function renderInv2Sort(side: 'player' | 'loot'): void {
+  const sel = document.getElementById(side === 'player' ? 'inv2-sort-player' : 'inv2-sort-loot') as HTMLSelectElement | null;
+  if (!sel) return; // HTML cũ lệch cache thì chỉ mất sort, không throw
+  if (sel.options.length === 0) {
+    sel.innerHTML = INV_SORTS.map((s) => `<option value="${s.id}">${s.label}</option>`).join('');
+    sel.addEventListener('change', () => { invSort[side] = sel.value as InvSortId; renderInventoryModal(); });
+  }
+  sel.value = invSort[side];
+}
+/** Tab lọc nhóm cho modal loot [E] — cùng mẫu renderInv2Tabs. */
+function renderLootTabs(): void {
+  const wrap = document.getElementById('loot-tabs')!;
+  const cur = lootFilter.cat;
+  wrap.innerHTML = INV2_CATS.map((c) => `<button class="inv2-tab${c.id === cur ? ' active' : ''}" data-loot-cat="${c.id}">${c.label}</button>`).join('');
+  wrap.querySelectorAll('button[data-loot-cat]').forEach((b) => b.addEventListener('click', () => {
+    lootFilter.cat = b.getAttribute('data-loot-cat')!;
+    renderLootModal();
+  }));
+}
 /** Tab lọc theo loại (dùng ITEMS.kind; throwable/door/kind lạ → Khác). */
 const INV2_CATS: readonly { id: string; label: string }[] = [
   { id: 'all', label: 'Tất cả' },
@@ -4732,11 +4818,15 @@ function playerRowHtml(st: InvStack): string {
   const listenH = st.id === 'radio' ? radioHoursLeft() : 0;
   const bookLbl = isSkillBookId(st.id) ? skillBookProgressLabel(skillBooksState, st.id) : '';
   const spoil = spoilSuffix3D(st.id, cookingSpoil[st.id], state.day);
-  return `<div class="inv-row${spoil ? ' inv2-spoiled' : ''}" data-row-id="${st.id}" data-itemtip="${st.id}" data-tipqty="${st.qty}">
-      <div><b>${d.name} ×${st.qty}${eq ? ' <span style="color:#7ef2a6">[Đang cầm]</span>' : ''}${wornLbl}${st.id === 'radio' && radio.listening ? ' <span style="color:#7ef2a6">[ĐANG NGHE]</span>' : ''}${spoil ? ` <span style="color:#ffb86b">${spoil}</span>` : ''}${bookLbl ? ` <span style="color:#7ef2a6">[${bookLbl}]</span>` : ''}</b><small>${d.desc} · ${(d.weight * st.qty).toFixed(1)} kg${listenH > 0 ? ` · Nghe được thêm ~${listenH} giờ` : ''}</small></div>
+  // UI đợt 5 — favorite: món đã star hiện ★ vàng + viền trái vàng,
+  // nút ☆/★ bật tắt (không vào menu chuột phải — xem openRowCtxMenuAt).
+  const fav = favoriteIds.has(st.id);
+  return `<div class="inv-row${spoil ? ' inv2-spoiled' : ''}${fav ? ' inv2-fav' : ''}" data-row-id="${st.id}" data-itemtip="${st.id}" data-tipqty="${st.qty}">
+      <div><b>${fav ? '<span style="color:#f7d37a">★</span> ' : ''}${d.name} ×${st.qty}${eq ? ' <span style="color:#7ef2a6">[Đang cầm]</span>' : ''}${wornLbl}${st.id === 'radio' && radio.listening ? ' <span style="color:#7ef2a6">[ĐANG NGHE]</span>' : ''}${spoil ? ` <span style="color:#ffb86b">${spoil}</span>` : ''}${bookLbl ? ` <span style="color:#7ef2a6">[${bookLbl}]</span>` : ''}</b><small>${d.desc} · ${(d.weight * st.qty).toFixed(1)} kg${listenH > 0 ? ` · Nghe được thêm ~${listenH} giờ` : ''}</small></div>
       <div class="inv-acts">
         ${actLbl ? `<button class="sm-btn ok" data-use="${st.id}">${actLbl}</button>` : ''}
         ${repairBtn}
+        <button class="sm-btn" data-fav="${st.id}" title="Đánh dấu yêu thích">${fav ? '★' : '☆'}</button>
         <button class="sm-btn" data-drop="${st.id}">Vứt</button>
         ${invLootTarget ? `<button class="sm-btn" data-store="${st.id}">◀ Cất</button>` : ''}
       </div>
@@ -4754,7 +4844,8 @@ function renderInventoryModal(): void {
   fill.classList.toggle('over', over);
   document.getElementById('inv2-weight-player')!.classList.toggle('over', over);
   renderInv2Tabs('player');
-  const stacks = inv.stacks.filter((st) => inv2Match(st.id, inv2Filter.player));
+  renderInv2Sort('player');
+  const stacks = sortInvStacks(inv.stacks.filter((st) => inv2Match(st.id, inv2Filter.player)), invSort.player, ITEMS);
   if (inv.stacks.length === 0) {
     list.innerHTML = '<div style="color:#8fa0b0;font-size:12.5px;padding:12px 0;">Túi đang trống — hãy vào nhà lục tủ [E]!</div>';
   } else if (stacks.length === 0) {
@@ -4764,7 +4855,21 @@ function renderInventoryModal(): void {
   }
   list.querySelectorAll('button[data-use]').forEach((b) => b.addEventListener('click', () => useInventoryItem(b.getAttribute('data-use')!)));
   list.querySelectorAll('button[data-repair]').forEach((b) => b.addEventListener('click', () => repairClothing(b.getAttribute('data-repair')! as ClothingSlot)));
-  list.querySelectorAll('button[data-drop]').forEach((b) => b.addEventListener('click', () => { const did = b.getAttribute('data-drop')!; removeItem(did, 1); pruneTaintedDishes3D(cookingTainted, ownedDishQty); renderInventoryModal(); syncHud(); }));
+  // UI đợt 5 — favorite: nút ☆/★ bật tắt star; món đã star không
+  // vứt nhầm được — chặn + báo, phải bỏ star trước.
+  list.querySelectorAll('button[data-fav]').forEach((b) => b.addEventListener('click', () => {
+    const fid = b.getAttribute('data-fav')!;
+    const next = toggleFavoriteIn([...favoriteIds], fid);
+    favoriteIds.clear();
+    for (const id of next) favoriteIds.add(id);
+    saveGame(true);
+    renderInventoryModal(); syncHud();
+  }));
+  list.querySelectorAll('button[data-drop]').forEach((b) => b.addEventListener('click', () => {
+    const did = b.getAttribute('data-drop')!;
+    if (favoriteIds.has(did)) { showToast(`⭐ ${ITEMS[did]?.name ?? did} đã đánh dấu yêu thích — bỏ star trước khi vứt.`); return; }
+    removeItem(did, 1); pruneTaintedDishes3D(cookingTainted, ownedDishQty); renderInventoryModal(); syncHud();
+  }));
   list.querySelectorAll('button[data-store]').forEach((b) => b.addEventListener('click', () => { if (storeItemIntoContainer(b.getAttribute('data-store')!)) { renderInventoryModal(); syncHud(); } }));
   // Double-click hàng túi = cất vào container (bỏ qua khi bấm trúng nút).
   list.querySelectorAll('.inv-row[data-row-id]').forEach((row) => row.addEventListener('dblclick', (e) => {
@@ -4782,6 +4887,7 @@ function renderInv2LootPane(): void {
   const weight = document.getElementById('inv2-loot-weight')!;
   const allBtn = document.getElementById('inv2-loot-all')!;
   renderInv2Tabs('loot');
+  renderInv2Sort('loot');
   const t = invLootTarget;
   if (!t) {
     title.textContent = '📦 Container';
@@ -4805,7 +4911,11 @@ function renderInv2LootPane(): void {
       : `<div style="color:#8fa0b0;font-size:12.5px;padding:10px 0;">${lootLabel} trống.</div>`;
     return;
   }
-  const shown = items.map((st, idx) => ({ st, idx })).filter(({ st }) => inv2Match(st.id, inv2Filter.loot));
+  // UI đợt 5 — sort pane phải: sort wrapper { st, idx } bằng cùng
+  // comparator, idx gốc giữ nguyên để Lấy đúng món trong cache tủ.
+  const shown = items.map((st, idx) => ({ st, idx }))
+    .filter(({ st }) => inv2Match(st.id, inv2Filter.loot))
+    .sort((a, b) => invSort.loot === 'added' ? a.idx - b.idx : compareInvStacks(a.st, b.st, invSort.loot, ITEMS));
   if (shown.length === 0) {
     list.innerHTML = '<div style="color:#8fa0b0;font-size:12.5px;padding:12px 0;">Không món nào khớp bộ lọc.</div>';
     return;
@@ -4972,6 +5082,10 @@ function takeAllLootFrom(target: { key: string; bIdx?: number; fIdx?: number }):
   const items = containerLootCache.get(target.key) ?? [];
   let took = 0;
   for (let i = items.length - 1; i >= 0; i--) {
+    // UI đợt 5 — favorite: món đã star thì "Lấy tất cả" bỏ qua,
+    // ở lại trong container (kiểu Zomboid: đồ favorite không bị
+    // loot-all cuốn đi; muốn lấy thì bấm Lấy từng món).
+    if (favoriteIds.has(items[i].id)) continue;
     if (addItem(items[i].id, items[i].qty)) { items.splice(i, 1); took++; }
   }
   // loop5-lootrespawn: taking >= 1 item counts as looting (2D GĐ13)
@@ -4988,11 +5102,13 @@ function takeAllLootFrom(target: { key: string; bIdx?: number; fIdx?: number }):
   return { took, remaining: items.length };
 }
 
-/** UI đợt 1 — cất 1 món từ túi vào container đang mở ở pane phải
+/** UI đợt 1 — cất món từ túi vào container đang mở ở pane phải
  *  (ngược chiều "Lấy"): trừ khỏi túi, gộp stack vào cache của tủ.
  *  KHÔNG đánh dấu đã lục / không roll lại — tủ chỉ chứa đúng đồ đã
- *  cất. Nhà cháy rụi thì cấm cất (mở lại [E] là tro, đồ sẽ mất). */
-function storeItemIntoContainer(id: string): boolean {
+ *  cất. Nhà cháy rụi thì cấm cất (mở lại [E] là tro, đồ sẽ mất).
+ *  UI đợt 5: thêm `qty` (mặc định 1 như cũ — nút ◀ Cất + double-
+ *  click giữ nguyên; menu chuột phải gọi với một nửa / tất cả). */
+function storeItemIntoContainer(id: string, qty = 1): boolean {
   if (!invLootTarget) return false;
   if (invLootTarget.bIdx !== undefined && isHouseBurnt(houseFires, state.zoneSlug, invLootTarget.bIdx)) {
     showToast('🔥 Nhà đã cháy rụi — không cất đồ vào tủ tro được.');
@@ -5015,13 +5131,34 @@ function storeItemIntoContainer(id: string): boolean {
       return false;
     }
   }
-  if (!removeItem(id, 1)) return false;
+  if (!removeItem(id, qty)) return false;
   const items = containerLootCache.get(invLootTarget.key) ?? [];
   const ex = items.find((x) => x.id === id);
-  if (ex) ex.qty += 1;
-  else items.push({ id, qty: 1 });
+  if (ex) ex.qty += qty;
+  else items.push({ id, qty });
   containerLootCache.set(invLootTarget.key, items);
   saveGame(true);
+  return true;
+}
+
+/** UI đợt 5 — lấy N cái từ 1 stack trong container (menu chuột
+ *  phải: Lấy 1 / Lấy một nửa; Lấy tất cả = takeLootItemFrom cả
+ *  stack). Đúng luật cũ: addItem chặn khi quá tải, phụ tùng vào sổ
+ *  75%, lấy >= 1 món là đánh dấu đã lục + lưu ngay. Trả true nếu
+ *  lấy được. Không tự render — caller render lại modal của mình. */
+function takeLootItemQtyFrom(target: { key: string; bIdx?: number; fIdx?: number }, idx: number, qty: number): boolean {
+  const items = containerLootCache.get(target.key);
+  const it = items?.[idx];
+  if (!it || qty <= 0) return false;
+  if (qty >= it.qty) return takeLootItemFrom(target, idx);
+  if (!addItem(it.id, qty)) return false;
+  it.qty -= qty;
+  if (isCarPartItem(it.id)) for (let i = 0; i < qty; i++) ledgerPush(carPartConds, it.id, CARPARTS3D.lootInstallCond);
+  stampContainerLooted(lootedContainers, target.key, state.day);
+  saveGame(true);
+  if (isHumidSeasonDay(state.day)) noteAcquired3D(cookingSpoil, it.id, state.day - 1);
+  completeTut(1);
+  playLootChime();
   return true;
 }
 
@@ -5052,6 +5189,7 @@ function renderLootModal(): void {
   document.getElementById('loot-title')!.textContent = `📦 ${lootLabel}${lootFloor > 0 ? ` — Tầng ${lootFloor + 1}` : ''}`;
   const items = containerLootCache.get(activeLootTarget.key) ?? [];
   const list = document.getElementById('loot-list')!;
+  renderLootTabs();
   if (items.length === 0) {
     // loop5-lootrespawn: the empty container may still be waiting
     // for its 7-day refill — say so, with the countdown, instead of
@@ -5070,9 +5208,18 @@ function renderLootModal(): void {
     cleanupEmptiedContainer(activeLootTarget);
     return;
   }
-  list.innerHTML = items.map((st, idx) => {
+  // UI đợt 5 — modal loot thống nhất với pane [I]: lọc theo tìm kiếm
+  // + tab nhóm (inv2Match), hiện cân nặng từng món + món hỏng như
+  // pane phải; idx gốc giữ nguyên để Lấy đúng món trong cache tủ.
+  const shown = items.map((st, idx) => ({ st, idx })).filter(({ st }) => inv2Match(st.id, lootFilter));
+  if (shown.length === 0) {
+    list.innerHTML = '<div style="color:#8fa0b0;font-size:12.5px;padding:12px 0;">Không món nào khớp bộ lọc.</div>';
+    return;
+  }
+  list.innerHTML = shown.map(({ st, idx }) => {
     const d = ITEMS[st.id];
-    return `<div class="inv-row" data-itemtip="${st.id}" data-tipqty="${st.qty}"><div><b>${d.name} ×${st.qty}</b><small>${d.desc}</small></div><button class="sm-btn ok" data-take="${idx}">Lấy</button></div>`;
+    const spoil = spoilSuffix3D(st.id, cookingSpoil[st.id], state.day);
+    return `<div class="inv-row${spoil ? ' inv2-spoiled' : ''}" data-row-idx="${idx}" data-itemtip="${st.id}" data-tipqty="${st.qty}"><div><b>${d.name} ×${st.qty}${spoil ? ` <span style="color:#ffb86b">${spoil}</span>` : ''}</b><small>${d.desc} · ${(d.weight * st.qty).toFixed(1)} kg</small></div><button class="sm-btn ok" data-take="${idx}">Lấy</button></div>`;
   }).join('');
   list.querySelectorAll('button[data-take]').forEach((b) => {
     b.addEventListener('click', () => {
@@ -8758,7 +8905,21 @@ const traps2SaveHost: Traps2SaveHost = {
   setFences: (f) => { electricFences = f; },
   nextId: () => nextTrap2Id,
   setNextId: (n) => { nextTrap2Id = n; },
-};const worldFlagsSaveHost: WorldFlagsSaveHost = {
+};
+// UI đợt 5 — inventory polish: id món đã star (favorite). Món star
+// không bị Vứt nhầm (chặn + báo ở nút Vứt) và không bị "Lấy tất cả"
+// từ container cuốn đi; lưu qua fragment `invpolish` (key
+// `favorites`, optional, không bump v5 — save cũ thì rỗng).
+const favoriteIds: Set<string> = new Set();
+const invpolishSaveHost: InvpolishSaveHost = {
+  favorites: () => [...favoriteIds],
+  setFavorites: (ids) => {
+    favoriteIds.clear();
+    for (const id of sanitizeFavorites(ids, (x) => x in ITEMS)) favoriteIds.add(id);
+  },
+  isKnownItem: (id) => id in ITEMS,
+};
+const worldFlagsSaveHost: WorldFlagsSaveHost = {
   bunkers: () => worldMgr.bunkers,
   npcs: () => worldMgr.npcs,
 };
@@ -8966,6 +9127,7 @@ function buildSaveCtx(fileSlug: string, restore: unknown): SaveCtx {
     mapMarks: mapMarkSaveHost,
     traps2: traps2SaveHost,
     hotbar: hotbarSaveHost,
+    invpolish: invpolishSaveHost,
   };}
 
 /** Core fragment — state/deep/med3d/inventory/vị trí/tầng. Fragment duy
@@ -9062,6 +9224,7 @@ function registerAllSaveFragments(): void {
   registerMapMarkSave();
   registerTraps2Save();
   registerHotbarSave();
+  registerInvpolishSave();
 }
 registerAllSaveFragments();
 
@@ -10314,6 +10477,11 @@ const inv2SearchPlayer = document.getElementById('inv2-search-player') as HTMLIn
 const inv2SearchLoot = document.getElementById('inv2-search-loot') as HTMLInputElement;
 inv2SearchPlayer.addEventListener('input', () => { inv2Filter.player.q = inv2SearchPlayer.value; renderInventoryModal(); });
 inv2SearchLoot.addEventListener('input', () => { inv2Filter.loot.q = inv2SearchLoot.value; renderInventoryModal(); });
+// UI đợt 5 — ô tìm kiếm modal loot [E] (input nằm ngoài list render
+// lại nên không mất focus; guard null kiểu #btn-marks — HTML cũ
+// lệch cache thì chỉ mất tìm kiếm, không throw).
+const lootSearchEl = document.getElementById('loot-search') as HTMLInputElement | null;
+lootSearchEl?.addEventListener('input', () => { lootFilter.q = lootSearchEl.value; renderLootModal(); });
 // UI đợt 4 — ô tìm kiếm modal Chế tạo [C] / Nấu ăn [K] (gõ là lọc
 // ngay, cùng mẫu 2-pane [I]; input nằm ngoài list render lại nên
 // không mất focus). Guard null như #btn-marks: HTML cũ (deploy lệch

@@ -728,6 +728,18 @@ if (hotbar3d.status !== 0) {
   failed = true;
   console.log(`!! check_hotbar3d.mjs FAILED (exit ${hotbar3d.status})`);
 }
+// UI đợt 5 — inventory polish kiểu Zomboid: sort 2 pane [I] (Tên /
+// Nặng nhất / Loại, mặc định Thứ tự nhặt), lấy/cất theo số lượng
+// qua menu chuột phải (Lấy 1 / một nửa, Cất một nửa / tất cả),
+// favorite (star) chặn Vứt nhầm + "Lấy tất cả" bỏ qua (lưu save),
+// modal loot [E] thống nhất với pane [I] (tìm kiếm + tab + cân).
+// Fail-on-old: FAILS on master ded2534 (no invpolish3d.ts).
+console.log('\n=== check_invpolish3d.mjs ===');
+const invpolish3d = spawnSync(process.execPath, ['scripts/check_invpolish3d.mjs'], { stdio: 'inherit' });
+if (invpolish3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_invpolish3d.mjs FAILED (exit ${invpolish3d.status})`);
+}
 // Moodles kiểu Zomboid (UI đợt 1): ô vuông icon-only 32px, màu theo
 // mức độ (xanh lá tốt / xanh dương thông tin / vàng cảnh báo / đỏ
 // nguy hiểm), ô nặng xếp trước, tooltip title (hover) + #moodle-tip

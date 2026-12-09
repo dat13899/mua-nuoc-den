@@ -85,9 +85,9 @@ check('main3d: phím [E] trong modal [I] = Lấy tất cả pane phải',
   main3d.includes("if (modalInv.style.display === 'flex' && e.code === 'KeyE') { takeAllFromInvPane(); return; }"), '');
 
 // --- 4. Cất đồ vào container ---------------------------------------------------
-check('main3d: storeItemIntoContainer tồn tại', main3d.includes('function storeItemIntoContainer(id: string): boolean'), '');
+check('main3d: storeItemIntoContainer tồn tại (qty = 1 mặc định, UI đợt 5 thêm Cất một nửa/tất cả)', main3d.includes('function storeItemIntoContainer(id: string, qty = 1): boolean'), '');
 check('main3d: cất = removeItem + gộp vào cache tủ',
-  section(main3d, 'function storeItemIntoContainer', '\n}\n').includes('removeItem(id, 1)')
+  section(main3d, 'function storeItemIntoContainer', '\n}\n').includes('removeItem(id, qty)')
   && section(main3d, 'function storeItemIntoContainer', '\n}\n').includes('containerLootCache.set(invLootTarget.key, items)'), '');
 check('main3d: cất KHÔNG stamp đã lục / không roll lại',
   !section(main3d, 'function storeItemIntoContainer', '\n}\n').includes('stampContainerLooted')
@@ -121,8 +121,8 @@ check('main3d: pane phải trống hiện gợi ý mở tủ bằng [E]',
   main3d.includes('Không có container nào đang mở — đứng cạnh tủ/thùng/xác, bấm [E] mở loot rồi bấm [I]'), '');
 check('main3d: pane phải lấy tên tủ thật + tầng',
   main3d.includes('FURN_LABEL_VI[t.lootKind] ?? t.title') && main3d.includes('floorOfContainerKey(t.key)'), '');
-check('main3d: món hỏng tô class inv2-spoiled 2 pane',
-  (main3d.match(/inv2-spoiled/g) || []).length === 2 && html.includes('.inv-row.inv2-spoiled b'), String((main3d.match(/inv2-spoiled/g) || []).length));
+check('main3d: món hỏng tô class inv2-spoiled 2 pane + modal loot [E] (UI đợt 5 thống nhất)',
+  (main3d.match(/inv2-spoiled/g) || []).length === 3 && html.includes('.inv-row.inv2-spoiled b'), String((main3d.match(/inv2-spoiled/g) || []).length));
 check('main3d: double-click 2 chiều (túi cất / container lấy)',
   (main3d.match(/addEventListener\('dblclick'/g) || []).length === 2
   && main3d.includes("storeItemIntoContainer(row.getAttribute('data-row-id')!)")

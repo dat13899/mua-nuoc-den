@@ -46,3 +46,4 @@ export { registerHerbalSave } from '../src/renderer3d/herbal3d';
 export { newMapMark3D, registerMapMarkSave } from '../src/renderer3d/mapmark3d';
 export { newElectricFence3D, newSpikePit3D, registerTraps2Save } from '../src/renderer3d/traps23d';
 export { registerHotbarSave } from '../src/renderer3d/hotbar3d';
+export { registerInvpolishSave } from '../src/renderer3d/invpolish3d';

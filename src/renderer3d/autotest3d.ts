@@ -114,6 +114,7 @@ export const AUTOTEST_NAMES = [
   'craftsearch',
   'panels',
   'hotbar',
+  'invpolish',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -3158,6 +3159,191 @@ export class Autotest3D {
     restore();
     return atOk('gán 5 ô qua host + menu chuột phải (Ô nhanh 1–5, mục đã gán mờ, Gỡ chạy đúng); phím 1 cầm/cất katana, phím 2/3/4 ăn/uống/thuốc tiêu hao 1 + chỉ số tăng; thuốc hết/vứt hết thì ô tự trống; save giữ đúng mảng hotbar');
   }
+  /** UI đợt 5 — inventory polish kiểu Zomboid: sort 2 pane, lấy/cất
+   *  theo số lượng qua menu chuột phải, favorite (star) chặn Vứt +
+   *  "Lấy tất cả" bỏ qua, modal loot [E] có tìm kiếm + tab + cân.
+   *  Chạy cuối AUTOTEST_NAMES nên state dơ không ảnh hưởng test khác. */
+  async autotestInvpolish(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const fail = (msg: string): AutotestOutcome => { h.closeAllModals(); return atFail(msg); };
+    const playerIds = (): string[] => [...document.querySelectorAll('#inv-list .inv-row')]
+      .map((r) => r.getAttribute('data-row-id')!);
+    const setInput = async (id: string, v: string): Promise<void> => {
+      const input = document.getElementById(id) as HTMLInputElement;
+      input.value = v;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      await this.autotestFrames(2);
+    };
+    const setSort = async (id: string, v: string): Promise<void> => {
+      const sel = document.getElementById(id) as HTMLSelectElement;
+      sel.value = v;
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+      await this.autotestFrames(2);
+    };
+    const ctxMenuOnRow = async (row: HTMLElement): Promise<void> => {
+      row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 400, clientY: 300 }));
+      await this.autotestFrames(1);
+    };
+    const ctxItem = (id: string): HTMLButtonElement | null =>
+      document.querySelector(`#ctx-menu .ctx-item[data-ctx="${id}"]`);
+    const ctxIds = (): string => [...document.querySelectorAll('#ctx-menu .ctx-item')]
+      .map((b) => b.getAttribute('data-ctx')).join(',');
+    const playerRow = (id: string): HTMLElement | null =>
+      document.querySelector(`#inv-list .inv-row[data-row-id="${id}"]`);
+    const cacheQty = (key: string, id: string): number =>
+      (h.containerLootCache.get(key) ?? []).find((x) => x.id === id)?.qty ?? 0;
+    // 0) Vào nhà, đứng cạnh tủ, mở modal loot [E].
+    this.h.debug.debugEnterNearestHouse();
+    await this.autotestFrames(3);
+    this.sim.inv.clear();
+    const c = await this.autotestGoContainer();
+    if (!c) return fail('vào nhà rồi mà không đứng cạnh được tủ nào');
+    const key = `${this.h.state.zoneSlug}:${c.bIdx}:${c.fIdx}`;
+    this.h.tryInteractE();
+    await this.autotestFrames(2);
+    if (this.h.modalLoot.style.display !== 'flex') return fail('bấm E cạnh tủ mà modal loot không mở');
+    const items0 = this.h.containerLootCache.get(key) ?? [];
+    if (items0.length === 0) { this.h.closeAllModals(); return fail('tủ mở ra đã trống ngay từ đầu (không có đồ để test loot)'); }
+    // 1) Modal loot [E] thống nhất với pane [I]: ô tìm kiếm + 9 tab + cân từng món.
+    if (!document.getElementById('loot-search')) return fail('modal loot thiếu ô tìm kiếm #loot-search');
+    if (document.querySelectorAll('#loot-tabs .inv2-tab').length < 9) return fail('modal loot thiếu tab lọc loại (mong 9 tab)');
+    const lootRowText = document.querySelector('#loot-list .inv-row')?.textContent ?? '';
+    if (!lootRowText.includes('kg')) return fail(`hàng modal loot không hiện cân nặng (có: "${lootRowText}")`);
+    const cannedBase = cacheQty(key, 'canned_food');
+    const ammoBase = cacheQty(key, 'ammo9');
+    // Không đóng modal loot ở đây: [I] chụp activeLootTarget sang
+    // pane phải (mẫu inventory2pane) — đóng là mất tủ, mất nút Cất.
+    // 2) Cho đồ xác định rồi mở [I]: katana 1, đạn 10, băng 3, ván 2, đồ hộp 5 (7,15 kg < 12).
+    this.h.addItem('katana', 1);
+    this.h.addItem('ammo9', 10);
+    this.h.addItem('bandage', 3);
+    this.h.addItem('plank', 2);
+    this.h.addItem('canned_food', 5);
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyI' }));
+    await this.autotestFrames(2);
+    if (document.getElementById('modal-inv')!.style.display !== 'flex') return fail('bấm I mà modal túi không mở');
+    if (!document.getElementById('inv2-sort-player') || !document.getElementById('inv2-sort-loot')) return fail('thiếu dropdown Sắp xếp 2 pane');
+    // Bộ lọc cũ từ test trước (inventory2pane gõ "băng") phải reset.
+    await setInput('inv2-search-player', '');
+    await setInput('inv2-search-loot', '');
+    // 3) Sort Loại: katana (vũ khí) -> đồ hộp (ăn) -> băng (thuốc) -> đạn -> ván (vật liệu).
+    await setSort('inv2-sort-player', 'kind');
+    const kindOrder = playerIds();
+    if (kindOrder.join(',') !== 'katana,canned_food,bandage,ammo9,plank') return fail(`sort Loại sai thứ tự: ${kindOrder.join(',')} (mong katana,đồ hộp,băng,đạn,ván)`);
+    // 4) Sort Nặng nhất: đồ hộp 3,0 -> ván 2,0 -> katana 1,4 -> băng 0,45 -> đạn 0,3.
+    await setSort('inv2-sort-player', 'weight');
+    const weightOrder = playerIds();
+    if (weightOrder.join(',') !== 'canned_food,plank,katana,bandage,ammo9') return fail(`sort Nặng nhất sai thứ tự: ${weightOrder.join(',')} (mong đồ hộp,ván,katana,băng,đạn)`);
+    await setSort('inv2-sort-player', 'added');
+    // 5) Cất tất cả đồ hộp sang tủ qua menu chuột phải (storeall).
+    const cannedRow = playerRow('canned_food');
+    if (!cannedRow) return fail('không thấy hàng Đồ hộp trong túi');
+    await ctxMenuOnRow(cannedRow);
+    if (!ctxItem('storeall')) return fail(`menu hàng Đồ hộp thiếu mục Cất tất cả (có: ${ctxIds()})`);
+    // Giữ menu mở 8s để kiểm mắt (mẫu ctxmenu): menu trong test chỉ
+    // mở ~1 frame, chụp lúc đó thì tới lúc capture xong menu đã đóng.
+    (document.getElementById('ctx-menu') as HTMLElement).dataset.showcase = 'invpolish';
+    await this.autotestSleep(8000);
+    ctxItem('storeall')!.click();
+    await this.autotestFrames(2);
+    if (this.h.countItem('canned_food') !== 0) return fail(`Cất tất cả mà túi còn ${this.h.countItem('canned_food')} đồ hộp`);
+    if (cacheQty(key, 'canned_food') !== cannedBase + 5) return fail(`Cất tất cả mà tủ có ${cacheQty(key, 'canned_food')} đồ hộp (mong ${cannedBase + 5})`);
+    // 6) Tìm kiếm pane phải: gõ "đồ hộp" chỉ còn 1 hàng.
+    await setInput('inv2-search-loot', 'đồ hộp');
+    const lootRows = document.querySelectorAll('#inv2-loot-list .inv-row').length;
+    if (lootRows !== 1) return fail(`tìm "đồ hộp" ở pane phải còn ${lootRows} hàng (mong 1)`);
+    await setInput('inv2-search-loot', '');
+    // 7) Lấy một nửa đồ hộp từ pane phải qua menu chuột phải.
+    // "Một nửa" = nửa CẢ STACK trong tủ (cannedBase loot sẵn + 5
+    // vừa cất), làm tròn lên — không phải nửa của 5 vừa cất.
+    const stackQty = cacheQty(key, 'canned_food');
+    const halfQty = Math.ceil(stackQty / 2);
+    const cannedIdx = (this.h.containerLootCache.get(key) ?? []).findIndex((x) => x.id === 'canned_food');
+    const cannedLootRow = document.querySelector(`#inv2-loot-list .inv-row[data-row-idx="${cannedIdx}"]`) as HTMLElement | null;
+    if (!cannedLootRow) return fail('không thấy hàng Đồ hộp ở pane phải');
+    await ctxMenuOnRow(cannedLootRow);
+    if (!ctxItem('takehalf')) return fail(`menu hàng loot thiếu mục Lấy một nửa (có: ${ctxIds()})`);
+    ctxItem('takehalf')!.click();
+    await this.autotestFrames(2);
+    if (this.h.countItem('canned_food') !== halfQty) return fail(`Lấy một nửa ${stackQty} đồ hộp mà túi có ${this.h.countItem('canned_food')} (mong ${halfQty})`);
+    if (cacheQty(key, 'canned_food') !== stackQty - halfQty) return fail(`Lấy một nửa mà tủ còn ${cacheQty(key, 'canned_food')} đồ hộp (mong ${stackQty - halfQty})`);
+    // 8) Lấy 1: túi +1, tủ -1.
+    const cannedLootRow2 = document.querySelector(`#inv2-loot-list .inv-row[data-row-idx="${cannedIdx}"]`) as HTMLElement | null;
+    if (!cannedLootRow2) return fail('lấy một nửa xong không thấy hàng Đồ hộp ở pane phải');
+    await ctxMenuOnRow(cannedLootRow2);
+    if (!ctxItem('take1')) return fail(`menu hàng loot thiếu mục Lấy 1 (có: ${ctxIds()})`);
+    ctxItem('take1')!.click();
+    await this.autotestFrames(2);
+    if (this.h.countItem('canned_food') !== halfQty + 1) return fail(`Lấy 1 mà túi có ${this.h.countItem('canned_food')} đồ hộp (mong ${halfQty + 1})`);
+    if (cacheQty(key, 'canned_food') !== stackQty - halfQty - 1) return fail(`Lấy 1 mà tủ còn ${cacheQty(key, 'canned_food')} đồ hộp (mong ${stackQty - halfQty - 1})`);
+    // 9) Favorite: star katana -> Vứt bị chặn (toast yêu thích), bỏ star -> Vứt được.
+    const katanaRow = playerRow('katana');
+    if (!katanaRow) return fail('không thấy hàng Katana trong túi');
+    (katanaRow.querySelector('button[data-fav="katana"]') as HTMLButtonElement).click();
+    await this.autotestFrames(2);
+    const katanaRow2 = playerRow('katana');
+    if (!katanaRow2?.classList.contains('inv2-fav')) return fail('star katana mà hàng không có class inv2-fav');
+    if (!katanaRow2.textContent?.includes('★')) return fail('star katana mà hàng không hiện ★');
+    (katanaRow2.querySelector('button[data-drop="katana"]') as HTMLButtonElement).click();
+    const toast = document.querySelector('.toast')?.textContent ?? '';
+    if (this.h.countItem('katana') !== 1) return fail('món đã star mà Vứt vẫn vứt được');
+    if (!toast.includes('yêu thích')) return fail(`Vứt món star mà không báo yêu thích (toast: "${toast}")`);
+    await this.autotestFrames(2);
+    (playerRow('katana')!.querySelector('button[data-fav="katana"]') as HTMLButtonElement).click();
+    await this.autotestFrames(2);
+    (playerRow('katana')!.querySelector('button[data-drop="katana"]') as HTMLButtonElement).click();
+    await this.autotestFrames(2);
+    if (this.h.countItem('katana') !== 0) return fail('bỏ star rồi mà Vứt katana không được');
+    // 10) "Lấy tất cả" bỏ qua món star: star đạn, cất hết đạn sang tủ, Lấy tất cả -> đạn ở lại.
+    (playerRow('ammo9')!.querySelector('button[data-fav="ammo9"]') as HTMLButtonElement).click();
+    await this.autotestFrames(2);
+    await ctxMenuOnRow(playerRow('ammo9')!);
+    if (!ctxItem('storeall')) return fail(`menu hàng Đạn thiếu mục Cất tất cả (có: ${ctxIds()})`);
+    ctxItem('storeall')!.click();
+    await this.autotestFrames(2);
+    if (this.h.countItem('ammo9') !== 0) return fail(`Cất tất cả đạn mà túi còn ${this.h.countItem('ammo9')} viên`);
+    (document.getElementById('inv2-loot-all') as HTMLButtonElement).click();
+    await this.autotestFrames(2);
+    if (this.h.countItem('ammo9') !== 0) return fail(`Lấy tất cả mà đạn star bị cuốn vào túi (${this.h.countItem('ammo9')} viên)`);
+    if (cacheQty(key, 'ammo9') !== ammoBase + 10) return fail(`Lấy tất cả mà đạn star không còn đủ ${ammoBase + 10} trong tủ (có ${cacheQty(key, 'ammo9')})`);
+    // Dọn: lấy 1 viên đạn về túi, bỏ star, Lấy tất cả -> đạn về túi hết.
+    const ammoIdx = (this.h.containerLootCache.get(key) ?? []).findIndex((x) => x.id === 'ammo9');
+    const ammoRow = document.querySelector(`#inv2-loot-list .inv-row[data-row-idx="${ammoIdx}"]`) as HTMLElement | null;
+    if (!ammoRow) return fail('không thấy hàng Đạn ở pane phải để lấy 1 viên về');
+    await ctxMenuOnRow(ammoRow);
+    if (!ctxItem('take1')) return fail('menu hàng Đạn thiếu mục Lấy 1');
+    ctxItem('take1')!.click();
+    await this.autotestFrames(2);
+    (playerRow('ammo9')!.querySelector('button[data-fav="ammo9"]') as HTMLButtonElement).click();
+    await this.autotestFrames(2);
+    (document.getElementById('inv2-loot-all') as HTMLButtonElement).click();
+    await this.autotestFrames(2);
+    if (this.h.countItem('ammo9') !== ammoBase + 10) return fail(`bỏ star rồi Lấy tất cả mà túi chỉ có ${this.h.countItem('ammo9')} đạn (mong ${ammoBase + 10})`);
+    // 11) Showcase kiểm mắt: star katana + sort Loại, giữ khung 20s.
+    // addItem không tự render lại modal đang mở — phải đổi sort (gọi
+    // renderInventoryModal) thì hàng katana mới cho mới hiện ra.
+    // Túi có thể đã gần đầy sau Lấy tất cả (loot tủ ngẫu nhiên, có
+    // hôm nặng: súng lục + gậy bóng chày) — katana 1,4 kg không vừa
+    // thì vứt bớt ván (1,0 kg/cái) dọn chỗ rồi cho lại.
+    let katanaAdded = this.h.addItem('katana', 1);
+    while (!katanaAdded && this.h.countItem('plank') > 0) {
+      const plankRow = playerRow('plank');
+      if (!plankRow) break;
+      (plankRow.querySelector('button[data-drop="plank"]') as HTMLButtonElement).click();
+      await this.autotestFrames(2);
+      katanaAdded = this.h.addItem('katana', 1);
+    }
+    if (!katanaAdded) return fail('cho lại katana showcase mà túi đầy (đã dọn hết ván vẫn không vừa)');
+    await setSort('inv2-sort-player', 'kind');
+    const katanaShow = playerRow('katana');
+    if (!katanaShow) return fail('cho lại katana mà hàng không hiện sau khi render lại');
+    (katanaShow.querySelector('button[data-fav="katana"]') as HTMLButtonElement).click();
+    await this.autotestFrames(2);
+    document.getElementById('modal-inv')!.dataset.showcase = 'invpolish';
+    await this.autotestSleep(20000);
+    this.h.closeAllModals();
+    return atOk('sort Loại/Nặng nhất đúng thứ tự; Cất tất cả + Lấy một nửa + Lấy 1 qua menu chuột phải; star chặn Vứt + Lấy tất cả bỏ qua; modal loot có tìm kiếm + tab + cân');
+  }
 
   /** Pillar A1: rig khớp + zombie 3 phần + lén lút [Ctrl] (toggle).
    *  Dùng đúng hàm thật: toggleSneak, moveSpeed3d, zombieAi.step,
@@ -4747,6 +4933,7 @@ export class Autotest3D {
     craftsearch: () => this.autotestCraftsearch(),
     panels: () => this.autotestPanels(),
     hotbar: () => this.autotestHotbar(),
+    invpolish: () => this.autotestInvpolish(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);
