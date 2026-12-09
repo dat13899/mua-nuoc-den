@@ -1,5 +1,5 @@
 // Content catalog 3D check (loop2-content): 48 items / 9 occupations /
-// 12 traits / 15 recipes (node, no browser). Static asserts on
+// 13 traits / 15 recipes (node, no browser). Static asserts on
 // src/renderer3d/main3d.ts pin the catalog sizes, every new id, and
 // every trait/occupation effect wiring; loot3d.ts is bundled with
 // esbuild and rolled with a seeded RNG to pin loot rates — gun rates
@@ -74,7 +74,7 @@ const countEntries = (s, indent) => (s.match(new RegExp(`^${indent}\\{ id: '`, '
 
 // --- 1. Catalog sizes -------------------------------------------------------
 const itemsBlock = section(main3d, 'const ITEMS: Record<string, ItemDef> = {', '\n};');
-check('ITEMS has 157 entries (28 + 20 content + 11 forage/trap + 3 animals + 1 rain barrel + 1 alarm clock + 4 seasonal + 8 hidecraft + 7 clothing + 4 Hanoi food + 40 skill books + 1 dirty water + 9 preserve + 6 car parts + 4 chicken + 4 herbal + 2 traps2 + 1 alcohol + 3 panic meds)', countIds(itemsBlock) === 157, String(countIds(itemsBlock)));
+check('ITEMS has 162 entries (28 + 20 content + 11 forage/trap + 3 animals + 1 rain barrel + 1 alarm clock + 4 seasonal + 8 hidecraft + 7 clothing + 4 Hanoi food + 45 skill books + 1 dirty water + 9 preserve + 6 car parts + 4 chicken + 4 herbal + 2 traps2 + 1 alcohol + 3 panic meds)', countIds(itemsBlock) === 162, String(countIds(itemsBlock)));
 const occBlock = section(main3d, 'const OCCUPATIONS = [', '\n];');
 check('OCCUPATIONS has 9 entries (5 + 4)', countEntries(occBlock, '  ') === 9, String(countEntries(occBlock, '  ')));
 const traitBlock = section(main3d, 'const TRAITS = [', '\n];');
@@ -267,8 +267,8 @@ check('loot3d keeps the loop1 seed/worm rolls (farming untouched)',
 // --- 10. README documents the new catalog ----------------------------------
 {
   const readme = readFileSync('README.md', 'utf8');
-  check('README: 157 món / 9 nghề / 13 trait / 38 công thức',
-    readme.includes('157 món') && readme.includes('9 nghề') && readme.includes('13 trait') && readme.includes('38 công thức'));
+  check('README: 162 món / 9 nghề / 13 trait / 38 công thức',
+    readme.includes('162 món') && readme.includes('9 nghề') && readme.includes('13 trait') && readme.includes('38 công thức'));
   check('README lists the new occupations + traits',
     readme.includes('Nông dân') && readme.includes('Đầu bếp') && readme.includes('Y tá')
     && readme.includes('Thợ điện') && readme.includes('Dũng cảm') && readme.includes('Dân dã') && readme.includes('Sợ máu'));

@@ -13,6 +13,7 @@ import { CLOTHING3D, damageClothingItem, resolveClothingBlock, type ClothingWorn
 import { biteDamageWithVest } from './hidecraft3d';
 import { isAttackFromBehind3d, meleeDamageWithBackstab3d } from './stealth3d';
 import { stormHearingRadius } from './siege3d';
+import { jamChancePerShot } from './reload3d';
 import type { SkillKey } from './survival3d';
 
 /** Zombie tối thiểu combat cần — Zombie3D trong main3d.ts thỏa
@@ -29,6 +30,14 @@ export interface CombatZombie {
 export interface CombatWeaponDef {
   id: string; melee?: boolean; cd?: number; range?: number; dmg?: number;
   noise?: number; ammoId?: string; pellets?: number; spread?: number;
+  /** Đợt 15 — băng đạn: có magSize = súng nạp đạn qua băng (xem
+   *  reload3d.ts); không có = bắn trừ thẳng túi như cũ (cung gỗ). */
+  magSize?: number; wearPerShot?: number;
+}
+
+/** Trạng thái băng đạn combat đọc/ghi qua host (reload3d.ts). */
+export interface CombatGunMag {
+  ammo: number; jammed: boolean; condition: number;
 }
 
 /** Những gì combat cần từ thế giới game. Getter phải đọc state
@@ -51,6 +60,12 @@ export interface CombatHost {
   getEquipped(): CombatWeaponDef | null;
   itemName(id: string): string;
   meleeLevel(): number; aimingLevel(): number;
+  /** Đợt 15 — băng đạn: trạng thái băng của súng đang cầm (null khi
+   *  không phải súng có băng), đang nạp đạn không, roll kẹt. */
+  getEquippedMag(): CombatGunMag | null;
+  setEquippedMag(m: CombatGunMag): void;
+  isReloading(): boolean;
+  rollJam(chance: number): boolean;
   floorY(): number;
   zombies(): CombatZombie[];
   // --- inventory (wrapper S10a)
@@ -171,8 +186,19 @@ export class Combat3D {
       if (hunted) { h.addXp('survival', 25); h.toast(`🎯 Đã hạ ${h.animalName(hunted)}! Đứng gần xác bấm [E] để xẻ thịt.`); }
       this.alert(p.x, p.z, w?.noise ?? 6);
     } else {
-      if (w.ammoId && h.countItem(w.ammoId) <= 0) return h.toast(`Hết ${h.itemName(w.ammoId)}! Mở túi [I] đổi vũ khí.`);
-      if (w.ammoId) h.removeItem(w.ammoId, 1);
+      // Đợt 15 — băng đạn (reload3d.ts): súng có băng (magSize) bắn
+      // từ đạn đã nạp, không trừ thẳng túi; đang nạp đạn thì không
+      // bắn; súng kẹt thì không bắn cho tới khi gỡ kẹt bằng [R].
+      // Cung gỗ (không có băng) giữ hành vi cũ: trừ tên trực tiếp.
+      const mag = w.magSize !== undefined ? h.getEquippedMag() : null;
+      if (mag) {
+        if (h.isReloading()) return;
+        if (mag.jammed) return h.toast('🔧 Súng bị kẹt! Bấm [R] để gỡ kẹt.');
+        if (mag.ammo <= 0) return h.toast('Hết đạn trong băng — [R] nạp đạn');
+      } else {
+        if (w.ammoId && h.countItem(w.ammoId) <= 0) return h.toast(`Hết ${h.itemName(w.ammoId)}! Mở túi [I] đổi vũ khí.`);
+        if (w.ammoId) h.removeItem(w.ammoId, 1);
+      }
       h.setAtkCd(w.cd ?? 0.3);
       // loop9-hidecraft: cung gỗ bắn im lặng — không tiếng súng,
       // không chớp nòng (chỉ tiếng vút dây), zombie không nghe thấy
@@ -217,6 +243,16 @@ export class Combat3D {
           const hunted = h.hitAnimalNear(p.x + dx * hitDist, p.z + dz * hitDist, 1.0, Math.round((w.dmg ?? 40) * aim * h.getPanicAimMult()), h.day());
           if (hunted) { h.addXp('survival', 25); h.toast(`🎯 Bắn hạ ${h.animalName(hunted)}! Đứng gần xác bấm [E] để xẻ thịt.`); }
         }
+      }
+      // Đợt 15 — phát súng vừa bắn tiêu hao 1 viên TRONG BĂNG (không
+      // trừ túi); trừ độ bền theo wearPerShot; roll kẹt — viên gây
+      // kẹt vẫn bắn bình thường (sát thương/XP ở trên không đổi),
+      // súng kẹt từ phát SAU.
+      if (mag) {
+        mag.ammo -= 1;
+        mag.condition = Math.max(0, mag.condition - (w.wearPerShot ?? 0));
+        if (h.rollJam(jamChancePerShot(w.wearPerShot ?? 0, mag.condition))) mag.jammed = true;
+        h.setEquippedMag(mag);
       }
     }
     h.syncHud();

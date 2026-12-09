@@ -62,6 +62,9 @@ function mockHost(over = {}) {
   let stamina = over.stamina ?? 100;
   let hp = over.hp ?? 100;
   let bleeding = false;
+  // Đợt 15 — băng đạn: trạng thái băng của súng đang cầm (mock ghi
+  // lại qua setEquippedMag để assert; jam roll bơm từ over.jam).
+  let mag = over.mag ? { ...over.mag } : null;
   const med = over.med ?? { wounds: [], nextWoundId: 1, antibioticsUntilMin: 0, knox: null };
   const worn = over.worn ?? { head: null, torso: null, hands: null, feet: null };
   const host = {
@@ -81,6 +84,10 @@ function mockHost(over = {}) {
     itemName: (id) => ({ ammo9: 'Đạn 9mm', arrow: 'Tên gỗ', molotov: 'Chai xăng' })[id] ?? id,
     meleeLevel: () => over.meleeLevel ?? 1,
     aimingLevel: () => over.aimingLevel ?? 1,
+    getEquippedMag: () => mag,
+    setEquippedMag: (v) => { mag = v; },
+    isReloading: () => over.reloading ?? false,
+    rollJam: (_c) => over.jam ?? false,
     floorY: () => 0,
     zombies: () => over.zombies ?? [],
     countItem: (id) => bag.get(id) ?? 0,
@@ -120,6 +127,7 @@ function mockHost(over = {}) {
     _rec: rec, _bag: bag,
     _getAtkCd: () => atkCd, _getStamina: () => stamina, _getHp: () => hp,
     _bleeding: () => bleeding, _med: med, _worn: worn,
+    _mag: () => mag,
   };
   return host;
 }
@@ -267,6 +275,43 @@ const PISTOL = { id: 'pistol', melee: false, cd: 0.3, range: 30, dmg: 40, noise:
   c.attack(false);
   check('gun: wall stops bullet (zombie untouched)', z1.hp === 100, `hp=${z1.hp}`);
   check('gun: tracer ends at wall (3.6)', h._rec.tracers.length === 1 && Math.abs(h._rec.tracers[0][3] - 3.6) < 1e-9, JSON.stringify(h._rec.tracers));
+}
+// --- 4b. attack: băng đạn (đợt 15) ------------------------------------------
+const PISTOL_MAG = { ...PISTOL, magSize: 15, wearPerShot: 0.4 };
+{
+  const z1 = zb(0, 5);
+  const h = mockHost({ weapon: PISTOL_MAG, bag: { ammo9: 10 }, zombies: [z1], mag: { ammo: 5, jammed: false, condition: 100 } });
+  const c = new C.Combat3D(h);
+  c.attack(false);
+  check('gun mag: bắn tiêu hao băng 5->4, túi không trừ (10->10)', h._mag().ammo === 4 && h._bag.get('ammo9') === 10, `mag=${h._mag().ammo} bag=${h._bag.get('ammo9')}`);
+  check('gun mag: zombie trúng 40 dmg, aiming XP +16', z1.hp === 60 && h._rec.xps.some(([k, n]) => k === 'aiming' && n === 16), `hp=${z1.hp}`);
+  check('gun mag: condition 100 -> 99.6 (wear 0,4), không kẹt khi roll false', Math.abs(h._mag().condition - 99.6) < 1e-9 && h._mag().jammed === false, JSON.stringify(h._mag()));
+}
+{
+  const h = mockHost({ weapon: PISTOL_MAG, bag: { ammo9: 10 }, mag: { ammo: 0, jammed: false, condition: 100 } });
+  const c = new C.Combat3D(h);
+  c.attack(false);
+  check('gun mag: hết đạn trong băng -> chặn + toast [R] nạp đạn', h._rec.toasts.some((t) => t.includes('Hết đạn trong băng')) && h._getAtkCd() === 0 && h._rec.tracers.length === 0, JSON.stringify(h._rec.toasts));
+}
+{
+  const h = mockHost({ weapon: PISTOL_MAG, bag: { ammo9: 10 }, mag: { ammo: 10, jammed: true, condition: 80 } });
+  const c = new C.Combat3D(h);
+  c.attack(false);
+  check('gun mag: súng kẹt -> chặn + toast gỡ kẹt [R]', h._rec.toasts.some((t) => t.includes('kẹt')) && h._getAtkCd() === 0 && h._rec.tracers.length === 0 && h._mag().ammo === 10, JSON.stringify(h._rec.toasts));
+}
+{
+  const h = mockHost({ weapon: PISTOL_MAG, bag: { ammo9: 10 }, reloading: true, mag: { ammo: 10, jammed: false, condition: 100 } });
+  const c = new C.Combat3D(h);
+  c.attack(false);
+  check('gun mag: đang nạp đạn -> chặn, không bắn', h._rec.tracers.length === 0 && h._mag().ammo === 10 && h._getAtkCd() === 0, '');
+}
+{
+  const z1 = zb(0, 5);
+  const h = mockHost({ weapon: PISTOL_MAG, bag: { ammo9: 10 }, zombies: [z1], mag: { ammo: 5, jammed: false, condition: 100 }, jam: true });
+  const c = new C.Combat3D(h);
+  c.attack(false);
+  check('gun mag: roll kẹt true -> phát gây kẹt vẫn trúng 40 dmg, băng 5->4, kẹt từ phát sau',
+    z1.hp === 60 && h._mag().ammo === 4 && h._mag().jammed === true && h._bag.get('ammo9') === 10, `hp=${z1.hp} mag=${JSON.stringify(h._mag())}`);
 }
 {
   // bow: silent — swing, no gunshot, no muzzle

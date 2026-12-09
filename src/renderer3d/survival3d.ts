@@ -3,7 +3,7 @@
 // Power & Water Grid, Books/VHS, Exercise, and Deep Medical (Bleeding/Poison).
 import { ambientCForMonth, gameDateForDay, seasonNameForDay } from './seasonal3d';
 
-export type SkillKey = 'melee' | 'aiming' | 'crafting' | 'medical' | 'survival' | 'mechanics' | 'strength' | 'fitness';
+export type SkillKey = 'melee' | 'aiming' | 'crafting' | 'medical' | 'survival' | 'mechanics' | 'strength' | 'fitness' | 'reloading';
 
 export interface SkillEntry {
   key: SkillKey;
@@ -54,6 +54,12 @@ export function createDeepSurvival(): DeepSurvivalState {
       // → Thể lực, squat → cả hai). Cùng hệ XP/cap với 6 kỹ năng cũ.
       strength: { key: 'strength', name: 'Sức mạnh', level: 1, xp: 0 },
       fitness: { key: 'fitness', name: 'Thể lực', level: 1, xp: 0 },
+      // Đợt 15 — băng đạn (reload3d): kỹ năng Nạp đạn kiểu Zomboid
+      // (đã tồn tại trong src/skills.ts 2D nhưng chết ở 3D — không
+      // cho lợi ích gì). Tăng bằng nạp đạn (+12 XP) / gỡ kẹt (+6 XP)
+      // / đọc sách Nạp đạn; mỗi cấp −5% thời gian nạp (sàn 50%).
+      // Save cũ thiếu key thì core restore merge mặc định Lv.1.
+      reloading: { key: 'reloading', name: 'Nạp đạn', level: 1, xp: 0 },
     },
   };
 }

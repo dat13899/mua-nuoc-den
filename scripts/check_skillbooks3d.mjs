@@ -1,5 +1,5 @@
 // Sách kỹ năng 3D check: đọc sách tăng XP kiểu Project Zomboid
-// (skillbooks3d.ts) — 8 kỹ năng × 5 cấp sách (Sơ cấp Lv.1–2 →
+// (skillbooks3d.ts) — 9 kỹ năng × 5 cấp sách (Sơ cấp Lv.1–2 →
 // Bậc thầy Lv.9–10), mỗi quyển đọc theo buổi 60 phút game (Đọc
 // nhanh 90 phút), đọc xong cho XP lớn đúng kỹ năng đó (350/600/
 // 850/1100/650 — tổng chi phí lên cấp của 2 cấp trong khoảng, làm
@@ -74,14 +74,14 @@ check('skillbooks3d: exports defs + roll + gate + session + save',
   && src.includes('export function registerSkillBooksSave') && src.includes('export function skillBookTraderValue')
   && src.includes('export function skillBookProgressLabel'), '');
 
-// --- 1. Định nghĩa: 8 kỹ năng × 5 cấp = 40 sách --------------------------
+// --- 1. Định nghĩa: 9 kỹ năng × 5 cấp = 45 sách --------------------------
 {
-  check('defs: 40 sách (8 kỹ năng × 5 cấp)', m.SKILLBOOKS.length === 40, String(m.SKILLBOOKS.length));
+  check('defs: 45 sách (9 kỹ năng × 5 cấp)', m.SKILLBOOKS.length === 45, String(m.SKILLBOOKS.length));
   const ids = new Set(m.SKILLBOOKS.map((b) => b.id));
-  check('defs: id duy nhất, dạng book_<skill>_<tier>', ids.size === 40
-    && m.SKILLBOOKS.every((b) => /^book_(melee|aiming|crafting|medical|survival|mechanics|strength|fitness)_[1-5]$/.test(b.id)), '');
+  check('defs: id duy nhất, dạng book_<skill>_<tier>', ids.size === 45
+    && m.SKILLBOOKS.every((b) => /^book_(melee|aiming|crafting|medical|survival|mechanics|strength|fitness|reloading)_[1-5]$/.test(b.id)), '');
   const skills = new Set(m.SKILLBOOKS.map((b) => b.skill));
-  check('defs: đủ 8 kỹ năng, mỗi kỹ năng 5 cấp', skills.size === 8
+  check('defs: đủ 9 kỹ năng, mỗi kỹ năng 5 cấp', skills.size === 9
     && [...skills].every((s) => m.SKILLBOOKS.filter((b) => b.skill === s).length === 5), [...skills].join());
   check('defs: tên sách có cấp vanilla (Sơ cấp → Bậc thầy)',
     m.skillBookDef('book_crafting_1').name.includes('Sơ cấp') && m.skillBookDef('book_crafting_5').name.includes('Bậc thầy'), '');
@@ -124,8 +124,8 @@ check('skillbooks3d: exports defs + roll + gate + session + save',
   check('roll: tier T1~40 / T2~30 / T3~15 / T4~10 / T5~5%',
     Math.abs(pct[0] - 0.4) < 0.02 && Math.abs(pct[1] - 0.3) < 0.02 && Math.abs(pct[2] - 0.15) < 0.015
     && Math.abs(pct[3] - 0.1) < 0.015 && Math.abs(pct[4] - 0.05) < 0.01, pct.map((p) => p.toFixed(3)).join('/'));
-  check('roll: 8 kỹ năng đều nhau ~12,5% mỗi kỹ năng',
-    Object.values(skillCount).every((c) => Math.abs(c / n - 0.125) < 0.015),
+  check('roll: 9 kỹ năng đều nhau ~11,1% mỗi kỹ năng',
+    Object.values(skillCount).every((c) => Math.abs(c / n - 1 / 9) < 0.015),
     Object.values(skillCount).map((c) => (c / n).toFixed(3)).join('/'));
   check('roll: giá thương nhân theo cấp 20/30/45/65/90',
     m.skillBookTraderValue('book_melee_1') === 20 && m.skillBookTraderValue('book_melee_2') === 30
@@ -300,8 +300,8 @@ check('wiring: registerSkillBooksSave trong registerAllSaveFragments (sau Fire)'
     return block.indexOf('registerFireSave();') < block.indexOf('registerSkillBooksSave();');
   })(), '');
 check('wiring: save3d SaveCtx có skillbooks host', saveSrc.includes('skillbooks?: SkillBooksSaveHost'), '');
-check('wiring: catalog có đủ 40 sách theo kỹ năng',
-  (main3d.match(/book_(melee|aiming|crafting|medical|survival|mechanics|strength|fitness)_[1-5]: \{/g) || []).length === 40, '');
+check('wiring: catalog có đủ 45 sách theo kỹ năng',
+  (main3d.match(/book_(melee|aiming|crafting|medical|survival|mechanics|strength|fitness|reloading)_[1-5]: \{/g) || []).length === 45, '');
 check('wiring: desc sách ghi đúng phút + XP (Sơ cấp 120 phút +350, Bậc thầy 360 phút +650)',
   main3d.includes("desc: 'Đọc 120 phút: +350 XP Cận chiến (Lv.1–2)'")
   && main3d.includes("desc: 'Đọc 360 phút: +650 XP Thể lực (Lv.9–10)'"), '');
@@ -325,6 +325,6 @@ check('wiring: check_save3d EXPECTED_IDS có skillbooks cuối',
 check('wiring: check_autotest3d có 26 test + tên skillbooks',
   checkAutotest.includes('26') && checkAutotest.includes("'skillbooks'"), '');
 check('wiring: README có mục sách kỹ năng', readme.includes('### Sách kỹ năng 3D'), '');
-check('wiring: README đếm 157 món', readme.includes('157 món'), '');
+check('wiring: README đếm 162 món', readme.includes('162 món'), '');
 console.log(`\nskillbooks3d: ${total - fail}/${total} checks passed, ${fail} failed`);
 if (fail > 0) process.exit(1);

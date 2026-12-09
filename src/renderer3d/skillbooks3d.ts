@@ -63,6 +63,7 @@ export const SKILLBOOK_SKILL_NAMES: Record<SkillKey, string> = {
   mechanics: 'Cơ khí',
   strength: 'Sức mạnh',
   fitness: 'Thể lực',
+  reloading: 'Nạp đạn',
 };
 
 export interface SkillBookTier {
@@ -103,10 +104,10 @@ export interface SkillBookDef {
 }
 
 const SKILL_ORDER: SkillKey[] = [
-  'melee', 'aiming', 'crafting', 'medical', 'survival', 'mechanics', 'strength', 'fitness',
+  'melee', 'aiming', 'crafting', 'medical', 'survival', 'mechanics', 'strength', 'fitness', 'reloading',
 ];
 
-/** 40 quyển: 8 kỹ năng × 5 cấp. */
+/** 45 quyển: 9 kỹ năng × 5 cấp. */
 export const SKILLBOOKS: SkillBookDef[] = SKILL_ORDER.flatMap((skill) =>
   SKILLBOOK_TIERS.map((t) => ({
     id: `book_${skill}_${t.tier}`,

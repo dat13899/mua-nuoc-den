@@ -65,9 +65,10 @@ check('desktop: rule gốc .tr-meta còn nguyên (4 dòng, 11.5px)',
   'rule desktop mất');
 
 // --- 2. Wiring trong main3d (không cần JS mới, syncHud đã viết sẵn) -------
-check('main3d: syncHud vẫn viết #hud-weapon (tên + số đạn trong túi)',
+check('main3d: syncHud vẫn viết #hud-weapon (tên + đạn trong băng X/Y + đạn túi)',
   main3d.includes("hudWeapon.textContent = (wDef ? `${wDef.name}${ammoTxt}` : 'Tay không')")
-  && main3d.includes("const ammoTxt = wDef?.ammoId ? ` (${countItem(wDef.ammoId)})` : '';"), '');
+  && main3d.includes("const mag = wDef?.magSize !== undefined && state.equippedId ? gunMags[state.equippedId] : null;")
+  && main3d.includes("` (${mag.ammo}/${wDef!.magSize} · ${countItem(wDef!.ammoId!)})"), '');
 check('main3d: syncHud vẫn viết #hud-weight + #hud-serum',
   main3d.includes('hudWeight.textContent = `${totalWeight().toFixed(1)}/${state.maxWeight.toFixed(1)} kg`')
   && main3d.includes("hudSerum.textContent = `${deep.serum}/3`"), '');
@@ -79,18 +80,19 @@ const tm = autoSrc.slice(autoSrc.indexOf('async autotestTrmeta'));
 check('autotest: có test trmeta (NAMES + dispatch + method)',
   autoSrc.includes("'trmeta'") && autoSrc.includes('trmeta: () => this.autotestTrmeta()')
   && autoSrc.includes('async autotestTrmeta()'), '');
-check('autotest: trmeta đặt trạng thái xác định (súng lục 9mm + 15 viên, id chuẩn pistol/ammo9) + assert tên súng + đạn',
+check('autotest: trmeta đặt trạng thái xác định (súng lục 9mm + 15 viên, băng đầy 15/15, id chuẩn pistol/ammo9) + assert tên súng + đạn',
   tm.includes("h.addItem('pistol', 1)") && tm.includes("h.addItem('ammo9', 15)")
+  && tm.includes("h.setGunMag('pistol', 15, false)")
   && tm.includes("h.state.equippedId = 'pistol'")
-  && tm.includes("w !== '🔫 Súng lục 9mm (15)'"), '');
+  && tm.includes("w !== '🔫 Súng lục 9mm (15/15 · 15)'"), '');
 check('autotest: trmeta phân nhánh màn ngắn (isShort) — 2 dòng đầu hiện, dòng 3-4 ẩn, #hud-tr gọn viewport',
   tm.includes('const isShort = vh <= 500')
   && tm.includes("disp(ls[2]) !== 'none'") && tm.includes("disp(ls[3]) !== 'none'")
   && tm.includes("tr.bottom > vh + 1"), '');
 check('autotest: trmeta nhánh desktop assert đủ 4 dòng (không hồi quy)',
   tm.includes("for (let i = 0; i < 4; i++)") && tm.includes("disp(ls[i]) === 'none'"), '');
-check('wiring: check_autotest3d pin 90 test (trmeta là test thứ 87)',
-  checkAutotest.includes('length === 90') && checkAutotest.includes("'trmeta'"), '');
+check('wiring: check_autotest3d pin 91 test (trmeta là test thứ 87)',
+  checkAutotest.includes('length === 91') && checkAutotest.includes("'trmeta'"), '');
 check('wiring: check_all đăng ký check_trmeta3d.mjs',
   checkAll.includes('check_trmeta3d.mjs'), 'not registered');
 check('wiring: check_hudlayout23d đã cập nhật theo hành vi mới (pin rule gọn 2 dòng, không pin rule ẩn cũ)',

@@ -29,6 +29,12 @@ export interface ItemTipWeapon {
   noise?: number;
   /** Số đạn tương thích còn trong túi (undefined = cận chiến). */
   ammoInBag?: number;
+  /** Đợt 15 — đạn trong băng + cỡ băng (undefined = không phải súng
+   *  có băng / súng chưa có state, ví dụ save cũ giữa chừng restore). */
+  ammoInMag?: number;
+  magSize?: number;
+  /** true = súng đang kẹt (không bắn được cho tới khi gỡ kẹt). */
+  jammed?: boolean;
 }
 
 export interface ItemTipClothing {
@@ -127,6 +133,9 @@ export function buildItemTipHtml(t: ItemTipInput): string {
       }
       if (w.ammoName && w.ammoInBag !== undefined) lines.push(`<div>${esc(w.ammoName)} trong túi: ${w.ammoInBag}</div>`);
       if (cw.ammoName && cw.ammoInBag !== undefined && cw.ammoName !== w.ammoName) lines.push(`<div>${esc(cw.ammoName)} trong túi: ${cw.ammoInBag}</div>`);
+      // Đợt 15 — đạn trong băng của món đang xem + của món đang cầm.
+      if (w.ammoInMag !== undefined && w.magSize !== undefined) lines.push(`<div>Đạn trong băng: ${w.ammoInMag}/${w.magSize}${w.jammed ? ' — 🔧 Đang kẹt, bấm [R] để gỡ kẹt' : ''}</div>`);
+      if (cw.ammoInMag !== undefined && cw.magSize !== undefined) lines.push(`<div>Đang cầm — đạn trong băng: ${cw.ammoInMag}/${cw.magSize}${cw.jammed ? ' — 🔧 Đang kẹt' : ''}</div>`);
     } else {
       if (w.dmg !== undefined) lines.push(`<div>Sát thương: ${w.dmg}</div>`);
       if (w.range !== undefined) lines.push(`<div>Tầm: ${w.range} m</div>`);
@@ -134,6 +143,8 @@ export function buildItemTipHtml(t: ItemTipInput): string {
         lines.push(`<div>Đạn: ${esc(w.ammoName)}${w.pellets !== undefined && w.pellets > 1 ? ` · ${w.pellets} viên/lần` : ''}</div>`);
       }
       if (w.ammoName && w.ammoInBag !== undefined) lines.push(`<div>${esc(w.ammoName)} trong túi: ${w.ammoInBag}</div>`);
+      // Đợt 15 — đạn trong băng (chỉ súng có băng; cung gỗ không có).
+      if (w.ammoInMag !== undefined && w.magSize !== undefined) lines.push(`<div>Đạn trong băng: ${w.ammoInMag}/${w.magSize}${w.jammed ? ' — 🔧 Đang kẹt, bấm [R] để gỡ kẹt' : ''}</div>`);
       if (w.cd !== undefined) lines.push(`<div>Tốc độ: ${w.cd} s/đòn</div>`);
     }
   }

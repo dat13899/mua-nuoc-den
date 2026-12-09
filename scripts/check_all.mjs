@@ -1284,7 +1284,7 @@ if (lightningfire3d.status !== 0) {
   failed = true;
   console.log(`!! check_lightningfire3d.mjs FAILED (exit ${lightningfire3d.status})`);
 }
-// Sách kỹ năng (đợt 4): 8 kỹ năng × 5 cấp sách, đọc theo buổi cho
+// Sách kỹ năng (đợt 4): 9 kỹ năng × 5 cấp sách, đọc theo buổi cho
 // XP lớn đúng kỹ năng, gate zombie/cấp, loot kệ + trường học,
 // thương nhân 1–2 quyển/ngày, save `skillbooks`.
 // Fail-on-old: FAILS on master 113dd81 (no skillbooks3d.ts).
@@ -1639,6 +1639,18 @@ const panic3d = spawnSync(process.execPath, ['scripts/check_panic3d.mjs'], { std
 if (panic3d.status !== 0) {
   failed = true;
   console.log(`!! check_panic3d.mjs FAILED (exit ${panic3d.status})`);
+}
+// Băng đạn + nạp đạn súng kiểu Zomboid (đợt 15): bắn tiêu hao đạn
+// trong băng (không trừ thẳng túi), hết băng / kẹt thì không bắn
+// được, [R] theo ngữ cảnh (lái xe/gần xe thì đổ xăng như cũ, đi bộ
+// cầm súng thì nạp đạn/gỡ kẹt), kỹ năng Nạp đạn thứ 9 (−5%/cấp),
+// save fragment 'reload' (gunMags, không bump v5), autotest `reload`.
+// Fail-on-old: FAILS on master 94ef586 (no reload3d.ts).
+console.log('\n=== check_reload3d.mjs ===');
+const reload3d = spawnSync(process.execPath, ['scripts/check_reload3d.mjs'], { stdio: 'inherit' });
+if (reload3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_reload3d.mjs FAILED (exit ${reload3d.status})`);
 }
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

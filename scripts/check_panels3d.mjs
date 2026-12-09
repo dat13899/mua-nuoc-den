@@ -46,8 +46,8 @@ check('css: mobile hẹp thanh XP xuống dòng riêng (không bị bóp)',
   indexHtml.includes('.skill-row .bar-bg { flex: 1 1 100%; order: 3; }'), '');
 
 // --- 3. Panel nhân vật [K] ----------------------------------------------------
-check('skills: SKILL_DESCS đủ 8 kỹ năng',
-  ['melee', 'aiming', 'crafting', 'medical', 'survival', 'mechanics', 'strength', 'fitness']
+check('skills: SKILL_DESCS đủ 9 kỹ năng',
+  ['melee', 'aiming', 'crafting', 'medical', 'survival', 'mechanics', 'strength', 'fitness', 'reloading']
     .every((k) => main3d.includes(`${k}: '`)), '');
 check('skills: renderSkillsModal đọc nghề từ state.occupation',
   main3d.includes("OCCUPATIONS.find((o) => o.id === state.occupation)"), '');
@@ -100,7 +100,7 @@ check('autotest: có test panels (NAMES + dispatch + method)',
 check('autotest: panels kiểm panel nhân vật + màn chết + cài đặt từ menu',
   autoSrc.includes("document.getElementById('skills-char')") && autoSrc.includes("document.getElementById('go-stats')")
   && autoSrc.includes("document.getElementById('menu-settings')"), '');
-check('wiring: check_autotest3d pin 90 test (panels là test thứ 49)',
-  checkAutotest.includes('length === 90') && checkAutotest.includes("'panels'"), '');check('wiring: check_all đăng ký check_panels3d sau check_craftsearch3d',  checkAll.indexOf('check_panels3d.mjs') > checkAll.indexOf('check_craftsearch3d.mjs'), '');
+check('wiring: check_autotest3d pin 91 test (panels là test thứ 49)',
+  checkAutotest.includes('length === 91') && checkAutotest.includes("'panels'"), '');check('wiring: check_all đăng ký check_panels3d sau check_craftsearch3d',  checkAll.indexOf('check_panels3d.mjs') > checkAll.indexOf('check_craftsearch3d.mjs'), '');
 console.log(`\npanels3d: ${total} checks, ${fail} failures`);
 process.exit(fail === 0 ? 0 : 1);

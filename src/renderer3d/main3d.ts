@@ -265,6 +265,10 @@ import {
   type Forecast3D, type PoliceRadioInteractHost, type PoliceRadioSpot, type RadioHourlyHost, type RadioSaveHost,
 } from './radio3d';
 import {
+  ammoToLoad, freshGunMag, registerReloadSave, RELOAD_XP, startReload, tickReload, UNJAM_XP,
+  type GunMagState, type ReloadState,
+} from './reload3d';
+import {
   BARTER3D, barterUnitValue, barterVerdict,
   executeBarter3D, freshNpcBarter3D, isNpcRefusing, maybeUnlockRare3D,
   noteQuestCompleted, noteQuestExpired, npcBarterRoleForIndex, registerNpcBarterSave, registerNpcInteracts,
@@ -427,13 +431,19 @@ interface ItemDef {
   pellets?: number;
   spread?: number;
   noise?: number;
+  /** Đợt 15 — băng đạn (reload3d.ts): có 3 field này = súng nạp đạn
+   *  qua băng (port từ src/items.ts 2D: lục 15 viên/2,0s/wear 0,4;
+   *  săn 6 viên/2,8s/wear 0,6); không có = bắn trừ thẳng túi (cung). */
+  magSize?: number;
+  reloadTime?: number;
+  wearPerShot?: number;
 }
 
 const ITEMS: Record<string, ItemDef> = {
   bat: { id: 'bat', name: '🏏 Gậy bóng chày', weight: 1.5, kind: 'weapon', desc: 'Cận chiến cân bằng (32 DMG)', dmg: 32, range: 3.1, cd: 0.44, melee: true, noise: 8 },
   axe: { id: 'axe', name: '🪓 Rìu cứu hỏa', weight: 2.6, kind: 'weapon', desc: 'Sát thương cao, quét rộng (55 DMG)', dmg: 55, range: 3.6, cd: 0.62, melee: true, noise: 10 },
-  pistol: { id: 'pistol', name: '🔫 Súng lục 9mm', weight: 1.2, kind: 'weapon', desc: 'Bắn tầm xa (dùng Đạn 9mm)', dmg: 44, range: 34, cd: 0.28, melee: false, ammoId: 'ammo9', pellets: 1, spread: 0.04, noise: 48 },
-  shotgun: { id: 'shotgun', name: '💥 Súng Shotgun', weight: 3.2, kind: 'weapon', desc: 'Bắn 5 viên tỏa cực mạnh (dùng Đạn Shotgun)', dmg: 34, range: 22, cd: 0.78, melee: false, ammoId: 'shells', pellets: 5, spread: 0.22, noise: 72 },
+  pistol: { id: 'pistol', name: '🔫 Súng lục 9mm', weight: 1.2, kind: 'weapon', desc: 'Bắn tầm xa (dùng Đạn 9mm)', dmg: 44, range: 34, cd: 0.28, melee: false, ammoId: 'ammo9', pellets: 1, spread: 0.04, noise: 48, magSize: 15, reloadTime: 2.0, wearPerShot: 0.4 },
+  shotgun: { id: 'shotgun', name: '💥 Súng Shotgun', weight: 3.2, kind: 'weapon', desc: 'Bắn 5 viên tỏa cực mạnh (dùng Đạn Shotgun)', dmg: 34, range: 22, cd: 0.78, melee: false, ammoId: 'shells', pellets: 5, spread: 0.22, noise: 72, magSize: 6, reloadTime: 2.8, wearPerShot: 0.6 },
   ammo9: { id: 'ammo9', name: '🔸 Đạn 9mm', weight: 0.03, kind: 'ammo', desc: 'Dùng cho Súng lục 9mm' },
   shells: { id: 'shells', name: '🔴 Đạn Shotgun', weight: 0.06, kind: 'ammo', desc: 'Dùng cho Súng Shotgun' },
   canned_food: { id: 'canned_food', name: '🥫 Đồ hộp', weight: 0.6, kind: 'food', desc: '+38 Đói, +6 Máu' },
@@ -592,6 +602,13 @@ const ITEMS: Record<string, ItemDef> = {
   book_fitness_3: { id: 'book_fitness_3', name: '📖 Sách Thể lực (Nâng cao)', weight: 0.5, kind: 'book', desc: 'Đọc 240 phút: +850 XP Thể lực (Lv.5–6)' },
   book_fitness_4: { id: 'book_fitness_4', name: '📖 Sách Thể lực (Chuyên gia)', weight: 0.5, kind: 'book', desc: 'Đọc 300 phút: +1100 XP Thể lực (Lv.7–8)' },
   book_fitness_5: { id: 'book_fitness_5', name: '📖 Sách Thể lực (Bậc thầy)', weight: 0.5, kind: 'book', desc: 'Đọc 360 phút: +650 XP Thể lực (Lv.9–10)' },
+  // Đợt 15 — sách Nạp đạn (kỹ năng thứ 9, xem survival3d.ts):
+  // 5 cấp như 8 kỹ năng cũ, sinh tự động qua SKILLBOOKS.
+  book_reloading_1: { id: 'book_reloading_1', name: '📖 Sách Nạp đạn (Sơ cấp)', weight: 0.5, kind: 'book', desc: 'Đọc 120 phút: +350 XP Nạp đạn (Lv.1–2)' },
+  book_reloading_2: { id: 'book_reloading_2', name: '📖 Sách Nạp đạn (Trung cấp)', weight: 0.5, kind: 'book', desc: 'Đọc 180 phút: +600 XP Nạp đạn (Lv.3–4)' },
+  book_reloading_3: { id: 'book_reloading_3', name: '📖 Sách Nạp đạn (Nâng cao)', weight: 0.5, kind: 'book', desc: 'Đọc 240 phút: +850 XP Nạp đạn (Lv.5–6)' },
+  book_reloading_4: { id: 'book_reloading_4', name: '📖 Sách Nạp đạn (Chuyên gia)', weight: 0.5, kind: 'book', desc: 'Đọc 300 phút: +1100 XP Nạp đạn (Lv.7–8)' },
+  book_reloading_5: { id: 'book_reloading_5', name: '📖 Sách Nạp đạn (Bậc thầy)', weight: 0.5, kind: 'book', desc: 'Đọc 360 phút: +650 XP Nạp đạn (Lv.9–10)' },
   // loop2-content: +20 món (28 -> 48). Vũ khí theo vanilla/2D; đồ ăn/thuốc
   // có hiệu ứng thật trong useInventoryItem; vật liệu dùng cho công thức mới.
   katana: { id: 'katana', name: '🗡️ Katana', weight: 1.4, kind: 'weapon', desc: 'Kiếm Nhật sắc bén, sát thương cao (70 DMG)', dmg: 70, range: 3.4, cd: 0.5, melee: true, noise: 6 },
@@ -1412,13 +1429,15 @@ function itemTipContext(row: HTMLElement): ItemTipInput | null {
   const qty = Math.max(1, Number(row.dataset.tipqty ?? 1) || 1);
   const input: ItemTipInput = { id, name: d.name, kind: d.kind, desc: d.desc, weight: d.weight, qty };
   if (d.kind === 'weapon') {
-    input.weapon = { dmg: d.dmg, range: d.range, cd: d.cd, melee: d.melee, ammoName: d.ammoId ? ITEMS[d.ammoId]?.name : undefined, pellets: d.pellets, noise: d.noise, ammoInBag: d.ammoId ? countItem(d.ammoId) : undefined };
+    // Đợt 15 — tooltip súng hiện đạn trong băng (null = súng chưa có
+    // state, ví dụ save cũ giữa chừng restore — không bịa số).
+    input.weapon = { dmg: d.dmg, range: d.range, cd: d.cd, melee: d.melee, ammoName: d.ammoId ? ITEMS[d.ammoId]?.name : undefined, pellets: d.pellets, noise: d.noise, ammoInBag: d.ammoId ? countItem(d.ammoId) : undefined, ammoInMag: d.magSize !== undefined ? gunMags[id]?.ammo : undefined, magSize: d.magSize, jammed: gunMags[id]?.jammed };
     // UI đợt 7 — so sánh với vũ khí đang cầm (khác món đang hover):
     // lấy đúng số ItemDef của món đang cầm + đạn tương thích trong túi.
     if (state.equippedId && state.equippedId !== id) {
       const eq = ITEMS[state.equippedId];
       if (eq?.kind === 'weapon') {
-        input.compare = { name: eq.name, weapon: { dmg: eq.dmg, range: eq.range, cd: eq.cd, melee: eq.melee, ammoName: eq.ammoId ? ITEMS[eq.ammoId]?.name : undefined, pellets: eq.pellets, noise: eq.noise, ammoInBag: eq.ammoId ? countItem(eq.ammoId) : undefined } };
+        input.compare = { name: eq.name, weapon: { dmg: eq.dmg, range: eq.range, cd: eq.cd, melee: eq.melee, ammoName: eq.ammoId ? ITEMS[eq.ammoId]?.name : undefined, pellets: eq.pellets, noise: eq.noise, ammoInBag: eq.ammoId ? countItem(eq.ammoId) : undefined, ammoInMag: eq.magSize !== undefined ? gunMags[state.equippedId]?.ammo : undefined, magSize: eq.magSize, jammed: gunMags[state.equippedId]?.jammed } };
       }
     }
   }
@@ -3055,6 +3074,42 @@ function advanceMedical(dtMin: number): boolean {
 // effect (spoil clock, radio, quần áo đang mặc). 5 hàm countItem /
 // addItem / removeItem / totalWeight / recalcMaxWeight dưới kia là
 // wrapper mỏng giữ nguyên chữ ký cho mọi call site cũ.
+// Đợt 15 — băng đạn (reload3d.ts): trạng thái băng theo từng loại súng
+// trong túi + lần nạp đang chạy (transient, không lưu save — load lại
+// thì hủy nạp). gunMags chỉ tồn tại khi súng còn trong túi (xóa ở
+// onLastRemoved) nên súng nhặt lại roll đạn nạp sẵn mới từ đầu.
+let gunMags: Record<string, GunMagState> = {};
+let reloadState: ReloadState | null = null;
+
+/** Súng có băng đạn đang cầm (null khi tay không / cận chiến / cung). */
+function equippedGunDef(): ItemDef | null {
+  const d = state.equippedId ? ITEMS[state.equippedId] : null;
+  return d?.magSize !== undefined ? d : null;
+}
+
+/** [R] theo ngữ cảnh khi đi bộ cầm súng: kẹt thì gỡ kẹt trước (+6 XP
+ *  Nạp đạn), rồi mới nạp đạn (tốn reloadTime, kỹ năng Nạp đạn giảm
+ *  thời gian −5%/cấp). Không chạy khi đang lái xe / đã chết. */
+function tryReloadOrUnjam(): void {
+  const def = equippedGunDef();
+  if (!def || state.dead || !!drivingVehicle) return;
+  const mag = gunMags[def.id];
+  if (!mag) return;
+  if (mag.jammed) {
+    mag.jammed = false;
+    addXp('reloading', UNJAM_XP);
+    showToast('🔧 Đã gỡ kẹt súng!');
+    syncHud();
+    return;
+  }
+  if (reloadState) return; // đang nạp rồi — bấm nữa không làm gì
+  if (mag.ammo >= def.magSize!) { showToast('Băng đạn đã đầy.'); return; }
+  const bagAmmo = def.ammoId ? countItem(def.ammoId) : 0;
+  if (bagAmmo <= 0) { showToast(`Hết ${def.ammoId ? ITEMS[def.ammoId]?.name ?? 'đạn' : 'đạn'} trong túi — không nạp được.`); return; }
+  reloadState = startReload(def.id, def.reloadTime ?? 2.0, deep.skills.reloading.level);
+  syncHud();
+}
+
 const inventoryHost: InventoryHost = {
   items: ITEMS,
   getMaxWeight: () => state.maxWeight,
@@ -3064,10 +3119,19 @@ const inventoryHost: InventoryHost = {
   strengthLevel: () => deep.skills.strength.level,
   getEquippedId: () => state.equippedId,
   setEquippedId: (id) => { state.equippedId = id; },
-  onAcquire: (id) => { noteAcquired3D(cookingSpoil, id, state.day); },
+  onAcquire: (id) => {
+    noteAcquired3D(cookingSpoil, id, state.day);
+    // Đợt 15 — súng vào túi lần đầu thì roll đạn nạp sẵn (50% rỗng,
+    // 50% nạp sẵn 1..magSize — đúng rollLoot 2D / vanilla).
+    if (ITEMS[id]?.magSize !== undefined && gunMags[id] === undefined) gunMags[id] = freshGunMag(ITEMS[id].magSize!);
+  },
   onLastRemoved: (id) => {
     // loop2-cooking: món spoilable cuối cùng rời túi thì xóa spoil clock.
     delete cookingSpoil[id];
+    // Đợt 15 — súng rời túi hẳn thì xóa trạng thái băng (nhặt lại
+    // roll mới) + hủy lần nạp đang chạy của đúng khẩu đó.
+    delete gunMags[id];
+    if (reloadState?.gunId === id) reloadState = null;
     // loop12-A3: vứt món quần áo cuối cùng đang mặc thì tự tháo khỏi slot.
     if (isClothingId(id)) {
       const slot = clothingSlotOf(id)!;
@@ -3113,6 +3177,13 @@ const combatHost: CombatHost = {
   itemName: (id) => ITEMS[id]?.name ?? id,
   meleeLevel: () => deep.skills.melee.level,
   aimingLevel: () => deep.skills.aiming.level,
+  /** Đợt 15 — băng đạn: null khi không phải súng có băng (cung gỗ /
+   *  cận chiến / tay không) hoặc súng chưa có state (save cũ giữa
+   *  chừng restore — fragment reload backfill ngay sau core). */
+  getEquippedMag: () => (equippedGunDef() ? gunMags[state.equippedId!] ?? null : null),
+  setEquippedMag: (m) => { if (state.equippedId) gunMags[state.equippedId] = m; },
+  isReloading: () => reloadState !== null,
+  rollJam: (chance) => Math.random() < chance,
   floorY: () => floorYNow(),
   zombies: () => zombies,
   countItem,
@@ -7021,6 +7092,7 @@ const SKILL_DESCS: Record<SkillKey, string> = {
   mechanics: 'Sửa xe, tháo/lắp phụ tùng, vận hành máy phát.',
   strength: 'Sức chứa túi lớn hơn, đánh cận chiến mạnh hơn.',
   fitness: 'Chạy lâu hơn, ít tụt thể lực khi vận động.',
+  reloading: 'Nạp đạn nhanh hơn: −5% thời gian nạp mỗi cấp.',
 };
 
 function renderSkillsModal(): void {
@@ -10663,6 +10735,19 @@ const onboardSaveHost: OnboardSaveHost = {
   hintsShown: () => hintsShown,
   setHintsShown: (ids) => { hintsShown = ids; },
 };
+// Đợt 15 — host save băng đạn: setGunMags backfill súng trong túi mà
+// save cũ không có state (roll đạn nạp sẵn như súng mới vào túi).
+const reloadSaveHost = {
+  getGunMags: () => gunMags,
+  setGunMags: (m: Record<string, GunMagState>) => {
+    gunMags = m;
+    for (const s of inv.stacks) {
+      const def = ITEMS[s.id];
+      if (def?.magSize !== undefined && gunMags[s.id] === undefined) gunMags[s.id] = freshGunMag(def.magSize);
+    }
+  },
+  magSizeOf: (id: string) => ITEMS[id]?.magSize,
+};
 const supplyDropSaveHost: SupplyDropSaveHost = {
   crates: () => supplyDrops,
   setCrates: (d) => { supplyDrops = d; },
@@ -10791,6 +10876,7 @@ function buildSaveCtx(fileSlug: string, restore: unknown): SaveCtx {
     appearance: appearanceSaveHost,
     onboard: onboardSaveHost,
     panic: panicSaveHost,
+    reload: reloadSaveHost,
   };}
 
 /** Core fragment — state/deep/med3d/inventory/vị trí/tầng. Fragment duy
@@ -10896,6 +10982,7 @@ function registerAllSaveFragments(): void {
   registerAppearanceSave();
   registerOnboardSave();
   registerPanicSave();
+  registerReloadSave();
 }
 registerAllSaveFragments();
 
@@ -11446,7 +11533,13 @@ function syncHud(): void {
   valFatigue.textContent = String(Math.ceil(deep.fatigue));
 
   const wDef = state.equippedId ? ITEMS[state.equippedId] : null;
-  const ammoTxt = wDef?.ammoId ? ` (${countItem(wDef.ammoId)})` : '';
+  // Đợt 15 — súng có băng đạn hiện "Đạn trong băng: X/Y" + đạn túi:
+  // "Tên (X/Y · N)"; kẹt thì thêm "🔧 KẸT", đang nạp thì "🔄 Nạp đạn…".
+  // Cung gỗ (không có băng) giữ dạng cũ "(N trong túi)".
+  const mag = wDef?.magSize !== undefined && state.equippedId ? gunMags[state.equippedId] : null;
+  const ammoTxt = mag
+    ? ` (${mag.ammo}/${wDef!.magSize} · ${countItem(wDef!.ammoId!)})${mag.jammed ? ' 🔧 KẸT' : ''}${reloadState?.gunId === state.equippedId ? ' 🔄 Nạp đạn…' : ''}`
+    : wDef?.ammoId ? ` (${countItem(wDef.ammoId)})` : '';
   // Pillar A1: HUD báo đang lén lút (cùng dòng vũ khí — luôn hiện).
   hudWeapon.textContent = (wDef ? `${wDef.name}${ammoTxt}` : 'Tay không') + (sneaking ? ' · 🤫 Lén lút' : '');
   // UI đợt 9 — overload: cân túi đổi màu theo tỉ lệ túi/trần hiệu
@@ -12886,8 +12979,12 @@ window.addEventListener('keydown', (e) => {
   if (e.code === kb().vehicle) toggleVehicle();
   if (e.code === kb().fuel) {
     const v = drivingVehicle ?? vehicleMgr.findNearest(player.x, player.z, 4.5);
+    // Đợt 15 — [R] theo ngữ cảnh: đang lái xe thì đổ xăng như cũ;
+    // đi bộ cầm súng có băng đạn thì [R] = nạp đạn / gỡ kẹt; đi bộ
+    // không cầm súng thì đổ xăng như cũ nếu gần xe + có can xăng.
     // Xe đạp không có bình xăng — [R] không làm gì.
-    if (v && v.kind !== 'bicycle' && countItem('fuel') > 0) { removeItem('fuel', 1); v.fuel = Math.min(100, v.fuel + 55); playLootChime(); showToast(`⛽ Đã đổ xăng ${v.name}!`); syncHud(); }
+    if (!drivingVehicle && equippedGunDef()) { tryReloadOrUnjam(); }
+    else if (v && v.kind !== 'bicycle' && countItem('fuel') > 0) { removeItem('fuel', 1); v.fuel = Math.min(100, v.fuel + 55); playLootChime(); showToast(`⛽ Đã đổ xăng ${v.name}!`); syncHud(); }
   }
   if (e.code === kb().flashlight) { toggleFlashlight(); }
   if (e.code === kb().map) toggleMapOverview();
@@ -13196,6 +13293,27 @@ function animate(): void {
       for (let i = 0; i < zombies.length; i++) if (zombies[i].alive) zombieIndex.insert(i, zombies[i].x, zombies[i].z);
     }
     zombieIndexLen = zombies.length;
+    // Đợt 15 — nạp đạn chạy theo thời gian thực khi sim chạy (pause /
+    // modal / chết thì khối này không chạy nên nạp đạn đóng băng theo
+    // thế giới); hủy nạp khi đổi súng / lên xe (không toast để khỏi spam).
+    if (reloadState) {
+      if (state.equippedId !== reloadState.gunId || drivingVehicle) {
+        reloadState = null;
+        syncHud();
+      } else if (tickReload(reloadState, dt)) {
+        const def = ITEMS[reloadState.gunId];
+        reloadState = null;
+        if (def?.magSize !== undefined) {
+          const mag = gunMags[def.id];
+          const n = mag && def.ammoId ? ammoToLoad(mag.ammo, def.magSize, countItem(def.ammoId)) : 0;
+          if (n > 0 && def.ammoId) removeItem(def.ammoId, n);
+          if (mag) mag.ammo += n;
+          addXp('reloading', RELOAD_XP);
+          showToast(`🔫 Đã nạp ${n} viên — băng ${mag ? mag.ammo : 0}/${def.magSize}.`);
+        }
+        syncHud();
+      }
+    }
     // Natural time progression, automatic Day/Sunset/Night, natural rain & helicopter events
     const prevAbsMin = nowAbsMin();
     const prevHr = Math.floor(state.gameMinutes / 60);
@@ -14089,6 +14207,18 @@ const autotestHost: AutotestHost = {
     refreshBarrelVisuals();
     return true;
   },
+  /** Đợt 15 — băng đạn (reload3d, test hook): đặt đạn trong băng +
+   *  trạng thái kẹt cho súng (false khi súng không có băng đạn /
+   *  không trong túi), đọc trạng thái băng (autotest `reload`,
+   *  `xpfb`, `trmeta` dùng để đặt trạng thái xác định). */
+  setGunMag: (gunId: string, ammo: number, jammed: boolean): boolean => {
+    const def = ITEMS[gunId];
+    if (!def?.magSize || countItem(gunId) <= 0) return false;
+    gunMags[gunId] = { ammo: Math.max(0, Math.min(def.magSize, Math.floor(ammo))), jammed: !!jammed, condition: 100 };
+    syncHud();
+    return true;
+  },
+  getGunMag: (gunId: string): GunMagState | null => gunMags[gunId] ? { ...gunMags[gunId] } : null,
   get corpses() { return corpses; },
   get lootedContainers() { return lootedContainers; },
   get containerLootCache() { return containerLootCache; },

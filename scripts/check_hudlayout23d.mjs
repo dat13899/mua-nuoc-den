@@ -119,8 +119,8 @@ check('autotest: xe đạp đọc tốc độ từ car-dash (không còn tooltip
   && autoSrc.slice(autoSrc.indexOf('async autotestBicycle'), autoSrc.indexOf('async autotestBarter')).includes("getElementById('car-dash-kmh')"), '');
 
 // --- 8. Đăng ký + pin autotest -------------------------------------------------
-check('wiring: check_autotest3d pin 90 test (hudlayout2 là test thứ 60)',
-  checkAutotest.includes('length === 90') && checkAutotest.includes("'hudlayout2'"), '');
+check('wiring: check_autotest3d pin 91 test (hudlayout2 là test thứ 60)',
+  checkAutotest.includes('length === 91') && checkAutotest.includes("'hudlayout2'"), '');
 check('check_all: đăng ký check_hudlayout23d.mjs', checkAll.includes('check_hudlayout23d.mjs'), 'not registered');
 
 console.log(`\nhudlayout23d: ${total} checks, ${fail} failures`);

@@ -62,6 +62,16 @@ check('weapon ranged: dmg + tầm + tên đạn (1 viên/lần không ghi thừa
 const shotgun = m.buildItemTipHtml({ id: 'shotgun', name: '💥 Súng Shotgun', kind: 'weapon', desc: 'Bắn 5 viên tỏa cực mạnh', weight: 3.2, qty: 1, weapon: { dmg: 34, range: 22, cd: 0.78, melee: false, ammoName: 'Đạn Shotgun', pellets: 5 } });
 check('weapon shotgun: 5 viên/lần',
   shotgun.includes('Đạn: Đạn Shotgun · 5 viên/lần'), shotgun);
+// Đợt 15 — băng đạn: tooltip súng hiện "Đạn trong băng: X/Y" (+ cảnh
+// báo kẹt); súng chưa có state (không có ammoInMag) thì không bịa dòng.
+const pistolMag = m.buildItemTipHtml({ id: 'pistol', name: '🔫 Súng lục 9mm', kind: 'weapon', desc: 'Bắn tầm xa (dùng Đạn 9mm)', weight: 1.2, qty: 1, weapon: { dmg: 44, range: 34, cd: 0.28, melee: false, ammoName: 'Đạn 9mm', pellets: 1, ammoInBag: 30, ammoInMag: 7, magSize: 15 } });
+check('weapon gun mag: hiện "Đạn trong băng: 7/15" + đạn trong túi',
+  pistolMag.includes('Đạn trong băng: 7/15') && pistolMag.includes('Đạn 9mm trong túi: 30'), pistolMag);
+const pistolJammed = m.buildItemTipHtml({ id: 'pistol', name: '🔫 Súng lục 9mm', kind: 'weapon', desc: 'Bắn tầm xa (dùng Đạn 9mm)', weight: 1.2, qty: 1, weapon: { dmg: 44, range: 34, cd: 0.28, melee: false, ammoName: 'Đạn 9mm', pellets: 1, ammoInBag: 30, ammoInMag: 7, magSize: 15, jammed: true } });
+check('weapon gun jammed: cảnh báo kẹt + bấm [R] gỡ kẹt',
+  pistolJammed.includes('Đạn trong băng: 7/15') && pistolJammed.includes('🔧 Đang kẹt, bấm [R] để gỡ kẹt'), pistolJammed);
+check('weapon gun no-mag-state: không có ammoInMag thì không hiện dòng đạn trong băng',
+  !pistol.includes('Đạn trong băng:'), pistol);
 check('weapon: KHÔNG bịa độ bền (game không có độ bền vũ khí)',
   !katana.includes('Độ bền') && !pistol.includes('Độ bền') && !shotgun.includes('Độ bền'), '');
 const food = m.buildItemTipHtml({ id: 'canned_food', name: '🥫 Đồ hộp', kind: 'food', desc: '+38 Đói, +6 Máu', weight: 0.6, qty: 3 });
@@ -166,8 +176,8 @@ check('css: #item-tip fixed + z-index trên modal + pointer-events none',
 check('autotest: có test itemtip (NAMES + dispatch + method)',
   autoSrc.includes("'itemtip',") && autoSrc.includes('itemtip: () => this.autotestItemtip()')
   && autoSrc.includes('async autotestItemtip()'), '');
-check('wiring: check_autotest3d pin 90 test (itemtip là test thứ 45)',
-  checkAutotest.includes('length === 90') && checkAutotest.includes("'itemtip'"), '');check('wiring: check_all đăng ký check_itemtip3d',  checkAll.includes("console.log('\\n=== check_itemtip3d.mjs ===');")  && checkAll.includes("spawnSync(process.execPath, ['scripts/check_itemtip3d.mjs']"), '');
+check('wiring: check_autotest3d pin 91 test (itemtip là test thứ 45)',
+  checkAutotest.includes('length === 91') && checkAutotest.includes("'itemtip'"), '');check('wiring: check_all đăng ký check_itemtip3d',  checkAll.includes("console.log('\\n=== check_itemtip3d.mjs ===');")  && checkAll.includes("spawnSync(process.execPath, ['scripts/check_itemtip3d.mjs']"), '');
 
 console.log(`\nitemtip3d: ${total} checks, ${fail} failures`);
 process.exit(fail ? 1 : 0);

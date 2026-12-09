@@ -45,7 +45,7 @@ export const ONBOARD_HINT_IDS: readonly OnboardHintId[] = [
  *  (farming3d), ho kéo zombie + trà hạ sốt chữa cảm (cold3d). */
 export const ONBOARD_HINTS: Record<OnboardHintId, string> = {
   vehicle: '💡 Lần đầu gặp xe — đứng sát xe bấm [E]: lái xe, mở cốp, đổ xăng. Hết xăng giữa đường thì xe chết máy.',
-  gun: '💡 Lần đầu cầm súng — tiếng nổ kéo zombie từ xa; bắn từng phát, tiết kiệm đạn, nhắm kỹ trước khi bắn.',
+  gun: '💡 Lần đầu cầm súng — tiếng nổ kéo zombie từ xa; bắn từng phát, tiết kiệm đạn, nhắm kỹ trước khi bắn. Hết đạn trong băng thì bấm [R] để nạp đạn (kẹt súng cũng bấm [R] để gỡ kẹt).',
   radio: '💡 Đài radio — nghe lúc 06:00 và 18:00 để biết dự báo thời tiết và nhiệm vụ cứu trợ; pin hết thì thay pin.',
   market: '💡 Chợ phiên Hồ Gươm — chỉ mở cuối tuần 07:00–17:00, giá rẻ hơn 10%, có nhiệm vụ của Bà Hai.',
   cold: '💡 Bị cảm lạnh — ho sẽ kéo zombie tới; uống trà hạ sốt cho khỏi, giữ ấm và tránh mưa.',

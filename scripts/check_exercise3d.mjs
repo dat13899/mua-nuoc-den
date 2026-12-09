@@ -69,11 +69,13 @@ check('exercise3d: exports defs + session + save',
 {
   const ds = m.createDeepSurvival();
   const keys = Object.keys(ds.skills);
-  check('skills: 8 kỹ năng (6 cũ + strength + fitness)', keys.length === 8
-    && keys.includes('strength') && keys.includes('fitness'), keys.join());
+  check('skills: 9 kỹ năng (6 cũ + strength + fitness + reloading)', keys.length === 9
+    && keys.includes('strength') && keys.includes('fitness') && keys.includes('reloading'), keys.join());
   check('skills: strength/fitness Lv.1, 0 XP, tên đúng',
     ds.skills.strength.level === 1 && ds.skills.strength.xp === 0 && ds.skills.strength.name === 'Sức mạnh'
     && ds.skills.fitness.level === 1 && ds.skills.fitness.xp === 0 && ds.skills.fitness.name === 'Thể lực', '');
+  check('skills: reloading Lv.1, 0 XP, tên đúng (đợt 15 — băng đạn)',
+    ds.skills.reloading.level === 1 && ds.skills.reloading.xp === 0 && ds.skills.reloading.name === 'Nạp đạn', '');
   check('skills: 6 kỹ năng cũ vẫn Lv.1',
     ['melee', 'aiming', 'crafting', 'medical', 'survival', 'mechanics'].every((k) => ds.skills[k].level === 1), '');
   // XP cùng thang cũ: 140 XP lên Lv.2 (80 + 60×1), cap 10.
@@ -267,7 +269,7 @@ check('wiring: check_save3d EXPECTED_IDS có exercise cuối',
   checkSave.includes("'rainBarrels', 'sheetRopes', 'cold', 'fuelStations', 'survivor', 'exercise'"), '');
 check('wiring: check_save3d EXPECTED_KEYS có exercise cuối',
   checkSave.includes("'animalCarcasses', 'dogs', 'cats', 'chickens', 'coops', 'rainBarrels', 'sheetRopes', 'cold', 'fuelStations', 'survivor', 'exercise'"), '');
-check('wiring: README 8 kỹ năng', readme.includes('8 kỹ năng'), '');
+check('wiring: README 9 kỹ năng', readme.includes('9 kỹ năng'), '');
 check('wiring: README có mục tập thể dục', readme.includes('### Tập thể dục 3D'), '');
 
 console.log(`\nexercise3d: ${total - fail}/${total} checks passed, ${fail} failed`);
