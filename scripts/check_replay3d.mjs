@@ -153,8 +153,8 @@ check('3d.html byte-identical với index.html', indexHtml === html3d, 'khác nh
 check('autotest: có test replay (NAMES + dispatch + method)',
   autoSrc.includes("'replay'") && autoSrc.includes('replay: () => this.autotestReplay()')
   && autoSrc.includes('async autotestReplay()'), '');
-check('wiring: check_autotest3d pin 76 test (replay là test thứ 63)',
-  checkAutotest.includes('length === 76') && checkAutotest.includes("'replay'"), '');
+check('wiring: check_autotest3d pin 77 test (replay là test thứ 63)',
+  checkAutotest.includes('length === 77') && checkAutotest.includes("'replay'"), '');
 check('autotest host: triggerWin + get/setPlaytimeSec cho test replay',
   autoSrc.includes('triggerWin(): void;') && autoSrc.includes('getPlaytimeSec(): number;')
   && autoSrc.includes('setPlaytimeSec(s: number): void;'), '');

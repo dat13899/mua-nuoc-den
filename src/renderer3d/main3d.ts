@@ -234,8 +234,10 @@ import {
 } from './playtime3d';
 // UI đợt 9 — kéo-thả đồ giữa 2 pane inventory [I] kiểu Zomboid
 // (xem dragdrop3d.ts): đích thả hợp lệ, text ghost, nguồn kéo.
+// UI đợt 11 — thả stack >= 2 thì hỏi số lượng (dragqty): 1 / một
+// nửa / tất cả, popup tại điểm thả.
 import {
-  DRAG_START_DIST_PX, dragGhostText, dragSourceFromLootRow,
+  DRAG_START_DIST_PX, dragGhostText, dragNeedsQtyChoice, dragQtyOptions, dragSourceFromLootRow,
   dragSourceFromPlayerRow, resolveDragDrop,
   type DragDropAction, type DragPane, type DragSource,
 } from './dragdrop3d';
@@ -1097,14 +1099,74 @@ function updateDragOver(x: number, y: number): void {
   document.querySelectorAll('.inv2-pane.drag-over').forEach((el) => el.classList.remove('drag-over'));
   if (pane) document.getElementById(pane === 'player' ? 'inv2-pane-player' : 'inv2-pane-loot')?.classList.add('drag-over');
 }
-/** Chuyển stack theo hành động thả: cất cả stack vào tủ / lấy cả
- *  stack vào túi (đúng hàm nút Cất/Lấy nên cap + trần + toast y
- *  hệt). Xong thì render lại modal + HUD. */
-function performDragDrop(src: DragSource, action: DragDropAction): void {
+/** Chuyển đồ theo hành động thả + số lượng đã chọn: cất vào tủ /
+ *  lấy vào túi (đúng hàm nút Cất/Lấy nên cap + trần + toast y
+ *  hệt). `qty` mặc định = cả stack (đường cũ, stack 1 cái hoặc
+ *  chọn "Tất cả"); cất dùng storeItemIntoContainer (tự kẹp theo
+ *  chỗ trống của tủ), lấy dùng takeLootItemQtyFrom (qty >= stack
+ *  thì tự chuyển cả stack). Xong thì render lại modal + HUD. */
+function performDragDrop(src: DragSource, action: DragDropAction, qty: number = src.qty): void {
   let ok = false;
-  if (action === 'store') ok = storeItemIntoContainer(src.id, src.qty);
-  else if (action === 'take' && invLootTarget) ok = takeLootItemFrom(invLootTarget, src.idx);
+  if (action === 'store') ok = storeItemIntoContainer(src.id, qty);
+  else if (action === 'take' && invLootTarget) ok = takeLootItemQtyFrom(invLootTarget, src.idx, qty);
   if (ok) { renderInventoryModal(); syncHud(); }
+}
+/** UI đợt 11 — popup chọn số lượng khi thả kéo stack >= 2: 3 nút
+ *  1 / Một nửa / Tất cả tại điểm thả (chuột + cảm ứng đều bấm
+ *  được, không cần phím bổ trợ). `dragQtyPending` = lần thả đang
+ *  chờ chọn; null = không có popup. */
+const dragQtyEl = document.getElementById('drag-qty')!;
+let dragQtyPending: { src: DragSource; action: DragDropAction } | null = null;
+/** Mở popup số lượng tại (x, y): tiêu đề ghi rõ chiều chuyển +
+ *  tên × số lượng, 3 nút từ dragQtyOptions + nút Hủy. Nút nào
+ *  bấm thì chuyển đúng số đó rồi đóng popup. */
+function openDragQtyPopup(src: DragSource, action: DragDropAction, x: number, y: number): void {
+  dragQtyPending = { src, action };
+  const verb = action === 'store' ? '📦 Cất vào tủ' : '📥 Lấy vào túi';
+  dragQtyEl.innerHTML = '';
+  const title = document.createElement('div');
+  title.className = 'dq-title';
+  title.textContent = `${verb}: ${src.name} ×${src.qty} — chọn số lượng`;
+  dragQtyEl.appendChild(title);
+  const btns = document.createElement('div');
+  btns.className = 'dq-btns';
+  for (const opt of dragQtyOptions(src.qty)) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'dq-btn';
+    b.setAttribute('data-qty-mode', opt.mode);
+    b.textContent = opt.label;
+    b.addEventListener('click', () => {
+      const pending = dragQtyPending;
+      cancelDragQty();
+      if (pending) performDragDrop(pending.src, pending.action, opt.qty);
+    });
+    btns.appendChild(b);
+  }
+  const cancel = document.createElement('button');
+  cancel.type = 'button';
+  cancel.className = 'dq-btn dq-cancel';
+  cancel.textContent = '✕ Hủy';
+  cancel.addEventListener('click', () => cancelDragQty());
+  btns.appendChild(cancel);
+  dragQtyEl.appendChild(btns);
+  dragQtyEl.style.display = 'block';
+  const w = dragQtyEl.offsetWidth;
+  const h = dragQtyEl.offsetHeight;
+  dragQtyEl.style.left = `${Math.max(4, Math.min(window.innerWidth - w - 4, x + 14))}px`;
+  dragQtyEl.style.top = `${Math.max(4, Math.min(window.innerHeight - h - 4, y + 14))}px`;
+}
+/** Đóng popup số lượng (chọn xong / Hủy / Esc / bấm ngoài /
+ *  đóng modal): không chuyển đồ. */
+function cancelDragQty(): void {
+  dragQtyPending = null;
+  dragQtyEl.style.display = 'none';
+}
+/** Thả kéo/cầm: stack >= 2 thì hỏi số lượng trước, stack 1 cái
+ *  thì chuyển luôn như cũ. */
+function dropDragWithQty(src: DragSource, action: DragDropAction, x: number, y: number): void {
+  if (dragNeedsQtyChoice(src.qty)) openDragQtyPopup(src, action, x, y);
+  else performDragDrop(src, action);
 }
 /** Dọn visual kéo/cầm (ghost + highlight + class hàng nguồn). */
 function endDragVisual(): void {
@@ -1173,12 +1235,24 @@ document.addEventListener('pointerup', (e) => {
   invDragActive = false;
   endDragVisual();
   const action = resolveDragDrop(pending.src.pane, dragPaneAtPoint(e.clientX, e.clientY));
-  if (action !== 'none') performDragDrop(pending.src, action);
+  if (action !== 'none') dropDragWithQty(pending.src, action, e.clientX, e.clientY);
   invDragSuppressClickUntil = Date.now() + 500; // click "lạc" sau thả lên hàng/nút dưới ngón tay
 });
 document.addEventListener('pointercancel', () => {
   if (invDragPending) cancelInvDrag();
 });
+// UI đợt 11 — bấm ngoài popup số lượng thì hủy chọn (không chuyển
+// đồ); bấm lên chính popup thì không hủy. Capture trên document,
+// ĐĂNG KÝ TRƯỚC handler thả "cầm trên tay" ở dưới: cú chạm thả
+// cầm-lên mở popup ngay trong cùng event pointerdown, nếu handler
+// này chạy sau thì nó thấy popup vừa mở + target ngoài popup và hủy
+// oan ngay lập tức. Đăng ký trước thì lúc đó popup chưa mở nên
+// handler trả về sớm, popup ở lại.
+document.addEventListener('pointerdown', (e) => {
+  if (!dragQtyPending) return;
+  if ((e.target as HTMLElement).closest?.('#drag-qty')) return;
+  cancelDragQty();
+}, true);
 // Chạm để thả/hủy khi đang "cầm trên tay": capture trên document để
 // chạy trước pointerdown kéo trên list (không cho bắt đầu kéo mới);
 // thả thì chuyển đồ, chạm chỗ khác thì chỉ hủy cầm.
@@ -1187,7 +1261,7 @@ document.addEventListener('pointerdown', (e) => {
   const src = invCarry;
   const action = resolveDragDrop(src.pane, dragPaneAtPoint(e.clientX, e.clientY));
   endCarry();
-  if (action !== 'none') performDragDrop(src, action);
+  if (action !== 'none') dropDragWithQty(src, action, e.clientX, e.clientY);
   invDragSuppressClickUntil = Date.now() + 500;
   e.stopPropagation();
 }, true);
@@ -1195,12 +1269,19 @@ document.addEventListener('pointerdown', (e) => {
 // khi kéo kết thúc (capture trên document).
 document.addEventListener('click', (e) => {
   if (Date.now() > invDragSuppressClickUntil) return;
+  // UI đợt 11 — click lên nút popup chọn số lượng KHÔNG bị chặn:
+  // popup mở ngay tại điểm thả nên click đầu tiên lên nút thường
+  // rơi trong 500ms chặn click lạc sau thả.
+  if ((e.target as HTMLElement).closest?.('#drag-qty')) return;
   e.preventDefault();
   e.stopPropagation();
 }, true);
 // Esc hủy "cầm trên tay" (không chặn: modal vẫn đóng theo luật cũ).
 document.addEventListener('keydown', (e) => {
   if (invCarry && e.code === 'Escape') endCarry();
+  // UI đợt 11 — Esc hủy popup số lượng (không đóng cả modal túi:
+  // stopPropagation để keydown window ở dưới không closeAllModals).
+  if (dragQtyPending && e.code === 'Escape') { cancelDragQty(); e.stopPropagation(); }
 });
 // UI đợt 3 — tooltip món đồ khi hover, kiểu Zomboid: 1 div #item-tip
 // chung (con trực tiếp của body như #moodle-tip — tránh
@@ -5062,6 +5143,9 @@ function closeAllModals(): void {
   // UI đợt 9 — đang "cầm trên tay" thì đóng modal cũng hủy cầm
   // (ghost + highlight không trôi nổi trên màn hình).
   endCarry();
+  // UI đợt 11 — popup chọn số lượng kéo-thả cũng hủy theo modal
+  // (không trôi nổi trên màn hình, không chuyển đồ).
+  cancelDragQty();
   // UI đợt 3 — tooltip món đồ là div nổi ngoài modal, đóng modal mà
   // không ẩn thì tooltip trôi nổi trên màn hình.
   hideItemTip();

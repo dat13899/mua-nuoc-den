@@ -15,6 +15,12 @@
 //     thì danh sách cuộn như cũ); fallback là chế độ "cầm trên tay"
 //     qua menu chuột phải (✋ Cầm lên) rồi chạm pane đích để thả —
 //     long-press đã bị menu chuột phải chiếm nên không dùng giữ-chạm.
+//
+// UI đợt 11 — kéo-thả chọn số lượng (dragqty): thả stack >= 2 cái
+// thì hỏi 1 / một nửa / tất cả trước khi chuyển; stack 1 cái thì
+// chuyển luôn như cũ, không hỏi. "Một nửa" làm tròn lên, khớp
+// splitQty(qty, 'half') của invpolish3d.ts (menu chuột phải) —
+// check_dragqty3d.mjs đối chiếu 2 hàm để khỏi lệch ngầm.
 
 /** 1 trong 2 pane của modal [I]. */
 export type DragPane = 'player' | 'loot';
@@ -38,6 +44,28 @@ export const DRAG_START_DIST_PX = 8;
 
 /** Hành động khi thả: cất vào container / lấy vào túi / không làm gì. */
 export type DragDropAction = 'store' | 'take' | 'none';
+
+/** 1 lựa chọn trong popup số lượng khi thả kéo stack >= 2. */
+export type DragQtyMode = 'one' | 'half' | 'all';
+export interface DragQtyOption { mode: DragQtyMode; label: string; qty: number; }
+
+/** Thả kéo có cần hỏi số lượng không: chỉ stack >= 2; stack 1 cái
+ *  chuyển luôn như cũ. */
+export function dragNeedsQtyChoice(qty: number): boolean {
+  return qty >= 2;
+}
+
+/** 3 lựa chọn số lượng cho stack `qty` cái: 1 / một nửa làm tròn
+ *  lên (2 → 1, 3 → 2, 10 → 5) / tất cả. qty <= 1 không dùng (hàm
+ *  trên đã chặn) nhưng vẫn trả đúng 1 cho mọi mức cho an toàn. */
+export function dragQtyOptions(qty: number): DragQtyOption[] {
+  const half = Math.max(1, Math.ceil(qty / 2));
+  return [
+    { mode: 'one', label: '1', qty: 1 },
+    { mode: 'half', label: `Một nửa (${half})`, qty: half },
+    { mode: 'all', label: `Tất cả (${qty})`, qty },
+  ];
+}
 
 /** Đích thả hợp lệ cho nguồn kéo: pane còn lại thì cất/lấy, cùng
  *  pane hoặc ngoài 2 pane (null) thì hủy. */

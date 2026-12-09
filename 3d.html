@@ -514,6 +514,15 @@
     .inv2-pane.drag-target { border-color: rgba(247,211,122,.7); }
     .inv2-pane.drag-over { background: rgba(247,211,122,.10); border-color: #f7d37a; }
     #inv-drag-ghost { position: fixed; z-index: 9999; display: none; pointer-events: none; background: rgba(20,26,34,.95); border: 1px solid #f7d37a; border-radius: 6px; padding: 6px 10px; font-size: 12.5px; color: #f0f4f8; box-shadow: 0 4px 14px rgba(0,0,0,.5); max-width: 260px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    /* UI đợt 11 — popup chọn số lượng khi thả kéo stack >= 2 (dragqty):
+       con trực tiếp của body như #inv-drag-ghost (position:fixed);
+       nút bấm được cả chuột + cảm ứng, không cần phím bổ trợ. */
+    #drag-qty { position: fixed; z-index: 10000; display: none; min-width: 220px; max-width: 320px; background: rgba(20,26,34,.97); border: 1px solid #f7d37a; border-radius: 6px; padding: 8px 10px; box-shadow: 0 4px 14px rgba(0,0,0,.5); }
+    #drag-qty .dq-title { font-size: 12.5px; color: #f0f4f8; margin-bottom: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #drag-qty .dq-btns { display: flex; gap: 6px; flex-wrap: wrap; }
+    #drag-qty .dq-btn { background: #2f68a8; color: #fff; border: 1px solid #4a86c8; border-radius: 4px; padding: 6px 10px; font-size: 12.5px; cursor: pointer; }
+    #drag-qty .dq-btn:hover { background: #3a78bd; }
+    #drag-qty .dq-btn.dq-cancel { background: #3a3f4a; border-color: #6b6f66; }
     body.inv-dragging #item-tip { display: none !important; }
     /* UI đợt 5 — inventory polish: dropdown Sắp xếp 2 pane [I] +
        hàng món đã star (viền trái vàng). */
@@ -1460,6 +1469,10 @@
   <!-- UI đợt 9 — ghost kéo-thả đồ [I]: con trực tiếp của body như
        #item-tip (position:fixed, theo chuột/ngón). -->
   <div id="inv-drag-ghost"></div>
+  <!-- UI đợt 11 — popup chọn số lượng khi thả kéo stack >= 2
+       (dragqty): con trực tiếp của body như ghost (position:fixed,
+       mở tại điểm thả). -->
+  <div id="drag-qty" role="dialog" aria-label="Chọn số lượng"></div>
 
   <script type="module" src="/src/renderer3d/main3d.ts"></script>
 </body>

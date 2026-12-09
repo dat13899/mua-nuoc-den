@@ -82,8 +82,8 @@ check('source loot: idx + stack thì có nguồn (idx gốc trong cache), idx â
   && m.dragSourceFromLootRow(0, { id: 'plank', qty: 0 }, { name: 'Ván gỗ', weight: 1 }) === null, '');
 
 // --- 2. Wiring main3d ------------------------------------------------------
-check('main3d: import dragdrop3d (threshold + ghost + source + resolve)',
-  main3d.includes("import {\n  DRAG_START_DIST_PX, dragGhostText, dragSourceFromLootRow,\n  dragSourceFromPlayerRow, resolveDragDrop,\n  type DragDropAction, type DragPane, type DragSource,\n} from './dragdrop3d';"), '');
+check('main3d: import dragdrop3d (threshold + ghost + source + resolve + qty)',
+  main3d.includes("import {\n  DRAG_START_DIST_PX, dragGhostText, dragNeedsQtyChoice, dragQtyOptions, dragSourceFromLootRow,\n  dragSourceFromPlayerRow, resolveDragDrop,\n  type DragDropAction, type DragPane, type DragSource,\n} from './dragdrop3d';"), '');
 check('drag: pointerdown trên 2 list (không phải nút, chuột phải không kéo, đang cầm thì không kéo mới)',
   drag.includes("for (const listId of ['inv-list', 'inv2-loot-list'])")
   && drag.includes("list.addEventListener('pointerdown'")
@@ -103,9 +103,9 @@ check('drag: pointerup thả theo đích (elementFromPoint) + pointercancel hủ
   && drag.includes("resolveDragDrop(pending.src.pane, dragPaneAtPoint(e.clientX, e.clientY))")
   && drag.includes("document.addEventListener('pointercancel'")
   && drag.includes('cancelInvDrag()'), '');
-check('drag: thả gọi đúng hàm cũ (store cả stack / take cả stack) rồi render lại',
-  drag.includes('if (action === \'store\') ok = storeItemIntoContainer(src.id, src.qty);')
-  && drag.includes("else if (action === 'take' && invLootTarget) ok = takeLootItemFrom(invLootTarget, src.idx);")
+check('drag: thả gọi đúng hàm cũ (store/take theo số lượng, mặc định cả stack) rồi render lại',
+  drag.includes('if (action === \'store\') ok = storeItemIntoContainer(src.id, qty);')
+  && drag.includes("else if (action === 'take' && invLootTarget) ok = takeLootItemQtyFrom(invLootTarget, src.idx, qty);")
   && drag.includes('if (ok) { renderInventoryModal(); syncHud(); }'), '');
 check('drag: click lạc sau thả bị chặn 500ms ở capture (không ăn mất click hợp lệ sau đó)',
   drag.includes('invDragSuppressClickUntil = Date.now() + 500')
@@ -148,8 +148,8 @@ check('autotest: test kiểm kéo 2 chiều + cùng pane không làm gì + tủ 
   && autoSrc.includes('kéo vào tủ đầy mà không báo toast đầy')
   && autoSrc.includes("thiếu mục Cầm lên")
   && autoSrc.includes('Cầm lên rồi chạm pane tủ mà túi còn'), '');
-check('wiring: check_autotest3d pin 76 test (dragdrop là test thứ 69)',
-  checkAutotest.includes('length === 76') && checkAutotest.includes("'dragdrop'"), '');
+check('wiring: check_autotest3d pin 77 test (dragdrop là test thứ 69)',
+  checkAutotest.includes('length === 77') && checkAutotest.includes("'dragdrop'"), '');
 
 // --- 5. Đăng ký check_all + pin cũ -------------------------------------------
 check('check_all: đăng ký check_dragdrop3d sau check_ctxmenu3d',
