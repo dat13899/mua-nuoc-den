@@ -12071,6 +12071,9 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
   }
 
   interiorMgr.reset(true);
+  // Đợt 16 — cửa sổ tầng trệt đã plan của quận mới (để vẽ ván chắn
+  // cửa sổ đúng vị trí cửa sổ thật; reset() đã xóa danh sách cũ).
+  interiorMgr.setCityWindows(cityResult.windows);
   fxMgr.clearAll();
   worldMgr.clear();
   // loop5-lootrespawn: the loot book (containerLootCache +

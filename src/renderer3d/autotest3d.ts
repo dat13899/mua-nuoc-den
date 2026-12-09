@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import type { GameMap } from '../mapData';
 import { pointInPoly } from '../iso';
+import { distToDoorOpening, interiorSeedForFloor, isFurnitureBlocked } from '../interior';
+import { planInteriorProps } from './interiorprops3d';
 import { insideAnyWater } from '../zombies';
 import type { Sim } from './sim3d';
 import { debugFlags, type Debug3D } from './debug3d';
@@ -176,6 +178,7 @@ export const AUTOTEST_NAMES = [
   'streetprops',
   'moodstats',
   'skillsplit',
+  'interior',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -7245,6 +7248,234 @@ export class Autotest3D {
     return atOk(`cây vỉa hè ${street.streetTrees.length} (gộp giữ ${kept}/${city.trees.length} cây cũ), xe đỗ ${street.parkedCars.length}, thùng ${bins}, deterministic 2 lần, cây cách tường >= 1.5m, xe sát lề halfW-1.15m, drawCalls ${this.h.cityResult.stats.drawCallsEst}`);
   }
 
+  /** Đợt 16 interior: đồ nhỏ trang trí trong nhà + mesh ván chắn
+   *  cửa sổ + nội thất tầng trên random riêng (không còn là bản sao
+   *  tầng trệt). Chạy ở Hồ Hoàng Cầu (fresh start). */
+  async autotestInterior(): Promise<AutotestOutcome> {
+    const map = this.sim.currentMap;
+    if (!map) return atFail('không có map đang load');
+    if (!this.h.cityResult) return atFail('không có cityResult (chưa buildCity3D)');
+    // 1) Tìm nhà 2-3 tầng có cầu thang + >= 4 đồ nội thất tầng trệt.
+    let target: { bIdx: number; maxFloors: number } | null = null;
+    for (let i = 0; i < map.buildings.length; i++) {
+      const fc = buildingFloorCount3D(map.buildings[i]);
+      if (fc < 2) continue;
+      if (!this.sim.interiorMgr.getStairwell(map, i)) continue;
+      if (this.sim.interiorMgr.getInterior(map, i, 0).furniture.length < 4) continue;
+      if (!target || fc > target.maxFloors) target = { bIdx: i, maxFloors: fc };
+      if (fc === 3) break;
+    }
+    if (!target) return atFail('không tìm được nhà 2-3 tầng có cầu thang + >=4 đồ ở Hoàng Cầu');
+    const bIdx = target.bIdx;
+    const door = this.sim.interiorMgr.getDoor(map, bIdx);
+    // Dời NPC / thương nhân / người nhờ giúp ra xa để [E] không bị
+    // cướp (như autotestDog/autotestMultifloor).
+    for (const n of this.sim.worldMgr.npcs) { n.x += 500; n.z += 500; }
+    if (this.h.traderAnchor) { this.h.traderAnchor.x += 500; this.h.traderAnchor.z += 500; }
+    if (this.h.questAnchor) { this.h.questAnchor.x += 500; this.h.questAnchor.z += 500; }
+    if (this.h.escapeAnchor) { this.h.escapeAnchor.x += 500; this.h.escapeAnchor.z += 500; }
+    await this.autotestTeleport(this.h.state.zoneSlug, door.mid.x - door.nx * 2, door.mid.y - door.ny * 2, 'nhà nội thất');
+    this.h.debug.debugEnterNearestHouse();
+    await this.autotestFrames(3);
+    const act = this.sim.interiorMgr.getActive();
+    if (!act || act.bIdx !== bIdx) return atFail(`vào nhà mà interior là ${act?.bIdx} thay vì ${bIdx}`);
+    // 2) Đồ nhỏ: plan deterministic + mesh trong group + nằm trên đồ kê.
+    const furn0 = act.interior.furniture;
+    const props0 = planInteriorProps(furn0, interiorSeedForFloor(bIdx, 0));
+    if (props0.length === 0) return atFail('nhà không có đồ nhỏ nào (plan rỗng)');
+    const props0b = planInteriorProps(furn0, interiorSeedForFloor(bIdx, 0));
+    if (JSON.stringify(props0) !== JSON.stringify(props0b)) return atFail('đồ nhỏ không deterministic (plan 2 lần khác nhau)');
+    let propsMesh: THREE.Mesh | null = null;
+    act.group.traverse((o) => { if ((o as THREE.Mesh).name === 'interior-props') propsMesh = o as THREE.Mesh; });
+    if (!propsMesh) return atFail('không thấy mesh interior-props trong nhà');
+    const pm: THREE.Mesh = propsMesh;
+    if ((pm.geometry.getAttribute('position') as THREE.BufferAttribute).count <= 0) return atFail('mesh interior-props rỗng');
+    for (const prop of props0) {
+      const anchor = furn0.find((f) => f.id === prop.on);
+      if (!anchor) return atFail(`đồ nhỏ đặt trên đồ kê không tồn tại (${prop.on})`);
+      for (const part of prop.parts) {
+        if (!isFurnitureBlocked(part.x, part.z, [anchor], -0.05)) {
+          return atFail(`đồ nhỏ ${prop.kind} tại (${part.x.toFixed(1)}, ${part.z.toFixed(1)}) thò ra ngoài đồ kê ${anchor.kind}`);
+        }
+      }
+    }
+    // 3) Ván chắn cửa sổ: set trực tiếp + refresh -> mesh; 2 ván ->
+    // nhiều đỉnh hơn; gỡ -> mất.
+    const nearIds = this.h.nearbyBuildingIds(this.sim.player.x, this.sim.player.z, 2);
+    const plankVerts = (): number => {
+      const m = this.sim.interiorMgr.windowPlankMesh();
+      return m ? (m.geometry.getAttribute('position') as THREE.BufferAttribute).count : 0;
+    };
+    this.sim.interiorMgr.windowBarricades.set(bIdx, 1);
+    this.sim.interiorMgr.refreshNearbyDoors(map, this.sim.player.x, this.sim.player.z, nearIds, true);
+    await this.autotestFrames(2);
+    const v1 = plankVerts();
+    if (v1 <= 0) return atFail('chắn 1 ván cửa sổ mà không thấy mesh window-planks');
+    this.sim.interiorMgr.windowBarricades.set(bIdx, 2);
+    this.sim.interiorMgr.refreshNearbyDoors(map, this.sim.player.x, this.sim.player.z, nearIds, true);
+    await this.autotestFrames(2);
+    const v2 = plankVerts();
+    if (v2 <= v1) return atFail(`chắn 2 ván mà số đỉnh không tăng (${v1} -> ${v2})`);
+    this.sim.interiorMgr.windowBarricades.delete(bIdx);
+    this.sim.interiorMgr.refreshNearbyDoors(map, this.sim.player.x, this.sim.player.z, nearIds, true);
+    await this.autotestFrames(2);
+    if (plankVerts() !== 0) return atFail('gỡ hết ván cửa sổ mà mesh window-planks còn đó');
+    // 4) Đóng ván thật bằng phím [B] đứng sát tường (không sát cửa):
+    // cạnh dài nhất không phải cạnh cửa, đứng ngoài tường 1,5m, cách
+    // cửa mở >= 4,5m để [B] không nhầm thành chắn cửa.
+    const ring = map.buildings[bIdx].poly;
+    let ccx = 0, ccz = 0;
+    for (const [px, py] of ring) { ccx += px; ccz += py; }
+    ccx /= ring.length; ccz /= ring.length;
+    let wallSpot: { x: number; z: number } | null = null;
+    let bestDoorDist = -1;
+    for (let e = 0; e < ring.length; e++) {
+      const [x1, z1] = ring[e];
+      const [x2, z2] = ring[(e + 1) % ring.length];
+      const len = Math.hypot(x2 - x1, z2 - z1);
+      if (len < 3) continue;
+      const mx = (x1 + x2) / 2, mz = (z1 + z2) / 2;
+      if (Math.hypot(mx - door.mid.x, mz - door.mid.y) < 1) continue;
+      const ux = (x2 - x1) / len, uz = (z2 - z1) / len;
+      let nx = -uz, nz = ux;
+      if ((mx - ccx) * nx + (mz - ccz) * nz < 0) { nx = -nx; nz = -nz; }
+      const sx = mx + nx * 1.5, sz = mz + nz * 1.5;
+      const dDoor = distToDoorOpening(sx, sz, door);
+      if (dDoor < 4.5) continue;
+      if (dDoor > bestDoorDist) {
+        bestDoorDist = dDoor;
+        wallSpot = this.h.debug.debugFindWalkable(map, sx, sz) ?? { x: sx, z: sz };
+      }
+    }
+    if (!wallSpot) return atFail('không tìm được tường để đóng ván cửa sổ (xa cửa >= 4,5m)');
+    this.h.addItem('plank', 2); this.h.addItem('nails', 10); this.h.addItem('hammer', 1);
+    if (this.h.countItem('plank') < 2 || this.h.countItem('nails') < 4 || this.h.countItem('hammer') < 1) {
+      return atFail(`không cho đủ ván/đinh/búa vào túi (plank ${this.h.countItem('plank')}, nails ${this.h.countItem('nails')}, hammer ${this.h.countItem('hammer')})`);
+    }
+    await this.autotestTeleport(this.h.state.zoneSlug, wallSpot.x, wallSpot.z, 'tường chắn ván');
+    await this.autotestFrames(3);
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyB' }));
+    await this.autotestFrames(3);
+    if ((this.sim.interiorMgr.windowBarricades.get(bIdx) ?? 0) !== 1) {
+      return atFail(`bấm B sát tường mà ván cửa sổ vẫn ${this.sim.interiorMgr.windowBarricades.get(bIdx) ?? 0} (mong đợi 1)`);
+    }
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyB' }));
+    await this.autotestFrames(3);
+    if ((this.sim.interiorMgr.windowBarricades.get(bIdx) ?? 0) !== 2) {
+      return atFail(`bấm B lần 2 mà ván cửa sổ vẫn ${this.sim.interiorMgr.windowBarricades.get(bIdx) ?? 0} (mong đợi 2)`);
+    }
+    // 5) Tầng trên khác tầng trệt + tránh cầu thang + đồ nhỏ riêng.
+    const furn1 = this.sim.interiorMgr.getInterior(map, bIdx, 1).furniture;
+    if (JSON.stringify(furn1) === JSON.stringify(furn0)) return atFail('nội thất tầng trên y hệt tầng trệt (phải random riêng theo seed tầng)');
+    const stair = this.sim.interiorMgr.getStairwell(map, bIdx);
+    if (!stair) return atFail('nhà có tầng mà không có cầu thang');
+    if (isFurnitureBlocked(stair.x, stair.y, furn1, 1.2)) return atFail('đồ tầng trên đè lên cầu thang (tâm cầu thang trong đồ + 1,2m)');
+    const props1 = planInteriorProps(furn1, interiorSeedForFloor(bIdx, 1));
+    const props1b = planInteriorProps(furn1, interiorSeedForFloor(bIdx, 1));
+    if (JSON.stringify(props1) !== JSON.stringify(props1b)) return atFail('đồ nhỏ tầng trên không deterministic');
+    // 6) Lên tầng bằng [E] ở cầu thang (như multifloor): active phải
+    // là layout tầng 1, props mesh khớp plan tầng 1.
+    await this.autotestTeleport(this.h.state.zoneSlug, door.mid.x - door.nx * 2, door.mid.y - door.ny * 2, 'nhà nội thất');
+    this.h.debug.debugEnterNearestHouse();
+    await this.autotestFrames(3);
+    // Gỡ tạm 2 ván đã đóng ở bước 4: entry 'window-unboard'
+    // (priority 55) thắng 'stairs' (58) khi cửa sổ còn ván — thứ
+    // tự CỐ TÌNH trong build3d.ts (gỡ ván thắng cả cầu thang), nên
+    // leo cầu thang phải thử khi cửa sổ chưa chắn; đóng ván đã
+    // chứng minh ở bước 3-4. Trước showcase sẽ đóng lại 2 ván.
+    // (Phát hiện kèm: nhà nào cầu thang nằm trong 2,5m của cửa sổ
+    // đã chắn ván thì [E] ở cầu thang luôn hiện gỡ ván trước — muốn
+    // lên tầng phải gỡ hết ván; để parent quyết có đổi ưu tiên không.)
+    this.sim.interiorMgr.windowBarricades.delete(bIdx);
+    this.sim.interiorMgr.refreshNearbyDoors(map, this.sim.player.x, this.sim.player.z, this.h.nearbyBuildingIds(this.sim.player.x, this.sim.player.z, 2), true);
+    await this.autotestFrames(2);
+    let stairPrompt = false;
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1.5, 0], [-1.5, 0], [0, 1.5], [0, -1.5], [0, 0]] as const) {
+      const spot = this.h.debug.debugFindWalkable(map, stair.x + dx, stair.y + dz);
+      if (!spot) continue;
+      if (this.sim.interiorMgr.findContainingBuilding(map, spot.x, spot.z, this.h.nearbyBuildingIds(spot.x, spot.z, 2)) !== bIdx) continue;
+      this.sim.player.x = spot.x; this.sim.player.z = spot.z;
+      this.h.playerGroup.position.set(this.sim.player.x, this.h.floorYNow(), this.sim.player.z);
+      await this.autotestFrames(2);
+      if (/🪜/.test(this.autotestPrompt())) { stairPrompt = true; break; }
+    }
+    if (!stairPrompt) return atFail(`đứng quanh cầu thang mà prompt không hiện cầu thang (prompt cuối: "${this.autotestPrompt()}")`);
+    this.h.tryInteractE();
+    await this.autotestFrames(3);
+    // Đọc tầng qua pf() (không so trực tiếp playerFloor: TS narrow
+    // biến thành literal sau các early-return `!== 1` — như multifloor).
+    const pf = (): number => this.h.playerFloor;
+    if (pf() !== 1) return atFail(`bấm E ở cầu thang mà vẫn tầng ${pf() + 1} (mong đợi tầng 2)`);
+    const act1 = this.sim.interiorMgr.getActive();
+    if (!act1 || act1.floor !== 1) return atFail(`lên tầng mà interior floor ${act1?.floor} (mong đợi 1)`);
+    if (JSON.stringify(act1.interior.furniture) !== JSON.stringify(furn1)) return atFail('active tầng 2 không phải layout tầng 1');
+    let propsMesh1: THREE.Mesh | null = null;
+    act1.group.traverse((o) => { if ((o as THREE.Mesh).name === 'interior-props') propsMesh1 = o as THREE.Mesh; });
+    if (props1.length > 0 && !propsMesh1) return atFail('tầng trên có đồ nhỏ mà không có mesh interior-props');
+    if (props1.length === 0 && propsMesh1) return atFail('tầng trên trống mà vẫn có mesh interior-props');
+    // 7) Draw calls quận không tăng (đồ nhỏ + ván gộp chung, mesh quận y hệt).
+    if (this.h.cityResult.stats.drawCallsEst > 21) return atFail(`drawCallsEst ${this.h.cityResult.stats.drawCallsEst} > 21`);
+    // Đóng lại 2 ván để pha C của showcase thấy ván chắn (đã gỡ tạm ở bước 6).
+    this.sim.interiorMgr.windowBarricades.set(bIdx, 2);
+    this.sim.interiorMgr.refreshNearbyDoors(map, this.sim.player.x, this.sim.player.z, this.h.nearbyBuildingIds(this.sim.player.x, this.sim.player.z, 2), true);
+    await this.autotestFrames(2);
+    // Showcase kiểm mắt, 3 pha giữ khung 60s:
+    // A) tầng trên (đang đứng đây) — nhìn bố cục tầng 2;
+    // B) xuống tầng trệt — nhìn đồ nhỏ trên bàn/kệ;
+    // C) ra ngoài tường trước — nhìn ván chắn cửa sổ (đang chắn 2 ván).
+    const faceTo = (tx: number, tz: number, dist: number): void => {
+      const dx = tx - this.sim.player.x, dz = tz - this.sim.player.z;
+      const len = Math.hypot(dx, dz) || 1;
+      this.sim.player.yaw = Math.atan2(dx / len, dz / len);
+      this.h.playerGroup.rotation.y = this.sim.player.yaw;
+      this.h.cam.theta = Math.atan2(-dx / len, -dz / len);
+      this.h.cam.dist = dist;
+    };
+    document.body.dataset.showcase = 'interior';
+    // Pha A: tầng trên — đứng giữa nhà nhìn ra giữa phòng.
+    {
+      let mcx = 0, mcz = 0;
+      for (const [px, py] of ring) { mcx += px; mcz += py; }
+      faceTo(mcx / ring.length, mcz / ring.length, 16);
+      await this.autotestSleep(15000);
+    }
+    // Pha B: xuống tầng trệt, nhìn đồ nhỏ trên đồ kê có nhiều đồ nhất.
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'PageDown' }));
+    await this.autotestFrames(3);
+    if (pf() !== 0) { delete document.body.dataset.showcase; return atFail(`PgDn mà vẫn tầng ${pf() + 1} (mong đợi tầng trệt)`); }
+    {
+      // Đồ kê có nhiều đồ nhỏ nhất (pha kiểm mắt chính).
+      const byOn = new Map<string, number>();
+      for (const p of props0) byOn.set(p.on, (byOn.get(p.on) ?? 0) + 1);
+      let bestF = furn0[0];
+      let bestN = -1;
+      for (const f of furn0) {
+        const n = byOn.get(f.id) ?? 0;
+        if (n > bestN) { bestN = n; bestF = f; }
+      }
+      const spot = this.h.debug.debugFindWalkable(map, bestF.x + 1.5, bestF.y + 1.5)
+        ?? this.h.debug.debugFindWalkable(map, bestF.x - 1.5, bestF.y - 1.5)
+        ?? { x: bestF.x + 1.5, z: bestF.y + 1.5 };
+      this.sim.player.x = spot.x; this.sim.player.z = spot.z;
+      this.h.playerGroup.position.set(this.sim.player.x, this.h.floorYNow(), this.sim.player.z);
+      await this.autotestFrames(3);
+      faceTo(bestF.x, bestF.y, 12);
+      await this.autotestSleep(25000);
+    }
+    // Pha C: ra ngoài tường trước, nhìn ván chắn cửa sổ (2 ván).
+    {
+      const spot = this.h.debug.debugFindWalkable(map, door.mid.x + door.nx * 6, door.mid.y + door.ny * 6)
+        ?? { x: door.mid.x + door.nx * 6, z: door.mid.y + door.ny * 6 };
+      this.sim.player.x = spot.x; this.sim.player.z = spot.z;
+      this.h.playerGroup.position.set(this.sim.player.x, this.h.floorYNow(), this.sim.player.z);
+      await this.autotestFrames(3);
+      faceTo(door.mid.x, door.mid.y, 24);
+      await this.autotestSleep(20000);
+    }
+    delete document.body.dataset.showcase;
+    return atOk(`đồ nhỏ ${props0.length} (tầng trên ${props1.length}), ván cửa sổ 1->2->gỡ + [B] thật 2 ván, tầng trên khác trệt + tránh cầu thang, drawCalls ${this.h.cityResult.stats.drawCallsEst}`);
+  }
+
   async autotestHudlayout2(): Promise<AutotestOutcome> {
     const h = this.h;
     const fail = (msg: string): AutotestOutcome => { if (h.drivingVehicle) h.toggleVehicle(); return atFail(msg); };
@@ -9396,6 +9627,7 @@ export class Autotest3D {
    nightwindows: () => this.autotestNightwindows(),
     streetprops: () => this.autotestStreetprops(),
     moodstats: () => this.autotestMoodstats(),
+    interior: () => this.autotestInterior(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);

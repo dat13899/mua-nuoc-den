@@ -505,7 +505,35 @@ export function houseOrientation(poly: [number, number][]): number {
  * the SAME generation runs there, and the results are rotated back
  * to world. Furniture records its world angle in `rot`.
  */
-export function generateInterior(b: MapBuilding, seed: number, door: DoorInfo): Interior {
+// --- Đợt 16: nội thất tầng trên riêng ---------------------------------------
+// Tầng trệt giữ nguyên seed (bIdx + 1) để loot key/save cũ không đổi.
+// Tầng trên dùng seed riêng (stride lớn để không trùng seed tầng trệt
+// của nhà khác: bIdx tối đa ~11k < 1.000.003), thưa đồ hơn, có tầng
+// trống hẳn, và đồ/tường ngăn tránh vùng cầu thang.
+export const UPPER_FLOOR_SEED_STRIDE = 1000003;
+/** Tầng trên trống hẳn (không có đồ nội thất nào): 18% số tầng. */
+export const UPPER_FLOOR_EMPTY_CHANCE = 0.18;
+/** Tầng trên thưa đồ: mỗi món có 30% bị bỏ qua (trên seed riêng). */
+export const UPPER_FLOOR_SPARSE_SKIP = 0.3;
+/** Vùng cầu thang giữ trống trên tầng trên (m): cầu thang 1,6×1,6 +
+ *  0,4m biên mỗi phía — đồ đè lên đây sẽ chặn chỗ đứng [E] lên/xuống. */
+export const UPPER_FLOOR_STAIR_CLEAR = 2.4;
+/** Tường ngăn không được cắt qua trong 1,0m quanh tâm cầu thang. */
+export const UPPER_FLOOR_STAIR_WALL_CLEAR = 1.0;
+
+/** Seed nội thất của 1 nhà ở 1 tầng (tầng 0 = seed gốc bIdx + 1). */
+export function interiorSeedForFloor(bIdx: number, floor: number): number {
+  return (bIdx + 1) + Math.max(0, Math.floor(floor)) * UPPER_FLOOR_SEED_STRIDE;
+}
+
+export interface InteriorGenOpts {
+  /** Tầng (0 = trệt). Tầng > 0: thưa đồ + có tầng trống + tránh cầu thang. */
+  floor?: number;
+  /** Vùng cầu thang (world coords) cần giữ trống trên tầng > 0. */
+  stairKeepOut?: { x: number; y: number; w: number; h: number };
+}
+
+export function generateInterior(b: MapBuilding, seed: number, door: DoorInfo, opts?: InteriorGenOpts): Interior {
   const rng = mulberry32(seed);
   const theta = houseOrientation(b.poly);
   const c = polyCentroid(b.poly);
@@ -575,8 +603,21 @@ export function generateInterior(b: MapBuilding, seed: number, door: DoorInfo): 
   // door keep-out in local coords (a 3x3 square — rotation-invariant)
   const [dmx, dmy] = toLocal(door.mid.x, door.mid.y);
   const doorKeepOut = { x: dmx, y: dmy, w: 3.0, h: 3.0 };
+  // Đợt 16 — tầng trên: seed riêng đã tách ở caller; tầng trống hẳn
+  // (18%) hoặc thưa đồ (mỗi món 30% bị bỏ), và đồ tránh cầu thang.
+  // Tầng trệt (floor 0) KHÔNG roll gì thêm — rng stream y hệt cũ.
+  const floorNum = opts?.floor ?? 0;
+  const emptyFloor = floorNum > 0 && rng() < UPPER_FLOOR_EMPTY_CHANCE;
+  const stairKeepOutL = opts?.stairKeepOut
+    ? (() => {
+        const [skx, sky] = toLocal(opts.stairKeepOut!.x, opts.stairKeepOut!.y);
+        return { x: skx, y: sky, w: opts.stairKeepOut!.w, h: opts.stairKeepOut!.h };
+      })()
+    : null;
 
   const tryPlace = (room: Room, spec: FurnSpec): boolean => {
+    if (emptyFloor) return false;
+    if (floorNum > 0 && rng() < UPPER_FLOOR_SPARSE_SKIP) return false;
     // candidate spots: against the room edges, seeded jitter
     for (let t = 0; t < 8; t++) {
       const edge = Math.floor(rng() * 4); // 0=N 1=S 2=W 3=E
@@ -625,6 +666,7 @@ export function generateInterior(b: MapBuilding, seed: number, door: DoorInfo): 
       }
       const cand = { x: cx, y: cy, w, h };
       if (rectsOverlap(cand, doorKeepOut, 0)) continue;
+      if (stairKeepOutL && rectsOverlap(cand, stairKeepOutL, 0)) continue;
       if (doorwayKeepOuts.some((g) => rectsOverlap(cand, g, 0))) continue;
       if (furniture.some((f) => rectsOverlap(cand, f, 0.3))) continue;
       // stable id: index at generation time — never changes when another
@@ -695,9 +737,17 @@ export function generateInterior(b: MapBuilding, seed: number, door: DoorInfo): 
     }
   }
   // --- rotate the local results back to world ---
+  // Đợt 16 — tầng trên: tường ngăn không được cắt qua vùng cầu
+  // thang (người chơi vừa lên tầng đứng đúng đó — tường đè lên
+  // chỗ đứng vừa xấu vừa che cầu thang trong cutaway). Tầng trệt
+  // giữ nguyên (không lọc — layout cũ không đổi).
+  const wallsKept = stairKeepOutL
+    ? walls.filter(([x1, y1, x2, y2]) =>
+        distToSegment(stairKeepOutL.x, stairKeepOutL.y, x1, y1, x2, y2) >= UPPER_FLOOR_STAIR_WALL_CLEAR)
+    : walls;
   // Walls are segments: rotating the endpoints is exact, and
   // isInteriorWallBlocked (distToSegment) needs no change.
-  const wallsW = walls.map(([x1, y1, x2, y2]) => {
+  const wallsW = wallsKept.map(([x1, y1, x2, y2]) => {
     const [wx1, wy1] = toWorld(x1, y1);
     const [wx2, wy2] = toWorld(x2, y2);
     return [wx1, wy1, wx2, wy2] as [number, number, number, number];

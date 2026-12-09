@@ -9,9 +9,20 @@ import {
   DOOR_HALF_W,
   computeDoor,
   generateInterior,
+  interiorSeedForFloor,
+  UPPER_FLOOR_STAIR_CLEAR,
   type DoorInfo,
   type Interior,
 } from '../interior';
+import {
+  INTERIOR_PROP_SURFACE_Y,
+  WINDOW_PLANK_H,
+  WINDOW_PLANK_OFFSET,
+  WINDOW_PLANK_THICK,
+  planInteriorProps,
+  planWindowPlanks,
+} from './interiorprops3d';
+import type { CityWindow } from './cityMesh';
 import {
   FLOOR_HEIGHT_3D,
   floorY,
@@ -21,12 +32,74 @@ import {
 
 export interface ActiveInterior3D {
   bIdx: number;
+  /** Tầng của nội thất đang hiện (0 = trệt) — tầng trên có bố cục
+   *  riêng, không còn là bản sao tầng trệt (đợt 16). */
+  floor: number;
   interior: Interior;
   group: THREE.Group;
   furnMeshes: Map<number, THREE.Mesh>;
 }
 
-const FURN_HEIGHT: Record<string, number> = {
+/** 1 part gộp vào mesh màu chung: hộp (w×h×d) hoặc trụ (r, h).
+ *  `y` là tâm world Y (đã cộng mặt đồ kê / vị trí ván); `tilt`
+ *  nghiêng trong mặt phẳng tường (chỉ ván chéo mới dùng). */
+interface ColoredPart {
+  x: number; y: number; z: number;
+  rotY: number; tilt: number;
+  w: number; h: number; d: number;
+  r?: number;
+  color: number;
+}
+
+/** Gộp nhiều part (hộp/trụ, mỗi part 1 màu) thành 1 mesh duy nhất
+ *  (vertexColors, 1 draw call): đồ nhỏ trong nhà + ván chắn cửa
+ *  sổ đều dùng chung helper này. Trả null khi không có part nào. */
+export function buildColoredPartsMesh(parts: ColoredPart[]): THREE.Mesh | null {
+  if (parts.length === 0) return null;
+  const positions: number[] = [];
+  const normals: number[] = [];
+  const colors: number[] = [];
+  const m = new THREE.Matrix4();
+  const rotY = new THREE.Matrix4();
+  const tilt = new THREE.Matrix4();
+  const tmp = new THREE.Matrix4();
+  for (const p of parts) {
+    const geo = p.r !== undefined
+      ? new THREE.CylinderGeometry(p.r, p.r, p.h, 8)
+      : new THREE.BoxGeometry(p.w, p.h, p.d);
+    rotY.makeRotationY(p.rotY);
+    tilt.makeRotationZ(p.tilt);
+    tmp.multiplyMatrices(rotY, tilt);
+    m.makeTranslation(p.x, p.y, p.z);
+    m.multiply(tmp);
+    geo.applyMatrix4(m);
+    const nonIndexed = geo.toNonIndexed();
+    geo.dispose();
+    const pos = nonIndexed.getAttribute('position') as THREE.BufferAttribute;
+    const nor = nonIndexed.getAttribute('normal') as THREE.BufferAttribute;
+    const r = ((p.color >> 16) & 255) / 255;
+    const g = ((p.color >> 8) & 255) / 255;
+    const b = (p.color & 255) / 255;
+    for (let i = 0; i < pos.count; i++) {
+      positions.push(pos.getX(i), pos.getY(i), pos.getZ(i));
+      normals.push(nor.getX(i), nor.getY(i), nor.getZ(i));
+      colors.push(r, g, b);
+    }
+    nonIndexed.dispose();
+  }
+  const merged = new THREE.BufferGeometry();
+  merged.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  merged.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  merged.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  const mesh = new THREE.Mesh(merged, new THREE.MeshLambertMaterial({ vertexColors: true }));
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+/** Chiều cao đồ nội thất (m) — INTERIOR_PROP_SURFACE_Y trong
+ *  interiorprops3d.ts phải khớp đúng 5 giá trị mặt phẳng (đợt 16). */
+export const FURN_HEIGHT: Record<string, number> = {
   fridge: 1.85,
   cupboard: 1.5,
   wardrobe: 1.9,
@@ -82,9 +155,17 @@ const STAIR_RAIL_MAT = new THREE.MeshLambertMaterial({ color: 0x6b4e2e });
 
 export class Interior3DManager {
   private doorCache = new Map<number, DoorInfo>();
-  private interiorCache = new Map<number, Interior>();
+  /** Cache nội thất theo `${bIdx}:${floor}` — tầng trên có bố cục
+   *  riêng (seed riêng), không dùng chung layout tầng trệt. */
+  private interiorCache = new Map<string, Interior>();
   private doorGroup = new THREE.Group();
   private active: ActiveInterior3D | null = null;
+  /** Map của nội thất đang hiện (để setFloor dựng lại đúng tầng
+   *  khi đổi tầng mà không cần caller truyền map). */
+  private activeMap: GameMap | null = null;
+  /** Cửa sổ tầng trệt đã plan (cityMesh, theo bIdx — mặt phố
+   *  trước) để vẽ ván chắn đúng vị trí cửa sổ thật. */
+  private cityWindows = new Map<number, CityWindow[]>();
   private lastDoorScanX = Infinity;
   private lastDoorScanZ = Infinity;
   // PILLAR A4 — cầu thang gỗ 3D: 1 nhóm mesh riêng (chỉ nhà GẦN
@@ -107,7 +188,9 @@ export class Interior3DManager {
    *  nhà, không theo từng ô cửa sổ; zombie phải đập vỡ từng ván
    *  (30 HP/ván, như ván cửa) rồi mới tới kính (36 HP). Lưu/load
    *  trong save (field optional `windowBarricades`), cùng họ với
-   *  `barricades`; KHÔNG render mesh riêng vì chưa có mesh cửa sổ. */
+   *  `barricades`. Đợt 16: CÓ render mesh riêng — ván gỗ thật che
+   *  cửa sổ tầng trệt (planWindowPlanks + setCityWindows), gộp
+   *  chung 1 mesh 'window-planks' trong refreshNearbyDoors. */
   public windowBarricades = new Map<number, number>();
   /** Cửa bị zombie đập vỡ (loop1-zombieai): lối đi mở vĩnh viễn, không
    *  đóng/ván lại được; lưu/load trong save (field optional). */
@@ -126,6 +209,8 @@ export class Interior3DManager {
     this.clearDoors();
     this.clearStairs();
     this.stairCache.clear();
+    this.activeMap = null;
+    this.cityWindows.clear();
     this.lastDoorScanX = Infinity;
     this.lastDoorScanZ = Infinity;
     this.lastStairScanX = Infinity;
@@ -164,24 +249,66 @@ export class Interior3DManager {
     return d;
   }
 
-  getInterior(map: GameMap, bIdx: number): Interior {
-    let inter = this.interiorCache.get(bIdx);
+  getInterior(map: GameMap, bIdx: number, floor = 0): Interior {
+    const f = Math.max(0, Math.floor(floor));
+    const key = `${bIdx}:${f}`;
+    let inter = this.interiorCache.get(key);
     if (!inter) {
-      inter = generateInterior(map.buildings[bIdx], bIdx + 1, this.getDoor(map, bIdx));
-      this.interiorCache.set(bIdx, inter);
+      // Đợt 16 — tầng trên: seed riêng theo tầng (interiorSeedForFloor),
+      // thưa/trống + tránh cầu thang (generateInterior opts). Tầng
+      // trệt seed gốc (bIdx + 1), layout y hệt cũ — loot key/save cũ
+      // không đổi.
+      const stair = f > 0 ? this.getStairwell(map, bIdx) : null;
+      inter = generateInterior(map.buildings[bIdx], interiorSeedForFloor(bIdx, f), this.getDoor(map, bIdx), {
+        floor: f,
+        stairKeepOut: stair
+          ? { x: stair.x, y: stair.y, w: UPPER_FLOOR_STAIR_CLEAR, h: UPPER_FLOOR_STAIR_CLEAR }
+          : undefined,
+      });
+      this.interiorCache.set(key, inter);
     }
     return inter;
   }
 
+  /** Cửa sổ tầng trệt đã plan của quận đang load (gọi 1 lần sau
+   *  buildCity3D ở loadZone) — để ván chắn cửa sổ vẽ đúng vị trí
+   *  cửa sổ thật. Thay thế toàn bộ danh sách cũ khi đổi quận. */
+  setCityWindows(windows: readonly CityWindow[]): void {
+    this.cityWindows.clear();
+    for (const w of windows) {
+      if (w.floor !== 0) continue;
+      const list = this.cityWindows.get(w.bIdx);
+      if (list) list.push(w);
+      else this.cityWindows.set(w.bIdx, [w]);
+    }
+    for (const list of this.cityWindows.values()) {
+      list.sort((a, b) => (a.streetFacing === b.streetFacing ? 0 : a.streetFacing ? -1 : 1));
+    }
+  }
+
+  /** Mesh ván chắn cửa sổ đang hiện (để autotest/debug đối chiếu) —
+   *  null khi không có nhà nào gần bị chắn ván. */
+  windowPlankMesh(): THREE.Mesh | null {
+    for (const c of this.doorGroup.children) {
+      if (c.name === 'window-planks') return c as THREE.Mesh;
+    }
+    return null;
+  }
+
   /** Enter or exit a building cutaway in 3D. */
   setActiveBuilding(map: GameMap, bIdx: number | null, floor = 0): void {
-    if (this.active?.bIdx === bIdx) return;
+    const f = Math.max(0, Math.floor(floor));
+    if (this.active?.bIdx === bIdx && this.active.floor === f) return;
     this.clearActive();
-    if (bIdx === null) return;
+    if (bIdx === null) {
+      this.activeMap = null;
+      return;
+    }
+    this.activeMap = map;
 
     const b = map.buildings[bIdx];
     const door = this.getDoor(map, bIdx);
-    const interior = this.getInterior(map, bIdx);
+    const interior = this.getInterior(map, bIdx, f);
     const group = new THREE.Group();
     const furnMeshes = new Map<number, THREE.Mesh>();
 
@@ -271,22 +398,62 @@ export class Interior3DManager {
       furnMeshes.set(fIdx, mesh);
     });
 
+    // 5) Đồ nhỏ trang trí trên mặt đồ kê (đợt 16): sách / bát đĩa /
+    // đèn bàn / chậu cây / cốc — CHỈ visual, không loot, không tương
+    // tác, không va chạm (nằm trên đồ kê đã chặn sẵn). Gộp tất cả
+    // part của nhà đang hiện vào 1 mesh 'interior-props' (+1 draw
+    // call, chỉ nhà đang vào — không động mesh quận).
+    const props = planInteriorProps(interior.furniture, interiorSeedForFloor(bIdx, f));
+    const propParts: ColoredPart[] = [];
+    for (const prop of props) {
+      const surfaceY = 0.22 + (INTERIOR_PROP_SURFACE_Y[prop.onKind] ?? 0.9);
+      for (const part of prop.parts) {
+        propParts.push({
+          x: part.x,
+          y: surfaceY + part.dy,
+          z: part.z,
+          rotY: -part.rot,
+          tilt: 0,
+          w: part.w, h: part.h, d: part.d, r: part.r,
+          color: part.color,
+        });
+      }
+    }
+    const propsMesh = buildColoredPartsMesh(propParts);
+    if (propsMesh) {
+      propsMesh.name = 'interior-props';
+      group.add(propsMesh);
+    }
+
     this.scene.add(group);
-    // PILLAR A4 — nội thất tầng trên: toàn bộ group nội thất
-    // (sàn + tường thấp + tủ) nâng nguyên khối theo tầng, nên tủ
-    // tầng trên đứng đúng cao độ và lục được như tầng trệt. GIỚI
-    // HẠN (ghi rõ): nội thất tầng trên là BẢN SAO y hệt tầng trệt
-    // (cùng vị trí tủ/tường ngăn) — không có bố cục riêng từng
-    // tầng; tường ngăn/tủ không che khuất vì cutaway sập toàn bộ
-    // mesh nhà (setCutawayBuilding theo nhà, không theo tầng).
-    group.position.y = floorY(floor);
-    this.active = { bIdx, interior, group, furnMeshes };
+    // PILLAR A4 — nội thất tầng trên: group nội thất (sàn + tường
+    // thấp + tủ) nâng nguyên khối theo tầng, nên tủ tầng trên đứng
+    // đúng cao độ và lục được như tầng trệt. Đợt 16: tầng trên KHÔNG
+    // còn là bản sao tầng trệt — getInterior(map, bIdx, floor) sinh
+    // bố cục riêng theo seed tầng (thưa đồ, có tầng trống, tránh cầu
+    // thang), vẫn đúng loại phòng; tường ngăn/tủ không che khuất vì
+    // cutaway sập toàn bộ mesh nhà (setCutawayBuilding theo nhà,
+    // không theo tầng).
+    group.position.y = floorY(f);
+    this.active = { bIdx, floor: f, interior, group, furnMeshes };
   }
 
   /** PILLAR A4 — nâng/hạ nội thất đang hiện theo tầng (gọi khi
-   *  người chơi lên/xuống cầu thang; không dựng lại group). */
+   *  người chơi lên/xuống cầu thang). Đợt 16: đổi tầng thì DỰNG LẠI
+   *  group nội thất theo bố cục riêng của tầng đó (không chỉ nâng
+   *  Y như trước — tầng trên không còn là bản sao tầng trệt). */
   setFloor(floor: number): void {
-    if (this.active) this.active.group.position.y = floorY(floor);
+    if (!this.active) return;
+    const f = Math.max(0, Math.floor(floor));
+    if (f === this.active.floor) {
+      this.active.group.position.y = floorY(f);
+      return;
+    }
+    if (!this.activeMap) {
+      this.active.group.position.y = floorY(f);
+      return;
+    }
+    this.setActiveBuilding(this.activeMap, this.active.bIdx, f);
   }
 
   /** Cầu thang 3D của 1 nhà (cache theo bIdx — deterministic). */
@@ -418,6 +585,38 @@ export class Interior3DManager {
         bar.castShadow = true;
         this.doorGroup.add(bar);
       }
+    }
+
+    // Đợt 16 — ván chắn cửa sổ: mỗi ván gỗ thật che 1 cửa sổ tầng
+    // trệt của nhà đã chắn (vị trí cửa sổ thật từ setCityWindows).
+    // Gộp mọi ván của mọi nhà gần vào 1 mesh 'window-planks' (+1
+    // draw call khi có nhà bị chắn gần, 0 khi không có). Đóng/gỡ
+    // ván đều gọi refreshNearbyDoors(force) nên mesh cập nhật ngay.
+    const plankParts: ColoredPart[] = [];
+    for (const bIdx of nearbyBIds) {
+      const wp = this.windowBarricades.get(bIdx) ?? 0;
+      if (wp <= 0) continue;
+      const d = this.getDoor(map, bIdx);
+      const fallback = {
+        x: d.mid.x + d.nx * WINDOW_PLANK_OFFSET,
+        y: 1.9,
+        z: d.mid.y + d.ny * WINDOW_PLANK_OFFSET,
+        rotY: -Math.atan2(d.uy, d.ux),
+      };
+      const wins = this.cityWindows.get(bIdx) ?? [];
+      for (const pl of planWindowPlanks(wins, wp, fallback)) {
+        plankParts.push({
+          x: pl.x, y: pl.y, z: pl.z,
+          rotY: pl.rotY, tilt: pl.tilt,
+          w: pl.len, h: WINDOW_PLANK_H, d: WINDOW_PLANK_THICK,
+          color: 0xc9a050,
+        });
+      }
+    }
+    const plankMesh = buildColoredPartsMesh(plankParts);
+    if (plankMesh) {
+      plankMesh.name = 'window-planks';
+      this.doorGroup.add(plankMesh);
     }
   }
 

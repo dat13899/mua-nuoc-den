@@ -221,8 +221,8 @@ check('autotest: panic kiểm biên moodle, phạt tỉ lệ, tăng khi vây, x�
   && autoSrc.slice(autoSrc.indexOf('async autotestPanic')).includes("addItem('betablockers', 1)")
   && autoSrc.slice(autoSrc.indexOf('async autotestPanic')).includes('nightmareChance()')
   && autoSrc.slice(autoSrc.indexOf('async autotestPanic')).includes('autotestSleep(15000)'), '');
-check('wiring: check_autotest3d pin 95 test (panic là test thứ 90)',
-  checkAutotest.includes('length === 95') && checkAutotest.includes("'panic'"), '');
+check('wiring: check_autotest3d pin 96 test (panic là test thứ 90)',
+  checkAutotest.includes('length === 96') && checkAutotest.includes("'panic'"), '');
 check('wiring: check_all đăng ký check_panic3d.mjs', checkAll.includes('check_panic3d.mjs'), 'not registered');
 check('README: có mục hoảng loạn', readme.includes('Hoảng loạn') && readme.includes('check_panic3d.mjs'), 'README not updated');
 

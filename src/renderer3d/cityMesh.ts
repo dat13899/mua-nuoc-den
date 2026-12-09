@@ -67,6 +67,9 @@ export interface City3DBuildResult {
   /** Cây của quận (planCityDetails — vị trí tán cây để sét đánh
    *  bén lửa cây, lightningfire3d). */
   trees: CityTreeSpot[];
+  /** Cửa sổ của quận (planCityDetails — vị trí cửa sổ thật để
+   *  interior3d vẽ ván chắn cửa sổ, đợt 16). */
+  windows: CityWindow[];
 }
 
 class GeomBuilder {
@@ -3030,5 +3033,6 @@ export function buildCity3D(map: GameMap, power?: CityPowerOpts): City3DBuildRes
     disposeStreetSigns: streetSignsBuilt.dispose,
     street,
     trees: details.trees,
+    windows: details.windows,
   };
 }
