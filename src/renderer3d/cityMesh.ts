@@ -15,6 +15,27 @@ import { computeDoor, type DoorInfo } from '../interior';
 import { roofColorFor, wallColorFor } from '../render';
 import { buildStreetSigns, type StreetSign } from './streetsigns3d';
 import {
+  connectPowerWires,
+  pickTrafficLights,
+  trafficLightCorners,
+  POWER_POLE_H,
+  POWER_POLE_MAX,
+  POWER_POLE_MIN_GAP,
+  POWER_POLE_MIN_HALF_W,
+  POWER_POLE_MIN_JUNCTION,
+  POWER_POLE_OFFSET,
+  POWER_POLE_SPACING,
+  POWER_WIRE_SAG,
+  TRAFFIC_LAMP_DIM,
+  TRAFFIC_LAMP_LIT,
+  TRAFFIC_LAMP_Y,
+  TRAFFIC_POLE_H,
+  type PowerPole,
+  type PowerWire,
+  type TrafficLightSpot,
+  type TrafficPhase,
+} from './streetlife3d';
+import {
   hexToRgb01,
   mergeStreetTrees,
   PARKED_CAR_COLORS,
@@ -52,6 +73,10 @@ export interface City3DBuildResult {
   setCutawayBuilding: (bIdx: number | null) => void;
   /** Night-lit window glow: 0 = day (hidden), 1 = full night glow. Driven by applySkyLighting. */
   setNightFactor: (f: number) => void;
+  /** Đợt 16 streetlife — đổi màu 3 bóng đèn giao thông theo phase
+   *  (xanh/vàng/đỏ theo phút game); chỉ chạm instanceColor khi phase
+   *  đổi (main3d gọi mỗi frame nhưng early-return khi phase cũ). */
+  setTrafficPhase: (phase: TrafficPhase) => void;
   /** loop12-lights — vũng nước mưa của quận (plan thuần). */
   puddles: CityPuddle[];
   /** loop12-lights — độ ướt vũng (0 = khô hẳn/ẩn, 1 = đầy): điều
@@ -973,6 +998,16 @@ export interface StreetDetails {
   /** Đợt 15 streetprops — xe đỗ ven đường (trang trí, không loot/lái),
    *  render gộp vào mesh batched b2-streetprops. */
   parkedCars: ParkedCar[];
+  /** Đợt 16 streetlife — đèn giao thông ở ngã tư lớn (cột + đầu đèn
+   *  gộp vào mesh batched b2-streetprops, 3 bóng là 1 InstancedMesh
+   *  riêng đổi màu theo phase). */
+  trafficLights: TrafficLightSpot[];
+  /** Đợt 16 streetlife — cột điện dọc lề đường chính (gộp vào mesh
+   *  batched b2-streetprops, +0 draw call). */
+  powerPoles: PowerPole[];
+  /** Đợt 16 streetlife — nhịp dây điện nối đỉnh 2 cột liên tiếp cùng
+   *  đoạn (1 LineSegments, +1 draw call). */
+  powerWires: PowerWire[];
 }
 
 /**
@@ -1473,6 +1508,8 @@ export function planStreetDetails(map: GameMap): StreetDetails {
   const treeGrid = spaced(10);
   const carGrid = spaced(12);
   const binGrid = spaced(8);
+  // Đợt 16 streetlife — lưới khoảng cách cho cột điện (cách nhau ≥ 12m).
+  const poleGrid = spaced(12);
   // Cách tường >= r: mọi điểm mẫu trên vòng bán kính r đều ngoài nhà.
   // 16 mẫu (mỗi 22,5°): 8 mẫu cũ để lọt góc lõm nhà Phố Cổ (cây
   // cách tường 1,24m vẫn qua — mẫu thưa, tường chui qua khe giữa
@@ -1589,7 +1626,73 @@ export function planStreetDetails(map: GameMap): StreetDetails {
     props.push({ kind: 'bin', x: b.x, z: b.z, ux: b.ux, uz: b.uz, w: 0 });
   }
 
-  return { junctions, deadEnds, curbs, crosswalks, railings, props, roadY: ROAD_Y, streetTrees, parkedCars };
+  // ---- Đợt 16 streetlife: đèn giao thông + cột/dây điện ----
+  // Trước đợt này: ngã tư không có đèn nào, phố không có cột/dây
+  // điện. Đặt props lúc build scene từ dữ liệu map (deterministic,
+  // load lại y hệt), KHÔNG sửa file map JSON gốc. Tất cả đều đứng
+  // ngoài làn xe chạy (không chặn đường/cửa nhà/spawn — đồ trang trí
+  // vốn không va chạm, nhưng đứng ngoài làn thì nhìn mới đúng).
+  // Đèn giao thông ở ngã tư lớn: pickTrafficLights chấm điểm từ dữ
+  // liệu đường (≥ 2 đường rộng gặp nhau hoặc 1 đường rất rộng),
+  // cột đặt ở góc ngã tư theo tia phân giác giữa 2 tia đường kề
+  // nhau (trafficLightCorners — đủ xa để ngoài cả 2 làn xe), thử
+  // các góc theo thứ tự mở nhất trước, phải đứng trên đất, ngoài
+  // làn xe, cách tường ≥ 1m.
+  const trafficLights: TrafficLightSpot[] = [];
+  for (const c of pickTrafficLights(junctions, map.roads ?? [])) {
+    for (const corner of trafficLightCorners(c, map.roads ?? [], c.ux, c.uz)) {
+      if (!onLand(corner.x, corner.z)) continue;
+      if (!roadGrid.clearOfRoad(corner.x, corner.z, 0.3)) continue;
+      // 16 mẫu vòng (không phải 8 như cây cũ): góc nhà lõm chui qua
+      // khe 8 mẫu làm cột cách tường < 1m (bẫy streetprops đã gặp).
+      if (!clearOfBuildings(corner.x, corner.z, 1.0, 16)) continue;
+      // 2 ngã tư kề không chung 1 cột: cột mới phải cách cột đã đặt
+      // ≥ 5m (Phố Cổ có cặp ngã tư kề đặt 2 cột cách nhau < 5m).
+      if (trafficLights.some((l) => Math.hypot(l.x - corner.x, l.z - corner.z) < 5)) continue;
+      trafficLights.push({ x: corner.x, z: corner.z, ux: c.ux, uz: c.uz, halfW: c.halfW });
+      break;
+    }
+  }
+  // Cột điện dọc lề đường chính (w ≥ 5, không phải lối đi bộ), mỗi
+  // 30m, một phía/đoạn (hash chọn phía), lệch mép đường 1.0m, cách
+  // ngã rẽ ≥ 5m, cách cột khác ≥ 12m. Vượt cap thì lấy đều theo
+  // stride (không dồn 1 góc như lấy theo thứ tự đường).
+  const poleCandidates: PowerPole[] = [];
+  for (let ri = 0; ri < (map.roads ?? []).length; ri++) {
+    const r = map.roads[ri];
+    if (isPath(r.type)) continue;
+    if (!isMainRoad(r.type)) continue;
+    const halfW = Math.max(0.9, (r.w ?? 6) * 0.5);
+    if (halfW < POWER_POLE_MIN_HALF_W) continue;
+    for (let i = 0; i < r.pts.length - 1; i++) {
+      const [ax, az] = r.pts[i];
+      const [bx, bz] = r.pts[i + 1];
+      const dx = bx - ax, dz = bz - az;
+      const len = Math.hypot(dx, dz);
+      if (len < 10) continue;
+      const ux = dx / len, uz = dz / len;
+      const nx = -uz, nz = ux;
+      const side = hash01(ri * 131 + i * 17 + 31) < 0.5 ? 1 : -1;
+      for (let d = POWER_POLE_SPACING / 2; d < len; d += POWER_POLE_SPACING) {
+        const px = ax + ux * d + nx * side * (halfW + POWER_POLE_OFFSET);
+        const pz = az + uz * d + nz * side * (halfW + POWER_POLE_OFFSET);
+        if (!onLand(px, pz)) continue;
+        if (!roadGrid.clearOfRoad(px, pz, 0.3)) continue;
+        if (nearJunction(px, pz, POWER_POLE_MIN_JUNCTION)) continue;
+        // 16 mẫu + clearance 1.2m (không phải 8 mẫu/1.0m): góc nhà
+        // chui qua khe mẫu 8 điểm làm cột cách tường thật chỉ 0.78m
+        // (đo Phố Cổ/Bạch Mai) — cùng bẫy cây vỉa hè đợt 15 đã fix.
+        if (!clearOfBuildings(px, pz, 1.2, 16)) continue;
+        if (poleGrid.near(px, pz, POWER_POLE_MIN_GAP)) continue;
+        poleGrid.add(px, pz);
+        poleCandidates.push({ x: px, z: pz, ux, uz, seg: ri * 1000 + i });
+      }
+    }
+  }
+  const powerPoles = strideTake(poleCandidates, POWER_POLE_MAX);
+  const powerWires = connectPowerWires(powerPoles);
+
+  return { junctions, deadEnds, curbs, crosswalks, railings, props, roadY: ROAD_Y, streetTrees, parkedCars, trafficLights, powerPoles, powerWires };
 }
 
 // --- loop12-lights: vũng nước mưa (plan thuần, không THREE) -------------
@@ -2985,6 +3088,21 @@ export function buildCity3D(map: GameMap, power?: CityPowerOpts): City3DBuildRes
       pushPropBox(hx, hz, c.ux, c.uz, 0.08, 0.32, D.headlightYBot, D.headlightYTop, 1.0, 0.96, 0.72);
     }
   }
+  // Đợt 16 streetlife — cột + đầu đèn giao thông gộp vào mesh batched
+  // b2-streetprops (+0 draw call): cột 0→5m + đầu đèn (hộp tối) ở
+  // đỉnh, quay mặt ra đường lớn; 3 bóng đèn là InstancedMesh riêng
+  // ở dưới (đổi màu theo phase, +1 call).
+  for (const t of street.trafficLights) {
+    const hx = t.x + t.ux * 0.15, hz = t.z + t.uz * 0.15;
+    pushVQuad(t.x - t.uz * 0.09, t.z + t.ux * 0.09, t.x + t.uz * 0.09, t.z - t.ux * 0.09, 0, TRAFFIC_POLE_H, 0.13, 0.13, 0.13);
+    pushPropBox(hx, hz, t.ux, t.uz, 0.5, 0.42, 4.8, 5.85, 0.10, 0.10, 0.11);
+  }
+  // Đợt 16 streetlife — cột điện: thân 0→7m + xà ngang 2m ở y 6.6
+  // (vuông góc hướng dọc đường), gộp vào mesh batched (+0 call).
+  for (const p of street.powerPoles) {
+    pushPropBox(p.x, p.z, p.ux, p.uz, 0.24, 0.24, 0, POWER_POLE_H, 0.25, 0.22, 0.18);
+    pushPropBox(p.x, p.z, -p.uz, p.ux, 2.0, 0.14, 6.55, 6.7, 0.25, 0.22, 0.18);
+  }
   if (streetBuilder.pos.length > 0) {
     const streetMesh = new THREE.Mesh(
       streetBuilder.toGeometry(),
@@ -2995,6 +3113,68 @@ export function buildCity3D(map: GameMap, power?: CityPowerOpts): City3DBuildRes
     streetMesh.receiveShadow = true;
     group.add(streetMesh);
     totalTris += streetBuilder.pos.length / 9;
+  }
+
+  // Đợt 16 streetlife — 3 bóng đèn giao thông / cột: 1 InstancedMesh
+  // (+1 draw call), đổi màu theo phase qua setTrafficPhase (chỉ chạm
+  // instanceColor khi phase đổi). Bóng hơi nhô khỏi mặt trước đầu đèn
+  // (đầu đèn sâu 0.5m → mặt trước +0.25m, bóng đặt +0.26m).
+  let trafficLampMesh: THREE.InstancedMesh | null = null;
+  if (street.trafficLights.length > 0) {
+    const lampGeo = new THREE.BoxGeometry(0.26, 0.26, 0.12);
+    const lampMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    trafficLampMesh = new THREE.InstancedMesh(lampGeo, lampMat, street.trafficLights.length * 3);
+    const dummy = new THREE.Object3D();
+    street.trafficLights.forEach((t, li) => {
+      const yaw = Math.atan2(t.ux, t.uz);
+      const fx = t.x + t.ux * (0.15 + 0.26);
+      const fz = t.z + t.uz * (0.15 + 0.26);
+      (['red', 'yellow', 'green'] as const).forEach((c, k) => {
+        dummy.position.set(fx, TRAFFIC_LAMP_Y[c], fz);
+        dummy.rotation.set(0, yaw, 0);
+        dummy.updateMatrix();
+        trafficLampMesh!.setMatrixAt(li * 3 + k, dummy.matrix);
+      });
+    });
+    trafficLampMesh.instanceMatrix.needsUpdate = true;
+    trafficLampMesh.name = 'traffic-lamps';
+    group.add(trafficLampMesh);
+  }
+  const setTrafficPhase = (phase: TrafficPhase): void => {
+    if (!trafficLampMesh) return;
+    const col = new THREE.Color();
+    street.trafficLights.forEach((_t, li) => {
+      (['red', 'yellow', 'green'] as const).forEach((c, k) => {
+        col.setHex(phase === c ? TRAFFIC_LAMP_LIT[c] : TRAFFIC_LAMP_DIM[c]);
+        trafficLampMesh!.setColorAt(li * 3 + k, col);
+      });
+    });
+    if (trafficLampMesh.instanceColor) trafficLampMesh.instanceColor.needsUpdate = true;
+  };
+  setTrafficPhase('green');
+
+  // Đợt 16 streetlife — dây điện nối đỉnh các cột cùng đoạn (+1 draw
+  // call): mỗi nhịp 3 đoạn thẳng, võng giữa nhịp 0.5m.
+  if (street.powerWires.length > 0) {
+    const pos: number[] = [];
+    for (const w of street.powerWires) {
+      const p = (t: number): [number, number, number] => [
+        w.x1 + (w.x2 - w.x1) * t,
+        POWER_POLE_H - POWER_WIRE_SAG * 4 * t * (1 - t),
+        w.z1 + (w.z2 - w.z1) * t,
+      ];
+      const ts = [0, 1 / 3, 2 / 3, 1];
+      for (let s = 0; s < 3; s++) {
+        const a = p(ts[s]);
+        const b = p(ts[s + 1]);
+        pos.push(a[0], a[1], a[2], b[0], b[1], b[2]);
+      }
+    }
+    const wireGeo = new THREE.BufferGeometry();
+    wireGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    const wireMesh = new THREE.LineSegments(wireGeo, new THREE.LineBasicMaterial({ color: 0x1a1a1a }));
+    wireMesh.name = 'power-wires';
+    group.add(wireMesh);
   }
 
   // Sort landmarks by prominence
@@ -3023,6 +3203,7 @@ export function buildCity3D(map: GameMap, power?: CityPowerOpts): City3DBuildRes
     },
     setCutawayBuilding,
     setNightFactor,
+    setTrafficPhase,
     puddles,
     setPuddleWetness,
     getPuddleWetness: () => puddleWet,

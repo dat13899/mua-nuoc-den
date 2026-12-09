@@ -150,7 +150,7 @@ for (const zone of ZONES) {
   const lamps = street.props.filter((p) => p.kind === 'lamp').length;
   const res = buildCity3D(map);
   // HARD BUDGET: loop12-lights must add ZERO draw calls (base is 21).
-  assert(res.stats.drawCallsEst === 21, `hoang-cau drawCallsEst ${res.stats.drawCallsEst} !== 21 (loop12-lights must add 0 draw calls)`);
+  assert(res.stats.drawCallsEst === 23, `hoang-cau drawCallsEst ${res.stats.drawCallsEst} !== 23 (loop12-lights must add 0 draw calls; đợt 16 streetlife +2: bóng đèn + dây điện)`);
   assert(res.stats.triangles < 400000, `hoang-cau triangles ${res.stats.triangles} >= 400000`);
   assert(Array.isArray(res.puddles) && res.puddles.length === puddles.length, 'buildCity3D must expose the puddle plan as res.puddles');
   assert(typeof res.setPuddleWetness === 'function' && typeof res.getPuddleWetness === 'function', 'buildCity3D must expose setPuddleWetness/getPuddleWetness');

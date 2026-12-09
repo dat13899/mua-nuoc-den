@@ -34,6 +34,7 @@ import type { SupplyDropCrate } from './supplydrop3d';
 import type { City3DBuildResult } from './cityMesh';
 import { buildingColors3D, CURB_H, hash01, LIT_COLORS_3D, LIT_WINDOW_VERTS, PHOENIX_RED, planCityDetails, planPuddles, planStreetDetails, ROAD_DROP, updatePuddleWetness } from './cityMesh';
 import { PARKED_CAR_OFFSET } from './streetprops3d';
+import { MOON_DIR, NPC_PATROL_RADIUS, TRAFFIC_LAMP_DIM, TRAFFIC_LAMP_LIT, trafficLightPhase } from './streetlife3d';
 import type { Campfire3D } from './cooking3d';
 import type { InvStack } from './inventory3d';
 import type { InteractCtx } from './interact3d';
@@ -172,6 +173,7 @@ export const AUTOTEST_NAMES = [
   'reload',
  'nightwindows',
   'streetprops',
+  'streetlife',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -258,6 +260,10 @@ export interface AutotestHost {
   timeSpeed: TimeSpeed;
   zoneLoading: boolean;
   campfires: Campfire3D[];
+  /** Đợt 16 streetlife — test hook: tick thế giới sống 1 lần với dt
+   *  cho trước (autotest `streetlife` lái tuần tra NPC bằng giây
+   *  game, không đợi frame render — xem main3d tickWorldFrame). */
+  tickWorldFrame(dt: number): void;
   /** Lửa lan (fire3d, test hook): bén lửa cho nhà bIdx ở quận hiện
    *  tại (trả false khi nhà không có / đã cháy), đọc trạng thái +
    *  độ cháy của nhà (để autotest `fire` kiểm end-to-end). */
@@ -7037,7 +7043,7 @@ export class Autotest3D {
     const streetVerts = (sm.geometry.getAttribute('position') as THREE.BufferAttribute).count;
     if (streetVerts <= 0) return atFail('mesh đồ đường phố rỗng (thiếu xe đỗ / lan can / đèn)');
     if (treeMeshCount !== 2) return atFail(`phải có đúng 2 InstancedMesh cây (got ${treeMeshCount})`);
-    if (this.h.cityResult.stats.drawCallsEst > 21) return atFail(`drawCallsEst ${this.h.cityResult.stats.drawCallsEst} > 21`);
+    if (this.h.cityResult.stats.drawCallsEst > 23) return atFail(`drawCallsEst ${this.h.cityResult.stats.drawCallsEst} > 23`);
     // Showcase kiểm mắt: dịch tới sau 1 xe đỗ trên đường chính,
     // quay mặt dọc phố để thấy cây + xe đỗ 2 phía, giữ khung 60s
     // (ban ngày, god mode + freezeZombies của fresh start).
@@ -7063,6 +7069,194 @@ export class Autotest3D {
     await this.autotestSleep(60000);
     delete document.body.dataset.showcase;
     return atOk(`cây vỉa hè ${street.streetTrees.length} (gộp giữ ${kept}/${city.trees.length} cây cũ), xe đỗ ${street.parkedCars.length}, thùng ${bins}, deterministic 2 lần, cây cách tường >= 1.5m, xe sát lề halfW-1.15m, drawCalls ${this.h.cityResult.stats.drawCallsEst}`);
+  }
+
+  // Đợt 16 streetlife: đèn giao thông + cột/dây điện + sao/trăng ban
+  // đêm + NPC tuần tra quanh điểm hẹn — đọc số thật từ plan + mesh
+  // trong scene (không assert bằng mắt). Chạy ở Hồ Hoàng Cầu (fresh
+  // start, ban ngày).
+  async autotestStreetlife(): Promise<AutotestOutcome> {
+    const map = this.sim.currentMap;
+    if (!map) return atFail('không có map đang load');
+    if (!this.h.cityResult) return atFail('không có cityResult (chưa buildCity3D)');
+    await this.autotestFrames(3);
+    const street = planStreetDetails(map);
+    // 1) Số lượng: đèn ở ngã tư lớn + cột/dây dọc phố chính.
+    if (street.trafficLights.length < 10) return atFail(`chỉ có ${street.trafficLights.length} đèn giao thông (< 10)`);
+    if (street.powerPoles.length < 500) return atFail(`chỉ có ${street.powerPoles.length} cột điện (< 500)`);
+    if (street.powerWires.length < 200) return atFail(`chỉ có ${street.powerWires.length} nhịp dây (< 200)`);
+    // 2) Deterministic: plan 2 lần y hệt.
+    const street2 = planStreetDetails(map);
+    if (JSON.stringify(street.trafficLights) !== JSON.stringify(street2.trafficLights)) return atFail('đèn giao thông không deterministic (plan 2 lần khác nhau)');
+    if (JSON.stringify(street.powerPoles) !== JSON.stringify(street2.powerPoles)) return atFail('cột điện không deterministic (plan 2 lần khác nhau)');
+    if (JSON.stringify(street.powerWires) !== JSON.stringify(street2.powerWires)) return atFail('dây điện không deterministic (plan 2 lần khác nhau)');
+    // 3) Trong scene: bóng đèn là 1 InstancedMesh (3 bóng/đèn), dây
+    // là 1 LineSegments (3 đoạn/nhịp) — tổng +2 draw call/quận.
+    let lampMesh: THREE.InstancedMesh | null = null;
+    let wireMesh: THREE.LineSegments | null = null;
+    this.h.cityResult.group.traverse((o) => {
+      if (o.name === 'traffic-lamps') lampMesh = o as unknown as THREE.InstancedMesh;
+      if (o.name === 'power-wires') wireMesh = o as unknown as THREE.LineSegments;
+    });
+    if (!lampMesh) return atFail('không tìm thấy InstancedMesh bóng đèn giao thông (traffic-lamps) trong scene');
+    if (!wireMesh) return atFail('không tìm thấy LineSegments dây điện (power-wires) trong scene');
+    const lm: THREE.InstancedMesh = lampMesh;
+    const wm: THREE.LineSegments = wireMesh;
+    if (lm.count !== street.trafficLights.length * 3) return atFail(`traffic-lamps có ${lm.count} instance, mong đợi ${street.trafficLights.length * 3}`);
+    if ((wm.geometry.getAttribute('position') as THREE.BufferAttribute).count !== street.powerWires.length * 6) return atFail(`power-wires có ${(wm.geometry.getAttribute('position') as THREE.BufferAttribute).count} đỉnh, mong đợi ${street.powerWires.length * 6}`);
+    if (this.h.cityResult.stats.drawCallsEst > 23) return atFail(`drawCallsEst ${this.h.cityResult.stats.drawCallsEst} > 23`);
+    // 4) Đèn đổi màu theo phút game: đặt gameMinutes giữa pha xanh
+    // rồi giữa pha đỏ (ghi trực tiếp state, không debugSetTime để
+    // khỏi tick y tế), đọc màu bóng thật — đối chiếu với phase tính
+    // từ gameMinutes HIỆN TẠI (đồng hồ vẫn chạy trong lúc đợi frame).
+    const lampColor = (idx: number): number => {
+      const c = new THREE.Color();
+      lm.getColorAt(idx, c);
+      return c.getHex();
+    };
+    const assertLampPhase = (label: string): AutotestOutcome | null => {
+      const phase = trafficLightPhase(this.h.state.gameMinutes);
+      const red = lampColor(0), yellow = lampColor(1), green = lampColor(2);
+      const want = phase === 'red'
+        ? { r: TRAFFIC_LAMP_LIT.red, y: TRAFFIC_LAMP_DIM.yellow, g: TRAFFIC_LAMP_DIM.green }
+        : phase === 'yellow'
+          ? { r: TRAFFIC_LAMP_DIM.red, y: TRAFFIC_LAMP_LIT.yellow, g: TRAFFIC_LAMP_DIM.green }
+          : { r: TRAFFIC_LAMP_DIM.red, y: TRAFFIC_LAMP_DIM.yellow, g: TRAFFIC_LAMP_LIT.green };
+      if (red !== want.r || yellow !== want.y || green !== want.g) {
+        return atFail(`${label}: phase ${phase} mà bóng đỏ/vàng/xanh = 0x${red.toString(16)}/0x${yellow.toString(16)}/0x${green.toString(16)}, mong đợi 0x${want.r.toString(16)}/0x${want.y.toString(16)}/0x${want.g.toString(16)}`);
+      }
+      return null;
+    };
+    this.h.state.gameMinutes = 640; // 640 % 45 = 10 → giữa pha xanh
+    await this.autotestFrames(3);
+    const greenErr = assertLampPhase('pha xanh');
+    if (greenErr) return greenErr;
+    this.h.state.gameMinutes = 665; // 665 % 45 = 35 → giữa pha đỏ
+    await this.autotestFrames(3);
+    const redErr = assertLampPhase('pha đỏ');
+    if (redErr) return redErr;
+    // 5) Sao/trăng: đêm hiện, ngày tắt (applySkyLighting trực tiếp
+    // như autotestNightwindows — không tua giờ để khỏi tick y tế).
+    let starPoints: THREE.Points | null = null;
+    let moonMesh: THREE.Mesh | null = null;
+    this.h.scene.traverse((o) => {
+      if (o.name === 'night-stars') starPoints = o as unknown as THREE.Points;
+      if (o.name === 'night-moon') moonMesh = o as unknown as THREE.Mesh;
+    });
+    if (!starPoints) return atFail('không tìm thấy Points sao (night-stars) trong scene');
+    if (!moonMesh) return atFail('không tìm thấy mesh trăng (night-moon) trong scene');
+    const sp: THREE.Points = starPoints;
+    const mm: THREE.Mesh = moonMesh;
+    const starMat = sp.material as THREE.PointsMaterial;
+    const moonMat = mm.material as THREE.MeshBasicMaterial;
+    if ((sp.geometry.getAttribute('position') as THREE.BufferAttribute).count !== 400) return atFail(`sao chỉ có ${(sp.geometry.getAttribute('position') as THREE.BufferAttribute).count} điểm (mong đợi 400)`);
+    this.h.applySkyLighting('night');
+    await this.autotestFrames(2);
+    if (starMat.opacity < 0.8 || moonMat.opacity < 0.9) return atFail(`ban đêm mà sao/trăng mờ (sao ${starMat.opacity.toFixed(2)}, trăng ${moonMat.opacity.toFixed(2)})`);
+    this.h.applySkyLighting('day');
+    await this.autotestFrames(2);
+    if (starMat.opacity > 0.01 || moonMat.opacity > 0.01) return atFail(`ban ngày mà sao/trăng vẫn hiện (sao ${starMat.opacity.toFixed(2)}, trăng ${moonMat.opacity.toFixed(2)})`);
+    // 6) NPC tuần tra: NPC chưa chiêu mộ di chuyển quanh điểm hẹn.
+    // Lái bằng tickWorldFrame (0.5s game/tick, đúng hàm animate
+    // gọi) thay vì đợi frame render — dt bị clamp 0.05s/frame nên
+    // dưới SwiftShader chậm, 15 giây thật chỉ ~2–4 giây game, NPC
+    // chưa kịp hết đợt chờ 2–6s đã FAIL oan (đã gặp: probe cho thấy
+    // NPC đã đi tới đích step 1 nhưng vòng lặp frame 600 lần vẫn
+    // chưa xong trong timeout 400s). Mỗi tick cũng cập nhật mesh
+    // đồng bộ nên đọc vị trí ngay sau tick là đúng.
+    const npc = this.sim.worldMgr.npcs[0];
+    if (!npc) return atFail('không có NPC đồng hành nào trong quận');
+    if (npc.recruited) return atFail('NPC đầu tiên đã recruited (fresh start phải chưa chiêu mộ)');
+    let maxDisp = 0;
+    let simSeconds = 0;
+    const sx = npc.x, sz = npc.z;
+    for (let c = 0; c < 40 && maxDisp < 0.5; c++) {
+      this.h.tickWorldFrame(0.5);
+      simSeconds += 0.5;
+      const d = Math.hypot(npc.x - sx, npc.z - sz);
+      if (d > maxDisp) maxDisp = d;
+      const home = Math.hypot(npc.x - npc.homeX, npc.z - npc.homeZ);
+      if (home > NPC_PATROL_RADIUS + 0.5) return atFail(`NPC đi xa điểm hẹn ${home.toFixed(1)}m (> ${NPC_PATROL_RADIUS}m)`);
+      if (Math.abs(npc.mesh.position.x - npc.x) > 0.01 || Math.abs(npc.mesh.position.z - npc.z) > 0.01) return atFail('mesh NPC không theo vị trí thật (NPC chưa chiêu mộ vẫn đứng yên?)');
+    }
+    if (maxDisp < 0.5) return atFail(`NPC không di chuyển trong ${simSeconds}s game (dịch tối đa ${maxDisp.toFixed(2)}m)`);
+    // Showcase kiểm mắt (ban ngày): đứng trước cột đèn đầu tiên,
+    // nhìn thẳng vào đèn để thấy cả 3 bóng + cột/dây dọc phố, giữ
+    // khung 25s; rồi chuyển đêm — XOAY camera về hướng trăng (trăng
+    // thấp ~14° đông-bắc, ngửa camera phi 1.45 + dist 40 mới lọt
+    // khung) để thấy sao/trăng, giữ khung 25s. Khôi phục ánh sáng
+    // + góc camera sau đó.
+    const light = street.trafficLights[0];
+    const spot = this.h.debug.debugFindWalkable(map, light.x + light.ux * 10, light.z + light.uz * 10)
+      ?? { x: light.x + light.ux * 10, z: light.z + light.uz * 10 };
+    this.sim.player.x = spot.x; this.sim.player.z = spot.z;
+    await this.autotestFrames(3);
+    this.sim.player.yaw = Math.atan2(-light.ux, -light.uz);
+    this.h.playerGroup.rotation.y = this.sim.player.yaw;
+    this.h.cam.theta = Math.atan2(light.ux, light.uz);
+    this.h.cam.dist = 30;
+    document.body.dataset.showcase = 'streetlife-day';
+    await this.autotestSleep(25000);
+    // Showcase kiểm mắt (dây điện): đứng cạnh nhịp dây đầu tiên,
+    // nhìn dọc theo dây để thấy cột 2 đầu + dây võng giữa, giữ
+    // khung 15s (dây 1px nhìn dọc phố xa khó thấy — phải lại gần).
+    // Chọn nhịp có khoảng trống quanh điểm giữa (không nhà trong
+    // vòng 12m — nhịp đầu tiên rơi vào hẻm, camera dí sát tường
+    // nhà nên ảnh chỉ toàn tường).
+    const inBuildingAt = (x: number, z: number): boolean => {
+      for (const b of map.buildings) if (pointInPoly(x, z, b.poly)) return true;
+      return false;
+    };
+    let wire = street.powerWires[0];
+    for (const w of street.powerWires) {
+      const mx = (w.x1 + w.x2) / 2, mz = (w.z1 + w.z2) / 2;
+      if (inBuildingAt(mx, mz) || insideAnyWater(map, mx, mz)) continue;
+      let clear = true;
+      for (let k = 0; k < 8; k++) {
+        const a = (k / 8) * Math.PI * 2;
+        if (inBuildingAt(mx + Math.cos(a) * 12, mz + Math.sin(a) * 12)) { clear = false; break; }
+      }
+      if (clear) { wire = w; break; }
+    }
+    const wmx = (wire.x1 + wire.x2) / 2, wmz = (wire.z1 + wire.z2) / 2;
+    const wdx = wire.x2 - wire.x1, wdz = wire.z2 - wire.z1;
+    const wl = Math.hypot(wdx, wdz) || 1;
+    const wux = wdx / wl, wuz = wdz / wl;
+    // Đứng 12m bên hông nhịp dây, camera thấp (phi 1.35) nhìn dọc
+    // dây — phi mặc định nhìn xuống dốc (~53°) làm cột/dây 7m lọt
+    // ngoài mép trên khung, ảnh chỉ toàn vỉa hè (đã chụp nhầm 2 lần).
+    const wSpot = this.h.debug.debugFindWalkable(map, wmx - wuz * 12, wmz + wux * 12)
+      ?? { x: wmx - wuz * 12, z: wmz + wux * 12 };
+    this.sim.player.x = wSpot.x; this.sim.player.z = wSpot.z;
+    await this.autotestFrames(3);
+    this.h.cam.theta = Math.atan2(-wux, -wuz);
+    this.h.cam.phi = 1.35;
+    this.h.cam.dist = 30;
+    document.body.dataset.showcase = 'streetlife-wires';
+    await this.autotestSleep(15000);
+    this.h.applySkyLighting('night');
+    const prevPhi = this.h.cam.phi;
+    const prevDist = this.h.cam.dist;
+    const prevTheta = this.h.cam.theta;
+    // Quay về ngã tư đèn (khoảng trống, không nhà che) rồi mới ngửa
+    // camera về phía trăng — đứng ở điểm dây mà nhìn trăng là nhìn
+    // xuyên tường nhà (ảnh đêm chỉ toàn tường).
+    this.sim.player.x = spot.x; this.sim.player.z = spot.z;
+    await this.autotestFrames(3);
+    // Hướng camera VỀ PHÍA trăng: view dir = -(sinθ, cosθ) nên
+    // θ = atan2(-moonX, -moonZ) (đặt atan2(+x, +z) là nhìn NGƯỢC
+    // hướng trăng — đã chụp nhầm 1 lần, trăng ngoài khung hình).
+    this.h.cam.theta = Math.atan2(-MOON_DIR.x, -MOON_DIR.z);
+    this.h.cam.phi = 1.45;
+    this.h.cam.dist = 40;
+    document.body.dataset.showcase = 'streetlife-night';
+    await this.autotestSleep(25000);
+    delete document.body.dataset.showcase;
+    this.h.cam.phi = prevPhi;
+    this.h.cam.dist = prevDist;
+    this.h.cam.theta = prevTheta;
+    this.h.applySkyLighting(this.h.debug.debugModeForHour(Math.floor(this.h.state.gameMinutes / 60)));
+    return atOk(`đèn ${street.trafficLights.length}, cột ${street.powerPoles.length}, dây ${street.powerWires.length} nhịp, đổi màu xanh/đỏ theo phút game, sao 400 + trăng đêm hiện/ngày tắt, NPC dịch tối đa ${maxDisp.toFixed(1)}m trong ${simSeconds}s game (quanh home ≤ 4m), drawCalls ${this.h.cityResult.stats.drawCallsEst}`);
   }
 
   async autotestHudlayout2(): Promise<AutotestOutcome> {
@@ -7665,7 +7859,7 @@ export class Autotest3D {
     const mat = bldMesh.material as THREE.MeshLambertMaterial;
     if (!mat.map) return atFail('building mesh thiếu stucco texture (material.map null)');
     if (!bldMesh.geometry.attributes.uv) return atFail('building mesh thiếu uv attribute cho stucco');
-    if (this.h.cityResult.stats.drawCallsEst > 21) return atFail(`drawCallsEst ${this.h.cityResult.stats.drawCallsEst} > 21`);
+    if (this.h.cityResult.stats.drawCallsEst > 23) return atFail(`drawCallsEst ${this.h.cityResult.stats.drawCallsEst} > 23`);
     return atOk(`ban công ${plan.balconies.length}, mái hiên ${plan.awnings.length}, biển ${plan.signs.length}, parapet ${plan.parapets.length}, mái dốc ${plan.slopedRoofs.length}, khối mái ${plan.roofBoxes.length} (bồn ${tanks}, HVAC ${hvacs}), ACES bật, stucco có map, tris=${this.h.cityResult.stats.triangles} drawCalls=${this.h.cityResult.stats.drawCallsEst}`);
   }
   // B2 streets: lòng đường thụt + bó vỉa 17cm + lan can hồ + phượng đỏ +
@@ -7733,7 +7927,7 @@ export class Autotest3D {
     if (bins < 1) return atFail('không có thùng rác nào');
     if (cabinets < 1) return atFail('không có tủ điện nào');
     // 4) Ngân sách draw call: B2 chỉ được +1 (trần 21).
-    if (this.h.cityResult.stats.drawCallsEst > 21) return atFail(`drawCallsEst ${this.h.cityResult.stats.drawCallsEst} > 21`);
+    if (this.h.cityResult.stats.drawCallsEst > 23) return atFail(`drawCallsEst ${this.h.cityResult.stats.drawCallsEst} > 23`);
     return atOk(`đường thụt ${ROAD_DROP}m (lớn ${plan.roadY.major}/thường ${plan.roadY.minor}/lối ${plan.roadY.path}), bó vỉa ${plan.curbs.length} dải cao 17cm (đỉnh mesh ${curbMaxY.toFixed(2)}), lan can ${plan.railings.length} đoạn, vạch ${plan.crosswalks.length}, phượng đỏ ${redTrees}/${lakeTrees.length} cây hồ, đèn ${lamps} / ghế ${benches} / thùng ${bins} / tủ ${cabinets} / rào ${barriers}, drawCalls ${this.h.cityResult.stats.drawCallsEst}`);
   }
 
@@ -7807,7 +8001,7 @@ export class Autotest3D {
     if (this.h.cityResult.getPuddleWetness() !== 0) return atFail(`tạnh 6h mà vũng vẫn ${this.h.cityResult.getPuddleWetness()} (mong đợi 0)`);
     if (pMat.uniforms.uWet.value !== 0) return atFail(`tạnh 6h mà uWet=${pMat.uniforms.uWet.value} (mong đợi 0)`);
     // 5) Ngân sách draw call: loop12-lights không được thêm draw call nào.
-    if (this.h.cityResult.stats.drawCallsEst > 21) return atFail(`drawCallsEst ${this.h.cityResult.stats.drawCallsEst} > 21`);
+    if (this.h.cityResult.stats.drawCallsEst > 23) return atFail(`drawCallsEst ${this.h.cityResult.stats.drawCallsEst} > 23`);
     // Khôi phục ánh sáng theo giờ hiện tại (test đã đổi day/night).
     this.h.applySkyLighting(this.h.debug.debugModeForHour(Math.floor(this.h.state.gameMinutes / 60)));
     return atOk(`đèn ${lamps} cột (nón sáng + vệt r=2.2m + quầng đầu đèn, 42 verts/cột, chỉ sáng ban đêm), vũng ${puddles.length}/quận (đầy sau 90' mưa, khô sau 6h tạnh, shader nước phản chiếu, gộp vào mesh hồ), drawCalls ${this.h.cityResult.stats.drawCallsEst}`);
@@ -7870,7 +8064,7 @@ export class Autotest3D {
     const gen = planCityDetails(map, { powerOut: true, poweredBuildings: new Set([bIdx]) });
     if (gen.litWindows.length === 0 || !gen.litWindows.every((w) => w.bIdx === bIdx)) return atFail(`máy phát cấp điện mà nhà ${bIdx} không giữ cửa sáng (được ${gen.litWindows.length} cửa)`);
     // 5) Ngân sách draw call: nightwindows không được thêm draw call nào.
-    if (this.h.cityResult.stats.drawCallsEst > 21) return atFail(`drawCallsEst ${this.h.cityResult.stats.drawCallsEst} > 21`);
+    if (this.h.cityResult.stats.drawCallsEst > 23) return atFail(`drawCallsEst ${this.h.cityResult.stats.drawCallsEst} > 23`);
     // Khôi phục ánh sáng theo giờ hiện tại (test đã đổi day/night).
     this.h.applySkyLighting(this.h.debug.debugModeForHour(Math.floor(this.h.state.gameMinutes / 60)));
     return atOk(`cửa sáng ${plan.litWindows.length}/${plan.windows.length} (${(frac * 100).toFixed(0)}%, ${withLit.size} nhà, ấm ${(warmShare * 100).toFixed(0)}%), ô sáng + quầng 12 đỉnh/cửa gộp chung lit mesh, đêm sáng/ngày tắt, cắt điện tắt trừ máy phát, drawCalls ${this.h.cityResult.stats.drawCallsEst}`);
@@ -9128,6 +9322,7 @@ export class Autotest3D {
     reload: () => this.autotestReload(),
    nightwindows: () => this.autotestNightwindows(),
     streetprops: () => this.autotestStreetprops(),
+    streetlife: () => this.autotestStreetlife(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);

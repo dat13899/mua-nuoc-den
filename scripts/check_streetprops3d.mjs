@@ -19,10 +19,12 @@ import { pathToFileURL } from 'node:url';
 import { readFileSync } from 'node:fs';
 
 const ZONES = ['hoang-cau', 'pho-co', 'ga-hanoi', 'bach-mai'];
-// Trần drawCallsEst theo quận (M3, check_3d_city pin đúng số đo):
+// Trần drawCallsEst theo quận (M3, check_3d_city pin đúng số đo +
+// đợt 16 streetlife +2 call — 1 InstancedMesh bóng đèn giao thông +
+// 1 LineSegments dây điện):
 // streetprops phải +0 draw call (cây gộp 2 InstancedMesh có sẵn,
 // xe đỗ gộp mesh batched b2-streetprops có sẵn).
-const MESH_BOUNDS = { 'hoang-cau': 21, 'pho-co': 22, 'ga-hanoi': 21, 'bach-mai': 26 };
+const MESH_BOUNDS = { 'hoang-cau': 23, 'pho-co': 24, 'ga-hanoi': 23, 'bach-mai': 28 };
 let failures = 0;
 let checks = 0;
 const fail = (msg) => { failures++; console.log(`FAIL: ${msg}`); };
@@ -113,8 +115,8 @@ assert(PARKED_CAR_DIMS.headlightAlong === 2.06 && PARKED_CAR_DIMS.headlightAcros
   const checkAutotest = readFileSync('scripts/check_autotest3d.mjs', 'utf8');
   assert(at.includes("'streetprops'") && at.includes('autotestStreetprops'),
     "autotest3d.ts phải có test 'streetprops' (autotestStreetprops)");
-  assert(checkAutotest.includes('length === 93') && checkAutotest.includes("'streetprops'"),
-    'check_autotest3d phải pin 93 test và liệt kê streetprops');
+  assert(checkAutotest.includes('length === 94') && checkAutotest.includes("'streetprops'"),
+    'check_autotest3d phải pin 94 test và liệt kê streetprops');
 }
 
 // ---------- brute-force helpers ----------

@@ -236,11 +236,13 @@ for (const zone of ZONES) {
 // nước thêm 1 ShaderMaterial mesh (HC 6 nước → 6, PC/GH 7, BM 12).
 // Trần tris ≈ số đo ×1.5 làm tròn (HC giữ trần cũ 400k); trần drawCalls
 // pin đúng số đo — thêm mesh mới phải nâng trần có chủ ý, không tự nâng.
+// Đợt 16 streetlife: +2 call/quận (1 InstancedMesh bóng đèn giao
+// thông + 1 LineSegments dây điện) → trần 23/24/23/28.
 const MESH_BOUNDS = {
-  'hoang-cau': { tris: 400000, drawCalls: 21 },
-  'pho-co': { tris: 1000000, drawCalls: 22 },
-  'ga-hanoi': { tris: 550000, drawCalls: 21 },
-  'bach-mai': { tris: 400000, drawCalls: 26 },
+  'hoang-cau': { tris: 400000, drawCalls: 23 },
+  'pho-co': { tris: 1000000, drawCalls: 24 },
+  'ga-hanoi': { tris: 550000, drawCalls: 23 },
+  'bach-mai': { tris: 400000, drawCalls: 28 },
 };
 for (const zone of ZONES) {
   const map = loadZone(zone);
