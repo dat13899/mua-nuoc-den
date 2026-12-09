@@ -84,7 +84,7 @@ for (const m of occBlock.matchAll(/\{\s*id:\s*'(\w+)',\s*name:[^}]*?start:\s*\[(
   const items = [...m[2].matchAll(/\{\s*id:\s*'(\w+)',\s*qty:\s*(\d+)\s*\}/g)].map((x) => [x[1], Number(x[2])]);
   occStarts[m[1]] = items;
 }
-check('OCCUPATIONS has 9 entries with a start list', Object.keys(occStarts).length === 9, String(Object.keys(occStarts).length));
+check('OCCUPATIONS has 10 entries with a start list', Object.keys(occStarts).length === 10, String(Object.keys(occStarts).length));
 for (const [occId, items] of Object.entries(occStarts)) {
   const missing = items.filter(([id]) => weights[id] === undefined).map(([id]) => id);
   check(`occ '${occId}': every start item exists in ITEMS`, missing.length === 0, missing.join(','));
