@@ -224,6 +224,42 @@
     .skill-name { width: 135px; font-weight: 600; }
     .skill-lv { width: 40px; color: #f7d37a; font-weight: 700; font-family: ui-monospace, monospace; }
 
+    /* UI đợt 1 — health panel kiểu Zomboid */
+    .hp-wrap { display: flex; gap: 16px; align-items: flex-start; }
+    .hp-diagram { flex: 0 0 228px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+    .hp-row { display: flex; gap: 6px; justify-content: center; width: 100%; }
+    .hp-part {
+      flex: 1; min-height: 58px; border-radius: 10px; border: 2px solid rgba(255,255,255,0.14);
+      background: rgba(255,255,255,0.05); padding: 7px 4px 6px; text-align: center;
+      display: flex; flex-direction: column; justify-content: center; gap: 1px;
+    }
+    .hp-part.hp-head { flex: 0 0 96px; min-height: 68px; border-radius: 50%; }
+    .hp-part.hp-torso { flex: 1.5; }
+    .hp-part.hp-leg { min-height: 70px; }
+    .hp-name { font-size: 12px; font-weight: 700; color: #f0f4f8; }
+    .hp-cond { font-size: 10.5px; font-weight: 600; }
+    .hp-worn { font-size: 10px; color: #9eb0c0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .hp-part.hp-ok { background: rgba(46,204,113,0.16); border-color: #2ecc71; }
+    .hp-part.hp-ok .hp-cond { color: #7ef2a6; }
+    .hp-part.hp-scratch { background: rgba(247,209,23,0.14); border-color: #f7d117; }
+    .hp-part.hp-scratch .hp-cond { color: #f7d117; }
+    .hp-part.hp-hurt { background: rgba(230,126,34,0.18); border-color: #e67e22; }
+    .hp-part.hp-hurt .hp-cond { color: #f5b041; }
+    .hp-part.hp-bleeding { background: rgba(231,76,60,0.22); border-color: #e74c3c; }
+    .hp-part.hp-bleeding .hp-cond { color: #ff8a80; }
+    .hp-part.hp-bandaged { background: rgba(149,165,166,0.16); border-color: #95a5a6; }
+    .hp-part.hp-bandaged .hp-cond { color: #cfd8dc; }
+    .hp-bars { flex: 1; min-width: 0; }
+    .hp-bars .bar-lbl { width: 68px; white-space: nowrap; }
+    .hp-bars .bar-val { width: 52px; }
+    .hp-section { font-size: 12px; font-weight: 700; color: #f7d37a; margin: 2px 0 8px; }
+    .hp-knox { border: 1px solid rgba(231,76,60,0.6); background: rgba(231,76,60,0.14); }
+    @media (max-width: 560px) {
+      .hp-wrap { flex-direction: column; }
+      .hp-diagram { flex: none; width: 100%; max-width: 260px; margin: 0 auto; }
+      .hp-bars { width: 100%; }
+    }
+
     #labels { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 10; }
     #zombie-dots { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 11; }
     .z-dot {
