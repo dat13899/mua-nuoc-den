@@ -70,7 +70,7 @@ check('main3d: renderCreateKit gộp bộ chung UNIVERSAL_START + đồ riêng n
   && main3d.includes('kitItemsText(UNIVERSAL_START)') && main3d.includes('kitItemsText(occ.start)')
   && main3d.includes("import { grantStarterKit, UNIVERSAL_START,"), '');
 check('main3d: renderCreationUI gọi renderCreateKit + showCreateDetail',
-  main3d.includes('  renderCreateKit();\n  showCreateDetail(createDetailKind, createDetailId);'), '');
+  main3d.includes('  renderCreateKit();\n  renderAppearancePicker();\n  showCreateDetail(createDetailKind, createDetailId);'), '');
 
 // --- 5. main3d: điểm cân bằng trực quan + khóa nút -------------------------
 check('main3d: điểm âm thì disable nút Bắt đầu (Enter vẫn bị toast chặn)',
