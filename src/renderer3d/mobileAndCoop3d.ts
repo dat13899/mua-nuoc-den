@@ -82,6 +82,12 @@ export function initMobileTouch3D(callbacks: {
   onInteract: () => void;
   onVehicle: () => void;
   onMolotov: () => void;
+  /** UI đợt 6 — nút CHẠY (giữ): giữ thì chạy như Shift, nhả thì thôi. */
+  onRunHold: (held: boolean) => void;
+  /** UI đợt 6 — nút LÉN: bấm 1 lần toggle như Ctrl. */
+  onSneakToggle: () => void;
+  /** UI đợt 6 — nút XÔ: bấm 1 lần = đòn xô như Space. */
+  onShove: () => void;
 }): void {
   const isTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
   const wrap = document.getElementById('mobile-touch');
@@ -126,4 +132,17 @@ export function initMobileTouch3D(callbacks: {
   document.getElementById('tbtn-e')?.addEventListener('pointerdown', (e) => { e.preventDefault(); callbacks.onInteract(); });
   document.getElementById('tbtn-v')?.addEventListener('pointerdown', (e) => { e.preventDefault(); callbacks.onVehicle(); });
   document.getElementById('tbtn-g')?.addEventListener('pointerdown', (e) => { e.preventDefault(); callbacks.onMolotov(); });
+  // UI đợt 6 — CHẠY / LÉN / XÔ (xem index.html #mobile-touch): CHẠY là
+  // nút giữ — pointerup/cancel/leave đều nhả để không kẹt trạng thái
+  // chạy khi ngón tay trượt ra ngoài nút; LÉN/XÔ bấm 1 lần là xong.
+  const runBtn = document.getElementById('tbtn-run');
+  if (runBtn) {
+    runBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); callbacks.onRunHold(true); });
+    const releaseRun = (e: PointerEvent): void => { e.preventDefault(); callbacks.onRunHold(false); };
+    runBtn.addEventListener('pointerup', releaseRun);
+    runBtn.addEventListener('pointercancel', releaseRun);
+    runBtn.addEventListener('pointerleave', releaseRun);
+  }
+  document.getElementById('tbtn-sneak')?.addEventListener('pointerdown', (e) => { e.preventDefault(); callbacks.onSneakToggle(); });
+  document.getElementById('tbtn-shove')?.addEventListener('pointerdown', (e) => { e.preventDefault(); callbacks.onShove(); });
 }

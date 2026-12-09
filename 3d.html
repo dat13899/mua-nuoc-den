@@ -601,6 +601,9 @@
     .touch-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; pointer-events: auto; }
     .tbtn { width: 56px; height: 56px; border-radius: 50%; font-size: 11.5px; font-weight: 700; background: rgba(16,22,30,0.68); border: 2px solid rgba(247,211,122,0.65); color: #f7d37a; }
     .tbtn.red { background: rgba(192,57,43,0.78); border-color: #ff9f95; color: #fff; }
+    /* UI đợt 6 — nút CHẠY/LÉN đang bật (giữ chạy / đang lén): tô vàng
+       đặc như nút tốc độ thời gian đang chọn, nhìn là biết trạng thái. */
+    .tbtn.active { background: rgba(247,211,122,0.92); border-color: #f7d37a; color: #1a1a1a; }
 
     /* UI đợt 2 — mobile HUD polish (joystick): joystick nghỉ chồng lên góc
        trái hàng nút bottom. #hud-bot trên mobile là lưới 3 cột × 3 hàng
@@ -617,6 +620,15 @@
        ≈ 46px): mép trên cách đáy ~218px, nâng đáy lên 226px. */
     @media (max-width: 640px) {
       #mobile-touch { padding-bottom: 226px; }
+    }
+
+    /* UI đợt 6 — cụm nút cảm ứng thành 2 cột × 4 hàng (thêm CHẠY/LÉN/XÔ,
+       cao ~251px, mọc lên trên vì align-items: flex-end nên đáy vẫn
+       chừa 226px trên hàng hotbar). Màn ngắn (xoay ngang) xếp 4 cột ×
+       2 hàng + nút nhỏ lại để cụm không leo cao che HUD trên. */
+    @media (max-height: 500px) {
+      .touch-acts { grid-template-columns: repeat(4, 1fr); }
+      .tbtn { width: 48px; height: 48px; font-size: 11px; }
     }
 
     /* Debug panel (?debug=1 only — built by main3d.ts, never in normal play) */
@@ -1178,6 +1190,9 @@
       <button class="tbtn" id="tbtn-e">MỞ/LỤC</button>
       <button class="tbtn" id="tbtn-v">LÊN XE</button>
       <button class="tbtn" id="tbtn-g">TÚI</button>
+      <button class="tbtn" id="tbtn-run">CHẠY</button>
+      <button class="tbtn" id="tbtn-sneak">LÉN</button>
+      <button class="tbtn" id="tbtn-shove">XÔ</button>
     </div>
   </div>
 

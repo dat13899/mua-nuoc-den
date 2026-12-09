@@ -120,6 +120,7 @@ export const AUTOTEST_NAMES = [
   'invpolish',
   'timespeed',
   'saveload',
+  'mobilerun',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -199,6 +200,8 @@ export interface AutotestHost {
   readonly gamePhase: 'menu' | 'create' | 'playing';
   readonly drivingVehicle: Vehicle3D | null;
   sneaking: boolean;
+  /** UI đợt 6 — nút cảm ứng CHẠY đang giữ (autotest `mobilerun` đọc). */
+  readonly touchRunHeld: boolean;
   /** UI đợt 5 — tốc độ thời gian (0 = tạm dừng, 1/2/3 = 1×/2×/3×):
    *  autotest `timespeed` đọc/ghi để kiểm cổng pause + hệ số đồng hồ. */
   timeSpeed: TimeSpeed;
@@ -3643,8 +3646,96 @@ export class Autotest3D {
       return atOk(`lưu 2 ô riêng (ô 1 "${name1}" ngày 1, ô 2 "Người Chơi Ô Hai" ngày 7); màn Load 3 hàng đủ tên/ngày/"Trống"; tải ô 2 đúng nhân vật; xóa ô 2: Hủy giữ lại, OK xóa thật; chơi mới đè ô 1: Hủy giữ save, OK bắt đầu mới + save ô 1 cũ bị xóa`);
     } finally {
       wipe();
+    }  }
+  /** UI đợt 6 — nút cảm ứng CHẠY / LÉN / XÔ kiểu Zomboid: CHẠY giữ thì
+   *  chạy như Shift (đo quãng đường thật), LÉN toggle như Ctrl + nút
+   *  sáng, XÔ bấm 1 lần như Space (tốn 5 thể lực). Đo theo FRAME như
+   *  `timespeed` (dt kẹp 0,05s/frame nên quãng đường/10 frame ổn định
+   *  ở mọi FPS, tỉ lệ chạy/đi ≈ 13/7,8). */
+  async autotestMobilerun(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const wrap = document.getElementById('mobile-touch')!;
+    const prevDisplay = wrap.style.display;
+    const runBtn = (): HTMLButtonElement | null => document.getElementById('tbtn-run') as HTMLButtonElement | null;
+    const sneakBtn = (): HTMLButtonElement | null => document.getElementById('tbtn-sneak') as HTMLButtonElement | null;
+    const shoveBtn = (): HTMLButtonElement | null => document.getElementById('tbtn-shove') as HTMLButtonElement | null;
+    const press = (el: HTMLElement, type: string): void => { el.dispatchEvent(new PointerEvent(type, { pointerId: 1, bubbles: true })); };
+    const restore = (): void => {
+      debugFlags.freezeTime = false;
+      debugFlags.god = true;
+      h.keys.delete('KeyW');
+      if (runBtn()) press(runBtn()!, 'pointerup');
+      if (h.sneaking) h.toggleSneak();
+      wrap.style.display = prevDisplay;
+      h.closeAllModals();
+    };
+    const fail = (msg: string): AutotestOutcome => { restore(); return atFail(msg); };
+    debugFlags.freezeTime = true;
+    // Driver desktop không có touch nên #mobile-touch đang display:none
+    // — ép hiện để bấm nút thật qua DOM (trạng thái hiện thật trên máy
+    // cảm ứng kiểm riêng bằng eye-check mobile hasTouch: true).
+    wrap.style.display = 'flex';
+    h.closeAllModals();
+    // 0) Đủ 3 nút trong cụm cảm ứng.
+    if (!runBtn() || !sneakBtn() || !shoveBtn()) return fail('thiếu nút CHẠY/LÉN/XÔ trong #mobile-touch');
+    if (runBtn()!.textContent !== 'CHẠY' || sneakBtn()!.textContent !== 'LÉN' || shoveBtn()!.textContent !== 'XÔ') {
+      return fail(`nhãn nút sai: ${runBtn()!.textContent}/${sneakBtn()!.textContent}/${shoveBtn()!.textContent} (mong CHẠY/LÉN/XÔ)`);
     }
-  }
+    // 1) CHẠY giữ → cờ bật + nút sáng; nhả → cờ tắt.
+    press(runBtn()!, 'pointerdown');
+    await this.autotestFrames(2);
+    if (!h.touchRunHeld) return fail('giữ nút CHẠY mà touchRunHeld không bật');
+    h.syncHud();
+    if (!runBtn()!.classList.contains('active')) return fail('đang giữ CHẠY mà nút không sáng (.active)');
+    press(runBtn()!, 'pointerup');
+    await this.autotestFrames(2);
+    if (h.touchRunHeld) return fail('nhả nút CHẠY mà touchRunHeld vẫn bật');
+    // 2) Tốc độ chạy (giữ nút) nhanh hơn hẳn đi thường (phím W) — đo
+    // quãng đường/10 frame từ cùng 1 điểm, cùng hướng, trên bãi cỏ
+    // Phố Cổ cho thoáng (đi ~7,8 m/s, chạy ~13 m/s, tỉ lệ ≈ 1,67).
+    await this.autotestTeleport('pho-co', -18, -22, 'bãi cỏ Phố Cổ');
+    h.sneaking = false;
+    h.state.stamina = 100;
+    h.keys.add('KeyW');
+    const p0 = { x: this.sim.player.x, z: this.sim.player.z };
+    await this.autotestFrames(10);
+    const dWalk = Math.hypot(this.sim.player.x - p0.x, this.sim.player.z - p0.z);
+    this.sim.player.x = p0.x; this.sim.player.z = p0.z;
+    this.h.playerGroup.position.set(p0.x, 0, p0.z);
+    h.state.stamina = 100;
+    press(runBtn()!, 'pointerdown');
+    await this.autotestFrames(2);
+    const q0 = { x: this.sim.player.x, z: this.sim.player.z };
+    await this.autotestFrames(10);
+    const dRun = Math.hypot(this.sim.player.x - q0.x, this.sim.player.z - q0.z);
+    press(runBtn()!, 'pointerup');
+    h.keys.delete('KeyW');
+    if (dWalk < 1) return fail(`đi thường 10 frame chỉ được ${dWalk.toFixed(2)}m (kẹt tường/chướng ngại?)`);
+    if (dRun < dWalk * 1.3) return fail(`giữ CHẠY không nhanh hơn hẳn đi thường (đi ${dWalk.toFixed(2)}m/10 frame, chạy ${dRun.toFixed(2)}m/10 frame, mong tỉ lệ ≥ 1,3)`);
+    // 3) LÉN bấm 1 lần vào lén + nút sáng, bấm nữa hết lén + nút tắt.
+    h.sneaking = false;
+    h.syncHud();
+    press(sneakBtn()!, 'pointerdown');
+    await this.autotestFrames(2);
+    if (!h.sneaking) return fail('bấm LÉN mà không vào trạng thái lén');
+    h.syncHud();
+    if (!sneakBtn()!.classList.contains('active')) return fail('đang lén mà nút LÉN không sáng (.active)');
+    press(sneakBtn()!, 'pointerdown');
+    await this.autotestFrames(2);
+    if (h.sneaking) return fail('bấm LÉN lần nữa mà không hết lén');
+    // 4) XÔ bấm 1 lần = đòn xô như Space (tốn 5 thể lực, cd đánh bật).
+    // God mode hồi thể lực về max MỖI FRAME (main3d animate) nên phải
+    // tắt god trong lúc đo, bật lại ngay sau (theo mẫu test cửa/zombie
+    // ở autotestDoorBlock); restore() cũng bật lại god trên mọi đường về.
+    debugFlags.god = false;
+    h.state.stamina = 100;
+    await this.autotestFrames(3);
+    press(shoveBtn()!, 'pointerdown');
+    await this.autotestFrames(2);
+    if (h.state.stamina > 97) return fail(`bấm XÔ mà thể lực không giảm (vẫn ${h.state.stamina}, mong ~95 sau khi tốn 5)`);
+    debugFlags.god = true;
+    restore();
+    return atOk(`giữ CHẠY chạy ${dRun.toFixed(2)}m/10 frame (đi thường ${dWalk.toFixed(2)}m, tỉ lệ ${(dRun / dWalk).toFixed(2)}×); LÉN toggle + nút sáng/tắt đúng; XÔ tốn 5 thể lực như Space`);  }
 
   /** Pillar A1: rig khớp + zombie 3 phần + lén lút [Ctrl] (toggle).
    *  Dùng đúng hàm thật: toggleSneak, moveSpeed3d, zombieAi.step,
@@ -5238,6 +5329,7 @@ export class Autotest3D {
     invpolish: () => this.autotestInvpolish(),
     timespeed: () => this.autotestTimespeed(),
     saveload: () => this.autotestSaveload(),
+    mobilerun: () => this.autotestMobilerun(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);

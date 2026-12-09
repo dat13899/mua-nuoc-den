@@ -2312,7 +2312,7 @@ const zombieSimHost: ZombieSimHost = {
       keys.has('KeyW') || keys.has('KeyA') || keys.has('KeyS') || keys.has('KeyD') ||
       keys.has('ArrowUp') || keys.has('ArrowDown') || keys.has('ArrowLeft') || keys.has('ArrowRight') ||
       touchMoveX !== 0 || touchMoveZ !== 0);
-    return { moving, running: moving && !sneaking && keys.has('ShiftLeft') && state.stamina > 4 };
+    return { moving, running: moving && !sneaking && (keys.has('ShiftLeft') || touchRunHeld) && state.stamina > 4 };
   },
 };
 const zombieSim = new ZombieSim3D(zombieSimHost);
@@ -2348,6 +2348,8 @@ let activeLootTarget: { key: string; title: string; lootKind: string; bIdx?: num
 let invLootTarget: { key: string; title: string; lootKind: string; bIdx?: number; fIdx?: number } | null = null;
 let drivingVehicle: Vehicle3D | null = null;
 let touchMoveX = 0, touchMoveZ = 0;
+/** UI đợt 6 — nút cảm ứng CHẠY đang giữ (giữ thì chạy như Shift). */
+let touchRunHeld = false;
 
 // --- Placed generators, per zone (loop3-gen-vanish) ------------------------
 // Plain-data store (see generator3d.ts): the live THREE generators in
@@ -9890,6 +9892,10 @@ function syncHud(): void {
   hudClock.classList.toggle('tet', gd.tet);
   // UI đợt 5 — nút tốc độ thời gian: nút đang chọn sáng (mặc định 1×).
   for (const b of timeSpeedBtns) b.classList.toggle('active', Number(b.dataset.speed) === timeSpeed);
+  // UI đợt 6 — nút cảm ứng CHẠY/LÉN tô trạng thái (giữ chạy / đang lén),
+  // cùng mẫu nút tốc độ thời gian ngay trên (syncHud chạy 0,3s/lần).
+  document.getElementById('tbtn-run')?.classList.toggle('active', touchRunHeld);
+  document.getElementById('tbtn-sneak')?.classList.toggle('active', sneaking);
   // loop7-seasonal: toast Tết 1 lần khi sang ngày 45 (đầu tuần Tết)
   // / ngày 48 (Mùng 1). Đặt ở syncHud vì nó chạy mỗi khung hình
   // nên bắt được MỌI đường tăng ngày (đi bộ, ngủ, nấu, hái lượm,
@@ -11264,6 +11270,12 @@ initMobileTouch3D({
   onInteract: () => tryInteractE(),
   onVehicle: () => toggleVehicle(),
   onMolotov: () => openInventoryModal(),
+  // UI đợt 6 — CHẠY (giữ) / LÉN (toggle) / XÔ (bấm 1 lần): nối vào đúng
+  // hàm thật của PC (Shift / toggleSneak / combat.attack(true)) nên
+  // logic chạy/lén/xô không đổi, chỉ thêm đường bấm cảm ứng.
+  onRunHold: (held) => { touchRunHeld = held; syncHud(); },
+  onSneakToggle: () => { toggleSneak(); syncHud(); },
+  onShove: () => combat.attack(true),
 });
 
 // --- Main 60 FPS Loop -------------------------------------------------------
@@ -11657,7 +11669,7 @@ function animate(): void {
       if (keys.has('KeyS') || keys.has('ArrowDown')) mz += 1;
       if (keys.has('KeyA') || keys.has('ArrowLeft')) mx -= 1;
       if (keys.has('KeyD') || keys.has('ArrowRight')) mx += 1;
-      const sprinting = keys.has('ShiftLeft') && state.stamina > 4 && (mx !== 0 || mz !== 0);
+      const sprinting = (keys.has('ShiftLeft') || touchRunHeld) && state.stamina > 4 && (mx !== 0 || mz !== 0);
       // Pillar A1: Shift chạy thì tự đứng dậy khỏi lén lút.
       if (sprinting && sneaking) { sneaking = false; showToast('🚶 Đứng dậy chạy!'); syncHud(); }
       if (sprinting) state.stamina = Math.max(0, state.stamina - dt * (state.traits.includes('runner') ? 11 : 17));
@@ -12186,6 +12198,8 @@ const autotestHost: AutotestHost = {
   get drivingVehicle() { return drivingVehicle; },
   get sneaking() { return sneaking; },
   set sneaking(v) { sneaking = v; },
+  /** UI đợt 6 — nút cảm ứng CHẠY đang giữ (autotest `mobilerun` đọc). */
+  get touchRunHeld() { return touchRunHeld; },
   /** UI đợt 5 — tốc độ thời gian (autotest `timespeed` đọc/ghi). */
   get timeSpeed() { return timeSpeed; },
   set timeSpeed(v) { timeSpeed = clampTimeSpeed(v); },

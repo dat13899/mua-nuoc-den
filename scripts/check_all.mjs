@@ -770,8 +770,17 @@ console.log('\n=== check_saveload3d.mjs ===');
 const saveload3d = spawnSync(process.execPath, ['scripts/check_saveload3d.mjs'], { stdio: 'inherit' });
 if (saveload3d.status !== 0) {
   failed = true;
-  console.log(`!! check_saveload3d.mjs FAILED (exit ${saveload3d.status})`);
-}
+  console.log(`!! check_saveload3d.mjs FAILED (exit ${saveload3d.status})`);}
+// UI đợt 6 — nút CHẠY / LÉN / XÔ trên mobile kiểu Zomboid: mobile
+// không có Shift/Ctrl/Space nên chạy/lén/xô không bấm được — thêm 3
+// nút cảm ứng vào cụm #mobile-touch, nối vào đúng hàm thật của PC
+// (sprint như Shift, toggleSneak, combat.attack(true)).
+// Fail-on-old: FAILS on master f22c521 (no tbtn-run/tbtn-sneak/tbtn-shove).
+console.log('\n=== check_mobilerun3d.mjs ===');
+const mobilerun3d = spawnSync(process.execPath, ['scripts/check_mobilerun3d.mjs'], { stdio: 'inherit' });
+if (mobilerun3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_mobilerun3d.mjs FAILED (exit ${mobilerun3d.status})`);}
 // Moodles kiểu Zomboid (UI đợt 1): ô vuông icon-only 32px, màu theo
 // mức độ (xanh lá tốt / xanh dương thông tin / vàng cảnh báo / đỏ
 // nguy hiểm), ô nặng xếp trước, tooltip title (hover) + #moodle-tip

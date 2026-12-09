@@ -93,8 +93,7 @@ check('autotest hudclock: kiểm ngày 50 (dòng Tết dài nhất) vừa 1 dòn
 check('autotest hudclock: kiểm #hud-env dài cắt "…" 1 dòng (scrollWidth/scrollHeight)',
   autoSrc.includes('scrollWidth') && autoSrc.includes('scrollHeight'), '');
 check('wiring: check_all đăng ký check_hudclock3d.mjs', checkAll.includes('check_hudclock3d.mjs'), 'not registered');
-check('wiring: check_autotest3d pin 54 test (hudclock là test thứ 41)',
-  checkAutotest.includes('length === 54') && checkAutotest.includes("'hudclock'"), '');
-
+check('wiring: check_autotest3d pin 55 test (hudclock là test thứ 41)',
+  checkAutotest.includes('length === 55') && checkAutotest.includes("'hudclock'"), '');
 console.log(`\nhudclock3d: ${total - fail}/${total} checks passed, ${fail} failed`);
 if (fail > 0) process.exit(1);
