@@ -200,7 +200,7 @@ check('tooltip: itemTipContext truyền ammoInMag/magSize/jammed',
 check('tooltip: itemtip3d render "Đạn trong băng: X/Y" + cảnh báo kẹt',
   itemtip.includes('Đạn trong băng: ${w.ammoInMag}/${w.magSize}') && itemtip.includes('Đang kẹt, bấm [R] để gỡ kẹt'), '');
 check('hint: ONBOARD_HINTS.gun nhắc [R] nạp đạn',
-  readFileSync('src/renderer3d/onboard3d.ts', 'utf8').includes('Hết đạn trong băng thì bấm [R] để nạp đạn'), '');
+  readFileSync('src/renderer3d/onboard3d.ts', 'utf8').includes('hết đạn/kẹt thì bấm [R]'), '');
 
 // --- 12. Wiring: combat3d dùng băng đạn -------------------------------------
 check('combat: import jamChancePerShot từ reload3d',
