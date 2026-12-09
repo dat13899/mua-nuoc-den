@@ -124,9 +124,9 @@ check('main3d: import xpfb3d (guard + gộp + khung hình + text + lifetime)',
   main3d.includes("isXpFloatSkill, pushXpFloat, xpFloatFrame, xpFloatText, XPFB_LIFETIME_MS")
   && main3d.includes("from './xpfb3d';"), '');
 check('addXp: chỉ melee/aiming mới gọi showXpFloat, level-up vẫn toast như cũ',
-  addXp.includes('if (isXpFloatSkill(key)) showXpFloat(key, amt);')
+  addXp.includes('if (isXpFloatSkill(key)) showXpFloat(key, scaled);')
   && addXp.includes("if (msg) { playLootChime(); showToast(msg); }")
-  && addXp.includes('grantSkillXp(deep, key, amt)'), '');
+  && addXp.includes('grantSkillXp(deep, key, scaled)'), '');
 check('addXp: không toast XP từng lần hạ (chỉ toast message lên cấp)',
   (addXp.match(/showToast\(/g) ?? []).length === 1, '');
 check('combat: số XP không đổi — chém 14 (xô 4), bắn trúng 16',

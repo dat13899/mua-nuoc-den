@@ -107,8 +107,8 @@ check('save3d: SaveCtx có host appearance', save3d.includes('appearance?: Appea
 check('main3d: đăng ký fragment sau invpolish (cuối danh sách)',
   main3d.indexOf('registerInvpolishSave();') < main3d.indexOf('registerAppearanceSave();'), '');
 check('check_save3d: EXPECTED_IDS/KEYS kết thúc bằng onboard',
-  checkSave.includes("'hotbar', 'invpolish', 'craftfilter', 'playtime', 'appearance', 'onboard', 'panic', 'reload']")
-  && checkSave.includes("'hotbar', 'favorites', 'favRecipes', 'playtimeSec', 'appearance', 'hintsShown', 'panic', 'gunMags']"), '');
+  checkSave.includes("'hotbar', 'invpolish', 'craftfilter', 'playtime', 'appearance', 'onboard', 'panic', 'reload', 'moodstats']")
+  && checkSave.includes("'hotbar', 'favorites', 'favRecipes', 'playtimeSec', 'appearance', 'hintsShown', 'panic', 'gunMags', 'moodstats']"), '');
 
 // --- 5. Wiring main3d: vật liệu gốc + áp màu + vũ khí lưng ---------------
 check('main3d: giữ tham chiếu vật liệu gốc playerBaseMats (skin/shirt/pants/hair)',
