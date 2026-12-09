@@ -39,7 +39,7 @@ const checkAutotest = readFileSync('scripts/check_autotest3d.mjs', 'utf8');
 const cleanup = section(main3d, 'function cleanupEmptiedContainer', 'function takeLootItemFrom');
 const takeOne = section(main3d, 'function takeLootItemFrom', 'function takeAllLootFrom');
 const takeAll = section(main3d, 'function takeAllLootFrom', 'function storeItemIntoContainer');
-const store = section(main3d, 'function storeItemIntoContainer', 'function takeAllFromInvPane');
+const store = section(main3d, 'function storeItemIntoContainer', 'function takeLootItemQtyFrom');
 const renderLoot = section(main3d, 'function renderLootModal', 'function openBarterModal');
 
 // --- 1. Hàm chung cleanupEmptiedContainer ----------------------------------
@@ -83,7 +83,7 @@ check('store: xác đã dọn thì từ chối (không còn xác trong corpses)'
 check('store: thùng đã mở thì từ chối (guard crate.opened)',
   store.includes('crate.opened'), '');
 check('store: tủ trong nhà vẫn cất được (removeItem + gộp vào cache)',
-  store.includes('removeItem(id, 1)') && store.includes('containerLootCache.set(invLootTarget.key, items)'), '');
+  store.includes('removeItem(id, qty)') && store.includes('containerLootCache.set(invLootTarget.key, items)'), '');
 check('store: cất không stamp ngày lục (không đánh dấu đã lục sai)',
   !store.includes('stampContainerLooted'), '');
 

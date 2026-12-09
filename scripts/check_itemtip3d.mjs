@@ -127,7 +127,8 @@ check('wiring: pane trái [I] (playerRowHtml)',
 check('wiring: pane phải [I] (container)',
   main3d.includes('data-row-idx="${idx}" data-itemtip="${st.id}" data-tipqty="${st.qty}"'), '');
 check('wiring: modal loot [E]',
-  main3d.includes('data-itemtip="${st.id}" data-tipqty="${st.qty}"><div><b>${d.name} ×${st.qty}</b><small>${d.desc}</small></div><button class="sm-btn ok" data-take='), '');
+  main3d.includes('data-itemtip="${st.id}" data-tipqty="${st.qty}"><div><b>${d.name} ×${st.qty}')
+  && main3d.includes('<small>${d.desc} · ${(d.weight * st.qty).toFixed(1)} kg</small></div><button class="sm-btn ok" data-take='), '');
 check('wiring: modal barter (2 phía)',
   main3d.includes('data-itemtip="${st.id}" data-tipqty="${st.qty}"><div><b>${d.name} ×${st.qty}</b><small>${d.desc} · Giá ${barterValueOf(st.id)}'), '');
 check('wiring: modal trader kho + phía trả',

@@ -130,8 +130,8 @@ check('main3d: double-click 2 chiều (túi cất / container lấy)',
 // UI đợt 3 — menu chuột phải kiểu Zomboid: canvas (world) + delegation
 // trên cả 3 list (túi/loot); menu chỉ gọi lại nút cũ qua click giả,
 // không viết logic hành động mới (xem check_ctxmenu3d.mjs).
-check('main3d: menu chuột phải (canvas world + delegation 3 list túi/loot)',
-  (main3d.match(/addEventListener\('contextmenu'/g) || []).length === 2
+check('main3d: menu chuột phải (canvas world + delegation 3 list túi/loot + hotbar)',
+  (main3d.match(/addEventListener\('contextmenu'/g) || []).length === 3
   && main3d.includes("for (const listId of ['inv-list', 'inv2-loot-list', 'loot-list'])"), '');
 check('main3d: hàng túi giữ nguyên nút hành động cũ',
   main3d.includes("data-use=\"${st.id}\"") && main3d.includes("data-drop=\"${st.id}\"")
