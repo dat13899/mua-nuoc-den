@@ -114,7 +114,7 @@ check('sfx: exports setSfxVolume/setSfxMuted/getSfxVolume/isSfxMuted',
 check('sfx: 1 master gain duy nhất, nối ra destination 1 lần',
   count(sfxSrc, 'sfxMaster = c.createGain()') === 1 && count(sfxSrc, 'sfxMaster.connect(c.destination)') === 1, '');
 check('sfx: cả 8 tiếng cũ đều qua sfxDest (không còn nối thẳng destination)',
-  count(sfxSrc, '.connect(sfxDest(c))') === 8 && count(sfxSrc, '.connect(c.destination)') === 1, `sfxDest=${count(sfxSrc, '.connect(sfxDest(c))')} direct=${count(sfxSrc, '.connect(c.destination)')}`);
+  count(sfxSrc, '.connect(sfxDest(c))') >= 8 && count(sfxSrc, '.connect(c.destination)') === 1, `sfxDest=${count(sfxSrc, '.connect(sfxDest(c))')} direct=${count(sfxSrc, '.connect(c.destination)')}`);
 check('sfx: setSfxVolume kẹp 0..1, mute về 0',
   sfxSrc.includes('sfxVolume = Math.max(0, Math.min(1, v))') && sfxSrc.includes('sfxMaster.gain.value = m ? 0 : sfxVolume'), '');
 check('sfx: volume/mute đổi trước khi có tiếng đầu thì master tạo lười vẫn nhận đúng',
@@ -124,7 +124,7 @@ check('sfx: volume/mute đổi trước khi có tiếng đầu thì master tạo
 check('wiring: main3d import settings3d (load/save/DEFAULT)',
   main3d.includes("import { DEFAULT_SETTINGS, loadSettings, saveSettings, type GameSettings } from './settings3d';"), '');
 check('wiring: main3d import setSfxMuted/setSfxVolume từ sfx3d',
-  main3d.includes('setSfxMuted, setSfxVolume } from \'./sfx3d\''), '');
+  /import \{[^}]*setSfxMuted[^}]*setSfxVolume[^}]*\} from '\.\/sfx3d'/.test(main3d), '');
 check('wiring: settings load 1 lần lúc boot từ localStorage',
   main3d.includes('loadSettings((k) => {') && main3d.includes('localStorage.getItem(k)'), '');
 check('wiring: modalSettings element + trong ALL_MODALS',
@@ -147,9 +147,10 @@ check('wiring: nút Quay lại trong cài đặt dùng closeSettingsBack',
   main3d.includes("document.getElementById('settings-back')!.addEventListener('click', () => closeSettingsBack());"), '');
 check('wiring: nút Khôi phục mặc định (assign DEFAULT + apply + save + render)',
   main3d.includes("Object.assign(settings, DEFAULT_SETTINGS); applySettings(); saveSettingsNow(); renderSettingsModal();"), '');
-check('wiring: renderSettingsModal đồng bộ đủ 6 control (+ nhãn %)',
+check('wiring: renderSettingsModal đồng bộ đủ 8 control (+ nhãn %)',
   main3d.includes('function renderSettingsModal(): void')
   && main3d.includes("getElementById('set-sfx-on')") && main3d.includes("getElementById('set-sfx-volume')")
+  && main3d.includes("getElementById('set-music-on')") && main3d.includes("getElementById('set-ambient-on')")
   && main3d.includes("getElementById('set-mouse-sens')") && main3d.includes("getElementById('set-zoom-speed')")
   && main3d.includes("getElementById('set-show-fps')") && main3d.includes("getElementById('set-show-street')"), '');
 check('wiring: checkbox Bật âm thanh là ngược sfxMuted (tick = có tiếng)',
@@ -170,7 +171,7 @@ check('html: nút Cài đặt trong modal pause (sau Tiếp tục, trước Lưu
   indexHtml.indexOf('id="pause-settings"') > indexHtml.indexOf('id="pause-resume"')
   && indexHtml.indexOf('id="pause-settings"') < indexHtml.indexOf('id="pause-save"'), '');
 check('html: đủ 6 control cài đặt + 2 nút reset/quay lại',
-  ['set-sfx-on', 'set-sfx-volume', 'set-mouse-sens', 'set-zoom-speed', 'set-show-fps', 'set-show-street', 'settings-reset', 'settings-back'].every((id) => indexHtml.includes(`id="${id}"`)), '');
+  ['set-sfx-on', 'set-sfx-volume', 'set-music-on', 'set-ambient-on', 'set-mouse-sens', 'set-zoom-speed', 'set-show-fps', 'set-show-street', 'settings-reset', 'settings-back'].every((id) => indexHtml.includes(`id="${id}"`)), '');
 check('html: range âm lượng 0..100, nhạy/zoom 50..200',
   indexHtml.includes('id="set-sfx-volume" min="0" max="100"') && indexHtml.includes('id="set-mouse-sens" min="50" max="200"')
   && indexHtml.includes('id="set-zoom-speed" min="50" max="200"'), '');
@@ -195,8 +196,8 @@ check('autotest: settings kiểm lưu localStorage + ẩn/hiện + reset + Esc v
   autoSrc.includes("localStorage.getItem('hanoi_2026_3d_settings_v1')")
   && autoSrc.includes("document.getElementById('settings-reset')!.click()")
   && autoSrc.includes("code: 'Escape'"), '');
-check('wiring: check_autotest3d pin 67 test (settings là test thứ 47)',
-  checkAutotest.includes('length === 67') && checkAutotest.includes("'settings'"), '');check('wiring: check_all đăng ký check_settings3d',  checkAll.includes("console.log('\\n=== check_settings3d.mjs ===');")  && checkAll.includes("spawnSync(process.execPath, ['scripts/check_settings3d.mjs']"), '');
+check('wiring: check_autotest3d pin 68 test (settings là test thứ 47)',
+  checkAutotest.includes('length === 68') && checkAutotest.includes("'settings'"), '');check('wiring: check_all đăng ký check_settings3d',  checkAll.includes("console.log('\\n=== check_settings3d.mjs ===');")  && checkAll.includes("spawnSync(process.execPath, ['scripts/check_settings3d.mjs']"), '');
 
 console.log(`\nsettings3d: ${total} checks, ${fail} failures`);
 process.exit(fail ? 1 : 0);

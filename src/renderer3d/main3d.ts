@@ -224,7 +224,8 @@ import {
   type PlaytimeSaveHost,
 } from './playtime3d';
 import { Coop3DManager, initMobileTouch3D } from './mobileAndCoop3d';
-import { playBark, playCluck, playGunshot, playHitThud, playHurt, playLootChime, playMeleeSwing, playMeow, setSfxMuted, setSfxVolume } from './sfx3d';
+import { ambienceState, playBark, playCluck, playGunshot, playHitThud, playHurt, playLootChime, playMeleeSwing, playMeow, setAmbientEnabled, setMusicEnabled, setSfxMuted, setSfxVolume, tickAmbience } from './sfx3d';
+import { AMBIENCE3D } from './ambience3d';
 import { NOISE_RADIUS_3D, ZAI, ZombieAi3D, segmentCrossesBlocked, type AiEvent, type AiWorld } from './zombieAi3d';
 import { createSpatialIndex, type SpatialIndex } from './spatial3d';
 import {
@@ -1200,6 +1201,10 @@ function saveSettingsNow(): void {
 function applySettings(): void {
   setSfxMuted(settings.sfxMuted);
   setSfxVolume(settings.sfxVolume / 100);
+  // UI đợt 9 — nhạc/ambient qua gain riêng (vẫn dưới master gain
+  // chung nên mute/volume chung tắt là cả hai im theo).
+  setMusicEnabled(settings.musicOn);
+  setAmbientEnabled(settings.ambientOn);
   const fpsLine = document.getElementById('hud-fps-line')!;
   if (fpsLine) fpsLine.style.display = settings.showFps ? '' : 'none';
   hudStreet.style.display = settings.showStreet ? '' : 'none';
@@ -1339,6 +1344,9 @@ function renderSettingsModal(): void {
   const vol = document.getElementById('set-sfx-volume') as HTMLInputElement;
   vol.value = String(settings.sfxVolume);
   document.getElementById('set-sfx-volume-val')!.textContent = `${settings.sfxVolume}%`;
+  // UI đợt 9 — nhạc nền + ambient (mặc định bật cả hai).
+  (document.getElementById('set-music-on') as HTMLInputElement).checked = settings.musicOn;
+  (document.getElementById('set-ambient-on') as HTMLInputElement).checked = settings.ambientOn;
   const sens = document.getElementById('set-mouse-sens') as HTMLInputElement;
   sens.value = String(settings.mouseSens);
   document.getElementById('set-mouse-sens-val')!.textContent = `${settings.mouseSens}%`;
@@ -11342,6 +11350,9 @@ document.getElementById('pause-menu')!.addEventListener('click', () => {
 // lưu localStorage (range dùng 'input' để phản hồi trực tiếp khi kéo).
 document.getElementById('set-sfx-on')!.addEventListener('change', (e) => { settings.sfxMuted = !(e.target as HTMLInputElement).checked; applySettings(); saveSettingsNow(); });
 document.getElementById('set-sfx-volume')!.addEventListener('input', (e) => { settings.sfxVolume = Number((e.target as HTMLInputElement).value); document.getElementById('set-sfx-volume-val')!.textContent = `${settings.sfxVolume}%`; applySettings(); saveSettingsNow(); });
+// UI đợt 9 — bật/tắt nhạc nền + ambient: đổi là áp dụng ngay + lưu localStorage.
+document.getElementById('set-music-on')!.addEventListener('change', (e) => { settings.musicOn = (e.target as HTMLInputElement).checked; applySettings(); saveSettingsNow(); });
+document.getElementById('set-ambient-on')!.addEventListener('change', (e) => { settings.ambientOn = (e.target as HTMLInputElement).checked; applySettings(); saveSettingsNow(); });
 document.getElementById('set-mouse-sens')!.addEventListener('input', (e) => { settings.mouseSens = Number((e.target as HTMLInputElement).value); document.getElementById('set-mouse-sens-val')!.textContent = `${settings.mouseSens}%`; saveSettingsNow(); });
 document.getElementById('set-zoom-speed')!.addEventListener('input', (e) => { settings.zoomSpeed = Number((e.target as HTMLInputElement).value); document.getElementById('set-zoom-speed-val')!.textContent = `${settings.zoomSpeed}%`; saveSettingsNow(); });
 document.getElementById('set-show-fps')!.addEventListener('change', (e) => { settings.showFps = (e.target as HTMLInputElement).checked; applySettings(); saveSettingsNow(); });
@@ -11882,12 +11893,34 @@ function runHourlyTick(prevAbsMin: number, curHr: number): void {
   runHourlyCallbacks(buildHourlyCtx(prevAbsMin, curHr));
 }
 
+/** UI đợt 9 — mốc tick nhạc/ambient gần nhất (ms tường). Tick theo
+ *  đồng hồ tường (≥500ms), KHÔNG tích lũy dt: dt clamp 0,05 nên ở
+ *  máy chậm/headless 1fps thì 0,5s tích lũy phải mất ~10s tường
+ *  mới đủ 1 tick, nhạc/ambient cập nhật quá chậm. */
+let lastAmbienceTickMs = 0;
 function animate(): void {
   requestAnimationFrame(animate);
   aiFrameNo++;
   const dt = Math.min(0.05, clock.getDelta());
   const elapsed = clock.elapsedTime;
   if (cityResult) cityResult.waterUniforms.uTime.value = elapsed;
+
+  // UI đợt 9 — nhạc nền + ambient: tick 2 lần/giây theo đồng hồ
+  // tường, kể cả ở menu (nhạc vẫn chạy); ambient chỉ khi đang chơi.
+  // Khoảng cách zombie gần nhất lấy từ nearestLiveZombieWithin đã
+  // có sẵn (không quét lại mảng) để tiếng rên to dần khi zombie
+  // lại gần.
+  const nowMs = performance.now();
+  if (nowMs - lastAmbienceTickMs >= 500) {
+    lastAmbienceTickMs = nowMs;
+    const zb = gamePhase === 'playing' ? nearestLiveZombieWithin(AMBIENCE3D.groanRadiusM) : null;
+    tickAmbience({
+      inGame: gamePhase === 'playing',
+      raining: fxMgr.raining,
+      storm: stormWillHappen(state.day),
+      nearestZombieM: zb ? Math.hypot(zb.x - player.x, zb.z - player.z) : Infinity,
+    });
+  }
 
   if (gamePhase !== 'playing') {
     // Scenic rotating F4map preview of Hồ Hoàng Cầu behind the Main Menu!
@@ -12867,6 +12900,8 @@ const autotestHost: AutotestHost = {
   appearanceColors: () => ({ skin: playerBaseMats.skin.color.getHex(), hair: playerBaseMats.hair.color.getHex(), shirt: playerBaseMats.shirt.color.getHex(), pants: playerBaseMats.pants.color.getHex() }),
   backWeaponId: () => backWeaponIdNow(),
   backWeaponMeshCount: () => playerBackWeapon.children.length,
+  /** UI đợt 9 — ambience: trạng thái engine nhạc/ambient (test hook). */
+  ambience: () => ambienceState(),
   keys,
   get med3d() { return med3d; },
   get deep() { return deep; },

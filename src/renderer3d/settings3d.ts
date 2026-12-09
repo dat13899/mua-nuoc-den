@@ -10,6 +10,10 @@ export interface GameSettings {
   sfxMuted: boolean;
   /** Âm lượng hiệu ứng 0..100 (%). */
   sfxVolume: number;
+  /** UI đợt 9 — bật nhạc nền procedural (mặc định bật). */
+  musicOn: boolean;
+  /** UI đợt 9 — bật ambient mưa/gió/zombie rên (mặc định bật). */
+  ambientOn: boolean;
   /** Độ nhạy xoay camera bằng kéo chuột phải 50..200 (%). */
   mouseSens: number;
   /** Tốc độ zoom bằng con lăn 50..200 (%). */
@@ -29,6 +33,8 @@ export const SETTINGS_KEY = 'hanoi_2026_3d_settings_v1';
 export const DEFAULT_SETTINGS: GameSettings = {
   sfxMuted: false,
   sfxVolume: 80,
+  musicOn: true,
+  ambientOn: true,
   mouseSens: 100,
   zoomSpeed: 100,
   showFps: true,
@@ -54,6 +60,8 @@ export function sanitizeSettings(raw: unknown): GameSettings {
   return {
     sfxMuted: asBool(o.sfxMuted, DEFAULT_SETTINGS.sfxMuted),
     sfxVolume: asClampedInt(o.sfxVolume, 0, 100, DEFAULT_SETTINGS.sfxVolume),
+    musicOn: asBool(o.musicOn, DEFAULT_SETTINGS.musicOn),
+    ambientOn: asBool(o.ambientOn, DEFAULT_SETTINGS.ambientOn),
     mouseSens: asClampedInt(o.mouseSens, 50, 200, DEFAULT_SETTINGS.mouseSens),
     zoomSpeed: asClampedInt(o.zoomSpeed, 50, 200, DEFAULT_SETTINGS.zoomSpeed),
     showFps: asBool(o.showFps, DEFAULT_SETTINGS.showFps),

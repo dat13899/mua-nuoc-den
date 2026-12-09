@@ -57,6 +57,7 @@ import type { MapMark3D } from './mapmark3d';
 import { MAPMARK3D } from './mapmark3d';
 import type { SaveSlotMeta } from './saveload3d';
 import type { ToastLevel, ToastLogEntry } from './toastlog3d';
+import type { AmbienceState } from './sfx3d';
 
 // Autotest trong game (loop-autotest) — bộ tự kiểm chạy bằng đúng các
 // hàm thật của game qua ?debug=1&autotest=<tên|all>.
@@ -140,6 +141,7 @@ export const AUTOTEST_NAMES = [
   'charlook',
   'petchips',
   'overload',
+  'ambience',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -274,6 +276,8 @@ export interface AutotestHost {
   appearanceColors(): Appearance;
   backWeaponId(): string | null;
   backWeaponMeshCount(): number;
+  /** UI đợt 9 — ambience: trạng thái engine nhạc/ambient (test hook). */
+  ambience(): AmbienceState;
   keys: Set<string>;
   med3d: Medical3DState;
   deep: DeepSurvivalState;
@@ -2836,6 +2840,87 @@ export class Autotest3D {
     d.hunger = 25; h.syncHud();
     await this.autotestSleep(15000);
     return atOk(`chưa thuần thì #pet-chips ẩn; thuần ${d.name} sau ${feeds} lần cho ăn → chip hiện đúng tên + Đói 100 pet-ok; đói 29 pet-warn, 14 pet-crit, hồi 100 lại pet-ok; bấm chip mở modal chó`);
+  }
+
+  /** UI đợt 9 — nhạc nền + ambient procedural: vào game thì engine
+   *  nhạc/ambient chạy (kiểm bằng state, headless không nghe được
+   *  bằng tai); ép mưa → mức mưa 0,12, trời quang → mưa 0 + gió 0,03;
+   *  spawn zombie gần (~5m) → mức rên > 0, xóa zombie → về 0; tắt
+   *  nhạc/ambient trong Cài đặt thì node dừng + lưu localStorage;
+   *  mute chung thì cả hai im (gain hiệu dụng 0) dù engine vẫn chạy. */
+  async autotestAmbience(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const fail = (msg: string): AutotestOutcome => { h.closeAllModals(); return atFail(msg); };
+    const st = () => h.ambience();
+    const stored = (): Record<string, unknown> => {
+      try { return JSON.parse(localStorage.getItem('hanoi_2026_3d_settings_v1') ?? '{}') as Record<string, unknown>; } catch { return {}; }
+    };
+    const setCheck = (id: string, v: boolean): void => {
+      const el = document.getElementById(id) as HTMLInputElement;
+      el.checked = v;
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    const waitFor = async (cond: () => boolean, ms: number): Promise<boolean> => {
+      const t0 = performance.now();
+      while (!cond() && performance.now() - t0 < ms) await this.autotestSleep(200);
+      return cond();
+    };
+    // Ép thời tiết rồi chờ mức âm: tick giờ có thể đặt lại mưa theo
+    // dự báo nên khẳng định lại thời tiết mỗi vòng lặp.
+    const waitWeather = async (raining: boolean, cond: () => boolean, ms: number): Promise<boolean> => {
+      const t0 = performance.now();
+      while (performance.now() - t0 < ms) {
+        h.debug.debugSetWeather(raining);
+        if (cond()) return true;
+        await this.autotestSleep(200);
+      }
+      return cond();
+    };
+    await this.autotestFreshStart();
+    if (h.gamePhase !== 'playing') return fail('fresh start mà không vào chơi được');
+    // 1) Engine chạy: nhạc + ambient đều bật, node đã start.
+    // Timeout dài (30s): tick đầu tuy chạy ngay frame đầu nhưng
+    // frame headless chậm, fresh start + loadZone mất hàng chục giây.
+    if (!(await waitFor(() => st().musicRunning && st().ambientRunning, 30000))) return fail(`vào game mà engine chưa chạy: ${JSON.stringify(st())}`);
+    if (!st().musicAudible || !st().ambientAudible) return fail(`engine chạy mà gain hiệu dụng 0: ${JSON.stringify(st())}`);
+    // 2) Ép mưa → mức mưa đúng 0,12; trời quang → mưa 0 + gió 0,03.
+    // Timeout 20s: mức mưa/gió chỉ đổi ở tick 2 lần/giây, frame
+    // headless chậm nên 5s có thể chưa đủ 1 tick.
+    if (!(await waitWeather(true, () => st().rain > 0, 20000))) return fail(`ép mưa mà mức mưa vẫn 0: ${JSON.stringify(st())}`);
+    if (Math.abs(st().rain - 0.12) > 0.001) return fail(`mức mưa sai: ${st().rain} (mong 0,12)`);
+    if (!(await waitWeather(false, () => st().rain === 0 && st().wind > 0, 20000))) return fail(`trời quang mà mưa/gió lệch: ${JSON.stringify(st())}`);
+    if (Math.abs(st().wind - 0.03) > 0.001) return fail(`mức gió sai: ${st().wind} (mong 0,03)`);
+    // 3) Spawn zombie gần (~5m) → mức rên > 0; xóa zombie → về 0.
+    h.debug.debugSpawnZombieNear();
+    if (!(await waitFor(() => st().groan > 0, 20000))) return fail(`zombie 5m mà mức rên vẫn 0: ${JSON.stringify(st())}`);
+    h.debug.debugClearZombies();
+    if (!(await waitFor(() => st().groan === 0, 20000))) return fail(`xóa zombie mà mức rên vẫn > 0: ${JSON.stringify(st())}`);
+    // 4) Cài đặt: tắt nhạc → dừng + lưu; tắt ambient → dừng + lưu.
+    document.getElementById('btn-pause')!.click();
+    await this.autotestFrames(2);
+    document.getElementById('pause-settings')!.click();
+    await this.autotestFrames(2);
+    if (document.getElementById('modal-settings')!.style.display !== 'flex') return fail('mở Cài đặt từ pause không được');
+    if (!(document.getElementById('set-music-on') as HTMLInputElement).checked) return fail('mặc định mà checkbox nhạc nền đã tắt');
+    if (!(document.getElementById('set-ambient-on') as HTMLInputElement).checked) return fail('mặc định mà checkbox ambient đã tắt');
+    setCheck('set-music-on', false);
+    if (st().musicRunning || stored().musicOn !== false) return fail(`tắt nhạc mà engine vẫn chạy / không lưu: ${JSON.stringify(st())} ${JSON.stringify(stored())}`);
+    setCheck('set-ambient-on', false);
+    if (st().ambientRunning || stored().ambientOn !== false) return fail(`tắt ambient mà engine vẫn chạy / không lưu: ${JSON.stringify(st())} ${JSON.stringify(stored())}`);
+    // 5) Mute chung: bật lại nhạc/ambient nhưng mute → gain hiệu dụng 0.
+    setCheck('set-music-on', true);
+    setCheck('set-ambient-on', true);
+    setCheck('set-sfx-on', false);
+    if (st().musicAudible || st().ambientAudible) return fail(`mute chung mà nhạc/ambient vẫn audible: ${JSON.stringify(st())}`);
+    if (!st().musicRunning || !st().ambientRunning) return fail(`mute chung mà engine dừng hẳn (mong vẫn chạy, chỉ im): ${JSON.stringify(st())}`);
+    // 6) Khôi phục mặc định → nhạc/ambient bật lại + có tiếng.
+    document.getElementById('settings-reset')!.click();
+    await this.autotestFrames(2);
+    const d = stored();
+    if (d.musicOn !== true || d.ambientOn !== true || d.sfxMuted !== false) return fail(`khôi phục mặc định mà localStorage lệch: ${JSON.stringify(d)}`);
+    if (!(await waitFor(() => st().musicAudible && st().ambientAudible, 5000))) return fail(`khôi phục mặc định mà nhạc/ambient không audible lại: ${JSON.stringify(st())}`);
+    h.closeAllModals();
+    return atOk('vào game engine nhạc/ambient chạy; mưa 0,12 / quang gió 0,03; zombie 5m rên > 0, xóa về 0; tắt nhạc/ambient trong Cài đặt thì dừng + lưu; mute chung thì im nhưng engine vẫn chạy; khôi phục mặc định bật lại');
   }
 
   /** UI đợt 2 — đồng hồ HUD chuẩn Zomboid: thứ + ngày/tháng dương
@@ -6522,6 +6607,7 @@ export class Autotest3D {
     charlook: () => this.autotestCharlook(),
     petchips: () => this.autotestPetchips(),
     overload: () => this.autotestOverload(),
+    ambience: () => this.autotestAmbience(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);

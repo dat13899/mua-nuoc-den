@@ -928,6 +928,17 @@ if (overload3d.status !== 0) {
   failed = true;
   console.log(`!! check_overload3d.mjs FAILED (exit ${overload3d.status})`);
 }
+// Nhạc nền + ambient procedural bằng Web Audio (UI đợt 9 — ambience):
+// pad hợp âm chậm Am–F–Dm–E, noise mưa/gió loop + zombie rên xa theo
+// khoảng cách; 2 gain riêng (music/ambient) dưới master gain chung;
+// 2 mục bật/tắt trong Cài đặt (mặc định bật, lưu localStorage).
+// Fail-on-old: FAILS on master 0db536d (no ambience3d.ts).
+console.log('\n=== check_ambience3d.mjs ===');
+const ambience3d = spawnSync(process.execPath, ['scripts/check_ambience3d.mjs'], { stdio: 'inherit' });
+if (ambience3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_ambience3d.mjs FAILED (exit ${ambience3d.status})`);
+}
 // Chó thuần tha đồ (loop13-dogfetch): Shift+[E] sai chó đi lượm xác
 // chưa lục / thùng chưa mở trong 30m, lấy 1 món nhẹ vừa túi 4 kg,
 // mang về cho người chơi (vào túi nếu vừa, không thì ở lại túi
