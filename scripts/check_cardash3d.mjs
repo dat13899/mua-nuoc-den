@@ -109,6 +109,14 @@ check('main3d: xe đạp ẩn hàng xăng, xe máy/ô tô hiện thanh xăng the
 check('main3d: cảnh báo từ dashWarnings, rỗng thì ẩn dòng',
   main3d.includes('const warns = dashWarnings(v)') && main3d.includes("carDashWarnEl.style.display = 'none'")
   && main3d.includes("carDashWarnEl.textContent = warns.join(' · ')"), '');
+// UI đợt 7 — bỏ moodle xe trùng lặp: dòng tình trạng Thân/Máy/Ắc-quy/
+// Lốp (xe đạp: Khung/Lốp) chuyển sang car-dash, luôn hiện khi lái;
+// sig-cache gồm cả số tình trạng nên hỏng thêm khi lái thì dòng đổi.
+check('main3d: car-dash luôn hiện dòng tình trạng Thân/Máy/Ắc-quy/Lốp (xe đạp: Khung/Lốp)',
+  main3d.includes("carDashCondEl.textContent = cond")
+  && main3d.includes("`Thân ${Math.round(drivingVehicle.body)} · Máy ${Math.round(drivingVehicle.engine)} · Ắc-quy ${Math.round(drivingVehicle.battery)} · Lốp ${Math.round(drivingVehicle.tires)}`")
+  && main3d.includes("`Khung ${Math.round(drivingVehicle.body)} · Lốp ${Math.round(drivingVehicle.tires)}`")
+  && main3d.includes("const sig = `${v.kind}|${v.name}|${kmh}|${fuel}|${cond}|${warns.join(',')}`"), '');
 check('main3d: syncHud gọi renderCarDash (sau renderHotbar)',
   main3d.includes('renderHotbar();\n  // UI đợt 6 — đồng hồ xe khi lái: chỉ hiện khi đang lái, ẩn khi xuống xe.\n  renderCarDash();'), '');
 // syncHud throttle 0,3s nên đồng hồ chỉ cập nhật qua syncHud sẽ giật
@@ -120,13 +128,15 @@ check('main3d: cardash KHÔNG lưu vào save (chỉ hiển thị, như timespeed
   !readFileSync('src/renderer3d/save3d.ts', 'utf8').includes('cardash'), 'cardash in save3d');
 
 // --- 3. HTML: #car-dash + CSS + byte-identical ------------------------------
-check('index.html: #car-dash trong #hud-tr với đủ id con (kmh/tên/xăng/cảnh báo)',
+check('index.html: #car-dash trong #hud-tr với đủ id con (kmh/tên/xăng/cảnh báo/tình trạng)',
   indexHtml.includes('id="car-dash"') && indexHtml.includes('id="car-dash-kmh"')
   && indexHtml.includes('id="car-dash-name"') && indexHtml.includes('id="car-dash-fuelrow"')
   && indexHtml.includes('id="car-dash-fuelbar"') && indexHtml.includes('id="car-dash-fuel"')
-  && indexHtml.includes('id="car-dash-warn"')
+  && indexHtml.includes('id="car-dash-warn"') && indexHtml.includes('id="car-dash-cond"')
   && indexHtml.indexOf('id="car-dash"') > indexHtml.indexOf('id="hud-tr"')
   && indexHtml.indexOf('id="car-dash"') < indexHtml.indexOf('id="hud-bot"'), '');
+check('index.html: CSS .car-dash-cond cho dòng tình trạng',
+  indexHtml.includes('.car-dash-cond'), '');
 check('index.html: mặc định ẩn (display:none), tốc độ + xăng có sẵn trong HTML',
   indexHtml.includes('<div id="car-dash" style="display:none">')
   && indexHtml.includes('<b id="car-dash-kmh">0</b> km/h'), '');

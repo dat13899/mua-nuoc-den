@@ -673,6 +673,7 @@ const carDashFuelRowEl = document.getElementById('car-dash-fuelrow')!;
 const carDashFuelBarEl = document.getElementById('car-dash-fuelbar')!;
 const carDashFuelEl = document.getElementById('car-dash-fuel')!;
 const carDashWarnEl = document.getElementById('car-dash-warn')!;
+const carDashCondEl = document.getElementById('car-dash-cond')!;
 const moodlesEl = document.getElementById('moodles')!;
 // UI đợt 1 — moodles kiểu Zomboid: hover (chuột) dùng title có sẵn
 // trên từng ô; tap (mobile) hiện tooltip riêng #moodle-tip (tap
@@ -4980,9 +4981,12 @@ function useHotbarSlot(slot: number): void {
  *  (drivingVehicle), xuống xe thì ẩn. Tốc độ km/h số thật — xe đạp dùng
  *  bicycleDisplayKmh() đo quãng đường thật (đã có), xe máy/ô tô dùng
  *  motorKmh(speed m/s). Xăng là % còn lại (fuel 0–100); xe đạp không
- *  có xăng nên ẩn hàng xăng. Dòng cảnh báo chỉ hiện khi có bộ phận cần
- *  chú ý (chết máy / xăng thấp / thân / máy / lốp / ắc-quy). Chỉ đụng
- *  DOM khi giá trị đổi (gọi từ syncHud mỗi khung hình vẫn rẻ).
+ *  có xăng nên ẩn hàng xăng. Dòng tình trạng luôn hiện số Thân/Máy/
+ *  Ắc-quy/Lốp (xe đạp: Khung/Lốp) — là nơi duy nhất xem được số này
+ *  khi đang lái kể từ khi bỏ moodle xe trùng lặp (UI đợt 7). Dòng
+ *  cảnh báo chỉ hiện khi có bộ phận cần chú ý (chết máy / xăng thấp
+ *  / thân / máy / lốp / ắc-quy). Chỉ đụng DOM khi giá trị đổi (gọi từ
+ *  syncHud mỗi khung hình vẫn rẻ).
  *  dtSim = thời gian SIM của khung hình (truyền từ animate): xe đạp
  *  đo tốc độ theo thời gian SIM, gọi từ syncHud thì dtSim = 0. */
 let lastCarDashSig = '';
@@ -4995,12 +4999,18 @@ function renderCarDash(dtSim = 0): void {
   const kmh = v.kind === 'bicycle' ? bicycleDisplayKmh(dtSim) : motorKmh(v.speed);
   const fuel = Math.round(v.fuel);
   const warns = dashWarnings(v);
-  const sig = `${v.kind}|${v.name}|${kmh}|${fuel}|${warns.join(',')}`;
+  // Dòng tình trạng (check_vehicles3d pin đúng dạng này): xe đạp chỉ
+  // có khung + lốp, xe máy/ô tô đủ 4 số chính.
+  const cond = v.kind === 'bicycle'
+    ? `Khung ${Math.round(drivingVehicle.body)} · Lốp ${Math.round(drivingVehicle.tires)}`
+    : `Thân ${Math.round(drivingVehicle.body)} · Máy ${Math.round(drivingVehicle.engine)} · Ắc-quy ${Math.round(drivingVehicle.battery)} · Lốp ${Math.round(drivingVehicle.tires)}`;
+  const sig = `${v.kind}|${v.name}|${kmh}|${fuel}|${cond}|${warns.join(',')}`;
   if (sig === lastCarDashSig) return;
   lastCarDashSig = sig;
   carDashEl.style.display = 'block';
   carDashNameEl.textContent = v.name;
   carDashKmhEl.textContent = String(kmh);
+  carDashCondEl.textContent = cond;
   if (v.kind === 'bicycle') {
     carDashFuelRowEl.style.display = 'none';
   } else {

@@ -294,9 +294,11 @@
     .car-dash-fuelbar { flex: 1; }
     #car-dash-fuel { min-width: 34px; text-align: right; color: #d8b25c; font-weight: 700; }
     .car-dash-warn { margin-top: 4px; font-size: 11px; line-height: 1.5; color: #ffb86b; }
+    .car-dash-cond { margin-top: 4px; font-size: 11px; line-height: 1.5; color: #cfd2c8; }
     @media (max-width: 640px) {
       #car-dash-kmh { font-size: 16px; }
       .car-dash-warn { font-size: 10.5px; }
+      .car-dash-cond { font-size: 10.5px; }
     }
     .hud-weather-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-top: 3px; }
     #hud-save { font-size: 11px; color: #9aa39a; white-space: nowrap; }
@@ -903,6 +905,7 @@
       <div id="car-dash" style="display:none">
         <div class="car-dash-top"><span id="car-dash-name">Xe máy</span><span class="car-dash-speed"><b id="car-dash-kmh">0</b> km/h</span></div>
         <div class="car-dash-fuel" id="car-dash-fuelrow"><span class="car-dash-fuel-lbl">⛽ Xăng</span><div class="bar-bg car-dash-fuelbar"><div class="bar-fill" id="car-dash-fuelbar" style="width:100%;background:#d8b25c"></div></div><span id="car-dash-fuel">100%</span></div>
+        <div class="car-dash-cond" id="car-dash-cond"></div>
         <div class="car-dash-warn" id="car-dash-warn" style="display:none"></div>
       </div>
       <div class="bar-row"><span class="bar-lbl">Máu</span><div class="bar-bg"><div class="bar-fill" id="bar-hp" style="width:100%;background:#d64541"></div></div><span class="bar-val" id="val-hp">100</span></div>
