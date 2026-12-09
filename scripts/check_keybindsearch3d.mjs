@@ -150,8 +150,8 @@ check('autotest: test kiểm đóng/mở lại vẫn giữ từ tìm (nhớ theo
 check('check_all: đăng ký check_keybindsearch3d sau check_bartersearch3d',
   checkAll.includes('check_keybindsearch3d.mjs')
   && checkAll.indexOf('check_keybindsearch3d.mjs') > checkAll.indexOf('check_bartersearch3d.mjs'), '');
-check('wiring: check_autotest3d pin 94 test (keybindsearch là test thứ 88)',
-  checkAutotest.includes('length === 94') && checkAutotest.includes("'keybindsearch'"), '');
+check('wiring: check_autotest3d pin 95 test (keybindsearch là test thứ 88)',
+  checkAutotest.includes('length === 95') && checkAutotest.includes("'keybindsearch'"), '');
 
 console.log(`\nkeybindsearch3d: ${total - fail}/${total} checks passed, ${fail} failed`);
 if (fail > 0) process.exit(1);

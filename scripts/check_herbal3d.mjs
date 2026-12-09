@@ -202,7 +202,7 @@ check('wiring: autotest có test herbal (tên + dispatch + method)',
   && autotestSrc.includes('async autotestHerbal()'), '');
 check('wiring: check_content3d pin 204 món / 38 công thức',
   checkContent.includes('204') && checkContent.includes('38'), '');
-check('wiring: check_autotest3d pin 94 test',
-  checkAutotest.includes('length === 94'), '');check('wiring: README 204 món + 38 công thức + mục thuốc thảo dược',
+check('wiring: check_autotest3d pin 95 test',
+  checkAutotest.includes('length === 95'), '');check('wiring: README 204 món + 38 công thức + mục thuốc thảo dược',
   readme.includes('204 món') && readme.includes('38 công thức') && readme.includes('### Thuốc thảo dược 3D'), '');console.log(`\nherbal3d: ${total - fail}/${total} checks passed, ${fail} failed`);
 if (fail > 0) process.exit(1);
