@@ -511,10 +511,10 @@ check('wiring: check_clock3d pin preserve sau blackmarket, trước zombiepop',
 check('wiring: check_save3d pin preserve cuối fragment',
   checkSave.includes("'skillbooks', 'market', 'blackmarket', 'preserve'") || checkSave.includes("'market', 'blackmarket', 'preserve'"), '');
 check('wiring: check_prompt3d có drying-rack 86', checkPrompt.includes("['drying-rack', 86]"), '');
-check('wiring: check_content3d pin 202 món', checkContent.includes('202'), '');
+check('wiring: check_content3d pin 204 món', checkContent.includes('204'), '');
 check('wiring: check_autotest3d pin 30 test', checkAutotest.includes('30'), '');
-check('wiring: README 202 món + 38 công thức + mục phơi khô',
-  readme.includes('202 món') && readme.includes('38 công thức') && readme.includes('phơi khô'), '');
+check('wiring: README 204 món + 38 công thức + mục phơi khô',
+  readme.includes('204 món') && readme.includes('38 công thức') && readme.includes('phơi khô'), '');
 
 console.log(`\npreserve3d: ${total - fail}/${total} checks passed, ${fail} failed`);
 if (fail > 0) process.exit(1);

@@ -268,8 +268,8 @@ check('loot3d keeps the loop1 seed/worm rolls (farming untouched)',
 // --- 10. README documents the new catalog ----------------------------------
 {
   const readme = readFileSync('README.md', 'utf8');
-  check('README: 202 món / 10 nghề / 13 trait / 38 công thức',
-    readme.includes('202 món') && readme.includes('10 nghề') && readme.includes('13 trait') && readme.includes('38 công thức'));
+  check('README: 204 món / 10 nghề / 13 trait / 38 công thức',
+    readme.includes('204 món') && readme.includes('10 nghề') && readme.includes('13 trait') && readme.includes('38 công thức'));
   check('README lists the new occupations + traits',
     readme.includes('Nông dân') && readme.includes('Đầu bếp') && readme.includes('Y tá')
     && readme.includes('Thợ điện') && readme.includes('Dũng cảm') && readme.includes('Dân dã') && readme.includes('Sợ máu'));

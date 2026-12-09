@@ -206,8 +206,8 @@ check('wiring: autotest skillsplit tồn tại + đăng ký AUTOTEST_NAMES + dis
 check('wiring: check_autotest3d có skillsplit + 95 test',
   checkAutotest.includes("'skillsplit'") && checkAutotest.includes('95'), '');
 check('wiring: check_all đăng ký check_skillsplit3d', checkAll.includes('check_skillsplit3d.mjs'), '');
-check('wiring: README đếm 202 món / 85 sách / 10 nghề / 17 kỹ năng',
-  readme.includes('202 món') && readme.includes('85 sách kỹ năng') && readme.includes('10 nghề') && readme.includes('17 kỹ năng'), '');
+check('wiring: README đếm 204 món / 85 sách / 10 nghề / 17 kỹ năng',
+  readme.includes('204 món') && readme.includes('85 sách kỹ năng') && readme.includes('10 nghề') && readme.includes('17 kỹ năng'), '');
 
 console.log(`\nskillsplit3d: ${total - fail}/${total} checks passed, ${fail} failed`);
 if (fail > 0) process.exit(1);
