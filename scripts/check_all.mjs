@@ -299,6 +299,18 @@ if (b2streets.status !== 0) {
   failed = true;
   console.log(`!! check_b2streets3d.mjs FAILED (exit ${b2streets.status})`);
 }
+// Đợt 15 streetprops: cây vỉa hè (900/quận, cap) + xe đỗ (450/quận,
+// cap, chỉ trang trí — không loot/lái) + thùng rác đường phố (+150/
+// quận), vị trí deterministic, không chắn đường/cửa nhà/spawn, +0
+// draw call (cây gộp 2 InstancedMesh có sẵn, xe gộp mesh batched
+// b2-streetprops). Fail-on-old: FAILS on master 94ef586 (no
+// streetTrees/parkedCars).
+console.log('\n=== check_streetprops3d.mjs ===');
+const streetprops3d = spawnSync(process.execPath, ['scripts/check_streetprops3d.mjs'], { stdio: 'inherit' });
+if (streetprops3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_streetprops3d.mjs FAILED (exit ${streetprops3d.status})`);
+}
 // loop12-lights: đèn đường phát sáng thật ban đêm (nón sáng + vệt sáng
 // mặt đường + quầng đầu đèn, batch vào lit mesh — 0 draw call mới, chỉ
 // sáng ban đêm) + vũng nước mưa (gộp vào mesh nước đầu tiên, shader

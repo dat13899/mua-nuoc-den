@@ -203,7 +203,10 @@ for (const zone of ZONES) {
     assert(byKind('bin').length >= 1, `${zone}: big lake present but no bins`);
   }
   assert(byKind('cabinet').length >= 1, `${zone}: no electrical cabinets`);
-  assert(plan.props.length <= 200, `${zone}: ${plan.props.length} street props > cap 200`);
+  // Cap tổng props 300 (nâng từ 200 ở đợt 15 streetprops — có chủ ý:
+  // +150 thùng rác đường phố/quận, tổng 266–284/quận; tất cả vẫn gộp
+  // 1 mesh batched b2-streetprops nên không tăng draw call).
+  assert(plan.props.length <= 300, `${zone}: ${plan.props.length} street props > cap 300`);
   for (const p of sample(plan.props, 60, 39)) {
     assert(!m.insideAnyWater(map, p.x, p.z), `${zone}: ${p.kind} at (${p.x.toFixed(0)}, ${p.z.toFixed(0)}) is in the water`);
     assert(!m.insideAnyBuilding(map, p.x, p.z), `${zone}: ${p.kind} at (${p.x.toFixed(0)}, ${p.z.toFixed(0)}) is inside a building`);

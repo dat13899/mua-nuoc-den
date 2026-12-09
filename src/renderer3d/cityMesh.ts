@@ -14,6 +14,33 @@ import { insideAnyWater } from '../zombies';
 import { computeDoor, type DoorInfo } from '../interior';
 import { roofColorFor, wallColorFor } from '../render';
 import { buildStreetSigns, type StreetSign } from './streetsigns3d';
+import {
+  hexToRgb01,
+  mergeStreetTrees,
+  PARKED_CAR_COLORS,
+  PARKED_CAR_DIMS,
+  PARKED_CAR_MAX,
+  PARKED_CAR_MIN_GAP,
+  PARKED_CAR_MIN_HALF_W,
+  PARKED_CAR_MIN_JUNCTION,
+  PARKED_CAR_OFFSET,
+  PARKED_CAR_SPACING,
+  STREET_BIN_MAX,
+  STREET_BIN_MIN_GAP,
+  STREET_BIN_MIN_JUNCTION,
+  STREET_BIN_OFFSET,
+  STREET_BIN_SPACING,
+  STREET_PROPS_SPAWN_CLEAR,
+  STREET_TREE_CANOPY_COLORS,
+  STREET_TREE_CLEARANCE,
+  STREET_TREE_MAX,
+  STREET_TREE_MIN_GAP,
+  STREET_TREE_MIN_HALF_W,
+  STREET_TREE_MIN_JUNCTION,
+  STREET_TREE_OFFSET,
+  STREET_TREE_SPACING,
+  type ParkedCar,
+} from './streetprops3d';
 
 export interface City3DBuildResult {
   group: THREE.Group;
@@ -239,7 +266,9 @@ export interface CityTreeSpot {
   x: number; z: number;
   scale: number;
   color: number;
-  source: 'park' | 'scatter' | 'lake';
+  /** 'street' = cây vỉa hè dọc lề đường (đợt 15 streetprops); các
+   *  source khác đã có từ trước (park / scatter / lake). */
+  source: 'park' | 'scatter' | 'lake' | 'street';
 }
 
 /** B1 — ban công tầng trên (mặt tiền phố): sàn nhô ra + lan can. */
@@ -457,6 +486,24 @@ class RoadGrid {
     return false;
   }
 
+  /** Đợt 15 streetprops — true khi (x, z) đứng NGOÀI mọi làn đường
+   *  với biên >= margin: khoảng cách tới mọi đoạn đường gần đó trừ
+   *  nửa rộng của đoạn đó >= margin. 3x3 ô đủ vì mọi đoạn có làn
+   *  chứa được điểm đều phải đi qua một trong 9 ô quanh điểm
+   *  (cùng lý luận như nearRoad). Cây vỉa hè cần clearOfRoad >= 0.5m
+   *  để không mọc giữa đường dù là đường cắt ngang gần ngã rẽ. */
+  clearOfRoad(x: number, z: number, margin: number): boolean {
+    const cx = Math.floor(x / this.cell), cy = Math.floor(z / this.cell);
+    for (let gx = cx - 1; gx <= cx + 1; gx++) {
+      for (let gy = cy - 1; gy <= cy + 1; gy++) {
+        for (const s of this.cellSegs(gx, gy)) {
+          if (distToSegment(x, z, s.x1, s.z1, s.x2, s.z2) - s.w / 2 < margin) return false;
+        }
+      }
+    }
+    return true;
+  }
+
   /** True when a road segment passes within d metres. Unlike
    * nearestDist this search is BOUNDED (rings only up to ceil(d/cell))
    * — nearestDist quét vòng mở rộng tới khi gặp đường gần nhất, gọi
@@ -508,7 +555,10 @@ class BuildingGrid {
   }
 }
 
-const CANOPY_COLORS = [0x4a6a3a, 0x3f5f33, 0x55703f, 0x46663a];
+/** Bảng màu tán cây — cây vỉa hè (streetprops3d.ts,
+ *  STREET_TREE_CANOPY_COLORS) phải dùng Y HỆT bảng này
+ *  (check_streetprops3d so sánh trực tiếp). */
+export const CANOPY_COLORS = [0x4a6a3a, 0x3f5f33, 0x55703f, 0x46663a];
 /** Hoa phượng đỏ — chỉ cây ven hồ (B2), KHÔNG lẫn vào CANOPY_COLORS
  *  (cây park/scatter vẫn chỉ xanh). */
 export const PHOENIX_RED = 0xc23b2a;
@@ -902,6 +952,12 @@ export interface StreetDetails {
   railings: StreetRailing[];
   props: StreetProp[];
   roadY: typeof ROAD_Y;
+  /** Đợt 15 streetprops — cây vỉa hè dọc lề đường chính (gộp vào
+   *  details.trees ở buildCity3D, dùng chung 2 InstancedMesh cây). */
+  streetTrees: CityTreeSpot[];
+  /** Đợt 15 streetprops — xe đỗ ven đường (trang trí, không loot/lái),
+   *  render gộp vào mesh batched b2-streetprops. */
+  parkedCars: ParkedCar[];
 }
 
 /**
@@ -972,8 +1028,13 @@ export function planStreetDetails(map: GameMap): StreetDetails {
   }
   const nearJunction = (x: number, z: number, d: number): boolean => {
     const cx = Math.floor(x / jCell), cy = Math.floor(z / jCell);
-    for (let gx = cx - 1; gx <= cx + 1; gx++) {
-      for (let gy = cy - 1; gy <= cy + 1; gy++) {
+    // Quét vòng đủ rộng theo d: 3x3 ô 8m chỉ phủ chắc <= 8m; d = 10m
+    // (xe đỗ, đợt 15 streetprops) cần 5x5 ô — không thì ngã rẽ ở ô
+    // cách 2 bị sót (xe cách ngã rẽ 9,6m vẫn qua). Các caller cũ
+    // (d <= 6) vẫn R = 1 như trước, không đổi hành vi.
+    const R = Math.max(1, Math.ceil(d / jCell));
+    for (let gx = cx - R; gx <= cx + R; gx++) {
+      for (let gy = cy - R; gy <= cy + R; gy++) {
         for (const j of jGrid.get(jKey(gx, gy)) ?? []) {
           if (Math.hypot(j.x - x, j.z - z) < d) return true;
         }
@@ -1362,7 +1423,158 @@ export function planStreetDetails(map: GameMap): StreetDetails {
     props.push({ kind: 'barrier', x: d.x - d.ux * 0.6, z: d.z - d.uz * 0.6, ux: d.ux, uz: d.uz, w: d.w });
   }
 
-  return { junctions, deadEnds, curbs, crosswalks, railings, props, roadY: ROAD_Y };
+  // ---- Đợt 15 streetprops: cây vỉa hè + xe đỗ + thùng rác đường phố ----
+  // Trước đợt này: cây chỉ ở park/hồ/scatter (scatter TRÁNH đường nên
+  // vỉa hè không có cây), ghế/thùng chỉ ở hồ/công viên, không xe đỗ
+  // nào. Đặt props lúc build scene từ hash của dữ liệu map
+  // (deterministic, load lại y hệt), KHÔNG sửa file map JSON gốc.
+  // Cây/xe/thùng đều đứng ngoài làn xe chạy, cách tường nhà (không
+  // chắn cửa ra vào — cửa neo theo mặt tiền nhà) và chừa 20m quanh
+  // tâm nhà để không chắn điểm spawn.
+  const streetTrees: CityTreeSpot[] = [];
+  const parkedCars: ParkedCar[] = [];
+  let spCx = 0, spCz = 0, spCn = 0;
+  for (const b of map.buildings) for (const [px, py] of b.poly) { spCx += px; spCz += py; spCn++; }
+  spCx /= spCn || 1; spCz /= spCn || 1;
+  // Lưới khoảng cách cục bộ cho props mới (tránh đè nhau dọc phố).
+  const spaced = (cell: number): { near: (x: number, z: number, d: number) => boolean; add: (x: number, z: number) => void } => {
+    const m = new Map<number, [number, number][]>();
+    const key = (gx: number, gy: number): number => (gx + 4096) * 8192 + (gy + 4096);
+    return {
+      near(x, z, d) {
+        const gx = Math.floor(x / cell), gy = Math.floor(z / cell);
+        for (let ax = gx - 1; ax <= gx + 1; ax++) for (let ay = gy - 1; ay <= gy + 1; ay++) {
+          for (const [ox, oz] of m.get(key(ax, ay)) ?? []) if (Math.hypot(ox - x, oz - z) < d) return true;
+        }
+        return false;
+      },
+      add(x, z) {
+        const k = key(Math.floor(x / cell), Math.floor(z / cell));
+        const l = m.get(k);
+        if (l) l.push([x, z]); else m.set(k, [[x, z]]);
+      },
+    };
+  };
+  const treeGrid = spaced(10);
+  const carGrid = spaced(12);
+  const binGrid = spaced(8);
+  // Cách tường >= r: mọi điểm mẫu trên vòng bán kính r đều ngoài nhà.
+  // 16 mẫu (mỗi 22,5°): 8 mẫu cũ để lọt góc lõm nhà Phố Cổ (cây
+  // cách tường 1,24m vẫn qua — mẫu thưa, tường chui qua khe giữa
+  // 2 mẫu); 16 mẫu thì khe chỉ còn ~0,03m, tường/vách hẹp < 0,6m
+  // mới lọt được (dữ liệu OSM gần như không có).
+  const clearOfBuildings = (x: number, z: number, r: number, samples: number): boolean => {
+    for (let k = 0; k < samples; k++) {
+      const a = (k * Math.PI * 2) / samples;
+      if (bGrid.insideAny(x + Math.cos(a) * r, z + Math.sin(a) * r)) return false;
+    }
+    return true;
+  };
+  // Đường "chính" có vỉa hè trồng cây/thùng được: không phải lối đi
+  // bộ, không phải đường mòn; service/ngõ hẹp (w < 5) không đủ chỗ
+  // cây + người đi bộ.
+  const isMainRoad = (t: string): boolean =>
+    t === 'primary' || t === 'secondary' || t === 'tertiary' || t === 'residential' ||
+    t === 'unclassified' || t === 'living_street' || t === 'trunk';
+  // Lấy đều theo stride khi ứng viên vượt cap (không lấy dồn theo
+  // thứ tự đường trong JSON — cây/xe rải khắp quận, không dồn 1 góc).
+  const strideTake = <T>(all: T[], max: number): T[] => {
+    if (all.length <= max) return all;
+    const step = all.length / max;
+    const out: T[] = [];
+    for (let i = 0; i < max; i++) out.push(all[Math.floor(i * step)]);
+    return out;
+  };
+  const treeCandidates: CityTreeSpot[] = [];
+  const carCandidates: ParkedCar[] = [];
+  const binCandidates: { x: number; z: number; ux: number; uz: number }[] = [];
+  for (let ri = 0; ri < (map.roads ?? []).length; ri++) {
+    const r = map.roads[ri];
+    if (isPath(r.type)) continue;
+    const main = isMainRoad(r.type);
+    const halfW = Math.max(0.9, (r.w ?? 6) * 0.5);
+    for (let i = 0; i < r.pts.length - 1; i++) {
+      const [ax, az] = r.pts[i]; const [bx, bz] = r.pts[i + 1];
+      const dx = bx - ax, dz = bz - az;
+      const len = Math.hypot(dx, dz);
+      if (len < 8) continue;
+      const ux = dx / len, uz = dz / len;
+      const nx = -uz, nz = ux;
+      // Cây vỉa hè: đường chính w >= 5, mỗi 14m, xen kẽ 2 phía.
+      if (main && halfW >= STREET_TREE_MIN_HALF_W) {
+        const phase = hash01(ri * 131 + i * 17 + 5) * STREET_TREE_SPACING;
+        let side = hash01(ri * 131 + i * 17 + 9) < 0.5 ? 1 : -1;
+        for (let d = phase; d < len; d += STREET_TREE_SPACING) {
+          const cxp = ax + ux * d, czp = az + uz * d;
+          const tx = cxp + nx * side * (halfW + STREET_TREE_OFFSET);
+          const tz = czp + nz * side * (halfW + STREET_TREE_OFFSET);
+          side = -side;
+          if (Math.hypot(tx - spCx, tz - spCz) < STREET_PROPS_SPAWN_CLEAR) continue;
+          if (!onLand(tx, tz)) continue;
+          if (!roadGrid.clearOfRoad(tx, tz, 0.5)) continue;
+          if (nearJunction(tx, tz, STREET_TREE_MIN_JUNCTION)) continue;
+          if (!clearOfBuildings(tx, tz, STREET_TREE_CLEARANCE, 16)) continue;
+          if (treeGrid.near(tx, tz, STREET_TREE_MIN_GAP)) continue;
+          treeGrid.add(tx, tz);
+          const h = hash01(ri * 57 + i * 23 + Math.floor(d));
+          treeCandidates.push({
+            x: tx, z: tz,
+            scale: 0.85 + h * 0.45,
+            color: STREET_TREE_CANOPY_COLORS[Math.floor(h * STREET_TREE_CANOPY_COLORS.length) % STREET_TREE_CANOPY_COLORS.length],
+            source: 'street',
+          });
+        }
+      }
+      // Xe đỗ: đường rộng w >= 6, đoạn >= 25m, mỗi 20m từ 10m vào
+      // đoạn, sát lề (tâm cách tim đường halfW - 1.15m, xe chiếm từ
+      // halfW-2.1 tới halfW-0.2 — giữa đường vẫn trống >= 3.5m mỗi
+      // phía cho xe chạy + người đi), tránh ngã rẽ 10m.
+      if (halfW >= PARKED_CAR_MIN_HALF_W && len >= 25) {
+        const side = hash01(ri * 131 + i * 17 + 13) < 0.5 ? 1 : -1;
+        for (let d = 10; d < len - 5; d += PARKED_CAR_SPACING) {
+          const cxp = ax + ux * d, czp = az + uz * d;
+          const lat = side * (halfW - PARKED_CAR_OFFSET);
+          const px = cxp + nx * lat, pz = czp + nz * lat;
+          if (Math.hypot(px - spCx, pz - spCz) < STREET_PROPS_SPAWN_CLEAR) continue;
+          if (nearJunction(px, pz, PARKED_CAR_MIN_JUNCTION)) continue;
+          if (carGrid.near(px, pz, PARKED_CAR_MIN_GAP)) continue;
+          carGrid.add(px, pz);
+          carCandidates.push({
+            x: px, z: pz,
+            ux: side > 0 ? ux : -ux, uz: side > 0 ? uz : -uz,
+            color: PARKED_CAR_COLORS[Math.floor(hash01(ri * 71 + i * 29 + Math.floor(d)) * PARKED_CAR_COLORS.length) % PARKED_CAR_COLORS.length],
+            halfW, lat,
+          });
+        }
+      }
+      // Thùng rác đường phố: đường chính w >= 3, mỗi 40m, sát bó vỉa.
+      if (main && halfW >= 1.5) {
+        const phase = hash01(ri * 131 + i * 17 + 21) * STREET_BIN_SPACING;
+        let side = hash01(ri * 131 + i * 17 + 27) < 0.5 ? 1 : -1;
+        for (let d = phase; d < len; d += STREET_BIN_SPACING) {
+          const cxp = ax + ux * d, czp = az + uz * d;
+          const bx2 = cxp + nx * side * (halfW + STREET_BIN_OFFSET);
+          const bz2 = czp + nz * side * (halfW + STREET_BIN_OFFSET);
+          side = -side;
+          if (Math.hypot(bx2 - spCx, bz2 - spCz) < STREET_PROPS_SPAWN_CLEAR) continue;
+          if (!onLand(bx2, bz2)) continue;
+          if (!roadGrid.clearOfRoad(bx2, bz2, 0.3)) continue;
+          if (nearJunction(bx2, bz2, STREET_BIN_MIN_JUNCTION)) continue;
+          if (!clearOfBuildings(bx2, bz2, 1.0, 8)) continue;
+          if (binGrid.near(bx2, bz2, STREET_BIN_MIN_GAP)) continue;
+          binGrid.add(bx2, bz2);
+          binCandidates.push({ x: bx2, z: bz2, ux, uz });
+        }
+      }
+    }
+  }
+  for (const t of strideTake(treeCandidates, STREET_TREE_MAX)) streetTrees.push(t);
+  for (const c of strideTake(carCandidates, PARKED_CAR_MAX)) parkedCars.push(c);
+  for (const b of strideTake(binCandidates, STREET_BIN_MAX)) {
+    props.push({ kind: 'bin', x: b.x, z: b.z, ux: b.ux, uz: b.uz, w: 0 });
+  }
+
+  return { junctions, deadEnds, curbs, crosswalks, railings, props, roadY: ROAD_Y, streetTrees, parkedCars };
 }
 
 // --- loop12-lights: vũng nước mưa (plan thuần, không THREE) -------------
@@ -1628,6 +1840,10 @@ export function buildCity3D(map: GameMap, power?: CityPowerOpts): City3DBuildRes
   const details = planCityDetails(map, power);
   // B2 — đường phố / bờ hồ, plan thuần (curb, vạch, lan can, đồ).
   const street = planStreetDetails(map);
+  // Đợt 15 streetprops — gộp cây vỉa hè vào cây của quận: cây mới phải
+  // cách mọi cây park/hồ/scatter >= 6m (dedup trong mergeStreetTrees),
+  // dùng chung 2 InstancedMesh cây ở mục 7 (+0 draw call).
+  details.trees.push(...mergeStreetTrees(details.trees, street.streetTrees));
   // loop12-lights — vũng nước mưa, plan thuần (trên đường/vỉa hè).
   const puddles = planPuddles(map);
 
@@ -2725,6 +2941,28 @@ export function buildCity3D(map: GameMap, power?: CityPowerOpts): City3DBuildRes
       }
       pushVQuad(p.x - px * halfW - p.uz * 0.06, p.z - pz * halfW + p.ux * 0.06, p.x - px * halfW + p.uz * 0.06, p.z - pz * halfW - p.ux * 0.06, 0, 0.55, 0.35, 0.35, 0.35);
       pushVQuad(p.x + px * halfW - p.uz * 0.06, p.z + pz * halfW + p.ux * 0.06, p.x + px * halfW + p.uz * 0.06, p.z + pz * halfW - p.ux * 0.06, 0, 0.55, 0.35, 0.35, 0.35);
+    }
+  }
+  // Đợt 15 streetprops — xe đỗ ven đường (chỉ trang trí, không
+  // loot/lái): kích thước + bảng màu Y HỆT buildCarMesh (xe lái
+  // được, vehicles3d.ts) qua PARKED_CAR_DIMS, vẽ bằng pushPropBox
+  // vào mesh batched b2-streetprops có sẵn (+0 draw call).
+  for (const c of street.parkedCars) {
+    const [cr, cg, cb] = hexToRgb01(c.color);
+    const px = -c.uz, pz = c.ux; // trục ngang xe (vuông góc đầu xe)
+    const at = (along: number, across: number): [number, number] => [c.x + c.ux * along + px * across, c.z + c.uz * along + pz * across];
+    const D = PARKED_CAR_DIMS;
+    pushPropBox(c.x, c.z, c.ux, c.uz, D.bodyL, D.bodyW, D.bodyYBot, D.bodyYTop, cr, cg, cb);
+    const [cabX, cabZ] = at(-D.cabinBack, 0);
+    pushPropBox(cabX, cabZ, c.ux, c.uz, D.cabinL, D.cabinW, D.cabinYBot, D.cabinYTop, 0.15, 0.20, 0.24);
+    pushPropBox(cabX, cabZ, c.ux, c.uz, D.roofL, D.roofW, D.roofYBot, D.roofYTop, cr, cg, cb);
+    for (const [a, s] of [[D.wheelAlong, 1], [D.wheelAlong, -1], [-D.wheelAlong, 1], [-D.wheelAlong, -1]] as const) {
+      const [wx, wz] = at(a, s * D.wheelAcross);
+      pushPropBox(wx, wz, c.ux, c.uz, 0.68, 0.24, D.wheelYBot, D.wheelYTop, 0.10, 0.11, 0.12);
+    }
+    for (const s of [D.headlightAcross, -D.headlightAcross]) {
+      const [hx, hz] = at(D.headlightAlong, s);
+      pushPropBox(hx, hz, c.ux, c.uz, 0.08, 0.32, D.headlightYBot, D.headlightYTop, 1.0, 0.96, 0.72);
     }
   }
   if (streetBuilder.pos.length > 0) {
