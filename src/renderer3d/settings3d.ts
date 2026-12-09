@@ -13,8 +13,15 @@ export interface GameSettings {
   sfxVolume: number;
   /** UI đợt 9 — bật nhạc nền procedural (mặc định bật). */
   musicOn: boolean;
+  /** UI đợt 12 — mixer: âm lượng nhạc nền 0..100 (%), mặc định 100
+   *  (= đúng mức cũ: gain nhạc 0,06). */
+  musicVolume: number;
   /** UI đợt 9 — bật ambient mưa/gió/zombie rên (mặc định bật). */
   ambientOn: boolean;
+  /** UI đợt 12 — mixer: âm lượng ambient 0..100 (%), mặc định 100
+   *  (= đúng mức cũ: gain ambient 1, mưa/gió/rên nhân chung qua
+   *  node ambient). */
+  ambientVolume: number;
   /** Độ nhạy xoay camera bằng kéo chuột phải 50..200 (%). */
   mouseSens: number;
   /** Tốc độ zoom bằng con lăn 50..200 (%). */
@@ -40,7 +47,9 @@ export const DEFAULT_SETTINGS: GameSettings = {
   sfxMuted: false,
   sfxVolume: 80,
   musicOn: true,
+  musicVolume: 100,
   ambientOn: true,
+  ambientVolume: 100,
   mouseSens: 100,
   zoomSpeed: 100,
   showFps: true,
@@ -68,7 +77,9 @@ export function sanitizeSettings(raw: unknown): GameSettings {
     sfxMuted: asBool(o.sfxMuted, DEFAULT_SETTINGS.sfxMuted),
     sfxVolume: asClampedInt(o.sfxVolume, 0, 100, DEFAULT_SETTINGS.sfxVolume),
     musicOn: asBool(o.musicOn, DEFAULT_SETTINGS.musicOn),
+    musicVolume: asClampedInt(o.musicVolume, 0, 100, DEFAULT_SETTINGS.musicVolume),
     ambientOn: asBool(o.ambientOn, DEFAULT_SETTINGS.ambientOn),
+    ambientVolume: asClampedInt(o.ambientVolume, 0, 100, DEFAULT_SETTINGS.ambientVolume),
     mouseSens: asClampedInt(o.mouseSens, 50, 200, DEFAULT_SETTINGS.mouseSens),
     zoomSpeed: asClampedInt(o.zoomSpeed, 50, 200, DEFAULT_SETTINGS.zoomSpeed),
     showFps: asBool(o.showFps, DEFAULT_SETTINGS.showFps),

@@ -67,6 +67,11 @@ export interface AmbienceState {
   /** Gain hiệu dụng > 0 (bật + không mute chung + volume chung > 0). */
   musicAudible: boolean;
   ambientAudible: boolean;
+  /** UI đợt 12 — mixer: gain hiệu dụng của node nhạc/ambient sau khi
+   *  nhân volume riêng (nhạc = 0,06 × musicVolume, ambient =
+   *  ambientVolume); 0 = tắt hoặc volume 0. */
+  musicGain: number;
+  ambientGain: number;
   /** Mức ambient hiện tại (0 = tắt/không có). */
   rain: number;
   wind: number;
@@ -79,6 +84,10 @@ let ambientGainNode: GainNode | null = null;
 let musicFilter: BiquadFilterNode | null = null;
 let musicOn = true;
 let ambientOn = true;
+/** UI đợt 12 — mixer: âm lượng riêng nhạc/ambient 0..1 (mặc định 1 =
+ *  đúng mức cũ; Cài đặt lưu 0..100, chia 100 khi áp). */
+let musicVolume = 1;
+let ambientVolume = 1;
 let ambienceStarted = false;
 let nextChordAt = 0;
 let chordStep = 0;
@@ -88,10 +97,17 @@ let curWind = 0;
 let curGroan = 0;
 let sharedNoise: AudioBuffer | null = null;
 
+/** Gain nhạc hiệu dụng: tắt -> 0, bật -> 0,06 × musicVolume
+ *  (nhạc 50% thì gain thật 0,03). */
+function musicTargetGain(): number { return musicOn ? AMBIENCE3D.musicGain * musicVolume : 0; }
+/** Gain ambient hiệu dụng: tắt -> 0, bật -> ambientVolume; mưa/gió/
+ *  rên đi qua node này nên nhân chung theo ambientVolume. */
+function ambientTargetGain(): number { return ambientOn ? ambientVolume : 0; }
+
 function musicDest(c: AudioContext): GainNode {
   if (!musicGainNode) {
     musicGainNode = c.createGain();
-    musicGainNode.gain.value = musicOn ? AMBIENCE3D.musicGain : 0;
+    musicGainNode.gain.value = musicTargetGain();
     musicFilter = c.createBiquadFilter();
     musicFilter.type = 'lowpass';
     musicFilter.frequency.value = 650;
@@ -103,7 +119,7 @@ function musicDest(c: AudioContext): GainNode {
 function ambientDest(c: AudioContext): GainNode {
   if (!ambientGainNode) {
     ambientGainNode = c.createGain();
-    ambientGainNode.gain.value = ambientOn ? 1 : 0;
+    ambientGainNode.gain.value = ambientTargetGain();
     ambientGainNode.connect(sfxDest(c));
   }
   return ambientGainNode;
@@ -112,17 +128,31 @@ function ambientDest(c: AudioContext): GainNode {
  *  lịch hợp âm dừng để không tốn osc). */
 export function setMusicEnabled(on: boolean): void {
   musicOn = on;
-  if (musicGainNode && ctx) musicGainNode.gain.setTargetAtTime(on ? AMBIENCE3D.musicGain : 0, ctx.currentTime, 0.3);
+  if (musicGainNode && ctx) musicGainNode.gain.setTargetAtTime(musicTargetGain(), ctx.currentTime, 0.3);
   if (!on) nextChordAt = 0;
 }
 export function isMusicEnabled(): boolean { return musicOn; }
+/** Âm lượng nhạc nền 0..1 (UI cài đặt truyền volume % / 100) —
+ *  đổi là áp ngay vào gain node, kể cả khi chưa phát tiếng nào. */
+export function setMusicVolume(v: number): void {
+  musicVolume = Math.max(0, Math.min(1, v));
+  if (musicGainNode && ctx) musicGainNode.gain.setTargetAtTime(musicTargetGain(), ctx.currentTime, 0.3);
+}
+export function getMusicVolume(): number { return musicVolume; }
 /** Bật/tắt ambient mưa/gió/rên (mặc định bật). */
 export function setAmbientEnabled(on: boolean): void {
   ambientOn = on;
-  if (ambientGainNode && ctx) ambientGainNode.gain.setTargetAtTime(on ? 1 : 0, ctx.currentTime, 0.3);
+  if (ambientGainNode && ctx) ambientGainNode.gain.setTargetAtTime(ambientTargetGain(), ctx.currentTime, 0.3);
   if (!on) { curRain = 0; curWind = 0; curGroan = 0; }
 }
 export function isAmbientEnabled(): boolean { return ambientOn; }
+/** Âm lượng ambient 0..1 (UI cài đặt truyền volume % / 100) —
+ *  mưa/gió/rên đi qua gain node ambient nên nhân chung theo mức này. */
+export function setAmbientVolume(v: number): void {
+  ambientVolume = Math.max(0, Math.min(1, v));
+  if (ambientGainNode && ctx) ambientGainNode.gain.setTargetAtTime(ambientTargetGain(), ctx.currentTime, 0.3);
+}
+export function getAmbientVolume(): number { return ambientVolume; }
 
 function noiseBuffer(c: AudioContext): AudioBuffer {
   if (!sharedNoise) {
@@ -202,8 +232,8 @@ export function tickAmbience(env: AmbienceEnv): void {
   if (!c) return;
   if (!ambienceStarted) startAmbience(c);
   const now = c.currentTime;
-  if (musicGainNode) musicGainNode.gain.setTargetAtTime(musicOn ? AMBIENCE3D.musicGain : 0, now, 0.3);
-  if (ambientGainNode) ambientGainNode.gain.setTargetAtTime(ambientOn ? 1 : 0, now, 0.3);
+  if (musicGainNode) musicGainNode.gain.setTargetAtTime(musicTargetGain(), now, 0.3);
+  if (ambientGainNode) ambientGainNode.gain.setTargetAtTime(ambientTargetGain(), now, 0.3);
   // Nhạc: lên lịch trước 2s để không hụt hợp âm khi frame chậm.
   if (musicOn) {
     while (nextChordAt < now + 2) {
@@ -238,8 +268,10 @@ export function ambienceState(): AmbienceState {
     ambientOn,
     musicRunning: ambienceStarted && musicOn,
     ambientRunning: ambienceStarted && ambientOn,
-    musicAudible: ambienceStarted && musicOn && audible,
-    ambientAudible: ambienceStarted && ambientOn && audible,
+    musicAudible: ambienceStarted && musicOn && musicVolume > 0 && audible,
+    ambientAudible: ambienceStarted && ambientOn && ambientVolume > 0 && audible,
+    musicGain: musicTargetGain(),
+    ambientGain: ambientTargetGain(),
     rain: curRain,
     wind: curWind,
     groan: curGroan,

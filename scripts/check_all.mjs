@@ -1483,5 +1483,16 @@ if (pausesave3d.status !== 0) {
   failed = true;
   console.log(`!! check_pausesave3d.mjs FAILED (exit ${pausesave3d.status})`);
 }
+// Mixer âm thanh kiểu Zomboid (UI đợt 12): thanh trượt riêng cho
+// nhạc nền (0,06 × musicVolume) + ambient (mưa/gió/rên nhân chung
+// qua gain node ambient) trong Cài đặt, áp ngay + lưu GameSettings,
+// không động save game; hàng trượt mờ 0,45 khi checkbox tắt.
+// Fail-on-old: FAILS on master 870c62d (no musicVolume).
+console.log('\n=== check_mixer3d.mjs ===');
+const mixer3d = spawnSync(process.execPath, ['scripts/check_mixer3d.mjs'], { stdio: 'inherit' });
+if (mixer3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_mixer3d.mjs FAILED (exit ${mixer3d.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);
