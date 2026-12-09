@@ -1560,5 +1560,18 @@ if (hudenv3d.status !== 0) {
   failed = true;
   console.log(`!! check_hudenv3d.mjs FAILED (exit ${hudenv3d.status})`);
 }
+// Tìm kiếm + sắp xếp modal barter NPC kiểu Zomboid (UI đợt 13):
+// mỗi phía (túi của bạn / đồ NPC) có ô tìm kiếm + dropdown Sắp xếp
+// riêng, tái dùng INV_SORTS + comparator của loot đợt 10 và
+// inv2Match — cùng mẫu trader đợt 12; sort chỉ đổi hiển thị,
+// inv.stacks / bs.stock gốc giữ nguyên; nhớ theo phiên, không lưu
+// save, không bump v5.
+// Fail-on-old: FAILS on master c0f0d84 (no #barter-search-player).
+console.log('\n=== check_bartersearch3d.mjs ===');
+const bartersearch3d = spawnSync(process.execPath, ['scripts/check_bartersearch3d.mjs'], { stdio: 'inherit' });
+if (bartersearch3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_bartersearch3d.mjs FAILED (exit ${bartersearch3d.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);
