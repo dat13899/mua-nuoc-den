@@ -190,6 +190,15 @@
       .hint-line { display: none; }
     }
 
+    /* UI đợt 2 — mobile HUD polish kiểu Zomboid */
+    /* Nút "Cần huyết thanh" trong panel [H] gãy 2 dòng: .inv-row là flex,
+       nút bị co lại khi text dài. Giữ nguyên 1 dòng (cả nút tiêm) — text
+       bên trái co lại thay vì nút gãy. */
+    .hp-knox .sm-btn { white-space: nowrap; flex-shrink: 0; }
+    /* Joystick: xem @media (max-width: 640px) sau khối #mobile-touch —
+       rule override PHẢI đứng sau rule gốc (cùng specificity ID, rule
+       sau thắng), để ở đây sẽ bị padding gốc 104px đè lại. */
+
     /* Floating interaction prompt & toasts */
     #interact-prompt {
       position: fixed; bottom: 96px; left: 50%; transform: translateX(-50%);
@@ -405,6 +414,18 @@
     .touch-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; pointer-events: auto; }
     .tbtn { width: 56px; height: 56px; border-radius: 50%; font-size: 11.5px; font-weight: 700; background: rgba(16,22,30,0.68); border: 2px solid rgba(247,211,122,0.65); color: #f7d37a; }
     .tbtn.red { background: rgba(192,57,43,0.78); border-color: #ff9f95; color: #fff; }
+
+    /* UI đợt 2 — mobile HUD polish (joystick): joystick nghỉ chồng lên góc
+       trái hàng nút bottom. #hud-bot trên mobile là lưới 3 cột × 3 hàng
+       (9 nút × 34px + gap + padding ≈ 122px) + bottom 10px → mép trên
+       cách đáy ~132px, trong khi vùng cảm ứng chỉ chừa 104px. Nâng đáy
+       vùng cảm ứng lên 140px để joystick + cụm nút cảm ứng phải nằm hẳn
+       trên hàng nút. Chỉ dời vùng nghỉ — hành vi joystick lúc kéo không
+       đổi. Rule này PHẢI đứng sau rule gốc #mobile-touch (cùng
+       specificity, rule sau thắng). */
+    @media (max-width: 640px) {
+      #mobile-touch { padding-bottom: 140px; }
+    }
 
     /* Debug panel (?debug=1 only — built by main3d.ts, never in normal play) */
     #debug-panel {
