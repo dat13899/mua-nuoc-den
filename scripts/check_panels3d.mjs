@@ -100,8 +100,8 @@ check('autotest: có test panels (NAMES + dispatch + method)',
 check('autotest: panels kiểm panel nhân vật + màn chết + cài đặt từ menu',
   autoSrc.includes("document.getElementById('skills-char')") && autoSrc.includes("document.getElementById('go-stats')")
   && autoSrc.includes("document.getElementById('menu-settings')"), '');
-check('wiring: check_autotest3d pin 52 test (panels là test thứ 49)',
-  checkAutotest.includes('length === 52') && checkAutotest.includes("'panels'"), '');
+check('wiring: check_autotest3d pin 53 test (panels là test thứ 49)',
+  checkAutotest.includes('length === 53') && checkAutotest.includes("'panels'"), '');
 check('wiring: check_all đăng ký check_panels3d sau check_craftsearch3d',
   checkAll.indexOf('check_panels3d.mjs') > checkAll.indexOf('check_craftsearch3d.mjs'), '');
 

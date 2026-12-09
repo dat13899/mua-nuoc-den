@@ -254,6 +254,29 @@ export function bandageWorstBleedingWound(
   return bandageWound(s, open[0].id, clean);
 }
 
+/** UI đợt 6 — khử trùng 1 vết thương bằng bông cồn: bật cờ
+ *  `disinfected` để nhịp sau lành nhanh ×1,5 (MED3D.disinfectHealMult,
+ *  đã có trong tickMedical3d). Trả null khi vết không có hoặc đã
+ *  khử trùng rồi (không tốn cồn vô ích). */
+export function disinfectWound(
+  s: Medical3DState,
+  woundId: number,
+): Wound3D | null {
+  const w = s.wounds.find((x) => x.id === woundId);
+  if (!w || w.disinfected) return null;
+  w.disinfected = true;
+  return w;
+}
+
+/** Khử trùng vết thương chưa khử trùng nặng nhất (cắn > rách > trầy)
+ *  — dùng khi bấm "Dùng" bông cồn trong túi (không cần chọn vết). */
+export function disinfectWorstWound(s: Medical3DState): Wound3D | null {
+  const open = s.wounds.filter((w) => !w.disinfected);
+  if (open.length === 0) return null;
+  open.sort((a, b) => MED3D.bleedPerHour[b.type] - MED3D.bleedPerHour[a.type]);
+  return disinfectWound(s, open[0].id);
+}
+
 /** Tháo băng 1 vết thương (để thay băng bẩn bằng băng sạch). */
 export function removeBandage(s: Medical3DState, woundId: number): Wound3D | null {
   const w = s.wounds.find((x) => x.id === woundId);

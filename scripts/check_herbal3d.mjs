@@ -200,12 +200,12 @@ check('wiring: check_all đăng ký check_herbal3d',
 check('wiring: autotest có test herbal (tên + dispatch + method)',
   autotestSrc.includes("  'herbal',") && autotestSrc.includes('herbal: () => this.autotestHerbal(),')
   && autotestSrc.includes('async autotestHerbal()'), '');
-check('wiring: check_content3d pin 153 món / 38 công thức',
-  checkContent.includes('153') && checkContent.includes('38'), '');
-check('wiring: check_autotest3d pin 52 test',
-  checkAutotest.includes('length === 52'), '');
-check('wiring: README 153 món + 38 công thức + mục thuốc thảo dược',
-  readme.includes('153 món') && readme.includes('38 công thức') && readme.includes('### Thuốc thảo dược 3D'), '');
+check('wiring: check_content3d pin 154 món / 38 công thức',
+  checkContent.includes('154') && checkContent.includes('38'), '');
+check('wiring: check_autotest3d pin 53 test',
+  checkAutotest.includes('length === 53'), '');
+check('wiring: README 154 món + 38 công thức + mục thuốc thảo dược',
+  readme.includes('154 món') && readme.includes('38 công thức') && readme.includes('### Thuốc thảo dược 3D'), '');
 
 console.log(`\nherbal3d: ${total - fail}/${total} checks passed, ${fail} failed`);
 if (fail > 0) process.exit(1);

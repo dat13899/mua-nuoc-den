@@ -204,6 +204,8 @@ export function barterUnitValue(id: string, kind: string, weight: number): numbe
     painkillers: 12,
     vitamins: 12,
     bandage: 9,
+    // UI đợt 6 — bông cồn khử trùng: rẻ hơn băng (dùng 1 lần, không cầm máu).
+    alcohol: 8,
     lemongrass: 6,
     // Đồ ăn / nước.
     cooked_food: 15,

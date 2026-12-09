@@ -146,7 +146,7 @@ assert(!supplyDropWillHappen(1), 'no supply drop on day 1 (no heli before day 2)
 
 // --- 5) nội dung thùng: đồ hiếm + huyết thanh ≤ 5% (Monte Carlo) -------------
 {
-  const VALID_IDS = new Set(['ammo9', 'shells', 'canned_food', 'water_bottle', 'antibiotic', 'painkillers', 'battery', 'bandage', 'flashlight', 'coffee', 'knox_serum']);
+  const VALID_IDS = new Set(['ammo9', 'shells', 'canned_food', 'water_bottle', 'antibiotic', 'painkillers', 'battery', 'bandage', 'flashlight', 'coffee', 'knox_serum', 'alcohol']); // UI đợt 6: + bông cồn
   const rnd = mulberry(99);
   const N = 20000;
   let serum = 0, bad = 0, empty = 0;

@@ -750,6 +750,17 @@ if (timespeed3d.status !== 0) {
   failed = true;
   console.log(`!! check_timespeed3d.mjs FAILED (exit ${timespeed3d.status})`);
 }
+// UI đợt 6 — health panel bấm được theo bộ phận + khử trùng vết thương
+// bằng bông cồn: bấm ô bộ phận lọc vết ở đó (bấm lại/Tất cả về đủ),
+// nút Khử trùng chỉ hiện khi vết chưa khử + túi còn cồn, khử trùng
+// bật cờ disinfected (lành nhanh ×1,5 nhờ medical3d đã có).
+// Fail-on-old: FAILS on master f22c521 (no healthinteract3d.ts).
+console.log('\n=== check_healthinteract3d.mjs ===');
+const healthinteract3d = spawnSync(process.execPath, ['scripts/check_healthinteract3d.mjs'], { stdio: 'inherit' });
+if (healthinteract3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_healthinteract3d.mjs FAILED (exit ${healthinteract3d.status})`);
+}
 // Moodles kiểu Zomboid (UI đợt 1): ô vuông icon-only 32px, màu theo
 // mức độ (xanh lá tốt / xanh dương thông tin / vàng cảnh báo / đỏ
 // nguy hiểm), ô nặng xếp trước, tooltip title (hover) + #moodle-tip

@@ -92,10 +92,13 @@ import { CLOTHING3D, clothingSlotOf, clothingWarmBonusC, clothingWetBlock, fresh
 import { hideCraftBlocker, missingItemsBlocker, overweightAddText, rainBarrelBlocker, shortBlocker } from './craftFeedback3d';
 // loop7-seasonal: lịch game (ngày 1 = 1/1/2026) + mùa Hà Nội + Tết.
 import { gameDateForDay, isHumidSeasonDay, isTetDay, seasonLabelForDay, SEASONAL3D, weekdayVi } from './seasonal3d';
-import { absoluteGameMinutes, addWound3d, antibioticsActive, bandageWound, bandageWorstBleedingWound, BODY_PART_NAME3D, cureKnoxWithSerum, deserializeMedical3d, freshMedical3d, isBleeding, isBandageDirty, isWoundInfected, knoxHoursLeft, knoxStage, KNOX_STAGE_NAME, removeBandage, serializeMedical3d, startAntibiotics, tickMedical3d, WOUND_NAME3D, woundSummary, type KnoxStage } from './medical3d';
+import { absoluteGameMinutes, addWound3d, antibioticsActive, bandageWound, bandageWorstBleedingWound, BODY_PART_NAME3D, cureKnoxWithSerum, deserializeMedical3d, disinfectWorstWound, disinfectWound, freshMedical3d, isBleeding, isBandageDirty, isWoundInfected, knoxHoursLeft, knoxStage, KNOX_STAGE_NAME, removeBandage, serializeMedical3d, startAntibiotics, tickMedical3d, WOUND_NAME3D, woundSummary, type KnoxStage } from './medical3d';
 // UI đợt 1 — health panel kiểu Zomboid: sơ đồ cơ thể + thanh trạng thái
 // (pure module, mẫu herbal3d.ts); logic chữa trị vẫn ở medical3d.ts.
 import { HEALTH_BODY_PARTS, healthBarDefs, knoxLine, PART_SEVERITY_CLASS, PART_SEVERITY_LABEL, partSeverity, worstSeverity, woundPartOf, woundPartUnknown, type HealthPartId } from './healthpanel3d';
+// UI đợt 6 — health panel bấm được theo bộ phận + khử trùng vết
+// thương bằng bông cồn (pure module, mẫu healthpanel3d.ts).
+import { canDisinfect, selectionLabel, togglePartSelection, woundsForSelection, type HealthPartSelection } from './healthinteract3d';
 // UI đợt 3 — tooltip món đồ kiểu Zomboid: ráp HTML từ dữ liệu đã có
 // (pure module, mẫu moodles3d.ts); context sống lấy ở main3d.
 import { buildItemTipHtml, type ItemTipInput } from './itemtip3d';
@@ -427,6 +430,10 @@ const ITEMS: Record<string, ItemDef> = {
   // trại/bếp [K] thành chai nước suối sạch.
   dirty_water: { id: 'dirty_water', name: '💧 Nước bẩn', weight: 0.5, kind: 'water', desc: 'Uống sống 50% ngộ độc — đun sôi ở lửa trại/bếp [K] mới an toàn' },
   bandage: { id: 'bandage', name: '🩹 Băng gạc', weight: 0.15, kind: 'med', desc: 'Cầm máu & hồi Máu' },
+  // UI đợt 6 — bông cồn khử trùng vết thương (lành nhanh ×1,5): loot
+  // tủ thuốc nhà dân + thùng tiếp tế, barter được; y tá không khởi
+  // đầu với cồn (chỉ bác sĩ/y tá có băng + kháng sinh sẵn).
+  alcohol: { id: 'alcohol', name: '🧴 Bông cồn', weight: 0.1, kind: 'med', desc: 'Khử trùng vết thương — lành nhanh ×1,5' },
   antibiotic: { id: 'antibiotic', name: '💊 Thuốc kháng sinh', weight: 0.1, kind: 'med', desc: 'Chữa nhiễm trùng vết thương, làm chậm Knox 12h, chữa viêm phổi' },
   plank: { id: 'plank', name: '🪵 Ván gỗ', weight: 1.0, kind: 'mat', desc: 'Đóng ván cửa [B] hoặc xây tường [C]' },
   scrap: { id: 'scrap', name: '🔩 Phế liệu', weight: 0.6, kind: 'mat', desc: 'Chế tạo máy phát điện & nâng cấp vũ khí' },
@@ -4520,6 +4527,15 @@ function useInventoryItem(id: string): void {
       state.bleeding = isBleeding(med3d);
       addXp('medical', 25);
       showToast(`🩹 Đã băng ${WOUND_NAME3D[w.type]} (${BODY_PART_NAME3D[w.part]}) — cầm máu (+${heal} Máu)`);
+    } else if (id === 'alcohol') {
+      // UI đợt 6 — bấm "Dùng" bông cồn trong túi: khử trùng vết chưa
+      // khử trùng nặng nhất (cắn > rách > trầy); không có vết nào
+      // cần khử trùng thì giữ cồn lại (không tốn đồ vô ích).
+      const w = disinfectWorstWound(med3d);
+      if (!w) { showToast('Không có vết thương nào cần khử trùng — giữ bông cồn lại.'); renderInventoryModal(); syncHud(); return; }
+      removeItem(id, 1);
+      addXp('medical', 15);
+      showToast(`🧴 Đã khử trùng ${WOUND_NAME3D[w.type]} (${BODY_PART_NAME3D[w.part]}) — lành nhanh ×1,5`);
     } else if (id === 'painkillers') {
       // loop2-content: thuốc giảm đau — hồi máu + thể lực, không chữa
       // nhiễm trùng/Knox/ngộ độc (như vanilla: chỉ giảm đau).
@@ -5398,6 +5414,15 @@ function doBarterTrade(): void {
   saveGame(true);
 }
 
+/** UI đợt 6 — bộ phận đang chọn trong panel [H] ('all' = xem tất cả
+ *  vết thương). Reset về 'all' mỗi lần MỞ modal (không reset khi
+ *  render lại sau bấm nút chữa, để bộ lọc không mất giữa chừng). */
+let healthSelectedPart: HealthPartSelection = 'all';
+function openHealthModal(): void {
+  if (modalHealth.style.display !== 'flex') healthSelectedPart = 'all';
+  toggleModal(modalHealth, renderHealthModal);
+}
+
 function renderHealthModal(): void {
   // UI đợt 1 — health panel kiểu Zomboid: sơ đồ cơ thể 6 bộ phận +
   // 7 thanh trạng thái + danh sách vết thương (nút chữa vẫn dùng
@@ -5417,7 +5442,9 @@ function renderHealthModal(): void {
     const wornId = def.clothingSlot ? clothingWorn[def.clothingSlot]?.id : undefined;
     const wornName = wornId ? (ITEMS[wornId]?.name ?? wornId) : '';
     const shapeCls = id === 'head' ? ' hp-head' : (id === 'legL' || id === 'legR') ? ' hp-leg' : (id === 'torso' ? ' hp-torso' : '');
-    return `<div class="hp-part ${PART_SEVERITY_CLASS[sev]}${shapeCls}" data-hp-part="${id}">`
+    // UI đợt 6 — ô đang chọn sáng viền vàng (bấm lại để về Tất cả).
+    const selCls = healthSelectedPart === id ? ' hp-selected' : '';
+    return `<div class="hp-part ${PART_SEVERITY_CLASS[sev]}${shapeCls}${selCls}" data-hp-part="${id}">`
       + `<div class="hp-name">${def.name}</div>`
       + `<div class="hp-cond">${PART_SEVERITY_LABEL[sev]}${count > 0 ? ` ×${count}` : ''}</div>`
       + `<div class="hp-worn">${wornName || (id === 'head' ? 'không có vết thương' : ' ')}</div></div>`;
@@ -5435,19 +5462,30 @@ function renderHealthModal(): void {
     + `</div><div class="hp-bars"><div class="hp-section">Trạng thái cơ thể</div>`
     + bars.map((b) => `<div class="bar-row"><span class="bar-lbl">${b.label}</span><div class="bar-bg"><div class="bar-fill" style="width:${b.pct}%;background:${b.color}"></div></div><span class="bar-val">${b.valueText}</span></div>`).join('')
     + `</div></div>`);
-  // Từng vết thương: loại + bộ phận + băng (sạch/bẩn) + nhiễm trùng + % lành.
-  rows.push(`<div class="hp-section" style="margin-top:12px;">Vết thương (${med3d.wounds.length})</div>`);
-  if (med3d.wounds.length === 0) {
-    rows.push(`<div class="inv-row"><div><b>Vết thương</b><small>Không có vết thương nào — da lành lặn.</small></div></div>`);
+  // UI đợt 6 — bấm bộ phận trên sơ đồ thì chỉ xem vết thương ở đó
+  // (bấm lại / bấm "Tất cả" thì về danh sách đầy đủ như cũ); Đầu
+  // không bao giờ có vết thương nên lọc ra danh sách trống.
+  rows.push(`<div style="font-size:11px;color:#9eb0c0;margin-top:2px;">Bấm vào một bộ phận trên sơ đồ để chỉ xem vết thương ở đó.</div>`);
+  const shownWounds = woundsForSelection(med3d.wounds, healthSelectedPart);
+  const woundTitle = healthSelectedPart === 'all'
+    ? `Vết thương (${med3d.wounds.length})`
+    : `Vết thương — ${selectionLabel(healthSelectedPart)} (${shownWounds.length}/${med3d.wounds.length})`;
+  rows.push(`<div class="hp-section" style="margin-top:12px;">${woundTitle}${healthSelectedPart === 'all' ? '' : ' <button class="sm-btn" data-hp-clear>Tất cả</button>'}</div>`);
+  if (shownWounds.length === 0) {
+    rows.push(`<div class="inv-row"><div><b>Vết thương</b><small>${healthSelectedPart === 'all' ? 'Không có vết thương nào — da lành lặn.' : `Không có vết thương ở ${selectionLabel(healthSelectedPart)}.`}</small></div></div>`);
   } else {
-    for (const w of med3d.wounds) {
+    for (const w of shownWounds) {
       const btn = !w.bandaged
         ? (countItem('bandage') > 0 ? `<button class="sm-btn ok" data-bandage-wound="${w.id}">Băng bó</button>` : '<button class="sm-btn" disabled>Hết băng</button>')
         : isBandageDirty(w)
           ? (countItem('bandage') > 0 ? `<button class="sm-btn ok" data-rebandage-wound="${w.id}">Thay băng bẩn</button>` : '<button class="sm-btn" disabled>Hết băng</button>')
           : '';
+      // UI đợt 6 — khử trùng bằng bông cồn (lành nhanh ×1,5): chỉ hiện
+      // khi vết chưa khử trùng VÀ túi còn cồn; hết cồn thì không hiện.
+      const disBtn = canDisinfect(w, countItem('alcohol'))
+        ? `<button class="sm-btn ok" data-disinfect-wound="${w.id}">🧴 Khử trùng</button>` : '';
       const unknownNote = woundPartUnknown(w) ? ' · vị trí không rõ → tính vào Thân' : '';
-      rows.push(`<div class="inv-row"><div><b>${WOUND_NAME3D[w.type]} — ${BODY_PART_NAME3D[woundPartOf(w)]}</b><small>${woundSummary(w)}${unknownNote}</small></div>${btn}</div>`);
+      rows.push(`<div class="inv-row"><div><b>${WOUND_NAME3D[w.type]} — ${BODY_PART_NAME3D[woundPartOf(w)]}</b><small>${woundSummary(w)}${unknownNote}</small></div>${btn}${disBtn}</div>`);
     }
   }
   // Nhiễm Knox: chỉ hiện khi đã nhiễm; ủ bệnh chưa có triệu chứng
@@ -5479,6 +5517,24 @@ function renderHealthModal(): void {
     removeBandage(med3d, id);
     const w = bandageWound(med3d, id);
     if (w) { addXp('medical', 25); showToast('🩹 Đã thay băng bẩn bằng băng sạch'); }
+    renderHealthModal(); syncHud();
+  }));
+  // UI đợt 6 — bấm ô bộ phận để lọc vết thương ở đó (bấm lại = về Tất cả).
+  body.querySelectorAll('[data-hp-part]').forEach((el) => el.addEventListener('click', () => {
+    healthSelectedPart = togglePartSelection(healthSelectedPart, el.getAttribute('data-hp-part') as HealthPartId);
+    renderHealthModal();
+  }));
+  body.querySelector('[data-hp-clear]')?.addEventListener('click', () => {
+    healthSelectedPart = 'all';
+    renderHealthModal();
+  });
+  // UI đợt 6 — khử trùng vết thương bằng bông cồn (tốn 1 cồn, +15 XP
+  // Y tế, lành nhanh ×1,5 nhờ cờ disinfected đã có trong medical3d).
+  body.querySelectorAll('button[data-disinfect-wound]').forEach((b) => b.addEventListener('click', () => {
+    if (countItem('alcohol') <= 0) return showToast('Hết bông cồn!');
+    removeItem('alcohol', 1);
+    const w = disinfectWound(med3d, Number(b.getAttribute('data-disinfect-wound')));
+    if (w) { addXp('medical', 15); showToast(`🧴 Đã khử trùng ${WOUND_NAME3D[w.type]} (${BODY_PART_NAME3D[w.part]}) — lành nhanh ×1,5`); }
     renderHealthModal(); syncHud();
   }));
   document.getElementById('hl-med')?.addEventListener('click', () => { useInventoryItem('antibiotic'); renderHealthModal(); });
@@ -10510,7 +10566,7 @@ const cookSearchInput = document.getElementById('cook-search') as HTMLInputEleme
 craftSearchInput?.addEventListener('input', () => { craftFilter.q = craftSearchInput.value; renderCraftModal(); });
 cookSearchInput?.addEventListener('input', () => { cookFilter.q = cookSearchInput.value; renderCookModal(); });
 document.getElementById('inv2-loot-all')!.addEventListener('click', () => takeAllFromInvPane());
-document.getElementById('btn-health')!.addEventListener('click', () => toggleModal(modalHealth, renderHealthModal));
+document.getElementById('btn-health')!.addEventListener('click', () => openHealthModal());
 document.getElementById('btn-skills')!.addEventListener('click', () => toggleModal(modalSkills, renderSkillsModal));
 document.getElementById('btn-craft')!.addEventListener('click', () => toggleModal(modalCraft, renderCraftModal));
 document.getElementById('btn-map')!.addEventListener('click', () => toggleMapOverview());
@@ -10811,7 +10867,7 @@ window.addEventListener('keydown', (e) => {
   // ở pane phải (giống [E] trong modal loot).
   if (modalInv.style.display === 'flex' && e.code === 'KeyE') { takeAllFromInvPane(); return; }
   if (e.code === 'KeyI') { openInventoryModal(); return; }
-  if (e.code === 'KeyH') { toggleModal(modalHealth, renderHealthModal); return; }
+  if (e.code === 'KeyH') { openHealthModal(); return; }
   if (e.code === 'KeyK') { toggleModal(modalSkills, renderSkillsModal); return; }
   if (e.code === 'KeyC') { toggleModal(modalCraft, renderCraftModal); return; }
   if (e.code === 'KeyJ') { openQuestModal(); return; }
@@ -12000,7 +12056,7 @@ const autotestHost: AutotestHost = {
   modalMarkList,
   modalHealth,
   /** UI đợt 1 — health panel: mở [H] qua đúng render thật. */
-  openHealthModal: () => toggleModal(modalHealth, renderHealthModal),
+  openHealthModal,
   /** UI đợt 4 — nhật ký nhiệm vụ [J] (questlog3d, test hook): modal +
    *  mở modal qua đúng render thật + setter 4 state để autotest
    *  `questlog` đặt kịch bản xác định (ngày 10 thứ 7, chợ mở). */

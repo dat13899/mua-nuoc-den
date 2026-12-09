@@ -417,6 +417,9 @@
     .hp-part.hp-bleeding .hp-cond { color: #ff8a80; }
     .hp-part.hp-bandaged { background: rgba(149,165,166,0.16); border-color: #95a5a6; }
     .hp-part.hp-bandaged .hp-cond { color: #cfd8dc; }
+    /* UI đợt 6 — health panel bấm được theo bộ phận: ô bấm được + ô đang chọn sáng viền vàng */
+    .hp-part { cursor: pointer; }
+    .hp-part.hp-selected { outline: 2px solid #f7d37a; outline-offset: -2px; box-shadow: 0 0 0 2px rgba(247,211,122,0.35); }
     .hp-bars { flex: 1; min-width: 0; }
     .hp-bars .bar-lbl { width: 68px; white-space: nowrap; }
     .hp-bars .bar-val { width: 52px; }

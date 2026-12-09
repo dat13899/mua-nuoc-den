@@ -102,6 +102,7 @@ export const AUTOTEST_NAMES = [
   'carsleep',
   'traps2',
   'healthpanel',
+  'healthinteract',
   'inventory2pane',
   'moodles',
   'mapcenter',
@@ -2197,6 +2198,59 @@ export class Autotest3D {
     await this.autotestFrames(10);
     this.h.closeAllModals();
     return atOk('panel [H] kiểu Zomboid: sơ đồ 6 bộ phận đủ 5 màu, 7 thanh trạng thái đúng số, dòng Knox Ủ bệnh, bấm Băng bó thật đổi tay phải sang xám');
+  }
+
+  /** UI đợt 6 — health panel bấm được theo bộ phận + khử trùng vết
+   *  thương bằng bông cồn: bấm ô Tay trái thì chỉ còn vết ở tay trái,
+   *  bấm "Tất cả" thì về đủ; không cồn thì không có nút Khử trùng,
+   *  có cồn thì bấm nút bật cờ disinfected + tốn 1 cồn. */
+  async autotestHealthinteract(): Promise<AutotestOutcome> {
+    const m = this.h.med3d;
+    m.wounds = []; m.nextWoundId = 1; m.knox = null; m.antibioticsUntilMin = 0;
+    const noKnox = () => 0.99;
+    const bite = addWound3d(m, 'bite', 'armL', 0);
+    addWound3d(m, 'scratch', 'armR', 0, noKnox);
+    const scrTorso = addWound3d(m, 'scratch', 'torso', 0, noKnox);
+    bandageWound(m, scrTorso.wound.id);
+    const woundBtns = (): number => document.querySelectorAll(
+      '#health-body button[data-bandage-wound], #health-body button[data-rebandage-wound], #health-body button[data-disinfect-wound]').length;
+    const woundTitles = (): string => Array.from(
+      document.querySelectorAll('#health-body .inv-row b')).map((b) => b.textContent ?? '').join('|');
+    this.h.openHealthModal();
+    await this.autotestFrames(2);
+    if (this.h.modalHealth.style.display !== 'flex') return atFail('mở [H] mà modal-health không hiện');
+    // 1) Chưa có cồn trong túi thì không có nút Khử trùng nào.
+    if (document.querySelector('button[data-disinfect-wound]')) return atFail('chưa có bông cồn mà đã hiện nút Khử trùng');
+    if (!document.querySelector('#health-body')?.textContent?.includes('Vết thương (3)')) return atFail('thiếu tiêu đề "Vết thương (3)"');
+    // 2) Bấm ô Tay trái: chỉ còn vết ở tay trái (cắn), tiêu đề đổi theo bộ phận.
+    (document.querySelector('[data-hp-part="armL"]') as HTMLElement).click();
+    await this.autotestFrames(30); // giữ lâu để kiểm mắt chế độ chọn bộ phận
+    if (!document.querySelector('[data-hp-part="armL"]')?.className.includes('hp-selected')) return atFail('bấm Tay trái mà ô không sáng hp-selected');
+    if (!document.querySelector('#health-body')?.textContent?.includes('Vết thương — Tay trái (1/3)')) return atFail('lọc Tay trái mà tiêu đề không đổi (mong "Vết thương — Tay trái (1/3)")');
+    if (woundBtns() !== 1) return atFail(`lọc Tay trái mà còn ${woundBtns()} nút chữa (mong 1: Băng bó vết cắn)`);
+    if (!woundTitles().includes('Bị cắn — Tay trái') || woundTitles().includes('Tay phải')) return atFail(`lọc Tay trái mà danh sách còn vết khác: "${woundTitles()}"`);
+    // 3) Bấm lại ô Tay trái thì về Tất cả.
+    (document.querySelector('[data-hp-part="armL"]') as HTMLElement).click();
+    await this.autotestFrames(1);
+    if (!document.querySelector('#health-body')?.textContent?.includes('Vết thương (3)')) return atFail('bấm lại Tay trái mà không về "Vết thương (3)"');
+    if (woundBtns() !== 2) return atFail(`về Tất cả mà có ${woundBtns()} nút chữa (mong 2: băng cắn + băng trầy tay phải; trầy thân đã băng sạch nên không có nút)`);
+    // 4) Cho 1 bông cồn: nút Khử trùng hiện; bấm nút trên vết cắn thì cờ bật + tốn 1 cồn.
+    this.h.addItem('alcohol', 1);
+    this.h.closeAllModals();
+    this.h.openHealthModal();
+    await this.autotestFrames(30); // giữ lâu để kiểm mắt nút Khử trùng
+    const disBtn = document.querySelector(`button[data-disinfect-wound="${bite.wound.id}"]`) as HTMLButtonElement | null;
+    if (!disBtn) return atFail('có bông cồn mà vết cắn thiếu nút Khử trùng');
+    disBtn.click();
+    await this.autotestFrames(1);
+    if (!bite.wound.disinfected) return atFail('bấm Khử trùng mà cờ disinfected vẫn tắt');
+    if (this.h.countItem('alcohol') !== 0) return atFail(`khử trùng mà còn ${this.h.countItem('alcohol')} bông cồn (mong 0)`);
+    if (document.querySelector(`button[data-disinfect-wound="${bite.wound.id}"]`)) return atFail('khử trùng rồi mà nút Khử trùng vẫn hiện trên vết đó');
+    if (!document.querySelector('#health-body')?.textContent?.includes('đã khử trùng')) return atFail('khử trùng rồi mà danh sách không ghi "đã khử trùng"');
+    // Giữ panel mở để kiểm mắt bắt kịp modal trước khi đóng.
+    await this.autotestFrames(40);
+    this.h.closeAllModals();
+    return atOk('panel [H] bấm bộ phận lọc đúng vết (Tay trái 1/3, bấm lại về Tất cả); không cồn thì không có nút Khử trùng, có cồn thì bấm nút bật cờ disinfected + tốn 1 cồn');
   }
 
   /** UI đợt 1 — inventory 2-pane kiểu Zomboid: mở tủ bằng [E] thật,
@@ -5032,6 +5086,7 @@ export class Autotest3D {
     carsleep: () => this.autotestCarsleep(),
     traps2: () => this.autotestTraps2(),
     healthpanel: () => this.autotestHealthpanel(),
+    healthinteract: () => this.autotestHealthinteract(),
     inventory2pane: () => this.autotestInventory2pane(),
     moodles: () => this.autotestMoodles(),
     mapcenter: () => this.autotestMapcenter(),

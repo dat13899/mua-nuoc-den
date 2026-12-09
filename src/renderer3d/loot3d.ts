@@ -239,6 +239,9 @@ export function rollContainerLoot(
   if (hit(0.08 * mElec)) push('flashlight', 1);
   if (hit(0.1 * mMeds)) push('painkillers', 1);
   if (hit(0.1 * mMeds)) push('vitamins', 1);
+  // UI đợt 6 — bông cồn khử trùng trong tủ thuốc nhà dân (cùng tỉ lệ
+  // thuốc tây thường: 10% × hệ số tủ thuốc).
+  if (hit(0.1 * mMeds)) push('alcohol', 1);
   // Đợt 6-herbal: thuốc thảo dược trong tủ thuốc nhà dân (tỉ lệ
   // thấp hơn thuốc tây — đồ tự chế, không phải hàng nhà thuốc).
   if (hit(0.06 * mMeds)) push('herbal_painkiller', 1);
@@ -417,7 +420,7 @@ export function parseContainerLoot(value: unknown): Map<string, LootStack[]> {
 // chỉ ~35%/ngày, thả hàng chỉ ~50% trong số đó).
 // Id dùng đúng catalog 3D (main3d.ts ITEMS + RADIO_ITEMS merge):
 // ammo9 / shells / canned_food / water_bottle / antibiotic (số ít!)
-// / painkillers / battery (pin AA) / bandage / flashlight — KHÔNG
+// / painkillers / battery (pin AA) / bandage / alcohol / flashlight — KHÔNG
 // dùng 'antibiotics' (số nhiều, chỉ có ở catalog 2D) hay
 // 'knox_serum' ngoài SUPPLYDROP_ITEMS (xem supplydrop3d.ts).
 export function rollSupplyDropLoot(rnd: () => number = Math.random): LootStack[] {
@@ -435,6 +438,7 @@ export function rollSupplyDropLoot(rnd: () => number = Math.random): LootStack[]
   push('antibiotic', 1); // kháng sinh
   push('battery', 2); // pin AA cho radio
   push('bandage', 2);
+  push('alcohol', 1); // UI đợt 6 — bông cồn khử trùng trong thùng tiếp tế
   if (rnd() < 0.5) push('painkillers', 1);
   if (rnd() < 0.25) push('flashlight', 1);
   if (rnd() < 0.25) push('coffee', 1);
