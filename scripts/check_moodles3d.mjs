@@ -86,11 +86,11 @@ check('cell: critical thêm class moodle-critical',
 check('moodleTipText: tên + mô tả + [mức độ]',
   m.moodleTipText({ id: 'x', icon: '💧', name: 'Khát', desc: 'Uống nước đi', sev: 'warn' }) === 'Khát: Uống nước đi [Cảnh báo]', '');
 
-// --- 3. Đủ 24 id, main3d dùng đủ, không còn span chữ dài ------------------
+// --- 3. Đủ 25 id, main3d dùng đủ, không còn span chữ dài ------------------
 // UI đợt 7: 3 moodle xe (vehicle / vehicle-damaged / vehicle-engineoff)
-// đã bỏ hẳn vì trùng 100% car-dash — còn 22 id; UI đợt 8 thêm low-hp → 23 id; UI đợt 9 thêm overload → 24 id.
-check('MOODLE_IDS: 24 id duy nhất',
-  m.MOODLE_IDS.length === 24 && new Set(m.MOODLE_IDS).size === 24, String(m.MOODLE_IDS.length));
+// đã bỏ hẳn vì trùng 100% car-dash — còn 22 id; UI đợt 8 thêm low-hp → 23 id; UI đợt 9 thêm overload → 24 id; đợt 15 thêm panic → 25 id.
+check('MOODLE_IDS: 25 id duy nhất',
+  m.MOODLE_IDS.length === 25 && new Set(m.MOODLE_IDS).size === 25, String(m.MOODLE_IDS.length));
 for (const id of m.MOODLE_IDS) {
   check(`main3d: dùng moodle id '${id}'`, main3d.includes(`'${id}',`), 'missing');
 }

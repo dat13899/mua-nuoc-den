@@ -194,15 +194,15 @@ check('trader: giá rẻ hơn thuốc tây một nửa (giảm đau 10, băng 8,
 check('wiring: save3d SaveCtx có herbal host',
   saveSrc.includes('herbal?: HerbalSaveHost;') && saveSrc.includes("import type { HerbalSaveHost } from './herbal3d';"), '');
 check('wiring: check_save3d EXPECTED_IDS/KEYS có herbal/remediesCrafted đúng vị trí (sau carParts, trước hotbar)',
-  checkSave.includes("'preserve', 'carParts', 'herbal', 'mapmarks', 'traps2', 'hotbar', 'invpolish', 'craftfilter', 'playtime', 'appearance', 'onboard']") && checkSave.includes("'dryingRacks', 'carPartConds', 'remediesCrafted', 'mapMarks', 'spikePits', 'electricFences', 'nextTrap2Id', 'hotbar', 'favorites', 'favRecipes', 'playtimeSec', 'appearance', 'hintsShown']"), '');
+  checkSave.includes("'preserve', 'carParts', 'herbal', 'mapmarks', 'traps2', 'hotbar', 'invpolish', 'craftfilter', 'playtime', 'appearance', 'onboard', 'panic']") && checkSave.includes("'dryingRacks', 'carPartConds', 'remediesCrafted', 'mapMarks', 'spikePits', 'electricFences', 'nextTrap2Id', 'hotbar', 'favorites', 'favRecipes', 'playtimeSec', 'appearance', 'hintsShown', 'panic']"), '');
 check('wiring: check_all đăng ký check_herbal3d',
   checkAll.includes('check_herbal3d.mjs'), '');
 check('wiring: autotest có test herbal (tên + dispatch + method)',
   autotestSrc.includes("  'herbal',") && autotestSrc.includes('herbal: () => this.autotestHerbal(),')
   && autotestSrc.includes('async autotestHerbal()'), '');
-check('wiring: check_content3d pin 154 món / 38 công thức',
-  checkContent.includes('154') && checkContent.includes('38'), '');
+check('wiring: check_content3d pin 157 món / 38 công thức',
+  checkContent.includes('157') && checkContent.includes('38'), '');
 check('wiring: check_autotest3d pin 89 test',
-  checkAutotest.includes('length === 89'), '');check('wiring: README 154 món + 38 công thức + mục thuốc thảo dược',
-  readme.includes('154 món') && readme.includes('38 công thức') && readme.includes('### Thuốc thảo dược 3D'), '');console.log(`\nherbal3d: ${total - fail}/${total} checks passed, ${fail} failed`);
+  checkAutotest.includes('length === 89'), '');check('wiring: README 157 món + 38 công thức + mục thuốc thảo dược',
+  readme.includes('157 món') && readme.includes('38 công thức') && readme.includes('### Thuốc thảo dược 3D'), '');console.log(`\nherbal3d: ${total - fail}/${total} checks passed, ${fail} failed`);
 if (fail > 0) process.exit(1);

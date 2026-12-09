@@ -95,8 +95,8 @@ check('main3d: giữ logic reset mẫu đo tốc độ xe đạp khi lái xe kh�
 check('moodles3d: MOODLE_IDS không còn 3 id xe',
   !moodlesSrc.includes("'vehicle',") && !moodlesSrc.includes("'vehicle-damaged',")
   && !moodlesSrc.includes("'vehicle-engineoff',"), '');
-check('check_moodles3d pin 24 id (đã bỏ 3 moodle xe, UI đợt 8 thêm low-hp, UI đợt 9 thêm overload)',
-  checkMoodles.includes('MOODLE_IDS: 24 id duy nhất') && checkMoodles.includes('m.MOODLE_IDS.length === 24'), '');
+check('check_moodles3d pin 25 id (đã bỏ 3 moodle xe, UI đợt 8 thêm low-hp, UI đợt 9 thêm overload, đợt 15 thêm panic)',
+  checkMoodles.includes('MOODLE_IDS: 25 id duy nhất') && checkMoodles.includes('m.MOODLE_IDS.length === 25'), '');
 
 // --- 6. Số zombie chỉ hiện ở debug mode ---------------------------------------
 check('html: cụm số zombie có id hud-z-row (bọc riêng để ẩn)',

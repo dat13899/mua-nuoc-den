@@ -51,3 +51,4 @@ export { registerCraftfilterSave } from '../src/renderer3d/craftfilter3d';
 export { registerPlaytimeSave } from '../src/renderer3d/playtime3d';
 export { registerAppearanceSave } from '../src/renderer3d/charlook3d';
 export { registerOnboardSave } from '../src/renderer3d/onboard3d';
+export { registerPanicSave } from '../src/renderer3d/panic3d';

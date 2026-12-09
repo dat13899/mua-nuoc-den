@@ -72,6 +72,8 @@ function mockHost(over = {}) {
     getAtkCd: () => atkCd, setAtkCd: (v) => { atkCd = v; },
     getStamina: () => stamina, setStamina: (v) => { stamina = v; },
     getMeleeMult: () => over.meleeMult ?? 1,
+    // Đợt 15 — panic: hệ số bắn theo hoảng loạn (mặc định 1 = bình tĩnh).
+    getPanicAimMult: () => over.panicAimMult ?? 1,
     getHp: () => hp, setHp: (v) => { hp = v; },
     setBleeding: (v) => { bleeding = v; },
     setHurtTimer: () => {}, setSlashTimer: () => {}, setMuzzleTimer: () => {},
@@ -247,6 +249,15 @@ const PISTOL = { id: 'pistol', melee: false, cd: 0.3, range: 30, dmg: 40, noise:
   check('gun: aiming XP +16, atkCd 0.3', h._rec.xps.some(([k, n]) => k === 'aiming' && n === 16) && h._getAtkCd() === 0.3, JSON.stringify(h._rec.xps));
   check('gun: tracer + gunshot + alert 48', h._rec.tracers.length === 1 && h._rec.gunshots === 1 && h._rec.emitted[0][2] === 48, `tracers=${h._rec.tracers.length}`);
   check('gun: loud noise event recorded', h._rec.noises.length === 1 && h._rec.noises[0][2] === 48, JSON.stringify(h._rec.noises));
+}
+{
+  // Đợt 15 — panic: tay run, súng lục 40 dmg × 0,7 = 28 dmg khi
+  // hoảng loạn cực độ (panicAimMult 0,7); bình tĩnh vẫn 40.
+  const z1 = zb(0, 5);
+  const h = mockHost({ weapon: PISTOL, bag: { ammo9: 10 }, zombies: [z1], panicAimMult: 0.7 });
+  const c = new C.Combat3D(h);
+  c.attack(false);
+  check('gun: panic ×0,7 -> 28 dmg (40 -> 72 hp)', z1.hp === 72, `hp=${z1.hp}`);
 }
 {
   // wall blocks the shot: blockedAt true at z>=3

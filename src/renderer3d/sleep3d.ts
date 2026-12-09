@@ -18,12 +18,13 @@
 //     sau khi uống bia/rượu trong 6 giờ game hồi ×0.75 (số tự chọn,
 //     ghi rõ — vanilla không công bố hệ số).
 //   - Ác mộng: vanilla B41 có nightmare khi panic cao — tỉnh dậy
-//     giữa đêm, mệt chỉ hồi một nửa. 3D KHÔNG có state panic/stress
-//     (deep chỉ có fatigue/poison/wetness — xem survival3d.ts), nên
-//     tỉ lệ ác mộng dùng các proxy có thật trong 3D: nhiễm Knox,
-//     vết thương chảy máu/nhiễm trùng, mệt ≥90, vừa nghe đập cửa.
-//     "Hoảng sợ" sau ác mộng thể hiện bằng thể lực chỉ còn 50 khi
-//     dậy (không có thanh panic để cộng) — ghi rõ trong code gọi.
+//     giữa đêm, mệt chỉ hồi một nửa. Đợt 15 đã có state panic thật
+//     (panic3d.ts): panic 100 cộng +0,30 vào tỉ lệ (trần nâng 40%
+//     → 50% để panic còn thấy được khi các proxy khác đã đầy);
+//     các proxy cũ (Knox / vết thương / mệt ≥90 / đập cửa) giữ
+//     nguyên. "Hoảng sợ" sau ác mộng thể hiện bằng thể lực chỉ
+//     còn 50 khi dậy; ngủ thường xả panic một nửa (xem main3d,
+//     panicAfterSleep).
 //   - Bị đánh thức: zombie đập cửa/kính là state bangDoor/bangWindow
 //     của zombieAi3d.ts (ZAI.bangInterval 1.1s, bangNoise 25m) —
 //     giấc ngủ 3D nhảy đồng hồ tức thời nên không chạy được frame AI
@@ -109,7 +110,7 @@ export const SLEEP_SPOT3D: Record<SleepSpot3D, SleepSpotDef3D> = {
   vehicle: { label: 'Ghế xe', detail: 'ghế xe chật — hồi ~70% giường, lạnh hơn trong nhà', fatigue8h: 70, hp8h: 25, soreChance: 0.15 },
 };
 
-/** Tỉ lệ ác mộng theo từng yếu tố (cộng dồn, trần 40% — số tự
+/** Tỉ lệ ác mộng theo từng yếu tố (cộng dồn, trần 50% — số tự
  *  chọn, ghi rõ; vanilla B41 chỉ nói panic cao thì hay ác mộng,
  *  không công bố tỉ lệ). */
 export const NIGHTMARE3D = {
@@ -117,22 +118,26 @@ export const NIGHTMARE3D = {
   wound: 0.15, // chảy máu hoặc nhiễm trùng
   exhausted: 0.1, // mệt >= 90
   heardBang: 0.15, // vừa nghe đập cửa gần đây
-  cap: 0.4,
+  panic: 0.3, // panic 100 -> +0,30 (tỉ lệ với panic/100)
+  cap: 0.5,
 } as const;
 
-/** Tỉ lệ ác mộng (0..1) từ các proxy panic/stress có thật trong 3D. */
+/** Tỉ lệ ác mộng (0..1) từ panic thật + các proxy stress khác.
+ *  `panic` optional để caller cũ không truyền vẫn chạy (mặc định 0). */
 export function nightmareChance3D(ctx: {
   knox: boolean;
   bleeding: boolean;
   infectedWound: boolean;
   fatigue: number;
   heardBangRecently: boolean;
+  panic?: number;
 }): number {
   let p = 0;
   if (ctx.knox) p += NIGHTMARE3D.knox;
   if (ctx.bleeding || ctx.infectedWound) p += NIGHTMARE3D.wound;
   if (ctx.fatigue >= 90) p += NIGHTMARE3D.exhausted;
   if (ctx.heardBangRecently) p += NIGHTMARE3D.heardBang;
+  if (ctx.panic) p += NIGHTMARE3D.panic * (Math.max(0, Math.min(100, ctx.panic)) / 100);
   return Math.min(NIGHTMARE3D.cap, p);
 }
 
@@ -183,6 +188,9 @@ export interface SleepCtx3D {
   bleeding: boolean;
   infectedWound: boolean;
   heardBangRecently: boolean;
+  /** Hoảng loạn lúc đi ngủ (0–100, đợt 15 — panic thật từ
+   *  panic3d; optional để caller cũ không truyền vẫn chạy). */
+  panic?: number;
   zombiesNear: number; // zombie sống trong 30m quanh nhà/xe
   /** Giờ bị zombie SÁT xe đập tỉnh (1-based, đã roll trước ở
    *  caller qua carsleep3d.rollCarBangHour3D) — chỉ có nghĩa khi

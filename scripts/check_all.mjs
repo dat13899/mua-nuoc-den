@@ -976,7 +976,7 @@ if (medical3d.status !== 0) {
   console.log(`!! check_medical3d.mjs FAILED (exit ${medical3d.status})`);
 }
 // Content catalog 3D (loop2-content): 48 items / 9 occupations /
-// 12 traits / 15 recipes, each new trait/occupation with a real
+// 13 traits / 15 recipes, each new trait/occupation with a real
 // effect, loot gains the new items, gun rates unchanged (pistol 10%,
 // shotgun 5%). Fail-on-old: FAILS on master e111c0e (28 items /
 // 5 occupations / 6 traits / 5 recipes, no loop2-content ids).
@@ -1626,6 +1626,19 @@ const trunksearch3d = spawnSync(process.execPath, ['scripts/check_trunksearch3d.
 if (trunksearch3d.status !== 0) {
   failed = true;
   console.log(`!! check_trunksearch3d.mjs FAILED (exit ${trunksearch3d.status})`);
+}
+// Hoảng loạn kiểu Project Zomboid (đợt 15): state panic 0–100, tăng
+// khi zombie gần / máu thấp / đêm / bị vây, xả khi an toàn, thuốc
+// chẹn beta −20 ngay + xả 4 giờ, rượu −8, ngủ xả một nửa, moodle 4
+// mức, phạt cận chiến −40% / bắn −30% ở panic 100, Brave ×0,5 /
+// Cowardly ×1,5, Hemophobic +30 tự chữa / +15 bị thương mới, ác
+// mộng dùng panic thật (trần 50%). Lưu fragment 'panic', không bump v5.
+// Fail-on-old: FAILS on master 94ef586 (no panic3d.ts, no 'panic' moodle).
+console.log('\n=== check_panic3d.mjs ===');
+const panic3d = spawnSync(process.execPath, ['scripts/check_panic3d.mjs'], { stdio: 'inherit' });
+if (panic3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_panic3d.mjs FAILED (exit ${panic3d.status})`);
 }
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

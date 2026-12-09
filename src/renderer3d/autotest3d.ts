@@ -40,6 +40,7 @@ import { bicycleMeasuredKmh, needsHotwire } from './vehicles3d';
 import { motorKmh } from './cardash3d';
 import { lowHpVignetteOpacity } from './lowhp3d';
 import { overloadSev, OVERLOAD_BAD_SPEED_MULT, OVERLOAD_WARN_SPEED_MULT } from './overload3d';
+import type { PanicSave3D } from './panic3d';
 import { containerCapacityKg, containerWeight } from './containercap3d';
 import { buildingFloorCount3D } from './multifloor3d';
 import { footstepNoiseRadius3d, moveSpeed3d, sightRange3d, STEALTH3D } from './stealth3d';
@@ -165,6 +166,7 @@ export const AUTOTEST_NAMES = [
   'trmeta',
   'keybindsearch',
   'trunksearch',
+  'panic',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -311,6 +313,11 @@ export interface AutotestHost {
   deep: DeepSurvivalState;
   /** Trạng thái cảm lạnh/sốt (đợt 6-herbal: autotest `herbal` đặt stage 'cold' rồi uống trà hạ sốt để kiểm chữa khỏi). */
   cold: () => Cold3DState;
+  /** Đợt 15 — panic (test hook): state hoảng loạn thật + hệ số sát
+   *  thương thật qua combat host + tỉ lệ ác mộng lúc đi ngủ. */
+  panic: () => PanicSave3D;
+  panicMults(): { melee: number; aim: number };
+  nightmareChance(): number;
   clothingWorn: ClothingWorn;
   readonly aiFrameNo: number;
   readonly timeMode: 'day' | 'sunset' | 'night';
@@ -2826,6 +2833,117 @@ export class Autotest3D {
     if (sevBack === null && (hudW()?.classList.contains('hud-weight-warn') || hudW()?.classList.contains('hud-weight-bad'))) return fail('khôi phục xong mà cân HUD vẫn đổi màu');
     if (Math.abs(h.totalWeight() - w0) > 0.01 || Math.abs(h.state.maxWeight - cap0) > 0.01) return fail(`khôi phục xong túi/trần lệch (${h.totalWeight().toFixed(1)}/${h.state.maxWeight.toFixed(1)} kg, gốc ${w0.toFixed(1)}/${cap0.toFixed(1)} kg)`);
     return atOk(`túi đầu ${w0.toFixed(1)}/${cap0.toFixed(1)} kg; nhặt ván tới ${r1.toFixed(2)} moodle ${sev1} + tốc ${(7.8 * expMult1).toFixed(2)} m/s; tỉ lệ 0,9 vàng 7,02/11,7; tỉ lệ 1,0 đỏ 5,85/9,75 + chặn nhặt; khôi phục sạch`);
+  }
+
+  /** Đợt 15 — panic kiểu Project Zomboid (xem panic3d.ts): bị bầy
+   *  zombie vây thì panic tăng theo phút game + moodle hiện đúng mức
+   *  (biên 24/25, 75 bad, 90 critical) + chính xác giảm đúng tỉ lệ
+   *  (cận chiến ×0,6 / bắn ×0,7 ở panic 100, trait thường); dọn
+   *  sạch zombie quanh thì panic xả dần; uống thuốc chẹn beta thì
+   *  giảm ngay −20 + ghi mốc xả 4 giờ; panic cao lúc đi ngủ thì tỉ
+   *  lệ ác mộng cao hơn (100 → 30%, 0 → 0%). Zombie test đóng băng
+   *  (freezeZombies từ fresh start) nên đứng yên ở khoảng cách đã
+   *  đặt; god bật nên không chết. Giữ khung 15s ở panic 90 để kiểm
+   *  mắt HUD (moodle 😱 cực độ). */
+  async autotestPanic(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const cell = (): HTMLElement | null => h.moodlesEl.querySelector('[data-moodle="panic"]');
+    const spawned: SimZombie[] = [];
+    const restore = (): void => {
+      for (const zb of spawned) {
+        const i = this.sim.zombies.indexOf(zb);
+        if (i >= 0) this.sim.zombies.splice(i, 1);
+      }
+      spawned.length = 0;
+      h.panic().panic = 0;
+      h.panic().betaUntilAbsMin = null;
+      debugFlags.clockSpeed = 1;
+      h.closeAllModals();
+      h.syncHud();
+    };
+    const fail = (msg: string): AutotestOutcome => { restore(); return atFail(msg); };
+    const spawnNear = (dx: number, dz: number): void => {
+      const zb: SimZombie = { x: this.sim.player.x + dx, z: this.sim.player.z + dz, vx: 0, vz: 0, hp: 70, maxHp: 70, speed: 3.0, kind: 'walker', scale: 1.0, alive: true, hitFlash: 0, atkCd: 0, phase: 0 };
+      this.sim.zombies.push(zb);
+      this.sim.zombieIndex.insert(this.sim.zombies.length - 1, zb.x, zb.z);
+      spawned.push(zb);
+    };
+    const clearNear = (r: number): void => {
+      for (let i = this.sim.zombies.length - 1; i >= 0; i--) {
+        const z = this.sim.zombies[i];
+        if (z?.alive && Math.hypot(z.x - this.sim.player.x, z.z - this.sim.player.z) < r) this.sim.zombies.splice(i, 1);
+      }
+    };
+    const t0 = performance.now();
+    while (h.gamePhase !== 'playing' && performance.now() - t0 < 60000) await this.autotestSleep(500);
+    if (h.gamePhase !== 'playing') return fail('không vào được màn chơi sau 60s');
+    // 1) Biên moodle: 24 không hiện, 25 warn, 75 bad, 90 bad +
+    // nhấp nháy, 10 tắt.
+    h.panic().panic = 24; h.syncHud();
+    if (cell()) return fail('panic 24 mà vẫn hiện moodle (ngưỡng phải là >= 25)');
+    h.panic().panic = 25; h.syncHud();
+    const c25 = cell();
+    if (!c25 || c25.dataset.sev !== 'warn' || c25.dataset.name !== 'Hoảng loạn') return fail(`panic 25 mà moodle ${c25?.dataset.sev ?? 'không có'} / ${c25?.dataset.name ?? ''}, mong đợi warn / Hoảng loạn`);
+    h.panic().panic = 75; h.syncHud();
+    if (cell()?.dataset.sev !== 'bad') return fail(`panic 75 mà moodle mức ${cell()?.dataset.sev ?? 'không có'}, mong đợi bad`);
+    h.panic().panic = 90; h.syncHud();
+    const c90 = cell();
+    if (!c90 || c90.dataset.sev !== 'bad' || !c90.classList.contains('moodle-critical')) return fail('panic 90 mà moodle không bad + nhấp nháy (thiếu class moodle-critical)');
+    h.panic().panic = 10; h.syncHud();
+    if (cell()) return fail('panic 10 mà moodle vẫn còn');
+    // 2) Phạt sát thương đúng tỉ lệ: panic 0 -> 100 thì cận chiến
+    // ×0,6, bắn ×0,7 (trait thường, không Brave/Cowardly); tooltip
+    // ghi rõ hai hệ số.
+    h.panic().panic = 0; h.syncHud();
+    const m0 = h.panicMults();
+    h.panic().panic = 100; h.syncHud();
+    const m1 = h.panicMults();
+    if (Math.abs(m1.melee / m0.melee - 0.6) > 0.02) return fail(`panic 100 mà hệ số cận chiến ${(m1.melee / m0.melee).toFixed(2)}, mong đợi 0,60`);
+    if (Math.abs(m1.aim / m0.aim - 0.7) > 0.02) return fail(`panic 100 mà hệ số bắn ${(m1.aim / m0.aim).toFixed(2)}, mong đợi 0,70`);
+    const tip = cell()?.getAttribute('title') ?? '';
+    if (!tip.includes('×0.60') || !tip.includes('×0.70')) return fail(`tooltip panic 100 thiếu hệ số phạt: ${tip}`);
+    // 3) Bị vây thì panic tăng: 5 zombie ở 4–6m, tua đồng hồ 10×
+    // (2 phút game/frame) — 6 frame = 12 phút, tăng ~7/phút.
+    h.panic().panic = 0; h.panic().betaUntilAbsMin = null;
+    spawnNear(4, 0); spawnNear(-4, 0); spawnNear(0, 4); spawnNear(0, -4); spawnNear(5, 3);
+    debugFlags.clockSpeed = 10;
+    await this.autotestFrames(3);
+    const p0 = h.panic().panic;
+    await this.autotestFrames(6);
+    const p1 = h.panic().panic;
+    if (p1 < p0 + 10) return fail(`bị 5 zombie vây 12 phút game mà panic ${p0.toFixed(1)} → ${p1.toFixed(1)} (mong đợi tăng >= 10)`);
+    // 4) An toàn thì panic xả: dọn hết zombie trong 25m, 6 frame
+    // nữa (12 phút × −4/phút) phải giảm rõ.
+    clearNear(25);
+    await this.autotestFrames(3);
+    const p2 = h.panic().panic;
+    await this.autotestFrames(6);
+    const p3 = h.panic().panic;
+    if (p3 > p2 - 10) return fail(`dọn sạch zombie quanh mà panic ${p2.toFixed(1)} → ${p3.toFixed(1)} (mong đợi giảm >= 10)`);
+    // 5) Thuốc chẹn beta: panic 80 -> uống -> 60 ngay + ghi mốc xả
+    // 4 giờ + thuốc trừ khỏi túi.
+    h.panic().panic = 80; h.panic().betaUntilAbsMin = null;
+    if (!h.addItem('betablockers', 1)) return fail('không cho được thuốc chẹn beta vào túi');
+    h.useInventoryItem('betablockers');
+    if (h.panic().panic !== 60) return fail(`uống chẹn beta ở panic 80 mà còn ${h.panic().panic}, mong đợi 60`);
+    const betaUntil = h.panic().betaUntilAbsMin;
+    if (betaUntil === null || betaUntil <= h.nowAbsMin()) return fail('uống chẹn beta mà không ghi mốc xả 4 giờ');
+    if (h.countItem('betablockers') !== 0) return fail('uống chẹn beta mà thuốc không trừ khỏi túi');
+    // 6) Ác mộng: panic 100 lúc đi ngủ -> 30%, panic 0 -> 0%
+    // (mệt 0, không Knox/vết thương/đập cửa — fresh start).
+    h.deep.fatigue = 0;
+    h.panic().panic = 100;
+    if (Math.abs(h.nightmareChance() - 0.3) > 0.001) return fail(`panic 100 mà tỉ lệ ác mộng ${h.nightmareChance()}, mong đợi 0,30`);
+    h.panic().panic = 0;
+    if (h.nightmareChance() !== 0) return fail(`panic 0 mà tỉ lệ ác mộng ${h.nightmareChance()}, mong đợi 0`);
+    // 7) Giữ khung 15s ở panic 90 + bầy zombie quanh để kiểm mắt
+    // (moodle 😱 cực độ trên HUD).
+    spawnNear(4, 0); spawnNear(-4, 0); spawnNear(0, 4); spawnNear(0, -4); spawnNear(5, 3);
+    debugFlags.clockSpeed = 1;
+    h.panic().panic = 90; h.syncHud();
+    await this.autotestSleep(15000);
+    restore();
+    return atOk(`moodle biên 24/25/75/90 đúng mức + nhấp nháy; phạt panic 100 cận chiến ×0,60 / bắn ×0,70; bị vây 12 phút panic ${p0.toFixed(0)} → ${p1.toFixed(0)}; an toàn ${p2.toFixed(0)} → ${p3.toFixed(0)}; chẹn beta 80 → 60 + mốc xả 4 giờ; ác mộng 100 → 30% / 0 → 0%`);
   }
 
   /** charlook — ngoại hình dân thường kiểu Zomboid: chọn màu ở màn
@@ -8724,6 +8842,7 @@ export class Autotest3D {
     trmeta: () => this.autotestTrmeta(),
     keybindsearch: () => this.autotestKeybindsearch(),
     trunksearch: () => this.autotestTrunksearch(),
+    panic: () => this.autotestPanic(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);

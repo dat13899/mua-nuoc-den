@@ -116,13 +116,17 @@ check('sleep hours offered are 4/6/8', JSON.stringify(SLEEP_HOURS_3D) === JSON.s
   check('deep + drunk combine (1.15 x 0.75)', Math.abs(deepDrunk.qualityMult - 1.15 * 0.75) < 1e-9, deepDrunk.qualityMult);
 }
 
-// --- 4. Nightmare chance (proxies — 3D has no panic/stress state) ----------
+// --- 4. Nightmare chance (panic thật đợt 15 + các proxy cũ) ------------
 check('no risk factors -> 0 nightmare chance', nightmareChance3D({ knox: false, bleeding: false, infectedWound: false, fatigue: 10, heardBangRecently: false }) === 0, 'nonzero');
 check('knox alone -> 25% nightmare', nightmareChance3D({ knox: true, bleeding: false, infectedWound: false, fatigue: 10, heardBangRecently: false }) === NIGHTMARE3D.knox, 'not 0.25');
 check('bleeding wound -> +15%', nightmareChance3D({ knox: false, bleeding: true, infectedWound: false, fatigue: 10, heardBangRecently: false }) === 0.15, 'not 0.15');
 check('fatigue >= 90 -> +10%', nightmareChance3D({ knox: false, bleeding: false, infectedWound: false, fatigue: 95, heardBangRecently: false }) === 0.1, 'not 0.1');
 check('heard bang recently -> +15%', nightmareChance3D({ knox: false, bleeding: false, infectedWound: false, fatigue: 10, heardBangRecently: true }) === 0.15, 'not 0.15');
-check('nightmare chance caps at 40%', nightmareChance3D({ knox: true, bleeding: true, infectedWound: true, fatigue: 99, heardBangRecently: true }) === NIGHTMARE3D.cap, 'not capped');
+// Đợt 15 — panic thật: panic 100 một mình +30%, panic 50 +15%;
+// trần nâng 40% -> 50% để panic còn thấy được khi proxy đã đầy.
+check('panic 100 alone -> +30% nightmare', nightmareChance3D({ knox: false, bleeding: false, infectedWound: false, fatigue: 10, heardBangRecently: false, panic: 100 }) === 0.3, 'not 0.3');
+check('panic 50 -> +15% nightmare', nightmareChance3D({ knox: false, bleeding: false, infectedWound: false, fatigue: 10, heardBangRecently: false, panic: 50 }) === 0.15, 'not 0.15');
+check('nightmare chance caps at 50%', nightmareChance3D({ knox: true, bleeding: true, infectedWound: true, fatigue: 99, heardBangRecently: true, panic: 100 }) === NIGHTMARE3D.cap && NIGHTMARE3D.cap === 0.5, 'not capped');
 
 // --- 5. Nightmare outcome: wake at half, fatigue restore halved ------------
 {

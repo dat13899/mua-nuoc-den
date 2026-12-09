@@ -65,10 +65,10 @@ check('lowHpVignetteOpacity: luôn trong [0, 0.6], kể cả HP âm/vượt max'
   && m.lowHpVignetteOpacity(200) === 0, '');
 
 // --- 2. Moodle low-hp đăng ký đủ ------------------------------------------
-check('MOODLE_IDS: có low-hp, đủ 24 id duy nhất',
-  m.MOODLE_IDS.includes('low-hp') && m.MOODLE_IDS.length === 24
-  && new Set(m.MOODLE_IDS).size === 24, String(m.MOODLE_IDS.length));
-check('moodles3d: comment đếm 24 id', moodSrc.includes('(24)'), '');
+check('MOODLE_IDS: có low-hp, đủ 25 id duy nhất',
+  m.MOODLE_IDS.includes('low-hp') && m.MOODLE_IDS.length === 25
+  && new Set(m.MOODLE_IDS).size === 25, String(m.MOODLE_IDS.length));
+check('moodles3d: comment đếm 25 id', moodSrc.includes('(25)'), '');
 check('main3d: pushMoodle low-hp bad + critical + icon riêng (không trùng 🩸 chảy máu)',
   main3d.includes("pushMoodle('bad', 'low-hp',") && main3d.includes("'low-hp', '💔',")
   && main3d.includes("isLowHp(state.hp)) pushMoodle('bad', 'low-hp'") && main3d.includes(', true);'), '');
