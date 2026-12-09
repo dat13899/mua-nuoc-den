@@ -180,6 +180,8 @@ import {
 import { isLowHp, lowHpVignetteOpacity } from './lowhp3d';
 // UI đợt 11 — màu thanh Đói/Khát/Mệt đổi theo ngưỡng (xem barcolors3d.ts).
 import { fatigueBarSev, foodBarSev, waterBarSev, type BarSev } from './barcolors3d';
+// UI đợt 12 — tách thanh Thể lực / Mệt mỏi (xem stambar3d.ts).
+import { staminaBarSev } from './stambar3d';
 import { graphicsPixelRatioCap, graphicsShadowsEnabled, sanitizeGraphicsQuality } from './graphics3d';
 // UI đợt 9: overload — moodle Quá tải + phạt tốc độ khi mang nặng.
 import { overloadSev, overloadSpeedMult, OVERLOAD_BAD_RATIO, OVERLOAD_WARN_RATIO } from './overload3d';
@@ -1447,10 +1449,12 @@ const barHp = document.getElementById('bar-hp')!;
 const barFood = document.getElementById('bar-food')!;
 const barWater = document.getElementById('bar-water')!;
 const barStam = document.getElementById('bar-stam')!;
+const barFatigue = document.getElementById('bar-fatigue')!;
 const valHp = document.getElementById('val-hp')!;
 const valFood = document.getElementById('val-food')!;
 const valWater = document.getElementById('val-water')!;
 const valStam = document.getElementById('val-stam')!;
+const valFatigue = document.getElementById('val-fatigue')!;
 
 const modalInv = document.getElementById('modal-inv')!;
 const modalLoot = document.getElementById('modal-loot')!;
@@ -11007,17 +11011,22 @@ function syncHud(): void {
   barFood.style.width = `${Math.max(0, state.food)}%`;
   barWater.style.width = `${Math.max(0, state.water)}%`;
   barStam.style.width = `${Math.max(0, (state.stamina / staminaMax()) * 100)}%`;
-  // UI đợt 11: barcolors — thanh Đói/Khát/Mệt đổi màu theo ngưỡng
-  // moodle (class .bar-warn vàng / .bar-bad đỏ đậm nhấp nháy, CSS ở
-  // index.html); màu nền gốc giữ nguyên khi ở mức bình thường. Thanh
-  // Mệt màu theo deep.fatigue (đúng moodle), fill vẫn theo stamina.
+  barFatigue.style.width = `${Math.max(0, Math.min(100, deep.fatigue))}%`;
+  // UI đợt 12: stambar — tách thanh Thể lực / Mệt mỏi kiểu Zomboid:
+  // bar-stam (Thể lực) fill + số theo stamina, màu theo tỉ lệ
+  // stamina/staminaMax (< 30% vàng, < 10% đỏ đậm); bar-fatigue
+  // (Mệt mỏi) fill + số theo deep.fatigue, màu theo fatigueBarSev
+  // của barcolors đợt 11 (> 70 vàng, >= 90 đỏ đậm). Không còn trạng
+  // thái "thanh đầy mà đỏ" nhập nhằng như trước.
   applyBarSev(barFood, foodBarSev(state.food));
   applyBarSev(barWater, waterBarSev(state.water));
-  applyBarSev(barStam, fatigueBarSev(deep.fatigue));
+  applyBarSev(barStam, staminaBarSev(state.stamina, staminaMax()));
+  applyBarSev(barFatigue, fatigueBarSev(deep.fatigue));
   valHp.textContent = String(Math.ceil(state.hp));
   valFood.textContent = String(Math.ceil(state.food));
   valWater.textContent = String(Math.ceil(state.water));
   valStam.textContent = String(Math.ceil(state.stamina));
+  valFatigue.textContent = String(Math.ceil(deep.fatigue));
 
   const wDef = state.equippedId ? ITEMS[state.equippedId] : null;
   const ammoTxt = wDef?.ammoId ? ` (${countItem(wDef.ammoId)})` : '';

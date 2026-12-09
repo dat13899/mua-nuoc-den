@@ -80,10 +80,11 @@ check('main3d: import barcolors3d (foodBarSev + waterBarSev + fatigueBarSev)',
 check('main3d: applyBarSev toggle cả 2 class (warn + bad) để trạng thái cũ không kẹt',
   main3d.includes("el.classList.toggle('bar-warn', sev === 'warn')")
   && main3d.includes("el.classList.toggle('bar-bad', sev === 'bad')"), '');
-check('main3d: syncHud đổi màu cả 3 thanh đúng nguồn giá trị',
+check('main3d: syncHud đổi màu cả 4 thanh đúng nguồn giá trị (UI đợt 12: bar-stam giờ là Thể lực theo stamina, bar-fatigue riêng theo fatigue)',
   main3d.includes('applyBarSev(barFood, foodBarSev(state.food))')
   && main3d.includes('applyBarSev(barWater, waterBarSev(state.water))')
-  && main3d.includes('applyBarSev(barStam, fatigueBarSev(deep.fatigue))'), '');
+  && main3d.includes('applyBarSev(barStam, staminaBarSev(state.stamina, staminaMax()))')
+  && main3d.includes('applyBarSev(barFatigue, fatigueBarSev(deep.fatigue))'), '');
 check('main3d: thanh Mệt màu theo deep.fatigue (không lấy stamina làm ngưỡng)',
   !main3d.includes('fatigueBarSev(state.stamina)') && !main3d.includes('fatigueBarSev(stamina'), '');
 check('main3d: thanh Máu lowhp giữ nguyên (không đụng pattern cũ)',
@@ -102,10 +103,11 @@ for (const [label, html] of [['index.html', indexHtml], ['3d.html', html3d]]) {
     && html.includes('animation: bar-bad-blink') && html.includes('@keyframes bar-bad-blink'), 'missing');
   check(`${label}: keyframes nhấp nháy về đỏ sáng`,
     html.includes('@keyframes bar-bad-blink { 50% { background: #ff3b30; } }'), '');
-  check(`${label}: màu nền gốc từng thanh giữ nguyên (không đổi inline style)`,
+  check(`${label}: màu nền gốc từng thanh giữ nguyên (UI đợt 12: bar-stam giờ là Thể lực xanh lá, bar-fatigue riêng giữ đỏ của thanh Mệt cũ)`,
     html.includes('id="bar-food" style="width:100%;background:#e67e22"')
     && html.includes('id="bar-water" style="width:100%;background:#3498db"')
-    && html.includes('id="bar-stam" style="width:100%;background:#e74c3c"'), '');
+    && html.includes('id="bar-fatigue" style="width:0%;background:#e74c3c"')
+    && html.includes('id="bar-stam" style="width:100%;background:#2ecc71"'), '');
   check(`${label}: CSS lowhp cũ còn nguyên (không ghi đè)`,
     html.includes('#bar-hp.bar-hp-low') && html.includes('@keyframes bar-hp-low-blink'), '');
 }
@@ -127,8 +129,8 @@ check('autotest: barcolors kiểm biên 30/70, vàng 25/80, đỏ 5/90, giữ 60
   && autoSrc.slice(autoSrc.indexOf('async autotestBarcolors')).includes('debugFlags.god = false')
   && autoSrc.slice(autoSrc.indexOf('async autotestBarcolors')).includes("'bar-warn'")
   && autoSrc.slice(autoSrc.indexOf('async autotestBarcolors')).includes("'bar-bad'"), '');
-check('wiring: check_autotest3d pin 79 test (barcolors là test thứ 74)',
-  checkAutotest.includes('length === 79') && checkAutotest.includes("'barcolors'"), '');
+check('wiring: check_autotest3d pin 80 test (barcolors là test thứ 74)',
+  checkAutotest.includes('length === 80') && checkAutotest.includes("'barcolors'"), '');
 check('wiring: check_all đăng ký check_barcolors3d.mjs', checkAll.includes('check_barcolors3d.mjs'), 'not registered');
 check('README: có mục màu thanh Đói/Khát/Mệt', readme.includes('thanh Đói/Khát/Mệt') && readme.includes('check_barcolors3d.mjs'), 'README not updated');
 

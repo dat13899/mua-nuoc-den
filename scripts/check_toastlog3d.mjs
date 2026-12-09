@@ -160,8 +160,8 @@ check('autotest: host có showToast(level?) + toastLogEntries + clearToastLog + 
   autoSrc.includes('showToast(msg: string, level?: ToastLevel): void')
   && autoSrc.includes('toastLogEntries(): ToastLogEntry[]')
   && autoSrc.includes('clearToastLog(): void') && autoSrc.includes('clearToasts(): void'), '');
-check('wiring: check_autotest3d pin 79 test (toastlog là test thứ 64)',
-  checkAutotest.includes('length === 79') && checkAutotest.includes("'toastlog'"), '');
+check('wiring: check_autotest3d pin 80 test (toastlog là test thứ 64)',
+  checkAutotest.includes('length === 80') && checkAutotest.includes("'toastlog'"), '');
 check('wiring: check_all đăng ký check_toastlog3d', checkAll.includes('check_toastlog3d.mjs'), 'not registered');
 console.log(`\ntoastlog3d: ${total - fail}/${total} checks passed, ${fail} failed`);
 if (fail > 0) process.exit(1);

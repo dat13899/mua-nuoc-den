@@ -1494,5 +1494,18 @@ if (mixer3d.status !== 0) {
   failed = true;
   console.log(`!! check_mixer3d.mjs FAILED (exit ${mixer3d.status})`);
 }
+// Tách thanh Thể lực / Mệt mỏi kiểu Zomboid (UI đợt 12): trước đây 1
+// thanh "Mệt" fill theo stamina nhưng màu theo fatigue nên lúc
+// fatigue 95 + stamina 100 thanh trông ĐẦY mà đỏ đậm — giờ 2 thanh
+// riêng (Mệt mỏi fill/số theo deep.fatigue, Thể lực fill/số theo
+// stamina, màu theo tỉ lệ stamina/staminaMax < 30% vàng, < 10% đỏ),
+// thứ tự Máu/Đói/Khát/Mệt mỏi/Thể lực khớp panel [H].
+// Fail-on-old: FAILS on master 870c62d (no stambar3d.ts).
+console.log('\n=== check_stambar3d.mjs ===');
+const stambar3d = spawnSync(process.execPath, ['scripts/check_stambar3d.mjs'], { stdio: 'inherit' });
+if (stambar3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_stambar3d.mjs FAILED (exit ${stambar3d.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);
