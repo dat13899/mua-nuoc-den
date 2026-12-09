@@ -111,8 +111,8 @@ check('autotest: host có coopMgr (interface + literal) để test stub được
 check('check_all: đăng ký check_coopmodal3d sau check_tradesearch3d',
   checkAll.includes('check_coopmodal3d.mjs')
   && checkAll.indexOf('check_coopmodal3d.mjs') > checkAll.indexOf('check_tradesearch3d.mjs'), '');
-check('wiring: check_autotest3d pin 89 test (coopmodal là test thứ 82)',
-  checkAutotest.includes('length === 89') && checkAutotest.includes("'coopmodal'"), '');
+check('wiring: check_autotest3d pin 90 test (coopmodal là test thứ 82)',
+  checkAutotest.includes('length === 90') && checkAutotest.includes("'coopmodal'"), '');
 
 console.log(`\ncoopmodal3d: ${total - fail}/${total} checks passed, ${fail} failed`);
 if (fail > 0) process.exit(1);

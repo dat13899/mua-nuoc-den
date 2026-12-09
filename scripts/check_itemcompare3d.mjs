@@ -123,8 +123,8 @@ check('html: index.html và 3d.html byte-identical',
 check('autotest: có test itemcompare (NAMES + dispatch + method)',
   autoSrc.includes("'itemcompare',") && autoSrc.includes('itemcompare: () => this.autotestItemcompare()')
   && autoSrc.includes('async autotestItemcompare()'), '');
-check('wiring: check_autotest3d pin 89 test (itemcompare là test thứ 58)',
-  checkAutotest.includes('length === 89') && checkAutotest.includes("'itemcompare'"), '');
+check('wiring: check_autotest3d pin 90 test (itemcompare là test thứ 58)',
+  checkAutotest.includes('length === 90') && checkAutotest.includes("'itemcompare'"), '');
 check('wiring: check_all đăng ký check_itemcompare3d',
   checkAll.includes("console.log('\\n=== check_itemcompare3d.mjs ===');")
   && checkAll.includes("spawnSync(process.execPath, ['scripts/check_itemcompare3d.mjs']"), '');

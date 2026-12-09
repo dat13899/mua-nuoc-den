@@ -166,8 +166,8 @@ check('autotest: có test xpfb (NAMES + dispatch + method)',
 check('autotest: chém 1 +14, chém 2 gộp +28, hết 1,5s biến mất, súng 2 phát +32 Bắn súng',
   autoSrc.includes("'+14 XP Cận chiến'") && autoSrc.includes("'+28 XP Cận chiến'")
   && autoSrc.includes("'+32 XP Bắn súng'") && autoSrc.includes('quá 10s mà float +28 vẫn còn'), '');
-check('wiring: check_autotest3d pin 89 test (xpfb là test thứ 71)',
-  checkAutotest.includes('length === 89') && checkAutotest.includes("'xpfb'"), '');
+check('wiring: check_autotest3d pin 90 test (xpfb là test thứ 71)',
+  checkAutotest.includes('length === 90') && checkAutotest.includes("'xpfb'"), '');
 
 // --- 5. Đăng ký check_all + README -------------------------------------------
 check('check_all: đăng ký check_xpfb3d sau check_dragdrop3d',
