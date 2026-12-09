@@ -148,6 +148,7 @@ export const AUTOTEST_NAMES = [
   'xpfb',
   'onboard',
   'saveio',
+  'dragqty',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -4870,6 +4871,124 @@ export class Autotest3D {
     h.closeAllModals();
     return atOk(`kéo-thả 2 pane [I]: túi → tủ và ngược lại chuyển cả stack (${movedPlanks} ván, gồm ván roll sẵn gộp chung), kéo cùng pane không làm gì, kéo vào tủ đầy ${cap} kg bị chặn + toast, Cầm lên qua menu rồi chạm pane đích chuyển được đồ`);
   }
+  /** UI đợt 11 — kéo-thả chọn số lượng (dragqty): thả stack >= 2
+   *  thì popup 1 / Một nửa / Tất cả tại điểm thả; stack 1 cái thì
+   *  chuyển luôn không hỏi; Hủy thì không chuyển; đường "cầm trên
+   *  tay" cũng hỏi số lượng như kéo chuột. */
+  async autotestDragqty(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const fail = (msg: string): AutotestOutcome => { h.closeAllModals(); return atFail(msg); };
+    const cacheQty = (key: string, id: string): number =>
+      (h.containerLootCache.get(key) ?? []).filter((x) => x.id === id).reduce((s, x) => s + x.qty, 0);
+    const playerRow = (id: string): HTMLElement | null =>
+      document.querySelector(`#inv-list .inv-row[data-row-id="${id}"]`) as HTMLElement | null;
+    const popup = (): HTMLElement => document.getElementById('drag-qty')!;
+    const popupBtn = (label: string): HTMLButtonElement | undefined =>
+      [...popup().querySelectorAll<HTMLButtonElement>('.dq-btn')].find((b) => b.textContent === label);
+    const paneCenter = (id: string): { x: number; y: number } => {
+      const r = document.getElementById(id)!.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    };
+    // Kéo thật bằng PointerEvent tổng hợp (đúng đường pointerdown
+    // trên hàng → pointermove trên document → pointerup), copy mẫu
+    // autotestDragdrop.
+    const drag = async (fromEl: HTMLElement, toX: number, toY: number): Promise<void> => {
+      const r = fromEl.getBoundingClientRect();
+      const sx = r.left + r.width / 2;
+      const sy = r.top + r.height / 2;
+      fromEl.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: sx, clientY: sy, button: 0 }));
+      const steps = 6;
+      for (let i = 1; i <= steps; i++) {
+        const x = sx + (toX - sx) * (i / steps);
+        const y = sy + (toY - sy) * (i / steps);
+        document.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: x, clientY: y }));
+        await this.autotestFrames(1);
+      }
+      document.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, clientX: toX, clientY: toY }));
+      await this.autotestFrames(1);
+    };
+    h.debug.debugEnterNearestHouse();
+    await this.autotestFrames(3);
+    this.sim.inv.clear();
+    const c = await this.autotestGoContainer();
+    if (!c) return atFail('vào nhà rồi mà không đứng cạnh được tủ nào');
+    const key = `${h.state.zoneSlug}:${c.bIdx}:${c.fIdx}`;
+    h.tryInteractE();
+    await this.autotestFrames(2);
+    if (h.modalLoot.style.display !== 'flex') return atFail('bấm E cạnh tủ mà modal loot không mở');
+    const baseAmmo = cacheQty(key, 'ammo9');
+    const baseBandage = cacheQty(key, 'bandage');
+    h.addItem('ammo9', 10);
+    h.addItem('bandage', 1);
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyI' }));
+    await this.autotestFrames(2);
+    if (document.getElementById('modal-inv')!.style.display !== 'flex') return fail('bấm I mà modal túi không mở');
+    const lootC = paneCenter('inv2-pane-loot');
+    // 1) Kéo 10 đạn túi → tủ: popup hiện đủ 3 lựa chọn, chọn Một nửa.
+    const row1 = playerRow('ammo9');
+    if (!row1) return fail('không thấy hàng Đạn 9mm trong túi');
+    await drag(row1, lootC.x, lootC.y);
+    if (popup().style.display !== 'block') return fail('thả kéo 10 đạn mà popup chọn số lượng không hiện');
+    const title1 = popup().querySelector('.dq-title')?.textContent ?? '';
+    if (!title1.includes('Đạn 9mm') || !title1.includes('×10')) return fail(`tiêu đề popup sai: "${title1}" (mong có Đạn 9mm ×10)`);
+    for (const label of ['1', 'Một nửa (5)', 'Tất cả (10)']) {
+      if (!popupBtn(label)) return fail(`popup thiếu nút "${label}"`);
+    }
+    popupBtn('Một nửa (5)')!.click();
+    await this.autotestFrames(2);
+    if (popup().style.display !== 'none') return fail('chọn Một nửa mà popup vẫn hiện');
+    if (h.countItem('ammo9') !== 5) return fail(`chọn Một nửa mà túi còn ${h.countItem('ammo9')} đạn (mong 5)`);
+    if (cacheQty(key, 'ammo9') !== baseAmmo + 5) return fail(`chọn Một nửa mà tủ có ${cacheQty(key, 'ammo9')} đạn (mong ${baseAmmo + 5})`);
+    // 2) Kéo 5 đạn còn lại túi → tủ, chọn 1.
+    const row2 = playerRow('ammo9');
+    if (!row2) return fail('không thấy hàng Đạn 9mm trong túi để kéo lần 2');
+    await drag(row2, lootC.x, lootC.y);
+    if (popup().style.display !== 'block') return fail('thả kéo 5 đạn mà popup không hiện lại');
+    if (!popupBtn('1')) return fail('popup lần 2 thiếu nút "1"');
+    popupBtn('1')!.click();
+    await this.autotestFrames(2);
+    if (h.countItem('ammo9') !== 4) return fail(`chọn 1 mà túi còn ${h.countItem('ammo9')} đạn (mong 4)`);
+    if (cacheQty(key, 'ammo9') !== baseAmmo + 6) return fail(`chọn 1 mà tủ có ${cacheQty(key, 'ammo9')} đạn (mong ${baseAmmo + 6})`);
+    // 3) Kéo tiếp rồi bấm Hủy: không chuyển gì, popup đóng.
+    const row3 = playerRow('ammo9');
+    if (!row3) return fail('không thấy hàng Đạn 9mm trong túi để kéo lần 3');
+    await drag(row3, lootC.x, lootC.y);
+    if (popup().style.display !== 'block') return fail('thả kéo lần 3 mà popup không hiện');
+    popupBtn('✕ Hủy')!.click();
+    await this.autotestFrames(1);
+    if (popup().style.display !== 'none') return fail('bấm Hủy mà popup vẫn hiện');
+    if (h.countItem('ammo9') !== 4 || cacheQty(key, 'ammo9') !== baseAmmo + 6) return fail(`bấm Hủy mà đồ vẫn chuyển (túi ${h.countItem('ammo9')} đạn, tủ ${cacheQty(key, 'ammo9')} đạn)`);
+    // 4) Stack 1 cái (băng gạc) thì chuyển luôn, không hỏi.
+    const row4 = playerRow('bandage');
+    if (!row4) return fail('không thấy hàng Băng gạc trong túi');
+    await drag(row4, lootC.x, lootC.y);
+    if (popup().style.display !== 'none') return fail('kéo stack 1 cái mà popup vẫn hiện (phải chuyển luôn, không hỏi)');
+    if (h.countItem('bandage') !== 0) return fail(`kéo băng gạc 1 cái mà túi còn ${h.countItem('bandage')} (mong 0)`);
+    if (cacheQty(key, 'bandage') !== baseBandage + 1) return fail(`kéo băng gạc 1 cái mà tủ có ${cacheQty(key, 'bandage')} (mong ${baseBandage + 1})`);
+    // 5) "Cầm lên" qua menu chuột phải rồi chạm pane tủ: cũng hỏi
+    // số lượng, chọn Tất cả thì 4 đạn còn lại chuyển hết.
+    const row5 = playerRow('ammo9');
+    if (!row5) return fail('không thấy hàng Đạn 9mm trong túi để cầm lên');
+    row5.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 400, clientY: 300 }));
+    await this.autotestFrames(1);
+    const menu = document.getElementById('ctx-menu')!;
+    if (menu.style.display !== 'block') return fail('bấm phải trên hàng Đạn 9mm mà menu không mở');
+    const carry = [...menu.querySelectorAll<HTMLButtonElement>('.ctx-item')].find((b) => b.getAttribute('data-ctx') === 'carry');
+    if (!carry) return fail('menu hàng Đạn 9mm thiếu mục Cầm lên');
+    carry.click();
+    await this.autotestFrames(1);
+    const lootList = document.getElementById('inv2-loot-list')!;
+    lootList.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: lootC.x, clientY: lootC.y, button: 0 }));
+    await this.autotestFrames(1);
+    if (popup().style.display !== 'block') return fail('Cầm lên rồi chạm pane tủ mà popup số lượng không hiện');
+    if (!popupBtn('Tất cả (4)')) return fail('popup cầm-lên thiếu nút "Tất cả (4)"');
+    popupBtn('Tất cả (4)')!.click();
+    await this.autotestFrames(2);
+    if (h.countItem('ammo9') !== 0) return fail(`cầm-lên chọn Tất cả mà túi còn ${h.countItem('ammo9')} đạn (mong 0)`);
+    if (cacheQty(key, 'ammo9') !== baseAmmo + 10) return fail(`cầm-lên chọn Tất cả mà tủ có ${cacheQty(key, 'ammo9')} đạn (mong ${baseAmmo + 10})`);
+    h.closeAllModals();
+    return atOk('kéo-thả chọn số lượng: thả 10 đạn hỏi 1/Một nửa (5)/Tất cả (10), chọn Một nửa chuyển đúng 5, chọn 1 chuyển đúng 1, Hủy không chuyển, stack 1 cái chuyển luôn không hỏi, Cầm lên chạm thả cũng hỏi số lượng');
+  }
   /** UI đợt 10 — sort modal loot [E] kiểu Zomboid: dropdown Sắp xếp
    *  cùng 4 lựa chọn như 2 pane [I] (Thứ tự nhặt / Tên A–Z / Nặng
    *  nhất / Loại), dùng chung lựa chọn sort của pane loot nên đổi ở
@@ -7159,6 +7278,7 @@ export class Autotest3D {
     xpfb: () => this.autotestXpfb(),
     onboard: () => this.autotestOnboard(),
     saveio: () => this.autotestSaveio(),
+    dragqty: () => this.autotestDragqty(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);

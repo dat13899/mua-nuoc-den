@@ -1380,6 +1380,18 @@ if (dragdrop3d.status !== 0) {
   failed = true;
   console.log(`!! check_dragdrop3d.mjs FAILED (exit ${dragdrop3d.status})`);
 }
+// Kéo-thả chọn số lượng kiểu Zomboid (UI đợt 11): thả kéo stack >= 2
+// thì popup 1 / Một nửa / Tất cả tại điểm thả rồi mới chuyển đúng
+// số đó; stack 1 cái chuyển luôn không hỏi; cả kéo chuột/cảm ứng
+// lẫn fallback "cầm trên tay" đều hỏi; Hủy/Esc/bấm ngoài/đóng modal
+// thì không chuyển đồ.
+// Fail-on-old: FAILS on master 2132f23 (no dragQtyOptions).
+console.log('\n=== check_dragqty3d.mjs ===');
+const dragqty3d = spawnSync(process.execPath, ['scripts/check_dragqty3d.mjs'], { stdio: 'inherit' });
+if (dragqty3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_dragqty3d.mjs FAILED (exit ${dragqty3d.status})`);
+}
 // Sort trong modal loot [E] kiểu Zomboid (UI đợt 10): dropdown Sắp xếp
 // cùng 4 lựa chọn như 2 pane [I], dùng chung lựa chọn sort của pane
 // loot; sort chỉ đổi cách hiển thị, không đổi thứ tự cache tủ.
