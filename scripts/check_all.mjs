@@ -571,6 +571,17 @@ if (traps23d.status !== 0) {
   failed = true;
   console.log(`!! check_traps23d.mjs FAILED (exit ${traps23d.status})`);
 }
+// Health panel kiểu Zomboid (UI đợt 1): sơ đồ cơ thể 6 bộ phận (đầu/
+// thân/tay/chân) tô màu theo mức thương, 7 thanh trạng thái có số +
+// màu theo mức, dòng Knox khi nhiễm, vết thương map đúng bộ phận
+// (part lạ -> Thân + ghi rõ), nút chữa dùng đúng logic medical3d cũ.
+// Fail-on-old: FAILS on master 8758f67 (no healthpanel3d.ts).
+console.log('\n=== check_healthpanel3d.mjs ===');
+const healthpanel3d = spawnSync(process.execPath, ['scripts/check_healthpanel3d.mjs'], { stdio: 'inherit' });
+if (healthpanel3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_healthpanel3d.mjs FAILED (exit ${healthpanel3d.status})`);
+}
 // Chó thuần tha đồ (loop13-dogfetch): Shift+[E] sai chó đi lượm xác
 // chưa lục / thùng chưa mở trong 30m, lấy 1 món nhẹ vừa túi 4 kg,
 // mang về cho người chơi (vào túi nếu vừa, không thì ở lại túi

@@ -93,6 +93,9 @@ import { hideCraftBlocker, missingItemsBlocker, overweightAddText, rainBarrelBlo
 // loop7-seasonal: lịch game (ngày 1 = 1/1/2026) + mùa Hà Nội + Tết.
 import { gameDateForDay, isHumidSeasonDay, isTetDay, seasonLabelForDay, SEASONAL3D } from './seasonal3d';
 import { absoluteGameMinutes, addWound3d, antibioticsActive, bandageWound, bandageWorstBleedingWound, BODY_PART_NAME3D, cureKnoxWithSerum, deserializeMedical3d, freshMedical3d, isBleeding, isBandageDirty, isWoundInfected, knoxHoursLeft, knoxStage, KNOX_STAGE_NAME, removeBandage, serializeMedical3d, startAntibiotics, tickMedical3d, WOUND_NAME3D, woundSummary, type KnoxStage } from './medical3d';
+// UI đợt 1 — health panel kiểu Zomboid: sơ đồ cơ thể + thanh trạng thái
+// (pure module, mẫu herbal3d.ts); logic chữa trị vẫn ở medical3d.ts.
+import { HEALTH_BODY_PARTS, healthBarDefs, knoxLine, PART_SEVERITY_CLASS, PART_SEVERITY_LABEL, partSeverity, worstSeverity, woundPartOf, woundPartUnknown, type HealthPartId } from './healthpanel3d';
 import { LivingWorld3D, registerBunkerInteracts, registerHelicopterHourly, registerWorldFlagsSave, type BunkerInteractHost, type HeliHourlyHost, type WorldFlagsSaveHost } from './world3d';
 import {
   ANIMALS3D, ANIMAL_NAME_3D, animalsForZone,
@@ -4407,10 +4410,44 @@ function doBarterTrade(): void {
 }
 
 function renderHealthModal(): void {
-  document.getElementById('health-sub')!.textContent = `Máu: ${Math.ceil(state.hp)}/${state.maxHp} · Thân nhiệt: ${deep.tempC.toFixed(1)}°C · Độ ẩm: ${Math.round(deep.wetness)}%`;
+  // UI đợt 1 — health panel kiểu Zomboid: sơ đồ cơ thể 6 bộ phận +
+  // 7 thanh trạng thái + danh sách vết thương (nút chữa vẫn dùng
+  // đúng logic medical3d.ts cũ, không viết lại).
+  const worst = worstSeverity(med3d.wounds);
+  const kx = knoxLine(med3d);
+  document.getElementById('health-sub')!.textContent = med3d.wounds.length === 0 && !med3d.knox
+    ? 'Khỏe mạnh — không có vết thương nào.'
+    : `Tình trạng: ${PART_SEVERITY_LABEL[worst]}${kx ? ` · ☣️ Knox: ${KNOX_STAGE_NAME[knoxStage(med3d)]}` : ''} · Máu: ${Math.ceil(state.hp)}/${state.maxHp}`;
   const body = document.getElementById('health-body')!;
+  // Sơ đồ cơ thể: mỗi bộ phận tô màu theo mức nặng nhất của nó;
+  // Đầu không có vết thương trong game (luôn xanh) — ghi rõ dưới tên.
+  const partHtml = (id: HealthPartId): string => {
+    const def = HEALTH_BODY_PARTS.find((p) => p.id === id)!;
+    const sev = partSeverity(med3d.wounds, def.woundPart);
+    const count = def.woundPart ? med3d.wounds.filter((w) => woundPartOf(w) === def.woundPart).length : 0;
+    const wornId = def.clothingSlot ? clothingWorn[def.clothingSlot]?.id : undefined;
+    const wornName = wornId ? (ITEMS[wornId]?.name ?? wornId) : '';
+    const shapeCls = id === 'head' ? ' hp-head' : (id === 'legL' || id === 'legR') ? ' hp-leg' : (id === 'torso' ? ' hp-torso' : '');
+    return `<div class="hp-part ${PART_SEVERITY_CLASS[sev]}${shapeCls}" data-hp-part="${id}">`
+      + `<div class="hp-name">${def.name}</div>`
+      + `<div class="hp-cond">${PART_SEVERITY_LABEL[sev]}${count > 0 ? ` ×${count}` : ''}</div>`
+      + `<div class="hp-worn">${wornName || (id === 'head' ? 'không có vết thương' : ' ')}</div></div>`;
+  };
+  const bars = healthBarDefs({
+    hp: state.hp, maxHp: state.maxHp, food: state.food, water: state.water,
+    fatigue: deep.fatigue, stamina: state.stamina, staminaMax: staminaMax(),
+    tempC: deep.tempC, wetness: deep.wetness,
+  });
   const rows: string[] = [];
+  rows.push(`<div class="hp-wrap"><div class="hp-diagram">`
+    + `<div class="hp-row">${partHtml('head')}</div>`
+    + `<div class="hp-row">${partHtml('armL')}${partHtml('torso')}${partHtml('armR')}</div>`
+    + `<div class="hp-row">${partHtml('legL')}${partHtml('legR')}</div>`
+    + `</div><div class="hp-bars"><div class="hp-section">Trạng thái cơ thể</div>`
+    + bars.map((b) => `<div class="bar-row"><span class="bar-lbl">${b.label}</span><div class="bar-bg"><div class="bar-fill" style="width:${b.pct}%;background:${b.color}"></div></div><span class="bar-val">${b.valueText}</span></div>`).join('')
+    + `</div></div>`);
   // Từng vết thương: loại + bộ phận + băng (sạch/bẩn) + nhiễm trùng + % lành.
+  rows.push(`<div class="hp-section" style="margin-top:12px;">Vết thương (${med3d.wounds.length})</div>`);
   if (med3d.wounds.length === 0) {
     rows.push(`<div class="inv-row"><div><b>Vết thương</b><small>Không có vết thương nào — da lành lặn.</small></div></div>`);
   } else {
@@ -4420,7 +4457,8 @@ function renderHealthModal(): void {
         : isBandageDirty(w)
           ? (countItem('bandage') > 0 ? `<button class="sm-btn ok" data-rebandage-wound="${w.id}">Thay băng bẩn</button>` : '<button class="sm-btn" disabled>Hết băng</button>')
           : '';
-      rows.push(`<div class="inv-row"><div><b>${WOUND_NAME3D[w.type]} — ${BODY_PART_NAME3D[w.part]}</b><small>${woundSummary(w)}</small></div>${btn}</div>`);
+      const unknownNote = woundPartUnknown(w) ? ' · vị trí không rõ → tính vào Thân' : '';
+      rows.push(`<div class="inv-row"><div><b>${WOUND_NAME3D[w.type]} — ${BODY_PART_NAME3D[woundPartOf(w)]}</b><small>${woundSummary(w)}${unknownNote}</small></div>${btn}</div>`);
     }
   }
   // Nhiễm Knox: chỉ hiện khi đã nhiễm; ủ bệnh chưa có triệu chứng
@@ -4430,7 +4468,7 @@ function renderHealthModal(): void {
     const serumBtn = deep.serum > 0
       ? `<button class="sm-btn ok" id="hl-serum">💉 Tiêm huyết thanh (tốn 1/${deep.serum})</button>`
       : '<button class="sm-btn" disabled>Cần huyết thanh</button>';
-    rows.push(`<div class="inv-row"><div><b>☣️ Nhiễm Knox — ${KNOX_STAGE_NAME[ks]}</b><small>Còn ~${Math.round(knoxHoursLeft(med3d))} giờ trước khi chết. Kháng sinh chỉ làm chậm. Huyết thanh chữa khỏi nhưng tốn 1 liều đếm (thắng chậm lại).</small></div>${serumBtn}</div>`);
+    rows.push(`<div class="inv-row hp-knox"><div><b>☣️ Nhiễm Knox — ${KNOX_STAGE_NAME[ks]}</b><small>Còn ~${Math.round(knoxHoursLeft(med3d))} giờ trước khi chết. Kháng sinh chỉ làm chậm. Huyết thanh chữa khỏi nhưng tốn 1 liều đếm (thắng chậm lại).</small></div>${serumBtn}</div>`);
   }
   if (antibioticsActive(med3d, nowAbsMin())) {
     rows.push(`<div class="inv-row"><div><b>💊 Đang uống kháng sinh</b><small>Liệu trình còn tới ${String(Math.floor((med3d.antibioticsUntilMin - nowAbsMin()) / 60)).padStart(1, '0')}h — nhiễm trùng vết thương giảm dần, Knox chậm một nửa.</small></div></div>`);
@@ -10632,6 +10670,9 @@ const autotestHost: AutotestHost = {
   modalCoop,
   modalMark,
   modalMarkList,
+  modalHealth,
+  /** UI đợt 1 — health panel: mở [H] qua đúng render thật. */
+  openHealthModal: () => toggleModal(modalHealth, renderHealthModal),
   modalTrader,
   get mapMarks() { return mapMarks; },
   get targetMarkId() { return targetMarkId; },

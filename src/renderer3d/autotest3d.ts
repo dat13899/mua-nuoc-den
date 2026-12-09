@@ -10,7 +10,7 @@ import type { WorldSim } from './worldSim3d';
 import type { WorldEffects3D } from './weather3d';
 import type { Vehicle3D, Vehicle3DManager } from './vehicles3d';
 import type { Medical3DState } from './medical3d';
-import { addWound3d } from './medical3d';
+import { addWound3d, bandageWound } from './medical3d';
 import type { DeepSurvivalState } from './survival3d';
 import type { Cold3DState } from './cold3d';
 import type { ClothingSlot, ClothingWorn } from './clothing3d';
@@ -99,6 +99,7 @@ export const AUTOTEST_NAMES = [
   'mapmark',
   'carsleep',
   'traps2',
+  'healthpanel',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -251,6 +252,9 @@ export interface AutotestHost {
    *  đặt + đích la bàn + modal thêm/sửa/danh sách + dòng la bàn HUD. */
   modalMark: HTMLElement;
   modalMarkList: HTMLElement;
+  /** UI đợt 1 — health panel (healthpanel3d, test hook): modal [H] + mở panel qua đúng render thật. */
+  modalHealth: HTMLElement;
+  openHealthModal(): void;
   hudCompass: HTMLElement;
   mapMarks: MapMark3D[];
   targetMarkId: number | null;
@@ -1986,6 +1990,67 @@ export class Autotest3D {
     return atOk('chế + đặt hố gai [C]/[E], người đứng trên hố không mất máu, zombie dính hố 70→55 máu + hố mòn 100→80, chế + đặt rào điện [C]/[E], zombie chạm rào 70→45 máu + choáng đứng yên (ngày 1 lưới còn)');
   }
 
+  /** UI đợt 1 — health panel kiểu Zomboid: mở [H] thật, sơ đồ 6 bộ
+   *  phận đủ màu (đỏ/vàng/xám/cam/xanh), 7 thanh trạng thái, dòng
+   *  Knox (cắn → ủ bệnh), bấm nút Băng bó thật đổi màu bộ phận.
+   *  Dùng đúng renderHealthModal qua openHealthModal (không gọi
+   *  trực tiếp hàm render). */
+  async autotestHealthpanel(): Promise<AutotestOutcome> {
+    const m = this.h.med3d;
+    m.wounds = []; m.nextWoundId = 1; m.knox = null; m.antibioticsUntilMin = 0;
+    // rng cố định 0.99 cho rách/trầy (tránh Knox ngẫu nhiên 25%/7%);
+    // cắn thì Knox 100% nên knox sẽ ủ bệnh — đúng để kiểm dòng Knox.
+    const noKnox = () => 0.99;
+    const bite = addWound3d(m, 'bite', 'armL', 0);
+    const scrArm = addWound3d(m, 'scratch', 'armR', 0, noKnox);
+    const scrTorso = addWound3d(m, 'scratch', 'torso', 0, noKnox);
+    const lacLegL = addWound3d(m, 'laceration', 'legL', 0, noKnox);
+    const lacLegR = addWound3d(m, 'laceration', 'legR', 0, noKnox);
+    bandageWound(m, scrTorso.wound.id);
+    bandageWound(m, lacLegL.wound.id);
+    bandageWound(m, lacLegR.wound.id);
+    lacLegL.wound.infection = 60; // nhiễm trùng (≥50) trên vết đã băng
+    if (!bite.knoxInfected || !m.knox) return atFail('cắn mà không nhiễm Knox (mong đợi ủ bệnh để kiểm dòng Knox)');
+    this.h.state.hp = 55; this.h.state.food = 40; this.h.state.water = 30;
+    this.h.state.stamina = 60; this.h.deep.fatigue = 65;
+    this.h.deep.tempC = 38.2; this.h.deep.wetness = 45;
+    this.h.addItem('bandage', 2);
+    this.h.openHealthModal();
+    await this.autotestFrames(2);
+    if (this.h.modalHealth.style.display !== 'flex') return atFail('mở [H] mà modal-health không hiện');
+    const partCls = (id: string): string => document.querySelector(`[data-hp-part="${id}"]`)?.className ?? '';
+    const part = (id: string): string => document.querySelector(`[data-hp-part="${id}"]`)?.textContent ?? '';
+    if (document.querySelectorAll('[data-hp-part]').length !== 6) return atFail(`sơ đồ cơ thể có ${document.querySelectorAll('[data-hp-part]').length} bộ phận (mong đợi 6)`);
+    if (!partCls('armL').includes('hp-bleeding')) return atFail(`tay trái bị cắn chưa băng mà class "${partCls('armL')}" (mong đợi hp-bleeding đỏ)`);
+    if (!partCls('armR').includes('hp-scratch')) return atFail(`tay phải trầy chưa băng mà class "${partCls('armR')}" (mong đợi hp-scratch vàng)`);
+    if (!partCls('torso').includes('hp-bandaged')) return atFail(`thân trầy đã băng mà class "${partCls('torso')}" (mong đợi hp-bandaged xám)`);
+    if (!partCls('legL').includes('hp-hurt')) return atFail(`chân trái nhiễm trùng mà class "${partCls('legL')}" (mong đợi hp-hurt cam)`);
+    if (!partCls('head').includes('hp-ok')) return atFail(`đầu không có vết thương mà class "${partCls('head')}" (mong đợi hp-ok xanh)`);
+    if (!part('head').includes('không có vết thương')) return atFail('đầu thiếu ghi chú "không có vết thương"');
+    const bars = document.querySelectorAll('#health-body .hp-bars .bar-row');
+    if (bars.length !== 7) return atFail(`thanh trạng thái có ${bars.length} thanh (mong đợi 7: Máu/Đói/Khát/Mệt/Thể lực/Thân nhiệt/Ướt)`);
+    const barText = document.querySelector('#health-body .hp-bars')?.textContent ?? '';
+    for (const lbl of ['Máu', 'Đói', 'Khát', 'Mệt', 'Thể lực', 'Thân nhiệt', 'Ướt']) {
+      if (!barText.includes(lbl)) return atFail(`thiếu thanh "${lbl}"`);
+    }
+    if (!barText.includes('55/100') || !barText.includes('38.2°C')) return atFail(`thanh không hiện đúng số (Máu 55/100, Thân nhiệt 38.2°C): "${barText.slice(0, 120)}"`);
+    if (!document.querySelector('#health-body .hp-knox')?.textContent?.includes('Ủ bệnh')) return atFail('đang nhiễm Knox mà panel thiếu dòng Knox "Ủ bệnh"');
+    if (!document.querySelector('#health-body')?.textContent?.includes('Vết thương (5)')) return atFail('danh sách vết thương thiếu tiêu đề "Vết thương (5)"');
+    // Bấm nút Băng bó thật trên vết trầy tay phải → vết băng lại,
+    // bộ phận đổi sang xám (hp-bandaged).
+    const btn = document.querySelector(`button[data-bandage-wound="${scrArm.wound.id}"]`) as HTMLButtonElement | null;
+    if (!btn) return atFail('thiếu nút Băng bó trên vết trầy tay phải');
+    btn.click();
+    await this.autotestFrames(1);
+    if (!scrArm.wound.bandaged) return atFail('bấm Băng bó mà vết trầy tay phải vẫn chưa băng');
+    if (!partCls('armR').includes('hp-bandaged')) return atFail(`băng xong mà tay phải class "${partCls('armR')}" (mong đợi hp-bandaged xám)`);
+    // Giữ panel mở thêm vài frame để kiểm mắt (chụp ảnh) bắt kịp
+    // modal trước khi đóng — ở browser thật chỉ ~0,2 giây.
+    await this.autotestFrames(10);
+    this.h.closeAllModals();
+    return atOk('panel [H] kiểu Zomboid: sơ đồ 6 bộ phận đủ 5 màu, 7 thanh trạng thái đúng số, dòng Knox Ủ bệnh, bấm Băng bó thật đổi tay phải sang xám');
+  }
+
   /** Pillar A1: rig khớp + zombie 3 phần + lén lút [Ctrl] (toggle).
    *  Dùng đúng hàm thật: toggleSneak, moveSpeed3d, zombieAi.step,
    *  performAttack (katana khởi đầu). */
@@ -3560,6 +3625,7 @@ export class Autotest3D {
     mapmark: () => this.autotestMapmark(),
     carsleep: () => this.autotestCarsleep(),
     traps2: () => this.autotestTraps2(),
+    healthpanel: () => this.autotestHealthpanel(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);
