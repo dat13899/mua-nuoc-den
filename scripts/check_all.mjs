@@ -613,6 +613,17 @@ if (hudclock3d.status !== 0) {
   failed = true;
   console.log(`!! check_hudclock3d.mjs FAILED (exit ${hudclock3d.status})`);
 }
+// UI đợt 2 — mobile HUD polish kiểu Zomboid: panel "Chiến dịch thoát"
+// ẩn khi viewport ≤900px (gate JS trong syncHud), joystick nghỉ nâng
+// khỏi hàng nút bottom mobile (140px), nút "Cần huyết thanh" trong
+// panel [H] giữ 1 dòng (nowrap). Chỉ sửa hiển thị, không đổi logic game.
+// Fail-on-old: FAILS on master c200b81 (escape-panel luôn display:block).
+console.log('\n=== check_hudmobile3d.mjs ===');
+const hudmobile3d = spawnSync(process.execPath, ['scripts/check_hudmobile3d.mjs'], { stdio: 'inherit' });
+if (hudmobile3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_hudmobile3d.mjs FAILED (exit ${hudmobile3d.status})`);
+}
 // Inventory 2-pane kiểu Zomboid (UI đợt 1): modal [I] thành 2 pane
 // (túi người chơi + container đang mở), tìm kiếm + tab lọc loại +
 // weight bar, chuyển đồ bằng nút Lấy/Cất hoặc double-click; lấy/cất

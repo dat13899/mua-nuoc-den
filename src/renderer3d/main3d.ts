@@ -8875,7 +8875,12 @@ function syncHud(): void {
     const escPanel = document.getElementById('escape-panel')!;
     const escLines = escapeHudLines(escape, state.day, Math.floor(state.gameMinutes / 60), (id) => countItem(id), !escapeAnchorMissing);
     escPanel.innerHTML = escLines.map((l, i) => i === 0 ? `<div class="tut-h">${l}</div>` : `<div class="tut-item">${l}</div>`).join('');
-    escPanel.style.display = 'block';
+    // UI đợt 2 — mobile HUD polish: panel chiến dịch thoát dài, chiếm
+    // chỗ trên màn hình hẹp — ẩn khi viewport ≤900px (breakpoint
+    // hudlayout). Gate trong JS vì syncHud set inline display:block
+    // (thắng media query CSS); syncHud chạy mỗi frame nên xoay máy /
+    // resize tự cập nhật. Thông tin vẫn có trong đài Knox + nhiệm vụ.
+    escPanel.style.display = window.innerWidth <= 900 ? 'none' : 'block';
   }
 
   // Moodles kiểu Zomboid (UI đợt 1) — giữ nguyên mọi điều kiện
