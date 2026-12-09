@@ -88,14 +88,14 @@ check('nút bot nhỏ gọn (min-height 30px, padding 5px 9px, 1 hàng trên des
 check('nút bot wrap lại ở màn hẹp (900px) + grid 3 cột ở mobile',
   block.includes('@media (max-width: 900px)') && block.includes('grid-template-columns: repeat(3, 1fr)'), 'no narrow wrap');
 
-// --- 5. Đủ 9 nút bottom ------------------------------------------------------
+// --- 5. Đủ 10 nút bottom (UI đợt 4 thêm Nhiệm vụ [J]) -----------------------
 const BOT_BTNS = ['btn-inv', 'btn-health', 'btn-skills', 'btn-craft', 'btn-map',
-  'btn-marks', 'btn-radio', 'btn-flash', 'btn-pause'];
+  'btn-quest', 'btn-marks', 'btn-radio', 'btn-flash', 'btn-pause'];
 for (const id of BOT_BTNS) {
   check(`nút bottom còn id="${id}"`, html.includes(`id="${id}"`), 'missing');
 }
 const botRegion = html.slice(botStart);
-check('9 nút đều nằm trong #hud-bot', BOT_BTNS.every((id) => botRegion.includes(`id="${id}"`)), 'button outside hud-bot');
+check('10 nút đều nằm trong #hud-bot', BOT_BTNS.every((id) => botRegion.includes(`id="${id}"`)), 'button outside hud-bot');
 
 // --- 6. Mobile: media query + safe zone --------------------------------------
 check('có media query mobile 640px', block.includes('@media (max-width: 640px)'), 'no mobile query');

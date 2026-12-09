@@ -20,8 +20,8 @@ import type { PlacedGeneratorSave } from './generator3d';
 import type { HouseAlarm3D } from './pillar2_3d';
 import type { TraderAnchor, TraderState3D } from './trader3d';
 import { checkTrade, ensureTraderForDay, TRADER_SPOTS } from './trader3d';
-import type { QuestAnchor } from './radioquest3d';
-import type { EscapeAnchor } from './escape3d';
+import type { QuestAnchor, RadioQuestState3D } from './radioquest3d';
+import type { EscapeAnchor, EscapeState3D } from './escape3d';
 import type { ZombiePop } from './zombiePop3d';
 import { shouldStepTier, totalZombies, zombieTierFor } from './zombiePop3d';
 import type { Corpse3D } from './pillar2_3d';
@@ -39,6 +39,7 @@ import { footstepNoiseRadius3d, moveSpeed3d, sightRange3d, STEALTH3D } from './s
 import { tryForageInteract3D, tryTrapInteract3D } from './forage3d';
 import { minutesToNextForecastSlot } from './radio3d';
 import { minutesToNextSurvivorSlot, survivorSignal } from './survivor3d';
+import type { SurvivorState3D } from './survivor3d';
 import { fuelStationsForZone } from './fuel3d';
 import type { MarketAnchor, MarketState3D } from './market3d';
 import { ensureMarketForWeek, rollMarketQuest, weekKeyForDay } from './market3d';
@@ -108,6 +109,7 @@ export const AUTOTEST_NAMES = [
   'maplegend',
   'ctxmenu',
   'itemtip',
+  'questlog',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -263,6 +265,14 @@ export interface AutotestHost {
   /** UI đợt 1 — health panel (healthpanel3d, test hook): modal [H] + mở panel qua đúng render thật. */
   modalHealth: HTMLElement;
   openHealthModal(): void;
+  /** UI đợt 4 — nhật ký nhiệm vụ [J] (questlog3d, test hook): modal +
+   *  mở modal qua đúng render thật + setter 4 state để đặt kịch bản. */
+  modalQuest: HTMLElement;
+  openQuestModal(): void;
+  setQuestState(s: RadioQuestState3D): void;
+  setEscapeState(s: EscapeState3D): void;
+  setSurvivorState(s: SurvivorState3D): void;
+  setMarketState(s: MarketState3D): void;
   hudCompass: HTMLElement;
   mapMarks: MapMark3D[];
   targetMarkId: number | null;
@@ -2690,6 +2700,92 @@ export class Autotest3D {
     return atOk('hover 4 loại (katana dmg/tầm/tốc độ, đồ hộp ×3, mũ đang mặc 100/100, radio đang nghe + giờ pin), rời hàng ẩn, tap neo/tap lại ẩn');
   }
 
+  /** UI đợt 4 — nhật ký nhiệm vụ [J]: modal gom đủ 4 mục (radio /
+   *  người sống sót / chợ Bà Hai / thoát) đúng deadline + tiến độ,
+   *  quá hạn tô đỏ, mở bằng phím [J] và nút HUD. Chạy cuối
+   *  AUTOTEST_NAMES nên state dơ (ngày 10, nhiệm vụ đặt tay) không
+   *  ảnh hưởng test khác; khôi phục ngày 1 + đóng băng time lúc chạy
+   *  để đồng hồ không trôi qua mốc giờ giữa chừng. */
+  async autotestQuestlog(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const modal = document.getElementById('modal-quest') as HTMLElement | null;
+    if (!modal) return atFail('thiếu modal #modal-quest trong HTML');
+    debugFlags.freezeTime = true;
+    const save = { bandage: h.countItem('bandage'), rice: h.countItem('rice'), fuel: h.countItem('fuel'), canned: h.countItem('canned_food') };
+    const restore = (): void => {
+      debugFlags.freezeTime = false;
+      h.removeItem('bandage', h.countItem('bandage') - save.bandage);
+      h.removeItem('rice', h.countItem('rice') - save.rice);
+      h.removeItem('fuel', h.countItem('fuel') - save.fuel);
+      h.removeItem('canned_food', h.countItem('canned_food') - save.canned);
+      h.closeAllModals();
+      h.debug.debugSetDay(1);
+    };
+    const fail = (msg: string): AutotestOutcome => { restore(); return atFail(msg); };
+    // Kịch bản ngày 10 (thứ Bảy, 09:00 — chợ đang mở): radio mở hạn
+    // ngày 12, hẹn người sống sót hôm nay, chợ tuần 1, thoát prep.
+    h.debug.debugSetDay(10);
+    h.state.gameMinutes = 9 * 60;
+    await this.autotestFrames(2);
+    h.setQuestState({ status: 'open', dayIssued: 10, lastIssueDay: 10, spotIdx: 0, itemId: 'bandage', qty: 2, deadlineDay: 12, rewardTier: 1, reward: [], announcedDay: 10, expireAnnounced: false, expiredDay: 0, completedCount: 0 });
+    h.setSurvivorState({ lastSlotKey: -1, heardDay: -1, staticWarnedDay: -1, meetupDay: 10, meetupSpotIdx: 0, wantId: 'rice', wantQty: 2, offer: [{ id: 'ammo9', qty: 2 }], meetupAnnounced: true, tradedDay: 0 });
+    h.setMarketState({ weekKey: 1, stock: [], questDoneWeek: -1 });
+    h.setEscapeState({ status: 'prep', activatedDay: 5, announcedDay: 5, flightRemindedDay: -1, handedDay: 0, missedCount: 0, lastMissedDay: 0, hordeSpawnedDay: -1, wonDay: 0 });
+    h.addItem('bandage', 1);
+    h.addItem('rice', 2);
+    h.addItem('fuel', 2);
+    h.addItem('canned_food', 6);
+    const open = async (): Promise<string> => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyJ' }));
+      await this.autotestFrames(2);
+      return modal.textContent ?? '';
+    };
+    // 1) Mở bằng phím [J]: đủ 4 hàng, đúng deadline + tiến độ.
+    let text = await open();
+    if (modal.style.display !== 'flex') return fail('bấm J mà modal nhật ký không mở');
+    const rows = modal.querySelectorAll('#quest-list .quest-row');
+    if (rows.length !== 4) return fail(`nhật ký ngày 10 có ${rows.length} hàng (mong đợi 4: radio/survivor/market/escape): ${text}`);
+    if (!text.includes('Bác Hòa') || !text.includes('Chợ Thái Hà, Hoàng Cầu') || !text.includes('Còn 2 ngày')) return fail(`hàng radio thiếu người giao/điểm hẹn/còn 2 ngày: ${text}`);
+    // Tên món trong game có prefix emoji (vd "🩹 Băng gạc") nên assert số + tên riêng;
+    // cho đồ debug có thể bị kẹt trần cân nặng nên tiến độ hành trang assert theo số thật trong túi.
+    if (!text.includes(`Đã có ${h.countItem('bandage')}/2`) || !text.includes('Băng gạc')) return fail(`hàng radio thiếu tiến độ băng gạc: ${text}`);
+    if (!text.includes('Đổi 2×') || !text.includes('Gạo') || !text.includes('Chỉ hôm nay')) return fail(`hàng người sống sót thiếu đổi gạo/chỉ hôm nay: ${text}`);
+    if (!text.includes('Bà Hai Hàng Đào') || !text.includes('Chợ đang mở') || !text.includes('Hết hạn Chủ nhật ngày 11 (11/1), 17:00')) return fail(`hàng chợ thiếu Bà Hai/chợ mở/hạn chủ nhật 11: ${text}`);
+    const needs = { fuel: 4, canned_food: 6, bandage: 3, antibiotic: 2 } as const;
+    const have = (id: keyof typeof needs) => h.countItem(id);
+    const doneCount = (Object.keys(needs) as (keyof typeof needs)[]).filter((id) => have(id) >= needs[id]).length;
+    if (!text.includes('Chiến dịch thoát')
+      || !text.includes(`Can xăng ${have('fuel')}/4 · Đồ hộp ${have('canned_food')}/6 · Băng gạc ${have('bandage')}/3 · Kháng sinh ${have('antibiotic')}/2`)
+      || !text.includes(`Hành trang ${doneCount}/4 món đủ`)
+      || !text.includes('Chuyến bay ngày 11')) return fail(`hàng thoát thiếu hành trang/chuyến bay ngày 11: ${text}`);
+    // 2) Quá hạn: radio hạn ngày 9 -> frame sau ensureQuestForDay
+    // lật sang 'expired', nhật ký phải tô đỏ + báo quá hạn.
+    h.closeAllModals();
+    h.setQuestState({ status: 'open', dayIssued: 10, lastIssueDay: 10, spotIdx: 0, itemId: 'bandage', qty: 2, deadlineDay: 9, rewardTier: 1, reward: [], announcedDay: 10, expireAnnounced: false, expiredDay: 0, completedCount: 0 });
+    text = await open();
+    if (!text.includes('Quá hạn')) return fail(`radio quá hạn ngày 9 mà nhật ký không báo quá hạn: ${text}`);
+    if (!modal.querySelector('.quest-overdue')) return fail('hàng quá hạn thiếu class .quest-overdue (tô đỏ)');
+    // 3) Đã xong: chợ giao xong tuần này + thoát đã thắng -> 2 hàng done.
+    h.closeAllModals();
+    h.setQuestState({ status: 'none', dayIssued: 0, lastIssueDay: 0, spotIdx: 0, itemId: '', qty: 0, deadlineDay: 0, rewardTier: 1, reward: [], announcedDay: -1, expireAnnounced: false, expiredDay: 0, completedCount: 0 });
+    h.setSurvivorState({ lastSlotKey: -1, heardDay: -1, staticWarnedDay: -1, meetupDay: 0, meetupSpotIdx: 0, wantId: '', wantQty: 0, offer: [], meetupAnnounced: false, tradedDay: 0 });
+    h.setMarketState({ weekKey: 1, stock: [], questDoneWeek: 1 });
+    h.setEscapeState({ status: 'won', activatedDay: 5, announcedDay: 5, flightRemindedDay: -1, handedDay: 0, missedCount: 0, lastMissedDay: 0, hordeSpawnedDay: -1, wonDay: 14 });
+    text = await open();
+    const rowsDone = modal.querySelectorAll('#quest-list .quest-row');
+    if (rowsDone.length !== 2) return fail(`kịch bản đã xong có ${rowsDone.length} hàng (mong đợi 2: market done + escape won): ${text}`);
+    if (!text.includes('Đã giao xong') || !text.includes('Đã thoát khỏi Hà Nội')) return fail(`hàng đã xong thiếu trạng thái done: ${text}`);
+    // 4) Nút HUD mở được nhật ký.
+    h.closeAllModals();
+    (document.getElementById('btn-quest') as HTMLButtonElement | null)?.click();
+    await this.autotestFrames(2);
+    if (modal.style.display !== 'flex') return fail('bấm nút Nhiệm vụ trên HUD mà modal không mở');
+    // 5) Giữ khung hình 20 giây để script kiểm mắt chụp modal.
+    await this.autotestSleep(20000);
+    restore();
+    return atOk('nhật ký ngày 10 đủ 4 mục đúng deadline/tiến độ, quá hạn tô đỏ, đã xong 2 mục done, mở được bằng [J] + nút HUD');
+  }
+
   /** Pillar A1: rig khớp + zombie 3 phần + lén lút [Ctrl] (toggle).
    *  Dùng đúng hàm thật: toggleSneak, moveSpeed3d, zombieAi.step,
    *  performAttack (katana khởi đầu). */
@@ -4273,6 +4369,7 @@ export class Autotest3D {
     maplegend: () => this.autotestMaplegend(),
     ctxmenu: () => this.autotestCtxmenu(),
     itemtip: () => this.autotestItemtip(),
+    questlog: () => this.autotestQuestlog(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);

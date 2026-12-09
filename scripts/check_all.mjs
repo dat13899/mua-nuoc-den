@@ -669,6 +669,18 @@ if (itemtip3d.status !== 0) {
   failed = true;
   console.log(`!! check_itemtip3d.mjs FAILED (exit ${itemtip3d.status})`);
 }
+// UI đợt 4 — nhật ký nhiệm vụ [J] kiểu Zomboid: 1 modal gom nhiệm
+// vụ radio + điểm hẹn người sống sót + nhiệm vụ chợ Bà Hai + chiến
+// dịch thoát, đúng deadline + tiến độ, quá hạn tô đỏ, mở bằng [J]
+// và nút HUD bottom (nút thứ 10 — lưới mobile thành 3×4 hàng nên
+// vùng cảm ứng nâng đáy 140px -> 180px).
+// Fail-on-old: FAILS on master c2ca3b0 (no questlog3d.ts).
+console.log('\n=== check_questlog3d.mjs ===');
+const questlog3d = spawnSync(process.execPath, ['scripts/check_questlog3d.mjs'], { stdio: 'inherit' });
+if (questlog3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_questlog3d.mjs FAILED (exit ${questlog3d.status})`);
+}
 // Moodles kiểu Zomboid (UI đợt 1): ô vuông icon-only 32px, màu theo
 // mức độ (xanh lá tốt / xanh dương thông tin / vàng cảnh báo / đỏ
 // nguy hiểm), ô nặng xếp trước, tooltip title (hover) + #moodle-tip
