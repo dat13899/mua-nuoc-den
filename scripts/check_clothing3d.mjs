@@ -226,7 +226,10 @@ check('main3d: load restores clothing + refreshes model', clothingSrc.includes('
 check('main3d: new character resets clothing', main3d.includes('clothingWorn = freshClothing()'));
 check('main3d: dropping a worn item unwears it', main3d.includes('if (clothingWorn[slot]?.id === id)'));
 check('main3d: refreshPlayerClothing draws on the A1 rig', main3d.includes('function refreshPlayerClothing') && main3d.includes('playerRig.hips'));
-check('main3d: HUD badge shows worn clothing + durability', main3d.includes('Đang mặc:'));
+// UI đợt 1: đồ đang mặc không còn là dòng chữ HUD mà là ô moodle 'worn'
+// (icon 👕 + tên từng món + độ bền trong mô tả).
+check('main3d: moodle badge shows worn clothing + durability',
+  main3d.includes("'worn', '👕', 'Đang mặc'") && main3d.includes('durability}/${CLOTHING3D[w.id].durabilityMax}'));
 check('main3d: [H] still opens the medical modal (not touched)', main3d.includes("if (e.code === 'KeyH') { toggleModal(modalHealth, renderHealthModal); return; }"));
 check('survival3d: warmBonusC param added to targetTemp', survSrc.includes('warmBonusC = 0') && survSrc.includes('+ warmBonusC'));
 check('hidecraft: hide_armor recipe 2 deer_hide + 2 sinew + 1 thread', hideSrc.includes("id: 'hide_armor'") && hideSrc.includes("{ id: 'deer_hide', qty: 2 }], [{ id: 'sinew', qty: 2 }], [{ id: 'thread', qty: 1 }]"));

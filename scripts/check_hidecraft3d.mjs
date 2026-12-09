@@ -182,8 +182,11 @@ check('bow shoots silently: no gunshot / no muzzle flash for the bow (S10b: perf
   && combatSrc.includes("if (w.id !== 'bow')"));
 check('vest reduces zombie bite damage at the bite site (S10b: bite roll in combat3d)',
   combatSrc.includes('biteDamageWithVest(') && combatSrc.includes("countItem('leather_vest') > 0"));
-check('pouch + vest show as HUD badges',
-  main3d.includes('Bao da — sức chứa +4 kg') && main3d.includes('Áo da — zombie cắn nhẹ hơn 30%'));
+// UI đợt 1: pouch/vest không còn là dòng chữ HUD mà là ô moodle (icon +
+// tooltip) — lợi ích vẫn hiện đúng tên + mô tả.
+check('pouch + vest show as moodle badges',
+  main3d.includes("pushMoodle('good', 'leather-pouch', '🎒', 'Bao da', 'Sức chứa +4 kg')")
+  && main3d.includes("pushMoodle('good', 'leather-vest', '🦺', 'Áo da', 'Zombie cắn nhẹ hơn 30%')"));
 check('hidecraft3d imported by main3d',
   main3d.includes("from './hidecraft3d'") && main3d.includes('HIDE_CRAFT_RECIPES'));
 

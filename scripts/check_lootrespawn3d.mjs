@@ -292,10 +292,13 @@ check('wiring: main3d imports the respawn API from loot3d',
   loot3dSrc.includes("parseLootedDays(data.lootedContainers)") && loot3dSrc.includes("parseContainerLoot(data.containerLoot)"), '');
 check('wiring: openLootModal decides through openContainerLoot (not cache presence)',
   sliceBetween(main3d, 'function openLootModal', 'function renderLootModal').includes('openContainerLoot(containerLootCache, lootedContainers'), '');
+// UI đợt 1: lấy 1 món / lấy tất cả tách thành hàm chung takeLootItemFrom
+// / takeAllLootFrom (dùng chung cho modal loot [E] và pane phải [I]) —
+// stamp sống trong hàm chung, target.key là key của tủ đang mở.
 check('wiring: single take stamps the loot day',
-  sliceBetween(main3d, 'function renderLootModal', 'function renderHealthModal').includes('stampContainerLooted(lootedContainers, lootKey, state.day)'), '');
+  sliceBetween(main3d, 'function takeLootItemFrom', 'function takeAllLootFrom').includes('stampContainerLooted(lootedContainers, target.key, state.day)'), '');
 check('wiring: take-all stamps the loot day when something was taken',
-  sliceBetween(main3d, "btn-loot-all", 'act-sleep').includes('stampContainerLooted(lootedContainers, activeLootTarget.key, state.day)'), '');
+  sliceBetween(main3d, 'function takeAllLootFrom', 'function storeItemIntoContainer').includes('stampContainerLooted(lootedContainers, target.key, state.day)'), '');
 check('wiring: saveGame writes lootedContainers + containerLoot (no version bump)',
   loot3dSrc.includes('lootedContainers: [...h.lootedDays().entries()]') &&
   loot3dSrc.includes('containerLoot: [...h.lootCache().entries()]') &&

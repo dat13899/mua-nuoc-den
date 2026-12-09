@@ -111,8 +111,10 @@ const sliceBetween = (src, from, to) => {
   return src.slice(a, b < 0 ? src.length : b);
 };
 const loadZone = sliceBetween(main3d, 'async function loadZone', 'function calcTraitPts');
-const renderLoot = sliceBetween(main3d, 'function renderLootModal', 'function renderHealthModal');
-const takeAll = sliceBetween(main3d, "btn-loot-all", 'act-sleep');
+// UI đợt 1: lấy 1 món / lấy tất cả tách thành hàm chung (dùng chung cho
+// modal loot [E] và pane phải [I]) — stamp + save sống trong hàm chung.
+const takeOne = sliceBetween(main3d, 'function takeLootItemFrom', 'function takeAllLootFrom');
+const takeAll = sliceBetween(main3d, 'function takeAllLootFrom', 'function storeItemIntoContainer');
 const lootTest = sliceBetween(autotest3d, 'async autotestLootRespawn', 'async autotestTrader');
 const goContainer = sliceBetween(autotest3d, 'async autotestGoContainer', 'private traderDiagString');
 const saveGameFn = sliceBetween(main3d, 'function saveGame', 'function readSave');
@@ -126,13 +128,13 @@ check('wiring: loadZone re-activation only fires when the player is inside a hou
 // The save must sit inside the take handler itself (between the stamp
 // and completeTut) — a saveGame anywhere later in the file (e.g. the
 // barter trade below) does not make the take durable.
-const renderLootStampAt = renderLoot.indexOf('stampContainerLooted(lootedContainers, lootKey, state.day)');
-const renderLootTakeEnd = renderLoot.indexOf('completeTut(1)', renderLootStampAt);
+const takeOneStampAt = takeOne.indexOf('stampContainerLooted(lootedContainers, target.key, state.day)');
+const takeOneTakeEnd = takeOne.indexOf('completeTut(1)', takeOneStampAt);
 check('wiring: single take saves immediately after stamping the loot day',
-  renderLootStampAt >= 0 && renderLootTakeEnd > renderLootStampAt &&
-  renderLoot.slice(renderLootStampAt, renderLootTakeEnd).includes('saveGame(true)'), '');
+  takeOneStampAt >= 0 && takeOneTakeEnd > takeOneStampAt &&
+  takeOne.slice(takeOneStampAt, takeOneTakeEnd).includes('saveGame(true)'), '');
 check('wiring: take-all saves immediately after stamping the loot day',
-  takeAll.includes('stampContainerLooted(lootedContainers, activeLootTarget.key, state.day)') &&
+  takeAll.includes('stampContainerLooted(lootedContainers, target.key, state.day)') &&
   takeAll.includes('saveGame(true)'), '');
 check('wiring: saveGame still blocks while a zone is loading (zoneLoading guard kept, not bypassed)',
   saveGameFn.includes('zoneLoading'), '');

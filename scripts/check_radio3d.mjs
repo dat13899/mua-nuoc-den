@@ -314,7 +314,8 @@ assert(checkAll.includes('check_radio3d.mjs'), 'check_all.mjs must register chec
 // (đã có logic bật/tắt) không tới được. Các assert này phải FAIL
 // trên code gốc d886b9b.
 {
-  const invStart = main.indexOf('function renderInventoryModal');
+  // UI đợt 1: hàng túi render qua playerRowHtml (tách khỏi renderInventoryModal).
+  const invStart = main.indexOf('function playerRowHtml');
   const invEnd = main.indexOf('function openLootModal', invStart);
   assert(invStart > 0 && invEnd > invStart, 'renderInventoryModal must exist before openLootModal');
   const invBody = invStart > 0 && invEnd > invStart ? main.slice(invStart, invEnd) : '';
