@@ -132,7 +132,7 @@ check('wiring: modal loot [E]',
 check('wiring: modal barter (2 phía)',
   main3d.includes('data-itemtip="${st.id}" data-tipqty="${st.qty}"><div><b>${d.name} ×${st.qty}</b><small>${d.desc} · Giá ${barterValueOf(st.id)}'), '');
 check('wiring: modal trader kho + phía trả',
-  main3d.includes('data-itemtip="${s.id}" data-tipqty="${s.qty}"') && main3d.includes('data-itemtip="${id}" data-tipqty="${owned}"'), '');
+  main3d.includes('data-itemtip="${s.id}" data-tipqty="${s.qty}"') && main3d.includes('data-itemtip="${p.id}" data-tipqty="${owned}"'), '');
 check('wiring: modal xe cốp + túi cất',
   main3d.includes('data-itemtip="${st.id}" data-tipqty="${st.qty}"><div><b>${d ? d.name : st.id}')
   && main3d.includes('data-trunk-store="${st.id}">Cất</button></div>`;')
