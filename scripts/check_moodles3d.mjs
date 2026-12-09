@@ -86,11 +86,11 @@ check('cell: critical thêm class moodle-critical',
 check('moodleTipText: tên + mô tả + [mức độ]',
   m.moodleTipText({ id: 'x', icon: '💧', name: 'Khát', desc: 'Uống nước đi', sev: 'warn' }) === 'Khát: Uống nước đi [Cảnh báo]', '');
 
-// --- 3. Đủ 22 id, main3d dùng đủ, không còn span chữ dài ------------------
+// --- 3. Đủ 23 id, main3d dùng đủ, không còn span chữ dài ------------------
 // UI đợt 7: 3 moodle xe (vehicle / vehicle-damaged / vehicle-engineoff)
-// đã bỏ hẳn vì trùng 100% car-dash — còn 22 id.
-check('MOODLE_IDS: 22 id duy nhất',
-  m.MOODLE_IDS.length === 22 && new Set(m.MOODLE_IDS).size === 22, String(m.MOODLE_IDS.length));
+// đã bỏ hẳn vì trùng 100% car-dash — còn 22 id; UI đợt 8 thêm low-hp → 23 id.
+check('MOODLE_IDS: 23 id duy nhất',
+  m.MOODLE_IDS.length === 23 && new Set(m.MOODLE_IDS).size === 23, String(m.MOODLE_IDS.length));
 for (const id of m.MOODLE_IDS) {
   check(`main3d: dùng moodle id '${id}'`, main3d.includes(`'${id}',`), 'missing');
 }
@@ -142,7 +142,7 @@ check('autotest: có test moodles (NAMES + dispatch + method)',
 check('autotest: bicycle đọc tốc độ từ car-dash (moodle xe đã bỏ, đợt 7)',
   autoSrc.slice(autoSrc.indexOf('async autotestBicycle'), autoSrc.indexOf('async autotestBarter')).includes("getElementById('car-dash-kmh')"), '');
 check('wiring: check_all đăng ký check_moodles3d.mjs', checkAll.includes('check_moodles3d.mjs'), 'not registered');
-check('wiring: check_autotest3d pin 60 test (moodles là test thứ 39)',
-  checkAutotest.includes('length === 60') && checkAutotest.includes("'moodles'"), '');check('README: có mục moodles kiểu Zomboid',  readme.includes('Moodles kiểu Zomboid') && readme.includes('check_moodles3d.mjs'), 'README not updated');
+check('wiring: check_autotest3d pin 61 test (moodles là test thứ 39)',
+  checkAutotest.includes('length === 61') && checkAutotest.includes("'moodles'"), '');check('README: có mục moodles kiểu Zomboid',  readme.includes('Moodles kiểu Zomboid') && readme.includes('check_moodles3d.mjs'), 'README not updated');
 console.log(`\nmoodles3d: ${total - fail}/${total} checks passed, ${fail} failed`);
 if (fail > 0) process.exit(1);

@@ -36,6 +36,7 @@ import type { InteractCtx } from './interact3d';
 import { barterVerdict } from './barter3d';
 import { bicycleMeasuredKmh, needsHotwire } from './vehicles3d';
 import { motorKmh } from './cardash3d';
+import { lowHpVignetteOpacity } from './lowhp3d';
 import { containerCapacityKg, containerWeight } from './containercap3d';
 import { buildingFloorCount3D } from './multifloor3d';
 import { footstepNoiseRadius3d, moveSpeed3d, sightRange3d, STEALTH3D } from './stealth3d';
@@ -128,6 +129,7 @@ export const AUTOTEST_NAMES = [
   'containercap',
   'keybind',
   'hudlayout2',
+  'lowhp',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -2455,6 +2457,64 @@ export class Autotest3D {
     restore();
     for (const [id] of expect) if (cell(id)) return atFail(`khôi phục xong mà ô ${id} vẫn còn`);
     return atOk('11 ô moodle icon-only đúng mức (5 đỏ / 1 vàng / 5 xanh lá), nặng trước tốt sau, tooltip title + tap #moodle-tip đủ nội dung, khôi phục state sạch');
+  }
+
+  /** UI đợt 8 — cảnh báo HP thấp kéo dài kiểu Zomboid (xem
+   *  lowhp3d.ts): HP < 25 thì moodle 'low-hp' (bad, critical) +
+   *  thanh Máu đỏ đậm nhấp nháy + vignette đỏ duy trì mờ; HP hồi
+   *  >= 25 thì tắt hết. Đặt HP thật qua host rồi syncHud, đọc DOM;
+   *  vignette do frame loop (animate) set mỗi khung hình nên phải
+   *  chờ bằng autotestFrames — sleep wall-clock không đảm bảo có
+   *  frame nào chạy (headless SwiftShader frame thưa / main thread
+   *  block lúc loadZone). TẮT god mode trong lúc test: god bơm HP
+   *  lên max mỗi frame (main3d animate) nên HP 20 đặt tay sẽ bị
+   *  reset về 100 ngay frame sau; bật lại trong restore() (mọi
+   *  đường fail + cuối test đều qua restore). Giữ HP 20 trong 15s
+   *  để script kiểm mắt chụp HUD, cuối test khôi phục HP gốc. */
+  async autotestLowhp(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const hpBefore = h.state.hp;
+    const vignette = (): HTMLElement | null => document.getElementById('hurt-vignette');
+    const cell = (): HTMLElement | null => h.moodlesEl.querySelector('[data-moodle="low-hp"]');
+    const bar = (): HTMLElement | null => document.getElementById('bar-hp');
+    const vigOpacity = (): number => parseFloat(vignette()?.style.opacity ?? '0');
+    const restore = (): void => { h.state.hp = hpBefore; h.syncHud(); debugFlags.god = true; };
+    const fail = (msg: string): AutotestOutcome => { restore(); return atFail(msg); };
+    debugFlags.god = false;
+    // 1) Biên ngưỡng: HP 25 đúng ngưỡng thì KHÔNG thấp.
+    h.state.hp = 25; h.syncHud();
+    if (cell()) return fail('HP 25 vẫn hiện moodle low-hp (ngưỡng phải là < 25)');
+    if (bar()?.classList.contains('bar-hp-low')) return fail('HP 25 mà thanh Máu đã đỏ đậm');
+    // 2) HP 20: moodle bad + critical, thanh đỏ đậm, vignette mờ đúng
+    // mức lowHpVignetteOpacity(20) = 0,24.
+    h.state.hp = 20; h.syncHud();
+    await this.autotestFrames(3);
+    const c = cell();
+    if (!c) return fail('HP 20 mà không có moodle low-hp');
+    if (c.dataset.sev !== 'bad') return fail(`moodle low-hp mức ${c.dataset.sev}, mong đợi bad`);
+    if (!c.classList.contains('moodle-critical')) return fail('moodle low-hp không nhấp nháy (thiếu class moodle-critical)');
+    if (!c.getAttribute('title')?.includes('Máu thấp')) return fail(`tooltip low-hp thiếu tên: ${c.getAttribute('title')}`);
+    if (!bar()?.classList.contains('bar-hp-low')) return fail('HP 20 mà thanh Máu không có class bar-hp-low');
+    const expected = lowHpVignetteOpacity(20);
+    const op = vigOpacity();
+    if (Math.abs(op - expected) > 0.03) return fail(`HP 20 mà vignette opacity ${op}, mong đợi ~${expected.toFixed(2)}`);
+    // 3) Duy trì: qua thêm 5 frame nữa opacity vẫn y nguyên (flash
+    // trúng đòn chỉ sống 0,35s và đổi mỗi frame, không đứng yên).
+    await this.autotestFrames(5);
+    const op2 = vigOpacity();
+    if (Math.abs(op2 - op) > 0.02) return fail(`vignette HP thấp đổi theo frame (${op} -> ${op2}) — giống flash, không duy trì`);
+    // 4) Giữ khung hình 15 giây để script kiểm mắt chụp HUD
+    // (screenshot qua SwiftShader chậm).
+    await this.autotestSleep(15000);
+    // 5) Hồi máu lên 100: cả 3 dấu hiệu tắt.
+    h.state.hp = 100; h.syncHud();
+    await this.autotestFrames(3);
+    if (cell()) return fail('HP hồi 100 mà moodle low-hp vẫn còn');
+    if (bar()?.classList.contains('bar-hp-low')) return fail('HP hồi 100 mà thanh Máu vẫn đỏ đậm');
+    const op3 = vigOpacity();
+    if (op3 > 0.01) return fail(`HP hồi 100 mà vignette vẫn mờ (opacity ${op3})`);
+    restore();
+    return atOk(`HP 25 không báo / HP 20 moodle low-hp bad + nhấp nháy + thanh Máu đỏ đậm + vignette mờ ${op.toFixed(2)} đứng yên qua 5 frame / HP 100 tắt hết, khôi phục HP gốc ${hpBefore}`);
   }
 
   /** UI đợt 2 — đồng hồ HUD chuẩn Zomboid: thứ + ngày/tháng dương
@@ -5867,6 +5927,7 @@ export class Autotest3D {
     containercap: () => this.autotestContainercap(),
     keybind: () => this.autotestKeybind(),
     hudlayout2: () => this.autotestHudlayout2(),
+    lowhp: () => this.autotestLowhp(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);

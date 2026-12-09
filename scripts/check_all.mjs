@@ -847,6 +847,18 @@ if (moodles3d.status !== 0) {
   failed = true;
   console.log(`!! check_moodles3d.mjs FAILED (exit ${moodles3d.status})`);
 }
+// Cảnh báo HP thấp kéo dài kiểu Zomboid (UI đợt 8): HP < 25 thì moodle
+// 'low-hp' (bad, critical: nhấp nháy) + thanh Máu đỏ đậm nhấp nháy +
+// vignette đỏ duy trì mờ theo độ thấp; HP hồi >= 25 thì tắt hết.
+// Flash 0,35s khi trúng đòn giữ nguyên (vignette lấy max 2 mức).
+// Chỉ đổi hiển thị, không đổi sát thương/hồi máu/save.
+// Fail-on-old: FAILS on master 2a38dba (no lowhp3d.ts).
+console.log('\n=== check_lowhp3d.mjs ===');
+const lowhp3d = spawnSync(process.execPath, ['scripts/check_lowhp3d.mjs'], { stdio: 'inherit' });
+if (lowhp3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_lowhp3d.mjs FAILED (exit ${lowhp3d.status})`);
+}
 // Chó thuần tha đồ (loop13-dogfetch): Shift+[E] sai chó đi lượm xác
 // chưa lục / thùng chưa mở trong 30m, lấy 1 món nhẹ vừa túi 4 kg,
 // mang về cho người chơi (vào túi nếu vừa, không thì ở lại túi

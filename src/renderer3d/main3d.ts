@@ -168,6 +168,9 @@ import {
 } from './traps23d';
 // UI đợt 1 — moodles kiểu Zomboid (xem moodles3d.ts): ô vuông
 // icon-only + tooltip, mức độ từng trạng thái.
+// UI đợt 8 — cảnh báo HP thấp kéo dài (xem lowhp3d.ts): moodle
+// low-hp + thanh Máu đỏ đậm + vignette duy trì khi HP < 25.
+import { isLowHp, lowHpVignetteOpacity } from './lowhp3d';
 import {
   fatigueSev, hungerSev, knoxSev, MOODLE_SEV_LABEL, MOODLE_SEV_RANK,
   moodleCellHtml, poisonSev, thirstSev, wetSev,
@@ -10095,6 +10098,9 @@ function syncHud(): void {
   hudEnv.textContent = `Ướt ${Math.round(deep.wetness)}% · Thân nhiệt ${deep.tempC.toFixed(1)}°C · Điện: ${powerTxt} · Nước: ${deep.waterGridOn ? 'CÓ' : 'CẮT'}${coldHudText(coldState) ? ` · ${coldHudText(coldState)}` : ''}${soreHudText(exerciseState, nowAbsMin()) ? ` · ${soreHudText(exerciseState, nowAbsMin())}` : ''}${fireHudText(houseFires, state.zoneSlug) ? ` · ${fireHudText(houseFires, state.zoneSlug)}` : ''}${treeFireHudText(treeFires, state.zoneSlug) ? ` · ${treeFireHudText(treeFires, state.zoneSlug)}` : ''}${preserveHudText(dryingRacks, state.zoneSlug) ? ` · ${preserveHudText(dryingRacks, state.zoneSlug)}` : ''}`;
 
   barHp.style.width = `${Math.max(0, (state.hp / state.maxHp) * 100)}%`;
+  // UI đợt 8: lowhp — thanh Máu đỏ đậm + nhấp nháy khi HP < 25
+  // (class .bar-hp-low, CSS ở index.html); các thanh khác không đổi.
+  barHp.classList.toggle('bar-hp-low', isLowHp(state.hp));
   barFood.style.width = `${Math.max(0, state.food)}%`;
   barWater.style.width = `${Math.max(0, state.water)}%`;
   barStam.style.width = `${Math.max(0, (state.stamina / staminaMax()) * 100)}%`;
@@ -10156,6 +10162,10 @@ function syncHud(): void {
     badges.push({ sev, html: moodleCellHtml({ id, icon, name, desc, sev, critical }) });
   };
   if (isBleeding(med3d)) pushMoodle('bad', 'bleeding', '🩸', 'Chảy máu', 'Đang mất máu — bấm [H] băng bó');
+  // UI đợt 8: lowhp — HP < 25 thì moodle 'Máu thấp' (bad, critical:
+  // nhấp nháy như knox-terminal); xếp bad trước nên không bị cắt
+  // bởi cap 2 hàng của #moodles.
+  if (isLowHp(state.hp)) pushMoodle('bad', 'low-hp', '💔', 'Máu thấp', `Máu chỉ còn ${Math.ceil(state.hp)}/100 — băng bó / ăn uống để hồi máu`, true);
   if (med3d.wounds.some(isWoundInfected)) pushMoodle('bad', 'wound-infected', '🦠', 'Vết thương nhiễm trùng', 'Cần khử trùng / băng sạch kẻo nặng thêm');
   {
     const ks = knoxStage(med3d);
@@ -11571,7 +11581,12 @@ function animate(): void {
   if (state.slashTimer > 0) { state.slashTimer -= dt; (slashArc.material as THREE.MeshBasicMaterial).opacity = Math.max(0, state.slashTimer / 0.13) * 0.7; }
   else (slashArc.material as THREE.MeshBasicMaterial).opacity = 0;
   if (state.muzzleTimer > 0) { state.muzzleTimer -= dt; if (state.muzzleTimer <= 0) muzzleLight.intensity = 0; }
-  if (state.hurtTimer > 0) { state.hurtTimer -= dt; hurtEl.style.opacity = String(Math.max(0, state.hurtTimer / 0.35)); }
+  // UI đợt 8: lowhp — flash 0,35s khi trúng đòn giữ nguyên, nhưng
+  // vignette không tắt hẳn khi flash hết: HP < 25 thì duy trì mờ
+  // theo lowHpVignetteOpacity (HP càng thấp càng mờ), lấy max của
+  // flash và mức duy trì; HP hồi >= 25 thì về 0.
+  if (state.hurtTimer > 0) { state.hurtTimer -= dt; hurtEl.style.opacity = String(Math.max(Math.max(0, state.hurtTimer / 0.35), lowHpVignetteOpacity(state.hp))); }
+  else hurtEl.style.opacity = String(lowHpVignetteOpacity(state.hp));
 
   for (let i = tracers.length - 1; i >= 0; i--) {
     tracers[i].ttl -= dt;

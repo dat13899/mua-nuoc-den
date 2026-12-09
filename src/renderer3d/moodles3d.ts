@@ -49,11 +49,13 @@ export interface MoodleCellDef {
   critical?: boolean;
 }
 
-/** Mọi id moodle hiện có trong game (22) — check node assert main3d
+/** Mọi id moodle hiện có trong game (23) — check node assert main3d
  *  dùng đủ từng id, không thêm/bớt trạng thái khi đổi hiển thị.
- *  UI đợt 7: 3 moodle xe đã bỏ hẳn (trùng 100% car-dash — xem main3d). */
+ *  UI đợt 7: 3 moodle xe đã bỏ hẳn (trùng 100% car-dash — xem main3d).
+ *  UI đợt 8: thêm 'low-hp' (HP < 25, bad + critical). */
 export const MOODLE_IDS: readonly string[] = [
   'bleeding',
+  'low-hp',
   'wound-infected',
   'knox-nausea',
   'knox-fever',
