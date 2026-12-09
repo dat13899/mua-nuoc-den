@@ -107,6 +107,7 @@ export const AUTOTEST_NAMES = [
   'inv2cleanup',
   'maplegend',
   'ctxmenu',
+  'itemtip',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -2598,6 +2599,97 @@ export class Autotest3D {
     return atOk('menu world: mục [E] Lục tủ + Nhìn (toast 🔍); mục [E] mở modal loot; menu hàng túi: Dùng/Vứt/Nhìn, Vứt chạy đúng handler; Esc + bấm ngoài đóng; kẹp viewport ở góc');
   }
 
+  /** UI đợt 3 — tooltip món đồ kiểu Zomboid: hover hàng trong modal
+   *  [I] hiện #item-tip đủ thông tin (vũ khí dmg/tầm/đạn, đồ mặc độ
+   *  bền, radio đang nghe + giờ pin); rời hàng thì ẩn; tap (mobile)
+   *  neo vào hàng, tap lại thì ẩn. Sách + món hỏng kiểm ở node check
+   *  (buildItemTipHtml thuần) vì cần state tiến độ/ngày lấy. */
+  async autotestItemtip(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const tip = document.getElementById('item-tip')!;
+    const save = {
+      katana: h.countItem('katana'), canned: h.countItem('canned_food'),
+      helmet: h.countItem('moto_helmet'), radio: h.countItem('radio'),
+      battery: h.countItem('battery'),
+    };
+    let woreHelmet = false;
+    let radioOn = false;
+    const restore = (): void => {
+      if (woreHelmet) h.toggleClothing('moto_helmet');
+      if (radioOn) h.useInventoryItem('radio');
+      h.removeItem('katana', h.countItem('katana') - save.katana);
+      h.removeItem('canned_food', h.countItem('canned_food') - save.canned);
+      h.removeItem('moto_helmet', h.countItem('moto_helmet') - save.helmet);
+      h.removeItem('radio', h.countItem('radio') - save.radio);
+      h.removeItem('battery', h.countItem('battery') - save.battery);
+      h.closeAllModals();
+    };
+    const fail = (msg: string): AutotestOutcome => { restore(); return atFail(msg); };
+    if (!h.addItem('katana', 1) || !h.addItem('canned_food', 3) || !h.addItem('moto_helmet', 1)
+      || !h.addItem('radio', 1) || !h.addItem('battery', 2)) return fail('không cho được katana/đồ hộp/mũ/radio/pin vào túi');
+    h.toggleClothing('moto_helmet');
+    woreHelmet = true;
+    h.useInventoryItem('radio');
+    radioOn = true;
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyI' }));
+    await this.autotestFrames(2);
+    if (document.getElementById('modal-inv')!.style.display !== 'flex') return fail('bấm I mà modal túi không mở');
+    const row = (id: string): HTMLElement | null => document.querySelector(`#inv-list [data-itemtip="${id}"]`);
+    const hover = (id: string): string | null => {
+      const r = row(id);
+      if (!r) return null;
+      r.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, clientX: 200, clientY: 200 }));
+      return tip.style.display === 'block' ? tip.innerHTML : null;
+    };
+    const leave = (id: string): void => {
+      const r = row(id);
+      if (!r) return;
+      r.dispatchEvent(new MouseEvent('mouseout', { bubbles: true, relatedTarget: document.body as unknown as EventTarget }));
+    };
+    // 1) Vũ khí: sát thương + tầm + tốc độ (katana cận chiến, không dòng đạn).
+    const katanaTip = hover('katana');
+    if (!katanaTip) return fail('hover katana không hiện #item-tip');
+    if (!katanaTip.includes('Sát thương: 70') || !katanaTip.includes('Tầm: 3.4 m') || !katanaTip.includes('Tốc độ: 0.5 s/đòn')) return fail(`tooltip katana thiếu dmg/tầm/tốc độ: ${katanaTip}`);
+    if (katanaTip.includes('Đạn:')) return fail(`tooltip katana cận chiến mà có dòng Đạn: ${katanaTip}`);
+    leave('katana');
+    if (tip.style.display !== 'none') return fail('rời hàng katana mà #item-tip không ẩn');
+    // 2) Đồ ăn: loại + mô tả hồi đói + cân nặng tổng stack (starter
+    // kit đã có sẵn đồ hộp nên số lượng lấy từ túi thật, không hardcode).
+    const cannedQty = h.countItem('canned_food');
+    const foodTip = hover('canned_food');
+    if (!foodTip) return fail('hover đồ hộp không hiện #item-tip');
+    if (!foodTip.includes('Đồ ăn') || !foodTip.includes('+38 Đói') || !foodTip.includes(`Cân nặng: ${(0.6 * cannedQty).toFixed(1)} kg (0.6 kg × ${cannedQty})`)) return fail(`tooltip đồ hộp thiếu loại/mô tả/cân nặng stack: ${foodTip}`);
+    leave('canned_food');
+    // 3) Quần áo đang mặc: vị trí + chặn + độ bền hiện tại.
+    const helmetTip = hover('moto_helmet');
+    if (!helmetTip) return fail('hover mũ bảo hiểm không hiện #item-tip');
+    if (!helmetTip.includes('Vị trí: Đầu') || !helmetTip.includes('Chặn sát thương: 15%') || !helmetTip.includes('Độ bền: 100/100')) return fail(`tooltip mũ thiếu vị trí/chặn/độ bền: ${helmetTip}`);
+    leave('moto_helmet');
+    // 4) Radio đang nghe: trạng thái + giờ pin còn lại.
+    const radioTip = hover('radio');
+    if (!radioTip) return fail('hover radio không hiện #item-tip');
+    if (!radioTip.includes('Đang nghe') || !radioTip.includes('giờ pin')) return fail(`tooltip radio thiếu trạng thái/giờ pin: ${radioTip}`);
+    leave('radio');
+    // 5) Tap (mobile): chạm hàng thì tooltip neo lại, chạm lại thì ẩn.
+    const katanaRow = row('katana')!;
+    katanaRow.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch' }));
+    const tipShown: string = tip.style.display;
+    if (tipShown !== 'block' || !tip.innerHTML.includes('Sát thương: 70')) return fail('tap hàng katana không hiện #item-tip neo vào hàng');
+    katanaRow.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch' }));
+    const tipAfter: string = tip.style.display;
+    if (tipAfter !== 'none') return fail('tap lại hàng katana không ẩn #item-tip');
+    // 6) Giữ khung hình 150 giây để script kiểm mắt hover bằng chuột
+    // thật + chụp tooltip 3 loại (screenshot qua SwiftShader rất chậm,
+    // mỗi ảnh 10-20s — 45s không đủ cho 3 ảnh).
+    // Tap ở bước 5 để lại cờ touch — reset bằng pointermove chuột
+    // giả thì hover tổng hợp ở dưới mới hiện tooltip (như chuột thật).
+    document.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse' }));
+    hover('katana');
+    await this.autotestSleep(150000);
+    restore();
+    return atOk('hover 4 loại (katana dmg/tầm/tốc độ, đồ hộp ×3, mũ đang mặc 100/100, radio đang nghe + giờ pin), rời hàng ẩn, tap neo/tap lại ẩn');
+  }
+
   /** Pillar A1: rig khớp + zombie 3 phần + lén lút [Ctrl] (toggle).
    *  Dùng đúng hàm thật: toggleSneak, moveSpeed3d, zombieAi.step,
    *  performAttack (katana khởi đầu). */
@@ -4180,6 +4272,7 @@ export class Autotest3D {
     inv2cleanup: () => this.autotestInv2Cleanup(),
     maplegend: () => this.autotestMaplegend(),
     ctxmenu: () => this.autotestCtxmenu(),
+    itemtip: () => this.autotestItemtip(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);

@@ -121,6 +121,13 @@
     #moodle-tip .moodle-tip-sev.sev-info { color: #7fb8e8; }
     #moodle-tip .moodle-tip-sev.sev-warn { color: #f7d117; }
     #moodle-tip .moodle-tip-sev.sev-bad { color: #ff8a80; }
+    /* UI đợt 3 — item tooltip kiểu Zomboid: theo chuột (hover) hoặc neo
+       vào hàng (tap mobile), kẹp trong viewport, theme tối như HUD.
+       pointer-events: none để tooltip không chặn bấm hàng bên dưới. */
+    #item-tip { position: fixed; z-index: 70; display: none; max-width: 280px; background: rgba(14,18,24,0.96); border: 1px solid #c9a86a; border-radius: 8px; padding: 8px 10px; font-size: 12px; line-height: 1.55; color: #dce4ec; box-shadow: 0 4px 16px rgba(0,0,0,0.5); pointer-events: none; }
+    #item-tip b { color: #f7d37a; }
+    #item-tip .item-tip-kind { color: #9eb0c0; font-size: 11px; font-weight: 600; }
+    #item-tip .item-tip-spoil { color: #ff8a80; font-weight: 700; }
 
     /* UI đợt 3 — context menu kiểu Zomboid: menu chuột phải chung cho
        world + hàng túi/loot; nền tối, viền xám, bo 4px như theme HUD
@@ -961,6 +968,8 @@
        containing block cho position:fixed — menu trong panel sẽ bị
        dời/bóp hẹp. -->
   <div id="ctx-menu" role="menu"></div>
+  <!-- #item-tip PHẢI là con trực tiếp của body (xem #moodle-tip). -->
+  <div id="item-tip" role="tooltip"></div>
 
   <script type="module" src="/src/renderer3d/main3d.ts"></script>
 </body>
