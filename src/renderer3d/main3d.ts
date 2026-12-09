@@ -49,7 +49,7 @@ import { applyExerciseSession, carryBonusKgForStrength, EXERCISE3D, EXERCISES, e
 import { FUEL3D, defaultTankFor, fuelStationsForZone, registerFuelInteracts, registerFuelSave, stationPowered, tankFor, type FuelInteractHost, type FuelSaveHost } from './fuel3d';
 import { FIRE3D, applyDouse, fireCampfireWarnToast, fireHudText, fireMolotovToast, findHouseFire, isHouseBurnt, registerFireHourly, registerFireInteracts, registerFireSave, tryIgniteHouse, type FireHourlyHost, type FireInteractHost, type FireSaveHost, type HouseFire3D, type HouseFireStage } from './fire3d';
 import { registerTreeFireHourly, registerTreeFireSave, resolveLightningStrike, treeFireHudText, type LightningFireHost, type TreeFire3D, type TreeFireHourlyHost, type TreeFireSaveHost } from './lightningfire3d';
-import { SKILLBOOKS3D, applyReadingSession, freshSkillBooks3d, isSkillBookId, readingBlocker, registerSkillBooksSave, skillBookDef, skillBookProgressLabel, type SkillBooksSave, type SkillBooksSaveHost } from './skillbooks3d';
+import { SKILLBOOKS3D, SKILLBOOK_SKILL_NAMES, applyReadingSession, freshSkillBooks3d, isSkillBookId, readingBlocker, registerSkillBooksSave, skillBookDef, skillBookProgressLabel, type SkillBooksSave, type SkillBooksSaveHost } from './skillbooks3d';
 import { BOILWATER3D, barrelTaint, registerBoilWaterInteracts, taintedDrinkPoison3D, taintLabel, type BoilWaterInteractHost } from './boilwater3d';
 import { DRIED_EAT_3D, PRESERVE3D, canCraftDryingRack, canPlaceRackAt3D, newDryingRack3D, preserveHudText, rackCraftBlocker, rackListLine, rackSlotColor, registerPreserveHourly, registerPreserveInteracts, registerPreserveSave, saltedEat3D, type DryingRack3D, type PreserveHourlyHost, type PreserveInteractHost, type PreserveSaveHost } from './preserve3d';
 // Đợt 6-herbal: thuốc thảo dược — chế từ cây hái (xem herbal3d.ts).
@@ -81,7 +81,7 @@ import { canCraftHideRecipe, findHideCraftRecipe, HIDE_CRAFT_RECIPES } from './h
 // S10a: túi đồ sống trong inventory3d.ts — main3d chỉ giữ 1 instance
 // + host nối vào state (equipped/maxWeight/traits) và side effect
 // (spoil/radio/quần áo) + 5 wrapper mỏng cùng tên cho call site cũ.
-import { grantStarterKit, Inventory3D, type InventoryHost, type InvStack } from './inventory3d';
+import { grantStarterKit, UNIVERSAL_START, Inventory3D, type InventoryHost, type InvStack } from './inventory3d';
 // S10b: combat sống trong combat3d.ts — main3d chỉ giữ 1 instance
 // `combat` + host nối vào state/zombie/inventory/render/sfx.
 import { Combat3D, type CombatHost } from './combat3d';
@@ -552,6 +552,9 @@ const OCCUPATIONS = [
   { id: 'nurse', name: 'Y tá', pts: -1, desc: 'Băng bó hồi 55 Máu (hơn người thường 40), Y tế lên Lv.2 ngay.', start: [{ id: 'bandage', qty: 3 }, { id: 'antibiotic', qty: 1 }, { id: 'painkillers', qty: 1 }, { id: 'water_bottle', qty: 1 }] },
   { id: 'electrician', name: 'Thợ điện', pts: 0, desc: 'Cơ khí lên Lv.2 ngay, máy phát tự đặt chạy 80% xăng (thường 55%).', start: [{ id: 'scrap', qty: 3 }, { id: 'tape', qty: 2 }, { id: 'screwdriver', qty: 1 }, { id: 'fuel', qty: 1 }] },
 ];
+// UI đợt 4 — nghề cho Lv.2 kỹ năng ngay từ đầu (dùng chung cho
+// startNewCharacterRun + màn tạo nhân vật hiển thị chi tiết nghề).
+const OCC_START_SKILL: Record<string, SkillKey> = { farmer: 'survival', chef: 'survival', nurse: 'medical', electrician: 'mechanics' };
 
 const TRAITS = [
   { id: 'strong', name: 'Khỏe mạnh', cost: -4, desc: 'Sức chứa túi +4 kg, đánh cận chiến mạnh hơn.' },
@@ -9678,6 +9681,42 @@ function calcTraitPts(): number {
   return pts;
 }
 
+// UI đợt 4 — tạo nhân vật kiểu Zomboid: ô chi tiết (hover/chạm) +
+// dải đồ khởi đầu theo nghề + trạng thái điểm cân bằng.
+// Chi tiết hiện cho hàng đang hover (chuột) hoặc hàng vừa chọn
+// (chạm/click); rời chuột thì về lại hàng đã chọn.
+let createDetailKind: 'occ' | 'trait' = 'occ';
+let createDetailId = 'unemployed';
+function kitItemsText(items: { id: string; qty: number }[]): string {
+  return items.map((s) => `${ITEMS[s.id]?.name ?? s.id}${s.qty > 1 ? ' ×' + s.qty : ''}`).join(' · ');
+}
+function showCreateDetail(kind: 'occ' | 'trait', id: string): void {
+  const el = document.getElementById('create-detail')!;
+  if (kind === 'occ') {
+    const o = OCCUPATIONS.find((x) => x.id === id);
+    if (!o) return;
+    const sk = OCC_START_SKILL[o.id];
+    el.innerHTML = `<div class="create-detail-h"><b>${o.name}</b><span class="${o.pts >= 0 ? 'pts-pos' : 'pts-neg'}">${o.pts >= 0 ? '+' + o.pts : o.pts} điểm</span></div>`
+      + `<div>${o.desc}</div>`
+      + (sk ? `<div>🎯 Kỹ năng khởi đầu: ${SKILLBOOK_SKILL_NAMES[sk]} Lv.2 ngay từ đầu.</div>` : '')
+      + `<div>🎒 Đồ riêng theo nghề: ${kitItemsText(o.start)}</div>`;
+  } else {
+    const t = TRAITS.find((x) => x.id === id);
+    if (!t) return;
+    const kindLbl = t.cost < 0 ? `Tốt — tốn ${-t.cost} điểm` : t.cost > 0 ? `Xấu — cộng ${t.cost} điểm` : 'Trung tính';
+    el.innerHTML = `<div class="create-detail-h"><b>${t.name}</b><span class="${t.cost >= 0 ? 'pts-pos' : 'pts-neg'}">${t.cost >= 0 ? '+' + t.cost : t.cost} điểm</span></div>`
+      + `<div>${t.desc}</div>`
+      + `<div>Loại: ${kindLbl}.</div>`;
+  }
+}
+/** Dải đồ khởi đầu đầy đủ của nghề đang chọn: bộ chung (mọi nghề)
+ *  + đồ riêng theo nghề — cập nhật mỗi lần đổi nghề. */
+function renderCreateKit(): void {
+  const occ = OCCUPATIONS.find((o) => o.id === selectedOcc)!;
+  const el = document.getElementById('create-kit')!;
+  el.innerHTML = `<b>🎒 Đồ khởi đầu — ${occ.name}:</b> ${kitItemsText(UNIVERSAL_START)}<br><span style="color:#aebcc8;">+ Riêng nghề: ${kitItemsText(occ.start)}</span>`;
+}
+
 function renderCreationUI(): void {
   const occEl = document.getElementById('occ-list')!;
   occEl.innerHTML = OCCUPATIONS.map((o) =>
@@ -9686,7 +9725,11 @@ function renderCreationUI(): void {
       <small>${o.desc}</small>
     </div>`,
   ).join('');
-  occEl.querySelectorAll('.pick-item').forEach((el) => el.addEventListener('click', () => { selectedOcc = el.getAttribute('data-occ')!; renderCreationUI(); }));
+  occEl.querySelectorAll('.pick-item').forEach((el) => {
+    el.addEventListener('click', () => { selectedOcc = el.getAttribute('data-occ')!; createDetailKind = 'occ'; createDetailId = selectedOcc; renderCreationUI(); });
+    el.addEventListener('mouseenter', () => showCreateDetail('occ', el.getAttribute('data-occ')!));
+    el.addEventListener('mouseleave', () => showCreateDetail(createDetailKind, createDetailId));
+  });
 
   const trEl = document.getElementById('trait-list')!;
   trEl.innerHTML = TRAITS.map((t) =>
@@ -9695,16 +9738,32 @@ function renderCreationUI(): void {
       <small>${t.desc}</small>
     </div>`,
   ).join('');
-  trEl.querySelectorAll('.pick-item').forEach((el) => el.addEventListener('click', () => {
-    const id = el.getAttribute('data-tr')!;
-    if (selectedTraits.has(id)) selectedTraits.delete(id); else selectedTraits.add(id);
-    renderCreationUI();
-  }));
+  trEl.querySelectorAll('.pick-item').forEach((el) => {
+    el.addEventListener('click', () => {
+      const id = el.getAttribute('data-tr')!;
+      if (selectedTraits.has(id)) selectedTraits.delete(id); else selectedTraits.add(id);
+      createDetailKind = 'trait'; createDetailId = id;
+      renderCreationUI();
+    });
+    el.addEventListener('mouseenter', () => showCreateDetail('trait', el.getAttribute('data-tr')!));
+    el.addEventListener('mouseleave', () => showCreateDetail(createDetailKind, createDetailId));
+  });
 
   const pts = calcTraitPts();
   const ptsEl = document.getElementById('trait-pts')!;
   ptsEl.textContent = String(pts);
   ptsEl.className = pts >= 0 ? 'pts-pos' : 'pts-neg';
+  // Điểm âm thì khóa nút Bắt đầu (Enter vẫn qua startNewCharacterRun
+  // và bị chặn bằng toast — không đổi logic, chỉ hiển thị rõ hơn).
+  const startBtn = document.getElementById('create-start') as HTMLButtonElement;
+  startBtn.disabled = pts < 0;
+  const stEl = document.getElementById('create-pts-status')!;
+  stEl.className = 'create-pts-status ' + (pts >= 0 ? 'pts-ok' : 'pts-bad');
+  stEl.textContent = pts >= 0
+    ? '✓ Đủ điểm — bấm BẮT ĐẦU để vào Hà Nội.'
+    : `⚠️ Thiếu ${-pts} điểm — bỏ bớt đặc điểm tốt hoặc thêm đặc điểm xấu.`;
+  renderCreateKit();
+  showCreateDetail(createDetailKind, createDetailId);
 }
 
 function enterPlayingPhase(): void {
@@ -9737,8 +9796,7 @@ async function startNewCharacterRun(): Promise<void> {
   // đúng công thức xpForNextLevel(1)) — farmer/chef Sinh tồn, nurse Y tế,
   // electrician Cơ khí.
   {
-    const occSkill: Record<string, SkillKey> = { farmer: 'survival', chef: 'survival', nurse: 'medical', electrician: 'mechanics' };
-    const sk = occSkill[occ.id];
+    const sk = OCC_START_SKILL[occ.id];
     if (sk) grantSkillXp(deep, sk, 140);
   }
   med3d = freshMedical3d();

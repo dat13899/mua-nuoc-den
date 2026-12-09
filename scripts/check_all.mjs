@@ -798,6 +798,18 @@ if (starter3d.status !== 0) {
   failed = true;
   console.log(`!! check_starter3d.mjs FAILED (exit ${starter3d.status})`);
 }
+// Polish màn Tạo nhân vật kiểu Zomboid (UI đợt 4): ô chi tiết nghề/
+// trait khi hover-chạm, dải đồ khởi đầu theo nghề (bộ chung +
+// đồ riêng), điểm cân bằng to rõ + khóa nút Bắt đầu khi điểm âm.
+// Không đổi logic cân bằng điểm, nghề/trait, đồ khởi đầu.
+// Fail-on-old: FAILS on master c2ca3b0 (no #create-detail/#create-kit/
+// #create-pts-status, nút Bắt đầu không disable khi điểm âm).
+console.log('\n=== check_charcreate3d.mjs ===');
+const charcreate3d = spawnSync(process.execPath, ['scripts/check_charcreate3d.mjs'], { stdio: 'inherit' });
+if (charcreate3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_charcreate3d.mjs FAILED (exit ${charcreate3d.status})`);
+}
 // Thùng chứa nước mưa 3D (loop6-rainbarrel): chế 4 ván + 4 đinh +
 // 1 vải (Chế tạo 3, +50 XP), đặt ngoài trời bằng [E], hứng +4 đơn
 // vị/giờ mưa (đầy 100 = 10 chai sau ~1 ngày mưa), uống 10 đơn vị =

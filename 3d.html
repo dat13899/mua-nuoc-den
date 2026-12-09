@@ -69,6 +69,30 @@
     .pick-item small { font-size: 11px; color: #aebcc8; display: block; margin-top: 2px; }
     .pts-pos { color: #7ef2a6; }
     .pts-neg { color: #ff7675; }
+
+    /* UI đợt 4 — tạo nhân vật kiểu Zomboid */
+    #trait-pts { font-size: 18px; font-weight: 800; }
+    /* 2 cột danh sách cuộn riêng trong khung thay vì đẩy cả hộp
+       dài ra — ô chi tiết + dải đồ + trạng thái điểm + nút Bắt đầu
+       luôn nhìn thấy ở 1396×881, không phải cuộn hộp mới thấy. */
+    #occ-list, #trait-list { max-height: 296px; overflow-y: auto; padding-right: 4px; }
+    .create-detail {
+      margin-top: 12px; padding: 10px 12px; border-radius: 8px;
+      background: rgba(247, 211, 122, 0.08); border: 1px solid rgba(247, 211, 122, 0.35);
+      font-size: 12.5px; color: #dbe4ec; line-height: 1.6; min-height: 66px;
+    }
+    .create-detail-h { display: flex; justify-content: space-between; font-size: 13.5px; margin-bottom: 2px; }
+    .create-detail-h b { color: #f4f6f8; }
+    .create-kit {
+      margin-top: 8px; padding: 8px 12px; border-radius: 8px;
+      background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.12);
+      font-size: 12.5px; color: #dbe4ec; line-height: 1.6;
+    }
+    .create-kit b { color: #f7d37a; }
+    .create-pts-status { margin-top: 10px; font-size: 13px; font-weight: 700; text-align: center; }
+    .create-pts-status.pts-ok { color: #7ef2a6; }
+    .create-pts-status.pts-bad { color: #ff7675; }
+    #create-start:disabled { opacity: 0.45; cursor: not-allowed; }
     .name-input {
       width: 100%; padding: 8px 12px; border-radius: 7px; font-size: 14px;
       background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.18); color: #fff;
@@ -613,6 +637,9 @@
           <div id="trait-list"></div>
         </div>
       </div>
+      <div id="create-detail" class="create-detail"></div>
+      <div id="create-kit" class="create-kit"></div>
+      <div id="create-pts-status" class="create-pts-status pts-ok"></div>
       <div style="display:flex;justify-content:space-between;margin-top:16px;">
         <button class="hud-btn" id="create-back">← Quay lại Menu</button>
         <button class="hud-btn active" id="create-start" style="padding:8px 22px;font-size:14px;">▶ BẮT ĐẦU [Enter]</button>
