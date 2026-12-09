@@ -53,6 +53,9 @@
     .load-slot-info small { display: block; color: #7e93a6; font-size: 11px; margin-top: 2px; }
     .load-slot-btns { display: flex; gap: 6px; flex-shrink: 0; }
     .load-slot-empty { color: #7e93a6; }
+    /* UI đợt 8: replay */
+    .replay-btns { display: flex; flex-direction: column; gap: 8px; }
+    .replay-btns .menu-btn { margin: 0; }
     @media (max-width: 640px) { .load-slot { flex-direction: column; align-items: stretch; } .load-slot-btns { justify-content: flex-end; } }
     .diff-row { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; font-size: 13.5px; color: #9ac8e0; }
     .diff-btn {
@@ -1268,7 +1271,10 @@
       <h3 style="justify-content:center;color:#ff6b6b;font-size:22px;margin-bottom:8px;">☠️ ĐÂY LÀ CÁCH BẠN ĐÃ CHẾT</h3>
       <p id="go-summary" style="color:#cbd6e2;font-size:13px;line-height:1.6;margin-bottom:12px;"></p>
       <p id="go-stats" style="color:#f7d37a;font-size:13px;line-height:1.8;margin-bottom:16px;"></p>
-      <button class="menu-btn primary" id="btn-respawn" style="text-align:center;">Về Menu chính</button>
+      <div class="replay-btns">
+        <button class="menu-btn primary" id="btn-replay" style="text-align:center;">🔄 Chơi lại ngay</button>
+        <button class="menu-btn" id="btn-respawn" style="text-align:center;">Về Menu chính</button>
+      </div>
     </div>
   </div>
 
@@ -1277,7 +1283,10 @@
       <h3 style="justify-content:center;color:#51ff7a;font-size:22px;margin-bottom:8px;">🚁 THOÁT KHỎI HÀ NỘI!</h3>
       <p id="win-summary" style="color:#cbd6e2;font-size:13px;line-height:1.6;margin-bottom:12px;"></p>
       <p id="win-stats" style="color:#f7d37a;font-size:13px;line-height:1.8;margin-bottom:16px;"></p>
-      <button class="menu-btn primary" id="btn-win-menu" style="text-align:center;">Về Menu chính</button>
+      <div class="replay-btns">
+        <button class="menu-btn primary" id="btn-win-replay" style="text-align:center;">🔄 Chơi lại ngay</button>
+        <button class="menu-btn" id="btn-win-menu" style="text-align:center;">Về Menu chính</button>
+      </div>
     </div>
   </div>
 

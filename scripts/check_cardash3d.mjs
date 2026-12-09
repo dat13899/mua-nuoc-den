@@ -157,8 +157,8 @@ check('autotest: test kiểm xe máy/ô tô (km/h + xăng đúng số thật) + 
   && autoSrc.includes("đạp xe đạp mà hàng xăng vẫn hiện")
   && autoSrc.includes("xuống xe máy/ô tô mà đồng hồ xe vẫn hiện")
   && autoSrc.includes("xuống xe đạp mà đồng hồ xe vẫn hiện"), '');
-check('wiring: check_autotest3d pin 62 test (cardash là test thứ 56)',
-  checkAutotest.includes('length === 62') && checkAutotest.includes("'cardash'"), '');
+check('wiring: check_autotest3d pin 63 test (cardash là test thứ 56)',
+  checkAutotest.includes('length === 63') && checkAutotest.includes("'cardash'"), '');
 // --- 5. Đăng ký check_all --------------------------------------------------
 check('check_all: đăng ký check_cardash3d sau check_timespeed3d',
   checkAll.includes('check_cardash3d.mjs')

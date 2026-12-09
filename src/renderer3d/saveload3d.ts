@@ -48,6 +48,9 @@ export interface SaveSlotMeta {
   gameMinutes: number;
   difficulty: string;
   savedAt: number;
+  /** Giây chơi thực (wall-clock) lúc lưu; undefined = save cũ chưa
+   *  có field `playtimeSec` (màn Load hiện "—"). */
+  playtimeSec?: number;
 }
 
 /** Rút thông tin hiển thị từ payload save đã parse (dạng v5:
@@ -69,7 +72,11 @@ export function saveSlotMeta(slot: number, payload: unknown): SaveSlotMeta | nul
   const diffRaw = typeof s.difficulty === 'string' ? s.difficulty : 'normal';
   const difficulty = diffRaw in SAVE_DIFF_LABEL ? diffRaw : 'normal';
   const savedAt = Number.isFinite(Number(p.savedAt)) ? Math.floor(Number(p.savedAt)) : 0;
-  return { slot, charName, day, gameMinutes, difficulty, savedAt };
+  // UI đợt 8 — thời gian chơi thực: field optional top-level; save cũ
+  // thiếu thì để undefined (màn Load hiện "—", không hiện 0 phút).
+  const pt = Number(p.playtimeSec);
+  const playtimeSec = Number.isFinite(pt) && pt >= 0 ? Math.floor(pt) : undefined;
+  return { slot, charName, day, gameMinutes, difficulty, savedAt, ...(playtimeSec !== undefined ? { playtimeSec } : {}) };
 }
 
 /** Ô có `savedAt` lớn nhất (chơi gần nhất) trong danh sách meta

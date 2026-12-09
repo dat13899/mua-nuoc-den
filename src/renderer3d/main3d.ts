@@ -208,6 +208,12 @@ import {
   KNOWN_CRAFT_RECIPE_IDS,
   type CraftFilterRow, type CraftfilterSaveHost, type CraftXpSkill,
 } from './craftfilter3d';
+// UI đợt 8 — thời gian chơi thực + nút "Chơi lại ngay" (replay).
+import {
+  formatPlaytimeVi, getPlaytimeSec, registerPlaytimeSave, resetPlaytime,
+  setPlaytimeSec, tickPlaytime,
+  type PlaytimeSaveHost,
+} from './playtime3d';
 import { Coop3DManager, initMobileTouch3D } from './mobileAndCoop3d';
 import { playBark, playCluck, playGunshot, playHitThud, playHurt, playLootChime, playMeleeSwing, playMeow, setSfxMuted, setSfxVolume } from './sfx3d';
 import { NOISE_RADIUS_3D, ZAI, ZombieAi3D, segmentCrossesBlocked, type AiEvent, type AiWorld } from './zombieAi3d';
@@ -1242,6 +1248,9 @@ function renderLoadScreen(): void {
       small.textContent = meta.savedAt > 0
         ? `Lưu lúc ${new Date(meta.savedAt).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' })}`
         : 'Chưa rõ giờ lưu';
+      // UI đợt 8 — mỗi ô hiện thêm thời gian chơi thực; save cũ thiếu
+      // field thì hiện "—".
+      small.textContent += ` · Thời gian chơi: ${meta.playtimeSec !== undefined ? formatPlaytimeVi(meta.playtimeSec) : '—'}`;
       info.appendChild(small);
     } else {
       span.textContent = 'Chưa có lượt chơi nào';
@@ -9394,6 +9403,12 @@ const craftfilterSaveHost: CraftfilterSaveHost = {
   },
   isKnownRecipe: (id) => KNOWN_CRAFT_RECIPE_IDS.has(id),
 };
+// UI đợt 8 — thời gian chơi thực: host nối fragment playtime vào bộ
+// đếm live của playtime3d.ts (set lại số sẽ xóa mốc tick).
+const playtimeSaveHost: PlaytimeSaveHost = {
+  getPlaytimeSec: () => getPlaytimeSec(),
+  setPlaytimeSec: (s) => { setPlaytimeSec(s); },
+};
 const worldFlagsSaveHost: WorldFlagsSaveHost = {
   bunkers: () => worldMgr.bunkers,
   npcs: () => worldMgr.npcs,
@@ -9604,6 +9619,7 @@ function buildSaveCtx(fileSlug: string, restore: unknown): SaveCtx {
     hotbar: hotbarSaveHost,
     invpolish: invpolishSaveHost,
     craftfilter: craftfilterSaveHost,
+    playtime: playtimeSaveHost,
   };}
 
 /** Core fragment — state/deep/med3d/inventory/vị trí/tầng. Fragment duy
@@ -9702,6 +9718,7 @@ function registerAllSaveFragments(): void {
   registerHotbarSave();
   registerInvpolishSave();
   registerCraftfilterSave();
+  registerPlaytimeSave();
 }
 registerAllSaveFragments();
 
@@ -10023,7 +10040,8 @@ function triggerGameOver(reason: string): void {
   document.getElementById('go-stats')!.innerHTML =
     `Sống sót: <b>${state.day} ngày</b> · Zombie đã hạ: <b>${state.kills}</b><br>` +
     `Kỹ năng cao nhất: <b>${topSkill.name} Lv.${topSkill.level}</b><br>` +
-    `Nhiệm vụ cứu trợ đã giúp: <b>${quest.completedCount}</b> · Huyết thanh: <b>${deep.serum}/3</b> · Chuyến bay đã lỡ: <b>${escape.missedCount}</b>`;
+    `Nhiệm vụ cứu trợ đã giúp: <b>${quest.completedCount}</b> · Huyết thanh: <b>${deep.serum}/3</b> · Chuyến bay đã lỡ: <b>${escape.missedCount}</b><br>` +
+    `Thời gian chơi thực: <b>${formatPlaytimeVi(getPlaytimeSec())}</b>`;
   closeAllModals();
   hideInteractPrompt();
   modalGameOver.style.display = 'flex';
@@ -10049,7 +10067,8 @@ function triggerWin(): void {
     `Sống sót: <b>${state.day} ngày</b> · Zombie đã hạ: <b>${state.kills}</b><br>` +
     `Đồ mang theo lúc lên máy bay: <b>${carried} món (${carriedKg} kg)</b><br>` +
     `Hành trang đã bàn giao: <b>4 Can xăng · 6 Đồ hộp · 3 Băng gạc · 2 Kháng sinh</b><br>` +
-    `Chuyến bay đã lỡ: <b>${escape.missedCount}</b> · Nhiệm vụ cứu trợ đã giúp: <b>${quest.completedCount}</b> · Huyết thanh: <b>${deep.serum}/3</b>`;
+    `Chuyến bay đã lỡ: <b>${escape.missedCount}</b> · Nhiệm vụ cứu trợ đã giúp: <b>${quest.completedCount}</b> · Huyết thanh: <b>${deep.serum}/3</b><br>` +
+    `Thời gian chơi thực: <b>${formatPlaytimeVi(getPlaytimeSec())}</b>`;
   closeAllModals();
   hideInteractPrompt();
   modalWin.style.display = 'flex';
@@ -10746,6 +10765,8 @@ async function startNewCharacterRun(): Promise<void> {
   state.hp = state.maxHp;
   state.stamina = 100; state.food = 100; state.water = 100;
   state.bleeding = false; state.kills = 0; state.day = 1; state.gameMinutes = 9 * 60;
+  // UI đợt 8 — nhân vật mới thì thời gian chơi thực về 0.
+  resetPlaytime();
   state.dead = false; state.tut = [false, false, false, false, false];
   state.meleeMult = (occ.id === 'firefighter' ? 1.2 : 1.0) * (selectedTraits.has('strong') ? 1.15 : 1.0)
     * (selectedTraits.has('brave') ? 1.15 : 1.0) * (selectedTraits.has('cowardly') ? 0.85 : 1.0);
@@ -11099,11 +11120,21 @@ document.getElementById('btn-respawn')!.addEventListener('click', () => {
   closeAllModals(); hideInteractPrompt(); gamePhase = 'menu'; hudEl.style.display = 'none';
   refreshMenuContinue(); screenMenu.style.display = 'flex';
 });
+// UI đợt 8 — chết thì chơi lại ngay: nhân vật mới về ô 1 (như BẮT ĐẦU
+// ở màn tạo), không hỏi xác nhận vì save ô đang chơi đã xóa
+// (permadeath — triggerGameOver xóa trước khi mở modal).
+document.getElementById('btn-replay')!.addEventListener('click', () => {
+  closeAllModals(); hideInteractPrompt(); void startNewCharacterRun();
+});
 // loop9-escape: thắng xong về Menu chính (như chết — save đã xóa,
 // chơi lại từ đầu).
 document.getElementById('btn-win-menu')!.addEventListener('click', () => {
   closeAllModals(); hideInteractPrompt(); gamePhase = 'menu'; hudEl.style.display = 'none';
   refreshMenuContinue(); screenMenu.style.display = 'flex';
+});
+// UI đợt 8 — thắng thì chơi lại ngay (như nút ở màn chết).
+document.getElementById('btn-win-replay')!.addEventListener('click', () => {
+  closeAllModals(); hideInteractPrompt(); void startNewCharacterRun();
 });
 document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => {
   // UI đợt 5 — nút Đóng trong modal Cài đặt phải về đúng nơi đã mở
@@ -11624,6 +11655,10 @@ function animate(): void {
     renderer.render(scene, camera);
     return;
   }
+
+  // UI đợt 8 — cộng dồn thời gian chơi thực (wall-clock) khi đang chơi;
+  // dừng khi thế giới dừng (tốc độ 0 / modal Pause / Cài đặt).
+  tickPlaytime(performance.now(), isSimPaused());
 
   if (kbDown('cameraRotate')) cam.theta -= 1.6 * dt;
   if (state.atkCd > 0) state.atkCd -= dt;
@@ -12680,6 +12715,10 @@ const autotestHost: AutotestHost = {
   applySkyLighting,
   nowAbsMin,
   triggerGameOver,
+  // UI đợt 8 — màn thắng + thời gian chơi thực (test hook autotest `replay`).
+  triggerWin,
+  getPlaytimeSec,
+  setPlaytimeSec,
   readSave,
   // UI đợt 6 — nhiều ô save + màn Load (test hook cho autotest `saveload`).
   get currentSaveSlot() { return currentSaveSlot; },

@@ -48,3 +48,4 @@ export { newElectricFence3D, newSpikePit3D, registerTraps2Save } from '../src/re
 export { registerHotbarSave } from '../src/renderer3d/hotbar3d';
 export { registerInvpolishSave } from '../src/renderer3d/invpolish3d';
 export { registerCraftfilterSave } from '../src/renderer3d/craftfilter3d';
+export { registerPlaytimeSave } from '../src/renderer3d/playtime3d';

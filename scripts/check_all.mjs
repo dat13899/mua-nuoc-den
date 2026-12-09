@@ -847,6 +847,17 @@ const hudlayout23d = spawnSync(process.execPath, ['scripts/check_hudlayout23d.mj
 if (hudlayout23d.status !== 0) {
   failed = true;
   console.log(`!! check_hudlayout23d.mjs FAILED (exit ${hudlayout23d.status})`);
+}
+// UI đợt 8 — màn chết/thắng: nút "Chơi lại ngay" + thời gian chơi thực
+// (wall-clock, cộng dồn khi chơi, dừng khi Pause); lưu save field
+// optional `playtimeSec` (không bump v5); màn Load hiện thêm thời gian
+// chơi mỗi ô, save cũ thiếu field hiện "—".
+// Fail-on-old: FAILS on master 2a38dba (no playtime3d.ts).
+console.log('\n=== check_replay3d.mjs ===');
+const replay3d = spawnSync(process.execPath, ['scripts/check_replay3d.mjs'], { stdio: 'inherit' });
+if (replay3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_replay3d.mjs FAILED (exit ${replay3d.status})`);
 }// Moodles kiểu Zomboid (UI đợt 1): ô vuông icon-only 32px, màu theo
 // mức độ (xanh lá tốt / xanh dương thông tin / vàng cảnh báo / đỏ
 // nguy hiểm), ô nặng xếp trước, tooltip title (hover) + #moodle-tip

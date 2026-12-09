@@ -131,6 +131,7 @@ export const AUTOTEST_NAMES = [
   'hudlayout2',
   'lowhp',
   'craftfilter',
+  'replay',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -366,6 +367,10 @@ export interface AutotestHost {
   applySkyLighting(mode: 'day' | 'sunset' | 'night'): void;
   nowAbsMin(): number;
   triggerGameOver(reason: string): void;
+  /** UI đợt 8 — màn thắng + thời gian chơi thực (autotest `replay`). */
+  triggerWin(): void;
+  getPlaytimeSec(): number;
+  setPlaytimeSec(s: number): void;
   readSave(): Record<string, unknown> | null;
   /** UI đợt 6 — nhiều ô save + màn Load (autotest `saveload`):
    *  ô đang chơi, key theo ô, đọc/meta/xóa/tiếp tục từng ô, màn
@@ -4425,6 +4430,112 @@ export class Autotest3D {
     h.closeAllModals();
     return atOk('XP preview đúng kỹ năng (băng gạc +25 Y tế, molotov +30 Chế tạo, bẫy thỏ +15 Sinh tồn); toggle chỉ còn 3 công thức chế được; ★ molotov lên đầu + lưu save favRecipes; bỏ ★ về đúng vị trí');
   }
+  /** UI đợt 8 — màn chết/thắng: nút "Chơi lại ngay" + thời gian chơi
+   *  thực (wall-clock). Dùng đúng hàm thật: setPlaytimeSec (đặt mốc),
+   *  triggerGameOver/triggerWin, bấm nút replay thật qua DOM, saveGame
+   *  + màn Load đọc meta. */
+  async autotestReplay(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const fail = (msg: string): AutotestOutcome => { h.closeAllModals(); return atFail(msg); };
+    const waitPlaying = async (maxFrames: number): Promise<boolean> => {
+      let waited = 0;
+      while (h.gamePhase !== 'playing' && waited < maxFrames) { await this.autotestFrames(5); waited += 5; }
+      return h.gamePhase === 'playing';
+    };
+    // Sau bấm "Chơi lại ngay": gamePhase VẪN 'playing' suốt (chết/
+    // thắng không đổi phase) nên waitPlaying trả ngay dù loadZone của
+    // lượt mới chưa xong — phải chờ thêm !zoneLoading mới chắc lượt
+    // mới đã vào chơi thật (không thì saveGame bị guard chặn).
+    const waitPlayingFresh = async (maxFrames: number): Promise<boolean> => {
+      let waited = 0;
+      while ((h.gamePhase !== 'playing' || h.zoneLoading) && waited < maxFrames) { await this.autotestFrames(5); waited += 5; }
+      return h.gamePhase === 'playing' && !h.zoneLoading;
+    };
+    const wipe = (): void => {
+      for (let s = 1; s <= 3; s++) h.deleteSaveSlot(s);
+      h.currentSaveSlot = 1;
+      h.screenLoad.style.display = 'none';
+      h.refreshMenuContinue();
+    };
+    wipe();
+    try {
+      // 0) Đang chơi thì wall-clock cộng dồn; mở Pause thì dừng.
+      //    (Chờ vào playing thật: loadZone sau fresh start có thể
+      //    chưa xong khi test bắt đầu đo.)
+      if (!(await waitPlaying(300))) return fail('sau fresh start mà không vào playing được');
+      // Đo theo FRAME, không theo ms: render SwiftShader chậm, 300ms
+      // có thể không có frame nào chạy (không tick thì không cộng).
+      const t0 = h.getPlaytimeSec();
+      await this.autotestFrames(30);
+      const t1 = h.getPlaytimeSec();
+      if (t1 - t0 < 0.15) return fail(`chơi 30 frame mà playtime chỉ tăng ${(t1 - t0).toFixed(2)}s (mong ≥ 0,15s)`);
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape' }));
+      await this.autotestFrames(2);
+      const p0 = h.getPlaytimeSec();
+      await this.autotestFrames(10);
+      const p1 = h.getPlaytimeSec();
+      if (p1 - p0 > 0.05) return fail(`đang Pause 10 frame mà playtime vẫn tăng ${(p1 - p0).toFixed(2)}s (mong ≤ 0,05s)`);
+      (document.getElementById('pause-resume') as HTMLButtonElement | null)?.click();
+      await this.autotestFrames(2);
+      // 1) Màn chết: đặt mốc 2 giờ 14 phút, chết → thống kê hiện đúng
+      //    + có nút "Chơi lại ngay"; bấm nút → chơi mới ngày 1, playtime về ~0.
+      h.setPlaytimeSec(2 * 3600 + 14 * 60);
+      h.triggerGameOver('Bị zombie cắn tử vong');
+      await this.autotestFrames(2);
+      const go = document.getElementById('modal-gameover')!;
+      if (go.style.display !== 'flex') return fail('triggerGameOver mà modal chết không mở');
+      const goStats = document.getElementById('go-stats')!.textContent ?? '';
+      if (!goStats.includes('2 giờ 14 phút')) return fail(`màn chết thiếu "2 giờ 14 phút" (got '${goStats}')`);
+      const replayBtn = document.getElementById('btn-replay') as HTMLButtonElement | null;
+      if (!replayBtn || !replayBtn.textContent?.includes('Chơi lại ngay')) return fail('màn chết thiếu nút "Chơi lại ngay"');
+      replayBtn.click();
+      // resetPlaytime chạy đồng bộ trong startNewCharacterRun nên đọc
+      // ngay sau click (chưa có frame nào chạy): phải ~0.
+      if (h.getPlaytimeSec() > 1) return fail(`bấm Chơi lại ngay mà playtime = ${h.getPlaytimeSec().toFixed(1)}s, mong ~0`);
+      if (!(await waitPlayingFresh(600))) return fail('bấm "Chơi lại ngay" ở màn chết mà không vào chơi được');
+      if (Number(h.state.day) !== 1) return fail(`chơi lại mà ngày = ${h.state.day}, mong 1`);
+      if (h.currentSaveSlot !== 1) return fail(`chơi lại mà ô đang chơi = ${h.currentSaveSlot}, mong 1`);
+      // 2) Màn thắng: đặt mốc 1 giờ 1 phút, thắng → thống kê hiện đúng
+      //    + có nút "Chơi lại ngay"; bấm nút → chơi mới ngày 1.
+      h.setPlaytimeSec(3600 + 60);
+      h.triggerWin();
+      await this.autotestFrames(2);
+      const win = document.getElementById('modal-win')!;
+      if (win.style.display !== 'flex') return fail('triggerWin mà modal thắng không mở');
+      const winStats = document.getElementById('win-stats')!.textContent ?? '';
+      if (!winStats.includes('1 giờ 1 phút')) return fail(`màn thắng thiếu "1 giờ 1 phút" (got '${winStats}')`);
+      const winReplayBtn = document.getElementById('btn-win-replay') as HTMLButtonElement | null;
+      if (!winReplayBtn || !winReplayBtn.textContent?.includes('Chơi lại ngay')) return fail('màn thắng thiếu nút "Chơi lại ngay"');
+      winReplayBtn.click();
+      if (h.getPlaytimeSec() > 1) return fail(`bấm Chơi lại ngay sau thắng mà playtime = ${h.getPlaytimeSec().toFixed(1)}s, mong ~0`);
+      if (!(await waitPlayingFresh(600))) return fail('bấm "Chơi lại ngay" ở màn thắng mà không vào chơi được');
+      if (Number(h.state.day) !== 1) return fail(`chơi lại sau thắng mà ngày = ${h.state.day}, mong 1`);
+      // 3) Save/load: đặt mốc 1 giờ 30 phút, lưu → payload + meta có
+      //    playtimeSec; màn Load hiện "1 giờ 30 phút". Save cũ thiếu
+      //    field → meta undefined, màn Load hiện "—".
+      h.setPlaytimeSec(3600 + 30 * 60);
+      h.saveGame(true);
+      const raw = h.readSaveSlot(1) as Record<string, unknown> | null;
+      if (!raw || Number(raw.playtimeSec) !== 5400) return fail(`lưu mà payload playtimeSec = ${raw ? String(raw.playtimeSec) : 'null'}, mong 5400`);
+      const meta = h.listSaveSlotMetas()[0];
+      if (!meta || meta.playtimeSec !== 5400) return fail(`meta ô 1 playtimeSec = ${meta ? String(meta.playtimeSec) : 'null'}, mong 5400`);
+      const oldPayload = { ...(raw as object) } as Record<string, unknown>;
+      delete oldPayload.playtimeSec;
+      localStorage.setItem(h.saveKeyForSlot(2), JSON.stringify(oldPayload));
+      const metaOld = h.listSaveSlotMetas()[1];
+      if (!metaOld || metaOld.playtimeSec !== undefined) return fail(`save cũ thiếu field mà meta playtimeSec = ${metaOld ? String(metaOld.playtimeSec) : 'null'}, mong undefined`);
+      h.openLoadScreen();
+      await this.autotestFrames(2);
+      const loadTxt = document.getElementById('load-list')!.textContent ?? '';
+      if (!loadTxt.includes('1 giờ 30 phút')) return fail('màn Load thiếu "1 giờ 30 phút" ở ô 1');
+      if (!loadTxt.includes('—')) return fail('màn Load không hiện "—" ở ô save cũ thiếu thời gian chơi');
+      h.closeLoadScreen();
+      return atOk('wall-clock cộng dồn khi chơi, dừng khi Pause; màn chết hiện "2 giờ 14 phút" + nút Chơi lại ngay → chơi mới ngày 1 ô 1, playtime về 0; màn thắng hiện "1 giờ 1 phút" + nút Chơi lại ngay → chơi mới; save/load giữ playtimeSec 5400, màn Load hiện "1 giờ 30 phút", save cũ thiếu field hiện "—"');
+    } finally {
+      wipe();
+      h.setPlaytimeSec(0);
+    }
+  }
 
   /** Pillar A1: rig khớp + zombie 3 phần + lén lút [Ctrl] (toggle).
    *  Dùng đúng hàm thật: toggleSneak, moveSpeed3d, zombieAi.step,
@@ -6026,6 +6137,7 @@ export class Autotest3D {
     hudlayout2: () => this.autotestHudlayout2(),
     lowhp: () => this.autotestLowhp(),
     craftfilter: () => this.autotestCraftfilter(),
+    replay: () => this.autotestReplay(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);
