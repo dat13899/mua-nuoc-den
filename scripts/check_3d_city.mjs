@@ -28,7 +28,7 @@ if (typeof m.planCityDetails !== 'function' || typeof m.buildCity3D !== 'functio
   console.log('FAIL: planCityDetails/buildCity3D missing from src/renderer3d/cityMesh.ts (3D city beauty not implemented)');
   process.exit(1);
 }
-const { planCityDetails, planStreetDetails, buildCity3D, buildingColors3D, cityScatterTarget, LAMP_GLOW_VERTS } = m;
+const { planCityDetails, planStreetDetails, buildCity3D, buildingColors3D, cityScatterTarget, LAMP_GLOW_VERTS, LIT_WINDOW_VERTS } = m;
 const { distToSegment, pointInPoly, polyBBox, polyCentroid, mulberry32 } = m;
 
 // ---------- brute-force helpers over the raw map data ----------
@@ -263,9 +263,9 @@ for (const zone of ZONES) {
   assert(!!litMesh, `${zone}: no lit-window mesh found`);
   if (litMesh) {
     const lamps = planStreetDetails(map).props.filter((p) => p.kind === 'lamp').length;
-    const expectLitVerts = plan.litWindows.length * 6 + lamps * LAMP_GLOW_VERTS;
+    const expectLitVerts = plan.litWindows.length * LIT_WINDOW_VERTS + lamps * LAMP_GLOW_VERTS;
     assert(litMesh.geometry.attributes.position.count === expectLitVerts,
-      `${zone}: lit mesh has ${litMesh.geometry.attributes.position.count} vertices, expected ${expectLitVerts} (windows ${plan.litWindows.length * 6} + lamps ${lamps * LAMP_GLOW_VERTS})`);
+      `${zone}: lit mesh has ${litMesh.geometry.attributes.position.count} vertices, expected ${expectLitVerts} (windows ${plan.litWindows.length * LIT_WINDOW_VERTS} + lamps ${lamps * LAMP_GLOW_VERTS})`);
     res.setNightFactor(1);
     assert(litMesh.visible && litMesh.material.opacity >= 0.9, `${zone}: lit mesh not visible at night (visible=${litMesh.visible}, opacity=${litMesh.material.opacity})`);
     res.setNightFactor(0);

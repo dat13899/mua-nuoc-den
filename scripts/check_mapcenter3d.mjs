@@ -62,5 +62,5 @@ check('autotest: có test mapcenter (NAMES + dispatch + method)',
   && autoSrc.includes('async autotestMapcenter()'), '');
 check('autotest: host lộ camMode cho test (getter)',
   main3d.includes('get camMode() { return camMode; }') && autoSrc.includes("camMode: 'follow' | 'map';"), '');
-check('wiring: check_autotest3d pin 91 test (mapcenter là test thứ 40)',
-  checkAutotest.includes('length === 91') && checkAutotest.includes("'mapcenter'"), '');console.log(`\nmapcenter3d: ${total} checks, ${fail} failures`);process.exit(fail ? 1 : 0);
+check('wiring: check_autotest3d pin 92 test (mapcenter là test thứ 40)',
+  checkAutotest.includes('length === 92') && checkAutotest.includes("'mapcenter'"), '');console.log(`\nmapcenter3d: ${total} checks, ${fail} failures`);process.exit(fail ? 1 : 0);

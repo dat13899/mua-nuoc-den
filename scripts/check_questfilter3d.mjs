@@ -138,8 +138,8 @@ check('autotest: questfilter assert đủ 7 chip + lọc overdue/done/active/inf
   && autoSrc.includes("clickChip('overdue')") && autoSrc.includes("clickChip('done')")
   && autoSrc.includes("clickChip('active')") && autoSrc.includes("clickChip('info')")
   && autoSrc.includes("clickChip('all')") && autoSrc.includes('quest-tab-toasts'), '');
-check('wiring: check_autotest3d pin 91 test (questfilter là test thứ 83)',
-  checkAutotest.includes('length === 91') && checkAutotest.includes("'questfilter'"), '');
+check('wiring: check_autotest3d pin 92 test (questfilter là test thứ 83)',
+  checkAutotest.includes('length === 92') && checkAutotest.includes("'questfilter'"), '');
 check('wiring: check_all đăng ký check_questfilter3d', checkAll.includes('check_questfilter3d.mjs'), 'not registered');
 console.log(`\nquestfilter3d: ${total - fail}/${total} checks passed, ${fail} failed`);
 if (fail > 0) process.exit(1);

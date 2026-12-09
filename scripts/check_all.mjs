@@ -1652,5 +1652,19 @@ if (reload3d.status !== 0) {
   failed = true;
   console.log(`!! check_reload3d.mjs FAILED (exit ${reload3d.status})`);
 }
+// Đèn cửa sổ sáng ban đêm kiểu Zomboid (đồ họa đợt 15): mỗi cửa sáng
+// = ô sáng vàng ấm + quầng mờ tràn tường (12 đỉnh/cửa, gộp chung lit
+// mesh duy nhất — 0 draw call mới), tỉ lệ 0.35 deterministic theo seed
+// nhà, đa số vàng ấm (3 ấm + 1 trắng tuýp); nối lưới điện đã có — quận
+// cắt điện thì cửa tắt trừ nhà trong bán kính máy phát 22m; chỉ sáng
+// ban đêm (opacity theo setNightFactor).
+// Fail-on-old: FAILS on master 94ef586 (CITY_LIT_FRAC 0.28, palette
+// 2 trắng + 2 ấm, cửa sáng chỉ 6 đỉnh/không quầng).
+console.log('\n=== check_nightwindows3d.mjs ===');
+const nightwindows3d = spawnSync(process.execPath, ['scripts/check_nightwindows3d.mjs'], { stdio: 'inherit' });
+if (nightwindows3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_nightwindows3d.mjs FAILED (exit ${nightwindows3d.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

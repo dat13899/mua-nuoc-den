@@ -32,7 +32,7 @@ import type { Corpse3D } from './pillar2_3d';
 import { closestBoundaryPoint, houseHasAlarm, ringingAlarmForHouse } from './pillar2_3d';
 import type { SupplyDropCrate } from './supplydrop3d';
 import type { City3DBuildResult } from './cityMesh';
-import { buildingColors3D, CURB_H, PHOENIX_RED, planCityDetails, planPuddles, planStreetDetails, ROAD_DROP, updatePuddleWetness } from './cityMesh';
+import { buildingColors3D, CURB_H, hash01, LIT_COLORS_3D, LIT_WINDOW_VERTS, PHOENIX_RED, planCityDetails, planPuddles, planStreetDetails, ROAD_DROP, updatePuddleWetness } from './cityMesh';
 import type { Campfire3D } from './cooking3d';
 import type { InvStack } from './inventory3d';
 import type { InteractCtx } from './interact3d';
@@ -169,6 +169,7 @@ export const AUTOTEST_NAMES = [
   'trunksearch',
   'panic',
   'reload',
+ 'nightwindows',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -7670,7 +7671,8 @@ export class Autotest3D {
     const puddles = planPuddles(map);
     if (puddles.length < 8) return atFail(`chỉ có ${puddles.length} vũng nước (< 8)`);
     // 1) Lit mesh: cửa sổ sáng + glow đèn gộp chung, đúng số đỉnh
-    // (cửa sổ 6 đỉnh/cái + mỗi cột đèn 42 đỉnh: nón 12 + vệt 24 + quầng 6).
+    // (cửa sổ 12 đỉnh/cái: ô sáng 6 + quầng 6; mỗi cột đèn 42 đỉnh:
+    // nón 12 + vệt 24 + quầng 6).
     let litMesh: THREE.Mesh | null = null;
     this.h.cityResult.group.traverse((o) => {
       const mesh = o as THREE.Mesh;
@@ -7679,9 +7681,9 @@ export class Autotest3D {
     if (!litMesh) return atFail('không tìm thấy lit mesh trong scene');
     const lm: THREE.Mesh = litMesh;
     const city = planCityDetails(map);
-    const expectVerts = city.litWindows.length * 6 + lamps * 42;
+    const expectVerts = city.litWindows.length * LIT_WINDOW_VERTS + lamps * 42;
     const litVerts = (lm.geometry.getAttribute('position') as THREE.BufferAttribute).count;
-    if (litVerts !== expectVerts) return atFail(`lit mesh có ${litVerts} đỉnh, mong đợi ${expectVerts} (cửa sổ ${city.litWindows.length * 6} + đèn ${lamps * 42})`);
+    if (litVerts !== expectVerts) return atFail(`lit mesh có ${litVerts} đỉnh, mong đợi ${expectVerts} (cửa sổ ${city.litWindows.length * LIT_WINDOW_VERTS} + đèn ${lamps * 42})`);
     // 2) Ban đêm đèn sáng (opacity >= 0.9), ban ngày tắt hẳn.
     this.h.applySkyLighting('night');
     await this.autotestFrames(2);
@@ -7730,6 +7732,69 @@ export class Autotest3D {
     // Khôi phục ánh sáng theo giờ hiện tại (test đã đổi day/night).
     this.h.applySkyLighting(this.h.debug.debugModeForHour(Math.floor(this.h.state.gameMinutes / 60)));
     return atOk(`đèn ${lamps} cột (nón sáng + vệt r=2.2m + quầng đầu đèn, 42 verts/cột, chỉ sáng ban đêm), vũng ${puddles.length}/quận (đầy sau 90' mưa, khô sau 6h tạnh, shader nước phản chiếu, gộp vào mesh hồ), drawCalls ${this.h.cityResult.stats.drawCallsEst}`);
+  }
+
+  /** Đợt 15 — đèn cửa sổ sáng ban đêm kiểu Zomboid: đêm thì nhà sáng
+   *  đèn vàng ấm (ô sáng + quầng mờ tràn tường, 12 đỉnh/cửa, gộp
+   *  chung lit mesh — 0 draw call mới), ngày tắt hẳn; quận cắt điện
+   *  thì tắt trừ nhà trong bán kính máy phát. Chạy cuối
+   *  AUTOTEST_NAMES nên state dơ không ảnh hưởng test khác. */
+  async autotestNightwindows(): Promise<AutotestOutcome> {
+    const map = this.sim.currentMap;
+    if (!map) return atFail('không có map đang load');
+    if (!this.h.cityResult) return atFail('không có cityResult (chưa buildCity3D)');
+    // 1) Plan thuần: tỉ lệ cửa sáng + phủ nhà + đa số vàng ấm
+    // (tính lại đúng công thức build: mỗi nhà đếm riêng lCount).
+    const plan = planCityDetails(map);
+    if (plan.litWindows.length === 0) return atFail('plan không có cửa sổ sáng nào');
+    const frac = plan.windows.length ? plan.litWindows.length / plan.windows.length : 0;
+    if (frac < 0.30 || frac > 0.40) return atFail(`tỉ lệ cửa sáng ${frac.toFixed(3)} ngoài [0.30, 0.40]`);
+    const withWin = new Set(plan.windows.map((w) => w.bIdx));
+    const withLit = new Set(plan.litWindows.map((w) => w.bIdx));
+    const coverage = withWin.size ? withLit.size / withWin.size : 0;
+    if (coverage < 0.6 || coverage > 0.97) return atFail(`phủ nhà sáng ${coverage.toFixed(3)} ngoài [0.6, 0.97]`);
+    const perB = new Map<number, number>();
+    let warm = 0;
+    for (const w of plan.litWindows) {
+      const c = perB.get(w.bIdx) ?? 0;
+      perB.set(w.bIdx, c + 1);
+      const col = LIT_COLORS_3D[Math.floor(hash01(w.bIdx * 57 + c) * LIT_COLORS_3D.length)];
+      if (col[0] >= 0.95 && col[1] < 0.85 && col[2] < 0.7) warm++;
+    }
+    const warmShare = plan.litWindows.length ? warm / plan.litWindows.length : 0;
+    if (warmShare < 0.6 || warmShare > 0.9) return atFail(`tỉ lệ cửa vàng ấm ${warmShare.toFixed(3)} ngoài [0.6, 0.9]`);
+    // 2) Lit mesh: ô sáng + quầng gộp chung, đúng số đỉnh (12/cửa).
+    const street = planStreetDetails(map);
+    const lamps = street.props.filter((p) => p.kind === 'lamp').length;
+    let litMesh: THREE.Mesh | null = null;
+    this.h.cityResult.group.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (mesh.isMesh && mesh.material && (mesh.material as THREE.MeshBasicMaterial).isMeshBasicMaterial && (mesh.material as THREE.MeshBasicMaterial).transparent) litMesh = mesh;
+    });
+    if (!litMesh) return atFail('không tìm thấy lit mesh trong scene');
+    const lm: THREE.Mesh = litMesh;
+    const expectVerts = plan.litWindows.length * LIT_WINDOW_VERTS + lamps * 42;
+    const litVerts = (lm.geometry.getAttribute('position') as THREE.BufferAttribute).count;
+    if (litVerts !== expectVerts) return atFail(`lit mesh có ${litVerts} đỉnh, mong đợi ${expectVerts} (cửa sổ ${plan.litWindows.length * LIT_WINDOW_VERTS} + đèn ${lamps * 42})`);
+    // 3) Ban đêm đèn sáng (opacity >= 0.9), ban ngày tắt hẳn.
+    this.h.applySkyLighting('night');
+    await this.autotestFrames(2);
+    if (!lm.visible || (lm.material as THREE.MeshBasicMaterial).opacity < 0.9) return atFail(`ban đêm mà lit mesh không sáng (visible=${lm.visible}, opacity=${(lm.material as THREE.MeshBasicMaterial).opacity})`);
+    this.h.applySkyLighting('day');
+    await this.autotestFrames(2);
+    if (lm.visible) return atFail('ban ngày mà lit mesh vẫn hiện (đèn phải tắt hẳn)');
+    // 4) Lưới điện (đường thuần planCityDetails): quận cắt điện thì
+    // 0 cửa sáng; nhà được máy phát cấp điện thì giữ cửa sáng.
+    const dark = planCityDetails(map, { powerOut: true });
+    if (dark.litWindows.length !== 0) return atFail(`quận cắt điện mà plan còn ${dark.litWindows.length} cửa sáng`);
+    const bIdx = plan.litWindows[0].bIdx;
+    const gen = planCityDetails(map, { powerOut: true, poweredBuildings: new Set([bIdx]) });
+    if (gen.litWindows.length === 0 || !gen.litWindows.every((w) => w.bIdx === bIdx)) return atFail(`máy phát cấp điện mà nhà ${bIdx} không giữ cửa sáng (được ${gen.litWindows.length} cửa)`);
+    // 5) Ngân sách draw call: nightwindows không được thêm draw call nào.
+    if (this.h.cityResult.stats.drawCallsEst > 21) return atFail(`drawCallsEst ${this.h.cityResult.stats.drawCallsEst} > 21`);
+    // Khôi phục ánh sáng theo giờ hiện tại (test đã đổi day/night).
+    this.h.applySkyLighting(this.h.debug.debugModeForHour(Math.floor(this.h.state.gameMinutes / 60)));
+    return atOk(`cửa sáng ${plan.litWindows.length}/${plan.windows.length} (${(frac * 100).toFixed(0)}%, ${withLit.size} nhà, ấm ${(warmShare * 100).toFixed(0)}%), ô sáng + quầng 12 đỉnh/cửa gộp chung lit mesh, đêm sáng/ngày tắt, cắt điện tắt trừ máy phát, drawCalls ${this.h.cityResult.stats.drawCallsEst}`);
   }
 
   // --- Runner -----------------------------------------------------------------
@@ -8982,6 +9047,7 @@ export class Autotest3D {
     trunksearch: () => this.autotestTrunksearch(),
     panic: () => this.autotestPanic(),
     reload: () => this.autotestReload(),
+   nightwindows: () => this.autotestNightwindows(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);
