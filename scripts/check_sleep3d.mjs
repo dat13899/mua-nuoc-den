@@ -57,6 +57,7 @@ const {
 const mainSrc = readFileSync('src/renderer3d/main3d.ts', 'utf8');
 const sleepSrc = readFileSync('src/renderer3d/sleep3d.ts', 'utf8'); // S8: sleep save fragment lives here
 const lootSrc = readFileSync('src/renderer3d/loot3d.ts', 'utf8');
+const keybindSrc = readFileSync('src/renderer3d/keybind3d.ts', 'utf8'); // UI đợt 7: phím Ngủ qua keymap (mặc định KeyZ)
 const checkAllSrc = readFileSync('scripts/check_all.mjs', 'utf8');
 const indexSrc = readFileSync('index.html', 'utf8');
 
@@ -230,7 +231,7 @@ check('loot3d rolls alarm_clock on shelf/desk/counter', /alarm_clock/.test(lootS
 
 // --- 11. Scene wiring (source greps) ------------------------------------------
 check('main3d imports sleep3d', /from '\.\/sleep3d'/.test(mainSrc), 'no sleep3d import');
-check('main3d has a sleep modal opener (no direct trySleep on [Z])', /openSleepModal\(\)/.test(mainSrc) && /KeyZ.*openSleepModal|openSleepModal.*KeyZ/.test(mainSrc), 'no openSleepModal on KeyZ');
+check('main3d has a sleep modal opener (no direct trySleep on [Z])', /openSleepModal\(\)/.test(mainSrc) && /kb\(\)\.sleep.*openSleepModal|openSleepModal.*kb\(\)\.sleep/.test(mainSrc) && /sleep: 'KeyZ'/.test(keybindSrc), 'no openSleepModal via kb().sleep (default KeyZ)');
 check('main3d sleep modal offers 4/6/8 hours', /SLEEP_HOURS_3D/.test(mainSrc), 'no SLEEP_HOURS_3D use');
 check('main3d resolves sleep through resolveSleep3D', /resolveSleep3D\(/.test(mainSrc), 'no resolveSleep3D call');
 check('main3d detects a nearby bed (furniture kind bed)', /f\.kind !== 'bed'/.test(mainSrc), 'no bed detection');
