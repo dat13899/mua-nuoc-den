@@ -1437,5 +1437,17 @@ if (barcolors3d.status !== 0) {
   failed = true;
   console.log(`!! check_barcolors3d.mjs FAILED (exit ${barcolors3d.status})`);
 }
+// Tùy chọn đồ họa / fullscreen trong Cài đặt kiểu Zomboid (UI đợt
+// 11): 3 mức đồ họa (Cao cap 1.25 + shadow bật / Trung bình cap 1.0
+// + shadow bật / Thấp cap 0.75 + shadow tắt) áp ngay + lưu
+// GameSettings, không động save game; nút toàn màn hình
+// (requestFullscreen/exitFullscreen, từ chối thì toast).
+// Fail-on-old: FAILS on master 2132f23 (no graphics3d.ts).
+console.log('\n=== check_graphics3d.mjs ===');
+const graphics3d = spawnSync(process.execPath, ['scripts/check_graphics3d.mjs'], { stdio: 'inherit' });
+if (graphics3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_graphics3d.mjs FAILED (exit ${graphics3d.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

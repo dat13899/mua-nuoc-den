@@ -4,6 +4,7 @@
 // thay vì chạm localStorage thật).
 
 import { DEFAULT_KEYMAP, sanitizeKeymap, type Keymap } from './keybind3d';
+import { DEFAULT_GRAPHICS_QUALITY, sanitizeGraphicsQuality, type GraphicsQuality } from './graphics3d';
 
 export interface GameSettings {
   /** Tắt hẳn âm thanh (master gain về 0). */
@@ -22,6 +23,11 @@ export interface GameSettings {
   showFps: boolean;
   /** Hiện dòng tên đường ở HUD top-left. */
   showStreet: boolean;
+  /** UI đợt 11 — mức đồ họa: 'high' (như cũ: pixelRatio cap 1.25 +
+   *  shadow PCFSoft bật) / 'medium' (cap 1.0 + shadow bật) / 'low'
+   *  (cap 0.75 + shadow tắt). Lưu cùng cài đặt, KHÔNG động tới save
+   *  game, không bump v5. */
+  graphicsQuality: GraphicsQuality;
   /** UI đợt 7 — keymap đổi phím tắt: hành động -> e.code (28 phím,
    *  mặc định = phím hiện tại của game). Lưu cùng cài đặt, KHÔNG
    *  động tới save game, không bump v5. */
@@ -39,6 +45,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   zoomSpeed: 100,
   showFps: true,
   showStreet: true,
+  graphicsQuality: DEFAULT_GRAPHICS_QUALITY,
   keymap: { ...DEFAULT_KEYMAP },
 };
 
@@ -66,6 +73,7 @@ export function sanitizeSettings(raw: unknown): GameSettings {
     zoomSpeed: asClampedInt(o.zoomSpeed, 50, 200, DEFAULT_SETTINGS.zoomSpeed),
     showFps: asBool(o.showFps, DEFAULT_SETTINGS.showFps),
     showStreet: asBool(o.showStreet, DEFAULT_SETTINGS.showStreet),
+    graphicsQuality: sanitizeGraphicsQuality(o.graphicsQuality),
     keymap: sanitizeKeymap(o.keymap),
   };
 }

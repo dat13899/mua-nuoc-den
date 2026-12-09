@@ -149,6 +149,7 @@ export const AUTOTEST_NAMES = [
   'onboard',
   'saveio',
   'barcolors',
+  'graphics',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -4507,6 +4508,79 @@ export class Autotest3D {
       h.closeAllModals();
     }
   }
+
+  /** UI đợt 11 — tùy chọn đồ họa / fullscreen trong Cài đặt kiểu
+   *  Zomboid: 3 mức đồ họa đổi pixelRatio cap + shadow map thật
+   *  (đọc từ renderer thật qua host), lưu localStorage; nút
+   *  fullscreen gọi đúng API — headless có thể từ chối fullscreen
+   *  thật nên stub requestFullscreen để bắt cú gọi, không assert
+   *  màn hình thật. */
+  async autotestGraphics(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const fail = (msg: string): AutotestOutcome => { h.closeAllModals(); return atFail(msg); };
+    const stored = (): Record<string, unknown> => {
+      try { return JSON.parse(localStorage.getItem('hanoi_2026_3d_settings_v1') ?? '{}') as Record<string, unknown>; } catch { return {}; }
+    };
+    const sel = (): HTMLSelectElement => document.getElementById('set-graphics-quality') as HTMLSelectElement;
+    const setQuality = (q: string): void => {
+      sel().value = q;
+      sel().dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    const dpr = (): number => window.devicePixelRatio || 1;
+    const approx = (a: number, b: number): boolean => Math.abs(a - b) < 0.001;
+    const expectQuality = (q: 'high' | 'medium' | 'low', cap: number, shadows: boolean): string | null => {
+      const pr = h.renderer.getPixelRatio();
+      if (!approx(pr, Math.min(dpr(), cap))) return `mức ${q}: pixelRatio ${pr}, mong ${Math.min(dpr(), cap)}`;
+      if (h.renderer.shadowMap.enabled !== shadows) return `mức ${q}: shadowMap.enabled ${h.renderer.shadowMap.enabled}, mong ${shadows}`;
+      if (stored().graphicsQuality !== q) return `mức ${q} mà localStorage lưu ${String(stored().graphicsQuality)}`;
+      return null;
+    };
+    await this.autotestFreshStart();
+    if (h.gamePhase !== 'playing') return fail('fresh start mà không vào chơi được');
+    // Mở Cài đặt từ pause (mẫu autotestAmbience).
+    document.getElementById('btn-pause')!.click();
+    await this.autotestFrames(2);
+    document.getElementById('pause-settings')!.click();
+    await this.autotestFrames(2);
+    if (document.getElementById('modal-settings')!.style.display !== 'flex') return fail('mở Cài đặt từ pause không được');
+    if (sel().options.length !== 3) return fail(`select mức đồ họa có ${sel().options.length} option, mong 3`);
+    // 1) Ép về Cao trước (không giả định mặc định đã là Cao — lần
+    //    chạy trước có thể để lại 'low' trong localStorage).
+    setQuality('high');
+    await this.autotestFrames(2);
+    let bad = expectQuality('high', 1.25, true);
+    if (bad) return fail(bad);
+    // 2) Thấp: cap 0.75 + shadow tắt.
+    setQuality('low');
+    await this.autotestFrames(2);
+    bad = expectQuality('low', 0.75, false);
+    if (bad) return fail(bad);
+    // 3) Trung bình: cap 1.0 + shadow bật lại.
+    setQuality('medium');
+    await this.autotestFrames(2);
+    bad = expectQuality('medium', 1.0, true);
+    if (bad) return fail(bad);
+    // 4) Fullscreen: stub requestFullscreen để bắt cú gọi (headless
+    //    có thể từ chối fullscreen thật) rồi bấm nút.
+    const origRequestFullscreen = Element.prototype.requestFullscreen;
+    let fsCalled = false;
+    Element.prototype.requestFullscreen = function (this: Element) { fsCalled = true; return Promise.resolve(); };
+    try {
+      (document.getElementById('set-fullscreen') as HTMLButtonElement | null)?.click();
+      await this.autotestFrames(2);
+    } finally {
+      Element.prototype.requestFullscreen = origRequestFullscreen;
+    }
+    if (!fsCalled) return fail('bấm nút fullscreen mà requestFullscreen không được gọi');
+    // 5) Khôi phục Cao + đóng modal (để lần chạy sau bắt đầu đúng mặc định).
+    setQuality('high');
+    await this.autotestFrames(2);
+    bad = expectQuality('high', 1.25, true);
+    if (bad) return fail(`khôi phục Cao mà lệch: ${bad}`);
+    h.closeAllModals();
+    return atOk('Cao cap 1.25 + shadow bật / Thấp cap 0.75 + shadow tắt / Trung bình cap 1.0 + shadow bật, đều lưu localStorage; nút fullscreen gọi requestFullscreen');
+  }
+
   /** UI đợt 6 — nút cảm ứng CHẠY / LÉN / XÔ kiểu Zomboid: CHẠY giữ thì
    *  chạy như Shift (đo quãng đường thật), LÉN toggle như Ctrl + nút
    *  sáng, XÔ bấm 1 lần như Space (tốn 5 thể lực). Đo theo FRAME như
@@ -7222,6 +7296,7 @@ export class Autotest3D {
     onboard: () => this.autotestOnboard(),
     saveio: () => this.autotestSaveio(),
     barcolors: () => this.autotestBarcolors(),
+    graphics: () => this.autotestGraphics(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);

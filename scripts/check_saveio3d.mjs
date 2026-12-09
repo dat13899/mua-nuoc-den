@@ -139,8 +139,8 @@ check('autotest: test kiểm xuất đúng file v5 + nhập vào ô khác tải 
   && autoSrc.includes('nhập file đó vào ô 2 rồi tải chơi được')
   && autoSrc.includes('ghi lỗi thì toast + HUD "Lỗi lưu"')
   && autoSrc.includes('nhập file rác + save v4 đều bị từ chối'), '');
-check('wiring: check_autotest3d pin 74 test (saveio là test thứ 73)',
-  checkAutotest.includes('length === 74') && checkAutotest.includes("'saveio'"), '');
+check('wiring: check_autotest3d pin 75 test (saveio là test thứ 73)',
+  checkAutotest.includes('length === 75') && checkAutotest.includes("'saveio'"), '');
 
 // --- 6. Đăng ký check_all ---------------------------------------------------
 check('check_all: đăng ký check_saveio3d sau check_dragdrop3d',

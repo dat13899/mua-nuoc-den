@@ -180,6 +180,7 @@ import {
 import { isLowHp, lowHpVignetteOpacity } from './lowhp3d';
 // UI đợt 11 — màu thanh Đói/Khát/Mệt đổi theo ngưỡng (xem barcolors3d.ts).
 import { fatigueBarSev, foodBarSev, waterBarSev, type BarSev } from './barcolors3d';
+import { graphicsPixelRatioCap, graphicsShadowsEnabled, sanitizeGraphicsQuality } from './graphics3d';
 // UI đợt 9: overload — moodle Quá tải + phạt tốc độ khi mang nặng.
 import { overloadSev, overloadSpeedMult, OVERLOAD_BAD_RATIO, OVERLOAD_WARN_RATIO } from './overload3d';
 // UI đợt 10 — xpfb: floating +XP khi đánh nhau (gộp dồn, bay lên + mờ sau 1,5s).
@@ -1419,6 +1420,7 @@ function saveSettingsNow(): void {
   }, settings);
 }
 /** Áp dụng cài đặt hiện tại vào game: âm thanh (master gain sfx3d),
+ *  đồ họa (pixelRatio cap + shadow map, xem applyGraphicsQuality),
  *  hiển thị FPS / tên đường. Độ nhạy chuột + tốc độ zoom đọc trực
  *  tiếp trong handler kéo/wheel nên không cần set ở đây. */
 function applySettings(): void {
@@ -1428,10 +1430,48 @@ function applySettings(): void {
   // chung nên mute/volume chung tắt là cả hai im theo).
   setMusicEnabled(settings.musicOn);
   setAmbientEnabled(settings.ambientOn);
+  applyGraphicsQuality();
   const fpsLine = document.getElementById('hud-fps-line')!;
   if (fpsLine) fpsLine.style.display = settings.showFps ? '' : 'none';
   hudStreet.style.display = settings.showStreet ? '' : 'none';
   refreshHintLine();
+}
+/** UI đợt 11 — áp mức đồ họa hiện tại vào renderer: pixelRatio cap
+ *  + bật/tắt shadow map. Đổi shadowMap.enabled lúc chạy thì vật liệu
+ *  phải needsUpdate để biên dịch lại shader, và shadow map cần
+ *  needsUpdate để vẽ lại (autoUpdate = false, chỉ vẽ lại khi có
+ *  needsUpdate — xem khối shadow camera trong animate). */
+function applyGraphicsQuality(): void {
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, graphicsPixelRatioCap(settings.graphicsQuality)));
+  const shadows = graphicsShadowsEnabled(settings.graphicsQuality);
+  if (renderer.shadowMap.enabled !== shadows) {
+    renderer.shadowMap.enabled = shadows;
+    scene.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      const mat = mesh.material as THREE.Material | THREE.Material[] | undefined;
+      if (!mat) return;
+      if (Array.isArray(mat)) mat.forEach((m) => { m.needsUpdate = true; });
+      else mat.needsUpdate = true;
+    });
+  }
+  renderer.shadowMap.needsUpdate = true;
+}
+/** UI đợt 11 — bật/tắt toàn màn hình. requestFullscreen có thể bị
+ *  trình duyệt từ chối (headless / không có gesture) thì báo toast,
+ *  không throw. Nhãn nút đồng bộ qua 'fullscreenchange' + ngay sau
+ *  khi toggle (đọc document.fullscreenElement). */
+function syncFullscreenButton(): void {
+  const b = document.getElementById('set-fullscreen');
+  if (b) b.textContent = document.fullscreenElement ? '⛶ Thoát toàn màn hình' : '⛶ Toàn màn hình';
+}
+async function toggleFullscreen(): Promise<void> {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await document.documentElement.requestFullscreen();
+  } catch {
+    showToast('⚠️ Không bật được toàn màn hình trên trình duyệt này');
+  }
+  syncFullscreenButton();
 }
 /** Đồng bộ control trong modal cài đặt với `settings` (mở modal +
  *  sau khi bấm Khôi phục mặc định). */
@@ -1583,6 +1623,9 @@ function renderSettingsModal(): void {
   document.getElementById('set-zoom-speed-val')!.textContent = `${settings.zoomSpeed}%`;
   (document.getElementById('set-show-fps') as HTMLInputElement).checked = settings.showFps;
   (document.getElementById('set-show-street') as HTMLInputElement).checked = settings.showStreet;
+  // UI đợt 11 — mức đồ họa + nút fullscreen (nhãn theo trạng thái thật).
+  (document.getElementById('set-graphics-quality') as HTMLSelectElement).value = settings.graphicsQuality;
+  syncFullscreenButton();
   renderKeybindRows();
 }
 
@@ -1807,9 +1850,9 @@ function absGameMinutes(): number {
 
 // --- Three.js Renderer, Scene & Lights (F4map 3D Engine) --------------------
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, graphicsPixelRatioCap(settings.graphicsQuality)));
 renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.shadowMap.enabled = true;
+renderer.shadowMap.enabled = graphicsShadowsEnabled(settings.graphicsQuality);
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.shadowMap.autoUpdate = false;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -11852,6 +11895,10 @@ document.getElementById('set-mouse-sens')!.addEventListener('input', (e) => { se
 document.getElementById('set-zoom-speed')!.addEventListener('input', (e) => { settings.zoomSpeed = Number((e.target as HTMLInputElement).value); document.getElementById('set-zoom-speed-val')!.textContent = `${settings.zoomSpeed}%`; saveSettingsNow(); });
 document.getElementById('set-show-fps')!.addEventListener('change', (e) => { settings.showFps = (e.target as HTMLInputElement).checked; applySettings(); saveSettingsNow(); });
 document.getElementById('set-show-street')!.addEventListener('change', (e) => { settings.showStreet = (e.target as HTMLInputElement).checked; applySettings(); saveSettingsNow(); });
+// UI đợt 11 — mức đồ họa (đổi là áp ngay + lưu) + nút fullscreen.
+document.getElementById('set-graphics-quality')!.addEventListener('change', (e) => { settings.graphicsQuality = sanitizeGraphicsQuality((e.target as HTMLSelectElement).value); applySettings(); saveSettingsNow(); });
+document.getElementById('set-fullscreen')!.addEventListener('click', () => { void toggleFullscreen(); });
+document.addEventListener('fullscreenchange', syncFullscreenButton);
 document.getElementById('settings-reset')!.addEventListener('click', () => { Object.assign(settings, DEFAULT_SETTINGS); applySettings(); saveSettingsNow(); renderSettingsModal(); showToast('↺ Đã khôi phục cài đặt mặc định'); });
 document.getElementById('settings-back')!.addEventListener('click', () => closeSettingsBack());
 // UI đợt 7 — bấm nút phím trong bảng đổi phím thì chờ nhấn phím mới
