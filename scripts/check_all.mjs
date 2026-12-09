@@ -311,6 +311,18 @@ if (streetprops3d.status !== 0) {
   failed = true;
   console.log(`!! check_streetprops3d.mjs FAILED (exit ${streetprops3d.status})`);
 }
+// Đợt 16 interior: đồ nhỏ trang trí trong nhà (sách/bát/đèn/chậu/cốc
+// trên mặt đồ kê, chỉ visual) + mesh ván chắn cửa sổ thật + nội thất
+// tầng trên random riêng theo seed tầng (thưa/trống/tránh cầu thang),
+// KHÔNG động gameplay/loot, KHÔNG đổi save, +0 draw call mesh quận.
+// Fail-on-old: FAILS on master cd2a49aa (no planInteriorProps /
+// no interiorSeedForFloor / no setCityWindows).
+console.log('\n=== check_interior3d.mjs ===');
+const interior3d = spawnSync(process.execPath, ['scripts/check_interior3d.mjs'], { stdio: 'inherit' });
+if (interior3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_interior3d.mjs FAILED (exit ${interior3d.status})`);
+}
 // loop12-lights: đèn đường phát sáng thật ban đêm (nón sáng + vệt sáng
 // mặt đường + quầng đầu đèn, batch vào lit mesh — 0 draw call mới, chỉ
 // sáng ban đêm) + vũng nước mưa (gộp vào mesh nước đầu tiên, shader
