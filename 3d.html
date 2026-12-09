@@ -48,6 +48,9 @@
     .menu-btn.primary small { color: rgba(0,0,0,0.62); }
     /* UI đợt 6 — nhiều ô save + màn Load kiểu Zomboid */
     .load-slot { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 12px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.09); border-radius: 8px; margin-bottom: 8px; }
+    /* UI đợt 10 — xuất/nhập save: nút Nhập nằm dưới danh sách ô, cạnh nút Quay lại. */
+    .load-io-row { display: flex; gap: 8px; }
+    .load-io-row .menu-btn { margin: 0; flex: 1; }
     .load-slot-info b { display: block; color: #f0f4f8; font-size: 14px; }
     .load-slot-info span { display: block; color: #9eb0c0; font-size: 12px; margin-top: 2px; }
     .load-slot-info small { display: block; color: #7e93a6; font-size: 11px; margin-top: 2px; }
@@ -975,9 +978,14 @@
   <div class="screen-overlay" id="screen-load" style="display:none;">
     <div class="menu-box" style="width:min(560px,94vw);">
       <div class="menu-title" style="font-size:22px;">💾 Tải Lượt Chơi Đã Lưu</div>
-      <div class="menu-sub">Mỗi ô là một nhân vật. Bấm Tải để tiếp tục lượt đó, Xóa để xóa hẳn ô đó.</div>
+      <div class="menu-sub">Mỗi ô là một nhân vật. Bấm Tải để tiếp tục lượt đó, Xuất để tải file save ra máy, Xóa để xóa hẳn ô đó.</div>
       <div id="load-list"></div>
-      <button class="menu-btn" id="load-back" style="text-align:center;">← Quay lại Menu chính</button>
+      <!-- UI đợt 10 — nhập save từ file JSON (xuất thì bấm ⬇ Xuất ở từng ô có save). -->
+      <div class="load-io-row">
+        <button class="menu-btn" id="load-import" style="text-align:center;">⬆ Nhập save từ file</button>
+        <button class="menu-btn" id="load-back" style="text-align:center;">← Quay lại Menu chính</button>
+      </div>
+      <input type="file" id="load-import-file" accept=".json,application/json" style="display:none">
     </div>
   </div>
 

@@ -119,6 +119,10 @@ import {
   clampSaveSlot, mostRecentSlot, saveKeyForSlot, saveSlotMeta, SAVE_DIFF_LABEL, SAVE_SLOT_COUNT,
   type SaveSlotMeta,
 } from './saveload3d';
+// UI đợt 10 — xuất/nhập save + báo lỗi khi ghi save kiểu Zomboid
+// (saveio3d.ts, pure): validate file nhập + tên file xuất + ô trống
+// đầu tiên; phần đọc/ghi/tải file ở main3d.
+import { firstEmptySlot, saveExportFileName, validateSaveFileText } from './saveio3d';
 import { dashWarnings, motorKmh } from './cardash3d';
 // UI đợt 7 — giới hạn cân container kiểu Zomboid (containercap3d.ts,
 // pure): tủ/thùng/xác có sức chứa theo loại, như cốp xe đã có.
@@ -1518,11 +1522,16 @@ function renderLoadScreen(): void {
       loadBtn.className = 'sm-btn ok';
       loadBtn.dataset.load = String(slot);
       loadBtn.textContent = '▶ Tải';
+      // UI đợt 10 — xuất save ô này ra file JSON.
+      const expBtn = document.createElement('button');
+      expBtn.className = 'sm-btn';
+      expBtn.dataset.export = String(slot);
+      expBtn.textContent = '⬇ Xuất';
       const delBtn = document.createElement('button');
       delBtn.className = 'sm-btn';
       delBtn.dataset.del = String(slot);
       delBtn.textContent = '🗑️ Xóa';
-      btns.append(loadBtn, delBtn);
+      btns.append(loadBtn, expBtn, delBtn);
       row.appendChild(btns);
     }
     list.appendChild(row);
@@ -2392,6 +2401,11 @@ const AUTOSAVE3D = { intervalMs: 20000, maxWriteMs: 50 } as const;
 /** Lần ghi save gần nhất: ms ghi (stringify + setItem) + số byte —
 // autotest autosave assert không giật (> maxWriteMs là fail). */
 let lastSaveStats = { ms: 0, bytes: 0, at: 0 };
+/** UI đợt 10 — lần ghi save gần nhất có lỗi không (để autotest +
+ *  HUD biết); `saveFailToastShown` chặn toast lỗi autosave spam
+ *  20s/lần — báo 1 lần cho tới khi ghi lại được. */
+let lastSaveFailed = false;
+let saveFailToastShown = false;
 const SLUG_TO_ZONE: Record<string, ZoneId> = { 'hoang-cau': 'hoang_cau', 'pho-co': 'pho_co', 'ga-hanoi': 'ga_hanoi', 'bach-mai': 'bach_mai' };
 const ZONE_TO_SLUG: Record<ZoneId, string> = { hoang_cau: 'hoang-cau', pho_co: 'pho-co', ga_hanoi: 'ga-hanoi', bach_mai: 'bach-mai' };
 
@@ -4814,12 +4828,26 @@ function saveGame(silent = true): void {
     });
     localStorage.setItem(saveKeyForSlot(currentSaveSlot), payload);
     lastSaveStats = { ms: Math.round((performance.now() - t0) * 10) / 10, bytes: payload.length, at: Date.now() };
+    // UI đợt 10 — ghi thành công thì xóa cờ lỗi để lần lỗi sau báo lại.
+    lastSaveFailed = false;
+    saveFailToastShown = false;
     // loop10-autosave: chỉ báo nhẹ — giờ thật của lần lưu gần nhất
     // trên HUD (cập nhật ở mọi lần ghi thành công, cả lưu tay lẫn
     // autosave; không toast vì autosave 20s/lần sẽ spam).
     hudSave.textContent = `💾 ${new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}`;
     if (!silent) showToast('💾 Đã lưu tiến trình!');
-  } catch { /* ignore */ }
+  } catch {
+    // UI đợt 10 — ghi save lỗi (localStorage đầy/bị chặn) thì KHÔNG
+    // im lặng nữa: HUD báo "Lỗi lưu" + toast. Lưu tay (silent=false)
+    // báo mọi lần; autosave chỉ báo 1 lần cho tới khi ghi lại được
+    // (tránh toast 20s/lần spam khi bộ nhớ vẫn đầy).
+    lastSaveFailed = true;
+    hudSave.textContent = '💾 Lỗi lưu';
+    if (!silent || !saveFailToastShown) {
+      saveFailToastShown = true;
+      showToast('⚠️ Không lưu được tiến trình — bộ nhớ trình duyệt đầy hoặc bị chặn. Hãy xuất save ra file để giữ lại lượt chơi!');
+    }
+  }
 }
 /** Đọc save ở ô `slot` (đã validate v5 + mapFp như readSave cũ).
  *  Trả null khi ô trống / save hỏng / khác version. */
@@ -4884,6 +4912,59 @@ function mostRecentSaveSlot(): number | null {
 /** Xóa hẳn 1 ô save (chỉ gọi sau khi đã hỏi xác nhận ở UI). */
 function deleteSaveSlot(slot: number): void {
   localStorage.removeItem(saveKeyForSlot(clampSaveSlot(slot)));
+}
+
+/** Chuỗi JSON thô của ô `slot` (null khi ô trống / lỗi đọc) — xuất
+ *  save tải đúng payload v5 nguyên vẹn, không serialize lại. */
+function readSaveSlotRaw(slot: number): string | null {
+  try { return localStorage.getItem(saveKeyForSlot(clampSaveSlot(slot))); } catch { return null; }
+}
+
+/** Tải 1 file text về máy (Blob + thẻ <a> ẩn). Thu hồi URL sau 30s
+ *  chứ không thu hồi ngay trong cùng stack — trình duyệt cần đọc
+ *  blob sau cú click; máy chậm cũng phải kịp. */
+function downloadTextFile(filename: string, text: string): void {
+  const blob = new Blob([text], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+
+/** UI đợt 10 — Xuất save ô `slot` ra file JSON (tên file có tên
+ *  nhân vật + ngày game). */
+function exportSaveSlot(slot: number): void {
+  const raw = readSaveSlotRaw(slot);
+  const meta = saveSlotMeta(slot, readSaveSlot(slot));
+  if (!raw || !meta) { showToast(`⚠️ Ô ${slot} không có save để xuất.`); return; }
+  downloadTextFile(saveExportFileName(meta.charName, meta.day), raw);
+  showToast(`💾 Đã xuất save ô ${slot} (${meta.charName}, Ngày ${meta.day}) ra file.`);
+}
+
+/** UI đợt 10 — Nhập save từ text file: validate đúng luật như
+ *  readSaveSlot (v5 + mapFp + có state), hợp lệ thì ghi nguyên text
+ *  vào ô trống đầu tiên. Trả ô đã ghi, null khi từ chối (toast đã
+ *  báo rõ lý do). */
+function importSaveFileText(text: string): number | null {
+  const v = validateSaveFileText(text);
+  if (!v.ok) { showToast(`⚠️ Không nhập được save: ${v.reason}`); return null; }
+  const slot = firstEmptySlot(listSaveSlotMetas());
+  if (slot === null) { showToast('⚠️ Cả 3 ô save đều đầy — xóa 1 ô rồi nhập lại.'); return null; }
+  try {
+    localStorage.setItem(saveKeyForSlot(slot), text);
+  } catch {
+    showToast('⚠️ Không nhập được save — bộ nhớ trình duyệt đầy hoặc bị chặn.');
+    return null;
+  }
+  renderLoadScreen();
+  refreshMenuContinue();
+  const meta = saveSlotMeta(slot, v.payload);
+  showToast(`💾 Đã nhập save${meta ? ` ${meta.charName} (Ngày ${meta.day})` : ''} vào ô ${slot}.`);
+  return slot;
 }
 
 /** Đồng bộ nút "Tiếp tục" ở menu chính với ô chơi gần nhất: hiện
@@ -11600,12 +11681,28 @@ menuContinueBtn.addEventListener('click', async () => {
 });
 document.getElementById('menu-load')!.addEventListener('click', () => openLoadScreen());
 document.getElementById('load-back')!.addEventListener('click', () => closeLoadScreen());
+// UI đợt 10 — nhập save từ file JSON (nút ở màn Load, input ẩn).
+// `?.` vì HTML cũ hơn JS (deploy lệch cache) thì nút chưa có —
+// bỏ qua như modalExercise ở closeAllModals, đừng throw giữa boot.
+document.getElementById('load-import')?.addEventListener('click', () => {
+  (document.getElementById('load-import-file') as HTMLInputElement).click();
+});
+document.getElementById('load-import-file')?.addEventListener('change', async (e) => {
+  const input = e.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = '';
+  if (!file) return;
+  const text = await file.text();
+  importSaveFileText(text);
+});
 document.getElementById('load-list')!.addEventListener('click', (e) => {
-  const t = (e.target as HTMLElement).closest('[data-load],[data-del]') as HTMLElement | null;
+  const t = (e.target as HTMLElement).closest('[data-load],[data-del],[data-export]') as HTMLElement | null;
   if (!t) return;
-  const slot = Number(t.dataset.load ?? t.dataset.del);
+  const slot = Number(t.dataset.load ?? t.dataset.del ?? t.dataset.export);
   if (!Number.isInteger(slot) || slot < 1 || slot > SAVE_SLOT_COUNT) return;
   if (t.dataset.load) { void continueFromSlot(slot); return; }
+  // UI đợt 10 — xuất save ô này ra file JSON.
+  if (t.dataset.export) { exportSaveSlot(slot); return; }
   // Xóa ô: hỏi xác nhận bằng modal theme game (không dùng hộp thoại native của trình duyệt).
   const meta = saveSlotMeta(slot, readSaveSlot(slot));
   showConfirm({
@@ -13270,6 +13367,8 @@ const autotestHost: AutotestHost = {
   get escapeAnchor() { return escapeAnchor; },
   get zombiePop() { return zombiePop; },
   get lastSaveStats() { return lastSaveStats; },
+  /** UI đợt 10 — lần ghi save gần nhất có lỗi không. */
+  get lastSaveFailed() { return lastSaveFailed; },
   get selectedOcc() { return selectedOcc; },
   set selectedOcc(v) { selectedOcc = v; },
   get selectedDiff() { return selectedDiff; },

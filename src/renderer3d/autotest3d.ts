@@ -147,6 +147,7 @@ export const AUTOTEST_NAMES = [
   'lootsort',
   'xpfb',
   'onboard',
+  'saveio',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -271,6 +272,8 @@ export interface AutotestHost {
   escapeAnchor: EscapeAnchor | null;
   zombiePop: ZombiePop | null;
   lastSaveStats: { ms: number; bytes: number; at: number };
+  /** UI đợt 10 — lần ghi save gần nhất có lỗi không. */
+  lastSaveFailed: boolean;
   selectedOcc: string;
   selectedDiff: 'normal' | 'hard' | 'apocalypse';
   selectedTraits: Set<string>;
@@ -4302,6 +4305,146 @@ export class Autotest3D {
     } finally {
       wipe();
     }  }
+  /** UI đợt 10 — xuất/nhập save + báo lỗi khi ghi save kiểu Zomboid:
+   *  nút ⬇ Xuất từng ô tải file JSON v5 đúng payload, nút ⬆ Nhập
+   *  đọc file → validate → ghi ô trống đầu tiên, file rác bị từ chối
+   *  + toast rõ lý do, ghi save lỗi thì toast + HUD báo "Lỗi lưu"
+   *  (không im lặng nữa). */
+  async autotestSaveio(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const fail = (msg: string): AutotestOutcome => { h.closeAllModals(); return atFail(msg); };
+    const wipe = (): void => {
+      for (let s = 1; s <= 3; s++) h.deleteSaveSlot(s);
+      h.currentSaveSlot = 1;
+      h.screenLoad.style.display = 'none';
+      h.refreshMenuContinue();
+    };
+    // Chờ theo WALL-CLOCK, không đếm frame: loadZone dưới SwiftShader
+    // đói frame (1 frame có thể mất nhiều giây khi máy tải nặng vì
+    // các agent khác chạy song song) nên chờ 60 frame có thể hết
+    // timeout driver mà game chưa kịp vào chơi.
+    const waitPlaying = async (maxMs: number): Promise<boolean> => {
+      const t0 = Date.now();
+      while (h.gamePhase !== 'playing' && Date.now() - t0 < maxMs) await this.autotestFrames(5);
+      return h.gamePhase === 'playing';
+    };
+    const goToMenu = async (): Promise<boolean> => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape' }));
+      await this.autotestFrames(2);
+      (document.getElementById('pause-menu') as HTMLButtonElement | null)?.click();
+      await this.autotestFrames(2);
+      return h.gamePhase === 'menu';
+    };
+    // Toast chỉ sống 2,45s WALL-CLOCK — poll theo wall-clock 100ms,
+    // không chờ frame (frame headless chậm có thể quá 2,45s và toast
+    // đã bị gỡ khỏi DOM trước khi test kịp đọc — flake đã biết).
+    const waitToastHas = async (needle: string, maxMs = 5000): Promise<boolean> => {
+      const t0 = Date.now();
+      while (Date.now() - t0 < maxMs) {
+        if (this.autotestLastToast().includes(needle)) return true;
+        await this.autotestSleep(100);
+      }
+      return this.autotestLastToast().includes(needle);
+    };
+    // Chụp cú click tải file: trình duyệt thật sẽ tải về máy, trong
+    // test thì bắt href + tên file của thẻ <a> rồi đọc blob.
+    const origAnchorClick = HTMLAnchorElement.prototype.click;
+    let captured: { href: string; download: string } | null = null;
+    HTMLAnchorElement.prototype.click = function (this: HTMLAnchorElement) {
+      captured = { href: this.href, download: this.download };
+    };
+    const origSetItem = Storage.prototype.setItem;
+    wipe();
+    try {
+      // 1) Chơi mới + lưu ô 1, rồi về menu mở màn Load: đủ nút Xuất
+      //    từng ô + nút Nhập save.
+      await this.autotestFreshStart();
+      h.saveGame(true);
+      const meta1 = h.listSaveSlotMetas()[0];
+      if (!meta1) return fail('lưu ô 1 mà không đọc được meta ô 1');
+      if (!(await goToMenu())) return fail('Esc → pause-menu mà không về được menu chính');
+      (document.getElementById('menu-load') as HTMLButtonElement | null)?.click();
+      await this.autotestFrames(2);
+      if (h.screenLoad.style.display !== 'flex') return fail('bấm nút Tải lượt chơi mà màn Load không mở');
+      if (!document.querySelector('#load-list [data-export="1"]')) return fail('màn Load thiếu nút ⬇ Xuất ở ô 1');
+      if (!document.getElementById('load-import')) return fail('màn Load thiếu nút ⬆ Nhập save từ file');
+      // 2) Xuất ô 1: file JSON đúng payload v5, tên file có tên nhân
+      //    vật + ngày game, toast báo đã xuất. Đọc blob NGAY sau
+      //    click (không chờ frame): frame headless chậm có thể quá
+      //    30s thu hồi URL của downloadTextFile.
+      (document.querySelector('#load-list [data-export="1"]') as HTMLButtonElement | null)?.click();
+      // `captured` bị gán trong closure stub nên TS chỉ thấy giá trị
+      // khởi tạo null — ép kiểu tường minh rồi mới guard.
+      const cap = captured as { href: string; download: string } | null;
+      if (!cap) return fail('bấm ⬇ Xuất mà không thấy cú click tải file');
+      if (!cap.download.startsWith('hanoi-zomboid-') || !cap.download.endsWith('-ngay1.json')) {
+        return fail(`tên file xuất sai: ${cap.download} (mong hanoi-zomboid-...-ngay1.json)`);
+      }
+      const exportedText = await (await fetch(cap.href)).text();
+      let exported: Record<string, unknown>;
+      try { exported = JSON.parse(exportedText) as Record<string, unknown>; } catch { return fail('file xuất ra không parse được thành JSON'); }
+      if (exported.v !== 5) return fail(`file xuất ra v=${String(exported.v)}, mong 5`);
+      const expState = exported.state as { charName?: unknown; day?: unknown } | null;
+      if (!expState || expState.charName !== meta1.charName || expState.day !== 1) {
+        return fail('file xuất ra sai tên nhân vật/ngày so với ô 1');
+      }
+      if (!this.autotestLastToast().includes('Đã xuất save')) return fail(`xuất xong mà toast không báo đã xuất (toast: ${this.autotestLastToast()})`);
+      // 3) Nhập đúng file vừa xuất: vào ô trống đầu tiên (ô 2), meta
+      //    khớp, rồi Tải ô 2 thì vào chơi đúng nhân vật/ngày.
+      const importFile = async (text: string, name: string): Promise<void> => {
+        const input = document.getElementById('load-import-file') as HTMLInputElement;
+        const dt = new DataTransfer();
+        dt.items.add(new File([text], name, { type: 'application/json' }));
+        input.files = dt.files;
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      };
+      await importFile(exportedText, 'save.json');
+      // Bắt toast TRƯỚC khi chờ meta: toast chỉ sống 2,45s, chờ meta
+      // bằng frame chậm xong thì toast đã mất (xem waitToastHas).
+      if (!(await waitToastHas('Đã nhập save'))) return fail(`nhập xong mà toast không báo đã nhập (toast: ${this.autotestLastToast()})`);
+      const importT0 = Date.now();
+      while (!h.listSaveSlotMetas()[1] && Date.now() - importT0 < 60000) await this.autotestFrames(2);
+      const meta2 = h.listSaveSlotMetas()[1];
+      if (!meta2) return fail('nhập file save hợp lệ mà ô 2 vẫn trống');
+      if (meta2.charName !== meta1.charName || meta2.day !== 1) return fail(`nhập xong meta ô 2 sai (tên ${meta2.charName}, ngày ${meta2.day})`);
+      (document.querySelector('#load-list [data-load="2"]') as HTMLButtonElement | null)?.click();
+      if (!(await waitPlaying(240000))) return fail('bấm Tải ô 2 (save vừa nhập) mà không vào chơi được');
+      if (h.currentSaveSlot !== 2) return fail(`tải ô 2 mà ô đang chơi = ${h.currentSaveSlot}, mong 2`);
+      if (h.state.day !== 1 || h.state.charName !== meta1.charName) return fail(`tải ô 2 mà nhân vật sai (ngày ${h.state.day}, tên ${h.state.charName})`);
+      // 4) Ghi save lỗi thì toast + HUD báo, không im lặng: chặn
+      //    localStorage.setItem rồi lưu tay; gỡ chặn thì lưu lại được.
+      localStorage.setItem = () => { throw new Error('quota đầy (test)'); };
+      h.saveGame(false);
+      if (!h.lastSaveFailed) return fail('chặn setItem rồi lưu mà lastSaveFailed vẫn false');
+      if (!this.autotestLastToast().includes('Không lưu được')) return fail(`lưu lỗi mà toast không báo (toast: ${this.autotestLastToast()})`);
+      if (!document.getElementById('hud-save')!.textContent?.includes('Lỗi lưu')) return fail('lưu lỗi mà HUD không hiện "Lỗi lưu"');
+      delete (localStorage as unknown as Record<string, unknown>).setItem;
+      h.saveGame(false);
+      if (h.lastSaveFailed) return fail('gỡ chặn rồi lưu mà lastSaveFailed vẫn true');
+      if (!this.autotestLastToast().includes('Đã lưu tiến trình')) return fail(`lưu lại được mà toast không báo đã lưu (toast: ${this.autotestLastToast()})`);
+      // 5) Nhập file rác thì bị từ chối + toast rõ lý do, không ô nào
+      //    đổi (ô 3 vẫn trống, ô 2 còn nguyên).
+      if (!(await goToMenu())) return fail('sau bước ghi lỗi, Esc → pause-menu mà không về được menu');
+      (document.getElementById('menu-load') as HTMLButtonElement | null)?.click();
+      await this.autotestFrames(2);
+      await importFile('khong phai json {{[', 'rac.json');
+      if (!(await waitToastHas('Không nhập được save'))) return fail(`nhập file rác mà toast không báo từ chối (toast: ${this.autotestLastToast()})`);
+      if (h.listSaveSlotMetas()[2]) return fail('nhập file rác mà ô 3 lại có save');
+      if (!h.listSaveSlotMetas()[1]) return fail('nhập file rác mà ô 2 bị mất');
+      await importFile(JSON.stringify({ v: 4, state: { charName: 'Cũ', day: 9 } }), 'cu.json');
+      if (!(await waitToastHas('Không nhập được save'))) return fail(`nhập save v4 mà toast không báo từ chối (toast: ${this.autotestLastToast()})`);
+      if (h.listSaveSlotMetas()[2]) return fail('nhập save v4 mà ô 3 lại có save');
+      h.closeLoadScreen();
+      return atOk(`xuất ô 1 ra file JSON v5 đúng tên/ngày; nhập file đó vào ô 2 rồi tải chơi được; ghi lỗi thì toast + HUD "Lỗi lưu", gỡ chặn lưu lại được; nhập file rác + save v4 đều bị từ chối, không ô nào đổi`);
+    } finally {
+      HTMLAnchorElement.prototype.click = origAnchorClick;
+      if ((localStorage as unknown as Record<string, unknown>).setItem !== origSetItem) {
+        delete (localStorage as unknown as Record<string, unknown>).setItem;
+      }
+      wipe();
+      h.closeAllModals();
+    }
+  }
   /** UI đợt 6 — nút cảm ứng CHẠY / LÉN / XÔ kiểu Zomboid: CHẠY giữ thì
    *  chạy như Shift (đo quãng đường thật), LÉN toggle như Ctrl + nút
    *  sáng, XÔ bấm 1 lần như Space (tốn 5 thể lực). Đo theo FRAME như
@@ -7015,6 +7158,7 @@ export class Autotest3D {
     lootsort: () => this.autotestLootsort(),
     xpfb: () => this.autotestXpfb(),
     onboard: () => this.autotestOnboard(),
+    saveio: () => this.autotestSaveio(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);

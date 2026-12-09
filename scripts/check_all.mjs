@@ -1412,5 +1412,17 @@ if (onboard3d.status !== 0) {
   failed = true;
   console.log(`!! check_onboard3d.mjs FAILED (exit ${onboard3d.status})`);
 }
+// Xuất/nhập save + báo lỗi khi ghi save kiểu Zomboid (UI đợt 10):
+// màn Load có nút ⬇ Xuất từng ô (file JSON v5, tên có tên nhân vật
+// + ngày game) + nút ⬆ Nhập save từ file (validate v5 + mapFp rồi
+// ghi ô trống đầu tiên, file rác/sai version bị từ chối + toast);
+// ghi save lỗi thì HUD báo "Lỗi lưu" + toast, không catch im lặng.
+// Fail-on-old: FAILS on master 767fb47 (no saveio3d.ts).
+console.log('\n=== check_saveio3d.mjs ===');
+const saveio3d = spawnSync(process.execPath, ['scripts/check_saveio3d.mjs'], { stdio: 'inherit' });
+if (saveio3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_saveio3d.mjs FAILED (exit ${saveio3d.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);
