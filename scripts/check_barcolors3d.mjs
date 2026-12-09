@@ -129,8 +129,8 @@ check('autotest: barcolors kiểm biên 30/70, vàng 25/80, đỏ 5/90, giữ 60
   && autoSrc.slice(autoSrc.indexOf('async autotestBarcolors')).includes('debugFlags.god = false')
   && autoSrc.slice(autoSrc.indexOf('async autotestBarcolors')).includes("'bar-warn'")
   && autoSrc.slice(autoSrc.indexOf('async autotestBarcolors')).includes("'bar-bad'"), '');
-check('wiring: check_autotest3d pin 81 test (barcolors là test thứ 74)',
-  checkAutotest.includes('length === 81') && checkAutotest.includes("'barcolors'"), '');
+check('wiring: check_autotest3d pin 82 test (barcolors là test thứ 74)',
+  checkAutotest.includes('length === 82') && checkAutotest.includes("'barcolors'"), '');
 check('wiring: check_all đăng ký check_barcolors3d.mjs', checkAll.includes('check_barcolors3d.mjs'), 'not registered');
 check('README: có mục màu thanh Đói/Khát/Mệt', readme.includes('thanh Đói/Khát/Mệt') && readme.includes('check_barcolors3d.mjs'), 'README not updated');
 

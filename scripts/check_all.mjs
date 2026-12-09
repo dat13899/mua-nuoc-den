@@ -1523,5 +1523,18 @@ if (tradesearch3d.status !== 0) {
   failed = true;
   console.log(`!! check_tradesearch3d.mjs FAILED (exit ${tradesearch3d.status})`);
 }
+// Co-op prompt native → modal theme game kiểu Zomboid (UI đợt 13):
+// nút Co-op ở menu chính mở #modal-confirm với ô nhập mã phòng (mặc
+// định HN2026) thay cho window.prompt — hộp thoại native cuối cùng
+// trong game. showConfirm mở rộng opts.input + onOk nhận giá trị ô
+// nhập; OK thì coopMgr.connect đúng mã đã trim, mã rỗng/Hủy/Esc thì
+// không gọi; Enter trong ô nhập = Xác nhận. Không động logic co-op.
+// Fail-on-old: FAILS on master c0f0d84 (no #confirm-input).
+console.log('\n=== check_coopmodal3d.mjs ===');
+const coopmodal3d = spawnSync(process.execPath, ['scripts/check_coopmodal3d.mjs'], { stdio: 'inherit' });
+if (coopmodal3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_coopmodal3d.mjs FAILED (exit ${coopmodal3d.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

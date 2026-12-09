@@ -1427,6 +1427,9 @@
     <div class="modal-card" style="max-width:400px;">
       <h3><span id="confirm-title">⚠️ Xác nhận</span></h3>
       <p id="confirm-text" style="color:#cbd6e2;font-size:13px;line-height:1.7;margin-bottom:16px;"></p>
+      <!-- UI đợt 13 — ô nhập mã Co-op (chỉ hiện khi showConfirm có
+           opts.input; các confirm cũ không có input thì ẩn). -->
+      <input id="confirm-input" type="text" maxlength="8" placeholder="VD: HN2026" autocomplete="off" style="display:none;width:100%;box-sizing:border-box;padding:8px 10px;margin-bottom:16px;border-radius:6px;border:1px solid #556;background:#1b2530;color:#eef;font-size:14px;" />
       <div style="display:flex;gap:8px;justify-content:flex-end;">
         <button class="sm-btn" id="confirm-cancel">Hủy [Esc]</button>
         <button class="sm-btn ok" id="confirm-ok">Xác nhận</button>

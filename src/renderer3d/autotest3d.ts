@@ -59,6 +59,7 @@ import type { SaveSlotMeta } from './saveload3d';
 import type { ToastLevel, ToastLogEntry } from './toastlog3d';
 import { ONBOARD_HINTS, type OnboardHintId } from './onboard3d';
 import type { AmbienceState } from './sfx3d';
+import type { Coop3DManager } from './mobileAndCoop3d';
 
 // Autotest trong game (loop-autotest) — bộ tự kiểm chạy bằng đúng các
 // hàm thật của game qua ?debug=1&autotest=<tên|all>.
@@ -156,6 +157,7 @@ export const AUTOTEST_NAMES = [
   'mixer',
   'stambar',
   'tradesearch',
+  'coopmodal',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -294,6 +296,9 @@ export interface AutotestHost {
   backWeaponMeshCount(): number;
   /** UI đợt 9 — ambience: trạng thái engine nhạc/ambient (test hook). */
   ambience(): AmbienceState;
+  /** UI đợt 13 — Co-op (test hook): autotest `coopmodal` stub
+   *  coopMgr.connect để bắt mã phòng mà không mở socket thật. */
+  coopMgr: Coop3DManager;
   keys: Set<string>;
   med3d: Medical3DState;
   deep: DeepSurvivalState;
@@ -5514,6 +5519,89 @@ export class Autotest3D {
     h.closeAllModals();
     return atOk('modal trader tìm kiếm + sort đủ cả 2 phía; tìm kho/trả lọc đúng từng phía, sort Nặng nhất/Tên/Loại đúng thứ tự, sort chỉ đổi hiển thị (stock gốc giữ nguyên), nút +/- vẫn chạy sau lọc/sort, đóng/mở lại vẫn giữ tìm kiếm + sort');
   }
+
+  /** UI đợt 13 — Co-op prompt native → modal theme game: bấm nút
+   *  Co-op ở menu chính thì mở #modal-confirm với ô nhập mã (không
+   *  còn window.prompt), nhập mã rồi OK thì coopMgr.connect được gọi
+   *  đúng mã; mã rỗng / Hủy / Esc thì không gọi. Trong test thì
+   *  connect được stub (không mở socket thật) + window.prompt được
+   *  đếm số lần gọi để chứng minh hộp thoại native đã hết. */
+  async autotestCoopmodal(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const fail = (msg: string): AutotestOutcome => { h.closeAllModals(); return atFail(msg); };
+    const modalConfirm = document.getElementById('modal-confirm')!;
+    const screenMenu = document.getElementById('screen-menu')!;
+    const inputEl = (): HTMLInputElement => document.getElementById('confirm-input') as HTMLInputElement;
+    const openCoopModal = async (): Promise<boolean> => {
+      (document.getElementById('menu-coop') as HTMLButtonElement | null)?.click();
+      await this.autotestFrames(2);
+      return modalConfirm.style.display === 'flex';
+    };
+    // Stub window.prompt để đếm (phải = 0) + stub coopMgr.connect để
+    // bắt mã mà không mở socket thật.
+    const origPrompt = window.prompt;
+    let promptCalls = 0;
+    window.prompt = () => { promptCalls++; return null; };
+    const origConnect = h.coopMgr.connect.bind(h.coopMgr);
+    const connectCalls: string[] = [];
+    h.coopMgr.connect = (code: string, _onStatus: (m: string) => void): string => {
+      connectCalls.push(code);
+      return code;
+    };
+    try {
+      // 1) Về menu chính bằng đường thật: pause → Về Menu chính.
+      (document.getElementById('btn-pause') as HTMLButtonElement | null)?.click();
+      await this.autotestFrames(2);
+      if (document.getElementById('modal-pause')!.style.display !== 'flex') return fail('bấm nút tạm dừng mà modal pause không mở');
+      (document.getElementById('pause-menu') as HTMLButtonElement | null)?.click();
+      await this.autotestFrames(2);
+      if (screenMenu.style.display !== 'flex') return fail('bấm Về Menu chính mà menu không hiện');
+      // 2) Bấm Co-op: modal xác nhận mở, ô nhập hiện, giá trị mặc
+      //    định HN2026, KHÔNG gọi window.prompt.
+      if (!(await openCoopModal())) return fail('bấm nút Co-op mà modal xác nhận không mở');
+      if (promptCalls !== 0) return fail(`bấm Co-op mà window.prompt vẫn bị gọi ${promptCalls} lần`);
+      if (inputEl().style.display === 'none') return fail('modal Co-op mở mà ô nhập mã bị ẩn');
+      if (inputEl().value !== 'HN2026') return fail(`ô nhập mã mặc định = '${inputEl().value}', mong 'HN2026'`);
+      if (!(document.getElementById('confirm-text')!.textContent ?? '').includes('mã phòng')) return fail('modal Co-op thiếu dòng giải thích mã phòng');
+      // 3) Nhập mã khác rồi OK: connect gọi đúng mã, modal đóng, về menu.
+      inputEl().value = 'abc123';
+      (document.getElementById('confirm-ok') as HTMLButtonElement).click();
+      await this.autotestFrames(2);
+      if (connectCalls.length !== 1 || connectCalls[0] !== 'abc123') return fail(`OK với mã abc123 mà connect gọi ${JSON.stringify(connectCalls)}, mong ['abc123']`);
+      if (modalConfirm.style.display === 'flex') return fail('OK xong mà modal xác nhận vẫn mở');
+      if (screenMenu.style.display !== 'flex') return fail('OK xong mà không về menu chính');
+      // 4) Mã rỗng rồi OK: không gọi connect.
+      if (!(await openCoopModal())) return fail('mở lại modal Co-op lần 2 mà không mở');
+      inputEl().value = '   ';
+      (document.getElementById('confirm-ok') as HTMLButtonElement).click();
+      await this.autotestFrames(2);
+      if (connectCalls.length !== 1) return fail(`OK với mã rỗng mà connect bị gọi thêm: ${JSON.stringify(connectCalls)}`);
+      // 5) Hủy: không gọi connect, về menu.
+      if (!(await openCoopModal())) return fail('mở lại modal Co-op lần 3 mà không mở');
+      inputEl().value = 'ZZZ999';
+      (document.getElementById('confirm-cancel') as HTMLButtonElement).click();
+      await this.autotestFrames(2);
+      if (connectCalls.length !== 1) return fail(`bấm Hủy mà connect bị gọi thêm: ${JSON.stringify(connectCalls)}`);
+      if (modalConfirm.style.display === 'flex') return fail('bấm Hủy mà modal xác nhận vẫn mở');
+      if (screenMenu.style.display !== 'flex') return fail('bấm Hủy mà không về menu chính');
+      // 6) Esc: không gọi connect, về menu.
+      if (!(await openCoopModal())) return fail('mở lại modal Co-op lần 4 mà không mở');
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape' }));
+      await this.autotestFrames(2);
+      if (connectCalls.length !== 1) return fail(`Esc mà connect bị gọi thêm: ${JSON.stringify(connectCalls)}`);
+      if (modalConfirm.style.display === 'flex') return fail('Esc mà modal xác nhận vẫn mở');
+      // 7) Giữ khung 20s để kiểm mắt modal nhập mã (mã HN2026).
+      if (!(await openCoopModal())) return fail('mở lại modal Co-op để kiểm mắt mà không mở');
+      await this.autotestSleep(20000);
+      h.closeAllModals();
+      return atOk('Co-op mở modal theme game có ô nhập mã (mặc định HN2026), không còn window.prompt; OK gọi connect đúng mã, mã rỗng/Hủy/Esc đều không gọi, đóng modal về menu');
+    } finally {
+      window.prompt = origPrompt;
+      h.coopMgr.connect = origConnect;
+      h.closeAllModals();
+    }
+  }
+
   /** UI đợt 10 — sort modal loot [E] kiểu Zomboid: dropdown Sắp xếp
    *  cùng 4 lựa chọn như 2 pane [I] (Thứ tự nhặt / Tên A–Z / Nặng
    *  nhất / Loại), dùng chung lựa chọn sort của pane loot nên đổi ở
@@ -7878,6 +7966,7 @@ export class Autotest3D {
     mixer: () => this.autotestMixer(),
     stambar: () => this.autotestStambar(),
     tradesearch: () => this.autotestTradesearch(),
+    coopmodal: () => this.autotestCoopmodal(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);

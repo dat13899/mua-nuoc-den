@@ -1589,18 +1589,31 @@ function closeSettingsBack(): void {
 // lại đúng chỗ (nhớ qua confirmReturn, mẫu settingsReturn).
 type ConfirmReturn = 'menu' | 'create' | 'load';
 let confirmReturn: ConfirmReturn = 'menu';
-let confirmOnOk: (() => void) | null = null;
-function showConfirm(opts: { title: string; text: string; okLabel?: string; cancelLabel?: string; from: ConfirmReturn; onOk: () => void }): void {
+let confirmOnOk: ((value?: string) => void) | null = null;
+function showConfirm(opts: { title: string; text: string; okLabel?: string; cancelLabel?: string; from: ConfirmReturn; input?: { placeholder?: string; value?: string }; onOk: (value?: string) => void }): void {
   confirmReturn = opts.from;
   confirmOnOk = opts.onOk;
   document.getElementById('confirm-title')!.textContent = opts.title;
   document.getElementById('confirm-text')!.textContent = opts.text;
   document.getElementById('confirm-ok')!.textContent = opts.okLabel ?? 'Xác nhận';
   document.getElementById('confirm-cancel')!.textContent = opts.cancelLabel ?? 'Hủy';
+  // UI đợt 13 — ô nhập (vd mã phòng Co-op): chỉ hiện khi opts.input
+  // có mặt; các confirm cũ không có input thì ẩn + xóa giá trị cũ
+  // để không rò sang lần mở sau.
+  const inputEl = document.getElementById('confirm-input') as HTMLInputElement;
+  if (opts.input) {
+    inputEl.placeholder = opts.input.placeholder ?? '';
+    inputEl.value = opts.input.value ?? '';
+    inputEl.style.display = 'block';
+  } else {
+    inputEl.value = '';
+    inputEl.style.display = 'none';
+  }
   if (opts.from === 'menu') screenMenu.style.display = 'none';
   else if (opts.from === 'create') screenCreate.style.display = 'none';
   else screenLoad.style.display = 'none';
   modalConfirm.style.display = 'flex';
+  if (opts.input) inputEl.focus();
 }
 function closeConfirmBack(): void {
   closeAllModals();
@@ -11957,14 +11970,31 @@ document.getElementById('load-list')!.addEventListener('click', (e) => {
 });
 document.getElementById('confirm-ok')!.addEventListener('click', () => {
   const cb = confirmOnOk;
+  // UI đợt 13 — modal có ô nhập thì trả giá trị ô nhập cho onOk;
+  // confirm cũ không có input thì ô đang ẩn + rỗng, onOk nhận ''.
+  const val = (document.getElementById('confirm-input') as HTMLInputElement).value;
   confirmOnOk = null;
   closeConfirmBack();
-  cb?.();
+  cb?.(val);
 });
 document.getElementById('confirm-cancel')!.addEventListener('click', () => cancelConfirm());
+// UI đợt 13 — Enter trong ô nhập của modal xác nhận = bấm Xác nhận.
+document.getElementById('confirm-input')!.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') { e.preventDefault(); (document.getElementById('confirm-ok') as HTMLButtonElement).click(); }
+});
 document.getElementById('menu-coop')!.addEventListener('click', () => {
-  const code = window.prompt('Nhập mã phòng Co-op 3D (2–4 người):', 'HN2026');
-  if (code) coopMgr.connect(code, (m) => showToast(m));
+  // UI đợt 13 — nhập mã phòng bằng modal theme game thay cho
+  // window.prompt native (hộp thoại native cuối cùng trong game);
+  // mã rỗng thì không kết nối (như prompt cũ trả ''/null).
+  showConfirm({
+    title: '🤝 Chơi Co-op 2–4 người',
+    text: 'Nhập mã phòng để chơi cùng bạn bè (2–4 người). Mở thêm tab cùng mã để test!',
+    input: { placeholder: 'VD: HN2026', value: 'HN2026' },
+    okLabel: 'Kết nối',
+    cancelLabel: 'Hủy',
+    from: 'menu',
+    onOk: (code) => { if (code && code.trim()) coopMgr.connect(code.trim(), (m) => showToast(m)); },
+  });
 });
 document.getElementById('menu-help')!.addEventListener('click', () => {
   const box = document.getElementById('menu-help-box')!;
@@ -13745,6 +13775,8 @@ const autotestHost: AutotestHost = {
   vehicleMgr,
   zombieAi,
   worldSim,
+  /** UI đợt 13 — autotest `coopmodal` stub coopMgr.connect để bắt mã. */
+  coopMgr,
   get activeLootTarget() { return activeLootTarget; },
   tradeBuy,
   tradePay,
