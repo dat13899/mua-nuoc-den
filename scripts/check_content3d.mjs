@@ -79,7 +79,7 @@ const occBlock = section(main3d, 'const OCCUPATIONS = [', '\n];');
 check('OCCUPATIONS has 9 entries (5 + 4)', countEntries(occBlock, '  ') === 9, String(countEntries(occBlock, '  ')));
 const traitBlock = section(main3d, 'const TRAITS = [', '\n];');
 check('TRAITS has 12 entries (6 + 6)', countEntries(traitBlock, '  ') === 12, String(countEntries(traitBlock, '  ')));
-const recipeBlock = section(main3d, '  const recipes = [', '\n  ];');
+const recipeBlock = section(main3d, '  const recipes: CraftFilterRow[] = [', '\n  ];');
 const hideSrc = readFileSync('src/renderer3d/hidecraft3d.ts', 'utf8');
 const hideBlock = section(hideSrc, 'HIDE_CRAFT_RECIPES: HideCraftRecipe[] = [', '\n];');
 // loop9-hidecraft: 8 recipes live in hidecraft3d.ts (data table) and
