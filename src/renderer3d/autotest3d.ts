@@ -152,6 +152,7 @@ export const AUTOTEST_NAMES = [
   'graphics',
   'wornpanel',
   'dragqty',
+  'pausesave',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -4511,6 +4512,118 @@ export class Autotest3D {
     }
   }
 
+  /** UI đợt 12 — xuất/nhập save ở menu Tạm dừng kiểu Zomboid: nút
+   *  ⬇ Xuất / ⬆ Nhập trong pause tái dùng đúng exportSaveSlot +
+   *  importSaveFileText của màn Load (đợt 10); xuất lưu tay trước
+   *  rồi xuất đúng ô đang chơi, pause vẫn mở; nhập ghi vào ô trống
+   *  đầu tiên, KHÔNG BAO GIỜ ghi đè ô đang chơi, 3 ô đầy thì từ
+   *  chối + toast. Chạy cuối AUTOTEST_NAMES nên state dơ không ảnh
+   *  hưởng test khác. */
+  async autotestPausesave(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const fail = (msg: string): AutotestOutcome => { h.closeAllModals(); return atFail(msg); };
+    const wipe = (): void => {
+      for (let s = 1; s <= 3; s++) h.deleteSaveSlot(s);
+      h.currentSaveSlot = 1;
+      h.screenLoad.style.display = 'none';
+      h.refreshMenuContinue();
+    };
+    // Toast chỉ sống 2,45s WALL-CLOCK — poll theo wall-clock 100ms,
+    // không chờ frame (frame headless chậm có thể quá 2,45s và toast
+    // đã bị gỡ khỏi DOM trước khi test kịp đọc — flake đã biết).
+    const waitToastHas = async (needle: string, maxMs = 5000): Promise<boolean> => {
+      const t0 = Date.now();
+      while (Date.now() - t0 < maxMs) {
+        if (this.autotestLastToast().includes(needle)) return true;
+        await this.autotestSleep(100);
+      }
+      return this.autotestLastToast().includes(needle);
+    };
+    const openPause = async (): Promise<boolean> => {
+      (document.getElementById('btn-pause') as HTMLButtonElement | null)?.click();
+      await this.autotestFrames(2);
+      return document.getElementById('modal-pause')!.style.display === 'flex';
+    };
+    // Chụp cú click tải file: trình duyệt thật sẽ tải về máy, trong
+    // test thì bắt href + tên file của thẻ <a> rồi đọc blob.
+    const origAnchorClick = HTMLAnchorElement.prototype.click;
+    let captured: { href: string; download: string } | null = null;
+    HTMLAnchorElement.prototype.click = function (this: HTMLAnchorElement) {
+      captured = { href: this.href, download: this.download };
+    };
+    const importFile = async (text: string, name: string): Promise<void> => {
+      const input = document.getElementById('pause-import-file') as HTMLInputElement;
+      const dt = new DataTransfer();
+      dt.items.add(new File([text], name, { type: 'application/json' }));
+      input.files = dt.files;
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    wipe();
+    try {
+      // 1) Chơi mới ở ô 1, mở pause: đủ 2 nút Xuất/Nhập.
+      await this.autotestFreshStart();
+      if (h.currentSaveSlot !== 1) return fail(`chơi mới mà ô đang chơi = ${h.currentSaveSlot}, mong 1`);
+      if (!(await openPause())) return fail('bấm nút tạm dừng mà modal pause không mở');
+      if (!document.getElementById('pause-export')) return fail('modal pause thiếu nút ⬇ Xuất save');
+      if (!document.getElementById('pause-import')) return fail('modal pause thiếu nút ⬆ Nhập save');
+      if (!document.getElementById('pause-import-file')) return fail('modal pause thiếu input file ẩn #pause-import-file');
+      // 2) Xuất từ pause: lưu tay trước rồi xuất đúng ô đang chơi —
+      //    file JSON v5 đúng tên nhân vật/ngày, pause vẫn mở sau khi xuất.
+      (document.getElementById('pause-export') as HTMLButtonElement | null)?.click();
+      const cap = captured as { href: string; download: string } | null;
+      if (!cap) return fail('bấm ⬇ Xuất save ở pause mà không thấy cú click tải file');
+      if (!cap.download.startsWith('hanoi-zomboid-') || !cap.download.endsWith('-ngay1.json')) {
+        return fail(`tên file xuất sai: ${cap.download} (mong hanoi-zomboid-...-ngay1.json)`);
+      }
+      const exportedText = await (await fetch(cap.href)).text();
+      let exported: Record<string, unknown>;
+      try { exported = JSON.parse(exportedText) as Record<string, unknown>; } catch { return fail('file xuất ra không parse được thành JSON'); }
+      if (exported.v !== 5) return fail(`file xuất ra v=${String(exported.v)}, mong 5`);
+      const meta1 = h.listSaveSlotMetas()[0];
+      if (!meta1) return fail('xuất xong mà không đọc được meta ô 1');
+      const expState = exported.state as { charName?: unknown; day?: unknown } | null;
+      if (!expState || expState.charName !== meta1.charName || expState.day !== 1) {
+        return fail('file xuất ra sai tên nhân vật/ngày so với ô đang chơi');
+      }
+      if (!this.autotestLastToast().includes('Đã xuất save')) return fail(`xuất xong mà toast không báo đã xuất (toast: ${this.autotestLastToast()})`);
+      if (document.getElementById('modal-pause')!.style.display !== 'flex') return fail('xuất xong mà modal pause bị đóng (mong vẫn mở)');
+      // 3) Nhập đúng file vừa xuất từ pause: vào ô trống đầu tiên
+      //    (ô 2), meta khớp, ô đang chơi vẫn là ô 1, ô 1 còn nguyên.
+      await importFile(exportedText, 'save.json');
+      if (!(await waitToastHas('Đã nhập save'))) return fail(`nhập xong mà toast không báo đã nhập (toast: ${this.autotestLastToast()})`);
+      const importT0 = Date.now();
+      while (!h.listSaveSlotMetas()[1] && Date.now() - importT0 < 60000) await this.autotestFrames(2);
+      const meta2 = h.listSaveSlotMetas()[1];
+      if (!meta2) return fail('nhập file save hợp lệ từ pause mà ô 2 vẫn trống');
+      if (meta2.charName !== meta1.charName || meta2.day !== 1) return fail(`nhập xong meta ô 2 sai (tên ${meta2.charName}, ngày ${meta2.day})`);
+      if (h.currentSaveSlot !== 1) return fail(`nhập xong mà ô đang chơi đổi thành ${h.currentSaveSlot}, mong vẫn 1`);
+      if (!h.listSaveSlotMetas()[0]) return fail('nhập xong mà ô 1 (đang chơi) bị mất');
+      // 4) 3 ô đầy thì nhập bị từ chối + toast, không ô nào đổi:
+      //    nhập lần nữa vào ô 3, rồi nhập tiếp thì hết ô trống.
+      await importFile(exportedText, 'save.json');
+      if (!(await waitToastHas('Đã nhập save'))) return fail(`nhập lần 2 mà toast không báo đã nhập (toast: ${this.autotestLastToast()})`);
+      const fillT0 = Date.now();
+      while (!h.listSaveSlotMetas()[2] && Date.now() - fillT0 < 60000) await this.autotestFrames(2);
+      if (!h.listSaveSlotMetas()[2]) return fail('nhập lần 2 mà ô 3 vẫn trống');
+      await importFile(exportedText, 'save.json');
+      if (!(await waitToastHas('Cả 3 ô save đều đầy'))) return fail(`nhập lúc 3 ô đầy mà toast không báo hết ô (toast: ${this.autotestLastToast()})`);
+      if (!h.listSaveSlotMetas()[0] || !h.listSaveSlotMetas()[1] || !h.listSaveSlotMetas()[2]) {
+        return fail('nhập lúc 3 ô đầy mà có ô bị mất');
+      }
+      // 5) Nhập file rác từ pause thì bị từ chối + toast, không ô nào đổi.
+      await importFile('khong phai json {{[', 'rac.json');
+      if (!(await waitToastHas('Không nhập được save'))) return fail(`nhập file rác từ pause mà toast không báo từ chối (toast: ${this.autotestLastToast()})`);
+      if (!h.listSaveSlotMetas()[0] || !h.listSaveSlotMetas()[1] || !h.listSaveSlotMetas()[2]) {
+        return fail('nhập file rác từ pause mà có ô bị mất');
+      }
+      return atOk('pause có nút ⬇ Xuất/⬆ Nhập; xuất từ pause ra file JSON v5 đúng tên/ngày ô đang chơi, pause vẫn mở; nhập từ pause vào ô trống đầu tiên, ô đang chơi không đổi; 3 ô đầy thì từ chối + toast; file rác bị từ chối, không ô nào đổi');
+    } finally {
+      HTMLAnchorElement.prototype.click = origAnchorClick;
+      wipe();
+      h.closeAllModals();
+    }
+  }
+
   /** UI đợt 11 — tùy chọn đồ họa / fullscreen trong Cài đặt kiểu
    *  Zomboid: 3 mức đồ họa đổi pixelRatio cap + shadow map thật
    *  (đọc từ renderer thật qua host), lưu localStorage; nút
@@ -7486,6 +7599,7 @@ export class Autotest3D {
     graphics: () => this.autotestGraphics(),
     wornpanel: () => this.autotestWornpanel(),
     dragqty: () => this.autotestDragqty(),
+    pausesave: () => this.autotestPausesave(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);

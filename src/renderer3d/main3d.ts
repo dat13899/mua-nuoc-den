@@ -11988,6 +11988,32 @@ document.getElementById('pause-resume')!.addEventListener('click', () => closeAl
 document.getElementById('pause-settings')!.addEventListener('click', () => openSettings('pause'));
 document.getElementById('menu-settings')!.addEventListener('click', () => openSettings('menu'));
 document.getElementById('pause-save')!.addEventListener('click', () => { saveGame(false); closeAllModals(); });
+// UI đợt 12 — xuất/nhập save ở pause, tái dùng ĐÚNG exportSaveSlot +
+// importSaveFileText của màn Load (đợt 10), không viết lại logic
+// validate/ghi. Xuất: lưu tay trước để file chứa tiến trình mới nhất
+// rồi xuất đúng ô đang chơi; lưu lỗi (lastSaveFailed) thì dừng —
+// toast "Không lưu được" đã báo, đừng xuất file cũ mèm. Nhập: ghi
+// vào ô trống đầu tiên, KHÔNG BAO GIỜ ghi đè ô đang chơi (luật màn
+// Load); nhập xong chỉ toast báo đã nhập vào ô mấy, không tự load ô
+// đó. Pause vẫn mở sau xuất/nhập (không đóng modal như Lưu/Về menu).
+// `?.` vì HTML cũ hơn JS (deploy lệch cache) thì nút chưa có — bỏ qua
+// như modalExercise ở closeAllModals, đừng throw giữa boot.
+document.getElementById('pause-export')?.addEventListener('click', () => {
+  saveGame(false);
+  if (lastSaveFailed) return;
+  exportSaveSlot(currentSaveSlot);
+});
+document.getElementById('pause-import')?.addEventListener('click', () => {
+  (document.getElementById('pause-import-file') as HTMLInputElement).click();
+});
+document.getElementById('pause-import-file')?.addEventListener('change', async (e) => {
+  const input = e.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = '';
+  if (!file) return;
+  const text = await file.text();
+  importSaveFileText(text);
+});
 document.getElementById('pause-menu')!.addEventListener('click', () => {
   saveGame(true); closeAllModals(); hideInteractPrompt(); gamePhase = 'menu'; hudEl.style.display = 'none';
   refreshMenuContinue(); screenMenu.style.display = 'flex';

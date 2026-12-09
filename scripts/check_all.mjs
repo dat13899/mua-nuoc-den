@@ -1460,6 +1460,7 @@ const graphics3d = spawnSync(process.execPath, ['scripts/check_graphics3d.mjs'],
 if (graphics3d.status !== 0) {
   failed = true;
   console.log(`!! check_graphics3d.mjs FAILED (exit ${graphics3d.status})`);
+}
 // UI đợt 11 — bảng "Đồ đang mặc" trong panel nhân vật [K] (4 slot,
 // tên + độ bền + nút Tháo/Vá gọi đúng hàm đã có; không đổi logic
 // quần áo, không bump save v5).
@@ -1470,6 +1471,17 @@ if (wornpanel3d.status !== 0) {
   failed = true;
   console.log(`!! check_wornpanel3d.mjs FAILED (exit ${wornpanel3d.status})`);
 }
+// Xuất/nhập save ở menu Tạm dừng kiểu Zomboid (UI đợt 12): nút
+// ⬇ Xuất / ⬆ Nhập trong pause tái dùng đúng exportSaveSlot +
+// importSaveFileText của màn Load (đợt 10); xuất lưu tay trước rồi
+// xuất đúng ô đang chơi, nhập ghi ô trống đầu tiên, không ghi đè ô
+// đang chơi; 3 ô đầy / file rác thì từ chối + toast; không bump v5.
+// Fail-on-old: FAILS on master 870c62d (no #pause-export).
+console.log('\n=== check_pausesave3d.mjs ===');
+const pausesave3d = spawnSync(process.execPath, ['scripts/check_pausesave3d.mjs'], { stdio: 'inherit' });
+if (pausesave3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_pausesave3d.mjs FAILED (exit ${pausesave3d.status})`);
 }
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);
