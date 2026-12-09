@@ -64,7 +64,9 @@ check('main3d: nút 🎒 + phím [I] + hook molotov mở qua openInventoryModal'
 check('main3d: nhân vật mới clear invLootTarget', main3d.includes('invLootTarget = null; // UI đợt 1'), '');
 
 // --- 3. Lấy đồ dùng chung với modal loot --------------------------------------
-check('main3d: takeLootItemFrom tồn tại', main3d.includes('function takeLootItemFrom(target: { key: string }, idx: number): boolean'), '');
+// UI đợt 2: signature rộng ra { key, bIdx?, fIdx? } để hàm dọn
+// (cleanupEmptiedContainer) biết tủ nào cần đánh dấu đã lục.
+check('main3d: takeLootItemFrom tồn tại', main3d.includes('function takeLootItemFrom(target: { key: string; bIdx?: number; fIdx?: number }, idx: number): boolean'), '');
 check('main3d: modal loot [E] lấy qua takeLootItemFrom',
   section(main3d, "list.querySelectorAll('button[data-take]')", '});').includes('takeLootItemFrom(activeLootTarget, idx)'), '');
 check('main3d: pane phải [I] lấy qua takeLootItemFrom',
@@ -74,7 +76,7 @@ check('main3d: takeLootItemFrom giữ luật cũ (stamp + save ngay + mùa nồm
   && section(main3d, 'function takeLootItemFrom', '\n}\n').includes('saveGame(true)')
   && section(main3d, 'function takeLootItemFrom', '\n}\n').includes('noteAcquired3D(cookingSpoil, it.id, state.day - 1)'), '');
 check('main3d: takeAllLootFrom tồn tại + modal loot dùng lại',
-  main3d.includes('function takeAllLootFrom(target: { key: string })')
+  main3d.includes('function takeAllLootFrom(target: { key: string; bIdx?: number; fIdx?: number })')
   && main3d.includes('takeAllLootFrom(activeLootTarget)'), '');
 check('main3d: pane phải Lấy tất cả qua takeAllFromInvPane',
   main3d.includes('function takeAllFromInvPane(): void')

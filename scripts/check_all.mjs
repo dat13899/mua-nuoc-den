@@ -635,6 +635,18 @@ if (inventory2pane3d.status !== 0) {
   failed = true;
   console.log(`!! check_inventory2pane3d.mjs FAILED (exit ${inventory2pane3d.status})`);
 }
+// UI đợt 2 — dọn container khi lục hết bằng pane [I]: dọn dẹp khi
+// rỗng (đánh dấu tủ đã lục / dọn xác / mở thùng) tách thành hàm chung
+// cleanupEmptiedContainer, gọi từ cả 2 đường lấy (takeLootItemFrom /
+// takeAllLootFrom) và từ renderLootModal; chỉ dọn khi thật sự rỗng,
+// cất đồ vào không trigger dọn (guard xác đã dọn / thùng đã mở).
+// Fail-on-old: FAILS on master c200b81 (no cleanupEmptiedContainer).
+console.log('\n=== check_inv2cleanup3d.mjs ===');
+const inv2cleanup3d = spawnSync(process.execPath, ['scripts/check_inv2cleanup3d.mjs'], { stdio: 'inherit' });
+if (inv2cleanup3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_inv2cleanup3d.mjs FAILED (exit ${inv2cleanup3d.status})`);
+}
 // Moodles kiểu Zomboid (UI đợt 1): ô vuông icon-only 32px, màu theo
 // mức độ (xanh lá tốt / xanh dương thông tin / vàng cảnh báo / đỏ
 // nguy hiểm), ô nặng xếp trước, tooltip title (hover) + #moodle-tip

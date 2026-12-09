@@ -4372,7 +4372,46 @@ function openLootModal(key: string, title: string, lootKind: string, bIdx?: numb
  *  phụ tùng lục được vào sổ 75%, lấy >= 1 món là đánh dấu đã lục (hồi
  *  sau 7 ngày), mùa nồm đồ ăn cũ sẵn 1 ngày, lưu ngay. Trả true nếu
  *  lấy được. Không tự render — caller render lại modal của mình. */
-function takeLootItemFrom(target: { key: string }, idx: number): boolean {
+/** UI đợt 2 — dọn container vừa lục hết (dùng chung cho modal loot
+ *  [E] và pane phải [I]): tủ trong nhà thì đánh dấu đã lục (xám),
+ *  xác zombie thì dọn xác khỏi thế giới, thùng tiếp tế thì đánh dấu
+ *  đã mở (tắt khói + dấu map). Chỉ gọi khi container THẬT SỰ rỗng
+ *  (lấy hết được) — còn đồ nhưng nặng túi không lấy nổi thì không
+ *  dọn. Không stamp ngày, không đổi timer hồi 7 ngày (stamp đã làm
+ *  ở hàm lấy). Cất đồ vào không gọi hàm này. Gọi 2 lần cũng an toàn
+ *  (xác đã dọn / thùng đã mở thì guard chặn). */
+function cleanupEmptiedContainer(target: { key: string; bIdx?: number; fIdx?: number }): void {
+  containerLootCache.delete(target.key);
+  if (target.bIdx !== undefined && target.fIdx !== undefined) {
+    interiorMgr.markFurnitureSearched(target.bIdx, target.fIdx);
+  }
+  // loop5-supplydrop: thùng đã lấy hết đồ thì hết hẳn — đánh dấu
+  // đã mở (không hồi), tắt cột khói + dấu map, lưu save.
+  const dropMatch = /^supplydrop:(\d+)$/.exec(target.key);
+  if (dropMatch) {
+    const crate = supplyDrops.find((c) => c.id === Number(dropMatch[1]));
+    if (crate && !crate.opened) {
+      openSupplyDrop(crate);
+      refreshSupplyDropVisuals();
+      showToast('📦 Đã lấy hết đồ trong thùng tiếp tế!');
+      syncHud(); saveGame(true);
+    }
+  }
+  // loop12-pillar2: xác đã lục hết đồ thì dọn xác (không hồi, không
+  // tồn đọng) — tắt visual + lưu save.
+  const corpseMatch = /^corpse:(\d+)$/.exec(target.key);
+  if (corpseMatch) {
+    const ci = corpses.findIndex((c) => c.id === Number(corpseMatch[1]));
+    if (ci >= 0) {
+      corpses.splice(ci, 1);
+      refreshCorpseVisuals();
+      showToast('🧟 Đã lục hết xác — xác được dọn đi.');
+      syncHud(); saveGame(true);
+    }
+  }
+}
+
+function takeLootItemFrom(target: { key: string; bIdx?: number; fIdx?: number }, idx: number): boolean {
   const items = containerLootCache.get(target.key);
   const it = items?.[idx];
   if (!it || !addItem(it.id, it.qty)) return false;
@@ -4394,6 +4433,10 @@ function takeLootItemFrom(target: { key: string }, idx: number): boolean {
   // giữ ngày cũ nhất, xem cooking3d.ts; món không hỏng thì
   // hàm này tự bỏ qua).
   if (isHumidSeasonDay(state.day)) noteAcquired3D(cookingSpoil, it.id, state.day - 1);
+  // UI đợt 2: lấy món cuối cùng thì dọn container như mở bằng [E]
+  // (đánh dấu tủ đã lục / dọn xác / mở thùng) — addItem chặn khi
+  // quá tải nên tới đây là lấy được thật, không dọn oan.
+  if (items!.length === 0) cleanupEmptiedContainer(target);
   completeTut(1);
   playLootChime();
   return true;
@@ -4402,7 +4445,7 @@ function takeLootItemFrom(target: { key: string }, idx: number): boolean {
 /** UI đợt 1 — lấy tất cả những gì nhét vừa túi từ container (dùng
  *  chung cho nút "Lấy tất cả" của modal loot và pane phải [I]).
  *  Trả { took, remaining }. Không tự render/đóng modal. */
-function takeAllLootFrom(target: { key: string }): { took: number; remaining: number } {
+function takeAllLootFrom(target: { key: string; bIdx?: number; fIdx?: number }): { took: number; remaining: number } {
   const items = containerLootCache.get(target.key) ?? [];
   let took = 0;
   for (let i = items.length - 1; i >= 0; i--) {
@@ -4412,6 +4455,9 @@ function takeAllLootFrom(target: { key: string }): { took: number; remaining: nu
   // and re-starts the 7-day refill timer from today.
   if (took > 0) stampContainerLooted(lootedContainers, target.key, state.day);
   if (took > 0) saveGame(true); // loop11-lootdupe: lưu ngay sau khi lấy (xem renderLootModal)
+  // UI đợt 2: lấy hết được thì dọn container như mở bằng [E] — còn
+  // đồ nhưng nặng túi không lấy nổi thì items vẫn còn nên không dọn.
+  if (took > 0 && items.length === 0) cleanupEmptiedContainer(target);
   // Tutorial step 2 only completes when something was actually taken —
   // pressing "take all" on an already-empty container is not looting.
   if (took > 0) completeTut(1);
@@ -4428,6 +4474,23 @@ function storeItemIntoContainer(id: string): boolean {
   if (invLootTarget.bIdx !== undefined && isHouseBurnt(houseFires, state.zoneSlug, invLootTarget.bIdx)) {
     showToast('🔥 Nhà đã cháy rụi — không cất đồ vào tủ tro được.');
     return false;
+  }
+  // UI đợt 2: xác đã dọn / thùng đã mở thì không còn chỗ cất — cất
+  // vào sẽ làm đồ mồ côi trong cache (không còn [E] nào mở lại
+  // được). Tủ trong nhà luôn tồn tại nên vẫn cất được, kể cả tủ
+  // vừa lục hết (đồ cất vào hiện lại khi mở, stamp 7 ngày giữ nguyên).
+  const corpseMatch = /^corpse:(\d+)$/.exec(invLootTarget.key);
+  if (corpseMatch && !corpses.some((c) => c.id === Number(corpseMatch[1]))) {
+    showToast('🧟 Xác đã được dọn đi — không cất đồ vào được.');
+    return false;
+  }
+  const dropMatch = /^supplydrop:(\d+)$/.exec(invLootTarget.key);
+  if (dropMatch) {
+    const crate = supplyDrops.find((c) => c.id === Number(dropMatch[1]));
+    if (!crate || crate.opened) {
+      showToast('📦 Thùng tiếp tế đã mở hết — không cất đồ vào được.');
+      return false;
+    }
   }
   if (!removeItem(id, 1)) return false;
   const items = containerLootCache.get(invLootTarget.key) ?? [];
@@ -4479,33 +4542,9 @@ function renderLootModal(): void {
     list.innerHTML = st.state === 'waiting'
       ? `<div style="color:#8fa0b0;font-size:12.5px;padding:10px 0;">${lootLabel} trống — loot sẽ hồi sau ${st.daysLeft} ngày nữa.</div>`
       : `<div style="color:#8fa0b0;font-size:12.5px;padding:10px 0;">${lootLabel} trống.</div>`;
-    if (activeLootTarget.bIdx !== undefined && activeLootTarget.fIdx !== undefined) {
-      interiorMgr.markFurnitureSearched(activeLootTarget.bIdx, activeLootTarget.fIdx);
-    }
-    // loop5-supplydrop: thùng đã lấy hết đồ thì hết hẳn — đánh dấu
-    // đã mở (không hồi), tắt cột khói + dấu map, lưu save.
-    const dropMatch = /^supplydrop:(\d+)$/.exec(activeLootTarget.key);
-    if (dropMatch) {
-      const crate = supplyDrops.find((c) => c.id === Number(dropMatch[1]));
-      if (crate && !crate.opened) {
-        openSupplyDrop(crate);
-        refreshSupplyDropVisuals();
-        showToast('📦 Đã lấy hết đồ trong thùng tiếp tế!');
-        syncHud(); saveGame(true);
-      }
-    }
-    // loop12-pillar2: xác đã lục hết đồ thì dọn xác (không hồi, không
-    // tồn đọng) — tắt visual + lưu save.
-    const corpseMatch = /^corpse:(\d+)$/.exec(activeLootTarget.key);
-    if (corpseMatch) {
-      const ci = corpses.findIndex((c) => c.id === Number(corpseMatch[1]));
-      if (ci >= 0) {
-        corpses.splice(ci, 1);
-        refreshCorpseVisuals();
-        showToast('🧟 Đã lục hết xác — xác được dọn đi.');
-        syncHud(); saveGame(true);
-      }
-    }
+    // UI đợt 2: dọn container đã rỗng — hàm chung với đường lấy qua
+    // pane phải [I] (takeLootItemFrom/takeAllLootFrom cũng gọi).
+    cleanupEmptiedContainer(activeLootTarget);
     return;
   }
   list.innerHTML = items.map((st, idx) => {

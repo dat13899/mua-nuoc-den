@@ -422,8 +422,8 @@ check('check_all: đăng ký check_traps23d.mjs sau block chicken',
 check('README: ghi bẫy phòng thủ (hố gai + hàng rào điện) + số món/công thức mới',
   readme.toLowerCase().includes('hố gai') && readme.toLowerCase().includes('hàng rào điện')
   && readme.includes('153 món') && readme.includes('38 công thức'), 'README missing');
-check('pins: content 153 món / 38 công thức; autotest 41 test; prompt/build [E] 40; save traps2; zombieindex 9 query',
-  checkContent.includes('153') && checkAutotest.includes('41') && checkPrompt.includes('40') && checkBuild.includes('40')
+check('pins: content 153 món / 38 công thức; autotest 42 test; prompt/build [E] 40; save traps2; zombieindex 9 query',
+  checkContent.includes('153') && checkAutotest.includes('42') && checkPrompt.includes('40') && checkBuild.includes('40')
   && checkSave.includes("'traps2'") && checkZombieIndex.includes('9'), 'stale pin');
 
 console.log(`\n${total - fail}/${total} checks passed`);
