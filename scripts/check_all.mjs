@@ -604,6 +604,17 @@ if (inventory2pane3d.status !== 0) {
   failed = true;
   console.log(`!! check_inventory2pane3d.mjs FAILED (exit ${inventory2pane3d.status})`);
 }
+// Moodles kiểu Zomboid (UI đợt 1): ô vuông icon-only 32px, màu theo
+// mức độ (xanh lá tốt / xanh dương thông tin / vàng cảnh báo / đỏ
+// nguy hiểm), ô nặng xếp trước, tooltip title (hover) + #moodle-tip
+// (tap mobile). Chỉ đổi hiển thị, trigger giữ nguyên.
+// Fail-on-old: FAILS on master 8758f67 (no moodles3d.ts).
+console.log('\n=== check_moodles3d.mjs ===');
+const moodles3d = spawnSync(process.execPath, ['scripts/check_moodles3d.mjs'], { stdio: 'inherit' });
+if (moodles3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_moodles3d.mjs FAILED (exit ${moodles3d.status})`);
+}
 // Chó thuần tha đồ (loop13-dogfetch): Shift+[E] sai chó đi lượm xác
 // chưa lục / thùng chưa mở trong 30m, lấy 1 món nhẹ vừa túi 4 kg,
 // mang về cho người chơi (vào túi nếu vừa, không thì ở lại túi

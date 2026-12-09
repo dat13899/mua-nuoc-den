@@ -102,10 +102,25 @@
     .bar-fill { height: 100%; transition: width 0.12s; }
     .bar-val { width: 28px; text-align: right; font-family: ui-monospace, monospace; font-size: 11.5px; }
     .tr-meta { margin-top: 7px; padding-top: 6px; border-top: 1px solid rgba(255,255,255,0.1); font-size: 11.5px; color: #c4d0dc; line-height: 1.55; }
-    #moodles { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
-    .moodle { font-size: 10.5px; font-weight: 700; padding: 2px 7px; border-radius: 99px; background: rgba(231,76,60,0.28); border: 1px solid rgba(231,76,60,0.65); color: #ffb3ad; }
-    .moodle.warn { background: rgba(243,156,18,0.24); border-color: rgba(243,156,18,0.6); color: #fde3a7; }
-    .moodle.ok { background: rgba(46,204,113,0.24); border-color: rgba(46,204,113,0.6); color: #b8f5cf; }
+    #moodles { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; justify-content: flex-end; max-height: 68px; overflow: hidden; }
+    /* UI đợt 1 — moodles kiểu Zomboid: ô vuông icon-only, màu theo mức độ
+       (xanh lá tốt / xanh dương thông tin / vàng cảnh báo / đỏ nguy hiểm),
+       tối đa 2 hàng; ô tốt nhỏ hơn + mờ hơn; hover hiện tooltip qua title,
+       tap (mobile) hiện #moodle-tip. */
+    .moodle-cell { width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; font-size: 17px; line-height: 1; border-radius: 6px; border: 2px solid; background: rgba(0,0,0,0.45); cursor: default; user-select: none; }
+    .moodle-cell.sev-good { border-color: #2ecc71; color: #b8f5cf; width: 28px; height: 28px; font-size: 15px; opacity: 0.72; }
+    .moodle-cell.sev-info { border-color: #3498db; color: #aed6f1; }
+    .moodle-cell.sev-warn { border-color: #f7d117; color: #fde3a7; }
+    .moodle-cell.sev-bad { border-color: #e74c3c; color: #ffb3ad; }
+    .moodle-cell.moodle-critical { animation: moodle-blink 1s steps(2) infinite; }
+    @keyframes moodle-blink { 50% { background: rgba(231,76,60,0.5); } }
+    #moodle-tip { position: fixed; z-index: 60; display: none; max-width: 260px; background: rgba(14,18,24,0.96); border: 1px solid #f7d37a; border-radius: 8px; padding: 8px 10px; font-size: 12px; line-height: 1.5; color: #dce4ec; box-shadow: 0 4px 16px rgba(0,0,0,0.5); pointer-events: none; }
+    #moodle-tip b { color: #f7d37a; }
+    #moodle-tip .moodle-tip-sev { margin-top: 4px; font-size: 11px; font-weight: 700; }
+    #moodle-tip .moodle-tip-sev.sev-good { color: #7ef2a6; }
+    #moodle-tip .moodle-tip-sev.sev-info { color: #7fb8e8; }
+    #moodle-tip .moodle-tip-sev.sev-warn { color: #f7d117; }
+    #moodle-tip .moodle-tip-sev.sev-bad { color: #ff8a80; }
 
     /* Bottom Action Bar (exact 2D panels: Túi, Sức khỏe, Kỹ năng, Chế tạo, Bản đồ, Lưu) */
     #hud-bot {
@@ -819,6 +834,12 @@
       <button class="tbtn" id="tbtn-g">TÚI</button>
     </div>
   </div>
+
+  <!-- #moodle-tip PHẢI là con trực tiếp của body (không nằm trong #hud-tr):
+       .panel có backdrop-filter nên #hud-tr thành containing block cho
+       position:fixed — tooltip bị dời theo panel + bóp hẹp (bug thấy
+       khi kiểm mắt: left 830px render ra 1531px, rộng chỉ 53px). -->
+  <div id="moodle-tip" role="tooltip"></div>
 
   <script type="module" src="/src/renderer3d/main3d.ts"></script>
 </body>
