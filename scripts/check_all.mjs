@@ -705,6 +705,19 @@ if (craftsearch3d.status !== 0) {
   failed = true;
   console.log(`!! check_craftsearch3d.mjs FAILED (exit ${craftsearch3d.status})`);
 }
+// UI đợt 5 — panel nhân vật + màn chết thống kê + Cài đặt từ menu
+// chính kiểu Zomboid: modal [K] thêm section nghề/trait + XP số +
+// mô tả từng kỹ năng; modal-gameover thêm bảng thống kê cùng mẫu màn
+// thắng; nút Cài đặt ở menu chính mở #modal-settings, Quay lại /
+// Esc / Đóng về đúng menu (modal z-index 45 < menu 50 nên phải ẩn
+// menu lúc mở, hiện lại lúc quay về).
+// Fail-on-old: FAILS on master ded2534 (no #skills-char / #go-stats / #menu-settings).
+console.log('\n=== check_panels3d.mjs ===');
+const panels3d = spawnSync(process.execPath, ['scripts/check_panels3d.mjs'], { stdio: 'inherit' });
+if (panels3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_panels3d.mjs FAILED (exit ${panels3d.status})`);
+}
 // Moodles kiểu Zomboid (UI đợt 1): ô vuông icon-only 32px, màu theo
 // mức độ (xanh lá tốt / xanh dương thông tin / vàng cảnh báo / đỏ
 // nguy hiểm), ô nặng xếp trước, tooltip title (hover) + #moodle-tip

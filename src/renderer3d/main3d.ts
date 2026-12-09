@@ -1010,8 +1010,27 @@ function applySettings(): void {
 }
 /** Đồng bộ control trong modal cài đặt với `settings` (mở modal +
  *  sau khi bấm Khôi phục mặc định). */
+// UI đợt 5 — Cài đặt mở được từ cả pause lẫn menu chính: nhớ nơi
+// mở để nút Quay lại / Esc / Đóng đưa về đúng chỗ. Modal chìm dưới
+// menu (.modal-backdrop z-index 45 < .screen-overlay 50) nên mở từ
+// menu phải ẩn menu đi, quay về thì hiện lại.
+let settingsReturn: 'pause' | 'menu' = 'pause';
+function openSettings(from: 'pause' | 'menu'): void {
+  settingsReturn = from;
+  if (from === 'menu') screenMenu.style.display = 'none';
+  else closeAllModals();
+  modalSettings.style.display = 'flex';
+  renderSettingsModal();
+}
+function closeSettingsBack(): void {
+  closeAllModals();
+  if (settingsReturn === 'menu') screenMenu.style.display = 'flex';
+  else modalPause.style.display = 'flex';
+}
+
 function renderSettingsModal(): void {
   // Checkbox "Bật âm thanh" = ngược với sfxMuted (tick = có tiếng).
+  document.getElementById('settings-back')!.textContent = settingsReturn === 'menu' ? '← Quay lại menu chính' : '← Quay lại tạm dừng';
   (document.getElementById('set-sfx-on') as HTMLInputElement).checked = !settings.sfxMuted;
   const vol = document.getElementById('set-sfx-volume') as HTMLInputElement;
   vol.value = String(settings.sfxVolume);
@@ -5237,12 +5256,42 @@ function renderQuestModal(): void {
     : entries.map((e) => `<div class="inv-row quest-row"><div><b>${icon[e.kind]} ${e.title}</b><small>${e.giver} · ${e.place}</small><small>${e.task}</small>${e.progress ? `<small>${e.progress}</small>` : ''}<small>${e.deadlineText}</small></div><span class="quest-status ${QUEST_STATUS_CLASS[e.status]}">${QUEST_STATUS_LABEL[e.status]} — ${e.statusText}</span></div>`).join('');
 }
 function openQuestModal(): void { toggleModal(modalQuest, renderQuestModal); }
+// UI đợt 5 — panel nhân vật kiểu Zomboid: mô tả ngắn từng kỹ năng
+// (theo hiệu ứng thật trong code — không bịa chỉ số ngoài game).
+const SKILL_DESCS: Record<SkillKey, string> = {
+  melee: 'Sát thương cận chiến: vung vũ khí mạnh hơn, đánh trúng nhiều hơn.',
+  aiming: 'Độ chính xác khi bắn súng: ngắm vững hơn ở xa.',
+  crafting: 'Mở công thức chế tạo cần cấp cao, chế nhanh hơn.',
+  medical: 'Băng bó hồi nhiều máu hơn, dùng thuốc hiệu quả hơn.',
+  survival: 'Câu cá cắn câu nhanh hơn, hái lượm và nông trại tốt hơn.',
+  mechanics: 'Sửa xe, tháo/lắp phụ tùng, vận hành máy phát.',
+  strength: 'Sức chứa túi lớn hơn, đánh cận chiến mạnh hơn.',
+  fitness: 'Chạy lâu hơn, ít tụt thể lực khi vận động.',
+};
+
 function renderSkillsModal(): void {
   document.getElementById('skills-sub')!.textContent = `${state.charName} · Mệt mỏi: ${Math.round(deep.fatigue)}% · Huyết thanh Knox-26: ${deep.serum}/3`;
+  // UI đợt 5 — section nhân vật trên cùng: nghề + trait đã chọn
+  // (đọc từ state, dữ liệu đã có từ lúc tạo nhân vật).
+  const occ = OCCUPATIONS.find((o) => o.id === state.occupation) ?? OCCUPATIONS[0];
+  const traitHtml = state.traits.length === 0
+    ? '<div style="color:#9eb0c0;font-size:12px;">Không có đặc điểm.</div>'
+    : state.traits.map((tid) => {
+      const t = TRAITS.find((x) => x.id === tid);
+      if (!t) return '';
+      const good = t.cost < 0;
+      return `<div style="font-size:12px;line-height:1.5;"><b style="color:${good ? '#7ef2a6' : '#ff8a80'};">${t.name} (${good ? 'tốt' : 'xấu'} · ${t.cost > 0 ? '+' : ''}${t.cost} điểm)</b> <span style="color:#c4d0dc;">— ${t.desc}</span></div>`;
+    }).join('');
+  document.getElementById('skills-char')!.innerHTML =
+    `<div style="font-size:13px;line-height:1.5;margin-bottom:6px;">👤 Nghề: <b style="color:#f7d37a;">${occ.name}</b> <span style="color:#c4d0dc;">— ${occ.desc}</span></div>` +
+    `<div style="font-size:12px;color:#9eb0c0;margin-bottom:4px;">Đặc điểm:</div>` + traitHtml;
   document.getElementById('skills-list')!.innerHTML = (Object.keys(deep.skills) as SkillKey[]).map((k) => {
     const s = deep.skills[k];
-    const pct = Math.min(100, Math.round((s.xp / xpForNextLevel(s.level)) * 100));
-    return `<div class="skill-row"><span class="skill-name">${s.name}</span><span class="skill-lv">Lv.${s.level}</span><div class="bar-bg"><div class="bar-fill" style="width:${pct}%;background:#f7d37a"></div></div></div>`;
+    const need = xpForNextLevel(s.level);
+    const pct = s.level >= 10 ? 100 : Math.min(100, Math.round((s.xp / need) * 100));
+    const xpText = s.level >= 10 ? 'MAX' : `${s.xp}/${need} XP`;
+    return `<div class="skill-row"><span class="skill-name">${s.name}</span><span class="skill-lv">Lv.${s.level}</span><div class="bar-bg"><div class="bar-fill" style="width:${pct}%;background:#f7d37a"></div></div><span class="skill-xp">${xpText}</span></div>` +
+      `<div class="skill-desc">${SKILL_DESCS[k]}</div>`;
   }).join('');
 }
 
@@ -9215,6 +9264,14 @@ function triggerGameOver(reason: string): void {
   if (drivingVehicle) { drivingVehicle.speed = 0; drivingVehicle = null; playerGroup.visible = true; }
   localStorage.removeItem(SAVE_KEY);
   document.getElementById('go-summary')!.textContent = `${reason}. ${state.charName} đã sống sót ${state.day} ngày và hạ ${state.kills} zombie tại Hà Nội 2026.`;
+  // UI đợt 5 — màn chết thống kê cùng mẫu màn thắng (dữ liệu đã có
+  // trong state/quest/deep/escape).
+  const topSkill = (Object.keys(deep.skills) as SkillKey[]).map((k) => deep.skills[k])
+    .sort((a, b) => b.level - a.level || b.xp - a.xp)[0];
+  document.getElementById('go-stats')!.innerHTML =
+    `Sống sót: <b>${state.day} ngày</b> · Zombie đã hạ: <b>${state.kills}</b><br>` +
+    `Kỹ năng cao nhất: <b>${topSkill.name} Lv.${topSkill.level}</b><br>` +
+    `Nhiệm vụ cứu trợ đã giúp: <b>${quest.completedCount}</b> · Huyết thanh: <b>${deep.serum}/3</b> · Chuyến bay đã lỡ: <b>${escape.missedCount}</b>`;
   closeAllModals();
   hideInteractPrompt();
   modalGameOver.style.display = 'flex';
@@ -10154,7 +10211,8 @@ document.getElementById('btn-flash')!.addEventListener('click', () => {
 });
 document.getElementById('btn-pause')!.addEventListener('click', () => toggleModal(modalPause));
 document.getElementById('pause-resume')!.addEventListener('click', () => closeAllModals());
-document.getElementById('pause-settings')!.addEventListener('click', () => { closeAllModals(); modalSettings.style.display = 'flex'; renderSettingsModal(); });
+document.getElementById('pause-settings')!.addEventListener('click', () => openSettings('pause'));
+document.getElementById('menu-settings')!.addEventListener('click', () => openSettings('menu'));
 document.getElementById('pause-save')!.addEventListener('click', () => { saveGame(false); closeAllModals(); });
 document.getElementById('pause-menu')!.addEventListener('click', () => {
   saveGame(true); closeAllModals(); hideInteractPrompt(); gamePhase = 'menu'; hudEl.style.display = 'none';
@@ -10169,7 +10227,7 @@ document.getElementById('set-zoom-speed')!.addEventListener('input', (e) => { se
 document.getElementById('set-show-fps')!.addEventListener('change', (e) => { settings.showFps = (e.target as HTMLInputElement).checked; applySettings(); saveSettingsNow(); });
 document.getElementById('set-show-street')!.addEventListener('change', (e) => { settings.showStreet = (e.target as HTMLInputElement).checked; applySettings(); saveSettingsNow(); });
 document.getElementById('settings-reset')!.addEventListener('click', () => { Object.assign(settings, DEFAULT_SETTINGS); applySettings(); saveSettingsNow(); renderSettingsModal(); showToast('↺ Đã khôi phục cài đặt mặc định'); });
-document.getElementById('settings-back')!.addEventListener('click', () => { closeAllModals(); modalPause.style.display = 'flex'; });
+document.getElementById('settings-back')!.addEventListener('click', () => closeSettingsBack());
 // UI đợt 4 — áp dụng cài đặt đã lưu ngay khi boot (trước frame đầu).
 applySettings();
 document.getElementById('btn-respawn')!.addEventListener('click', () => {
@@ -10182,7 +10240,12 @@ document.getElementById('btn-win-menu')!.addEventListener('click', () => {
   closeAllModals(); hideInteractPrompt(); gamePhase = 'menu'; hudEl.style.display = 'none';
   menuContinueBtn.style.display = 'none'; screenMenu.style.display = 'flex';
 });
-document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => closeAllModals()));
+document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => {
+  // UI đợt 5 — nút Đóng trong modal Cài đặt phải về đúng nơi đã mở
+  // (menu chính), không chỉ đóng modal rồi kẹt màn hình trống.
+  if ((b as HTMLElement).closest('#modal-settings')) { closeSettingsBack(); return; }
+  closeAllModals();
+}));
 document.getElementById('btn-loot-all')!.addEventListener('click', () => {
   if (!activeLootTarget) return;
   // UI đợt 1: lấy tất cả qua hàm chung (pane phải [I] dùng lại).
@@ -10398,7 +10461,11 @@ const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 const aimPoint = new THREE.Vector3();
 
 window.addEventListener('keydown', (e) => {
-  if (gamePhase === 'menu' && e.code === 'Enter') { document.getElementById('menu-new')!.click(); return; }
+  // UI đợt 5 — Esc trong modal Cài đặt thì về đúng nơi đã mở (pause
+  // hoặc menu chính), kể cả khi game đang ở menu (nhánh playing ở
+  // dưới không chạm tới). Enter ở menu thì bỏ qua khi cài đặt đang mở.
+  if (e.code === 'Escape' && modalSettings.style.display === 'flex') { closeSettingsBack(); return; }
+  if (gamePhase === 'menu' && e.code === 'Enter' && modalSettings.style.display !== 'flex') { document.getElementById('menu-new')!.click(); return; }
   if (gamePhase === 'create' && e.code === 'Enter') { startNewCharacterRun(); return; }
   if (gamePhase !== 'playing') return;
   keys.add(e.code);
@@ -10406,9 +10473,6 @@ window.addEventListener('keydown', (e) => {
     // UI đợt 3 — Esc đóng menu chuột phải trước (lớp trên cùng), Esc
     // nữa mới đóng modal / mở pause.
     if (isCtxMenuOpen()) { closeCtxMenu(); return; }
-    // UI đợt 4 — Esc trong modal cài đặt thì quay lại tạm dừng (như
-    // nút "Quay lại"), không đóng thẳng ra game.
-    if (modalSettings.style.display === 'flex') { closeAllModals(); modalPause.style.display = 'flex'; return; }
     if (anyModalOpen()) closeAllModals();
     else toggleModal(modalPause);
     return;

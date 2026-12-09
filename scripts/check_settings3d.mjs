@@ -136,12 +136,14 @@ check('wiring: applySettings áp dụng tiếng + ẩn/hiện FPS + tên đườ
   && main3d.includes("hudStreet.style.display = settings.showStreet ? '' : 'none'"), '');
 check('wiring: applySettings gọi 1 lần lúc boot',
   main3d.includes('// UI đợt 4 — áp dụng cài đặt đã lưu ngay khi boot (trước frame đầu).\napplySettings();'), '');
-check('wiring: nút Cài đặt trong pause mở modal + render đồng bộ',
-  main3d.includes("document.getElementById('pause-settings')!.addEventListener('click', () => { closeAllModals(); modalSettings.style.display = 'flex'; renderSettingsModal(); });"), '');
-check('wiring: Esc trong cài đặt quay lại pause (không đóng thẳng ra game)',
-  main3d.includes("if (modalSettings.style.display === 'flex') { closeAllModals(); modalPause.style.display = 'flex'; return; }"), '');
-check('wiring: nút Quay lại trong cài đặt mở lại pause',
-  main3d.includes("document.getElementById('settings-back')!.addEventListener('click', () => { closeAllModals(); modalPause.style.display = 'flex'; });"), '');
+check('wiring: nút Cài đặt trong pause mở modal qua openSettings(pause)',
+  main3d.includes("document.getElementById('pause-settings')!.addEventListener('click', () => openSettings('pause'));"), '');
+// UI đợt 5 — Esc / Quay lại trong cài đặt giờ về đúng nơi đã mở
+// (pause hoặc menu chính) qua closeSettingsBack, không hardcode pause.
+check('wiring: Esc trong cài đặt về đúng nơi mở qua closeSettingsBack',
+  main3d.includes("if (e.code === 'Escape' && modalSettings.style.display === 'flex') { closeSettingsBack(); return; }"), '');
+check('wiring: nút Quay lại trong cài đặt dùng closeSettingsBack',
+  main3d.includes("document.getElementById('settings-back')!.addEventListener('click', () => closeSettingsBack());"), '');
 check('wiring: nút Khôi phục mặc định (assign DEFAULT + apply + save + render)',
   main3d.includes("Object.assign(settings, DEFAULT_SETTINGS); applySettings(); saveSettingsNow(); renderSettingsModal();"), '');
 check('wiring: renderSettingsModal đồng bộ đủ 6 control (+ nhãn %)',
@@ -188,8 +190,8 @@ check('autotest: settings kiểm lưu localStorage + ẩn/hiện + reset + Esc v
   autoSrc.includes("localStorage.getItem('hanoi_2026_3d_settings_v1')")
   && autoSrc.includes("document.getElementById('settings-reset')!.click()")
   && autoSrc.includes("code: 'Escape'"), '');
-check('wiring: check_autotest3d pin 48 test (settings là test thứ 47)',
-  checkAutotest.includes('length === 48') && checkAutotest.includes("'settings'"), '');
+check('wiring: check_autotest3d pin 49 test (settings là test thứ 47)',
+  checkAutotest.includes('length === 49') && checkAutotest.includes("'settings'"), '');
 check('wiring: check_all đăng ký check_settings3d',
   checkAll.includes("console.log('\\n=== check_settings3d.mjs ===');")
   && checkAll.includes("spawnSync(process.execPath, ['scripts/check_settings3d.mjs']"), '');

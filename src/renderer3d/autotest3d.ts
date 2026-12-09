@@ -112,6 +112,7 @@ export const AUTOTEST_NAMES = [
   'questlog',
   'settings',
   'craftsearch',
+  'panels',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -2931,6 +2932,77 @@ export class Autotest3D {
     return atOk("tìm 'dây' đúng 7 công thức, 'day' không dấu trùng tập, tab Vũ khí 7 món, 'zzzz' báo không tìm thấy, tìm 'phở' chỉ phở gà, tab Đồ uống chỉ đun sôi nước");
   }
 
+  /** UI đợt 5 — panel nhân vật + màn chết thống kê + Cài đặt từ menu:
+   *  [K] hiện nghề/trait/XP số/mô tả; triggerGameOver điền bảng thống
+   *  kê; Cài đặt mở từ menu phải hiện trên menu, Quay lại / Esc /
+   *  Đóng đều về menu, Enter bị chặn khi cài đặt đang mở. Chạy cuối
+   *  AUTOTEST_NAMES nên kết thúc ở menu chính là được (không còn test
+   *  nào sau nó cần phase playing). */
+  async autotestPanels(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const modalSkills = document.getElementById('modal-skills')!;
+    const modalGameOver = document.getElementById('modal-gameover')!;
+    const screenMenu = document.getElementById('screen-menu')!;
+    const modalSettings = document.getElementById('modal-settings')!;
+    // 1) Panel nhân vật: đặt nghề/trait/XP rồi mở [K] bằng nút thật.
+    (h.state as unknown as { occupation: string; traits: string[] }).occupation = 'nurse';
+    (h.state as unknown as { occupation: string; traits: string[] }).traits = ['brave', 'hungry'];
+    h.deep.skills.melee.level = 2; h.deep.skills.melee.xp = 140;
+    h.deep.skills.strength.level = 10; h.deep.skills.strength.xp = 0;
+    document.getElementById('btn-skills')!.click();
+    await this.autotestFrames(2);
+    if (modalSkills.style.display !== 'flex') return atFail('bấm nút Kỹ năng mà modal [K] không mở');
+    const charText = document.getElementById('skills-char')!.textContent ?? '';
+    if (!charText.includes('Y tá')) return atFail(`section nhân vật thiếu tên nghề Y tá: ${charText}`);
+    if (!charText.includes('Dũng cảm') || !charText.includes('Hay đói')) return atFail(`section nhân vật thiếu trait: ${charText}`);
+    if (!charText.includes('tốt') || !charText.includes('xấu')) return atFail(`trait thiếu nhãn tốt/xấu: ${charText}`);
+    const listText = document.getElementById('skills-list')!.textContent ?? '';
+    if (!listText.includes('140/200 XP')) return atFail(`hàng Cận chiến thiếu XP số 140/200: ${listText}`);
+    if (!listText.includes('MAX')) return atFail(`hàng Sức mạnh Lv.10 thiếu MAX: ${listText}`);
+    if (!listText.includes('Sát thương cận chiến')) return atFail(`hàng kỹ năng thiếu mô tả ngắn: ${listText}`);
+    h.closeAllModals();
+    // 2) Màn chết: triggerGameOver rồi đọc bảng thống kê.
+    h.triggerGameOver('Bị zombie cắn tử vong');
+    await this.autotestFrames(2);
+    if (modalGameOver.style.display !== 'flex') return atFail('triggerGameOver mà modal chết không mở');
+    const goText = document.getElementById('go-stats')!.textContent ?? '';
+    if (!goText.includes('Sống sót:') || !goText.includes('Zombie đã hạ:')) return atFail(`bảng chết thiếu ngày/kills: ${goText}`);
+    if (!goText.includes('Kỹ năng cao nhất: Sức mạnh Lv.10')) return atFail(`bảng chết thiếu kỹ năng cao nhất đúng (Sức mạnh Lv.10): ${goText}`);
+    if (!goText.includes('Nhiệm vụ cứu trợ đã giúp:') || !goText.includes('Huyết thanh:')) return atFail(`bảng chết thiếu nhiệm vụ/huyết thanh: ${goText}`);
+    // 3) Cài đặt từ menu: Về Menu chính → mở Cài đặt → Quay lại → Esc → Đóng → Enter bị chặn.
+    document.getElementById('btn-respawn')!.click();
+    await this.autotestFrames(2);
+    if (screenMenu.style.display !== 'flex') return atFail('bấm Về Menu chính mà menu không hiện');
+    const menuBtn = document.getElementById('menu-settings')!;
+    menuBtn.click();
+    await this.autotestFrames(2);
+    if (modalSettings.style.display !== 'flex') return atFail('bấm Cài đặt ở menu mà modal cài đặt không mở');
+    if (screenMenu.style.display === 'flex') return atFail('mở cài đặt từ menu mà menu vẫn hiện (modal chìm dưới menu)');
+    if (document.getElementById('settings-back')!.textContent !== '← Quay lại menu chính') return atFail('nút Quay lại không đổi nhãn menu chính');
+    document.getElementById('settings-back')!.click();
+    await this.autotestFrames(2);
+    if (modalSettings.style.display === 'flex' || screenMenu.style.display !== 'flex') return atFail('bấm Quay lại mà không về menu chính');
+    menuBtn.click();
+    await this.autotestFrames(2);
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape' }));
+    await this.autotestFrames(2);
+    if (modalSettings.style.display === 'flex' || screenMenu.style.display !== 'flex') return atFail('Esc trong cài đặt (từ menu) mà không về menu chính');
+    menuBtn.click();
+    await this.autotestFrames(2);
+    (document.querySelector('#modal-settings [data-close="modal-settings"]') as HTMLButtonElement).click();
+    await this.autotestFrames(2);
+    if (modalSettings.style.display === 'flex' || screenMenu.style.display !== 'flex') return atFail('bấm Đóng trong cài đặt (từ menu) mà không về menu chính');
+    menuBtn.click();
+    await this.autotestFrames(2);
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Enter' }));
+    await this.autotestFrames(2);
+    if (document.getElementById('screen-create')!.style.display === 'flex') return atFail('Enter ở menu khi cài đặt mở mà vẫn nhảy sang tạo nhân vật');
+    document.getElementById('settings-back')!.click();
+    await this.autotestFrames(2);
+    if (screenMenu.style.display !== 'flex') return atFail('kết thúc test mà menu chính không hiện');
+    return atOk('panel [K] hiện nghề Y tá + trait tốt/xấu + XP 140/200 + MAX Lv.10 + mô tả; màn chết đủ bảng thống kê (kỹ năng cao nhất Sức mạnh Lv.10); cài đặt từ menu mở/quay lại/Esc/Đóng đều về menu, Enter bị chặn khi cài đặt mở');
+  }
+
   /** Pillar A1: rig khớp + zombie 3 phần + lén lút [Ctrl] (toggle).
    *  Dùng đúng hàm thật: toggleSneak, moveSpeed3d, zombieAi.step,
    *  performAttack (katana khởi đầu). */
@@ -4517,6 +4589,7 @@ export class Autotest3D {
     questlog: () => this.autotestQuestlog(),
     settings: () => this.autotestSettings(),
     craftsearch: () => this.autotestCraftsearch(),
+    panels: () => this.autotestPanels(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);
