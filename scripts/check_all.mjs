@@ -593,6 +593,16 @@ if (hudlayout3d.status !== 0) {
   failed = true;
   console.log(`!! check_hudlayout3d.mjs FAILED (exit ${hudlayout3d.status})`);
 }
+// UI đợt 2 — đồng hồ HUD chuẩn Zomboid: thứ trong tuần + ngày/tháng
+// dương lịch + số ngày sinh tồn ("Thứ Năm, 1/1 · Ngày 1 | 09:00"),
+// tuần Tết thêm "· 🧧 Tết". Chỉ đổi hiển thị, logic ngày/giờ không đổi.
+// Fail-on-old: FAILS on master c200b81 (no weekdayVi).
+console.log('\n=== check_hudclock3d.mjs ===');
+const hudclock3d = spawnSync(process.execPath, ['scripts/check_hudclock3d.mjs'], { stdio: 'inherit' });
+if (hudclock3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_hudclock3d.mjs FAILED (exit ${hudclock3d.status})`);
+}
 // Inventory 2-pane kiểu Zomboid (UI đợt 1): modal [I] thành 2 pane
 // (túi người chơi + container đang mở), tìm kiếm + tab lọc loại +
 // weight bar, chuyển đồ bằng nút Lấy/Cất hoặc double-click; lấy/cất

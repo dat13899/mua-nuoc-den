@@ -102,6 +102,7 @@ export const AUTOTEST_NAMES = [
   'healthpanel',
   'inventory2pane',
   'moodles',
+  'hudclock',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -2228,6 +2229,46 @@ export class Autotest3D {
     return atOk('11 ô moodle icon-only đúng mức (5 đỏ / 1 vàng / 5 xanh lá), nặng trước tốt sau, tooltip title + tap #moodle-tip đủ nội dung, khôi phục state sạch');
   }
 
+  /** UI đợt 2 — đồng hồ HUD chuẩn Zomboid: thứ + ngày/tháng dương
+   *  lịch + số ngày sinh tồn. Ngày 1 = Thứ Năm 1/1; ngày 2 = Thứ Sáu
+   *  2/1; ngày 48 (Mùng 1 Tết) = Thứ Ba 17/2 + nhãn 🧧 Tết. */
+  async autotestHudclock(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const clockTxt = (): string => document.getElementById('hud-clock')?.textContent ?? '';
+    const check = (day: number, parts: string[]): string | null => {
+      for (const p of parts) if (!clockTxt().includes(p)) return `ngày ${day}: đồng hồ "${clockTxt()}" thiếu "${p}"`;
+      return null;
+    };
+    // 1) Ngày 1 (save mới): Thứ Năm, 1/1, Ngày 1.
+    h.syncHud();
+    let bad = check(1, ['Thứ Năm', '1/1', 'Ngày 1']);
+    if (bad) return atFail(bad);
+    // 2) Ngày 2: Thứ Sáu, 2/1, Ngày 2.
+    h.debug.debugSetDay(2);
+    await this.autotestFrames(2);
+    bad = check(2, ['Thứ Sáu', '2/1', 'Ngày 2']);
+    if (bad) return atFail(bad);
+    // 3) Ngày 48 (Mùng 1 Tết): Thứ Ba, 17/2, Ngày 48, 🧧 Tết.
+    h.debug.debugSetDay(48);
+    await this.autotestFrames(2);
+    bad = check(48, ['Thứ Ba', '17/2', 'Ngày 48', '🧧 Tết']);
+    if (bad) return atFail(bad);
+    // 4) Dòng dài nhất (tuần Tết) không tràn khỏi panel top-right.
+    const clockEl = document.getElementById('hud-clock')!;
+    const panel = document.getElementById('hud-tr')!;
+    const cr = clockEl.getBoundingClientRect();
+    const pr = panel.getBoundingClientRect();
+    if (cr.right > pr.right + 1 || cr.left < pr.left - 1) return atFail(`dòng Tết tràn panel: clock [${cr.left.toFixed(0)}, ${cr.right.toFixed(0)}] vs panel [${pr.left.toFixed(0)}, ${pr.right.toFixed(0)}]`);
+    // 5) Giữ khung hình 20 giây để script kiểm mắt chụp dòng Tết.
+    await this.autotestSleep(20000);
+    // 6) Khôi phục ngày 1.
+    h.debug.debugSetDay(1);
+    await this.autotestFrames(2);
+    bad = check(1, ['Thứ Năm', '1/1', 'Ngày 1']);
+    if (bad) return atFail(`khôi phục ngày 1 thất bại: ${bad}`);
+    return atOk('đồng hồ: Thứ Năm 1/1 · Ngày 1; Thứ Sáu 2/1 · Ngày 2; Thứ Ba 17/2 · Ngày 48 · 🧧 Tết; dòng Tết không tràn panel');
+  }
+
   /** Pillar A1: rig khớp + zombie 3 phần + lén lút [Ctrl] (toggle).
    *  Dùng đúng hàm thật: toggleSneak, moveSpeed3d, zombieAi.step,
    *  performAttack (katana khởi đầu). */
@@ -3805,6 +3846,7 @@ export class Autotest3D {
     healthpanel: () => this.autotestHealthpanel(),
     inventory2pane: () => this.autotestInventory2pane(),
     moodles: () => this.autotestMoodles(),
+    hudclock: () => this.autotestHudclock(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);

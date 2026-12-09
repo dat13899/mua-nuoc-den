@@ -91,7 +91,7 @@ import { CLOTHING3D, clothingSlotOf, clothingWarmBonusC, clothingWetBlock, fresh
 // loop10-feedback: text phản hồi chính xác cho nút chế / toast / cảnh báo nặng túi (pure module).
 import { hideCraftBlocker, missingItemsBlocker, overweightAddText, rainBarrelBlocker, shortBlocker } from './craftFeedback3d';
 // loop7-seasonal: lịch game (ngày 1 = 1/1/2026) + mùa Hà Nội + Tết.
-import { gameDateForDay, isHumidSeasonDay, isTetDay, seasonLabelForDay, SEASONAL3D } from './seasonal3d';
+import { gameDateForDay, isHumidSeasonDay, isTetDay, seasonLabelForDay, SEASONAL3D, weekdayVi } from './seasonal3d';
 import { absoluteGameMinutes, addWound3d, antibioticsActive, bandageWound, bandageWorstBleedingWound, BODY_PART_NAME3D, cureKnoxWithSerum, deserializeMedical3d, freshMedical3d, isBleeding, isBandageDirty, isWoundInfected, knoxHoursLeft, knoxStage, KNOX_STAGE_NAME, removeBandage, serializeMedical3d, startAntibiotics, tickMedical3d, WOUND_NAME3D, woundSummary, type KnoxStage } from './medical3d';
 // UI đợt 1 — health panel kiểu Zomboid: sơ đồ cơ thể + thanh trạng thái
 // (pure module, mẫu herbal3d.ts); logic chữa trị vẫn ở medical3d.ts.
@@ -8796,10 +8796,15 @@ function syncHud(): void {
   hudZone.textContent = `${ZONES[zId].name}, Hà Nội 2026`;
   const hh = String(Math.floor(state.gameMinutes / 60) % 24).padStart(2, '0');
   const mm = String(Math.floor(state.gameMinutes % 60)).padStart(2, '0');
-  // loop7-seasonal: đồng hồ hiện thêm tháng + mùa theo lịch thật
-  // (ngày 1 = 1/1/2026): "Ngày 48 · Tháng 2 · 🧧 Tết | 09:00".
+  // loop7-seasonal: đồng hồ hiện thêm thứ + ngày/tháng dương lịch
+  // (ngày 1 = 1/1/2026, thứ Năm) + số ngày sinh tồn, vd "Thứ Năm,
+  // 1/1 · Ngày 1 | 09:00"; tuần Tết thêm "· 🧧 Tết" (dòng thời tiết
+  // dưới đã có "Mùa Nồm/Mưa/Lạnh" nên không lặp nhãn mùa thường).
+  // UI đợt 2 — đồng hồ HUD chuẩn Zomboid: người chơi luôn biết thứ
+  // trong tuần và mình sống được bao lâu. Dòng dài nhất (tuần Tết)
+  // được phép xuống dòng nhờ #hud-clock white-space bình thường.
   const gd = gameDateForDay(state.day);
-  hudClock.textContent = `Ngày ${state.day} · Tháng ${gd.month} · ${seasonLabelForDay(state.day)} | ${hh}:${mm}`;
+  hudClock.textContent = `${weekdayVi(state.day)}, ${gd.dayOfMonth}/${gd.month} · Ngày ${state.day}${gd.tet ? ` · ${seasonLabelForDay(state.day)}` : ''} | ${hh}:${mm}`;
   // loop7-seasonal: toast Tết 1 lần khi sang ngày 45 (đầu tuần Tết)
   // / ngày 48 (Mùng 1). Đặt ở syncHud vì nó chạy mỗi khung hình
   // nên bắt được MỌI đường tăng ngày (đi bộ, ngủ, nấu, hái lượm,

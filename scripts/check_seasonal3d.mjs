@@ -231,9 +231,12 @@ check('barter: bánh chưng/mứt/lì xì/áo mưa đều có giá đổi',
   `${B.barterUnitValue('banh_chung', 'food', 0.8)}/${B.barterUnitValue('mut_tet', 'food', 0.2)}/${B.barterUnitValue('li_xi', 'mat', 0.05)}/${B.barterUnitValue('raincoat', 'mat', 0.6)}`);
 
 // --- 9. HUD + toast Tết + đèn lồng + nồm ôi sớm (static wiring) ------------
-check('HUD: đồng hồ hiện tháng + mùa (Ngày N · Tháng M · Mùa/Tết)',
+// UI đợt 2 — đồng hồ HUD: thứ + ngày/tháng + Ngày N (không còn
+// "Tháng M" riêng — tháng đã nằm trong "d/m"), Tết vẫn qua
+// seasonLabelForDay.
+check('HUD: đồng hồ hiện thứ + ngày/tháng + Ngày N (Thứ Năm, 1/1 · Ngày N · 🧧 Tết)',
   main3d.includes('gameDateForDay(state.day)') && main3d.includes('seasonLabelForDay(state.day)')
-  && main3d.includes('Tháng ${gd.month}'), '');
+  && main3d.includes('weekdayVi(state.day)') && main3d.includes('gd.dayOfMonth}/${gd.month}'), '');
 check('toast Tết: sang ngày 45 đúng câu "🧧 Tết đến — nhà nhà có bánh chưng, mứt Tết trong tủ"',
   main3d.includes("🧧 Tết đến — nhà nhà có bánh chưng, mứt Tết trong tủ"), '');
 check('toast Mùng 1: ngày 48 (Mùng 1 Tết Bính Ngọ 2026)',
