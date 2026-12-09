@@ -115,8 +115,10 @@ check('main3d: renderInventoryModal render cả 2 pane',
 check('main3d: weight bar X / Y kg + đỏ khi quá tải',
   main3d.includes('Trọng lượng: ${w.toFixed(1)} / ${state.maxWeight.toFixed(1)} kg')
   && main3d.includes("fill.classList.toggle('over', over)"), '');
-check('main3d: pane phải hiện số món + cân container (không giới hạn)',
-  main3d.includes("`${items.length} món · ${totalW.toFixed(1)} kg (container không giới hạn cân)`"), '');
+check('main3d: pane phải hiện số món + cân container X / CAP kg (đợt 7, có giới hạn)',
+  main3d.includes('`${items.length} món · ${totalW.toFixed(1)} / ${cap} kg')
+  && main3d.includes('containerCapacityKg(t.lootKind)')
+  && !main3d.includes('không giới hạn cân'), '');
 check('main3d: pane phải trống hiện gợi ý mở tủ bằng [E]',
   main3d.includes('Không có container nào đang mở — đứng cạnh tủ/thùng/xác, bấm [E] mở loot rồi bấm [I]'), '');
 check('main3d: pane phải lấy tên tủ thật + tầng',

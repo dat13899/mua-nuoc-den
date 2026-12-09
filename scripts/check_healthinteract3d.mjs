@@ -167,8 +167,8 @@ check('autotest: có test healthinteract (NAMES + dispatch + method)',
 check('autotest: test kiểm lọc bộ phận + không cồn thì không nút + khử trùng bật cờ + tốn cồn',
   autoSrc.includes('hp-selected') && autoSrc.includes('data-disinfect-wound')
   && autoSrc.includes('.disinfected') && autoSrc.includes("countItem('alcohol')"), '');
-check('wiring: check_autotest3d pin 57 test (healthinteract là test thứ 53)',
-  checkAutotest.includes('length === 57') && checkAutotest.includes("'healthinteract'"), '');
+check('wiring: check_autotest3d pin 58 test (healthinteract là test thứ 53)',
+  checkAutotest.includes('length === 58') && checkAutotest.includes("'healthinteract'"), '');
 check('wiring: check_all đăng ký check_healthinteract3d',
   checkAll.includes('check_healthinteract3d.mjs'), 'not registered');
 

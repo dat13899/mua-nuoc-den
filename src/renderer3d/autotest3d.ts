@@ -36,6 +36,7 @@ import type { InteractCtx } from './interact3d';
 import { barterVerdict } from './barter3d';
 import { bicycleMeasuredKmh, needsHotwire } from './vehicles3d';
 import { motorKmh } from './cardash3d';
+import { containerCapacityKg, containerWeight } from './containercap3d';
 import { buildingFloorCount3D } from './multifloor3d';
 import { footstepNoiseRadius3d, moveSpeed3d, sightRange3d, STEALTH3D } from './stealth3d';
 import { tryForageInteract3D, tryTrapInteract3D } from './forage3d';
@@ -124,6 +125,7 @@ export const AUTOTEST_NAMES = [
   'mobilerun',
   'cardash',
   'itemcompare',
+  'containercap',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -3955,6 +3957,100 @@ export class Autotest3D {
     if (dashEl().style.display !== 'none') return fail('xuống xe đạp mà đồng hồ xe vẫn hiện');
     return atOk(`xe máy/ô tô ${motorName} đồng hồ ${motorKmhShown} km/h + xăng đúng số thật; xe đạp ${bikeKmh} km/h + ẩn hàng xăng; xuống xe bảng ẩn`);
   }
+  /** UI đợt 7 — container có giới hạn cân kiểu Zomboid: lấp tủ tới
+   *  đúng giới hạn bằng ván (1 kg/cái) rồi cất thêm phải bị chặn +
+   *  toast báo đầy; cất một phần qua menu "Cất tất cả" khi chỉ còn
+   *  2 kg trống; pane [I] + modal loot hiện dùng/tổng kg; nhét quá
+   *  tải rồi lưu/load lại thì tủ vẫn giữ đồ, cất thêm vẫn bị chặn. */
+  async autotestContainercap(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const fail = (msg: string): AutotestOutcome => { h.closeAllModals(); return atFail(msg); };
+    const wOf = (id: string): number => h.items[id]?.weight ?? 0;
+    const cachePlanks = (key: string): number =>
+      (h.containerLootCache.get(key) ?? []).filter((x) => x.id === 'plank').reduce((s, x) => s + x.qty, 0);
+    const storeBtn = (): HTMLButtonElement | null =>
+      document.querySelector('#inv-list button[data-store="plank"]') as HTMLButtonElement | null;
+    h.debug.debugEnterNearestHouse();
+    await this.autotestFrames(3);
+    this.sim.inv.clear();
+    const c = await this.autotestGoContainer();
+    if (!c) return atFail('vào nhà rồi mà không đứng cạnh được tủ nào');
+    const key = `${h.state.zoneSlug}:${c.bIdx}:${c.fIdx}`;
+    const cap = containerCapacityKg(c.lootKind);
+    h.tryInteractE();
+    await this.autotestFrames(2);
+    if (h.modalLoot.style.display !== 'flex') return atFail('bấm E cạnh tủ mà modal loot không mở');
+    // 1) Modal loot [E] hiện dùng/tổng cân của đúng loại tủ.
+    const sub = document.getElementById('loot-sub')!;
+    if (!sub.textContent!.includes(`/ ${cap} kg`)) return fail(`modal loot không hiện dùng/tổng cân (loot-sub="${sub.textContent}", mong "/ ${cap} kg")`);
+    // 2) Lấp tủ tới đúng giới hạn bằng ván (1 kg/cái), mở [I], cất
+    // thêm 1 ván phải bị chặn + toast báo đầy, đồ không mất.
+    const cache = h.containerLootCache.get(key) ?? [];
+    const need = Math.max(0, Math.floor(cap - containerWeight(cache, wOf)));
+    if (need > 0) cache.push({ id: 'plank', qty: need });
+    h.addItem('plank', 2);
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyI' }));
+    await this.autotestFrames(2);
+    if (document.getElementById('modal-inv')!.style.display !== 'flex') return fail('bấm I mà modal túi không mở');
+    const wEl = document.getElementById('inv2-loot-weight')!;
+    if (!wEl.textContent!.includes(`/ ${cap} kg`)) return fail(`pane [I] không hiện dùng/tổng cân (weight="${wEl.textContent}", mong "/ ${cap} kg")`);
+    if (!storeBtn()) return fail('không thấy nút Cất trên hàng Ván gỗ');
+    const before = h.countItem('plank');
+    const cacheBefore = cachePlanks(key);
+    storeBtn()!.click();
+    const toastFull = h.toastWrap.textContent ?? '';
+    if (h.countItem('plank') !== before) return fail('cất vào tủ đầy mà vẫn nhận đồ (ván trong túi bị trừ)');
+    if (cachePlanks(key) !== cacheBefore) return fail('cất vào tủ đầy mà tủ vẫn nhận thêm ván');
+    if (!toastFull.includes('đã đầy')) return fail(`cất vào tủ đầy mà không báo toast đầy (toast="${toastFull}")`);
+    // 3) Cất một phần: dọn cache còn đúng cap-2 kg, cất tất cả 5 ván
+    // qua menu chuột phải → chỉ 2 ván vào, 3 ván ở lại túi + toast.
+    const cache3 = h.containerLootCache.get(key) ?? [];
+    cache3.length = 0;
+    cache3.push({ id: 'plank', qty: cap - 2 });
+    h.addItem('plank', 3); // túi đang có 2 ván → 5 ván
+    await this.autotestFrames(1);
+    const row = document.querySelector('#inv-list .inv-row[data-row-id="plank"]') as HTMLElement | null;
+    if (!row) return fail('không thấy hàng Ván gỗ trong túi để bấm phải');
+    row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 400, clientY: 300 }));
+    await this.autotestFrames(1);
+    const menu = document.getElementById('ctx-menu')!;
+    if (menu.style.display !== 'block') return fail('bấm phải trên hàng Ván gỗ mà menu không mở');
+    const storeAll = [...menu.querySelectorAll<HTMLButtonElement>('.ctx-item')].find((b) => b.getAttribute('data-ctx') === 'storeall');
+    if (!storeAll) return fail('menu hàng Ván gỗ thiếu mục Cất tất cả (stack 5 ván mà không có mục theo số lượng)');
+    storeAll.click();
+    const toastPart = h.toastWrap.textContent ?? '';
+    if (h.countItem('plank') !== 3) return fail(`cất một phần mà túi còn ${h.countItem('plank')} ván (mong 3: 5 cất, 2 vào tủ)`);
+    if (cachePlanks(key) !== cap) return fail(`cất một phần mà tủ có ${cachePlanks(key)} ván (mong ${cap}: đúng giới hạn)`);
+    if (!toastPart.includes('chỉ còn chỗ cho 2/5')) return fail(`cất một phần mà toast không báo rõ số lượng (toast="${toastPart}")`);
+    // 4) Save cũ quá tải: nhét thêm 5 ván cho quá giới hạn, lưu,
+    // load lại — tủ vẫn giữ đồ quá tải, cất thêm vẫn bị chặn.
+    const cache4 = h.containerLootCache.get(key) ?? [];
+    cache4.push({ id: 'plank', qty: 5 });
+    h.saveGame(true);
+    await this.autotestFrames(2);
+    const sv = h.readSave();
+    if (!sv) return fail('lưu xong mà readSave() không đọc được save');
+    const svLoot = sv.containerLoot as [string, unknown[]][] | undefined;
+    if (!svLoot || !svLoot.some(([k]) => k === key)) return fail('save không ghi đồ trong tủ quá tải (containerLoot thiếu key)');
+    await h.loadZone('hoang-cau', null, false);
+    await this.autotestFrames(2);
+    await h.loadZone((sv.state as { zoneSlug: string }).zoneSlug, sv, false);
+    await this.autotestFrames(2);
+    h.tryInteractE();
+    await this.autotestFrames(2);
+    if (h.modalLoot.style.display !== 'flex') return fail('load lại từ save mà bấm E cạnh tủ không mở được modal loot');
+    const afterW = containerWeight(h.containerLootCache.get(key) ?? [], wOf);
+    if (afterW <= cap) return fail(`load lại từ save mà tủ quá tải bị cắt bớt (còn ${afterW} kg, mong > ${cap} kg)`);
+    h.addItem('plank', 1);
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyI' }));
+    await this.autotestFrames(2);
+    if (!storeBtn()) return fail('sau khi load lại, không thấy nút Cất trên hàng Ván gỗ');
+    const before4 = h.countItem('plank');
+    storeBtn()!.click();
+    if (h.countItem('plank') !== before4) return fail('tủ quá tải từ save cũ mà vẫn nhận thêm đồ');
+    h.closeAllModals();
+    return atOk(`tủ ${c.lootKind} giới hạn ${cap} kg: đầy thì chặn + toast, cất tất cả 5 ván chỉ vào 2, modal + pane [I] hiện dùng/tổng kg, save quá tải ${cap + 5} kg load lại vẫn giữ đồ + chặn cất thêm`);
+  }
   /** Pillar A1: rig khớp + zombie 3 phần + lén lút [Ctrl] (toggle).
    *  Dùng đúng hàm thật: toggleSneak, moveSpeed3d, zombieAi.step,
    *  performAttack (katana khởi đầu). */
@@ -5550,6 +5646,7 @@ export class Autotest3D {
     mobilerun: () => this.autotestMobilerun(),
     cardash: () => this.autotestCardash(),
     itemcompare: () => this.autotestItemcompare(),
+    containercap: () => this.autotestContainercap(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);

@@ -802,6 +802,19 @@ if (itemcompare3d.status !== 0) {
   failed = true;
   console.log(`!! check_itemcompare3d.mjs FAILED (exit ${itemcompare3d.status})`);
 }
+// UI đợt 7 — container có giới hạn cân kiểu Zomboid: tủ/thùng/xác có
+// sức chứa theo loại (tủ lạnh 60 / tủ quần áo 50 / tủ bếp 40 / thùng
+// tiếp tế 40 / kệ 30 / rương 30 / quầy 25 / bàn 20 / xác 20 kg, loại
+// lạ fallback 30); cất quá chỉ cất vừa chỗ còn trống, hết chỗ chặn +
+// toast báo; pane [I] + modal loot hiện dùng/tổng kg; đồ quá tải từ
+// save cũ vẫn đọc được, chỉ chặn cất thêm.
+// Fail-on-old: FAILS on master 08632ac (no containercap3d.ts).
+console.log('\n=== check_containercap3d.mjs ===');
+const containercap3d = spawnSync(process.execPath, ['scripts/check_containercap3d.mjs'], { stdio: 'inherit' });
+if (containercap3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_containercap3d.mjs FAILED (exit ${containercap3d.status})`);
+}
 // Moodles kiểu Zomboid (UI đợt 1): ô vuông icon-only 32px, màu theo
 // mức độ (xanh lá tốt / xanh dương thông tin / vàng cảnh báo / đỏ
 // nguy hiểm), ô nặng xếp trước, tooltip title (hover) + #moodle-tip

@@ -116,6 +116,9 @@ import {
   type SaveSlotMeta,
 } from './saveload3d';
 import { dashWarnings, motorKmh } from './cardash3d';
+// UI đợt 7 — giới hạn cân container kiểu Zomboid (containercap3d.ts,
+// pure): tủ/thùng/xác có sức chứa theo loại, như cốp xe đã có.
+import { containerCapacityKg, containerFittingQty, containerWeight } from './containercap3d';
 import { LivingWorld3D, registerBunkerInteracts, registerHelicopterHourly, registerWorldFlagsSave, type BunkerInteractHost, type HeliHourlyHost, type WorldFlagsSaveHost } from './world3d';
 import {
   ANIMALS3D, ANIMAL_NAME_3D, animalsForZone,
@@ -5194,7 +5197,10 @@ function renderInv2LootPane(): void {
   title.textContent = `📦 ${lootLabel}${lootFloor > 0 ? ` — Tầng ${lootFloor + 1}` : ''}`;
   const items = containerLootCache.get(t.key) ?? [];
   const totalW = items.reduce((s, st) => s + (ITEMS[st.id]?.weight ?? 0) * st.qty, 0);
-  weight.textContent = `${items.length} món · ${totalW.toFixed(1)} kg (container không giới hạn cân)`;
+  // UI đợt 7 — container có giới hạn cân theo loại (containercap3d),
+  // hiện dùng/tổng như cốp xe; tủ quá tải từ save cũ vẫn hiện rõ.
+  const cap = containerCapacityKg(t.lootKind);
+  weight.textContent = `${items.length} món · ${totalW.toFixed(1)} / ${cap} kg${totalW > cap + 0.01 ? ' (quá tải — chỉ cất thêm khi nhẹ hơn)' : ''}`;
   allBtn.style.display = items.length === 0 ? 'none' : '';
   if (items.length === 0) {
     const last = lootedContainers.get(t.key) ?? null;
@@ -5424,6 +5430,25 @@ function storeItemIntoContainer(id: string, qty = 1): boolean {
       return false;
     }
   }
+  // UI đợt 7 — giới hạn cân container kiểu Zomboid (containercap3d):
+  // tủ có sức chứa theo loại; cất quá thì chỉ cất vừa chỗ còn trống,
+  // hết chỗ thì chặn + toast báo rõ còn bao nhiêu kg trống. Đồ đã ở
+  // trong tủ từ save cũ (trước đây không giới hạn, có thể quá tải)
+  // vẫn đọc được — chỉ chặn cất thêm, không xóa đồ người chơi.
+  const capItems = containerLootCache.get(invLootTarget.key) ?? [];
+  const fitting = containerFittingQty(invLootTarget.lootKind, capItems, (id) => ITEMS[id]?.weight ?? 0, id, qty);
+  if (fitting <= 0) {
+    const cap = containerCapacityKg(invLootTarget.lootKind);
+    const curW = containerWeight(capItems, (id) => ITEMS[id]?.weight ?? 0);
+    const label = FURN_LABEL_VI[invLootTarget.lootKind] ?? invLootTarget.title;
+    showToast(`📦 ${label} đã đầy (${curW.toFixed(1)} / ${cap} kg) — không cất thêm được.`);
+    return false;
+  }
+  if (fitting < qty) {
+    const label = FURN_LABEL_VI[invLootTarget.lootKind] ?? invLootTarget.title;
+    showToast(`📦 ${label} chỉ còn chỗ cho ${fitting}/${qty} × ${ITEMS[id]?.name ?? id} — tủ đã đầy.`);
+    qty = fitting;
+  }
   if (!removeItem(id, qty)) return false;
   const items = containerLootCache.get(invLootTarget.key) ?? [];
   const ex = items.find((x) => x.id === id);
@@ -5481,6 +5506,11 @@ function renderLootModal(): void {
   const lootFloor = floorOfContainerKey(activeLootTarget.key);
   document.getElementById('loot-title')!.textContent = `📦 ${lootLabel}${lootFloor > 0 ? ` — Tầng ${lootFloor + 1}` : ''}`;
   const items = containerLootCache.get(activeLootTarget.key) ?? [];
+  // UI đợt 7 — modal loot hiện dùng/tổng cân như pane [I] (cùng số,
+  // cùng container): tủ quá tải từ save cũ vẫn hiện rõ.
+  const lootCap = containerCapacityKg(activeLootTarget.lootKind);
+  const lootW = items.reduce((s, st) => s + (ITEMS[st.id]?.weight ?? 0) * st.qty, 0);
+  document.getElementById('loot-sub')!.textContent = `${items.length} món · ${lootW.toFixed(1)} / ${lootCap} kg${lootW > lootCap + 0.01 ? ' (quá tải)' : ''}`;
   const list = document.getElementById('loot-list')!;
   renderLootTabs();
   if (items.length === 0) {
