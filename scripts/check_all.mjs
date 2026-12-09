@@ -916,6 +916,18 @@ if (petchips3d.status !== 0) {
   failed = true;
   console.log(`!! check_petchips3d.mjs FAILED (exit ${petchips3d.status})`);
 }
+// Moodle Quá tải + phạt tốc độ khi mang nặng (UI đợt 9): túi >= 80%
+// trần hiệu dụng thì moodle 'Nặng' (vàng) + chậm 10%, >= 100% thì
+// 'Quá tải' (đỏ) + chậm 25% + không nhặt thêm được (addItem chặn như
+// cũ); cân HUD + thanh cân túi đổi màu theo ngưỡng, modal túi có nhãn
+// quá tải nhất quán với nhãn tủ. Không đổi trần, không đổi save.
+// Fail-on-old: FAILS on master 0db536d (no overload3d.ts).
+console.log('\n=== check_overload3d.mjs ===');
+const overload3d = spawnSync(process.execPath, ['scripts/check_overload3d.mjs'], { stdio: 'inherit' });
+if (overload3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_overload3d.mjs FAILED (exit ${overload3d.status})`);
+}
 // Chó thuần tha đồ (loop13-dogfetch): Shift+[E] sai chó đi lượm xác
 // chưa lục / thùng chưa mở trong 30m, lấy 1 món nhẹ vừa túi 4 kg,
 // mang về cho người chơi (vào túi nếu vừa, không thì ở lại túi

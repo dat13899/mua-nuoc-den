@@ -222,8 +222,8 @@ check('wiring: không còn trần 100 cứng cho stamina', !/Math\.min\(100, sta
 check('wiring: 9 chỗ hồi stamina dùng staminaMax()', (main3d.match(/Math\.min\(staminaMax\(\), state\.stamina/g) || []).length === 9, '');
 check('wiring: hồi stamina nhân soreRegenMult (2 chỗ animate)',
   (main3d.match(/coldStaminaMult \* soreRegenMult\(\)/g) || []).length === 2, '');
-check('wiring: tốc độ di chuyển nhân soreSpeedMult',
-  main3d.includes('moveSpeed3d({ sneaking, sprinting, runnerTrait: state.traits.includes(\'runner\') }) * soreSpeedMult()'), '');
+check('wiring: tốc độ di chuyển nhân soreSpeedMult + phạt quá tải theo tỉ lệ túi/trần',
+  main3d.includes('moveSpeed3d({ sneaking, sprinting, runnerTrait: state.traits.includes(\'runner\'), weightRatio: totalWeight() / state.maxWeight }) * soreSpeedMult()'), '');
 check('wiring: HUD thanh stamina theo staminaMax()',
   main3d.includes('barStam.style.width = `${Math.max(0, (state.stamina / staminaMax()) * 100)}%`'), '');
 check('wiring: HUD hiện 🥵 Đau cơ', main3d.includes('soreHudText(exerciseState, nowAbsMin())'), '');

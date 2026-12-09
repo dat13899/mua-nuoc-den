@@ -39,6 +39,7 @@ import { barterVerdict } from './barter3d';
 import { bicycleMeasuredKmh, needsHotwire } from './vehicles3d';
 import { motorKmh } from './cardash3d';
 import { lowHpVignetteOpacity } from './lowhp3d';
+import { overloadSev, OVERLOAD_BAD_SPEED_MULT, OVERLOAD_WARN_SPEED_MULT } from './overload3d';
 import { containerCapacityKg, containerWeight } from './containercap3d';
 import { buildingFloorCount3D } from './multifloor3d';
 import { footstepNoiseRadius3d, moveSpeed3d, sightRange3d, STEALTH3D } from './stealth3d';
@@ -138,6 +139,7 @@ export const AUTOTEST_NAMES = [
   'toastlog',
   'charlook',
   'petchips',
+  'overload',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -2542,6 +2544,119 @@ export class Autotest3D {
     if (op3 > 0.01) return fail(`HP hồi 100 mà vignette vẫn mờ (opacity ${op3})`);
     restore();
     return atOk(`HP 25 không báo / HP 20 moodle low-hp bad + nhấp nháy + thanh Máu đỏ đậm + vignette mờ ${op.toFixed(2)} đứng yên qua 5 frame / HP 100 tắt hết, khôi phục HP gốc ${hpBefore}`);
+  }
+
+  /** UI đợt 9 — overload: túi >= 80% trần thì moodle 'Nặng' (vàng)
+   *  + tốc độ giảm 10%, >= 100% thì 'Quá tải' (đỏ) + chậm 25% +
+   *  không nhặt thêm được; hudWeight + thanh cân túi đổi màu theo
+   *  ngưỡng; modal túi hiện nhãn '(nặng/quá tải — di chuyển chậm %)'
+   *  nhất quán với nhãn tủ. Tốc độ đo qua moveSpeed3d với tỉ lệ
+   *  túi/trần thật (đúng hàm animate gọi) — KHÔNG đo quãng đường /
+   *  thời gian thật: dt từng khung hình đã clamp 0,05s nên lúc fps
+   *  thấp thế giới chạy chậm hơn thời gian thật, quãng đường chia
+   *  wall-clock sẽ sai. Tỉ lệ đúng 0,9 / 1,0 ép bằng cách đặt tạm
+   *  state.maxWeight (không nằm trong save, khôi phục sau test).
+   *  Giữ khung hình 15s ở trạng thái vàng + 30s ở trạng thái quá tải
+   *  để kiểm mắt (screenshot qua SwiftShader chậm ~10s). */
+  async autotestOverload(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const w0 = h.totalWeight();
+    const cap0 = h.state.maxWeight;
+    let addedPlanks = 0;
+    const restore = (): void => {
+      if (addedPlanks > 0) h.removeItem('plank', addedPlanks);
+      addedPlanks = 0;
+      h.state.maxWeight = cap0;
+      h.closeAllModals();
+      h.syncHud();
+    };
+    const fail = (msg: string): AutotestOutcome => { restore(); return atFail(msg); };
+    const cell = (): HTMLElement | null => h.moodlesEl.querySelector('[data-moodle="overload"]');
+    const hudW = (): HTMLElement | null => document.getElementById('hud-weight');
+    const ratio = (): number => h.totalWeight() / h.state.maxWeight;
+    const walkSpeed = (r: number): number => moveSpeed3d({ sneaking: false, sprinting: false, runnerTrait: false, weightRatio: r });
+    const sprintSpeed = (r: number): number => moveSpeed3d({ sneaking: false, sprinting: true, runnerTrait: false, weightRatio: r });
+    const approx = (a: number, b: number): boolean => Math.abs(a - b) < 0.01;
+    const invSub = (): string => {
+      h.openInventoryModal();
+      const t = document.getElementById('inv-sub')?.textContent ?? '';
+      return t;
+    };
+    const invFill = (): HTMLElement | null => document.getElementById('inv2-weight-fill');
+    // Chờ vào chơi (wall-clock, như charlook — loadZone dưới
+    // SwiftShader chậm + đói frame, đếm frame có thể hết trước khi
+    // load xong).
+    const t0 = performance.now();
+    while (h.gamePhase !== 'playing' && performance.now() - t0 < 60000) await this.autotestSleep(500);
+    if (h.gamePhase !== 'playing') return fail('không vào được màn chơi sau 60s');
+    // 1) Trạng thái đầu: moodle + màu cân phải khớp đúng tỉ lệ thật
+    // (kit nghề khởi đầu có thể đã nặng sẵn — assert tự nhất quán).
+    h.syncHud();
+    const sev0 = overloadSev(w0, cap0);
+    if (sev0 === null && cell()) return fail(`túi nhẹ ${w0.toFixed(1)}/${cap0.toFixed(1)} kg mà vẫn có moodle overload`);
+    if (sev0 !== null && cell()?.dataset.sev !== sev0) return fail(`túi ${w0.toFixed(1)}/${cap0.toFixed(1)} kg mà moodle mức ${cell()?.dataset.sev ?? 'không có'}, mong đợi ${sev0}`);
+    if (sev0 === null && (hudW()?.classList.contains('hud-weight-warn') || hudW()?.classList.contains('hud-weight-bad'))) return fail('túi nhẹ mà cân HUD đã đổi màu');
+    if (!approx(walkSpeed(0), 7.8) || !approx(walkSpeed(0.79), 7.8)) return fail(`túi nhẹ mà tốc độ đã bị phạt (${walkSpeed(0.79).toFixed(2)} m/s, mong đợi 7.8)`);
+    // 2) Nhặt thật bằng addItem (ván 1,0 kg) tới >= 80% trần: moodle
+    // hiện đúng mức theo tỉ lệ thật + tốc độ giảm đúng hệ số.
+    while (ratio() < 0.8) {
+      if (!h.addItem('plank', 1)) break;
+      addedPlanks++;
+    }
+    h.syncHud();
+    const r1 = ratio();
+    const sev1 = overloadSev(h.totalWeight(), h.state.maxWeight);
+    const c1 = cell();
+    if (!sev1 || !c1) return fail(`túi ${h.totalWeight().toFixed(1)}/${h.state.maxWeight.toFixed(1)} kg (>= 80%) mà không có moodle overload`);
+    if (c1.dataset.sev !== sev1) return fail(`moodle overload mức ${c1.dataset.sev}, mong đợi ${sev1} ở tỉ lệ ${r1.toFixed(2)}`);
+    if (c1.dataset.name !== (sev1 === 'bad' ? 'Quá tải' : 'Nặng')) return fail(`moodle overload tên ${c1.dataset.name}, mong đợi ${sev1 === 'bad' ? 'Quá tải' : 'Nặng'}`);
+    const expMult1 = sev1 === 'bad' ? OVERLOAD_BAD_SPEED_MULT : OVERLOAD_WARN_SPEED_MULT;
+    if (!approx(walkSpeed(r1), 7.8 * expMult1)) return fail(`tỉ lệ ${r1.toFixed(2)} mà tốc độ đi ${walkSpeed(r1).toFixed(2)} m/s, mong đợi ${(7.8 * expMult1).toFixed(2)}`);
+    if (!hudW()?.classList.contains(sev1 === 'bad' ? 'hud-weight-bad' : 'hud-weight-warn')) return fail(`tỉ lệ ${r1.toFixed(2)} mà cân HUD không đổi màu ${sev1}`);
+    const sub1 = invSub();
+    if (!sub1.includes(sev1 === 'bad' ? '(quá tải —' : '(nặng —')) return fail(`modal túi không có nhãn quá tải/nặng: ${sub1}`);
+    if (!invFill()?.classList.contains(sev1 === 'bad' ? 'over' : 'warn')) return fail('thanh cân túi không đổi màu theo ngưỡng');
+    h.closeAllModals();
+    // 3) Ép tỉ lệ đúng 0,9: moodle vàng 'Nặng', đi 7,02 / chạy 11,7.
+    h.state.maxWeight = h.totalWeight() / 0.9;
+    h.syncHud();
+    const c2 = cell();
+    if (!c2 || c2.dataset.sev !== 'warn' || c2.dataset.name !== 'Nặng') return fail(`tỉ lệ 0,9 mà moodle ${c2?.dataset.sev ?? 'không có'} / ${c2?.dataset.name ?? ''}, mong đợi warn / Nặng`);
+    if (!hudW()?.classList.contains('hud-weight-warn') || hudW()?.classList.contains('hud-weight-bad')) return fail('tỉ lệ 0,9 mà cân HUD không vàng đúng');
+    if (!(hudW()?.title ?? '').includes('chậm 10%')) return fail(`tooltip cân HUD ở tỉ lệ 0,9 thiếu 'chậm 10%': ${hudW()?.title ?? ''}`);
+    if (!approx(walkSpeed(0.9), 7.02) || !approx(sprintSpeed(0.9), 11.7)) return fail(`tỉ lệ 0,9 mà tốc độ đi/chạy ${walkSpeed(0.9).toFixed(2)}/${sprintSpeed(0.9).toFixed(2)} m/s, mong đợi 7,02/11,7`);
+    if (!invSub().includes('(nặng — di chuyển chậm 10%)')) return fail(`modal túi ở tỉ lệ 0,9 thiếu nhãn nặng: ${document.getElementById('inv-sub')?.textContent ?? ''}`);
+    h.closeAllModals();
+    // Giữ khung hình 15 giây ở trạng thái vàng để script kiểm mắt
+    // kịp chụp (driver poll mỗi giây nhưng screenshot qua SwiftShader
+    // chậm ~10s; giữ 3s thì ảnh chụp xong đã sang trạng thái đỏ).
+    await this.autotestSleep(15000);
+    // 4) Ép tỉ lệ đúng 1,0: moodle đỏ 'Quá tải', đi 5,85 / chạy 9,75,
+    // nhặt thêm bị chặn, thanh cân đỏ.
+    h.state.maxWeight = h.totalWeight();
+    h.syncHud();
+    const c3 = cell();
+    if (!c3 || c3.dataset.sev !== 'bad' || c3.dataset.name !== 'Quá tải') return fail(`tỉ lệ 1,0 mà moodle ${c3?.dataset.sev ?? 'không có'} / ${c3?.dataset.name ?? ''}, mong đợi bad / Quá tải`);
+    if (!hudW()?.classList.contains('hud-weight-bad')) return fail('tỉ lệ 1,0 mà cân HUD không đỏ');
+    if (!(hudW()?.title ?? '').includes('chậm 25%')) return fail(`tooltip cân HUD ở tỉ lệ 1,0 thiếu 'chậm 25%': ${hudW()?.title ?? ''}`);
+    if (!approx(walkSpeed(1.0), 5.85) || !approx(sprintSpeed(1.0), 9.75)) return fail(`tỉ lệ 1,0 mà tốc độ đi/chạy ${walkSpeed(1.0).toFixed(2)}/${sprintSpeed(1.0).toFixed(2)} m/s, mong đợi 5,85/9,75`);
+    if (h.addItem('plank', 1)) return fail('túi đầy 100% mà vẫn nhặt thêm được ván');
+    if (!invSub().includes('(quá tải — di chuyển chậm 25%)')) return fail(`modal túi ở tỉ lệ 1,0 thiếu nhãn quá tải: ${document.getElementById('inv-sub')?.textContent ?? ''}`);
+    if (!invFill()?.classList.contains('over')) return fail('thanh cân túi ở tỉ lệ 1,0 không đỏ (thiếu class over)');
+    h.closeAllModals();
+    // 5) Giữ khung hình 30 giây ở trạng thái quá tải để kiểm mắt
+    // (screenshot qua SwiftShader chậm ~10s, giữ 15s thì driver có
+    // thể chụp trượt nếu vừa chụp xong ảnh vàng).
+    await this.autotestSleep(30000);
+    // 6) Khôi phục: dọn ván đã thêm + trả trần gốc, moodle phải về
+    // đúng trạng thái đầu.
+    restore();
+    const sevBack = overloadSev(w0, cap0);
+    if (sevBack === null && cell()) return fail('khôi phục xong mà moodle overload vẫn còn');
+    if (sevBack !== null && cell()?.dataset.sev !== sevBack) return fail(`khôi phục xong moodle mức ${cell()?.dataset.sev ?? 'không có'}, mong đợi ${sevBack}`);
+    if (sevBack === null && (hudW()?.classList.contains('hud-weight-warn') || hudW()?.classList.contains('hud-weight-bad'))) return fail('khôi phục xong mà cân HUD vẫn đổi màu');
+    if (Math.abs(h.totalWeight() - w0) > 0.01 || Math.abs(h.state.maxWeight - cap0) > 0.01) return fail(`khôi phục xong túi/trần lệch (${h.totalWeight().toFixed(1)}/${h.state.maxWeight.toFixed(1)} kg, gốc ${w0.toFixed(1)}/${cap0.toFixed(1)} kg)`);
+    return atOk(`túi đầu ${w0.toFixed(1)}/${cap0.toFixed(1)} kg; nhặt ván tới ${r1.toFixed(2)} moodle ${sev1} + tốc ${(7.8 * expMult1).toFixed(2)} m/s; tỉ lệ 0,9 vàng 7,02/11,7; tỉ lệ 1,0 đỏ 5,85/9,75 + chặn nhặt; khôi phục sạch`);
   }
 
   /** charlook — ngoại hình dân thường kiểu Zomboid: chọn màu ở màn
@@ -6406,6 +6521,7 @@ export class Autotest3D {
     toastlog: () => this.autotestToastlog(),
     charlook: () => this.autotestCharlook(),
     petchips: () => this.autotestPetchips(),
+    overload: () => this.autotestOverload(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);

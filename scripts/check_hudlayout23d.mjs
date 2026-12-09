@@ -91,8 +91,8 @@ check('main3d: giữ logic reset mẫu đo tốc độ xe đạp khi lái xe kh�
 check('moodles3d: MOODLE_IDS không còn 3 id xe',
   !moodlesSrc.includes("'vehicle',") && !moodlesSrc.includes("'vehicle-damaged',")
   && !moodlesSrc.includes("'vehicle-engineoff',"), '');
-check('check_moodles3d pin 23 id (đã bỏ 3 moodle xe, UI đợt 8 thêm low-hp)',
-  checkMoodles.includes('MOODLE_IDS: 23 id duy nhất') && checkMoodles.includes('m.MOODLE_IDS.length === 23'), '');
+check('check_moodles3d pin 24 id (đã bỏ 3 moodle xe, UI đợt 8 thêm low-hp, UI đợt 9 thêm overload)',
+  checkMoodles.includes('MOODLE_IDS: 24 id duy nhất') && checkMoodles.includes('m.MOODLE_IDS.length === 24'), '');
 
 // --- 6. Số zombie chỉ hiện ở debug mode ---------------------------------------
 check('html: cụm số zombie có id hud-z-row (bọc riêng để ẩn)',
@@ -115,8 +115,8 @@ check('autotest: xe đạp đọc tốc độ từ car-dash (không còn tooltip
   && autoSrc.slice(autoSrc.indexOf('async autotestBicycle'), autoSrc.indexOf('async autotestBarter')).includes("getElementById('car-dash-kmh')"), '');
 
 // --- 8. Đăng ký + pin autotest -------------------------------------------------
-check('wiring: check_autotest3d pin 66 test (hudlayout2 là test thứ 60)',
-  checkAutotest.includes('length === 66') && checkAutotest.includes("'hudlayout2'"), '');
+check('wiring: check_autotest3d pin 67 test (hudlayout2 là test thứ 60)',
+  checkAutotest.includes('length === 67') && checkAutotest.includes("'hudlayout2'"), '');
 check('check_all: đăng ký check_hudlayout23d.mjs', checkAll.includes('check_hudlayout23d.mjs'), 'not registered');
 
 console.log(`\nhudlayout23d: ${total} checks, ${fail} failures`);

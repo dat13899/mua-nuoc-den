@@ -174,6 +174,8 @@ import {
 // UI đợt 8 — cảnh báo HP thấp kéo dài (xem lowhp3d.ts): moodle
 // low-hp + thanh Máu đỏ đậm + vignette duy trì khi HP < 25.
 import { isLowHp, lowHpVignetteOpacity } from './lowhp3d';
+// UI đợt 9: overload — moodle Quá tải + phạt tốc độ khi mang nặng.
+import { overloadSev, overloadSpeedMult, OVERLOAD_BAD_RATIO, OVERLOAD_WARN_RATIO } from './overload3d';
 import {
   fatigueSev, hungerSev, knoxSev, MOODLE_SEV_LABEL, MOODLE_SEV_RANK,
   moodleCellHtml, poisonSev, thirstSev, wetSev,
@@ -5374,12 +5376,19 @@ function renderInventoryModal(): void {
   const sub = document.getElementById('inv-sub')!;
   const list = document.getElementById('inv-list')!;
   const w = totalWeight();
-  const over = w > state.maxWeight + 0.01;
-  sub.textContent = `Trọng lượng: ${w.toFixed(1)} / ${state.maxWeight.toFixed(1)} kg · Đang cầm: ${state.equippedId ? ITEMS[state.equippedId].name : 'Tay không'}`;
+  // UI đợt 9 — overload: nhãn quá tải/nặng cho túi người chơi, nhất
+  // quán với nhãn tủ (containercap): '(quá tải — ...)'. Trước đây
+  // túi không có nhãn này dù addItem chặn cứng khi quá tải.
+  const osev = overloadSev(w, state.maxWeight);
+  const over = osev === 'bad';
+  const loadPct = Math.round((1 - overloadSpeedMult(w / state.maxWeight)) * 100);
+  sub.textContent = `Trọng lượng: ${w.toFixed(1)} / ${state.maxWeight.toFixed(1)} kg${osev ? ` (${osev === 'bad' ? 'quá tải' : 'nặng'} — di chuyển chậm ${loadPct}%)` : ''} · Đang cầm: ${state.equippedId ? ITEMS[state.equippedId].name : 'Tay không'}`;
   const fill = document.getElementById('inv2-weight-fill')!;
   fill.style.width = `${Math.min(100, (w / state.maxWeight) * 100).toFixed(1)}%`;
   fill.classList.toggle('over', over);
+  fill.classList.toggle('warn', osev === 'warn');
   document.getElementById('inv2-weight-player')!.classList.toggle('over', over);
+  document.getElementById('inv2-weight-player')!.classList.toggle('warn', osev === 'warn');
   renderInv2Tabs('player');
   renderInv2Sort('player');
   const stacks = sortInvStacks(inv.stacks.filter((st) => inv2Match(st.id, inv2Filter.player)), invSort.player, ITEMS);
@@ -10356,7 +10365,21 @@ function syncHud(): void {
   const ammoTxt = wDef?.ammoId ? ` (${countItem(wDef.ammoId)})` : '';
   // Pillar A1: HUD báo đang lén lút (cùng dòng vũ khí — luôn hiện).
   hudWeapon.textContent = (wDef ? `${wDef.name}${ammoTxt}` : 'Tay không') + (sneaking ? ' · 🤫 Lén lút' : '');
+  // UI đợt 9 — overload: cân túi đổi màu theo tỉ lệ túi/trần hiệu
+  // dụng (vàng >= 80%, đỏ >= 100%) + tooltip báo mức phạt tốc độ
+  // trước khi túi đầy hẳn (moodle 'overload' báo cùng lúc).
+  const loadRatio = totalWeight() / state.maxWeight;
+  // % chậm do quá tải (0 khi túi nhẹ, 10 khi >= 80%, 25 khi >= 100%)
+  // — moodle 'overload' + nhãn túi dưới đây dùng chung số này.
+  const loadSlowPct = Math.round((1 - overloadSpeedMult(loadRatio)) * 100);
   hudWeight.textContent = `${totalWeight().toFixed(1)}/${state.maxWeight.toFixed(1)} kg`;
+  hudWeight.classList.toggle('hud-weight-warn', loadRatio >= OVERLOAD_WARN_RATIO && loadRatio < OVERLOAD_BAD_RATIO);
+  hudWeight.classList.toggle('hud-weight-bad', loadRatio >= OVERLOAD_BAD_RATIO);
+  hudWeight.title = loadRatio >= OVERLOAD_BAD_RATIO
+    ? `Quá tải — di chuyển chậm ${loadSlowPct}%, không nhặt thêm được`
+    : loadRatio >= OVERLOAD_WARN_RATIO
+      ? `Túi nặng — di chuyển chậm ${loadSlowPct}%, bớt đồ trước khi đầy`
+      : 'Trọng lượng túi';
   hudSerum.textContent = `${deep.serum}/3`;
   // UI đợt 7 — HUD layout 2: số zombie còn lại là thông tin meta kiểu
   // cheat — Zomboid không bao giờ cho biết. Chỉ hiện ở debug mode
@@ -10454,6 +10477,13 @@ function syncHud(): void {
   {
     const tsev = thirstSev(state.water);
     if (tsev) pushMoodle(tsev, 'thirst', '💧', tsev === 'bad' ? 'Khát nặng' : 'Khát', tsev === 'bad' ? `Khát nặng (${Math.round(state.water)}) — uống ngay!` : `Khát (${Math.round(state.water)}) — uống nước đi`);
+  }
+  // UI đợt 9 — overload: túi >= 80% trần thì moodle 'Nặng' (vàng,
+  // báo trước để kịp bớt đồ), >= 100% thì 'Quá tải' (đỏ). Icon 🏋️
+  // khác 🎒 của bao da. Tỉ lệ dùng đúng trần hiệu dụng của addItem.
+  {
+    const osev = overloadSev(totalWeight(), state.maxWeight);
+    if (osev) pushMoodle(osev, 'overload', '🏋️', osev === 'bad' ? 'Quá tải' : 'Nặng', osev === 'bad' ? `Quá tải ${totalWeight().toFixed(1)}/${state.maxWeight.toFixed(1)} kg — di chuyển chậm ${loadSlowPct}%, không nhặt thêm được` : `Túi nặng ${totalWeight().toFixed(1)}/${state.maxWeight.toFixed(1)} kg — di chuyển chậm ${loadSlowPct}%`);
   }
   // UI đợt 7 — HUD layout 2: 3 moodle xe (vehicle / vehicle-damaged /
   // vehicle-engineoff) đã bỏ hẳn — nội dung trùng 100% car-dash (tên xe
@@ -12238,7 +12268,9 @@ function animate(): void {
         const sinT = Math.sin(cam.theta), cosT = Math.cos(cam.theta);
         const wx = mx * cosT + mz * sinT, wz = -mx * sinT + mz * cosT;
         // Pillar A1: tốc lén ×0.56 (đi 7.8 → 4.37 m/s).
-        const spd = moveSpeed3d({ sneaking, sprinting, runnerTrait: state.traits.includes('runner') }) * soreSpeedMult();
+        // UI đợt 9 — overload: túi nặng thì chậm thêm (tỉ lệ
+        // túi/trần hiệu dụng: >= 80% chậm 10%, >= 100% chậm 25%).
+        const spd = moveSpeed3d({ sneaking, sprinting, runnerTrait: state.traits.includes('runner'), weightRatio: totalWeight() / state.maxWeight }) * soreSpeedMult();
         const [nx, nz] = moveAxisSeparated(player.x, player.z, wx, wz, spd * dt, (tx, tz) => isPlayerBlocked(currentMap!, tx, tz));
         player.x = nx; player.z = nz;
       }

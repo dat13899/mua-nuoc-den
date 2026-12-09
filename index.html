@@ -152,6 +152,11 @@
        inline style trong lúc chạy. Các thanh khác không đổi. */
     #bar-hp.bar-hp-low { background: #8f0f0f !important; animation: bar-hp-low-blink 1s steps(2) infinite; }
     @keyframes bar-hp-low-blink { 50% { background: #ff3b30; } }
+    /* UI đợt 9: overload — cân túi ở HUD đổi màu theo tỉ lệ
+       túi/trần hiệu dụng (vàng >= 80%, đỏ >= 100%); main3d toggle
+       class qua overloadSev. */
+    #hud-weight.hud-weight-warn { color: #f7d117; font-weight: 700; }
+    #hud-weight.hud-weight-bad { color: #ff6b5e; font-weight: 700; }
     .bar-val { width: 28px; text-align: right; font-family: ui-monospace, monospace; font-size: 11.5px; }
     .tr-meta { margin-top: 7px; padding-top: 6px; border-top: 1px solid rgba(255,255,255,0.1); font-size: 11.5px; color: #c4d0dc; line-height: 1.55; }
     #moodles { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; justify-content: flex-end; max-height: 68px; overflow: hidden; }
@@ -475,9 +480,13 @@
     .inv-row.inv2-spoiled b { color: #ff9d5c; }
     .inv2-weight { margin-top: 8px; font-size: 11.5px; color: #9eb0c0; }
     .inv2-weight.over span { color: #ff6b5e; font-weight: 700; }
+    /* UI đợt 9: overload — thanh cân túi vàng khi >= 80% trần (warn),
+       đỏ khi >= 100% (over, đã có). */
+    .inv2-weight.warn span { color: #f7d117; font-weight: 700; }
     .inv2-weight-bar { height: 8px; background: rgba(255,255,255,0.1); border-radius: 4px; overflow: hidden; margin-bottom: 4px; }
     .inv2-weight-fill { height: 100%; background: #58d68d; border-radius: 4px; transition: width 0.15s; }
     .inv2-weight-fill.over { background: #e74c3c; }
+    .inv2-weight-fill.warn { background: #f7d117; }
     .inv2-foot { display: flex; justify-content: flex-end; margin-top: 8px; }
     @media (max-width: 720px) {
       .inv2-panes { flex-direction: column; }
