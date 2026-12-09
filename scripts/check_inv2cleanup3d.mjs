@@ -96,3 +96,8 @@ check('autotest: test kiểm tủ (đánh dấu đã lục) + xác (biến mất
   && autoSrc.includes('lootedContainers.get(key) !== stampDay'), '');
 check('wiring: check_autotest3d pin 45 test (inv2cleanup là test thứ 42)',
   checkAutotest.includes('length === 45'), '');
+check('wiring: check_all đăng ký check này (ngay sau inventory2pane)',
+  checkAll.includes("check_inv2cleanup3d.mjs") && checkAll.indexOf('check_inv2cleanup3d.mjs') > checkAll.indexOf('check_inventory2pane3d.mjs'), '');
+
+console.log(`\ninv2cleanup3d: ${total - fail}/${total} checks passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);

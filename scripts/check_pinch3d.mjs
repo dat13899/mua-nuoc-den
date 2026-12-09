@@ -70,8 +70,8 @@ check(
   'ratio formula missing',
 );
 check(
-  'pinch: zoom clamp 20–540 shared with wheel (exactly 2 uses of the clamp)',
-  count(main3d, 'Math.max(20, Math.min(540, cam.dist') === 2,
+  'pinch: zoom clamp 20–540 shared with wheel (exactly 3 uses of the clamp: wheel + pinch + map zoom buttons)',
+  count(main3d, 'Math.max(20, Math.min(540, cam.dist') === 3,
   `clamp uses: ${count(main3d, 'Math.max(20, Math.min(540, cam.dist')}`,
 );
 check(

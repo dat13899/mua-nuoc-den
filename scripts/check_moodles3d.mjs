@@ -142,3 +142,8 @@ check('autotest: bicycle đọc tốc độ từ tooltip ô vehicle (không còn
 check('wiring: check_all đăng ký check_moodles3d.mjs', checkAll.includes('check_moodles3d.mjs'), 'not registered');
 check('wiring: check_autotest3d pin 45 test (moodles là test thứ 39)',
   checkAutotest.includes('length === 45') && checkAutotest.includes("'moodles'"), '');
+check('README: có mục moodles kiểu Zomboid',
+  readme.includes('Moodles kiểu Zomboid') && readme.includes('check_moodles3d.mjs'), 'README not updated');
+
+console.log(`\nmoodles3d: ${total - fail}/${total} checks passed, ${fail} failed`);
+if (fail > 0) process.exit(1);

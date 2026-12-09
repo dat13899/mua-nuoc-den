@@ -204,3 +204,8 @@ check('wiring: check_content3d pin 153 món / 38 công thức',
   checkContent.includes('153') && checkContent.includes('38'), '');
 check('wiring: check_autotest3d pin 45 test',
   checkAutotest.includes('length === 45'), '');
+check('wiring: README 153 món + 38 công thức + mục thuốc thảo dược',
+  readme.includes('153 món') && readme.includes('38 công thức') && readme.includes('### Thuốc thảo dược 3D'), '');
+
+console.log(`\nherbal3d: ${total - fail}/${total} checks passed, ${fail} failed`);
+if (fail > 0) process.exit(1);

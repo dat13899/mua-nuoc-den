@@ -424,3 +424,7 @@ check('README: ghi bẫy phòng thủ (hố gai + hàng rào điện) + số mó
   && readme.includes('153 món') && readme.includes('38 công thức'), 'README missing');
 check('pins: content 153 món / 38 công thức; autotest 45 test; prompt/build [E] 40; save traps2; zombieindex 9 query',
   checkContent.includes('153') && checkAutotest.includes('45') && checkPrompt.includes('40') && checkBuild.includes('40')
+  && checkSave.includes("'traps2'") && checkZombieIndex.includes('9'), 'stale pin');
+
+console.log(`\n${total - fail}/${total} checks passed`);
+if (fail > 0) process.exit(1);

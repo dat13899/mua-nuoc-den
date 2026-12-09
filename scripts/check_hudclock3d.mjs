@@ -95,3 +95,6 @@ check('autotest hudclock: kiểm #hud-env dài cắt "…" 1 dòng (scrollWidth/
 check('wiring: check_all đăng ký check_hudclock3d.mjs', checkAll.includes('check_hudclock3d.mjs'), 'not registered');
 check('wiring: check_autotest3d pin 45 test (hudclock là test thứ 41)',
   checkAutotest.includes('length === 45') && checkAutotest.includes("'hudclock'"), '');
+
+console.log(`\nhudclock3d: ${total - fail}/${total} checks passed, ${fail} failed`);
+if (fail > 0) process.exit(1);
