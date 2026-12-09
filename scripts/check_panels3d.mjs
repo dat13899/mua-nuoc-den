@@ -46,8 +46,8 @@ check('css: mobile hẹp thanh XP xuống dòng riêng (không bị bóp)',
   indexHtml.includes('.skill-row .bar-bg { flex: 1 1 100%; order: 3; }'), '');
 
 // --- 3. Panel nhân vật [K] ----------------------------------------------------
-check('skills: SKILL_DESCS đủ 9 kỹ năng',
-  ['melee', 'aiming', 'crafting', 'medical', 'survival', 'mechanics', 'strength', 'fitness', 'reloading']
+check('skills: SKILL_DESCS đủ 17 kỹ năng',
+  ['melee', 'aiming', 'crafting', 'medical', 'survival', 'mechanics', 'strength', 'fitness', 'reloading', 'carpentry', 'cooking', 'farming', 'fishing', 'firstAid', 'sneaking', 'sprinting', 'lightfooted']
     .every((k) => main3d.includes(`${k}: '`)), '');
 check('skills: renderSkillsModal đọc nghề từ state.occupation',
   main3d.includes("OCCUPATIONS.find((o) => o.id === state.occupation)"), '');

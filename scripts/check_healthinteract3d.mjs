@@ -142,8 +142,8 @@ check('wiring: danh sách vết thương lọc theo bộ phận đã chọn (ti�
   main3d.includes('woundsForSelection(med3d.wounds, healthSelectedPart)') && main3d.includes('selectionLabel(healthSelectedPart)'), '');
 check('wiring: nút Khử trùng chỉ hiện khi vết chưa khử + còn cồn (data-disinfect-wound)',
   main3d.includes('data-disinfect-wound=') && main3d.includes('canDisinfect(w, countItem(\'alcohol\'))'), '');
-check('wiring: bấm Khử trùng tốn 1 cồn + 15 XP Y tế + render lại',
-  main3d.includes("removeItem('alcohol', 1);") && main3d.includes("addXp('medical', 15);")
+check('wiring: bấm Khử trùng tốn 1 cồn + 15 XP Sơ cứu + render lại',
+  main3d.includes("removeItem('alcohol', 1);") && main3d.includes("addXp('firstAid', 15);")
   && main3d.includes('disinfectWound(med3d, Number('), '');
 check('wiring: dùng bông cồn trong túi khử trùng vết nặng nhất chưa khử (không tốn khi không có vết)',
   main3d.includes("else if (id === 'alcohol')") && main3d.includes('disinfectWorstWound(med3d)'), '');

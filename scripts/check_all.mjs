@@ -522,7 +522,7 @@ if (cat3d.status !== 0) {
 // Nuôi gà lấy trứng 3D (đợt 5): gà hoang 3/quận thuần bằng Gạo [E]
 // (40% lần đầu, +20%/lần, tối đa 4 lần), gà mái đã thuần cần chuồng
 // mới đẻ trứng (90%/ngày, 1 trứng/ngày vào chuồng), chuồng chế [C]
-// 6 Ván + 6 Đinh (Chế tạo 2, tối đa 6 gà/chuồng), gà ăn Gạo + uống
+// 6 Ván + 6 Đinh (Mộc 2, tối đa 6 gà/chuồng), gà ăn Gạo + uống
 // nước từ máng, chuồng bẩn thì gà bệnh, đói/khát 24h thì gà chết,
 // trống + mái sinh sản 15%/ngày, gà cục tác khi zombie trong 20m
 // (KÉO zombie trong 10m — nhỏ hơn chó sủa 30m). Fail-on-old: FAILS
@@ -591,7 +591,7 @@ if (carsleep3d.status !== 0) {
   console.log(`!! check_carsleep3d.mjs FAILED (exit ${carsleep3d.status})`);
 }
 // Bẫy phòng thủ (đợt 6-traps2): hố gai [C] (4 ván + 4 đinh, Chế
-// tạo 1) + hàng rào điện [C] (6 dây + 4 phế + 1 ắc-quy, Chế tạo 2
+// tạo 1) + hàng rào điện [C] (6 dây + 4 phế + 1 ắc-quy, Mộc 2
 // + Cơ khí 1, chỉ giật khi có điện lưới/máy phát 22m); zombie
 // dính hố mất 15 máu + 25% kẹt 1 giờ, hố mòn 20%/lần (5 lần vỡ);
 // rào giật mất 25 máu + choáng 3 giây, tốn 1 xăng máy phát/lần;
@@ -1082,7 +1082,7 @@ if (charcreate3d.status !== 0) {
   console.log(`!! check_charcreate3d.mjs FAILED (exit ${charcreate3d.status})`);
 }
 // Thùng chứa nước mưa 3D (loop6-rainbarrel): chế 4 ván + 4 đinh +
-// 1 vải (Chế tạo 3, +50 XP), đặt ngoài trời bằng [E], hứng +4 đơn
+// 1 vải (Mộc 3, +50 XP), đặt ngoài trời bằng [E], hứng +4 đơn
 // vị/giờ mưa (đầy 100 = 10 chai sau ~1 ngày mưa), uống 10 đơn vị =
 // +45 Khát / tưới luống 10 đơn vị = +50 ẩm, lưu per-zone, save cũ
 // tương thích. Fail-on-old: FAILS on master fc7100f (no
@@ -1305,6 +1305,17 @@ const skillbooks3d = spawnSync(process.execPath, ['scripts/check_skillbooks3d.mj
 if (skillbooks3d.status !== 0) {
   failed = true;
   console.log(`!! check_skillbooks3d.mjs FAILED (exit ${skillbooks3d.status})`);
+}
+// Tách kỹ năng theo vanilla B41 (đợt 16): 9 → 17 kỹ năng, XP di
+// chuyển sống thật (Lén lút/Chạy nhanh/Bước nhẹ), nghề cho cấp kỹ
+// năng khởi đầu, sách 85 quyển, công thức chuyển skill mới.
+// Fail-on-old: FAILS on master cd2a49aa (9 kỹ năng, không có
+// movexp3d.ts / OCC_START_SKILLS / carpentry).
+console.log('\n=== check_skillsplit3d.mjs ===');
+const skillsplit3d = spawnSync(process.execPath, ['scripts/check_skillsplit3d.mjs'], { stdio: 'inherit' });
+if (skillsplit3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_skillsplit3d.mjs FAILED (exit ${skillsplit3d.status})`);
 }
 // Chợ phiên cuối tuần ở Hồ Gươm (đợt 4): thứ Bảy + Chủ nhật
 // 07:00–17:00 ở Chợ Đêm Hàng Đào – Đồng Xuân (Phố Cổ), kho hàng

@@ -62,10 +62,17 @@ check('xpLabel: medical -> "+25 XP Y tế"',
   m.craftXpLabel(25, 'medical') === '+25 XP Y tế', m.craftXpLabel(25, 'medical'));
 check('xpLabel: survival -> "+15 XP Sinh tồn"',
   m.craftXpLabel(15, 'survival') === '+15 XP Sinh tồn', m.craftXpLabel(15, 'survival'));
-check('xpLabel: đủ 3 nhãn kỹ năng, không nhãn nào trùng nhau',
-  new Set(Object.values(m.CRAFT_XP_SKILL_LABEL)).size === 3
+check('xpLabel: carpentry -> "+35 XP Mộc"',
+  m.craftXpLabel(35, 'carpentry') === '+35 XP Mộc', m.craftXpLabel(35, 'carpentry'));
+check('xpLabel: cooking -> "+15 XP Nấu ăn"',
+  m.craftXpLabel(15, 'cooking') === '+15 XP Nấu ăn', m.craftXpLabel(15, 'cooking'));
+check('xpLabel: firstAid -> "+25 XP Sơ cứu"',
+  m.craftXpLabel(25, 'firstAid') === '+25 XP Sơ cứu', m.craftXpLabel(25, 'firstAid'));
+check('xpLabel: đủ 6 nhãn kỹ năng, không nhãn nào trùng nhau',
+  new Set(Object.values(m.CRAFT_XP_SKILL_LABEL)).size === 6
   && m.CRAFT_XP_SKILL_LABEL.crafting === 'Chế tạo' && m.CRAFT_XP_SKILL_LABEL.medical === 'Y tế'
-  && m.CRAFT_XP_SKILL_LABEL.survival === 'Sinh tồn', JSON.stringify(m.CRAFT_XP_SKILL_LABEL));
+  && m.CRAFT_XP_SKILL_LABEL.survival === 'Sinh tồn' && m.CRAFT_XP_SKILL_LABEL.carpentry === 'Mộc'
+  && m.CRAFT_XP_SKILL_LABEL.cooking === 'Nấu ăn' && m.CRAFT_XP_SKILL_LABEL.firstAid === 'Sơ cứu', JSON.stringify(m.CRAFT_XP_SKILL_LABEL));
 
 // --- 2. Bảng XP 38 công thức — soi ĐÚNG số trong handler/data ----------
 // Số XP lấy từ handler click trong main3d (craftXp/addXp) và data
@@ -73,15 +80,15 @@ check('xpLabel: đủ 3 nhãn kỹ năng, không nhãn nào trùng nhau',
 // số XP trong handler mà quên preview (hoặc ngược lại) thì rớt.
 const XP_EXPECT = {
   // inline (main3d handler): id -> [xp, skill]
-  bandage: [25, 'medical'], molotov: [30, 'crafting'], wall: [35, 'crafting'],
+  bandage: [25, 'firstAid'], molotov: [30, 'crafting'], wall: [35, 'carpentry'],
   generator: [50, 'crafting'], campfire: [35, 'crafting'], upgrade: [40, 'crafting'],
   spear: [40, 'crafting'], torch: [30, 'crafting'], hammer: [25, 'crafting'],
   crowbar: [30, 'crafting'], screwdriver: [25, 'crafting'], saw: [30, 'crafting'],
-  wrench: [30, 'crafting'], nailboard: [35, 'crafting'], tape_bandage: [20, 'medical'],
-  thread_bandage: [25, 'medical'], trap_snare: [15, 'survival'], trap_bird: [15, 'survival'],
-  rain_barrel: [50, 'crafting'], drying_rack: [25, 'crafting'], salted_meat: [15, 'crafting'],
-  salted_fish: [15, 'crafting'], chicken_coop: [40, 'crafting'], spike_pit: [25, 'crafting'],
-  electric_fence: [40, 'crafting'],
+  wrench: [30, 'crafting'], nailboard: [35, 'carpentry'], tape_bandage: [20, 'firstAid'],
+  thread_bandage: [25, 'firstAid'], trap_snare: [15, 'survival'], trap_bird: [15, 'survival'],
+  rain_barrel: [50, 'carpentry'], drying_rack: [25, 'carpentry'], salted_meat: [15, 'cooking'],
+  salted_fish: [15, 'cooking'], chicken_coop: [40, 'carpentry'], spike_pit: [25, 'carpentry'],
+  electric_fence: [40, 'carpentry'],
   // herbal (Y tế, data herbal3d.ts): painkiller/bandage 20, trà 25, độc 10.
   herbal_painkiller: [20, 'medical'], herbal_bandage: [20, 'medical'],
   fever_tea: [25, 'medical'], herbal_poison: [10, 'medical'],

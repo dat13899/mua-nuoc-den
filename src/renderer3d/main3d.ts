@@ -75,7 +75,7 @@ import {
 import { interactPrompt, resolveInteract, type InteractCtx } from './interact3d';
 import { runHourlyCallbacks, type HourlyCtx } from './clock3d';
 import { assembleSave, registerSaveFragment, restoreSave, type CoreSaveHost, type SaveCtx } from './save3d';
-import { createDeepSurvival, grantSkillXp, seasonForDay, tickDeepSurvival, xpForNextLevel, type SkillKey } from './survival3d';
+import { createDeepSurvival, grantSkillXp, seasonForDay, tickDeepSurvival, xpForNextLevel, xpToReachLevel, type SkillKey } from './survival3d';
 // loop9-hidecraft: công thức chế tạo từ da/gân/xương thú (pure module).
 import { canCraftHideRecipe, findHideCraftRecipe, HIDE_CRAFT_RECIPES } from './hidecraft3d';
 // S10a: túi đồ sống trong inventory3d.ts — main3d chỉ giữ 1 instance
@@ -385,6 +385,9 @@ import { Debug3D, debugFlags, type DebugHost } from './debug3d';
 // Pillar A1 (phase 2): lén lút + rig số liệu — module thuần
 // (stealth3d.ts); mesh rig + zombie 3 phần + phím [Ctrl] ở dưới.
 import { moveSpeed3d, STEALTH3D } from './stealth3d';
+// Đợt 16 — XP di chuyển sống thật (movexp3d.ts): Lén lút / Chạy
+// nhanh / Bước nhẹ tích lũy theo thời gian di chuyển (xem animate).
+import { freshMoveXp, MOVEXP3D, tickMoveXp } from './movexp3d';
 import {
   ALARM_HOUR_MAX as SLEEP_ALARM_MAX, ALARM_HOUR_MIN as SLEEP_ALARM_MIN,
 } from '../press';
@@ -628,6 +631,48 @@ const ITEMS: Record<string, ItemDef> = {
   book_reloading_3: { id: 'book_reloading_3', name: '📖 Sách Nạp đạn (Nâng cao)', weight: 0.5, kind: 'book', desc: 'Đọc 240 phút: +850 XP Nạp đạn (Lv.5–6)' },
   book_reloading_4: { id: 'book_reloading_4', name: '📖 Sách Nạp đạn (Chuyên gia)', weight: 0.5, kind: 'book', desc: 'Đọc 300 phút: +1100 XP Nạp đạn (Lv.7–8)' },
   book_reloading_5: { id: 'book_reloading_5', name: '📖 Sách Nạp đạn (Bậc thầy)', weight: 0.5, kind: 'book', desc: 'Đọc 360 phút: +650 XP Nạp đạn (Lv.9–10)' },
+  // Đợt 16 — sách 8 kỹ năng tách theo vanilla B41 (xem survival3d.ts):
+  // 5 cấp như 9 kỹ năng cũ, sinh tự động qua SKILLBOOKS.
+  book_carpentry_1: { id: 'book_carpentry_1', name: '📖 Sách Mộc (Sơ cấp)', weight: 0.5, kind: 'book', desc: 'Đọc 120 phút: +350 XP Mộc (Lv.1–2)' },
+  book_carpentry_2: { id: 'book_carpentry_2', name: '📖 Sách Mộc (Trung cấp)', weight: 0.5, kind: 'book', desc: 'Đọc 180 phút: +600 XP Mộc (Lv.3–4)' },
+  book_carpentry_3: { id: 'book_carpentry_3', name: '📖 Sách Mộc (Nâng cao)', weight: 0.5, kind: 'book', desc: 'Đọc 240 phút: +850 XP Mộc (Lv.5–6)' },
+  book_carpentry_4: { id: 'book_carpentry_4', name: '📖 Sách Mộc (Chuyên gia)', weight: 0.5, kind: 'book', desc: 'Đọc 300 phút: +1100 XP Mộc (Lv.7–8)' },
+  book_carpentry_5: { id: 'book_carpentry_5', name: '📖 Sách Mộc (Bậc thầy)', weight: 0.5, kind: 'book', desc: 'Đọc 360 phút: +650 XP Mộc (Lv.9–10)' },
+  book_cooking_1: { id: 'book_cooking_1', name: '📖 Sách Nấu ăn (Sơ cấp)', weight: 0.5, kind: 'book', desc: 'Đọc 120 phút: +350 XP Nấu ăn (Lv.1–2)' },
+  book_cooking_2: { id: 'book_cooking_2', name: '📖 Sách Nấu ăn (Trung cấp)', weight: 0.5, kind: 'book', desc: 'Đọc 180 phút: +600 XP Nấu ăn (Lv.3–4)' },
+  book_cooking_3: { id: 'book_cooking_3', name: '📖 Sách Nấu ăn (Nâng cao)', weight: 0.5, kind: 'book', desc: 'Đọc 240 phút: +850 XP Nấu ăn (Lv.5–6)' },
+  book_cooking_4: { id: 'book_cooking_4', name: '📖 Sách Nấu ăn (Chuyên gia)', weight: 0.5, kind: 'book', desc: 'Đọc 300 phút: +1100 XP Nấu ăn (Lv.7–8)' },
+  book_cooking_5: { id: 'book_cooking_5', name: '📖 Sách Nấu ăn (Bậc thầy)', weight: 0.5, kind: 'book', desc: 'Đọc 360 phút: +650 XP Nấu ăn (Lv.9–10)' },
+  book_farming_1: { id: 'book_farming_1', name: '📖 Sách Nông nghiệp (Sơ cấp)', weight: 0.5, kind: 'book', desc: 'Đọc 120 phút: +350 XP Nông nghiệp (Lv.1–2)' },
+  book_farming_2: { id: 'book_farming_2', name: '📖 Sách Nông nghiệp (Trung cấp)', weight: 0.5, kind: 'book', desc: 'Đọc 180 phút: +600 XP Nông nghiệp (Lv.3–4)' },
+  book_farming_3: { id: 'book_farming_3', name: '📖 Sách Nông nghiệp (Nâng cao)', weight: 0.5, kind: 'book', desc: 'Đọc 240 phút: +850 XP Nông nghiệp (Lv.5–6)' },
+  book_farming_4: { id: 'book_farming_4', name: '📖 Sách Nông nghiệp (Chuyên gia)', weight: 0.5, kind: 'book', desc: 'Đọc 300 phút: +1100 XP Nông nghiệp (Lv.7–8)' },
+  book_farming_5: { id: 'book_farming_5', name: '📖 Sách Nông nghiệp (Bậc thầy)', weight: 0.5, kind: 'book', desc: 'Đọc 360 phút: +650 XP Nông nghiệp (Lv.9–10)' },
+  book_fishing_1: { id: 'book_fishing_1', name: '📖 Sách Câu cá (Sơ cấp)', weight: 0.5, kind: 'book', desc: 'Đọc 120 phút: +350 XP Câu cá (Lv.1–2)' },
+  book_fishing_2: { id: 'book_fishing_2', name: '📖 Sách Câu cá (Trung cấp)', weight: 0.5, kind: 'book', desc: 'Đọc 180 phút: +600 XP Câu cá (Lv.3–4)' },
+  book_fishing_3: { id: 'book_fishing_3', name: '📖 Sách Câu cá (Nâng cao)', weight: 0.5, kind: 'book', desc: 'Đọc 240 phút: +850 XP Câu cá (Lv.5–6)' },
+  book_fishing_4: { id: 'book_fishing_4', name: '📖 Sách Câu cá (Chuyên gia)', weight: 0.5, kind: 'book', desc: 'Đọc 300 phút: +1100 XP Câu cá (Lv.7–8)' },
+  book_fishing_5: { id: 'book_fishing_5', name: '📖 Sách Câu cá (Bậc thầy)', weight: 0.5, kind: 'book', desc: 'Đọc 360 phút: +650 XP Câu cá (Lv.9–10)' },
+  book_firstAid_1: { id: 'book_firstAid_1', name: '📖 Sách Sơ cứu (Sơ cấp)', weight: 0.5, kind: 'book', desc: 'Đọc 120 phút: +350 XP Sơ cứu (Lv.1–2)' },
+  book_firstAid_2: { id: 'book_firstAid_2', name: '📖 Sách Sơ cứu (Trung cấp)', weight: 0.5, kind: 'book', desc: 'Đọc 180 phút: +600 XP Sơ cứu (Lv.3–4)' },
+  book_firstAid_3: { id: 'book_firstAid_3', name: '📖 Sách Sơ cứu (Nâng cao)', weight: 0.5, kind: 'book', desc: 'Đọc 240 phút: +850 XP Sơ cứu (Lv.5–6)' },
+  book_firstAid_4: { id: 'book_firstAid_4', name: '📖 Sách Sơ cứu (Chuyên gia)', weight: 0.5, kind: 'book', desc: 'Đọc 300 phút: +1100 XP Sơ cứu (Lv.7–8)' },
+  book_firstAid_5: { id: 'book_firstAid_5', name: '📖 Sách Sơ cứu (Bậc thầy)', weight: 0.5, kind: 'book', desc: 'Đọc 360 phút: +650 XP Sơ cứu (Lv.9–10)' },
+  book_sneaking_1: { id: 'book_sneaking_1', name: '📖 Sách Lén lút (Sơ cấp)', weight: 0.5, kind: 'book', desc: 'Đọc 120 phút: +350 XP Lén lút (Lv.1–2)' },
+  book_sneaking_2: { id: 'book_sneaking_2', name: '📖 Sách Lén lút (Trung cấp)', weight: 0.5, kind: 'book', desc: 'Đọc 180 phút: +600 XP Lén lút (Lv.3–4)' },
+  book_sneaking_3: { id: 'book_sneaking_3', name: '📖 Sách Lén lút (Nâng cao)', weight: 0.5, kind: 'book', desc: 'Đọc 240 phút: +850 XP Lén lút (Lv.5–6)' },
+  book_sneaking_4: { id: 'book_sneaking_4', name: '📖 Sách Lén lút (Chuyên gia)', weight: 0.5, kind: 'book', desc: 'Đọc 300 phút: +1100 XP Lén lút (Lv.7–8)' },
+  book_sneaking_5: { id: 'book_sneaking_5', name: '📖 Sách Lén lút (Bậc thầy)', weight: 0.5, kind: 'book', desc: 'Đọc 360 phút: +650 XP Lén lút (Lv.9–10)' },
+  book_sprinting_1: { id: 'book_sprinting_1', name: '📖 Sách Chạy nhanh (Sơ cấp)', weight: 0.5, kind: 'book', desc: 'Đọc 120 phút: +350 XP Chạy nhanh (Lv.1–2)' },
+  book_sprinting_2: { id: 'book_sprinting_2', name: '📖 Sách Chạy nhanh (Trung cấp)', weight: 0.5, kind: 'book', desc: 'Đọc 180 phút: +600 XP Chạy nhanh (Lv.3–4)' },
+  book_sprinting_3: { id: 'book_sprinting_3', name: '📖 Sách Chạy nhanh (Nâng cao)', weight: 0.5, kind: 'book', desc: 'Đọc 240 phút: +850 XP Chạy nhanh (Lv.5–6)' },
+  book_sprinting_4: { id: 'book_sprinting_4', name: '📖 Sách Chạy nhanh (Chuyên gia)', weight: 0.5, kind: 'book', desc: 'Đọc 300 phút: +1100 XP Chạy nhanh (Lv.7–8)' },
+  book_sprinting_5: { id: 'book_sprinting_5', name: '📖 Sách Chạy nhanh (Bậc thầy)', weight: 0.5, kind: 'book', desc: 'Đọc 360 phút: +650 XP Chạy nhanh (Lv.9–10)' },
+  book_lightfooted_1: { id: 'book_lightfooted_1', name: '📖 Sách Bước nhẹ (Sơ cấp)', weight: 0.5, kind: 'book', desc: 'Đọc 120 phút: +350 XP Bước nhẹ (Lv.1–2)' },
+  book_lightfooted_2: { id: 'book_lightfooted_2', name: '📖 Sách Bước nhẹ (Trung cấp)', weight: 0.5, kind: 'book', desc: 'Đọc 180 phút: +600 XP Bước nhẹ (Lv.3–4)' },
+  book_lightfooted_3: { id: 'book_lightfooted_3', name: '📖 Sách Bước nhẹ (Nâng cao)', weight: 0.5, kind: 'book', desc: 'Đọc 240 phút: +850 XP Bước nhẹ (Lv.5–6)' },
+  book_lightfooted_4: { id: 'book_lightfooted_4', name: '📖 Sách Bước nhẹ (Chuyên gia)', weight: 0.5, kind: 'book', desc: 'Đọc 300 phút: +1100 XP Bước nhẹ (Lv.7–8)' },
+  book_lightfooted_5: { id: 'book_lightfooted_5', name: '📖 Sách Bước nhẹ (Bậc thầy)', weight: 0.5, kind: 'book', desc: 'Đọc 360 phút: +650 XP Bước nhẹ (Lv.9–10)' },
   // loop2-content: +20 món (28 -> 48). Vũ khí theo vanilla/2D; đồ ăn/thuốc
   // có hiệu ứng thật trong useInventoryItem; vật liệu dùng cho công thức mới.
   katana: { id: 'katana', name: '🗡️ Katana', weight: 1.4, kind: 'weapon', desc: 'Kiếm Nhật sắc bén, sát thương cao (70 DMG)', dmg: 70, range: 3.4, cd: 0.5, melee: true, noise: 6 },
@@ -697,29 +742,51 @@ Object.assign(ITEMS, COOKING_ITEMS);
 // mới đều có bộ đó TRÊN CÙNG kit nghề — xem check_starter3d.mjs.
 const OCCUPATIONS = [
   { id: 'unemployed', name: 'Người dân Hà Nội', pts: 4, desc: 'Cân bằng, thêm 4 điểm chọn đặc điểm.', start: [{ id: 'canned_food', qty: 1 }, { id: 'water_bottle', qty: 1 }, { id: 'bandage', qty: 1 }] },
-  { id: 'firefighter', name: 'Lính cứu hỏa', pts: 0, desc: 'Khởi đầu có Rìu cứu hỏa, +20% cận chiến & +15 Máu.', start: [{ id: 'axe', qty: 1 }, { id: 'bandage', qty: 2 }, { id: 'water_bottle', qty: 1 }] },
+  { id: 'firefighter', name: 'Lính cứu hỏa', pts: 0, desc: 'Khởi đầu có Rìu cứu hỏa, +20% cận chiến & +15 Máu, Cận chiến 1 + Sức mạnh 1 ngay từ đầu.', start: [{ id: 'axe', qty: 1 }, { id: 'bandage', qty: 2 }, { id: 'water_bottle', qty: 1 }] },
   // loop11-starter: súng lục + đạn 9mm giờ nằm trong bộ đồ chung
   // UNIVERSAL_START (mọi nghề đều có), nên kit nghề công an bỏ
   // pistol/ammo9 — giữ bat ×1 như kit police 2D + bandage ×1
   // (để nguyên pistol trong kit nghề sẽ thành 2 khẩu trong túi).
-  { id: 'police', name: 'Công an phường', pts: -2, desc: 'Khởi đầu có Gậy bóng chày (súng lục 9mm nằm trong bộ đồ chung).', start: [{ id: 'bat', qty: 1 }, { id: 'bandage', qty: 1 }] },
-  { id: 'doctor', name: 'Bác sĩ Bạch Mai', pts: 0, desc: 'Băng bó hồi gấp đôi máu, có sẵn Băng gạc & Thuốc.', start: [{ id: 'bandage', qty: 4 }, { id: 'antibiotic', qty: 2 }, { id: 'water_bottle', qty: 1 }] },
+  { id: 'police', name: 'Công an phường', pts: -2, desc: 'Khởi đầu có Gậy bóng chày (súng lục 9mm nằm trong bộ đồ chung), Bắn súng 1 + Nạp đạn 1 ngay từ đầu.', start: [{ id: 'bat', qty: 1 }, { id: 'bandage', qty: 1 }] },
+  { id: 'doctor', name: 'Bác sĩ Bạch Mai', pts: 0, desc: 'Băng bó hồi gấp đôi máu, có sẵn Băng gạc & Thuốc, Sơ cứu lên Lv.3 ngay.', start: [{ id: 'bandage', qty: 4 }, { id: 'antibiotic', qty: 2 }, { id: 'water_bottle', qty: 1 }] },
   // loop11-starter: kit thợ cơ khí gọn lại cho vừa trần khi cộng
   // bộ chung 5,0 kg — bỏ bat (katana chung đã gánh cận chiến),
   // plank 4→2, scrap 3→1: 2,0 + 1,8 + 0,6 = 4,4 kg, tổng nặng
   // nhất 9,4 kg < 10 kg (trần Weak). Kit cũ 9,1 kg + bộ chung
   // 5,0 kg = 14,1 kg sẽ bị addItem chặn mất đồ lúc tạo nhân vật.
-  { id: 'mechanic', name: 'Thợ cơ khí', pts: 0, desc: 'Khởi đầu có Ván gỗ ×2, Can xăng & Phế liệu, lái xe ít tốn xăng.', start: [{ id: 'plank', qty: 2 }, { id: 'fuel', qty: 1 }, { id: 'scrap', qty: 1 }] },
+  { id: 'mechanic', name: 'Thợ cơ khí', pts: 0, desc: 'Khởi đầu có Ván gỗ ×2, Can xăng & Phế liệu, lái xe ít tốn xăng, Cơ khí lên Lv.3 ngay.', start: [{ id: 'plank', qty: 2 }, { id: 'fuel', qty: 1 }, { id: 'scrap', qty: 1 }] },
+  // Đợt 16 — +1 nghề Thợ mộc (9 -> 10): vanilla Carpenter (Mộc 3,
+  // Short Blunt 1 — 3D không tách vũ khí theo loại nên chỉ Mộc 3).
+  // Kit nhẹ (2 ván + 2 đinh = 2,4 kg) cho vừa trần khi cộng bộ chung.
+  { id: 'carpenter', name: 'Thợ mộc', pts: 0, desc: 'Khởi đầu có Ván gỗ & Đinh, Mộc lên Lv.3 ngay.', start: [{ id: 'plank', qty: 2 }, { id: 'nails', qty: 2 }] },
   // loop2-content: +4 nghề (5 -> 9). Nghề mạnh (Lv.2 kỹ năng ngay từ đầu)
   // thì ít điểm chọn trait hơn (nurse pts -1); còn lại pts 0 như vanilla.
-  { id: 'farmer', name: 'Nông dân', pts: 0, desc: 'Khởi đầu có hạt giống & giun, Sinh tồn lên Lv.2 ngay.', start: [{ id: 'seed_cabbage', qty: 2 }, { id: 'seed_carrot', qty: 2 }, { id: 'seed_potato', qty: 1 }, { id: 'worm', qty: 2 }, { id: 'canned_food', qty: 1 }] },
-  { id: 'chef', name: 'Đầu bếp', pts: 0, desc: 'Khởi đầu có đồ ăn chín & gạo, Sinh tồn lên Lv.2 ngay.', start: [{ id: 'cooked_food', qty: 2 }, { id: 'canned_food', qty: 2 }, { id: 'rice', qty: 1 }, { id: 'water_bottle', qty: 1 }] },
-  { id: 'nurse', name: 'Y tá', pts: -1, desc: 'Băng bó hồi 55 Máu (hơn người thường 40), Y tế lên Lv.2 ngay.', start: [{ id: 'bandage', qty: 3 }, { id: 'antibiotic', qty: 1 }, { id: 'painkillers', qty: 1 }, { id: 'water_bottle', qty: 1 }] },
+  { id: 'farmer', name: 'Nông dân', pts: 0, desc: 'Khởi đầu có hạt giống & giun, Nông nghiệp lên Lv.3 ngay.', start: [{ id: 'seed_cabbage', qty: 2 }, { id: 'seed_carrot', qty: 2 }, { id: 'seed_potato', qty: 1 }, { id: 'worm', qty: 2 }, { id: 'canned_food', qty: 1 }] },
+  { id: 'chef', name: 'Đầu bếp', pts: 0, desc: 'Khởi đầu có đồ ăn chín & gạo, Nấu ăn lên Lv.3 ngay.', start: [{ id: 'cooked_food', qty: 2 }, { id: 'canned_food', qty: 2 }, { id: 'rice', qty: 1 }, { id: 'water_bottle', qty: 1 }] },
+  { id: 'nurse', name: 'Y tá', pts: -1, desc: 'Băng bó hồi 55 Máu (hơn người thường 40), Sơ cứu 1 + Bước nhẹ 1 ngay từ đầu.', start: [{ id: 'bandage', qty: 3 }, { id: 'antibiotic', qty: 1 }, { id: 'painkillers', qty: 1 }, { id: 'water_bottle', qty: 1 }] },
   { id: 'electrician', name: 'Thợ điện', pts: 0, desc: 'Cơ khí lên Lv.2 ngay, máy phát tự đặt chạy 80% xăng (thường 55%).', start: [{ id: 'scrap', qty: 3 }, { id: 'tape', qty: 2 }, { id: 'screwdriver', qty: 1 }, { id: 'fuel', qty: 1 }] },
 ];
-// UI đợt 4 — nghề cho Lv.2 kỹ năng ngay từ đầu (dùng chung cho
+// UI đợt 4 — nghề cho cấp kỹ năng ngay từ đầu (dùng chung cho
 // startNewCharacterRun + màn tạo nhân vật hiển thị chi tiết nghề).
-const OCC_START_SKILL: Record<string, SkillKey> = { farmer: 'survival', chef: 'survival', nurse: 'medical', electrician: 'mechanics' };
+// Đợt 16 — bảng nghề→skill theo vanilla B41 (mỗi nghề có thể cho
+// nhiều kỹ năng, cấp trong ngoặc — grant bằng xpToReachLevel):
+// Lính cứu hỏa Axe 1 + Strength 1 → Cận chiến 1 + Sức mạnh 1;
+// Công an Aiming 1 + Reloading 1; Bác sĩ First Aid 3; Thợ cơ khí
+// Mechanics 3; Thợ mộc Carpentry 3; Nông dân Farming 3; Đầu bếp
+// Cooking 3; Y tá First Aid 1 + Lightfooted 1; Thợ điện Electrical
+// 3 + Mechanics 1 → không có kỹ năng Điện riêng nên Cơ khí 2.
+// Người dân không cho kỹ năng nào (đổi lại +4 điểm trait).
+const OCC_START_SKILLS: Record<string, Partial<Record<SkillKey, number>>> = {
+  firefighter: { melee: 1, strength: 1 },
+  police: { aiming: 1, reloading: 1 },
+  doctor: { firstAid: 3 },
+  mechanic: { mechanics: 3 },
+  carpenter: { carpentry: 3 },
+  farmer: { farming: 3 },
+  chef: { cooking: 3 },
+  nurse: { firstAid: 1, lightfooted: 1 },
+  electrician: { mechanics: 2 },
+};
 
 const TRAITS = [
   { id: 'strong', name: 'Khỏe mạnh', cost: -4, desc: 'Sức chứa túi +4 kg, đánh cận chiến mạnh hơn.' },
@@ -2434,6 +2501,9 @@ function updatePlayerRig(dt: number, moving: boolean, sprinting: boolean): void 
 // stealth3d.ts + zombieAi3d.ts). Shift (chạy) hoặc lên xe tự đứng
 // dậy — xem animate. Không lưu save (trạng thái phiên chơi).
 let sneaking = false;
+/** Đợt 16 — tích lũy XP di chuyển theo phiên (không lưu save,
+ *  như trạng thái lén lút); reset khi tạo nhân vật mới. */
+let moveXpState = freshMoveXp();
 /** Bật/tắt lén lút — chỉ khi đang chơi, không lái xe. */
 function toggleSneak(): void {
   if (gamePhase !== 'playing' || drivingVehicle) return;
@@ -4722,6 +4792,19 @@ function effSurvivalLevel(): number {
   return deep.skills.survival.level + (state.traits.includes('outdoorsman') ? 2 : 0);
 }
 
+/** Đợt 16 — cấp Câu cá hiệu dụng: như effSurvivalLevel nhưng theo
+ *  skill Câu cá (farming3d.ts dùng field `survivalLevel` của host,
+ *  giá trị là cấp này — tên field giữ nguyên để khỏi động module). */
+function effFishingLevel(): number {
+  return deep.skills.fishing.level + (state.traits.includes('outdoorsman') ? 2 : 0);
+}
+
+/** Đợt 16 — cấp Nông nghiệp hiệu dụng: như effSurvivalLevel nhưng
+ *  theo skill Nông nghiệp (xem effFishingLevel). */
+function effFarmingLevel(): number {
+  return deep.skills.farming.level + (state.traits.includes('outdoorsman') ? 2 : 0);
+}
+
 const player = { x: 0, z: 0, yaw: 0 };
 // PILLAR A4 — tầng hiện tại của người chơi (0 = mặt đất; y =
 // tầng × 3.2m). Zombie + chó + thú chỉ sống ở tầng trệt, nên mọi
@@ -5821,7 +5904,7 @@ function useInventoryItem(id: string): void {
       const heal = state.occupation === 'doctor' ? 75 : state.occupation === 'nurse' ? 55 : 40;
       state.hp = Math.min(state.maxHp, state.hp + heal);
       state.bleeding = isBleeding(med3d);
-      addXp('medical', 25);
+      addXp('firstAid', 25);
       showToast(`🩹 Đã băng ${WOUND_NAME3D[w.type]} (${BODY_PART_NAME3D[w.part]}) — cầm máu (+${heal} Máu)${hemoSelfTreatmentSpike()}`);
     } else if (id === 'alcohol') {
       // UI đợt 6 — bấm "Dùng" bông cồn trong túi: khử trùng vết chưa
@@ -5830,7 +5913,7 @@ function useInventoryItem(id: string): void {
       const w = disinfectWorstWound(med3d);
       if (!w) { showToast('Không có vết thương nào cần khử trùng — giữ bông cồn lại.'); renderInventoryModal(); syncHud(); return; }
       removeItem(id, 1);
-      addXp('medical', 15);
+      addXp('firstAid', 15);
       showToast(`🧴 Đã khử trùng ${WOUND_NAME3D[w.type]} (${BODY_PART_NAME3D[w.part]}) — lành nhanh ×1,5${hemoSelfTreatmentSpike()}`);
     } else if (id === 'painkillers') {
       // loop2-content: thuốc giảm đau — hồi máu + thể lực, không chữa
@@ -5883,7 +5966,7 @@ function useInventoryItem(id: string): void {
       const heal = Math.floor((state.occupation === 'doctor' ? 75 : state.occupation === 'nurse' ? 55 : 40) / HERBAL3D.bandageHealDivisor);
       state.hp = Math.min(state.maxHp, state.hp + heal);
       state.bleeding = isBleeding(med3d);
-      addXp('medical', HERBAL3D.bandageUseXp);
+      addXp('firstAid', HERBAL3D.bandageUseXp);
       showToast(`🌿 Đã băng thảo dược ${WOUND_NAME3D[w.type]} (${BODY_PART_NAME3D[w.part]}) — cầm máu (+${heal} Máu)${hemoSelfTreatmentSpike()}`);
     } else if (id === 'fever_tea') {
       // Đợt 6-herbal: trà hạ sốt — chữa KHỎI cảm lạnh (stage 'cold'
@@ -5969,7 +6052,9 @@ function useInventoryItem(id: string): void {
       doReadBook(id);
     } else {
       removeItem(id, 1);
-      const ks: SkillKey[] = ['melee', 'aiming', 'crafting', 'medical', 'survival', 'mechanics'];
+      // Đợt 16 — sách thường cho XP ngẫu nhiên đủ 17 kỹ năng
+      // (trước đây chỉ 6 kỹ năng cũ).
+      const ks: SkillKey[] = ['melee', 'aiming', 'crafting', 'medical', 'survival', 'mechanics', 'strength', 'fitness', 'reloading', 'carpentry', 'cooking', 'farming', 'fishing', 'firstAid', 'sneaking', 'sprinting', 'lightfooted'];
       const pick = ks[Math.floor(Math.random() * ks.length)];
       // loop2-content: trait Đọc nhanh +200 XP thay vì +120.
       const amt = state.traits.includes('fast_reader') ? 200 : 120;
@@ -7045,7 +7130,7 @@ function renderHealthModal(): void {
     if (countItem('bandage') <= 0) return showToast('Hết băng gạc!');
     removeItem('bandage', 1);
     const w = bandageWound(med3d, Number(b.getAttribute('data-bandage-wound')));
-    if (w) { state.bleeding = isBleeding(med3d); addXp('medical', 25); showToast(`🩹 Đã băng ${WOUND_NAME3D[w.type]} — cầm máu`); }
+    if (w) { state.bleeding = isBleeding(med3d); addXp('firstAid', 25); showToast(`🩹 Đã băng ${WOUND_NAME3D[w.type]} — cầm máu`); }
     renderHealthModal(); syncHud();
   }));
   body.querySelectorAll('button[data-rebandage-wound]').forEach((b) => b.addEventListener('click', () => {
@@ -7054,7 +7139,7 @@ function renderHealthModal(): void {
     const id = Number(b.getAttribute('data-rebandage-wound'));
     removeBandage(med3d, id);
     const w = bandageWound(med3d, id);
-    if (w) { addXp('medical', 25); showToast('🩹 Đã thay băng bẩn bằng băng sạch'); }
+    if (w) { addXp('firstAid', 25); showToast('🩹 Đã thay băng bẩn bằng băng sạch'); }
     renderHealthModal(); syncHud();
   }));
   // UI đợt 6 — bấm ô bộ phận để lọc vết thương ở đó (bấm lại = về Tất cả).
@@ -7072,7 +7157,7 @@ function renderHealthModal(): void {
     if (countItem('alcohol') <= 0) return showToast('Hết bông cồn!');
     removeItem('alcohol', 1);
     const w = disinfectWound(med3d, Number(b.getAttribute('data-disinfect-wound')));
-    if (w) { addXp('medical', 15); showToast(`🧴 Đã khử trùng ${WOUND_NAME3D[w.type]} (${BODY_PART_NAME3D[w.part]}) — lành nhanh ×1,5${hemoSelfTreatmentSpike()}`); }
+    if (w) { addXp('firstAid', 15); showToast(`🧴 Đã khử trùng ${WOUND_NAME3D[w.type]} (${BODY_PART_NAME3D[w.part]}) — lành nhanh ×1,5${hemoSelfTreatmentSpike()}`); }
     renderHealthModal(); syncHud();
   }));
   document.getElementById('hl-med')?.addEventListener('click', () => { useInventoryItem('antibiotic'); renderHealthModal(); });
@@ -7153,12 +7238,21 @@ const SKILL_DESCS: Record<SkillKey, string> = {
   melee: 'Sát thương cận chiến: vung vũ khí mạnh hơn, đánh trúng nhiều hơn.',
   aiming: 'Độ chính xác khi bắn súng: ngắm vững hơn ở xa.',
   crafting: 'Mở công thức chế tạo cần cấp cao, chế nhanh hơn.',
-  medical: 'Băng bó hồi nhiều máu hơn, dùng thuốc hiệu quả hơn.',
-  survival: 'Câu cá cắn câu nhanh hơn, hái lượm và nông trại tốt hơn.',
+  medical: 'Dùng thuốc/kháng sinh hiệu quả hơn, vết thương lành nhanh hơn.',
+  survival: 'Hái lượm tìm được nhiều hơn, đặt bẫy dính hơn.',
   mechanics: 'Sửa xe, tháo/lắp phụ tùng, vận hành máy phát.',
   strength: 'Sức chứa túi lớn hơn, đánh cận chiến mạnh hơn.',
   fitness: 'Chạy lâu hơn, ít tụt thể lực khi vận động.',
   reloading: 'Nạp đạn nhanh hơn: −5% thời gian nạp mỗi cấp.',
+  // Đợt 16 — 8 kỹ năng tách theo vanilla B41 (xem survival3d.ts).
+  carpentry: 'Đóng ván chắn cửa, dựng tường, chế đồ gỗ cần cấp cao.',
+  cooking: 'Nấu ăn ngon hơn, mở món nấu cần cấp cao.',
+  farming: 'Trồng trọt lớn nhanh hơn, thu hoạch nhiều hơn.',
+  fishing: 'Câu cá cắn câu nhanh hơn, câu được cá to hơn.',
+  firstAid: 'Băng bó hồi nhiều máu hơn, khử trùng nhanh lành hơn.',
+  sneaking: 'Lén lút khó bị zombie phát hiện hơn.',
+  sprinting: 'Chạy nhanh hơn, ít tụt thể lực khi chạy.',
+  lightfooted: 'Bước chân êm hơn, zombie khó nghe thấy hơn.',
 };
 
 function renderSkillsModal(): void {
@@ -7469,9 +7563,9 @@ function renderCraftModal(): void {
     return countItem('fuel') >= 1 || countItem('cloth') >= 1 ? null : 'Thiếu 1 Can xăng hoặc 1 Vải làm mồi';
   };
   const recipes: CraftFilterRow[] = [
-    { id: 'bandage', name: '🩹 Băng gạc sạch (×2)', req: '1 Vải + 1 Nước suối', ok: countItem('cloth') >= 1 && countItem('water_bottle') >= 1, blocker: miss([{ id: 'cloth', qty: 1 }, { id: 'water_bottle', qty: 1 }]), xp: 25, xpSkill: 'medical' },
+    { id: 'bandage', name: '🩹 Băng gạc sạch (×2)', req: '1 Vải + 1 Nước suối', ok: countItem('cloth') >= 1 && countItem('water_bottle') >= 1, blocker: miss([{ id: 'cloth', qty: 1 }, { id: 'water_bottle', qty: 1 }]), xp: 25, xpSkill: 'firstAid' },
     { id: 'molotov', name: '🔥 Chai xăng Molotov (×2)', req: '1 Can xăng + 1 Vải', ok: countItem('fuel') >= 1 && countItem('cloth') >= 1, blocker: miss([{ id: 'fuel', qty: 1 }, { id: 'cloth', qty: 1 }]), xp: 30, xpSkill: 'crafting' },
-    { id: 'wall', name: '🧱 Dựng Tường gỗ 3D trước mặt', req: '2 Ván gỗ', ok: countItem('plank') >= 2, blocker: miss([{ id: 'plank', qty: 2 }]), xp: 35, xpSkill: 'crafting' },
+    { id: 'wall', name: '🧱 Dựng Tường gỗ 3D trước mặt', req: '2 Ván gỗ', ok: countItem('plank') >= 2, blocker: miss([{ id: 'plank', qty: 2 }]), xp: 35, xpSkill: 'carpentry' },
     { id: 'generator', name: '⚡ Đặt Máy phát điện 3D', req: '3 Phế liệu + 1 Can xăng', ok: countItem('scrap') >= 3 && countItem('fuel') >= 1, blocker: miss([{ id: 'scrap', qty: 3 }, { id: 'fuel', qty: 1 }]), xp: 50, xpSkill: 'crafting' },
     // loop2-cooking: lửa trại — 4 ván + 1 can xăng (cháy ~2 giờ) hoặc
     // 1 vải làm mồi (cháy ~1 giờ). Đốt ngoài trời, sưởi ấm + nấu ăn.
@@ -7489,9 +7583,9 @@ function renderCraftModal(): void {
     { id: 'screwdriver', name: '🪛 Tua-vít tự chế', req: '1 Phế liệu + 2 Đinh', ok: countItem('scrap') >= 1 && countItem('nails') >= 2, blocker: miss([{ id: 'scrap', qty: 1 }, { id: 'nails', qty: 2 }]), xp: 25, xpSkill: 'crafting' },
     { id: 'saw', name: '🪚 Cưa tay tự chế', req: '1 Ván gỗ + 2 Phế liệu', ok: countItem('plank') >= 1 && countItem('scrap') >= 2, blocker: miss([{ id: 'plank', qty: 1 }, { id: 'scrap', qty: 2 }]), xp: 30, xpSkill: 'crafting' },
     { id: 'wrench', name: '🔧 Cờ-lê tự chế', req: '2 Phế liệu + 2 Đinh', ok: countItem('scrap') >= 2 && countItem('nails') >= 2, blocker: miss([{ id: 'scrap', qty: 2 }, { id: 'nails', qty: 2 }]), xp: 30, xpSkill: 'crafting' },
-    { id: 'nailboard', name: '📌 Bảng đinh chắn cửa', req: '2 Ván gỗ + 4 Đinh', ok: countItem('plank') >= 2 && countItem('nails') >= 4, blocker: miss([{ id: 'plank', qty: 2 }, { id: 'nails', qty: 4 }]), xp: 35, xpSkill: 'crafting' },
-    { id: 'tape_bandage', name: '🩹 Băng keo y tế', req: '1 Băng keo + 1 Vải', ok: countItem('tape') >= 1 && countItem('cloth') >= 1, blocker: miss([{ id: 'tape', qty: 1 }, { id: 'cloth', qty: 1 }]), xp: 20, xpSkill: 'medical' },
-    { id: 'thread_bandage', name: '🩹 Băng vải khâu (×2)', req: '1 Vải + 1 Chỉ', ok: countItem('cloth') >= 1 && countItem('thread') >= 1, blocker: miss([{ id: 'cloth', qty: 1 }, { id: 'thread', qty: 1 }]), xp: 25, xpSkill: 'medical' },
+    { id: 'nailboard', name: '📌 Bảng đinh chắn cửa', req: '2 Ván gỗ + 4 Đinh', ok: countItem('plank') >= 2 && countItem('nails') >= 4, blocker: miss([{ id: 'plank', qty: 2 }, { id: 'nails', qty: 4 }]), xp: 35, xpSkill: 'carpentry' },
+    { id: 'tape_bandage', name: '🩹 Băng keo y tế', req: '1 Băng keo + 1 Vải', ok: countItem('tape') >= 1 && countItem('cloth') >= 1, blocker: miss([{ id: 'tape', qty: 1 }, { id: 'cloth', qty: 1 }]), xp: 20, xpSkill: 'firstAid' },
+    { id: 'thread_bandage', name: '🩹 Băng vải khâu (×2)', req: '1 Vải + 1 Chỉ', ok: countItem('cloth') >= 1 && countItem('thread') >= 1, blocker: miss([{ id: 'cloth', qty: 1 }, { id: 'thread', qty: 1 }]), xp: 25, xpSkill: 'firstAid' },
     // loop4-forage: bẫy thú — chế xong cầm ra công viên [E] đặt
     // (cần Sinh tồn 1 — ai cũng đủ từ đầu, như 2D bẫy dây/chim).
     // Không có cổng cấp thật trong `ok` nên blocker chỉ tính đồ
@@ -7500,22 +7594,22 @@ function renderCraftModal(): void {
     { id: 'trap_bird', name: '🪤 Bẫy chim', req: '1 Cành cây + 1 Chỉ · Cần Sinh tồn 1', ok: countItem('branch') >= 1 && countItem('thread') >= 1, blocker: miss([{ id: 'branch', qty: 1 }, { id: 'thread', qty: 1 }]), xp: 15, xpSkill: 'survival' },
     // loop6-rainbarrel: thùng hứng nước mưa — vanilla B42 barrel
     // (Mộc 5, 6 ván + 5 đinh + bạt) thu gọn cho 3D: 4 ván + 4 đinh
-    // + 1 vải làm lớp lót, cần Chế tạo 3, +50 XP. Chế xong cầm ra
+    // + 1 vải làm lớp lót, cần Mộc 3, +50 XP. Chế xong cầm ra
     // ngoài trời [E] đặt (chỉ ngoài trời mới hứng được mưa).
     // loop10-feedback: đây chính là bug gốc — đủ đồ mà thiếu cấp
-    // Chế tạo 3 thì nút phải nói "Cần Chế tạo 3 (đang …)", không
+    // Mộc 3 thì nút phải nói "Cần Mộc 3 (đang …)", không
     // được nói "Thiếu đồ".
-    { id: 'rain_barrel', name: '🛢️ Thùng chứa nước mưa', req: '4 Ván gỗ + 4 Đinh + 1 Vải · Cần Chế tạo 3', ok: canCraftRainBarrel(countItem('plank'), countItem('nails'), countItem('cloth'), deep.skills.crafting.level).ok, blocker: rainBarrelBlocker(countItem('plank'), countItem('nails'), countItem('cloth'), deep.skills.crafting.level), xp: 50, xpSkill: 'crafting' },
+    { id: 'rain_barrel', name: '🛢️ Thùng chứa nước mưa', req: '4 Ván gỗ + 4 Đinh + 1 Vải · Cần Mộc 3', ok: canCraftRainBarrel(countItem('plank'), countItem('nails'), countItem('cloth'), deep.skills.carpentry.level).ok, blocker: rainBarrelBlocker(countItem('plank'), countItem('nails'), countItem('cloth'), deep.skills.carpentry.level), xp: 50, xpSkill: 'carpentry' },
     // Đợt 5-preserve: giá phơi + ướp muối thịt/cá — ướp muối trước
     // rồi treo lên giá phơi ngoài nắng (xem preserve3d.ts: thịt/cá
     // tươi KHÔNG phơi thẳng được, bắt buộc ướp muối trước).
-    { id: 'drying_rack', name: '☀️ Giá phơi', req: '4 Ván gỗ + 2 Dây thừng · Cần Chế tạo 1', ok: canCraftDryingRack(countItem('plank'), countItem('rope'), deep.skills.crafting.level).ok, blocker: rackCraftBlocker(countItem('plank'), countItem('rope'), deep.skills.crafting.level), xp: 25, xpSkill: 'crafting' },
-    { id: 'salted_meat', name: '🧂 Ướp muối Thịt tươi', req: '1 Thịt tươi + 1 Muối', ok: countItem('raw_meat') >= 1 && countItem('salt') >= 1, blocker: miss([{ id: 'raw_meat', qty: 1 }, { id: 'salt', qty: 1 }]), xp: 15, xpSkill: 'crafting' },
-    { id: 'salted_fish', name: '🧂 Ướp muối Cá tươi', req: '1 Cá tươi + 1 Muối', ok: countItem('fish') >= 1 && countItem('salt') >= 1, blocker: miss([{ id: 'fish', qty: 1 }, { id: 'salt', qty: 1 }]), xp: 15, xpSkill: 'crafting' },
+    { id: 'drying_rack', name: '☀️ Giá phơi', req: '4 Ván gỗ + 2 Dây thừng · Cần Mộc 1', ok: canCraftDryingRack(countItem('plank'), countItem('rope'), deep.skills.carpentry.level).ok, blocker: rackCraftBlocker(countItem('plank'), countItem('rope'), deep.skills.carpentry.level), xp: 25, xpSkill: 'carpentry' },
+    { id: 'salted_meat', name: '🧂 Ướp muối Thịt tươi', req: '1 Thịt tươi + 1 Muối', ok: countItem('raw_meat') >= 1 && countItem('salt') >= 1, blocker: miss([{ id: 'raw_meat', qty: 1 }, { id: 'salt', qty: 1 }]), xp: 15, xpSkill: 'cooking' },
+    { id: 'salted_fish', name: '🧂 Ướp muối Cá tươi', req: '1 Cá tươi + 1 Muối', ok: countItem('fish') >= 1 && countItem('salt') >= 1, blocker: miss([{ id: 'fish', qty: 1 }, { id: 'salt', qty: 1 }]), xp: 15, xpSkill: 'cooking' },
     // Đợt 5-chicken: chuồng gà — rẻ hơn thùng mưa (6 ván + 6 đinh,
-    // không cần vải, Chế tạo 2) để làm sớm được; chế xong cầm ra
+    // không cần vải, Mộc 2) để làm sớm được; chế xong cầm ra
     // ngoài trời [E] đặt (chỉ ngoài trời mới nuôi gà được).
-    { id: 'chicken_coop', name: '🛖 Chuồng gà', req: '6 Ván gỗ + 6 Đinh · Cần Chế tạo 2', ok: canCraftChickenCoop(countItem('plank'), countItem('nails'), deep.skills.crafting.level).ok, blocker: chickenCoopBlocker(countItem('plank'), countItem('nails'), deep.skills.crafting.level), xp: 40, xpSkill: 'crafting' },
+    { id: 'chicken_coop', name: '🛖 Chuồng gà', req: '6 Ván gỗ + 6 Đinh · Cần Mộc 2', ok: canCraftChickenCoop(countItem('plank'), countItem('nails'), deep.skills.carpentry.level).ok, blocker: chickenCoopBlocker(countItem('plank'), countItem('nails'), deep.skills.carpentry.level), xp: 40, xpSkill: 'carpentry' },
     // Đợt 6-herbal: thuốc thảo dược — chế từ cây hái, cần Y tế 1/2
     // (xem herbal3d.ts); yếu hơn thuốc tây một nửa, trà hạ sốt chỉ
     // chữa cảm lạnh (viêm phổi vẫn cần kháng sinh).
@@ -7525,11 +7619,11 @@ function renderCraftModal(): void {
       blocker: herbalCraftBlocker(r, (x) => countItem(x), deep.skills.medical.level, itemName),
     })),
     // Đợt 6-traps2: bẫy phòng thủ — hố gai rẻ (4 ván + 4 đinh,
-    // Chế tạo 1) để vây căn cứ sớm; hàng rào điện đắt (6 dây +
-    // 4 phế liệu + 1 ắc-quy, Chế tạo 2 + Cơ khí 1) vì giật mạnh
+    // Mộc 1) để vây căn cứ sớm; hàng rào điện đắt (6 dây +
+    // 4 phế liệu + 1 ắc-quy, Mộc 2 + Cơ khí 1) vì giật mạnh
     // + cần điện. Chế xong cầm ra ngoài trời [E] đặt.
-    { id: 'spike_pit', name: '🕳️ Hố gai', req: '4 Ván gỗ + 4 Đinh · Cần Chế tạo 1', ok: canCraftSpikePit(countItem('plank'), countItem('nails'), deep.skills.crafting.level).ok, blocker: spikePitCraftBlocker(countItem('plank'), countItem('nails'), deep.skills.crafting.level), xp: 25, xpSkill: 'crafting' },
-    { id: 'electric_fence', name: '⚡ Hàng rào điện', req: '6 Dây thừng + 4 Phế liệu + 1 Ắc-quy xe · Cần Chế tạo 2 + Cơ khí 1', ok: canCraftElectricFence(countItem('rope'), countItem('scrap'), countItem('car_battery'), deep.skills.crafting.level, deep.skills.mechanics.level).ok, blocker: electricFenceCraftBlocker(countItem('rope'), countItem('scrap'), countItem('car_battery'), deep.skills.crafting.level, deep.skills.mechanics.level), xp: 40, xpSkill: 'crafting' },
+    { id: 'spike_pit', name: '🕳️ Hố gai', req: '4 Ván gỗ + 4 Đinh · Cần Mộc 1', ok: canCraftSpikePit(countItem('plank'), countItem('nails'), deep.skills.carpentry.level).ok, blocker: spikePitCraftBlocker(countItem('plank'), countItem('nails'), deep.skills.carpentry.level), xp: 25, xpSkill: 'carpentry' },
+    { id: 'electric_fence', name: '⚡ Hàng rào điện', req: '6 Dây thừng + 4 Phế liệu + 1 Ắc-quy xe · Cần Mộc 2 + Cơ khí 1', ok: canCraftElectricFence(countItem('rope'), countItem('scrap'), countItem('car_battery'), deep.skills.carpentry.level, deep.skills.mechanics.level).ok, blocker: electricFenceCraftBlocker(countItem('rope'), countItem('scrap'), countItem('car_battery'), deep.skills.carpentry.level, deep.skills.mechanics.level), xp: 40, xpSkill: 'carpentry' },
     // loop9-hidecraft: 7 công thức da/gân/xương (hidecraft3d.ts) —
     // nút sáng khi đủ đồ + đủ cấp Chế tạo, không thì hiện đúng
     // blocker (cấp trước, rồi mới tới đồ thiếu).
@@ -7618,13 +7712,13 @@ function renderCraftModal(): void {
     btn.addEventListener('click', () => {
       const id = btn.getAttribute('data-craft')!;
       if (id === 'bandage' && countItem('cloth') >= 1 && countItem('water_bottle') >= 1) {
-        removeItem('cloth', 1); removeItem('water_bottle', 1); addItem('bandage', 2); addXp('medical', 25); showToast('🩹 Chế tạo +2 Băng gạc!');
+        removeItem('cloth', 1); removeItem('water_bottle', 1); addItem('bandage', 2); addXp('firstAid', 25); showToast('🩹 Chế tạo +2 Băng gạc!');
       } else if (id === 'molotov' && countItem('fuel') >= 1 && countItem('cloth') >= 1) {
         removeItem('fuel', 1); removeItem('cloth', 1); addItem('molotov', 2); craftXp(30); showToast('🔥 Chế tạo +2 Molotov!');
       } else if (id === 'wall' && countItem('plank') >= 2) {
         removeItem('plank', 2);
         fxMgr.placeWall(player.x + Math.sin(player.yaw) * 2.6, player.z + Math.cos(player.yaw) * 2.6, player.yaw);
-        craftXp(35); showToast('🧱 Đã dựng Tường gỗ 3D!'); closeAllModals();
+        carpentryXp(35); showToast('🧱 Đã dựng Tường gỗ 3D!'); closeAllModals();
       } else if (id === 'generator' && countItem('scrap') >= 3 && countItem('fuel') >= 1) {
         removeItem('scrap', 3); removeItem('fuel', 1);
         // loop2-content: thợ điện đặt máy phát chạy 80% xăng (thường 55%).
@@ -7669,16 +7763,16 @@ function renderCraftModal(): void {
       } else if (id === 'nailboard' && countItem('plank') >= 2 && countItem('nails') >= 4) {
         removeItem('plank', 2); removeItem('nails', 4);
         fxMgr.placeWall(player.x + Math.sin(player.yaw) * 2.6, player.z + Math.cos(player.yaw) * 2.6, player.yaw);
-        craftXp(35); showToast('📌 Đã dựng Bảng đinh chắn cửa!'); closeAllModals();
+        carpentryXp(35); showToast('📌 Đã dựng Bảng đinh chắn cửa!'); closeAllModals();
       } else if (id === 'tape_bandage' && countItem('tape') >= 1 && countItem('cloth') >= 1) {
-        removeItem('tape', 1); removeItem('cloth', 1); addItem('bandage', 1); addXp('medical', 20); showToast('🩹 Chế tạo +1 Băng keo y tế!');
+        removeItem('tape', 1); removeItem('cloth', 1); addItem('bandage', 1); addXp('firstAid', 20); showToast('🩹 Chế tạo +1 Băng keo y tế!');
       } else if (id === 'thread_bandage' && countItem('cloth') >= 1 && countItem('thread') >= 1) {
-        removeItem('cloth', 1); removeItem('thread', 1); addItem('bandage', 2); addXp('medical', 25); showToast('🩹 Chế tạo +2 Băng vải khâu!');
+        removeItem('cloth', 1); removeItem('thread', 1); addItem('bandage', 2); addXp('firstAid', 25); showToast('🩹 Chế tạo +2 Băng vải khâu!');
       } else if (id === 'trap_snare' && countItem('branch') >= 2 && countItem('rope') >= 1) {
         removeItem('branch', 2); removeItem('rope', 1); addItem('trap_snare', 1); addXp('survival', 15); showToast('🪤 Chế tạo +1 Bẫy thỏ! Ra công viên [E] đặt bẫy, rồi đặt mồi Giun/Quả dại.');
       } else if (id === 'trap_bird' && countItem('branch') >= 1 && countItem('thread') >= 1) {
         removeItem('branch', 1); removeItem('thread', 1); addItem('trap_bird', 1); addXp('survival', 15); showToast('🪤 Chế tạo +1 Bẫy chim! Ra công viên [E] đặt bẫy, rồi đặt mồi Giun/Quả dại.');
-      } else if (id === 'rain_barrel' && canCraftRainBarrel(countItem('plank'), countItem('nails'), countItem('cloth'), deep.skills.crafting.level).ok) {
+      } else if (id === 'rain_barrel' && canCraftRainBarrel(countItem('plank'), countItem('nails'), countItem('cloth'), deep.skills.carpentry.level).ok) {
         removeItem('plank', RAINBARREL3D.craftPlanks); removeItem('nails', RAINBARREL3D.craftNails); removeItem('cloth', RAINBARREL3D.craftCloth);
         if (!addItem('rain_barrel', 1)) {
           // Túi đầy sau khi đã trừ nguyên liệu: hoàn lại đủ đồ.
@@ -7686,15 +7780,15 @@ function renderCraftModal(): void {
           showToast('⚠️ Túi quá nặng — không cầm nổi thùng! Dọn chỗ rồi chế lại (đã hoàn nguyên liệu).');
           return;
         }
-        craftXp(RAINBARREL3D.craftXp); showToast('🛢️ Chế tạo +1 Thùng chứa nước mưa! Ra ngoài trời [E] đặt thùng — trời mưa sẽ tự đầy (tối đa 100 đơn vị = 10 chai).');
-      } else if (id === 'drying_rack' && canCraftDryingRack(countItem('plank'), countItem('rope'), deep.skills.crafting.level).ok) {
+        carpentryXp(RAINBARREL3D.craftXp); showToast('🛢️ Chế tạo +1 Thùng chứa nước mưa! Ra ngoài trời [E] đặt thùng — trời mưa sẽ tự đầy (tối đa 100 đơn vị = 10 chai).');
+      } else if (id === 'drying_rack' && canCraftDryingRack(countItem('plank'), countItem('rope'), deep.skills.carpentry.level).ok) {
         removeItem('plank', PRESERVE3D.craftPlanks); removeItem('rope', PRESERVE3D.craftRope);
         if (!addItem('drying_rack', 1)) {
           addItem('plank', PRESERVE3D.craftPlanks); addItem('rope', PRESERVE3D.craftRope);
           showToast('⚠️ Túi quá nặng — không cầm nổi giá phơi! Dọn chỗ rồi chế lại (đã hoàn nguyên liệu).');
           return;
         }
-        craftXp(PRESERVE3D.craftXp); showToast('☀️ Chế tạo +1 Giá phơi! Ra ngoài trời [E] đặt giá — treo Thịt/Cá đã muối, rau củ, quả dại hoặc nấm lên phơi nắng.');
+        carpentryXp(PRESERVE3D.craftXp); showToast('☀️ Chế tạo +1 Giá phơi! Ra ngoài trời [E] đặt giá — treo Thịt/Cá đã muối, rau củ, quả dại hoặc nấm lên phơi nắng.');
       } else if (id === 'salted_meat' && countItem('raw_meat') >= 1 && countItem('salt') >= 1) {
         removeItem('raw_meat', 1); removeItem('salt', 1);
         if (!addItem('salted_meat', 1)) {
@@ -7702,7 +7796,7 @@ function renderCraftModal(): void {
           showToast('⚠️ Túi quá nặng — không cầm nổi thịt đã muối! Dọn chỗ rồi ướp lại (đã hoàn nguyên liệu).');
           return;
         }
-        craftXp(PRESERVE3D.saltXp); showToast('🧂 Ướp muối +1 Thịt đã muối! Hạn 4 ngày — treo lên giá phơi [E] để thành thịt khô không hỏng.');
+        addXp('cooking', PRESERVE3D.saltXp); showToast('🧂 Ướp muối +1 Thịt đã muối! Hạn 4 ngày — treo lên giá phơi [E] để thành thịt khô không hỏng.');
       } else if (id === 'salted_fish' && countItem('fish') >= 1 && countItem('salt') >= 1) {
         removeItem('fish', 1); removeItem('salt', 1);
         if (!addItem('salted_fish', 1)) {
@@ -7710,8 +7804,8 @@ function renderCraftModal(): void {
           showToast('⚠️ Túi quá nặng — không cầm nổi cá đã muối! Dọn chỗ rồi ướp lại (đã hoàn nguyên liệu).');
           return;
         }
-        craftXp(PRESERVE3D.saltXp); showToast('🧂 Ướp muối +1 Cá đã muối! Hạn 4 ngày — treo lên giá phơi [E] để thành cá khô không hỏng.');
-      } else if (id === 'chicken_coop' && canCraftChickenCoop(countItem('plank'), countItem('nails'), deep.skills.crafting.level).ok) {
+        addXp('cooking', PRESERVE3D.saltXp); showToast('🧂 Ướp muối +1 Cá đã muối! Hạn 4 ngày — treo lên giá phơi [E] để thành cá khô không hỏng.');
+      } else if (id === 'chicken_coop' && canCraftChickenCoop(countItem('plank'), countItem('nails'), deep.skills.carpentry.level).ok) {
         removeItem('plank', CHICKEN3D.craftPlanks); removeItem('nails', CHICKEN3D.craftNails);
         if (!addItem('chicken_coop', 1)) {
           // Túi đầy sau khi đã trừ nguyên liệu: hoàn lại đủ đồ.
@@ -7719,7 +7813,7 @@ function renderCraftModal(): void {
           showToast('⚠️ Túi quá nặng — không cầm nổi chuồng! Dọn chỗ rồi chế lại (đã hoàn nguyên liệu).');
           return;
         }
-        craftXp(CHICKEN3D.craftXp); showToast('🛖 Chế tạo +1 Chuồng gà! Ra ngoài trời [E] đặt chuồng — gà mái thuần trong 8m sẽ tự vào, cho ăn Gạo + nước để gà đẻ trứng mỗi ngày.');
+        carpentryXp(CHICKEN3D.craftXp); showToast('🛖 Chế tạo +1 Chuồng gà! Ra ngoài trời [E] đặt chuồng — gà mái thuần trong 8m sẽ tự vào, cho ăn Gạo + nước để gà đẻ trứng mỗi ngày.');
       } else if (herbalRecipeById(id) && canCraftHerbalRecipe(herbalRecipeById(id)!, (x) => countItem(x), deep.skills.medical.level).ok) {
         // Đợt 6-herbal: thuốc thảo dược — trừ nguyên liệu theo bảng,
         // cộng XP Y tế (không phải XP Chế tạo), thuốc chữa bệnh tính
@@ -7736,7 +7830,7 @@ function renderCraftModal(): void {
         showToast(recipe.id === 'herbal_poison'
           ? '☠️ Chế tạo +1 Thuốc độc thảo dược! ĐỪNG UỐNG — uống vào +40 ngộ độc!'
           : `🌿 Chế tạo +1 ${ITEMS[recipe.id].name}! Yếu hơn thuốc tây một nửa nhưng làm được từ cây hái.`);
-      } else if (id === 'spike_pit' && canCraftSpikePit(countItem('plank'), countItem('nails'), deep.skills.crafting.level).ok) {
+      } else if (id === 'spike_pit' && canCraftSpikePit(countItem('plank'), countItem('nails'), deep.skills.carpentry.level).ok) {
         removeItem('plank', TRAPS2.pitCraftPlanks); removeItem('nails', TRAPS2.pitCraftNails);
         if (!addItem('spike_pit', 1)) {
           // Túi đầy sau khi đã trừ nguyên liệu: hoàn lại đủ đồ.
@@ -7744,15 +7838,15 @@ function renderCraftModal(): void {
           showToast('⚠️ Túi quá nặng — không cầm nổi hố gai! Dọn chỗ rồi chế lại (đã hoàn nguyên liệu).');
           return;
         }
-        craftXp(TRAPS2.pitCraftXp); showToast('🕳️ Chế tạo +1 Hố gai! Ra ngoài trời [E] đặt hố (tối đa 6 hố) — zombie bước qua mất 15 máu, 25% kẹt chân 1 giờ; hố mòn dần, 5 lần dính thì vỡ.');
-      } else if (id === 'electric_fence' && canCraftElectricFence(countItem('rope'), countItem('scrap'), countItem('car_battery'), deep.skills.crafting.level, deep.skills.mechanics.level).ok) {
+        carpentryXp(TRAPS2.pitCraftXp); showToast('🕳️ Chế tạo +1 Hố gai! Ra ngoài trời [E] đặt hố (tối đa 6 hố) — zombie bước qua mất 15 máu, 25% kẹt chân 1 giờ; hố mòn dần, 5 lần dính thì vỡ.');
+      } else if (id === 'electric_fence' && canCraftElectricFence(countItem('rope'), countItem('scrap'), countItem('car_battery'), deep.skills.carpentry.level, deep.skills.mechanics.level).ok) {
         removeItem('rope', TRAPS2.fenceCraftRope); removeItem('scrap', TRAPS2.fenceCraftScrap); removeItem('car_battery', TRAPS2.fenceCraftBattery);
         if (!addItem('electric_fence', 1)) {
           addItem('rope', TRAPS2.fenceCraftRope); addItem('scrap', TRAPS2.fenceCraftScrap); addItem('car_battery', TRAPS2.fenceCraftBattery);
           showToast('⚠️ Túi quá nặng — không cầm nổi hàng rào điện! Dọn chỗ rồi chế lại (đã hoàn nguyên liệu).');
           return;
         }
-        craftXp(TRAPS2.fenceCraftXp); showToast('⚡ Chế tạo +1 Hàng rào điện! Ra ngoài trời [E] đặt rào — zombie chạm vào mất 25 máu + choáng 3 giây, chỉ giật khi có điện (lưới hoặc máy phát trong 22m).');
+        carpentryXp(TRAPS2.fenceCraftXp); showToast('⚡ Chế tạo +1 Hàng rào điện! Ra ngoài trời [E] đặt rào — zombie chạm vào mất 25 máu + choáng 3 giây, chỉ giật khi có điện (lưới hoặc máy phát trong 22m).');
       } else if (findHideCraftRecipe(id)) {
         // loop9-hidecraft: 7 công thức da/gân/xương (hidecraft3d.ts) —
         // trừ nguyên liệu theo nhóm đã chọn (bao da ưu tiên da hươu
@@ -7802,6 +7896,12 @@ function addXp(key: SkillKey, amt: number): void {
 /** loop2-content: XP chế tạo — trait Khéo tay nhận gấp rưỡi. */
 function craftXp(n: number): void {
   addXp('crafting', Math.round(n * (state.traits.includes('handy') ? 1.5 : 1)));
+}
+
+/** Đợt 16 — XP Mộc: như craftXp nhưng vào Carpentry, KHÔNG nhân
+ *  trait Khéo tay (trait chỉ nói "Chế tạo nhận XP gấp rưỡi"). */
+function carpentryXp(n: number): void {
+  addXp('carpentry', n);
 }
 
 function spawnBlood(x: number, z: number, count = 5): void {
@@ -7921,7 +8021,7 @@ function doBarricade(kind: 'door' | 'window', bIdx: number, cur: number, max: nu
   completeTut(3);
   // XP Mộc (Carpentry): vanilla cho XP Mộc mỗi ván đóng; 3D +10
   // XP/ván (cùng thang: Lv.2 cần 140 XP, chế giáo +40, đuốc +30).
-  addXp('crafting', BARRICADE3D.xpPerPlank);
+  addXp('carpentry', BARRICADE3D.xpPerPlank);
   showToast(kind === 'door'
     ? `🪵 Đã đóng ván chắn cửa (${cur + 1}/${max}) · +${BARRICADE3D.xpPerPlank} XP Mộc`
     : `🪵 Đã đóng ván chắn cửa sổ (${cur + 1}/${max}) · +${BARRICADE3D.xpPerPlank} XP Mộc`);
@@ -9850,11 +9950,11 @@ const fishingHost: FishingInteractHost = {
   fishing: () => fishing,
   setFishing: (f) => { fishing = f; },
   isNearWater: () => isNearWater(),
-  survivalLevel: () => effSurvivalLevel(),
+  survivalLevel: () => effFishingLevel(),
   playerPos: () => ({ x: player.x, z: player.z }),
   addItem: (id, qty) => addItem(id, qty),
   removeItem: (id, qty) => removeItem(id, qty),
-  addSurvivalXp: (n) => addXp('survival', n),
+  addSurvivalXp: (n) => addXp('fishing', n),
   chime: () => playLootChime(),
   toast: (msg) => showToast(msg),
   syncHud: () => syncHud(),
@@ -9873,10 +9973,10 @@ const farmHost: FarmInteractHost = {
   addPlot: (p) => { farmPlots.push(p); },
   plotChanged: () => { farmVersion++; refreshPlotMeshes(); },
   hasTrait: (id) => state.traits.includes(id),
-  survivalLevel: () => effSurvivalLevel(),
+  survivalLevel: () => effFarmingLevel(),
   addItem: (id, qty) => addItem(id, qty),
   removeItem: (id, qty) => removeItem(id, qty),
-  addSurvivalXp: (n) => addXp('survival', n),
+  addSurvivalXp: (n) => addXp('farming', n),
   chime: () => playLootChime(),
   toast: (msg) => showToast(msg),
   persist: () => { syncHud(); saveGame(true); },
@@ -11020,8 +11120,9 @@ function registerCoreSave(): void {
     restore: (data, _ctx: SaveCtx) => {
       Object.assign(state, data.state as object);
       deep = { ...createDeepSurvival(), ...(data.deep as object) };
-      // Đợt 3 — tập thể dục: save cũ chỉ có 6 kỹ năng, kỹ năng mới
-      // (Sức mạnh/Thể lực) thiếu thì lấy mặc định Lv.1 — spread
+      // Đợt 16 — save cũ chỉ có 9 kỹ năng, kỹ năng mới
+      // (Mộc/Nấu ăn/Nông nghiệp/Câu cá/Sơ cứu/Lén lút/Chạy nhanh/
+      // Bước nhẹ) thiếu thì lấy mặc định Lv.1 — spread
       // nông ở trên thay cả object `skills` nên phải merge riêng.
       deep.skills = { ...createDeepSurvival().skills, ...(deep.skills as object) };
       med3d = deserializeMedical3d(data.med3d, state.bleeding);
@@ -12225,10 +12326,13 @@ function showCreateDetail(kind: 'occ' | 'trait', id: string): void {
   if (kind === 'occ') {
     const o = OCCUPATIONS.find((x) => x.id === id);
     if (!o) return;
-    const sk = OCC_START_SKILL[o.id];
+    const sks = OCC_START_SKILLS[o.id];
+    const skText = sks
+      ? Object.entries(sks).map(([k, lv]) => `${SKILLBOOK_SKILL_NAMES[k as SkillKey]} Lv.${lv}`).join(' + ')
+      : '';
     el.innerHTML = `<div class="create-detail-h"><b>${o.name}</b><span class="${o.pts >= 0 ? 'pts-pos' : 'pts-neg'}">${o.pts >= 0 ? '+' + o.pts : o.pts} điểm</span></div>`
       + `<div>${o.desc}</div>`
-      + (sk ? `<div>🎯 Kỹ năng khởi đầu: ${SKILLBOOK_SKILL_NAMES[sk]} Lv.2 ngay từ đầu.</div>` : '')
+      + (skText ? `<div>🎯 Kỹ năng khởi đầu: ${skText} ngay từ đầu.</div>` : '')
       + `<div>🎒 Đồ riêng theo nghề: ${kitItemsText(o.start)}</div>`;
   } else {
     const t = TRAITS.find((x) => x.id === id);
@@ -12352,12 +12456,14 @@ async function startNewCharacterRun(): Promise<void> {
     * (selectedTraits.has('brave') ? 1.15 : 1.0) * (selectedTraits.has('cowardly') ? 0.85 : 1.0);
   state.maxWeight = 12.0 + (selectedTraits.has('strong') ? 4 : 0) - (selectedTraits.has('weak') ? 2 : 0);
   deep = createDeepSurvival();
-  // loop2-content: nghề cho Lv.2 kỹ năng ngay từ đầu (140 XP = 80 + 60×1,
-  // đúng công thức xpForNextLevel(1)) — farmer/chef Sinh tồn, nurse Y tế,
-  // electrician Cơ khí.
-  {
-    const sk = OCC_START_SKILL[occ.id];
-    if (sk) grantSkillXp(deep, sk, 140);
+  // Đợt 16 — reset tích lũy XP di chuyển theo phiên (nhân vật mới
+  // bắt đầu lại từ 0, như trạng thái lén lút).
+  moveXpState = freshMoveXp();
+  // Đợt 16 — nghề cho cấp kỹ năng khởi đầu theo vanilla B41
+  // (OCC_START_SKILLS): grant đúng XP để đạt đúng cấp — vd Mộc 3
+  // = 140 + 200 = 340 XP. Người dân không cho kỹ năng nào.
+  for (const [k, lv] of Object.entries(OCC_START_SKILLS[occ.id] ?? {})) {
+    grantSkillXp(deep, k as SkillKey, xpToReachLevel(lv));
   }
   med3d = freshMedical3d();
   lastKnoxStage = 'none';
@@ -12957,7 +13063,7 @@ function renderCookModal(): void {
         pruneTaintedDishes3D(cookingTainted, ownedDishQty);
         noteTaintedDish3D(cookingTainted, r.makes, worstStage);
       }
-      addXp('survival', r.xp);
+      addXp('cooking', r.xp);
       playLootChime();
       // (Cảnh báo ôi/thiu gộp vào toast thành công — showToast chỉ
       // hiện 1 dòng nên toast riêng trước đó sẽ bị toast này đè mất.)
@@ -13876,6 +13982,17 @@ function animate(): void {
         const [nx, nz] = moveAxisSeparated(player.x, player.z, wx, wz, spd * dt, (tx, tz) => isPlayerBlocked(currentMap!, tx, tz));
         player.x = nx; player.z = nz;
       }
+      // Đợt 16 — XP di chuyển sống thật (movexp3d.ts): lén gần zombie
+      // mà không bị phát hiện → Lén lút; chạy sprint → Chạy nhanh;
+      // đi/lén êm không gây tiếng động → Bước nhẹ. Chỉ tính khi thật
+      // sự di chuyển (mx/mz ≠ 0); zombie gần nhất qua index.
+      if (mx !== 0 || mz !== 0) {
+        const zb = nearestLiveZombieWithin(MOVEXP3D.nearRadiusM);
+        const zbD = zb ? Math.hypot(zb.x - player.x, zb.z - player.z) : Infinity;
+        for (const g of tickMoveXp(moveXpState, dt, { moving: true, sneaking, sprinting, nearestZombieDistM: zbD, night: timeMode === 'night' })) {
+          addXp(g.key, g.amt);
+        }
+      }
       playerGroup.position.set(player.x, floorYNow(), player.z);
       playerGroup.rotation.y = player.yaw;
       // Pillar A1: animation rig đi/chạy/cúi lén/vung vũ khí/giơ súng.
@@ -14496,6 +14613,14 @@ const autotestHost: AutotestHost = {
    *  đi ngủ qua đúng ngữ cảnh sleep dùng (nightmareCtxNow). */
   panic: () => panicSave,
   panicMults: () => ({ melee: combatHost.getMeleeMult(), aim: combatHost.getPanicAimMult() }),
+  /** Đợt 16 — tích lũy XP di chuyển theo phiên (test hook cho autotest
+   *  `skillsplit`): đọc acc để kiểm nối dây animate → tickMoveXp mà
+   *  không cần chờ đủ 1 chunk 10 giây sim — máy chậm/fps thấp thì
+   *  10s sim cần hàng trăm giây tường (dt cap 0,05/frame), còn acc
+   *  tăng 0,05 mỗi frame đủ điều kiện nên vài frame đã chứng minh
+   *  được nối dây; số XP/chunk (+5/+5/+3) đã pin ở
+   *  check_skillsplit3d.mjs qua tickMoveXp thuần. */
+  moveXpAcc: () => ({ sneaking: moveXpState.sneak, sprinting: moveXpState.sprint, lightfooted: moveXpState.light }),
   nightmareChance: () => nightmareChance3D(nightmareCtxNow()),
   /** Đợt 16 — moodstats (test hook): 3 chỉ số cảm xúc thật + hệ số
    *  phạt thật qua các hàm thuần (XP/hồi máu theo Buồn bã, bắn theo

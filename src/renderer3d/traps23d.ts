@@ -138,21 +138,21 @@ export function isZombieHeld(zb: TrapZombie, nowAbsMin: number, nowMs: number): 
 
 // --- Chế tạo [C] -------------------------------------------------------------
 
-export function canCraftSpikePit(planks: number, nails: number, craftingLevel: number): { ok: boolean; reason: string } {
-  if (craftingLevel < TRAPS2.pitCraftLevel) return { ok: false, reason: `Cần Chế tạo ${TRAPS2.pitCraftLevel} (đang ${craftingLevel})` };
+export function canCraftSpikePit(planks: number, nails: number, carpentryLevel: number): { ok: boolean; reason: string } {
+  if (carpentryLevel < TRAPS2.pitCraftLevel) return { ok: false, reason: `Cần Mộc ${TRAPS2.pitCraftLevel} (đang ${carpentryLevel})` };
   if (planks < TRAPS2.pitCraftPlanks) return { ok: false, reason: `Thiếu ${TRAPS2.pitCraftPlanks - planks} Ván gỗ` };
   if (nails < TRAPS2.pitCraftNails) return { ok: false, reason: `Thiếu ${TRAPS2.pitCraftNails - nails} Đinh` };
   return { ok: true, reason: '' };
 }
 
-export function spikePitCraftBlocker(planks: number, nails: number, craftingLevel: number): string {
-  return canCraftSpikePit(planks, nails, craftingLevel).reason || 'Thiếu đồ';
+export function spikePitCraftBlocker(planks: number, nails: number, carpentryLevel: number): string {
+  return canCraftSpikePit(planks, nails, carpentryLevel).reason || 'Thiếu đồ';
 }
 
 export function canCraftElectricFence(
-  rope: number, scrap: number, battery: number, craftingLevel: number, mechanicsLevel: number,
+  rope: number, scrap: number, battery: number, carpentryLevel: number, mechanicsLevel: number,
 ): { ok: boolean; reason: string } {
-  if (craftingLevel < TRAPS2.fenceCraftLevel) return { ok: false, reason: `Cần Chế tạo ${TRAPS2.fenceCraftLevel} (đang ${craftingLevel})` };
+  if (carpentryLevel < TRAPS2.fenceCraftLevel) return { ok: false, reason: `Cần Mộc ${TRAPS2.fenceCraftLevel} (đang ${carpentryLevel})` };
   if (mechanicsLevel < TRAPS2.fenceMechanicsLevel) return { ok: false, reason: `Cần Cơ khí ${TRAPS2.fenceMechanicsLevel} (đang ${mechanicsLevel})` };
   if (rope < TRAPS2.fenceCraftRope) return { ok: false, reason: `Thiếu ${TRAPS2.fenceCraftRope - rope} Dây thừng` };
   if (scrap < TRAPS2.fenceCraftScrap) return { ok: false, reason: `Thiếu ${TRAPS2.fenceCraftScrap - scrap} Phế liệu` };
@@ -161,9 +161,9 @@ export function canCraftElectricFence(
 }
 
 export function electricFenceCraftBlocker(
-  rope: number, scrap: number, battery: number, craftingLevel: number, mechanicsLevel: number,
+  rope: number, scrap: number, battery: number, carpentryLevel: number, mechanicsLevel: number,
 ): string {
-  return canCraftElectricFence(rope, scrap, battery, craftingLevel, mechanicsLevel).reason || 'Thiếu đồ';
+  return canCraftElectricFence(rope, scrap, battery, carpentryLevel, mechanicsLevel).reason || 'Thiếu đồ';
 }
 
 // --- Đặt bẫy -----------------------------------------------------------------

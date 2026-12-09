@@ -65,15 +65,15 @@ export function hideCraftBlocker(
   return null;
 }
 
-/** Blocker thùng mưa (loop6-rainbarrel): cấp Chế tạo trước, rồi
+/** Blocker thùng mưa (loop6-rainbarrel): cấp Mộc trước, rồi
  *  thiếu đồ — số lượng/cấp lấy từ RAINBARREL3D, không hardcode. */
 export function rainBarrelBlocker(
   planks: number,
   nails: number,
   cloth: number,
-  craftingLevel: number,
+  carpentryLevel: number,
 ): string | null {
-  const skill = skillBlocker('Chế tạo', RAINBARREL3D.minCrafting, craftingLevel);
+  const skill = skillBlocker('Mộc', RAINBARREL3D.minCrafting, carpentryLevel);
   if (skill) return skill;
   return missingItemsBlocker(
     [

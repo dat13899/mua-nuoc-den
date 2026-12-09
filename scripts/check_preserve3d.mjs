@@ -70,7 +70,7 @@ check('preserve3d: chỉ import type từ cooking3d (không cycle runtime)',
   pvSrc.includes("import type { SpoilStage, SpoiledEat3D } from './cooking3d'") && !/import \{[^}]*\} from '\.\/cooking3d'/.test(pvSrc), '');
 
 // --- 1. Hằng số cân bằng -----------------------------------------------------
-check('consts: giá 4 ván + 2 dây, Chế tạo 1, +25 XP, 4 ô, tầm 2,8m',
+check('consts: giá 4 ván + 2 dây, Mộc 1, +25 XP, 4 ô, tầm 2,8m',
   m.PRESERVE3D.craftPlanks === 4 && m.PRESERVE3D.craftRope === 2 && m.PRESERVE3D.craftLevel === 1
   && m.PRESERVE3D.craftXp === 25 && m.PRESERVE3D.rackSlots === 4 && m.PRESERVE3D.rackReach === 2.8, JSON.stringify(m.PRESERVE3D));
 check('consts: nắng 06-20, mưa -5%/giờ, phá 03:00 8%/16% trong 30m, ướp +15 XP',
@@ -230,13 +230,13 @@ check('eat: thịt muối thiu +5 và ngộ độc chắc +50',
   check('place: trên đường -> từ chối', !m.canPlaceRackAt3D(0, 0, { ...world, roadEdgeDist: () => 0 }).ok, '');
   check('place: sát giá khác -> từ chối', !m.canPlaceRackAt3D(0, 0, { ...world, rackNear: () => true }).ok, '');
   check('place: sát thùng mưa -> từ chối', !m.canPlaceRackAt3D(0, 0, { ...world, barrelNear: () => true }).ok, '');
-  check('craft: đủ 4 ván + 2 dây + Chế tạo 1 -> ok',
+  check('craft: đủ 4 ván + 2 dây + Mộc 1 -> ok',
     m.canCraftDryingRack(4, 2, 1).ok && m.canCraftDryingRack(9, 9, 5).ok, '');
   check('craft: thiếu cấp -> báo đúng cấp',
-    !m.canCraftDryingRack(4, 2, 0).ok && m.canCraftDryingRack(4, 2, 0).reason.includes('Chế tạo 1'), '');
+    !m.canCraftDryingRack(4, 2, 0).ok && m.canCraftDryingRack(4, 2, 0).reason.includes('Mộc 1'), '');
   check('craft: thiếu ván/dây -> báo đúng món thiếu',
     m.canCraftDryingRack(3, 2, 1).reason.includes('Ván gỗ') && m.canCraftDryingRack(4, 1, 1).reason.includes('Dây thừng'), '');
-  check('craft: blocker trả đúng lý do', m.rackCraftBlocker(0, 0, 0).includes('Chế tạo 1'), '');
+  check('craft: blocker trả đúng lý do', m.rackCraftBlocker(0, 0, 0).includes('Mộc 1'), '');
 }
 
 // --- 9. Nhãn / HUD ------------------------------------------------------------------
@@ -511,10 +511,10 @@ check('wiring: check_clock3d pin preserve sau blackmarket, trước zombiepop',
 check('wiring: check_save3d pin preserve cuối fragment',
   checkSave.includes("'skillbooks', 'market', 'blackmarket', 'preserve'") || checkSave.includes("'market', 'blackmarket', 'preserve'"), '');
 check('wiring: check_prompt3d có drying-rack 86', checkPrompt.includes("['drying-rack', 86]"), '');
-check('wiring: check_content3d pin 162 món', checkContent.includes('162'), '');
+check('wiring: check_content3d pin 202 món', checkContent.includes('202'), '');
 check('wiring: check_autotest3d pin 30 test', checkAutotest.includes('30'), '');
-check('wiring: README 162 món + 38 công thức + mục phơi khô',
-  readme.includes('162 món') && readme.includes('38 công thức') && readme.includes('phơi khô'), '');
+check('wiring: README 202 món + 38 công thức + mục phơi khô',
+  readme.includes('202 món') && readme.includes('38 công thức') && readme.includes('phơi khô'), '');
 
 console.log(`\npreserve3d: ${total - fail}/${total} checks passed, ${fail} failed`);
 if (fail > 0) process.exit(1);

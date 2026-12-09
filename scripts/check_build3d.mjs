@@ -482,7 +482,7 @@ check('newgame3d: prepareWallStoreForLoad exists (freshStart skips snapshot)', /
 // --- Barricade depth wiring ---
 check('main3d: barricading spends 1 plank + 2 nails', /removeItem\('plank', 1\)/.test(mainSrc) && /removeItem\('nails', BARRICADE3D\.nailsPerPlank\)/.test(mainSrc), 'nail cost missing');
 check('main3d: barricading requires a hammer in the bag', /hammer: countItem\('hammer'\) > 0/.test(mainSrc), 'hammer check missing');
-check('main3d: barricading grants +10 XP Mộc (crafting)', /addXp\('crafting', BARRICADE3D\.xpPerPlank\)/.test(mainSrc), 'barricade XP missing');
+check('main3d: barricading grants +10 XP Mộc (carpentry)', /addXp\('carpentry', BARRICADE3D\.xpPerPlank\)/.test(mainSrc), 'barricade XP missing');
 check('main3d: unbarricading returns the plank (nails lost)', (() => {
   // S6a: tryDoorInteract/tryWindowInteract moved to build3d.ts
   // (tryDoorInteract3D / tryWindowInteract3D) — scope to the two

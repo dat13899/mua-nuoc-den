@@ -240,15 +240,15 @@ export function canPlaceRackAt3D(x: number, z: number, world: RackWorld3D): { ok
 }
 
 /** Chế giá phơi [C]: đủ 4 ván + 2 dây + Chế tạo 1. */
-export function canCraftDryingRack(planks: number, rope: number, craftingLevel: number): { ok: boolean; reason: string } {
-  if (craftingLevel < PRESERVE3D.craftLevel) return { ok: false, reason: `Cần Chế tạo ${PRESERVE3D.craftLevel} (đang ${craftingLevel})` };
+export function canCraftDryingRack(planks: number, rope: number, carpentryLevel: number): { ok: boolean; reason: string } {
+  if (carpentryLevel < PRESERVE3D.craftLevel) return { ok: false, reason: `Cần Mộc ${PRESERVE3D.craftLevel} (đang ${carpentryLevel})` };
   if (planks < PRESERVE3D.craftPlanks) return { ok: false, reason: `Thiếu ${PRESERVE3D.craftPlanks - planks} Ván gỗ` };
   if (rope < PRESERVE3D.craftRope) return { ok: false, reason: `Thiếu ${PRESERVE3D.craftRope - rope} Dây thừng` };
   return { ok: true, reason: '' };
 }
 
-export function rackCraftBlocker(planks: number, rope: number, craftingLevel: number): string {
-  return canCraftDryingRack(planks, rope, craftingLevel).reason || 'Thiếu đồ';
+export function rackCraftBlocker(planks: number, rope: number, carpentryLevel: number): string {
+  return canCraftDryingRack(planks, rope, carpentryLevel).reason || 'Thiếu đồ';
 }
 
 // --- Nhãn / HUD ------------------------------------------------------------
