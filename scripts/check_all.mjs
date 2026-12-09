@@ -1536,5 +1536,17 @@ if (coopmodal3d.status !== 0) {
   failed = true;
   console.log(`!! check_coopmodal3d.mjs FAILED (exit ${coopmodal3d.status})`);
 }
+// Lọc nhật ký nhiệm vụ [J] theo trạng thái kiểu Zomboid (UI đợt
+// 13): hàng chip "Tất cả" + 6 trạng thái kèm số lượng trong tab Nhiệm
+// vụ của modal [J]; bấm chip chỉ hiện mục có status đó, chip 0 mục
+// thì hiện dòng báo trống; hàng chip ẩn cùng tab Nhiệm vụ khi sang
+// tab Thông báo. Nhớ theo phiên, không lưu save, không bump v5.
+// Fail-on-old: FAILS on master c0f0d84 (no filterQuestLogEntries).
+console.log('\n=== check_questfilter3d.mjs ===');
+const questfilter3d = spawnSync(process.execPath, ['scripts/check_questfilter3d.mjs'], { stdio: 'inherit' });
+if (questfilter3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_questfilter3d.mjs FAILED (exit ${questfilter3d.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

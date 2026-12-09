@@ -355,7 +355,7 @@ import {
 // UI đợt 4 — nhật ký nhiệm vụ [J] (questlog3d.ts): gom nhiệm vụ radio
 // + điểm hẹn người sống sót + nhiệm vụ chợ Bà Hai + chiến dịch thoát
 // vào 1 modal; chỉ đọc state đã có, không đổi logic nhiệm vụ nào.
-import { buildQuestLogEntries, QUEST_STATUS_CLASS, QUEST_STATUS_LABEL, type QuestLogEntry } from './questlog3d';
+import { buildQuestLogEntries, filterQuestLogEntries, QUEST_FILTER_LABEL, QUEST_FILTER_ORDER, QUEST_STATUS_CLASS, QUEST_STATUS_LABEL, type QuestLogEntry, type QuestLogFilter } from './questlog3d';
 // UI đợt 8 — toast giới hạn số lượng + nhật ký thông báo (toastlog3d.ts):
 // cap 5 toast, phân loại nghiêm trọng, log ~30 mục kèm ngày/giờ game.
 import {
@@ -6739,6 +6739,8 @@ function renderHealthModal(): void {
  *  + tiến độ tính từ state hiện tại). Trạng thái màu như moodles:
  *  xanh đang làm, vàng sắp hết hạn, đỏ quá hạn, xám đã xong/chờ. */
 /** UI đợt 8 — toastlog: tab đang mở trong modal [J] (nhớ qua các lần mở). */
+/** UI đợt 13 — lọc nhật ký [J] theo trạng thái (nhớ theo phiên, không lưu save). */
+let questFilter: QuestLogFilter = 'all';
 let questTab: 'quests' | 'toasts' = 'quests';
 function renderQuestModal(): void {
   const entries: QuestLogEntry[] = buildQuestLogEntries({
@@ -6753,12 +6755,29 @@ function renderQuestModal(): void {
   });
   const icon: Record<QuestLogEntry['kind'], string> = { radio: '📻', survivor: '🤝', market: '🛒', escape: '🚁' };
   const body = document.getElementById('quest-list')!;
+  // UI đợt 13 — lọc nhật ký [J] theo trạng thái: hàng chip "Tất cả"
+  // + 6 trạng thái kèm số lượng (đếm từ danh sách đầy đủ, không phải
+  // danh sách đã lọc); bấm chip thì chỉ hiện mục có status đó.
+  const shown = filterQuestLogEntries(entries, questFilter);
+  const filterEl = document.getElementById('quest-filter')!;
+  filterEl.innerHTML = QUEST_FILTER_ORDER.map((f) => {
+    const n = f === 'all' ? entries.length : entries.filter((e) => e.status === f).length;
+    return `<button class="sm-btn quest-chip${questFilter === f ? ' active' : ''}" data-quest-filter="${f}">${QUEST_FILTER_LABEL[f]} (${n})</button>`;
+  }).join('');
+  filterEl.querySelectorAll('button[data-quest-filter]').forEach((b) => b.addEventListener('click', () => {
+    questFilter = b.getAttribute('data-quest-filter')! as QuestLogFilter;
+    renderQuestModal();
+  }));
   document.getElementById('quest-sub')!.textContent = entries.length === 0
     ? 'Chưa có nhiệm vụ nào.'
-    : `${entries.length} nhiệm vụ · Ngày ${state.day} — quá hạn tô đỏ, sắp hết hạn tô vàng.`;
+    : questFilter === 'all'
+      ? `${entries.length} nhiệm vụ · Ngày ${state.day} — quá hạn tô đỏ, sắp hết hạn tô vàng.`
+      : `${shown.length}/${entries.length} nhiệm vụ · ${QUEST_FILTER_LABEL[questFilter]} · Ngày ${state.day}.`;
   body.innerHTML = entries.length === 0
     ? '<div class="inv-row"><div><b>Chưa có nhiệm vụ nào</b><small>Nghe đài để nhận nhiệm vụ cứu trợ, hoặc chờ chiến dịch thoát kích hoạt ngày 5.</small></div></div>'
-    : entries.map((e) => `<div class="inv-row quest-row"><div><b>${icon[e.kind]} ${e.title}</b><small>${e.giver} · ${e.place}</small><small>${e.task}</small>${e.progress ? `<small>${e.progress}</small>` : ''}<small>${e.deadlineText}</small></div><span class="quest-status ${QUEST_STATUS_CLASS[e.status]}">${QUEST_STATUS_LABEL[e.status]} — ${e.statusText}</span></div>`).join('');
+    : shown.length === 0
+      ? '<div class="inv-row"><div><b>Không có nhiệm vụ nào ở trạng thái này</b><small>Chọn chip "Tất cả" để xem lại toàn bộ nhật ký.</small></div></div>'
+      : shown.map((e) => `<div class="inv-row quest-row"><div><b>${icon[e.kind]} ${e.title}</b><small>${e.giver} · ${e.place}</small><small>${e.task}</small>${e.progress ? `<small>${e.progress}</small>` : ''}<small>${e.deadlineText}</small></div><span class="quest-status ${QUEST_STATUS_CLASS[e.status]}">${QUEST_STATUS_LABEL[e.status]} — ${e.statusText}</span></div>`).join('');
   // UI đợt 8 — toastlog: tab "Thông báo" trong cùng modal [J] (không
   // thêm phím tắt mới): nhật ký ~30 mục gần nhất, mới nhất lên đầu,
   // mỗi mục có timestamp ngày/giờ game + mức độ.
@@ -6768,6 +6787,7 @@ function renderQuestModal(): void {
     ? '<div class="inv-row"><div><b>Chưa có thông báo nào</b><small>Thông báo trong phiên chơi này sẽ hiện ở đây, mới nhất lên đầu.</small></div></div>'
     : [...toastLog].reverse().map((t) => `<div class="inv-row toastlog-row"><div><b>${t.msg}</b><small>${formatToastLogStamp(t.day, t.hour, t.minute)}</small></div><span class="toastlog-level ${TOAST_LEVEL_CLASS[t.level]}">${TOAST_LEVEL_LABEL[t.level]}</span></div>`).join('');
   document.getElementById('quest-list')!.style.display = questTab === 'quests' ? '' : 'none';
+  filterEl.style.display = questTab === 'quests' ? '' : 'none';
   toastBody.style.display = questTab === 'toasts' ? '' : 'none';
   document.getElementById('quest-tab-quests')!.classList.toggle('active', questTab === 'quests');
   document.getElementById('quest-tab-toasts')!.classList.toggle('active', questTab === 'toasts');

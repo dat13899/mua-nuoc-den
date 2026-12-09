@@ -130,8 +130,8 @@ check('autotest: test kiểm Tháo từ [K] trả áo về túi + bảng cập n
 check('check_all: đăng ký check_wornpanel3d sau check_saveio3d',
   checkAll.includes('check_wornpanel3d.mjs')
   && checkAll.indexOf('check_wornpanel3d.mjs') > checkAll.indexOf('check_saveio3d.mjs'), '');
-check('wiring: check_autotest3d pin 82 test (wornpanel là test thứ 76)',
-  checkAutotest.includes('length === 82') && checkAutotest.includes("'wornpanel'"), '');
+check('wiring: check_autotest3d pin 83 test (wornpanel là test thứ 76)',
+  checkAutotest.includes('length === 83') && checkAutotest.includes("'wornpanel'"), '');
 
 console.log(`\nwornpanel3d: ${total - fail}/${total} checks passed, ${fail} failed`);
 if (fail > 0) process.exit(1);
