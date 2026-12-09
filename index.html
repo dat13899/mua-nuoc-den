@@ -138,6 +138,26 @@
     .ctx-item:disabled { opacity: 0.45; cursor: default; }
     .ctx-item:disabled:hover { background: transparent; color: #cfd2c8; }
 
+    /* UI đợt 4 — nhật ký nhiệm vụ kiểu Zomboid: mỗi nhiệm vụ 1 hàng
+       (tiêu đề + người giao/địa điểm + yêu cầu + tiến độ + hạn),
+       nhãn trạng thái bên phải màu theo mức như moodles: xanh đang
+       làm, vàng sắp hết hạn, đỏ quá hạn, xám đã xong/chờ/thông tin. */
+    .quest-row { align-items: flex-start; }
+    .quest-row small { display: block; }
+    .quest-status { flex-shrink: 0; font-size: 11px; font-weight: 700; white-space: nowrap; padding: 3px 8px; border-radius: 3px; border: 1px solid rgba(255,255,255,0.16); }
+    .quest-active { color: #7ef2a6; }
+    .quest-soon { color: #f7d37a; }
+    .quest-overdue { color: #ff8a80; }
+    .quest-done { color: #9aa39a; }
+    .quest-waiting { color: #7fb8e8; }
+    .quest-info { color: #9aa39a; }
+    /* Mobile hẹp: pill trạng thái xuống dòng dưới nội dung để tiêu đề
+       + yêu cầu được đủ chiều rộng, không bóp thành 3 dòng. */
+    @media (max-width: 640px) {
+      .quest-row { flex-direction: column; }
+      .quest-row .quest-status { margin-top: 6px; align-self: flex-start; }
+    }
+
     /* Bottom Action Bar (exact 2D panels: Túi, Sức khỏe, Kỹ năng, Chế tạo, Bản đồ, Lưu) */
     #hud-bot {
       position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%);
@@ -495,9 +515,12 @@
        vùng cảm ứng lên 140px để joystick + cụm nút cảm ứng phải nằm hẳn
        trên hàng nút. Chỉ dời vùng nghỉ — hành vi joystick lúc kéo không
        đổi. Rule này PHẢI đứng sau rule gốc #mobile-touch (cùng
-       specificity, rule sau thắng). */
+       specificity, rule sau thắng).
+       UI đợt 4 — thêm nút "Nhiệm vụ [J]" (nút thứ 10) nên lưới mobile
+       thành 3 cột × 4 hàng (10 nút × 34px + gap + padding ≈ 162px) +
+       bottom 10px → mép trên cách đáy ~172px: nâng đáy lên 180px. */
     @media (max-width: 640px) {
-      #mobile-touch { padding-bottom: 140px; }
+      #mobile-touch { padding-bottom: 180px; }
     }
 
     /* Debug panel (?debug=1 only — built by main3d.ts, never in normal play) */
@@ -668,13 +691,14 @@
         <button class="hud-btn" id="btn-skills">📊 Kỹ năng [K]</button>
         <button class="hud-btn" id="btn-craft">🔨 Chế tạo [C]</button>
         <button class="hud-btn" id="btn-map">🗺️ Bản đồ [M]</button>
+        <button class="hud-btn" id="btn-quest">📋 Nhiệm vụ [J]</button>
         <button class="hud-btn" id="btn-marks">📍 Đánh dấu</button>
         <button class="hud-btn" id="btn-radio">📻 Radio</button>
         <button class="hud-btn" id="btn-flash">🔦 Đèn pin [F]</button>
         <button class="hud-btn" id="btn-pause">⏸ Menu [Esc]</button>
       </div>
       <div class="panel hint-line">
-        <kbd>WASD</kbd> Đi · <kbd>Shift</kbd> Chạy · <kbd>Click</kbd> Đánh/Bắn · <kbd>Space</kbd> Xô · <kbd>E</kbd> Cửa/Tủ · <kbd>B</kbd> Đóng ván · <kbd>V</kbd> Lên xe · <kbd>Ctrl</kbd> Lén lút · <kbd>Chuột phải</kbd> Xoay 360°
+        <kbd>WASD</kbd> Đi · <kbd>Shift</kbd> Chạy · <kbd>Click</kbd> Đánh/Bắn · <kbd>Space</kbd> Xô · <kbd>E</kbd> Cửa/Tủ · <kbd>B</kbd> Đóng ván · <kbd>V</kbd> Lên xe · <kbd>Ctrl</kbd> Lén lút · <kbd>J</kbd> Nhiệm vụ · <kbd>Chuột phải</kbd> Xoay 360°
       </div>
     </div>
   </div>
@@ -907,6 +931,16 @@
       <h3><span>📍 Marker của bạn</span><button class="sm-btn" data-close="modal-marklist">Đóng [Esc]</button></h3>
       <div class="modal-sub" id="marklist-sub">Quận hiện tại lên trước — 🎯 chọn đích la bàn, ✏️ sửa, 🗑️ xóa.</div>
       <div id="marklist-body"></div>
+    </div>
+  </div>
+
+  <!-- UI đợt 4 — nhật ký nhiệm vụ [J]: gom nhiệm vụ radio + điểm hẹn
+       người sống sót + nhiệm vụ chợ Bà Hai + chiến dịch thoát. -->
+  <div class="modal-backdrop" id="modal-quest">
+    <div class="modal-card" style="max-width:560px;">
+      <h3><span>📋 Nhật ký nhiệm vụ</span><button class="sm-btn" data-close="modal-quest">Đóng [J]</button></h3>
+      <div class="modal-sub" id="quest-sub"></div>
+      <div id="quest-list"></div>
     </div>
   </div>
 

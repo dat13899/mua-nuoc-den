@@ -267,6 +267,10 @@ import {
 // loop-autotest: bộ tự kiểm trong game (?debug=1&autotest=...) — chỉ
 // lấy helper thuần (tên test, tính mốc phát sóng, format dòng kết quả);
 // phần lái game nằm trong chính file này (cần hàm nội bộ).
+// UI đợt 4 — nhật ký nhiệm vụ [J] (questlog3d.ts): gom nhiệm vụ radio
+// + điểm hẹn người sống sót + nhiệm vụ chợ Bà Hai + chiến dịch thoát
+// vào 1 modal; chỉ đọc state đã có, không đổi logic nhiệm vụ nào.
+import { buildQuestLogEntries, QUEST_STATUS_CLASS, QUEST_STATUS_LABEL, type QuestLogEntry } from './questlog3d';
 import { Autotest3D, minutesToNextBroadcastSlot, type AutotestHost } from './autotest3d';
 import { Debug3D, debugFlags, type DebugHost } from './debug3d';
 // Pillar A1 (phase 2): lén lút + rig số liệu — module thuần
@@ -965,6 +969,8 @@ const modalCoop = document.getElementById('modal-coop')!;
 // đang serve thiếu — xem fuel-dot pattern.)
 const modalMark = document.getElementById('modal-mark')!;
 const modalMarkList = document.getElementById('modal-marklist')!;
+// UI đợt 4 — nhật ký nhiệm vụ [J] (modal-quest trong index.html).
+const modalQuest = document.getElementById('modal-quest')!;
 const modalSleep = document.getElementById('modal-sleep')!;
 const modalPause = document.getElementById('modal-pause')!;
 const modalGameOver = document.getElementById('modal-gameover')!;
@@ -3946,7 +3952,7 @@ function discardBadSave(): boolean {
 }
 
 // --- Modal Management -------------------------------------------------------
-const ALL_MODALS = [modalInv, modalLoot, modalVehicle, modalHealth, modalSkills, modalCraft, modalCook, modalExercise, modalRadio, modalBarter, modalTrader, modalDog, modalCat, modalChicken, modalCoop, modalMark, modalMarkList, modalSleep, modalPause, modalGameOver, modalWin];
+const ALL_MODALS = [modalInv, modalLoot, modalVehicle, modalHealth, modalSkills, modalCraft, modalCook, modalExercise, modalRadio, modalBarter, modalTrader, modalDog, modalCat, modalChicken, modalCoop, modalMark, modalMarkList, modalQuest, modalSleep, modalPause, modalGameOver, modalWin];
 function closeAllModals(): void {
   // Đợt 3 — exercise: modalExercise có thể null khi JS mới hơn HTML
   // (deploy lệch cache / autotest intercept chạy dist worktree trên
@@ -5129,6 +5135,30 @@ function renderHealthModal(): void {
   });
 }
 
+/** UI đợt 4 — nhật ký nhiệm vụ [J]: render lại mỗi lần mở (deadline
+ *  + tiến độ tính từ state hiện tại). Trạng thái màu như moodles:
+ *  xanh đang làm, vàng sắp hết hạn, đỏ quá hạn, xám đã xong/chờ. */
+function renderQuestModal(): void {
+  const entries: QuestLogEntry[] = buildQuestLogEntries({
+    day: state.day,
+    hour: Math.floor(state.gameMinutes / 60),
+    radio: quest,
+    survivor: survivor,
+    market: market,
+    escape: escape,
+    itemName: (id) => ITEMS[id]?.name ?? id,
+    countItem: (id) => countItem(id),
+  });
+  const icon: Record<QuestLogEntry['kind'], string> = { radio: '📻', survivor: '🤝', market: '🛒', escape: '🚁' };
+  const body = document.getElementById('quest-list')!;
+  document.getElementById('quest-sub')!.textContent = entries.length === 0
+    ? 'Chưa có nhiệm vụ nào.'
+    : `${entries.length} nhiệm vụ · Ngày ${state.day} — quá hạn tô đỏ, sắp hết hạn tô vàng.`;
+  body.innerHTML = entries.length === 0
+    ? '<div class="inv-row"><div><b>Chưa có nhiệm vụ nào</b><small>Nghe đài để nhận nhiệm vụ cứu trợ, hoặc chờ chiến dịch thoát kích hoạt ngày 5.</small></div></div>'
+    : entries.map((e) => `<div class="inv-row quest-row"><div><b>${icon[e.kind]} ${e.title}</b><small>${e.giver} · ${e.place}</small><small>${e.task}</small>${e.progress ? `<small>${e.progress}</small>` : ''}<small>${e.deadlineText}</small></div><span class="quest-status ${QUEST_STATUS_CLASS[e.status]}">${QUEST_STATUS_LABEL[e.status]} — ${e.statusText}</span></div>`).join('');
+}
+function openQuestModal(): void { toggleModal(modalQuest, renderQuestModal); }
 function renderSkillsModal(): void {
   document.getElementById('skills-sub')!.textContent = `${state.charName} · Mệt mỏi: ${Math.round(deep.fatigue)}% · Huyết thanh Knox-26: ${deep.serum}/3`;
   document.getElementById('skills-list')!.innerHTML = (Object.keys(deep.skills) as SkillKey[]).map((k) => {
@@ -9959,6 +9989,7 @@ document.getElementById('btn-map')!.addEventListener('click', () => toggleMapOve
 if (hudCompass) hudCompass.addEventListener('click', () => cycleMarkTarget());
 document.getElementById('btn-marks')?.addEventListener('click', () => { renderMarkListModal(); toggleModal(modalMarkList); });
 document.getElementById('btn-radio')!.addEventListener('click', () => toggleModal(modalRadio, renderRadioModal));
+document.getElementById('btn-quest')!.addEventListener('click', () => openQuestModal());
 // loop5-trader: nút Đổi trong modal thương nhân (gắn 1 lần; trạng thái
 // giỏ đọc tại lúc bấm, nút tự disable khi chưa ngang giá).
 document.getElementById('trader-do')!.addEventListener('click', () => executeTraderTrade());
@@ -10218,6 +10249,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyH') { toggleModal(modalHealth, renderHealthModal); return; }
   if (e.code === 'KeyK') { toggleModal(modalSkills, renderSkillsModal); return; }
   if (e.code === 'KeyC') { toggleModal(modalCraft, renderCraftModal); return; }
+  if (e.code === 'KeyJ') { openQuestModal(); return; }
   if (anyModalOpen()) return;
   if (e.code === 'KeyE') tryInteractE();
   // PILLAR A4: PgUp/PgDn đổi tầng khi đứng ở cầu thang.
@@ -11379,6 +11411,15 @@ const autotestHost: AutotestHost = {
   modalHealth,
   /** UI đợt 1 — health panel: mở [H] qua đúng render thật. */
   openHealthModal: () => toggleModal(modalHealth, renderHealthModal),
+  /** UI đợt 4 — nhật ký nhiệm vụ [J] (questlog3d, test hook): modal +
+   *  mở modal qua đúng render thật + setter 4 state để autotest
+   *  `questlog` đặt kịch bản xác định (ngày 10 thứ 7, chợ mở). */
+  modalQuest,
+  openQuestModal: () => toggleModal(modalQuest, renderQuestModal),
+  setQuestState: (s) => { quest = s; },
+  setEscapeState: (s) => { escape = s; },
+  setSurvivorState: (s) => { survivor = s; },
+  setMarketState: (s) => { market = s; },
   modalTrader,
   get mapMarks() { return mapMarks; },
   get targetMarkId() { return targetMarkId; },
