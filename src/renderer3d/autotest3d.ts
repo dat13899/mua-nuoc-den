@@ -152,6 +152,7 @@ export const AUTOTEST_NAMES = [
   'graphics',
   'wornpanel',
   'dragqty',
+  'mixer',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -3001,6 +3002,91 @@ export class Autotest3D {
     if (!(await waitFor(() => st().musicAudible && st().ambientAudible, 5000))) return fail(`khôi phục mặc định mà nhạc/ambient không audible lại: ${JSON.stringify(st())}`);
     h.closeAllModals();
     return atOk('vào game engine nhạc/ambient chạy; mưa 0,12 / quang gió 0,03; zombie 5m rên > 0, xóa về 0; tắt nhạc/ambient trong Cài đặt thì dừng + lưu; mute chung thì im nhưng engine vẫn chạy; khôi phục mặc định bật lại');
+  }
+
+  /** UI đợt 12 — mixer: thanh trượt riêng cho nhạc nền + ambient
+   *  trong Cài đặt (kiểm bằng gain hiệu dụng trong state, headless
+   *  không nghe được bằng tai). Mặc định 100 = đúng mức cũ (nhạc
+   *  0,06, ambient 1); nhạc 50 -> gain thật 0,03; ambient 0 -> gain
+   *  0 dù checkbox vẫn bật; nhạc 0 -> im nhưng engine vẫn chạy;
+   *  hàng trượt mờ đi khi checkbox tương ứng tắt; khôi phục mặc
+   *  định -> cả hai về 100 + gain về đúng mức cũ. */
+  async autotestMixer(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const fail = (msg: string): AutotestOutcome => { h.closeAllModals(); return atFail(msg); };
+    const st = () => h.ambience();
+    const stored = (): Record<string, unknown> => {
+      try { return JSON.parse(localStorage.getItem('hanoi_2026_3d_settings_v1') ?? '{}') as Record<string, unknown>; } catch { return {}; }
+    };
+    const setCheck = (id: string, v: boolean): void => {
+      const el = document.getElementById(id) as HTMLInputElement;
+      el.checked = v;
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    const setRange = (id: string, v: number): void => {
+      const el = document.getElementById(id) as HTMLInputElement;
+      el.value = String(v);
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    const waitFor = async (cond: () => boolean, ms: number): Promise<boolean> => {
+      const t0 = performance.now();
+      while (!cond() && performance.now() - t0 < ms) await this.autotestSleep(200);
+      return cond();
+    };
+    const rowOpacity = (id: string): string => (document.getElementById(id) as HTMLElement).style.opacity;
+    await this.autotestFreshStart();
+    if (h.gamePhase !== 'playing') return fail('fresh start mà không vào chơi được');
+    // 1) Về mặc định trước (localStorage có thể còn mức cũ từ test
+    // trước / phiên tay): mở Cài đặt từ pause rồi Khôi phục.
+    document.getElementById('btn-pause')!.click();
+    await this.autotestFrames(2);
+    document.getElementById('pause-settings')!.click();
+    await this.autotestFrames(2);
+    if (document.getElementById('modal-settings')!.style.display !== 'flex') return fail('mở Cài đặt từ pause không được');
+    document.getElementById('settings-reset')!.click();
+    await this.autotestFrames(2);
+    // 2) Engine chạy + mặc định 100: gain đúng mức cũ.
+    if (!(await waitFor(() => st().musicRunning && st().ambientRunning, 30000))) return fail(`vào game mà engine chưa chạy: ${JSON.stringify(st())}`);
+    if (Math.abs(st().musicGain - 0.06) > 0.001) return fail(`mặc định mà gain nhạc sai: ${st().musicGain} (mong 0,06)`);
+    if (Math.abs(st().ambientGain - 1) > 0.001) return fail(`mặc định mà gain ambient sai: ${st().ambientGain} (mong 1)`);
+    // 3) 2 thanh trượt có mặt, đúng 100% + nhãn % đúng.
+    const musicVol = document.getElementById('set-music-volume') as HTMLInputElement;
+    const ambVol = document.getElementById('set-ambient-volume') as HTMLInputElement;
+    if (musicVol.value !== '100' || ambVol.value !== '100') return fail(`mặc định mà thanh trượt lệch: nhạc ${musicVol.value}, ambient ${ambVol.value}`);
+    if (document.getElementById('set-music-volume-val')!.textContent !== '100%'
+      || document.getElementById('set-ambient-volume-val')!.textContent !== '100%') return fail('nhãn % thanh trượt mixer lệch mặc định');
+    // 4) Nhạc 50 -> gain thật 0,03 + lưu localStorage, vẫn audible.
+    setRange('set-music-volume', 50);
+    if (Math.abs(st().musicGain - 0.03) > 0.001) return fail(`nhạc 50 mà gain thật sai: ${st().musicGain} (mong 0,03)`);
+    if (stored().musicVolume !== 50) return fail(`nhạc 50 mà không lưu localStorage: ${JSON.stringify(stored())}`);
+    if (!st().musicAudible) return fail('nhạc 50 mà musicAudible false');
+    // 5) Ambient 0 -> gain 0 dù checkbox vẫn bật + lưu, không audible.
+    setRange('set-ambient-volume', 0);
+    if (st().ambientGain !== 0) return fail(`ambient 0 mà gain vẫn > 0: ${st().ambientGain}`);
+    if (stored().ambientVolume !== 0) return fail(`ambient 0 mà không lưu localStorage: ${JSON.stringify(stored())}`);
+    if (st().ambientAudible) return fail('ambient 0 mà ambientAudible vẫn true');
+    // 6) Nhạc 0 -> gain 0, im nhưng engine vẫn chạy (như mute chung).
+    setRange('set-music-volume', 0);
+    if (st().musicGain !== 0) return fail(`nhạc 0 mà gain vẫn > 0: ${st().musicGain}`);
+    if (st().musicAudible) return fail('nhạc 0 mà musicAudible vẫn true');
+    if (!st().musicRunning) return fail('nhạc 0 mà engine dừng hẳn (mong vẫn chạy, chỉ im)');
+    // 7) Hàng trượt mờ đi khi checkbox tắt, rõ lại khi bật.
+    setCheck('set-music-on', false);
+    if (rowOpacity('set-music-volume-row') !== '0.45') return fail(`tắt nhạc mà hàng trượt không mờ: opacity "${rowOpacity('set-music-volume-row')}"`);
+    setCheck('set-ambient-on', false);
+    if (rowOpacity('set-ambient-volume-row') !== '0.45') return fail(`tắt ambient mà hàng trượt không mờ: opacity "${rowOpacity('set-ambient-volume-row')}"`);
+    setCheck('set-music-on', true);
+    setCheck('set-ambient-on', true);
+    if (rowOpacity('set-music-volume-row') !== '' || rowOpacity('set-ambient-volume-row') !== '') return fail('bật lại mà hàng trượt vẫn mờ');
+    // 8) Khôi phục mặc định -> cả hai về 100 + gain về đúng mức cũ.
+    document.getElementById('settings-reset')!.click();
+    await this.autotestFrames(2);
+    const d = stored();
+    if (d.musicVolume !== 100 || d.ambientVolume !== 100) return fail(`khôi phục mặc định mà localStorage lệch: ${JSON.stringify(d)}`);
+    if (!(await waitFor(() => Math.abs(st().musicGain - 0.06) < 0.001 && Math.abs(st().ambientGain - 1) < 0.001, 5000))) return fail(`khôi phục mặc định mà gain lệch: ${JSON.stringify(st())}`);
+    if (!st().musicAudible || !st().ambientAudible) return fail(`khôi phục mặc định mà nhạc/ambient không audible lại: ${JSON.stringify(st())}`);
+    h.closeAllModals();
+    return atOk('mặc định nhạc 0,06 / ambient 1; nhạc 50 -> gain 0,03 + lưu; ambient 0 -> gain 0 dù checkbox bật + lưu; nhạc 0 -> im nhưng engine vẫn chạy; tắt checkbox thì hàng trượt mờ 0.45; khôi phục mặc định về 100 + gain cũ');
   }
 
   /** UI đợt 2 — đồng hồ HUD chuẩn Zomboid: thứ + ngày/tháng dương
@@ -7486,6 +7572,7 @@ export class Autotest3D {
     graphics: () => this.autotestGraphics(),
     wornpanel: () => this.autotestWornpanel(),
     dragqty: () => this.autotestDragqty(),
+    mixer: () => this.autotestMixer(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);

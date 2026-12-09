@@ -1460,6 +1460,7 @@ const graphics3d = spawnSync(process.execPath, ['scripts/check_graphics3d.mjs'],
 if (graphics3d.status !== 0) {
   failed = true;
   console.log(`!! check_graphics3d.mjs FAILED (exit ${graphics3d.status})`);
+}
 // UI đợt 11 — bảng "Đồ đang mặc" trong panel nhân vật [K] (4 slot,
 // tên + độ bền + nút Tháo/Vá gọi đúng hàm đã có; không đổi logic
 // quần áo, không bump save v5).
@@ -1470,6 +1471,16 @@ if (wornpanel3d.status !== 0) {
   failed = true;
   console.log(`!! check_wornpanel3d.mjs FAILED (exit ${wornpanel3d.status})`);
 }
+// Mixer âm thanh kiểu Zomboid (UI đợt 12): thanh trượt riêng cho
+// nhạc nền (0,06 × musicVolume) + ambient (mưa/gió/rên nhân chung
+// qua gain node ambient) trong Cài đặt, áp ngay + lưu GameSettings,
+// không động save game; hàng trượt mờ 0,45 khi checkbox tắt.
+// Fail-on-old: FAILS on master 870c62d (no musicVolume).
+console.log('\n=== check_mixer3d.mjs ===');
+const mixer3d = spawnSync(process.execPath, ['scripts/check_mixer3d.mjs'], { stdio: 'inherit' });
+if (mixer3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_mixer3d.mjs FAILED (exit ${mixer3d.status})`);
 }
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

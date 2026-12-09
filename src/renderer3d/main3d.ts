@@ -242,7 +242,7 @@ import {
   type DragDropAction, type DragPane, type DragSource,
 } from './dragdrop3d';
 import { Coop3DManager, initMobileTouch3D } from './mobileAndCoop3d';
-import { ambienceState, playBark, playCluck, playGunshot, playHitThud, playHurt, playLootChime, playMeleeSwing, playMeow, setAmbientEnabled, setMusicEnabled, setSfxMuted, setSfxVolume, tickAmbience } from './sfx3d';
+import { ambienceState, playBark, playCluck, playGunshot, playHitThud, playHurt, playLootChime, playMeleeSwing, playMeow, setAmbientEnabled, setAmbientVolume, setMusicEnabled, setMusicVolume, setSfxMuted, setSfxVolume, tickAmbience } from './sfx3d';
 import { AMBIENCE3D } from './ambience3d';
 import { NOISE_RADIUS_3D, ZAI, ZombieAi3D, segmentCrossesBlocked, type AiEvent, type AiWorld } from './zombieAi3d';
 import { createSpatialIndex, type SpatialIndex } from './spatial3d';
@@ -1511,6 +1511,11 @@ function applySettings(): void {
   // chung nên mute/volume chung tắt là cả hai im theo).
   setMusicEnabled(settings.musicOn);
   setAmbientEnabled(settings.ambientOn);
+  // UI đợt 12 — mixer: âm lượng riêng nhạc/ambient (mặc định 100 =
+  // đúng mức cũ; nhạc 50% thì gain thật 0,03, ambient 0% thì im dù
+  // checkbox vẫn bật).
+  setMusicVolume(settings.musicVolume / 100);
+  setAmbientVolume(settings.ambientVolume / 100);
   applyGraphicsQuality();
   const fpsLine = document.getElementById('hud-fps-line')!;
   if (fpsLine) fpsLine.style.display = settings.showFps ? '' : 'none';
@@ -1696,6 +1701,15 @@ function renderSettingsModal(): void {
   // UI đợt 9 — nhạc nền + ambient (mặc định bật cả hai).
   (document.getElementById('set-music-on') as HTMLInputElement).checked = settings.musicOn;
   (document.getElementById('set-ambient-on') as HTMLInputElement).checked = settings.ambientOn;
+  // UI đợt 12 — mixer: thanh trượt âm lượng nhạc/ambient (mặc định
+  // 100 = đúng mức cũ); hàng trượt mờ đi khi checkbox tương ứng tắt.
+  const musicVol = document.getElementById('set-music-volume') as HTMLInputElement;
+  musicVol.value = String(settings.musicVolume);
+  document.getElementById('set-music-volume-val')!.textContent = `${settings.musicVolume}%`;
+  const ambVol = document.getElementById('set-ambient-volume') as HTMLInputElement;
+  ambVol.value = String(settings.ambientVolume);
+  document.getElementById('set-ambient-volume-val')!.textContent = `${settings.ambientVolume}%`;
+  syncMixerRows();
   const sens = document.getElementById('set-mouse-sens') as HTMLInputElement;
   sens.value = String(settings.mouseSens);
   document.getElementById('set-mouse-sens-val')!.textContent = `${settings.mouseSens}%`;
@@ -1708,6 +1722,14 @@ function renderSettingsModal(): void {
   (document.getElementById('set-graphics-quality') as HTMLSelectElement).value = settings.graphicsQuality;
   syncFullscreenButton();
   renderKeybindRows();
+}
+
+/** UI đợt 12 — mixer: hàng thanh trượt nhạc/ambient mờ đi khi
+ *  checkbox tương ứng tắt (chỉ mờ, không disable — vẫn kéo được để
+ *  đặt trước mức rồi bật lại). */
+function syncMixerRows(): void {
+  document.getElementById('set-music-volume-row')!.style.opacity = settings.musicOn ? '' : '0.45';
+  document.getElementById('set-ambient-volume-row')!.style.opacity = settings.ambientOn ? '' : '0.45';
 }
 
 /** Vẽ bảng đổi phím trong modal Cài đặt (gọi mỗi lần mở modal + sau
@@ -11997,8 +12019,11 @@ document.getElementById('pause-menu')!.addEventListener('click', () => {
 document.getElementById('set-sfx-on')!.addEventListener('change', (e) => { settings.sfxMuted = !(e.target as HTMLInputElement).checked; applySettings(); saveSettingsNow(); });
 document.getElementById('set-sfx-volume')!.addEventListener('input', (e) => { settings.sfxVolume = Number((e.target as HTMLInputElement).value); document.getElementById('set-sfx-volume-val')!.textContent = `${settings.sfxVolume}%`; applySettings(); saveSettingsNow(); });
 // UI đợt 9 — bật/tắt nhạc nền + ambient: đổi là áp dụng ngay + lưu localStorage.
-document.getElementById('set-music-on')!.addEventListener('change', (e) => { settings.musicOn = (e.target as HTMLInputElement).checked; applySettings(); saveSettingsNow(); });
-document.getElementById('set-ambient-on')!.addEventListener('change', (e) => { settings.ambientOn = (e.target as HTMLInputElement).checked; applySettings(); saveSettingsNow(); });
+document.getElementById('set-music-on')!.addEventListener('change', (e) => { settings.musicOn = (e.target as HTMLInputElement).checked; applySettings(); saveSettingsNow(); syncMixerRows(); });
+document.getElementById('set-ambient-on')!.addEventListener('change', (e) => { settings.ambientOn = (e.target as HTMLInputElement).checked; applySettings(); saveSettingsNow(); syncMixerRows(); });
+// UI đợt 12 — mixer: thanh trượt âm lượng nhạc/ambient, đổi là áp ngay + lưu (range dùng 'input' để phản hồi trực tiếp khi kéo).
+document.getElementById('set-music-volume')!.addEventListener('input', (e) => { settings.musicVolume = Number((e.target as HTMLInputElement).value); document.getElementById('set-music-volume-val')!.textContent = `${settings.musicVolume}%`; applySettings(); saveSettingsNow(); });
+document.getElementById('set-ambient-volume')!.addEventListener('input', (e) => { settings.ambientVolume = Number((e.target as HTMLInputElement).value); document.getElementById('set-ambient-volume-val')!.textContent = `${settings.ambientVolume}%`; applySettings(); saveSettingsNow(); });
 document.getElementById('set-mouse-sens')!.addEventListener('input', (e) => { settings.mouseSens = Number((e.target as HTMLInputElement).value); document.getElementById('set-mouse-sens-val')!.textContent = `${settings.mouseSens}%`; saveSettingsNow(); });
 document.getElementById('set-zoom-speed')!.addEventListener('input', (e) => { settings.zoomSpeed = Number((e.target as HTMLInputElement).value); document.getElementById('set-zoom-speed-val')!.textContent = `${settings.zoomSpeed}%`; saveSettingsNow(); });
 document.getElementById('set-show-fps')!.addEventListener('change', (e) => { settings.showFps = (e.target as HTMLInputElement).checked; applySettings(); saveSettingsNow(); });
