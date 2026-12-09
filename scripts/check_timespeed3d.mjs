@@ -85,7 +85,7 @@ check('main3d: prompt [E] ẩn khi modal đang mở',
   main3d.includes("const promptText = anyModalOpen() ? '' : interactPrompt(buildInteractCtx())"), '');
 check('main3d: phím [T] xoay tốc độ, không xoay khi gõ trong input',
   main3d.includes("if (e.code === kb().timespeed)") && main3d.includes('setTimeSpeed(nextTimeSpeed(timeSpeed))')
-  && main3d.includes("tag !== 'INPUT'"), '');
+  && main3d.includes("if (!typingInField) setTimeSpeed(nextTimeSpeed(timeSpeed))"), '');
 check('main3d: nút tốc độ gắn click → setTimeSpeed theo data-speed',
   main3d.includes("document.querySelectorAll('#hud-timespeed [data-speed]')")
   && main3d.includes('setTimeSpeed(clampTimeSpeed(Number((b as HTMLElement).dataset.speed)))'), '');
