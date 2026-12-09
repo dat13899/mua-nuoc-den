@@ -102,6 +102,7 @@ export const AUTOTEST_NAMES = [
   'healthpanel',
   'inventory2pane',
   'moodles',
+  'inv2cleanup',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -2228,6 +2229,114 @@ export class Autotest3D {
     return atOk('11 ô moodle icon-only đúng mức (5 đỏ / 1 vàng / 5 xanh lá), nặng trước tốt sau, tooltip title + tap #moodle-tip đủ nội dung, khôi phục state sạch');
   }
 
+  /** UI đợt 2 — dọn container khi lục hết bằng pane [I]: "Lấy tất cả"
+   *  ở pane phải mà lấy hết được thì tủ được đánh dấu đã lục (xám)
+   *  / xác biến mất như khi lục bằng [E]; còn đồ nhưng nặng túi
+   *  không lấy nổi thì không dọn; cất đồ vào tủ vừa lục hết thì tủ
+   *  có đồ trở lại (stamp 7 ngày giữ nguyên); cất vào xác đã dọn thì
+   *  bị từ chối (không mồ côi đồ). Chạy cuối AUTOTEST_NAMES nên
+   *  state dơ (tủ đã lục, xác đã dọn) không ảnh hưởng test khác. */
+  async autotestInv2Cleanup(): Promise<AutotestOutcome> {
+    this.h.debug.debugEnterNearestHouse();
+    await this.autotestFrames(3);
+    this.sim.inv.clear();
+    const c = await this.autotestGoContainer();
+    if (!c) return atFail('vào nhà rồi mà không đứng cạnh được tủ nào');
+    const key = `${this.h.state.zoneSlug}:${c.bIdx}:${c.fIdx}`;
+    const markKey = `${c.bIdx}:${c.fIdx}`;
+    this.h.tryInteractE();
+    await this.autotestFrames(2);
+    if (this.h.modalLoot.style.display !== 'flex') return atFail('bấm E cạnh tủ mà modal loot không mở');
+    const items0 = this.h.containerLootCache.get(key);
+    if (!items0 || items0.length === 0) { this.h.closeAllModals(); return atFail('tủ mở ra đã trống ngay từ đầu (không có đồ để test dọn)'); }
+    const n0 = items0.length;
+    const takeAllBtn = () => document.getElementById('inv2-loot-all') as HTMLButtonElement;
+    // 1) Túi đầy + 1 stack nặng (5 ván = 5 kg) nhét vào tủ: "Lấy tất
+    // cả" không lấy được stack nặng thì không dọn tủ.
+    for (let i = 0; i < 30 && this.h.addItem('plank', 1); i++) { /* lấp túi tới trần 12 kg */ }
+    if (this.h.addItem('plank', 1)) { this.h.closeAllModals(); return atFail('lấp túi xong mà vẫn nhét thêm được ván (túi chưa đầy)'); }
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyI' }));
+    await this.autotestFrames(2);
+    if (document.getElementById('modal-inv')!.style.display !== 'flex') return atFail('bấm I mà modal túi không mở');
+    (this.h.containerLootCache.get(key) ?? []).push({ id: 'plank', qty: 5 });
+    takeAllBtn().click();
+    await this.autotestFrames(2);
+    const heavy = (this.h.containerLootCache.get(key) ?? []).find((x) => x.id === 'plank' && x.qty === 5);
+    if (!heavy) return atFail('túi đầy mà stack 5 ván (5 kg) vẫn bị lấy mất (mong ở lại tủ)');
+    if (this.sim.interiorMgr.searchedFurn.has(markKey)) return atFail('tủ còn đồ nặng không lấy nổi mà đã bị đánh dấu đã lục');
+    // 2) Dọn túi rồi "Lấy tất cả" lại: tủ phải được đánh dấu đã lục + stamp 7 ngày.
+    this.sim.inv.clear();
+    this.h.addItem('bandage', 1);
+    takeAllBtn().click();
+    await this.autotestFrames(2);
+    const after = this.h.containerLootCache.get(key);
+    if (after && after.length > 0) return atFail(`"Lấy tất cả" mà tủ còn ${after.length} món (mong trống)`);
+    if (!this.sim.interiorMgr.searchedFurn.has(markKey)) return atFail('lục hết bằng pane [I] mà tủ không được đánh dấu đã lục (xám)');
+    if (!this.h.lootedContainers.has(key)) return atFail('lục hết bằng pane [I] mà tủ không bị stamp ngày lục (timer 7 ngày)');
+    // 3) Cất 1 băng gạc vào tủ vừa lục hết: tủ có đồ trở lại, stamp giữ nguyên.
+    const stampDay = this.h.lootedContainers.get(key);
+    const storeBtn = document.querySelector('#inv-list button[data-store="bandage"]') as HTMLButtonElement | null;
+    if (!storeBtn) return atFail('không thấy nút Cất trên hàng Băng gạc sau khi lục hết tủ');
+    storeBtn.click();
+    await this.autotestFrames(2);
+    const back = (this.h.containerLootCache.get(key) ?? []).find((x) => x.id === 'bandage');
+    if (!back || back.qty < 1) return atFail('cất băng gạc vào tủ vừa lục hết mà tủ không nhận đồ');
+    if (this.h.lootedContainers.get(key) !== stampDay) return atFail('cất đồ vào mà stamp ngày lục bị đổi (mong giữ nguyên ngày đã lục)');
+    this.h.closeAllModals();
+    // 4) Xác: giết 1 zombie ở điểm đường trống, mở xác bằng [E],
+    // "Lấy tất cả" bằng [I] thì xác biến mất.
+    const corpsesBefore = this.h.corpses.length;
+    if (!this.sim.currentMap) return atFail('không có map');
+    let clear: { x: number; z: number } | null = null;
+    for (const r of this.sim.currentMap.roads) {
+      for (let i = 0; i < r.pts.length; i += 2) {
+        const [x, z] = r.pts[i];
+        if (this.h.nearbyBuildingIds(x, z, 2).length === 0 && !insideAnyWater(this.sim.currentMap, x, z)) { clear = { x, z }; break; }
+      }
+      if (clear) break;
+    }
+    if (!clear) return atFail('không tìm được điểm đường trống xa nhà để test xác');
+    const spot = this.h.debug.debugFindWalkable(this.sim.currentMap, clear.x, clear.z) ?? clear;
+    this.sim.player.x = spot.x; this.sim.player.z = spot.z;
+    this.h.playerGroup.position.set(this.sim.player.x, 0, this.sim.player.z);
+    await this.autotestFrames(3);
+    const zb: SimZombie = { x: this.sim.player.x + 2, z: this.sim.player.z, vx: 0, vz: 0, hp: 70, maxHp: 70, speed: 3.0, kind: 'walker', scale: 1.0, alive: true, hitFlash: 0, atkCd: 0, phase: 0 };
+    this.sim.zombies.push(zb);
+    this.sim.zombieIndex.insert(this.sim.zombies.length - 1, zb.x, zb.z);
+    this.sim.inv.clear();
+    this.sim.combat.damage(zb, 999, 0, 0);
+    if (this.h.corpses.length !== corpsesBefore + 1) return atFail(`giết zombie mà không có xác mới (corpses=${this.h.corpses.length}, trước đó ${corpsesBefore})`);
+    const c0 = this.h.corpses[this.h.corpses.length - 1];
+    if (c0.loot.length === 0) return atFail('xác roll ra 0 món (rollCorpseLoot phải luôn >= 1 stack)');
+    this.sim.player.x = c0.x + 1.2; this.sim.player.z = c0.z;
+    this.h.playerGroup.position.set(this.sim.player.x, 0, this.sim.player.z);
+    await this.autotestFrames(3);
+    this.h.tryInteractE();
+    await this.autotestFrames(2);
+    if (this.h.modalLoot.style.display !== 'flex') return atFail('bấm E cạnh xác mà modal lục không mở');
+    const corpseKey = `corpse:${c0.id}`;
+    this.h.addItem('plank', 1);
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyI' }));
+    await this.autotestFrames(2);
+    if (document.getElementById('modal-inv')!.style.display !== 'flex') return atFail('bấm I mà modal túi không mở (xác)');
+    takeAllBtn().click();
+    await this.autotestFrames(2);
+    if (this.h.corpses.length !== corpsesBefore) return atFail(`lục hết xác bằng pane [I] mà xác vẫn còn (corpses=${this.h.corpses.length}, mong ${corpsesBefore})`);
+    // 5) Cất ván vào xác đã dọn thì bị từ chối (đồ không mồ côi).
+    const storeBtn2 = document.querySelector('#inv-list button[data-store="plank"]') as HTMLButtonElement | null;
+    if (!storeBtn2) return atFail('không thấy nút Cất trên hàng Ván gỗ sau khi dọn xác');
+    // Xác lục được cũng có thể roll ra ván — túi có thể có > 1 ván;
+    // chỉ cần số ván không đổi sau khi bấm Cất (cất bị từ chối).
+    const plankBefore = this.h.countItem('plank');
+    storeBtn2.click();
+    await this.autotestFrames(2);
+    if (this.h.countItem('plank') !== plankBefore) return atFail(`cất vào xác đã dọn mà túi mất ván (${plankBefore} -> ${this.h.countItem('plank')}, mong không đổi)`);
+    const orphan = (this.h.containerLootCache.get(corpseKey) ?? []).find((x) => x.id === 'plank');
+    if (orphan) return atFail('cất vào xác đã dọn mà đồ vẫn chui vào cache (mồ côi)');
+    this.h.closeAllModals();
+    return atOk(`dọn qua [I]: tủ ${n0} món (nặng không lấy nổi thì không dọn, lấy hết thì xám + stamp), cất lại được, xác dọn + từ chối cất vào xác đã dọn`);
+  }
+
   /** Pillar A1: rig khớp + zombie 3 phần + lén lút [Ctrl] (toggle).
    *  Dùng đúng hàm thật: toggleSneak, moveSpeed3d, zombieAi.step,
    *  performAttack (katana khởi đầu). */
@@ -3805,6 +3914,7 @@ export class Autotest3D {
     healthpanel: () => this.autotestHealthpanel(),
     inventory2pane: () => this.autotestInventory2pane(),
     moodles: () => this.autotestMoodles(),
+    inv2cleanup: () => this.autotestInv2Cleanup(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);
