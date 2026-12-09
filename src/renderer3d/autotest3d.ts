@@ -123,6 +123,7 @@ export const AUTOTEST_NAMES = [
   'saveload',
   'mobilerun',
   'cardash',
+  'itemcompare',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -2824,6 +2825,110 @@ export class Autotest3D {
     return atOk('hover 4 loại (katana dmg/tầm/tốc độ, đồ hộp ×3, mũ đang mặc 100/100, radio đang nghe + giờ pin), rời hàng ẩn, tap neo/tap lại ẩn');
   }
 
+  /** UI đợt 7 — tooltip so sánh vũ khí/quần áo kiểu Zomboid: hover
+   *  rìu khi đang cầm katana thì tooltip so 2 cột đúng số (55 vs 70,
+   *  3.6 vs 3.4, ồn 10 vs 6, 0.62 vs 0.5, số tốt hơn tô xanh); hover
+   *  súng lục thì hiện đạn 9mm trong túi; hover áo đông khi đang mặc
+   *  áo da thì so chặn/bền/ấm đúng slot; hover chính món đang cầm/
+   *  mặc thì 1 cột như cũ; hàng súng trong [I] hiện số đạn trong túi. */
+  async autotestItemcompare(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const tip = document.getElementById('item-tip')!;
+    // Kit khởi đầu đã có katana (đang cầm) + súng lục + 30 đạn 9mm —
+    // chỉ cần cho thêm rìu + 2 áo. Trần túi chỉ 12 kg nên dọn bớt
+    // đồ khởi đầu nhẹ (đồ hộp/nước/đèn) trước khi cho thêm, rồi trả
+    // lại ở restore.
+    const save = {
+      axe: h.countItem('axe'),
+      winterJacket: h.countItem('winter_jacket'), leatherJacket: h.countItem('leather_jacket'),
+      canned: h.countItem('canned_food'), water: h.countItem('water_bottle'), light: h.countItem('flashlight'),
+      ammo9: h.countItem('ammo9'),
+    };
+    let woreLeather = false;
+    const restore = (): void => {
+      if (woreLeather) h.toggleClothing('leather_jacket');
+      h.removeItem('axe', h.countItem('axe') - save.axe);
+      h.removeItem('winter_jacket', h.countItem('winter_jacket') - save.winterJacket);
+      h.removeItem('leather_jacket', h.countItem('leather_jacket') - save.leatherJacket);
+      h.addItem('canned_food', save.canned - h.countItem('canned_food'));
+      h.addItem('water_bottle', save.water - h.countItem('water_bottle'));
+      h.addItem('flashlight', save.light - h.countItem('flashlight'));
+      h.closeAllModals();
+    };
+    const fail = (msg: string): AutotestOutcome => { restore(); return atFail(msg); };
+    // Katana khởi đầu đã cầm sẵn; chắc chắn bằng getEquippedId, nếu
+    // chưa cầm thì trang bị (không toggle bừa — toggle sẽ cất nếu
+    // đang cầm).
+    if (h.getEquippedId() !== 'katana') {
+      if (h.countItem('katana') <= 0 && !h.addItem('katana', 1)) return fail('không cho được katana vào túi');
+      h.useInventoryItem('katana');
+      if (h.getEquippedId() !== 'katana') return fail('trang bị katana không được');
+    }
+    if (h.countItem('pistol') <= 0 || save.ammo9 <= 0) return fail('kit khởi đầu thiếu súng lục/đạn 9mm');
+    h.removeItem('canned_food', save.canned);
+    h.removeItem('water_bottle', save.water);
+    h.removeItem('flashlight', save.light);
+    if (!h.addItem('axe', 1) || !h.addItem('winter_jacket', 1) || !h.addItem('leather_jacket', 1)) return fail('không cho được rìu/áo vào túi (vượt trần 12 kg?)');
+    h.toggleClothing('leather_jacket');
+    woreLeather = true;
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyI' }));
+    await this.autotestFrames(2);
+    if (document.getElementById('modal-inv')!.style.display !== 'flex') return fail('bấm I mà modal túi không mở');
+    const row = (id: string): HTMLElement | null => document.querySelector(`#inv-list [data-itemtip="${id}"]`);
+    const hover = (id: string): string | null => {
+      const r = row(id);
+      if (!r) return null;
+      r.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, clientX: 200, clientY: 200 }));
+      return tip.style.display === 'block' ? tip.innerHTML : null;
+    };
+    const leave = (id: string): void => {
+      const r = row(id);
+      if (!r) return;
+      r.dispatchEvent(new MouseEvent('mouseout', { bubbles: true, relatedTarget: document.body as unknown as EventTarget }));
+    };
+    // 1) Rìu so với katana đang cầm: 2 cột, đúng số, số tốt hơn tô xanh.
+    const axeTip = hover('axe');
+    if (!axeTip) return fail('hover rìu không hiện #item-tip');
+    if (!axeTip.includes('item-tip-compare') || !axeTip.includes('Món này') || !axeTip.includes('Đang cầm')) return fail(`tooltip rìu thiếu bảng so sánh 2 cột: ${axeTip}`);
+    if (!axeTip.includes('>55<') || !axeTip.includes('>70<') || !axeTip.includes('3.6 m') || !axeTip.includes('3.4 m') || !axeTip.includes('10 m') || !axeTip.includes('6 m')) return fail(`tooltip rìu sai số so sánh: ${axeTip}`);
+    if (!axeTip.includes('<td class="item-tip-better">70</td>') || !axeTip.includes('<td class="item-tip-better">3.6 m</td>')) return fail(`tooltip rìu thiếu tô xanh số tốt hơn: ${axeTip}`);
+    leave('axe');
+    // 2) Súng lục: đạn 9mm trong túi + so với katana. Số đạn mong
+    // đợi = đạn 9mm của kit khởi đầu (30 viên rời, không cho thêm).
+    const ammoExpected = save.ammo9;
+    const pistolTip = hover('pistol');
+    if (!pistolTip) return fail('hover súng lục không hiện #item-tip');
+    if (!pistolTip.includes(`Đạn 9mm trong túi: ${ammoExpected}`)) return fail(`tooltip súng thiếu đạn trong túi (${ammoExpected}): ${pistolTip}`);
+    if (!pistolTip.includes('item-tip-compare')) return fail(`tooltip súng thiếu bảng so với katana: ${pistolTip}`);
+    const pistolRow = row('pistol');
+    if (!pistolRow || !pistolRow.textContent?.includes(`Đạn 9mm trong túi: ${ammoExpected}`)) return fail('hàng súng trong [I] thiếu số đạn trong túi');
+    leave('pistol');
+    // 3) Áo đông so với áo da đang mặc: chặn 25% vs 35%, bền 80/80
+    // vs 100 max, ấm +4°C vs +2°C.
+    const jacketTip = hover('winter_jacket');
+    if (!jacketTip) return fail('hover áo đông không hiện #item-tip');
+    if (!jacketTip.includes('item-tip-compare') || !jacketTip.includes('Đang mặc')) return fail(`tooltip áo đông thiếu bảng so sánh: ${jacketTip}`);
+    if (!jacketTip.includes('25%') || !jacketTip.includes('35%') || !jacketTip.includes('80/80') || !jacketTip.includes('+4°C') || !jacketTip.includes('+2°C')) return fail(`tooltip áo đông sai số so sánh: ${jacketTip}`);
+    leave('winter_jacket');
+    // 4) Hover chính món đang cầm/mặc thì 1 cột như cũ, không bảng.
+    const katanaTip = hover('katana');
+    if (!katanaTip) return fail('hover katana không hiện #item-tip');
+    if (katanaTip.includes('item-tip-compare')) return fail(`hover katana đang cầm mà có bảng so sánh: ${katanaTip}`);
+    leave('katana');
+    const leatherTip = hover('leather_jacket');
+    if (!leatherTip) return fail('hover áo da không hiện #item-tip');
+    if (leatherTip.includes('item-tip-compare')) return fail(`hover áo da đang mặc mà có bảng so sánh: ${leatherTip}`);
+    leave('leather_jacket');
+    // Giữ khung 60 giây để script kiểm mắt chụp tooltip so sánh
+    // (30s vũ khí + 30s quần áo) — như autotestItemtip giữ 150s.
+    hover('axe');
+    await this.autotestSleep(30000);
+    hover('winter_jacket');
+    await this.autotestSleep(30000);
+    restore();
+    return atOk(`rìu so katana 2 cột đúng số + tô xanh, súng hiện Đạn 9mm trong túi: ${ammoExpected} (tooltip + hàng [I]), áo đông so áo da 25%/35% +4°C/+2°C, hover món đang cầm/mặc thì 1 cột`);
+  }
+
   /** UI đợt 4 — nhật ký nhiệm vụ [J]: modal gom đủ 4 mục (radio /
    *  người sống sót / chợ Bà Hai / thoát) đúng deadline + tiến độ,
    *  quá hạn tô đỏ, mở bằng phím [J] và nút HUD. Chạy cuối
@@ -5444,6 +5549,7 @@ export class Autotest3D {
     saveload: () => this.autotestSaveload(),
     mobilerun: () => this.autotestMobilerun(),
     cardash: () => this.autotestCardash(),
+    itemcompare: () => this.autotestItemcompare(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);

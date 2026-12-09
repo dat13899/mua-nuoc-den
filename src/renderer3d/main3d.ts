@@ -957,12 +957,25 @@ function itemTipContext(row: HTMLElement): ItemTipInput | null {
   const qty = Math.max(1, Number(row.dataset.tipqty ?? 1) || 1);
   const input: ItemTipInput = { id, name: d.name, kind: d.kind, desc: d.desc, weight: d.weight, qty };
   if (d.kind === 'weapon') {
-    input.weapon = { dmg: d.dmg, range: d.range, cd: d.cd, melee: d.melee, ammoName: d.ammoId ? ITEMS[d.ammoId]?.name : undefined, pellets: d.pellets };
+    input.weapon = { dmg: d.dmg, range: d.range, cd: d.cd, melee: d.melee, ammoName: d.ammoId ? ITEMS[d.ammoId]?.name : undefined, pellets: d.pellets, noise: d.noise, ammoInBag: d.ammoId ? countItem(d.ammoId) : undefined };
+    // UI đợt 7 — so sánh với vũ khí đang cầm (khác món đang hover):
+    // lấy đúng số ItemDef của món đang cầm + đạn tương thích trong túi.
+    if (state.equippedId && state.equippedId !== id) {
+      const eq = ITEMS[state.equippedId];
+      if (eq?.kind === 'weapon') {
+        input.compare = { name: eq.name, weapon: { dmg: eq.dmg, range: eq.range, cd: eq.cd, melee: eq.melee, ammoName: eq.ammoId ? ITEMS[eq.ammoId]?.name : undefined, pellets: eq.pellets, noise: eq.noise, ammoInBag: eq.ammoId ? countItem(eq.ammoId) : undefined } };
+      }
+    }
   }
   if (isClothingId(id)) {
     const def = CLOTHING3D[id];
     const worn = clothingWorn[def.slot];
-    input.clothing = { slotLabel: CLOTHING_SLOT_NAME[def.slot], block: def.block, durabilityMax: def.durabilityMax, wornDurability: worn?.id === id ? worn.durability : undefined };
+    input.clothing = { slotLabel: CLOTHING_SLOT_NAME[def.slot], block: def.block, durabilityMax: def.durabilityMax, wornDurability: worn?.id === id ? worn.durability : undefined, warmC: def.warmC };
+    // UI đợt 7 — so sánh với món cùng slot đang mặc (khác món đang hover).
+    if (worn && worn.id !== id) {
+      const wd = CLOTHING3D[worn.id];
+      input.compare = { name: ITEMS[worn.id].name, clothing: { slotLabel: CLOTHING_SLOT_NAME[def.slot], block: wd.block, durabilityMax: wd.durabilityMax, wornDurability: worn.durability, warmC: wd.warmC } };
+    }
   }
   if (isSkillBookId(id)) {
     const lbl = skillBookProgressLabel(skillBooksState, id);
@@ -991,6 +1004,7 @@ function showItemTipAtCursor(row: HTMLElement, x: number, y: number): void {
   itemTipRow = row;
   itemTipPinned = false;
   itemTipEl.innerHTML = buildItemTipHtml(ctx);
+  itemTipEl.classList.toggle('item-tip-wide', !!ctx.compare);
   itemTipEl.style.display = 'block';
   const w = itemTipEl.offsetWidth;
   const h = itemTipEl.offsetHeight;
@@ -1016,6 +1030,7 @@ function showItemTipAtRow(row: HTMLElement): void {
   itemTipRow = row;
   itemTipPinned = true;
   itemTipEl.innerHTML = buildItemTipHtml(ctx);
+  itemTipEl.classList.toggle('item-tip-wide', !!ctx.compare);
   itemTipEl.style.display = 'block';
   const r = row.getBoundingClientRect();
   const w = itemTipEl.offsetWidth;
@@ -5094,9 +5109,13 @@ function playerRowHtml(st: InvStack): string {
   const spoil = spoilSuffix3D(st.id, cookingSpoil[st.id], state.day);
   // UI đợt 5 — favorite: món đã star hiện ★ vàng + viền trái vàng,
   // nút ☆/★ bật tắt (không vào menu chuột phải — xem openRowCtxMenuAt).
+  // UI đợt 7 — hàng vũ khí có đạn thì hiện số đạn tương thích còn
+  // trong túi (để biết còn bắn được bao nhiêu phát mà không cần
+  // tìm hàng đạn riêng).
+  const ammoLbl = d.kind === 'weapon' && d.ammoId && ITEMS[d.ammoId] ? ` · ${ITEMS[d.ammoId].name} trong túi: ${countItem(d.ammoId)}` : '';
   const fav = favoriteIds.has(st.id);
   return `<div class="inv-row${spoil ? ' inv2-spoiled' : ''}${fav ? ' inv2-fav' : ''}" data-row-id="${st.id}" data-itemtip="${st.id}" data-tipqty="${st.qty}">
-      <div><b>${fav ? '<span style="color:#f7d37a">★</span> ' : ''}${d.name} ×${st.qty}${eq ? ' <span style="color:#7ef2a6">[Đang cầm]</span>' : ''}${wornLbl}${st.id === 'radio' && radio.listening ? ' <span style="color:#7ef2a6">[ĐANG NGHE]</span>' : ''}${spoil ? ` <span style="color:#ffb86b">${spoil}</span>` : ''}${bookLbl ? ` <span style="color:#7ef2a6">[${bookLbl}]</span>` : ''}</b><small>${d.desc} · ${(d.weight * st.qty).toFixed(1)} kg${listenH > 0 ? ` · Nghe được thêm ~${listenH} giờ` : ''}</small></div>
+      <div><b>${fav ? '<span style="color:#f7d37a">★</span> ' : ''}${d.name} ×${st.qty}${eq ? ' <span style="color:#7ef2a6">[Đang cầm]</span>' : ''}${wornLbl}${st.id === 'radio' && radio.listening ? ' <span style="color:#7ef2a6">[ĐANG NGHE]</span>' : ''}${spoil ? ` <span style="color:#ffb86b">${spoil}</span>` : ''}${bookLbl ? ` <span style="color:#7ef2a6">[${bookLbl}]</span>` : ''}</b><small>${d.desc} · ${(d.weight * st.qty).toFixed(1)} kg${ammoLbl}${listenH > 0 ? ` · Nghe được thêm ~${listenH} giờ` : ''}</small></div>
       <div class="inv-acts">
         ${actLbl ? `<button class="sm-btn ok" data-use="${st.id}">${actLbl}</button>` : ''}
         ${repairBtn}

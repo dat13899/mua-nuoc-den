@@ -162,6 +162,15 @@
     #item-tip b { color: #f7d37a; }
     #item-tip .item-tip-kind { color: #9eb0c0; font-size: 11px; font-weight: 600; }
     #item-tip .item-tip-spoil { color: #ff8a80; font-weight: 700; }
+    /* UI đợt 7 — tooltip so sánh vũ khí/quần áo kiểu Zomboid: bảng 2
+       cột (Món này / Đang cầm-mặc), số tốt hơn tô xanh; tooltip so
+       sánh rộng hơn (380px) cho đủ 2 cột chỉ số. */
+    #item-tip.item-tip-wide { max-width: 380px; }
+    #item-tip .item-tip-compare table { width: 100%; border-collapse: collapse; font-size: 12px; margin: 4px 0 2px; }
+    #item-tip .item-tip-compare th { color: #9eb0c0; font-size: 11px; text-align: left; padding: 2px 6px 2px 0; border-bottom: 1px solid #3a4552; }
+    #item-tip .item-tip-compare td { padding: 2px 6px 2px 0; color: #dce4ec; }
+    #item-tip .item-tip-compare td:first-child { color: #9eb0c0; white-space: nowrap; }
+    #item-tip .item-tip-compare .item-tip-better { color: #7ef2a6; font-weight: 700; }
 
     /* UI đợt 3 — context menu kiểu Zomboid: menu chuột phải chung cho
        world + hàng túi/loot; nền tối, viền xám, bo 4px như theme HUD

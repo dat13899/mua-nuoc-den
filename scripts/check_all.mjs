@@ -790,7 +790,19 @@ const cardash3d = spawnSync(process.execPath, ['scripts/check_cardash3d.mjs'], {
 if (cardash3d.status !== 0) {
   failed = true;
   console.log(`!! check_cardash3d.mjs FAILED (exit ${cardash3d.status})`);
-}// Moodles kiểu Zomboid (UI đợt 1): ô vuông icon-only 32px, màu theo
+}
+// UI đợt 7 — tooltip so sánh vũ khí/quần áo kiểu Zomboid: hover món
+// vũ khí thì so với vũ khí đang cầm, quần áo thì so với món cùng
+// slot đang mặc (2 cột, số tốt hơn tô xanh); tooltip súng + hàng
+// vũ khí trong [I] hiện số đạn tương thích còn trong túi.
+// Fail-on-old: FAILS on master 08632ac (no compare in itemtip3d.ts).
+console.log('\n=== check_itemcompare3d.mjs ===');
+const itemcompare3d = spawnSync(process.execPath, ['scripts/check_itemcompare3d.mjs'], { stdio: 'inherit' });
+if (itemcompare3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_itemcompare3d.mjs FAILED (exit ${itemcompare3d.status})`);
+}
+// Moodles kiểu Zomboid (UI đợt 1): ô vuông icon-only 32px, màu theo
 // mức độ (xanh lá tốt / xanh dương thông tin / vàng cảnh báo / đỏ
 // nguy hiểm), ô nặng xếp trước, tooltip title (hover) + #moodle-tip
 // (tap mobile). Chỉ đổi hiển thị, trigger giữ nguyên.

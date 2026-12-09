@@ -25,6 +25,10 @@ export interface ItemTipWeapon {
   /** Tên đạn đã resolve từ ITEMS[ammoId] (undefined = cận chiến). */
   ammoName?: string;
   pellets?: number;
+  /** Bán kính tiếng động khi đánh/bắn (m) — từ ItemDef.noise. */
+  noise?: number;
+  /** Số đạn tương thích còn trong túi (undefined = cận chiến). */
+  ammoInBag?: number;
 }
 
 export interface ItemTipClothing {
@@ -34,6 +38,17 @@ export interface ItemTipClothing {
   durabilityMax: number;
   /** Chỉ có khi đang mặc món này (độ bền hiện tại). */
   wornDurability?: number;
+  /** Giữ ấm °C (CLOTHING3D.warmC) — chỉ hiện khi so sánh. */
+  warmC?: number;
+}
+
+/** Món đang cầm/mặc để so sánh với món đang hover (UI đợt 7):
+ *  vũ khí so với vũ khí đang cầm, quần áo so với món cùng slot
+ *  đang mặc. Chỉ có 1 trong 2 field weapon/clothing. */
+export interface ItemTipCompare {
+  name: string;
+  weapon?: ItemTipWeapon;
+  clothing?: ItemTipClothing;
 }
 
 export interface ItemTipSpoil {
@@ -60,6 +75,9 @@ export interface ItemTipInput {
   qty: number;
   weapon?: ItemTipWeapon;
   clothing?: ItemTipClothing;
+  /** Món đang cầm/mặc để so sánh (undefined = không có đối chiếu,
+   *  tooltip 1 cột như cũ). */
+  compare?: ItemTipCompare;
   /** Nhãn tiến độ sách ('' = chưa đọc / không phải sách). */
   bookLabel?: string;
   spoil?: ItemTipSpoil;
@@ -71,10 +89,12 @@ function esc(s: string): string {
 }
 
 /** HTML tooltip đầy đủ cho 1 món đồ: tên + loại, mô tả, cân nặng
- *  (tổng stack), rồi theo loại: vũ khí → sát thương/tầm/đạn/tốc độ;
- *  quần áo → vị trí/chặn/độ bền; sách → tiến độ đọc; món hỏng →
- *  trạng thái + ngày hỏng + cảnh báo ngộ độc; radio → trạng thái
- *  nghe + giờ pin còn lại. */
+ *  (tổng stack), rồi theo loại: vũ khí → sát thương/tầm/đạn/tốc độ
+ *  (+ số đạn tương thích trong túi); quần áo → vị trí/chặn/độ bền;
+ *  sách → tiến độ đọc; món hỏng → trạng thái + ngày hỏng + cảnh báo
+ *  ngộ độc; radio → trạng thái nghe + giờ pin còn lại. UI đợt 7:
+ *  có `compare` thì vũ khí/quần áo hiện bảng so sánh 2 cột với món
+ *  đang cầm/mặc thay cho các dòng đơn, số tốt hơn tô xanh. */
 export function buildItemTipHtml(t: ItemTipInput): string {
   const kindLabel = ITEMTIP_KIND_LABEL[t.kind] ?? 'Khác';
   const lines: string[] = [];
@@ -84,20 +104,64 @@ export function buildItemTipHtml(t: ItemTipInput): string {
   lines.push(`<div>Cân nặng: ${totalW} kg${t.qty > 1 ? ` (${t.weight.toFixed(1)} kg × ${t.qty})` : ''}</div>`);
   if (t.weapon) {
     const w = t.weapon;
-    if (w.dmg !== undefined) lines.push(`<div>Sát thương: ${w.dmg}</div>`);
-    if (w.range !== undefined) lines.push(`<div>Tầm: ${w.range} m</div>`);
-    if (w.ammoName) {
-      lines.push(`<div>Đạn: ${esc(w.ammoName)}${w.pellets !== undefined && w.pellets > 1 ? ` · ${w.pellets} viên/lần` : ''}</div>`);
+    const cw = t.compare?.weapon;
+    if (cw) {
+      // UI đợt 7 — so sánh với vũ khí đang cầm: 2 cột chỉ số cạnh
+      // nhau, số tốt hơn tô xanh (dmg/tầm cao hơn tốt, ồn/tốc độ
+      // thấp hơn tốt). Thiếu số thì '—'.
+      const rows: { label: string; a: string; b: string; aBetter: boolean; bBetter: boolean }[] = [];
+      const numRow = (label: string, a: number | undefined, b: number | undefined, fmt: (n: number) => string, higherBetter: boolean): void => {
+        const aBetter = a !== undefined && b !== undefined && (higherBetter ? a > b : a < b);
+        const bBetter = a !== undefined && b !== undefined && (higherBetter ? b > a : b < a);
+        rows.push({ label, a: a === undefined ? '—' : fmt(a), b: b === undefined ? '—' : fmt(b), aBetter, bBetter });
+      };
+      numRow('Sát thương', w.dmg, cw.dmg, (n) => `${n}`, true);
+      numRow('Tầm', w.range, cw.range, (n) => `${n} m`, true);
+      numRow('Độ ồn', w.noise, cw.noise, (n) => `${n} m`, false);
+      numRow('Tốc độ', w.cd, cw.cd, (n) => `${n} s/đòn`, false);
+      const cell = (v: string, better: boolean): string => better ? `<td class="item-tip-better">${v}</td>` : `<td>${v}</td>`;
+      lines.push('<div class="item-tip-compare"><table><tr><th></th><th>Món này</th><th>Đang cầm</th></tr>'
+        + rows.map((r) => `<tr><td>${r.label}</td>${cell(r.a, r.aBetter)}${cell(r.b, r.bBetter)}</tr>`).join('') + '</table></div>');
+      if (w.ammoName) {
+        lines.push(`<div>Đạn: ${esc(w.ammoName)}${w.pellets !== undefined && w.pellets > 1 ? ` · ${w.pellets} viên/lần` : ''}</div>`);
+      }
+      if (w.ammoName && w.ammoInBag !== undefined) lines.push(`<div>${esc(w.ammoName)} trong túi: ${w.ammoInBag}</div>`);
+      if (cw.ammoName && cw.ammoInBag !== undefined && cw.ammoName !== w.ammoName) lines.push(`<div>${esc(cw.ammoName)} trong túi: ${cw.ammoInBag}</div>`);
+    } else {
+      if (w.dmg !== undefined) lines.push(`<div>Sát thương: ${w.dmg}</div>`);
+      if (w.range !== undefined) lines.push(`<div>Tầm: ${w.range} m</div>`);
+      if (w.ammoName) {
+        lines.push(`<div>Đạn: ${esc(w.ammoName)}${w.pellets !== undefined && w.pellets > 1 ? ` · ${w.pellets} viên/lần` : ''}</div>`);
+      }
+      if (w.ammoName && w.ammoInBag !== undefined) lines.push(`<div>${esc(w.ammoName)} trong túi: ${w.ammoInBag}</div>`);
+      if (w.cd !== undefined) lines.push(`<div>Tốc độ: ${w.cd} s/đòn</div>`);
     }
-    if (w.cd !== undefined) lines.push(`<div>Tốc độ: ${w.cd} s/đòn</div>`);
   }
   if (t.clothing) {
     const c = t.clothing;
-    lines.push(`<div>Vị trí: ${esc(c.slotLabel)}</div>`);
-    if (c.block > 0) lines.push(`<div>Chặn sát thương: ${Math.round(c.block * 100)}%</div>`);
-    lines.push(c.wornDurability !== undefined
-      ? `<div>Độ bền: ${c.wornDurability}/${c.durabilityMax}</div>`
-      : `<div>Độ bền tối đa: ${c.durabilityMax}</div>`);
+    const cc = t.compare?.clothing;
+    if (cc) {
+      // UI đợt 7 — so sánh với món cùng slot đang mặc: chặn/độ bền/
+      // giữ ấm, số tốt hơn tô xanh. Độ bền món chưa mặc = mới nguyên
+      // (max/max), món đang mặc = độ bền hiện tại.
+      const aDur = c.durabilityMax;
+      const bDur = cc.wornDurability ?? cc.durabilityMax;
+      const rows: { label: string; a: string; b: string; aBetter: boolean; bBetter: boolean }[] = [
+        { label: 'Chặn sát thương', a: `${Math.round(c.block * 100)}%`, b: `${Math.round(cc.block * 100)}%`, aBetter: c.block > cc.block, bBetter: cc.block > c.block },
+        { label: 'Độ bền', a: `${aDur}/${c.durabilityMax}`, b: `${bDur}/${cc.durabilityMax}`, aBetter: aDur > bDur, bBetter: bDur > aDur },
+        { label: 'Giữ ấm', a: `+${c.warmC ?? 0}°C`, b: `+${cc.warmC ?? 0}°C`, aBetter: (c.warmC ?? 0) > (cc.warmC ?? 0), bBetter: (cc.warmC ?? 0) > (c.warmC ?? 0) },
+      ];
+      const cell = (v: string, better: boolean): string => better ? `<td class="item-tip-better">${v}</td>` : `<td>${v}</td>`;
+      lines.push(`<div>Vị trí: ${esc(c.slotLabel)}</div>`);
+      lines.push('<div class="item-tip-compare"><table><tr><th></th><th>Món này</th><th>Đang mặc</th></tr>'
+        + rows.map((r) => `<tr><td>${r.label}</td>${cell(r.a, r.aBetter)}${cell(r.b, r.bBetter)}</tr>`).join('') + '</table></div>');
+    } else {
+      lines.push(`<div>Vị trí: ${esc(c.slotLabel)}</div>`);
+      if (c.block > 0) lines.push(`<div>Chặn sát thương: ${Math.round(c.block * 100)}%</div>`);
+      lines.push(c.wornDurability !== undefined
+        ? `<div>Độ bền: ${c.wornDurability}/${c.durabilityMax}</div>`
+        : `<div>Độ bền tối đa: ${c.durabilityMax}</div>`);
+    }
   }
   if (t.bookLabel) lines.push(`<div>${esc(t.bookLabel)}</div>`);
   if (t.spoil) {
