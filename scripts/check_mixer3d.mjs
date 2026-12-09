@@ -174,8 +174,8 @@ check('autotest: mixer kiểm nhạc 50 -> 0,03, ambient 0 -> gain 0, mờ hàng
   && autoSrc.slice(autoSrc.indexOf('async autotestMixer')).includes("set-music-volume-row")
   && autoSrc.slice(autoSrc.indexOf('async autotestMixer')).includes("settings-reset")
   && autoSrc.slice(autoSrc.indexOf('async autotestMixer')).includes('musicVolume'), '');
-check('wiring: check_autotest3d pin 96 test (mixer là test thứ 79)',
-  checkAutotest.includes('length === 96') && checkAutotest.includes("'mixer'"), '');
+check('wiring: check_autotest3d pin 97 test (mixer là test thứ 79)',
+  checkAutotest.includes('length === 97') && checkAutotest.includes("'mixer'"), '');
 check('wiring: check_all đăng ký check_mixer3d.mjs', checkAll.includes('check_mixer3d.mjs'), 'not registered');
 check('README: có mục mixer âm thanh', readme.includes('Mixer') && readme.includes('check_mixer3d.mjs'), 'README not updated');
 

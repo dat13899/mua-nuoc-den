@@ -323,6 +323,20 @@ if (interior3d.status !== 0) {
   failed = true;
   console.log(`!! check_interior3d.mjs FAILED (exit ${interior3d.status})`);
 }
+// Đợt 16 streetlife: đèn giao thông ở ngã tư lớn (19–24/quận, đổi
+// màu theo phút game) + cột điện (712–900/quận) + dây điện (331–436
+// nhịp/quận) + sao (400) + trăng ban đêm + NPC chưa chiêu mộ tuần tra
+// quanh điểm hẹn (vòng 4m, tốc độ đi bộ). Vị trí deterministic,
+// không chắn đường/cửa nhà. +2 draw call/quận (1 InstancedMesh bóng
+// đèn + 1 LineSegments dây; cột/đầu đèn gộp vào mesh batched có sẵn;
+// sao/trăng là 2 call toàn cảnh, không theo quận). Fail-on-old:
+// FAILS on master cd2a49aa (no trafficLights/powerPoles).
+console.log('\n=== check_streetlife3d.mjs ===');
+const streetlife3d = spawnSync(process.execPath, ['scripts/check_streetlife3d.mjs'], { stdio: 'inherit' });
+if (streetlife3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_streetlife3d.mjs FAILED (exit ${streetlife3d.status})`);
+}
 // loop12-lights: đèn đường phát sáng thật ban đêm (nón sáng + vệt sáng
 // mặt đường + quầng đầu đèn, batch vào lit mesh — 0 draw call mới, chỉ
 // sáng ban đêm) + vũng nước mưa (gộp vào mesh nước đầu tiên, shader

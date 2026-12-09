@@ -256,7 +256,7 @@ for (const zone of ZONES) {
   const map = loadZone('hoang-cau');
   const plan = planCityDetails(map);
   const res = buildCity3D(map);
-  assert(res.stats.drawCallsEst <= 21, `hoang-cau drawCallsEst ${res.stats.drawCallsEst} > 21 (B1 must not add draw calls)`);
+  assert(res.stats.drawCallsEst <= 23, `hoang-cau drawCallsEst ${res.stats.drawCallsEst} > 23 (B1 must not add draw calls; đợt 16 streetlife +2: bóng đèn + dây điện)`);
   assert(res.stats.triangles < 400000, `hoang-cau triangles ${res.stats.triangles} >= 400000`);
   assert(res.stats.triangles > 210000, `hoang-cau triangles ${res.stats.triangles} <= 210000 (B1 details missing from the mesh?)`);
   let bldMesh = null;

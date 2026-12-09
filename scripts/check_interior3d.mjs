@@ -21,8 +21,9 @@ import { readFileSync } from 'node:fs';
 const ZONES = ['hoang-cau', 'pho-co', 'ga-hanoi', 'bach-mai'];
 // Trần drawCallsEst theo quận (M3, check_3d_city pin đúng số đo):
 // interior phải +0 draw call mesh quận (đồ nhỏ chỉ ở nhà đang vào,
-// ván gộp 1 mesh trong doorGroup).
-const MESH_BOUNDS = { 'hoang-cau': 21, 'pho-co': 22, 'ga-hanoi': 21, 'bach-mai': 26 };
+// ván gộp 1 mesh trong doorGroup). Trần đã +2/quận theo đợt 16
+// streetlife (1 InstancedMesh bóng đèn + 1 LineSegments dây điện).
+const MESH_BOUNDS = { 'hoang-cau': 23, 'pho-co': 24, 'ga-hanoi': 23, 'bach-mai': 28 };
 let failures = 0;
 let checks = 0;
 const fail = (msg) => { failures++; console.log(`FAIL: ${msg}`); };
@@ -171,8 +172,8 @@ assert(interiorSeedForFloor(5, 2) === 6 + 2 * UPPER_FLOOR_SEED_STRIDE, `seed flo
   const checkAutotest = readFileSync('scripts/check_autotest3d.mjs', 'utf8');
   assert(at.includes("'interior'") && at.includes('autotestInterior'),
     "autotest3d.ts phải có test 'interior' (autotestInterior)");
-  assert(checkAutotest.includes('length === 96') && checkAutotest.includes("'interior'"),
-    'check_autotest3d phải pin 96 test và liệt kê interior');
+  assert(checkAutotest.includes('length === 97') && checkAutotest.includes("'interior'"),
+    'check_autotest3d phải pin 97 test và liệt kê interior');
 }
 
 // ---------- wiring tĩnh: interior3d / cityMesh / main3d ----------

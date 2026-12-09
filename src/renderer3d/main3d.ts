@@ -249,6 +249,7 @@ import {
 import { Coop3DManager, initMobileTouch3D } from './mobileAndCoop3d';
 import { ambienceState, playBark, playCluck, playGunshot, playHitThud, playHurt, playLootChime, playMeleeSwing, playMeow, setAmbientEnabled, setAmbientVolume, setMusicEnabled, setMusicVolume, setSfxMuted, setSfxVolume, tickAmbience } from './sfx3d';
 import { AMBIENCE3D } from './ambience3d';
+import { MOON_SIZE, moonPosition, starPositions, trafficLightPhase, type TrafficPhase } from './streetlife3d';
 import { NOISE_RADIUS_3D, ZAI, ZombieAi3D, segmentCrossesBlocked, type AiEvent, type AiWorld } from './zombieAi3d';
 import { createSpatialIndex, type SpatialIndex } from './spatial3d';
 import {
@@ -2215,6 +2216,63 @@ scene.add(flashlight, flashlight.target);
 
 const muzzleLight = new THREE.PointLight(0xffb84d, 0, 18);
 scene.add(muzzleLight);
+
+// --- Đợt 16 streetlife: sao + trăng ban đêm ------------------------------
+// Trước đợt này trời đêm chỉ có fog đậm + đèn đường (grep stars/moon
+// = 0). 1 Points (400 sao, vị trí deterministic theo seed) + 1 mặt
+// trăng (plane 90m, canvas texture đĩa sáng + quầng), cùng nằm trong
+// nhóm bám camera (skyNightGroup theo cam.target mỗi frame — vòm
+// trời không bị bỏ lại khi người chơi đi xa). Chỉ hiện khi trời tối:
+// opacity theo setNightFactor qua applySkyLighting (ngày 0, hoàng
+// hôn 0.45, đêm 0.95). +2 draw call toàn cảnh (không theo quận).
+// fog: false để sương đêm không nuốt sao/trăng; depthWrite false để
+// quầng trăng không chặn sao phía sau.
+function makeMoonTexture(): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  const S = 256;
+  const cv = document.createElement('canvas');
+  cv.width = S;
+  cv.height = S;
+  const ctx = cv.getContext('2d');
+  if (!ctx) return null;
+  const g = ctx.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
+  g.addColorStop(0, 'rgba(255,252,235,1)');
+  g.addColorStop(0.26, 'rgba(255,252,235,1)');
+  g.addColorStop(0.32, 'rgba(225,230,255,0.55)');
+  g.addColorStop(0.55, 'rgba(200,210,255,0.18)');
+  g.addColorStop(1, 'rgba(200,210,255,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, S, S);
+  return new THREE.CanvasTexture(cv);
+}
+const skyNightGroup = new THREE.Group();
+skyNightGroup.name = 'night-sky';
+const starGeo = new THREE.BufferGeometry();
+{
+  const pts = starPositions();
+  const arr = new Float32Array(pts.length * 3);
+  pts.forEach((p, i) => { arr[i * 3] = p.x; arr[i * 3 + 1] = p.y; arr[i * 3 + 2] = p.z; });
+  starGeo.setAttribute('position', new THREE.BufferAttribute(arr, 3));
+}
+const starMat = new THREE.PointsMaterial({ color: 0xffffff, size: 2.4, sizeAttenuation: false, transparent: true, opacity: 0, fog: false, depthWrite: false });
+const starPoints = new THREE.Points(starGeo, starMat);
+starPoints.name = 'night-stars';
+skyNightGroup.add(starPoints);
+const moonTex = makeMoonTexture();
+const moonMat = new THREE.MeshBasicMaterial({ map: moonTex ?? null, color: moonTex ? 0xffffff : 0xf4f1de, transparent: true, opacity: 0, fog: false, depthWrite: false, side: THREE.DoubleSide });
+const moonMesh = new THREE.Mesh(new THREE.PlaneGeometry(MOON_SIZE, MOON_SIZE), moonMat);
+moonMesh.name = 'night-moon';
+{
+  const mp = moonPosition();
+  moonMesh.position.set(mp.x, mp.y, mp.z);
+  moonMesh.lookAt(0, 0, 0);
+}
+skyNightGroup.add(moonMesh);
+skyNightGroup.visible = false;
+scene.add(skyNightGroup);
+// Pha đèn giao thông hiện tại (đổi theo phút game — chỉ chạm
+// instanceColor khi phase đổi, xem animate).
+let lastTrafficPhase: TrafficPhase = 'green';
 
 // --- 3D Survivor + Aim + Slash Arc ------------------------------------------
 // Pillar A1: nhân vật có khớp (procedural, box + pivot như dog3d.ts —
@@ -5255,6 +5313,13 @@ function applySkyLighting(mode: 'day' | 'sunset' | 'night'): void {
     if (cityResult) cityResult.waterUniforms.uNight.value = 0.92;
     if (cityResult) cityResult.setNightFactor(0.95);
   }
+  // Đợt 16 streetlife — sao/trăng theo độ tối của trời (dùng chung hệ
+  // số đêm với cửa sổ sáng: ngày 0, hoàng hôn 0.45, đêm 0.95 — hoàng
+  // hôn sao đã le lói, đêm sao rõ nhất).
+  const skyNightF = mode === 'night' ? 0.95 : mode === 'sunset' ? 0.45 : 0;
+  starMat.opacity = skyNightF * 0.9;
+  moonMat.opacity = skyNightF;
+  skyNightGroup.visible = skyNightF > 0.02;
   lastShadowX = Infinity;
   renderer.shadowMap.needsUpdate = true;
 }
@@ -13484,6 +13549,14 @@ function animate(): void {
   // mỗi frame kể cả pause/menu để float hết hạn đúng lúc).
   tickXpFloats(performance.now());
   if (cityResult) cityResult.waterUniforms.uTime.value = elapsed;
+  // Đợt 16 streetlife — vòm trời đêm bám camera (người chơi đi đâu
+  // sao/trăng theo đó) + đèn giao thông đổi theo phút game (chỉ chạm
+  // instanceColor khi phase đổi).
+  skyNightGroup.position.set(cam.targetX, 0, cam.targetZ);
+  if (cityResult) {
+    const ph = trafficLightPhase(state.gameMinutes);
+    if (ph !== lastTrafficPhase) { lastTrafficPhase = ph; cityResult.setTrafficPhase(ph); }
+  }
 
   // UI đợt 9 — nhạc nền + ambient: tick 2 lần/giây theo đồng hồ
   // tường, kể cả ở menu (nhạc vẫn chạy); ambient chỉ khi đang chơi.
@@ -14519,6 +14592,14 @@ const autotestHost: AutotestHost = {
   get zoneLoading() { return zoneLoading; },
   set zoneLoading(v) { zoneLoading = v; },
   get campfires() { return campfires; },
+  /** Đợt 16 streetlife — test hook: tick thế giới sống 1 lần với dt
+   *  cho trước (đúng hàm worldSim.tickFrame mà animate gọi mỗi
+   *  frame, gồm update NPC/thú/trực thăng + trickle + co-op). Để
+   *  autotest `streetlife` lái tuần tra NPC bằng giây game mà không
+   *  phải đợi frame render — dưới SwiftShader chậm, dt bị clamp
+   *  0.05s/frame nên 15 giây thật chỉ ~2–4 giây game, NPC chưa kịp
+   *  hết đợt chờ đã FAIL oan. */
+  tickWorldFrame: (dt: number) => { worldSim.tickFrame(dt, clock.elapsedTime); },
   /** Lửa lan (fire3d, test hook): bén lửa cho nhà bIdx ở quận hiện
    *  tại (false khi nhà không có / đã cháy), đọc trạng thái + độ
    *  cháy của nhà (autotest `fire` kiểm end-to-end). */

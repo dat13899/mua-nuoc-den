@@ -324,7 +324,7 @@ for (const zone of ZONES) {
   const res = buildCity3D(map);
   const plan = res.street;
   assert(!!plan && plan.curbs.length > 0, 'buildCity3D must return the B2 street plan (res.street)');
-  assert(res.stats.drawCallsEst <= 21, `hoang-cau drawCallsEst ${res.stats.drawCallsEst} > 21 (B2 adds at most 1)`);
+  assert(res.stats.drawCallsEst <= 23, `hoang-cau drawCallsEst ${res.stats.drawCallsEst} > 23 (B2 adds at most 1; đợt 16 streetlife +2: bóng đèn + dây điện)`);
   assert(res.stats.triangles < 400000, `hoang-cau triangles ${res.stats.triangles} >= 400000`);
   let roadMesh = null; let curbMesh = null; let streetMesh = null; let groundMesh = null;
   res.group.traverse((o) => {

@@ -17,6 +17,7 @@ import { registerInteract, type InteractCtx } from './interact3d';
 import { registerSaveFragment, type SaveCtx } from './save3d';
 import { onHour } from './clock3d';
 import { RADIO3D, heliWillFly, supplyDropWillHappen } from './radio3d';
+import { NPC_PATROL_SPEED, patrolTargetFor } from './streetlife3d';
 
 /** Live-animal runtime state (pure fields from animals3d.ts). */
 export type Animal3D = Animal3DState;
@@ -56,6 +57,16 @@ export interface AllyNPC3D {
   recruited: boolean;
   shootCd: number;
   mesh: THREE.Group;
+  /** Đợt 16 streetlife — điểm hẹn của NPC (vị trí spawn): NPC chưa
+   *  chiêu mộ đi lại trong vòng NPC_PATROL_RADIUS quanh đây. */
+  homeX: number;
+  homeZ: number;
+  /** Đích tuần tra hiện tại + thời gian chờ khi tới đích + số bước
+   *  đã đi (patrolTargetFor(npcIndex, step) deterministic). */
+  patrolTx: number;
+  patrolTz: number;
+  patrolWait: number;
+  patrolStep: number;
 }
 
 export interface Bunker3D {
@@ -286,7 +297,13 @@ export class LivingWorld3D {
       g.add(body, head, halo);
       g.position.set(nx, 0, nz);
       this.worldGroup.add(g);
-      this.npcs.push({ name: npcNames[i], x: nx, z: nz, yaw: 0, recruited: false, shootCd: 0, mesh: g });
+      // Đợt 16 streetlife — điểm hẹn = vị trí spawn; NPC bắt đầu đi
+      // Đợt 16 streetlife — NPC bắt đầu tuần tra ngay: đích đầu tiên
+      // (patrol step 1) chọn luôn lúc spawn, patrolWait = 0 — người
+      // chơi tới nơi đã thấy NPC đang đi, không đứng yên 2–6 giây
+      // ở điểm hẹn rồi mới bước.
+      const firstT = patrolTargetFor(i, 1);
+      this.npcs.push({ name: npcNames[i], x: nx, z: nz, yaw: 0, recruited: false, shootCd: 0, mesh: g, homeX: nx, homeZ: nz, patrolTx: nx + firstT.dx, patrolTz: nz + firstT.dz, patrolWait: 0, patrolStep: 1 });
     }
 
     // 3) 3 Modern 2026 Hanoi Civil Defense Bunkers (hold Knox-26 Serum!)
@@ -576,9 +593,47 @@ export class LivingWorld3D {
             zTarget.hit(32);
           }
         }
-        n.mesh.position.set(n.x, 0, n.z);
-        n.mesh.rotation.y = n.yaw;
+      } else {
+        // Đợt 16 streetlife — NPC chưa chiêu mộ đi lại quanh điểm hẹn
+        // (home) thay vì đứng yên 1 chỗ: tốc độ đi bộ, tới đích thì
+        // đứng chờ 2–6 giây rồi đi tiếp (đích deterministic theo
+        // (index, step)). Bước nào vướng nhà/nước thì bỏ qua chọn
+        // đích khác — NPC không vào nhà, không ra đường lớn (đích
+        // luôn trong vòng 4m quanh home).
+        if (n.patrolWait > 0) {
+          n.patrolWait -= dt;
+        } else {
+          const dx = n.patrolTx - n.x, dz = n.patrolTz - n.z;
+          const d = Math.hypot(dx, dz);
+          if (d < 0.3) {
+            n.patrolStep++;
+            const t = patrolTargetFor(i, n.patrolStep);
+            n.patrolTx = n.homeX + t.dx;
+            n.patrolTz = n.homeZ + t.dz;
+            n.patrolWait = t.waitSec;
+          } else {
+            const nx2 = n.x + (dx / d) * NPC_PATROL_SPEED * dt;
+            const nz2 = n.z + (dz / d) * NPC_PATROL_SPEED * dt;
+            if (!hitBuilding(nx2, nz2) && !insideAnyWater(map, nx2, nz2)) {
+              n.x = nx2; n.z = nz2;
+              n.yaw = Math.atan2(dx, dz);
+            } else {
+              // Đích kẹt sau nhà/nước: bỏ qua, chọn đích khác ngay.
+              n.patrolStep++;
+              const t = patrolTargetFor(i, n.patrolStep);
+              n.patrolTx = n.homeX + t.dx;
+              n.patrolTz = n.homeZ + t.dz;
+              n.patrolWait = 0;
+            }
+          }
+        }
       }
+      // Mesh theo vị trí thật của NPC — cả recruited (theo người chơi)
+      // lẫn chưa recruited (tuần tra quanh home). Trước đợt này dòng
+      // này chỉ nằm trong nhánh recruited nên NPC chưa chiêu mộ đứng
+      // yên dù x/z có đổi.
+      n.mesh.position.set(n.x, 0, n.z);
+      n.mesh.rotation.y = n.yaw;
     }
 
     // 3) Update 3D Helicopter Flyover
