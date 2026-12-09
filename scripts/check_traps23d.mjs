@@ -75,7 +75,7 @@ check('traps23d: tick chỉ duyệt zombie (không chạm người/thú)',
   tSrc.includes('Bẫy CHỈ chạm zombie') && tSrc.includes('host.zombies()'), '');
 
 // --- 1. Hằng số cân bằng -----------------------------------------------------
-check('consts: hố 4 ván + 4 đinh, Chế tạo 1, +25 XP; rào 6 dây + 4 phế + 1 ắc-quy, Chế tạo 2 + Cơ khí 1, +40 XP',
+check('consts: hố 4 ván + 4 đinh, Mộc 1, +25 XP; rào 6 dây + 4 phế + 1 ắc-quy, Mộc 2 + Cơ khí 1, +40 XP',
   m.TRAPS2.pitCraftPlanks === 4 && m.TRAPS2.pitCraftNails === 4 && m.TRAPS2.pitCraftLevel === 1 && m.TRAPS2.pitCraftXp === 25
   && m.TRAPS2.fenceCraftRope === 6 && m.TRAPS2.fenceCraftScrap === 4 && m.TRAPS2.fenceCraftBattery === 1
   && m.TRAPS2.fenceCraftLevel === 2 && m.TRAPS2.fenceMechanicsLevel === 1 && m.TRAPS2.fenceCraftXp === 40, JSON.stringify(m.TRAPS2));
@@ -90,14 +90,14 @@ check('consts: tối đa 6 hố; hố 15 máu + 25% kẹt 60 phút, mòn 20%; r�
 check('craft pit: đủ đồ + đủ cấp -> ok; thiếu ván/đinh -> lý do; thiếu cấp -> lý do',
   m.canCraftSpikePit(4, 4, 1).ok && !m.canCraftSpikePit(3, 4, 1).ok && m.canCraftSpikePit(3, 4, 1).reason.includes('Ván gỗ')
   && !m.canCraftSpikePit(4, 3, 1).ok && m.canCraftSpikePit(4, 3, 1).reason.includes('Đinh')
-  && !m.canCraftSpikePit(4, 4, 0).ok && m.canCraftSpikePit(4, 4, 0).reason.includes('Chế tạo 1')
-  && m.spikePitCraftBlocker(4, 4, 0).includes('Chế tạo'), '');
-check('craft fence: đủ đồ + đủ 2 cấp -> ok; thiếu từng món -> lý do; thiếu Chế tạo/Cơ khí -> lý do',
+  && !m.canCraftSpikePit(4, 4, 0).ok && m.canCraftSpikePit(4, 4, 0).reason.includes('Mộc 1')
+  && m.spikePitCraftBlocker(4, 4, 0).includes('Mộc'), '');
+check('craft fence: đủ đồ + đủ 2 cấp -> ok; thiếu từng món -> lý do; thiếu Mộc/Cơ khí -> lý do',
   m.canCraftElectricFence(6, 4, 1, 2, 1).ok
   && !m.canCraftElectricFence(5, 4, 1, 2, 1).ok && m.canCraftElectricFence(5, 4, 1, 2, 1).reason.includes('Dây thừng')
   && !m.canCraftElectricFence(6, 3, 1, 2, 1).ok && m.canCraftElectricFence(6, 3, 1, 2, 1).reason.includes('Phế liệu')
   && !m.canCraftElectricFence(6, 4, 0, 2, 1).ok && m.canCraftElectricFence(6, 4, 0, 2, 1).reason.includes('Ắc-quy')
-  && !m.canCraftElectricFence(6, 4, 1, 1, 1).ok && m.canCraftElectricFence(6, 4, 1, 1, 1).reason.includes('Chế tạo 2')
+  && !m.canCraftElectricFence(6, 4, 1, 1, 1).ok && m.canCraftElectricFence(6, 4, 1, 1, 1).reason.includes('Mộc 2')
   && !m.canCraftElectricFence(6, 4, 1, 2, 0).ok && m.canCraftElectricFence(6, 4, 1, 2, 0).reason.includes('Cơ khí 1')
   && m.electricFenceCraftBlocker(6, 4, 1, 2, 0).includes('Cơ khí'), '');
 
@@ -421,7 +421,7 @@ check('check_all: đăng ký check_traps23d.mjs sau block chicken',
   checkAll.includes('check_traps23d.mjs'), 'not registered');
 check('README: ghi bẫy phòng thủ (hố gai + hàng rào điện) + số món/công thức mới',
   readme.toLowerCase().includes('hố gai') && readme.toLowerCase().includes('hàng rào điện')
-  && readme.includes('162 món') && readme.includes('38 công thức'), 'README missing');
-check('pins: content 162 món / 38 công thức; autotest 64 test; prompt/build [E] 40; save traps2; zombieindex 9 query',
-  checkContent.includes('162') && checkAutotest.includes('60') && checkPrompt.includes('40') && checkBuild.includes('40')  && checkSave.includes("'traps2'") && checkZombieIndex.includes('9'), 'stale pin');console.log(`\n${total - fail}/${total} checks passed`);
+  && readme.includes('202 món') && readme.includes('38 công thức'), 'README missing');
+check('pins: content 202 món / 38 công thức; autotest 64 test; prompt/build [E] 40; save traps2; zombieindex 9 query',
+  checkContent.includes('202') && checkAutotest.includes('60') && checkPrompt.includes('40') && checkBuild.includes('40')  && checkSave.includes("'traps2'") && checkZombieIndex.includes('9'), 'stale pin');console.log(`\n${total - fail}/${total} checks passed`);
 if (fail > 0) process.exit(1);

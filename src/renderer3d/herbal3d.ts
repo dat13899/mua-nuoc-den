@@ -20,7 +20,7 @@
 //   dụng chữa bệnh nào).
 //
 // Gate: Y tế 1 mở thuốc giảm đau/băng/thuốc độc, Y tế 2 mở trà hạ
-// sốt. Sách Y tế (skillbooks, 9 kỹ năng × 5 cấp) cho XP Y tế nên
+// sốt. Sách Y tế (skillbooks, 17 kỹ năng × 5 cấp) cho XP Y tế nên
 // đọc sách là đường mở công thức — không cần cờ riêng. Chế thuốc
 // cho XP Y tế (không cho XP Chế tạo).
 //

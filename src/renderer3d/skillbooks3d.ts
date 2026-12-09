@@ -64,6 +64,15 @@ export const SKILLBOOK_SKILL_NAMES: Record<SkillKey, string> = {
   strength: 'Sức mạnh',
   fitness: 'Thể lực',
   reloading: 'Nạp đạn',
+  // Đợt 16 — 8 kỹ năng tách theo vanilla B41 (xem survival3d.ts).
+  carpentry: 'Mộc',
+  cooking: 'Nấu ăn',
+  farming: 'Nông nghiệp',
+  fishing: 'Câu cá',
+  firstAid: 'Sơ cứu',
+  sneaking: 'Lén lút',
+  sprinting: 'Chạy nhanh',
+  lightfooted: 'Bước nhẹ',
 };
 
 export interface SkillBookTier {
@@ -103,11 +112,14 @@ export interface SkillBookDef {
   xp: number;
 }
 
-const SKILL_ORDER: SkillKey[] = [
+export const SKILL_ORDER: SkillKey[] = [
   'melee', 'aiming', 'crafting', 'medical', 'survival', 'mechanics', 'strength', 'fitness', 'reloading',
+  // Đợt 16 — 8 kỹ năng mới thêm vào cuối (giữ nguyên thứ tự 9 cũ
+  // để id sách cũ không đổi thứ tự trong SKILLBOOKS).
+  'carpentry', 'cooking', 'farming', 'fishing', 'firstAid', 'sneaking', 'sprinting', 'lightfooted',
 ];
 
-/** 45 quyển: 9 kỹ năng × 5 cấp. */
+/** 85 quyển: 17 kỹ năng × 5 cấp. */
 export const SKILLBOOKS: SkillBookDef[] = SKILL_ORDER.flatMap((skill) =>
   SKILLBOOK_TIERS.map((t) => ({
     id: `book_${skill}_${t.tier}`,

@@ -75,9 +75,9 @@ export const RAINBARREL3D = {
   craftPlanks: 4,
   craftNails: 4,
   craftCloth: 1,
-  /** minimum Crafting (Mộc) level to build one (B42 crate tier). */
+  /** minimum Carpentry (Mộc) level to build one (B42 crate tier). */
   minCrafting: 3,
-  /** Crafting XP for building one (vanilla B42 barrel: +50). */
+  /** Carpentry XP for building one (vanilla B42 barrel: +50). */
   craftXp: 50,
   /** thirst restored by one full drink (10 units = 1 bottle). */
   drinkThirst: 45,
@@ -85,15 +85,15 @@ export const RAINBARREL3D = {
   drinkStamina: 25,
 } as const;
 
-/** Craft-cost check (inventory counts + Crafting level). */
+/** Craft-cost check (inventory counts + Carpentry level). */
 export function canCraftRainBarrel(
   planks: number,
   nails: number,
   cloth: number,
-  craftingLevel: number,
+  carpentryLevel: number,
 ): { ok: boolean; reason: string } {
-  if (Math.floor(craftingLevel) < RAINBARREL3D.minCrafting) {
-    return { ok: false, reason: `Cần Chế tạo ${RAINBARREL3D.minCrafting}` };
+  if (Math.floor(carpentryLevel) < RAINBARREL3D.minCrafting) {
+    return { ok: false, reason: `Cần Mộc ${RAINBARREL3D.minCrafting}` };
   }
   if (planks < RAINBARREL3D.craftPlanks) return { ok: false, reason: 'Cần 4 Ván gỗ' };
   if (nails < RAINBARREL3D.craftNails) return { ok: false, reason: 'Cần 4 Đinh' };

@@ -263,14 +263,14 @@ check('tameChance3D: 40/60/80/100% for feeds 1-4, capped at 100%',
   check('collectEggs3D on an empty coop returns 0', collectEggs3D(coop) === 0, '');
 }
 {
-  check('canCraftChickenCoop: 6 planks + 6 nails + Crafting 2 is ok',
+  check('canCraftChickenCoop: 6 planks + 6 nails + Mộc 2 is ok',
     canCraftChickenCoop(6, 6, 2).ok === true, '');
   check('canCraftChickenCoop refuses < 6 planks',
     canCraftChickenCoop(5, 6, 2).ok === false && canCraftChickenCoop(5, 6, 2).reason.includes('6 Ván gỗ'), '');
   check('canCraftChickenCoop refuses < 6 nails',
     canCraftChickenCoop(6, 5, 2).ok === false && canCraftChickenCoop(6, 5, 2).reason.includes('6 Đinh'), '');
-  check('canCraftChickenCoop refuses Crafting 1',
-    canCraftChickenCoop(6, 6, 1).ok === false && canCraftChickenCoop(6, 6, 1).reason.includes('Chế tạo 2'), '');
+  check('canCraftChickenCoop refuses Mộc 1',
+    canCraftChickenCoop(6, 6, 1).ok === false && canCraftChickenCoop(6, 6, 1).reason.includes('Mộc 2'), '');
   check('chickenCoopBlocker is empty when craftable, else the reason',
     chickenCoopBlocker(6, 6, 2) === '' && chickenCoopBlocker(6, 6, 1) !== '', '');
 }
@@ -1010,10 +1010,10 @@ check('main3d chicken state lives in main3d, NOT in worldMgr (no worldMgr.chicke
 check('main3d ITEMS has egg + boiled_egg + live_chicken + chicken_coop',
   main3d.includes("egg: { id: 'egg'") && main3d.includes("boiled_egg: { id: 'boiled_egg'")
   && main3d.includes("live_chicken: { id: 'live_chicken'") && main3d.includes("chicken_coop: { id: 'chicken_coop'"), '');
-check('main3d [C] craft modal lists the coop recipe (6 planks + 6 nails, Crafting 2)',
-  main3d.includes("{ id: 'chicken_coop', name: '🛖 Chuồng gà', req: '6 Ván gỗ + 6 Đinh · Cần Chế tạo 2'"), '');
+check('main3d [C] craft modal lists the coop recipe (6 planks + 6 nails, Mộc 2)',
+  main3d.includes("{ id: 'chicken_coop', name: '🛖 Chuồng gà', req: '6 Ván gỗ + 6 Đinh · Cần Mộc 2'"), '');
 check('main3d [C] craft handler builds the coop (canCraftChickenCoop + 40 XP)',
-  main3d.includes("id === 'chicken_coop' && canCraftChickenCoop") && main3d.includes("craftXp(CHICKEN3D.craftXp)"), '');
+  main3d.includes("id === 'chicken_coop' && canCraftChickenCoop") && main3d.includes("carpentryXp(CHICKEN3D.craftXp)"), '');
 check('main3d useInventoryItem: egg eaten raw (+12) + live_chicken released as a tamed hen',
   main3d.includes("} else if (id === 'egg') {") && main3d.includes("if (id === 'live_chicken') {")
   && main3d.includes('newChicken3D(nextChickenId++, player.x + 1, player.z, state.zoneSlug, Math.random)'), '');

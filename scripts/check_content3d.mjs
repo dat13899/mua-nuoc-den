@@ -22,11 +22,12 @@
 //    vitamins +10 Máu/+20 Thể lực.
 //  - Flashlight: [F] only works with a flashlight in the bag; a held
 //    torch lights the night on its own (12 vs 32 đèn pin).
-//  - Occupations 5 -> 9: farmer/chef start Survival Lv.2 (140 XP =
-//    80 + 60×1), nurse Medical Lv.2 + bandage heals 55 (doctor 75,
-//    base 40), electrician Mechanics Lv.2 + self-placed generator
-//    starts at 80% fuel (usual 55%). Nurse costs −1 pts (strong
-//    occupation = fewer trait points, vanilla balance).
+//  - Occupations 5 -> 10 (đợt 16: +Thợ mộc): farmer Farming Lv.3
+//    (340 XP), chef Cooking Lv.3, nurse FirstAid 1 + Lightfooted 1
+//    + bandage heals 55 (doctor 75, base 40), electrician
+//    Mechanics Lv.2 (140 XP) + self-placed generator starts at 80%
+//    fuel (usual 55%). Nurse costs −1 pts (strong occupation =
+//    fewer trait points, vanilla balance).
 //  - Traits 6 -> 12, each with a measurable effect: brave melee ×1.15,
 //    cowardly ×0.85, fast_reader book +200 XP (was +120), outdoorsman
 //    +2 effective Survival for farming/fishing + +1 harvest,
@@ -74,9 +75,9 @@ const countEntries = (s, indent) => (s.match(new RegExp(`^${indent}\\{ id: '`, '
 
 // --- 1. Catalog sizes -------------------------------------------------------
 const itemsBlock = section(main3d, 'const ITEMS: Record<string, ItemDef> = {', '\n};');
-check('ITEMS has 162 entries (28 + 20 content + 11 forage/trap + 3 animals + 1 rain barrel + 1 alarm clock + 4 seasonal + 8 hidecraft + 7 clothing + 4 Hanoi food + 45 skill books + 1 dirty water + 9 preserve + 6 car parts + 4 chicken + 4 herbal + 2 traps2 + 1 alcohol + 3 panic meds)', countIds(itemsBlock) === 162, String(countIds(itemsBlock)));
+check('ITEMS has 202 entries (28 + 20 content + 11 forage/trap + 3 animals + 1 rain barrel + 1 alarm clock + 4 seasonal + 8 hidecraft + 7 clothing + 4 Hanoi food + 85 skill books + 1 dirty water + 9 preserve + 6 car parts + 4 chicken + 4 herbal + 2 traps2 + 1 alcohol + 3 panic meds)', countIds(itemsBlock) === 202, String(countIds(itemsBlock)));
 const occBlock = section(main3d, 'const OCCUPATIONS = [', '\n];');
-check('OCCUPATIONS has 9 entries (5 + 4)', countEntries(occBlock, '  ') === 9, String(countEntries(occBlock, '  ')));
+check('OCCUPATIONS has 10 entries (5 + 4 + 1)', countEntries(occBlock, '  ') === 10, String(countEntries(occBlock, '  ')));
 const traitBlock = section(main3d, 'const TRAITS = [', '\n];');
 check('TRAITS has 13 entries (6 + 6 + 1 hemophobic đợt 15)', countEntries(traitBlock, '  ') === 13, String(countEntries(traitBlock, '  ')));
 const recipeBlock = section(main3d, '  const recipes: CraftFilterRow[] = [', '\n  ];');
@@ -173,11 +174,11 @@ check('held torch lights the night on its own', main3d.includes("state.equippedI
   && main3d.includes('torchLit'));
 
 // --- 6. Occupation effects -------------------------------------------------
-check('farmer/chef start Survival Lv.2 (140 XP)', main3d.includes("farmer: 'survival'")
-  && main3d.includes("chef: 'survival'") && main3d.includes('grantSkillXp(deep, sk, 140)'));
-check('nurse starts Medical Lv.2', main3d.includes("nurse: 'medical'"));
+check('farmer Farming Lv.3 + chef Cooking Lv.3 (340 XP = xpToReachLevel(3))', main3d.includes("farmer: { farming: 3 }")
+  && main3d.includes("chef: { cooking: 3 }") && main3d.includes('grantSkillXp(deep, k as SkillKey, xpToReachLevel(lv))'));
+check('nurse starts FirstAid 1 + Lightfooted 1', main3d.includes("nurse: { firstAid: 1, lightfooted: 1 }"));
 check('nurse bandage heals 55 (doctor 75, base 40)', main3d.includes("state.occupation === 'nurse' ? 55"));
-check('electrician starts Mechanics Lv.2', main3d.includes("electrician: 'mechanics'"));
+check('electrician starts Mechanics Lv.2', main3d.includes("electrician: { mechanics: 2 }"));
 check('electrician generator starts at 80% fuel', main3d.includes("state.occupation === 'electrician' ? 80"));
 check('nurse costs -1 pts (vanilla balance: strong occ, fewer trait pts)',
   occBlock.includes("id: 'nurse', name: 'Y tá', pts: -1"));
@@ -267,8 +268,8 @@ check('loot3d keeps the loop1 seed/worm rolls (farming untouched)',
 // --- 10. README documents the new catalog ----------------------------------
 {
   const readme = readFileSync('README.md', 'utf8');
-  check('README: 162 món / 9 nghề / 13 trait / 38 công thức',
-    readme.includes('162 món') && readme.includes('9 nghề') && readme.includes('13 trait') && readme.includes('38 công thức'));
+  check('README: 202 món / 10 nghề / 13 trait / 38 công thức',
+    readme.includes('202 món') && readme.includes('10 nghề') && readme.includes('13 trait') && readme.includes('38 công thức'));
   check('README lists the new occupations + traits',
     readme.includes('Nông dân') && readme.includes('Đầu bếp') && readme.includes('Y tá')
     && readme.includes('Thợ điện') && readme.includes('Dũng cảm') && readme.includes('Dân dã') && readme.includes('Sợ máu'));

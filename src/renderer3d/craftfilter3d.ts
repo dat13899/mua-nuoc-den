@@ -8,19 +8,25 @@
 // (craftXp/addXp) và data HERBAL_RECIPES / HIDE_CRAFT_RECIPES —
 // module này KHÔNG giữ bảng XP riêng, chỉ giữ nhãn kỹ năng + kiểu
 // hàng. Chú ý XP không đồng nhất 1 kỹ năng: băng gạc / thuốc thảo
-// dược cho Y tế, bẫy thỏ/chim cho Sinh tồn, còn lại đa số Chế tạo.
+// dược cho Y tế, bẫy thỏ/chim cho Sinh tồn, đồ gỗ cho Mộc, ướp
+// muối cho Nấu ăn, băng vải khâu cho Sơ cứu, còn lại đa số Chế tạo.
 // Preview hiện XP GỐC (trait Khéo tay ×1,5 lúc chế thật thì không
 // hiện trong preview, như modal [K] hiện r.xp gốc).
 import { craftRecipeMatch } from './craftsearch3d';
 import { registerSaveFragment, type SaveCtx } from './save3d';
 
-/** Kỹ năng nhận XP khi chế xong 1 công thức [C]. */
-export type CraftXpSkill = 'crafting' | 'medical' | 'survival';
+/** Kỹ năng nhận XP khi chế xong 1 công thức [C]. Đợt 16 — tách
+ *  theo vanilla B41: đồ gỗ → Mộc, ướp muối → Nấu ăn, băng gạc →
+ *  Sơ cứu; còn lại giữ Chế tạo/Y tế/Sinh tồn. */
+export type CraftXpSkill = 'crafting' | 'medical' | 'survival' | 'carpentry' | 'cooking' | 'firstAid';
 /** Nhãn tiếng Việt hiện trong preview, khớp tên kỹ năng trong game. */
 export const CRAFT_XP_SKILL_LABEL: Record<CraftXpSkill, string> = {
   crafting: 'Chế tạo',
   medical: 'Y tế',
   survival: 'Sinh tồn',
+  carpentry: 'Mộc',
+  cooking: 'Nấu ăn',
+  firstAid: 'Sơ cứu',
 };
 
 /** 1 hàng công thức [C] sau khi renderCraftModal tính xong ok/blocker. */

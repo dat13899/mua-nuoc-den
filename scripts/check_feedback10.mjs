@@ -122,14 +122,14 @@ check('(a) skill: cấp lẻ 2.9 làm tròn xuống 2 → vẫn thiếu',
   skillBlocker('Chế tạo', 3, 2.9) === 'Cần Chế tạo 3 (đang 2)', skillBlocker('Chế tạo', 3, 2.9) ?? '');
 
 // --- (a) rain barrel: bug gốc ---------------------------------------------
-check('(a) rain barrel: đủ đồ + Chế tạo 2 → báo THIẾU CẤP, không báo thiếu đồ',
-  rainBarrelBlocker(4, 4, 1, 2) === 'Cần Chế tạo 3 (đang 2)', rainBarrelBlocker(4, 4, 1, 2) ?? '');
-check('(a) rain barrel: đủ đồ + Chế tạo 3 → null (chế được)',
+check('(a) rain barrel: đủ đồ + Mộc 2 → báo THIẾU CẤP, không báo thiếu đồ',
+  rainBarrelBlocker(4, 4, 1, 2) === 'Cần Mộc 3 (đang 2)', rainBarrelBlocker(4, 4, 1, 2) ?? '');
+check('(a) rain barrel: đủ đồ + Mộc 3 → null (chế được)',
   rainBarrelBlocker(4, 4, 1, 3) === null, '');
 check('(a) rain barrel: thiếu 2 ván + đủ cấp → báo thiếu ván, không báo thiếu cấp',
   rainBarrelBlocker(2, 4, 1, 5) === 'Thiếu Ván gỗ ×2 (có 2/4)', rainBarrelBlocker(2, 4, 1, 5) ?? '');
 check('(a) rain barrel: vừa thiếu cấp vừa thiếu đồ → cấp báo trước',
-  rainBarrelBlocker(0, 0, 0, 0) === 'Cần Chế tạo 3 (đang 0)', rainBarrelBlocker(0, 0, 0, 0) ?? '');
+  rainBarrelBlocker(0, 0, 0, 0) === 'Cần Mộc 3 (đang 0)', rainBarrelBlocker(0, 0, 0, 0) ?? '');
 
 // --- (a) hide recipes -------------------------------------------------------
 const hideNames = {

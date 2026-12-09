@@ -69,7 +69,7 @@ check('exercise3d: exports defs + session + save',
 {
   const ds = m.createDeepSurvival();
   const keys = Object.keys(ds.skills);
-  check('skills: 9 kỹ năng (6 cũ + strength + fitness + reloading)', keys.length === 9
+  check('skills: 17 kỹ năng (9 cũ + 8 tách đợt 16)', keys.length === 17
     && keys.includes('strength') && keys.includes('fitness') && keys.includes('reloading'), keys.join());
   check('skills: strength/fitness Lv.1, 0 XP, tên đúng',
     ds.skills.strength.level === 1 && ds.skills.strength.xp === 0 && ds.skills.strength.name === 'Sức mạnh'
@@ -269,7 +269,7 @@ check('wiring: check_save3d EXPECTED_IDS có exercise cuối',
   checkSave.includes("'rainBarrels', 'sheetRopes', 'cold', 'fuelStations', 'survivor', 'exercise'"), '');
 check('wiring: check_save3d EXPECTED_KEYS có exercise cuối',
   checkSave.includes("'animalCarcasses', 'dogs', 'cats', 'chickens', 'coops', 'rainBarrels', 'sheetRopes', 'cold', 'fuelStations', 'survivor', 'exercise'"), '');
-check('wiring: README 9 kỹ năng', readme.includes('9 kỹ năng'), '');
+check('wiring: README 17 kỹ năng', readme.includes('17 kỹ năng'), '');
 check('wiring: README có mục tập thể dục', readme.includes('### Tập thể dục 3D'), '');
 
 console.log(`\nexercise3d: ${total - fail}/${total} checks passed, ${fail} failed`);

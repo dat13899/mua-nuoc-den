@@ -34,7 +34,7 @@ import { DOOR_REACH } from '../interior';
 // HP ván: 30 HP/ván, giữ nguyên số đợt 1 đã đặt cho ván chắn cửa
 // trong zombieAi3d (ZAI.plankHp = 30, walker 10 dmg/cú → 3 cú vỡ
 // 1 ván; cửa 100 HP). Ván cửa sổ dùng chung 30 HP đó.
-// XP: +10 XP Chế tạo / Mộc mỗi ván — cùng thang XP sẵn có
+// XP: +10 XP Mộc mỗi ván — cùng thang XP sẵn có
 // (xpForNextLevel(1) = 140; chế giáo +40, đuốc +30, băng gạc +25):
 // vanilla cho XP Carpentry mỗi ván đóng, 3D lấy +10 cho vừa nhịp.
 
@@ -47,7 +47,7 @@ export const BARRICADE3D = {
   windowMaxPlanks: 2,
   /** Đinh mỗi ván (vanilla B41: 2 đinh/ván). */
   nailsPerPlank: 2,
-  /** XP Chế tạo / Mộc (Carpentry) mỗi ván đóng. */
+  /** XP Mộc (Carpentry) mỗi ván đóng. */
   xpPerPlank: 10,
   /** HP mỗi ván — PHẢI bằng ZAI.plankHp trong zombieAi3d.ts (30). */
   plankHp: 30,

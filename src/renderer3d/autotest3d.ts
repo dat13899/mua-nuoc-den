@@ -12,7 +12,7 @@ import type { WorldEffects3D } from './weather3d';
 import type { Vehicle3D, Vehicle3DManager } from './vehicles3d';
 import type { Medical3DState } from './medical3d';
 import { addWound3d, bandageWound } from './medical3d';
-import type { DeepSurvivalState } from './survival3d';
+import type { DeepSurvivalState, SkillKey } from './survival3d';
 import type { GunMagState } from './reload3d';
 import type { Cold3DState } from './cold3d';
 import type { ClothingSlot, ClothingWorn } from './clothing3d';
@@ -46,6 +46,7 @@ import type { PanicSave3D } from './panic3d';
 import { containerCapacityKg, containerWeight } from './containercap3d';
 import { buildingFloorCount3D } from './multifloor3d';
 import { footstepNoiseRadius3d, moveSpeed3d, sightRange3d, STEALTH3D } from './stealth3d';
+import { MOVEXP3D } from './movexp3d';
 import { tryForageInteract3D, tryTrapInteract3D } from './forage3d';
 import { minutesToNextForecastSlot } from './radio3d';
 import { minutesToNextSurvivorSlot, survivorSignal } from './survivor3d';
@@ -172,6 +173,7 @@ export const AUTOTEST_NAMES = [
   'reload',
  'nightwindows',
   'streetprops',
+  'skillsplit',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -328,6 +330,12 @@ export interface AutotestHost {
   panic: () => PanicSave3D;
   panicMults(): { melee: number; aim: number };
   nightmareChance(): number;
+  /** Đợt 16 — tích lũy XP di chuyển theo phiên (test hook, xem
+   *  main3d.ts): autotest `skillsplit` đọc acc để kiểm nối dây
+   *  animate → tickMoveXp chỉ với vài frame, không cần chờ đủ
+   *  1 chunk 10 giây sim (máy chậm/fps thấp thì chunk cần hàng
+   *  trăm giây tường). */
+  moveXpAcc: () => { sneaking: number; sprinting: number; lightfooted: number };
   clothingWorn: ClothingWorn;
   readonly aiFrameNo: number;
   readonly timeMode: 'day' | 'sunset' | 'night';
@@ -1721,20 +1729,20 @@ export class Autotest3D {
     const zi = this.sim.zombies.indexOf(zb);
     if (zi >= 0) this.sim.zombies.splice(zi, 1);
     if (!clucked) return atFail('zombie trong 5m mà gà không cục tác sau 20 lần thử (25% mỗi lần)');
-    // Chế chuồng [C] bằng đúng nút chế tạo (cần Chế tạo 2 — nhân vật
+    // Chế chuồng [C] bằng đúng nút chế tạo (cần Mộc 2 — nhân vật
     // mới bắt đầu ở cấp 1 nên test nâng cấp trước). Túi khởi đầu
     // 6,25 kg / trần 12 kg: vật liệu chuồng (6 ván + 6 đinh = 7,2 kg)
     // không vừa túi đang mang Gạo thừa — người chơi thật phải dọn
     // túi trước (bỏ đồ hộp/nước/đạn/Gạo thừa: giải phóng đúng
     // 2,0 kg + Gạo thừa, chừa 7,75 kg > 7,2 kg cần).
-    this.h.deep.skills.crafting.level = 2;
+    this.h.deep.skills.carpentry.level = 2;
     this.h.removeItem('canned_food', 1);
     this.h.removeItem('water_bottle', 1);
     this.h.removeItem('ammo9', 30);
     this.h.removeItem('rice', this.h.countItem('rice'));
     this.h.addItem('plank', 6);
     this.h.addItem('nails', 6);
-    if (!await this.autotestCraft('chicken_coop')) return atFail(`không chế được Chuồng gà (ván ${this.h.countItem('plank')}/6, đinh ${this.h.countItem('nails')}/6, Chế tạo ${this.h.deep.skills.crafting.level}, túi ${this.h.totalWeight().toFixed(1)}/${this.h.state.maxWeight} kg)`);
+    if (!await this.autotestCraft('chicken_coop')) return atFail(`không chế được Chuồng gà (ván ${this.h.countItem('plank')}/6, đinh ${this.h.countItem('nails')}/6, Mộc ${this.h.deep.skills.carpentry.level}, túi ${this.h.totalWeight().toFixed(1)}/${this.h.state.maxWeight} kg)`);
     if (this.h.countItem('chicken_coop') < 1) return atFail('chế xong mà túi không có Chuồng gà');
     // Đặt chuồng [E] — đứng cách gà > 2,8m để entry chuồng (91)
     // không bị entry gà (17) cướp [E]. Điểm đặt phải là ĐƯỜNG (không
@@ -2189,14 +2197,14 @@ export class Autotest3D {
     if (!hit) return atFail(`zombie đứng trên hố gai 30 frame mà không mất máu (hp=${zb.hp}, cond=${pit.cond})`);
     if (zb.hp !== 55) return atFail(`zombie dính hố mà máu ${zb.hp} (mong đợi 55 = 70 - 15)`);
     if (pit.cond !== 80) return atFail(`hố dính 1 lần mà độ bền ${pit.cond} (mong đợi 80 = 100 - 20)`);
-    // 5) Chế rào điện [C]: 6 dây + 4 phế liệu + 1 ắc-quy (cần Chế
-    // tạo 2 + Cơ khí 1 — set trực tiếp như autotestCarparts).
+    // 5) Chế rào điện [C]: 6 dây + 4 phế liệu + 1 ắc-quy (cần Mộc
+    // 2 + Cơ khí 1 — set trực tiếp như autotestCarparts).
     // Vật liệu rào nặng 9,4 kg (dây 3,0 + phế 2,4 + ắc-quy 4,0)
     // mà túi khởi đầu chỉ còn trống 5,75 kg — dọn túi trước như
     // autotestChicken (bỏ đồ hộp/nước/đạn/súng/katana — test này
     // không cần vũ khí, god mode bật sẵn): giải phóng 4,15 kg,
     // chừa 9,9 kg > 9,4 kg cần.
-    this.h.deep.skills.crafting.level = 2;
+    this.h.deep.skills.carpentry.level = 2;
     this.h.deep.skills.mechanics.level = 1;
     this.h.removeItem('canned_food', 1);
     this.h.removeItem('water_bottle', 1);
@@ -2207,7 +2215,7 @@ export class Autotest3D {
     this.h.addItem('scrap', 4);
     this.h.addItem('car_battery', 1);
     if (this.h.countItem('car_battery') !== 1 || this.h.countItem('rope') < 6 || this.h.countItem('scrap') < 4) return atFail(`không nhét đủ vật liệu rào vào túi (dây ${this.h.countItem('rope')}/6, phế ${this.h.countItem('scrap')}/4, ắc-quy ${this.h.countItem('car_battery')}/1, túi ${this.h.totalWeight().toFixed(1)}/${this.h.state.maxWeight} kg)`);
-    if (!await this.autotestCraft('electric_fence')) return atFail('không chế được Hàng rào điện (đủ 6 dây + 4 phế + 1 ắc-quy, cần Chế tạo 2 + Cơ khí 1)');
+    if (!await this.autotestCraft('electric_fence')) return atFail('không chế được Hàng rào điện (đủ 6 dây + 4 phế + 1 ắc-quy, cần Mộc 2 + Cơ khí 1)');
     if (this.h.countItem('electric_fence') !== 1) return atFail('chế xong mà túi không có Hàng rào điện');
     // 6) Đặt rào: thử các điểm quanh hố (vẫn trên bãi cỏ Phố Cổ —
     // điểm (0,0) trùng hố nên bị chặn khoảng cách 2m, các điểm
@@ -8417,6 +8425,92 @@ export class Autotest3D {
     return atOk('zombie 5m chặn đọc; sách Nâng cao chặn ở Lv.1 (cần Lv.5); đọc 2 buổi xong Sơ cấp Cận chiến +350 XP (Lv.1→Lv.3, thừa 10 XP), sách vẫn trong túi; đọc lại không cho XP; save giữ read: [book_melee_1]');
   }
 
+  /** Đợt 16 — tách kỹ năng theo vanilla B41 (17 kỹ năng): XP sống
+   *  thật Lén lút/Chạy nhanh/Bước nhẹ qua di chuyển, nghề Thợ mộc
+   *  bắt đầu Mộc 3, sách Mộc đọc được + XP Mộc.
+   *  Nối dây live kiểm qua `moveXpAcc` (acc tích lũy của tickMoveXp,
+   *  +0,05 mỗi frame đủ điều kiện): chỉ cần vài frame là chứng minh
+   *  được animate() gọi tickMoveXp với đúng input — không cần chờ
+   *  đủ 1 chunk 10 giây sim (máy chậm/fps thấp thì chunk cần hàng
+   *  trăm giây tường vì dt cap 0,05/frame; đã đo 0,2 fps lúc load
+   *  10–14). Toán chunk (+5/+5/+3 mỗi 10s) pin ở
+   *  check_skillsplit3d.mjs qua tickMoveXp thuần. */
+  async autotestSkillsplit(): Promise<AutotestOutcome> {
+    // 0) Pin số liệu thuần: đủ 17 kỹ năng, tên 8 kỹ năng mới đúng.
+    const sk = this.h.deep.skills;
+    if (Object.keys(sk).length !== 17) return atFail(`deep.skills có ${Object.keys(sk).length} kỹ năng, mong đợi 17`);
+    const names: Partial<Record<SkillKey, string>> = { carpentry: 'Mộc', cooking: 'Nấu ăn', farming: 'Nông nghiệp', fishing: 'Câu cá', firstAid: 'Sơ cứu', sneaking: 'Lén lút', sprinting: 'Chạy nhanh', lightfooted: 'Bước nhẹ' };
+    for (const [k, n] of Object.entries(names)) {
+      if (sk[k as SkillKey].name !== n) return atFail(`kỹ năng ${k} tên sai (được ${sk[k as SkillKey].name}, mong đợi ${n})`);
+    }
+    if (MOVEXP3D.nearRadiusM !== 20 || MOVEXP3D.intervalSec !== 10 || MOVEXP3D.sneakingXp !== 5 || MOVEXP3D.sprintingXp !== 5 || MOVEXP3D.lightfootedXp !== 3) return atFail(`MOVEXP3D sai: ${JSON.stringify(MOVEXP3D)}`);
+    if (this.h.timeMode !== 'day') return atFail(`test cần ban ngày, đang là ${this.h.timeMode}`);
+    // 1) Lén gần zombie 18m (ngoài tầm nhìn lén ngày 15,4m, trong
+    // 20m): giữ W + lén, teleport lại về 18m mỗi 400ms để không đi
+    // quá gần/xa zombie (mỗi frame di chuyển tối đa spd × dt cap
+    // 0,05 = 0,22m nên lệch không đáng kể). Poll acc tới khi đủ
+    // 0,15 (3 frame) cho cả Lén lút + Bước nhẹ, tối đa 180s.
+    // Dọn zombie sẵn có trước để zombie duy nhất là con test này.
+    this.h.debug.debugClearZombies();
+    await this.autotestFrames(2);
+    const zb: SimZombie = { x: this.sim.player.x - 18, z: this.sim.player.z, vx: 0, vz: 0, hp: 70, maxHp: 70, speed: 3.0, kind: 'walker', scale: 1.0, alive: true, hitFlash: 0, atkCd: 0, phase: 0 };
+    this.sim.zombies.push(zb);
+    this.sim.zombieIndex.insert(this.sim.zombies.length - 1, zb.x, zb.z);
+    this.h.sneaking = true;
+    this.h.keys.add('KeyW');
+    let acc = this.h.moveXpAcc();
+    for (let i = 0; i < 450 && (acc.sneaking < 0.15 || acc.lightfooted < 0.15); i++) {
+      this.sim.player.x = zb.x + 18; this.sim.player.z = zb.z;
+      this.h.playerGroup.position.set(this.sim.player.x, 0, this.sim.player.z);
+      await this.autotestSleep(400);
+      acc = this.h.moveXpAcc();
+    }
+    this.h.keys.delete('KeyW');
+    this.h.sneaking = false;
+    if (acc.sneaking < 0.15) return atFail(`lén gần zombie 18m mà sau 180s acc Lén lút chỉ ${acc.sneaking.toFixed(2)} (mong đợi ≥ 0,15 = 3 frame — animate không gọi tickMoveXp hoặc sai input)`);
+    if (acc.lightfooted < 0.15) return atFail(`lén gần zombie 18m mà sau 180s acc Bước nhẹ chỉ ${acc.lightfooted.toFixed(2)} (mong đợi ≥ 0,15 = 3 frame)`);
+    const snkAcc = acc.sneaking;
+    const lftAcc = acc.lightfooted;
+    // 1b) Đứng yên thì acc không tăng (4 frame không input) — chứng
+    // minh cổng `moving` của tickMoveXp nối đúng, không hardcode true.
+    await this.autotestFrames(4);
+    const accStill = this.h.moveXpAcc();
+    if (accStill.sneaking !== snkAcc || accStill.lightfooted !== lftAcc) return atFail(`đứng yên 4 frame mà acc vẫn tăng (Lén lút ${snkAcc} → ${accStill.sneaking}, Bước nhẹ ${lftAcc} → ${accStill.lightfooted})`);
+    // 2) Chạy sprint (Shift + W): acc Chạy nhanh tăng ≥ 0,15 (3
+    // frame), acc Bước nhẹ KHÔNG tăng khi chạy. Dọn hết zombie
+    // trước để Bước nhẹ không thể tăng vì lý do khác (nó cần
+    // zombie trong 20m).
+    this.h.debug.debugClearZombies();
+    await this.autotestFrames(2);
+    const sprAcc0 = this.h.moveXpAcc().sprinting;
+    this.h.keys.add('ShiftLeft'); this.h.keys.add('KeyW');
+    let sprAcc = sprAcc0;
+    for (let i = 0; i < 360 && sprAcc - sprAcc0 < 0.15; i++) {
+      await this.autotestSleep(500);
+      sprAcc = this.h.moveXpAcc().sprinting;
+    }
+    this.h.keys.delete('ShiftLeft'); this.h.keys.delete('KeyW');
+    await this.autotestFrames(2);
+    if (sprAcc - sprAcc0 < 0.15) return atFail(`chạy sprint mà sau 180s acc Chạy nhanh chỉ tăng ${(sprAcc - sprAcc0).toFixed(2)} (mong đợi ≥ 0,15 = 3 frame)`);
+    if (this.h.moveXpAcc().lightfooted !== lftAcc) return atFail('chạy sprint mà acc Bước nhẹ tăng thêm (chạy không được cho Bước nhẹ)');
+    // 3) Sách Mộc Sơ cấp: đọc 2 buổi xong +350 XP → Lv.3 thừa 10
+    // (như sách Cận chiến ở autotestSkillBooks).
+    this.h.addItem('book_carpentry_1', 1);
+    this.h.useInventoryItem('book_carpentry_1');
+    if (this.h.deep.skills.carpentry.xp !== 0) return atFail('đọc buổi 1 chưa xong sách Mộc mà đã cho XP');
+    this.h.useInventoryItem('book_carpentry_1');
+    const c = this.h.deep.skills.carpentry;
+    if (c.level !== 3 || c.xp !== 10) return atFail(`đọc xong Sơ cấp Mộc phải Lv.3 còn 10 XP, được Lv.${c.level} ${c.xp} XP`);
+    // 4) Nghề Thợ mộc: nhân vật mới bắt đầu Mộc 3 (340 XP grant =
+    // 140 + 200 để lên Lv.3, XP còn lại 0), các kỹ năng khác vẫn Lv.1.
+    this.h.selectedOcc = 'carpenter';
+    await this.h.startNewCharacterRun();
+    const c2 = this.h.deep.skills.carpentry;
+    if (c2.level !== 3 || c2.xp !== 0) return atFail(`Thợ mộc mới phải Mộc Lv.3 0 XP (340 XP grant đã tiêu hết để lên cấp), được Lv.${c2.level} ${c2.xp} XP`);
+    if (this.h.deep.skills.crafting.level !== 1 || this.h.deep.skills.crafting.xp !== 0) return atFail('Thợ mộc mới mà Chế tạo không còn Lv.1 0 XP');
+    return atOk(`17 kỹ năng (8 mới: Mộc/Nấu ăn/Nông nghiệp/Câu cá/Sơ cứu/Lén lút/Chạy nhanh/Bước nhẹ); lén gần zombie 18m acc Lén lút ${snkAcc.toFixed(2)} + Bước nhẹ ${lftAcc.toFixed(2)} (đứng yên không tăng); chạy sprint acc Chạy nhanh +${(sprAcc - sprAcc0).toFixed(2)}, Bước nhẹ không tăng; đọc 2 buổi xong Sơ cấp Mộc +350 XP (Lv.1→Lv.3, thừa 10 XP); Thợ mộc mới bắt đầu Mộc Lv.3 (grant 340 XP)`);
+  }
+
   /** Đợt 4 — chợ phiên cuối tuần ở Hồ Gươm: thứ Bảy 08:00 ở Phố Cổ
    *  có quầy chợ + prompt [E] chợ, giao nhiệm vụ chợ tuần 0 (nhận
    *  đồ đổi + questDoneWeek), mở modal chợ (subtitle chợ) rồi đổi
@@ -9061,6 +9155,7 @@ export class Autotest3D {
     fuel: () => this.autotestFuel(),
     fire: () => this.autotestFire(),
     skillbooks: () => this.autotestSkillBooks(),
+    skillsplit: () => this.autotestSkillsplit(),
     market: () => this.autotestMarket(),
     boilwater: () => this.autotestBoilwater(),
     blackmarket: () => this.autotestBlackmarket(),

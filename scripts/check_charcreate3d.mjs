@@ -48,12 +48,12 @@ check('css: có style .create-detail / .create-kit / .create-pts-status',
   html.includes('.create-detail {') && html.includes('.create-kit {') && html.includes('.create-pts-status {'), '');
 
 // --- 3. main3d: chi tiết nghề/trait ---------------------------------------
-check('main3d: OCC_START_SKILL là 1 const dùng chung (không map inline 2 chỗ)',
-  count(main3d, 'OCC_START_SKILL') >= 3
-  && main3d.includes("const OCC_START_SKILL: Record<string, SkillKey> = { farmer: 'survival', chef: 'survival', nurse: 'medical', electrician: 'mechanics' }")
+check('main3d: OCC_START_SKILLS là 1 const dùng chung (không map inline 2 chỗ)',
+  count(main3d, 'OCC_START_SKILLS') >= 3
+  && main3d.includes("const OCC_START_SKILLS: Record<string, Partial<Record<SkillKey, number>>> = {")
   && !main3d.includes("const occSkill: Record<string, SkillKey>"), '');
-check('main3d: showCreateDetail có nhánh nghề (kỹ năng Lv.2 + đồ riêng)',
-  main3d.includes('function showCreateDetail(kind:') && main3d.includes('SKILLBOOK_SKILL_NAMES[sk]')
+check('main3d: showCreateDetail có nhánh nghề (kỹ năng khởi đầu + cấp + đồ riêng)',
+  main3d.includes('function showCreateDetail(kind:') && main3d.includes('SKILLBOOK_SKILL_NAMES[k as SkillKey]')
   && main3d.includes('Kỹ năng khởi đầu:') && main3d.includes('Đồ riêng theo nghề:'), '');
 check('main3d: showCreateDetail có nhánh trait (loại tốt/xấu theo cost)',
   main3d.includes("const kindLbl = t.cost < 0 ? `Tốt — tốn ${-t.cost} điểm`"), '');
@@ -80,8 +80,8 @@ check('main3d: dòng trạng thái điểm có 2 trạng thái đủ/thiếu + s
   && main3d.includes('⚠️ Thiếu ${-pts} điểm — bỏ bớt đặc điểm tốt hoặc thêm đặc điểm xấu.'), '');
 check('main3d: không đổi logic — startNewCharacterRun vẫn chặn điểm âm bằng toast',
   main3d.includes("if (calcTraitPts() < 0) return showToast('⚠️ Điểm đặc điểm phải ≥ 0 mới bắt đầu được!');"), '');
-check('main3d: không đổi danh sách — vẫn 9 nghề + 13 trait',
-  (main3d.match(/\{ id: '(unemployed|firefighter|police|doctor|mechanic|farmer|chef|nurse|electrician)'/g) || []).length === 9
+check('main3d: không đổi danh sách — vẫn 10 nghề + 13 trait',
+  (main3d.match(/\{ id: '(unemployed|firefighter|police|doctor|mechanic|carpenter|farmer|chef|nurse|electrician)'/g) || []).length === 10
   && (main3d.match(/\{ id: '(strong|runner|lucky|hungry|thirsty|weak|brave|cowardly|fast_reader|outdoorsman|light_eater|handy|hemophobic)'/g) || []).length === 13, '');
 
 // --- 6. Đăng ký check_all --------------------------------------------------

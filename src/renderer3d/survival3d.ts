@@ -3,7 +3,14 @@
 // Power & Water Grid, Books/VHS, Exercise, and Deep Medical (Bleeding/Poison).
 import { ambientCForMonth, gameDateForDay, seasonNameForDay } from './seasonal3d';
 
-export type SkillKey = 'melee' | 'aiming' | 'crafting' | 'medical' | 'survival' | 'mechanics' | 'strength' | 'fitness' | 'reloading';
+export type SkillKey = 'melee' | 'aiming' | 'crafting' | 'medical' | 'survival' | 'mechanics' | 'strength' | 'fitness' | 'reloading'
+  // Đợt 16 — tách kỹ năng theo vanilla B41: 9 kỹ năng gộp → 17.
+  // Mộc/Nấu ăn/Nông nghiệp/Câu cá/Sơ cứu tách khỏi Chế tạo/Y tế/
+  // Sinh tồn chung; Lén lút/Chạy nhanh/Bước nhẹ là 3 kỹ năng
+  // nhanh nhẹn có XP sống thật (xem movexp3d.ts). KHÔNG tách vũ
+  // khí theo loại của B42 (Long Blade/Short Blade...) — ngoài
+  // phạm vi việc này.
+  | 'carpentry' | 'cooking' | 'farming' | 'fishing' | 'firstAid' | 'sneaking' | 'sprinting' | 'lightfooted';
 
 export interface SkillEntry {
   key: SkillKey;
@@ -45,9 +52,12 @@ export function createDeepSurvival(): DeepSurvivalState {
     skills: {
       melee: { key: 'melee', name: 'Cận chiến', level: 1, xp: 0 },
       aiming: { key: 'aiming', name: 'Bắn súng', level: 1, xp: 0 },
-      crafting: { key: 'crafting', name: 'Chế tạo / Mộc', level: 1, xp: 0 },
+      // Đợt 16 — 'Chế tạo / Mộc' tách làm 2: Chế tạo chung + Mộc
+      // riêng (đóng ván/dựng tường/chế đồ gỗ); 'Sinh tồn / Câu cá'
+      // tách làm 2: Sinh tồn chung + Câu cá riêng.
+      crafting: { key: 'crafting', name: 'Chế tạo', level: 1, xp: 0 },
       medical: { key: 'medical', name: 'Y tế', level: 1, xp: 0 },
-      survival: { key: 'survival', name: 'Sinh tồn / Câu cá', level: 1, xp: 0 },
+      survival: { key: 'survival', name: 'Sinh tồn', level: 1, xp: 0 },
       mechanics: { key: 'mechanics', name: 'Cơ khí', level: 1, xp: 0 },
       // Đợt 3 — tập thể dục (exercise3d): 2 kỹ năng thụ động kiểu
       // Zomboid, chỉ tăng bằng tập (chống đẩy → Sức mạnh, gập bụng
@@ -60,12 +70,34 @@ export function createDeepSurvival(): DeepSurvivalState {
       // / đọc sách Nạp đạn; mỗi cấp −5% thời gian nạp (sàn 50%).
       // Save cũ thiếu key thì core restore merge mặc định Lv.1.
       reloading: { key: 'reloading', name: 'Nạp đạn', level: 1, xp: 0 },
+      // Đợt 16 — 8 kỹ năng tách theo vanilla B41 (xem SkillKey):
+      // 4 kỹ năng nghề (Mộc/Nấu ăn/Nông nghiệp/Câu cá), Sơ cứu
+      // tách khỏi Y tế chung, 3 kỹ năng nhanh nhẹn có XP sống thật
+      // (movexp3d.ts). Save cũ thiếu key thì core restore merge
+      // mặc định Lv.1 (như strength/fitness/reloading trước đây).
+      carpentry: { key: 'carpentry', name: 'Mộc', level: 1, xp: 0 },
+      cooking: { key: 'cooking', name: 'Nấu ăn', level: 1, xp: 0 },
+      farming: { key: 'farming', name: 'Nông nghiệp', level: 1, xp: 0 },
+      fishing: { key: 'fishing', name: 'Câu cá', level: 1, xp: 0 },
+      firstAid: { key: 'firstAid', name: 'Sơ cứu', level: 1, xp: 0 },
+      sneaking: { key: 'sneaking', name: 'Lén lút', level: 1, xp: 0 },
+      sprinting: { key: 'sprinting', name: 'Chạy nhanh', level: 1, xp: 0 },
+      lightfooted: { key: 'lightfooted', name: 'Bước nhẹ', level: 1, xp: 0 },
     },
   };
 }
 
 export function xpForNextLevel(level: number): number {
   return 80 + level * 60;
+}
+
+/** Tổng XP cần để đạt đúng `level` từ Lv.1 0 XP (vd Lv.2 = 140,
+ *  Lv.3 = 140 + 200 = 340) — nghề cho cấp kỹ năng khởi đầu theo
+ *  vanilla dùng hàm này để grant đúng cấp (đợt 16). */
+export function xpToReachLevel(level: number): number {
+  let total = 0;
+  for (let lv = 1; lv < level; lv++) total += xpForNextLevel(lv);
+  return total;
 }
 
 /** Grants XP and returns level-up message if leveled up. */

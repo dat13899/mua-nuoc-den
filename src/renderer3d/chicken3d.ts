@@ -253,9 +253,9 @@ export const CHICKEN3D = {
   /** craft cost of a coop (see canCraftChickenCoop) */
   craftPlanks: 6,
   craftNails: 6,
-  /** minimum Crafting (Mộc) level to build a coop */
+  /** minimum Carpentry (Mộc) level to build a coop */
   minCrafting: 2,
-  /** Crafting XP for building a coop */
+  /** Carpentry XP for building a coop */
   craftXp: 40,
   /** minimum spacing between two coops, metres */
   coopSpacing: 3,
@@ -439,10 +439,10 @@ export function cleanCoop3D(coop: CoopState3D): void {
 export function canCraftChickenCoop(
   planks: number,
   nails: number,
-  craftingLevel: number,
+  carpentryLevel: number,
 ): { ok: boolean; reason: string } {
-  if (Math.floor(craftingLevel) < CHICKEN3D.minCrafting) {
-    return { ok: false, reason: `Cần Chế tạo ${CHICKEN3D.minCrafting}` };
+  if (Math.floor(carpentryLevel) < CHICKEN3D.minCrafting) {
+    return { ok: false, reason: `Cần Mộc ${CHICKEN3D.minCrafting}` };
   }
   if (planks < CHICKEN3D.craftPlanks) return { ok: false, reason: 'Cần 6 Ván gỗ' };
   if (nails < CHICKEN3D.craftNails) return { ok: false, reason: 'Cần 6 Đinh' };
@@ -451,8 +451,8 @@ export function canCraftChickenCoop(
 
 /** Blocker line for the [C] craft modal (same shape as
  *  rainBarrelBlocker): '' when craftable, else what is missing. */
-export function chickenCoopBlocker(planks: number, nails: number, craftingLevel: number): string {
-  return canCraftChickenCoop(planks, nails, craftingLevel).reason;
+export function chickenCoopBlocker(planks: number, nails: number, carpentryLevel: number): string {
+  return canCraftChickenCoop(planks, nails, carpentryLevel).reason;
 }
 
 // --- hourly: hunger / thirst / laying / sickness / ageing ------------------
