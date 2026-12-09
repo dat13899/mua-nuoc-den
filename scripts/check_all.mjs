@@ -554,6 +554,16 @@ if (mapcenter3d.status !== 0) {
   failed = true;
   console.log(`!! check_mapcenter3d.mjs FAILED (exit ${mapcenter3d.status})`);
 }
+// UI đợt 3 — map legend + nút zoom kiểu Zomboid: panel chú thích đủ
+// 14 loại dấu trên map [M] (thu gọn được), nút +/− zoom cùng giới
+// hạn 20–540 với wheel/pinch. Fail-on-old: FAILS on master f7c9e2b
+// (no map-legend).
+console.log('\n=== check_maplegend3d.mjs ===');
+const maplegend3d = spawnSync(process.execPath, ['scripts/check_maplegend3d.mjs'], { stdio: 'inherit' });
+if (maplegend3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_maplegend3d.mjs FAILED (exit ${maplegend3d.status})`);
+}
 // Ngủ trong xe 3D (đợt 6): ghế xe hồi ~70% giường (mệt −70 / +25
 // Máu sau 8h), lạnh hơn trong nhà (trừ khi có chăn = 1 Vải trong
 // túi), zombie sát xe (8m) đập cửa tỉnh giấc (25%/giờ/con, thân

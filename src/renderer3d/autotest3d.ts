@@ -105,6 +105,7 @@ export const AUTOTEST_NAMES = [
   'mapcenter',
   'hudclock',
   'inv2cleanup',
+  'maplegend',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -1792,6 +1793,55 @@ export class Autotest3D {
     if (!centered()) { closeMap(); return atFail(`đổi quận rồi mở map mà tâm (${h.cam.targetX.toFixed(0)}, ${h.cam.targetZ.toFixed(0)}) không phải người chơi ở Phố Cổ (${this.sim.player.x.toFixed(0)}, ${this.sim.player.z.toFixed(0)})`); }
     closeMap();
     return atOk('mở map lấy tâm người chơi (zoom 390), lia rồi mở lại về người chơi, đổi sang Phố Cổ mở map vẫn lấy tâm người chơi ở quận mới');
+  }
+
+  /** UI đợt 3 — map legend + nút zoom kiểu Zomboid: mở map thì panel
+   *  chú thích (đủ 14 dòng dấu) + 2 nút zoom hiện; nút +/− đổi
+   *  cam.dist đúng giới hạn 20–540; nút thu gọn ẩn/hiện thân panel;
+   *  đóng map thì cả hai ẩn. Dùng đúng nút thật (click DOM). */
+  async autotestMaplegend(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const legend = document.getElementById('map-legend') as HTMLElement | null;
+    const legendBody = document.getElementById('map-legend-body') as HTMLElement | null;
+    const zoom = document.getElementById('map-zoom') as HTMLElement | null;
+    const zoomIn = document.getElementById('btn-map-zoom-in') as HTMLButtonElement | null;
+    const zoomOut = document.getElementById('btn-map-zoom-out') as HTMLButtonElement | null;
+    const toggleBtn = document.getElementById('btn-map-legend-toggle') as HTMLButtonElement | null;
+    const closeMap = (): void => { if (h.camMode === 'map') h.toggleMapOverview(); };
+    if (!legend || !legendBody || !zoom || !zoomIn || !zoomOut || !toggleBtn) return atFail('thiếu element map-legend / map-zoom / nút zoom / nút thu gọn trong HTML');
+    // Đọc display qua helper (trả string) để TS không narrow literal
+    // qua các lần check sớm rồi báo so sánh vô nghĩa ở check sau.
+    const disp = (el: HTMLElement): string => el.style.display;
+    h.toggleMapOverview();
+    await this.autotestFrames(2);
+    if (h.camMode !== 'map') return atFail('toggleMapOverview mà camMode không sang map');
+    if (disp(legend) !== 'block') { closeMap(); return atFail(`mở map mà legend display "${disp(legend)}" (mong đợi block)`); }
+    if (disp(zoom) !== 'flex') { closeMap(); return atFail(`mở map mà nút zoom display "${disp(zoom)}" (mong đợi flex)`); }
+    const rows = legend.querySelectorAll('.map-legend-row');
+    if (rows.length !== 14) { closeMap(); return atFail(`legend có ${rows.length} dòng (mong đợi 14 loại dấu)`); }
+    const text = legend.textContent ?? '';
+    for (const label of ['Zombie', 'Thùng tiếp tế', 'NPC đã chiêu mộ', 'Thương nhân', 'Trạm xăng', 'Điểm hẹn người sống sót', 'Chợ phiên', 'Chợ đen', 'Marker: Nhà', 'Marker: Loot', 'Marker: Nguy hiểm', 'Marker: Gặp mặt', 'Tên đường']) {
+      if (!text.includes(label)) { closeMap(); return atFail(`legend thiếu dòng "${label}"`); }
+    }
+    // Nút +/− đổi cam.dist đúng tỉ lệ, kẹp 20–540.
+    const d0 = h.cam.dist;
+    zoomIn.click();
+    if (h.cam.dist >= d0 || Math.abs(h.cam.dist - d0 * 0.8) > 0.01) { closeMap(); return atFail(`bấm zoom + mà cam.dist ${h.cam.dist} (mong đợi ${d0 * 0.8})`); }
+    zoomOut.click();
+    if (Math.abs(h.cam.dist - d0) > 0.01) { closeMap(); return atFail(`bấm zoom − mà cam.dist ${h.cam.dist} (mong đợi về ${d0})`); }
+    h.cam.dist = 25; zoomIn.click();
+    if (h.cam.dist !== 20) { closeMap(); return atFail(`zoom + ở sát giới hạn mà cam.dist ${h.cam.dist} (mong đợi kẹp 20)`); }
+    h.cam.dist = 500; zoomOut.click();
+    if (h.cam.dist !== 540) { closeMap(); return atFail(`zoom − ở sát giới hạn mà cam.dist ${h.cam.dist} (mong đợi kẹp 540)`); }
+    // Nút thu gọn ẩn/hiện thân panel, không ẩn cả panel.
+    toggleBtn.click();
+    if (disp(legendBody) !== 'none') { closeMap(); return atFail('bấm thu gọn mà thân legend vẫn hiện'); }
+    toggleBtn.click();
+    if (disp(legendBody) !== 'block') { closeMap(); return atFail('bấm mở lại mà thân legend không hiện'); }
+    closeMap();
+    await this.autotestFrames(2);
+    if (disp(legend) !== 'none' || disp(zoom) !== 'none') return atFail('đóng map mà legend/nút zoom vẫn hiện');
+    return atOk('legend 14 dòng đủ dấu hiện khi mở map, zoom +/− đúng tỉ lệ + kẹp 20–540, thu gọn/mở lại được, đóng map thì ẩn');
   }
 
   /** Đợt 6 — ngủ trong xe: nút "Ngủ trong xe" trong menu ô tô, ngủ
@@ -4012,6 +4062,7 @@ export class Autotest3D {
     mapcenter: () => this.autotestMapcenter(),
     hudclock: () => this.autotestHudclock(),
     inv2cleanup: () => this.autotestInv2Cleanup(),
+    maplegend: () => this.autotestMaplegend(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);

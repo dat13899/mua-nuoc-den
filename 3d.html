@@ -402,6 +402,62 @@
     }
     .lm-label.night { background: rgba(14, 22, 34, 0.86); color: #f0e6c8; border-color: rgba(247,211,122,0.35); }
 
+    /* UI đợt 3 — map legend kiểu Zomboid */
+    /* Panel chú thích các dấu trên map [M] + 2 nút zoom +/−. Chỉ hiện
+       ở map mode (main3d.ts sync cùng điều kiện với chấm dots: map mở,
+       còn sống, không modal). Legend đặt góc PHẢI dưới HUD top-right
+       (không che tâm map — người chơi ở giữa khung, không đè panel
+       tutorial/escape ở cột trái), cao tối đa calc(100vh − 460px) để
+       không đè HUD top-right lẫn hàng nút bottom — màn thấp thì cuộn
+       trong panel; thu gọn được bằng nút ở đầu panel. Nút zoom đặt
+       góc phải dưới (không đè hàng nút bottom ở giữa), bấm được cả
+       chuột lẫn touch (touch-action: manipulation). */
+    #map-legend {
+      position: fixed; right: 12px; bottom: 108px; z-index: 20; width: 208px;
+      background: rgba(10, 10, 10, 0.62); border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 4px; color: #cfd2c8; font-size: 11.5px; display: none;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+    }
+    #map-legend-head {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 6px 8px; font-weight: 800; color: #e6c87a; font-size: 12px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.12); cursor: default;
+    }
+    #btn-map-legend-toggle {
+      background: rgba(255, 255, 255, 0.1); color: #fff; border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 4px; width: 22px; height: 22px; cursor: pointer; font-size: 14px; line-height: 1;
+    }
+    #map-legend-body { padding: 6px 8px; max-height: calc(100vh - 460px); overflow-y: auto; }
+    .map-legend-row { display: flex; align-items: center; gap: 8px; padding: 2.5px 0; line-height: 1.3; }
+    .map-legend-sym {
+      flex: 0 0 16px; width: 16px; height: 16px; display: inline-flex;
+      align-items: center; justify-content: center; font-size: 11px; line-height: 1;
+    }
+    .map-legend-sym.dot { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid rgba(255, 255, 255, 0.9); margin: 0 3.5px; }
+    .map-legend-sym.diamond { width: 9px; height: 9px; border: 1.5px solid rgba(255, 255, 255, 0.9); margin: 0 3.5px; transform: rotate(45deg); }
+    .map-legend-sym.square { width: 10px; height: 10px; border: 1.5px solid rgba(255, 255, 255, 0.9); margin: 0 3px; }
+    .map-legend-sym.mark { width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid rgba(255, 255, 255, 0.95); font-size: 9px; }
+    .map-legend-sym.lm {
+      flex-basis: auto; width: auto; height: auto; font-size: 10px; font-weight: 600; color: #161c24;
+      background: rgba(255, 255, 255, 0.86); padding: 1px 5px; border-radius: 3px; white-space: nowrap;
+    }
+    #map-zoom {
+      position: fixed; right: 12px; bottom: 12px; z-index: 20;
+      display: none; flex-direction: column; gap: 8px;
+    }
+    #map-zoom button {
+      width: 44px; height: 44px; border-radius: 4px; cursor: pointer;
+      background: rgba(10, 10, 10, 0.62); border: 1px solid rgba(255, 255, 255, 0.25);
+      color: #e6c87a; font-size: 24px; font-weight: 800; line-height: 1;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45); touch-action: manipulation;
+    }
+    #map-zoom button:hover { background: rgba(60, 50, 20, 0.8); border-color: #e6c87a; }
+    @media (max-width: 900px) {
+      #map-legend { bottom: 150px; width: 188px; font-size: 11px; }
+      #map-legend-body { max-height: calc(100vh - 500px); }
+      #map-zoom button { width: 40px; height: 40px; font-size: 22px; }
+    }
+
     #mobile-touch {
       position: fixed; inset: 0; pointer-events: none; z-index: 24;
       display: none; justify-content: space-between; align-items: flex-end; padding: 18px 20px 104px;
@@ -469,6 +525,34 @@
   <div id="market-dots"></div>
   <div id="blackmarket-dots"></div>
   <div id="mark-dots"></div>
+  <!-- UI đợt 3 — map legend kiểu Zomboid: chú thích đủ các loại dấu
+       đang vẽ trên map [M] (đọc từ code render map: zombie đỏ, thùng
+       vàng, NPC xanh thoi, thương nhân cam vuông, ⛽, điểm hẹn tím
+       thoi, 🛒 chợ phiên, 🌑 chợ đen, marker 4 loại, tên địa danh) +
+       2 nút zoom +/−. Chỉ hiện ở map mode (main3d.ts sync). -->
+  <div id="map-legend" style="display:none">
+    <div id="map-legend-head"><span>🗺️ Chú thích</span><button id="btn-map-legend-toggle" title="Thu gọn / mở rộng chú thích">−</button></div>
+    <div id="map-legend-body">
+      <div class="map-legend-row"><span class="map-legend-sym">🧍</span><span>Bạn (giữa map)</span></div>
+      <div class="map-legend-row"><span class="map-legend-sym dot" style="background:#ff2222"></span><span>Zombie</span></div>
+      <div class="map-legend-row"><span class="map-legend-sym dot" style="background:#f7d117"></span><span>Thùng tiếp tế</span></div>
+      <div class="map-legend-row"><span class="map-legend-sym diamond" style="background:#2ecc71"></span><span>NPC đã chiêu mộ</span></div>
+      <div class="map-legend-row"><span class="map-legend-sym square" style="background:#ff8c1a"></span><span>Thương nhân</span></div>
+      <div class="map-legend-row"><span class="map-legend-sym">⛽</span><span>Trạm xăng</span></div>
+      <div class="map-legend-row"><span class="map-legend-sym diamond" style="background:#9b59b6"></span><span>Điểm hẹn người sống sót</span></div>
+      <div class="map-legend-row"><span class="map-legend-sym">🛒</span><span>Chợ phiên (T7–CN)</span></div>
+      <div class="map-legend-row"><span class="map-legend-sym">🌑</span><span>Chợ đen (ban đêm)</span></div>
+      <div class="map-legend-row"><span class="map-legend-sym mark" style="background:#2ecc71">🏠</span><span>Marker: Nhà</span></div>
+      <div class="map-legend-row"><span class="map-legend-sym mark" style="background:#f7d117">📦</span><span>Marker: Loot</span></div>
+      <div class="map-legend-row"><span class="map-legend-sym mark" style="background:#e74c3c">⚠️</span><span>Marker: Nguy hiểm</span></div>
+      <div class="map-legend-row"><span class="map-legend-sym mark" style="background:#3498db">🤝</span><span>Marker: Gặp mặt</span></div>
+      <div class="map-legend-row"><span class="map-legend-sym lm">Phố</span><span>Tên đường / địa danh</span></div>
+    </div>
+  </div>
+  <div id="map-zoom" style="display:none">
+    <button id="btn-map-zoom-in" title="Zoom vào (phóng to)">+</button>
+    <button id="btn-map-zoom-out" title="Zoom ra (thu nhỏ)">−</button>
+  </div>
   <div id="toast-wrap"></div>
   <div id="interact-prompt"></div>
   <div id="loading">Đang tải bản đồ Hà Nội 2026 (3D WebGL)...</div>

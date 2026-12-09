@@ -1403,6 +1403,31 @@ for (let i = 0; i < MAX_MARK_DOTS; i++) {
   markDotsEl.appendChild(lb);
   markLabelEls.push(lb);
 }
+// UI đợt 3 — map legend + zoom buttons: overlay của map [M] (HTML ở
+// index.html, chỉ hiện ở map mode — sync trong render loop cùng điều
+// kiện với chấm dots). Guard null để không crash boot khi HTML đang
+// serve thiếu (deploy lệch cache, như pattern fuel/survivor dots).
+const mapLegendEl = document.getElementById('map-legend');
+const mapLegendBodyEl = document.getElementById('map-legend-body');
+const mapLegendToggleBtn = document.getElementById('btn-map-legend-toggle') as HTMLButtonElement | null;
+const mapZoomEl = document.getElementById('map-zoom');
+const mapZoomInBtn = document.getElementById('btn-map-zoom-in') as HTMLButtonElement | null;
+const mapZoomOutBtn = document.getElementById('btn-map-zoom-out') as HTMLButtonElement | null;
+let mapOverlayShown = false;
+let mapLegendCollapsed = false;
+/** UI đợt 3 — zoom map bằng nút +/− (cho chuột/touch không dùng được
+ *  wheel/pinch): cùng giới hạn 20–540 với wheel/pinch, mỗi lần bấm
+ *  zoom ×0.8 (vào) hoặc ×1.25 (ra). Không chạm handler wheel/pinch. */
+function zoomMapBy(factor: number): void {
+  cam.dist = Math.max(20, Math.min(540, cam.dist * factor));
+}
+mapZoomInBtn?.addEventListener('click', () => zoomMapBy(0.8));
+mapZoomOutBtn?.addEventListener('click', () => zoomMapBy(1.25));
+mapLegendToggleBtn?.addEventListener('click', () => {
+  mapLegendCollapsed = !mapLegendCollapsed;
+  if (mapLegendBodyEl) mapLegendBodyEl.style.display = mapLegendCollapsed ? 'none' : 'block';
+  mapLegendToggleBtn.textContent = mapLegendCollapsed ? '+' : '−';
+});
 let dotsShown = false;
 const BLD_CELL = 25;
 // S2: grid nhà sống trong spatial3d.ts (createBuildingIndex) — bldGrid cũ
@@ -3570,6 +3595,13 @@ function toggleMapOverview(): void {
     cam.dist = 42;
     cam.phi = 0.66;
   }
+  // UI đợt 3 — hiện/ẩn legend + nút zoom NGAY khi bấm [M] (không chờ
+  // frame render tiếp theo — frame đầu sau khi mở map có thể chậm,
+  // nhất là headless/SwiftShader sau autotest). Render loop vẫn là
+  // backstop: ẩn khi chết/mở modal, hiện lại khi hết modal.
+  if (mapLegendEl) mapLegendEl.style.display = camMode === 'map' ? 'block' : 'none';
+  if (mapZoomEl) mapZoomEl.style.display = camMode === 'map' ? 'flex' : 'none';
+  mapOverlayShown = camMode === 'map';
 }
 
 // --- Save / Load ------------------------------------------------------------
@@ -10833,6 +10865,14 @@ function animate(): void {
       } else if (lb.style.display !== 'none') lb.style.display = 'none';
     }
     dotsShown = true;
+    // UI đợt 3 — legend + nút zoom chỉ hiện ở map mode (cùng điều
+    // kiện với chấm dots: map mở, còn sống, không modal mở), ẩn khi
+    // đóng map/chết/mở modal. Chỉ ghi style khi trạng thái đổi.
+    if (!mapOverlayShown) {
+      if (mapLegendEl) mapLegendEl.style.display = 'block';
+      if (mapZoomEl) mapZoomEl.style.display = 'flex';
+      mapOverlayShown = true;
+    }
   } else if (dotsShown) {
     for (const el of zombieDotEls) el.style.display = 'none';
     for (const el of crateDotEls) el.style.display = 'none';
@@ -10844,6 +10884,11 @@ function animate(): void {
     for (const el of blackMarketDotEls) el.style.display = 'none';
     for (const el of markDotEls) el.style.display = 'none';
     for (const el of markLabelEls) el.style.display = 'none';
+    if (mapOverlayShown) {
+      if (mapLegendEl) mapLegendEl.style.display = 'none';
+      if (mapZoomEl) mapZoomEl.style.display = 'none';
+      mapOverlayShown = false;
+    }
     dotsShown = false;
   }
 
