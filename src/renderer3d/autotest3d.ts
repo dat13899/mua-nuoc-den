@@ -112,6 +112,7 @@ export const AUTOTEST_NAMES = [
   'questlog',
   'settings',
   'craftsearch',
+  'hotbar',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -315,6 +316,16 @@ export interface AutotestHost {
   toggleClothing(id: string): void;
   toggleVehicle(): void;
   useInventoryItem(id: string): void;
+  /** UI đợt 5 — hotbar [1–5] (test hook): đọc/gán/dùng ô nhanh +
+   *  mở túi để kiểm menu chuột phải gán slot. */
+  hotbar(): (string | null)[];
+  setHotbar(slots: (string | null)[]): void;
+  assignHotbarSlot(slot: number, id: string): boolean;
+  useHotbarSlot(slot: number): void;
+  openInventoryModal(): void;
+  modalInv: HTMLElement;
+  getEquippedId(): string | null;
+  setEquippedId(id: string | null): void;
   addItem(id: string, qty?: number): boolean;
   removeItem(id: string, qty?: number): boolean;
   countItem(id: string): number;
@@ -2931,6 +2942,152 @@ export class Autotest3D {
     return atOk("tìm 'dây' đúng 7 công thức, 'day' không dấu trùng tập, tab Vũ khí 7 món, 'zzzz' báo không tìm thấy, tìm 'phở' chỉ phở gà, tab Đồ uống chỉ đun sôi nước");
   }
 
+  /** UI đợt 5 — hotbar [1–5] kiểu Zomboid: gán qua host + menu chuột
+   *  phải trong túi, phím 1–5 dùng ngay (vũ khí cầm/cất, đồ ăn/nước/
+   *  thuốc tiêu hao 1), dời ô + thay ô + gỡ, món hết thì ô tự trống,
+   *  save/load giữ nguyên 5 ô. */
+  async autotestHotbar(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const menu = (): HTMLElement => document.getElementById('ctx-menu')!;
+    const menuItems = (): HTMLButtonElement[] => [...menu().querySelectorAll<HTMLButtonElement>('.ctx-item')];
+    const menuVisible = (): boolean => menu().style.display === 'block';
+    const itemById = (id: string): HTMLButtonElement | undefined => menuItems().find((b) => b.getAttribute('data-ctx') === id);
+    const slotsText = (): string => [...document.querySelectorAll('#hotbar .hotbar-slot')].map((s) => s.textContent ?? '').join('|');
+    const pressDigit = async (n: number): Promise<void> => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: `Digit${n}` }));
+      await this.autotestFrames(2);
+    };
+    debugFlags.freezeTime = true;
+    // Dọn về trạng thái xác định (katana có sẵn trong kit khởi đầu).
+    for (const id of ['katana', 'canned_food', 'water_bottle', 'painkillers', 'bandage', 'plank']) {
+      h.removeItem(id, h.countItem(id));
+    }
+    h.setHotbar([null, null, null, null, null]);
+    h.closeAllModals();
+    const restore = (): void => {
+      debugFlags.freezeTime = false;
+      for (const id of ['katana', 'canned_food', 'water_bottle', 'painkillers', 'bandage', 'plank']) {
+        h.removeItem(id, h.countItem(id));
+      }
+      h.setHotbar([null, null, null, null, null]);
+      h.closeAllModals();
+    };
+    const fail = (msg: string): AutotestOutcome => { restore(); return atFail(msg); };
+    h.addItem('katana', 1);
+    h.addItem('canned_food', 3);
+    h.addItem('water_bottle', 2);
+    h.addItem('painkillers', 1);
+    h.addItem('bandage', 2);
+    h.addItem('plank', 1);
+    await this.autotestFrames(2);
+    // 1) Gán sai thì từ chối: món không gán được (Ván), ô ngoài 0–4,
+    // món không có trong túi (katana đã cho thì có — kiểm sau khi gỡ).
+    if (h.assignHotbarSlot(0, 'plank')) return fail('gán Ván (nguyên liệu) vào ô nhanh mà vẫn được');
+    if (h.assignHotbarSlot(5, 'katana')) return fail('gán vào ô 6 (ngoài 0–4) mà vẫn được');
+    h.removeItem('katana', 1);
+    if (h.assignHotbarSlot(0, 'katana')) return fail('gán katana không có trong túi mà vẫn được');
+    h.addItem('katana', 1);
+    // 2) Gán đủ 5 ô qua host: HUD hiện đúng tên + số lượng.
+    if (!h.assignHotbarSlot(0, 'katana') || !h.assignHotbarSlot(1, 'canned_food')
+      || !h.assignHotbarSlot(2, 'water_bottle') || !h.assignHotbarSlot(3, 'painkillers')
+      || !h.assignHotbarSlot(4, 'bandage')) return fail('gán 5 món gán được vào hotbar mà có ô từ chối');
+    if (JSON.stringify(h.hotbar()) !== JSON.stringify(['katana', 'canned_food', 'water_bottle', 'painkillers', 'bandage'])) {
+      return fail(`hotbar sai sau khi gán: ${JSON.stringify(h.hotbar())}`);
+    }
+    h.syncHud();
+    await this.autotestFrames(2);
+    const slots = document.querySelectorAll('#hotbar .hotbar-slot');
+    if (slots.length !== 5) return fail(`HUD hotbar có ${slots.length} ô (mong 5)`);
+    const st = slotsText();
+    if (!st.includes('Katana') || !st.includes('Đồ hộp ×3') || !st.includes('Chai nước suối ×2')) {
+      return fail(`HUD hotbar thiếu tên/số lượng (có: ${st})`);
+    }
+    // 3) Dời ô: gán Đồ hộp sang ô 1 thì katana rời ô, Đồ hộp dời chỗ.
+    if (!h.assignHotbarSlot(0, 'canned_food')) return fail('dời Đồ hộp sang ô 1 mà bị từ chối');
+    if (JSON.stringify(h.hotbar()) !== JSON.stringify(['canned_food', null, 'water_bottle', 'painkillers', 'bandage'])) {
+      return fail(`dời ô sai: ${JSON.stringify(h.hotbar())} (mong Đồ hộp ở ô 1, ô 2 trống, katana rời)`);
+    }
+    if (!h.assignHotbarSlot(0, 'katana') || !h.assignHotbarSlot(1, 'canned_food')) return fail('gán lại katana/Đồ hộp về ô 1–2 mà bị từ chối');
+    // 4) Phím 1: cầm katana, bấm nữa thì cất (toggle như nút Trang bị).
+    // Kit khởi đầu đã cầm sẵn katana nên cất tay trước để lần bấm đầu
+    // là cầm lên (không đổi logic game, chỉ dọn trạng thái test).
+    h.setEquippedId(null);
+    await pressDigit(1);
+    if (h.getEquippedId() !== 'katana') return fail(`bấm phím 1 mà không cầm katana (đang cầm: ${h.getEquippedId()})`);
+    await pressDigit(1);
+    if (h.getEquippedId() !== null) return fail(`bấm phím 1 lần nữa mà không cất katana (đang cầm: ${h.getEquippedId()})`);
+    // 5) Phím 2/3/4: ăn/uống/dùng thuốc tiêu hao 1, chỉ số tăng.
+    h.state.food = 50;
+    await pressDigit(2);
+    if (h.countItem('canned_food') !== 2) return fail(`bấm phím 2 mà Đồ hộp còn ${h.countItem('canned_food')} (mong 2)`);
+    if (h.state.food <= 50) return fail(`ăn Đồ hộp mà Đói không tăng (vẫn ${h.state.food})`);
+    h.state.water = 50;
+    await pressDigit(3);
+    if (h.countItem('water_bottle') !== 1) return fail(`bấm phím 3 mà Chai nước còn ${h.countItem('water_bottle')} (mong 1)`);
+    if (h.state.water <= 50) return fail(`uống nước mà Khát không tăng (vẫn ${h.state.water})`);
+    h.state.hp = 50;
+    await pressDigit(4);
+    if (h.countItem('painkillers') !== 0) return fail(`bấm phím 4 mà Thuốc giảm đau còn ${h.countItem('painkillers')} (mong 0)`);
+    if (h.state.hp <= 50) return fail(`uống thuốc mà Máu không tăng (vẫn ${h.state.hp})`);
+    // 6) Thuốc hết thì ô 4 tự trống sau syncHud (prune).
+    await this.autotestFrames(2);
+    if (h.hotbar()[3] !== null) return fail(`Thuốc giảm đau hết mà ô 4 vẫn giữ ${h.hotbar()[3]}`);
+    // 7) Gán qua menu chuột phải trong túi: bấm phải hàng katana →
+    // menu có 5 mục Ô nhanh; bấm "Ô nhanh 2" thì katana sang ô 2.
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyI' }));
+    await this.autotestFrames(2);
+    if (document.getElementById('modal-inv')!.style.display !== 'flex') return fail('bấm I mà modal túi không mở');
+    const row = document.querySelector('#inv-list .inv-row[data-row-id="katana"]') as HTMLElement | null;
+    if (!row) return fail('không thấy hàng Katana trong túi');
+    row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 400, clientY: 300 }));
+    await this.autotestFrames(1);
+    if (!menuVisible()) return fail('bấm phải hàng Katana mà menu không mở');
+    for (let n = 1; n <= 5; n++) {
+      if (!itemById(`hotbar-${n}`)) return fail(`menu hàng Katana thiếu mục Ô nhanh ${n} (có: ${menuItems().map((b) => b.textContent ?? '').join(' | ')})`);
+    }
+    itemById('hotbar-2')!.click();
+    await this.autotestFrames(2);
+    if (h.hotbar()[1] !== 'katana') return fail(`bấm Ô nhanh 2 trong menu mà katana không sang ô 2: ${JSON.stringify(h.hotbar())}`);
+    // 8) Mở lại menu: mục Ô nhanh 2 của katana phải mờ (đã gán) +
+    // có mục gỡ; bấm gỡ thì ô 2 trống.
+    const row2 = document.querySelector('#inv-list .inv-row[data-row-id="katana"]') as HTMLElement | null;
+    if (!row2) return fail('gán xong không thấy hàng Katana còn lại');
+    row2.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 400, clientY: 300 }));
+    await this.autotestFrames(1);
+    const hb2 = itemById('hotbar-2');
+    if (!hb2 || !hb2.disabled) return fail('katana đã ở ô 2 mà mục Ô nhanh 2 trong menu không mờ');
+    if (!itemById('hotbar-clear')) return fail('katana đã gán mà menu thiếu mục Gỡ khỏi ô nhanh');
+    // Giữ menu mở 15s để kiểm mắt (mục Ô nhanh 2 mờ + mục Gỡ).
+    menu().dataset.showcase = 'hotbar-row';
+    await this.autotestSleep(15000);
+    menu().dataset.showcase = '';
+    itemById('hotbar-clear')!.click();
+    await this.autotestFrames(2);
+    if (h.hotbar()[1] !== null) return fail(`bấm Gỡ khỏi ô nhanh mà ô 2 vẫn giữ ${h.hotbar()[1]}`);
+    h.closeAllModals();
+    // 9) Save giữ nguyên 5 ô: gán lại katana ô 1 + Đồ hộp ô 2, save,
+    // đọc payload localStorage phải có đúng mảng hotbar.
+    if (!h.assignHotbarSlot(0, 'katana') || !h.assignHotbarSlot(1, 'canned_food')) return fail('gán lại katana/Đồ hộp trước khi save mà bị từ chối');
+    h.saveGame();
+    const payload = JSON.parse(localStorage.getItem(h.saveKey) ?? '{}') as { hotbar?: unknown };
+    if (JSON.stringify(payload.hotbar) !== JSON.stringify(['katana', 'canned_food', 'water_bottle', null, 'bandage'])) {
+      return fail(`save không giữ hotbar (payload.hotbar = ${JSON.stringify(payload.hotbar)})`);
+    }
+    // 10) Món hết thì ô tự trống: vứt hết Băng gạc → ô 5 trống.
+    h.removeItem('bandage', h.countItem('bandage'));
+    h.syncHud();
+    await this.autotestFrames(2);
+    if (h.hotbar()[4] !== null) return fail(`vứt hết Băng gạc mà ô 5 vẫn giữ ${h.hotbar()[4]}`);
+    // Giữ khung 20s để kiểm mắt HUD hotbar (katana ô 1 + Đồ hộp ô 2).
+    h.syncHud();
+    await this.autotestFrames(2);
+    document.getElementById('hotbar')!.dataset.showcase = 'hud';
+    await this.autotestSleep(20000);
+    document.getElementById('hotbar')!.dataset.showcase = '';
+    restore();
+    return atOk('gán 5 ô qua host + menu chuột phải (Ô nhanh 1–5, mục đã gán mờ, Gỡ chạy đúng); phím 1 cầm/cất katana, phím 2/3/4 ăn/uống/thuốc tiêu hao 1 + chỉ số tăng; thuốc hết/vứt hết thì ô tự trống; save giữ đúng mảng hotbar');
+  }
+
   /** Pillar A1: rig khớp + zombie 3 phần + lén lút [Ctrl] (toggle).
    *  Dùng đúng hàm thật: toggleSneak, moveSpeed3d, zombieAi.step,
    *  performAttack (katana khởi đầu). */
@@ -4517,6 +4674,7 @@ export class Autotest3D {
     questlog: () => this.autotestQuestlog(),
     settings: () => this.autotestSettings(),
     craftsearch: () => this.autotestCraftsearch(),
+    hotbar: () => this.autotestHotbar(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);

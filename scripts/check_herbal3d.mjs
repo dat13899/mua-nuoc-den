@@ -193,8 +193,8 @@ check('trader: giá rẻ hơn thuốc tây một nửa (giảm đau 10, băng 8,
 // --- 7. Save registry + autotest + README --------------------------------------
 check('wiring: save3d SaveCtx có herbal host',
   saveSrc.includes('herbal?: HerbalSaveHost;') && saveSrc.includes("import type { HerbalSaveHost } from './herbal3d';"), '');
-check('wiring: check_save3d EXPECTED_IDS/KEYS có herbal/remediesCrafted cuối',
-  checkSave.includes("'preserve', 'carParts', 'herbal', 'mapmarks', 'traps2']") && checkSave.includes("'dryingRacks', 'carPartConds', 'remediesCrafted', 'mapMarks', 'spikePits', 'electricFences', 'nextTrap2Id']"), '');
+check('wiring: check_save3d EXPECTED_IDS/KEYS có herbal/remediesCrafted đúng vị trí (sau carParts, trước hotbar)',
+  checkSave.includes("'preserve', 'carParts', 'herbal', 'mapmarks', 'traps2', 'hotbar']") && checkSave.includes("'dryingRacks', 'carPartConds', 'remediesCrafted', 'mapMarks', 'spikePits', 'electricFences', 'nextTrap2Id', 'hotbar']"), '');
 check('wiring: check_all đăng ký check_herbal3d',
   checkAll.includes('check_herbal3d.mjs'), '');
 check('wiring: autotest có test herbal (tên + dispatch + method)',
@@ -202,8 +202,8 @@ check('wiring: autotest có test herbal (tên + dispatch + method)',
   && autotestSrc.includes('async autotestHerbal()'), '');
 check('wiring: check_content3d pin 153 món / 38 công thức',
   checkContent.includes('153') && checkContent.includes('38'), '');
-check('wiring: check_autotest3d pin 48 test',
-  checkAutotest.includes('length === 48'), '');
+check('wiring: check_autotest3d pin 49 test',
+  checkAutotest.includes('length === 49'), '');
 check('wiring: README 153 món + 38 công thức + mục thuốc thảo dược',
   readme.includes('153 món') && readme.includes('38 công thức') && readme.includes('### Thuốc thảo dược 3D'), '');
 

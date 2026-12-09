@@ -705,6 +705,16 @@ if (craftsearch3d.status !== 0) {
   failed = true;
   console.log(`!! check_craftsearch3d.mjs FAILED (exit ${craftsearch3d.status})`);
 }
+// UI đợt 5 — hotbar [1–5] kiểu Zomboid: 5 ô nhanh vũ khí/đồ ăn/thuốc,
+// gán qua menu chuột phải trong túi [I], phím 1–5 / bấm ô dùng ngay,
+// món hết thì ô tự trống, slot lưu save qua fragment 'hotbar'.
+// Fail-on-old: FAILS on master ded2534 (no hotbar3d.ts).
+console.log('\n=== check_hotbar3d.mjs ===');
+const hotbar3d = spawnSync(process.execPath, ['scripts/check_hotbar3d.mjs'], { stdio: 'inherit' });
+if (hotbar3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_hotbar3d.mjs FAILED (exit ${hotbar3d.status})`);
+}
 // Moodles kiểu Zomboid (UI đợt 1): ô vuông icon-only 32px, màu theo
 // mức độ (xanh lá tốt / xanh dương thông tin / vàng cảnh báo / đỏ
 // nguy hiểm), ô nặng xếp trước, tooltip title (hover) + #moodle-tip

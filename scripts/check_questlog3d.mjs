@@ -197,8 +197,8 @@ check('HTML: nút Nhiệm vụ [J] trong #hud-bot',
 check('CSS: block riêng marker UI đợt 4 + class trạng thái quá hạn đỏ',
   indexHtml.includes('UI đợt 4 — nhật ký nhiệm vụ kiểu Zomboid')
   && indexHtml.includes('.quest-overdue'), '');
-check('CSS mobile: #mobile-touch chừa đủ 4 hàng nút bottom (180px)',
-  indexHtml.includes('#mobile-touch { padding-bottom: 180px; }'), '');
+check('CSS mobile: #mobile-touch chừa đủ hàng hotbar + 4 hàng nút bottom (226px)',
+  indexHtml.includes('#mobile-touch { padding-bottom: 226px; }'), '');
 
 // --- 6. Autotest + đăng ký --------------------------------------------------
 check('autotest: có test questlog (NAMES + dispatch + method)',
@@ -208,8 +208,8 @@ check('autotest: host có modalQuest + openQuestModal + setter 4 state',
   autoSrc.includes('modalQuest: HTMLElement') && autoSrc.includes('openQuestModal(): void')
   && autoSrc.includes('setQuestState') && autoSrc.includes('setEscapeState')
   && autoSrc.includes('setSurvivorState') && autoSrc.includes('setMarketState'), '');
-check('wiring: check_autotest3d pin 48 test (questlog là test thứ 46)',
-  checkAutotest.includes('length === 48') && checkAutotest.includes("'questlog'"), '');
+check('wiring: check_autotest3d pin 49 test (questlog là test thứ 46)',
+  checkAutotest.includes('length === 49') && checkAutotest.includes("'questlog'"), '');
 check('wiring: check_all đăng ký check_questlog3d',
   checkAll.includes('check_questlog3d.mjs'), 'not registered');
 

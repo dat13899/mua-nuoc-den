@@ -209,6 +209,26 @@
     .hint-line { font-size: 11px; color: #cbd6e2; padding: 4px 10px; }
     .hint-line kbd { background: rgba(255,255,255,0.15); border-radius: 3px; padding: 1px 4px; color: #f7d37a; font-family: ui-monospace, monospace; }
 
+    /* UI đợt 5 — hotbar [1–5] kiểu Zomboid: 5 ô nhanh trên hàng nút
+       bottom (vũ khí thì cầm/cất, đồ ăn/nước/thuốc/ném thì dùng ngay).
+       Ô trống hiện mờ; ô giữ vũ khí đang cầm thì sáng như .active. */
+    .hotbar-row { display: flex; gap: 5px; padding: 5px 6px; }
+    .hotbar-slot {
+      display: flex; flex-direction: column; align-items: center; gap: 1px;
+      min-width: 74px; min-height: 34px; padding: 3px 6px;
+      background: rgba(0, 0, 0, 0.55); color: #eef2f6;
+      border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 4px;
+      font-size: 11px; font-weight: 600; cursor: pointer; white-space: nowrap;
+    }
+    .hotbar-slot:hover { border-color: #c9a86a; color: #e6c87a; }
+    .hotbar-slot.active { background: rgba(201, 168, 106, 0.18); border-color: #c9a86a; color: #e6c87a; }
+    .hb-key { font-size: 10px; color: #d8b25c; font-weight: 800; line-height: 1; }
+    .hb-name { font-size: 11px; color: #cfd2c8; overflow: hidden; text-overflow: ellipsis; max-width: 92px; }
+    @media (max-width: 640px) {
+      .hotbar-slot { min-width: 0; flex: 1; min-height: 40px; }
+      .hb-name { max-width: 52px; }
+    }
+
     /* UI đợt 1 — HUD layout kiểu Zomboid: đồng hồ lên top-right (như B41/B42),
        theme tối (panel đen mờ, viền xám mỏng, accent vàng nhạt muted), nút
        bot nhỏ gọn. Chỉ override CSS HUD — không chạm logic JS, không đổi ID. */
@@ -558,9 +578,11 @@
        specificity, rule sau thắng).
        UI đợt 4 — thêm nút "Nhiệm vụ [J]" (nút thứ 10) nên lưới mobile
        thành 3 cột × 4 hàng (10 nút × 34px + gap + padding ≈ 162px) +
-       bottom 10px → mép trên cách đáy ~172px: nâng đáy lên 180px. */
+       bottom 10px → mép trên cách đáy ~172px: nâng đáy lên 180px.
+       UI đợt 5 — thêm hàng hotbar 5 ô trên hàng nút (ô 40px + gap 6px
+       ≈ 46px): mép trên cách đáy ~218px, nâng đáy lên 226px. */
     @media (max-width: 640px) {
-      #mobile-touch { padding-bottom: 180px; }
+      #mobile-touch { padding-bottom: 226px; }
     }
 
     /* Debug panel (?debug=1 only — built by main3d.ts, never in normal play) */
@@ -728,6 +750,7 @@
     </div>
 
     <div id="hud-bot">
+      <div id="hotbar" class="panel hotbar-row"></div>
       <div class="panel bot-btns">
         <button class="hud-btn" id="btn-inv">🎒 Túi [I]</button>
         <button class="hud-btn" id="btn-health">❤️ Sức khỏe [H]</button>
@@ -741,7 +764,7 @@
         <button class="hud-btn" id="btn-pause">⏸ Menu [Esc]</button>
       </div>
       <div class="panel hint-line">
-        <kbd>WASD</kbd> Đi · <kbd>Shift</kbd> Chạy · <kbd>Click</kbd> Đánh/Bắn · <kbd>Space</kbd> Xô · <kbd>E</kbd> Cửa/Tủ · <kbd>B</kbd> Đóng ván · <kbd>V</kbd> Lên xe · <kbd>Ctrl</kbd> Lén lút · <kbd>J</kbd> Nhiệm vụ · <kbd>Chuột phải</kbd> Xoay 360°
+        <kbd>WASD</kbd> Đi · <kbd>Shift</kbd> Chạy · <kbd>Click</kbd> Đánh/Bắn · <kbd>Space</kbd> Xô · <kbd>E</kbd> Cửa/Tủ · <kbd>B</kbd> Đóng ván · <kbd>V</kbd> Lên xe · <kbd>Ctrl</kbd> Lén lút · <kbd>J</kbd> Nhiệm vụ · <kbd>1–5</kbd> Ô nhanh · <kbd>Chuột phải</kbd> Xoay 360°
       </div>
     </div>
   </div>
@@ -1036,6 +1059,7 @@
         <div><kbd>E</kbd><span>Tương tác (trong modal loot/túi: Lấy tất cả)</span></div>
         <div><kbd>I</kbd><span>Túi đồ</span></div>
         <div><kbd>J</kbd><span>Nhật ký nhiệm vụ</span></div>
+        <div><kbd>1</kbd>–<kbd>5</kbd><span>Ô nhanh (dùng vũ khí / đồ ăn / thuốc)</span></div>
         <div><kbd>H</kbd><span>Sức khỏe</span></div>
         <div><kbd>K</kbd><span>Kỹ năng</span></div>
         <div><kbd>C</kbd><span>Chế tạo</span></div>
