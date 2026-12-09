@@ -208,8 +208,8 @@ check('autotest: host có modalQuest + openQuestModal + setter 4 state',
   autoSrc.includes('modalQuest: HTMLElement') && autoSrc.includes('openQuestModal(): void')
   && autoSrc.includes('setQuestState') && autoSrc.includes('setEscapeState')
   && autoSrc.includes('setSurvivorState') && autoSrc.includes('setMarketState'), '');
-check('wiring: check_autotest3d pin 48 test (questlog là test thứ 46)',
-  checkAutotest.includes('length === 48') && checkAutotest.includes("'questlog'"), '');
+check('wiring: check_autotest3d pin 49 test (questlog là test thứ 46)',
+  checkAutotest.includes('length === 49') && checkAutotest.includes("'questlog'"), '');
 check('wiring: check_all đăng ký check_questlog3d',
   checkAll.includes('check_questlog3d.mjs'), 'not registered');
 

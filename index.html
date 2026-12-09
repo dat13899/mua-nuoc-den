@@ -226,6 +226,11 @@
     .hud-clock-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
     #hud-clock { font-size: 14px; font-weight: 800; color: #e6c87a; letter-spacing: 0.2px; white-space: normal; /* UI đợt 3 — đồng hồ Tết 1 dòng trên desktop: tuần Tết thêm class .tet (font 12.5px, không letter-spacing) nên dòng dài nhất vừa lòng panel 262px; mobile vẫn được 2 dòng nhờ white-space bình thường */ }
     #hud-clock.tet { font-size: 12.5px; letter-spacing: 0; }
+    /* UI đợt 5 — tốc độ thời gian kiểu Zomboid: 4 nút nhỏ dưới đồng hồ, nút đang chọn vàng đậm như .hud-btn.active. */
+    .hud-timespeed-row { display: flex; gap: 4px; margin-top: 6px; }
+    .hud-ts-btn { flex: 1; min-height: 24px; font-size: 12px; font-weight: 700; color: #cfd2c8; background: rgba(255, 255, 255, 0.07); border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 3px; cursor: pointer; padding: 2px 0; }
+    .hud-ts-btn:hover { background: rgba(255, 255, 255, 0.14); }
+    .hud-ts-btn.active { color: #1a1a1a; background: #c9a86a; border-color: #c9a86a; }
     .hud-weather-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-top: 3px; }
     #hud-save { font-size: 11px; color: #9aa39a; white-space: nowrap; }
     .hud-weather-line { flex: 1; min-width: 0; font-size: 12px; }
@@ -711,6 +716,13 @@
     <div class="panel" id="hud-tr">
       <div class="hud-clock-block">
         <div class="hud-clock-row"><span id="hud-clock">Thứ Năm, 1/1 · Ngày 1 | 09:00</span></div>
+        <!-- UI đợt 5 — tốc độ thời gian kiểu Zomboid: ❚❚ tạm dừng / 1× / 2× / 3×, phím [T] xoay vòng. -->
+        <div class="hud-timespeed-row" id="hud-timespeed" role="group" aria-label="Tốc độ thời gian">
+          <button class="hud-ts-btn" data-speed="0" title="Tạm dừng thế giới [T]">❚❚</button>
+          <button class="hud-ts-btn active" data-speed="1" title="Tốc độ thường (1×) [T]">1×</button>
+          <button class="hud-ts-btn" data-speed="2" title="Nhanh ×2 [T]">2×</button>
+          <button class="hud-ts-btn" data-speed="3" title="Nhanh ×3 [T]">3×</button>
+        </div>
         <div class="hud-weather-row"><div class="info-line hud-weather-line" id="hud-weather">Thời tiết: Trời quang 27°C · Mùa Xuân</div><span id="hud-save" title="Lần lưu gần nhất — tự lưu mỗi 20 giây, khi đổi quận và khi ẩn/đóng tab">💾 --:--</span></div>
       </div>
       <div class="bar-row"><span class="bar-lbl">Máu</span><div class="bar-bg"><div class="bar-fill" id="bar-hp" style="width:100%;background:#d64541"></div></div><span class="bar-val" id="val-hp">100</span></div>
