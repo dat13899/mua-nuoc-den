@@ -105,6 +105,7 @@ export const AUTOTEST_NAMES = [
   'mapcenter',
   'hudclock',
   'inv2cleanup',
+  'ctxmenu',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -2411,6 +2412,121 @@ export class Autotest3D {
     this.h.closeAllModals();
     return atOk(`dọn qua [I]: tủ ${n0} món (nặng không lấy nổi thì không dọn, lấy hết thì xám + stamp), cất lại được, xác dọn + từ chối cất vào xác đã dọn`);
   }
+  /** UI đợt 3 — menu chuột phải kiểu Zomboid: bấm phải trên world mở
+   *  menu với mục [E] của target + "Nhìn"; bấm phải trên hàng túi mở
+   *  menu đúng nút của hàng đó; Esc / bấm ra ngoài đóng menu; menu
+   *  kẹp trong viewport. Chạy cuối AUTOTEST_NAMES nên state dơ (tủ
+   *  đã mở, băng gạc cho thêm) không ảnh hưởng test khác. */
+  async autotestCtxmenu(): Promise<AutotestOutcome> {
+    const menu = (): HTMLElement => document.getElementById('ctx-menu')!;
+    const menuItems = (): HTMLButtonElement[] => [...menu().querySelectorAll<HTMLButtonElement>('.ctx-item')];
+    const menuVisible = (): boolean => menu().style.display === 'block';
+    const itemById = (id: string): HTMLButtonElement | undefined => menuItems().find((b) => b.getAttribute('data-ctx') === id);
+    const canvas = this.h.renderer.domElement;
+    // Bấm phải tại chỗ = pointerdown (button 2) + contextmenu cùng tọa
+    // độ (handler world chặn kéo xoay camera > 6px).
+    const rightClickAt = (x: number, y: number): void => {
+      canvas.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 2, clientX: x, clientY: y }));
+      canvas.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: x, clientY: y }));
+    };
+    // 1) Đứng cạnh tủ: bấm phải trên world mở menu với mục [E] + Nhìn.
+    this.h.debug.debugEnterNearestHouse();
+    await this.autotestFrames(3);
+    this.sim.inv.clear();
+    const c = await this.autotestGoContainer();
+    if (!c) return atFail('vào nhà rồi mà không đứng cạnh được tủ nào');
+    rightClickAt(480, 300);
+    await this.autotestFrames(1);
+    if (!menuVisible()) return atFail('bấm phải cạnh tủ mà menu chuột phải không mở');
+    const worldLabels = menuItems().map((b) => b.textContent ?? '');
+    if (worldLabels.length !== 2) return atFail(`menu world có ${worldLabels.length} mục (mong 2: hành động [E] + Nhìn)`);
+    if (!worldLabels.some((t) => t.includes('Lục'))) return atFail(`menu world thiếu mục hành động [E] của tủ (có: ${worldLabels.join(' | ')})`);
+    if (!worldLabels.some((t) => t.includes('Nhìn'))) return atFail('menu world thiếu mục Nhìn');
+    // 2) Mục "Nhìn" hiện toast tên + mô tả tủ. Đọc toast NGAY sau click
+    // (toast chỉ sống 2,45s wall-clock, 1 frame headless chậm có thể
+    // quá hạn — mẫu carsleep/mapmark).
+    itemById('inspect')!.click();
+    const toast = document.querySelector('.toast')?.textContent ?? '';
+    if (!toast.startsWith('🔍') || !toast.includes(c.label)) return atFail(`bấm Nhìn mà toast không đúng (có: "${toast}", mong bắt đầu 🔍 + tên "${c.label}")`);
+    await this.autotestFrames(1);
+    if (menuVisible()) return atFail('bấm mục Nhìn xong mà menu vẫn mở');
+    // 3) Mục [E] trong menu chạy đúng hành động: mở modal loot.
+    rightClickAt(480, 300);
+    await this.autotestFrames(1);
+    itemById('act')!.click();
+    await this.autotestFrames(2);
+    if (this.h.modalLoot.style.display !== 'flex') return atFail('bấm mục [E] trong menu mà modal loot không mở');
+    this.h.closeAllModals();
+    // 4) Bấm phải trên hàng túi: menu đúng nút của hàng (Dùng/Vứt/Nhìn).
+    this.h.addItem('bandage', 2);
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyI' }));
+    await this.autotestFrames(2);
+    if (document.getElementById('modal-inv')!.style.display !== 'flex') return atFail('bấm I mà modal túi không mở');
+    const row = document.querySelector('#inv-list .inv-row[data-row-id="bandage"]') as HTMLElement | null;
+    if (!row) return atFail('không thấy hàng Băng gạc trong túi');
+    row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 400, clientY: 300 }));
+    await this.autotestFrames(1);
+    if (!menuVisible()) return atFail('bấm phải trên hàng Băng gạc mà menu không mở');
+    const rowLabels = menuItems().map((b) => b.textContent ?? '');
+    if (!rowLabels.some((t) => t.includes('Dùng'))) return atFail(`menu hàng túi thiếu nút Dùng (có: ${rowLabels.join(' | ')})`);
+    if (!rowLabels.some((t) => t.includes('Vứt'))) return atFail('menu hàng túi thiếu nút Vứt');
+    if (!rowLabels.some((t) => t.includes('Nhìn'))) return atFail('menu hàng túi thiếu mục Nhìn');
+    // 5) Mục "Vứt" trong menu chạy đúng handler cũ: túi mất 1 băng.
+    itemById('drop')!.click();
+    await this.autotestFrames(2);
+    if (this.h.countItem('bandage') !== 1) return atFail(`bấm Vứt trong menu mà túi vẫn còn ${this.h.countItem('bandage')} băng (mong 1)`);
+    // 6) Esc đóng menu.
+    const row2 = document.querySelector('#inv-list .inv-row[data-row-id="bandage"]') as HTMLElement | null;
+    if (!row2) return atFail('vứt xong không thấy hàng Băng gạc còn lại');
+    row2.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 400, clientY: 300 }));
+    await this.autotestFrames(1);
+    if (!menuVisible()) return atFail('mở lại menu hàng túi để test Esc mà menu không mở');
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape' }));
+    await this.autotestFrames(1);
+    if (menuVisible()) return atFail('bấm Esc mà menu vẫn mở');
+    // 7) Menu kẹp trong viewport khi bấm phải sát góc dưới-phải.
+    this.h.closeAllModals();
+    rightClickAt(window.innerWidth - 4, window.innerHeight - 4);
+    await this.autotestFrames(1);
+    if (!menuVisible()) return atFail('bấm phải sát góc màn hình mà menu không mở');
+    const r = menu().getBoundingClientRect();
+    if (r.right > window.innerWidth + 1 || r.bottom > window.innerHeight + 1 || r.left < 0 || r.top < 0) {
+      return atFail(`menu tràn viewport ở góc: [${r.left.toFixed(0)}, ${r.top.toFixed(0)}] - [${r.right.toFixed(0)}, ${r.bottom.toFixed(0)}] vs ${window.innerWidth}x${window.innerHeight}`);
+    }
+    // 8) Bấm ra ngoài đóng menu.
+    document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: 10, clientY: 10 }));
+    await this.autotestFrames(1);
+    if (menuVisible()) return atFail('bấm ra ngoài mà menu vẫn mở');
+    // Dọn: trả lại băng gạc đã cho.
+    this.h.removeItem('bandage', this.h.countItem('bandage'));
+    this.h.closeAllModals();
+    // 9) Giữ khung cho script kiểm mắt chụp: menu world 20s, rồi menu
+    // hàng túi 15s (menu mở lại sau khi đã assert xong nên không ảnh
+    // hưởng kết quả test).
+    rightClickAt(480, 300);
+    await this.autotestFrames(1);
+    if (!menuVisible()) return atFail('mở lại menu world để kiểm mắt mà menu không mở');
+    // Đánh dấu showcase cho script kiểm mắt: chỉ chụp khi marker này
+    // có (menu mở trong bước assert chỉ ~1 frame, chụp lúc đó thì tới
+    // lúc SwiftShader capture xong menu đã đóng).
+    document.getElementById('ctx-menu')!.dataset.showcase = 'world';
+    await this.autotestSleep(20000);
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape' }));
+    await this.autotestFrames(1);
+    this.h.addItem('bandage', 1);
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyI' }));
+    await this.autotestFrames(2);
+    const row3 = document.querySelector('#inv-list .inv-row[data-row-id="bandage"]') as HTMLElement | null;
+    if (!row3) return atFail('mở lại túi để kiểm mắt mà không thấy hàng Băng gạc');
+    row3.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 400, clientY: 300 }));
+    await this.autotestFrames(1);
+    if (!menuVisible()) return atFail('mở lại menu hàng túi để kiểm mắt mà menu không mở');
+    document.getElementById('ctx-menu')!.dataset.showcase = 'row';
+    await this.autotestSleep(15000);
+    this.h.removeItem('bandage', this.h.countItem('bandage'));
+    this.h.closeAllModals();
+    return atOk('menu world: mục [E] Lục tủ + Nhìn (toast 🔍); mục [E] mở modal loot; menu hàng túi: Dùng/Vứt/Nhìn, Vứt chạy đúng handler; Esc + bấm ngoài đóng; kẹp viewport ở góc');
+  }
 
   /** Pillar A1: rig khớp + zombie 3 phần + lén lút [Ctrl] (toggle).
    *  Dùng đúng hàm thật: toggleSneak, moveSpeed3d, zombieAi.step,
@@ -3992,6 +4108,7 @@ export class Autotest3D {
     mapcenter: () => this.autotestMapcenter(),
     hudclock: () => this.autotestHudclock(),
     inv2cleanup: () => this.autotestInv2Cleanup(),
+    ctxmenu: () => this.autotestCtxmenu(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);
