@@ -159,7 +159,7 @@ check('check_settings3d: pin đủ 8 id control cài đặt (gồm nhạc/ambien
   checkSettings.includes("'set-music-on'") && checkSettings.includes("'set-ambient-on'"), '');
 
 // --- 8. Autotest --------------------------------------------------------------
-check('autotest: AUTOTEST_NAMES có ambience cuối (test thứ 68)',
+check('autotest: AUTOTEST_NAMES có ambience sau charlook (test thứ 68)',
   autoSrc.includes("'ambience',") && autoSrc.indexOf("'ambience',") > autoSrc.indexOf("'charlook',"), '');
 check('autotest: dispatch ambience',
   autoSrc.includes('ambience: () => this.autotestAmbience()') && autoSrc.includes('async autotestAmbience()'), '');
@@ -171,9 +171,9 @@ check('autotest: ambience kiểm mưa 0,12 / gió 0,03, zombie rên, tắt nhạ
   && atSlice.includes('groan') && atSlice.includes('settings-reset'), '');
 check('autotest: host interface có ambience()',
   autoSrc.includes('ambience(): AmbienceState;'), '');
-check('wiring: check_autotest3d pin 68 test (ambience là test thứ 68, cuối danh sách)',
-  m.AUTOTEST_NAMES.length === 68 && m.AUTOTEST_NAMES[m.AUTOTEST_NAMES.length - 1] === 'ambience'
-  && checkAutotest.includes('length === 68'), '');
+check('wiring: check_autotest3d pin 69 test (ambience là test thứ 68)',
+  m.AUTOTEST_NAMES.length === 69 && m.AUTOTEST_NAMES[67] === 'ambience'
+  && checkAutotest.includes('length === 69'), '');
 check('wiring: check_all đăng ký check_ambience3d.mjs', checkAll.includes('check_ambience3d.mjs'), 'not registered');
 check('README: có mục nhạc nền + ambient', readme.includes('Nhạc nền') && readme.includes('check_ambience3d.mjs'), 'README not updated');
 

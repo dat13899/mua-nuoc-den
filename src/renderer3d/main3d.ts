@@ -223,6 +223,13 @@ import {
   setPlaytimeSec, tickPlaytime,
   type PlaytimeSaveHost,
 } from './playtime3d';
+// UI đợt 9 — kéo-thả đồ giữa 2 pane inventory [I] kiểu Zomboid
+// (xem dragdrop3d.ts): đích thả hợp lệ, text ghost, nguồn kéo.
+import {
+  DRAG_START_DIST_PX, dragGhostText, dragSourceFromLootRow,
+  dragSourceFromPlayerRow, resolveDragDrop,
+  type DragDropAction, type DragPane, type DragSource,
+} from './dragdrop3d';
 import { Coop3DManager, initMobileTouch3D } from './mobileAndCoop3d';
 import { ambienceState, playBark, playCluck, playGunshot, playHitThud, playHurt, playLootChime, playMeleeSwing, playMeow, setAmbientEnabled, setMusicEnabled, setSfxMuted, setSfxVolume, tickAmbience } from './sfx3d';
 import { AMBIENCE3D } from './ambience3d';
@@ -872,6 +879,19 @@ function openRowCtxMenuAt(x: number, y: number, row: HTMLElement): boolean {
   }
   // UI đợt 5 — lấy/cất theo số lượng (xem rowQtyCtxItems).
   items.push(...rowQtyCtxItems(row, list?.id ?? ''));
+  // UI đợt 9 — kéo-thả: "Cầm lên" là fallback cảm ứng cho kéo-thả
+  // (chạm pane đích để thả). Chỉ cho 2 pane [I]: hàng túi cần tủ
+  // đang mở mới có đích, hàng container thì đích luôn là túi;
+  // modal loot [E] không có pane đích nên không hiện.
+  if (list?.id === 'inv-list' || list?.id === 'inv2-loot-list') {
+    const carrySrc = dragSourceFromRow(row);
+    if (carrySrc && (list.id === 'inv2-loot-list' || invLootTarget)) {
+      items.push({
+        id: 'carry', label: `Cầm lên (${carrySrc.qty})`, icon: '✋',
+        run: () => startCarry(carrySrc, x, y),
+      });
+    }
+  }
 
   // Mục "Nhìn": tên × số lượng + mô tả món (từ ITEMS, không đoán).
   const look = rowCtxInspect(row, list?.id ?? '');
@@ -978,6 +998,191 @@ for (const listId of ['inv-list', 'inv2-loot-list', 'loot-list']) {
   list.addEventListener('touchend', disarmCtxLongPress, { passive: true });
   list.addEventListener('touchcancel', disarmCtxLongPress, { passive: true });
 }
+// UI đợt 9 — kéo-thả đồ giữa 2 pane inventory [I] kiểu Zomboid
+// (xem dragdrop3d.ts): bấm-giữ 1 hàng rồi kéo sang pane kia, thả để
+// chuyển cả stack; kéo trong cùng pane / thả ngoài 2 pane thì hủy.
+// Pointer Events nên chuột + cảm ứng dùng chung 1 đường: chuột kéo
+// tự do; cảm ứng kéo ngang (kéo dọc thì danh sách cuộn như cũ —
+// .inv-row có touch-action: pan-y), còn cảm ứng dọc thì dùng chế
+// độ "cầm trên tay" qua menu chuột phải (✋ Cầm lên) rồi chạm pane
+// đích. Không đổi logic Lấy/Cất hiện có: thả gọi đúng
+// storeItemIntoContainer / takeLootItemFrom nên giới hạn cân tủ +
+// trần túi + toast chặn y như nút Cất/Lấy.
+const dragGhostEl = document.getElementById('inv-drag-ghost')!;
+interface InvDragPending { src: DragSource; row: HTMLElement; startX: number; startY: number; }
+let invDragPending: InvDragPending | null = null;
+let invDragActive = false;
+/** "Cầm trên tay" (fallback cảm ứng): món đang cầm, chờ chạm pane
+ *  đích để thả; null = không cầm gì. */
+let invCarry: DragSource | null = null;
+/** Chặn click "lạc" ngay sau khi kết thúc kéo / thả "cầm trên tay"
+ *  — ngón nhấc lên trên pane đích sẽ sinh click lên hàng/nút dưới
+ *  ngón tay (vd nút Lấy) nếu không chặn. Dạng timestamp (500ms)
+ *  thay vì boolean: sau kéo mà không có click nào (vd pointerup
+ *  ngoài cửa sổ) thì cờ boolean sẽ kẹt và ăn mất click hợp lệ sau đó. */
+let invDragSuppressClickUntil = 0;
+/** Nguồn kéo từ 1 hàng đồ trong 2 pane [I]: pane trái đọc theo
+ *  data-row-id trong túi, pane phải đọc theo data-row-idx trong
+ *  cache tủ (idx gốc, giữ nguyên dù sort/lọc). */
+function dragSourceFromRow(row: HTMLElement): DragSource | null {
+  const list = row.closest('#inv-list, #inv2-loot-list');
+  if (!list) return null;
+  if (list.id === 'inv-list') {
+    const id = row.getAttribute('data-row-id');
+    if (!id) return null;
+    const st = inv.stacks.find((s) => s.id === id);
+    if (!st) return null;
+    const d = ITEMS[id];
+    return dragSourceFromPlayerRow(id, st.qty, d?.name ?? id, d?.weight ?? 0);
+  }
+  const idx = Number(row.getAttribute('data-row-idx'));
+  const target = invLootTarget;
+  if (!target) return null;
+  const st = containerLootCache.get(target.key)?.[idx];
+  const d = st ? ITEMS[st.id] : undefined;
+  return dragSourceFromLootRow(idx, st ?? null, d ? { name: d.name, weight: d.weight } : null);
+}
+/** Pane [I] tại điểm (x, y): 'player' / 'loot' / null (ngoài 2 pane).
+ *  Ghost có pointer-events: none nên không che elementFromPoint. */
+function dragPaneAtPoint(x: number, y: number): DragPane | null {
+  const el = document.elementFromPoint(x, y)?.closest?.('#inv2-pane-player, #inv2-pane-loot') as HTMLElement | null;
+  if (!el) return null;
+  return el.id === 'inv2-pane-player' ? 'player' : 'loot';
+}
+function showDragGhost(src: DragSource, x: number, y: number): void {
+  dragGhostEl.textContent = dragGhostText(src.name, src.qty, src.weightKg);
+  dragGhostEl.style.display = 'block';
+  moveDragGhost(x, y);
+}
+function moveDragGhost(x: number, y: number): void {
+  const w = dragGhostEl.offsetWidth;
+  const h = dragGhostEl.offsetHeight;
+  const left = Math.max(4, Math.min(window.innerWidth - w - 4, x + 14));
+  const top = Math.max(4, Math.min(window.innerHeight - h - 4, y + 14));
+  dragGhostEl.style.left = `${left}px`;
+  dragGhostEl.style.top = `${top}px`;
+}
+function hideDragGhost(): void { dragGhostEl.style.display = 'none'; }
+/** Tô pane đích hợp lệ (pane còn lại) khi bắt đầu kéo/cầm. */
+function markDragTarget(srcPane: DragPane): void {
+  const destId = srcPane === 'player' ? 'inv2-pane-loot' : 'inv2-pane-player';
+  document.getElementById(destId)?.classList.add('drag-target');
+}
+function clearDragHighlight(): void {
+  document.querySelectorAll('.inv2-pane.drag-target, .inv2-pane.drag-over')
+    .forEach((el) => el.classList.remove('drag-target', 'drag-over'));
+}
+/** Tô pane đang ở dưới con trỏ trong lúc kéo (chỉ khi là pane đích). */
+function updateDragOver(x: number, y: number): void {
+  const pane = dragPaneAtPoint(x, y);
+  document.querySelectorAll('.inv2-pane.drag-over').forEach((el) => el.classList.remove('drag-over'));
+  if (pane) document.getElementById(pane === 'player' ? 'inv2-pane-player' : 'inv2-pane-loot')?.classList.add('drag-over');
+}
+/** Chuyển stack theo hành động thả: cất cả stack vào tủ / lấy cả
+ *  stack vào túi (đúng hàm nút Cất/Lấy nên cap + trần + toast y
+ *  hệt). Xong thì render lại modal + HUD. */
+function performDragDrop(src: DragSource, action: DragDropAction): void {
+  let ok = false;
+  if (action === 'store') ok = storeItemIntoContainer(src.id, src.qty);
+  else if (action === 'take' && invLootTarget) ok = takeLootItemFrom(invLootTarget, src.idx);
+  if (ok) { renderInventoryModal(); syncHud(); }
+}
+/** Dọn visual kéo/cầm (ghost + highlight + class hàng nguồn). */
+function endDragVisual(): void {
+  hideDragGhost();
+  clearDragHighlight();
+  document.body.classList.remove('inv-dragging');
+  document.querySelectorAll('.inv-row.drag-src').forEach((el) => el.classList.remove('drag-src'));
+}
+/** Bắt đầu kéo thật (đã vượt ngưỡng): ghost + highlight + ẩn
+ *  tooltip + hủy long-press menu (ngón đã kéo thì không mở menu). */
+function startInvDrag(pending: InvDragPending, x: number, y: number): void {
+  invDragActive = true;
+  clearTimeout(ctxLongPressTimer);
+  hideItemTip();
+  document.body.classList.add('inv-dragging');
+  pending.row.classList.add('drag-src');
+  showDragGhost(pending.src, x, y);
+  markDragTarget(pending.src.pane);
+}
+function cancelInvDrag(): void {
+  invDragPending = null;
+  invDragActive = false;
+  endDragVisual();
+}
+/** "Cầm trên tay" (fallback cảm ứng qua menu chuột phải): hiện
+ *  ghost tại chỗ bấm + tô pane đích, chờ chạm pane đích để thả. */
+function startCarry(src: DragSource, x: number, y: number): void {
+  invCarry = src;
+  document.body.classList.add('inv-dragging');
+  showDragGhost(src, x, y);
+  markDragTarget(src.pane);
+  const dest = src.pane === 'player' ? 'container' : 'túi của bạn';
+  showToast(`✋ Đã cầm ${src.name} ×${src.qty} — chạm vào ${dest} để thả, chạm chỗ khác để hủy.`);
+}
+function endCarry(): void {
+  if (!invCarry) return;
+  invCarry = null;
+  endDragVisual();
+}
+for (const listId of ['inv-list', 'inv2-loot-list']) {
+  const list = document.getElementById(listId)!;
+  list.addEventListener('pointerdown', (e) => {
+    if (invCarry) return; // đang cầm đồ thì tap để thả, không bắt đầu kéo mới
+    if (e.pointerType === 'mouse' && e.button !== 0) return; // chuột phải = menu, không kéo
+    const row = (e.target as HTMLElement).closest?.('.inv-row') as HTMLElement | null;
+    if (!row || (e.target as HTMLElement).closest('button')) return; // bấm nút trong hàng thì không kéo
+    const src = dragSourceFromRow(row);
+    if (!src) return;
+    invDragPending = { src, row, startX: e.clientX, startY: e.clientY };
+  });
+}
+document.addEventListener('pointermove', (e) => {
+  if (!invDragPending) return;
+  if (!invDragActive) {
+    if (Math.hypot(e.clientX - invDragPending.startX, e.clientY - invDragPending.startY) <= DRAG_START_DIST_PX) return;
+    startInvDrag(invDragPending, e.clientX, e.clientY);
+  }
+  moveDragGhost(e.clientX, e.clientY);
+  updateDragOver(e.clientX, e.clientY);
+});
+document.addEventListener('pointerup', (e) => {
+  if (!invDragPending) return;
+  const pending = invDragPending;
+  invDragPending = null;
+  if (!invDragActive) return; // chỉ là click thường, không phải kéo
+  invDragActive = false;
+  endDragVisual();
+  const action = resolveDragDrop(pending.src.pane, dragPaneAtPoint(e.clientX, e.clientY));
+  if (action !== 'none') performDragDrop(pending.src, action);
+  invDragSuppressClickUntil = Date.now() + 500; // click "lạc" sau thả lên hàng/nút dưới ngón tay
+});
+document.addEventListener('pointercancel', () => {
+  if (invDragPending) cancelInvDrag();
+});
+// Chạm để thả/hủy khi đang "cầm trên tay": capture trên document để
+// chạy trước pointerdown kéo trên list (không cho bắt đầu kéo mới);
+// thả thì chuyển đồ, chạm chỗ khác thì chỉ hủy cầm.
+document.addEventListener('pointerdown', (e) => {
+  if (!invCarry) return;
+  const src = invCarry;
+  const action = resolveDragDrop(src.pane, dragPaneAtPoint(e.clientX, e.clientY));
+  endCarry();
+  if (action !== 'none') performDragDrop(src, action);
+  invDragSuppressClickUntil = Date.now() + 500;
+  e.stopPropagation();
+}, true);
+// Click "lạc" ngay sau kéo/thả: chặn mọi click trong 500ms sau
+// khi kéo kết thúc (capture trên document).
+document.addEventListener('click', (e) => {
+  if (Date.now() > invDragSuppressClickUntil) return;
+  e.preventDefault();
+  e.stopPropagation();
+}, true);
+// Esc hủy "cầm trên tay" (không chặn: modal vẫn đóng theo luật cũ).
+document.addEventListener('keydown', (e) => {
+  if (invCarry && e.code === 'Escape') endCarry();
+});
 // UI đợt 3 — tooltip món đồ khi hover, kiểu Zomboid: 1 div #item-tip
 // chung (con trực tiếp của body như #moodle-tip — tránh
 // backdrop-filter của .panel làm lệch position:fixed). Hover (chuột)
@@ -4591,6 +4796,9 @@ function closeAllModals(): void {
   // UI đợt 3 — menu chuột phải không phải modal nhưng mở modal thì
   // menu phải đóng theo (vd mục [E] mở modal loot).
   closeCtxMenu();
+  // UI đợt 9 — đang "cầm trên tay" thì đóng modal cũng hủy cầm
+  // (ghost + highlight không trôi nổi trên màn hình).
+  endCarry();
   // UI đợt 3 — tooltip món đồ là div nổi ngoài modal, đóng modal mà
   // không ẩn thì tooltip trôi nổi trên màn hình.
   hideItemTip();

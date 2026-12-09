@@ -1368,5 +1368,17 @@ if (ctxmenu3d.status !== 0) {
   failed = true;
   console.log(`!! check_ctxmenu3d.mjs FAILED (exit ${ctxmenu3d.status})`);
 }
+// Kéo-thả đồ giữa 2 pane inventory [I] kiểu Zomboid (UI đợt 9):
+// kéo cả stack túi ↔ tủ (ghost + highlight pane đích), cùng pane /
+// ngoài 2 pane thì hủy; thả gọi đúng store/take cũ nên cap tủ +
+// trần túi + toast chặn y hệt; cảm ứng kéo ngang + fallback "cầm
+// trên tay" qua menu chuột phải rồi chạm pane đích.
+// Fail-on-old: FAILS on master 0db536d (no dragdrop3d.ts).
+console.log('\n=== check_dragdrop3d.mjs ===');
+const dragdrop3d = spawnSync(process.execPath, ['scripts/check_dragdrop3d.mjs'], { stdio: 'inherit' });
+if (dragdrop3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_dragdrop3d.mjs FAILED (exit ${dragdrop3d.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

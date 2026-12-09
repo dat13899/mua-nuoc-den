@@ -142,6 +142,7 @@ export const AUTOTEST_NAMES = [
   'petchips',
   'overload',
   'ambience',
+  'dragdrop',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -4585,6 +4586,136 @@ export class Autotest3D {
     h.closeAllModals();
     return atOk(`tủ ${c.lootKind} giới hạn ${cap} kg: đầy thì chặn + toast, cất tất cả 5 ván chỉ vào 2, modal + pane [I] hiện dùng/tổng kg, save quá tải ${cap + 5} kg load lại vẫn giữ đồ + chặn cất thêm`);
   }
+  /** UI đợt 9 — kéo-thả đồ giữa 2 pane inventory [I] kiểu Zomboid:
+   *  kéo cả stack túi → tủ (ghost + highlight giữa chừng), kéo
+   *  ngược tủ → túi, kéo trong cùng pane thì không làm gì, kéo vào
+   *  tủ đã đầy thì bị chặn + toast (đồ không mất), "Cầm lên" qua
+   *  menu chuột phải rồi chạm pane đích cũng chuyển được đồ. */
+  async autotestDragdrop(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const fail = (msg: string): AutotestOutcome => { h.closeAllModals(); return atFail(msg); };
+    const wOf = (id: string): number => h.items[id]?.weight ?? 0;
+    const plankName = h.items['plank']?.name ?? 'plank';
+    const cachePlanks = (key: string): number =>
+      (h.containerLootCache.get(key) ?? []).filter((x) => x.id === 'plank').reduce((s, x) => s + x.qty, 0);
+    const playerRow = (): HTMLElement | null =>
+      document.querySelector('#inv-list .inv-row[data-row-id="plank"]') as HTMLElement | null;
+    const lootPlankRow = (): HTMLElement | null =>
+      document.querySelector('#inv2-loot-list .inv-row[data-itemtip="plank"]') as HTMLElement | null;
+    const ghost = (): HTMLElement => document.getElementById('inv-drag-ghost')!;
+    const paneCenter = (id: string): { x: number; y: number } => {
+      const r = document.getElementById(id)!.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    };
+    // Kéo thật bằng PointerEvent tổng hợp (đúng đường pointerdown
+    // trên hàng → pointermove trên document → pointerup): mid được
+    // gọi sau bước kéo cuối, trước pointerup, để kiểm ghost +
+    // highlight giữa chừng.
+    const drag = async (fromEl: HTMLElement, toX: number, toY: number, mid?: () => string | null): Promise<string | null> => {
+      const r = fromEl.getBoundingClientRect();
+      const sx = r.left + r.width / 2;
+      const sy = r.top + r.height / 2;
+      fromEl.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: sx, clientY: sy, button: 0 }));
+      const steps = 6;
+      for (let i = 1; i <= steps; i++) {
+        const x = sx + (toX - sx) * (i / steps);
+        const y = sy + (toY - sy) * (i / steps);
+        document.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: x, clientY: y }));
+        await this.autotestFrames(1);
+      }
+      if (mid) { const err = mid(); if (err) return err; }
+      document.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, clientX: toX, clientY: toY }));
+      await this.autotestFrames(1);
+      return null;
+    };
+    h.debug.debugEnterNearestHouse();
+    await this.autotestFrames(3);
+    this.sim.inv.clear();
+    const c = await this.autotestGoContainer();
+    if (!c) return atFail('vào nhà rồi mà không đứng cạnh được tủ nào');
+    const key = `${h.state.zoneSlug}:${c.bIdx}:${c.fIdx}`;
+    const cap = containerCapacityKg(c.lootKind);
+    h.tryInteractE();
+    await this.autotestFrames(2);
+    if (h.modalLoot.style.display !== 'flex') return atFail('bấm E cạnh tủ mà modal loot không mở');
+    // Tủ roll sẵn có thể đã có ván — mọi kiểm đếm ván trong tủ phải
+    // trừ baseline này (không phải lỗi: kéo chỉ cộng/trừ đúng 3).
+    // Ván kéo sang GỘP CHUNG stack với ván roll sẵn (storeItemInto-
+    // Container gộp theo id) nên kéo ngược về là cả stack gộp.
+    const basePlanks = cachePlanks(key);
+    const movedPlanks = basePlanks + 3;
+    h.addItem('plank', 3);
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyI' }));
+    await this.autotestFrames(2);
+    if (document.getElementById('modal-inv')!.style.display !== 'flex') return fail('bấm I mà modal túi không mở');
+    // 1) Kéo túi → tủ: ghost + highlight giữa chừng, thả xong chuyển cả stack.
+    const row1 = playerRow();
+    if (!row1) return fail('không thấy hàng Ván gỗ trong túi');
+    const lootC = paneCenter('inv2-pane-loot');
+    const err1 = await drag(row1, lootC.x, lootC.y, () => {
+      if (ghost().style.display !== 'block') return 'đang kéo mà ghost không hiện';
+      if (!ghost().textContent!.includes(plankName) || !ghost().textContent!.includes('×3')) return `ghost sai nội dung (got "${ghost().textContent}")`;
+      if (!document.getElementById('inv2-pane-loot')!.classList.contains('drag-over')) return 'đang kéo qua pane tủ mà pane không highlight drag-over';
+      return null;
+    });
+    if (err1) return fail(err1);
+    if (h.countItem('plank') !== 0) return fail(`kéo túi → tủ mà túi còn ${h.countItem('plank')} ván (mong 0)`);
+    if (cachePlanks(key) !== movedPlanks) return fail(`kéo túi → tủ mà tủ có ${cachePlanks(key)} ván (mong ${movedPlanks}: roll sẵn ${basePlanks} + 3 kéo sang)`);
+    if (ghost().style.display !== 'none') return fail('thả xong mà ghost vẫn hiện');
+    // 2) Kéo ngược tủ → túi: cả stack gộp (ván roll sẵn + 3 ván kéo sang) về lại túi.
+    const row2 = lootPlankRow();
+    if (!row2) return fail('không thấy hàng Ván gỗ trong pane tủ để kéo ngược');
+    const playerC = paneCenter('inv2-pane-player');
+    const err2 = await drag(row2, playerC.x, playerC.y);
+    if (err2) return fail(err2);
+    if (h.countItem('plank') !== movedPlanks) return fail(`kéo tủ → túi mà túi có ${h.countItem('plank')} ván (mong ${movedPlanks}: cả stack gộp về)`);
+    if (cachePlanks(key) !== 0) return fail(`kéo tủ → túi mà tủ còn ${cachePlanks(key)} ván (mong 0)`);
+    // 3) Kéo trong cùng pane thì không làm gì.
+    const row3 = playerRow();
+    if (!row3) return fail('không thấy hàng Ván gỗ trong túi để kéo cùng pane');
+    const err3 = await drag(row3, playerC.x, playerC.y - 40);
+    if (err3) return fail(err3);
+    if (h.countItem('plank') !== movedPlanks || cachePlanks(key) !== 0) return fail(`kéo cùng pane mà đồ đổi chỗ (túi ${h.countItem('plank')} ván, tủ ${cachePlanks(key)} ván)`);
+    // 4) Kéo vào tủ đã đầy thì bị chặn + toast, đồ không mất.
+    const cache4 = h.containerLootCache.get(key) ?? [];
+    const need = Math.max(0, Math.floor(cap - containerWeight(cache4, wOf)));
+    if (need > 0) cache4.push({ id: 'plank', qty: need });
+    const before4 = cachePlanks(key);
+    const row4 = playerRow();
+    if (!row4) return fail('không thấy hàng Ván gỗ trong túi để kéo vào tủ đầy');
+    const err4 = await drag(row4, lootC.x, lootC.y);
+    if (err4) return fail(err4);
+    // Toast đang hiện chỉ sống 2,45s wall-clock mà mỗi frame headless
+    // chậm vài giây nên đọc toastWrap hay miss — đọc nhật ký toast
+    // (đợt 8, lưu 30 mục) thay vì toast đang hiện.
+    const toastFull = h.toastLogEntries().map((e) => e.msg).join(' | ');
+    if (h.countItem('plank') !== movedPlanks) return fail(`kéo vào tủ đầy mà túi còn ${h.countItem('plank')} ván (mong ${movedPlanks} — đồ bị trừ)`);
+    if (cachePlanks(key) !== before4) return fail(`kéo vào tủ đầy mà tủ đổi thành ${cachePlanks(key)} ván (mong ${before4})`);
+    if (!toastFull.includes('đã đầy')) return fail(`kéo vào tủ đầy mà không báo toast đầy (toast="${toastFull}")`);
+    // 5) "Cầm lên" qua menu chuột phải rồi chạm pane đích: chuyển được đồ.
+    const cache5 = h.containerLootCache.get(key) ?? [];
+    cache5.length = 0;
+    const row5 = playerRow();
+    if (!row5) return fail('không thấy hàng Ván gỗ trong túi để cầm lên');
+    row5.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 400, clientY: 300 }));
+    await this.autotestFrames(1);
+    const menu = document.getElementById('ctx-menu')!;
+    if (menu.style.display !== 'block') return fail('bấm phải trên hàng Ván gỗ mà menu không mở');
+    const carry = [...menu.querySelectorAll<HTMLButtonElement>('.ctx-item')].find((b) => b.getAttribute('data-ctx') === 'carry');
+    if (!carry) return fail('menu hàng Ván gỗ thiếu mục Cầm lên');
+    carry.click();
+    await this.autotestFrames(1);
+    if (ghost().style.display !== 'block') return fail('bấm Cầm lên mà ghost không hiện');
+    if (!h.toastLogEntries().some((e) => e.msg.includes('Đã cầm'))) return fail('bấm Cầm lên mà nhật ký toast không ghi Đã cầm');
+    const lootList = document.getElementById('inv2-loot-list')!;
+    lootList.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: lootC.x, clientY: lootC.y, button: 0 }));
+    await this.autotestFrames(1);
+    if (h.countItem('plank') !== 0) return fail(`Cầm lên rồi chạm pane tủ mà túi còn ${h.countItem('plank')} ván (mong 0)`);
+    if (cachePlanks(key) !== movedPlanks) return fail(`Cầm lên rồi chạm pane tủ mà tủ có ${cachePlanks(key)} ván (mong ${movedPlanks})`);
+    if (ghost().style.display !== 'none') return fail('thả "cầm trên tay" xong mà ghost vẫn hiện');
+    h.closeAllModals();
+    return atOk(`kéo-thả 2 pane [I]: túi → tủ và ngược lại chuyển cả stack (${movedPlanks} ván, gồm ván roll sẵn gộp chung), kéo cùng pane không làm gì, kéo vào tủ đầy ${cap} kg bị chặn + toast, Cầm lên qua menu rồi chạm pane đích chuyển được đồ`);
+  }
   /** UI đợt 7 — đổi phím tắt kiểu Zomboid: bấm dòng phím trong Cài
    *  đặt rồi nhấn phím mới để gán; trùng phím thì hoán đổi 2 hành
    *  động; Esc hủy gán; khôi phục mặc định về đúng phím cũ; lưu
@@ -6608,6 +6739,7 @@ export class Autotest3D {
     petchips: () => this.autotestPetchips(),
     overload: () => this.autotestOverload(),
     ambience: () => this.autotestAmbience(),
+    dragdrop: () => this.autotestDragdrop(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);
