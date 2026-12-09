@@ -102,6 +102,7 @@ export const AUTOTEST_NAMES = [
   'healthpanel',
   'inventory2pane',
   'moodles',
+  'mapcenter',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -292,6 +293,7 @@ export interface AutotestHost {
   openLootModal(key: string, title: string, lootKind: string, bIdx?: number, fIdx?: number, presetLoot?: InvStack[]): void;
   toggleModal(el: HTMLElement, onOpen?: () => void): void;
   toggleMapOverview(): void;
+  camMode: 'follow' | 'map';
   toggleSneak(): void;
   toggleClothing(id: string): void;
   toggleVehicle(): void;
@@ -957,7 +959,7 @@ export class Autotest3D {
     await this.autotestFrames(2);
     if (!this.h.supplyDrops.some((c) => c.id === crate!.id)) return atFail('thùng thả ra không nằm trong supplyDrops');
     // Dấu vàng trên map M: mở map rồi lia camera tới thùng (map mặc
-    // định lấy tâm là hồ của quận, thùng rơi cách người chơi tới
+    // định lấy tâm là người chơi, thùng rơi cách người chơi tới
     // 250m nên có thể ngoài khung — người chơi thật cũng lia map để
     // tìm dấu). Chỉ lia trong test, không đổi tâm mặc định của map.
     this.h.toggleMapOverview();
@@ -1755,6 +1757,39 @@ export class Autotest3D {
     if (this.h.modalMarkList.style.display !== 'flex') { this.h.closeAllModals(); return atFail('đủ 8 marker mà modal danh sách không mở để người chơi xóa bớt'); }
     this.h.toggleMapOverview();
     return atOk('đặt 2 marker qua modal thật (tên/loại/vị trí đúng), la bàn chỉ gần nhất 30m + đổi đích 200m, 2 chấm hiện trên map, đổi tên + xóa qua danh sách, save round-trip, trần 8 bị chặn bằng toast');
+  }
+
+  /** UI đợt 2 — map [M] lấy tâm người chơi (chuẩn Zomboid): mở map
+   *  là người chơi ở giữa khung; lia map đi chỗ khác rồi đóng/mở
+   *  lại thì về lại người chơi; đổi quận rồi mở map thì tâm là
+   *  người chơi ở quận mới. Dùng đúng toggle thật [M]. */
+  async autotestMapcenter(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const near = (a: number, b: number): boolean => Math.abs(a - b) < 1;
+    const centered = (): boolean => near(h.cam.targetX, this.sim.player.x) && near(h.cam.targetZ, this.sim.player.z);
+    const closeMap = (): void => { if (h.camMode === 'map') h.toggleMapOverview(); };
+    // 1) Mở map ở vị trí hiện tại: tâm phải là người chơi, zoom overview giữ nguyên.
+    h.toggleMapOverview();
+    await this.autotestFrames(2);
+    if (h.camMode !== 'map') return atFail('toggleMapOverview mà camMode không sang map');
+    if (!centered()) { closeMap(); return atFail(`mở map mà tâm (${h.cam.targetX.toFixed(0)}, ${h.cam.targetZ.toFixed(0)}) không phải người chơi (${this.sim.player.x.toFixed(0)}, ${this.sim.player.z.toFixed(0)})`); }
+    if (h.cam.dist !== 390) { closeMap(); return atFail(`mở map mà cam.dist ${h.cam.dist} (mong đợi 390)`); }
+    // 2) Lia map đi chỗ khác (như kéo chuột pan), đóng rồi mở lại -> phải về người chơi.
+    h.cam.targetX += 300; h.cam.targetZ -= 200;
+    h.toggleMapOverview();
+    await this.autotestFrames(2);
+    h.toggleMapOverview();
+    await this.autotestFrames(2);
+    if (!centered()) { closeMap(); return atFail('mở lại map sau khi lia mà tâm không về người chơi'); }
+    // 3) Đổi quận (teleport thật qua debug, sang Phố Cổ) rồi mở map:
+    // tâm phải là người chơi ở quận mới, không phải tâm cũ.
+    closeMap();
+    await this.autotestTeleport('pho-co', -18, -22, 'bãi cỏ Phố Cổ');
+    h.toggleMapOverview();
+    await this.autotestFrames(2);
+    if (!centered()) { closeMap(); return atFail(`đổi quận rồi mở map mà tâm (${h.cam.targetX.toFixed(0)}, ${h.cam.targetZ.toFixed(0)}) không phải người chơi ở Phố Cổ (${this.sim.player.x.toFixed(0)}, ${this.sim.player.z.toFixed(0)})`); }
+    closeMap();
+    return atOk('mở map lấy tâm người chơi (zoom 390), lia rồi mở lại về người chơi, đổi sang Phố Cổ mở map vẫn lấy tâm người chơi ở quận mới');
   }
 
   /** Đợt 6 — ngủ trong xe: nút "Ngủ trong xe" trong menu ô tô, ngủ
@@ -3805,6 +3840,7 @@ export class Autotest3D {
     healthpanel: () => this.autotestHealthpanel(),
     inventory2pane: () => this.autotestInventory2pane(),
     moodles: () => this.autotestMoodles(),
+    mapcenter: () => this.autotestMapcenter(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);

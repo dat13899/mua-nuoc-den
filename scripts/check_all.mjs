@@ -544,6 +544,16 @@ if (mapmark3d.status !== 0) {
   failed = true;
   console.log(`!! check_mapmark3d.mjs FAILED (exit ${mapmark3d.status})`);
 }
+// UI đợt 2 — map [M] lấy tâm người chơi (chuẩn Zomboid): mở map là
+// người chơi ở giữa khung (không còn tâm hồ quận), pan/zoom tay vẫn
+// như cũ, mở lại về người chơi, đổi quận mở map vẫn lấy tâm người
+// chơi ở quận mới. Fail-on-old: FAILS on master c200b81 (tâm lakeCenter).
+console.log('\n=== check_mapcenter3d.mjs ===');
+const mapcenter3d = spawnSync(process.execPath, ['scripts/check_mapcenter3d.mjs'], { stdio: 'inherit' });
+if (mapcenter3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_mapcenter3d.mjs FAILED (exit ${mapcenter3d.status})`);
+}
 // Ngủ trong xe 3D (đợt 6): ghế xe hồi ~70% giường (mệt −70 / +25
 // Máu sau 8h), lạnh hơn trong nhà (trừ khi có chăn = 1 Vải trong
 // túi), zombie sát xe (8m) đập cửa tỉnh giấc (25%/giờ/con, thân

@@ -3551,9 +3551,17 @@ function applySkyLighting(mode: 'day' | 'sunset' | 'night'): void {
 function toggleMapOverview(): void {
   camMode = camMode === 'map' ? 'follow' : 'map';
   document.getElementById('btn-map')!.classList.toggle('active', camMode === 'map');
-  if (camMode === 'map' && cityResult) {
-    cam.targetX = cityResult.lakeCenter.x;
-    cam.targetZ = cityResult.lakeCenter.z;
+  if (camMode === 'map') {
+    // UI đợt 2 — map [M] lấy tâm người chơi (chuẩn Zomboid): mở map
+    // là thấy ngay mình ở giữa khung, không còn tâm hồ quận (người
+    // chơi có thể đứng xa hồ tới cả km, dấu NPC/thương nhân/thùng
+    // quanh mình lúc mới mở đều ngoài khung). Pan/zoom tay vẫn như
+    // cũ; đóng rồi mở lại thì về lại người chơi (không giữ tâm đã
+    // pan — như Zomboid mở map mới là về vị trí mình). Không cần
+    // cityResult nữa nên bỏ guard đó; đổi quận rồi mở map thì tâm
+    // là người chơi ở quận mới vì lúc nào cũng đọc player.x/z.
+    cam.targetX = player.x;
+    cam.targetZ = player.z;
     cam.dist = 390;
     cam.phi = 0.64;
   } else {
@@ -10996,6 +11004,7 @@ const autotestHost: AutotestHost = {
   openLootModal,
   toggleModal,
   toggleMapOverview,
+  get camMode() { return camMode; },
   toggleSneak,
   toggleClothing,
   toggleVehicle,
