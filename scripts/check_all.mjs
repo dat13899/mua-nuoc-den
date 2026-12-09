@@ -1598,5 +1598,19 @@ if (trmeta3d.status !== 0) {
   failed = true;
   console.log(`!! check_trmeta3d.mjs FAILED (exit ${trmeta3d.status})`);
 }
+// Tìm kiếm trong bảng đổi phím (Cài đặt) kiểu Zomboid (UI đợt 14):
+// ô tìm kiếm trên bảng 28 hành động, lọc theo tên hành động + tên
+// nhóm + id, không phân biệt hoa thường / có dấu hay không (tái dùng
+// normSearchVi của craftsearch đợt 4); nhóm nào không còn hành động
+// khớp thì ẩn cả nhóm; không khớp gì thì báo trống; nhớ theo phiên,
+// không lưu save, không bump v5. Kèm guard: đang gõ trong ô nhập thì
+// phím chữ không mở modal / không "Lấy tất cả".
+// Fail-on-old: FAILS on master 75f444a (no #set-keybind-search).
+console.log('\n=== check_keybindsearch3d.mjs ===');
+const keybindsearch3d = spawnSync(process.execPath, ['scripts/check_keybindsearch3d.mjs'], { stdio: 'inherit' });
+if (keybindsearch3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_keybindsearch3d.mjs FAILED (exit ${keybindsearch3d.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

@@ -163,6 +163,7 @@ export const AUTOTEST_NAMES = [
   'bartersearch',
   'dogsearch',
   'trmeta',
+  'keybindsearch',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -6455,6 +6456,91 @@ export class Autotest3D {
       h.closeAllModals();
     }  }
 
+  /** UI đợt 14 — tìm kiếm trong bảng đổi phím (Cài đặt): ô tìm lọc
+   *  theo tên hành động + tên nhóm + id (không phân biệt hoa thường /
+   *  có dấu hay không); nhóm nào không còn hành động khớp thì ẩn cả
+   *  nhóm; không khớp gì thì báo trống; gõ rỗng thì hiện lại đủ 28
+   *  hành động; tìm kiếm nhớ theo phiên (đóng/mở lại vẫn giữ).
+   *  Quan trọng: gõ phím chữ trong ô tìm KHÔNG được mở modal khác
+   *  (guard đợt 14 — 'c' trong "chạy" từng mở modal chế tạo). */
+  async autotestKeybindsearch(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const fail = (msg: string): AutotestOutcome => { h.closeAllModals(); return atFail(msg); };
+    const modalSettings = document.getElementById('modal-settings')!;
+    const modalCraft = document.getElementById('modal-craft')!;
+    const modalInv = document.getElementById('modal-inv')!;
+    const searchEl = (): HTMLInputElement => document.getElementById('set-keybind-search') as HTMLInputElement;
+    const rowIds = (): string[] => [...document.querySelectorAll('#set-keys [data-kb-action]')]
+      .map((b) => b.getAttribute('data-kb-action')!);
+    const setSearch = async (v: string): Promise<void> => {
+      const input = searchEl();
+      input.value = v;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      await this.autotestFrames(2);
+    };
+    // Bấm phím thật với target = ô tìm (như phím thật từ bàn phím
+    // khi đang gõ trong ô) — dispatch lên input, bubble tới window.
+    const pressInSearch = async (code: string): Promise<void> => {
+      searchEl().dispatchEvent(new KeyboardEvent('keydown', { code, bubbles: true }));
+      await this.autotestFrames(2);
+      searchEl().dispatchEvent(new KeyboardEvent('keyup', { code, bubbles: true }));
+    };
+    try {
+      // 0) Mở Cài đặt từ pause — bảng đủ 28 dòng, ô tìm hiện, rỗng.
+      document.getElementById('btn-pause')!.click();
+      await this.autotestFrames(2);
+      document.getElementById('pause-settings')!.click();
+      await this.autotestFrames(2);
+      if (modalSettings.style.display !== 'flex') return fail('mở Cài đặt mà modal không hiện');
+      if (rowIds().length !== 28) return fail(`bảng đổi phím có ${rowIds().length} dòng, mong 28`);
+      if (!searchEl()) return fail('không thấy ô tìm kiếm phím tắt trong Cài đặt');
+      if (searchEl().value !== '') return fail(`ô tìm kiếm lúc mở đã có chữ "${searchEl().value}", mong rỗng`);
+      // 1) "ngủ" (không dấu "ngu" cũng khớp) → chỉ còn hành động Ngủ.
+      await setSearch('ngủ');
+      if (rowIds().join(',') !== 'sleep') return fail(`tìm "ngủ" còn: ${rowIds().join(',')}, mong chỉ sleep`);
+      await setSearch('ngu');
+      if (rowIds().join(',') !== 'sleep') return fail(`tìm "ngu" (không dấu) còn: ${rowIds().join(',')}, mong chỉ sleep`);
+      // 2) "chạy" → chỉ còn Chạy; gõ phím C thật trong ô tìm không mở modal chế tạo.
+      await setSearch('chạy');
+      if (rowIds().join(',') !== 'sprint') return fail(`tìm "chạy" còn: ${rowIds().join(',')}, mong chỉ sprint`);
+      await pressInSearch('KeyC');
+      if (modalCraft.style.display === 'flex') return fail('gõ C trong ô tìm mà modal chế tạo mở theo');
+      if (modalSettings.style.display !== 'flex') return fail('gõ C trong ô tìm mà modal Cài đặt bị đóng');
+      if (rowIds().join(',') !== 'sprint') return fail(`sau khi gõ C, bảng còn: ${rowIds().join(',')}, mong vẫn chỉ sprint`);
+      // 3) Gõ I thật trong ô tìm không mở túi (guard [I]).
+      await pressInSearch('KeyI');
+      if (modalInv.style.display === 'flex') return fail('gõ I trong ô tìm mà túi mở theo');
+      if (modalSettings.style.display !== 'flex') return fail('gõ I trong ô tìm mà modal Cài đặt bị đóng');
+      // 4) "di chuyển" (tên nhóm) → 4 phím đi + 3 phím nhóm Chiến đấu & di chuyển.
+      await setSearch('di chuyển');
+      if (rowIds().length !== 7) return fail(`tìm "di chuyển" còn ${rowIds().length} dòng (${rowIds().join(',')}), mong 7`);
+      if (rowIds().join(',') !== 'moveUp,moveDown,moveLeft,moveRight,sprint,sneak,attack') return fail(`tìm "di chuyển" sai thứ tự: ${rowIds().join(',')}`);
+      // 5) "zzzz" → 0 dòng + dòng báo trống; gõ rỗng → lại đủ 28.
+      await setSearch('zzzz');
+      if (rowIds().length !== 0) return fail(`tìm "zzzz" còn ${rowIds().length} dòng, mong 0`);
+      if (!document.querySelector('#set-keys .kb-empty')?.textContent?.includes('Không tìm thấy')) return fail('tìm "zzzz" mà không thấy dòng báo trống');
+      await setSearch('');
+      if (rowIds().length !== 28) return fail(`xóa tìm kiếm mà bảng còn ${rowIds().length} dòng, mong 28`);
+      // 6) Nhớ theo phiên: đóng/mở lại vẫn giữ từ tìm + kết quả lọc.
+      await setSearch('ngủ');
+      document.getElementById('settings-back')!.click();
+      await this.autotestFrames(2);
+      document.getElementById('pause-settings')!.click();
+      await this.autotestFrames(2);
+      if (searchEl().value !== 'ngủ') return fail(`đóng/mở lại mà mất từ tìm "${searchEl().value}"`);
+      if (rowIds().join(',') !== 'sleep') return fail(`đóng/mở lại mà mất lọc: ${rowIds().join(',')}`);
+      // Showcase kiểm mắt: về rỗng, giữ khung.
+      await setSearch('');
+      document.getElementById('modal-settings')!.dataset.showcase = 'keybindsearch';
+      await this.autotestSleep(60000);
+      h.closeAllModals();
+      return atOk('tìm "ngủ"/"ngu" chỉ còn Ngủ, "chạy" chỉ còn Chạy, "di chuyển" đúng 7 dòng (4 đi + 3 chiến đấu), "zzzz" báo trống, gõ rỗng lại đủ 28; gõ C/I thật trong ô tìm không mở modal chế tạo/túi; đóng/mở lại vẫn giữ từ tìm');
+    } finally {
+      try { await setSearch(''); } catch { /* đã dọn được tới đâu hay tới đó */ }
+      h.closeAllModals();
+    }
+  }
+
   /** UI đợt 7 — HUD layout 2: prompt [E] không đè nút, màn ngắn/xoay
    *  ngang không tràn, cụm nút mobile không đè moodle, car-dash không
    *  làm #hud-tr tràn, moodle xe đã bỏ (trùng car-dash), số zombie chỉ
@@ -8454,6 +8540,7 @@ export class Autotest3D {
     bartersearch: () => this.autotestBartersearch(),
     dogsearch: () => this.autotestDogsearch(),
     trmeta: () => this.autotestTrmeta(),
+    keybindsearch: () => this.autotestKeybindsearch(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);

@@ -138,8 +138,8 @@ check('autotest: overload kiểm biên 0.9/1.0, tốc 7.02/5.85/11.7/9.75, chặ
   && autoSrc.slice(autoSrc.indexOf('async autotestOverload')).includes('5.85')
   && autoSrc.slice(autoSrc.indexOf('async autotestOverload')).includes("h.addItem('plank', 1)")
   && autoSrc.slice(autoSrc.indexOf('async autotestOverload')).includes('khôi phục xong'), '');
-check('wiring: check_autotest3d pin 87 test (overload là test thứ 67)',
-  checkAutotest.includes('length === 87') && checkAutotest.includes("'overload'"), '');
+check('wiring: check_autotest3d pin 88 test (overload là test thứ 67)',
+  checkAutotest.includes('length === 88') && checkAutotest.includes("'overload'"), '');
 check('wiring: check_all đăng ký check_overload3d.mjs', checkAll.includes('check_overload3d.mjs'), 'not registered');
 check('README: có mục moodle Quá tải', readme.includes('Quá tải') && readme.includes('check_overload3d.mjs'), 'README not updated');
 

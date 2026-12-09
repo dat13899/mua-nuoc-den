@@ -148,7 +148,7 @@ check('wiring: bấm Khử trùng tốn 1 cồn + 15 XP Y tế + render lại',
 check('wiring: dùng bông cồn trong túi khử trùng vết nặng nhất chưa khử (không tốn khi không có vết)',
   main3d.includes("else if (id === 'alcohol')") && main3d.includes('disinfectWorstWound(med3d)'), '');
 check('wiring: nút [H] + phím H mở qua openHealthModal (reset lựa chọn)',
-  main3d.includes("addEventListener('click', () => openHealthModal())") && main3d.includes("if (e.code === kb().health) { openHealthModal(); return; }"), '');
+  main3d.includes("addEventListener('click', () => openHealthModal())") && main3d.includes("if (e.code === kb().health && !typingInField) { openHealthModal(); return; }"), '');
 check('wiring: nút chữa cũ vẫn còn (băng bó/thay băng/kháng sinh/huyết thanh)',
   main3d.includes('data-bandage-wound=') && main3d.includes('data-rebandage-wound=')
   && main3d.includes('id="hl-med"') && main3d.includes('id="hl-serum"'), '');
@@ -167,8 +167,8 @@ check('autotest: có test healthinteract (NAMES + dispatch + method)',
 check('autotest: test kiểm lọc bộ phận + không cồn thì không nút + khử trùng bật cờ + tốn cồn',
   autoSrc.includes('hp-selected') && autoSrc.includes('data-disinfect-wound')
   && autoSrc.includes('.disinfected') && autoSrc.includes("countItem('alcohol')"), '');
-check('wiring: check_autotest3d pin 87 test (healthinteract là test thứ 53)',
-  checkAutotest.includes('length === 87') && checkAutotest.includes("'healthinteract'"), '');check('wiring: check_all đăng ký check_healthinteract3d',
+check('wiring: check_autotest3d pin 88 test (healthinteract là test thứ 53)',
+  checkAutotest.includes('length === 88') && checkAutotest.includes("'healthinteract'"), '');check('wiring: check_all đăng ký check_healthinteract3d',
   checkAll.includes('check_healthinteract3d.mjs'), 'not registered');
 
 console.log(`\nhealthinteract3d: ${total - fail}/${total} checks passed, ${fail} failed`);

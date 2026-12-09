@@ -156,7 +156,8 @@ check('html: hint-line nhắc phím 1–5', indexHtml.includes('<kbd>1–5</kbd>
 check('html: bảng phím tắt trong Cài đặt có hàng 1–5 (vẽ động từ KEY_ACTIONS)',
   kbSrc.includes("id: 'hotbar1'") && kbSrc.includes("id: 'hotbar5'")
   && kbSrc.includes("label: 'Ô nhanh 1'") && kbSrc.includes("label: 'Ô nhanh 5'")
-  && main3d.includes('for (const a of KEY_ACTIONS)'), '');
+  && main3d.includes('KEY_ACTIONS.filter((a) => keybindSearchMatch(a, keybindSearchQ))')
+  && main3d.includes('for (const a of shown)'), '');
 check('css: block riêng có marker UI đợt 5 + .hotbar-slot/.hb-key/.hb-name',
   indexHtml.includes('/* UI đợt 5 — hotbar [1–5] kiểu Zomboid') && indexHtml.includes('.hotbar-slot {')
   && indexHtml.includes('.hb-key {') && indexHtml.includes('.hb-name {'), '');
@@ -179,7 +180,7 @@ check('autotest: hotbar kiểm gán qua host + menu chuột phải + phím 1–5
   autoSrc.includes('assignHotbarSlot(0, \'katana\')') && autoSrc.includes('hotbar-2')
   && autoSrc.includes('pressDigit(1)') && autoSrc.includes('payload.hotbar')
   && autoSrc.includes("dataset.showcase = 'hotbar-row'") && autoSrc.includes("dataset.showcase = 'hud'"), '');
-check('wiring: check_autotest3d pin 87 test (hotbar là test thứ 50)',
-  checkAutotest.includes('length === 87') && checkAutotest.includes("'hotbar'"), '');check('wiring: check_all đăng ký check_hotbar3d sau check_craftsearch3d',  checkAll.includes('check_hotbar3d.mjs') && checkAll.indexOf('check_hotbar3d.mjs') > checkAll.indexOf('check_craftsearch3d.mjs'), '');
+check('wiring: check_autotest3d pin 88 test (hotbar là test thứ 50)',
+  checkAutotest.includes('length === 88') && checkAutotest.includes("'hotbar'"), '');check('wiring: check_all đăng ký check_hotbar3d sau check_craftsearch3d',  checkAll.includes('check_hotbar3d.mjs') && checkAll.indexOf('check_hotbar3d.mjs') > checkAll.indexOf('check_craftsearch3d.mjs'), '');
 console.log(`\nhotbar3d: ${total} checks, ${fail} failures`);
 process.exit(fail ? 1 : 0);

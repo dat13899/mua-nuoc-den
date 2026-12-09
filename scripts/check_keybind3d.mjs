@@ -173,7 +173,8 @@ check('main3d: capture listener gán phím (Esc hủy, trùng thì hoán đổi,
   && main3d.includes('settings.keymap = r.map') && main3d.includes('refreshHintLine()'), '');
 check('main3d: renderKeybindRows vẽ 28 dòng + dòng Shift+E theo phím hiện tại',
   main3d.includes('function renderKeybindRows(): void')
-  && main3d.includes('for (const a of KEY_ACTIONS)')
+  && main3d.includes('KEY_ACTIONS.filter((a) => keybindSearchMatch(a, keybindSearchQ))')
+  && main3d.includes('for (const a of shown)')
   && main3d.includes('keyLabel(settings.keymap.sprint)} + ${keyLabel(settings.keymap.interact)}'), '');
 check('main3d: refreshHintLine đồng bộ hint-line theo keymap (gọi trong applySettings)',
   main3d.includes('function refreshHintLine(): void')
@@ -204,8 +205,8 @@ check('autotest: keybind kiểm gán U + phím cũ hết tác dụng + hoán đ�
   autoSrc.includes('gán U cho Túi') && autoSrc.includes('hoán đổi sai')
   && autoSrc.includes('Esc hủy gán') && autoSrc.includes('khôi phục mặc định mà keymap lệch')
   && autoSrc.includes('đọc lại localStorage'), '');
-check('wiring: check_autotest3d pin 87 test (keybind là test thứ 59)',
-  checkAutotest.includes('length === 87') && checkAutotest.includes("'keybind'"), '');
+check('wiring: check_autotest3d pin 88 test (keybind là test thứ 59)',
+  checkAutotest.includes('length === 88') && checkAutotest.includes("'keybind'"), '');
 
 // --- 6. Đăng ký check_all ---------------------------------------------------
 check('check_all: đăng ký check_keybind3d sau check_cardash3d',
