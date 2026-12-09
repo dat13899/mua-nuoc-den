@@ -761,6 +761,17 @@ if (healthinteract3d.status !== 0) {
   failed = true;
   console.log(`!! check_healthinteract3d.mjs FAILED (exit ${healthinteract3d.status})`);
 }
+// UI đợt 6 — nhiều ô save + màn Load kiểu Zomboid: 3 slot (ô 1 =
+// key save cũ), màn Load liệt kê tên/ngày/độ khó/giờ lưu thật,
+// nút Tiếp tục theo ô gần nhất, xóa ô + chơi mới ghi đè hỏi xác
+// nhận bằng modal theme game; chết/thắng xóa đúng ô đang chơi.
+// Fail-on-old: FAILS on master f22c521 (no saveload3d.ts).
+console.log('\n=== check_saveload3d.mjs ===');
+const saveload3d = spawnSync(process.execPath, ['scripts/check_saveload3d.mjs'], { stdio: 'inherit' });
+if (saveload3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_saveload3d.mjs FAILED (exit ${saveload3d.status})`);
+}
 // Moodles kiểu Zomboid (UI đợt 1): ô vuông icon-only 32px, màu theo
 // mức độ (xanh lá tốt / xanh dương thông tin / vàng cảnh báo / đỏ
 // nguy hiểm), ô nặng xếp trước, tooltip title (hover) + #moodle-tip

@@ -94,8 +94,8 @@ check('autotest: có test inv2cleanup (NAMES + dispatch + method)',
 check('autotest: test kiểm tủ (đánh dấu đã lục) + xác (biến mất) + cất lại + từ chối cất vào xác đã dọn',
   autoSrc.includes('searchedFurn.has(markKey)') && autoSrc.includes('corpses.length !== corpsesBefore')
   && autoSrc.includes('lootedContainers.get(key) !== stampDay'), '');
-check('wiring: check_autotest3d pin 53 test (inv2cleanup là test thứ 42)',
-  checkAutotest.includes('length === 53'), '');
+check('wiring: check_autotest3d pin 54 test (inv2cleanup là test thứ 42)',
+  checkAutotest.includes('length === 54'), '');
 check('wiring: check_all đăng ký check này (ngay sau inventory2pane)',
   checkAll.includes("check_inv2cleanup3d.mjs") && checkAll.indexOf('check_inv2cleanup3d.mjs') > checkAll.indexOf('check_inventory2pane3d.mjs'), '');
 

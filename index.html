@@ -44,6 +44,16 @@
     .menu-btn:hover { background: rgba(247,211,122,0.18); border-color: #f7d37a; transform: translateX(3px); }
     .menu-btn.primary { background: #c98e2c; color: #111; border-color: #f7d37a; font-weight: 800; }
     .menu-btn.primary:hover { background: #e0a63e; }
+    .menu-btn small { display: block; font-size: 11.5px; font-weight: 400; margin-top: 2px; }
+    .menu-btn.primary small { color: rgba(0,0,0,0.62); }
+    /* UI đợt 6 — nhiều ô save + màn Load kiểu Zomboid */
+    .load-slot { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 12px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.09); border-radius: 8px; margin-bottom: 8px; }
+    .load-slot-info b { display: block; color: #f0f4f8; font-size: 14px; }
+    .load-slot-info span { display: block; color: #9eb0c0; font-size: 12px; margin-top: 2px; }
+    .load-slot-info small { display: block; color: #7e93a6; font-size: 11px; margin-top: 2px; }
+    .load-slot-btns { display: flex; gap: 6px; flex-shrink: 0; }
+    .load-slot-empty { color: #7e93a6; }
+    @media (max-width: 640px) { .load-slot { flex-direction: column; align-items: stretch; } .load-slot-btns { justify-content: flex-end; } }
     .diff-row { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; font-size: 13.5px; color: #9ac8e0; }
     .diff-btn {
       padding: 5px 11px; border-radius: 6px; font-size: 12.5px; cursor: pointer;
@@ -688,6 +698,7 @@
       <div class="menu-title">☣️ SINH TỒN HÀ NỘI 2026</div>
       <div class="menu-sub">Bản đồ thật 1:1 Hồ Hoàng Cầu · Phố Cổ · Ga Hà Nội · Bạch Mai (WebGL 3D)</div>
       <button class="menu-btn primary" id="menu-continue" style="display:none;">▶ Tiếp tục lượt chơi cũ</button>
+      <button class="menu-btn" id="menu-load">💾 Tải lượt chơi đã lưu</button>
       <div class="diff-row">
         <span>Độ khó:</span>
         <button class="diff-btn active" data-diff="normal">Sinh tồn</button>
@@ -730,6 +741,18 @@
         <button class="hud-btn" id="create-back">← Quay lại Menu</button>
         <button class="hud-btn active" id="create-start" style="padding:8px 22px;font-size:14px;">▶ BẮT ĐẦU [Enter]</button>
       </div>
+    </div>
+  </div>
+
+  <!-- UI đợt 6 — màn Load (3 ô save kiểu Zomboid): mỗi ô hiện tên
+       nhân vật + ngày sống + ngày/giờ trong game + độ khó + giờ lưu
+       thật; ô trống hiện "Trống"; xóa ô nào cũng hỏi xác nhận trước. -->
+  <div class="screen-overlay" id="screen-load" style="display:none;">
+    <div class="menu-box" style="width:min(560px,94vw);">
+      <div class="menu-title" style="font-size:22px;">💾 Tải Lượt Chơi Đã Lưu</div>
+      <div class="menu-sub">Mỗi ô là một nhân vật. Bấm Tải để tiếp tục lượt đó, Xóa để xóa hẳn ô đó.</div>
+      <div id="load-list"></div>
+      <button class="menu-btn" id="load-back" style="text-align:center;">← Quay lại Menu chính</button>
     </div>
   </div>
 
@@ -1113,6 +1136,19 @@
       <div style="display:flex;gap:8px;margin-top:14px;">
         <button class="sm-btn" id="settings-reset">↺ Khôi phục mặc định</button>
         <button class="sm-btn ok" id="settings-back">← Quay lại tạm dừng</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- UI đợt 6 — modal xác nhận chung theo theme game (thay
+       window.confirm/prompt native): chơi mới ghi đè ô 1, xóa ô save. -->
+  <div class="modal-backdrop" id="modal-confirm">
+    <div class="modal-card" style="max-width:400px;">
+      <h3><span id="confirm-title">⚠️ Xác nhận</span></h3>
+      <p id="confirm-text" style="color:#cbd6e2;font-size:13px;line-height:1.7;margin-bottom:16px;"></p>
+      <div style="display:flex;gap:8px;justify-content:flex-end;">
+        <button class="sm-btn" id="confirm-cancel">Hủy [Esc]</button>
+        <button class="sm-btn ok" id="confirm-ok">Xác nhận</button>
       </div>
     </div>
   </div>

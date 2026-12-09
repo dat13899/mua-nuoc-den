@@ -108,6 +108,13 @@ import { DEFAULT_SETTINGS, loadSettings, saveSettings, type GameSettings } from 
 import { COOK_CATS, CRAFT_CATS, cookRecipeMatch, craftRecipeMatch } from './craftsearch3d';
 // UI đợt 5 — tốc độ thời gian kiểu Zomboid (timespeed3d.ts, pure).
 import { clampTimeSpeed, nextTimeSpeed, type TimeSpeed, TIME_SPEED_DEFAULT } from './timespeed3d';
+// UI đợt 6 — nhiều ô save + màn Load kiểu Zomboid (xem saveload3d.ts):
+// ô 1 dùng đúng key save cũ, ô 2/3 là key cũ + hậu tố; format v5
+// + save registry dùng chung, không bump version.
+import {
+  clampSaveSlot, mostRecentSlot, saveKeyForSlot, saveSlotMeta, SAVE_DIFF_LABEL, SAVE_SLOT_COUNT,
+  type SaveSlotMeta,
+} from './saveload3d';
 import { LivingWorld3D, registerBunkerInteracts, registerHelicopterHourly, registerWorldFlagsSave, type BunkerInteractHost, type HeliHourlyHost, type WorldFlagsSaveHost } from './world3d';
 import {
   ANIMALS3D, ANIMAL_NAME_3D, animalsForZone,
@@ -629,6 +636,8 @@ const toastWrap = document.getElementById('toast-wrap')!;
 
 const screenMenu = document.getElementById('screen-menu')!;
 const screenCreate = document.getElementById('screen-create')!;
+// UI đợt 6 — màn Load 3 ô save (screen-load trong index.html).
+const screenLoad = document.getElementById('screen-load')!;
 const hudEl = document.getElementById('hud')!;
 const menuContinueBtn = document.getElementById('menu-continue')!;
 
@@ -1091,6 +1100,8 @@ const modalSettings = document.getElementById('modal-settings')!;
 const modalGameOver = document.getElementById('modal-gameover')!;
 // loop9-escape: màn hình chiến thắng (modal-win trong index.html) —
 const modalWin = document.getElementById('modal-win')!;
+// UI đợt 6 — modal xác nhận chung (modal-confirm trong index.html).
+const modalConfirm = document.getElementById('modal-confirm')!;
 
 // UI đợt 4 — Cài đặt kiểu Zomboid: đọc từ localStorage 1 lần lúc boot
 // (khóa SETTINGS_KEY), mọi thay đổi áp dụng ngay + ghi lại. Đối tượng
@@ -1133,6 +1144,110 @@ function closeSettingsBack(): void {
   closeAllModals();
   if (settingsReturn === 'menu') screenMenu.style.display = 'flex';
   else modalPause.style.display = 'flex';
+}
+
+// --- Màn Load + modal xác nhận (UI đợt 6) -----------------------------------
+// Modal xác nhận chìm dưới overlay menu (z-index 45 < 50) như Cài đặt
+// từ menu — mở từ menu/create/load thì ẩn màn đó đi, đóng thì hiện
+// lại đúng chỗ (nhớ qua confirmReturn, mẫu settingsReturn).
+type ConfirmReturn = 'menu' | 'create' | 'load';
+let confirmReturn: ConfirmReturn = 'menu';
+let confirmOnOk: (() => void) | null = null;
+function showConfirm(opts: { title: string; text: string; okLabel?: string; cancelLabel?: string; from: ConfirmReturn; onOk: () => void }): void {
+  confirmReturn = opts.from;
+  confirmOnOk = opts.onOk;
+  document.getElementById('confirm-title')!.textContent = opts.title;
+  document.getElementById('confirm-text')!.textContent = opts.text;
+  document.getElementById('confirm-ok')!.textContent = opts.okLabel ?? 'Xác nhận';
+  document.getElementById('confirm-cancel')!.textContent = opts.cancelLabel ?? 'Hủy';
+  if (opts.from === 'menu') screenMenu.style.display = 'none';
+  else if (opts.from === 'create') screenCreate.style.display = 'none';
+  else screenLoad.style.display = 'none';
+  modalConfirm.style.display = 'flex';
+}
+function closeConfirmBack(): void {
+  closeAllModals();
+  if (confirmReturn === 'menu') screenMenu.style.display = 'flex';
+  else if (confirmReturn === 'create') screenCreate.style.display = 'flex';
+  else screenLoad.style.display = 'flex';
+}
+function cancelConfirm(): void { confirmOnOk = null; closeConfirmBack(); }
+
+/** Vẽ lại danh sách 3 ô trên màn Load (gọi mỗi lần mở + sau khi
+ *  xóa). Dựng bằng DOM + textContent (tên nhân vật do người chơi
+ *  gõ, không chèn thẳng vào innerHTML). */
+function renderLoadScreen(): void {
+  const list = document.getElementById('load-list')!;
+  list.replaceChildren();
+  const metas = listSaveSlotMetas();
+  for (let slot = 1; slot <= SAVE_SLOT_COUNT; slot++) {
+    const meta = metas[slot - 1];
+    const row = document.createElement('div');
+    row.className = 'load-slot';
+    const info = document.createElement('div');
+    info.className = 'load-slot-info';
+    const b = document.createElement('b');
+    b.textContent = meta ? `Ô ${slot} — ${meta.charName}` : `Ô ${slot} — Trống`;
+    info.appendChild(b);
+    const span = document.createElement('span');
+    if (meta) {
+      const gd = gameDateForDay(meta.day);
+      const hh = String(Math.floor(meta.gameMinutes / 60)).padStart(2, '0');
+      const mm = String(meta.gameMinutes % 60).padStart(2, '0');
+      span.textContent = `Ngày ${meta.day} · ${weekdayVi(meta.day)}, ${gd.dayOfMonth}/${gd.month} · ${hh}:${mm} · ${SAVE_DIFF_LABEL[meta.difficulty] ?? meta.difficulty}`;
+      info.appendChild(span);
+      const small = document.createElement('small');
+      small.textContent = meta.savedAt > 0
+        ? `Lưu lúc ${new Date(meta.savedAt).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' })}`
+        : 'Chưa rõ giờ lưu';
+      info.appendChild(small);
+    } else {
+      span.textContent = 'Chưa có lượt chơi nào';
+      span.className = 'load-slot-empty';
+      info.appendChild(span);
+    }
+    row.appendChild(info);
+    if (meta) {
+      const btns = document.createElement('div');
+      btns.className = 'load-slot-btns';
+      const loadBtn = document.createElement('button');
+      loadBtn.className = 'sm-btn ok';
+      loadBtn.dataset.load = String(slot);
+      loadBtn.textContent = '▶ Tải';
+      const delBtn = document.createElement('button');
+      delBtn.className = 'sm-btn';
+      delBtn.dataset.del = String(slot);
+      delBtn.textContent = '🗑️ Xóa';
+      btns.append(loadBtn, delBtn);
+      row.appendChild(btns);
+    }
+    list.appendChild(row);
+  }
+}
+function openLoadScreen(): void {
+  renderLoadScreen();
+  screenMenu.style.display = 'none';
+  screenLoad.style.display = 'flex';
+}
+function closeLoadScreen(): void {
+  screenLoad.style.display = 'none';
+  screenMenu.style.display = 'flex';
+}
+
+/** Bấm BẮT ĐẦU (nút hoặc Enter ở màn tạo nhân vật): chơi mới ghi
+ *  đè ô 1 — ô 1 đang có nhân vật sống thì hỏi xác nhận trước khi
+ *  xóa; ô 1 trống thì bắt đầu ngay (không hỏi thừa). */
+function requestStartNewCharacter(): void {
+  const meta = saveSlotMeta(1, readSaveSlot(1));
+  if (!meta) { void startNewCharacterRun(); return; }
+  showConfirm({
+    title: '⚠️ Ghi đè lượt chơi cũ?',
+    text: `Ô 1 đang có lượt chơi của ${meta.charName} (Ngày ${meta.day}). Bắt đầu nhân vật mới sẽ XÓA lượt chơi này, không khôi phục được.`,
+    okLabel: '▶ Bắt đầu mới',
+    cancelLabel: 'Hủy',
+    from: 'create',
+    onOk: () => { void startNewCharacterRun(); },
+  });
 }
 
 function renderSettingsModal(): void {
@@ -1675,6 +1790,10 @@ const coopMgr = new Coop3DManager(scene);
 
 // --- Game State -------------------------------------------------------------
 const SAVE_KEY = 'hanoi_2026_3d_zomboid_v1';
+// UI đợt 6 — ô save đang chơi (1 = key cũ). Tiếp tục từ ô N thì
+// autosave/lưu tay ghi vào ô N; chơi mới thì về ô 1; chết/thắng
+// xóa đúng ô đang chơi (permadeath), các ô khác giữ nguyên.
+let currentSaveSlot = 1;
 // loop10-autosave: autosave định kỳ + lưu khi ẩn/đóng tab (bug kiểm
 // mắt đợt 6: mất tab thì mất lượt vì chỉ có lưu tay qua Esc).
 // Vanilla PZ tự lưu định kỳ trong lúc chơi; ở đây save là 1 lần ghi
@@ -4103,7 +4222,7 @@ function saveGame(silent = true): void {
       ...assembleSave(buildSaveCtx(state.zoneSlug, null)),
       savedAt: Date.now(), mapFp: MAP_FINGERPRINT,
     });
-    localStorage.setItem(SAVE_KEY, payload);
+    localStorage.setItem(saveKeyForSlot(currentSaveSlot), payload);
     lastSaveStats = { ms: Math.round((performance.now() - t0) * 10) / 10, bytes: payload.length, at: Date.now() };
     // loop10-autosave: chỉ báo nhẹ — giờ thật của lần lưu gần nhất
     // trên HUD (cập nhật ở mọi lần ghi thành công, cả lưu tay lẫn
@@ -4112,13 +4231,18 @@ function saveGame(silent = true): void {
     if (!silent) showToast('💾 Đã lưu tiến trình!');
   } catch { /* ignore */ }
 }
-function readSave(): Record<string, unknown> | null {
+/** Đọc save ở ô `slot` (đã validate v5 + mapFp như readSave cũ).
+ *  Trả null khi ô trống / save hỏng / khác version. */
+function readSaveSlot(slot: number): Record<string, unknown> | null {
   try {
-    const raw = localStorage.getItem(SAVE_KEY);
+    const raw = localStorage.getItem(saveKeyForSlot(slot));
     if (!raw) return null;
     const p = JSON.parse(raw);
     return p && p.v === 5 && checkMapFp(p.mapFp, p.savedAt) ? p : null;
   } catch { return null; }
+}
+function readSave(): Record<string, unknown> | null {
+  return readSaveSlot(1);
 }
 
 /** A save entry exists but does not validate (corrupt JSON or an old
@@ -4143,8 +4267,73 @@ function discardBadSave(): boolean {
   } catch { return false; }
 }
 
+/** Như discardBadSave nhưng cho ô bất kỳ (dọn save hỏng ở ô 2/3
+ *  lúc boot — ô 1 giữ nguyên hàm cũ để check_save_version pin). */
+function discardBadSaveSlot(slot: number): boolean {
+  try {
+    if (localStorage.getItem(saveKeyForSlot(slot)) === null) return false;
+    if (readSaveSlot(slot) !== null) return false;
+    localStorage.removeItem(saveKeyForSlot(slot));
+    return true;
+  } catch { return false; }
+}
+
+// --- Nhiều ô save + màn Load (UI đợt 6) --------------------------------------
+/** Thông tin hiển thị của cả 3 ô (null = ô trống). */
+function listSaveSlotMetas(): (SaveSlotMeta | null)[] {
+  const out: (SaveSlotMeta | null)[] = [];
+  for (let slot = 1; slot <= SAVE_SLOT_COUNT; slot++) out.push(saveSlotMeta(slot, readSaveSlot(slot)));
+  return out;
+}
+
+/** Ô chơi gần nhất (savedAt lớn nhất), null khi không có save nào. */
+function mostRecentSaveSlot(): number | null {
+  return mostRecentSlot(listSaveSlotMetas());
+}
+
+/** Xóa hẳn 1 ô save (chỉ gọi sau khi đã hỏi xác nhận ở UI). */
+function deleteSaveSlot(slot: number): void {
+  localStorage.removeItem(saveKeyForSlot(clampSaveSlot(slot)));
+}
+
+/** Đồng bộ nút "Tiếp tục" ở menu chính với ô chơi gần nhất: hiện
+ *  tên nhân vật + ngày sống + độ khó + giờ lưu thật thay vì chữ
+ *  tĩnh; ẩn nút khi không còn save nào. */
+function refreshMenuContinue(): void {
+  const slot = mostRecentSaveSlot();
+  if (slot === null) { menuContinueBtn.style.display = 'none'; return; }
+  const meta = saveSlotMeta(slot, readSaveSlot(slot));
+  menuContinueBtn.style.display = 'block';
+  menuContinueBtn.replaceChildren();
+  const b = document.createElement('b');
+  b.textContent = meta ? `▶ Tiếp tục — ${meta.charName}` : '▶ Tiếp tục lượt chơi cũ';
+  menuContinueBtn.appendChild(b);
+  if (meta) {
+    const s = document.createElement('small');
+    const hh = String(Math.floor(meta.gameMinutes / 60)).padStart(2, '0');
+    const mm = String(meta.gameMinutes % 60).padStart(2, '0');
+    const savedAt = meta.savedAt > 0
+      ? new Date(meta.savedAt).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })
+      : '—';
+    s.textContent = `Ngày ${meta.day} · ${hh}:${mm} · ${SAVE_DIFF_LABEL[meta.difficulty] ?? meta.difficulty} · Lưu lúc ${savedAt}`;
+    menuContinueBtn.appendChild(s);
+  }
+}
+
+/** Tiếp tục lượt chơi ở ô `slot`: loadZone với save của ô đó rồi
+ *  vào chơi; autosave từ đây ghi vào đúng ô này. */
+async function continueFromSlot(slot: number): Promise<void> {
+  const sv = readSaveSlot(slot);
+  if (!sv) return;
+  currentSaveSlot = clampSaveSlot(slot);
+  const slug = ((sv.state as { zoneSlug?: string })?.zoneSlug) || 'hoang-cau';
+  await loadZone(slug, sv, false);
+  enterPlayingPhase();
+  showToast(`💾 Đã tiếp tục lượt chơi (Ngày ${state.day})`);
+}
+
 // --- Modal Management -------------------------------------------------------
-const ALL_MODALS = [modalInv, modalLoot, modalVehicle, modalHealth, modalSkills, modalCraft, modalCook, modalExercise, modalRadio, modalBarter, modalTrader, modalDog, modalCat, modalChicken, modalCoop, modalMark, modalMarkList, modalQuest, modalSleep, modalPause, modalSettings, modalGameOver, modalWin];
+const ALL_MODALS = [modalInv, modalLoot, modalVehicle, modalHealth, modalSkills, modalCraft, modalCook, modalExercise, modalRadio, modalBarter, modalTrader, modalDog, modalCat, modalChicken, modalCoop, modalMark, modalMarkList, modalQuest, modalSleep, modalPause, modalSettings, modalGameOver, modalWin, modalConfirm];
 function closeAllModals(): void {
   // Đợt 3 — exercise: modalExercise có thể null khi JS mới hơn HTML
   // (deploy lệch cache / autotest intercept chạy dist worktree trên
@@ -9608,6 +9797,9 @@ function triggerGameOver(reason: string): void {
   state.dead = true; state.hp = 0;
   if (drivingVehicle) { drivingVehicle.speed = 0; drivingVehicle = null; playerGroup.visible = true; }
   localStorage.removeItem(SAVE_KEY);
+  // UI đợt 6 — chết xóa đúng ô đang chơi (permadeath); các ô khác
+  // giữ nguyên (dòng SAVE_KEY ở trên giữ cho check_autosave pin).
+  if (currentSaveSlot !== 1) localStorage.removeItem(saveKeyForSlot(currentSaveSlot));
   document.getElementById('go-summary')!.textContent = `${reason}. ${state.charName} đã sống sót ${state.day} ngày và hạ ${state.kills} zombie tại Hà Nội 2026.`;
   // UI đợt 5 — màn chết thống kê cùng mẫu màn thắng (dữ liệu đã có
   // trong state/quest/deep/escape).
@@ -9633,6 +9825,8 @@ function triggerWin(): void {
   gameWon = true;
   if (drivingVehicle) { drivingVehicle.speed = 0; drivingVehicle = null; playerGroup.visible = true; }
   localStorage.removeItem(SAVE_KEY);
+  // UI đợt 6 — thắng xóa đúng ô đang chơi; các ô khác giữ nguyên.
+  if (currentSaveSlot !== 1) localStorage.removeItem(saveKeyForSlot(currentSaveSlot));
   const carried = inv.stacks.reduce((n, s) => n + (s?.qty ?? 0), 0);
   const carriedKg = totalWeight().toFixed(1);
   document.getElementById('win-summary')!.textContent = `${state.charName} đã lên trực thăng cứu hộ ở Sân ga Hà Nội và rời khỏi Hà Nội 2026 — sống sót!`;
@@ -10289,6 +10483,7 @@ function enterPlayingPhase(): void {
   gamePhase = 'playing';
   screenMenu.style.display = 'none';
   screenCreate.style.display = 'none';
+  screenLoad.style.display = 'none';
   hudEl.style.display = 'block';
   camMode = 'follow';
   cam.dist = 42;
@@ -10297,6 +10492,9 @@ function enterPlayingPhase(): void {
 
 async function startNewCharacterRun(): Promise<void> {
   if (calcTraitPts() < 0) return showToast('⚠️ Điểm đặc điểm phải ≥ 0 mới bắt đầu được!');
+  // UI đợt 6 — nhân vật mới về ô 1 (ô ghi đè đã hỏi xác nhận ở
+  // requestStartNewCharacter trước khi vào đây).
+  currentSaveSlot = 1;
   const occ = OCCUPATIONS.find((o) => o.id === selectedOcc)!;
   state.charName = (document.getElementById('char-name') as HTMLInputElement).value.trim() || 'Nguyễn Minh';
   state.occupation = occ.id;
@@ -10502,13 +10700,39 @@ document.getElementById('menu-new')!.addEventListener('click', () => {
   renderCreationUI();
 });
 menuContinueBtn.addEventListener('click', async () => {
-  const sv = readSave();
-  if (!sv) return;
-  const slug = ((sv.state as { zoneSlug?: string })?.zoneSlug) || 'hoang-cau';
-  await loadZone(slug, sv, false);
-  enterPlayingPhase();
-  showToast(`💾 Đã tiếp tục lượt chơi (Ngày ${state.day})`);
+  // UI đợt 6 — Tiếp tục ô chơi gần nhất (không chỉ ô 1).
+  const slot = mostRecentSaveSlot();
+  if (slot === null) return;
+  await continueFromSlot(slot);
 });
+document.getElementById('menu-load')!.addEventListener('click', () => openLoadScreen());
+document.getElementById('load-back')!.addEventListener('click', () => closeLoadScreen());
+document.getElementById('load-list')!.addEventListener('click', (e) => {
+  const t = (e.target as HTMLElement).closest('[data-load],[data-del]') as HTMLElement | null;
+  if (!t) return;
+  const slot = Number(t.dataset.load ?? t.dataset.del);
+  if (!Number.isInteger(slot) || slot < 1 || slot > SAVE_SLOT_COUNT) return;
+  if (t.dataset.load) { void continueFromSlot(slot); return; }
+  // Xóa ô: hỏi xác nhận bằng modal theme game (không dùng hộp thoại native của trình duyệt).
+  const meta = saveSlotMeta(slot, readSaveSlot(slot));
+  showConfirm({
+    title: '🗑️ Xóa ô save này?',
+    text: meta
+      ? `Ô ${slot} — ${meta.charName} (Ngày ${meta.day}) sẽ bị xóa hẳn, không khôi phục được.`
+      : `Ô ${slot} sẽ bị xóa hẳn, không khôi phục được.`,
+    okLabel: '🗑️ Xóa ô này',
+    cancelLabel: 'Hủy',
+    from: 'load',
+    onOk: () => { deleteSaveSlot(slot); renderLoadScreen(); refreshMenuContinue(); showToast(`🗑️ Đã xóa ô save ${slot}.`); },
+  });
+});
+document.getElementById('confirm-ok')!.addEventListener('click', () => {
+  const cb = confirmOnOk;
+  confirmOnOk = null;
+  closeConfirmBack();
+  cb?.();
+});
+document.getElementById('confirm-cancel')!.addEventListener('click', () => cancelConfirm());
 document.getElementById('menu-coop')!.addEventListener('click', () => {
   const code = window.prompt('Nhập mã phòng Co-op 3D (2–4 người):', 'HN2026');
   if (code) coopMgr.connect(code, (m) => showToast(m));
@@ -10520,7 +10744,7 @@ document.getElementById('menu-help')!.addEventListener('click', () => {
 document.getElementById('create-back')!.addEventListener('click', () => {
   gamePhase = 'menu'; screenCreate.style.display = 'none'; screenMenu.style.display = 'flex';
 });
-document.getElementById('create-start')!.addEventListener('click', () => startNewCharacterRun());
+document.getElementById('create-start')!.addEventListener('click', () => requestStartNewCharacter());
 
 // In-game HUD & Modal buttons
 document.getElementById('btn-inv')!.addEventListener('click', () => openInventoryModal());
@@ -10601,7 +10825,7 @@ document.getElementById('menu-settings')!.addEventListener('click', () => openSe
 document.getElementById('pause-save')!.addEventListener('click', () => { saveGame(false); closeAllModals(); });
 document.getElementById('pause-menu')!.addEventListener('click', () => {
   saveGame(true); closeAllModals(); hideInteractPrompt(); gamePhase = 'menu'; hudEl.style.display = 'none';
-  menuContinueBtn.style.display = readSave() ? 'block' : 'none'; screenMenu.style.display = 'flex';
+  refreshMenuContinue(); screenMenu.style.display = 'flex';
 });
 // UI đợt 4 — control trong modal Cài đặt: đổi là áp dụng ngay +
 // lưu localStorage (range dùng 'input' để phản hồi trực tiếp khi kéo).
@@ -10617,13 +10841,13 @@ document.getElementById('settings-back')!.addEventListener('click', () => closeS
 applySettings();
 document.getElementById('btn-respawn')!.addEventListener('click', () => {
   closeAllModals(); hideInteractPrompt(); gamePhase = 'menu'; hudEl.style.display = 'none';
-  menuContinueBtn.style.display = 'none'; screenMenu.style.display = 'flex';
+  refreshMenuContinue(); screenMenu.style.display = 'flex';
 });
 // loop9-escape: thắng xong về Menu chính (như chết — save đã xóa,
 // chơi lại từ đầu).
 document.getElementById('btn-win-menu')!.addEventListener('click', () => {
   closeAllModals(); hideInteractPrompt(); gamePhase = 'menu'; hudEl.style.display = 'none';
-  menuContinueBtn.style.display = 'none'; screenMenu.style.display = 'flex';
+  refreshMenuContinue(); screenMenu.style.display = 'flex';
 });
 document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => {
   // UI đợt 5 — nút Đóng trong modal Cài đặt phải về đúng nơi đã mở
@@ -10850,8 +11074,10 @@ window.addEventListener('keydown', (e) => {
   // hoặc menu chính), kể cả khi game đang ở menu (nhánh playing ở
   // dưới không chạm tới). Enter ở menu thì bỏ qua khi cài đặt đang mở.
   if (e.code === 'Escape' && modalSettings.style.display === 'flex') { closeSettingsBack(); return; }
-  if (gamePhase === 'menu' && e.code === 'Enter' && modalSettings.style.display !== 'flex') { document.getElementById('menu-new')!.click(); return; }
-  if (gamePhase === 'create' && e.code === 'Enter') { startNewCharacterRun(); return; }
+  // UI đợt 6 — Esc trong modal xác nhận thì Hủy (không mở pause).
+  if (e.code === 'Escape' && modalConfirm.style.display === 'flex') { cancelConfirm(); return; }
+  if (gamePhase === 'menu' && e.code === 'Enter' && modalSettings.style.display !== 'flex' && modalConfirm.style.display !== 'flex') { document.getElementById('menu-new')!.click(); return; }
+  if (gamePhase === 'create' && e.code === 'Enter') { if (modalConfirm.style.display !== 'flex') requestStartNewCharacter(); return; }
   if (gamePhase !== 'playing') return;
   keys.add(e.code);
   if (e.code === 'Escape') {
@@ -12136,6 +12362,23 @@ const autotestHost: AutotestHost = {
   nowAbsMin,
   triggerGameOver,
   readSave,
+  // UI đợt 6 — nhiều ô save + màn Load (test hook cho autotest `saveload`).
+  get currentSaveSlot() { return currentSaveSlot; },
+  set currentSaveSlot(v) { currentSaveSlot = clampSaveSlot(v); },
+  saveKeyForSlot,
+  readSaveSlot,
+  listSaveSlotMetas,
+  mostRecentSaveSlot,
+  deleteSaveSlot,
+  continueFromSlot,
+  openLoadScreen,
+  closeLoadScreen,
+  renderLoadScreen,
+  refreshMenuContinue,
+  requestStartNewCharacter,
+  modalConfirm,
+  screenLoad,
+  menuContinueBtn,
   autosaveTick,
   autosaveOnTabHidden,
   dropSupplyCrate,
@@ -12164,9 +12407,14 @@ if (DEBUG_MODE) {
 // --- Boot: load Hồ Hoàng Cầu 3D backdrop behind Main Menu -------------------
 // A v3 (or corrupt) save is discarded here, never loaded — the player
 // starts fresh from the 3D launch, with the same notice wording as 2D.
+// UI đợt 6 — dọn cả save hỏng ở ô 2/3 (ô 1 giữ hàm cũ; gọi riêng
+// từng ô, không dùng || — || sẽ short-circuit khi ô 2 hỏng và
+// bỏ sót ô 3).
 const badSaveDiscarded = discardBadSave();
-menuContinueBtn.style.display = readSave() ? 'block' : 'none';
-if (badSaveDiscarded) showToast('Lưu cũ không tương thích với bản này nên đã xóa — chơi mới nhé.');
+const badSaveDiscardedSlot2 = discardBadSaveSlot(2);
+const badSaveDiscardedSlot3 = discardBadSaveSlot(3);
+refreshMenuContinue();
+if (badSaveDiscarded || badSaveDiscardedSlot2 || badSaveDiscardedSlot3) showToast('Lưu cũ không tương thích với bản này nên đã xóa — chơi mới nhé.');
 // loop10-autosave: tick định kỳ (giữ 20s từ launch — xem AUTOSAVE3D)
 // + lưu ngay khi tab bị ẩn/đóng. Chrome/Firefox throttle setInterval
 // ở tab nền xuống ~1 phút/lần nên chỉ trông vào interval thì đóng

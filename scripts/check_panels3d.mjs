@@ -85,7 +85,7 @@ check('settings-menu: nút Quay lại đổi nhãn theo nơi mở (menu chính /
 check('settings-menu: Esc trong cài đặt về đúng nơi mở (kể cả ở menu)',
   main3d.includes("if (e.code === 'Escape' && modalSettings.style.display === 'flex') { closeSettingsBack(); return; }"), '');
 check('settings-menu: Enter ở menu bỏ qua khi cài đặt đang mở',
-  main3d.includes("if (gamePhase === 'menu' && e.code === 'Enter' && modalSettings.style.display !== 'flex')"), '');
+  main3d.includes("if (gamePhase === 'menu' && e.code === 'Enter' && modalSettings.style.display !== 'flex' && modalConfirm.style.display !== 'flex')"), '');
 check('settings-menu: nút Đóng trong modal cài đặt về đúng nơi mở (không kẹt màn trống)',
   main3d.includes("if ((b as HTMLElement).closest('#modal-settings')) { closeSettingsBack(); return; }"), '');
 check('settings-menu: nút Cài đặt trong pause vẫn mở từ pause',
@@ -100,8 +100,8 @@ check('autotest: có test panels (NAMES + dispatch + method)',
 check('autotest: panels kiểm panel nhân vật + màn chết + cài đặt từ menu',
   autoSrc.includes("document.getElementById('skills-char')") && autoSrc.includes("document.getElementById('go-stats')")
   && autoSrc.includes("document.getElementById('menu-settings')"), '');
-check('wiring: check_autotest3d pin 53 test (panels là test thứ 49)',
-  checkAutotest.includes('length === 53') && checkAutotest.includes("'panels'"), '');
+check('wiring: check_autotest3d pin 54 test (panels là test thứ 49)',
+  checkAutotest.includes('length === 54') && checkAutotest.includes("'panels'"), '');
 check('wiring: check_all đăng ký check_panels3d sau check_craftsearch3d',
   checkAll.indexOf('check_panels3d.mjs') > checkAll.indexOf('check_craftsearch3d.mjs'), '');
 

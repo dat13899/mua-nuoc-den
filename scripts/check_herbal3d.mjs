@@ -202,8 +202,8 @@ check('wiring: autotest có test herbal (tên + dispatch + method)',
   && autotestSrc.includes('async autotestHerbal()'), '');
 check('wiring: check_content3d pin 154 món / 38 công thức',
   checkContent.includes('154') && checkContent.includes('38'), '');
-check('wiring: check_autotest3d pin 53 test',
-  checkAutotest.includes('length === 53'), '');
+check('wiring: check_autotest3d pin 54 test',
+  checkAutotest.includes('length === 54'), '');
 check('wiring: README 154 món + 38 công thức + mục thuốc thảo dược',
   readme.includes('154 món') && readme.includes('38 công thức') && readme.includes('### Thuốc thảo dược 3D'), '');
 

@@ -49,6 +49,7 @@ import { ambushNight, ensureBlackMarketForNight, nightKeyForHour } from './black
 import { houseCenter } from './power3d';
 import type { MapMark3D } from './mapmark3d';
 import { MAPMARK3D } from './mapmark3d';
+import type { SaveSlotMeta } from './saveload3d';
 
 // Autotest trong game (loop-autotest) — bộ tự kiểm chạy bằng đúng các
 // hàm thật của game qua ?debug=1&autotest=<tên|all>.
@@ -118,6 +119,7 @@ export const AUTOTEST_NAMES = [
   'hotbar',
   'invpolish',
   'timespeed',
+  'saveload',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -155,6 +157,7 @@ export function formatAutotestLine(name: string, ok: boolean, detail = ''): stri
 
 /** Những field của `state` (main3d) mà autotest dùng — structural. */
 export interface AutotestState {
+  charName: string;
   day: number;
   gameMinutes: number;
   zoneSlug: string;
@@ -351,6 +354,24 @@ export interface AutotestHost {
   nowAbsMin(): number;
   triggerGameOver(reason: string): void;
   readSave(): Record<string, unknown> | null;
+  /** UI đợt 6 — nhiều ô save + màn Load (autotest `saveload`):
+   *  ô đang chơi, key theo ô, đọc/meta/xóa/tiếp tục từng ô, màn
+   *  Load + modal xác nhận + nút Tiếp tục (kiểu Project Zomboid). */
+  currentSaveSlot: number;
+  saveKeyForSlot(slot: number): string;
+  readSaveSlot(slot: number): Record<string, unknown> | null;
+  listSaveSlotMetas(): (SaveSlotMeta | null)[];
+  mostRecentSaveSlot(): number | null;
+  deleteSaveSlot(slot: number): void;
+  continueFromSlot(slot: number): Promise<void>;
+  openLoadScreen(): void;
+  closeLoadScreen(): void;
+  renderLoadScreen(): void;
+  refreshMenuContinue(): void;
+  requestStartNewCharacter(): void;
+  modalConfirm: HTMLElement;
+  screenLoad: HTMLElement;
+  menuContinueBtn: HTMLElement;
   autosaveTick(): void;
   autosaveOnTabHidden(): void;
   dropSupplyCrate(): SupplyDropCrate | null;
@@ -3511,6 +3532,120 @@ export class Autotest3D {
     return atOk(`mở modal đồng hồ vẫn chạy (+${dOpen.toFixed(2)} phút/15 frame); Pause + tốc độ 0 đứng yên; 3× (+${d3.toFixed(2)} phút/10 frame) nhanh hơn 1× (+${d1.toFixed(2)} phút/10 frame); [T] xoay 1→2→3→0→1`);
   }
 
+  /** UI đợt 6 — nhiều ô save + màn Load kiểu Project Zomboid: lưu
+   *  2 ô khác nhau, màn Load hiện đủ thông tin, tải đúng ô, xóa ô
+   *  có hỏi xác nhận (Hủy giữ lại, OK xóa thật), chơi mới đè ô 1
+   *  thì bị hỏi trước. Dọn sạch cả 3 ô ở đầu + cuối (pass/fail)
+   *  để không nhiễm test sau trong `autotest=all`. */
+  async autotestSaveload(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const fail = (msg: string): AutotestOutcome => { h.closeAllModals(); return atFail(msg); };
+    const wipe = (): void => {
+      for (let s = 1; s <= 3; s++) h.deleteSaveSlot(s);
+      h.currentSaveSlot = 1;
+      h.screenLoad.style.display = 'none';
+      h.refreshMenuContinue();
+    };
+    const waitPlaying = async (maxFrames: number): Promise<boolean> => {
+      let waited = 0;
+      while (h.gamePhase !== 'playing' && waited < maxFrames) { await this.autotestFrames(5); waited += 5; }
+      return h.gamePhase === 'playing';
+    };
+    const goToMenu = async (): Promise<boolean> => {
+      // Đang chơi → Esc mở pause → nút "Về Menu chính" → menu.
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape' }));
+      await this.autotestFrames(2);
+      (document.getElementById('pause-menu') as HTMLButtonElement | null)?.click();
+      await this.autotestFrames(2);
+      return h.gamePhase === 'menu';
+    };
+    wipe();
+    try {
+      // 1) Lưu 2 ô khác nhau: ô 1 ngày 1 (tên mặc định), ô 2 đổi tên
+      //    + ngày 7. Ô 1 phải giữ nguyên sau khi lưu ô 2.
+      h.saveGame(true);
+      const meta1 = h.listSaveSlotMetas()[0];
+      if (!meta1) return fail('lưu ô 1 mà không đọc được meta ô 1');
+      const name1 = meta1.charName;
+      h.state.charName = 'Người Chơi Ô Hai';
+      h.state.day = 7;
+      h.currentSaveSlot = 2;
+      h.saveGame(true);
+      const metas = h.listSaveSlotMetas();
+      if (!metas[1] || metas[1]!.charName !== 'Người Chơi Ô Hai') return fail('lưu ô 2 mà meta ô 2 sai tên');
+      if (metas[1]!.day !== 7) return fail(`meta ô 2 ngày ${metas[1]!.day}, mong 7`);
+      if (!metas[0] || metas[0]!.charName !== name1 || metas[0]!.day !== 1) return fail('lưu ô 2 làm hỏng ô 1 (tên/ngày đổi)');
+      // 2) Màn Load (đi đúng đường: Esc → pause → menu → nút Tải):
+      //    3 hàng, đủ tên + ngày ô 2, ô 3 trống; nút Tiếp tục hiện
+      //    ô chơi gần nhất (ô 2, lưu sau ô 1).
+      if (!(await goToMenu())) return fail('Esc → pause-menu mà không về được menu chính');
+      (document.getElementById('menu-load') as HTMLButtonElement | null)?.click();
+      await this.autotestFrames(2);
+      if (h.screenLoad.style.display !== 'flex') return fail('bấm nút Tải lượt chơi mà màn Load không mở');
+      const rows = document.querySelectorAll('#load-list .load-slot');
+      if (rows.length !== 3) return fail(`màn Load có ${rows.length} hàng, mong 3`);
+      const listTxt = document.getElementById('load-list')!.textContent ?? '';
+      if (!listTxt.includes('Người Chơi Ô Hai') || !listTxt.includes('Ngày 7')) return fail('màn Load thiếu tên/ngày ô 2');
+      if (!listTxt.includes('Trống')) return fail('màn Load không hiện "Trống" ở ô trống');
+      if (h.menuContinueBtn.style.display === 'none' || !h.menuContinueBtn.textContent?.includes('Người Chơi Ô Hai')) return fail('nút Tiếp tục không hiện tên ô chơi gần nhất (ô 2)');
+      // 3) Bấm Tải ô 2 → vào chơi đúng ô, đúng ngày, đúng tên.
+      (document.querySelector('#load-list [data-load="2"]') as HTMLButtonElement | null)?.click();
+      if (!(await waitPlaying(60))) return fail('bấm Tải ô 2 mà không vào chơi được');
+      if (h.currentSaveSlot !== 2) return fail(`tải ô 2 mà ô đang chơi = ${h.currentSaveSlot}, mong 2`);
+      if (h.state.day !== 7 || h.state.charName !== 'Người Chơi Ô Hai') return fail(`tải ô 2 mà nhân vật sai (ngày ${h.state.day}, tên ${h.state.charName})`);
+      // 4) Xóa ô 2 có hỏi xác nhận: Hủy thì ô còn, OK thì ô mất thật.
+      if (!(await goToMenu())) return fail('sau khi tải ô 2, Esc → pause-menu mà không về được menu');
+      (document.getElementById('menu-load') as HTMLButtonElement | null)?.click();
+      await this.autotestFrames(2);
+      (document.querySelector('#load-list [data-del="2"]') as HTMLButtonElement | null)?.click();
+      await this.autotestFrames(2);
+      if (h.modalConfirm.style.display !== 'flex') return fail('bấm Xóa ô 2 mà modal xác nhận không mở');
+      (document.getElementById('confirm-cancel') as HTMLButtonElement).click();
+      await this.autotestFrames(2);
+      if (!h.listSaveSlotMetas()[1]) return fail('bấm Hủy mà ô 2 vẫn bị xóa');
+      if (h.screenLoad.style.display !== 'flex') return fail('bấm Hủy mà màn Load không hiện lại');
+      (document.querySelector('#load-list [data-del="2"]') as HTMLButtonElement | null)?.click();
+      await this.autotestFrames(2);
+      (document.getElementById('confirm-ok') as HTMLButtonElement).click();
+      await this.autotestFrames(2);
+      if (h.listSaveSlotMetas()[1]) return fail('bấm OK xóa mà ô 2 vẫn còn');
+      // Xóa xong nút Tiếp tục phải quay về ô 1 (ô còn lại duy nhất).
+      if (!h.menuContinueBtn.textContent?.includes(name1)) return fail('xóa ô 2 xong nút Tiếp tục không quay về ô 1');
+      h.closeLoadScreen();
+      await this.autotestFrames(2);
+      // 5) Chơi mới đè ô 1 thì bị hỏi trước: Hủy thì không bắt đầu
+      //    (vẫn ở màn tạo, save ô 1 còn), OK thì bắt đầu mới + ô 1 trống.
+      (document.getElementById('menu-new') as HTMLButtonElement | null)?.click();
+      await this.autotestFrames(2);
+      if (h.gamePhase !== 'create') return fail('bấm Chơi mới mà không vào màn tạo nhân vật');
+      (document.getElementById('create-start') as HTMLButtonElement | null)?.click();
+      await this.autotestFrames(2);
+      if (h.modalConfirm.style.display !== 'flex') return fail('ô 1 còn save mà bấm BẮT ĐẦU không hỏi xác nhận ghi đè');
+      if (!document.getElementById('confirm-text')!.textContent?.includes(name1)) return fail('modal ghi đè không nhắc tên nhân vật ô 1');
+      (document.getElementById('confirm-cancel') as HTMLButtonElement).click();
+      await this.autotestFrames(2);
+      if (h.gamePhase !== 'create') return fail('bấm Hủy ghi đè mà không ở lại màn tạo nhân vật');
+      if (!h.readSaveSlot(1)) return fail('bấm Hủy ghi đè mà save ô 1 đã mất');
+      (document.getElementById('create-start') as HTMLButtonElement | null)?.click();
+      await this.autotestFrames(2);
+      // Chụp payload ô 1 cũ TRƯỚC khi bấm OK: sau khi bắt đầu mới,
+      // autosave 20s sẽ ghi save nhân vật MỚI vào ô 1 nên "ô 1 trống"
+      // không phải điều kiện đúng — điều kiện đúng là payload cũ
+      // phải mất (ô trống HOẶC chỉ còn payload mới khác hẳn).
+      const oldRaw1 = localStorage.getItem(h.saveKeyForSlot(1));
+      (document.getElementById('confirm-ok') as HTMLButtonElement).click();
+      if (!(await waitPlaying(60))) return fail('bấm OK ghi đè mà không bắt đầu chơi mới được');
+      const newRaw1 = localStorage.getItem(h.saveKeyForSlot(1));
+      if (newRaw1 !== null && newRaw1 === oldRaw1) return fail('bắt đầu mới xong mà save ô 1 cũ vẫn còn (payload y nguyên)');
+      // Number(...) để TS không narrow h.state.day thành literal 7
+      // (đã gán = 7 ở bước 1) rồi báo so sánh !== 1 là vô nghĩa.
+      if (Number(h.state.day) !== 1) return fail(`chơi mới mà ngày = ${h.state.day}, mong 1`);
+      return atOk(`lưu 2 ô riêng (ô 1 "${name1}" ngày 1, ô 2 "Người Chơi Ô Hai" ngày 7); màn Load 3 hàng đủ tên/ngày/"Trống"; tải ô 2 đúng nhân vật; xóa ô 2: Hủy giữ lại, OK xóa thật; chơi mới đè ô 1: Hủy giữ save, OK bắt đầu mới + save ô 1 cũ bị xóa`);
+    } finally {
+      wipe();
+    }
+  }
+
   /** Pillar A1: rig khớp + zombie 3 phần + lén lút [Ctrl] (toggle).
    *  Dùng đúng hàm thật: toggleSneak, moveSpeed3d, zombieAi.step,
    *  performAttack (katana khởi đầu). */
@@ -5102,6 +5237,7 @@ export class Autotest3D {
     hotbar: () => this.autotestHotbar(),
     invpolish: () => this.autotestInvpolish(),
     timespeed: () => this.autotestTimespeed(),
+    saveload: () => this.autotestSaveload(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);
