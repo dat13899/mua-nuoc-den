@@ -211,7 +211,16 @@
     .set-range b { width: 44px; text-align: right; color: #f7d37a; font-size: 12px; }
     .set-keys { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: #c4d0dc; }
     .set-keys > div { display: flex; align-items: center; gap: 8px; }
+    .set-keys > div > span { flex: 1; }
     .set-keys kbd { background: rgba(255,255,255,0.15); border-radius: 3px; padding: 1px 5px; color: #f7d37a; font-family: ui-monospace, monospace; font-size: 11px; white-space: nowrap; }
+    /* UI đợt 7 — đổi phím tắt kiểu Zomboid: nút kbd bấm được để gán
+       phím mới; đang chờ nhấn phím thì vàng nhấp nháy; dòng Shift+E
+       chỉ là thông tin (theo phím Chạy + Tương tác). */
+    .kb-btn { background: rgba(255,255,255,0.15); border: 1px solid rgba(255,255,255,0.25); border-radius: 3px; padding: 1px 8px; color: #f7d37a; font-family: ui-monospace, monospace; font-size: 11px; min-width: 52px; cursor: pointer; }
+    .kb-btn:hover { border-color: #f7d37a; }
+    .kb-btn.listening { background: #f7d37a; color: #1a1a1a; border-color: #f7d37a; animation: kb-blink 0.7s steps(2) infinite; }
+    @keyframes kb-blink { 50% { opacity: 0.55; } }
+    .kb-info { color: #9aa39a; font-size: 11px; }
 
     /* Bottom Action Bar (exact 2D panels: Túi, Sức khỏe, Kỹ năng, Chế tạo, Bản đồ, Lưu) */
     #hud-bot {
@@ -865,7 +874,7 @@
         <button class="hud-btn" id="btn-pause">⏸ Menu [Esc]</button>
       </div>
       <div class="panel hint-line">
-        <kbd>WASD</kbd> Đi · <kbd>Shift</kbd> Chạy · <kbd>Click</kbd> Đánh/Bắn · <kbd>Space</kbd> Xô · <kbd>E</kbd> Cửa/Tủ · <kbd>B</kbd> Đóng ván · <kbd>V</kbd> Lên xe · <kbd>Ctrl</kbd> Lén lút · <kbd>J</kbd> Nhiệm vụ · <kbd>1–5</kbd> Ô nhanh · <kbd>Chuột phải</kbd> Xoay 360°
+        <kbd data-kb="move">WASD</kbd> Đi · <kbd data-kb="sprint">Shift</kbd> Chạy · <kbd>Click</kbd> Đánh/Bắn · <kbd data-kb="attack">Space</kbd> Xô · <kbd data-kb="interact">E</kbd> Cửa/Tủ · <kbd data-kb="barricade">B</kbd> Đóng ván · <kbd data-kb="vehicle">V</kbd> Lên xe · <kbd data-kb="sneak">Ctrl</kbd> Lén lút · <kbd data-kb="quest">J</kbd> Nhiệm vụ · <kbd data-kb="inventory">I</kbd> Túi · <kbd data-kb="timespeed">T</kbd> Tốc độ · <kbd>1–5</kbd> Ô nhanh · <kbd>Chuột phải</kbd> Xoay 360°
       </div>
     </div>
   </div>
@@ -1154,31 +1163,8 @@
       <div class="set-sec">👁️ Hiển thị</div>
       <label class="set-row"><span>Hiện FPS · DC (góc phải)</span><input type="checkbox" id="set-show-fps" checked></label>
       <label class="set-row"><span>Hiện tên đường (góc trái)</span><input type="checkbox" id="set-show-street" checked></label>
-      <div class="set-sec">⌨️ Phím tắt</div>
-      <div class="set-keys">
-        <div><kbd>W A S D</kbd> / <kbd>↑ ← ↓ →</kbd><span>Di chuyển</span></div>
-        <div><kbd>Shift</kbd><span>Chạy (cần Mệt &gt; 4)</span></div>
-        <div><kbd>Space</kbd> / <kbd>Chuột trái</kbd><span>Tấn công</span></div>
-        <div><kbd>Chuột phải (kéo)</kbd><span>Xoay camera</span></div>
-        <div><kbd>Con lăn</kbd><span>Zoom xa / gần</span></div>
-        <div><kbd>Q</kbd><span>Xoay camera</span></div>
-        <div><kbd>E</kbd><span>Tương tác (trong modal loot/túi: Lấy tất cả)</span></div>
-        <div><kbd>I</kbd><span>Túi đồ</span></div>
-        <div><kbd>J</kbd><span>Nhật ký nhiệm vụ</span></div>
-        <div><kbd>1</kbd>–<kbd>5</kbd><span>Ô nhanh (dùng vũ khí / đồ ăn / thuốc)</span></div>
-        <div><kbd>H</kbd><span>Sức khỏe</span></div>
-        <div><kbd>K</kbd><span>Kỹ năng</span></div>
-        <div><kbd>C</kbd><span>Chế tạo</span></div>
-        <div><kbd>B</kbd><span>Chắn cửa</span></div>
-        <div><kbd>Z</kbd><span>Ngủ</span></div>
-        <div><kbd>V</kbd><span>Lên / xuống xe</span></div>
-        <div><kbd>R</kbd><span>Đổ xăng xe</span></div>
-        <div><kbd>F</kbd><span>Đèn pin</span></div>
-        <div><kbd>M</kbd><span>Bản đồ</span></div>
-        <div><kbd>Ctrl</kbd><span>Lén lút (bật / tắt)</span></div>
-        <div><kbd>PgUp</kbd> / <kbd>PgDn</kbd><span>Lên / xuống tầng</span></div>
-        <div><kbd>Esc</kbd><span>Đóng modal / Tạm dừng</span></div>
-      </div>
+      <div class="set-sec">⌨️ Phím tắt <span style="color:#9aa39a;font-size:11px;">— bấm vào phím để đổi (Esc hủy)</span></div>
+      <div class="set-keys" id="set-keys"></div>
       <div style="display:flex;gap:8px;margin-top:14px;">
         <button class="sm-btn" id="settings-reset">↺ Khôi phục mặc định</button>
         <button class="sm-btn ok" id="settings-back">← Quay lại tạm dừng</button>

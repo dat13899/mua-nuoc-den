@@ -126,6 +126,7 @@ export const AUTOTEST_NAMES = [
   'cardash',
   'itemcompare',
   'containercap',
+  'keybind',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -4051,6 +4052,115 @@ export class Autotest3D {
     h.closeAllModals();
     return atOk(`tủ ${c.lootKind} giới hạn ${cap} kg: đầy thì chặn + toast, cất tất cả 5 ván chỉ vào 2, modal + pane [I] hiện dùng/tổng kg, save quá tải ${cap + 5} kg load lại vẫn giữ đồ + chặn cất thêm`);
   }
+  /** UI đợt 7 — đổi phím tắt kiểu Zomboid: bấm dòng phím trong Cài
+   *  đặt rồi nhấn phím mới để gán; trùng phím thì hoán đổi 2 hành
+   *  động; Esc hủy gán; khôi phục mặc định về đúng phím cũ; lưu
+   *  localStorage nên đọc lại (như boot sau reload) vẫn nhớ keymap. */
+  async autotestKeybind(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const fail = (msg: string): AutotestOutcome => { h.closeAllModals(); return atFail(msg); };
+    const modalSettings = document.getElementById('modal-settings')!;
+    const modalInv = document.getElementById('modal-inv')!;
+    const stored = (): Record<string, unknown> => {
+      try { return JSON.parse(localStorage.getItem('hanoi_2026_3d_settings_v1') ?? '{}') as Record<string, unknown>; } catch { return {}; }
+    };
+    const keymap = (): Record<string, string> => (stored().keymap ?? {}) as Record<string, string>;
+    // Bấm phím thật: dispatch lên document.body (như phím thật từ
+    // bàn phím, target = phần tử đang focus) chứ KHÔNG dispatch lên
+    // window — ở target=window thì capture listener gán phím chạy
+    // SAU handler game (cùng target thì theo thứ tự đăng ký), còn
+    // phím thật thì capture trên window chạy trước rồi mới tới bubble.
+    const press = async (code: string): Promise<void> => {
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { code, bubbles: true }));
+      await this.autotestFrames(2);
+      document.body.dispatchEvent(new KeyboardEvent('keyup', { code, bubbles: true }));
+    };
+    const rowBtn = (action: string): HTMLButtonElement | null =>
+      document.querySelector(`#set-keys [data-kb-action="${action}"]`) as HTMLButtonElement | null;
+    const rowLabel = (action: string): string => rowBtn(action)?.textContent ?? '';
+    const hintLabel = (kb: string): string =>
+      document.querySelector(`.hint-line kbd[data-kb="${kb}"]`)?.textContent ?? '';
+    try {
+      // 0) Mở Cài đặt từ pause — mặc định: Túi = I, Tốc độ = T, bảng đủ 28 dòng.
+      // (Chạy lẻ lần đầu thì localStorage chưa có keymap — mặc định lúc
+      // đó chỉ nằm trong bộ nhớ, nên kiểm mặc định qua nút trên DOM;
+      // chạy trong autotest=all thì test settings trước đó đã lưu mặc định.)
+      document.getElementById('btn-pause')!.click();
+      await this.autotestFrames(2);
+      document.getElementById('pause-settings')!.click();
+      await this.autotestFrames(2);
+      if (modalSettings.style.display !== 'flex') return fail('mở Cài đặt mà modal không hiện');
+      if (document.querySelectorAll('#set-keys [data-kb-action]').length !== 28) return fail(`bảng đổi phím có ${document.querySelectorAll('#set-keys [data-kb-action]').length} dòng, mong 28`);
+      if (!rowBtn('inventory') || !rowBtn('timespeed') || !rowBtn('health')) return fail('bảng đổi phím thiếu dòng Túi / Tốc độ / Sức khỏe');
+      if (rowLabel('inventory') !== 'I' || rowLabel('timespeed') !== 'T') return fail(`nút phím Túi/Tốc độ hiện "${rowLabel('inventory')}"/"${rowLabel('timespeed')}", mong "I"/"T"`);
+      if (keymap().inventory !== undefined && keymap().inventory !== 'KeyI') return fail(`localStorage đã lưu mà Túi = ${String(keymap().inventory)}, mong KeyI`);
+      // 2) Gán Túi sang U: bấm dòng → nhấn U.
+      rowBtn('inventory')!.click();
+      await this.autotestFrames(1);
+      if (rowLabel('inventory') !== 'Nhấn phím…') return fail('bấm dòng Túi mà nút không chuyển sang chờ nhấn phím');
+      await press('KeyU');
+      await this.autotestFrames(1);
+      if (keymap().inventory !== 'KeyU') return fail(`gán U cho Túi mà localStorage lưu ${String(keymap().inventory)}`);
+      if (rowLabel('inventory') !== 'U') return fail(`gán xong nút Túi hiện "${rowLabel('inventory')}", mong "U"`);
+      if (hintLabel('inventory') !== 'U') return fail(`gán xong hint-line vẫn hiện Túi = "${hintLabel('inventory')}", mong "U"`);
+      // 3) Phím mới mở túi, phím cũ không mở nữa.
+      document.getElementById('settings-back')!.click();
+      await this.autotestFrames(2);
+      h.closeAllModals();
+      await this.autotestFrames(2);
+      await press('KeyU');
+      if (modalInv.style.display !== 'flex') return fail('nhấn U (phím Túi mới) mà túi không mở');
+      await press('Escape');
+      if (modalInv.style.display === 'flex') return fail('Esc mà túi vẫn mở');
+      await press('KeyI');
+      if (modalInv.style.display === 'flex') return fail('nhấn I (phím Túi cũ) mà túi vẫn mở');
+      // 4) Trùng phím thì hoán đổi: gán Sức khỏe sang U (đang là Túi).
+      document.getElementById('btn-pause')!.click();
+      await this.autotestFrames(2);
+      document.getElementById('pause-settings')!.click();
+      await this.autotestFrames(2);
+      rowBtn('health')!.click();
+      await this.autotestFrames(1);
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyU', bubbles: true }));
+      const toast = document.querySelector('.toast')?.textContent ?? '';
+      await this.autotestFrames(1);
+      document.body.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyU', bubbles: true }));
+      if (keymap().health !== 'KeyU' || keymap().inventory !== 'KeyH') return fail(`hoán đổi sai: Sức khỏe=${String(keymap().health)} Túi=${String(keymap().inventory)}, mong KeyU/KeyH`);
+      if (!toast.includes('Đã đổi')) return fail(`hoán đổi mà không thấy toast báo đổi (got "${toast}")`);
+      // 5) Esc hủy gán: bấm dòng Sức khỏe rồi Esc → phím không đổi, modal vẫn mở.
+      rowBtn('health')!.click();
+      await this.autotestFrames(1);
+      await press('Escape');
+      if (keymap().health !== 'KeyU') return fail(`Esc hủy gán mà Sức khỏe đổi thành ${String(keymap().health)}`);
+      if (modalSettings.style.display !== 'flex') return fail('Esc hủy gán mà modal Cài đặt bị đóng theo');
+      // 6) Khôi phục mặc định → về đúng phím cũ + hint-line theo.
+      document.getElementById('settings-reset')!.click();
+      await this.autotestFrames(2);
+      const d = keymap();
+      if (d.inventory !== 'KeyI' || d.health !== 'KeyH' || d.timespeed !== 'KeyT' || d.sprint !== 'ShiftLeft') return fail(`khôi phục mặc định mà keymap lệch: ${JSON.stringify(d)}`);
+      if (rowLabel('inventory') !== 'I' || hintLabel('inventory') !== 'I' || hintLabel('timespeed') !== 'T') return fail('khôi phục mặc định mà nút/hint-line không về I/T');
+      // 7) Đọc lại từ localStorage (đường boot sau reload) vẫn nhớ.
+      const reloaded = JSON.parse(localStorage.getItem('hanoi_2026_3d_settings_v1') ?? '{}') as Record<string, unknown>;
+      const rk = (reloaded.keymap ?? {}) as Record<string, string>;
+      if (rk.inventory !== 'KeyI' || rk.health !== 'KeyH') return fail('đọc lại localStorage mà keymap không đúng mặc định đã lưu');
+      h.closeAllModals();
+      return atOk('gán Túi I→U (mở túi bằng U, I hết tác dụng, hint-line theo); trùng phím hoán đổi Sức khỏe↔Túi + toast báo; Esc hủy gán; khôi phục mặc định về I/H/T/Shift; đọc lại localStorage vẫn nhớ');
+    } finally {
+      // Trả keymap về mặc định để không nhiễm test sau / phiên chơi
+      // (mở lại Cài đặt qua pause rồi bấm reset — làm được cả khi
+      // fail lúc settings đang đóng).
+      try {
+        h.closeAllModals();
+        await this.autotestFrames(1);
+        document.getElementById('btn-pause')!.click();
+        await this.autotestFrames(1);
+        document.getElementById('pause-settings')!.click();
+        await this.autotestFrames(1);
+        document.getElementById('settings-reset')!.click();
+        await this.autotestFrames(1);
+      } catch { /* đã dọn được tới đâu hay tới đó */ }
+      h.closeAllModals();
+    }  }
   /** Pillar A1: rig khớp + zombie 3 phần + lén lút [Ctrl] (toggle).
    *  Dùng đúng hàm thật: toggleSneak, moveSpeed3d, zombieAi.step,
    *  performAttack (katana khởi đầu). */
@@ -5647,6 +5757,7 @@ export class Autotest3D {
     cardash: () => this.autotestCardash(),
     itemcompare: () => this.autotestItemcompare(),
     containercap: () => this.autotestContainercap(),
+    keybind: () => this.autotestKeybind(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);

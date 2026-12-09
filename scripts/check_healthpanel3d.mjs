@@ -165,13 +165,12 @@ check('wiring: index.html có block CSS marker UI đợt 1 + đủ class hp-*',
   && indexHtml.includes('.hp-bleeding') && indexHtml.includes('.hp-bandaged')
   && indexHtml.includes('.hp-knox') && indexHtml.includes('@media (max-width: 560px)'), '');
 check('wiring: modal-health vẫn mở bằng [H] + nút btn-health như cũ',
-  main3d.includes("document.getElementById('btn-health')") && main3d.includes("e.code === 'KeyH'"), '');
+  main3d.includes("document.getElementById('btn-health')") && main3d.includes("e.code === kb().health"), '');
 check('wiring: autotest healthpanel đăng ký tên + dispatch + mở panel thật',
   autoSrc.includes("'healthpanel'") && autoSrc.includes('healthpanel: () => this.autotestHealthpanel()')
   && autoSrc.includes('async autotestHealthpanel()') && autoSrc.includes('openHealthModal()')
   && autoSrc.includes("modalHealth"), '');
 check('wiring: check_all đăng ký check_healthpanel3d',
   checkAll.includes('check_healthpanel3d.mjs'), 'not registered');
-check('pins: check_autotest3d pin 58 test',
-  checkAutotest.includes('length === 58'), '');console.log(`\nhealthpanel3d: ${total - fail}/${total} checks passed, ${fail} failed`);
-if (fail > 0) process.exit(1);
+check('pins: check_autotest3d pin 59 test',
+  checkAutotest.includes('length === 59'), '');console.log(`\nhealthpanel3d: ${total - fail}/${total} checks passed, ${fail} failed`);if (fail > 0) process.exit(1);

@@ -494,7 +494,7 @@ check('main3d: unbarricading returns the plank (nails lost)', (() => {
     && win.includes("addItem('plank', 1)") && !win.includes("addItem('nails'");
 })(), 'plank refund / nail loss wrong');
 check('main3d: [B] dispatches door first, window second', /function tryBarricade\(\): void \{[\s\S]*?findNearestDoor\(currentMap\)[\s\S]*?findNearestWindow\(currentMap\)/.test(mainSrc), 'no [B] dispatcher');
-check('main3d: KeyB calls the dispatcher (not door-only)', /if \(e\.code === 'KeyB'\) tryBarricade\(\);/.test(mainSrc), 'KeyB still door-only');
+check('main3d: KeyB calls the dispatcher (not door-only)', /if \(e\.code === kb\(\)\.barricade\) tryBarricade\(\);/.test(mainSrc), 'KeyB still door-only');
 check('main3d: window barricade uses the shared doBarricade', /doBarricade\('window', near\.bIdx, cur, BARRICADE3D\.windowMaxPlanks\)/.test(mainSrc) && /doBarricade\('door', near\.bIdx, cur, BARRICADE3D\.doorMaxPlanks\)/.test(mainSrc), 'window does not share the door mechanism');
 check('main3d: zombie AI gets window planks in the world', /windowPlanks: \(bIdx\) => interiorMgr\.windowBarricades\.get\(bIdx\) \?\? 0/.test(mainSrc), 'AI world missing windowPlanks');
 check('main3d: window plank broken syncs interior + AI + toast', /ev\.type === 'windowPlankBroken'/.test(mainSrc) && /Ván chắn cửa sổ bị zombie đập vỡ/.test(mainSrc), 'windowPlankBroken not handled');

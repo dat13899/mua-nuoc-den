@@ -84,7 +84,7 @@ check('main3d: máy phát + lửa trại cháy theo phút game × timeSpeed',
 check('main3d: prompt [E] ẩn khi modal đang mở',
   main3d.includes("const promptText = anyModalOpen() ? '' : interactPrompt(buildInteractCtx())"), '');
 check('main3d: phím [T] xoay tốc độ, không xoay khi gõ trong input',
-  main3d.includes("if (e.code === 'KeyT')") && main3d.includes('setTimeSpeed(nextTimeSpeed(timeSpeed))')
+  main3d.includes("if (e.code === kb().timespeed)") && main3d.includes('setTimeSpeed(nextTimeSpeed(timeSpeed))')
   && main3d.includes("tag !== 'INPUT'"), '');
 check('main3d: nút tốc độ gắn click → setTimeSpeed theo data-speed',
   main3d.includes("document.querySelectorAll('#hud-timespeed [data-speed]')")
@@ -116,8 +116,10 @@ check('autotest: freshStart + cleanup reset timeSpeed về 1',
 check('autotest: test kiểm mở modal đồng hồ vẫn chạy + Pause/0 đứng yên + 3× nhanh hơn 1× + [T] xoay vòng',
   autoSrc.includes('mở modal đồng hồ vẫn chạy') && autoSrc.includes('tốc độ 0 mà đồng hồ vẫn chạy')
   && autoSrc.includes('3× không nhanh hơn hẳn 1×') && autoSrc.includes("code: 'KeyT'"), '');
-check('wiring: check_autotest3d pin 58 test (timespeed là test thứ 52)',
-  checkAutotest.includes('length === 58') && checkAutotest.includes("'timespeed'"), '');// --- 5. Đăng ký check_all --------------------------------------------------
+check('wiring: check_autotest3d pin 59 test (timespeed là test thứ 52)',
+  checkAutotest.includes('length === 59') && checkAutotest.includes("'timespeed'"), '');
+
+// --- 5. Đăng ký check_all --------------------------------------------------
 check('check_all: đăng ký check_timespeed3d sau check_craftsearch3d',
   checkAll.includes('check_timespeed3d.mjs')
   && checkAll.indexOf('check_timespeed3d.mjs') > checkAll.indexOf('check_craftsearch3d.mjs'), '');

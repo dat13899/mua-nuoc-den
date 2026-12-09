@@ -33,6 +33,7 @@ try {
 const m = await import(pathToFileURL(out).href);
 
 const setSrc = readFileSync('src/renderer3d/settings3d.ts', 'utf8');
+const kbSrc = readFileSync('src/renderer3d/keybind3d.ts', 'utf8');
 const sfxSrc = readFileSync('src/renderer3d/sfx3d.ts', 'utf8');
 const main3d = readFileSync('src/renderer3d/main3d.ts', 'utf8');
 const autoSrc = readFileSync('src/renderer3d/autotest3d.ts', 'utf8');
@@ -175,8 +176,12 @@ check('html: range âm lượng 0..100, nhạy/zoom 50..200',
   && indexHtml.includes('id="set-zoom-speed" min="50" max="200"'), '');
 check('html: dòng FPS có id hud-fps-line để toggle',
   indexHtml.includes('<div id="hud-fps-line"') && html3d.includes('<div id="hud-fps-line"'), '');
-check('html: bảng phím tắt chỉ liệt kê phím thật trong code',
-  ['<kbd>I</kbd>', '<kbd>J</kbd>', '<kbd>H</kbd>', '<kbd>K</kbd>', '<kbd>C</kbd>', '<kbd>B</kbd>', '<kbd>Z</kbd>', '<kbd>V</kbd>', '<kbd>R</kbd>', '<kbd>F</kbd>', '<kbd>M</kbd>', '<kbd>Q</kbd>', '<kbd>Esc</kbd>', '<kbd>Ctrl</kbd>', '<kbd>PgUp</kbd>', '<kbd>Space</kbd>'].every((k) => indexHtml.includes(k)), '');
+check('html: bảng phím tắt vẽ động từ KEY_ACTIONS (đúng phím thật trong code)',
+  indexHtml.includes('<div class="set-keys" id="set-keys"></div>')
+  && main3d.includes('for (const a of KEY_ACTIONS)')
+  && kbSrc.includes("id: 'inventory'") && kbSrc.includes("id: 'quest'")
+  && kbSrc.includes("id: 'health'") && kbSrc.includes("id: 'timespeed'")
+  && kbSrc.includes("id: 'hotbar1'") && kbSrc.includes("id: 'hotbar5'"), '');
 check('css: block riêng có marker UI đợt 4',
   indexHtml.includes('/* UI đợt 4 — cài đặt kiểu Zomboid'), '');
 check('css: .set-row/.set-range/.set-keys có đủ',
@@ -190,9 +195,8 @@ check('autotest: settings kiểm lưu localStorage + ẩn/hiện + reset + Esc v
   autoSrc.includes("localStorage.getItem('hanoi_2026_3d_settings_v1')")
   && autoSrc.includes("document.getElementById('settings-reset')!.click()")
   && autoSrc.includes("code: 'Escape'"), '');
-check('wiring: check_autotest3d pin 58 test (settings là test thứ 47)',
-  checkAutotest.includes('length === 58') && checkAutotest.includes("'settings'"), '');check('wiring: check_all đăng ký check_settings3d',  checkAll.includes("console.log('\\n=== check_settings3d.mjs ===');")
-  && checkAll.includes("spawnSync(process.execPath, ['scripts/check_settings3d.mjs']"), '');
+check('wiring: check_autotest3d pin 59 test (settings là test thứ 47)',
+  checkAutotest.includes('length === 59') && checkAutotest.includes("'settings'"), '');check('wiring: check_all đăng ký check_settings3d',  checkAll.includes("console.log('\\n=== check_settings3d.mjs ===');")  && checkAll.includes("spawnSync(process.execPath, ['scripts/check_settings3d.mjs']"), '');
 
 console.log(`\nsettings3d: ${total} checks, ${fail} failures`);
 process.exit(fail ? 1 : 0);

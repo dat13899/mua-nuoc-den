@@ -3,6 +3,8 @@
 // storage được tiêm vào (dễ test bằng node: check truyền fake storage
 // thay vì chạm localStorage thật).
 
+import { DEFAULT_KEYMAP, sanitizeKeymap, type Keymap } from './keybind3d';
+
 export interface GameSettings {
   /** Tắt hẳn âm thanh (master gain về 0). */
   sfxMuted: boolean;
@@ -16,6 +18,10 @@ export interface GameSettings {
   showFps: boolean;
   /** Hiện dòng tên đường ở HUD top-left. */
   showStreet: boolean;
+  /** UI đợt 7 — keymap đổi phím tắt: hành động -> e.code (28 phím,
+   *  mặc định = phím hiện tại của game). Lưu cùng cài đặt, KHÔNG
+   *  động tới save game, không bump v5. */
+  keymap: Keymap;
 }
 
 export const SETTINGS_KEY = 'hanoi_2026_3d_settings_v1';
@@ -27,6 +33,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   zoomSpeed: 100,
   showFps: true,
   showStreet: true,
+  keymap: { ...DEFAULT_KEYMAP },
 };
 
 function asBool(v: unknown, fallback: boolean): boolean {
@@ -51,6 +58,7 @@ export function sanitizeSettings(raw: unknown): GameSettings {
     zoomSpeed: asClampedInt(o.zoomSpeed, 50, 200, DEFAULT_SETTINGS.zoomSpeed),
     showFps: asBool(o.showFps, DEFAULT_SETTINGS.showFps),
     showStreet: asBool(o.showStreet, DEFAULT_SETTINGS.showStreet),
+    keymap: sanitizeKeymap(o.keymap),
   };
 }
 

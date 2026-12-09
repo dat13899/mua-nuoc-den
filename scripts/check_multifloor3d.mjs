@@ -143,7 +143,7 @@ check(`tổng nhà có cầu thang: 4667 / ${totalB} nhà (22,4%)`, totalStair =
 check('main3d import multifloor3d', main.includes("from './multifloor3d'") && main.includes('buildingFloorCount3D') && main.includes('stairwellFor3D') && main.includes('rollUpperFloorBonus') && main.includes('containerKeyForFloor'), '');
 check('main3d có state tầng playerFloor', main.includes('let playerFloor = 0'), '');
 check('S6a: stairs [E] action lives in multifloor3d.ts (tryStairInteract3D), registered at boot in main3d', typeof M.tryStairInteract3D === 'function' && typeof M.registerStairInteracts === 'function' && main.includes('registerStairInteracts();') && main.includes('5c'), '');
-check('main3d có PgUp/PgDn đổi tầng', main.includes("'PageUp'") && main.includes("'PageDown'") && main.includes('tryChangeFloor'), '');
+check('main3d có PgUp/PgDn đổi tầng', main.includes("e.code === kb().floorUp") && main.includes("e.code === kb().floorDown") && main.includes('tryChangeFloor'), '');
 check('main3d: HUD trong nhà hiện tầng (Tầng X/Y)', main.includes('Tầng ${playerFloor + 1}'), '');
 check('main3d: zombie chỉ cắn khi cùng tầng (playerFloor === 0)', main.includes('playerFloor === 0'), '');
 check('main3d: save có field floor (không bump v5)', main.includes('floor: playerFloor') && main.includes('v: 5'), '');

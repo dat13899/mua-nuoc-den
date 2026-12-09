@@ -178,7 +178,7 @@ check('wiring: main3d import buildQuestLogEntries từ ./questlog3d',
 check('wiring: modalQuest trong ALL_MODALS + toggleModal renderQuestModal',
   main3d.includes('modalQuest') && main3d.includes('toggleModal(modalQuest, renderQuestModal)'), '');
 check('wiring: phím [J] mở nhật ký',
-  main3d.includes("e.code === 'KeyJ'") && main3d.includes('renderQuestModal'), '');
+  main3d.includes("e.code === kb().quest") && main3d.includes('renderQuestModal'), '');
 check('wiring: nút btn-quest mở nhật ký',
   main3d.includes("getElementById('btn-quest')"), '');
 check('wiring: renderQuestModal đọc đủ 4 state + ngày/giờ thật',
@@ -208,8 +208,7 @@ check('autotest: host có modalQuest + openQuestModal + setter 4 state',
   autoSrc.includes('modalQuest: HTMLElement') && autoSrc.includes('openQuestModal(): void')
   && autoSrc.includes('setQuestState') && autoSrc.includes('setEscapeState')
   && autoSrc.includes('setSurvivorState') && autoSrc.includes('setMarketState'), '');
-check('wiring: check_autotest3d pin 58 test (questlog là test thứ 46)',
-  checkAutotest.includes('length === 58') && checkAutotest.includes("'questlog'"), '');check('wiring: check_all đăng ký check_questlog3d',  checkAll.includes('check_questlog3d.mjs'), 'not registered');
-
+check('wiring: check_autotest3d pin 59 test (questlog là test thứ 46)',
+  checkAutotest.includes('length === 59') && checkAutotest.includes("'questlog'"), '');check('wiring: check_all đăng ký check_questlog3d',  checkAll.includes('check_questlog3d.mjs'), 'not registered');
 console.log(`\nquestlog3d: ${total - fail}/${total} checks passed, ${fail} failed`);
 if (fail > 0) process.exit(1);

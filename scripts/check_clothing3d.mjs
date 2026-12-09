@@ -230,7 +230,7 @@ check('main3d: refreshPlayerClothing draws on the A1 rig', main3d.includes('func
 // (icon 👕 + tên từng món + độ bền trong mô tả).
 check('main3d: moodle badge shows worn clothing + durability',
   main3d.includes("'worn', '👕', 'Đang mặc'") && main3d.includes('durability}/${CLOTHING3D[w.id].durabilityMax}'));
-check('main3d: [H] still opens the medical modal (not touched)', main3d.includes("if (e.code === 'KeyH') { openHealthModal(); return; }") && main3d.includes('function openHealthModal(): void') && main3d.includes('toggleModal(modalHealth, renderHealthModal)'));
+check('main3d: [H] still opens the medical modal (not touched)', main3d.includes("if (e.code === kb().health) { openHealthModal(); return; }") && main3d.includes('function openHealthModal(): void') && main3d.includes('toggleModal(modalHealth, renderHealthModal)'));
 check('survival3d: warmBonusC param added to targetTemp', survSrc.includes('warmBonusC = 0') && survSrc.includes('+ warmBonusC'));
 check('hidecraft: hide_armor recipe 2 deer_hide + 2 sinew + 1 thread', hideSrc.includes("id: 'hide_armor'") && hideSrc.includes("{ id: 'deer_hide', qty: 2 }], [{ id: 'sinew', qty: 2 }], [{ id: 'thread', qty: 1 }]"));
 check('hidecraft: hide_armor needs Crafting 3', hideSrc.includes("id: 'hide_armor'") && /id: 'hide_armor',[\s\S]{0,400}?skillLevel: 3/.test(hideSrc));

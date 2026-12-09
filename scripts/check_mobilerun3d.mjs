@@ -63,9 +63,9 @@ check('mobile: 4 nút cũ vẫn bind như trước (ĐÁNH/MỞ-LỤC/LÊN XE/T�
 check('main3d: có cờ touchRunHeld cạnh touchMoveX/Z',
   main3d.includes('let touchRunHeld = false;'), '');
 check('main3d: sprint trong animate tính cả nút giữ (Shift hoặc touchRunHeld)',
-  main3d.includes("const sprinting = (keys.has('ShiftLeft') || touchRunHeld) && state.stamina > 4"), '');
+  main3d.includes("const sprinting = (sprintHeld() || touchRunHeld) && state.stamina > 4"), '');
 check('main3d: playerMotion.running tính cả nút giữ (zombie AI nghe tiếng chạy)',
-  main3d.includes("running: moving && !sneaking && (keys.has('ShiftLeft') || touchRunHeld) && state.stamina > 4"), '');
+  main3d.includes("running: moving && !sneaking && (sprintHeld() || touchRunHeld) && state.stamina > 4"), '');
 check('main3d: wiring CHẠY gán cờ + syncHud (tô nút ngay khi giữ/nhả)',
   main3d.includes('onRunHold: (held) => { touchRunHeld = held; syncHud(); }'), '');
 check('main3d: wiring LÉN gọi đúng toggleSneak của PC',
@@ -80,12 +80,12 @@ check('main3d: host lộ touchRunHeld cho autotest',
 
 // --- 4. PC không đổi ---------------------------------------------------------
 check('pc: phím Shift vẫn chạy (không thay điều kiện PC bằng cờ cảm ứng)',
-  main3d.includes("keys.has('ShiftLeft')"), '');
+  main3d.includes("const sprintHeld = (): boolean => kbDown('sprint')"), '');
 check('pc: Ctrl vẫn toggle lén, Space vẫn xô (không đổi handler phím)',
-  main3d.includes("if (e.code === 'ControlLeft' || e.code === 'ControlRight') { toggleSneak(); }")
-  && main3d.includes("if (e.code === 'Space') { e.preventDefault(); combat.attack(true); }"), '');
+  main3d.includes("if (isSneakKey(e)) { toggleSneak(); }")
+  && main3d.includes("if (e.code === kb().attack) { e.preventDefault(); combat.attack(true); }"), '');
 check('pc: Shift+[E] (shiftHeld) không dính tới cờ cảm ứng',
-  main3d.includes("shiftHeld: keys.has('ShiftLeft') || keys.has('ShiftRight')"), '');
+  main3d.includes("shiftHeld: sprintHeld()"), '');
 
 // --- 5. Autotest + wiring -----------------------------------------------------
 check('autotest: có test mobilerun (NAMES + dispatch + method)',
@@ -97,9 +97,8 @@ check('autotest: test kiểm giữ CHẠY (cờ + tốc độ) + LÉN toggle + X
 check('autotest: bước XÔ tắt god (god hồi thể lực mỗi frame) rồi bật lại',
   autoSrc.includes('debugFlags.god = false;') && autoSrc.includes('debugFlags.god = true;')
   && autoSrc.slice(autoSrc.indexOf('async autotestMobilerun'), autoSrc.indexOf('async autotestMobilerun') + 6000).includes('debugFlags.god = false;'), '');
-check('wiring: check_autotest3d pin 58 test (mobilerun là test thứ 55)',
-  checkAutotest.includes('length === 58') && checkAutotest.includes("'mobilerun'"), '');
-check('check_all: đăng ký check_mobilerun3d sau check_timespeed3d',
+check('wiring: check_autotest3d pin 59 test (mobilerun là test thứ 55)',
+  checkAutotest.includes('length === 59') && checkAutotest.includes("'mobilerun'"), '');check('check_all: đăng ký check_mobilerun3d sau check_timespeed3d',
   checkAll.includes('check_mobilerun3d.mjs'), '');
 
 console.log(`\nmobilerun3d: ${total} checks, ${fail} failures`);

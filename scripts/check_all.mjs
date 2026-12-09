@@ -815,6 +815,15 @@ if (containercap3d.status !== 0) {
   failed = true;
   console.log(`!! check_containercap3d.mjs FAILED (exit ${containercap3d.status})`);
 }
+// UI đợt 7 — đổi phím tắt kiểu Zomboid: 28 hành động gán được trong
+// Cài đặt (mặc định = phím cũ), trùng phím thì hoán đổi 2 hành động,
+// Esc/Enter/Tab cố định không gán được, keymap lưu cùng cài đặt.
+// Fail-on-old: FAILS on master 08632ac (no keybind3d.ts).
+console.log('\n=== check_keybind3d.mjs ===');
+const keybind3d = spawnSync(process.execPath, ['scripts/check_keybind3d.mjs'], { stdio: 'inherit' });
+if (keybind3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_keybind3d.mjs FAILED (exit ${keybind3d.status})`);}
 // Moodles kiểu Zomboid (UI đợt 1): ô vuông icon-only 32px, màu theo
 // mức độ (xanh lá tốt / xanh dương thông tin / vàng cảnh báo / đỏ
 // nguy hiểm), ô nặng xếp trước, tooltip title (hover) + #moodle-tip

@@ -103,6 +103,7 @@ import { canDisinfect, selectionLabel, togglePartSelection, woundsForSelection, 
 // (pure module, mẫu moodles3d.ts); context sống lấy ở main3d.
 import { buildItemTipHtml, type ItemTipInput } from './itemtip3d';
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type GameSettings } from './settings3d';
+import { bindKey, hotbarSlotForCode, isBindableCode, keyLabel, KEY_ACTIONS, type KeyAction, type Keymap } from './keybind3d';
 // UI đợt 4 — tìm kiếm + lọc trong modal Chế tạo [C] / Nấu ăn [K]
 // (pure module: chuẩn hoá tiếng Việt + bảng phân nhóm + hàm khớp).
 import { COOK_CATS, CRAFT_CATS, cookRecipeMatch, craftRecipeMatch } from './craftsearch3d';
@@ -1152,6 +1153,7 @@ function applySettings(): void {
   const fpsLine = document.getElementById('hud-fps-line')!;
   if (fpsLine) fpsLine.style.display = settings.showFps ? '' : 'none';
   hudStreet.style.display = settings.showStreet ? '' : 'none';
+  refreshHintLine();
 }
 /** Đồng bộ control trong modal cài đặt với `settings` (mở modal +
  *  sau khi bấm Khôi phục mặc định). */
@@ -1292,6 +1294,61 @@ function renderSettingsModal(): void {
   document.getElementById('set-zoom-speed-val')!.textContent = `${settings.zoomSpeed}%`;
   (document.getElementById('set-show-fps') as HTMLInputElement).checked = settings.showFps;
   (document.getElementById('set-show-street') as HTMLInputElement).checked = settings.showStreet;
+  renderKeybindRows();
+}
+
+/** Vẽ bảng đổi phím trong modal Cài đặt (gọi mỗi lần mở modal + sau
+ *  mỗi lần gán phím / khôi phục mặc định). Mỗi dòng: tên hành động
+ *  + nút kbd hiện phím hiện tại; bấm nút thì chờ nhấn phím mới
+ *  (Esc hủy). Dòng Shift + E chỉ là thông tin (theo phím Chạy +
+ *  Tương tác), không gán được. */
+function renderKeybindRows(): void {
+  const wrap = document.getElementById('set-keys')!;
+  wrap.replaceChildren();
+  let lastGroup = '';
+  for (const a of KEY_ACTIONS) {
+    if (a.group !== lastGroup) {
+      lastGroup = a.group;
+      const g = document.createElement('div');
+      g.className = 'set-sec';
+      g.textContent = a.group;
+      wrap.appendChild(g);
+    }
+    const row = document.createElement('div');
+    const label = document.createElement('span');
+    label.textContent = a.label;
+    const btn = document.createElement('button');
+    btn.className = 'kb-btn' + (keybindListening === a.id ? ' listening' : '');
+    btn.dataset.kbAction = a.id;
+    btn.type = 'button';
+    btn.textContent = keybindListening === a.id ? 'Nhấn phím…' : keyLabel(settings.keymap[a.id]);
+    row.appendChild(label);
+    row.appendChild(btn);
+    wrap.appendChild(row);
+  }
+  // Shift + E: chó tha đồ / múc nước — theo phím Chạy + Tương tác.
+  const info = document.createElement('div');
+  info.className = 'kb-info';
+  const span = document.createElement('span');
+  span.textContent = 'Chó tha đồ / Múc nước';
+  const kbd = document.createElement('kbd');
+  kbd.textContent = `${keyLabel(settings.keymap.sprint)} + ${keyLabel(settings.keymap.interact)}`;
+  info.appendChild(span);
+  info.appendChild(kbd);
+  wrap.appendChild(info);
+}
+
+/** Đồng bộ hint-line dưới HUD theo keymap hiện tại (gọi lúc boot qua
+ *  applySettings + sau mỗi lần gán phím / khôi phục mặc định). */
+function refreshHintLine(): void {
+  document.querySelectorAll('.hint-line kbd[data-kb]').forEach((el) => {
+    const k = (el as HTMLElement).dataset.kb!;
+    if (k === 'move') {
+      el.textContent = keyLabel(settings.keymap.moveUp) + keyLabel(settings.keymap.moveLeft) + keyLabel(settings.keymap.moveDown) + keyLabel(settings.keymap.moveRight);
+    } else {
+      el.textContent = keyLabel(settings.keymap[k as KeyAction]);
+    }
+  });
 }
 
 function showToast(msg: string): void {
@@ -2336,10 +2393,9 @@ const zombieSimHost: ZombieSimHost = {
   alert: (x, z, r, ignoreStorm) => combat.alert(x, z, r, ignoreStorm),
   playerMotion: () => {
     const moving = !drivingVehicle && (
-      keys.has('KeyW') || keys.has('KeyA') || keys.has('KeyS') || keys.has('KeyD') ||
-      keys.has('ArrowUp') || keys.has('ArrowDown') || keys.has('ArrowLeft') || keys.has('ArrowRight') ||
+      heldUp() || heldLeft() || heldDown() || heldRight() ||
       touchMoveX !== 0 || touchMoveZ !== 0);
-    return { moving, running: moving && !sneaking && (keys.has('ShiftLeft') || touchRunHeld) && state.stamina > 4 };
+    return { moving, running: moving && !sneaking && (sprintHeld() || touchRunHeld) && state.stamina > 4 };
   },
 };
 const zombieSim = new ZombieSim3D(zombieSimHost);
@@ -8654,7 +8710,7 @@ function buildInteractCtx(): InteractCtx {
     gameMinutes: state.gameMinutes,
     nowMs: Date.now(),
     fishing,
-    shiftHeld: keys.has('ShiftLeft') || keys.has('ShiftRight'),
+    shiftHeld: sprintHeld(),
     countItem: (id) => countItem(id),
     trap: trapHost,
     container: containerHost,
@@ -10955,6 +11011,15 @@ document.getElementById('set-show-fps')!.addEventListener('change', (e) => { set
 document.getElementById('set-show-street')!.addEventListener('change', (e) => { settings.showStreet = (e.target as HTMLInputElement).checked; applySettings(); saveSettingsNow(); });
 document.getElementById('settings-reset')!.addEventListener('click', () => { Object.assign(settings, DEFAULT_SETTINGS); applySettings(); saveSettingsNow(); renderSettingsModal(); showToast('↺ Đã khôi phục cài đặt mặc định'); });
 document.getElementById('settings-back')!.addEventListener('click', () => closeSettingsBack());
+// UI đợt 7 — bấm nút phím trong bảng đổi phím thì chờ nhấn phím mới
+// (capture listener ở trên nhận phím); bấm nút khác thì chuyển sang
+// chờ dòng đó. Dòng thông tin Shift + E không có data-kb-action.
+document.getElementById('set-keys')!.addEventListener('click', (e) => {
+  const btn = (e.target as HTMLElement).closest('[data-kb-action]') as HTMLElement | null;
+  if (!btn) return;
+  keybindListening = btn.dataset.kbAction as KeyAction;
+  renderKeybindRows();
+});
 // UI đợt 4 — áp dụng cài đặt đã lưu ngay khi boot (trước frame đầu).
 applySettings();
 document.getElementById('btn-respawn')!.addEventListener('click', () => {
@@ -11187,6 +11252,20 @@ const mouseNdc = new THREE.Vector2();
 const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 const aimPoint = new THREE.Vector3();
 
+// UI đợt 7 — đổi phím tắt: mọi phím hành động đọc qua settings.keymap
+// (mặc định = phím cũ). Phím hệ thống Esc/Enter cố định, không đổi.
+// Mũi tên luôn là phím di chuyển phụ cố định; Shift phải là alias
+// của chạy (chỉ khi Chạy đang gán Shift trái), Ctrl phải là alias
+// của lén (chỉ khi Lén đang gán Ctrl trái) — như mặc định cũ.
+const kb = (): Keymap => settings.keymap;
+const kbDown = (a: KeyAction): boolean => keys.has(kb()[a]);
+const heldUp = (): boolean => kbDown('moveUp') || keys.has('ArrowUp');
+const heldDown = (): boolean => kbDown('moveDown') || keys.has('ArrowDown');
+const heldLeft = (): boolean => kbDown('moveLeft') || keys.has('ArrowLeft');
+const heldRight = (): boolean => kbDown('moveRight') || keys.has('ArrowRight');
+const sprintHeld = (): boolean => kbDown('sprint') || (kb().sprint === 'ShiftLeft' && keys.has('ShiftRight'));
+const isSneakKey = (e: KeyboardEvent): boolean => e.code === kb().sneak || (kb().sneak === 'ControlLeft' && e.code === 'ControlRight');
+
 window.addEventListener('keydown', (e) => {
   // UI đợt 5 — Esc trong modal Cài đặt thì về đúng nơi đã mở (pause
   // hoặc menu chính), kể cả khi game đang ở menu (nhánh playing ở
@@ -11206,16 +11285,16 @@ window.addEventListener('keydown', (e) => {
     else toggleModal(modalPause);
     return;
   }
-  if (modalLoot.style.display === 'flex' && e.code === 'KeyE') { document.getElementById('btn-loot-all')!.click(); return; }
+  if (modalLoot.style.display === 'flex' && e.code === kb().interact) { document.getElementById('btn-loot-all')!.click(); return; }
   // UI đợt 1 — [E] trong modal túi 2-pane = "Lấy tất cả" từ container
   // ở pane phải (giống [E] trong modal loot).
-  if (modalInv.style.display === 'flex' && e.code === 'KeyE') { takeAllFromInvPane(); return; }
-  if (e.code === 'KeyI') { openInventoryModal(); return; }
-  if (e.code === 'KeyH') { openHealthModal(); return; }
-  if (e.code === 'KeyK') { toggleModal(modalSkills, renderSkillsModal); return; }
-  if (e.code === 'KeyC') { toggleModal(modalCraft, renderCraftModal); return; }
-  if (e.code === 'KeyJ') { openQuestModal(); return; }
-  if (e.code === 'KeyT') {
+  if (modalInv.style.display === 'flex' && e.code === kb().interact) { takeAllFromInvPane(); return; }
+  if (e.code === kb().inventory) { openInventoryModal(); return; }
+  if (e.code === kb().health) { openHealthModal(); return; }
+  if (e.code === kb().skills) { toggleModal(modalSkills, renderSkillsModal); return; }
+  if (e.code === kb().craft) { toggleModal(modalCraft, renderCraftModal); return; }
+  if (e.code === kb().quest) { openQuestModal(); return; }
+  if (e.code === kb().timespeed) {
     // UI đợt 5 — [T] xoay tốc độ thời gian 1× → 2× → 3× → tạm dừng → 1×
     // (làm được cả khi modal đang mở, như nút trên HUD). Không xoay khi
     // đang gõ trong ô tìm kiếm — 't' là chữ thường gặp ('thịt', 'tủ'...).
@@ -11226,26 +11305,56 @@ window.addEventListener('keydown', (e) => {
   if (anyModalOpen()) return;
   // UI đợt 5 — hotbar [1–5]: phím số dùng món ở ô nhanh (vũ khí thì
   // cầm/cất, đồ ăn/nước/thuốc/ném thì dùng ngay); ô trống thì lặng.
-  if (e.code >= 'Digit1' && e.code <= 'Digit5') { useHotbarSlot(Number(e.code.slice(5)) - 1); return; }
-  if (e.code === 'KeyE') tryInteractE();
+  // UI đợt 7 — 5 phím ô nhanh đổi được trong Cài đặt.
+  const hotbarIdx = hotbarSlotForCode(kb(), e.code);
+  if (hotbarIdx >= 0) { useHotbarSlot(hotbarIdx); return; }
+  if (e.code === kb().interact) tryInteractE();
   // PILLAR A4: PgUp/PgDn đổi tầng khi đứng ở cầu thang.
-  if (e.code === 'PageUp') { tryChangeFloor(1); return; }
-  if (e.code === 'PageDown') { tryChangeFloor(-1); return; }
-  if (e.code === 'KeyB') tryBarricade();
-  if (e.code === 'KeyZ') openSleepModal();
-  if (e.code === 'KeyV') toggleVehicle();
-  if (e.code === 'KeyR') {
+  if (e.code === kb().floorUp) { tryChangeFloor(1); return; }
+  if (e.code === kb().floorDown) { tryChangeFloor(-1); return; }
+  if (e.code === kb().barricade) tryBarricade();
+  if (e.code === kb().sleep) openSleepModal();
+  if (e.code === kb().vehicle) toggleVehicle();
+  if (e.code === kb().fuel) {
     const v = drivingVehicle ?? vehicleMgr.findNearest(player.x, player.z, 4.5);
     // Xe đạp không có bình xăng — [R] không làm gì.
     if (v && v.kind !== 'bicycle' && countItem('fuel') > 0) { removeItem('fuel', 1); v.fuel = Math.min(100, v.fuel + 55); playLootChime(); showToast(`⛽ Đã đổ xăng ${v.name}!`); syncHud(); }
   }
-  if (e.code === 'KeyF') { toggleFlashlight(); }
-  if (e.code === 'KeyM') toggleMapOverview();
+  if (e.code === kb().flashlight) { toggleFlashlight(); }
+  if (e.code === kb().map) toggleMapOverview();
   // Pillar A1: lén lút [Ctrl] — TOGGLE (bấm 1 lần bật, bấm nữa tắt).
-  if (e.code === 'ControlLeft' || e.code === 'ControlRight') { toggleSneak(); }
-  if (e.code === 'Space') { e.preventDefault(); combat.attack(true); }
+  if (isSneakKey(e)) { toggleSneak(); }
+  if (e.code === kb().attack) { e.preventDefault(); combat.attack(true); }
 });
 window.addEventListener('keyup', (e) => keys.delete(e.code));
+
+// UI đợt 7 — đang chờ gán phím mới trong Cài đặt: chặn phím ở capture
+// phase trước khi handler game (bubble) kịp xử lý, để phím vừa gán
+// không kích hoạt luôn hành động đó. Esc hủy gán (Esc/Enter/Tab
+// không gán được cho hành động nào). Trùng phím thì hoán đổi 2 hành
+// động như Zomboid.
+let keybindListening: KeyAction | null = null;
+window.addEventListener('keydown', (e) => {
+  if (!keybindListening) return;
+  const action = keybindListening;
+  e.preventDefault();
+  e.stopPropagation();
+  if (e.code === 'Escape') { keybindListening = null; renderSettingsModal(); return; }
+  if (!isBindableCode(e.code)) { showToast(`⌨️ Phím ${keyLabel(e.code)} không gán được`); return; }
+  const r = bindKey(settings.keymap, action, e.code);
+  if (r.map !== settings.keymap) {
+    settings.keymap = r.map;
+    if (r.swappedWith) {
+      const other = KEY_ACTIONS.find((a) => a.id === r.swappedWith)!;
+      const mine = KEY_ACTIONS.find((a) => a.id === action)!;
+      showToast(`⌨️ Đã đổi: ${mine.label} ↔ ${other.label}`);
+    }
+    saveSettingsNow();
+    refreshHintLine();
+  }
+  keybindListening = null;
+  renderSettingsModal();
+}, true);
 
 let dragBtn = -1, lastX = 0, lastY = 0;
 // UI đợt 3 — vị trí pointerdown chuột phải: kéo phải = xoay camera,
@@ -11443,7 +11552,7 @@ function animate(): void {
     return;
   }
 
-  if (keys.has('KeyQ')) cam.theta -= 1.6 * dt;
+  if (kbDown('cameraRotate')) cam.theta -= 1.6 * dt;
   if (state.atkCd > 0) state.atkCd -= dt;
   if (state.slashTimer > 0) { state.slashTimer -= dt; (slashArc.material as THREE.MeshBasicMaterial).opacity = Math.max(0, state.slashTimer / 0.13) * 0.7; }
   else (slashArc.material as THREE.MeshBasicMaterial).opacity = 0;
@@ -11562,7 +11671,7 @@ function animate(): void {
     // tickDeepSurvival tự không tăng ướt nên hệ số này vô nghĩa.
     // loop12-A3: đồ đang mặc chặn ướt tối đa theo món (max với áo
     // mưa, không cộng dồn) + giữ ấm cộng dồn °C vào nhiệt độ mục tiêu.
-    const ds = tickDeepSurvival(deep, dt, state.day, fxMgr.raining, state.currentBuilding >= 0, nearHeat, keys.has('ShiftLeft'), Math.max(countItem('raincoat') > 0 ? SEASONAL3D.raincoatWetBlock : 0, clothingWetBlock(clothingWorn)), clothingWarmBonusC(clothingWorn), gridOn(powerGrid, state.zoneSlug, state.day));
+    const ds = tickDeepSurvival(deep, dt, state.day, fxMgr.raining, state.currentBuilding >= 0, nearHeat, sprintHeld(), Math.max(countItem('raincoat') > 0 ? SEASONAL3D.raincoatWetBlock : 0, clothingWetBlock(clothingWorn)), clothingWarmBonusC(clothingWorn), gridOn(powerGrid, state.zoneSlug, state.day));
     if (ds.hpDelta !== 0) state.hp = Math.max(0, state.hp + ds.hpDelta);
     if (state.hp <= 0) triggerGameOver(state.bleeding ? 'Mất máu quá nhiều' : deep.poison > 0 ? 'Ngộ độc thực phẩm' : 'Kiệt sức');
 
@@ -11690,8 +11799,8 @@ function animate(): void {
       // joystick cũng không đạp/chạy được (tốc độ kẹt 0, đồng hồ xe đạp
       // luôn 0 km/h). Đẩy joystick lên = tiến (touchMoveZ âm như phím
       // W), sang phải = rẽ phải; phím (nếu có) thắng joystick.
-      const keyAccel = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
-      const keySteer = (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0) - (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0);
+      const keyAccel = (heldUp() ? 1 : 0) - (heldDown() ? 1 : 0);
+      const keySteer = (heldLeft() ? 1 : 0) - (heldRight() ? 1 : 0);
       const touchAccel = touchMoveZ < -0.25 ? 1 : touchMoveZ > 0.25 ? -1 : 0;
       const touchSteer = touchMoveX < -0.25 ? 1 : touchMoveX > 0.25 ? -1 : 0;
       const accel = keyAccel !== 0 ? keyAccel : touchAccel;
@@ -11783,11 +11892,11 @@ function animate(): void {
         if (camMode === 'follow') player.yaw = Math.atan2(aimPoint.x - player.x, aimPoint.z - player.z);
       }
       let mx = touchMoveX, mz = touchMoveZ;
-      if (keys.has('KeyW') || keys.has('ArrowUp')) mz -= 1;
-      if (keys.has('KeyS') || keys.has('ArrowDown')) mz += 1;
-      if (keys.has('KeyA') || keys.has('ArrowLeft')) mx -= 1;
-      if (keys.has('KeyD') || keys.has('ArrowRight')) mx += 1;
-      const sprinting = (keys.has('ShiftLeft') || touchRunHeld) && state.stamina > 4 && (mx !== 0 || mz !== 0);
+      if (heldUp()) mz -= 1;
+      if (heldDown()) mz += 1;
+      if (heldLeft()) mx -= 1;
+      if (heldRight()) mx += 1;
+      const sprinting = (sprintHeld() || touchRunHeld) && state.stamina > 4 && (mx !== 0 || mz !== 0);
       // Pillar A1: Shift chạy thì tự đứng dậy khỏi lén lút.
       if (sprinting && sneaking) { sneaking = false; showToast('🚶 Đứng dậy chạy!'); syncHud(); }
       if (sprinting) state.stamina = Math.max(0, state.stamina - dt * (state.traits.includes('runner') ? 11 : 17));

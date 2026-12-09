@@ -173,7 +173,7 @@ check('main3d: bicycle run-over needs higher speed + costs 3 frame', /bicycleRun
 check('vehicles3d: prompt says "Lên xe đạp"', /Lên xe đạp/.test(vehSrc), 'no bicycle prompt');
 check('main3d: bicycle modal shows frame/tires/basket only (no engine/battery/fuel)', /Xe đạp/.test(mainSrc) && /Giỏ xe/.test(mainSrc) && !/bicycle.*Động cơ/.test(mainSrc), 'bicycle modal shows engine');
 check('main3d: bicycle needs no key and no engine start', /startEngine\(v\)/.test(mainSrc) && /kind === 'bicycle'/.test(mainSrc), 'bicycle still needs a key/start');
-check('main3d: R refuel does nothing on a bicycle', /KeyR/.test(mainSrc) && /v\.kind !== 'bicycle'/.test(mainSrc), 'R refuels a bicycle');
+check('main3d: R refuel does nothing on a bicycle', mainSrc.includes("e.code === kb().fuel") && /v\.kind !== 'bicycle'/.test(mainSrc), 'R refuels a bicycle');
 check('main3d: HUD shows bicycle speed + frame/tires while riding', /Xe đạp/.test(mainSrc) && /km\/h/.test(mainSrc), 'no bicycle HUD');
 // loop6-bicycle-speedo: đồng hồ đo quãng đường thực (không đọc tốc độ
 // tức thời nữa) + joystick cảm ứng lái được xe (trước đây nhánh lái chỉ

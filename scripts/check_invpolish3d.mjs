@@ -171,8 +171,10 @@ check('3d.html byte-identical với index.html', indexHtml === html3d, 'khác nh
 check('autotest: có test invpolish (NAMES + dispatch + method)',
   autoSrc.includes("'invpolish'") && autoSrc.includes('invpolish: () => this.autotestInvpolish()')
   && autoSrc.includes('async autotestInvpolish()'), '');
-check('wiring: check_autotest3d pin 58 test (invpolish là test thứ 51)',
-  checkAutotest.includes('length === 58') && checkAutotest.includes("'invpolish'"), '');// --- 11. Đăng ký check_all --------------------------------------------------
+check('wiring: check_autotest3d pin 59 test (invpolish là test thứ 51)',
+  checkAutotest.includes('length === 59') && checkAutotest.includes("'invpolish'"), '');
+
+// --- 11. Đăng ký check_all --------------------------------------------------
 check('check_all: đăng ký check_invpolish3d sau check_craftsearch3d',
   checkAll.includes('check_invpolish3d.mjs')
   && checkAll.indexOf('check_invpolish3d.mjs') > checkAll.indexOf('check_craftsearch3d.mjs'), '');
