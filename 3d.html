@@ -181,6 +181,18 @@
       .quest-row { flex-direction: column; }
       .quest-row .quest-status { margin-top: 6px; align-self: flex-start; }
     }
+    /* UI đợt 4 — cài đặt kiểu Zomboid: modal trong pause, theme tối
+       như HUD đợt 1; hàng cài đặt label trái + control phải, bảng
+       phím tắt 2 cột (phím / tác dụng). */
+    .set-sec { color: #f7d37a; font-size: 13px; font-weight: 700; margin: 12px 0 4px; }
+    .set-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 2px; font-size: 13px; color: #dce4ec; cursor: pointer; }
+    .set-row input[type="checkbox"] { width: 16px; height: 16px; accent-color: #c98e2c; cursor: pointer; }
+    .set-range { display: flex; align-items: center; gap: 8px; }
+    .set-range input[type="range"] { width: 150px; accent-color: #c98e2c; cursor: pointer; }
+    .set-range b { width: 44px; text-align: right; color: #f7d37a; font-size: 12px; }
+    .set-keys { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: #c4d0dc; }
+    .set-keys > div { display: flex; align-items: center; gap: 8px; }
+    .set-keys kbd { background: rgba(255,255,255,0.15); border-radius: 3px; padding: 1px 5px; color: #f7d37a; font-family: ui-monospace, monospace; font-size: 11px; white-space: nowrap; }
 
     /* Bottom Action Bar (exact 2D panels: Túi, Sức khỏe, Kỹ năng, Chế tạo, Bản đồ, Lưu) */
     #hud-bot {
@@ -705,7 +717,7 @@
         <div>Đang cầm: <b id="hud-weapon" style="color:#d8b25c;">Tay không</b></div>
         <div>Túi: <span id="hud-weight">1.2/12.0 kg</span> · Huyết thanh: <span id="hud-serum">0/3</span></div>
         <div>Zombie còn: <span id="hud-z">180</span> · Đã hạ: <span id="hud-kills">0</span></div>
-        <div style="font-size:10.5px;color:#8fa0b0;">FPS: <span id="st-fps">--</span> · DC: <span id="st-dc">--</span></div>
+        <div id="hud-fps-line" style="font-size:10.5px;color:#8fa0b0;">FPS: <span id="st-fps">--</span> · DC: <span id="st-dc">--</span></div>
       </div>
       <div class="info-line hud-env-line" id="hud-env">Ướt 0% · Thân nhiệt 37.0°C · Điện: CÓ · Nước: CÓ</div>
       <div id="moodles"></div>
@@ -986,8 +998,52 @@
     <div class="modal-card" style="max-width:360px;text-align:center;">
       <h3 style="justify-content:center;margin-bottom:14px;">⏸ TẠM DỪNG</h3>
       <button class="menu-btn primary" id="pause-resume" style="text-align:center;">▶ Tiếp tục chơi</button>
+      <button class="menu-btn" id="pause-settings" style="text-align:center;">⚙️ Cài đặt</button>
       <button class="menu-btn" id="pause-save" style="text-align:center;">💾 Lưu tiến trình</button>
       <button class="menu-btn" id="pause-menu" style="text-align:center;">🏠 Về Menu chính</button>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="modal-settings">
+    <div class="modal-card" style="max-width:440px;">
+      <h3><span>⚙️ Cài đặt</span><button class="sm-btn" data-close="modal-settings">Đóng [Esc]</button></h3>
+      <div class="modal-sub">Đổi là áp dụng ngay, lưu trên máy này.</div>
+      <div class="set-sec">🔊 Âm thanh</div>
+      <label class="set-row"><span>Bật âm thanh</span><input type="checkbox" id="set-sfx-on"></label>
+      <label class="set-row"><span>Âm lượng hiệu ứng</span><span class="set-range"><input type="range" id="set-sfx-volume" min="0" max="100" step="5" value="80"><b id="set-sfx-volume-val">80%</b></span></label>
+      <div class="set-sec">🖱️ Chuột &amp; camera</div>
+      <label class="set-row"><span>Độ nhạy xoay camera</span><span class="set-range"><input type="range" id="set-mouse-sens" min="50" max="200" step="10" value="100"><b id="set-mouse-sens-val">100%</b></span></label>
+      <label class="set-row"><span>Tốc độ zoom (con lăn)</span><span class="set-range"><input type="range" id="set-zoom-speed" min="50" max="200" step="10" value="100"><b id="set-zoom-speed-val">100%</b></span></label>
+      <div class="set-sec">👁️ Hiển thị</div>
+      <label class="set-row"><span>Hiện FPS · DC (góc phải)</span><input type="checkbox" id="set-show-fps" checked></label>
+      <label class="set-row"><span>Hiện tên đường (góc trái)</span><input type="checkbox" id="set-show-street" checked></label>
+      <div class="set-sec">⌨️ Phím tắt</div>
+      <div class="set-keys">
+        <div><kbd>W A S D</kbd> / <kbd>↑ ← ↓ →</kbd><span>Di chuyển</span></div>
+        <div><kbd>Shift</kbd><span>Chạy (cần Mệt &gt; 4)</span></div>
+        <div><kbd>Space</kbd> / <kbd>Chuột trái</kbd><span>Tấn công</span></div>
+        <div><kbd>Chuột phải (kéo)</kbd><span>Xoay camera</span></div>
+        <div><kbd>Con lăn</kbd><span>Zoom xa / gần</span></div>
+        <div><kbd>Q</kbd><span>Xoay camera</span></div>
+        <div><kbd>E</kbd><span>Tương tác (trong modal loot/túi: Lấy tất cả)</span></div>
+        <div><kbd>I</kbd><span>Túi đồ</span></div>
+        <div><kbd>H</kbd><span>Sức khỏe</span></div>
+        <div><kbd>K</kbd><span>Kỹ năng</span></div>
+        <div><kbd>C</kbd><span>Chế tạo</span></div>
+        <div><kbd>B</kbd><span>Chắn cửa</span></div>
+        <div><kbd>Z</kbd><span>Ngủ</span></div>
+        <div><kbd>V</kbd><span>Lên / xuống xe</span></div>
+        <div><kbd>R</kbd><span>Đổ xăng xe</span></div>
+        <div><kbd>F</kbd><span>Đèn pin</span></div>
+        <div><kbd>M</kbd><span>Bản đồ</span></div>
+        <div><kbd>Ctrl</kbd><span>Lén lút (bật / tắt)</span></div>
+        <div><kbd>PgUp</kbd> / <kbd>PgDn</kbd><span>Lên / xuống tầng</span></div>
+        <div><kbd>Esc</kbd><span>Đóng modal / Tạm dừng</span></div>
+      </div>
+      <div style="display:flex;gap:8px;margin-top:14px;">
+        <button class="sm-btn" id="settings-reset">↺ Khôi phục mặc định</button>
+        <button class="sm-btn ok" id="settings-back">← Quay lại tạm dừng</button>
+      </div>
     </div>
   </div>
 

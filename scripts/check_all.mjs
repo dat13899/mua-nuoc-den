@@ -681,6 +681,18 @@ if (questlog3d.status !== 0) {
   failed = true;
   console.log(`!! check_questlog3d.mjs FAILED (exit ${questlog3d.status})`);
 }
+// Menu Cài đặt kiểu Zomboid (UI đợt 4): nút "Cài đặt" trong modal
+// pause mở #modal-settings — âm thanh (bật/tắt + âm lượng qua master
+// gain sfx3d), độ nhạy xoay camera, tốc độ zoom con lăn, hiện/ẩn FPS
+// + tên đường, bảng phím tắt thật; đổi là áp dụng ngay + lưu
+// localStorage; Khôi phục mặc định; Esc trong cài đặt quay lại pause.
+// Fail-on-old: FAILS on master c2ca3b0 (no settings3d.ts).
+console.log('\n=== check_settings3d.mjs ===');
+const settings3d = spawnSync(process.execPath, ['scripts/check_settings3d.mjs'], { stdio: 'inherit' });
+if (settings3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_settings3d.mjs FAILED (exit ${settings3d.status})`);
+}
 // Moodles kiểu Zomboid (UI đợt 1): ô vuông icon-only 32px, màu theo
 // mức độ (xanh lá tốt / xanh dương thông tin / vàng cảnh báo / đỏ
 // nguy hiểm), ô nặng xếp trước, tooltip title (hover) + #moodle-tip

@@ -165,8 +165,8 @@ check('css: #item-tip fixed + z-index trên modal + pointer-events none',
 check('autotest: có test itemtip (NAMES + dispatch + method)',
   autoSrc.includes("'itemtip',") && autoSrc.includes('itemtip: () => this.autotestItemtip()')
   && autoSrc.includes('async autotestItemtip()'), '');
-check('wiring: check_autotest3d pin 46 test (itemtip là test thứ 45)',
-  checkAutotest.includes('length === 46') && checkAutotest.includes("'itemtip'"), '');
+check('wiring: check_autotest3d pin 47 test (itemtip là test thứ 45)',
+  checkAutotest.includes('length === 47') && checkAutotest.includes("'itemtip'"), '');
 check('wiring: check_all đăng ký check_itemtip3d',
   checkAll.includes("console.log('\\n=== check_itemtip3d.mjs ===');")
   && checkAll.includes("spawnSync(process.execPath, ['scripts/check_itemtip3d.mjs']"), '');

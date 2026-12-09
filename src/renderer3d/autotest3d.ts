@@ -110,6 +110,7 @@ export const AUTOTEST_NAMES = [
   'ctxmenu',
   'itemtip',
   'questlog',
+  'settings',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -2785,6 +2786,69 @@ export class Autotest3D {
     restore();
     return atOk('nhật ký ngày 10 đủ 4 mục đúng deadline/tiến độ, quá hạn tô đỏ, đã xong 2 mục done, mở được bằng [J] + nút HUD');
   }
+  /** UI đợt 4 — Cài đặt kiểu Zomboid trong pause: mở pause → Cài đặt,
+   *  đổi âm lượng + tắt FPS/tên đường thì áp dụng ngay + lưu
+   *  localStorage; Khôi phục mặc định trả về 80%/100%/hiện; Quay lại
+   *  mở lại pause; Esc trong cài đặt cũng quay lại pause. */
+  async autotestSettings(): Promise<AutotestOutcome> {
+    const modalSettings = document.getElementById('modal-settings')!;
+    const modalPause = document.getElementById('modal-pause')!;
+    const stored = (): Record<string, unknown> => {
+      try { return JSON.parse(localStorage.getItem('hanoi_2026_3d_settings_v1') ?? '{}') as Record<string, unknown>; } catch { return {}; }
+    };
+    const setRange = (id: string, v: number): void => {
+      const el = document.getElementById(id) as HTMLInputElement;
+      el.value = String(v);
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    const setCheck = (id: string, v: boolean): void => {
+      const el = document.getElementById(id) as HTMLInputElement;
+      el.checked = v;
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    // 0) Mặc định đang áp dụng: FPS + tên đường hiện.
+    if (document.getElementById('hud-fps-line')!.style.display === 'none') return atFail('mặc định mà dòng FPS đã bị ẩn');
+    if (document.getElementById('hud-street')!.style.display === 'none') return atFail('mặc định mà tên đường đã bị ẩn');
+    // 1) Mở pause → Cài đặt.
+    document.getElementById('btn-pause')!.click();
+    await this.autotestFrames(2);
+    if (modalPause.style.display !== 'flex') return atFail('bấm nút tạm dừng mà modal pause không mở');
+    document.getElementById('pause-settings')!.click();
+    await this.autotestFrames(2);
+    if (modalSettings.style.display !== 'flex') return atFail('bấm Cài đặt trong pause mà modal cài đặt không mở');
+    if (modalPause.style.display === 'flex') return atFail('mở cài đặt mà modal pause vẫn mở (mong đóng)');
+    // 2) Đổi âm lượng 30% → lưu localStorage ngay + nhãn đổi theo.
+    setRange('set-sfx-volume', 30);
+    if (stored().sfxVolume !== 30) return atFail(`kéo âm lượng 30% mà localStorage lưu ${String(stored().sfxVolume)}`);
+    if (document.getElementById('set-sfx-volume-val')!.textContent !== '30%') return atFail('nhãn âm lượng không đổi theo thanh kéo');
+    // 3) Tắt FPS + tên đường → áp dụng ngay (ẩn khỏi HUD) + lưu.
+    setCheck('set-show-fps', false);
+    if (document.getElementById('hud-fps-line')!.style.display !== 'none') return atFail('bỏ tick Hiện FPS mà dòng FPS vẫn hiện');
+    setCheck('set-show-street', false);
+    if (document.getElementById('hud-street')!.style.display !== 'none') return atFail('bỏ tick Hiện tên đường mà tên đường vẫn hiện');
+    if (stored().showFps !== false || stored().showStreet !== false) return atFail('tắt hiển thị mà localStorage không lưu');
+    // 4) Tắt âm thanh → lưu sfxMuted.
+    setCheck('set-sfx-on', false);
+    if (stored().sfxMuted !== true) return atFail('bỏ tick Bật âm thanh mà localStorage không lưu sfxMuted');
+    // 5) Khôi phục mặc định → về 80% + hiện lại FPS/tên đường + có tiếng.
+    document.getElementById('settings-reset')!.click();
+    await this.autotestFrames(2);
+    const d = stored();
+    if (d.sfxVolume !== 80 || d.sfxMuted !== false || d.showFps !== true || d.showStreet !== true || d.mouseSens !== 100 || d.zoomSpeed !== 100) return atFail(`khôi phục mặc định mà localStorage lệch: ${JSON.stringify(d)}`);
+    if (document.getElementById('hud-fps-line')!.style.display === 'none' || document.getElementById('hud-street')!.style.display === 'none') return atFail('khôi phục mặc định mà FPS/tên đường vẫn ẩn');
+    if ((document.getElementById('set-sfx-volume') as HTMLInputElement).value !== '80') return atFail('khôi phục mặc định mà thanh âm lượng không về 80');
+    // 6) Quay lại → mở lại pause; Esc trong cài đặt cũng quay lại pause.
+    document.getElementById('settings-back')!.click();
+    await this.autotestFrames(2);
+    if (modalSettings.style.display === 'flex' || modalPause.style.display !== 'flex') return atFail('bấm Quay lại mà không về modal pause');
+    document.getElementById('pause-settings')!.click();
+    await this.autotestFrames(2);
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape' }));
+    await this.autotestFrames(2);
+    if (modalSettings.style.display === 'flex' || modalPause.style.display !== 'flex') return atFail('Esc trong cài đặt mà không quay lại modal pause');
+    this.h.closeAllModals();
+    return atOk('pause → cài đặt; âm lượng 30% lưu localStorage; tắt FPS/tên đường ẩn ngay + lưu; tắt tiếng lưu sfxMuted; khôi phục mặc định về 80%/hiện; Quay lại + Esc về pause');
+  }
 
   /** Pillar A1: rig khớp + zombie 3 phần + lén lút [Ctrl] (toggle).
    *  Dùng đúng hàm thật: toggleSneak, moveSpeed3d, zombieAi.step,
@@ -4370,6 +4434,7 @@ export class Autotest3D {
     ctxmenu: () => this.autotestCtxmenu(),
     itemtip: () => this.autotestItemtip(),
     questlog: () => this.autotestQuestlog(),
+    settings: () => this.autotestSettings(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);

@@ -80,7 +80,9 @@ check('zoom: nút + zoom vào ×0.8, nút − zoom ra ×1.25',
   main3d.includes("mapZoomInBtn?.addEventListener('click', () => zoomMapBy(0.8))")
   && main3d.includes("mapZoomOutBtn?.addEventListener('click', () => zoomMapBy(1.25))"), '');
 check('zoom: handler wheel/pinch không đổi (giới hạn 20–540 cũ còn nguyên)',
-  main3d.includes('cam.dist * (1 + e.deltaY * 0.001)') && main3d.includes('Math.max(20, Math.min(540, cam.dist * (pinchPrevDist / d)))'), '');
+  // UI đợt 4 — wheel nhân thêm tốc độ zoom trong Cài đặt (mặc định
+  // 100% nên giới hạn/clamp không đổi); pinch giữ nguyên.
+  main3d.includes('cam.dist * (1 + e.deltaY * 0.001 * (settings.zoomSpeed / 100))') && main3d.includes('Math.max(20, Math.min(540, cam.dist * (pinchPrevDist / d)))'), '');
 check('legend: nút thu gọn đổi body display + dấu +/−',
   main3d.includes("mapLegendToggleBtn?.addEventListener('click'") && main3d.includes("mapLegendBodyEl.style.display = mapLegendCollapsed ? 'none' : 'block'"), '');
 check('overlay: legend + zoom chỉ hiện ở map mode, cùng nhánh với chấm dots',
@@ -97,8 +99,8 @@ check('overlay: toggleMapOverview hiện/ẩn ngay khi bấm [M], không chờ f
 check('autotest: có test maplegend (NAMES + dispatch + method)',
   autoSrc.includes("'maplegend'") && autoSrc.includes('maplegend: () => this.autotestMaplegend()')
   && autoSrc.includes('async autotestMaplegend()'), '');
-check('wiring: check_autotest3d pin 46 test (maplegend là test thứ 43)',
-  checkAutotest.includes('length === 46') && checkAutotest.includes("'maplegend'"), '');
+check('wiring: check_autotest3d pin 47 test (maplegend là test thứ 43)',
+  checkAutotest.includes('length === 47') && checkAutotest.includes("'maplegend'"), '');
 check('wiring: check_all đăng ký check_maplegend3d sau check_mapcenter3d',
   checkAll.indexOf('check_maplegend3d.mjs') > checkAll.indexOf('check_mapcenter3d.mjs')
   && checkAll.includes("console.log('\\n=== check_maplegend3d.mjs ===');"), '');

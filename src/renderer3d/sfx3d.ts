@@ -12,6 +12,33 @@ function getCtx(): AudioContext | null {
   return ctx;
 }
 
+// UI đợt 4 — Cài đặt âm thanh: 1 master gain duy nhất cho mọi hiệu
+// ứng (mọi play* nối qua sfxDest thay vì thẳng c.destination).
+// Âm lượng/mute đổi là áp dụng ngay, kể cả khi chưa phát tiếng nào
+// (giá trị giữ trong biến, master gain tạo lười ở tiếng đầu tiên).
+let sfxMaster: GainNode | null = null;
+let sfxVolume = 0.8;
+let sfxMuted = false;
+function sfxDest(c: AudioContext): AudioNode {
+  if (!sfxMaster) {
+    sfxMaster = c.createGain();
+    sfxMaster.gain.value = sfxMuted ? 0 : sfxVolume;
+    sfxMaster.connect(c.destination);
+  }
+  return sfxMaster;
+}
+/** Âm lượng hiệu ứng 0..1 (UI cài đặt truyền volume % / 100). */
+export function setSfxVolume(v: number): void {
+  sfxVolume = Math.max(0, Math.min(1, v));
+  if (sfxMaster) sfxMaster.gain.value = sfxMuted ? 0 : sfxVolume;
+}
+export function setSfxMuted(m: boolean): void {
+  sfxMuted = m;
+  if (sfxMaster) sfxMaster.gain.value = m ? 0 : sfxVolume;
+}
+export function getSfxVolume(): number { return sfxVolume; }
+export function isSfxMuted(): boolean { return sfxMuted; }
+
 export function playMeleeSwing(): void {
   const c = getCtx();
   if (!c) return;
@@ -23,7 +50,7 @@ export function playMeleeSwing(): void {
   osc.frequency.exponentialRampToValueAtTime(85, now + 0.11);
   g.gain.setValueAtTime(0.14, now);
   g.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
-  osc.connect(g).connect(c.destination);
+  osc.connect(g).connect(sfxDest(c));
   osc.start(now);
   osc.stop(now + 0.13);
 }
@@ -39,7 +66,7 @@ export function playHitThud(): void {
   osc.frequency.exponentialRampToValueAtTime(42, now + 0.09);
   g.gain.setValueAtTime(0.26, now);
   g.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
-  osc.connect(g).connect(c.destination);
+  osc.connect(g).connect(sfxDest(c));
   osc.start(now);
   osc.stop(now + 0.11);
 }
@@ -62,7 +89,7 @@ export function playGunshot(heavy = false): void {
   const g = c.createGain();
   g.gain.setValueAtTime(heavy ? 0.34 : 0.22, now);
   g.gain.exponentialRampToValueAtTime(0.001, now + dur);
-  src.connect(filter).connect(g).connect(c.destination);
+  src.connect(filter).connect(g).connect(sfxDest(c));
   src.start(now);
 }
 
@@ -77,7 +104,7 @@ export function playLootChime(): void {
     osc.frequency.setValueAtTime(freq, now + i * 0.06);
     g.gain.setValueAtTime(0.12, now + i * 0.06);
     g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.06 + 0.14);
-    osc.connect(g).connect(c.destination);
+    osc.connect(g).connect(sfxDest(c));
     osc.start(now + i * 0.06);
     osc.stop(now + i * 0.06 + 0.15);
   });
@@ -98,7 +125,7 @@ export function playBark(): void {
     osc.frequency.exponentialRampToValueAtTime(300, now + off + 0.09);
     g.gain.setValueAtTime(0.12, now + off);
     g.gain.exponentialRampToValueAtTime(0.001, now + off + 0.1);
-    osc.connect(g).connect(c.destination);
+    osc.connect(g).connect(sfxDest(c));
     osc.start(now + off);
     osc.stop(now + off + 0.11);
   });
@@ -118,7 +145,7 @@ export function playMeow(): void {
   osc.frequency.exponentialRampToValueAtTime(950, now + 0.3);
   g.gain.setValueAtTime(0.1, now);
   g.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
-  osc.connect(g).connect(c.destination);
+  osc.connect(g).connect(sfxDest(c));
   osc.start(now);
   osc.stop(now + 0.36);
 }
@@ -138,7 +165,7 @@ export function playCluck(): void {
     osc.frequency.exponentialRampToValueAtTime(350, t + 0.12);
     g.gain.setValueAtTime(0.05, t);
     g.gain.exponentialRampToValueAtTime(0.001, t + 0.13);
-    osc.connect(g).connect(c.destination);
+    osc.connect(g).connect(sfxDest(c));
     osc.start(t);
     osc.stop(t + 0.14);
   }
@@ -155,7 +182,7 @@ export function playHurt(): void {
   osc.frequency.exponentialRampToValueAtTime(55, now + 0.16);
   g.gain.setValueAtTime(0.18, now);
   g.gain.exponentialRampToValueAtTime(0.001, now + 0.17);
-  osc.connect(g).connect(c.destination);
+  osc.connect(g).connect(sfxDest(c));
   osc.start(now);
   osc.stop(now + 0.18);
 }

@@ -99,6 +99,7 @@ import { HEALTH_BODY_PARTS, healthBarDefs, knoxLine, PART_SEVERITY_CLASS, PART_S
 // UI đợt 3 — tooltip món đồ kiểu Zomboid: ráp HTML từ dữ liệu đã có
 // (pure module, mẫu moodles3d.ts); context sống lấy ở main3d.
 import { buildItemTipHtml, type ItemTipInput } from './itemtip3d';
+import { DEFAULT_SETTINGS, loadSettings, saveSettings, type GameSettings } from './settings3d';
 import { LivingWorld3D, registerBunkerInteracts, registerHelicopterHourly, registerWorldFlagsSave, type BunkerInteractHost, type HeliHourlyHost, type WorldFlagsSaveHost } from './world3d';
 import {
   ANIMALS3D, ANIMAL_NAME_3D, animalsForZone,
@@ -160,7 +161,7 @@ import {
   type CtxMenuItem,
 } from './ctxmenu3d';
 import { Coop3DManager, initMobileTouch3D } from './mobileAndCoop3d';
-import { playBark, playCluck, playGunshot, playHitThud, playHurt, playLootChime, playMeleeSwing, playMeow } from './sfx3d';
+import { playBark, playCluck, playGunshot, playHitThud, playHurt, playLootChime, playMeleeSwing, playMeow, setSfxMuted, setSfxVolume } from './sfx3d';
 import { NOISE_RADIUS_3D, ZAI, ZombieAi3D, segmentCrossesBlocked, type AiEvent, type AiWorld } from './zombieAi3d';
 import { createSpatialIndex, type SpatialIndex } from './spatial3d';
 import {
@@ -976,9 +977,51 @@ const modalMarkList = document.getElementById('modal-marklist')!;
 const modalQuest = document.getElementById('modal-quest')!;
 const modalSleep = document.getElementById('modal-sleep')!;
 const modalPause = document.getElementById('modal-pause')!;
+const modalSettings = document.getElementById('modal-settings')!;
 const modalGameOver = document.getElementById('modal-gameover')!;
 // loop9-escape: màn hình chiến thắng (modal-win trong index.html) —
 const modalWin = document.getElementById('modal-win')!;
+
+// UI đợt 4 — Cài đặt kiểu Zomboid: đọc từ localStorage 1 lần lúc boot
+// (khóa SETTINGS_KEY), mọi thay đổi áp dụng ngay + ghi lại. Đối tượng
+// `settings` giữ nguyên identity cả phiên nên handler chuột/wheel đọc
+// settings.mouseSens / settings.zoomSpeed trực tiếp, không cần biến
+// trung gian.
+const settings: GameSettings = loadSettings((k) => {
+  try { return localStorage.getItem(k); } catch { return null; }
+});
+function saveSettingsNow(): void {
+  saveSettings((k, v) => {
+    try { localStorage.setItem(k, v); } catch { /* đầy / bị chặn: vẫn áp dụng cho phiên này */ }
+  }, settings);
+}
+/** Áp dụng cài đặt hiện tại vào game: âm thanh (master gain sfx3d),
+ *  hiển thị FPS / tên đường. Độ nhạy chuột + tốc độ zoom đọc trực
+ *  tiếp trong handler kéo/wheel nên không cần set ở đây. */
+function applySettings(): void {
+  setSfxMuted(settings.sfxMuted);
+  setSfxVolume(settings.sfxVolume / 100);
+  const fpsLine = document.getElementById('hud-fps-line')!;
+  if (fpsLine) fpsLine.style.display = settings.showFps ? '' : 'none';
+  hudStreet.style.display = settings.showStreet ? '' : 'none';
+}
+/** Đồng bộ control trong modal cài đặt với `settings` (mở modal +
+ *  sau khi bấm Khôi phục mặc định). */
+function renderSettingsModal(): void {
+  // Checkbox "Bật âm thanh" = ngược với sfxMuted (tick = có tiếng).
+  (document.getElementById('set-sfx-on') as HTMLInputElement).checked = !settings.sfxMuted;
+  const vol = document.getElementById('set-sfx-volume') as HTMLInputElement;
+  vol.value = String(settings.sfxVolume);
+  document.getElementById('set-sfx-volume-val')!.textContent = `${settings.sfxVolume}%`;
+  const sens = document.getElementById('set-mouse-sens') as HTMLInputElement;
+  sens.value = String(settings.mouseSens);
+  document.getElementById('set-mouse-sens-val')!.textContent = `${settings.mouseSens}%`;
+  const zoom = document.getElementById('set-zoom-speed') as HTMLInputElement;
+  zoom.value = String(settings.zoomSpeed);
+  document.getElementById('set-zoom-speed-val')!.textContent = `${settings.zoomSpeed}%`;
+  (document.getElementById('set-show-fps') as HTMLInputElement).checked = settings.showFps;
+  (document.getElementById('set-show-street') as HTMLInputElement).checked = settings.showStreet;
+}
 
 function showToast(msg: string): void {
   const el = document.createElement('div');
@@ -3955,7 +3998,7 @@ function discardBadSave(): boolean {
 }
 
 // --- Modal Management -------------------------------------------------------
-const ALL_MODALS = [modalInv, modalLoot, modalVehicle, modalHealth, modalSkills, modalCraft, modalCook, modalExercise, modalRadio, modalBarter, modalTrader, modalDog, modalCat, modalChicken, modalCoop, modalMark, modalMarkList, modalQuest, modalSleep, modalPause, modalGameOver, modalWin];
+const ALL_MODALS = [modalInv, modalLoot, modalVehicle, modalHealth, modalSkills, modalCraft, modalCook, modalExercise, modalRadio, modalBarter, modalTrader, modalDog, modalCat, modalChicken, modalCoop, modalMark, modalMarkList, modalQuest, modalSleep, modalPause, modalSettings, modalGameOver, modalWin];
 function closeAllModals(): void {
   // Đợt 3 — exercise: modalExercise có thể null khi JS mới hơn HTML
   // (deploy lệch cache / autotest intercept chạy dist worktree trên
@@ -10064,11 +10107,24 @@ document.getElementById('btn-flash')!.addEventListener('click', () => {
 });
 document.getElementById('btn-pause')!.addEventListener('click', () => toggleModal(modalPause));
 document.getElementById('pause-resume')!.addEventListener('click', () => closeAllModals());
+document.getElementById('pause-settings')!.addEventListener('click', () => { closeAllModals(); modalSettings.style.display = 'flex'; renderSettingsModal(); });
 document.getElementById('pause-save')!.addEventListener('click', () => { saveGame(false); closeAllModals(); });
 document.getElementById('pause-menu')!.addEventListener('click', () => {
   saveGame(true); closeAllModals(); hideInteractPrompt(); gamePhase = 'menu'; hudEl.style.display = 'none';
   menuContinueBtn.style.display = readSave() ? 'block' : 'none'; screenMenu.style.display = 'flex';
 });
+// UI đợt 4 — control trong modal Cài đặt: đổi là áp dụng ngay +
+// lưu localStorage (range dùng 'input' để phản hồi trực tiếp khi kéo).
+document.getElementById('set-sfx-on')!.addEventListener('change', (e) => { settings.sfxMuted = !(e.target as HTMLInputElement).checked; applySettings(); saveSettingsNow(); });
+document.getElementById('set-sfx-volume')!.addEventListener('input', (e) => { settings.sfxVolume = Number((e.target as HTMLInputElement).value); document.getElementById('set-sfx-volume-val')!.textContent = `${settings.sfxVolume}%`; applySettings(); saveSettingsNow(); });
+document.getElementById('set-mouse-sens')!.addEventListener('input', (e) => { settings.mouseSens = Number((e.target as HTMLInputElement).value); document.getElementById('set-mouse-sens-val')!.textContent = `${settings.mouseSens}%`; saveSettingsNow(); });
+document.getElementById('set-zoom-speed')!.addEventListener('input', (e) => { settings.zoomSpeed = Number((e.target as HTMLInputElement).value); document.getElementById('set-zoom-speed-val')!.textContent = `${settings.zoomSpeed}%`; saveSettingsNow(); });
+document.getElementById('set-show-fps')!.addEventListener('change', (e) => { settings.showFps = (e.target as HTMLInputElement).checked; applySettings(); saveSettingsNow(); });
+document.getElementById('set-show-street')!.addEventListener('change', (e) => { settings.showStreet = (e.target as HTMLInputElement).checked; applySettings(); saveSettingsNow(); });
+document.getElementById('settings-reset')!.addEventListener('click', () => { Object.assign(settings, DEFAULT_SETTINGS); applySettings(); saveSettingsNow(); renderSettingsModal(); showToast('↺ Đã khôi phục cài đặt mặc định'); });
+document.getElementById('settings-back')!.addEventListener('click', () => { closeAllModals(); modalPause.style.display = 'flex'; });
+// UI đợt 4 — áp dụng cài đặt đã lưu ngay khi boot (trước frame đầu).
+applySettings();
 document.getElementById('btn-respawn')!.addEventListener('click', () => {
   closeAllModals(); hideInteractPrompt(); gamePhase = 'menu'; hudEl.style.display = 'none';
   menuContinueBtn.style.display = 'none'; screenMenu.style.display = 'flex';
@@ -10295,6 +10351,9 @@ window.addEventListener('keydown', (e) => {
     // UI đợt 3 — Esc đóng menu chuột phải trước (lớp trên cùng), Esc
     // nữa mới đóng modal / mở pause.
     if (isCtxMenuOpen()) { closeCtxMenu(); return; }
+    // UI đợt 4 — Esc trong modal cài đặt thì quay lại tạm dừng (như
+    // nút "Quay lại"), không đóng thẳng ra game.
+    if (modalSettings.style.display === 'flex') { closeAllModals(); modalPause.style.display = 'flex'; return; }
     if (anyModalOpen()) closeAllModals();
     else toggleModal(modalPause);
     return;
@@ -10436,8 +10495,9 @@ window.addEventListener('pointermove', (e) => {
   const dx = e.clientX - lastX, dy = e.clientY - lastY;
   lastX = e.clientX; lastY = e.clientY;
   if (dragBtn === 2 || e.shiftKey) {
-    cam.theta -= dx * 0.006;
-    cam.phi = Math.max(0.24, Math.min(1.32, cam.phi - dy * 0.005));
+    // UI đợt 4 — độ nhạy chuột trong Cài đặt (mặc định 100%).
+    cam.theta -= dx * 0.006 * (settings.mouseSens / 100);
+    cam.phi = Math.max(0.24, Math.min(1.32, cam.phi - dy * 0.005 * (settings.mouseSens / 100)));
   } else if (dragBtn === 0 && camMode === 'map') {
     const s = cam.dist * 0.0014, sinT = Math.sin(cam.theta), cosT = Math.cos(cam.theta);
     cam.targetX += (-dx * cosT - dy * sinT) * s;
@@ -10447,7 +10507,8 @@ window.addEventListener('pointermove', (e) => {
 renderer.domElement.addEventListener('wheel', (e) => {
   if (gamePhase !== 'playing') return;
   e.preventDefault();
-  cam.dist = Math.max(20, Math.min(540, cam.dist * (1 + e.deltaY * 0.001)));
+  // UI đợt 4 — tốc độ zoom trong Cài đặt (mặc định 100%).
+  cam.dist = Math.max(20, Math.min(540, cam.dist * (1 + e.deltaY * 0.001 * (settings.zoomSpeed / 100))));
 }, { passive: false });
 
 window.addEventListener('resize', () => {

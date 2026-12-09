@@ -50,7 +50,9 @@ check('toggle: mở map không cần cityResult (tâm đọc thẳng player)',
 check('pan: kéo chuột ở map mode lia tâm camera',
   main3d.includes("dragBtn === 0 && camMode === 'map'") && main3d.includes('cam.targetX += (-dx * cosT - dy * sinT) * s;'), '');
 check('zoom: wheel đổi cam.dist, kẹp 20–540',
-  main3d.includes('cam.dist * (1 + e.deltaY * 0.001)') && main3d.includes('Math.max(20, Math.min(540, cam.dist'), '');
+  // UI đợt 4 — wheel nhân thêm tốc độ zoom trong Cài đặt (mặc định
+  // 100% nên công thức cũ không đổi); kẹp 20–540 giữ nguyên.
+  main3d.includes('cam.dist * (1 + e.deltaY * 0.001 * (settings.zoomSpeed / 100))') && main3d.includes('Math.max(20, Math.min(540, cam.dist'), '');
 check('dots: chấm zombie/thùng/marker chiếu qua camera nên theo tâm mới',
   main3d.includes('projectZombieDots(zombies, MAX_ZOMBIES, camera, w, h)'), '');
 
@@ -60,8 +62,8 @@ check('autotest: có test mapcenter (NAMES + dispatch + method)',
   && autoSrc.includes('async autotestMapcenter()'), '');
 check('autotest: host lộ camMode cho test (getter)',
   main3d.includes('get camMode() { return camMode; }') && autoSrc.includes("camMode: 'follow' | 'map';"), '');
-check('wiring: check_autotest3d pin 46 test (mapcenter là test thứ 40)',
-  checkAutotest.includes('length === 46') && checkAutotest.includes("'mapcenter'"), '');
+check('wiring: check_autotest3d pin 47 test (mapcenter là test thứ 40)',
+  checkAutotest.includes('length === 47') && checkAutotest.includes("'mapcenter'"), '');
 
 console.log(`\nmapcenter3d: ${total} checks, ${fail} failures`);
 process.exit(fail ? 1 : 0);
