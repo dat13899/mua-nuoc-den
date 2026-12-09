@@ -1612,5 +1612,20 @@ if (keybindsearch3d.status !== 0) {
   failed = true;
   console.log(`!! check_keybindsearch3d.mjs FAILED (exit ${keybindsearch3d.status})`);
 }
+// Tìm kiếm + sort + chọn số lượng modal cốp xe kiểu Zomboid (UI đợt
+// 14): mỗi phía (trong cốp / túi của bạn) có ô tìm kiếm + dropdown
+// Sắp xếp riêng, tái dùng INV_SORTS + comparator của loot đợt 10 và
+// inv2Match — cùng mẫu trader đợt 12 / barter đợt 13; Cất/Lấy stack
+// >= 2 thì hỏi 1 / một nửa / tất cả qua popup dragqty, stack 1 cái
+// thì chuyển luôn như cũ; sort chỉ đổi hiển thị, v.trunk /
+// inv.stacks gốc giữ nguyên; nhớ theo phiên, không lưu save, không
+// bump v5.
+// Fail-on-old: FAILS on master 75f444a (no #trunk-search-player).
+console.log('\n=== check_trunksearch3d.mjs ===');
+const trunksearch3d = spawnSync(process.execPath, ['scripts/check_trunksearch3d.mjs'], { stdio: 'inherit' });
+if (trunksearch3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_trunksearch3d.mjs FAILED (exit ${trunksearch3d.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

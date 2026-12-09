@@ -1176,6 +1176,61 @@ function dropDragWithQty(src: DragSource, action: DragDropAction, x: number, y: 
   if (dragNeedsQtyChoice(src.qty)) openDragQtyPopup(src, action, x, y);
   else performDragDrop(src, action);
 }
+/** UI đợt 14 — popup chọn số lượng cho Cất/Lấy cốp xe: tái dùng đúng
+ *  div #drag-qty + CSS .dq-* của dragqty đợt 11 (cùng 3 nút 1 / Một
+ *  nửa / Tất cả + Hủy), chỉ khác hàm áp dụng: chuyển cốp qua
+ *  performTrunkTransfer thay vì performDragDrop. `trunkQtyPending`
+ *  riêng (không dùng chung dragQtyPending) để handler hủy bấm
+ *  ngoài/Esc/đóng modal của dragqty không bị chạm — check_dragqty3d
+ *  pin đúng chuỗi guard cũ của chúng. */
+let trunkQtyPending: { id: string; name: string; qty: number; dir: 'store' | 'take' } | null = null;
+/** Mở popup số lượng cốp xe tại (x, y): tiêu đề ghi rõ chiều chuyển
+ *  + tên × số lượng, 3 nút từ dragQtyOptions + nút Hủy. Nút nào bấm
+ *  thì chuyển cốp đúng số đó rồi đóng popup. */
+function openTrunkQtyPopup(id: string, name: string, qty: number, dir: 'store' | 'take', x: number, y: number): void {
+  const v = activeVehicle;
+  if (!v) return;
+  trunkQtyPending = { id, name, qty, dir };
+  const verb = dir === 'store' ? '📦 Cất vào cốp' : '📥 Lấy từ cốp';
+  dragQtyEl.innerHTML = '';
+  const title = document.createElement('div');
+  title.className = 'dq-title';
+  title.textContent = `${verb}: ${name} ×${qty} — chọn số lượng`;
+  dragQtyEl.appendChild(title);
+  const btns = document.createElement('div');
+  btns.className = 'dq-btns';
+  for (const opt of dragQtyOptions(qty)) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'dq-btn';
+    b.setAttribute('data-qty-mode', opt.mode);
+    b.textContent = opt.label;
+    b.addEventListener('click', () => {
+      const pending = trunkQtyPending;
+      cancelTrunkQty();
+      if (pending && activeVehicle) performTrunkTransfer(activeVehicle, pending.id, pending.dir, opt.qty);
+    });
+    btns.appendChild(b);
+  }
+  const cancel = document.createElement('button');
+  cancel.type = 'button';
+  cancel.className = 'dq-btn dq-cancel';
+  cancel.textContent = '✕ Hủy';
+  cancel.addEventListener('click', () => cancelTrunkQty());
+  btns.appendChild(cancel);
+  dragQtyEl.appendChild(btns);
+  dragQtyEl.style.display = 'block';
+  const w = dragQtyEl.offsetWidth;
+  const h = dragQtyEl.offsetHeight;
+  dragQtyEl.style.left = `${Math.max(4, Math.min(window.innerWidth - w - 4, x + 14))}px`;
+  dragQtyEl.style.top = `${Math.max(4, Math.min(window.innerHeight - h - 4, y + 14))}px`;
+}
+/** Đóng popup số lượng cốp xe (chọn xong / Hủy / Esc / bấm ngoài /
+ *  đóng modal): không chuyển đồ. */
+function cancelTrunkQty(): void {
+  trunkQtyPending = null;
+  dragQtyEl.style.display = 'none';
+}
 /** Dọn visual kéo/cầm (ghost + highlight + class hàng nguồn). */
 function endDragVisual(): void {
   hideDragGhost();
@@ -1261,6 +1316,15 @@ document.addEventListener('pointerdown', (e) => {
   if ((e.target as HTMLElement).closest?.('#drag-qty')) return;
   cancelDragQty();
 }, true);
+// UI đợt 14 — bấm ngoài popup số lượng cốp xe thì hủy chọn (không
+// chuyển đồ); cùng div #drag-qty với popup dragqty nên bấm lên chính
+// popup thì không hủy. Listener riêng (guard riêng) để không chạm
+// chuỗi guard của dragqty mà check_dragqty3d pin.
+document.addEventListener('pointerdown', (e) => {
+  if (!trunkQtyPending) return;
+  if ((e.target as HTMLElement).closest?.('#drag-qty')) return;
+  cancelTrunkQty();
+}, true);
 // Chạm để thả/hủy khi đang "cầm trên tay": capture trên document để
 // chạy trước pointerdown kéo trên list (không cho bắt đầu kéo mới);
 // thả thì chuyển đồ, chạm chỗ khác thì chỉ hủy cầm.
@@ -1290,6 +1354,8 @@ document.addEventListener('keydown', (e) => {
   // UI đợt 11 — Esc hủy popup số lượng (không đóng cả modal túi:
   // stopPropagation để keydown window ở dưới không closeAllModals).
   if (dragQtyPending && e.code === 'Escape') { cancelDragQty(); e.stopPropagation(); }
+  // UI đợt 14 — Esc hủy popup số lượng cốp xe (cùng luật dragqty).
+  if (trunkQtyPending && e.code === 'Escape') { cancelTrunkQty(); e.stopPropagation(); }
 });
 // UI đợt 3 — tooltip món đồ khi hover, kiểu Zomboid: 1 div #item-tip
 // chung (con trực tiếp của body như #moodle-tip — tránh
@@ -5204,6 +5270,8 @@ function closeAllModals(): void {
   // UI đợt 11 — popup chọn số lượng kéo-thả cũng hủy theo modal
   // (không trôi nổi trên màn hình, không chuyển đồ).
   cancelDragQty();
+  // UI đợt 14 — popup chọn số lượng cốp xe cũng hủy theo modal.
+  cancelTrunkQty();
   // UI đợt 3 — tooltip món đồ là div nổi ngoài modal, đóng modal mà
   // không ẩn thì tooltip trôi nổi trên màn hình.
   hideItemTip();
@@ -10789,6 +10857,64 @@ function openVehicleModal(v: Vehicle3D): void {
   renderVehicleModal();
 }
 
+/** UI đợt 14 — tìm kiếm + sắp xếp modal cốp xe: mỗi phía (trong cốp
+ *  / túi của bạn) có ô tìm kiếm + dropdown Sắp xếp riêng, tái dùng
+ *  INV_SORTS + comparator của loot đợt 10 và inv2Match (tìm theo
+ *  tên/id, không phân biệt hoa thường) — cùng mẫu trader đợt 12 /
+ *  barter đợt 13. Nhớ theo phiên, không lưu save, không bump v5. */
+const trunkSort: { trunk: InvSortId; player: InvSortId } = { trunk: 'added', player: 'added' };
+const trunkFilter: { trunk: Inv2Filter; player: Inv2Filter } = {
+  trunk: { q: '', cat: 'all' },
+  player: { q: '', cat: 'all' },
+};
+/** Đồng bộ dropdown Sắp xếp 1 phía của modal cốp xe — cùng mẫu
+ *  renderBarterSort (option nạp 1 lần; select nằm ngoài list render
+ *  lại nên không mất focus/selection). */
+function renderTrunkSort(side: 'trunk' | 'player'): void {
+  const sel = document.getElementById(side === 'trunk' ? 'trunk-sort-trunk' : 'trunk-sort-player') as HTMLSelectElement | null;
+  if (!sel) return; // HTML cũ lệch cache thì chỉ mất sort, không throw
+  if (sel.options.length === 0) {
+    sel.innerHTML = INV_SORTS.map((s) => `<option value="${s.id}">${s.label}</option>`).join('');
+    sel.addEventListener('change', () => { trunkSort[side] = sel.value as InvSortId; renderVehicleModal(); });
+  }
+  sel.value = trunkSort[side];
+}
+/** Chuyển đồ cốp xe theo số lượng đã chọn: cất vào cốp / lấy vào túi
+ *  (đúng luật nút Cất/Lấy cũ — `fit` kẹp theo chỗ trống của cốp /
+ *  trần túi nên số chọn vượt chỗ trống thì chỉ chuyển số vừa, hết
+ *  chỗ thì chặn + toast như cũ). Xong thì render lại modal + HUD. */
+function performTrunkTransfer(v: Vehicle3D, id: string, dir: 'store' | 'take', qty: number): void {
+  const cap = trunkCapacityKg(v.kind);
+  const used = trunkWeight(v.trunk, (x) => ITEMS[x]?.weight ?? 0.2);
+  const w = ITEMS[id]?.weight ?? 0.2;
+  const box = v.kind === 'bicycle' ? 'giỏ xe' : 'cốp xe';
+  if (dir === 'take') {
+    const st = v.trunk.find((t) => t.id === id);
+    if (!st) return;
+    const fit = Math.min(qty, st.qty, Math.floor((state.maxWeight - totalWeight() + 0.01) / w));
+    if (fit <= 0) { showToast('⚠️ Túi đã đầy — không lấy thêm được!'); return; }
+    if (trunkRemove(v.trunk, id, fit) && addItem(id, fit)) {
+      // feat-carparts: phụ tùng lấy từ cốp xe có độ bền 75% trong sổ.
+      if (isCarPartItem(id)) for (let i = 0; i < fit; i++) ledgerPush(carPartConds, id, CARPARTS3D.lootInstallCond);
+      playLootChime();
+      showToast(`📦 Lấy ${ITEMS[id].name} ×${fit} từ ${box}.`);
+      pruneTaintedDishes3D(cookingTainted, ownedDishQty);
+      renderVehicleModal(); syncHud(); saveGame(true);
+    }
+  } else {
+    const st = inv.stacks.find((s) => s.id === id);
+    if (!st) return;
+    const fit = Math.min(qty, st.qty, Math.floor((cap - used + 0.01) / w));
+    if (fit <= 0) { showToast(`⚠️ ${v.kind === 'bicycle' ? 'Giỏ xe' : 'Cốp'} đã đầy (${cap} kg) — không cất thêm được!`); return; }
+    if (trunkAdd(v.trunk, v.kind, id, fit, (x) => ITEMS[x]?.weight ?? 0.2) && removeItem(id, fit)) {
+      playLootChime();
+      showToast(`📦 Cất ${ITEMS[id].name} ×${fit} vào ${box}.`);
+      pruneTaintedDishes3D(cookingTainted, ownedDishQty);
+      renderVehicleModal(); syncHud(); saveGame(true);
+    }
+  }
+}
+
 function renderVehicleModal(): void {
   const v = activeVehicle;
   if (!v) return;
@@ -10797,56 +10923,64 @@ function renderVehicleModal(): void {
   const cap = trunkCapacityKg(v.kind);
   const used = trunkWeight(v.trunk, (id) => ITEMS[id]?.weight ?? 0.2);
   const body = document.getElementById('vehicle-body')!;
+  const trunkWrap = document.getElementById('vehicle-trunk-wrap')!;
   if (vehicleModalMode === 'trunk') {
     document.getElementById('vehicle-sub')!.textContent = `${v.kind === 'bicycle' ? 'Giỏ xe' : 'Cốp xe'}: ${used.toFixed(1)}/${cap} kg · ${vehicleCondText(v)}`;
-    const trunkRows = v.trunk.length === 0
-      ? `<div style="color:#8fa0b0;font-size:12.5px;padding:10px 0;">${v.kind === 'bicycle' ? 'Giỏ xe' : 'Cốp'} đang trống.</div>`
-      : v.trunk.map((st) => {
+    document.getElementById('vehicle-trunk-head')!.textContent = `📦 Trong ${v.kind === 'bicycle' ? 'giỏ xe' : 'cốp'} (${used.toFixed(1)}/${cap} kg)`;
+    // Chế độ chính (menu xe) dùng #vehicle-body; chế độ cốp dùng khối
+    // tĩnh #vehicle-trunk-wrap (input tìm kiếm nằm ngoài list render
+    // lại nên gõ không mất focus — cùng mẫu barter đợt 13).
+    body.innerHTML = '';
+    body.style.display = 'none';
+    trunkWrap.style.display = 'block';
+    // UI đợt 14 — tìm kiếm + sắp xếp 2 phía (cùng mẫu barter đợt 13):
+    // lọc bằng inv2Match rồi sort bằng compareInvStacks; filter trả
+    // mảng mới nên sort không động v.trunk / inv.stacks gốc; Thứ tự
+    // nhặt giữ nguyên thứ tự cốp / túi.
+    renderTrunkSort('trunk');
+    renderTrunkSort('player');
+    const trunkShown = v.trunk.filter((st) => ITEMS[st.id] && inv2Match(st.id, trunkFilter.trunk));
+    if (trunkSort.trunk !== 'added') trunkShown.sort((a, b) => compareInvStacks(a, b, trunkSort.trunk, ITEMS));
+    const invShown = inv.stacks.filter((st) => ITEMS[st.id] && inv2Match(st.id, trunkFilter.player));
+    if (trunkSort.player !== 'added') invShown.sort((a, b) => compareInvStacks(a, b, trunkSort.player, ITEMS));
+    const trunkList = document.getElementById('vehicle-trunk-list')!;
+    trunkList.innerHTML = trunkShown.length === 0
+      ? (trunkFilter.trunk.q.trim()
+        ? `<div style="color:#8fa0b0;font-size:12.5px;padding:10px 0;">Không món nào khớp “${trunkFilter.trunk.q.trim()}” — thử từ khác.</div>`
+        : `<div style="color:#8fa0b0;font-size:12.5px;padding:10px 0;">${v.kind === 'bicycle' ? 'Giỏ xe' : 'Cốp'} đang trống.</div>`)
+      : trunkShown.map((st) => {
           const d = ITEMS[st.id];
           return `<div class="inv-row" data-itemtip="${st.id}" data-tipqty="${st.qty}"><div><b>${d ? d.name : st.id} ×${st.qty}</b><small>${d ? d.desc : ''} · ${((d?.weight ?? 0.2) * st.qty).toFixed(1)} kg</small></div><button class="sm-btn ok" data-trunk-take="${st.id}">Lấy</button></div>`;
         }).join('');
-    const invRows = inv.stacks.length === 0
-      ? '<div style="color:#8fa0b0;font-size:12.5px;padding:10px 0;">Túi đang trống.</div>'
-      : inv.stacks.map((st) => {
+    const invList = document.getElementById('vehicle-inv-list')!;
+    invList.innerHTML = invShown.length === 0
+      ? (trunkFilter.player.q.trim()
+        ? `<div style="color:#8fa0b0;font-size:12.5px;padding:10px 0;">Không món nào khớp “${trunkFilter.player.q.trim()}” — thử từ khác.</div>`
+        : '<div style="color:#8fa0b0;font-size:12.5px;padding:10px 0;">Túi đang trống.</div>')
+      : invShown.map((st) => {
           const d = ITEMS[st.id];
           return `<div class="inv-row" data-itemtip="${st.id}" data-tipqty="${st.qty}"><div><b>${d.name} ×${st.qty}</b><small>${d.desc} · ${(d.weight * st.qty).toFixed(1)} kg</small></div><button class="sm-btn" data-trunk-store="${st.id}">Cất</button></div>`;
         }).join('');
-    body.innerHTML = `<div style="font-weight:700;margin:6px 0 2px;">📦 Trong ${v.kind === 'bicycle' ? 'giỏ xe' : 'cốp'} (${used.toFixed(1)}/${cap} kg)</div>${trunkRows}
-      <div style="font-weight:700;margin:12px 0 2px;">🎒 Túi của bạn — bấm Cất để bỏ vào cốp</div>${invRows}
-      <div style="text-align:right;margin-top:12px;"><button class="sm-btn" data-vehicle-back>← Quay lại menu xe</button></div>`;
-    body.querySelectorAll('button[data-trunk-take]').forEach((b) => b.addEventListener('click', () => {
+    trunkList.querySelectorAll('button[data-trunk-take]').forEach((b) => b.addEventListener('click', (e) => {
       const id = b.getAttribute('data-trunk-take')!;
       const st = v.trunk.find((t) => t.id === id);
       if (!st) return;
-      const w = ITEMS[id]?.weight ?? 0.2;
-      const fit = Math.min(st.qty, Math.floor((state.maxWeight - totalWeight() + 0.01) / w));
-      if (fit <= 0) { showToast('⚠️ Túi đã đầy — không lấy thêm được!'); return; }
-      if (trunkRemove(v.trunk, id, fit) && addItem(id, fit)) {
-        // feat-carparts: phụ tùng lấy từ cốp xe có độ bền 75% trong sổ.
-        if (isCarPartItem(id)) for (let i = 0; i < fit; i++) ledgerPush(carPartConds, id, CARPARTS3D.lootInstallCond);
-        playLootChime();
-        showToast(`📦 Lấy ${ITEMS[id].name} ×${fit} từ ${v.kind === 'bicycle' ? 'giỏ xe' : 'cốp xe'}.`);
-        pruneTaintedDishes3D(cookingTainted, ownedDishQty);
-        renderVehicleModal(); syncHud(); saveGame(true);
-      }
+      // UI đợt 14 — stack >= 2 thì hỏi số lượng (tái dùng popup
+      // dragqty), stack 1 cái thì lấy luôn như cũ.
+      if (dragNeedsQtyChoice(st.qty)) openTrunkQtyPopup(id, ITEMS[id]?.name ?? id, st.qty, 'take', (e as MouseEvent).clientX, (e as MouseEvent).clientY);
+      else performTrunkTransfer(v, id, 'take', st.qty);
     }));
-    body.querySelectorAll('button[data-trunk-store]').forEach((b) => b.addEventListener('click', () => {
+    invList.querySelectorAll('button[data-trunk-store]').forEach((b) => b.addEventListener('click', (e) => {
       const id = b.getAttribute('data-trunk-store')!;
       const st = inv.stacks.find((s) => s.id === id);
       if (!st) return;
-      const w = ITEMS[id]?.weight ?? 0.2;
-      const fit = Math.min(st.qty, Math.floor((cap - used + 0.01) / w));
-      if (fit <= 0) { showToast(`⚠️ ${v.kind === 'bicycle' ? 'Giỏ xe' : 'Cốp'} đã đầy (${cap} kg) — không cất thêm được!`); return; }
-      if (trunkAdd(v.trunk, v.kind, id, fit, (x) => ITEMS[x]?.weight ?? 0.2) && removeItem(id, fit)) {
-        playLootChime();
-        showToast(`📦 Cất ${ITEMS[id].name} ×${fit} vào ${v.kind === 'bicycle' ? 'giỏ xe' : 'cốp xe'}.`);
-        pruneTaintedDishes3D(cookingTainted, ownedDishQty);
-        renderVehicleModal(); syncHud(); saveGame(true);
-      }
+      if (dragNeedsQtyChoice(st.qty)) openTrunkQtyPopup(id, ITEMS[id]?.name ?? id, st.qty, 'store', (e as MouseEvent).clientX, (e as MouseEvent).clientY);
+      else performTrunkTransfer(v, id, 'store', st.qty);
     }));
-    body.querySelector('[data-vehicle-back]')!.addEventListener('click', () => { vehicleModalMode = 'main'; renderVehicleModal(); });
     return;
   }
+  trunkWrap.style.display = 'none';
+  body.style.display = '';
   // Chế độ chính: tình trạng + sửa xe + hút xăng + cốp.
   // Xe đạp chỉ có khung + lốp, không động cơ / ắc-quy / xăng: menu
   // chỉ hiện 2 bộ phận đó + giỏ xe, không có thay ắc-quy / hút xăng.
@@ -12215,6 +12349,17 @@ dogSearchBag?.addEventListener('input', () => { dogFilter.bag.q = dogSearchBag.v
 let keybindSearchQ = '';
 const keybindSearchEl = document.getElementById('set-keybind-search') as HTMLInputElement | null;
 keybindSearchEl?.addEventListener('input', () => { keybindSearchQ = keybindSearchEl.value; renderKeybindRows(); });
+// UI đợt 14 — ô tìm kiếm 2 phía modal cốp xe (cùng mẫu trader/barter;
+// input nằm ngoài list render lại nên không mất focus; guard null
+// như #btn-marks: HTML cũ thiếu input thì chỉ mất tìm kiếm, không
+// throw lúc boot). Nút Quay lại menu xe cũng là nút tĩnh nên wire
+// 1 lần ở boot (không wire lại mỗi lần render như nút trong
+// innerHTML — tránh cộng dồn listener).
+const trunkSearchTrunk = document.getElementById('trunk-search-trunk') as HTMLInputElement | null;
+const trunkSearchPlayer = document.getElementById('trunk-search-player') as HTMLInputElement | null;
+trunkSearchTrunk?.addEventListener('input', () => { trunkFilter.trunk.q = trunkSearchTrunk.value; renderVehicleModal(); });
+trunkSearchPlayer?.addEventListener('input', () => { trunkFilter.player.q = trunkSearchPlayer.value; renderVehicleModal(); });
+document.getElementById('vehicle-back-btn')?.addEventListener('click', () => { vehicleModalMode = 'main'; renderVehicleModal(); });
 // UI đợt 4 — ô tìm kiếm modal Chế tạo [C] / Nấu ăn [K] (gõ là lọc
 // ngay, cùng mẫu 2-pane [I]; input nằm ngoài list render lại nên
 // không mất focus). Guard null như #btn-marks: HTML cũ (deploy lệch

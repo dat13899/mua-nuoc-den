@@ -164,6 +164,7 @@ export const AUTOTEST_NAMES = [
   'dogsearch',
   'trmeta',
   'keybindsearch',
+  'trunksearch',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -6028,6 +6029,187 @@ export class Autotest3D {
     h.closeAllModals();
     return atOk('modal chó tìm kiếm + sort đủ cả 2 phía; tìm túi/túi chó lọc đúng từng phía, sort Nặng nhất/Tên/Loại đúng thứ tự, sort chỉ đổi hiển thị (inv.stacks gốc giữ nguyên), nút Gửi vẫn chạy sau lọc/sort, đóng/mở lại vẫn giữ tìm kiếm + sort');
   }
+  /** UI đợt 14 — tìm kiếm + sort + chọn số lượng modal cốp xe kiểu
+   *  Zomboid: mỗi phía (trong cốp / túi của bạn) có ô tìm kiếm +
+   *  dropdown Sắp xếp riêng, tái dùng INV_SORTS + comparator của
+   *  loot đợt 10 và inv2Match — cùng mẫu trader đợt 12 / barter
+   *  đợt 13; Cất/Lấy stack >= 2 thì hỏi 1 / một nửa / tất cả qua
+   *  popup dragqty, stack 1 cái thì chuyển luôn như cũ. */
+  async autotestTrunksearch(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const fail = (msg: string): AutotestOutcome => { h.closeAllModals(); return atFail(msg); };
+    const trunkIds = (): string[] => [...document.querySelectorAll('#vehicle-trunk-list .inv-row')]
+      .map((r) => r.getAttribute('data-itemtip')!);
+    const invIds = (): string[] => [...document.querySelectorAll('#vehicle-inv-list .inv-row')]
+      .map((r) => r.getAttribute('data-itemtip')!);
+    const setSearch = async (id: string, v: string): Promise<void> => {
+      const el = document.getElementById(id) as HTMLInputElement;
+      el.value = v;
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      await this.autotestFrames(2);
+    };
+    const setSort = async (id: string, v: string): Promise<void> => {
+      const sel = document.getElementById(id) as HTMLSelectElement;
+      sel.value = v;
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+      await this.autotestFrames(2);
+    };
+    const openTrunk = async (): Promise<string | null> => {
+      this.h.tryInteractE();
+      await this.autotestFrames(2);
+      if (h.modalVehicle.style.display !== 'flex') return 'bấm E cạnh xe mà menu xe không mở';
+      const openBtn = document.querySelector('#modal-vehicle [data-open-trunk]') as HTMLButtonElement | null;
+      if (!openBtn) return 'menu xe thiếu nút Mở cốp';
+      openBtn.click();
+      await this.autotestFrames(2);
+      if (document.getElementById('vehicle-trunk-wrap')!.style.display !== 'block') return 'bấm Mở cốp mà chế độ cốp không mở';
+      return null;
+    };
+    // 0) Tới xe gần nhất không cần kích điện (xe cần chìa thì E chỉ
+    // kích điện, không mở menu) — cùng mẫu autotestEPriority.
+    let v = this.h.vehicleMgr.vehicles
+      .filter((vv) => !needsHotwire(vv))
+      .sort((a, b) => Math.hypot(a.x - this.sim.player.x, a.z - this.sim.player.z) - Math.hypot(b.x - this.sim.player.x, b.z - this.sim.player.z))[0];
+    if (!v) {
+      await this.autotestTeleport('hoang-cau', 16, -23, 'Đặng Tiến Đông');
+      v = this.h.vehicleMgr.vehicles.filter((vv) => !needsHotwire(vv))[0];
+    }
+    if (!v) return fail('không tìm được xe nào (không cần chìa) trong quận để test');
+    await this.autotestTeleport(this.h.state.zoneSlug, v.x + 1.5, v.z, 'xe');
+    await this.autotestFrames(2);
+    const openErr = await openTrunk();
+    if (openErr) return fail(openErr);
+    // Túi xác định (cùng bộ 6 món như phía trả của tradesearch + đạn
+    // 9mm ×10 để test chọn số lượng): đồ hộp 1, bia 3, phế liệu 2,
+    // mì 3, gạo 1, thuốc lá 4, đạn 10.
+    this.sim.inv.clear();
+    h.addItem('canned_food', 1); h.addItem('beer', 3); h.addItem('scrap', 2);
+    h.addItem('noodles', 3); h.addItem('rice', 1); h.addItem('cigarettes', 4);
+    h.addItem('ammo9', 10);
+    // Cốp xác định (cùng bộ 5 món như kho NPC bartersearch): katana
+    // 1, đạn 10, băng 3, ván 2, đồ hộp 5.
+    v.trunk = [
+      { id: 'katana', qty: 1 }, { id: 'ammo9', qty: 10 }, { id: 'bandage', qty: 3 },
+      { id: 'plank', qty: 2 }, { id: 'canned_food', qty: 5 },
+    ];
+    // Render lại sau khi đổi preset (mở modal trước khi set preset).
+    h.closeAllModals();
+    await this.autotestFrames(1);
+    const openErr2 = await openTrunk();
+    if (openErr2) return fail(openErr2);
+    // 1) Cả 2 phía có đủ ô tìm kiếm + dropdown 4 lựa chọn, mặc định Thứ tự nhặt.
+    for (const [sId, qId] of [['trunk-sort-trunk', 'trunk-search-trunk'], ['trunk-sort-player', 'trunk-search-player']] as const) {
+      const sel = document.getElementById(sId) as HTMLSelectElement | null;
+      if (!sel) return fail(`modal cốp thiếu dropdown #${sId}`);
+      if (!document.getElementById(qId)) return fail(`modal cốp thiếu ô tìm kiếm #${qId}`);
+      const opts = [...sel.options].map((o) => o.value).join(',');
+      if (opts !== 'added,name,weight,kind') return fail(`dropdown #${sId} sai lựa chọn: ${opts} (mong added,name,weight,kind)`);
+      if (sel.value !== 'added') return fail(`sort #${sId} mặc định phải là Thứ tự nhặt, đang là ${sel.value}`);
+    }
+    if (trunkIds().join(',') !== 'katana,ammo9,bandage,plank,canned_food') return fail(`thứ tự cốp mặc định sai: ${trunkIds().join(',')} (mong thứ tự preset cốp)`);
+    if (invIds().join(',') !== 'canned_food,beer,scrap,noodles,rice,cigarettes,ammo9') return fail(`thứ tự túi mặc định sai: ${invIds().join(',')} (mong thứ tự nhặt vào)`);
+    // 2) Tìm phía túi: gõ "đạn" chỉ còn đạn; phía cốp không đổi.
+    await setSearch('trunk-search-player', 'đạn');
+    if (invIds().join(',') !== 'ammo9') return fail(`tìm túi "đạn" mà còn ${invIds().join(',')} (mong chỉ đạn)`);
+    if (trunkIds().join(',') !== 'katana,ammo9,bandage,plank,canned_food') return fail(`tìm túi mà phía cốp cũng đổi: ${trunkIds().join(',')}`);
+    // Tìm không khớp: báo rõ, không hiện hàng nào.
+    await setSearch('trunk-search-player', 'zzz');
+    if (invIds().length !== 0) return fail(`tìm túi "zzz" mà vẫn còn ${invIds().join(',')}`);
+    if (!document.getElementById('vehicle-inv-list')!.textContent!.includes('Không món nào khớp')) return fail('tìm túi không khớp mà không có dòng báo rõ');
+    await setSearch('trunk-search-player', '');
+    if (invIds().join(',') !== 'canned_food,beer,scrap,noodles,rice,cigarettes,ammo9') return fail(`xóa tìm túi mà không về đủ túi: ${invIds().join(',')}`);
+    // 3) Sort túi Nặng nhất / Tên / Loại (thứ tự tính bằng đúng
+    // comparator compareInvStacks — cùng cách bartersearch đã kiểm).
+    await setSort('trunk-sort-player', 'weight');
+    if (invIds().join(',') !== 'beer,scrap,noodles,canned_food,rice,ammo9,cigarettes') return fail(`sort túi Nặng nhất sai: ${invIds().join(',')} (mong bia,phế liệu,mì,đồ hộp,gạo,đạn,thuốc lá)`);
+    // Sort chỉ đổi hiển thị: inv.stacks gốc giữ nguyên.
+    if (this.sim.inv.stacks.map((s) => s.id).join(',') !== 'canned_food,beer,scrap,noodles,rice,cigarettes,ammo9') return fail(`sort làm đổi cả inv.stacks gốc: ${this.sim.inv.stacks.map((s) => s.id).join(',')}`);
+    await setSort('trunk-sort-player', 'name');
+    if (invIds().join(',') !== 'rice,noodles,beer,scrap,ammo9,canned_food,cigarettes') return fail(`sort túi Tên sai: ${invIds().join(',')}`);
+    await setSort('trunk-sort-player', 'kind');
+    if (invIds().join(',') !== 'rice,noodles,canned_food,beer,ammo9,scrap,cigarettes') return fail(`sort túi Loại sai: ${invIds().join(',')} (mong đồ ăn rồi nước rồi đạn rồi vật liệu)`);
+    await setSort('trunk-sort-player', 'added');
+    if (invIds().join(',') !== 'canned_food,beer,scrap,noodles,rice,cigarettes,ammo9') return fail(`về Thứ tự nhặt sai: ${invIds().join(',')}`);
+    // 4) Tìm + sort phía cốp: gõ "katana" chỉ còn katana; sort Nặng
+    // nhất + Tên phía cốp.
+    await setSearch('trunk-search-trunk', 'katana');
+    if (trunkIds().join(',') !== 'katana') return fail(`tìm cốp "katana" mà còn ${trunkIds().join(',')} (mong chỉ katana)`);
+    if (invIds().join(',') !== 'canned_food,beer,scrap,noodles,rice,cigarettes,ammo9') return fail(`tìm cốp mà phía túi cũng đổi: ${invIds().join(',')}`);
+    await setSearch('trunk-search-trunk', '');
+    await setSort('trunk-sort-trunk', 'weight');
+    if (trunkIds().join(',') !== 'canned_food,plank,katana,bandage,ammo9') return fail(`sort cốp Nặng nhất sai: ${trunkIds().join(',')} (mong đồ hộp,ván,katana,băng,đạn)`);
+    await setSort('trunk-sort-trunk', 'name');
+    if (trunkIds().join(',') !== 'ammo9,katana,canned_food,bandage,plank') return fail(`sort cốp Tên sai: ${trunkIds().join(',')}`);
+    await setSort('trunk-sort-trunk', 'added');
+    // 5) Chọn số lượng khi Cất: cất đạn ×10, chọn Một nửa (5) thì
+    // đúng 5 vào cốp + 5 ở lại túi.
+    const storeBtn = document.querySelector('#vehicle-inv-list button[data-trunk-store="ammo9"]') as HTMLButtonElement | null;
+    if (!storeBtn) return fail('không thấy nút Cất đạn 9mm phía túi');
+    storeBtn.click();
+    await this.autotestFrames(2);
+    const qtyEl = document.getElementById('drag-qty')!;
+    if (qtyEl.style.display !== 'block') return fail('cất đạn ×10 mà popup chọn số lượng không mở');
+    if (!qtyEl.textContent!.includes('Cất vào cốp') || !qtyEl.textContent!.includes('×10')) return fail(`tiêu đề popup cất sai: "${qtyEl.textContent}" (mong Cất vào cốp + ×10)`);
+    const halfBtn = qtyEl.querySelector('button[data-qty-mode="half"]') as HTMLButtonElement | null;
+    if (!halfBtn || halfBtn.textContent !== 'Một nửa (5)') return fail(`popup cất thiếu nút Một nửa (5): ${halfBtn?.textContent ?? 'không có nút'}`);
+    halfBtn.click();
+    await this.autotestFrames(2);
+    if ((v.trunk.find((t) => t.id === 'ammo9')?.qty ?? 0) !== 15) return fail(`cất một nửa đạn mà cốp có ${v.trunk.find((t) => t.id === 'ammo9')?.qty ?? 0} (mong 15 = 10 cũ + 5 mới)`);
+    if (h.countItem('ammo9') !== 5) return fail(`cất một nửa đạn mà túi còn ${h.countItem('ammo9')} (mong 5)`);
+    if ((qtyEl.style.display as string) !== 'none') return fail('chọn xong số lượng mà popup không đóng');
+    // 6) Chọn số lượng khi Lấy: lấy đạn từ cốp, chọn 1 thì đúng 1
+    // ra túi, cốp còn 14.
+    const takeBtn = document.querySelector('#vehicle-trunk-list button[data-trunk-take="ammo9"]') as HTMLButtonElement | null;
+    if (!takeBtn) return fail('không thấy nút Lấy đạn 9mm phía cốp');
+    takeBtn.click();
+    await this.autotestFrames(2);
+    if (qtyEl.style.display !== 'block') return fail('lấy đạn ×15 mà popup chọn số lượng không mở');
+    if (!qtyEl.textContent!.includes('Lấy từ cốp')) return fail(`tiêu đề popup lấy sai: "${qtyEl.textContent}" (mong Lấy từ cốp)`);
+    const oneBtn = qtyEl.querySelector('button[data-qty-mode="one"]') as HTMLButtonElement | null;
+    if (!oneBtn) return fail('popup lấy thiếu nút 1');
+    oneBtn.click();
+    await this.autotestFrames(2);
+    if ((v.trunk.find((t) => t.id === 'ammo9')?.qty ?? 0) !== 14) return fail(`lấy 1 đạn mà cốp còn ${v.trunk.find((t) => t.id === 'ammo9')?.qty ?? 0} (mong 14)`);
+    if (h.countItem('ammo9') !== 6) return fail(`lấy 1 đạn mà túi có ${h.countItem('ammo9')} (mong 6)`);
+    // 7) Hủy: bấm Cất bia ×3 rồi Hủy thì không chuyển đồ nào.
+    const beerBtn = document.querySelector('#vehicle-inv-list button[data-trunk-store="beer"]') as HTMLButtonElement | null;
+    if (!beerBtn) return fail('không thấy nút Cất bia phía túi');
+    beerBtn.click();
+    await this.autotestFrames(2);
+    if (qtyEl.style.display !== 'block') return fail('cất bia ×3 mà popup chọn số lượng không mở');
+    const cancelBtn = qtyEl.querySelector('.dq-cancel') as HTMLButtonElement | null;
+    if (!cancelBtn) return fail('popup thiếu nút Hủy');
+    cancelBtn.click();
+    await this.autotestFrames(2);
+    if (h.countItem('beer') !== 3) return fail(`hủy cất bia mà túi còn ${h.countItem('beer')} (mong 3)`);
+    if (v.trunk.some((t) => t.id === 'beer')) return fail('hủy cất bia mà cốp đã có bia');
+    // 8) Stack 1 cái thì chuyển luôn, không hỏi: cất đồ hộp ×1.
+    const foodBtn = document.querySelector('#vehicle-inv-list button[data-trunk-store="canned_food"]') as HTMLButtonElement | null;
+    if (!foodBtn) return fail('không thấy nút Cất đồ hộp phía túi');
+    foodBtn.click();
+    await this.autotestFrames(2);
+    if ((qtyEl.style.display as string) !== 'none') return fail('cất đồ hộp ×1 mà popup lại mở (stack 1 cái phải chuyển luôn)');
+    if (h.countItem('canned_food') !== 0) return fail(`cất đồ hộp ×1 mà túi còn ${h.countItem('canned_food')} (mong 0)`);
+    if ((v.trunk.find((t) => t.id === 'canned_food')?.qty ?? 0) !== 6) return fail(`cất đồ hộp ×1 mà cốp có ${v.trunk.find((t) => t.id === 'canned_food')?.qty ?? 0} (mong 6 = 5 cũ + 1)`);
+    // 9) Nhớ theo phiên: đóng/mở lại modal vẫn giữ tìm kiếm + sort.
+    await setSearch('trunk-search-player', 'mì');
+    await setSort('trunk-sort-player', 'weight');
+    h.closeAllModals();
+    await this.autotestFrames(1);
+    const openErr3 = await openTrunk();
+    if (openErr3) return fail(openErr3);
+    if ((document.getElementById('trunk-search-player') as HTMLInputElement).value !== 'mì') return fail('đóng/mở lại mà mất từ tìm túi');
+    if ((document.getElementById('trunk-sort-player') as HTMLSelectElement).value !== 'weight') return fail('đóng/mở lại mà mất sort túi Nặng nhất');
+    if (invIds().join(',') !== 'noodles') return fail(`mở lại mà túi lọc sai: ${invIds().join(',')} (mong chỉ mì)`);
+    // Showcase kiểm mắt: về mặc định, giữ khung.
+    await setSearch('trunk-search-player', '');
+    await setSort('trunk-sort-player', 'added');
+    document.getElementById('modal-vehicle')!.dataset.showcase = 'trunksearch';
+    await this.autotestSleep(60000);
+    h.closeAllModals();
+    return atOk('modal cốp xe tìm kiếm + sort đủ cả 2 phía; tìm túi/cốp lọc đúng từng phía, sort Nặng nhất/Tên/Loại đúng thứ tự, sort chỉ đổi hiển thị (inv.stacks gốc giữ nguyên), Cất/Lấy hỏi số lượng đúng (Một nửa 5, lấy 1, Hủy không chuyển, stack 1 chuyển luôn), đóng/mở lại vẫn giữ tìm kiếm + sort');
+  }
+
   /** UI đợt 14 — hiện lại dòng meta gọn trên màn ngắn kiểu Zomboid:
    *  màn ngắn (cao ≤ 500px: landscape 844×390 + cửa sổ desktop lùn)
    *  KHÔNG ẩn hẳn .tr-meta nữa — chỉ hiện 2 dòng quan trọng nhất
@@ -8541,6 +8723,7 @@ export class Autotest3D {
     dogsearch: () => this.autotestDogsearch(),
     trmeta: () => this.autotestTrmeta(),
     keybindsearch: () => this.autotestKeybindsearch(),
+    trunksearch: () => this.autotestTrunksearch(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);

@@ -87,8 +87,8 @@ check('autotest: test kiểm xuất đúng file v5 ô đang chơi + pause vẫn 
   && autoSrc.includes('nhập từ pause vào ô trống đầu tiên, ô đang chơi không đổi')
   && autoSrc.includes('3 ô đầy thì từ chối + toast')
   && autoSrc.includes('file rác bị từ chối, không ô nào đổi'), '');
-check('wiring: check_autotest3d pin 88 test (pausesave là test thứ 78)',
-  checkAutotest.includes('length === 88') && checkAutotest.includes("'pausesave'"), '');
+check('wiring: check_autotest3d pin 89 test (pausesave là test thứ 78)',
+  checkAutotest.includes('length === 89') && checkAutotest.includes("'pausesave'"), '');
 
 // --- 5. Đăng ký check_all ---------------------------------------------------
 check('check_all: đăng ký check_pausesave3d sau check_dragqty3d',
