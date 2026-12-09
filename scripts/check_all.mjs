@@ -1390,5 +1390,16 @@ if (lootsort3d.status !== 0) {
   failed = true;
   console.log(`!! check_lootsort3d.mjs FAILED (exit ${lootsort3d.status})`);
 }
+// Floating +XP khi đánh nhau kiểu Zomboid (UI đợt 10): hạ zombie /
+// bắn trúng thì floating text `+14 XP Cận chiến` / `+16 XP Bắn súng`
+// bay lên + mờ sau 1,5s; nhiều lần hạ cùng kỹ năng trong 1 giây thì
+// gộp dồn thành 1 dòng hiện tổng (không qua toast để khỏi spam).
+// Fail-on-old: FAILS on master 767fb47 (no xpfb3d.ts).
+console.log('\n=== check_xpfb3d.mjs ===');
+const xpfb3d = spawnSync(process.execPath, ['scripts/check_xpfb3d.mjs'], { stdio: 'inherit' });
+if (xpfb3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_xpfb3d.mjs FAILED (exit ${xpfb3d.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

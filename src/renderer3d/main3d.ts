@@ -176,6 +176,8 @@ import {
 import { isLowHp, lowHpVignetteOpacity } from './lowhp3d';
 // UI đợt 9: overload — moodle Quá tải + phạt tốc độ khi mang nặng.
 import { overloadSev, overloadSpeedMult, OVERLOAD_BAD_RATIO, OVERLOAD_WARN_RATIO } from './overload3d';
+// UI đợt 10 — xpfb: floating +XP khi đánh nhau (gộp dồn, bay lên + mờ sau 1,5s).
+import { isXpFloatSkill, pushXpFloat, xpFloatFrame, xpFloatText, XPFB_LIFETIME_MS, type XpFloatSkill, type XpFloatState } from './xpfb3d';
 import {
   fatigueSev, hungerSev, knoxSev, MOODLE_SEV_LABEL, MOODLE_SEV_RANK,
   moodleCellHtml, poisonSev, thirstSev, wetSev,
@@ -680,6 +682,7 @@ const loadingEl = document.getElementById('loading')!;
 const hurtEl = document.getElementById('hurt-vignette')!;
 const promptEl = document.getElementById('interact-prompt')!;
 const toastWrap = document.getElementById('toast-wrap')!;
+const xpFloatsWrap = document.getElementById('xp-floats')!;
 
 const screenMenu = document.getElementById('screen-menu')!;
 const screenCreate = document.getElementById('screen-create')!;
@@ -1649,6 +1652,79 @@ function showToast(msg: string, level: ToastLevel = classifyToast(msg)): void {
     el.remove();
     toastEls = toastEls.filter((e) => e !== el);
   }, toastLifetimeMs(level));
+}
+
+// --- UI đợt 10 — xpfb: floating +XP combat ---------------------------------
+// Vị trí: neo theo tọa độ màn hình của nhân vật lúc XP tới (project
+// như chấm zombie trên map, cùng cơ chế projectDots), bay lên + mờ
+// sau 1,5s; không đè prompt [E] (đáy màn hình) hay hotbar. Gộp dồn:
+// nhiều lần hạ cùng kỹ năng trong 1 giây thì 1 dòng hiện tổng.
+const xpProjVec = new THREE.Vector3();
+let xpFloatStates: XpFloatState[] = [];
+const xpFloatEls = new Map<XpFloatState, HTMLElement>();
+
+/** Tọa độ màn hình (px) để neo 1 dòng floating: trên đầu nhân vật
+ *  56px, kẹp trong viewport để không chui dưới HUD trên/dưới. Nhân
+ *  vật ngoài frustum (không xảy ra khi camera follow) thì về giữa
+ *  màn hình. Dòng sau chồng lên trên dòng trước 26px. */
+function xpFloatPos(): { x: number; y: number } {
+  const w = window.innerWidth, h = window.innerHeight;
+  xpProjVec.set(player.x, 2.0, player.z).project(camera);
+  let x = w / 2, y = h / 2 - 60;
+  if (xpProjVec.z <= 1) {
+    x = (xpProjVec.x * 0.5 + 0.5) * w;
+    y = (-xpProjVec.y * 0.5 + 0.5) * h - 56;
+  }
+  x = Math.max(70, Math.min(w - 70, x));
+  y = Math.max(70, Math.min(h - 170, y)) - xpFloatEls.size * 26;
+  return { x, y: Math.max(44, y) };
+}
+
+/** Hiện (hoặc gộp vào dòng đang hiện của cùng kỹ năng) 1 lần nhận XP
+ *  combat. Label lấy đúng tên kỹ năng trong game (Cận chiến / Bắn
+ *  súng) để khớp panel [K]. */
+function showXpFloat(key: XpFloatSkill, amt: number): void {
+  const now = performance.now();
+  const { list, entry } = pushXpFloat(xpFloatStates, key, deep.skills[key].name, amt, now);
+  xpFloatStates = list;
+  // Dọn DOM của dòng đã hết lifetime (pushXpFloat đã cắt khỏi list).
+  for (const [st, el] of [...xpFloatEls]) {
+    if (!list.includes(st)) { el.remove(); xpFloatEls.delete(st); }
+  }
+  let el = xpFloatEls.get(entry);
+  if (!el) {
+    el = document.createElement('div');
+    el.className = 'xp-float' + (key === 'aiming' ? ' xp-float-aim' : '');
+    const pos = xpFloatPos();
+    el.style.left = `${pos.x}px`;
+    el.style.top = `${pos.y}px`;
+    xpFloatsWrap.appendChild(el);
+    xpFloatEls.set(entry, el);
+  }
+  el.textContent = xpFloatText(entry);
+  // Tính khung hình ngay (không chờ frame sau) để float hiện ngay
+  // trong cùng frame với cú đánh.
+  tickXpFloats(now);
+}
+
+/** Cập nhật opacity + độ bay lên của mọi dòng floating đang hiện,
+ *  theo tuổi wall-clock (gọi mỗi frame trong animate). Hết lifetime
+ *  thì xóa khỏi DOM — không dùng setTimeout hẹn xóa (dưới tải nặng
+ *  timer có thể trễ nhiều giây, frame sau vẫn dọn đúng lúc). */
+function tickXpFloats(now: number): void {
+  for (const st of [...xpFloatStates]) {
+    const el = xpFloatEls.get(st);
+    if (!el) continue;
+    const age = now - st.startedAt;
+    if (age >= XPFB_LIFETIME_MS) {
+      el.remove(); xpFloatEls.delete(st);
+      xpFloatStates = xpFloatStates.filter((s) => s !== st);
+      continue;
+    }
+    const f = xpFloatFrame(age);
+    el.style.opacity = String(f.opacity);
+    el.style.transform = `translate(-50%, ${f.risePx}px)`;
+  }
 }
 
 /** Absolute game-minutes (day * 1440 + minutes): monotonic across
@@ -6959,6 +7035,9 @@ function renderCraftModal(): void {
 function addXp(key: SkillKey, amt: number): void {
   const msg = grantSkillXp(deep, key, amt);
   if (msg) { playLootChime(); showToast(msg); }
+  // UI đợt 10 — xpfb: XP combat hiện floating text gần nhân vật
+  // (không qua toast để khỏi spam); các nguồn XP khác im lặng như cũ.
+  if (isXpFloatSkill(key)) showXpFloat(key, amt);
 }
 
 /** loop2-content: XP chế tạo — trait Khéo tay nhận gấp rưỡi. */
@@ -12128,6 +12207,9 @@ function animate(): void {
   aiFrameNo++;
   const dt = Math.min(0.05, clock.getDelta());
   const elapsed = clock.elapsedTime;
+  // UI đợt 10 — xpfb: float +XP bay lên + mờ theo tuổi (JS, gọi
+  // mỗi frame kể cả pause/menu để float hết hạn đúng lúc).
+  tickXpFloats(performance.now());
   if (cityResult) cityResult.waterUniforms.uTime.value = elapsed;
 
   // UI đợt 9 — nhạc nền + ambient: tick 2 lần/giây theo đồng hồ

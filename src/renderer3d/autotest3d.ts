@@ -144,6 +144,7 @@ export const AUTOTEST_NAMES = [
   'ambience',
   'dragdrop',
   'lootsort',
+  'xpfb',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -4806,6 +4807,90 @@ export class Autotest3D {
     this.h.closeAllModals();
     return atOk('modal loot sort đủ 4 lựa chọn; Nặng nhất/Tên/Loại/Thứ tự nhặt đúng thứ tự; sort chỉ đổi hiển thị (cache giữ nguyên); đổi tab lọc vẫn giữ sort; dùng chung sort với pane phải [I]');
   }
+  /** UI đợt 10 — xpfb: floating +XP khi đánh nhau. Katana chém trúng
+   *  → `+14 XP Cận chiến` gần nhân vật; chém trúng con thứ 2 trong
+   *  1 giây → gộp thành `+28 XP Cận chiến` (vẫn 1 dòng); quá 1,5s
+   *  thì biến mất khỏi DOM. Súng lục bắn trúng 2 phát → `+32 XP
+   *  Bắn súng`. Cuối test giữ khung 20s bằng cách chém liên tiếp mỗi
+   *  800ms để driver kiểm mắt kịp chụp float đang bay. */
+  async autotestXpfb(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const floats = (): HTMLElement[] => [...document.querySelectorAll('#xp-floats .xp-float')] as HTMLElement[];
+    const spawned: SimZombie[] = [];
+    const cleanup = (): void => {
+      for (const zb of spawned) {
+        const i = this.sim.zombies.indexOf(zb);
+        if (i >= 0) this.sim.zombies.splice(i, 1);
+      }
+      spawned.length = 0;
+      h.closeAllModals();
+    };
+    const fail = (msg: string): AutotestOutcome => { cleanup(); return atFail(msg); };
+    // Chờ vào chơi theo đồng hồ tường (như overload/charlook —
+    // loadZone dưới SwiftShader chậm + đói frame).
+    const t0 = performance.now();
+    while (h.gamePhase !== 'playing' && performance.now() - t0 < 60000) await this.autotestSleep(500);
+    if (h.gamePhase !== 'playing') return fail('không vào được màn chơi sau 60s');
+    const mkZb = (dx: number, dz: number): SimZombie => {
+      const zb: SimZombie = { x: this.sim.player.x + dx, z: this.sim.player.z + dz, vx: 0, vz: 0, hp: 300, maxHp: 300, speed: 3.0, kind: 'walker', scale: 1.0, alive: true, hitFlash: 0, atkCd: 0, phase: 0 };
+      this.sim.zombies.push(zb);
+      this.sim.zombieIndex.insert(this.sim.zombies.length - 1, zb.x, zb.z);
+      spawned.push(zb);
+      return zb;
+    };
+    // Đánh 1 đòn theo đúng đường combat thật (vũ khí trên tay, zombie
+    // trước mặt, yaw 0). Gọi đồng bộ liên tiếp để chắc chắn trong cửa
+    // sổ gộp 1 giây — không await frame giữa 2 đòn vì frame headless
+    // chậm có thể quá 1s, gộp sẽ trượt oan.
+    const strike = (): void => {
+      this.sim.player.yaw = 0;
+      h.playerGroup.rotation.y = 0;
+      h.state.atkCd = 0;
+      h.state.stamina = 100;
+      this.sim.combat.attack(false);
+    };
+    const px = (): number => this.sim.player.x;
+    const pz = (): number => this.sim.player.z;
+    // 1) Katana chém trúng zb1 → +14 XP Cận chiến, đúng 1 dòng.
+    h.setEquippedId('katana');
+    const zb1 = mkZb(0, 2.0);
+    const zb2 = mkZb(0, 10);
+    strike();
+    let f = floats();
+    if (f.length !== 1 || f[0].textContent !== '+14 XP Cận chiến') return fail(`chém 1: ${f.length} float / ${JSON.stringify(f[0]?.textContent)}, mong đợi 1 dòng '+14 XP Cận chiến'`);
+    // 2) Chém trúng zb2 ngay sau (zb1 dời ra ngoài tầm) → gộp +28, vẫn 1 dòng.
+    zb1.x = px(); zb1.z = pz() + 10;
+    zb2.x = px(); zb2.z = pz() + 2.0;
+    strike();
+    f = floats();
+    if (f.length !== 1 || f[0].textContent !== '+28 XP Cận chiến') return fail(`chém 2: ${f.length} float / ${JSON.stringify(f[0]?.textContent)}, mong đợi 1 dòng '+28 XP Cận chiến'`);
+    await this.autotestFrames(2);
+    // 3) Quá lifetime 1,5s thì float biến mất hẳn khỏi DOM (poll tới
+    // 10s: dưới tải nặng frame/timer có thể trễ nhiều giây).
+    const tExp = performance.now();
+    while (floats().length > 0 && performance.now() - tExp < 10000) await this.autotestSleep(200);
+    if (floats().length > 0) return fail('quá 10s mà float +28 vẫn còn trong DOM (lifetime 1,5s)');
+    cleanup();
+    // 4) Súng lục: 2 phát trúng cùng 1 zombie → +32 XP Bắn súng, 1 dòng.
+    h.setEquippedId('pistol');
+    mkZb(0, 2.5);
+    strike(); strike();
+    f = floats();
+    if (f.length !== 1 || f[0].textContent !== '+32 XP Bắn súng') return fail(`bắn 2 phát: ${f.length} float / ${JSON.stringify(f[0]?.textContent)}, mong đợi 1 dòng '+32 XP Bắn súng'`);
+    cleanup();
+    // 5) Giữ khung hình 20s để kiểm mắt: chém liên tiếp mỗi 800ms
+    // (< cửa sổ gộp 1s) nên float gộp luôn hiện trên màn hình.
+    h.setEquippedId('katana');
+    const zbH = mkZb(0, 2.0);
+    const tHold = performance.now();
+    while (performance.now() - tHold < 20000) {
+      zbH.hp = 300; zbH.x = px(); zbH.z = pz() + 2.0;
+      strike();
+      await this.autotestSleep(800);
+    }
+    cleanup();
+    return atOk('katana chém trúng +14 XP Cận chiến, chém con thứ 2 trong 1s gộp +28 (1 dòng), hết 1,5s biến mất; súng lục 2 phát +32 XP Bắn súng; giữ khung 20s chém liên tiếp để kiểm mắt');
+  }
   /** UI đợt 7 — đổi phím tắt kiểu Zomboid: bấm dòng phím trong Cài
    *  đặt rồi nhấn phím mới để gán; trùng phím thì hoán đổi 2 hành
    *  động; Esc hủy gán; khôi phục mặc định về đúng phím cũ; lưu
@@ -6831,6 +6916,7 @@ export class Autotest3D {
     ambience: () => this.autotestAmbience(),
     dragdrop: () => this.autotestDragdrop(),
     lootsort: () => this.autotestLootsort(),
+    xpfb: () => this.autotestXpfb(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);

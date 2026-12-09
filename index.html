@@ -425,6 +425,21 @@
     .toastlog-level { font-size: 11px; font-weight: 700; white-space: nowrap; }
     .toastlog-normal { color: #9eb0c0; }
     .toastlog-critical { color: #ff8a80; }
+    /* UI đợt 10 — xpfb: floating +XP khi đánh nhau (không dùng toast
+       để khỏi spam). Neo theo vị trí nhân vật trên màn hình lúc XP
+       tới; opacity + độ bay lên tính bằng JS mỗi frame (tickXpFloats
+       trong animate) vì đồng hồ CSS animation của Chromium headless
+       + SwiftShader bị đóng băng nên float CSS không hiện trên ảnh
+       kiểm mắt. z-index dưới prompt [E] (25) để không bao giờ che
+       prompt, trên canvas/HUD. Cận chiến vàng, Bắn súng xanh nhạt
+       để phân biệt 2 kỹ năng combat. */
+    #xp-floats { position: fixed; inset: 0; pointer-events: none; z-index: 24; overflow: hidden; }
+    .xp-float {
+      position: fixed; transform: translate(-50%, 0); white-space: nowrap;
+      font-size: 15px; font-weight: 800; color: #ffd75e; pointer-events: none; opacity: 0;
+      text-shadow: 0 1px 2px rgba(0,0,0,0.9), 0 0 8px rgba(0,0,0,0.6);
+    }
+    .xp-float-aim { color: #7ec8ff; }
 
     /* Side / Center Modals (Inventory, Loot Container, Health, Skills, Crafting) */
     .modal-backdrop {
@@ -888,6 +903,7 @@
   </div>
   <div id="toast-wrap"></div>
   <div id="interact-prompt"></div>
+  <div id="xp-floats"></div>
   <div id="loading">Đang tải bản đồ Hà Nội 2026 (3D WebGL)...</div>
 
   <!-- 1) MAIN MENU (exact 2D MenuScene flow) -->
