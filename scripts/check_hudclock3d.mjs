@@ -63,6 +63,8 @@ check('syncHud: vẫn hiện số ngày sinh tồn (Ngày ${state.day})',
   main3d.includes('Ngày ${state.day}'), '');
 check('syncHud: tuần Tết thêm nhãn 🧧 Tết qua seasonLabelForDay',
   main3d.includes('seasonLabelForDay(state.day)') && main3d.includes('gd.tet ?'), '');
+check('syncHud: tuần Tết gắn class .tet cho #hud-clock (dòng Tết 1 dòng trên desktop)',
+  main3d.includes("hudClock.classList.toggle('tet', gd.tet)"), '');
 check('syncHud: không còn format cũ "Ngày N · Tháng M · Mùa"',
   !main3d.includes('Tháng ${gd.month}'), 'old format left');
 check('main3d: import weekdayVi từ seasonal3d',
@@ -71,14 +73,25 @@ check('main3d: import weekdayVi từ seasonal3d',
 // --- 3. HTML: placeholder + CSS --------------------------------------------
 check('index.html: placeholder đồng hồ đúng format mới (Thứ Năm, 1/1 · Ngày 1 | 09:00)',
   indexHtml.includes('Thứ Năm, 1/1 · Ngày 1 | 09:00'), '');
-check('index.html: #hud-clock cho xuống dòng (dòng dài nhất tuần Tết không tràn panel)',
+check('index.html: #hud-clock.tet thu nhỏ font (12.5px, không letter-spacing) cho dòng Tết 1 dòng',
+  /#hud-clock\.tet \{[^}]*font-size: 12\.5px/.test(indexHtml) && /#hud-clock\.tet \{[^}]*letter-spacing: 0/.test(indexHtml), '');
+check('index.html: #hud-clock vẫn white-space normal (mobile được 2 dòng)',
   /#hud-clock \{[^}]*white-space: normal/.test(indexHtml), '');
+check('index.html: #hud-env dài cắt ngắn có "…" thay vì wrap 2 dòng',
+  /\.hud-env-line \{[^}]*white-space: nowrap/.test(indexHtml)
+  && /\.hud-env-line \{[^}]*overflow: hidden/.test(indexHtml)
+  && /\.hud-env-line \{[^}]*text-overflow: ellipsis/.test(indexHtml), '');
 check('index.html và 3d.html vẫn giống hệt nhau', indexHtml === html3d, 'diverged');
 
 // --- 4. Autotest + wiring ----------------------------------------------------
 check('autotest: có test hudclock (NAMES + dispatch + method)',
   autoSrc.includes("'hudclock',") && autoSrc.includes('hudclock: () => this.autotestHudclock(),')
   && autoSrc.includes('async autotestHudclock()'), '');
+check('autotest hudclock: kiểm ngày 50 (dòng Tết dài nhất) vừa 1 dòng trên desktop',
+  autoSrc.includes('debugSetDay(50)') && autoSrc.includes("classList.contains('tet')")
+  && autoSrc.includes('dòng Tết dài nhất vẫn 2 dòng'), '');
+check('autotest hudclock: kiểm #hud-env dài cắt "…" 1 dòng (scrollWidth/scrollHeight)',
+  autoSrc.includes('scrollWidth') && autoSrc.includes('scrollHeight'), '');
 check('wiring: check_all đăng ký check_hudclock3d.mjs', checkAll.includes('check_hudclock3d.mjs'), 'not registered');
 check('wiring: check_autotest3d pin 42 test (hudclock là test thứ 41)',
   checkAutotest.includes('length === 42') && checkAutotest.includes("'hudclock'"), '');

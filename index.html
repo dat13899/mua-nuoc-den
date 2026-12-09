@@ -152,11 +152,12 @@
     #hud-tr { top: max(10px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right)); width: 288px; display: flex; flex-direction: column; gap: 8px; }
     .hud-clock-block { padding-bottom: 7px; border-bottom: 1px solid rgba(255, 255, 255, 0.1); }
     .hud-clock-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-    #hud-clock { font-size: 14px; font-weight: 800; color: #e6c87a; letter-spacing: 0.2px; white-space: normal; /* UI đợt 2 — đồng hồ có thứ + ngày/tháng: dòng dài nhất (tuần Tết) được xuống dòng thay vì tràn panel */ }
+    #hud-clock { font-size: 14px; font-weight: 800; color: #e6c87a; letter-spacing: 0.2px; white-space: normal; /* UI đợt 3 — đồng hồ Tết 1 dòng trên desktop: tuần Tết thêm class .tet (font 12.5px, không letter-spacing) nên dòng dài nhất vừa lòng panel 262px; mobile vẫn được 2 dòng nhờ white-space bình thường */ }
+    #hud-clock.tet { font-size: 12.5px; letter-spacing: 0; }
     .hud-weather-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-top: 3px; }
     #hud-save { font-size: 11px; color: #9aa39a; white-space: nowrap; }
     .hud-weather-line { flex: 1; min-width: 0; font-size: 12px; }
-    .hud-env-line { font-size: 11px; color: #a9b0a6; line-height: 1.5; }
+    .hud-env-line { font-size: 11px; color: #a9b0a6; line-height: 1.5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; /* UI đợt 3 — dòng env dài thì cắt ngắn có "…" thay vì wrap 2 dòng (chỉ hiển thị, nội dung logic không đổi) */ }
     .bar-row { margin-bottom: 4px; }
     .bar-lbl { color: #cfd2c8; }
     .bar-bg { background: rgba(255, 255, 255, 0.1); }

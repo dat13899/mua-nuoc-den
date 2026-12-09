@@ -8848,10 +8848,14 @@ function syncHud(): void {
   // 1/1 · Ngày 1 | 09:00"; tuần Tết thêm "· 🧧 Tết" (dòng thời tiết
   // dưới đã có "Mùa Nồm/Mưa/Lạnh" nên không lặp nhãn mùa thường).
   // UI đợt 2 — đồng hồ HUD chuẩn Zomboid: người chơi luôn biết thứ
-  // trong tuần và mình sống được bao lâu. Dòng dài nhất (tuần Tết)
-  // được phép xuống dòng nhờ #hud-clock white-space bình thường.
+  // trong tuần và mình sống được bao lâu.
+  // UI đợt 3 — dòng Tết 1 dòng trên desktop: tuần Tết gắn class .tet
+  // (font 12.5px, không letter-spacing) — dòng dài nhất (ngày 50,
+  // "Thứ Năm, 19/2 · Ngày 50 · 🧧 Tết | 09:01") đo được ~248px, vừa
+  // lòng panel 262px; mobile vẫn được 2 dòng (white-space bình thường).
   const gd = gameDateForDay(state.day);
   hudClock.textContent = `${weekdayVi(state.day)}, ${gd.dayOfMonth}/${gd.month} · Ngày ${state.day}${gd.tet ? ` · ${seasonLabelForDay(state.day)}` : ''} | ${hh}:${mm}`;
+  hudClock.classList.toggle('tet', gd.tet);
   // loop7-seasonal: toast Tết 1 lần khi sang ngày 45 (đầu tuần Tết)
   // / ngày 48 (Mùng 1). Đặt ở syncHud vì nó chạy mỗi khung hình
   // nên bắt được MỌI đường tăng ngày (đi bộ, ngủ, nấu, hái lượm,

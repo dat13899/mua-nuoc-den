@@ -2289,12 +2289,32 @@ export class Autotest3D {
     await this.autotestFrames(2);
     bad = check(48, ['Thứ Ba', '17/2', 'Ngày 48', '🧧 Tết']);
     if (bad) return atFail(bad);
-    // 4) Dòng dài nhất (tuần Tết) không tràn khỏi panel top-right.
+    // 3b) Ngày 50 — dòng Tết dài nhất ("Thứ Năm" là thứ dài nhất):
+    // UI đợt 3: tuần Tết gắn class .tet nên phải vừa 1 dòng trên desktop.
+    h.debug.debugSetDay(50);
+    await this.autotestFrames(2);
+    bad = check(50, ['Thứ Năm', '19/2', 'Ngày 50', '🧧 Tết']);
+    if (bad) return atFail(bad);
     const clockEl = document.getElementById('hud-clock')!;
+    if (!clockEl.classList.contains('tet')) return atFail('ngày Tết mà #hud-clock thiếu class .tet');
+    // 1 dòng ở 12.5px ≈ 15px cao; 2 dòng ≈ 30px — ngưỡng 26px tách rõ.
+    // Chỉ bắt 1 dòng trên desktop (innerWidth > 640): mobile 390px panel
+    // chỉ ~191px nên dòng Tết được phép 2 dòng như hiện tại.
+    const clockH = clockEl.getBoundingClientRect().height;
+    if (window.innerWidth > 640 && clockH > 26) return atFail(`dòng Tết dài nhất vẫn 2 dòng trên desktop (cao ${clockH.toFixed(0)}px, mong < 26px)`);
+    // 4) Dòng dài nhất (tuần Tết) không tràn khỏi panel top-right.
     const panel = document.getElementById('hud-tr')!;
     const cr = clockEl.getBoundingClientRect();
     const pr = panel.getBoundingClientRect();
     if (cr.right > pr.right + 1 || cr.left < pr.left - 1) return atFail(`dòng Tết tràn panel: clock [${cr.left.toFixed(0)}, ${cr.right.toFixed(0)}] vs panel [${pr.left.toFixed(0)}, ${pr.right.toFixed(0)}]`);
+    // 4b) UI đợt 3 — #hud-env dài thì cắt "…" 1 dòng: nhồi chuỗi dài rồi
+    // đo ngay trong cùng 1 task JS (syncHud chạy mỗi frame nên phải đo
+    // trước khi frame sau ghi đè lại textContent).
+    const envEl = document.getElementById('hud-env')!;
+    envEl.textContent = 'Ướt 99% · Thân nhiệt 34.0°C · Điện: CẮT · Nước: CẮT · 🥶 Lạnh cóng · 💪 Đau cơ · 🔥 Cháy nhà · 🌲 Cây cháy · 🌾 Giá phơi khô xong';
+    if (envEl.scrollHeight > envEl.clientHeight + 1) return atFail(`#hud-env dài mà vẫn wrap 2 dòng (scrollHeight ${envEl.scrollHeight} > clientHeight ${envEl.clientHeight})`);
+    if (envEl.scrollWidth <= envEl.clientWidth) return atFail('#hud-env không cắt ngắn chuỗi dài (scrollWidth <= clientWidth)');
+    h.syncHud();
     // 5) Giữ khung hình 20 giây để script kiểm mắt chụp dòng Tết.
     await this.autotestSleep(20000);
     // 6) Khôi phục ngày 1.
@@ -2302,7 +2322,7 @@ export class Autotest3D {
     await this.autotestFrames(2);
     bad = check(1, ['Thứ Năm', '1/1', 'Ngày 1']);
     if (bad) return atFail(`khôi phục ngày 1 thất bại: ${bad}`);
-    return atOk('đồng hồ: Thứ Năm 1/1 · Ngày 1; Thứ Sáu 2/1 · Ngày 2; Thứ Ba 17/2 · Ngày 48 · 🧧 Tết; dòng Tết không tràn panel');
+    return atOk('đồng hồ: Thứ Năm 1/1 · Ngày 1; Thứ Sáu 2/1 · Ngày 2; Thứ Ba 17/2 · Ngày 48 · 🧧 Tết; ngày 50 dòng Tết dài nhất 1 dòng; dòng Tết không tràn panel; #hud-env dài cắt "…" 1 dòng');
   }
   /** UI đợt 2 — dọn container khi lục hết bằng pane [I]: "Lấy tất cả"
    *  ở pane phải mà lấy hết được thì tủ được đánh dấu đã lục (xám)
