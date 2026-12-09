@@ -98,7 +98,7 @@ check('autotest: có test maplegend (NAMES + dispatch + method)',
   autoSrc.includes("'maplegend'") && autoSrc.includes('maplegend: () => this.autotestMaplegend()')
   && autoSrc.includes('async autotestMaplegend()'), '');
 check('wiring: check_autotest3d pin 43 test (maplegend là test thứ 43)',
-  checkAutotest.includes('length === 43') && checkAutotest.includes("'maplegend'"), '');
+  checkAutotest.includes('length === 44') && checkAutotest.includes("'maplegend'"), '');
 check('wiring: check_all đăng ký check_maplegend3d sau check_mapcenter3d',
   checkAll.indexOf('check_maplegend3d.mjs') > checkAll.indexOf('check_mapcenter3d.mjs')
   && checkAll.includes("console.log('\\n=== check_maplegend3d.mjs ===');"), '');

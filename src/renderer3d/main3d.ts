@@ -149,6 +149,13 @@ import {
   moodleCellHtml, poisonSev, thirstSev, wetSev,
   type MoodleSev,
 } from './moodles3d';
+// UI đợt 3 — menu chuột phải kiểu Zomboid (xem ctxmenu3d.ts): 1 div
+// #ctx-menu chung cho world + hàng túi/loot, kẹp trong viewport.
+import {
+  buildWorldCtxItems, clampCtxMenu, ctxMenuHtml, inspectItemText,
+  inspectWorldText, rowButtonToCtxItem,
+  type CtxMenuItem,
+} from './ctxmenu3d';
 import { Coop3DManager, initMobileTouch3D } from './mobileAndCoop3d';
 import { playBark, playCluck, playGunshot, playHitThud, playHurt, playLootChime, playMeleeSwing, playMeow } from './sfx3d';
 import { NOISE_RADIUS_3D, ZAI, ZombieAi3D, segmentCrossesBlocked, type AiEvent, type AiWorld } from './zombieAi3d';
@@ -645,6 +652,138 @@ document.addEventListener('click', (e) => {
   const t = e.target as HTMLElement;
   if (!moodlesEl.contains(t) && !moodleTipEl.contains(t)) hideMoodleTip();
 });
+
+// --- UI đợt 3 — menu chuột phải kiểu Zomboid ----------------------------
+// 1 div #ctx-menu duy nhất (con trực tiếp của body, như #moodle-tip),
+// dùng chung cho chuột phải trên world (canvas) + trên hàng đồ trong
+// modal [I] (2 pane) + modal loot [E]. Mọi mục menu gọi lại đúng
+// handler đang có — không viết lại logic hành động:
+//   world: mục chính = hành động [E] của target thắng resolve (cùng
+//     resolve với prompt nổi), mục "Nhìn" = toast tên + mô tả.
+//   hàng đồ: mỗi mục = click giả lên chính nút đó trong hàng (Dùng/
+//     Ăn/Mặc/Vá/Lấy/Cất/Vứt...), mục "Nhìn" = toast tên + mô tả món.
+// Đóng menu: bấm ra ngoài / bấm trái / Esc / chạy 1 mục / mở menu khác.
+const ctxMenuEl = document.getElementById('ctx-menu')!;
+type CtxMenuAction = CtxMenuItem & { run: () => void };
+let ctxMenuActions: CtxMenuAction[] = [];
+/** Timestamp lần mở menu bằng long-press (mobile) — click "lạc" sau
+ *  khi nhấc ngón (click rơi lên đúng mục menu vừa mở) bị chặn 400ms
+ *  để không chạy nhầm hành động. */
+let ctxLongPressAt = 0;
+function openCtxMenu(x: number, y: number, items: CtxMenuAction[]): void {
+  ctxMenuActions = items;
+  ctxMenuEl.innerHTML = ctxMenuHtml(items);
+  ctxMenuEl.style.display = 'block';
+  // Đo kích thước thật sau khi render rồi kẹp trong viewport.
+  const pos = clampCtxMenu(x, y, ctxMenuEl.offsetWidth, ctxMenuEl.offsetHeight, window.innerWidth, window.innerHeight);
+  ctxMenuEl.style.left = `${pos.left}px`;
+  ctxMenuEl.style.top = `${pos.top}px`;
+}
+function closeCtxMenu(): void {
+  ctxMenuEl.style.display = 'none';
+  ctxMenuActions = [];
+  ctxLongPressAt = 0;
+}
+function isCtxMenuOpen(): boolean { return ctxMenuEl.style.display === 'block'; }
+ctxMenuEl.addEventListener('click', (e) => {
+  const b = (e.target as HTMLElement).closest?.('.ctx-item') as HTMLButtonElement | null;
+  if (!b || b.disabled) return;
+  const act = ctxMenuActions.find((a) => a.id === b.getAttribute('data-ctx'));
+  if (!act) return;
+  closeCtxMenu();
+  act.run();
+});
+// Bấm ra ngoài (chuột trái/phải, chạm) thì đóng — bấm trong menu thì
+// để click handler của mục chạy.
+document.addEventListener('pointerdown', (e) => {
+  if (!isCtxMenuOpen()) return;
+  if (ctxMenuEl.contains(e.target as Node)) return;
+  closeCtxMenu();
+});
+// Click "lạc" sau long-press mobile: ngón nhấc lên sinh click đúng
+// chỗ menu vừa mở — chặn 400ms (chỉ click trong menu).
+document.addEventListener('click', (e) => {
+  if (ctxLongPressAt && Date.now() - ctxLongPressAt < 400 && ctxMenuEl.contains(e.target as Node)) {
+    e.preventDefault();
+    e.stopPropagation();
+  }
+}, true);
+
+/** Mở menu chuột phải cho 1 hàng đồ: mỗi nút trong hàng thành 1 mục
+ *  (đúng thứ tự nút trong hàng), thêm mục "Nhìn" cuối. Trả false khi
+ *  hàng không có món/nút nào (không mở menu). */
+function openRowCtxMenuAt(x: number, y: number, row: HTMLElement): boolean {
+  const list = row.closest('#inv-list, #inv2-loot-list, #loot-list');
+  const items: CtxMenuAction[] = [];
+  row.querySelectorAll('button').forEach((b) => {
+    const label = (b.textContent ?? '').trim();
+    if (!label || b.disabled) return;
+    const key = b.hasAttribute('data-use') ? 'use'
+      : b.hasAttribute('data-repair') ? 'repair'
+      : (b.hasAttribute('data-take') || b.hasAttribute('data-take2')) ? 'take'
+      : b.hasAttribute('data-store') ? 'store' : 'drop';
+    const it = rowButtonToCtxItem(key, label);
+    if (!it) return;
+    items.push({ ...it, run: () => (b as HTMLButtonElement).click() });
+  });
+  // Mục "Nhìn": tên × số lượng + mô tả món (từ ITEMS, không đoán).
+  const look = rowCtxInspect(row, list?.id ?? '');
+  if (look) items.push({ id: 'inspect', label: 'Nhìn', icon: '🔍', run: () => showToast(look) });
+  if (items.length === 0) return false;
+  openCtxMenu(x, y, items);
+  return true;
+}
+/** Text toast "Nhìn" cho 1 hàng đồ: pane trái [I] đọc theo data-row-id,
+ *  pane phải [I] + modal loot đọc theo data-row-idx trong cache tủ. */
+function rowCtxInspect(row: HTMLElement, listId: string): string | null {
+  if (listId === 'inv-list') {
+    const id = row.getAttribute('data-row-id');
+    const d = id ? ITEMS[id] : undefined;
+    if (!d) return null;
+    const qty = inv.stacks.find((st) => st.id === id)?.qty ?? 1;
+    return inspectItemText(d.name, qty, d.desc);
+  }
+  const idx = Number(row.getAttribute('data-row-idx') ?? row.querySelector('[data-take2], [data-take]')?.getAttribute('data-take2') ?? row.querySelector('[data-take]')?.getAttribute('data-take') ?? -1);
+  const key = listId === 'inv2-loot-list' ? invLootTarget?.key : activeLootTarget?.key;
+  const st = key ? containerLootCache.get(key)?.[idx] : undefined;
+  const d = st ? ITEMS[st.id] : undefined;
+  if (!d || !st) return null;
+  return inspectItemText(d.name, st.qty, d.desc);
+}
+// Long-press mobile (~500ms) trên hàng đồ = chuột phải: chỉ cho hàng
+// túi/loot (DOM, không đụng combat/pinch trên canvas — xem caveat).
+// Kéo > 10px hoặc nhấc ngón trước 500ms thì hủy (để cuộn danh sách).
+let ctxLongPressTimer = 0;
+let ctxLongPressX = 0;
+let ctxLongPressY = 0;
+for (const listId of ['inv-list', 'inv2-loot-list', 'loot-list']) {
+  const list = document.getElementById(listId)!;
+  list.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    const row = (e.target as HTMLElement).closest?.('.inv-row') as HTMLElement | null;
+    if (row) openRowCtxMenuAt(e.clientX, e.clientY, row);
+  });
+  list.addEventListener('touchstart', (e) => {
+    const t = e.touches[0];
+    const row = (e.target as HTMLElement).closest?.('.inv-row') as HTMLElement | null;
+    if (!row) return;
+    ctxLongPressX = t.clientX;
+    ctxLongPressY = t.clientY;
+    clearTimeout(ctxLongPressTimer);
+    ctxLongPressTimer = window.setTimeout(() => {
+      ctxLongPressAt = Date.now();
+      openRowCtxMenuAt(t.clientX, t.clientY, row);
+    }, 500);
+  }, { passive: true });
+  const disarmCtxLongPress = (e: TouchEvent): void => {
+    if (e.type === 'touchmove' && e.touches[0]
+      && Math.hypot(e.touches[0].clientX - ctxLongPressX, e.touches[0].clientY - ctxLongPressY) <= 10) return;
+    clearTimeout(ctxLongPressTimer);
+  };
+  list.addEventListener('touchmove', disarmCtxLongPress, { passive: true });
+  list.addEventListener('touchend', disarmCtxLongPress, { passive: true });
+  list.addEventListener('touchcancel', disarmCtxLongPress, { passive: true });
+}
 
 const barHp = document.getElementById('bar-hp')!;
 const barFood = document.getElementById('bar-food')!;
@@ -3667,6 +3806,9 @@ function closeAllModals(): void {
   // index.html master) — bỏ qua modal vắng, đừng throw giữa chừng.
   for (const m of ALL_MODALS) if (m) m.style.display = 'none';
   activeLootTarget = null;
+  // UI đợt 3 — menu chuột phải không phải modal nhưng mở modal thì
+  // menu phải đóng theo (vd mục [E] mở modal loot).
+  closeCtxMenu();
 }
 /** Hide the floating interaction prompt (#interact-prompt). The prompt
  *  is only refreshed inside animate()'s playing gate, so it freezes
@@ -9914,6 +10056,9 @@ window.addEventListener('keydown', (e) => {
   if (gamePhase !== 'playing') return;
   keys.add(e.code);
   if (e.code === 'Escape') {
+    // UI đợt 3 — Esc đóng menu chuột phải trước (lớp trên cùng), Esc
+    // nữa mới đóng modal / mở pause.
+    if (isCtxMenuOpen()) { closeCtxMenu(); return; }
     if (anyModalOpen()) closeAllModals();
     else toggleModal(modalPause);
     return;
@@ -9948,6 +10093,10 @@ window.addEventListener('keydown', (e) => {
 window.addEventListener('keyup', (e) => keys.delete(e.code));
 
 let dragBtn = -1, lastX = 0, lastY = 0;
+// UI đợt 3 — vị trí pointerdown chuột phải: kéo phải = xoay camera,
+// chỉ mở menu chuột phải khi bấm phải tại chỗ (di chuyển <= 6px,
+// cùng ngưỡng click đặt marker trên map).
+let ctxRightDownX = 0, ctxRightDownY = 0;
 // Đợt 6 — map marks: vị trí pointerdown để phân biệt click (đặt
 // marker) với kéo (lia camera) trên map [M].
 let mapDownX = 0, mapDownY = 0;
@@ -9974,9 +10123,29 @@ function pinchEndPointer(e: PointerEvent): void {
     dragBtn = -1;
   }
 }
-renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
+// UI đợt 3 — menu chuột phải kiểu Zomboid trên world: bấm phải tại
+// chỗ (không kéo xoay camera) thì resolve đúng target của prompt [E]
+// hiện tại; có target thì mở menu với mục chính = hành động [E] đó
+// (đúng label từ prompt) + mục "Nhìn"; không có target thì không mở
+// menu (và vẫn chặn menu mặc định của trình duyệt).
+renderer.domElement.addEventListener('contextmenu', (e) => {
+  e.preventDefault();
+  if (gamePhase !== 'playing' || anyModalOpen()) return;
+  if (pinchPointers.size >= 2) return;
+  if (Math.hypot(e.clientX - ctxRightDownX, e.clientY - ctxRightDownY) > 6) return;
+  const ctx = buildInteractCtx();
+  const r = resolveInteract(ctx);
+  if (!r) return;
+  const prompt = r.entry.prompt(r.target, ctx) ?? r.target.label ?? r.entry.id;
+  const items = buildWorldCtxItems(prompt);
+  openCtxMenu(e.clientX, e.clientY, [
+    { ...items[0], run: () => r.entry.act(r.target, ctx) },
+    { ...items[1], run: () => showToast(inspectWorldText(r.entry.id, r.target.label, prompt)) },
+  ]);
+});
 renderer.domElement.addEventListener('pointerdown', (e) => {
   if (gamePhase !== 'playing' || anyModalOpen()) return;
+  if (e.button === 2) { ctxRightDownX = e.clientX; ctxRightDownY = e.clientY; }
   // Ngón touch thứ 2 trở đi thì bắt đầu pinch — không tấn công, không
   // kéo; ngón đầu đã tấn công lúc chạm xuống là hành vi cũ (không delay).
   if (e.pointerType === 'touch') {

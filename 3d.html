@@ -122,6 +122,15 @@
     #moodle-tip .moodle-tip-sev.sev-warn { color: #f7d117; }
     #moodle-tip .moodle-tip-sev.sev-bad { color: #ff8a80; }
 
+    /* UI đợt 3 — context menu kiểu Zomboid: menu chuột phải chung cho
+       world + hàng túi/loot; nền tối, viền xám, bo 4px như theme HUD
+       đợt 1; z-index 70 (trên modal 45 + #moodle-tip 60). */
+    #ctx-menu { position: fixed; z-index: 70; display: none; min-width: 190px; max-width: 280px; background: rgba(10,10,10,0.94); border: 1px solid #6b6f66; border-radius: 4px; padding: 4px; box-shadow: 0 6px 20px rgba(0,0,0,0.6); }
+    .ctx-item { display: block; width: 100%; text-align: left; background: transparent; color: #cfd2c8; border: none; border-radius: 3px; padding: 7px 10px; font-size: 13px; cursor: pointer; }
+    .ctx-item:hover { background: rgba(201,168,106,0.25); color: #f0e6c8; }
+    .ctx-item:disabled { opacity: 0.45; cursor: default; }
+    .ctx-item:disabled:hover { background: transparent; color: #cfd2c8; }
+
     /* Bottom Action Bar (exact 2D panels: Túi, Sức khỏe, Kỹ năng, Chế tạo, Bản đồ, Lưu) */
     #hud-bot {
       position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%);
@@ -946,6 +955,12 @@
        position:fixed — tooltip bị dời theo panel + bóp hẹp (bug thấy
        khi kiểm mắt: left 830px render ra 1531px, rộng chỉ 53px). -->
   <div id="moodle-tip" role="tooltip"></div>
+
+  <!-- UI đợt 3 — #ctx-menu PHẢI là con trực tiếp của body (như
+       #moodle-tip): .panel có backdrop-filter nên panel thành
+       containing block cho position:fixed — menu trong panel sẽ bị
+       dời/bóp hẹp. -->
+  <div id="ctx-menu" role="menu"></div>
 
   <script type="module" src="/src/renderer3d/main3d.ts"></script>
 </body>

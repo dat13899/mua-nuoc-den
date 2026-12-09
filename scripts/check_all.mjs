@@ -1072,5 +1072,18 @@ if (pinch3d.status !== 0) {
   failed = true;
   console.log(`!! check_pinch3d.mjs FAILED (exit ${pinch3d.status})`);
 }
+// Menu chuột phải kiểu Zomboid (UI đợt 3): 1 div #ctx-menu chung cho
+// world + hàng túi/loot; mục chính world = hành động [E] của target
+// thắng resolve (đúng label từ prompt), thêm mục "Nhìn"; menu hàng đồ
+// = đúng nút của hàng đó (click giả nút cũ); mở tại vị trí chuột, kẹp
+// trong viewport, đóng khi bấm ra ngoài / Esc; long-press 500ms trên
+// hàng đồ (mobile). Chỉ đổi cách mở hành động, handler giữ nguyên.
+// Fail-on-old: FAILS on master f7c9e2b (no ctxmenu3d.ts).
+console.log('\n=== check_ctxmenu3d.mjs ===');
+const ctxmenu3d = spawnSync(process.execPath, ['scripts/check_ctxmenu3d.mjs'], { stdio: 'inherit' });
+if (ctxmenu3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_ctxmenu3d.mjs FAILED (exit ${ctxmenu3d.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);
