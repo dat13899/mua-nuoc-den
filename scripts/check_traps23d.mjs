@@ -421,7 +421,7 @@ check('check_all: đăng ký check_traps23d.mjs sau block chicken',
   checkAll.includes('check_traps23d.mjs'), 'not registered');
 check('README: ghi bẫy phòng thủ (hố gai + hàng rào điện) + số món/công thức mới',
   readme.toLowerCase().includes('hố gai') && readme.toLowerCase().includes('hàng rào điện')
-  && readme.includes('154 món') && readme.includes('38 công thức'), 'README missing');
-check('pins: content 154 món / 38 công thức; autotest 64 test; prompt/build [E] 40; save traps2; zombieindex 9 query',
-  checkContent.includes('154') && checkAutotest.includes('60') && checkPrompt.includes('40') && checkBuild.includes('40')  && checkSave.includes("'traps2'") && checkZombieIndex.includes('9'), 'stale pin');console.log(`\n${total - fail}/${total} checks passed`);
+  && readme.includes('157 món') && readme.includes('38 công thức'), 'README missing');
+check('pins: content 157 món / 38 công thức; autotest 64 test; prompt/build [E] 40; save traps2; zombieindex 9 query',
+  checkContent.includes('157') && checkAutotest.includes('60') && checkPrompt.includes('40') && checkBuild.includes('40')  && checkSave.includes("'traps2'") && checkZombieIndex.includes('9'), 'stale pin');console.log(`\n${total - fail}/${total} checks passed`);
 if (fail > 0) process.exit(1);

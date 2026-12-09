@@ -273,12 +273,15 @@ export const TRAITS: Trait[] = [
   { id: 'cowardly', name: 'Nhát gan', desc: 'Hoảng sợ nhanh hơn, sát thương giảm nhiều khi hoảng', cost: 4, kind: 'bad' },
   // GĐ60: Hemophobic is +5 in Zomboid B42 (B42.18 + B42.22 game
   // files — the GĐ7 value of +4 had no cited basis and is corrected
-  // here). Its panic-on-self-treatment half was already wired in GĐ7
-  // (+30 panic at every bandage/clean/suture site); the stress-
-  // when-bloody half is wired through blood.ts (GĐ60). B42 also makes
-  // it exclusive with Desensitized and forbids treating other
-  // players — this game has neither a Desensitized trait nor a
-  // treat-another-player action, so there is nothing to exclude.
+  // here). Đợt 15 (3D): cả hai nửa ĐÃ nối thật — tự chữa thương
+  // +30 panic (hemoSelfTreatmentSpike trong main3d, gọi ở nhánh
+  // băng bó/khử trùng của useInventoryItem + nút khử trùng [H]);
+  // bị thương mới +15 panic (đếm vết thương trước/sau mỗi frame
+  // trong animate). B42 cũng cấm chữa cho người khác — game này
+  // không có hành động đó, và không có trait Desensitized để loại
+  // trừ, nên không có gì thêm. (Chú thích cũ ở đây từng khẳng định
+  // GĐ7 đã nối +30 qua blood.ts — sai: 3D chưa từng có panic hay
+  // blood.ts cho tới đợt 15; đã sửa cho đúng sự thật.)
   { id: 'hemophobic', name: 'Sợ máu', desc: 'Hoảng sợ khi băng bó vết thương; căng thẳng khi dính máu (rửa sạch là hết)', cost: 5, kind: 'bad' },
   { id: 'clumsy', name: 'Vụng về', desc: 'Chế tạo / đóng ván chậm hơn 15%', cost: 4, kind: 'bad' },
   // GĐ15 bad (Thin Skinned is +8 in Zomboid, clamped to the +6 ceiling;

@@ -80,9 +80,9 @@ check('main3d: dòng trạng thái điểm có 2 trạng thái đủ/thiếu + s
   && main3d.includes('⚠️ Thiếu ${-pts} điểm — bỏ bớt đặc điểm tốt hoặc thêm đặc điểm xấu.'), '');
 check('main3d: không đổi logic — startNewCharacterRun vẫn chặn điểm âm bằng toast',
   main3d.includes("if (calcTraitPts() < 0) return showToast('⚠️ Điểm đặc điểm phải ≥ 0 mới bắt đầu được!');"), '');
-check('main3d: không đổi danh sách — vẫn 9 nghề + 12 trait',
+check('main3d: không đổi danh sách — vẫn 9 nghề + 13 trait',
   (main3d.match(/\{ id: '(unemployed|firefighter|police|doctor|mechanic|farmer|chef|nurse|electrician)'/g) || []).length === 9
-  && (main3d.match(/\{ id: '(strong|runner|lucky|hungry|thirsty|weak|brave|cowardly|fast_reader|outdoorsman|light_eater|handy)'/g) || []).length === 12, '');
+  && (main3d.match(/\{ id: '(strong|runner|lucky|hungry|thirsty|weak|brave|cowardly|fast_reader|outdoorsman|light_eater|handy|hemophobic)'/g) || []).length === 13, '');
 
 // --- 6. Đăng ký check_all --------------------------------------------------
 check('wiring: check_all đăng ký check_charcreate3d sau check_starter3d',

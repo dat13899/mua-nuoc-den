@@ -58,6 +58,7 @@ import type { InvpolishSaveHost } from './invpolish3d';
 import type { PlaytimeSaveHost } from './playtime3d';
 import type { AppearanceSaveHost } from './charlook3d';
 import type { OnboardSaveHost } from './onboard3d';
+import type { PanicSaveHost } from './panic3d';
 /** What every save fragment needs from the game world. Shared
  *  fields first; per-feature hosts are optional (a fragment reads
  *  only its own host — same rule as InteractCtx in S5/S6). */
@@ -123,6 +124,7 @@ export interface SaveCtx {
   playtime?: PlaytimeSaveHost;
   appearance?: AppearanceSaveHost;
   onboard?: OnboardSaveHost;
+  panic?: PanicSaveHost;
 }
 /** Core player state save host (main3d.ts) — state/deep/medical/
  *  inventory/position/floor. The fragment closes over main3d scope

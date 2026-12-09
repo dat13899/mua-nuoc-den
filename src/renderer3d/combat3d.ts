@@ -42,6 +42,7 @@ export interface CombatHost {
   getAtkCd(): number; setAtkCd(v: number): void;
   getStamina(): number; setStamina(v: number): void;
   getMeleeMult(): number;
+  getPanicAimMult(): number;
   getHp(): number; setHp(v: number): void;
   setBleeding(v: boolean): void;
   setHurtTimer(v: number): void;
@@ -205,13 +206,15 @@ export class Combat3D {
         h.spawnTracer(p.x + dx * 0.7, p.z + dz * 0.7, p.x + dx * hitDist, p.z + dz * hitDist);
         const aim = 1 + (h.aimingLevel() - 1) * 0.1;
         if (hitZb) {
-          this.damage(hitZb, Math.round((w.dmg ?? 40) * aim), dx * 0.7, dz * 0.7);
+          // Đợt 15 — panic: tay run, bắn yếu đi theo hoảng loạn.
+          this.damage(hitZb, Math.round((w.dmg ?? 40) * aim * h.getPanicAimMult()), dx * 0.7, dz * 0.7);
           h.addXp('aiming', 16); h.playHitThud();
         } else {
           // loop6-animals: a bullet that misses every zombie can
           // still hit an animal at the impact point (wall / max
           // range) — a kill leaves a carcass to butcher with [E].
-          const hunted = h.hitAnimalNear(p.x + dx * hitDist, p.z + dz * hitDist, 1.0, Math.round((w.dmg ?? 40) * aim), h.day());
+          // Đợt 15 — panic: đạn bắn thú cũng yếu đi như bắn zombie.
+          const hunted = h.hitAnimalNear(p.x + dx * hitDist, p.z + dz * hitDist, 1.0, Math.round((w.dmg ?? 40) * aim * h.getPanicAimMult()), h.day());
           if (hunted) { h.addXp('survival', 25); h.toast(`🎯 Bắn hạ ${h.animalName(hunted)}! Đứng gần xác bấm [E] để xẻ thịt.`); }
         }
       }

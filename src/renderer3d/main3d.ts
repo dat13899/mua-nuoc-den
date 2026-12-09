@@ -385,12 +385,21 @@ import {
   ALARM_HOUR_MAX as SLEEP_ALARM_MAX, ALARM_HOUR_MIN as SLEEP_ALARM_MIN,
 } from '../press';
 import {
-  freshSleepSave3D, registerSleepSave, resolveSleep3D, sleepRestoreFor3D,
+  freshSleepSave3D, nightmareChance3D, registerSleepSave, resolveSleep3D, sleepRestoreFor3D,
   SLEEP_BED_REACH_M, SLEEP_HOURS_3D, SLEEP_HOUSE_GATE_M, SLEEP_VEHICLE_GATE_M,
   SLEEP_VEHICLE_REACH_M, SLEEP_WOKEN_RADIUS_M, SLEEP_DRUNK_WINDOW_MIN,
   SLEEP_SORE_FATIGUE, SLEEP_SPOT3D,
   type SleepSave3D, type SleepSaveHost, type SleepSpot3D,
 } from './sleep3d';
+// Đợt 15 — hoảng loạn kiểu Zomboid (panic3d.ts): state 0–100, moodle
+// 4 mức, phạt cận chiến/bắn, thuốc chẹn beta, ác mộng theo panic thật.
+import {
+  clampPanic, freshPanicSave3D, PANIC3D, panicAfterAlcohol, panicAfterAntidepressant,
+  panicAfterBeta, panicAfterSelfTreatment, panicAfterSleep, panicAfterWounded,
+  panicAimMult, panicCritical, panicLevelNameVi, panicLevelOf, panicMeleeMult,
+  panicSev, panicTickPerMin, registerPanicSave,
+  type PanicSave3D, type PanicSaveHost,
+} from './panic3d';
 import {
   CARSLEEP3D, carSleepBlocker, hasCarBlanket3D, rollCarBangHour3D,
 } from './carsleep3d';
@@ -514,6 +523,13 @@ const ITEMS: Record<string, ItemDef> = {
   // đầu với cồn (chỉ bác sĩ/y tá có băng + kháng sinh sẵn).
   alcohol: { id: 'alcohol', name: '🧴 Bông cồn', weight: 0.1, kind: 'med', desc: 'Khử trùng vết thương — lành nhanh ×1,5' },
   antibiotic: { id: 'antibiotic', name: '💊 Thuốc kháng sinh', weight: 0.1, kind: 'med', desc: 'Chữa nhiễm trùng vết thương, làm chậm Knox 12h, chữa viêm phổi' },
+  // Đợt 15 — panic: 3 thuốc tâm thần từng chỉ có ở catalog 2D cũ
+  // (src/items.ts) nay có thật trong 3D — chẹn beta xả hoảng loạn,
+  // thuốc ngủ gây buồn ngủ, chống trầm cảm bớt căng thẳng (xem nhánh
+  // 'med' trong useInventoryItem + loot tủ thuốc ở loot3d.ts).
+  betablockers: { id: 'betablockers', name: '💊 Thuốc chẹn beta', weight: 0.2, kind: 'med', desc: 'Giảm hoảng loạn −20 ngay + xả dần 4 giờ (uống khi hoảng loạn)' },
+  sleeping_pills: { id: 'sleeping_pills', name: '💊 Thuốc ngủ', weight: 0.2, kind: 'med', desc: 'Gây buồn ngủ (+35 Mệt) — uống trước khi ngủ' },
+  antidepressants: { id: 'antidepressants', name: '💊 Thuốc chống trầm cảm', weight: 0.2, kind: 'med', desc: 'Bớt căng thẳng: hoảng loạn −10 (3D chưa có chỉ số Buồn bã như vanilla)' },
   plank: { id: 'plank', name: '🪵 Ván gỗ', weight: 1.0, kind: 'mat', desc: 'Đóng ván cửa [B] hoặc xây tường [C]' },
   scrap: { id: 'scrap', name: '🔩 Phế liệu', weight: 0.6, kind: 'mat', desc: 'Chế tạo máy phát điện & nâng cấp vũ khí' },
   // feat-carparts (đợt 5): phụ tùng xe thật — lục ở gara/xưởng
@@ -679,8 +695,13 @@ const TRAITS = [
   // loop2-content: +6 trait (6 -> 12). MỖI trait có hiệu ứng thật đo được
   // trong code (xem startNewCharacterRun / useInventoryItem / tick /
   // renderCraftModal / effSurvivalLevel) — không trait trang trí.
-  { id: 'brave', name: 'Dũng cảm', cost: -3, desc: 'Cận chiến +15% sát thương.' },
-  { id: 'cowardly', name: 'Nhát gan', cost: +3, desc: 'Cận chiến −15% sát thương (+3 điểm).' },
+  // Đợt 15: Brave/Cowardly nối thật vào hệ panic (tốc độ tăng + phạt
+  // sát thương khi hoảng — xem panic3d.ts); thêm Hemophobic (+5 điểm
+  // như B42, xem skills.ts GĐ60): tự chữa thương +30 panic, bị
+  // thương mới +15.
+  { id: 'brave', name: 'Dũng cảm', cost: -3, desc: 'Cận chiến +15% sát thương; hoảng sợ chậm hơn một nửa, phạt khi hoảng giảm một nửa.' },
+  { id: 'cowardly', name: 'Nhát gan', cost: +3, desc: 'Cận chiến −15% sát thương (+3 điểm); hoảng sợ nhanh gấp rưỡi, phạt khi hoảng tăng gấp rưỡi.' },
+  { id: 'hemophobic', name: 'Sợ máu', cost: +5, desc: 'Sợ máu: tự băng bó/khử trùng thì hoảng loạn +30, bị thương mới +15 (+5 điểm).' },
   { id: 'fast_reader', name: 'Đọc nhanh', cost: -2, desc: 'Đọc sách nhanh hơn: sách thường +200 XP thay vì +120; sách theo kỹ năng đọc 90 phút mỗi buổi thay vì 60.' },
   { id: 'outdoorsman', name: 'Dân dã', cost: -3, desc: 'Câu cá cắn câu nhanh hơn, thu hoạch +1, cây lớn nhanh hơn.' },
   { id: 'light_eater', name: 'Ăn ít', cost: -2, desc: 'Đói chậm hơn một phần ba.' },
@@ -2894,6 +2915,14 @@ let gameWon = false;
  *  thức nhớ lần trước (field save `sleep`, save cũ không có thì
  *  fresh — KHÔNG bump version). */
 let sleepSave: SleepSave3D = freshSleepSave3D();
+/** Đợt 15 — panic: hoảng loạn 0–100 + mốc thuốc chẹn beta hết tác
+ *  dụng (field save `panic`, save cũ không có thì 0 — KHÔNG bump
+ *  version). Tick theo phút game trong animate(). */
+let panicSave: PanicSave3D = freshPanicSave3D();
+/** Đợt 15 — Sợ máu: số vết thương lúc frame trước, để phát hiện
+ *  vết thương MỚI bị thêm vào trong frame (zombie cắn/cào) mà cộng
+ *  +15 panic cho trait hemophobic (xem tick ở animate). */
+let prevWoundCount = 0;
 /** loop7-siege: trạng thái đêm công thành đang diễn ra (field save
  *  `siege`, save cũ không có thì fresh — không đêm nào). */
 let siege: SiegeState3D = freshSiege3d();
@@ -3005,7 +3034,9 @@ const combatHost: CombatHost = {
   setAtkCd: (v) => { state.atkCd = v; },
   getStamina: () => state.stamina,
   setStamina: (v) => { state.stamina = v; },
-  getMeleeMult: () => state.meleeMult * meleeMultForStrength(deep.skills.strength.level),
+  getMeleeMult: () => state.meleeMult * meleeMultForStrength(deep.skills.strength.level) * panicMeleeMult(panicSave.panic, state.traits),
+  // Đợt 15 — panic: bắn súng yếu đi theo hoảng loạn (xem combat3d).
+  getPanicAimMult: () => panicAimMult(panicSave.panic, state.traits),
   getHp: () => state.hp,
   setHp: (v) => { state.hp = v; },
   setBleeding: (v) => { state.bleeding = v; },
@@ -5278,6 +5309,15 @@ function repairClothing(slot: ClothingSlot): void {
   renderInventoryModal(); syncHud(); saveGame(true);
 }
 
+/** Đợt 15 — Sợ máu (Hemophobic): tự chữa vết thương thì hoảng loạn
+ *  +30 (xem panicAfterSelfTreatment). Trả hậu tố toast ('' khi không
+ *  có trait — toast cũ không đổi một ký tự). */
+function hemoSelfTreatmentSpike(): string {
+  if (!state.traits.includes('hemophobic')) return '';
+  panicSave.panic = panicAfterSelfTreatment(panicSave.panic, true);
+  return ' 😱 Sợ máu: hoảng loạn +30!';
+}
+
 function useInventoryItem(id: string): void {
   const def = ITEMS[id];
   if (!def || countItem(id) <= 0) return;
@@ -5558,7 +5598,11 @@ function useInventoryItem(id: string): void {
       state.water = Math.min(100, state.water + 20);
       state.food = Math.min(100, state.food + 5);
       state.stamina = Math.max(0, state.stamina - 10);
-      showToast('🍺 Uống bia (+20 Khát, +5 Đói, −10 Thể lực)');
+      // Đợt 15 — panic: rượu bớt hoảng loạn −8 ngay (vanilla: alcohol
+      // giảm panic/stress).
+      const panicBeforeBeer = panicSave.panic;
+      panicSave.panic = panicAfterAlcohol(panicSave.panic);
+      showToast(`🍺 Uống bia (+20 Khát, +5 Đói, −10 Thể lực)${panicSave.panic < panicBeforeBeer ? ' — bớt hoảng loạn' : ''}`);
     } else {
       state.water = Math.min(100, state.water + 45);
       state.stamina = Math.min(staminaMax(), state.stamina + 25);
@@ -5578,7 +5622,7 @@ function useInventoryItem(id: string): void {
       state.hp = Math.min(state.maxHp, state.hp + heal);
       state.bleeding = isBleeding(med3d);
       addXp('medical', 25);
-      showToast(`🩹 Đã băng ${WOUND_NAME3D[w.type]} (${BODY_PART_NAME3D[w.part]}) — cầm máu (+${heal} Máu)`);
+      showToast(`🩹 Đã băng ${WOUND_NAME3D[w.type]} (${BODY_PART_NAME3D[w.part]}) — cầm máu (+${heal} Máu)${hemoSelfTreatmentSpike()}`);
     } else if (id === 'alcohol') {
       // UI đợt 6 — bấm "Dùng" bông cồn trong túi: khử trùng vết chưa
       // khử trùng nặng nhất (cắn > rách > trầy); không có vết nào
@@ -5587,7 +5631,7 @@ function useInventoryItem(id: string): void {
       if (!w) { showToast('Không có vết thương nào cần khử trùng — giữ bông cồn lại.'); renderInventoryModal(); syncHud(); return; }
       removeItem(id, 1);
       addXp('medical', 15);
-      showToast(`🧴 Đã khử trùng ${WOUND_NAME3D[w.type]} (${BODY_PART_NAME3D[w.part]}) — lành nhanh ×1,5`);
+      showToast(`🧴 Đã khử trùng ${WOUND_NAME3D[w.type]} (${BODY_PART_NAME3D[w.part]}) — lành nhanh ×1,5${hemoSelfTreatmentSpike()}`);
     } else if (id === 'painkillers') {
       // loop2-content: thuốc giảm đau — hồi máu + thể lực, không chữa
       // nhiễm trùng/Knox/ngộ độc (như vanilla: chỉ giảm đau).
@@ -5640,7 +5684,7 @@ function useInventoryItem(id: string): void {
       state.hp = Math.min(state.maxHp, state.hp + heal);
       state.bleeding = isBleeding(med3d);
       addXp('medical', HERBAL3D.bandageUseXp);
-      showToast(`🌿 Đã băng thảo dược ${WOUND_NAME3D[w.type]} (${BODY_PART_NAME3D[w.part]}) — cầm máu (+${heal} Máu)`);
+      showToast(`🌿 Đã băng thảo dược ${WOUND_NAME3D[w.type]} (${BODY_PART_NAME3D[w.part]}) — cầm máu (+${heal} Máu)${hemoSelfTreatmentSpike()}`);
     } else if (id === 'fever_tea') {
       // Đợt 6-herbal: trà hạ sốt — chữa KHỎI cảm lạnh (stage 'cold'
       // -> 'none'); viêm phổi không chữa được (cần kháng sinh), trà
@@ -5679,6 +5723,30 @@ function useInventoryItem(id: string): void {
       state.bleeding = isBleeding(med3d);
       addXp('medical', 50);
       showToast(deep.serum >= 3 ? '🏆 ĐỦ 3/3 HUYẾT THANH KNOX-26! Đã cứu Hà Nội 2026!' : `💉 Đã tiêm huyết thanh — khỏi nhiễm Knox! (+1 Huyết thanh ${deep.serum}/3)`);
+    } else if (id === 'betablockers') {
+      // Đợt 15 — panic: thuốc chẹn beta có tác dụng thật (trước đây
+      // chỉ có ở catalog 2D, 3D không có món này): giảm ngay −20 +
+      // xả thêm −6/phút trong 4 giờ game (xem panicTickPerMin).
+      removeItem(id, 1);
+      panicSave.panic = panicAfterBeta(panicSave.panic);
+      panicSave.betaUntilAbsMin = nowAbsMin() + PANIC3D.betaDurationMin;
+      addXp('medical', 15);
+      showToast('💊 Đã uống thuốc chẹn beta — hoảng loạn −20, xả dần trong 4 giờ');
+    } else if (id === 'sleeping_pills') {
+      // Đợt 15: thuốc ngủ vanilla gây buồn ngủ — +35 Mệt, nên đi ngủ
+      // ngay (không phải kháng sinh như nhánh else cũ nuốt nhầm).
+      removeItem(id, 1);
+      deep.fatigue = Math.min(100, deep.fatigue + 35);
+      addXp('medical', 15);
+      showToast('💊 Đã uống thuốc ngủ (+35 Mệt) — nên đi ngủ ngay');
+    } else if (id === 'antidepressants') {
+      // Đợt 15: chống trầm cảm vanilla xả Buồn bã — 3D chưa có chỉ
+      // số đó nên ánh xạ sang bớt căng thẳng (hoảng loạn −10), ghi
+      // rõ trong mô tả món; không nuốt thành kháng sinh như trước.
+      removeItem(id, 1);
+      panicSave.panic = panicAfterAntidepressant(panicSave.panic);
+      addXp('medical', 15);
+      showToast('💊 Đã uống thuốc chống trầm cảm — bớt căng thẳng (hoảng loạn −10)');
     } else {
       // Kháng sinh: liệu trình 12h — nhiễm trùng vết thương giảm
       // dần, Knox tiến triển chậm một nửa. KHÔNG chữa ngộ độc
@@ -6799,7 +6867,7 @@ function renderHealthModal(): void {
     if (countItem('alcohol') <= 0) return showToast('Hết bông cồn!');
     removeItem('alcohol', 1);
     const w = disinfectWound(med3d, Number(b.getAttribute('data-disinfect-wound')));
-    if (w) { addXp('medical', 15); showToast(`🧴 Đã khử trùng ${WOUND_NAME3D[w.type]} (${BODY_PART_NAME3D[w.part]}) — lành nhanh ×1,5`); }
+    if (w) { addXp('medical', 15); showToast(`🧴 Đã khử trùng ${WOUND_NAME3D[w.type]} (${BODY_PART_NAME3D[w.part]}) — lành nhanh ×1,5${hemoSelfTreatmentSpike()}`); }
     renderHealthModal(); syncHud();
   }));
   document.getElementById('hl-med')?.addEventListener('click', () => { useInventoryItem('antibiotic'); renderHealthModal(); });
@@ -7770,6 +7838,19 @@ function placeWokenZombieAtDoor(): void {
   lastDoorBangAtMs = Date.now();
 }
 
+/** Đợt 15 — panic: ngữ cảnh ác mộng lúc đi ngủ (sleep3d + autotest
+ *  `panic` dùng chung 1 nguồn, khỏi lệch nhau). */
+function nightmareCtxNow(): { knox: boolean; bleeding: boolean; infectedWound: boolean; fatigue: number; heardBangRecently: boolean; panic: number } {
+  return {
+    knox: med3d.knox !== null,
+    bleeding: isBleeding(med3d),
+    infectedWound: med3d.wounds.some(isWoundInfected),
+    fatigue: deep.fatigue,
+    heardBangRecently: Date.now() - lastDoorBangAtMs < 30000,
+    panic: panicSave.panic,
+  };
+}
+
 /** Mở modal chọn giờ ngủ. Gate cũ giữ nguyên: trong nhà thì
  *  zombie <12m không ngủ được; trong xe thì <8m không ngủ được.
  *  Đợt 6-carsleep: ngủ xe còn qua carSleepBlocker (xe máy/xe đạp,
@@ -7880,12 +7961,10 @@ function confirmSleep(): void {
     spot: found.spot,
     plannedHours: sleepModalHours,
     startAbsMin: startAbs,
-    fatigue: deep.fatigue,
+    // Đợt 15 — ác mộng dùng panic thật lúc đi ngủ (qua
+    // nightmareCtxNow, chung nguồn với autotest `panic`).
+    ...nightmareCtxNow(),
     drunk,
-    knox: med3d.knox !== null,
-    bleeding: isBleeding(med3d),
-    infectedWound: med3d.wounds.some(isWoundInfected),
-    heardBangRecently: Date.now() - lastDoorBangAtMs < 30000,
     zombiesNear,
     // Đợt 6-carsleep: zombie sát xe đập cửa (roll trước ở đây, giờ
     // thắng sẽ cắt giấc — xem carsleep3d.rollCarBangHour3D).
@@ -7924,9 +8003,9 @@ function confirmSleep(): void {
   }
   deep.fatigue = Math.max(0, deep.fatigue - r.fatigueRestore);
   state.hp = Math.min(state.maxHp, state.hp + r.hpRestore);
-  // 3D không có thanh panic: "hoảng sợ" sau ác mộng = thể lực chỉ
-  // còn 50 khi dậy (không chạy nhanh được một lúc); ngủ thường thì
-  // thể lực đầy như cũ.
+  // Đợt 15 — panic thật: ngủ xả hoảng loạn một nửa; "hoảng sợ" sau
+  // ác mộng vẫn là thể lực chỉ còn 50 khi dậy (giữ nguyên như cũ).
+  panicSave.panic = panicAfterSleep(panicSave.panic);
   state.stamina = r.nightmare ? 50 : 100;
   if (r.sore) deep.fatigue = Math.min(100, deep.fatigue + SLEEP_SORE_FATIGUE);
   if (r.woken) placeWokenZombieAtDoor();
@@ -10494,6 +10573,10 @@ const sleepSaveHost: SleepSaveHost = {
   state: () => sleepSave,
   setState: (s) => { sleepSave = s; },
 };
+const panicSaveHost: PanicSaveHost = {
+  state: () => panicSave,
+  setState: (s) => { panicSave = s; },
+};
 const siegeSaveHost: SiegeSaveHost = {
   state: () => siege,
   setState: (s) => { siege = s; },
@@ -10639,6 +10722,7 @@ function buildSaveCtx(fileSlug: string, restore: unknown): SaveCtx {
     playtime: playtimeSaveHost,
     appearance: appearanceSaveHost,
     onboard: onboardSaveHost,
+    panic: panicSaveHost,
   };}
 
 /** Core fragment — state/deep/med3d/inventory/vị trí/tầng. Fragment duy
@@ -10667,6 +10751,9 @@ function registerCoreSave(): void {
       deep.skills = { ...createDeepSurvival().skills, ...(deep.skills as object) };
       med3d = deserializeMedical3d(data.med3d, state.bleeding);
       state.bleeding = isBleeding(med3d);
+      // Đợt 15 — Sợ máu: đồng bộ đếm vết thương sau load, kẻo frame
+      // đầu sau khi load tưởng vết thương cũ là vết mới mà +15 panic.
+      prevWoundCount = med3d.wounds.length;
       lastKnoxStage = knoxStage(med3d);
       inv.replace(Array.isArray(data.inventory) ? (data.inventory as InvStack[]) : []);
       // loop9-hidecraft: túi load từ save gán thẳng (không qua addItem)
@@ -10740,6 +10827,7 @@ function registerAllSaveFragments(): void {
   registerPlaytimeSave();
   registerAppearanceSave();
   registerOnboardSave();
+  registerPanicSave();
 }
 registerAllSaveFragments();
 
@@ -11294,6 +11382,19 @@ function syncHud(): void {
   // nhấp nháy như knox-terminal); xếp bad trước nên không bị cắt
   // bởi cap 2 hàng của #moodles.
   if (isLowHp(state.hp)) pushMoodle('bad', 'low-hp', '💔', 'Máu thấp', `Máu chỉ còn ${Math.ceil(state.hp)}/100 — băng bó / ăn uống để hồi máu`, true);
+  // Đợt 15 — panic: moodle 4 mức (nhẹ/vừa vàng, nặng/cực độ đỏ +
+  // nhấp nháy ở cực độ); tooltip ghi rõ phạt sát thương đang chịu.
+  {
+    const psev = panicSev(panicSave.panic);
+    if (psev) {
+      const lvl = panicLevelOf(panicSave.panic);
+      const mMult = panicMeleeMult(panicSave.panic, state.traits);
+      const aMult = panicAimMult(panicSave.panic, state.traits);
+      pushMoodle(psev, 'panic', '😱', 'Hoảng loạn',
+        `${panicLevelNameVi(lvl)} (${Math.round(panicSave.panic)}/100) — cận chiến ×${mMult.toFixed(2)}, bắn ×${aMult.toFixed(2)}${panicSave.betaUntilAbsMin !== null && nowAbsMin() < panicSave.betaUntilAbsMin ? ' · thuốc chẹn beta đang xả' : ''}`,
+        panicCritical(panicSave.panic));
+    }
+  }
   if (med3d.wounds.some(isWoundInfected)) pushMoodle('bad', 'wound-infected', '🦠', 'Vết thương nhiễm trùng', 'Cần khử trùng / băng sạch kẻo nặng thêm');
   {
     const ks = knoxStage(med3d);
@@ -11883,6 +11984,10 @@ async function startNewCharacterRun(): Promise<void> {
   }
   med3d = freshMedical3d();
   lastKnoxStage = 'none';
+  // Đợt 15 — panic: nhân vật mới bình tĩnh (panic 0, không thuốc);
+  // đếm vết thương về 0 để Sợ máu không cộng nhầm ở frame đầu.
+  panicSave = freshPanicSave3D();
+  prevWoundCount = 0;
   // loop12-A3: nhân vật mới mặc trống (đồ cũ của nhân vật trước
   // không thừa hưởng sang — như radio/trader ở dưới).
   clothingWorn = freshClothing();
@@ -12962,7 +13067,29 @@ function animate(): void {
       // — chỉ nhân đồng hồ, dt render/zombie/vật lý giữ nguyên.
       state.gameMinutes += clockDt;
       if (state.gameMinutes >= 24 * 60) { state.gameMinutes -= 24 * 60; state.day++; showToast(`🌅 Ngày ${state.day} tại Hà Nội 2026`); }
+      // Đợt 15 — panic: tăng/giảm theo PHÚT GAME (clockDt) nên đóng
+      // băng time thì đứng yên, tua nhanh thì trôi nhanh như các hệ
+      // theo phút game khác; đếm zombie sống qua zombieIndex (chỉ
+      // chứa zombie sống — rebuild ở đầu animate).
+      const panicClose = zombieIndex.queryRadius(player.x, player.z, PANIC3D.closeRadiusM).length;
+      const panicMid = zombieIndex.queryRadius(player.x, player.z, PANIC3D.farRadiusM).length - panicClose;
+      const panicNear = zombieIndex.queryRadius(player.x, player.z, PANIC3D.safeRadiusM).length;
+      panicSave.panic = clampPanic(panicSave.panic + panicTickPerMin({
+        close: panicClose, mid: panicMid, near: panicNear, hp: state.hp,
+        night: timeMode === 'night',
+        betaActive: panicSave.betaUntilAbsMin !== null && nowAbsMin() < panicSave.betaUntilAbsMin,
+        brave: state.traits.includes('brave'), cowardly: state.traits.includes('cowardly'),
+      }) * clockDt);
     }
+    // Đợt 15 — Sợ máu: vết thương MỚI trong frame này thì +15 panic
+    // mỗi vết (so đếm trước/sau — lành vết không trừ). Ngoài khối
+    // freezeTime: zombie vẫn cắn được khi đồng hồ đóng băng.
+    if (med3d.wounds.length > prevWoundCount) {
+      const newWounds = med3d.wounds.length - prevWoundCount;
+      for (let i = 0; i < newWounds; i++) panicSave.panic = panicAfterWounded(panicSave.panic, state.traits.includes('hemophobic'));
+      if (state.traits.includes('hemophobic')) showToast('😱 Sợ máu: bị thương — hoảng loạn +15!');
+    }
+    prevWoundCount = med3d.wounds.length;
     const curHr = Math.floor(state.gameMinutes / 60);
     // loop12-lights: vũng nước đầy dần khi mưa (90 phút game), khô
     // dần sau khi tạnh (6 giờ game) — theo PHÚT GAME, đóng băng time
@@ -13873,6 +14000,13 @@ const autotestHost: AutotestHost = {
   get deep() { return deep; },
   /** Trạng thái cảm lạnh/sốt (đợt 6-herbal: autotest `herbal` kiểm trà hạ sốt). */
   cold: () => coldState,
+  /** Đợt 15 — panic (test hook): state hoảng loạn thật + hệ số sát
+   *  thương thật qua combat host (cận chiến gồm cả hệ sức mạnh nên
+   *  autotest so tỉ lệ, không so số tuyệt đối) + tỉ lệ ác mộng lúc
+   *  đi ngủ qua đúng ngữ cảnh sleep dùng (nightmareCtxNow). */
+  panic: () => panicSave,
+  panicMults: () => ({ melee: combatHost.getMeleeMult(), aim: combatHost.getPanicAimMult() }),
+  nightmareChance: () => nightmareChance3D(nightmareCtxNow()),
   get clothingWorn() { return clothingWorn; },
   get aiFrameNo() { return aiFrameNo; },
   get timeMode() { return timeMode; },

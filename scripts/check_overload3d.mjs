@@ -88,10 +88,10 @@ check('stealth3d: import overloadSpeedMult + moveSpeed3d nhận weightRatio tùy
   && stealthSrc.includes('weightRatio?: number'), '');
 
 // --- 3. Moodle overload đăng ký đủ -----------------------------------------
-check('MOODLE_IDS: có overload, đủ 24 id duy nhất',
-  m.MOODLE_IDS.includes('overload') && m.MOODLE_IDS.length === 24
-  && new Set(m.MOODLE_IDS).size === 24, String(m.MOODLE_IDS.length));
-check('moodles3d: comment đếm 24 id', moodSrc.includes('(24)'), '');
+check('MOODLE_IDS: có overload, đủ 25 id duy nhất',
+  m.MOODLE_IDS.includes('overload') && m.MOODLE_IDS.length === 25
+  && new Set(m.MOODLE_IDS).size === 25, String(m.MOODLE_IDS.length));
+check('moodles3d: comment đếm 25 id', moodSrc.includes('(25)'), '');
 check('main3d: pushMoodle overload qua overloadSev, icon 🏋️ (khác 🎒 bao da), 2 tên Nặng/Quá tải',
   main3d.includes("pushMoodle(osev, 'overload', '🏋️',") && main3d.includes("'overload', '🏋️'")
   && main3d.includes("osev === 'bad' ? 'Quá tải' : 'Nặng'") && main3d.includes('overloadSev(totalWeight(), state.maxWeight)'), '');
@@ -138,8 +138,8 @@ check('autotest: overload kiểm biên 0.9/1.0, tốc 7.02/5.85/11.7/9.75, chặ
   && autoSrc.slice(autoSrc.indexOf('async autotestOverload')).includes('5.85')
   && autoSrc.slice(autoSrc.indexOf('async autotestOverload')).includes("h.addItem('plank', 1)")
   && autoSrc.slice(autoSrc.indexOf('async autotestOverload')).includes('khôi phục xong'), '');
-check('wiring: check_autotest3d pin 88 test (overload là test thứ 67)',
-  checkAutotest.includes('length === 88') && checkAutotest.includes("'overload'"), '');
+check('wiring: check_autotest3d pin 89 test (overload là test thứ 67)',
+  checkAutotest.includes('length === 89') && checkAutotest.includes("'overload'"), '');
 check('wiring: check_all đăng ký check_overload3d.mjs', checkAll.includes('check_overload3d.mjs'), 'not registered');
 check('README: có mục moodle Quá tải', readme.includes('Quá tải') && readme.includes('check_overload3d.mjs'), 'README not updated');
 

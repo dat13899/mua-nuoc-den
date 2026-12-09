@@ -242,6 +242,12 @@ export function rollContainerLoot(
   // UI đợt 6 — bông cồn khử trùng trong tủ thuốc nhà dân (cùng tỉ lệ
   // thuốc tây thường: 10% × hệ số tủ thuốc).
   if (hit(0.1 * mMeds)) push('alcohol', 1);
+  // Đợt 15 — panic: thuốc tâm thần trong tủ thuốc nhà dân (chẹn beta
+  // là hàng nhà thuốc nên cùng tỉ lệ thuốc tây thường; thuốc ngủ /
+  // chống trầm cảm hiếm hơn một chút).
+  if (hit(0.08 * mMeds)) push('betablockers', 1);
+  if (hit(0.06 * mMeds)) push('sleeping_pills', 1);
+  if (hit(0.06 * mMeds)) push('antidepressants', 1);
   // Đợt 6-herbal: thuốc thảo dược trong tủ thuốc nhà dân (tỉ lệ
   // thấp hơn thuốc tây — đồ tự chế, không phải hàng nhà thuốc).
   if (hit(0.06 * mMeds)) push('herbal_painkiller', 1);
