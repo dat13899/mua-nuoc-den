@@ -69,7 +69,7 @@ import {
   CAMPFIRE3D, COOKING_ITEMS, COOK_RECIPES_3D,
   burnCampfire3D, campfireHoursLeft3D, campfireLowFuelDue3D, campfireNoiseDue3D,
   canCook3D, nearestLitCampfire3D, newCampfire3D, noteAcquired3D, noteTaintedDish3D,
-  pruneTaintedDishes3D, recipeNeedsText3D, registerCampfireInteracts, registerCookingSave, resolveVeg3D, spoilStage3D, spoilSuffix3D, spoiledEat3D, taintedDishEat3D,
+  pruneTaintedDishes3D, recipeNeedsText3D, registerCampfireInteracts, registerCookingSave, resolveVeg3D, SPOIL_DAYS_3D, SPOIL_STAGE_NAME, spoilStage3D, spoilSuffix3D, spoiledEat3D, taintedDishEat3D,
   worstIngredientStage3D, type Campfire3D, type CampfireInteractHost, type CookingSaveHost, type CookingSpoilMap, type SpoilStage,
   type TaintedDishMap3D } from './cooking3d';
 import { interactPrompt, resolveInteract, type InteractCtx } from './interact3d';
@@ -96,6 +96,9 @@ import { absoluteGameMinutes, addWound3d, antibioticsActive, bandageWound, banda
 // UI đợt 1 — health panel kiểu Zomboid: sơ đồ cơ thể + thanh trạng thái
 // (pure module, mẫu herbal3d.ts); logic chữa trị vẫn ở medical3d.ts.
 import { HEALTH_BODY_PARTS, healthBarDefs, knoxLine, PART_SEVERITY_CLASS, PART_SEVERITY_LABEL, partSeverity, worstSeverity, woundPartOf, woundPartUnknown, type HealthPartId } from './healthpanel3d';
+// UI đợt 3 — tooltip món đồ kiểu Zomboid: ráp HTML từ dữ liệu đã có
+// (pure module, mẫu moodles3d.ts); context sống lấy ở main3d.
+import { buildItemTipHtml, type ItemTipInput } from './itemtip3d';
 import { LivingWorld3D, registerBunkerInteracts, registerHelicopterHourly, registerWorldFlagsSave, type BunkerInteractHost, type HeliHourlyHost, type WorldFlagsSaveHost } from './world3d';
 import {
   ANIMALS3D, ANIMAL_NAME_3D, animalsForZone,
@@ -645,6 +648,151 @@ document.addEventListener('click', (e) => {
   const t = e.target as HTMLElement;
   if (!moodlesEl.contains(t) && !moodleTipEl.contains(t)) hideMoodleTip();
 });
+
+// UI đợt 3 — tooltip món đồ khi hover, kiểu Zomboid: 1 div #item-tip
+// chung (con trực tiếp của body như #moodle-tip — tránh
+// backdrop-filter của .panel làm lệch position:fixed). Hover (chuột)
+// theo con trỏ; tap (mobile) neo vào hàng. Delegation trên document
+// nên các modal rebuild innerHTML cũng không mất. Không đổi logic
+// game, không đổi layout hàng hiện tại — chỉ đọc dữ liệu đã có.
+const itemTipEl = document.getElementById('item-tip')!;
+let itemTipRow: HTMLElement | null = null;
+let itemTipPinned = false;
+let itemTipLastTouch = false;
+function hideItemTip(): void {
+  itemTipRow = null;
+  itemTipPinned = false;
+  itemTipEl.style.display = 'none';
+}
+/** Giờ nghe còn lại trên pin đang dùng + pin trong túi (1 pin = 12
+ *  giờ nghe) — dùng chung cho hàng radio trong túi và tooltip. */
+function radioHoursLeft(): number {
+  if (!radio.listening) return 0;
+  return Math.max(0, Math.ceil((RADIO3D.batteryMinutes - radio.listenedMin) / 60)
+    + (countItem('battery') - 1) * (RADIO3D.batteryMinutes / 60));
+}
+/** Gom context sống cho tooltip từ hàng đồ (data-itemtip/data-tipqty)
+ *  — vũ khí lấy dmg/tầm/đạn từ ItemDef, quần áo lấy độ bền từ đồ đang
+ *  mặc, sách lấy tiến độ đọc, món hỏng lấy giai đoạn + ngày hỏng,
+ *  radio lấy trạng thái nghe + giờ pin. */
+function itemTipContext(row: HTMLElement): ItemTipInput | null {
+  const id = row.dataset.itemtip;
+  if (!id) return null;
+  const d = ITEMS[id];
+  if (!d) return null;
+  const qty = Math.max(1, Number(row.dataset.tipqty ?? 1) || 1);
+  const input: ItemTipInput = { id, name: d.name, kind: d.kind, desc: d.desc, weight: d.weight, qty };
+  if (d.kind === 'weapon') {
+    input.weapon = { dmg: d.dmg, range: d.range, cd: d.cd, melee: d.melee, ammoName: d.ammoId ? ITEMS[d.ammoId]?.name : undefined, pellets: d.pellets };
+  }
+  if (isClothingId(id)) {
+    const def = CLOTHING3D[id];
+    const worn = clothingWorn[def.slot];
+    input.clothing = { slotLabel: CLOTHING_SLOT_NAME[def.slot], block: def.block, durabilityMax: def.durabilityMax, wornDurability: worn?.id === id ? worn.durability : undefined };
+  }
+  if (isSkillBookId(id)) {
+    const lbl = skillBookProgressLabel(skillBooksState, id);
+    if (lbl) input.bookLabel = lbl;
+  }
+  const stage = spoilStage3D(id, cookingSpoil[id], state.day);
+  if (stage !== 'fresh') {
+    const acquired = cookingSpoil[id] ?? state.day;
+    const days = SPOIL_DAYS_3D[id] ?? 0;
+    input.spoil = { stageLabel: SPOIL_STAGE_NAME[stage], turnedDay: acquired + days * (stage === 'stale' ? 1 : 2), severe: stage === 'rotten' };
+  }
+  if (id === 'radio') input.radio = { listening: radio.listening, hoursLeft: radioHoursLeft() };
+  return input;
+}
+function placeItemTip(left: number, top: number): void {
+  const w = itemTipEl.offsetWidth;
+  const h = itemTipEl.offsetHeight;
+  itemTipEl.style.left = `${Math.max(8, Math.min(left, window.innerWidth - w - 8))}px`;
+  itemTipEl.style.top = `${Math.max(8, Math.min(top, window.innerHeight - h - 8))}px`;
+}
+/** Hover: hiện tooltip theo con trỏ (lệch xuống-phải, không đủ chỗ
+ *  thì lật sang trái/trên). */
+function showItemTipAtCursor(row: HTMLElement, x: number, y: number): void {
+  const ctx = itemTipContext(row);
+  if (!ctx) return;
+  itemTipRow = row;
+  itemTipPinned = false;
+  itemTipEl.innerHTML = buildItemTipHtml(ctx);
+  itemTipEl.style.display = 'block';
+  const w = itemTipEl.offsetWidth;
+  const h = itemTipEl.offsetHeight;
+  const left = x + 16 + w > window.innerWidth - 8 ? x - w - 12 : x + 16;
+  const top = y + 16 + h > window.innerHeight - 8 ? y - h - 12 : y + 16;
+  placeItemTip(left, top);
+}
+/** Chỉ dời tooltip theo chuột (không ráp lại HTML) khi rê trong cùng
+ *  1 hàng. */
+function moveItemTipToCursor(x: number, y: number): void {
+  if (!itemTipRow || itemTipPinned) return;
+  const w = itemTipEl.offsetWidth;
+  const h = itemTipEl.offsetHeight;
+  const left = x + 16 + w > window.innerWidth - 8 ? x - w - 12 : x + 16;
+  const top = y + 16 + h > window.innerHeight - 8 ? y - h - 12 : y + 16;
+  placeItemTip(left, top);
+}
+/** Tap (mobile): neo tooltip vào hàng, chạm lại vào cùng hàng hoặc
+ *  ra ngoài thì ẩn. */
+function showItemTipAtRow(row: HTMLElement): void {
+  const ctx = itemTipContext(row);
+  if (!ctx) return;
+  itemTipRow = row;
+  itemTipPinned = true;
+  itemTipEl.innerHTML = buildItemTipHtml(ctx);
+  itemTipEl.style.display = 'block';
+  const r = row.getBoundingClientRect();
+  const w = itemTipEl.offsetWidth;
+  const h = itemTipEl.offsetHeight;
+  const left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8));
+  const top = r.bottom + 6 + h > window.innerHeight ? Math.max(8, r.top - h - 6) : r.bottom + 6;
+  placeItemTip(left, top);
+}
+document.addEventListener('pointermove', (e) => {
+  if (e.pointerType === 'mouse') itemTipLastTouch = false;
+});
+document.addEventListener('pointerdown', (e) => {
+  itemTipLastTouch = e.pointerType === 'touch';
+  const t = e.target as HTMLElement;
+  const row = t.closest?.('[data-itemtip]') as HTMLElement | null;
+  if (e.pointerType === 'touch') {
+    // Tap vào tên món (không phải nút) thì toggle tooltip; tap ra
+    // ngoài hàng/tooltip thì ẩn. Tap nút vẫn chạy hành động cũ.
+    if (row && !t.closest('button')) {
+      if (itemTipPinned && itemTipRow === row) { hideItemTip(); return; }
+      showItemTipAtRow(row);
+      return;
+    }
+    if (!itemTipEl.contains(t)) hideItemTip();
+    return;
+  }
+  // Chuột: bấm nút trong hàng (Lấy/Cất/Dùng...) thì list render lại
+  // — ẩn tooltip cũ kẻo nổi trên hàng đã đổi.
+  if (row && t.closest('button')) hideItemTip();
+});
+document.addEventListener('mouseover', (e) => {
+  if (itemTipLastTouch) return;
+  const row = (e.target as HTMLElement).closest?.('[data-itemtip]') as HTMLElement | null;
+  if (!row) { if (!itemTipPinned) hideItemTip(); return; }
+  if (itemTipRow === row) return;
+  showItemTipAtCursor(row, (e as MouseEvent).clientX, (e as MouseEvent).clientY);
+});
+document.addEventListener('mousemove', (e) => {
+  if (itemTipLastTouch) return;
+  moveItemTipToCursor((e as MouseEvent).clientX, (e as MouseEvent).clientY);
+});
+document.addEventListener('mouseout', (e) => {
+  if (itemTipLastTouch || itemTipPinned || !itemTipRow) return;
+  const row = (e.target as HTMLElement).closest?.('[data-itemtip]') as HTMLElement | null;
+  if (!row) return;
+  const rel = (e as MouseEvent).relatedTarget as HTMLElement | null;
+  if (rel && row.contains(rel)) return;
+  hideItemTip();
+});
+// List cuộn (hàng dời khỏi vị trí cũ) thì tooltip cũng ẩn theo.
+document.addEventListener('scroll', () => hideItemTip(), true);
 
 const barHp = document.getElementById('bar-hp')!;
 const barFood = document.getElementById('bar-food')!;
@@ -3635,6 +3783,9 @@ function closeAllModals(): void {
   // index.html master) — bỏ qua modal vắng, đừng throw giữa chừng.
   for (const m of ALL_MODALS) if (m) m.style.display = 'none';
   activeLootTarget = null;
+  // UI đợt 3 — tooltip món đồ là div nổi ngoài modal, đóng modal mà
+  // không ẩn thì tooltip trôi nổi trên màn hình.
+  hideItemTip();
 }
 /** Hide the floating interaction prompt (#interact-prompt). The prompt
  *  is only refreshed inside animate()'s playing gate, so it freezes
@@ -4203,13 +4354,10 @@ function playerRowHtml(st: InvStack): string {
     ? `<button class="sm-btn ok" data-repair="${CLOTHING3D[st.id].slot}">Vá (+35)</button>` : '';
   // loop4-radio-on: đang nghe thì hiện giờ pin còn lại trên viên
   // pin đang dùng + các pin còn trong túi (1 pin = 12 giờ nghe).
-  const listenH = st.id === 'radio' && radio.listening
-    ? Math.max(0, Math.ceil((RADIO3D.batteryMinutes - radio.listenedMin) / 60)
-        + (countItem('battery') - 1) * (RADIO3D.batteryMinutes / 60))
-    : 0;
+  const listenH = st.id === 'radio' ? radioHoursLeft() : 0;
   const bookLbl = isSkillBookId(st.id) ? skillBookProgressLabel(skillBooksState, st.id) : '';
   const spoil = spoilSuffix3D(st.id, cookingSpoil[st.id], state.day);
-  return `<div class="inv-row${spoil ? ' inv2-spoiled' : ''}" data-row-id="${st.id}">
+  return `<div class="inv-row${spoil ? ' inv2-spoiled' : ''}" data-row-id="${st.id}" data-itemtip="${st.id}" data-tipqty="${st.qty}">
       <div><b>${d.name} ×${st.qty}${eq ? ' <span style="color:#7ef2a6">[Đang cầm]</span>' : ''}${wornLbl}${st.id === 'radio' && radio.listening ? ' <span style="color:#7ef2a6">[ĐANG NGHE]</span>' : ''}${spoil ? ` <span style="color:#ffb86b">${spoil}</span>` : ''}${bookLbl ? ` <span style="color:#7ef2a6">[${bookLbl}]</span>` : ''}</b><small>${d.desc} · ${(d.weight * st.qty).toFixed(1)} kg${listenH > 0 ? ` · Nghe được thêm ~${listenH} giờ` : ''}</small></div>
       <div class="inv-acts">
         ${actLbl ? `<button class="sm-btn ok" data-use="${st.id}">${actLbl}</button>` : ''}
@@ -4290,7 +4438,7 @@ function renderInv2LootPane(): void {
   list.innerHTML = shown.map(({ st, idx }) => {
     const d = ITEMS[st.id];
     const spoil = spoilSuffix3D(st.id, cookingSpoil[st.id], state.day);
-    return `<div class="inv-row${spoil ? ' inv2-spoiled' : ''}" data-row-idx="${idx}">
+    return `<div class="inv-row${spoil ? ' inv2-spoiled' : ''}" data-row-idx="${idx}" data-itemtip="${st.id}" data-tipqty="${st.qty}">
       <div><b>${d.name} ×${st.qty}${spoil ? ` <span style="color:#ffb86b">${spoil}</span>` : ''}</b><small>${d.desc} · ${(d.weight * st.qty).toFixed(1)} kg</small></div>
       <div class="inv-acts"><button class="sm-btn ok" data-take2="${idx}">Lấy ▶</button></div>
     </div>`;
@@ -4549,7 +4697,7 @@ function renderLootModal(): void {
   }
   list.innerHTML = items.map((st, idx) => {
     const d = ITEMS[st.id];
-    return `<div class="inv-row"><div><b>${d.name} ×${st.qty}</b><small>${d.desc}</small></div><button class="sm-btn ok" data-take="${idx}">Lấy</button></div>`;
+    return `<div class="inv-row" data-itemtip="${st.id}" data-tipqty="${st.qty}"><div><b>${d.name} ×${st.qty}</b><small>${d.desc}</small></div><button class="sm-btn ok" data-take="${idx}">Lấy</button></div>`;
   }).join('');
   list.querySelectorAll('button[data-take]').forEach((b) => {
     b.addEventListener('click', () => {
@@ -4607,7 +4755,7 @@ function renderBarterModal(): void {
     const d = ITEMS[st.id];
     if (!d) return '';
     const picked = sel.get(st.id) ?? 0;
-    return `<div class="inv-row"><div><b>${d.name} ×${st.qty}</b><small>${d.desc} · Giá ${barterValueOf(st.id)}/cái · ${(d.weight * st.qty).toFixed(1)} kg</small></div>` +
+    return `<div class="inv-row" data-itemtip="${st.id}" data-tipqty="${st.qty}"><div><b>${d.name} ×${st.qty}</b><small>${d.desc} · Giá ${barterValueOf(st.id)}/cái · ${(d.weight * st.qty).toFixed(1)} kg</small></div>` +
       `<div class="inv-acts"><button class="sm-btn" data-barter-minus="${side}:${st.id}" ${picked <= 0 ? 'disabled' : ''}>−</button>` +
       `<span style="min-width:22px;text-align:center;color:#f7d37a;"><b>${picked}</b></span>` +
       `<button class="sm-btn ok" data-barter-plus="${side}:${st.id}" ${picked >= st.qty ? 'disabled' : ''}>+</button></div></div>`;
@@ -4934,7 +5082,7 @@ function renderTraderModal(): void {
     const note = s.id === 'knox_serum'
       ? (deep.serum >= 3 ? ' · Đã đủ 3/3' : ' · Đếm vào 3/3 cứu Hà Nội')
       : '';
-    return `<div class="inv-row"><div><b>${d.name} ×${s.qty}${soldOut ? ' <span style="color:#ff8a8a">— Hết hàng</span>' : ''}</b><small>${d.desc} · ${buyValueOf(s.id)} điểm/cái${note}</small></div>
+    return `<div class="inv-row" data-itemtip="${s.id}" data-tipqty="${s.qty}"><div><b>${d.name} ×${s.qty}${soldOut ? ' <span style="color:#ff8a8a">— Hết hàng</span>' : ''}</b><small>${d.desc} · ${buyValueOf(s.id)} điểm/cái${note}</small></div>
       <span style="display:flex;gap:4px;align-items:center;">
       <button class="sm-btn" data-trade-buy-dec="${s.id}" ${buyQty <= 0 ? 'disabled' : ''}>−</button>
       <b style="min-width:18px;text-align:center;">${buyQty}</b>
@@ -4946,7 +5094,7 @@ function renderTraderModal(): void {
     const owned = countItem(id);
     if (!d || owned <= 0) return '';
     const payQty = tradePay[id] ?? 0;
-    return `<div class="inv-row"><div><b>${d.name} ×${owned}</b><small>${d.desc} · ${traderValue(id)} điểm/cái</small></div>
+    return `<div class="inv-row" data-itemtip="${id}" data-tipqty="${owned}"><div><b>${d.name} ×${owned}</b><small>${d.desc} · ${traderValue(id)} điểm/cái</small></div>
       <span style="display:flex;gap:4px;align-items:center;">
       <button class="sm-btn" data-trade-pay-dec="${id}" ${payQty <= 0 ? 'disabled' : ''}>−</button>
       <b style="min-width:18px;text-align:center;">${payQty}</b>
@@ -8531,13 +8679,13 @@ function renderVehicleModal(): void {
       ? `<div style="color:#8fa0b0;font-size:12.5px;padding:10px 0;">${v.kind === 'bicycle' ? 'Giỏ xe' : 'Cốp'} đang trống.</div>`
       : v.trunk.map((st) => {
           const d = ITEMS[st.id];
-          return `<div class="inv-row"><div><b>${d ? d.name : st.id} ×${st.qty}</b><small>${d ? d.desc : ''} · ${((d?.weight ?? 0.2) * st.qty).toFixed(1)} kg</small></div><button class="sm-btn ok" data-trunk-take="${st.id}">Lấy</button></div>`;
+          return `<div class="inv-row" data-itemtip="${st.id}" data-tipqty="${st.qty}"><div><b>${d ? d.name : st.id} ×${st.qty}</b><small>${d ? d.desc : ''} · ${((d?.weight ?? 0.2) * st.qty).toFixed(1)} kg</small></div><button class="sm-btn ok" data-trunk-take="${st.id}">Lấy</button></div>`;
         }).join('');
     const invRows = inv.stacks.length === 0
       ? '<div style="color:#8fa0b0;font-size:12.5px;padding:10px 0;">Túi đang trống.</div>'
       : inv.stacks.map((st) => {
           const d = ITEMS[st.id];
-          return `<div class="inv-row"><div><b>${d.name} ×${st.qty}</b><small>${d.desc} · ${(d.weight * st.qty).toFixed(1)} kg</small></div><button class="sm-btn" data-trunk-store="${st.id}">Cất</button></div>`;
+          return `<div class="inv-row" data-itemtip="${st.id}" data-tipqty="${st.qty}"><div><b>${d.name} ×${st.qty}</b><small>${d.desc} · ${(d.weight * st.qty).toFixed(1)} kg</small></div><button class="sm-btn" data-trunk-store="${st.id}">Cất</button></div>`;
         }).join('');
     body.innerHTML = `<div style="font-weight:700;margin:6px 0 2px;">📦 Trong ${v.kind === 'bicycle' ? 'giỏ xe' : 'cốp'} (${used.toFixed(1)}/${cap} kg)</div>${trunkRows}
       <div style="font-weight:700;margin:12px 0 2px;">🎒 Túi của bạn — bấm Cất để bỏ vào cốp</div>${invRows}

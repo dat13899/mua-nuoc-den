@@ -647,6 +647,18 @@ if (inv2cleanup3d.status !== 0) {
   failed = true;
   console.log(`!! check_inv2cleanup3d.mjs FAILED (exit ${inv2cleanup3d.status})`);
 }
+// UI đợt 3 — tooltip món đồ kiểu Zomboid: hover hàng trong modal [I]
+// 2-pane, modal loot [E], modal xe, modal trader/barter thì hiện
+// #item-tip đủ thông tin (vũ khí dmg/tầm/đạn, quần áo độ bền, sách
+// tiến độ, món hỏng ngày hỏng, radio giờ pin); theo chuột hoặc neo
+// vào hàng khi tap mobile, kẹp trong viewport.
+// Fail-on-old: FAILS on master f7c9e2b (no itemtip3d.ts).
+console.log('\n=== check_itemtip3d.mjs ===');
+const itemtip3d = spawnSync(process.execPath, ['scripts/check_itemtip3d.mjs'], { stdio: 'inherit' });
+if (itemtip3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_itemtip3d.mjs FAILED (exit ${itemtip3d.status})`);
+}
 // Moodles kiểu Zomboid (UI đợt 1): ô vuông icon-only 32px, màu theo
 // mức độ (xanh lá tốt / xanh dương thông tin / vàng cảnh báo / đỏ
 // nguy hiểm), ô nặng xếp trước, tooltip title (hover) + #moodle-tip
