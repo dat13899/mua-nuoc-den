@@ -139,6 +139,13 @@ import {
   registerTraps2Save, spikePitCraftBlocker, tickTrapsFrame,
   type ElectricFence3D, type SpikePit3D, type Traps2InteractHost, type Traps2SaveHost,
 } from './traps23d';
+// UI đợt 1 — moodles kiểu Zomboid (xem moodles3d.ts): ô vuông
+// icon-only + tooltip, mức độ từng trạng thái.
+import {
+  fatigueSev, hungerSev, knoxSev, MOODLE_SEV_LABEL, MOODLE_SEV_RANK,
+  moodleCellHtml, poisonSev, thirstSev, wetSev,
+  type MoodleSev,
+} from './moodles3d';
 import { Coop3DManager, initMobileTouch3D } from './mobileAndCoop3d';
 import { playBark, playCluck, playGunshot, playHitThud, playHurt, playLootChime, playMeleeSwing, playMeow } from './sfx3d';
 import { NOISE_RADIUS_3D, ZAI, ZombieAi3D, segmentCrossesBlocked, type AiEvent, type AiWorld } from './zombieAi3d';
@@ -592,6 +599,49 @@ const hudKills = document.getElementById('hud-kills')!;
 const stFps = document.getElementById('st-fps')!;
 const stDc = document.getElementById('st-dc')!;
 const moodlesEl = document.getElementById('moodles')!;
+// UI đợt 1 — moodles kiểu Zomboid: hover (chuột) dùng title có sẵn
+// trên từng ô; tap (mobile) hiện tooltip riêng #moodle-tip (tap
+// lại vào cùng ô hoặc ra ngoài thì ẩn). Listener gắn 1 lần trên
+// container nên syncHud rebuild innerHTML cũng không mất.
+const moodleTipEl = document.getElementById('moodle-tip')!;
+let moodleTipId: string | null = null;
+function hideMoodleTip(): void {
+  moodleTipId = null;
+  moodleTipEl.style.display = 'none';
+}
+function showMoodleTip(cell: HTMLElement): void {
+  const name = cell.dataset.name ?? '';
+  const desc = cell.dataset.desc ?? '';
+  const sev = (cell.dataset.sev ?? 'info') as MoodleSev;
+  moodleTipId = cell.dataset.moodle ?? null;
+  moodleTipEl.innerHTML = `<b>${name}</b><div>${desc}</div><div class="moodle-tip-sev sev-${sev}">Mức độ: ${MOODLE_SEV_LABEL[sev]}</div>`;
+  moodleTipEl.style.display = 'block';
+  const r = cell.getBoundingClientRect();
+  const w = moodleTipEl.offsetWidth;
+  const h = moodleTipEl.offsetHeight;
+  const left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8));
+  const top = r.bottom + 6 + h > window.innerHeight ? Math.max(8, r.top - h - 6) : r.bottom + 6;
+  moodleTipEl.style.left = `${left}px`;
+  moodleTipEl.style.top = `${top}px`;
+}
+/** Sau mỗi lần syncHud rebuild #moodles: ô đang mở tooltip mà biến
+ *  mất thì ẩn; còn thì vẽ lại đúng vị trí mới (hàng có thể xếp lại). */
+function syncMoodleTip(): void {
+  if (!moodleTipId) return;
+  const cell = moodlesEl.querySelector<HTMLElement>(`[data-moodle="${moodleTipId}"]`);
+  if (!cell) { hideMoodleTip(); return; }
+  showMoodleTip(cell);
+}
+moodlesEl.addEventListener('click', (e) => {
+  const cell = (e.target as HTMLElement).closest?.('.moodle-cell') as HTMLElement | null;
+  if (!cell) return;
+  if (moodleTipId === cell.dataset.moodle) { hideMoodleTip(); return; }
+  showMoodleTip(cell);
+});
+document.addEventListener('click', (e) => {
+  const t = e.target as HTMLElement;
+  if (!moodlesEl.contains(t) && !moodleTipEl.contains(t)) hideMoodleTip();
+});
 
 const barHp = document.getElementById('bar-hp')!;
 const barFood = document.getElementById('bar-food')!;
@@ -8572,23 +8622,39 @@ function syncHud(): void {
     escPanel.style.display = 'block';
   }
 
-  // Moodles
-  const badges: string[] = [];
-  if (isBleeding(med3d)) badges.push('<span class="moodle">🩸 Chảy máu! [H]</span>');
-  if (med3d.wounds.some(isWoundInfected)) badges.push('<span class="moodle warn">🦠 Vết thương nhiễm trùng!</span>');
-  if (knoxStage(med3d) === 'nausea') badges.push('<span class="moodle warn">🤢 Buồn nôn — nhiễm Knox!</span>');
-  if (knoxStage(med3d) === 'fever') badges.push('<span class="moodle warn">🤒 Sốt cao — nhiễm Knox!</span>');
-  if (knoxStage(med3d) === 'terminal') badges.push('<span class="moodle warn">☠️ Hấp hối — nhiễm Knox!</span>');
-  if (Date.now() - lastDoorBangAtMs < 8000) badges.push('<span class="moodle warn">🔨 Nghe tiếng đập cửa gần đây!</span>');
-  if (deep.poison > 5) badges.push('<span class="moodle">🤢 Ngộ độc</span>');
-  if (deep.wetness > 50) badges.push('<span class="moodle warn">🌧️ Ướt lạnh</span>');
+  // Moodles kiểu Zomboid (UI đợt 1) — giữ nguyên mọi điều kiện
+  // trigger cũ, chỉ đổi cách hiển thị: mỗi trạng thái là 1 ô vuông
+  // icon-only (moodleCellHtml), mức độ theo moodles3d.ts, xếp nặng
+  // trước / tốt sau (quá 2 hàng thì ô good bị cắt trước).
+  const badges: { sev: MoodleSev; html: string }[] = [];
+  const pushMoodle = (sev: MoodleSev, id: string, icon: string, name: string, desc: string, critical = false): void => {
+    badges.push({ sev, html: moodleCellHtml({ id, icon, name, desc, sev, critical }) });
+  };
+  if (isBleeding(med3d)) pushMoodle('bad', 'bleeding', '🩸', 'Chảy máu', 'Đang mất máu — bấm [H] băng bó');
+  if (med3d.wounds.some(isWoundInfected)) pushMoodle('bad', 'wound-infected', '🦠', 'Vết thương nhiễm trùng', 'Cần khử trùng / băng sạch kẻo nặng thêm');
+  {
+    const ks = knoxStage(med3d);
+    const ksev = knoxSev(ks);
+    if (ks === 'nausea' && ksev) pushMoodle(ksev, 'knox-nausea', '🤢', 'Buồn nôn — nhiễm Knox', 'Giai đoạn đầu nhiễm Knox');
+    if (ks === 'fever' && ksev) pushMoodle(ksev, 'knox-fever', '🤒', 'Sốt cao — nhiễm Knox', 'Nhiễm Knox đang tiến triển — tìm huyết thanh');
+    if (ks === 'terminal' && ksev) pushMoodle(ksev, 'knox-terminal', '☠️', 'Hấp hối — nhiễm Knox', 'Giai đoạn cuối — chỉ huyết thanh mới cứu được', true);
+  }
+  if (Date.now() - lastDoorBangAtMs < 8000) pushMoodle('warn', 'door-bang', '🔨', 'Tiếng đập cửa', 'Nghe tiếng đập cửa gần đây — có zombie quanh nhà');
+  {
+    const psev = poisonSev(deep.poison);
+    if (psev) pushMoodle(psev, 'poison', '🤢', 'Ngộ độc', psev === 'bad' ? `Ngộ độc nặng (${Math.round(deep.poison)}) — dùng Sả chanh ngay!` : `Ngộ độc (${Math.round(deep.poison)}) — dùng Sả chanh để giảm`);
+  }
+  {
+    const wsev = wetSev(deep.wetness);
+    if (wsev) pushMoodle(wsev, 'wet-cold', '🌧️', wsev === 'warn' ? 'Ướt sũng' : 'Ướt lạnh', `Độ ẩm ${Math.round(deep.wetness)}% — ${wsev === 'warn' ? 'rất dễ cảm lạnh, tìm chỗ khô + lửa trại' : 'dễ cảm lạnh khi lạnh'}`);
+  }
   // loop7-seasonal: đang mưa mà có áo mưa trong túi thì hiện rõ là
   // áo mưa đang chặn ướt (ướt chậm hơn 70%).
-  if (fxMgr.raining && countItem('raincoat') > 0) badges.push('<span class="moodle ok">🌧️ Áo mưa — ướt chậm hơn 70%</span>');
+  if (fxMgr.raining && countItem('raincoat') > 0) pushMoodle('good', 'raincoat', '🌧️', 'Áo mưa', 'Đang mưa — ướt chậm hơn 70%');
   // loop9-hidecraft: bao da + áo da là đồ thụ động mang trong túi —
   // hiện rõ để người chơi biết hiệu ứng đang chạy.
-  if (countItem('leather_pouch') > 0) badges.push('<span class="moodle ok">🎒 Bao da — sức chứa +4 kg</span>');
-  if (countItem('leather_vest') > 0) badges.push('<span class="moodle ok">🦺 Áo da — zombie cắn nhẹ hơn 30%</span>');
+  if (countItem('leather_pouch') > 0) pushMoodle('good', 'leather-pouch', '🎒', 'Bao da', 'Sức chứa +4 kg');
+  if (countItem('leather_vest') > 0) pushMoodle('good', 'leather-vest', '🦺', 'Áo da', 'Zombie cắn nhẹ hơn 30%');
   // loop12-A3: đồ đang mặc — hiện đủ 4 slot + độ bền thấp nhất
   // (món sắp hỏng báo vàng để người chơi kịp vá).
   {
@@ -8596,35 +8662,47 @@ function syncHud(): void {
       .map((s) => clothingWorn[s]).filter((w): w is NonNullable<typeof w> => !!w);
     if (wornList.length > 0) {
       const minDur = Math.min(...wornList.map((w) => w.durability / CLOTHING3D[w.id].durabilityMax));
-      badges.push(`<span class="moodle ${minDur < 0.3 ? 'warn' : 'ok'}">👕 Đang mặc: ${wornList.map((w) => `${ITEMS[w.id].name} ${w.durability}/${CLOTHING3D[w.id].durabilityMax}`).join(' · ')}</span>`);
+      pushMoodle(minDur < 0.3 ? 'warn' : 'good', 'worn', '👕', 'Đang mặc', wornList.map((w) => `${ITEMS[w.id].name} ${w.durability}/${CLOTHING3D[w.id].durabilityMax}`).join(' · '));
     }
   }
-  if (deep.fatigue > 70) badges.push('<span class="moodle warn">😴 Mệt mỏi [Z]</span>');
-  if (state.food < 30) badges.push('<span class="moodle warn">🍖 Đói</span>');
-  if (state.water < 30) badges.push('<span class="moodle warn">💧 Khát</span>');
+  {
+    const fsev = fatigueSev(deep.fatigue);
+    if (fsev) pushMoodle(fsev, 'fatigue', '😴', fsev === 'bad' ? 'Kiệt sức' : 'Mệt mỏi', fsev === 'bad' ? 'Kiệt sức — ngủ ngay [Z]' : 'Mệt — ngủ [Z] để hồi');
+  }
+  {
+    const hsev = hungerSev(state.food);
+    if (hsev) pushMoodle(hsev, 'hunger', '🍖', hsev === 'bad' ? 'Đói nặng' : 'Đói', hsev === 'bad' ? `Đói nặng (${Math.round(state.food)}) — ăn ngay!` : `Đói (${Math.round(state.food)}) — ăn gì đó đi`);
+  }
+  {
+    const tsev = thirstSev(state.water);
+    if (tsev) pushMoodle(tsev, 'thirst', '💧', tsev === 'bad' ? 'Khát nặng' : 'Khát', tsev === 'bad' ? `Khát nặng (${Math.round(state.water)}) — uống ngay!` : `Khát (${Math.round(state.water)}) — uống nước đi`);
+  }
   if (drivingVehicle) {
-    badges.push(drivingVehicle.kind === 'bicycle'
-      ? `<span class="moodle ok">🚲 ${drivingVehicle.name} · ${bicycleDisplayKmh()} km/h · Khung ${Math.round(drivingVehicle.body)} · Lốp ${Math.round(drivingVehicle.tires)}</span>`
-      : `<span class="moodle ok">🏍️ ${drivingVehicle.name} (Xăng ${Math.round(drivingVehicle.fuel)}% · Thân ${Math.round(drivingVehicle.body)} · Máy ${Math.round(drivingVehicle.engine)} · Ắc-quy ${Math.round(drivingVehicle.battery)} · Lốp ${Math.round(drivingVehicle.tires)})</span>`);
+    const vehDesc = drivingVehicle.kind === 'bicycle'
+      ? `${drivingVehicle.name} · ${bicycleDisplayKmh()} km/h · Khung ${Math.round(drivingVehicle.body)} · Lốp ${Math.round(drivingVehicle.tires)}`
+      : `${drivingVehicle.name} (Xăng ${Math.round(drivingVehicle.fuel)}% · Thân ${Math.round(drivingVehicle.body)} · Máy ${Math.round(drivingVehicle.engine)} · Ắc-quy ${Math.round(drivingVehicle.battery)} · Lốp ${Math.round(drivingVehicle.tires)})`;
+    pushMoodle('good', 'vehicle', drivingVehicle.kind === 'bicycle' ? '🚲' : '🏍️', drivingVehicle.name, vehDesc);
     // loop6-bicycle-speedo: mẫu đo tốc độ chỉ có nghĩa khi đang lái xe
     // đạp — lái xe máy/ô tô hoặc xuống xe thì reset.
     if (drivingVehicle.kind !== 'bicycle') bikeSpeedSample = null;
   } else bikeSpeedSample = null;
-  if (drivingVehicle && isHeavilyDamaged(drivingVehicle)) badges.push(drivingVehicle.kind === 'bicycle' ? '<span class="moodle warn">🚲 Khung cong vênh — tốc độ giảm!</span>' : '<span class="moodle warn">💨 Xe hỏng nặng — bốc khói!</span>');
-  if (drivingVehicle && drivingVehicle.engineOff) badges.push('<span class="moodle warn">💥 Chết máy — bấm [W] nổ lại</span>');
+  if (drivingVehicle && isHeavilyDamaged(drivingVehicle)) pushMoodle('warn', 'vehicle-damaged', drivingVehicle.kind === 'bicycle' ? '🚲' : '💨', 'Xe hỏng nặng', drivingVehicle.kind === 'bicycle' ? 'Khung cong vênh — tốc độ giảm!' : 'Xe hỏng nặng — bốc khói!');
+  if (drivingVehicle && drivingVehicle.engineOff) pushMoodle('warn', 'vehicle-engineoff', '💥', 'Chết máy', 'Bấm [W] nổ lại');
   // loop1-farming: ripe plots / thirsty crops / active cast.
   const herePlots = farmPlots.filter((p) => (p.zone ?? state.zoneSlug) === state.zoneSlug);
-  if (herePlots.some(isMature3D)) badges.push('<span class="moodle ok">🌱 Rau đã chín — thu hoạch [E]</span>');
-  else if (herePlots.some((p) => p.crop && !p.dead && p.water < 25)) badges.push('<span class="moodle warn">💧 Cây cần tưới nước</span>');
-  if (fishing) badges.push('<span class="moodle">🎣 Đang câu cá...</span>');
-  if (!gridOn(powerGrid, state.zoneSlug, state.day) && genPower) badges.push('<span class="moodle ok">⚡ Điện: Máy phát</span>');
+  if (herePlots.some(isMature3D)) pushMoodle('good', 'crops-ripe', '🌱', 'Rau đã chín', 'Thu hoạch [E]');
+  else if (herePlots.some((p) => p.crop && !p.dead && p.water < 25)) pushMoodle('warn', 'crops-thirsty', '💧', 'Cây cần tưới', 'Cây cần tưới nước');
+  if (fishing) pushMoodle('info', 'fishing', '🎣', 'Đang câu cá', 'Chờ cá cắn câu...');
+  if (!gridOn(powerGrid, state.zoneSlug, state.day) && genPower) pushMoodle('good', 'generator', '⚡', 'Điện: Máy phát', 'Máy phát đang cấp điện cho quận');
   const lowGen = fxMgr.generators.find((g) => g.fuel.running && g.fuel.fuel <= GENERATOR3D.lowFuelWarn && Math.hypot(g.x - player.x, g.z - player.z) < GENERATOR3D.powerRadius);
-  if (lowGen) badges.push(`<span class="moodle warn">⚡ Máy phát sắp hết xăng (${Math.round(lowGen.fuel.fuel)}%)</span>`);
+  if (lowGen) pushMoodle('warn', 'gen-lowfuel', '⚡', 'Máy phát sắp hết xăng', `Còn ${Math.round(lowGen.fuel.fuel)}% xăng`);
   // loop2-cooking: lit campfire nearby warms you; spoiled food warns.
   const nearFire = campfiresHere().find((f) => f.fuel > 0 && Math.hypot(f.x - player.x, f.z - player.z) < CAMPFIRE3D.warmRadius);
-  if (nearFire) badges.push(`<span class="moodle ok">🔥 Lửa trại — ấm áp (~${campfireHoursLeft3D(nearFire).toFixed(1)} giờ) · [K] nấu ăn</span>`);
-  if (inv.stacks.some((st) => spoilStage3D(st.id, cookingSpoil[st.id], state.day) !== 'fresh')) badges.push('<span class="moodle warn">🤢 Có đồ ăn đã ôi/thiu trong túi!</span>');
-  moodlesEl.innerHTML = badges.join('');
+  if (nearFire) pushMoodle('good', 'campfire', '🔥', 'Lửa trại', `Ấm áp, còn ~${campfireHoursLeft3D(nearFire).toFixed(1)} giờ · [K] nấu ăn`);
+  if (inv.stacks.some((st) => spoilStage3D(st.id, cookingSpoil[st.id], state.day) !== 'fresh')) pushMoodle('warn', 'spoiled-food', '🤢', 'Đồ ăn ôi/thiu', 'Có đồ ăn đã ôi/thiu trong túi — ăn vào dễ ngộ độc');
+  badges.sort((a, b) => MOODLE_SEV_RANK[a.sev] - MOODLE_SEV_RANK[b.sev]);
+  moodlesEl.innerHTML = badges.map((b) => b.html).join('');
+  syncMoodleTip();
   refreshCompass();
   debug.debugRefreshPos();
 }
@@ -10662,6 +10740,7 @@ const autotestHost: AutotestHost = {
   tradeBuy,
   tradePay,
   tryInteractE,
+  syncHud: () => syncHud(),
   saveGame,
   loadZone,
   startNewCharacterRun,

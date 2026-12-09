@@ -262,6 +262,7 @@ Push lên `master` → GitHub Actions tự build (`npm ci` → `npm run build` �
 Tóm tắt các hệ thống 3D đã có — chi tiết đầy đủ ở từng mục phía trên.
 
 - **Sống còn:** Máu / Đói / Khát / Mệt / Thể lực; một ngày game dài 6 phút thật; ngày 1 = 1/1/2026; điện/nước cắt cố định sau ngày 14; chết là mất save (permadeath).
+- **Moodles kiểu Zomboid:** mỗi trạng thái là 1 ô vuông icon-only (~32px) ở góc phải trên, tối đa 2 hàng, màu theo mức độ (xanh lá tốt / xanh dương thông tin / vàng cảnh báo / đỏ nguy hiểm), ô nặng xếp trước; hover hiện tooltip (tên + mô tả + mức độ), tap trên mobile hiện tooltip riêng. Đói/khát/mệt/ngộ độc có 2 mức (nhẹ vàng, nặng đỏ). Check: `scripts/check_moodles3d.mjs`.
 - **Zombie:** thế giới tối đa 900 con (thường), tối đa 250 con sống cùng lúc; 3 loại walker/runner/brute; nghe/điều tra/đập cửa/bầy đàn (xem mục AI zombie 3D).
 - **Loot & nhà cửa:** loot theo loại tủ, hồi sau 7 ngày, roll theo mùa/Tết; lục xác zombie, báo động nhà, leo cửa sổ, nhà nhiều tầng (tối đa 3 tầng).
 - **Chế tạo & xây dựng:** 38 công thức; chắn cửa/cửa sổ, tường gỗ, lửa trại, máy phát, thùng mưa, chuồng gà, bẫy thú, dây thừng ga leo tầng trên, giá phơi + ướp muối thịt/cá, thuốc thảo dược, hố gai + hàng rào điện.

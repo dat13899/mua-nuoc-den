@@ -99,6 +99,7 @@ export const AUTOTEST_NAMES = [
   'mapmark',
   'carsleep',
   'traps2',
+  'moodles',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -277,6 +278,7 @@ export interface AutotestHost {
   tradeBuy: Record<string, number>;
   tradePay: Record<string, number>;
   tryInteractE(): void;
+  syncHud(): void;
   saveGame(silent?: boolean): void;
   loadZone(fileSlug: string, restore?: Record<string, unknown> | null, preservePlayer?: boolean, freshStart?: boolean): Promise<void>;
   startNewCharacterRun(): Promise<void>;
@@ -723,7 +725,9 @@ export class Autotest3D {
       this.h.keys.delete('KeyW');
       await this.autotestFrames(2);
       lastSpeed = Math.abs(this.h.drivingVehicle.speed);
-      const badge = this.h.moodlesEl.textContent ?? '';
+      // UI đợt 1 — moodles kiểu Zomboid: xe đang lái chỉ còn icon,
+      // tốc độ nằm trong tooltip (title) của ô vehicle.
+      const badge = this.h.moodlesEl.querySelector('[data-moodle="vehicle"]')?.getAttribute('title') ?? '';
       if (lastSpeed > 0.5 && /km\/h/.test(badge)) {
         // Bug đã biết (đợt 6): đồng hồ đọc tốc độ tức thời nên về 0 ngay
         // khi nhả W dù xe vẫn lăn (input tap của browser luôn đọc 0).
@@ -1984,6 +1988,102 @@ export class Autotest3D {
     if (fence.zaps !== 1) return atFail(`rào giật 1 lần mà zaps=${fence.zaps} (mong đợi 1)`);
     if (movedWhileStunned > 0.5) return atFail(`zombie bị choáng mà vẫn di chuyển ${movedWhileStunned.toFixed(2)}m trong lúc giật`);
     return atOk('chế + đặt hố gai [C]/[E], người đứng trên hố không mất máu, zombie dính hố 70→55 máu + hố mòn 100→80, chế + đặt rào điện [C]/[E], zombie chạm rào 70→45 máu + choáng đứng yên (ngày 1 lưới còn)');
+  }
+
+  /** UI đợt 1 — moodles kiểu Zomboid: ô vuông icon-only xếp nặng
+   *  trước / tốt sau, màu theo mức độ, tooltip có tên + mô tả + mức
+   *  độ (title khi hover, #moodle-tip khi tap). Đặt state thật qua
+   *  host rồi syncHud, đọc DOM #moodles; cuối test khôi phục toàn
+   *  bộ state đã chạm (test đứng cuối AUTOTEST_NAMES nên dù có kẹt
+   *  cũng không ảnh hưởng test khác trong `all`). */
+  async autotestMoodles(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const cell = (id: string): HTMLElement | null => h.moodlesEl.querySelector(`[data-moodle="${id}"]`);
+    const sevOf = (id: string): string | null => cell(id)?.dataset.sev ?? null;
+    if (h.moodlesEl.querySelector('.moodle:not(.moodle-cell)')) return atFail('#moodles còn span .moodle kiểu cũ (chữ dài)');
+    // 1) Lưu state gốc.
+    const save = {
+      food: h.state.food, water: h.state.water,
+      fatigue: h.deep.fatigue, poison: h.deep.poison, wetness: h.deep.wetness,
+      raining: h.fxMgr.raining,
+      wounds: h.med3d.wounds.map((w) => ({ ...w })),
+      nextWoundId: h.med3d.nextWoundId,
+      knox: h.med3d.knox ? { ...h.med3d.knox } : null,
+      raincoat: h.countItem('raincoat'), pouch: h.countItem('leather_pouch'),
+      vest: h.countItem('leather_vest'), helmet: h.countItem('moto_helmet'),
+    };
+    let woreHelmet = false;
+    let fire: { x: number; z: number } | null = null;
+    const restore = (): void => {
+      h.state.food = save.food; h.state.water = save.water;
+      h.deep.fatigue = save.fatigue; h.deep.poison = save.poison; h.deep.wetness = save.wetness;
+      h.fxMgr.raining = save.raining;
+      h.med3d.wounds.length = 0; h.med3d.wounds.push(...save.wounds.map((w) => ({ ...w })));
+      h.med3d.nextWoundId = save.nextWoundId;
+      h.med3d.knox = save.knox ? { ...save.knox } : null;
+      if (woreHelmet) h.toggleClothing('moto_helmet');
+      h.removeItem('raincoat', h.countItem('raincoat') - save.raincoat);
+      h.removeItem('leather_pouch', h.countItem('leather_pouch') - save.pouch);
+      h.removeItem('leather_vest', h.countItem('leather_vest') - save.vest);
+      h.removeItem('moto_helmet', h.countItem('moto_helmet') - save.helmet);
+      if (fire) {
+        const idx = h.campfires.indexOf(fire as never);
+        if (idx >= 0) { h.campfires.splice(idx, 1); h.refreshCampfireVisuals(); }
+      }
+      h.syncHud();
+    };
+    const fail = (msg: string): AutotestOutcome => { restore(); return atFail(msg); };
+    // 2) Đặt showcase: đói/khát/mệt/ngộ độc nặng (đỏ), ướt sũng (vàng),
+    // chảy máu (đỏ), mưa + áo mưa / bao da / áo da / đồ mặc / lửa trại (xanh lá).
+    h.state.food = 5; h.state.water = 8;
+    h.deep.fatigue = 95; h.deep.poison = 40; h.deep.wetness = 90;
+    h.fxMgr.raining = true;
+    const hit = addWound3d(h.med3d, 'bite', 'torso', h.nowAbsMin(), () => 0);
+    if (!hit.wound) return fail('không tạo được vết thương để test ô chảy máu');
+    if (!h.addItem('raincoat', 1) || !h.addItem('leather_pouch', 1) || !h.addItem('leather_vest', 1)) return fail('không cho được áo mưa / bao da / áo da vào túi');
+    if (!h.addItem('moto_helmet', 1)) return fail('không cho được mũ bảo hiểm vào túi');
+    h.toggleClothing('moto_helmet'); woreHelmet = true;
+    const placed = h.placeCampfire(this.sim.player.x, this.sim.player.z, 50);
+    if (!placed) return fail('không đặt được lửa trại cạnh người chơi');
+    fire = placed;
+    h.syncHud();
+    // 3) Assert từng ô: có mặt, đúng mức độ, chỉ có icon, tooltip đủ nội dung.
+    const expect: Array<[string, string]> = [
+      ['hunger', 'bad'], ['thirst', 'bad'], ['fatigue', 'bad'], ['poison', 'bad'],
+      ['bleeding', 'bad'], ['wet-cold', 'warn'],
+      ['raincoat', 'good'], ['leather-pouch', 'good'], ['leather-vest', 'good'],
+      ['worn', 'good'], ['campfire', 'good'],
+    ];
+    for (const [id, sev] of expect) {
+      const c = cell(id);
+      if (!c) return fail(`thiếu ô moodle ${id}`);
+      if (sevOf(id) !== sev) return fail(`ô ${id} mức ${sevOf(id)}, mong đợi ${sev}`);
+      if (Array.from(c.textContent ?? '').length > 2) return fail(`ô ${id} còn chữ dài: ${c.textContent}`);
+      const t = c.getAttribute('title') ?? '';
+      if (!t.includes('[') || !t.includes(':')) return fail(`ô ${id} tooltip thiếu tên/mô tả/mức độ: ${t}`);
+    }
+    const hungerTitle = cell('hunger')?.getAttribute('title') ?? '';
+    if (!hungerTitle.includes('Đói nặng') || !hungerTitle.includes('[Nguy hiểm]')) return fail(`tooltip đói nặng sai: ${hungerTitle}`);
+    // Ô nặng xếp trước ô tốt.
+    const order = [...h.moodlesEl.querySelectorAll('.moodle-cell')].map((el) => (el as HTMLElement).dataset.sev ?? '');
+    const firstGood = order.indexOf('good');
+    const lastBad = order.lastIndexOf('bad');
+    if (firstGood >= 0 && lastBad > firstGood) return fail('ô good xếp trước ô bad');
+    // 4) Tap tooltip: bấm ô đói -> #moodle-tip hiện, bấm lại -> ẩn.
+    const hungerCell = cell('hunger')!;
+    hungerCell.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    const tip = document.getElementById('moodle-tip')!;
+    const tipShown: string = tip.style.display;
+    if (tipShown !== 'block' || !tip.textContent?.includes('Đói nặng')) return fail('tap ô đói không hiện #moodle-tip');
+    hungerCell.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    const tipAfter: string = tip.style.display;
+    if (tipAfter !== 'none') return fail('tap lại ô đói không ẩn #moodle-tip');
+    // 5) Giữ khung hình 30 giây để script kiểm mắt chụp HUD
+    // (screenshot qua SwiftShader chậm, 12s không đủ cho 2-3 ảnh).
+    await this.autotestSleep(30000);
+    restore();
+    for (const [id] of expect) if (cell(id)) return atFail(`khôi phục xong mà ô ${id} vẫn còn`);
+    return atOk('11 ô moodle icon-only đúng mức (5 đỏ / 1 vàng / 5 xanh lá), nặng trước tốt sau, tooltip title + tap #moodle-tip đủ nội dung, khôi phục state sạch');
   }
 
   /** Pillar A1: rig khớp + zombie 3 phần + lén lút [Ctrl] (toggle).
@@ -3560,6 +3660,7 @@ export class Autotest3D {
     mapmark: () => this.autotestMapmark(),
     carsleep: () => this.autotestCarsleep(),
     traps2: () => this.autotestTraps2(),
+    moodles: () => this.autotestMoodles(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);

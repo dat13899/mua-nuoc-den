@@ -34,8 +34,8 @@ if (typeof m.minutesToNextBroadcastSlot !== 'function' || typeof m.parseAutotest
 const { AUTOTEST_NAMES, BROADCAST_SLOTS, formatAutotestLine, minutesToNextBroadcastSlot, parseAutotestParam } = m;
 
 // --- 1) danh sách test ------------------------------------------------------
-assert(AUTOTEST_NAMES.length === 36, `AUTOTEST_NAMES must list 36 tests (got ${AUTOTEST_NAMES.length})`);
-for (const n of ['radio', 'e-priority', 'forage', 'bicycle', 'barter', 'lootrespawn', 'trader', 'supplydrop', 'newgame', 'door', 'dog', 'cat', 'autosave', 'city', 'streets', 'lights', 'stealth', 'multifloor', 'clothing', 'pillar2', 'power', 'zombiepop', 'sheetrope', 'fuel', 'fire', 'skillbooks', 'market', 'boilwater', 'blackmarket', 'preserve', 'carparts', 'chicken', 'herbal', 'mapmark', 'carsleep', 'traps2']) {
+assert(AUTOTEST_NAMES.length === 37, `AUTOTEST_NAMES must list 37 tests (got ${AUTOTEST_NAMES.length})`);
+for (const n of ['radio', 'e-priority', 'forage', 'bicycle', 'barter', 'lootrespawn', 'trader', 'supplydrop', 'newgame', 'door', 'dog', 'cat', 'autosave', 'city', 'streets', 'lights', 'stealth', 'multifloor', 'clothing', 'pillar2', 'power', 'zombiepop', 'sheetrope', 'fuel', 'fire', 'skillbooks', 'market', 'boilwater', 'blackmarket', 'preserve', 'carparts', 'chicken', 'herbal', 'mapmark', 'carsleep', 'traps2', 'moodles']) {
   assert(AUTOTEST_NAMES.includes(n), `AUTOTEST_NAMES must include '${n}'`);
 }
 assert(new Set(AUTOTEST_NAMES).size === AUTOTEST_NAMES.length, 'AUTOTEST_NAMES must not contain duplicates');
@@ -56,13 +56,13 @@ assert(minutesToNextBroadcastSlot(8 * 60 + 30.7) === 210, 'fractional minutes mu
 
 // --- 3) parseAutotestParam ---------------------------------------------------
 assert(parseAutotestParam('?debug=1') === null, 'no autotest param -> null (do not run)');
-assert(parseAutotestParam('?debug=1&autotest=all') !== null && parseAutotestParam('?debug=1&autotest=all').length === 36, "'all' -> all 36 tests");
+assert(parseAutotestParam('?debug=1&autotest=all') !== null && parseAutotestParam('?debug=1&autotest=all').length === 37, "'all' -> all 37 tests");
 assert(JSON.stringify(parseAutotestParam('?debug=1&autotest=all')) === JSON.stringify([...AUTOTEST_NAMES]), "'all' must return AUTOTEST_NAMES in order");
 assert(JSON.stringify(parseAutotestParam('?autotest=radio')) === JSON.stringify(['radio']), 'single name -> [name]');
 assert(JSON.stringify(parseAutotestParam('?autotest=radio,door')) === JSON.stringify(['radio', 'door']), 'comma list -> names in order');
 assert(JSON.stringify(parseAutotestParam('?autotest= radio , door ')) === JSON.stringify(['radio', 'door']), 'names must be trimmed');
 assert(JSON.stringify(parseAutotestParam('?autotest=nope')) === JSON.stringify(['nope']), 'unknown name must be kept (harness reports FAIL for it)');
-assert(parseAutotestParam('?autotest=') !== null && parseAutotestParam('?autotest=').length === 36, 'empty autotest value -> all tests');
+assert(parseAutotestParam('?autotest=') !== null && parseAutotestParam('?autotest=').length === 37, 'empty autotest value -> all tests');
 // --- 4) formatAutotestLine ---------------------------------------------------
 assert(formatAutotestLine('radio', true) === 'AUTOTEST radio: PASS', 'PASS line must be exactly "AUTOTEST <name>: PASS"');
 assert(formatAutotestLine('door', false, 'máu 100 → 90') === 'AUTOTEST door: FAIL — máu 100 → 90', 'FAIL line must carry the reason after an em dash');
@@ -139,8 +139,9 @@ assert(dbg.includes('minutesToNextBroadcastSlot(this.h.state.gameMinutes)'), 'ne
 // 0 khi nhả W).
 {
   // (indexOf('🚲') đầu file trúng modal xe, không phải badge HUD — neo
-  // vào đúng dòng badge bằng tên xe.)
-  const badgeIdx = main.indexOf('🚲 ${drivingVehicle.name}');
+  // vào đúng dòng desc xe bằng bicycleDisplayKmh; UI đợt 1 đổi badge
+  // xe thành ô moodle icon-only, tốc độ nằm trong tooltip desc.)
+  const badgeIdx = main.indexOf('bicycleDisplayKmh()} km/h');
   assert(badgeIdx > 0, 'bicycle HUD badge must exist in main3d.ts');
   const badgeSlice = main.slice(badgeIdx, badgeIdx + 200);
   assert(badgeSlice.includes('bicycleDisplayKmh()'), 'bicycle badge must use the measured speed (bicycleDisplayKmh), not instantaneous speed');
