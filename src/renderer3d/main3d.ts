@@ -326,6 +326,14 @@ import {
 // + điểm hẹn người sống sót + nhiệm vụ chợ Bà Hai + chiến dịch thoát
 // vào 1 modal; chỉ đọc state đã có, không đổi logic nhiệm vụ nào.
 import { buildQuestLogEntries, QUEST_STATUS_CLASS, QUEST_STATUS_LABEL, type QuestLogEntry } from './questlog3d';
+// UI đợt 8 — toast giới hạn số lượng + nhật ký thông báo (toastlog3d.ts):
+// cap 5 toast, phân loại nghiêm trọng, log ~30 mục kèm ngày/giờ game.
+import {
+  classifyToast, formatToastLogStamp, pushToastLog, toastLifetimeMs,
+  TOAST_FADE_OUT_MS, TOAST_LEVEL_CLASS, TOAST_LEVEL_LABEL, TOAST_LOW_HP_BELOW,
+  TOAST_LOW_HP_RESET_AT, TOAST_MAX_VISIBLE,
+  type ToastLevel, type ToastLogEntry,
+} from './toastlog3d';
 import { Autotest3D, minutesToNextBroadcastSlot, type AutotestHost } from './autotest3d';
 import { Debug3D, debugFlags, type DebugHost } from './debug3d';
 // Pillar A1 (phase 2): lén lút + rig số liệu — module thuần
@@ -1373,12 +1381,38 @@ function refreshHintLine(): void {
   });
 }
 
-function showToast(msg: string): void {
+// UI đợt 8 — toastlog: toast đang hiện (cap 5) + nhật ký thông báo
+// của phiên chơi hiện tại (không lưu save, tối đa 30 mục) + cờ
+// chống spam cho 2 cảnh báo chạm ngưỡng (máu < 25, hết xăng).
+let toastEls: HTMLElement[] = [];
+let toastLog: ToastLogEntry[] = [];
+let lowHpWarned = false;
+let carFuelEmptyWarned = false;
+
+function showToast(msg: string, level: ToastLevel = classifyToast(msg)): void {
+  // Ghi nhật ký trước (kèm ngày/giờ game lúc toast hiện).
+  toastLog = pushToastLog(toastLog, {
+    msg,
+    level,
+    day: state.day,
+    hour: Math.floor(state.gameMinutes / 60),
+    minute: Math.floor(state.gameMinutes % 60),
+  });
   const el = document.createElement('div');
-  el.className = 'toast';
+  el.className = 'toast' + (level === 'critical' ? ' toast-critical' : '');
   el.textContent = msg;
   toastWrap.appendChild(el);
-  setTimeout(() => el.remove(), 2450);
+  toastEls.push(el);
+  // Cap 5: toast cũ nhất mờ dần rồi xóa (không biến mất đột ngột).
+  while (toastEls.length > TOAST_MAX_VISIBLE) {
+    const old = toastEls.shift()!;
+    old.classList.add('toast-leaving');
+    setTimeout(() => old.remove(), TOAST_FADE_OUT_MS);
+  }
+  setTimeout(() => {
+    el.remove();
+    toastEls = toastEls.filter((e) => e !== el);
+  }, toastLifetimeMs(level));
 }
 
 /** Absolute game-minutes (day * 1440 + minutes): monotonic across
@@ -5934,6 +5968,8 @@ function renderHealthModal(): void {
 /** UI đợt 4 — nhật ký nhiệm vụ [J]: render lại mỗi lần mở (deadline
  *  + tiến độ tính từ state hiện tại). Trạng thái màu như moodles:
  *  xanh đang làm, vàng sắp hết hạn, đỏ quá hạn, xám đã xong/chờ. */
+/** UI đợt 8 — toastlog: tab đang mở trong modal [J] (nhớ qua các lần mở). */
+let questTab: 'quests' | 'toasts' = 'quests';
 function renderQuestModal(): void {
   const entries: QuestLogEntry[] = buildQuestLogEntries({
     day: state.day,
@@ -5953,6 +5989,18 @@ function renderQuestModal(): void {
   body.innerHTML = entries.length === 0
     ? '<div class="inv-row"><div><b>Chưa có nhiệm vụ nào</b><small>Nghe đài để nhận nhiệm vụ cứu trợ, hoặc chờ chiến dịch thoát kích hoạt ngày 5.</small></div></div>'
     : entries.map((e) => `<div class="inv-row quest-row"><div><b>${icon[e.kind]} ${e.title}</b><small>${e.giver} · ${e.place}</small><small>${e.task}</small>${e.progress ? `<small>${e.progress}</small>` : ''}<small>${e.deadlineText}</small></div><span class="quest-status ${QUEST_STATUS_CLASS[e.status]}">${QUEST_STATUS_LABEL[e.status]} — ${e.statusText}</span></div>`).join('');
+  // UI đợt 8 — toastlog: tab "Thông báo" trong cùng modal [J] (không
+  // thêm phím tắt mới): nhật ký ~30 mục gần nhất, mới nhất lên đầu,
+  // mỗi mục có timestamp ngày/giờ game + mức độ.
+  const toastBody = document.getElementById('toastlog-list')!;
+  document.getElementById('toastlog-count')!.textContent = toastLog.length > 0 ? ` (${toastLog.length})` : '';
+  toastBody.innerHTML = toastLog.length === 0
+    ? '<div class="inv-row"><div><b>Chưa có thông báo nào</b><small>Thông báo trong phiên chơi này sẽ hiện ở đây, mới nhất lên đầu.</small></div></div>'
+    : [...toastLog].reverse().map((t) => `<div class="inv-row toastlog-row"><div><b>${t.msg}</b><small>${formatToastLogStamp(t.day, t.hour, t.minute)}</small></div><span class="toastlog-level ${TOAST_LEVEL_CLASS[t.level]}">${TOAST_LEVEL_LABEL[t.level]}</span></div>`).join('');
+  document.getElementById('quest-list')!.style.display = questTab === 'quests' ? '' : 'none';
+  toastBody.style.display = questTab === 'toasts' ? '' : 'none';
+  document.getElementById('quest-tab-quests')!.classList.toggle('active', questTab === 'quests');
+  document.getElementById('quest-tab-toasts')!.classList.toggle('active', questTab === 'toasts');
 }
 function openQuestModal(): void { toggleModal(modalQuest, renderQuestModal); }
 // UI đợt 5 — panel nhân vật kiểu Zomboid: mô tả ngắn từng kỹ năng
@@ -10148,6 +10196,14 @@ function syncHud(): void {
     if (state.day === SEASONAL3D.tetStartDay) showToast('🧧 Tết đến — nhà nhà có bánh chưng, mứt Tết trong tủ');
     else if (state.day === SEASONAL3D.tetDay) showToast('🧧 Mùng 1 Tết Bính Ngọ 2026 — chúc mừng năm mới!');
   }
+  // UI đợt 8 — toastlog: máu dưới 25 báo nghiêm trọng 1 lần mỗi lượt
+  // chạm ngưỡng (hồi >= 30 thì lần sau chạm lại báo tiếp); xe đổ
+  // xăng lại thì lần sau hết xăng giữa đường lại báo tiếp.
+  if (state.hp < TOAST_LOW_HP_BELOW && !lowHpWarned) {
+    lowHpWarned = true;
+    showToast(`🩸 Máu còn ${Math.ceil(state.hp)} — nguy kịch! Băng bó hoặc uống thuốc ngay!`, 'critical');
+  } else if (state.hp >= TOAST_LOW_HP_RESET_AT) lowHpWarned = false;
+  if (drivingVehicle && drivingVehicle.fuel > 0) carFuelEmptyWarned = false;
   const season = seasonForDay(state.day);
   // loop7-siege: HUD đọc được bão + đêm công thành đang diễn ra.
   const stormNow = stormWillHappen(state.day);
@@ -11068,6 +11124,9 @@ if (hudCompass) hudCompass.addEventListener('click', () => cycleMarkTarget());
 document.getElementById('btn-marks')?.addEventListener('click', () => { renderMarkListModal(); toggleModal(modalMarkList); });
 document.getElementById('btn-radio')!.addEventListener('click', () => toggleModal(modalRadio, renderRadioModal));
 document.getElementById('btn-quest')!.addEventListener('click', () => openQuestModal());
+// UI đợt 8 — toastlog: chuyển tab Nhiệm vụ / Thông báo trong modal [J].
+document.getElementById('quest-tab-quests')!.addEventListener('click', () => { questTab = 'quests'; renderQuestModal(); });
+document.getElementById('quest-tab-toasts')!.addEventListener('click', () => { questTab = 'toasts'; renderQuestModal(); });
 // loop5-trader: nút Đổi trong modal thương nhân (gắn 1 lần; trạng thái
 // giỏ đọc tại lúc bấm, nút tự disable khi chưa ngang giá).
 document.getElementById('trader-do')!.addEventListener('click', () => executeTraderTrade());
@@ -11948,6 +12007,12 @@ function animate(): void {
       } else if (!deadVeh && drivingVehicle.fuel > 0 && accel !== 0) {
         drivingVehicle.speed = Math.max(-8, Math.min(maxSpd, drivingVehicle.speed + accel * 24 * dt));
         drivingVehicle.fuel = Math.max(0, drivingVehicle.fuel - Math.abs(accel) * (state.occupation === 'mechanic' ? 0.7 : 1.3) * dt);
+        // UI đợt 8 — toastlog: hết xăng giữa đường báo nghiêm trọng 1 lần
+        // (đổ xăng lại thì carFuelEmptyWarned reset trong syncHud).
+        if (drivingVehicle.fuel <= 0 && !carFuelEmptyWarned) {
+          carFuelEmptyWarned = true;
+          showToast(`⛽ Hết xăng giữa đường! Xuống xe [V] đổ Can xăng hoặc đẩy bộ về.`, 'critical');
+        }
         // Lốp mòn theo quãng đường + phanh mòn nhẹ (0,5/km) +
         // ắc-quy sạc lại dần khi đang chạy.
         const distM = Math.abs(drivingVehicle.speed) * dt;
@@ -12642,6 +12707,12 @@ const autotestHost: AutotestHost = {
    *  `questlog` đặt kịch bản xác định (ngày 10 thứ 7, chợ mở). */
   modalQuest,
   openQuestModal: () => toggleModal(modalQuest, renderQuestModal),
+  /** UI đợt 8 — toastlog (test hook): bắn toast qua đúng showToast thật
+   *  + đọc/xóa nhật ký + dọn toast đang hiện (cô lập giữa các test). */
+  showToast: (msg, level) => showToast(msg, level),
+  toastLogEntries: () => [...toastLog],
+  clearToastLog: () => { toastLog = []; },
+  clearToasts: () => { toastWrap.replaceChildren(); toastEls = []; },
   setQuestState: (s) => { quest = s; },
   setEscapeState: (s) => { escape = s; },
   setSurvivorState: (s) => { survivor = s; },

@@ -53,6 +53,7 @@ import { houseCenter } from './power3d';
 import type { MapMark3D } from './mapmark3d';
 import { MAPMARK3D } from './mapmark3d';
 import type { SaveSlotMeta } from './saveload3d';
+import type { ToastLevel, ToastLogEntry } from './toastlog3d';
 
 // Autotest trong game (loop-autotest) — bộ tự kiểm chạy bằng đúng các
 // hàm thật của game qua ?debug=1&autotest=<tên|all>.
@@ -132,6 +133,7 @@ export const AUTOTEST_NAMES = [
   'lowhp',
   'craftfilter',
   'replay',
+  'toastlog',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -301,6 +303,12 @@ export interface AutotestHost {
   setEscapeState(s: EscapeState3D): void;
   setSurvivorState(s: SurvivorState3D): void;
   setMarketState(s: MarketState3D): void;
+  /** UI đợt 8 — toastlog (toastlog3d, test hook): bắn toast qua đúng
+   *  showToast thật + đọc/xóa nhật ký + dọn toast đang hiện. */
+  showToast(msg: string, level?: ToastLevel): void;
+  toastLogEntries(): ToastLogEntry[];
+  clearToastLog(): void;
+  clearToasts(): void;
   hudCompass: HTMLElement;
   mapMarks: MapMark3D[];
   targetMarkId: number | null;
@@ -3084,6 +3092,71 @@ export class Autotest3D {
     await this.autotestSleep(20000);
     restore();
     return atOk('nhật ký ngày 10 đủ 4 mục đúng deadline/tiến độ, quá hạn tô đỏ, đã xong 2 mục done, mở được bằng [J] + nút HUD');
+  }
+  /** UI đợt 8 — toastlog: cap 5 toast (cũ nhất mờ dần rồi xóa), toast
+   *  nghiêm trọng viền đỏ + vào nhật ký, tab Thông báo trong [J] hiện
+   *  đủ mục kèm timestamp ngày/giờ game, tab Nhiệm vụ vẫn hoạt động. */
+  async autotestToastlog(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const modal = document.getElementById('modal-quest') as HTMLElement | null;
+    if (!modal) return atFail('thiếu modal #modal-quest trong HTML');
+    debugFlags.freezeTime = true;
+    const restore = (): void => {
+      debugFlags.freezeTime = false;
+      h.clearToasts();
+      h.closeAllModals();
+      h.debug.debugSetDay(1);
+    };
+    const fail = (msg: string): AutotestOutcome => { restore(); return atFail(msg); };
+    // Kịch bản ngày 3, 14:05 (đồng hồ đóng băng nên timestamp không trôi).
+    h.debug.debugSetDay(3);
+    h.state.gameMinutes = 14 * 60 + 5;
+    h.clearToastLog();
+    h.clearToasts();
+    await this.autotestFrames(2);
+    // 1) Cap 5: bắn 7 toast thường -> sau 500ms (đủ cho fade 300ms)
+    // chỉ còn 5, toast cũ nhất đã rơi ra.
+    for (let i = 1; i <= 7; i++) h.showToast(`Toast thử ${i}`);
+    await new Promise((r) => setTimeout(r, 500));
+    const kids = [...h.toastWrap.children];
+    if (kids.length !== 5) return fail(`bắn 7 toast mà còn ${kids.length} trên màn hình (mong đợi cap 5)`);
+    if (kids.some((el) => (el.textContent ?? '').includes('Toast thử 1') || (el.textContent ?? '').includes('Toast thử 2'))) {
+      return fail(`cap 5 mà toast cũ nhất (thử 1/2) vẫn còn: ${kids.map((el) => el.textContent).join(' | ')}`);
+    }
+    // 2) Toast nghiêm trọng: tự phân loại từ text Knox + viền đỏ.
+    h.showToast('☠️ Hấp hối vì nhiễm Knox — chỉ huyết thanh mới cứu được!');
+    const critEl = h.toastWrap.lastElementChild as HTMLElement | null;
+    if (!critEl?.classList.contains('toast-critical')) return fail('toast Knox hấp hối thiếu class .toast-critical (viền đỏ)');
+    if (h.toastLogEntries().length !== 8) return fail(`nhật ký có ${h.toastLogEntries().length} mục (mong đợi 8: 7 thường + 1 Knox)`);
+    const lastLog = h.toastLogEntries()[7];
+    if (lastLog.level !== 'critical' || lastLog.day !== 3 || lastLog.hour !== 14 || lastLog.minute !== 5) {
+      return fail(`mục Knox trong nhật ký sai mức/ngày/giờ: ${JSON.stringify(lastLog)}`);
+    }
+    // 3) Level tường minh: máu thấp báo nghiêm trọng dù text không khớp mẫu.
+    h.showToast('🩸 Máu còn 20 — nguy kịch! Băng bó hoặc uống thuốc ngay!', 'critical');
+    if (h.toastLogEntries()[8]?.level !== 'critical') return fail('showToast(..., "critical") mà nhật ký không ghi mức nghiêm trọng');
+    // 4) Mở [J] -> tab Thông báo: đủ 9 hàng, mới nhất lên đầu, có
+    // timestamp ngày 3 + nhãn Nghiêm trọng tô đỏ.
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyJ' }));
+    await this.autotestFrames(2);
+    if (modal.style.display !== 'flex') return fail('bấm J mà modal nhật ký không mở');
+    document.getElementById('quest-tab-toasts')!.click();
+    await this.autotestFrames(2);
+    const rows = modal.querySelectorAll('#toastlog-list .toastlog-row');
+    if (rows.length !== 9) return fail(`tab Thông báo có ${rows.length} hàng (mong đợi 9)`);
+    const firstRow = rows[0].textContent ?? '';
+    if (!firstRow.includes('Máu còn 20') || !firstRow.includes('Ngày 3 (3/1) · 14:05') || !firstRow.includes('Nghiêm trọng')) {
+      return fail(`hàng mới nhất thiếu toast máu/timestamp/nghiêm trọng: ${firstRow}`);
+    }
+    if (!modal.querySelector('#toastlog-list .toastlog-critical')) return fail('hàng nghiêm trọng thiếu class .toastlog-critical (tô đỏ)');
+    if (!modal.querySelector('#toastlog-list .toastlog-normal')) return fail('hàng thường thiếu class .toastlog-normal');
+    // 5) Tab Nhiệm vụ vẫn hoạt động (chuyển về thì quest-list hiện lại).
+    document.getElementById('quest-tab-quests')!.click();
+    await this.autotestFrames(2);
+    if (document.getElementById('quest-list')!.style.display === 'none') return fail('bấm tab Nhiệm vụ mà #quest-list vẫn ẩn');
+    if (document.getElementById('toastlog-list')!.style.display !== 'none') return fail('bấm tab Nhiệm vụ mà #toastlog-list vẫn hiện');
+    restore();
+    return atOk('cap 5 toast (cũ nhất rơi), Knox + máu thấp nghiêm trọng viền đỏ, nhật ký 9 mục có timestamp Ngày 3 · 14:05, 2 tab [J] chuyển qua lại được');
   }
   /** UI đợt 4 — Cài đặt kiểu Zomboid trong pause: mở pause → Cài đặt,
    *  đổi âm lượng + tắt FPS/tên đường thì áp dụng ngay + lưu
@@ -6138,6 +6211,7 @@ export class Autotest3D {
     lowhp: () => this.autotestLowhp(),
     craftfilter: () => this.autotestCraftfilter(),
     replay: () => this.autotestReplay(),
+    toastlog: () => this.autotestToastlog(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);

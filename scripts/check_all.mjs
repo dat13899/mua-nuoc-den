@@ -681,6 +681,16 @@ if (questlog3d.status !== 0) {
   failed = true;
   console.log(`!! check_questlog3d.mjs FAILED (exit ${questlog3d.status})`);
 }
+// Toast giới hạn số lượng + nhật ký thông báo kiểu Zomboid (UI đợt 8):
+// cap 5 toast (cũ nhất mờ dần rồi xóa), toast nghiêm trọng 7s + viền
+// đỏ, nhật ký ~30 mục kèm ngày/giờ game trong tab Thông báo của [J].
+// Fail-on-old: FAILS on master 2a38dba (no toastlog3d.ts).
+console.log('\n=== check_toastlog3d.mjs ===');
+const toastlog3d = spawnSync(process.execPath, ['scripts/check_toastlog3d.mjs'], { stdio: 'inherit' });
+if (toastlog3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_toastlog3d.mjs FAILED (exit ${toastlog3d.status})`);
+}
 // Menu Cài đặt kiểu Zomboid (UI đợt 4): nút "Cài đặt" trong modal
 // pause mở #modal-settings — âm thanh (bật/tắt + âm lượng qua master
 // gain sfx3d), độ nhạy xoay camera, tốc độ zoom con lăn, hiện/ẩn FPS

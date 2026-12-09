@@ -378,6 +378,23 @@
       animation: fadeToast 2.4s forwards;
     }
     @keyframes fadeToast { 0%{opacity:0;transform:translateY(5px)} 12%{opacity:1;transform:none} 82%{opacity:1} 100%{opacity:0;transform:translateY(-6px)} }
+    /* UI đợt 8: toastlog */
+    /* Cap 5 toast: toast cũ nhất mờ dần (.toast-leaving) rồi xóa.
+       Toast nghiêm trọng ở 7s + viền đỏ (animation riêng giữ opacity 1
+       tới 88% thay vì fadeToast 2,4s cũ) + tab Thông báo trong [J]. */
+    .toast-critical {
+      border: 1px solid #ff5a4e; background: rgba(60, 14, 12, 0.94); color: #ffd9d4;
+      box-shadow: 0 0 0 1px rgba(255,90,78,0.35), 0 4px 16px rgba(0,0,0,0.5);
+      animation: fadeToastCritical 7s forwards;
+    }
+    @keyframes fadeToastCritical { 0%{opacity:0;transform:translateY(5px)} 8%{opacity:1;transform:none} 88%{opacity:1} 100%{opacity:0;transform:translateY(-6px)} }
+    .toast.toast-leaving { animation: none; opacity: 0; transition: opacity 0.3s; }
+    .quest-tabs { display: flex; gap: 6px; margin-bottom: 10px; }
+    .quest-tab.active { background: #f7d37a; color: #141a22; border-color: #f7d37a; }
+    .toastlog-row b { color: #f0f4f8; }
+    .toastlog-level { font-size: 11px; font-weight: 700; white-space: nowrap; }
+    .toastlog-normal { color: #9eb0c0; }
+    .toastlog-critical { color: #ff8a80; }
 
     /* Side / Center Modals (Inventory, Loot Container, Health, Skills, Crafting) */
     .modal-backdrop {
@@ -1206,7 +1223,12 @@
     <div class="modal-card" style="max-width:560px;">
       <h3><span>📋 Nhật ký nhiệm vụ</span><button class="sm-btn" data-close="modal-quest">Đóng [J]</button></h3>
       <div class="modal-sub" id="quest-sub"></div>
+      <div class="quest-tabs">
+        <button class="sm-btn quest-tab active" id="quest-tab-quests">📋 Nhiệm vụ</button>
+        <button class="sm-btn quest-tab" id="quest-tab-toasts">🔔 Thông báo<span id="toastlog-count"></span></button>
+      </div>
       <div id="quest-list"></div>
+      <div id="toastlog-list" style="display:none"></div>
     </div>
   </div>
 
