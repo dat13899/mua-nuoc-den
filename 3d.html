@@ -322,6 +322,10 @@
     .inv2-tab { background: rgba(255,255,255,0.07); color: #c8d4de; border: 1px solid rgba(255,255,255,0.12); border-radius: 5px; padding: 3px 8px; font-size: 11px; cursor: pointer; }
     .inv2-tab:hover { border-color: #f7d37a; color: #f7d37a; }
     .inv2-tab.active { background: rgba(247,211,122,0.25); border-color: #f7d37a; color: #f7d37a; }
+    /* UI đợt 4 — tìm kiếm chế tạo/nấu ăn: ô tìm kiếm + tab nhóm dùng
+       lại class .inv2-search/.inv2-tabs của túi đồ [I]; chỉ thêm kiểu
+       cho dòng báo không có công thức nào khớp bộ lọc. */
+    .craftsearch-empty { color: #8fa0b0; font-size: 12.5px; padding: 12px 0; }
     .inv2-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
     .inv2-list .inv-row { margin-bottom: 5px; }
     .inv2-pane .sm-btn { white-space: nowrap; }
@@ -811,6 +815,8 @@
     <div class="modal-card">
       <h3><span>🔨 Chế tạo & Xây dựng</span><button class="sm-btn" data-close="modal-craft">Đóng [C]</button></h3>
       <div class="modal-sub">Sử dụng vật phẩm trong túi để chế tạo đồ sinh tồn & xây căn cứ.</div>
+      <input class="inv2-search" id="craft-search" type="text" placeholder="Tìm công thức, nguyên liệu…" autocomplete="off">
+      <div class="inv2-tabs" id="craft-tabs"></div>
       <div id="craft-list"></div>
     </div>
   </div>
@@ -819,6 +825,8 @@
     <div class="modal-card">
       <h3><span>🍳 Nấu ăn bên lửa trại</span><button class="sm-btn" data-close="modal-cook">Đóng</button></h3>
       <div class="modal-sub" id="cook-sub"></div>
+      <input class="inv2-search" id="cook-search" type="text" placeholder="Tìm món ăn, nguyên liệu…" autocomplete="off">
+      <div class="inv2-tabs" id="cook-tabs"></div>
       <div id="cook-list"></div>
     </div>
   </div>

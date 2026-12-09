@@ -100,6 +100,9 @@ import { HEALTH_BODY_PARTS, healthBarDefs, knoxLine, PART_SEVERITY_CLASS, PART_S
 // (pure module, mẫu moodles3d.ts); context sống lấy ở main3d.
 import { buildItemTipHtml, type ItemTipInput } from './itemtip3d';
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type GameSettings } from './settings3d';
+// UI đợt 4 — tìm kiếm + lọc trong modal Chế tạo [C] / Nấu ăn [K]
+// (pure module: chuẩn hoá tiếng Việt + bảng phân nhóm + hàm khớp).
+import { COOK_CATS, CRAFT_CATS, cookRecipeMatch, craftRecipeMatch } from './craftsearch3d';
 import { LivingWorld3D, registerBunkerInteracts, registerHelicopterHourly, registerWorldFlagsSave, type BunkerInteractHost, type HeliHourlyHost, type WorldFlagsSaveHost } from './world3d';
 import {
   ANIMALS3D, ANIMAL_NAME_3D, animalsForZone,
@@ -4553,6 +4556,35 @@ function renderInv2Tabs(side: 'player' | 'loot'): void {
   }));
 }
 
+/** UI đợt 4 — tìm kiếm + lọc trong modal Chế tạo [C] / Nấu ăn [K],
+ *  cùng mẫu với 2-pane [I]: ô tìm kiếm (gõ là lọc ngay, input nằm
+ *  ngoài list được render lại nên không mất focus) + tab nhóm.
+ *  Tìm theo tên công thức/món + nguyên liệu + món thành phẩm, không
+ *  phân biệt hoa thường / có dấu hay không (xem craftsearch3d.ts).
+ *  Chỉ lọc danh sách công thức — các dòng trạng thái trên cùng modal
+ *  [C] (bẫy/thùng/giá đã đặt) vẫn hiện đủ. */
+type CraftSearchFilter = { q: string; cat: string };
+const craftFilter: CraftSearchFilter = { q: '', cat: 'all' };
+const cookFilter: CraftSearchFilter = { q: '', cat: 'all' };
+function renderCraftTabs(): void {
+  const wrap = document.getElementById('craft-tabs')!;
+  const cur = craftFilter.cat;
+  wrap.innerHTML = CRAFT_CATS.map((c) => `<button class="inv2-tab${c.id === cur ? ' active' : ''}" data-craft-cat="${c.id}">${c.label}</button>`).join('');
+  wrap.querySelectorAll('button[data-craft-cat]').forEach((b) => b.addEventListener('click', () => {
+    craftFilter.cat = b.getAttribute('data-craft-cat')!;
+    renderCraftModal();
+  }));
+}
+function renderCookTabs(): void {
+  const wrap = document.getElementById('cook-tabs')!;
+  const cur = cookFilter.cat;
+  wrap.innerHTML = COOK_CATS.map((c) => `<button class="inv2-tab${c.id === cur ? ' active' : ''}" data-cook-cat="${c.id}">${c.label}</button>`).join('');
+  wrap.querySelectorAll('button[data-cook-cat]').forEach((b) => b.addEventListener('click', () => {
+    cookFilter.cat = b.getAttribute('data-cook-cat')!;
+    renderCookModal();
+  }));
+}
+
 /** 1 hàng trong pane trái — giữ nguyên nút hành động cũ (Dùng/Ăn/Mặc/
  *  Vứt/Vá), thêm: class món hỏng + nút "◀ Cất" khi có container mở. */
 function playerRowHtml(st: InvStack): string {
@@ -5565,7 +5597,14 @@ function renderCraftModal(): void {
           fxMgr.generators.map((gen) => ({ x: gen.x, z: gen.z, running: gen.fuel.running })));
         return `<div class="inv-row"><div><b>Hàng rào điện</b><small>${fenceListLine(f, player.x, player.z, state.zoneSlug, powered)}</small></div></div>`;
       }).join('');
-  el.innerHTML = trapListHtml + barrelListHtml + rackListHtml + herbalLineHtml + trap2ListHtml + recipes.map((r) => `<div class="inv-row"><div><b>${r.name}</b><small>Cần: ${r.req}</small></div><button class="sm-btn ${r.ok ? 'ok' : ''}" data-craft="${r.id}">${r.ok ? 'Chế tạo' : shortBlocker(r.blocker ?? 'Thiếu đồ')}</button></div>`).join('');
+  // UI đợt 4 — lọc công thức theo ô tìm kiếm + tab nhóm (chỉ lọc
+  // danh sách công thức; các dòng trạng thái trên cùng vẫn hiện đủ).
+  renderCraftTabs();
+  const shownRecipes = recipes.filter((r) => craftRecipeMatch(r, craftFilter.q, craftFilter.cat));
+  const recipesHtml = shownRecipes.length === 0
+    ? '<div class="craftsearch-empty">Không tìm thấy công thức nào.</div>'
+    : shownRecipes.map((r) => `<div class="inv-row"><div><b>${r.name}</b><small>Cần: ${r.req}</small></div><button class="sm-btn ${r.ok ? 'ok' : ''}" data-craft="${r.id}">${r.ok ? 'Chế tạo' : shortBlocker(r.blocker ?? 'Thiếu đồ')}</button></div>`).join('');
+  el.innerHTML = trapListHtml + barrelListHtml + rackListHtml + herbalLineHtml + trap2ListHtml + recipesHtml;
   // loop10-feedback (a): tra blocker theo id để toast khi bấm nút
   // chế đang kẹt hiện đúng lý do (thiếu món nào / thiếu cấp nào).
   const blockerById = new Map(recipes.map((r) => [r.id, r.blocker]));
@@ -10080,6 +10119,14 @@ const inv2SearchPlayer = document.getElementById('inv2-search-player') as HTMLIn
 const inv2SearchLoot = document.getElementById('inv2-search-loot') as HTMLInputElement;
 inv2SearchPlayer.addEventListener('input', () => { inv2Filter.player.q = inv2SearchPlayer.value; renderInventoryModal(); });
 inv2SearchLoot.addEventListener('input', () => { inv2Filter.loot.q = inv2SearchLoot.value; renderInventoryModal(); });
+// UI đợt 4 — ô tìm kiếm modal Chế tạo [C] / Nấu ăn [K] (gõ là lọc
+// ngay, cùng mẫu 2-pane [I]; input nằm ngoài list render lại nên
+// không mất focus). Guard null như #btn-marks: HTML cũ (deploy lệch
+// cache) thiếu input thì chỉ mất tìm kiếm, không throw lúc boot.
+const craftSearchInput = document.getElementById('craft-search') as HTMLInputElement | null;
+const cookSearchInput = document.getElementById('cook-search') as HTMLInputElement | null;
+craftSearchInput?.addEventListener('input', () => { craftFilter.q = craftSearchInput.value; renderCraftModal(); });
+cookSearchInput?.addEventListener('input', () => { cookFilter.q = cookSearchInput.value; renderCookModal(); });
 document.getElementById('inv2-loot-all')!.addEventListener('click', () => takeAllFromInvPane());
 document.getElementById('btn-health')!.addEventListener('click', () => toggleModal(modalHealth, renderHealthModal));
 document.getElementById('btn-skills')!.addEventListener('click', () => toggleModal(modalSkills, renderSkillsModal));
@@ -10201,11 +10248,19 @@ function renderCookModal(): void {
       (id) => ITEMS[id]?.name ?? id,
     );
   };
-  el.innerHTML = COOK_RECIPES_3D.map((r) => {
-    const ok = canCook3D(r, countItem);
-    const dish = ITEMS[r.makes];
-    return `<div class="inv-row"><div><b>${r.name}</b><small>Cần: ${recipeNeedsText3D(r, (id) => ITEMS[id]?.name ?? id)} · ${dish?.desc ?? ''} · +${r.xp} XP Sinh tồn</small></div><button class="sm-btn ${ok ? 'ok' : ''}" data-cook="${r.id}">${ok ? 'Nấu (10 phút)' : shortBlocker(cookBlocker(r) ?? 'Thiếu đồ')}</button></div>`;
-  }).join('');
+  // UI đợt 4 — lọc món theo ô tìm kiếm + tab nhóm (như modal [C]).
+  renderCookTabs();
+  const shownCook = COOK_RECIPES_3D.filter((r) => cookRecipeMatch(
+    { id: r.id, name: r.name, needsText: recipeNeedsText3D(r, (id) => ITEMS[id]?.name ?? id), makesName: ITEMS[r.makes]?.name ?? r.makes },
+    cookFilter.q, cookFilter.cat,
+  ));
+  el.innerHTML = shownCook.length === 0
+    ? '<div class="craftsearch-empty">Không tìm thấy công thức nào.</div>'
+    : shownCook.map((r) => {
+        const ok = canCook3D(r, countItem);
+        const dish = ITEMS[r.makes];
+        return `<div class="inv-row"><div><b>${r.name}</b><small>Cần: ${recipeNeedsText3D(r, (id) => ITEMS[id]?.name ?? id)} · ${dish?.desc ?? ''} · +${r.xp} XP Sinh tồn</small></div><button class="sm-btn ${ok ? 'ok' : ''}" data-cook="${r.id}">${ok ? 'Nấu (10 phút)' : shortBlocker(cookBlocker(r) ?? 'Thiếu đồ')}</button></div>`;
+      }).join('');
   el.querySelectorAll('button[data-cook]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const r = COOK_RECIPES_3D.find((x) => x.id === btn.getAttribute('data-cook'))!;

@@ -111,6 +111,7 @@ export const AUTOTEST_NAMES = [
   'itemtip',
   'questlog',
   'settings',
+  'craftsearch',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -2849,6 +2850,86 @@ export class Autotest3D {
     this.h.closeAllModals();
     return atOk('pause → cài đặt; âm lượng 30% lưu localStorage; tắt FPS/tên đường ẩn ngay + lưu; tắt tiếng lưu sfxMuted; khôi phục mặc định về 80%/hiện; Quay lại + Esc về pause');
   }
+  /** UI đợt 4 — tìm kiếm + lọc trong modal Chế tạo [C] / Nấu ăn [K]:
+   *  ô tìm kiếm lọc theo tên công thức + nguyên liệu + món thành phẩm
+   *  (không phân biệt hoa thường / có dấu hay không), tab nhóm lọc
+   *  theo loại, không có kết quả thì hiện dòng báo. Mở modal trực
+   *  tiếp qua toggleModal (nấu ăn không cần lửa trại đang cháy để
+   *  liệt kê món — chỉ lúc bấm Nấu mới cần nguồn nhiệt). */
+  async autotestCraftsearch(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const fail = (msg: string): AutotestOutcome => { h.closeAllModals(); return atFail(msg); };
+    const craftRows = (): string[] => [...document.querySelectorAll('#craft-list button[data-craft]')]
+      .map((b) => b.getAttribute('data-craft')!);
+    const cookRows = (): string[] => [...document.querySelectorAll('#cook-list button[data-cook]')]
+      .map((b) => b.getAttribute('data-cook')!);
+    const setSearch = async (id: string, v: string): Promise<void> => {
+      const input = document.getElementById(id) as HTMLInputElement;
+      input.value = v;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      await this.autotestFrames(2);
+    };
+    const clickTab = async (wrapId: string, attr: string, val: string): Promise<boolean> => {
+      const b = document.querySelector(`#${wrapId} button[${attr}="${val}"]`) as HTMLElement | null;
+      if (!b) return false;
+      b.click();
+      await this.autotestFrames(2);
+      return true;
+    };
+    const sorted = (xs: string[]): string => [...xs].sort().join(',');
+    // 1) Mở [C]: đủ 38 công thức khi chưa lọc.
+    h.toggleModal(h.modalCraft, h.renderCraftModal);
+    await this.autotestFrames(2);
+    if (h.modalCraft.style.display !== 'flex') return fail('mở [C] mà modal chế tạo không mở');
+    if (craftRows().length !== 38) return fail(`mở [C] thấy ${craftRows().length} công thức, mong đợi 38`);
+    // 2) Tìm 'dây' → đúng 7 công thức chứa dây (tên hoặc nguyên liệu:
+    // giáo/thùng phơi/rào điện/bẫy thỏ cần Dây thừng, dây thừng ga +
+    // dây cung có 'dây' trong tên, cung gỗ cần Dây cung).
+    await setSearch('craft-search', 'dây');
+    const dayRows = craftRows();
+    const expectDay = ['spear', 'trap_snare', 'drying_rack', 'electric_fence', 'bowstring', 'bow', 'sheet_rope'];
+    if (sorted(dayRows) !== sorted(expectDay)) return fail(`tìm 'dây' thấy ${dayRows.join(',')}, mong đợi ${expectDay.join(',')}`);
+    // 3) Không dấu: 'day' cho cùng tập như 'dây'.
+    await setSearch('craft-search', 'day');
+    if (sorted(craftRows()) !== sorted(expectDay)) return fail(`tìm 'day' (không dấu) khác tập 'dây': ${craftRows().join(',')}`);
+    // 4) Tab Vũ khí (xóa ô tìm kiếm trước): đúng 7 món vũ khí.
+    await setSearch('craft-search', '');
+    if (!await clickTab('craft-tabs', 'data-craft-cat', 'weapon')) return fail('không có tab Vũ khí trong #craft-tabs');
+    const weaponRows = craftRows();
+    if (weaponRows.length !== 7 || !weaponRows.includes('molotov') || weaponRows.includes('bandage')) {
+      return fail(`tab Vũ khí thấy ${weaponRows.join(',')}, mong đợi 7 món có molotov, không bandage`);
+    }
+    // 5) Không có kết quả: 'zzzz' → 0 hàng + dòng báo.
+    if (!await clickTab('craft-tabs', 'data-craft-cat', 'all')) return fail('không có tab Tất cả trong #craft-tabs');
+    await setSearch('craft-search', 'zzzz');
+    if (craftRows().length !== 0) return fail(`tìm 'zzzz' mà vẫn còn ${craftRows().length} hàng`);
+    if (!document.getElementById('craft-list')!.textContent!.includes('Không tìm thấy công thức nào')) {
+      return fail('tìm zzzz mà không có dòng báo "Không tìm thấy công thức nào"');
+    }
+    // 6) Nấu ăn: mở modal, đủ 12 món; tìm 'phở' → chỉ phở gà.
+    await setSearch('craft-search', '');
+    h.toggleModal(h.modalCook, h.renderCookModal);
+    await this.autotestFrames(2);
+    if (h.modalCook.style.display !== 'flex') return fail('mở modal nấu mà không mở');
+    if (cookRows().length !== 12) return fail(`mở [K] thấy ${cookRows().length} món, mong đợi 12`);
+    await setSearch('cook-search', 'phở');
+    const phoRows = cookRows();
+    if (phoRows.length !== 1 || phoRows[0] !== 'pho_ga') return fail(`tìm 'phở' thấy ${phoRows.join(',')}, mong đợi chỉ pho_ga`);
+    // 7) Tab Đồ uống → chỉ đun sôi nước.
+    await setSearch('cook-search', '');
+    if (!await clickTab('cook-tabs', 'data-cook-cat', 'drink')) return fail('không có tab Đồ uống trong #cook-tabs');
+    const drinkRows = cookRows();
+    if (drinkRows.length !== 1 || drinkRows[0] !== 'boil_water') return fail(`tab Đồ uống thấy ${drinkRows.join(',')}, mong đợi chỉ boil_water`);
+    // 8) Giữ khung 60s để kiểm mắt modal nấu với bộ lọc 'phở' (chuột
+    // thật + chụp ảnh; SwiftShader mỗi ảnh 10–20s).
+    if (!await clickTab('cook-tabs', 'data-cook-cat', 'all')) return fail('không về được tab Tất cả trong #cook-tabs');
+    await setSearch('cook-search', 'phở');
+    await this.autotestSleep(60000);
+    // Trả trạng thái về mặc định rồi đóng modal.
+    await setSearch('cook-search', '');
+    h.closeAllModals();
+    return atOk("tìm 'dây' đúng 7 công thức, 'day' không dấu trùng tập, tab Vũ khí 7 món, 'zzzz' báo không tìm thấy, tìm 'phở' chỉ phở gà, tab Đồ uống chỉ đun sôi nước");
+  }
 
   /** Pillar A1: rig khớp + zombie 3 phần + lén lút [Ctrl] (toggle).
    *  Dùng đúng hàm thật: toggleSneak, moveSpeed3d, zombieAi.step,
@@ -4435,6 +4516,7 @@ export class Autotest3D {
     itemtip: () => this.autotestItemtip(),
     questlog: () => this.autotestQuestlog(),
     settings: () => this.autotestSettings(),
+    craftsearch: () => this.autotestCraftsearch(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);

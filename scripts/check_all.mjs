@@ -693,6 +693,18 @@ if (settings3d.status !== 0) {
   failed = true;
   console.log(`!! check_settings3d.mjs FAILED (exit ${settings3d.status})`);
 }
+// UI đợt 4 — tìm kiếm + lọc trong modal Chế tạo [C] / Nấu ăn [K]:
+// ô tìm kiếm lọc theo tên công thức/món + nguyên liệu + món thành
+// phẩm (không phân biệt hoa thường / có dấu hay không), tab nhóm lọc
+// theo loại, không có kết quả thì hiện dòng báo. Dùng lại class
+// .inv2-search/.inv2-tabs của túi đồ [I]; logic thuần craftsearch3d.
+// Fail-on-old: FAILS on master c2ca3b0 (no craftsearch3d.ts).
+console.log('\n=== check_craftsearch3d.mjs ===');
+const craftsearch3d = spawnSync(process.execPath, ['scripts/check_craftsearch3d.mjs'], { stdio: 'inherit' });
+if (craftsearch3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_craftsearch3d.mjs FAILED (exit ${craftsearch3d.status})`);
+}
 // Moodles kiểu Zomboid (UI đợt 1): ô vuông icon-only 32px, màu theo
 // mức độ (xanh lá tốt / xanh dương thông tin / vàng cảnh báo / đỏ
 // nguy hiểm), ô nặng xếp trước, tooltip title (hover) + #moodle-tip
