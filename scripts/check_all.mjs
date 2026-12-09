@@ -1448,6 +1448,16 @@ const graphics3d = spawnSync(process.execPath, ['scripts/check_graphics3d.mjs'],
 if (graphics3d.status !== 0) {
   failed = true;
   console.log(`!! check_graphics3d.mjs FAILED (exit ${graphics3d.status})`);
+// UI đợt 11 — bảng "Đồ đang mặc" trong panel nhân vật [K] (4 slot,
+// tên + độ bền + nút Tháo/Vá gọi đúng hàm đã có; không đổi logic
+// quần áo, không bump save v5).
+// Fail-on-old: FAILS on master 2132f23 (no #skills-worn).
+console.log('\n=== check_wornpanel3d.mjs ===');
+const wornpanel3d = spawnSync(process.execPath, ['scripts/check_wornpanel3d.mjs'], { stdio: 'inherit' });
+if (wornpanel3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_wornpanel3d.mjs FAILED (exit ${wornpanel3d.status})`);
+}
 }
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

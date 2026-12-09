@@ -150,6 +150,7 @@ export const AUTOTEST_NAMES = [
   'saveio',
   'barcolors',
   'graphics',
+  'wornpanel',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -7099,6 +7100,73 @@ export class Autotest3D {
     return atOk('mặc 4 slot (ấm +7°C → +6°C khi đổi giáp), roll đỡ 55% thân/tay, zombie cắn thật bị giáp đỡ (không mất máu/vết thương/Knox, −6 độ bền), vá +35 tốn 1 Vải + 1 Chỉ, save giữ giáp da 120 độ bền');
   }
 
+  /** UI đợt 11 — bảng "Đồ đang mặc" trong panel nhân vật [K]: đủ 4
+   *  slot Đầu/Thân/Tay/Chân, tên món + độ bền đúng; nút Vá chỉ hiện
+   *  khi hao độ bền và túi có Vải + Chỉ, vá thật +35 tốn 1 Vải +
+   *  1 Chỉ; bấm Tháo từ [K] thì món về túi và bảng cập nhật ngay. */
+  async autotestWornpanel(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const fail = (msg: string): AutotestOutcome => { h.closeAllModals(); return atFail(msg); };
+    await this.autotestFreshStart();
+    this.sim.inv.clear();
+    for (const id of ['moto_helmet', 'winter_jacket', 'cloth', 'thread']) {
+      if (!this.h.addItem(id, 1)) return fail(`không thêm được '${id}' vào túi trống`);
+    }
+    this.h.toggleClothing('moto_helmet');
+    this.h.toggleClothing('winter_jacket');
+    // Mở [K] bằng đúng phím K (không gọi render trực tiếp).
+    const openK = async (): Promise<boolean> => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyK' }));
+      await this.autotestFrames(2);
+      return document.getElementById('modal-skills')!.style.display === 'flex';
+    };
+    if (!(await openK())) return fail('bấm K mà panel nhân vật không mở');
+    const rows = (): string[] => [...document.querySelectorAll('#skills-worn .worn-row')]
+      .map((r) => r.textContent ?? '');
+    const slots = (): string[] => [...document.querySelectorAll('#skills-worn .worn-slot')]
+      .map((s) => s.textContent ?? '');
+    // 1) Đủ 4 slot đúng thứ tự, 2 món hiện tên + độ bền đầy, 2 slot trống hiện —.
+    const rs = rows();
+    if (rs.length !== 4) return fail(`bảng đồ đang mặc phải có 4 hàng, đang ${rs.length}`);
+    if (slots().join(',') !== 'Đầu,Thân,Tay,Chân') return fail(`thứ tự slot sai: ${slots().join(',')} (mong Đầu,Thân,Tay,Chân)`);
+    if (!rs[0].includes('Mũ bảo hiểm') || !rs[0].includes('100/100')) return fail(`hàng Đầu sai: ${rs[0]} (mong Mũ bảo hiểm + 100/100)`);
+    if (!rs[1].includes('Áo khoác đông') || !rs[1].includes('80/80')) return fail(`hàng Thân sai: ${rs[1]} (mong Áo khoác đông + 80/80)`);
+    if (!rs[2].includes('—') || !rs[3].includes('—')) return fail(`slot Tay/Chân trống phải hiện —, đang: ${rs[2]} | ${rs[3]}`);
+    // Vá chưa hiện khi độ bền còn đầy (dù túi đã có Vải + Chỉ).
+    if (document.querySelector('#skills-worn [data-worn-repair]')) return fail('độ bền đầy mà vẫn hiện nút Vá');
+    // 2) Hao độ bền → nút Vá hiện; vá thật +35, tốn 1 Vải + 1 Chỉ, bảng cập nhật.
+    this.h.clothingWorn.torso!.durability = 40;
+    if (await openK()) return fail('bấm K đóng panel mà panel vẫn mở');
+    if (!(await openK())) return fail('bấm K mở lại panel mà panel không mở');
+    const repairBtn = document.querySelector('#skills-worn [data-worn-repair="torso"]') as HTMLButtonElement | null;
+    if (!repairBtn) return fail('hao độ bền + đủ Vải/Chỉ mà không hiện nút Vá ở slot Thân');
+    repairBtn.click();
+    await this.autotestFrames(2);
+    if (this.h.clothingWorn.torso?.durability !== 75) return fail(`vá từ [K] phải 40 → 75 độ bền, đang ${this.h.clothingWorn.torso?.durability}`);
+    if (this.h.countItem('cloth') !== 0 || this.h.countItem('thread') !== 0) return fail('vá từ [K] mà không trừ 1 Vải + 1 Chỉ');
+    if (!rows()[1].includes('75/80')) return fail(`vá xong bảng [K] không cập nhật độ bền 75/80, đang: ${rows()[1]}`);
+    // 3) Tháo từ [K]: áo về túi, bảng cập nhật, slot Thân trống, hết nút Tháo của áo.
+    const unwearBtn = document.querySelector('#skills-worn [data-worn-unwear="winter_jacket"]') as HTMLButtonElement | null;
+    if (!unwearBtn) return fail('không thấy nút Tháo ở hàng áo khoác');
+    unwearBtn.click();
+    await this.autotestFrames(2);
+    if (this.h.clothingWorn.torso !== null) return fail('bấm Tháo từ [K] mà áo vẫn đang mặc');
+    if (this.h.countItem('winter_jacket') !== 1) return fail('tháo từ [K] mà áo không về túi');
+    if (!rows()[1].includes('—')) return fail(`tháo xong bảng [K] không cập nhật slot Thân trống, đang: ${rows()[1]}`);
+    if (document.querySelector('#skills-worn [data-worn-unwear="winter_jacket"]')) return fail('tháo xong vẫn còn nút Tháo của áo');
+    // Showcase kiểm mắt: mặc lại áo, mở [K], giữ khung.
+    this.h.toggleClothing('winter_jacket');
+    if (await openK()) return fail('bấm K đóng panel trước showcase mà panel vẫn mở');
+    if (!(await openK())) return fail('bấm K mở lại panel trước showcase mà panel không mở');
+    document.getElementById('modal-skills')!.dataset.showcase = 'wornpanel';
+    // Giữ khung 60s để driver kiểm mắt kịp bắt (như craftsearch):
+    // boot/loadZone dưới SwiftShader chậm, poll từ ngoài hay miss
+    // cửa sổ 5s.
+    await this.autotestSleep(60000);
+    this.h.closeAllModals();
+    return atOk('panel [K] hiện đủ 4 slot + tên/độ bền đúng; Vá chỉ hiện khi hao độ bền + đủ Vải/Chỉ, vá thật +35 tốn 1 Vải + 1 Chỉ; Tháo từ [K] trả áo về túi + bảng cập nhật');
+  }
+
   /** feat-carparts (đợt 5): menu xe hiện 3 bộ phận mới (bình/phanh/
    *  đèn) + nút Tháo/Lắp; lắp lốp vào xe mất lốp (sổ trống → 75%
    *  mặc định) rồi tháo ra lấy lại lốp; xe mất lốp báo chết hẳn
@@ -7297,6 +7365,7 @@ export class Autotest3D {
     saveio: () => this.autotestSaveio(),
     barcolors: () => this.autotestBarcolors(),
     graphics: () => this.autotestGraphics(),
+    wornpanel: () => this.autotestWornpanel(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);

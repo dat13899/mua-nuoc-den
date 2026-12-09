@@ -553,6 +553,16 @@
     .skill-xp { width: 96px; text-align: right; color: #9eb0c0; font-family: ui-monospace, monospace; font-size: 11px; white-space: nowrap; }
     .skill-desc { font-size: 11px; color: #9eb0c0; margin: -4px 0 7px 0; line-height: 1.4; }
     #skills-char { border-bottom: 1px solid rgba(255,255,255,0.12); padding-bottom: 10px; margin-bottom: 12px; }
+    /* UI đợt 11 — bảng đồ đang mặc trong panel [K]: 4 slot, tên +
+       độ bền + nút Tháo/Vá, cùng cỡ chữ với hàng kỹ năng. */
+    #skills-worn { border-top: 1px solid rgba(255,255,255,0.12); padding-top: 10px; margin-top: 4px; }
+    .worn-row { display: flex; align-items: center; gap: 8px; margin-bottom: 7px; font-size: 12px; }
+    .worn-slot { width: 48px; color: #9eb0c0; flex: none; }
+    .worn-name { flex: 1; font-weight: 600; }
+    .worn-name.worn-empty { color: #9eb0c0; font-weight: 400; }
+    @media (max-width: 640px) {
+      .worn-row { flex-wrap: wrap; }
+    }
     /* Mobile hẹp: thanh XP xuống dòng riêng cho đủ rộng (không thì
        tên 135px + Lv + XP số bóp thanh còn ~15px). */
     @media (max-width: 640px) {
@@ -1139,6 +1149,8 @@
       <div class="modal-sub" id="skills-sub"></div>
       <div id="skills-char"></div>
       <div id="skills-list"></div>
+      <!-- UI đợt 11 — bảng đồ đang mặc trong panel [K]: 4 slot Đầu/Thân/Tay/Chân, tên + độ bền + nút Tháo/Vá (renderSkillsModal vẽ). -->
+      <div id="skills-worn"></div>
       <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:12px;">
         <button class="sm-btn" id="act-sleep">🛌 Ngủ [Z]</button>
         <button class="sm-btn" id="act-fish">🎣 Câu cá ven hồ</button>

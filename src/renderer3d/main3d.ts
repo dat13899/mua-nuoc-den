@@ -87,7 +87,7 @@ import { grantStarterKit, UNIVERSAL_START, Inventory3D, type InventoryHost, type
 import { Combat3D, type CombatHost } from './combat3d';
 // loop12-A3: quần áo & giáp chống cắn mặc theo slot (pure module) —
  // mở rộng mới của đợt này, không phải vanilla (xem clothing3d.ts).
-import { CLOTHING3D, clothingSlotOf, clothingWarmBonusC, clothingWetBlock, freshClothing, isClothingId, registerClothingSave, repairClothingItem, unwearClothing, wearClothing, CLOTHING_SLOT_NAME, type ClothingSaveHost, type ClothingSlot, type ClothingWorn } from './clothing3d';
+import { CLOTHING3D, clothingSlotOf, clothingWarmBonusC, clothingWetBlock, freshClothing, isClothingId, registerClothingSave, repairClothingItem, unwearClothing, wearClothing, wornPanelRows, CLOTHING_SLOT_NAME, type ClothingSaveHost, type ClothingSlot, type ClothingWorn } from './clothing3d';
 // charlook: ngoại hình dân thường kiểu Zomboid (màu da/tóc/áo/quần
 // chọn ở màn tạo nhân vật + vũ khí cận chiến đeo sau lưng).
 import { APPEARANCE_DEFAULTS, APPEARANCE_LABELS, APPEARANCE_OPTIONS, pickBackWeaponId, registerAppearanceSave, type Appearance, type AppearanceSaveHost } from './charlook3d';
@@ -6664,6 +6664,30 @@ function renderSkillsModal(): void {
     return `<div class="skill-row"><span class="skill-name">${s.name}</span><span class="skill-lv">Lv.${s.level}</span><div class="bar-bg"><div class="bar-fill" style="width:${pct}%;background:#f7d37a"></div></div><span class="skill-xp">${xpText}</span></div>` +
       `<div class="skill-desc">${SKILL_DESCS[k]}</div>`;
   }).join('');
+  // UI đợt 11 — bảng "Đồ đang mặc" trong panel [K]: đủ 4 slot, tên món
+  // + độ bền + nút Tháo/Vá; Vá chỉ hiện khi hao độ bền và túi có
+  // Vải + Chỉ (đúng luật repairClothing). Tháo/Vá gọi đúng hàm đã
+  // có rồi render lại bảng (mở [K] lại cũng render lại từ đầu).
+  const wornEl = document.getElementById('skills-worn')!;
+  const wornRows = wornPanelRows(clothingWorn, countItem('cloth') >= 1, countItem('thread') >= 1);
+  wornEl.innerHTML = `<div style="font-size:13px;font-weight:700;color:#f7d37a;margin:4px 0 8px;">👕 Đồ đang mặc</div>` +
+    wornRows.map((r) => {
+      const name = r.id ? ITEMS[r.id].name : '—';
+      const dur = r.id
+        ? `<span style="color:${r.durability >= r.durabilityMax ? '#7ef2a6' : '#ffb86b'};font-family:ui-monospace,monospace;">${r.durability}/${r.durabilityMax}</span>`
+        : '<span style="color:#9eb0c0;">—</span>';
+      const unwearBtn = r.id ? `<button class="sm-btn" data-worn-unwear="${r.id}">Tháo</button>` : '';
+      const repairBtn = r.canRepair ? `<button class="sm-btn ok" data-worn-repair="${r.slot}">Vá (+35)</button>` : '';
+      return `<div class="worn-row"><span class="worn-slot">${CLOTHING_SLOT_NAME[r.slot]}</span><span class="worn-name${r.id ? '' : ' worn-empty'}">${name}</span>${dur}${unwearBtn}${repairBtn}</div>`;
+    }).join('');
+  wornEl.querySelectorAll('button[data-worn-unwear]').forEach((b) => b.addEventListener('click', () => {
+    toggleClothing(b.getAttribute('data-worn-unwear')!);
+    renderSkillsModal();
+  }));
+  wornEl.querySelectorAll('button[data-worn-repair]').forEach((b) => b.addEventListener('click', () => {
+    repairClothing(b.getAttribute('data-worn-repair')! as ClothingSlot);
+    renderSkillsModal();
+  }));
 }
 
 /** loop2-radio: nhật ký phát sóng đài Knox — bản tin mới nhất lên

@@ -50,6 +50,36 @@ export const CLOTHING_SLOT_NAME: Record<ClothingSlot, string> = {
   feet: 'Chân',
 };
 
+/** 4 slot theo đúng thứ tự hiển thị trong bảng đồ đang mặc (panel [K]). */
+export const CLOTHING_SLOTS: ClothingSlot[] = ['head', 'torso', 'hands', 'feet'];
+
+/** 1 hàng của bảng "Đồ đang mặc" trong panel nhân vật [K] (UI đợt 11). */
+export interface WornPanelRow {
+  slot: ClothingSlot;
+  /** id món đang mặc, null = slot trống. */
+  id: string | null;
+  durability: number;
+  durabilityMax: number;
+  /** Vá chỉ hiện khi hao độ bền VÀ túi có đủ Vải + Chỉ. */
+  canRepair: boolean;
+}
+
+/** Bảng đồ đang mặc: đủ 4 slot, slot trống có id null.
+ *  canRepair theo đúng luật repairClothing: hao độ bền + đủ vật liệu. */
+export function wornPanelRows(worn: ClothingWorn, hasCloth: boolean, hasThread: boolean): WornPanelRow[] {
+  return CLOTHING_SLOTS.map((slot) => {
+    const w = worn[slot];
+    const def = w ? CLOTHING3D[w.id] : undefined;
+    return {
+      slot,
+      id: w?.id ?? null,
+      durability: w?.durability ?? 0,
+      durabilityMax: def?.durabilityMax ?? 0,
+      canRepair: !!w && !!def && w.durability < def.durabilityMax && hasCloth && hasThread,
+    };
+  });
+}
+
 export interface ClothingDef {
   id: string;
   slot: ClothingSlot;
