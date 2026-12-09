@@ -532,6 +532,11 @@
        hàng món đã star (viền trái vàng). */
     .inv2-sort-row { font-size: 11.5px; color: #9eb0c0; margin-bottom: 8px; }
     .inv2-sort { background: rgba(0,0,0,0.35); color: #eef2f6; border: 1px solid rgba(255,255,255,0.18); border-radius: 5px; padding: 3px 5px; font-size: 11.5px; }
+    /* UI đợt 13 — modal barter NPC: ô tìm kiếm + dropdown sort làm
+       modal cao thêm ~60px, túi đầy 6 món thì nút Trao đổi lọt dưới
+       nếp gấp 82vh mặc định — nới lên 88vh như .inv2-modal để nút
+       hiện trọn ở desktop 1396×881; vẫn cuộn trong khi cần. */
+    #modal-barter .modal-card { max-height: 88vh; }
     .inv-row.inv2-fav { border-left: 3px solid #f7d37a; }
     .inv2-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
     .inv2-list .inv-row { margin-bottom: 5px; }
@@ -1220,8 +1225,21 @@
       <div class="modal-sub" id="barter-sub"></div>
       <div id="barter-body">
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
-          <div><div style="color:#f7d37a;font-size:13px;margin-bottom:6px;"><b>🎒 Đồ của bạn (đưa)</b></div><div id="barter-player-list"></div></div>
-          <div><div style="color:#7ef2a6;font-size:13px;margin-bottom:6px;"><b>🤝 Đồ của NPC (nhận)</b></div><div id="barter-npc-list"></div></div>
+          <div><div style="color:#f7d37a;font-size:13px;margin-bottom:6px;"><b>🎒 Đồ của bạn (đưa)</b></div>
+            <!-- UI đợt 13 — tìm kiếm + sắp xếp phía túi (cùng mẫu trader
+                 đợt 12: ô tìm kiếm + dropdown Sắp xếp, tái dùng
+                 INV_SORTS; input nằm ngoài list render lại nên gõ
+                 không mất focus). -->
+            <input class="inv2-search" id="barter-search-player" type="text" placeholder="Tìm trong túi…" autocomplete="off">
+            <div class="inv2-sort-row">Sắp xếp <select class="inv2-sort" id="barter-sort-player" aria-label="Sắp xếp đồ của bạn"></select></div>
+            <div id="barter-player-list"></div></div>
+          <div><div style="color:#7ef2a6;font-size:13px;margin-bottom:6px;"><b>🤝 Đồ của NPC (nhận)</b></div>
+            <!-- UI đợt 13 — tìm kiếm + sắp xếp phía NPC (cùng mẫu phía
+                 túi; phía NPC thường ngắn nhưng làm cả 2 cho nhất quán
+                 với trader). -->
+            <input class="inv2-search" id="barter-search-npc" type="text" placeholder="Tìm trong đồ NPC…" autocomplete="off">
+            <div class="inv2-sort-row">Sắp xếp <select class="inv2-sort" id="barter-sort-npc" aria-label="Sắp xếp đồ của NPC"></select></div>
+            <div id="barter-npc-list"></div></div>
         </div>
         <div id="barter-verdict" style="font-size:12.5px;margin-top:12px;line-height:1.5;"></div>
         <div style="text-align:right;margin-top:10px;"><button class="sm-btn ok" id="btn-barter-trade">🤝 Trao đổi</button></div>

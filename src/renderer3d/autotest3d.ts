@@ -156,6 +156,7 @@ export const AUTOTEST_NAMES = [
   'mixer',
   'stambar',
   'tradesearch',
+  'bartersearch',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -5514,6 +5515,134 @@ export class Autotest3D {
     h.closeAllModals();
     return atOk('modal trader tìm kiếm + sort đủ cả 2 phía; tìm kho/trả lọc đúng từng phía, sort Nặng nhất/Tên/Loại đúng thứ tự, sort chỉ đổi hiển thị (stock gốc giữ nguyên), nút +/- vẫn chạy sau lọc/sort, đóng/mở lại vẫn giữ tìm kiếm + sort');
   }
+  /** UI đợt 13 — tìm kiếm + sắp xếp modal barter NPC kiểu Zomboid:
+   *  mỗi phía (túi của bạn / đồ NPC) có ô tìm kiếm + dropdown Sắp
+   *  xếp riêng, tái dùng INV_SORTS + comparator của loot đợt 10 và
+   *  inv2Match — cùng mẫu trader đợt 12. Mở modal bằng đúng phím E
+   *  cạnh NPC đã chiêu mộ (cùng mẫu autotestBarter). */
+  async autotestBartersearch(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const fail = (msg: string): AutotestOutcome => { h.closeAllModals(); return atFail(msg); };
+    const playerIds = (): string[] => [...document.querySelectorAll('#barter-player-list .inv-row')]
+      .map((r) => r.getAttribute('data-itemtip')!);
+    const npcIds = (): string[] => [...document.querySelectorAll('#barter-npc-list .inv-row')]
+      .map((r) => r.getAttribute('data-itemtip')!);
+    const setSearch = async (id: string, v: string): Promise<void> => {
+      const el = document.getElementById(id) as HTMLInputElement;
+      el.value = v;
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      await this.autotestFrames(2);
+    };
+    const setSort = async (id: string, v: string): Promise<void> => {
+      const sel = document.getElementById(id) as HTMLSelectElement;
+      sel.value = v;
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+      await this.autotestFrames(2);
+    };
+    // 0) Tới NPC gần nhất, chiêu mộ bằng đúng phím E (cùng mẫu
+    // autotestBarter).
+    let ni = -1, best = Infinity;
+    this.sim.worldMgr.npcs.forEach((n, i) => {
+      const d = Math.hypot(n.x - this.sim.player.x, n.z - this.sim.player.z);
+      if (d < best) { best = d; ni = i; }
+    });
+    if (ni < 0) return fail('không có NPC nào trong quận để test');
+    const npc = this.sim.worldMgr.npcs[ni];
+    await this.autotestTeleport(this.h.state.zoneSlug, npc.x + 1.5, npc.z, 'NPC');
+    await this.autotestFrames(2);
+    this.h.tryInteractE();
+    await this.autotestFrames(2);
+    if (!npc.recruited) return fail('bấm E cạnh NPC mà không chiêu mộ được');
+    // Túi xác định (cùng bộ 6 món như phía trả của tradesearch để
+    // thứ tự mong đợi đã được kiểm chứng): đồ hộp 1, bia 3, phế
+    // liệu 2, mì 3, gạo 1, thuốc lá 4.
+    this.sim.inv.clear();
+    h.addItem('canned_food', 1); h.addItem('beer', 3); h.addItem('scrap', 2);
+    h.addItem('noodles', 3); h.addItem('rice', 1); h.addItem('cigarettes', 4);
+    // Kho NPC xác định (cùng bộ 5 món như kho trader tradesearch):
+    // katana 1, đạn 10, băng 3, ván 2, đồ hộp 5. Trust mới chiêu mộ
+    // là 20 (< 60) nên maybeUnlockRare3D không thêm đồ hiếm phá preset.
+    h.npcBarter[ni].stock = [
+      { id: 'katana', qty: 1 }, { id: 'ammo9', qty: 10 }, { id: 'bandage', qty: 3 },
+      { id: 'plank', qty: 2 }, { id: 'canned_food', qty: 5 },
+    ];
+    this.h.tryInteractE();
+    await this.autotestFrames(2);
+    if (h.modalBarter.style.display !== 'flex') return fail('bấm E cạnh NPC đã chiêu mộ mà modal trao đổi không mở');
+    // 1) Cả 2 phía có đủ ô tìm kiếm + dropdown 4 lựa chọn, mặc định Thứ tự nhặt.
+    for (const [sId, qId] of [['barter-sort-player', 'barter-search-player'], ['barter-sort-npc', 'barter-search-npc']] as const) {
+      const sel = document.getElementById(sId) as HTMLSelectElement | null;
+      if (!sel) return fail(`modal barter thiếu dropdown #${sId}`);
+      if (!document.getElementById(qId)) return fail(`modal barter thiếu ô tìm kiếm #${qId}`);
+      const opts = [...sel.options].map((o) => o.value).join(',');
+      if (opts !== 'added,name,weight,kind') return fail(`dropdown #${sId} sai lựa chọn: ${opts} (mong added,name,weight,kind)`);
+      if (sel.value !== 'added') return fail(`sort #${sId} mặc định phải là Thứ tự nhặt, đang là ${sel.value}`);
+    }
+    if (playerIds().join(',') !== 'canned_food,beer,scrap,noodles,rice,cigarettes') return fail(`thứ tự túi mặc định sai: ${playerIds().join(',')} (mong thứ tự nhặt vào)`);
+    if (npcIds().join(',') !== 'katana,ammo9,bandage,plank,canned_food') return fail(`thứ tự kho NPC mặc định sai: ${npcIds().join(',')} (mong thứ tự preset kho)`);
+    // 2) Tìm phía túi: gõ "bia" chỉ còn bia; phía NPC không đổi.
+    await setSearch('barter-search-player', 'bia');
+    if (playerIds().join(',') !== 'beer') return fail(`tìm túi "bia" mà còn ${playerIds().join(',')} (mong chỉ bia)`);
+    if (npcIds().join(',') !== 'katana,ammo9,bandage,plank,canned_food') return fail(`tìm túi mà phía NPC cũng đổi: ${npcIds().join(',')}`);
+    // Tìm không khớp: báo rõ, không hiện hàng nào.
+    await setSearch('barter-search-player', 'zzz');
+    if (playerIds().length !== 0) return fail(`tìm túi "zzz" mà vẫn còn ${playerIds().join(',')}`);
+    if (!document.getElementById('barter-player-list')!.textContent!.includes('Không món nào khớp')) return fail('tìm túi không khớp mà không có dòng báo rõ');
+    await setSearch('barter-search-player', '');
+    if (playerIds().join(',') !== 'canned_food,beer,scrap,noodles,rice,cigarettes') return fail(`xóa tìm túi mà không về đủ túi: ${playerIds().join(',')}`);
+    // 3) Sort túi Nặng nhất: bia 1,5 -> phế liệu 1,2 -> mì 0,9 ->
+    // đồ hộp 0,6 -> gạo 0,5 -> thuốc lá 0,2.
+    await setSort('barter-sort-player', 'weight');
+    if (playerIds().join(',') !== 'beer,scrap,noodles,canned_food,rice,cigarettes') return fail(`sort túi Nặng nhất sai: ${playerIds().join(',')} (mong bia,phế liệu,mì,đồ hộp,gạo,thuốc lá)`);
+    // Sort chỉ đổi hiển thị: inv.stacks gốc giữ nguyên.
+    if (this.sim.inv.stacks.map((s) => s.id).join(',') !== 'canned_food,beer,scrap,noodles,rice,cigarettes') return fail(`sort làm đổi cả inv.stacks gốc: ${this.sim.inv.stacks.map((s) => s.id).join(',')}`);
+    // 4) Sort túi Tên A–Z / Loại (cùng thứ tự đã kiểm ở tradesearch
+    // phía trả — emoji KHÔNG xếp đúng thứ tự code-point thuần trong
+    // ICU, nên thứ tự này lấy theo kết quả chạy thật, cùng
+    // comparator với pane [I]/loot nên nhất quán khắp game).
+    await setSort('barter-sort-player', 'name');
+    if (playerIds().join(',') !== 'rice,noodles,beer,scrap,canned_food,cigarettes') return fail(`sort túi Tên sai: ${playerIds().join(',')}`);
+    await setSort('barter-sort-player', 'kind');
+    if (playerIds().join(',') !== 'rice,noodles,canned_food,beer,scrap,cigarettes') return fail(`sort túi Loại sai: ${playerIds().join(',')} (mong đồ ăn rồi nước rồi vật liệu)`);
+    await setSort('barter-sort-player', 'added');
+    if (playerIds().join(',') !== 'canned_food,beer,scrap,noodles,rice,cigarettes') return fail(`về Thứ tự nhặt sai: ${playerIds().join(',')}`);
+    // 5) Tìm phía NPC: gõ "katana" chỉ còn katana; sort Nặng nhất
+    // + Tên phía NPC.
+    await setSearch('barter-search-npc', 'katana');
+    if (npcIds().join(',') !== 'katana') return fail(`tìm NPC "katana" mà còn ${npcIds().join(',')} (mong chỉ katana)`);
+    if (playerIds().join(',') !== 'canned_food,beer,scrap,noodles,rice,cigarettes') return fail(`tìm NPC mà phía túi cũng đổi: ${playerIds().join(',')}`);
+    await setSearch('barter-search-npc', '');
+    await setSort('barter-sort-npc', 'weight');
+    if (npcIds().join(',') !== 'canned_food,plank,katana,bandage,ammo9') return fail(`sort NPC Nặng nhất sai: ${npcIds().join(',')} (mong đồ hộp,ván,katana,băng,đạn)`);
+    await setSort('barter-sort-npc', 'name');
+    if (npcIds().join(',') !== 'ammo9,katana,canned_food,bandage,plank') return fail(`sort NPC Tên sai: ${npcIds().join(',')}`);
+    // 6) Nút +/- vẫn chạy sau khi lọc/sort: +1 katana phía NPC vào
+    // lựa chọn đổi.
+    await setSort('barter-sort-npc', 'added');
+    const plusBtn = document.querySelector('#barter-npc-list button[data-barter-plus="npc:katana"]') as HTMLButtonElement | null;
+    if (!plusBtn) return fail('không thấy nút + katana phía NPC sau khi lọc/sort');
+    plusBtn.click();
+    await this.autotestFrames(2);
+    if ((h.barterSelNpc.get('katana') ?? 0) !== 1) return fail(`bấm + katana mà lựa chọn NPC có ${h.barterSelNpc.get('katana') ?? 0} (mong 1)`);
+    // 7) Nhớ theo phiên: đóng/mở lại modal vẫn giữ tìm kiếm + sort.
+    await setSearch('barter-search-player', 'mì');
+    await setSort('barter-sort-player', 'weight');
+    h.closeAllModals();
+    await this.autotestFrames(1);
+    h.tryInteractE();
+    await this.autotestFrames(2);
+    if (h.modalBarter.style.display !== 'flex') return fail('mở lại modal barter mà modal không hiện');
+    if ((document.getElementById('barter-search-player') as HTMLInputElement).value !== 'mì') return fail('đóng/mở lại mà mất từ tìm túi');
+    if ((document.getElementById('barter-sort-player') as HTMLSelectElement).value !== 'weight') return fail('đóng/mở lại mà mất sort túi Nặng nhất');
+    if (playerIds().join(',') !== 'noodles') return fail(`mở lại mà túi lọc sai: ${playerIds().join(',')} (mong chỉ mì)`);
+    // Showcase kiểm mắt: về mặc định, giữ khung.
+    await setSearch('barter-search-player', '');
+    await setSort('barter-sort-player', 'added');
+    document.getElementById('modal-barter')!.dataset.showcase = 'bartersearch';
+    await this.autotestSleep(60000);
+    h.closeAllModals();
+    return atOk('modal barter tìm kiếm + sort đủ cả 2 phía; tìm túi/NPC lọc đúng từng phía, sort Nặng nhất/Tên/Loại đúng thứ tự, sort chỉ đổi hiển thị (inv.stacks gốc giữ nguyên), nút +/- vẫn chạy sau lọc/sort, đóng/mở lại vẫn giữ tìm kiếm + sort');
+  }
   /** UI đợt 10 — sort modal loot [E] kiểu Zomboid: dropdown Sắp xếp
    *  cùng 4 lựa chọn như 2 pane [I] (Thứ tự nhặt / Tên A–Z / Nặng
    *  nhất / Loại), dùng chung lựa chọn sort của pane loot nên đổi ở
@@ -7878,6 +8007,7 @@ export class Autotest3D {
     mixer: () => this.autotestMixer(),
     stambar: () => this.autotestStambar(),
     tradesearch: () => this.autotestTradesearch(),
+    bartersearch: () => this.autotestBartersearch(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);

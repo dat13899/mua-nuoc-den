@@ -6465,6 +6465,29 @@ function barterSelStacks(sel: Map<string, number>): BarterStack[] {
   return [...sel.entries()].filter(([, q]) => q > 0).map(([id, qty]) => ({ id, qty }));
 }
 
+/** UI đợt 13 — tìm kiếm + sắp xếp modal barter NPC: mỗi phía (túi
+ *  của bạn / đồ NPC) có ô tìm kiếm + dropdown Sắp xếp riêng, tái
+ *  dùng INV_SORTS + comparator của loot đợt 10 và inv2Match (tìm
+ *  theo tên/id, không phân biệt hoa thường) — cùng mẫu trader đợt
+ *  12. Nhớ theo phiên, không lưu save, không bump v5. */
+const barterSort: { player: InvSortId; npc: InvSortId } = { player: 'added', npc: 'added' };
+const barterFilter: { player: Inv2Filter; npc: Inv2Filter } = {
+  player: { q: '', cat: 'all' },
+  npc: { q: '', cat: 'all' },
+};
+/** Đồng bộ dropdown Sắp xếp 1 phía của modal barter — cùng mẫu
+ *  renderTraderSort (option nạp 1 lần; select nằm ngoài list render
+ *  lại nên không mất focus/selection). */
+function renderBarterSort(side: 'player' | 'npc'): void {
+  const sel = document.getElementById(side === 'player' ? 'barter-sort-player' : 'barter-sort-npc') as HTMLSelectElement | null;
+  if (!sel) return; // HTML cũ lệch cache thì chỉ mất sort, không throw
+  if (sel.options.length === 0) {
+    sel.innerHTML = INV_SORTS.map((s) => `<option value="${s.id}">${s.label}</option>`).join('');
+    sel.addEventListener('change', () => { barterSort[side] = sel.value as InvSortId; renderBarterModal(); });
+  }
+  sel.value = barterSort[side];
+}
+
 function renderBarterModal(): void {
   const ni = activeBarterNpc;
   const n = worldMgr.npcs[ni];
@@ -6486,14 +6509,28 @@ function renderBarterModal(): void {
       `<span style="min-width:22px;text-align:center;color:#f7d37a;"><b>${picked}</b></span>` +
       `<button class="sm-btn ok" data-barter-plus="${side}:${st.id}" ${picked >= st.qty ? 'disabled' : ''}>+</button></div></div>`;
   };
+  // UI đợt 13 — tìm kiếm + sắp xếp 2 phía (cùng mẫu trader đợt 12):
+  // lọc bằng inv2Match rồi sort bằng compareInvStacks; filter trả
+  // mảng mới nên sort không động inv.stacks / bs.stock gốc; Thứ tự
+  // nhặt giữ nguyên thứ tự túi / roll kho NPC.
+  renderBarterSort('player');
+  renderBarterSort('npc');
+  const playerShown = inv.stacks.filter((st) => ITEMS[st.id] && inv2Match(st.id, barterFilter.player));
+  if (barterSort.player !== 'added') playerShown.sort((a, b) => compareInvStacks(a, b, barterSort.player, ITEMS));
+  const npcShown = bs.stock.filter((st) => ITEMS[st.id] && inv2Match(st.id, barterFilter.npc));
+  if (barterSort.npc !== 'added') npcShown.sort((a, b) => compareInvStacks(a, b, barterSort.npc, ITEMS));
   document.getElementById('barter-player-list')!.innerHTML =
-    inv.stacks.length === 0
-      ? '<div style="color:#8fa0b0;font-size:12.5px;padding:10px 0;">Túi của bạn đang trống.</div>'
-      : inv.stacks.map((st) => rowHtml(st, barterSelPlayer, 'player')).join('');
+    playerShown.length === 0
+      ? (barterFilter.player.q.trim()
+        ? `<div style="color:#8fa0b0;font-size:12.5px;padding:10px 0;">Không món nào khớp “${barterFilter.player.q.trim()}” — thử từ khác.</div>`
+        : '<div style="color:#8fa0b0;font-size:12.5px;padding:10px 0;">Túi của bạn đang trống.</div>')
+      : playerShown.map((st) => rowHtml(st, barterSelPlayer, 'player')).join('');
   document.getElementById('barter-npc-list')!.innerHTML =
-    bs.stock.length === 0
-      ? '<div style="color:#8fa0b0;font-size:12.5px;padding:10px 0;">NPC đã hết đồ để đổi.</div>'
-      : bs.stock.map((st) => rowHtml(st, barterSelNpc, 'npc')).join('');
+    npcShown.length === 0
+      ? (barterFilter.npc.q.trim()
+        ? `<div style="color:#8fa0b0;font-size:12.5px;padding:10px 0;">Không món nào khớp “${barterFilter.npc.q.trim()}” — thử từ khác.</div>`
+        : '<div style="color:#8fa0b0;font-size:12.5px;padding:10px 0;">NPC đã hết đồ để đổi.</div>')
+      : npcShown.map((st) => rowHtml(st, barterSelNpc, 'npc')).join('');
   const playerOffer = barterSelStacks(barterSelPlayer);
   const npcOffer = barterSelStacks(barterSelNpc);
   // Danh tiếng: đồ NPC nhân hệ số theo bậc (Thân thiết ×1.15).
@@ -12018,6 +12055,14 @@ const traderSearchStock = document.getElementById('trader-search-stock') as HTML
 const traderSearchPay = document.getElementById('trader-search-pay') as HTMLInputElement | null;
 traderSearchStock?.addEventListener('input', () => { tradeFilter.stock.q = traderSearchStock.value; renderTraderModal(); });
 traderSearchPay?.addEventListener('input', () => { tradeFilter.pay.q = traderSearchPay.value; renderTraderModal(); });
+// UI đợt 13 — ô tìm kiếm 2 phía modal barter NPC (cùng mẫu
+// trader-search; input nằm ngoài list render lại nên không mất
+// focus; guard null như #btn-marks: HTML cũ thiếu input thì chỉ
+// mất tìm kiếm, không throw lúc boot).
+const barterSearchPlayer = document.getElementById('barter-search-player') as HTMLInputElement | null;
+const barterSearchNpc = document.getElementById('barter-search-npc') as HTMLInputElement | null;
+barterSearchPlayer?.addEventListener('input', () => { barterFilter.player.q = barterSearchPlayer.value; renderBarterModal(); });
+barterSearchNpc?.addEventListener('input', () => { barterFilter.npc.q = barterSearchNpc.value; renderBarterModal(); });
 // UI đợt 4 — ô tìm kiếm modal Chế tạo [C] / Nấu ăn [K] (gõ là lọc
 // ngay, cùng mẫu 2-pane [I]; input nằm ngoài list render lại nên
 // không mất focus). Guard null như #btn-marks: HTML cũ (deploy lệch
