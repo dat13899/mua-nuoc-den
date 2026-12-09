@@ -35,6 +35,7 @@ import type { InvStack } from './inventory3d';
 import type { InteractCtx } from './interact3d';
 import { barterVerdict } from './barter3d';
 import { bicycleMeasuredKmh, needsHotwire } from './vehicles3d';
+import { motorKmh } from './cardash3d';
 import { buildingFloorCount3D } from './multifloor3d';
 import { footstepNoiseRadius3d, moveSpeed3d, sightRange3d, STEALTH3D } from './stealth3d';
 import { tryForageInteract3D, tryTrapInteract3D } from './forage3d';
@@ -121,6 +122,7 @@ export const AUTOTEST_NAMES = [
   'timespeed',
   'saveload',
   'mobilerun',
+  'cardash',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -3736,7 +3738,118 @@ export class Autotest3D {
     debugFlags.god = true;
     restore();
     return atOk(`giữ CHẠY chạy ${dRun.toFixed(2)}m/10 frame (đi thường ${dWalk.toFixed(2)}m, tỉ lệ ${(dRun / dWalk).toFixed(2)}×); LÉN toggle + nút sáng/tắt đúng; XÔ tốn 5 thể lực như Space`);  }
-
+  /** UI đợt 6 — đồng hồ xe khi lái kiểu Zomboid: lên xe máy/ô tô thì
+   *  bảng hiện + tốc độ km/h + xăng đúng số thật, xe đạp thì bảng hiện
+   *  + km/h nhưng ẩn hàng xăng, xuống xe thì bảng ẩn. */
+  async autotestCardash(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const fail = (msg: string): AutotestOutcome => { if (h.drivingVehicle) h.toggleVehicle(); return atFail(msg); };
+    const dashEl = () => document.getElementById('car-dash') as HTMLElement;
+    const kmhEl = () => document.getElementById('car-dash-kmh') as HTMLElement;
+    const fuelEl = () => document.getElementById('car-dash-fuel') as HTMLElement;
+    const fuelRowEl = () => document.getElementById('car-dash-fuelrow') as HTMLElement;
+    const nameEl = () => document.getElementById('car-dash-name') as HTMLElement;
+    const kmhShown = (): number => Number(kmhEl().textContent ?? '0');
+    // Giữ W bao lâu mỗi lần lái thử: mặc định 1200ms; eye-check truyền
+    // ?cardashHoldMs=6000 để bảng hiện lâu hơn, đủ thời gian chụp ảnh
+    // (debug-only, không đổi assert nào).
+    const holdMs = Math.max(500, Number(new URLSearchParams(window.location.search).get('cardashHoldMs') ?? '1200') || 1200);
+    // 0) Chưa lái thì bảng ẩn.
+    if (dashEl().style.display !== 'none') return fail('chưa lên xe mà đồng hồ xe đã hiện');
+    // 1) Xe máy/ô tô: có chìa, còn xăng + ắc-quy, động cơ/thân còn tốt
+    // (tránh chết máy giữa chừng + tránh xe phải kích điện).
+    const motors = this.h.vehicleMgr.vehicles.filter((v) => v.kind !== 'bicycle'
+      && v.hasKey && v.fuel > 30 && v.battery > 10 && v.engine >= 50 && v.body > 30);
+    if (motors.length === 0) return fail('không có xe máy/ô tô nào đủ điều kiện (có chìa, xăng > 30, ắc-quy > 10, máy ≥ 50, thân > 30)');
+    let motorKmhShown = 0;
+    let motorName = '';
+    let motorOk = false;
+    // Chẩn đoán khi fail: lên nhầm xe khác (findNearest trả xe đỗ sát
+    // hơn) hay xe không chạy — ghi rõ số xe lên được + tốc độ cao nhất.
+    let boardedMotors = 0;
+    let maxMotorSpeed = 0;
+    let maxMotorKmhShown = 0;
+    for (const v of motors.slice(0, 3)) {
+      // Lần trước lên nhầm xe khác thì phải xuống trước đã, không thì
+      // toggleVehicle() lần này lại thành xuống xe thay vì lên xe mới.
+      if (this.h.drivingVehicle) this.h.toggleVehicle();
+      await this.autotestTeleport(this.h.state.zoneSlug, v.x, v.z, 'xe máy/ô tô');
+      // Đứng đúng chỗ xe (không +1,5m như test xe đạp cũ): khoảng cách 0
+      // thì findNearest chắc chắn trả về đúng xe này, không dính xe đỗ sát.
+      this.sim.player.x = v.x; this.sim.player.z = v.z;
+      this.h.playerGroup.position.set(this.sim.player.x, 0, this.sim.player.z);
+      await this.autotestFrames(2);
+      const fuelBefore = Math.round(v.fuel);
+      this.h.toggleVehicle();
+      await this.autotestFrames(2);
+      const dv = this.h.drivingVehicle;
+      if (!dv || dv.id !== v.id) continue;
+      boardedMotors++;
+      this.h.keys.add('KeyW');
+      await this.autotestSleep(holdMs);
+      await this.autotestFrames(1);
+      // Đọc đồng hồ TRONG LÚC còn giữ W: nhả W rồi xe giảm tốc ngay,
+      // đồng hồ tốc độ tức thời về 0 rất nhanh nên đọc sau là sai.
+      const stateSpeed = Math.abs(dv.speed);
+      const kmhDom = kmhShown();
+      const fuelDom = Number((fuelEl().textContent ?? '').replace('%', ''));
+      maxMotorSpeed = Math.max(maxMotorSpeed, stateSpeed);
+      maxMotorKmhShown = Math.max(maxMotorKmhShown, kmhDom);
+      this.h.keys.delete('KeyW');
+      motorKmhShown = kmhDom;
+      motorName = nameEl().textContent ?? '';
+      if (dashEl().style.display === 'none') { this.h.toggleVehicle(); continue; }
+      if (stateSpeed <= 0.5) { this.h.toggleVehicle(); continue; }
+      if (kmhDom <= 0) { this.h.toggleVehicle(); continue; }
+      // Đồng hồ lệch số thật quá 1 khung tăng tốc (24 m/s² × dt 0,05 ≈ 4 km/h) là sai.
+      if (Math.abs(kmhDom - motorKmh(stateSpeed)) > 5) { this.h.toggleVehicle(); continue; }
+      if (motorName !== v.name) return fail(`bảng hiện tên sai (got ${motorName}, mong ${v.name})`);
+      if (fuelRowEl().style.display === 'none') return fail('lái xe máy/ô tô mà hàng xăng bị ẩn');
+      if (Math.abs(fuelDom - fuelBefore) > 1) return fail(`xăng hiển thị sai (hiện ${fuelDom}%, thật ${fuelBefore}%)`);
+      motorOk = true;
+      break;
+    }
+    if (!motorOk) return fail(`lái thử 3 xe máy/ô tô mà đồng hồ vẫn 0 km/h (lên được ${boardedMotors} xe, tốc độ cao nhất ${maxMotorSpeed.toFixed(1)} m/s, đồng hồ cao nhất ${maxMotorKmhShown} km/h)`);
+    if (this.h.drivingVehicle) this.h.toggleVehicle();
+    await this.autotestFrames(2);
+    if (dashEl().style.display !== 'none') return fail('xuống xe máy/ô tô mà đồng hồ xe vẫn hiện');
+    // 2) Xe đạp: bảng hiện + km/h > 0, hàng xăng ẩn (không tốn xăng).
+    const bikes = this.h.vehicleMgr.vehicles.filter((v) => v.kind === 'bicycle' && v.body > 30);
+    if (bikes.length === 0) return fail('không có xe đạp nào đủ điều kiện (thân > 30)');
+    let bikeKmh = 0;
+    let bikeOk = false;
+    let boardedBikes = 0;
+    let maxBikeSpeed = 0;
+    for (const bike of bikes.slice(0, 3)) {
+      if (this.h.drivingVehicle) this.h.toggleVehicle();
+      await this.autotestTeleport(this.h.state.zoneSlug, bike.x, bike.z, 'xe đạp');
+      this.sim.player.x = bike.x; this.sim.player.z = bike.z;
+      this.h.playerGroup.position.set(this.sim.player.x, 0, this.sim.player.z);
+      await this.autotestFrames(2);
+      this.h.toggleVehicle();
+      await this.autotestFrames(2);
+      const dv = this.h.drivingVehicle;
+      if (!dv || dv.id !== bike.id) continue;
+      boardedBikes++;
+      this.h.keys.add('KeyW');
+      await this.autotestSleep(holdMs);
+      await this.autotestFrames(1);
+      const stateSpeed = Math.abs(dv.speed);
+      maxBikeSpeed = Math.max(maxBikeSpeed, stateSpeed);
+      bikeKmh = kmhShown();
+      this.h.keys.delete('KeyW');
+      if (dashEl().style.display === 'none') { this.h.toggleVehicle(); continue; }
+      if (bikeKmh <= 0) { this.h.toggleVehicle(); continue; }
+      if (fuelRowEl().style.display !== 'none') return fail('đạp xe đạp mà hàng xăng vẫn hiện (xe đạp không tốn xăng)');
+      bikeOk = true;
+      break;
+    }
+    if (this.h.drivingVehicle) this.h.toggleVehicle();
+    await this.autotestFrames(2);
+    if (!bikeOk) return fail(`đạp thử 3 xe đạp mà đồng hồ vẫn 0 km/h (lên được ${boardedBikes} xe, tốc độ cao nhất ${maxBikeSpeed.toFixed(1)} m/s)`);
+    if (dashEl().style.display !== 'none') return fail('xuống xe đạp mà đồng hồ xe vẫn hiện');
+    return atOk(`xe máy/ô tô ${motorName} đồng hồ ${motorKmhShown} km/h + xăng đúng số thật; xe đạp ${bikeKmh} km/h + ẩn hàng xăng; xuống xe bảng ẩn`);
+  }
   /** Pillar A1: rig khớp + zombie 3 phần + lén lút [Ctrl] (toggle).
    *  Dùng đúng hàm thật: toggleSneak, moveSpeed3d, zombieAi.step,
    *  performAttack (katana khởi đầu). */
@@ -5330,6 +5443,7 @@ export class Autotest3D {
     timespeed: () => this.autotestTimespeed(),
     saveload: () => this.autotestSaveload(),
     mobilerun: () => this.autotestMobilerun(),
+    cardash: () => this.autotestCardash(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);

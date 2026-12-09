@@ -115,6 +115,7 @@ import {
   clampSaveSlot, mostRecentSlot, saveKeyForSlot, saveSlotMeta, SAVE_DIFF_LABEL, SAVE_SLOT_COUNT,
   type SaveSlotMeta,
 } from './saveload3d';
+import { dashWarnings, motorKmh } from './cardash3d';
 import { LivingWorld3D, registerBunkerInteracts, registerHelicopterHourly, registerWorldFlagsSave, type BunkerInteractHost, type HeliHourlyHost, type WorldFlagsSaveHost } from './world3d';
 import {
   ANIMALS3D, ANIMAL_NAME_3D, animalsForZone,
@@ -659,6 +660,14 @@ const hudZ = document.getElementById('hud-z')!;
 const hudKills = document.getElementById('hud-kills')!;
 const stFps = document.getElementById('st-fps')!;
 const stDc = document.getElementById('st-dc')!;
+// UI đợt 6 — đồng hồ xe khi lái (chỉ hiện khi drivingVehicle).
+const carDashEl = document.getElementById('car-dash')!;
+const carDashKmhEl = document.getElementById('car-dash-kmh')!;
+const carDashNameEl = document.getElementById('car-dash-name')!;
+const carDashFuelRowEl = document.getElementById('car-dash-fuelrow')!;
+const carDashFuelBarEl = document.getElementById('car-dash-fuelbar')!;
+const carDashFuelEl = document.getElementById('car-dash-fuel')!;
+const carDashWarnEl = document.getElementById('car-dash-warn')!;
 const moodlesEl = document.getElementById('moodles')!;
 // UI đợt 1 — moodles kiểu Zomboid: hover (chuột) dùng title có sẵn
 // trên từng ô; tap (mobile) hiện tooltip riêng #moodle-tip (tap
@@ -4891,6 +4900,47 @@ function useHotbarSlot(slot: number): void {
   }
   useInventoryItem(id);
   renderHotbar();
+}
+/** UI đợt 6 — đồng hồ xe khi lái kiểu Zomboid: chỉ hiện khi đang lái
+ *  (drivingVehicle), xuống xe thì ẩn. Tốc độ km/h số thật — xe đạp dùng
+ *  bicycleDisplayKmh() đo quãng đường thật (đã có), xe máy/ô tô dùng
+ *  motorKmh(speed m/s). Xăng là % còn lại (fuel 0–100); xe đạp không
+ *  có xăng nên ẩn hàng xăng. Dòng cảnh báo chỉ hiện khi có bộ phận cần
+ *  chú ý (chết máy / xăng thấp / thân / máy / lốp / ắc-quy). Chỉ đụng
+ *  DOM khi giá trị đổi (gọi từ syncHud mỗi khung hình vẫn rẻ).
+ *  dtSim = thời gian SIM của khung hình (truyền từ animate): xe đạp
+ *  đo tốc độ theo thời gian SIM, gọi từ syncHud thì dtSim = 0. */
+let lastCarDashSig = '';
+function renderCarDash(dtSim = 0): void {
+  if (!drivingVehicle) {
+    if (lastCarDashSig !== 'off') { carDashEl.style.display = 'none'; lastCarDashSig = 'off'; }
+    return;
+  }
+  const v = drivingVehicle;
+  const kmh = v.kind === 'bicycle' ? bicycleDisplayKmh(dtSim) : motorKmh(v.speed);
+  const fuel = Math.round(v.fuel);
+  const warns = dashWarnings(v);
+  const sig = `${v.kind}|${v.name}|${kmh}|${fuel}|${warns.join(',')}`;
+  if (sig === lastCarDashSig) return;
+  lastCarDashSig = sig;
+  carDashEl.style.display = 'block';
+  carDashNameEl.textContent = v.name;
+  carDashKmhEl.textContent = String(kmh);
+  if (v.kind === 'bicycle') {
+    carDashFuelRowEl.style.display = 'none';
+  } else {
+    carDashFuelRowEl.style.display = 'flex';
+    carDashFuelBarEl.style.width = `${Math.max(0, Math.min(100, fuel))}%`;
+    carDashFuelBarEl.style.background = fuel < 20 ? '#d64541' : '#d8b25c';
+    carDashFuelEl.textContent = `${fuel}%`;
+  }
+  if (warns.length === 0) {
+    carDashWarnEl.style.display = 'none';
+    carDashWarnEl.textContent = '';
+  } else {
+    carDashWarnEl.style.display = 'block';
+    carDashWarnEl.textContent = warns.join(' · ');
+  }
 }
 /** Vẽ lại 5 ô nhanh (gọi từ syncHud mỗi khung hình nhưng chỉ đụng
  *  DOM khi chữ ký đổi: ô + tên + số lượng + vũ khí đang cầm). */
@@ -9845,30 +9895,41 @@ function triggerWin(): void {
 
 // --- HUD Sync ---------------------------------------------------------------
 /** Mẫu đo tốc độ xe đạp cho đồng hồ HUD (loop6-bicycle-speedo): vị trí +
- *  thời điểm + km/h đã hiện ở lần syncHud trước, để tính km/h từ quãng
- *  đường thực đi được (xem bicycleMeasuredKmh). */
-let bikeSpeedSample: { id: number; x: number; z: number; tMs: number; kmh: number } | null = null;
-/** km/h hiển thị cho xe đạp: đo từ quãng đường thực đi được kể từ lần
- *  syncHud trước — tốc độ tức thời về 0 ngay khi nhả W nên đồng hồ cũ
- *  luôn hiện 0 với input kiểu tap dù xe vẫn đang lăn. Mẫu < 0,1s
- *  (syncHud gọi dồn do sự kiện) thì giữ số cũ; đổi xe / xuống xe thì
+ *  thời gian SIM đã trôi kể từ mốc + km/h đã hiện, để tính km/h từ quãng
+ *  đường thực đi được (xem bicycleMeasuredKmh). Đo theo thời gian SIM
+ *  (dt từng khung hình, đã clamp 0,05s) chứ không theo wall-clock:
+ *  lúc fps thấp (< 20) dt bị clamp nên thế giới chạy chậm hơn thời
+ *  gian thật, đo bằng Date.now() sẽ đọc thiếu (đạp 1 m/s mà chỉ hiện
+ *  0 km/h). Mốc chỉ dời khi đã đo xong (đủ 0,05s sim = 1 khung hình
+ *  đã clamp), không dời mỗi lần gọi — gọi mỗi frame mà dời mốc liên
+ *  tục thì không bao giờ đủ cửa sổ để đo. */
+let bikeSpeedSample: { id: number; x: number; z: number; elapsed: number; kmh: number } | null = null;
+/** km/h hiển thị cho xe đạp: đo từ quãng đường thực đi được kể từ mốc
+ *  (xem bicycleMeasuredKmh) — tốc độ tức thời về 0 ngay khi nhả W nên
+ *  đồng hồ cũ luôn hiện 0 với input kiểu tap dù xe vẫn đang lăn.
+ *  dtSim = thời gian SIM của khung hình này (0 khi gọi từ syncHud /
+ *  tooltip, không biết dt): cộng dồn tới đủ 0,05s sim (1 khung hình
+ *  đã clamp) mới đo lại, chưa đủ thì giữ số cũ; đổi xe / xuống xe thì
  *  reset mẫu (syncHud tự reset khi không còn lái xe đạp). */
-function bicycleDisplayKmh(): number {
+function bicycleDisplayKmh(dtSim = 0): number {
   const v = drivingVehicle!;
-  const nowMs = Date.now();
   let kmh: number;
   if (bikeSpeedSample && bikeSpeedSample.id === v.id) {
-    const dtSec = (nowMs - bikeSpeedSample.tMs) / 1000;
-    if (dtSec >= 0.1) {
+    const elapsed = bikeSpeedSample.elapsed + dtSim;
+    if (elapsed >= 0.05) {
       const dist = Math.hypot(v.x - bikeSpeedSample.x, v.z - bikeSpeedSample.z);
-      kmh = bicycleMeasuredKmh(dist, dtSec);
+      kmh = bicycleMeasuredKmh(dist, elapsed);
+      bikeSpeedSample = { id: v.id, x: v.x, z: v.z, elapsed: 0, kmh };
     } else {
+      // Chưa đủ 0,05s sim: giữ số cũ, chỉ cộng dồn thời gian — KHÔNG
+      // dời mốc vị trí, không thì quãng đường đo luôn ~0.
       kmh = bikeSpeedSample.kmh;
+      bikeSpeedSample.elapsed = elapsed;
     }
   } else {
     kmh = Math.round(Math.abs(v.speed) * BICYCLE3D.kmhFactor);
+    bikeSpeedSample = { id: v.id, x: v.x, z: v.z, elapsed: 0, kmh };
   }
-  bikeSpeedSample = { id: v.id, x: v.x, z: v.z, tMs: nowMs, kmh };
   return kmh;
 }
 
@@ -10052,6 +10113,8 @@ function syncHud(): void {
   // UI đợt 5 — hotbar: vẽ lại chỉ khi chữ ký đổi (bên trong
   // renderHotbar tự kiểm), nên gọi mỗi khung hình vẫn rẻ.
   renderHotbar();
+  // UI đợt 6 — đồng hồ xe khi lái: chỉ hiện khi đang lái, ẩn khi xuống xe.
+  renderCarDash();
 }
 
 /** loop5-lootrespawn: rebuild the grey searched marks for the zone
@@ -11658,6 +11721,12 @@ function animate(): void {
         carNoiseAcc = 0;
         zombieAi.emitNoise(player.x, player.z, NOISE_RADIUS_3D.car, zombies, { zombieIndex });
       }
+      // UI đợt 6 — đồng hồ xe cập nhật mỗi khung hình, không qua
+      // syncHud (throttle 0,3s): tốc độ đổi liên tục, đợi throttle
+      // thì đồng hồ giật từng nấc 0,3s, lúc fps thấp còn kẹt số cũ
+      // cả giây; renderCarDash có sig-cache nên gọi mỗi frame vẫn rẻ.
+      // Truyền dt để đồng hồ xe đạp đo theo thời gian SIM.
+      renderCarDash(dt);
     } else {
       raycaster.setFromCamera(mouseNdc, camera);
       if (raycaster.ray.intersectPlane(groundPlane, aimPoint)) {

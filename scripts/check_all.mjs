@@ -781,7 +781,16 @@ const mobilerun3d = spawnSync(process.execPath, ['scripts/check_mobilerun3d.mjs'
 if (mobilerun3d.status !== 0) {
   failed = true;
   console.log(`!! check_mobilerun3d.mjs FAILED (exit ${mobilerun3d.status})`);}
-// Moodles kiểu Zomboid (UI đợt 1): ô vuông icon-only 32px, màu theo
+// UI đợt 6 — đồng hồ xe khi lái kiểu Zomboid: bảng cố định trong #hud-tr
+// khi đang lái (tốc độ km/h số thật + thanh xăng + cảnh báo bộ phận),
+// xuống xe thì ẩn. Trước đây tốc độ xe máy/ô tô không hiện ở đâu cả.
+// Fail-on-old: FAILS on master f22c521 (no cardash3d.ts).
+console.log('\n=== check_cardash3d.mjs ===');
+const cardash3d = spawnSync(process.execPath, ['scripts/check_cardash3d.mjs'], { stdio: 'inherit' });
+if (cardash3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_cardash3d.mjs FAILED (exit ${cardash3d.status})`);
+}// Moodles kiểu Zomboid (UI đợt 1): ô vuông icon-only 32px, màu theo
 // mức độ (xanh lá tốt / xanh dương thông tin / vàng cảnh báo / đỏ
 // nguy hiểm), ô nặng xếp trước, tooltip title (hover) + #moodle-tip
 // (tap mobile). Chỉ đổi hiển thị, trigger giữ nguyên.

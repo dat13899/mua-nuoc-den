@@ -261,6 +261,25 @@
     .hud-ts-btn { flex: 1; min-height: 24px; font-size: 12px; font-weight: 700; color: #cfd2c8; background: rgba(255, 255, 255, 0.07); border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 3px; cursor: pointer; padding: 2px 0; }
     .hud-ts-btn:hover { background: rgba(255, 255, 255, 0.14); }
     .hud-ts-btn.active { color: #1a1a1a; background: #c9a86a; border-color: #c9a86a; }
+    /* UI đợt 6 — đồng hồ xe khi lái kiểu Zomboid: nằm trong #hud-tr (dưới
+       khối đồng hồ), chỉ hiện khi đang lái. Số km/h to màu vàng như đồng
+       hồ, thanh xăng dùng chung .bar-bg/.bar-fill, dòng cảnh báo vàng
+       đậm khi có bộ phận cần chú ý. Mobile: gọn lại, vẫn trong panel
+       #hud-tr nên không chồng joystick/nút cảm ứng. */
+    #car-dash { border-top: 1px solid rgba(255, 255, 255, 0.1); padding-top: 6px; margin-top: 2px; }
+    .car-dash-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+    #car-dash-name { font-size: 12px; font-weight: 700; color: #cfd2c8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .car-dash-speed { font-size: 12px; color: #cfd2c8; white-space: nowrap; }
+    #car-dash-kmh { font-size: 18px; font-weight: 800; color: #e6c87a; }
+    .car-dash-fuel { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 12px; color: #cfd2c8; }
+    .car-dash-fuel-lbl { white-space: nowrap; }
+    .car-dash-fuelbar { flex: 1; }
+    #car-dash-fuel { min-width: 34px; text-align: right; color: #d8b25c; font-weight: 700; }
+    .car-dash-warn { margin-top: 4px; font-size: 11px; line-height: 1.5; color: #ffb86b; }
+    @media (max-width: 640px) {
+      #car-dash-kmh { font-size: 16px; }
+      .car-dash-warn { font-size: 10.5px; }
+    }
     .hud-weather-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-top: 3px; }
     #hud-save { font-size: 11px; color: #9aa39a; white-space: nowrap; }
     .hud-weather-line { flex: 1; min-width: 0; font-size: 12px; }
@@ -801,6 +820,12 @@
           <button class="hud-ts-btn" data-speed="3" title="Nhanh ×3 [T]">3×</button>
         </div>
         <div class="hud-weather-row"><div class="info-line hud-weather-line" id="hud-weather">Thời tiết: Trời quang 27°C · Mùa Xuân</div><span id="hud-save" title="Lần lưu gần nhất — tự lưu mỗi 20 giây, khi đổi quận và khi ẩn/đóng tab">💾 --:--</span></div>
+      </div>
+      <!-- UI đợt 6 — đồng hồ xe khi lái kiểu Zomboid: chỉ hiện khi đang lái xe (drivingVehicle), ẩn khi xuống xe. Tốc độ km/h số thật, thanh xăng + %, dòng cảnh báo chỉ hiện khi có bộ phận cần chú ý. Nằm trong #hud-tr nên đã có safe-area + không chồng joystick/nút cảm ứng. -->
+      <div id="car-dash" style="display:none">
+        <div class="car-dash-top"><span id="car-dash-name">Xe máy</span><span class="car-dash-speed"><b id="car-dash-kmh">0</b> km/h</span></div>
+        <div class="car-dash-fuel" id="car-dash-fuelrow"><span class="car-dash-fuel-lbl">⛽ Xăng</span><div class="bar-bg car-dash-fuelbar"><div class="bar-fill" id="car-dash-fuelbar" style="width:100%;background:#d8b25c"></div></div><span id="car-dash-fuel">100%</span></div>
+        <div class="car-dash-warn" id="car-dash-warn" style="display:none"></div>
       </div>
       <div class="bar-row"><span class="bar-lbl">Máu</span><div class="bar-bg"><div class="bar-fill" id="bar-hp" style="width:100%;background:#d64541"></div></div><span class="bar-val" id="val-hp">100</span></div>
       <div class="bar-row"><span class="bar-lbl">Đói</span><div class="bar-bg"><div class="bar-fill" id="bar-food" style="width:100%;background:#e67e22"></div></div><span class="bar-val" id="val-food">100</span></div>
