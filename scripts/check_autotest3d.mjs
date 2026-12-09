@@ -34,8 +34,8 @@ if (typeof m.minutesToNextBroadcastSlot !== 'function' || typeof m.parseAutotest
 const { AUTOTEST_NAMES, BROADCAST_SLOTS, formatAutotestLine, minutesToNextBroadcastSlot, parseAutotestParam } = m;
 
 // --- 1) danh sách test ------------------------------------------------------
-assert(AUTOTEST_NAMES.length === 51, `AUTOTEST_NAMES must list 51 tests (got ${AUTOTEST_NAMES.length})`);
-for (const n of ['radio', 'e-priority', 'forage', 'bicycle', 'barter', 'lootrespawn', 'trader', 'supplydrop', 'newgame', 'door', 'dog', 'cat', 'autosave', 'city', 'streets', 'lights', 'stealth', 'multifloor', 'clothing', 'pillar2', 'power', 'zombiepop', 'sheetrope', 'fuel', 'fire', 'skillbooks', 'market', 'boilwater', 'blackmarket', 'preserve', 'carparts', 'chicken', 'herbal', 'mapmark', 'carsleep', 'traps2', 'healthpanel', 'inventory2pane', 'moodles', 'mapcenter', 'hudclock', 'inv2cleanup', 'maplegend', 'ctxmenu', 'itemtip', 'questlog', 'settings', 'craftsearch', 'panels', 'hotbar', 'invpolish']) {
+assert(AUTOTEST_NAMES.length === 52, `AUTOTEST_NAMES must list 52 tests (got ${AUTOTEST_NAMES.length})`);
+for (const n of ['radio', 'e-priority', 'forage', 'bicycle', 'barter', 'lootrespawn', 'trader', 'supplydrop', 'newgame', 'door', 'dog', 'cat', 'autosave', 'city', 'streets', 'lights', 'stealth', 'multifloor', 'clothing', 'pillar2', 'power', 'zombiepop', 'sheetrope', 'fuel', 'fire', 'skillbooks', 'market', 'boilwater', 'blackmarket', 'preserve', 'carparts', 'chicken', 'herbal', 'mapmark', 'carsleep', 'traps2', 'healthpanel', 'inventory2pane', 'moodles', 'mapcenter', 'hudclock', 'inv2cleanup', 'maplegend', 'ctxmenu', 'itemtip', 'questlog', 'settings', 'craftsearch', 'panels', 'hotbar', 'invpolish', 'timespeed']) {
   assert(AUTOTEST_NAMES.includes(n), `AUTOTEST_NAMES must include '${n}'`);
 }
 assert(new Set(AUTOTEST_NAMES).size === AUTOTEST_NAMES.length, 'AUTOTEST_NAMES must not contain duplicates');
@@ -56,13 +56,13 @@ assert(minutesToNextBroadcastSlot(8 * 60 + 30.7) === 210, 'fractional minutes mu
 
 // --- 3) parseAutotestParam ---------------------------------------------------
 assert(parseAutotestParam('?debug=1') === null, 'no autotest param -> null (do not run)');
-assert(parseAutotestParam('?debug=1&autotest=all') !== null && parseAutotestParam('?debug=1&autotest=all').length === 51, "'all' -> all 51 tests");
+assert(parseAutotestParam('?debug=1&autotest=all') !== null && parseAutotestParam('?debug=1&autotest=all').length === 52, "'all' -> all 52 tests");
 assert(JSON.stringify(parseAutotestParam('?debug=1&autotest=all')) === JSON.stringify([...AUTOTEST_NAMES]), "'all' must return AUTOTEST_NAMES in order");
 assert(JSON.stringify(parseAutotestParam('?autotest=radio')) === JSON.stringify(['radio']), 'single name -> [name]');
 assert(JSON.stringify(parseAutotestParam('?autotest=radio,door')) === JSON.stringify(['radio', 'door']), 'comma list -> names in order');
 assert(JSON.stringify(parseAutotestParam('?autotest= radio , door ')) === JSON.stringify(['radio', 'door']), 'names must be trimmed');
 assert(JSON.stringify(parseAutotestParam('?autotest=nope')) === JSON.stringify(['nope']), 'unknown name must be kept (harness reports FAIL for it)');
-assert(parseAutotestParam('?autotest=') !== null && parseAutotestParam('?autotest=').length === 51, 'empty autotest value -> all tests');
+assert(parseAutotestParam('?autotest=') !== null && parseAutotestParam('?autotest=').length === 52, 'empty autotest value -> all tests');
 // --- 4) formatAutotestLine ---------------------------------------------------
 assert(formatAutotestLine('radio', true) === 'AUTOTEST radio: PASS', 'PASS line must be exactly "AUTOTEST <name>: PASS"');
 assert(formatAutotestLine('door', false, 'máu 100 → 90') === 'AUTOTEST door: FAIL — máu 100 → 90', 'FAIL line must carry the reason after an em dash');
@@ -115,7 +115,11 @@ assert(at.includes('async autotestStreets('), 'autotest3d.ts must define autotes
 
 // --- 6) tua nhanh debug ------------------------------------------------------
 assert(dbg.includes('clockSpeed: 1'), 'debug clock speed must start at 1x (S11: debugFlags.clockSpeed)');
-assert(main.includes('state.gameMinutes += dt * 4.0 * debugFlags.clockSpeed'), 'clock speed must multiply only the clock line in animate(), not dt/render/zombie');
+// UI đợt 5 — tốc độ thời gian: đồng hồ chạy qua clockDt (debug clockSpeed
+// × tốc độ người chơi), vẫn chỉ nhân dòng đồng hồ + vũng nước (2 hệ chạy
+// theo phút game), không nhân dt render/zombie/vật lý.
+assert(main.includes('const clockDt = dt * 4.0 * debugFlags.clockSpeed * timeSpeed'), 'clock speed must multiply only the clock line in animate(), not dt/render/zombie');
+assert(main.includes('state.gameMinutes += clockDt'), 'clock line must advance by clockDt (clockSpeed x timeSpeed)');
 assert(dbg.includes('advanceClockNatural(minutes: number)'), 'debug3d.ts must define advanceClockNatural (S11)');
 {
   const start = dbg.indexOf('advanceClockNatural(minutes: number)');

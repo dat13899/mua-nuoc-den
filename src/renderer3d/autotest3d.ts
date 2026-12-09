@@ -4,6 +4,7 @@ import { pointInPoly } from '../iso';
 import { insideAnyWater } from '../zombies';
 import type { Sim } from './sim3d';
 import { debugFlags, type Debug3D } from './debug3d';
+import type { TimeSpeed } from './timespeed3d';
 import type { SimZombie } from './zombieSim3d';
 import type { ZombieAi3D } from './zombieAi3d';
 import type { WorldSim } from './worldSim3d';
@@ -115,6 +116,7 @@ export const AUTOTEST_NAMES = [
   'panels',
   'hotbar',
   'invpolish',
+  'timespeed',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -193,6 +195,9 @@ export interface AutotestHost {
   readonly gamePhase: 'menu' | 'create' | 'playing';
   readonly drivingVehicle: Vehicle3D | null;
   sneaking: boolean;
+  /** UI đợt 5 — tốc độ thời gian (0 = tạm dừng, 1/2/3 = 1×/2×/3×):
+   *  autotest `timespeed` đọc/ghi để kiểm cổng pause + hệ số đồng hồ. */
+  timeSpeed: TimeSpeed;
   zoneLoading: boolean;
   campfires: Campfire3D[];
   /** Lửa lan (fire3d, test hook): bén lửa cho nhà bIdx ở quận hiện
@@ -433,6 +438,9 @@ export class Autotest3D {
     debugFlags.freezeZombies = true;
     debugFlags.freezeTime = false;
     debugFlags.clockSpeed = 1;
+    // UI đợt 5 — tốc độ thời gian về 1× (test timespeed đổi tốc độ,
+    // các test khác không được nhiễm).
+    this.h.timeSpeed = 1;
     await this.h.startNewCharacterRun();
     this.h.debug.debugClearZombies();
     await this.autotestFrames(3);
@@ -448,6 +456,8 @@ export class Autotest3D {
     debugFlags.freezeZombies = true;
     debugFlags.freezeTime = false;
     debugFlags.clockSpeed = 1;
+    // UI đợt 5 — tốc độ thời gian về 1× (như autotestFreshStart).
+    this.h.timeSpeed = 1;
     this.h.debug.debugClearZombies();
   }
 
@@ -1606,9 +1616,26 @@ export class Autotest3D {
     this.h.addItem('nails', 6);
     if (!await this.autotestCraft('chicken_coop')) return atFail(`không chế được Chuồng gà (ván ${this.h.countItem('plank')}/6, đinh ${this.h.countItem('nails')}/6, Chế tạo ${this.h.deep.skills.crafting.level}, túi ${this.h.totalWeight().toFixed(1)}/${this.h.state.maxWeight} kg)`);
     if (this.h.countItem('chicken_coop') < 1) return atFail('chế xong mà túi không có Chuồng gà');
-    // Đặt chuồng [E] — đứng cách gà > 2,8m để entry chuồng (86)
-    // không bị entry gà (17) cướp [E].
-    const spot = this.h.debug.debugFindWalkable(this.sim.currentMap!, c.x + 5, c.z) ?? { x: c.x + 5, z: c.z };
+    // Đặt chuồng [E] — đứng cách gà > 2,8m để entry chuồng (91)
+    // không bị entry gà (17) cướp [E]. Điểm đặt phải là ĐƯỜNG (không
+    // đào được: canDigAt3D chặn khi roadEdgeDist < 0,5) — đặt trên cỏ
+    // thì farm (90) thắng chuồng (91) ở [E] và test fail oan "Đào
+    // luống" (wart đã biết từ đợt 5; game giữ nguyên, test chọn đất).
+    // debugFindWalkable chỉ bảo "đi được", không bảo "không đào được".
+    let spot: { x: number; z: number } | null = null;
+    {
+      // Điểm đường GẦN gà nhất nhưng cách gà > 4m — trong tầm [E]
+      // 2,8m của gà thì entry gà (17) cướp [E] của đặt chuồng (91).
+      let best = Infinity;
+      for (const r of this.sim.currentMap!.roads) {
+        for (let i = 0; i < r.pts.length; i += 2) {
+          const [x, z] = r.pts[i];
+          const d = Math.hypot(x - c.x, z - c.z);
+          if (d > 4 && d < best) { best = d; spot = { x, z }; }
+        }
+      }
+    }
+    spot = spot ?? this.h.debug.debugFindWalkable(this.sim.currentMap!, c.x + 5, c.z) ?? { x: c.x + 5, z: c.z };
     await this.autotestTeleport(this.h.state.zoneSlug, spot.x, spot.z, 'đặt chuồng');
     await this.autotestFrames(2);
     const p1 = this.autotestPrompt();
@@ -1632,7 +1659,9 @@ export class Autotest3D {
       this.h.addItem('rice', 5);
       this.h.addItem('water_bottle', 2);
       c.x = coop.x + 5; c.z = coop.z + 5;
-      await this.autotestTeleport(this.h.state.zoneSlug, coop.x + 1.5, coop.z, 'chuồng gà');
+      // Đứng đúng điểm đặt chuồng (trên đường, không đào được) để
+      // farm (90) không cướp [E] của modal chuồng (91).
+      await this.autotestTeleport(this.h.state.zoneSlug, coop.x, coop.z, 'chuồng gà');
       this.h.tryInteractE();
       await this.autotestFrames(2);
       if (this.h.modalCoop.style.display !== 'flex') return atFail(`bấm E cạnh chuồng mà modal chuồng không mở (toast: "${this.autotestLastToast()}")`);
@@ -1648,7 +1677,7 @@ export class Autotest3D {
     if (coop.eggs < 1) return atFail(`tua 3 ngày (máng đầy) mà chuồng không có trứng nào (gà mái 100 ngày tuổi, Đói ${Math.round(c.hunger)}, Khát ${Math.round(c.thirst)})`);
     // Thu trứng: mở modal chuồng, bấm nút thu trứng thật.
     c.x = coop.x + 5; c.z = coop.z + 5;
-    await this.autotestTeleport(this.h.state.zoneSlug, coop.x + 1.5, coop.z, 'chuồng gà');
+    await this.autotestTeleport(this.h.state.zoneSlug, coop.x, coop.z, 'chuồng gà');
     this.h.tryInteractE();
     await this.autotestFrames(2);
     if (this.h.modalCoop.style.display !== 'flex') return atFail('bấm E cạnh chuồng mà modal chuồng không mở để thu trứng');
@@ -3344,6 +3373,89 @@ export class Autotest3D {
     this.h.closeAllModals();
     return atOk('sort Loại/Nặng nhất đúng thứ tự; Cất tất cả + Lấy một nửa + Lấy 1 qua menu chuột phải; star chặn Vứt + Lấy tất cả bỏ qua; modal loot có tìm kiếm + tab + cân');
   }
+  /** UI đợt 5 — tốc độ thời gian kiểu Zomboid: chỉ Pause/Cài đặt mới
+   *  dừng thế giới (mở túi thì đồng hồ vẫn chạy); nút ❚❚/1×/2×/3×
+   *  cạnh đồng hồ + phím [T] xoay vòng; 3× trôi nhanh hơn hẳn 1×.
+   *  Chạy với god + zombie đóng băng (harness) nên chỉ đồng hồ là
+   *  thước đo. Ngưỡng nới lỏng cho SwiftShader chậm: dt kẹp 0,05s
+   *  nên dưới 20fps thì 1× trôi chậm hơn 4 phút/giây thật — đo tỉ lệ
+   *  3×/1× thay vì số phút tuyệt đối. */
+  async autotestTimespeed(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const fail = (msg: string): AutotestOutcome => { h.closeAllModals(); h.timeSpeed = 1; return atFail(msg); };
+    const minutes = (): number => h.state.gameMinutes;
+    // Đọc mới mỗi lần (tránh TS narrow h.timeSpeed sau assert !==).
+    const spd = (): TimeSpeed => h.timeSpeed;
+    const activeBtn = (): string | null => {
+      const b = document.querySelector('#hud-timespeed .hud-ts-btn.active') as HTMLButtonElement | null;
+      return b?.dataset.speed ?? null;
+    };
+    const clickSpeed = (s: string): void => {
+      (document.querySelector(`#hud-timespeed [data-speed="${s}"]`) as HTMLButtonElement | null)?.click();
+    };
+    // 1) Mặc định 1×, nút 1× sáng.
+    if (spd() !== 1) return fail(`mặc định tốc độ không phải 1× (got ${spd()})`);
+    if (activeBtn() !== '1') return fail(`mặc định nút 1× không sáng (got ${activeBtn()})`);
+    // 2) Mở modal chế tạo [C] mà đồng hồ VẪN chạy (khác hành vi cũ: mở
+    // modal là đóng băng cả thế giới). Đo theo FRAME, không theo giây
+    // thật — headless SwiftShader chỉ ~0,5–5 fps nên 3 giây thật chưa
+    // chắc chạy đủ frame để thấy phút đổi (đã FAIL oan +0 phút/3s).
+    // 15 frame ở 1× cho ≥ 0,5 phút ở mọi FPS (60fps: ~1,0 phút;
+    // 0,5fps: ~3 phút; mỗi frame ≤ 0,2 phút vì dt kẹp 0,05s).
+    h.toggleModal(h.modalCraft, h.renderCraftModal);
+    await this.autotestFrames(2);
+    if (h.modalCraft.style.display !== 'flex') return fail('mở modal chế tạo mà không mở');
+    const m0 = minutes();
+    await this.autotestFrames(15);
+    const dOpen = minutes() - m0;
+    if (dOpen < 0.5) return fail(`mở modal mà đồng hồ gần như đứng yên (15 frame chỉ +${dOpen.toFixed(2)} phút game, mong ≥ 0,5)`);
+    // 3) Mở modal Pause thì đồng hồ đứng yên hẳn (đo theo frame: đứng
+    // yên là đúng 0, không phụ thuộc FPS).
+    const modalPause = document.getElementById('modal-pause')!;
+    h.closeAllModals();
+    h.toggleModal(modalPause);
+    await this.autotestFrames(2);
+    const m1 = minutes();
+    await this.autotestFrames(10);
+    if (Math.abs(minutes() - m1) > 0.001) return fail(`mở Pause mà đồng hồ vẫn chạy (+${(minutes() - m1).toFixed(2)} phút trong 10 frame)`);
+    h.closeAllModals();
+    // 4) Nút ❚❚ (tốc độ 0) tạm dừng mà KHÔNG mở modal pause.
+    clickSpeed('0');
+    await this.autotestFrames(2);
+    if (spd() !== 0) return fail('bấm nút ❚❚ mà tốc độ không về 0');
+    if (activeBtn() !== '0') return fail('bấm nút ❚❚ mà nút không sáng');
+    if (modalPause.style.display === 'flex') return fail('bấm nút ❚❚ lại mở modal pause (chỉ được dừng thế giới, không mở menu)');
+    const m2 = minutes();
+    await this.autotestFrames(10);
+    if (Math.abs(minutes() - m2) > 0.001) return fail(`tốc độ 0 mà đồng hồ vẫn chạy (+${(minutes() - m2).toFixed(2)} phút trong 10 frame)`);
+    // 5) 3× trôi nhanh hơn hẳn 1× (đo tỉ lệ trên cùng số frame, cùng 1 máy).
+    clickSpeed('1');
+    await this.autotestFrames(2);
+    const a0 = minutes();
+    await this.autotestFrames(10);
+    const d1 = minutes() - a0;
+    clickSpeed('3');
+    await this.autotestFrames(2);
+    if (spd() !== 3 || activeBtn() !== '3') return fail('bấm nút 3× mà tốc độ/nút không đổi');
+    const b0 = minutes();
+    await this.autotestFrames(10);
+    const d3 = minutes() - b0;
+    if (d3 < d1 * 1.5 || d3 < 0.3) return fail(`3× không nhanh hơn hẳn 1× (1× +${d1.toFixed(2)} phút/10 frame, 3× +${d3.toFixed(2)} phút/10 frame)`);
+    // 6) Phím [T] xoay vòng 1× → 2× → 3× → 0 → 1× (không gõ trong input).
+    clickSpeed('1');
+    const pressT = async (): Promise<TimeSpeed> => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyT' }));
+      await this.autotestFrames(2);
+      return h.timeSpeed;
+    };
+    if ((await pressT()) !== 2) return fail(`bấm [T] lần 1 mà tốc độ không lên 2× (got ${h.timeSpeed})`);
+    if ((await pressT()) !== 3) return fail(`bấm [T] lần 2 mà tốc độ không lên 3× (got ${h.timeSpeed})`);
+    if ((await pressT()) !== 0) return fail(`bấm [T] lần 3 mà tốc độ không về 0 (got ${h.timeSpeed})`);
+    if ((await pressT()) !== 1) return fail(`bấm [T] lần 4 mà tốc độ không về 1× (got ${h.timeSpeed})`);
+    h.closeAllModals();
+    h.timeSpeed = 1;
+    return atOk(`mở modal đồng hồ vẫn chạy (+${dOpen.toFixed(2)} phút/15 frame); Pause + tốc độ 0 đứng yên; 3× (+${d3.toFixed(2)} phút/10 frame) nhanh hơn 1× (+${d1.toFixed(2)} phút/10 frame); [T] xoay 1→2→3→0→1`);
+  }
 
   /** Pillar A1: rig khớp + zombie 3 phần + lén lút [Ctrl] (toggle).
    *  Dùng đúng hàm thật: toggleSneak, moveSpeed3d, zombieAi.step,
@@ -4378,7 +4490,7 @@ export class Autotest3D {
     // 2) [E] lần nữa (nhiệm vụ đã xong) thì mở modal chợ.
     this.h.tryInteractE();
     await this.autotestFrames(2);
-    if (this.h.modalTrader.style.display !== 'flex') return atFail('bấm E lần 2 cạnh chợ mà modal không mở');
+    if (this.h.modalTrader.style.display !== 'flex') return atFail(`bấm E lần 2 cạnh chợ mà modal không mở (ngày ${this.h.state.day}, ${Math.floor(this.h.state.gameMinutes / 60)}:${String(Math.floor(this.h.state.gameMinutes % 60)).padStart(2, '0')} — chợ chỉ mở T7/CN 07:00–17:00)`);
     const sub = document.getElementById('trader-sub')?.textContent ?? '';
     if (!sub.includes('Chợ phiên')) { this.h.closeAllModals(); return atFail(`subtitle modal không phải chợ: "${sub}"`); }
     // 3) Đổi 1 mì (8 điểm) lấy 1 bánh mì giá chợ (7 điểm) — chênh
@@ -4934,6 +5046,7 @@ export class Autotest3D {
     panels: () => this.autotestPanels(),
     hotbar: () => this.autotestHotbar(),
     invpolish: () => this.autotestInvpolish(),
+    timespeed: () => this.autotestTimespeed(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);

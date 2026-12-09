@@ -176,8 +176,8 @@ check('autotest: hotbar kiểm gán qua host + menu chuột phải + phím 1–5
   autoSrc.includes('assignHotbarSlot(0, \'katana\')') && autoSrc.includes('hotbar-2')
   && autoSrc.includes('pressDigit(1)') && autoSrc.includes('payload.hotbar')
   && autoSrc.includes("dataset.showcase = 'hotbar-row'") && autoSrc.includes("dataset.showcase = 'hud'"), '');
-check('wiring: check_autotest3d pin 51 test (hotbar là test thứ 50)',
-  checkAutotest.includes('length === 51') && checkAutotest.includes("'hotbar'"), '');
+check('wiring: check_autotest3d pin 52 test (hotbar là test thứ 50)',
+  checkAutotest.includes('length === 52') && checkAutotest.includes("'hotbar'"), '');
 check('wiring: check_all đăng ký check_hotbar3d sau check_craftsearch3d',
   checkAll.includes('check_hotbar3d.mjs') && checkAll.indexOf('check_hotbar3d.mjs') > checkAll.indexOf('check_craftsearch3d.mjs'), '');
 

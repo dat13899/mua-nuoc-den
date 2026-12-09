@@ -103,6 +103,8 @@ import { DEFAULT_SETTINGS, loadSettings, saveSettings, type GameSettings } from 
 // UI đợt 4 — tìm kiếm + lọc trong modal Chế tạo [C] / Nấu ăn [K]
 // (pure module: chuẩn hoá tiếng Việt + bảng phân nhóm + hàm khớp).
 import { COOK_CATS, CRAFT_CATS, cookRecipeMatch, craftRecipeMatch } from './craftsearch3d';
+// UI đợt 5 — tốc độ thời gian kiểu Zomboid (timespeed3d.ts, pure).
+import { clampTimeSpeed, nextTimeSpeed, type TimeSpeed, TIME_SPEED_DEFAULT } from './timespeed3d';
 import { LivingWorld3D, registerBunkerInteracts, registerHelicopterHourly, registerWorldFlagsSave, type BunkerInteractHost, type HeliHourlyHost, type WorldFlagsSaveHost } from './world3d';
 import {
   ANIMALS3D, ANIMAL_NAME_3D, animalsForZone,
@@ -625,6 +627,8 @@ const menuContinueBtn = document.getElementById('menu-continue')!;
 
 const hudZone = document.getElementById('hud-zone')!;
 const hudClock = document.getElementById('hud-clock')!;
+// UI đợt 5 — 4 nút tốc độ thời gian cạnh đồng hồ (syncHud tô nút đang chọn).
+const timeSpeedBtns = [...document.querySelectorAll('#hud-timespeed [data-speed]')] as HTMLButtonElement[];
 // loop10-autosave: giờ thật của lần lưu gần nhất (xem saveGame).
 const hudSave = document.getElementById('hud-save')!;
 const hudStreet = document.getElementById('hud-street')!;
@@ -1683,6 +1687,19 @@ const SLUG_TO_ZONE: Record<string, ZoneId> = { 'hoang-cau': 'hoang_cau', 'pho-co
 const ZONE_TO_SLUG: Record<ZoneId, string> = { hoang_cau: 'hoang-cau', pho_co: 'pho-co', ga_hanoi: 'ga-hanoi', bach_mai: 'bach-mai' };
 
 let gamePhase: 'menu' | 'create' | 'playing' = 'menu';
+// UI đợt 5 — tốc độ thời gian kiểu Zomboid (0 = tạm dừng, 1/2/3 = 1×/2×/3×).
+// Chỉ là trạng thái phiên chơi, KHÔNG lưu vào save (Zomboid cũng vậy).
+let timeSpeed: TimeSpeed = TIME_SPEED_DEFAULT;
+function setTimeSpeed(s: TimeSpeed): void {
+  timeSpeed = clampTimeSpeed(s);
+  syncHud();
+}
+/** Thế giới có đang dừng không: tốc độ 0 (nút ❚❚) hoặc đang mở modal
+ *  Pause / Cài đặt. Mở modal thường (túi, chế tạo, bản đồ...) thì
+ *  KHÔNG dừng — đồng hồ + zombie + đói/khát vẫn chạy như Zomboid. */
+function isSimPaused(): boolean {
+  return timeSpeed === 0 || modalPause.style.display === 'flex' || modalSettings.style.display === 'flex';
+}
 let selectedDiff: 'normal' | 'hard' | 'apocalypse' = 'normal';
 let selectedOcc = 'unemployed';
 const selectedTraits = new Set<string>();
@@ -9621,6 +9638,8 @@ function syncHud(): void {
   const gd = gameDateForDay(state.day);
   hudClock.textContent = `${weekdayVi(state.day)}, ${gd.dayOfMonth}/${gd.month} · Ngày ${state.day}${gd.tet ? ` · ${seasonLabelForDay(state.day)}` : ''} | ${hh}:${mm}`;
   hudClock.classList.toggle('tet', gd.tet);
+  // UI đợt 5 — nút tốc độ thời gian: nút đang chọn sáng (mặc định 1×).
+  for (const b of timeSpeedBtns) b.classList.toggle('active', Number(b.dataset.speed) === timeSpeed);
   // loop7-seasonal: toast Tết 1 lần khi sang ngày 45 (đầu tuần Tết)
   // / ngày 48 (Mùng 1). Đặt ở syncHud vì nó chạy mỗi khung hình
   // nên bắt được MỌI đường tăng ngày (đi bộ, ngủ, nấu, hái lượm,
@@ -10516,6 +10535,10 @@ document.getElementById('btn-flash')!.addEventListener('click', () => {
   toggleFlashlight();
 });
 document.getElementById('btn-pause')!.addEventListener('click', () => toggleModal(modalPause));
+// UI đợt 5 — nút tốc độ thời gian cạnh đồng hồ (Zomboid: ❚❚ / 1× / 2× / 3×).
+document.querySelectorAll('#hud-timespeed [data-speed]').forEach((b) => {
+  b.addEventListener('click', () => setTimeSpeed(clampTimeSpeed(Number((b as HTMLElement).dataset.speed))));
+});
 document.getElementById('pause-resume')!.addEventListener('click', () => closeAllModals());
 document.getElementById('pause-settings')!.addEventListener('click', () => openSettings('pause'));
 document.getElementById('menu-settings')!.addEventListener('click', () => openSettings('menu'));
@@ -10792,6 +10815,14 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyK') { toggleModal(modalSkills, renderSkillsModal); return; }
   if (e.code === 'KeyC') { toggleModal(modalCraft, renderCraftModal); return; }
   if (e.code === 'KeyJ') { openQuestModal(); return; }
+  if (e.code === 'KeyT') {
+    // UI đợt 5 — [T] xoay tốc độ thời gian 1× → 2× → 3× → tạm dừng → 1×
+    // (làm được cả khi modal đang mở, như nút trên HUD). Không xoay khi
+    // đang gõ trong ô tìm kiếm — 't' là chữ thường gặp ('thịt', 'tủ'...).
+    const tag = (e.target as HTMLElement | null)?.tagName;
+    if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') setTimeSpeed(nextTimeSpeed(timeSpeed));
+    return;
+  }
   if (anyModalOpen()) return;
   // UI đợt 5 — hotbar [1–5]: phím số dùng món ở ô nhanh (vũ khí thì
   // cầm/cất, đồ ăn/nước/thuốc/ném thì dùng ngay); ô trống thì lặng.
@@ -11038,7 +11069,7 @@ function animate(): void {
     prevBloodCount = bloodDots.length;
   }
 
-  if (currentMap && !state.dead && !gameWon && !anyModalOpen()) {
+  if (currentMap && !state.dead && !gameWon && !isSimPaused()) {
     // S3: autotest splice (xóa 1 zombie khỏi mảng) làm mọi slot sau
     // dời xuống 1 — index cũ lệch id; rebuild 1 lần khi mảng co lại
     // (spawn/moves/chết thì vòng zombie dưới đã đồng bộ từng slot).
@@ -11050,12 +11081,18 @@ function animate(): void {
     // Natural time progression, automatic Day/Sunset/Night, natural rain & helicopter events
     const prevAbsMin = nowAbsMin();
     const prevHr = Math.floor(state.gameMinutes / 60);
+    // UI đợt 5 — phút game trôi trong frame này: debug clockSpeed chỉ
+    // nhân đồng hồ (1x/10x/60x cho autotest), còn tốc độ người chơi
+    // chọn (0/1×/2×/3×) nhân cả đồng hồ lẫn các hệ chạy theo phút game
+    // (vũng nước, máy phát, lửa trại) — 3× thì 1 giờ game trôi nhanh
+    // gấp 3 nhưng vẫn tốn đúng 1 giờ game nhiên liệu.
+    const clockDt = dt * 4.0 * debugFlags.clockSpeed * timeSpeed;
     // Debug: freeze time — the clock does not advance at all (combine
     // with the set-time buttons for stable light while eye-checking).
     if (!debugFlags.freezeTime) {
       // loop-autotest: tua nhanh đồng hồ (debugFlags.clockSpeed 1x/10x/60x)
       // — chỉ nhân đồng hồ, dt render/zombie/vật lý giữ nguyên.
-      state.gameMinutes += dt * 4.0 * debugFlags.clockSpeed;
+      state.gameMinutes += clockDt;
       if (state.gameMinutes >= 24 * 60) { state.gameMinutes -= 24 * 60; state.day++; showToast(`🌅 Ngày ${state.day} tại Hà Nội 2026`); }
     }
     const curHr = Math.floor(state.gameMinutes / 60);
@@ -11063,7 +11100,7 @@ function animate(): void {
     // dần sau khi tạnh (6 giờ game) — theo PHÚT GAME, đóng băng time
     // thì không đổi. Chỉ gọi setPuddleWetness khi độ ướt thật sự đổi.
     if (!debugFlags.freezeTime) {
-      const w = updatePuddleWetness(puddleWet, fxMgr.raining, dt * 4.0 * debugFlags.clockSpeed);
+      const w = updatePuddleWetness(puddleWet, fxMgr.raining, clockDt);
       if (w !== puddleWet) {
         puddleWet = w;
         if (cityResult) cityResult.setPuddleWetness(w);
@@ -11128,7 +11165,7 @@ function animate(): void {
     // burn): a dry one switches off and goes dark, a running one
     // growls every 30 game-minutes and pulls zombies in 40m.
     if (!state.dead) {
-      fxMgr.updateGenerators(debugFlags.freezeTime ? 0 : (dt * 4) / 60, absGameMinutes(),
+      fxMgr.updateGenerators(debugFlags.freezeTime ? 0 : (dt * 4 * timeSpeed) / 60, absGameMinutes(),
         (x, z) => combat.alert(x, z, GENERATOR3D.noiseRadius),
         () => showToast('⚡ Máy phát đã hết xăng và tắt! Châm Can xăng để chạy lại.'),
         (g) => showToast(`⚠️ Máy phát sắp hết xăng (còn ${Math.round(g.fuel.fuel)}%)!`),
@@ -11180,7 +11217,7 @@ function animate(): void {
     if (!state.dead) {
       const hour = Math.floor(state.gameMinutes / 60) % 24;
       for (const f of campfiresNow) {
-        if (burnCampfire3D(f, debugFlags.freezeTime ? 0 : (dt * 4) / 60)) showToast('🔥 Lửa trại đã tắt ngóm! Châm Can xăng hoặc Vải để nhóm lại.');
+        if (burnCampfire3D(f, debugFlags.freezeTime ? 0 : (dt * 4 * timeSpeed) / 60)) showToast('🔥 Lửa trại đã tắt ngóm! Châm Can xăng hoặc Vải để nhóm lại.');
         if (campfireLowFuelDue3D(f)) showToast(`⚠️ Lửa trại sắp tắt (còn ~${campfireHoursLeft3D(f).toFixed(1)} giờ)!`);
         if (campfireNoiseDue3D(f, absGameMinutes(), hour)) combat.alert(f.x, f.z, CAMPFIRE3D.noiseRadius);
       }
@@ -11407,7 +11444,10 @@ function animate(): void {
     // Prompt của từng entry sống trong module feature của nó
     // (đăng ký ở registerAllInteracts); resolve tính mới mỗi
     // frame nên không còn cache prompt để stale như trước.
-    const promptText = interactPrompt(buildInteractCtx());
+    // UI đợt 5 — prompt [E] ẩn khi modal đang mở (sim vẫn chạy sau
+    // modal nên prompt tính mới mỗi frame; [E] đã bị chặn khi modal
+    // mở nên hiện prompt lúc đó chỉ gây nhiễu).
+    const promptText = anyModalOpen() ? '' : interactPrompt(buildInteractCtx());
     promptEl.style.display = promptText ? 'block' : 'none';
     if (promptText) promptEl.textContent = promptText;
 
@@ -11564,10 +11604,10 @@ function animate(): void {
     worldSim.tickCats(dt, elapsed);
     worldSim.tickChickens(dt, elapsed);
   } else {
-    // Not playing (dead, a modal is open, or back at the menu): the
-    // prompt is only refreshed inside the gate above, so hide it here
-    // or it freezes on its last text — e.g. the door prompt stuck on
-    // the main menu after dying next to an open door.
+    // Not playing (dead, paused, or back at the menu): the prompt is
+    // only refreshed inside the gate above, so hide it here or it
+    // freezes on its last text — e.g. the door prompt stuck on the
+    // main menu after dying next to an open door.
     hideInteractPrompt();
   }
 
@@ -11864,6 +11904,9 @@ const autotestHost: AutotestHost = {
   get drivingVehicle() { return drivingVehicle; },
   get sneaking() { return sneaking; },
   set sneaking(v) { sneaking = v; },
+  /** UI đợt 5 — tốc độ thời gian (autotest `timespeed` đọc/ghi). */
+  get timeSpeed() { return timeSpeed; },
+  set timeSpeed(v) { timeSpeed = clampTimeSpeed(v); },
   get zoneLoading() { return zoneLoading; },
   set zoneLoading(v) { zoneLoading = v; },
   get campfires() { return campfires; },

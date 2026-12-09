@@ -740,6 +740,16 @@ if (invpolish3d.status !== 0) {
   failed = true;
   console.log(`!! check_invpolish3d.mjs FAILED (exit ${invpolish3d.status})`);
 }
+// UI đợt 5 — tốc độ thời gian kiểu Zomboid: chỉ Pause/Cài đặt mới
+// dừng thế giới (mở túi/chế tạo/bản đồ thì đồng hồ + zombie vẫn
+// chạy); nút ❚❚/1×/2×/3× cạnh đồng hồ + phím [T] xoay vòng.
+// Fail-on-old: FAILS on master ded2534 (no timespeed3d.ts).
+console.log('\n=== check_timespeed3d.mjs ===');
+const timespeed3d = spawnSync(process.execPath, ['scripts/check_timespeed3d.mjs'], { stdio: 'inherit' });
+if (timespeed3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_timespeed3d.mjs FAILED (exit ${timespeed3d.status})`);
+}
 // Moodles kiểu Zomboid (UI đợt 1): ô vuông icon-only 32px, màu theo
 // mức độ (xanh lá tốt / xanh dương thông tin / vàng cảnh báo / đỏ
 // nguy hiểm), ô nặng xếp trước, tooltip title (hover) + #moodle-tip
