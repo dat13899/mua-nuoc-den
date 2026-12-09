@@ -55,8 +55,12 @@ check('#hud-tr có max-height + cuộn trong (lưới an toàn mọi màn)',
   html.includes('#hud-tr { top: max(10px, env(safe-area-inset-top))') && html.includes('max-height: calc(100vh - 24px); overflow-y: auto;'), '');
 check('màn ngắn: #hud-tr gọn 232px + max-height/cuộn',
   b7.includes('#hud-tr { width: 232px; max-height: calc(100vh - 20px); overflow-y: auto; gap: 5px; }'), '');
-check('màn ngắn: ẩn tr-meta + dòng env phụ trong #hud-tr',
-  b7.includes('#hud-tr .tr-meta { display: none; }') && b7.includes('#hud-tr #hud-env { display: none; }'), '');
+check('màn ngắn: tr-meta gọn 2 dòng (Đang cầm + Túi/Huyết thanh) thay vì ẩn hẳn + dòng env phụ vẫn ẩn (UI đợt 14 — trmeta)',
+  b7.includes('#hud-tr .tr-meta { font-size: 10.5px; line-height: 1.35; margin-top: 4px; padding-top: 4px; }')
+  && b7.includes('#hud-tr .tr-meta > div:nth-child(n+3) { display: none; }')
+  && b7.includes('#hud-tr .tr-meta > div:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }')
+  && !b7.includes('#hud-tr .tr-meta { display: none; }')
+  && b7.includes('#hud-tr #hud-env { display: none; }'), '');
 check('màn ngắn: moodle tối đa 1 hàng + ẩn hint-line',
   b7.includes('#moodles { max-height: 34px; }') && b7.includes('.hint-line { display: none; }'), '');
 check('màn ngắn: cụm cảm ứng 1 hàng 7 nút dồn trái sau joystick + đáy vùng cảm ứng 180px (đo thật: cụm 4×2 ở cột phải đè kín 4 thanh trạng thái #hud-tr; 1 hàng x 140–530, y 162–210 thì tránh #hud-tr x≥600 + hotbar mép trên 215)',
@@ -115,8 +119,8 @@ check('autotest: xe đạp đọc tốc độ từ car-dash (không còn tooltip
   && autoSrc.slice(autoSrc.indexOf('async autotestBicycle'), autoSrc.indexOf('async autotestBarter')).includes("getElementById('car-dash-kmh')"), '');
 
 // --- 8. Đăng ký + pin autotest -------------------------------------------------
-check('wiring: check_autotest3d pin 86 test (hudlayout2 là test thứ 60)',
-  checkAutotest.includes('length === 86') && checkAutotest.includes("'hudlayout2'"), '');
+check('wiring: check_autotest3d pin 87 test (hudlayout2 là test thứ 60)',
+  checkAutotest.includes('length === 87') && checkAutotest.includes("'hudlayout2'"), '');
 check('check_all: đăng ký check_hudlayout23d.mjs', checkAll.includes('check_hudlayout23d.mjs'), 'not registered');
 
 console.log(`\nhudlayout23d: ${total} checks, ${fail} failures`);

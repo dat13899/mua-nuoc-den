@@ -124,8 +124,8 @@ check('autotest: test kiểm chặn khi đầy + cất một phần + save quá 
   autoSrc.includes('cất vào tủ đầy mà vẫn nhận đồ')
   && autoSrc.includes('chỉ còn chỗ cho')
   && autoSrc.includes('load lại từ save mà tủ quá tải bị cắt bớt'), '');
-check('wiring: check_autotest3d pin 86 test (containercap là test thứ 58)',
-  checkAutotest.includes('length === 86') && checkAutotest.includes("'containercap'"), '');
+check('wiring: check_autotest3d pin 87 test (containercap là test thứ 58)',
+  checkAutotest.includes('length === 87') && checkAutotest.includes("'containercap'"), '');
 
 // --- 5. Đăng ký check_all + pin cũ -------------------------------------------
 check('check_all: đăng ký check_containercap3d sau check_cardash3d',

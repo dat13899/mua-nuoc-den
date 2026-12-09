@@ -141,8 +141,8 @@ check('autotest: test kiểm đóng/mở lại vẫn giữ tìm kiếm + sort (n
 check('check_all: đăng ký check_dogsearch3d sau check_bartersearch3d',
   checkAll.includes('check_dogsearch3d.mjs')
   && checkAll.indexOf('check_dogsearch3d.mjs') > checkAll.indexOf('check_bartersearch3d.mjs'), '');
-check('wiring: check_autotest3d pin 86 test (dogsearch là test thứ 86)',
-  checkAutotest.includes('length === 86') && checkAutotest.includes("'dogsearch'"), '');
+check('wiring: check_autotest3d pin 87 test (dogsearch là test thứ 86)',
+  checkAutotest.includes('length === 87') && checkAutotest.includes("'dogsearch'"), '');
 
 console.log(`\ndogsearch3d: ${total - fail}/${total} checks passed, ${fail} failed`);
 if (fail > 0) process.exit(1);

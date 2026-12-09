@@ -130,8 +130,8 @@ check('autotest: stambar kiểm biên stamina 30%/25%/5%, biên Mệt mỏi 70/8
   && autoSrc.slice(autoSrc.indexOf('async autotestStambar'), autoSrc.indexOf('async autotestOverload')).includes("'bar-stam'"), '');
 check('autotest: barcolors đã chuyển sang bar-fatigue (không còn assert Mệt trên bar-stam)',
   !autoSrc.slice(autoSrc.indexOf('async autotestBarcolors'), autoSrc.indexOf('async autotestStambar')).includes("'bar-stam'"), '');
-check('wiring: check_autotest3d pin 86 test (stambar là test thứ 80)',
-  checkAutotest.includes('length === 86') && checkAutotest.includes("'stambar'"), '');
+check('wiring: check_autotest3d pin 87 test (stambar là test thứ 80)',
+  checkAutotest.includes('length === 87') && checkAutotest.includes("'stambar'"), '');
 check('wiring: check_all đăng ký check_stambar3d.mjs', checkAll.includes('check_stambar3d.mjs'), 'not registered');
 check('README: có mục tách thanh Thể lực / Mệt mỏi', readme.includes('Thể lực / Mệt mỏi') && readme.includes('check_stambar3d.mjs'), 'README not updated');
 

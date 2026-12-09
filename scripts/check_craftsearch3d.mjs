@@ -159,8 +159,8 @@ check('3d.html byte-identical với index.html', indexHtml === html3d, 'khác nh
 check('autotest: có test craftsearch (NAMES + dispatch + method)',
   autoSrc.includes("'craftsearch'") && autoSrc.includes('craftsearch: () => this.autotestCraftsearch()')
   && autoSrc.includes('async autotestCraftsearch()'), '');
-check('wiring: check_autotest3d pin 86 test (craftsearch là test thứ 48)',
-  checkAutotest.includes('length === 86') && checkAutotest.includes("'craftsearch'"), '');
+check('wiring: check_autotest3d pin 87 test (craftsearch là test thứ 48)',
+  checkAutotest.includes('length === 87') && checkAutotest.includes("'craftsearch'"), '');
 
 // --- 8. Đăng ký check_all ---------------------------------------------------
 check('check_all: đăng ký check_craftsearch3d sau check_itemtip3d',
