@@ -413,7 +413,7 @@ const main3d = readFileSync('src/renderer3d/main3d.ts', 'utf8');
 const simSrc = readFileSync('src/renderer3d/zombieSim3d.ts', 'utf8'); // S10c: zombieAi.step lives in the sim now
 assert(main3d.includes("from './zombieAi3d'"), 'wiring: main3d import zombieAi3d');
 assert(simSrc.includes('h.ai().step('), 'wiring: zombieSim calls zombieAi.step for each zombie');
-assert(main3d.includes('zombieSim.stepOne(i, zb, stepFrame)'), 'wiring: animate() steps zombies through zombieSim.stepOne');
+assert(main3d.includes('zombieSim.stepOne(i, zb, held ? { ...stepFrame, frozen: true } : stepFrame)'), 'wiring: animate() steps zombies through zombieSim.stepOne (traps2: held/stunned -> frozen frame)');
 assert(main3d.includes('zombieAi.emitNoise'), 'wiring: tiếng động đi qua zombieAi.emitNoise');
 assert(main3d.includes('brokenDoors'), 'wiring: main3d có brokenDoors (cửa vỡ lưu/load)');
 assert(main3d.includes('doorBroken'), 'wiring: main3d xử lý event doorBroken (toast + mở cửa)');
