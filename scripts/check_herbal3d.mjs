@@ -194,7 +194,7 @@ check('trader: giá rẻ hơn thuốc tây một nửa (giảm đau 10, băng 8,
 check('wiring: save3d SaveCtx có herbal host',
   saveSrc.includes('herbal?: HerbalSaveHost;') && saveSrc.includes("import type { HerbalSaveHost } from './herbal3d';"), '');
 check('wiring: check_save3d EXPECTED_IDS/KEYS có herbal/remediesCrafted đúng vị trí (sau carParts, trước hotbar)',
-  checkSave.includes("'preserve', 'carParts', 'herbal', 'mapmarks', 'traps2', 'hotbar', 'invpolish', 'craftfilter', 'playtime', 'appearance', 'onboard', 'panic']") && checkSave.includes("'dryingRacks', 'carPartConds', 'remediesCrafted', 'mapMarks', 'spikePits', 'electricFences', 'nextTrap2Id', 'hotbar', 'favorites', 'favRecipes', 'playtimeSec', 'appearance', 'hintsShown', 'panic']"), '');
+  checkSave.includes("'preserve', 'carParts', 'herbal', 'mapmarks', 'traps2', 'hotbar', 'invpolish', 'craftfilter', 'playtime', 'appearance', 'onboard', 'panic', 'reload']") && checkSave.includes("'dryingRacks', 'carPartConds', 'remediesCrafted', 'mapMarks', 'spikePits', 'electricFences', 'nextTrap2Id', 'hotbar', 'favorites', 'favRecipes', 'playtimeSec', 'appearance', 'hintsShown', 'panic', 'gunMags']"), '');
 check('wiring: check_all đăng ký check_herbal3d',
   checkAll.includes('check_herbal3d.mjs'), '');
 check('wiring: autotest có test herbal (tên + dispatch + method)',
