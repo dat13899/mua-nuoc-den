@@ -188,8 +188,8 @@ check('autotest: charlook kiểm màu áo đỏ + tóc nâu trên vật liệu t
   && autoSrc.slice(autoSrc.indexOf('async autotestCharlook')).includes('readSave')
   && autoSrc.slice(autoSrc.indexOf('async autotestCharlook')).includes('confirm-ok')
   && autoSrc.slice(autoSrc.indexOf('async autotestCharlook')).includes('currentSaveSlot = 2'), '');
-check('wiring: check_autotest3d pin 81 test (charlook là test thứ 65)',
-  checkAutotest.includes('length === 81') && checkAutotest.includes("'charlook'"), '');
+check('wiring: check_autotest3d pin 82 test (charlook là test thứ 65)',
+  checkAutotest.includes('length === 82') && checkAutotest.includes("'charlook'"), '');
 check('wiring: check_all đăng ký check_charlook3d.mjs', checkAll.includes('check_charlook3d.mjs'), 'not registered');
 check('README: có mục ngoại hình nhân vật', readme.includes('Ngoại hình') && readme.includes('check_charlook3d.mjs'), 'README not updated');
 

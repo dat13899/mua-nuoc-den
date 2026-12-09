@@ -355,6 +355,16 @@
     #hud-save { font-size: 11px; color: #9aa39a; white-space: nowrap; }
     .hud-weather-line { flex: 1; min-width: 0; font-size: 12px; }
     .hud-env-line { font-size: 11px; color: #a9b0a6; line-height: 1.5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; /* UI đợt 3 — dòng env dài thì cắt ngắn có "…" thay vì wrap 2 dòng (chỉ hiển thị, nội dung logic không đổi) */ }
+    /* UI đợt 13 — chip môi trường màn hẹp kiểu Zomboid (hudenv): dòng
+       #hud-env đầy đủ bị ẩn hẳn ở 2 breakpoint màn hẹp nên trên màn
+       hẹp chỉ hiện chip gọn KHI BẤT THƯỜNG (Ướt / thân nhiệt lệch /
+       Điện CẮT / Nước CẮT / cảm lạnh / đau cơ / cháy / giá phơi).
+       Ẩn mặc định ở mọi màn (kể cả desktop — desktop đã có dòng env
+       đầy đủ); chỉ hiện khi có class has-alert VÀ ở màn hẹp, do
+       syncHud (renderEnvAlertChips) bật class, không set
+       style.display trực tiếp để media query còn hiệu lực. */
+    .hud-env-alert { display: none; flex-wrap: wrap; gap: 4px; }
+    .hud-env-alert .env-chip { font-size: 10.5px; line-height: 1.4; padding: 1px 6px; border: 1px solid #8a6d1f; border-radius: 8px; background: rgba(60,45,10,.55); color: #e6c87a; white-space: nowrap; }
     .bar-row { margin-bottom: 4px; }
     .bar-lbl { color: #cfd2c8; }
     .bar-bg { background: rgba(255, 255, 255, 0.1); }
@@ -837,6 +847,10 @@
       #hud-tr { gap: 6px; max-height: max(160px, calc(100vh - 464px)); }
       #moodles { order: -1; }
       #hud-tr #hud-env { display: none; }
+      /* UI đợt 13 — hudenv: dòng env đầy đủ vẫn ẩn, nhưng chip cảnh
+         báo hiện khi bất thường (class has-alert do syncHud bật),
+         order:-1 để lên đầu panel như moodles/chip thú. */
+      #hud-tr #hud-env-alert.has-alert { display: flex; order: -1; }
       #hud-tr .tr-meta { line-height: 1.35; }
     }
     /* UI đợt 9 — chip thú mobile portrait: lên đầu panel cùng moodles
@@ -863,6 +877,10 @@
       #hud-tr { width: 232px; max-height: calc(100vh - 20px); overflow-y: auto; gap: 5px; }
       #hud-tr .tr-meta { display: none; }
       #hud-tr #hud-env { display: none; }
+      /* UI đợt 13 — hudenv: dòng env đầy đủ vẫn ẩn, nhưng chip cảnh
+         báo hiện khi bất thường (class has-alert do syncHud bật),
+         order:-1 để lên đầu panel như moodles/chip thú. */
+      #hud-tr #hud-env-alert.has-alert { display: flex; order: -1; }
       #moodles { max-height: 34px; }
       #hud-tl { width: 220px; }
       .hint-line { display: none; }
@@ -1079,6 +1097,14 @@
         trong syncHud, ẩn khi chưa thuần con nào. -->
       <div id="pet-chips" style="display:none"></div>
       <div id="moodles"></div>
+      <!-- UI đợt 13 — chip môi trường màn hẹp (hudenv): chỉ hiện khi
+        bất thường (Ướt / thân nhiệt lệch / Điện CẮT / Nước CẮT / cảm
+        lạnh / đau cơ / cháy / giá phơi), vẽ bởi renderEnvAlertChips
+        trong syncHud; desktop ẩn hẳn vì đã có dòng #hud-env đầy đủ.
+        Đặt CUỐI #hud-tr + order:-1 ở màn hẹp (như moodles đợt 7,
+        chip thú đợt 9) để chip lên ĐẦU panel, không bao giờ rớt
+        xuống dưới nếp gấp khi #hud-tr bị chặn max-height. -->
+      <div id="hud-env-alert" class="hud-env-alert"></div>
     </div>
 
     <div id="hud-bot">
