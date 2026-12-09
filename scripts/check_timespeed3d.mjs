@@ -116,8 +116,8 @@ check('autotest: freshStart + cleanup reset timeSpeed về 1',
 check('autotest: test kiểm mở modal đồng hồ vẫn chạy + Pause/0 đứng yên + 3× nhanh hơn 1× + [T] xoay vòng',
   autoSrc.includes('mở modal đồng hồ vẫn chạy') && autoSrc.includes('tốc độ 0 mà đồng hồ vẫn chạy')
   && autoSrc.includes('3× không nhanh hơn hẳn 1×') && autoSrc.includes("code: 'KeyT'"), '');
-check('wiring: check_autotest3d pin 83 test (timespeed là test thứ 52)',
-  checkAutotest.includes('length === 83') && checkAutotest.includes("'timespeed'"), '');
+check('wiring: check_autotest3d pin 84 test (timespeed là test thứ 52)',
+  checkAutotest.includes('length === 84') && checkAutotest.includes("'timespeed'"), '');
 
 // --- 5. Đăng ký check_all --------------------------------------------------
 check('check_all: đăng ký check_timespeed3d sau check_craftsearch3d',

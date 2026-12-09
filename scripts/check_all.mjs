@@ -1548,5 +1548,17 @@ if (questfilter3d.status !== 0) {
   failed = true;
   console.log(`!! check_questfilter3d.mjs FAILED (exit ${questfilter3d.status})`);
 }
+// Chip môi trường trên màn hẹp kiểu Zomboid (UI đợt 13): dòng #hud-env
+// đầy đủ bị ẩn ở màn hẹp nên trên màn hẹp chỉ hiện chip gọn KHI BẤT
+// THƯỜNG (Ướt ≥ 1% / thân nhiệt < 36.0 hoặc > 37.8 / Điện CẮT /
+// Nước CẮT / cảm lạnh / đau cơ / cháy / giá phơi), bình thường không
+// chiếm chỗ; desktop ẩn hẳn vì đã có dòng env đầy đủ.
+// Fail-on-old: FAILS on master c0f0d84 (no hudenv3d.ts).
+console.log('\n=== check_hudenv3d.mjs ===');
+const hudenv3d = spawnSync(process.execPath, ['scripts/check_hudenv3d.mjs'], { stdio: 'inherit' });
+if (hudenv3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_hudenv3d.mjs FAILED (exit ${hudenv3d.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

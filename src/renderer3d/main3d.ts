@@ -182,6 +182,8 @@ import { isLowHp, lowHpVignetteOpacity } from './lowhp3d';
 import { fatigueBarSev, foodBarSev, waterBarSev, type BarSev } from './barcolors3d';
 // UI đợt 12 — tách thanh Thể lực / Mệt mỏi (xem stambar3d.ts).
 import { staminaBarSev } from './stambar3d';
+// UI đợt 13 — chip môi trường màn hẹp (xem hudenv3d.ts).
+import { envAlertChips } from './hudenv3d';
 import { graphicsPixelRatioCap, graphicsShadowsEnabled, sanitizeGraphicsQuality } from './graphics3d';
 // UI đợt 9: overload — moodle Quá tải + phạt tốc độ khi mang nặng.
 import { overloadSev, overloadSpeedMult, OVERLOAD_BAD_RATIO, OVERLOAD_WARN_RATIO } from './overload3d';
@@ -720,6 +722,9 @@ const hudSave = document.getElementById('hud-save')!;
 const hudStreet = document.getElementById('hud-street')!;
 const hudWeather = document.getElementById('hud-weather')!;
 const hudEnv = document.getElementById('hud-env')!;
+// UI đợt 13 — chip môi trường màn hẹp (hudenv): chỉ hiện khi bất
+// thường, vẽ bởi renderEnvAlertChips trong syncHud.
+const hudEnvAlert = document.getElementById('hud-env-alert')!;
 const hudIndoor = document.getElementById('hud-indoor')!;
 const hudWeapon = document.getElementById('hud-weapon')!;
 const hudCompass = document.getElementById('hud-compass')!;
@@ -5765,6 +5770,31 @@ function renderPetChips(): void {
   if (defs.length === 0) { petChipsEl.style.display = 'none'; petChipsEl.innerHTML = ''; return; }
   petChipsEl.style.display = 'flex';
   petChipsEl.innerHTML = defs.map(petChipHtml).join('');
+}
+
+// UI đợt 13 — chip môi trường màn hẹp kiểu Zomboid (hudenv): dòng
+// #hud-env đầy đủ bị ẩn hẳn ở 2 breakpoint màn hẹp nên trên màn hẹp
+// chỉ hiện chip gọn KHI BẤT THƯỜNG (Ướt / thân nhiệt lệch / Điện
+// CẮT / Nước CẮT / cảm lạnh / đau cơ / cháy / giá phơi). Sig-cache
+// như renderPetChips để không churn DOM mỗi khung hình; chỉ bật
+// class has-alert — KHÔNG set style.display trực tiếp để media
+// query (màn hẹp mới hiện) còn hiệu lực, desktop vẫn ẩn hẳn.
+let lastEnvAlertSig = '\0';
+function renderEnvAlertChips(): void {
+  const chips = envAlertChips({
+    wetness: deep.wetness, tempC: deep.tempC,
+    powerCut: !deep.powerOn, waterCut: !deep.waterGridOn,
+    coldText: coldHudText(coldState),
+    soreText: soreHudText(exerciseState, nowAbsMin()),
+    fireText: fireHudText(houseFires, state.zoneSlug),
+    treeFireText: treeFireHudText(treeFires, state.zoneSlug),
+    preserveText: preserveHudText(dryingRacks, state.zoneSlug),
+  });
+  const sig = chips.join('|');
+  if (sig === lastEnvAlertSig) return;
+  lastEnvAlertSig = sig;
+  hudEnvAlert.innerHTML = chips.map((c) => `<span class="env-chip">${c}</span>`).join('');
+  hudEnvAlert.classList.toggle('has-alert', chips.length > 0);
 }
 
 function renderCarDash(dtSim = 0): void {
@@ -11254,6 +11284,9 @@ function syncHud(): void {
   // UI đợt 9 — chip thú đồng hành: vẽ cùng nhịp syncHud (có sig-cache
   // bên trong nên rẻ), ngay sau moodles vì cùng cụm trạng thái.
   renderPetChips();
+  // UI đợt 13 — chip môi trường màn hẹp: vẽ cùng nhịp syncHud (có
+  // sig-cache bên trong nên rẻ), ngay sau chip thú vì cùng #hud-tr.
+  renderEnvAlertChips();
   refreshCompass();
   debug.debugRefreshPos();
   // UI đợt 5 — hotbar: vẽ lại chỉ khi chữ ký đổi (bên trong

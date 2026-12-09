@@ -159,6 +159,7 @@ export const AUTOTEST_NAMES = [
   'tradesearch',
   'coopmodal',
   'questfilter',
+  'hudenv',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -5685,6 +5686,78 @@ export class Autotest3D {
     }
   }
 
+  /** UI đợt 13 — chip môi trường màn hẹp kiểu Zomboid (xem
+   *  hudenv3d.ts): dòng #hud-env đầy đủ bị ẩn ở màn hẹp nên trên màn
+   *  hẹp chỉ hiện chip gọn KHI BẤT THƯỜNG. Đặt giá trị thật qua host
+   *  rồi syncHud, đọc chip DOM (#hud-env-alert): assert theo class
+   *  has-alert + text chip, KHÔNG theo display CSS (display do media
+   *  query quyết — viewport autotest 960×600 không phải màn hẹp nên
+   *  chip vẫn display:none ở đó; kiểm mắt riêng ở 390×844 +
+   *  844×390). Điện/Nước CẮT ép bằng nhảy tới ngày cắt của quận như
+   *  autotestPower (điện/nước sinh tồn tắt tự nhiên nên chip bám
+   *  được qua 60s giữ khung); ướt/thân nhiệt đặt tay rồi assert
+   *  đồng bộ ngay (tick sinh tồn kéo về dần nên không giữ qua
+   *  khung). Chạy cuối AUTOTEST_NAMES nên nhảy ngày không ảnh hưởng
+   *  test khác. */
+  async autotestHudenv(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const el = (): HTMLElement | null => document.getElementById('hud-env-alert');
+    const chips = (): string[] => [...(el()?.querySelectorAll('.env-chip') ?? [])].map((c) => c.textContent ?? '');
+    const hasAlert = (): boolean => el()?.classList.contains('has-alert') ?? false;
+    const fail = (msg: string): AutotestOutcome => atFail(msg);
+    // 0) Bình thường: không chip nào, không class has-alert; dòng env
+    // đầy đủ vẫn có nội dung như cũ.
+    h.deep.wetness = 0; h.deep.tempC = 37.0; h.deep.powerOn = true; h.deep.waterGridOn = true; h.syncHud();
+    if (chips().length !== 0) return fail(`bình thường mà còn chip env: ${chips().join(' | ')}`);
+    if (hasAlert()) return fail('bình thường mà #hud-env-alert đã có class has-alert');
+    if (!document.getElementById('hud-env')?.textContent?.includes('Điện: CÓ')) return fail('bình thường mà dòng #hud-env không còn "Điện: CÓ"');
+    // 1) Biên ngưỡng: ướt 0 không chip, ướt 1 có chip; thân nhiệt
+    // 36.0/37.8 không chip (biên trong), 35.9/37.9 có chip.
+    h.deep.wetness = 0; h.syncHud();
+    if (chips().some((c) => c.includes('Ướt'))) return fail('ướt 0 mà có chip Ướt (ngưỡng phải là >= 1%)');
+    h.deep.wetness = 1; h.syncHud();
+    if (!chips().includes('💦 Ướt 1%')) return fail(`ướt 1 mà không có chip "💦 Ướt 1%" (có: ${chips().join(' | ')})`);
+    h.deep.wetness = 0; h.deep.tempC = 36.0; h.syncHud();
+    if (chips().some((c) => c.includes('°C'))) return fail('thân nhiệt 36.0 mà có chip nhiệt (ngưỡng lạnh phải là < 36.0)');
+    h.deep.tempC = 37.8; h.syncHud();
+    if (chips().some((c) => c.includes('°C'))) return fail('thân nhiệt 37.8 mà có chip nhiệt (ngưỡng nóng phải là > 37.8)');
+    h.deep.tempC = 35.9; h.syncHud();
+    if (!chips().includes('🌡 35.9°C')) return fail(`thân nhiệt 35.9 mà không có chip "🌡 35.9°C" (có: ${chips().join(' | ')})`);
+    h.deep.tempC = 37.9; h.syncHud();
+    if (!chips().includes('🌡 37.9°C')) return fail(`thân nhiệt 37.9 mà không có chip "🌡 37.9°C" (có: ${chips().join(' | ')})`);
+    // 2) Điện + Nước CẮT đặt tay: 2 chip đúng text, class has-alert bật.
+    h.deep.wetness = 45; h.deep.tempC = 38.2; h.deep.powerOn = false; h.deep.waterGridOn = false; h.syncHud();
+    const c2 = chips();
+    if (!c2.includes('💦 Ướt 45%')) return fail(`ướt 45 mà không có chip "💦 Ướt 45%" (có: ${c2.join(' | ')})`);
+    if (!c2.includes('🌡 38.2°C')) return fail(`thân nhiệt 38.2 mà không có chip "🌡 38.2°C" (có: ${c2.join(' | ')})`);
+    if (!c2.includes('⚡ Điện CẮT')) return fail(`điện CẮT mà không có chip "⚡ Điện CẮT" (có: ${c2.join(' | ')})`);
+    if (!c2.includes('💧 Nước CẮT')) return fail(`nước CẮT mà không có chip "💧 Nước CẮT" (có: ${c2.join(' | ')})`);
+    if (!hasAlert()) return fail('đủ 4 chip bất thường mà #hud-env-alert không có class has-alert');
+    // 3) Hồi về bình thường: chip biến hết, class tắt.
+    h.deep.wetness = 0; h.deep.tempC = 37.0; h.deep.powerOn = true; h.deep.waterGridOn = true; h.syncHud();
+    if (chips().length !== 0) return fail(`hồi bình thường mà còn chip env: ${chips().join(' | ')}`);
+    if (hasAlert()) return fail('hồi bình thường mà #hud-env-alert vẫn có class has-alert');
+    // 4) Nhảy tới ngày cắt của quận như autotestPower (7..21, roll 1
+    // lần lúc tạo run) để điện/nước CẮT tự nhiên rồi giữ khung 60s
+    // cho script kiểm mắt chụp chip ở màn hẹp; ướt/thân nhiệt đặt
+    // tay sẽ trôi về trong lúc giữ nên cuối khung chỉ assert 2 chip
+    // Điện/Nước CẮT.
+    let blackoutDay = -1;
+    for (let d = 7; d <= 21; d++) {
+      if (!this.h.powerGridOn(this.h.state.zoneSlug, d)) { blackoutDay = d; break; }
+    }
+    if (blackoutDay < 0) return fail('không tìm được ngày cắt điện của quận (7..21)');
+    this.h.debug.debugSetDay(blackoutDay);
+    await this.autotestFrames(3);
+    if (this.h.deep.powerOn) return fail(`tới ngày cắt ${blackoutDay} mà điện sinh tồn vẫn BẬT`);
+    h.deep.wetness = 45; h.deep.tempC = 38.2; h.syncHud();
+    await this.autotestSleep(60000);
+    const c4 = chips();
+    if (!c4.includes('⚡ Điện CẮT')) return fail(`sau 60s giữ khung ngày cắt mà mất chip "⚡ Điện CẮT" (có: ${c4.join(' | ')})`);
+    if (!c4.includes('💧 Nước CẮT')) return fail(`sau 60s giữ khung ngày cắt mà mất chip "💧 Nước CẮT" (có: ${c4.join(' | ')})`);
+    if (!hasAlert()) return fail('sau 60s giữ khung ngày cắt mà #hud-env-alert mất class has-alert');
+    return atOk(`bình thường không chip / biên ướt 0-1 + nhiệt 36.0/37.8 trong, 35.9/37.9 ngoài / đặt tay đủ 4 chip Ướt 45% + 38.2°C + Điện CẮT + Nước CẮT / hồi bình thường tắt hết / ngày cắt ${blackoutDay} giữ 60s còn 2 chip Điện/Nước CẮT`);
+  }
   /** UI đợt 10 — sort modal loot [E] kiểu Zomboid: dropdown Sắp xếp
    *  cùng 4 lựa chọn như 2 pane [I] (Thứ tự nhặt / Tên A–Z / Nặng
    *  nhất / Loại), dùng chung lựa chọn sort của pane loot nên đổi ở
@@ -8051,6 +8124,7 @@ export class Autotest3D {
     tradesearch: () => this.autotestTradesearch(),
     coopmodal: () => this.autotestCoopmodal(),
     questfilter: () => this.autotestQuestfilter(),
+    hudenv: () => this.autotestHudenv(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);
