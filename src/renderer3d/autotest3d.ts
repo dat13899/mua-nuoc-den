@@ -155,6 +155,7 @@ export const AUTOTEST_NAMES = [
   'pausesave',
   'mixer',
   'stambar',
+  'tradesearch',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -5395,6 +5396,124 @@ export class Autotest3D {
     h.closeAllModals();
     return atOk('kéo-thả chọn số lượng: thả 10 đạn hỏi 1/Một nửa (5)/Tất cả (10), chọn Một nửa chuyển đúng 5, chọn 1 chuyển đúng 1, Hủy không chuyển, stack 1 cái chuyển luôn không hỏi, Cầm lên chạm thả cũng hỏi số lượng');
   }
+  /** UI đợt 12 — tìm kiếm + sắp xếp modal trader/chợ/chợ đen kiểu
+   *  Zomboid: mỗi phía (kho hàng / đồ bạn trả) có ô tìm kiếm +
+   *  dropdown Sắp xếp riêng, tái dùng INV_SORTS + comparator của
+   *  loot đợt 10; sort chỉ đổi hiển thị, kho gốc giữ nguyên; tìm
+   *  kiếm + sort nhớ theo phiên (đóng/mở lại vẫn giữ). Chạy cuối
+   *  AUTOTEST_NAMES nên state dơ không ảnh hưởng test khác. */
+  async autotestTradesearch(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const fail = (msg: string): AutotestOutcome => { h.closeAllModals(); return atFail(msg); };
+    const stockIds = (): string[] => [...document.querySelectorAll('#trader-stock .inv-row')]
+      .map((r) => r.getAttribute('data-itemtip')!);
+    const payIds = (): string[] => [...document.querySelectorAll('#trader-pay .inv-row')]
+      .map((r) => r.getAttribute('data-itemtip')!);
+    const setSearch = async (id: string, v: string): Promise<void> => {
+      const el = document.getElementById(id) as HTMLInputElement;
+      el.value = v;
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      await this.autotestFrames(2);
+    };
+    const setSort = async (id: string, v: string): Promise<void> => {
+      const sel = document.getElementById(id) as HTMLSelectElement;
+      sel.value = v;
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+      await this.autotestFrames(2);
+    };
+    // 0) Tới chỗ thương nhân, mở modal bằng đúng phím E.
+    if (!await this.autotestGoTrader()) return fail('không tới được chỗ thương nhân');
+    // Kho xác định (cùng bộ 5 món như lootsort để thứ tự mong đợi
+    // đã được kiểm chứng): katana 1, đạn 10, băng 3, ván 2, đồ hộp 5.
+    const preset = [
+      { id: 'katana', qty: 1 }, { id: 'ammo9', qty: 10 }, { id: 'bandage', qty: 3 },
+      { id: 'plank', qty: 2 }, { id: 'canned_food', qty: 5 },
+    ];
+    h.trader.stock = preset;
+    // Đồ trả xác định: dọn hết đồ barter trong túi rồi cho đúng bộ
+    // 6 món với tổng cân khác nhau (bia 1,5 > phế liệu 1,2 > mì 0,9
+    // > đồ hộp 0,6 > gạo 0,5 > thuốc lá 0,2).
+    for (const id of ['canned_food', 'beer', 'scrap', 'noodles', 'rice', 'cigarettes']) {
+      const n = h.countItem(id);
+      if (n > 0) h.removeItem(id, n);
+    }
+    h.addItem('canned_food', 1); h.addItem('beer', 3); h.addItem('scrap', 2);
+    h.addItem('noodles', 3); h.addItem('rice', 1); h.addItem('cigarettes', 4);
+    h.tryInteractE();
+    await this.autotestFrames(2);
+    if (h.modalTrader.style.display !== 'flex') return fail('bấm E cạnh thương nhân mà modal không mở');
+    // 1) Cả 2 phía có đủ ô tìm kiếm + dropdown 4 lựa chọn, mặc định Thứ tự nhặt.
+    for (const [sId, qId] of [['trader-sort-stock', 'trader-search-stock'], ['trader-sort-pay', 'trader-search-pay']] as const) {
+      const sel = document.getElementById(sId) as HTMLSelectElement | null;
+      if (!sel) return fail(`modal trader thiếu dropdown #${sId}`);
+      if (!document.getElementById(qId)) return fail(`modal trader thiếu ô tìm kiếm #${qId}`);
+      const opts = [...sel.options].map((o) => o.value).join(',');
+      if (opts !== 'added,name,weight,kind') return fail(`dropdown #${sId} sai lựa chọn: ${opts} (mong added,name,weight,kind)`);
+      if (sel.value !== 'added') return fail(`sort #${sId} mặc định phải là Thứ tự nhặt, đang là ${sel.value}`);
+    }
+    if (stockIds().join(',') !== 'katana,ammo9,bandage,plank,canned_food') return fail(`thứ tự kho mặc định sai: ${stockIds().join(',')} (mong thứ tự roll kho)`);
+    if (payIds().join(',') !== 'canned_food,beer,scrap,noodles,rice,cigarettes') return fail(`thứ tự đồ trả mặc định sai: ${payIds().join(',')} (mong thứ tự TRADER_ACCEPTED_PAYMENT)`);
+    // 2) Tìm kho: gõ "đồ hộp" chỉ còn đồ hộp; phía trả không đổi.
+    await setSearch('trader-search-stock', 'đồ hộp');
+    if (stockIds().join(',') !== 'canned_food') return fail(`tìm kho "đồ hộp" mà còn ${stockIds().join(',')} (mong chỉ đồ hộp)`);
+    if (payIds().join(',') !== 'canned_food,beer,scrap,noodles,rice,cigarettes') return fail(`tìm kho mà phía trả cũng đổi: ${payIds().join(',')}`);
+    // Tìm không khớp: báo rõ, không hiện hàng nào.
+    await setSearch('trader-search-stock', 'zzz');
+    if (stockIds().length !== 0) return fail(`tìm kho "zzz" mà vẫn còn ${stockIds().join(',')}`);
+    if (!document.getElementById('trader-stock')!.textContent!.includes('Không món nào khớp')) return fail('tìm kho không khớp mà không có dòng báo rõ');
+    await setSearch('trader-search-stock', '');
+    if (stockIds().join(',') !== 'katana,ammo9,bandage,plank,canned_food') return fail(`xóa tìm kho mà không về đủ kho: ${stockIds().join(',')}`);
+    // 3) Sort kho Nặng nhất: đồ hộp 3,0 -> ván 2,0 -> katana 1,4 -> băng 0,45 -> đạn 0,3.
+    await setSort('trader-sort-stock', 'weight');
+    if (stockIds().join(',') !== 'canned_food,plank,katana,bandage,ammo9') return fail(`sort kho Nặng nhất sai: ${stockIds().join(',')} (mong đồ hộp,ván,katana,băng,đạn)`);
+    // Sort chỉ đổi hiển thị: mảng stock gốc giữ nguyên.
+    if (h.trader.stock.map((s) => s.id).join(',') !== 'katana,ammo9,bandage,plank,canned_food') return fail(`sort làm đổi cả mảng stock gốc: ${h.trader.stock.map((s) => s.id).join(',')}`);
+    // 4) Sort kho Tên A–Z / Loại (cùng thứ tự đã kiểm ở lootsort).
+    await setSort('trader-sort-stock', 'name');
+    if (stockIds().join(',') !== 'ammo9,katana,canned_food,bandage,plank') return fail(`sort kho Tên sai: ${stockIds().join(',')}`);
+    await setSort('trader-sort-stock', 'kind');
+    if (stockIds().join(',') !== 'katana,canned_food,bandage,ammo9,plank') return fail(`sort kho Loại sai: ${stockIds().join(',')}`);
+    await setSort('trader-sort-stock', 'added');
+    if (stockIds().join(',') !== 'katana,ammo9,bandage,plank,canned_food') return fail(`về Thứ tự nhặt sai: ${stockIds().join(',')}`);
+    // 5) Tìm phía trả: gõ "bia" chỉ còn bia; sort Nặng nhất + Tên phía trả.
+    await setSearch('trader-search-pay', 'bia');
+    if (payIds().join(',') !== 'beer') return fail(`tìm trả "bia" mà còn ${payIds().join(',')} (mong chỉ bia)`);
+    if (stockIds().join(',') !== 'katana,ammo9,bandage,plank,canned_food') return fail(`tìm trả mà kho cũng đổi: ${stockIds().join(',')}`);
+    await setSearch('trader-search-pay', '');
+    await setSort('trader-sort-pay', 'weight');
+    if (payIds().join(',') !== 'beer,scrap,noodles,canned_food,rice,cigarettes') return fail(`sort trả Nặng nhất sai: ${payIds().join(',')} (mong bia,phế liệu,mì,đồ hộp,gạo,thuốc lá)`);
+    await setSort('trader-sort-pay', 'name');
+    // Lưu ý: thứ tự Tên xếp theo localeCompare 'vi' như lootsort —
+    // emoji KHÔNG xếp đúng thứ tự code-point thuần trong ICU (🥫
+    // xếp trước 🚬), nên thứ tự này lấy theo kết quả chạy thật, cùng
+    // comparator với pane [I]/loot nên nhất quán khắp game.
+    if (payIds().join(',') !== 'rice,noodles,beer,scrap,canned_food,cigarettes') return fail(`sort trả Tên sai: ${payIds().join(',')} (mong gạo,mì,bia,phế liệu,đồ hộp,thuốc lá)`);
+    // 6) Nút +/- vẫn chạy sau khi lọc/sort: +1 katana vào giỏ mua.
+    await setSort('trader-sort-pay', 'added');
+    const buyBtn = document.querySelector('#trader-stock button[data-trade-buy-inc="katana"]') as HTMLButtonElement | null;
+    if (!buyBtn) return fail('không thấy nút + mua katana sau khi lọc/sort');
+    buyBtn.click();
+    await this.autotestFrames(2);
+    if ((h.tradeBuy['katana'] ?? 0) !== 1) return fail(`bấm + katana mà giỏ mua có ${h.tradeBuy['katana'] ?? 0} (mong 1)`);
+    // 7) Nhớ theo phiên: đóng/mở lại modal vẫn giữ tìm kiếm + sort.
+    await setSearch('trader-search-stock', 'ván');
+    await setSort('trader-sort-stock', 'weight');
+    h.closeAllModals();
+    await this.autotestFrames(1);
+    h.tryInteractE();
+    await this.autotestFrames(2);
+    if (h.modalTrader.style.display !== 'flex') return fail('mở lại modal trader mà modal không hiện');
+    if ((document.getElementById('trader-search-stock') as HTMLInputElement).value !== 'ván') return fail('đóng/mở lại mà mất từ tìm kho');
+    if ((document.getElementById('trader-sort-stock') as HTMLSelectElement).value !== 'weight') return fail('đóng/mở lại mà mất sort kho Nặng nhất');
+    if (stockIds().join(',') !== 'plank') return fail(`mở lại mà kho lọc sai: ${stockIds().join(',')} (mong chỉ ván)`);
+    // Showcase kiểm mắt: về mặc định, giữ khung.
+    await setSearch('trader-search-stock', '');
+    await setSort('trader-sort-stock', 'added');
+    document.getElementById('modal-trader')!.dataset.showcase = 'tradesearch';
+    await this.autotestSleep(60000);
+    h.closeAllModals();
+    return atOk('modal trader tìm kiếm + sort đủ cả 2 phía; tìm kho/trả lọc đúng từng phía, sort Nặng nhất/Tên/Loại đúng thứ tự, sort chỉ đổi hiển thị (stock gốc giữ nguyên), nút +/- vẫn chạy sau lọc/sort, đóng/mở lại vẫn giữ tìm kiếm + sort');
+  }
   /** UI đợt 10 — sort modal loot [E] kiểu Zomboid: dropdown Sắp xếp
    *  cùng 4 lựa chọn như 2 pane [I] (Thứ tự nhặt / Tên A–Z / Nặng
    *  nhất / Loại), dùng chung lựa chọn sort của pane loot nên đổi ở
@@ -7758,6 +7877,7 @@ export class Autotest3D {
     pausesave: () => this.autotestPausesave(),
     mixer: () => this.autotestMixer(),
     stambar: () => this.autotestStambar(),
+    tradesearch: () => this.autotestTradesearch(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);

@@ -1507,5 +1507,21 @@ if (stambar3d.status !== 0) {
   failed = true;
   console.log(`!! check_stambar3d.mjs FAILED (exit ${stambar3d.status})`);
 }
+// Tìm kiếm + sắp xếp modal trader/chợ/chợ đen kiểu Zomboid (UI đợt
+// 12): mỗi phía (kho hàng / đồ bạn trả) có ô tìm kiếm + dropdown
+// Sắp xếp riêng, tái dùng INV_SORTS + comparator của loot đợt 10 và
+// inv2Match; cùng modal cho cả 3 mode nên làm 1 lần được cả 3; sort
+// chỉ đổi hiển thị, kho gốc giữ nguyên; nhớ theo phiên, không lưu
+// save, không bump v5.
+// Fail-on-old: FAILS on master 870c62d (no #trader-search-stock).
+// Sửa bẫy `}` đợt 11: block graphics trên đây từng thiếu dấu `}`
+// đóng nên block wornpanel bị lồng trong `if (graphics3d...)` và chỉ
+// chạy khi graphics fail — đã đóng đúng `}` cho từng block.
+console.log('\n=== check_tradesearch3d.mjs ===');
+const tradesearch3d = spawnSync(process.execPath, ['scripts/check_tradesearch3d.mjs'], { stdio: 'inherit' });
+if (tradesearch3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_tradesearch3d.mjs FAILED (exit ${tradesearch3d.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

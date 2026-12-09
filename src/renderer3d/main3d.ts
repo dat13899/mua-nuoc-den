@@ -5852,6 +5852,29 @@ function renderLootSort(): void {
   }
   sel.value = invSort.loot;
 }
+/** UI đợt 12 — tìm kiếm + sắp xếp modal trader/chợ/chợ đen: mỗi phía
+ *  (kho hàng / đồ bạn trả) có ô tìm kiếm + dropdown Sắp xếp riêng,
+ *  tái dùng INV_SORTS + comparator của loot đợt 10 và inv2Match (tìm
+ *  theo tên/id, không phân biệt hoa thường). Cùng modal cho cả 3 mode
+ *  nên đổi ở thương nhân thì chợ/chợ đen thấy cùng lựa chọn. Nhớ
+ *  theo phiên, không lưu save, không bump v5. */
+const tradeSort: { stock: InvSortId; pay: InvSortId } = { stock: 'added', pay: 'added' };
+const tradeFilter: { stock: Inv2Filter; pay: Inv2Filter } = {
+  stock: { q: '', cat: 'all' },
+  pay: { q: '', cat: 'all' },
+};
+/** Đồng bộ dropdown Sắp xếp 1 phía của modal trader — cùng mẫu
+ *  renderLootSort (option nạp 1 lần; select nằm ngoài list render
+ *  lại nên không mất focus/selection). */
+function renderTraderSort(side: 'stock' | 'pay'): void {
+  const sel = document.getElementById(side === 'stock' ? 'trader-sort-stock' : 'trader-sort-pay') as HTMLSelectElement | null;
+  if (!sel) return; // HTML cũ lệch cache thì chỉ mất sort, không throw
+  if (sel.options.length === 0) {
+    sel.innerHTML = INV_SORTS.map((s) => `<option value="${s.id}">${s.label}</option>`).join('');
+    sel.addEventListener('change', () => { tradeSort[side] = sel.value as InvSortId; renderTraderModal(); });
+  }
+  sel.value = tradeSort[side];
+}
 /** Tab lọc nhóm cho modal loot [E] — cùng mẫu renderInv2Tabs. */
 function renderLootTabs(): void {
   const wrap = document.getElementById('loot-tabs')!;
@@ -6906,7 +6929,15 @@ function renderTraderModal(): void {
     ? `${MARKET_SPOT.vendorName} — ${anchor.label} · Chợ phiên cuối tuần · Ngày ${state.day} · Giảm 10% giá chợ · Đổi ngang giá ±20%`
     : `${traderAnchor!.traderName} — ${traderAnchor!.label} · Ngày ${state.day} · Huyết thanh Knox-26: ${deep.serum}/3 · Đổi ngang giá ±20%`;
   const stockEl = document.getElementById('trader-stock')!;
-  stockEl.innerHTML = stock.map((s) => {
+  // UI đợt 12 — tìm kiếm + sắp xếp kho hàng: lọc bằng inv2Match rồi
+  // sort bằng compareInvStacks (cùng mẫu loot đợt 10); filter trả
+  // mảng mới nên sort không động mảng stock gốc; Thứ tự nhặt giữ
+  // nguyên thứ tự roll kho.
+  renderTraderSort('stock');
+  renderTraderSort('pay');
+  const stockShown = stock.filter((s) => ITEMS[s.id] && inv2Match(s.id, tradeFilter.stock));
+  if (tradeSort.stock !== 'added') stockShown.sort((a, b) => compareInvStacks(a, b, tradeSort.stock, ITEMS));
+  stockEl.innerHTML = stockShown.map((s) => {
     const d = ITEMS[s.id];
     if (!d) return '';
     const buyQty = tradeBuy[s.id] ?? 0;
@@ -6924,20 +6955,30 @@ function renderTraderModal(): void {
       <button class="sm-btn" data-trade-buy-dec="${s.id}" ${buyQty <= 0 ? 'disabled' : ''}>−</button>
       <b style="min-width:18px;text-align:center;">${buyQty}</b>
       <button class="sm-btn" data-trade-buy-inc="${s.id}" ${soldOut || buyQty >= maxBuy ? 'disabled' : ''}>+</button></span></div>`;
-  }).join('');
+  }).join('') || (tradeFilter.stock.q.trim()
+    ? `<div style="color:#8fa0b0;font-size:12.5px;padding:10px 0;">Không món nào khớp “${tradeFilter.stock.q.trim()}” — thử từ khác.</div>`
+    : '');
   const payEl = document.getElementById('trader-pay')!;
-  const payRows = TRADER_ACCEPTED_PAYMENT.map((id) => {
-    const d = ITEMS[id];
-    const owned = countItem(id);
-    if (!d || owned <= 0) return '';
-    const payQty = tradePay[id] ?? 0;
-    return `<div class="inv-row" data-itemtip="${id}" data-tipqty="${owned}"><div><b>${d.name} ×${owned}</b><small>${d.desc} · ${traderValue(id)} điểm/cái</small></div>
+  // UI đợt 12 — tìm kiếm + sắp xếp phía đồ trả (cùng mẫu kho hàng):
+  // chỉ hiện đồ barter đang có trong túi, khớp inv2Match rồi sort
+  // bằng compareInvStacks theo tổng cân của stack.
+  const payShown = TRADER_ACCEPTED_PAYMENT
+    .map((id) => ({ id, qty: countItem(id) }))
+    .filter((p) => p.qty > 0 && ITEMS[p.id] && inv2Match(p.id, tradeFilter.pay));
+  if (tradeSort.pay !== 'added') payShown.sort((a, b) => compareInvStacks(a, b, tradeSort.pay, ITEMS));
+  const payRows = payShown.map((p) => {
+    const d = ITEMS[p.id]!;
+    const owned = p.qty;
+    const payQty = tradePay[p.id] ?? 0;
+    return `<div class="inv-row" data-itemtip="${p.id}" data-tipqty="${owned}"><div><b>${d.name} ×${owned}</b><small>${d.desc} · ${traderValue(p.id)} điểm/cái</small></div>
       <span style="display:flex;gap:4px;align-items:center;">
-      <button class="sm-btn" data-trade-pay-dec="${id}" ${payQty <= 0 ? 'disabled' : ''}>−</button>
+      <button class="sm-btn" data-trade-pay-dec="${p.id}" ${payQty <= 0 ? 'disabled' : ''}>−</button>
       <b style="min-width:18px;text-align:center;">${payQty}</b>
-      <button class="sm-btn" data-trade-pay-inc="${id}" ${payQty >= owned ? 'disabled' : ''}>+</button></span></div>`;
+      <button class="sm-btn" data-trade-pay-inc="${p.id}" ${payQty >= owned ? 'disabled' : ''}>+</button></span></div>`;
   }).join('');
-  payEl.innerHTML = payRows || '<div style="color:#8fa0b0;font-size:12.5px;padding:10px 0;">Túi không có đồ barter nào — thương nhân chỉ nhận đồ hộp, thuốc lá, bia, phế liệu, mì, gạo.</div>';
+  payEl.innerHTML = payRows || (tradeFilter.pay.q.trim()
+    ? `<div style="color:#8fa0b0;font-size:12.5px;padding:10px 0;">Không đồ barter nào khớp “${tradeFilter.pay.q.trim()}” — thử từ khác.</div>`
+    : '<div style="color:#8fa0b0;font-size:12.5px;padding:10px 0;">Túi không có đồ barter nào — thương nhân chỉ nhận đồ hộp, thuốc lá, bia, phế liệu, mì, gạo.</div>');
   stockEl.querySelectorAll('button[data-trade-buy-inc]').forEach((b) => b.addEventListener('click', () => {
     const id = b.getAttribute('data-trade-buy-inc')!;
     tradeBuy[id] = (tradeBuy[id] ?? 0) + 1;
@@ -11969,6 +12010,14 @@ inv2SearchLoot.addEventListener('input', () => { inv2Filter.loot.q = inv2SearchL
 // lệch cache thì chỉ mất tìm kiếm, không throw).
 const lootSearchEl = document.getElementById('loot-search') as HTMLInputElement | null;
 lootSearchEl?.addEventListener('input', () => { lootFilter.q = lootSearchEl.value; renderLootModal(); });
+// UI đợt 12 — ô tìm kiếm 2 phía modal trader (cùng mẫu loot-search;
+// input nằm ngoài list render lại nên không mất focus; guard null
+// như #btn-marks: HTML cũ thiếu input thì chỉ mất tìm kiếm, không
+// throw lúc boot).
+const traderSearchStock = document.getElementById('trader-search-stock') as HTMLInputElement | null;
+const traderSearchPay = document.getElementById('trader-search-pay') as HTMLInputElement | null;
+traderSearchStock?.addEventListener('input', () => { tradeFilter.stock.q = traderSearchStock.value; renderTraderModal(); });
+traderSearchPay?.addEventListener('input', () => { tradeFilter.pay.q = traderSearchPay.value; renderTraderModal(); });
 // UI đợt 4 — ô tìm kiếm modal Chế tạo [C] / Nấu ăn [K] (gõ là lọc
 // ngay, cùng mẫu 2-pane [I]; input nằm ngoài list render lại nên
 // không mất focus). Guard null như #btn-marks: HTML cũ (deploy lệch
