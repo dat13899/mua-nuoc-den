@@ -174,8 +174,7 @@ check('html: range âm lượng 0..100, nhạy/zoom 50..200',
 check('html: dòng FPS có id hud-fps-line để toggle',
   indexHtml.includes('<div id="hud-fps-line"') && html3d.includes('<div id="hud-fps-line"'), '');
 check('html: bảng phím tắt chỉ liệt kê phím thật trong code',
-  ['<kbd>I</kbd>', '<kbd>H</kbd>', '<kbd>K</kbd>', '<kbd>C</kbd>', '<kbd>B</kbd>', '<kbd>Z</kbd>', '<kbd>V</kbd>', '<kbd>R</kbd>', '<kbd>F</kbd>', '<kbd>M</kbd>', '<kbd>Q</kbd>', '<kbd>Esc</kbd>', '<kbd>Ctrl</kbd>', '<kbd>PgUp</kbd>', '<kbd>Space</kbd>'].every((k) => indexHtml.includes(k))
-  && !indexHtml.includes('<kbd>J</kbd>'), '');
+  ['<kbd>I</kbd>', '<kbd>J</kbd>', '<kbd>H</kbd>', '<kbd>K</kbd>', '<kbd>C</kbd>', '<kbd>B</kbd>', '<kbd>Z</kbd>', '<kbd>V</kbd>', '<kbd>R</kbd>', '<kbd>F</kbd>', '<kbd>M</kbd>', '<kbd>Q</kbd>', '<kbd>Esc</kbd>', '<kbd>Ctrl</kbd>', '<kbd>PgUp</kbd>', '<kbd>Space</kbd>'].every((k) => indexHtml.includes(k)), '');
 check('css: block riêng có marker UI đợt 4',
   indexHtml.includes('/* UI đợt 4 — cài đặt kiểu Zomboid'), '');
 check('css: .set-row/.set-range/.set-keys có đủ',
