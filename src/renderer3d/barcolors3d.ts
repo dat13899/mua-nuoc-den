@@ -8,9 +8,11 @@
 //     >= 90 đỏ đậm nhấp nháy (bad).
 // Màu nền gốc của mỗi thanh giữ nguyên khi ở mức bình thường.
 // CHỈ đổi hiển thị: không đổi logic game, không động save, không
-// bump v5. Lưu ý: thanh Mệt fill theo state.stamina (thể lực còn
-// lại) nhưng màu theo deep.fatigue (đúng moodle 'fatigue') — nhãn
-// "Mệt" nói về trạng thái mệt mỏi, không phải thể lực.
+// bump v5. Lưu ý (UI đợt 12 — stambar): thanh Mệt mỏi giờ là
+// bar-fatigue riêng, fill theo deep.fatigue; bar-stam là thanh Thể
+// lực, fill theo state.stamina, màu theo staminaBarSev
+// (stambar3d.ts) — không còn 1 thanh vừa fill stamina vừa màu theo
+// fatigue như trước.
 // Không THREE, không DOM — dùng được trong node check.
 import { fatigueSev, hungerSev, thirstSev, type MoodleSev } from './moodles3d';
 

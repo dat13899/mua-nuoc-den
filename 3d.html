@@ -146,7 +146,9 @@
 
     #hud-tr { position: fixed; top: 12px; right: 12px; z-index: 20; width: 248px; }
     .bar-row { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; font-size: 12px; }
-    .bar-lbl { width: 48px; color: #dbe4ec; font-weight: 600; }
+    /* UI đợt 12: stambar — nhãn rộng 56px để vừa "Thể lực"/"Mệt mỏi"
+       (thay "Mệt" 3 chữ), không xuống dòng. */
+    .bar-lbl { width: 56px; color: #dbe4ec; font-weight: 600; white-space: nowrap; }
     .bar-bg { flex: 1; height: 11px; background: rgba(255,255,255,0.12); border-radius: 3px; overflow: hidden; }
     .bar-fill { height: 100%; transition: width 0.12s; }
     /* UI đợt 8: lowhp — thanh Máu đỏ đậm + nhấp nháy khi HP < 25
@@ -378,7 +380,9 @@
       #hud-tr { width: min(210px, 49vw); }
       #hud-clock { font-size: 12.5px; white-space: normal; }
       .info-line { font-size: 11px; }
-      .bar-lbl { width: 34px; }
+      /* UI đợt 12: stambar — nhãn 46px vừa "Thể lực"/"Mệt mỏi" ở cỡ
+         chữ 12px trên panel hẹp (210px). */
+      .bar-lbl { width: 46px; }
       .bar-val { width: 22px; }
       .tr-meta { font-size: 10.5px; }
       .bot-btns { display: grid; grid-template-columns: repeat(3, 1fr); }
@@ -1059,7 +1063,8 @@
       <div class="bar-row"><span class="bar-lbl">Máu</span><div class="bar-bg"><div class="bar-fill" id="bar-hp" style="width:100%;background:#d64541"></div></div><span class="bar-val" id="val-hp">100</span></div>
       <div class="bar-row"><span class="bar-lbl">Đói</span><div class="bar-bg"><div class="bar-fill" id="bar-food" style="width:100%;background:#e67e22"></div></div><span class="bar-val" id="val-food">100</span></div>
       <div class="bar-row"><span class="bar-lbl">Khát</span><div class="bar-bg"><div class="bar-fill" id="bar-water" style="width:100%;background:#3498db"></div></div><span class="bar-val" id="val-water">100</span></div>
-      <div class="bar-row"><span class="bar-lbl">Mệt</span><div class="bar-bg"><div class="bar-fill" id="bar-stam" style="width:100%;background:#e74c3c"></div></div><span class="bar-val" id="val-stam">100</span></div>
+      <div class="bar-row"><span class="bar-lbl">Mệt mỏi</span><div class="bar-bg"><div class="bar-fill" id="bar-fatigue" style="width:0%;background:#e74c3c"></div></div><span class="bar-val" id="val-fatigue">0</span></div>
+      <div class="bar-row"><span class="bar-lbl">Thể lực</span><div class="bar-bg"><div class="bar-fill" id="bar-stam" style="width:100%;background:#2ecc71"></div></div><span class="bar-val" id="val-stam">100</span></div>
       <div class="tr-meta">
         <div>Đang cầm: <b id="hud-weapon" style="color:#d8b25c;">Tay không</b></div>
         <div>Túi: <span id="hud-weight">1.2/12.0 kg</span> · Huyết thanh: <span id="hud-serum">0/3</span></div>

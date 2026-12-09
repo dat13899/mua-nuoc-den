@@ -152,6 +152,7 @@ export const AUTOTEST_NAMES = [
   'graphics',
   'wornpanel',
   'dragqty',
+  'stambar',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -2571,8 +2572,9 @@ export class Autotest3D {
 
   /** UI đợt 11 — màu thanh Đói/Khát/Mệt đổi theo ngưỡng kiểu Zomboid
    *  (xem barcolors3d.ts): khớp đúng ngưỡng moodle — Đói/Khát < 30
-   *  vàng, < 10 đỏ đậm nhấp nháy; Mệt (deep.fatigue) > 70 vàng,
-   *  >= 90 đỏ đậm nhấp nháy; ở mức bình thường giữ màu gốc. Đặt giá
+   *  vàng, < 10 đỏ đậm nhấp nháy; Mệt mỏi (deep.fatigue, thanh
+   *  bar-fatigue riêng từ UI đợt 12) > 70 vàng, >= 90 đỏ đậm nhấp
+   *  nháy; ở mức bình thường giữ màu gốc. Đặt giá
    *  trị thật qua host rồi syncHud, đọc class DOM. TẮT god mode trong
    *  lúc test: god bơm food/water lên 100 + fatigue về 0 mỗi frame
    *  (main3d animate) nên giá trị đặt tay sẽ bị reset ngay frame
@@ -2598,12 +2600,12 @@ export class Autotest3D {
     h.state.food = 30; h.state.water = 30; h.deep.fatigue = 70; h.syncHud();
     if (!none('bar-food')) return fail('Đói 30 mà thanh Đói đã đổi màu (ngưỡng phải là < 30)');
     if (!none('bar-water')) return fail('Khát 30 mà thanh Khát đã đổi màu (ngưỡng phải là < 30)');
-    if (!none('bar-stam')) return fail('Mệt 70 mà thanh Mệt đã đổi màu (ngưỡng phải là > 70)');
+    if (!none('bar-fatigue')) return fail('Mệt mỏi 70 mà thanh Mệt mỏi đã đổi màu (ngưỡng phải là > 70)');
     // 2) Vàng: Đói 25 / Khát 25 / Mệt 80 — chỉ warn, không bad.
     h.state.food = 25; h.state.water = 25; h.deep.fatigue = 80; h.syncHud();
     if (!has('bar-food', 'bar-warn') || has('bar-food', 'bar-bad')) return fail('Đói 25 mà thanh Đói không vàng (chỉ warn)');
     if (!has('bar-water', 'bar-warn') || has('bar-water', 'bar-bad')) return fail('Khát 25 mà thanh Khát không vàng (chỉ warn)');
-    if (!has('bar-stam', 'bar-warn') || has('bar-stam', 'bar-bad')) return fail('Mệt 80 mà thanh Mệt không vàng (chỉ warn)');
+    if (!has('bar-fatigue', 'bar-warn') || has('bar-fatigue', 'bar-bad')) return fail('Mệt mỏi 80 mà thanh Mệt mỏi không vàng (chỉ warn)');
     // 3) Đỏ: Đói 10 đúng ngưỡng warn (không bad), Đói 5 / Khát 5 /
     // Mệt 90 đỏ đậm nhấp nháy (bad, không warn).
     h.state.food = 10; h.syncHud();
@@ -2611,23 +2613,91 @@ export class Autotest3D {
     h.state.food = 5; h.state.water = 5; h.deep.fatigue = 90; h.syncHud();
     if (!has('bar-food', 'bar-bad') || has('bar-food', 'bar-warn')) return fail('Đói 5 mà thanh Đói không đỏ đậm (chỉ bad)');
     if (!has('bar-water', 'bar-bad') || has('bar-water', 'bar-warn')) return fail('Khát 5 mà thanh Khát không đỏ đậm (chỉ bad)');
-    if (!has('bar-stam', 'bar-bad') || has('bar-stam', 'bar-warn')) return fail('Mệt 90 mà thanh Mệt không đỏ đậm (chỉ bad)');
+    if (!has('bar-fatigue', 'bar-bad') || has('bar-fatigue', 'bar-warn')) return fail('Mệt mỏi 90 mà thanh Mệt mỏi không đỏ đậm (chỉ bad)');
     // 4) Giữ khung hình 60 giây để script kiểm mắt chụp HUD (cả 3
     // thanh đỏ): food/water rút 0,24/0,32 mỗi giây nên đặt 9 để sau
     // 60s vẫn ở mức đỏ — nước chạm 0 sau ~28s, đói sau ~37s, máu
     // rút 1,4/s trong lúc đói/khát cạn (~45 máu, không chết).
     h.state.food = 9; h.state.water = 9; h.deep.fatigue = 95; h.syncHud();
     await this.autotestSleep(60000);
-    if (!has('bar-food', 'bar-bad') || !has('bar-water', 'bar-bad') || !has('bar-stam', 'bar-bad')) {
+    if (!has('bar-food', 'bar-bad') || !has('bar-water', 'bar-bad') || !has('bar-fatigue', 'bar-bad')) {
       return fail('sau 60s giữ khung mà có thanh không còn đỏ đậm');
     }
     // 5) Hồi về mức bình thường: cả 3 thanh về màu gốc.
     h.state.food = 100; h.state.water = 100; h.deep.fatigue = 0; h.syncHud();
-    if (!none('bar-food') || !none('bar-water') || !none('bar-stam')) {
+    if (!none('bar-food') || !none('bar-water') || !none('bar-fatigue')) {
       return fail('hồi về mức bình thường mà có thanh vẫn đổi màu');
     }
     restore();
-    return atOk(`biên 30/70 không đổi màu / 25 vàng / 10 vẫn vàng / 5 đỏ đậm / Mệt 80 vàng / 90 đỏ đậm / giữ 60s cả 3 đỏ / hồi 100 về màu gốc, khôi phục Đói ${foodBefore} Khát ${waterBefore} Mệt ${fatigueBefore}`);
+    return atOk(`biên 30/70 không đổi màu / 25 vàng / 10 vẫn vàng / 5 đỏ đậm / Mệt mỏi 80 vàng / 90 đỏ đậm / giữ 60s cả 3 đỏ / hồi 100 về màu gốc, khôi phục Đói ${foodBefore} Khát ${waterBefore} Mệt mỏi ${fatigueBefore}`);
+  }
+
+  /** UI đợt 12 — tách thanh Thể lực / Mệt mỏi kiểu Zomboid (xem
+   *  stambar3d.ts): bar-stam (Thể lực) fill + số theo stamina, màu
+   *  theo tỉ lệ stamina/staminaMax (< 30% vàng, < 10% đỏ đậm);
+   *  bar-fatigue (Mệt mỏi) fill + số theo deep.fatigue, màu theo
+   *  fatigueBarSev (> 70 vàng, >= 90 đỏ đậm). Không còn trạng thái
+   *  "thanh đầy mà đỏ" nhập nhằng: fatigue 95 + stamina đầy thì Mệt
+   *  mỏi đỏ đầy, Thể lực xanh đầy. TẮT god mode trong lúc test (god
+   *  bơm stamina lên max + fatigue về 0 mỗi frame). staminaMax lấy
+   *  từ độ rộng thanh thật (đặt stamina 50 rồi đọc width %) để
+   *  ngưỡng 30%/10% đúng dù cấp Thể lực đổi. Giữ khung tách riêng
+   *  60s để script kiểm mắt chụp HUD. */
+  async autotestStambar(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const stamBefore = h.state.stamina;
+    const fatigueBefore = h.deep.fatigue;
+    const bar = (id: string): HTMLElement | null => document.getElementById(id);
+    const restore = (): void => {
+      h.state.stamina = stamBefore; h.deep.fatigue = fatigueBefore; h.syncHud(); debugFlags.god = true;
+    };
+    const fail = (msg: string): AutotestOutcome => { restore(); return atFail(msg); };
+    const has = (id: string, cls: string): boolean => bar(id)?.classList.contains(cls) ?? false;
+    const none = (id: string): boolean => !has(id, 'bar-warn') && !has(id, 'bar-bad');
+    const width = (id: string): number => parseFloat(bar(id)?.style.width ?? '0') || 0;
+    const val = (id: string): string => document.getElementById(id)?.textContent ?? '?';
+    debugFlags.god = false;
+    // 0) staminaMax thật từ độ rộng thanh (stamina 50 -> width %).
+    h.state.stamina = 50; h.syncHud();
+    const w50 = width('bar-stam');
+    if (w50 <= 0 || w50 > 100) return fail(`đo staminaMax từ độ rộng thanh thất bại (stamina 50 -> width ${w50}%)`);
+    const stamMax = 50 / (w50 / 100);
+    // 1) Biên stamina: đúng 30% không đổi màu; 25% vàng (chỉ warn);
+    // 5% đỏ đậm (chỉ bad). Số hiện là ceil(stamina).
+    h.state.stamina = stamMax * 0.3; h.syncHud();
+    if (!none('bar-stam')) return fail(`stamina đúng 30% max mà thanh Thể lực đã đổi màu (ngưỡng phải là < 30%)`);
+    h.state.stamina = stamMax * 0.25; h.syncHud();
+    if (!has('bar-stam', 'bar-warn') || has('bar-stam', 'bar-bad')) return fail('stamina 25% max mà thanh Thể lực không vàng (chỉ warn)');
+    if (val('val-stam') !== String(Math.ceil(stamMax * 0.25))) return fail(`stamina 25% max mà số Thể lực hiện "${val('val-stam')}"`);
+    h.state.stamina = stamMax * 0.05; h.syncHud();
+    if (!has('bar-stam', 'bar-bad') || has('bar-stam', 'bar-warn')) return fail('stamina 5% max mà thanh Thể lực không đỏ đậm (chỉ bad)');
+    // 2) Biên Mệt mỏi trên thanh riêng: 70 không đổi màu; 80 vàng;
+    // 90 đỏ đậm. Fill + số theo đúng fatigue.
+    h.deep.fatigue = 70; h.syncHud();
+    if (!none('bar-fatigue')) return fail('Mệt mỏi 70 mà thanh Mệt mỏi đã đổi màu (ngưỡng phải là > 70)');
+    h.deep.fatigue = 80; h.syncHud();
+    if (!has('bar-fatigue', 'bar-warn') || has('bar-fatigue', 'bar-bad')) return fail('Mệt mỏi 80 mà thanh Mệt mỏi không vàng (chỉ warn)');
+    if (Math.abs(width('bar-fatigue') - 80) > 0.5) return fail(`Mệt mỏi 80 mà thanh Mệt mỏi rộng ${width('bar-fatigue')}% (mong đợi 80%)`);
+    h.deep.fatigue = 90; h.syncHud();
+    if (!has('bar-fatigue', 'bar-bad') || has('bar-fatigue', 'bar-warn')) return fail('Mệt mỏi 90 mà thanh Mệt mỏi không đỏ đậm (chỉ bad)');
+    if (val('val-fatigue') !== '90') return fail(`Mệt mỏi 90 mà số Mệt mỏi hiện "${val('val-fatigue')}" (mong đợi 90)`);
+    // 3) Tách riêng: fatigue 95 + stamina đầy — Mệt mỏi đỏ đầy,
+    // Thể lực xanh đầy (không còn "đầy mà đỏ" nhập nhằng).
+    h.state.stamina = stamMax; h.deep.fatigue = 95; h.syncHud();
+    if (!has('bar-fatigue', 'bar-bad') || has('bar-fatigue', 'bar-warn')) return fail('Mệt mỏi 95 mà thanh Mệt mỏi không đỏ đậm (chỉ bad)');
+    if (!none('bar-stam')) return fail('stamina đầy mà thanh Thể lực đã đổi màu (phải xanh, không warn/bad)');
+    if (Math.abs(width('bar-fatigue') - 95) > 0.5) return fail(`Mệt mỏi 95 mà thanh Mệt mỏi rộng ${width('bar-fatigue')}% (mong đợi 95%)`);
+    if (Math.abs(width('bar-stam') - 100) > 0.5) return fail(`stamina đầy mà thanh Thể lực rộng ${width('bar-stam')}% (mong đợi 100%)`);
+    if (val('val-fatigue') !== '95') return fail(`Mệt mỏi 95 mà số Mệt mỏi hiện "${val('val-fatigue')}" (mong đợi 95)`);
+    // 4) Giữ khung tách riêng 60s để script kiểm mắt chụp HUD (mỗi
+    // ảnh SwiftShader 1396×881 mất ~20s); stamina đầy không rút khi
+    // đứng yên, fatigue 95 vẫn đỏ.
+    await this.autotestSleep(60000);
+    if (!has('bar-fatigue', 'bar-bad') || !none('bar-stam')) {
+      return fail('sau 60s giữ khung mà trạng thái 2 thanh không còn tách riêng (Mệt mỏi đỏ / Thể lực xanh)');
+    }
+    restore();
+    return atOk(`staminaMax ${Math.round(stamMax)} / biên 30% không đổi màu / 25% vàng / 5% đỏ đậm / Mệt mỏi 70 không đổi màu / 80 vàng / 90 đỏ đậm / tách riêng 95 đỏ đầy + Thể lực xanh đầy, giữ 60s, khôi phục stamina ${stamBefore} Mệt mỏi ${fatigueBefore}`);
   }
 
   /** UI đợt 9 — overload: túi >= 80% trần thì moodle 'Nặng' (vàng)
@@ -7486,6 +7556,7 @@ export class Autotest3D {
     graphics: () => this.autotestGraphics(),
     wornpanel: () => this.autotestWornpanel(),
     dragqty: () => this.autotestDragqty(),
+    stambar: () => this.autotestStambar(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);
