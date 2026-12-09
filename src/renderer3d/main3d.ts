@@ -106,7 +106,7 @@ import { DEFAULT_SETTINGS, loadSettings, saveSettings, type GameSettings } from 
 import { bindKey, hotbarSlotForCode, isBindableCode, keyLabel, KEY_ACTIONS, type KeyAction, type Keymap } from './keybind3d';
 // UI đợt 4 — tìm kiếm + lọc trong modal Chế tạo [C] / Nấu ăn [K]
 // (pure module: chuẩn hoá tiếng Việt + bảng phân nhóm + hàm khớp).
-import { COOK_CATS, CRAFT_CATS, cookRecipeMatch, craftRecipeMatch } from './craftsearch3d';
+import { COOK_CATS, CRAFT_CATS, cookRecipeMatch } from './craftsearch3d';
 // UI đợt 5 — tốc độ thời gian kiểu Zomboid (timespeed3d.ts, pure).
 import { clampTimeSpeed, nextTimeSpeed, type TimeSpeed, TIME_SPEED_DEFAULT } from './timespeed3d';
 // UI đợt 6 — nhiều ô save + màn Load kiểu Zomboid (xem saveload3d.ts):
@@ -200,6 +200,14 @@ import {
   sortInvStacks, splitQty, toggleFavoriteIn,
   type InvSortId, type InvpolishSaveHost,
 } from './invpolish3d';
+// UI đợt 8 — lọc "chỉ hiện chế được" + favorite công thức + XP preview
+// trong modal Chế tạo [C] (xem craftfilter3d.ts).
+import {
+  craftXpLabel, filterCraftRecipes, registerCraftfilterSave,
+  sanitizeRecipeFavorites, sortCraftRecipesFavFirst, toggleRecipeFavorite,
+  KNOWN_CRAFT_RECIPE_IDS,
+  type CraftFilterRow, type CraftfilterSaveHost, type CraftXpSkill,
+} from './craftfilter3d';
 import { Coop3DManager, initMobileTouch3D } from './mobileAndCoop3d';
 import { playBark, playCluck, playGunshot, playHitThud, playHurt, playLootChime, playMeleeSwing, playMeow, setSfxMuted, setSfxVolume } from './sfx3d';
 import { NOISE_RADIUS_3D, ZAI, ZombieAi3D, segmentCrossesBlocked, type AiEvent, type AiWorld } from './zombieAi3d';
@@ -5129,9 +5137,12 @@ function renderInv2Tabs(side: 'player' | 'loot'): void {
  *  phân biệt hoa thường / có dấu hay không (xem craftsearch3d.ts).
  *  Chỉ lọc danh sách công thức — các dòng trạng thái trên cùng modal
  *  [C] (bẫy/thùng/giá đã đặt) vẫn hiện đủ. */
-type CraftSearchFilter = { q: string; cat: string };
-const craftFilter: CraftSearchFilter = { q: '', cat: 'all' };
-const cookFilter: CraftSearchFilter = { q: '', cat: 'all' };
+type CraftSearchFilter = { q: string; cat: string; onlyOk: boolean };
+const craftFilter: CraftSearchFilter = { q: '', cat: 'all', onlyOk: false };
+// UI đợt 8: onlyOk chỉ có ở [C] — [K] dùng chung kiểu cũ (không có
+// toggle "chỉ hiện nấu được"), giữ type riêng để không đụng.
+type CookSearchFilter = { q: string; cat: string };
+const cookFilter: CookSearchFilter = { q: '', cat: 'all' };
 function renderCraftTabs(): void {
   const wrap = document.getElementById('craft-tabs')!;
   const cur = craftFilter.cat;
@@ -6209,36 +6220,36 @@ function renderCraftModal(): void {
     if (planks) return planks;
     return countItem('fuel') >= 1 || countItem('cloth') >= 1 ? null : 'Thiếu 1 Can xăng hoặc 1 Vải làm mồi';
   };
-  const recipes = [
-    { id: 'bandage', name: '🩹 Băng gạc sạch (×2)', req: '1 Vải + 1 Nước suối', ok: countItem('cloth') >= 1 && countItem('water_bottle') >= 1, blocker: miss([{ id: 'cloth', qty: 1 }, { id: 'water_bottle', qty: 1 }]) },
-    { id: 'molotov', name: '🔥 Chai xăng Molotov (×2)', req: '1 Can xăng + 1 Vải', ok: countItem('fuel') >= 1 && countItem('cloth') >= 1, blocker: miss([{ id: 'fuel', qty: 1 }, { id: 'cloth', qty: 1 }]) },
-    { id: 'wall', name: '🧱 Dựng Tường gỗ 3D trước mặt', req: '2 Ván gỗ', ok: countItem('plank') >= 2, blocker: miss([{ id: 'plank', qty: 2 }]) },
-    { id: 'generator', name: '⚡ Đặt Máy phát điện 3D', req: '3 Phế liệu + 1 Can xăng', ok: countItem('scrap') >= 3 && countItem('fuel') >= 1, blocker: miss([{ id: 'scrap', qty: 3 }, { id: 'fuel', qty: 1 }]) },
+  const recipes: CraftFilterRow[] = [
+    { id: 'bandage', name: '🩹 Băng gạc sạch (×2)', req: '1 Vải + 1 Nước suối', ok: countItem('cloth') >= 1 && countItem('water_bottle') >= 1, blocker: miss([{ id: 'cloth', qty: 1 }, { id: 'water_bottle', qty: 1 }]), xp: 25, xpSkill: 'medical' },
+    { id: 'molotov', name: '🔥 Chai xăng Molotov (×2)', req: '1 Can xăng + 1 Vải', ok: countItem('fuel') >= 1 && countItem('cloth') >= 1, blocker: miss([{ id: 'fuel', qty: 1 }, { id: 'cloth', qty: 1 }]), xp: 30, xpSkill: 'crafting' },
+    { id: 'wall', name: '🧱 Dựng Tường gỗ 3D trước mặt', req: '2 Ván gỗ', ok: countItem('plank') >= 2, blocker: miss([{ id: 'plank', qty: 2 }]), xp: 35, xpSkill: 'crafting' },
+    { id: 'generator', name: '⚡ Đặt Máy phát điện 3D', req: '3 Phế liệu + 1 Can xăng', ok: countItem('scrap') >= 3 && countItem('fuel') >= 1, blocker: miss([{ id: 'scrap', qty: 3 }, { id: 'fuel', qty: 1 }]), xp: 50, xpSkill: 'crafting' },
     // loop2-cooking: lửa trại — 4 ván + 1 can xăng (cháy ~2 giờ) hoặc
     // 1 vải làm mồi (cháy ~1 giờ). Đốt ngoài trời, sưởi ấm + nấu ăn.
-    { id: 'campfire', name: '🔥 Đốt Lửa trại', req: '4 Ván gỗ + 1 Can xăng (hoặc 1 Vải làm mồi)', ok: countItem('plank') >= 4 && (countItem('fuel') >= 1 || countItem('cloth') >= 1), blocker: campfireBlocker() },
-    { id: 'upgrade', name: '🪓 Mài sắc cận chiến (+20% DMG)', req: '2 Phế liệu + 2 Ván gỗ', ok: countItem('scrap') >= 2 && countItem('plank') >= 2, blocker: miss([{ id: 'scrap', qty: 2 }, { id: 'plank', qty: 2 }]) },
+    { id: 'campfire', name: '🔥 Đốt Lửa trại', req: '4 Ván gỗ + 1 Can xăng (hoặc 1 Vải làm mồi)', ok: countItem('plank') >= 4 && (countItem('fuel') >= 1 || countItem('cloth') >= 1), blocker: campfireBlocker(), xp: 35, xpSkill: 'crafting' },
+    { id: 'upgrade', name: '🪓 Mài sắc cận chiến (+20% DMG)', req: '2 Phế liệu + 2 Ván gỗ', ok: countItem('scrap') >= 2 && countItem('plank') >= 2, blocker: miss([{ id: 'scrap', qty: 2 }, { id: 'plank', qty: 2 }]), xp: 40, xpSkill: 'crafting' },
     // loop2-content: +10 công thức (5 -> 15), KHÔNG món ăn (của agent
     // cooking). Giáo/đuốc chế từ vật liệu thật; dụng cụ chế từ phế liệu;
     // bảng đinh là ván chắn cửa đặt xuống đất; băng keo/chỉ khâu ra băng gạc.
     // Nẹp bột KHÔNG thêm: medical3d đợt 1 không có gãy xương nên nẹp sẽ
     // chỉ là đồ trang trí (yêu cầu: mỗi thứ thêm vào phải có hiệu ứng thật).
-    { id: 'spear', name: '🔱 Giáo tự chế', req: '1 Ván gỗ + 1 Phế liệu + 1 Dây thừng', ok: countItem('plank') >= 1 && countItem('scrap') >= 1 && countItem('rope') >= 1, blocker: miss([{ id: 'plank', qty: 1 }, { id: 'scrap', qty: 1 }, { id: 'rope', qty: 1 }]) },
-    { id: 'torch', name: '🔥 Đuốc', req: '1 Ván gỗ + 1 Vải + 1 Can xăng', ok: countItem('plank') >= 1 && countItem('cloth') >= 1 && countItem('fuel') >= 1, blocker: miss([{ id: 'plank', qty: 1 }, { id: 'cloth', qty: 1 }, { id: 'fuel', qty: 1 }]) },
-    { id: 'hammer', name: '🔨 Búa tự chế', req: '1 Ván gỗ + 1 Phế liệu', ok: countItem('plank') >= 1 && countItem('scrap') >= 1, blocker: miss([{ id: 'plank', qty: 1 }, { id: 'scrap', qty: 1 }]) },
-    { id: 'crowbar', name: '⛏️ Xà-beng tự chế', req: '2 Phế liệu + 1 Ván gỗ', ok: countItem('scrap') >= 2 && countItem('plank') >= 1, blocker: miss([{ id: 'scrap', qty: 2 }, { id: 'plank', qty: 1 }]) },
-    { id: 'screwdriver', name: '🪛 Tua-vít tự chế', req: '1 Phế liệu + 2 Đinh', ok: countItem('scrap') >= 1 && countItem('nails') >= 2, blocker: miss([{ id: 'scrap', qty: 1 }, { id: 'nails', qty: 2 }]) },
-    { id: 'saw', name: '🪚 Cưa tay tự chế', req: '1 Ván gỗ + 2 Phế liệu', ok: countItem('plank') >= 1 && countItem('scrap') >= 2, blocker: miss([{ id: 'plank', qty: 1 }, { id: 'scrap', qty: 2 }]) },
-    { id: 'wrench', name: '🔧 Cờ-lê tự chế', req: '2 Phế liệu + 2 Đinh', ok: countItem('scrap') >= 2 && countItem('nails') >= 2, blocker: miss([{ id: 'scrap', qty: 2 }, { id: 'nails', qty: 2 }]) },
-    { id: 'nailboard', name: '📌 Bảng đinh chắn cửa', req: '2 Ván gỗ + 4 Đinh', ok: countItem('plank') >= 2 && countItem('nails') >= 4, blocker: miss([{ id: 'plank', qty: 2 }, { id: 'nails', qty: 4 }]) },
-    { id: 'tape_bandage', name: '🩹 Băng keo y tế', req: '1 Băng keo + 1 Vải', ok: countItem('tape') >= 1 && countItem('cloth') >= 1, blocker: miss([{ id: 'tape', qty: 1 }, { id: 'cloth', qty: 1 }]) },
-    { id: 'thread_bandage', name: '🩹 Băng vải khâu (×2)', req: '1 Vải + 1 Chỉ', ok: countItem('cloth') >= 1 && countItem('thread') >= 1, blocker: miss([{ id: 'cloth', qty: 1 }, { id: 'thread', qty: 1 }]) },
+    { id: 'spear', name: '🔱 Giáo tự chế', req: '1 Ván gỗ + 1 Phế liệu + 1 Dây thừng', ok: countItem('plank') >= 1 && countItem('scrap') >= 1 && countItem('rope') >= 1, blocker: miss([{ id: 'plank', qty: 1 }, { id: 'scrap', qty: 1 }, { id: 'rope', qty: 1 }]), xp: 40, xpSkill: 'crafting' },
+    { id: 'torch', name: '🔥 Đuốc', req: '1 Ván gỗ + 1 Vải + 1 Can xăng', ok: countItem('plank') >= 1 && countItem('cloth') >= 1 && countItem('fuel') >= 1, blocker: miss([{ id: 'plank', qty: 1 }, { id: 'cloth', qty: 1 }, { id: 'fuel', qty: 1 }]), xp: 30, xpSkill: 'crafting' },
+    { id: 'hammer', name: '🔨 Búa tự chế', req: '1 Ván gỗ + 1 Phế liệu', ok: countItem('plank') >= 1 && countItem('scrap') >= 1, blocker: miss([{ id: 'plank', qty: 1 }, { id: 'scrap', qty: 1 }]), xp: 25, xpSkill: 'crafting' },
+    { id: 'crowbar', name: '⛏️ Xà-beng tự chế', req: '2 Phế liệu + 1 Ván gỗ', ok: countItem('scrap') >= 2 && countItem('plank') >= 1, blocker: miss([{ id: 'scrap', qty: 2 }, { id: 'plank', qty: 1 }]), xp: 30, xpSkill: 'crafting' },
+    { id: 'screwdriver', name: '🪛 Tua-vít tự chế', req: '1 Phế liệu + 2 Đinh', ok: countItem('scrap') >= 1 && countItem('nails') >= 2, blocker: miss([{ id: 'scrap', qty: 1 }, { id: 'nails', qty: 2 }]), xp: 25, xpSkill: 'crafting' },
+    { id: 'saw', name: '🪚 Cưa tay tự chế', req: '1 Ván gỗ + 2 Phế liệu', ok: countItem('plank') >= 1 && countItem('scrap') >= 2, blocker: miss([{ id: 'plank', qty: 1 }, { id: 'scrap', qty: 2 }]), xp: 30, xpSkill: 'crafting' },
+    { id: 'wrench', name: '🔧 Cờ-lê tự chế', req: '2 Phế liệu + 2 Đinh', ok: countItem('scrap') >= 2 && countItem('nails') >= 2, blocker: miss([{ id: 'scrap', qty: 2 }, { id: 'nails', qty: 2 }]), xp: 30, xpSkill: 'crafting' },
+    { id: 'nailboard', name: '📌 Bảng đinh chắn cửa', req: '2 Ván gỗ + 4 Đinh', ok: countItem('plank') >= 2 && countItem('nails') >= 4, blocker: miss([{ id: 'plank', qty: 2 }, { id: 'nails', qty: 4 }]), xp: 35, xpSkill: 'crafting' },
+    { id: 'tape_bandage', name: '🩹 Băng keo y tế', req: '1 Băng keo + 1 Vải', ok: countItem('tape') >= 1 && countItem('cloth') >= 1, blocker: miss([{ id: 'tape', qty: 1 }, { id: 'cloth', qty: 1 }]), xp: 20, xpSkill: 'medical' },
+    { id: 'thread_bandage', name: '🩹 Băng vải khâu (×2)', req: '1 Vải + 1 Chỉ', ok: countItem('cloth') >= 1 && countItem('thread') >= 1, blocker: miss([{ id: 'cloth', qty: 1 }, { id: 'thread', qty: 1 }]), xp: 25, xpSkill: 'medical' },
     // loop4-forage: bẫy thú — chế xong cầm ra công viên [E] đặt
     // (cần Sinh tồn 1 — ai cũng đủ từ đầu, như 2D bẫy dây/chim).
     // Không có cổng cấp thật trong `ok` nên blocker chỉ tính đồ
     // thiếu — KHÔNG tự bịa thêm cổng cấp (đó là đổi logic gameplay).
-    { id: 'trap_snare', name: '🪤 Bẫy thỏ', req: '2 Cành cây + 1 Dây thừng · Cần Sinh tồn 1', ok: countItem('branch') >= 2 && countItem('rope') >= 1, blocker: miss([{ id: 'branch', qty: 2 }, { id: 'rope', qty: 1 }]) },
-    { id: 'trap_bird', name: '🪤 Bẫy chim', req: '1 Cành cây + 1 Chỉ · Cần Sinh tồn 1', ok: countItem('branch') >= 1 && countItem('thread') >= 1, blocker: miss([{ id: 'branch', qty: 1 }, { id: 'thread', qty: 1 }]) },
+    { id: 'trap_snare', name: '🪤 Bẫy thỏ', req: '2 Cành cây + 1 Dây thừng · Cần Sinh tồn 1', ok: countItem('branch') >= 2 && countItem('rope') >= 1, blocker: miss([{ id: 'branch', qty: 2 }, { id: 'rope', qty: 1 }]), xp: 15, xpSkill: 'survival' },
+    { id: 'trap_bird', name: '🪤 Bẫy chim', req: '1 Cành cây + 1 Chỉ · Cần Sinh tồn 1', ok: countItem('branch') >= 1 && countItem('thread') >= 1, blocker: miss([{ id: 'branch', qty: 1 }, { id: 'thread', qty: 1 }]), xp: 15, xpSkill: 'survival' },
     // loop6-rainbarrel: thùng hứng nước mưa — vanilla B42 barrel
     // (Mộc 5, 6 ván + 5 đinh + bạt) thu gọn cho 3D: 4 ván + 4 đinh
     // + 1 vải làm lớp lót, cần Chế tạo 3, +50 XP. Chế xong cầm ra
@@ -6246,22 +6257,22 @@ function renderCraftModal(): void {
     // loop10-feedback: đây chính là bug gốc — đủ đồ mà thiếu cấp
     // Chế tạo 3 thì nút phải nói "Cần Chế tạo 3 (đang …)", không
     // được nói "Thiếu đồ".
-    { id: 'rain_barrel', name: '🛢️ Thùng chứa nước mưa', req: '4 Ván gỗ + 4 Đinh + 1 Vải · Cần Chế tạo 3', ok: canCraftRainBarrel(countItem('plank'), countItem('nails'), countItem('cloth'), deep.skills.crafting.level).ok, blocker: rainBarrelBlocker(countItem('plank'), countItem('nails'), countItem('cloth'), deep.skills.crafting.level) },
+    { id: 'rain_barrel', name: '🛢️ Thùng chứa nước mưa', req: '4 Ván gỗ + 4 Đinh + 1 Vải · Cần Chế tạo 3', ok: canCraftRainBarrel(countItem('plank'), countItem('nails'), countItem('cloth'), deep.skills.crafting.level).ok, blocker: rainBarrelBlocker(countItem('plank'), countItem('nails'), countItem('cloth'), deep.skills.crafting.level), xp: 50, xpSkill: 'crafting' },
     // Đợt 5-preserve: giá phơi + ướp muối thịt/cá — ướp muối trước
     // rồi treo lên giá phơi ngoài nắng (xem preserve3d.ts: thịt/cá
     // tươi KHÔNG phơi thẳng được, bắt buộc ướp muối trước).
-    { id: 'drying_rack', name: '☀️ Giá phơi', req: '4 Ván gỗ + 2 Dây thừng · Cần Chế tạo 1', ok: canCraftDryingRack(countItem('plank'), countItem('rope'), deep.skills.crafting.level).ok, blocker: rackCraftBlocker(countItem('plank'), countItem('rope'), deep.skills.crafting.level) },
-    { id: 'salted_meat', name: '🧂 Ướp muối Thịt tươi', req: '1 Thịt tươi + 1 Muối', ok: countItem('raw_meat') >= 1 && countItem('salt') >= 1, blocker: miss([{ id: 'raw_meat', qty: 1 }, { id: 'salt', qty: 1 }]) },
-    { id: 'salted_fish', name: '🧂 Ướp muối Cá tươi', req: '1 Cá tươi + 1 Muối', ok: countItem('fish') >= 1 && countItem('salt') >= 1, blocker: miss([{ id: 'fish', qty: 1 }, { id: 'salt', qty: 1 }]) },
+    { id: 'drying_rack', name: '☀️ Giá phơi', req: '4 Ván gỗ + 2 Dây thừng · Cần Chế tạo 1', ok: canCraftDryingRack(countItem('plank'), countItem('rope'), deep.skills.crafting.level).ok, blocker: rackCraftBlocker(countItem('plank'), countItem('rope'), deep.skills.crafting.level), xp: 25, xpSkill: 'crafting' },
+    { id: 'salted_meat', name: '🧂 Ướp muối Thịt tươi', req: '1 Thịt tươi + 1 Muối', ok: countItem('raw_meat') >= 1 && countItem('salt') >= 1, blocker: miss([{ id: 'raw_meat', qty: 1 }, { id: 'salt', qty: 1 }]), xp: 15, xpSkill: 'crafting' },
+    { id: 'salted_fish', name: '🧂 Ướp muối Cá tươi', req: '1 Cá tươi + 1 Muối', ok: countItem('fish') >= 1 && countItem('salt') >= 1, blocker: miss([{ id: 'fish', qty: 1 }, { id: 'salt', qty: 1 }]), xp: 15, xpSkill: 'crafting' },
     // Đợt 5-chicken: chuồng gà — rẻ hơn thùng mưa (6 ván + 6 đinh,
     // không cần vải, Chế tạo 2) để làm sớm được; chế xong cầm ra
     // ngoài trời [E] đặt (chỉ ngoài trời mới nuôi gà được).
-    { id: 'chicken_coop', name: '🛖 Chuồng gà', req: '6 Ván gỗ + 6 Đinh · Cần Chế tạo 2', ok: canCraftChickenCoop(countItem('plank'), countItem('nails'), deep.skills.crafting.level).ok, blocker: chickenCoopBlocker(countItem('plank'), countItem('nails'), deep.skills.crafting.level) },
+    { id: 'chicken_coop', name: '🛖 Chuồng gà', req: '6 Ván gỗ + 6 Đinh · Cần Chế tạo 2', ok: canCraftChickenCoop(countItem('plank'), countItem('nails'), deep.skills.crafting.level).ok, blocker: chickenCoopBlocker(countItem('plank'), countItem('nails'), deep.skills.crafting.level), xp: 40, xpSkill: 'crafting' },
     // Đợt 6-herbal: thuốc thảo dược — chế từ cây hái, cần Y tế 1/2
     // (xem herbal3d.ts); yếu hơn thuốc tây một nửa, trà hạ sốt chỉ
     // chữa cảm lạnh (viêm phổi vẫn cần kháng sinh).
     ...HERBAL_RECIPES.map((r) => ({
-      id: r.id, name: r.name, req: r.req,
+      id: r.id, name: r.name, req: r.req, xp: r.xp, xpSkill: 'medical' as CraftXpSkill,
       ok: canCraftHerbalRecipe(r, (x) => countItem(x), deep.skills.medical.level).ok,
       blocker: herbalCraftBlocker(r, (x) => countItem(x), deep.skills.medical.level, itemName),
     })),
@@ -6269,13 +6280,13 @@ function renderCraftModal(): void {
     // Chế tạo 1) để vây căn cứ sớm; hàng rào điện đắt (6 dây +
     // 4 phế liệu + 1 ắc-quy, Chế tạo 2 + Cơ khí 1) vì giật mạnh
     // + cần điện. Chế xong cầm ra ngoài trời [E] đặt.
-    { id: 'spike_pit', name: '🕳️ Hố gai', req: '4 Ván gỗ + 4 Đinh · Cần Chế tạo 1', ok: canCraftSpikePit(countItem('plank'), countItem('nails'), deep.skills.crafting.level).ok, blocker: spikePitCraftBlocker(countItem('plank'), countItem('nails'), deep.skills.crafting.level) },
-    { id: 'electric_fence', name: '⚡ Hàng rào điện', req: '6 Dây thừng + 4 Phế liệu + 1 Ắc-quy xe · Cần Chế tạo 2 + Cơ khí 1', ok: canCraftElectricFence(countItem('rope'), countItem('scrap'), countItem('car_battery'), deep.skills.crafting.level, deep.skills.mechanics.level).ok, blocker: electricFenceCraftBlocker(countItem('rope'), countItem('scrap'), countItem('car_battery'), deep.skills.crafting.level, deep.skills.mechanics.level) },
+    { id: 'spike_pit', name: '🕳️ Hố gai', req: '4 Ván gỗ + 4 Đinh · Cần Chế tạo 1', ok: canCraftSpikePit(countItem('plank'), countItem('nails'), deep.skills.crafting.level).ok, blocker: spikePitCraftBlocker(countItem('plank'), countItem('nails'), deep.skills.crafting.level), xp: 25, xpSkill: 'crafting' },
+    { id: 'electric_fence', name: '⚡ Hàng rào điện', req: '6 Dây thừng + 4 Phế liệu + 1 Ắc-quy xe · Cần Chế tạo 2 + Cơ khí 1', ok: canCraftElectricFence(countItem('rope'), countItem('scrap'), countItem('car_battery'), deep.skills.crafting.level, deep.skills.mechanics.level).ok, blocker: electricFenceCraftBlocker(countItem('rope'), countItem('scrap'), countItem('car_battery'), deep.skills.crafting.level, deep.skills.mechanics.level), xp: 40, xpSkill: 'crafting' },
     // loop9-hidecraft: 7 công thức da/gân/xương (hidecraft3d.ts) —
     // nút sáng khi đủ đồ + đủ cấp Chế tạo, không thì hiện đúng
     // blocker (cấp trước, rồi mới tới đồ thiếu).
     ...HIDE_CRAFT_RECIPES.map((r) => ({
-      id: r.id, name: r.name, req: r.req,
+      id: r.id, name: r.name, req: r.req, xp: r.xp, xpSkill: 'crafting' as CraftXpSkill,
       ok: canCraftHideRecipe(r, (id) => countItem(id), deep.skills.crafting.level).ok,
       blocker: hideCraftBlocker(r, (id) => countItem(id), deep.skills.crafting.level, itemName),
     })),
@@ -6325,14 +6336,33 @@ function renderCraftModal(): void {
           fxMgr.generators.map((gen) => ({ x: gen.x, z: gen.z, running: gen.fuel.running })));
         return `<div class="inv-row"><div><b>Hàng rào điện</b><small>${fenceListLine(f, player.x, player.z, state.zoneSlug, powered)}</small></div></div>`;
       }).join('');
-  // UI đợt 4 — lọc công thức theo ô tìm kiếm + tab nhóm (chỉ lọc
-  // danh sách công thức; các dòng trạng thái trên cùng vẫn hiện đủ).
+  // UI đợt 8 — lọc "chỉ hiện chế được" + favorite lên đầu (kiểu
+  // Zomboid): filterCraftRecipes áp ô tìm kiếm + tab nhóm + toggle
+  // onlyOk, sortCraftRecipesFavFirst đưa công thức đã ★ lên đầu.
   renderCraftTabs();
-  const shownRecipes = recipes.filter((r) => craftRecipeMatch(r, craftFilter.q, craftFilter.cat));
+  const shownRecipes = sortCraftRecipesFavFirst(
+    filterCraftRecipes(recipes, craftFilter.q, craftFilter.cat, craftFilter.onlyOk),
+    favRecipeIds,
+  );
   const recipesHtml = shownRecipes.length === 0
     ? '<div class="craftsearch-empty">Không tìm thấy công thức nào.</div>'
-    : shownRecipes.map((r) => `<div class="inv-row"><div><b>${r.name}</b><small>Cần: ${r.req}</small></div><button class="sm-btn ${r.ok ? 'ok' : ''}" data-craft="${r.id}">${r.ok ? 'Chế tạo' : shortBlocker(r.blocker ?? 'Thiếu đồ')}</button></div>`).join('');
+    : shownRecipes.map((r) => {
+        const fav = favRecipeIds.includes(r.id);
+        return `<div class="inv-row"><div><b>${r.name}</b><small>Cần: ${r.req} · ${craftXpLabel(r.xp, r.xpSkill)}</small></div><button class="sm-btn craft-fav${fav ? ' on' : ''}" data-fav="${r.id}" title="${fav ? 'Bỏ yêu thích' : 'Yêu thích công thức này'}">${fav ? '★' : '☆'}</button><button class="sm-btn ${r.ok ? 'ok' : ''}" data-craft="${r.id}">${r.ok ? 'Chế tạo' : shortBlocker(r.blocker ?? 'Thiếu đồ')}</button></div>`;
+      }).join('');
   el.innerHTML = trapListHtml + barrelListHtml + rackListHtml + herbalLineHtml + trap2ListHtml + recipesHtml;
+  // UI đợt 8 — nút ☆/★ favorite từng công thức: bấm là đổi ★, lưu
+  // save ngay (fragment `craftfilter`), render lại để công thức đã
+  // ★ nhảy lên đầu. Nút này khác nút Chế tạo (data-craft) nên không
+  // chạm logic chế tạo.
+  el.querySelectorAll('button[data-fav]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.getAttribute('data-fav')!;
+      favRecipeIds = toggleRecipeFavorite(favRecipeIds, id);
+      saveGame(true);
+      renderCraftModal();
+    });
+  });
   // loop10-feedback (a): tra blocker theo id để toast khi bấm nút
   // chế đang kẹt hiện đúng lý do (thiếu món nào / thiếu cấp nào).
   const blockerById = new Map(recipes.map((r) => [r.id, r.blocker]));
@@ -9352,6 +9382,18 @@ const invpolishSaveHost: InvpolishSaveHost = {
   },
   isKnownItem: (id) => id in ITEMS,
 };
+// UI đợt 8 — favorite công thức [C] (☆/★): id công thức đã ★, lưu
+// qua fragment `craftfilter` (key `favRecipes`, optional, không bump
+// v5 — save cũ thì rỗng). Khác favorite món đồ (`favoriteIds`) ở
+// trên: đây là favorite công thức, không chặn Vứt/Lấy tất cả.
+let favRecipeIds: string[] = [];
+const craftfilterSaveHost: CraftfilterSaveHost = {
+  favorites: () => [...favRecipeIds],
+  setFavorites: (ids) => {
+    favRecipeIds = sanitizeRecipeFavorites(ids, (x) => KNOWN_CRAFT_RECIPE_IDS.has(x));
+  },
+  isKnownRecipe: (id) => KNOWN_CRAFT_RECIPE_IDS.has(id),
+};
 const worldFlagsSaveHost: WorldFlagsSaveHost = {
   bunkers: () => worldMgr.bunkers,
   npcs: () => worldMgr.npcs,
@@ -9561,6 +9603,7 @@ function buildSaveCtx(fileSlug: string, restore: unknown): SaveCtx {
     traps2: traps2SaveHost,
     hotbar: hotbarSaveHost,
     invpolish: invpolishSaveHost,
+    craftfilter: craftfilterSaveHost,
   };}
 
 /** Core fragment — state/deep/med3d/inventory/vị trí/tầng. Fragment duy
@@ -9658,6 +9701,7 @@ function registerAllSaveFragments(): void {
   registerTraps2Save();
   registerHotbarSave();
   registerInvpolishSave();
+  registerCraftfilterSave();
 }
 registerAllSaveFragments();
 
@@ -10986,6 +11030,11 @@ lootSearchEl?.addEventListener('input', () => { lootFilter.q = lootSearchEl.valu
 const craftSearchInput = document.getElementById('craft-search') as HTMLInputElement | null;
 const cookSearchInput = document.getElementById('cook-search') as HTMLInputElement | null;
 craftSearchInput?.addEventListener('input', () => { craftFilter.q = craftSearchInput.value; renderCraftModal(); });
+// UI đợt 8 — toggle "Chỉ hiện công thức chế được" trong modal [C]:
+// checkbox nằm ngoài list render lại nên không mất trạng thái khi
+// render; guard null như ô tìm kiếm (HTML cũ thiếu thì chỉ mất lọc).
+const craftOnlyOkInput = document.getElementById('craft-only-ok') as HTMLInputElement | null;
+craftOnlyOkInput?.addEventListener('change', () => { craftFilter.onlyOk = craftOnlyOkInput.checked; renderCraftModal(); });
 cookSearchInput?.addEventListener('input', () => { cookFilter.q = cookSearchInput.value; renderCookModal(); });
 document.getElementById('inv2-loot-all')!.addEventListener('click', () => takeAllFromInvPane());
 document.getElementById('btn-health')!.addEventListener('click', () => openHealthModal());

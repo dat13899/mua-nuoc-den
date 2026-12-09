@@ -49,6 +49,7 @@ import type { MarketSaveHost } from './market3d';
 import type { BlackMarketSaveHost } from './blackmarket3d';
 import type { PreserveSaveHost } from './preserve3d';
 import type { CarPartsSaveHost } from './carparts3d';
+import type { CraftfilterSaveHost } from './craftfilter3d';
 import type { HerbalSaveHost } from './herbal3d';
 import type { MapMarkSaveHost } from './mapmark3d';
 import type { Traps2SaveHost } from './traps23d';
@@ -115,6 +116,7 @@ export interface SaveCtx {
   traps2?: Traps2SaveHost;
   hotbar?: HotbarSaveHost;
   invpolish?: InvpolishSaveHost;
+  craftfilter?: CraftfilterSaveHost;
 }
 /** Core player state save host (main3d.ts) — state/deep/medical/
  *  inventory/position/floor. The fragment closes over main3d scope

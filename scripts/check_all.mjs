@@ -705,6 +705,17 @@ if (craftsearch3d.status !== 0) {
   failed = true;
   console.log(`!! check_craftsearch3d.mjs FAILED (exit ${craftsearch3d.status})`);
 }
+// UI đợt 8 — modal Chế tạo [C]: XP preview đúng kỹ năng từng công thức
+// + toggle "chỉ hiện chế được" + favorite (☆/★) công thức lên đầu,
+// kiểu Zomboid; favorite lưu save fragment `craftfilter` (key
+// `favRecipes`, optional, không bump v5). Logic thuần craftfilter3d.
+// Fail-on-old: FAILS on master 2a38dba (no craftfilter3d.ts).
+console.log('\n=== check_craftfilter3d.mjs ===');
+const craftfilter3d = spawnSync(process.execPath, ['scripts/check_craftfilter3d.mjs'], { stdio: 'inherit' });
+if (craftfilter3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_craftfilter3d.mjs FAILED (exit ${craftfilter3d.status})`);
+}
 // UI đợt 5 — panel nhân vật + màn chết thống kê + Cài đặt từ menu
 // chính kiểu Zomboid: modal [K] thêm section nghề/trait + XP số +
 // mô tả từng kỹ năng; modal-gameover thêm bảng thống kê cùng mẫu màn

@@ -35,6 +35,7 @@ try {
 const m = await import(pathToFileURL(out).href);
 
 const searchSrc = readFileSync('src/renderer3d/craftsearch3d.ts', 'utf8');
+const filterSrc = readFileSync('src/renderer3d/craftfilter3d.ts', 'utf8');
 const main3d = readFileSync('src/renderer3d/main3d.ts', 'utf8');
 const autoSrc = readFileSync('src/renderer3d/autotest3d.ts', 'utf8');
 const indexHtml = readFileSync('index.html', 'utf8');
@@ -125,16 +126,20 @@ check("match [K]: 'zzzz' không khớp món nào",
   !m.cookRecipeMatch(pho, 'zzzz', 'all') && !m.cookRecipeMatch(boil, 'zzzz', 'all'), '');
 
 // --- 5. Wiring trong main3d ----------------------------------------------
-check('main3d: import craftsearch3d (cats + match fns)',
-  main3d.includes("from './craftsearch3d'") && main3d.includes('craftRecipeMatch') && main3d.includes('cookRecipeMatch'), '');
+// UI đợt 8: craftRecipeMatch không còn gọi trực tiếp trong main3d —
+// main3d lọc [C] qua filterCraftRecipes (craftfilter3d), và chính
+// craftfilter3d dùng lại craftRecipeMatch (đợt 4) bên trong.
+check('main3d: import craftsearch3d (cats + cook match) + craftfilter3d dùng lại craftRecipeMatch',
+  main3d.includes("from './craftsearch3d'") && main3d.includes('cookRecipeMatch')
+  && main3d.includes("from './craftfilter3d'") && filterSrc.includes('craftRecipeMatch'), '');
 check('main3d: state craftFilter/cookFilter + renderCraftTabs/renderCookTabs',
   main3d.includes('const craftFilter') && main3d.includes('const cookFilter')
   && main3d.includes('function renderCraftTabs') && main3d.includes('function renderCookTabs'), '');
 check('main3d: input #craft-search/#cook-search gắn listener input',
   main3d.includes("getElementById('craft-search')") && main3d.includes("getElementById('cook-search')")
   && count(main3d, "addEventListener('input'") >= 4, '');
-check('main3d: renderCraftModal lọc recipes qua craftRecipeMatch + dòng báo khi rỗng',
-  main3d.includes('recipes.filter((r) => craftRecipeMatch(r, craftFilter.q, craftFilter.cat))')
+check('main3d: renderCraftModal lọc recipes qua filterCraftRecipes (đợt 8) + dòng báo khi rỗng',
+  main3d.includes('filterCraftRecipes(recipes, craftFilter.q, craftFilter.cat, craftFilter.onlyOk)')
   && main3d.includes('Không tìm thấy công thức nào'), '');
 check('main3d: renderCookModal lọc qua cookRecipeMatch + dòng báo khi rỗng',
   main3d.includes('cookRecipeMatch(') && count(main3d, 'Không tìm thấy công thức nào') === 2, `count=${count(main3d, 'Không tìm thấy công thức nào')}`);
@@ -154,8 +159,8 @@ check('3d.html byte-identical với index.html', indexHtml === html3d, 'khác nh
 check('autotest: có test craftsearch (NAMES + dispatch + method)',
   autoSrc.includes("'craftsearch'") && autoSrc.includes('craftsearch: () => this.autotestCraftsearch()')
   && autoSrc.includes('async autotestCraftsearch()'), '');
-check('wiring: check_autotest3d pin 61 test (craftsearch là test thứ 48)',
-  checkAutotest.includes('length === 61') && checkAutotest.includes("'craftsearch'"), '');
+check('wiring: check_autotest3d pin 62 test (craftsearch là test thứ 48)',
+  checkAutotest.includes('length === 62') && checkAutotest.includes("'craftsearch'"), '');
 
 // --- 8. Đăng ký check_all ---------------------------------------------------
 check('check_all: đăng ký check_craftsearch3d sau check_itemtip3d',

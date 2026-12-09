@@ -130,6 +130,7 @@ export const AUTOTEST_NAMES = [
   'keybind',
   'hudlayout2',
   'lowhp',
+  'craftfilter',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -4329,6 +4330,102 @@ export class Autotest3D {
     await this.autotestFrames(2);
     return atOk(`prompt không đè hud-bot/hotbar; #hud-tr gọn trong ${vw}×${vh}${isMobile ? ' (mobile)' : ''}${isShort ? ' (màn ngắn)' : ''}; đang lái car-dash hiện + #hud-tr gọn + không moodle xe; debug hiện số zombie ${ztxt}`);
   }
+
+  /** UI đợt 8 — modal [C]: XP preview đúng kỹ năng từng công thức,
+   *  toggle "chỉ hiện chế được" lọc r.ok, ☆/★ favorite đưa công thức
+   *  lên đầu + lưu save (fragment `craftfilter`, key `favRecipes`).
+   *  Chạy cuối AUTOTEST_NAMES nên kết thúc ở modal [C] đang mở là
+   *  được (giữ khung 60s để kiểm mắt: toggle bật + molotov ★). */
+  async autotestCraftfilter(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const fail = (msg: string): AutotestOutcome => { h.closeAllModals(); return atFail(msg); };
+    const craftRows = (): string[] => [...document.querySelectorAll('#craft-list button[data-craft]')]
+      .map((b) => b.getAttribute('data-craft')!);
+    const rowText = (id: string): string =>
+      document.querySelector(`#craft-list button[data-craft="${id}"]`)?.closest('.inv-row')?.textContent ?? '';
+    const onlyOkBox = (): HTMLInputElement => document.getElementById('craft-only-ok') as HTMLInputElement;
+    const setOnlyOk = async (v: boolean): Promise<void> => {
+      const box = onlyOkBox();
+      if (box.checked !== v) {
+        box.checked = v;
+        box.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      await this.autotestFrames(2);
+    };
+    const clickFav = async (id: string): Promise<boolean> => {
+      const b = document.querySelector(`#craft-list button[data-fav="${id}"]`) as HTMLButtonElement | null;
+      if (!b) return false;
+      b.click();
+      await this.autotestFrames(2);
+      return true;
+    };
+    // 0) Toggle phải về mặc định (checkbox là DOM tĩnh, trạng thái
+    //    sống qua các lần chạy test trong cùng 1 phiên).
+    if (!onlyOkBox()) return fail('modal [C] thiếu checkbox #craft-only-ok');
+    await setOnlyOk(false);
+    await this.autotestFrames(2);
+    // 1) Mở [C]: đủ 38 công thức khi chưa lọc.
+    h.toggleModal(h.modalCraft, h.renderCraftModal);
+    await this.autotestFrames(2);
+    if (h.modalCraft.style.display !== 'flex') return fail('mở [C] mà modal chế tạo không mở');
+    if (craftRows().length !== 38) return fail(`mở [C] thấy ${craftRows().length} công thức, mong đợi 38`);
+    // 2) XP preview đúng kỹ năng từng món — không ghi mặc định
+    //    "Chế tạo" cho tất cả: băng gạc Y tế 25, molotov Chế tạo
+    //    30, bẫy thỏ Sinh tồn 15.
+    if (!rowText('bandage').includes('+25 XP Y tế')) return fail(`băng gạc thiếu "+25 XP Y tế" (có: "${rowText('bandage')}")`);
+    if (!rowText('molotov').includes('+30 XP Chế tạo')) return fail(`molotov thiếu "+30 XP Chế tạo" (có: "${rowText('molotov')}")`);
+    if (!rowText('trap_snare').includes('+15 XP Sinh tồn')) return fail(`bẫy thỏ thiếu "+15 XP Sinh tồn" (có: "${rowText('trap_snare')}")`);
+    // 3) Cho đúng đồ để chỉ 3 công thức chế được (vải + nước suối
+    //    → băng gạc; can xăng + vải → molotov; 1 vải → dây thừng ga),
+    //    bật toggle thì chỉ còn đúng 3 hàng đó.
+    this.sim.inv.clear();
+    h.addItem('cloth', 1);
+    h.addItem('water_bottle', 1);
+    h.addItem('fuel', 1);
+    h.renderCraftModal();
+    await this.autotestFrames(2);
+    await setOnlyOk(true);
+    const okRows = craftRows();
+    if (okRows.length !== 3 || okRows[0] !== 'bandage' || okRows[1] !== 'molotov' || okRows[2] !== 'sheet_rope') {
+      return fail(`toggle "chỉ hiện chế được" thấy ${okRows.join(',')}, mong đợi bandage,molotov,sheet_rope`);
+    }
+    // 4) ★ molotov: nhảy lên đầu ngay cả khi đang lọc.
+    if (!await clickFav('molotov')) return fail('không có nút ☆/★ cho molotov');
+    if (craftRows()[0] !== 'molotov') return fail(`★ molotov mà hàng đầu vẫn là ${craftRows()[0]}`);
+    if (!document.querySelector('#craft-list button[data-fav="molotov"]')?.textContent?.includes('★')) {
+      return fail('★ molotov mà nút vẫn hiện ☆');
+    }
+    // 5) Tắt toggle: đủ 38 hàng, molotov ★ vẫn đứng đầu.
+    await setOnlyOk(false);
+    if (craftRows().length !== 38) return fail(`tắt toggle mà chỉ còn ${craftRows().length} hàng, mong đợi 38`);
+    if (craftRows()[0] !== 'molotov') return fail(`tắt toggle mà hàng đầu là ${craftRows()[0]}, mong đợi molotov ★`);
+    // 6) Save round-trip: ★ lưu qua fragment `craftfilter`.
+    h.saveGame(true);
+    const savedFav = (h.readSave()?.favRecipes as unknown[] | undefined) ?? [];
+    if (savedFav.length !== 1 || savedFav[0] !== 'molotov') {
+      return fail(`saveGame rồi mà payload favRecipes = ${JSON.stringify(savedFav)}, mong đợi ["molotov"]`);
+    }
+    // 7) Bỏ ★: molotov về đúng vị trí gốc (hàng thứ 2, sau bandage),
+    //    save cũng hết ★.
+    if (!await clickFav('molotov')) return fail('bỏ ★ molotov mà không thấy nút');
+    if (craftRows()[1] !== 'molotov') return fail(`bỏ ★ mà molotov ở vị trí ${craftRows().indexOf('molotov')}, mong đợi 1 (sau bandage)`);
+    h.saveGame(true);
+    if (((h.readSave()?.favRecipes as unknown[] | undefined) ?? []).length !== 0) {
+      return fail('bỏ ★ rồi lưu mà payload favRecipes vẫn còn món');
+    }
+    // 8) Giữ khung 60s để kiểm mắt: ★ lại molotov + bật toggle —
+    //    modal [C] chỉ còn 3 hàng chế được, molotov ★ đứng đầu.
+    await clickFav('molotov');
+    await setOnlyOk(true);
+    (document.getElementById('modal-craft') as HTMLElement).dataset.showcase = 'craftfilter';
+    await this.autotestSleep(60000);
+    // Trả trạng thái về mặc định rồi đóng modal.
+    await setOnlyOk(false);
+    await clickFav('molotov');
+    h.closeAllModals();
+    return atOk('XP preview đúng kỹ năng (băng gạc +25 Y tế, molotov +30 Chế tạo, bẫy thỏ +15 Sinh tồn); toggle chỉ còn 3 công thức chế được; ★ molotov lên đầu + lưu save favRecipes; bỏ ★ về đúng vị trí');
+  }
+
   /** Pillar A1: rig khớp + zombie 3 phần + lén lút [Ctrl] (toggle).
    *  Dùng đúng hàm thật: toggleSneak, moveSpeed3d, zombieAi.step,
    *  performAttack (katana khởi đầu). */
@@ -5928,6 +6025,7 @@ export class Autotest3D {
     keybind: () => this.autotestKeybind(),
     hudlayout2: () => this.autotestHudlayout2(),
     lowhp: () => this.autotestLowhp(),
+    craftfilter: () => this.autotestCraftfilter(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);
