@@ -164,9 +164,9 @@ for (const zone of ZONES) {
   });
   assert(!!litMesh, 'hoang-cau: no lit mesh found');
   if (litMesh) {
-    const expectVerts = plan.litWindows.length * 6 + lamps * m.LAMP_GLOW_VERTS;
+    const expectVerts = plan.litWindows.length * m.LIT_WINDOW_VERTS + lamps * m.LAMP_GLOW_VERTS;
     assert(litMesh.geometry.attributes.position.count === expectVerts,
-      `hoang-cau: lit mesh has ${litMesh.geometry.attributes.position.count} vertices, expected ${expectVerts} (windows ${plan.litWindows.length * 6} + lamps ${lamps * m.LAMP_GLOW_VERTS})`);
+      `hoang-cau: lit mesh has ${litMesh.geometry.attributes.position.count} vertices, expected ${expectVerts} (windows ${plan.litWindows.length * m.LIT_WINDOW_VERTS} + lamps ${lamps * m.LAMP_GLOW_VERTS})`);
     // Lamp glow vertices sit at the lamp heads (y ~4.85) and on the
     // ground below them (y ~0.15-0.17): the mesh must span both.
     const pos = litMesh.geometry.attributes.position.array;

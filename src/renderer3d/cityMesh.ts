@@ -112,7 +112,10 @@ class GeomBuilder {
   }
 }
 
-function hash01(i: number): number {
+/** Hash giả-ngẫu nhiên deterministic [0, 1) — export để check +
+ *  autotest tính lại đúng tỉ lệ màu cửa sáng theo cùng công thức
+ *  build (không copy công thức sang file khác). */
+export function hash01(i: number): number {
   const x = Math.sin(i * 127.1 + 311.7) * 43758.5453123;
   return x - Math.floor(x);
 }
@@ -303,8 +306,11 @@ export interface CityDetails {
 export const CITY_WIN_W = 0.95;
 export const CITY_WIN_H = 1.25;
 export const CITY_WIN_FRAME = 0.24;
-/** Fraction of windows that glow warm at night (deterministic hash). */
-export const CITY_LIT_FRAC = 0.28;
+/** Fraction of windows that glow warm at night (deterministic hash).
+ *  0.35: ~85% nhà có ≥1 cửa sáng, trung vị 3 cửa/nhà — đủ để phố
+ *  đọc được từ xa mà không thành "phố Giáng sinh" (pin [0.15, 0.40]
+ *  ở check_3d_city). */
+export const CITY_LIT_FRAC = 0.35;
 /** Static door recess (m) — dark opening the hinged panel covers when closed. */
 export const CITY_DOOR_W = 1.7;
 export const CITY_DOOR_H = 2.5;
@@ -328,12 +334,15 @@ export const SIGN_COLORS: [number, number, number][] = [
   [0.12, 0.32, 0.62],
   [0.94, 0.93, 0.88],
 ];
-/** B1 — đèn cửa sổ ban đêm: đèn tuýp trắng xen vàng (2 trắng + 2 ấm). */
+/** Đợt 15 — đèn cửa sổ sáng ban đêm: 3 vàng ấm + 1 trắng tuýp
+ *  (đa số ấm để phố vàng về đêm; vẫn giữ 1 tuýp trắng cho nhà
+ *  dùng đèn huỳnh quang — pin check_b1city3d: ≥4 màu, có trắng
+ *  tuýp gần trắng + có vàng ấm). */
 export const LIT_COLORS_3D: [number, number, number][] = [
-  [0.93, 0.96, 1.0],
-  [0.98, 0.78, 0.45],
-  [1.0, 0.97, 0.88],
-  [1.0, 0.85, 0.60],
+  [1.0, 0.72, 0.32],
+  [1.0, 0.62, 0.22],
+  [0.95, 0.68, 0.38],
+  [0.95, 0.97, 1.0],
 ];
 /** loop12-lights — đèn đường phát sáng ban đêm (batch vào lit mesh,
  *  0 draw call mới): mỗi cột đèn = 1 nón sáng + 1 vệt sáng mặt đường
@@ -356,6 +365,12 @@ export const LAMP_POOL_EDGE: [number, number, number] = [0.5, 0.38, 0.20];
 /** Số đỉnh lit mesh mỗi cột đèn: nón 4 tam giác (12) + vệt quạt 8
  *  tam giác (24) + quầng đầu đèn 1 quad (6) = 42. */
 export const LAMP_GLOW_VERTS = 42;
+/** Số đỉnh lit mesh mỗi cửa sổ sáng: quầng mờ 1 quad (6) + ô sáng
+ *  1 quad (6) = 12 — quầng rộng hơn ô sáng để cửa đọc được từ xa
+ *  ở zoom chơi, vẫn gộp chung lit mesh (0 draw call mới). */
+export const LIT_WINDOW_VERTS = 12;
+/** Hệ số mờ của quầng so với ô sáng (màu quầng = màu ô × 0.42). */
+export const LIT_HALO_DIM = 0.42;
 
 /** Target scattered (street) trees for a Hoang-Cau-sized zone (~2.9 km2);
  * scales with the map extent so tree density stays ~2D-like everywhere. */
@@ -2310,7 +2325,12 @@ export function buildCity3D(map: GameMap, power?: CityPowerOpts): City3DBuildRes
     while (litPtr < details.litWindows.length && details.litWindows[litPtr].bIdx === bIdx) {
       const win = details.litWindows[litPtr++];
       const warm = LIT_COLORS[Math.floor(hash01(bIdx * 57 + lCount++) * LIT_COLORS.length)];
-      pushWallQuad(litBuilder, win.x, win.y, win.z, win.ux, win.uz, win.nx, win.nz, wSign, win.w, win.h, 0.07, warm);
+      // Quầng sáng mờ quanh ô cửa (rộng hơn ô sáng 0.75m, màu mờ
+      // LIT_HALO_DIM, nằm sau ô sáng 0.01m) để cửa sổ đọc được từ
+      // xa ở zoom chơi — ánh sáng tràn ra tường, không chỉ là ô
+      // vuông nhỏ. Vẫn trong cùng lit mesh (12 đỉnh/cửa).
+      pushWallQuad(litBuilder, win.x, win.y, win.z, win.ux, win.uz, win.nx, win.nz, wSign, win.w + 0.75, win.h + 0.75, 0.06, [warm[0] * LIT_HALO_DIM, warm[1] * LIT_HALO_DIM, warm[2] * LIT_HALO_DIM]);
+      pushWallQuad(litBuilder, win.x, win.y, win.z, win.ux, win.uz, win.nx, win.nz, wSign, win.w + 0.14, win.h + 0.14, 0.07, warm);
     }
     const litEnd = litBuilder.pos.length / 3;
     if (litEnd > litStart) litRanges.set(bIdx, { start: litStart, count: litEnd - litStart });
