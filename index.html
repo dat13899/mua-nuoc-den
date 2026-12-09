@@ -326,6 +326,11 @@
        lại class .inv2-search/.inv2-tabs của túi đồ [I]; chỉ thêm kiểu
        cho dòng báo không có công thức nào khớp bộ lọc. */
     .craftsearch-empty { color: #8fa0b0; font-size: 12.5px; padding: 12px 0; }
+    /* UI đợt 5 — inventory polish: dropdown Sắp xếp 2 pane [I] +
+       hàng món đã star (viền trái vàng). */
+    .inv2-sort-row { font-size: 11.5px; color: #9eb0c0; margin-bottom: 8px; }
+    .inv2-sort { background: rgba(0,0,0,0.35); color: #eef2f6; border: 1px solid rgba(255,255,255,0.18); border-radius: 5px; padding: 3px 5px; font-size: 11.5px; }
+    .inv-row.inv2-fav { border-left: 3px solid #f7d37a; }
     .inv2-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
     .inv2-list .inv-row { margin-bottom: 5px; }
     .inv2-pane .sm-btn { white-space: nowrap; }
@@ -757,6 +762,7 @@
           <div class="inv2-pane-title">🎒 Túi của bạn</div>
           <input class="inv2-search" id="inv2-search-player" type="text" placeholder="Tìm trong túi…" autocomplete="off">
           <div class="inv2-tabs" id="inv2-tabs-player"></div>
+          <div class="inv2-sort-row">Sắp xếp <select class="inv2-sort" id="inv2-sort-player" aria-label="Sắp xếp túi"></select></div>
           <div class="inv2-list" id="inv-list"></div>
           <div class="inv2-weight" id="inv2-weight-player"><div class="inv2-weight-bar"><div class="inv2-weight-fill" id="inv2-weight-fill"></div></div><span id="inv-sub">Trọng lượng: 0.0 / 12.0 kg</span></div>
         </div>
@@ -764,6 +770,7 @@
           <div class="inv2-pane-title" id="inv2-loot-title">📦 Container</div>
           <input class="inv2-search" id="inv2-search-loot" type="text" placeholder="Tìm trong container…" autocomplete="off">
           <div class="inv2-tabs" id="inv2-tabs-loot"></div>
+          <div class="inv2-sort-row">Sắp xếp <select class="inv2-sort" id="inv2-sort-loot" aria-label="Sắp xếp container"></select></div>
           <div class="inv2-list" id="inv2-loot-list"></div>
           <div class="inv2-weight"><span id="inv2-loot-weight">Không có container nào đang mở.</span></div>
           <div class="inv2-foot"><button class="sm-btn ok" id="inv2-loot-all" style="display:none;">Lấy tất cả [E]</button></div>
@@ -776,6 +783,8 @@
     <div class="modal-card">
       <h3><span id="loot-title">📦 Tủ đồ</span><button class="sm-btn" data-close="modal-loot">Đóng [Esc]</button></h3>
       <div class="modal-sub">Chọn từng món để nhặt vào túi (hoặc bấm Lấy tất cả).</div>
+      <input class="inv2-search" id="loot-search" type="text" placeholder="Tìm trong tủ…" autocomplete="off">
+      <div class="inv2-tabs" id="loot-tabs"></div>
       <div id="loot-list"></div>
       <div style="text-align:right;margin-top:10px;"><button class="sm-btn ok" id="btn-loot-all">Lấy tất cả [E]</button></div>
     </div>
