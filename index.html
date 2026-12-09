@@ -152,7 +152,7 @@
     #hud-tr { top: max(10px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right)); width: 288px; display: flex; flex-direction: column; gap: 8px; }
     .hud-clock-block { padding-bottom: 7px; border-bottom: 1px solid rgba(255, 255, 255, 0.1); }
     .hud-clock-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-    #hud-clock { font-size: 14px; font-weight: 800; color: #e6c87a; letter-spacing: 0.2px; white-space: nowrap; }
+    #hud-clock { font-size: 14px; font-weight: 800; color: #e6c87a; letter-spacing: 0.2px; white-space: normal; /* UI đợt 2 — đồng hồ có thứ + ngày/tháng: dòng dài nhất (tuần Tết) được xuống dòng thay vì tràn panel */ }
     .hud-weather-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-top: 3px; }
     #hud-save { font-size: 11px; color: #9aa39a; white-space: nowrap; }
     .hud-weather-line { flex: 1; min-width: 0; font-size: 12px; }
@@ -522,7 +522,7 @@
 
     <div class="panel" id="hud-tr">
       <div class="hud-clock-block">
-        <div class="hud-clock-row"><span id="hud-clock">Ngày 1 | 09:00</span></div>
+        <div class="hud-clock-row"><span id="hud-clock">Thứ Năm, 1/1 · Ngày 1 | 09:00</span></div>
         <div class="hud-weather-row"><div class="info-line hud-weather-line" id="hud-weather">Thời tiết: Trời quang 27°C · Mùa Xuân</div><span id="hud-save" title="Lần lưu gần nhất — tự lưu mỗi 20 giây, khi đổi quận và khi ẩn/đóng tab">💾 --:--</span></div>
       </div>
       <div class="bar-row"><span class="bar-lbl">Máu</span><div class="bar-bg"><div class="bar-fill" id="bar-hp" style="width:100%;background:#d64541"></div></div><span class="bar-val" id="val-hp">100</span></div>

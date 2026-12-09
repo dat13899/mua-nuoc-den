@@ -67,6 +67,19 @@ const EPOCH_MS = Date.UTC(
   SEASONAL3D.epochDay,
 );
 
+/** Tên thứ tiếng Việt theo Date.getUTCDay (0 = Chủ nhật). Ngày game 1
+ *  = 1/1/2026 thật là thứ Năm. */
+export const WEEKDAYS_VI: readonly string[] = [
+  'Chủ nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy',
+] as const;
+
+/** Thứ trong tuần (tiếng Việt) của ngày game `day` (ngày 1 = thứ Năm). */
+export function weekdayVi(day: number): string {
+  const d = Math.max(1, Math.floor(day) || 1);
+  const t = new Date(EPOCH_MS + (d - 1) * DAY_MS);
+  return WEEKDAYS_VI[t.getUTCDay()];
+}
+
 /** Ngày/tháng/mùa của ngày game `day` (lịch dương thật từ 1/1/2026). */
 export function gameDateForDay(day: number): GameDate3D {
   const d = Math.max(1, Math.floor(day) || 1);
