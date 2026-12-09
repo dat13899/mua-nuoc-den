@@ -164,8 +164,8 @@ check('autotest: test lưu 2 ô + tải đúng ô + xóa Hủy/OK + chơi mới 
   && autoSrc.includes('bấm OK xóa mà ô 2 vẫn còn') && autoSrc.includes('không hỏi xác nhận ghi đè'), '');
 check('autotest: test dọn sạch cả 3 ô ở đầu + cuối (không nhiễm test sau)',
   autoSrc.includes('for (let s = 1; s <= 3; s++) h.deleteSaveSlot(s);'), '');
-check('wiring: check_autotest3d pin 65 test (saveload là test thứ 54)',
-  checkAutotest.includes('length === 65') && checkAutotest.includes("'saveload'"), '');
+check('wiring: check_autotest3d pin 66 test (saveload là test thứ 54)',
+  checkAutotest.includes('length === 66') && checkAutotest.includes("'saveload'"), '');
 // --- 5. Đăng ký check_all --------------------------------------------------
 check('check_all: đăng ký check_saveload3d sau check_timespeed3d',
   checkAll.includes('check_saveload3d.mjs')

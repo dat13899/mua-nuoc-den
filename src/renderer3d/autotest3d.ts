@@ -137,6 +137,7 @@ export const AUTOTEST_NAMES = [
   'replay',
   'toastlog',
   'charlook',
+  'petchips',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -329,6 +330,7 @@ export interface AutotestHost {
   promptEl: HTMLElement;
   toastWrap: HTMLElement;
   moodlesEl: HTMLElement;
+  petChipsEl: HTMLElement;
   hudSave: HTMLElement;
   hudWeapon: HTMLElement;
   barterSelNpc: Map<string, number>;
@@ -2656,6 +2658,69 @@ export class Autotest3D {
     if (h.backWeaponId() !== 'katana' || h.backWeaponMeshCount() === 0) return fail('trạng thái kiểm mắt: lưng phải có katana');
     await this.autotestSleep(15000);
     return atOk('màn tạo: swatch áo đỏ + tóc nâu → rig đỏ/nâu, da/quần giữ mặc định; save/load giữ màu; tay không lưng katana, cầm katana lưng trống, cầm súng katana lại lên lưng, hết cận chiến lưng trống, gậy → katana ưu tiên; áo khoác phủ đúng, màu áo gốc vẫn đỏ');
+  }
+
+  /** UI đợt 9 — chip thú đồng hành trên HUD kiểu Zomboid: chưa thuần
+   *  con nào thì #pet-chips ẩn hẳn; thuần chó (đúng flow cho ăn như
+   *  autotestDog) thì chip hiện đúng tên + số Đói + mức ok; đói 29 →
+   *  vàng, 14 → đỏ, hồi 100 → xanh lại; bấm chip mở đúng modal chó. */
+  async autotestPetchips(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const chip = (): HTMLElement | null => h.petChipsEl.querySelector('[data-pet="dog"]');
+    // 0) Chưa thuần con nào thì không có chip, container ẩn hẳn.
+    if (h.petChipsEl.children.length !== 0) return atFail('chưa thuần thú nào mà #pet-chips đã có chip');
+    if (h.petChipsEl.style.display !== 'none') return atFail('chưa thuần thú nào mà #pet-chips không ẩn (display phải là none)');
+    // 1) Thuần chó bằng đúng flow cho ăn (như autotestDog): dời NPC /
+    //    thương nhân / người nhờ giúp / điểm thoát ra xa để [E] không
+    //    bị cướp (prompt + handler ưu tiên họ trước chó).
+    this.h.addItem('raw_meat', 5);
+    for (const n of this.sim.worldMgr.npcs) { n.x += 500; n.z += 500; }
+    if (this.h.traderAnchor) { this.h.traderAnchor.x += 500; this.h.traderAnchor.z += 500; }
+    if (this.h.questAnchor) { this.h.questAnchor.x += 500; this.h.questAnchor.z += 500; }
+    if (this.h.escapeAnchor) { this.h.escapeAnchor.x += 500; this.h.escapeAnchor.z += 500; }
+    const d = this.sim.dogs.find((dd) => !dd.tamed && dd.alive && (dd.zone ?? this.h.state.zoneSlug) === this.h.state.zoneSlug);
+    if (!d) return atFail('không có chó hoang nào trong quận để test (ensureDogsForZone phải spawn 2/quận)');
+    await this.autotestTeleport(this.h.state.zoneSlug, d.x + 1.5, d.z, 'chó hoang');
+    await this.autotestFrames(3);
+    let feeds = 0;
+    while (!d.tamed && feeds < 12) {
+      if (this.h.countItem('raw_meat') < 1) this.h.addItem('raw_meat', 5);
+      this.h.tryInteractE();
+      await this.autotestFrames(2);
+      feeds++;
+    }
+    if (!d.tamed) return atFail(`cho ăn ${feeds} lần Thịt tươi mà chó vẫn chưa thuần (tỉ lệ 30/50/70/90% mỗi vòng 4 lần)`);
+    // 2) Chip hiện: đúng tên chó, số Đói 100, mức ok.
+    d.hunger = 100; h.syncHud();
+    await this.autotestFrames(2);
+    let c = chip();
+    if (!c) return atFail('chó đã thuần mà không có chip chó trên HUD');
+    if (!c.textContent?.includes(d.name)) return atFail(`chip chó không có tên "${d.name}": "${c.textContent}"`);
+    if (!c.classList.contains('pet-ok')) return atFail(`đói 100 mà chip không pet-ok: ${c.className}`);
+    if (c.querySelector('b')?.textContent !== '100') return atFail(`chip chó không hiện số Đói 100: "${c.querySelector('b')?.textContent}"`);
+    if (!c.getAttribute('title')?.includes('Đói 100')) return atFail(`tooltip chip chó thiếu "Đói 100": ${c.getAttribute('title')}`);
+    // 3) Ngưỡng màu: đói 29 → vàng, 14 → đỏ, hồi 100 → xanh lại.
+    d.hunger = 29; h.syncHud();
+    await this.autotestFrames(2);
+    c = chip();
+    if (!c?.classList.contains('pet-warn')) return atFail(`đói 29 mà chip không pet-warn: ${c?.className}`);
+    d.hunger = 14; h.syncHud();
+    await this.autotestFrames(2);
+    c = chip();
+    if (!c?.classList.contains('pet-crit')) return atFail(`đói 14 mà chip không pet-crit: ${c?.className}`);
+    d.hunger = 100; h.syncHud();
+    await this.autotestFrames(2);
+    c = chip();
+    if (!c?.classList.contains('pet-ok')) return atFail(`đói hồi 100 mà chip không về pet-ok: ${c?.className}`);
+    // 4) Bấm chip mở đúng modal chó.
+    c?.click();
+    await this.autotestFrames(2);
+    if (this.h.modalDog.style.display !== 'flex') return atFail('bấm chip chó mà modal chó không mở');
+    this.h.closeAllModals();
+    // 5) Giữ khung hình để kiểm mắt: đói 25 (chip vàng) rồi kết thúc.
+    d.hunger = 25; h.syncHud();
+    await this.autotestSleep(15000);
+    return atOk(`chưa thuần thì #pet-chips ẩn; thuần ${d.name} sau ${feeds} lần cho ăn → chip hiện đúng tên + Đói 100 pet-ok; đói 29 pet-warn, 14 pet-crit, hồi 100 lại pet-ok; bấm chip mở modal chó`);
   }
 
   /** UI đợt 2 — đồng hồ HUD chuẩn Zomboid: thứ + ngày/tháng dương
@@ -6340,6 +6405,7 @@ export class Autotest3D {
     replay: () => this.autotestReplay(),
     toastlog: () => this.autotestToastlog(),
     charlook: () => this.autotestCharlook(),
+    petchips: () => this.autotestPetchips(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);

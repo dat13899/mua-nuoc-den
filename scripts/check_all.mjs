@@ -903,6 +903,19 @@ if (charlook3d.status !== 0) {
   failed = true;
   console.log(`!! check_charlook3d.mjs FAILED (exit ${charlook3d.status})`);
 }
+// Chip thú đồng hành trên HUD kiểu Zomboid (UI đợt 9 — petchips):
+// mỗi thú đã thuần 1 chip nhỏ (icon + tên + số Đói/Khát thấp nhất),
+// vàng khi đói < 30, đỏ nhấp nháy khi đói < 15 / bệnh / thương nặng;
+// chó/mèo mỗi con 1 chip, gà gộp theo chuồng (1 chip/chuồng), gà lẻ
+// 1 chip/con; bấm chip mở đúng modal thú. Chỉ đổi hiển thị, không
+// đổi logic đói/bỏ đi/chết của thú, không thêm field save.
+// Fail-on-old: FAILS on master 0db536d (no petchips3d.ts).
+console.log('\n=== check_petchips3d.mjs ===');
+const petchips3d = spawnSync(process.execPath, ['scripts/check_petchips3d.mjs'], { stdio: 'inherit' });
+if (petchips3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_petchips3d.mjs FAILED (exit ${petchips3d.status})`);
+}
 // Chó thuần tha đồ (loop13-dogfetch): Shift+[E] sai chó đi lượm xác
 // chưa lục / thùng chưa mở trong 30m, lấy 1 món nhẹ vừa túi 4 kg,
 // mang về cho người chơi (vào túi nếu vừa, không thì ở lại túi

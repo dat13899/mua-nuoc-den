@@ -179,6 +179,10 @@ import {
   moodleCellHtml, poisonSev, thirstSev, wetSev,
   type MoodleSev,
 } from './moodles3d';
+// UI đợt 9 — chip thú đồng hành trên HUD kiểu Zomboid (xem
+// petchips3d.ts): 1 chip/thú đã thuần, vàng khi đói < 30, đỏ khi
+// đói < 15 / bệnh / thương nặng; bấm chip mở đúng modal thú.
+import { buildPetChips, petChipHtml, type PetChipInput } from './petchips3d';
 // UI đợt 3 — menu chuột phải kiểu Zomboid (xem ctxmenu3d.ts): 1 div
 // #ctx-menu chung cho world + hàng túi/loot, kẹp trong viewport.
 import {
@@ -741,6 +745,20 @@ moodlesEl.addEventListener('click', (e) => {
   if (!cell) return;
   if (moodleTipId === cell.dataset.moodle) { hideMoodleTip(); return; }
   showMoodleTip(cell);
+});
+// UI đợt 9 — chip thú đồng hành trên HUD (xem petchips3d.ts): bấm
+// chip mở đúng modal thú đó (chó/mèo/gà lẻ/chuồng). Listener gắn 1
+// lần trên container nên syncHud rebuild innerHTML cũng không mất.
+const petChipsEl = document.getElementById('pet-chips')!;
+petChipsEl.addEventListener('click', (e) => {
+  const chip = (e.target as HTMLElement).closest?.('.pet-chip') as HTMLElement | null;
+  if (!chip) return;
+  const kind = chip.dataset.pet;
+  const refId = Number(chip.dataset.ref);
+  if (kind === 'dog') { const d = dogs.find((x) => x.id === refId); if (d) openDogModal(d); }
+  else if (kind === 'cat') { const c = cats.find((x) => x.id === refId); if (c) openCatModal(c); }
+  else if (kind === 'chicken') { const c = chickens.find((x) => x.id === refId); if (c) openChickenModal(c); }
+  else if (kind === 'coop') { const k = coops.find((x) => x.id === refId); if (k) openCoopModal(k); }
 });
 document.addEventListener('click', (e) => {
   const t = e.target as HTMLElement;
@@ -5123,6 +5141,26 @@ function useHotbarSlot(slot: number): void {
  *  dtSim = thời gian SIM của khung hình (truyền từ animate): xe đạp
  *  đo tốc độ theo thời gian SIM, gọi từ syncHud thì dtSim = 0. */
 let lastCarDashSig = '';
+// UI đợt 9 — chip thú đồng hành trên HUD (xem petchips3d.ts):
+// vẽ lại #pet-chips từ thú đã thuần còn sống, chỉ khi chữ ký đổi
+// (key + mức + số Đói/Khát) nên gọi mỗi khung hình qua syncHud vẫn
+// rẻ. Không chip nào thì ẩn hẳn container để không chiếm chỗ.
+// Chó/mèo không có khát → thirst 100 để số hiển thị = Đói.
+let lastPetChipsSig = '\0';
+function renderPetChips(): void {
+  const inputs: PetChipInput[] = [];
+  for (const d of dogs) inputs.push({ kind: 'dog', id: d.id, name: d.name, hunger: d.hunger, thirst: 100, sick: false, hp: d.hp, hpMax: DOG3D.hpMax, coopId: null, tamed: d.tamed, alive: d.alive });
+  for (const c of cats) inputs.push({ kind: 'cat', id: c.id, name: c.name, hunger: c.hunger, thirst: 100, sick: false, hp: c.hp, hpMax: CAT3D.hpMax, coopId: null, tamed: c.tamed, alive: c.alive });
+  for (const c of chickens) inputs.push({ kind: 'chicken', id: c.id, name: c.name, hunger: c.hunger, thirst: c.thirst, sick: c.sick, hp: c.hp, hpMax: CHICKEN3D.hpMax, coopId: c.coopId, tamed: c.tamed, alive: c.alive });
+  const defs = buildPetChips(inputs);
+  const sig = defs.map((d) => `${d.key}|${d.level}|${d.value}|${d.label}`).join(';');
+  if (sig === lastPetChipsSig) return;
+  lastPetChipsSig = sig;
+  if (defs.length === 0) { petChipsEl.style.display = 'none'; petChipsEl.innerHTML = ''; return; }
+  petChipsEl.style.display = 'flex';
+  petChipsEl.innerHTML = defs.map(petChipHtml).join('');
+}
+
 function renderCarDash(dtSim = 0): void {
   if (!drivingVehicle) {
     if (lastCarDashSig !== 'off') { carDashEl.style.display = 'none'; lastCarDashSig = 'off'; }
@@ -10442,6 +10480,9 @@ function syncHud(): void {
   badges.sort((a, b) => MOODLE_SEV_RANK[a.sev] - MOODLE_SEV_RANK[b.sev]);
   moodlesEl.innerHTML = badges.map((b) => b.html).join('');
   syncMoodleTip();
+  // UI đợt 9 — chip thú đồng hành: vẽ cùng nhịp syncHud (có sig-cache
+  // bên trong nên rẻ), ngay sau moodles vì cùng cụm trạng thái.
+  renderPetChips();
   refreshCompass();
   debug.debugRefreshPos();
   // UI đợt 5 — hotbar: vẽ lại chỉ khi chữ ký đổi (bên trong
@@ -12851,6 +12892,7 @@ const autotestHost: AutotestHost = {
   promptEl,
   toastWrap,
   moodlesEl,
+  petChipsEl,
   hudSave,
   hudWeapon,
   hudCompass,

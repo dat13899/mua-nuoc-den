@@ -166,6 +166,22 @@
     .moodle-cell.sev-bad { border-color: #e74c3c; color: #ffb3ad; }
     .moodle-cell.moodle-critical { animation: moodle-blink 1s steps(2) infinite; }
     @keyframes moodle-blink { 50% { background: rgba(231,76,60,0.5); } }
+    /* UI đợt 9 — chip thú đồng hành kiểu Zomboid: hàng chip nhỏ trong
+       #hud-tr, ngay trước moodles (cùng cụm trạng thái góc phải trên);
+       mỗi chip là 1 nút bấm (icon + tên + số Đói/Khát thấp nhất), màu
+       theo mức như moodles: xanh lá đang no, vàng đói < 30, đỏ nhấp
+       nháy đói < 15 / bệnh / thương nặng. Ẩn hẳn khi chưa thuần con
+       nào (main3d set display:none). */
+    #pet-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; justify-content: flex-end; }
+    .pet-chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; font-size: 12px; line-height: 1.2; border-radius: 12px; border: 1px solid rgba(255,255,255,0.25); background: rgba(0,0,0,0.45); color: #dce4ec; cursor: pointer; white-space: nowrap; }
+    .pet-chip:hover { border-color: #f7d37a; }
+    .pet-chip b { color: #7ef2a6; }
+    .pet-chip .pet-chip-name { max-width: 110px; overflow: hidden; text-overflow: ellipsis; }
+    .pet-chip.pet-warn { border-color: #f7d117; color: #fde3a7; }
+    .pet-chip.pet-warn b { color: #f7d117; }
+    .pet-chip.pet-crit { border-color: #e74c3c; color: #ffb3ad; animation: pet-chip-blink 1s steps(2) infinite; }
+    .pet-chip.pet-crit b { color: #ff8a80; }
+    @keyframes pet-chip-blink { 50% { background: rgba(231,76,60,0.5); } }
     #moodle-tip { position: fixed; z-index: 60; display: none; max-width: 260px; background: rgba(14,18,24,0.96); border: 1px solid #f7d37a; border-radius: 8px; padding: 8px 10px; font-size: 12px; line-height: 1.5; color: #dce4ec; box-shadow: 0 4px 16px rgba(0,0,0,0.5); pointer-events: none; }
     #moodle-tip b { color: #f7d37a; }
     #moodle-tip .moodle-tip-sev { margin-top: 4px; font-size: 11px; font-weight: 700; }
@@ -745,6 +761,13 @@
       #hud-tr #hud-env { display: none; }
       #hud-tr .tr-meta { line-height: 1.35; }
     }
+    /* UI đợt 9 — chip thú mobile portrait: lên đầu panel cùng moodles
+       (order:-1, DOM chips đứng trước moodles nên chips hiện trước),
+       để chip đói không rớt xuống dưới nếp gấp phải cuộn trong mới
+       thấy khi #hud-tr bị chặn max-height. */
+    @media (max-width: 640px) {
+      #pet-chips { order: -1; }
+    }
     /* Màn ngắn / xoay ngang (844×390 và cửa sổ desktop lùn): #hud-tr
        gọn lại (ẩn tr-meta + env phụ, moodle tối đa 1 hàng, car-dash
        nhỏ lại) + max-height/cuộn trong làm lưới an toàn; ẩn hint-line
@@ -964,6 +987,12 @@
         <div id="hud-fps-line" style="font-size:10.5px;color:#8fa0b0;">FPS: <span id="st-fps">--</span> · DC: <span id="st-dc">--</span></div>
       </div>
       <div class="info-line hud-env-line" id="hud-env">Ướt 0% · Thân nhiệt 37.0°C · Điện: CÓ · Nước: CÓ</div>
+      <!-- UI đợt 9 — chip thú đồng hành kiểu Zomboid: 1 chip/thú đã thuần
+        (chó/mèo mỗi con, gà gộp theo chuồng), icon + tên + số Đói/Khát
+        thấp nhất; vàng khi đói < 30, đỏ nhấp nháy khi đói < 15 / bệnh /
+        thương nặng; bấm chip mở đúng modal thú. Vẽ bởi renderPetChips
+        trong syncHud, ẩn khi chưa thuần con nào. -->
+      <div id="pet-chips" style="display:none"></div>
       <div id="moodles"></div>
     </div>
 
