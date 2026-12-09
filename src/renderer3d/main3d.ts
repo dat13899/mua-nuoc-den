@@ -88,6 +88,9 @@ import { Combat3D, type CombatHost } from './combat3d';
 // loop12-A3: quần áo & giáp chống cắn mặc theo slot (pure module) —
  // mở rộng mới của đợt này, không phải vanilla (xem clothing3d.ts).
 import { CLOTHING3D, clothingSlotOf, clothingWarmBonusC, clothingWetBlock, freshClothing, isClothingId, registerClothingSave, repairClothingItem, unwearClothing, wearClothing, CLOTHING_SLOT_NAME, type ClothingSaveHost, type ClothingSlot, type ClothingWorn } from './clothing3d';
+// charlook: ngoại hình dân thường kiểu Zomboid (màu da/tóc/áo/quần
+// chọn ở màn tạo nhân vật + vũ khí cận chiến đeo sau lưng).
+import { APPEARANCE_DEFAULTS, APPEARANCE_LABELS, APPEARANCE_OPTIONS, pickBackWeaponId, registerAppearanceSave, type Appearance, type AppearanceSaveHost } from './charlook3d';
 // loop10-feedback: text phản hồi chính xác cho nút chế / toast / cảnh báo nặng túi (pure module).
 import { hideCraftBlocker, missingItemsBlocker, overweightAddText, rainBarrelBlocker, shortBlocker } from './craftFeedback3d';
 // loop7-seasonal: lịch game (ngày 1 = 1/1/2026) + mùa Hà Nội + Tết.
@@ -1429,11 +1432,25 @@ const playerRig = {
 };
 let walkPhase = 0;
 let lastWeaponId: string | null | undefined = undefined;
+/** Vật liệu gốc của rig (da/áo/quần/tóc) — giữ tham chiếu để
+ *  applyAppearance() đổi màu theo ngoại hình đã chọn; đồ mặc ngoài
+ *  (refreshPlayerClothing) phủ box lên trên nên không đụng tới đây. */
+const playerBaseMats = {
+  skin: null as unknown as THREE.MeshLambertMaterial,
+  shirt: null as unknown as THREE.MeshLambertMaterial,
+  pants: null as unknown as THREE.MeshLambertMaterial,
+  hair: null as unknown as THREE.MeshLambertMaterial,
+};
+/** Nhóm vũ khí đeo sau lưng (xem refreshBackWeapon): katana/vũ khí
+ *  cận chiến trong túi khi không cầm — chéo lưng sau ba lô. */
+const playerBackWeapon = new THREE.Group();
+let lastBackWeaponId: string | null | undefined = undefined;
 {
   const skin = new THREE.MeshLambertMaterial({ color: 0xf2cfa8 });
   const shirt = new THREE.MeshLambertMaterial({ color: 0x2f68a8 });
   const pants = new THREE.MeshLambertMaterial({ color: 0x3a3f4a });
   const hairMat = new THREE.MeshLambertMaterial({ color: 0x1e1a16 });
+  Object.assign(playerBaseMats, { skin, shirt, pants, hair: hairMat });
   const packMat = new THREE.MeshLambertMaterial({ color: 0x5c4632 });
   const hips = new THREE.Group();
   hips.position.y = 0.92;
@@ -1466,6 +1483,18 @@ let lastWeaponId: string | null | undefined = undefined;
   weapon.position.set(0, -0.68, 0.06);
   armR.add(weapon);
   hips.add(torso, pack, head, hair, armL, armR, legL, legR);
+  // Vũ khí đeo sau lưng: chéo từ vai phải xuống hông trái, sau ba
+  // lô (ba lô chiếm z −0,20..−0,44 nên đặt z −0,62 cho lưỡi không bị
+  // ba lô che khuất khi nhìn từ trên cao; nghiêng −0,8 để đầu lưỡi
+  // thò ra ngoài silhouette thân, đọc được rõ là katana/vũ khí).
+  playerBackWeapon.position.set(0, 0.6, -0.62);
+  playerBackWeapon.rotation.z = -0.8;
+  // Phóng to 1,4× chỉ cho nhóm đeo lưng (mesh tay giữ nguyên):
+  // lưỡi katana gốc chỉ rộng 0,05m nên ở zoom chơi (~1px) không
+  // đọc được; phóng to thì lưỡi ~2px + dài ~40px, nhìn rõ chéo
+  // sau lưng mà không đổi số liệu món đồ.
+  playerBackWeapon.scale.setScalar(1.4);
+  hips.add(playerBackWeapon);
   const ring = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.78, 24), new THREE.MeshBasicMaterial({ color: 0xf7d37a, side: THREE.DoubleSide }));
   ring.rotation.x = -Math.PI / 2; ring.position.y = 0.18;
   playerGroup.add(hips, ring);
@@ -1473,14 +1502,11 @@ let lastWeaponId: string | null | undefined = undefined;
 }
 scene.add(playerGroup);
 
-/** Vũ khí 3D trên tay phải theo state.equippedId — box đơn giản
- *  theo họ vũ khí (lưỡi dài / cán dài / súng / cung), không bịa
- *  item mới: mọi id đều có trong ITEMS. Tay không → không có mesh. */
-function refreshPlayerWeapon(): void {
-  const w = playerRig.weapon;
-  while (w.children.length > 0) w.remove(w.children[0]);
-  const id = state.equippedId;
-  if (!id) return;
+/** Dựng mesh vũ khí theo id vào 1 nhóm — dùng chung cho tay phải
+ *  (refreshPlayerWeapon) và lưng (refreshBackWeapon): cùng hình dạng
+ *  theo họ vũ khí, chỉ khác vị trí/góc đặt của nhóm cha. Không bịa
+ *  item mới: mọi id đều có trong ITEMS. */
+function buildWeaponMeshes(id: string, target: THREE.Group): void {
   const def = ITEMS[id];
   if (!def || def.kind !== 'weapon') return;
   const steel = new THREE.MeshLambertMaterial({ color: 0xb9c0c8 });
@@ -1490,7 +1516,7 @@ function refreshPlayerWeapon(): void {
   const add = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, rz = 0): void => {
     const m = new THREE.Mesh(geo, mat);
     m.position.set(x, y, z); m.rotation.z = rz; m.castShadow = true;
-    w.add(m);
+    target.add(m);
   };
   if (!def.melee) {
     // Súng/cung: thân + nòng hướng về phía trước (+Z local của tay).
@@ -1521,6 +1547,50 @@ function refreshPlayerWeapon(): void {
     add(new THREE.BoxGeometry(0.06, handleLen, 0.06), wood, 0, -0.12 - handleLen / 2, 0);
     add(new THREE.BoxGeometry(id === 'katana' ? 0.05 : 0.09, bladeLen, 0.03), steel, 0, -0.12 - handleLen - bladeLen / 2, 0);
   }
+}
+
+/** Vũ khí 3D trên tay phải theo state.equippedId — box đơn giản
+ *  theo họ vũ khí (lưỡi dài / cán dài / súng / cung), không bịa
+ *  item mới: mọi id đều có trong ITEMS. Tay không → không có mesh. */
+function refreshPlayerWeapon(): void {
+  const w = playerRig.weapon;
+  while (w.children.length > 0) w.remove(w.children[0]);
+  const id = state.equippedId;
+  if (!id) return;
+  buildWeaponMeshes(id, w);
+}
+
+/** Áp ngoại hình hiện tại lên vật liệu gốc của rig (da/tóc/áo/
+ *  quần) + vẽ lại vũ khí đeo lưng. Gọi khi tạo nhân vật mới, sau
+ *  load save (fragment restore) và khi test đổi ngoại hình. */
+function applyAppearance(): void {
+  playerBaseMats.skin.color.setHex(appearance.skin);
+  playerBaseMats.hair.color.setHex(appearance.hair);
+  playerBaseMats.shirt.color.setHex(appearance.shirt);
+  playerBaseMats.pants.color.setHex(appearance.pants);
+  refreshBackWeapon();
+}
+
+/** Vũ khí cận chiến đeo sau lưng lúc này (null = lưng trống): đang
+ *  cầm cận chiến thì lưng trống; đang cầm súng thì cận chiến trong
+ *  túi vẫn đeo lưng được; tay không thì đeo món tốt nhất trong túi. */
+function backWeaponIdNow(): string | null {
+  const ownedMelee = inv.stacks
+    .filter((st) => ITEMS[st.id]?.kind === 'weapon' && ITEMS[st.id]?.melee)
+    .map((st) => st.id);
+  return pickBackWeaponId(ownedMelee, state.equippedId);
+}
+
+/** Vẽ lại vũ khí đeo lưng (chỉ build lại khi id đổi — như
+ *  refreshPlayerWeapon; gọi mỗi frame trong updatePlayerRig nên
+ *  nhặt/vứt/cầm/cất vũ khí đều cập nhật ngay). */
+function refreshBackWeapon(): void {
+  const id = backWeaponIdNow();
+  if (id === lastBackWeaponId) return;
+  lastBackWeaponId = id;
+  const g = playerBackWeapon;
+  while (g.children.length > 0) g.remove(g.children[0]);
+  if (id) buildWeaponMeshes(id, g);
 }
 
 /** loop12-A3: vẽ đồ đang mặc lên rig A1 (box phủ lên khớp sẵn có,
@@ -1615,6 +1685,9 @@ function updatePlayerRig(dt: number, moving: boolean, sprinting: boolean): void 
     lastWeaponId = state.equippedId;
     refreshPlayerWeapon();
   }
+  // Túi/cầm thay đổi → vũ khí đeo lưng đổi theo (refreshBackWeapon
+  // tự early-return khi id không đổi nên gọi mỗi frame vẫn rẻ).
+  refreshBackWeapon();
 }
 
 // Pillar A1: lén lút [Ctrl] là TOGGLE (bấm 1 lần bật, bấm nữa tắt).
@@ -1918,6 +1991,9 @@ function isSimPaused(): boolean {
 let selectedDiff: 'normal' | 'hard' | 'apocalypse' = 'normal';
 let selectedOcc = 'unemployed';
 const selectedTraits = new Set<string>();
+/** Ngoại hình đang chọn ở màn tạo nhân vật (reset về mặc định mỗi
+ *  lần mở màn tạo, như nghề/trait — xem menu-new). */
+let selectedAppearance: Appearance = { ...APPEARANCE_DEFAULTS };
 
 let currentMap: GameMap | null = null;
 let cityResult: City3DBuildResult | null = null;
@@ -3828,6 +3904,9 @@ let restoreFloor = 0;
 // clothing3d.ts. Đồ mặc vẫn nằm trong túi (như vũ khí đang cầm),
 // vẫn tính cân nặng; save field optional `clothing`, không bump v5.
 let clothingWorn: ClothingWorn = freshClothing();
+/** Ngoại hình hiện tại (màu da/tóc/áo/quần) — chọn ở màn tạo nhân
+ *  vật, lưu save fragment `appearance` (optional, không bump v5). */
+let appearance: Appearance = { ...APPEARANCE_DEFAULTS };
 /** Độ cao y (m) của tầng người chơi đang đứng. */
 function floorYNow(): number { return floorY(playerFloor); }
 /** Số tầng 3D của nhà đang đứng (1 khi ngoài trời). */
@@ -9438,6 +9517,11 @@ const clothingSaveHost: ClothingSaveHost = {
   setWorn: (w) => { clothingWorn = w; },
   refreshClothing: () => refreshPlayerClothing(),
 };
+const appearanceSaveHost: AppearanceSaveHost = {
+  appearance: () => appearance,
+  setAppearance: (a) => { appearance = a; },
+  applyAppearance: () => applyAppearance(),
+};
 const supplyDropSaveHost: SupplyDropSaveHost = {
   crates: () => supplyDrops,
   setCrates: (d) => { supplyDrops = d; },
@@ -9561,6 +9645,7 @@ function buildSaveCtx(fileSlug: string, restore: unknown): SaveCtx {
     traps2: traps2SaveHost,
     hotbar: hotbarSaveHost,
     invpolish: invpolishSaveHost,
+    appearance: appearanceSaveHost,
   };}
 
 /** Core fragment — state/deep/med3d/inventory/vị trí/tầng. Fragment duy
@@ -9658,6 +9743,7 @@ function registerAllSaveFragments(): void {
   registerTraps2Save();
   registerHotbarSave();
   registerInvpolishSave();
+  registerAppearanceSave();
 }
 registerAllSaveFragments();
 
@@ -10628,6 +10714,27 @@ function renderCreateKit(): void {
   el.innerHTML = `<b>🎒 Đồ khởi đầu — ${occ.name}:</b> ${kitItemsText(UNIVERSAL_START)}<br><span style="color:#aebcc8;">+ Riêng nghề: ${kitItemsText(occ.start)}</span>`;
 }
 
+/** Hàng chọn ngoại hình ở màn tạo nhân vật (kiểu Zomboid): 4 hàng
+ *  Da/Tóc/Áo/Quần, mỗi hàng là nút swatch màu; bấm chọn thì viền
+ *  vàng + lưu vào selectedAppearance (áp khi BẮT ĐẦU). */
+function renderAppearancePicker(): void {
+  const el = document.getElementById('create-appearance')!;
+  el.innerHTML = (['skin', 'hair', 'shirt', 'pants'] as const).map((field) =>
+    `<div class="app-row"><span class="app-lbl">${APPEARANCE_LABELS[field]}</span>${
+      APPEARANCE_OPTIONS[field].map((o) =>
+        `<button class="app-swatch ${selectedAppearance[field] === o.value ? 'selected' : ''}" data-app-field="${field}" data-app-value="${o.value}" style="background:#${o.value.toString(16).padStart(6, '0')}" title="${o.label}" aria-label="${APPEARANCE_LABELS[field]}: ${o.label}"></button>`,
+      ).join('')
+    }<span class="app-cur">${APPEARANCE_OPTIONS[field].find((o) => o.value === selectedAppearance[field])?.label ?? ''}</span></div>`,
+  ).join('');
+  el.querySelectorAll('.app-swatch').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const field = btn.getAttribute('data-app-field') as keyof Appearance;
+      selectedAppearance[field] = Number(btn.getAttribute('data-app-value'));
+      renderAppearancePicker();
+    });
+  });
+}
+
 function renderCreationUI(): void {
   const occEl = document.getElementById('occ-list')!;
   occEl.innerHTML = OCCUPATIONS.map((o) =>
@@ -10674,6 +10781,7 @@ function renderCreationUI(): void {
     ? '✓ Đủ điểm — bấm BẮT ĐẦU để vào Hà Nội.'
     : `⚠️ Thiếu ${-pts} điểm — bỏ bớt đặc điểm tốt hoặc thêm đặc điểm xấu.`;
   renderCreateKit();
+  renderAppearancePicker();
   showCreateDetail(createDetailKind, createDetailId);
 }
 
@@ -10720,6 +10828,10 @@ async function startNewCharacterRun(): Promise<void> {
   // không thừa hưởng sang — như radio/trader ở dưới).
   clothingWorn = freshClothing();
   refreshPlayerClothing();
+  // charlook: nhân vật mới lấy ngoại hình đã chọn ở màn tạo (màu
+  // da/tóc/áo/quần) — mặc định giữ đúng màu rig cũ.
+  appearance = { ...selectedAppearance };
+  applyAppearance();
   // loop4-radio-on: nhân vật mới thì radio về trạng thái mới (không
   // thừa hưởng listening/log/radio cố định đã nhặt của nhân vật cũ).
   radio = freshRadio3d();
@@ -10892,6 +11004,7 @@ document.getElementById('menu-new')!.addEventListener('click', () => {
   selectedOcc = 'unemployed';
   selectedDiff = 'normal';
   selectedTraits.clear();
+  selectedAppearance = { ...APPEARANCE_DEFAULTS };
   document.querySelectorAll('.diff-btn').forEach((x) => x.classList.toggle('active', x.getAttribute('data-diff') === 'normal'));
   screenMenu.style.display = 'none';
   screenCreate.style.display = 'flex';
@@ -12522,6 +12635,16 @@ const autotestHost: AutotestHost = {
   get selectedDiff() { return selectedDiff; },
   set selectedDiff(v) { selectedDiff = v; },
   selectedTraits,
+  get selectedAppearance() { return selectedAppearance; },
+  set selectedAppearance(v) { selectedAppearance = v; },
+  /** charlook: ngoại hình hiện tại + màu vật liệu rig thật + vũ khí
+   *  đeo lưng (test hook — màu đọc từ vật liệu THREE thật, không
+   *  phải state; mesh lưng đếm từ nhóm playerBackWeapon thật). */
+  appearance: () => appearance,
+  setAppearance: (a: Appearance) => { appearance = a; applyAppearance(); },
+  appearanceColors: () => ({ skin: playerBaseMats.skin.color.getHex(), hair: playerBaseMats.hair.color.getHex(), shirt: playerBaseMats.shirt.color.getHex(), pants: playerBaseMats.pants.color.getHex() }),
+  backWeaponId: () => backWeaponIdNow(),
+  backWeaponMeshCount: () => playerBackWeapon.children.length,
   keys,
   get med3d() { return med3d; },
   get deep() { return deep; },

@@ -47,7 +47,7 @@ const {
   registerTraderSave, registerQuestSave, registerEscapeSave, registerSleepSave,
   registerSiegeSave, registerClothingSave, registerSupplyDropSave, registerPillar2Save,
   registerAnimalSave, registerDogSave, registerCatSave, registerRainBarrelSave, registerZombiePopSave,
-  registerSheetRopeSave, registerColdSave, registerFuelSave, registerSurvivorSave, registerExerciseSave, registerFireSave, registerTreeFireSave, registerSkillBooksSave, registerMarketSave, registerBlackMarketSave, registerPreserveSave, registerCarPartsSave, registerChickenSave, registerHerbalSave, registerMapMarkSave, registerTraps2Save, registerHotbarSave, registerInvpolishSave,
+  registerSheetRopeSave, registerColdSave, registerFuelSave, registerSurvivorSave, registerExerciseSave, registerFireSave, registerTreeFireSave, registerSkillBooksSave, registerMarketSave, registerBlackMarketSave, registerPreserveSave, registerCarPartsSave, registerChickenSave, registerHerbalSave, registerMapMarkSave, registerTraps2Save, registerHotbarSave, registerInvpolishSave, registerAppearanceSave,
   newMapMark3D,
   deserializeNpcBarter3D, newCampfire3D, newDog3D, newCat3D, newChicken3D, newCoop3D, newRainBarrel3D, initZombiePop, newDryingRack3D, newSpikePit3D, newElectricFence3D,
   freshRadio3d, freshTrader3d, freshRadioQuest3d, freshEscape3d, freshSleepSave3D,
@@ -101,17 +101,18 @@ registerMapMarkSave();
 registerTraps2Save();
 registerHotbarSave();
 registerInvpolishSave();
+registerAppearanceSave();
 const EXPECTED_IDS = ['zombieMeta', 'barricades', 'searchedFurn', 'loot', 'walls', 'generators', 'powerGrid',
   'worldFlags', 'npcBarter', 'farm', 'traps', 'vehicles', 'cooking', 'radio', 'trader',
   'radioQuest', 'escape', 'sleep', 'siege', 'clothing', 'supplyDrops', 'corpses', 'alarms',
-  'animals', 'dogs', 'cats', 'chickens', 'rainBarrels', 'sheetRopes', 'cold', 'fuelStations', 'survivor', 'exercise', 'houseFires', 'treeFires', 'skillbooks', 'market', 'blackmarket', 'preserve', 'carParts', 'herbal', 'mapmarks', 'traps2', 'hotbar', 'invpolish'];
+  'animals', 'dogs', 'cats', 'chickens', 'rainBarrels', 'sheetRopes', 'cold', 'fuelStations', 'survivor', 'exercise', 'houseFires', 'treeFires', 'skillbooks', 'market', 'blackmarket', 'preserve', 'carParts', 'herbal', 'mapmarks', 'traps2', 'hotbar', 'invpolish', 'appearance'];
 assert(eq(saveFragmentIds(), EXPECTED_IDS),
   `fragment order wrong: got ${JSON.stringify(saveFragmentIds())}`);
 const EXPECTED_KEYS = ['zombieMeta', 'barricades', 'searchedFurn', 'lootedContainers', 'containerLoot',
   'walls', 'generators', 'powerGrid', 'lootedBunkers', 'recruitedNpcs', 'npcBarter', 'repRescueAt', 'plots', 'farmLastDay',
   'traps', 'vehicles', 'cookingCampfires', 'cookingSpoil', 'cookingTainted', 'radio', 'trader',
   'radioQuest', 'escape', 'sleep', 'siege', 'clothing', 'supplyDrops', 'corpses', 'alarms',
-  'animals', 'animalCarcasses', 'dogs', 'cats', 'chickens', 'coops', 'rainBarrels', 'sheetRopes', 'cold', 'fuelStations', 'survivor', 'exercise', 'houseFires', 'treeFires', 'skillbooks', 'market', 'blackmarket', 'dryingRacks', 'carPartConds', 'remediesCrafted', 'mapMarks', 'spikePits', 'electricFences', 'nextTrap2Id', 'hotbar', 'favorites'];
+  'animals', 'animalCarcasses', 'dogs', 'cats', 'chickens', 'coops', 'rainBarrels', 'sheetRopes', 'cold', 'fuelStations', 'survivor', 'exercise', 'houseFires', 'treeFires', 'skillbooks', 'market', 'blackmarket', 'dryingRacks', 'carPartConds', 'remediesCrafted', 'mapMarks', 'spikePits', 'electricFences', 'nextTrap2Id', 'hotbar', 'favorites', 'appearance'];
 assert(eq(saveFragmentKeys(), EXPECTED_KEYS),
   `fragment keys wrong: got ${JSON.stringify(saveFragmentKeys())}`);
 
@@ -191,6 +192,7 @@ const mkState = () => {
     nextTrap2Id: 3,
     hotbar: ['katana', null, 'water_bottle', null, 'bandage'],
     favorites: ['katana', 'ammo9'],
+    appearance: { skin: 0xc68e5e, hair: 0x6b4423, shirt: 0xa83232, pants: 0x2e4a6b },
     zombiePop: initZombiePop('normal'),    zombiePopSet: null,
   };
   const touch = (k) => st.touched.add(k);
@@ -240,6 +242,7 @@ const mkState = () => {
     traps2: { pits: () => st.spikePits, setPits: (p) => { touch('traps2'); st.spikePits = p; }, fences: () => st.electricFences, setFences: (f) => { touch('traps2'); st.electricFences = f; }, nextId: () => st.nextTrap2Id, setNextId: (n) => { touch('traps2'); st.nextTrap2Id = n; } },
     hotbar: { hotbar: () => st.hotbar, setHotbar: (s) => { touch('hotbar'); st.hotbar = s; }, isKnownAssignable: (id) => ['katana', 'canned_food', 'water_bottle', 'painkillers', 'bandage'].includes(id) },
     invpolish: { favorites: () => st.favorites, setFavorites: (f) => { touch('invpolish'); st.favorites = f; }, isKnownItem: () => true },
+    appearance: { appearance: () => st.appearance, setAppearance: (a) => { touch('appearance'); st.appearance = a; }, applyAppearance: () => {} },
     zombiePop: { pop: () => st.zombiePop, setPop: (p) => { touch('zombiePop'); st.zombiePop = p; st.zombiePopSet = p; }, difficulty: () => 'normal' },
   };
   return { st, ctx };
@@ -257,6 +260,8 @@ assert(eq(payload.lootedContainers, [['hoang-cau:1:2', 5]]),
 assert(eq(payload.containerLoot, [['hoang-cau:1:2', [{ id: 'bread', qty: 2 }]]]),
   `containerLoot must round-trip the rolls: got ${JSON.stringify(payload.containerLoot)}`);
 assert(eq(payload.searchedFurn, ['1:2']), 'searchedFurn must round-trip');
+assert(eq(payload.appearance, { skin: 0xc68e5e, hair: 0x6b4423, shirt: 0xa83232, pants: 0x2e4a6b }),
+  `appearance must round-trip: got ${JSON.stringify(payload.appearance)}`);
 assert(payload.plots.length === 1 && payload.plots[0].progress === 0.5 && payload.farmLastDay === 7,
   'farm plots + farmLastDay must assemble');
 assert(payload.traps.length === 1 && payload.traps[0].id === 3, 'traps must assemble');
@@ -504,7 +509,7 @@ assert(fresh.st.touched.has('zombiePop') === false,
   const calls = [...regBlock.matchAll(/register(\w+)Save\(\);/g)].map((x) => x[1]);
   assert(eq(calls, ['Core', 'ZombiePop', 'Barricade', 'SearchedFurn', 'Loot', 'Wall', 'Generator', 'Power',
     'WorldFlags', 'NpcBarter', 'Farm', 'Trap', 'Vehicle', 'Cooking', 'Radio', 'Trader', 'Quest',
-    'Escape', 'Sleep', 'Siege', 'Clothing', 'SupplyDrop', 'Pillar2', 'Animal', 'Dog', 'Cat', 'Chicken', 'RainBarrel', 'SheetRope', 'Cold', 'Fuel', 'Survivor', 'Exercise', 'Fire', 'TreeFire', 'SkillBooks', 'Market', 'BlackMarket', 'Preserve', 'CarParts', 'Herbal', 'MapMark', 'Traps2', 'Hotbar', 'Invpolish']),
+    'Escape', 'Sleep', 'Siege', 'Clothing', 'SupplyDrop', 'Pillar2', 'Animal', 'Dog', 'Cat', 'Chicken', 'RainBarrel', 'SheetRope', 'Cold', 'Fuel', 'Survivor', 'Exercise', 'Fire', 'TreeFire', 'SkillBooks', 'Market', 'BlackMarket', 'Preserve', 'CarParts', 'Herbal', 'MapMark', 'Traps2', 'Hotbar', 'Invpolish', 'Appearance']),
     `registerAllSaveFragments order wrong: got ${JSON.stringify(calls)}`);
   assert(checkAll.includes('check_save3d.mjs'), 'check_all.mjs must register check_save3d.mjs');
 }

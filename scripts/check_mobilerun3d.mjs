@@ -97,8 +97,8 @@ check('autotest: test kiểm giữ CHẠY (cờ + tốc độ) + LÉN toggle + X
 check('autotest: bước XÔ tắt god (god hồi thể lực mỗi frame) rồi bật lại',
   autoSrc.includes('debugFlags.god = false;') && autoSrc.includes('debugFlags.god = true;')
   && autoSrc.slice(autoSrc.indexOf('async autotestMobilerun'), autoSrc.indexOf('async autotestMobilerun') + 6000).includes('debugFlags.god = false;'), '');
-check('wiring: check_autotest3d pin 61 test (mobilerun là test thứ 55)',
-  checkAutotest.includes('length === 61') && checkAutotest.includes("'mobilerun'"), '');check('check_all: đăng ký check_mobilerun3d sau check_timespeed3d',
+check('wiring: check_autotest3d pin 62 test (mobilerun là test thứ 55)',
+  checkAutotest.includes('length === 62') && checkAutotest.includes("'mobilerun'"), '');check('check_all: đăng ký check_mobilerun3d sau check_timespeed3d',
   checkAll.includes('check_mobilerun3d.mjs'), '');
 
 console.log(`\nmobilerun3d: ${total} checks, ${fail} failures`);

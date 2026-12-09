@@ -859,6 +859,18 @@ if (lowhp3d.status !== 0) {
   failed = true;
   console.log(`!! check_lowhp3d.mjs FAILED (exit ${lowhp3d.status})`);
 }
+// Ngoại hình nhân vật chính kiểu Zomboid (charlook): chọn màu
+// da/tóc/áo/quần ở màn tạo nhân vật (nút swatch, mặc định giữ đúng
+// màu rig cũ), lưu save fragment 'appearance' (optional, không bump
+// v5); vũ khí cận chiến đeo sau lưng khi không cầm (ưu tiên katana).
+// Quần áo mặc ngoài giữ nguyên refreshPlayerClothing().
+// Fail-on-old: FAILS on master f78d4d0 (no charlook3d.ts).
+console.log('\n=== check_charlook3d.mjs ===');
+const charlook3d = spawnSync(process.execPath, ['scripts/check_charlook3d.mjs'], { stdio: 'inherit' });
+if (charlook3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_charlook3d.mjs FAILED (exit ${charlook3d.status})`);
+}
 // Chó thuần tha đồ (loop13-dogfetch): Shift+[E] sai chó đi lượm xác
 // chưa lục / thùng chưa mở trong 30m, lấy 1 món nhẹ vừa túi 4 kg,
 // mang về cho người chơi (vào túi nếu vừa, không thì ở lại túi

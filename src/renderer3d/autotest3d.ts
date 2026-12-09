@@ -16,6 +16,8 @@ import type { DeepSurvivalState } from './survival3d';
 import type { Cold3DState } from './cold3d';
 import type { ClothingSlot, ClothingWorn } from './clothing3d';
 import { clothingWarmBonusC, clothingWetBlock, parseClothingSave, resolveClothingBlock } from './clothing3d';
+import type { Appearance } from './charlook3d';
+import { APPEARANCE_DEFAULTS, sanitizeAppearance } from './charlook3d';
 import type { NpcBarterState } from './barter3d';
 import type { PlacedGeneratorSave } from './generator3d';
 import type { HouseAlarm3D } from './pillar2_3d';
@@ -130,6 +132,7 @@ export const AUTOTEST_NAMES = [
   'keybind',
   'hudlayout2',
   'lowhp',
+  'charlook',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -257,6 +260,13 @@ export interface AutotestHost {
   selectedOcc: string;
   selectedDiff: 'normal' | 'hard' | 'apocalypse';
   selectedTraits: Set<string>;
+  selectedAppearance: Appearance;
+  /** charlook: ngoại hình hiện tại + màu vật liệu rig thật + vũ khí đeo lưng. */
+  appearance: () => Appearance;
+  setAppearance(a: Appearance): void;
+  appearanceColors(): Appearance;
+  backWeaponId(): string | null;
+  backWeaponMeshCount(): number;
   keys: Set<string>;
   med3d: Medical3DState;
   deep: DeepSurvivalState;
@@ -468,6 +478,7 @@ export class Autotest3D {
     this.h.selectedOcc = 'unemployed';
     this.h.selectedDiff = 'normal';
     this.h.selectedTraits.clear();
+    this.h.selectedAppearance = { ...APPEARANCE_DEFAULTS };
     debugFlags.god = true;
     debugFlags.freezeZombies = true;
     debugFlags.freezeTime = false;
@@ -2515,6 +2526,122 @@ export class Autotest3D {
     if (op3 > 0.01) return fail(`HP hồi 100 mà vignette vẫn mờ (opacity ${op3})`);
     restore();
     return atOk(`HP 25 không báo / HP 20 moodle low-hp bad + nhấp nháy + thanh Máu đỏ đậm + vignette mờ ${op.toFixed(2)} đứng yên qua 5 frame / HP 100 tắt hết, khôi phục HP gốc ${hpBefore}`);
+  }
+
+  /** charlook — ngoại hình dân thường kiểu Zomboid: chọn màu ở màn
+   *  tạo nhân vật (swatch), lưu save giữ màu, vũ khí cận chiến đeo
+   *  sau lưng khi không cầm (ưu tiên katana), áo khoác mặc ngoài
+   *  vẫn phủ đúng (màu áo gốc không đổi dưới áo khoác). Cuối test
+   *  giữ 15s ở trạng thái áo đỏ + katana sau lưng để kiểm mắt. */
+  async autotestCharlook(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const fail = (msg: string): AutotestOutcome => { h.closeAllModals(); return atFail(msg); };
+    const colors = (): Appearance => h.appearanceColors();
+    const waitPlaying = async (maxMs: number): Promise<boolean> => {
+      // Chờ vào chơi theo đồng hồ tường (không đếm frame): loadZone
+      // dưới SwiftShader chậm + đói frame, đếm 300 frame có thể hết
+      // trước khi load xong (autotest charlook fail lần đầu vì vậy).
+      const t0 = performance.now();
+      while (h.gamePhase !== 'playing' && performance.now() - t0 < maxMs) await this.autotestSleep(500);
+      return h.gamePhase === 'playing';
+    };
+    const goToMenu = async (): Promise<boolean> => {
+      // Đang chơi → Esc mở pause → nút "Về Menu chính" → menu.
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape' }));
+      await this.autotestFrames(2);
+      (document.getElementById('pause-menu') as HTMLButtonElement | null)?.click();
+      await this.autotestFrames(2);
+      return h.gamePhase === 'menu';
+    };
+    await this.autotestFreshStart();
+    // 1) Màn tạo nhân vật thật: menu → Tạo mới → bấm swatch áo đỏ +
+    //    tóc nâu → Bắt đầu → rig đổi đúng màu (đọc từ vật liệu THREE thật).
+    if (!(await goToMenu())) return fail('Esc → pause-menu mà không về được menu chính');
+    (document.getElementById('menu-new') as HTMLButtonElement | null)?.click();
+    await this.autotestFrames(2);
+    if (document.getElementById('screen-create')?.style.display !== 'flex') return fail('bấm Tạo mới mà màn tạo nhân vật không mở');
+    const swatch = (field: string, idx: number): HTMLButtonElement | null =>
+      document.querySelectorAll(`#create-appearance [data-app-field="${field}"]`)[idx] as HTMLButtonElement | null;
+    swatch('shirt', 1)?.click(); // Đỏ (sau Xanh dương mặc định)
+    swatch('hair', 1)?.click(); // Nâu (sau Đen mặc định)
+    await this.autotestFrames(2);
+    if (h.selectedAppearance.shirt !== 0xa83232 || h.selectedAppearance.hair !== 0x6b4423) return fail(`bấm swatch mà lựa chọn lệch: ${JSON.stringify(h.selectedAppearance)}`);
+    if (document.querySelectorAll('#create-appearance .app-swatch.selected').length !== 4) return fail('mỗi hàng phải có đúng 1 swatch đang chọn');
+    (document.getElementById('create-start') as HTMLButtonElement | null)?.click();
+    // Ô 1 đã có save của lượt fresh-start → bấm Bắt đầu sẽ hỏi ghi
+    // đè (requestStartNewCharacter): bấm OK để bắt đầu mới thật.
+    await this.autotestFrames(2);
+    if (h.modalConfirm.style.display === 'flex') (document.getElementById('confirm-ok') as HTMLButtonElement).click();
+    if (!(await waitPlaying(180000))) return fail('bấm Bắt đầu mà không vào chơi được');
+    const c1 = colors();
+    if (c1.shirt !== 0xa83232 || c1.hair !== 0x6b4423) return fail(`vào chơi mà màu rig lệch: ${JSON.stringify(c1)}`);
+    if (c1.skin !== 0xf2cfa8 || c1.pants !== 0x3a3f4a) return fail(`màu không chọn phải giữ mặc định cũ: ${JSON.stringify(c1)}`);
+    // 2) Save/load giữ màu: lưu → đọc field `appearance` trong save
+    //    thô → đổi về mặc định → tải lại ô 1 bằng đúng đường menu →
+    //    màu đỏ/nâu trở lại (fragment restore + applyAppearance).
+    h.saveGame(true);
+    const sv = h.readSave();
+    const savedApp = sv?.appearance as Appearance | undefined;
+    if (!savedApp || savedApp.shirt !== 0xa83232 || savedApp.hair !== 0x6b4423) return fail(`save không giữ ngoại hình: ${JSON.stringify(savedApp)}`);
+    if (JSON.stringify(sanitizeAppearance(savedApp)) !== JSON.stringify(savedApp)) return fail('sanitizeAppearance(save.appearance) không round-trip được');
+    // Đổi ô hiện tại sang 2 TRƯỚC khi đổi màu: nút Về Menu lưu game
+    // khi thoát (saveGame vào ô hiện tại) + autosave 20s cũng lưu ô
+    // hiện tại — để ô 1 giữ nguyên màu đỏ/nâu thì lúc thoát ô hiện
+    // tại phải là ô khác; ô 2 dọn ở cuối test.
+    h.currentSaveSlot = 2;
+    h.setAppearance({ ...APPEARANCE_DEFAULTS });
+    if (colors().shirt !== 0x2f68a8) return fail('đổi về mặc định mà màu áo rig không về xanh dương');
+    if (!(await goToMenu())) return fail('sau khi lưu, Esc → pause-menu mà không về được menu');
+    (document.getElementById('menu-load') as HTMLButtonElement | null)?.click();
+    await this.autotestFrames(2);
+    (document.querySelector('#load-list [data-load="1"]') as HTMLButtonElement | null)?.click();
+    if (!(await waitPlaying(180000))) return fail('bấm Tải ô 1 mà không vào chơi được');
+    const c2 = colors();
+    if (c2.shirt !== 0xa83232 || c2.hair !== 0x6b4423) return fail(`tải save mà màu rig không về đỏ/nâu: ${JSON.stringify(c2)}`);
+    h.deleteSaveSlot(2);
+    // 3) Vũ khí đeo lưng: túi khởi đầu có katana, tay không → lưng
+    //    có katana (cả id lẫn mesh thật).
+    h.setEquippedId(null);
+    h.updatePlayerRig(0.016, false, false);
+    if (h.backWeaponId() !== 'katana') return fail(`tay không mà lưng không phải katana: ${h.backWeaponId()}`);
+    if (h.backWeaponMeshCount() === 0) return fail('lưng phải là katana mà không có mesh vũ khí');
+    // 4) Cầm katana → lưng trống; cầm súng → katana lại lên lưng.
+    h.setEquippedId('katana');
+    h.updatePlayerRig(0.016, false, false);
+    if (h.backWeaponId() !== null) return fail(`cầm katana mà lưng vẫn có: ${h.backWeaponId()}`);
+    if (h.backWeaponMeshCount() !== 0) return fail('cầm katana mà mesh lưng chưa biến mất');
+    h.setEquippedId('pistol_9mm');
+    h.updatePlayerRig(0.016, false, false);
+    if (h.backWeaponId() !== 'katana') return fail(`cầm súng mà lưng mất katana: ${h.backWeaponId()}`);
+    if (h.backWeaponMeshCount() === 0) return fail('cầm súng mà mesh katana sau lưng không có');
+    // 5) Bỏ katana khỏi túi → lưng trống; thêm gậy → đeo gậy; thêm
+    //    katana → ưu tiên katana.
+    h.setEquippedId(null);
+    if (!h.removeItem('katana')) return fail('không bỏ được katana khỏi túi');
+    h.updatePlayerRig(0.016, false, false);
+    if (h.backWeaponId() !== null) return fail(`túi hết cận chiến mà lưng vẫn có: ${h.backWeaponId()}`);
+    if (h.backWeaponMeshCount() !== 0) return fail('túi hết cận chiến mà mesh lưng chưa biến mất');
+    if (!h.addItem('bat', 1)) return fail('không thêm được gậy vào túi');
+    h.setEquippedId(null); // nhặt vũ khí tay không thì game tự cầm luôn — cất đi mới đeo lưng
+    if (h.backWeaponId() !== 'bat') return fail(`túi chỉ có gậy mà lưng không phải gậy: ${h.backWeaponId()}`);
+    if (!h.addItem('katana', 1)) return fail('không thêm lại được katana vào túi');
+    h.setEquippedId(null); // katana mới nhặt cũng tự cầm — cất đi để đeo lưng
+    if (h.backWeaponId() !== 'katana') return fail(`túi có cả gậy + katana mà lưng không ưu tiên katana: ${h.backWeaponId()}`);
+    // 6) Áo khoác mặc ngoài phủ đúng: mặc winter_jacket thì torso là
+    //    áo khoác, màu áo gốc dưới áo khoác vẫn đỏ (không bị đè).
+    if (!h.addItem('winter_jacket', 1)) return fail('không thêm được áo khoác vào túi');
+    h.toggleClothing('winter_jacket');
+    if (h.clothingWorn.torso?.id !== 'winter_jacket') return fail('mặc áo khoác mà torso lệch');
+    h.refreshPlayerClothing();
+    if (colors().shirt !== 0xa83232) return fail('mặc áo khoác mà màu áo gốc bị đổi');
+    // Trả về trạng thái kiểm mắt: cởi áo khoác (thấy rõ áo đỏ) +
+    // tay không (katana đeo lưng) rồi giữ 15s để chụp.
+    h.toggleClothing('winter_jacket');
+    h.setEquippedId(null);
+    h.updatePlayerRig(0.016, false, false);
+    if (h.backWeaponId() !== 'katana' || h.backWeaponMeshCount() === 0) return fail('trạng thái kiểm mắt: lưng phải có katana');
+    await this.autotestSleep(15000);
+    return atOk('màn tạo: swatch áo đỏ + tóc nâu → rig đỏ/nâu, da/quần giữ mặc định; save/load giữ màu; tay không lưng katana, cầm katana lưng trống, cầm súng katana lại lên lưng, hết cận chiến lưng trống, gậy → katana ưu tiên; áo khoác phủ đúng, màu áo gốc vẫn đỏ');
   }
 
   /** UI đợt 2 — đồng hồ HUD chuẩn Zomboid: thứ + ngày/tháng dương
@@ -5928,6 +6055,7 @@ export class Autotest3D {
     keybind: () => this.autotestKeybind(),
     hudlayout2: () => this.autotestHudlayout2(),
     lowhp: () => this.autotestLowhp(),
+    charlook: () => this.autotestCharlook(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);
