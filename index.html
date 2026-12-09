@@ -122,6 +122,59 @@
     .hint-line { font-size: 11px; color: #cbd6e2; padding: 4px 10px; }
     .hint-line kbd { background: rgba(255,255,255,0.15); border-radius: 3px; padding: 1px 4px; color: #f7d37a; font-family: ui-monospace, monospace; }
 
+    /* UI đợt 1 — HUD layout kiểu Zomboid: đồng hồ lên top-right (như B41/B42),
+       theme tối (panel đen mờ, viền xám mỏng, accent vàng nhạt muted), nút
+       bot nhỏ gọn. Chỉ override CSS HUD — không chạm logic JS, không đổi ID. */
+    .panel {
+      background: rgba(10, 10, 10, 0.62);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 4px;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+    }
+    .info-line { color: #cfd2c8; }
+    .info-line b { color: #d8b25c; }
+    #hud-tl { top: max(10px, env(safe-area-inset-top)); left: max(10px, env(safe-area-inset-left)); width: 288px; }
+    #hud-tr { top: max(10px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right)); width: 288px; display: flex; flex-direction: column; gap: 8px; }
+    .hud-clock-block { padding-bottom: 7px; border-bottom: 1px solid rgba(255, 255, 255, 0.1); }
+    .hud-clock-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+    #hud-clock { font-size: 14px; font-weight: 800; color: #e6c87a; letter-spacing: 0.2px; white-space: nowrap; }
+    .hud-weather-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-top: 3px; }
+    #hud-save { font-size: 11px; color: #9aa39a; white-space: nowrap; }
+    .hud-weather-line { flex: 1; min-width: 0; font-size: 12px; }
+    .hud-env-line { font-size: 11px; color: #a9b0a6; line-height: 1.5; }
+    .bar-row { margin-bottom: 4px; }
+    .bar-lbl { color: #cfd2c8; }
+    .bar-bg { background: rgba(255, 255, 255, 0.1); }
+    .tr-meta { border-top: 1px solid rgba(255, 255, 255, 0.1); color: #c4c8bc; }
+    .tr-meta b { color: #d8b25c; }
+    #hud-bot { bottom: max(10px, env(safe-area-inset-bottom)); }
+    .bot-btns { gap: 5px; padding: 5px 6px; flex-wrap: nowrap; justify-content: center; }
+    .hud-btn {
+      background: rgba(0, 0, 0, 0.55); border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 4px; padding: 5px 9px; font-size: 11.5px; min-height: 30px;
+      flex-shrink: 0; white-space: nowrap;
+    }
+    .hud-btn:hover, .hud-btn.active { background: rgba(201, 168, 106, 0.18); border-color: #c9a86a; color: #e6c87a; }
+    .hint-line { color: #9aa39a; white-space: nowrap; }
+    .hint-line kbd { color: #d8b25c; }
+    #hud-compass { cursor: pointer; }
+    @media (max-width: 900px) {
+      .bot-btns { flex-wrap: wrap; }
+      .hint-line { white-space: normal; }
+    }
+    @media (max-width: 640px) {
+      #hud-tl { width: min(200px, 47vw); }
+      #hud-tr { width: min(210px, 49vw); }
+      #hud-clock { font-size: 12.5px; white-space: normal; }
+      .info-line { font-size: 11px; }
+      .bar-lbl { width: 34px; }
+      .bar-val { width: 22px; }
+      .tr-meta { font-size: 10.5px; }
+      .bot-btns { display: grid; grid-template-columns: repeat(3, 1fr); }
+      .hud-btn { width: 100%; padding: 6px 8px; font-size: 11px; min-height: 34px; }
+      .hint-line { display: none; }
+    }
+
     /* Floating interaction prompt & toasts */
     #interact-prompt {
       position: fixed; bottom: 96px; left: 50%; transform: translateX(-50%);
@@ -408,10 +461,8 @@
   <div id="hud">
     <div id="hud-tl">
       <div class="panel">
-        <div class="info-line"><b id="hud-zone">Hồ Hoàng Cầu, Hà Nội 2026</b> · <span id="hud-clock">Ngày 1 | 09:00</span> · <span id="hud-save" title="Lần lưu gần nhất — tự lưu mỗi 20 giây, khi đổi quận và khi ẩn/đóng tab">💾 --:--</span></div>
+        <div class="info-line"><b id="hud-zone">Hồ Hoàng Cầu, Hà Nội 2026</b></div>
         <div class="info-line" id="hud-street">Đường: Phố Đặng Tiến Đông</div>
-        <div class="info-line" id="hud-weather">Thời tiết: Trời quang 27°C · Mùa Xuân</div>
-        <div class="info-line" id="hud-env">Ướt 0% · Thân nhiệt 37.0°C · Điện: CÓ · Nước: CÓ</div>
         <div class="info-line" id="hud-indoor" style="display:none;color:#7ef2a6;font-weight:700;"></div>
         <div class="info-line"><span id="hud-compass" title="Chưa có marker — mở map [M] rồi click để đặt">🧭 —</span></div>
       </div>
@@ -429,16 +480,21 @@
     </div>
 
     <div class="panel" id="hud-tr">
+      <div class="hud-clock-block">
+        <div class="hud-clock-row"><span id="hud-clock">Ngày 1 | 09:00</span></div>
+        <div class="hud-weather-row"><div class="info-line hud-weather-line" id="hud-weather">Thời tiết: Trời quang 27°C · Mùa Xuân</div><span id="hud-save" title="Lần lưu gần nhất — tự lưu mỗi 20 giây, khi đổi quận và khi ẩn/đóng tab">💾 --:--</span></div>
+      </div>
       <div class="bar-row"><span class="bar-lbl">Máu</span><div class="bar-bg"><div class="bar-fill" id="bar-hp" style="width:100%;background:#d64541"></div></div><span class="bar-val" id="val-hp">100</span></div>
       <div class="bar-row"><span class="bar-lbl">Đói</span><div class="bar-bg"><div class="bar-fill" id="bar-food" style="width:100%;background:#e67e22"></div></div><span class="bar-val" id="val-food">100</span></div>
       <div class="bar-row"><span class="bar-lbl">Khát</span><div class="bar-bg"><div class="bar-fill" id="bar-water" style="width:100%;background:#3498db"></div></div><span class="bar-val" id="val-water">100</span></div>
       <div class="bar-row"><span class="bar-lbl">Mệt</span><div class="bar-bg"><div class="bar-fill" id="bar-stam" style="width:100%;background:#e74c3c"></div></div><span class="bar-val" id="val-stam">100</span></div>
       <div class="tr-meta">
-        <div>Đang cầm: <b id="hud-weapon" style="color:#f7d37a;">Tay không</b></div>
+        <div>Đang cầm: <b id="hud-weapon" style="color:#d8b25c;">Tay không</b></div>
         <div>Túi: <span id="hud-weight">1.2/12.0 kg</span> · Huyết thanh: <span id="hud-serum">0/3</span></div>
         <div>Zombie còn: <span id="hud-z">180</span> · Đã hạ: <span id="hud-kills">0</span></div>
         <div style="font-size:10.5px;color:#8fa0b0;">FPS: <span id="st-fps">--</span> · DC: <span id="st-dc">--</span></div>
       </div>
+      <div class="info-line hud-env-line" id="hud-env">Ướt 0% · Thân nhiệt 37.0°C · Điện: CÓ · Nước: CÓ</div>
       <div id="moodles"></div>
     </div>
 

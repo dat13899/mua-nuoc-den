@@ -582,6 +582,17 @@ if (healthpanel3d.status !== 0) {
   failed = true;
   console.log(`!! check_healthpanel3d.mjs FAILED (exit ${healthpanel3d.status})`);
 }
+// UI đợt 1 — HUD layout kiểu Zomboid: đồng hồ lên top-right, top-left
+// chỉ giữ vị trí, theme tối (panel đen mờ, viền xám, accent vàng nhạt
+// muted), nút bot nhỏ gọn, mobile có media query + safe-area. Chỉ đổi
+// HTML structure/CSS trong index.html + 3d.html, không đổi logic JS.
+// Fail-on-old: FAILS on master 8758f67 (đồng hồ còn ở top-left).
+console.log('\n=== check_hudlayout3d.mjs ===');
+const hudlayout3d = spawnSync(process.execPath, ['scripts/check_hudlayout3d.mjs'], { stdio: 'inherit' });
+if (hudlayout3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_hudlayout3d.mjs FAILED (exit ${hudlayout3d.status})`);
+}
 // Chó thuần tha đồ (loop13-dogfetch): Shift+[E] sai chó đi lượm xác
 // chưa lục / thùng chưa mở trong 30m, lấy 1 món nhẹ vừa túi 4 kg,
 // mang về cho người chơi (vào túi nếu vừa, không thì ở lại túi
