@@ -49,3 +49,4 @@ export { registerHotbarSave } from '../src/renderer3d/hotbar3d';
 export { registerInvpolishSave } from '../src/renderer3d/invpolish3d';
 export { registerCraftfilterSave } from '../src/renderer3d/craftfilter3d';
 export { registerPlaytimeSave } from '../src/renderer3d/playtime3d';
+export { registerAppearanceSave } from '../src/renderer3d/charlook3d';

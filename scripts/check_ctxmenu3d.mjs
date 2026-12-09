@@ -169,7 +169,7 @@ check('autotest: ctxmenu kiểm menu world + hàng túi + Esc + kẹp viewport',
   autoSrc.includes("itemById('inspect')") && autoSrc.includes("itemById('act')") && autoSrc.includes("itemById('drop')")
   && autoSrc.includes("code: 'Escape'") && autoSrc.includes('menu tràn viewport'), '');
 check('wiring: check_all đăng ký check_ctxmenu3d.mjs', checkAll.includes('check_ctxmenu3d.mjs'), 'not registered');
-check('wiring: check_autotest3d pin 64 test (ctxmenu là test thứ 44)',
-  checkAutotest.includes('length === 64') && checkAutotest.includes("'ctxmenu'"), '');check('README: có mục menu chuột phải kiểu Zomboid',  readme.includes('Menu chuột phải kiểu Zomboid') && readme.includes('check_ctxmenu3d.mjs'), 'README not updated');
+check('wiring: check_autotest3d pin 65 test (ctxmenu là test thứ 44)',
+  checkAutotest.includes('length === 65') && checkAutotest.includes("'ctxmenu'"), '');check('README: có mục menu chuột phải kiểu Zomboid',  readme.includes('Menu chuột phải kiểu Zomboid') && readme.includes('check_ctxmenu3d.mjs'), 'README not updated');
 console.log(`\nctxmenu3d: ${total - fail}/${total} checks passed, ${fail} failed`);
 if (fail > 0) process.exit(1);
