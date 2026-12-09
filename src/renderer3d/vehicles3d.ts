@@ -462,7 +462,9 @@ export function trunkRemove(items: TrunkItem[], id: string, qty: number): boolea
   return true;
 }
 
-const CAR_COLORS = [0x3b6ea5, 0xc0392b, 0x2c3e50, 0xd4ac0d, 0x2e7d52, 0xe8ecee];
+/** Bảng màu ô tô lái được — xe đỗ (streetprops3d.ts, PARKED_CAR_COLORS)
+ *  phải dùng Y HỆT bảng này (check_streetprops3d so sánh trực tiếp). */
+export const CAR_COLORS = [0x3b6ea5, 0xc0392b, 0x2c3e50, 0xd4ac0d, 0x2e7d52, 0xe8ecee];
 const BIKE_COLORS = [0xb03a2e, 0x1f618d, 0x273746, 0x1e8449, 0xd68910];
 const BICYCLE_COLORS = [0x1e8449, 0xc0392b, 0x1f618d, 0xd4ac0d, 0x7d3c98];
 

@@ -164,8 +164,8 @@ check('autotest: petchips kiểm ẩn khi chưa thuần + thuần chó + ngưỡ
   && autoSrc.slice(autoSrc.indexOf('async autotestPetchips')).includes('pet-crit')
   && autoSrc.slice(autoSrc.indexOf('async autotestPetchips')).includes("modalDog.style.display !== 'flex'")
   && autoSrc.slice(autoSrc.indexOf('async autotestPetchips')).includes('.click()'), '');
-check('wiring: check_autotest3d pin 92 test (petchips là test thứ 66)',
-  checkAutotest.includes('length === 92') && checkAutotest.includes("'petchips'"), '');
+check('wiring: check_autotest3d pin 93 test (petchips là test thứ 66)',
+  checkAutotest.includes('length === 93') && checkAutotest.includes("'petchips'"), '');
 check('wiring: check_all đăng ký check_petchips3d.mjs', checkAll.includes('check_petchips3d.mjs'), 'not registered');
 check('README: có mục chip thú đồng hành', readme.includes('Chip thú đồng hành') && readme.includes('check_petchips3d.mjs'), 'README not updated');
 

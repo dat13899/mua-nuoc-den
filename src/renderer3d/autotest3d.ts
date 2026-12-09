@@ -33,6 +33,7 @@ import { closestBoundaryPoint, houseHasAlarm, ringingAlarmForHouse } from './pil
 import type { SupplyDropCrate } from './supplydrop3d';
 import type { City3DBuildResult } from './cityMesh';
 import { buildingColors3D, CURB_H, hash01, LIT_COLORS_3D, LIT_WINDOW_VERTS, PHOENIX_RED, planCityDetails, planPuddles, planStreetDetails, ROAD_DROP, updatePuddleWetness } from './cityMesh';
+import { PARKED_CAR_OFFSET } from './streetprops3d';
 import type { Campfire3D } from './cooking3d';
 import type { InvStack } from './inventory3d';
 import type { InteractCtx } from './interact3d';
@@ -170,6 +171,7 @@ export const AUTOTEST_NAMES = [
   'panic',
   'reload',
  'nightwindows',
+  'streetprops',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -6986,6 +6988,83 @@ export class Autotest3D {
    *  hiện ở debug mode. Đo rect DOM thật theo viewport đang chạy
    *  (desktop 960×600 / mobile portrait 390×844 hasTouch / landscape
    *  844×390) — bước mobile chỉ chạy khi #mobile-touch đang hiện. */
+  // Đợt 15 streetprops: cây vỉa hè + xe đỗ + thùng rác đường phố —
+  // đọc số thật từ plan + mesh trong scene (không assert bằng mắt).
+  // Chạy ở Hồ Hoàng Cầu (fresh start).
+  async autotestStreetprops(): Promise<AutotestOutcome> {
+    const map = this.sim.currentMap;
+    if (!map) return atFail('không có map đang load');
+    if (!this.h.cityResult) return atFail('không có cityResult (chưa buildCity3D)');
+    await this.autotestFrames(3);
+    const street = planStreetDetails(map);
+    const city = planCityDetails(map);
+    // 1) Số lượng: cây vỉa hè + xe đỗ đều chạm cap trên dữ liệu hiện tại.
+    if (street.streetTrees.length < 500) return atFail(`chỉ có ${street.streetTrees.length} cây vỉa hè (< 500)`);
+    if (street.parkedCars.length < 200) return atFail(`chỉ có ${street.parkedCars.length} xe đỗ (< 200)`);
+    const bins = street.props.filter((p) => p.kind === 'bin').length;
+    if (bins < 100) return atFail(`chỉ có ${bins} thùng rác (< 100)`);
+    // 2) Deterministic: plan 2 lần y hệt.
+    const street2 = planStreetDetails(map);
+    if (JSON.stringify(street.streetTrees) !== JSON.stringify(street2.streetTrees)) return atFail('cây vỉa hè không deterministic (plan 2 lần khác nhau)');
+    if (JSON.stringify(street.parkedCars) !== JSON.stringify(street2.parkedCars)) return atFail('xe đỗ không deterministic (plan 2 lần khác nhau)');
+    // 3) Cây không trong nhà/nước (dùng spatial index của game),
+    // xe đỗ sát lề đúng halfW - 1.15m.
+    for (const t of street.streetTrees) {
+      if (this.h.nearbyBuildingIds(t.x, t.z, 1.5).length > 0) return atFail(`cây vỉa hè (${t.x.toFixed(1)}, ${t.z.toFixed(1)}) cách tường < 1.5m`);
+      if (insideAnyWater(map, t.x, t.z)) return atFail(`cây vỉa hè (${t.x.toFixed(1)}, ${t.z.toFixed(1)}) nằm trong nước`);
+    }
+    for (const c of street.parkedCars) {
+      if (Math.abs(Math.abs(c.lat) - (c.halfW - PARKED_CAR_OFFSET)) > 0.01) return atFail(`xe đỗ (${c.x.toFixed(1)}, ${c.z.toFixed(1)}) không sát lề (lat=${c.lat}, halfW=${c.halfW})`);
+      if (c.halfW < 3) return atFail(`xe đỗ trên đường hẹp halfW=${c.halfW}`);
+    }
+    // 4) Trong scene: cây vỉa hè đã gộp vào 2 InstancedMesh cây,
+    // xe đỗ đã vẽ vào mesh batched b2-streetprops, +0 draw call.
+    const kept = this.h.cityResult.trees.filter((t) => t.source === 'street').length;
+    if (kept < 500) return atFail(`buildCity3D chỉ giữ ${kept} cây vỉa hè (< 500)`);
+    let streetMesh: THREE.Mesh | null = null;
+    let treeMeshCount = 0;
+    this.h.cityResult.group.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      if (mesh.name === 'b2-streetprops') streetMesh = mesh;
+      const im = o as unknown as THREE.InstancedMesh;
+      if (im.isInstancedMesh && im.count === this.h.cityResult!.trees.length) treeMeshCount++;
+    });
+    if (!streetMesh) return atFail('không tìm thấy mesh đồ đường phố (b2-streetprops) trong scene');
+    // TS không thấy phép gán trong closure traverse nên phải giữ lại
+    // vào biến cục bộ (như autotestStreets).
+    const sm: THREE.Mesh = streetMesh;
+    const streetVerts = (sm.geometry.getAttribute('position') as THREE.BufferAttribute).count;
+    if (streetVerts <= 0) return atFail('mesh đồ đường phố rỗng (thiếu xe đỗ / lan can / đèn)');
+    if (treeMeshCount !== 2) return atFail(`phải có đúng 2 InstancedMesh cây (got ${treeMeshCount})`);
+    if (this.h.cityResult.stats.drawCallsEst > 21) return atFail(`drawCallsEst ${this.h.cityResult.stats.drawCallsEst} > 21`);
+    // Showcase kiểm mắt: dịch tới sau 1 xe đỗ trên đường chính,
+    // quay mặt dọc phố để thấy cây + xe đỗ 2 phía, giữ khung 60s
+    // (ban ngày, god mode + freezeZombies của fresh start).
+    // Chọn xe KHÔNG có cây trong 8m (tán cây che mất xe — xe đầu
+    // tiên trong plan có cây chỉ cách 3m nên showcase cũ không thấy
+    // xe), ưu tiên xe có cây ở 10–20m để khung có cả cây lẫn xe.
+    const car = street.parkedCars.find((c) =>
+      street.streetTrees.every((t) => Math.hypot(t.x - c.x, t.z - c.z) >= 8) &&
+      street.streetTrees.some((t) => { const d = Math.hypot(t.x - c.x, t.z - c.z); return d >= 10 && d <= 20; }),
+    ) ?? street.parkedCars[0];
+    const spot = this.h.debug.debugFindWalkable(map, car.x - car.ux * 6, car.z - car.uz * 6) ?? { x: car.x - car.ux * 6, z: car.z - car.uz * 6 };
+    this.sim.player.x = spot.x; this.sim.player.z = spot.z;
+    await this.autotestFrames(3);
+    this.sim.player.yaw = Math.atan2(car.ux, car.uz);
+    this.h.playerGroup.rotation.y = this.sim.player.yaw;
+    // Camera follow KHÔNG theo player.yaw (theta chỉ đổi bằng chuột/
+    // phím Q) nên phải xoay camera trực tiếp: camera đứng sau người
+    // chơi, nhìn dọc hướng đầu xe — theta = atan2(-ux, -uz). Không
+    // làm thế thì showcase quay mặt vào tường nhà (eye-check lần 3).
+    this.h.cam.theta = Math.atan2(-car.ux, -car.uz);
+    this.h.cam.dist = 55;
+    document.body.dataset.showcase = 'streetprops';
+    await this.autotestSleep(60000);
+    delete document.body.dataset.showcase;
+    return atOk(`cây vỉa hè ${street.streetTrees.length} (gộp giữ ${kept}/${city.trees.length} cây cũ), xe đỗ ${street.parkedCars.length}, thùng ${bins}, deterministic 2 lần, cây cách tường >= 1.5m, xe sát lề halfW-1.15m, drawCalls ${this.h.cityResult.stats.drawCallsEst}`);
+  }
+
   async autotestHudlayout2(): Promise<AutotestOutcome> {
     const h = this.h;
     const fail = (msg: string): AutotestOutcome => { if (h.drivingVehicle) h.toggleVehicle(); return atFail(msg); };
@@ -9048,6 +9127,7 @@ export class Autotest3D {
     panic: () => this.autotestPanic(),
     reload: () => this.autotestReload(),
    nightwindows: () => this.autotestNightwindows(),
+    streetprops: () => this.autotestStreetprops(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);
