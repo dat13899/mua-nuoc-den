@@ -136,7 +136,7 @@ check('main3d: nút Chơi lại ngay gọi startNewCharacterRun (chết + thắn
 check('main3d: màn Load hiện thời gian chơi mỗi ô, thiếu field -> "—"',
   main3d.includes('Thời gian chơi: ${meta.playtimeSec !== undefined ? formatPlaytimeVi(meta.playtimeSec) : \'—\'}'), '');
 check('check_save3d: EXPECTED_IDS/KEYS có playtime/playtimeSec cuối danh sách',
-  checkSave.includes("'invpolish', 'playtime'") && checkSave.includes("'favorites', 'playtimeSec'"), '');
+  checkSave.includes("'invpolish', 'craftfilter', 'playtime'") && checkSave.includes("'favorites', 'favRecipes', 'playtimeSec'"), '');
 
 // --- 6. HTML: 2 nút replay + CSS + byte-identical --------------------------
 check('index.html: nút "🔄 Chơi lại ngay" ở màn chết (#btn-replay)',
