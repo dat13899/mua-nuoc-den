@@ -34,9 +34,8 @@ if (typeof m.minutesToNextBroadcastSlot !== 'function' || typeof m.parseAutotest
 const { AUTOTEST_NAMES, BROADCAST_SLOTS, formatAutotestLine, minutesToNextBroadcastSlot, parseAutotestParam } = m;
 
 // --- 1) danh sách test ------------------------------------------------------
-assert(AUTOTEST_NAMES.length === 59, `AUTOTEST_NAMES must list 59 tests (got ${AUTOTEST_NAMES.length})`);
-for (const n of ['radio', 'e-priority', 'forage', 'bicycle', 'barter', 'lootrespawn', 'trader', 'supplydrop', 'newgame', 'door', 'dog', 'cat', 'autosave', 'city', 'streets', 'lights', 'stealth', 'multifloor', 'clothing', 'pillar2', 'power', 'zombiepop', 'sheetrope', 'fuel', 'fire', 'skillbooks', 'market', 'boilwater', 'blackmarket', 'preserve', 'carparts', 'chicken', 'herbal', 'mapmark', 'carsleep', 'traps2', 'healthpanel', 'healthinteract', 'inventory2pane', 'moodles', 'mapcenter', 'hudclock', 'inv2cleanup', 'maplegend', 'ctxmenu', 'itemtip', 'questlog', 'settings', 'craftsearch', 'panels', 'hotbar', 'invpolish', 'timespeed', 'saveload', 'mobilerun', 'cardash', 'itemcompare', 'containercap', 'keybind']) {  assert(AUTOTEST_NAMES.includes(n), `AUTOTEST_NAMES must include '${n}'`);}assert(new Set(AUTOTEST_NAMES).size === AUTOTEST_NAMES.length, 'AUTOTEST_NAMES must not contain duplicates');assert(JSON.stringify([...BROADCAST_SLOTS]) === JSON.stringify([0, 6, 12, 18]), 'BROADCAST_SLOTS must be [0, 6, 12, 18] (khớp RADIO3D)');
-
+assert(AUTOTEST_NAMES.length === 60, `AUTOTEST_NAMES must list 60 tests (got ${AUTOTEST_NAMES.length})`);
+for (const n of ['radio', 'e-priority', 'forage', 'bicycle', 'barter', 'lootrespawn', 'trader', 'supplydrop', 'newgame', 'door', 'dog', 'cat', 'autosave', 'city', 'streets', 'lights', 'stealth', 'multifloor', 'clothing', 'pillar2', 'power', 'zombiepop', 'sheetrope', 'fuel', 'fire', 'skillbooks', 'market', 'boilwater', 'blackmarket', 'preserve', 'carparts', 'chicken', 'herbal', 'mapmark', 'carsleep', 'traps2', 'healthpanel', 'healthinteract', 'inventory2pane', 'moodles', 'mapcenter', 'hudclock', 'inv2cleanup', 'maplegend', 'ctxmenu', 'itemtip', 'questlog', 'settings', 'craftsearch', 'panels', 'hotbar', 'invpolish', 'timespeed', 'saveload', 'mobilerun', 'cardash', 'itemcompare', 'containercap', 'keybind', 'hudlayout2']) {  assert(AUTOTEST_NAMES.includes(n), `AUTOTEST_NAMES must include '${n}'`);}assert(new Set(AUTOTEST_NAMES).size === AUTOTEST_NAMES.length, 'AUTOTEST_NAMES must not contain duplicates');assert(JSON.stringify([...BROADCAST_SLOTS]) === JSON.stringify([0, 6, 12, 18]), 'BROADCAST_SLOTS must be [0, 6, 12, 18] (khớp RADIO3D)');
 // --- 2) minutesToNextBroadcastSlot ------------------------------------------
 assert(minutesToNextBroadcastSlot(9 * 60) === 180, '09:00 -> next slot 12:00 is 180 min');
 assert(minutesToNextBroadcastSlot(0) === 360, '00:00 on the slot -> next slot 06:00 is 360 min (not 0)');
@@ -52,12 +51,11 @@ assert(minutesToNextBroadcastSlot(8 * 60 + 30.7) === 210, 'fractional minutes mu
 
 // --- 3) parseAutotestParam ---------------------------------------------------
 assert(parseAutotestParam('?debug=1') === null, 'no autotest param -> null (do not run)');
-assert(parseAutotestParam('?debug=1&autotest=all') !== null && parseAutotestParam('?debug=1&autotest=all').length === 59, "'all' -> all 59 tests");assert(JSON.stringify(parseAutotestParam('?debug=1&autotest=all')) === JSON.stringify([...AUTOTEST_NAMES]), "'all' must return AUTOTEST_NAMES in order");assert(JSON.stringify(parseAutotestParam('?autotest=radio')) === JSON.stringify(['radio']), 'single name -> [name]');
+assert(parseAutotestParam('?debug=1&autotest=all') !== null && parseAutotestParam('?debug=1&autotest=all').length === 60, "'all' -> all 60 tests");assert(JSON.stringify(parseAutotestParam('?debug=1&autotest=all')) === JSON.stringify([...AUTOTEST_NAMES]), "'all' must return AUTOTEST_NAMES in order");assert(JSON.stringify(parseAutotestParam('?autotest=radio')) === JSON.stringify(['radio']), 'single name -> [name]');
 assert(JSON.stringify(parseAutotestParam('?autotest=radio,door')) === JSON.stringify(['radio', 'door']), 'comma list -> names in order');
 assert(JSON.stringify(parseAutotestParam('?autotest= radio , door ')) === JSON.stringify(['radio', 'door']), 'names must be trimmed');
 assert(JSON.stringify(parseAutotestParam('?autotest=nope')) === JSON.stringify(['nope']), 'unknown name must be kept (harness reports FAIL for it)');
-assert(parseAutotestParam('?autotest=') !== null && parseAutotestParam('?autotest=').length === 59, 'empty autotest value -> all tests');// --- 4) formatAutotestLine ---------------------------------------------------assert(formatAutotestLine('radio', true) === 'AUTOTEST radio: PASS', 'PASS line must be exactly "AUTOTEST <name>: PASS"');assert(formatAutotestLine('door', false, 'máu 100 → 90') === 'AUTOTEST door: FAIL — máu 100 → 90', 'FAIL line must carry the reason after an em dash');
-assert(formatAutotestLine('door', false) === 'AUTOTEST door: FAIL — không rõ lý do', 'FAIL without a reason must say so instead of an empty line');
+assert(parseAutotestParam('?autotest=') !== null && parseAutotestParam('?autotest=').length === 60, 'empty autotest value -> all tests');// --- 4) formatAutotestLine ---------------------------------------------------assert(formatAutotestLine('radio', true) === 'AUTOTEST radio: PASS', 'PASS line must be exactly "AUTOTEST <name>: PASS"');assert(formatAutotestLine('door', false, 'máu 100 → 90') === 'AUTOTEST door: FAIL — máu 100 → 90', 'FAIL line must carry the reason after an em dash');assert(formatAutotestLine('door', false) === 'AUTOTEST door: FAIL — không rõ lý do', 'FAIL without a reason must say so instead of an empty line');
 
 // --- 5) wiring tĩnh trên main3d.ts ------------------------------------------
 const main = readFileSync('src/renderer3d/main3d.ts', 'utf8');
@@ -133,14 +131,14 @@ assert(dbg.includes('minutesToNextBroadcastSlot(this.h.state.gameMinutes)'), 'ne
 // loại khi rebase vì nó không sửa được gốc rễ (tốc độ tức thời vẫn về
 // 0 khi nhả W).
 {
-  // (indexOf('🚲') đầu file trúng modal xe, không phải badge HUD — neo
-  // vào đúng dòng desc xe bằng bicycleDisplayKmh; UI đợt 1 đổi badge
-  // xe thành ô moodle icon-only, tốc độ nằm trong tooltip desc.)
-  const badgeIdx = main.indexOf('bicycleDisplayKmh()} km/h');
-  assert(badgeIdx > 0, 'bicycle HUD badge must exist in main3d.ts');
-  const badgeSlice = main.slice(badgeIdx, badgeIdx + 200);
-  assert(badgeSlice.includes('bicycleDisplayKmh()'), 'bicycle badge must use the measured speed (bicycleDisplayKmh), not instantaneous speed');
-  assert(!badgeSlice.includes('drivingVehicle.speed'), 'bicycle badge must NOT read instantaneous speed anymore');
+  // UI đợt 7: moodle xe đã bỏ hẳn (trùng car-dash) — tốc độ xe đạp giờ
+  // hiện ở #car-dash-kmh qua renderCarDash, vẫn dùng tốc độ đo
+  // (bicycleDisplayKmh theo thời gian SIM), không phải tốc độ tức thời.
+  const dashIdx = main.indexOf('function renderCarDash(');
+  assert(dashIdx > 0, 'car-dash renderer must exist in main3d.ts');
+  const dashSlice = main.slice(dashIdx, dashIdx + 1200);
+  assert(dashSlice.includes('bicycleDisplayKmh(dtSim)'), 'car-dash must use the measured speed (bicycleDisplayKmh), not instantaneous speed');
+  assert(dashSlice.includes('carDashKmhEl.textContent'), 'car-dash must write the measured speed into #car-dash-kmh');
 }
 assert(at.includes('bicycleMeasuredKmh(1, 1)'), 'bicycle autotest must prove a 1 m/s roll over 1s measures non-zero (1 x 1.2 = 1.2 -> 1 km/h)');
 // loop8-autotestfix: đồng hồ làm tròn số nguyên km/h theo thiết kế nên

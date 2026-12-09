@@ -661,6 +661,7 @@ const hudCompass = document.getElementById('hud-compass')!;
 const hudWeight = document.getElementById('hud-weight')!;
 const hudSerum = document.getElementById('hud-serum')!;
 const hudZ = document.getElementById('hud-z')!;
+const hudZRow = document.getElementById('hud-z-row')!;
 const hudKills = document.getElementById('hud-kills')!;
 const stFps = document.getElementById('st-fps')!;
 const stDc = document.getElementById('st-dc')!;
@@ -10098,7 +10099,11 @@ function syncHud(): void {
   hudWeapon.textContent = (wDef ? `${wDef.name}${ammoTxt}` : 'Tay không') + (sneaking ? ' · 🤫 Lén lút' : '');
   hudWeight.textContent = `${totalWeight().toFixed(1)}/${state.maxWeight.toFixed(1)} kg`;
   hudSerum.textContent = `${deep.serum}/3`;
-  hudZ.textContent = String(zombies.filter((z) => z.alive).length);
+  // UI đợt 7 — HUD layout 2: số zombie còn lại là thông tin meta kiểu
+  // cheat — Zomboid không bao giờ cho biết. Chỉ hiện ở debug mode
+  // (?debug=1), chơi thường thì ẩn cả cụm "Zombie còn:".
+  hudZRow.style.display = DEBUG_MODE ? '' : 'none';
+  if (DEBUG_MODE) hudZ.textContent = String(zombies.filter((z) => z.alive).length);
   hudKills.textContent = String(state.kills);
   // loop2-radio: nút 📻 phản ánh trạng thái radio (bật / hết pin / chưa có).
   const radioBtn = document.getElementById('btn-radio')!;
@@ -10187,17 +10192,16 @@ function syncHud(): void {
     const tsev = thirstSev(state.water);
     if (tsev) pushMoodle(tsev, 'thirst', '💧', tsev === 'bad' ? 'Khát nặng' : 'Khát', tsev === 'bad' ? `Khát nặng (${Math.round(state.water)}) — uống ngay!` : `Khát (${Math.round(state.water)}) — uống nước đi`);
   }
+  // UI đợt 7 — HUD layout 2: 3 moodle xe (vehicle / vehicle-damaged /
+  // vehicle-engineoff) đã bỏ hẳn — nội dung trùng 100% car-dash (tên xe
+  // + km/h + xăng + thân/máy/lốp/ắc-quy + cảnh báo chết máy/hết xăng),
+  // mà car-dash hiện đúng lúc đang lái nên moodle xe chỉ chiếm 1–3 ô
+  // moodle vô ích. Giữ lại logic reset mẫu đo tốc độ xe đạp.
   if (drivingVehicle) {
-    const vehDesc = drivingVehicle.kind === 'bicycle'
-      ? `${drivingVehicle.name} · ${bicycleDisplayKmh()} km/h · Khung ${Math.round(drivingVehicle.body)} · Lốp ${Math.round(drivingVehicle.tires)}`
-      : `${drivingVehicle.name} (Xăng ${Math.round(drivingVehicle.fuel)}% · Thân ${Math.round(drivingVehicle.body)} · Máy ${Math.round(drivingVehicle.engine)} · Ắc-quy ${Math.round(drivingVehicle.battery)} · Lốp ${Math.round(drivingVehicle.tires)})`;
-    pushMoodle('good', 'vehicle', drivingVehicle.kind === 'bicycle' ? '🚲' : '🏍️', drivingVehicle.name, vehDesc);
     // loop6-bicycle-speedo: mẫu đo tốc độ chỉ có nghĩa khi đang lái xe
     // đạp — lái xe máy/ô tô hoặc xuống xe thì reset.
     if (drivingVehicle.kind !== 'bicycle') bikeSpeedSample = null;
   } else bikeSpeedSample = null;
-  if (drivingVehicle && isHeavilyDamaged(drivingVehicle)) pushMoodle('warn', 'vehicle-damaged', drivingVehicle.kind === 'bicycle' ? '🚲' : '💨', 'Xe hỏng nặng', drivingVehicle.kind === 'bicycle' ? 'Khung cong vênh — tốc độ giảm!' : 'Xe hỏng nặng — bốc khói!');
-  if (drivingVehicle && drivingVehicle.engineOff) pushMoodle('warn', 'vehicle-engineoff', '💥', 'Chết máy', 'Bấm [W] nổ lại');
   // loop1-farming: ripe plots / thirsty crops / active cast.
   const herePlots = farmPlots.filter((p) => (p.zone ?? state.zoneSlug) === state.zoneSlug);
   if (herePlots.some(isMature3D)) pushMoodle('good', 'crops-ripe', '🌱', 'Rau đã chín', 'Thu hoạch [E]');

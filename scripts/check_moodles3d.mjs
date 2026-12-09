@@ -86,9 +86,11 @@ check('cell: critical thêm class moodle-critical',
 check('moodleTipText: tên + mô tả + [mức độ]',
   m.moodleTipText({ id: 'x', icon: '💧', name: 'Khát', desc: 'Uống nước đi', sev: 'warn' }) === 'Khát: Uống nước đi [Cảnh báo]', '');
 
-// --- 3. Đủ 25 id, main3d dùng đủ, không còn span chữ dài ------------------
-check('MOODLE_IDS: 25 id duy nhất',
-  m.MOODLE_IDS.length === 25 && new Set(m.MOODLE_IDS).size === 25, String(m.MOODLE_IDS.length));
+// --- 3. Đủ 22 id, main3d dùng đủ, không còn span chữ dài ------------------
+// UI đợt 7: 3 moodle xe (vehicle / vehicle-damaged / vehicle-engineoff)
+// đã bỏ hẳn vì trùng 100% car-dash — còn 22 id.
+check('MOODLE_IDS: 22 id duy nhất',
+  m.MOODLE_IDS.length === 22 && new Set(m.MOODLE_IDS).size === 22, String(m.MOODLE_IDS.length));
 for (const id of m.MOODLE_IDS) {
   check(`main3d: dùng moodle id '${id}'`, main3d.includes(`'${id}',`), 'missing');
 }
@@ -137,10 +139,10 @@ check('index.html và 3d.html vẫn giống hệt nhau', indexHtml === html3d, '
 check('autotest: có test moodles (NAMES + dispatch + method)',
   autoSrc.includes("'moodles'") && autoSrc.includes('moodles: () => this.autotestMoodles()')
   && autoSrc.includes('async autotestMoodles()'), '');
-check('autotest: bicycle đọc tốc độ từ tooltip ô vehicle (không còn textContent)',
-  autoSrc.includes("querySelector('[data-moodle=\"vehicle\"]')") && autoSrc.includes("getAttribute('title')"), '');
+check('autotest: bicycle đọc tốc độ từ car-dash (moodle xe đã bỏ, đợt 7)',
+  autoSrc.slice(autoSrc.indexOf('async autotestBicycle'), autoSrc.indexOf('async autotestBarter')).includes("getElementById('car-dash-kmh')"), '');
 check('wiring: check_all đăng ký check_moodles3d.mjs', checkAll.includes('check_moodles3d.mjs'), 'not registered');
-check('wiring: check_autotest3d pin 59 test (moodles là test thứ 39)',
-  checkAutotest.includes('length === 59') && checkAutotest.includes("'moodles'"), '');check('README: có mục moodles kiểu Zomboid',  readme.includes('Moodles kiểu Zomboid') && readme.includes('check_moodles3d.mjs'), 'README not updated');
+check('wiring: check_autotest3d pin 60 test (moodles là test thứ 39)',
+  checkAutotest.includes('length === 60') && checkAutotest.includes("'moodles'"), '');check('README: có mục moodles kiểu Zomboid',  readme.includes('Moodles kiểu Zomboid') && readme.includes('check_moodles3d.mjs'), 'README not updated');
 console.log(`\nmoodles3d: ${total - fail}/${total} checks passed, ${fail} failed`);
 if (fail > 0) process.exit(1);

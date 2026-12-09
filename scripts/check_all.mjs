@@ -823,8 +823,20 @@ console.log('\n=== check_keybind3d.mjs ===');
 const keybind3d = spawnSync(process.execPath, ['scripts/check_keybind3d.mjs'], { stdio: 'inherit' });
 if (keybind3d.status !== 0) {
   failed = true;
-  console.log(`!! check_keybind3d.mjs FAILED (exit ${keybind3d.status})`);}
-// Moodles kiểu Zomboid (UI đợt 1): ô vuông icon-only 32px, màu theo
+  console.log(`!! check_keybind3d.mjs FAILED (exit ${keybind3d.status})`);
+}
+// UI đợt 7 — HUD layout 2 kiểu Zomboid: prompt [E] dời lên trên #hud-bot
+// (desktop 152px / mobile 240px / màn ngắn 166px) thay vì 96px che
+// hotbar/nút; màn ngắn gọn #hud-tr (max-height + cuộn, ẩn tr-meta/env,
+// moodle 1 hàng) + đáy cảm ứng 148px; mobile nút 48px để cụm không đè
+// moodle; 3 moodle xe bỏ hẳn (trùng car-dash); số zombie chỉ hiện debug.
+// Fail-on-old: FAILS on master 08632ac (no hudlayout2, prompt còn 96px).
+console.log('\n=== check_hudlayout23d.mjs ===');
+const hudlayout23d = spawnSync(process.execPath, ['scripts/check_hudlayout23d.mjs'], { stdio: 'inherit' });
+if (hudlayout23d.status !== 0) {
+  failed = true;
+  console.log(`!! check_hudlayout23d.mjs FAILED (exit ${hudlayout23d.status})`);
+}// Moodles kiểu Zomboid (UI đợt 1): ô vuông icon-only 32px, màu theo
 // mức độ (xanh lá tốt / xanh dương thông tin / vàng cảnh báo / đỏ
 // nguy hiểm), ô nặng xếp trước, tooltip title (hover) + #moodle-tip
 // (tap mobile). Chỉ đổi hiển thị, trigger giữ nguyên.

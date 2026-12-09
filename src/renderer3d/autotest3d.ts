@@ -127,6 +127,7 @@ export const AUTOTEST_NAMES = [
   'itemcompare',
   'containercap',
   'keybind',
+  'hudlayout2',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -800,13 +801,14 @@ export class Autotest3D {
       if (!this.h.drivingVehicle || this.h.drivingVehicle.kind !== 'bicycle') continue;
       this.h.keys.add('KeyW');
       await this.autotestSleep(1200);
+      // UI đợt 7 — HUD layout 2: moodle xe đã bỏ hẳn (trùng car-dash) —
+      // tốc độ xe đạp đọc từ #car-dash-kmh trong lúc còn giữ W (nhả W
+      // xong đồng hồ về 0 ngay dù xe vẫn lăn, như bug đã biết ở đợt 6).
+      const dashKmh = Number(document.getElementById('car-dash-kmh')?.textContent ?? '0');
       this.h.keys.delete('KeyW');
       await this.autotestFrames(2);
       lastSpeed = Math.abs(this.h.drivingVehicle.speed);
-      // UI đợt 1 — moodles kiểu Zomboid: xe đang lái chỉ còn icon,
-      // tốc độ nằm trong tooltip (title) của ô vehicle.
-      const badge = this.h.moodlesEl.querySelector('[data-moodle="vehicle"]')?.getAttribute('title') ?? '';
-      if (lastSpeed > 0.5 && /km\/h/.test(badge)) {
+      if (lastSpeed > 0.5 && dashKmh > 0) {
         // Bug đã biết (đợt 6): đồng hồ đọc tốc độ tức thời nên về 0 ngay
         // khi nhả W dù xe vẫn lăn (input tap của browser luôn đọc 0).
         // Fix đo quãng đường/thời gian thực: lăn 1 m/s trong 1s phải đo
@@ -819,7 +821,7 @@ export class Autotest3D {
         this.h.toggleVehicle();
         if (!(slowKmh > 0)) return atFail('lăn 1 m/s trong 1s mà đồng hồ đo được 0 km/h (đọc tốc độ tức thời)');
         if (bicycleMeasuredKmh(0.3, 1) !== 0) return atFail('lăn 0,3 m/s (= 0,36 km/h) mà đồng hồ không làm tròn về 0 như thiết kế');
-        return atOk(`đạp 1,2s tốc ${lastSpeed.toFixed(1)} m/s; lăn 1 m/s đo được ${slowKmh.toFixed(1)} km/h (0,3 m/s làm tròn 0 đúng thiết kế)`);
+        return atOk(`đạp 1,2s tốc ${lastSpeed.toFixed(1)} m/s, car-dash ${dashKmh} km/h; lăn 1 m/s đo được ${slowKmh.toFixed(1)} km/h (0,3 m/s làm tròn 0 đúng thiết kế)`);
       }
       this.h.toggleVehicle();
     }
@@ -4161,6 +4163,112 @@ export class Autotest3D {
       } catch { /* đã dọn được tới đâu hay tới đó */ }
       h.closeAllModals();
     }  }
+
+  /** UI đợt 7 — HUD layout 2: prompt [E] không đè nút, màn ngắn/xoay
+   *  ngang không tràn, cụm nút mobile không đè moodle, car-dash không
+   *  làm #hud-tr tràn, moodle xe đã bỏ (trùng car-dash), số zombie chỉ
+   *  hiện ở debug mode. Đo rect DOM thật theo viewport đang chạy
+   *  (desktop 960×600 / mobile portrait 390×844 hasTouch / landscape
+   *  844×390) — bước mobile chỉ chạy khi #mobile-touch đang hiện. */
+  async autotestHudlayout2(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const fail = (msg: string): AutotestOutcome => { if (h.drivingVehicle) h.toggleVehicle(); return atFail(msg); };
+    const el = (id: string): HTMLElement => document.getElementById(id) as HTMLElement;
+    const rect = (id: string): DOMRect => el(id).getBoundingClientRect();
+    const overlaps = (a: DOMRect, b: DOMRect): boolean => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const isMobile = vw <= 640;
+    const isShort = vh <= 500;
+    h.syncHud();
+    await this.autotestFrames(2);
+    // 1) Prompt [E] không đè #hud-bot / hotbar: hiện prompt giả đồng bộ
+    // (đo ngay trong cùng 1 task, animate chưa kịp ẩn lại), đo rồi trả.
+    const prompt = el('interact-prompt');
+    const prevDisplay = prompt.style.display;
+    const prevText = prompt.textContent;
+    prompt.style.display = 'block';
+    prompt.textContent = '[E] Test prompt';
+    const pr = prompt.getBoundingClientRect();
+    const br = rect('hud-bot');
+    const hb = rect('hotbar');
+    prompt.style.display = prevDisplay;
+    prompt.textContent = prevText;
+    if (pr.bottom > br.top + 1) return fail(`prompt [E] đè #hud-bot: prompt bottom ${pr.bottom.toFixed(0)} > hud-bot top ${br.top.toFixed(0)} (${vw}×${vh})`);
+    if (overlaps(pr, hb)) return fail(`prompt [E] đè hotbar (${vw}×${vh})`);
+    // 2) #hud-tr nằm gọn trong viewport (không bị cắt dưới cùng).
+    const tr = rect('hud-tr');
+    if (tr.bottom > vh + 1) return fail(`#hud-tr tràn viewport: bottom ${tr.bottom.toFixed(0)} > ${vh} (${vw}×${vh})`);
+    if (tr.right > vw + 1) return fail(`#hud-tr tràn phải: right ${tr.right.toFixed(0)} > ${vw}`);
+    // 3) Mobile: cụm nút cảm ứng không đè #hud-tr (moodle nằm cuối panel).
+    const mt = el('mobile-touch');
+    if (getComputedStyle(mt).display !== 'none') {
+      const cluster = (document.querySelector('.touch-acts') as HTMLElement).getBoundingClientRect();
+      const tr2 = rect('hud-tr');
+      if (overlaps(cluster, tr2)) return fail(`cụm nút cảm ứng đè #hud-tr: cluster top ${cluster.top.toFixed(0)} < hud-tr bottom ${tr2.bottom.toFixed(0)} (${vw}×${vh})`);
+      // 3b) Trường hợp xấu nhất (chỉ portrait, vì landscape gom moodle
+      // tối đa 1 hàng + #hud-tr cuộn): moodle đủ 2 hàng + đang lái
+      // (car-dash hiện) cùng lúc. Đo thật 390×844 trước khi sửa:
+      // #hud-tr đáy 497, cụm nút đỉnh 399 — che tới 98px. Chèn moodle
+      // giả + bật dash đồng bộ rồi đo ngay trong cùng 1 task (syncHud
+      // chưa kịp dọn), xong trả lại trạng thái cũ.
+      if (isMobile && !isShort) {
+        const mo = el('moodles');
+        const dashEl = el('car-dash');
+        const warnEl = el('car-dash-warn');
+        const prevMo = mo.innerHTML;
+        const prevDashDisplay = dashEl.style.display;
+        const prevWarnDisplay = warnEl.style.display;
+        const prevWarnText = warnEl.textContent;
+        mo.innerHTML = Array.from({ length: 10 }, (_, i) => `<span class="moodle-cell sev-warn" data-moodle="probe${i}">!</span>`).join('');
+        dashEl.style.display = 'block';
+        warnEl.style.display = 'block';
+        warnEl.textContent = '⚠ Thân 70% · Máy 75% · Lốp 70%';
+        const trW = rect('hud-tr');
+        const moW = mo.getBoundingClientRect();
+        const clusterW = (document.querySelector('.touch-acts') as HTMLElement).getBoundingClientRect();
+        mo.innerHTML = prevMo;
+        dashEl.style.display = prevDashDisplay;
+        warnEl.style.display = prevWarnDisplay;
+        warnEl.textContent = prevWarnText;
+        if (overlaps(clusterW, trW)) return fail(`xấu nhất (moodle 2 hàng + car-dash): cụm nút đè #hud-tr — cluster top ${clusterW.top.toFixed(0)} < hud-tr bottom ${trW.bottom.toFixed(0)} (${vw}×${vh})`);
+        if (moW.bottom > clusterW.top + 1) return fail(`xấu nhất: moodle bị cụm nút che — moodle bottom ${moW.bottom.toFixed(0)} > cluster top ${clusterW.top.toFixed(0)} (${vw}×${vh})`);
+        if (moW.top > trW.top + 40) return fail(`moodle không ở đầu panel mobile (top ${moW.top.toFixed(0)} vs panel top ${trW.top.toFixed(0)}) — order:-1 chưa có tác dụng`);
+      }
+    }
+    // 4) Đang lái: car-dash hiện, #hud-tr vẫn gọn, không còn moodle xe.
+    const motors = this.h.vehicleMgr.vehicles.filter((v) => v.kind !== 'bicycle'
+      && v.hasKey && v.fuel > 30 && v.battery > 10 && v.engine >= 50 && v.body > 30);
+    if (motors.length === 0) return fail('không có xe máy/ô tô nào đủ điều kiện để test car-dash');
+    let drove = false;
+    for (const v of motors.slice(0, 3)) {
+      if (this.h.drivingVehicle) this.h.toggleVehicle();
+      await this.autotestTeleport(this.h.state.zoneSlug, v.x, v.z, 'xe máy/ô tô');
+      this.sim.player.x = v.x; this.sim.player.z = v.z;
+      this.h.playerGroup.position.set(this.sim.player.x, 0, this.sim.player.z);
+      await this.autotestFrames(2);
+      this.h.toggleVehicle();
+      await this.autotestFrames(2);
+      if (this.h.drivingVehicle && this.h.drivingVehicle.id === v.id) { drove = true; break; }
+    }
+    if (!drove) return fail('không lên được xe máy/ô tô nào để test car-dash');
+    h.syncHud();
+    await this.autotestFrames(3);
+    if (el('car-dash').style.display === 'none') return fail('đang lái mà car-dash ẩn');
+    const tr3 = rect('hud-tr');
+    if (tr3.bottom > vh + 1) return fail(`đang lái mà #hud-tr tràn viewport: bottom ${tr3.bottom.toFixed(0)} > ${vh} (${vw}×${vh})`);
+    for (const id of ['vehicle', 'vehicle-damaged', 'vehicle-engineoff']) {
+      if (this.h.moodlesEl.querySelector(`[data-moodle="${id}"]`)) return fail(`moodle ${id} vẫn hiện khi lái (trùng car-dash)`);
+    }
+    // 5) Debug mode: dòng số zombie còn lại hiện + là số.
+    const zrow = el('hud-z-row');
+    if (zrow.style.display === 'none') return fail('chạy debug (?debug=1) mà dòng Zombie còn bị ẩn');
+    const ztxt = (document.getElementById('hud-z')?.textContent ?? '').trim();
+    if (!/^\d+$/.test(ztxt)) return fail(`debug mà #hud-z không phải số (got '${ztxt}')`);
+    if (this.h.drivingVehicle) this.h.toggleVehicle();
+    await this.autotestFrames(2);
+    return atOk(`prompt không đè hud-bot/hotbar; #hud-tr gọn trong ${vw}×${vh}${isMobile ? ' (mobile)' : ''}${isShort ? ' (màn ngắn)' : ''}; đang lái car-dash hiện + #hud-tr gọn + không moodle xe; debug hiện số zombie ${ztxt}`);
+  }
   /** Pillar A1: rig khớp + zombie 3 phần + lén lút [Ctrl] (toggle).
    *  Dùng đúng hàm thật: toggleSneak, moveSpeed3d, zombieAi.step,
    *  performAttack (katana khởi đầu). */
@@ -5758,6 +5866,7 @@ export class Autotest3D {
     itemcompare: () => this.autotestItemcompare(),
     containercap: () => this.autotestContainercap(),
     keybind: () => this.autotestKeybind(),
+    hudlayout2: () => this.autotestHudlayout2(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);

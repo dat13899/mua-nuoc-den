@@ -269,7 +269,7 @@
     .info-line { color: #cfd2c8; }
     .info-line b { color: #d8b25c; }
     #hud-tl { top: max(10px, env(safe-area-inset-top)); left: max(10px, env(safe-area-inset-left)); width: 288px; }
-    #hud-tr { top: max(10px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right)); width: 288px; display: flex; flex-direction: column; gap: 8px; }
+    #hud-tr { top: max(10px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right)); width: 288px; display: flex; flex-direction: column; gap: 8px; max-height: calc(100vh - 24px); overflow-y: auto; /* UI đợt 7 — HUD layout 2: panel không bao giờ tràn khỏi viewport (màn ngắn/xoay ngang thì cuộn trong thay vì cắt mất thanh trạng thái/moodle dưới cùng) */ }
     .hud-clock-block { padding-bottom: 7px; border-bottom: 1px solid rgba(255, 255, 255, 0.1); }
     .hud-clock-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
     #hud-clock { font-size: 14px; font-weight: 800; color: #e6c87a; letter-spacing: 0.2px; white-space: normal; /* UI đợt 3 — đồng hồ Tết 1 dòng trên desktop: tuần Tết thêm class .tet (font 12.5px, không letter-spacing) nên dòng dài nhất vừa lòng panel 262px; mobile vẫn được 2 dòng nhờ white-space bình thường */ }
@@ -345,8 +345,13 @@
        sau thắng), để ở đây sẽ bị padding gốc 104px đè lại. */
 
     /* Floating interaction prompt & toasts */
+    /* UI đợt 7 — HUD layout 2: prompt [E] cũ (96px từ đáy) nằm đúng vùng
+       #hud-bot (desktop che 2–3 ô hotbar, mobile che nút giữa lưới) —
+       dời lên trên #hud-bot: desktop 152px (vừa qua mép trên ~132px),
+       mobile portrait 240px, màn ngắn/xoay ngang 166px (xem block
+       đợt 7 cuối CSS). */
     #interact-prompt {
-      position: fixed; bottom: 96px; left: 50%; transform: translateX(-50%);
+      position: fixed; bottom: 152px; left: 50%; transform: translateX(-50%);
       background: rgba(14, 18, 24, 0.92); border: 1px solid #f7d37a; color: #f7d37a;
       padding: 6px 14px; border-radius: 99px; font-size: 12.5px; font-weight: 700;
       z-index: 25; display: none; box-shadow: 0 4px 14px rgba(0,0,0,0.4);
@@ -668,6 +673,61 @@
       .tbtn { width: 48px; height: 48px; font-size: 11px; }
     }
 
+    /* UI đợt 7 — HUD layout 2: prompt [E] không đè nút, màn ngắn/xoay
+       ngang không tràn, cụm nút mobile không đè moodle, car-dash không
+       làm #hud-tr tràn. Block này PHẢI đứng sau các rule gốc (cùng
+       specificity, rule sau thắng) và sau block max-height 500px của
+       đợt 6 (touch-acts 4 cột). */
+    /* Mobile portrait: nút cảm ứng nhỏ lại 48px (vẫn ≥44px bấm được) để
+       cụm 2×4 thấp xuống 219px thay vì 251px; ẩn dòng env phụ + gọn
+       gap/tr-meta để đáy #hud-tr không chạm đỉnh cụm nút khi moodle
+       đủ 2 hàng hoặc đang lái xe (car-dash). Đo thật 390×844 (probe
+       hudlayout2-worst.js): baseline đáy #hud-tr 351, moodle 2 hàng
+       419, car-dash 429, cả hai 497 — cụm nút đỉnh 399 nên che tới
+       98px nếu không chặn. Hai lớp chặn: (1) moodle lên ĐẦU panel
+       (order:-1, kiểu Zomboid: moodle ở trên cùng bên phải) nên không
+       bao giờ bị che hay rớt xuống dưới nếp gấp; (2) #hud-tr chặn cứng
+       max-height để đáy luôn trên đỉnh cụm nút, thừa thì cuộn trong.
+       464 = 226 (đáy cụm chừa trên hotbar) + 219 (cao cụm 2×4) + 9
+       (khe hở) + 10 (top panel) — đáy panel = 100vh-454, trên đỉnh
+       cụm 9px ở mọi chiều cao màn. max(160px, …) để màn rất lùn vẫn
+       có panel dùng được thay vì max-height âm vô hiệu. */
+    @media (max-width: 640px) {
+      #interact-prompt { bottom: 240px; }
+      .tbtn { width: 48px; height: 48px; font-size: 11px; }
+      #hud-tr { gap: 6px; max-height: max(160px, calc(100vh - 464px)); }
+      #moodles { order: -1; }
+      #hud-tr #hud-env { display: none; }
+      #hud-tr .tr-meta { line-height: 1.35; }
+    }
+    /* Màn ngắn / xoay ngang (844×390 và cửa sổ desktop lùn): #hud-tr
+       gọn lại (ẩn tr-meta + env phụ, moodle tối đa 1 hàng, car-dash
+       nhỏ lại) + max-height/cuộn trong làm lưới an toàn; ẩn hint-line
+       để #hud-bot thấp xuống; prompt dời lên trên cả cụm nút lẫn
+       #hud-bot. Đo thật 844×390: #hud-bot mép trên 215 (cao ~165px,
+       không phải ~140px như ước lượng ban đầu) nên prompt bottom
+       166px vẫn đè 9px — phải 250px mới qua. Cụm nút 4 cột × 2 hàng
+       ở cột phải (x 605–824, y 137–242) đè kín 4 thanh trạng thái của
+       #hud-tr (moodle thì thoát vì nằm dưới 251) nên xoay ngang xếp
+       cụm thành 1 hàng 7 nút, dồn về trái sau joystick (x 140–530,
+       y 162–210): tránh #hud-tr (x ≥ 600), tránh hotbar (mép trên
+       215) nhờ đáy vùng cảm ứng nâng lên 180px, prompt bottom 250px
+       (đáy y 140) thì qua đỉnh cụm (162) 22px. */
+    @media (max-height: 500px) {
+      #hud-tr { width: 232px; max-height: calc(100vh - 20px); overflow-y: auto; gap: 5px; }
+      #hud-tr .tr-meta { display: none; }
+      #hud-tr #hud-env { display: none; }
+      #moodles { max-height: 34px; }
+      #hud-tl { width: 220px; }
+      .hint-line { display: none; }
+      #mobile-touch { padding-bottom: 180px; justify-content: flex-start; gap: 16px; }
+      .touch-acts { grid-template-columns: repeat(7, 48px); }
+      #interact-prompt { bottom: 250px; }
+      #car-dash { padding-top: 4px; }
+      #car-dash-kmh { font-size: 15px; }
+      .car-dash-warn { font-size: 10px; }
+    }
+
     /* Debug panel (?debug=1 only — built by main3d.ts, never in normal play) */
     #debug-panel {
       position: fixed; top: 215px; right: 12px; width: 252px; z-index: 30;
@@ -852,7 +912,7 @@
       <div class="tr-meta">
         <div>Đang cầm: <b id="hud-weapon" style="color:#d8b25c;">Tay không</b></div>
         <div>Túi: <span id="hud-weight">1.2/12.0 kg</span> · Huyết thanh: <span id="hud-serum">0/3</span></div>
-        <div>Zombie còn: <span id="hud-z">180</span> · Đã hạ: <span id="hud-kills">0</span></div>
+        <div><span id="hud-z-row">Zombie còn: <span id="hud-z">180</span> · </span>Đã hạ: <span id="hud-kills">0</span></div>
         <div id="hud-fps-line" style="font-size:10.5px;color:#8fa0b0;">FPS: <span id="st-fps">--</span> · DC: <span id="st-dc">--</span></div>
       </div>
       <div class="info-line hud-env-line" id="hud-env">Ướt 0% · Thân nhiệt 37.0°C · Điện: CÓ · Nước: CÓ</div>
