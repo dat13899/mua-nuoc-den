@@ -270,6 +270,10 @@ export function rollContainerLoot(
     push('shells', 4);
   }
   if (hit(0.25)) push('skill_book', 1);
+  // Đợt 16 — moodstats: báo/tạp chí đọc giải trí — lục được ở
+  // tủ/kệ/bàn như thuốc lá (đủ thường để có cái mà đọc).
+  if (rnd() < 0.12) push('newspaper', 1);
+  if (rnd() < 0.08) push('magazine', 1);
   // loop5-trader: thuốc lá là hàng barter — lục được ở tủ/kệ/bàn để
   // có cái mà trả cho thương nhân lang thang.
   if (rnd() < 0.08) push('cigarettes', 1 + (rnd() < 0.3 ? 1 : 0));

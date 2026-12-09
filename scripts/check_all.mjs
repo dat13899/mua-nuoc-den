@@ -1664,6 +1664,22 @@ if (reload3d.status !== 0) {
   failed = true;
   console.log(`!! check_reload3d.mjs FAILED (exit ${reload3d.status})`);
 }
+// Chỉ số cảm xúc kiểu Zomboid (đợt 16): Buồn bã / Chán / Stress 0–100,
+// moodle 4 mức mỗi stat, phạt XP ×0,75 / hồi máu ×0,5 ở buồn 100,
+// bắn ×0,70 ở stress 100; chán tăng khi đứng yên, buồn tăng khi đứng
+// yên trong nhà / mưa dài / đói-khát kéo dài / chán ≥ 50; stress tăng
+// khi zombie gần / máu thấp / đêm; đọc sách/báo, nghe radio, xem TV
+// giảm chán/buồn; rượu, thuốc lá, chống trầm cảm (−25 buồn, không còn
+// ánh xạ sang panic), ngủ xả stress một nửa; [E] xem TV (priority 94)
+// khi có điện, 30 phút 1 chương trình, xong +15 XP. Lưu fragment
+// 'moodstats', không bump v5.
+// Fail-on-old: FAILS on master cd2a49aa (no moodstats3d.ts, no 'unhappy'/'bored'/'stressed' moodle).
+console.log('\n=== check_moodstats3d.mjs ===');
+const moodstats3d = spawnSync(process.execPath, ['scripts/check_moodstats3d.mjs'], { stdio: 'inherit' });
+if (moodstats3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_moodstats3d.mjs FAILED (exit ${moodstats3d.status})`);
+}
 // Đèn cửa sổ sáng ban đêm kiểu Zomboid (đồ họa đợt 15): mỗi cửa sáng
 // = ô sáng vàng ấm + quầng mờ tràn tường (12 đỉnh/cửa, gộp chung lit
 // mesh duy nhất — 0 draw call mới), tỉ lệ 0.35 deterministic theo seed

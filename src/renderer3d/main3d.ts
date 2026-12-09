@@ -398,12 +398,26 @@ import {
 // Đợt 15 — hoảng loạn kiểu Zomboid (panic3d.ts): state 0–100, moodle
 // 4 mức, phạt cận chiến/bắn, thuốc chẹn beta, ác mộng theo panic thật.
 import {
-  clampPanic, freshPanicSave3D, PANIC3D, panicAfterAlcohol, panicAfterAntidepressant,
+  clampPanic, freshPanicSave3D, PANIC3D, panicAfterAlcohol,
   panicAfterBeta, panicAfterSelfTreatment, panicAfterSleep, panicAfterWounded,
   panicAimMult, panicCritical, panicLevelNameVi, panicLevelOf, panicMeleeMult,
   panicSev, panicTickPerMin, registerPanicSave,
   type PanicSave3D, type PanicSaveHost,
 } from './panic3d';
+// Đợt 16 — chỉ số cảm xúc kiểu Zomboid (moodstats3d.ts): Buồn bã /
+// Chán / Stress 0–100, moodle 4 mức, phạt XP/hồi máu/bắn, thuốc chống
+// trầm cảm xả Buồn bã thật, đọc sách/báo + nghe radio + xem TV giảm
+// chán/buồn, [E] xem TV khi có điện.
+import {
+  clampMood, freshMoodStatsSave3D, MOODSTATS3D, moodAfterAlcohol,
+  moodAfterAntidepressant, moodAfterCigarette, moodAfterPress,
+  moodAfterReading, moodAfterSleep, moodCritical, moodLevelNameVi,
+  moodLevelOf, moodSev, moodTickPerMin, registerMoodStatsSave,
+  registerTvInteracts, stressAimMult, tvShowForHour,
+  unhappyHealMult, unhappyXpMult,
+  type MoodStatsSave3D, type MoodStatsSaveHost, type TvInteractHost,
+  type TvSession,
+} from './moodstats3d';
 import {
   CARSLEEP3D, carSleepBlocker, hasCarBlanket3D, rollCarBangHour3D,
 } from './carsleep3d';
@@ -539,7 +553,12 @@ const ITEMS: Record<string, ItemDef> = {
   // 'med' trong useInventoryItem + loot tủ thuốc ở loot3d.ts).
   betablockers: { id: 'betablockers', name: '💊 Thuốc chẹn beta', weight: 0.2, kind: 'med', desc: 'Giảm hoảng loạn −20 ngay + xả dần 4 giờ (uống khi hoảng loạn)' },
   sleeping_pills: { id: 'sleeping_pills', name: '💊 Thuốc ngủ', weight: 0.2, kind: 'med', desc: 'Gây buồn ngủ (+35 Mệt) — uống trước khi ngủ' },
-  antidepressants: { id: 'antidepressants', name: '💊 Thuốc chống trầm cảm', weight: 0.2, kind: 'med', desc: 'Bớt căng thẳng: hoảng loạn −10 (3D chưa có chỉ số Buồn bã như vanilla)' },
+  antidepressants: { id: 'antidepressants', name: '💊 Thuốc chống trầm cảm', weight: 0.2, kind: 'med', desc: 'Giảm Buồn bã −25 ngay (vanilla: chống trầm cảm xả Unhappy)' },
+  // Đợt 16 — moodstats: báo + tạp chí đọc giải trí (không cho XP kỹ
+  // năng như sách): Chán −15, Buồn bã −10, tốn 1 tờ; loot ở tủ/kệ
+  // nhà dân (xem loot3d.ts).
+  newspaper: { id: 'newspaper', name: '📰 Báo Hà Nội', weight: 0.2, kind: 'book', desc: 'Đọc giải trí: Chán −15, Buồn bã −10' },
+  magazine: { id: 'magazine', name: '📕 Tạp chí', weight: 0.3, kind: 'book', desc: 'Đọc giải trí: Chán −15, Buồn bã −10' },
   plank: { id: 'plank', name: '🪵 Ván gỗ', weight: 1.0, kind: 'mat', desc: 'Đóng ván cửa [B] hoặc xây tường [C]' },
   scrap: { id: 'scrap', name: '🔩 Phế liệu', weight: 0.6, kind: 'mat', desc: 'Chế tạo máy phát điện & nâng cấp vũ khí' },
   // feat-carparts (đợt 5): phụ tùng xe thật — lục ở gara/xưởng
@@ -3004,6 +3023,26 @@ let sleepSave: SleepSave3D = freshSleepSave3D();
  *  dụng (field save `panic`, save cũ không có thì 0 — KHÔNG bump
  *  version). Tick theo phút game trong animate(). */
 let panicSave: PanicSave3D = freshPanicSave3D();
+/** Đợt 16 — moodstats: Buồn bã / Chán / Stress 0–100 (field save
+ *  `moodstats`, save cũ không có thì 0 — KHÔNG bump version). Tick
+ *  theo phút game trong animate(), chung đếm zombie với panic. */
+let moodSave: MoodStatsSave3D = freshMoodStatsSave3D();
+/** Đợt 16 — moodstats: mốc phút game tuyệt đối của lần hoạt động
+ *  gần nhất (di chuyển / dùng đồ / [E]) — đứng yên quá 1 phút game
+ *  thì tính là "không làm gì" (chán tăng). Khởi đầu 0 = nhân vật mới
+ *  chưa hoạt động gì (ngay từ lúc spawn đã tính chán). */
+let moodLastActivityAbsMin = 0;
+/** Đợt 16 — moodstats: vị trí người chơi lúc ghi hoạt động gần nhất
+ *  (di chuyển > 0,5m thì ghi lại — xem tick ở animate). */
+let moodLastPos = { x: 0, z: 0 };
+/** Đợt 16 — moodstats: phiên xem TV đang chạy (null = không xem);
+ *  bắt đầu qua [E] 'tv', hủy khi rời xa / mất điện / đổi quận. */
+let watchingTv: TvSession | null = null;
+/** Ghi 1 lần hoạt động (dùng đồ / [E] / chế tạo) — reset đồng hồ
+ *  chán (xem moodLastActivityAbsMin). */
+function noteMoodActivity(): void {
+  moodLastActivityAbsMin = nowAbsMin();
+}
 /** Đợt 15 — Sợ máu: số vết thương lúc frame trước, để phát hiện
  *  vết thương MỚI bị thêm vào trong frame (zombie cắn/cào) mà cộng
  *  +15 panic cho trait hemophobic (xem tick ở animate). */
@@ -3054,6 +3093,9 @@ function advanceMedical(dtMin: number): boolean {
       medicalLevel: deep.skills.medical.level,
       fed: state.food > 50,
       hydrated: state.water > 50,
+      // Đợt 16 — moodstats: Buồn bã cao hồi máu chậm (×0,5 ở buồn
+      // 100 — xem unhappyHealMult); buồn 0 thì hệ số 1.
+      healMult: unhappyHealMult(moodSave.unhappy),
     });
     if (r.hpDelta !== 0) state.hp = Math.max(0, Math.min(state.maxHp, state.hp + r.hpDelta));
     state.bleeding = isBleeding(med3d);
@@ -3166,7 +3208,9 @@ const combatHost: CombatHost = {
   setStamina: (v) => { state.stamina = v; },
   getMeleeMult: () => state.meleeMult * meleeMultForStrength(deep.skills.strength.level) * panicMeleeMult(panicSave.panic, state.traits),
   // Đợt 15 — panic: bắn súng yếu đi theo hoảng loạn (xem combat3d).
-  getPanicAimMult: () => panicAimMult(panicSave.panic, state.traits),
+  // Đợt 16 — moodstats: Stress cao cũng làm tay run (×0,7 ở stress
+  // 100 — xem stressAimMult); stress 0 thì hệ số 1, không đổi gì.
+  getPanicAimMult: () => panicAimMult(panicSave.panic, state.traits) * stressAimMult(moodSave.stress),
   getHp: () => state.hp,
   setHp: (v) => { state.hp = v; },
   setBleeding: (v) => { state.bleeding = v; },
@@ -5460,6 +5504,9 @@ function hemoSelfTreatmentSpike(): string {
 function useInventoryItem(id: string): void {
   const def = ITEMS[id];
   if (!def || countItem(id) <= 0) return;
+  // Đợt 16 — moodstats: dùng đồ gì cũng tính là hoạt động (reset
+  // đồng hồ chán — xem moodLastActivityAbsMin).
+  noteMoodActivity();
   // loop12-A3: quần áo mặc được — nút Mặc/Tháo trong túi [I]
   // (phím [H] mở modal Y tế, không đụng). Vá bằng nút Vá riêng.
   if (isClothingId(id)) {
@@ -5520,6 +5567,16 @@ function useInventoryItem(id: string): void {
   if (id === 'raincoat') {
     showToast('🌧️ Áo mưa — cứ mang trong túi, đi mưa sẽ ướt chậm hơn 70% (không cần mặc).');
     renderInventoryModal(); syncHud(); return;
+  }
+  // Đợt 16 — moodstats: hút thuốc giải stress kiểu vanilla (3D chưa
+  // có trait Smoker nên ai hút cũng được giảm nhẹ: Stress −5, Buồn
+  // bã −2, Chán −2; 1 điếu mỗi lần). Thuốc lá kind 'mat' nên không
+  // có nhánh dùng mặc định — nhánh riêng ở đây, trước li_xi.
+  if (id === 'cigarettes') {
+    removeItem(id, 1);
+    moodSave = moodAfterCigarette(moodSave);
+    showToast('🚬 Hút thuốc — Stress −5, Buồn bã −2, Chán −2');
+    playLootChime(); renderInventoryModal(); syncHud(); return;
   }
   // loop7-seasonal: mở bao lì xì — 70% ra 1 món nhỏ, 30% ra 2 món
   // (đồ ăn/thuốc/cà-phê/thuốc lá); túi nặng quá thì không mở được
@@ -5741,7 +5798,11 @@ function useInventoryItem(id: string): void {
       // giảm panic/stress).
       const panicBeforeBeer = panicSave.panic;
       panicSave.panic = panicAfterAlcohol(panicSave.panic);
-      showToast(`🍺 Uống bia (+20 Khát, +5 Đói, −10 Thể lực)${panicSave.panic < panicBeforeBeer ? ' — bớt hoảng loạn' : ''}`);
+      // Đợt 16 — moodstats: rượu cũng bớt stress −5 + buồn −5.
+      const moodBeforeBeer = moodSave;
+      moodSave = moodAfterAlcohol(moodSave);
+      const beerMoodNote = (moodSave.stress < moodBeforeBeer.stress || moodSave.unhappy < moodBeforeBeer.unhappy) ? ' — bớt căng thẳng' : '';
+      showToast(`🍺 Uống bia (+20 Khát, +5 Đói, −10 Thể lực)${panicSave.panic < panicBeforeBeer ? ' — bớt hoảng loạn' : ''}${beerMoodNote}`);
     } else {
       state.water = Math.min(100, state.water + 45);
       state.stamina = Math.min(staminaMax(), state.stamina + 25);
@@ -5879,13 +5940,13 @@ function useInventoryItem(id: string): void {
       addXp('medical', 15);
       showToast('💊 Đã uống thuốc ngủ (+35 Mệt) — nên đi ngủ ngay');
     } else if (id === 'antidepressants') {
-      // Đợt 15: chống trầm cảm vanilla xả Buồn bã — 3D chưa có chỉ
-      // số đó nên ánh xạ sang bớt căng thẳng (hoảng loạn −10), ghi
-      // rõ trong mô tả món; không nuốt thành kháng sinh như trước.
+      // Đợt 16 — moodstats: chống trầm cảm vanilla xả Buồn bã thật
+      // (Buồn bã −25). Ánh xạ tạm sang hoảng loạn −10 của đợt 15 đã
+      // bỏ — 3D nay có chỉ số Buồn bã (xem moodstats3d.ts).
       removeItem(id, 1);
-      panicSave.panic = panicAfterAntidepressant(panicSave.panic);
+      moodSave = moodAfterAntidepressant(moodSave);
       addXp('medical', 15);
-      showToast('💊 Đã uống thuốc chống trầm cảm — bớt căng thẳng (hoảng loạn −10)');
+      showToast('💊 Đã uống thuốc chống trầm cảm — Buồn bã −25');
     } else {
       // Kháng sinh: liệu trình 12h — nhiễm trùng vết thương giảm
       // dần, Knox tiến triển chậm một nửa. KHÔNG chữa ngộ độc
@@ -5898,11 +5959,13 @@ function useInventoryItem(id: string): void {
     }
     playLootChime();
   } else if (def.kind === 'book') {
-    // Đợt 4 — sách kỹ năng theo kỹ năng/cấp: đọc theo buổi (giữ
-    // sách trong túi, đọc dở giữ tiến độ, đọc xong giữ sách nhưng
-    // đọc lại không cho XP). Sách thường `skill_book` cũ giữ nguyên
-    // hành vi cũ: đọc ngay, +120 XP ngẫu nhiên (+200 nếu Đọc nhanh).
-    if (isSkillBookId(id)) {
+    // Đợt 16 — moodstats: báo/tạp chí đọc giải trí (không cho XP kỹ
+    // năng như sách): Chán −15, Buồn bã −10, tốn 1 tờ.
+    if (id === 'newspaper' || id === 'magazine') {
+      removeItem(id, 1);
+      moodSave = moodAfterPress(moodSave);
+      showToast(`📰 Đọc ${def.name} — Chán −15, Buồn bã −10`);
+    } else if (isSkillBookId(id)) {
       doReadBook(id);
     } else {
       removeItem(id, 1);
@@ -5911,7 +5974,10 @@ function useInventoryItem(id: string): void {
       // loop2-content: trait Đọc nhanh +200 XP thay vì +120.
       const amt = state.traits.includes('fast_reader') ? 200 : 120;
       addXp(pick, amt);
-      showToast(`📖 Đọc sách (+${amt} XP ${deep.skills[pick].name})`);
+      // Đợt 16 — moodstats: đọc lướt ~30 phút cũng giải khuây
+      // (Chán −8, Buồn bã −4, xem moodAfterReading).
+      moodSave = moodAfterReading(moodSave, MOODSTATS3D.readGenericMinutes);
+      showToast(`📖 Đọc sách (+${amt} XP ${deep.skills[pick].name}) — Chán −8, Buồn bã −4`);
     }
   } else if (def.kind === 'throwable') {
     closeAllModals();
@@ -7723,11 +7789,14 @@ function renderCraftModal(): void {
 
 // --- Combat, Actions & Survival Loops ---------------------------------------
 function addXp(key: SkillKey, amt: number): void {
-  const msg = grantSkillXp(deep, key, amt);
+  // Đợt 16 — moodstats: Buồn bã cao nhận XP ít hơn (×0,75 ở buồn
+  // 100 — xem unhappyXpMult); buồn 0 thì hệ số 1, không đổi gì.
+  const scaled = amt * unhappyXpMult(moodSave.unhappy);
+  const msg = grantSkillXp(deep, key, scaled);
   if (msg) { playLootChime(); showToast(msg); }
   // UI đợt 10 — xpfb: XP combat hiện floating text gần nhân vật
   // (không qua toast để khỏi spam); các nguồn XP khác im lặng như cũ.
-  if (isXpFloatSkill(key)) showXpFloat(key, amt);
+  if (isXpFloatSkill(key)) showXpFloat(key, scaled);
 }
 
 /** loop2-content: XP chế tạo — trait Khéo tay nhận gấp rưỡi. */
@@ -8146,6 +8215,9 @@ function confirmSleep(): void {
   // Đợt 15 — panic thật: ngủ xả hoảng loạn một nửa; "hoảng sợ" sau
   // ác mộng vẫn là thể lực chỉ còn 50 khi dậy (giữ nguyên như cũ).
   panicSave.panic = panicAfterSleep(panicSave.panic);
+  // Đợt 16 — moodstats: ngủ xả stress một nửa + bớt buồn −10 (chán
+  // giữ nguyên — ngủ không chữa chán).
+  moodSave = moodAfterSleep(moodSave);
   state.stamina = r.nightmare ? 50 : 100;
   if (r.sore) deep.fatigue = Math.min(100, deep.fatigue + SLEEP_SORE_FATIGUE);
   if (r.woken) placeWokenZombieAtDoor();
@@ -9375,6 +9447,45 @@ const containerHost: ContainerInteractHost = {
   openContainer: (key, label, lootKind, bIdx, fIdx) => openLootModal(key, label, lootKind, bIdx, fIdx),
 };
 
+/** Đợt 16 — moodstats: TV gần nhất trong nhà đang đứng (trong 2,8m
+ *  của nội thất đang active — cùng cách tính findNearestIndoorContainer:
+ *  f.x/f.y đã là tọa độ thế giới). */
+function findNearestTv(): { dist: number; label: string; powered: boolean; x: number; z: number } | null {
+  const act = interiorMgr.getActive();
+  if (!act) return null;
+  let best: { dist: number; label: string; powered: boolean; x: number; z: number } | null = null;
+  act.interior.furniture.forEach((f) => {
+    if (f.kind !== 'tv') return;
+    const d = Math.hypot(f.x - player.x, f.y - player.z);
+    if (d < MOODSTATS3D.tvReachM && (!best || d < best.dist)) {
+      best = {
+        dist: d, label: FURN_LABEL_VI[f.kind] ?? 'Tivi', x: f.x, z: f.y,
+        powered: housePowered(powerGrid, state.zoneSlug, state.day, f.x, f.y, fxMgr.generators.map((g) => ({ x: g.x, z: g.z, running: g.fuel.running }))),
+      };
+    }
+  });
+  return best;
+}
+
+/** Đợt 16 — moodstats: host TV cho entry 'tv' — bind 1 lần ở đây,
+ *  gắn vào InteractCtx qua buildInteractCtx(). */
+const tvHost: TvInteractHost = {
+  nearestTv: () => findNearestTv(),
+  watchingTv: () => watchingTv,
+  startWatching: (tv) => {
+    const hour = Math.floor(state.gameMinutes / 60);
+    const show = tvShowForHour(hour);
+    watchingTv = { x: tv.x, z: tv.z, untilAbsMin: nowAbsMin() + MOODSTATS3D.tvShowMinutes, showName: show.name, skill: show.skill };
+    showToast(`📺 Đang xem ${show.name} (30 phút) — đứng yên, rời xa TV sẽ dừng.`);
+    syncHud();
+  },
+  stopWatching: () => {
+    watchingTv = null;
+    showToast('📺 Dừng xem TV.');
+    syncHud();
+  },
+};
+
 /** S6a: host cửa/cửa sổ cho entry 'door' + 'window-unboard'
  *  (build3d.ts) — bind 1 lần ở đây, gắn vào InteractCtx qua
  *  buildInteractCtx(). */
@@ -10027,6 +10138,7 @@ function buildInteractCtx(): InteractCtx {
     boilWater: boilWaterHost,
     preserve: preserveHost,
     traps2: traps2Host,
+    tv: tvHost,
   };
 }
 
@@ -10482,6 +10594,10 @@ function registerAllInteracts(): void {
   // hú — bước MỚI sau xác (cùng họ "trong nhà", prompt xếp sau xác).
   // S6c2: entry sống trong pillar2_3d.ts (registerAlarmInteracts).
   registerAlarmInteracts();
+  // 13) Đợt 16 — moodstats: xem TV trong nhà (priority 94, sau rào
+  // điện 93, trước hái lượm 95 — cùng họ "trong nhà" với báo động).
+  // Entry sống trong moodstats3d.ts (registerTvInteracts).
+  registerTvInteracts();
 }
 registerAllInteracts();
 
@@ -10717,6 +10833,10 @@ const panicSaveHost: PanicSaveHost = {
   state: () => panicSave,
   setState: (s) => { panicSave = s; },
 };
+const moodStatsSaveHost: MoodStatsSaveHost = {
+  state: () => moodSave,
+  setState: (s) => { moodSave = s; },
+};
 const siegeSaveHost: SiegeSaveHost = {
   state: () => siege,
   setState: (s) => { siege = s; },
@@ -10877,6 +10997,7 @@ function buildSaveCtx(fileSlug: string, restore: unknown): SaveCtx {
     onboard: onboardSaveHost,
     panic: panicSaveHost,
     reload: reloadSaveHost,
+    moodstats: moodStatsSaveHost,
   };}
 
 /** Core fragment — state/deep/med3d/inventory/vị trí/tầng. Fragment duy
@@ -10983,6 +11104,7 @@ function registerAllSaveFragments(): void {
   registerOnboardSave();
   registerPanicSave();
   registerReloadSave();
+  registerMoodStatsSave();
 }
 registerAllSaveFragments();
 
@@ -10994,7 +11116,9 @@ function tryInteractE(): void {
   if (!currentMap || state.dead) return;
   const ctx = buildInteractCtx();
   const r = resolveInteract(ctx);
-  if (r) r.entry.act(r.target, ctx);
+  // Đợt 16 — moodstats: bấm [E] làm gì cũng tính là hoạt động (reset
+  // đồng hồ chán).
+  if (r) { r.entry.act(r.target, ctx); noteMoodActivity(); }
 }
 
 let activeVehicle: Vehicle3D | null = null;
@@ -11622,6 +11746,29 @@ function syncHud(): void {
         panicCritical(panicSave.panic));
     }
   }
+  // Đợt 16 — moodstats: 3 moodle cảm xúc (mức như panic: nhẹ/vừa
+  // vàng, nặng/cực độ đỏ + nhấp nháy ở cực độ); tooltip ghi rõ phạt
+  // đang chịu + cách giảm.
+  {
+    const usev = moodSev(moodSave.unhappy);
+    if (usev) {
+      pushMoodle(usev, 'unhappy', '😞', 'Buồn bã',
+        `${moodLevelNameVi('unhappy', moodLevelOf(moodSave.unhappy))} (${Math.round(moodSave.unhappy)}/100) — hồi máu ×${unhappyHealMult(moodSave.unhappy).toFixed(2)}, XP ×${unhappyXpMult(moodSave.unhappy).toFixed(2)} · đọc sách/báo, nghe radio, uống rượu`,
+        moodCritical(moodSave.unhappy));
+    }
+    const bsev = moodSev(moodSave.boredom);
+    if (bsev) {
+      pushMoodle(bsev, 'bored', '🥱', 'Chán',
+        `${moodLevelNameVi('bored', moodLevelOf(moodSave.boredom))} (${Math.round(moodSave.boredom)}/100) — chán cao đẩy Buồn bã lên · đọc sách/báo, nghe radio, xem TV, làm việc`,
+        moodCritical(moodSave.boredom));
+    }
+    const ssev = moodSev(moodSave.stress);
+    if (ssev) {
+      pushMoodle(ssev, 'stressed', '😰', 'Căng thẳng',
+        `${moodLevelNameVi('stressed', moodLevelOf(moodSave.stress))} (${Math.round(moodSave.stress)}/100) — bắn ×${stressAimMult(moodSave.stress).toFixed(2)} · về chỗ an toàn, ngủ, uống rượu`,
+        moodCritical(moodSave.stress));
+    }
+  }
   if (med3d.wounds.some(isWoundInfected)) pushMoodle('bad', 'wound-infected', '🦠', 'Vết thương nhiễm trùng', 'Cần khử trùng / băng sạch kẻo nặng thêm');
   {
     const ks = knoxStage(med3d);
@@ -11832,6 +11979,9 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
   // It is cleared only for a fresh character (startNewCharacterRun).
   drivingVehicle = null;
   fishing = null;
+  // Đợt 16 — moodstats: đổi quận thì dừng xem TV (phiên xem gắn với
+  // cái TV ở quận cũ).
+  watchingTv = null;
   refreshPlotMeshes();
   refreshCampfireVisuals();
   refreshHouseFireVisuals();
@@ -12215,6 +12365,11 @@ async function startNewCharacterRun(): Promise<void> {
   // đếm vết thương về 0 để Sợ máu không cộng nhầm ở frame đầu.
   panicSave = freshPanicSave3D();
   prevWoundCount = 0;
+  // Đợt 16 — moodstats: nhân vật mới vui vẻ, không chán, không
+  // stress; đồng hồ chán về 0 (đứng yên từ lúc spawn mới tính).
+  moodSave = freshMoodStatsSave3D();
+  moodLastActivityAbsMin = 0;
+  moodLastPos = { x: player.x, z: player.z };
   // loop12-A3: nhân vật mới mặc trống (đồ cũ của nhân vật trước
   // không thừa hưởng sang — như radio/trader ở dưới).
   clothingWorn = freshClothing();
@@ -12272,6 +12427,8 @@ async function startNewCharacterRun(): Promise<void> {
   farmPlots = [];
   farmLastDay = 1;
   fishing = null;
+  // Đợt 16 — moodstats: nhân vật mới dừng xem TV.
+  watchingTv = null;
   // loop2-cooking: fresh character, no fires and no spoil clocks.
   campfires = [];
   cookingSpoil = {};
@@ -12890,13 +13047,16 @@ function doReadBook(id: string): void {
   const r = applyReadingSession(skillBooksState, def, state.traits.includes('fast_reader'));
   state.gameMinutes += r.minutes;
   if (state.gameMinutes >= 24 * 60) { state.gameMinutes -= 24 * 60; state.day++; showToast(`🌅 Ngày ${state.day} tại Hà Nội 2026`); }
+  // Đợt 16 — moodstats: đọc 1 buổi cũng giải khuây (Chán −15,
+  // Buồn bã −8 cho buổi 60 phút — xem moodAfterReading).
+  moodSave = moodAfterReading(moodSave, r.minutes);
   if (advanceMedical(r.minutes)) { triggerGameOver('☣️ Chết vì nhiễm Knox'); closeAllModals(); syncHud(); saveGame(true); return; }
   if (r.completed) {
     addXp(def.skill, r.xp);
     playLootChime();
-    showToast(`📖 Đọc xong ${def.name}! (+${r.xp} XP ${deep.skills[def.skill].name})`);
+    showToast(`📖 Đọc xong ${def.name}! (+${r.xp} XP ${deep.skills[def.skill].name}) — Chán −15, Buồn bã −8`);
   } else {
-    showToast(`📖 Đọc ${def.name}: ${r.progressAfter}/${def.minutes} phút — đọc tiếp khi rảnh.`);
+    showToast(`📖 Đọc ${def.name}: ${r.progressAfter}/${def.minutes} phút — đọc tiếp khi rảnh. (Chán −15, Buồn bã −8)`);
   }
   renderInventoryModal();
   syncHud(); saveGame(true);
@@ -13323,6 +13483,12 @@ function animate(): void {
     // (vũng nước, máy phát, lửa trại) — 3× thì 1 giờ game trôi nhanh
     // gấp 3 nhưng vẫn tốn đúng 1 giờ game nhiên liệu.
     const clockDt = dt * 4.0 * debugFlags.clockSpeed * timeSpeed;
+    // Đợt 16 — moodstats: di chuyển > 0,5m thì ghi hoạt động (reset
+    // đồng hồ chán); đứng yên thì idle tích lũy theo phút game.
+    if (Math.hypot(player.x - moodLastPos.x, player.z - moodLastPos.z) > 0.5) {
+      moodLastPos = { x: player.x, z: player.z };
+      moodLastActivityAbsMin = nowAbsMin();
+    }
     // Debug: freeze time — the clock does not advance at all (combine
     // with the set-time buttons for stable light while eye-checking).
     if (!debugFlags.freezeTime) {
@@ -13343,6 +13509,48 @@ function animate(): void {
         betaActive: panicSave.betaUntilAbsMin !== null && nowAbsMin() < panicSave.betaUntilAbsMin,
         brave: state.traits.includes('brave'), cowardly: state.traits.includes('cowardly'),
       }) * clockDt);
+      // Đợt 16 — moodstats: 3 chỉ số cảm xúc tăng/giảm theo PHÚT
+      // GAME (clockDt) nên đóng băng time thì đứng yên, tua nhanh
+      // thì trôi nhanh như panic; đếm zombie sống dùng chung với
+      // panic ở trên (chỉ chứa zombie sống — rebuild ở đầu animate).
+      {
+        const moodDelta = moodTickPerMin({
+          idle: nowAbsMin() - moodLastActivityAbsMin >= 1,
+          indoors: state.currentBuilding >= 0,
+          raining: fxMgr.raining,
+          food: state.food, water: state.water, boredom: moodSave.boredom,
+          close: panicClose, mid: panicMid, near: panicNear, hp: state.hp,
+          night: timeMode === 'night',
+          listeningRadio: radio.listening, watchingTv: watchingTv !== null,
+        });
+        moodSave = {
+          unhappy: clampMood(moodSave.unhappy + moodDelta.unhappy * clockDt),
+          boredom: clampMood(moodSave.boredom + moodDelta.boredom * clockDt),
+          stress: clampMood(moodSave.stress + moodDelta.stress * clockDt),
+        };
+        // Stress cao đẩy hoảng loạn lên (vanilla: stress nuôi panic).
+        if (moodSave.stress >= MOODSTATS3D.stressPanicPushAt) {
+          panicSave.panic = clampPanic(panicSave.panic + MOODSTATS3D.stressPanicPushPerMin * clockDt);
+        }
+      }
+      // Đợt 16 — moodstats: xem TV — hết 30 phút chương trình thì
+      // +15 XP kỹ năng theo chương trình; mất điện giữa chừng thì
+      // tắt TV (rời xa thì hủy ở khối câu cá dưới, theo mét thật).
+      if (watchingTv) {
+        if (nowAbsMin() >= watchingTv.untilAbsMin) {
+          const show = watchingTv;
+          watchingTv = null;
+          if (show.skill) addXp(show.skill, MOODSTATS3D.tvShowXp);
+          showToast(show.skill
+            ? `📺 Xem xong ${show.showName}! (+${MOODSTATS3D.tvShowXp} XP ${deep.skills[show.skill].name})`
+            : `📺 Xem xong ${show.showName}!`);
+          syncHud();
+        } else if (!housePowered(powerGrid, state.zoneSlug, state.day, watchingTv.x, watchingTv.z, fxMgr.generators.map((g) => ({ x: g.x, z: g.z, running: g.fuel.running })))) {
+          watchingTv = null;
+          showToast('📺 Mất điện — TV tắt.');
+          syncHud();
+        }
+      }
     }
     // Đợt 15 — Sợ máu: vết thương MỚI trong frame này thì +15 panic
     // mỗi vết (so đếm trước/sau — lành vết không trừ). Ngoài khối
@@ -13381,6 +13589,13 @@ function animate(): void {
       } else if (Date.now() - fishing.startedAt >= fishing.waitMs) {
         resolveFishing3D(buildInteractCtx());
       }
+    }
+    // Đợt 16 — moodstats: rời khỏi TV quá 2,5m thì dừng xem (như
+    // câu cá — theo mét thật, không theo phút game).
+    if (watchingTv && Math.hypot(player.x - watchingTv.x, player.z - watchingTv.z) > MOODSTATS3D.tvLeaveDistM) {
+      watchingTv = null;
+      showToast('📺 Rời khỏi TV — dừng xem.');
+      syncHud();
     }
     if (curHr !== prevHr) runHourlyTick(prevAbsMin, curHr);
 
@@ -14282,6 +14497,15 @@ const autotestHost: AutotestHost = {
   panic: () => panicSave,
   panicMults: () => ({ melee: combatHost.getMeleeMult(), aim: combatHost.getPanicAimMult() }),
   nightmareChance: () => nightmareChance3D(nightmareCtxNow()),
+  /** Đợt 16 — moodstats (test hook): 3 chỉ số cảm xúc thật + hệ số
+   *  phạt thật qua các hàm thuần (XP/hồi máu theo Buồn bã, bắn theo
+   *  Stress). */
+  moodstats: () => moodSave,
+  moodMults: () => ({ xp: unhappyXpMult(moodSave.unhappy), heal: unhappyHealMult(moodSave.unhappy), aim: stressAimMult(moodSave.stress) }),
+  /** Đợt 16 — moodstats TV (test hook): TV gần nhất + phiên xem
+   *  đang chạy (để autotest `moodstats` kiểm [E] xem TV thật). */
+  nearestTv: () => findNearestTv(),
+  watchingTv: () => watchingTv,
   get clothingWorn() { return clothingWorn; },
   get aiFrameNo() { return aiFrameNo; },
   get timeMode() { return timeMode; },

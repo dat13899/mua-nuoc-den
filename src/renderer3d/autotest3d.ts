@@ -43,6 +43,7 @@ import { motorKmh } from './cardash3d';
 import { lowHpVignetteOpacity } from './lowhp3d';
 import { overloadSev, OVERLOAD_BAD_SPEED_MULT, OVERLOAD_WARN_SPEED_MULT } from './overload3d';
 import type { PanicSave3D } from './panic3d';
+import type { MoodStatsSave3D, TvSession } from './moodstats3d';
 import { containerCapacityKg, containerWeight } from './containercap3d';
 import { buildingFloorCount3D } from './multifloor3d';
 import { footstepNoiseRadius3d, moveSpeed3d, sightRange3d, STEALTH3D } from './stealth3d';
@@ -172,6 +173,7 @@ export const AUTOTEST_NAMES = [
   'reload',
  'nightwindows',
   'streetprops',
+  'moodstats',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -328,6 +330,14 @@ export interface AutotestHost {
   panic: () => PanicSave3D;
   panicMults(): { melee: number; aim: number };
   nightmareChance(): number;
+  /** Đợt 16 — moodstats (test hook): 3 chỉ số cảm xúc thật + hệ số
+   *  phạt thật (XP/hồi máu theo Buồn bã, bắn theo Stress). */
+  moodstats: () => MoodStatsSave3D;
+  moodMults(): { xp: number; heal: number; aim: number };
+  /** Đợt 16 — moodstats TV (test hook): TV gần nhất + phiên xem
+   *  đang chạy (để autotest `moodstats` kiểm [E] xem TV thật). */
+  nearestTv(): { dist: number; label: string; powered: boolean; x: number; z: number } | null;
+  watchingTv(): TvSession | null;
   clothingWorn: ClothingWorn;
   readonly aiFrameNo: number;
   readonly timeMode: 'day' | 'sunset' | 'night';
@@ -2954,6 +2964,168 @@ export class Autotest3D {
     await this.autotestSleep(15000);
     restore();
     return atOk(`moodle biên 24/25/75/90 đúng mức + nhấp nháy; phạt panic 100 cận chiến ×0,60 / bắn ×0,70; bị vây 12 phút panic ${p0.toFixed(0)} → ${p1.toFixed(0)}; an toàn ${p2.toFixed(0)} → ${p3.toFixed(0)}; chẹn beta 80 → 60 + mốc xả 4 giờ; ác mộng 100 → 30% / 0 → 0%`);
+  }
+
+  /** moodstats — 3 chỉ số cảm xúc kiểu Zomboid: moodle biên 24/25/
+   *  75/90 đúng mức + nhấp nháy, phạt XP/hồi máu/bắn đúng tỉ lệ,
+   *  đứng yên thì Chán tăng, đọc báo + chống trầm cảm + bia + thuốc
+   *  lá giảm đúng số, bị vây thì Stress tăng, [E] xem TV thật (nhà
+   *  có TV ở Hoàng Cầu — TV tại (-439.96, -428.34), bIdx 686, xa
+   *  tường 13,98m nên entry cửa sổ (windowReach 2,5m) không thắng
+   *  [E], tủ xa 7,53m, cửa xa 20,91m; xem hết 30 phút +15 XP +
+   *  Chán giảm). Cuối test giữ 30s ở cả 3 moodle cực độ để kiểm mắt
+   *  (screenshot SwiftShader chậm ~10s, giữ 15s thì chụp trượt như
+   *  overload đã gặp). */
+  async autotestMoodstats(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const cell = (id: string): HTMLElement | null => h.moodlesEl.querySelector(`[data-moodle="${id}"]`);
+    const spawned: SimZombie[] = [];
+    const restore = (): void => {
+      for (const zb of spawned) {
+        const i = this.sim.zombies.indexOf(zb);
+        if (i >= 0) this.sim.zombies.splice(i, 1);
+      }
+      spawned.length = 0;
+      h.moodstats().unhappy = 0;
+      h.moodstats().boredom = 0;
+      h.moodstats().stress = 0;
+      h.panic().panic = 0;
+      h.panic().betaUntilAbsMin = null;
+      debugFlags.clockSpeed = 1;
+      h.closeAllModals();
+      h.syncHud();
+    };
+    const fail = (msg: string): AutotestOutcome => { restore(); return atFail(msg); };
+    const spawnNear = (dx: number, dz: number): void => {
+      const zb: SimZombie = { x: this.sim.player.x + dx, z: this.sim.player.z + dz, vx: 0, vz: 0, hp: 70, maxHp: 70, speed: 3.0, kind: 'walker', scale: 1.0, alive: true, hitFlash: 0, atkCd: 0, phase: 0 };
+      this.sim.zombies.push(zb);
+      this.sim.zombieIndex.insert(this.sim.zombies.length - 1, zb.x, zb.z);
+      spawned.push(zb);
+    };
+    const clearNear = (r: number): void => {
+      for (let i = this.sim.zombies.length - 1; i >= 0; i--) {
+        const z = this.sim.zombies[i];
+        if (z?.alive && Math.hypot(z.x - this.sim.player.x, z.z - this.sim.player.z) < r) this.sim.zombies.splice(i, 1);
+      }
+    };
+    const setMood = (u: number, b: number, s: number): void => {
+      h.moodstats().unhappy = u;
+      h.moodstats().boredom = b;
+      h.moodstats().stress = s;
+      h.syncHud();
+    };
+    const t0 = performance.now();
+    while (h.gamePhase !== 'playing' && performance.now() - t0 < 60000) await this.autotestSleep(500);
+    if (h.gamePhase !== 'playing') return fail('không vào được màn chơi sau 60s');
+    // 1) Biên moodle cả 3 stat: 24 không hiện, 25 warn đúng tên,
+    // 75 bad, 90 bad + nhấp nháy, 10 tắt.
+    const specs: [string, string, string][] = [['unhappy', 'Buồn bã', 'unhappy'], ['bored', 'Chán', 'boredom'], ['stressed', 'Căng thẳng', 'stress']];
+    for (const [id, name, key] of specs) {
+      const k = key as 'unhappy' | 'boredom' | 'stress';
+      h.moodstats()[k] = 24; h.syncHud();
+      if (cell(id)) return fail(`${id} 24 mà vẫn hiện moodle (ngưỡng phải là >= 25)`);
+      h.moodstats()[k] = 25; h.syncHud();
+      const c25 = cell(id);
+      if (!c25 || c25.dataset.sev !== 'warn' || c25.dataset.name !== name) return fail(`${id} 25 mà moodle ${c25?.dataset.sev ?? 'không có'} / ${c25?.dataset.name ?? ''}, mong đợi warn / ${name}`);
+      h.moodstats()[k] = 75; h.syncHud();
+      if (cell(id)?.dataset.sev !== 'bad') return fail(`${id} 75 mà moodle mức ${cell(id)?.dataset.sev ?? 'không có'}, mong đợi bad`);
+      h.moodstats()[k] = 90; h.syncHud();
+      const c90 = cell(id);
+      if (!c90 || c90.dataset.sev !== 'bad' || !c90.classList.contains('moodle-critical')) return fail(`${id} 90 mà moodle không bad + nhấp nháy (thiếu class moodle-critical)`);
+      h.moodstats()[k] = 10; h.syncHud();
+      if (cell(id)) return fail(`${id} 10 mà moodle vẫn còn`);
+    }
+    // 2) Phạt đúng tỉ lệ: buồn 100 -> XP ×0,75 / hồi máu ×0,5;
+    // stress 100 -> bắn ×0,70 (buồn 0 / stress 0 thì hệ số 1).
+    setMood(0, 0, 0);
+    const m0 = h.moodMults();
+    setMood(100, 0, 0);
+    const m1 = h.moodMults();
+    if (Math.abs(m1.xp / m0.xp - 0.75) > 0.02) return fail(`buồn 100 mà hệ số XP ${(m1.xp / m0.xp).toFixed(2)}, mong đợi 0,75`);
+    if (Math.abs(m1.heal / m0.heal - 0.5) > 0.02) return fail(`buồn 100 mà hệ số hồi máu ${(m1.heal / m0.heal).toFixed(2)}, mong đợi 0,50`);
+    setMood(0, 0, 100);
+    const m2 = h.moodMults();
+    if (Math.abs(m2.aim / m0.aim - 0.7) > 0.02) return fail(`stress 100 mà hệ số bắn ${(m2.aim / m0.aim).toFixed(2)}, mong đợi 0,70`);
+    // 3) Đứng yên thì Chán tăng: ngoài trời +0,2/phút — tua đồng hồ
+    // 60× tới khi trôi 60 phút game, chán phải tăng >= 8.
+    setMood(0, 0, 0);
+    const b0 = h.moodstats().boredom;
+    const tIdle0 = h.nowAbsMin();
+    debugFlags.clockSpeed = 60;
+    for (let i = 0; i < 120 && h.nowAbsMin() - tIdle0 < 60; i++) await this.autotestFrames(1);
+    debugFlags.clockSpeed = 1;
+    const b1 = h.moodstats().boredom;
+    if (h.nowAbsMin() - tIdle0 < 60) return fail(`tua 60× mà đồng hồ game không trôi đủ 60 phút (chỉ ${h.nowAbsMin() - tIdle0})`);
+    if (b1 < b0 + 8) return fail(`đứng yên 60 phút game mà chán ${b0.toFixed(1)} → ${b1.toFixed(1)} (mong đợi tăng >= 8)`);
+    // 4) Đọc báo: chán 50 / buồn 40 -> 35 / 30, tốn 1 tờ.
+    setMood(40, 50, 0);
+    if (!h.addItem('newspaper', 1)) return fail('không cho được báo vào túi');
+    h.useInventoryItem('newspaper');
+    if (Math.abs(h.moodstats().boredom - 35) > 0.01 || Math.abs(h.moodstats().unhappy - 30) > 0.01) return fail(`đọc báo mà chán/buồn ${h.moodstats().boredom}/${h.moodstats().unhappy}, mong đợi 35/30`);
+    if (h.countItem('newspaper') !== 0) return fail('đọc báo mà báo không trừ khỏi túi');
+    // 5) Chống trầm cảm: buồn 80 -> 55, tốn 1 viên, panic KHÔNG đổi
+    // (ánh xạ tạm đợt 15 đã bỏ).
+    setMood(80, 0, 0);
+    h.panic().panic = 20;
+    if (!h.addItem('antidepressants', 1)) return fail('không cho được thuốc chống trầm cảm vào túi');
+    h.useInventoryItem('antidepressants');
+    if (h.moodstats().unhappy !== 55) return fail(`uống chống trầm cảm ở buồn 80 mà còn ${h.moodstats().unhappy}, mong đợi 55`);
+    if (h.panic().panic !== 20) return fail(`uống chống trầm cảm mà panic đổi ${h.panic().panic} (mong đợi giữ 20 — không còn ánh xạ sang panic)`);
+    if (h.countItem('antidepressants') !== 0) return fail('uống chống trầm cảm mà thuốc không trừ khỏi túi');
+    // 6) Bia + thuốc lá giảm đúng số.
+    setMood(60, 40, 30);
+    if (!h.addItem('beer', 1)) return fail('không cho được bia vào túi');
+    h.useInventoryItem('beer');
+    if (h.moodstats().stress !== 25 || h.moodstats().unhappy !== 55) return fail(`uống bia mà stress/buồn ${h.moodstats().stress}/${h.moodstats().unhappy}, mong đợi 25/55`);
+    setMood(60, 40, 30);
+    if (!h.addItem('cigarettes', 1)) return fail('không cho được thuốc lá vào túi');
+    h.useInventoryItem('cigarettes');
+    if (h.moodstats().stress !== 25 || h.moodstats().unhappy !== 58 || h.moodstats().boredom !== 38) return fail(`hút thuốc mà stress/buồn/chán ${h.moodstats().stress}/${h.moodstats().unhappy}/${h.moodstats().boredom}, mong đợi 25/58/38`);
+    // 7) Bị vây thì Stress tăng: 5 zombie ở 4–6m, tua đồng hồ 10×
+    // tới khi trôi 12 phút game, stress phải tăng >= 10.
+    setMood(0, 0, 0);
+    spawnNear(4, 0); spawnNear(-4, 0); spawnNear(0, 4); spawnNear(0, -4); spawnNear(5, 3);
+    const s0 = h.moodstats().stress;
+    const tS0 = h.nowAbsMin();
+    debugFlags.clockSpeed = 10;
+    for (let i = 0; i < 60 && h.nowAbsMin() - tS0 < 12; i++) await this.autotestFrames(1);
+    debugFlags.clockSpeed = 1;
+    const s1 = h.moodstats().stress;
+    clearNear(25);
+    if (s1 < s0 + 10) return fail(`bị 5 zombie vây 12 phút game mà stress ${s0.toFixed(1)} → ${s1.toFixed(1)} (mong đợi tăng >= 10)`);
+    // 8) [E] xem TV thật: teleport tới TV ở Hoàng Cầu (-439.96,
+    // -428.34, bIdx 686 — TV sâu trong nhà, xa tường 13,98m nên entry
+    // cửa sổ (windowReach 2,5m) không thắng [E], tủ gần nhất 7,53m,
+    // cửa 20,91m), TV có điện (ngày 1), bấm E thật -> đang xem; xem
+    // hết 30 phút thì phiên tắt + chán giảm + XP chương trình (nếu có).
+    setMood(0, 50, 0);
+    await h.debug.debugTeleport('hoang-cau', -440, -428, 'TV');
+    await this.autotestFrames(5);
+    const tv = h.nearestTv();
+    if (!tv) return fail('teleport tới TV mà không tìm thấy TV gần nhất (interior chưa active?)');
+    if (!tv.powered) return fail('TV ngày 1 mà báo mất điện');
+    if (tv.dist >= 2.8) return fail(`TV xa ${tv.dist.toFixed(1)}m (mong đợi < 2,8m để bấm [E])`);
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyE' }));
+    await this.autotestFrames(3);
+    const w = h.watchingTv();
+    if (!w) return fail(`bấm [E] ở TV mà phiên xem không bắt đầu (prompt lúc bấm: ${JSON.stringify(document.getElementById('interact-prompt')?.textContent ?? '')})`);
+    const xpSkill = w.skill;
+    const xpBefore = xpSkill ? h.deep.skills[xpSkill].xp : 0;
+    const tTv0 = h.nowAbsMin();
+    debugFlags.clockSpeed = 10;
+    for (let i = 0; i < 60 && h.watchingTv() !== null; i++) await this.autotestFrames(1);
+    debugFlags.clockSpeed = 1;
+    if (h.watchingTv() !== null) return fail(`xem TV 30 phút game mà phiên không tắt (đã trôi ${h.nowAbsMin() - tTv0} phút)`);
+    const bTv = h.moodstats().boredom;
+    if (bTv >= 45) return fail(`xem TV 30 phút mà chán còn ${bTv.toFixed(1)} (mong đợi < 45)`);
+    if (xpSkill && Math.abs(h.deep.skills[xpSkill].xp - xpBefore - 15) > 0.01) return fail(`xem xong ${w.showName} mà XP ${xpSkill} tăng ${h.deep.skills[xpSkill].xp - xpBefore} (mong đợi +15)`);
+    // 9) Giữ khung 30s ở cả 3 moodle cực độ để kiểm mắt
+    // (screenshot SwiftShader chậm ~10s — giữ 15s thì driver chụp
+    // trượt sang trạng thái sau restore, như overload đã gặp).
+    setMood(90, 90, 90);
+    await this.autotestSleep(30000);
+    restore();
+    return atOk(`moodle biên 24/25/75/90 đúng mức + nhấp nháy cả 3 stat; phạt buồn 100 XP ×0,75 / hồi máu ×0,50, stress 100 bắn ×0,70; đứng yên 60 phút chán ${b0.toFixed(0)} → ${b1.toFixed(0)}; đọc báo 50/40 → 35/30; chống trầm cảm 80 → 55, panic giữ 20; bia stress 30 → 25, thuốc lá 30/60/40 → 25/58/38; bị vây 12 phút stress ${s0.toFixed(0)} → ${s1.toFixed(0)}; xem TV hết 30 phút chán 50 → ${bTv.toFixed(0)}${xpSkill ? `, +15 XP ${xpSkill}` : ''}`);
   }
 
   /** charlook — ngoại hình dân thường kiểu Zomboid: chọn màu ở màn
@@ -9128,6 +9300,7 @@ export class Autotest3D {
     reload: () => this.autotestReload(),
    nightwindows: () => this.autotestNightwindows(),
     streetprops: () => this.autotestStreetprops(),
+    moodstats: () => this.autotestMoodstats(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);

@@ -49,18 +49,24 @@ export interface MoodleCellDef {
   critical?: boolean;
 }
 
-/** Mọi id moodle hiện có trong game (25) — check node assert main3d
+/** Mọi id moodle hiện có trong game (28) — check node assert main3d
  *  dùng đủ từng id, không thêm/bớt trạng thái khi đổi hiển thị.
  *  UI đợt 7: 3 moodle xe đã bỏ hẳn (trùng 100% car-dash — xem main3d).
  *  UI đợt 8: thêm 'low-hp' (HP < 25, bad + critical).
  *  UI đợt 9: thêm 'overload' (túi >= 80% trần: warn; >= 100%: bad).
  *  Đợt 15: thêm 'panic' (hoảng loạn 4 mức: nhẹ/vừa warn, nặng/cực độ
- *  bad + critical ở cực độ — xem panic3d.ts). */
+ *  bad + critical ở cực độ — xem panic3d.ts).
+ *  Đợt 16: thêm 'unhappy' / 'bored' / 'stressed' (3 chỉ số cảm xúc:
+ *  nhẹ/vừa warn, nặng/cực độ bad + critical ở cực độ — xem
+ *  moodstats3d.ts). */
 export const MOODLE_IDS: readonly string[] = [
   'bleeding',
   'low-hp',
   'overload',
   'panic',
+  'unhappy',
+  'bored',
+  'stressed',
   'wound-infected',
   'knox-nausea',
   'knox-fever',

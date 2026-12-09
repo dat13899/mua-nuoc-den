@@ -38,6 +38,7 @@ import type { BlackMarketInteractHost } from './blackmarket3d';
 import type { BoilWaterInteractHost } from './boilwater3d';
 import type { PreserveInteractHost } from './preserve3d';
 import type { Traps2InteractHost } from './traps23d';
+import type { TvInteractHost } from './moodstats3d';
 //
 // Thứ tự thật (xác nhận trên master f13f6cc, xem
 // registerAllInteracts() trong main3d.ts): priority = vị trí
@@ -187,6 +188,9 @@ export interface InteractCtx {
    *  + 'electric-fence' dùng: đặt hố gai / hàng rào điện + báo
    *  trạng thái (độ bền hố, có điện/mất điện của rào). */
   traps2?: Traps2InteractHost;
+  /** TV [E] host (moodstats3d.ts, đợt 16) — chỉ entry 'tv' dùng:
+   *  tivi gần nhất + phiên xem đang chạy. */
+  tv?: TvInteractHost;
 }
 
 export type InteractGroup =

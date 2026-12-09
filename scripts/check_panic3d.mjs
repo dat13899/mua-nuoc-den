@@ -169,10 +169,10 @@ check('sleep3d: không còn khẳng định 3D không có panic',
   !sleepSrc.includes('3D KHÔNG có state panic'), '');
 
 // --- 8. Moodle + wiring ---------------------------------------------------------
-check('MOODLE_IDS: có panic, đủ 25 id duy nhất',
-  m.MOODLE_IDS.includes('panic') && m.MOODLE_IDS.length === 25
-  && new Set(m.MOODLE_IDS).size === 25, String(m.MOODLE_IDS.length));
-check('moodles3d: comment đếm 25 id', moodSrc.includes('(25)'), '');
+check('MOODLE_IDS: có panic, đủ 28 id duy nhất',
+  m.MOODLE_IDS.includes('panic') && m.MOODLE_IDS.length === 28
+  && new Set(m.MOODLE_IDS).size === 28, String(m.MOODLE_IDS.length));
+check('moodles3d: comment đếm 28 id', moodSrc.includes('(28)'), '');
 check('main3d: moodle panic qua panicSev + icon 😱 + critical ở cực độ',
   main3d.includes("pushMoodle(psev, 'panic', '😱', 'Hoảng loạn',") && main3d.includes('panicSev(panicSave.panic)')
   && main3d.includes('panicCritical(panicSave.panic)'), '');
@@ -184,11 +184,11 @@ check('combat3d: súng × getPanicAimMult ở cả 2 chỗ (zombie + thú)',
   combatSrc.includes('getPanicAimMult(): number') && (combatSrc.match(/h\.getPanicAimMult\(\)/g) || []).length === 2, '');
 check('main3d: combat host có getPanicAimMult',
   main3d.includes('getPanicAimMult: () => panicAimMult(panicSave.panic, state.traits)'), '');
-check('main3d: dùng chẹn beta (giảm −20 + mốc 240 phút), thuốc ngủ (+35 Mệt), chống trầm cảm (−10)',
+check('main3d: dùng chẹn beta (giảm −20 + mốc 240 phút), thuốc ngủ (+35 Mệt), chống trầm cảm (Buồn bã −25, không còn ánh xạ sang panic — xem moodstats3d)',
   main3d.includes("} else if (id === 'betablockers') {") && main3d.includes('panicAfterBeta(panicSave.panic)')
   && main3d.includes('PANIC3D.betaDurationMin') && main3d.includes("} else if (id === 'sleeping_pills') {")
   && main3d.includes('deep.fatigue = Math.min(100, deep.fatigue + 35)') && main3d.includes("} else if (id === 'antidepressants') {")
-  && main3d.includes('panicAfterAntidepressant(panicSave.panic)'), '');
+  && main3d.includes('moodAfterAntidepressant(moodSave)') && !main3d.includes('panicAfterAntidepressant(panicSave.panic)'), '');
 check('main3d: bia bớt hoảng loạn −8',
   main3d.includes('panicAfterAlcohol(panicSave.panic)'), '');
 check('main3d: Sợ máu +30 khi tự chữa (băng gạc + cồn + băng thảo dược + nút [H])',
@@ -221,8 +221,8 @@ check('autotest: panic kiểm biên moodle, phạt tỉ lệ, tăng khi vây, x�
   && autoSrc.slice(autoSrc.indexOf('async autotestPanic')).includes("addItem('betablockers', 1)")
   && autoSrc.slice(autoSrc.indexOf('async autotestPanic')).includes('nightmareChance()')
   && autoSrc.slice(autoSrc.indexOf('async autotestPanic')).includes('autotestSleep(15000)'), '');
-check('wiring: check_autotest3d pin 93 test (panic là test thứ 90)',
-  checkAutotest.includes('length === 93') && checkAutotest.includes("'panic'"), '');
+check('wiring: check_autotest3d pin 94 test (panic là test thứ 90)',
+  checkAutotest.includes('length === 94') && checkAutotest.includes("'panic'"), '');
 check('wiring: check_all đăng ký check_panic3d.mjs', checkAll.includes('check_panic3d.mjs'), 'not registered');
 check('README: có mục hoảng loạn', readme.includes('Hoảng loạn') && readme.includes('check_panic3d.mjs'), 'README not updated');
 

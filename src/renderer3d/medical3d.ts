@@ -383,6 +383,10 @@ export interface MedicalTickOpts {
   fed?: boolean;
   /** khát > 50 — cần cùng `fed` để hồi máu. */
   hydrated?: boolean;
+  /** Đợt 16 — moodstats: hệ số hồi máu theo Buồn bã (unhappyHealMult:
+   *  1 ở buồn 0, 0,5 ở buồn 100); mặc định 1. Chỉ nhân regen HP/giờ,
+   *  không nhân lành vết thương. */
+  healMult?: number;
 }
 
 /** Tiến thời gian y tế thêm `dtMin` phút game. Gọi 1 lần mỗi nhịp
@@ -437,8 +441,10 @@ export function tickMedical3d(
   }
 
   // --- hồi máu: không chảy máu + ăn no + uống đủ (như 2D regen) ---
+  // Đợt 16: Buồn bã cao hồi máu chậm (healMult 1 -> 0,5) — chỉ regen
+  // HP/giờ, vết thương lành theo tốc độ riêng ở trên.
   if (!isBleeding(s) && opts.fed && opts.hydrated) {
-    hpDelta += MED3D.regenPerHour * h;
+    hpDelta += MED3D.regenPerHour * h * (opts.healMult ?? 1);
   }
 
   return { hpDelta, knoxDied, healedIds, knoxStage: knoxStage(s) };
