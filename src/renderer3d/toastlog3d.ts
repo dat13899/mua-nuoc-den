@@ -11,8 +11,9 @@
 
 import { gameDateForDay } from './seasonal3d';
 
-/** Mức độ toast: thường (2,45s) hay nghiêm trọng (7s + viền đỏ). */
-export type ToastLevel = 'normal' | 'critical';
+/** Mức độ toast: thường (2,45s), nghiêm trọng (7s + viền đỏ) hay
+ *  gợi ý onboarding (5s + viền vàng, UI đợt 10). */
+export type ToastLevel = 'normal' | 'critical' | 'hint';
 
 /** Tối đa toast cùng lúc trên màn hình — toast cũ nhất mờ dần rồi xóa. */
 export const TOAST_MAX_VISIBLE = 5;
@@ -20,6 +21,9 @@ export const TOAST_MAX_VISIBLE = 5;
 export const TOAST_NORMAL_MS = 2450;
 /** Toast nghiêm trọng sống 6–8 giây (ms) — chọn 7s giữa khoảng. */
 export const TOAST_CRITICAL_MS = 7000;
+/** Toast gợi ý onboarding sống 5 giây (ms) — dài hơn toast thường
+ *  để đọc kịp 1 câu, ngắn hơn toast nghiêm trọng. */
+export const TOAST_HINT_MS = 5000;
 /** Nhật ký giữ tối đa bao nhiêu mục gần nhất (chỉ phiên chơi). */
 export const TOAST_LOG_MAX = 30;
 /** Toast mờ dần rồi xóa trong bao lâu (ms) khi bị cap đẩy ra. */
@@ -59,7 +63,7 @@ export function classifyToast(msg: string): ToastLevel {
 
 /** Thời gian sống của toast theo mức độ (ms). */
 export function toastLifetimeMs(level: ToastLevel): number {
-  return level === 'critical' ? TOAST_CRITICAL_MS : TOAST_NORMAL_MS;
+  return level === 'critical' ? TOAST_CRITICAL_MS : level === 'hint' ? TOAST_HINT_MS : TOAST_NORMAL_MS;
 }
 
 /** 1 mục nhật ký thông báo — kèm ngày/giờ trong game lúc toast hiện. */
@@ -91,10 +95,12 @@ export function formatToastLogStamp(day: number, hour: number, minute: number): 
 export const TOAST_LEVEL_LABEL: Record<ToastLevel, string> = {
   normal: 'Thường',
   critical: 'Nghiêm trọng',
+  hint: 'Gợi ý',
 };
 
 /** Class CSS cho mức độ trong nhật ký (ghép sau `toastlog-level `). */
 export const TOAST_LEVEL_CLASS: Record<ToastLevel, string> = {
   normal: 'toastlog-normal',
   critical: 'toastlog-critical',
+  hint: 'toastlog-hint',
 };

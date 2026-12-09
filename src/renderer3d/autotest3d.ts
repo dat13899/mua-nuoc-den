@@ -57,6 +57,7 @@ import type { MapMark3D } from './mapmark3d';
 import { MAPMARK3D } from './mapmark3d';
 import type { SaveSlotMeta } from './saveload3d';
 import type { ToastLevel, ToastLogEntry } from './toastlog3d';
+import { ONBOARD_HINTS, type OnboardHintId } from './onboard3d';
 import type { AmbienceState } from './sfx3d';
 
 // Autotest trong game (loop-autotest) — bộ tự kiểm chạy bằng đúng các
@@ -145,6 +146,7 @@ export const AUTOTEST_NAMES = [
   'dragdrop',
   'lootsort',
   'xpfb',
+  'onboard',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -329,6 +331,13 @@ export interface AutotestHost {
   toastLogEntries(): ToastLogEntry[];
   clearToastLog(): void;
   clearToasts(): void;
+  /** UI đợt 10 — onboarding theo ngữ cảnh (onboard3d, test hook):
+   *  đọc/reset cờ hint đã hiện + bắn/kiểm tra gợi ý qua đúng hàm thật
+   *  (checkOnboardHints(force) bỏ qua throttle 1s). */
+  onboardHints(): OnboardHintId[];
+  resetOnboardHints(): void;
+  showOnboardHint(id: OnboardHintId): void;
+  checkOnboardHints(force?: boolean): void;
   hudCompass: HTMLElement;
   mapMarks: MapMark3D[];
   targetMarkId: number | null;
@@ -4891,6 +4900,94 @@ export class Autotest3D {
     cleanup();
     return atOk('katana chém trúng +14 XP Cận chiến, chém con thứ 2 trong 1s gộp +28 (1 dòng), hết 1,5s biến mất; súng lục 2 phát +32 XP Bắn súng; giữ khung 20s chém liên tiếp để kiểm mắt');
   }
+
+  /** UI đợt 10 — onboarding theo ngữ cảnh kiểu Zomboid: gợi ý 1 câu
+   *  lần đầu gặp tính năng, qua toast mức 'hint' (5s, viền vàng) +
+   *  nhật ký [J]; mỗi hint chỉ hiện 1 lần mỗi nhân vật (cờ lưu save).
+   *  Test: đứng sát xe lần đầu → hint 'vehicle' hiện (toast + nhật
+   *  ký mức Gợi ý + tab Thông báo trong [J]); đi xa rồi quay lại →
+   *  không hiện lại; mở [C] lần đầu → hint 'craft' hiện qua đúng
+   *  render thật. Toast đang hiện chỉ sống 5s wall-clock mà mỗi frame
+   *  headless chậm vài giây nên đọc toastWrap ngay sau trigger đồng
+   *  bộ (không await frame), nhật ký thì đọc lúc nào cũng được. */
+  async autotestOnboard(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const hintText = (id: OnboardHintId): string => ONBOARD_HINTS[id];
+    const hintCount = (id: OnboardHintId): number => h.toastLogEntries().filter((e) => e.msg === hintText(id)).length;
+    const restore = (): void => {
+      h.resetOnboardHints();
+      h.clearToastLog();
+      h.clearToasts();
+      h.closeAllModals();
+      h.syncHud();
+    };
+    const fail = (msg: string): AutotestOutcome => { restore(); return atFail(msg); };
+    // Chờ vào chơi (wall-clock — loadZone dưới SwiftShader đói frame).
+    const t0 = performance.now();
+    while (h.gamePhase !== 'playing' && performance.now() - t0 < 60000) await this.autotestSleep(500);
+    if (h.gamePhase !== 'playing') return fail('không vào được màn chơi sau 60s');
+    h.resetOnboardHints();
+    h.clearToastLog();
+    h.clearToasts();
+    // 1) Tìm xe gần nhất trong quận (teleport tới phố có xe nếu xa quá).
+    let v = h.vehicleMgr.findNearest(this.sim.player.x, this.sim.player.z, 1000);
+    if (!v) {
+      await this.autotestTeleport('hoang-cau', 16, -23, 'Đặng Tiến Đông');
+      v = h.vehicleMgr.findNearest(this.sim.player.x, this.sim.player.z, 1000);
+    }
+    if (!v) return fail('không tìm được xe nào trong quận để test');
+    // 2) Đứng sát xe lần đầu → hint 'vehicle' hiện đúng 1 lần (đọc
+    // toastWrap ngay sau trigger đồng bộ, trước khi hết 5s).
+    this.sim.player.x = v.x + 2; this.sim.player.z = v.z;
+    this.h.playerGroup.position.set(this.sim.player.x, 0, this.sim.player.z);
+    h.checkOnboardHints(true);
+    const toastEl = [...h.toastWrap.children].find((el) => el.textContent === hintText('vehicle'));
+    if (!toastEl) return fail('đứng sát xe lần đầu mà không thấy hint vehicle trong toast đang hiện');
+    if (!toastEl.classList.contains('toast-hint')) return fail('toast hint vehicle thiếu class toast-hint (viền vàng)');
+    if (!h.onboardHints().includes('vehicle')) return fail('đứng sát xe lần đầu mà cờ vehicle chưa hiện');
+    if (hintCount('vehicle') !== 1) return fail(`đứng sát xe lần đầu mà nhật ký có ${hintCount('vehicle')} hint vehicle (mong 1)`);
+    if (h.toastLogEntries().find((e) => e.msg === hintText('vehicle'))?.level !== 'hint') return fail('nhật ký ghi hint vehicle sai mức (mong hint)');
+    // 3) Đi xa rồi quay lại sát xe → không hiện lại.
+    this.sim.player.x = v.x + 300; this.sim.player.z = v.z + 300;
+    this.h.playerGroup.position.set(this.sim.player.x, 0, this.sim.player.z);
+    h.checkOnboardHints(true);
+    this.sim.player.x = v.x + 2; this.sim.player.z = v.z;
+    this.h.playerGroup.position.set(this.sim.player.x, 0, this.sim.player.z);
+    h.checkOnboardHints(true);
+    await this.autotestFrames(2);
+    if (hintCount('vehicle') !== 1) return fail(`quay lại sát xe mà hint vehicle hiện lại (${hintCount('vehicle')} lần, mong 1)`);
+    // 4) Hint đã hiện có trong tab Thông báo của nhật ký [J].
+    h.openQuestModal();
+    await this.autotestFrames(2);
+    document.getElementById('quest-tab-toasts')!.click();
+    await this.autotestFrames(2);
+    const logHtml = document.getElementById('toastlog-list')?.innerHTML ?? '';
+    if (!logHtml.includes(hintText('vehicle'))) return fail('mở tab Thông báo trong [J] mà không thấy hint vehicle');
+    if (!logHtml.includes('Gợi ý')) return fail('tab Thông báo không hiện nhãn mức Gợi ý cho hint');
+    h.closeAllModals();
+    // 5) Mở [C] lần đầu → hint 'craft' hiện qua đúng render thật.
+    h.toggleModal(h.modalCraft, h.renderCraftModal);
+    await this.autotestFrames(2);
+    if (!h.onboardHints().includes('craft')) return fail('mở [C] lần đầu mà cờ craft chưa hiện');
+    if (hintCount('craft') !== 1) return fail(`mở [C] lần đầu mà nhật ký có ${hintCount('craft')} hint craft (mong 1)`);
+    h.closeAllModals();
+    // 6) Giữ khung hình để kiểm mắt (chỉ khi chạy với ?onboardHoldMs=N,
+    // như cardashHoldMs): toast hint chỉ sống 5s nên hiện lại mỗi 4s để
+    // ảnh chụp luôn thấy toast. Mọi assert đã xong nên không ảnh hưởng
+    // kết quả; restore() cuối vẫn dọn sạch.
+    const holdMs = Math.max(0, Number(new URLSearchParams(window.location.search).get('onboardHoldMs') ?? '0') || 0);
+    if (holdMs > 0) {
+      const end = performance.now() + holdMs;
+      while (performance.now() < end) {
+        h.resetOnboardHints();
+        h.showOnboardHint('vehicle');
+        await this.autotestSleep(Math.min(4000, Math.max(0, end - performance.now())));
+      }
+    }
+    restore();
+    return atOk(`hint vehicle hiện 1 lần khi đứng sát xe (toast viền vàng 5s + nhật ký mức Gợi ý), quay lại không hiện lại, tab Thông báo [J] có hint + nhãn Gợi ý, mở [C] hiện hint craft`);
+  }
+
   /** UI đợt 7 — đổi phím tắt kiểu Zomboid: bấm dòng phím trong Cài
    *  đặt rồi nhấn phím mới để gán; trùng phím thì hoán đổi 2 hành
    *  động; Esc hủy gán; khôi phục mặc định về đúng phím cũ; lưu
@@ -6917,6 +7014,7 @@ export class Autotest3D {
     dragdrop: () => this.autotestDragdrop(),
     lootsort: () => this.autotestLootsort(),
     xpfb: () => this.autotestXpfb(),
+    onboard: () => this.autotestOnboard(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);

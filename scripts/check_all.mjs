@@ -1401,5 +1401,16 @@ if (xpfb3d.status !== 0) {
   failed = true;
   console.log(`!! check_xpfb3d.mjs FAILED (exit ${xpfb3d.status})`);
 }
+// Onboarding theo ngữ cảnh kiểu Zomboid (UI đợt 10): 10 gợi ý 1 câu
+// lần đầu gặp tính năng, qua toast mức 'hint' (5s, viền vàng) +
+// nhật ký [J]; mỗi hint chỉ hiện 1 lần mỗi nhân vật (cờ lưu save
+// qua fragment 'onboard', không bump v5).
+// Fail-on-old: FAILS on master 767fb47 (no onboard3d.ts).
+console.log('\n=== check_onboard3d.mjs ===');
+const onboard3d = spawnSync(process.execPath, ['scripts/check_onboard3d.mjs'], { stdio: 'inherit' });
+if (onboard3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_onboard3d.mjs FAILED (exit ${onboard3d.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

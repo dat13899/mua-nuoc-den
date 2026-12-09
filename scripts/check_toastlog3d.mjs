@@ -47,7 +47,7 @@ check('toastlog3d: exports classify + log + format + constants',
   typeof m.classifyToast === 'function' && typeof m.pushToastLog === 'function'
   && typeof m.formatToastLogStamp === 'function' && typeof m.toastLifetimeMs === 'function'
   && m.TOAST_MAX_VISIBLE === 5 && m.TOAST_LOG_MAX === 30
-  && m.TOAST_NORMAL_MS === 2450 && m.TOAST_CRITICAL_MS === 7000
+  && m.TOAST_NORMAL_MS === 2450 && m.TOAST_CRITICAL_MS === 7000 && m.TOAST_HINT_MS === 5000
   && m.TOAST_LOW_HP_BELOW === 25 && m.TOAST_LOW_HP_RESET_AT === 30, '');
 
 // --- 1. Phân loại nghiêm trọng --------------------------------------------
@@ -81,12 +81,14 @@ const normal = [
 for (const msg of normal) {
   check(`classify: thường — "${msg.slice(0, 32)}…"`, m.classifyToast(msg) === 'normal', m.classifyToast(msg));
 }
-check('toastLifetimeMs: thường 2450ms, nghiêm trọng 7000ms (6–8s)',
-  m.toastLifetimeMs('normal') === 2450 && m.toastLifetimeMs('critical') === 7000,
-  `${m.toastLifetimeMs('normal')} / ${m.toastLifetimeMs('critical')}`);
-check('labels: Nghiêm trọng / Thường + class toastlog-critical',
+check('toastLifetimeMs: thường 2450ms, nghiêm trọng 7000ms (6–8s), gợi ý 5000ms',
+  m.toastLifetimeMs('normal') === 2450 && m.toastLifetimeMs('critical') === 7000
+  && m.toastLifetimeMs('hint') === 5000,
+  `${m.toastLifetimeMs('normal')} / ${m.toastLifetimeMs('critical')} / ${m.toastLifetimeMs('hint')}`);
+check('labels: Nghiêm trọng / Thường / Gợi ý + class toastlog-critical/hint',
   m.TOAST_LEVEL_LABEL.critical === 'Nghiêm trọng' && m.TOAST_LEVEL_LABEL.normal === 'Thường'
-  && m.TOAST_LEVEL_CLASS.critical === 'toastlog-critical', '');
+  && m.TOAST_LEVEL_LABEL.hint === 'Gợi ý'
+  && m.TOAST_LEVEL_CLASS.critical === 'toastlog-critical' && m.TOAST_LEVEL_CLASS.hint === 'toastlog-hint', '');
 
 // --- 2. Nhật ký: cap 30 + timestamp ----------------------------------------
 const e = (i) => ({ msg: `toast ${i}`, level: 'normal', day: 1, hour: 9, minute: i });
@@ -158,8 +160,8 @@ check('autotest: host có showToast(level?) + toastLogEntries + clearToastLog + 
   autoSrc.includes('showToast(msg: string, level?: ToastLevel): void')
   && autoSrc.includes('toastLogEntries(): ToastLogEntry[]')
   && autoSrc.includes('clearToastLog(): void') && autoSrc.includes('clearToasts(): void'), '');
-check('wiring: check_autotest3d pin 71 test (toastlog là test thứ 64)',
-  checkAutotest.includes('length === 71') && checkAutotest.includes("'toastlog'"), '');
+check('wiring: check_autotest3d pin 72 test (toastlog là test thứ 64)',
+  checkAutotest.includes('length === 72') && checkAutotest.includes("'toastlog'"), '');
 check('wiring: check_all đăng ký check_toastlog3d', checkAll.includes('check_toastlog3d.mjs'), 'not registered');
 console.log(`\ntoastlog3d: ${total - fail}/${total} checks passed, ${fail} failed`);
 if (fail > 0) process.exit(1);

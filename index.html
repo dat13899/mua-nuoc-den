@@ -419,12 +419,21 @@
     }
     @keyframes fadeToastCritical { 0%{opacity:0;transform:translateY(5px)} 8%{opacity:1;transform:none} 88%{opacity:1} 100%{opacity:0;transform:translateY(-6px)} }
     .toast.toast-leaving { animation: none; opacity: 0; transition: opacity 0.3s; }
+    /* UI đợt 10: onboard — toast gợi ý 5s + viền vàng (khác toast
+       nghiêm trọng viền đỏ), animation riêng giữ opacity 1 tới 86%. */
+    .toast-hint {
+      border: 1px solid #f7d37a; background: rgba(46, 38, 12, 0.94); color: #fff3cf;
+      box-shadow: 0 0 0 1px rgba(247,211,122,0.35), 0 4px 16px rgba(0,0,0,0.5);
+      animation: fadeToastHint 5s forwards;
+    }
+    @keyframes fadeToastHint { 0%{opacity:0;transform:translateY(5px)} 10%{opacity:1;transform:none} 86%{opacity:1} 100%{opacity:0;transform:translateY(-6px)} }
     .quest-tabs { display: flex; gap: 6px; margin-bottom: 10px; }
     .quest-tab.active { background: #f7d37a; color: #141a22; border-color: #f7d37a; }
     .toastlog-row b { color: #f0f4f8; }
     .toastlog-level { font-size: 11px; font-weight: 700; white-space: nowrap; }
     .toastlog-normal { color: #9eb0c0; }
     .toastlog-critical { color: #ff8a80; }
+    .toastlog-hint { color: #f7d37a; }
     /* UI đợt 10 — xpfb: floating +XP khi đánh nhau (không dùng toast
        để khỏi spam). Neo theo vị trí nhân vật trên màn hình lúc XP
        tới; opacity + độ bay lên tính bằng JS mỗi frame (tickXpFloats

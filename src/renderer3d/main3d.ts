@@ -353,6 +353,15 @@ import {
   TOAST_LOW_HP_RESET_AT, TOAST_MAX_VISIBLE,
   type ToastLevel, type ToastLogEntry,
 } from './toastlog3d';
+// UI đợt 10 — onboarding theo ngữ cảnh (onboard3d.ts): gợi ý 1 câu
+// lần đầu gặp 10 tính năng, qua toast mức 'hint' + nhật ký [J].
+import {
+  countWithinRadius, isHorde, isHintShown, markHintShown, ONBOARD_ANIMAL_RADIUS_M,
+  ONBOARD_CHECK_THROTTLE_MS, ONBOARD_GENERATOR_RADIUS_M, ONBOARD_HINTS,
+  ONBOARD_HORDE_RADIUS_M, ONBOARD_MARKET_RADIUS_M,
+  ONBOARD_VEHICLE_RADIUS_M, registerOnboardSave, shouldShowHint, withinRadius,
+  type OnboardHintId, type OnboardSaveHost,
+} from './onboard3d';
 import { Autotest3D, minutesToNextBroadcastSlot, type AutotestHost } from './autotest3d';
 import { Debug3D, debugFlags, type DebugHost } from './debug3d';
 // Pillar A1 (phase 2): lén lút + rig số liệu — module thuần
@@ -1638,7 +1647,7 @@ function showToast(msg: string, level: ToastLevel = classifyToast(msg)): void {
     minute: Math.floor(state.gameMinutes % 60),
   });
   const el = document.createElement('div');
-  el.className = 'toast' + (level === 'critical' ? ' toast-critical' : '');
+  el.className = 'toast' + (level === 'critical' ? ' toast-critical' : level === 'hint' ? ' toast-hint' : '');
   el.textContent = msg;
   toastWrap.appendChild(el);
   toastEls.push(el);
@@ -1725,6 +1734,58 @@ function tickXpFloats(now: number): void {
     el.style.opacity = String(f.opacity);
     el.style.transform = `translate(-50%, ${f.risePx}px)`;
   }
+}
+// UI đợt 10 — onboarding theo ngữ cảnh (xem onboard3d.ts): cờ hint đã
+// hiện (lưu save qua fragment 'onboard', nhân vật mới về []).
+let hintsShown: OnboardHintId[] = [];
+/** Lần cuối kiểm tra gợi ý theo vị trí (wall-clock) — syncHud chạy
+ *  mỗi khung hình nên throttle 1s để không đếm zombie mỗi frame. */
+let lastOnboardCheckMs = 0;
+
+/** Hiện 1 gợi ý lần đầu: đánh dấu đã hiện rồi bắn toast mức 'hint'
+ *  (5s, viền vàng) — toast tự ghi vào nhật ký [J] như mọi toast. */
+function showOnboardHint(id: OnboardHintId): void {
+  if (!shouldShowHint(hintsShown, id)) return;
+  hintsShown = markHintShown(hintsShown, id);
+  showToast(ONBOARD_HINTS[id], 'hint');
+}
+
+/** Kiểm tra 7 gợi ý theo vị trí/trạng thái (xe, máy phát, thú hoang,
+ *  bầy zombie, chợ phiên, bờ nước, cảm lạnh) — gọi từ syncHud mỗi
+ *  khung hình nhưng throttle 1s; `force` để autotest gọi trực tiếp
+ *  không chờ throttle. 3 gợi ý theo hành động (súng/radio/chế tạo)
+ *  nối ở đúng điểm mở/cầm, không qua đây. */
+function checkOnboardHints(force = false): void {
+  if (gamePhase !== 'playing') return;
+  const now = performance.now();
+  if (!force && now - lastOnboardCheckMs < ONBOARD_CHECK_THROTTLE_MS) return;
+  lastOnboardCheckMs = now;
+  const px = player.x;
+  const pz = player.z;
+  if (isHintShown(hintsShown, 'vehicle')) {
+    // Đã hiện rồi thì không cần kiểm xe nữa (rẻ nhất nên kiểm trước).
+  } else if (!drivingVehicle && vehicleMgr.findNearest(px, pz, ONBOARD_VEHICLE_RADIUS_M)) {
+    showOnboardHint('vehicle');
+  }
+  if (shouldShowHint(hintsShown, 'generator')
+    && placedGenerators.some((g) => g.zone === state.zoneSlug && withinRadius(px, pz, g.x, g.z, ONBOARD_GENERATOR_RADIUS_M))) {
+    showOnboardHint('generator');
+  }
+  if (shouldShowHint(hintsShown, 'animal')
+    && [...dogs, ...cats, ...chickens].some((a) => !a.tamed && a.alive && withinRadius(px, pz, a.x, a.z, ONBOARD_ANIMAL_RADIUS_M))) {
+    showOnboardHint('animal');
+  }
+  if (shouldShowHint(hintsShown, 'horde')
+    && isHorde(countWithinRadius(zombies.filter((z) => z.alive), px, pz, ONBOARD_HORDE_RADIUS_M))) {
+    showOnboardHint('horde');
+  }
+  if (shouldShowHint(hintsShown, 'market') && marketAnchor
+    && isMarketOpen(state.day, Math.floor(state.gameMinutes / 60))
+    && withinRadius(px, pz, marketAnchor.x, marketAnchor.z, ONBOARD_MARKET_RADIUS_M)) {
+    showOnboardHint('market');
+  }
+  if (shouldShowHint(hintsShown, 'fishing') && isNearWater()) showOnboardHint('fishing');
+  if (shouldShowHint(hintsShown, 'cold') && coldState.stage !== 'none') showOnboardHint('cold');
 }
 
 /** Absolute game-minutes (day * 1440 + minutes): monotonic across
@@ -5037,6 +5098,8 @@ function useInventoryItem(id: string): void {
   if (def.kind === 'weapon') {
     state.equippedId = state.equippedId === id ? null : id;
     showToast(state.equippedId ? `Trang bị ${def.name}` : 'Cất vũ khí (Tay không)');
+    // UI đợt 10 — onboarding: lần đầu cầm súng (không phải cận chiến).
+    if (state.equippedId && !def.melee) showOnboardHint('gun');
   } else if (def.kind === 'food') {
     // loop2-cooking: spoil stage FIRST — removeItem deletes the
     // spoil clock when the last of a stack is eaten.
@@ -6480,6 +6543,8 @@ function renderSkillsModal(): void {
 /** loop2-radio: nhật ký phát sóng đài Knox — bản tin mới nhất lên
  *  đầu, kèm trạng thái radio / pin hiện tại. */
 function renderRadioModal(): void {
+  // UI đợt 10 — onboarding: lần đầu mở radio.
+  showOnboardHint('radio');
   const sub = document.getElementById('radio-sub')!;
   const list = document.getElementById('radio-log')!;
   const hasRadio = countItem('radio') > 0;
@@ -6698,6 +6763,8 @@ function executeTraderTrade(): void {
 }
 
 function renderCraftModal(): void {
+  // UI đợt 10 — onboarding: lần đầu mở chế tạo.
+  showOnboardHint('craft');
   // loop10-feedback (a): mỗi công thức mang theo `blocker` — lý do
   // ĐÚNG khiến nút không sáng: thiếu món nào (kèm số còn thiếu +
   // số đang có) hay thiếu cấp kỹ năng nào (kèm cấp hiện tại → cấp
@@ -9986,6 +10053,10 @@ const appearanceSaveHost: AppearanceSaveHost = {
   setAppearance: (a) => { appearance = a; },
   applyAppearance: () => applyAppearance(),
 };
+const onboardSaveHost: OnboardSaveHost = {
+  hintsShown: () => hintsShown,
+  setHintsShown: (ids) => { hintsShown = ids; },
+};
 const supplyDropSaveHost: SupplyDropSaveHost = {
   crates: () => supplyDrops,
   setCrates: (d) => { supplyDrops = d; },
@@ -10112,6 +10183,7 @@ function buildSaveCtx(fileSlug: string, restore: unknown): SaveCtx {
     craftfilter: craftfilterSaveHost,
     playtime: playtimeSaveHost,
     appearance: appearanceSaveHost,
+    onboard: onboardSaveHost,
   };}
 
 /** Core fragment — state/deep/med3d/inventory/vị trí/tầng. Fragment duy
@@ -10212,6 +10284,7 @@ function registerAllSaveFragments(): void {
   registerCraftfilterSave();
   registerPlaytimeSave();
   registerAppearanceSave();
+  registerOnboardSave();
 }
 registerAllSaveFragments();
 
@@ -10648,6 +10721,9 @@ function syncHud(): void {
     lowHpWarned = true;
     showToast(`🩸 Máu còn ${Math.ceil(state.hp)} — nguy kịch! Băng bó hoặc uống thuốc ngay!`, 'critical');
   } else if (state.hp >= TOAST_LOW_HP_RESET_AT) lowHpWarned = false;
+  // UI đợt 10 — onboarding theo ngữ cảnh: kiểm gợi ý theo vị trí /
+  // trạng thái (throttle 1s trong hàm, gọi mỗi khung hình vẫn rẻ).
+  checkOnboardHints();
   if (drivingVehicle && drivingVehicle.fuel > 0) carFuelEmptyWarned = false;
   const season = seasonForDay(state.day);
   // loop7-siege: HUD đọc được bão + đêm công thành đang diễn ra.
@@ -11314,6 +11390,8 @@ async function startNewCharacterRun(): Promise<void> {
   state.bleeding = false; state.kills = 0; state.day = 1; state.gameMinutes = 9 * 60;
   // UI đợt 8 — nhân vật mới thì thời gian chơi thực về 0.
   resetPlaytime();
+  // UI đợt 10 — nhân vật mới thì gợi ý onboarding hiện lại từ đầu.
+  hintsShown = [];
   state.dead = false; state.tut = [false, false, false, false, false];
   state.meleeMult = (occ.id === 'firefighter' ? 1.2 : 1.0) * (selectedTraits.has('strong') ? 1.15 : 1.0)
     * (selectedTraits.has('brave') ? 1.15 : 1.0) * (selectedTraits.has('cowardly') ? 0.85 : 1.0);
@@ -13251,6 +13329,12 @@ const autotestHost: AutotestHost = {
   toastLogEntries: () => [...toastLog],
   clearToastLog: () => { toastLog = []; },
   clearToasts: () => { toastWrap.replaceChildren(); toastEls = []; },
+  /** UI đợt 10 — onboarding theo ngữ cảnh (onboard3d, test hook): đọc/
+   *  reset cờ hint đã hiện + bắn/kiểm tra gợi ý qua đúng hàm thật. */
+  onboardHints: () => [...hintsShown],
+  resetOnboardHints: () => { hintsShown = []; },
+  showOnboardHint: (id) => showOnboardHint(id),
+  checkOnboardHints: (force) => checkOnboardHints(force),
   setQuestState: (s) => { quest = s; },
   setEscapeState: (s) => { escape = s; },
   setSurvivorState: (s) => { survivor = s; },

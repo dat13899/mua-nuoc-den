@@ -106,9 +106,9 @@ check('fragment: id appearance, key appearance (đăng ký 1 mình)',
 check('save3d: SaveCtx có host appearance', save3d.includes('appearance?: AppearanceSaveHost'), '');
 check('main3d: đăng ký fragment sau invpolish (cuối danh sách)',
   main3d.indexOf('registerInvpolishSave();') < main3d.indexOf('registerAppearanceSave();'), '');
-check('check_save3d: EXPECTED_IDS/KEYS kết thúc bằng appearance',
-  checkSave.includes("'hotbar', 'invpolish', 'craftfilter', 'playtime', 'appearance']")
-  && checkSave.includes("'hotbar', 'favorites', 'favRecipes', 'playtimeSec', 'appearance']"), '');
+check('check_save3d: EXPECTED_IDS/KEYS kết thúc bằng onboard',
+  checkSave.includes("'hotbar', 'invpolish', 'craftfilter', 'playtime', 'appearance', 'onboard']")
+  && checkSave.includes("'hotbar', 'favorites', 'favRecipes', 'playtimeSec', 'appearance', 'hintsShown']"), '');
 
 // --- 5. Wiring main3d: vật liệu gốc + áp màu + vũ khí lưng ---------------
 check('main3d: giữ tham chiếu vật liệu gốc playerBaseMats (skin/shirt/pants/hair)',
@@ -188,8 +188,8 @@ check('autotest: charlook kiểm màu áo đỏ + tóc nâu trên vật liệu t
   && autoSrc.slice(autoSrc.indexOf('async autotestCharlook')).includes('readSave')
   && autoSrc.slice(autoSrc.indexOf('async autotestCharlook')).includes('confirm-ok')
   && autoSrc.slice(autoSrc.indexOf('async autotestCharlook')).includes('currentSaveSlot = 2'), '');
-check('wiring: check_autotest3d pin 71 test (charlook là test thứ 65)',
-  checkAutotest.includes('length === 71') && checkAutotest.includes("'charlook'"), '');
+check('wiring: check_autotest3d pin 72 test (charlook là test thứ 65)',
+  checkAutotest.includes('length === 72') && checkAutotest.includes("'charlook'"), '');
 check('wiring: check_all đăng ký check_charlook3d.mjs', checkAll.includes('check_charlook3d.mjs'), 'not registered');
 check('README: có mục ngoại hình nhân vật', readme.includes('Ngoại hình') && readme.includes('check_charlook3d.mjs'), 'README not updated');
 
