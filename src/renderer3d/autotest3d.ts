@@ -156,6 +156,7 @@ export const AUTOTEST_NAMES = [
   'mixer',
   'stambar',
   'tradesearch',
+  'questfilter',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -3722,6 +3723,88 @@ export class Autotest3D {
     await this.autotestSleep(20000);
     restore();
     return atOk('nhật ký ngày 10 đủ 4 mục đúng deadline/tiến độ, quá hạn tô đỏ, đã xong 2 mục done, mở được bằng [J] + nút HUD');
+  }
+  /** UI đợt 13 — lọc nhật ký [J] theo trạng thái: hàng chip "Tất cả"
+   *  + 6 trạng thái kèm số lượng; bấm chip chỉ hiện mục có status đó,
+   *  chip 0 mục thì hiện dòng báo trống; hàng chip ẩn cùng tab Nhiệm
+   *  vụ khi sang tab Thông báo. */
+  async autotestQuestfilter(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const modal = document.getElementById('modal-quest') as HTMLElement | null;
+    if (!modal) return atFail('thiếu modal #modal-quest trong HTML');
+    debugFlags.freezeTime = true;
+    const restore = (): void => {
+      debugFlags.freezeTime = false;
+      h.closeAllModals();
+      h.debug.debugSetDay(1);
+    };
+    const fail = (msg: string): AutotestOutcome => { restore(); return atFail(msg); };
+    // Kịch bản ngày 10 (thứ Bảy, 09:00): radio quá hạn, hẹn người
+    // sống sót + chợ đã xong, thoát 'prep' (đặt trực tiếp — 'idle'
+    // sẽ bị ensureEscapeForDay lật sang 'contact' theo tick nên race
+    // theo frame; 'prep' thì ổn định vì checkPrep chỉ chạy theo giờ
+    // game đã đóng băng). Đủ 4 mục: overdue 1, done 2, active 1,
+    // soon/waiting/info 0.
+    h.debug.debugSetDay(10);
+    h.state.gameMinutes = 9 * 60;
+    await this.autotestFrames(2);
+    h.setQuestState({ status: 'open', dayIssued: 10, lastIssueDay: 10, spotIdx: 0, itemId: 'bandage', qty: 2, deadlineDay: 9, rewardTier: 1, reward: [], announcedDay: 10, expireAnnounced: false, expiredDay: 0, completedCount: 0 });
+    h.setSurvivorState({ lastSlotKey: -1, heardDay: -1, staticWarnedDay: -1, meetupDay: 10, meetupSpotIdx: 0, wantId: 'rice', wantQty: 2, offer: [{ id: 'ammo9', qty: 2 }], meetupAnnounced: true, tradedDay: 10 });
+    h.setMarketState({ weekKey: 1, stock: [], questDoneWeek: 1 });
+    h.setEscapeState({ status: 'prep', activatedDay: 5, announcedDay: 5, flightRemindedDay: -1, handedDay: 0, missedCount: 0, lastMissedDay: 0, hordeSpawnedDay: -1, wonDay: 0 });
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyJ' }));
+    await this.autotestFrames(2);
+    if (modal.style.display !== 'flex') return fail('bấm J mà modal nhật ký không mở');
+    const rows = (): number => modal.querySelectorAll('#quest-list .quest-row').length;
+    const sub = (): string => document.getElementById('quest-sub')?.textContent ?? '';
+    const clickChip = async (f: string): Promise<boolean> => {
+      const btn = document.querySelector(`#quest-filter [data-quest-filter="${f}"]`) as HTMLButtonElement | null;
+      if (!btn) return false;
+      btn.click();
+      await this.autotestFrames(2);
+      return true;
+    };
+    const chipActive = (f: string): boolean => {
+      const btn = document.querySelector(`#quest-filter [data-quest-filter="${f}"]`) as HTMLElement | null;
+      return btn?.classList.contains('active') ?? false;
+    };
+    // 1) Mở ra: đủ 4 hàng + 7 chip (Tất cả + 6 trạng thái) kèm số lượng đúng.
+    if (rows() !== 4) return fail(`mở nhật ký có ${rows()} hàng (mong đợi 4): ${modal.textContent ?? ''}`);
+    const chips = [...document.querySelectorAll('#quest-filter .quest-chip')].map((c) => c.textContent ?? '');
+    const expectChips = ['Tất cả (4)', 'Đang làm (1)', 'Sắp hết hạn (0)', 'Quá hạn (1)', 'Đã xong (2)', 'Chờ mở (0)', 'Thông tin (0)'];
+    if (JSON.stringify(chips) !== JSON.stringify(expectChips)) return fail(`chip lọc sai: ${JSON.stringify(chips)} (mong đợi ${JSON.stringify(expectChips)})`);
+    if (!chipActive('all')) return fail('mở ra chip "Tất cả" chưa active');
+    // 2) Quá hạn: chỉ còn 1 hàng radio, sub báo 1/4.
+    if (!await clickChip('overdue')) return fail('thiếu chip lọc Quá hạn');
+    if (rows() !== 1 || !sub().includes('1/4 nhiệm vụ')) return fail(`lọc Quá hạn có ${rows()} hàng / sub "${sub()}" (mong đợi 1 hàng, 1/4 nhiệm vụ)`);
+    if (!chipActive('overdue') || chipActive('all')) return fail('lọc Quá hạn mà chip active sai');
+    if (!(modal.textContent ?? '').includes('Nhiệm vụ cứu trợ qua đài')) return fail('lọc Quá hạn mà không còn hàng radio');
+    // 3) Đã xong: 2 hàng (người sống sót + chợ).
+    if (!await clickChip('done')) return fail('thiếu chip lọc Đã xong');
+    if (rows() !== 2 || !sub().includes('2/4 nhiệm vụ')) return fail(`lọc Đã xong có ${rows()} hàng / sub "${sub()}" (mong đợi 2 hàng, 2/4 nhiệm vụ)`);
+    if (!(modal.textContent ?? '').includes('Điểm hẹn người sống sót') || !(modal.textContent ?? '').includes('Nhiệm vụ chợ phiên')) return fail('lọc Đã xong thiếu hàng người sống sót/chợ');
+    // 4) Đang làm: 1 hàng thoát đang chuẩn bị hành trang.
+    if (!await clickChip('active')) return fail('thiếu chip lọc Đang làm');
+    if (rows() !== 1 || !sub().includes('1/4 nhiệm vụ')) return fail(`lọc Đang làm có ${rows()} hàng / sub "${sub()}" (mong đợi 1 hàng thoát, 1/4 nhiệm vụ)`);
+    if (!(modal.textContent ?? '').includes('Chiến dịch thoát') || !(modal.textContent ?? '').includes('Hành trang')) return fail('lọc Đang làm thiếu hàng thoát đang chuẩn bị hành trang');
+    // 5) Thông tin: 0 hàng + dòng báo trống, không crash.
+    if (!await clickChip('info')) return fail('thiếu chip lọc Thông tin');
+    if (rows() !== 0 || !(modal.textContent ?? '').includes('Không có nhiệm vụ nào ở trạng thái này')) return fail(`lọc Thông tin có ${rows()} hàng (mong đợi 0 + dòng báo trống)`);
+    // 6) Tất cả: về đủ 4 hàng, chip Tất cả active lại.
+    if (!await clickChip('all')) return fail('thiếu chip lọc Tất cả');
+    if (rows() !== 4 || !chipActive('all')) return fail(`lọc Tất cả có ${rows()} hàng (mong đợi 4)`);
+    // 7) Sang tab Thông báo thì hàng chip ẩn; về tab Nhiệm vụ thì hiện lại, lọc vẫn Tất cả.
+    (document.getElementById('quest-tab-toasts') as HTMLButtonElement | null)?.click();
+    await this.autotestFrames(2);
+    if (document.getElementById('quest-filter')!.style.display !== 'none') return fail('sang tab Thông báo mà hàng chip lọc vẫn hiện');
+    (document.getElementById('quest-tab-quests') as HTMLButtonElement | null)?.click();
+    await this.autotestFrames(2);
+    if (document.getElementById('quest-filter')!.style.display === 'none') return fail('về tab Nhiệm vụ mà hàng chip lọc vẫn ẩn');
+    if (rows() !== 4) return fail(`về tab Nhiệm vụ có ${rows()} hàng (mong đợi 4, lọc Tất cả giữ nguyên)`);
+    // 8) Giữ khung hình 20 giây để script kiểm mắt chụp modal.
+    await this.autotestSleep(20000);
+    restore();
+    return atOk('lọc [J] đủ 7 chip kèm số lượng đúng, Quá hạn 1 hàng, Đã xong 2 hàng, Đang làm 1 hàng thoát, Thông tin 0 hàng + báo trống, Tất cả về đủ 4, hàng chip ẩn cùng tab Thông báo');
   }
   /** UI đợt 8 — toastlog: cap 5 toast (cũ nhất mờ dần rồi xóa), toast
    *  nghiêm trọng viền đỏ + vào nhật ký, tab Thông báo trong [J] hiện
@@ -7878,6 +7961,7 @@ export class Autotest3D {
     mixer: () => this.autotestMixer(),
     stambar: () => this.autotestStambar(),
     tradesearch: () => this.autotestTradesearch(),
+    questfilter: () => this.autotestQuestfilter(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);

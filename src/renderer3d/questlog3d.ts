@@ -73,6 +73,31 @@ export interface QuestLogEntry {
   statusText: string;
 }
 
+/** Lọc nhật ký theo trạng thái (UI đợt 13): 'all' = tất cả. */
+export type QuestLogFilter = 'all' | QuestStatus;
+
+/** Nhãn chip lọc — 'all' là "Tất cả", còn lại tái dùng đúng nhãn
+ *  trạng thái đã có (QUEST_STATUS_LABEL). */
+export const QUEST_FILTER_LABEL: Record<QuestLogFilter, string> = {
+  all: 'Tất cả',
+  active: 'Đang làm',
+  soon: 'Sắp hết hạn',
+  overdue: 'Quá hạn',
+  done: 'Đã xong',
+  waiting: 'Chờ mở',
+  info: 'Thông tin',
+};
+
+/** Thứ tự chip lọc trong modal [J] (Tất cả trước, rồi 6 trạng thái). */
+export const QUEST_FILTER_ORDER: QuestLogFilter[] = ['all', 'active', 'soon', 'overdue', 'done', 'waiting', 'info'];
+
+/** Lọc entries theo trạng thái — 'all' trả nguyên danh sách (cùng
+ *  tham chiếu, không copy); lọc khác trả mảng mới, giữ nguyên thứ
+ *  tự build (radio → survivor → market → escape), không đổi gốc. */
+export function filterQuestLogEntries(entries: QuestLogEntry[], filter: QuestLogFilter): QuestLogEntry[] {
+  return filter === 'all' ? entries : entries.filter((e) => e.status === filter);
+}
+
 export interface QuestLogInput {
   day: number;
   hour: number;

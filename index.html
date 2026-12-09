@@ -443,6 +443,11 @@
     @keyframes fadeToastHint { 0%{opacity:0;transform:translateY(5px)} 10%{opacity:1;transform:none} 86%{opacity:1} 100%{opacity:0;transform:translateY(-6px)} }
     .quest-tabs { display: flex; gap: 6px; margin-bottom: 10px; }
     .quest-tab.active { background: #f7d37a; color: #141a22; border-color: #f7d37a; }
+    /* UI đợt 13 — lọc nhật ký nhiệm vụ [J] theo trạng thái: hàng chip
+       "Tất cả" + 6 trạng thái kèm số lượng, chip đang chọn tô vàng
+       như tab đang mở; chip 0 mục vẫn bấm được (hiện dòng báo trống). */
+    .quest-filter { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+    .quest-chip.active { background: #f7d37a; color: #141a22; border-color: #f7d37a; }
     .toastlog-row b { color: #f0f4f8; }
     .toastlog-level { font-size: 11px; font-weight: 700; white-space: nowrap; }
     .toastlog-normal { color: #9eb0c0; }
@@ -1362,6 +1367,9 @@
         <button class="sm-btn quest-tab active" id="quest-tab-quests">📋 Nhiệm vụ</button>
         <button class="sm-btn quest-tab" id="quest-tab-toasts">🔔 Thông báo<span id="toastlog-count"></span></button>
       </div>
+      <!-- UI đợt 13 — lọc nhật ký [J] theo trạng thái: hàng chip render
+           bằng JS (kèm số lượng từng trạng thái), ẩn cùng tab Nhiệm vụ. -->
+      <div class="quest-filter" id="quest-filter"></div>
       <div id="quest-list"></div>
       <div id="toastlog-list" style="display:none"></div>
     </div>
