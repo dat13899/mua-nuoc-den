@@ -1380,5 +1380,15 @@ if (dragdrop3d.status !== 0) {
   failed = true;
   console.log(`!! check_dragdrop3d.mjs FAILED (exit ${dragdrop3d.status})`);
 }
+// Sort trong modal loot [E] kiểu Zomboid (UI đợt 10): dropdown Sắp xếp
+// cùng 4 lựa chọn như 2 pane [I], dùng chung lựa chọn sort của pane
+// loot; sort chỉ đổi cách hiển thị, không đổi thứ tự cache tủ.
+// Fail-on-old: FAILS on master 767fb47 (no #loot-sort).
+console.log('\n=== check_lootsort3d.mjs ===');
+const lootsort3d = spawnSync(process.execPath, ['scripts/check_lootsort3d.mjs'], { stdio: 'inherit' });
+if (lootsort3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_lootsort3d.mjs FAILED (exit ${lootsort3d.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

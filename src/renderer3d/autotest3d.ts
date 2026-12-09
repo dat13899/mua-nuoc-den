@@ -143,6 +143,7 @@ export const AUTOTEST_NAMES = [
   'overload',
   'ambience',
   'dragdrop',
+  'lootsort',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -4716,6 +4717,95 @@ export class Autotest3D {
     h.closeAllModals();
     return atOk(`kéo-thả 2 pane [I]: túi → tủ và ngược lại chuyển cả stack (${movedPlanks} ván, gồm ván roll sẵn gộp chung), kéo cùng pane không làm gì, kéo vào tủ đầy ${cap} kg bị chặn + toast, Cầm lên qua menu rồi chạm pane đích chuyển được đồ`);
   }
+  /** UI đợt 10 — sort modal loot [E] kiểu Zomboid: dropdown Sắp xếp
+   *  cùng 4 lựa chọn như 2 pane [I] (Thứ tự nhặt / Tên A–Z / Nặng
+   *  nhất / Loại), dùng chung lựa chọn sort của pane loot nên đổi ở
+   *  [E] thì [I] cũng đổi theo; sort chỉ đổi cách hiển thị, thứ tự
+   *  cache tủ giữ nguyên; đổi tab lọc vẫn giữ sort. */
+  async autotestLootsort(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const fail = (msg: string): AutotestOutcome => { h.closeAllModals(); return atFail(msg); };
+    const lootIds = (): string[] => [...document.querySelectorAll('#loot-list .inv-row')]
+      .map((r) => r.getAttribute('data-itemtip')!);
+    const setSort = async (v: string): Promise<void> => {
+      const sel = document.getElementById('loot-sort') as HTMLSelectElement;
+      sel.value = v;
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+      await this.autotestFrames(2);
+    };
+    // 0) Vào nhà, đứng cạnh tủ, mở modal loot [E] bằng đúng phím E.
+    this.h.debug.debugEnterNearestHouse();
+    await this.autotestFrames(3);
+    this.sim.inv.clear();
+    const c = await this.autotestGoContainer();
+    if (!c) return fail('vào nhà rồi mà không đứng cạnh được tủ nào');
+    const key = `${this.h.state.zoneSlug}:${c.bIdx}:${c.fIdx}`;
+    this.h.tryInteractE();
+    await this.autotestFrames(2);
+    if (this.h.modalLoot.style.display !== 'flex') return fail('bấm E cạnh tủ mà modal loot không mở');
+    // Đồ xác định trong tủ (cùng bộ 5 món như invpolish để thứ tự
+    // mong đợi đã được kiểm chứng): katana 1, đạn 10, băng 3, ván 2,
+    // đồ hộp 5 — presetLoot bỏ qua roll ngẫu nhiên của tủ.
+    const preset = [
+      { id: 'katana', qty: 1 }, { id: 'ammo9', qty: 10 }, { id: 'bandage', qty: 3 },
+      { id: 'plank', qty: 2 }, { id: 'canned_food', qty: 5 },
+    ];
+    this.h.openLootModal(key, c.label, c.lootKind, c.bIdx, c.fIdx, preset);
+    await this.autotestFrames(2);
+    if (this.h.modalLoot.style.display !== 'flex') return fail('mở lại modal loot bằng preset mà modal không hiện');
+    // 1) Dropdown sort có đủ 4 lựa chọn, mặc định Thứ tự nhặt.
+    const sel = document.getElementById('loot-sort') as HTMLSelectElement | null;
+    if (!sel) return fail('modal loot thiếu dropdown #loot-sort');
+    const opts = [...sel.options].map((o) => o.value).join(',');
+    if (opts !== 'added,name,weight,kind') return fail(`dropdown sort sai lựa chọn: ${opts} (mong added,name,weight,kind)`);
+    if (sel.value !== 'added') return fail(`sort mặc định phải là Thứ tự nhặt, đang là ${sel.value}`);
+    if (lootIds().join(',') !== 'katana,ammo9,bandage,plank,canned_food') return fail(`thứ tự mặc định sai: ${lootIds().join(',')} (mong thứ tự nhặt vào)`);
+    // 2) Sort Nặng nhất: đồ hộp 3,0 -> ván 2,0 -> katana 1,4 -> băng 0,45 -> đạn 0,3.
+    await setSort('weight');
+    if (lootIds().join(',') !== 'canned_food,plank,katana,bandage,ammo9') return fail(`sort Nặng nhất sai thứ tự: ${lootIds().join(',')} (mong đồ hộp,ván,katana,băng,đạn)`);
+    // Sort chỉ đổi hiển thị: thứ tự cache tủ giữ nguyên.
+    const cacheOrder = (this.h.containerLootCache.get(key) ?? []).map((s) => s.id).join(',');
+    if (cacheOrder !== 'katana,ammo9,bandage,plank,canned_food') return fail(`sort làm đổi cả thứ tự cache tủ: ${cacheOrder}`);
+    // 3) Sort Tên A–Z: tên món có emoji đầu (🔸/🗡️/🥫/🩹/🪵) nên
+    // localeCompare xếp theo emoji trước chữ — y hệt pane [I]
+    // (cùng comparator): đạn < katana < đồ hộp < băng < ván.
+    await setSort('name');
+    if (lootIds().join(',') !== 'ammo9,katana,canned_food,bandage,plank') return fail(`sort Tên sai thứ tự: ${lootIds().join(',')} (mong đạn,katana,đồ hộp,băng,ván)`);
+    // 4) Sort Loại: vũ khí -> ăn -> thuốc -> đạn -> vật liệu.
+    await setSort('kind');
+    if (lootIds().join(',') !== 'katana,canned_food,bandage,ammo9,plank') return fail(`sort Loại sai thứ tự: ${lootIds().join(',')} (mong katana,đồ hộp,băng,đạn,ván)`);
+    // 5) Về Thứ tự nhặt: lại đúng thứ tự gốc.
+    await setSort('added');
+    if (lootIds().join(',') !== 'katana,ammo9,bandage,plank,canned_food') return fail(`về Thứ tự nhặt sai: ${lootIds().join(',')}`);
+    // 6) Đổi tab lọc vẫn giữ sort: sort Nặng nhất + tab Đồ ăn chỉ còn
+    // đồ hộp, về tab Tất cả vẫn đúng thứ tự Nặng nhất.
+    await setSort('weight');
+    (document.querySelector('#loot-tabs button[data-loot-cat="food"]') as HTMLButtonElement).click();
+    await this.autotestFrames(2);
+    if (lootIds().join(',') !== 'canned_food') return fail(`tab Đồ ăn mà còn ${lootIds().join(',')} (mong chỉ đồ hộp)`);
+    (document.querySelector('#loot-tabs button[data-loot-cat="all"]') as HTMLButtonElement).click();
+    await this.autotestFrames(2);
+    if (lootIds().join(',') !== 'canned_food,plank,katana,bandage,ammo9') return fail(`về tab Tất cả mà mất sort Nặng nhất: ${lootIds().join(',')}`);
+    if ((document.getElementById('loot-sort') as HTMLSelectElement).value !== 'weight') return fail('đổi tab lọc làm mất lựa chọn sort trên dropdown');
+    // 7) Dùng chung sort với pane phải [I]: mở [I], dropdown container
+    // vẫn là Nặng nhất và pane phải xếp đúng thứ tự đó.
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyI' }));
+    await this.autotestFrames(2);
+    if (document.getElementById('modal-inv')!.style.display !== 'flex') return fail('bấm I mà modal túi không mở');
+    const invSortLoot = document.getElementById('inv2-sort-loot') as HTMLSelectElement;
+    if (invSortLoot.value !== 'weight') return fail(`mở [I] mà sort container về ${invSortLoot.value} (mong weight, dùng chung với modal loot)`);
+    const paneOrder = [...document.querySelectorAll('#inv2-loot-list .inv-row')]
+      .map((r) => (this.h.containerLootCache.get(key) ?? [])[Number(r.getAttribute('data-row-idx'))]?.id ?? '?').join(',');
+    if (paneOrder !== 'canned_food,plank,katana,bandage,ammo9') return fail(`pane phải [I] sai thứ tự Nặng nhất: ${paneOrder}`);
+    // Showcase kiểm mắt: đóng [I], về modal loot sort Nặng nhất, giữ khung.
+    this.h.closeAllModals();
+    this.h.openLootModal(key, c.label, c.lootKind, c.bIdx, c.fIdx, preset);
+    await this.autotestFrames(2);
+    document.getElementById('modal-loot')!.dataset.showcase = 'lootsort';
+    await this.autotestSleep(5000);
+    this.h.closeAllModals();
+    return atOk('modal loot sort đủ 4 lựa chọn; Nặng nhất/Tên/Loại/Thứ tự nhặt đúng thứ tự; sort chỉ đổi hiển thị (cache giữ nguyên); đổi tab lọc vẫn giữ sort; dùng chung sort với pane phải [I]');
+  }
   /** UI đợt 7 — đổi phím tắt kiểu Zomboid: bấm dòng phím trong Cài
    *  đặt rồi nhấn phím mới để gán; trùng phím thì hoán đổi 2 hành
    *  động; Esc hủy gán; khôi phục mặc định về đúng phím cũ; lưu
@@ -6740,6 +6830,7 @@ export class Autotest3D {
     overload: () => this.autotestOverload(),
     ambience: () => this.autotestAmbience(),
     dragdrop: () => this.autotestDragdrop(),
+    lootsort: () => this.autotestLootsort(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);

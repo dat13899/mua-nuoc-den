@@ -5464,6 +5464,19 @@ function renderInv2Sort(side: 'player' | 'loot'): void {
   }
   sel.value = invSort[side];
 }
+/** UI đợt 10 — sort modal loot [E]: cùng dropdown Sắp xếp như 2 pane
+ *  [I], dùng chung lựa chọn sort của pane loot (`invSort.loot`) nên
+ *  đổi sort ở [E] thì pane phải [I] cũng đổi theo và ngược lại.
+ *  Sort chỉ đổi cách hiển thị, không đổi thứ tự cache tủ. */
+function renderLootSort(): void {
+  const sel = document.getElementById('loot-sort') as HTMLSelectElement | null;
+  if (!sel) return; // HTML cũ lệch cache thì chỉ mất sort, không throw
+  if (sel.options.length === 0) {
+    sel.innerHTML = INV_SORTS.map((s) => `<option value="${s.id}">${s.label}</option>`).join('');
+    sel.addEventListener('change', () => { invSort.loot = sel.value as InvSortId; renderLootModal(); });
+  }
+  sel.value = invSort.loot;
+}
 /** Tab lọc nhóm cho modal loot [E] — cùng mẫu renderInv2Tabs. */
 function renderLootTabs(): void {
   const wrap = document.getElementById('loot-tabs')!;
@@ -5979,6 +5992,7 @@ function renderLootModal(): void {
   document.getElementById('loot-sub')!.textContent = `${items.length} món · ${lootW.toFixed(1)} / ${lootCap} kg${lootW > lootCap + 0.01 ? ' (quá tải)' : ''}`;
   const list = document.getElementById('loot-list')!;
   renderLootTabs();
+  renderLootSort();
   if (items.length === 0) {
     // loop5-lootrespawn: the empty container may still be waiting
     // for its 7-day refill — say so, with the countdown, instead of
@@ -6001,6 +6015,9 @@ function renderLootModal(): void {
   // + tab nhóm (inv2Match), hiện cân nặng từng món + món hỏng như
   // pane phải; idx gốc giữ nguyên để Lấy đúng món trong cache tủ.
   const shown = items.map((st, idx) => ({ st, idx })).filter(({ st }) => inv2Match(st.id, lootFilter));
+  // UI đợt 10 — sort modal loot [E] như pane phải [I]: sort chỉ đổi
+  // cách hiển thị, idx gốc giữ nguyên để Lấy đúng món trong cache tủ.
+  shown.sort((a, b) => invSort.loot === 'added' ? a.idx - b.idx : compareInvStacks(a.st, b.st, invSort.loot, ITEMS));
   if (shown.length === 0) {
     list.innerHTML = '<div style="color:#8fa0b0;font-size:12.5px;padding:12px 0;">Không món nào khớp bộ lọc.</div>';
     return;
