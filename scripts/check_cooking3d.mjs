@@ -232,7 +232,7 @@ check('campfire: cook reach 4.5m', CAMPFIRE3D.cookReach === 4.5, CAMPFIRE3D.cook
     farming.includes('Câu cá (đã có mồi)') && cooking.includes('Lửa trại'), '');
   check('e-order: prompt campfire shows lit-fire [K] cooking hint', cooking.includes("· [K] nấu ăn"), '');
   check('e-order: old standalone campfire prompt block is gone from the main chain', !main.includes('loop2-cooking: campfire prompt when nothing else claims [E]'), '');
-  check('e-order: animate prompt goes through interactPrompt (one resolve, no farmPromptText)', main.includes('const promptText = interactPrompt(buildInteractCtx());') && !main.includes('function farmPromptText'), '');
+  check('e-order: animate prompt goes through interactPrompt (one resolve, no farmPromptText)', main.includes("const promptText = anyModalOpen() ? '' : interactPrompt(buildInteractCtx());") && !main.includes('function farmPromptText'), '');
   check('e-order: no farm prompt cache left (resolve is fresh every frame)', !main.includes('farmPromptCache'), '');
 }
 {

@@ -184,7 +184,7 @@ check('wire: tryInteractE resolves once and acts (no private chain)',
 check('wire: tryInteractE has no leftover per-step if/return blocks',
   !/if \(try\w+Interact\(\)\) return;/.test(tryE) && !tryE.includes('tryFish();') && !tryE.includes('const nearFire'), 'leftover block');
 check('wire: animate prompt goes through interactPrompt (one resolve)',
-  main3d.includes('const promptText = interactPrompt(buildInteractCtx());'), '');
+  main3d.includes("const promptText = anyModalOpen() ? '' : interactPrompt(buildInteractCtx());"), '');
 check('wire: no farmPromptText function left (prompts live in entries)',
   !main3d.includes('function farmPromptText'), 'farmPromptText still defined');
 check('wire: old prompt chain is gone (no nearTrader/nearF computation)',

@@ -81,7 +81,7 @@ check('prompt: respawn handler hides the prompt', respawn.includes('hideInteract
 // loop9-escape: the gate also blocks after winning (!gameWon — Esc
 // closes the win modal via closeAllModals, so anyModalOpen alone
 // cannot stop the game resuming after a win).
-const gateIdx = main3d.indexOf('if (currentMap && !state.dead && !gameWon && !anyModalOpen())');
+const gateIdx = main3d.indexOf('if (currentMap && !state.dead && !gameWon && !isSimPaused())');
 check('prompt: animate() gate blocks after winning (!gameWon)', gateIdx >= 0, 'gate must include !gameWon so Esc cannot resume play after the win screen');
 const elseIdx = gateIdx >= 0 ? main3d.indexOf('\n  } else {', gateIdx) : -1;
 const elseBody = elseIdx >= 0 ? main3d.slice(elseIdx, elseIdx + 600) : '';

@@ -176,7 +176,8 @@ check(
 check(
   'debug: freeze time gates the clock tick (gameMinutes only advances when unfrozen)',
   sliceBetween(main3d, 'const prevHr = Math.floor(state.gameMinutes / 60);', 'const curHr = Math.floor(state.gameMinutes / 60);').includes('if (!debugFlags.freezeTime) {')
-    && sliceBetween(main3d, 'const prevHr = Math.floor(state.gameMinutes / 60);', 'const curHr = Math.floor(state.gameMinutes / 60);').includes('state.gameMinutes += dt * 4.0'),
+    && sliceBetween(main3d, 'const prevHr = Math.floor(state.gameMinutes / 60);', 'const curHr = Math.floor(state.gameMinutes / 60);').includes('state.gameMinutes += clockDt')
+    && sliceBetween(main3d, 'const prevHr = Math.floor(state.gameMinutes / 60);', 'const curHr = Math.floor(state.gameMinutes / 60);').includes('const clockDt = dt * 4.0 * debugFlags.clockSpeed * timeSpeed'),
   'clock tick is not gated by debugFreezeTime',
 );
 

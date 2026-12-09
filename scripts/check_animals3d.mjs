@@ -563,7 +563,7 @@ check('wiring: butcher prompt lives in the butcher registry entry after the barr
       farming3d.includes('plotLabel3D(p)');
   })(), '');
 check('wiring: no stale prompt after a kill (registry resolves fresh every frame, no farm prompt cache)',
-  !main3d.includes('function farmPromptText') && !main3d.includes('farmPromptCache') && main3d.includes('const promptText = interactPrompt(buildInteractCtx());'), '');
+  !main3d.includes('function farmPromptText') && !main3d.includes('farmPromptCache') && main3d.includes("const promptText = anyModalOpen() ? '' : interactPrompt(buildInteractCtx());"), '');
 check('wiring: butcher advances the clock + medical tick and pays the 2D yield',
   sliceBetween(animals3dSrc, 'export function tryButcherInteract3D', 'export function registerButcherInteracts').includes('ANIMALS3D.butcherMinutes[c.kind]') &&
   sliceBetween(animals3dSrc, 'export function tryButcherInteract3D', 'export function registerButcherInteracts').includes('advanceMedical(mins)') &&
