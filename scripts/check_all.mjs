@@ -593,6 +593,17 @@ if (hudlayout3d.status !== 0) {
   failed = true;
   console.log(`!! check_hudlayout3d.mjs FAILED (exit ${hudlayout3d.status})`);
 }
+// Inventory 2-pane kiểu Zomboid (UI đợt 1): modal [I] thành 2 pane
+// (túi người chơi + container đang mở), tìm kiếm + tab lọc loại +
+// weight bar, chuyển đồ bằng nút Lấy/Cất hoặc double-click; lấy/cất
+// dùng đúng hàm loot hiện có, modal loot [E] giữ nguyên.
+// Fail-on-old: FAILS on master 8758f67 (no inv2 panes).
+console.log('\n=== check_inventory2pane3d.mjs ===');
+const inventory2pane3d = spawnSync(process.execPath, ['scripts/check_inventory2pane3d.mjs'], { stdio: 'inherit' });
+if (inventory2pane3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_inventory2pane3d.mjs FAILED (exit ${inventory2pane3d.status})`);
+}
 // Chó thuần tha đồ (loop13-dogfetch): Shift+[E] sai chó đi lượm xác
 // chưa lục / thùng chưa mở trong 30m, lấy 1 món nhẹ vừa túi 4 kg,
 // mang về cho người chơi (vào túi nếu vừa, không thì ở lại túi

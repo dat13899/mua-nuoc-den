@@ -100,6 +100,7 @@ export const AUTOTEST_NAMES = [
   'carsleep',
   'traps2',
   'healthpanel',
+  'inventory2pane',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -2051,6 +2052,82 @@ export class Autotest3D {
     return atOk('panel [H] kiểu Zomboid: sơ đồ 6 bộ phận đủ 5 màu, 7 thanh trạng thái đúng số, dòng Knox Ủ bệnh, bấm Băng bó thật đổi tay phải sang xám');
   }
 
+  /** UI đợt 1 — inventory 2-pane kiểu Zomboid: mở tủ bằng [E] thật,
+   *  rồi bấm [I] thật — loot phải đi theo sang pane phải; nút Lấy ở
+   *  pane phải + nút Cất ở pane trái + double-click 2 chiều đều chuyển
+   *  đồ đúng (qua takeLootItemFrom / storeItemIntoContainer); ô tìm
+   *  kiếm lọc theo tên; weight bar hiện X / Y kg. */
+  async autotestInventory2pane(): Promise<AutotestOutcome> {
+    this.h.debug.debugEnterNearestHouse();
+    await this.autotestFrames(3);
+    this.sim.inv.clear();
+    const c = await this.autotestGoContainer();
+    if (!c) return atFail('vào nhà rồi mà không đứng cạnh được tủ nào');
+    const key = `${this.h.state.zoneSlug}:${c.bIdx}:${c.fIdx}`;
+    this.h.tryInteractE();
+    await this.autotestFrames(2);
+    if (this.h.modalLoot.style.display !== 'flex') return atFail('bấm E cạnh tủ mà modal loot không mở');
+    const items0 = this.h.containerLootCache.get(key);
+    if (!items0 || items0.length === 0) { this.h.closeAllModals(); return atFail('tủ mở ra đã trống ngay từ đầu (không có đồ để test 2 pane)'); }
+    const n0 = items0.length;
+    // Cho đồ nhiều loại để test tab lọc + weight bar (tổng ~3,9 kg < 12).
+    this.h.addItem('canned_food', 2);
+    this.h.addItem('water_bottle', 1);
+    this.h.addItem('bandage', 1);
+    this.h.addItem('plank', 2);
+    // Mở [I] bằng đúng phím I thật — loot đang mở phải đi theo sang pane phải.
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyI' }));
+    await this.autotestFrames(2);
+    const invEl = document.getElementById('modal-inv')!;
+    if (invEl.style.display !== 'flex') return atFail('bấm I mà modal túi không mở');
+    if (this.h.modalLoot.style.display === 'flex') return atFail('mở [I] mà modal loot vẫn mở chồng lên');
+    const playerRows = document.querySelectorAll('#inv-list .inv-row').length;
+    const lootRows = document.querySelectorAll('#inv2-loot-list .inv-row').length;
+    if (playerRows < 4) return atFail(`pane trái chỉ có ${playerRows} hàng (mong >= 4: đồ hộp/nước/băng/ván)`);
+    if (lootRows !== n0) return atFail(`pane phải có ${lootRows} hàng, tủ có ${n0} món`);
+    if (!document.getElementById('inv2-search-player') || !document.getElementById('inv2-search-loot')) return atFail('thiếu ô tìm kiếm 2 pane');
+    if (document.querySelectorAll('#inv2-tabs-player .inv2-tab').length < 9) return atFail('thiếu tab lọc loại (mong 9 tab)');
+    if (document.querySelectorAll('#inv2-tabs-loot .inv2-tab').length < 9) return atFail('thiếu tab lọc loại ở pane phải');
+    const wText = document.getElementById('inv-sub')!.textContent ?? '';
+    if (!/\/ 12\.0 kg/.test(wText)) return atFail(`weight bar không hiện X / 12.0 kg (got "${wText}")`);
+    if (!document.getElementById('inv2-loot-weight')!.textContent!.includes('món')) return atFail('pane phải không hiện số món + cân nặng container');
+    // 1) Lấy 1 món từ pane phải bằng nút Lấy thật.
+    const lootId0 = items0[0].id;
+    const lootQty0 = items0[0].qty;
+    const before = this.h.countItem(lootId0);
+    (document.querySelector('#inv2-loot-list button[data-take2]') as HTMLButtonElement).click();
+    await this.autotestFrames(2);
+    if (this.h.countItem(lootId0) !== before + lootQty0) return atFail(`bấm Lấy ở pane phải mà túi không tăng ${lootId0} (${before} -> ${this.h.countItem(lootId0)}, mong +${lootQty0})`);
+    // 2) Cất 1 món từ pane trái sang tủ bằng nút Cất thật.
+    const plankBefore = this.h.countItem('plank');
+    const storeBtn = document.querySelector('#inv-list button[data-store="plank"]') as HTMLButtonElement | null;
+    if (!storeBtn) return atFail('không thấy nút Cất trên hàng Ván gỗ');
+    storeBtn.click();
+    await this.autotestFrames(2);
+    if (this.h.countItem('plank') !== plankBefore - 1) return atFail(`bấm Cất mà túi không giảm Ván gỗ (${plankBefore} -> ${this.h.countItem('plank')})`);
+    const inContainer = (this.h.containerLootCache.get(key) ?? []).find((x) => x.id === 'plank');
+    if (!inContainer || inContainer.qty < 1) return atFail('bấm Cất mà tủ không nhận được Ván gỗ');
+    // 3) Double-click hàng container = lấy vào túi.
+    const lootRow = document.querySelector('#inv2-loot-list .inv-row[data-row-idx]') as HTMLElement | null;
+    if (!lootRow) return atFail('không còn hàng nào ở pane phải để double-click');
+    const dblId = (this.h.containerLootCache.get(key) ?? [])[Number(lootRow.getAttribute('data-row-idx'))]?.id;
+    if (!dblId) return atFail('không đọc được id món ở hàng container đầu tiên');
+    const dblBefore = this.h.countItem(dblId);
+    lootRow.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    await this.autotestFrames(2);
+    if (this.h.countItem(dblId) <= dblBefore) return atFail(`double-click hàng container mà túi không tăng ${dblId}`);
+    // 4) Tìm kiếm lọc: gõ "băng" thì pane trái chỉ còn Băng gạc.
+    const search = document.getElementById('inv2-search-player') as HTMLInputElement;
+    search.value = 'băng';
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+    await this.autotestFrames(2);
+    const filtered = document.querySelectorAll('#inv-list .inv-row').length;
+    if (filtered !== 1) return atFail(`tìm "băng" mà pane trái còn ${filtered} hàng (mong 1: Băng gạc)`);
+    this.h.closeAllModals();
+    return atOk(`2 pane: trái 4 hàng / phải ${n0} món; Lấy + Cất + double-click + tìm kiếm đều chạy, weight bar X / 12.0 kg`);
+  }
+
+
   /** Pillar A1: rig khớp + zombie 3 phần + lén lút [Ctrl] (toggle).
    *  Dùng đúng hàm thật: toggleSneak, moveSpeed3d, zombieAi.step,
    *  performAttack (katana khởi đầu). */
@@ -3626,6 +3703,7 @@ export class Autotest3D {
     carsleep: () => this.autotestCarsleep(),
     traps2: () => this.autotestTraps2(),
     healthpanel: () => this.autotestHealthpanel(),
+    inventory2pane: () => this.autotestInventory2pane(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);
