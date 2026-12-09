@@ -161,6 +161,7 @@ export const AUTOTEST_NAMES = [
   'questfilter',
   'hudenv',
   'bartersearch',
+  'trmeta',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -5887,6 +5888,63 @@ export class Autotest3D {
     h.closeAllModals();
     return atOk('modal barter tìm kiếm + sort đủ cả 2 phía; tìm túi/NPC lọc đúng từng phía, sort Nặng nhất/Tên/Loại đúng thứ tự, sort chỉ đổi hiển thị (inv.stacks gốc giữ nguyên), nút +/- vẫn chạy sau lọc/sort, đóng/mở lại vẫn giữ tìm kiếm + sort');
   }
+  /** UI đợt 14 — hiện lại dòng meta gọn trên màn ngắn kiểu Zomboid:
+   *  màn ngắn (cao ≤ 500px: landscape 844×390 + cửa sổ desktop lùn)
+   *  KHÔNG ẩn hẳn .tr-meta nữa — chỉ hiện 2 dòng quan trọng nhất
+   *  (Đang cầm + đạn trong túi / Túi + Huyết thanh), ẩn dòng
+   *  Zombie/Đã hạ + dòng FPS; dòng vũ khí cắt "…" khi tên dài.
+   *  Thuần CSS nên không cần module mới: syncHud đã cập nhật sẵn
+   *  #hud-weapon/#hud-weight/#hud-serum mỗi nhịp. Test chạy ở cả 2
+   *  viewport: desktop 960×600 (đủ 4 dòng như cũ) + màn ngắn
+   *  844×390 qua hudlayout2-autotest.js (chỉ 2 dòng đầu hiện). */
+  async autotestTrmeta(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const fail = (msg: string): AutotestOutcome => atFail(msg);
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const isShort = vh <= 500;
+    const meta = (): HTMLElement => document.querySelector('.tr-meta') as HTMLElement;
+    const lines = (): HTMLElement[] => [...meta().querySelectorAll(':scope > div')] as HTMLElement[];
+    const disp = (el: HTMLElement): string => getComputedStyle(el).display;
+    // Trạng thái xác định: súng lục 9mm cầm tay + 15 viên trong túi
+    // (tên + số đạn hiện ngay trên dòng Đang cầm). Lưu ý id chuẩn
+    // của game là 'pistol'/'ammo9' (bảng ITEMS nội bộ main3d.ts),
+    // không phải 'pistol_9mm'/'ammo_9mm' của src/items.ts.
+    this.sim.inv.clear();
+    h.addItem('pistol', 1);
+    h.addItem('ammo9', 15);
+    h.state.equippedId = 'pistol';
+    h.syncHud();
+    await this.autotestFrames(2);
+    const w = document.getElementById('hud-weapon')?.textContent ?? '';
+    if (w !== '🔫 Súng lục 9mm (15)') return fail(`#hud-weapon sai: '${w}' (mong '🔫 Súng lục 9mm (15)')`);
+    const wt = document.getElementById('hud-weight')?.textContent ?? '';
+    if (!/^\d+\.\d\/\d+\.\d kg$/.test(wt)) return fail(`#hud-weight sai định dạng: '${wt}' (mong 'x.x/y.y kg')`);
+    const serum = document.getElementById('hud-serum')?.textContent ?? '';
+    if (!/^\d\/3$/.test(serum)) return fail(`#hud-serum sai định dạng: '${serum}' (mong 'n/3')`);
+    const ls = lines();
+    if (ls.length !== 4) return fail(`.tr-meta phải có đúng 4 dòng con, có ${ls.length}`);
+    if (disp(meta()) === 'none') return fail(`.tr-meta bị ẩn hẳn ở ${vw}×${vh} (display:none)`);
+    if (isShort) {
+      if (disp(ls[0]) === 'none') return fail(`màn ngắn ${vw}×${vh} mà dòng Đang cầm bị ẩn`);
+      if (!ls[0].textContent?.includes('Đang cầm:')) return fail(`màn ngắn mà dòng 1 không còn "Đang cầm:" (có: '${ls[0].textContent ?? ''}')`);
+      if (!ls[0].textContent?.includes('Súng lục 9mm (15)')) return fail(`màn ngắn mà dòng Đang cầm không còn tên súng + đạn (có: '${ls[0].textContent ?? ''}')`);
+      if (disp(ls[1]) === 'none') return fail(`màn ngắn ${vw}×${vh} mà dòng Túi/Huyết thanh bị ẩn`);
+      if (!ls[1].textContent?.includes('Túi:')) return fail(`màn ngắn mà dòng 2 không còn "Túi:" (có: '${ls[1].textContent ?? ''}')`);
+      if (disp(ls[2]) !== 'none') return fail(`màn ngắn ${vw}×${vh} mà dòng Zombie/Đã hạ vẫn hiện (phải ẩn)`);
+      if (disp(ls[3]) !== 'none') return fail(`màn ngắn ${vw}×${vh} mà dòng FPS vẫn hiện (phải ẩn)`);
+      const tr = document.getElementById('hud-tr')!.getBoundingClientRect();
+      if (tr.bottom > vh + 1) return fail(`màn ngắn mà #hud-tr tràn viewport: bottom ${tr.bottom.toFixed(0)} > ${vh} (${vw}×${vh})`);
+      if (tr.right > vw + 1) return fail(`màn ngắn mà #hud-tr tràn phải: right ${tr.right.toFixed(0)} > ${vw}`);
+      return atOk(`màn ngắn ${vw}×${vh}: .tr-meta hiện gọn 2 dòng — Đang cầm "Súng lục 9mm (15)" + Túi/Huyết thanh, dòng Zombie/FPS ẩn, #hud-tr gọn trong viewport`);
+    }
+    // Desktop (960×600): đủ 4 dòng như cũ, không hồi quy.
+    for (let i = 0; i < 4; i++) {
+      if (disp(ls[i]) === 'none') return fail(`desktop mà dòng ${i + 1} của .tr-meta bị ẩn (hồi quy)`);
+    }
+    if (!ls[2].textContent?.includes('Đã hạ:')) return fail(`desktop mà dòng 3 không còn "Đã hạ:" (có: '${ls[2].textContent ?? ''}')`);
+    return atOk(`desktop ${vw}×${vh}: .tr-meta đủ 4 dòng — Đang cầm "Súng lục 9mm (15)" + Túi/Huyết thanh + Đã hạ + FPS`);
+  }
   /** UI đợt 10 — sort modal loot [E] kiểu Zomboid: dropdown Sắp xếp
    *  cùng 4 lựa chọn như 2 pane [I] (Thứ tự nhặt / Tên A–Z / Nặng
    *  nhất / Loại), dùng chung lựa chọn sort của pane loot nên đổi ở
@@ -8255,6 +8313,7 @@ export class Autotest3D {
     questfilter: () => this.autotestQuestfilter(),
     hudenv: () => this.autotestHudenv(),
     bartersearch: () => this.autotestBartersearch(),
+    trmeta: () => this.autotestTrmeta(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);

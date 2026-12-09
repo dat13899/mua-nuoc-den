@@ -140,8 +140,8 @@ check('autotest: test kiểm đóng/mở lại vẫn giữ tìm kiếm + sort (n
 check('check_all: đăng ký check_bartersearch3d sau check_tradesearch3d',
   checkAll.includes('check_bartersearch3d.mjs')
   && checkAll.indexOf('check_bartersearch3d.mjs') > checkAll.indexOf('check_tradesearch3d.mjs'), '');
-check('wiring: check_autotest3d pin 85 test (bartersearch là test thứ 85)',
-  checkAutotest.includes('length === 85') && checkAutotest.includes("'bartersearch'"), '');
+check('wiring: check_autotest3d pin 86 test (bartersearch là test thứ 85)',
+  checkAutotest.includes('length === 86') && checkAutotest.includes("'bartersearch'"), '');
 
 console.log(`\nbartersearch3d: ${total - fail}/${total} checks passed, ${fail} failed`);
 if (fail > 0) process.exit(1);

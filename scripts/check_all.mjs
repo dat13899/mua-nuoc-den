@@ -1573,5 +1573,17 @@ if (bartersearch3d.status !== 0) {
   failed = true;
   console.log(`!! check_bartersearch3d.mjs FAILED (exit ${bartersearch3d.status})`);
 }
+// Dòng meta gọn trên màn ngắn kiểu Zomboid (UI đợt 14): màn ngắn
+// (cao ≤ 500px: landscape 844×390 + cửa sổ desktop lùn) KHÔNG ẩn hẳn
+// .tr-meta nữa — chỉ hiện 2 dòng quan trọng nhất (Đang cầm + đạn trong
+// túi / Túi + Huyết thanh), ẩn dòng Zombie/Đã hạ + dòng FPS; dòng vũ
+// khí cắt "…" khi tên dài. Thuần CSS, syncHud đã viết sẵn các dòng.
+// Fail-on-old: FAILS on master 75f444a (rule ẩn hẳn .tr-meta còn).
+console.log('\n=== check_trmeta3d.mjs ===');
+const trmeta3d = spawnSync(process.execPath, ['scripts/check_trmeta3d.mjs'], { stdio: 'inherit' });
+if (trmeta3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_trmeta3d.mjs FAILED (exit ${trmeta3d.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

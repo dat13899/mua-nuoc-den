@@ -871,21 +871,31 @@
       #pet-chips { order: -1; }
     }
     /* Màn ngắn / xoay ngang (844×390 và cửa sổ desktop lùn): #hud-tr
-       gọn lại (ẩn tr-meta + env phụ, moodle tối đa 1 hàng, car-dash
-       nhỏ lại) + max-height/cuộn trong làm lưới an toàn; ẩn hint-line
-       để #hud-bot thấp xuống; prompt dời lên trên cả cụm nút lẫn
-       #hud-bot. Đo thật 844×390: #hud-bot mép trên 215 (cao ~165px,
-       không phải ~140px như ước lượng ban đầu) nên prompt bottom
-       166px vẫn đè 9px — phải 250px mới qua. Cụm nút 4 cột × 2 hàng
-       ở cột phải (x 605–824, y 137–242) đè kín 4 thanh trạng thái của
-       #hud-tr (moodle thì thoát vì nằm dưới 251) nên xoay ngang xếp
-       cụm thành 1 hàng 7 nút, dồn về trái sau joystick (x 140–530,
-       y 162–210): tránh #hud-tr (x ≥ 600), tránh hotbar (mép trên
-       215) nhờ đáy vùng cảm ứng nâng lên 180px, prompt bottom 250px
-       (đáy y 140) thì qua đỉnh cụm (162) 22px. */
+       gọn lại (tr-meta chỉ còn 2 dòng quan trọng nhất + ẩn env phụ,
+       moodle tối đa 1 hàng, car-dash nhỏ lại) + max-height/cuộn trong
+       làm lưới an toàn; ẩn hint-line để #hud-bot thấp xuống; prompt
+       dời lên trên cả cụm nút lẫn #hud-bot. Đo thật 844×390: #hud-bot
+       mép trên 215 (cao ~165px, không phải ~140px như ước lượng ban
+       đầu) nên prompt bottom 166px vẫn đè 9px — phải 250px mới qua.
+       Cụm nút 4 cột × 2 hàng ở cột phải (x 605–824, y 137–242) đè
+       kín 4 thanh trạng thái của #hud-tr (moodle thì thoát vì nằm
+       dưới 251) nên xoay ngang xếp cụm thành 1 hàng 7 nút, dồn về
+       trái sau joystick (x 140–530, y 162–210): tránh #hud-tr
+       (x ≥ 600), tránh hotbar (mép trên 215) nhờ đáy vùng cảm ứng
+       nâng lên 180px, prompt bottom 250px (đáy y 140) thì qua đỉnh
+       cụm (162) 22px. */
     @media (max-height: 500px) {
       #hud-tr { width: 232px; max-height: calc(100vh - 20px); overflow-y: auto; gap: 5px; }
-      #hud-tr .tr-meta { display: none; }
+      /* UI đợt 14 — trmeta: màn ngắn KHÔNG ẩn hẳn .tr-meta nữa (người
+         chơi xoay ngang không thấy mình đang cầm gì, còn bao nhiêu đạn
+         trong túi, túi nặng bao nhiêu, còn mấy huyết thanh) — chỉ hiện
+         2 dòng quan trọng nhất (Đang cầm + đạn trong túi / Túi +
+         Huyết thanh), ẩn dòng Zombie/Đã hạ (chỉ là số meta, debug mới
+         cần) + dòng FPS; dòng vũ khí cắt "…" khi tên dài, panel hẹp
+         232px. Cùng họ với hudenv đợt 13 (chip env khi bất thường). */
+      #hud-tr .tr-meta { font-size: 10.5px; line-height: 1.35; margin-top: 4px; padding-top: 4px; }
+      #hud-tr .tr-meta > div:nth-child(n+3) { display: none; }
+      #hud-tr .tr-meta > div:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       #hud-tr #hud-env { display: none; }
       /* UI đợt 13 — hudenv: dòng env đầy đủ vẫn ẩn, nhưng chip cảnh
          báo hiện khi bất thường (class has-alert do syncHud bật),
