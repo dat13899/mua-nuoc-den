@@ -48,14 +48,15 @@ check('không còn display:block vô điều kiện cho escape-panel',
   !escBlock.includes("style.display = 'block'"), 'unconditional block');
 
 // --- 3. Joystick nghỉ không chồng hàng nút bottom --------------------------
-// #hud-bot mobile = lưới 3×4 (UI đợt 4 thêm nút Nhiệm vụ [J] làm nút
-// thứ 10: 10 nút × 34px + gap + padding ≈ 162px) + bottom 10px → mép
-// trên cách đáy ~172px; vùng cảm ứng phải chừa ≥180px.
+// #hud-bot mobile = hàng hotbar 5 ô (UI đợt 5: ô 40px + gap 6px ≈ 46px)
+// + lưới 3×4 (UI đợt 4 thêm nút Nhiệm vụ [J] làm nút thứ 10: 10 nút ×
+// 34px + gap + padding ≈ 162px) + bottom 10px → mép trên cách đáy
+// ~218px; vùng cảm ứng phải chừa ≥226px.
 // Rule override PHẢI đứng sau rule gốc #mobile-touch (cùng specificity
 // ID, rule sau thắng) — kiểm cả thứ tự, không chỉ sự tồn tại.
 const joyBaseAt = html.indexOf('#mobile-touch {');
-const joyRuleAt = html.indexOf('#mobile-touch { padding-bottom: 180px; }');
-check('vùng cảm ứng mobile nâng đáy lên 180px (≤640px)',
+const joyRuleAt = html.indexOf('#mobile-touch { padding-bottom: 226px; }');
+check('vùng cảm ứng mobile nâng đáy lên 226px (≤640px)',
   joyRuleAt > 0 && joyRuleAt > joyBaseAt, 'no lift / wrong order');
 check('đáy vùng cảm ứng gốc vẫn 104px (desktop-width touch không đổi)',
   html.includes('padding: 18px 20px 104px'), 'base padding changed');

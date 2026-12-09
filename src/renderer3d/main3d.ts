@@ -163,6 +163,15 @@ import {
   inspectWorldText, rowButtonToCtxItem,
   type CtxMenuItem,
 } from './ctxmenu3d';
+// UI đợt 5 — hotbar [1–5] kiểu Zomboid (xem hotbar3d.ts): 5 ô nhanh
+// vũ khí/đồ ăn/thuốc, gán qua menu chuột phải trong túi, phím 1–5
+// hoặc bấm ô để dùng ngay, lưu save qua fragment 'hotbar'.
+import {
+  HOTBAR_SIZE, assignHotbarSlot as assignHotbarSlotPure, clearHotbarSlot as clearHotbarSlotPure,
+  emptyHotbar, hotbarSlotOf, isHotbarAssignableKind, pruneHotbar, registerHotbarSave,
+  unassignHotbarItem as unassignHotbarItemPure,
+  type HotbarSaveHost, type HotbarSlots,
+} from './hotbar3d';
 import { Coop3DManager, initMobileTouch3D } from './mobileAndCoop3d';
 import { playBark, playCluck, playGunshot, playHitThud, playHurt, playLootChime, playMeleeSwing, playMeow, setSfxMuted, setSfxVolume } from './sfx3d';
 import { NOISE_RADIUS_3D, ZAI, ZombieAi3D, segmentCrossesBlocked, type AiEvent, type AiWorld } from './zombieAi3d';
@@ -740,6 +749,33 @@ function openRowCtxMenuAt(x: number, y: number, row: HTMLElement): boolean {
     if (!it) return;
     items.push({ ...it, run: () => (b as HTMLButtonElement).click() });
   });
+  // UI đợt 5 — hotbar: hàng túi [I] có món gán được thì thêm 5 mục
+  // "Ô nhanh N" (nhãn ghi món đang chiếm ô; ô đã gán đúng món này
+  // thì mờ) + mục gỡ khi món đã gán ở ô nào đó. Hàng loot (tủ/thùng)
+  // không gán được — món chưa thuộc về người chơi.
+  if (list?.id === 'inv-list') {
+    const rowId = row.getAttribute('data-row-id');
+    const rowDef = rowId ? ITEMS[rowId] : undefined;
+    if (rowId && rowDef && isHotbarAssignableKind(rowDef.kind)) {
+      for (let i = 0; i < HOTBAR_SIZE; i++) {
+        const occ = hotbar[i];
+        const already = occ === rowId;
+        items.push({
+          id: `hotbar-${i + 1}`,
+          label: already ? `Ô nhanh ${i + 1} ✓` : occ ? `Ô nhanh ${i + 1} · ${ITEMS[occ]?.name ?? occ}` : `Ô nhanh ${i + 1}`,
+          icon: '📌',
+          disabled: already,
+          run: () => { assignHotbarSlot(i, rowId); },
+        });
+      }
+      if (hotbarSlotOf(hotbar, rowId) >= 0) {
+        items.push({
+          id: 'hotbar-clear', label: 'Gỡ khỏi ô nhanh', icon: '✖️',
+          run: () => { hotbar = unassignHotbarItemPure(hotbar, rowId); renderHotbar(); syncHud(); showToast(`📌 Đã gỡ ${rowDef.name} khỏi ô nhanh`); },
+        });
+      }
+    }
+  }
   // Mục "Nhìn": tên × số lượng + mô tả món (từ ITEMS, không đoán).
   const look = rowCtxInspect(row, list?.id ?? '');
   if (look) items.push({ id: 'inspect', label: 'Nhìn', icon: '🔍', run: () => showToast(look) });
@@ -2520,6 +2556,10 @@ let nextCoopId = 1;
 let mapMarks: MapMark3D[] = [];
 let nextMarkId = 1;
 let targetMarkId: number | null = null;
+// UI đợt 5 — hotbar [1–5]: 5 ô nhanh, mỗi ô giữ 1 item id (null =
+// ô trống). Gán qua menu chuột phải trong túi; phím 1–5 / bấm ô
+// dùng ngay; lưu save qua fragment 'hotbar' (xem hotbar3d.ts).
+let hotbar: HotbarSlots = emptyHotbar();
 /** Bump on any chicken/coop change so the [E] prompt re-reads state. */
 let chickenVersion = 0;
 /** THREE group per live chicken (id → mesh), owned by main3d. */
@@ -4528,6 +4568,65 @@ function useInventoryItem(id: string): void {
   }
   renderInventoryModal();
   syncHud();
+}
+
+// --- UI đợt 5 — hotbar [1–5] kiểu Zomboid ---------------------------------
+// Gán/dùng/gỡ ô nhanh (logic thuần trong hotbar3d.ts; đây chỉ nối
+// state + UI + save). Dùng ô = gọi đúng useInventoryItem sẵn có nên
+// vũ khí toggle cầm/cất, đồ ăn/nước/thuốc/ném tiêu hao 1 cái như
+// bấm nút trong túi. Món dùng hết thì ô tự trống (prune ở render).
+function assignHotbarSlot(slot: number, id: string): boolean {
+  const d = ITEMS[id];
+  if (slot < 0 || slot >= HOTBAR_SIZE || !d || !isHotbarAssignableKind(d.kind) || countItem(id) <= 0) return false;
+  hotbar = assignHotbarSlotPure(hotbar, slot, id);
+  renderHotbar();
+  syncHud();
+  showToast(`📌 Đã gán ${d.name} vào ô nhanh ${slot + 1}`);
+  return true;
+}
+function unassignHotbarSlot(slot: number): void {
+  if (slot < 0 || slot >= HOTBAR_SIZE) return;
+  const id = hotbar[slot];
+  hotbar = clearHotbarSlotPure(hotbar, slot);
+  renderHotbar();
+  syncHud();
+  if (id) showToast(`📌 Đã gỡ ${ITEMS[id]?.name ?? id} khỏi ô nhanh ${slot + 1}`);
+}
+/** Dùng món ở ô nhanh (phím 1–5 / bấm ô / tap mobile). Ô trống thì
+ *  lặng (không toast); món không còn trong túi thì gỡ ô + báo. */
+function useHotbarSlot(slot: number): void {
+  if (gamePhase !== 'playing' || state.dead || gameWon) return;
+  const id = hotbar[slot];
+  if (!id) return;
+  if (countItem(id) <= 0) {
+    hotbar = clearHotbarSlotPure(hotbar, slot);
+    renderHotbar();
+    syncHud();
+    showToast(`📌 ${ITEMS[id]?.name ?? id} không còn trong túi — đã gỡ khỏi ô nhanh ${slot + 1}`);
+    return;
+  }
+  useInventoryItem(id);
+  renderHotbar();
+}
+/** Vẽ lại 5 ô nhanh (gọi từ syncHud mỗi khung hình nhưng chỉ đụng
+ *  DOM khi chữ ký đổi: ô + tên + số lượng + vũ khí đang cầm). */
+let lastHotbarSig = '';
+function renderHotbar(): void {
+  const el = document.getElementById('hotbar');
+  if (!el) return; // HTML cũ lệch cache thì chỉ mất hotbar, không throw
+  const owned = new Set(inv.stacks.map((st) => st.id));
+  const pruned = pruneHotbar(hotbar, owned);
+  if (pruned !== hotbar) hotbar = pruned;
+  const sig = hotbar.map((id, i) => `${i}:${id ?? ''}:${id ? countItem(id) : 0}`).join('|')
+    + `|eq:${state.equippedId ?? ''}`;
+  if (sig === lastHotbarSig) return;
+  lastHotbarSig = sig;
+  el.innerHTML = hotbar.map((id, i) => {
+    const d = id ? ITEMS[id] : null;
+    const qty = id ? countItem(id) : 0;
+    const active = d && state.equippedId === id ? ' active' : '';
+    return `<button class="hotbar-slot${active}" data-hotbar-slot="${i}" title="${d ? `${d.name} — bấm để dùng, chuột phải để gỡ` : `Ô nhanh ${i + 1} trống — gán món qua menu chuột phải trong túi [I]`}"><span class="hb-key">${i + 1}</span><span class="hb-name">${d ? `${d.name}${qty > 1 ? ` ×${qty}` : ''}` : '—'}</span></button>`;
+  }).join('');
 }
 
 /** UI đợt 1 — inventory 2-pane kiểu Zomboid: pane trái = túi người
@@ -8795,6 +8894,14 @@ const mapMarkSaveHost: MapMarkSaveHost = {
   setMapMarks: (m) => { mapMarks = m; },
   setNextMarkId: (n) => { nextMarkId = n; },
 };
+const hotbarSaveHost: HotbarSaveHost = {
+  hotbar: () => hotbar,
+  setHotbar: (s) => { hotbar = s; lastHotbarSig = ''; renderHotbar(); },
+  isKnownAssignable: (id) => {
+    const d = ITEMS[id];
+    return !!d && isHotbarAssignableKind(d.kind);
+  },
+};
 const rainBarrelSaveHost: RainBarrelSaveHost = {
   barrels: () => rainBarrels,
   setBarrels: (b) => { rainBarrels = b; },
@@ -8858,6 +8965,7 @@ function buildSaveCtx(fileSlug: string, restore: unknown): SaveCtx {
     herbal: herbalSaveHost,
     mapMarks: mapMarkSaveHost,
     traps2: traps2SaveHost,
+    hotbar: hotbarSaveHost,
   };}
 
 /** Core fragment — state/deep/med3d/inventory/vị trí/tầng. Fragment duy
@@ -8953,6 +9061,7 @@ function registerAllSaveFragments(): void {
   registerHerbalSave();
   registerMapMarkSave();
   registerTraps2Save();
+  registerHotbarSave();
 }
 registerAllSaveFragments();
 
@@ -9502,6 +9611,9 @@ function syncHud(): void {
   syncMoodleTip();
   refreshCompass();
   debug.debugRefreshPos();
+  // UI đợt 5 — hotbar: vẽ lại chỉ khi chữ ký đổi (bên trong
+  // renderHotbar tự kiểm), nên gọi mỗi khung hình vẫn rẻ.
+  renderHotbar();
 }
 
 /** loop5-lootrespawn: rebuild the grey searched marks for the zone
@@ -10102,6 +10214,10 @@ async function startNewCharacterRun(): Promise<void> {
   nextMarkId = 1;
   targetMarkId = null;
   refreshCompass();
+  // UI đợt 5 — hotbar: nhân vật mới bắt đầu với 5 ô trống.
+  hotbar = emptyHotbar();
+  lastHotbarSig = '';
+  renderHotbar();
   // loop7-sleep: fresh character, không đêm sàn cũ / mốc rượu cũ /
   // giờ báo thức cũ.
   sleepSave = freshSleepSave3D();
@@ -10170,6 +10286,28 @@ document.getElementById('create-start')!.addEventListener('click', () => startNe
 
 // In-game HUD & Modal buttons
 document.getElementById('btn-inv')!.addEventListener('click', () => openInventoryModal());
+// UI đợt 5 — hotbar: bấm ô = dùng món (tap mobile cũng chạy vì đây
+// là nút DOM thường); chuột phải lên ô đã gán = gỡ khỏi ô nhanh.
+// Guard null như craft-search: HTML cũ lệch cache thiếu #hotbar
+// thì chỉ mất hotbar, không throw lúc boot.
+const hotbarEl = document.getElementById('hotbar') as HTMLElement | null;
+hotbarEl?.addEventListener('click', (e) => {
+  const b = (e.target as HTMLElement).closest?.('.hotbar-slot') as HTMLElement | null;
+  if (!b) return;
+  useHotbarSlot(Number(b.getAttribute('data-hotbar-slot')));
+});
+hotbarEl?.addEventListener('contextmenu', (e) => {
+  e.preventDefault();
+  const b = (e.target as HTMLElement).closest?.('.hotbar-slot') as HTMLElement | null;
+  if (!b) return;
+  const slot = Number(b.getAttribute('data-hotbar-slot'));
+  const id = hotbar[slot];
+  if (!id) return;
+  openCtxMenu(e.clientX, e.clientY, [{
+    id: 'hotbar-clear', label: `Gỡ ${ITEMS[id]?.name ?? id} khỏi ô nhanh ${slot + 1}`, icon: '✖️',
+    run: () => unassignHotbarSlot(slot),
+  }]);
+});
 // UI đợt 1 — ô tìm kiếm 2 pane (gõ là lọc ngay, không mất focus vì
 // input nằm ngoài list được render lại) + nút "Lấy tất cả" pane phải.
 const inv2SearchPlayer = document.getElementById('inv2-search-player') as HTMLInputElement;
@@ -10487,6 +10625,9 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyC') { toggleModal(modalCraft, renderCraftModal); return; }
   if (e.code === 'KeyJ') { openQuestModal(); return; }
   if (anyModalOpen()) return;
+  // UI đợt 5 — hotbar [1–5]: phím số dùng món ở ô nhanh (vũ khí thì
+  // cầm/cất, đồ ăn/nước/thuốc/ném thì dùng ngay); ô trống thì lặng.
+  if (e.code >= 'Digit1' && e.code <= 'Digit5') { useHotbarSlot(Number(e.code.slice(5)) - 1); return; }
   if (e.code === 'KeyE') tryInteractE();
   // PILLAR A4: PgUp/PgDn đổi tầng khi đứng ở cầu thang.
   if (e.code === 'PageUp') { tryChangeFloor(1); return; }
@@ -11706,6 +11847,15 @@ const autotestHost: AutotestHost = {
   removeItem,
   countItem,
   totalWeight,
+  getEquippedId: () => state.equippedId,
+  setEquippedId: (id) => { state.equippedId = id; },
+  // UI đợt 5 — hotbar [1–5] (test hook cho autotest `hotbar`).
+  hotbar: () => hotbar,
+  setHotbar: (s) => { hotbar = s; lastHotbarSig = ''; renderHotbar(); },
+  assignHotbarSlot,
+  useHotbarSlot,
+  openInventoryModal,
+  modalInv,
   placeCampfire,
   refreshCampfireVisuals,
   refreshPlayerClothing,
