@@ -178,6 +178,8 @@ import {
 // UI đợt 8 — cảnh báo HP thấp kéo dài (xem lowhp3d.ts): moodle
 // low-hp + thanh Máu đỏ đậm + vignette duy trì khi HP < 25.
 import { isLowHp, lowHpVignetteOpacity } from './lowhp3d';
+// UI đợt 11 — màu thanh Đói/Khát/Mệt đổi theo ngưỡng (xem barcolors3d.ts).
+import { fatigueBarSev, foodBarSev, waterBarSev, type BarSev } from './barcolors3d';
 // UI đợt 9: overload — moodle Quá tải + phạt tốc độ khi mang nặng.
 import { overloadSev, overloadSpeedMult, OVERLOAD_BAD_RATIO, OVERLOAD_WARN_RATIO } from './overload3d';
 // UI đợt 10 — xpfb: floating +XP khi đánh nhau (gộp dồn, bay lên + mờ sau 1,5s).
@@ -10762,6 +10764,13 @@ function bicycleDisplayKmh(dtSim = 0): number {
   return kmh;
 }
 
+/** Đổi màu 1 thanh trạng thái theo mức (UI đợt 11 — barcolors):
+ *  toggle cả 2 class để trạng thái cũ không kẹt lại khi mức đổi. */
+function applyBarSev(el: HTMLElement, sev: BarSev): void {
+  el.classList.toggle('bar-warn', sev === 'warn');
+  el.classList.toggle('bar-bad', sev === 'bad');
+}
+
 function syncHud(): void {
   const zId = SLUG_TO_ZONE[state.zoneSlug] ?? 'hoang_cau';
   hudZone.textContent = `${ZONES[zId].name}, Hà Nội 2026`;
@@ -10820,11 +10829,18 @@ function syncHud(): void {
 
   barHp.style.width = `${Math.max(0, (state.hp / state.maxHp) * 100)}%`;
   // UI đợt 8: lowhp — thanh Máu đỏ đậm + nhấp nháy khi HP < 25
-  // (class .bar-hp-low, CSS ở index.html); các thanh khác không đổi.
+  // (class .bar-hp-low, CSS ở index.html).
   barHp.classList.toggle('bar-hp-low', isLowHp(state.hp));
   barFood.style.width = `${Math.max(0, state.food)}%`;
   barWater.style.width = `${Math.max(0, state.water)}%`;
   barStam.style.width = `${Math.max(0, (state.stamina / staminaMax()) * 100)}%`;
+  // UI đợt 11: barcolors — thanh Đói/Khát/Mệt đổi màu theo ngưỡng
+  // moodle (class .bar-warn vàng / .bar-bad đỏ đậm nhấp nháy, CSS ở
+  // index.html); màu nền gốc giữ nguyên khi ở mức bình thường. Thanh
+  // Mệt màu theo deep.fatigue (đúng moodle), fill vẫn theo stamina.
+  applyBarSev(barFood, foodBarSev(state.food));
+  applyBarSev(barWater, waterBarSev(state.water));
+  applyBarSev(barStam, fatigueBarSev(deep.fatigue));
   valHp.textContent = String(Math.ceil(state.hp));
   valFood.textContent = String(Math.ceil(state.food));
   valWater.textContent = String(Math.ceil(state.water));

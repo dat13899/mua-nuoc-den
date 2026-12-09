@@ -148,6 +148,7 @@ export const AUTOTEST_NAMES = [
   'xpfb',
   'onboard',
   'saveio',
+  'barcolors',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -2563,6 +2564,67 @@ export class Autotest3D {
     if (op3 > 0.01) return fail(`HP hồi 100 mà vignette vẫn mờ (opacity ${op3})`);
     restore();
     return atOk(`HP 25 không báo / HP 20 moodle low-hp bad + nhấp nháy + thanh Máu đỏ đậm + vignette mờ ${op.toFixed(2)} đứng yên qua 5 frame / HP 100 tắt hết, khôi phục HP gốc ${hpBefore}`);
+  }
+
+  /** UI đợt 11 — màu thanh Đói/Khát/Mệt đổi theo ngưỡng kiểu Zomboid
+   *  (xem barcolors3d.ts): khớp đúng ngưỡng moodle — Đói/Khát < 30
+   *  vàng, < 10 đỏ đậm nhấp nháy; Mệt (deep.fatigue) > 70 vàng,
+   *  >= 90 đỏ đậm nhấp nháy; ở mức bình thường giữ màu gốc. Đặt giá
+   *  trị thật qua host rồi syncHud, đọc class DOM. TẮT god mode trong
+   *  lúc test: god bơm food/water lên 100 + fatigue về 0 mỗi frame
+   *  (main3d animate) nên giá trị đặt tay sẽ bị reset ngay frame
+   *  sau; bật lại trong restore() (mọi đường fail + cuối test đều
+   *  qua restore). Giữ cả 3 thanh đỏ 60s để script kiểm mắt chụp
+   *  HUD (mỗi ảnh SwiftShader 1396×881 mất ~20s), cuối test khôi
+   *  phục giá trị gốc. */
+  async autotestBarcolors(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const foodBefore = h.state.food;
+    const waterBefore = h.state.water;
+    const fatigueBefore = h.deep.fatigue;
+    const bar = (id: string): HTMLElement | null => document.getElementById(id);
+    const restore = (): void => {
+      h.state.food = foodBefore; h.state.water = waterBefore;
+      h.deep.fatigue = fatigueBefore; h.syncHud(); debugFlags.god = true;
+    };
+    const fail = (msg: string): AutotestOutcome => { restore(); return atFail(msg); };
+    const has = (id: string, cls: string): boolean => bar(id)?.classList.contains(cls) ?? false;
+    const none = (id: string): boolean => !has(id, 'bar-warn') && !has(id, 'bar-bad');
+    debugFlags.god = false;
+    // 1) Biên ngưỡng: 30/70 đúng ngưỡng thì KHÔNG đổi màu.
+    h.state.food = 30; h.state.water = 30; h.deep.fatigue = 70; h.syncHud();
+    if (!none('bar-food')) return fail('Đói 30 mà thanh Đói đã đổi màu (ngưỡng phải là < 30)');
+    if (!none('bar-water')) return fail('Khát 30 mà thanh Khát đã đổi màu (ngưỡng phải là < 30)');
+    if (!none('bar-stam')) return fail('Mệt 70 mà thanh Mệt đã đổi màu (ngưỡng phải là > 70)');
+    // 2) Vàng: Đói 25 / Khát 25 / Mệt 80 — chỉ warn, không bad.
+    h.state.food = 25; h.state.water = 25; h.deep.fatigue = 80; h.syncHud();
+    if (!has('bar-food', 'bar-warn') || has('bar-food', 'bar-bad')) return fail('Đói 25 mà thanh Đói không vàng (chỉ warn)');
+    if (!has('bar-water', 'bar-warn') || has('bar-water', 'bar-bad')) return fail('Khát 25 mà thanh Khát không vàng (chỉ warn)');
+    if (!has('bar-stam', 'bar-warn') || has('bar-stam', 'bar-bad')) return fail('Mệt 80 mà thanh Mệt không vàng (chỉ warn)');
+    // 3) Đỏ: Đói 10 đúng ngưỡng warn (không bad), Đói 5 / Khát 5 /
+    // Mệt 90 đỏ đậm nhấp nháy (bad, không warn).
+    h.state.food = 10; h.syncHud();
+    if (!has('bar-food', 'bar-warn') || has('bar-food', 'bar-bad')) return fail('Đói 10 mà thanh Đói không vàng (ngưỡng đỏ phải là < 10)');
+    h.state.food = 5; h.state.water = 5; h.deep.fatigue = 90; h.syncHud();
+    if (!has('bar-food', 'bar-bad') || has('bar-food', 'bar-warn')) return fail('Đói 5 mà thanh Đói không đỏ đậm (chỉ bad)');
+    if (!has('bar-water', 'bar-bad') || has('bar-water', 'bar-warn')) return fail('Khát 5 mà thanh Khát không đỏ đậm (chỉ bad)');
+    if (!has('bar-stam', 'bar-bad') || has('bar-stam', 'bar-warn')) return fail('Mệt 90 mà thanh Mệt không đỏ đậm (chỉ bad)');
+    // 4) Giữ khung hình 60 giây để script kiểm mắt chụp HUD (cả 3
+    // thanh đỏ): food/water rút 0,24/0,32 mỗi giây nên đặt 9 để sau
+    // 60s vẫn ở mức đỏ — nước chạm 0 sau ~28s, đói sau ~37s, máu
+    // rút 1,4/s trong lúc đói/khát cạn (~45 máu, không chết).
+    h.state.food = 9; h.state.water = 9; h.deep.fatigue = 95; h.syncHud();
+    await this.autotestSleep(60000);
+    if (!has('bar-food', 'bar-bad') || !has('bar-water', 'bar-bad') || !has('bar-stam', 'bar-bad')) {
+      return fail('sau 60s giữ khung mà có thanh không còn đỏ đậm');
+    }
+    // 5) Hồi về mức bình thường: cả 3 thanh về màu gốc.
+    h.state.food = 100; h.state.water = 100; h.deep.fatigue = 0; h.syncHud();
+    if (!none('bar-food') || !none('bar-water') || !none('bar-stam')) {
+      return fail('hồi về mức bình thường mà có thanh vẫn đổi màu');
+    }
+    restore();
+    return atOk(`biên 30/70 không đổi màu / 25 vàng / 10 vẫn vàng / 5 đỏ đậm / Mệt 80 vàng / 90 đỏ đậm / giữ 60s cả 3 đỏ / hồi 100 về màu gốc, khôi phục Đói ${foodBefore} Khát ${waterBefore} Mệt ${fatigueBefore}`);
   }
 
   /** UI đợt 9 — overload: túi >= 80% trần thì moodle 'Nặng' (vàng)
@@ -7159,6 +7221,7 @@ export class Autotest3D {
     xpfb: () => this.autotestXpfb(),
     onboard: () => this.autotestOnboard(),
     saveio: () => this.autotestSaveio(),
+    barcolors: () => this.autotestBarcolors(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);

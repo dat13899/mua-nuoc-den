@@ -155,6 +155,13 @@
        inline style trong lúc chạy. Các thanh khác không đổi. */
     #bar-hp.bar-hp-low { background: #8f0f0f !important; animation: bar-hp-low-blink 1s steps(2) infinite; }
     @keyframes bar-hp-low-blink { 50% { background: #ff3b30; } }
+    /* UI đợt 11: barcolors — thanh Đói/Khát/Mệt đổi màu theo ngưỡng
+       moodle (main3d toggle class .bar-warn/.bar-bad qua barcolors3d);
+       !important để thắng background inline của từng thanh; warn vàng
+       đặc, bad đỏ đậm + nhấp nháy như thanh Máu lúc HP thấp. */
+    .bar-fill.bar-warn { background: #f7d117 !important; }
+    .bar-fill.bar-bad { background: #8f0f0f !important; animation: bar-bad-blink 1s steps(2) infinite; }
+    @keyframes bar-bad-blink { 50% { background: #ff3b30; } }
     /* UI đợt 9: overload — cân túi ở HUD đổi màu theo tỉ lệ
        túi/trần hiệu dụng (vàng >= 80%, đỏ >= 100%); main3d toggle
        class qua overloadSev. */

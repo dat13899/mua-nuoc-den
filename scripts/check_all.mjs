@@ -1424,5 +1424,18 @@ if (saveio3d.status !== 0) {
   failed = true;
   console.log(`!! check_saveio3d.mjs FAILED (exit ${saveio3d.status})`);
 }
+// Màu thanh Đói/Khát/Mệt đổi theo ngưỡng kiểu Zomboid (UI đợt 11 —
+// barcolors, follow-up cảnh báo HP thấp đợt 8): khớp đúng ngưỡng
+// moodle đã có — Đói/Khát < 30 vàng, < 10 đỏ đậm nhấp nháy; Mệt
+// (deep.fatigue) > 70 vàng, >= 90 đỏ đậm nhấp nháy; ở mức bình
+// thường giữ màu nền gốc từng thanh. Chỉ đổi hiển thị, không đổi
+// logic game/ngưỡng moodle, không thêm field save, không bump v5.
+// Fail-on-old: FAILS on master 2132f23 (no barcolors3d.ts).
+console.log('\n=== check_barcolors3d.mjs ===');
+const barcolors3d = spawnSync(process.execPath, ['scripts/check_barcolors3d.mjs'], { stdio: 'inherit' });
+if (barcolors3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_barcolors3d.mjs FAILED (exit ${barcolors3d.status})`);
+}
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);
