@@ -66,6 +66,7 @@ const CHECKS = [
   'check_moodleplus3d.mjs',
   'check_lootqty3d.mjs',
   'check_deadcode3d.mjs',
+  'check_hudoverlap3d.mjs',
   'check_lights3d.mjs',
   'check_lights_assert.mjs',
   'check_debug_mode.mjs',

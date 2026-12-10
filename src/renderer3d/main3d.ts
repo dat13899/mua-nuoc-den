@@ -12359,7 +12359,7 @@ function syncHud(): void {
   // thì #moodle-tip hiện danh sách đang ẩn (xem showHiddenMoodlesTip).
   // Sig-cache như chip thú / chip môi trường: chỉ đụng DOM khi đổi.
   const moodleRows = moodleRowsForViewport(window.innerHeight);
-  const moodleWidth = moodlesEl.clientWidth || (window.innerHeight <= 500 ? 232 : 248);
+  const moodleWidth = moodlesEl.clientWidth || (window.innerHeight <= 500 ? 220 : 248); // đợt 18 hudoverlap: panel ngắn 232→220px
   const moodleVisible = moodleVisibleMax(moodleWidth, moodleRows);
   // Chừa 1 ô cho chip "+N" khi tràn (moodleShownMax) — chip là ô
   // cuối trong flow, không chừa thì chip rớt hàng 3 và bị cắt mất.

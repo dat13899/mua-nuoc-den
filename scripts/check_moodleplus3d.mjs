@@ -85,8 +85,8 @@ check('MOODLE_CELL_W/GAP: ô 32px + gap 4px',
 check('moodleRowsForViewport: <= 500 -> 1 hàng, 501+ -> 2 hàng (khớp CSS #moodles)',
   m.moodleRowsForViewport(390) === 1 && m.moodleRowsForViewport(500) === 1
   && m.moodleRowsForViewport(501) === 2 && m.moodleRowsForViewport(881) === 2, '');
-check('moodleVisibleMax: #hud-tr 248px desktop 2 hàng = 14 ô; 232px màn ngắn 1 hàng = 6 ô',
-  m.moodleVisibleMax(248, 2) === 14 && m.moodleVisibleMax(232, 1) === 6, '');
+check('moodleVisibleMax: #hud-tr 248px desktop 2 hàng = 14 ô; 220px màn ngắn 1 hàng = 6 ô (đợt 18 hudoverlap thu panel từ 232px, vẫn 6 ô)',
+  m.moodleVisibleMax(248, 2) === 14 && m.moodleVisibleMax(220, 1) === 6, '');
 check('moodleVisibleMax: rộng 0 -> tối thiểu 1 ô/hàng; 68px 1 hàng = 2 ô',
   m.moodleVisibleMax(0, 2) === 2 && m.moodleVisibleMax(68, 1) === 2, '');
 check('moodleHiddenCount: 17 tổng - 14 vừa = 3 ẩn; vừa đủ -> 0; ít hơn -> 0',
@@ -155,8 +155,8 @@ check('autotest: moodleplus ép tràn 17 moodle, kiểm chip +N, icon 4 mức, h
   && autoSrc.slice(autoSrc.indexOf('async autotestMoodleplus')).includes('(7/15)')
   && autoSrc.slice(autoSrc.indexOf('async autotestMoodleplus')).includes("h.panic()")
   && autoSrc.slice(autoSrc.indexOf('async autotestMoodleplus')).includes('autotestSleep(30000)'), '');
-check('wiring: check_autotest3d liệt kê moodleplus (moodleplus là test thứ 100, trước playerrig + lootqty + deadcode cuối AUTOTEST_NAMES)',
-  autoSrc.includes("'streetlife',\n  'calories',\n  'jamsignal',\n  'moodleplus',\n  'playerrig',\n  'lootqty',\n  'deadcode',\n] as const"), '');
+check('wiring: check_autotest3d liệt kê moodleplus (moodleplus là test thứ 100, trước playerrig + lootqty + deadcode + hudoverlap cuối AUTOTEST_NAMES)',
+  autoSrc.includes("'streetlife',\n  'calories',\n  'jamsignal',\n  'moodleplus',\n  'playerrig',\n  'lootqty',\n  'deadcode',\n  'hudoverlap',\n] as const"), '');
 check('wiring: check_all đăng ký check_moodleplus3d.mjs', checkAll.includes('check_moodleplus3d.mjs'), 'not registered');
 check('README: có mục moodleplus', readme.includes('moodleplus') && readme.includes('check_moodleplus3d.mjs'), 'README not updated');
 

@@ -901,17 +901,30 @@
        nâng lên 180px, prompt bottom 250px (đáy y 140) thì qua đỉnh
        cụm (162) 22px. */
     @media (max-height: 500px) {
-      #hud-tr { width: 232px; max-height: calc(100vh - 20px); overflow-y: auto; gap: 5px; }
+      #hud-tr { width: 220px; max-height: calc(100vh - 20px); overflow-y: auto; gap: 5px; }
+      /* Đợt 18 — hudoverlap: màn ngắn 844×390, #hud-bot rộng 422px
+         (hotbar 404 + 10 nút 3 hàng) đè 31px mép trái #hud-tr, mà
+         422+220+232 > 844 nên chỉ dời ngang không hết. Thu hẹp cả hai
+         đầu: #hud-tr 232→220px, nút bottom nhỏ lại (cỡ chữ 10.5px,
+         padding 5px 4px, gap 4px). Lưu ý: #hud-bot là fixed left:50%
+         nên rộng của nó = min(nội dung, nửa viewport) = 422px, thu
+         nhỏ nút KHÔNG làm hẹp container — phải chặn cứng max-width
+         340px thì #hud-bot mới còn 340px (x 252–592), khe ~22px với
+         #hud-tl (r 230) và #hud-tr (l 614). Nút vẫn cao 30px. */
+      #hud-bot { max-width: 340px; }
+      .bot-btns { gap: 4px; padding: 5px 6px; }
+      .hud-btn { padding: 5px 4px; font-size: 10.5px; }
       /* UI đợt 14 — trmeta: màn ngắn KHÔNG ẩn hẳn .tr-meta nữa (người
          chơi xoay ngang không thấy mình đang cầm gì, còn bao nhiêu đạn
          trong túi, túi nặng bao nhiêu, còn mấy huyết thanh) — chỉ hiện
          3 dòng quan trọng nhất (Đang cầm / Đạn trong băng + kẹt/nạp /
          Túi + Huyết thanh), ẩn dòng Zombie/Đã hạ (chỉ là số meta, debug
          mới cần) + dòng FPS; dòng vũ khí cắt "…" khi tên dài, panel hẹp
-         232px. Cùng họ với hudenv đợt 13 (chip env khi bất thường).
+         220px. Cùng họ với hudenv đợt 13 (chip env khi bất thường).
          Đợt 17 — jamsignal: thêm dòng đạn riêng (div thứ 2) nên hiện
          3 dòng thay vì 2, dòng đạn được wrap (không ellipsis như dòng
-         Đang cầm) để KẸT/nạp không bị cắt. */
+         Đang cầm) để KẸT/nạp không bị cắt. Đợt 18 — hudoverlap: panel
+         hẹp còn 220px (232px trước đây). */
       #hud-tr .tr-meta { font-size: 10.5px; line-height: 1.35; margin-top: 4px; padding-top: 4px; }
       #hud-tr .tr-meta > div:nth-child(n+4) { display: none; }
       #hud-tr .tr-meta > div:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -929,6 +942,15 @@
       #car-dash { padding-top: 4px; }
       #car-dash-kmh { font-size: 15px; }
       .car-dash-warn { font-size: 10px; }
+    }
+    /* Đợt 18 — hudoverlap (tiếp): hotbar 5 ô × 74px = 404px cũng vượt
+       khe 352px giữa #hud-tl và #hud-tr — ô 60px + tên 52px (cắt "…"
+       như cũ) còn ~332px. Chỉ áp khi rộng > 640px: ở màn hẹp ô hotbar
+       đang flex:1 co lại theo lưới nút, ép min-width 60px sẽ làm
+       #hud-bot rộng ra thay vì hẹp lại. */
+    @media (max-height: 500px) and (min-width: 641px) {
+      .hotbar-slot { min-width: 60px; }
+      .hotbar-slot .hb-name { max-width: 52px; }
     }
 
     /* Debug panel (?debug=1 only — built by main3d.ts, never in normal play) */

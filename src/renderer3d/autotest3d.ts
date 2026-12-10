@@ -188,6 +188,7 @@ export const AUTOTEST_NAMES = [
   'playerrig',
   'lootqty',
   'deadcode',
+  'hudoverlap',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -6259,6 +6260,70 @@ export class Autotest3D {
     h.closeAllModals();
     return atOk('popup chọn số lượng loot/chó: Lấy 10 đạn hỏi 1/Một nửa (5)/Tất cả (10), chọn Một nửa chuyển đúng 5; Esc + bấm ngoài hủy không chuyển; stack 1 cái lấy/gửi luôn không hỏi; Gửi bia Một nửa (2) đúng, Gửi phế liệu Tất cả (10) kẹp túi chó 4 kg chỉ gửi 1, Lấy đồ hộp Tất cả (2) đúng');
   }
+  /** UI đợt 18 — hudoverlap: màn ngắn 844×390, #hud-bot (hotbar + 10 nút)
+   *  đè 31px mép trái #hud-tr, che "Đang cầm:"/"Túi:". Fix thuần CSS
+   *  trong @media (max-height: 500px): #hud-bot chặn max-width 340px
+   *  (fixed left:50% nên rộng nó = nửa viewport, thu nhỏ nút không làm
+   *  hẹp container), #hud-tr 232→220px, nút bottom 10.5px/padding
+   *  5px 4px/gap 4px, ô hotbar 60px khi rộng >640px. Đo thật 844×390:
+   *  #hud-bot x 252–592, #hud-tr x 614–834, chồng lấn 0, khe 22px hai
+   *  bên, mép trên #hud-bot y 218 (qua đáy cụm cảm ứng landscape 210).
+   *  640×390 vẫn đè 58px (bản hẹp không tách ngang được, chỉ cải thiện
+   *  từ 83px) — autotest chỉ đo hình học khi vw ≥ 800; mọi viewport
+   *  đều kiểm rule CSS có thật trong stylesheet. */
+  async autotestHudoverlap(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const fail = (msg: string): AutotestOutcome => atFail(msg);
+    const el = (id: string): HTMLElement => document.getElementById(id) as HTMLElement;
+    const rect = (id: string): DOMRect => el(id).getBoundingClientRect();
+    const overlaps = (a: DOMRect, b: DOMRect): boolean => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    h.syncHud();
+    await this.autotestFrames(2);
+    // 1) Rule CSS màn ngắn có thật trong stylesheet (mọi viewport):
+    // duyệt mọi @media (max-height: 500px), gom rule theo selector.
+    const decls = new Map<string, CSSStyleDeclaration>();
+    for (const sheet of document.styleSheets) {
+      let rules: CSSRuleList | null = null;
+      try { rules = sheet.cssRules; } catch { continue; }
+      if (!rules) continue;
+      for (const r of rules) {
+        if (!(r instanceof CSSMediaRule) || !r.conditionText.includes('max-height: 500px')) continue;
+        for (const inner of r.cssRules) {
+          if (inner instanceof CSSStyleRule) decls.set(inner.selectorText, inner.style);
+        }
+      }
+    }
+    const botMaxW = decls.get('#hud-bot')?.maxWidth ?? '';
+    if (botMaxW !== '340px') return fail(`thiếu/chưa đúng rule màn ngắn: #hud-bot max-width 340px (đọc được "${botMaxW}")`);
+    const trW = decls.get('#hud-tr')?.width ?? '';
+    if (trW !== '220px') return fail(`thiếu/chưa đúng rule màn ngắn: #hud-tr width 220px (đọc được "${trW}")`);
+    const btnFont = decls.get('.hud-btn')?.fontSize ?? '';
+    if (btnFont !== '10.5px') return fail(`thiếu/chưa đúng rule màn ngắn: .hud-btn font-size 10.5px (đọc được "${btnFont}")`);
+    const slotMin = decls.get('.hotbar-slot')?.minWidth ?? '';
+    if (slotMin !== '60px') return fail(`thiếu/chưa đúng rule màn ngắn: .hotbar-slot min-width 60px (đọc được "${slotMin}")`);
+    // 2) Hình học thật — chỉ lớp màn ngắn rộng (844×390); bản hẹp hơn
+    // (640×390) không tách ngang được hết nên không ép ở đây.
+    if (vw >= 800 && vh <= 500) {
+      const bot = rect('hud-bot');
+      const tr = rect('hud-tr');
+      const tl = rect('hud-tl');
+      if (overlaps(bot, tr)) return fail(`#hud-bot vẫn đè #hud-tr: bot x ${bot.left.toFixed(0)}–${bot.right.toFixed(0)} vs tr x ${tr.left.toFixed(0)}–${tr.right.toFixed(0)} (${vw}×${vh})`);
+      if (tr.left - bot.right < 8) return fail(`khe #hud-bot/#hud-tr chỉ ${(tr.left - bot.right).toFixed(0)}px (cần ≥ 8px) (${vw}×${vh})`);
+      if (bot.left - tl.right < 8) return fail(`khe #hud-tl/#hud-bot chỉ ${(bot.left - tl.right).toFixed(0)}px (cần ≥ 8px) (${vw}×${vh})`);
+      if (bot.top < 215) return fail(`#hud-bot mép trên y ${bot.top.toFixed(0)} < 215 — đè cụm cảm ứng landscape (đáy 210) (${vw}×${vh})`);
+      // Nút không bị cắt khỏi panel: mọi .hud-btn nằm gọn trong #hud-bot.
+      for (const b of document.querySelectorAll<HTMLElement>('.bot-btns .hud-btn')) {
+        const r = b.getBoundingClientRect();
+        if (r.left < bot.left - 1 || r.right > bot.right + 1 || r.top < bot.top - 1 || r.bottom > bot.bottom + 1) {
+          return fail(`nút "${b.textContent?.trim()}" bị cắt khỏi #hud-bot (${vw}×${vh})`);
+        }
+      }
+      return atOk(`màn ngắn ${vw}×${vh}: #hud-bot x ${bot.left.toFixed(0)}–${bot.right.toFixed(0)} không đè #hud-tr x ${tr.left.toFixed(0)}–${tr.right.toFixed(0)}, khe hai bên ≥ 8px, mép trên y ${bot.top.toFixed(0)} qua đáy cụm cảm ứng, 10 nút gọn trong panel; rule CSS màn ngắn đủ (#hud-bot 340px, #hud-tr 220px, nút 10.5px, ô hotbar 60px)`);
+    }
+    return atOk(`viewport ${vw}×${vh} không thuộc lớp màn ngắn rộng nên chỉ kiểm rule CSS màn ngắn (đủ: #hud-bot 340px, #hud-tr 220px, nút 10.5px, ô hotbar 60px); hình học thật kiểm ở 844×390`);
+  }
   /** UI đợt 12 — tìm kiếm + sắp xếp modal trader/chợ/chợ đen kiểu
    *  Zomboid: mỗi phía (kho hàng / đồ bạn trả) có ô tìm kiếm +
    *  dropdown Sắp xếp riêng, tái dùng INV_SORTS + comparator của
@@ -10637,6 +10702,7 @@ export class Autotest3D {
     playerrig: () => this.autotestPlayerrig(),
     lootqty: () => this.autotestLootqty(),
     deadcode: () => this.autotestDeadcode(),
+    hudoverlap: () => this.autotestHudoverlap(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);
