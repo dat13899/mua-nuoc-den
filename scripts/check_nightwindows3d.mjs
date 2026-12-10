@@ -121,7 +121,7 @@ for (const zone of ZONES) {
   let litMesh = null;
   let litMeshCount = 0;
   res.group.traverse((o) => {
-    if (o.isMesh && o.material && o.material.isMeshBasicMaterial && o.material.transparent) { litMesh = o; litMeshCount++; }
+    if (o.isMesh && o.name === 'lit-windows') { litMesh = o; litMeshCount++; }
   });
   check('build: chỉ 1 lit mesh trong suốt (quầng gộp chung, 0 draw call mới)', litMeshCount === 1, String(litMeshCount));
   // Đợt 2 tốc độ: số đèn từ cache dùng chung (y hệt gọi live).
@@ -177,7 +177,7 @@ for (const zone of ZONES) {
   const res = buildCity3D(map, { powerOut: true });
   let litMesh = null;
   res.group.traverse((o) => {
-    if (o.isMesh && o.material && o.material.isMeshBasicMaterial && o.material.transparent) litMesh = o;
+    if (o.isMesh && o.name === 'lit-windows') litMesh = o;
   });
   // Đợt 2 tốc độ: số đèn từ cache dùng chung (y hệt gọi live).
   const lamps = getCachedPlan('street', 'hoang-cau').props.filter((p) => p.kind === 'lamp').length;

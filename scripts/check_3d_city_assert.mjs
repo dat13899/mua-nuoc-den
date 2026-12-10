@@ -271,7 +271,9 @@ for (const zone of ZONES) {
   // same mesh — 0 draw calls added).
   let litMesh = null; let bldMesh = null;
   res.group.traverse((o) => {
-    if (o.isMesh && o.material && o.material.isMeshBasicMaterial && o.material.transparent) litMesh = o;
+    // Tìm theo tên: biển hiệu cửa hàng 'shop-sign-text' cũng là
+    // MeshBasicMaterial transparent, tìm theo chất liệu sẽ nhầm.
+    if (o.isMesh && o.name === 'lit-windows') litMesh = o;
     if (o.isMesh && o.material && o.material.isMeshLambertMaterial) {
       if (!bldMesh || o.geometry.attributes.position.count > bldMesh.geometry.attributes.position.count) bldMesh = o;
     }
@@ -331,7 +333,7 @@ for (const zone of ZONES) {
   // Lit mesh chỉ còn quầng đèn đường (0 cửa sổ sáng).
   let litMesh = null;
   res.group.traverse((o) => {
-    if (o.isMesh && o.material && o.material.isMeshBasicMaterial && o.material.transparent) litMesh = o;
+    if (o.isMesh && o.name === 'lit-windows') litMesh = o;
   });
   const lamps = getCachedPlan('street', 'hoang-cau').props.filter((p) => p.kind === 'lamp').length;
   assert(!!litMesh && litMesh.geometry.attributes.position.count === lamps * LAMP_GLOW_VERTS,

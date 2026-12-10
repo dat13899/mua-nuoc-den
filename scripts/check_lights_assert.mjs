@@ -136,7 +136,7 @@ for (const zone of ZONES) {
   let litMesh = null;
   let puddleMesh = null;
   res.group.traverse((o) => {
-    if (o.isMesh && o.material && o.material.isMeshBasicMaterial && o.material.transparent) litMesh = o;
+    if (o.isMesh && o.name === 'lit-windows') litMesh = o;
     if (o.isMesh && o.name === 'lights-puddlewater') puddleMesh = o;
   });
   assert(!!litMesh, 'hoang-cau: no lit mesh found');

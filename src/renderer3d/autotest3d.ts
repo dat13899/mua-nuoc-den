@@ -36,6 +36,7 @@ import type { SupplyDropCrate } from './supplydrop3d';
 import type { City3DBuildResult } from './cityMesh';
 import { buildingColors3D, CURB_H, hash01, LIT_COLORS_3D, LIT_WINDOW_VERTS, PHOENIX_RED, planCityDetails, planPuddles, planStreetDetails, ROAD_DROP, updatePuddleWetness } from './cityMesh';
 import { PARKED_CAR_OFFSET } from './streetprops3d';
+import { SHOP_TYPES, planShopFrontProps, shopKindFor } from './shopsigns3d';
 import { MOON_DIR, NPC_PATROL_RADIUS, TRAFFIC_LAMP_DIM, TRAFFIC_LAMP_LIT, trafficLightPhase } from './streetlife3d';
 import type { Campfire3D } from './cooking3d';
 import type { InvStack } from './inventory3d';
@@ -204,6 +205,7 @@ export const AUTOTEST_NAMES = [
   'safezone',
   'toastfix',
   'warmhanoi',
+  'shopsigns',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -10305,7 +10307,9 @@ export class Autotest3D {
     let litMesh: THREE.Mesh | null = null;
     this.h.cityResult.group.traverse((o) => {
       const mesh = o as THREE.Mesh;
-      if (mesh.isMesh && mesh.material && (mesh.material as THREE.MeshBasicMaterial).isMeshBasicMaterial && (mesh.material as THREE.MeshBasicMaterial).transparent) litMesh = mesh;
+      // Tìm theo tên: biển hiệu cửa hàng 'shop-sign-text' cũng là
+      // MeshBasicMaterial transparent (đợt 21 Hướng 2).
+      if (mesh.isMesh && mesh.name === 'lit-windows') litMesh = mesh;
     });
     if (!litMesh) return atFail('không tìm thấy lit mesh trong scene');
     const lm: THREE.Mesh = litMesh;
@@ -10398,7 +10402,9 @@ export class Autotest3D {
     let litMesh: THREE.Mesh | null = null;
     this.h.cityResult.group.traverse((o) => {
       const mesh = o as THREE.Mesh;
-      if (mesh.isMesh && mesh.material && (mesh.material as THREE.MeshBasicMaterial).isMeshBasicMaterial && (mesh.material as THREE.MeshBasicMaterial).transparent) litMesh = mesh;
+      // Tìm theo tên: biển hiệu cửa hàng 'shop-sign-text' cũng là
+      // MeshBasicMaterial transparent (đợt 21 Hướng 2).
+      if (mesh.isMesh && mesh.name === 'lit-windows') litMesh = mesh;
     });
     if (!litMesh) return atFail('không tìm thấy lit mesh trong scene');
     const lm: THREE.Mesh = litMesh;
@@ -11638,6 +11644,80 @@ export class Autotest3D {
     return atOk(`tường vàng ấm ${warmN}/${houseN} nhà Hoàng Cầu, mái ngói đỏ ${redRoofN}/${houseN}, bệnh viện Bạch Mai trắng ấm ${warmHospN}/${hospN}`);
   }
 
+  /** Đợt 21 shopsigns "Phố có hồn": biển hiệu cửa hàng CÓ CHỮ (atlas
+   *  canvas + 1 mesh gộp 'shop-sign-text' vào group biển tên đường,
+   *  +0 draw call) + mái hiên sọc + props mặt phố (xe máy / sạp /
+   *  chậu / thùng vào mesh batched b2-streetprops) + cột điện mỏng.
+   *  Chạy ở Hồ Hoàng Cầu (fresh start — runAutotest fresh-start
+   *  trước mỗi test). */
+  async autotestShopsigns(): Promise<AutotestOutcome> {
+    const map = this.sim.currentMap;
+    if (!map) return atFail('không có map đang load');
+    if (!this.h.cityResult) return atFail('không có cityResult (chưa buildCity3D)');
+    await this.autotestFrames(3);
+    const city = planCityDetails(map);
+    const front = planShopFrontProps(city.signs, map);
+    // 1) Số lượng: biển >= 5% nhà (pin B1), đủ 8 loại, props chạm cap.
+    if (city.signs.length < 0.05 * map.buildings.length) return atFail(`chỉ có ${city.signs.length} biển cửa hàng (< 5% của ${map.buildings.length} nhà)`);
+    const kinds = new Set(city.signs.map((s) => shopKindFor(s.bIdx)));
+    if (kinds.size !== SHOP_TYPES.length) return atFail(`chỉ có ${kinds.size}/8 loại cửa hàng`);
+    if (front.motorbikes.length < 100) return atFail(`chỉ có ${front.motorbikes.length} xe máy mặt phố (< 100)`);
+    if (front.stalls.length < 30) return atFail(`chỉ có ${front.stalls.length} sạp hàng rong (< 30)`);
+    if (front.pots.length < 60) return atFail(`chỉ có ${front.pots.length} chậu cây (< 60)`);
+    // 2) Deterministic: plan 2 lần y hệt.
+    const front2 = planShopFrontProps(city.signs, map);
+    if (JSON.stringify(front) !== JSON.stringify(front2)) return atFail('props mặt phố không deterministic (plan 2 lần khác nhau)');
+    // 3) Trong scene: mesh chữ biển nằm trong group biển tên đường
+    // (không phải child trực tiếp của group thành phố -> +0 call),
+    // đủ 1 quad / biển, có atlas texture; props đã vẽ vào mesh
+    // batched b2-streetprops; drawCallsEst không tăng.
+    const cr = this.h.cityResult;
+    if (cr.shopFront.textQuads !== city.signs.length) return atFail(`build chỉ có ${cr.shopFront.textQuads} quad chữ biển (plan ${city.signs.length})`);
+    if (cr.shopFront.motorbikes !== front.motorbikes.length) return atFail(`build chỉ có ${cr.shopFront.motorbikes} xe máy (plan ${front.motorbikes.length})`);
+    let textMesh: THREE.Mesh | null = null;
+    let streetMesh: THREE.Mesh | null = null;
+    cr.group.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      if (mesh.name === 'shop-sign-text') textMesh = mesh;
+      if (mesh.name === 'b2-streetprops') streetMesh = mesh;
+    });
+    if (!textMesh) return atFail("không tìm thấy mesh chữ biển ('shop-sign-text') trong scene");
+    if ((textMesh as THREE.Mesh).parent === cr.group) return atFail("mesh chữ biển là child trực tiếp của group thành phố (phải nằm trong group biển tên đường, +0 drawCallsEst)");
+    const tm: THREE.Mesh = textMesh;
+    const textVerts = (tm.geometry.getAttribute('position') as THREE.BufferAttribute).count;
+    if (textVerts !== city.signs.length * 6) return atFail(`mesh chữ biển có ${textVerts} verts (mong ${city.signs.length * 6} = 1 quad/biển)`);
+    const mat = tm.material as THREE.MeshBasicMaterial;
+    if (!mat.map) return atFail('mesh chữ biển không có atlas texture (chữ sẽ là mảng màu trơn)');
+    if (!streetMesh) return atFail('không tìm thấy mesh đồ đường phố (b2-streetprops) trong scene');
+    const sm: THREE.Mesh = streetMesh;
+    const streetVerts = (sm.geometry.getAttribute('position') as THREE.BufferAttribute).count;
+    if (streetVerts <= 0) return atFail('mesh đồ đường phố rỗng (thiếu xe máy / sạp / chậu)');
+    if (cr.stats.drawCallsEst > 23) return atFail(`drawCallsEst ${cr.stats.drawCallsEst} > 23`);
+    // Showcase kiểm mắt: dịch tới trước 1 cửa hàng có cả sạp lẫn xe
+    // máy, quay mặt vào biển để thấy chữ + mái hiên sọc + props,
+    // giữ khung 60s (ban ngày, god mode + freezeZombies của fresh start).
+    const stallSign = city.signs.find((s) =>
+      front.stalls.some((st) => st.bIdx === s.bIdx) &&
+      front.motorbikes.some((bk) => bk.bIdx === s.bIdx),
+    ) ?? city.signs[0];
+    const spot = this.h.debug.debugFindWalkable(map, stallSign.x + stallSign.nx * 7, stallSign.z + stallSign.nz * 7)
+      ?? { x: stallSign.x + stallSign.nx * 7, z: stallSign.z + stallSign.nz * 7 };
+    this.sim.player.x = spot.x; this.sim.player.z = spot.z;
+    await this.autotestFrames(3);
+    // Người chơi quay mặt vào tường (hướng -n); camera nhìn cùng
+    // hướng đó (theta = atan2(nx, nz) — như streetprops nhìn dọc
+    // hướng đầu xe bằng atan2(-ux, -uz)).
+    this.sim.player.yaw = Math.atan2(-stallSign.nx, -stallSign.nz);
+    this.h.playerGroup.rotation.y = this.sim.player.yaw;
+    this.h.cam.theta = Math.atan2(stallSign.nx, stallSign.nz);
+    this.h.cam.dist = 40;
+    document.body.dataset.showcase = 'shopsigns';
+    await this.autotestSleep(60000);
+    delete document.body.dataset.showcase;
+    return atOk(`biển ${city.signs.length} (đủ 8 loại), xe máy ${front.motorbikes.length}, sạp ${front.stalls.length}, chậu ${front.pots.length}, thùng ${front.bins.length}, mesh chữ ${textVerts} verts + atlas, drawCalls ${cr.stats.drawCallsEst}`);
+  }
+
   /** feat-carparts (đợt 5): menu xe hiện 3 bộ phận mới (bình/phanh/
    *  đèn) + nút Tháo/Lắp; lắp lốp vào xe mất lốp (sổ trống → 75%
    *  mặc định) rồi tháo ra lấy lại lốp; xe mất lốp báo chết hẳn
@@ -11876,6 +11956,7 @@ export class Autotest3D {
     safezone: () => this.autotestSafezone(),
     toastfix: () => this.autotestToastfix(),
     warmhanoi: () => this.autotestWarmhanoi(),
+    shopsigns: () => this.autotestShopsigns(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);

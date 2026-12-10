@@ -148,6 +148,7 @@ const CHECKS = [
   'check_sleep3d.mjs',
   'check_build3d.mjs',
   'check_streetsigns3d.mjs',
+  'check_shopsigns3d.mjs',
   'check_feedback10.mjs',
   'check_spatial3d.mjs',
   'check_inventory3d.mjs',

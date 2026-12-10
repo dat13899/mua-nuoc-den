@@ -36,6 +36,10 @@ import {
   type TrafficPhase,
 } from './streetlife3d';
 import {
+  buildShopSignTextMesh,
+  planShopFrontProps,
+} from './shopsigns3d';
+import {
   hexToRgb01,
   mergeStreetTrees,
   PARKED_CAR_COLORS,
@@ -83,6 +87,8 @@ export interface City3DBuildResult {
    *  khiển uWet của shader nước + co/giãn vũng theo bậc. */
   setPuddleWetness: (f: number) => void;
   getPuddleWetness: () => number;
+  /** Đợt 21 shopsigns — biển chữ + props mặt phố của quận đang build. */
+  shopFront: { signs: number; textQuads: number; motorbikes: number; stalls: number; pots: number; bins: number };
   /** Biển tên đường Hà Nội (loop8-streetsigns): cột ở nút giao 2 đường có tên. */
   streetSigns: StreetSign[];
   /** Giải phóng CanvasTexture của biển (gọi khi loadZone dỡ group cũ). */
@@ -396,6 +402,9 @@ export const SIGN_COLORS: [number, number, number][] = [
   [0.12, 0.32, 0.62],
   [0.94, 0.93, 0.88],
 ];
+/** Đợt 21 shopsigns — mái hiên sọc: 5 dải xen kẽ màu / trắng ngà
+ *  (kiểu mái hiên vải Hà Nội trong ảnh mẫu tube-houses.jpg). */
+export const AWNING_STRIPES = 5;
 /** Đợt 15 — đèn cửa sổ sáng ban đêm: 3 vàng ấm + 1 trắng tuýp
  *  (đa số ấm để phố vàng về đêm; vẫn giữ 1 tuýp trắng cho nhà
  *  dùng đèn huỳnh quang — pin check_b1city3d: ≥4 màu, có trắng
@@ -1968,6 +1977,9 @@ export function buildCity3D(map: GameMap, power?: CityPowerOpts): City3DBuildRes
   const details = planCityDetails(map, power);
   // B2 — đường phố / bờ hồ, plan thuần (curb, vạch, lan can, đồ).
   const street = planStreetDetails(map);
+  // Đợt 21 shopsigns — props mặt phố quanh chân biển cửa hàng
+  // (xe máy / sạp / chậu / thùng), plan thuần + deterministic.
+  const shopFront = planShopFrontProps(details.signs, map);
   // Đợt 15 streetprops — gộp cây vỉa hè vào cây của quận: cây mới phải
   // cách mọi cây park/hồ/scatter >= 6m (dedup trong mergeStreetTrees),
   // dùng chung 2 InstancedMesh cây ở mục 7 (+0 draw call).
@@ -2630,13 +2642,29 @@ export function buildCity3D(map: GameMap, power?: CityPowerOpts): City3DBuildRes
       const yIn = aw.y + 0.22, yOut = aw.y - 0.12;
       const nLen = Math.hypot(aw.nx * 0.35, 1, aw.nz * 0.35);
       const snx = (aw.nx * 0.35) / nLen, sny = 1 / nLen, snz = (aw.nz * 0.35) / nLen;
-      // Sloped sheet: inner edge at the wall, outer edge lower + out.
-      pushQuadOriented(bldBuilder,
-        aw.x - aw.ux * hw, yIn, aw.z - aw.uz * hw,
-        aw.x + aw.ux * hw, yIn, aw.z + aw.uz * hw,
-        aw.x + aw.ux * hw + aw.nx * d, yOut, aw.z + aw.uz * hw + aw.nz * d,
-        aw.x - aw.ux * hw + aw.nx * d, yOut, aw.z - aw.uz * hw + aw.nz * d,
-        snx, sny, snz, aw.color);
+      // Đợt 21 shopsigns — mái hiên SỌC: tấm nghiêng chia AWNING_STRIPES
+      // dải dọc tường, xen kẽ màu / trắng ngà (kiểu mái hiên vải Hà Nội).
+      // Diềm trước giữ 1 màu tối (dải 0.18m, sọc không đọc được ở zoom
+      // chơi mà tốn thêm tris — trần tris Hoàng Cầu chỉ còn ~28k).
+      for (let s = 0; s < AWNING_STRIPES; s++) {
+        const t0 = s / AWNING_STRIPES, t1 = (s + 1) / AWNING_STRIPES;
+        const inAt = (t: number): [number, number, number] => [
+          aw.x + aw.ux * (-hw + t * aw.w), yIn, aw.z + aw.uz * (-hw + t * aw.w),
+        ];
+        const outAt = (t: number): [number, number, number] => [
+          aw.x + aw.ux * (-hw + t * aw.w) + aw.nx * d, yOut,
+          aw.z + aw.uz * (-hw + t * aw.w) + aw.nz * d,
+        ];
+        const stripeCol: [number, number, number] = s % 2 === 0
+          ? aw.color : [0.96, 0.94, 0.89];
+        const [ia0, ia1, ia2] = inAt(t0);
+        const [ib0, ib1, ib2] = inAt(t1);
+        const [oc0, oc1, oc2] = outAt(t1);
+        const [od0, od1, od2] = outAt(t0);
+        pushQuadOriented(bldBuilder,
+          ia0, ia1, ia2, ib0, ib1, ib2, oc0, oc1, oc2, od0, od1, od2,
+          snx, sny, snz, stripeCol);
+      }
       // Front valance (darker shade of the awning colour).
       pushWallQuad(bldBuilder, aw.x + aw.nx * d, yOut - 0.09, aw.z + aw.nz * d, aw.ux, aw.uz, aw.nx, aw.nz, wSign, aw.w, 0.18, 0, [aw.color[0] * 0.7, aw.color[1] * 0.7, aw.color[2] * 0.7]);
     }
@@ -2859,6 +2887,10 @@ export function buildCity3D(map: GameMap, power?: CityPowerOpts): City3DBuildRes
     polygonOffsetUnits: -2,
   });
   const litMesh = new THREE.Mesh(litGeo, litMat);
+  // Đặt tên để check/autotest tìm đúng mesh này — biển hiệu cửa hàng
+  // 'shop-sign-text' cũng là MeshBasicMaterial transparent, tìm theo
+  // chất liệu sẽ nhầm (đợt 21 Hướng 2).
+  litMesh.name = 'lit-windows';
   litMesh.visible = false;
   group.add(litMesh);
   totalTris += litBuilder.pos.length / 9;
@@ -3109,9 +3141,61 @@ export function buildCity3D(map: GameMap, power?: CityPowerOpts): City3DBuildRes
   }
   // Đợt 16 streetlife — cột điện: thân 0→7m + xà ngang 2m ở y 6.6
   // (vuông góc hướng dọc đường), gộp vào mesh batched (+0 call).
+  // Đợt 21 shopsigns: thân cột mỏng 0.24 -> 0.14m (ảnh 10 kiểm mắt:
+  // cột cũ nhìn như phiến gỗ đổ ở cận cảnh).
   for (const p of street.powerPoles) {
-    pushPropBox(p.x, p.z, p.ux, p.uz, 0.24, 0.24, 0, POWER_POLE_H, 0.25, 0.22, 0.18);
+    pushPropBox(p.x, p.z, p.ux, p.uz, 0.14, 0.14, 0, POWER_POLE_H, 0.25, 0.22, 0.18);
     pushPropBox(p.x, p.z, -p.uz, p.ux, 2.0, 0.14, 6.55, 6.7, 0.25, 0.22, 0.18);
+  }
+  // Đợt 21 shopsigns — props mặt phố quanh chân biển cửa hàng, gộp
+  // vào mesh batched b2-streetprops (+0 draw call): xe máy xếp hàng
+  // dọc vỉa hè, sạp hàng rong, chậu cây 2 bên cửa, thùng rác.
+  for (const bk of shopFront.motorbikes) {
+    const [br, bg, bb] = hexToRgb01(bk.color);
+    const px = -bk.uz, pz = bk.ux; // trục ngang xe
+    // Thân xe dài 1.7m + yên + 2 bánh (quad đứng, DoubleSide nên
+    // 1 quad/bánh) + tay lái ngang + đèn pha.
+    pushPropBox(bk.x, bk.z, bk.ux, bk.uz, 1.7, 0.32, 0.35, 0.72, br, bg, bb);
+    pushHQuad(bk.x - bk.ux * 0.3, bk.z - bk.uz * 0.3, bk.ux, bk.uz, 0.55, 0.28, 0.74, 0.10, 0.10, 0.10);
+    for (const a of [0.62, -0.62]) {
+      const wx = bk.x + bk.ux * a, wz = bk.z + bk.uz * a;
+      pushVQuad(wx - bk.ux * 0.26, wz - bk.uz * 0.26, wx + bk.ux * 0.26, wz + bk.uz * 0.26, 0.05, 0.52, 0.08, 0.08, 0.09);
+    }
+    const hx = bk.x + bk.ux * 0.85, hz = bk.z + bk.uz * 0.85;
+    pushVQuad(hx - px * 0.25, hz - pz * 0.25, hx + px * 0.25, hz + pz * 0.25, 0.82, 0.92, 0.10, 0.10, 0.10);
+    // Đèn pha: 1 quad đứng trước đầu xe (đủ đọc từ xa, rẻ hơn hộp).
+    pushVQuad(hx + bk.ux * 0.05 - px * 0.1, hz + bk.uz * 0.05 - pz * 0.1, hx + bk.ux * 0.05 + px * 0.1, hz + bk.uz * 0.05 + pz * 0.1, 0.58, 0.72, 1.0, 0.96, 0.72);
+  }
+  for (const st of shopFront.stalls) {
+    const px = -st.uz, pz = st.ux;
+    // Bàn gỗ 1.2×0.7 cao 0.75 + 4 cọc bạt + tấm bạt 1.7×1.7 ở y=2.0
+    // + 3 hộp hoa quả cam/xanh/đỏ trên bàn.
+    pushPropBox(st.x, st.z, st.ux, st.uz, 1.2, 0.7, 0, 0.75, 0.54, 0.40, 0.25);
+    for (const [a, s] of [[0.6, 1], [0.6, -1], [-0.6, 1], [-0.6, -1]] as const) {
+      const cx = st.x + st.ux * a + px * s * 0.55, cz = st.z + st.uz * a + pz * s * 0.55;
+      pushVQuad(cx - px * 0.02, cz - pz * 0.02, cx + px * 0.02, cz + pz * 0.02, 0.75, 2.0, 0.35, 0.35, 0.33);
+    }
+    pushHQuad(st.x, st.z, st.ux, st.uz, 1.7, 1.7, 2.0, st.canopy[0], st.canopy[1], st.canopy[2]);
+    const fruits: [number, [number, number, number]][] = [
+      [-0.35, [0.91, 0.57, 0.04]],
+      [0, [0.25, 0.60, 0.25]],
+      [0.35, [0.85, 0.14, 0.16]],
+    ];
+    // Hoa quả: 3 ô màu nằm trên mặt bàn (nhìn từ trên xuống vẫn đọc
+    // được, rẻ hơn 3 hộp).
+    for (const [a, fc] of fruits) {
+      pushHQuad(st.x + st.ux * a, st.z + st.uz * a, st.ux, st.uz, 0.22, 0.22, 0.76, fc[0], fc[1], fc[2]);
+    }
+  }
+  for (const pt of shopFront.pots) {
+    // Chậu đất nung + tán lá.
+    pushPropBox(pt.x, pt.z, 1, 0, 0.42, 0.42, 0, 0.35, 0.62, 0.35, 0.22);
+    pushPropBox(pt.x, pt.z, 1, 0, 0.5, 0.5, 0.35, 0.75, 0.30, 0.45, 0.25);
+  }
+  for (const bn of shopFront.bins) {
+    // Thùng rác xanh (y hệt thùng đường phố sẵn có) + nắp.
+    pushPropBox(bn.x, bn.z, bn.ux, bn.uz, 0.5, 0.5, 0, 0.9, 0.18, 0.49, 0.20);
+    pushHQuad(bn.x, bn.z, bn.ux, bn.uz, 0.54, 0.54, 0.92, 0.15, 0.42, 0.17);
   }
   if (streetBuilder.pos.length > 0) {
     const streetMesh = new THREE.Mesh(
@@ -3200,6 +3284,11 @@ export function buildCity3D(map: GameMap, power?: CityPowerOpts): City3DBuildRes
   // không tương tác; rebuild lại mỗi lần loadZone từ dữ liệu map.
   const streetSignsBuilt = buildStreetSigns(map);
   group.add(streetSignsBuilt.group);
+  // Đợt 21 shopsigns — chữ biển cửa hàng: 1 mesh gộp duy nhất
+  // ('shop-sign-text', atlas canvas), add vào group biển tên đường
+  // sẵn có nên drawCallsEst +0 (không thêm child cho group thành phố).
+  const shopSignText = buildShopSignTextMesh(details.signs);
+  streetSignsBuilt.group.add(shopSignText.mesh);
 
   return {
     group,
@@ -3219,6 +3308,14 @@ export function buildCity3D(map: GameMap, power?: CityPowerOpts): City3DBuildRes
     getPuddleWetness: () => puddleWet,
     streetSigns: streetSignsBuilt.signs,
     disposeStreetSigns: streetSignsBuilt.dispose,
+    shopFront: {
+      signs: details.signs.length,
+      textQuads: shopSignText.quads,
+      motorbikes: shopFront.motorbikes.length,
+      stalls: shopFront.stalls.length,
+      pots: shopFront.pots.length,
+      bins: shopFront.bins.length,
+    },
     street,
     trees: details.trees,
     windows: details.windows,
