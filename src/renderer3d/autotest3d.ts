@@ -11330,8 +11330,10 @@ export class Autotest3D {
       return atFail(`lit material không additive (blending=${mat.blending}, mong đợi AdditiveBlending=${THREE.AdditiveBlending}) — nón sáng vẫn là vật thể đặc`);
     }
     if (mat.depthWrite !== false) return atFail('lit material còn depthWrite=true (ánh sáng sẽ che vật sau)');
-    // Đo thật trên geometry: 3 đèn gần spawn nhất — đỉnh nón GẦN TẮT,
-    // đĩa vũng r=3.2m (= đáy nón).
+    // Đo thật trên geometry: 3 đèn gần spawn nhất — đợt 24 bỏ hẳn
+    // nón sáng (chỉ còn đĩa vũng phẳng + quầng đầu đèn): KHÔNG còn
+    // đỉnh nón ở y≈4,85; đĩa vũng r=3.2m, tâm ấm sáng (đỏ >= 0.7).
+    // Mirror check_lampcone3d.mjs (đợt 24 đã sửa theo thiết kế mới).
     const street = planStreetDetails(map);
     const lamps = street.props.filter((p) => p.kind === 'lamp');
     const heads = lamps
@@ -11342,23 +11344,29 @@ export class Autotest3D {
     if (heads.length < 1) return atFail('không tìm thấy cột đèn nào gần spawn');
     const pos = lm.geometry.attributes.position.array as Float32Array;
     const col = lm.geometry.attributes.color.array as Float32Array;
-    let apexTotal = 0, apexDim = 0, poolMax = 0;
+    let apexTotal = 0, poolMax = 0, poolCenterTotal = 0, poolCenterWarm = 0;
     for (let i = 0; i < pos.length / 3; i++) {
       const x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2];
       for (const h of heads) {
         const dd = Math.hypot(x - h.x, z - h.z);
-        if (y > 4.84 && y < 4.86 && dd < 0.3) {
-          apexTotal++;
-          if (col[i * 3] < 0.06) apexDim++;
+        if (y > 4.84 && y < 4.86 && dd < 0.3) apexTotal++;
+        if (y > 0.16 && y < 0.18 && dd < 6) {
+          if (dd > poolMax) poolMax = dd;
+          if (dd < 0.3) {
+            poolCenterTotal++;
+            if (col[i * 3] >= 0.7) poolCenterWarm++;
+          }
         }
-        if (y > 0.16 && y < 0.18 && dd < 6 && dd > poolMax) poolMax = dd;
       }
     }
-    if (apexTotal < 3 || apexDim !== apexTotal) {
-      return atFail(`đỉnh nón 3 đèn gần nhất không GẦN TẮT (${apexDim}/${apexTotal} đỉnh màu đỏ < 0.06)`);
+    if (apexTotal !== 0) {
+      return atFail(`vẫn còn ${apexTotal} đỉnh nón ở y≈4,85 gần 3 đèn gần spawn (đợt 24 đã bỏ nón sáng)`);
+    }
+    if (poolCenterTotal < 3 || poolCenterWarm !== poolCenterTotal) {
+      return atFail(`tâm đĩa vũng 3 đèn gần nhất không ấm sáng (${poolCenterWarm}/${poolCenterTotal} đỉnh tâm màu đỏ >= 0.7)`);
     }
     if (poolMax < 3.0 || poolMax > 3.4) {
-      return atFail(`đĩa vũng r=${poolMax.toFixed(2)}m (mong đợi 3.0–3.4m, bằng đáy nón 3.2m — 4.5m đọc thành UFO)`);
+      return atFail(`đĩa vũng r=${poolMax.toFixed(2)}m (mong đợi 3.0–3.4m — 4.5m đọc thành UFO)`);
     }
     // Vũng sáng lọt khung đêm 4 hướng (đọc được ở góc chơi).
     const W = window.innerWidth, H = window.innerHeight;
@@ -11395,7 +11403,7 @@ export class Autotest3D {
     // Khôi phục: góc camera + ánh sáng theo giờ hiện tại.
     this.h.cam.theta = theta0;
     this.h.applySkyLighting(this.h.debug.debugModeForHour(Math.floor(this.h.state.gameMinutes / 60)));
-    return atOk(`nón sáng additive + depthWrite false, đỉnh nón DIM, đĩa vũng r=${poolMax.toFixed(1)}m lọt khung đêm 4 hướng: ${poolsIn} vũng, drawCalls ${this.h.cityResult.stats.drawCallsEst}`);
+    return atOk(`nón sáng đã bỏ, đĩa vũng r=${poolMax.toFixed(1)}m tâm ấm lọt khung đêm 4 hướng: ${poolsIn} vũng, drawCalls ${this.h.cityResult.stats.drawCallsEst}`);
   }
 
   /** Đợt 24 streetpolish (việc 1/4): dải tầng trệt + bỏ nón sáng +
