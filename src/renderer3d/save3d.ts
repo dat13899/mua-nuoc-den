@@ -60,6 +60,7 @@ import type { AppearanceSaveHost } from './charlook3d';
 import type { OnboardSaveHost } from './onboard3d';
 import type { PanicSaveHost } from './panic3d';
 import type { ReloadSaveHost } from './reload3d';
+import type { CaloriesSaveHost } from './calories3d';
 import type { MoodStatsSaveHost } from './moodstats3d';
 /** What every save fragment needs from the game world. Shared
  *  fields first; per-feature hosts are optional (a fragment reads
@@ -129,6 +130,7 @@ export interface SaveCtx {
   panic?: PanicSaveHost;
   reload?: ReloadSaveHost;
   moodstats?: MoodStatsSaveHost;
+  calories?: CaloriesSaveHost;
 }
 /** Core player state save host (main3d.ts) — state/deep/medical/
  *  inventory/position/floor. The fragment closes over main3d scope

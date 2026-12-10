@@ -47,6 +47,7 @@ import { lowHpVignetteOpacity } from './lowhp3d';
 import { overloadSev, OVERLOAD_BAD_SPEED_MULT, OVERLOAD_WARN_SPEED_MULT } from './overload3d';
 import type { PanicSave3D } from './panic3d';
 import type { MoodStatsSave3D, TvSession } from './moodstats3d';
+import type { CalorieSave3D } from './calories3d';
 import { containerCapacityKg, containerWeight } from './containercap3d';
 import { buildingFloorCount3D } from './multifloor3d';
 import { footstepNoiseRadius3d, moveSpeed3d, sightRange3d, STEALTH3D } from './stealth3d';
@@ -181,6 +182,7 @@ export const AUTOTEST_NAMES = [
   'skillsplit',
   'interior',
   'streetlife',
+  'calories',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -345,6 +347,10 @@ export interface AutotestHost {
    *  phạt thật (XP/hồi máu theo Buồn bã, bắn theo Stress). */
   moodstats: () => MoodStatsSave3D;
   moodMults(): { xp: number; heal: number; aim: number };
+  /** Đợt 17 — calories (test hook): cân nặng + calo hôm nay thật +
+   *  4 hệ số phạt thật (chạy/thể lực/cận chiến/hồi máu). */
+  calories: () => CalorieSave3D;
+  calorieMults(): { speed: number; stamina: number; strength: number; heal: number };
   /** Đợt 16 — moodstats TV (test hook): TV gần nhất + phiên xem
    *  đang chạy (để autotest `moodstats` kiểm [E] xem TV thật). */
   nearestTv(): { dist: number; label: string; powered: boolean; x: number; z: number } | null;
@@ -3143,6 +3149,100 @@ export class Autotest3D {
     await this.autotestSleep(30000);
     restore();
     return atOk(`moodle biên 24/25/75/90 đúng mức + nhấp nháy cả 3 stat; phạt buồn 100 XP ×0,75 / hồi máu ×0,50, stress 100 bắn ×0,70; đứng yên 60 phút chán ${b0.toFixed(0)} → ${b1.toFixed(0)}; đọc báo 50/40 → 35/30; chống trầm cảm 80 → 55, panic giữ 20; bia stress 30 → 25, thuốc lá 30/60/40 → 25/58/38; bị vây 12 phút stress ${s0.toFixed(0)} → ${s1.toFixed(0)}; xem TV hết 30 phút chán 50 → ${bTv.toFixed(0)}${xpSkill ? `, +15 XP ${xpSkill}` : ''}`);
+  }
+
+  /** Đợt 17 — calories: ăn vượt nhu cầu thì tăng cân, nhịn đói thì
+   *  giảm cân; cân quá nặng thì chạy chậm (assert bằng số); panel [K]
+   *  hiện cân nặng; biên moodle 89/90/110 và 60/59/49; tỉ lệ phạt
+   *  100 kg → chạy ×0,90/thể lực ×0,95, 50 kg → cận chiến ×0,90/
+   *  hồi máu ×0,95. Cuối test giữ 30s ở 110 kg để kiểm mắt. */
+  async autotestCalories(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const cell = (id: string): HTMLElement | null => h.moodlesEl.querySelector(`[data-moodle="${id}"]`);
+    const restore = (): void => {
+      h.calories().weightKg = 75;
+      h.calories().calEatenToday = 0;
+      h.calories().calBurnedToday = 0;
+      h.calories().dayCounted = h.state.day;
+      debugFlags.clockSpeed = 1;
+      h.closeAllModals();
+      h.syncHud();
+    };
+    const fail = (msg: string): AutotestOutcome => { restore(); return atFail(msg); };
+    const setW = (w: number): void => { h.calories().weightKg = w; h.syncHud(); };
+    const t0 = performance.now();
+    while (h.gamePhase !== 'playing' && performance.now() - t0 < 60000) await this.autotestSleep(500);
+    if (h.gamePhase !== 'playing') return fail('không vào được màn chơi sau 60s');
+    // 1) Biên moodle cân nặng: 89/60 không hiện; 90 warn Thừa cân;
+    // 110 bad; 59 warn Gầy; 49 bad; 75 tắt.
+    setW(89); if (cell('overweight') || cell('underweight')) return fail('89 kg mà vẫn hiện moodle cân nặng');
+    setW(60); if (cell('overweight') || cell('underweight')) return fail('60 kg mà vẫn hiện moodle cân nặng');
+    setW(90);
+    const c90 = cell('overweight');
+    if (!c90 || c90.dataset.sev !== 'warn' || c90.dataset.name !== 'Thừa cân') return fail(`90 kg mà moodle ${c90?.dataset.sev ?? 'không có'} / ${c90?.dataset.name ?? ''}, mong đợi warn / Thừa cân`);
+    setW(110);
+    if (cell('overweight')?.dataset.sev !== 'bad') return fail(`110 kg mà moodle không bad`);
+    setW(59);
+    const c59 = cell('underweight');
+    if (!c59 || c59.dataset.sev !== 'warn' || c59.dataset.name !== 'Gầy') return fail(`59 kg mà moodle ${c59?.dataset.sev ?? 'không có'} / ${c59?.dataset.name ?? ''}, mong đợi warn / Gầy`);
+    setW(49);
+    if (cell('underweight')?.dataset.sev !== 'bad') return fail(`49 kg mà moodle không bad`);
+    setW(75);
+    if (cell('overweight') || cell('underweight')) return fail('75 kg mà moodle cân nặng vẫn còn');
+    // 2) Tỉ lệ phạt đúng số: 100 kg → chạy ×0,90, thể lực ×0,95;
+    // 50 kg → cận chiến ×0,90, hồi máu ×0,95.
+    setW(100);
+    const m100 = h.calorieMults();
+    if (Math.abs(m100.speed - 0.9) > 0.001) return fail(`100 kg mà hệ số chạy ${m100.speed.toFixed(2)}, mong đợi 0,90`);
+    if (Math.abs(m100.stamina - 0.95) > 0.001) return fail(`100 kg mà hệ số thể lực ${m100.stamina.toFixed(2)}, mong đợi 0,95`);
+    setW(50);
+    const m50 = h.calorieMults();
+    if (Math.abs(m50.strength - 0.9) > 0.001) return fail(`50 kg mà hệ số cận chiến ${m50.strength.toFixed(2)}, mong đợi 0,90`);
+    if (Math.abs(m50.heal - 0.95) > 0.001) return fail(`50 kg mà hệ số hồi máu ${m50.heal.toFixed(2)}, mong đợi 0,95`);
+    // 3) Ăn: 10 cơm rang (550 kcal/món) → đã ăn 5500 kcal.
+    setW(75);
+    h.calories().calEatenToday = 0;
+    h.calories().calBurnedToday = 0;
+    h.calories().dayCounted = h.state.day;
+    if (!h.addItem('fried_rice', 10)) return fail('không cho được cơm rang vào túi');
+    for (let i = 0; i < 10; i++) h.useInventoryItem('fried_rice');
+    if (Math.abs(h.calories().calEatenToday - 5500) > 0.01) return fail(`ăn 10 cơm rang mà đã ăn ${h.calories().calEatenToday} kcal, mong đợi 5500`);
+    if (h.countItem('fried_rice') !== 0) return fail('ăn 10 cơm rang mà cơm không trừ khỏi túi');
+    // 4) Chốt sổ cuối ngày: ăn 5000 − đốt 2200 → +2800/7700 kg.
+    h.calories().calEatenToday = 5000;
+    h.calories().calBurnedToday = 2200;
+    h.calories().dayCounted = h.state.day - 1;
+    await this.autotestFrames(1);
+    const wUp = h.calories().weightKg;
+    if (Math.abs(wUp - (75 + 2800 / 7700)) > 0.05) return fail(`chốt sổ ăn 5000/đốt 2200 mà cân ${wUp.toFixed(2)} kg, mong đợi ~75,36`);
+    if (h.calories().calEatenToday !== 0 || h.calories().calBurnedToday > 1) return fail('chốt sổ xong mà counter hôm nay không reset (ăn phải 0, đốt < 1 kcal của frame vừa qua)');
+    // 5) Nhịn đói: ăn 0 − đốt 2200 → −2200/7700 kg.
+    h.calories().weightKg = 75;
+    h.calories().calEatenToday = 0;
+    h.calories().calBurnedToday = 2200;
+    h.calories().dayCounted = h.state.day - 1;
+    await this.autotestFrames(1);
+    const wDown = h.calories().weightKg;
+    if (Math.abs(wDown - (75 - 2200 / 7700)) > 0.05) return fail(`nhịn đói chốt sổ mà cân ${wDown.toFixed(2)} kg, mong đợi ~74,71`);
+    // 6) Panel [K] hiện cân nặng + tooltip thanh Đói có kcal.
+    setW(82.5);
+    h.calories().calEatenToday = 1234;
+    document.getElementById('btn-skills')!.click();
+    await this.autotestFrames(2);
+    const charText = document.getElementById('skills-char')!.textContent ?? '';
+    if (!charText.includes('82.5 kg')) return fail(`panel [K] thiếu cân nặng 82.5 kg: ${charText.slice(0, 200)}`);
+    if (!charText.includes('1234 kcal')) return fail(`panel [K] thiếu calo hôm nay 1234 kcal: ${charText.slice(0, 200)}`);
+    const foodTitle = document.getElementById('bar-food')?.closest('.bar-row')?.getAttribute('title') ?? '';
+    if (!foodTitle.includes('1234 kcal') || !foodTitle.includes('82.5 kg')) return fail(`tooltip thanh Đói thiếu kcal/cân: ${foodTitle}`);
+    h.closeAllModals();
+    // 7) Giữ khung 30s ở 110 kg để kiểm mắt (moodle Thừa cân bad +
+    // panel [K] hiện cân nặng).
+    setW(110);
+    document.getElementById('btn-skills')!.click();
+    await this.autotestFrames(2);
+    await this.autotestSleep(30000);
+    restore();
+    return atOk(`moodle biên 89/60 tắt, 90 warn, 110 bad, 59 warn, 49 bad; phạt 100 kg chạy ×0,90/thể lực ×0,95, 50 kg cận chiến ×0,90/hồi máu ×0,95; ăn 10 cơm rang = 5500 kcal; chốt sổ +2800 kcal → 75,36 kg, nhịn đói → 74,71 kg; panel [K] hiện 82.5 kg + 1234 kcal, tooltip Đói có kcal/cân`);
   }
 
   /** charlook — ngoại hình dân thường kiểu Zomboid: chọn màu ở màn
@@ -9824,6 +9924,7 @@ export class Autotest3D {
     moodstats: () => this.autotestMoodstats(),
     interior: () => this.autotestInterior(),
     streetlife: () => this.autotestStreetlife(),
+    calories: () => this.autotestCalories(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);

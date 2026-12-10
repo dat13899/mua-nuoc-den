@@ -422,6 +422,18 @@ import {
   type MoodStatsSave3D, type MoodStatsSaveHost, type TvInteractHost,
   type TvSession,
 } from './moodstats3d';
+// Đợt 17 — mô hình calo / cân nặng kiểu Zomboid (calories3d.ts):
+// calo từng món, cân nặng khởi đầu theo trait, đốt theo phút game
+// + chốt sổ cuối ngày, phạt chạy/thể lực (quá cân) và cận chiến/
+// hồi máu (quá gầy), moodle Thừa cân/Gầy.
+import {
+  CALORIES3D, caloriesAfterEat, caloriesForEat, dailyNeedKcal,
+  foodDrainMultForTraits, freshCaloriesSave3D, registerCaloriesSave,
+  startWeightKgForTraits, tickCaloriesPerMin, weightHealMult,
+  weightSev, weightSpeedMult, weightStaminaMult, weightStatusText,
+  weightStrengthMult,
+  type CalorieSave3D, type CaloriesSaveHost,
+} from './calories3d';
 import {
   CARSLEEP3D, carSleepBlocker, hasCarBlanket3D, rollCarBangHour3D,
 } from './carsleep3d';
@@ -806,6 +818,11 @@ const TRAITS = [
   { id: 'brave', name: 'Dũng cảm', cost: -3, desc: 'Cận chiến +15% sát thương; hoảng sợ chậm hơn một nửa, phạt khi hoảng giảm một nửa.' },
   { id: 'cowardly', name: 'Nhát gan', cost: +3, desc: 'Cận chiến −15% sát thương (+3 điểm); hoảng sợ nhanh gấp rưỡi, phạt khi hoảng tăng gấp rưỡi.' },
   { id: 'hemophobic', name: 'Sợ máu', cost: +5, desc: 'Sợ máu: tự băng bó/khử trùng thì hoảng loạn +30, bị thương mới +15 (+5 điểm).' },
+  // Đợt 17 — calories: trait Béo/Gầy kiểu Zomboid B41 (mỗi trait
+  // +6 điểm: Béo khởi đầu 95 kg + đói nhanh ×1,15; Gầy khởi đầu
+  // 60 kg + đói chậm ×0,9).
+  { id: 'fat', name: 'Béo', cost: +6, desc: 'Khởi đầu 95 kg, đói nhanh hơn 15% (+6 điểm).' },
+  { id: 'thin', name: 'Gầy', cost: +6, desc: 'Khởi đầu 60 kg, đói chậm hơn 10% (+6 điểm).' },
   { id: 'fast_reader', name: 'Đọc nhanh', cost: -2, desc: 'Đọc sách nhanh hơn: sách thường +200 XP thay vì +120; sách theo kỹ năng đọc 90 phút mỗi buổi thay vì 60.' },
   { id: 'outdoorsman', name: 'Dân dã', cost: -3, desc: 'Câu cá cắn câu nhanh hơn, thu hoạch +1, cây lớn nhanh hơn.' },
   { id: 'light_eater', name: 'Ăn ít', cost: -2, desc: 'Đói chậm hơn một phần ba.' },
@@ -1515,6 +1532,10 @@ function itemTipContext(row: HTMLElement): ItemTipInput | null {
   if (!d) return null;
   const qty = Math.max(1, Number(row.dataset.tipqty ?? 1) || 1);
   const input: ItemTipInput = { id, name: d.name, kind: d.kind, desc: d.desc, weight: d.weight, qty };
+  // Đợt 17 — calories: calo phần tươi cho món ăn/đồ uống (món lạ =
+  // 0 thì không hiện dòng kcal).
+  const kc = caloriesForEat(id, 'fresh');
+  if (kc > 0) input.calories = kc;
   if (d.kind === 'weapon') {
     // Đợt 15 — tooltip súng hiện đạn trong băng (null = súng chưa có
     // state, ví dụ save cũ giữa chừng restore — không bịa số).
@@ -3155,6 +3176,10 @@ let panicSave: PanicSave3D = freshPanicSave3D();
  *  `moodstats`, save cũ không có thì 0 — KHÔNG bump version). Tick
  *  theo phút game trong animate(), chung đếm zombie với panic. */
 let moodSave: MoodStatsSave3D = freshMoodStatsSave3D();
+/** Đợt 17 — calories: cân nặng + calo ăn/đốt hôm nay + ngày đã chốt
+ *  sổ (field save `calories`, save cũ không có thì 75 kg — KHÔNG
+ *  bump version). Tick theo phút game trong animate(). */
+let calorieSave: CalorieSave3D = freshCaloriesSave3D();
 /** Đợt 16 — moodstats: mốc phút game tuyệt đối của lần hoạt động
  *  gần nhất (di chuyển / dùng đồ / [E]) — đứng yên quá 1 phút game
  *  thì tính là "không làm gì" (chán tăng). Khởi đầu 0 = nhân vật mới
@@ -3223,7 +3248,7 @@ function advanceMedical(dtMin: number): boolean {
       hydrated: state.water > 50,
       // Đợt 16 — moodstats: Buồn bã cao hồi máu chậm (×0,5 ở buồn
       // 100 — xem unhappyHealMult); buồn 0 thì hệ số 1.
-      healMult: unhappyHealMult(moodSave.unhappy),
+      healMult: unhappyHealMult(moodSave.unhappy) * weightHealMult(calorieSave.weightKg),
     });
     if (r.hpDelta !== 0) state.hp = Math.max(0, Math.min(state.maxHp, state.hp + r.hpDelta));
     state.bleeding = isBleeding(med3d);
@@ -3334,7 +3359,7 @@ const combatHost: CombatHost = {
   setAtkCd: (v) => { state.atkCd = v; },
   getStamina: () => state.stamina,
   setStamina: (v) => { state.stamina = v; },
-  getMeleeMult: () => state.meleeMult * meleeMultForStrength(deep.skills.strength.level) * panicMeleeMult(panicSave.panic, state.traits),
+  getMeleeMult: () => state.meleeMult * meleeMultForStrength(deep.skills.strength.level) * panicMeleeMult(panicSave.panic, state.traits) * weightStrengthMult(calorieSave.weightKg),
   // Đợt 15 — panic: bắn súng yếu đi theo hoảng loạn (xem combat3d).
   // Đợt 16 — moodstats: Stress cao cũng làm tay run (×0,7 ở stress
   // 100 — xem stressAimMult); stress 0 thì hệ số 1, không đổi gì.
@@ -3507,8 +3532,9 @@ let exerciseState: ExerciseSave = freshExercise3d();
  *  skillBooksSaveHost. */
 let skillBooksState: SkillBooksSave = freshSkillBooks3d();
 /** Thể lực tối đa theo cấp Thể lực (đợt 3 — tập thể dục: 100 +
- *  5/cấp trên 1, Lv.10 = 145). Thay mọi trần 100 cứng của stamina. */
-function staminaMax(): number { return staminaMaxForFitness(deep.skills.fitness.level); }
+ *  5/cấp trên 1, Lv.10 = 145). Thay mọi trần 100 cứng của stamina.
+ *  Đợt 17 — calories: quá cân/quá gầy giảm thể lực tối đa. */
+function staminaMax(): number { return staminaMaxForFitness(deep.skills.fitness.level) * weightStaminaMult(calorieSave.weightKg); }
 /** Hệ số hồi thể lực khi đau cơ (đợt 3): ×0,7 khi đang đau, 1 khi khỏe. */
 function soreRegenMult(): number { return isSore(exerciseState, nowAbsMin()) ? EXERCISE3D.soreRegenMult : 1; }
 /** Hệ số tốc độ di chuyển khi đau cơ (đợt 3): ×0,9 khi đang đau, 1 khi khỏe. */
@@ -5913,6 +5939,9 @@ function useInventoryItem(id: string): void {
       state.hp = Math.min(state.maxHp, state.hp + 6);
       showToast('🥫 Ăn đồ hộp (+38 Đói)');
     }
+    // Đợt 17 — calories: ăn 1 món thì cộng calo hôm nay theo id +
+    // tầng hỏng (tươi ×1, ôi ×0,5, thiu ×0,25) — độ no không đổi.
+    calorieSave = caloriesAfterEat(calorieSave, id, stage);
     completeTut(2);
     playLootChime();
   } else if (def.kind === 'water') {
@@ -5950,6 +5979,8 @@ function useInventoryItem(id: string): void {
       const moodBeforeBeer = moodSave;
       moodSave = moodAfterAlcohol(moodSave);
       const beerMoodNote = (moodSave.stress < moodBeforeBeer.stress || moodSave.unhappy < moodBeforeBeer.unhappy) ? ' — bớt căng thẳng' : '';
+      // Đợt 17 — calories: bia 150 kcal.
+      calorieSave = caloriesAfterEat(calorieSave, 'beer', 'fresh');
       showToast(`🍺 Uống bia (+20 Khát, +5 Đói, −10 Thể lực)${panicSave.panic < panicBeforeBeer ? ' — bớt hoảng loạn' : ''}${beerMoodNote}`);
     } else {
       state.water = Math.min(100, state.water + 45);
@@ -6007,6 +6038,8 @@ function useInventoryItem(id: string): void {
       removeItem(id, 1);
       deep.poison = Math.max(0, deep.poison - 12);
       state.food = Math.min(100, state.food + 5);
+      // Đợt 17 — calories: sả chanh 10 kcal.
+      calorieSave = caloriesAfterEat(calorieSave, 'lemongrass', 'fresh');
       addXp('medical', 10);
       showToast('🌱 Đã dùng Sả chanh (−12 ngộ độc, +5 Đói)');
     } else if (id === 'herbal_painkiller') {
@@ -7335,7 +7368,9 @@ function renderSkillsModal(): void {
     }).join('');
   document.getElementById('skills-char')!.innerHTML =
     `<div style="font-size:13px;line-height:1.5;margin-bottom:6px;">👤 Nghề: <b style="color:#f7d37a;">${occ.name}</b> <span style="color:#c4d0dc;">— ${occ.desc}</span></div>` +
-    `<div style="font-size:12px;color:#9eb0c0;margin-bottom:4px;">Đặc điểm:</div>` + traitHtml;
+    `<div style="font-size:12px;color:#9eb0c0;margin-bottom:4px;">Đặc điểm:</div>` + traitHtml +
+    // Đợt 17 — calories: cân nặng + calo hôm nay trong panel [K].
+    `<div style="font-size:13px;line-height:1.5;margin-top:4px;">⚖️ Cân nặng: <b>${calorieSave.weightKg.toFixed(1)} kg</b> — ${weightStatusText(calorieSave.weightKg)} · đã ăn ${Math.round(calorieSave.calEatenToday)} kcal hôm nay (cần ~${dailyNeedKcal(calorieSave.weightKg)} kcal/ngày)</div>`;
   document.getElementById('skills-list')!.innerHTML = (Object.keys(deep.skills) as SkillKey[]).map((k) => {
     const s = deep.skills[k];
     const need = xpForNextLevel(s.level);
@@ -11002,6 +11037,10 @@ const moodStatsSaveHost: MoodStatsSaveHost = {
   state: () => moodSave,
   setState: (s) => { moodSave = s; },
 };
+const caloriesSaveHost: CaloriesSaveHost = {
+  state: () => calorieSave,
+  setState: (s) => { calorieSave = s; },
+};
 const siegeSaveHost: SiegeSaveHost = {
   state: () => siege,
   setState: (s) => { siege = s; },
@@ -11163,6 +11202,7 @@ function buildSaveCtx(fileSlug: string, restore: unknown): SaveCtx {
     panic: panicSaveHost,
     reload: reloadSaveHost,
     moodstats: moodStatsSaveHost,
+    calories: caloriesSaveHost,
   };}
 
 /** Core fragment — state/deep/med3d/inventory/vị trí/tầng. Fragment duy
@@ -11271,6 +11311,7 @@ function registerAllSaveFragments(): void {
   registerPanicSave();
   registerReloadSave();
   registerMoodStatsSave();
+registerCaloriesSave();
 }
 registerAllSaveFragments();
 
@@ -11818,6 +11859,8 @@ function syncHud(): void {
   applyBarSev(barFatigue, fatigueBarSev(deep.fatigue));
   valHp.textContent = String(Math.ceil(state.hp));
   valFood.textContent = String(Math.ceil(state.food));
+  // Đợt 17 — calories: hover thanh Đói thấy cân nặng + calo hôm nay.
+  barFood.closest('.bar-row')?.setAttribute('title', `Đói — đã ăn ${Math.round(calorieSave.calEatenToday)} kcal hôm nay (cần ~${dailyNeedKcal(calorieSave.weightKg)} kcal/ngày) · Cân nặng ${calorieSave.weightKg.toFixed(1)} kg`);
   valWater.textContent = String(Math.ceil(state.water));
   valStam.textContent = String(Math.ceil(state.stamina));
   valFatigue.textContent = String(Math.ceil(deep.fatigue));
@@ -11933,6 +11976,20 @@ function syncHud(): void {
       pushMoodle(ssev, 'stressed', '😰', 'Căng thẳng',
         `${moodLevelNameVi('stressed', moodLevelOf(moodSave.stress))} (${Math.round(moodSave.stress)}/100) — bắn ×${stressAimMult(moodSave.stress).toFixed(2)} · về chỗ an toàn, ngủ, uống rượu`,
         moodCritical(moodSave.stress));
+    }
+  }
+  // Đợt 17 — calories: moodle cân nặng (≥90 warn, ≥110 bad; <60
+  // warn, <50 bad); tooltip ghi rõ phạt đang chịu + cách giảm.
+  {
+    const wsev = weightSev(calorieSave.weightKg);
+    if (wsev) {
+      if (calorieSave.weightKg >= CALORIES3D.overweightAt) {
+        pushMoodle(wsev, 'overweight', '⚖️', 'Thừa cân',
+          `${weightStatusText(calorieSave.weightKg)} · ăn ít lại, vận động nhiều`);
+      } else {
+        pushMoodle(wsev, 'underweight', '⚖️', 'Gầy',
+          `${weightStatusText(calorieSave.weightKg)} · ăn nhiều calo hơn`);
+      }
     }
   }
   if (med3d.wounds.some(isWoundInfected)) pushMoodle('bad', 'wound-infected', '🦠', 'Vết thương nhiễm trùng', 'Cần khử trùng / băng sạch kẻo nặng thêm');
@@ -12542,6 +12599,8 @@ async function startNewCharacterRun(): Promise<void> {
   // Đợt 16 — moodstats: nhân vật mới vui vẻ, không chán, không
   // stress; đồng hồ chán về 0 (đứng yên từ lúc spawn mới tính).
   moodSave = freshMoodStatsSave3D();
+  // Đợt 17 — calories: cân nặng khởi đầu theo trait Béo/Gầy.
+  calorieSave = freshCaloriesSave3D(startWeightKgForTraits(state.traits));
   moodLastActivityAbsMin = 0;
   moodLastPos = { x: player.x, z: player.z };
   // loop12-A3: nhân vật mới mặc trống (đồ cũ của nhân vật trước
@@ -13789,7 +13848,8 @@ function animate(): void {
       state.stamina = staminaMax(); state.bleeding = false; deep.fatigue = 0;
     }
     // loop2-content: Ăn ít đói chậm hơn 1/3 (0.24 -> 0.16); Hay đói vẫn 0.36.
-    const foodDrain = state.traits.includes('hungry') ? 0.36 : state.traits.includes('light_eater') ? 0.16 : 0.24;
+    // Đợt 17 — calories: trait Béo đói nhanh ×1,15 / Gầy đói chậm ×0,9.
+  const foodDrain = (state.traits.includes('hungry') ? 0.36 : state.traits.includes('light_eater') ? 0.16 : 0.24) * foodDrainMultForTraits(state.traits);
     const waterDrain = state.traits.includes('thirsty') ? 0.48 : 0.32;
     state.food = Math.max(0, state.food - dt * foodDrain);
     state.water = Math.max(0, state.water - dt * waterDrain);
@@ -14047,6 +14107,12 @@ function animate(): void {
       if (sprinting && sneaking) { sneaking = false; showToast('🚶 Đứng dậy chạy!'); syncHud(); }
       if (sprinting) state.stamina = Math.max(0, state.stamina - dt * (state.traits.includes('runner') ? 11 : 17));
       else state.stamina = Math.min(staminaMax(), state.stamina + dt * 11 * coldStaminaMult * soreRegenMult());
+      // Đợt 17 — calories: đốt calo theo phút game (cơ bản theo cân
+      // nặng + chạy nước rút +10 kcal/phút), chốt sổ cuối ngày khi
+      // đổi ngày.
+      if (!debugFlags.freezeTime) {
+        calorieSave = tickCaloriesPerMin(calorieSave, clockDt, state.day, sprinting);
+      }
       if (mx !== 0 || mz !== 0) {
         const len = Math.hypot(mx, mz); mx /= len; mz /= len;
         const sinT = Math.sin(cam.theta), cosT = Math.cos(cam.theta);
@@ -14054,7 +14120,7 @@ function animate(): void {
         // Pillar A1: tốc lén ×0.56 (đi 7.8 → 4.37 m/s).
         // UI đợt 9 — overload: túi nặng thì chậm thêm (tỉ lệ
         // túi/trần hiệu dụng: >= 80% chậm 10%, >= 100% chậm 25%).
-        const spd = moveSpeed3d({ sneaking, sprinting, runnerTrait: state.traits.includes('runner'), weightRatio: totalWeight() / state.maxWeight }) * soreSpeedMult();
+        const spd = moveSpeed3d({ sneaking, sprinting, runnerTrait: state.traits.includes('runner'), weightRatio: totalWeight() / state.maxWeight }) * soreSpeedMult() * weightSpeedMult(calorieSave.weightKg);
         const [nx, nz] = moveAxisSeparated(player.x, player.z, wx, wz, spd * dt, (tx, tz) => isPlayerBlocked(currentMap!, tx, tz));
         player.x = nx; player.z = nz;
       }
@@ -14711,6 +14777,10 @@ const autotestHost: AutotestHost = {
    *  Stress). */
   moodstats: () => moodSave,
   moodMults: () => ({ xp: unhappyXpMult(moodSave.unhappy), heal: unhappyHealMult(moodSave.unhappy), aim: stressAimMult(moodSave.stress) }),
+  /** Đợt 17 — calories (test hook): cân nặng + calo hôm nay thật +
+   *  4 hệ số phạt thật (chạy/thể lực/cận chiến/hồi máu). */
+  calories: () => calorieSave,
+  calorieMults: () => ({ speed: weightSpeedMult(calorieSave.weightKg), stamina: weightStaminaMult(calorieSave.weightKg), strength: weightStrengthMult(calorieSave.weightKg), heal: weightHealMult(calorieSave.weightKg) }),
   /** Đợt 16 — moodstats TV (test hook): TV gần nhất + phiên xem
    *  đang chạy (để autotest `moodstats` kiểm [E] xem TV thật). */
   nearestTv: () => findNearestTv(),

@@ -1,5 +1,5 @@
 // Content catalog 3D check (loop2-content): 48 items / 9 occupations /
-// 13 traits / 15 recipes (node, no browser). Static asserts on
+// 15 traits / 15 recipes (node, no browser). Static asserts on
 // src/renderer3d/main3d.ts pin the catalog sizes, every new id, and
 // every trait/occupation effect wiring; loot3d.ts is bundled with
 // esbuild and rolled with a seeded RNG to pin loot rates — gun rates
@@ -79,7 +79,7 @@ check('ITEMS has 204 entries (28 + 20 content + 11 forage/trap + 3 animals + 1 r
 const occBlock = section(main3d, 'const OCCUPATIONS = [', '\n];');
 check('OCCUPATIONS has 10 entries (5 + 4 + 1)', countEntries(occBlock, '  ') === 10, String(countEntries(occBlock, '  ')));
 const traitBlock = section(main3d, 'const TRAITS = [', '\n];');
-check('TRAITS has 13 entries (6 + 6 + 1 hemophobic đợt 15)', countEntries(traitBlock, '  ') === 13, String(countEntries(traitBlock, '  ')));
+check('TRAITS has 15 entries (6 + 6 + 1 hemophobic đợt 15 + 2 calories đợt 17)', countEntries(traitBlock, '  ') === 15, String(countEntries(traitBlock, '  ')));
 const recipeBlock = section(main3d, '  const recipes: CraftFilterRow[] = [', '\n  ];');
 const hideSrc = readFileSync('src/renderer3d/hidecraft3d.ts', 'utf8');
 const hideBlock = section(hideSrc, 'HIDE_CRAFT_RECIPES: HideCraftRecipe[] = [', '\n];');
@@ -268,8 +268,8 @@ check('loot3d keeps the loop1 seed/worm rolls (farming untouched)',
 // --- 10. README documents the new catalog ----------------------------------
 {
   const readme = readFileSync('README.md', 'utf8');
-  check('README: 204 món / 10 nghề / 13 trait / 38 công thức',
-    readme.includes('204 món') && readme.includes('10 nghề') && readme.includes('13 trait') && readme.includes('38 công thức'));
+  check('README: 204 món / 10 nghề / 15 trait / 38 công thức',
+    readme.includes('204 món') && readme.includes('10 nghề') && readme.includes('15 trait') && readme.includes('38 công thức'));
   check('README lists the new occupations + traits',
     readme.includes('Nông dân') && readme.includes('Đầu bếp') && readme.includes('Y tá')
     && readme.includes('Thợ điện') && readme.includes('Dũng cảm') && readme.includes('Dân dã') && readme.includes('Sợ máu'));

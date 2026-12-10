@@ -54,3 +54,4 @@ export { registerOnboardSave } from '../src/renderer3d/onboard3d';
 export { registerPanicSave } from '../src/renderer3d/panic3d';
 export { registerReloadSave } from '../src/renderer3d/reload3d';
 export { registerMoodStatsSave } from '../src/renderer3d/moodstats3d';
+export { registerCaloriesSave } from '../src/renderer3d/calories3d';

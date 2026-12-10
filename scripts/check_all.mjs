@@ -1014,7 +1014,7 @@ if (medical3d.status !== 0) {
   console.log(`!! check_medical3d.mjs FAILED (exit ${medical3d.status})`);
 }
 // Content catalog 3D (loop2-content): 48 items / 9 occupations /
-// 13 traits / 15 recipes, each new trait/occupation with a real
+// 15 traits / 15 recipes, each new trait/occupation with a real
 // effect, loot gains the new items, gun rates unchanged (pistol 10%,
 // shotgun 5%). Fail-on-old: FAILS on master e111c0e (28 items /
 // 5 occupations / 6 traits / 5 recipes, no loop2-content ids).
@@ -1716,6 +1716,17 @@ const moodstats3d = spawnSync(process.execPath, ['scripts/check_moodstats3d.mjs'
 if (moodstats3d.status !== 0) {
   failed = true;
   console.log(`!! check_moodstats3d.mjs FAILED (exit ${moodstats3d.status})`);
+}
+// Calo / cân nặng kiểu Zomboid (đợt 17): calo từng món, cân nặng
+// khởi đầu theo trait, đốt theo phút game + chốt sổ cuối ngày, phạt
+// chạy/thể lực (quá cân) và cận chiến/hồi máu (quá gầy), moodle
+// Thừa cân/Gầy, trait Béo/Gầy. Lưu fragment 'calories', không bump v5.
+// Fail-on-old: FAILS on master ad0eef3b (no calories3d.ts, no 'overweight'/'underweight' moodle).
+console.log('\n=== check_calories3d.mjs ===');
+const calories3d = spawnSync(process.execPath, ['scripts/check_calories3d.mjs'], { stdio: 'inherit' });
+if (calories3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_calories3d.mjs FAILED (exit ${calories3d.status})`);
 }
 // Đèn cửa sổ sáng ban đêm kiểu Zomboid (đồ họa đợt 15): mỗi cửa sáng
 // = ô sáng vàng ấm + quầng mờ tràn tường (12 đỉnh/cửa, gộp chung lit

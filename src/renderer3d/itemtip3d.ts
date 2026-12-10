@@ -86,6 +86,8 @@ export interface ItemTipInput {
   compare?: ItemTipCompare;
   /** Nhãn tiến độ sách ('' = chưa đọc / không phải sách). */
   bookLabel?: string;
+  /** Đợt 17 — calo món ăn (kcal, phần tươi) để hiện trong tooltip. */
+  calories?: number;
   spoil?: ItemTipSpoil;
   radio?: ItemTipRadio;
 }
@@ -108,6 +110,10 @@ export function buildItemTipHtml(t: ItemTipInput): string {
   if (t.desc) lines.push(`<div>${esc(t.desc)}</div>`);
   const totalW = (t.weight * t.qty).toFixed(1);
   lines.push(`<div>Cân nặng: ${totalW} kg${t.qty > 1 ? ` (${t.weight.toFixed(1)} kg × ${t.qty})` : ''}</div>`);
+  // Đợt 17 — calo: dòng "🔥 N kcal" cho món ăn/đồ uống có calo.
+  if (t.calories !== undefined && t.calories > 0) {
+    lines.push(`<div class="tip-line">🔥 ${t.calories} kcal</div>`);
+  }
   if (t.weapon) {
     const w = t.weapon;
     const cw = t.compare?.weapon;
