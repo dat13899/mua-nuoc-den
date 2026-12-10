@@ -3,6 +3,7 @@
 //
 import { registerInteract, type InteractCtx } from './interact3d';
 import { registerSaveFragment, type SaveCtx } from './save3d';
+import { nearestCorpse } from './pillar2_3d';
 // Số liệu gốc từ bản 2D cũ (đã xóa), ghi rõ chỗ nào khác:
 // - 5 loại cây y hệt 2D + rau thơm: bắp cải 7 ngày, cà rốt 10,
 //   khoai tây 12, cà chua 14, rau thơm 5; yield 2-3 / 2-4 / 2-4 /
@@ -553,6 +554,17 @@ export function registerFarmInteracts(): void {
     find: (ctx) => {
       const host = ctx.farm;
       if (!host) return null;
+      // farmyield (đợt 23): farm (90) được xét trước spike-pit (92) /
+      // electric-fence (93) / corpse (96) nên phải tự nhường [E] khi
+      // (a) người chơi đang cầm hố gai/rào điện — nếu không, hố/rào
+      // chỉ đặt được trên cỏ hoang (nơi farm đã nhường cho forage);
+      // (b) có xác zombie còn đồ trong tầm lục 2.2m — nếu không, xác
+      // nằm trên đất đào được không lục được (prompt hiện "Đào
+      // luống" thay vì "Lục xác"). nearestCorpse đã lọc xác hết hạn
+      // + hết đồ nên farm chỉ nhường khi xác lục được thật.
+      if (ctx.countItem('spike_pit') > 0 || ctx.countItem('electric_fence') > 0) return null;
+      const ch = ctx.corpse;
+      if (ch && nearestCorpse(ch.corpses(), ch.zoneSlug(), ctx.px, ctx.pz, ctx.day)) return null;
       const p = host.nearestPlot(2.8);
       if (p) return { id: `plot:${p.x},${p.z}`, dist: Math.hypot(p.x - ctx.px, p.z - ctx.pz), data: p };
       const spot = host.digSpot();

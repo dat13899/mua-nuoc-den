@@ -212,6 +212,7 @@ export const AUTOTEST_NAMES = [
   'trunkloot',
   'wildcull',
   'lampcone',
+  'farmyield',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -10925,6 +10926,126 @@ export class Autotest3D {
     return atOk(`nón sáng additive + depthWrite false, đỉnh nón DIM, đĩa vũng r=${poolMax.toFixed(1)}m lọt khung đêm 4 hướng: ${poolsIn} vũng, drawCalls ${this.h.cityResult.stats.drawCallsEst}`);
   }
 
+  /** Đợt 23 farmyield (việc 4/4): farm (90) thắng hố gai (92) /
+   *  rào điện (93) / xác zombie (96) trên đất đào được — farm find()
+   *  phải nhường [E] khi (a) cầm hố/rào, (b) có xác còn đồ trong tầm
+   *  2.2m. Test: quét đất đào được quanh spawn (prompt "Đào luống"),
+   *  baseline đào luống được; cầm hố gai -> prompt "Đặt hố gai" +
+   *  [E] đặt được hố; cầm rào điện -> prompt "Đặt hàng rào điện" +
+   *  [E] đặt được rào; giết zombie cạnh đó -> prompt "Lục xác
+   *  zombie" + [E] mở modal xác, lấy hết thì dọn xác. 4 điểm test
+   *  cách nhau >= 10m (pitReach/fenceReach chỉ 2.8m) để hố/rào đã
+   *  đặt không cướp [E] ở điểm khác. Showcase 10s ở prompt hố +
+   *  prompt xác để chụp ảnh kiểm mắt. */
+  async autotestFarmyield(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const map = this.sim.currentMap;
+    if (!map) return atFail('không có map');
+    const fail = (msg: string): AutotestOutcome => { h.closeAllModals(); return atFail(msg); };
+    // Dời NPC / thương nhân / quest / escape / chó / mèo / xe ra xa
+    // để [E] không bị cướp (như autotestTraps2/autotestPillar2).
+    for (const n of this.sim.worldMgr.npcs) { n.x += 500; n.z += 500; }
+    for (const d of this.sim.dogs) { d.x += 500; d.z += 500; }
+    for (const c of this.sim.cats) { c.x += 500; c.z += 500; }
+    if (h.traderAnchor) { h.traderAnchor.x += 500; h.traderAnchor.z += 500; }
+    if (h.questAnchor) { h.questAnchor.x += 500; h.questAnchor.z += 500; }
+    if (h.escapeAnchor) { h.escapeAnchor.x += 500; h.escapeAnchor.z += 500; }
+    for (const v of h.vehicleMgr.vehicles) { v.x += 500; v.z += 500; }
+    h.debug.debugClearZombies();
+    const setPos = async (x: number, z: number): Promise<{ x: number; z: number }> => {
+      const spot = h.debug.debugFindWalkable(map, x, z) ?? { x, z };
+      this.sim.player.x = spot.x; this.sim.player.z = spot.z;
+      h.playerGroup.position.set(this.sim.player.x, 0, this.sim.player.z);
+      await this.autotestFrames(3);
+      return { x: this.sim.player.x, z: this.sim.player.z };
+    };
+    // 1) Quét đất đào được quanh spawn: prompt "Đào luống trồng rau"
+    // (túi trống, không xác, chưa có luống) là oracle. Thu đủ 4 điểm
+    // cách nhau >= 10m cho 4 cảnh test.
+    const ox = this.sim.player.x, oz = this.sim.player.z;
+    const diggable: { x: number; z: number }[] = [];
+    const diags: string[] = [];
+    const offsets: [number, number][] = [[0, 0]];
+    for (const r of [5, 10, 15, 20, 25, 30] as const) {
+      for (const [dx, dz] of [[r, 0], [-r, 0], [0, r], [0, -r], [r, r], [-r, -r], [r, -r], [-r, r]] as const) offsets.push([dx, dz]);
+    }
+    for (const [dx, dz] of offsets) {
+      const at = await setPos(ox + dx, oz + dz);
+      const p = this.autotestPrompt();
+      diags.push(`(${at.x.toFixed(0)},${at.z.toFixed(0)}) "${p}"`);
+      if (/Đào luống trồng rau/.test(p) && !diggable.some((d) => Math.hypot(d.x - at.x, d.z - at.z) < 10)) {
+        diggable.push(at);
+        if (diggable.length >= 4) break;
+      }
+    }
+    if (diggable.length < 4) {
+      return fail(`quét ${offsets.length} điểm quanh spawn mà chỉ thấy ${diggable.length} đất đào được (cần 4, cách nhau >= 10m):\n${diags.join('\n')}`);
+    }
+    const [digBase, digPit, digFence, digCorpse] = diggable as [{ x: number; z: number }, { x: number; z: number }, { x: number; z: number }, { x: number; z: number }];
+    // 2) Baseline: túi trống, không xác -> prompt Đào luống + [E] đào được luống.
+    await setPos(digBase.x, digBase.z);
+    const pBase = this.autotestPrompt();
+    if (!/Đào luống trồng rau/.test(pBase)) return fail(`baseline trên đất đào được mà prompt là "${pBase}" (mong đợi Đào luống trồng rau)`);
+    const plots0 = this.sim.farmPlots.length;
+    h.tryInteractE();
+    await this.autotestFrames(2);
+    if (this.sim.farmPlots.length !== plots0 + 1) return fail(`bấm E mà không đào được luống (plots ${plots0} -> ${this.sim.farmPlots.length}, toast: "${this.autotestLastToast()}")`);
+    // 3) Cầm hố gai trên đất đào được -> prompt Đặt hố gai + [E] đặt được hố.
+    await setPos(digPit.x, digPit.z);
+    if (!h.addItem('spike_pit', 1)) return fail('không nhét được Hố gai vào túi');
+    await this.autotestFrames(2);
+    const pPit = this.autotestPrompt();
+    if (!/Đặt hố gai/.test(pPit)) return fail(`cầm hố gai trên đất đào được mà prompt là "${pPit}" (mong đợi Đặt hố gai — farm phải nhường)`);
+    const promptEl = document.getElementById('interact-prompt');
+    if (promptEl && promptEl.style.display !== 'none') {
+      promptEl.dataset.showcase = 'farmyield-pit';
+      await this.autotestSleep(10000);
+      delete promptEl.dataset.showcase;
+    }
+    const pits0 = this.sim.spikePits.length;
+    h.tryInteractE();
+    await this.autotestFrames(2);
+    if (this.sim.spikePits.length !== pits0 + 1) return fail(`bấm E mà không đặt được hố gai (pits ${pits0} -> ${this.sim.spikePits.length}, toast: "${this.autotestLastToast()}")`);
+    if (h.countItem('spike_pit') !== 0) return fail('đặt hố mà túi vẫn còn hố gai');
+    // 4) Cầm rào điện trên đất đào được -> prompt Đặt hàng rào điện + [E] đặt được rào.
+    await setPos(digFence.x, digFence.z);
+    if (!h.addItem('electric_fence', 1)) return fail('không nhét được Hàng rào điện vào túi');
+    await this.autotestFrames(2);
+    const pFence = this.autotestPrompt();
+    if (!/Đặt hàng rào điện/.test(pFence)) return fail(`cầm rào điện trên đất đào được mà prompt là "${pFence}" (mong đợi Đặt hàng rào điện — farm phải nhường)`);
+    const fences0 = this.sim.electricFences.length;
+    h.tryInteractE();
+    await this.autotestFrames(2);
+    if (this.sim.electricFences.length !== fences0 + 1) return fail(`bấm E mà không đặt được hàng rào điện (fences ${fences0} -> ${this.sim.electricFences.length}, toast: "${this.autotestLastToast()}")`);
+    if (h.countItem('electric_fence') !== 0) return fail('đặt rào mà túi vẫn còn rào điện');
+    // 5) Xác trên đất đào được -> prompt Lục xác zombie + [E] mở modal xác, lấy hết thì dọn xác.
+    await setPos(digCorpse.x, digCorpse.z);
+    const zb: SimZombie = { x: this.sim.player.x + 1.5, z: this.sim.player.z, vx: 0, vz: 0, hp: 70, maxHp: 70, speed: 3.0, kind: 'walker', scale: 1.0, alive: true, hitFlash: 0, atkCd: 0, phase: 0 };
+    this.sim.zombies.push(zb);
+    this.sim.zombieIndex.insert(this.sim.zombies.length - 1, zb.x, zb.z);
+    this.sim.combat.damage(zb, 999, 0, 0);
+    if (h.corpses.length !== 1) return fail(`giết zombie mà không có xác nào (corpses=${h.corpses.length})`);
+    const c = h.corpses[0];
+    if (c.loot.length === 0) return fail('xác roll ra 0 món (rollCorpseLoot phải luôn >= 1 stack)');
+    await this.autotestFrames(3);
+    const pCorpse = this.autotestPrompt();
+    if (!/Lục xác zombie/.test(pCorpse)) return fail(`đứng sát xác trên đất đào được mà prompt là "${pCorpse}" (mong đợi Lục xác zombie — farm phải nhường)`);
+    if (promptEl && promptEl.style.display !== 'none') {
+      promptEl.dataset.showcase = 'farmyield-corpse';
+      await this.autotestSleep(10000);
+      delete promptEl.dataset.showcase;
+    }
+    h.tryInteractE();
+    await this.autotestFrames(2);
+    if (h.modalLoot.style.display !== 'flex') return fail(`bấm E cạnh xác mà modal lục không mở (toast: "${this.autotestLastToast()}")`);
+    if (!/Xác zombie/.test(document.getElementById('loot-title')?.textContent ?? '')) { h.closeAllModals(); return fail('modal lục xác mở nhưng tiêu đề không phải Xác zombie'); }
+    document.getElementById('btn-loot-all')!.click();
+    await this.autotestFrames(2);
+    h.closeAllModals();
+    if (h.corpses.length > 0) return fail(`lấy hết đồ mà xác vẫn còn (corpses=${h.corpses.length})`);
+    return atOk(`farm nhường [E]: baseline đào luống tại (${digBase.x.toFixed(0)},${digBase.z.toFixed(0)}), cầm hố gai đặt được hố tại (${digPit.x.toFixed(0)},${digPit.z.toFixed(0)}), cầm rào điện đặt được rào tại (${digFence.x.toFixed(0)},${digFence.z.toFixed(0)}), xác lục được + dọn sau khi lấy hết tại (${digCorpse.x.toFixed(0)},${digCorpse.z.toFixed(0)})`);
+  }
+
   // --- Runner -----------------------------------------------------------------
 
   /** PILLAR A4: nhà nhiều tầng — [E] cầu thang lên tầng (y = tầng ×
@@ -12540,6 +12661,7 @@ export class Autotest3D {
     trunkloot: () => this.autotestTrunkloot(),
     wildcull: () => this.autotestWildcull(),
     lampcone: () => this.autotestLampcone(),
+    farmyield: () => this.autotestFarmyield(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);
