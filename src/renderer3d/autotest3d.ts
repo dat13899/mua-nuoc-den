@@ -7420,7 +7420,9 @@ export class Autotest3D {
     if (props1.length > 0 && !propsMesh1) return atFail('tầng trên có đồ nhỏ mà không có mesh interior-props');
     if (props1.length === 0 && propsMesh1) return atFail('tầng trên trống mà vẫn có mesh interior-props');
     // 7) Draw calls quận không tăng (đồ nhỏ + ván gộp chung, mesh quận y hệt).
-    if (this.h.cityResult.stats.drawCallsEst > 21) return atFail(`drawCallsEst ${this.h.cityResult.stats.drawCallsEst} > 21`);
+    // Trần HC 23 (trước streetlife là 21; đợt 16 streetlife +2/quận:
+    // 1 InstancedMesh bóng đèn + 1 LineSegments dây điện).
+    if (this.h.cityResult.stats.drawCallsEst > 23) return atFail(`drawCallsEst ${this.h.cityResult.stats.drawCallsEst} > 23`);
     // Đóng lại 2 ván để pha C của showcase thấy ván chắn (đã gỡ tạm ở bước 6).
     this.sim.interiorMgr.windowBarricades.set(bIdx, 2);
     this.sim.interiorMgr.refreshNearbyDoors(map, this.sim.player.x, this.sim.player.z, this.h.nearbyBuildingIds(this.sim.player.x, this.sim.player.z, 2), true);
