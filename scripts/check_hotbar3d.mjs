@@ -163,8 +163,8 @@ check('css: block riêng có marker UI đợt 5 + .hotbar-slot/.hb-key/.hb-name'
   && indexHtml.includes('.hb-key {') && indexHtml.includes('.hb-name {'), '');
 check('css: ô giữ vũ khí đang cầm sáng (.active) + ô chạm mobile ≥40px',
   indexHtml.includes('.hotbar-slot.active {') && indexHtml.includes('.hotbar-slot { min-width: 0; flex: 1; min-height: 40px; }'), '');
-check('css: vùng cảm ứng mobile nâng đáy 180→226px (thêm hàng hotbar 46px)',
-  indexHtml.includes('#mobile-touch { padding-bottom: 226px; }'), '');
+check('css: vùng cảm ứng mobile nâng đáy 180→226px (thêm hàng hotbar 46px) + inset-bottom đợt 20 safezone',
+  indexHtml.includes('#mobile-touch { padding-bottom: calc(226px + env(safe-area-inset-bottom)); }'), '');
 
 // --- 7. Save registry -----------------------------------------------------------
 check('save: check_save3d đăng ký fragment hotbar sau traps2',

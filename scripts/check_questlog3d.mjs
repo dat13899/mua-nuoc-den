@@ -197,8 +197,8 @@ check('HTML: nút Nhiệm vụ [J] trong #hud-bot',
 check('CSS: block riêng marker UI đợt 4 + class trạng thái quá hạn đỏ',
   indexHtml.includes('UI đợt 4 — nhật ký nhiệm vụ kiểu Zomboid')
   && indexHtml.includes('.quest-overdue'), '');
-check('CSS mobile: #mobile-touch chừa đủ hàng hotbar + 4 hàng nút bottom (226px)',
-  indexHtml.includes('#mobile-touch { padding-bottom: 226px; }'), '');
+check('CSS mobile: #mobile-touch chừa đủ hàng hotbar + 4 hàng nút bottom (226px + inset-bottom đợt 20 safezone)',
+  indexHtml.includes('#mobile-touch { padding-bottom: calc(226px + env(safe-area-inset-bottom)); }'), '');
 
 // --- 6. Autotest + đăng ký --------------------------------------------------
 check('autotest: có test questlog (NAMES + dispatch + method)',

@@ -55,8 +55,8 @@ check('không còn display:block vô điều kiện cho escape-panel',
 // Rule override PHẢI đứng sau rule gốc #mobile-touch (cùng specificity
 // ID, rule sau thắng) — kiểm cả thứ tự, không chỉ sự tồn tại.
 const joyBaseAt = html.indexOf('#mobile-touch {');
-const joyRuleAt = html.indexOf('#mobile-touch { padding-bottom: 226px; }');
-check('vùng cảm ứng mobile nâng đáy lên 226px (≤640px)',
+const joyRuleAt = html.indexOf('#mobile-touch { padding-bottom: calc(226px + env(safe-area-inset-bottom)); }');
+check('vùng cảm ứng mobile nâng đáy lên 226px (≤640px) + inset-bottom đợt 20 safezone (không notch thì env() = 0, số đo y hệt cũ)',
   joyRuleAt > 0 && joyRuleAt > joyBaseAt, 'no lift / wrong order');
 check('đáy vùng cảm ứng gốc vẫn 104px (desktop-width touch không đổi)',
   html.includes('padding: 18px 20px 104px'), 'base padding changed');
