@@ -121,7 +121,9 @@ const saveGameFn = sliceBetween(main3d, 'function saveGame', 'function readSave'
 
 check('wiring: loadZone re-activates the interior for the player position at the end of the load',
   loadZone.includes('findContainingBuilding(map, player.x, player.z') &&
-  loadZone.includes('interiorMgr.setActiveBuilding(map, inB0)') &&
+  // Đợt 23 interiorloot: setActiveBuilding thêm arg zone thứ 4
+  // (key đồ đã lấy cần zone) — ý nghĩa kích hoạt lại không đổi.
+  loadZone.includes('interiorMgr.setActiveBuilding(map, inB0, 0, state.zoneSlug)') &&
   loadZone.includes('state.currentBuilding = inB0'), '');
 check('wiring: loadZone re-activation only fires when the player is inside a house',
   loadZone.includes('if (inB0 >= 0)'), '');
