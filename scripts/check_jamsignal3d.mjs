@@ -114,7 +114,7 @@ check('main: itemTipContext truyền condition cho cả món xem + món cầm',
 }
 
 // --- 5. Autotest + wiring ---------------------------------------------------
-check('autotest: có test jamsignal (NAMES + dispatch + method, test 98)',
+check('autotest: có test jamsignal (NAMES + dispatch + method, test 99)',
   autoSrc.includes("'jamsignal'") && autoSrc.includes('jamsignal: () => this.autotestJamsignal()') && autoSrc.includes('async autotestJamsignal()'), '');
 check('autotest: jamsignal kiểm toast critical + KẸT đỏ + % tăng + hủy nạp (đọc nhật ký toast, không đọc DOM sau await frames — tránh race 2,45s) + độ bền',
   autoSrc.includes("autotestLastToast") && autoSrc.includes("document.querySelector('.toast.toast-critical')")
@@ -126,8 +126,8 @@ check('autotest: reload cập nhật dòng đạn riêng',
   autoSrc.includes("const ammo = (): string => document.getElementById('hud-ammo')?.textContent ?? '';"), '');
 check('wiring: check_all đăng ký check_jamsignal3d.mjs',
   checkAll.includes('check_jamsignal3d.mjs'), 'not registered');
-check('wiring: README ghi jamsignal là test thứ 98',
-  readme.includes('jamsignal') && readme.includes('test thứ 98'), '');
+check('wiring: README ghi jamsignal là test thứ 99',
+  readme.includes('jamsignal') && readme.includes('test thứ 99'), '');
 
 console.log(fail === 0 ? `check_jamsignal3d: ALL OK (${total} checks)` : `check_jamsignal3d: ${fail} FAILURES (${total} checks)`);
 process.exit(fail === 0 ? 0 : 1);
