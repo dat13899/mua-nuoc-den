@@ -2199,6 +2199,34 @@ export class Autotest3D {
     if (disp(legendBody) !== 'none') { closeMap(); return atFail('bấm thu gọn mà thân legend vẫn hiện'); }
     toggleBtn.click();
     if (disp(legendBody) !== 'block') { closeMap(); return atFail('bấm mở lại mà thân legend không hiện'); }
+    // Đợt 23 — legend màn lùn: thân clamp tối thiểu 90px (không còn
+    // max-height âm/0 như trước), header thấy được trong viewport,
+    // thân cuộn được, nút thu gọn + zoom + bấm được (legend/zoom
+    // z-index 21, trên #hud-tr z-index 20 — trước đây ở 844×390
+    // elementFromPoint trúng #val-food / .tr-meta).
+    const legendHead = document.getElementById('map-legend-head') as HTMLElement | null;
+    if (!legendHead) { closeMap(); return atFail('thiếu #map-legend-head trong HTML'); }
+    const headRect = legendHead.getBoundingClientRect();
+    if (headRect.top < 0 || headRect.bottom > innerHeight) { closeMap(); return atFail(`header legend y ${Math.round(headRect.top)}–${Math.round(headRect.bottom)} ngoài viewport cao ${innerHeight}`); }
+    const bodyMaxH = parseFloat(getComputedStyle(legendBody).maxHeight);
+    if (!(bodyMaxH >= 90)) { closeMap(); return atFail(`thân legend max-height ${getComputedStyle(legendBody).maxHeight} (mong đợi ≥90px — clamp màn lùn)`); }
+    if (innerHeight <= 1000 && legendBody.scrollHeight <= legendBody.clientHeight) { closeMap(); return atFail(`thân legend không cuộn được (scrollH ${legendBody.scrollHeight} ≤ clientH ${legendBody.clientHeight})`); }
+    const clickableAtCenter = (el: HTMLElement): boolean => {
+      const b = el.getBoundingClientRect();
+      const top = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2);
+      return !!top && (top === el || el.contains(top));
+    };
+    // Debug panel (?debug=1, z-index 30, top 215px) phủ nút zoom ở
+    // màn lùn nhưng không có trong chơi thật — ẩn tạm để đo đúng
+    // điều kiện chơi thật, khôi phục ngay sau khi đo.
+    const debugPanel = document.getElementById('debug-panel') as HTMLElement | null;
+    const debugPanelPrevDisplay = debugPanel ? debugPanel.style.display : '';
+    if (debugPanel) debugPanel.style.display = 'none';
+    const toggleClickable = clickableAtCenter(toggleBtn);
+    const zoomClickable = clickableAtCenter(zoomIn);
+    if (debugPanel) debugPanel.style.display = debugPanelPrevDisplay;
+    if (!toggleClickable) { closeMap(); return atFail('nút thu gọn legend bị phần tử khác che (không bấm được)'); }
+    if (!zoomClickable) { closeMap(); return atFail('nút zoom + bị phần tử khác che (không bấm được)'); }
     closeMap();
     await this.autotestFrames(2);
     if (disp(legend) !== 'none' || disp(zoom) !== 'none') return atFail('đóng map mà legend/nút zoom vẫn hiện');

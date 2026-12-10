@@ -52,10 +52,20 @@ check('index.html và 3d.html byte-identical', indexHtml === html3d, 'diverge');
 // mép trên panel luôn ở ~407px (dưới đáy #hud-tr ~385px ở debug)
 // nhờ max-height calc(100vh − 550px) (đợt 19 poimap: 23 dòng làm
 // panel cũ cao 458px, mép trên chìm 70px dưới #hud-tr).
+// Đợt 23 maplegend — màn lùn: calc âm → max-height thân tính ra
+// 0px (đo thật 844×390: body clientH 12px, scrollH 485px) nên
+// legend không hiện dòng nào; panel lại nằm dưới #hud-tr (cùng
+// z-index 20, #hud-tr đứng sau trong DOM) nên nút thu gọn + zoom +
+// không bấm được. Sửa: max(90px, ...) để thân luôn hiện ~4 dòng +
+// cuộn được, z-index 21 cho legend + zoom (trên HUD 20, dưới
+// prompt [E] 25). Vị trí KHÔNG đổi.
 check('legend: đặt góc phải dưới HUD top-right, thân cuộn, mép trên ~407px (không đè #hud-tr)',
   indexHtml.includes('#map-legend {') && indexHtml.includes('right: 12px; bottom: 108px;')
-  && indexHtml.includes('max-height: calc(100vh - 550px)')
-  && indexHtml.includes('max-height: calc(100vh - 590px)'), '');
+  && indexHtml.includes('max-height: max(90px, calc(100vh - 550px))')
+  && indexHtml.includes('max-height: max(90px, calc(100vh - 590px))'), '');
+check('legend: z-index 21 cho legend + zoom (trên HUD 20, dưới prompt [E] 25) — màn lùn bấm được nút thu gọn/zoom',
+  sliceBetween(indexHtml, '#map-legend {', '#map-legend-head').includes('z-index: 21')
+  && sliceBetween(indexHtml, '#map-zoom {', '#map-zoom button').includes('z-index: 21'), '');
 
 // --- 2. Legend liệt kê đủ 23 loại dấu đang vẽ trên map -----------------
 const legendHtml = sliceBetween(indexHtml, '<div id="map-legend"', '<div id="map-zoom"');
@@ -99,9 +109,17 @@ check('overlay: toggleMapOverview hiện/ẩn ngay khi bấm [M], không chờ f
   sliceBetween(main3d, 'function toggleMapOverview', 'function saveGame').includes("mapLegendEl.style.display = camMode === 'map' ? 'block' : 'none'"), '');
 
 // --- 4. Autotest maplegend (thứ 43) --------------------------------------
+// Đợt 23 maplegend — KHÔNG thêm autotest mới: maplegend đã có từ
+// UI đợt 3 (test 43), chỉ mở rộng nó với assert hình học màn lùn
+// (header trong viewport, thân clamp ≥90px + cuộn được, nút thu
+// gọn/zoom bấm được qua elementFromPoint). Tổng autotest vẫn 122.
 check('autotest: có test maplegend (NAMES + dispatch + method)',
   autoSrc.includes("'maplegend'") && autoSrc.includes('maplegend: () => this.autotestMaplegend()')
   && autoSrc.includes('async autotestMaplegend()'), '');
+check('autotest: maplegend kiểm hình học màn lùn (head trong viewport, max-height ≥90px, nút bấm được qua elementFromPoint, ẩn tạm debug panel khi đo)',
+  autoSrc.includes("getElementById('map-legend-head')") && autoSrc.includes('elementFromPoint')
+  && autoSrc.includes('parseFloat(getComputedStyle(legendBody).maxHeight)')
+  && autoSrc.includes("debugPanel.style.display = 'none'"), '');
 check('wiring: check_autotest3d liệt kê maplegend (maplegend là test thứ 43)',
   checkAutotest.includes("'maplegend'"), '');check('wiring: check_all đăng ký check_maplegend3d sau check_mapcenter3d',  checkAll.indexOf('check_maplegend3d.mjs') > checkAll.indexOf('check_mapcenter3d.mjs')  && checkAll.includes("'check_maplegend3d.mjs'"), '');
 

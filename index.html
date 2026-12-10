@@ -812,8 +812,20 @@
        thường) nên header + nút thu gọn + dòng đầu bị che. Với
        550px thì mép trên panel luôn ở ~407px (881−108−366), dưới
        đáy #hud-tr cả khi debug, thân còn lại cuộn trong panel. */
+    /* Đợt 23 maplegend — màn lùn (vh ≤550/590): calc(100vh − 550px)
+       âm → Chrome tính max-height thân = 0px (đo thật 844×390:
+       body clientH 12px, scrollH 485px) nên legend không hiện dòng
+       nào; panel lại nằm DƯỚI #hud-tr (cùng z-index 20, #hud-tr
+       đứng sau trong DOM nên vẽ trên) → header + nút thu gọn +
+       nút zoom + đều không bấm được (elementFromPoint trúng
+       #val-food / .tr-meta). Sửa: max(90px, ...) để thân luôn
+       hiện ~4 dòng + cuộn được, và z-index 21 cho legend + zoom
+       (trên HUD 20, dưới prompt [E] 25) để bấm được. Vị trí
+       KHÔNG đổi — legend màn lùn sẽ phủ lên 1 phần #hud-tr ở
+       map mode (không còn chỗ trống bên phải khi #hud-tr cao
+       ~344px); dời vị trí là việc riêng khác. */
     #map-legend {
-      position: fixed; right: 12px; bottom: 108px; z-index: 20; width: 208px;
+      position: fixed; right: 12px; bottom: 108px; z-index: 21; width: 208px;
       background: rgba(10, 10, 10, 0.62); border: 1px solid rgba(255, 255, 255, 0.14);
       border-radius: 4px; color: #cfd2c8; font-size: 11.5px; display: none;
       box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
@@ -827,7 +839,7 @@
       background: rgba(255, 255, 255, 0.1); color: #fff; border: 1px solid rgba(255, 255, 255, 0.2);
       border-radius: 4px; width: 22px; height: 22px; cursor: pointer; font-size: 14px; line-height: 1;
     }
-    #map-legend-body { padding: 6px 8px; max-height: calc(100vh - 550px); overflow-y: auto; }
+    #map-legend-body { padding: 6px 8px; max-height: max(90px, calc(100vh - 550px)); overflow-y: auto; }
     .map-legend-row { display: flex; align-items: center; gap: 8px; padding: 2.5px 0; line-height: 1.3; }
     .map-legend-sym {
       flex: 0 0 16px; width: 16px; height: 16px; display: inline-flex;
@@ -842,7 +854,7 @@
       background: rgba(255, 255, 255, 0.86); padding: 1px 5px; border-radius: 3px; white-space: nowrap;
     }
     #map-zoom {
-      position: fixed; right: 12px; bottom: 12px; z-index: 20;
+      position: fixed; right: 12px; bottom: 12px; z-index: 21;
       display: none; flex-direction: column; gap: 8px;
     }
     #map-zoom button {
@@ -854,7 +866,7 @@
     #map-zoom button:hover { background: rgba(60, 50, 20, 0.8); border-color: #e6c87a; }
     @media (max-width: 900px) {
       #map-legend { bottom: 150px; width: 188px; font-size: 11px; }
-      #map-legend-body { max-height: calc(100vh - 590px); }
+      #map-legend-body { max-height: max(90px, calc(100vh - 590px)); }
       #map-zoom button { width: 40px; height: 40px; font-size: 22px; }
     }
 
