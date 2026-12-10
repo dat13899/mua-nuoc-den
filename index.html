@@ -1264,6 +1264,7 @@
       <div class="modal-sub">Sử dụng vật phẩm trong túi để chế tạo đồ sinh tồn & xây căn cứ.</div>
       <input class="inv2-search" id="craft-search" type="text" placeholder="Tìm công thức, nguyên liệu…" autocomplete="off">
       <label class="craftfilter-only"><input type="checkbox" id="craft-only-ok"> Chỉ hiện công thức chế được</label>
+      <div class="inv2-sort-row">Sắp xếp <select class="inv2-sort" id="craft-sort" aria-label="Sắp xếp công thức"></select></div>
       <div class="inv2-tabs" id="craft-tabs"></div>
       <div id="craft-list"></div>
     </div>
@@ -1274,6 +1275,7 @@
       <h3><span>🍳 Nấu ăn bên lửa trại</span><button class="sm-btn" data-close="modal-cook">Đóng</button></h3>
       <div class="modal-sub" id="cook-sub"></div>
       <input class="inv2-search" id="cook-search" type="text" placeholder="Tìm món ăn, nguyên liệu…" autocomplete="off">
+      <div class="inv2-sort-row">Sắp xếp <select class="inv2-sort" id="cook-sort" aria-label="Sắp xếp món ăn"></select></div>
       <div class="inv2-tabs" id="cook-tabs"></div>
       <div id="cook-list"></div>
     </div>
@@ -1293,6 +1295,8 @@
     <div class="modal-card">
       <h3><span>📻 Đài phát sóng Knox</span><button class="sm-btn" data-close="modal-radio">Đóng</button></h3>
       <div class="modal-sub" id="radio-sub">Chưa có radio.</div>
+      <!-- UI đợt 18 — lọc nhật ký đài theo loại: hàng chip render bằng JS (kèm số lượng từng loại). -->
+      <div class="quest-filter" id="radio-filter"></div>
       <div id="radio-log"></div>
     </div>
   </div>
@@ -1475,6 +1479,9 @@
       <!-- UI đợt 13 — lọc nhật ký [J] theo trạng thái: hàng chip render
            bằng JS (kèm số lượng từng trạng thái), ẩn cùng tab Nhiệm vụ. -->
       <div class="quest-filter" id="quest-filter"></div>
+      <!-- UI đợt 18 — lọc tab Thông báo theo mức độ: hàng chip render
+           bằng JS (kèm số lượng từng mức), chỉ hiện ở tab Thông báo. -->
+      <div class="quest-filter" id="toastlog-filter" style="display:none"></div>
       <div id="quest-list"></div>
       <div id="toastlog-list" style="display:none"></div>
     </div>

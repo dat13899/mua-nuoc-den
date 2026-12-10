@@ -177,6 +177,7 @@ const CHECKS = [
   'check_tradesearch3d.mjs',
   'check_coopmodal3d.mjs',
   'check_questfilter3d.mjs',
+  'check_modalfilter3d.mjs',
   'check_hudenv3d.mjs',
   'check_bartersearch3d.mjs',
   'check_dogsearch3d.mjs',

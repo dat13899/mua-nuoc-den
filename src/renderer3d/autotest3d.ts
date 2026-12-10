@@ -54,6 +54,7 @@ import { footstepNoiseRadius3d, moveSpeed3d, sightRange3d, STEALTH3D } from './s
 import { MOVEXP3D } from './movexp3d';
 import { tryForageInteract3D, tryTrapInteract3D } from './forage3d';
 import { minutesToNextForecastSlot } from './radio3d';
+import { craftSortNameKey } from './craftsearch3d';
 import { minutesToNextSurvivorSlot, survivorSignal } from './survivor3d';
 import type { SurvivorState3D } from './survivor3d';
 import { fuelStationsForZone } from './fuel3d';
@@ -187,6 +188,7 @@ export const AUTOTEST_NAMES = [
   'moodleplus',
   'playerrig',
   'lootqty',
+  'modalfilter',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -6166,6 +6168,186 @@ export class Autotest3D {
     h.closeAllModals();
     return atOk('popup chọn số lượng loot/chó: Lấy 10 đạn hỏi 1/Một nửa (5)/Tất cả (10), chọn Một nửa chuyển đúng 5; Esc + bấm ngoài hủy không chuyển; stack 1 cái lấy/gửi luôn không hỏi; Gửi bia Một nửa (2) đúng, Gửi phế liệu Tất cả (10) kẹp túi chó 4 kg chỉ gửi 1, Lấy đồ hộp Tất cả (2) đúng');
   }
+
+  /** UI đợt 18 — modalfilter: chip lọc nhật ký đài theo loại, chip
+   *  lọc tab Thông báo theo mức độ, dropdown Sắp xếp modal Chế tạo
+   *  [C] / Nấu ăn [K], prompt TV hiện số phút còn lại + toast bắt
+   *  đầu xem dặn đúng luật rời xa TV 2,5 m. Chạy cuối
+   *  AUTOTEST_NAMES nên state dơ không ảnh hưởng test khác. */
+  async autotestModalfilter(): Promise<AutotestOutcome> {
+    const h = this.h;
+    debugFlags.freezeTime = true;
+    const restore = (): void => {
+      debugFlags.freezeTime = false;
+      h.clearToastLog();
+      h.clearToasts();
+      h.closeAllModals();
+      this.sim.radio.log = [];
+      h.debug.debugSetDay(1);
+    };
+    const fail = (msg: string): AutotestOutcome => { restore(); return atFail(msg); };
+    // Kịch bản: ngày 1, 09:00 (đồng hồ đóng băng nên timestamp +
+    // phút còn lại của TV không trôi).
+    h.debug.debugSetDay(1);
+    h.state.gameMinutes = 9 * 60;
+    await this.autotestFrames(2);
+    // --- 1) Modal radio: seed 7 bản tin 4 loại, chip lọc đúng. ---
+    this.sim.radio.log = [
+      { day: 1, hour: 6, kind: 'weather', text: 'Bản tin thời tiết 1' },
+      { day: 1, hour: 6, kind: 'quest', text: 'Bản tin nhiệm vụ 1' },
+      { day: 1, hour: 12, kind: 'weather', text: 'Bản tin thời tiết 2' },
+      { day: 1, hour: 12, kind: 'survivor', text: 'Bản tin người sống sót' },
+      { day: 1, hour: 18, kind: 'quest', text: 'Bản tin nhiệm vụ 2' },
+      { day: 1, hour: 18, kind: 'heli', text: 'Bản tin trực thăng' },
+      { day: 1, hour: 18, kind: 'weather', text: 'Bản tin thời tiết 3' },
+    ];
+    const radioModal = document.getElementById('modal-radio') as HTMLElement | null;
+    if (!radioModal) return fail('thiếu modal #modal-radio trong HTML');
+    (document.getElementById('btn-radio') as HTMLButtonElement | null)?.click();
+    await this.autotestFrames(2);
+    if (radioModal.style.display !== 'flex') return fail('bấm nút radio mà modal đài không mở');
+    const radioRows = (): number => radioModal.querySelectorAll('#radio-log .radio-log-row').length;
+    const radioChips = (): string[] => [...document.querySelectorAll('#radio-filter .quest-chip')].map((c) => c.textContent ?? '');
+    const clickRadioChip = async (f: string): Promise<boolean> => {
+      const btn = document.querySelector(`#radio-filter [data-radio-filter="${f}"]`) as HTMLButtonElement | null;
+      if (!btn) return false;
+      btn.click();
+      await this.autotestFrames(2);
+      return true;
+    };
+    if (radioRows() !== 7) return fail(`modal đài mở ra có ${radioRows()} hàng (mong đợi 7)`);
+    const expectRadioChips = ['Tất cả (7)', 'Thời tiết (3)', 'Trực thăng (1)', 'Bầy zombie (0)', 'Điện (0)', 'Tin đồn (0)', 'Thả hàng (0)', 'Nhiệm vụ (2)', 'Công thành (0)', 'Bão (0)', 'Thoát (0)', 'Dự báo (0)', 'Người sống sót (1)'];
+    if (JSON.stringify(radioChips()) !== JSON.stringify(expectRadioChips)) return fail(`chip lọc đài sai: ${JSON.stringify(radioChips())}`);
+    if (!await clickRadioChip('quest')) return fail('thiếu chip lọc Nhiệm vụ trong modal đài');
+    if (radioRows() !== 2 || !(radioModal.textContent ?? '').includes('Bản tin nhiệm vụ 1') || !(radioModal.textContent ?? '').includes('Bản tin nhiệm vụ 2')) return fail(`lọc Nhiệm vụ có ${radioRows()} hàng (mong đợi 2 bản tin nhiệm vụ)`);
+    radioModal.dataset.showcase = 'radio';
+    await this.autotestSleep(15000);
+    delete radioModal.dataset.showcase;
+    if (!await clickRadioChip('weather')) return fail('thiếu chip lọc Thời tiết trong modal đài');
+    if (radioRows() !== 3) return fail(`lọc Thời tiết có ${radioRows()} hàng (mong đợi 3)`);
+    if (!await clickRadioChip('siege')) return fail('thiếu chip lọc Công thành trong modal đài');
+    if (radioRows() !== 0 || !(radioModal.textContent ?? '').includes('Không có bản tin nào ở loại này')) return fail(`lọc Công thành có ${radioRows()} hàng (mong đợi 0 + dòng báo trống)`);
+    if (!await clickRadioChip('all')) return fail('thiếu chip lọc Tất cả trong modal đài');
+    if (radioRows() !== 7) return fail(`lọc Tất cả có ${radioRows()} hàng (mong đợi 7)`);
+    h.closeAllModals();
+    await this.autotestFrames(2);
+    // --- 2) Tab Thông báo [J]: seed 5 toast 3 mức, chip lọc đúng. ---
+    h.clearToastLog();
+    h.showToast('Thông báo thường 1', 'normal');
+    h.showToast('Thông báo nghiêm trọng 1', 'critical');
+    h.showToast('Gợi ý 1', 'hint');
+    h.showToast('Thông báo nghiêm trọng 2', 'critical');
+    h.showToast('Thông báo thường 2', 'normal');
+    h.clearToasts();
+    await this.autotestFrames(2);
+    const questModal = document.getElementById('modal-quest') as HTMLElement | null;
+    if (!questModal) return fail('thiếu modal #modal-quest trong HTML');
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyJ' }));
+    await this.autotestFrames(2);
+    if (questModal.style.display !== 'flex') return fail('bấm J mà modal nhật ký không mở');
+    (document.getElementById('quest-tab-toasts') as HTMLButtonElement | null)?.click();
+    await this.autotestFrames(2);
+    const toastRows = (): number => questModal.querySelectorAll('#toastlog-list .toastlog-row').length;
+    const toastChips = (): string[] => [...document.querySelectorAll('#toastlog-filter .quest-chip')].map((c) => c.textContent ?? '');
+    const clickToastChip = async (f: string): Promise<boolean> => {
+      const btn = document.querySelector(`#toastlog-filter [data-toast-filter="${f}"]`) as HTMLButtonElement | null;
+      if (!btn) return false;
+      btn.click();
+      await this.autotestFrames(2);
+      return true;
+    };
+    if (document.getElementById('toastlog-filter')!.style.display === 'none') return fail('sang tab Thông báo mà hàng chip lọc mức độ vẫn ẩn');
+    if (document.getElementById('quest-filter')!.style.display !== 'none') return fail('sang tab Thông báo mà hàng chip lọc nhiệm vụ vẫn hiện');
+    if (toastRows() !== 5) return fail(`tab Thông báo mở ra có ${toastRows()} hàng (mong đợi 5)`);
+    const expectToastChips = ['Tất cả (5)', 'Thường (2)', 'Nghiêm trọng (2)', 'Gợi ý (1)'];
+    if (JSON.stringify(toastChips()) !== JSON.stringify(expectToastChips)) return fail(`chip lọc Thông báo sai: ${JSON.stringify(toastChips())}`);
+    if (!await clickToastChip('critical')) return fail('thiếu chip lọc Nghiêm trọng trong tab Thông báo');
+    if (toastRows() !== 2 || !(questModal.textContent ?? '').includes('Thông báo nghiêm trọng 1') || !(questModal.textContent ?? '').includes('Thông báo nghiêm trọng 2')) return fail(`lọc Nghiêm trọng có ${toastRows()} hàng (mong đợi 2 toast nghiêm trọng)`);
+    questModal.dataset.showcase = 'toasts';
+    await this.autotestSleep(15000);
+    delete questModal.dataset.showcase;
+    if (!await clickToastChip('hint')) return fail('thiếu chip lọc Gợi ý trong tab Thông báo');
+    if (toastRows() !== 1 || !(questModal.textContent ?? '').includes('Gợi ý 1')) return fail(`lọc Gợi ý có ${toastRows()} hàng (mong đợi 1)`);
+    if (!await clickToastChip('all')) return fail('thiếu chip lọc Tất cả trong tab Thông báo');
+    if (toastRows() !== 5) return fail(`lọc Tất cả có ${toastRows()} hàng (mong đợi 5)`);
+    h.closeAllModals();
+    await this.autotestFrames(2);
+    // --- 3) Modal chế tạo [C]: dropdown Sắp xếp đổi thứ tự đúng. ---
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyC' }));
+    await this.autotestFrames(2);
+    const craftModal = document.getElementById('modal-craft') as HTMLElement | null;
+    if (!craftModal || craftModal.style.display !== 'flex') return fail('bấm C mà modal chế tạo không mở');
+    const craftSel = document.getElementById('craft-sort') as HTMLSelectElement | null;
+    if (!craftSel || craftSel.options.length !== 3) return fail(`dropdown Sắp xếp chế tạo có ${craftSel?.options.length ?? 0} lựa chọn (mong đợi 3: Mặc định/Tên A–Z/XP cao → thấp)`);
+    const craftNames = (): string[] => [...craftModal.querySelectorAll('#craft-list .inv-row b')].map((b) => b.textContent ?? '');
+    const craftXps = (): number[] => [...craftModal.querySelectorAll('#craft-list .inv-row small')].map((s) => Number((s.textContent ?? '').match(/\+(\d+) XP/)?.[1] ?? -1));
+    const setCraftSort = async (v: string): Promise<void> => {
+      craftSel.value = v;
+      craftSel.dispatchEvent(new Event('change', { bubbles: true }));
+      await this.autotestFrames(2);
+    };
+    const firstDefault = craftNames()[0];
+    const sorted = (xs: string[]): boolean => xs.every((x, i) => i === 0 || xs[i - 1] <= x);
+    const craftSortVal = (): string => (document.getElementById('craft-sort') as HTMLSelectElement).value;
+    await setCraftSort('name');
+    if (craftSortVal() !== 'name') return fail('chọn Sắp xếp Tên A–Z mà select không giữ giá trị sau render lại');
+    if (!sorted(craftNames().map((n) => craftSortNameKey(n)))) return fail(`sort Tên A–Z mà thứ tự tên sai: ${JSON.stringify(craftNames())}`);
+    await setCraftSort('xp');
+    if (craftSortVal() !== 'xp') return fail('chọn Sắp xếp XP cao → thấp mà select không giữ giá trị sau render lại');
+    const cx = craftXps();
+    if (cx.some((x) => x < 0) || !cx.every((x, i) => i === 0 || cx[i - 1] >= x)) return fail(`sort XP cao → thấp mà thứ tự XP sai: ${JSON.stringify(cx)}`);
+    craftModal.dataset.showcase = 'craft';
+    await this.autotestSleep(15000);
+    delete craftModal.dataset.showcase;
+    await setCraftSort('default');
+    if (craftNames()[0] !== firstDefault) return fail(`sort Mặc định mà hàng đầu là "${craftNames()[0]}" (mong "${firstDefault}" như lúc mở modal)`);
+    h.closeAllModals();
+    await this.autotestFrames(2);
+    // --- 4) Modal nấu ăn [K]: dropdown Sắp xếp đổi thứ tự đúng. ---
+    (document.getElementById('act-cook') as HTMLButtonElement | null)?.click();
+    await this.autotestFrames(2);
+    const cookModal = document.getElementById('modal-cook') as HTMLElement | null;
+    if (!cookModal || cookModal.style.display !== 'flex') return fail('bấm Nấu ăn mà modal nấu ăn không mở (cần nguồn nhiệt — ngày 1 phải có điện)');
+    const cookSel = document.getElementById('cook-sort') as HTMLSelectElement | null;
+    if (!cookSel || cookSel.options.length !== 3) return fail(`dropdown Sắp xếp nấu ăn có ${cookSel?.options.length ?? 0} lựa chọn (mong đợi 3)`);
+    const cookNames = (): string[] => [...cookModal.querySelectorAll('#cook-list .inv-row b')].map((b) => b.textContent ?? '');
+    const cookXps = (): number[] => [...cookModal.querySelectorAll('#cook-list .inv-row small')].map((s) => Number((s.textContent ?? '').match(/\+(\d+) XP/)?.[1] ?? -1));
+    const setCookSort = async (v: string): Promise<void> => {
+      cookSel.value = v;
+      cookSel.dispatchEvent(new Event('change', { bubbles: true }));
+      await this.autotestFrames(2);
+    };
+    if (cookNames().length !== 12) return fail(`modal nấu ăn mở ra có ${cookNames().length} món (mong đợi 12)`);
+    await setCookSort('name');
+    if (!sorted(cookNames().map((n) => craftSortNameKey(n)))) return fail(`sort Tên A–Z nấu ăn mà thứ tự tên sai: ${JSON.stringify(cookNames())}`);
+    cookModal.dataset.showcase = 'cook';
+    await this.autotestSleep(15000);
+    delete cookModal.dataset.showcase;
+    await setCookSort('xp');
+    const kx = cookXps();
+    if (kx.some((x) => x < 0) || !kx.every((x, i) => i === 0 || kx[i - 1] >= x)) return fail(`sort XP cao → thấp nấu ăn mà thứ tự XP sai: ${JSON.stringify(kx)}`);
+    h.closeAllModals();
+    await this.autotestFrames(2);
+    // --- 5) TV: prompt hiện số phút còn lại + toast dặn đúng luật. ---
+    await h.debug.debugTeleport('hoang-cau', -440, -428, 'TV');
+    await this.autotestFrames(5);
+    const tv = h.nearestTv();
+    if (!tv) return fail('teleport tới TV mà không tìm thấy TV gần nhất (interior chưa active?)');
+    if (!tv.powered) return fail('TV ngày 1 mà báo mất điện');
+    if (tv.dist >= 2.8) return fail(`TV xa ${tv.dist.toFixed(1)}m (mong đợi < 2,8m để bấm [E])`);
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyE' }));
+    await this.autotestFrames(3);
+    if (!h.watchingTv()) return fail(`bấm [E] ở TV mà phiên xem không bắt đầu (prompt lúc bấm: ${JSON.stringify(document.getElementById('interact-prompt')?.textContent ?? '')})`);
+    const prompt = document.getElementById('interact-prompt')?.textContent ?? '';
+    if (!prompt.includes('còn 30 phút')) return fail(`đang xem TV mà prompt thiếu "còn 30 phút": "${prompt}"`);
+    const tvLog = h.toastLogEntries();
+    const tvToast = tvLog[tvLog.length - 1]?.msg ?? '';
+    if (!tvToast.includes('rời xa TV quá 2,5 m')) return fail(`toast bắt đầu xem TV dặn sai luật: "${tvToast}" (mong "rời xa TV quá 2,5 m")`);
+    await this.autotestSleep(15000);
+    restore();
+    return atOk('chip lọc đài đủ 13 chip kèm số lượng, Nhiệm vụ 2 hàng, Thời tiết 3 hàng, Công thành 0 hàng + báo trống, Tất cả về đủ 7; chip lọc Thông báo đủ 4 chip, Nghiêm trọng 2 hàng, Gợi ý 1 hàng, Tất cả về đủ 5; sort chế tạo/nấu ăn Tên A–Z + XP cao → thấp đổi thứ tự đúng; prompt TV "còn 30 phút", toast dặn đúng "rời xa TV quá 2,5 m"');
+  }
+
   /** UI đợt 12 — tìm kiếm + sắp xếp modal trader/chợ/chợ đen kiểu
    *  Zomboid: mỗi phía (kho hàng / đồ bạn trả) có ô tìm kiếm +
    *  dropdown Sắp xếp riêng, tái dùng INV_SORTS + comparator của
@@ -10543,6 +10725,7 @@ export class Autotest3D {
     moodleplus: () => this.autotestMoodleplus(),
     playerrig: () => this.autotestPlayerrig(),
     lootqty: () => this.autotestLootqty(),
+    modalfilter: () => this.autotestModalfilter(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);
