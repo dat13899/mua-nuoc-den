@@ -135,8 +135,8 @@ check('autotest: test kiểm đóng/mở lại vẫn giữ tìm kiếm + sort (n
 check('check_all: đăng ký check_tradesearch3d sau check_wornpanel3d',
   checkAll.includes('check_tradesearch3d.mjs')
   && checkAll.indexOf('check_tradesearch3d.mjs') > checkAll.indexOf('check_wornpanel3d.mjs'), '');
-check('wiring: check_autotest3d pin 102 test (tradesearch là test thứ 81)',
-  checkAutotest.includes('length === 102') && checkAutotest.includes("'tradesearch'"), '');
+check('wiring: check_autotest3d liệt kê tradesearch (tradesearch là test thứ 81)',
+  checkAutotest.includes("'tradesearch'"), '');
 
 console.log(`\ntradesearch3d: ${total - fail}/${total} checks passed, ${fail} failed`);
 if (fail > 0) process.exit(1);

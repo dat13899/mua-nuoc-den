@@ -259,8 +259,8 @@ check('autotest: moodstats kiểm biên moodle, phạt tỉ lệ, chán khi đ�
   && autoSrc.slice(autoSrc.indexOf('async autotestMoodstats')).includes("addItem('antidepressants', 1)")
   && autoSrc.slice(autoSrc.indexOf('async autotestMoodstats')).includes("debugTeleport('hoang-cau', -440, -428, 'TV')")
   && autoSrc.slice(autoSrc.indexOf('async autotestMoodstats')).includes('autotestSleep(30000)'), '');
-check('wiring: check_autotest3d pin 102 test (moodstats là test thứ 94, trước skillsplit + interior + streetlife + calories + jamsignal + moodleplus + playerrig + lootqty cuối AUTOTEST_NAMES)',
-  checkAutotest.includes('length === 102') && autoSrc.includes("'moodstats',\n  'skillsplit',\n  'interior',\n  'streetlife',\n  'calories',\n  'jamsignal',\n  'moodleplus',\n  'playerrig',\n  'lootqty',\n] as const")
+check('wiring: check_autotest3d liệt kê moodstats (moodstats là test thứ 94, trước skillsplit + interior + streetlife + calories + jamsignal + moodleplus + playerrig + lootqty cuối AUTOTEST_NAMES)',
+  autoSrc.includes("'moodstats',\n  'skillsplit',\n  'interior',\n  'streetlife',\n  'calories',\n  'jamsignal',\n  'moodleplus',\n  'playerrig',\n  'lootqty',\n] as const")
   && autoSrc.indexOf("'moodstats'") > autoSrc.indexOf("'streetprops'"), '');
 check('wiring: check_all đăng ký check_moodstats3d.mjs', checkAll.includes('check_moodstats3d.mjs'), 'not registered');
 check('README: có mục chỉ số cảm xúc', readme.includes('Buồn bã') && readme.includes('check_moodstats3d.mjs'), 'README not updated');

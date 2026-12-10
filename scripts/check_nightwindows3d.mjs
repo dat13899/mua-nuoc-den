@@ -179,8 +179,8 @@ check('wiring: check_3d_city dùng LIT_WINDOW_VERTS (không còn *6)',
   check3dCity.includes('LIT_WINDOW_VERTS') && !check3dCity.includes('litWindows.length * 6'), '');
 check('wiring: check_lights3d dùng LIT_WINDOW_VERTS (không còn *6)',
   checkLights.includes('LIT_WINDOW_VERTS') && !checkLights.includes('litWindows.length * 6'), '');
-check('wiring: check_autotest3d pin 102 test (nightwindows là test thứ 92)',
-  checkAutotest.includes('length === 102') && autoSrc.includes("'nightwindows'"), '');
+check('wiring: check_autotest3d liệt kê nightwindows (nightwindows là test thứ 92)',
+  autoSrc.includes("'nightwindows'"), '');
 check('wiring: autotest nightwindows tồn tại + đăng ký dispatch',
   autoSrc.includes('async autotestNightwindows()') && autoSrc.includes('nightwindows: () => this.autotestNightwindows()'), '');
 check('wiring: check_all đăng ký check_nightwindows3d', checkAll.includes('check_nightwindows3d.mjs'), '');

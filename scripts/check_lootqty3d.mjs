@@ -145,8 +145,8 @@ check('autotest: test kiểm Lấy 10 đạn Một nửa đúng 5 + Esc/bấm ng
   && autoSrc.includes('bấm Lấy stack 1 cái mà popup vẫn hiện')
   && autoSrc.includes('Gửi Tất cả (kẹp túi chó)')
   && autoSrc.includes('Lấy đồ hộp Tất cả (2) đúng'), '');
-check('wiring: check_autotest3d pin 102 test (lootqty là test thứ 102)',
-  checkAutotest.includes('length === 102') && checkAutotest.includes("'lootqty'"), '');
+check('wiring: check_autotest3d liệt kê lootqty (lootqty là test thứ 102)',
+  checkAutotest.includes("'lootqty'"), '');
 
 // --- 7. Đăng ký check_all -------------------------------------------------------
 check('check_all: đăng ký check_lootqty3d sau check_moodleplus3d (cùng đợt 17)',

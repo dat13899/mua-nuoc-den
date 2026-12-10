@@ -137,8 +137,8 @@ check('autotest: test kiểm Một nửa chuyển đúng 5 + chọn 1 chuyển �
   && autoSrc.includes('kéo stack 1 cái mà popup vẫn hiện')
   && autoSrc.includes('Cầm lên rồi chạm pane tủ mà popup số lượng không hiện')
   && autoSrc.includes('cầm-lên chọn Tất cả mà túi còn'), '');
-check('wiring: check_autotest3d pin 102 test (dragqty là test thứ 77)',
-  checkAutotest.includes('length === 102') && checkAutotest.includes("'dragqty'"), '');
+check('wiring: check_autotest3d liệt kê dragqty (dragqty là test thứ 77)',
+  checkAutotest.includes("'dragqty'"), '');
 
 // --- 5. Đăng ký check_all -----------------------------------------------------
 check('check_all: đăng ký check_dragqty3d sau check_dragdrop3d',

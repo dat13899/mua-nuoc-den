@@ -236,8 +236,8 @@ assert(trafficLightPhase(90 + 22) === 'yellow', 'phase(112) must be yellow (112 
   const checkAutotest = readFileSync('scripts/check_autotest3d.mjs', 'utf8');
   assert(at.includes("'streetlife'") && at.includes('autotestStreetlife'),
     "autotest3d.ts phải có test 'streetlife' (autotestStreetlife)");
-  assert(checkAutotest.includes('length === 102') && checkAutotest.includes("'streetlife'"),
-    'check_autotest3d phải pin 102 test và liệt kê streetlife');
+  assert(checkAutotest.includes("'streetlife'"),
+    'check_autotest3d phải liệt kê streetlife');
   // Hook tickWorldFrame: autotest lái tuần tra NPC bằng giây game
   // (không đợi frame render — dt clamp 0.05s/frame làm lấy mẫu
   // theo frame/time thật FAIL oan dưới SwiftShader chậm).
