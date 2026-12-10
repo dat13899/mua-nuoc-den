@@ -209,6 +209,7 @@ export const AUTOTEST_NAMES = [
   'herostand',
   'nightrain',
   'tutcombat',
+  'trunkloot',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -10634,6 +10635,79 @@ export class Autotest3D {
     return atOk(`đèn ${lamps.length} cột (vũng r=3.2m, lọt khung đêm 4 hướng: ${poolsIn} vũng + ${winsIn} cửa sáng), mưa 90' đầy vũng + nhựa tối ${rm.color.r.toFixed(2)} + ${dropIn} hạt lọt khung, drawCalls ${this.h.cityResult.stats.drawCallsEst}`);
   }
 
+  /** Đợt 22 — loot cốp xe đỗ (TB-1): đứng cạnh xe đỗ, [E] mở modal
+   *  loot cốp (lootKind 'trunk', key `zone:trunk:<index>`), lấy 1
+   *  món bằng đúng nút "Lấy ▶" (đánh dấu đã lục + refill 7 ngày như
+   *  tủ), drawCalls +0. Chạy ở Hoàng Cầu (quận spawn, ~450 xe đỗ).
+   *  Thử tối đa 8 xe (xe kề cửa nhà có thể thua entry 'door' 50, xe
+   *  lái được kề bên thì thua entry 'vehicle' 70 — qua xe sau). */
+  async autotestTrunkloot(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const map = this.sim.currentMap;
+    if (!map) return atFail('chưa load map quận nào');
+    if (!h.cityResult) return atFail('không có cityResult (chưa buildCity3D)');
+    const fail = (msg: string): AutotestOutcome => { h.closeAllModals(); return atFail(msg); };
+    const street = planStreetDetails(map);
+    if (street.parkedCars.length < 200) return atFail(`chỉ có ${street.parkedCars.length} xe đỗ (< 200)`);
+    const dcBefore = h.cityResult.stats.drawCallsEst;
+    const keyRe = new RegExp(`^${h.state.zoneSlug}:trunk:\\d+$`);
+    let tried = 0;
+    for (const car of street.parkedCars.slice(0, 8)) {
+      tried++;
+      // Đứng lệch vuông góc 2m khỏi tâm xe (trong tầm 3m, không đứng lên xe).
+      const spot = h.debug.debugFindWalkable(map, car.x - car.uz * 2, car.z + car.ux * 2)
+        ?? { x: car.x - car.uz * 2, z: car.z + car.ux * 2 };
+      this.sim.player.x = spot.x; this.sim.player.z = spot.z;
+      h.playerGroup.position.set(this.sim.player.x, 0, this.sim.player.z);
+      await this.autotestFrames(3);
+      if (Math.hypot(this.sim.player.x - car.x, this.sim.player.z - car.z) > 2.9) continue;
+      h.debug.debugClearZombies();
+      // Showcase kiểm mắt (trước): giữ prompt [E] 10s để chụp ảnh —
+      // chỉ khi prompt đang hiện đúng "[E] Lục cốp xe đỗ". 10s (không
+      // phải 3s) vì CDP capture dưới SwiftShader lag ~1s, 3s dễ bắt
+      // trúng modal vừa mở sau đó.
+      const promptEl = document.getElementById('interact-prompt');
+      if (promptEl && promptEl.style.display !== 'none' && (promptEl.textContent || '').includes('cốp')) {
+        promptEl.dataset.showcase = 'trunkloot-prompt';
+        await this.autotestSleep(10000);
+        delete promptEl.dataset.showcase;
+      }
+      h.tryInteractE();
+      await this.autotestFrames(2);
+      if (h.modalLoot.style.display !== 'flex') { h.closeAllModals(); continue; }
+      const target = h.activeLootTarget;
+      if (!target || target.lootKind !== 'trunk' || !keyRe.test(target.key)) {
+        return fail(`modal loot mở nhưng không phải cốp xe (key ${target?.key ?? '?'}, kind ${target?.lootKind ?? '?'})`);
+      }
+      const stacksBefore = [...(h.containerLootCache.get(target.key) ?? [])];
+      if (stacksBefore.length === 0) return fail(`mở cốp xe ${tried} mà cache loot trống (key ${target.key})`);
+      // Showcase kiểm mắt: giữ modal cốp mở 60s để chụp ảnh.
+      document.getElementById('modal-loot')!.dataset.showcase = 'trunkloot';
+      await this.autotestSleep(60000);
+      delete document.getElementById('modal-loot')!.dataset.showcase;
+      // Lấy 1 món bằng đúng nút "Lấy" trong modal (đường chạy thật —
+      // modal loot dùng data-take; data-take2 là modal inventory).
+      const btn = document.querySelector('#modal-loot button[data-take]') as HTMLButtonElement | null;
+      if (!btn) return fail('modal cốp mở nhưng không có nút Lấy');
+      const dayBefore = h.state.day;
+      btn.click();
+      await this.autotestFrames(2);
+      const stacksAfter = h.containerLootCache.get(target.key) ?? [];
+      if (stacksAfter.length !== stacksBefore.length - 1) {
+        return fail(`bấm Lấy mà cache cốp không vơi (${stacksBefore.length} -> ${stacksAfter.length} món)`);
+      }
+      if (h.lootedContainers.get(target.key) !== dayBefore) {
+        return fail(`lấy đồ mà cốp không được đánh dấu đã lục (ngày ${dayBefore})`);
+      }
+      if (h.cityResult.stats.drawCallsEst !== dcBefore) {
+        return fail(`mở cốp làm drawCallsEst đổi ${dcBefore} -> ${h.cityResult.stats.drawCallsEst} (phải +0)`);
+      }
+      h.closeAllModals();
+      return atOk(`lục cốp xe đỗ: key ${target.key}, ${stacksBefore.length} món (${stacksBefore.map((s) => `${s.id}×${s.qty}`).join(', ')}), lấy 1 món + đánh dấu đã lục ngày ${dayBefore}, drawCalls ${dcBefore}`);
+    }
+    return fail(`thử ${tried} xe đỗ mà không mở được modal cốp nào ([E] thua entry khác hoặc ngoài tầm)`);
+  }
+
   // --- Runner -----------------------------------------------------------------
 
   /** PILLAR A4: nhà nhiều tầng — [E] cầu thang lên tầng (y = tầng ×
@@ -12246,6 +12320,7 @@ export class Autotest3D {
     herostand: () => this.autotestHerostand(),
     nightrain: () => this.autotestNightrain(),
     tutcombat: () => this.autotestTutcombat(),
+    trunkloot: () => this.autotestTrunkloot(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);

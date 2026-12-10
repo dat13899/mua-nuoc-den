@@ -189,7 +189,7 @@ check('wire: no farmPromptText function left (prompts live in entries)',
   !main3d.includes('function farmPromptText'), 'farmPromptText still defined');
 check('wire: old prompt chain is gone (no nearTrader/nearF computation)',
   !main3d.includes('const nearTrader = (traderAnchor') && !main3d.includes('const nearF = (!nearNpc'), 'old chain still present');
-check('wire: registerAllInteracts registers exactly 29 entries (0 inline — all 29 live in feature modules)',
+check('wire: registerAllInteracts registers entries from feature modules only (0 inline — all live in feature modules)',
   (main3d.match(/registerInteract\(\{/g) || []).length === 0 &&
   main3d.includes('registerTrapInteracts();') &&
   main3d.includes('registerContainerInteracts();') &&
@@ -200,6 +200,7 @@ check('wire: registerAllInteracts registers exactly 29 entries (0 inline — all
   main3d.includes('registerDogInteracts();') &&
   main3d.includes('registerCatInteracts();') &&
   main3d.includes('registerVehicleInteracts();') &&
+  main3d.includes('registerTrunkInteracts();') &&
   main3d.includes('registerTraderInteracts();') &&
   main3d.includes('registerQuestInteracts();') &&
   main3d.includes('registerEscapeInteracts();') &&
@@ -226,6 +227,8 @@ check('wire: registerAllInteracts registers exactly 29 entries (0 inline — all
   readFileSync('src/renderer3d/dog3d.ts', 'utf8').includes("id: 'dog', priority: 15") &&
   readFileSync('src/renderer3d/cat3d.ts', 'utf8').includes("id: 'cat', priority: 16") &&
   readFileSync('src/renderer3d/vehicles3d.ts', 'utf8').includes("id: 'vehicle', priority: 70") &&
+  readFileSync('src/renderer3d/trunkloot3d.ts', 'utf8').includes("id: 'trunkloot', priority: TRUNKLOOT_PRIORITY") &&
+  readFileSync('src/renderer3d/trunkloot3d.ts', 'utf8').includes('export const TRUNKLOOT_PRIORITY = 71') &&
   readFileSync('src/renderer3d/trader3d.ts', 'utf8').includes("id: 'trader', priority: 0") &&
   readFileSync('src/renderer3d/radioquest3d.ts', 'utf8').includes("id: 'radioquest', priority: 5") &&
   readFileSync('src/renderer3d/escape3d.ts', 'utf8').includes("id: 'escape', priority: 6") &&

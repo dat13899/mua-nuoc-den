@@ -129,8 +129,14 @@ check("EXPECTED_AUTOTESTS có 'tutcombat' (check_autotest3d giữ pin danh sách
   checkAutotest.includes("'tutcombat'"), '');
 check('check_all.mjs đăng ký check_tutcombat3d.mjs',
   checkAll.includes("'check_tutcombat3d.mjs',"), '');
-check('check_all.mjs header đếm 173 script (172 + check mới)',
-  checkAll.includes('173 script'), '');
+// Pin số script tự nhất quán: header phải bằng đúng số entry trong
+// CHECKS (không pin số cứng 173/174 — mỗi việc gộp sau đều thêm 1
+// entry và làm pin cứng stale; ý nghĩa pin là header khớp thực tế).
+const headerCount = Number((checkAll.match(/— (\d+) script,/) ?? [])[1]);
+const checksBody = checkAll.slice(checkAll.indexOf('const CHECKS = ['), checkAll.indexOf('];', checkAll.indexOf('const CHECKS = [')));
+const checksCount = (checksBody.match(/'check_[^']+\.mjs',/g) ?? []).length;
+check('check_all.mjs header đếm đúng số script đăng ký trong CHECKS',
+  headerCount === checksCount && checksCount > 0, `header=${headerCount} checks=${checksCount}`);
 
 console.log(fail === 0 ? `\nPASS (${total}/${total})` : `\nFAILED: ${fail}/${total}`);
 process.exit(fail === 0 ? 0 : 1);

@@ -23,6 +23,7 @@ import {
 } from './multifloor3d';
 import { canChangeFloor, nearStairwell } from '../floors';
 import { containerLootStatus, openContainerLoot, registerContainerInteracts, registerLootSave, stampContainerLooted, type ContainerInteractHost, type LootSaveHost } from './loot3d';
+import { registerTrunkInteracts, TRUNKLOOT_REACH_M, trunkKeyForCar, trunkRngForKey, type TrunkInteractHost } from './trunkloot3d';
 import {
   canDigAt3D, CROPS3D, growthStage3D, isMature3D, registerFarmInteracts,
   registerFarmSave, registerFishingInteracts, resolveFishing3D, tryFish3D, type FarmInteractHost, type FarmSaveHost, type FishingInteractHost, type Plot3D } from './farming3d';
@@ -7045,7 +7046,7 @@ function renderInv2LootPane(): void {
 // roll + the respawn state machine (openContainerLoot). The modal
 // below only renders the cache and stamps takes.
 
-function openLootModal(key: string, title: string, lootKind: string, bIdx?: number, fIdx?: number, presetLoot?: InvStack[]): void {
+function openLootModal(key: string, title: string, lootKind: string, bIdx?: number, fIdx?: number, presetLoot?: InvStack[], rnd: () => number = Math.random): void {
   // loop5-supplydrop: thùng tiếp tế không roll bảng tủ — loot đã
   // roll lúc thả và nằm trên crate (cùng tham chiếu: lấy từng món
   // trong modal trừ thẳng khỏi crate.loot, đóng giữa chừng cũng
@@ -7077,7 +7078,7 @@ function openLootModal(key: string, title: string, lootKind: string, bIdx?: numb
     const bCat = bIdx !== undefined && currentMap ? currentMap.buildings[bIdx].cat : '';
     const bCenter = bIdx !== undefined && currentMap ? houseCenter(currentMap.buildings[bIdx].poly) : null;
     const poiKind = bCenter && currentMap ? nearestPoiKind(currentMap.pois, bCenter.x, bCenter.z) : '';
-    const res = openContainerLoot(containerLootCache, lootedContainers, key, lootKind, state.traits.includes('lucky'), state.day, Math.random, gridOn(powerGrid, state.zoneSlug, state.day), bCat, poiKind);
+    const res = openContainerLoot(containerLootCache, lootedContainers, key, lootKind, state.traits.includes('lucky'), state.day, rnd, gridOn(powerGrid, state.zoneSlug, state.day), bCat, poiKind);
     if ((res.outcome === 'fresh' || res.outcome === 'refill') && bIdx !== undefined && fIdx !== undefined) {
       interiorMgr.markFurnitureUnsearched(bIdx, fIdx);
     }
@@ -10126,6 +10127,39 @@ const containerHost: ContainerInteractHost = {
   openContainer: (key, label, lootKind, bIdx, fIdx) => openLootModal(key, label, lootKind, bIdx, fIdx),
 };
 
+/** Đợt 22 — loot cốp xe đỗ: xe đỗ gần nhất trong 3m (tính từ tâm xe
+ *  — xe dài 4,1m nên đứng ở đuôi xe vẫn trong tầm; xe nằm trong
+ *  batched mesh b2-streetprops nên tìm theo plan quận đang load,
+ *  không click mesh). Trả null khi đang lái xe (xe lái được đã có
+ *  entry 'vehicle' riêng — cốp xe đỗ không tranh [E] lúc đang lái). */
+function findNearestParkedCar(): { index: number; x: number; z: number; d: number; color: number } | null {
+  if (drivingVehicle) return null;
+  const cars = cityResult?.street.parkedCars;
+  if (!cars) return null;
+  let best: { index: number; x: number; z: number; d: number; color: number } | null = null;
+  for (let i = 0; i < cars.length; i++) {
+    const c = cars[i];
+    const d = Math.hypot(c.x - player.x, c.z - player.z);
+    if (d < TRUNKLOOT_REACH_M && (!best || d < best.d)) {
+      best = { index: i, x: c.x, z: c.z, d, color: c.color };
+    }
+  }
+  return best;
+}
+
+/** Đợt 22: host cốp xe cho entry 'trunkloot' (trunkloot3d.ts) — bind
+ *  1 lần ở đây, gắn vào InteractCtx qua buildInteractCtx(). Key cốp
+ *  đi chung sổ loot của tủ (lootedContainers/containerLoot, save
+ *  fragment 'loot') nên refill 7 ngày + lưu save hoạt động y hệt tủ
+ *  mà không cần thêm field save nào. */
+const trunkHost: TrunkInteractHost = {
+  nearestParkedCar: () => findNearestParkedCar(),
+  trunkKey: (index) => trunkKeyForCar(state.zoneSlug, index),
+  trunkLeftovers: (key) => containerLootCache.get(key)?.length ?? 0,
+  trunkLootState: (key, day) => containerLootStatus(lootedContainers.get(key) ?? null, day),
+  openTrunk: (key, label) => openLootModal(key, label, 'trunk', undefined, undefined, undefined, trunkRngForKey(key, state.day)),
+};
+
 /** Đợt 16 — moodstats: TV gần nhất trong nhà đang đứng (trong 2,8m
  *  của nội thất đang active — cùng cách tính findNearestIndoorContainer:
  *  f.x/f.y đã là tọa độ thế giới). */
@@ -10784,6 +10818,7 @@ function buildInteractCtx(): InteractCtx {
     countItem: (id) => countItem(id),
     trap: trapHost,
     container: containerHost,
+    trunk: trunkHost,
     house: houseHost,
     stairs: stairHost,
     npc: npcHost,
@@ -11213,6 +11248,10 @@ function registerAllInteracts(): void {
   // điện thì mở menu xe — sửa xe, mở cốp, hút xăng.
   // S6b: entry sống trong vehicles3d.ts (registerVehicleInteracts).
   registerVehicleInteracts();
+  // 7b) Đợt 22 — loot cốp xe đỗ (TB-1): NGAY SAU xe lái được (cùng
+  // họ xe, priority 71 sau vehicle 70, trước trap 80). Entry sống
+  // trong trunkloot3d.ts (registerTrunkInteracts).
+  registerTrunkInteracts();
   // 8) Traps (loop4-forage): entry sống trong forage3d.ts (S5) —
   // [E] near a trap collects / baits / picks it up; holding a
   // crafted trap places it here. After the vehicle on purpose.

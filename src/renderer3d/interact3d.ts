@@ -39,6 +39,7 @@ import type { BoilWaterInteractHost } from './boilwater3d';
 import type { PreserveInteractHost } from './preserve3d';
 import type { Traps2InteractHost } from './traps23d';
 import type { TvInteractHost } from './moodstats3d';
+import type { TrunkInteractHost } from './trunkloot3d';
 //
 // Thứ tự thật (xác nhận trên master f13f6cc, xem
 // registerAllInteracts() trong main3d.ts): priority = vị trí
@@ -191,6 +192,9 @@ export interface InteractCtx {
   /** TV [E] host (moodstats3d.ts, đợt 16) — chỉ entry 'tv' dùng:
    *  tivi gần nhất + phiên xem đang chạy. */
   tv?: TvInteractHost;
+  /** Trunk [E] host (trunkloot3d.ts, đợt 22) — chỉ entry 'trunkloot'
+   *  dùng: xe đỗ gần nhất + mở modal loot cốp. */
+  trunk?: TrunkInteractHost;
 }
 
 export type InteractGroup =
