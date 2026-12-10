@@ -15,7 +15,7 @@
 // không cắt khỏi viewport, desktop ≥1021px vẫn rule gốc.
 // Fail-on-old: FAILS on master d346f6e9 (không có rule fix, hàng nút
 // 992px — đo thật 960 cắt 10px/bên).
-// Test 128 (số dự kiến — merge agent đánh lại nếu thứ tự gộp lệch).
+// Test 126 (gộp đầu tiên đợt 24 — đánh lại từ 128 dự kiến).
 // Run: node scripts/check_botbtns3d.mjs
 import { readFileSync } from 'node:fs';
 
