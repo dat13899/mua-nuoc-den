@@ -259,8 +259,10 @@ check('autotest: moodstats kiểm biên moodle, phạt tỉ lệ, chán khi đ�
   && autoSrc.slice(autoSrc.indexOf('async autotestMoodstats')).includes("addItem('antidepressants', 1)")
   && autoSrc.slice(autoSrc.indexOf('async autotestMoodstats')).includes("debugTeleport('hoang-cau', -440, -428, 'TV')")
   && autoSrc.slice(autoSrc.indexOf('async autotestMoodstats')).includes('autotestSleep(30000)'), '');
-check('wiring: check_autotest3d liệt kê moodstats (moodstats là test thứ 94, trước skillsplit + interior + streetlife + calories + jamsignal + moodleplus + playerrig + lootqty + deadcode + hudoverlap + modalfilter + mobilereload + modalgrid + poimap + radioquest + moodlefix cuối AUTOTEST_NAMES)',
-  autoSrc.includes("'moodstats',\n  'skillsplit',\n  'interior',\n  'streetlife',\n  'calories',\n  'jamsignal',\n  'moodleplus',\n  'playerrig',\n  'lootqty',\n  'deadcode',\n  'hudoverlap',\n  'modalfilter',\n  'mobilereload',\n  'modalgrid',\n  'poimap',\n  'radioquest',\n  'moodlefix',\n] as const")  && autoSrc.indexOf("'moodstats'") > autoSrc.indexOf("'streetprops'"), '');check('wiring: check_all đăng ký check_moodstats3d.mjs', checkAll.includes('check_moodstats3d.mjs'), 'not registered');
+// Pin membership (không pin thứ tự đuôi): thứ tự đầy đủ chỉ pin ở check_autotest3d.mjs
+// (EXPECTED_AUTOTESTS); thêm test mới vào cuối AUTOTEST_NAMES không được làm pin này stale.
+check('wiring: check_autotest3d liệt kê moodstats (moodstats là test thứ 94) + các test sau nó có mặt trong AUTOTEST_NAMES (membership, không pin thứ tự đuôi)',
+  ['moodstats', 'skillsplit', 'interior', 'streetlife', 'calories', 'jamsignal', 'moodleplus', 'playerrig', 'lootqty', 'deadcode', 'hudoverlap', 'modalfilter', 'mobilereload', 'modalgrid', 'poimap', 'radioquest', 'moodlefix'].every((n) => autoSrc.includes(`'${n}',`)) && autoSrc.indexOf("'moodstats'") > autoSrc.indexOf("'streetprops'"), '');check('wiring: check_all đăng ký check_moodstats3d.mjs', checkAll.includes('check_moodstats3d.mjs'), 'not registered');
 check('README: có mục chỉ số cảm xúc', readme.includes('Buồn bã') && readme.includes('check_moodstats3d.mjs'), 'README not updated');
 
 console.log(`\nmoodstats3d: ${total - fail}/${total} checks passed, ${fail} failed`);
