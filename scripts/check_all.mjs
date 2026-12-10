@@ -4,10 +4,10 @@
 //
 // Tốc độ (feat-checkspeed): chạy SONG SONG bằng worker pool thay vì nối
 // đuôi từng script bằng spawnSync — 154 script, baseline nối đuôi ~365s
-// (~6 phút), pool 4 worker còn ~160s. Thứ tự ĐĂNG KÝ trong CHECKS giữ
-// nguyên như bản nối đuôi (nhiều check khác soi check_all.mjs bằng
-// indexOf để assert thứ tự đăng ký — không đổi thứ tự đó; thứ tự CHẠY
-// trong pool cũng theo đăng ký). Output vẫn nhóm theo từng script:
+// (~6 phút), pool 4 worker còn ~250s (đo 252–260s trên VM này, 1,44×).
+// Thứ tự ĐĂNG KÝ trong CHECKS giữ nguyên như bản nối đuôi (nhiều check
+// khác soi check_all.mjs bằng indexOf để assert thứ tự đăng ký — không
+// đổi thứ tự đó; thứ tự CHẠY trong pool cũng theo đăng ký). Output vẫn nhóm theo từng script:
 // header `=== <script> ===` + toàn bộ output của script đó + dòng
 // `!! <script> FAILED` khi fail; tổng kết cuối + exit contract y hệt
 // bản cũ (`ALL PHASE CHECKS PASSED` / `SOME CHECKS FAILED`, exit 0/1).

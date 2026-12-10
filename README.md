@@ -454,7 +454,7 @@ public/maps/
 
 ## Check
 
-Mỗi hệ thống có một check script riêng (`scripts/check_*.mjs`, 56 file + 29 file `check-*-entry.ts`), nối vào `scripts/check_all.mjs`. Quy tắc: tính năng mới phải có check bao phủ logic mới + fail-on-old (check mới phải FAIL trên code cũ), không phá tính năng cũ. `check_all` chạy ~5–8 phút (map mới nhiều nhà). Lúc code chỉ chạy đúng file check liên quan + `npm run build` để lặp nhanh (`node scripts/check_debug_mode.mjs` chạy ~0,2 giây); full `check_all` chỉ chạy 1 lần cuối trước khi commit/push để xác nhận gộp.
+Mỗi hệ thống có một check script riêng (`scripts/check_*.mjs`, 56 file + 29 file `check-*-entry.ts`), nối vào `scripts/check_all.mjs`. Quy tắc: tính năng mới phải có check bao phủ logic mới + fail-on-old (check mới phải FAIL trên code cũ), không phá tính năng cũ. `check_all` chạy ~4–5 phút (pool song song 4 worker; map mới nhiều nhà). Lúc code chỉ chạy đúng file check liên quan + `npm run build` để lặp nhanh (`node scripts/check_debug_mode.mjs` chạy ~0,2 giây); full `check_all` chỉ chạy 1 lần cuối trước khi commit/push để xác nhận gộp.
 
 ## Game cũ
 
