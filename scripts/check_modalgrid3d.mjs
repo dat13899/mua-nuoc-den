@@ -96,10 +96,10 @@ check('autotest: màn tạo nhân vật mở bằng đúng luồng menu → Tạ
   && autoSrc.includes("createScreen.style.display = 'none'"), '');
 check('wiring: check_autotest3d liệt kê modalgrid (modalgrid là test thứ 107)',
   checkAutotest.includes("'modalgrid'"), '');
-check('wiring: pin đuôi AUTOTEST_NAMES ở check_moodleplus3d kết thúc bằng modalgrid sau mobilereload',
-  checkMoodleplus.includes("'mobilereload',\\n  'modalgrid',\\n] as const"), '');
-check('wiring: pin đuôi AUTOTEST_NAMES ở check_moodstats3d kết thúc bằng modalgrid sau mobilereload',
-  checkMoodstats.includes("'mobilereload',\\n  'modalgrid',\\n] as const"), '');
+check('wiring: pin đuôi AUTOTEST_NAMES ở check_moodleplus3d kết thúc bằng modalgrid + poimap sau mobilereload',
+  checkMoodleplus.includes("'mobilereload',\\n  'modalgrid',\\n  'poimap',\\n] as const"), '');
+check('wiring: pin đuôi AUTOTEST_NAMES ở check_moodstats3d kết thúc bằng modalgrid + poimap sau mobilereload',
+  checkMoodstats.includes("'mobilereload',\\n  'modalgrid',\\n  'poimap',\\n] as const"), '');
 
 // --- 3. Đăng ký check_all + README -------------------------------------------
 check('check_all: đăng ký check_modalgrid3d sau check_mobilereload3d (đợt 19 sau đợt 18)',
