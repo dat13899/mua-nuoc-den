@@ -404,7 +404,7 @@ export interface TvShow {
 
 export function tvShowForHour(hour: number): TvShow {
   if (hour >= 6 && hour < 12) return { name: 'Bản tin sáng', skill: 'survival' };
-  if (hour >= 12 && hour < 18) return { name: 'Dạy nấu ăn Hà Nội', skill: 'crafting' };
+  if (hour >= 12 && hour < 18) return { name: 'Dạy nấu ăn Hà Nội', skill: 'cooking' };
   if (hour >= 18 && hour < 22) return { name: 'Thời sự tối', skill: 'survival' };
   return { name: 'Phim khuya', skill: null };
 }

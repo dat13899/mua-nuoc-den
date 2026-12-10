@@ -1421,6 +1421,115 @@ function cancelTrunkQty(): void {
   trunkQtyPending = null;
   dragQtyEl.style.display = 'none';
 }
+/** UI đợt 17 — popup chọn số lượng cho nút Lấy modal loot [E] +
+ *  nút Gửi/Lấy modal chó: tái dùng đúng div #drag-qty + CSS .dq-*
+ *  của dragqty đợt 11 (cùng 3 nút 1 / Một nửa / Tất cả + Hủy),
+ *  chỉ khác hàm áp dụng: loot qua takeLootItemQtyFrom, chó qua
+ *  dogBagAdd3D/dogBagRemove3D. `lootQtyPending` riêng (không dùng
+ *  chung dragQtyPending/trunkQtyPending) để handler hủy bấm
+ *  ngoài/Esc/đóng modal của dragqty/trunksearch không bị chạm.
+ *  LƯU Ý: nút Lấy modal loot vốn đã lấy CẢ stack (takeLootItemFrom
+ *  → addItem(it.id, it.qty)) chứ không phải 1 cái như audit đợt 16
+ *  ghi nhầm — popup thêm đường lấy 1/một nửa trên màn hình (trước
+ *  đây chỉ có trong menu chuột phải, desktop-only); "Tất cả" giữ
+ *  đúng hành vi cũ. */
+type LootQtyMode = 'loot' | 'dogGive' | 'dogTake';
+let lootQtyPending: { mode: LootQtyMode; idx: number; id: string; name: string; qty: number; verb: string } | null = null;
+/** Mở popup số lượng loot/chó tại (x, y): tiêu đề ghi rõ chiều
+ *  chuyển + tên × số lượng, 3 nút từ dragQtyOptions + nút Hủy. Nút
+ *  nào bấm thì chuyển đúng số đó rồi đóng popup. */
+function openLootQtyPopup(mode: LootQtyMode, idx: number, id: string, name: string, qty: number, verb: string, x: number, y: number): void {
+  lootQtyPending = { mode, idx, id, name, qty, verb };
+  dragQtyEl.innerHTML = '';
+  const title = document.createElement('div');
+  title.className = 'dq-title';
+  title.textContent = `${verb}: ${name} ×${qty} — chọn số lượng`;
+  dragQtyEl.appendChild(title);
+  const btns = document.createElement('div');
+  btns.className = 'dq-btns';
+  for (const opt of dragQtyOptions(qty)) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'dq-btn';
+    b.setAttribute('data-qty-mode', opt.mode);
+    b.textContent = opt.label;
+    b.addEventListener('click', () => {
+      const pending = lootQtyPending;
+      cancelLootQty();
+      if (pending) performLootQty(pending, opt.qty);
+    });
+    btns.appendChild(b);
+  }
+  const cancel = document.createElement('button');
+  cancel.type = 'button';
+  cancel.className = 'dq-btn dq-cancel';
+  cancel.textContent = '✕ Hủy';
+  cancel.addEventListener('click', () => cancelLootQty());
+  btns.appendChild(cancel);
+  dragQtyEl.appendChild(btns);
+  dragQtyEl.style.display = 'block';
+  const w = dragQtyEl.offsetWidth;
+  const h = dragQtyEl.offsetHeight;
+  dragQtyEl.style.left = `${Math.max(4, Math.min(window.innerWidth - w - 4, x + 14))}px`;
+  dragQtyEl.style.top = `${Math.max(4, Math.min(window.innerHeight - h - 4, y + 14))}px`;
+}
+/** Đóng popup số lượng loot/chó (chọn xong / Hủy / Esc / bấm ngoài /
+ *  đóng modal): không chuyển đồ. */
+function cancelLootQty(): void {
+  lootQtyPending = null;
+  dragQtyEl.style.display = 'none';
+}
+/** Áp dụng lựa chọn số lượng loot/chó: loot lấy qua
+ *  takeLootItemQtyFrom (đủ số thì lấy cả stack như cũ, thiếu thì
+ *  addItem chặn + toast quá tải y hệt chuyển 1 cái); Gửi cho chó
+ *  kẹp theo chỗ trống túi 4 kg (thiếu chỗ thì chỉ gửi vừa, toast
+ *  báo rõ số gửi được — cùng mẫu performTrunkTransfer); Lấy từ túi
+ *  chó kẹp theo chỗ trống túi bạn. */
+function performLootQty(p: { mode: LootQtyMode; idx: number; id: string; name: string; qty: number; verb: string }, qty: number): void {
+  const weightOf = (id: string): number => ITEMS[id]?.weight ?? 0.2;
+  if (p.mode === 'loot') {
+    if (!activeLootTarget) return;
+    if (takeLootItemQtyFrom(activeLootTarget, p.idx, qty)) {
+      renderLootModal();
+      syncHud();
+    }
+    return;
+  }
+  const d = activeDog;
+  if (!d || !d.alive) return;
+  if (p.mode === 'dogGive') {
+    const room = DOG3D.bagCapKg - dogBagWeightKg3D(d.bag, weightOf);
+    const fit = Math.min(qty, countItem(p.id), Math.floor((room + 1e-9) / weightOf(p.id)));
+    if (fit <= 0) {
+      showToast(`⚠️ Túi ${d.name} đầy (${DOG3D.bagCapKg} kg) — không gửi thêm được!`);
+      return;
+    }
+    if (fit < qty) showToast(`📦 Túi ${d.name} chỉ còn chỗ cho ${fit}/${qty} × ${p.name} — gửi ${fit} cái.`);
+    if (dogBagAdd3D(d.bag, p.id, fit, weightOf)) {
+      removeItem(p.id, fit);
+      renderDogModal();
+      syncHud(); saveGame(true);
+    }
+    return;
+  }
+  // dogTake
+  const st = d.bag.find((s) => s.id === p.id);
+  if (!st) return;
+  const fit = Math.min(qty, st.qty, Math.floor((state.maxWeight - totalWeight() + 0.01) / weightOf(p.id)));
+  if (fit <= 0) {
+    showToast('⚠️ Túi đã đầy — không lấy thêm được!');
+    return;
+  }
+  const n = dogBagRemove3D(d.bag, p.id, fit);
+  if (n <= 0) return;
+  if (!addItem(p.id, n)) {
+    // Túi bạn đầy (addItem đã toast) — trả lại vào túi chó.
+    dogBagAdd3D(d.bag, p.id, n, weightOf);
+    return;
+  }
+  renderDogModal();
+  syncHud(); saveGame(true);
+}
 /** Dọn visual kéo/cầm (ghost + highlight + class hàng nguồn). */
 function endDragVisual(): void {
   hideDragGhost();
@@ -1515,6 +1624,15 @@ document.addEventListener('pointerdown', (e) => {
   if ((e.target as HTMLElement).closest?.('#drag-qty')) return;
   cancelTrunkQty();
 }, true);
+// UI đợt 17 — bấm ngoài popup số lượng loot/chó thì hủy chọn (không
+// chuyển đồ); cùng div #drag-qty với popup dragqty/trunk nên bấm lên
+// chính popup thì không hủy. Listener riêng (guard riêng) để không
+// chạm chuỗi guard của dragqty/trunksearch mà check pin.
+document.addEventListener('pointerdown', (e) => {
+  if (!lootQtyPending) return;
+  if ((e.target as HTMLElement).closest?.('#drag-qty')) return;
+  cancelLootQty();
+}, true);
 // Chạm để thả/hủy khi đang "cầm trên tay": capture trên document để
 // chạy trước pointerdown kéo trên list (không cho bắt đầu kéo mới);
 // thả thì chuyển đồ, chạm chỗ khác thì chỉ hủy cầm.
@@ -1546,6 +1664,8 @@ document.addEventListener('keydown', (e) => {
   if (dragQtyPending && e.code === 'Escape') { cancelDragQty(); e.stopPropagation(); }
   // UI đợt 14 — Esc hủy popup số lượng cốp xe (cùng luật dragqty).
   if (trunkQtyPending && e.code === 'Escape') { cancelTrunkQty(); e.stopPropagation(); }
+  // UI đợt 17 — Esc hủy popup số lượng loot/chó (cùng luật dragqty).
+  if (lootQtyPending && e.code === 'Escape') { cancelLootQty(); e.stopPropagation(); }
 });
 // UI đợt 3 — tooltip món đồ khi hover, kiểu Zomboid: 1 div #item-tip
 // chung (con trực tiếp của body như #moodle-tip — tránh
@@ -5714,6 +5834,8 @@ function closeAllModals(): void {
   cancelDragQty();
   // UI đợt 14 — popup chọn số lượng cốp xe cũng hủy theo modal.
   cancelTrunkQty();
+  // UI đợt 17 — popup chọn số lượng loot/chó cũng hủy theo modal.
+  cancelLootQty();
   // UI đợt 3 — tooltip món đồ là div nổi ngoài modal, đóng modal mà
   // không ẩn thì tooltip trôi nổi trên màn hình.
   hideItemTip();
@@ -7065,10 +7187,16 @@ function renderLootModal(): void {
     return `<div class="inv-row${spoil ? ' inv2-spoiled' : ''}" data-row-idx="${idx}" data-itemtip="${st.id}" data-tipqty="${st.qty}"><div><b>${d.name} ×${st.qty}${spoil ? ` <span style="color:#ffb86b">${spoil}</span>` : ''}</b><small>${d.desc} · ${(d.weight * st.qty).toFixed(1)} kg</small></div><button class="sm-btn ok" data-take="${idx}">Lấy</button></div>`;
   }).join('');
   list.querySelectorAll('button[data-take]').forEach((b) => {
-    b.addEventListener('click', () => {
-      // UI đợt 1: lấy 1 món qua hàm chung (pane phải [I] dùng lại).
+    b.addEventListener('click', (e) => {
       const idx = Number(b.getAttribute('data-take'));
-      if (activeLootTarget && takeLootItemFrom(activeLootTarget, idx)) {
+      if (!activeLootTarget) return;
+      const st = containerLootCache.get(activeLootTarget.key)?.[idx];
+      if (!st) return;
+      // UI đợt 17 — stack >= 2 thì hỏi số lượng (tái dùng popup
+      // dragqty), stack 1 cái thì lấy luôn như cũ.
+      if (dragNeedsQtyChoice(st.qty)) {
+        openLootQtyPopup('loot', idx, st.id, ITEMS[st.id]?.name ?? st.id, st.qty, '📥 Lấy từ tủ', (e as MouseEvent).clientX, (e as MouseEvent).clientY);
+      } else if (takeLootItemFrom(activeLootTarget, idx)) {
         renderLootModal();
         syncHud();
       }
@@ -9270,6 +9398,13 @@ modalDog.addEventListener('click', (e) => {
   const take = t.getAttribute('data-dog-take');
   if (give) {
     if (countItem(give) <= 0) return;
+    // UI đợt 17 — stack >= 2 thì hỏi số lượng (tái dùng popup
+    // dragqty), stack 1 cái thì gửi luôn như cũ.
+    const giveQty = countItem(give);
+    if (dragNeedsQtyChoice(giveQty)) {
+      openLootQtyPopup('dogGive', -1, give, ITEMS[give]?.name ?? give, giveQty, `🐕 Gửi cho ${d.name}`, (e as MouseEvent).clientX, (e as MouseEvent).clientY);
+      return;
+    }
     if (!dogBagAdd3D(d.bag, give, 1, weightOf)) {
       showToast(`⚠️ Túi ${d.name} đầy (${DOG3D.bagCapKg} kg) — không gửi thêm được!`);
       return;
@@ -9280,6 +9415,14 @@ modalDog.addEventListener('click', (e) => {
     return;
   }
   if (take) {
+    const takeSt = d.bag.find((s) => s.id === take);
+    if (!takeSt) return;
+    // UI đợt 17 — stack >= 2 thì hỏi số lượng (tái dùng popup
+    // dragqty), stack 1 cái thì lấy luôn như cũ.
+    if (dragNeedsQtyChoice(takeSt.qty)) {
+      openLootQtyPopup('dogTake', -1, take, ITEMS[take]?.name ?? take, takeSt.qty, `📥 Lấy từ túi ${d.name}`, (e as MouseEvent).clientX, (e as MouseEvent).clientY);
+      return;
+    }
     const n = dogBagRemove3D(d.bag, take, 1);
     if (n <= 0) return;
     if (!addItem(take, n)) {
