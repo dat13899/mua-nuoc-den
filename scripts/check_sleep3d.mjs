@@ -12,6 +12,7 @@ import { tmpdir as __checkTmpdir } from 'node:os';
 import { join as __checkJoin } from 'node:path';
 import { pathToFileURL as __checkFileURL } from 'node:url';
 import { buildSync } from 'esbuild';
+import { buildSyncCached } from './check-bundle-cache.mjs';
 import { readFileSync } from 'node:fs';
 
 const out = __checkJoin(__checkTmpdir(), 'sleep3d-bundle.mjs');
@@ -24,7 +25,7 @@ buildSync({
 });
 const M = await import(__checkFileURL(out).href);
 const lootOut = __checkJoin(__checkTmpdir(), 'sleep3d-loot-bundle.mjs');
-buildSync({
+buildSyncCached({
   entryPoints: ['src/renderer3d/loot3d.ts'],
   bundle: true,
   format: 'esm',

@@ -16,14 +16,14 @@
 //    actually taken (pressing it on an empty container is not looting).
 // Fail-on-old: FAILS on the old generic table (no per-kind minimum,
 // pistol 20%, shotgun 10%). Run: node scripts/check_loot3d.mjs
-import { buildSync } from 'esbuild';
+import { buildSyncCached } from './check-bundle-cache.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { readFileSync } from 'node:fs';
 
 const out = join(tmpdir(), 'loot3d-bundle.mjs');
-buildSync({
+buildSyncCached({
   entryPoints: ['scripts/check-3d-loot-entry.ts'],
   bundle: true,
   format: 'esm',

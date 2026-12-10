@@ -8,7 +8,7 @@
 // logic túi chó (cap 4 kg, "Gửi" 1 cái mỗi lần), không đổi kho chó.
 // Fail-on-old: FAILS on master 75f444a (no #dog-search-player).
 // Run: node scripts/check_dogsearch3d.mjs
-import { buildSync } from 'esbuild';
+import { buildSyncCached } from './check-bundle-cache.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -27,7 +27,7 @@ const check = (name, cond, got = '') => {
 
 const out = join(tmpdir(), 'check-dogsearch3d-bundle.mjs');
 try {
-  buildSync({ entryPoints: ['scripts/check-invpolish3d-entry.ts'], bundle: true, format: 'esm', outfile: out, logLevel: 'silent' });
+  buildSyncCached({ entryPoints: ['scripts/check-invpolish3d-entry.ts'], bundle: true, format: 'esm', outfile: out, logLevel: 'silent' });
 } catch (e) {
   console.log(`FAIL: esbuild bundle failed: ${e.message}`);
   process.exit(1);

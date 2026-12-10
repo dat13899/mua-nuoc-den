@@ -26,7 +26,7 @@
 // loadZone, no saveGame after takes, autotest lootrespawn opens the
 // container directly instead of via the real [E] path after a load).
 // Run: node scripts/check_lootdupe3d.mjs
-import { buildSync } from 'esbuild';
+import { buildSyncCached } from './check-bundle-cache.mjs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
@@ -56,7 +56,7 @@ function mulberry32(seed) {
 
 // --- bundle the pure module ----------------------------------------------
 const out = join(tmpdir(), 'lootdupe3d-bundle.mjs');
-buildSync({
+buildSyncCached({
   entryPoints: ['scripts/check-3d-loot-entry.ts'],
   bundle: true,
   format: 'esm',

@@ -7,7 +7,7 @@
 // MAP-AGNOSTIC: mọi ngưỡng suy từ dữ liệu map lúc chạy.
 // Fail-on-old: FAILS on master 580b6ea (không có plan B1 nào).
 // Run: node scripts/check_b1city3d.mjs
-import { buildSync } from 'esbuild';
+import { buildSyncCached } from './check-bundle-cache.mjs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
@@ -22,7 +22,7 @@ const assert = (cond, msg) => { if (cond) ok(); else fail(msg); };
 
 const out = join(tmpdir(), 'check-b1-city-bundle.mjs');
 try {
-  buildSync({ entryPoints: ['scripts/check-b1-city-entry.ts'], bundle: true, format: 'esm', outfile: out, logLevel: 'silent' });
+  buildSyncCached({ entryPoints: ['scripts/check-b1-city-entry.ts'], bundle: true, format: 'esm', outfile: out, logLevel: 'silent' });
 } catch (e) {
   console.log(`FAIL: esbuild bundle failed: ${e.message}`);
   process.exit(1);

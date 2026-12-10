@@ -8,7 +8,7 @@
 // không đổi kho hàng.
 // Fail-on-old: FAILS on master 870c62d (no #trader-search-stock).
 // Run: node scripts/check_tradesearch3d.mjs
-import { buildSync } from 'esbuild';
+import { buildSyncCached } from './check-bundle-cache.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -27,7 +27,7 @@ const check = (name, cond, got = '') => {
 
 const out = join(tmpdir(), 'check-tradesearch3d-bundle.mjs');
 try {
-  buildSync({ entryPoints: ['scripts/check-invpolish3d-entry.ts'], bundle: true, format: 'esm', outfile: out, logLevel: 'silent' });
+  buildSyncCached({ entryPoints: ['scripts/check-invpolish3d-entry.ts'], bundle: true, format: 'esm', outfile: out, logLevel: 'silent' });
 } catch (e) {
   console.log(`FAIL: esbuild bundle failed: ${e.message}`);
   process.exit(1);

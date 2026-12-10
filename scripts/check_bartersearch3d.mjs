@@ -9,7 +9,7 @@
 // không đổi kho NPC.
 // Fail-on-old: FAILS on master c0f0d84 (no #barter-search-player).
 // Run: node scripts/check_bartersearch3d.mjs
-import { buildSync } from 'esbuild';
+import { buildSyncCached } from './check-bundle-cache.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -28,7 +28,7 @@ const check = (name, cond, got = '') => {
 
 const out = join(tmpdir(), 'check-bartersearch3d-bundle.mjs');
 try {
-  buildSync({ entryPoints: ['scripts/check-invpolish3d-entry.ts'], bundle: true, format: 'esm', outfile: out, logLevel: 'silent' });
+  buildSyncCached({ entryPoints: ['scripts/check-invpolish3d-entry.ts'], bundle: true, format: 'esm', outfile: out, logLevel: 'silent' });
 } catch (e) {
   console.log(`FAIL: esbuild bundle failed: ${e.message}`);
   process.exit(1);

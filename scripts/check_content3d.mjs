@@ -42,7 +42,7 @@
 // Fail-on-old: FAILS on master e111c0e (28 items / 5 occ / 6 traits /
 // 5 recipes, no loop2-content ids).
 // Run: node scripts/check_content3d.mjs
-import { buildSync } from 'esbuild';
+import { buildSyncCached } from './check-bundle-cache.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -200,7 +200,7 @@ check('handy: crafting XP x1.5', main3d.includes('craftXp(') && main3d.includes(
 let L = null;
 try {
   const out = join(tmpdir(), 'loot3d-content-bundle.mjs');
-  buildSync({
+  buildSyncCached({
     entryPoints: ['src/renderer3d/loot3d.ts'],
     bundle: true,
     format: 'esm',

@@ -6,7 +6,7 @@
 // bow/arrow/bone_knife/leather_* items, BUTCHER_TOOL_IDS_3D has no
 // bone_knife).
 // Run: node scripts/check_hidecraft3d.mjs
-import { buildSync } from 'esbuild';
+import { buildSyncCached } from './check-bundle-cache.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -30,7 +30,7 @@ const lootSrc = readFileSync('src/renderer3d/loot3d.ts', 'utf8');
 let H = null;
 try {
   const out = join(tmpdir(), 'hidecraft3d-bundle.mjs');
-  buildSync({
+  buildSyncCached({
     entryPoints: ['src/renderer3d/hidecraft3d.ts'],
     bundle: true,
     format: 'esm',

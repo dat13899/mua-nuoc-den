@@ -22,7 +22,7 @@
 // Fail-on-old: FAILS on master b9c6aed (no openContainerLoot /
 // containerLootStatus / rollContainerLootRefill in loot3d.ts).
 // Run: node scripts/check_lootrespawn3d.mjs
-import { buildSync } from 'esbuild';
+import { buildSyncCached } from './check-bundle-cache.mjs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
@@ -52,7 +52,7 @@ function mulberry32(seed) {
 
 // --- bundle the pure module (fail-on-old: no respawn API on b9c6aed) ---
 const out = join(tmpdir(), 'lootrespawn3d-bundle.mjs');
-buildSync({
+buildSyncCached({
   entryPoints: ['scripts/check-3d-loot-entry.ts'],
   bundle: true,
   format: 'esm',

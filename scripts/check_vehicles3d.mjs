@@ -10,11 +10,11 @@
 import { tmpdir as __checkTmpdir } from 'node:os';
 import { join as __checkJoin } from 'node:path';
 import { pathToFileURL as __checkFileURL } from 'node:url';
-import { buildSync } from 'esbuild';
+import { buildSyncCached } from './check-bundle-cache.mjs';
 import { readFileSync } from 'node:fs';
 
 const out = __checkJoin(__checkTmpdir(), 'vehicles3d-bundle.mjs');
-buildSync({
+buildSyncCached({
   entryPoints: ['src/renderer3d/vehicles3d.ts'],
   bundle: true,
   format: 'esm',

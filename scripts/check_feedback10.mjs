@@ -35,6 +35,7 @@
 //    --html <path> để check một bản main3d/index.html khác, vd
 //    bản pre-fix cho fail-on-old run)
 import { buildSync } from 'esbuild';
+import { buildSyncCached } from './check-bundle-cache.mjs';
 import { readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -81,7 +82,7 @@ const {
 let H = null;
 try {
   const outH = join(tmpdir(), 'feedback10-hidecraft-bundle.mjs');
-  buildSync({
+  buildSyncCached({
     entryPoints: ['src/renderer3d/hidecraft3d.ts'],
     bundle: true,
     format: 'esm',
