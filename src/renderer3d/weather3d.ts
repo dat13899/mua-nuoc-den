@@ -25,6 +25,20 @@ export interface FirePool3D {
   light: THREE.PointLight;
 }
 
+/** Đợt 21 nightrain — hạt mưa đọc được cả trong ảnh tĩnh: hộp mưa
+ *  dày gấp đôi (0.04 -> 0.09m, ~2-3px ở góc phố), cao hơn (1.3 ->
+ *  1.9m), nhiều hạt hơn (750 -> 1200) gom hẹp quanh camera (±47.5
+ *  -> ±35m), đục hơn (0.48 -> 0.62, bão 0.75 -> 0.85). Probe đo
+ *  thật: mưa cũ 81 hạt lọt khung, vệt cao TB 29px nhưng rộng chỉ
+ *  ~1.5px + mờ 0.48 nên ảnh tĩnh không thấy mưa. */
+export const RAIN_COUNT_3D = 1200;
+export const RAIN_DROP_W_3D = 0.09;
+export const RAIN_DROP_H_3D = 1.9;
+export const RAIN_SPREAD_3D = 35;
+export const RAIN_OPACITY_3D = 0.62;
+export const RAIN_OPACITY_STORM_3D = 0.85;
+export const RAIN_COLOR_3D = 0xd6e9ff;
+
 export interface PlacedWall3D {
   x: number;
   z: number;
@@ -54,7 +68,7 @@ export interface ZonePortal3D {
 export class WorldEffects3D {
   private rainMesh: THREE.InstancedMesh;
   private rainData: { ox: number; oy: number; oz: number; sp: number }[] = [];
-  private readonly RAIN_COUNT = 750;
+  private readonly RAIN_COUNT = RAIN_COUNT_3D;
   public raining = false;
 
   public fires: FirePool3D[] = [];
@@ -72,10 +86,20 @@ export class WorldEffects3D {
 
   constructor(private readonly scene: THREE.Scene) {
     this.scene.add(this.fxGroup);
-    const rainGeo = new THREE.BoxGeometry(0.04, 1.3, 0.04);
-    const rainMat = new THREE.MeshBasicMaterial({ color: 0xcce4ff, transparent: true, opacity: 0.48 });
+    const rainGeo = new THREE.BoxGeometry(RAIN_DROP_W_3D, RAIN_DROP_H_3D, RAIN_DROP_W_3D);
+    const rainMat = new THREE.MeshBasicMaterial({ color: RAIN_COLOR_3D, transparent: true, opacity: RAIN_OPACITY_3D });
     this.rainMesh = new THREE.InstancedMesh(rainGeo, rainMat, this.RAIN_COUNT);
     this.rainMesh.visible = false;
+    // Đợt 21 nightrain — KHÔNG cull mesh mưa: đám mây mưa bám
+    // camera (tâm = vị trí người chơi, cập nhật mỗi frame) nên
+    // frustum culling vô nghĩa với nó. Ngược lại, boundingSphere
+    // của InstancedMesh chỉ tính 1 lần rồi cache — lần đầu mesh
+    // hiện mà ma trận instance còn là 0 (trước update() đầu tiên)
+    // thì sphere = sphere của geometry (r≈2m tại gốc tọa độ);
+    // sphere 2m đó ra khỏi khung nhìn là cả 1200 hạt bị cull hết
+    // (probe đo thật: renderer.info calls/tris BẬT mưa = TẮT mưa,
+    // ảnh chụp 0 vệt mưa dù ma trận hạt đúng + 216 hạt lọt khung).
+    this.rainMesh.frustumCulled = false;
     this.scene.add(this.rainMesh);
     // loop7-siege: chớp sét — đèn trắng mạnh, tắt dần trong 0,5s.
     this.flashLight = new THREE.PointLight(0xdfeaff, 0, 120);
@@ -84,9 +108,9 @@ export class WorldEffects3D {
 
     for (let i = 0; i < this.RAIN_COUNT; i++) {
       this.rainData.push({
-        ox: (Math.random() - 0.5) * 95,
+        ox: (Math.random() - 0.5) * RAIN_SPREAD_3D * 2,
         oy: Math.random() * 38,
-        oz: (Math.random() - 0.5) * 95,
+        oz: (Math.random() - 0.5) * RAIN_SPREAD_3D * 2,
         sp: 26 + Math.random() * 12,
       });
     }
@@ -101,7 +125,7 @@ export class WorldEffects3D {
    *  hạt mưa đục hơn). Chỉ có ý nghĩa khi đang mưa. */
   setStorm(on: boolean): void {
     this.stormMode = on;
-    (this.rainMesh.material as THREE.MeshBasicMaterial).opacity = on ? 0.75 : 0.48;
+    (this.rainMesh.material as THREE.MeshBasicMaterial).opacity = on ? RAIN_OPACITY_STORM_3D : RAIN_OPACITY_3D;
   }
 
   get isStorm(): boolean {

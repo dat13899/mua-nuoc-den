@@ -12693,7 +12693,9 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
     : undefined);
   // loop12-lights: quận mới build lại mesh vũng — áp lại độ ướt hiện
   // tại (mưa là thời tiết chung, không reset khi đổi quận).
+  // Đợt 21 nightrain: áp lại cả tối màu đường ướt.
   cityResult.setPuddleWetness(puddleWet);
+  cityResult.setRainFactor(puddleWet);
   buildSpatialGrid(map);
   scene.add(cityResult.group);
 
@@ -14339,11 +14341,13 @@ function animate(): void {
     // loop12-lights: vũng nước đầy dần khi mưa (90 phút game), khô
     // dần sau khi tạnh (6 giờ game) — theo PHÚT GAME, đóng băng time
     // thì không đổi. Chỉ gọi setPuddleWetness khi độ ướt thật sự đổi.
+    // Đợt 21 nightrain: cùng độ ướt đó tối màu đường qua setRainFactor.
     if (!debugFlags.freezeTime) {
       const w = updatePuddleWetness(puddleWet, fxMgr.raining, clockDt);
       if (w !== puddleWet) {
         puddleWet = w;
         if (cityResult) cityResult.setPuddleWetness(w);
+        if (cityResult) cityResult.setRainFactor(w);
       }
     }
     // loop7-seasonal: đèn lồng Tết theo ngày/quận hiện tại (key-guard

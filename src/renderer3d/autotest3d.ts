@@ -207,6 +207,7 @@ export const AUTOTEST_NAMES = [
   'warmhanoi',
   'shopsigns',
   'herostand',
+  'nightrain',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -10435,6 +10436,124 @@ export class Autotest3D {
     return atOk(`cửa sáng ${plan.litWindows.length}/${plan.windows.length} (${(frac * 100).toFixed(0)}%, ${withLit.size} nhà, ấm ${(warmShare * 100).toFixed(0)}%), ô sáng + quầng 12 đỉnh/cửa gộp chung lit mesh, đêm sáng/ngày tắt, cắt điện tắt trừ máy phát, drawCalls ${this.h.cityResult.stats.drawCallsEst}`);
   }
 
+  /** Đợt 21 Hướng 3 — "Đêm + mưa đọc được": đêm có vũng sáng đèn +
+   *  cửa sáng lọt khung phố; mưa có hạt dày lọt khung + đường tối
+   *  màu theo độ ướt (đi qua đúng đường thật: mưa 90' game -> đầy).
+   *  Chiếu vị trí đèn/cửa/hạt lên màn hình bằng đúng công thức camera
+   *  của main3d (dist 42/phi 0.66, 4 hướng nhìn) — không đếm chay
+   *  theo plan. Chạy cuối AUTOTEST_NAMES nên state dơ không ảnh
+   *  hưởng test khác. */
+  async autotestNightrain(): Promise<AutotestOutcome> {
+    const map = this.sim.currentMap;
+    if (!map) return atFail('không có map đang load');
+    if (!this.h.cityResult) return atFail('không có cityResult (chưa buildCity3D)');
+    // 1) Plan: đủ đèn/vũng, đèn gần spawn (phân bố đều, không dồn JSON).
+    const street = planStreetDetails(map);
+    const lamps = street.props.filter((p) => p.kind === 'lamp');
+    if (lamps.length < 100) return atFail(`chỉ có ${lamps.length} cột đèn (< 100)`);
+    const puddles = planPuddles(map);
+    if (puddles.length < 8) return atFail(`chỉ có ${puddles.length} vũng nước (< 8)`);
+    const px = this.sim.player.x, pz = this.sim.player.z;
+    const nearestLamp = Math.min(...lamps.map((p) => Math.hypot(p.x + p.ux * 1.3 - px, p.z + p.uz * 1.3 - pz)));
+    if (nearestLamp > 200) return atFail(`đèn gần spawn nhất ${nearestLamp.toFixed(0)}m (> 200m — phân bố dồn)`);
+    // 2) Đêm: lit mesh sáng + đếm vũng đèn/cửa sáng lọt khung 4 hướng.
+    const theta0 = this.h.cam.theta;
+    this.h.cam.dist = 42;
+    this.h.cam.phi = 0.66;
+    this.h.cam.targetX = px;
+    this.h.cam.targetZ = pz;
+    await this.autotestFrames(3);
+    const W = window.innerWidth, H = window.innerHeight;
+    const cam = new THREE.PerspectiveCamera(46, W / H, 3.0, 1600);
+    const setCam = () => {
+      const d = this.h.cam.dist, ph = this.h.cam.phi, th = this.h.cam.theta;
+      cam.position.set(
+        this.h.cam.targetX + d * Math.sin(ph) * Math.sin(th),
+        Math.max(5, d * Math.cos(ph)),
+        this.h.cam.targetZ + d * Math.sin(ph) * Math.cos(th),
+      );
+      cam.lookAt(this.h.cam.targetX, 1.5, this.h.cam.targetZ);
+      cam.updateMatrixWorld(true);
+      cam.updateProjectionMatrix();
+    };
+    const v = new THREE.Vector3();
+    const inFrame = (x: number, y: number, z: number): boolean => {
+      v.set(x, y, z).project(cam);
+      return v.z <= 1 && v.z >= -1 && Math.abs(v.x) <= 1 && Math.abs(v.y) <= 1;
+    };
+    this.h.applySkyLighting('night');
+    await this.autotestFrames(3);
+    let litMesh: THREE.Mesh | null = null;
+    this.h.cityResult.group.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (mesh.isMesh && mesh.material && (mesh.material as THREE.MeshBasicMaterial).isMeshBasicMaterial && (mesh.material as THREE.MeshBasicMaterial).transparent) litMesh = mesh;
+    });
+    if (!litMesh) return atFail('không tìm thấy lit mesh trong scene');
+    const lm: THREE.Mesh = litMesh;
+    if (!lm.visible || (lm.material as THREE.MeshBasicMaterial).opacity < 0.9) {
+      return atFail(`ban đêm mà lit mesh không sáng (visible=${lm.visible}, opacity=${(lm.material as THREE.MeshBasicMaterial).opacity})`);
+    }
+    const city = planCityDetails(map);
+    let poolsIn = 0, winsIn = 0;
+    for (let ti = 0; ti < 4; ti++) {
+      this.h.cam.theta = theta0 + (ti * Math.PI) / 2;
+      await this.autotestFrames(2);
+      setCam();
+      for (const p of lamps) {
+        const hx = p.x + p.ux * 1.3, hz = p.z + p.uz * 1.3;
+        if (Math.hypot(hx - px, hz - pz) > 120) continue;
+        if (inFrame(hx, 0.17, hz)) poolsIn++;
+      }
+      for (const w of city.litWindows) {
+        if (Math.hypot(w.x - px, w.z - pz) > 120) continue;
+        const toCamX = cam.position.x - w.x, toCamZ = cam.position.z - w.z;
+        const tl = Math.hypot(toCamX, toCamZ) || 1;
+        if ((w.nx * toCamX + w.nz * toCamZ) / tl < 0.15) continue;
+        if (inFrame(w.x, w.y, w.z)) winsIn++;
+      }
+    }
+    if (poolsIn < 2) return atFail(`chỉ ${poolsIn} vũng đèn lọt khung đêm 4 hướng (cần >= 2)`);
+    if (winsIn < 4) return atFail(`chỉ ${winsIn} cửa sáng lọt khung đêm 4 hướng (cần >= 4)`);
+    // 3) Mưa (đường thật): mưa 90' game -> vũng đầy + đường tối + hạt lọt khung.
+    this.h.cam.theta = theta0;
+    await this.autotestFrames(2);
+    setCam();
+    this.h.applySkyLighting('day');
+    this.h.fxMgr.setRaining(true);
+    this.h.debug.advanceClockNatural(90);
+    await this.autotestFrames(2);
+    if (this.h.cityResult.getPuddleWetness() !== 1) return atFail(`mưa 90' mà vũng chỉ ${this.h.cityResult.getPuddleWetness()} (mong đợi 1)`);
+    let roadMat: THREE.MeshLambertMaterial | null = null;
+    this.h.cityResult.group.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (mesh.isMesh && mesh.name === 'b2-road') roadMat = mesh.material as THREE.MeshLambertMaterial;
+    });
+    if (!roadMat) return atFail('không tìm thấy mesh đường (b2-road) trong scene');
+    const rm: THREE.MeshLambertMaterial = roadMat;
+    if (rm.color.r >= 0.65) return atFail(`mưa 90' mà nhựa đường không tối (color.r=${rm.color.r.toFixed(2)}, mong đợi < 0.65)`);
+    const rainMesh = (this.h.fxMgr as unknown as { rainMesh?: THREE.InstancedMesh }).rainMesh;
+    if (!rainMesh || !rainMesh.visible) return atFail('mưa mà rainMesh không hiện');
+    // Đợt 21: mesh mưa phải tắt frustum culling — sphere cache từ
+    // ma trận 0 (r≈2m tại gốc) làm cả mesh bị cull, mưa "có" mà
+    // không vẽ (probe đo thật: calls/tris BẬT = TẮT). Đếm hạt theo
+    // ma trận không đủ; pin thuộc tính này để lỗi không tái diễn.
+    if (rainMesh.frustumCulled) return atFail('rainMesh còn frustumCulled=true (mưa bị cull, không vẽ)');
+    const pos = rainMesh.instanceMatrix.array as Float32Array;
+    let dropIn = 0;
+    for (let i = 0; i < rainMesh.count; i++) {
+      if (inFrame(pos[i * 16 + 12], pos[i * 16 + 13], pos[i * 16 + 14])) dropIn++;
+    }
+    if (dropIn < 50) return atFail(`chỉ ${dropIn} hạt mưa lọt khung (cần >= 50)`);
+    // 4) Ngân sách draw call: nightrain không được thêm draw call nào.
+    if (this.h.cityResult.stats.drawCallsEst > 23) return atFail(`drawCallsEst ${this.h.cityResult.stats.drawCallsEst} > 23`);
+    // Khôi phục: hết mưa + ánh sáng theo giờ hiện tại.
+    this.h.fxMgr.setRaining(false);
+    this.h.cityResult.setPuddleWetness(0);
+    this.h.cityResult.setRainFactor(0);
+    this.h.applySkyLighting(this.h.debug.debugModeForHour(Math.floor(this.h.state.gameMinutes / 60)));
+    return atOk(`đèn ${lamps.length} cột (vũng r=3.2m, lọt khung đêm 4 hướng: ${poolsIn} vũng + ${winsIn} cửa sáng), mưa 90' đầy vũng + nhựa tối ${rm.color.r.toFixed(2)} + ${dropIn} hạt lọt khung, drawCalls ${this.h.cityResult.stats.drawCallsEst}`);
+  }
+
   // --- Runner -----------------------------------------------------------------
 
   /** PILLAR A4: nhà nhiều tầng — [E] cầu thang lên tầng (y = tầng ×
@@ -12045,6 +12164,7 @@ export class Autotest3D {
     warmhanoi: () => this.autotestWarmhanoi(),
     shopsigns: () => this.autotestShopsigns(),
     herostand: () => this.autotestHerostand(),
+    nightrain: () => this.autotestNightrain(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);

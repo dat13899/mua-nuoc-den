@@ -89,6 +89,10 @@ export interface City3DBuildResult {
   getPuddleWetness: () => number;
   /** Đợt 21 shopsigns — biển chữ + props mặt phố của quận đang build. */
   shopFront: { signs: number; textQuads: number; motorbikes: number; stalls: number; pots: number; bins: number };
+  /** Đợt 21 nightrain — tối màu đường/nền/bó vỉa theo độ ướt
+   *  (0 = khô, 1 = ướt sũng): nhân màu material, không thêm mesh.
+   *  Gọi cùng setPuddleWetness từ main3d (chung 1 độ ướt). */
+  setRainFactor: (f: number) => void;
   /** Biển tên đường Hà Nội (loop8-streetsigns): cột ở nút giao 2 đường có tên. */
   streetSigns: StreetSign[];
   /** Giải phóng CanvasTexture của biển (gọi khi loadZone dỡ group cũ). */
@@ -379,6 +383,12 @@ export const CITY_WIN_FRAME = 0.24;
  *  đọc được từ xa mà không thành "phố Giáng sinh" (pin [0.15, 0.40]
  *  ở check_3d_city). */
 export const CITY_LIT_FRAC = 0.35;
+/** Đợt 21 nightrain — tầng trệt sáng nhiều hơn tầng trên: cửa tầng
+ *  trệt (y=1.9m) là tầng duy nhất đọc được rõ từ góc phố (camera
+ *  nhìn dọc đường, tường 2 bên quay lưng); tầng trên giữ thấp hơn
+ *  để tỉ lệ chung vẫn trong [0.30, 0.40] (pin check_nightwindows). */
+export const CITY_LIT_FRAC_GROUND = 0.43;
+export const CITY_LIT_FRAC_UPPER = 0.23;
 /** Static door recess (m) — dark opening the hinged panel covers when closed. */
 export const CITY_DOOR_W = 1.7;
 export const CITY_DOOR_H = 2.5;
@@ -419,8 +429,24 @@ export const LIT_COLORS_3D: [number, number, number][] = [
  *  0 draw call mới): mỗi cột đèn = 1 nón sáng + 1 vệt sáng mặt đường
  *  + 1 quầng ở đầu đèn. */
 export const LAMP_GLOW_HEAD_Y = 4.85;
-/** Bán kính vệt sáng dưới chân cột đèn (m) — cũng là bán kính đáy nón sáng. */
-export const LAMP_POOL_RADIUS = 2.2;
+/** Bán kính vệt sáng dưới chân cột đèn (m) — cũng là bán kính đáy nón sáng.
+ *  Đợt 21 nightrain: 2.2 -> 3.2m để vũng sáng đọc được ở góc phố
+ *  (probe: vũng r=2.2m ở 30m chỉ ~30px, chìm giữa đường tối). */
+export const LAMP_POOL_RADIUS = 3.2;
+/** Tối đa cột đèn mỗi quận. Đợt 21 nightrain: 80 -> 1200 — 80 cột
+ *  trải trên 115-179km đường/quận thì điểm phố điển hình cách đèn
+ *  gần nhất ~95m (p50), ngoài khung nhìn góc phố (~37m đường nhìn
+ *  thấy ở dist 42/phi 0.66) nên đêm vẫn không thấy vũng sáng; probe
+ *  đo thật: 160 cột đèn gần spawn còn 40m, 320 cột vẫn 40m (vũng
+ *  ngoài khung cả 4 hướng nhìn — stride toàn cục thưa ~265m dọc
+ *  đường). 1200 cột ~= giữ mỗi ứng viên thứ 2 (ứng viên mỗi 35m
+ *  dọc đường) -> đèn cách nhau ~70m dọc đường, điểm phố điển
+ *  hình cách đèn gần nhất ~20-30m, vũng sáng (r=3.2m) lọt khung
+ *  thường xuyên. Chi phí: +1200 cột × 6 tris vào mesh streetprops
+ *  batched + 1200 × 42 đỉnh vào lit mesh, +0 draw call (trần 2
+ *  call/quận còn nguyên). Đèn mỗi 70m dọc đường là mật độ thật
+ *  của phố Hà Nội có đèn. */
+export const LAMP_MAX_PER_ZONE = 1200;
 /** y vệt sáng mặt đường (trên vạch tim đường cao nhất 0.165, dưới
  *  không đáng kể so với tầm nhìn camera — không z-fight). */
 export const LAMP_POOL_Y = 0.17;
@@ -430,9 +456,10 @@ export const LAMP_GLOW_BASE_Y = 0.15;
  *  opacity của lit mesh theo đêm/ngày). */
 export const LAMP_GLOW_TOP: [number, number, number] = [1.0, 0.88, 0.60];
 export const LAMP_GLOW_BASE: [number, number, number] = [0.45, 0.35, 0.18];
-/** Màu vệt sáng: tâm ấm sáng -> vành mờ. */
-export const LAMP_POOL_CENTER: [number, number, number] = [1.0, 0.85, 0.55];
-export const LAMP_POOL_EDGE: [number, number, number] = [0.5, 0.38, 0.20];
+/** Màu vệt sáng: tâm ấm sáng -> vành mờ. Đợt 21 nightrain: tâm
+ *  sáng hơn chút (0.85 -> 0.88) để vũng tách khỏi đường đêm. */
+export const LAMP_POOL_CENTER: [number, number, number] = [1.0, 0.88, 0.58];
+export const LAMP_POOL_EDGE: [number, number, number] = [0.52, 0.40, 0.21];
 /** Số đỉnh lit mesh mỗi cột đèn: nón 4 tam giác (12) + vệt quạt 8
  *  tam giác (24) + quầng đầu đèn 1 quad (6) = 42. */
 export const LAMP_GLOW_VERTS = 42;
@@ -708,7 +735,10 @@ export function planCityDetails(map: GameMap, power?: CityPowerOpts): CityDetail
           const s = -((nWin - 1) * spacing) / 2 + k * spacing;
           // Lưới điện: nhà mất điện thì cửa sổ không sáng (trừ nhà
           // được máy phát cấp điện — xem power3d.poweredBuildingIds).
-          const lit = hash01(bIdx * 7 + e * 13 + f * 29 + k * 3 + 1) < CITY_LIT_FRAC
+          // Đợt 21 nightrain: tầng trệt sáng nhiều hơn (CITY_LIT_FRAC_GROUND)
+          // vì chỉ tầng trệt đọc được từ góc phố.
+          const litFrac = f === 0 ? CITY_LIT_FRAC_GROUND : CITY_LIT_FRAC_UPPER;
+          const lit = hash01(bIdx * 7 + e * 13 + f * 29 + k * 3 + 1) < litFrac
             && (!power?.powerOut || power.poweredBuildings?.has(bIdx) === true);
           bWins.push({
             bIdx,
@@ -1387,13 +1417,17 @@ export function planStreetDetails(map: GameMap): StreetDetails {
   const props: StreetProp[] = [];
   const onLand = (x: number, z: number): boolean => !insideAnyWater(map, x, z) && !bGrid.insideAny(x, z);
   // Cột đèn: dọc đường lớn/thường, mỗi ~35m, xen kẽ 2 phía, lệch mép đường 0.7m.
-  let lampCount = 0;
+  // Đợt 21 nightrain — phân bố ĐỀU khắp quận: gom HẾT ứng viên rồi lấy
+  // đều LAMP_MAX_PER_ZONE theo stride. Bản cũ dừng ngay khi đủ 80 nên
+  // đèn dồn theo thứ tự JSON của roads — probe đo thật: spawn Hoàng
+  // Cầu cách cột đèn gần nhất 449m (cả khu spawn không có đèn nào).
+  const lampCandidates: StreetProp[] = [];
   for (const r of map.roads ?? []) {
-    if (lampCount >= 80 || isPath(r.type)) continue;
+    if (isPath(r.type)) continue;
     const halfW = Math.max(0.9, r.w * 0.5);
     let acc = 17; // lệch pha để đèn không trùng ngã rẽ
     let side = 1;
-    for (let i = 0; i < r.pts.length - 1 && lampCount < 80; i++) {
+    for (let i = 0; i < r.pts.length - 1; i++) {
       const [ax, az] = r.pts[i];
       const [bx, bz] = r.pts[i + 1];
       const dx = bx - ax, dz = bz - az;
@@ -1402,7 +1436,7 @@ export function planStreetDetails(map: GameMap): StreetDetails {
       const ux = dx / len, uz = dz / len;
       const nx = -uz, nz = ux;
       acc += len;
-      while (acc >= 35 && lampCount < 80) {
+      while (acc >= 35) {
         acc -= 35;
         const t = Math.min(1, Math.max(0, (len - acc) / len));
         const px = ax + dx * t + nx * side * (halfW + 0.7);
@@ -1410,9 +1444,14 @@ export function planStreetDetails(map: GameMap): StreetDetails {
         side = -side as 1 | -1;
         if (!onLand(px, pz)) continue;
         if (nearJunction(px, pz, 5)) continue;
-        props.push({ kind: 'lamp', x: px, z: pz, ux: -nx * side, uz: -nz * side, w: r.w });
-        lampCount++;
+        lampCandidates.push({ kind: 'lamp', x: px, z: pz, ux: -nx * side, uz: -nz * side, w: r.w });
       }
+    }
+  }
+  {
+    const keep = Math.min(LAMP_MAX_PER_ZONE, lampCandidates.length);
+    for (let k = 0; k < keep; k++) {
+      props.push(lampCandidates[Math.floor((k * lampCandidates.length) / keep)]);
     }
   }
   // Ghế đá + thùng rác: dọc mép hồ lớn (cách mép 4.5m về phía bờ), mỗi
@@ -1756,18 +1795,22 @@ export function planPuddles(map: GameMap): CityPuddle[] {
   const bGrid = new BuildingGrid(map);
   const junctions = findJunctions(map);
   const isPath = (t: string): boolean => t === 'footway' || t === 'path' || t === 'steps' || t === 'cycleway';
-  const puddles: CityPuddle[] = [];
+  // Đợt 21 nightrain — phân bố ĐỀU khắp quận: gom HẾT ứng viên rồi lấy
+  // đều PUDDLE_MAX_PER_ZONE theo stride. Bản cũ dừng ngay khi đủ 24
+  // nên vũng dồn theo thứ tự JSON của roads — probe đo thật: spawn
+  // Hoàng Cầu cách vũng gần nhất 542m (cả khu spawn không có vũng).
+  const candidates: CityPuddle[] = [];
   const nearJunction = (x: number, z: number, d: number): boolean => {
     for (const j of junctions) if (Math.hypot(j.x - x, j.z - z) < d) return true;
     return false;
   };
-  outer: for (let ri = 0; ri < (map.roads ?? []).length; ri++) {
+  for (let ri = 0; ri < (map.roads ?? []).length; ri++) {
     const r = map.roads[ri];
     if (isPath(r.type)) continue;
     const halfW = Math.max(0.9, r.w * 0.5);
     const yRoad = roadSurfaceY(r.type) + 0.06;
     let acc = 55; // lệch pha để vũng không trùng ngã rẽ / cột đèn
-    for (let i = 0; i < r.pts.length - 1 && puddles.length < PUDDLE_MAX_PER_ZONE; i++) {
+    for (let i = 0; i < r.pts.length - 1; i++) {
       const [ax, az] = r.pts[i];
       const [bx, bz] = r.pts[i + 1];
       const dx = bx - ax, dz = bz - az;
@@ -1776,7 +1819,7 @@ export function planPuddles(map: GameMap): CityPuddle[] {
       const ux = dx / len, uz = dz / len;
       const nx = -uz, nz = ux;
       acc += len;
-      while (acc >= PUDDLE_STEP_M && puddles.length < PUDDLE_MAX_PER_ZONE) {
+      while (acc >= PUDDLE_STEP_M) {
         acc -= PUDDLE_STEP_M;
         const t = Math.min(1, Math.max(0, (len - acc) / len));
         const h1 = hash01(ri * 131 + i * 17 + Math.floor(t * 100) + 1);
@@ -1791,11 +1834,11 @@ export function planPuddles(map: GameMap): CityPuddle[] {
         if (bGrid.insideAny(px, pz)) continue;
         if (nearJunction(px, pz, 5)) continue;
         let tooNear = false;
-        for (const p of puddles) {
+        for (const p of candidates) {
           if (Math.hypot(p.x - px, p.z - pz) < PUDDLE_MIN_SPACING) { tooNear = true; break; }
         }
         if (tooNear) continue;
-        puddles.push({
+        candidates.push({
           x: px, z: pz,
           y: onRoad ? yRoad : 0.05,
           rx: 0.9 + h3 * 1.5,
@@ -1805,7 +1848,11 @@ export function planPuddles(map: GameMap): CityPuddle[] {
         });
       }
     }
-    if (puddles.length >= PUDDLE_MAX_PER_ZONE) break outer;
+  }
+  const puddles: CityPuddle[] = [];
+  const keep = Math.min(PUDDLE_MAX_PER_ZONE, candidates.length);
+  for (let k = 0; k < keep; k++) {
+    puddles.push(candidates[Math.floor((k * candidates.length) / keep)]);
   }
   return puddles;
 }
@@ -2211,35 +2258,41 @@ export function buildCity3D(map: GameMap, power?: CityPowerOpts): City3DBuildRes
       addLineQuad(dashBuilder, ox - px * halfSpan, oz - pz * halfSpan, ox + px * halfSpan, oz + pz * halfSpan, 0.275, cw.roadY + 0.05, 0.98, 0.98, 0.96);
     }
   }
+  // Đợt 21 nightrain: giữ ref material đường/bó vỉa/nền để
+  // setRainFactor tối màu khi ướt (cùng mesh cũ, 0 draw call mới).
+  let casingMat: THREE.MeshLambertMaterial | null = null;
   if (casingBuilder.pos.length > 0) {
+    casingMat = new THREE.MeshLambertMaterial({
+      vertexColors: true,
+      side: THREE.DoubleSide,
+      polygonOffset: true,
+      polygonOffsetFactor: 2,
+      polygonOffsetUnits: 2,
+    });
     const casingMesh = new THREE.Mesh(
       casingBuilder.toGeometry(),
-      new THREE.MeshLambertMaterial({
-        vertexColors: true,
-        side: THREE.DoubleSide,
-        polygonOffset: true,
-        polygonOffsetFactor: 2,
-        polygonOffsetUnits: 2,
-      }),
+      casingMat,
     );
     casingMesh.name = 'b2-curb';
     casingMesh.receiveShadow = true;
     group.add(casingMesh);
   }
+  let roadMat: THREE.MeshLambertMaterial | null = null;
   if (roadBuilder.pos.length > 0) {
     // B2 — nhựa đường sần procedural (map gần trắng nên nhân với vertex
     // color xám giữ đúng màu đường cũ; UV theo mét, 1 repeat = 4m).
     const aTex = makeAsphaltTexture();
+    roadMat = new THREE.MeshLambertMaterial({
+      vertexColors: true,
+      map: aTex ?? null,
+      side: THREE.DoubleSide,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    });
     const roadMesh = new THREE.Mesh(
       roadBuilder.toGeometry(),
-      new THREE.MeshLambertMaterial({
-        vertexColors: true,
-        map: aTex ?? null,
-        side: THREE.DoubleSide,
-        polygonOffset: true,
-        polygonOffsetFactor: -1,
-        polygonOffsetUnits: -1,
-      }),
+      roadMat,
     );
     roadMesh.name = 'b2-road';
     roadMesh.receiveShadow = true;
@@ -2431,6 +2484,23 @@ export function buildCity3D(map: GameMap, power?: CityPowerOpts): City3DBuildRes
       }
       attr.needsUpdate = true;
     }
+  };
+
+  /** Đợt 21 nightrain — đường ướt tối màu khi mưa: nhân màu material
+   *  đường/nền/bó vỉa theo độ ướt (0 = khô, 1 = ướt sũng). Nhựa ướt
+   *  tối ~45%, nền/vỉa tối ~28% — đủ đọc là "đường ướt" mà không
+   *  thành đen. Không thêm mesh, không thêm draw call; main3d gọi
+   *  cùng setPuddleWetness (chung 1 độ ướt mặt đường). */
+  const groundBaseCol = groundMat.color.clone();
+  const roadBaseCol = roadMat ? roadMat.color.clone() : null;
+  const casingBaseCol = casingMat ? casingMat.color.clone() : null;
+  const setRainFactor = (f: number): void => {
+    const v = Math.max(0, Math.min(1, f));
+    const roadK = 1 - 0.45 * v;
+    const groundK = 1 - 0.28 * v;
+    groundMat.color.copy(groundBaseCol).multiplyScalar(groundK);
+    if (roadMat && roadBaseCol) roadMat.color.copy(roadBaseCol).multiplyScalar(roadK);
+    if (casingMat && casingBaseCol) casingMat.color.copy(casingBaseCol).multiplyScalar(groundK);
   };
 
   // 5) Batched 3D Buildings (1 single GPU mesh for ALL 3,000–11,000 buildings!)
@@ -2981,7 +3051,10 @@ export function buildCity3D(map: GameMap, power?: CityPowerOpts): City3DBuildRes
     const trunkGeo = new THREE.CylinderGeometry(0.22, 0.34, 2.6, 5);
     const trunkMat = new THREE.MeshLambertMaterial({ color: 0x6b513c });
     const canopyGeo = new THREE.DodecahedronGeometry(2.1, 0);
-    const canopyMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+    // Đợt 21 nightrain: emissive xanh lá rất nhạt để tán cây ban đêm
+    // không thành blob đen đặc (đêm: nắng 0.55 + hemi 0.46 làm tán
+    // Lambert gần như đen). Ban ngày thêm ~5% sáng, không đáng kể.
+    const canopyMat = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x0e1c0b });
     const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, treeSpots.length);
     const canopies = new THREE.InstancedMesh(canopyGeo, canopyMat, treeSpots.length);
     canopies.castShadow = true;
@@ -3306,6 +3379,7 @@ export function buildCity3D(map: GameMap, power?: CityPowerOpts): City3DBuildRes
     puddles,
     setPuddleWetness,
     getPuddleWetness: () => puddleWet,
+    setRainFactor,
     streetSigns: streetSignsBuilt.signs,
     disposeStreetSigns: streetSignsBuilt.dispose,
     shopFront: {

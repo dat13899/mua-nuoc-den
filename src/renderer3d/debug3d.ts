@@ -228,11 +228,16 @@ export class Debug3D {
     if (this.h.advanceMedical(this.h.nowAbsMin() - startAbs)) { this.h.triggerGameOver('☣️ Chết vì nhiễm Knox'); return; }
     // loop12-lights: tua giờ cũng làm vũng đầy/khô theo đúng số phút
     // đã tua (mưa lấy trạng thái hiện tại — mưa đổi theo ngày ở mốc 06:00).
+    // Đợt 21 nightrain: tua giờ phải tối màu đường theo cùng độ ướt
+    // (setRainFactor) — trước đây chỉ setPuddleWetness nên vũng đầy
+    // mà nhựa vẫn màu khô cho tới khi tick tiếp theo đổi độ ướt (mà
+    // độ ướt đã bằng nhau nên tick không bao giờ gọi lại).
     {
       const w = updatePuddleWetness(this.h.puddleWet, this.h.fxMgr.raining, this.h.nowAbsMin() - startAbs);
       if (w !== this.h.puddleWet) {
         this.h.puddleWet = w;
         if (this.h.cityResult) this.h.cityResult.setPuddleWetness(w);
+        if (this.h.cityResult) this.h.cityResult.setRainFactor(w);
       }
     }
     this.h.applySkyLighting(this.debugModeForHour(Math.floor(this.h.state.gameMinutes / 60)));

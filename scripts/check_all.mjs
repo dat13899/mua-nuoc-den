@@ -203,6 +203,7 @@ const CHECKS = [
   'check_calories3d.mjs',
   'check_playerrig3d.mjs',
   'check_nightwindows3d.mjs',
+  'check_nightrain3d.mjs',
   'check_jamsignal3d.mjs',
 ];
 
