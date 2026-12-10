@@ -219,7 +219,7 @@ check('effMaxWeightKg: mặc định strength 1 giữ hành vi cũ',
 // --- 8. Wiring tĩnh ----------------------------------------------------------
 check('wiring: main3d import exercise3d', main3d.includes("from './exercise3d'"), '');
 check('wiring: exerciseState khởi tạo freshExercise3d', main3d.includes('let exerciseState: ExerciseSave = freshExercise3d()'), '');
-check('wiring: staminaMax() theo cấp Thể lực', main3d.includes('function staminaMax(): number { return staminaMaxForFitness(deep.skills.fitness.level); }'), '');
+check('wiring: staminaMax() theo cấp Thể lực × hệ số cân nặng (calories)', main3d.includes('function staminaMax(): number { return staminaMaxForFitness(deep.skills.fitness.level) * weightStaminaMult(calorieSave.weightKg); }'), '');
 check('wiring: không còn trần 100 cứng cho stamina', !/Math\.min\(100, state\.stamina/.test(main3d), '');
 check('wiring: 9 chỗ hồi stamina dùng staminaMax()', (main3d.match(/Math\.min\(staminaMax\(\), state\.stamina/g) || []).length === 9, '');
 check('wiring: hồi stamina nhân soreRegenMult (2 chỗ animate)',
