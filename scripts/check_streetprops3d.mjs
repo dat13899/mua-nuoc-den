@@ -17,6 +17,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
 import { readFileSync } from 'node:fs';
+import { buildBuildingGrid, buildSegmentGrid, distToBuildingEdgeIndexed, inAnyBuildingIndexed, minSegClearanceIndexed, segmentsNear } from './check-spatial.mjs';
 
 const ZONES = ['hoang-cau', 'pho-co', 'ga-hanoi', 'bach-mai'];
 // Trần drawCallsEst theo quận (M3, check_3d_city pin đúng số đo +
@@ -53,7 +54,7 @@ const {
   STREET_TREE_MAX, STREET_TREE_MIN_GAP, STREET_TREE_MIN_HALF_W, STREET_TREE_MIN_JUNCTION,
   STREET_TREE_OFFSET, STREET_TREE_SPACING,
 } = m;
-const { distToSegment, pointInPoly } = m;
+const { distToSegment } = m;
 const { insideAnyWater, insideAnyBuilding } = m;
 
 // ---------- pin hằng số (đổi số phải có chủ ý, không sửa lặng) ----------
@@ -119,7 +120,11 @@ assert(PARKED_CAR_DIMS.headlightAlong === 2.06 && PARKED_CAR_DIMS.headlightAcros
     'check_autotest3d phải liệt kê streetprops');
 }
 
-// ---------- brute-force helpers ----------
+// ---------- helpers hình học ----------
+// Khoảng cách tới mép nhà / điểm trong nhà / khoảng trống đường dùng
+// lưới đều (check-spatial.mjs) — kết quả Y HỆT brute-force (grid chỉ
+// lọc ứng viên, phép đo giữ nguyên); bản brute-force cũ chiếm ~2/3
+// thời gian check (75s) vì quét mọi cạnh nhà/đoạn đường cho mỗi điểm.
 const loadZone = (zone) => JSON.parse(readFileSync(`public/maps/${zone}.json`, 'utf8'));
 const roadSegs = (map) => {
   const segs = [];
@@ -129,24 +134,6 @@ const roadSegs = (map) => {
     }
   }
   return segs;
-};
-// Khoảng cách tới mép nhà gần nhất qua các cạnh (brute force).
-const distToBuildingEdge = (map, x, z) => {
-  let best = Infinity;
-  for (const b of map.buildings) {
-    const ring = b.poly;
-    for (let i = 0; i < ring.length; i++) {
-      const [x1, z1] = ring[i]; const [x2, z2] = ring[(i + 1) % ring.length];
-      const d = distToSegment(x, z, x1, z1, x2, z2);
-      if (d < best) best = d;
-    }
-  }
-  return best;
-};
-// Điểm có nằm trong nhà không (brute force qua mọi đa giác).
-const inAnyBuilding = (map, x, z) => {
-  for (const b of map.buildings) if (pointInPoly(x, z, b.poly)) return true;
-  return false;
 };
 
 // ---------- per-zone plan + mesh checks ----------
@@ -173,20 +160,23 @@ for (const zone of ZONES) {
   for (const b of map.buildings) for (const [px, py] of b.poly) { ccx += px; ccz += py; cn++; }
   ccx /= cn; ccz /= cn;
   const segs = roadSegs(map);
+  // Lưới đều cho các tra cứu hình học trong vòng lặp dưới (kết quả
+  // y hệt brute-force, xem check-spatial.mjs). segMaxW dùng để tính
+  // bán kính ứng viên cho minSegClearance/segmentsNear.
+  const bGrid = buildBuildingGrid(map.buildings);
+  const sGrid = buildSegmentGrid(segs);
+  const segMaxW = segs.reduce((a, s) => Math.max(a, s.w), 0);
   // 3) Cây vỉa hè: không trong nhà/nước, cách tường >= 1.4m (planner
   // giữ 1.5m, chừa 0.1m sai số mẫu), cách ngã rẽ >= 6m, cách nhau
   // >= 10m, ngoài mọi làn đường >= 0.4m, không chắn spawn.
   for (const t of street.streetTrees) {
     assert(t.source === 'street', `${zone}: cây vỉa hè source phải là 'street' (got ${t.source})`);
     assert(!insideAnyWater(map, t.x, t.z), `${zone}: cây vỉa hè (${t.x.toFixed(1)}, ${t.z.toFixed(1)}) nằm trong nước`);
-    assert(!inAnyBuilding(map, t.x, t.z), `${zone}: cây vỉa hè (${t.x.toFixed(1)}, ${t.z.toFixed(1)}) nằm trong nhà`);
-    assert(distToBuildingEdge(map, t.x, t.z) >= 1.4, `${zone}: cây vỉa hè (${t.x.toFixed(1)}, ${t.z.toFixed(1)}) cách tường ${distToBuildingEdge(map, t.x, t.z).toFixed(2)}m (< 1.4m — chắn cửa nhà)`);
+    assert(!inAnyBuildingIndexed(bGrid, map.buildings, t.x, t.z), `${zone}: cây vỉa hè (${t.x.toFixed(1)}, ${t.z.toFixed(1)}) nằm trong nhà`);
+    const dEdge = distToBuildingEdgeIndexed(bGrid, map.buildings, t.x, t.z);
+    assert(dEdge >= 1.4, `${zone}: cây vỉa hè (${t.x.toFixed(1)}, ${t.z.toFixed(1)}) cách tường ${dEdge.toFixed(2)}m (< 1.4m — chắn cửa nhà)`);
     assert(Math.hypot(t.x - ccx, t.z - ccz) >= 20, `${zone}: cây vỉa hè (${t.x.toFixed(1)}, ${t.z.toFixed(1)}) trong vòng 20m quanh tâm nhà (chắn spawn)`);
-    let minClear = Infinity;
-    for (const s of segs) {
-      const c = distToSegment(t.x, t.z, s.x1, s.z1, s.x2, s.z2) - s.w / 2;
-      if (c < minClear) minClear = c;
-    }
+    const minClear = minSegClearanceIndexed(sGrid, segs, t.x, t.z, segMaxW);
     assert(minClear >= 0.4, `${zone}: cây vỉa hè (${t.x.toFixed(1)}, ${t.z.toFixed(1)}) chỉ cách mép đường ${minClear.toFixed(2)}m (< 0.4m — mọc trong làn xe)`);
     let minJ = Infinity;
     for (const j of street.junctions) {
@@ -220,7 +210,10 @@ for (const zone of ZONES) {
     // Có 1 đoạn đường mà xe song song (<= 12 độ) và tâm xe cách tim
     // đoạn đó đúng halfW - 1.15m (+-0.6m).
     let okRoad = false;
-    for (const s of segs) {
+    // Ứng viên: đoạn có thể thỏa |d - (w/2 - OFFSET)| <= 0.6 thì
+    // d <= segMaxW/2 - OFFSET + 0.6 (segmentsNear trả superset).
+    for (const si of segmentsNear(sGrid, c.x, c.z, segMaxW / 2 - PARKED_CAR_OFFSET + 0.6)) {
+      const s = segs[si];
       const d = distToSegment(c.x, c.z, s.x1, s.z1, s.x2, s.z2);
       if (Math.abs(d - (s.w / 2 - PARKED_CAR_OFFSET)) > 0.6) continue;
       const sl = Math.hypot(s.x2 - s.x1, s.z2 - s.z1) || 1;
@@ -239,7 +232,7 @@ for (const zone of ZONES) {
   // 5) Thùng rác: trên đất (không trong nước/nhà).
   for (const p of street.props.filter((pp) => pp.kind === 'bin')) {
     assert(!insideAnyWater(map, p.x, p.z), `${zone}: thùng rác (${p.x.toFixed(1)}, ${p.z.toFixed(1)}) nằm trong nước`);
-    assert(!inAnyBuilding(map, p.x, p.z), `${zone}: thùng rác (${p.x.toFixed(1)}, ${p.z.toFixed(1)}) nằm trong nhà`);
+    assert(!inAnyBuildingIndexed(bGrid, map.buildings, p.x, p.z), `${zone}: thùng rác (${p.x.toFixed(1)}, ${p.z.toFixed(1)}) nằm trong nhà`);
   }
   // 6) Gộp cây vào build: số cây tăng đúng phần cây vỉa hè được giữ
   // (>= 500), drawCallsEst không tăng so với trần M3 (+0 draw call).

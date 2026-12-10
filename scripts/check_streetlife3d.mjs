@@ -19,6 +19,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
 import { readFileSync } from 'node:fs';
+import { buildBuildingGrid, buildSegmentGrid, distToBuildingEdgeIndexed, inAnyBuildingIndexed, minSegClearanceIndexed, segmentsNear } from './check-spatial.mjs';
 import * as THREE from 'three';
 
 const ZONES = ['hoang-cau', 'pho-co', 'ga-hanoi', 'bach-mai'];
@@ -59,7 +60,7 @@ const {
   TRAFFIC_MIN_HALF_W, TRAFFIC_MIN_MAX_HALF_W, TRAFFIC_MIN_WIDE_ROADS,
   TRAFFIC_POLE_H, TRAFFIC_RED_MIN, TRAFFIC_YELLOW_MIN,
 } = m;
-const { distToSegment, pointInPoly } = m;
+const { distToSegment } = m;
 const { insideAnyWater, insideAnyBuilding } = m;
 
 // ---------- pin hằng số (đổi số phải có chủ ý, không sửa lặng) ----------
@@ -259,22 +260,10 @@ const roadSegs = (map) => {
   }
   return segs;
 };
-const distToBuildingEdge = (map, x, z) => {
-  let best = Infinity;
-  for (const b of map.buildings) {
-    const ring = b.poly;
-    for (let i = 0; i < ring.length; i++) {
-      const [x1, z1] = ring[i]; const [x2, z2] = ring[(i + 1) % ring.length];
-      const d = distToSegment(x, z, x1, z1, x2, z2);
-      if (d < best) best = d;
-    }
-  }
-  return best;
-};
-const inAnyBuilding = (map, x, z) => {
-  for (const b of map.buildings) if (pointInPoly(x, z, b.poly)) return true;
-  return false;
-};
+// Tra cứu hình học bằng lưới đều (check-spatial.mjs) — kết quả Y HỆT
+// brute-force cũ (grid chỉ lọc ứng viên, phép đo giữ nguyên); bản
+// brute-force quét mọi cạnh nhà/đoạn đường cho mỗi đèn/cột nên check
+// này tốn 74s, phần lớn là tính toán lặp thừa của check.
 
 // ---------- per-zone plan + mesh checks ----------
 for (const zone of ZONES) {
@@ -294,19 +283,19 @@ for (const zone of ZONES) {
   assert(JSON.stringify(street.powerPoles) === JSON.stringify(street2.powerPoles), `${zone}: cột điện không deterministic (plan 2 lần khác nhau)`);
   assert(JSON.stringify(street.powerWires) === JSON.stringify(street2.powerWires), `${zone}: dây điện không deterministic (plan 2 lần khác nhau)`);
   const segs = roadSegs(map);
+  const bGrid = buildBuildingGrid(map.buildings);
+  const sGrid = buildSegmentGrid(segs);
+  const segMaxW = segs.reduce((a, s) => Math.max(a, s.w), 0);
   const bigJunctions = scoreJunctions(street.junctions, map.roads ?? []).filter(isBigJunction);
   // 3) Đèn giao thông: ở góc ngã tư lớn (cách ngã tư lớn ≤ 30m),
   // không trong nhà/nước, cách tường ≥ 0.9m, ngoài mọi làn đường
   // ≥ 0.2m, hướng mặt đơn vị.
   for (const t of street.trafficLights) {
     assert(!insideAnyWater(map, t.x, t.z), `${zone}: đèn giao thông (${t.x.toFixed(1)}, ${t.z.toFixed(1)}) nằm trong nước`);
-    assert(!inAnyBuilding(map, t.x, t.z), `${zone}: đèn giao thông (${t.x.toFixed(1)}, ${t.z.toFixed(1)}) nằm trong nhà`);
-    assert(distToBuildingEdge(map, t.x, t.z) >= 0.9, `${zone}: đèn giao thông (${t.x.toFixed(1)}, ${t.z.toFixed(1)}) cách tường ${distToBuildingEdge(map, t.x, t.z).toFixed(2)}m (< 0.9m)`);
-    let minClear = Infinity;
-    for (const s of segs) {
-      const c = distToSegment(t.x, t.z, s.x1, s.z1, s.x2, s.z2) - s.w / 2;
-      if (c < minClear) minClear = c;
-    }
+    assert(!inAnyBuildingIndexed(bGrid, map.buildings, t.x, t.z), `${zone}: đèn giao thông (${t.x.toFixed(1)}, ${t.z.toFixed(1)}) nằm trong nhà`);
+    const dEdge = distToBuildingEdgeIndexed(bGrid, map.buildings, t.x, t.z);
+    assert(dEdge >= 0.9, `${zone}: đèn giao thông (${t.x.toFixed(1)}, ${t.z.toFixed(1)}) cách tường ${dEdge.toFixed(2)}m (< 0.9m)`);
+    const minClear = minSegClearanceIndexed(sGrid, segs, t.x, t.z, segMaxW);
     assert(minClear >= 0.2, `${zone}: đèn giao thông (${t.x.toFixed(1)}, ${t.z.toFixed(1)}) chỉ cách mép đường ${minClear.toFixed(2)}m (< 0.2m — mọc trong làn xe)`);
     let minJ = Infinity;
     for (const j of bigJunctions) {
@@ -329,16 +318,16 @@ for (const zone of ZONES) {
   // đúng halfW + 1.0m ± 0.6m), cách nhau ≥ 11m.
   for (const p of street.powerPoles) {
     assert(!insideAnyWater(map, p.x, p.z), `${zone}: cột điện (${p.x.toFixed(1)}, ${p.z.toFixed(1)}) nằm trong nước`);
-    assert(!inAnyBuilding(map, p.x, p.z), `${zone}: cột điện (${p.x.toFixed(1)}, ${p.z.toFixed(1)}) nằm trong nhà`);
-    assert(distToBuildingEdge(map, p.x, p.z) >= 0.9, `${zone}: cột điện (${p.x.toFixed(1)}, ${p.z.toFixed(1)}) cách tường ${distToBuildingEdge(map, p.x, p.z).toFixed(2)}m (< 0.9m)`);
-    let minClear = Infinity;
-    for (const s of segs) {
-      const c = distToSegment(p.x, p.z, s.x1, s.z1, s.x2, s.z2) - s.w / 2;
-      if (c < minClear) minClear = c;
-    }
+    assert(!inAnyBuildingIndexed(bGrid, map.buildings, p.x, p.z), `${zone}: cột điện (${p.x.toFixed(1)}, ${p.z.toFixed(1)}) nằm trong nhà`);
+    const dEdge = distToBuildingEdgeIndexed(bGrid, map.buildings, p.x, p.z);
+    assert(dEdge >= 0.9, `${zone}: cột điện (${p.x.toFixed(1)}, ${p.z.toFixed(1)}) cách tường ${dEdge.toFixed(2)}m (< 0.9m)`);
+    const minClear = minSegClearanceIndexed(sGrid, segs, p.x, p.z, segMaxW);
     assert(minClear >= 0.2, `${zone}: cột điện (${p.x.toFixed(1)}, ${p.z.toFixed(1)}) chỉ cách mép đường ${minClear.toFixed(2)}m (< 0.2m — mọc trong làn xe)`);
     let okRoad = false;
-    for (const s of segs) {
+    // Ứng viên: đoạn có thể thỏa |d - (w/2 + OFFSET)| <= 0.6 thì
+    // d <= segMaxW/2 + OFFSET + 0.6 (segmentsNear trả superset).
+    for (const si of segmentsNear(sGrid, p.x, p.z, segMaxW / 2 + POWER_POLE_OFFSET + 0.6)) {
+      const s = segs[si];
       const d = distToSegment(p.x, p.z, s.x1, s.z1, s.x2, s.z2);
       if (Math.abs(d - (s.w / 2 + POWER_POLE_OFFSET)) > 0.6) continue;
       okRoad = true; break;

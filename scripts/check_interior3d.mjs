@@ -17,6 +17,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
 import { readFileSync } from 'node:fs';
+import { buildSegmentGrid, minSegDistIndexed } from './check-spatial.mjs';
 
 const ZONES = ['hoang-cau', 'pho-co', 'ga-hanoi', 'bach-mai'];
 // Trần drawCallsEst theo quận (M3, check_3d_city pin đúng số đo):
@@ -52,7 +53,7 @@ const {
   INTERIOR_PROP_SURFACE_Y,
   WINDOW_PLANK_LEN_EXTRA, WINDOW_PLANK_H, WINDOW_PLANK_THICK, WINDOW_PLANK_OFFSET,
   stairwellFor3D, buildingFloorCount3D, planCityDetails, buildCity3D,
-  distToSegment, pointInPoly, mulberry32, isFurnitureBlocked, FURN_HEIGHT,
+  distToSegment, mulberry32, isFurnitureBlocked, FURN_HEIGHT,
 } = m;
 
 // ---------- pin hằng số (đổi số phải có chủ ý, không sửa lặng) ----------
@@ -203,18 +204,21 @@ assert(interiorSeedForFloor(5, 2) === 6 + 2 * UPPER_FLOOR_SEED_STRIDE, `seed flo
   assert(checkAll.includes('check_interior3d.mjs'), 'check_all.mjs chưa đăng ký check_interior3d.mjs');
 }
 
-// ---------- brute-force helpers ----------
+// ---------- helpers hình học ----------
+// nearRoad: khoảng cách tới tim đường gần nhất. Bản cũ quét brute-force
+// mọi đoạn đường cho MỖI nhà (tới 11.079 nhà ở Phố Cổ) — nay dùng lưới
+// đều (check-spatial.mjs), kết quả Y HỆT (grid chỉ lọc ứng viên).
 const loadZone = (zone) => JSON.parse(readFileSync(`public/maps/${zone}.json`, 'utf8'));
-const nearRoadFn = (map) => (x, y) => {
-  let best = Infinity;
+const nearRoadFn = (map) => {
+  const segs = [];
   for (const r of map.roads ?? []) {
     const pts = r.pts ?? [];
     for (let j = 0; j + 1 < pts.length; j++) {
-      const d = distToSegment(x, y, pts[j][0], pts[j][1], pts[j + 1][0], pts[j + 1][1]);
-      if (d < best) best = d;
+      segs.push({ x1: pts[j][0], z1: pts[j][1], x2: pts[j + 1][0], z2: pts[j + 1][1], w: 0 });
     }
   }
-  return best;
+  const grid = buildSegmentGrid(segs);
+  return (x, y) => minSegDistIndexed(grid, segs, x, y);
 };
 // Local frame của nhà (y hệt generateInterior): góc cạnh dài nhất,
 // tâm centroid — để kiểm keep-out cầu thang đúng khung cục bộ.
@@ -243,7 +247,7 @@ const rectsOverlap = (a, b) => (
   Math.abs(a.x - b.x) * 2 < a.w + b.w && Math.abs(a.y - b.y) * 2 < a.h + b.h
 );
 
-// ---------- per-zone brute-force ----------
+// ---------- per-zone checks ----------
 for (const zone of ZONES) {
   const map = loadZone(zone);
   const nearRoad = nearRoadFn(map);
