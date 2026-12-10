@@ -211,6 +211,7 @@ export const AUTOTEST_NAMES = [
   'tutcombat',
   'trunkloot',
   'wildcull',
+  'lampcone',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -10821,6 +10822,109 @@ export class Autotest3D {
     return atOk(`thú/xác/máu hiện ra: thỏ+hươu+nai con+xác thú matrix đúng vị trí spawn, máu gần điểm văng, frustumCulled=false cả 5 mesh`);
   }
 
+  /** Đợt 22 việc 2/4 — nón sáng đèn đường ban đêm KHÔNG còn là kim tự
+   *  tháp trắng đặc: lit mesh additive + depthWrite false (ánh sáng
+   *  cộng lên nền đêm), đỉnh nón GẦN TẮT qua vertex color (0.04),
+   *  đĩa vũng phẳng r=3.2m tâm ấm 0.85 + rìa 0 fade mềm vào đêm
+   *  nên đọc ra "vũng sáng vàng dưới đèn" ở góc chơi. Tìm lit mesh
+   *  theo TÊN (không tìm theo chất liệu — bẫy shopsigns:
+   *  'shop-sign-text' cũng là MeshBasicMaterial transparent). */
+  async autotestLampcone(): Promise<AutotestOutcome> {
+    const map = this.sim.currentMap;
+    if (!map) return atFail('không có map đang load');
+    if (!this.h.cityResult) return atFail('không có cityResult (chưa buildCity3D)');
+    const theta0 = this.h.cam.theta;
+    const px = this.sim.player.x, pz = this.sim.player.z;
+    this.h.cam.dist = 42;
+    this.h.cam.phi = 0.66;
+    this.h.cam.targetX = px;
+    this.h.cam.targetZ = pz;
+    await this.autotestFrames(3);
+    this.h.applySkyLighting('night');
+    await this.autotestFrames(3);
+    let litMesh: THREE.Mesh | null = null;
+    this.h.cityResult.group.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (mesh.isMesh && mesh.name === 'lit-windows') litMesh = mesh;
+    });
+    if (!litMesh) return atFail('không tìm thấy lit mesh (lit-windows) trong scene');
+    const lm: THREE.Mesh = litMesh;
+    const mat = lm.material as THREE.MeshBasicMaterial;
+    if (!lm.visible || mat.opacity < 0.9) {
+      return atFail(`ban đêm mà lit mesh không sáng (visible=${lm.visible}, opacity=${mat.opacity})`);
+    }
+    if (mat.blending !== THREE.AdditiveBlending) {
+      return atFail(`lit material không additive (blending=${mat.blending}, mong đợi AdditiveBlending=${THREE.AdditiveBlending}) — nón sáng vẫn là vật thể đặc`);
+    }
+    if (mat.depthWrite !== false) return atFail('lit material còn depthWrite=true (ánh sáng sẽ che vật sau)');
+    // Đo thật trên geometry: 3 đèn gần spawn nhất — đỉnh nón GẦN TẮT,
+    // đĩa vũng r=3.2m (= đáy nón).
+    const street = planStreetDetails(map);
+    const lamps = street.props.filter((p) => p.kind === 'lamp');
+    const heads = lamps
+      .map((p) => ({ x: p.x + p.ux * 1.3, z: p.z + p.uz * 1.3 }))
+      .map((h) => ({ ...h, d: Math.hypot(h.x - px, h.z - pz) }))
+      .sort((a, b) => a.d - b.d)
+      .slice(0, 3);
+    if (heads.length < 1) return atFail('không tìm thấy cột đèn nào gần spawn');
+    const pos = lm.geometry.attributes.position.array as Float32Array;
+    const col = lm.geometry.attributes.color.array as Float32Array;
+    let apexTotal = 0, apexDim = 0, poolMax = 0;
+    for (let i = 0; i < pos.length / 3; i++) {
+      const x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2];
+      for (const h of heads) {
+        const dd = Math.hypot(x - h.x, z - h.z);
+        if (y > 4.84 && y < 4.86 && dd < 0.3) {
+          apexTotal++;
+          if (col[i * 3] < 0.06) apexDim++;
+        }
+        if (y > 0.16 && y < 0.18 && dd < 6 && dd > poolMax) poolMax = dd;
+      }
+    }
+    if (apexTotal < 3 || apexDim !== apexTotal) {
+      return atFail(`đỉnh nón 3 đèn gần nhất không GẦN TẮT (${apexDim}/${apexTotal} đỉnh màu đỏ < 0.06)`);
+    }
+    if (poolMax < 3.0 || poolMax > 3.4) {
+      return atFail(`đĩa vũng r=${poolMax.toFixed(2)}m (mong đợi 3.0–3.4m, bằng đáy nón 3.2m — 4.5m đọc thành UFO)`);
+    }
+    // Vũng sáng lọt khung đêm 4 hướng (đọc được ở góc chơi).
+    const W = window.innerWidth, H = window.innerHeight;
+    const cam = new THREE.PerspectiveCamera(46, W / H, 3.0, 1600);
+    const setCam = () => {
+      const d = this.h.cam.dist, ph = this.h.cam.phi, th = this.h.cam.theta;
+      cam.position.set(
+        this.h.cam.targetX + d * Math.sin(ph) * Math.sin(th),
+        Math.max(5, d * Math.cos(ph)),
+        this.h.cam.targetZ + d * Math.sin(ph) * Math.cos(th),
+      );
+      cam.lookAt(this.h.cam.targetX, 1.5, this.h.cam.targetZ);
+      cam.updateMatrixWorld(true);
+      cam.updateProjectionMatrix();
+    };
+    const v = new THREE.Vector3();
+    const inFrame = (x: number, y: number, z: number): boolean => {
+      v.set(x, y, z).project(cam);
+      return v.z <= 1 && v.z >= -1 && Math.abs(v.x) <= 1 && Math.abs(v.y) <= 1;
+    };
+    let poolsIn = 0;
+    for (let ti = 0; ti < 4; ti++) {
+      this.h.cam.theta = theta0 + (ti * Math.PI) / 2;
+      await this.autotestFrames(2);
+      setCam();
+      for (const p of lamps) {
+        const hx = p.x + p.ux * 1.3, hz = p.z + p.uz * 1.3;
+        if (Math.hypot(hx - px, hz - pz) > 120) continue;
+        if (inFrame(hx, 0.17, hz)) poolsIn++;
+      }
+    }
+    if (poolsIn < 2) return atFail(`chỉ ${poolsIn} vũng đèn lọt khung đêm 4 hướng (cần >= 2)`);
+    if (this.h.cityResult.stats.drawCallsEst > 23) return atFail(`drawCallsEst ${this.h.cityResult.stats.drawCallsEst} > 23`);
+    // Khôi phục: góc camera + ánh sáng theo giờ hiện tại.
+    this.h.cam.theta = theta0;
+    this.h.applySkyLighting(this.h.debug.debugModeForHour(Math.floor(this.h.state.gameMinutes / 60)));
+    return atOk(`nón sáng additive + depthWrite false, đỉnh nón DIM, đĩa vũng r=${poolMax.toFixed(1)}m lọt khung đêm 4 hướng: ${poolsIn} vũng, drawCalls ${this.h.cityResult.stats.drawCallsEst}`);
+  }
+
   // --- Runner -----------------------------------------------------------------
 
   /** PILLAR A4: nhà nhiều tầng — [E] cầu thang lên tầng (y = tầng ×
@@ -12435,6 +12539,7 @@ export class Autotest3D {
     tutcombat: () => this.autotestTutcombat(),
     trunkloot: () => this.autotestTrunkloot(),
     wildcull: () => this.autotestWildcull(),
+    lampcone: () => this.autotestLampcone(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);

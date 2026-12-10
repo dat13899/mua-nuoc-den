@@ -429,10 +429,17 @@ export const LIT_COLORS_3D: [number, number, number][] = [
  *  0 draw call mới): mỗi cột đèn = 1 nón sáng + 1 vệt sáng mặt đường
  *  + 1 quầng ở đầu đèn. */
 export const LAMP_GLOW_HEAD_Y = 4.85;
-/** Bán kính vệt sáng dưới chân cột đèn (m) — cũng là bán kính đáy nón sáng.
- *  Đợt 21 nightrain: 2.2 -> 3.2m để vũng sáng đọc được ở góc phố
- *  (probe: vũng r=2.2m ở 30m chỉ ~30px, chìm giữa đường tối). */
+/** Bán kính đáy nón sáng (m). Đợt 21 nightrain: 2.2 -> 3.2m để vũng
+ *  sáng đọc được ở góc phố (probe: vũng r=2.2m ở 30m chỉ ~30px,
+ *  chìm giữa đường tối). Đợt 22 lampcone: đĩa vũng phẳng dùng
+ *  cùng bán kính 3.2m — thử 4.5m thì đĩa đọc thành UFO bát giác
+ *  khổng lồ (ảnh lần 3), vì vậy quay về 3.2m. */
 export const LAMP_POOL_RADIUS = 3.2;
+/** Bán kính đĩa vũng phẳng dưới chân đèn (m) — bằng đáy nón 3.2m.
+ *  Đĩa là thứ duy nhất đọc ra "vũng sáng" (nón 3D từ camera
+ *  chéo trên cao chỉ đọc ra vật thể đặc); r=4.5m đã thử và
+ *  đọc thành UFO bát giác. Cùng 8 tris/quạt như cũ, +0 tris. */
+export const LAMP_POOL_DISC_RADIUS = 3.2;
 /** Tối đa cột đèn mỗi quận. Đợt 21 nightrain: 80 -> 1200 — 80 cột
  *  trải trên 115-179km đường/quận thì điểm phố điển hình cách đèn
  *  gần nhất ~95m (p50), ngoài khung nhìn góc phố (~37m đường nhìn
@@ -453,13 +460,32 @@ export const LAMP_POOL_Y = 0.17;
 /** y đáy nón sáng. */
 export const LAMP_GLOW_BASE_Y = 0.15;
 /** Màu nón sáng: đỉnh ấm sáng -> đáy mờ (vertex color, nhân với
- *  opacity của lit mesh theo đêm/ngày). */
-export const LAMP_GLOW_TOP: [number, number, number] = [1.0, 0.88, 0.60];
-export const LAMP_GLOW_BASE: [number, number, number] = [0.45, 0.35, 0.18];
-/** Màu vệt sáng: tâm ấm sáng -> vành mờ. Đợt 21 nightrain: tâm
- *  sáng hơn chút (0.85 -> 0.88) để vũng tách khỏi đường đêm. */
-export const LAMP_POOL_CENTER: [number, number, number] = [1.0, 0.88, 0.58];
-export const LAMP_POOL_EDGE: [number, number, number] = [0.52, 0.40, 0.21];
+ *  opacity của lit mesh theo đêm/ngày). Đợt 22 lampcone: nón
+ *  GẦN NHƯ TẮT (đỉnh ~0.04, đáy ~0.02) — KHÔNG phải do quên
+ *  dim: đo ảnh sau lần dim đầu (đỉnh 0.38) vẫn trắng tinh
+ *  255 ở giữa chóp, lần 2 (đỉnh 0.13) vẫn (251,246,224).
+ *  Nguyên nhân: litMat DoubleSide + depthWrite:false nên
+ *  4 mặt nón CỘNG DỒN ở vùng chồng lấp + đĩa vũng r=4.5m
+ *  chiếu lên cùng vùng màn hình, tổng vượt 1.0 → clamp
+ *  trắng. Camera game nhìn chéo từ trên nên chóp 3D KHÔNG
+ *  BAO GIỜ đọc ra "ánh sáng" — chỉ có đĩa phẳng trên mặt
+ *  đất mới đọc ra vũng sáng. Vì vậy nón chỉ giữ lại làm
+ *  geometry (pin LAMP_GLOW_VERTS=42 + check đếm đỉnh),
+ *  độ sáng thật nằm ở đĩa vũng (LAMP_POOL_CENTER 0.85 —
+ *  đĩa tâm 1.0 đo ảnh lần 3 cho (222,219,210) gần trắng,
+ *  đã hạ xuống 0.85 + rìa 0 để fade mềm)
+ *  + quầng đầu đèn (LAMP_HEAD_GLOW giữ 1.0). */
+export const LAMP_GLOW_TOP: [number, number, number] = [0.04, 0.03, 0.02];
+export const LAMP_GLOW_BASE: [number, number, number] = [0.02, 0.015, 0.01];
+/** Màu quầng ở đầu đèn: giữ sáng như cũ (đây là bóng đèn, phải
+ *  là điểm sáng nhất) — tách khỏi LAMP_GLOW_TOP đã dim ở trên. */
+export const LAMP_HEAD_GLOW: [number, number, number] = [1.0, 0.88, 0.60];
+/** Màu vệt sáng: tâm ấm sáng -> vành mờ. Đợt 22 lampcone: tâm
+ *  0.85 (không 1.0 — trắng chói) + rìa 0.0 để additive fade
+ *  hẳn vào đêm, không còn biên cứng (rìa 0.52 đọc thành UFO
+ *  bát giác ở ảnh lần 3). */
+export const LAMP_POOL_CENTER: [number, number, number] = [0.85, 0.68, 0.38];
+export const LAMP_POOL_EDGE: [number, number, number] = [0.0, 0.0, 0.0];
 /** Số đỉnh lit mesh mỗi cột đèn: nón 4 tam giác (12) + vệt quạt 8
  *  tam giác (24) + quầng đầu đèn 1 quad (6) = 42. */
 export const LAMP_GLOW_VERTS = 42;
@@ -2865,7 +2891,7 @@ export function buildCity3D(map: GameMap, power?: CityPowerOpts, plans?: CityBui
   for (const p of street.props) {
     if (p.kind !== 'lamp') continue;
     const hx = p.x + p.ux * 1.3, hz = p.z + p.uz * 1.3; // đầu đèn vươn ra phía đường
-    // Nón sáng: 4 tam giác từ đầu đèn xuống đáy tròn r=2.2m (hình thoi
+    // Nón sáng: 4 tam giác từ đầu đèn xuống đáy tròn r=3,2m (hình thoi
     // 4 cạnh) — đỉnh ấm sáng, đáy mờ dần.
     for (let s = 0; s < 4; s++) {
       const a0 = (s / 4) * Math.PI * 2 + Math.PI / 4;
@@ -2882,13 +2908,17 @@ export function buildCity3D(map: GameMap, power?: CityPowerOpts, plans?: CityBui
       );
     }
     // Vệt sáng mặt đường: quạt 8 cạnh dưới đầu đèn, tâm ấm sáng -> vành mờ.
+    // Đợt 22 lampcone: quạt dùng LAMP_POOL_DISC_RADIUS = 3.2m (= đáy nón;
+    // đã thử 4.5m, đĩa đọc thành UFO bát giác khổng lồ — ảnh lần 3).
+    // Tâm 0.85 + rìa 0.0 để additive fade mềm vào đêm, không biên cứng.
+    // mặt đường dưới đèn không đọc ra "vũng sáng". Vẫn 8 tris/quạt.
     for (let s = 0; s < 8; s++) {
       const a0 = (s / 8) * Math.PI * 2;
       const a1 = ((s + 1) / 8) * Math.PI * 2;
       litBuilder.pushTri(
         hx, LAMP_POOL_Y, hz,
-        hx + Math.cos(a1) * LAMP_POOL_RADIUS, LAMP_POOL_Y, hz + Math.sin(a1) * LAMP_POOL_RADIUS,
-        hx + Math.cos(a0) * LAMP_POOL_RADIUS, LAMP_POOL_Y, hz + Math.sin(a0) * LAMP_POOL_RADIUS,
+        hx + Math.cos(a1) * LAMP_POOL_DISC_RADIUS, LAMP_POOL_Y, hz + Math.sin(a1) * LAMP_POOL_DISC_RADIUS,
+        hx + Math.cos(a0) * LAMP_POOL_DISC_RADIUS, LAMP_POOL_Y, hz + Math.sin(a0) * LAMP_POOL_DISC_RADIUS,
         0, 1, 0,
         LAMP_POOL_CENTER[0], LAMP_POOL_CENTER[1], LAMP_POOL_CENTER[2],
         LAMP_POOL_CENTER[0], LAMP_POOL_CENTER[1], LAMP_POOL_CENTER[2],
@@ -2896,14 +2926,14 @@ export function buildCity3D(map: GameMap, power?: CityPowerOpts, plans?: CityBui
         LAMP_POOL_EDGE[0], LAMP_POOL_EDGE[1], LAMP_POOL_EDGE[2],
       );
     }
-    // Quầng sáng ở đầu đèn: quad ngang 0.7×0.7m.
+    // Quầng sáng ở đầu đèn: quad ngang 0.7×0.7m, giữ sáng như bóng đèn.
     litBuilder.pushQuad(
       hx - 0.35, LAMP_GLOW_HEAD_Y - 0.05, hz - 0.35,
       hx + 0.35, LAMP_GLOW_HEAD_Y - 0.05, hz - 0.35,
       hx + 0.35, LAMP_GLOW_HEAD_Y - 0.05, hz + 0.35,
       hx - 0.35, LAMP_GLOW_HEAD_Y - 0.05, hz + 0.35,
       0, 1, 0,
-      LAMP_GLOW_TOP[0], LAMP_GLOW_TOP[1], LAMP_GLOW_TOP[2],
+      LAMP_HEAD_GLOW[0], LAMP_HEAD_GLOW[1], LAMP_HEAD_GLOW[2],
     );
   }
 
@@ -2972,6 +3002,14 @@ export function buildCity3D(map: GameMap, power?: CityPowerOpts, plans?: CityBui
     transparent: true,
     opacity: 0,
     side: THREE.DoubleSide,
+    // Đợt 22 lampcone: additive + không ghi depth — nón sáng/cửa sổ
+    // là ÁNH SÁNG cộng lên nền đêm, không phải vật thể đặc. Trước
+    // đây blending thường + opacity 0.95 làm nón kem gần như đục
+    // hoàn toàn, đọc thành kim tự tháp trắng đặc giữa đường.
+    // Additive cũng làm cửa sổ sáng vẫn đọc tốt trên tường tối
+    // (ban ngày opacity = 0 nên không ảnh hưởng gì).
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
     // loop12-lights: vệt sáng mặt đường (y=0.17) nằm sát vạch tim
     // đường (tới 0.165) — polygonOffset giữ thứ tự vẽ, không z-fight.
     polygonOffset: true,
