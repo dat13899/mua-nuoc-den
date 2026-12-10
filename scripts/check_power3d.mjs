@@ -257,7 +257,7 @@ check('wiring: đột nhập kiểm tra điện nhà', main3d.includes('housePow
 check('wiring: còi đang hú tắt khi nhà mất điện', main3d.includes('houseAlarms.splice(i, 1);') && main3d.includes('đã tắt vì mất điện'), '');
 check('wiring: HUD điện theo lưới quận', main3d.includes("gridOn(powerGrid, state.zoneSlug, state.day) ? 'CÓ'"), '');
 check('wiring: tickDeepSurvival nhận gridOn', main3d.includes('clothingWarmBonusC(clothingWorn), gridOn(powerGrid, state.zoneSlug, state.day));'), '');
-check('wiring: lục tủ truyền powered', main3d.includes("openContainerLoot(containerLootCache, lootedContainers, key, lootKind, state.traits.includes('lucky'), state.day, Math.random, gridOn(powerGrid, state.zoneSlug, state.day), bIdx !== undefined && currentMap ? currentMap.buildings[bIdx].cat : '')"), '');
+check('wiring: lục tủ truyền powered', main3d.includes("openContainerLoot(containerLootCache, lootedContainers, key, lootKind, state.traits.includes('lucky'), state.day, Math.random, gridOn(powerGrid, state.zoneSlug, state.day), bCat, poiKind)"), '');
 check('wiring: debug host biết lưới điện', dbgSrc.includes('powerGridOn(zone: string, day: number): boolean') && dbgSrc.includes('powerGridOn(this.h.state.zoneSlug, this.h.state.day)'), '');
 check('check_all.mjs đăng ký check_power3d.mjs', checkAll.includes('check_power3d.mjs'), 'check_all missing power3d');
 
