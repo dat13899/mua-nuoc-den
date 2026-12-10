@@ -193,6 +193,7 @@ export const AUTOTEST_NAMES = [
   'hudoverlap',
   'modalfilter',
   'mobilereload',
+  'modalgrid',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -8157,6 +8158,135 @@ export class Autotest3D {
     return atOk('menu hàng súng đang cầm có Gỡ kẹt (kẹt) / Nạp đạn (băng chưa đầy), bấm thì gỡ kẹt được + nạp đầy băng; băng đầy/cầm cận chiến thì không có mục; tooltip theo thiết bị');
   }
 
+  /** UI đợt 19 — modalgrid: grid 2 cột modal barter + modal chó +
+   *  .create-grid màn tạo nhân vật xếp dọc 1 cột ở portrait hẹp
+   *  (≤640px), giữ 2 cột ở desktop/landscape. Chỉ đổi layout, không
+   *  đổi nội dung/chức năng. Chạy cuối AUTOTEST_NAMES nên state dơ
+   *  không ảnh hưởng test khác. */
+  async autotestModalgrid(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const vw = window.innerWidth;
+    const fail = (msg: string): AutotestOutcome => {
+      h.closeAllModals();
+      const sc = document.getElementById('screen-create');
+      if (sc) sc.style.display = 'none';
+      return atFail(msg);
+    };
+    // Đếm số cột thật của 1 grid: computed grid-template-columns
+    // trả về track đã resolve ("358px" = 1 cột, "165px 165px" = 2).
+    const colsOf = (el: HTMLElement): number => getComputedStyle(el).gridTemplateColumns.split(' ').filter(Boolean).length;
+    const noOverflowX = (el: HTMLElement): string | null => {
+      if (el.scrollWidth > el.clientWidth + 1) return `tràn ngang ${el.scrollWidth}px > ${el.clientWidth}px`;
+      const r = el.getBoundingClientRect();
+      if (r.right > vw + 1) return `mép phải x ${r.right.toFixed(0)} vượt viewport ${vw}px`;
+      return null;
+    };
+    // 1) Rule CSS có thật trong stylesheet (mọi viewport): @media
+    // (max-width: 640px) phải ép .two-col-grid + .create-grid về 1fr.
+    const decls = new Map<string, CSSStyleDeclaration>();
+    for (const sheet of document.styleSheets) {
+      let rules: CSSRuleList | null = null;
+      try { rules = sheet.cssRules; } catch { continue; }
+      if (!rules) continue;
+      for (const r of rules) {
+        if (!(r instanceof CSSMediaRule) || !r.conditionText.includes('max-width: 640px')) continue;
+        for (const inner of r.cssRules) {
+          if (inner instanceof CSSStyleRule) decls.set(inner.selectorText, inner.style);
+        }
+      }
+    }
+    const twoCol = decls.get('.two-col-grid')?.gridTemplateColumns ?? '';
+    if (twoCol !== '1fr') return fail(`thiếu/chưa đúng rule portrait hẹp: .two-col-grid grid-template-columns 1fr (đọc được "${twoCol}")`);
+    const createCol = decls.get('.create-grid')?.gridTemplateColumns ?? '';
+    if (createCol !== '1fr') return fail(`thiếu/chưa đúng rule portrait hẹp: .create-grid grid-template-columns 1fr (đọc được "${createCol}")`);
+    // 2) Hình học thật — chỉ ở portrait hẹp (≤640px); viewport rộng
+    // hơn chỉ kiểm rule CSS (2 cột là đúng ở đó).
+    if (vw > 640) {
+      return atOk(`viewport ${vw}px > 640px nên chỉ kiểm rule CSS portrait hẹp (đủ: .two-col-grid + .create-grid về 1fr); hình học 1 cột thật kiểm ở 390×844`);
+    }
+    // --- Modal barter: tới NPC gần nhất, chiêu mộ + mở bằng đúng phím E
+    // (cùng mẫu autotestBartersearch). ---
+    let ni = -1, best = Infinity;
+    this.sim.worldMgr.npcs.forEach((n, i) => {
+      const d = Math.hypot(n.x - this.sim.player.x, n.z - this.sim.player.z);
+      if (d < best) { best = d; ni = i; }
+    });
+    if (ni < 0) return fail('không có NPC nào trong quận để test');
+    const npc = this.sim.worldMgr.npcs[ni];
+    await this.autotestTeleport(this.h.state.zoneSlug, npc.x + 1.5, npc.z, 'NPC');
+    await this.autotestFrames(2);
+    this.h.tryInteractE();
+    await this.autotestFrames(2);
+    if (!npc.recruited) return fail('bấm E cạnh NPC mà không chiêu mộ được');
+    this.h.tryInteractE();
+    await this.autotestFrames(2);
+    if (h.modalBarter.style.display !== 'flex') return fail('bấm E cạnh NPC đã chiêu mộ mà modal trao đổi không mở');
+    const barterGrid = document.querySelector<HTMLElement>('#modal-barter .two-col-grid');
+    if (!barterGrid) return fail('modal barter thiếu grid .two-col-grid');
+    if (colsOf(barterGrid) !== 1) return fail(`modal barter ở ${vw}px vẫn ${colsOf(barterGrid)} cột (mong 1 cột)`);
+    const barterOv = noOverflowX(barterGrid);
+    if (barterOv) return fail(`modal barter ${barterOv} ở ${vw}px`);
+    document.getElementById('modal-barter')!.dataset.showcase = 'modalgrid-barter';
+    await this.autotestSleep(15000);
+    delete document.getElementById('modal-barter')!.dataset.showcase;
+    h.closeAllModals();
+    await this.autotestFrames(2);
+    // --- Modal chó: thuần chó hoang bằng đúng phím E (cùng mẫu
+    // autotestDogsearch), rồi mở túi chó bằng E. ---
+    this.h.addItem('raw_meat', 5);
+    for (const n of this.sim.worldMgr.npcs) { n.x += 500; n.z += 500; }
+    if (this.h.traderAnchor) { this.h.traderAnchor.x += 500; this.h.traderAnchor.z += 500; }
+    if (this.h.questAnchor) { this.h.questAnchor.x += 500; this.h.questAnchor.z += 500; }
+    if (this.h.escapeAnchor) { this.h.escapeAnchor.x += 500; this.h.escapeAnchor.z += 500; }
+    const d = this.sim.dogs.find((dd) => !dd.tamed && dd.alive && (dd.zone ?? this.h.state.zoneSlug) === this.h.state.zoneSlug);
+    if (!d) return fail('không có chó hoang nào trong quận để test (ensureDogsForZone phải spawn 2/quận)');
+    await this.autotestTeleport(this.h.state.zoneSlug, d.x + 1.5, d.z, 'chó hoang');
+    await this.autotestFrames(3);
+    let feeds = 0;
+    while (!d.tamed && feeds < 12) {
+      if (this.h.countItem('raw_meat') < 1) this.h.addItem('raw_meat', 5);
+      this.h.tryInteractE();
+      await this.autotestFrames(2);
+      feeds++;
+    }
+    if (!d.tamed) return fail(`cho ăn ${feeds} lần Thịt tươi mà chó vẫn chưa thuần`);
+    this.h.tryInteractE();
+    await this.autotestFrames(2);
+    if (h.modalDog.style.display !== 'flex') return fail('bấm E cạnh chó thuần mà modal chó không mở');
+    const dogGrid = document.querySelector<HTMLElement>('#modal-dog .two-col-grid');
+    if (!dogGrid) return fail('modal chó thiếu grid .two-col-grid');
+    if (colsOf(dogGrid) !== 1) return fail(`modal chó ở ${vw}px vẫn ${colsOf(dogGrid)} cột (mong 1 cột)`);
+    const dogOv = noOverflowX(dogGrid);
+    if (dogOv) return fail(`modal chó ${dogOv} ở ${vw}px`);
+    document.getElementById('modal-dog')!.dataset.showcase = 'modalgrid-dog';
+    await this.autotestSleep(15000);
+    delete document.getElementById('modal-dog')!.dataset.showcase;
+    h.closeAllModals();
+    await this.autotestFrames(2);
+    // --- Màn tạo nhân vật: mở bằng đúng luồng thật (menu → Tạo nhân
+    // vật mới) để renderCreationUI() điền danh sách nghề/đặc điểm
+    // (hiện trực tiếp display:flex thì list trống, không kiểm được
+    // tên nghề có gãy dòng không), đo .create-grid rồi ẩn lại. ---
+    const createScreen = document.getElementById('screen-create') as HTMLElement | null;
+    if (!createScreen) return fail('thiếu #screen-create trong HTML');
+    const menuNewBtn = document.getElementById('menu-new') as HTMLButtonElement | null;
+    if (!menuNewBtn) return fail('thiếu nút #menu-new trong HTML');
+    menuNewBtn.click();
+    await this.autotestFrames(2);
+    if (createScreen.style.display !== 'flex') return fail('bấm Tạo nhân vật mới mà màn tạo nhân vật không mở');
+    await this.autotestFrames(2);
+    const createGrid = document.querySelector<HTMLElement>('#screen-create .create-grid');
+    if (!createGrid) { createScreen.style.display = 'none'; return fail('màn tạo nhân vật thiếu .create-grid'); }
+    if (colsOf(createGrid) !== 1) { createScreen.style.display = 'none'; return fail(`màn tạo nhân vật ở ${vw}px vẫn ${colsOf(createGrid)} cột (mong 1 cột)`); }
+    const createOv = noOverflowX(createGrid);
+    if (createOv) { createScreen.style.display = 'none'; return fail(`màn tạo nhân vật ${createOv} ở ${vw}px`); }
+    createScreen.dataset.showcase = 'modalgrid-create';
+    await this.autotestSleep(15000);
+    delete createScreen.dataset.showcase;
+    createScreen.style.display = 'none';
+    return atOk(`portrait ${vw}×${window.innerHeight}: modal barter + modal chó + màn tạo nhân vật đều 1 cột, không tràn ngang; rule CSS portrait hẹp đủ (.two-col-grid + .create-grid về 1fr)`);
+  }
+
   /** UI đợt 7 — HUD layout 2: prompt [E] không đè nút, màn ngắn/xoay
    *  ngang không tràn, cụm nút mobile không đè moodle, car-dash không
    *  làm #hud-tr tràn, moodle xe đã bỏ (trùng car-dash), số zombie chỉ
@@ -11023,6 +11153,7 @@ export class Autotest3D {
     hudoverlap: () => this.autotestHudoverlap(),
     modalfilter: () => this.autotestModalfilter(),
     mobilereload: () => this.autotestMobilereload(),
+    modalgrid: () => this.autotestModalgrid(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);

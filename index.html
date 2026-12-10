@@ -74,6 +74,15 @@
       border: 1px solid rgba(247, 211, 122, 0.35); border-radius: 14px; padding: 24px 28px;
     }
     .create-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 12px; }
+    /* UI đợt 19 — modalgrid: grid 2 cột dùng chung cho modal barter +
+       modal chó (trước đây là inline style nên media query không
+       override được). Portrait hẹp (≤640px) xếp dọc 1 cột để ô tìm
+       kiếm/sort/nút không bị bóp; desktop + landscape giữ 2 cột. */
+    .two-col-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    @media (max-width: 640px) {
+      .two-col-grid { grid-template-columns: 1fr; }
+      .create-grid { grid-template-columns: 1fr; }
+    }
     .sec-h { font-size: 13px; font-weight: 700; color: #f7d37a; margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.5px; }
     .pick-item {
       background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.12);
@@ -1329,7 +1338,7 @@
       <h3><span id="barter-title">🤝 Trao đổi với NPC</span><button class="sm-btn" data-close="modal-barter">Đóng [Esc]</button></h3>
       <div class="modal-sub" id="barter-sub"></div>
       <div id="barter-body">
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+        <div class="two-col-grid">
           <div><div style="color:#f7d37a;font-size:13px;margin-bottom:6px;"><b>🎒 Đồ của bạn (đưa)</b></div>
             <!-- UI đợt 13 — tìm kiếm + sắp xếp phía túi (cùng mẫu trader
                  đợt 12: ô tìm kiếm + dropdown Sắp xếp, tái dùng
@@ -1390,7 +1399,7 @@
           <button class="sm-btn" id="btn-dog-fetch">🐕 Sai đi lượm đồ gần đây</button>
           <button class="sm-btn" id="btn-dog-release">🚶 Thả về hoang dã</button>
         </div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+        <div class="two-col-grid">
           <div><div style="color:#f7d37a;font-size:13px;margin-bottom:6px;"><b>🎒 Đồ của bạn (gửi chó mang)</b></div>
             <!-- UI đợt 14 — tìm kiếm + sắp xếp phía túi (cùng mẫu barter
                  đợt 13: ô tìm kiếm + dropdown Sắp xếp, tái dùng

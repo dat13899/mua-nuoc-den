@@ -111,6 +111,12 @@ Bản 3D là game duy nhất từ tháng 12/2026 (bản 2D cũ đã xóa hẳn).
 - **Tooltip + hint theo thiết bị:** tooltip súng kẹt ghi "bấm [R] để gỡ kẹt" trên PC, "chạm giữ hàng súng để gỡ kẹt" trên cảm ứng (`gunJamHint`); đang cầm súng, băng chưa đầy, không kẹt thì thêm dòng gợi ý nạp đạn (`gunReloadHint`). Hint súng lần đầu cầm (`onboardHintText`) cũng đổi câu trên cảm ứng (106 ký tự, vẫn ≤110).
 - **Kỹ thuật:** UI thuần — không đổi logic combat/reload. Check: `scripts/check_mobilereload3d.mjs` (hàm thuần runtime qua `gunJamHint`/`gunReloadHint`/`onboardHintText`/`buildItemTipHtml`, wiring menu/world/onboard trong main3d). Autotest: `mobilereload` (test thứ 106) — menu Gỡ kẹt hết kẹt + toast, menu Nạp đạn nạp đầy băng, băng đầy/cầm katana không có mục, tooltip PC ghi [R].
 
+### Grid modal barter/chó + màn tạo nhân vật xếp dọc ở portrait hẹp (đợt 19 modalgrid)
+
+- **Vấn đề:** grid 2 cột modal barter + modal chó là inline style `display:grid;grid-template-columns:1fr 1fr` nên media query không override được — ở ~390px mỗi cột còn ~165px, ô tìm kiếm/sort/nút bị bóp; `.create-grid` màn tạo nhân vật cũng 2 cột ở 390px (mỗi cột 139px, tên nghề gãy 2–3 dòng).
+- **Sửa:** cả 3 grid dùng class CSS (`.two-col-grid` mới cho 2 modal, `.create-grid` sẵn có cho màn tạo nhân vật) và `@media (max-width: 640px)` ép về 1 cột; desktop + landscape giữ 2 cột. Chỉ đổi layout, không đổi nội dung/chức năng modal hay màn tạo nhân vật. `3d.html` sync byte-identical với `index.html`.
+- **Kỹ thuật:** UI thuần — không đổi logic game. Check: `scripts/check_modalgrid3d.mjs`. Autotest: `modalgrid` (test thứ 107) — kiểm rule CSS portrait hẹp ở mọi viewport; ở 390×844 mở modal barter + modal chó bằng đúng phím E (chiêu mộ NPC / thuần chó) + hiện trực tiếp màn tạo nhân vật, assert cả 3 đều 1 cột thật và không tràn ngang.
+
 ### Chip moodles "+N" + icon theo mức + đạn trong băng ở hotbar (đợt 17 moodleplus)
 
 - **Vấn đề:** moodles tràn lặng — `#moodles` chặn 2 hàng desktop / 1 hàng màn ngắn (ô 32px + gap 4px, desktop ~14 ô, màn ngắn ~6 ô) mà render không cap, không báo còn moodle đang ẩn; một lúc xấu có thể 13 moodle `bad` cùng lúc mà màn ngắn cắt mất hơn nửa không báo gì. Panic + 3 stat cảm xúc 4 mức nhưng chỉ 1 icon/mức (mức độ chỉ nằm trong tooltip). Ô hotbar súng không hiện đạn trong băng, đạn đổi khi bắn cũng không vẽ lại.
