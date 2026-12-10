@@ -233,7 +233,7 @@ check('rollContainerLootRefill + openContainerLoot truyền poiKind', lootSrc.in
 check('main3d openLootModal: tính poiKind bằng nearestPoiKind từ centroid nhà', main3d.includes('nearestPoiKind(currentMap.pois') && main3d.includes('houseCenter(currentMap.buildings[bIdx].poly)'), '');
 check('main3d openLootModal: truyền poiKind vào openContainerLoot', /openContainerLoot\(containerLootCache, lootedContainers, key, lootKind, [\s\S]*?bCat, poiKind\)/.test(main3d), '');
 check('main3d import nearestPoiKind từ poiloot3d', /import \{ nearestPoiKind \} from '\.\/poiloot3d'/.test(main3d), '');
-check('autotest poiloot: AUTOTEST_NAMES có poiloot cuối', autoSrc.includes("  'moodlefix',\n  'poiloot',\n] as const"), '');
+check('autotest poiloot: AUTOTEST_NAMES có poiloot (membership, không pin thứ tự đuôi)', autoSrc.includes("  'poiloot',"), '');
 check('autotest poiloot: dispatch có poiloot', autoSrc.includes('poiloot: () => this.autotestPoiloot()'), '');
 check('autotest poiloot: assert tủ gần hospital có thuốc/băng', autoSrc.includes('async autotestPoiloot') && autoSrc.includes("poiLootBoost('hospital')"), '');
 check('check_all đăng ký check_poiloot3d.mjs', checkAll.includes('check_poiloot3d.mjs'), 'not registered');
