@@ -8,6 +8,7 @@
 // Fail-on-old: FAILS on master 580b6ea (không có plan B1 nào).
 // Run: node scripts/check_b1city3d.mjs
 import { buildSyncCached } from './check-bundle-cache.mjs';
+import { getCachedPlan } from './check-plan-cache.mjs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
@@ -103,7 +104,9 @@ for (const zone of ZONES) {
   const map = loadZone(zone);
   const validIdx = map.buildings.map((b, i) => i).filter((i) => (map.buildings[i].poly?.length ?? 0) >= 3);
   const buildings = validIdx.map((i) => map.buildings[i]);
-  const plan = planCityDetails(map);
+  // Đợt 2 tốc độ: plan đọc từ cache dùng chung (check-plan-cache.mjs)
+  // — y hệt gọi live; call determinism bên dưới vẫn gọi live như cũ.
+  const plan = getCachedPlan('city', zone);
   const n = buildings.length;
 
   // Plan must carry every B1 list.
@@ -254,7 +257,9 @@ for (const zone of ZONES) {
 // ---------- 4) mesh-level: details batch into the building mesh ----------
 {
   const map = loadZone('hoang-cau');
-  const plan = planCityDetails(map);
+  // Đợt 2 tốc độ: plan đọc từ cache dùng chung; buildCity3D bên dưới
+  // vẫn gọi live như cũ.
+  const plan = getCachedPlan('city', 'hoang-cau');
   const res = buildCity3D(map);
   assert(res.stats.drawCallsEst <= 23, `hoang-cau drawCallsEst ${res.stats.drawCallsEst} > 23 (B1 must not add draw calls; đợt 16 streetlife +2: bóng đèn + dây điện)`);
   assert(res.stats.triangles < 400000, `hoang-cau triangles ${res.stats.triangles} >= 400000`);

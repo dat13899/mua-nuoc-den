@@ -13,6 +13,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
 import { readFileSync } from 'node:fs';
+import { getCachedPlan } from './check-plan-cache.mjs';
 
 const ZONES = ['hoang-cau', 'pho-co', 'ga-hanoi', 'bach-mai'];
 let failures = 0;
@@ -289,7 +290,9 @@ for (const zone of ZONES) {
 // ---------- cây ven hồ + phượng đỏ (qua planCityDetails) ----------
 for (const zone of ZONES) {
   const map = loadZone(zone);
-  const plan = planCityDetails(map);
+  // Đợt 2 tốc độ: plan đọc từ cache dùng chung; call determinism
+  // bên dưới vẫn gọi live như cũ.
+  const plan = getCachedPlan('city', zone);
   const lake = plan.trees.filter((t) => t.source === 'lake');
   const hasBigLake = bigLakeArea(map) >= 3000;
   if (hasBigLake) {

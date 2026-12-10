@@ -20,6 +20,7 @@ import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
 import { readFileSync } from 'node:fs';
 import { buildBuildingGrid, buildSegmentGrid, distToBuildingEdgeIndexed, inAnyBuildingIndexed, minSegClearanceIndexed, segmentsNear } from './check-spatial.mjs';
+import { getCachedPlan } from './check-plan-cache.mjs';
 import * as THREE from 'three';
 
 const ZONES = ['hoang-cau', 'pho-co', 'ga-hanoi', 'bach-mai'];
@@ -268,7 +269,10 @@ const roadSegs = (map) => {
 // ---------- per-zone plan + mesh checks ----------
 for (const zone of ZONES) {
   const map = loadZone(zone);
-  const street = planStreetDetails(map);
+  // Đợt 2 tốc độ: plan đọc từ cache dùng chung (check-plan-cache.mjs)
+  // — y hệt gọi live; call determinism (street2) và buildCity3D bên
+  // dưới vẫn gọi live như cũ.
+  const street = getCachedPlan('street', zone);
   // 1) Số lượng: đèn 19–24/quận, cột 712–900/quận, dây 331–436
   // nhịp/quận (đo trên map hiện tại) — pin sàn có biên độ cho lần
   // regen map sau.

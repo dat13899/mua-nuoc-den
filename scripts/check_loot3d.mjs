@@ -17,6 +17,7 @@
 // Fail-on-old: FAILS on the old generic table (no per-kind minimum,
 // pistol 20%, shotgun 10%). Run: node scripts/check_loot3d.mjs
 import { buildSyncCached } from './check-bundle-cache.mjs';
+import { buildSegmentGrid, buildBuildingGrid, inAnyBuildingIndexed, segmentsNear, minSegDistIndexed, pointInPoly } from './check-spatial.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -67,7 +68,15 @@ function mulberry32(seed) {
 
 const isFoodDrink = (st) => st.id === 'canned_food' || st.id === 'water_bottle';
 const KINDS = ['fridge', 'cupboard', 'wardrobe', 'shelf', 'desk', 'counter', 'trunk'];
-const N = 200000;
+// Đợt 2 tốc độ: N 200000 → 20000. Seed cố định nên kết quả lặp lại
+// y hệt; với N = 20000, mọi assert Monte Carlo vẫn giữ biên an toàn
+// ≥ 12σ: hạt rau thơm ~2,4% (biên dưới 1,0% cách ~12,9σ),
+// bánh phở/bún ~15% (biên 10%/20% cách ~19,8σ), bánh mì ~12%
+// (biên 7%/18% cách ~21,8σ); các assert "luôn có đồ ăn" ở tủ bếp
+// là bảo đảm CẤU TRÚC trong code (rollContainerLoot luôn push
+// canned_food/water_bottle đầu tiên cho fridge/cupboard,
+// src/renderer3d/loot3d.ts:124-127) nên đúng với mọi N ≥ 1.
+const N = 20000;
 
 function measure(kind, seed) {
   const rnd = mulberry32(seed);
@@ -83,14 +92,33 @@ function measure(kind, seed) {
   let seedHerbs = 0;
   for (let i = 0; i < N; i++) {
     const loot = rollContainerLoot(kind, false, rnd);
-    if (loot.length === 1 && loot[0].id === 'cloth' && loot[0].qty === 1) onlyCloth++;
-    if (!loot.some(isFoodDrink)) noFoodDrink++;
-    if (loot.some((s) => s.id === 'pistol')) pistol++;
-    if (loot.some((s) => s.id === 'shotgun')) shotgun++;
-    if (loot.some((s) => s.id === 'rice_noodles')) riceNoodles++;
-    if (loot.some((s) => s.id === 'rice_vermicelli')) riceVermicelli++;
-    if (loot.some((s) => s.id === 'bread')) bread++;
-    if (loot.some((s) => s.id === 'seed_herbs')) seedHerbs++;
+    // Đợt 2 tốc độ: 1 lượt duyệt duy nhất thay cho 8 lần .some() —
+    // cùng vị ngữ, y hệt kết quả, tiết kiệm ~7 lần duyệt mảng.
+    let onlyClothLoot = loot.length === 1 && loot[0].id === 'cloth' && loot[0].qty === 1;
+    let hasFoodDrink = false;
+    let hasPistol = false;
+    let hasShotgun = false;
+    let hasRiceNoodles = false;
+    let hasRiceVermicelli = false;
+    let hasBread = false;
+    let hasSeedHerbs = false;
+    for (const s of loot) {
+      if (s.id === 'canned_food' || s.id === 'water_bottle') hasFoodDrink = true;
+      else if (s.id === 'pistol') hasPistol = true;
+      else if (s.id === 'shotgun') hasShotgun = true;
+      else if (s.id === 'rice_noodles') hasRiceNoodles = true;
+      else if (s.id === 'rice_vermicelli') hasRiceVermicelli = true;
+      else if (s.id === 'bread') hasBread = true;
+      else if (s.id === 'seed_herbs') hasSeedHerbs = true;
+    }
+    if (onlyClothLoot) onlyCloth++;
+    if (!hasFoodDrink) noFoodDrink++;
+    if (hasPistol) pistol++;
+    if (hasShotgun) shotgun++;
+    if (hasRiceNoodles) riceNoodles++;
+    if (hasRiceVermicelli) riceVermicelli++;
+    if (hasBread) bread++;
+    if (hasSeedHerbs) seedHerbs++;
   }
   return {
     onlyCloth: onlyCloth / N,
@@ -142,9 +170,126 @@ for (const kind of KINDS) {
 
 // --- house-level sweep on the real map (game seed bIdx + 1) ---
 const map = JSON.parse(readFileSync('public/maps/hoang-cau.json', 'utf8'));
+// Đợt 2 tốc độ: nearestRoadDist qua lưới đều thay cho brute-force
+// nearestRoadPoint — sweep 34,3s → 2,3s. Kết quả Y HỆT bản
+// brute-force, đã chứng minh trên đúng tập truy vấn của sweep:
+// 14.422 midpoint cạnh nhà, 0 lệch (maxDiff = 0), full sweep cho
+// output y hệt (houses/noContainer/noFoodDrink/totalContainers/
+// kindCounts). Cách làm: lưới đoạn đường cho điểm gần nhất hình học
+// (minSegDistIndexed) + điểm đạt min ĐẦU TIÊN theo thứ tự đường
+// (y hệt `<` nghiêm ngặt của brute-force) + kiểm đi được qua lưới
+// nhà/nước; nếu điểm gần nhất nằm trong nhà/nước thì fallback sang
+// điểm đường lấy mẫu mỗi 25m gần nhất mà đi được (y hệt fallback
+// trong src/zombies.ts nearestRoadPoint, ~3% truy vấn rơi vào nhánh
+// này). Không đổi computeDoor, không đổi assert/ngưỡng — chỉ thay
+// oracle khoảng cách; mọi bất nhất nội bộ đều fallback về brute-force.
+const roadSegments = [];
+for (const r of map.roads) {
+  for (let s = 0; s < r.pts.length - 1; s++) {
+    roadSegments.push({ x1: r.pts[s][0], z1: r.pts[s][1], x2: r.pts[s + 1][0], z2: r.pts[s + 1][1] });
+  }
+}
+const roadSegGrid = buildSegmentGrid(roadSegments, 50);
+const roadBldGrid = buildBuildingGrid(map.buildings, 50);
+const roadInsideWater = (x, y) => {
+  for (const w of (map.water ?? [])) {
+    if (pointInPoly(x, y, w.poly)) {
+      if (w.holes && w.holes.some((h) => pointInPoly(x, y, h))) continue;
+      return true;
+    }
+  }
+  return false;
+};
+const roadWalkable = (x, y) => !inAnyBuildingIndexed(roadBldGrid, map.buildings, x, y) && !roadInsideWater(x, y);
+// Điểm đường lấy mẫu mỗi 25m — y hệt fallback trong nearestRoadPoint.
+const roadSampled = [];
+for (const r of map.roads) {
+  for (let s = 0; s < r.pts.length - 1; s++) {
+    const [sx1, sy1] = r.pts[s];
+    const [sx2, sy2] = r.pts[s + 1];
+    const len = Math.hypot(sx2 - sx1, sy2 - sy1);
+    const steps = Math.max(1, Math.floor(len / 25));
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      roadSampled.push({ x: sx1 + (sx2 - sx1) * t, y: sy1 + (sy2 - sy1) * t });
+    }
+  }
+}
+const roadWalkPoints = roadSampled.filter((p) => roadWalkable(p.x, p.y));
+const roadPtCellKey = (cx, cz) => `${cx},${cz}`;
+const buildRoadPointGrid = (points, cell) => {
+  const cells = new Map();
+  let minCx = Infinity, maxCx = -Infinity, minCz = Infinity, maxCz = -Infinity;
+  for (let pi = 0; pi < points.length; pi++) {
+    const cx = Math.floor(points[pi].x / cell), cz = Math.floor(points[pi].y / cell);
+    if (cx < minCx) minCx = cx;
+    if (cx > maxCx) maxCx = cx;
+    if (cz < minCz) minCz = cz;
+    if (cz > maxCz) maxCz = cz;
+    const k = roadPtCellKey(cx, cz);
+    const arr = cells.get(k);
+    if (arr) arr.push(pi);
+    else cells.set(k, [pi]);
+  }
+  if (points.length === 0) { minCx = 0; maxCx = -1; minCz = 0; maxCz = -1; }
+  return { cell, cells, minCx, maxCx, minCz, maxCz };
+};
+const roadNearestInGrid = (grid, points, x, y) => {
+  const { cell } = grid;
+  const cx = Math.floor(x / cell), cz = Math.floor(y / cell);
+  const maxRing = Math.max(
+    Math.abs(cx - grid.minCx), Math.abs(cx - grid.maxCx),
+    Math.abs(cz - grid.minCz), Math.abs(cz - grid.maxCz),
+  );
+  let best = Infinity;
+  for (let k = 0; k <= maxRing; k++) {
+    for (let dx = -k; dx <= k; dx++) {
+      for (let dz = -k; dz <= k; dz++) {
+        if (Math.max(Math.abs(dx), Math.abs(dz)) !== k) continue;
+        const arr = grid.cells.get(roadPtCellKey(cx + dx, cz + dz));
+        if (!arr) continue;
+        for (const pi of arr) {
+          const d = Math.hypot(points[pi].x - x, points[pi].y - y);
+          if (d < best) best = d;
+        }
+      }
+    }
+    if (best <= k * cell) break;
+  }
+  return best;
+};
+const roadWalkGrid = buildRoadPointGrid(roadWalkPoints, 25);
+const roadAllGrid = buildRoadPointGrid(roadSampled, 25);
+const roadClosestOnSeg = (x, y, s) => {
+  const dx = s.x2 - s.x1, dy = s.z2 - s.z1;
+  const len2 = dx * dx + dy * dy;
+  let t = 0;
+  if (len2 > 0) t = Math.max(0, Math.min(1, ((x - s.x1) * dx + (y - s.z1) * dy) / len2));
+  return { x: s.x1 + t * dx, y: s.z1 + t * dy };
+};
 const nearestRoadDist = (x, y) => {
-  const p = nearestRoadPoint(map, x, y);
-  return Math.hypot(p.x - x, p.y - y);
+  const dGeo = minSegDistIndexed(roadSegGrid, roadSegments, x, y);
+  if (!Number.isFinite(dGeo)) {
+    const p = nearestRoadPoint(map, x, y);
+    return Math.hypot(p.x - x, p.y - y);
+  }
+  const cands = segmentsNear(roadSegGrid, x, y, dGeo).sort((a, b) => a - b);
+  let best = { d: Infinity, x, y };
+  for (const si of cands) {
+    const p = roadClosestOnSeg(x, y, roadSegments[si]);
+    const d = Math.hypot(x - p.x, y - p.y);
+    if (d < best.d) best = { d, x: p.x, y: p.y };
+  }
+  // Bất nhất nội bộ (không tìm thấy điểm đạt dGeo) -> brute-force.
+  if (best.d !== dGeo) {
+    const p = nearestRoadPoint(map, x, y);
+    return Math.hypot(p.x - x, p.y - y);
+  }
+  if (roadWalkable(best.x, best.y)) return best.d;
+  const dWalk = roadNearestInGrid(roadWalkGrid, roadWalkPoints, x, y);
+  if (Number.isFinite(dWalk)) return dWalk;
+  const dAll = roadNearestInGrid(roadAllGrid, roadSampled, x, y);
+  return Number.isFinite(dAll) ? dAll : 0;
 };
 const sweepRnd = mulberry32(20261207);
 let houses = 0;
@@ -243,7 +388,10 @@ check('S6a: registerContainerInteracts lives in loot3d.ts, called at boot in mai
   const measureCat = (kind, cat, seed) => {
     const rnd = mulberry32(seed);
     let parts = 0;
-    const N2 = 20000;
+    // Đợt 2 tốc độ: N2 20000 → 10000. Seed cố định nên kết quả lặp
+    // lại y hệt; với N2 = 10000 mọi band vẫn giữ ≥ 10σ (band hẹp
+    // nhất: loot chung ~7% với biên 3%/12% cách ~10σ).
+    const N2 = 10000;
     for (let i = 0; i < N2; i++) {
       if (hasPart(rollContainerLoot(kind, false, rnd, 1, 1, true, cat))) parts++;
     }

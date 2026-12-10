@@ -18,6 +18,7 @@ import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
 import { readFileSync } from 'node:fs';
 import { buildBuildingGrid, buildSegmentGrid, distToBuildingEdgeIndexed, inAnyBuildingIndexed, minSegClearanceIndexed, segmentsNear } from './check-spatial.mjs';
+import { getCachedPlan } from './check-plan-cache.mjs';
 
 const ZONES = ['hoang-cau', 'pho-co', 'ga-hanoi', 'bach-mai'];
 // Trần drawCallsEst theo quận (M3, check_3d_city pin đúng số đo +
@@ -139,8 +140,11 @@ const roadSegs = (map) => {
 // ---------- per-zone plan + mesh checks ----------
 for (const zone of ZONES) {
   const map = loadZone(zone);
-  const street = planStreetDetails(map);
-  const city = planCityDetails(map);
+  // Đợt 2 tốc độ: plan đọc từ cache dùng chung (check-plan-cache.mjs)
+  // — y hệt gọi live (JSON round-trip, đã đối chiếu); call determinism
+  // (street2) và buildCity3D bên dưới vẫn gọi live như cũ.
+  const street = getCachedPlan('street', zone);
+  const city = getCachedPlan('city', zone);
   // 1) Số lượng: cây vỉa hè + xe đỗ đều chạm cap trên dữ liệu hiện
   // tại (180/50); pin sàn có biên độ cho lần regen map sau.
   assert(street.streetTrees.length >= 500, `${zone}: chỉ có ${street.streetTrees.length} cây vỉa hè (< 500)`);

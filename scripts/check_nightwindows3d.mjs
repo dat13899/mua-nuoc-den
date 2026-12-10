@@ -20,6 +20,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
 import { readFileSync } from 'node:fs';
+import { getCachedPlan } from './check-plan-cache.mjs';
 
 const ZONES = ['hoang-cau', 'pho-co', 'ga-hanoi', 'bach-mai'];
 let fail = 0;
@@ -88,7 +89,9 @@ check('build: ô sáng hơi lớn hơn kính (w + 0.14)', citySrc.includes('win.
 // ---------- 1. Plan thuần: tỉ lệ + phủ + ấm + deterministic --------------
 for (const zone of ZONES) {
   const map = loadZone(zone);
-  const plan = planCityDetails(map);
+  // Đợt 2 tốc độ: plan đọc từ cache dùng chung (check-plan-cache.mjs)
+  // — y hệt gọi live; call determinism (plan2) bên dưới vẫn live.
+  const plan = getCachedPlan('city', zone);
   const frac = plan.windows.length ? plan.litWindows.length / plan.windows.length : 0;
   check(`${zone}: tỉ lệ cửa sáng trong [0.30, 0.40]`, frac >= 0.30 && frac <= 0.40, frac.toFixed(3));
   const withWin = new Set(plan.windows.map((w) => w.bIdx));
@@ -107,7 +110,9 @@ for (const zone of ZONES) {
 // ---------- 2. Build: lit mesh duy nhất, đủ đỉnh, quầng đúng hình học ----
 {
   const map = loadZone('hoang-cau');
-  const plan = planCityDetails(map);
+  // Đợt 2 tốc độ: plan đọc từ cache dùng chung; buildCity3D bên dưới
+  // vẫn gọi live như cũ.
+  const plan = getCachedPlan('city', 'hoang-cau');
   const res = buildCity3D(map);
   let litMesh = null;
   let litMeshCount = 0;
@@ -115,7 +120,8 @@ for (const zone of ZONES) {
     if (o.isMesh && o.material && o.material.isMeshBasicMaterial && o.material.transparent) { litMesh = o; litMeshCount++; }
   });
   check('build: chỉ 1 lit mesh trong suốt (quầng gộp chung, 0 draw call mới)', litMeshCount === 1, String(litMeshCount));
-  const lamps = planStreetDetails(map).props.filter((p) => p.kind === 'lamp').length;
+  // Đợt 2 tốc độ: số đèn từ cache dùng chung (y hệt gọi live).
+  const lamps = getCachedPlan('street', 'hoang-cau').props.filter((p) => p.kind === 'lamp').length;
   const expectVerts = plan.litWindows.length * LIT_WINDOW_VERTS + lamps * LAMP_GLOW_VERTS;
   check('build: lit mesh đủ đỉnh (cửa 12 + đèn 42)',
     !!litMesh && litMesh.geometry.attributes.position.count === expectVerts,
@@ -154,7 +160,9 @@ for (const zone of ZONES) {
 // ---------- 3. Lưới điện: cắt điện tắt cửa, máy phát sáng lại ------------
 {
   const map = loadZone('hoang-cau');
-  const plan = planCityDetails(map);
+  // Đợt 2 tốc độ: plan không-điện đọc từ cache dùng chung; các biến
+  // thể powerOut bên dưới vẫn gọi live như cũ.
+  const plan = getCachedPlan('city', 'hoang-cau');
   const dark = planCityDetails(map, { powerOut: true });
   check('blackout plan: 0 cửa sáng', dark.litWindows.length === 0, String(dark.litWindows.length));
   const bIdx = plan.litWindows[0].bIdx;
@@ -167,7 +175,8 @@ for (const zone of ZONES) {
   res.group.traverse((o) => {
     if (o.isMesh && o.material && o.material.isMeshBasicMaterial && o.material.transparent) litMesh = o;
   });
-  const lamps = planStreetDetails(map).props.filter((p) => p.kind === 'lamp').length;
+  // Đợt 2 tốc độ: số đèn từ cache dùng chung (y hệt gọi live).
+  const lamps = getCachedPlan('street', 'hoang-cau').props.filter((p) => p.kind === 'lamp').length;
   check('blackout build: lit mesh chỉ còn quầng đèn đường',
     !!litMesh && litMesh.geometry.attributes.position.count === lamps * LAMP_GLOW_VERTS,
     litMesh ? String(litMesh.geometry.attributes.position.count) : 'không có lit mesh');

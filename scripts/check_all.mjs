@@ -15,8 +15,10 @@
 // Lane timing riêng: 3 check đo thời gian planning (check_lights3d,
 // check_b2streets3d, check_3d_city) hay đỏ oan theo tải nên chạy NỐI
 // TIẾP, máy yên, TRƯỚC pool — không vào pool, không nâng ngưỡng,
-// không sửa game để pass. Pool giới hạn 4 worker (VM ~1,5 CPU; đặt
-// CHECK_ALL_WORKERS=1..16 để đổi trên máy khác).
+// không sửa game để pass. Pool giới hạn 2 worker (VM ~1,5 CPU;
+// đợt 2 đo: 2 worker 253s/257s nhanh hơn 4 worker 269s/261s —
+// 4 worker tranh CPU + bộ nhớ làm mỗi check chậm ~2x, tổng wall
+// không nhanh hơn; đặt CHECK_ALL_WORKERS=1..16 để đổi trên máy khác).
 import { spawn, spawnSync } from 'node:child_process';
 import { readdirSync } from 'node:fs';
 
@@ -25,7 +27,7 @@ const TIMING_LANE = new Set([
   'check_b2streets3d.mjs',
   'check_3d_city.mjs',
 ]);
-const MAX_WORKERS = Math.max(1, Math.min(16, Number(process.env.CHECK_ALL_WORKERS ?? 4) || 4));
+const MAX_WORKERS = Math.max(1, Math.min(16, Number(process.env.CHECK_ALL_WORKERS ?? 2) || 2));
 
 // Thứ tự đăng ký (giữ nguyên bản nối đuôi — xem ghi chú đầu file).
 const CHECKS = [
@@ -190,10 +192,19 @@ const phaseScripts = readdirSync('scripts')
   .sort();
 const scripts = [...phaseScripts, ...CHECKS];
 
+// Đo thời gian từng script (đợt 2 tốc độ): bảng slowest in cuối để
+// tối ưu có số liệu; không đổi exit contract, thứ tự đăng ký hay
+// output của từng script. timings chỉ ghi tên script qua biến, không
+// hardcode tên file nào (nhiều check soi check_all.mjs bằng indexOf).
+const timings = [];
+const tAll0 = Date.now();
+
 let failed = false;
 const runSequential = (s) => {
   console.log(`\n=== ${s} ===`);
+  const t0 = Date.now();
   const r = spawnSync(process.execPath, [`scripts/${s}`], { stdio: 'inherit' });
+  timings.push({ s, ms: Date.now() - t0, lane: true });
   if (r.status !== 0) {
     failed = true;
     console.log(`!! ${s} FAILED (exit ${r.status})`);
@@ -206,19 +217,21 @@ for (const s of scripts) if (TIMING_LANE.has(s)) runSequential(s);
 // + toàn bộ output của script đó in một lần khi nó xong).
 const pool = scripts.filter((s) => !TIMING_LANE.has(s));
 const runOne = (s) => new Promise((resolve) => {
+  const t0 = Date.now();
   const child = spawn(process.execPath, [`scripts/${s}`], { stdio: ['ignore', 'pipe', 'pipe'] });
   let out = '';
   let err = '';
   child.stdout.on('data', (d) => { out += d; });
   child.stderr.on('data', (d) => { err += d; });
-  child.on('error', (e) => resolve({ s, status: -1, out, err: err + `\nspawn error: ${e.message}\n` }));
-  child.on('close', (status) => resolve({ s, status, out, err }));
+  child.on('error', (e) => resolve({ s, status: -1, ms: Date.now() - t0, out, err: err + `\nspawn error: ${e.message}\n` }));
+  child.on('close', (status) => resolve({ s, status, ms: Date.now() - t0, out, err }));
 });
 let next = 0;
 const workers = Array.from({ length: Math.min(MAX_WORKERS, pool.length) }, async () => {
   while (next < pool.length) {
     const s = pool[next++];
     const r = await runOne(s);
+    timings.push({ s, ms: r.ms, lane: false });
     console.log(`\n=== ${r.s} ===`);
     if (r.out) process.stdout.write(r.out);
     if (r.err) process.stderr.write(r.err);
@@ -229,6 +242,12 @@ const workers = Array.from({ length: Math.min(MAX_WORKERS, pool.length) }, async
   }
 });
 await Promise.all(workers);
+
+const totalMs = Date.now() - tAll0;
+const laneMs = timings.filter((t) => t.lane).reduce((a, t) => a + t.ms, 0);
+const sorted = [...timings].sort((a, b) => b.ms - a.ms).slice(0, 15);
+console.log(`\n--- slowest checks (wall, tổng ${(totalMs / 1000).toFixed(1)}s, lane timing ${(laneMs / 1000).toFixed(1)}s) ---`);
+for (const t of sorted) console.log(`  ${(t.ms / 1000).toFixed(1).padStart(6)}s  ${t.s}${t.lane ? ' (lane)' : ''}`);
 
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
 process.exit(failed ? 1 : 0);

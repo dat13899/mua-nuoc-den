@@ -18,6 +18,7 @@ import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
 import { readFileSync } from 'node:fs';
 import { buildSegmentGrid, minSegDistIndexed } from './check-spatial.mjs';
+import { getCachedPlan } from './check-plan-cache.mjs';
 
 const ZONES = ['hoang-cau', 'pho-co', 'ga-hanoi', 'bach-mai'];
 // Trần drawCallsEst theo quận (M3, check_3d_city pin đúng số đo):
@@ -251,7 +252,9 @@ const rectsOverlap = (a, b) => (
 for (const zone of ZONES) {
   const map = loadZone(zone);
   const nearRoad = nearRoadFn(map);
-  const city = planCityDetails(map);
+  // Đợt 2 tốc độ: plan đọc từ cache dùng chung (check-plan-cache.mjs)
+  // — y hệt gọi live; buildCity3D bên dưới vẫn gọi live như cũ.
+  const city = getCachedPlan('city', zone);
   let totProps = 0, housesWithProps = 0, maxProps = 0;
   let totF0 = 0, totF1 = 0, multi = 0, empty1 = 0, diffLayout = 0;
   let stairHits = 0, wallHits = 0;

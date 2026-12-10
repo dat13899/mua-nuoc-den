@@ -13,6 +13,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
 import { readFileSync } from 'node:fs';
+import { getCachedPlan } from './check-plan-cache.mjs';
 
 const ZONES = ['hoang-cau', 'pho-co', 'ga-hanoi', 'bach-mai'];
 let failures = 0;
@@ -144,9 +145,12 @@ for (const zone of ZONES) {
 // ---------- mesh-level: buildCity3D consumes the plan ----------
 {
   const map = loadZone('hoang-cau');
-  const plan = planCityDetails(map);
-  const street = planStreetDetails(map);
-  const puddles = planPuddles(map);
+  // Đợt 2 tốc độ: plan đọc từ cache dùng chung; phần bấm giờ bên
+  // trên và call determinism vẫn gọi live như cũ. buildCity3D bên
+  // dưới vẫn gọi live như cũ.
+  const plan = getCachedPlan('city', 'hoang-cau');
+  const street = getCachedPlan('street', 'hoang-cau');
+  const puddles = getCachedPlan('puddles', 'hoang-cau');
   const lamps = street.props.filter((p) => p.kind === 'lamp').length;
   const res = buildCity3D(map);
   // HARD BUDGET: loop12-lights must add ZERO draw calls (base is 21).
