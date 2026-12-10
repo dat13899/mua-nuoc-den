@@ -203,6 +203,7 @@ export const AUTOTEST_NAMES = [
   'charpanel',
   'safezone',
   'toastfix',
+  'warmhanoi',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -11592,6 +11593,51 @@ export class Autotest3D {
     return atOk(`thứ tự [K] nghề/trait → đồ đang mặc → kỹ năng; 17 kỹ năng + 4 hàng đồ mặc còn đủ; bảng đồ mặc trên nếp gấp ở ${window.innerWidth}×${window.innerHeight}`);
   }
 
+  /** Đợt 21 warmhanoi — "Hà Nội ấm": tường nhà vàng làm chủ đạo, mái
+   *  ngói đỏ terracotta, bệnh viện trắng ấm, nắng ngày ngả vàng.
+   *  Verify bằng buildingColors3D thật trên map đang chơi: tường nhà
+   *  vàng ấm (R−B ≥ 0.30) ≥ 60% (palette cũ be/kem chỉ ~25%), mái ngói
+   *  đỏ (R>0.65, R−G>0.3, B<0.35) ≥ 15% (cũ 0%); rồi sang Bạch Mai
+   *  kiểm mọi tường bệnh viện đã ấm (R < 0.90, cũ 0.94). Showcase giữ
+   *  khung ngày Bạch Mai 60s để chụp ảnh đối chiếu. */
+  async autotestWarmhanoi(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const map = this.sim.currentMap;
+    if (!map) return atFail('chưa load map quận nào');
+    const fail = (msg: string): AutotestOutcome => { h.closeAllModals(); return atFail(msg); };
+    // 1) Hoàng Cầu: tường nhà (h < 20, không phải hospital) vàng ấm.
+    let houseN = 0; let warmN = 0; let redRoofN = 0;
+    for (let i = 0; i < map.buildings.length; i++) {
+      const b = map.buildings[i];
+      if (b.cat === 'hospital' || b.h >= 20) continue;
+      const { wall, roof } = buildingColors3D(b, i);
+      houseN++;
+      if (wall[0] - wall[2] >= 0.30) warmN++;
+      if (roof[0] > 0.65 && roof[0] - roof[1] > 0.3 && roof[2] < 0.35) redRoofN++;
+    }
+    if (houseN < 100) return fail(`quận ${h.state.zoneSlug} chỉ có ${houseN} nhà nhỏ để mẫu (cần ≥ 100)`);
+    if (warmN / houseN < 0.6) return fail(`tường vàng ấm chỉ ${warmN}/${houseN} (${Math.round((warmN / houseN) * 100)}%, cần ≥ 60%) — palette cũ be/kem còn đó`);
+    if (redRoofN / houseN < 0.15) return fail(`mái ngói đỏ chỉ ${redRoofN}/${houseN} (${Math.round((redRoofN / houseN) * 100)}%, cần ≥ 15%) — thiếu terracotta`);
+    // 2) Bạch Mai: bệnh viện trắng ấm, không còn trắng xanh phát sáng.
+    await this.autotestTeleport('bach-mai', 0, 0, 'Bạch Mai');
+    h.debug.debugClearZombies();
+    await this.autotestFrames(3);
+    const bm = this.sim.currentMap;
+    if (!bm) return fail('teleport sang Bạch Mai mà không load được map');
+    let hospN = 0; let warmHospN = 0;
+    for (let i = 0; i < bm.buildings.length; i++) {
+      if (bm.buildings[i].cat !== 'hospital') continue;
+      const { wall } = buildingColors3D(bm.buildings[i], i);
+      hospN++;
+      if (wall[0] < 0.9) warmHospN++;
+    }
+    if (hospN === 0) return fail('Bạch Mai không có nhà hospital nào để kiểm (map lỗi?)');
+    if (warmHospN !== hospN) return fail(`bệnh viện Bạch Mai còn ${hospN - warmHospN}/${hospN} nhà trắng xanh cũ (R ≥ 0.90)`);
+    // Showcase kiểm mắt: giữ khung ngày Bạch Mai 60s.
+    await this.autotestSleep(60000);
+    return atOk(`tường vàng ấm ${warmN}/${houseN} nhà Hoàng Cầu, mái ngói đỏ ${redRoofN}/${houseN}, bệnh viện Bạch Mai trắng ấm ${warmHospN}/${hospN}`);
+  }
+
   /** feat-carparts (đợt 5): menu xe hiện 3 bộ phận mới (bình/phanh/
    *  đèn) + nút Tháo/Lắp; lắp lốp vào xe mất lốp (sổ trống → 75%
    *  mặc định) rồi tháo ra lấy lại lốp; xe mất lốp báo chết hẳn
@@ -11829,6 +11875,7 @@ export class Autotest3D {
     charpanel: () => this.autotestCharpanel(),
     safezone: () => this.autotestSafezone(),
     toastfix: () => this.autotestToastfix(),
+    warmhanoi: () => this.autotestWarmhanoi(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);

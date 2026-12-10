@@ -9,8 +9,10 @@
 //  3. Hoàng hôn cũ nhuộm đường nhựa thành nâu (#6b442a) → mặt trời
 //     bớt cam (0xffab6e) + cường độ 1.65 → 1.5.
 //  4. Đêm cũ tối đến mức nhân vật tàng hình (đường #030917) → mặt
-//     trời 0.48 → 0.55, hemi 0.38 → 0.46. ACES exposure KHÔNG đổi
-//     (vẫn 1.15 — chỉ pin để không ai vặn bừa).
+//     trời 0.48 → 0.55, hemi 0.38 → 0.46. ACES exposure: đợt 21
+//     warmhanoi đổi 1.15 → 1.08 (mắt thấy exposure cũ + nắng/hemi
+//     sáng làm cả khung trôi về be/xám, Bạch Mai trắng bệch) — vẫn
+//     pin số chính xác để không ai vặn bừa, chỉ đổi giá trị theo.
 //  5. Bó vỉa cắt ngang mặt đường khác (dải nằm giữa ngã rẽ Phố Cổ):
 //     plan rà cắt đã có — check hành vi nằm ở check_b2streets3d.mjs,
 //     ở đây chỉ pin wiring (helper curbOnOtherRoad tồn tại).
@@ -81,7 +83,7 @@ assert(/hemiLight\.color\.setHex\(0xffd9b8\)/.test(mainSrc), 'main3d.ts: sunset 
 // ---------- 4) đêm sáng hơn một chút, ACES exposure không đổi ----------
 assert(/sunLight\.color\.setHex\(0x6b8ec2\); sunLight\.intensity = 0\.55;/.test(mainSrc), 'main3d.ts: night sun must be 0.55 (old 0.48 hid the player)');
 assert(/hemiLight\.color\.setHex\(0x2c4062\); hemiLight\.groundColor\.setHex\(0x161b24\); hemiLight\.intensity = 0\.46;/.test(mainSrc), 'main3d.ts: night hemisphere must be 0.46 (old 0.38 left roads near-black)');
-assert(/toneMappingExposure = 1\.15;/.test(mainSrc), 'main3d.ts: ACES exposure must stay 1.15 (eye-check did not change it)');
+assert(/toneMappingExposure = 1\.08;/.test(mainSrc), 'main3d.ts: ACES exposure must be 1.08 (warmhanoi đợt 21 — 1.15 cũ trôi sáng làm phố be/xám, Bạch Mai trắng bệch)');
 
 // ---------- 5) wiring cắt bó vỉa khỏi mặt đường khác ----------
 assert(citySrc.includes('curbOnOtherRoad'), 'cityMesh.ts: curbOnOtherRoad helper must exist (trims curbs off other roads)');

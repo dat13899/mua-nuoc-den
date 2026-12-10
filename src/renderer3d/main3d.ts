@@ -2387,7 +2387,10 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.shadowMap.autoUpdate = false;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.15;
+// Đợt 21 warmhanoi: 1.15 → 1.08 — exposure cũ + nắng/hemi sáng làm cả
+// khung trôi về be/xám (mắt thấy Bạch Mai trắng bệch). Giảm nhẹ để màu
+// tường vàng giữ lại sau ACES; pin ở check_eyefix12 (đã đổi theo).
+renderer.toneMappingExposure = 1.08;
 wrap.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
@@ -2399,7 +2402,10 @@ const camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerH
 const hemiLight = new THREE.HemisphereLight(0xeaf4ff, 0x8896a8, 0.92);
 scene.add(hemiLight);
 
-const sunLight = new THREE.DirectionalLight(0xfffdf8, 1.38);
+// Đợt 21 warmhanoi: nắng ngày ngả vàng 0xffe9b8 (cũ 0xfffdf8 gần như
+// trắng) — cùng exposure 1.08 + hemi bớt chói để phố vàng/ấm như ảnh
+// hoàng hôn làm chuẩn, không trôi về be/xám.
+const sunLight = new THREE.DirectionalLight(0xffe9b8, 1.38);
 sunLight.castShadow = true;
 sunLight.shadow.mapSize.set(2048, 2048);
 sunLight.shadow.camera.near = 10;
@@ -5604,12 +5610,15 @@ function applySkyLighting(mode: 'day' | 'sunset' | 'night'): void {
     scene.background = new THREE.Color(0xe6eef5);
     (scene.fog as THREE.FogExp2).color.setHex(0xe8eff5);
     (scene.fog as THREE.FogExp2).density = 0.00045;
-    sunLight.color.setHex(0xfffdf8); sunLight.intensity = 1.38;
+    sunLight.color.setHex(0xffe9b8); sunLight.intensity = 1.38;
     // loop12-eyefix: hemi cũ (trời 0xeaf4ff xanh-trắng / đất 0x8896a8
     // xám-xanh) làm mặt tường khuất nắng ra xám trung tính, mất hẳn
     // sắc vàng đất của bảng màu. Hemi ấm (trời kem / đất nâu-xám)
     // giữ sắc tường, mặt trời vẫn trắng để không ám vàng toàn cảnh.
-    hemiLight.color.setHex(0xfff3e2); hemiLight.groundColor.setHex(0x9a8d76); hemiLight.intensity = 0.92;
+    // Đợt 21 warmhanoi: nắng ngả vàng 0xffe9b8 (khai sinh ở trên) +
+    // hemi 0.92 → 0.80 bớt chói — mặt khuất nắng bớt trắng bệch,
+    // hoàng hôn vẫn là chuẩn ấm để ban ngày hướng tới.
+    hemiLight.color.setHex(0xfff3e2); hemiLight.groundColor.setHex(0x9a8d76); hemiLight.intensity = 0.80;
     if (cityResult) cityResult.waterUniforms.uNight.value = 0;
     if (cityResult) cityResult.setNightFactor(0);
   } else if (mode === 'sunset') {

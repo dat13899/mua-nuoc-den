@@ -34,9 +34,16 @@ export function darken(color: number, f: number): number {
 // signature tube-house colour from the Old Quarter reference photos
 // (~/workspace/pilot-previews/hanoi-street-ref/tube-houses.jpg:
 // yellow/cream walls, green shutters, big shop signs).
+// Đợt 21 warmhanoi: nhà ống vàng làm chủ đạo (3/8 ô là 0xc8a848, thêm
+// vàng đậm 0xd9a521 + vàng đất 0xb89a4a + olive cửa chớp 0x93a45c) thay
+// vì 7/8 be/kem như trước — mắt thấy phố cũ trắng bệch, nhất là Bạch
+// Mai. Mọi màu mới vẫn giữ R−B ≥ 0.12 sau mix 95% (pin eyefix12) và
+// kênh sáng nhất ≥ 0.6 (pin b1city) nên tường không xám cũng không tối.
+// Mái thêm 2 ngói đỏ terracotta bão hòa (0xb04028, 0xa83824) — sau mix
+// 85% vẫn qua pin mái (min ≥ 0.25, spread ≤ 0.5).
 const ROOF_PALETTES: Record<string, number[]> = {
-  // houses: red-brown / brown / grey-brown / dark red / ochre / terracotta / slate / moss
-  house: [0xa85a40, 0x8a4a38, 0x7a5a44, 0x6a5a4a, 0x9a6a3a, 0xb06038, 0x4a4a52, 0x5a6a4a],
+  // houses: red-brown / terracotta / brown / ochre / terracotta-red / dark red / grey-brown / moss
+  house: [0xa85a40, 0xb04028, 0x8a4a38, 0x9a6a3a, 0xb06038, 0xa83824, 0x7a5a44, 0x5a6a4a],
   apartments: [0x6a6a72, 0x5a6a72, 0x7a6a5a, 0x4a5a6a, 0x8a7a6a],
   commercial: [0x4a6a8a, 0x5a5a5a, 0x3a5a6a, 0x6a4a3a],
   school: [0x8a4a4a, 0x7a5a4a, 0x5a6a8a],
@@ -47,12 +54,16 @@ const ROOF_PALETTES: Record<string, number[]> = {
 };
 
 const WALL_PALETTES: Record<string, number[]> = {
-  house: [0xd8c8a8, 0xc8b89a, 0xd0c0a0, 0xcfc0a8, 0xc4b49a, 0xc8a848, 0xd8b878, 0xb8a888],
-  apartments: [0xc8b8a0, 0xb8b0a0, 0xc0b8a8, 0xd0c8b8],
-  commercial: [0xd0d0c8, 0xc0c8c8, 0xccc8b8, 0xd8c8a8],
-  school: [0xd8c8b0, 0xc8b8a8, 0xd8c8a8],
+  // Đợt 21 warmhanoi: 3× vàng Hà Nội 0xc8a848 + vàng đậm + vàng đất +
+  // vàng nhạt + be ấm + olive cửa chớp (2 be/kem còn lại cho đỡ chói).
+  house: [0xc8a848, 0xc8a848, 0xc8a848, 0xd9a521, 0xb89a4a, 0xd8b878, 0xc4b49a, 0x93a45c],
+  apartments: [0xd0b888, 0xc8a848, 0xc0b8a8, 0xd0c8b8],
+  commercial: [0xd8c8a8, 0xc8a848, 0xccc8b8, 0xd0d0c8],
+  school: [0xd8c8b0, 0xc8a848, 0xd8c8a8],
   industrial: [0xb0b0a8, 0xa8a8a0],
-  hospital: [0xd6dcd8, 0xc8d2ce, 0xd0d4cc],
+  // Bệnh viện vẫn trắng — nhưng trắng ấm, không trắng xanh (xem thêm
+  // override hospital trong cityMesh.ts buildingColors3D).
+  hospital: [0xd8d2c0, 0xcfc8b4, 0xd6d0be],
   religious: [0xc8a44e, 0xb89648, 0xc4a058],
   government: [0xd2b45c, 0xc8ac58, 0xd4be78],
 };

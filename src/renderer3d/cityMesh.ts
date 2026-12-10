@@ -189,7 +189,9 @@ const WHITE01: [number, number, number] = [1, 1, 1];
  * 3D building colours (B1 — bảng màu Hà Nội nhìn thấy được, kiểu
  * F4map): tường giữ 95% màu gốc (trộn 5% về trắng), mái giữ 85%
  * (trộn 15% về trắng) — không vàng Pháp cổ riêng, không kính xanh
- * cao ốc. Towers + hospitals keep the near-white glass palette.
+ * cao ốc. Towers keep the near-white glass palette; hospitals keep a
+ * warm off-white (đợt 21 warmhanoi: trắng xanh cũ làm Bạch Mai trắng
+ * bệch trên ảnh góc cao).
  */
 export function buildingColors3D(b: MapBuilding, idx: number): { wall: [number, number, number]; roof: [number, number, number] } {
   const u = hash01(idx);
@@ -201,9 +203,12 @@ export function buildingColors3D(b: MapBuilding, idx: number): { wall: [number, 
     };
   }
   if (b.cat === 'hospital') {
+    // Đợt 21 warmhanoi: trắng ấm thay vì trắng xanh phát sáng
+    // ([0.94,0.98,0.96] cũ làm cả khu Bạch Mai trắng bệch trên ảnh
+    // góc cao). Vẫn rõ là bệnh viện sáng màu, chỉ bớt chói.
     return {
-      wall: [0.94, 0.98, 0.96],
-      roof: [0.90, 0.95, 0.96],
+      wall: [0.87, 0.90, 0.86],
+      roof: [0.84, 0.88, 0.86],
     };
   }
   const v = 0.96 + u * 0.04;
@@ -1809,16 +1814,18 @@ function makeGroundTexture(): THREE.CanvasTexture | null {
   canvas.width = S; canvas.height = S;
   const ctx = canvas.getContext('2d');
   if (!ctx) { groundTex = null; return groundTex; }
-  // Vỉa hè lát gạch: nền #f4f2eb (màu đất cũ), gạch 2m (4 viên / 8m),
-  // mỗi viên lệch sáng nhẹ theo hash, mạch gạch #d8d2c2.
-  ctx.fillStyle = '#f4f2eb';
+  // Vỉa hè lát gạch: nền #ddd5ba (đất cát ấm — đợt 21 warmhanoi đổi từ
+  // màu gần trắng cũ vì vỉa hè cũ làm cả khung trôi về be/xám),
+  // gạch 2m (4 viên / 8m), mỗi viên lệch sáng nhẹ theo hash, mạch
+  // gạch #c8bda0.
+  ctx.fillStyle = '#ddd5ba';
   ctx.fillRect(0, 0, S, S);
   const tile = S / 4;
   for (let ix = 0; ix < 4; ix++) {
     for (let iz = 0; iz < 4; iz++) {
       const h = hash01(ix * 7 + iz * 13 + 1);
       const v = 0.93 + h * 0.07;
-      const r = Math.round(244 * v), g = Math.round(242 * v), b = Math.round(235 * v);
+      const r = Math.round(221 * v), g = Math.round(213 * v), b = Math.round(186 * v);
       ctx.fillStyle = `rgb(${r},${g},${b})`;
       ctx.fillRect(ix * tile + 1, iz * tile + 1, tile - 2, tile - 2);
       // Vài đốm sần trong viên gạch.
@@ -1987,7 +1994,7 @@ export function buildCity3D(map: GameMap, power?: CityPowerOpts): City3DBuildRes
   // (không có document) texture null, material giữ màu trơn cũ.
   const gTex = makeGroundTexture();
   if (gTex) { gTex.repeat.set(gw / 8, gh / 8); }
-  const groundMat = new THREE.MeshLambertMaterial({ color: gTex ? 0xffffff : 0xf4f2eb, map: gTex ?? null });
+  const groundMat = new THREE.MeshLambertMaterial({ color: gTex ? 0xffffff : 0xddd5ba, map: gTex ?? null });
   const groundMesh = new THREE.Mesh(groundGeo, groundMat);
   groundMesh.name = 'b2-ground';
   groundMesh.position.set((minX + maxX) * 0.5, 0, (minZ + maxZ) * 0.5);
