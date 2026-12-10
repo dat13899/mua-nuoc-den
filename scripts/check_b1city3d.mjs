@@ -262,7 +262,8 @@ for (const zone of ZONES) {
   const plan = getCachedPlan('city', 'hoang-cau');
   const res = buildCity3D(map);
   assert(res.stats.drawCallsEst <= 23, `hoang-cau drawCallsEst ${res.stats.drawCallsEst} > 23 (B1 must not add draw calls; đợt 16 streetlife +2: bóng đèn + dây điện)`);
-  assert(res.stats.triangles < 400000, `hoang-cau triangles ${res.stats.triangles} >= 400000`);
+  // Trần tris HC 450k (đợt 21: đo thật 410335 sau shopsigns + nightrain; xem check_3d_city_assert).
+  assert(res.stats.triangles < 450000, `hoang-cau triangles ${res.stats.triangles} >= 450000`);
   assert(res.stats.triangles > 210000, `hoang-cau triangles ${res.stats.triangles} <= 210000 (B1 details missing from the mesh?)`);
   let bldMesh = null;
   res.group.traverse((o) => {

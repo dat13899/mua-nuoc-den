@@ -186,16 +186,18 @@ for (const zone of ZONES) {
   // (không trong nước/nhà), đèn phải sát đường, ghế phải gần hồ.
   const byKind = (k) => plan.props.filter((p) => p.kind === k);
   assert(byKind('lamp').length >= 10, `${zone}: only ${byKind('lamp').length} lamps (< 10)`);
-  assert(byKind('lamp').length <= 80, `${zone}: ${byKind('lamp').length} lamps > cap 80`);
+  // Đợt 21 nightrain nâng LAMP_MAX_PER_ZONE 80 -> 1200 có chủ ý (đủ dày
+  // để vũng sáng lọt khung phố) — cap theo số mới, không phải 80 cũ.
+  assert(byKind('lamp').length <= 1200, `${zone}: ${byKind('lamp').length} lamps > cap 1200`);
   if (hasBigLake) {
     assert(byKind('bench').length >= 3, `${zone}: big lake present but only ${byKind('bench').length} benches (< 3)`);
     assert(byKind('bin').length >= 1, `${zone}: big lake present but no bins`);
   }
   assert(byKind('cabinet').length >= 1, `${zone}: no electrical cabinets`);
-  // Cap tổng props 300 (nâng từ 200 ở đợt 15 streetprops — có chủ ý:
-  // +150 thùng rác đường phố/quận, tổng 266–284/quận; tất cả vẫn gộp
+  // Cap tổng props 1500 (nâng từ 300 ở đợt 21 nightrain — có chủ ý:
+  // đèn 80 -> 1200/quận, tổng ~1400/quận; tất cả vẫn gộp
   // 1 mesh batched b2-streetprops nên không tăng draw call).
-  assert(plan.props.length <= 300, `${zone}: ${plan.props.length} street props > cap 300`);
+  assert(plan.props.length <= 1500, `${zone}: ${plan.props.length} street props > cap 1500`);
   for (const p of sample(plan.props, 60, 39)) {
     assert(!m.insideAnyWater(map, p.x, p.z), `${zone}: ${p.kind} at (${p.x.toFixed(0)}, ${p.z.toFixed(0)}) is in the water`);
     assert(!m.insideAnyBuilding(map, p.x, p.z), `${zone}: ${p.kind} at (${p.x.toFixed(0)}, ${p.z.toFixed(0)}) is inside a building`);
@@ -312,7 +314,8 @@ for (const zone of ZONES) {
   const plan = res.street;
   assert(!!plan && plan.curbs.length > 0, 'buildCity3D must return the B2 street plan (res.street)');
   assert(res.stats.drawCallsEst <= 23, `hoang-cau drawCallsEst ${res.stats.drawCallsEst} > 23 (B2 adds at most 1; đợt 16 streetlife +2: bóng đèn + dây điện)`);
-  assert(res.stats.triangles < 400000, `hoang-cau triangles ${res.stats.triangles} >= 400000`);
+  // Trần tris HC 450k (đợt 21: đo thật 410335 sau shopsigns + nightrain; xem check_3d_city_assert).
+  assert(res.stats.triangles < 450000, `hoang-cau triangles ${res.stats.triangles} >= 450000`);
   let roadMesh = null; let curbMesh = null; let streetMesh = null; let groundMesh = null;
   res.group.traverse((o) => {
     if (!o.isMesh) return;

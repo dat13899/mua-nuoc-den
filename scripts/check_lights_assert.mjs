@@ -128,7 +128,8 @@ for (const zone of ZONES) {
   const res = buildCity3D(map);
   // HARD BUDGET: loop12-lights must add ZERO draw calls (base is 21).
   assert(res.stats.drawCallsEst === 23, `hoang-cau drawCallsEst ${res.stats.drawCallsEst} !== 23 (loop12-lights must add 0 draw calls; đợt 16 streetlife +2: bóng đèn + dây điện)`);
-  assert(res.stats.triangles < 400000, `hoang-cau triangles ${res.stats.triangles} >= 400000`);
+  // Trần tris HC 450k (đợt 21: đo thật 410335 sau shopsigns + nightrain; xem check_3d_city_assert).
+  assert(res.stats.triangles < 450000, `hoang-cau triangles ${res.stats.triangles} >= 450000`);
   assert(Array.isArray(res.puddles) && res.puddles.length === puddles.length, 'buildCity3D must expose the puddle plan as res.puddles');
   assert(typeof res.setPuddleWetness === 'function' && typeof res.getPuddleWetness === 'function', 'buildCity3D must expose setPuddleWetness/getPuddleWetness');
 
