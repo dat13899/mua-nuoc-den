@@ -119,8 +119,8 @@ check('dòng đầy đủ KHÔNG bị ẩn ở ≤900px (ở đó nó wrap 2 dò
   && !mediaBlock('(max-width: 900px)').includes('.hint-line { display: none; }'), '');
 
 // --- 6. Wiring: autotest + đăng ký check ---------------------------------------
-// Số test dự kiến 121 (sau 118 nightrain + 119/120 của 2 việc đợt 22
-// làm song song); merge agent đánh lại nếu thứ tự gộp lệch.
+// Test 119 (gộp đầu tiên đợt 22, sau 118 nightrain; các việc 119/120
+// dự kiến ban đầu gộp sau, sẽ đánh lại 120/121/122 theo thứ tự gộp).
 check("AUTOTEST_NAMES có 'tutcombat' (membership — không pin thứ tự đuôi)",
   autoSrc.includes("'tutcombat',"), '');
 check("dispatch map có tutcombat -> autotestTutcombat",
