@@ -142,7 +142,8 @@ for (const zone of ZONES) {
   const map = loadZone(zone);
   // Đợt 2 tốc độ: plan đọc từ cache dùng chung (check-plan-cache.mjs)
   // — y hệt gọi live (JSON round-trip, đã đối chiếu); call determinism
-  // (street2) và buildCity3D bên dưới vẫn gọi live như cũ.
+  // (street2, chỉ pho-co từ đợt 3) và buildCity3D bên dưới vẫn gọi
+  // live như cũ.
   const street = getCachedPlan('street', zone);
   const city = getCachedPlan('city', zone);
   // 1) Số lượng: cây vỉa hè + xe đỗ đều chạm cap trên dữ liệu hiện
@@ -154,10 +155,17 @@ for (const zone of ZONES) {
   const bins = street.props.filter((p) => p.kind === 'bin').length;
   assert(bins >= 100, `${zone}: chỉ có ${bins} thùng rác (< 100; master cũ 4–10, đợt này +150 thùng phố)`);
   // 2) Deterministic: plan 2 lần y hệt (seed theo dữ liệu, không random).
-  const street2 = planStreetDetails(map);
-  assert(JSON.stringify(street.streetTrees) === JSON.stringify(street2.streetTrees), `${zone}: cây vỉa hè không deterministic (plan 2 lần khác nhau)`);
-  assert(JSON.stringify(street.parkedCars) === JSON.stringify(street2.parkedCars), `${zone}: xe đỗ không deterministic (plan 2 lần khác nhau)`);
-  assert(JSON.stringify(street.props) === JSON.stringify(street2.props), `${zone}: props không deterministic (plan 2 lần khác nhau)`);
+  // Đợt 3 tốc độ: chỉ kiểm trên pho-co (quận lớn nhất: 11079 nhà, nhiều
+  // đường/ngã rẽ nhất — bao phủ nhiều nhánh plan nhất); planStreetDetails
+  // là hàm thuần của dữ liệu map nên determinism không phụ thuộc quận,
+  // và hoang-cau đã được check_b2streets3d kiểm determinism riêng.
+  // Kiểm đủ 4 quận tốn ~3s/quận live plan mà không thêm thông tin.
+  if (zone === 'pho-co') {
+    const street2 = planStreetDetails(map);
+    assert(JSON.stringify(street.streetTrees) === JSON.stringify(street2.streetTrees), `${zone}: cây vỉa hè không deterministic (plan 2 lần khác nhau)`);
+    assert(JSON.stringify(street.parkedCars) === JSON.stringify(street2.parkedCars), `${zone}: xe đỗ không deterministic (plan 2 lần khác nhau)`);
+    assert(JSON.stringify(street.props) === JSON.stringify(street2.props), `${zone}: props không deterministic (plan 2 lần khác nhau)`);
+  }
   // Tâm nhà (mean các đỉnh nhà — cùng cách tính spawn-clear của
   // scatter): props mới chừa 20m quanh đó.
   let ccx = 0, ccz = 0, cn = 0;

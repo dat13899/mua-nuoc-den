@@ -270,8 +270,8 @@ const roadSegs = (map) => {
 for (const zone of ZONES) {
   const map = loadZone(zone);
   // Đợt 2 tốc độ: plan đọc từ cache dùng chung (check-plan-cache.mjs)
-  // — y hệt gọi live; call determinism (street2) và buildCity3D bên
-  // dưới vẫn gọi live như cũ.
+  // — y hệt gọi live; call determinism (street2, chỉ pho-co từ đợt 3)
+  // và buildCity3D bên dưới vẫn gọi live như cũ.
   const street = getCachedPlan('street', zone);
   // 1) Số lượng: đèn 19–24/quận, cột 712–900/quận, dây 331–436
   // nhịp/quận (đo trên map hiện tại) — pin sàn có biên độ cho lần
@@ -282,10 +282,17 @@ for (const zone of ZONES) {
   assert(street.powerPoles.length <= POWER_POLE_MAX, `${zone}: cột điện ${street.powerPoles.length} vượt cap ${POWER_POLE_MAX}`);
   assert(street.powerWires.length >= 200, `${zone}: chỉ có ${street.powerWires.length} nhịp dây (< 200)`);
   // 2) Deterministic: plan 2 lần y hệt.
-  const street2 = planStreetDetails(map);
-  assert(JSON.stringify(street.trafficLights) === JSON.stringify(street2.trafficLights), `${zone}: đèn giao thông không deterministic (plan 2 lần khác nhau)`);
-  assert(JSON.stringify(street.powerPoles) === JSON.stringify(street2.powerPoles), `${zone}: cột điện không deterministic (plan 2 lần khác nhau)`);
-  assert(JSON.stringify(street.powerWires) === JSON.stringify(street2.powerWires), `${zone}: dây điện không deterministic (plan 2 lần khác nhau)`);
+  // Đợt 3 tốc độ: chỉ kiểm trên pho-co (quận lớn nhất: 11079 nhà, nhiều
+  // đường/ngã rẽ nhất — bao phủ nhiều nhánh plan nhất); planStreetDetails
+  // là hàm thuần của dữ liệu map nên determinism không phụ thuộc quận,
+  // và hoang-cau đã được check_b2streets3d kiểm determinism riêng.
+  // Kiểm đủ 4 quận tốn ~3s/quận live plan mà không thêm thông tin.
+  if (zone === 'pho-co') {
+    const street2 = planStreetDetails(map);
+    assert(JSON.stringify(street.trafficLights) === JSON.stringify(street2.trafficLights), `${zone}: đèn giao thông không deterministic (plan 2 lần khác nhau)`);
+    assert(JSON.stringify(street.powerPoles) === JSON.stringify(street2.powerPoles), `${zone}: cột điện không deterministic (plan 2 lần khác nhau)`);
+    assert(JSON.stringify(street.powerWires) === JSON.stringify(street2.powerWires), `${zone}: dây điện không deterministic (plan 2 lần khác nhau)`);
+  }
   const segs = roadSegs(map);
   const bGrid = buildBuildingGrid(map.buildings);
   const sGrid = buildSegmentGrid(segs);

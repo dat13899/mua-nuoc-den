@@ -52,8 +52,12 @@ const citySrc = readFileSync('src/renderer3d/cityMesh.ts', 'utf8');
 const autoSrc = readFileSync('src/renderer3d/autotest3d.ts', 'utf8');
 const checkAll = readFileSync('scripts/check_all.mjs', 'utf8');
 const checkAutotest = readFileSync('scripts/check_autotest3d.mjs', 'utf8');
-const check3dCity = readFileSync('scripts/check_3d_city.mjs', 'utf8');
-const checkLights = readFileSync('scripts/check_lights3d.mjs', 'utf8');
+// Đợt 3 tốc độ: phần dùng LIT_WINDOW_VERTS của 2 check lane tách sang
+// file _assert (check_3d_city.mjs / check_lights3d.mjs giờ chỉ còn phần
+// bấm giờ) — wiring assert dưới đọc file _assert, game vẫn kiểm y hệt
+// (lit mesh verts = litWindows * LIT_WINDOW_VERTS + lamps * LAMP_GLOW).
+const check3dCity = readFileSync('scripts/check_3d_city_assert.mjs', 'utf8');
+const checkLights = readFileSync('scripts/check_lights_assert.mjs', 'utf8');
 const loadZone = (zone) => JSON.parse(readFileSync(`public/maps/${zone}.json`, 'utf8'));
 
 // Màu ấm theo đúng định nghĩa pin check_b1city3d (vàng đèn dây tóc).
@@ -184,9 +188,9 @@ for (const zone of ZONES) {
 }
 
 // ---------- 4. Wiring: check cũ cập nhật + autotest + check_all ----------
-check('wiring: check_3d_city dùng LIT_WINDOW_VERTS (không còn *6)',
+check('wiring: check_3d_city_assert dùng LIT_WINDOW_VERTS (không còn *6)',
   check3dCity.includes('LIT_WINDOW_VERTS') && !check3dCity.includes('litWindows.length * 6'), '');
-check('wiring: check_lights3d dùng LIT_WINDOW_VERTS (không còn *6)',
+check('wiring: check_lights_assert dùng LIT_WINDOW_VERTS (không còn *6)',
   checkLights.includes('LIT_WINDOW_VERTS') && !checkLights.includes('litWindows.length * 6'), '');
 check('wiring: check_autotest3d liệt kê nightwindows (nightwindows là test thứ 92)',
   autoSrc.includes("'nightwindows'"), '');

@@ -440,7 +440,7 @@ src/
   zombies.ts         AI zombie 2D (chỉ còn insideAnyWater dùng)
   zones.ts           4 quận, cổng chuyển vùng
 scripts/
-  check_all.mjs      chạy toàn bộ check (154 file check_*.mjs + 104 entry)
+  check_all.mjs      chạy toàn bộ check (157 file check_*.mjs + 104 entry)
   check_*.mjs        mỗi hệ thống 1 file check (node, không cần browser)
   check-*-entry.ts   entry bundle cho các check (esbuild)
   fetch-overpass-maps.py  fetch OSM qua Overpass (đủ member relation)

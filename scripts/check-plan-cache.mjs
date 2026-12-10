@@ -22,11 +22,15 @@
 //   sang cache thì phép so trở thành cache-vs-live — vẫn có ý nghĩa
 //   (vừa kiểm determinism vừa kiểm cache đúng), và fail ầm ĩ nếu lệch.
 // - Plan là plain data (xem CityDetails/StreetDetails/CityPuddle:
-//   chỉ số/chuỗi/mảng) nên JSON round-trip giữ nguyên giá trị; không
-//   check nào dựa vào identity object giữa litWindows và windows
-//   (chỉ đọc .bIdx/.x/.length). buildCity3D KHÔNG qua cache (trả về
-//   THREE.Group + closure — không serialize được; build vẫn gọi live
-//   như cũ, kể cả việc nó tự plan lại bên trong).
+//   chỉ số/chuỗi/mảng) nên JSON round-trip giữ nguyên giá trị; hầu hết
+//   các check chỉ đọc .bIdx/.x/.length, KHÔNG dựa vào identity object
+//   giữa litWindows và windows. NGOẠI LỆ duy nhất: check_3d_city_assert
+//   assert lit window là 1 window trong plan bằng Set identity — file
+//   đó tự nối lại litWindows với windows theo key (bIdx|x|y|z) sau khi
+//   đọc cache (xem ghi chú trong file), nên vẫn đúng.
+//   buildCity3D KHÔNG qua cache (trả về THREE.Group + closure — không
+//   serialize được; build vẫn gọi live như cũ, kể cả việc nó tự plan
+//   lại bên trong).
 // - Ghi file bằng tmp + rename nguyên tử; meta.json ghi CUỐI CÙNG
 //   (chỉ khi meta có thì cache mới được coi là xong). Lock bằng mkdir
 //   nguyên tử; lock quá 300s coi là stale (builder crash) thì dỡ.

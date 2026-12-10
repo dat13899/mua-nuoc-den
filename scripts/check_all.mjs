@@ -3,8 +3,8 @@
 // non-zero if any phase fails. Run: node scripts/check_all.mjs
 //
 // Tốc độ (feat-checkspeed): chạy SONG SONG bằng worker pool thay vì nối
-// đuôi từng script bằng spawnSync — 154 script, baseline nối đuôi ~365s
-// (~6 phút), pool 4 worker còn ~250s (đo 252–260s trên VM này, 1,44×).
+// đuôi từng script bằng spawnSync — 157 script, baseline nối đuôi ~365s
+// (~6 phút), pool 2 worker còn ~250s (đo 254–261s trên VM này).
 // Thứ tự ĐĂNG KÝ trong CHECKS giữ nguyên như bản nối đuôi (nhiều check
 // khác soi check_all.mjs bằng indexOf để assert thứ tự đăng ký — không
 // đổi thứ tự đó; thứ tự CHẠY trong pool cũng theo đăng ký). Output vẫn nhóm theo từng script:
@@ -15,7 +15,10 @@
 // Lane timing riêng: 3 check đo thời gian planning (check_lights3d,
 // check_b2streets3d, check_3d_city) hay đỏ oan theo tải nên chạy NỐI
 // TIẾP, máy yên, TRƯỚC pool — không vào pool, không nâng ngưỡng,
-// không sửa game để pass. Pool giới hạn 2 worker (VM ~1,5 CPU;
+// không sửa game để pass. Đợt 3 tốc độ: mỗi check lane chỉ còn phần
+// bấm giờ plan live; phần assert (mesh buildCity3D, determinism, đếm)
+// tách sang check_*_assert.mjs chạy trong pool (plan đọc cache) —
+// lane ~97s còn ~29s (đo đợt 3, profile section). Pool giới hạn 2 worker (VM ~1,5 CPU;
 // đợt 2 đo: 2 worker 253s/257s nhanh hơn 4 worker 269s/261s —
 // 4 worker tranh CPU + bộ nhớ làm mỗi check chậm ~2x, tổng wall
 // không nhanh hơn; đặt CHECK_ALL_WORKERS=1..16 để đổi trên máy khác).
@@ -53,14 +56,17 @@ const CHECKS = [
   'check_save_version.mjs',
   'check_map_anchors.mjs',
   'check_3d_city.mjs',
+  'check_3d_city_assert.mjs',
   'check_b1city3d.mjs',
   'check_b2streets3d.mjs',
+  'check_b2streets_assert.mjs',
   'check_streetprops3d.mjs',
   'check_interior3d.mjs',
   'check_streetlife3d.mjs',
   'check_moodleplus3d.mjs',
   'check_lootqty3d.mjs',
   'check_lights3d.mjs',
+  'check_lights_assert.mjs',
   'check_debug_mode.mjs',
   'check_map_zombies.mjs',
   'check_generator3d.mjs',
