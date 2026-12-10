@@ -3154,6 +3154,11 @@ interface BloodDot { x: number; y: number; z: number; vx: number; vy: number; vz
 const MAX_BLOOD = 100;
 const bloodDots: BloodDot[] = [];
 const bloodMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.22, 0.22, 0.22), new THREE.MeshBasicMaterial({ color: 0xaa1616 }), MAX_BLOOD);
+// Đợt 22 wildcull: tắt frustum culling — vòng máu frame đầu ghi hết
+// 100 slot về (0,−50,0) scale 0,01 nên boundingSphere cache thành tí
+// hon ở (0,−50,0), vào game cả mesh bị cull dù matrix đúng (y hệt
+// bug zombie/mưa đợt 21).
+bloodMesh.frustumCulled = false;
 scene.add(bloodMesh);
 // O1b: số giọt máu frame trước — khởi tạo = MAX_BLOOD để frame đầu
 // giấu hết 100 slot (mesh mới tạo có matrix identity ở gốc); các
@@ -15422,6 +15427,8 @@ const autotestHost: AutotestHost = {
   zombieHeadMesh,
   zombieBodyMesh,
   zombieArmsMesh,
+  bloodMesh,
+  spawnBlood,
   modalVehicle,
   modalLoot,
   modalBarter,

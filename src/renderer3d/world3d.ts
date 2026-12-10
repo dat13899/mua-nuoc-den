@@ -118,12 +118,19 @@ export class LivingWorld3D {
     const rMat = new THREE.MeshLambertMaterial({ color: 0xb89c78 });
     this.rabbitMesh = new THREE.InstancedMesh(rGeo, rMat, this.MAX_RABBITS);
     this.rabbitMesh.castShadow = true;
+    // Đợt 22 wildcull: tắt frustum culling — boundingSphere của
+    // InstancedMesh chỉ tính 1 lần rồi cache; lần render đầu ở menu
+    // scenic mọi instance còn là matrix identity ở gốc tọa độ nên
+    // sphere thành tí hon ở (0,0,0), vào game cả mesh bị cull dù
+    // matrix đúng (y hệt bug zombie/mưa đợt 21).
+    this.rabbitMesh.frustumCulled = false;
     this.scene.add(this.rabbitMesh);
 
     const dGeo = new THREE.BoxGeometry(0.68, 1.05, 1.45);
     const dMat = new THREE.MeshLambertMaterial({ color: 0x9c6b3c });
     this.deerMesh = new THREE.InstancedMesh(dGeo, dMat, this.MAX_DEER);
     this.deerMesh.castShadow = true;
+    this.deerMesh.frustumCulled = false; // Đợt 22 wildcull: như rabbitMesh.
     this.scene.add(this.deerMesh);
 
     // loop6-animals: fawns are small deer (same brown, half scale).
@@ -131,6 +138,7 @@ export class LivingWorld3D {
     const fMat = new THREE.MeshLambertMaterial({ color: 0xb0824f });
     this.fawnMesh = new THREE.InstancedMesh(fGeo, fMat, this.MAX_FAWNS);
     this.fawnMesh.castShadow = true;
+    this.fawnMesh.frustumCulled = false; // Đợt 22 wildcull: như rabbitMesh.
     this.scene.add(this.fawnMesh);
 
     // loop6-animals: carcasses lie flat (dark red-brown box).
@@ -138,6 +146,7 @@ export class LivingWorld3D {
     const cMat = new THREE.MeshLambertMaterial({ color: 0x6b2d1e });
     this.carcassMesh = new THREE.InstancedMesh(cGeo, cMat, this.MAX_CARCASSES);
     this.carcassMesh.castShadow = true;
+    this.carcassMesh.frustumCulled = false; // Đợt 22 wildcull: như rabbitMesh.
     this.scene.add(this.carcassMesh);
 
     // 3D Helicopter Event Mesh
@@ -161,6 +170,12 @@ export class LivingWorld3D {
     this.heliGroup.add(hull, tail, this.heliRotor, spot);
     this.heliGroup.visible = false;
     this.scene.add(this.heliGroup);
+  }
+
+  /** Đợt 22 wildcull: cho autotest đọc mesh thú/xác để pin
+   *  frustumCulled (mesh là private, chỉ expose đọc cho test). */
+  get animalMeshes(): { rabbit: THREE.InstancedMesh; deer: THREE.InstancedMesh; fawn: THREE.InstancedMesh; carcass: THREE.InstancedMesh } {
+    return { rabbit: this.rabbitMesh, deer: this.deerMesh, fawn: this.fawnMesh, carcass: this.carcassMesh };
   }
 
   spawnForMap(

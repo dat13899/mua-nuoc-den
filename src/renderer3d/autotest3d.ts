@@ -210,6 +210,7 @@ export const AUTOTEST_NAMES = [
   'nightrain',
   'tutcombat',
   'trunkloot',
+  'wildcull',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -404,6 +405,10 @@ export interface AutotestHost {
   zombieHeadMesh: THREE.InstancedMesh;
   zombieBodyMesh: THREE.InstancedMesh;
   zombieArmsMesh: THREE.InstancedMesh;
+  /** Đợt 22 wildcull: mesh vệt máu (InstancedMesh 100 slot) + hàm văng
+   *  máu — autotest `wildcull` pin culling + verify máu render. */
+  bloodMesh: THREE.InstancedMesh;
+  spawnBlood: (x: number, z: number, count?: number) => void;
   modalVehicle: HTMLElement;
   modalLoot: HTMLElement;
   modalBarter: HTMLElement;
@@ -10707,6 +10712,114 @@ export class Autotest3D {
     }
     return fail(`thử ${tried} xe đỗ mà không mở được modal cốp nào ([E] thua entry khác hoặc ngoài tầm)`);
   }
+  /** Đợt 22 wildcull (việc 1/4): thú hoang + xác thú + vệt máu VÔ HÌNH —
+   *  cùng lỗi boundingSphere như zombie/mưa đợt 21 (sphere cache từ
+   *  matrix identity ở menu scenic, vào game cả mesh bị cull dù matrix
+   *  đúng). Fix: frustumCulled = false trên rabbit/deer/fawn/carcass
+   *  (world3d) + bloodMesh (main3d).
+   *  Test: pin frustumCulled=false + spawn thú/xác/máu quanh người
+   *  chơi, đọc matrix thật (đúng vị trí đã spawn) + showcase 60s để
+   *  chụp ảnh kiểm mắt (thú + máu phải thấy được — trước sửa không
+   *  ảnh nào có thú hay vệt máu). */
+  async autotestWildcull(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const fail = (msg: string): AutotestOutcome => { h.closeAllModals(); return atFail(msg); };
+    // 1) Pin culling — GHI LẠI chứ không fail ngay: để showcase vẫn
+    // chạy (ảnh kiểm mắt cần thú/máu trong khung), trả fail ở cuối
+    // nếu có mesh nào còn cull.
+    const meshes = this.sim.worldMgr.animalMeshes;
+    const cullBad: string[] = [];
+    if (meshes.rabbit.frustumCulled) cullBad.push('rabbitMesh');
+    if (meshes.deer.frustumCulled) cullBad.push('deerMesh');
+    if (meshes.fawn.frustumCulled) cullBad.push('fawnMesh');
+    if (meshes.carcass.frustumCulled) cullBad.push('carcassMesh');
+    if (h.bloodMesh.frustumCulled) cullBad.push('bloodMesh');
+    if (meshes.rabbit.count !== 9 || meshes.deer.count !== 6 || meshes.fawn.count !== 4 || meshes.carcass.count !== 20 || h.bloodMesh.count !== 100) {
+      return fail(`số slot thú/máu: thỏ ${meshes.rabbit.count}/hươu ${meshes.deer.count}/nai ${meshes.fawn.count}/xác ${meshes.carcass.count}/máu ${h.bloodMesh.count}, mong đợi 9/6/4/20/100`);
+    }
+    // 2) Fresh start (god + đóng băng zombie), dọn thú/xác cũ rồi spawn
+    // đúng 1 con mỗi loại + 1 xác quanh người chơi (định danh, không
+    // phụ thuộc spawn ngẫu nhiên của loadZone).
+    await this.autotestFreshStart();
+    const wm = this.sim.worldMgr;
+    wm.animals.length = 0;
+    wm.carcasses.length = 0;
+    const px = this.sim.player.x, pz = this.sim.player.z;
+    const spots = {
+      rabbit: { x: px + 5, z: pz + 3 },
+      deer: { x: px - 5, z: pz + 4 },
+      fawn: { x: px + 3, z: pz - 5 },
+      carcass: { x: px - 3, z: pz - 4 },
+      blood: { x: px + 2, z: pz + 1 },
+    };
+    const rabbit = wm.spawnAnimal('rabbit', spots.rabbit.x, spots.rabbit.z);
+    const deer = wm.spawnAnimal('deer', spots.deer.x, spots.deer.z);
+    const fawn = wm.spawnAnimal('fawn', spots.fawn.x, spots.fawn.z);
+    if (!rabbit || !deer || !fawn) return fail('spawn thú thất bại (cap?)');
+    wm.carcasses.push({ id: 999001, kind: 'deer', x: spots.carcass.x, z: spots.carcass.z, bornDay: 1 });
+    h.spawnBlood(spots.blood.x, spots.blood.z, 8);
+    // Camera nhìn người chơi (góc phố mặc định) để thú/máu lọt khung.
+    h.cam.dist = 42;
+    h.cam.phi = 0.66;
+    h.cam.targetX = px;
+    h.cam.targetZ = pz;
+    try {
+      await this.autotestFrames(3);
+      // 3) Đọc matrix thật: slot 0 mỗi mesh phải ở đúng chỗ đã spawn
+      // (±3m, y hợp lý) — matrix đúng nhưng bị cull thì bước này vẫn
+      // pass, chỉ pin frustumCulled ở bước 1 mới bắt được lỗi render.
+      const matAt = (mesh: THREE.InstancedMesh, i: number): [number, number, number] => {
+        const a = mesh.instanceMatrix.array as Float32Array;
+        return [a[i * 16 + 12], a[i * 16 + 13], a[i * 16 + 14]];
+      };
+      const checkSpot = (label: string, mesh: THREE.InstancedMesh, spot: { x: number; z: number }, yLo: number, yHi: number): string | null => {
+        const p = matAt(mesh, 0);
+        if (Math.hypot(p[0] - spot.x, p[2] - spot.z) > 3 || p[1] < yLo || p[1] > yHi) {
+          return `${label} matrix ở (${p[0].toFixed(1)},${p[1].toFixed(2)},${p[2].toFixed(1)}), mong đợi gần (${spot.x.toFixed(1)},${spot.z.toFixed(1)}) y ${yLo}–${yHi}`;
+        }
+        return null;
+      };
+      // y theo tư thế: thỏ 0,16–0,4 / hươu 0,34–0,72 / nai 0,22–0,46 / xác 0,14.
+      const spotErr = checkSpot('thỏ', meshes.rabbit, spots.rabbit, 0.1, 0.8)
+        ?? checkSpot('hươu', meshes.deer, spots.deer, 0.25, 0.8)
+        ?? checkSpot('nai con', meshes.fawn, spots.fawn, 0.15, 0.6)
+        ?? checkSpot('xác thú', meshes.carcass, spots.carcass, 0.05, 0.3);
+      if (spotErr) return fail(spotErr);
+      // Máu: ttl 0,45s = 9 frame (dt clamp 0,05) nên sau 3 frame vẫn
+      // còn; yêu cầu ≥4/8 giọt còn gần điểm văng (y 0,18–3).
+      const bloodPos = h.bloodMesh.instanceMatrix.array as Float32Array;
+      let bloodNear = 0;
+      for (let i = 0; i < 8; i++) {
+        const bx = bloodPos[i * 16 + 12], by = bloodPos[i * 16 + 13], bz = bloodPos[i * 16 + 14];
+        if (Math.hypot(bx - spots.blood.x, bz - spots.blood.z) <= 2.5 && by >= 0.18 && by <= 3) bloodNear++;
+      }
+      if (bloodNear < 4) return fail(`chỉ ${bloodNear}/8 giọt máu còn gần điểm văng (cần ≥4)`);
+      // 4) Showcase kiểm mắt 60s như herostand: giữ thú gần người chơi
+      // (chúng lang thang nên kéo lại mỗi vòng), văng máu lại mỗi 300ms
+      // (ttl 0,45s). Ghi marker để driver chụp ảnh trong lúc showcase.
+      const el = this.autotestResultEl();
+      el.textContent = (el.textContent ?? '') + 'wildcull showcase đang chạy (thú + xác + máu quanh người chơi)…\n';
+      const t0 = Date.now();
+      while (Date.now() - t0 < 60000) {
+        rabbit.x = spots.rabbit.x; rabbit.z = spots.rabbit.z;
+        deer.x = spots.deer.x; deer.z = spots.deer.z;
+        fawn.x = spots.fawn.x; fawn.z = spots.fawn.z;
+        h.spawnBlood(spots.blood.x, spots.blood.z, 5);
+        await this.autotestSleep(300);
+      }
+    } finally {
+      for (const a of [rabbit, deer, fawn]) {
+        const i = wm.animals.indexOf(a);
+        if (i >= 0) wm.animals.splice(i, 1);
+      }
+      const ci = wm.carcasses.findIndex((c) => c.id === 999001);
+      if (ci >= 0) wm.carcasses.splice(ci, 1);
+      h.closeAllModals();
+    }
+    // 5) Kết quả: fail nếu mesh nào còn cull (dù matrix đúng).
+    if (cullBad.length > 0) return fail(`${cullBad.join(', ')} còn frustumCulled=true (thú/máu bị cull, không vẽ)`);
+    return atOk(`thú/xác/máu hiện ra: thỏ+hươu+nai con+xác thú matrix đúng vị trí spawn, máu gần điểm văng, frustumCulled=false cả 5 mesh`);
+  }
 
   // --- Runner -----------------------------------------------------------------
 
@@ -12321,6 +12434,7 @@ export class Autotest3D {
     nightrain: () => this.autotestNightrain(),
     tutcombat: () => this.autotestTutcombat(),
     trunkloot: () => this.autotestTrunkloot(),
+    wildcull: () => this.autotestWildcull(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);
