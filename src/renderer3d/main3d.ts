@@ -7729,21 +7729,14 @@ function renderSkillsModal(): void {
     `<div style="font-size:12px;color:#9eb0c0;margin-bottom:4px;">Đặc điểm:</div>` + traitHtml +
     // Đợt 17 — calories: cân nặng + calo hôm nay trong panel [K].
     `<div style="font-size:13px;line-height:1.5;margin-top:4px;">⚖️ Cân nặng: <b>${calorieSave.weightKg.toFixed(1)} kg</b> — ${weightStatusText(calorieSave.weightKg)} · đã ăn ${Math.round(calorieSave.calEatenToday)} kcal hôm nay (cần ~${dailyNeedKcal(calorieSave.weightKg)} kcal/ngày)</div>`;
-  document.getElementById('skills-list')!.innerHTML = (Object.keys(deep.skills) as SkillKey[]).map((k) => {
-    const s = deep.skills[k];
-    const need = xpForNextLevel(s.level);
-    const pct = s.level >= 10 ? 100 : Math.min(100, Math.round((s.xp / need) * 100));
-    const xpText = s.level >= 10 ? 'MAX' : `${Math.round(s.xp)}/${need} XP`;
-    return `<div class="skill-row"><span class="skill-name">${s.name}</span><span class="skill-lv">Lv.${s.level}</span><div class="bar-bg"><div class="bar-fill" style="width:${pct}%;background:#f7d37a"></div></div><span class="skill-xp">${xpText}</span></div>` +
-      `<div class="skill-desc">${SKILL_DESCS[k]}</div>`;
-  }).join('');
   // UI đợt 11 — bảng "Đồ đang mặc" trong panel [K]: đủ 4 slot, tên món
   // + độ bền + nút Tháo/Vá; Vá chỉ hiện khi hao độ bền và túi có
   // Vải + Chỉ (đúng luật repairClothing). Tháo/Vá gọi đúng hàm đã
   // có rồi render lại bảng (mở [K] lại cũng render lại từ đầu).
+  // Đợt 20: vẽ TRƯỚC danh sách kỹ năng để bảng nằm trên nếp gấp.
   const wornEl = document.getElementById('skills-worn')!;
   const wornRows = wornPanelRows(clothingWorn, countItem('cloth') >= 1, countItem('thread') >= 1);
-  wornEl.innerHTML = `<div style="font-size:13px;font-weight:700;color:#f7d37a;margin:4px 0 8px;">👕 Đồ đang mặc</div>` +
+  wornEl.innerHTML = `<div style="font-size:13px;font-weight:700;color:#f7d37a;margin:2px 0 6px;">👕 Đồ đang mặc</div>` +
     wornRows.map((r) => {
       const name = r.id ? ITEMS[r.id].name : '—';
       const dur = r.id
@@ -7761,6 +7754,14 @@ function renderSkillsModal(): void {
     repairClothing(b.getAttribute('data-worn-repair')! as ClothingSlot);
     renderSkillsModal();
   }));
+  document.getElementById('skills-list')!.innerHTML = (Object.keys(deep.skills) as SkillKey[]).map((k) => {
+    const s = deep.skills[k];
+    const need = xpForNextLevel(s.level);
+    const pct = s.level >= 10 ? 100 : Math.min(100, Math.round((s.xp / need) * 100));
+    const xpText = s.level >= 10 ? 'MAX' : `${Math.round(s.xp)}/${need} XP`;
+    return `<div class="skill-row"><span class="skill-name">${s.name}</span><span class="skill-lv">Lv.${s.level}</span><div class="bar-bg"><div class="bar-fill" style="width:${pct}%;background:#f7d37a"></div></div><span class="skill-xp">${xpText}</span></div>` +
+      `<div class="skill-desc">${SKILL_DESCS[k]}</div>`;
+  }).join('');
 }
 
 /** loop2-radio: nhật ký phát sóng đài Knox — bản tin mới nhất lên
