@@ -12229,6 +12229,10 @@ function syncHud(): void {
   const genPower = fxMgr.generators.some((g) => g.fuel.running && Math.hypot(g.x - player.x, g.z - player.z) < GENERATOR3D.powerRadius);
   const powerTxt = !deep.powerOn ? 'CẮT' : gridOn(powerGrid, state.zoneSlug, state.day) ? 'CÓ' : genPower ? 'Máy phát' : 'Lửa';
   hudEnv.textContent = `Ướt ${Math.round(deep.wetness)}% · Thân nhiệt ${deep.tempC.toFixed(1)}°C · Điện: ${powerTxt} · Nước: ${deep.waterGridOn ? 'CÓ' : 'CẮT'}${coldHudText(coldState) ? ` · ${coldHudText(coldState)}` : ''}${soreHudText(exerciseState, nowAbsMin()) ? ` · ${soreHudText(exerciseState, nowAbsMin())}` : ''}${fireHudText(houseFires, state.zoneSlug) ? ` · ${fireHudText(houseFires, state.zoneSlug)}` : ''}${treeFireHudText(treeFires, state.zoneSlug) ? ` · ${treeFireHudText(treeFires, state.zoneSlug)}` : ''}${preserveHudText(dryingRacks, state.zoneSlug) ? ` · ${preserveHudText(dryingRacks, state.zoneSlug)}` : ''}`;
+  // Đợt 20 — toastfix: dòng #hud-env cắt "…" (ellipsis) nên hover phải
+  // đọc được phần cắt — title = toàn bộ chuỗi, đồng bộ mỗi lần syncHud
+  // (như #hud-save/#hud-compass đã có title trong HTML).
+  hudEnv.title = hudEnv.textContent;
 
   barHp.style.width = `${Math.max(0, (state.hp / state.maxHp) * 100)}%`;
   // UI đợt 8: lowhp — thanh Máu đỏ đậm + nhấp nháy khi HP < 25

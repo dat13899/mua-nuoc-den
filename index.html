@@ -452,7 +452,18 @@
     #toast-wrap {
       position: fixed; top: 18px; left: 50%; transform: translateX(-50%);
       display: flex; flex-direction: column; align-items: center; gap: 5px;
-      pointer-events: none; z-index: 35;
+      pointer-events: none; z-index: 46;
+      /* Đợt 20 — toastfix: (a) width cố định min(420px, 100vw-24px).
+         Fixed + left:50% mà không set width thì shrink-to-fit chỉ còn
+         100vw-50% = 195px ở 390px — toast dài thành cột hẹp 195×99px,
+         che cả 2 panel trên; max-width suông KHÔNG đủ vì nó không
+         nới available width của shrink-to-fit. Set width thì toast
+         dùng gần hết chiều rộng cho phép, chỉ còn ~3 dòng, vẫn đọc
+         được. (b) z-index 46 > backdrop modal 45 để toast (kể cả
+         nghiêm trọng 7s) vẫn thấy khi modal mở, < overlay menu
+         fullscreen 50 nên không trồi lên trên màn hình menu. */
+      width: min(420px, calc(100vw - 24px));
+      max-width: min(420px, calc(100vw - 24px));
     }
     .toast {
       background: rgba(14, 20, 28, 0.92); border: 1px solid rgba(247,211,122,0.55);

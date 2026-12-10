@@ -73,6 +73,7 @@ const CHECKS = [
   'check_safezone3d.mjs',
   'check_modalgrid3d.mjs',
   'check_charpanel3d.mjs',
+  'check_toastfix3d.mjs',
   'check_lights3d.mjs',
   'check_lights_assert.mjs',
   'check_debug_mode.mjs',

@@ -202,6 +202,7 @@ export const AUTOTEST_NAMES = [
   'poiloot',
   'charpanel',
   'safezone',
+  'toastfix',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -8797,6 +8798,118 @@ export class Autotest3D {
     return atOk(`${vw}×${vh}: meta viewport có viewport-fit=cover; rule #mobile-touch dùng env() ở cả 3 breakpoint (gốc 104px + inset-bottom, portrait 226px + inset-bottom, màn ngắn 180px + inset-bottom, ngang max(20px, inset)); padding tính được ${cs.paddingBottom} đáy / ${cs.paddingLeft} trái / ${cs.paddingRight} phải đúng số gốc khi inset = 0`);
   }
 
+  /** Đợt 20 — toastfix: (a) #toast-wrap không có width nên fixed +
+   *  left:50% shrink-to-fit chỉ còn 100vw-50% = 195px ở 390px — toast
+   *  dài thành cột hẹp 195×99px che cả 2 panel trên; fix width
+   *  min(420px, 100vw-24px). (b) toast z-35 < backdrop modal 45 nên
+   *  toast chạy hết sau backdrop khi modal mở; fix z-index 46 (trên
+   *  backdrop, dưới overlay menu fullscreen 50). (c) #hud-env không
+   *  có title — dòng cắt "…" không đọc được phần cắt; fix title =
+   *  toàn bộ chuỗi trong syncHud. Chạy cuối AUTOTEST_NAMES nên state
+   *  dơ không ảnh hưởng test khác. */
+  async autotestToastfix(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const portrait = vw <= 640;
+    const wrap = document.getElementById('toast-wrap') as HTMLElement | null;
+    const envEl = document.getElementById('hud-env') as HTMLElement | null;
+    const invModal = document.getElementById('modal-inv') as HTMLElement | null;
+    if (!wrap || !envEl || !invModal) return atFail('thiếu #toast-wrap / #hud-env / #modal-inv trong HTML');
+    const restore = (): void => {
+      h.clearToasts();
+      h.closeAllModals();
+    };
+    const fail = (msg: string): AutotestOutcome => { restore(); return atFail(msg); };
+    // 1) Rule CSS qua stylesheet (mọi viewport): #toast-wrap width +
+    // max-width min(420px, 100vw-24px), z-index 46; backdrop 45 và
+    // overlay menu 50 giữ nguyên (toast không trồi lên màn hình menu).
+    let wrapDecl: CSSStyleDeclaration | null = null;
+    let backdropDecl: CSSStyleDeclaration | null = null;
+    let overlayDecl: CSSStyleDeclaration | null = null;
+    for (const sheet of document.styleSheets) {
+      let rules: CSSRuleList | null = null;
+      try { rules = sheet.cssRules; } catch { continue; }
+      if (!rules) continue;
+      for (const r of rules) {
+        if (!(r instanceof CSSStyleRule)) continue;
+        if (r.selectorText === '#toast-wrap') wrapDecl = r.style;
+        if (r.selectorText === '.modal-backdrop') backdropDecl = r.style;
+        if (r.selectorText === '.screen-overlay') overlayDecl = r.style;
+      }
+    }
+    // CSSOM serialize lại calc: `calc(100vw - 24px)` đọc ra thành
+    // `-24px + 100vw` (thứ tự hạng tử đổi) nên so chuỗi tuyệt đối
+    // FAIL oan — chấp nhận cả 2 dạng sau khi bỏ khoảng trắng.
+    const normCalc = (v: string | undefined): string => (v ?? '').replace(/\s+/g, '');
+    const widthOk = (v: string | undefined): boolean => {
+      const n = normCalc(v);
+      return n === 'min(420px,calc(100vw-24px))' || n === 'min(420px,-24px+100vw)';
+    };
+    const wantW = 'min(420px, calc(100vw - 24px))';
+    if (!widthOk(wrapDecl?.width)) return fail(`thiếu/chưa đúng rule: #toast-wrap width ${wantW} (đọc được "${wrapDecl?.width ?? ''}")`);
+    if (!widthOk(wrapDecl?.maxWidth)) return fail(`thiếu/chưa đúng rule: #toast-wrap max-width ${wantW} (đọc được "${wrapDecl?.maxWidth ?? ''}")`);
+    if (wrapDecl?.zIndex !== '46') return fail(`thiếu/chưa đúng rule: #toast-wrap z-index 46 (đọc được "${wrapDecl?.zIndex ?? ''}")`);
+    if (backdropDecl?.zIndex !== '45') return fail(`hồi quy: .modal-backdrop z-index đổi thành "${backdropDecl?.zIndex ?? ''}" (mong 45)`);
+    if (overlayDecl?.zIndex !== '50') return fail(`hồi quy: .screen-overlay z-index đổi thành "${overlayDecl?.zIndex ?? ''}" (mong 50)`);
+    // 2) #hud-env title = toàn bộ chuỗi (mọi viewport — title vẫn set
+    // cả khi dòng bị ẩn ở màn hẹp).
+    h.syncHud();
+    await this.autotestFrames(2);
+    if (envEl.title !== envEl.textContent) return fail(`#hud-env title không bằng textContent: title="${envEl.title}" text="${envEl.textContent}"`);
+    if (!envEl.title.includes('Ướt') || envEl.title.length < 10) return fail(`#hud-env title rỗng/lạ: "${envEl.title}"`);
+    // 3) Hình học thật ở portrait: toast dài phải dùng gần hết chiều
+    // rộng cho phép (trước fix chỉ 195px), không vượt 100vw-24px,
+    // và thấp hơn hẳn cột hẹp cũ (82px cho cùng chuỗi).
+    const longMsg = '⚠️ Túi đã đầy — không lấy thêm được! Hãy bỏ bớt đồ nặng ra ngoài hoặc tìm túi lớn hơn trước khi lục tiếp.';
+    if (portrait) {
+      h.clearToasts();
+      // Toast thường chỉ sống 2450ms wall-clock mà 1 frame headless
+      // dưới SwiftShader có thể mất nhiều giây — dùng toast nghiêm
+      // trọng (7s) + đo NGAY sau showToast (getBoundingClientRect
+      // flush layout đồng bộ), không await frames trước khi đo.
+      h.showToast(longMsg, 'critical');
+      const toastEl = wrap.lastElementChild as HTMLElement | null;
+      if (!toastEl || !toastEl.classList.contains('toast')) return fail('showToast xong mà #toast-wrap không có .toast');
+      const tR = toastEl.getBoundingClientRect();
+      const wR = wrap.getBoundingClientRect();
+      const maxW = vw - 24;
+      if (tR.width < 300) return fail(`toast dài ở ${vw}px chỉ rộng ${tR.width.toFixed(0)}px (cần ≥ 300 — trước fix 195px, cột hẹp)`);
+      if (tR.width > maxW + 1) return fail(`toast dài ở ${vw}px rộng ${tR.width.toFixed(0)}px, vượt 100vw-24px = ${maxW}px`);
+      if (tR.height > 70) return fail(`toast dài ở ${vw}px cao ${tR.height.toFixed(0)}px (cần ≤ 70 — trước fix 82px, 5 dòng)`);
+      if (Math.abs(wR.width - Math.min(420, maxW)) > 1) return fail(`#toast-wrap rộng ${wR.width.toFixed(0)}px (mong min(420, ${maxW}) = ${Math.min(420, maxW)}px)`);
+      h.clearToasts();
+    }
+    // 4) Toast nhìn thấy được khi modal đang mở: mở modal túi, hiện
+    // toast nghiêm trọng (7s), toast phải là phần tử trên cùng tại
+    // điểm giữa của nó (bật pointer-events tạm vì toast vốn none).
+    (document.getElementById('btn-inv') as HTMLButtonElement | null)?.click();
+    await this.autotestFrames(2);
+    if (invModal.style.display !== 'flex') return fail('bấm nút Túi mà modal túi không mở');
+    h.showToast('☠️ Hấp hối vì nhiễm Knox — chỉ huyết thanh mới cứu được!', 'critical');
+    // Đo ngay, không await frames: toast nghiêm trọng 7s nhưng 1
+    // frame headless có thể mất nhiều giây; rect + z-index +
+    // elementFromPoint đều đọc được đồng bộ sau khi append.
+    const critEl = wrap.lastElementChild as HTMLElement | null;
+    if (!critEl || !critEl.classList.contains('toast-critical')) return fail('showToast critical xong mà #toast-wrap không có .toast-critical');
+    if (getComputedStyle(wrap).zIndex !== '46') return fail(`computed z-index #toast-wrap là "${getComputedStyle(wrap).zIndex}" (mong 46)`);
+    if (getComputedStyle(invModal).zIndex !== '45') return fail(`computed z-index modal backdrop là "${getComputedStyle(invModal).zIndex}" (mong 45)`);
+    const cR = critEl.getBoundingClientRect();
+    critEl.style.pointerEvents = 'auto';
+    // Khung kết quả autotest (#autotest-result) phủ kín đầu màn hình
+    // nên elementFromPoint trả về nó thay vì toast — dùng
+    // elementsFromPoint (thứ tự sơn, trên cùng trước) và assert toast
+    // đứng TRƯỚC backdrop trong danh sách, bỏ qua khung kết quả.
+    const stack = document.elementsFromPoint(cR.x + cR.width / 2, cR.y + cR.height / 2) as HTMLElement[];
+    critEl.style.pointerEvents = '';
+    const toastIdx = stack.indexOf(critEl);
+    const backdropIdx = stack.indexOf(invModal);
+    if (toastIdx < 0) return fail(`elementsFromPoint tại giữa toast không có .toast-critical (danh sách: ${stack.slice(0, 4).map((e) => `${e.tagName}#${e.id || ''}.${String(e.className).slice(0, 20)}`).join(' | ')})`);
+    if (backdropIdx >= 0 && toastIdx > backdropIdx) return fail(`toast nghiêm trọng bị che khi modal mở: trong thứ tự sơn, toast ở vị trí ${toastIdx}, sau backdrop modal ở ${backdropIdx} (toast z-index phải > backdrop 45)`);
+    restore();
+    return atOk(`${vw}×${vh}: #toast-wrap width/max-width min(420px, 100vw-24px) + z-index 46 (backdrop 45, overlay menu 50); #hud-env title = toàn bộ chuỗi ("${envEl.title.slice(0, 40)}…"); toast nghiêm trọng là phần tử trên cùng khi modal túi đang mở${portrait ? '; toast dài ở portrait rộng ~366px, cao ≤ 70px (trước fix 195×82px)' : '; hình học toast dài ở portrait kiểm ở 390×844'}`);
+  }
+
   /** UI đợt 7 — HUD layout 2: prompt [E] không đè nút, màn ngắn/xoay
    *  ngang không tràn, cụm nút mobile không đè moodle, car-dash không
    *  làm #hud-tr tràn, moodle xe đã bỏ (trùng car-dash), số zombie chỉ
@@ -11715,6 +11828,7 @@ export class Autotest3D {
     poiloot: () => this.autotestPoiloot(),
     charpanel: () => this.autotestCharpanel(),
     safezone: () => this.autotestSafezone(),
+    toastfix: () => this.autotestToastfix(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);
