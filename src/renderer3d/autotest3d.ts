@@ -181,6 +181,7 @@ export const AUTOTEST_NAMES = [
   'skillsplit',
   'interior',
   'streetlife',
+  'moodleplus',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -7671,6 +7672,210 @@ export class Autotest3D {
     return atOk(`đèn ${street.trafficLights.length}, cột ${street.powerPoles.length}, dây ${street.powerWires.length} nhịp, đổi màu xanh/đỏ theo phút game, sao 400 + trăng đêm hiện/ngày tắt, NPC dịch tối đa ${maxDisp.toFixed(1)}m trong ${simSeconds}s game (quanh home ≤ 4m), drawCalls ${this.h.cityResult.stats.drawCallsEst}`);
   }
 
+  /** Đợt 17 — moodleplus (UI thuần): chip "+N" khi moodle tràn khỏi
+   *  #moodles (2 hàng desktop / 1 hàng màn ngắn) + bấm chip hiện danh
+   *  sách moodle đang ẩn trong #moodle-tip; icon theo mức cho panic
+   *  (😨/😰/😱/🥵) + 3 stat cảm xúc; ô hotbar súng hiện "(X/Y)" và
+   *  đổi khi bắn thật (chữ ký re-render gồm đạn trong băng). Ép 17
+   *  moodle (11 bad + 1 warn + 5 good), đếm baseline trước khi ép
+   *  rồi tính tổng kỳ vọng = hợp (baseline ∪ forced). freezeTime
+   *  trong lúc ép (đồng hồ game ~1 giờ/10s thật nên không freeze
+   *  thì panic/stress xả hết trước khi chụp) + TẮT god khi đặt HP 10.
+   *  Giữ khung tràn 30s để kiểm mắt, cuối test khôi phục toàn bộ
+   *  state đã chạm. Chạy cuối AUTOTEST_NAMES nên state dơ không
+   *  ảnh hưởng test khác. */
+  async autotestMoodleplus(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const cell = (id: string): HTMLElement | null => h.moodlesEl.querySelector(`[data-moodle="${id}"]`);
+    const cellIcon = (id: string): string => cell(id)?.textContent ?? '';
+    const moreChip = (): HTMLElement | null => h.moodlesEl.querySelector('.hud-more-chip');
+    const visibleIds = (): string[] => [...h.moodlesEl.querySelectorAll('.moodle-cell')].map((el) => (el as HTMLElement).dataset.moodle ?? '');
+    const slotText = (slot: number): string => document.querySelectorAll('#hotbar .hotbar-slot')[slot]?.textContent ?? '';
+    const shoot = (): void => {
+      this.sim.player.yaw = 0;
+      h.playerGroup.rotation.y = 0;
+      h.state.atkCd = 0;
+      h.state.stamina = 100;
+      this.sim.combat.attack(false);
+    };
+    const FORCED: string[] = [
+      'low-hp', 'hunger', 'thirst', 'fatigue', 'poison', 'bleeding',
+      'panic', 'unhappy', 'bored', 'stressed', 'overload', 'wet-cold',
+      'raincoat', 'leather-pouch', 'leather-vest', 'worn', 'campfire',
+    ];
+    const FORCED_NAME: Record<string, string> = {
+      'low-hp': 'Máu thấp', hunger: 'Đói nặng', thirst: 'Khát nặng', fatigue: 'Kiệt sức',
+      poison: 'Ngộ độc', bleeding: 'Chảy máu', panic: 'Hoảng loạn', unhappy: 'Buồn bã',
+      bored: 'Chán', stressed: 'Căng thẳng', overload: 'Quá tải', 'wet-cold': 'Ướt sũng',
+      raincoat: 'Áo mưa', 'leather-pouch': 'Bao da', 'leather-vest': 'Áo da',
+      worn: 'Đang mặc', campfire: 'Lửa trại',
+    };
+    // 0) Baseline: moodle có sẵn trước khi ép (game mới thường 0).
+    const baselineIds = new Set(visibleIds());
+    // 1) Lưu state gốc.
+    const save = {
+      hp: h.state.hp, food: h.state.food, water: h.state.water, maxWeight: h.state.maxWeight,
+      equippedId: h.state.equippedId, hotbar: [...h.hotbar()],
+      fatigue: h.deep.fatigue, poison: h.deep.poison, wetness: h.deep.wetness,
+      raining: h.fxMgr.raining,
+      wounds: h.med3d.wounds.map((w) => ({ ...w })),
+      nextWoundId: h.med3d.nextWoundId,
+      knox: h.med3d.knox ? { ...h.med3d.knox } : null,
+      panic: h.panic().panic,
+      unhappy: h.moodstats().unhappy, boredom: h.moodstats().boredom, stress: h.moodstats().stress,
+      pistol: h.countItem('pistol'), ammo9: h.countItem('ammo9'), katana: h.countItem('katana'),
+      raincoat: h.countItem('raincoat'), pouch: h.countItem('leather_pouch'),
+      vest: h.countItem('leather_vest'), helmet: h.countItem('moto_helmet'),
+      timeSpeed: h.timeSpeed, god: debugFlags.god, freezeTime: debugFlags.freezeTime,
+    };
+    let woreHelmet = false;
+    let fire: { x: number; z: number } | null = null;
+    let zb: SimZombie | null = null;
+    const restore = (): void => {
+      h.state.hp = save.hp; h.state.food = save.food; h.state.water = save.water;
+      h.state.maxWeight = save.maxWeight;
+      h.deep.fatigue = save.fatigue; h.deep.poison = save.poison; h.deep.wetness = save.wetness;
+      h.fxMgr.raining = save.raining;
+      h.med3d.wounds.length = 0; h.med3d.wounds.push(...save.wounds.map((w) => ({ ...w })));
+      h.med3d.nextWoundId = save.nextWoundId;
+      h.med3d.knox = save.knox ? { ...save.knox } : null;
+      h.panic().panic = save.panic;
+      h.moodstats().unhappy = save.unhappy; h.moodstats().boredom = save.boredom; h.moodstats().stress = save.stress;
+      if (woreHelmet) h.toggleClothing('moto_helmet');
+      h.removeItem('raincoat', h.countItem('raincoat') - save.raincoat);
+      h.removeItem('leather_pouch', h.countItem('leather_pouch') - save.pouch);
+      h.removeItem('leather_vest', h.countItem('leather_vest') - save.vest);
+      h.removeItem('moto_helmet', h.countItem('moto_helmet') - save.helmet);
+      h.removeItem('pistol', h.countItem('pistol') - save.pistol);
+      h.removeItem('ammo9', h.countItem('ammo9') - save.ammo9);
+      h.removeItem('katana', h.countItem('katana') - save.katana);
+      if (fire) {
+        const idx = h.campfires.indexOf(fire as never);
+        if (idx >= 0) { h.campfires.splice(idx, 1); h.refreshCampfireVisuals(); }
+      }
+      if (zb) { this.sim.zombies.splice(this.sim.zombies.indexOf(zb), 1); zb = null; }
+      h.setHotbar(save.hotbar);
+      h.setEquippedId(save.equippedId);
+      h.timeSpeed = save.timeSpeed;
+      debugFlags.god = save.god; debugFlags.freezeTime = save.freezeTime;
+      h.syncHud();
+    };
+    const fail = (msg: string): AutotestOutcome => { restore(); return atFail(msg); };
+    // 2) Icon theo mức: panic 4 mức + 3 stat cảm xúc 4 mức (đọc
+    // textContent ô ngay sau syncHud — tick theo phút game nên đọc
+    // ngay, không chờ). Ít moodle thì chưa có chip "+N".
+    // [id ô moodle, key state, giá trị, icon mong đợi] — lưu ý id ô
+    // 'bored' khác key state 'boredom', 'stressed' khác key 'stress'.
+    const levelCases: Array<[string, string, number, string]> = [
+      ['panic', 'panic', 25, '😨'], ['panic', 'panic', 50, '😰'], ['panic', 'panic', 75, '😱'], ['panic', 'panic', 90, '🥵'],
+      ['unhappy', 'unhappy', 25, '😞'], ['unhappy', 'unhappy', 50, '😟'], ['unhappy', 'unhappy', 75, '😢'], ['unhappy', 'unhappy', 90, '😭'],
+      ['bored', 'boredom', 25, '🥱'], ['bored', 'boredom', 50, '😑'], ['bored', 'boredom', 75, '😪'], ['bored', 'boredom', 90, '😴'],
+      ['stressed', 'stress', 25, '😬'], ['stressed', 'stress', 50, '😓'], ['stressed', 'stress', 75, '😰'], ['stressed', 'stress', 90, '🤯'],
+    ];
+    const setMood = (key: string, v: number): void => {
+      if (key === 'panic') h.panic().panic = v;
+      else if (key === 'unhappy') h.moodstats().unhappy = v;
+      else if (key === 'boredom') h.moodstats().boredom = v;
+      else h.moodstats().stress = v;
+    };
+    for (const [id, key, v, icon] of levelCases) {
+      setMood(key, v);
+      h.syncHud();
+      if (cellIcon(id) !== icon) return fail(`mức ${key}=${v} mà icon ô là '${cellIcon(id)}' (mong '${icon}')`);
+      if (moreChip()) return fail(`chỉ ${visibleIds().length} moodle mà đã hiện chip +N`);
+    }
+    h.panic().panic = 0;
+    h.moodstats().unhappy = 0; h.moodstats().boredom = 0; h.moodstats().stress = 0;
+    h.syncHud();
+    // 3) Hotbar súng: băng 7/15 hiện "(7/15)", bắn thật 1 phát thì
+    // băng 7→6 và ô vẽ lại "(6/15)" (chữ ký gồm đạn trong băng);
+    // katana không có băng nên ô không có "(...)".
+    h.timeSpeed = 1;
+    if (!h.addItem('pistol', 1)) return fail('không cho được súng lục vào túi');
+    h.addItem('ammo9', 30);
+    if (!h.setGunMag('pistol', 7, false)) return fail('setGunMag súng lục thất bại');
+    if (!h.addItem('katana', 1)) return fail('không cho được katana vào túi');
+    if (!h.assignHotbarSlot(0, 'pistol') || !h.assignHotbarSlot(1, 'katana')) return fail('gán súng/katana vào hotbar thất bại');
+    h.setEquippedId('pistol');
+    h.syncHud();
+    await this.autotestFrames(2);
+    if (!slotText(0).includes('(7/15)')) return fail(`ô hotbar súng không hiện (7/15): '${slotText(0)}'`);
+    if (slotText(1).includes('(')) return fail(`ô hotbar katana lại có ngoặc đạn: '${slotText(1)}'`);
+    zb = { x: this.sim.player.x, z: this.sim.player.z + 2.5, vx: 0, vz: -1, hp: 300, maxHp: 300, speed: 3.0, kind: 'walker', scale: 1.0, alive: true, hitFlash: 0, atkCd: 0, phase: 0 };
+    this.sim.zombies.push(zb);
+    this.sim.zombieIndex.insert(this.sim.zombies.length - 1, zb.x, zb.z);
+    shoot();
+    await this.autotestFrames(2);
+    if (h.getGunMag('pistol')?.jammed) {
+      h.setGunMag('pistol', h.getGunMag('pistol')!.ammo, false);
+      shoot();
+      await this.autotestFrames(2);
+    }
+    if (h.getGunMag('pistol')?.ammo !== 6) return fail(`bắn 1 phát mà băng còn ${h.getGunMag('pistol')?.ammo} (mong 6)`);
+    h.syncHud();
+    await this.autotestFrames(2);
+    if (!slotText(0).includes('(6/15)')) return fail(`bắn xong mà ô hotbar súng vẫn không hiện (6/15): '${slotText(0)}' (chữ ký re-render thiếu đạn băng?)`);
+    // Gỡ zombie bắn thử ngay (phần sau đặt HP 10 + TẮT god — zombie
+    // còn sống sẽ đánh chết người chơi trong lúc giữ khung 30s).
+    this.sim.zombies.splice(this.sim.zombies.indexOf(zb), 1);
+    zb = null;
+    // 4) Ép tràn 17 moodle: 11 bad + 1 warn + 5 good. TẮT god khi đặt
+    // HP 10 (god bơm HP lên max mỗi frame), freezeTime để panic /
+    // stress / đói-khát không xả trong lúc giữ khung kiểm mắt.
+    debugFlags.god = false;
+    debugFlags.freezeTime = true;
+    h.state.hp = 10; h.state.food = 5; h.state.water = 5;
+    h.deep.fatigue = 95; h.deep.poison = 50; h.deep.wetness = 90;
+    h.fxMgr.raining = true;
+    const hit = addWound3d(h.med3d, 'bite', 'torso', h.nowAbsMin(), () => 0);
+    if (!hit.wound) return fail('không tạo được vết thương để test ô chảy máu');
+    h.panic().panic = 100;
+    h.moodstats().unhappy = 100; h.moodstats().boredom = 100; h.moodstats().stress = 100;
+    if (!h.addItem('raincoat', 1) || !h.addItem('leather_pouch', 1) || !h.addItem('leather_vest', 1)) return fail('không cho được áo mưa / bao da / áo da vào túi');
+    if (!h.addItem('moto_helmet', 1)) return fail('không cho được mũ bảo hiểm vào túi');
+    h.toggleClothing('moto_helmet'); woreHelmet = true;
+    const placed = h.placeCampfire(this.sim.player.x, this.sim.player.z, 50);
+    if (!placed) return fail('không đặt được lửa trại cạnh người chơi');
+    fire = placed;
+    // Đặt maxWeight = 1 SAU khi cho đồ (addItem từ chối khi túi đã
+    // quá tải — đặt trước thì áo mưa/bao da/áo da không vào túi được).
+    h.state.maxWeight = 1;
+    h.syncHud();
+    await this.autotestFrames(2);
+    const expectedTotal = new Set([...baselineIds, ...FORCED]).size;
+    const visible = visibleIds();
+    const hiddenCount = expectedTotal - visible.length;
+    if (hiddenCount <= 0) return fail(`ép ${FORCED.length} moodle mà không tràn (tổng ${expectedTotal}, hiện ${visible.length} ô — viewport ${window.innerWidth}×${window.innerHeight})`);
+    const chip = moreChip();
+    if (!chip) return fail(`tràn ${hiddenCount} moodle mà không có chip +N`);
+    if (chip.textContent !== `+${hiddenCount}`) return fail(`chip +N sai: '${chip.textContent}' (mong '+${hiddenCount}' = ${expectedTotal} tổng − ${visible.length} ô hiện)`);
+    if (!(chip.getAttribute('title') ?? '').includes('đang ẩn')) return fail(`chip +N thiếu title báo đang ẩn: '${chip.getAttribute('title') ?? ''}'`);
+    // 5) Bấm chip thì #moodle-tip liệt kê đúng các moodle đang ẩn
+    // (tên từng moodle ẩn phải có trong tip), bấm lại thì ẩn tip.
+    const hiddenIds = [...new Set([...baselineIds, ...FORCED])].filter((id) => !visible.includes(id));
+    chip.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    const tip = document.getElementById('moodle-tip')!;
+    const tipShown: string = tip.style.display;
+    if (tipShown !== 'block') return fail('bấm chip +N mà #moodle-tip không hiện');
+    for (const id of hiddenIds) {
+      const name = FORCED_NAME[id] ?? id;
+      if (!tip.textContent?.includes(name)) return fail(`tip danh sách ẩn thiếu moodle '${name}' (${id}) — tip: '${(tip.textContent ?? '').slice(0, 200)}'`);
+    }
+    chip.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    const tipAfter: string = tip.style.display;
+    if (tipAfter !== 'none') return fail('bấm lại chip +N mà #moodle-tip không ẩn');
+    // 6) Giữ khung tràn 30s để kiểm mắt (chip +N + các ô + hotbar
+    // (6/15)), rồi khôi phục sạch.
+    document.body.dataset.showcase = 'moodleplus';
+    await this.autotestSleep(30000);
+    delete document.body.dataset.showcase;
+    restore();
+    await this.autotestFrames(2);
+    if (moreChip()) return fail('khôi phục xong mà chip +N vẫn còn');
+    for (const id of ['panic', 'campfire', 'overload', 'bleeding']) if (cell(id)) return fail(`khôi phục xong mà ô ${id} vẫn còn`);
+    return atOk(`icon theo mức đủ 16 trường hợp (panic 😨/😰/😱/🥵 + 3 stat cảm xúc), hotbar súng (7/15) → bắn → (6/15), tràn ${expectedTotal} moodle hiện ${visible.length} ô + chip +${hiddenCount}, bấm chip liệt kê đủ ${hiddenIds.length} moodle ẩn trong #moodle-tip, khôi phục sạch`);
+  }
+
   async autotestHudlayout2(): Promise<AutotestOutcome> {
     const h = this.h;
     const fail = (msg: string): AutotestOutcome => { if (h.drivingVehicle) h.toggleVehicle(); return atFail(msg); };
@@ -9824,6 +10029,7 @@ export class Autotest3D {
     moodstats: () => this.autotestMoodstats(),
     interior: () => this.autotestInterior(),
     streetlife: () => this.autotestStreetlife(),
+    moodleplus: () => this.autotestMoodleplus(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);

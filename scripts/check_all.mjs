@@ -337,6 +337,18 @@ if (streetlife3d.status !== 0) {
   failed = true;
   console.log(`!! check_streetlife3d.mjs FAILED (exit ${streetlife3d.status})`);
 }
+// Đợt 17 moodleplus (UI thuần): chip "+N" khi moodle tràn khỏi
+// #moodles (2 hàng desktop / 1 hàng màn ngắn, bấm chip thì #moodle-tip
+// hiện danh sách đang ẩn) + icon theo mức cho panic (😨/😰/😱/🥵) và 3
+// stat cảm xúc (😞/😟/😢/😭, 🥱/😑/😪/😴, 😬/😓/😰/🤯) + ô hotbar súng
+// hiện đạn trong băng "(X/Y)" + sig-cache cho #moodles. Fail-on-old:
+// FAILS on master ad0eef3b (no hud-more-chip / panicIconForLevel).
+console.log('\n=== check_moodleplus3d.mjs ===');
+const moodleplus3d = spawnSync(process.execPath, ['scripts/check_moodleplus3d.mjs'], { stdio: 'inherit' });
+if (moodleplus3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_moodleplus3d.mjs FAILED (exit ${moodleplus3d.status})`);
+}
 // loop12-lights: đèn đường phát sáng thật ban đêm (nón sáng + vệt sáng
 // mặt đường + quầng đầu đèn, batch vào lit mesh — 0 draw call mới, chỉ
 // sáng ban đêm) + vũng nước mưa (gộp vào mesh nước đầu tiên, shader

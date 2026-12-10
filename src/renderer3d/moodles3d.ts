@@ -135,6 +135,42 @@ function esc(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
+/** Đợt 17 — chip "+N" khi moodle tràn: #moodles chặn 2 hàng (68px) /
+ *  màn ngắn 1 hàng (34px, media query max-height: 500px); ô 32px +
+ *  gap 4px (ô good 28px nhỏ hơn nên tính theo ô 32px là chừa dư,
+ *  chip chỉ hiện sớm hơn chứ không hiện muộn). */
+export const MOODLE_CELL_W = 32;
+export const MOODLE_CELL_GAP = 4;
+
+/** Số hàng moodle theo chiều cao viewport (khớp CSS #moodles). */
+export function moodleRowsForViewport(viewportHeight: number): number {
+  return viewportHeight <= 500 ? 1 : 2;
+}
+
+/** Số ô vừa trong #moodles: mỗi hàng floor((rộng + gap) / (ô + gap)) ô. */
+export function moodleVisibleMax(containerWidth: number, rows: number): number {
+  const perRow = Math.max(1, Math.floor((containerWidth + MOODLE_CELL_GAP) / (MOODLE_CELL_W + MOODLE_CELL_GAP)));
+  return perRow * Math.max(1, rows);
+}
+
+/** Số moodle đang ẩn khi tổng vượt số ô vừa (0 khi vừa đủ). */
+export function moodleHiddenCount(total: number, visibleMax: number): number {
+  return Math.max(0, total - visibleMax);
+}
+
+/** Số ô moodle thực hiện khi tràn: chừa 1 ô cho chip "+N" (chip là
+ *  ô cuối trong flow — không chừa thì chip rớt xuống hàng 3, bị
+ *  max-height + overflow:hidden cắt mất: có trong DOM mà mắt không
+ *  thấy được, đã gặp thật khi kiểm mắt desktop 1396×881). */
+export function moodleShownMax(total: number, visibleMax: number): number {
+  return total > visibleMax ? Math.max(0, visibleMax - 1) : total;
+}
+
+/** Nhãn chip tràn: "+N". */
+export function moodleMoreLabel(hidden: number): string {
+  return `+${hidden}`;
+}
+
 /** Nội dung tooltip: tên + mô tả + mức độ. */
 export function moodleTipText(d: MoodleCellDef): string {
   return `${d.name}: ${d.desc} [${MOODLE_SEV_LABEL[d.sev]}]`;

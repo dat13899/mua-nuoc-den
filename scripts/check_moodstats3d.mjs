@@ -216,9 +216,9 @@ check('MOODLE_IDS: có unhappy/bored/stressed, đủ 28 id duy nhất',
   m.MOODLE_IDS.includes('unhappy') && m.MOODLE_IDS.includes('bored') && m.MOODLE_IDS.includes('stressed')
   && m.MOODLE_IDS.length === 28 && new Set(m.MOODLE_IDS).size === 28, String(m.MOODLE_IDS.length));
 check('moodles3d: comment đếm 28 id', moodlesSrc.includes('(28)'), '');
-check('main3d: moodle 3 stat qua moodSev + icon 😞/🥱/😰 + critical ở cực độ',
-  main3d.includes("pushMoodle(usev, 'unhappy', '😞', 'Buồn bã',") && main3d.includes("pushMoodle(bsev, 'bored', '🥱', 'Chán',")
-  && main3d.includes("pushMoodle(ssev, 'stressed', '😰', 'Căng thẳng',") && main3d.includes('moodSev(moodSave.unhappy)')
+check('main3d: moodle 3 stat qua moodSev + icon theo mức moodIconForLevel + critical ở cực độ',
+  main3d.includes("pushMoodle(usev, 'unhappy', moodIconForLevel('unhappy', moodLevelOf(moodSave.unhappy)), 'Buồn bã',") && main3d.includes("pushMoodle(bsev, 'bored', moodIconForLevel('bored', moodLevelOf(moodSave.boredom)), 'Chán',")
+  && main3d.includes("pushMoodle(ssev, 'stressed', moodIconForLevel('stressed', moodLevelOf(moodSave.stress)), 'Căng thẳng',") && main3d.includes('moodSev(moodSave.unhappy)')
   && main3d.includes('moodCritical(moodSave.unhappy)'), '');
 check('main3d: tick moodstats theo phút game trong animate (chung đếm zombie với panic)',
   main3d.includes('moodTickPerMin({') && main3d.includes('}) * clockDt') && main3d.includes('listeningRadio: radio.listening, watchingTv: watchingTv !== null'), '');
@@ -259,8 +259,8 @@ check('autotest: moodstats kiểm biên moodle, phạt tỉ lệ, chán khi đ�
   && autoSrc.slice(autoSrc.indexOf('async autotestMoodstats')).includes("addItem('antidepressants', 1)")
   && autoSrc.slice(autoSrc.indexOf('async autotestMoodstats')).includes("debugTeleport('hoang-cau', -440, -428, 'TV')")
   && autoSrc.slice(autoSrc.indexOf('async autotestMoodstats')).includes('autotestSleep(30000)'), '');
-check('wiring: check_autotest3d pin 97 test (moodstats là test thứ 94, trước skillsplit + interior + streetlife cuối AUTOTEST_NAMES)',
-  checkAutotest.includes('length === 97') && autoSrc.includes("'moodstats',\n  'skillsplit',\n  'interior',\n  'streetlife',\n] as const")
+check('wiring: check_autotest3d pin 98 test (moodstats là test thứ 94, trước skillsplit + interior + streetlife + moodleplus cuối AUTOTEST_NAMES)',
+  checkAutotest.includes('length === 98') && autoSrc.includes("'moodstats',\n  'skillsplit',\n  'interior',\n  'streetlife',\n  'moodleplus',\n] as const")
   && autoSrc.indexOf("'moodstats'") > autoSrc.indexOf("'streetprops'"), '');
 check('wiring: check_all đăng ký check_moodstats3d.mjs', checkAll.includes('check_moodstats3d.mjs'), 'not registered');
 check('README: có mục chỉ số cảm xúc', readme.includes('Buồn bã') && readme.includes('check_moodstats3d.mjs'), 'README not updated');

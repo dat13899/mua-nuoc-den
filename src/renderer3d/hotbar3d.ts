@@ -31,6 +31,13 @@ function isSlot(n: number): boolean {
   return Number.isInteger(n) && n >= 0 && n < HOTBAR_SIZE;
 }
 
+/** Đợt 17 — nhãn đạn trong băng cho ô hotbar súng: "(X/Y)" hoặc ''
+ *  khi không phải súng (không có magSize). */
+export function hotbarAmmoLabel(magSize: number | undefined, ammo: number | undefined): string {
+  if (magSize === undefined) return '';
+  return `(${ammo ?? 0}/${magSize})`;
+}
+
 /** Ô đang giữ món id (−1 nếu chưa gán). */
 export function hotbarSlotOf(slots: HotbarSlots, itemId: string): number {
   return slots.indexOf(itemId);

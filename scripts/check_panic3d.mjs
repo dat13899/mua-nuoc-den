@@ -173,8 +173,8 @@ check('MOODLE_IDS: có panic, đủ 28 id duy nhất',
   m.MOODLE_IDS.includes('panic') && m.MOODLE_IDS.length === 28
   && new Set(m.MOODLE_IDS).size === 28, String(m.MOODLE_IDS.length));
 check('moodles3d: comment đếm 28 id', moodSrc.includes('(28)'), '');
-check('main3d: moodle panic qua panicSev + icon 😱 + critical ở cực độ',
-  main3d.includes("pushMoodle(psev, 'panic', '😱', 'Hoảng loạn',") && main3d.includes('panicSev(panicSave.panic)')
+check('main3d: moodle panic qua panicSev + icon theo mức panicIconForLevel + critical ở cực độ',
+  main3d.includes("pushMoodle(psev, 'panic', panicIconForLevel(lvl), 'Hoảng loạn',") && main3d.includes('panicSev(panicSave.panic)')
   && main3d.includes('panicCritical(panicSave.panic)'), '');
 check('main3d: tick panic theo phút game trong animate (đóng băng time thì đứng yên)',
   main3d.includes('panicTickPerMin({') && main3d.includes('}) * clockDt') && main3d.includes('zombieIndex.queryRadius(player.x, player.z, PANIC3D.closeRadiusM)'), '');
@@ -221,8 +221,8 @@ check('autotest: panic kiểm biên moodle, phạt tỉ lệ, tăng khi vây, x�
   && autoSrc.slice(autoSrc.indexOf('async autotestPanic')).includes("addItem('betablockers', 1)")
   && autoSrc.slice(autoSrc.indexOf('async autotestPanic')).includes('nightmareChance()')
   && autoSrc.slice(autoSrc.indexOf('async autotestPanic')).includes('autotestSleep(15000)'), '');
-check('wiring: check_autotest3d pin 97 test (panic là test thứ 90)',
-  checkAutotest.includes('length === 97') && checkAutotest.includes("'panic'"), '');
+check('wiring: check_autotest3d pin 98 test (panic là test thứ 90)',
+  checkAutotest.includes('length === 98') && checkAutotest.includes("'panic'"), '');
 check('wiring: check_all đăng ký check_panic3d.mjs', checkAll.includes('check_panic3d.mjs'), 'not registered');
 check('README: có mục hoảng loạn', readme.includes('Hoảng loạn') && readme.includes('check_panic3d.mjs'), 'README not updated');
 

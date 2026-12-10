@@ -128,6 +128,18 @@ export function panicLevelNameVi(level: PanicLevel): string {
   }
 }
 
+/** Đợt 17 — icon theo mức hoảng loạn (mức độ đọc được ngay trên ô,
+ *  không cần hover tooltip): nhẹ 😨, vừa 😰, nặng 😱, cực độ 🥵. */
+export function panicIconForLevel(level: PanicLevel): string {
+  switch (level) {
+    case 'mild': return '😨';
+    case 'moderate': return '😰';
+    case 'severe': return '😱';
+    case 'extreme': return '🥵';
+    default: return '😨';
+  }
+}
+
 /** Mức moodle: nhẹ/vừa vàng, nặng/cực độ đỏ (như hunger/thirst). */
 export function panicSev(panic: number): MoodleSev | null {
   const level = panicLevelOf(panic);

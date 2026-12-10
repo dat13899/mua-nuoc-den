@@ -192,8 +192,9 @@ import { overloadSev, overloadSpeedMult, OVERLOAD_BAD_RATIO, OVERLOAD_WARN_RATIO
 import { isXpFloatSkill, pushXpFloat, xpFloatFrame, xpFloatText, XPFB_LIFETIME_MS, type XpFloatSkill, type XpFloatState } from './xpfb3d';
 import {
   fatigueSev, hungerSev, knoxSev, MOODLE_SEV_LABEL, MOODLE_SEV_RANK,
-  moodleCellHtml, poisonSev, thirstSev, wetSev,
-  type MoodleSev,
+  moodleCellHtml, moodleMoreLabel, moodleRowsForViewport,
+  moodleShownMax, moodleVisibleMax, poisonSev, thirstSev, wetSev,
+  type MoodleCellDef, type MoodleSev,
 } from './moodles3d';
 // UI đợt 9 — chip thú đồng hành trên HUD kiểu Zomboid (xem
 // petchips3d.ts): 1 chip/thú đã thuần, vàng khi đói < 30, đỏ khi
@@ -211,7 +212,7 @@ import {
 // hoặc bấm ô để dùng ngay, lưu save qua fragment 'hotbar'.
 import {
   HOTBAR_SIZE, assignHotbarSlot as assignHotbarSlotPure, clearHotbarSlot as clearHotbarSlotPure,
-  emptyHotbar, hotbarSlotOf, isHotbarAssignableKind, pruneHotbar, registerHotbarSave,
+  emptyHotbar, hotbarAmmoLabel, hotbarSlotOf, isHotbarAssignableKind, pruneHotbar, registerHotbarSave,
   unassignHotbarItem as unassignHotbarItemPure,
   type HotbarSaveHost, type HotbarSlots,
 } from './hotbar3d';
@@ -404,7 +405,7 @@ import {
 import {
   clampPanic, freshPanicSave3D, PANIC3D, panicAfterAlcohol,
   panicAfterBeta, panicAfterSelfTreatment, panicAfterSleep, panicAfterWounded,
-  panicAimMult, panicCritical, panicLevelNameVi, panicLevelOf, panicMeleeMult,
+  panicAimMult, panicCritical, panicIconForLevel, panicLevelNameVi, panicLevelOf, panicMeleeMult,
   panicSev, panicTickPerMin, registerPanicSave,
   type PanicSave3D, type PanicSaveHost,
 } from './panic3d';
@@ -415,7 +416,7 @@ import {
 import {
   clampMood, freshMoodStatsSave3D, MOODSTATS3D, moodAfterAlcohol,
   moodAfterAntidepressant, moodAfterCigarette, moodAfterPress,
-  moodAfterReading, moodAfterSleep, moodCritical, moodLevelNameVi,
+  moodAfterReading, moodAfterSleep, moodCritical, moodIconForLevel, moodLevelNameVi,
   moodLevelOf, moodSev, moodTickPerMin, registerMoodStatsSave,
   registerTvInteracts, stressAimMult, tvShowForHour,
   unhappyHealMult, unhappyXpMult,
@@ -877,11 +878,21 @@ const moodlesEl = document.getElementById('moodles')!;
 // container nên syncHud rebuild innerHTML cũng không mất.
 const moodleTipEl = document.getElementById('moodle-tip')!;
 let moodleTipId: string | null = null;
+// UI đợt 17 — moodleplus: chip "+N" khi moodle tràn, bấm chip thì
+// #moodle-tip hiện danh sách moodle đang ẩn (icon + tên + mức độ).
+// lastHiddenMoodles do syncHud ghi mỗi lần vẽ lại #moodles.
+let hiddenMoodlesTipOpen = false;
+let lastHiddenMoodles: MoodleCellDef[] = [];
+// UI đợt 17 — moodleplus: sig-cache cho #moodles như chip thú / chip
+// môi trường (trước đây vẽ lại innerHTML mỗi khung hình).
+let lastMoodlesSig = '\0';
 function hideMoodleTip(): void {
   moodleTipId = null;
+  hiddenMoodlesTipOpen = false;
   moodleTipEl.style.display = 'none';
 }
 function showMoodleTip(cell: HTMLElement): void {
+  hiddenMoodlesTipOpen = false;
   const name = cell.dataset.name ?? '';
   const desc = cell.dataset.desc ?? '';
   const sev = (cell.dataset.sev ?? 'info') as MoodleSev;
@@ -896,15 +907,51 @@ function showMoodleTip(cell: HTMLElement): void {
   moodleTipEl.style.left = `${left}px`;
   moodleTipEl.style.top = `${top}px`;
 }
+/** UI đợt 17 — moodleplus: hiện danh sách moodle đang ẩn trong
+ *  #moodle-tip (tái dùng đúng tooltip tap, chỉ khác nội dung list).
+ *  Vị trí neo vào chip "+N" như showMoodleTip neo vào ô moodle. */
+function showHiddenMoodlesTip(chip: HTMLElement): void {
+  hiddenMoodlesTipOpen = true;
+  moodleTipId = null;
+  const rows = lastHiddenMoodles.map((d) => `<div>${d.icon} ${d.name} — ${MOODLE_SEV_LABEL[d.sev]}</div>`).join('');
+  moodleTipEl.innerHTML = `<b>Còn ${lastHiddenMoodles.length} trạng thái đang ẩn</b>${rows}`;
+  moodleTipEl.style.display = 'block';
+  const r = chip.getBoundingClientRect();
+  const w = moodleTipEl.offsetWidth;
+  const h = moodleTipEl.offsetHeight;
+  const left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8));
+  const top = r.bottom + 6 + h > window.innerHeight ? Math.max(8, r.top - h - 6) : r.bottom + 6;
+  moodleTipEl.style.left = `${left}px`;
+  moodleTipEl.style.top = `${top}px`;
+}
+function hideHiddenMoodlesTip(): void {
+  hiddenMoodlesTipOpen = false;
+  if (!moodleTipId) moodleTipEl.style.display = 'none';
+}
 /** Sau mỗi lần syncHud rebuild #moodles: ô đang mở tooltip mà biến
- *  mất thì ẩn; còn thì vẽ lại đúng vị trí mới (hàng có thể xếp lại). */
+ *  mất thì ẩn; còn thì vẽ lại đúng vị trí mới (hàng có thể xếp lại).
+ *  Tip danh sách ẩn cũng vẽ lại theo chip "+N" (chip dời/mất thì ẩn). */
 function syncMoodleTip(): void {
+  if (hiddenMoodlesTipOpen) {
+    const chip = moodlesEl.querySelector<HTMLElement>('.hud-more-chip');
+    if (!chip || lastHiddenMoodles.length === 0) { hideHiddenMoodlesTip(); return; }
+    showHiddenMoodlesTip(chip);
+    return;
+  }
   if (!moodleTipId) return;
   const cell = moodlesEl.querySelector<HTMLElement>(`[data-moodle="${moodleTipId}"]`);
   if (!cell) { hideMoodleTip(); return; }
   showMoodleTip(cell);
 }
 moodlesEl.addEventListener('click', (e) => {
+  // UI đợt 17 — moodleplus: bấm chip "+N" thì hiện/ẩn danh sách moodle
+  // đang ẩn (bấm lại thì ẩn); bấm ô moodle thì tooltip riêng như cũ.
+  const more = (e.target as HTMLElement).closest?.('.hud-more-chip') as HTMLElement | null;
+  if (more) {
+    if (hiddenMoodlesTipOpen) hideHiddenMoodlesTip();
+    else showHiddenMoodlesTip(more);
+    return;
+  }
   const cell = (e.target as HTMLElement).closest?.('.moodle-cell') as HTMLElement | null;
   if (!cell) return;
   if (moodleTipId === cell.dataset.moodle) { hideMoodleTip(); return; }
@@ -6272,7 +6319,8 @@ function renderCarDash(dtSim = 0): void {
   }
 }
 /** Vẽ lại 5 ô nhanh (gọi từ syncHud mỗi khung hình nhưng chỉ đụng
- *  DOM khi chữ ký đổi: ô + tên + số lượng + vũ khí đang cầm). */
+ *  DOM khi chữ ký đổi: ô + tên + số lượng + vũ khí đang cầm + đạn
+ *  trong băng (đợt 17 — bắn cũng đổi chữ ký nên ô súng vẽ lại). */
 let lastHotbarSig = '';
 function renderHotbar(): void {
   const el = document.getElementById('hotbar');
@@ -6280,7 +6328,7 @@ function renderHotbar(): void {
   const owned = new Set(inv.stacks.map((st) => st.id));
   const pruned = pruneHotbar(hotbar, owned);
   if (pruned !== hotbar) hotbar = pruned;
-  const sig = hotbar.map((id, i) => `${i}:${id ?? ''}:${id ? countItem(id) : 0}`).join('|')
+  const sig = hotbar.map((id, i) => `${i}:${id ?? ''}:${id ? countItem(id) : 0}${id && ITEMS[id]?.magSize !== undefined ? `:${gunMags[id]?.ammo ?? 0}:${gunMags[id]?.jammed ? 1 : 0}` : ''}`).join('|')
     + `|eq:${state.equippedId ?? ''}`;
   if (sig === lastHotbarSig) return;
   lastHotbarSig = sig;
@@ -6288,7 +6336,10 @@ function renderHotbar(): void {
     const d = id ? ITEMS[id] : null;
     const qty = id ? countItem(id) : 0;
     const active = d && state.equippedId === id ? ' active' : '';
-    return `<button class="hotbar-slot${active}" data-hotbar-slot="${i}" title="${d ? `${d.name} — bấm để dùng, chuột phải để gỡ` : `Ô nhanh ${i + 1} trống — gán món qua menu chuột phải trong túi [I]`}"><span class="hb-key">${i + 1}</span><span class="hb-name">${d ? `${d.name}${qty > 1 ? ` ×${qty}` : ''}` : '—'}</span></button>`;
+    // Đợt 17 — moodleplus: ô súng hiện đạn trong băng "(X/Y)" dưới tên.
+    const ammoLabel = d && id ? hotbarAmmoLabel(d.magSize, gunMags[id]?.ammo) : '';
+    const title = d ? `${d.name}${ammoLabel ? ` — đạn trong băng: ${ammoLabel}` : ''} — bấm để dùng, chuột phải để gỡ` : `Ô nhanh ${i + 1} trống — gán món qua menu chuột phải trong túi [I]`;
+    return `<button class="hotbar-slot${active}" data-hotbar-slot="${i}" title="${title}"><span class="hb-key">${i + 1}</span><span class="hb-name">${d ? `${d.name}${qty > 1 ? ` ×${qty}` : ''}` : '—'}</span>${ammoLabel ? `<span class="hb-ammo">${ammoLabel}</span>` : ''}</button>`;
   }).join('');
 }
 
@@ -11890,9 +11941,10 @@ function syncHud(): void {
   // trigger cũ, chỉ đổi cách hiển thị: mỗi trạng thái là 1 ô vuông
   // icon-only (moodleCellHtml), mức độ theo moodles3d.ts, xếp nặng
   // trước / tốt sau (quá 2 hàng thì ô good bị cắt trước).
-  const badges: { sev: MoodleSev; html: string }[] = [];
+  const badges: { sev: MoodleSev; def: MoodleCellDef; html: string }[] = [];
   const pushMoodle = (sev: MoodleSev, id: string, icon: string, name: string, desc: string, critical = false): void => {
-    badges.push({ sev, html: moodleCellHtml({ id, icon, name, desc, sev, critical }) });
+    const def: MoodleCellDef = { id, icon, name, desc, sev, critical };
+    badges.push({ sev, def, html: moodleCellHtml(def) });
   };
   if (isBleeding(med3d)) pushMoodle('bad', 'bleeding', '🩸', 'Chảy máu', 'Đang mất máu — bấm [H] băng bó');
   // UI đợt 8: lowhp — HP < 25 thì moodle 'Máu thấp' (bad, critical:
@@ -11901,36 +11953,37 @@ function syncHud(): void {
   if (isLowHp(state.hp)) pushMoodle('bad', 'low-hp', '💔', 'Máu thấp', `Máu chỉ còn ${Math.ceil(state.hp)}/100 — băng bó / ăn uống để hồi máu`, true);
   // Đợt 15 — panic: moodle 4 mức (nhẹ/vừa vàng, nặng/cực độ đỏ +
   // nhấp nháy ở cực độ); tooltip ghi rõ phạt sát thương đang chịu.
+  // Đợt 17 — icon theo mức (😨/😰/😱/🥵) để mức độ đọc được ngay trên ô.
   {
     const psev = panicSev(panicSave.panic);
     if (psev) {
       const lvl = panicLevelOf(panicSave.panic);
       const mMult = panicMeleeMult(panicSave.panic, state.traits);
       const aMult = panicAimMult(panicSave.panic, state.traits);
-      pushMoodle(psev, 'panic', '😱', 'Hoảng loạn',
+      pushMoodle(psev, 'panic', panicIconForLevel(lvl), 'Hoảng loạn',
         `${panicLevelNameVi(lvl)} (${Math.round(panicSave.panic)}/100) — cận chiến ×${mMult.toFixed(2)}, bắn ×${aMult.toFixed(2)}${panicSave.betaUntilAbsMin !== null && nowAbsMin() < panicSave.betaUntilAbsMin ? ' · thuốc chẹn beta đang xả' : ''}`,
         panicCritical(panicSave.panic));
     }
   }
   // Đợt 16 — moodstats: 3 moodle cảm xúc (mức như panic: nhẹ/vừa
   // vàng, nặng/cực độ đỏ + nhấp nháy ở cực độ); tooltip ghi rõ phạt
-  // đang chịu + cách giảm.
+  // đang chịu + cách giảm. Đợt 17 — icon theo mức mỗi stat.
   {
     const usev = moodSev(moodSave.unhappy);
     if (usev) {
-      pushMoodle(usev, 'unhappy', '😞', 'Buồn bã',
+      pushMoodle(usev, 'unhappy', moodIconForLevel('unhappy', moodLevelOf(moodSave.unhappy)), 'Buồn bã',
         `${moodLevelNameVi('unhappy', moodLevelOf(moodSave.unhappy))} (${Math.round(moodSave.unhappy)}/100) — hồi máu ×${unhappyHealMult(moodSave.unhappy).toFixed(2)}, XP ×${unhappyXpMult(moodSave.unhappy).toFixed(2)} · đọc sách/báo, nghe radio, uống rượu`,
         moodCritical(moodSave.unhappy));
     }
     const bsev = moodSev(moodSave.boredom);
     if (bsev) {
-      pushMoodle(bsev, 'bored', '🥱', 'Chán',
+      pushMoodle(bsev, 'bored', moodIconForLevel('bored', moodLevelOf(moodSave.boredom)), 'Chán',
         `${moodLevelNameVi('bored', moodLevelOf(moodSave.boredom))} (${Math.round(moodSave.boredom)}/100) — chán cao đẩy Buồn bã lên · đọc sách/báo, nghe radio, xem TV, làm việc`,
         moodCritical(moodSave.boredom));
     }
     const ssev = moodSev(moodSave.stress);
     if (ssev) {
-      pushMoodle(ssev, 'stressed', '😰', 'Căng thẳng',
+      pushMoodle(ssev, 'stressed', moodIconForLevel('stressed', moodLevelOf(moodSave.stress)), 'Căng thẳng',
         `${moodLevelNameVi('stressed', moodLevelOf(moodSave.stress))} (${Math.round(moodSave.stress)}/100) — bắn ×${stressAimMult(moodSave.stress).toFixed(2)} · về chỗ an toàn, ngủ, uống rượu`,
         moodCritical(moodSave.stress));
     }
@@ -12011,7 +12064,28 @@ function syncHud(): void {
   if (nearFire) pushMoodle('good', 'campfire', '🔥', 'Lửa trại', `Ấm áp, còn ~${campfireHoursLeft3D(nearFire).toFixed(1)} giờ · [K] nấu ăn`);
   if (inv.stacks.some((st) => spoilStage3D(st.id, cookingSpoil[st.id], state.day) !== 'fresh')) pushMoodle('warn', 'spoiled-food', '🤢', 'Đồ ăn ôi/thiu', 'Có đồ ăn đã ôi/thiu trong túi — ăn vào dễ ngộ độc');
   badges.sort((a, b) => MOODLE_SEV_RANK[a.sev] - MOODLE_SEV_RANK[b.sev]);
-  moodlesEl.innerHTML = badges.map((b) => b.html).join('');
+  // UI đợt 17 — moodleplus: chip "+N" khi moodle tràn khỏi #moodles
+  // (2 hàng desktop / 1 hàng màn ngắn, ô 32px + gap 4px — tính theo
+  // rộng thật của container; good xếp sau nên bị ẩn trước). Bấm chip
+  // thì #moodle-tip hiện danh sách đang ẩn (xem showHiddenMoodlesTip).
+  // Sig-cache như chip thú / chip môi trường: chỉ đụng DOM khi đổi.
+  const moodleRows = moodleRowsForViewport(window.innerHeight);
+  const moodleWidth = moodlesEl.clientWidth || (window.innerHeight <= 500 ? 232 : 248);
+  const moodleVisible = moodleVisibleMax(moodleWidth, moodleRows);
+  // Chừa 1 ô cho chip "+N" khi tràn (moodleShownMax) — chip là ô
+  // cuối trong flow, không chừa thì chip rớt hàng 3 và bị cắt mất.
+  const shownCount = moodleShownMax(badges.length, moodleVisible);
+  const hiddenBadges = badges.slice(shownCount);
+  lastHiddenMoodles = hiddenBadges.map((b) => b.def);
+  const hiddenCount = hiddenBadges.length;
+  const moodlesHtml = badges.slice(0, shownCount).map((b) => b.html).join('')
+    + (hiddenCount > 0
+      ? `<span class="hud-more-chip" title="Còn ${hiddenCount} trạng thái đang ẩn — bấm để xem">${moodleMoreLabel(hiddenCount)}</span>`
+      : '');
+  if (moodlesHtml !== lastMoodlesSig) {
+    lastMoodlesSig = moodlesHtml;
+    moodlesEl.innerHTML = moodlesHtml;
+  }
   syncMoodleTip();
   // UI đợt 9 — chip thú đồng hành: vẽ cùng nhịp syncHud (có sig-cache
   // bên trong nên rẻ), ngay sau moodles vì cùng cụm trạng thái.
