@@ -197,6 +197,7 @@ export const AUTOTEST_NAMES = [
   'modalgrid',
   'poimap',
   'radioquest',
+  'moodlefix',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -8462,6 +8463,201 @@ export class Autotest3D {
     return atOk(`portrait ${vw}×${window.innerHeight}: modal barter + modal chó + màn tạo nhân vật đều 1 cột, không tràn ngang; rule CSS portrait hẹp đủ (.two-col-grid + .create-grid về 1fr)`);
   }
 
+  /** Đợt 19 — moodlefix (UI thuần): #moodles có overflow:hidden nên
+   *  automatic min-height = 0, flex-shrink bóp nó về 0px khi #hud-tr
+   *  tràn (đo thật: 844×390 và 390×844 đều 0px khi có chip thú 2 hàng
+   *  hoặc đang lái xe + moodle); moodles + chip thú không lên đầu
+   *  panel ở màn ngắn rộng >640px (order:-1 chỉ có trong @media
+   *  ≤640px). Fix thuần CSS: base #moodles flex-shrink:0 + order:-1
+   *  cho moodles/chips trong @media (max-height: 500px). Test kiểm
+   *  rule CSS qua stylesheet ở mọi viewport + đo hình học thật
+   *  (chiều cao render #moodles ≥ 30px, panel phải tràn, moodles +
+   *  chips ở đầu panel) khi media màn ngắn/portrait áp dụng. Kịch
+   *  bản ép: moodle (panic/cảm xúc/mệt/ngộ độc/ướt/quá tải) + thuần
+   *  tối đa 2 con mỗi loại thú + lái xe (car-dash) để panel tràn
+   *  thật; giữ khung 30s để kiểm mắt, cuối test khôi phục toàn bộ
+   *  state đã chạm. Chạy cuối AUTOTEST_NAMES nên state dơ không
+   *  ảnh hưởng test khác. */
+  async autotestMoodlefix(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const shortScreen = window.matchMedia('(max-height: 500px)').matches;
+    const portrait = window.matchMedia('(max-width: 640px)').matches;
+    // 1) Rule CSS qua stylesheet (mọi viewport): base #moodles
+    // flex-shrink:0; order:-1 cho moodles/chips ở cả 2 breakpoint.
+    const buckets = new Map<string, Map<string, CSSStyleDeclaration>>();
+    for (const sheet of document.styleSheets) {
+      let rules: CSSRuleList | null = null;
+      try { rules = sheet.cssRules; } catch { continue; }
+      if (!rules) continue;
+      for (const r of rules) {
+        if (r instanceof CSSStyleRule) {
+          if (!buckets.has('')) buckets.set('', new Map());
+          buckets.get('')!.set(r.selectorText, r.style);
+        } else if (r instanceof CSSMediaRule) {
+          const key = r.conditionText;
+          if (!buckets.has(key)) buckets.set(key, new Map());
+          for (const inner of r.cssRules) {
+            if (inner instanceof CSSStyleRule) buckets.get(key)!.set(inner.selectorText, inner.style);
+          }
+        }
+      }
+    }
+    const base = buckets.get('')?.get('#moodles');
+    if (base?.flexShrink !== '0') return atFail(`thiếu rule chống bóp 0: base #moodles flex-shrink:0 (đọc được "${base?.flexShrink ?? ''}")`);
+    if (base?.maxHeight !== '68px') return atFail(`base #moodles max-height đổi: "${base?.maxHeight ?? ''}" (mong 68px)`);
+    const short = buckets.get('(max-height: 500px)');
+    if (short?.get('#moodles')?.order !== '-1') return atFail(`thiếu rule màn ngắn: #moodles order:-1 trong @media (max-height: 500px) (đọc được "${short?.get('#moodles')?.order ?? ''}")`);
+    if (short?.get('#moodles')?.maxHeight !== '34px') return atFail(`màn ngắn #moodles max-height đổi: "${short?.get('#moodles')?.maxHeight ?? ''}" (mong 34px)`);
+    if (short?.get('#pet-chips')?.order !== '-1') return atFail(`thiếu rule màn ngắn: #pet-chips order:-1 trong @media (max-height: 500px) (đọc được "${short?.get('#pet-chips')?.order ?? ''}")`);
+    const narrow = buckets.get('(max-width: 640px)');
+    if (narrow?.get('#moodles')?.order !== '-1') return atFail(`hồi quy portrait: #moodles order:-1 trong @media (max-width: 640px) mất (đọc được "${narrow?.get('#moodles')?.order ?? ''}")`);
+    if (narrow?.get('#pet-chips')?.order !== '-1') return atFail(`hồi quy portrait: #pet-chips order:-1 trong @media (max-width: 640px) mất (đọc được "${narrow?.get('#pet-chips')?.order ?? ''}")`);
+    // Debug-only (?moodlefixEye=1): ép kịch bản + giữ khung để kiểm
+    // mắt cả ở desktop (panel desktop không tràn được vì max-height
+    // lớn nên các assert tràn/order ở dưới được bỏ qua — chỉ đo chiều
+    // cao moodles + trên nếp gấp).
+    const eyeMode = new URLSearchParams(window.location.search).get('moodlefixEye') === '1';
+    if (!shortScreen && !portrait && !eyeMode) {
+      return atOk(`viewport ${vw}×${vh} không thuộc màn ngắn/portrait nên chỉ kiểm rule CSS (đủ: base #moodles flex-shrink:0 + max-height 68px, order:-1 cho moodles/chips ở cả @media (max-height: 500px) và @media (max-width: 640px)); hình học thật kiểm ở 844×390 / 390×844`);
+    }
+    // 2) Kịch bản ép tràn panel: moodle + thú thuần + lái xe.
+    const visibleIds = (): string[] => [...h.moodlesEl.querySelectorAll('.moodle-cell')].map((el) => (el as HTMLElement).dataset.moodle ?? '');
+    const chipCount = (): number => h.petChipsEl.querySelectorAll('.pet-chip').length;
+    const baselineMoodles = new Set(visibleIds());
+    const baselineChips = chipCount();
+    const save = {
+      hp: h.state.hp, food: h.state.food, water: h.state.water, maxWeight: h.state.maxWeight,
+      fatigue: h.deep.fatigue, poison: h.deep.poison, wetness: h.deep.wetness,
+      raining: h.fxMgr.raining,
+      panic: h.panic().panic,
+      unhappy: h.moodstats().unhappy, boredom: h.moodstats().boredom, stress: h.moodstats().stress,
+      timeSpeed: h.timeSpeed, god: debugFlags.god, freezeTime: debugFlags.freezeTime,
+    };
+    const tamedNow: Array<{ o: { tamed: boolean } }> = [];
+    const restore = (): void => {
+      if (h.drivingVehicle) h.toggleVehicle();
+      for (const t of tamedNow) t.o.tamed = false;
+      h.state.hp = save.hp; h.state.food = save.food; h.state.water = save.water;
+      h.state.maxWeight = save.maxWeight;
+      h.deep.fatigue = save.fatigue; h.deep.poison = save.poison; h.deep.wetness = save.wetness;
+      h.fxMgr.raining = save.raining;
+      h.panic().panic = save.panic;
+      h.moodstats().unhappy = save.unhappy; h.moodstats().boredom = save.boredom; h.moodstats().stress = save.stress;
+      h.timeSpeed = save.timeSpeed;
+      debugFlags.god = save.god; debugFlags.freezeTime = save.freezeTime;
+      h.syncHud();
+    };
+    const fail = (msg: string): AutotestOutcome => { restore(); return atFail(msg); };
+    debugFlags.freezeTime = true;
+    debugFlags.god = true;
+    // Ép moodle qua state (không chạm HP để god giữ 100): panic +
+    // 3 stat cảm xúc + mệt + ngộ độc + ướt + quá tải (túi khởi đầu
+    // ~5kg > maxWeight 1).
+    h.panic().panic = 100;
+    h.moodstats().unhappy = 100; h.moodstats().boredom = 100; h.moodstats().stress = 100;
+    h.deep.fatigue = 95; h.deep.poison = 50; h.deep.wetness = 90;
+    h.fxMgr.raining = true;
+    h.state.maxWeight = 1;
+    h.syncHud();
+    await this.autotestFrames(2);
+    // Đếm TỔNG moodle đang hoạt động = ô hiện + số ẩn trong chip +N
+    // (màn ngắn chỉ hiện 1 hàng nên visibleIds() không bao giờ đủ 5
+    // dù đã ép 8 moodle — đếm ô hiện suông là sai, đã FAIL oan 1 lần).
+    const moreChip = (): HTMLElement | null => h.moodlesEl.querySelector('.hud-more-chip');
+    const hiddenCount = (): number => {
+      const c = moreChip();
+      if (!c) return 0;
+      const m = (c.textContent ?? '').match(/^\+(\d+)$/);
+      return m ? Number(m[1]) : 0;
+    };
+    const totalMoodles = (): number => visibleIds().length + hiddenCount();
+    if (totalMoodles() < 5) return fail(`ép moodle mà chỉ có ${totalMoodles()} đang hoạt động (${visibleIds().length} ô hiện + ${hiddenCount()} ẩn, mong ≥ 5: panic/cảm xúc/mệt/ngộ độc/ướt/quá tải)`);
+    // Thuần tối đa 2 con mỗi loại trong quận hiện tại (set cờ trực
+    // tiếp — flow thuần thật đã có autotest petchips/dog/cat/chicken
+    // riêng; ở đây chỉ cần chip hiện để ép panel tràn).
+    const zone = h.state.zoneSlug;
+    const pick = <T extends { tamed: boolean; alive: boolean; zone?: string }>(arr: T[]): T[] =>
+      arr.filter((a) => !a.tamed && a.alive && (a.zone ?? zone) === zone).slice(0, 2);
+    const pets = [...pick(this.sim.dogs), ...pick(this.sim.cats), ...pick(this.sim.chickens)];
+    if (pets.length < 3) return fail(`quận ${zone} chỉ có ${pets.length} thú hoang còn sống (mong ≥ 3 để ép chip 2 hàng)`);
+    for (const p of pets) {
+      p.tamed = true;
+      tamedNow.push({ o: p });
+      const anyP = p as unknown as { hunger: number; thirst?: number; sick?: boolean };
+      anyP.hunger = 100;
+      if (typeof anyP.thirst === 'number') anyP.thirst = 100;
+      if (typeof anyP.sick === 'boolean') anyP.sick = false;
+    }
+    h.syncHud();
+    await this.autotestFrames(2);
+    if (chipCount() !== baselineChips + pets.length) return fail(`thuần ${pets.length} thú mà chip chỉ ${chipCount()} (baseline ${baselineChips})`);
+    // Lên xe để car-dash hiện (xe máy/ô tô đủ điều kiện trước, rồi
+    // xe đạp) — cùng mẫu cardash: teleport tới xe rồi toggleVehicle.
+    const dashEl = (): HTMLElement => document.getElementById('car-dash') as HTMLElement;
+    const board = async (v: { id: number; x: number; z: number }): Promise<boolean> => {
+      if (h.drivingVehicle) h.toggleVehicle();
+      await this.autotestTeleport(zone, v.x, v.z, 'xe');
+      this.sim.player.x = v.x; this.sim.player.z = v.z;
+      h.playerGroup.position.set(this.sim.player.x, 0, this.sim.player.z);
+      await this.autotestFrames(2);
+      h.toggleVehicle();
+      await this.autotestFrames(2);
+      if (!h.drivingVehicle || h.drivingVehicle.id !== v.id) return false;
+      if (dashEl().style.display === 'none') {
+        h.keys.add('KeyW');
+        await this.autotestSleep(1200);
+        await this.autotestFrames(1);
+        h.keys.delete('KeyW');
+      }
+      return dashEl().style.display !== 'none';
+    };
+    const motors = h.vehicleMgr.vehicles.filter((v) => v.kind !== 'bicycle'
+      && v.hasKey && v.fuel > 30 && v.battery > 10 && v.engine >= 50 && v.body > 30);
+    let drove = false;
+    for (const v of motors.slice(0, 3)) { if (await board(v)) { drove = true; break; } }
+    if (!drove) {
+      const bikes = h.vehicleMgr.vehicles.filter((v) => v.kind === 'bicycle' && v.body > 30);
+      for (const v of bikes.slice(0, 3)) { if (await board(v)) { drove = true; break; } }
+    }
+    if (!drove) return fail('lái thử 3 xe máy/ô tô + 3 xe đạp mà car-dash vẫn ẩn (không lên được xe nào)');
+    h.syncHud();
+    await this.autotestFrames(2);
+    // 3) Đo hình học thật: ở màn ngắn/portrait panel PHẢI tràn (nếu
+    // không tràn thì kịch bản chưa đủ nặng, test không chứng minh được
+    // gì); #moodles cao ≥ 30px (1 hàng ô 32px); order -1 thật; cả hai
+    // ở đầu panel (không dưới nếp gấp — đáy ≤ đáy panel, đỉnh ≥ đỉnh
+    // panel). Ở desktop (eyeMode) panel không tràn được nên bỏ qua
+    // assert tràn/order — chỉ đo chiều cao + trên nếp gấp.
+    const trEl = document.getElementById('hud-tr') as HTMLElement;
+    const moodEl = document.getElementById('moodles') as HTMLElement;
+    const chipsEl = document.getElementById('pet-chips') as HTMLElement;
+    const trR = trEl.getBoundingClientRect();
+    const mR = moodEl.getBoundingClientRect();
+    const cR = chipsEl.getBoundingClientRect();
+    const strictGeo = shortScreen || portrait;
+    if (strictGeo && !(trEl.scrollHeight > trEl.clientHeight + 1)) return fail(`#hud-tr không tràn (scrollHeight ${trEl.scrollHeight} ≤ clientHeight ${trEl.clientHeight}) — kịch bản chưa đủ nặng để kiểm lỗi bóp 0 (${vw}×${vh})`);
+    if (!(mR.height >= 30)) return fail(`#moodles bị bóp còn ${mR.height.toFixed(0)}px (cần ≥ 30px = 1 hàng ô 32px) (${vw}×${vh}, panel tràn ${trEl.scrollHeight}/${trEl.clientHeight})`);
+    if (strictGeo && getComputedStyle(moodEl).order !== '-1') return fail(`màn ngắn mà computed order của #moodles là '${getComputedStyle(moodEl).order}' (mong -1) (${vw}×${vh})`);
+    if (strictGeo && getComputedStyle(chipsEl).order !== '-1') return fail(`màn ngắn mà computed order của #pet-chips là '${getComputedStyle(chipsEl).order}' (mong -1) (${vw}×${vh})`);
+    if (mR.bottom > trR.bottom + 1 || mR.top < trR.top - 1) return fail(`moodles dưới nếp gấp: moodles y ${mR.top.toFixed(0)}–${mR.bottom.toFixed(0)} vs panel y ${trR.top.toFixed(0)}–${trR.bottom.toFixed(0)} (${vw}×${vh})`);
+    if (cR.bottom > trR.bottom + 1 || cR.top < trR.top - 1) return fail(`chip thú dưới nếp gấp: chips y ${cR.top.toFixed(0)}–${cR.bottom.toFixed(0)} vs panel y ${trR.top.toFixed(0)}–${trR.bottom.toFixed(0)} (${vw}×${vh})`);
+    // 4) Giữ khung tràn 30s để kiểm mắt rồi khôi phục sạch.
+    document.body.dataset.showcase = 'moodlefix';
+    await this.autotestSleep(30000);
+    document.body.dataset.showcase = '';
+    restore();
+    await this.autotestFrames(2);
+    const afterMoodles = new Set(visibleIds());
+    if (afterMoodles.size !== baselineMoodles.size || [...afterMoodles].some((id) => !baselineMoodles.has(id))) return fail(`khôi phục xong mà moodle còn ${[...afterMoodles].join(',')} (baseline ${[...baselineMoodles].join(',') || 'rỗng'})`);
+    if (chipCount() !== baselineChips) return fail(`khôi phục xong mà chip thú còn ${chipCount()} (baseline ${baselineChips})`);
+    const overflowNote = strictGeo
+      ? `panel tràn ${trEl.scrollHeight}/${trEl.clientHeight}px, moodles + ${pets.length} chip thú order -1 ở đầu panel`
+      : `panel desktop không tràn (${trEl.scrollHeight}/${trEl.clientHeight}px), moodles + ${pets.length} chip thú hiện đủ (chế độ eye desktop)`;
+    return atOk(`${vw}×${vh}: ${overflowNote}, #moodles cao ${mR.height.toFixed(0)}px (≥ 30px, không bị bóp 0) (moodles y ${mR.top.toFixed(0)}–${mR.bottom.toFixed(0)}, chips cao ${cR.height.toFixed(0)}px, panel y ${trR.top.toFixed(0)}–${trR.bottom.toFixed(0)}); rule CSS đủ ở cả 2 breakpoint`);
+  }
+
   /** UI đợt 7 — HUD layout 2: prompt [E] không đè nút, màn ngắn/xoay
    *  ngang không tràn, cụm nút mobile không đè moodle, car-dash không
    *  làm #hud-tr tràn, moodle xe đã bỏ (trùng car-dash), số zombie chỉ
@@ -11331,6 +11527,7 @@ export class Autotest3D {
     modalgrid: () => this.autotestModalgrid(),
     poimap: () => this.autotestPoimap(),
     radioquest: () => this.autotestRadioquest(),
+    moodlefix: () => this.autotestMoodlefix(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);

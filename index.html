@@ -186,7 +186,14 @@
     .hud-jam { color: #ff6b5e; font-weight: 700; }
     .hud-reload { color: #7ec8ff; }
     .hud-worn { color: #f7d117; }
-    #moodles { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; justify-content: flex-end; max-height: 68px; overflow: hidden; }
+    /* Đợt 19 — moodlefix: #moodles là flex item của #hud-tr (column) mà
+       overflow:hidden nên automatic min-height = 0 — flex-shrink bóp
+       nó về 0px khi #hud-tr tràn (đo thật: 844×390 và 390×844 đều 0px
+       khi có chip thú 2 hàng hoặc đang lái xe + moodle). flex-shrink:0
+       giữ đúng chiều cao nội dung (tối đa 2 hàng desktop / 1 hàng màn
+       ngắn nhờ max-height), phần còn lại cuộn trong panel. Khi không có
+       moodle nào thì nội dung rỗng nên vẫn cao 0, không chiếm chỗ. */
+    #moodles { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; justify-content: flex-end; max-height: 68px; overflow: hidden; flex-shrink: 0; }
     /* UI đợt 1 — moodles kiểu Zomboid: ô vuông icon-only, màu theo mức độ
        (xanh lá tốt / xanh dương thông tin / vàng cảnh báo / đỏ nguy hiểm),
        tối đa 2 hàng; ô tốt nhỏ hơn + mờ hơn; hover hiện tooltip qua title,
@@ -952,7 +959,13 @@
          báo hiện khi bất thường (class has-alert do syncHud bật),
          order:-1 để lên đầu panel như moodles/chip thú. */
       #hud-tr #hud-env-alert.has-alert { display: flex; order: -1; }
-      #moodles { max-height: 34px; }
+      /* Đợt 19 — moodlefix: moodles + chip thú lên ĐẦU panel cả ở màn
+         ngắn rộng >640px (trước đây order:-1 chỉ có trong @media
+         ≤640px, nên ở 844×390 chúng nằm dưới nếp gấp ngay cả sau khi
+         sửa lỗi bóp 0 — panel vẫn cuộn 412 > 368). DOM chips đứng trước
+         moodles nên chips hiện trước, như bản ≤640px. */
+      #moodles { max-height: 34px; order: -1; }
+      #pet-chips { order: -1; }
       #hud-tl { width: 220px; }
       .hint-line { display: none; }
       #mobile-touch { padding-bottom: 180px; justify-content: flex-start; gap: 16px; }

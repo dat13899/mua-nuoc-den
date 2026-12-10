@@ -61,8 +61,8 @@ check('màn ngắn: tr-meta gọn 3 dòng (Đang cầm + Đạn + Túi/Huyết t
   && b7.includes('#hud-tr .tr-meta > div:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }')
   && !b7.includes('#hud-tr .tr-meta { display: none; }')
   && b7.includes('#hud-tr #hud-env { display: none; }'), '');
-check('màn ngắn: moodle tối đa 1 hàng + ẩn hint-line',
-  b7.includes('#moodles { max-height: 34px; }') && b7.includes('.hint-line { display: none; }'), '');
+check('màn ngắn: moodle tối đa 1 hàng + ẩn hint-line (đợt 19 moodlefix: rule thêm order:-1 để moodles lên đầu panel, max-height 34px không đổi)',
+  b7.includes('#moodles { max-height: 34px; order: -1; }') && b7.includes('.hint-line { display: none; }'), '');
 check('màn ngắn: cụm cảm ứng 1 hàng 7 nút dồn trái sau joystick + đáy vùng cảm ứng 180px (đo thật: cụm 4×2 ở cột phải đè kín 4 thanh trạng thái #hud-tr; 1 hàng x 140–530, y 162–210 thì tránh #hud-tr x≥600 + hotbar mép trên 215)',
   b7.includes('#mobile-touch { padding-bottom: 180px; justify-content: flex-start; gap: 16px; }')
   && b7.includes('.touch-acts { grid-template-columns: repeat(7, 48px); }'), '');
