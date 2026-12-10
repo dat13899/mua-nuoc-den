@@ -99,8 +99,8 @@ check('overlay: toggleMapOverview hiện/ẩn ngay khi bấm [M], không chờ f
 check('autotest: có test maplegend (NAMES + dispatch + method)',
   autoSrc.includes("'maplegend'") && autoSrc.includes('maplegend: () => this.autotestMaplegend()')
   && autoSrc.includes('async autotestMaplegend()'), '');
-check('wiring: check_autotest3d pin 100 test (maplegend là test thứ 43)',
-  checkAutotest.includes('length === 100') && checkAutotest.includes("'maplegend'"), '');check('wiring: check_all đăng ký check_maplegend3d sau check_mapcenter3d',  checkAll.indexOf('check_maplegend3d.mjs') > checkAll.indexOf('check_mapcenter3d.mjs')  && checkAll.includes("console.log('\\n=== check_maplegend3d.mjs ===');"), '');
+check('wiring: check_autotest3d pin 101 test (maplegend là test thứ 43)',
+  checkAutotest.includes('length === 101') && checkAutotest.includes("'maplegend'"), '');check('wiring: check_all đăng ký check_maplegend3d sau check_mapcenter3d',  checkAll.indexOf('check_maplegend3d.mjs') > checkAll.indexOf('check_mapcenter3d.mjs')  && checkAll.includes("console.log('\\n=== check_maplegend3d.mjs ===');"), '');
 
 console.log(`\nmaplegend3d: ${total} checks, ${fail} failures`);
 process.exit(fail ? 1 : 0);

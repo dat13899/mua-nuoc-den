@@ -2391,15 +2391,44 @@ let lastBackWeaponId: string | null | undefined = undefined;
   torso.position.y = 0.32; torso.castShadow = true;
   const pack = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.56, 0.24), packMat);
   pack.position.set(0, 0.34, -0.32); pack.castShadow = true;
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.26, 10, 10), skin);
-  head.position.y = 0.82; head.castShadow = true;
+  // Gắn nhãn bộ phận mới (đợt playerrig) để check/autotest tìm
+  // đúng mesh: userData.playerrig = 'hairCap' | 'eye' | ...
+  const tag = (m: THREE.Mesh, part: string): THREE.Mesh => { m.userData.playerrig = part; return m; };
+  // Ba lô có chi tiết (đợt playerrig): 2 quai vai trước ngực + nắp
+  // trên + túi ngoài sau lưng — vẫn hộp, nhưng có điểm bám cho mắt.
+  const strapMat = new THREE.MeshLambertMaterial({ color: 0x3d2c17 });
+  const flapMat = new THREE.MeshLambertMaterial({ color: 0x4a3520 });
+  const strapL = tag(new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.44, 0.03), strapMat), 'strap');
+  strapL.position.set(-0.18, 0.4, 0.195); strapL.castShadow = true;
+  const strapR = tag(new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.44, 0.03), strapMat), 'strap');
+  strapR.position.set(0.18, 0.4, 0.195); strapR.castShadow = true;
+  const packFlap = tag(new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.12, 0.26), flapMat), 'packFlap');
+  packFlap.position.set(0, 0.66, -0.32); packFlap.castShadow = true;
+  const packPocket = tag(new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.22, 0.06), packMat), 'packPocket');
+  packPocket.position.set(0, 0.22, -0.46); packPocket.castShadow = true;
+  // Cổ trụ da ngắn + đầu nhỏ lại (r 0,24) cho bớt chibi.
+  const neck = tag(new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 0.16, 8), skin), 'neck');
+  neck.position.y = 0.7; neck.castShadow = true;
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 10), skin);
+  head.position.y = 0.92; head.castShadow = true;
+  // Mắt: 2 chấm tối hơi lồi trước mặt, đọc được ở zoom chơi.
+  const eyeMat = new THREE.MeshLambertMaterial({ color: 0x1a1a1a });
+  const eyeL = tag(new THREE.Mesh(new THREE.SphereGeometry(0.028, 6, 6), eyeMat), 'eye');
+  eyeL.position.set(-0.085, 0.03, 0.215);
+  const eyeR = tag(new THREE.Mesh(new THREE.SphereGeometry(0.028, 6, 6), eyeMat), 'eye');
+  eyeR.position.set(0.085, 0.03, 0.215);
+  head.add(eyeL, eyeR);
+  // Tóc bo tròn ôm đầu (đợt playerrig): mũ tóc nửa cầu r 0,26 che
+  // kín đỉnh (đầu r 0,24) + gáy bo tròn phía sau — bỏ hộp nắp cũ
+  // vốn rộng hơn đầu và để đỉnh cầu lòi ra như đốm hói.
   const hair = new THREE.Group();
-  const hairTop = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.16, 0.5), hairMat);
-  hairTop.position.y = 0.16; hairTop.castShadow = true;
-  const hairBack = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.34, 0.12), hairMat);
-  hairBack.position.set(0, 0.02, -0.22); hairBack.castShadow = true;
-  hair.add(hairTop, hairBack);
-  hair.position.y = 0.82;
+  const hairCap = tag(new THREE.Mesh(new THREE.SphereGeometry(0.26, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.42), hairMat), 'hairCap');
+  hairCap.position.y = 0.01; hairCap.castShadow = true;
+  const hairNape = tag(new THREE.Mesh(new THREE.SphereGeometry(0.25, 10, 8), hairMat), 'hairNape');
+  hairNape.scale.set(0.98, 0.92, 0.72);
+  hairNape.position.set(0, -0.04, -0.1); hairNape.castShadow = true;
+  hair.add(hairCap, hairNape);
+  hair.position.y = 0.92;
   const mkLimb = (x: number, y: number, w: number, h: number, d: number, mat: THREE.Material): THREE.Group => {
     const pivot = new THREE.Group();
     pivot.position.set(x, y, 0);
@@ -2412,10 +2441,23 @@ let lastBackWeaponId: string | null | undefined = undefined;
   const armR = mkLimb(0.4, 0.56, 0.18, 0.7, 0.2, shirt);
   const legL = mkLimb(-0.16, 0, 0.22, 0.88, 0.24, pants);
   const legR = mkLimb(0.16, 0, 0.22, 0.88, 0.24, pants);
+  // Tay da + giày tách màu khỏi quần (đợt playerrig): bàn tay hộp
+  // da cuối pivot tay, giày nâu sẫm cuối pivot chân.
+  const handL = tag(new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.12, 0.18), skin), 'hand');
+  handL.position.set(0, -0.74, 0); handL.castShadow = true;
+  const handR = tag(new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.12, 0.18), skin), 'hand');
+  handR.position.set(0, -0.74, 0); handR.castShadow = true;
+  armL.add(handL); armR.add(handR);
+  const shoeMat = new THREE.MeshLambertMaterial({ color: 0x2a2320 });
+  const shoeL = tag(new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.1, 0.32), shoeMat), 'shoe');
+  shoeL.position.set(0, -0.86, 0.03); shoeL.castShadow = true;
+  const shoeR = tag(new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.1, 0.32), shoeMat), 'shoe');
+  shoeR.position.set(0, -0.86, 0.03); shoeR.castShadow = true;
+  legL.add(shoeL); legR.add(shoeR);
   const weapon = new THREE.Group();
   weapon.position.set(0, -0.68, 0.06);
   armR.add(weapon);
-  hips.add(torso, pack, head, hair, armL, armR, legL, legR);
+  hips.add(torso, pack, strapL, strapR, packFlap, packPocket, neck, head, hair, armL, armR, legL, legR);
   // Vũ khí đeo sau lưng: chéo từ vai phải xuống hông trái, sau ba
   // lô (ba lô chiếm z −0,20..−0,44 nên đặt z −0,62 cho lưỡi không bị
   // ba lô che khuất khi nhìn từ trên cao; nghiêng −0,8 để đầu lưỡi
@@ -2478,7 +2520,15 @@ function buildWeaponMeshes(id: string, target: THREE.Group): void {
     add(new THREE.SphereGeometry(0.09, 8, 8), new THREE.MeshBasicMaterial({ color: 0xffa63d }), 0, -0.62, 0);
   } else {
     add(new THREE.BoxGeometry(0.06, handleLen, 0.06), wood, 0, -0.12 - handleLen / 2, 0);
-    add(new THREE.BoxGeometry(id === 'katana' ? 0.05 : 0.09, bladeLen, 0.03), steel, 0, -0.12 - handleLen - bladeLen / 2, 0);
+    if (id === 'katana') {
+      // Đốc kiếm tsuba (đợt playerrig): đĩa tròn giữa cán và lưỡi,
+      // đọc được là kiếm ở zoom chơi cả khi cầm tay lẫn đeo lưng.
+      const tsuba = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.02, 12), darkSteel);
+      tsuba.position.set(0, -0.12 - handleLen, 0); tsuba.castShadow = true;
+      tsuba.userData.playerrig = 'tsuba';
+      target.add(tsuba);
+    }
+    add(new THREE.BoxGeometry(id === 'katana' ? 0.07 : 0.09, bladeLen, 0.03), steel, 0, -0.12 - handleLen - bladeLen / 2, 0);
   }
 }
 
@@ -2547,11 +2597,13 @@ function refreshPlayerClothing(): void {
   };
   const worn = clothingWorn;
   // Đầu: mũ bảo hiểm (vỏ + vành) / mũ len (trùm kín đầu).
+  // Đợt playerrig: đầu dời lên 0,82 → 0,92 nên vỏ/vành/mũ len
+  // dời theo +0,10 để vẫn ôm đúng đỉnh đầu.
   if (worn.head?.id === 'moto_helmet') {
-    add(playerRig.hips, new THREE.BoxGeometry(0.56, 0.2, 0.56), 0x8a1f1f, 0, 0.98, 0);
-    add(playerRig.hips, new THREE.BoxGeometry(0.62, 0.05, 0.62), 0x8a1f1f, 0, 0.88, 0);
+    add(playerRig.hips, new THREE.BoxGeometry(0.56, 0.2, 0.56), 0x8a1f1f, 0, 1.08, 0);
+    add(playerRig.hips, new THREE.BoxGeometry(0.62, 0.05, 0.62), 0x8a1f1f, 0, 0.98, 0);
   } else if (worn.head?.id === 'winter_beanie') {
-    add(playerRig.hips, new THREE.BoxGeometry(0.54, 0.2, 0.54), 0x3d5a80, 0, 0.96, 0);
+    add(playerRig.hips, new THREE.BoxGeometry(0.54, 0.2, 0.54), 0x3d5a80, 0, 1.06, 0);
   }
   // Thân: áo khoác/giáp phủ thân + tay áo phủ 2 pivot tay.
   const torsoColor: Record<string, number> = { winter_jacket: 0x7a2e2e, leather_jacket: 0x4a2f1d, hide_armor: 0x6b5a2e };

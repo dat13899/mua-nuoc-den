@@ -185,6 +185,7 @@ export const AUTOTEST_NAMES = [
   'calories',
   'jamsignal',
   'moodleplus',
+  'playerrig',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -3246,6 +3247,68 @@ export class Autotest3D {
     await this.autotestSleep(30000);
     restore();
     return atOk(`moodle biên 89/60 tắt, 90 warn, 110 bad, 59 warn, 49 bad; phạt 100 kg chạy ×0,90/thể lực ×0,95, 50 kg cận chiến ×0,90/hồi máu ×0,95; ăn 10 cơm rang = 5500 kcal; chốt sổ +2800 kcal → 75,36 kg, nhịn đói → 74,71 kg; panel [K] hiện 82.5 kg + 1234 kcal, tooltip Đói có kcal/cân`);
+  }
+
+  /** playerrig — nâng cấp rig nhân vật chính: tóc bo tròn ôm đầu
+   *  (mũ tóc r 0,26 che kín đỉnh đầu r 0,24, không còn đốm hói),
+   *  mắt, cổ, ba lô có quai/nắp/túi, tay da + giày tách màu, katana
+   *  có đốc kiếm tsuba + lưỡi dày hơn; màu tóc vẫn đổi theo ngoại
+   *  hình charlook. Cuối test để katana sau lưng (tay không). */
+  async autotestPlayerrig(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const fail = (msg: string): AutotestOutcome => { h.closeAllModals(); return atFail(msg); };
+    const t0 = performance.now();
+    while (h.gamePhase !== 'playing' && performance.now() - t0 < 60000) await this.autotestSleep(500);
+    if (h.gamePhase !== 'playing') return fail('không vào được màn chơi sau 60s');
+    const rig = h.playerRig;
+    const part = (g: THREE.Group | THREE.Mesh, tag: string): THREE.Object3D | undefined =>
+      g.children.find((c) => (c as THREE.Mesh).userData?.playerrig === tag);
+    const parts = (g: THREE.Group | THREE.Mesh, tag: string): THREE.Object3D[] =>
+      g.children.filter((c) => (c as THREE.Mesh).userData?.playerrig === tag);
+    // 1) Đầu + mũ tóc: đầu r 0.24, mũ tóc r 0.26 che kín đỉnh.
+    const headGeo = rig.head.geometry as THREE.SphereGeometry;
+    if (Math.abs(headGeo.parameters.radius - 0.24) > 0.001) return fail(`đầu r ${headGeo.parameters.radius}, mong đợi 0.24`);
+    if (Math.abs(rig.head.position.y - 0.92) > 0.001) return fail(`đầu y ${rig.head.position.y}, mong đợi 0.92`);
+    const cap = part(rig.hair, 'hairCap') as THREE.Mesh | undefined;
+    if (!cap) return fail('thiếu mũ tóc hairCap');
+    const capGeo = cap.geometry as THREE.SphereGeometry;
+    if (Math.abs(capGeo.parameters.radius - 0.26) > 0.001) return fail(`mũ tóc r ${capGeo.parameters.radius}, mong đợi 0.26`);
+    if (capGeo.parameters.radius <= headGeo.parameters.radius) return fail('mũ tóc phải lớn hơn đầu mới che kín đỉnh');
+    if (Math.abs(capGeo.parameters.thetaLength - Math.PI * 0.42) > 0.01) return fail(`mũ tóc thetaLength ${capGeo.parameters.thetaLength}, mong đợi 0.42π`);
+    if (cap.position.y + capGeo.parameters.radius <= headGeo.parameters.radius) return fail('mũ tóc không phủ hết đỉnh đầu');
+    if (Math.abs(rig.hair.position.y - rig.head.position.y) > 0.001) return fail('nhóm tóc lệch y so với đầu');
+    if (!part(rig.hair, 'hairNape')) return fail('thiếu gáy hairNape');
+    // 2) Mắt: đúng 2 chấm tối, con của đầu.
+    const eyes = parts(rig.head, 'eye');
+    if (eyes.length !== 2) return fail(`mắt phải đúng 2, got ${eyes.length}`);
+    // 3) Cổ + ba lô: trụ cổ, 2 quai, nắp, túi.
+    if (!part(rig.hips, 'neck')) return fail('thiếu cổ neck');
+    if (parts(rig.hips, 'strap').length !== 2) return fail('quai ba lô phải đúng 2');
+    if (!part(rig.hips, 'packFlap')) return fail('thiếu nắp ba lô packFlap');
+    if (!part(rig.hips, 'packPocket')) return fail('thiếu túi ba lô packPocket');
+    // 4) Tay da + giày.
+    for (const [label, arm] of [['trái', rig.armL], ['phải', rig.armR]] as const) {
+      if (!part(arm, 'hand')) return fail(`thiếu bàn tay ${label}`);
+    }
+    for (const [label, leg] of [['trái', rig.legL], ['phải', rig.legR]] as const) {
+      if (!part(leg, 'shoe')) return fail(`thiếu giày ${label}`);
+    }
+    // 5) Katana cầm tay có đốc kiếm; cất đi thì lưng có katana
+    // (cùng buildWeaponMeshes nên lưng cũng có tsuba).
+    h.setEquippedId('katana');
+    h.updatePlayerRig(0.016, false, false);
+    if (!part(rig.weapon, 'tsuba')) return fail('katana cầm tay thiếu đốc kiếm tsuba');
+    h.setEquippedId(null);
+    h.updatePlayerRig(0.016, false, false);
+    if (h.backWeaponId() !== 'katana') return fail(`tay không mà lưng không phải katana: ${h.backWeaponId()}`);
+    if (h.backWeaponMeshCount() === 0) return fail('lưng phải là katana mà không có mesh vũ khí');
+    // 6) Màu tóc mới vẫn theo ngoại hình: đổi tóc nâu thì mũ tóc
+    // đổi màu theo, rồi trả về mặc định.
+    h.setAppearance({ ...APPEARANCE_DEFAULTS, hair: 0x6b4423 });
+    const capMat = (cap.material as THREE.MeshLambertMaterial).color.getHex();
+    if (capMat !== 0x6b4423) return fail(`đổi tóc nâu mà mũ tóc vẫn ${capMat.toString(16)}, mong đợi 6b4423`);
+    h.setAppearance({ ...APPEARANCE_DEFAULTS });
+    return atOk('đầu r 0.24 + mũ tóc r 0.26 che kín đỉnh, gáy bo tròn, 2 mắt, cổ, 2 quai + nắp + túi ba lô, tay da, giày, katana có tsuba (tay + lưng), tóc đổi màu theo ngoại hình');
   }
 
   /** charlook — ngoại hình dân thường kiểu Zomboid: chọn màu ở màn
@@ -10285,6 +10348,7 @@ export class Autotest3D {
     calories: () => this.autotestCalories(),
     jamsignal: () => this.autotestJamsignal(),
     moodleplus: () => this.autotestMoodleplus(),
+    playerrig: () => this.autotestPlayerrig(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);

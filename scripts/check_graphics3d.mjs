@@ -158,8 +158,8 @@ check('autotest: graphics kiểm đủ 3 mức (cap + shadow + lưu) + fullscree
   && autoSrc.slice(autoSrc.indexOf('async autotestGraphics')).includes("graphicsQuality")
   && autoSrc.slice(autoSrc.indexOf('async autotestGraphics')).includes('requestFullscreen')
   && autoSrc.slice(autoSrc.indexOf('async autotestGraphics')).includes("set-fullscreen"), '');
-check('wiring: check_autotest3d pin 100 test (graphics là test thứ 75)',
-  checkAutotest.includes('length === 100') && checkAutotest.includes("'graphics'"), '');
+check('wiring: check_autotest3d pin 101 test (graphics là test thứ 75)',
+  checkAutotest.includes('length === 101') && checkAutotest.includes("'graphics'"), '');
 check('wiring: check_all đăng ký check_graphics3d.mjs', checkAll.includes('check_graphics3d.mjs'), 'not registered');
 check('README: có mục tùy chọn đồ họa / fullscreen', readme.includes('Đồ họa') && readme.includes('check_graphics3d.mjs'), 'README not updated');
 

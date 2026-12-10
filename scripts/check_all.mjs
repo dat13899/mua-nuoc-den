@@ -1740,6 +1740,17 @@ if (calories3d.status !== 0) {
   failed = true;
   console.log(`!! check_calories3d.mjs FAILED (exit ${calories3d.status})`);
 }
+// Nâng cấp rig nhân vật chính (playerrig): tóc bo tròn ôm đầu (bỏ
+// hộp nắp cũ), mắt, cổ, ba lô có quai/nắp/túi, tay da + giày tách
+// màu, katana có đốc kiếm tsuba + lưỡi dày hơn; ngoại hình charlook
+// + animation giữ nguyên.
+// Fail-on-old: FAILS on master d10c4573 (tóc hộp nắp hairTop/hairBack, đầu r 0.26, không mắt/cổ, katana không tsuba).
+console.log('\n=== check_playerrig3d.mjs ===');
+const playerrig3d = spawnSync(process.execPath, ['scripts/check_playerrig3d.mjs'], { stdio: 'inherit' });
+if (playerrig3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_playerrig3d.mjs FAILED (exit ${playerrig3d.status})`);
+}
 // Đèn cửa sổ sáng ban đêm kiểu Zomboid (đồ họa đợt 15): mỗi cửa sáng
 // = ô sáng vàng ấm + quầng mờ tràn tường (12 đỉnh/cửa, gộp chung lit
 // mesh duy nhất — 0 draw call mới), tỉ lệ 0.35 deterministic theo seed

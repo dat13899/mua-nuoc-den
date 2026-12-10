@@ -96,8 +96,8 @@ check('autotest: trmeta phân nhánh màn ngắn (isShort) — 3 dòng đầu hi
   && tm.includes("tr.bottom > vh + 1"), '');
 check('autotest: trmeta nhánh desktop assert đủ 5 dòng (không hồi quy)',
   tm.includes("for (let i = 0; i < 5; i++)") && tm.includes("disp(ls[i]) === 'none'"), '');
-check('wiring: check_autotest3d pin 100 test (trmeta là test thứ 87)',
-  checkAutotest.includes('length === 100') && checkAutotest.includes("'trmeta'"), '');
+check('wiring: check_autotest3d pin 101 test (trmeta là test thứ 87)',
+  checkAutotest.includes('length === 101') && checkAutotest.includes("'trmeta'"), '');
 check('wiring: check_all đăng ký check_trmeta3d.mjs',
   checkAll.includes('check_trmeta3d.mjs'), 'not registered');
 check('wiring: check_hudlayout23d đã cập nhật theo hành vi mới (pin rule gọn 3 dòng, không pin rule ẩn cũ)',

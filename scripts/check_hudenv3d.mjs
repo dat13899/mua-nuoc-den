@@ -144,8 +144,8 @@ check('autotest: hudenv kiểm đủ 4 chip đặt tay + ngày cắt giữ 60s c
   && autoSrc.slice(autoSrc.indexOf('async autotestHudenv')).includes("'💧 Nước CẮT'")
   && autoSrc.slice(autoSrc.indexOf('async autotestHudenv')).includes('debugSetDay(blackoutDay)')
   && autoSrc.slice(autoSrc.indexOf('async autotestHudenv')).includes('autotestSleep(60000)'), '');
-check('wiring: check_autotest3d pin 100 test (hudenv là test thứ 84)',
-  checkAutotest.includes('length === 100') && checkAutotest.includes("'hudenv'"), '');
+check('wiring: check_autotest3d pin 101 test (hudenv là test thứ 84)',
+  checkAutotest.includes('length === 101') && checkAutotest.includes("'hudenv'"), '');
 check('wiring: check_all đăng ký check_hudenv3d.mjs',
   checkAll.includes('check_hudenv3d.mjs'), 'not registered');
 check('README: có mục chip môi trường màn hẹp',

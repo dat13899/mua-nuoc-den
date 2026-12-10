@@ -157,8 +157,8 @@ check('autotest: onboard kiểm hint xe hiện 1 lần + quay lại không hiệ
   && autoSrc.slice(autoSrc.indexOf('async autotestOnboard')).includes("quest-tab-toasts")
   && autoSrc.slice(autoSrc.indexOf('async autotestOnboard')).includes("hintCount('craft') !== 1")
   && autoSrc.slice(autoSrc.indexOf('async autotestOnboard')).includes('checkOnboardHints(true)'), '');
-check('wiring: check_autotest3d pin 100 test (onboard là test thứ 72)',
-  checkAutotest.includes('length === 100') && autoSrc.includes("'onboard'"), '');
+check('wiring: check_autotest3d pin 101 test (onboard là test thứ 72)',
+  checkAutotest.includes('length === 101') && autoSrc.includes("'onboard'"), '');
 check('wiring: check_all đăng ký check_onboard3d.mjs', checkAll.includes('check_onboard3d.mjs'), 'not registered');
 check('README: có mục onboarding theo ngữ cảnh', readme.toLowerCase().includes('onboarding') && readme.includes('check_onboard3d.mjs'), 'README not updated');
 
