@@ -156,7 +156,7 @@ check('rig player: vũ khí 3D theo equippedId', main.includes('function refresh
 check('zombie 3 mesh: đầu + thân + tay', main.includes('zombieHeadMesh') && main.includes('zombieBodyMesh') && main.includes('zombieArmsMesh'), 'missing zombie part mesh');
 check('zombie 3 mesh: 3 draw call (3 InstancedMesh)', main.includes('zombieHeadMesh = new THREE.InstancedMesh') && main.includes('zombieBodyMesh = new THREE.InstancedMesh') && main.includes('zombieArmsMesh = new THREE.InstancedMesh'), 'not 3 InstancedMesh');
 check('zombie cũ: không còn zombieMesh 1 capsule', !main.includes('zombieMesh'), 'zombieMesh still present');
-check('zombie 3 mesh: tối đa 256 mỗi mesh', main.includes('MAX_ZOMBIES,') && (main.match(/MAX_ZOMBIES,\n\);/g) ?? []).length >= 3, 'MAX_ZOMBIES count wrong');
+check('zombie 3 mesh: thân/tay 256 slot, đầu 512 slot (đợt 21 herostand: 256 đầu + 256 blob shadow instance phụ, +0 draw call)', main.includes('MAX_ZOMBIES * 2,') && (main.match(/MAX_ZOMBIES,\n\);/g) ?? []).length >= 2, 'MAX_ZOMBIES count wrong');
 check('lén lút: toggleSneak + phím Ctrl', main.includes('function toggleSneak') && main.includes('isSneakKey(e)') && main.includes("kb().sneak"), 'toggleSneak/Ctrl missing');
 check('lén lút: Shift chạy tự đứng dậy', main.includes('sprinting && sneaking'), 'sprint stand-up missing');
 check('lén lút: lên xe tự đứng dậy', main.includes('if (sneaking) { sneaking = false; syncHud(); }'), 'vehicle stand-up missing');

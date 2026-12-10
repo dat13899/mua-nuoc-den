@@ -2486,6 +2486,34 @@ let lastTrafficPhase: TrafficPhase = 'green';
 // chạy mỗi frame khi đổi đồ — xem animate). Đồ mặc (leather_vest...)
 // KHÔNG có slot mặc trong dữ liệu (chỉ thụ động trong túi, xem
 // biteDamageWithVest) nên không vẽ thêm gì lên model.
+/** Đợt 21 herostand — texture 1 lần cho đĩa dưới chân người chơi:
+ *  blob tối ở giữa (mờ dần, tan hết ở r 0,48m) + vòng vàng ở rìa
+ *  (0,55–0,78m, khớp vòng chọn RingGeometry cũ). Canvas 256×256, UV
+ *  của CircleGeometry map hình vuông bao quanh đĩa. */
+function makePlayerGroundMarkerTexture(): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  const S = 256;
+  const cv = document.createElement('canvas');
+  cv.width = S; cv.height = S;
+  const ctx = cv.getContext('2d');
+  if (!ctx) return null;
+  // Blob: đen mờ ở tâm, tan hết ở r = 0,48m (0,62 × bán kính đĩa 0,78m).
+  const blob = ctx.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
+  blob.addColorStop(0, 'rgba(0,0,0,0.55)');
+  blob.addColorStop(0.45, 'rgba(0,0,0,0.30)');
+  blob.addColorStop(0.62, 'rgba(0,0,0,0)');
+  ctx.fillStyle = blob;
+  ctx.fillRect(0, 0, S, S);
+  // Vòng vàng: rìa 0,55–0,78m → 90–128px trên canvas.
+  ctx.strokeStyle = '#f7d37a';
+  ctx.lineWidth = 38;
+  ctx.beginPath();
+  ctx.arc(S / 2, S / 2, 109, 0, Math.PI * 2);
+  ctx.stroke();
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
 const playerGroup = new THREE.Group();
 const playerRig = {
   hips: null as unknown as THREE.Group,
@@ -2626,7 +2654,13 @@ let lastBackWeaponId: string | null | undefined = undefined;
   // sau lưng mà không đổi số liệu món đồ.
   playerBackWeapon.scale.setScalar(1.4);
   hips.add(playerBackWeapon);
-  const ring = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.78, 24), new THREE.MeshBasicMaterial({ color: 0xf7d37a, side: THREE.DoubleSide }));
+  // Đợt 21 herostand — vòng chọn + blob shadow chung 1 mesh (+0 draw
+  // call): đĩa CircleGeometry với texture canvas vẽ 1 lần — blob tối
+  // ở giữa (tách người chơi khỏi mặt đường) + vòng vàng ở rìa (giữ
+  // như RingGeometry 0.55–0.78 cũ). depthWrite false để vùng trong
+  // suốt không chặn đất phía dưới.
+  const groundMarkerTex = makePlayerGroundMarkerTexture();
+  const ring = new THREE.Mesh(new THREE.CircleGeometry(0.78, 24), new THREE.MeshBasicMaterial({ map: groundMarkerTex ?? null, color: groundMarkerTex ? 0xffffff : 0xf7d37a, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
   ring.rotation.x = -Math.PI / 2; ring.position.y = 0.18;
   playerGroup.add(hips, ring);
   Object.assign(playerRig, { hips, torso, head, hair, armL, armR, legL, legR, weapon });
@@ -3039,19 +3073,39 @@ let carNoiseAcc = 0;
 let lastDoorBangAtMs = 0;
 const zombieHeadMesh = new THREE.InstancedMesh(
   new THREE.SphereGeometry(0.3, 8, 8),
-  new THREE.MeshLambertMaterial({ color: 0xffffff }),
-  MAX_ZOMBIES,
+  new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x0c0f0c }),
+  MAX_ZOMBIES * 2,
 );
 const zombieBodyMesh = new THREE.InstancedMesh(
   new THREE.CapsuleGeometry(0.36, 0.82, 5, 8),
-  new THREE.MeshLambertMaterial({ color: 0xffffff }),
+  new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x0c0f0c }),
   MAX_ZOMBIES,
 );
 const zombieArmsMesh = new THREE.InstancedMesh(
   new THREE.BoxGeometry(0.66, 0.18, 0.5),
-  new THREE.MeshLambertMaterial({ color: 0xffffff }),
+  new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x0c0f0c }),
   MAX_ZOMBIES,
 );
+// Đợt 21 herostand — blob shadow dưới chân zombie: instance phụ của
+// head mesh (quả cầu dẹt = đĩa ellipse tối), index i + offset, +0
+// draw call (không thêm mesh). Head mesh = 2× slot (256 đầu + 256
+// bóng), thân/tay giữ 256 slot. Emissive 0x0c0f0c rất mờ chỉ để zombie
+// không chìm hẳn thành đen kịt lúc đêm (ban ngày không đáng kể).
+const ZOMBIE_SHADOW_OFFSET = MAX_ZOMBIES;
+// Đợt 21 herostand — BUG CÓ SẴN (không phải do hướng này): zombie
+// không render trong chơi thật dù matrix/color đúng. Three.js tính
+// boundingSphere của InstancedMesh 1 LẦN rồi cache — lần render đầu
+// ở menu (scenic) mọi instance còn là matrix identity nên sphere
+// thành quả cầu r=0,3m ở gốc tọa độ (0,0,0); vào game camera nhìn
+// người chơi (cách gốc ~50m) thì cả mesh bị frustum-cull khi gốc ra
+// khỏi khung. Đã đo thật: boundingSphere {center:[0,0,0], r:0,3},
+// player (-46,-23), không zombie nào thấy trong mọi ảnh chụp (cả
+// master lẫn nhánh này). Sửa: tắt frustum culling trên 3 mesh zombie
+// (instance động khắp quận nên culling theo 1 sphere không có nghĩa;
+// vẫn 3 draw call như cũ, không thêm call).
+zombieHeadMesh.frustumCulled = false;
+zombieBodyMesh.frustumCulled = false;
+zombieArmsMesh.frustumCulled = false;
 zombieHeadMesh.castShadow = true;
 zombieBodyMesh.castShadow = true;
 zombieArmsMesh.castShadow = true;
@@ -3068,10 +3122,28 @@ const ZSLOT_HIDDEN = 3;
 const zombieSlotState = new Uint8Array(MAX_ZOMBIES);
 
 const Z_COLORS: Record<ZombieKind, THREE.Color> = {
-  walker: new THREE.Color(0x5a7c4e),
+  // Đợt 21 herostand: walker xanh lá ĐẬM hơn (trước 0x5a7c4e nhạt như
+  // cây, đọc như cọc xanh lá ở xa); runner/brute giữ nguyên.
+  walker: new THREE.Color(0x33602a),
   runner: new THREE.Color(0xb84238),
   brute: new THREE.Color(0x4a4258),
 };
+/** Đợt 21 herostand — màu áo zombie: 8 màu trầm khác nhau, tránh xanh
+ *  lá (lẫn cây) + xanh dương của áo người chơi (0x2f68a8). Seed bền
+ *  theo zb.phase (index spawn, không đổi trong đời zombie; debug-spawn
+ *  dùng phase thực nên lấy Math.floor khi tra bảng). */
+const Z_SHIRTS: THREE.Color[] = [
+  new THREE.Color(0x8a3b2e), // đỏ gạch
+  new THREE.Color(0x8a6d1f), // vàng mù tạt
+  new THREE.Color(0x6b5a2e), // kaki olive
+  new THREE.Color(0x5a3b5a), // tím trầm
+  new THREE.Color(0x4a4a4a), // xám than
+  new THREE.Color(0x7a5a3b), // nâu tan
+  new THREE.Color(0x3b5a5a), // xanh teal đậm
+  new THREE.Color(0x742e3e), // đỏ rượu
+];
+/** Màu blob shadow zombie — gần đen để dưới nắng gắt vẫn đọc là bóng. */
+const Z_SHADOW = new THREE.Color(0x111111);
 const Z_FLASH = new THREE.Color(0xffffff);
 const Z_DEAD = new THREE.Color(0x3a2a2a);
 
@@ -14021,6 +14093,19 @@ function hideZombieSlot(i: number): void {
   setZombiePart(zombieHeadMesh, i, 0, -50, 0, 0, 0, 0, 0.01);
   setZombiePart(zombieBodyMesh, i, 0, -50, 0, 0, 0, 0, 0.01);
   setZombiePart(zombieArmsMesh, i, 0, -50, 0, 0, 0, 0, 0.01);
+  // Đợt 21 herostand: giấu luôn blob shadow (instance phụ của head mesh).
+  setZombiePart(zombieHeadMesh, ZOMBIE_SHADOW_OFFSET + i, 0, -50, 0, 0, 0, 0, 0.01);
+}
+/** Đợt 21 herostand — ghi blob shadow của slot zombie i: quả cầu đầu
+ *  dẹt (scale y 0,12) thành đĩa ellipse ~1,0m, tâm cao ~0,05m để không
+ *  z-fight với mặt đường; màu ghi riêng bằng Z_SHADOW. Dùng chung
+ *  dummy với setZombiePart (không cấp phát mỗi frame). */
+function setZombieShadow(i: number, x: number, z: number, s: number): void {
+  dummy.position.set(x, 0.036 * s + 0.012, z);
+  dummy.rotation.set(0, 0, 0);
+  dummy.scale.set(1.7 * s, 0.12 * s, 1.7 * s);
+  dummy.updateMatrix();
+  zombieHeadMesh.setMatrixAt(ZOMBIE_SHADOW_OFFSET + i, dummy.matrix);
 }
 let fpsAcc = 0, fpsFrames = 0, hudAcc = 0, streetAcc = 0;
 
@@ -14710,6 +14795,9 @@ function animate(): void {
           zombieHeadMesh.setColorAt(i, Z_DEAD);
           zombieBodyMesh.setColorAt(i, Z_DEAD);
           zombieArmsMesh.setColorAt(i, Z_DEAD);
+          // Đợt 21 herostand: blob shadow dưới xác nằm (ghi 1 lần như xác).
+          setZombieShadow(i, zb.x, zb.z, zb.scale);
+          zombieHeadMesh.setColorAt(ZOMBIE_SHADOW_OFFSET + i, Z_SHADOW);
           zombieSlotState[i] = ZSLOT_CORPSE;
           zombieMatricesDirty = true;
           zombieColorsDirty = true;
@@ -14759,7 +14847,10 @@ function animate(): void {
         const bob = Math.abs(Math.sin((debugFlags.freezeZombies ? 0 : elapsed * 5) + zb.phase)) * 0.12;
         const stepSwing = Math.sin((debugFlags.freezeZombies ? 0 : elapsed * 5) + zb.phase) * 0.1;
         const fwdX = Math.sin(yaw), fwdZ = Math.cos(yaw);
+        // Đợt 21 herostand: đầu giữ màu kind (da zombie), thân + tay
+        // mặc màu áo riêng theo zb.phase — zombie không còn toàn xanh.
         const col = zb.hitFlash > 0 ? Z_FLASH : Z_COLORS[zb.kind];
+        const shirtCol = zb.hitFlash > 0 ? Z_FLASH : Z_SHIRTS[Math.abs(Math.floor(zb.phase)) % Z_SHIRTS.length];
         // Thân khom về trước (nghiêng 0.22 rad) + nhún theo bước.
         setZombiePart(zombieBodyMesh, i, zb.x, (0.78 * zb.scale) + bob, zb.z, 0.22, yaw, 0, zb.scale);
         // Đầu hơi chúi về trước theo thân.
@@ -14767,8 +14858,11 @@ function animate(): void {
         // 2 tay giơ thẳng về phía trước, lắc nhẹ theo bước.
         setZombiePart(zombieArmsMesh, i, zb.x + fwdX * 0.48 * zb.scale, (1.02 * zb.scale) + bob * 0.5 + stepSwing * 0.3, zb.z + fwdZ * 0.48 * zb.scale, 0, yaw, 0, zb.scale);
         zombieHeadMesh.setColorAt(i, col);
-        zombieBodyMesh.setColorAt(i, col);
-        zombieArmsMesh.setColorAt(i, col);
+        zombieBodyMesh.setColorAt(i, shirtCol);
+        zombieArmsMesh.setColorAt(i, shirtCol);
+        // Blob shadow dưới chân, cập nhật mỗi frame theo zombie.
+        setZombieShadow(i, zb.x, zb.z, zb.scale);
+        zombieHeadMesh.setColorAt(ZOMBIE_SHADOW_OFFSET + i, Z_SHADOW);
         zombieSlotState[i] = ZSLOT_VISIBLE;
         zombieMatricesDirty = true;
         zombieColorsDirty = true;

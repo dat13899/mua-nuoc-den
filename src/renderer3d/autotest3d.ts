@@ -206,6 +206,7 @@ export const AUTOTEST_NAMES = [
   'toastfix',
   'warmhanoi',
   'shopsigns',
+  'herostand',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -9941,9 +9942,11 @@ export class Autotest3D {
     this.h.updatePlayerRig(0.05, false, false);
     if (this.h.state.equippedId !== 'katana') return atFail(`đang cầm ${this.h.state.equippedId ?? 'tay không'} thay vì katana khởi đầu`);
     if (this.h.playerRig.weapon.children.length === 0) return atFail('katana khởi đầu mà tay phải không có mesh vũ khí');
-    // 4) Zombie 3 phần trong scene, đúng 256 slot mỗi mesh.
+    // 4) Zombie 3 phần trong scene, đúng slot mỗi mesh.
+    // Đợt 21 herostand: head mesh 512 slot (256 đầu + 256 blob shadow),
+    // thân/tay vẫn 256 slot mỗi mesh.
     if (!this.h.scene.children.includes(this.h.zombieHeadMesh) || !this.h.scene.children.includes(this.h.zombieBodyMesh) || !this.h.scene.children.includes(this.h.zombieArmsMesh)) return atFail('thiếu 1 trong 3 mesh zombie (đầu/thân/tay) trong scene');
-    if (this.h.zombieHeadMesh.count !== 256 || this.h.zombieBodyMesh.count !== 256 || this.h.zombieArmsMesh.count !== 256) return atFail(`số slot zombie: đầu ${this.h.zombieHeadMesh.count} / thân ${this.h.zombieBodyMesh.count} / tay ${this.h.zombieArmsMesh.count}, mong đợi 256 mỗi mesh`);
+    if (this.h.zombieHeadMesh.count !== 512 || this.h.zombieBodyMesh.count !== 256 || this.h.zombieArmsMesh.count !== 256) return atFail(`số slot zombie: đầu ${this.h.zombieHeadMesh.count} / thân ${this.h.zombieBodyMesh.count} / tay ${this.h.zombieArmsMesh.count}, mong đợi đầu 512 (256 đầu + 256 bóng) / thân 256 / tay 256`);
     // 5) Toggle lén lút [Ctrl] + HUD báo trạng thái.
     if (this.h.sneaking) return atFail('mới vào game mà sneaking đã true');
     this.h.toggleSneak();
@@ -11718,6 +11721,90 @@ export class Autotest3D {
     return atOk(`biển ${city.signs.length} (đủ 8 loại), xe máy ${front.motorbikes.length}, sạp ${front.stalls.length}, chậu ${front.pots.length}, thùng ${front.bins.length}, mesh chữ ${textVerts} verts + atlas, drawCalls ${cr.stats.drawCallsEst}`);
   }
 
+  /** Đợt 21 herostand — "Nhân vật nổi": blob shadow dưới chân người
+   *  chơi (vòng chọn cũ thành đĩa blob + vòng vàng, +0 draw call) +
+   *  blob shadow dưới chân zombie (instance phụ của head mesh, +0
+   *  draw call) + walker xanh lá đậm + áo zombie đa dạng màu (đầu giữ
+   *  màu kind, thân/tay mặc màu áo theo phase). Đọc matrix/color thật
+   *  của instance đã render, không chỉ pin text. */
+  async autotestHerostand(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const fail = (msg: string): AutotestOutcome => { h.closeAllModals(); return atFail(msg); };
+    // 1) Head mesh 512 slot (256 đầu + 256 bóng), thân/tay 256 slot.
+    if (h.zombieHeadMesh.count !== 512) return fail(`zombieHeadMesh.count = ${h.zombieHeadMesh.count}, mong đợi 512 (256 đầu + 256 blob shadow)`);
+    if (h.zombieBodyMesh.count !== 256 || h.zombieArmsMesh.count !== 256) return fail(`thân/tay zombie phải 256 slot mỗi mesh, đang ${h.zombieBodyMesh.count}/${h.zombieArmsMesh.count}`);
+    // 2) Đĩa dưới chân người chơi: CircleGeometry + texture blob/vòng.
+    const ringMesh = h.playerGroup.children.find((c) => (c as THREE.Mesh).geometry?.type === 'CircleGeometry') as THREE.Mesh | undefined;
+    if (!ringMesh) return fail('không tìm thấy đĩa dưới chân người chơi (CircleGeometry) trong playerGroup');
+    const ringMat = ringMesh.material as THREE.MeshBasicMaterial;
+    if (!ringMat.map) return fail('đĩa dưới chân người chơi thiếu texture blob + vòng (material.map null)');
+    if (!ringMat.transparent) return fail('đĩa dưới chân người chơi phải transparent (vùng trong suốt không chặn đất)');
+    // 3) Spawn 8 walker phase 0..7 quanh người chơi, đọc màu/matrix thật.
+    // Fresh start bật sẵn god + đóng băng zombie nên zombie đứng yên.
+    await this.autotestFreshStart();
+    h.debug.debugClearZombies();
+    await this.autotestFrames(2);
+    const px = this.sim.player.x, pz = this.sim.player.z;
+    const spawned: SimZombie[] = [];
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * Math.PI * 2;
+      const zb: SimZombie = { x: px + Math.cos(a) * 8, z: pz + Math.sin(a) * 8, vx: 0, vz: 0, hp: 70, maxHp: 70, speed: 3.0, kind: 'walker', scale: 1.0, alive: true, hitFlash: 0, atkCd: 0, phase: k };
+      this.sim.zombies.push(zb);
+      this.sim.zombieIndex.insert(this.sim.zombies.length - 1, zb.x, zb.z);
+      spawned.push(zb);
+    }
+    try {
+      await this.autotestFrames(3);
+      const headCol = h.zombieHeadMesh.instanceColor;
+      const bodyCol = h.zombieBodyMesh.instanceColor;
+      if (!headCol || !bodyCol) return fail('zombie mesh chưa có instanceColor (chưa render zombie nào)');
+      const colAt = (attr: THREE.InstancedBufferAttribute, i: number): [number, number, number] => [attr.getX(i), attr.getY(i), attr.getZ(i)];
+      const key = (c: [number, number, number]): string => c.map((v) => v.toFixed(3)).join(',');
+      const bodyKeys = new Set<string>();
+      const headKeys = new Set<string>();
+      let shadowChecked = 0;
+      // instanceColor lưu theo không gian màu làm việc (linear) nên so
+      // với THREE.Color đã convert, không so với 0x33/255 sRGB thô
+      // (0x33602a sRGB đọc lại thành ~0,03/0,12/0,02 linear).
+      const expectHead = new THREE.Color(0x33602a);
+      const expectShadow = new THREE.Color(0x111111);
+      for (const zb of spawned) {
+        const i = this.sim.zombies.indexOf(zb);
+        if (i < 0) return fail('zombie test bị tickPop gỡ khỏi mảng giữa chừng');
+        const hc = colAt(headCol, i);
+        const bc = colAt(bodyCol, i);
+        headKeys.add(key(hc));
+        bodyKeys.add(key(bc));
+        // Đầu walker phải là xanh lá đậm 0x33602a.
+        if (Math.abs(hc[0] - expectHead.r) > 0.02 || Math.abs(hc[1] - expectHead.g) > 0.02 || Math.abs(hc[2] - expectHead.b) > 0.02) {
+          return fail(`đầu walker màu ${hc.map((v) => v.toFixed(2)).join(',')}, mong đợi xanh lá đậm 0x33602a (linear ${expectHead.r.toFixed(2)},${expectHead.g.toFixed(2)},${expectHead.b.toFixed(2)})`);
+        }
+        // Blob shadow: matrix đĩa dẹt ở y ~0,048, scale x ~1,7 / y ~0,12;
+        // màu ~0x111111 (gần đen).
+        const m = h.zombieHeadMesh.instanceMatrix.array;
+        const si = 256 + i;
+        const sy = m[si * 16 + 13], sx = m[si * 16 + 0], syy = m[si * 16 + 5];
+        if (Math.abs(sy - 0.048) > 0.015) return fail(`blob shadow zombie y = ${sy.toFixed(3)}, mong đợi ~0,048`);
+        if (Math.abs(sx - 1.7) > 0.1 || Math.abs(syy - 0.12) > 0.03) return fail(`blob shadow zombie scale x/y = ${sx.toFixed(2)}/${syy.toFixed(2)}, mong đợi 1,7/0,12`);
+        const sc = colAt(headCol, si);
+        if (Math.abs(sc[0] - expectShadow.r) > 0.02 || Math.abs(sc[1] - expectShadow.g) > 0.02 || Math.abs(sc[2] - expectShadow.b) > 0.02) return fail(`blob shadow zombie màu ${sc.map((v) => v.toFixed(2)).join(',')}, mong đợi gần đen 0x111111`);
+        shadowChecked++;
+      }
+      if (headKeys.size !== 1) return fail(`đầu 8 walker phải cùng 1 màu kind, đang ${headKeys.size} màu`);
+      if (bodyKeys.size < 6) return fail(`áo 8 walker phải đa dạng (≥6 màu), đang ${bodyKeys.size} màu`);
+      // Showcase kiểm mắt: giữ khung 60s như charpanel (zombie đứng
+      // quanh người chơi, god + đóng băng nên không cắn được).
+      await this.autotestSleep(60000);
+      return atOk(`head mesh 512 slot (256 đầu + 256 bóng); đĩa blob+vòng dưới chân người chơi; 8 walker: đầu cùng xanh lá đậm 0x33602a, áo ${bodyKeys.size} màu, blob shadow ${shadowChecked}/8 đúng vị trí + màu tối`);
+    } finally {
+      for (const zb of spawned) {
+        const i = this.sim.zombies.indexOf(zb);
+        if (i >= 0) this.sim.zombies.splice(i, 1);
+      }
+      h.closeAllModals();
+    }
+  }
+
   /** feat-carparts (đợt 5): menu xe hiện 3 bộ phận mới (bình/phanh/
    *  đèn) + nút Tháo/Lắp; lắp lốp vào xe mất lốp (sổ trống → 75%
    *  mặc định) rồi tháo ra lấy lại lốp; xe mất lốp báo chết hẳn
@@ -11957,6 +12044,7 @@ export class Autotest3D {
     toastfix: () => this.autotestToastfix(),
     warmhanoi: () => this.autotestWarmhanoi(),
     shopsigns: () => this.autotestShopsigns(),
+    herostand: () => this.autotestHerostand(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);

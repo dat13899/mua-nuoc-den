@@ -75,6 +75,7 @@ const CHECKS = [
   'check_charpanel3d.mjs',
   'check_toastfix3d.mjs',
   'check_warmhanoi3d.mjs',
+  'check_herostand3d.mjs',
   'check_lights3d.mjs',
   'check_lights_assert.mjs',
   'check_debug_mode.mjs',
