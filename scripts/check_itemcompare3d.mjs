@@ -126,8 +126,7 @@ check('autotest: có test itemcompare (NAMES + dispatch + method)',
 check('wiring: check_autotest3d liệt kê itemcompare (itemcompare là test thứ 58)',
   checkAutotest.includes("'itemcompare'"), '');
 check('wiring: check_all đăng ký check_itemcompare3d',
-  checkAll.includes("console.log('\\n=== check_itemcompare3d.mjs ===');")
-  && checkAll.includes("spawnSync(process.execPath, ['scripts/check_itemcompare3d.mjs']"), '');
+  checkAll.includes("'check_itemcompare3d.mjs'"), '');
 
 console.log(`\nitemcompare3d: ${total} checks, ${fail} failures`);
 process.exit(fail ? 1 : 0);

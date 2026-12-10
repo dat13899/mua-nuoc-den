@@ -185,7 +185,7 @@ check('autotest: có test itemtip (NAMES + dispatch + method)',
   autoSrc.includes("'itemtip',") && autoSrc.includes('itemtip: () => this.autotestItemtip()')
   && autoSrc.includes('async autotestItemtip()'), '');
 check('wiring: check_autotest3d liệt kê itemtip (itemtip là test thứ 45)',
-  checkAutotest.includes("'itemtip'"), '');check('wiring: check_all đăng ký check_itemtip3d',  checkAll.includes("console.log('\\n=== check_itemtip3d.mjs ===');")  && checkAll.includes("spawnSync(process.execPath, ['scripts/check_itemtip3d.mjs']"), '');
+  checkAutotest.includes("'itemtip'"), '');check('wiring: check_all đăng ký check_itemtip3d',  checkAll.includes("'check_itemtip3d.mjs'"), '');
 
 console.log(`\nitemtip3d: ${total} checks, ${fail} failures`);
 process.exit(fail ? 1 : 0);

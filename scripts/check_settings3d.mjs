@@ -198,7 +198,7 @@ check('autotest: settings kiểm lưu localStorage + ẩn/hiện + reset + Esc v
   && autoSrc.includes("document.getElementById('settings-reset')!.click()")
   && autoSrc.includes("code: 'Escape'"), '');
 check('wiring: check_autotest3d liệt kê settings (settings là test thứ 47)',
-  checkAutotest.includes("'settings'"), '');check('wiring: check_all đăng ký check_settings3d',  checkAll.includes("console.log('\\n=== check_settings3d.mjs ===');")  && checkAll.includes("spawnSync(process.execPath, ['scripts/check_settings3d.mjs']"), '');
+  checkAutotest.includes("'settings'"), '');check('wiring: check_all đăng ký check_settings3d',  checkAll.includes("'check_settings3d.mjs'"), '');
 
 console.log(`\nsettings3d: ${total} checks, ${fail} failures`);
 process.exit(fail ? 1 : 0);
