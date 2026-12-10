@@ -171,9 +171,9 @@ check('autotest: ambience kiểm mưa 0,12 / gió 0,03, zombie rên, tắt nhạ
   && atSlice.includes('groan') && atSlice.includes('settings-reset'), '');
 check('autotest: host interface có ambience()',
   autoSrc.includes('ambience(): AmbienceState;'), '');
-check('wiring: check_autotest3d pin 99 test (ambience là test thứ 68)',
-  m.AUTOTEST_NAMES.length === 99 && m.AUTOTEST_NAMES[67] === 'ambience'
-  && checkAutotest.includes('length === 99'), '');
+check('wiring: check_autotest3d pin 100 test (ambience là test thứ 68)',
+  m.AUTOTEST_NAMES.length === 100 && m.AUTOTEST_NAMES[67] === 'ambience'
+  && checkAutotest.includes('length === 100'), '');
 check('wiring: check_all đăng ký check_ambience3d.mjs', checkAll.includes('check_ambience3d.mjs'), 'not registered');
 check('README: có mục nhạc nền + ambient', readme.includes('Nhạc nền') && readme.includes('check_ambience3d.mjs'), 'README not updated');
 

@@ -196,6 +196,38 @@ export function moodLevelNameVi(kind: MoodKind, level: MoodLevel): string {
   }
 }
 
+/** Đợt 17 — icon theo mức cảm xúc (mỗi stat 1 bộ riêng, mức độ đọc
+ *  được ngay trên ô, không cần hover tooltip):
+ *  Buồn bã 😞/😟/😢/😭, Chán 🥱/😑/😪/😴, Căng thẳng 😬/😓/😰/🤯. */
+export function moodIconForLevel(kind: MoodKind, level: MoodLevel): string {
+  switch (kind) {
+    case 'unhappy':
+      switch (level) {
+        case 'mild': return '😞';
+        case 'moderate': return '😟';
+        case 'severe': return '😢';
+        case 'extreme': return '😭';
+        default: return '😞';
+      }
+    case 'bored':
+      switch (level) {
+        case 'mild': return '🥱';
+        case 'moderate': return '😑';
+        case 'severe': return '😪';
+        case 'extreme': return '😴';
+        default: return '🥱';
+      }
+    case 'stressed':
+      switch (level) {
+        case 'mild': return '😬';
+        case 'moderate': return '😓';
+        case 'severe': return '😰';
+        case 'extreme': return '🤯';
+        default: return '😬';
+      }
+  }
+}
+
 /** Mức moodle: nhẹ/vừa vàng, nặng/cực độ đỏ (như panic). */
 export function moodSev(v: number): MoodleSev | null {
   const level = moodLevelOf(v);

@@ -110,8 +110,8 @@ check('autotest: test kiểm dùng chung sort với pane phải [I]',
 check('check_all: đăng ký check_lootsort3d sau check_dragdrop3d',
   checkAll.includes('check_lootsort3d.mjs')
   && checkAll.indexOf('check_lootsort3d.mjs') > checkAll.indexOf('check_dragdrop3d.mjs'), '');
-check('wiring: check_autotest3d pin 99 test (lootsort là test thứ 70)',
-  checkAutotest.includes('length === 99') && checkAutotest.includes("'lootsort'"), '');
+check('wiring: check_autotest3d pin 100 test (lootsort là test thứ 70)',
+  checkAutotest.includes('length === 100') && checkAutotest.includes("'lootsort'"), '');
 
 console.log(`\nlootsort3d: ${total - fail}/${total} checks passed, ${fail} failed`);
 if (fail > 0) process.exit(1);

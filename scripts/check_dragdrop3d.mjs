@@ -148,8 +148,8 @@ check('autotest: test kiểm kéo 2 chiều + cùng pane không làm gì + tủ 
   && autoSrc.includes('kéo vào tủ đầy mà không báo toast đầy')
   && autoSrc.includes("thiếu mục Cầm lên")
   && autoSrc.includes('Cầm lên rồi chạm pane tủ mà túi còn'), '');
-check('wiring: check_autotest3d pin 99 test (dragdrop là test thứ 69)',
-  checkAutotest.includes('length === 99') && checkAutotest.includes("'dragdrop'"), '');
+check('wiring: check_autotest3d pin 100 test (dragdrop là test thứ 69)',
+  checkAutotest.includes('length === 100') && checkAutotest.includes("'dragdrop'"), '');
 
 // --- 5. Đăng ký check_all + pin cũ -------------------------------------------
 check('check_all: đăng ký check_dragdrop3d sau check_ctxmenu3d',

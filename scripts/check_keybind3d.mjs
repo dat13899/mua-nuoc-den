@@ -205,8 +205,8 @@ check('autotest: keybind kiểm gán U + phím cũ hết tác dụng + hoán đ�
   autoSrc.includes('gán U cho Túi') && autoSrc.includes('hoán đổi sai')
   && autoSrc.includes('Esc hủy gán') && autoSrc.includes('khôi phục mặc định mà keymap lệch')
   && autoSrc.includes('đọc lại localStorage'), '');
-check('wiring: check_autotest3d pin 99 test (keybind là test thứ 59)',
-  checkAutotest.includes('length === 99') && checkAutotest.includes("'keybind'"), '');
+check('wiring: check_autotest3d pin 100 test (keybind là test thứ 59)',
+  checkAutotest.includes('length === 100') && checkAutotest.includes("'keybind'"), '');
 
 // --- 6. Đăng ký check_all ---------------------------------------------------
 check('check_all: đăng ký check_keybind3d sau check_cardash3d',
