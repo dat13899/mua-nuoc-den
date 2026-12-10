@@ -186,8 +186,8 @@ assert(interiorSeedForFloor(5, 2) === 6 + 2 * UPPER_FLOOR_SEED_STRIDE, `seed flo
   const checkAll = readFileSync('scripts/check_all.mjs', 'utf8');
   assert(interiorSrc.includes('getInterior(map: GameMap, bIdx: number, floor = 0)'),
     'interior3d: getInterior phải nhận floor (nội thất tầng riêng)');
-  assert(interiorSrc.includes('setActiveBuilding(map: GameMap, bIdx: number | null, floor = 0)'),
-    'interior3d: setActiveBuilding phải nhận floor');
+  assert(interiorSrc.includes('setActiveBuilding(map: GameMap, bIdx: number | null, floor = 0, zone?: string)'),
+    'interior3d: setActiveBuilding phải nhận floor (+ zone đợt 23 cho key đồ đã lấy)');
   assert(interiorSrc.includes('setCityWindows(windows: readonly CityWindow[])'),
     'interior3d: thiếu setCityWindows (cửa sổ plan cho ván chắn)');
   assert(interiorSrc.includes("'interior-props'") && interiorSrc.includes('buildColoredPartsMesh'),

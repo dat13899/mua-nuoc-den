@@ -21,7 +21,9 @@ import {
   WINDOW_PLANK_THICK,
   planInteriorProps,
   planWindowPlanks,
+  type InteriorProp,
 } from './interiorprops3d';
+import { interiorPropKey } from './interiorloot3d';
 import type { CityWindow } from './cityMesh';
 import {
   FLOOR_HEIGHT_3D,
@@ -38,6 +40,9 @@ export interface ActiveInterior3D {
   interior: Interior;
   group: THREE.Group;
   furnMeshes: Map<number, THREE.Mesh>;
+  /** Plan đồ nhỏ của nhà+tầng đang hiện (đợt 23 — host [E] đồ nhỏ
+   *  đọc từ đây, không tính lại plan mỗi frame). */
+  props: InteriorProp[];
 }
 
 /** 1 part gộp vào mesh màu chung: hộp (w×h×d) hoặc trụ (r, h).
@@ -94,6 +99,40 @@ export function buildColoredPartsMesh(parts: ColoredPart[]): THREE.Mesh | null {
   const mesh = new THREE.Mesh(merged, new THREE.MeshLambertMaterial({ vertexColors: true }));
   mesh.castShadow = true;
   mesh.receiveShadow = true;
+  return mesh;
+}
+
+/** Đợt 23 — dựng mesh đồ nhỏ của 1 nhà từ plan, TRỪ món đã lấy
+ *  (key theo chỉ số trong plan — plan deterministic nên chỉ số ổn
+ *  định qua các lần load). Trả null khi không còn đồ nào (nhà đã
+ *  lấy hết hoặc plan rỗng). Dùng chung cho lần vào nhà đầu
+ *  (setActiveBuilding) và rebuild sau mỗi lần lấy (rebuildPropsMesh)
+ *  — cùng 1 đường build, không 2 bản mesh lệch nhau. Mesh trả về đã
+ *  đặt tên 'interior-props'. */
+export function buildInteriorPropsMesh(
+  props: readonly InteriorProp[],
+  looted: ReadonlySet<string>,
+  keyFor: (propIdx: number) => string,
+): THREE.Mesh | null {
+  const propParts: ColoredPart[] = [];
+  for (let i = 0; i < props.length; i++) {
+    if (looted.has(keyFor(i))) continue;
+    const prop = props[i];
+    const surfaceY = 0.22 + (INTERIOR_PROP_SURFACE_Y[prop.onKind] ?? 0.9);
+    for (const part of prop.parts) {
+      propParts.push({
+        x: part.x,
+        y: surfaceY + part.dy,
+        z: part.z,
+        rotY: -part.rot,
+        tilt: 0,
+        w: part.w, h: part.h, d: part.d, r: part.r,
+        color: part.color,
+      });
+    }
+  }
+  const mesh = buildColoredPartsMesh(propParts);
+  if (mesh) mesh.name = 'interior-props';
   return mesh;
 }
 
@@ -182,6 +221,17 @@ export class Interior3DManager {
 
   public openDoors = new Set<number>();
   public barricades = new Map<number, number>(); // bIdx -> planks (1..3)
+  /** Đợt 23 — đồ nhỏ đã lấy, key `zone:prop:<bIdx>:<floor>:<idx>`
+   *  (interiorPropKey): plan deterministic theo seed nên cùng nhà +
+   *  cùng tầng thì cùng chỉ số mọi lần load; key tag zone nên 2
+   *  quận không đụng nhau (như lootedContainers). Sống trong
+   *  InteriorManager3D như searchedFurn, lưu/load trong save
+   *  (field optional `lootedProps`, không bump version). */
+  public lootedProps = new Set<string>();
+  /** Zone của nhà đang hiện (để build key đồ đã lấy — main3d
+   *  truyền qua setActiveBuilding; setFloor dùng lại giá trị đã
+   *  lưu vì đổi tầng không đổi quận). */
+  private activeZone = '';
   /** Ván chắn cửa sổ (loop7-build): bIdx -> planks (1..2). 3D không
    *  có vị trí cửa sổ riêng — zombie đập kính vốn đã trừu tượng
    *  theo tường nhà (zombieWallTarget) — nên ván cửa sổ key theo
@@ -222,6 +272,8 @@ export class Interior3DManager {
       this.windowBarricades.clear();
       this.brokenDoors.clear();
       this.searchedFurn.clear();
+      this.lootedProps.clear();
+      this.activeZone = '';
     }
   }
 
@@ -296,8 +348,9 @@ export class Interior3DManager {
   }
 
   /** Enter or exit a building cutaway in 3D. */
-  setActiveBuilding(map: GameMap, bIdx: number | null, floor = 0): void {
+  setActiveBuilding(map: GameMap, bIdx: number | null, floor = 0, zone?: string): void {
     const f = Math.max(0, Math.floor(floor));
+    if (zone !== undefined) this.activeZone = zone;
     if (this.active?.bIdx === bIdx && this.active.floor === f) return;
     this.clearActive();
     if (bIdx === null) {
@@ -399,29 +452,13 @@ export class Interior3DManager {
     });
 
     // 5) Đồ nhỏ trang trí trên mặt đồ kê (đợt 16): sách / bát đĩa /
-    // đèn bàn / chậu cây / cốc — CHỈ visual, không loot, không tương
-    // tác, không va chạm (nằm trên đồ kê đã chặn sẵn). Gộp tất cả
-    // part của nhà đang hiện vào 1 mesh 'interior-props' (+1 draw
-    // call, chỉ nhà đang vào — không động mesh quận).
+    // đèn bàn / chậu cây / cốc — gộp tất cả part của nhà đang hiện
+    // vào 1 mesh 'interior-props' (+1 draw call, chỉ nhà đang vào
+    // — không động mesh quận). Đợt 23: TRỪ món đã lấy (lootedProps)
+    // — cùng đường build với rebuildPropsMesh.
     const props = planInteriorProps(interior.furniture, interiorSeedForFloor(bIdx, f));
-    const propParts: ColoredPart[] = [];
-    for (const prop of props) {
-      const surfaceY = 0.22 + (INTERIOR_PROP_SURFACE_Y[prop.onKind] ?? 0.9);
-      for (const part of prop.parts) {
-        propParts.push({
-          x: part.x,
-          y: surfaceY + part.dy,
-          z: part.z,
-          rotY: -part.rot,
-          tilt: 0,
-          w: part.w, h: part.h, d: part.d, r: part.r,
-          color: part.color,
-        });
-      }
-    }
-    const propsMesh = buildColoredPartsMesh(propParts);
+    const propsMesh = buildInteriorPropsMesh(props, this.lootedProps, (idx) => interiorPropKey(this.activeZone, bIdx, f, idx));
     if (propsMesh) {
-      propsMesh.name = 'interior-props';
       group.add(propsMesh);
     }
 
@@ -435,7 +472,33 @@ export class Interior3DManager {
     // cutaway sập toàn bộ mesh nhà (setCutawayBuilding theo nhà,
     // không theo tầng).
     group.position.y = floorY(f);
-    this.active = { bIdx, floor: f, interior, group, furnMeshes };
+    this.active = { bIdx, floor: f, interior, group, furnMeshes, props };
+  }
+
+  /** Đợt 23 — dựng lại mesh đồ nhỏ của nhà đang hiện (sau 1 lần
+   *  lấy): chỉ gỡ + dựng lại mesh 'interior-props' của nhà này,
+   *  không rebuild cả quận, không động tủ/tường/cửa. Mesh cũ được
+   *  dispose geometry (không rò GPU qua mỗi lần lấy). Không có nhà
+   *  đang hiện thì không làm gì. */
+  rebuildPropsMesh(): void {
+    const act = this.active;
+    if (!act) return;
+    for (const child of [...act.group.children]) {
+      if ((child as THREE.Mesh).name === 'interior-props') {
+        act.group.remove(child);
+        const m = child as THREE.Mesh;
+        if (m.geometry) m.geometry.dispose();
+      }
+    }
+    const mesh = buildInteriorPropsMesh(act.props, this.lootedProps, (idx) => interiorPropKey(this.activeZone, act.bIdx, act.floor, idx));
+    if (mesh) act.group.add(mesh);
+  }
+
+  /** Đợt 23 — đánh dấu 1 đồ nhỏ đã lấy + rebuild mesh nhà đó ngay
+   *  (đồ biến khỏi kệ trong cùng frame [E]). */
+  markPropLooted(key: string): void {
+    this.lootedProps.add(key);
+    this.rebuildPropsMesh();
   }
 
   /** PILLAR A4 — nâng/hạ nội thất đang hiện theo tầng (gọi khi
@@ -678,6 +741,40 @@ export function registerSearchedFurnSave(): void {
     restore: (data, ctx) => {
       const h = ctx.searchedFurn!;
       if (Array.isArray(data.searchedFurn)) for (const k of data.searchedFurn) h.add(String(k));
+    },
+  });
+}
+
+// --- Save fragment: đồ nhỏ đã lấy (đợt 23) ---------------------------------
+// Field `lootedProps` sống ở đây, đăng ký ở boot trong main3d.ts
+// (registerLootedPropsSave) — thay cho payload inline. Tập key đồ
+// đã lấy (zone-qualified, xem interiorPropKey) sống trong
+// InteriorManager3D, cùng họ với `searchedFurn` ở trên. Lấy 1 lần
+// là mất vĩnh viễn (không refill như tủ) nên chỉ cần tập key, không
+// cần ngày lục hay roll cache.
+export interface LootedPropsSaveHost {
+  all(): string[];
+  add(key: string): void;
+}
+/** Validate a save's `lootedProps` field (array of key strings).
+ *  Junk entries are dropped; an old save (no field) loads empty —
+ *  its props are all still there. */
+export function parseLootedProps(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const out: string[] = [];
+  for (const k of value) {
+    if (typeof k !== 'string' || !k) continue;
+    out.push(k);
+  }
+  return out;
+}
+export function registerLootedPropsSave(): void {
+  registerSaveFragment({
+    id: 'lootedProps', keys: ['lootedProps'], phase: 'main',
+    save: (ctx: SaveCtx) => ({ lootedProps: ctx.lootedProps!.all() }),
+    restore: (data, ctx) => {
+      const h = ctx.lootedProps!;
+      for (const k of parseLootedProps(data.lootedProps)) h.add(k);
     },
   });
 }

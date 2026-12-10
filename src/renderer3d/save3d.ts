@@ -12,7 +12,7 @@
 // Field names + save version v5 are UNCHANGED — a v5 save written
 // before S8 loads identically (same keys, same merge functions).
 import type { BarricadeSaveHost, WallSaveHost } from './build3d';
-import type { SearchedFurnSaveHost } from './interior3d';
+import type { SearchedFurnSaveHost, LootedPropsSaveHost } from './interior3d';
 import type { LootSaveHost } from './loot3d';
 import type { GeneratorSaveHost } from './generator3d';
 import type { WorldFlagsSaveHost } from './world3d';
@@ -80,6 +80,7 @@ export interface SaveCtx {
   core?: CoreSaveHost;
   barricades?: BarricadeSaveHost;
   searchedFurn?: SearchedFurnSaveHost;
+  lootedProps?: LootedPropsSaveHost;
   loot?: LootSaveHost;
   walls?: WallSaveHost;
   generators?: GeneratorSaveHost;

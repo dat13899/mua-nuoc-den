@@ -14,7 +14,7 @@ import { MAP_FINGERPRINT, checkMapFp } from '../mapFingerprint';
 import { insideAnyWater } from '../zombies';
 import { ZONES, findZonePortals, type ZoneId } from '../zones';
 import { buildCity3D, updatePuddleWetness, type City3DBuildResult } from './cityMesh';
-import { FURN_LABEL_VI, Interior3DManager, buildingDisplayName, registerSearchedFurnSave, type SearchedFurnSaveHost } from './interior3d';
+import { FURN_LABEL_VI, Interior3DManager, buildingDisplayName, registerLootedPropsSave, registerSearchedFurnSave, type LootedPropsSaveHost, type SearchedFurnSaveHost } from './interior3d';
 import {
   buildingFloorCount3D, clampFloor,
   containerKeyForFloor, floorOfContainerKey, floorY,
@@ -24,6 +24,7 @@ import {
 import { canChangeFloor, nearStairwell } from '../floors';
 import { containerLootStatus, openContainerLoot, registerContainerInteracts, registerLootSave, stampContainerLooted, type ContainerInteractHost, type LootSaveHost } from './loot3d';
 import { registerTrunkInteracts, TRUNKLOOT_REACH_M, trunkKeyForCar, trunkRngForKey, type TrunkInteractHost } from './trunkloot3d';
+import { INTERIOR_PROP_LOOT_REACH_M, interiorPropKey, isLootablePropKind, propItemId, propRngForKey, registerInteriorPropInteracts, type InteriorPropInteractHost, type NearestInteriorProp } from './interiorloot3d';
 import {
   canDigAt3D, CROPS3D, growthStage3D, isMature3D, registerFarmInteracts,
   registerFarmSave, registerFishingInteracts, resolveFishing3D, tryFish3D, type FarmInteractHost, type FarmSaveHost, type FishingInteractHost, type Plot3D } from './farming3d';
@@ -10152,6 +10153,51 @@ function findNearestParkedCar(): { index: number; x: number; z: number; d: numbe
   return best;
 }
 
+/** Đợt 23: host đồ nhỏ cho entry 'interiorprop' (interiorloot3d.ts)
+ *  — bind 1 lần ở đây, gắn vào InteractCtx qua buildInteractCtx().
+ *  Đồ nhỏ nằm trên mặt đồ kê trong nhà đang đứng (plan đã lưu trên
+ *  ActiveInterior3D — không tính lại plan mỗi frame); chỉ loại có
+ *  item thật trong catalog mới loot được (books/plant/mug — dishes/
+ *  lamp chỉ trang trí, xem interiorloot3d.ts). Lấy thẳng vào túi
+ *  (1 món/đồ, như xẻ thịt/hái lượm): túi đầy thì addItem trả false
+ *  và đồ ở nguyên chỗ (không đánh dấu đã lấy); lấy được thì đánh
+ *  dấu + rebuild mesh nhà đó ngay (đồ biến khỏi kệ trong cùng
+ *  frame [E]). Key đồ tag zone + tầng nên 2 quận / 2 tầng không
+ *  đụng nhau. */
+function findNearestInteriorProp(): NearestInteriorProp | null {
+  const act = interiorMgr.getActive();
+  if (!act || act.floor !== playerFloor) return null;
+  let best: NearestInteriorProp | null = null;
+  for (let i = 0; i < act.props.length; i++) {
+    const prop = act.props[i];
+    if (!isLootablePropKind(prop.kind)) continue;
+    if (interiorMgr.lootedProps.has(interiorPropKey(state.zoneSlug, act.bIdx, act.floor, i))) continue;
+    const part = prop.parts[0];
+    if (!part) continue;
+    const d = Math.hypot(part.x - player.x, part.z - player.z);
+    if (d < INTERIOR_PROP_LOOT_REACH_M && (!best || d < best.d)) {
+      best = { bIdx: act.bIdx, floor: act.floor, propIdx: i, kind: prop.kind, x: part.x, z: part.z, d };
+    }
+  }
+  return best;
+}
+const propHost: InteriorPropInteractHost = {
+  nearestProp: () => findNearestInteriorProp(),
+  propKey: (bIdx, floor, propIdx) => interiorPropKey(state.zoneSlug, bIdx, floor, propIdx),
+  isPropLooted: (key) => interiorMgr.lootedProps.has(key),
+  takeProp: (prop) => {
+    const key = interiorPropKey(state.zoneSlug, prop.bIdx, prop.floor, prop.propIdx);
+    if (interiorMgr.lootedProps.has(key)) return null;
+    const itemId = propItemId(prop.kind, propRngForKey(key));
+    if (!itemId) return null;
+    if (!addItem(itemId, 1)) return null; // túi đầy — addItem đã toast cảnh báo quá tải, đồ ở nguyên chỗ
+    interiorMgr.markPropLooted(key);
+    showToast(`+1 ${ITEMS[itemId]?.name ?? itemId}`);
+    syncHud();
+    return { itemId };
+  },
+};
+
 /** Đợt 22: host cốp xe cho entry 'trunkloot' (trunkloot3d.ts) — bind
  *  1 lần ở đây, gắn vào InteractCtx qua buildInteractCtx(). Key cốp
  *  đi chung sổ loot của tủ (lootedContainers/containerLoot, save
@@ -10277,7 +10323,7 @@ const sheetRopeHost: SheetRopeInteractHost = {
     player.x = x; player.z = z;
     state.currentBuilding = bIdx;
     cityResult?.setCutawayBuilding(bIdx);
-    if (currentMap) interiorMgr.setActiveBuilding(currentMap, bIdx);
+    if (currentMap) interiorMgr.setActiveBuilding(currentMap, bIdx, 0, state.zoneSlug);
     hudIndoor.style.display = 'block';
     applyFloor(f, true);
   },
@@ -10824,6 +10870,7 @@ function buildInteractCtx(): InteractCtx {
     trap: trapHost,
     container: containerHost,
     trunk: trunkHost,
+    prop: propHost,
     house: houseHost,
     stairs: stairHost,
     npc: npcHost,
@@ -11239,6 +11286,11 @@ function registerAllInteracts(): void {
   // Entry sống trong fuel3d.ts (registerFuelInteracts): priority
   // 51, sau band container/thùng/cửa (40–50), trước dây thừng (54).
   registerFuelInteracts();
+  // Đợt 23 — loot đồ nhỏ trong nhà — NGAY SAU trạm xăng (priority
+  // 52, sau fuel-pump 51, trước dây thừng 54; cùng họ loot trong
+  // nhà với tủ nhưng đứng sau band container/cửa). Entry sống trong
+  // interiorloot3d.ts (registerInteriorPropInteracts).
+  registerInteriorPropInteracts();
   // 6) Deep fishing: a line already out wins over everything below
   // (the prompt already shows the cast progress, so [E] reels in).
   // S6c2: 2 entry 'fishing-reel' (60) + 'fishing-cast' (100) sống
@@ -11378,6 +11430,10 @@ const wallSaveHost: WallSaveHost = {
 const searchedFurnSaveHost: SearchedFurnSaveHost = {
   all: () => [...interiorMgr.searchedFurn],
   add: (k) => { interiorMgr.searchedFurn.add(k); },
+};
+const lootedPropsSaveHost: LootedPropsSaveHost = {
+  all: () => [...interiorMgr.lootedProps],
+  add: (k) => { interiorMgr.lootedProps.add(k); },
 };
 const lootSaveHost: LootSaveHost = {
   lootedDays: () => lootedContainers,
@@ -11678,6 +11734,7 @@ function buildSaveCtx(fileSlug: string, restore: unknown): SaveCtx {
     walls: wallSaveHost,
     barricades: barricadeSaveHost,
     searchedFurn: searchedFurnSaveHost,
+    lootedProps: lootedPropsSaveHost,
     loot: lootSaveHost,
     worldFlags: worldFlagsSaveHost,
     npcBarter: npcBarterSaveHost,
@@ -11786,6 +11843,7 @@ function registerAllSaveFragments(): void {
   registerZombiePopSave(); // pre-spawn — phase quyết định thứ tự chạy
   registerBarricadeSave();
   registerSearchedFurnSave();
+  registerLootedPropsSave();
   registerLootSave();
   registerWallSave();
   registerGeneratorSave();
@@ -12978,7 +13036,7 @@ async function loadZone(fileSlug: string, restore: Record<string, unknown> | nul
     if (inB0 >= 0) {
       state.currentBuilding = inB0;
       cityResult?.setCutawayBuilding(inB0);
-      interiorMgr.setActiveBuilding(map, inB0);
+      interiorMgr.setActiveBuilding(map, inB0, 0, state.zoneSlug);
       hudIndoor.style.display = 'block';
       hudIndoor.textContent = indoorHudText(inB0);
       // PILLAR A4: restore tầng sau load — kẹp theo số tầng thật
@@ -14755,7 +14813,7 @@ function animate(): void {
       // cầu thang chỉ nối các tầng trong cùng 1 nhà.
       if (playerFloor !== 0) { playerFloor = 0; interiorMgr.setFloor(0); }
       cityResult?.setCutawayBuilding(inB >= 0 ? inB : null);
-      interiorMgr.setActiveBuilding(currentMap, inB >= 0 ? inB : null);
+      interiorMgr.setActiveBuilding(currentMap, inB >= 0 ? inB : null, 0, state.zoneSlug);
       hudIndoor.style.display = inB >= 0 ? 'block' : 'none';
       if (inB >= 0) hudIndoor.textContent = indoorHudText(inB);
     }

@@ -3,6 +3,7 @@ import type { GameMap } from '../mapData';
 import { pointInPoly } from '../iso';
 import { distToDoorOpening, interiorSeedForFloor, isFurnitureBlocked } from '../interior';
 import { planInteriorProps } from './interiorprops3d';
+import { interiorPropKey, isLootablePropKind, propItemId, propRngForKey } from './interiorloot3d';
 import { insideAnyWater } from '../zombies';
 import type { Sim } from './sim3d';
 import { debugFlags, type Debug3D } from './debug3d';
@@ -213,6 +214,7 @@ export const AUTOTEST_NAMES = [
   'wildcull',
   'lampcone',
   'farmyield',
+  'interiorloot',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -10714,6 +10716,123 @@ export class Autotest3D {
     }
     return fail(`thử ${tried} xe đỗ mà không mở được modal cốp nào ([E] thua entry khác hoặc ngoài tầm)`);
   }
+
+  /** Đợt 23 — loot đồ nhỏ trong nhà (interiorloot): đồ nhỏ loot được
+   *  (books/plant/mug) lấy thẳng vào túi bằng [E] (không modal),
+   *  đồ biến khỏi kệ ngay (rebuild mesh nhà đó), vào lại nhà đồ vẫn
+   *  mất (save theo nhà), dishes/lamp chỉ trang trí, drawCalls +0.
+   *  Chạy ở Hoàng Cầu (quận spawn). Chỉ thử đồ trên bàn/giường
+   *  (table/bed — không phải tủ, để [E] không bị entry 'container'
+   *  40 cướp); thử tối đa 8 đồ (tủ/cửa gần đó có thể thắng [E] —
+   *  qua đồ sau, như trunkloot thử tối đa 8 xe). */
+  async autotestInteriorloot(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const map = this.sim.currentMap;
+    if (!map) return atFail('chưa load map quận nào');
+    if (!h.cityResult) return atFail('không có cityResult (chưa buildCity3D)');
+    const fail = (msg: string): AutotestOutcome => { h.closeAllModals(); return atFail(msg); };
+    await this.autotestFreshStart();
+    // Dời NPC / thương nhân / người nhờ giúp ra xa để [E] không bị
+    // cướp (như autotestInterior — NPC 10 / trader 0 đều thắng 52).
+    for (const n of this.sim.worldMgr.npcs) { n.x += 500; n.z += 500; }
+    if (this.h.traderAnchor) { this.h.traderAnchor.x += 500; this.h.traderAnchor.z += 500; }
+    if (this.h.questAnchor) { this.h.questAnchor.x += 500; this.h.questAnchor.z += 500; }
+    if (this.h.escapeAnchor) { this.h.escapeAnchor.x += 500; this.h.escapeAnchor.z += 500; }
+    const dcBefore = h.cityResult.stats.drawCallsEst;
+    // 1) Thu thập ứng viên: đồ loot được trên bàn/giường (không phải
+    // tủ) — tối đa 8, nhà nào cũng được, plan deterministic.
+    type Cand = { bIdx: number; propIdx: number; kind: 'books' | 'plant' | 'mug'; x: number; z: number };
+    const cands: Cand[] = [];
+    for (let i = 0; i < map.buildings.length && cands.length < 8; i++) {
+      const furn = this.sim.interiorMgr.getInterior(map, i, 0).furniture;
+      const props = planInteriorProps(furn, interiorSeedForFloor(i, 0));
+      for (let pi = 0; pi < props.length && cands.length < 8; pi++) {
+        const p = props[pi];
+        if (!isLootablePropKind(p.kind)) continue;
+        if (p.onKind !== 'table' && p.onKind !== 'bed') continue;
+        const part = p.parts[0];
+        if (!part) continue;
+        cands.push({ bIdx: i, propIdx: pi, kind: p.kind as Cand['kind'], x: part.x, z: part.z });
+      }
+    }
+    if (cands.length === 0) return fail('không tìm được đồ loot được nào trên bàn/giường ở Hoàng Cầu');
+    const propsVerts = (): number => {
+      const act = this.sim.interiorMgr.getActive();
+      if (!act) return -1;
+      let mesh: THREE.Mesh | null = null;
+      act.group.traverse((o) => { if ((o as THREE.Mesh).name === 'interior-props') mesh = o as THREE.Mesh; });
+      if (!mesh) return 0;
+      const found: THREE.Mesh = mesh;
+      return (found.geometry.getAttribute('position') as THREE.BufferAttribute).count;
+    };
+    let tried = 0;
+    for (const cand of cands) {
+      tried++;
+      const door = this.sim.interiorMgr.getDoor(map, cand.bIdx);
+      await this.autotestTeleport(h.state.zoneSlug, door.mid.x - door.nx * 2, door.mid.y - door.ny * 2, 'nhà đồ nhỏ');
+      h.debug.debugEnterNearestHouse();
+      await this.autotestFrames(3);
+      const act = this.sim.interiorMgr.getActive();
+      if (!act || act.bIdx !== cand.bIdx) continue;
+      const spot = h.debug.debugFindWalkable(map, cand.x, cand.z) ?? { x: cand.x, z: cand.z };
+      this.sim.player.x = spot.x; this.sim.player.z = spot.z;
+      h.playerGroup.position.set(this.sim.player.x, 0, this.sim.player.z);
+      await this.autotestFrames(3);
+      if (Math.hypot(this.sim.player.x - cand.x, this.sim.player.z - cand.z) > 2.5) continue;
+      // Prompt phải hiện "Lấy" (không phải "Lục tủ" / "Mở cửa" —
+      // entry khác thắng thì qua đồ sau).
+      if (!this.autotestPrompt().includes('Lấy')) continue;
+      // Showcase kiểm mắt (trước): giữ prompt [E] 10s để chụp ảnh.
+      const promptEl = document.getElementById('interact-prompt');
+      if (promptEl && promptEl.style.display !== 'none') {
+        promptEl.dataset.showcase = 'interiorloot-prompt';
+        await this.autotestSleep(10000);
+        delete promptEl.dataset.showcase;
+      }
+      const key = interiorPropKey(h.state.zoneSlug, cand.bIdx, 0, cand.propIdx);
+      const itemId = propItemId(cand.kind, propRngForKey(key));
+      if (!itemId) return fail(`đồ ${cand.kind} loot được mà propItemId trả null`);
+      const haveBefore = h.countItem(itemId);
+      const vertsBefore = propsVerts();
+      if (vertsBefore <= 0) return fail('mesh interior-props rỗng trước khi lấy');
+      h.tryInteractE();
+      await this.autotestFrames(2);
+      if (h.countItem(itemId) !== haveBefore + 1) {
+        return fail(`bấm [E] mà túi không thêm ${itemId} (trước ${haveBefore}, sau ${h.countItem(itemId)})`);
+      }
+      if (!this.sim.interiorMgr.lootedProps.has(key)) {
+        return fail(`lấy đồ mà lootedProps không có key ${key}`);
+      }
+      const vertsAfter = propsVerts();
+      if (vertsAfter >= vertsBefore) {
+        return fail(`lấy đồ mà mesh interior-props không vơi (${vertsBefore} -> ${vertsAfter} đỉnh)`);
+      }
+      // Showcase kiểm mắt (sau): giữ cảnh kệ không còn đồ 15s để
+      // chụp ảnh đối chiếu (không modal nên giữ bằng dataset trên body).
+      document.body.dataset.showcase = 'interiorloot-after';
+      await this.autotestSleep(15000);
+      delete document.body.dataset.showcase;
+      // Vào lại nhà: đồ đã lấy vẫn mất (rebuild tôn trọng lootedProps).
+      this.sim.interiorMgr.setActiveBuilding(map, null);
+      await this.autotestFrames(2);
+      this.sim.interiorMgr.setActiveBuilding(map, cand.bIdx, 0, h.state.zoneSlug);
+      await this.autotestFrames(3);
+      const act2 = this.sim.interiorMgr.getActive();
+      if (!act2 || act2.bIdx !== cand.bIdx) return fail(`vào lại nhà mà interior là ${act2?.bIdx} thay vì ${cand.bIdx}`);
+      if (!this.sim.interiorMgr.lootedProps.has(key)) return fail('vào lại nhà mà đồ đã lấy lại hiện (lootedProps mất key)');
+      const vertsReenter = propsVerts();
+      if (vertsReenter !== vertsAfter) {
+        return fail(`vào lại nhà mà mesh đồ nhỏ đổi (${vertsAfter} -> ${vertsReenter} đỉnh)`);
+      }
+      if (h.cityResult.stats.drawCallsEst !== dcBefore) {
+        return fail(`lấy đồ làm drawCallsEst đổi ${dcBefore} -> ${h.cityResult.stats.drawCallsEst} (phải +0)`);
+      }
+      h.closeAllModals();
+      return atOk(`lấy đồ nhỏ ${cand.kind} nhà ${cand.bIdx} -> ${itemId} (key ${key}), mesh ${vertsBefore} -> ${vertsAfter} đỉnh, vào lại vẫn mất, drawCalls ${dcBefore}`);
+    }
+    return fail(`thử ${tried} đồ nhỏ mà không lấy được món nào ([E] thua entry khác hoặc ngoài tầm)`);
+  }
+
   /** Đợt 22 wildcull (việc 1/4): thú hoang + xác thú + vệt máu VÔ HÌNH —
    *  cùng lỗi boundingSphere như zombie/mưa đợt 21 (sphere cache từ
    *  matrix identity ở menu scenic, vào game cả mesh bị cull dù matrix
@@ -12662,6 +12781,7 @@ export class Autotest3D {
     wildcull: () => this.autotestWildcull(),
     lampcone: () => this.autotestLampcone(),
     farmyield: () => this.autotestFarmyield(),
+    interiorloot: () => this.autotestInteriorloot(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);

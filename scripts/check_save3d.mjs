@@ -540,7 +540,7 @@ assert(fresh.st.touched.has('zombiePop') === false,
   const regEnd = main3d.indexOf('registerAllSaveFragments();', regStart);
   const regBlock = regStart >= 0 && regEnd > regStart ? main3d.slice(regStart, regEnd) : '';
   const calls = [...regBlock.matchAll(/register(\w+)Save\(\);/g)].map((x) => x[1]);
-  assert(eq(calls, ['Core', 'ZombiePop', 'Barricade', 'SearchedFurn', 'Loot', 'Wall', 'Generator', 'Power',
+  assert(eq(calls, ['Core', 'ZombiePop', 'Barricade', 'SearchedFurn', 'LootedProps', 'Loot', 'Wall', 'Generator', 'Power',
     'WorldFlags', 'NpcBarter', 'Farm', 'Trap', 'Vehicle', 'Cooking', 'Radio', 'Trader', 'Quest',
     'Escape', 'Sleep', 'Siege', 'Clothing', 'SupplyDrop', 'Pillar2', 'Animal', 'Dog', 'Cat', 'Chicken', 'RainBarrel', 'SheetRope', 'Cold', 'Fuel', 'Survivor', 'Exercise', 'Fire', 'TreeFire', 'SkillBooks', 'Market', 'BlackMarket', 'Preserve', 'CarParts', 'Herbal', 'MapMark', 'Traps2', 'Hotbar', 'Invpolish', 'Craftfilter', 'Playtime', 'Appearance', 'Onboard', 'Panic', 'Reload', 'MoodStats', 'Calories']),
     `registerAllSaveFragments order wrong: got ${JSON.stringify(calls)}`);

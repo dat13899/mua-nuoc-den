@@ -40,6 +40,7 @@ import type { PreserveInteractHost } from './preserve3d';
 import type { Traps2InteractHost } from './traps23d';
 import type { TvInteractHost } from './moodstats3d';
 import type { TrunkInteractHost } from './trunkloot3d';
+import type { InteriorPropInteractHost } from './interiorloot3d';
 //
 // Thứ tự thật (xác nhận trên master f13f6cc, xem
 // registerAllInteracts() trong main3d.ts): priority = vị trí
@@ -195,6 +196,10 @@ export interface InteractCtx {
   /** Trunk [E] host (trunkloot3d.ts, đợt 22) — chỉ entry 'trunkloot'
    *  dùng: xe đỗ gần nhất + mở modal loot cốp. */
   trunk?: TrunkInteractHost;
+  /** Interior-prop [E] host (interiorloot3d.ts, đợt 23) — chỉ entry
+   *  'interiorprop' dùng: đồ nhỏ loot được gần nhất trong nhà đang
+   *  đứng + lấy đồ + rebuild mesh nhà đó. */
+  prop?: InteriorPropInteractHost;
 }
 
 export type InteractGroup =

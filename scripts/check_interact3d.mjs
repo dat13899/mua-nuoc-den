@@ -201,6 +201,7 @@ check('wire: registerAllInteracts registers entries from feature modules only (0
   main3d.includes('registerCatInteracts();') &&
   main3d.includes('registerVehicleInteracts();') &&
   main3d.includes('registerTrunkInteracts();') &&
+  main3d.includes('registerInteriorPropInteracts();') &&
   main3d.includes('registerTraderInteracts();') &&
   main3d.includes('registerQuestInteracts();') &&
   main3d.includes('registerEscapeInteracts();') &&
