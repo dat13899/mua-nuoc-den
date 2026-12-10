@@ -49,6 +49,14 @@ const section = (src, start, end) => {
   return j < 0 ? src.slice(i) : src.slice(i, j);
 };
 const drag = section(main3d, 'const dragGhostEl', '// UI đợt 3 — tooltip món đồ khi hover');
+// Đợt 17 — khối popup lootqty nằm trong cùng vùng drag (ngay sau
+// cancelTrunkQty, cùng mẫu popup dragqty/trunk) nhưng chuyển đồ qua
+// performLootQty riêng: Gửi cho chó dùng removeItem, Lấy từ túi chó
+// dùng addItem (có hoàn trả khi túi đầy) — hợp lệ, không phải logic
+// Lấy/Cất của dragqty. Check "không đổi logic" dưới đây loại khối
+// này ra; đường chuyển của lootqty do check_lootqty3d pin riêng.
+const lootqtyBlock = section(main3d, '/** UI đợt 17 — popup chọn số lượng cho nút Lấy modal loot [E]', 'function endDragVisual');
+const dragNoLootqty = drag.replace(lootqtyBlock, '');
 const closeAll = section(main3d, 'function closeAllModals(): void {', 'function hideInteractPrompt');
 
 // --- 0. Tĩnh: module thuần -----------------------------------------------
@@ -105,9 +113,9 @@ check('drag: handler hủy popup khi bấm ngoài đăng ký TRƯỚC handler th
 check('drag: click lên nút popup không bị chặn click lạc 500ms sau thả',
   drag.includes("if ((e.target as HTMLElement).closest?.('#drag-qty')) return;")
   && drag.includes('invDragSuppressClickUntil = Date.now() + 500'), '');
-check('drag: không đổi logic Lấy/Cất cũ (không store/take trực tiếp ngoài performDragDrop)',
-  !drag.includes('removeItem(') && !drag.includes('addItem(')
-  && !drag.includes('containerLootCache.set'), '');
+check('drag: không đổi logic Lấy/Cất cũ (không store/take trực tiếp ngoài performDragDrop; khối lootqty đợt 17 loại ra — nó chuyển qua performLootQty riêng, check_lootqty3d pin)',
+  !dragNoLootqty.includes('removeItem(') && !dragNoLootqty.includes('addItem(')
+  && !dragNoLootqty.includes('containerLootCache.set'), '');
 
 // --- 3. HTML/CSS -------------------------------------------------------------
 check('index.html: div #drag-qty là con trực tiếp của body; 3d.html byte-identical',
@@ -129,8 +137,8 @@ check('autotest: test kiểm Một nửa chuyển đúng 5 + chọn 1 chuyển �
   && autoSrc.includes('kéo stack 1 cái mà popup vẫn hiện')
   && autoSrc.includes('Cầm lên rồi chạm pane tủ mà popup số lượng không hiện')
   && autoSrc.includes('cầm-lên chọn Tất cả mà túi còn'), '');
-check('wiring: check_autotest3d pin 101 test (dragqty là test thứ 77)',
-  checkAutotest.includes('length === 101') && checkAutotest.includes("'dragqty'"), '');
+check('wiring: check_autotest3d pin 102 test (dragqty là test thứ 77)',
+  checkAutotest.includes('length === 102') && checkAutotest.includes("'dragqty'"), '');
 
 // --- 5. Đăng ký check_all -----------------------------------------------------
 check('check_all: đăng ký check_dragqty3d sau check_dragdrop3d',

@@ -349,6 +349,17 @@ if (moodleplus3d.status !== 0) {
   failed = true;
   console.log(`!! check_moodleplus3d.mjs FAILED (exit ${moodleplus3d.status})`);
 }
+// Đợt 17 lootqty (UI thuần): popup chọn số lượng cho nút Lấy modal
+// loot [E] + nút Gửi/Lấy modal chó (tái dùng div #drag-qty + CSS
+// .dq-* của dragqty đợt 11) + sửa 1 dòng TV "Dạy nấu ăn Hà Nội" cho
+// XP Nấu ăn (cooking) thay vì Chế tạo. Fail-on-old: FAILS on master
+// ace0f303 (no lootQtyPending).
+console.log('\n=== check_lootqty3d.mjs ===');
+const lootqty3d = spawnSync(process.execPath, ['scripts/check_lootqty3d.mjs'], { stdio: 'inherit' });
+if (lootqty3d.status !== 0) {
+  failed = true;
+  console.log(`!! check_lootqty3d.mjs FAILED (exit ${lootqty3d.status})`);
+}
 // loop12-lights: đèn đường phát sáng thật ban đêm (nón sáng + vệt sáng
 // mặt đường + quầng đầu đèn, batch vào lit mesh — 0 draw call mới, chỉ
 // sáng ban đêm) + vũng nước mưa (gộp vào mesh nước đầu tiên, shader

@@ -136,8 +136,8 @@ check('autotest: playerrig kiểm mũ tóc che đỉnh + mắt + cổ + quai ba 
   && autoSrc.slice(autoSrc.indexOf('async autotestPlayerrig')).includes('tsuba')
   && autoSrc.slice(autoSrc.indexOf('async autotestPlayerrig')).includes('setAppearance')
   && autoSrc.slice(autoSrc.indexOf('async autotestPlayerrig')).includes('backWeaponMeshCount'), '');
-check('wiring: check_autotest3d pin 101 test (playerrig là test thứ 101)',
-  checkAutotest.includes('length === 101') && checkAutotest.includes("'playerrig'"), '');
+check('wiring: check_autotest3d pin 102 test (playerrig là test thứ 101)',
+  checkAutotest.includes('length === 102') && checkAutotest.includes("'playerrig'"), '');
 check('wiring: check_all đăng ký check_playerrig3d.mjs', checkAll.includes('check_playerrig3d.mjs'), 'not registered');
 check('README: có mục nâng cấp rig nhân vật chính', readme.includes('playerrig') && readme.includes('check_playerrig3d.mjs'), 'README not updated');
 

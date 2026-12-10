@@ -186,6 +186,7 @@ export const AUTOTEST_NAMES = [
   'jamsignal',
   'moodleplus',
   'playerrig',
+  'lootqty',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -5975,6 +5976,196 @@ export class Autotest3D {
     h.closeAllModals();
     return atOk('kéo-thả chọn số lượng: thả 10 đạn hỏi 1/Một nửa (5)/Tất cả (10), chọn Một nửa chuyển đúng 5, chọn 1 chuyển đúng 1, Hủy không chuyển, stack 1 cái chuyển luôn không hỏi, Cầm lên chạm thả cũng hỏi số lượng');
   }
+  /** Đợt 17 — popup chọn số lượng cho nút Lấy modal loot [E] + nút
+   *  Gửi/Lấy modal chó (tái dùng div #drag-qty + CSS .dq-* của
+   *  dragqty đợt 11): stack >= 2 hỏi 1 / Một nửa / Tất cả, stack 1
+   *  chuyển luôn; Gửi kẹp túi chó 4 kg, Lấy kẹp túi bạn; Esc / bấm
+   *  ngoài / đóng modal thì hủy, không chuyển đồ. Tủ seed trực tiếp
+   *  qua containerLootCache (cùng mẫu dogsearch seed d.bag) để số
+   *  lượng xác định; TV "Dạy nấu ăn" cho XP Nấu ăn thì check tĩnh
+   *  (check_lootqty3d) bao, không chạy trong autotest. */
+  async autotestLootqty(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const fail = (msg: string): AutotestOutcome => { h.closeAllModals(); return atFail(msg); };
+    const cacheQty = (key: string, id: string): number =>
+      (h.containerLootCache.get(key) ?? []).filter((x) => x.id === id).reduce((s, x) => s + x.qty, 0);
+    const popup = (): HTMLElement => document.getElementById('drag-qty')!;
+    const popupBtn = (label: string): HTMLButtonElement | undefined =>
+      [...popup().querySelectorAll<HTMLButtonElement>('.dq-btn')].find((b) => b.textContent === label);
+    const popupTitle = (): string => popup().querySelector('.dq-title')?.textContent ?? '';
+    // Nút Lấy của hàng loot có số lượng lớn nhất của món id (đọc ×N
+    // trên hàng — tủ có thể gộp/tách stack).
+    const lootTakeBtn = (id: string): { btn: HTMLButtonElement; qty: number } | null => {
+      let best: { btn: HTMLButtonElement; qty: number } | null = null;
+      for (const row of document.querySelectorAll(`#modal-loot .inv-row[data-itemtip="${id}"]`)) {
+        const b = row.querySelector<HTMLButtonElement>('button[data-take]');
+        const m = row.textContent?.match(/×(\d+)/);
+        if (!b || !m) continue;
+        const q = Number(m[1]);
+        if (!best || q > best.qty) best = { btn: b, qty: q };
+      }
+      return best;
+    };
+    const dogGiveBtn = (id: string): HTMLButtonElement | null =>
+      document.querySelector(`#dog-player-list button[data-dog-give="${id}"]`);
+    const dogTakeBtn = (id: string): HTMLButtonElement | null =>
+      document.querySelector(`#dog-bag-list button[data-dog-take="${id}"]`);
+    const dogBagQty = (d: { bag: { id: string; qty: number }[] }, id: string): number =>
+      d.bag.filter((s) => s.id === id).reduce((s, x) => s + x.qty, 0);
+    // --- 1) Modal loot: seed tủ xác định rồi hỏi số lượng. ---
+    h.debug.debugEnterNearestHouse();
+    await this.autotestFrames(3);
+    this.sim.inv.clear();
+    const c = await this.autotestGoContainer();
+    if (!c) return atFail('vào nhà rồi mà không đứng cạnh được tủ nào');
+    const key = `${h.state.zoneSlug}:${c.bIdx}:${c.fIdx}`;
+    h.tryInteractE();
+    await this.autotestFrames(2);
+    if (h.modalLoot.style.display !== 'flex') return atFail('bấm E cạnh tủ mà modal loot không mở');
+    h.containerLootCache.set(key, [{ id: 'ammo9', qty: 10 }, { id: 'bandage', qty: 1 }]);
+    h.closeAllModals();
+    await this.autotestFrames(1);
+    h.tryInteractE();
+    await this.autotestFrames(2);
+    if (h.modalLoot.style.display !== 'flex') return fail('mở lại modal loot mà modal không hiện (seed cache bị roll lại?)');
+    // 1a) Lấy stack 10 đạn: popup hỏi đủ 3 lựa chọn, chọn Một nửa (5).
+    const take = lootTakeBtn('ammo9');
+    if (!take) return fail('không thấy hàng Đạn 9mm trong modal loot sau khi seed tủ');
+    if (take.qty !== 10) return fail(`hàng Đạn 9mm trong tủ là ×${take.qty} (mong ×10 sau khi seed)`);
+    take.btn.click();
+    await this.autotestFrames(2);
+    if (popup().style.display !== 'block') return fail('bấm Lấy stack 10 đạn mà popup chọn số lượng không hiện');
+    const title1 = popupTitle();
+    if (!title1.includes('Lấy từ tủ') || !title1.includes('Đạn 9mm') || !title1.includes('×10')) return fail(`tiêu đề popup Lấy sai: "${title1}" (mong Lấy từ tủ + Đạn 9mm ×10)`);
+    for (const label of ['1', 'Một nửa (5)', 'Tất cả (10)']) {
+      if (!popupBtn(label)) return fail(`popup Lấy thiếu nút "${label}"`);
+    }
+    popupBtn('Một nửa (5)')!.click();
+    await this.autotestFrames(2);
+    if (popup().style.display !== 'none') return fail('chọn Một nửa mà popup vẫn hiện');
+    if (h.countItem('ammo9') !== 5) return fail(`chọn Một nửa mà túi còn ${h.countItem('ammo9')} đạn (mong 5)`);
+    if (cacheQty(key, 'ammo9') !== 5) return fail(`chọn Một nửa mà tủ còn ${cacheQty(key, 'ammo9')} đạn (mong 5)`);
+    // 1b) Esc hủy chọn: mở lại popup rồi Esc, không chuyển gì.
+    const take2 = lootTakeBtn('ammo9');
+    if (!take2) return fail('không thấy hàng Đạn 9mm để bấm Lấy lần 2');
+    take2.btn.click();
+    await this.autotestFrames(2);
+    if (popup().style.display !== 'block') return fail('bấm Lấy lần 2 mà popup không hiện lại');
+    document.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', bubbles: true }));
+    await this.autotestFrames(1);
+    if (popup().style.display !== 'none') return fail('bấm Esc mà popup vẫn hiện');
+    if (h.countItem('ammo9') !== 5 || cacheQty(key, 'ammo9') !== 5) return fail(`bấm Esc mà đồ vẫn chuyển (túi ${h.countItem('ammo9')} đạn, tủ ${cacheQty(key, 'ammo9')} đạn)`);
+    // 1c) Bấm ngoài hủy chọn: mở lại popup rồi pointerdown ngoài #drag-qty.
+    const take3 = lootTakeBtn('ammo9');
+    if (!take3) return fail('không thấy hàng Đạn 9mm để bấm Lấy lần 3');
+    take3.btn.click();
+    await this.autotestFrames(2);
+    if (popup().style.display !== 'block') return fail('bấm Lấy lần 3 mà popup không hiện lại');
+    document.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: 8, clientY: 8 }));
+    await this.autotestFrames(1);
+    if (popup().style.display !== 'none') return fail('bấm ngoài popup mà popup vẫn hiện');
+    if (h.countItem('ammo9') !== 5 || cacheQty(key, 'ammo9') !== 5) return fail(`bấm ngoài mà đồ vẫn chuyển (túi ${h.countItem('ammo9')} đạn, tủ ${cacheQty(key, 'ammo9')} đạn)`);
+    // 1d) Stack 1 cái (băng gạc) thì lấy luôn, không hỏi.
+    const band = lootTakeBtn('bandage');
+    if (!band) return fail('không thấy hàng Băng gạc trong modal loot');
+    if (band.qty !== 1) return fail(`hàng Băng gạc trong tủ là ×${band.qty} (mong ×1 sau khi seed)`);
+    band.btn.click();
+    await this.autotestFrames(2);
+    if (popup().style.display !== 'none') return fail('bấm Lấy stack 1 cái mà popup vẫn hiện (phải lấy luôn, không hỏi)');
+    if (h.countItem('bandage') !== 1) return fail(`bấm Lấy băng gạc 1 cái mà túi có ${h.countItem('bandage')} (mong 1)`);
+    if (cacheQty(key, 'bandage') !== 0) return fail(`bấm Lấy băng gạc 1 cái mà tủ còn ${cacheQty(key, 'bandage')} (mong 0)`);
+    // Showcase kiểm mắt: mở lại popup Lấy trên stack đạn còn lại
+    // (×5), giữ khung 60s để chụp ảnh popup. Click bằng MouseEvent
+    // có tọa độ thật (nút Lấy) để popup mở cạnh nút như người chơi
+    // bấm thật — .click() trần cho clientX/Y = 0, popup dạt lên góc
+    // trên-trái và bị hộp kết quả autotest che mất.
+    const show = lootTakeBtn('ammo9');
+    if (show) {
+      const r = show.btn.getBoundingClientRect();
+      show.btn.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }));
+      await this.autotestFrames(2);
+      popup().dataset.showcase = 'lootqty';
+      await this.autotestSleep(60000);
+    }
+    h.closeAllModals();
+    // --- 2) Modal chó: thuần chó rồi hỏi số lượng cả 2 chiều. ---
+    this.h.addItem('raw_meat', 5);
+    for (const n of this.sim.worldMgr.npcs) { n.x += 500; n.z += 500; }
+    if (this.h.traderAnchor) { this.h.traderAnchor.x += 500; this.h.traderAnchor.z += 500; }
+    if (this.h.questAnchor) { this.h.questAnchor.x += 500; this.h.questAnchor.z += 500; }
+    if (this.h.escapeAnchor) { this.h.escapeAnchor.x += 500; this.h.escapeAnchor.z += 500; }
+    const d = this.sim.dogs.find((dd) => !dd.tamed && dd.alive && (dd.zone ?? this.h.state.zoneSlug) === this.h.state.zoneSlug);
+    if (!d) return fail('không có chó hoang nào trong quận để test');
+    await this.autotestTeleport(this.h.state.zoneSlug, d.x + 1.5, d.z, 'chó hoang');
+    await this.autotestFrames(3);
+    let feeds = 0;
+    while (!d.tamed && feeds < 12) {
+      if (this.h.countItem('raw_meat') < 1) this.h.addItem('raw_meat', 5);
+      this.h.tryInteractE();
+      await this.autotestFrames(2);
+      feeds++;
+    }
+    if (!d.tamed) return fail(`cho ăn ${feeds} lần Thịt tươi mà chó vẫn chưa thuần`);
+    // Túi bạn: bia 3, phế liệu 10. Túi chó 2,3/4 kg: đồ hộp ×2
+    // (1,2 kg), bia ×1 (0,5 kg), phế liệu ×1 (0,6 kg).
+    this.sim.inv.clear();
+    h.addItem('beer', 3); h.addItem('scrap', 10);
+    d.bag = [
+      { id: 'canned_food', qty: 2 }, { id: 'beer', qty: 1 }, { id: 'scrap', qty: 1 },
+    ];
+    await this.autotestTeleport(this.h.state.zoneSlug, d.x + 1.5, d.z, 'chó thuần');
+    this.h.tryInteractE();
+    await this.autotestFrames(2);
+    if (h.modalDog.style.display !== 'flex') return fail(`bấm E cạnh chó thuần mà modal chó không mở (toast: "${this.autotestLastToast()}")`);
+    // 2a) Gửi stack 3 bia: popup hỏi, chọn Một nửa (2).
+    const giveBeer = dogGiveBtn('beer');
+    if (!giveBeer) return fail('không thấy nút Gửi cho Bia trong modal chó');
+    giveBeer.click();
+    await this.autotestFrames(2);
+    if (popup().style.display !== 'block') return fail('bấm Gửi stack 3 bia mà popup không hiện');
+    const title2 = popupTitle();
+    if (!title2.includes('Gửi cho') || !title2.includes('Bia') || !title2.includes('×3')) return fail(`tiêu đề popup Gửi sai: "${title2}" (mong Gửi cho + Bia ×3)`);
+    if (!popupBtn('Một nửa (2)')) return fail('popup Gửi thiếu nút "Một nửa (2)"');
+    popupBtn('Một nửa (2)')!.click();
+    await this.autotestFrames(2);
+    if (h.countItem('beer') !== 1) return fail(`Gửi Một nửa mà túi còn ${h.countItem('beer')} bia (mong 1)`);
+    if (dogBagQty(d, 'beer') !== 3) return fail(`Gửi Một nửa mà túi chó có ${dogBagQty(d, 'beer')} bia (mong 3)`);
+    // 2b) Gửi phế liệu: túi chó còn 0,7 kg → chọn Tất cả (10) cũng
+    // chỉ gửi vừa 1 cái (kẹp 4 kg), túi bạn còn 9, túi chó thành 2.
+    const giveScrap = dogGiveBtn('scrap');
+    if (!giveScrap) return fail('không thấy nút Gửi cho Phế liệu trong modal chó');
+    giveScrap.click();
+    await this.autotestFrames(2);
+    if (popup().style.display !== 'block') return fail('bấm Gửi stack 10 phế liệu mà popup không hiện');
+    if (!popupBtn('Tất cả (10)')) return fail('popup Gửi phế liệu thiếu nút "Tất cả (10)"');
+    popupBtn('Tất cả (10)')!.click();
+    await this.autotestFrames(2);
+    if (h.countItem('scrap') !== 9) return fail(`Gửi Tất cả (kẹp túi chó) mà túi còn ${h.countItem('scrap')} phế liệu (mong 9)`);
+    if (dogBagQty(d, 'scrap') !== 2) return fail(`Gửi Tất cả (kẹp túi chó) mà túi chó có ${dogBagQty(d, 'scrap')} phế liệu (mong 2)`);
+    // 2c) Lấy stack 2 đồ hộp từ túi chó: chọn Tất cả (2).
+    const takeCan = dogTakeBtn('canned_food');
+    if (!takeCan) return fail('không thấy nút Lấy cho Đồ hộp trong túi chó');
+    takeCan.click();
+    await this.autotestFrames(2);
+    if (popup().style.display !== 'block') return fail('bấm Lấy stack 2 đồ hộp mà popup không hiện');
+    const title3 = popupTitle();
+    if (!title3.includes('Lấy từ túi') || !title3.includes('Đồ hộp') || !title3.includes('×2')) return fail(`tiêu đề popup Lấy từ túi chó sai: "${title3}" (mong Lấy từ túi + Đồ hộp ×2)`);
+    if (!popupBtn('Tất cả (2)')) return fail('popup Lấy đồ hộp thiếu nút "Tất cả (2)"');
+    popupBtn('Tất cả (2)')!.click();
+    await this.autotestFrames(2);
+    if (h.countItem('canned_food') !== 2) return fail(`Lấy Tất cả mà túi có ${h.countItem('canned_food')} đồ hộp (mong 2)`);
+    if (dogBagQty(d, 'canned_food') !== 0) return fail(`Lấy Tất cả mà túi chó còn ${dogBagQty(d, 'canned_food')} đồ hộp (mong 0)`);
+    // 2d) Stack 1 cái (bia còn 1 trong túi): bấm Gửi thì gửi luôn, không hỏi.
+    const giveBeer1 = dogGiveBtn('beer');
+    if (!giveBeer1) return fail('không thấy nút Gửi cho Bia (còn 1) trong modal chó');
+    giveBeer1.click();
+    await this.autotestFrames(2);
+    if (popup().style.display !== 'none') return fail('bấm Gửi stack 1 cái mà popup vẫn hiện (phải gửi luôn, không hỏi)');
+    if (h.countItem('beer') !== 0) return fail(`Gửi bia 1 cái mà túi còn ${h.countItem('beer')} (mong 0)`);
+    if (dogBagQty(d, 'beer') !== 4) return fail(`Gửi bia 1 cái mà túi chó có ${dogBagQty(d, 'beer')} bia (mong 4)`);
+    h.closeAllModals();
+    return atOk('popup chọn số lượng loot/chó: Lấy 10 đạn hỏi 1/Một nửa (5)/Tất cả (10), chọn Một nửa chuyển đúng 5; Esc + bấm ngoài hủy không chuyển; stack 1 cái lấy/gửi luôn không hỏi; Gửi bia Một nửa (2) đúng, Gửi phế liệu Tất cả (10) kẹp túi chó 4 kg chỉ gửi 1, Lấy đồ hộp Tất cả (2) đúng');
+  }
   /** UI đợt 12 — tìm kiếm + sắp xếp modal trader/chợ/chợ đen kiểu
    *  Zomboid: mỗi phía (kho hàng / đồ bạn trả) có ô tìm kiếm +
    *  dropdown Sắp xếp riêng, tái dùng INV_SORTS + comparator của
@@ -10351,6 +10542,7 @@ export class Autotest3D {
     jamsignal: () => this.autotestJamsignal(),
     moodleplus: () => this.autotestMoodleplus(),
     playerrig: () => this.autotestPlayerrig(),
+    lootqty: () => this.autotestLootqty(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);
