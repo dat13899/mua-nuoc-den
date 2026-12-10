@@ -201,6 +201,7 @@ export const AUTOTEST_NAMES = [
   'moodlefix',
   'poiloot',
   'charpanel',
+  'safezone',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -8731,6 +8732,71 @@ export class Autotest3D {
     return atOk(`${vw}×${vh}: ${overflowNote}, #moodles cao ${mR.height.toFixed(0)}px (≥ 30px, không bị bóp 0) (moodles y ${mR.top.toFixed(0)}–${mR.bottom.toFixed(0)}, chips cao ${cR.height.toFixed(0)}px, panel y ${trR.top.toFixed(0)}–${trR.bottom.toFixed(0)}); rule CSS đủ ở cả 2 breakpoint`);
   }
 
+  /** Đợt 20 — safezone mobile (UI thuần): meta viewport phải có
+   *  viewport-fit=cover (không có thì env(safe-area-inset-*) = 0
+   *  trên máy tai thỏ) + rule #mobile-touch dùng env() thật ở cả 3
+   *  breakpoint (gốc / portrait ≤640px / màn ngắn) để joystick +
+   *  cụm nút chừa notch/home indicator. Đo thật: meta qua DOM, rule
+   *  qua CSSOM (style inline cùng origin nên đọc được), padding tính
+   *  được qua getComputedStyle. Headless không có notch nên env() =
+   *  0 — padding tính được phải bằng đúng số gốc (104/226/180px theo
+   *  viewport), chứng minh calc() áp dụng được chứ không rớt rule.
+   *  Kiểm notch thật (inset ≠ 0) chỉ làm được trên máy thật — xem
+   *  safezone-eye.js (mô phỏng hiệu ứng inset bằng override tạm). */
+  async autotestSafezone(): Promise<AutotestOutcome> {
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const wrap = document.getElementById('mobile-touch') as HTMLElement;
+    const prevDisplay = wrap.style.display;
+    const fail = (msg: string): AutotestOutcome => { wrap.style.display = prevDisplay; return atFail(msg); };
+    // 0) Meta viewport có viewport-fit=cover.
+    const meta = document.querySelector('meta[name="viewport"]');
+    const content = meta?.getAttribute('content') ?? '';
+    if (!content.includes('viewport-fit=cover')) return fail(`meta viewport thiếu viewport-fit=cover (đọc được "${content}")`);
+    // 1) Rule CSS qua stylesheet (mọi viewport): gom rule #mobile-touch
+    // theo breakpoint (gốc / @media...), như mẫu moodlefix.
+    const buckets = new Map<string, Map<string, CSSStyleDeclaration>>();
+    for (const sheet of document.styleSheets) {
+      let rules: CSSRuleList | null = null;
+      try { rules = sheet.cssRules; } catch { continue; }
+      if (!rules) continue;
+      for (const r of rules) {
+        if (r instanceof CSSStyleRule) {
+          if (!buckets.has('')) buckets.set('', new Map());
+          buckets.get('')!.set(r.selectorText, r.style);
+        } else if (r instanceof CSSMediaRule) {
+          const key = r.conditionText;
+          if (!buckets.has(key)) buckets.set(key, new Map());
+          for (const inner of r.cssRules) {
+            if (inner instanceof CSSStyleRule) buckets.get(key)!.set(inner.selectorText, inner.style);
+          }
+        }
+      }
+    }
+    const base = buckets.get('')?.get('#mobile-touch');
+    if (!base) return fail('không đọc được rule gốc #mobile-touch qua CSSOM');
+    if (base.paddingLeft !== 'max(20px, env(safe-area-inset-left))') return fail(`rule gốc #mobile-touch thiếu padding-left max(20px, env(safe-area-inset-left)) (đọc được "${base.paddingLeft}")`);
+    if (base.paddingRight !== 'max(20px, env(safe-area-inset-right))') return fail(`rule gốc #mobile-touch thiếu padding-right max(20px, env(safe-area-inset-right)) (đọc được "${base.paddingRight}")`);
+    if (base.paddingBottom !== 'calc(104px + env(safe-area-inset-bottom))') return fail(`rule gốc #mobile-touch thiếu padding-bottom calc(104px + env(safe-area-inset-bottom)) (đọc được "${base.paddingBottom}")`);
+    const narrow = buckets.get('(max-width: 640px)');
+    if (narrow?.get('#mobile-touch')?.paddingBottom !== 'calc(226px + env(safe-area-inset-bottom))') return fail(`thiếu rule portrait: #mobile-touch padding-bottom calc(226px + env(safe-area-inset-bottom)) trong @media (max-width: 640px) (đọc được "${narrow?.get('#mobile-touch')?.paddingBottom ?? ''}")`);
+    const short = buckets.get('(max-height: 500px)');
+    if (short?.get('#mobile-touch')?.paddingBottom !== 'calc(180px + env(safe-area-inset-bottom))') return fail(`thiếu rule màn ngắn: #mobile-touch padding-bottom calc(180px + env(safe-area-inset-bottom)) trong @media (max-height: 500px) (đọc được "${short?.get('#mobile-touch')?.paddingBottom ?? ''}")`);
+    // 2) Padding tính được qua getComputedStyle — headless không notch
+    // nên env() = 0, phải bằng đúng số gốc theo viewport (rule màn
+    // ngắn đứng sau rule portrait trong file nên khi cả hai khớp thì
+    // 180px thắng 226px). Ép #mobile-touch hiện như mẫu mobilerun
+    // (driver desktop không có touch nên đang display:none).
+    wrap.style.display = 'flex';
+    await this.autotestFrames(2);
+    const cs = getComputedStyle(wrap);
+    const expBottom = vh <= 500 ? 180 : vw <= 640 ? 226 : 104;
+    if (cs.paddingBottom !== `${expBottom}px`) return fail(`padding-bottom tính được ${cs.paddingBottom} (mong ${expBottom}px ở ${vw}×${vh}) — calc() với env() rớt rule?`);
+    if (cs.paddingLeft !== '20px' || cs.paddingRight !== '20px') return fail(`padding ngang tính được ${cs.paddingLeft}/${cs.paddingRight} (mong 20px/20px khi inset = 0 ở ${vw}×${vh})`);
+    wrap.style.display = prevDisplay;
+    return atOk(`${vw}×${vh}: meta viewport có viewport-fit=cover; rule #mobile-touch dùng env() ở cả 3 breakpoint (gốc 104px + inset-bottom, portrait 226px + inset-bottom, màn ngắn 180px + inset-bottom, ngang max(20px, inset)); padding tính được ${cs.paddingBottom} đáy / ${cs.paddingLeft} trái / ${cs.paddingRight} phải đúng số gốc khi inset = 0`);
+  }
+
   /** UI đợt 7 — HUD layout 2: prompt [E] không đè nút, màn ngắn/xoay
    *  ngang không tràn, cụm nút mobile không đè moodle, car-dash không
    *  làm #hud-tr tràn, moodle xe đã bỏ (trùng car-dash), số zombie chỉ
@@ -11648,6 +11714,7 @@ export class Autotest3D {
     moodlefix: () => this.autotestMoodlefix(),
     poiloot: () => this.autotestPoiloot(),
     charpanel: () => this.autotestCharpanel(),
+    safezone: () => this.autotestSafezone(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);

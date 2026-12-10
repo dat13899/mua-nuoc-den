@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Game Sinh Tồn Zombie — Hà Nội 2026 (3D WebGL)</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -831,9 +831,19 @@
       #map-zoom button { width: 40px; height: 40px; font-size: 22px; }
     }
 
+    /* Đợt 20 — safezone: cụm cảm ứng chừa safe-area (tai thỏ/home
+       indicator). Chỉ có tác dụng khi meta viewport có
+       viewport-fit=cover — không có thì env() = 0 trên máy tai thỏ.
+       padding trái/phải max(20px, inset) để joystick + cụm nút không
+       chui dưới mép vuốt; đáy cộng thêm inset-bottom để không chạm
+       home indicator. Không có notch thì env() = 0 nên số đo y hệt
+       cũ (104px gốc / 226px portrait / 180px màn ngắn). */
     #mobile-touch {
       position: fixed; inset: 0; pointer-events: none; z-index: 24;
       display: none; justify-content: space-between; align-items: flex-end; padding: 18px 20px 104px;
+      padding-left: max(20px, env(safe-area-inset-left));
+      padding-right: max(20px, env(safe-area-inset-right));
+      padding-bottom: calc(104px + env(safe-area-inset-bottom));
     }
     #touch-joy {
       width: 104px; height: 104px; border-radius: 50%; pointer-events: auto;
@@ -860,9 +870,12 @@
        thành 3 cột × 4 hàng (10 nút × 34px + gap + padding ≈ 162px) +
        bottom 10px → mép trên cách đáy ~172px: nâng đáy lên 180px.
        UI đợt 5 — thêm hàng hotbar 5 ô trên hàng nút (ô 40px + gap 6px
-       ≈ 46px): mép trên cách đáy ~218px, nâng đáy lên 226px. */
+       ≈ 46px): mép trên cách đáy ~218px, nâng đáy lên 226px.
+       Đợt 20 — safezone: cộng thêm env(safe-area-inset-bottom) để
+       đáy cụm không chạm home indicator; không notch thì env() = 0,
+       số đo y hệt cũ. */
     @media (max-width: 640px) {
-      #mobile-touch { padding-bottom: 226px; }
+      #mobile-touch { padding-bottom: calc(226px + env(safe-area-inset-bottom)); }
     }
 
     /* UI đợt 6 — cụm nút cảm ứng thành 2 cột × 4 hàng (thêm CHẠY/LÉN/XÔ,
@@ -925,7 +938,11 @@
        trái sau joystick (x 140–530, y 162–210): tránh #hud-tr
        (x ≥ 600), tránh hotbar (mép trên 215) nhờ đáy vùng cảm ứng
        nâng lên 180px, prompt bottom 250px (đáy y 140) thì qua đỉnh
-       cụm (162) 22px. */
+       cụm (162) 22px. Đợt 20 — safezone: 180px cộng thêm
+       env(safe-area-inset-bottom) (home indicator ngang); joystick
+       + cụm nút trái/phải chừa inset ngang nhờ padding-left/right
+       max(20px, env()) ở rule gốc (rule này chỉ ghi đè
+       padding-bottom). */
     @media (max-height: 500px) {
       #hud-tr { width: 220px; max-height: calc(100vh - 20px); overflow-y: auto; gap: 5px; }
       /* Đợt 18 — hudoverlap: màn ngắn 844×390, #hud-bot rộng 422px
@@ -978,7 +995,7 @@
       #skills-worn { padding-top: 6px; margin-top: 2px; }
       #hud-tl { width: 220px; }
       .hint-line { display: none; }
-      #mobile-touch { padding-bottom: 180px; justify-content: flex-start; gap: 16px; }
+      #mobile-touch { padding-bottom: calc(180px + env(safe-area-inset-bottom)); justify-content: flex-start; gap: 16px; }
       .touch-acts { grid-template-columns: repeat(7, 48px); }
       #interact-prompt { bottom: 250px; }
       #car-dash { padding-top: 4px; }

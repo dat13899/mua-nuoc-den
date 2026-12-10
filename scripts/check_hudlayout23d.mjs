@@ -63,13 +63,30 @@ check('màn ngắn: tr-meta gọn 3 dòng (Đang cầm + Đạn + Túi/Huyết t
   && b7.includes('#hud-tr #hud-env { display: none; }'), '');
 check('màn ngắn: moodle tối đa 1 hàng + ẩn hint-line (đợt 19 moodlefix: rule thêm order:-1 để moodles lên đầu panel, max-height 34px không đổi)',
   b7.includes('#moodles { max-height: 34px; order: -1; }') && b7.includes('.hint-line { display: none; }'), '');
-check('màn ngắn: cụm cảm ứng 1 hàng 7 nút dồn trái sau joystick + đáy vùng cảm ứng 180px (đo thật: cụm 4×2 ở cột phải đè kín 4 thanh trạng thái #hud-tr; 1 hàng x 140–530, y 162–210 thì tránh #hud-tr x≥600 + hotbar mép trên 215)',
-  b7.includes('#mobile-touch { padding-bottom: 180px; justify-content: flex-start; gap: 16px; }')
+check('màn ngắn: cụm cảm ứng 1 hàng 7 nút dồn trái sau joystick + đáy vùng cảm ứng 180px + inset-bottom (đo thật: cụm 4×2 ở cột phải đè kín 4 thanh trạng thái #hud-tr; 1 hàng x 140–530, y 162–210 thì tránh #hud-tr x≥600 + hotbar mép trên 215; đợt 20 safezone cộng env(safe-area-inset-bottom) để không chạm home indicator ngang)',
+  b7.includes('#mobile-touch { padding-bottom: calc(180px + env(safe-area-inset-bottom)); justify-content: flex-start; gap: 16px; }')
   && b7.includes('.touch-acts { grid-template-columns: repeat(7, 48px); }'), '');
 check('màn ngắn: car-dash gọn lại (km/h 15px, cảnh báo 10px)',
   b7.includes('#car-dash-kmh { font-size: 15px; }') && b7.includes('.car-dash-warn { font-size: 10px; }'), '');
-check('đáy vùng cảm ứng gốc 104px + mobile 226px còn nguyên (không đụng rule cũ)',
-  html.includes('padding: 18px 20px 104px') && html.includes('#mobile-touch { padding-bottom: 226px; }'), '');
+check('đáy vùng cảm ứng gốc 104px + mobile 226px + inset-bottom còn nguyên (đợt 20 safezone: 226px thành calc(226px + env(safe-area-inset-bottom)), không notch thì env() = 0 nên số đo y hệt cũ)',
+  html.includes('padding: 18px 20px 104px') && html.includes('#mobile-touch { padding-bottom: calc(226px + env(safe-area-inset-bottom)); }'), '');
+
+// --- 3b. Đợt 20 — safezone: viewport-fit=cover + env() thật trong cụm cảm ứng ---
+// (check_hudlayout3d.mjs:102 chỉ pin env() "có mặt" trong block UI đợt 1 —
+// cảm giác an toàn giả: meta thiếu viewport-fit=cover thì env() = 0 trên
+// máy tai thỏ, và #mobile-touch không dùng env() ở breakpoint nào. Ở đây
+// assert cả hai: meta có viewport-fit=cover VÀ rule gốc #mobile-touch
+// dùng env() cho cả 3 phía.)
+const metaViewport = html.match(/<meta name="viewport" content="([^"]+)"\s*\/>/)?.[1] ?? '';
+check('meta viewport có viewport-fit=cover (không có thì env(safe-area-inset-*) = 0 trên máy tai thỏ)',
+  metaViewport.includes('viewport-fit=cover'), metaViewport);
+const mtBaseStart = html.indexOf('    #mobile-touch {');
+const mtBaseRule = mtBaseStart >= 0 ? html.slice(mtBaseStart, html.indexOf('}', mtBaseStart) + 1) : '';
+check('rule gốc #mobile-touch chừa inset trái/phải (joystick + cụm nút không chui dưới mép vuốt)',
+  mtBaseRule.includes('padding-left: max(20px, env(safe-area-inset-left))')
+  && mtBaseRule.includes('padding-right: max(20px, env(safe-area-inset-right))'), '');
+check('rule gốc #mobile-touch chừa inset-bottom (không chạm home indicator)',
+  mtBaseRule.includes('padding-bottom: calc(104px + env(safe-area-inset-bottom))'), '');
 
 // --- 4. Mobile portrait: cụm nút không đè moodle ------------------------------
 check('mobile: nút cảm ứng 48px (cụm 2×4 thấp xuống 219px thay vì 251px)',

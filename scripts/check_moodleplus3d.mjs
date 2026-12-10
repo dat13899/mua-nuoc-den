@@ -158,6 +158,6 @@ check('autotest: moodleplus ép tràn 17 moodle, kiểm chip +N, icon 4 mức, h
 // Pin membership (không pin thứ tự đuôi): thứ tự đầy đủ chỉ pin ở check_autotest3d.mjs
 // (EXPECTED_AUTOTESTS); thêm test mới vào cuối AUTOTEST_NAMES không được làm pin này stale.
 check('wiring: check_autotest3d liệt kê moodleplus (moodleplus là test thứ 100) + các test sau nó có mặt trong AUTOTEST_NAMES (membership, không pin thứ tự đuôi)',
-  ['streetlife', 'calories', 'jamsignal', 'moodleplus', 'playerrig', 'lootqty', 'deadcode', 'hudoverlap', 'modalfilter', 'mobilereload', 'modalgrid', 'poimap', 'radioquest', 'moodlefix', 'charpanel'].every((n) => autoSrc.includes(`'${n}',`)), '');check('wiring: check_all đăng ký check_moodleplus3d.mjs', checkAll.includes('check_moodleplus3d.mjs'), 'not registered');check('README: có mục moodleplus', readme.includes('moodleplus') && readme.includes('check_moodleplus3d.mjs'), 'README not updated');
+  ['streetlife', 'calories', 'jamsignal', 'moodleplus', 'playerrig', 'lootqty', 'deadcode', 'hudoverlap', 'modalfilter', 'mobilereload', 'modalgrid', 'poimap', 'radioquest', 'moodlefix', 'charpanel', 'safezone'].every((n) => autoSrc.includes(`'${n}',`)), '');check('wiring: check_all đăng ký check_moodleplus3d.mjs', checkAll.includes('check_moodleplus3d.mjs'), 'not registered');check('README: có mục moodleplus', readme.includes('moodleplus') && readme.includes('check_moodleplus3d.mjs'), 'README not updated');
 console.log(`\nmoodleplus3d: ${total - fail}/${total} checks passed, ${fail} failed`);
 if (fail > 0) process.exit(1);
