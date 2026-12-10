@@ -5,8 +5,7 @@
 // dạng màu (đầu giữ màu kind, thân/tay mặc màu áo theo phase).
 // Fail-on-old: FAILS on master 85e492ea (chưa có Z_SHIRTS /
 // setZombieShadow / đĩa CircleGeometry dưới chân người chơi).
-// Số test dự kiến 118 (sau charpanel 112 + safezone 113 + toastfix 114
-// + 3 hướng đồ họa 115–117); merge agent đánh lại nếu thứ tự gộp lệch.
+// Số test 117 (sau warmhanoi 115 + shopsigns 116; nightrain 118 gộp sau).
 // Run: node scripts/check_herostand3d.mjs
 import { readFileSync } from 'node:fs';
 
@@ -94,7 +93,7 @@ check('player: đĩa trong suốt + depthWrite false (vùng trong suốt không 
 check('player: áo xanh dương giữ nguyên (không đổi màu người chơi)',
   charlook.includes('shirt: 0x2f68a8'), '');
 
-// --- 4. Autotest herostand (test thứ 118 dự kiến) --------------------------
+// --- 4. Autotest herostand (test thứ 117) --------------------------
 check('autotest: có test herostand (NAMES + dispatch + method)',
   autoSrc.includes("'herostand',") && autoSrc.includes('herostand: () => this.autotestHerostand()')
   && autoSrc.includes('async autotestHerostand()'), '');
@@ -116,7 +115,7 @@ check('autotest: pin stealth đã cập nhật theo head mesh 512 (đầu 512 / 
   autoSrc.includes('mong đợi đầu 512 (256 đầu + 256 bóng) / thân 256 / tay 256'), '');
 
 // --- 5. Pin membership + pin cũ đã cập nhật --------------------------------
-check('wiring: check_autotest3d liệt kê herostand (test thứ 118 dự kiến)',
+check('wiring: check_autotest3d liệt kê herostand (test thứ 117)',
   checkAutotest.includes("'herostand'"), '');
 check('pin membership đã cập nhật: check_moodleplus3d liệt kê herostand',
   checkMoodleplus.includes("'herostand'"), '');
