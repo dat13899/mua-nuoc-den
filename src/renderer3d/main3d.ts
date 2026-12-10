@@ -11200,7 +11200,9 @@ function buildHourlyCtx(prevAbsMin: number, curHr: number): HourlyCtx {
 // Registry lấy handler làm chuẩn nên prompt giờ khớp [E].)
 // Band container/door (40–50, tieBreak 'nearest'): luật doorFirst
 // trong interact3d.ts — cửa gần nhất thắng, không thì tủ, không
-// thì thùng, không thì cửa (giữ đúng hành vi loop7-build).
+// thì thùng, không thì cửa (giữ đúng hành vi loop7-build); đồ nhỏ
+// (interiorprop, 47, đợt 24) thách đấu người thắng đó bằng dist
+// thật — gần hơn thì thắng.
 // Entry BỌC các hàm try* cũ — logic vẫn ở main3d.ts, trừ bẫy (S5:
 // sống trong forage3d.ts, đăng ký bằng registerTrapInteracts()),
 // tủ/cửa/cửa sổ/cầu thang (S6a: sống trong loot3d.ts / build3d.ts /
@@ -11265,6 +11267,13 @@ function registerAllInteracts(): void {
   // thả, nằm trên crate: mở modal với presetLoot là crate.loot.
   // S6c2: entry sống trong supplydrop3d.ts (registerSupplyCrateInteracts).
   registerSupplyCrateInteracts();
+  // 4c) Đợt 23 — loot đồ nhỏ trong nhà — NGAY SAU thùng tiếp tế
+  // (priority 47, trong band container/thùng/cửa 40–50, trước
+  // door 50; cùng họ loot trong nhà với tủ, thách đấu tủ/cửa
+  // bằng dist thật — đợt 24 đưa vào band, xem pickBandWinner).
+  // Entry sống trong interiorloot3d.ts
+  // (registerInteriorPropInteracts).
+  registerInteriorPropInteracts();
   // 5) Open / close door (or unbarricade) — sau tủ/thùng như cũ.
   // S6a: entry sống trong build3d.ts (registerDoorInteracts).
   registerDoorInteracts();
@@ -11286,11 +11295,6 @@ function registerAllInteracts(): void {
   // Entry sống trong fuel3d.ts (registerFuelInteracts): priority
   // 51, sau band container/thùng/cửa (40–50), trước dây thừng (54).
   registerFuelInteracts();
-  // Đợt 23 — loot đồ nhỏ trong nhà — NGAY SAU trạm xăng (priority
-  // 52, sau fuel-pump 51, trước dây thừng 54; cùng họ loot trong
-  // nhà với tủ nhưng đứng sau band container/cửa). Entry sống trong
-  // interiorloot3d.ts (registerInteriorPropInteracts).
-  registerInteriorPropInteracts();
   // 6) Deep fishing: a line already out wins over everything below
   // (the prompt already shows the cast progress, so [E] reels in).
   // S6c2: 2 entry 'fishing-reel' (60) + 'fishing-cast' (100) sống

@@ -268,27 +268,43 @@ export function clearInteracts(): void {
   ENTRIES.length = 0;
 }
 
-// Band container/door — 3 entry duy nhất có tieBreak 'nearest':
-// container (40), supply-crate (45), door (50). Luật chọn giữ
-// đúng tryInteractE cũ (loop7-build, biến doorFirst):
+// Band container/door — 4 entry duy nhất có tieBreak 'nearest':
+// container (40), supply-crate (45), interiorprop (47), door (50).
+// Luật chọn giữ đúng tryInteractE cũ (loop7-build, biến doorFirst):
 //  - cửa thắng khi gần hơn tủ (ngang nhau cửa cũng thắng — lối
 //    thoát ưu tiên, xem nearestWins) VÀ không xa hơn thùng;
 //  - không thì tủ thắng (dù thùng có gần hơn tủ);
 //  - không thì thùng thắng; còn lại cửa thắng.
 // KHÔNG phải "dist nhỏ nhất thắng" thuần túy — tủ luôn thắng
 // thùng khi cửa không phải gần nhất.
+// Đợt 24: đồ nhỏ (interiorprop, 47) thách đấu người thắng cũ
+// bằng khoảng cách thật — gần hơn thì thắng, ngang nhau thì người
+// thắng cũ giữ (cửa ra ưu tiên). Luật doorFirst giữa 3 entry cũ
+// giữ nguyên từng nhánh; đồ nhỏ chỉ so với người thắng của luật
+// đó, không phá thứ tự tủ-thùng-cửa với nhau.
 function pickBandWinner(band: ResolvedInteract[]): ResolvedInteract | null {
   if (band.length === 0) return null;
   const byId = (id: string): ResolvedInteract | undefined => band.find((b) => b.entry.id === id);
   const door = byId('door');
   const cont = byId('container');
   const crate = byId('supply-crate');
+  const prop = byId('interiorprop');
+  // Người thắng cũ theo luật doorFirst (giữ nguyên từng nhánh).
+  let legacy: ResolvedInteract | null = null;
   if (door && (!cont || nearestWins(door.target.dist, cont.target.dist) === 'door') && (!crate || door.target.dist <= crate.target.dist)) {
-    return door;
+    legacy = door;
+  } else if (cont) {
+    legacy = cont;
+  } else if (crate) {
+    legacy = crate;
+  } else {
+    legacy = door ?? null;
   }
-  if (cont) return cont;
-  if (crate) return crate;
-  return door ?? null;
+  // Đồ nhỏ thách đấu bằng dist thật: gần hơn thì thắng, ngang
+  // nhau thì người thắng cũ giữ. Không có người thắng cũ thì đồ
+  // nhỏ thắng một mình.
+  if (prop && legacy && prop.target.dist < legacy.target.dist) return prop;
+  return legacy ?? prop ?? null;
 }
 
 /** Resolve 1 lần, dùng chung cho handler [E] và prompt nổi:

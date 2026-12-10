@@ -1,8 +1,9 @@
 // Loot đồ nhỏ trong nhà (đợt 23 interiorloot): đồ nhỏ (sách / bát đĩa /
 // đèn bàn / chậu cây / cốc) đã bày trên mặt đồ kê từ đợt 16 nhưng CHỈ
 // trang trí — nhìn được mà không lấy được. Việc này nối đồ nhỏ vào
-// luật loot: entry [E] mới 'interiorprop' (priority 52, sau band
-// container/cửa) tìm đồ nhỏ gần nhất trong 2,5m + lấy thẳng vào túi
+// luật loot: entry [E] mới 'interiorprop' (priority 47, TRONG band
+// container/cửa — đợt 24 đưa vào band, xem check_propband3d.mjs)
+// tìm đồ nhỏ gần nhất trong 2,5m + lấy thẳng vào túi
 // (1 món/đồ, không modal) + rebuild mesh của riêng nhà đó (plan trừ
 // món đã lấy) + save món đã lấy theo nhà (fragment 'lootedProps'
 // riêng, key tag zone như lootedContainers, không refill).
@@ -62,8 +63,8 @@ check('interiorloot3d: no document usage', !/\bdocument\./.test(lootSrc), 'touch
 check('interiorloot3d: no window usage', !/\bwindow\./.test(lootSrc), 'touches window');
 check('interiorloot3d: no mesh creation (no THREE. / scene.add — +0 draw call)',
   !/THREE\./.test(lootSrc) && !/scene\.add/.test(lootSrc), '');
-check('interiorloot3d: entry KHÔNG vào band container/door (no tieBreak: property)',
-  !/tieBreak\s*:/.test(lootSrc), 'has tieBreak property');
+check("interiorloot3d: entry VÀO band container/door (tieBreak: 'nearest' — đợt 24, xem check_propband3d.mjs)",
+  /tieBreak:\s*'nearest'/.test(lootSrc), 'no tieBreak nearest');
 const hostFn = sliceBetween(main3d, 'function findNearestInteriorProp', '\n}\n');
 check('main3d findNearestInteriorProp: đọc plan từ interior đang active (act.props), không tính lại plan mỗi frame',
   hostFn.includes('interiorMgr.getActive()') && hostFn.includes('act.props') && !hostFn.includes('planInteriorProps'), '');
@@ -283,16 +284,16 @@ const vertsOf = (mesh) => (mesh ? mesh.geometry.getAttribute('position').count :
 const allSrc = readdirSync('src/renderer3d').filter((f) => f.endsWith('.ts'))
   .map((f) => readFileSync(`src/renderer3d/${f}`, 'utf8')).join('\n');
 const priLiterals = [...allSrc.matchAll(/priority:\s*(\d+)/g)].map((x) => Number(x[1]));
-const pri52literal = priLiterals.filter((p) => p === 52).length;
-check('priority 52 không bị entry nào khác dùng literal (chỉ interiorprop qua const INTERIOR_PROP_LOOT_PRIORITY = 52)',
-  pri52literal === 0 && /export const INTERIOR_PROP_LOOT_PRIORITY = 52/.test(lootSrc) && lootSrc.includes('priority: INTERIOR_PROP_LOOT_PRIORITY'), String(pri52literal));
+const pri47literal = priLiterals.filter((p) => p === 47).length;
+check('priority 47 không bị entry nào khác dùng literal (chỉ interiorprop qua const INTERIOR_PROP_LOOT_PRIORITY = 47)',
+  pri47literal === 0 && /export const INTERIOR_PROP_LOOT_PRIORITY = 47/.test(lootSrc) && lootSrc.includes('priority: INTERIOR_PROP_LOOT_PRIORITY'), String(pri47literal));
 check("entry 'interiorprop': id + group 'container' + radius 2.5",
   lootSrc.includes("id: 'interiorprop'") && lootSrc.includes("group: 'container'") && lootSrc.includes('radius: INTERIOR_PROP_LOOT_REACH_M'), '');
 check('interiorloot3d: INTERIOR_PROP_LOOT_REACH_M = 2.5', m.INTERIOR_PROP_LOOT_REACH_M === 2.5, String(m.INTERIOR_PROP_LOOT_REACH_M));
 check('interact3d: InteractCtx có host prop', interactSrc.includes('prop?: InteriorPropInteractHost'), '');
-check('main3d: registerInteriorPropInteracts() ngay sau registerFuelInteracts(), trước registerFishingInteracts() (thứ tự đăng ký theo priority 51 -> 52 -> 60)',
-  main3d.indexOf('registerInteriorPropInteracts();') > main3d.indexOf('registerFuelInteracts();') &&
-  main3d.indexOf('registerInteriorPropInteracts();') < main3d.indexOf('registerFishingInteracts();'), '');
+check('main3d: registerInteriorPropInteracts() ngay sau registerSupplyCrateInteracts(), trước registerDoorInteracts() (thứ tự đăng ký theo priority 45 -> 47 -> 50, trong band)',
+  main3d.indexOf('registerInteriorPropInteracts();') > main3d.indexOf('registerSupplyCrateInteracts();') &&
+  main3d.indexOf('registerInteriorPropInteracts();') < main3d.indexOf('registerDoorInteracts();'), '');
 check('main3d: buildInteractCtx gắn prop host', main3d.includes('prop: propHost,'), '');
 check('main3d: registerLootedPropsSave() ngay sau registerSearchedFurnSave()',
   main3d.indexOf('registerLootedPropsSave();') > main3d.indexOf('registerSearchedFurnSave();') &&

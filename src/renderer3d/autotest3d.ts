@@ -217,6 +217,7 @@ export const AUTOTEST_NAMES = [
   'interiorloot',
   'hudbotfix',
   'botbtns',
+  'propband',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -11024,6 +11025,165 @@ export class Autotest3D {
     return fail(`thử ${tried} đồ nhỏ mà không lấy được món nào ([E] thua entry khác hoặc ngoài tầm)`);
   }
 
+  /** Đợt 24 — đồ nhỏ vào band (propband): đồ nhỏ (entry 47, trong
+   *  band container/cửa) thách đấu tủ/cửa bằng khoảng cách thật —
+   *  đứng gần sách hơn tủ thì prompt "Lấy sách", đứng gần tủ hơn
+   *  sách thì prompt "Lục tủ"; [E] lấy được sách khi đồ nhỏ thắng.
+   *  Chạy ở Hoàng Cầu (quận spawn). Quét nhà tìm cặp (đồ loot được
+   *  trên bàn/giường, tủ gần nhất) cách nhau 1,0–2,4m; thử tối đa
+   *  12 cặp. Cửa reach 4m hay chen vào nên ứng viên nào cửa thắng
+   *  thì bỏ qua (không phải lỗi của band). */
+  async autotestPropband(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const map = this.sim.currentMap;
+    if (!map) return atFail('chưa load map quận nào');
+    if (!h.cityResult) return atFail('không có cityResult (chưa buildCity3D)');
+    const fail = (msg: string): AutotestOutcome => { h.closeAllModals(); return atFail(msg); };
+    await this.autotestFreshStart();
+    // Dời NPC / thương nhân / người nhờ giúp ra xa để [E] không bị
+    // cướp (như autotestInteriorloot — NPC 10 / trader 0 đều thắng 47).
+    for (const n of this.sim.worldMgr.npcs) { n.x += 500; n.z += 500; }
+    if (this.h.traderAnchor) { this.h.traderAnchor.x += 500; this.h.traderAnchor.z += 500; }
+    if (this.h.questAnchor) { this.h.questAnchor.x += 500; this.h.questAnchor.z += 500; }
+    if (this.h.escapeAnchor) { this.h.escapeAnchor.x += 500; this.h.escapeAnchor.z += 500; }
+    const dcBefore = h.cityResult.stats.drawCallsEst;
+    // 1) Thu thập ứng viên: đồ loot được trên bàn/giường + tủ gần
+    // nhất cách đồ 1,7–2,4m — tối đa 8. Lọc trước bằng hình học thuần
+    // (không teleport): cửa phải cách cả đồ lẫn tủ ≥5m (reach cửa
+    // 4,0m) nên cửa không bao giờ là gần nhất ở hai điểm test dù điểm
+    // đứng lệch ~1m khỏi điểm lý tưởng — tránh đốt 1 vòng teleport
+    // cho ứng viên cửa chen.
+    type Cand = { bIdx: number; propIdx: number; kind: 'books' | 'plant' | 'mug'; px: number; pz: number; cx: number; cz: number; dpc: number };
+    const cands: Cand[] = [];
+    for (let i = 0; i < map.buildings.length && cands.length < 8; i++) {
+      const furn = this.sim.interiorMgr.getInterior(map, i, 0).furniture;
+      const conts = furn.filter((f) => f.container);
+      if (conts.length === 0) continue;
+      const door = this.sim.interiorMgr.getDoor(map, i);
+      const props = planInteriorProps(furn, interiorSeedForFloor(i, 0));
+      for (let pi = 0; pi < props.length && cands.length < 8; pi++) {
+        const p = props[pi];
+        if (!isLootablePropKind(p.kind)) continue;
+        if (p.onKind !== 'table' && p.onKind !== 'bed') continue;
+        const part = p.parts[0];
+        if (!part) continue;
+        let best: { x: number; z: number; d: number } | null = null;
+        for (const f of conts) {
+          const d = Math.hypot(f.x - part.x, f.y - part.z);
+          if (!best || d < best.d) best = { x: f.x, z: f.y, d };
+        }
+        if (!best || best.d < 1.7 || best.d > 2.4) continue;
+        // Cửa cách đồ/tủ ≥5m: ở điểm A/B (điểm đứng lệch ≤~1m khỏi
+        // điểm lý tưởng) cửa vẫn ≥4m, lớn hơn mọi dProp/dCont được
+        // chấp nhận (≤2,5 / 2,8m) nên cửa không thể là gần nhất ở cả
+        // hai case.
+        if (Math.hypot(door.mid.x - part.x, door.mid.y - part.z) < 5) continue;
+        if (Math.hypot(door.mid.x - best.x, door.mid.y - best.z) < 5) continue;
+        cands.push({ bIdx: i, propIdx: pi, kind: p.kind as Cand['kind'], px: part.x, pz: part.z, cx: best.x, cz: best.z, dpc: best.d });
+      }
+    }
+    if (cands.length === 0) return fail('không tìm được cặp (đồ nhỏ, tủ) 1,7–2,4m nào ở Hoàng Cầu');
+    let tried = 0;
+    for (const cand of cands) {
+      tried++;
+      const door = this.sim.interiorMgr.getDoor(map, cand.bIdx);
+      await this.autotestTeleport(h.state.zoneSlug, door.mid.x - door.nx * 2, door.mid.y - door.ny * 2, 'nhà đồ nhỏ');
+      h.debug.debugEnterNearestHouse();
+      await this.autotestFrames(3);
+      const act = this.sim.interiorMgr.getActive();
+      if (!act || act.bIdx !== cand.bIdx) continue;
+      // Khoảng cách thật từ người chơi tới đồ / tủ / cửa (tính như
+      // host thật: đồ lấy từ part đầu, tủ lấy từ tâm đồ kê).
+      const dists = () => {
+        const dProp = Math.hypot(cand.px - this.sim.player.x, cand.pz - this.sim.player.z);
+        let dCont = Infinity;
+        for (const f of act.interior.furniture) {
+          if (!f.container) continue;
+          dCont = Math.min(dCont, Math.hypot(f.x - this.sim.player.x, f.y - this.sim.player.z));
+        }
+        const dDoor = Math.hypot(door.mid.x - this.sim.player.x, door.mid.y - this.sim.player.z);
+        return { dProp, dCont, dDoor };
+      };
+      // Điểm đứng: KHÔNG đặt thẳng lên đồ/tủ (đồ kê chặn ô đó nên
+      // debugFindWalkable xoắn ra tới 2m, làm cửa sổ hình học cho cả
+      // 2 case hẹp tới mức ứng viên hiếm khi đạt) mà đặt ở điểm lý
+      // tưởng trên đoạn đồ↔tủ, cách đầu gần 0,7m, rồi tìm điểm đứng
+      // được gần nhất (quét vòng 0,3m). Với dpc 1,7–2,4m, ở điểm A:
+      // dProp ≈ 0,7m, dCont ≈ dpc − 0,7m (cách ≥0,3m); điểm B đối xứng.
+      const placeNear = async (ix: number, iz: number): Promise<{ x: number; z: number }> => {
+        let spot: { x: number; z: number } | null = null;
+        outer: for (let r = 0; r <= 3; r += 0.3) {
+          const n = r === 0 ? 1 : 12;
+          for (let a = 0; a < n; a++) {
+            const nx = ix + Math.cos((a * 2 * Math.PI) / n) * r;
+            const nz = iz + Math.sin((a * 2 * Math.PI) / n) * r;
+            if (!h.isPlayerBlocked(map, nx, nz)) { spot = { x: nx, z: nz }; break outer; }
+          }
+        }
+        const s = spot ?? h.debug.debugFindWalkable(map, ix, iz) ?? { x: ix, z: iz };
+        this.sim.player.x = s.x; this.sim.player.z = s.z;
+        h.playerGroup.position.set(this.sim.player.x, 0, this.sim.player.z);
+        await this.autotestFrames(2);
+        return { x: s.x, z: s.z };
+      };
+      const ux = (cand.cx - cand.px) / cand.dpc;
+      const uz = (cand.cz - cand.pz) / cand.dpc;
+      // Case A: đứng gần đồ — đồ gần hơn tủ (cách ≥0,3m), cả hai
+      // trong tầm (đồ <2,5m, tủ <2,8m) thì prompt phải là "Lấy".
+      const spotA = await placeNear(cand.px + ux * 0.7, cand.pz + uz * 0.7);
+      let d = dists();
+      if (!(d.dProp < 2.5 && d.dCont < 2.8 && d.dProp + 0.3 < d.dCont)) continue;
+      const promptA = this.autotestPrompt();
+      if (!promptA.includes('Lấy')) {
+        if (promptA.includes('🚪')) continue; // cửa thắng thì bỏ qua ứng viên
+        return fail(`đồ gần hơn tủ (${d.dProp.toFixed(2)}m < ${d.dCont.toFixed(2)}m) mà prompt là "${promptA}" thay vì "Lấy" (nhà ${cand.bIdx})`);
+      }
+      // Showcase kiểm mắt (trước khi sang case B): giữ prompt [E]
+      // "Lấy sách" 10s để chụp ảnh đối chiếu với master (master hiện
+      // "Lục tủ" ở cùng điểm này).
+      const promptEl = document.getElementById('interact-prompt');
+      if (promptEl && promptEl.style.display !== 'none') {
+        promptEl.dataset.showcase = 'propband-prompt';
+        await this.autotestSleep(10000);
+        delete promptEl.dataset.showcase;
+      }
+      // Case B: đứng gần tủ — tủ gần hơn đồ (cách ≥0,3m), cả hai
+      // trong tầm thì prompt phải là "Lục".
+      await placeNear(cand.cx - ux * 0.7, cand.cz - uz * 0.7);
+      d = dists();
+      if (!(d.dCont < 2.8 && d.dProp < 2.5 && d.dCont + 0.3 < d.dProp)) continue;
+      const promptB = this.autotestPrompt();
+      if (!promptB.includes('Lục')) {
+        if (promptB.includes('🚪')) continue; // cửa thắng thì bỏ qua ứng viên
+        return fail(`tủ gần hơn đồ (${d.dCont.toFixed(2)}m < ${d.dProp.toFixed(2)}m) mà prompt là "${promptB}" thay vì "Lục" (nhà ${cand.bIdx})`);
+      }
+      // [E] lấy được sách khi đồ nhỏ thắng: về lại điểm A, bấm [E].
+      await placeNear(spotA.x, spotA.z);
+      d = dists();
+      if (!(d.dProp + 0.3 < d.dCont)) return fail('về điểm A mà đồ không còn gần hơn tủ nữa');
+      const promptA2 = this.autotestPrompt();
+      if (!promptA2.includes('Lấy')) return fail(`về điểm A mà prompt là "${promptA2}" thay vì "Lấy"`);
+      const key = interiorPropKey(h.state.zoneSlug, cand.bIdx, 0, cand.propIdx);
+      const itemId = propItemId(cand.kind, propRngForKey(key));
+      if (!itemId) return fail(`đồ ${cand.kind} loot được mà propItemId trả null`);
+      const haveBefore = h.countItem(itemId);
+      h.tryInteractE();
+      await this.autotestFrames(2);
+      if (h.countItem(itemId) !== haveBefore + 1) {
+        return fail(`bấm [E] mà túi không thêm ${itemId} (trước ${haveBefore}, sau ${h.countItem(itemId)})`);
+      }
+      if (h.cityResult.stats.drawCallsEst !== dcBefore) {
+        return fail(`lấy đồ làm drawCallsEst đổi ${dcBefore} -> ${h.cityResult.stats.drawCallsEst} (phải +0)`);
+      }
+      h.closeAllModals();
+      // Tọa độ để driver kiểm mắt chạy lại "before" trên master ở cùng
+      // điểm (div kết quả chỉ hiện PASS, không hiện detail — log riêng).
+      console.log(`[propband-coords] door=(${door.mid.x.toFixed(1)},${door.mid.y.toFixed(1)}) n=(${door.nx.toFixed(2)},${door.ny.toFixed(2)}) spotA=(${spotA.x.toFixed(1)},${spotA.z.toFixed(1)}) tủ=(${cand.cx.toFixed(1)},${cand.cz.toFixed(1)})`);
+      return atOk(`band: nhà ${cand.bIdx} door=(${door.mid.x.toFixed(1)},${door.mid.y.toFixed(1)}) n=(${door.nx.toFixed(2)},${door.ny.toFixed(2)}) spotA=(${spotA.x.toFixed(1)},${spotA.z.toFixed(1)}) tủ=(${cand.cx.toFixed(1)},${cand.cz.toFixed(1)}) — đồ gần hơn -> "Lấy", tủ gần hơn -> "Lục", [E] lấy ${itemId}, drawCalls ${dcBefore}`);
+    }
+    return fail(`thử ${tried} cặp mà không cặp nào cho cả 2 case (đồ thắng + tủ thắng)`);
+  }
+
   /** Đợt 22 wildcull (việc 1/4): thú hoang + xác thú + vệt máu VÔ HÌNH —
    *  cùng lỗi boundingSphere như zombie/mưa đợt 21 (sphere cache từ
    *  matrix identity ở menu scenic, vào game cả mesh bị cull dù matrix
@@ -12973,6 +13133,7 @@ export class Autotest3D {
     lampcone: () => this.autotestLampcone(),
     farmyield: () => this.autotestFarmyield(),
     interiorloot: () => this.autotestInteriorloot(),
+    propband: () => this.autotestPropband(),
     hudbotfix: () => this.autotestHudbotfix(),
     botbtns: () => this.autotestBotbtns(),
   };

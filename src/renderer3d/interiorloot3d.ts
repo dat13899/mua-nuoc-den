@@ -35,14 +35,16 @@ import { rollSkillBookId } from './skillbooks3d';
 import { hashString32 } from './trunkloot3d';
 import type { InteriorPropKind } from './interiorprops3d';
 
-/** Priority [E] của đồ nhỏ: 52 — sau band container/thùng/cửa
- *  (40–50) + trạm xăng (51), trước dây thừng (54). Đứng SAU band
- *  nên tủ/cửa thắng trước khi trong tầm (đồ nhỏ là loot nền, tủ
- *  mới là loot chính); chỉ thắng khi band trống — cùng lý do
- *  trunkloot (71) đứng sau vehicle (70). 52 trống (kiểm bằng grep
- *  priority: 51 fuel-pump, 54 sheet-rope, không có entry nào ở
- *  52–53). */
-export const INTERIOR_PROP_LOOT_PRIORITY = 52;
+/** Priority [E] của đồ nhỏ: 47 — TRONG band container/thùng/cửa
+ *  (40–50: container 40, supply-crate 45, interiorprop 47, door
+ *  50; 46/47/48/49 đều trống). Band phải liền nhau trong bảng
+ *  priority (resolveInteract gom các entry tieBreak liên tiếp —
+ *  fuel-pump 51 đứng ngay sau band sẽ đóng band lại, nên 52 cũ
+ *  không bao giờ vào band được dù có tieBreak). Đợt 24 đưa đồ nhỏ
+ *  vào band với luật "gần nhất thắng" (pickBandWinner): tủ/cửa
+ *  vẫn thắng khi gần hơn, đồ nhỏ thắng khi gần hơn — xem
+ *  interact3d.ts. */
+export const INTERIOR_PROP_LOOT_PRIORITY = 47;
 /** Tầm lấy đồ nhỏ (m, tính từ tâm đồ — đồ nằm trên mặt đồ kê, người
  *  chơi đứng sát mép đồ kê là trong tầm; tủ là 2,8m). */
 export const INTERIOR_PROP_LOOT_REACH_M = 2.5;
@@ -152,14 +154,14 @@ export function tryInteriorPropInteract3D(ctx: InteractCtx): boolean {
 }
 
 /** Đăng ký entry 'interiorprop' vào registry [E] (gọi 1 lần ở boot
- *  trong main3d.ts, ngay sau registerFuelInteracts). Priority 52,
- *  radius 2.5, group 'container' (cùng họ loot trong nhà với tủ),
- *  KHÔNG vào band container/door (pickBandWinner chỉ biết
- *  door/container/crate; một entry tieBreak lạ trong band sẽ thua
- *  luôn) — đứng sau band nên tủ/cửa thắng trước khi trong tầm. */
+ *  trong main3d.ts, ngay sau registerSupplyCrateInteracts). Priority
+ *  47, radius 2.5, group 'container' (cùng họ loot trong nhà với
+ *  tủ), tieBreak 'nearest' — TRONG band container/door
+ *  (pickBandWinner so đồ nhỏ với tủ/cửa/thùng bằng khoảng cách
+ *  thật; đợt 24). */
 export function registerInteriorPropInteracts(): void {
   registerInteract({
-    id: 'interiorprop', priority: INTERIOR_PROP_LOOT_PRIORITY, group: 'container', radius: INTERIOR_PROP_LOOT_REACH_M,
+    id: 'interiorprop', priority: INTERIOR_PROP_LOOT_PRIORITY, group: 'container', radius: INTERIOR_PROP_LOOT_REACH_M, tieBreak: 'nearest',
     find: (ctx) => {
       const p = ctx.prop?.nearestProp();
       if (!p) return null;
