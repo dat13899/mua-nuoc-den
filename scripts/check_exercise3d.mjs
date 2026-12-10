@@ -104,9 +104,9 @@ check('effMaxWeightKg: sức mạnh cộng vào trần (12/13/21)',
 check('effMaxWeightKg: mặc định strength 1 giữ hành vi cũ',
   m.effMaxWeightKg(false, false, false) === 12 && m.effMaxWeightKg(true, false, true) === 20, '');
 
-// --- 3. Định nghĩa 3 bài tập ----------------------------------------------
+// --- 3. Định nghĩa 4 bài tập (đợt 24 smallfixes: + Burpees) --------------
 {
-  check('defs: 3 bài, mỗi buổi 30 phút', m.EXERCISES.length === 3
+  check('defs: 4 bài, mỗi buổi 30 phút', m.EXERCISES.length === 4
     && m.EXERCISES.every((d) => d.minutes === 30), m.EXERCISES.map((d) => d.id).join());
   const push = m.exerciseDef('pushups');
   check('defs: chống đẩy → +35 XP Sức mạnh, tốn 25 stamina',
@@ -118,6 +118,14 @@ check('effMaxWeightKg: mặc định strength 1 giữ hành vi cũ',
   check('defs: squat → +25 Sức mạnh + 10 Thể lực',
     sq.xp.length === 2 && sq.xp[0].key === 'strength' && sq.xp[0].amt === 25
     && sq.xp[1].key === 'fitness' && sq.xp[1].amt === 10, '');
+  // Burpees vanilla tính theo rep (Strength +4,8 + Fitness +3,2/rep,
+  // cường độ Heavy); game tính theo buổi 30 phút / tổng 35 XP nên
+  // chia 21/14 theo đúng tỉ lệ vanilla 60/40, tốn hơn squat.
+  const bur = m.exerciseDef('burpees');
+  check('defs: burpees → +21 Sức mạnh + 14 Thể lực, tốn 30 stamina (Heavy)',
+    bur.xp.length === 2 && bur.xp[0].key === 'strength' && bur.xp[0].amt === 21
+    && bur.xp[1].key === 'fitness' && bur.xp[1].amt === 14 && bur.staminaCost === 30
+    && bur.minutes === 30 && bur.fatigueCost === 14, '');
 }
 
 // --- 4. Gate: không tập được khi nào ---------------------------------------

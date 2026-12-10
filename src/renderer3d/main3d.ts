@@ -398,7 +398,7 @@ import {
   ALARM_HOUR_MAX as SLEEP_ALARM_MAX, ALARM_HOUR_MIN as SLEEP_ALARM_MIN,
 } from './alarm3d';
 import {
-  freshSleepSave3D, nightmareChance3D, registerSleepSave, resolveSleep3D, sleepRestoreFor3D,
+  alarmWarning3D, freshSleepSave3D, nightmareChance3D, registerSleepSave, resolveSleep3D, sleepRestoreFor3D,
   SLEEP_BED_REACH_M, SLEEP_HOURS_3D, SLEEP_HOUSE_GATE_M, SLEEP_VEHICLE_GATE_M,
   SLEEP_VEHICLE_REACH_M, SLEEP_WOKEN_RADIUS_M, SLEEP_DRUNK_WINDOW_MIN,
   SLEEP_SORE_FATIGUE, SLEEP_SPOT3D,
@@ -8793,10 +8793,18 @@ function renderSleepModal(spot: SleepSpot3D): void {
     for (let h = SLEEP_ALARM_MIN; h <= SLEEP_ALARM_MAX; h++) {
       opts.push(`<option value="${h}"${sleepModalAlarm === h ? ' selected' : ''}>${String(h).padStart(2, '0')}:00</option>`);
     }
-    alarmRow.innerHTML = `<label style="font-size:12px;">⏰ Báo thức (04:00–10:00): </label><select id="sleep-alarm-sel">${opts.join('')}</select> <span style="color:#9eb0c0;font-size:12px;">Chuông kêu 15m — zombie gần đó nghe thấy!</span>`;
+    // Đợt 24 smallfixes: báo thức nằm ngoài giấc đã chọn thì cảnh
+    // báo ngay trong modal (báo thức đó sẽ bị loại lặng, dậy mà
+    // chuông không reo) — chỉ cảnh báo, không đổi luật ngủ.
+    const alarmWarn = alarmWarning3D(nowAbsMin(), sleepModalAlarm, sleepModalHours);
+    alarmRow.innerHTML = `<label style="font-size:12px;">⏰ Báo thức (04:00–10:00): </label><select id="sleep-alarm-sel">${opts.join('')}</select> <span style="color:#9eb0c0;font-size:12px;">Chuông kêu 15m — zombie gần đó nghe thấy!</span>${alarmWarn ? ` <span id="sleep-alarm-warn" style="color:#f0b429;font-size:12px;">${alarmWarn}</span>` : ''}`;
     document.getElementById('sleep-alarm-sel')!.addEventListener('change', (e) => {
       const v = (e.target as HTMLSelectElement).value;
       sleepModalAlarm = v === '' ? null : parseInt(v, 10);
+      // Đợt 24 smallfixes: đổi giờ báo thức thì vẽ lại modal để cảnh
+      // báo "nằm ngoài giấc" cập nhật theo giờ mới (không thì cảnh
+      // báo cũ còn nguyên dù người chơi đã đổi sang giờ reo được).
+      renderSleepModal(spot);
     });
   }
 }
@@ -8902,6 +8910,11 @@ function confirmSleep(): void {
   if (r.woken && r.wokenBy === 'carBang') parts.push('🔨 Zombie đập cửa xe đánh thức bạn — nó đang đứng sát xe!');
   else if (r.woken) parts.push('🔨 Bị đánh thức bởi tiếng đập cửa — zombie đang ở ngoài cửa!');
   if (r.alarmRang) parts.push(`⏰ Báo thức reo đúng ${String(sleepModalAlarm).padStart(2, '0')}:00`);
+  // Đợt 24 smallfixes: báo thức đã đặt mà không reo vì nằm ngoài
+  // giấc đã chọn thì nhắc 1 dòng lúc dậy (không thì người chơi dậy
+  // 10:00 mà không biết vì sao chuông không kêu). Dậy sớm vì ác
+  // mộng / đập cửa thì đã có dòng riêng nên không nhắc thêm.
+  else if (sleepModalAlarm !== null && alarmWarning3D(startAbs, sleepModalAlarm, sleepModalHours)) parts.push(`⏰ Báo thức ${String(sleepModalAlarm).padStart(2, '0')}:00 nằm ngoài giấc ${sleepModalHours} tiếng nên không reo`);
   if (r.sore) parts.push('😖 Đau cổ vì ngủ sàn/xe');
   if (r.drunk) parts.push('🍺 Giấc chập chờn vì rượu');
   showToast(parts.join(' · '));
@@ -13901,7 +13914,11 @@ function doExercise(id: ExerciseId): void {
   playLootChime();
   showToast(`${def.name} xong! (${r.minutes} phút)${r.halfXp ? ' — tập quá 3 buổi/ngày nên chỉ được nửa XP' : ''}${r.soreApplied ? ' 🥵 Tập khi mệt quá nên bị ĐAU CƠ 6 giờ — tốc độ ×0,9!' : ''}`);
   closeAllModals();
-  renderSkillsModal();
+  // Đợt 24 smallfixes: buổi tập xong thì vẽ lại modal TẬP chứ không
+  // phải modal [K] đang ẩn như cũ (toggle mở lại vẫn vẽ lại từ đầu
+  // nên lệnh này chỉ làm tươi DOM ẩn — giữ cấu trúc làm tươi sau
+  // buổi tập, không xóa hẳn).
+  renderExerciseModal();
   syncHud(); saveGame(true);
 }
 

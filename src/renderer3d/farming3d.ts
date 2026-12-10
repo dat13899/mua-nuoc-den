@@ -554,19 +554,25 @@ export function registerFarmInteracts(): void {
     find: (ctx) => {
       const host = ctx.farm;
       if (!host) return null;
+      // Đợt 24 smallfixes: farm chỉ nhường nhánh ĐÀO luống mới.
+      // Luống đã có sẵn thì farm thắng để chăm luống — đợt 23 nhường
+      // cả nhánh chăm nên cầm hố gai trong túi là không chăm được
+      // luống nào (chặn hoàn toàn), dù hố/xác chỉ cần nhường khi đào
+      // luống mới. Thứ tự: luống gần thắng trước, rồi mới xét nhường.
+      const p = host.nearestPlot(2.8);
+      if (p) return { id: `plot:${p.x},${p.z}`, dist: Math.hypot(p.x - ctx.px, p.z - ctx.pz), data: p };
       // farmyield (đợt 23): farm (90) được xét trước spike-pit (92) /
       // electric-fence (93) / corpse (96) nên phải tự nhường [E] khi
-      // (a) người chơi đang cầm hố gai/rào điện — nếu không, hố/rào
-      // chỉ đặt được trên cỏ hoang (nơi farm đã nhường cho forage);
-      // (b) có xác zombie còn đồ trong tầm lục 2.2m — nếu không, xác
-      // nằm trên đất đào được không lục được (prompt hiện "Đào
-      // luống" thay vì "Lục xác"). nearestCorpse đã lọc xác hết hạn
-      // + hết đồ nên farm chỉ nhường khi xác lục được thật.
+      // đào luống mới mà (a) người chơi đang cầm hố gai/rào điện —
+      // nếu không, hố/rào chỉ đặt được trên cỏ hoang (nơi farm đã
+      // nhường cho forage); (b) có xác zombie còn đồ trong tầm lục
+      // 2.2m — nếu không, xác nằm trên đất đào được không lục được
+      // (prompt hiện "Đào luống" thay vì "Lục xác"). nearestCorpse
+      // đã lọc xác hết hạn + hết đồ nên farm chỉ nhường khi xác lục
+      // được thật.
       if (ctx.countItem('spike_pit') > 0 || ctx.countItem('electric_fence') > 0) return null;
       const ch = ctx.corpse;
       if (ch && nearestCorpse(ch.corpses(), ch.zoneSlug(), ctx.px, ctx.pz, ctx.day)) return null;
-      const p = host.nearestPlot(2.8);
-      if (p) return { id: `plot:${p.x},${p.z}`, dist: Math.hypot(p.x - ctx.px, p.z - ctx.pz), data: p };
       const spot = host.digSpot();
       // loop4-forage: inside a park/grass polygon [E] forages
       // instead of digging — tryFarmInteract3D trả false trên đất

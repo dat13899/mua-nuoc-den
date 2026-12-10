@@ -218,6 +218,7 @@ export const AUTOTEST_NAMES = [
   'hudbotfix',
   'botbtns',
   'propband',
+  'smallfixes',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -11516,6 +11517,178 @@ export class Autotest3D {
     return atOk(`farm nhường [E]: baseline đào luống tại (${digBase.x.toFixed(0)},${digBase.z.toFixed(0)}), cầm hố gai đặt được hố tại (${digPit.x.toFixed(0)},${digPit.z.toFixed(0)}), cầm rào điện đặt được rào tại (${digFence.x.toFixed(0)},${digFence.z.toFixed(0)}), xác lục được + dọn sau khi lấy hết tại (${digCorpse.x.toFixed(0)},${digCorpse.z.toFixed(0)})`);
   }
 
+  /** Đợt 24 smallfixes (việc 4/4): gói 4 fix nhỏ — (1) báo thức nằm
+   *  ngoài giấc: modal ngủ cảnh báo + toast lúc dậy nhắc 1 dòng,
+   *  hành vi ngủ không đổi (ngủ 02:00 hẹn 04:00 + 8h → dậy 10:00,
+   *  chuông không reo); (2) Burpees tập được (+21 Sức mạnh + 14 Thể
+   *  lực); (3) buổi tập xong mở lại modal tập vẫn vẽ đủ 4 bài
+   *  (render-on-open); (4) cầm hố gai mà có luống gần thì [E] vẫn
+   *  chăm luống (gieo được hạt) thay vì đặt hố. */
+  async autotestSmallfixes(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const fail = (msg: string): AutotestOutcome => { h.closeAllModals(); debugFlags.god = true; return atFail(msg); };
+    // Dời NPC / chó / mèo / gà / thương nhân / nhiệm vụ ra xa để [E]
+    // không bị cướp (như autotestFarmyield); xe để lại cho phần ngủ.
+    for (const n of this.sim.worldMgr.npcs) { n.x += 500; n.z += 500; }
+    for (const d of this.sim.dogs) { d.x += 500; d.z += 500; }
+    for (const c of this.sim.cats) { c.x += 500; c.z += 500; }
+    for (const c of this.sim.chickens) { c.x += 500; c.z += 500; }
+    if (h.traderAnchor) { h.traderAnchor.x += 500; h.traderAnchor.z += 500; }
+    if (h.questAnchor) { h.questAnchor.x += 500; h.questAnchor.z += 500; }
+    if (h.escapeAnchor) { h.escapeAnchor.x += 500; h.escapeAnchor.z += 500; }
+    h.debug.debugClearZombies();
+    // Setup như autotestDeadcode: mệt 79 (dưới ngưỡng ngủ sâu 80 và
+    // ác mộng 90 nên giấc 8h là xác định), no/khát 80, tắt god để mệt
+    // không bị reset về 0 mỗi frame.
+    debugFlags.god = false;
+    this.h.deep.fatigue = 79;
+    this.h.state.food = 80;
+    this.h.state.water = 80;
+    const clearNear = (r: number): void => {
+      for (let i = this.sim.zombies.length - 1; i >= 0; i--) {
+        const z = this.sim.zombies[i];
+        if (z?.alive && Math.hypot(z.x - this.sim.player.x, z.z - this.sim.player.z) < r) this.sim.zombies.splice(i, 1);
+      }
+    };
+    // --- 1) Báo thức nằm ngoài giấc: cảnh báo trong modal + dòng lúc dậy.
+    const v = this.h.vehicleMgr.vehicles
+      .filter((vv) => vv.kind === 'car')
+      .sort((a, b) => Math.hypot(a.x - this.sim.player.x, a.z - this.sim.player.z) - Math.hypot(b.x - this.sim.player.x, b.z - this.sim.player.z))[0];
+    if (!v) return fail('không tìm được ô tô nào trong quận để test');
+    v.body = 100; v.engine = 100; v.tires = 100; v.speed = 0; v.hasKey = true; v.hotwired = false;
+    h.addItem('alarm_clock', 1);
+    const sleepModal = document.getElementById('modal-sleep') as HTMLElement;
+    const sleepBtn = () => document.querySelector('button[data-car-sleep]') as HTMLButtonElement | null;
+    // Đặt giờ 02:00 TRƯỚC khi mở modal (cảnh báo tính theo giờ lúc
+    // render; đặt sau thì cảnh báo cũ còn nguyên — drift vài phút
+    // game trong vài frame không sao vì chỉ assert phần không phụ
+    // thuộc giờ chính xác).
+    this.h.state.gameMinutes = 120; this.h.state.day = 1;
+    this.sim.player.x = v.x + 1.5; this.sim.player.z = v.z;
+    this.h.playerGroup.position.set(this.sim.player.x, 0, this.sim.player.z);
+    await this.autotestFrames(3);
+    clearNear(25);
+    if (!/Sửa xe|Mở cốp/.test(this.autotestPrompt())) return fail(`đứng sát ô tô mà prompt xe không hiện (prompt: "${this.autotestPrompt()}")`);
+    this.h.tryInteractE();
+    await this.autotestFrames(2);
+    if (this.h.modalVehicle.style.display !== 'flex') return fail('bấm E cạnh ô tô mà menu xe không mở');
+    if (!sleepBtn()) { this.h.closeAllModals(); return fail('menu ô tô mở nhưng thiếu nút Ngủ trong xe'); }
+    sleepBtn()!.click();
+    await this.autotestFrames(2);
+    if (sleepModal.style.display !== 'flex') return fail(`bấm Ngủ trong xe mà modal ngủ không mở (toast: "${this.autotestLastToast()}")`);
+    let alarmSel = document.getElementById('sleep-alarm-sel') as HTMLSelectElement | null;
+    if (!alarmSel) return fail('có Đồng hồ báo thức trong túi mà modal ngủ không hiện hàng chọn giờ báo thức');
+    alarmSel.value = '4';
+    alarmSel.dispatchEvent(new Event('change', { bubbles: true }));
+    await this.autotestFrames(2);
+    // Change handler vẽ lại modal nên select bị tạo lại — query lại.
+    alarmSel = document.getElementById('sleep-alarm-sel') as HTMLSelectElement | null;
+    if (!alarmSel || alarmSel.value !== '4') return fail('đổi báo thức 04:00 mà select không giữ giá trị sau khi vẽ lại modal');
+    const alarmRow = document.getElementById('sleep-alarm-row')?.textContent ?? '';
+    if (!/nằm ngoài giấc 8 tiếng/.test(alarmRow) || !/sẽ không reo/.test(alarmRow)) return fail(`báo thức 04:00 ngoài giấc 8h mà modal không cảnh báo (hàng báo thức: "${alarmRow}")`);
+    // Showcase cho kiểm mắt: giữ modal mở 10s để driver chụp cảnh báo.
+    sleepModal.dataset.showcase = 'smallfixes-alarm';
+    await this.autotestSleep(10000);
+    delete sleepModal.dataset.showcase;
+    clearNear(25);
+    const absBefore = this.h.state.day * 24 * 60 + this.h.state.gameMinutes;
+    (document.getElementById('btn-sleep-go') as HTMLButtonElement | null)?.click();
+    // Đọc toast NGAY sau click đồng bộ (toast chỉ sống 2,45s wall-clock).
+    const sleepToast = this.autotestLastToast();
+    await this.autotestFrames(3);
+    this.h.closeAllModals();
+    const absAfter = this.h.state.day * 24 * 60 + this.h.state.gameMinutes;
+    const sleptMin = absAfter - absBefore;
+    if (!(sleptMin >= 480 && sleptMin < 490)) { return fail(`ngủ 02:00 hẹn 04:00 + 8h mà đồng hồ chỉ nhảy ${sleptMin.toFixed(1)} phút (mong đợi 480 — hành vi ngủ phải không đổi)`); }
+    if (!/Đã ngủ 8 tiếng trên Ghế xe/.test(sleepToast)) return fail(`ngủ xong mà toast không báo ngủ 8 tiếng trên Ghế xe: "${sleepToast}"`);
+    if (!/Báo thức 04:00 nằm ngoài giấc 8 tiếng nên không reo/.test(sleepToast)) return fail(`báo thức nằm ngoài giấc mà toast lúc dậy không nhắc: "${sleepToast}"`);
+    // --- 2) Burpees tập được (+21 Sức mạnh + 14 Thể lực).
+    h.debug.debugClearZombies();
+    const strBefore = this.h.deep.skills.strength.xp;
+    const fitBefore = this.h.deep.skills.fitness.xp;
+    (document.getElementById('act-exercise') as HTMLButtonElement | null)?.click();
+    await this.autotestFrames(2);
+    const exModal = document.getElementById('modal-exercise') as HTMLElement;
+    if (exModal.style.display !== 'flex') return fail('bấm Tập thể dục mà modal tập không mở');
+    const exList = document.getElementById('exercise-list')!;
+    if (!/Burpees/.test(exList.textContent ?? '')) return fail(`modal tập thiếu Burpees (danh sách: "${exList.textContent}")`);
+    // Showcase cho kiểm mắt: giữ modal mở 30s để driver chụp danh sách
+    // 4 bài — 10s từng lỡ vì driver đang bận chụp shot báo thức, mà
+    // chụp screenshot dưới SwiftShader có lúc mất >10s (2026-12-11).
+    exModal.dataset.showcase = 'smallfixes-burpees';
+    await this.autotestSleep(30000);
+    delete exModal.dataset.showcase;
+    const burBtn = exList.querySelector('button[data-exercise="burpees"]') as HTMLButtonElement | null;
+    if (!burBtn) return fail('modal tập có chữ Burpees mà không có nút tập burpees');
+    burBtn.click();
+    // Đọc toast NGAY sau click đồng bộ.
+    const exToast = this.autotestLastToast();
+    await this.autotestFrames(2);
+    if (!/Burpees xong!/.test(exToast)) return fail(`tập Burpees mà toast không báo xong: "${exToast}"`);
+    // XP qua addXp nhân hệ số Buồn bã (unhappyXpMult, ×0,75 ở buồn
+    // 100) nên trong game thật không nhận đúng 21/14 — số đúng tuyệt
+    // đối đã pin ở node check (applyExerciseSession). Ở đây assert
+    // sàn 75% + tỉ lệ Sức mạnh:Thể lực = 21:14 (cùng hệ số nhân).
+    const strGain = this.h.deep.skills.strength.xp - strBefore;
+    const fitGain = this.h.deep.skills.fitness.xp - fitBefore;
+    if (!(strGain >= 15 && fitGain >= 10 && Math.abs(strGain / 21 - fitGain / 14) < 0.02)) {
+      return fail(`tập Burpees mà XP không tăng đúng tỉ lệ (Sức mạnh ${strBefore} -> ${this.h.deep.skills.strength.xp} (+${strGain.toFixed(2)}), Thể lực ${fitBefore} -> ${this.h.deep.skills.fitness.xp} (+${fitGain.toFixed(2)}), mong +21/+14 trước hệ số Buồn bã)`);
+    }
+    // --- 3) Mở lại modal tập vẫn vẽ đủ 4 bài (render-on-open).
+    (document.getElementById('act-exercise') as HTMLButtonElement | null)?.click();
+    await this.autotestFrames(2);
+    if (exModal.style.display !== 'flex') return fail('tập xong, mở lại modal tập mà modal không mở');
+    const btns = document.querySelectorAll('#exercise-list button[data-exercise]');
+    if (btns.length !== 4) return fail(`mở lại modal tập mà chỉ còn ${btns.length} nút bài tập (mong 4)`);
+    this.h.closeAllModals();
+    // --- 4) Cầm hố gai mà có luống gần thì [E] vẫn chăm luống.
+    for (const vv of this.h.vehicleMgr.vehicles) { vv.x += 500; vv.z += 500; }
+    const setPos = async (x: number, z: number): Promise<{ x: number; z: number }> => {
+      const map = this.sim.currentMap;
+      const spot = (map ? h.debug.debugFindWalkable(map, x, z) : null) ?? { x, z };
+      this.sim.player.x = spot.x; this.sim.player.z = spot.z;
+      h.playerGroup.position.set(this.sim.player.x, 0, this.sim.player.z);
+      await this.autotestFrames(3);
+      return { x: this.sim.player.x, z: this.sim.player.z };
+    };
+    const ox = this.sim.player.x, oz = this.sim.player.z;
+    const offsets: [number, number][] = [[0, 0]];
+    for (const r of [5, 10, 15, 20, 25, 30] as const) {
+      for (const [dx, dz] of [[r, 0], [-r, 0], [0, r], [0, -r], [r, r], [-r, -r], [r, -r], [-r, r]] as const) offsets.push([dx, dz]);
+    }
+    let digSpot: { x: number; z: number } | null = null;
+    for (const [dx, dz] of offsets) {
+      const at = await setPos(ox + dx, oz + dz);
+      if (/Đào luống trồng rau/.test(this.autotestPrompt())) { digSpot = at; break; }
+    }
+    if (!digSpot) return fail(`quét ${offsets.length} điểm quanh vị trí hiện tại mà không thấy đất đào được`);
+    const plots0 = this.sim.farmPlots.length;
+    h.tryInteractE();
+    await this.autotestFrames(2);
+    if (this.sim.farmPlots.length !== plots0 + 1) return fail(`bấm E mà không đào được luống (plots ${plots0} -> ${this.sim.farmPlots.length}, toast: "${this.autotestLastToast()}")`);
+    const plot = this.sim.farmPlots[this.sim.farmPlots.length - 1];
+    if (!h.addItem('spike_pit', 1)) return fail('không nhét được Hố gai vào túi');
+    if (!h.addItem('seed_cabbage', 1)) return fail('không nhét được Hạt bắp cải vào túi');
+    await this.autotestFrames(2);
+    const pPlot = this.autotestPrompt();
+    if (!/Luống trống — gieo hạt/.test(pPlot)) return fail(`có luống gần + cầm hố gai mà prompt là "${pPlot}" (mong đợi Luống trống — gieo hạt — farm phải thắng để chăm luống)`);
+    // Showcase cho kiểm mắt: giữ prompt 10s để driver chụp.
+    const promptEl = document.getElementById('interact-prompt');
+    if (promptEl && promptEl.style.display !== 'none') {
+      promptEl.dataset.showcase = 'smallfixes-plot';
+      await this.autotestSleep(10000);
+      delete promptEl.dataset.showcase;
+    }
+    const pits0 = this.sim.spikePits.length;
+    h.tryInteractE();
+    await this.autotestFrames(2);
+    if (this.sim.spikePits.length !== pits0) return fail(`bấm E cạnh luống mà lại đặt hố gai (pits ${pits0} -> ${this.sim.spikePits.length}) — farm phải thắng để chăm luống`);
+    if (h.countItem('spike_pit') !== 1) return fail('chăm luống mà Hố gai trong túi bị mất');
+    if (plot.crop !== 'cabbage') return fail(`bấm E cạnh luống mà không gieo được hạt bắp cải (crop=${plot.crop ?? 'trống'}, toast: "${this.autotestLastToast()}")`);
+    debugFlags.god = true;
+    return atOk(`báo thức 04:00 ngoài giấc 8h: modal cảnh báo + dậy 10:00 sau 480 phút + toast nhắc không reo; Burpees tập được (+21 Sức mạnh + 14 Thể lực), mở lại modal tập đủ 4 bài; cầm hố gai vẫn gieo được bắp cải vào luống gần`);
+  }
+
   // --- Runner -----------------------------------------------------------------
 
   /** PILLAR A4: nhà nhiều tầng — [E] cầu thang lên tầng (y = tầng ×
@@ -13136,6 +13309,7 @@ export class Autotest3D {
     propband: () => this.autotestPropband(),
     hudbotfix: () => this.autotestHudbotfix(),
     botbtns: () => this.autotestBotbtns(),
+    smallfixes: () => this.autotestSmallfixes(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);

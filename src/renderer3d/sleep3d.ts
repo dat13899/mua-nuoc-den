@@ -293,6 +293,27 @@ export function resolveSleep3D(ctx: SleepCtx3D, rng: () => number = Math.random)
 }
 
 // --- save ------------------------------------------------------------------
+/** Cảnh báo khi báo thức nằm ngoài giấc đã chọn (đợt 24 smallfixes):
+ *  báo thức đó sẽ bị loại lặng trong resolveSleep3D (alarmHours >
+ *  cappedHours) nên người chơi dậy mà không hiểu vì sao chuông
+ *  không reo. Chỉ cảnh báo, KHÔNG đổi luật ngủ: giấc vẫn dài như
+ *  đã chọn, báo thức vẫn không reo. Trả null khi báo thức reo được
+ *  (nằm trong giấc) hoặc không đặt báo thức. */
+export function alarmWarning3D(startAbsMin: number, alarmHour: number | null, plannedHours: number): string | null {
+  if (alarmHour === null) return null;
+  const wakeAt = alarmWakeAt(startAbsMin, alarmHour);
+  const capped = Math.max(1, Math.min(16, Math.floor(plannedHours)));
+  if ((wakeAt - startAbsMin) / 60 <= capped) return null;
+  // gameMinutes là số thực (đồng hồ trôi theo frame) nên startAbsMin
+  // có phần lẻ — làm tròn trước khi tách giờ/phút, kẻo hiện
+  // "10:1.3999999999999773" trong modal (bắt bằng mắt 2026-12-11).
+  const wakeMin = Math.round(startAbsMin) + capped * 60;
+  const hh = String(Math.floor((wakeMin % 1440) / 60)).padStart(2, '0');
+  const mm = String(wakeMin % 60).padStart(2, '0');
+  return `⚠️ Báo thức ${String(alarmHour).padStart(2, '0')}:00 nằm ngoài giấc ${capped} tiếng — sẽ không reo, dậy ${hh}:${mm}.`;
+}
+
+// --- save ------------------------------------------------------------------
 /** loop7-sleep save: số đêm sàn/xe liên tiếp (đau cổ), mốc uống
  *  bia/rượu gần nhất (phút game tuyệt đối, null = chưa uống), giờ
  *  báo thức nhớ lần trước (04–10, null = chưa đặt), số đêm đã ngủ

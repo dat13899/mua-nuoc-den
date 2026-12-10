@@ -38,7 +38,7 @@
 import { registerSaveFragment, type SaveCtx } from './save3d';
 import type { SkillKey } from './survival3d';
 
-export type ExerciseId = 'pushups' | 'situps' | 'squats';
+export type ExerciseId = 'pushups' | 'situps' | 'squats' | 'burpees';
 
 export interface ExerciseDef {
   id: ExerciseId;
@@ -85,8 +85,14 @@ export const EXERCISE3D = {
   meleeMultPerStrengthLevel: 0.03,
 } as const;
 
-/** 3 bài tập — theo vanilla: chống đẩy → Sức mạnh, gập bụng →
- *  Thể lực, squat → Sức mạnh + Thể lực (chia đôi). */
+/** 4 bài tập — theo vanilla: chống đẩy → Sức mạnh, gập bụng →
+ *  Thể lực, squat → Sức mạnh + Thể lực (chia đôi), burpees →
+ *  toàn thân, cường độ Heavy (đợt 24 smallfixes). Vanilla tính
+ *  theo rep (burpees: Strength +4,8 + Fitness +3,2/rep); game này
+ *  tính theo buổi 30 phút / tổng 35 XP như các bài khác nên chia
+ *  21/14 theo đúng tỉ lệ vanilla 60/40 (4,8:3,2). Tốn hơn squat
+ *  vì cường độ Heavy. Tạ chưa có trong catalog nên Bicep curls
+ *  (cần tạ) để sau. */
 export const EXERCISES: ExerciseDef[] = [
   {
     id: 'pushups', name: '💪 Chống đẩy', minutes: 30,
@@ -102,6 +108,11 @@ export const EXERCISES: ExerciseDef[] = [
     id: 'squats', name: '🦵 Squat', minutes: 30,
     staminaCost: 25, foodCost: 6, waterCost: 8, fatigueCost: 12,
     xp: [{ key: 'strength', amt: 25 }, { key: 'fitness', amt: 10 }],
+  },
+  {
+    id: 'burpees', name: '🏋️ Burpees', minutes: 30,
+    staminaCost: 30, foodCost: 7, waterCost: 9, fatigueCost: 14,
+    xp: [{ key: 'strength', amt: 21 }, { key: 'fitness', amt: 14 }],
   },
 ];
 

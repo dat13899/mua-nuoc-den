@@ -7,6 +7,10 @@
 // (b) có xác còn đồ trong tầm lục 2.2m (nearestCorpse đã lọc xác
 // hết hạn + hết đồ). Không đổi priority registry, không đổi entry
 // nào khác, +0 draw call, +0 tris.
+// Đợt 24 smallfixes: farm chỉ nhường nhánh ĐÀO luống mới — luống
+// đã có sẵn thì farm thắng để chăm luống (xem 2 pin "có luống gần"
+// dưới); đợt 23 nhường cả nhánh chăm nên cầm hố trong túi là không
+// chăm được luống nào.
 // Test 123 (đợt 23, gộp đầu tiên) — farmyield chèn ngay sau lampcone trong EXPECTED_AUTOTESTS.
 // Fail-on-old: FAILS on master dd653527 (farm find() không nhường).
 // Run: node scripts/check_farmyield3d.mjs
@@ -148,16 +152,18 @@ check('main3d: vẫn đăng ký cả 3 entry farm/corpse/traps2',
   check('resolve: xác quận khác -> farm vẫn thắng',
     resolveId(baseCtx(emptyBag, mkFarmHost(null), mkCorpseHost([corpseAt(1.2, 0, 1, [{ id: 'bandage', qty: 1 }], 'pho-co')]))) === 'farm',
     String(resolveId(baseCtx(emptyBag, mkFarmHost(null), mkCorpseHost([corpseAt(1.2, 0, 1, [{ id: 'bandage', qty: 1 }], 'pho-co')])))));
-  // Luống đã có sẵn: farm nhường cả nhánh chăm luống (quyết có chủ
-  // ý — hố/xác là hành động một lần, chăm luống đợi được; người chơi
-  // đặt hố xong / lục xác xong thì túi hết hố / xác hết đồ, farm lại thắng).
+// Luống đã có sẵn: farm THẮNG để chăm luống (đợt 24 smallfixes —
+// farm chỉ nhường nhánh đào luống mới; đợt 23 nhường cả nhánh chăm
+// nên cầm hố gai trong túi là không chăm được luống nào, dù hố/xác
+// chỉ cần nhường khi đào luống mới). Người chơi đặt hố xong / lục
+// xác xong thì túi hết hố / xác hết đồ, farm lại thắng cả nhánh đào.
   const plot = { x: 1, z: 0, crop: null, progress: 0, water: 50, dryDays: 0, dead: false, zone: 'hoang-cau' };
-  check('resolve: có luống gần + cầm hố gai -> spike-pit (farm nhường cả nhánh luống)',
-    resolveId(baseCtx({ spike_pit: 1 }, mkFarmHost(plot), noCorpse)) === 'spike-pit',
-    String(resolveId(baseCtx({ spike_pit: 1 }, mkFarmHost(plot), noCorpse))));
-  check('resolve: có luống gần + xác gần -> corpse (farm nhường cả nhánh luống)',
-    resolveId(baseCtx(emptyBag, mkFarmHost(plot), mkCorpseHost([corpseAt(1.2, 0)]))) === 'corpse',
-    String(resolveId(baseCtx(emptyBag, mkFarmHost(plot), mkCorpseHost([corpseAt(1.2, 0)])))));
+  check('resolve: có luống gần + cầm hố gai -> farm chăm luống (target plot:..., chỉ nhường nhánh đào)',
+    (resolveTarget(baseCtx({ spike_pit: 1 }, mkFarmHost(plot), noCorpse)) ?? '').startsWith('plot:'),
+    String(resolveTarget(baseCtx({ spike_pit: 1 }, mkFarmHost(plot), noCorpse))));
+  check('resolve: có luống gần + xác gần -> farm chăm luống (target plot:..., chỉ nhường nhánh đào)',
+    (resolveTarget(baseCtx(emptyBag, mkFarmHost(plot), mkCorpseHost([corpseAt(1.2, 0)]))) ?? '').startsWith('plot:'),
+    String(resolveTarget(baseCtx(emptyBag, mkFarmHost(plot), mkCorpseHost([corpseAt(1.2, 0)])))));
   check('resolve: có luống gần, túi trống, không xác -> farm chăm luống (target plot:...)',
     (resolveTarget(baseCtx(emptyBag, mkFarmHost(plot), noCorpse)) ?? '').startsWith('plot:'),
     String(resolveTarget(baseCtx(emptyBag, mkFarmHost(plot), noCorpse))));
