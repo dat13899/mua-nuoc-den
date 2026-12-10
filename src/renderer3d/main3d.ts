@@ -110,7 +110,7 @@ import { bindKey, hotbarSlotForCode, isBindableCode, keyLabel, KEY_ACTIONS, type
 import { keybindSearchMatch } from './keybindsearch3d';
 // UI đợt 4 — tìm kiếm + lọc trong modal Chế tạo [C] / Nấu ăn [K]
 // (pure module: chuẩn hoá tiếng Việt + bảng phân nhóm + hàm khớp).
-import { COOK_CATS, CRAFT_CATS, cookRecipeMatch } from './craftsearch3d';
+import { COOK_CATS, CRAFT_CATS, CRAFT_SORTS, cookRecipeMatch, sortRecipeRows, type CraftSortId } from './craftsearch3d';
 // UI đợt 5 — tốc độ thời gian kiểu Zomboid (timespeed3d.ts, pure).
 import { clampTimeSpeed, nextTimeSpeed, type TimeSpeed, TIME_SPEED_DEFAULT } from './timespeed3d';
 // UI đợt 6 — nhiều ô save + màn Load kiểu Zomboid (xem saveload3d.ts):
@@ -262,9 +262,9 @@ import { ZombieSim3D, type ZombieSimHost, type ZombieStepFrame } from './zombieS
 import type { Sim } from './sim3d';
 import { WorldSim, type WorldSimHost } from './worldSim3d';
 import {
-  RADIO3D, RADIO_ITEMS, buildForecast, freshRadio3d, nearestHerd,
-  rainWillFall, registerPoliceRadioInteracts, registerRadioHourly, registerRadioSave,
-  type Forecast3D, type PoliceRadioInteractHost, type PoliceRadioSpot, type RadioHourlyHost, type RadioSaveHost,
+  RADIO3D, RADIO_ITEMS, buildForecast, filterRadioLogEntries, freshRadio3d, nearestHerd,
+  RADIO_FILTER_ORDER, RADIO_KIND_LABEL, rainWillFall, registerPoliceRadioInteracts, registerRadioHourly, registerRadioSave,
+  type Forecast3D, type PoliceRadioInteractHost, type PoliceRadioSpot, type RadioHourlyHost, type RadioLogFilter, type RadioSaveHost,
 } from './radio3d';
 import {
   ammoToLoad, freshGunMag, registerReloadSave, RELOAD_XP, startReload, tickReload, UNJAM_XP,
@@ -368,10 +368,10 @@ import { buildQuestLogEntries, filterQuestLogEntries, QUEST_FILTER_LABEL, QUEST_
 // UI đợt 8 — toast giới hạn số lượng + nhật ký thông báo (toastlog3d.ts):
 // cap 5 toast, phân loại nghiêm trọng, log ~30 mục kèm ngày/giờ game.
 import {
-  classifyToast, formatToastLogStamp, pushToastLog, toastLifetimeMs,
-  TOAST_FADE_OUT_MS, TOAST_LEVEL_CLASS, TOAST_LEVEL_LABEL, TOAST_LOW_HP_BELOW,
+  classifyToast, filterToastLogEntries, formatToastLogStamp, pushToastLog, toastLifetimeMs,
+  TOAST_FADE_OUT_MS, TOAST_FILTER_ORDER, TOAST_LEVEL_CLASS, TOAST_LEVEL_LABEL, TOAST_LOW_HP_BELOW,
   TOAST_LOW_HP_RESET_AT, TOAST_MAX_VISIBLE,
-  type ToastLevel, type ToastLogEntry,
+  type ToastLevel, type ToastLogEntry, type ToastLogFilter,
 } from './toastlog3d';
 // UI đợt 10 — onboarding theo ngữ cảnh (onboard3d.ts): gợi ý 1 câu
 // lần đầu gặp 10 tính năng, qua toast mức 'hint' + nhật ký [J].
@@ -6687,12 +6687,12 @@ function renderInv2Tabs(side: 'player' | 'loot'): void {
  *  phân biệt hoa thường / có dấu hay không (xem craftsearch3d.ts).
  *  Chỉ lọc danh sách công thức — các dòng trạng thái trên cùng modal
  *  [C] (bẫy/thùng/giá đã đặt) vẫn hiện đủ. */
-type CraftSearchFilter = { q: string; cat: string; onlyOk: boolean };
-const craftFilter: CraftSearchFilter = { q: '', cat: 'all', onlyOk: false };
+type CraftSearchFilter = { q: string; cat: string; onlyOk: boolean; sort: CraftSortId };
+const craftFilter: CraftSearchFilter = { q: '', cat: 'all', onlyOk: false, sort: 'default' };
 // UI đợt 8: onlyOk chỉ có ở [C] — [K] dùng chung kiểu cũ (không có
 // toggle "chỉ hiện nấu được"), giữ type riêng để không đụng.
-type CookSearchFilter = { q: string; cat: string };
-const cookFilter: CookSearchFilter = { q: '', cat: 'all' };
+type CookSearchFilter = { q: string; cat: string; sort: CraftSortId };
+const cookFilter: CookSearchFilter = { q: '', cat: 'all', sort: 'default' };
 function renderCraftTabs(): void {
   const wrap = document.getElementById('craft-tabs')!;
   const cur = craftFilter.cat;
@@ -6710,6 +6710,28 @@ function renderCookTabs(): void {
     cookFilter.cat = b.getAttribute('data-cook-cat')!;
     renderCookModal();
   }));
+}
+
+/** UI đợt 18 — dropdown Sắp xếp modal Chế tạo [C] / Nấu ăn [K]:
+ *  cùng mẫu dropdown Sắp xếp 2 pane [I] (option nạp 1 lần; select
+ *  nằm ngoài list render lại nên không mất focus/selection). */
+function renderCraftSort(): void {
+  const sel = document.getElementById('craft-sort') as HTMLSelectElement | null;
+  if (!sel) return; // HTML cũ lệch cache thì chỉ mất sort, không throw
+  if (sel.options.length === 0) {
+    sel.innerHTML = CRAFT_SORTS.map((s) => `<option value="${s.id}">${s.label}</option>`).join('');
+    sel.addEventListener('change', () => { craftFilter.sort = sel.value as CraftSortId; renderCraftModal(); });
+  }
+  sel.value = craftFilter.sort;
+}
+function renderCookSort(): void {
+  const sel = document.getElementById('cook-sort') as HTMLSelectElement | null;
+  if (!sel) return;
+  if (sel.options.length === 0) {
+    sel.innerHTML = CRAFT_SORTS.map((s) => `<option value="${s.id}">${s.label}</option>`).join('');
+    sel.addEventListener('change', () => { cookFilter.sort = sel.value as CraftSortId; renderCookModal(); });
+  }
+  sel.value = cookFilter.sort;
 }
 
 /** 1 hàng trong pane trái — giữ nguyên nút hành động cũ (Dùng/Ăn/Mặc/
@@ -7531,7 +7553,10 @@ function renderHealthModal(): void {
  *  xanh đang làm, vàng sắp hết hạn, đỏ quá hạn, xám đã xong/chờ. */
 /** UI đợt 8 — toastlog: tab đang mở trong modal [J] (nhớ qua các lần mở). */
 /** UI đợt 13 — lọc nhật ký [J] theo trạng thái (nhớ theo phiên, không lưu save). */
+/** UI đợt 18 — lọc nhật ký đài theo loại + lọc tab Thông báo theo mức độ (nhớ theo phiên, không lưu save). */
 let questFilter: QuestLogFilter = 'all';
+let radioFilter: RadioLogFilter = 'all';
+let toastFilter: ToastLogFilter = 'all';
 let questTab: 'quests' | 'toasts' = 'quests';
 function renderQuestModal(): void {
   const entries: QuestLogEntry[] = buildQuestLogEntries({
@@ -7574,11 +7599,27 @@ function renderQuestModal(): void {
   // mỗi mục có timestamp ngày/giờ game + mức độ.
   const toastBody = document.getElementById('toastlog-list')!;
   document.getElementById('toastlog-count')!.textContent = toastLog.length > 0 ? ` (${toastLog.length})` : '';
+  // UI đợt 18 — lọc tab Thông báo theo mức độ: hàng chip riêng
+  // (Tất cả + 3 mức kèm số lượng), chỉ hiện ở tab Thông báo; tái
+  // dùng mẫu chip tab Nhiệm vụ. Nhớ theo phiên, không lưu save.
+  const toastFilterEl = document.getElementById('toastlog-filter')!;
+  toastFilterEl.innerHTML = TOAST_FILTER_ORDER.map((f) => {
+    const n = f === 'all' ? toastLog.length : toastLog.filter((t) => t.level === f).length;
+    return `<button class="sm-btn quest-chip${toastFilter === f ? ' active' : ''}" data-toast-filter="${f}">${f === 'all' ? 'Tất cả' : TOAST_LEVEL_LABEL[f]} (${n})</button>`;
+  }).join('');
+  toastFilterEl.querySelectorAll('button[data-toast-filter]').forEach((b) => b.addEventListener('click', () => {
+    toastFilter = b.getAttribute('data-toast-filter')! as ToastLogFilter;
+    renderQuestModal();
+  }));
+  const shownToasts = filterToastLogEntries(toastLog, toastFilter);
   toastBody.innerHTML = toastLog.length === 0
     ? '<div class="inv-row"><div><b>Chưa có thông báo nào</b><small>Thông báo trong phiên chơi này sẽ hiện ở đây, mới nhất lên đầu.</small></div></div>'
-    : [...toastLog].reverse().map((t) => `<div class="inv-row toastlog-row"><div><b>${t.msg}</b><small>${formatToastLogStamp(t.day, t.hour, t.minute)}</small></div><span class="toastlog-level ${TOAST_LEVEL_CLASS[t.level]}">${TOAST_LEVEL_LABEL[t.level]}</span></div>`).join('');
+    : shownToasts.length === 0
+      ? '<div class="inv-row"><div><b>Không có thông báo nào ở mức độ này</b><small>Chọn chip "Tất cả" để xem lại toàn bộ thông báo.</small></div></div>'
+      : [...shownToasts].reverse().map((t) => `<div class="inv-row toastlog-row"><div><b>${t.msg}</b><small>${formatToastLogStamp(t.day, t.hour, t.minute)}</small></div><span class="toastlog-level ${TOAST_LEVEL_CLASS[t.level]}">${TOAST_LEVEL_LABEL[t.level]}</span></div>`).join('');
   document.getElementById('quest-list')!.style.display = questTab === 'quests' ? '' : 'none';
   filterEl.style.display = questTab === 'quests' ? '' : 'none';
+  toastFilterEl.style.display = questTab === 'toasts' ? '' : 'none';
   toastBody.style.display = questTab === 'toasts' ? '' : 'none';
   document.getElementById('quest-tab-quests')!.classList.toggle('active', questTab === 'quests');
   document.getElementById('quest-tab-toasts')!.classList.toggle('active', questTab === 'toasts');
@@ -7691,9 +7732,25 @@ function renderRadioModal(): void {
     sub.appendChild(btn);
   }
   const entries = [...radio.log].reverse();
+  // UI đợt 18 — lọc nhật ký đài theo loại: hàng chip "Tất cả" + 12
+  // loại kèm số lượng (đếm từ log đầy đủ, không phải danh sách đã
+  // lọc); bấm chip thì chỉ hiện bản tin loại đó, chip 0 mục thì hiện
+  // dòng báo trống. Nhớ theo phiên, không lưu save.
+  const shownRadio = filterRadioLogEntries(entries, radioFilter);
+  const radioFilterEl = document.getElementById('radio-filter')!;
+  radioFilterEl.innerHTML = RADIO_FILTER_ORDER.map((f) => {
+    const n = f === 'all' ? radio.log.length : radio.log.filter((e) => e.kind === f).length;
+    return `<button class="sm-btn quest-chip${radioFilter === f ? ' active' : ''}" data-radio-filter="${f}">${f === 'all' ? 'Tất cả' : RADIO_KIND_LABEL[f]} (${n})</button>`;
+  }).join('');
+  radioFilterEl.querySelectorAll('button[data-radio-filter]').forEach((b) => b.addEventListener('click', () => {
+    radioFilter = b.getAttribute('data-radio-filter')! as RadioLogFilter;
+    renderRadioModal();
+  }));
   list.innerHTML = entries.length === 0
     ? '<div style="color:#9eb0c0;font-size:12.5px;">Chưa nghe được bản tin nào. Bật radio và chờ tới mốc 6 giờ tiếp theo.</div>'
-    : entries.map((e) => `<div style="margin-bottom:10px;font-size:12.5px;line-height:1.5;"><div style="color:#f7d37a;font-size:11px;">Ngày ${e.day} · ${String(e.hour).padStart(2, '0')}:00</div><div>${e.text}</div></div>`).join('');
+    : shownRadio.length === 0
+      ? '<div style="color:#9eb0c0;font-size:12.5px;">Không có bản tin nào ở loại này — chọn chip "Tất cả" để xem lại toàn bộ nhật ký.</div>'
+      : shownRadio.map((e) => `<div class="radio-log-row" style="margin-bottom:10px;font-size:12.5px;line-height:1.5;"><div style="color:#f7d37a;font-size:11px;">Ngày ${e.day} · ${String(e.hour).padStart(2, '0')}:00 · ${RADIO_KIND_LABEL[e.kind]}</div><div>${e.text}</div></div>`).join('');
 }
 
 // --- loop5-trader: modal giao dịch 2 cột ----------------------------------
@@ -8036,8 +8093,9 @@ function renderCraftModal(): void {
   // Zomboid): filterCraftRecipes áp ô tìm kiếm + tab nhóm + toggle
   // onlyOk, sortCraftRecipesFavFirst đưa công thức đã ★ lên đầu.
   renderCraftTabs();
+  renderCraftSort();
   const shownRecipes = sortCraftRecipesFavFirst(
-    filterCraftRecipes(recipes, craftFilter.q, craftFilter.cat, craftFilter.onlyOk),
+    sortRecipeRows(filterCraftRecipes(recipes, craftFilter.q, craftFilter.cat, craftFilter.onlyOk), craftFilter.sort),
     favRecipeIds,
   );
   const recipesHtml = shownRecipes.length === 0
@@ -9945,7 +10003,7 @@ const tvHost: TvInteractHost = {
     const hour = Math.floor(state.gameMinutes / 60);
     const show = tvShowForHour(hour);
     watchingTv = { x: tv.x, z: tv.z, untilAbsMin: nowAbsMin() + MOODSTATS3D.tvShowMinutes, showName: show.name, skill: show.skill };
-    showToast(`📺 Đang xem ${show.name} (30 phút) — đứng yên, rời xa TV sẽ dừng.`);
+    showToast(`📺 Đang xem ${show.name} (30 phút) — rời xa TV quá ${String(MOODSTATS3D.tvLeaveDistM).replace('.', ',')} m sẽ dừng.`);
     syncHud();
   },
   stopWatching: () => {
@@ -13458,10 +13516,11 @@ function renderCookModal(): void {
   };
   // UI đợt 4 — lọc món theo ô tìm kiếm + tab nhóm (như modal [C]).
   renderCookTabs();
-  const shownCook = COOK_RECIPES_3D.filter((r) => cookRecipeMatch(
+  renderCookSort();
+  const shownCook = sortRecipeRows(COOK_RECIPES_3D.filter((r) => cookRecipeMatch(
     { id: r.id, name: r.name, needsText: recipeNeedsText3D(r, (id) => ITEMS[id]?.name ?? id), makesName: ITEMS[r.makes]?.name ?? r.makes },
     cookFilter.q, cookFilter.cat,
-  ));
+  )), cookFilter.sort);
   el.innerHTML = shownCook.length === 0
     ? '<div class="craftsearch-empty">Không tìm thấy công thức nào.</div>'
     : shownCook.map((r) => {

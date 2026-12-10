@@ -109,3 +109,20 @@ export const TOAST_LEVEL_CLASS: Record<ToastLevel, string> = {
   critical: 'toastlog-critical',
   hint: 'toastlog-hint',
 };
+
+/** Lọc tab Thông báo theo mức độ (UI đợt 18): 'all' = tất cả. */
+export type ToastLogFilter = 'all' | ToastLevel;
+
+/** Thứ tự chip lọc tab Thông báo (Tất cả trước, rồi 3 mức). */
+export const TOAST_FILTER_ORDER: ToastLogFilter[] = ['all', 'normal', 'critical', 'hint'];
+
+/** Lọc nhật ký toast theo mức độ — 'all' trả nguyên danh sách
+ *  (cùng tham chiếu, không copy); lọc khác trả mảng mới, giữ
+ *  nguyên thứ tự log (cũ → mới; render đảo ngược để mới nhất lên
+ *  đầu). Không đổi gốc. */
+export function filterToastLogEntries(
+  log: ToastLogEntry[],
+  filter: ToastLogFilter,
+): ToastLogEntry[] {
+  return filter === 'all' ? log : log.filter((t) => t.level === filter);
+}

@@ -33,6 +33,7 @@
 // panic3d.ts / moodles3d.ts). Save qua fragment 'moodstats' (field
 // optional, không bump v5 — save cũ không có thì 0).
 import { registerInteract, type InteractCtx } from './interact3d';
+import { absoluteGameMinutes } from './medical3d';
 import type { MoodleSev } from './moodles3d';
 import { registerSaveFragment, type SaveCtx, type SaveFragment } from './save3d';
 import type { SkillKey } from './survival3d';
@@ -450,7 +451,12 @@ export function registerTvInteracts(): void {
       const tv = host.nearestTv();
       if (!tv) return null;
       const w = host.watchingTv();
-      if (w) return `📺 Đang xem ${w.showName} — [E] để dừng`;
+      if (w) {
+        // UI đợt 18 — hiện số phút còn lại của chương trình (mốc kết
+        // thúc tuyệt đối trừ thời gian hiện tại; kẹp >= 0).
+        const leftMin = Math.max(0, Math.ceil(w.untilAbsMin - absoluteGameMinutes(ctx.day, ctx.gameMinutes)));
+        return `📺 Đang xem ${w.showName} — còn ${leftMin} phút — [E] để dừng`;
+      }
       if (!tv.powered) return `📺 ${tv.label} (mất điện — cần lưới điện hoặc máy phát gần nhà)`;
       const hour = Math.floor(ctx.gameMinutes / 60);
       return `📺 [E] Xem TV: ${tvShowForHour(hour).name}`;

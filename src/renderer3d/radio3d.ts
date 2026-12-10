@@ -219,6 +219,43 @@ export interface RadioLogEntry {
   text: string;
 }
 
+/** Lọc nhật ký đài theo loại (UI đợt 18): 'all' = tất cả. */
+export type RadioLogFilter = 'all' | BroadcastKind;
+
+/** Nhãn tiếng Việt cho từng loại bản tin (hiện trên chip lọc). */
+export const RADIO_KIND_LABEL: Record<BroadcastKind, string> = {
+  weather: 'Thời tiết',
+  heli: 'Trực thăng',
+  herd: 'Bầy zombie',
+  power: 'Điện',
+  rumor: 'Tin đồn',
+  supplydrop: 'Thả hàng',
+  quest: 'Nhiệm vụ',
+  siege: 'Công thành',
+  storm: 'Bão',
+  escape: 'Thoát',
+  forecast: 'Dự báo',
+  survivor: 'Người sống sót',
+};
+
+/** Thứ tự chip lọc trong modal đài (Tất cả trước, rồi 12 loại theo
+ *  thứ tự union BroadcastKind). */
+export const RADIO_FILTER_ORDER: RadioLogFilter[] = [
+  'all', 'weather', 'heli', 'herd', 'power', 'rumor', 'supplydrop',
+  'quest', 'siege', 'storm', 'escape', 'forecast', 'survivor',
+];
+
+/** Lọc nhật ký đài theo loại — 'all' trả nguyên danh sách (cùng
+ *  tham chiếu, không copy); lọc khác trả mảng mới, giữ nguyên thứ
+ *  tự log (cũ → mới; render đảo ngược để mới nhất lên đầu). Không
+ *  đổi gốc. */
+export function filterRadioLogEntries(
+  log: RadioLogEntry[],
+  filter: RadioLogFilter,
+): RadioLogEntry[] {
+  return filter === 'all' ? log : log.filter((e) => e.kind === filter);
+}
+
 /** Trạng thái radio — lưu save với tiền tố `radio` (xem
  *  serializeRadio / deserializeRadio). */
 export interface RadioState3D {

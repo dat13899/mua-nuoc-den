@@ -92,3 +92,41 @@ export function cookRecipeMatch(
   if (!nq) return true;
   return normSearchVi(`${r.name} ${r.needsText} ${r.makesName}`).includes(nq);
 }
+
+/** Sắp xếp modal Chế tạo [C] / Nấu ăn [K] (UI đợt 18): 'default' =
+ *  thứ tự gốc trong modal, 'name' = Tên A–Z, 'xp' = XP cao → thấp.
+ *  Sort chỉ đổi hiển thị, không đổi thứ tự gốc hay logic chế/nấu. */
+export type CraftSortId = 'default' | 'name' | 'xp';
+export const CRAFT_SORTS: readonly { id: CraftSortId; label: string }[] = [
+  { id: 'default', label: 'Mặc định' },
+  { id: 'name', label: 'Tên A–Z' },
+  { id: 'xp', label: 'XP cao → thấp' },
+];
+
+/** Khóa sắp xếp theo tên: bỏ dấu (như tìm kiếm) + bỏ emoji/ký tự
+ *  đầu không phải chữ/số (tên món bắt đầu bằng emoji, vd '🩹 Băng
+ *  gạc' → 'bang gac'). */
+export function craftSortNameKey(name: string): string {
+  return normSearchVi(name).replace(/^[^a-z0-9]+/, '');
+}
+
+/** So sánh chuỗi đã chuẩn hóa (dùng `<`/`>` thay localeCompare để
+ *  kết quả ổn định như nhau ở node + browser). */
+function cmpStr(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+/** Sắp xếp hàng công thức/món theo lựa chọn — 'default' trả bản
+ *  copy giữ đúng thứ tự gốc; 'name' theo tên A–Z (hòa thì XP cao
+ *  trước); 'xp' theo XP cao → thấp (hòa thì tên A–Z). Không đổi
+ *  mảng gốc (sort trên bản copy). */
+export function sortRecipeRows<T extends { name: string; xp: number }>(
+  rows: readonly T[],
+  sort: CraftSortId,
+): T[] {
+  if (sort === 'default') return [...rows];
+  if (sort === 'name') {
+    return [...rows].sort((a, b) => cmpStr(craftSortNameKey(a.name), craftSortNameKey(b.name)) || b.xp - a.xp);
+  }
+  return [...rows].sort((a, b) => b.xp - a.xp || cmpStr(craftSortNameKey(a.name), craftSortNameKey(b.name)));
+}
