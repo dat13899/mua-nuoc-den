@@ -97,7 +97,7 @@ check('no compare: quần áo không đối chiếu thì 1 cột như cũ',
 // --- 4. Wiring trong main3d ------------------------------------------------
 check('wiring: context so sánh vũ khí đang cầm (khác món hover)',
   main3d.includes("if (state.equippedId && state.equippedId !== id)")
-  && main3d.includes("input.compare = { name: eq.name, weapon: { dmg: eq.dmg, range: eq.range, cd: eq.cd, melee: eq.melee, ammoName: eq.ammoId ? ITEMS[eq.ammoId]?.name : undefined, pellets: eq.pellets, noise: eq.noise, ammoInBag: eq.ammoId ? countItem(eq.ammoId) : undefined, ammoInMag: eq.magSize !== undefined ? gunMags[state.equippedId]?.ammo : undefined, magSize: eq.magSize, jammed: gunMags[state.equippedId]?.jammed } };"), '');
+  && main3d.includes("input.compare = { name: eq.name, weapon: { dmg: eq.dmg, range: eq.range, cd: eq.cd, melee: eq.melee, ammoName: eq.ammoId ? ITEMS[eq.ammoId]?.name : undefined, pellets: eq.pellets, noise: eq.noise, ammoInBag: eq.ammoId ? countItem(eq.ammoId) : undefined, ammoInMag: eq.magSize !== undefined ? gunMags[state.equippedId]?.ammo : undefined, magSize: eq.magSize, jammed: gunMags[state.equippedId]?.jammed, condition: eq.magSize !== undefined ? gunMags[state.equippedId]?.condition : undefined } };"), '');
 check('wiring: context truyền noise + đạn trong túi cho món hover',
   main3d.includes('noise: d.noise, ammoInBag: d.ammoId ? countItem(d.ammoId) : undefined'), '');
 check('wiring: context so sánh quần áo cùng slot đang mặc (khác món hover)',
