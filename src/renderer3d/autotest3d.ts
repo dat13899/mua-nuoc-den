@@ -198,6 +198,7 @@ export const AUTOTEST_NAMES = [
   'poimap',
   'radioquest',
   'moodlefix',
+  'charpanel',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -11295,6 +11296,51 @@ export class Autotest3D {
     return atOk('panel [K] hiện đủ 4 slot + tên/độ bền đúng; Vá chỉ hiện khi hao độ bền + đủ Vải/Chỉ, vá thật +35 tốn 1 Vải + 1 Chỉ; Tháo từ [K] trả áo về túi + bảng cập nhật');
   }
 
+  /** Đợt 20 — charpanel: bảng đồ đang mặc đưa lên trước danh sách kỹ
+   *  năng trong panel [K] (nghề/trait → đồ đang mặc → kỹ năng), nhìn
+   *  thấy ngay không cần cuộn. Nội dung giữ nguyên: 17 kỹ năng + 4
+   *  hàng đồ mặc, Tháo/Vá vẫn do wornpanel kiểm. */
+  async autotestCharpanel(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const fail = (msg: string): AutotestOutcome => { h.closeAllModals(); return atFail(msg); };
+    await this.autotestFreshStart();
+    this.sim.inv.clear();
+    for (const id of ['moto_helmet', 'winter_jacket']) {
+      if (!this.h.addItem(id, 1)) return fail(`không thêm được '${id}' vào túi trống`);
+    }
+    this.h.toggleClothing('moto_helmet');
+    this.h.toggleClothing('winter_jacket');
+    // Mở [K] bằng đúng phím K (không gọi render trực tiếp).
+    const openK = async (): Promise<boolean> => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyK' }));
+      await this.autotestFrames(2);
+      return document.getElementById('modal-skills')!.style.display === 'flex';
+    };
+    if (!(await openK())) return fail('bấm K mà panel nhân vật không mở');
+    const modal = document.getElementById('modal-skills')!;
+    // 1) Thứ tự DOM mới: nghề/trait → đồ đang mặc → kỹ năng.
+    const order = [...modal.querySelectorAll('#skills-char, #skills-worn, #skills-list')].map((el) => el.id);
+    if (order.join(',') !== 'skills-char,skills-worn,skills-list') return fail(`thứ tự section [K] sai: ${order.join(',')} (mong skills-char,skills-worn,skills-list)`);
+    // 2) Nội dung giữ nguyên: 17 kỹ năng + 4 hàng đồ mặc.
+    const skillRows = document.querySelectorAll('#skills-list .skill-row').length;
+    if (skillRows !== 17) return fail(`danh sách kỹ năng phải còn 17 hàng, đang ${skillRows}`);
+    const wornRows = document.querySelectorAll('#skills-worn .worn-row').length;
+    if (wornRows !== 4) return fail(`bảng đồ đang mặc phải có 4 hàng, đang ${wornRows}`);
+    // 3) Bảng đồ đang mặc nhìn thấy được không cần cuộn trong modal-card
+    // (đáy bảng không vượt quá đáy vùng nhìn thấy của card).
+    const card = modal.querySelector('.modal-card') as HTMLElement;
+    const cardRect = card.getBoundingClientRect();
+    const wornRect = document.getElementById('skills-worn')!.getBoundingClientRect();
+    if (wornRect.bottom > cardRect.bottom + 1 || wornRect.top < cardRect.top - 1) {
+      return fail(`bảng đồ đang mặc chưa trên nếp gấp: worn ${Math.round(wornRect.top)}–${Math.round(wornRect.bottom)} vs card ${Math.round(cardRect.top)}–${Math.round(cardRect.bottom)} (viewport ${window.innerWidth}×${window.innerHeight})`);
+    }
+    // Showcase kiểm mắt: giữ khung 60s như wornpanel.
+    document.getElementById('modal-skills')!.dataset.showcase = 'charpanel';
+    await this.autotestSleep(60000);
+    this.h.closeAllModals();
+    return atOk(`thứ tự [K] nghề/trait → đồ đang mặc → kỹ năng; 17 kỹ năng + 4 hàng đồ mặc còn đủ; bảng đồ mặc trên nếp gấp ở ${window.innerWidth}×${window.innerHeight}`);
+  }
+
   /** feat-carparts (đợt 5): menu xe hiện 3 bộ phận mới (bình/phanh/
    *  đèn) + nút Tháo/Lắp; lắp lốp vào xe mất lốp (sổ trống → 75%
    *  mặc định) rồi tháo ra lấy lại lốp; xe mất lốp báo chết hẳn
@@ -11528,6 +11574,7 @@ export class Autotest3D {
     poimap: () => this.autotestPoimap(),
     radioquest: () => this.autotestRadioquest(),
     moodlefix: () => this.autotestMoodlefix(),
+    charpanel: () => this.autotestCharpanel(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);

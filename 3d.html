@@ -966,6 +966,16 @@
          moodles nên chips hiện trước, như bản ≤640px. */
       #moodles { max-height: 34px; order: -1; }
       #pet-chips { order: -1; }
+      /* Đợt 20 — charpanel: màn ngắn 844×390, card chỉ cao ~320px mà
+         phần trên (tiêu đề + nghề/trait + bảng đồ mặc) ~377px nên
+         đáy bảng lòi 22px dưới nếp gấp. Gọn lại chỉ panel [K] (không
+         cắt nội dung): padding card 18→12px, sub 12→6px, #skills-char
+         padding/margin 10/12→6/8px, #skills-worn padding/margin
+         10/4→6/2px — tiết kiệm ~26px, đáy bảng còn ~351px < 355px. */
+      #modal-skills .modal-card { padding: 12px 16px; }
+      #modal-skills .modal-sub { margin-bottom: 6px; }
+      #skills-char { padding-bottom: 6px; margin-bottom: 8px; }
+      #skills-worn { padding-top: 6px; margin-top: 2px; }
       #hud-tl { width: 220px; }
       .hint-line { display: none; }
       #mobile-touch { padding-bottom: 180px; justify-content: flex-start; gap: 16px; }
@@ -1310,9 +1320,9 @@
       <h3><span>📊 Kỹ năng & Sinh tồn</span><button class="sm-btn" data-close="modal-skills">Đóng [K]</button></h3>
       <div class="modal-sub" id="skills-sub"></div>
       <div id="skills-char"></div>
-      <div id="skills-list"></div>
-      <!-- UI đợt 11 — bảng đồ đang mặc trong panel [K]: 4 slot Đầu/Thân/Tay/Chân, tên + độ bền + nút Tháo/Vá (renderSkillsModal vẽ). -->
+      <!-- UI đợt 11 — bảng đồ đang mặc trong panel [K]: 4 slot Đầu/Thân/Tay/Chân, tên + độ bền + nút Tháo/Vá (renderSkillsModal vẽ). Đợt 20: đưa lên TRƯỚC danh sách kỹ năng để thấy ngay không cần cuộn. -->
       <div id="skills-worn"></div>
+      <div id="skills-list"></div>
       <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:12px;">
         <button class="sm-btn" id="act-sleep">🛌 Ngủ [Z]</button>
         <button class="sm-btn" id="act-fish">🎣 Câu cá ven hồ</button>

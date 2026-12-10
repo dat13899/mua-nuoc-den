@@ -70,6 +70,7 @@ const CHECKS = [
   'check_mobilereload3d.mjs',
   'check_moodlefix3d.mjs',
   'check_modalgrid3d.mjs',
+  'check_charpanel3d.mjs',
   'check_lights3d.mjs',
   'check_lights_assert.mjs',
   'check_debug_mode.mjs',

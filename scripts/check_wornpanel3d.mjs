@@ -82,9 +82,10 @@ check('wornPanelRows: slot trống không bịa durabilityMax (0)',
 // --- 1. HTML: div #skills-worn trong modal [K] ---------------------------
 check('HTML: modal [K] có div #skills-worn',
   indexHtml.includes('id="skills-worn"'), '');
-check('HTML: #skills-worn nằm trong #modal-skills, sau #skills-list, trước hàng nút hành động',
+check('HTML: #skills-worn nằm trong #modal-skills, sau #skills-char, trước #skills-list, trước hàng nút hành động (đợt 20: bảng đồ mặc lên trước kỹ năng)',
   indexHtml.indexOf('id="skills-worn"') > indexHtml.indexOf('id="modal-skills"')
-  && indexHtml.indexOf('id="skills-worn"') > indexHtml.indexOf('id="skills-list"')
+  && indexHtml.indexOf('id="skills-worn"') > indexHtml.indexOf('id="skills-char"')
+  && indexHtml.indexOf('id="skills-worn"') < indexHtml.indexOf('id="skills-list"')
   && indexHtml.indexOf('id="skills-worn"') < indexHtml.indexOf('id="act-sleep"'), '');
 check('HTML: index.html và 3d.html byte-identical',
   indexHtml === html3d, '');
