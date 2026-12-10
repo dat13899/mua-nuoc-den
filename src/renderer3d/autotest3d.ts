@@ -196,6 +196,7 @@ export const AUTOTEST_NAMES = [
   'mobilereload',
   'modalgrid',
   'poimap',
+  'radioquest',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -409,6 +410,10 @@ export interface AutotestHost {
   modalQuest: HTMLElement;
   openQuestModal(): void;
   setQuestState(s: RadioQuestState3D): void;
+  /** Đợt 19 — radioquest (test hook): đọc state nhiệm vụ radio hiện
+   *  tại + làm mới visual người nhờ giúp (cặp với setQuestState). */
+  quest(): RadioQuestState3D;
+  refreshQuestVisual(): void;
   setEscapeState(s: EscapeState3D): void;
   setSurvivorState(s: SurvivorState3D): void;
   setMarketState(s: MarketState3D): void;
@@ -833,6 +838,113 @@ export class Autotest3D {
     if (survXpAfter !== survXpExpect) return atFail(`XP Sinh tồn sau đài người sống sót sai (trước ${survXpBefore}, sau ${survXpAfter}, mong ${survXpExpect} = +${5 * survGrants} survivor +${10 * foreGrants} forecast — heardBefore ${survHeardBefore}, ngày ${survDay})`);
     this.h.useInventoryItem('radio');
     return atOk(`đang nghe, log ${logBefore} → ${this.sim.radio.log.length} tin sau khi qua mốc phát sóng; forecast 24h + XP đúng; đài người sống sót nghe được + XP đúng`);
+  }
+
+  /** Đợt 19 — radioquest: kiểm thật toàn bộ luồng nhiệm vụ cứu trợ
+   *  qua đài trong browser — nghe tin phát sóng bằng ĐÚNG nhịp tự
+   *  nhiên (tua tới mốc phát sóng, không set tay state), tới điểm
+   *  hẹn, giao đồ qua [E] thật, verify trừ ĐÚNG số lượng yêu cầu +
+   *  cộng ĐÚNG thưởng + nhiệm vụ đánh dấu hoàn thành trong nhật ký
+   *  [J]. Wording hạn trong tin đài phải khớp nhật ký: hạn là CUỐI
+   *  ngày deadlineDay (giao được cả trong ngày hạn), không được nói
+   *  "TRƯỚC NGÀY" mơ hồ.
+   *
+   *  Lịch hash: ngày 3 có nhiệm vụ (hạn ngày 5) — test đi theo lịch
+   *  thật, không hardcode món/điểm: món + điểm hẹn + thưởng đều đọc
+   *  từ state sau khi nghe tin. */
+  async autotestRadioquest(): Promise<AutotestOutcome> {
+    const h = this.h;
+    // 1) Bật radio bằng đúng hàm nút Bật trong túi.
+    h.addItem('radio', 1);
+    h.addItem('battery', 6);
+    h.useInventoryItem('radio');
+    if (!this.sim.radio.listening) return atFail('bật radio mà radio.listening vẫn false');
+    // 2) Nhảy tới ngày 3 rồi tua tự nhiên tới từng mốc phát sóng cho
+    // tới khi nghe được tin kind 'quest' — tối đa 8 mốc (2 ngày):
+    // cảnh báo trực thăng ngày 4 có thể chen vào 1 lần, tin quest
+    // phát ở mốc sau. Nhiệm vụ ngày 3 hạn ngày 5 nên vẫn giao được.
+    h.debug.debugSetDay(3);
+    const logBefore = this.sim.radio.log.length;
+    let questEntry: { kind: string; text: string } | null = null;
+    for (let attempt = 0; attempt < 8 && !questEntry; attempt++) {
+      this.h.debug.advanceClockNatural(minutesToNextBroadcastSlot(this.h.state.gameMinutes));
+      await this.autotestFrames(3);
+      questEntry = this.sim.radio.log.slice(logBefore).find((e) => e.kind === 'quest') ?? null;
+    }
+    if (!questEntry) return atFail(`tua 8 mốc phát sóng từ ngày 3 mà không nghe được tin nhiệm vụ nào (log ${logBefore} → ${this.sim.radio.log.length})`);
+    // 3) Wording hạn trong tin đài phải rõ nghĩa + khớp nhật ký [J]
+    // ("Hạn ngày D", "Hết hạn hôm nay"): hạn là CUỐI ngày D.
+    if (/TRƯỚC NGÀY/.test(questEntry.text)) return atFail(`tin đài vẫn nói "TRƯỚC NGÀY" mơ hồ: "${questEntry.text.slice(0, 180)}"`);
+    if (!/HẠN CUỐI NGÀY \d+ \(giao trước khi hết ngày \d+\)/.test(questEntry.text)) {
+      return atFail(`tin đài thiếu câu hạn cuối ngày rõ nghĩa: "${questEntry.text.slice(0, 180)}"`);
+    }
+    // 4) Đọc nhiệm vụ thật từ state (món/điểm/thưởng theo lịch roll).
+    const q = h.quest();
+    if (q.status !== 'open') return atFail(`nghe tin nhiệm vụ mà state không mở (status ${q.status})`);
+    if (this.h.state.day > q.deadlineDay) return atFail(`nghe tin nhiệm vụ mà đã quá hạn (ngày ${this.h.state.day} > hạn ${q.deadlineDay})`);
+    const spot = TRADER_SPOTS[q.spotIdx];
+    if (!spot) return atFail(`spotIdx ${q.spotIdx} không có trong TRADER_SPOTS`);
+    // Cho thừa 2 món để kiểm trừ ĐÚNG số lượng yêu cầu (phần thừa ở lại).
+    const want = q.qty + 2;
+    if (!h.addItem(q.itemId, want)) return atFail(`không thêm được ${want}× ${q.itemId} vào túi`);
+    const haveBefore = h.countItem(q.itemId);
+    if (haveBefore < q.qty) return atFail(`túi chỉ có ${haveBefore}× ${q.itemId}, cần ${q.qty}× để giao`);
+    const rewardBefore = new Map(q.reward.map((r) => [r.id, h.countItem(r.id)]));
+    const completedBefore = q.completedCount;
+    // 5) Tới quận điểm hẹn rồi đứng sát người nhờ giúp (mẫu autotestGoTrader).
+    if (spot.zoneSlug !== this.h.state.zoneSlug) {
+      await this.h.debug.debugTeleportSpawn(spot.zoneSlug, spot.label);
+      await this.autotestFrames(3);
+    }
+    h.refreshQuestVisual();
+    await this.autotestFrames(2);
+    let anchor = h.questAnchor;
+    for (let i = 0; i < 10 && !anchor; i++) { await this.autotestFrames(2); anchor = h.questAnchor; }
+    if (!anchor) return atFail(`tới ${spot.label} mà questAnchor vẫn null (spot ${q.spotIdx}, ngày ${this.h.state.day})`);
+    await this.autotestTeleport(this.h.state.zoneSlug, anchor.x + 1.5, anchor.z, 'điểm hẹn giao đồ');
+    await this.autotestFrames(3);
+    const prompt = this.autotestPrompt();
+    if (!/\[E\] Giao/.test(prompt)) return atFail(`đứng sát người nhờ giúp mà prompt không phải giao đồ: "${prompt}"`);
+    if (!prompt.includes(`có ${haveBefore}/${q.qty}`) || !prompt.includes(`hạn ngày ${q.deadlineDay}`)) {
+      return atFail(`prompt giao đồ thiếu tiến độ/hạn (có ${haveBefore}/${q.qty}, hạn ngày ${q.deadlineDay}): "${prompt}"`);
+    }
+    // Giữ khung prompt để script kiểm mắt chụp — giữ 20s vì chụp
+    // CDP full-frame dưới SwiftShader mất ~10–20s, hold ngắn sẽ
+    // chụp trượt sang trạng thái sau khi bấm E (đã gặp ở lần đầu).
+    document.body.dataset.showcase = 'radioquest-prompt';
+    await this.autotestSleep(20000);
+    document.body.dataset.showcase = '';
+    // 6) Bấm [E] thật qua registry, đọc toast NGAY (toast sống 2,45s).
+    h.tryInteractE();
+    const toast = this.autotestLastToast();
+    await this.autotestFrames(2);
+    if (!/Đã giúp/.test(toast)) return atFail(`bấm E giao đồ mà không ra toast "Đã giúp" (toast: "${toast}")`);
+    // 7) Verify trừ đúng + cộng đúng thưởng + hoàn thành.
+    if (h.countItem(q.itemId) !== haveBefore - q.qty) {
+      return atFail(`giao xong mà ${q.itemId} còn ${h.countItem(q.itemId)} (trước ${haveBefore}, phải trừ đúng ${q.qty})`);
+    }
+    for (const r of q.reward) {
+      const expect = (rewardBefore.get(r.id) ?? 0) + r.qty;
+      if (h.countItem(r.id) !== expect) return atFail(`thưởng ${r.id} sai: có ${h.countItem(r.id)}, mong ${expect} (trước ${rewardBefore.get(r.id) ?? 0} + ${r.qty})`);
+    }
+    const qAfter = h.quest();
+    if (qAfter.status !== 'done' || qAfter.completedCount !== completedBefore + 1) {
+      return atFail(`giao xong mà quest không done (status ${qAfter.status}, completed ${qAfter.completedCount} — trước ${completedBefore})`);
+    }
+    // 8) Nhật ký [J] ghi đã hoàn thành — giữ khung để kiểm mắt chụp.
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyJ' }));
+    await this.autotestFrames(2);
+    const modal = document.getElementById('modal-quest') as HTMLElement | null;
+    if (!modal || modal.style.display !== 'flex') return atFail('giao xong mà bấm J không mở nhật ký');
+    const text = modal.textContent ?? '';
+    if (!text.includes(`Đã hoàn thành ${qAfter.completedCount} nhiệm vụ`)) {
+      return atFail(`nhật ký không ghi đã hoàn thành ${qAfter.completedCount} nhiệm vụ: "${text.slice(0, 220)}"`);
+    }
+    document.body.dataset.showcase = 'radioquest-done';
+    await this.autotestSleep(15000);
+    document.body.dataset.showcase = '';
+    h.closeAllModals();
+    return atOk(`nghe tin quest ngày ${q.dayIssued} (hạn cuối ngày ${q.deadlineDay}, ${spot.label}); giao ${q.qty}× ${q.itemId} qua [E] — trừ đúng ${q.qty}, thưởng ${q.reward.map((r) => `${r.id} ×${r.qty}`).join(', ')} đủ, quest done, nhật ký ghi đã hoàn thành ${qAfter.completedCount} nhiệm vụ`);
   }
 
   async autotestEPriority(): Promise<AutotestOutcome> {
@@ -11217,7 +11329,9 @@ export class Autotest3D {
     modalfilter: () => this.autotestModalfilter(),
     mobilereload: () => this.autotestMobilereload(),
     modalgrid: () => this.autotestModalgrid(),
-    poimap: () => this.autotestPoimap(),  };
+    poimap: () => this.autotestPoimap(),
+    radioquest: () => this.autotestRadioquest(),
+  };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);
     if (!names) return;

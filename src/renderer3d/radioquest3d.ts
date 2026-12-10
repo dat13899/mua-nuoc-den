@@ -169,8 +169,9 @@ export interface RadioQuestState3D {
   status: 'none' | 'open' | 'done' | 'expired';
   /** Ngày phát nhiệm vụ hiện tại (0 = chưa có). */
   dayIssued: number;
-  /** Ngày phát nhiệm vụ gần nhất (chặn phát lại cùng ngày sau khi
-   *  vừa xong/quá hạn — nhiệm vụ mới chỉ phát ngày khác). */
+  /** Ngày phát nhiệm vụ gần nhất — VÀ ngày vừa hoàn thành xong
+   *  (xem completeQuest): chặn phát lại cùng ngày sau khi vừa
+   *  xong/quá hạn — nhiệm vụ mới chỉ phát ngày khác. */
   lastIssueDay: number;
   spotIdx: number;
   itemId: string;
@@ -295,7 +296,7 @@ export function buildQuestAnnounceText(s: RadioQuestState3D, itemName?: string):
     : s.rewardTier === 2
       ? 'Thưởng hậu hĩnh: đạn, thuốc, đồ dùng hiếm.'
       : 'Thưởng: đạn, pin, đồ hộp.';
-  return `📻 NHIỆM VỤ CỨU TRỢ: ${giver} vừa gọi về đài — đang kẹt ở ${spot}, cần ${questItemText(s.itemId, s.qty, itemName ?? s.itemId)} TRƯỚC NGÀY ${s.deadlineDay}. Ai mang đủ đồ tới điểm hẹn giao cho ${giver} sẽ được thưởng. ${rewardHint} Đài nhắc lại: chỉ giao đúng số lượng yêu cầu, quá hạn ngày ${s.deadlineDay} thì không còn nhận nữa!`;
+  return `📻 NHIỆM VỤ CỨU TRỢ: ${giver} vừa gọi về đài — đang kẹt ở ${spot}, cần ${questItemText(s.itemId, s.qty, itemName ?? s.itemId)} — HẠN CUỐI NGÀY ${s.deadlineDay} (giao trước khi hết ngày ${s.deadlineDay}). Ai mang đủ đồ tới điểm hẹn giao cho ${giver} sẽ được thưởng. ${rewardHint} Đài nhắc lại: chỉ giao đúng số lượng yêu cầu, hết ngày ${s.deadlineDay} mà chưa giao thì không còn nhận nữa!`;
 }
 
 /** Tin đài báo nhiệm vụ đã quá hạn. */
@@ -329,11 +330,16 @@ export function checkQuestDelivery(
 }
 
 /** Hoàn thành nhiệm vụ: đánh dấu xong + đếm tổng (mở khóa thưởng
- *  +1 bậc sau 3 lần). Main3d tự trừ đồ yêu cầu khỏi túi + cộng
- *  thưởng (s.reward) rồi mới gọi hàm này — hàm này chỉ đổi trạng
- *  thái, không động vào túi. */
-export function completeQuest(s: RadioQuestState3D): RadioQuestState3D {
-  return { ...s, status: 'done', completedCount: s.completedCount + 1 };
+ *  +1 bậc sau 3 lần) + ghi ngày giao xong vào lastIssueDay để
+ *  ensureQuestForDay không phát nhiệm vụ mới ngay cùng ngày vừa
+ *  xong. Đợt 19: trước đây completeQuest không ghi ngày nên giao
+ *  muộn (nhiệm vụ phát ngày 1, giao ngày 3) thì frame sau phát
+ *  ngay nhiệm vụ ngày 3 — sai thiết kế "nhiệm vụ mới chỉ phát
+ *  ngày khác". Main3d tự trừ đồ yêu cầu khỏi túi + cộng thưởng
+ *  (s.reward) rồi mới gọi hàm này — hàm này chỉ đổi trạng thái,
+ *  không động vào túi. */
+export function completeQuest(s: RadioQuestState3D, day: number): RadioQuestState3D {
+  return { ...s, status: 'done', completedCount: s.completedCount + 1, lastIssueDay: day };
 }
 
 /** Vị trí đứng của người nhờ giúp trên map thật — cùng anchor với

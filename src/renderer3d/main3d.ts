@@ -4743,7 +4743,7 @@ function deliverQuestAtSpot(): void {
     for (const r of repBonus) addItem(r.id, r.qty);
   }
   const giver = questGiverName(quest.spotIdx);
-  quest = completeQuest(quest);
+  quest = completeQuest(quest, state.day);
   questVisualKey = '';
   // Danh tiếng: tiếng tốt lan xa — mọi NPC +5 tin cậy.
   for (const bs of npcBarter) noteQuestCompleted(bs);
@@ -15274,6 +15274,7 @@ const autotestHost: AutotestHost = {
   showOnboardHint: (id) => showOnboardHint(id),
   checkOnboardHints: (force) => checkOnboardHints(force),
   setQuestState: (s) => { quest = s; },
+  quest: () => quest,
   setEscapeState: (s) => { escape = s; },
   setSurvivorState: (s) => { survivor = s; },
   setMarketState: (s) => { market = s; },
@@ -15341,6 +15342,7 @@ const autotestHost: AutotestHost = {
   refreshCampfireVisuals,
   refreshPlayerClothing,
   refreshTraderVisual,
+  refreshQuestVisual,
   refreshMarketVisual,
   refreshBlackMarketVisual,
   renderCraftModal,

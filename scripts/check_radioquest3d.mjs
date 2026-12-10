@@ -184,7 +184,15 @@ for (const d of issueDays.slice(0, 10)) {
   assert(bc && bc.mode === 'announce', 'fresh open quest must have an announce broadcast pending');
   assert(bc.text.includes('NHIỆM VỤ CỨU TRỢ') && bc.text.includes('Đồ hộp'),
     'announce text must name the mission + the item');
-  assert(bc.text.includes(`TRƯỚC NGÀY ${s.deadlineDay}`), 'announce text must name the deadline day');
+  // Đợt 19: hạn là CUỐI ngày deadlineDay (giao được cả trong ngày
+  // hạn — checkQuestDelivery pass đúng ngày hạn, nhật ký [J] ghi
+  // "Hạn ngày D" + "Hết hạn hôm nay") nên tin đài không được nói
+  // "TRƯỚC NGÀY D" (nghe như phải giao trước khi ngày D bắt đầu).
+  assert(!bc.text.includes('TRƯỚC NGÀY'), 'announce text must NOT say "TRƯỚC NGÀY" (ambiguous deadline)');
+  assert(bc.text.includes(`HẠN CUỐI NGÀY ${s.deadlineDay} (giao trước khi hết ngày ${s.deadlineDay})`),
+    'announce text must name the deadline as end of day, matching the [J] log');
+  assert(bc.text.includes(`hết ngày ${s.deadlineDay} mà chưa giao thì không còn nhận nữa`),
+    'announce reminder must say the quest stops at end of the deadline day');
   assert(bc.text.includes(questSpotLabel(s.spotIdx)), 'announce text must name the meetup spot');
   const marked = markQuestBroadcast(s, 'announce');
   assert(marked.announcedDay === s.dayIssued && pendingQuestBroadcast(marked) === null,
@@ -218,10 +226,26 @@ for (const d of issueDays.slice(0, 10)) {
   const rClosed = checkQuestDelivery(freshRadioQuest3d(), d, have);
   assert(!rClosed.ok, 'delivery with no open quest must be refused');
   // Hoàn thành: trạng thái done + đếm +1, không phát lại cùng ngày.
-  const done = completeQuest(s);
+  const done = completeQuest(s, d);
   assert(done.status === 'done' && done.completedCount === s.completedCount + 1, 'completeQuest must mark done and count +1');
+  assert(done.lastIssueDay === d, 'completeQuest must stamp the completion day into lastIssueDay (blocks same-day re-issue)');
   const afterDone = ensureQuestForDay(done, d);
   assert(afterDone.state.status === 'done', 'no new quest may issue on the same day one was completed');
+  // Đợt 19 (hồi quy): giao MUỘN — nhiệm vụ phát ngày 1, giao ngày
+  // 3 (hạn ngày 4) — xong ngày 3 thì KHÔNG được phát ngay nhiệm vụ
+  // ngày 3 (trước đây lastIssueDay vẫn là 1 nên frame sau phát
+  // ngay, status lật lại 'open'); ngày 4 mới được phát nhiệm vụ mới.
+  {
+    const s1 = openQuestOnDay(1);
+    assert(s1.status === 'open' && s1.dayIssued === 1, 'setup: day-1 quest must be open');
+    const doneLate = completeQuest(s1, 3);
+    assert(doneLate.status === 'done' && doneLate.lastIssueDay === 3, 'late completion must stamp day 3');
+    assert(ensureQuestForDay(doneLate, 3).state.status === 'done',
+      'no new quest may issue on day 3 after a late delivery on day 3');
+    const nextDay = ensureQuestForDay(doneLate, 4);
+    assert(questIssuesOnDay(4) && nextDay.state.status === 'open' && nextDay.state.dayIssued === 4,
+      'a new quest may issue the NEXT day (day 4) after a late delivery');
+  }
 }
 
 // --- 8) móc tin 'quest' vào radio3d: ưu tiên + phát sóng ------------------
@@ -394,6 +418,44 @@ assert(checkAll.includes('check_radioquest3d.mjs'), 'check_all.mjs must register
   assert(S.questAnchor !== null && S.questAnchor.x === 5 && S.questAnchor.z === 20,
     'quest refresh must recover the anchor once the right map arrives (same zone/day/spot — must NOT cache the null)');
   assert(S.questGroup.visible === true, 'quest giver mesh must become visible once the anchor recovers');
+}
+
+// --- 12) Đợt 19 — autotest radioquest + đường giao đồ thật ----------
+// Autotest 'radioquest' (test 109) chạy toàn bộ luồng trong browser:
+// nghe tin qua mốc phát sóng -> tới điểm hẹn -> giao qua [E] thật.
+const autoSrc = readFileSync('src/renderer3d/autotest3d.ts', 'utf8');
+assert(autoSrc.includes("'radioquest',"), 'AUTOTEST_NAMES must list radioquest');
+assert(autoSrc.includes('radioquest: () => this.autotestRadioquest(),'), 'dispatch must map radioquest to autotestRadioquest');
+assert(autoSrc.includes('async autotestRadioquest()'), 'autotestRadioquest must exist');
+assert(autoSrc.includes('debugSetDay(3)') && autoSrc.includes('minutesToNextBroadcastSlot'),
+  'autotest must reach the day-3 quest via the natural broadcast slots (no hand-set state)');
+assert(autoSrc.includes("document.body.dataset.showcase = 'radioquest-prompt'") &&
+  autoSrc.includes("document.body.dataset.showcase = 'radioquest-done'"),
+  'autotest must hold showcase frames for the eye-check (prompt + done log)');
+assert(autoSrc.includes('quest(): RadioQuestState3D;') && main.includes('quest: () => quest,'),
+  'AutotestHost must expose a quest() getter (bound in main3d) for reading the live quest state');
+assert(autoSrc.includes('refreshQuestVisual(): void;') && main.includes('refreshQuestVisual,'),
+  'AutotestHost must expose refreshQuestVisual (bound in main3d) for the anchor refresh after teleport');
+const checkAutotest = readFileSync('scripts/check_autotest3d.mjs', 'utf8');
+assert(checkAutotest.includes("'radioquest'"), 'check_autotest3d EXPECTED_AUTOTESTS must list radioquest (test 109)');
+// Đường giao đồ thật trong main3d (deliverQuestAtSpot) — autotest
+// chạy qua [E] registry nên các bước này phải đúng thứ tự: kiểm tra
+// đủ đồ -> kiểm cân nặng TRƯỚC khi trừ -> trừ ĐÚNG số lượng -> cộng
+// thưởng -> completeQuest -> toast "Đã giúp".
+{
+  const fnStart = main.indexOf('function deliverQuestAtSpot()');
+  const fnEnd = main.indexOf('\n}\n', fnStart);
+  assert(fnStart >= 0 && fnEnd > fnStart, 'deliverQuestAtSpot must exist in main3d.ts');
+  const fn = main.slice(fnStart, fnEnd);
+  assert(fn.includes('checkQuestDelivery(quest, state.day'), 'delivery must re-check the quest (open + in time + enough items)');
+  const weightIdx = fn.indexOf('Túi đầy');
+  const removeIdx = fn.indexOf('removeItem(quest.itemId, quest.qty)');
+  assert(weightIdx > 0 && removeIdx > weightIdx, 'weight refusal must come BEFORE removing the requested items');
+  assert(removeIdx > 0, 'delivery must remove exactly the requested qty');
+  assert(fn.includes('addItem(r.id, r.qty)') && fn.includes('for (const r of quest.reward)'),
+    'delivery must add each reward item');
+  assert(fn.includes('quest = completeQuest(quest, state.day)'), 'delivery must mark the quest done via completeQuest on the delivery day');
+  assert(fn.includes('Đã giúp'), 'delivery must toast "Đã giúp" with the reward');
 }
 
 console.log(`check_radioquest3d.mjs: ${checks} checks passed, ${failures} failed`);

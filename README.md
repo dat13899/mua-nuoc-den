@@ -245,6 +245,9 @@ Người sống sót khác gọi về đài Knox nhờ mang đồ tới điểm 
 - **Thưởng theo 3 bậc độ khó** (giá trị đồ yêu cầu, cùng thang barter): đạn shotgun / đạn 9mm, kháng sinh, sách kỹ năng, pin, bật lửa, đồ hộp... — **KHÔNG bao giờ có huyết thanh Knox** (serum chỉ từ hầm trú / thương nhân / thùng tiếp tế). **Hoàn thành 3 nhiệm vụ thì nhiệm vụ sau thưởng tốt hơn 1 bậc** (đếm trong save, không dùng trust của barter — trust là của từng NPC).
 - Người nhờ giúp đứng ở điểm hẹn (thân xanh ngọc + vòng xanh nhạt, khác thương nhân vàng hổ phách và NPC xanh lá); điểm hẹn tránh điểm thương nhân đứng trong ngày phát để [E] không bị cướp. Như thương nhân/NPC, người này không bị zombie nhắm tới. **(loop9-trader-step2: thương nhân / người nhờ giúp / vòng điểm hẹn không còn biến mất sau khi đổi quận — trước đây key-guard ghi cả kết quả null lúc map chưa tải xong nên anchor kẹt null tới khi đổi ngày; giờ key chỉ ghi sau khi resolve thành công.)**
 - Lưu trong save 3D (field `radioQuest` — save cũ không có thì chơi với không nhiệm vụ mở, KHÔNG bump version). Check: `scripts/check_radioquest3d.mjs`.
+- **Hạn trong tin đài (đợt 19):** hạn là **cuối ngày** deadlineDay (giao được cả trong ngày hạn) — tin đài ghi "HẠN CUỐI NGÀY N (giao trước khi hết ngày N)", khớp nhật ký [J] ("Hạn ngày N", "Hết hạn hôm nay"); không nói "TRƯỚC NGÀY N" mơ hồ nữa.
+- **Không phát nhiệm vụ mới ngay ngày vừa giao xong (đợt 19, bug):** trước đây giao muộn (nhiệm vụ phát ngày 1, giao ngày 3) thì frame sau phát ngay nhiệm vụ ngày 3 vì `lastIssueDay` vẫn là ngày phát — giờ `completeQuest` ghi ngày giao xong vào `lastIssueDay`, nhiệm vụ mới chỉ phát từ ngày hôm sau.
+- Autotest: `radioquest` (test thứ 109) — nghe tin quest qua mốc phát sóng thật (ngày 3), tới điểm hẹn, giao qua [E] thật, verify trừ đúng số lượng + cộng đúng thưởng + quest done + nhật ký [J] ghi đã hoàn thành.
 
 ### Chiến dịch thoát khỏi Hà Nội — "Chuyến bay cuối cùng" (loop9-escape)
 
