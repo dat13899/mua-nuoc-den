@@ -59,9 +59,10 @@
 // import.meta trong chuỗi plan — đã kiểm tra).
 import { buildSync } from 'esbuild';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join, relative, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { buildSyncCached } from './check-bundle-cache.mjs';
 import { getCheckCacheRoot } from './check-cache-dir.mjs';
@@ -83,6 +84,36 @@ const hashFile = (f) => {
   } catch {
     return '';
   }
+};
+
+// Repo root (thư mục chứa scripts/) — dùng để chuẩn hoá đường dẫn
+// input trong key (xem normalizeInputPath).
+const REPO_ROOT = resolve(join(dirname(fileURLToPath(import.meta.url)), '..'));
+
+/**
+ * Chuẩn hoá đường dẫn 1 file input trong metafile thành dạng ổn định
+ * qua thư mục làm việc — key chỉ phụ thuộc NỘI DUNG + danh tính file,
+ * không phụ thuộc clone/worktree nào đang chạy.
+ * Vấn đề: metafile của esbuild ghi đường dẫn tương đối theo cwd, mà
+ * node_modules trong worktree là symlink sang clone chính nên cùng 1
+ * file hiện ra khác nhau: worktree -> '../mua-nuoc-den/node_modules/...',
+ * clone chính -> 'node_modules/...' — key đổi oan giữa 2 thư mục, cache
+ * bền không dùng chung được (lần chạy đầu ở mỗi thư mục đều lạnh).
+ * Cách chuẩn hoá: realpath (dỡ symlink) rồi lấy tương đối so với repo
+ * root; file ngoài repo (node_modules của clone chính khi chạy từ
+ * worktree) thì lấy phần từ 'node_modules/' cuối cùng — layout trong
+ * node_modules giống nhau ở mọi checkout nên ổn định. File không đọc
+ * được (đã bị xóa) thì giữ nguyên chuỗi gốc — hashFile trả '' nên key
+ * vẫn đổi (miss -> build lại), không bao giờ hit sai.
+ */
+const normalizeInputPath = (f) => {
+  let abs;
+  try { abs = realpathSync(resolve(f)); } catch { return f; }
+  const rel = relative(REPO_ROOT, abs);
+  if (rel !== '..' && !rel.startsWith(`..${sep}`)) return rel;
+  const idx = abs.lastIndexOf(`${sep}node_modules${sep}`);
+  if (idx >= 0) return abs.slice(idx + 1);
+  return abs;
 };
 
 const writeAtomic = (path, data) => {
@@ -153,7 +184,9 @@ function computeKey() {
     inputs = Object.keys(res.metafile.inputs);
     try { rmSync(tmpOut2); } catch { /* bỏ qua */ }
   }
-  const inputHashes = (inputs ?? []).map((f) => [f, hashFile(f)]);
+  // Chuẩn hoá đường dẫn trước khi đưa vào key (xem normalizeInputPath):
+  // cùng nội dung + cùng file thì key phải giống nhau ở mọi thư mục.
+  const inputHashes = (inputs ?? []).map((f) => [normalizeInputPath(f), hashFile(f)]);
   const mapHashes = [...ZONES.map((z) => [`public/maps/${z}.json`, hashFile(`public/maps/${z}.json`)]),
     ['public/maps/zones.json', hashFile('public/maps/zones.json')]];
   return createHash('sha256')
