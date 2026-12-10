@@ -15,7 +15,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
 import { readFileSync } from 'node:fs';
-import { getRunPlansForBuild } from './check-plan-cache-run.mjs';
+import { getPlansForBuild } from './check-plan-cache.mjs';
 
 let fail = 0;
 let total = 0;
@@ -118,10 +118,10 @@ check('vỉa hè: nền gạch #ddd5ba ấm (cũ #f4f2eb), không còn #f4f2eb t
   citySrc.includes("ctx.fillStyle = '#ddd5ba'") && citySrc.includes('0xddd5ba') && !citySrc.includes('f4f2eb'), '');
 // --- 5. Draw call +0 (không thêm mesh) ---------------------------------------
 {
-  const hc = m.buildCity3D(loadZone('hoang-cau'), undefined, getRunPlansForBuild('hoang-cau'));
+  const hc = m.buildCity3D(loadZone('hoang-cau'), undefined, getPlansForBuild('hoang-cau'));
   check('draw call: Hoàng Cầu vẫn 23 (không thêm mesh)',
     hc.stats.drawCallsEst === 23, `${hc.stats.drawCallsEst}`);
-  const bm = m.buildCity3D(loadZone('bach-mai'), undefined, getRunPlansForBuild('bach-mai'));
+  const bm = m.buildCity3D(loadZone('bach-mai'), undefined, getPlansForBuild('bach-mai'));
   check('draw call: Bạch Mai vẫn 28 (không thêm mesh)',
     bm.stats.drawCallsEst === 28, `${bm.stats.drawCallsEst}`);
 }

@@ -2016,7 +2016,8 @@ function makeWaterShader(
 }
 
 /**
- * Plan đã tính sẵn để buildCity3D dùng lại (Tầng 1 tốc độ check_all).
+ * Plan đã tính sẵn để buildCity3D dùng lại (Tầng 2 tốc độ check_all:
+ * cache bền qua lần chạy, scripts/check-plan-cache.mjs).
  * Chỉ dùng khi KHÔNG có power opts — plan có power (powerOut /
  * poweredBuildings) không nằm trong cache, phải tính live như cũ.
  * buildCity3D không mutate plans (xem trees bên dưới) nên caller dùng
@@ -2034,8 +2035,8 @@ export function buildCity3D(map: GameMap, power?: CityPowerOpts, plans?: CityBui
   let totalTris = 0;
 
   // Windows / doors / trees, planned once and deterministically.
-  // Tầng 1: check có thể truyền plans đã tính sẵn trong lần chạy
-  // (run-scoped, scripts/check-plan-cache-run.mjs) thay vì plan lại
+  // Tầng 2: check có thể truyền plans đã tính sẵn trong lần chạy
+  // (cache bền qua lần chạy, scripts/check-plan-cache.mjs) thay vì plan lại
   // ~3s/quận cho mỗi lần build. Game gọi không plans -> live như cũ.
   // Plans thiếu 1 phần -> bỏ qua hết, plan live như cũ (không crash).
   const usePlans = !power && !!plans && !!plans.city && !!plans.street && !!plans.puddles;

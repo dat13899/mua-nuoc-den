@@ -18,8 +18,7 @@ import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
 import { readFileSync } from 'node:fs';
 import { buildSegmentGrid, minSegDistIndexed } from './check-spatial.mjs';
-import { getCachedPlan } from './check-plan-cache.mjs';
-import { getRunPlansForBuild } from './check-plan-cache-run.mjs';
+import { getCachedPlan, getPlansForBuild } from './check-plan-cache.mjs';
 
 const ZONES = ['hoang-cau', 'pho-co', 'ga-hanoi', 'bach-mai'];
 // Trần drawCallsEst theo quận (M3, check_3d_city pin đúng số đo):
@@ -254,7 +253,7 @@ for (const zone of ZONES) {
   const map = loadZone(zone);
   const nearRoad = nearRoadFn(map);
   // Đợt 2 tốc độ: plan đọc từ cache dùng chung (check-plan-cache.mjs)
-  // — y hệt gọi live; buildCity3D bên dưới nhận plans run-cache (tầng 1),
+  // — y hệt gọi live; buildCity3D bên dưới nhận plans cache bền (tầng 1),
   // mesh vẫn build live từ code hiện tại.
   const city = getCachedPlan('city', zone);
   let totProps = 0, housesWithProps = 0, maxProps = 0;
@@ -361,7 +360,7 @@ for (const zone of ZONES) {
   }
   assert(plankChecked >= 50, `${zone}: chỉ kiểm được ${plankChecked} nhà có cửa sổ tầng trệt (< 50)`);
   // buildCity3D: expose windows y hệt plan + drawCallsEst không tăng.
-  const res = buildCity3D(map, undefined, getRunPlansForBuild(zone));
+  const res = buildCity3D(map, undefined, getPlansForBuild(zone));
   assert(Array.isArray(res.windows) && res.windows.length === city.windows.length,
     `${zone}: buildCity3D windows ${res.windows?.length} != plan ${city.windows.length}`);
   assert(res.stats.drawCallsEst <= MESH_BOUNDS[zone],

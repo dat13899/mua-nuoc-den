@@ -14,7 +14,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
 import { readFileSync } from 'node:fs';
-import { getRunPlansForBuild } from './check-plan-cache-run.mjs';
+import { getPlansForBuild } from './check-plan-cache.mjs';
 
 let failures = 0;
 let checks = 0;
@@ -231,7 +231,7 @@ assert(city.awnings.length >= 0.03 * n, `hoang-cau awnings ${city.awnings.length
 // ---------- 7) buildCity3D: +0 draw call, tris trong trần ----------
 // Trần M3 (check_3d_city_assert): hoang-cau tris < 450000, calls <= 23.
 {
-  const res = buildCity3D(map, undefined, getRunPlansForBuild('hoang-cau'));
+  const res = buildCity3D(map, undefined, getPlansForBuild('hoang-cau'));
   assert(res.stats.drawCallsEst <= 23, `hoang-cau drawCallsEst ${res.stats.drawCallsEst} > 23 (shopsigns must add 0 draw calls)`);
   // Trần tris HC 450k (đợt 21: đo thật 410335 sau shopsigns + nightrain; xem check_3d_city_assert).
   assert(res.stats.triangles < 450000, `hoang-cau triangles ${res.stats.triangles} >= 450000`);

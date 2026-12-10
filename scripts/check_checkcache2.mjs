@@ -1,7 +1,7 @@
-// check_checkcache1.mjs — pin cơ chế Tầng 1 tốc độ check_all
-// (run-scoped plan cache + buildCity3D nhận plans đã tính sẵn).
+// check_checkcache2.mjs — pin cơ chế Tầng 2 tốc độ check_all
+// (plan cache BỀN qua lần chạy + buildCity3D nhận plans đã tính sẵn).
 //
-// 1. buildCity3D với plans run-cache cho cùng stats (triangles,
+// 1. buildCity3D với plans từ cache bền cho cùng stats (triangles,
 //    drawCallsEst) + windows/street/puddles/shopFront y hệt bản live
 //    (plan lại từ đầu) — chứng minh dùng chung plans không đổi kết
 //    quả build.
@@ -11,18 +11,29 @@
 // 3. powerOut BYPASS plans: build có power opts + plans thường vẫn ra
 //    bản blackout (lit mesh chỉ còn quầng đèn đường, 0 cửa sáng) —
 //    chứng minh plans bị bỏ qua khi có power, plan tính live như cũ.
-// 4. Run cache: khi chạy qua check_all (có CHECK_ALL_RUN_ID) thì 3 file
-//    plan của quận phải tồn tại trong thư mục run sau khi đọc; khi chạy
-//    lẻ (không env) vẫn trả plans đúng (live fallback, không ghi cache).
+// 4. Cache BỀN qua lần chạy: sau khi đọc plans, 3 file plan của
+//    hoang-cau phải tồn tại trong thư mục cache bền
+//    (~/.cache/mua-nuoc-den-check/plan-cache/<key>/); đọc lần 2 trả
+//    nội dung y hệt (hit path, không tính lại).
+// 5. Miss -> rebuild đúng: xóa 1 file plan khỏi cache bền, đọc lại
+//    phải ra nội dung y hệt cũ + file tồn tại trở lại (self-healing).
+//    (Xóa file cache chung là an toàn: check khác đọc trúng lúc thiếu
+//    file sẽ đi đường miss và tính lại — chỉ chậm hơn, không sai.)
+//
+// Key nhạy với map + code builder được kiểm bằng negative test ngoài
+// (scratch worktree: đổi cityMesh.ts / đổi map -> key đổi -> miss —
+// xem báo cáo tầng 2); trong check này không chạm file tracked.
 //
 // Chỉ kiểm trên hoang-cau (quận chuẩn cho build check) để check này
-// không quá chậm: live ~4s + injected ~1s + powerOut ~4s.
-// Run: node scripts/check_checkcache1.mjs
+// không quá chậm: live ~4,6s + injected ~1,2s + powerOut ~4,6s +
+// rebuild 1 file ~2,6s.
+// Run: node scripts/check_checkcache2.mjs
 import { buildSyncCached } from './check-bundle-cache.mjs';
-import { getRunPlansForBuild, getCheckRunId } from './check-plan-cache-run.mjs';
+import { getCachedPlan, getPlansForBuild, getPlanCacheKey } from './check-plan-cache.mjs';
+import { getCheckCacheRoot } from './check-cache-dir.mjs';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { tmpdir } from 'node:os';
-import { existsSync } from 'node:fs';
+import { existsSync, rmSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { readFileSync } from 'node:fs';
 
@@ -32,7 +43,7 @@ const fail = (msg) => { failures++; console.log(`FAIL: ${msg}`); };
 const ok = () => { checks++; };
 const assert = (cond, msg) => { if (cond) ok(); else fail(msg); };
 
-const out = join(tmpdir(), 'check-checkcache1-bundle.mjs');
+const out = join(tmpdir(), 'check-checkcache2-bundle.mjs');
 buildSyncCached({ entryPoints: ['scripts/check-lights3d-entry.ts'], bundle: true, format: 'esm', outfile: out });
 const m = await import(pathToFileURL(out).href);
 const { buildCity3D, LAMP_GLOW_VERTS } = m;
@@ -41,7 +52,7 @@ const map = JSON.parse(readFileSync('public/maps/hoang-cau.json', 'utf8'));
 
 // ---------- 1) injected plans == live build ----------
 const live = buildCity3D(map);
-const plans = getRunPlansForBuild('hoang-cau');
+const plans = getPlansForBuild('hoang-cau');
 const treesBefore = plans.city.trees.length;
 const shared = buildCity3D(map, undefined, plans);
 assert(shared.stats.triangles === live.stats.triangles,
@@ -77,24 +88,47 @@ if (litMesh) {
 }
 console.log(`ok: powerOut bypass plans (lit mesh lamps-only ${lamps * LAMP_GLOW_VERTS} verts)`);
 
-// ---------- 4) run cache file ----------
-const runId = getCheckRunId();
-if (runId) {
-  for (const kind of ['city', 'street', 'puddles']) {
-    assert(existsSync(join(tmpdir(), 'check-plan-cache-run', runId, `${kind}-hoang-cau.json`)),
-      `run cache thiếu file ${kind}-hoang-cau.json (run ${runId})`);
-  }
-  console.log(`ok: run cache files tồn tại (run ${runId})`);
+// ---------- 4) cache bền: file tồn tại + đọc lần 2 y hệt ----------
+const root = getCheckCacheRoot();
+if (process.env.CHECK_CACHE_DIR) {
+  assert(root === process.env.CHECK_CACHE_DIR, `cache root ${root} != CHECK_CACHE_DIR ${process.env.CHECK_CACHE_DIR}`);
 } else {
-  console.log('ok: chạy lẻ (không CHECK_ALL_RUN_ID) — plans tính live, không ghi run cache');
+  try {
+    assert(root.startsWith(homedir()),
+      `cache root phải bền (dưới $HOME), không phải /tmp — đang là ${root}`);
+  } catch (e) {
+    if (e.message.startsWith('cache root')) throw e;
+    console.log('ok: bỏ qua assert vị trí root (không đọc được homedir)');
+  }
 }
+const key = getPlanCacheKey();
+const cacheDir = join(root, 'plan-cache', key);
+for (const kind of ['city', 'street', 'puddles']) {
+  assert(existsSync(join(cacheDir, `${kind}-hoang-cau.json`)),
+    `cache bền thiếu file ${kind}-hoang-cau.json (key ${key}, dir ${cacheDir})`);
+}
+const plans2 = getPlansForBuild('hoang-cau');
+assert(JSON.stringify(plans2) === JSON.stringify(plans),
+  'đọc plans lần 2 khác lần 1 (hit path phải trả y hệt)');
+console.log(`ok: cache bền hit (root=${root}, key=${key})`);
+
+// ---------- 5) miss -> rebuild đúng ----------
+const streetFile = join(cacheDir, 'street-hoang-cau.json');
+const streetBefore = JSON.stringify(getCachedPlan('street', 'hoang-cau'));
+rmSync(streetFile, { force: true });
+assert(!existsSync(streetFile), 'không xóa được file cache để test miss');
+const streetAfter = getCachedPlan('street', 'hoang-cau');
+assert(JSON.stringify(streetAfter) === streetBefore,
+  'rebuild sau khi xóa file cho nội dung khác trước (cache miss phải tính lại đúng)');
+assert(existsSync(streetFile), 'file cache không tồn tại trở lại sau rebuild');
+console.log('ok: miss -> rebuild đúng (xóa file street-hoang-cau, đọc lại y hệt)');
 
 // Dọn geometry (tránh giữ hàng trăm MB Float32Array).
 for (const res of [live, shared, dark]) {
   res.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
 }
 
-console.log(`\ncheck_checkcache1: ${checks} checks passed, ${failures} failed.`);
+console.log(`\ncheck_checkcache2: ${checks} checks passed, ${failures} failed.`);
 if (failures > 0) {
   console.log('SOME CHECKS FAILED');
   process.exit(1);

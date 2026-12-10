@@ -20,8 +20,7 @@ import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
 import { readFileSync } from 'node:fs';
 import { buildBuildingGrid, buildSegmentGrid, distToBuildingEdgeIndexed, inAnyBuildingIndexed, minSegClearanceIndexed, segmentsNear } from './check-spatial.mjs';
-import { getCachedPlan } from './check-plan-cache.mjs';
-import { getRunPlansForBuild } from './check-plan-cache-run.mjs';
+import { getCachedPlan, getPlansForBuild } from './check-plan-cache.mjs';
 import * as THREE from 'three';
 
 const ZONES = ['hoang-cau', 'pho-co', 'ga-hanoi', 'bach-mai'];
@@ -272,7 +271,7 @@ for (const zone of ZONES) {
   const map = loadZone(zone);
   // Đợt 2 tốc độ: plan đọc từ cache dùng chung (check-plan-cache.mjs)
   // — y hệt gọi live; call determinism (street2, chỉ pho-co từ đợt 3)
-  // và buildCity3D bên dưới nhận plans run-cache (tầng 1), mesh vẫn
+  // và buildCity3D bên dưới nhận plans cache bền (tầng 1), mesh vẫn
   // build live từ code hiện tại.
   const street = getCachedPlan('street', zone);
   // 1) Số lượng: đèn 19–24/quận, cột 712–900/quận, dây 331–436
@@ -369,7 +368,7 @@ for (const zone of ZONES) {
   // 6) Build mesh: drawCallsEst đúng trần mới (+2), có InstancedMesh
   // bóng đèn (3 bóng/đèn) + LineSegments dây (6 đỉnh/nhịp), và
   // setTrafficPhase đổi màu bóng thật.
-  const res = buildCity3D(map, undefined, getRunPlansForBuild(zone));
+  const res = buildCity3D(map, undefined, getPlansForBuild(zone));
   assert(res.stats.drawCallsEst <= MESH_BOUNDS[zone], `${zone}: drawCallsEst ${res.stats.drawCallsEst} > trần ${MESH_BOUNDS[zone]} (streetlife chỉ +2 call)`);
   let lampMesh = null;
   let wireMesh = null;

@@ -1,26 +1,31 @@
-// Cache plan thành phố dùng chung cho các check node (đợt 2 tốc độ).
+// Cache plan thành phố dùng chung cho các check node — BỀN QUA CÁC
+// LẦN CHẠY (Tầng 2 tốc độ check_all).
 //
-// Vấn đề: 8 file check đều tự gọi planCityDetails / planStreetDetails /
-// planPuddles trên cả 4 quận — mỗi lần planStreetDetails một quận tốn
-// ~2,7–3,7s, planCityDetails ~0,2–0,7s (đo trên VM này). Cộng lại ~40s
-// CPU chỉ để plan đi plan lại cùng một dữ liệu, trong khi plan là hàm
-// thuần của dữ liệu map (deterministic — các check determinism đã pin).
-// Cache này plan 1 lần, lưu JSON vào /tmp, các check đọc lại.
+// Đợt 2: cache plan trong /tmp, key theo hash nội dung (map + code) nên
+// đã đúng về mặt key — nhưng /tmp mất khi reboot nên lần chạy đầu sau
+// reboot vẫn plan lại hết. Tầng 1: share plan trong 1 lần chạy qua run
+// cache /tmp (key theo RUN_ID, dọn cuối lần chạy) — cũng mất khi reboot.
+// Tầng 2 gộp 2 cái thành 1 cache duy nhất: key theo nội dung (như đợt 2)
+// + lưu ở thư mục BỀN ~/.cache/mua-nuoc-den-check (như tầng 1 đã chứng
+// minh plan là plain data, JSON round-trip giữ nguyên giá trị).
 //
 // Đúng đắn (cache không đổi kết quả check):
-// - Key = hash (nội dung 4 file map JSON + hash mọi file nguồn mà
-//   bundle plan entry phụ thuộc — lấy từ metafile của bundle-cache).
-//   Đổi map hay đổi code plan -> key khác -> plan lại, không đọc cũ.
+// - Key = hash (nội dung 4 file map JSON + zones.json + hash mọi file
+//   nguồn mà bundle plan entry phụ thuộc — lấy từ metafile của
+//   bundle-cache). Đổi map hay đổi code plan -> key khác -> plan lại,
+//   không đọc cũ. Key nhạy đã kiểm bằng negative test (xem
+//   check_checkcache2.mjs + báo cáo tầng 2).
 // - Chỉ cache plan KHÔNG có power opts (mọi call trực tiếp trong các
 //   check đều không truyền power; các call có powerOut / poweredBuildings
 //   ở check_nightwindows3d §3 KHÔNG qua cache — API không nhận opts).
-// - Chỉ cache cho call plan TRỰC TIẾP (đọc số liệu). Các check đo thời
-//   gian plan (lane timing: check_3d_city / check_b2streets3d /
-//   check_lights3d) và các check determinism (plan 2 lần so nhau) PHẢI
-//   gọi hàm live như cũ — đọc cache sẽ làm thời gian đo = 0 / so sánh
-//   vô nghĩa. Ngoại lệ: ở check determinism, call ĐẦU được migrate
-//   sang cache thì phép so trở thành cache-vs-live — vẫn có ý nghĩa
-//   (vừa kiểm determinism vừa kiểm cache đúng), và fail ầm ĩ nếu lệch.
+// - Chỉ cache cho call plan TRỰC TIẾP (đọc số liệu) và cho plans đưa
+//   vào buildCity3D (qua getPlansForBuild). Các check đo thời gian plan
+//   (lane timing: check_3d_city / check_b2streets3d / check_lights3d)
+//   và các check determinism (plan 2 lần so nhau) PHẢI gọi hàm live
+//   như cũ — đọc cache sẽ làm thời gian đo = 0 / so sánh vô nghĩa.
+//   Ngoại lệ: ở check determinism, call ĐẦU được migrate sang cache
+//   thì phép so trở thành cache-vs-live — vẫn có ý nghĩa (vừa kiểm
+//   determinism vừa kiểm cache đúng), và fail ầm ĩ nếu lệch.
 // - Plan là plain data (xem CityDetails/StreetDetails/CityPuddle:
 //   chỉ số/chuỗi/mảng) nên JSON round-trip giữ nguyên giá trị; hầu hết
 //   các check chỉ đọc .bIdx/.x/.length, KHÔNG dựa vào identity object
@@ -29,17 +34,25 @@
 //   đó tự nối lại litWindows với windows theo key (bIdx|x|y|z) sau khi
 //   đọc cache (xem ghi chú trong file), nên vẫn đúng.
 //   buildCity3D KHÔNG cache MESH qua lần chạy (trả về THREE.Group +
-//   closure — không serialize được). Tầng 1 (check-plan-cache-run.mjs):
-//   buildCity3D nhận plan đã tính trong cùng lần chạy qua tham số plans
-//   (plan là plain data) — mesh vẫn build live mỗi lần từ code hiện tại,
-//   chỉ bỏ phần plan lại.
-// - Ghi file bằng tmp + rename nguyên tử; meta.json ghi CUỐI CÙNG
-//   (chỉ khi meta có thì cache mới được coi là xong). Lock bằng mkdir
-//   nguyên tử; lock quá 300s coi là stale (builder crash) thì dỡ.
-//   Hết thời gian chờ (120s) thì tính live trong tiến trình, không ghi
-//   cache — chậm hơn 1 lần nhưng luôn đúng.
-// - Cache nằm ở /tmp (check-plan-cache/) — mất khi reboot, chỉ tốn
-//   thêm 1 lần plan lại; không commit gì thêm.
+//   closure — không serialize được mà không viết lại builder; xem báo
+//   cáo tầng 2: 10 check đọc geometry live + gọi closure mutate
+//   setNightFactor/setCutawayBuilding/setPuddleWetness... — mesh vẫn
+//   build live mỗi lần từ code hiện tại, chỉ bỏ phần plan lại).
+// - Tính theo từng file (kind, zone), lazy: check nào cần file nào thì
+//   file đó mới được tính (solo 1 check không phải plan hết 4 quận như
+//   buildAll cũ). Ghi file bằng tmp + rename nguyên tử; meta.json ghi
+//   sau file (chỉ ghi nhận key, KHÔNG phải tín hiệu "xong hết" — từng
+//   file tự đứng vững nhờ ghi nguyên tử: file có mặt là file hoàn
+//   chỉnh). Lock RIÊNG từng file bằng mkdir nguyên tử; lock quá 300s
+//   coi là stale (builder crash) thì dỡ. Hết thời gian chờ (120s) thì
+//   tính live trong tiến trình, không ghi cache — chậm hơn 1 lần nhưng
+//   luôn đúng. Cache hỏng/không ghi được (quyền, ổ đầy) -> tính live,
+//   KHÔNG BAO GIỜ fail check chỉ vì cache (mọi lỗi đường cache đều
+//   rơi về computeLive).
+// - Dọn các key cũ: mỗi key ~70MB — giữ 2 key mới nhất (kể cả key vừa
+//   build); key bị dọn thì lần chạy sau tự build lại (self-healing,
+//   đúng theo key), không sai kết quả. Best-effort: không được làm
+//   fail check.
 //
 // Đồng bộ hoàn toàn (các check gọi plan theo kiểu sync): bundle plan
 // entry được build ra định dạng CJS để require() sync (không dùng
@@ -51,10 +64,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import { buildSyncCached } from './check-bundle-cache.mjs';
+import { getCheckCacheRoot } from './check-cache-dir.mjs';
 
 const require = createRequire(import.meta.url);
 
-const CACHE_ROOT = join(tmpdir(), 'check-plan-cache');
+// Bền qua reboot (tầng 2); /tmp chỉ còn là fallback trong
+// check-cache-dir.mjs khi không tạo được thư mục bền.
+const CACHE_ROOT = join(getCheckCacheRoot(), 'plan-cache');
 const ZONES = ['hoang-cau', 'pho-co', 'ga-hanoi', 'bach-mai'];
 // Entry bundle ra cả 3 hàm plan (đã có sẵn cho check_lights3d).
 const PLAN_ENTRY = 'scripts/check-lights3d-entry.ts';
@@ -76,11 +92,10 @@ const writeAtomic = (path, data) => {
 };
 
 /**
- * Dọn các key cũ: mỗi key ~70MB, /tmp chỉ 512MB tmpfs — không dọn thì
- * vài lần đổi code là đầy ổ (đã đầy thật, ENOSPC làm đỏ full run).
- * Giữ 2 key mới nhất (kể cả key vừa build); key bị dọn thì lần chạy
- * sau tự build lại (self-healing, đúng theo key), không sai kết quả.
- * Best-effort: không được làm fail check.
+ * Dọn các key cũ: mỗi key ~70MB — giữ 2 key mới nhất (kể cả key vừa
+ * build); key bị dọn thì lần chạy sau tự build lại (self-healing,
+ * đúng theo key), không sai kết quả. Best-effort: không được làm
+ * fail check.
  */
 function pruneOldKeys(currentKey) {
   try {
@@ -105,15 +120,15 @@ const sleepSync = (ms) => {
 };
 
 /**
- * Key cache: hash (4 file map JSON + mọi file nguồn mà bundle plan
- * entry phụ thuộc). Danh sách file nguồn lấy từ meta.json của
- * bundle-cache: gọi buildSyncCached cho entry trước (miss thì nó build
- * + ghi meta, hit thì meta đã có sẵn), rồi đọc meta.inputs. Công thức
- * key thư mục bundle-cache phải khớp đúng buildSyncCached
+ * Key cache: hash (4 file map JSON + zones.json + mọi file nguồn mà
+ * bundle plan entry phụ thuộc). Danh sách file nguồn lấy từ meta.json
+ * của bundle-cache: gọi buildSyncCached cho entry trước (miss thì nó
+ * build + ghi meta, hit thì meta đã có sẵn), rồi đọc meta.inputs.
+ * Công thức key thư mục bundle-cache phải khớp đúng buildSyncCached
  * (sha256 của {entryPoints, bundle, format}).
  */
 function computeKey() {
-  const bundleCacheDir = join(tmpdir(), 'check-bundle-cache');
+  const bundleCacheDir = join(getCheckCacheRoot(), 'bundle-cache');
   const entryKey = createHash('sha256')
     .update(JSON.stringify({ entryPoints: [PLAN_ENTRY], bundle: true, format: 'esm' }))
     .digest('hex')
@@ -139,7 +154,8 @@ function computeKey() {
     try { rmSync(tmpOut2); } catch { /* bỏ qua */ }
   }
   const inputHashes = (inputs ?? []).map((f) => [f, hashFile(f)]);
-  const mapHashes = ZONES.map((z) => [`public/maps/${z}.json`, hashFile(`public/maps/${z}.json`)]);
+  const mapHashes = [...ZONES.map((z) => [`public/maps/${z}.json`, hashFile(`public/maps/${z}.json`)]),
+    ['public/maps/zones.json', hashFile('public/maps/zones.json')]];
   return createHash('sha256')
     .update(JSON.stringify({ entry: PLAN_ENTRY, inputs: inputHashes, maps: mapHashes }))
     .digest('hex')
@@ -152,42 +168,12 @@ const cacheKey = () => {
   return keyMemo;
 };
 
-/** Meta còn hiệu lực không: meta.key đúng + mọi file data còn đủ. */
-function readValidMeta(dir, key) {
-  try {
-    const meta = JSON.parse(readFileSync(join(dir, 'meta.json'), 'utf8'));
-    if (meta.key !== key) return null;
-    for (const kind of ['city', 'street', 'puddles']) {
-      for (const z of ZONES) if (!existsSync(join(dir, `${kind}-${z}.json`))) return null;
-    }
-    return meta;
-  } catch {
-    return null;
-  }
+/** Key cache hiện tại (export cho check_checkcache2.mjs pin vị trí file). */
+export function getPlanCacheKey() {
+  return cacheKey();
 }
 
-/** Build toàn bộ cache cho key này (chỉ builder nắm lock mới gọi). */
-function buildAll(dir, key) {
-  const tmpOut = join(tmpdir(), `check-plan-bundle-${process.pid}.cjs`);
-  buildSyncCached({ entryPoints: [PLAN_ENTRY], bundle: true, format: 'cjs', outfile: tmpOut });
-  const m = require(tmpOut);
-  mkdirSync(dir, { recursive: true });
-  for (const zone of ZONES) {
-    const map = JSON.parse(readFileSync(`public/maps/${zone}.json`, 'utf8'));
-    const city = m.planCityDetails(map);
-    const street = m.planStreetDetails(map);
-    const puddles = m.planPuddles(map);
-    writeAtomic(join(dir, `city-${zone}.json`), JSON.stringify(city));
-    writeAtomic(join(dir, `street-${zone}.json`), JSON.stringify(street));
-    writeAtomic(join(dir, `puddles-${zone}.json`), JSON.stringify(puddles));
-  }
-  // Meta ghi cuối: chỉ khi meta có thì cache mới được coi là xong.
-  writeAtomic(join(dir, 'meta.json'), JSON.stringify({ key, builtAt: Date.now() }));
-  pruneOldKeys(key);
-  try { rmSync(tmpOut); } catch { /* bỏ qua */ }
-}
-
-/** Tính live trong tiến trình (fallback khi chờ lock timeout). */
+/** Tính live trong tiến trình (fallback khi chờ lock timeout / cache lỗi). */
 function computeLive(kind, zone) {
   const tmpOut = join(tmpdir(), `check-plan-live-${process.pid}.cjs`);
   buildSyncCached({ entryPoints: [PLAN_ENTRY], bundle: true, format: 'cjs', outfile: tmpOut });
@@ -200,26 +186,25 @@ function computeLive(kind, zone) {
 }
 
 /**
- * Lấy plan đã cache cho (kind, zone). kind: 'city' | 'street' | 'puddles'.
- * Chỉ dùng cho plan KHÔNG power opts (xem ghi chú đầu file). Trả về
- * object mới mỗi lần gọi (JSON.parse) nên caller mutate thoải mái.
+ * Đọc/tính 1 file plan trong cache bền. Tính lazy theo từng file:
+ * file nào cần mới tính (không build hết 12 file như buildAll cũ).
+ * File ghi nguyên tử nên file có mặt là file hoàn chỉnh; meta.json
+ * chỉ ghi nhận key (ghi sau file, idempotent).
  */
-export function getCachedPlan(kind, zone) {
-  if (!['city', 'street', 'puddles'].includes(kind)) throw new Error(`getCachedPlan: kind lạ ${kind}`);
-  if (!ZONES.includes(zone)) throw new Error(`getCachedPlan: zone lạ ${zone}`);
+function getCachedPlanInner(kind, zone) {
   const key = cacheKey();
   const dir = join(CACHE_ROOT, key);
   const file = join(dir, `${kind}-${zone}.json`);
   mkdirSync(CACHE_ROOT, { recursive: true });
-  if (readValidMeta(dir, key)) {
-    try {
-      return JSON.parse(readFileSync(file, 'utf8'));
-    } catch {
-      // File hỏng -> build lại bên dưới.
-    }
+  // Hit: meta đúng key + file còn.
+  try {
+    const meta = JSON.parse(readFileSync(join(dir, 'meta.json'), 'utf8'));
+    if (meta.key === key) return JSON.parse(readFileSync(file, 'utf8'));
+  } catch {
+    // Miss -> build bên dưới.
   }
-  // Miss: giành lock để build, không giành được thì chờ builder khác.
-  const lockDir = join(dir, '.lock');
+  // Miss: giành lock RIÊNG file này (không khóa cả thư mục key).
+  const lockDir = join(dir, `.lock-${kind}-${zone}`);
   mkdirSync(dir, { recursive: true });
   let haveLock = false;
   try {
@@ -245,23 +230,56 @@ export function getCachedPlan(kind, zone) {
   }
   if (haveLock) {
     try {
-      buildAll(dir, key);
+      const out = computeLive(kind, zone);
+      writeAtomic(file, JSON.stringify(out));
+      writeAtomic(join(dir, 'meta.json'), JSON.stringify({ key, builtAt: Date.now() }));
+      pruneOldKeys(key);
     } finally {
       try { rmSync(lockDir, { recursive: true, force: true }); } catch { /* bỏ qua */ }
     }
     return JSON.parse(readFileSync(file, 'utf8'));
   }
-  // Chờ builder khác xong (poll meta), hết hạn thì tính live.
+  // Chờ builder khác xong (poll file), hết hạn thì tính live.
   const t0 = Date.now();
   while (Date.now() - t0 < LOCK_WAIT_MS) {
-    if (readValidMeta(dir, key)) {
-      try {
-        return JSON.parse(readFileSync(file, 'utf8'));
-      } catch {
-        break;
-      }
+    try {
+      return JSON.parse(readFileSync(file, 'utf8'));
+    } catch {
+      // Chưa có -> chờ tiếp.
     }
     sleepSync(250);
   }
   return computeLive(kind, zone);
+}
+
+/**
+ * Lấy plan đã cache cho (kind, zone). kind: 'city' | 'street' | 'puddles'.
+ * Chỉ dùng cho plan KHÔNG power opts (xem ghi chú đầu file). Trả về
+ * object mới mỗi lần gọi (JSON.parse) nên caller mutate thoải mái.
+ * Mọi lỗi đường cache đều rơi về tính live — không bao giờ fail check
+ * chỉ vì cache.
+ */
+export function getCachedPlan(kind, zone) {
+  if (!['city', 'street', 'puddles'].includes(kind)) throw new Error(`getCachedPlan: kind lạ ${kind}`);
+  if (!ZONES.includes(zone)) throw new Error(`getCachedPlan: zone lạ ${zone}`);
+  try {
+    return getCachedPlanInner(kind, zone);
+  } catch {
+    return computeLive(kind, zone);
+  }
+}
+
+/**
+ * Bộ 3 plan cho buildCity3D(map, power?, plans) — dùng trong các check
+ * mesh-level: buildCity3D(map, undefined, getPlansForBuild(zone)).
+ * Có power opts thì buildCity3D tự bỏ qua plans và plan live như cũ.
+ * (Tầng 2: thay getRunPlansForBuild của tầng 1 — cùng hình dạng, nhưng
+ * plan lấy từ cache bền qua lần chạy thay vì run cache /tmp.)
+ */
+export function getPlansForBuild(zone) {
+  return {
+    city: getCachedPlan('city', zone),
+    street: getCachedPlan('street', zone),
+    puddles: getCachedPlan('puddles', zone),
+  };
 }

@@ -23,15 +23,12 @@
 // 4 worker tranh CPU + bộ nhớ làm mỗi check chậm ~2x, tổng wall
 // không nhanh hơn; đặt CHECK_ALL_WORKERS=1..16 để đổi trên máy khác).
 import { spawn, spawnSync } from 'node:child_process';
-import { readdirSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { readdirSync } from 'node:fs';
 
-// Tầng 1 check-cache: mỗi lần chạy có 1 run id; các check con nhận qua
-// env CHECK_ALL_RUN_ID để dùng chung plan đã tính trong lần chạy này
-// (scripts/check-plan-cache-run.mjs) thay vì mỗi check tự plan lại
-// ~3s/quận. Chạy lẻ 1 check (không qua đây) thì không có env, check
-// tự tính live như cũ. Thư mục run cache được dọn cuối lần chạy.
+// Tầng 2 check-cache: plan thành phố lấy từ cache BỀN qua lần chạy
+// (scripts/check-plan-cache.mjs, key theo hash map + code, lưu dưới
+// ~/.cache/mua-nuoc-den-check) thay vì mỗi check tự plan lại ~3s/quận.
+// Không còn run id / run cache như tầng 1 (đã gộp vào cache bền).
 
 const TIMING_LANE = new Set([
   'check_lights3d.mjs',
@@ -39,8 +36,6 @@ const TIMING_LANE = new Set([
   'check_3d_city.mjs',
 ]);
 const MAX_WORKERS = Math.max(1, Math.min(16, Number(process.env.CHECK_ALL_WORKERS ?? 2) || 2));
-const RUN_ID = `${Date.now().toString(36)}-${process.pid}`;
-const runEnv = { ...process.env, CHECK_ALL_RUN_ID: RUN_ID };
 
 // Thứ tự đăng ký (giữ nguyên bản nối đuôi — xem ghi chú đầu file).
 const CHECKS = [
@@ -215,7 +210,7 @@ const CHECKS = [
   'check_nightwindows3d.mjs',
   'check_nightrain3d.mjs',
   'check_jamsignal3d.mjs',
-  'check_checkcache1.mjs',
+  'check_checkcache2.mjs',
 ];
 
 // Phase checks (GĐ1...) chạy đầu tiên như trước — lấy động theo tên.
@@ -235,7 +230,7 @@ let failed = false;
 const runSequential = (s) => {
   console.log(`\n=== ${s} ===`);
   const t0 = Date.now();
-  const r = spawnSync(process.execPath, [`scripts/${s}`], { stdio: 'inherit', env: runEnv });
+  const r = spawnSync(process.execPath, [`scripts/${s}`], { stdio: 'inherit', env: process.env });
   timings.push({ s, ms: Date.now() - t0, lane: true });
   if (r.status !== 0) {
     failed = true;
@@ -250,7 +245,7 @@ for (const s of scripts) if (TIMING_LANE.has(s)) runSequential(s);
 const pool = scripts.filter((s) => !TIMING_LANE.has(s));
 const runOne = (s) => new Promise((resolve) => {
   const t0 = Date.now();
-  const child = spawn(process.execPath, [`scripts/${s}`], { stdio: ['ignore', 'pipe', 'pipe'], env: runEnv });
+  const child = spawn(process.execPath, [`scripts/${s}`], { stdio: ['ignore', 'pipe', 'pipe'], env: process.env });
   let out = '';
   let err = '';
   child.stdout.on('data', (d) => { out += d; });
@@ -282,6 +277,4 @@ console.log(`\n--- slowest checks (wall, tổng ${(totalMs / 1000).toFixed(1)}s,
 for (const t of sorted) console.log(`  ${(t.ms / 1000).toFixed(1).padStart(6)}s  ${t.s}${t.lane ? ' (lane)' : ''}`);
 
 console.log(failed ? '\nSOME CHECKS FAILED' : '\nALL PHASE CHECKS PASSED');
-// Dọn run cache của lần chạy này (best-effort; /tmp cũng tự mất khi reboot).
-try { rmSync(join(tmpdir(), 'check-plan-cache-run', RUN_ID), { recursive: true, force: true }); } catch { /* bỏ qua */ }
 process.exit(failed ? 1 : 0);

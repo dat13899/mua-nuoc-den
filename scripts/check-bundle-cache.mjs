@@ -2,7 +2,8 @@
 //
 // Nhiều check bundle lại cùng entry (vd check-invpolish3d-entry.ts
 // được 6 check bundle, check-3d-loot-entry.ts 3 check, vehicles3d /
-// loot3d / hidecraft3d mỗi cái 2 check) — mỗi lần ~0,5–1,5s CPU.
+// loot3d / hidecraft3d mỗi cái 2 check) — mỗi lần ~0,5–1,5s CPU
+// (đo thật entry lights: ~0,4s; 111 entry khác nhau).
 // buildSyncCached bundle 1 lần rồi các lần sau copy lại bundle đã
 // build, key theo hash nội dung entry + mọi file input transitively.
 //
@@ -17,17 +18,22 @@
 //   thì rename sau thắng, nội dung y hệt nhau.
 // - Chỉ dùng cho bundle trung gian (outfile của từng check vẫn riêng
 //   như cũ); bundle bytes copy y hệt bản build trực tiếp.
+// - Cache hỏng/không ghi được (quyền, ổ đầy) -> build trực tiếp ra
+//   outfile, không lưu cache, KHÔNG fail check chỉ vì cache.
 //
-// Cache nằm ở /tmp (check-bundle-cache/) — mất khi reboot, chỉ tốn
-// thêm 1 lần build lại; không commit gì thêm.
+// Cache nằm ở thư mục BỀN ~/.cache/mua-nuoc-den-check (tầng 2) thay
+// vì /tmp như trước — /tmp mất khi reboot nên lần chạy đầu sau reboot
+// phải bundle lại hết (~111 entry). Số thư mục cache bị chặn trên bởi
+// số entry khác nhau (mỗi entry 1 thư mục, cập nhật tại chỗ khi code
+// đổi) nên không cần eviction; file tmp dở do crash được dọn
+// best-effort (quá 24h).
 import { buildSync } from 'esbuild';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { getCheckCacheRoot } from './check-cache-dir.mjs';
 
-const CACHE_DIR = join(tmpdir(), 'check-bundle-cache');
-mkdirSync(CACHE_DIR, { recursive: true });
+const CACHE_DIR = join(getCheckCacheRoot(), 'bundle-cache');
 
 const hashFile = (f) => {
   try {
@@ -42,6 +48,18 @@ const writeAtomic = (path, data) => {
   writeFileSync(tmp, data);
   renameSync(tmp, path);
 };
+
+/** Dọn file tmp dở do crash (quá 24h) — best-effort, không fail check. */
+function pruneStaleTmp(dir) {
+  try {
+    for (const name of readdirSync(dir)) {
+      if (!name.startsWith('bundle-') || !name.endsWith('.tmp.mjs')) continue;
+      try {
+        if (Date.now() - statSync(join(dir, name)).mtimeMs > 24 * 3600 * 1000) rmSync(join(dir, name), { force: true });
+      } catch { /* bỏ qua */ }
+    }
+  } catch { /* bỏ qua */ }
+}
 
 /**
  * buildSync có cache. opts y hệt buildSync:
@@ -73,13 +91,19 @@ export function buildSyncCached(opts) {
   } catch {
     // miss -> build lại bên dưới
   }
-  // Miss: build thật với metafile, lưu cache, copy ra outfile.
-  mkdirSync(dir, { recursive: true });
-  const tmpOut = join(dir, `bundle-${process.pid}.tmp.mjs`);
-  const res = buildSync({ entryPoints, bundle, format, outfile: tmpOut, logLevel, metafile: true });
-  const inputs = Object.keys(res.metafile.inputs).map((f) => [f, hashFile(f)]);
-  renameSync(tmpOut, bundlePath);
-  writeAtomic(metaPath, JSON.stringify({ inputs }));
-  writeFileSync(outfile, readFileSync(bundlePath));
+  // Miss: build thật thẳng ra outfile (luôn đúng dù cache có ghi được
+  // hay không), rồi best-effort lưu vào cache để lần sau hit.
+  const res = buildSync({ entryPoints, bundle, format, outfile, logLevel, metafile: true });
+  try {
+    mkdirSync(dir, { recursive: true });
+    pruneStaleTmp(dir);
+    const inputs = Object.keys(res.metafile.inputs).map((f) => [f, hashFile(f)]);
+    const tmpOut = join(dir, `bundle-${process.pid}.tmp.mjs`);
+    writeFileSync(tmpOut, readFileSync(outfile));
+    renameSync(tmpOut, bundlePath);
+    writeAtomic(metaPath, JSON.stringify({ inputs }));
+  } catch {
+    // Cache không ghi được -> lần sau build lại, không fail check.
+  }
   return { ...res, cached: false };
 }

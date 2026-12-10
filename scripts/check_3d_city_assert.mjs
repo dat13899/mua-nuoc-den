@@ -8,8 +8,8 @@
 // litWindows không còn identity với windows; file này nối lại litWindows
 // theo key (bIdx|x|y|z) trước khi assert winSet.has(w) để assert đó giữ
 // nguyên ý nghĩa. Determinism ở đây là cache-vs-live (vừa kiểm
-// determinism vừa kiểm cache đúng). Mesh buildCity3D nhận plans run-cache
-// (tầng 1, check-plan-cache-run.mjs), mesh vẫn build live; riêng bản
+// determinism vừa kiểm cache đúng). Mesh buildCity3D nhận plans cache bền
+// (tầng 1, check-plan-cache.mjs), mesh vẫn build live; riêng bản
 // powerOut plan live như cũ (plan có power không qua cache).
 // MAP-AGNOSTIC như file gốc: mọi ngưỡng suy từ dữ liệu map lúc chạy.
 import { buildSync } from 'esbuild';
@@ -17,8 +17,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
 import { readFileSync } from 'node:fs';
-import { getCachedPlan } from './check-plan-cache.mjs';
-import { getRunPlansForBuild } from './check-plan-cache-run.mjs';
+import { getCachedPlan, getPlansForBuild } from './check-plan-cache.mjs';
 
 const ZONES = ['hoang-cau', 'pho-co', 'ga-hanoi', 'bach-mai'];
 let failures = 0;
@@ -268,7 +267,7 @@ for (const zone of ZONES) {
   // phần bấm giờ live ở lại check_3d_city.mjs; street plan cho đèn
   // cũng đọc cache (đợt 2 đo ~3s/quận live).
   const plan = getCachedPlan('city', zone);
-  const res = buildCity3D(map, undefined, getRunPlansForBuild(zone));
+  const res = buildCity3D(map, undefined, getPlansForBuild(zone));
   const bound = MESH_BOUNDS[zone];
   assert(res.stats.drawCallsEst <= bound.drawCalls, `${zone} drawCallsEst ${res.stats.drawCallsEst} > ${bound.drawCalls}`);
   assert(res.stats.triangles < bound.tris, `${zone} triangles ${res.stats.triangles} >= ${bound.tris}`);

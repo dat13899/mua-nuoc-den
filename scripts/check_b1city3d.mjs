@@ -8,8 +8,7 @@
 // Fail-on-old: FAILS on master 580b6ea (không có plan B1 nào).
 // Run: node scripts/check_b1city3d.mjs
 import { buildSyncCached } from './check-bundle-cache.mjs';
-import { getCachedPlan } from './check-plan-cache.mjs';
-import { getRunPlansForBuild } from './check-plan-cache-run.mjs';
+import { getCachedPlan, getPlansForBuild } from './check-plan-cache.mjs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
@@ -258,10 +257,10 @@ for (const zone of ZONES) {
 // ---------- 4) mesh-level: details batch into the building mesh ----------
 {
   const map = loadZone('hoang-cau');
-  // Tầng 1: buildCity3D nhận plans run-cache (check-plan-cache-run.mjs);
+  // Tầng 1: buildCity3D nhận plans cache bền (check-plan-cache.mjs);
   // mesh vẫn build live từ code hiện tại.
   const plan = getCachedPlan('city', 'hoang-cau');
-  const res = buildCity3D(map, undefined, getRunPlansForBuild('hoang-cau'));
+  const res = buildCity3D(map, undefined, getPlansForBuild('hoang-cau'));
   assert(res.stats.drawCallsEst <= 23, `hoang-cau drawCallsEst ${res.stats.drawCallsEst} > 23 (B1 must not add draw calls; đợt 16 streetlife +2: bóng đèn + dây điện)`);
   // Trần tris HC 450k (đợt 21: đo thật 410335 sau shopsigns + nightrain; xem check_3d_city_assert).
   assert(res.stats.triangles < 450000, `hoang-cau triangles ${res.stats.triangles} >= 450000`);
