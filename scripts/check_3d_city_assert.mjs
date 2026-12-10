@@ -245,12 +245,16 @@ for (const zone of ZONES) {
 //   ga-hanoi:  374740 tris / 21 calls | bach-mai: 261732 / 26
 // drawCallsEst = số child của group — khác nhau theo quận vì mỗi vùng
 // nước thêm 1 ShaderMaterial mesh (HC 6 nước → 6, PC/GH 7, BM 12).
-// Trần tris ≈ số đo ×1.5 làm tròn (HC giữ trần cũ 400k); trần drawCalls
-// pin đúng số đo — thêm mesh mới phải nâng trần có chủ ý, không tự nâng.
+// Trần tris ≈ số đo ×1.5 làm tròn; trần drawCalls pin đúng số đo —
+// thêm mesh mới phải nâng trần có chủ ý, không tự nâng.
+// Đợt 21 nâng trần HC 400k -> 450k (đo thật 2026-12-10: 410335):
+// shopsigns +~29k (biển/mái hiên/props) + nightrain +~24k (1200 cột
+// đèn/quận thay cho 80) — tăng có chủ ý của 2 tính năng đã duyệt,
+// drawCalls giữ nguyên 23 (không thêm call).
 // Đợt 16 streetlife: +2 call/quận (1 InstancedMesh bóng đèn giao
 // thông + 1 LineSegments dây điện) → trần 23/24/23/28.
 const MESH_BOUNDS = {
-  'hoang-cau': { tris: 400000, drawCalls: 23 },
+  'hoang-cau': { tris: 450000, drawCalls: 23 },
   'pho-co': { tris: 1000000, drawCalls: 24 },
   'ga-hanoi': { tris: 550000, drawCalls: 23 },
   'bach-mai': { tris: 400000, drawCalls: 28 },

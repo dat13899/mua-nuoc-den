@@ -174,10 +174,10 @@ for (const zone of ZONES) {
     const dryRoad = roadMat.color.clone();
     const dryGround = groundMat.color.clone();
     res.setRainFactor(1);
-    const wetRoad = roadMat.color.r;
-    const wetGround = groundMat.color.r;
-    check('build: mưa ướt làm nhựa tối rõ (r < 0.65)', wetRoad < 0.65, wetRoad.toFixed(2));
-    check('build: mưa ướt làm nền tối vừa (0.6 < r < 0.85)', wetGround > 0.6 && wetGround < 0.85, wetGround.toFixed(2));
+    const wetRoad = roadMat.color.r / dryRoad.r;
+    const wetGround = groundMat.color.r / dryGround.r;
+    check('build: mưa ướt làm nhựa tối rõ (tỉ lệ ướt/khô < 0.65)', wetRoad < 0.65, wetRoad.toFixed(2));
+    check('build: mưa ướt làm nền tối vừa (tỉ lệ ướt/khô trong 0.6–0.85)', wetGround > 0.6 && wetGround < 0.85, wetGround.toFixed(2));
     res.setRainFactor(0);
     check('build: tạnh khô trả lại màu gốc', Math.abs(roadMat.color.r - dryRoad.r) < 0.01 && Math.abs(groundMat.color.r - dryGround.r) < 0.01,
       `${roadMat.color.r.toFixed(2)} vs ${dryRoad.r.toFixed(2)}`);
@@ -185,13 +185,17 @@ for (const zone of ZONES) {
     check('build: tìm thấy mesh đường + nền', false, `road=${!!roadMat} ground=${!!groundMat}`);
   }
   // Lit mesh: số đỉnh không đổi (vũng to hơn nhưng vẫn 8 tris/vũng).
+  // Tìm theo tên: biển hiệu cửa hàng 'shop-sign-text' cũng là
+  // MeshBasicMaterial transparent, tìm theo chất liệu sẽ nhầm sang
+  // mesh chữ (HC: 10038 đỉnh thay vì 178848) — cùng bẫy shopsigns
+  // đã sửa ở 5 chỗ khác (check_3d_city_assert...).
   const plan = planCityDetails(map);
   const street = planStreetDetails(map);
   const lamps = street.props.filter((p) => p.kind === 'lamp').length;
   let litMesh = null;
   res.group.traverse((o) => {
     const mesh = o;
-    if (mesh.isMesh && mesh.material && mesh.material.isMeshBasicMaterial && mesh.material.transparent) litMesh = mesh;
+    if (mesh.isMesh && mesh.name === 'lit-windows') litMesh = mesh;
   });
   const expectVerts = plan.litWindows.length * m.LIT_WINDOW_VERTS + lamps * m.LAMP_GLOW_VERTS;
   check('build: lit mesh đủ đỉnh (cửa 12 + đèn 42, vũng to không thêm đỉnh)',
