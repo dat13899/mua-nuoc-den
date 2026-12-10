@@ -1044,6 +1044,27 @@
       .hotbar-slot { min-width: 60px; }
       .hotbar-slot .hb-name { max-width: 52px; }
     }
+    /* Đợt 23 — hudbotfix: HỒI QUY do đợt 22 (tutcombat): .hint-compact
+       nằm trong #hud-bot làm #hud-bot cao thêm ~31px (dòng 25px + gap
+       6px) → mép trên y 187 < 215, đè cụm cảm ứng landscape ở 844×390
+       (autotest hudoverlap FAIL). Thu gọn #hud-bot không đủ: bot-btns
+       3 hàng (hàng 1 đã 313px/328px) không gộp được 2 hàng. Đưa dòng
+       thu gọn ra khỏi flow của #hud-bot (fixed, neo đỉnh màn hình) để
+       #hud-bot về cao 162px (hotbar 46 + gap 6 + bot-btns 110), mép
+       trên y 218 như baseline đợt 18. CHỈ áp khi màn ngắn + rộng
+       ≥800px (đúng lớp autotest hudoverlap đo hình học): ở ≤640px
+       dòng thu gọn vẫn nằm trong #hud-bot như cũ (portrait không có
+       chỗ trống ở đỉnh giữa #hud-tl/#hud-tr). Lưu ý: #hud-bot gốc có
+       transform: translateX(-50%) nên fixed của con sẽ neo theo
+       #hud-bot — vì vậy bỏ transform ở đây và căn giữa bằng
+       left: calc(50% - 170px) (#hud-bot rộng đúng 340px nhờ max-width
+       chặn shrink-to-fit, xem rule màn ngắn trên). Toast thỉnh thoảng
+       che dòng này 2,45s ở đỉnh giữa (toast z-index 46, pointer-events
+       none) — chấp nhận được, hint là chữ trợ giúp tĩnh. */
+    @media (max-height: 500px) and (min-width: 800px) {
+      #hud-bot { transform: none; left: calc(50% - 170px); }
+      .hint-compact { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 20; }
+    }
 
     /* Debug panel (?debug=1 only — built by main3d.ts, never in normal play) */
     #debug-panel {

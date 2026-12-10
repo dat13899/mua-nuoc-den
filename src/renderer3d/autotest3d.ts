@@ -215,6 +215,7 @@ export const AUTOTEST_NAMES = [
   'lampcone',
   'farmyield',
   'interiorloot',
+  'hudbotfix',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -6557,8 +6558,22 @@ export class Autotest3D {
     h.syncHud();
     await this.autotestFrames(2);
     // 1) Rule CSS màn ngắn có thật trong stylesheet (mọi viewport):
-    // duyệt mọi @media (max-height: 500px), gom rule theo selector.
-    const decls = new Map<string, CSSStyleDeclaration>();
+    // duyệt mọi @media (max-height: 500px), gom rule theo từng
+    // PROPERTY (không ghi đè cả declaration theo selector): browser
+    // cũng gộp cascade theo property — block sau chỉ thắng đúng
+    // property nó set. Đợt 23 hudbotfix thêm block (max-height: 500px)
+    // and (min-width: 800px) với rule #hud-bot chỉ có transform/left;
+    // gom kiểu cũ (decls.set(selector, style)) làm mất max-width 340px
+    // của block màn ngắn gốc và autotest FAIL oan.
+    const decls = new Map<string, Map<string, string>>();
+    const putDecl = (sel: string, style: CSSStyleDeclaration): void => {
+      let m = decls.get(sel);
+      if (!m) { m = new Map(); decls.set(sel, m); }
+      for (let i = 0; i < style.length; i++) {
+        const p = style[i];
+        m.set(p, style.getPropertyValue(p));
+      }
+    };
     for (const sheet of document.styleSheets) {
       let rules: CSSRuleList | null = null;
       try { rules = sheet.cssRules; } catch { continue; }
@@ -6566,17 +6581,17 @@ export class Autotest3D {
       for (const r of rules) {
         if (!(r instanceof CSSMediaRule) || !r.conditionText.includes('max-height: 500px')) continue;
         for (const inner of r.cssRules) {
-          if (inner instanceof CSSStyleRule) decls.set(inner.selectorText, inner.style);
+          if (inner instanceof CSSStyleRule) putDecl(inner.selectorText, inner.style);
         }
       }
     }
-    const botMaxW = decls.get('#hud-bot')?.maxWidth ?? '';
+    const botMaxW = decls.get('#hud-bot')?.get('max-width') ?? '';
     if (botMaxW !== '340px') return fail(`thiếu/chưa đúng rule màn ngắn: #hud-bot max-width 340px (đọc được "${botMaxW}")`);
-    const trW = decls.get('#hud-tr')?.width ?? '';
+    const trW = decls.get('#hud-tr')?.get('width') ?? '';
     if (trW !== '220px') return fail(`thiếu/chưa đúng rule màn ngắn: #hud-tr width 220px (đọc được "${trW}")`);
-    const btnFont = decls.get('.hud-btn')?.fontSize ?? '';
+    const btnFont = decls.get('.hud-btn')?.get('font-size') ?? '';
     if (btnFont !== '10.5px') return fail(`thiếu/chưa đúng rule màn ngắn: .hud-btn font-size 10.5px (đọc được "${btnFont}")`);
-    const slotMin = decls.get('.hotbar-slot')?.minWidth ?? '';
+    const slotMin = decls.get('.hotbar-slot')?.get('min-width') ?? '';
     if (slotMin !== '60px') return fail(`thiếu/chưa đúng rule màn ngắn: .hotbar-slot min-width 60px (đọc được "${slotMin}")`);
     // 2) Hình học thật — chỉ lớp màn ngắn rộng (844×390); bản hẹp hơn
     // (640×390) không tách ngang được hết nên không ép ở đây.
@@ -6598,6 +6613,82 @@ export class Autotest3D {
       return atOk(`màn ngắn ${vw}×${vh}: #hud-bot x ${bot.left.toFixed(0)}–${bot.right.toFixed(0)} không đè #hud-tr x ${tr.left.toFixed(0)}–${tr.right.toFixed(0)}, khe hai bên ≥ 8px, mép trên y ${bot.top.toFixed(0)} qua đáy cụm cảm ứng, 10 nút gọn trong panel; rule CSS màn ngắn đủ (#hud-bot 340px, #hud-tr 220px, nút 10.5px, ô hotbar 60px)`);
     }
     return atOk(`viewport ${vw}×${vh} không thuộc lớp màn ngắn rộng nên chỉ kiểm rule CSS màn ngắn (đủ: #hud-bot 340px, #hud-tr 220px, nút 10.5px, ô hotbar 60px); hình học thật kiểm ở 844×390`);
+  }
+
+  /** Đợt 23 — hudbotfix: HỒI QUY do đợt 22 (tutcombat): .hint-compact
+   *  nằm trong #hud-bot làm #hud-bot cao thêm ~31px → mép trên y 187
+   *  < 215, đè cụm cảm ứng landscape ở 844×390 (hudoverlap FAIL trên
+   *  master dd653527). Fix: ở màn ngắn + rộng ≥800px, .hint-compact
+   *  thành position: fixed neo đỉnh màn hình (top 12px, giữa), còn
+   *  #hud-bot bỏ transform để fixed neo đúng viewport (căn giữa bằng
+   *  left: calc(50% - 170px), rộng đúng 340px). #hud-bot về cao 162px,
+   *  mép trên y 218. Ở ≤640px dòng thu gọn vẫn nằm trong #hud-bot như
+   *  cũ (không áp rule mới). Chạy ở 844×390 (driver hasTouch) để đo
+   *  hình học thật + cụm cảm ứng hiện; ở viewport khác chỉ kiểm rule
+   *  CSS + display của dòng thu gọn theo vùng. */
+  async autotestHudbotfix(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const fail = (msg: string): AutotestOutcome => atFail(msg);
+    const el = (id: string): HTMLElement => document.getElementById(id) as HTMLElement;
+    const rect = (id: string): DOMRect => el(id).getBoundingClientRect();
+    const overlaps = (a: DOMRect, b: DOMRect): boolean => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    h.syncHud();
+    await this.autotestFrames(2);
+    // 1) Rule CSS fix có thật trong stylesheet (mọi viewport): gom rule
+    // theo selector trong @media (max-height: 500px) and (min-width: 800px).
+    let botTransform = '';
+    let botLeft = '';
+    let compactPos = '';
+    let compactTop = '';
+    for (const sheet of document.styleSheets) {
+      let rules: CSSRuleList | null = null;
+      try { rules = sheet.cssRules; } catch { continue; }
+      if (!rules) continue;
+      for (const r of rules) {
+        if (!(r instanceof CSSMediaRule) || !r.conditionText.includes('max-height: 500px') || !r.conditionText.includes('min-width: 800px')) continue;
+        for (const inner of r.cssRules) {
+          if (!(inner instanceof CSSStyleRule)) continue;
+          if (inner.selectorText === '#hud-bot') { botTransform = inner.style.transform; botLeft = inner.style.left; }
+          if (inner.selectorText === '.hint-compact') { compactPos = inner.style.position; compactTop = inner.style.top; }
+        }
+      }
+    }
+    if (botTransform !== 'none') return fail(`thiếu/chưa đúng rule fix: #hud-bot transform none ở màn ngắn rộng (đọc được "${botTransform}")`);
+    if (botLeft !== 'calc(50% - 170px)') return fail(`thiếu/chưa đúng rule fix: #hud-bot left calc(50% - 170px) ở màn ngắn rộng (đọc được "${botLeft}")`);
+    if (compactPos !== 'fixed') return fail(`thiếu/chưa đúng rule fix: .hint-compact position fixed ở màn ngắn rộng (đọc được "${compactPos}")`);
+    if (compactTop !== '12px') return fail(`thiếu/chưa đúng rule fix: .hint-compact top 12px ở màn ngắn rộng (đọc được "${compactTop}")`);
+    const compact = document.querySelector('.hint-line.hint-compact') as HTMLElement | null;
+    if (!compact) return fail('thiếu .hint-compact trong HTML');
+    // 2) Hình học thật — chỉ lớp màn ngắn rộng (844×390).
+    if (vw >= 800 && vh <= 500) {
+      const bot = rect('hud-bot');
+      const tr = rect('hud-tr');
+      const tl = rect('hud-tl');
+      const cb = compact.getBoundingClientRect();
+      if (bot.top < 215) return fail(`#hud-bot mép trên y ${bot.top.toFixed(0)} < 215 — vẫn đè cụm cảm ứng landscape (đáy 210) (${vw}×${vh})`);
+      if (getComputedStyle(compact).display !== 'block') return fail(`màn ngắn rộng ${vw}×${vh} mà .hint-compact ẩn — hint combat phải hiện`);
+      if (getComputedStyle(compact).position !== 'fixed') return fail(`màn ngắn rộng ${vw}×${vh} mà .hint-compact position ${getComputedStyle(compact).position} (mong fixed — còn trong flow #hud-bot thì #hud-bot lại cao thêm)`);
+      if (Math.abs(cb.top - 12) > 2) return fail(`.hint-compact neo đỉnh y ${cb.top.toFixed(0)} (mong 12 ± 2) (${vw}×${vh})`);
+      if (overlaps(cb, tl)) return fail(`.hint-compact đè #hud-tl (${vw}×${vh})`);
+      if (overlaps(cb, tr)) return fail(`.hint-compact đè #hud-tr (${vw}×${vh})`);
+      const acts = document.querySelector('.touch-acts') as HTMLElement | null;
+      if (acts && getComputedStyle(acts).display !== 'none') {
+        const ab = acts.getBoundingClientRect();
+        if (ab.width > 0 && overlaps(cb, ab)) return fail(`.hint-compact đè cụm nút cảm ứng (${vw}×${vh})`);
+        if (ab.width > 0 && overlaps(bot, ab)) return fail(`#hud-bot vẫn đè cụm nút cảm ứng (${vw}×${vh})`);
+      }
+      if (overlaps(bot, tr)) return fail(`#hud-bot vẫn đè #hud-tr (${vw}×${vh})`);
+      if (tr.left - bot.right < 8) return fail(`khe #hud-bot/#hud-tr chỉ ${(tr.left - bot.right).toFixed(0)}px (cần ≥ 8px) (${vw}×${vh})`);
+      return atOk(`màn ngắn ${vw}×${vh}: #hud-bot mép trên y ${bot.top.toFixed(0)} (≥ 215, không đè cụm cảm ứng), .hint-compact fixed neo đỉnh y ${cb.top.toFixed(0)}, không đè #hud-tl/#hud-tr/cụm nút, khe #hud-bot/#hud-tr ${(tr.left - bot.right).toFixed(0)}px`);
+    }
+    // 3) Viewport khác: chỉ kiểm rule fix + dòng thu gọn hiện/ẩn đúng vùng.
+    const compactZone = vw <= 640 || vh <= 500 || (vw >= 901 && vw <= 1020);
+    const compactDisplay = getComputedStyle(compact).display;
+    if (compactZone && compactDisplay !== 'block') return fail(`vùng hint thu gọn ${vw}×${vh} mà .hint-compact ẩn (display ${compactDisplay})`);
+    if (!compactZone && compactDisplay !== 'none') return fail(`màn rộng ${vw}×${vh} mà .hint-compact vẫn hiện (display ${compactDisplay})`);
+    return atOk(`viewport ${vw}×${vh} không thuộc lớp màn ngắn rộng nên chỉ kiểm rule fix (transform none + left calc(50% - 170px) + compact fixed top 12px) và display dòng thu gọn đúng vùng; hình học thật kiểm ở 844×390`);
   }
 
   /** UI đợt 18 — modalfilter: chip lọc nhật ký đài theo loại, chip
@@ -12782,6 +12873,7 @@ export class Autotest3D {
     lampcone: () => this.autotestLampcone(),
     farmyield: () => this.autotestFarmyield(),
     interiorloot: () => this.autotestInteriorloot(),
+    hudbotfix: () => this.autotestHudbotfix(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);

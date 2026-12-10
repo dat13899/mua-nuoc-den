@@ -47,7 +47,7 @@ check('prompt [E] desktop bottom: 152px (không còn 96px che hotbar)',
   html.includes('bottom: 152px') && !html.includes('bottom: 96px'), '');
 check('prompt [E] mobile portrait bottom: 240px (qua mép trên #hud-bot ~227px)',
   b7.includes('#interact-prompt { bottom: 240px; }'), '');
-check('prompt [E] màn ngắn bottom: 250px (đo thật 844×390: #hud-bot mép trên 215 nên 166px vẫn đè 9px; 250px thì đáy prompt y 140, qua đỉnh cụm 1 hàng 162)',
+check('prompt [E] màn ngắn bottom: 250px (đo thật 844×390: #hud-bot mép trên ~218, ngưỡng autotest 215, nên 166px vẫn đè 9px; 250px thì đáy prompt y 140, qua đỉnh cụm 1 hàng 162 — đợt 23 hudbotfix đưa hint-compact ra khỏi flow để mép trên về ~218 từ 187 hồi quy đợt 22)',
   b7.includes('#interact-prompt { bottom: 250px; }'), '');
 
 // --- 3. #hud-tr không tràn viewport ------------------------------------------
@@ -63,7 +63,7 @@ check('màn ngắn: tr-meta gọn 3 dòng (Đang cầm + Đạn + Túi/Huyết t
   && b7.includes('#hud-tr #hud-env { display: none; }'), '');
 check('màn ngắn: moodle tối đa 1 hàng + ẩn hint-line (đợt 19 moodlefix: rule thêm order:-1 để moodles lên đầu panel, max-height 34px không đổi)',
   b7.includes('#moodles { max-height: 34px; order: -1; }') && b7.includes('.hint-line { display: none; }'), '');
-check('màn ngắn: cụm cảm ứng 1 hàng 7 nút dồn trái sau joystick + đáy vùng cảm ứng 180px + inset-bottom (đo thật: cụm 4×2 ở cột phải đè kín 4 thanh trạng thái #hud-tr; 1 hàng x 140–530, y 162–210 thì tránh #hud-tr x≥600 + hotbar mép trên 215; đợt 20 safezone cộng env(safe-area-inset-bottom) để không chạm home indicator ngang)',
+check('màn ngắn: cụm cảm ứng 1 hàng 7 nút dồn trái sau joystick + đáy vùng cảm ứng 180px + inset-bottom (đo thật: cụm 4×2 ở cột phải đè kín 4 thanh trạng thái #hud-tr; 1 hàng x 140–530, y 162–210 thì tránh #hud-tr x≥600 + hotbar mép trên ~218, ngưỡng autotest 215 — đợt 23 hudbotfix đưa hint-compact ra khỏi flow để mép trên về ~218 từ 187 hồi quy đợt 22; đợt 20 safezone cộng env(safe-area-inset-bottom) để không chạm home indicator ngang)',
   b7.includes('#mobile-touch { padding-bottom: calc(180px + env(safe-area-inset-bottom)); justify-content: flex-start; gap: 16px; }')
   && b7.includes('.touch-acts { grid-template-columns: repeat(7, 48px); }'), '');
 check('màn ngắn: car-dash gọn lại (km/h 15px, cảnh báo 10px)',
