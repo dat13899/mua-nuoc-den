@@ -1,3 +1,9 @@
+// 2D-ERA FILE — không dùng trong bản 3D: không module 3D nào import
+// file này (chỉ còn 2 import type SkillId từ items.ts/press.ts, bị
+// xóa lúc compile nên file không vào bundle 3D). SkillId ở đây khác
+// SkillKey 3D (survival3d.ts: có electrical/metalworking/tailoring/
+// trapping, không có medical/survival/crafting). Giữ lại làm tài
+// liệu 2D; đừng import từ 3D.
 // GĐ7 — Kỹ năng & tạo nhân vật (kiểu Project Zomboid).
 // Pure TypeScript so it can be unit-checked from node.
 //
@@ -293,8 +299,10 @@ export const TRAITS: Trait[] = [
   { id: 'sickly', name: 'Hay ốm', desc: 'Dễ bị lạnh, thân nhiệt tụt nhanh hơn', cost: 4, kind: 'bad' },
   // GĐ56: Smoker (Zomboid B42: +3 points, mutually exclusive with
   // Athletic — "Unhappiness rises when tobacco is not smoked. Stress
-  // and unhappiness decrease after smoking tobacco."). The withdrawal
-  // loop lives in smoking.ts; the scene checks has('smoker') directly.
+  // and unhappiness decrease after smoking tobacco."). There is no
+  // smoking.ts in this repo and no 'smoker' trait in 3D (this trait
+  // list is 2D-era); in 3D anyone smoking gets stress −5 / unhappy
+  // −2 / boredom −2 via moodAfterCigarette in moodstats3d.ts.
   { id: 'smoker', name: 'Nghiện thuốc', desc: 'Hút thuốc giải stress; lâu không hút thì stress tăng dần. Bắt đầu với thuốc lá + bật lửa', cost: 3, kind: 'bad' },
   // GĐ59: weight traits — the B41 SELECTABLE form. B41: Underweight
   // +6 (start 70 kg, present 65–75), Overweight +6 (start 90 kg,

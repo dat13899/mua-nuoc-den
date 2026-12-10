@@ -40,14 +40,15 @@
 //     8m) có roll đập cửa riêng (25%/giờ/con — xem carsleep3d.ts
 //     rollCarBangHour3D, caller roll trước rồi truyền giờ vào qua
 //     ctx.carBangHour; cùng giờ thì đập xe thắng ác mộng).
-//   - Báo thức: dùng alarmWakeAt trong src/press.ts (GĐ62, B42.22:
-//     báo thức 04:00–10:00, ngủ tối thiểu 3h, tối đa 16h; tiếng chuông
-//     là noise 15m — zombie nghe thấy, scene emitNoise khi chuông reo).
+//   - Báo thức: dùng alarmWakeAt trong ./alarm3d.ts (dời từ
+//     src/press.ts GĐ62, B42.22: báo thức 04:00–10:00, ngủ tối
+//     thiểu 3h, tối đa 16h; tiếng chuông là noise 15m — zombie
+//     nghe thấy, scene emitNoise khi chuông reo).
 //   - Y tế trong lúc ngủ: scene vẫn gọi advanceMedical(sleptMinutes)
 //     như cũ (chia nhỏ từng giờ game) — Knox/vết thương tiến triển
 //     đúng như ngủ 4h cũ; module này không đụng tới y tế.
 
-import { alarmWakeAt } from '../press';
+import { alarmWakeAt } from './alarm3d';
 import { roughNightsAfterWake, soreChanceFor } from '../sleep';
 import { registerSaveFragment, type SaveCtx } from './save3d';
 

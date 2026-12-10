@@ -392,7 +392,7 @@ import { moveSpeed3d, STEALTH3D } from './stealth3d';
 import { freshMoveXp, MOVEXP3D, tickMoveXp } from './movexp3d';
 import {
   ALARM_HOUR_MAX as SLEEP_ALARM_MAX, ALARM_HOUR_MIN as SLEEP_ALARM_MIN,
-} from '../press';
+} from './alarm3d';
 import {
   freshSleepSave3D, nightmareChance3D, registerSleepSave, resolveSleep3D, sleepRestoreFor3D,
   SLEEP_BED_REACH_M, SLEEP_HOURS_3D, SLEEP_HOUSE_GATE_M, SLEEP_VEHICLE_GATE_M,

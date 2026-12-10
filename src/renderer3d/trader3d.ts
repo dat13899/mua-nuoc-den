@@ -12,9 +12,9 @@
 //   đa 1 liều/ngày, chỉ ~2/3 ngày có hàng), pin, bật lửa, cà-phê.
 //   Stock giới hạn mỗi ngày, hết là hết, hôm sau restock + đổi chỗ.
 // - Mua bằng đồ barter (3D không có tiền): đồ hộp, thuốc lá, bia,
-//   phế liệu, mì, gạo. Giá tính theo điểm barter, cùng thang với
-//   npcs.barterValue (1 Đồ hộp = 15) — traderValue() dùng bảng riêng
-//   cho id 3D rồi fallback sang helper chung barterValue().
+//   phế liệu, mì, gạo. Giá tính theo điểm barter (1 Đồ hộp = 15) —
+//   traderValue() dùng bảng riêng cho id 3D rồi fallback sang
+//   barterValue() dưới (thang 2D GĐ32 dời sang đây, xem dưới).
 // - Giao dịch phải ĐỔI NGANG GIÁ trong ±20% (isFairTrade): chênh hơn
 //   thì thương nhân từ chối — đúng tinh thần barter NPC GĐ32.
 // - AN TOÀN: thương nhân KHÔNG bị zombie cắn — zombie 3D chỉ nhắm
@@ -29,7 +29,6 @@
 // - Tầm tương tác 4.5m như NPC chiêu mộ / hầm trú / radio đồn.
 
 import { hashDay } from './radio3d';
-import { barterValue } from '../npcs';
 import { mulberry32 } from '../iso';
 import { rollSkillBookId, skillBookTraderValue } from './skillbooks3d';
 import type { ZoneId } from '../zones';
@@ -137,7 +136,7 @@ export function rollTraderBooks(day: number, spotIdx: number): TraderStockEntry[
   return out;
 }
 
-/** Bảng giá barter (điểm) — cùng thang npcs.barterValue: 1 Đồ hộp
+/** Bảng giá barter (điểm) — cùng thang barterValue dưới: 1 Đồ hộp
  *  = 15. Huyết thanh 150 = 10 đồ hộp, đắt nhất; đạn 9mm 30/viên =
  *  2 đồ hộp/viên. */
 export const TRADER_VALUE: Record<string, number> = {
@@ -191,8 +190,105 @@ export const TRADER_VALUE: Record<string, number> = {
 /** Chỉ những món này mới trả được cho thương nhân. */
 export const TRADER_ACCEPTED_PAYMENT = ['canned_food', 'beer', 'scrap', 'noodles', 'rice', 'cigarettes'] as const;
 
-/** Giá barter của 1 món: bảng trader trước, rồi fallback sang helper
- *  chung npcs.barterValue (đồ 2D cùng thang giá, vd xăng = 30). */
+/** Bảng giá cố định (thang chung với traderValue: 1 Đồ hộp = 15).
+ *  Dời y nguyên từ src/npcs.ts barterValue (GĐ32) sang đây để
+ *  bundle 3D không còn kéo npcs.ts (và qua đó items.ts / ITEM_DEFS)
+ *  vào nữa — traderValue() là nơi duy nhất dùng hàm này. Thang giá
+ *  giữ nguyên 100%: check_deadcode3d đối chiếu toàn bộ catalog 3D
+ *  với hàm cũ trong npcs.ts làm oracle. */
+const BARTER_TABLE: Record<string, number> = {
+  gasoline: 30,
+  antibiotics: 28,
+  annotated_map: 26,
+  ammo_9mm: 24,
+  car_parts: 24,
+  canned_food: 15,
+  mi_miliket: 12,
+  alcohol: 14,
+  bandage: 10,
+  water: 10,
+  painkillers: 14,
+  cao_sao_vang: 12,
+  chips: 8,
+  pen: 8,
+};
+
+/**
+ * Giá trị cũ giữ nguyên cho các id mà quy tắc theo kind 3D cho số
+ * khác với fallback cũ (tra theo 2D ITEM_DEFS):
+ * - 'pistol'/'shotgun'/'bow'/'wrench'/'crowbar' + 'antibiotic'/
+ *   'herbal_*'/'fever_tea'/'vitamins': 2D defs KHÔNG có các id này
+ *   (2D dùng 'pistol_9mm'/'shotgun_12g'/'antibiotics'...) nên cũ
+ *   trả 5 — kể cả pistol/shotgun (súng lục giá 5 điểm là quirk do
+ *   lệch id 2D/3D, ghi chú để quyết sau, KHÔNG tự sửa ở đây vì đó
+ *   là đổi luật giá).
+ * - 'lemongrass'/'screwdriver'/'saw': 2D xếp kind khác 3D nên cũ
+ *   trả 10, không phải 16/25 theo kind 3D.
+ * - 'flashlight': 2D xếp kind 'weapon' nên cũ trả 25, không phải 10
+ *   theo kind 'mat' của 3D.
+ */
+const BARTER_LEGACY: Record<string, number> = {
+  pistol: 5,
+  shotgun: 5,
+  bow: 5,
+  wrench: 5,
+  crowbar: 5,
+  antibiotic: 5,
+  herbal_painkiller: 5,
+  herbal_bandage: 5,
+  fever_tea: 5,
+  herbal_poison: 5,
+  vitamins: 5,
+  lemongrass: 10,
+  screwdriver: 10,
+  saw: 10,
+  flashlight: 25,
+};
+
+/** Súng trong catalog 3D (id có magSize — chỉ 2 khẩu này). */
+const BARTER_GUNS = new Set(['pistol', 'shotgun']);
+
+/** Id kind 'weapon' trong catalog 3D (main3d.ts ITEMS). */
+const BARTER_WEAPONS = new Set([
+  'bat', 'axe', 'pistol', 'shotgun', 'bow', 'bone_knife', 'katana',
+  'hammer', 'screwdriver', 'saw', 'wrench', 'crowbar', 'spear', 'torch',
+]);
+
+/** Id kind 'med' trong catalog 3D (main3d.ts ITEMS). */
+const BARTER_MEDICAL = new Set([
+  'lemongrass', 'bandage', 'alcohol', 'antibiotic', 'betablockers',
+  'sleeping_pills', 'antidepressants', 'painkillers', 'herbal_painkiller',
+  'herbal_bandage', 'fever_tea', 'herbal_poison', 'vitamins',
+]);
+
+/**
+ * Id 3D có trong 2D ITEM_DEFS với kind không phải weapon/medical và
+ * không isGun — fallback cũ trả 10 cho chúng (còn id 3D không có
+ * trong 2D defs thì cũ trả 5). Liệt kê tường minh để không phải kéo
+ * ITEM_DEFS vào bundle; check_deadcode3d đối chiếu toàn catalog.
+ */
+const BARTER_KNOWN_MISC = new Set([
+  'canned_food', 'worm', 'berries', 'mushroom', 'herbs', 'lemongrass',
+  'deer_hide', 'sheet_rope', 'cabbage', 'carrot', 'potato', 'tomato',
+  'plank', 'car_battery', 'brake_pads', 'cloth', 'molotov', 'screwdriver',
+  'saw', 'nails', 'rope', 'thread', 'lighter', 'rice', 'bread', 'beer',
+  'raincoat', 'newspaper', 'alarm_clock',
+]);
+
+/** Giá barter của 1 món theo thang 2D GĐ32 — fallback của
+ *  traderValue() cho id ngoài bảng TRADER_VALUE (xem header). */
+export function barterValue(defId: string): number {
+  if (BARTER_TABLE[defId] !== undefined) return BARTER_TABLE[defId];
+  if (BARTER_LEGACY[defId] !== undefined) return BARTER_LEGACY[defId];
+  if (BARTER_GUNS.has(defId)) return 80;
+  if (BARTER_WEAPONS.has(defId)) return 25;
+  if (BARTER_MEDICAL.has(defId)) return 16;
+  if (BARTER_KNOWN_MISC.has(defId)) return 10;
+  return 5;
+}
+
+/** Giá barter của 1 món: bảng trader trước, rồi fallback sang
+ *  barterValue() dưới (thang 2D GĐ32, vd xăng = 30). */
 export function traderValue(defId: string): number {
   if (TRADER_VALUE[defId] !== undefined) return TRADER_VALUE[defId];
   // Đợt 4 — sách kỹ năng: giá theo tier (20/30/45/65/90), không
@@ -373,9 +469,11 @@ export function resolveTraderAnchor(map: TraderAnchorInput, spotIdx: number): Tr
 }
 
 /** Item mới của đợt này — merge vào ITEMS như RADIO_ITEMS (không sửa
- *  literal ITEMS): thuốc lá chỉ để barter + loot, không có hiệu ứng
- *  dùng riêng (hút thuốc đã có smoking.ts cho 2D). Huyết thanh chỉ là
- *  định nghĩa hiển thị cho modal trader — mua xong cộng thẳng vào
+ *  literal ITEMS): thuốc lá chỉ để barter + loot trong kho trader
+ *  (hiệu ứng hút thuốc nằm ở moodAfterCigarette trong moodstats3d.ts
+ *  — xem nhánh 'cigarettes' trong useInventoryItem của main3d.ts;
+ *  không có file smoking.ts nào trong repo, cũng không có trait
+ *  Smoker ở 3D). Huyết thanh chỉ là định nghĩa hiển thị cho modal
  *  deep.serum (0–3, như hầm trú), KHÔNG addItem vào túi (tránh item
  *  chết không dùng được). */
 export const TRADER_ITEMS: Record<string, {

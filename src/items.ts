@@ -224,7 +224,9 @@ export const ITEM_DEFS: Record<string, ItemDef> = {
   // --- GĐ56: smoking — a cigarette pack is a stackable item whose
   // `count` is the cigarettes left (same stack model as ammo): one
   // cigarette weighs 0.01 kg, a full pack of 20 weighs 0.2 kg
-  // (Zomboid B42). Smokers smoke it to calm stress (see smoking.ts).
+  // (Zomboid B42). Smokers smoke it to calm stress — in 3D the
+  // effect is moodAfterCigarette in moodstats3d.ts (stress −5,
+  // unhappy −2, boredom −2); there is no smoking.ts in this repo.
   cigarettes: { id: 'cigarettes', name: 'Gói thuốc lá', kind: 'misc', weight: 0.01, stackable: true },
   // --- GĐ14: fire — matches light campfires / corpses like a lighter
   // (a matchbox is a tool, kept, not consumed); an empty glass bottle

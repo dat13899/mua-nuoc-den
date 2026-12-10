@@ -187,6 +187,7 @@ export const AUTOTEST_NAMES = [
   'moodleplus',
   'playerrig',
   'lootqty',
+  'deadcode',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -2150,6 +2151,98 @@ export class Autotest3D {
     }
     debugFlags.god = true;
     return atOk(`menu ô tô có nút Ngủ trong xe, zombie 5m chặn ngủ, ngủ 8h nhảy đúng 480 phút + mệt ${fatigueBefore.toFixed(0)} → ${Math.round(fatigueAfter)}, xe máy/xe đạp không có nút ngủ`);
+  }
+
+  /** Đợt 18 việc 3/4 (deadcode): cắt items.ts/press.ts/npcs.ts khỏi
+   *  bundle 3D — tạp chí/báo + báo thức phải chạy đúng qua helper
+   *  đã dời (alarm3d.ts / trader3d.ts). Hành vi thật của 3D (GĐ71):
+   *  tạp chí/báo KHÔNG cho XP kỹ năng (chỉ sách kỹ năng mới cho XP)
+   *  — đọc 1 tờ tốn đúng 1 tờ, Chán −15, Buồn bã −10, stress không
+   *  đổi. Báo thức: ngủ xe lúc 01:00, báo thức 06:00, dự định 8h →
+   *  ngủ đúng 300 phút (alarmWakeAt qua alarm3d.ts). */
+  async autotestDeadcode(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const fail = (msg: string): AutotestOutcome => { h.closeAllModals(); debugFlags.god = true; return atFail(msg); };
+    // --- 1) Tạp chí: tốn 1 tờ + Chán −15 / Buồn bã −10, stress không đổi.
+    // Đọc mood NGAY sau useInventoryItem (đồng bộ, chưa qua frame) để
+    // tick mood theo giờ game không làm lệch số.
+    h.addItem('magazine', 1);
+    h.moodstats().boredom = 50; h.moodstats().unhappy = 40; h.moodstats().stress = 30;
+    h.syncHud();
+    h.useInventoryItem('magazine');
+    if (h.countItem('magazine') !== 0) return fail(`đọc tạp chí mà túi còn ${h.countItem('magazine')} tờ (mong 0 — tốn 1 tờ)`);
+    const ms = h.moodstats();
+    if (ms.boredom !== 35) return fail(`đọc tạp chí mà Chán ${ms.boredom} (mong 50 − 15 = 35)`);
+    if (ms.unhappy !== 30) return fail(`đọc tạp chí mà Buồn bã ${ms.unhappy} (mong 40 − 10 = 30)`);
+    if (ms.stress !== 30) return fail(`đọc tạp chí mà Stress ${ms.stress} (mong không đổi 30)`);
+    h.closeAllModals();
+    // --- 2) Báo thức: ngủ xe 01:00, báo thức 06:00 → ngủ đúng 300 phút.
+    // Setup như autotestCarsleep: xe nguyên vẹn có chìa, mệt 79 (dưới
+    // ngưỡng ngủ sâu 80 và ác mộng 90 nên giấc là xác định), no/khát
+    // 80, NPC/chó/mèo/gà/thương nhân/nhiệm vụ dời xa để [E] không bị
+    // cướp; thêm Đồng hồ báo thức vào túi để modal ngủ hiện hàng báo
+    // thức (04:00–10:00).
+    const v = this.h.vehicleMgr.vehicles
+      .filter((vv) => vv.kind === 'car')
+      .sort((a, b) => Math.hypot(a.x - this.sim.player.x, a.z - this.sim.player.z) - Math.hypot(b.x - this.sim.player.x, b.z - this.sim.player.z))[0];
+    if (!v) return fail('không tìm được ô tô nào trong quận để test');
+    for (const n of this.sim.worldMgr.npcs) { n.x += 500; n.z += 500; }
+    for (const d of this.sim.dogs) { d.x += 500; d.z += 500; }
+    for (const c of this.sim.cats) { c.x += 500; c.z += 500; }
+    for (const c of this.sim.chickens) { c.x += 500; c.z += 500; }
+    if (this.h.traderAnchor) { this.h.traderAnchor.x += 500; this.h.traderAnchor.z += 500; }
+    if (this.h.questAnchor) { this.h.questAnchor.x += 500; this.h.questAnchor.z += 500; }
+    if (this.h.escapeAnchor) { this.h.escapeAnchor.x += 500; this.h.escapeAnchor.z += 500; }
+    v.body = 100; v.engine = 100; v.tires = 100; v.speed = 0; v.hasKey = true; v.hotwired = false;
+    debugFlags.god = false;
+    this.h.deep.fatigue = 79;
+    this.h.state.food = 80;
+    this.h.state.water = 80;
+    this.h.addItem('alarm_clock', 1);
+    const clearNear = (r: number): void => {
+      for (let i = this.sim.zombies.length - 1; i >= 0; i--) {
+        const z = this.sim.zombies[i];
+        if (z?.alive && Math.hypot(z.x - this.sim.player.x, z.z - this.sim.player.z) < r) this.sim.zombies.splice(i, 1);
+      }
+    };
+    const sleepModal = document.getElementById('modal-sleep') as HTMLElement;
+    const sleepBtn = () => document.querySelector('button[data-car-sleep]') as HTMLButtonElement | null;
+    this.sim.player.x = v.x + 1.5; this.sim.player.z = v.z;
+    this.h.playerGroup.position.set(this.sim.player.x, 0, this.sim.player.z);
+    await this.autotestFrames(3);
+    clearNear(25);
+    if (!/Sửa xe|Mở cốp/.test(this.autotestPrompt())) return fail(`đứng sát ô tô mà prompt xe không hiện (prompt: "${this.autotestPrompt()}")`);
+    this.h.tryInteractE();
+    await this.autotestFrames(2);
+    if (this.h.modalVehicle.style.display !== 'flex') return fail('bấm E cạnh ô tô mà menu xe không mở');
+    if (!sleepBtn()) { this.h.closeAllModals(); return fail('menu ô tô mở nhưng thiếu nút Ngủ trong xe'); }
+    sleepBtn()!.click();
+    await this.autotestFrames(2);
+    if (sleepModal.style.display !== 'flex') return fail(`bấm Ngủ trong xe mà modal ngủ không mở (toast: "${this.autotestLastToast()}")`);
+    if (!/Ghế xe/.test(sleepModal.textContent ?? '')) return fail('modal ngủ mở nhưng không hiện chỗ ngủ Ghế xe');
+    const alarmSel = document.getElementById('sleep-alarm-sel') as HTMLSelectElement | null;
+    if (!alarmSel) return fail('có Đồng hồ báo thức trong túi mà modal ngủ không hiện hàng chọn giờ báo thức');
+    if (![...alarmSel.options].some((o) => o.value === '6')) return fail('hàng báo thức thiếu mốc 06:00 (mong 04:00–10:00)');
+    // Đặt báo thức + giờ ngủ 01:00 rồi bấm Ngủ — TẤT CẢ đồng bộ, không
+    // qua frame nào, để startAbs đúng 01:00 lúc confirmSleep đọc.
+    alarmSel.value = '6';
+    alarmSel.dispatchEvent(new Event('change', { bubbles: true }));
+    clearNear(25);
+    this.h.state.gameMinutes = 60; this.h.state.day = 1;
+    const absBefore = this.h.state.day * 24 * 60 + this.h.state.gameMinutes;
+    (document.getElementById('btn-sleep-go') as HTMLButtonElement | null)?.click();
+    // Đọc toast NGAY sau click đồng bộ (toast chỉ sống 2,45s wall-clock).
+    const sleepToast = this.autotestLastToast();
+    await this.autotestFrames(3);
+    this.h.closeAllModals();
+    const absAfter = this.h.state.day * 24 * 60 + this.h.state.gameMinutes;
+    const sleptMin = absAfter - absBefore;
+    // Đồng hồ vẫn chạy trong vài frame sau khi tỉnh (± vài phút lẻ),
+    // nên chỉ cần nhảy ít nhất đủ 300 phút và không quá 304.
+    if (!(sleptMin >= 300 && sleptMin < 305)) return fail(`ngủ xe 01:00 báo thức 06:00 mà đồng hồ chỉ nhảy ${sleptMin.toFixed(1)} phút (mong đợi 300)`);
+    if (!/Đã ngủ 5 tiếng trên Ghế xe/.test(sleepToast)) return fail(`ngủ xong mà toast không báo ngủ 5 tiếng trên Ghế xe: "${sleepToast}"`);
+    debugFlags.god = true;
+    return atOk('đọc tạp chí tốn 1 tờ, Chán 50 → 35, Buồn bã 40 → 30, Stress không đổi; ngủ xe 01:00 báo thức 06:00 ngủ đúng 300 phút, toast "Đã ngủ 5 tiếng trên Ghế xe"');
   }
 
   /** Đợt 6-traps2: bẫy phòng thủ — chế hố gai [C] + đặt [E],
@@ -10543,6 +10636,7 @@ export class Autotest3D {
     moodleplus: () => this.autotestMoodleplus(),
     playerrig: () => this.autotestPlayerrig(),
     lootqty: () => this.autotestLootqty(),
+    deadcode: () => this.autotestDeadcode(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);
