@@ -48,6 +48,15 @@ const section = (src, start, end) => {
   return j < 0 ? src.slice(i) : src.slice(i, j);
 };
 const drag = section(main3d, 'const dragGhostEl', '// UI đợt 3 — tooltip món đồ khi hover');
+// Đợt 17 — khối popup lootqty nằm trong cùng vùng drag (ngay sau
+// cancelTrunkQty, cùng mẫu popup dragqty/trunk) nhưng chuyển đồ qua
+// performLootQty riêng: Gửi cho chó dùng removeItem, Lấy từ túi chó
+// dùng addItem (có hoàn trả khi túi đầy) — hợp lệ, không phải logic
+// Lấy/Cất của dragdrop. Check "không đổi logic" dưới đây loại khối
+// này ra; đường chuyển của lootqty do check_lootqty3d pin riêng
+// (cùng cách sửa check_dragqty3d đợt 17).
+const lootqtyBlock = section(main3d, '/** UI đợt 17 — popup chọn số lượng cho nút Lấy modal loot [E]', 'function endDragVisual');
+const dragNoLootqty = drag.replace(lootqtyBlock, '');
 
 // --- 0. Tĩnh: module thuần -----------------------------------------------
 check('dragdrop3d: no three import', !/from\s+['"]three['"]/.test(ddSrc), 'imports three');
@@ -123,9 +132,9 @@ check('carry: chạm pane đích thì thả, chạm chỗ khác thì hủy, Esc 
   && drag.includes('if (!invCarry) return;')
   && drag.includes("if (invCarry && e.code === 'Escape') endCarry();")
   && main3d.includes('endCarry();') && drag.includes('function endCarry()'), '');
-check('carry: không đổi logic Lấy/Cất cũ (không store/take trực tiếp ngoài performDragDrop)',
-  !drag.includes('removeItem(') && !drag.includes('addItem(')
-  && !drag.includes('containerLootCache.set'), '');
+check('carry: không đổi logic Lấy/Cất cũ (không store/take trực tiếp ngoài performDragDrop; khối lootqty đợt 17 loại ra — nó chuyển qua performLootQty riêng, check_lootqty3d pin)',
+  !dragNoLootqty.includes('removeItem(') && !dragNoLootqty.includes('addItem(')
+  && !dragNoLootqty.includes('containerLootCache.set'), '');
 
 // --- 3. HTML/CSS -------------------------------------------------------------
 check('index.html: ghost div #inv-drag-ghost là con trực tiếp của body; 3d.html byte-identical',
