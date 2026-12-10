@@ -37,6 +37,7 @@ const CHECKS = [
   'check_eyefix11.mjs',
   'check_prompt3d.mjs',
   'check_loot3d.mjs',
+  'check_poiloot3d.mjs',
   'check_interact3d.mjs',
   'check_lootrespawn3d.mjs',
   'check_lootdupe3d.mjs',

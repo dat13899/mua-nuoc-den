@@ -59,6 +59,7 @@ import { minutesToNextSurvivorSlot, survivorSignal } from './survivor3d';
 import type { SurvivorState3D } from './survivor3d';
 import { fuelStationsForZone } from './fuel3d';
 import { POI_MAP_KINDS, POI_MAP_MAX_DOTS } from './poimap3d';
+import { nearestPoiKind, poiLootBoost, POI_LOOT_RADIUS_M } from './poiloot3d';
 import type { MarketAnchor, MarketState3D } from './market3d';
 import { ensureMarketForWeek, rollMarketQuest, weekKeyForDay } from './market3d';
 import type { BlackMarketAnchor, BlackMarketState3D } from './blackmarket3d';
@@ -198,6 +199,7 @@ export const AUTOTEST_NAMES = [
   'poimap',
   'radioquest',
   'moodlefix',
+  'poiloot',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -2239,6 +2241,76 @@ export class Autotest3D {
     await this.autotestFrames(2);
     if (visibleByIcon().size !== 0) return atFail('đóng map mà vẫn còn dấu POI hiện');
     return atOk(`POI lên map: pool ${POI_MAP_MAX_DOTS} div, Phố Cổ zoom xa hiện ${total} dấu (mỗi kind ≤ cap), legend 23 dòng đủ 9 nhãn POI mới, đóng map thì ẩn hết`);
+  }
+
+  /** Đợt 20 — loot theo POI gần nhất (poiloot3d): tủ trong vòng 40m
+   *  quanh POI bệnh viện thì roll có thuốc/băng. Chạy ở Hoàng Cầu
+   *  (quận spawn, 3 POI hospital, 21 nhà trong 40m): tìm nhà có
+   *  centroid trong 40m của 1 POI hospital, vào nhà, mở tủ gần
+   *  nhất, đọc cache loot — roll mới LUÔN có đúng 1 món trong nhóm
+   *  bảo đảm của hospital (tối thiểu theo chủ đề, chọn bằng rnd()
+   *  nên xác định 100%, không phụ thuộc may rủi) nên assert là
+   *  cache có ≥ 1 trong 5 món thuốc/băng đó. Thử tối đa 8 nhà ứng
+   *  viên (nhà không có tủ / vào nhầm nhà khác thì qua nhà sau);
+   *  sau khi vào nhà thì tính lại kind POI từ centroid nhà ĐÃ VÀO
+   *  (không tin nhà định vào) rồi mới assert. */
+  async autotestPoiloot(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const map = this.sim.currentMap;
+    if (!map) return atFail('chưa load map quận nào');
+    const medIds = (poiLootBoost('hospital')?.guaranteed ?? []).map((g) => g.id);
+    if (medIds.length === 0) return atFail('bảng loot hospital trống (poiLootBoost)');
+    const fail = (msg: string): AutotestOutcome => { h.closeAllModals(); return atFail(msg); };
+    // Nhà ứng viên: centroid trong 40m của 1 POI hospital (tính
+    // bằng đúng hàm game dùng lúc mở tủ).
+    const candidates: { bIdx: number; d: number; poiName: string }[] = [];
+    for (let bIdx = 0; bIdx < map.buildings.length; bIdx++) {
+      const c = houseCenter(map.buildings[bIdx].poly);
+      if (nearestPoiKind(map.pois, c.x, c.z, POI_LOOT_RADIUS_M) !== 'hospital') continue;
+      let best = Infinity;
+      let poiName = '';
+      for (const p of map.pois) {
+        if (p.kind !== 'hospital') continue;
+        const d = Math.hypot(p.x - c.x, p.y - c.z);
+        if (d < best) { best = d; poiName = p.name || 'Bệnh viện'; }
+      }
+      candidates.push({ bIdx, d: best, poiName });
+    }
+    candidates.sort((a, b) => a.d - b.d);
+    if (candidates.length === 0) return atFail(`quận ${h.state.zoneSlug} không có nhà nào trong ${POI_LOOT_RADIUS_M}m của POI hospital`);
+    let tried = 0;
+    for (const cand of candidates.slice(0, 8)) {
+      tried++;
+      const c = houseCenter(map.buildings[cand.bIdx].poly);
+      await this.autotestTeleport(h.state.zoneSlug, c.x, c.z, `nhà gần ${cand.poiName}`);
+      h.debug.debugClearZombies();
+      h.debug.debugEnterNearestHouse();
+      await this.autotestFrames(3);
+      const act = this.sim.interiorMgr.getActive();
+      if (!act) continue;
+      // Nhà đã vào (có thể là nhà hàng xóm gần hơn) — tính lại
+      // kind POI từ centroid của nó, chỉ assert khi đúng hospital.
+      const entered = houseCenter(map.buildings[act.bIdx].poly);
+      if (nearestPoiKind(map.pois, entered.x, entered.z, POI_LOOT_RADIUS_M) !== 'hospital') continue;
+      const cont = await this.autotestGoContainer();
+      if (!cont) continue;
+      const key = `${h.state.zoneSlug}:${cont.bIdx}:${cont.fIdx}`;
+      h.tryInteractE();
+      await this.autotestFrames(2);
+      if (h.modalLoot.style.display !== 'flex') continue;
+      const stacks = h.containerLootCache.get(key) ?? [];
+      const meds = stacks.filter((s) => medIds.includes(s.id));
+      if (meds.length === 0) {
+        return fail(`tủ trong nhà gần ${cand.poiName} (bIdx ${act.bIdx}, ${cand.d.toFixed(0)}m) roll mới mà không có thuốc/băng nào — loot: ${stacks.map((s) => `${s.id}×${s.qty}`).join(', ') || '(trống)'}`);
+      }
+      // Showcase kiểm mắt: giữ modal loot mở 60s để chụp ảnh tủ
+      // gần bệnh viện có thuốc/băng.
+      document.getElementById('modal-loot')!.dataset.showcase = 'poiloot';
+      await this.autotestSleep(60000);
+      h.closeAllModals();
+      return atOk(`loot theo POI: tủ trong nhà cách ${cand.poiName} ${cand.d.toFixed(0)}m (bIdx ${act.bIdx}) có ${meds.map((s) => `${s.id}×${s.qty}`).join(', ')} — thử ${tried} nhà ứng viên`);
+    }
+    return fail(`thử ${tried} nhà gần POI hospital mà không mở được tủ nào có loot (vào nhà/container thất bại)`);
   }
 
   /** Đợt 6 — ngủ trong xe: nút "Ngủ trong xe" trong menu ô tô, ngủ
@@ -11528,6 +11600,7 @@ export class Autotest3D {
     poimap: () => this.autotestPoimap(),
     radioquest: () => this.autotestRadioquest(),
     moodlefix: () => this.autotestMoodlefix(),
+    poiloot: () => this.autotestPoiloot(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);

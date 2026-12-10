@@ -53,6 +53,7 @@
 import { isHumidSeasonDay, isTetDay, seasonKeyForDay } from './seasonal3d';
 import { rollSkillBookId } from './skillbooks3d';
 import { rollCarPartId } from './carparts3d';
+import { poiLootBoost } from './poiloot3d';
 import { registerInteract, type InteractCtx } from './interact3d';
 import { registerSaveFragment, type SaveCtx } from './save3d';
 export interface LootStack {
@@ -97,6 +98,13 @@ export function rollContainerLoot(
    *  — kệ sách ở trường roll sách nhiều hơn + luôn là sách theo kỹ
    *  năng; '' = không biết, giữ hành vi cũ). */
   buildingCat = '',
+  /** Kind của POI gần nhất trong vòng 40m quanh tòa nhà chứa tủ
+   *  (poiloot3d.nearestPoiKind, tính ở openLootModal lúc mở tủ;
+   *  '' = không có POI nào gần, roll như cũ). Nhánh 'hospital':
+   *  tòa nhà cat 'hospital' tự là bệnh viện nên roll như kề POI
+   *  hospital dù quanh đó không có node POI hospital nào — 129
+   *  nhà hospital trước đây roll y hệt nhà dân. */
+  poiKind = '',
 ): LootStack[] {
   const gunBonus = lucky ? 0.15 : 0;
   // loop7-seasonal: hệ số mùa (xem header). Nồm chồng lên lạnh nên
@@ -191,6 +199,20 @@ export function rollContainerLoot(
     // (~8%/tủ — đủ hiếm để phải đi tìm, đủ thường để có trước khi
     // cần ngủ đúng giờ; tủ lạnh/tủ quần áo KHÔNG có).
     if (hit(0.08)) push('alarm_clock', 1);
+  }
+  // Đợt 20 — loot theo POI gần nhất (poiloot3d): tủ trong vòng 40m
+  // quanh POI thì roll thêm đồ theo kind POI — tối thiểu 1 món
+  // theo chủ đề POI (chọn bằng rnd(), không qua hit() nên refill
+  // 60% vẫn giữ, như tối thiểu theo loại tủ ở trên) + các món
+  // roll thêm (qua hit(), refill scale 0.6). Nhánh hospital:
+  // buildingCat 'hospital' mà không có poiKind thì tự tính là
+  // 'hospital' (tòa nhà hospital tự là bệnh viện).
+  const effPoiKind = poiKind !== '' ? poiKind : (buildingCat === 'hospital' ? 'hospital' : '');
+  const boost = poiLootBoost(effPoiKind);
+  if (boost) {
+    const g = boost.guaranteed[Math.floor(rnd() * boost.guaranteed.length)];
+    push(g.id, g.qty);
+    for (const b of boost.extra) if (hit(b.p)) push(b.id, b.qty);
   }
   // (trunk / unknown kinds: no guarantee — the old common table.)
   // feat-carparts: cốp xe hỏng hay có đồ nghề / phụ tùng dự phòng
@@ -304,8 +326,10 @@ export function rollContainerLootRefill(
   powered = true,
   /** Loại tòa nhà chứa tủ — xem rollContainerLoot. */
   buildingCat = '',
+  /** Kind POI gần nhất — xem rollContainerLoot. */
+  poiKind = '',
 ): LootStack[] {
-  return rollContainerLoot(lootKind, lucky, rnd, LOOT_REFILL_SCALE, day, powered, buildingCat);
+  return rollContainerLoot(lootKind, lucky, rnd, LOOT_REFILL_SCALE, day, powered, buildingCat, poiKind);
 }
 
 // --- Per-container loot book (pure state machine) -----------------------
@@ -343,6 +367,8 @@ export function openContainerLoot(
   powered = true,
   /** Loại tòa nhà chứa tủ — xem rollContainerLoot. */
   buildingCat = '',
+  /** Kind POI gần nhất — xem rollContainerLoot. */
+  poiKind = '',
 ): { items: LootStack[]; outcome: ContainerLootOutcome; daysLeft: number } {
   let cached = contents.get(key);
   if (cached && cached.length === 0) {
@@ -357,7 +383,7 @@ export function openContainerLoot(
       // Refill replaces leftovers (2D GĐ13) — the old roll is gone.
       // loop7-seasonal: refill rolls with TODAY's season, not the
       // season of the first loot.
-      const refill = rollContainerLootRefill(lootKind, lucky, rnd, today, powered, buildingCat);
+      const refill = rollContainerLootRefill(lootKind, lucky, rnd, today, powered, buildingCat, poiKind);
       contents.set(key, refill);
       lastLootedDay.delete(key);
       return { items: refill, outcome: 'refill', daysLeft: 0 };
@@ -366,12 +392,12 @@ export function openContainerLoot(
   }
   if (st.state === 'waiting') return { items: [], outcome: 'waiting', daysLeft: st.daysLeft };
   if (st.state === 'due') {
-    const refill = rollContainerLootRefill(lootKind, lucky, rnd, today, powered, buildingCat);
+    const refill = rollContainerLootRefill(lootKind, lucky, rnd, today, powered, buildingCat, poiKind);
     contents.set(key, refill);
     lastLootedDay.delete(key);
     return { items: refill, outcome: 'refill', daysLeft: 0 };
   }
-  const fresh = rollContainerLoot(lootKind, lucky, rnd, 1, today, powered, buildingCat);
+  const fresh = rollContainerLoot(lootKind, lucky, rnd, 1, today, powered, buildingCat, poiKind);
   contents.set(key, fresh);
   return { items: fresh, outcome: 'fresh', daysLeft: 0 };
 }

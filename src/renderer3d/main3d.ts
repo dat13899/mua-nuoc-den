@@ -40,6 +40,7 @@ import {
 import { projectZombieDots } from './mapDots';
 import { projectDots } from './mapDots';
 import { POI_MAP_MAX_DOTS, poisForMap } from './poimap3d';
+import { nearestPoiKind } from './poiloot3d';
 import { createBuildingIndex, type BuildingIndex } from './spatial3d';
 import { Vehicle3DManager, VEHICLES3D, VEHICLE_PART_LABEL, attemptHotwire, bicycleMaxSpeed, bicycleMeasuredKmh, bicyclePedalDrainPerSec, bicycleRunOverZombie, BICYCLE3D, hotwireChance, isHeavilyDamaged, isVehicleDead, maxSpeedFor, needsHotwire, rechargeBattery, registerVehicleInteracts, registerVehicleSave, repairPart, replaceBattery, runOverZombie, stallRoll, startEngine, trunkAdd, trunkCapacityKg, trunkRemove, trunkWeight, wearTiresByDistance, type Vehicle3D, type VehicleInteractHost, type VehiclePart, type VehicleSaveHost } from './vehicles3d';
 import { WorldEffects3D, registerLightningHourly, registerPortalInteracts, registerSkyHourly, type PortalInteractHost, type SkyHourlyHost } from './weather3d';
@@ -6981,7 +6982,14 @@ function openLootModal(key: string, title: string, lootKind: string, bIdx?: numb
     // Đợt 4 — sách kỹ năng: truyền loại tòa nhà để kệ sách ở
     // trường học (cat 'school') roll sách nhiều hơn + luôn là
     // sách theo kỹ năng (xem loot3d.rollContainerLoot).
-    const res = openContainerLoot(containerLootCache, lootedContainers, key, lootKind, state.traits.includes('lucky'), state.day, Math.random, gridOn(powerGrid, state.zoneSlug, state.day), bIdx !== undefined && currentMap ? currentMap.buildings[bIdx].cat : '');
+    // Đợt 20 — loot theo POI gần nhất (poiloot3d): kind của POI
+    // gần nhất trong vòng 40m tính từ centroid tòa nhà chứa tủ
+    // (brute-force ≤ 2.463 POI/quận, 1 lần/mở tủ); không có POI
+    // thì '' và roll như cũ.
+    const bCat = bIdx !== undefined && currentMap ? currentMap.buildings[bIdx].cat : '';
+    const bCenter = bIdx !== undefined && currentMap ? houseCenter(currentMap.buildings[bIdx].poly) : null;
+    const poiKind = bCenter && currentMap ? nearestPoiKind(currentMap.pois, bCenter.x, bCenter.z) : '';
+    const res = openContainerLoot(containerLootCache, lootedContainers, key, lootKind, state.traits.includes('lucky'), state.day, Math.random, gridOn(powerGrid, state.zoneSlug, state.day), bCat, poiKind);
     if ((res.outcome === 'fresh' || res.outcome === 'refill') && bIdx !== undefined && fIdx !== undefined) {
       interiorMgr.markFurnitureUnsearched(bIdx, fIdx);
     }
