@@ -155,8 +155,8 @@ check('autotest: moodleplus ép tràn 17 moodle, kiểm chip +N, icon 4 mức, h
   && autoSrc.slice(autoSrc.indexOf('async autotestMoodleplus')).includes('(7/15)')
   && autoSrc.slice(autoSrc.indexOf('async autotestMoodleplus')).includes("h.panic()")
   && autoSrc.slice(autoSrc.indexOf('async autotestMoodleplus')).includes('autotestSleep(30000)'), '');
-check('wiring: check_autotest3d liệt kê moodleplus (moodleplus là test thứ 100, trước playerrig + lootqty + deadcode + hudoverlap + modalfilter cuối AUTOTEST_NAMES)',
-  autoSrc.includes("'streetlife',\n  'calories',\n  'jamsignal',\n  'moodleplus',\n  'playerrig',\n  'lootqty',\n  'deadcode',\n  'hudoverlap',\n  'modalfilter',\n] as const"), '');check('wiring: check_all đăng ký check_moodleplus3d.mjs', checkAll.includes('check_moodleplus3d.mjs'), 'not registered');
+check('wiring: check_autotest3d liệt kê moodleplus (moodleplus là test thứ 100, trước playerrig + lootqty + deadcode + hudoverlap + modalfilter + mobilereload cuối AUTOTEST_NAMES)',
+  autoSrc.includes("'streetlife',\n  'calories',\n  'jamsignal',\n  'moodleplus',\n  'playerrig',\n  'lootqty',\n  'deadcode',\n  'hudoverlap',\n  'modalfilter',\n  'mobilereload',\n] as const"), '');check('wiring: check_all đăng ký check_moodleplus3d.mjs', checkAll.includes('check_moodleplus3d.mjs'), 'not registered');
 check('README: có mục moodleplus', readme.includes('moodleplus') && readme.includes('check_moodleplus3d.mjs'), 'README not updated');
 
 console.log(`\nmoodleplus3d: ${total - fail}/${total} checks passed, ${fail} failed`);

@@ -140,7 +140,7 @@ check('onboard: hint súng hiện qua onboardHintText(id, isTouchDevice)',
 check('tooltip wiring: itemTipContext truyền isTouch + isEquipped',
   main3d.includes('isTouch: isTouchDevice, isEquipped: state.equippedId === id'), '');
 
-// --- 5. Autotest mobilereload (thứ 103) ------------------------------------------
+// --- 5. Autotest mobilereload (thứ 106) ------------------------------------------
 check('autotest: có test mobilereload (NAMES + dispatch + method)',
   autoSrc.includes("'mobilereload'") && autoSrc.includes('mobilereload: () => this.autotestMobilereload()')
   && autoSrc.includes('async autotestMobilereload()'), '');
@@ -154,7 +154,7 @@ check('autotest: tooltip PC ghi [R] + hàm thuần cảm ứng ghi chạm giữ'
   autoSrc.includes('tooltip súng kẹt thiếu "bấm [R] để gỡ kẹt"')
   && autoSrc.includes("gunJamHint(true) !== ' — 🔧 Đang kẹt, chạm giữ hàng súng để gỡ kẹt'")
   && autoSrc.includes("gunReloadHint(true) !== '🔄 Chạm giữ hàng súng để nạp đạn'"), '');
-check('wiring: check_autotest3d liệt kê mobilereload (mobilereload là test thứ 103)',
+check('wiring: check_autotest3d liệt kê mobilereload (mobilereload là test thứ 106)',
   checkAutotest.includes("'mobilereload'"), '');
 
 // --- 6. Đăng ký check_all + README ----------------------------------------------
