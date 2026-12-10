@@ -56,6 +56,15 @@ export const ONBOARD_HINTS: Record<OnboardHintId, string> = {
   fishing: '💡 Câu cá — đứng sát bờ hồ bấm [E] để quăng cần; cần Giun làm mồi, đào đất ruộng/vườn để kiếm giun.',
 };
 
+/** Đợt 18 — text gợi ý theo thiết bị: chỉ hint súng nhắc phím [R]
+ *  nên cảm ứng cần câu khác (không có phím [R] để bấm); các hint khác
+ *  không nhắc phím nên giữ nguyên. Câu cảm ứng cũng ≤110 ký tự, bắt
+ *  đầu bằng 💡 như mọi hint (xem check_onboard3d). */
+export function onboardHintText(id: OnboardHintId, isTouch: boolean): string {
+  if (id === 'gun' && isTouch) return '💡 Lần đầu cầm súng — bắn từng phát tiết kiệm đạn; hết đạn/kẹt thì chạm giữ hàng súng để nạp đạn / gỡ kẹt.';
+  return ONBOARD_HINTS[id];
+}
+
 /** Thời gian sống của toast gợi ý (ms) — lấy từ toastlog3d, 1 chỗ
  *  quyết, dài hơn toast thường 2450ms để đọc kịp 1 câu. */
 export const ONBOARD_HINT_MS = TOAST_HINT_MS;

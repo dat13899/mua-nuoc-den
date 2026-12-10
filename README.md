@@ -104,6 +104,13 @@ Bản 3D là game duy nhất từ tháng 12/2026 (bản 2D cũ đã xóa hẳn).
 - **Độ bền súng:** tooltip súng hiện `Độ bền: X%` (cả nhánh đơn lẫn so sánh `Đang cầm — độ bền: X%`), chỉ khi súng có băng (`condition` từ `gunMags`); cận chiến không có condition nên vẫn không hiện.
 - **Kỹ thuật:** UI thuần — không đổi logic combat/reload (sát thương/XP/tỉ lệ kẹt giữ nguyên). Check: `scripts/check_jamsignal3d.mjs` (toast critical runtime qua `classifyToast`, itemtip runtime qua `buildItemTipHtml`, wiring combat/main3d/sfx/index.html). Autotest: `jamsignal` (test thứ 99) — kẹt thật qua roll (súng săn condition 0, 3,6%/phát, xả tới 300 phát), nạp đạn % tăng dần, hủy nạp có toast, độ bền 25% hiện trên dòng đạn + tooltip, 100% thì ẩn.
 
+### Nạp đạn / gỡ kẹt súng trên mobile (đợt 18 mobilereload)
+
+- **Vấn đề:** `tryReloadOrUnjam()` chỉ gọi được từ phím [R] trên PC — trên cảm ứng súng kẹt là kẹt vĩnh viễn (trạng thái kẹt lưu trong save `gunMags`), súng hết đạn cũng không nạp được; tooltip súng hardcode "bấm [R]".
+- **Menu chuột phải:** hàng súng đang cầm trong túi [I] có thêm mục "🔧 Gỡ kẹt" khi súng đang kẹt / "🔄 Nạp đạn" khi băng chưa đầy (băng đầy hoặc đang nạp thì không hiện); menu world (chuột phải trên canvas) cũng có mục này khi đang cầm súng. Mục gọi đúng `tryReloadOrUnjam()` nên tái dùng toàn bộ luật nạp/gỡ kẹt. Không hiện khi không cầm súng / cầm cận chiến / đang lái xe (trên xe [R] vẫn là Đổ xăng như cũ). Mở được bằng chạm giữ 500ms trên hàng súng — long-press đã nối sẵn vào `openRowCtxMenuAt`, không viết menu mới.
+- **Tooltip + hint theo thiết bị:** tooltip súng kẹt ghi "bấm [R] để gỡ kẹt" trên PC, "chạm giữ hàng súng để gỡ kẹt" trên cảm ứng (`gunJamHint`); đang cầm súng, băng chưa đầy, không kẹt thì thêm dòng gợi ý nạp đạn (`gunReloadHint`). Hint súng lần đầu cầm (`onboardHintText`) cũng đổi câu trên cảm ứng (106 ký tự, vẫn ≤110).
+- **Kỹ thuật:** UI thuần — không đổi logic combat/reload. Check: `scripts/check_mobilereload3d.mjs` (hàm thuần runtime qua `gunJamHint`/`gunReloadHint`/`onboardHintText`/`buildItemTipHtml`, wiring menu/world/onboard trong main3d). Autotest: `mobilereload` (test thứ 103) — menu Gỡ kẹt hết kẹt + toast, menu Nạp đạn nạp đầy băng, băng đầy/cầm katana không có mục, tooltip PC ghi [R].
+
 ### Chip moodles "+N" + icon theo mức + đạn trong băng ở hotbar (đợt 17 moodleplus)
 
 - **Vấn đề:** moodles tràn lặng — `#moodles` chặn 2 hàng desktop / 1 hàng màn ngắn (ô 32px + gap 4px, desktop ~14 ô, màn ngắn ~6 ô) mà render không cap, không báo còn moodle đang ẩn; một lúc xấu có thể 13 moodle `bad` cùng lúc mà màn ngắn cắt mất hơn nửa không báo gì. Panic + 3 stat cảm xúc 4 mức nhưng chỉ 1 icon/mức (mức độ chỉ nằm trong tooltip). Ô hotbar súng không hiện đạn trong băng, đạn đổi khi bắn cũng không vẽ lại.

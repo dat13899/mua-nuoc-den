@@ -104,7 +104,7 @@ check('main3d: showToast gắn class toast-hint cho mức hint (không dùng cla
   main3d.includes("level === 'hint' ? ' toast-hint' : ''"), '');
 check('main3d: showOnboardHint đánh dấu cờ rồi bắn đúng text qua mức hint',
   main3d.includes('function showOnboardHint(id: OnboardHintId)') && main3d.includes('hintsShown = markHintShown(hintsShown, id)')
-  && main3d.includes("showToast(ONBOARD_HINTS[id], 'hint')"), '');
+  && main3d.includes("showToast(onboardHintText(id, isTouchDevice), 'hint')"), '');
 
 // --- 5. Nối dây: 3 hook hành động + kiểm tra theo vị trí -------------------
 check('main3d: cầm súng lần đầu -> hint gun (chỉ súng, không phải cận chiến)',

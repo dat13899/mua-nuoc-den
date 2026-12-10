@@ -377,9 +377,9 @@ import {
 // lần đầu gặp 10 tính năng, qua toast mức 'hint' + nhật ký [J].
 import {
   countWithinRadius, isHorde, isHintShown, markHintShown, ONBOARD_ANIMAL_RADIUS_M,
-  ONBOARD_CHECK_THROTTLE_MS, ONBOARD_GENERATOR_RADIUS_M, ONBOARD_HINTS,
+  ONBOARD_CHECK_THROTTLE_MS, ONBOARD_GENERATOR_RADIUS_M,
   ONBOARD_HORDE_RADIUS_M, ONBOARD_MARKET_RADIUS_M,
-  ONBOARD_VEHICLE_RADIUS_M, registerOnboardSave, shouldShowHint, withinRadius,
+  ONBOARD_VEHICLE_RADIUS_M, onboardHintText, registerOnboardSave, shouldShowHint, withinRadius,
   type OnboardHintId, type OnboardSaveHost,
 } from './onboard3d';
 import { Autotest3D, minutesToNextBroadcastSlot, type AutotestHost } from './autotest3d';
@@ -1069,12 +1069,19 @@ function openRowCtxMenuAt(x: number, y: number, row: HTMLElement): boolean {
     if (!it) return;
     items.push({ ...it, run: () => (b as HTMLButtonElement).click() });
   });
+  // Đợt 18 — nạp đạn/gỡ kẹt: hàng súng đang cầm trong túi [I] có thêm
+  // mục Nạp đạn/Gỡ kẹt (mở được bằng chạm giữ trên cảm ứng — long-press
+  // đã nối sẵn vào openRowCtxMenuAt, không viết menu mới).
+  const rowId = row.getAttribute('data-row-id');
+  if (list?.id === 'inv-list' && rowId === state.equippedId) {
+    const reloadItem = gunReloadCtxItem();
+    if (reloadItem) items.push(reloadItem);
+  }
   // UI đợt 5 — hotbar: hàng túi [I] có món gán được thì thêm 5 mục
   // "Ô nhanh N" (nhãn ghi món đang chiếm ô; ô đã gán đúng món này
   // thì mờ) + mục gỡ khi món đã gán ở ô nào đó. Hàng loot (tủ/thùng)
   // không gán được — món chưa thuộc về người chơi.
   if (list?.id === 'inv-list') {
-    const rowId = row.getAttribute('data-row-id');
     const rowDef = rowId ? ITEMS[rowId] : undefined;
     if (rowId && rowDef && isHotbarAssignableKind(rowDef.kind)) {
       for (let i = 0; i < HOTBAR_SIZE; i++) {
@@ -1699,7 +1706,7 @@ function itemTipContext(row: HTMLElement): ItemTipInput | null {
   const d = ITEMS[id];
   if (!d) return null;
   const qty = Math.max(1, Number(row.dataset.tipqty ?? 1) || 1);
-  const input: ItemTipInput = { id, name: d.name, kind: d.kind, desc: d.desc, weight: d.weight, qty };
+  const input: ItemTipInput = { id, name: d.name, kind: d.kind, desc: d.desc, weight: d.weight, qty, isTouch: isTouchDevice, isEquipped: state.equippedId === id };
   // Đợt 17 — calories: calo phần tươi cho món ăn/đồ uống (món lạ =
   // 0 thì không hiện dòng kcal).
   const kc = caloriesForEat(id, 'fresh');
@@ -2322,7 +2329,7 @@ let lastOnboardCheckMs = 0;
 function showOnboardHint(id: OnboardHintId): void {
   if (!shouldShowHint(hintsShown, id)) return;
   hintsShown = markHintShown(hintsShown, id);
-  showToast(ONBOARD_HINTS[id], 'hint');
+  showToast(onboardHintText(id, isTouchDevice), 'hint');
 }
 
 /** Kiểm tra 7 gợi ý theo vị trí/trạng thái (xe, máy phát, thú hoang,
@@ -3517,6 +3524,11 @@ function advanceMedical(dtMin: number): boolean {
 let gunMags: Record<string, GunMagState> = {};
 let reloadState: ReloadState | null = null;
 
+/** Đợt 18 — cảm ứng hay không, dùng cho text gợi ý theo thiết bị
+ *  (tooltip súng, hint súng lần đầu cầm). Cùng cách nhận biết như
+ *  mobileAndCoop3d (ontouchstart / maxTouchPoints). */
+const isTouchDevice: boolean = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+
 /** Súng có băng đạn đang cầm (null khi tay không / cận chiến / cung). */
 function equippedGunDef(): ItemDef | null {
   const d = state.equippedId ? ITEMS[state.equippedId] : null;
@@ -3544,6 +3556,23 @@ function tryReloadOrUnjam(): void {
   if (bagAmmo <= 0) { showToast(`Hết ${def.ammoId ? ITEMS[def.ammoId]?.name ?? 'đạn' : 'đạn'} trong túi — không nạp được.`); return; }
   reloadState = startReload(def.id, def.reloadTime ?? 2.0, deep.skills.reloading.level);
   syncHud();
+}
+
+/** Đợt 18 — mục Nạp đạn/Gỡ kẹt cho menu chuột phải (menu world +
+ *  hàng súng túi [I], mở được bằng chạm giữ trên cảm ứng): chỉ khi
+ *  đang cầm súng có băng, không lái xe, chưa chết. Kẹt thì chỉ hiện
+ *  "Gỡ kẹt" (tryReloadOrUnjam gỡ kẹt trước rồi mới nạp ở lần sau);
+ *  băng đầy hoặc đang nạp thì không hiện (bấm cũng không làm gì).
+ *  Gọi đúng tryReloadOrUnjam nên tái dùng toàn bộ luật nạp/gỡ kẹt
+ *  (tiến độ, toast hủy nạp, XP Nạp đạn...). */
+function gunReloadCtxItem(): CtxMenuAction | null {
+  const def = equippedGunDef();
+  if (!def || state.dead || !!drivingVehicle) return null;
+  const mag = gunMags[def.id];
+  if (!mag) return null;
+  if (mag.jammed) return { id: 'unjam', label: 'Gỡ kẹt', icon: '🔧', run: () => tryReloadOrUnjam() };
+  if (reloadState || mag.ammo >= def.magSize!) return null;
+  return { id: 'reload', label: 'Nạp đạn', icon: '🔄', run: () => tryReloadOrUnjam() };
 }
 
 const inventoryHost: InventoryHost = {
@@ -13826,9 +13855,11 @@ renderer.domElement.addEventListener('contextmenu', (e) => {
   if (!r) return;
   const prompt = r.entry.prompt(r.target, ctx) ?? r.target.label ?? r.entry.id;
   const items = buildWorldCtxItems(prompt);
+  const reloadItem = gunReloadCtxItem();
   openCtxMenu(e.clientX, e.clientY, [
     { ...items[0], run: () => r.entry.act(r.target, ctx) },
     { ...items[1], run: () => showToast(inspectWorldText(r.entry.id, r.target.label, prompt)) },
+    ...(reloadItem ? [reloadItem] : []),
   ]);
 });
 renderer.domElement.addEventListener('pointerdown', (e) => {

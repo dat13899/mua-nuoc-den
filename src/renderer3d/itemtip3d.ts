@@ -91,12 +91,31 @@ export interface ItemTipInput {
   bookLabel?: string;
   /** Đợt 17 — calo món ăn (kcal, phần tươi) để hiện trong tooltip. */
   calories?: number;
+  /** Đợt 18 — cảm ứng hay không (gợi ý súng đổi [R] → chạm giữ);
+   *  undefined = PC (giữ text cũ). */
+  isTouch?: boolean;
+  /** Đợt 18 — hàng đang xem có phải món đang cầm không (chỉ hiện gợi
+   *  ý nạp đạn khi đang cầm đúng khẩu đó — [R]/menu chỉ tác dụng lên
+   *  súng đang cầm, không phải súng nằm trong túi). */
+  isEquipped?: boolean;
   spoil?: ItemTipSpoil;
   radio?: ItemTipRadio;
 }
 
 function esc(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+/** Đợt 18 — gợi ý gỡ kẹt súng theo thiết bị: PC bấm [R], cảm ứng
+ *  chạm giữ hàng súng trong túi [I] để mở menu chuột phải. */
+export function gunJamHint(isTouch: boolean): string {
+  return isTouch ? ' — 🔧 Đang kẹt, chạm giữ hàng súng để gỡ kẹt' : ' — 🔧 Đang kẹt, bấm [R] để gỡ kẹt';
+}
+
+/** Đợt 18 — gợi ý nạp đạn theo thiết bị (chỉ khi đang cầm súng, băng
+ *  chưa đầy, không kẹt): PC bấm [R], cảm ứng chạm giữ hàng súng mở menu. */
+export function gunReloadHint(isTouch: boolean): string {
+  return isTouch ? '🔄 Chạm giữ hàng súng để nạp đạn' : '🔄 Bấm [R] để nạp đạn';
 }
 
 /** HTML tooltip đầy đủ cho 1 món đồ: tên + loại, mô tả, cân nặng
@@ -143,7 +162,7 @@ export function buildItemTipHtml(t: ItemTipInput): string {
       if (w.ammoName && w.ammoInBag !== undefined) lines.push(`<div>${esc(w.ammoName)} trong túi: ${w.ammoInBag}</div>`);
       if (cw.ammoName && cw.ammoInBag !== undefined && cw.ammoName !== w.ammoName) lines.push(`<div>${esc(cw.ammoName)} trong túi: ${cw.ammoInBag}</div>`);
       // Đợt 15 — đạn trong băng của món đang xem + của món đang cầm.
-      if (w.ammoInMag !== undefined && w.magSize !== undefined) lines.push(`<div>Đạn trong băng: ${w.ammoInMag}/${w.magSize}${w.jammed ? ' — 🔧 Đang kẹt, bấm [R] để gỡ kẹt' : ''}</div>`);
+      if (w.ammoInMag !== undefined && w.magSize !== undefined) lines.push(`<div>Đạn trong băng: ${w.ammoInMag}/${w.magSize}${w.jammed ? gunJamHint(t.isTouch ?? false) : ''}</div>`);
       if (cw.ammoInMag !== undefined && cw.magSize !== undefined) lines.push(`<div>Đang cầm — đạn trong băng: ${cw.ammoInMag}/${cw.magSize}${cw.jammed ? ' — 🔧 Đang kẹt' : ''}</div>`);
       // Đợt 17 — jamsignal: độ bền súng (chỉ súng có băng).
       if (w.condition !== undefined && w.magSize !== undefined) lines.push(`<div>Độ bền: ${Math.round(w.condition)}%</div>`);
@@ -156,7 +175,10 @@ export function buildItemTipHtml(t: ItemTipInput): string {
       }
       if (w.ammoName && w.ammoInBag !== undefined) lines.push(`<div>${esc(w.ammoName)} trong túi: ${w.ammoInBag}</div>`);
       // Đợt 15 — đạn trong băng (chỉ súng có băng; cung gỗ không có).
-      if (w.ammoInMag !== undefined && w.magSize !== undefined) lines.push(`<div>Đạn trong băng: ${w.ammoInMag}/${w.magSize}${w.jammed ? ' — 🔧 Đang kẹt, bấm [R] để gỡ kẹt' : ''}</div>`);
+      if (w.ammoInMag !== undefined && w.magSize !== undefined) lines.push(`<div>Đạn trong băng: ${w.ammoInMag}/${w.magSize}${w.jammed ? gunJamHint(t.isTouch ?? false) : ''}</div>`);
+      // Đợt 18 — gợi ý nạp đạn khi đang cầm đúng khẩu này, băng chưa
+      // đầy, không kẹt (PC bấm [R], cảm ứng chạm giữ hàng súng mở menu).
+      if (t.isEquipped && w.ammoInMag !== undefined && w.magSize !== undefined && !w.jammed && w.ammoInMag < w.magSize) lines.push(`<div>${gunReloadHint(t.isTouch ?? false)}</div>`);
       // Đợt 17 — jamsignal: độ bền súng (chỉ súng có băng).
       if (w.condition !== undefined && w.magSize !== undefined) lines.push(`<div>Độ bền: ${Math.round(w.condition)}%</div>`);
       if (w.cd !== undefined) lines.push(`<div>Tốc độ: ${w.cd} s/đòn</div>`);

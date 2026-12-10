@@ -68,6 +68,7 @@ import { MAPMARK3D } from './mapmark3d';
 import type { SaveSlotMeta } from './saveload3d';
 import type { ToastLevel, ToastLogEntry } from './toastlog3d';
 import { ONBOARD_HINTS, type OnboardHintId } from './onboard3d';
+import { gunJamHint, gunReloadHint } from './itemtip3d';
 import type { AmbienceState } from './sfx3d';
 import type { Coop3DManager } from './mobileAndCoop3d';
 
@@ -191,6 +192,7 @@ export const AUTOTEST_NAMES = [
   'deadcode',
   'hudoverlap',
   'modalfilter',
+  'mobilereload',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -8021,6 +8023,140 @@ export class Autotest3D {
     return atOk('kẹt thật qua roll: toast critical ngay lúc kẹt + KẸT đỏ trên dòng đạn riêng; nạp đạn hiện % tăng dần; đổi súng hủy nạp có toast; độ bền 25% hiện trên dòng đạn + tooltip, 100% thì ẩn');
   }
 
+  /** Đợt 18 — nạp đạn/gỡ kẹt súng trên mobile: menu chuột phải trên
+   *  hàng súng đang cầm trong túi [I] (mở được bằng chạm giữ trên
+   *  cảm ứng — long-press đã nối sẵn vào openRowCtxMenuAt) có mục
+   *  "Gỡ kẹt" khi súng đang kẹt / "Nạp đạn" khi băng chưa đầy; mục
+   *  gọi đúng tryReloadOrUnjam nên gỡ kẹt được + nạp đầy băng; băng
+   *  đầy hoặc cầm cận chiến thì không có mục; tooltip súng theo
+   *  thiết bị (PC "[R]", cảm ứng "chạm giữ"). */
+  async autotestMobilereload(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const fail = (msg: string): AutotestOutcome => atFail(msg);
+    const openInv = async (): Promise<void> => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyI' }));
+      await this.autotestFrames(2);
+    };
+    const rowOf = (id: string): HTMLElement | null =>
+      document.querySelector(`#inv-list [data-itemtip="${id}"]`) as HTMLElement | null;
+    const openRowMenu = (row: HTMLElement): void => {
+      row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 200, clientY: 200 }));
+    };
+    const menuItem = (id: string): HTMLElement | null =>
+      document.querySelector(`#ctx-menu [data-ctx="${id}"]`) as HTMLElement | null;
+    const menuOpen = (): boolean => document.getElementById('ctx-menu')?.style.display === 'block';
+    const closeMenu = (): void => {
+      document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    };
+    const tipHtmlOf = (row: HTMLElement): string => {
+      // Tooltip chỉ rebuild khi hover hàng khác (main3d: mouseover return sớm
+      // nếu cùng hàng) — mouseout trước để ép dựng lại với state mới.
+      row.dispatchEvent(new MouseEvent('mouseout', { bubbles: true, relatedTarget: document.body }));
+      row.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, clientX: 200, clientY: 200 }));
+      const tip = document.getElementById('item-tip')!;
+      return tip.style.display === 'block' ? tip.innerHTML : '';
+    };
+    h.timeSpeed = 1;
+    this.sim.inv.clear();
+    h.addItem('pistol', 1);
+    h.addItem('ammo9', 30);
+    h.setEquippedId('pistol');
+    if (!h.setGunMag('pistol', 12, true)) return fail('setGunMag súng lục kẹt thất bại');
+    h.syncHud();
+    await this.autotestFrames(2);
+    // 1) Text gợi ý theo thiết bị (hàm thuần) + tooltip thật trên PC
+    // (headless desktop, không cảm ứng) vẫn ghi "bấm [R]".
+    if (gunJamHint(false) !== ' — 🔧 Đang kẹt, bấm [R] để gỡ kẹt') return fail(`gunJamHint PC sai: '${gunJamHint(false)}'`);
+    if (gunJamHint(true) !== ' — 🔧 Đang kẹt, chạm giữ hàng súng để gỡ kẹt') return fail(`gunJamHint cảm ứng sai: '${gunJamHint(true)}'`);
+    if (gunReloadHint(true) !== '🔄 Chạm giữ hàng súng để nạp đạn') return fail(`gunReloadHint cảm ứng sai: '${gunReloadHint(true)}'`);
+    if (gunReloadHint(false) !== '🔄 Bấm [R] để nạp đạn') return fail(`gunReloadHint PC sai: '${gunReloadHint(false)}'`);
+    await openInv();
+    let row = rowOf('pistol');
+    if (!row) return fail('mở [I] mà không thấy hàng súng lục');
+    const tipJammed = tipHtmlOf(row);
+    if (!tipJammed.includes('🔧 Đang kẹt, bấm [R] để gỡ kẹt')) return fail(`tooltip súng kẹt thiếu "bấm [R] để gỡ kẹt" (có: ${tipJammed.slice(0, 200)})`);
+    // Showcase kiểm mắt (tooltip): giữ tooltip súng kẹt 8s để driver chụp.
+    document.body.dataset.showcase = 'mobilereload-tip';
+    await this.autotestSleep(8000);
+    document.body.dataset.showcase = '';
+    // 2) Menu chuột phải trên hàng súng đang cầm: có "Gỡ kẹt", bấm
+    // thì hết kẹt + toast; không có mục "Nạp đạn" khi đang kẹt.
+    openRowMenu(row);
+    if (!menuOpen()) return fail('chuột phải hàng súng mà menu không mở');
+    const unjamBtn = menuItem('unjam');
+    if (!unjamBtn) return fail('menu hàng súng kẹt mà không có mục Gỡ kẹt');
+    if (!unjamBtn.textContent?.includes('Gỡ kẹt')) return fail(`mục unjam sai nhãn: '${unjamBtn.textContent}'`);
+    if (menuItem('reload')) return fail('súng đang kẹt mà menu vẫn hiện mục Nạp đạn');
+    unjamBtn.click();
+    await this.autotestFrames(2);
+    if (h.getGunMag('pistol')?.jammed) return fail('bấm Gỡ kẹt trong menu mà súng vẫn kẹt');
+    if (!h.toastLogEntries().some((e) => /Đã gỡ kẹt súng/.test(e.msg))) return fail('gỡ kẹt mà nhật ký toast không ghi "Đã gỡ kẹt súng!"');
+    // 3) Băng 5/15: tooltip hiện gợi ý nạp đạn; menu có "Nạp đạn",
+    // bấm thì nạp đầy băng.
+    if (!h.setGunMag('pistol', 5, false)) return fail('setGunMag pistol 5 viên thất bại');
+    h.syncHud();
+    await this.autotestFrames(2);
+    row = rowOf('pistol');
+    if (!row) return fail('sau gỡ kẹt không thấy hàng súng lục');
+    const tipHalf = tipHtmlOf(row);
+    if (!tipHalf.includes('🔄 Bấm [R] để nạp đạn')) return fail(`tooltip băng 5/15 thiếu gợi ý nạp đạn (có: ${tipHalf.slice(0, 200)})`);
+    openRowMenu(row);
+    if (!menuOpen()) return fail('chuột phải lần 2 mà menu không mở');
+    const reloadBtn = menuItem('reload');
+    if (!reloadBtn) return fail('băng 5/15 mà menu không có mục Nạp đạn');
+    if (!reloadBtn.textContent?.includes('Nạp đạn')) return fail(`mục reload sai nhãn: '${reloadBtn.textContent}'`);
+    if (menuItem('unjam')) return fail('súng không kẹt mà menu vẫn hiện mục Gỡ kẹt');
+    reloadBtn.click();
+    const ammoEl = (): string => document.getElementById('hud-ammo')?.textContent ?? '';
+    if (!ammoEl().includes('Nạp đạn')) return fail(`bấm Nạp đạn trong menu mà dòng đạn không báo đang nạp: '${ammoEl()}'`);
+    const t1 = performance.now();
+    let f2 = 0;
+    while (h.getGunMag('pistol')?.ammo !== 15 && f2 < 300 && performance.now() - t1 < 300000) {
+      await this.autotestFrames(1);
+      f2++;
+    }
+    if (h.getGunMag('pistol')?.ammo !== 15) return fail(`quá ${f2} frame mà băng chỉ ${h.getGunMag('pistol')?.ammo}/15`);
+    // 4) Băng đầy thì menu không còn mục Nạp đạn/Gỡ kẹt, tooltip
+    // cũng hết gợi ý nạp đạn; cầm katana thì hàng katana cũng
+    // không có mục.
+    h.syncHud();
+    await this.autotestFrames(2);
+    row = rowOf('pistol');
+    if (!row) return fail('sau nạp đầy không thấy hàng súng lục');
+    const tipFull = tipHtmlOf(row);
+    if (tipFull.includes('Bấm [R] để nạp đạn')) return fail('băng đầy mà tooltip vẫn hiện gợi ý nạp đạn');
+    openRowMenu(row);
+    if (menuItem('reload') || menuItem('unjam')) return fail('băng đầy mà menu vẫn hiện mục Nạp đạn/Gỡ kẹt');
+    closeMenu();
+    await this.autotestFrames(2);
+    h.addItem('katana', 1);
+    h.setEquippedId('katana');
+    h.syncHud();
+    // Thêm đồ khi modal đang mở không render lại list — đóng rồi mở
+    // lại [I] (openInventoryModal toggle + renderInventoryModal) để
+    // list có hàng katana.
+    await openInv();
+    await openInv();
+    const katanaRow = rowOf('katana');
+    if (!katanaRow) return fail('không thấy hàng katana');
+    openRowMenu(katanaRow);
+    if (menuItem('reload') || menuItem('unjam')) return fail('cầm katana mà menu hàng katana vẫn hiện mục Nạp đạn/Gỡ kẹt');
+    closeMenu();
+    // Showcase kiểm mắt: súng lục kẹt 12/15, [I] mở, menu chuột
+    // phải trên hàng súng đang mở với mục Gỡ kẹt (giữ khung 30s).
+    h.setEquippedId('pistol');
+    if (!h.setGunMag('pistol', 12, true)) return fail('setGunMag showcase kẹt thất bại');
+    h.syncHud();
+    await this.autotestFrames(2);
+    row = rowOf('pistol');
+    if (!row) return fail('showcase không thấy hàng súng lục');
+    openRowMenu(row);
+    if (!menuOpen() || !menuItem('unjam')) return fail('showcase menu không mở hoặc thiếu mục Gỡ kẹt');
+    document.body.dataset.showcase = 'mobilereload';
+    await this.autotestSleep(30000);
+    return atOk('menu hàng súng đang cầm có Gỡ kẹt (kẹt) / Nạp đạn (băng chưa đầy), bấm thì gỡ kẹt được + nạp đầy băng; băng đầy/cầm cận chiến thì không có mục; tooltip theo thiết bị');
+  }
+
   /** UI đợt 7 — HUD layout 2: prompt [E] không đè nút, màn ngắn/xoay
    *  ngang không tràn, cụm nút mobile không đè moodle, car-dash không
    *  làm #hud-tr tràn, moodle xe đã bỏ (trùng car-dash), số zombie chỉ
@@ -10886,6 +11022,7 @@ export class Autotest3D {
     deadcode: () => this.autotestDeadcode(),
     hudoverlap: () => this.autotestHudoverlap(),
     modalfilter: () => this.autotestModalfilter(),
+    mobilereload: () => this.autotestMobilereload(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);
