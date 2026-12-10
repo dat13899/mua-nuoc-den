@@ -208,6 +208,7 @@ export const AUTOTEST_NAMES = [
   'shopsigns',
   'herostand',
   'nightrain',
+  'tutcombat',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -260,6 +261,9 @@ export interface AutotestState {
   maxWeight: number;
   dead: boolean;
   atkCd: number;
+  /** Tiến độ tutorial — 6 bước (đợt 22: + bước 6 combat); autotest
+   *  tutcombat đọc để kiểm giết zombie đầu tiên xong bước 6. */
+  tut: boolean[];
 }
 
 /** Camera — autotest chỉ đọc/đẩy target. */
@@ -8915,6 +8919,82 @@ export class Autotest3D {
     return atOk(`${vw}×${vh}: #toast-wrap width/max-width min(420px, 100vw-24px) + z-index 46 (backdrop 45, overlay menu 50); #hud-env title = toàn bộ chuỗi ("${envEl.title.slice(0, 40)}…"); toast nghiêm trọng là phần tử trên cùng khi modal túi đang mở${portrait ? '; toast dài ở portrait rộng ~366px, cao ≤ 70px (trước fix 195×82px)' : '; hình học toast dài ở portrait kiểm ở 390×844'}`);
   }
 
+  /** Đợt 22 — tutcombat: (a) tutorial thêm bước 6 "Đánh hạ 1 zombie"
+   *  — hoàn thành khi giết zombie đầu tiên (completeTut(5) trong
+   *  onZombieKilled); (b) tut-panel bị joystick che ở landscape màn
+   *  hẹp (844×390) — ẩn panel khi ≤900px × ≤500px theo mẫu gate
+   *  #escape-panel; (c) hint-line thu gọn (di chuyển + combat +
+   *  tương tác) hiện thay dòng đầy đủ ở màn ngắn/≤640px/vùng cắt
+   *  901–1020px. */
+  async autotestTutcombat(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const fail = (msg: string): AutotestOutcome => { h.closeAllModals(); return atFail(msg); };
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const narrowLandscape = vw <= 900 && vh <= 500;
+    const tutPanel = document.getElementById('tut-panel') as HTMLElement | null;
+    const tutTitle = document.getElementById('tut-title') as HTMLElement | null;
+    const compact = document.querySelector('.hint-line.hint-compact') as HTMLElement | null;
+    const full = document.querySelector('.hint-line:not(.hint-compact)') as HTMLElement | null;
+    if (!tutPanel || !tutTitle || !compact || !full) return fail('thiếu #tut-panel / #tut-title / .hint-compact / .hint-line trong HTML');
+    // 1) Đủ 6 bước tutorial, bước 6 dạy combat (Click/ĐÁNH).
+    for (let i = 0; i < 6; i++) {
+      if (!document.getElementById(`tut-${i}`)) return fail(`thiếu #tut-${i} trong #tut-panel`);
+    }
+    const step6 = document.getElementById('tut-5')!.textContent ?? '';
+    if (!/Đánh hạ 1 zombie/.test(step6) || !/Click/.test(step6) || !/ĐÁNH/.test(step6)) return fail(`bước 6 tutorial không dạy combat: "${step6}" (mong "Đánh hạ 1 zombie [Click / ĐÁNH]")`);
+    // 2) Gate tut-panel theo viewport thật: màn hẹp landscape thì ẩn
+    // (joystick che), còn lại hiện khi chưa xong 6/6.
+    await this.autotestFreshStart();
+    h.syncHud();
+    await this.autotestFrames(2);
+    if (!/Nhiệm vụ mở đầu \(0\/6\)/.test(tutTitle.textContent ?? '')) return fail(`tiêu đề tutorial sai sau fresh start: "${tutTitle.textContent}" (mong "Nhiệm vụ mở đầu (0/6)")`);
+    const panelDisplay = getComputedStyle(tutPanel).display;
+    if (narrowLandscape) {
+      if (panelDisplay !== 'none') return fail(`màn hẹp landscape ${vw}×${vh} mà tut-panel vẫn hiện (display ${panelDisplay}) — joystick sẽ che checklist`);
+    } else if (panelDisplay !== 'block') {
+      return fail(`màn ${vw}×${vh} (không phải hẹp landscape) mà tut-panel bị ẩn (display ${panelDisplay}) — checklist phải hiện khi chưa xong`);
+    }
+    // 3) Hint-line thu gọn hiện đúng vùng, dòng đầy đủ ẩn đúng vùng.
+    const compactDisplay = getComputedStyle(compact).display;
+    const fullDisplay = getComputedStyle(full).display;
+    const compactZone = vw <= 640 || vh <= 500 || (vw >= 901 && vw <= 1020);
+    if (compactZone) {
+      if (compactDisplay !== 'block') return fail(`vùng hint thu gọn ${vw}×${vh} mà .hint-compact ẩn (display ${compactDisplay})`);
+      if (fullDisplay !== 'none') return fail(`vùng hint thu gọn ${vw}×${vh} mà dòng đầy đủ vẫn hiện (display ${fullDisplay})`);
+    } else if (compactDisplay !== 'none') {
+      return fail(`màn rộng ${vw}×${vh} mà .hint-compact vẫn hiện (display ${compactDisplay}) — chỉ hiện khi dòng đầy đủ hỏng`);
+    }
+    const compactText = compact.textContent ?? '';
+    if (!/Đánh\/Bắn/.test(compactText) || !/Xô/.test(compactText) || !/Đi/.test(compactText)) return fail(`dòng thu gọn thiếu phím combat/di chuyển: "${compactText}"`);
+    // 4) Giết zombie đầu tiên bằng đòn đánh thật → bước 6 hoàn thành.
+    h.debug.debugClearZombies();
+    await this.autotestFrames(2);
+    const px = this.sim.player.x, pz = this.sim.player.z;
+    const zb: SimZombie = { x: px, z: pz + 2.0, vx: 0, vz: 0, hp: 1, maxHp: 1, speed: 3.0, kind: 'walker', scale: 1.0, alive: true, hitFlash: 0, atkCd: 0, phase: 0 };
+    this.sim.zombies.push(zb);
+    this.sim.zombieIndex.insert(this.sim.zombies.length - 1, zb.x, zb.z);
+    try {
+      this.sim.player.yaw = 0;
+      h.playerGroup.rotation.y = 0;
+      h.state.atkCd = 0;
+      h.state.stamina = 100;
+      this.sim.combat.attack(false);
+      await this.autotestFrames(3);
+      if (zb.alive) return fail('đánh 1 đòn vào zombie 1 HP ở 2,0m trước mặt mà zombie vẫn sống');
+      if (!h.state.tut[5]) return fail('giết zombie đầu tiên mà bước tutorial 6 không hoàn thành (tut[5] vẫn false)');
+      h.syncHud();
+      await this.autotestFrames(2);
+      if (!/Nhiệm vụ mở đầu \(1\/6\)/.test(tutTitle.textContent ?? '')) return fail(`giết xong mà tiêu đề vẫn "${tutTitle.textContent}" (mong "Nhiệm vụ mở đầu (1/6)")`);
+      if (!document.getElementById('tut-5')!.classList.contains('done')) return fail('bước 6 đã xong mà #tut-5 không có class done');
+      return atOk(`${vw}×${vh}: tutorial 6 bước (bước 6 "Đánh hạ 1 zombie [Click / ĐÁNH]"); gate tut-panel ${narrowLandscape ? 'ẩn ở màn hẹp landscape (joystick không che được nữa)' : 'hiện ở màn thường'}; hint thu gọn ${compactZone ? 'hiện thay dòng đầy đủ' : 'ẩn, dòng đầy đủ hiện'}; đánh chết zombie 1 HP → bước 6 hoàn thành (1/6)`);
+    } finally {
+      const i = this.sim.zombies.indexOf(zb);
+      if (i >= 0) this.sim.zombies.splice(i, 1);
+      h.closeAllModals();
+    }
+  }
+
   /** UI đợt 7 — HUD layout 2: prompt [E] không đè nút, màn ngắn/xoay
    *  ngang không tràn, cụm nút mobile không đè moodle, car-dash không
    *  làm #hud-tr tràn, moodle xe đã bỏ (trùng car-dash), số zombie chỉ
@@ -12165,6 +12245,7 @@ export class Autotest3D {
     shopsigns: () => this.autotestShopsigns(),
     herostand: () => this.autotestHerostand(),
     nightrain: () => this.autotestNightrain(),
+    tutcombat: () => this.autotestTutcombat(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);

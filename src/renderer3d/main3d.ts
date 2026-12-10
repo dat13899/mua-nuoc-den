@@ -1,7 +1,7 @@
 // Game Sinh Tồn Zombie — Hà Nội 2026 (3D WebGL F4map Engine).
 // Exact 2D-parity game flow:
 //   Main Menu -> Character Creation (Name + Occupation + Traits) -> Live 3D Survival
-//   with Tutorial (0/5), real weight-based Inventory [I], Container Looting modal [E],
+//   with Tutorial (0/6 — 5 bước 2D + bước 6 combat đợt 22), real weight-based Inventory [I], Container Looting modal [E],
 //   Health/Bleeding/Poison [H], Skills/XP [K], Crafting [C], Paper/3D Map [M],
 //   Doors & Barricades [E]/[B], Cutaway 3D Interiors, Drivable 3D Vehicles [V],
 //   Natural Weather/Day-Night/Helicopter/Bunkers/NPCs, Co-op & Mobile Touch.
@@ -3790,6 +3790,13 @@ const combatHost: CombatHost = {
   syncHud: () => { syncHud(); },
   onZombieKilled: (zb) => {
     state.kills++;
+    // Đợt 22 — tutcombat: bước tutorial 6 "Đánh hạ 1 zombie" hoàn
+    // thành khi giết zombie đầu tiên (qua combat.damage — cận chiến,
+    // xô đẩy, bắn súng đều qua đây). Trường hợp hiếm: sét/lửa/NPC
+    // giết hộ cũng hoàn thành bước — chấp nhận được (người chơi vẫn
+    // thấy zombie chết; bước này dạy rằng zombie hạ được, không phải
+    // dạy riêng cú đánh).
+    completeTut(5);
     // S9: giết zombie từ meta thì trừ đúng cell gốc của nó (phố đã
     // dọn vẫn vắng); zombie sự kiện/debug/autotest không đếm trong
     // meta nên không trừ.
@@ -5334,7 +5341,7 @@ const state = {
   muzzleTimer: 0,
   hurtTimer: 0,
   dead: false,
-  tut: [false, false, false, false, false], // 5 tutorial steps matching 2D!
+  tut: [false, false, false, false, false, false], // 6 tutorial steps (đợt 22: + bước 6 đánh hạ zombie) matching 2D + combat!
 };
 
 // --- Sim context (S10d) -----------------------------------------------------
@@ -5494,7 +5501,7 @@ function completeTut(step: number): void {
   state.tut[step] = true;
   playLootChime();
   const doneCount = state.tut.filter(Boolean).length;
-  if (doneCount === 5) showToast('🎉 Hoàn thành toàn bộ Nhiệm vụ mở đầu (5/5)!');
+  if (doneCount === 6) showToast('🎉 Hoàn thành toàn bộ Nhiệm vụ mở đầu (6/6)!');
   syncHud();
 }
 
@@ -12394,15 +12401,29 @@ function syncHud(): void {
   radioBtn.textContent = !hasRadio ? '📻 Radio' : radio.listening ? `📻 Radio ● (${bat} pin)` : bat > 0 ? `📻 Radio (${bat} pin)` : '📻 Radio (hết pin)';
   radioBtn.classList.toggle('active', radio.listening);
 
-  // Tutorial progress (0/5) matching 2D!
+  // Tutorial progress (0/6) matching 2D + combat step (đợt 22)!
   const doneCnt = state.tut.filter(Boolean).length;
-  document.getElementById('tut-title')!.textContent = `Nhiệm vụ mở đầu (${doneCnt}/5)`;
+  document.getElementById('tut-title')!.textContent = `Nhiệm vụ mở đầu (${doneCnt}/6)`;
   const firstPending = state.tut.findIndex((x) => !x);
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 6; i++) {
     const el = document.getElementById(`tut-${i}`)!;
     el.className = 'tut-item' + (state.tut[i] ? ' done' : i === firstPending ? ' active' : '');
   }
-  document.getElementById('tut-panel')!.style.display = doneCnt >= 5 ? 'none' : 'block';
+  // Đợt 22 — tutcombat: joystick đè tut-panel ở landscape màn hẹp
+  // (844×390: joystick mép trên y≈106 đè panel y≈92–206, che gần hết
+  // checklist). Ẩn panel khi màn hẹp landscape (≤900px × ≤500px)
+  // theo mẫu gate #escape-panel ngay dưới (JS vì syncHud set inline
+  // display thắng media query CSS; syncHud chạy mỗi frame nên xoay
+  // máy/resize tự cập nhật). Không chọn dời joystick (đổi layout cảm
+  // ứng, rủi ro chạm cả cụm nút) hay dời panel (chưa có vị trí tốt
+  // hơn ở màn thấp — legend bản đồ cũng đang chờ chốt vị trí). Giá:
+  // mất checklist trên màn ≤900px landscape; portrait giữ lại
+  // checklist vì joystick ở đó nằm dưới đáy, không che panel. Caveat:
+  // màn ngang rộng hơn 900px (vd 932×430) không dính ngưỡng nên
+  // joystick vẫn che panel ở đó — cùng ngưỡng với escape-panel, để
+  // việc riêng nếu muốn nới ngưỡng. Các bước vẫn hoàn thành qua
+  // gameplay + toast báo từng bước.
+  document.getElementById('tut-panel')!.style.display = doneCnt >= 6 || (window.innerWidth <= 900 && window.innerHeight <= 500) ? 'none' : 'block';
 
   // loop9-escape: panel chiến dịch thoát — giai đoạn + tiến độ gom
   // hành trang + chuyến bay tiếp theo. Đọc trực tiếp từ túi nên
@@ -13091,7 +13112,7 @@ async function startNewCharacterRun(): Promise<void> {
   resetPlaytime();
   // UI đợt 10 — nhân vật mới thì gợi ý onboarding hiện lại từ đầu.
   hintsShown = [];
-  state.dead = false; state.tut = [false, false, false, false, false];
+  state.dead = false; state.tut = [false, false, false, false, false, false];
   state.meleeMult = (occ.id === 'firefighter' ? 1.2 : 1.0) * (selectedTraits.has('strong') ? 1.15 : 1.0)
     * (selectedTraits.has('brave') ? 1.15 : 1.0) * (selectedTraits.has('cowardly') ? 0.85 : 1.0);
   state.maxWeight = 12.0 + (selectedTraits.has('strong') ? 4 : 0) - (selectedTraits.has('weak') ? 2 : 0);

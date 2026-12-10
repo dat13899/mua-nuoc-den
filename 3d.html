@@ -313,6 +313,10 @@
     .hud-btn:hover, .hud-btn.active { background: rgba(212,155,56,0.3); border-color: #f7d37a; color: #f7d37a; }
     .hint-line { font-size: 11px; color: #cbd6e2; padding: 4px 10px; }
     .hint-line kbd { background: rgba(255,255,255,0.15); border-radius: 3px; padding: 1px 4px; color: #f7d37a; font-family: ui-monospace, monospace; }
+    /* Đợt 22 — tutcombat: dòng thu gọn mặc định ẩn (màn rộng hiện
+       dòng đầy đủ); chỉ hiện ở 3 vùng dòng đầy đủ hỏng — xem các rule
+       .hint-compact trong @media dưới. */
+    .hint-compact { display: none; }
 
     /* UI đợt 5 — hotbar [1–5] kiểu Zomboid: 5 ô nhanh trên hàng nút
        bottom (vũ khí thì cầm/cất, đồ ăn/nước/thuốc/ném thì dùng ngay).
@@ -413,6 +417,13 @@
       .bot-btns { flex-wrap: wrap; }
       .hint-line { white-space: normal; }
     }
+    /* Đợt 22 — tutcombat: dòng đầy đủ ~997px (nowrap) bị cắt 2 đầu ở
+       cửa sổ 901–1020px (≤900px đã wrap, ≥1021px vừa đủ). Ẩn dòng đầy
+       đủ, hiện dòng thu gọn thay thế. */
+    @media (min-width: 901px) and (max-width: 1020px) {
+      .hint-line:not(.hint-compact) { display: none; }
+      .hint-compact { display: block; }
+    }
     @media (max-width: 640px) {
       #hud-tl { width: min(200px, 47vw); }
       #hud-tr { width: min(210px, 49vw); }
@@ -426,6 +437,11 @@
       .bot-btns { display: grid; grid-template-columns: repeat(3, 1fr); }
       .hud-btn { width: 100%; padding: 6px 8px; font-size: 11px; min-height: 34px; }
       .hint-line { display: none; }
+      /* Đợt 22 — tutcombat: dòng đầy đủ ẩn ở ≤640px thì hiện dòng thu
+         gọn thay thế (chỉ di chuyển + combat + tương tác). Rule này
+         PHẢI đứng sau `.hint-line { display: none; }` (cùng specificity,
+         rule sau thắng — .hint-compact cũng mang class .hint-line). */
+      .hint-compact { display: block; }
     }
 
     /* UI đợt 2 — mobile HUD polish kiểu Zomboid */
@@ -1006,6 +1022,12 @@
       #skills-worn { padding-top: 6px; margin-top: 2px; }
       #hud-tl { width: 220px; }
       .hint-line { display: none; }
+      /* Đợt 22 — tutcombat: như @media ≤640px — dòng đầy đủ ẩn ở màn
+         ngắn thì hiện dòng thu gọn thay thế (rule sau thắng vì cùng
+         specificity). Dòng thu gọn ~1 dòng (~20px) nên #hud-bot chỉ
+         cao thêm ~20px so với ẩn hẳn, đổi lại người mới trên mobile
+         landscape vẫn đọc được phím combat. */
+      .hint-compact { display: block; }
       #mobile-touch { padding-bottom: calc(180px + env(safe-area-inset-bottom)); justify-content: flex-start; gap: 16px; }
       .touch-acts { grid-template-columns: repeat(7, 48px); }
       #interact-prompt { bottom: 250px; }
@@ -1188,12 +1210,13 @@
         <div class="info-line"><span id="hud-compass" title="Chưa có marker — mở map [M] rồi click để đặt">🧭 —</span></div>
       </div>
       <div class="panel" id="tut-panel">
-        <div class="tut-h" id="tut-title">Nhiệm vụ mở đầu (0/5)</div>
+        <div class="tut-h" id="tut-title">Nhiệm vụ mở đầu (0/6)</div>
         <div class="tut-item active" id="tut-0">▸ 1. Mở cửa nhà gần nhất [E]</div>
         <div class="tut-item" id="tut-1">○ 2. Lục tủ trong nhà, lấy đồ [E]</div>
         <div class="tut-item" id="tut-2">○ 3. Mở túi & ăn/uống [I]</div>
         <div class="tut-item" id="tut-3">○ 4. Đóng ván chắn cửa [B]</div>
         <div class="tut-item" id="tut-4">○ 5. Ngủ hồi sức trong nhà [Z]</div>
+        <div class="tut-item" id="tut-5">○ 6. Đánh hạ 1 zombie [Click / ĐÁNH]</div>
       </div>
       <div class="panel" id="escape-panel">
         <div class="tut-h">🚁 Chiến dịch thoát: đài Knox sẽ báo tin đoàn cứu hộ vào ngày 5</div>
@@ -1268,6 +1291,16 @@
       </div>
       <div class="panel hint-line">
         <kbd data-kb="move">WASD</kbd> Đi · <kbd data-kb="sprint">Shift</kbd> Chạy · <kbd>Click</kbd> Đánh/Bắn · <kbd data-kb="attack">Space</kbd> Xô · <kbd data-kb="interact">E</kbd> Cửa/Tủ · <kbd data-kb="barricade">B</kbd> Đóng ván · <kbd data-kb="vehicle">V</kbd> Lên xe · <kbd data-kb="sneak">Ctrl</kbd> Lén lút · <kbd data-kb="quest">J</kbd> Nhiệm vụ · <kbd data-kb="inventory">I</kbd> Túi · <kbd data-kb="timespeed">T</kbd> Tốc độ · <kbd>1–5</kbd> Ô nhanh · <kbd>Chuột phải</kbd> Xoay 360°
+      </div>
+      <!-- Đợt 22 — tutcombat: hint-line thu gọn cho màn hẹp — chỉ di
+           chuyển + combat + tương tác chính. Dòng đầy đủ (~997px) bị
+           ẩn ở màn ngắn/≤640px và bị cắt 2 đầu ở cửa sổ 901–1020px;
+           dòng thu gọn hiện thay thế ở đúng 3 vùng đó (xem các rule
+           .hint-compact dưới). data-kb giữ như dòng đầy đủ để đổi phím
+           cập nhật cả 2 dòng (main3d.ts cập nhật mọi
+           '.hint-line kbd[data-kb]'). -->
+      <div class="panel hint-line hint-compact">
+        <kbd data-kb="move">WASD</kbd> Đi · <kbd>Click</kbd> Đánh/Bắn · <kbd data-kb="attack">Space</kbd> Xô · <kbd data-kb="interact">E</kbd> Cửa/Tủ
       </div>
     </div>
   </div>
