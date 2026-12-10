@@ -48,17 +48,20 @@ for (const [name, html] of [['index.html', indexHtml], ['3d.html', html3d]]) {
 }
 check('index.html và 3d.html byte-identical', indexHtml === html3d, 'diverge');
 // Vị trí: góc phải dưới HUD top-right (cột trái đã có tutorial +
-// escape panel nên legend trái sẽ đè chúng) — cao tối đa chừa HUD
-// trên + hàng nút bottom, màn thấp thì cuộn trong panel.
-check('legend: đặt góc phải dưới HUD top-right, cao tối đa calc(100vh − 460px)',
+// escape panel nên legend trái sẽ đè chúng) — thân cuộn trong panel,
+// mép trên panel luôn ở ~407px (dưới đáy #hud-tr ~385px ở debug)
+// nhờ max-height calc(100vh − 550px) (đợt 19 poimap: 23 dòng làm
+// panel cũ cao 458px, mép trên chìm 70px dưới #hud-tr).
+check('legend: đặt góc phải dưới HUD top-right, thân cuộn, mép trên ~407px (không đè #hud-tr)',
   indexHtml.includes('#map-legend {') && indexHtml.includes('right: 12px; bottom: 108px;')
-  && indexHtml.includes('max-height: calc(100vh - 460px)'), '');
+  && indexHtml.includes('max-height: calc(100vh - 550px)')
+  && indexHtml.includes('max-height: calc(100vh - 590px)'), '');
 
-// --- 2. Legend liệt kê đủ 14 loại dấu đang vẽ trên map -----------------
+// --- 2. Legend liệt kê đủ 23 loại dấu đang vẽ trên map -----------------
 const legendHtml = sliceBetween(indexHtml, '<div id="map-legend"', '<div id="map-zoom"');
 const rows = legendHtml.split('map-legend-row').length - 1;
-check('legend: đúng 14 dòng (1 bạn + 8 dấu + 4 loại marker + 1 tên địa danh)', rows === 14, String(rows));
-for (const label of ['Bạn (giữa map)', 'Zombie', 'Thùng tiếp tế', 'NPC đã chiêu mộ', 'Thương nhân', 'Trạm xăng', 'Điểm hẹn người sống sót', 'Chợ phiên', 'Chợ đen', 'Marker: Nhà', 'Marker: Loot', 'Marker: Nguy hiểm', 'Marker: Gặp mặt', 'Tên đường / địa danh']) {
+check('legend: đúng 23 dòng (1 bạn + 8 dấu + 9 POI đợt 19 + 4 loại marker + 1 tên địa danh)', rows === 23, String(rows));
+for (const label of ['Bạn (giữa map)', 'Zombie', 'Thùng tiếp tế', 'NPC đã chiêu mộ', 'Thương nhân', 'Trạm xăng', 'Điểm hẹn người sống sót', 'Chợ phiên', 'Chợ đen', 'Bệnh viện', 'Hiệu thuốc', 'Quán ăn', 'Quán cà phê', 'ATM', 'Siêu thị', 'Trường học', 'Công an', 'Bãi đỗ xe', 'Marker: Nhà', 'Marker: Loot', 'Marker: Nguy hiểm', 'Marker: Gặp mặt', 'Tên đường / địa danh']) {
   check(`legend: có dòng "${label}"`, legendHtml.includes(label), '');
 }
 check('legend: màu/ký hiệu khớp code render (zombie #ff2222, thùng #f7d117, NPC #2ecc71 thoi, trader #ff8c1a vuông, survivor #9b59b6 thoi)',

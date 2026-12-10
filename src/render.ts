@@ -9,7 +9,7 @@
 // 2. Tree scatter: deterministic trees on grass, away from buildings,
 //    water, roads and the spawn area.
 
-import { distToSegment, mulberry32, polyBBox } from './iso';
+import { distToSegment, mulberry32 } from './iso';
 import type { GameMap } from './mapData';
 import { insideAnyBuilding, insideAnyWater } from './zombies';
 
@@ -157,58 +157,7 @@ export function scatterTrees(map: GameMap, seed = 20261210, target = 180): TreeS
 }
 
 // --- world variety: house details -------------------------------------------
-
-// --- shopfront matching ------------------------------------------------------
-// A building reads as a shop when it IS commercial, or when a shop /
-// hospital POI sits on or just outside its footprint (POIs are points;
-// a restaurant POI usually falls inside the shop's footprint).
-
-const SHOP_POI_KINDS = new Set([
-  'restaurant', 'cafe', 'fast_food', 'convenience', 'supermarket', 'clothes',
-  'books', 'shoes', 'chemist', 'mobile_phone', 'computer', 'beauty',
-  'hairdresser', 'massage', 'toys', 'furniture', 'bicycle', 'motorcycle',
-  'car', 'food_court', 'beverages', 'wine', 'biergarten', 'marketplace',
-]);
-
-/** distance from a point to a bbox (0 when inside it) */
-function distToBBox(x: number, y: number, bb: { minX: number; minY: number; maxX: number; maxY: number }): number {
-  const dx = Math.max(bb.minX - x, 0, x - bb.maxX);
-  const dy = Math.max(bb.minY - y, 0, y - bb.maxY);
-  return Math.hypot(dx, dy);
-}
-
-/** Map building index -> 'shop' | 'hospital' for buildings that read
- * as a shopfront. Deterministic; computed once per run. */
-export function computeShopfronts(map: GameMap): Map<number, 'shop' | 'hospital'> {
-  const out = new Map<number, 'shop' | 'hospital'>();
-  const CELL = 50;
-  const poiGrid = new Map<string, typeof map.pois>();
-  for (const p of map.pois) {
-    const k = `${Math.floor(p.x / CELL)},${Math.floor(p.y / CELL)}`;
-    const l = poiGrid.get(k);
-    if (l) l.push(p);
-    else poiGrid.set(k, [p]);
-  }
-  for (let i = 0; i < map.buildings.length; i++) {
-    const b = map.buildings[i];
-    if (b.cat === 'commercial') {
-      out.set(i, 'shop');
-      continue;
-    }
-    const bb = polyBBox(b.poly);
-    const cx = (bb.minX + bb.maxX) / 2;
-    const cy = (bb.minY + bb.maxY) / 2;
-    let found: 'shop' | 'hospital' | null = null;
-    for (let gx = Math.floor(cx / CELL) - 1; gx <= Math.floor(cx / CELL) + 1; gx++) {
-      for (let gy = Math.floor(cy / CELL) - 1; gy <= Math.floor(cy / CELL) + 1; gy++) {
-        for (const p of poiGrid.get(`${gx},${gy}`) ?? []) {
-          if (distToBBox(p.x, p.y, bb) > 9) continue;
-          if (p.kind === 'hospital') found = 'hospital';
-          else if (SHOP_POI_KINDS.has(p.kind) && found === null) found = 'shop';
-        }
-      }
-    }
-    if (found) out.set(i, found);
-  }
-  return out;
-}
+// (Hàm gán mặt tiền shop/bệnh viện theo POI từng ở đây đã xóa đợt 19
+// poimap: 0 caller trong toàn repo; POI nay hiện dấu trên map [M]
+// qua poimap3d.ts. src/render.ts chỉ còn 2 hàm màu mái/tường mà
+// cityMesh.ts import.)

@@ -93,6 +93,7 @@ const CHECKS = [
   'check_mapmark3d.mjs',
   'check_mapcenter3d.mjs',
   'check_maplegend3d.mjs',
+  'check_poimap3d.mjs',
   'check_carsleep3d.mjs',
   'check_traps23d.mjs',
   'check_healthpanel3d.mjs',

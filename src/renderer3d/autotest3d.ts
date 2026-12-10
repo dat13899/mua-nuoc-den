@@ -58,6 +58,7 @@ import { craftSortNameKey } from './craftsearch3d';
 import { minutesToNextSurvivorSlot, survivorSignal } from './survivor3d';
 import type { SurvivorState3D } from './survivor3d';
 import { fuelStationsForZone } from './fuel3d';
+import { POI_MAP_KINDS, POI_MAP_MAX_DOTS } from './poimap3d';
 import type { MarketAnchor, MarketState3D } from './market3d';
 import { ensureMarketForWeek, rollMarketQuest, weekKeyForDay } from './market3d';
 import type { BlackMarketAnchor, BlackMarketState3D } from './blackmarket3d';
@@ -194,6 +195,7 @@ export const AUTOTEST_NAMES = [
   'modalfilter',
   'mobilereload',
   'modalgrid',
+  'poimap',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -2039,9 +2041,9 @@ export class Autotest3D {
     if (disp(legend) !== 'block') { closeMap(); return atFail(`mở map mà legend display "${disp(legend)}" (mong đợi block)`); }
     if (disp(zoom) !== 'flex') { closeMap(); return atFail(`mở map mà nút zoom display "${disp(zoom)}" (mong đợi flex)`); }
     const rows = legend.querySelectorAll('.map-legend-row');
-    if (rows.length !== 14) { closeMap(); return atFail(`legend có ${rows.length} dòng (mong đợi 14 loại dấu)`); }
+    if (rows.length !== 23) { closeMap(); return atFail(`legend có ${rows.length} dòng (mong đợi 23 loại dấu)`); }
     const text = legend.textContent ?? '';
-    for (const label of ['Zombie', 'Thùng tiếp tế', 'NPC đã chiêu mộ', 'Thương nhân', 'Trạm xăng', 'Điểm hẹn người sống sót', 'Chợ phiên', 'Chợ đen', 'Marker: Nhà', 'Marker: Loot', 'Marker: Nguy hiểm', 'Marker: Gặp mặt', 'Tên đường']) {
+    for (const label of ['Zombie', 'Thùng tiếp tế', 'NPC đã chiêu mộ', 'Thương nhân', 'Trạm xăng', 'Điểm hẹn người sống sót', 'Chợ phiên', 'Chợ đen', 'Bệnh viện', 'Hiệu thuốc', 'Quán ăn', 'Quán cà phê', 'ATM', 'Siêu thị', 'Trường học', 'Công an', 'Bãi đỗ xe', 'Marker: Nhà', 'Marker: Loot', 'Marker: Nguy hiểm', 'Marker: Gặp mặt', 'Tên đường']) {
       if (!text.includes(label)) { closeMap(); return atFail(`legend thiếu dòng "${label}"`); }
     }
     // Nút +/− đổi cam.dist đúng tỉ lệ, kẹp 20–540.
@@ -2062,7 +2064,68 @@ export class Autotest3D {
     closeMap();
     await this.autotestFrames(2);
     if (disp(legend) !== 'none' || disp(zoom) !== 'none') return atFail('đóng map mà legend/nút zoom vẫn hiện');
-    return atOk('legend 14 dòng đủ dấu hiện khi mở map, zoom +/− đúng tỉ lệ + kẹp 20–540, thu gọn/mở lại được, đóng map thì ẩn');
+    return atOk('legend 23 dòng đủ dấu hiện khi mở map, zoom +/− đúng tỉ lệ + kẹp 20–540, thu gọn/mở lại được, đóng map thì ẩn');
+  }
+
+  /** Đợt 19 — POI lên bản đồ [M]: 9 kind POI hữu ích (bệnh viện /
+   *  hiệu thuốc / quán ăn / cà phê / ATM / siêu thị / trường / công
+   *  an / bãi đỗ) hiện dấu emoji + legend đủ 9 dòng mới, cap mỗi
+   *  kind (poimap3d.ts). Test ở Phố Cổ (nhiều POI nhất), mở map
+   *  zoom xa nhất (cam.dist 540) quanh Hồ Gươm: đếm dấu đang hiện
+   *  theo icon, mỗi kind ≤ cap, các kind dày quanh hồ đều ≥ 1 dấu
+   *  hiện; đóng map thì mọi dấu POI ẩn. */
+  async autotestPoimap(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const poiDotsEl = document.getElementById('poi-dots') as HTMLElement | null;
+    const legend = document.getElementById('map-legend') as HTMLElement | null;
+    const closeMap = (): void => { if (h.camMode === 'map') h.toggleMapOverview(); };
+    if (!poiDotsEl || !legend) return atFail('thiếu #poi-dots / #map-legend trong HTML');
+    const dots = (): HTMLElement[] => [...poiDotsEl.querySelectorAll('.poi-dot')] as HTMLElement[];
+    if (dots().length !== POI_MAP_MAX_DOTS) return atFail(`pool poi-dot có ${dots().length} div (mong đợi ${POI_MAP_MAX_DOTS})`);
+    const visibleByIcon = (): Map<string, number> => {
+      const m = new Map<string, number>();
+      for (const el of dots()) {
+        if (el.style.display !== 'block') continue;
+        const icon = el.textContent ?? '';
+        m.set(icon, (m.get(icon) ?? 0) + 1);
+      }
+      return m;
+    };
+    // Trước khi mở map: không dấu POI nào hiện.
+    if (visibleByIcon().size !== 0) return atFail('chưa mở map mà đã có dấu POI hiện');
+    await this.autotestTeleport('pho-co', -18, -22, 'bãi cỏ Phố Cổ');
+    h.toggleMapOverview();
+    await this.autotestFrames(2);
+    if (h.camMode !== 'map') return atFail('toggleMapOverview mà camMode không sang map');
+    h.cam.dist = 540;
+    await this.autotestFrames(3);
+    const vis = visibleByIcon();
+    const total = [...vis.values()].reduce((a, b) => a + b, 0);
+    // Quanh Hồ Gươm ở zoom xa: quán ăn/café/ATM/siêu thị/hiệu thuốc/
+    // trường/công an đều dày (đếm thật từ map JSON: trong 450m có
+    // 231 quán ăn, 137 café, 119 ATM, 9 siêu thị, 6 hiệu thuốc,
+    // 6 trường, 2 công an) nên mỗi kind đó phải có ≥ 1 dấu hiện;
+    // bệnh viện + bãi đỗ không có POI nào trong 450m quanh hồ nên
+    // không bắt buộc hiện. Tổng dấu hiện phải ≥ 10.
+    for (const def of POI_MAP_KINDS) {
+      const n = vis.get(def.icon) ?? 0;
+      if (n > def.cap) { closeMap(); return atFail(`dấu ${def.label} (${def.icon}) hiện ${n} (vượt cap ${def.cap}/quận)`); }
+    }
+    for (const icon of ['🍜', '☕', '🏧', '🏪', '💊', '🏫', '🚓']) {
+      if ((vis.get(icon) ?? 0) < 1) { closeMap(); return atFail(`mở map Phố Cổ zoom xa mà không thấy dấu ${icon} nào hiện`); }
+    }
+    if (total < 10) { closeMap(); return atFail(`mở map Phố Cổ zoom xa mà chỉ ${total} dấu POI hiện (mong đợi ≥ 10)`); }
+    // Legend đủ 23 dòng, có 9 nhãn POI mới.
+    const rows = legend.querySelectorAll('.map-legend-row');
+    if (rows.length !== 23) { closeMap(); return atFail(`legend có ${rows.length} dòng (mong đợi 23)`); }
+    const text = legend.textContent ?? '';
+    for (const label of ['Bệnh viện', 'Hiệu thuốc', 'Quán ăn', 'Quán cà phê', 'ATM', 'Siêu thị', 'Trường học', 'Công an', 'Bãi đỗ xe']) {
+      if (!text.includes(label)) { closeMap(); return atFail(`legend thiếu dòng POI "${label}"`); }
+    }
+    closeMap();
+    await this.autotestFrames(2);
+    if (visibleByIcon().size !== 0) return atFail('đóng map mà vẫn còn dấu POI hiện');
+    return atOk(`POI lên map: pool ${POI_MAP_MAX_DOTS} div, Phố Cổ zoom xa hiện ${total} dấu (mỗi kind ≤ cap), legend 23 dòng đủ 9 nhãn POI mới, đóng map thì ẩn hết`);
   }
 
   /** Đợt 6 — ngủ trong xe: nút "Ngủ trong xe" trong menu ô tô, ngủ
@@ -11154,7 +11217,7 @@ export class Autotest3D {
     modalfilter: () => this.autotestModalfilter(),
     mobilereload: () => this.autotestMobilereload(),
     modalgrid: () => this.autotestModalgrid(),
-  };
+    poimap: () => this.autotestPoimap(),  };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);
     if (!names) return;

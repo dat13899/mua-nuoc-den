@@ -746,6 +746,11 @@
       position: absolute; font-size: 14px; line-height: 1; margin: -7px 0 0 -7px;
       text-shadow: 0 0 3px rgba(0, 0, 0, 0.8); display: none;
     }
+    #poi-dots { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 11; }
+    .poi-dot {
+      position: absolute; font-size: 14px; line-height: 1; margin: -7px 0 0 -7px;
+      text-shadow: 0 0 3px rgba(0, 0, 0, 0.8); display: none;
+    }
     .fuel-dot {
       position: absolute; font-size: 14px; line-height: 1; margin: -7px 0 0 -7px;
       text-shadow: 0 0 3px rgba(0, 0, 0, 0.8); display: none;
@@ -763,11 +768,16 @@
        ở map mode (main3d.ts sync cùng điều kiện với chấm dots: map mở,
        còn sống, không modal). Legend đặt góc PHẢI dưới HUD top-right
        (không che tâm map — người chơi ở giữa khung, không đè panel
-       tutorial/escape ở cột trái), cao tối đa calc(100vh − 460px) để
-       không đè HUD top-right lẫn hàng nút bottom — màn thấp thì cuộn
-       trong panel; thu gọn được bằng nút ở đầu panel. Nút zoom đặt
-       góc phải dưới (không đè hàng nút bottom ở giữa), bấm được cả
-       chuột lẫn touch (touch-action: manipulation). */
+       tutorial/escape ở cột trái), thân cuộn trong panel; thu gọn được
+       bằng nút ở đầu panel. Nút zoom đặt góc phải dưới (không đè hàng
+       nút bottom ở giữa), bấm được cả chuột lẫn touch
+       (touch-action: manipulation). */
+    /* Đợt 19 poimap — cao tối đa thân legend calc(100vh − 550px):
+       23 dòng (14 cũ + 9 POI) làm panel cao tới 458px, mép trên
+       chìm 70px dưới #hud-tr (đáy ~385px ở debug, ~349px khi chơi
+       thường) nên header + nút thu gọn + dòng đầu bị che. Với
+       550px thì mép trên panel luôn ở ~407px (881−108−366), dưới
+       đáy #hud-tr cả khi debug, thân còn lại cuộn trong panel. */
     #map-legend {
       position: fixed; right: 12px; bottom: 108px; z-index: 20; width: 208px;
       background: rgba(10, 10, 10, 0.62); border: 1px solid rgba(255, 255, 255, 0.14);
@@ -783,7 +793,7 @@
       background: rgba(255, 255, 255, 0.1); color: #fff; border: 1px solid rgba(255, 255, 255, 0.2);
       border-radius: 4px; width: 22px; height: 22px; cursor: pointer; font-size: 14px; line-height: 1;
     }
-    #map-legend-body { padding: 6px 8px; max-height: calc(100vh - 460px); overflow-y: auto; }
+    #map-legend-body { padding: 6px 8px; max-height: calc(100vh - 550px); overflow-y: auto; }
     .map-legend-row { display: flex; align-items: center; gap: 8px; padding: 2.5px 0; line-height: 1.3; }
     .map-legend-sym {
       flex: 0 0 16px; width: 16px; height: 16px; display: inline-flex;
@@ -810,7 +820,7 @@
     #map-zoom button:hover { background: rgba(60, 50, 20, 0.8); border-color: #e6c87a; }
     @media (max-width: 900px) {
       #map-legend { bottom: 150px; width: 188px; font-size: 11px; }
-      #map-legend-body { max-height: calc(100vh - 500px); }
+      #map-legend-body { max-height: calc(100vh - 590px); }
       #map-zoom button { width: 40px; height: 40px; font-size: 22px; }
     }
 
@@ -1002,6 +1012,7 @@
   <div id="survivor-dots"></div>
   <div id="market-dots"></div>
   <div id="blackmarket-dots"></div>
+  <div id="poi-dots"></div>
   <div id="mark-dots"></div>
   <!-- UI đợt 3 — map legend kiểu Zomboid: chú thích đủ các loại dấu
        đang vẽ trên map [M] (đọc từ code render map: zombie đỏ, thùng
@@ -1020,6 +1031,15 @@
       <div class="map-legend-row"><span class="map-legend-sym diamond" style="background:#9b59b6"></span><span>Điểm hẹn người sống sót</span></div>
       <div class="map-legend-row"><span class="map-legend-sym">🛒</span><span>Chợ phiên (T7–CN)</span></div>
       <div class="map-legend-row"><span class="map-legend-sym">🌑</span><span>Chợ đen (ban đêm)</span></div>
+      <div class="map-legend-row"><span class="map-legend-sym">🏥</span><span>Bệnh viện</span></div>
+      <div class="map-legend-row"><span class="map-legend-sym">💊</span><span>Hiệu thuốc</span></div>
+      <div class="map-legend-row"><span class="map-legend-sym">🍜</span><span>Quán ăn</span></div>
+      <div class="map-legend-row"><span class="map-legend-sym">☕</span><span>Quán cà phê</span></div>
+      <div class="map-legend-row"><span class="map-legend-sym">🏧</span><span>ATM</span></div>
+      <div class="map-legend-row"><span class="map-legend-sym">🏪</span><span>Siêu thị</span></div>
+      <div class="map-legend-row"><span class="map-legend-sym">🏫</span><span>Trường học</span></div>
+      <div class="map-legend-row"><span class="map-legend-sym">🚓</span><span>Công an</span></div>
+      <div class="map-legend-row"><span class="map-legend-sym">🅿️</span><span>Bãi đỗ xe</span></div>
       <div class="map-legend-row"><span class="map-legend-sym mark" style="background:#2ecc71">🏠</span><span>Marker: Nhà</span></div>
       <div class="map-legend-row"><span class="map-legend-sym mark" style="background:#f7d117">📦</span><span>Marker: Loot</span></div>
       <div class="map-legend-row"><span class="map-legend-sym mark" style="background:#e74c3c">⚠️</span><span>Marker: Nguy hiểm</span></div>

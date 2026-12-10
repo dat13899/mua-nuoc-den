@@ -39,6 +39,7 @@ import {
   newRainBarrel3D, registerRainBarrelInteracts, registerRainBarrelSave, type RainBarrel3D, type RainBarrelInteractHost, type RainBarrelSaveHost } from './rainbarrel3d';
 import { projectZombieDots } from './mapDots';
 import { projectDots } from './mapDots';
+import { POI_MAP_MAX_DOTS, poisForMap } from './poimap3d';
 import { createBuildingIndex, type BuildingIndex } from './spatial3d';
 import { Vehicle3DManager, VEHICLES3D, VEHICLE_PART_LABEL, attemptHotwire, bicycleMaxSpeed, bicycleMeasuredKmh, bicyclePedalDrainPerSec, bicycleRunOverZombie, BICYCLE3D, hotwireChance, isHeavilyDamaged, isVehicleDead, maxSpeedFor, needsHotwire, rechargeBattery, registerVehicleInteracts, registerVehicleSave, repairPart, replaceBattery, runOverZombie, stallRoll, startEngine, trunkAdd, trunkCapacityKg, trunkRemove, trunkWeight, wearTiresByDistance, type Vehicle3D, type VehicleInteractHost, type VehiclePart, type VehicleSaveHost } from './vehicles3d';
 import { WorldEffects3D, registerLightningHourly, registerPortalInteracts, registerSkyHourly, type PortalInteractHost, type SkyHourlyHost } from './weather3d';
@@ -3280,6 +3281,31 @@ for (let i = 0; i < MAX_BLACKMARKET_DOTS; i++) {
   el.textContent = '🌑';
   blackMarketDotsEl.appendChild(el);
   blackMarketDotEls.push(el);
+}
+// Đợt 19 — POI lên bản đồ [M]: dấu emoji cho 9 kind POI hữu ích
+// (bệnh viện/hiệu thuốc/quán ăn/cà phê/ATM/siêu thị/trường/công an/
+// bãi đỗ) — tối đa POI_MAP_MAX_DOTS = 102 dấu/quận, cap mỗi kind
+// trong poimap3d.ts (chọn lan tỏa xác định theo hash, không phải N
+// POI đầu trong JSON). Chỉ là dấu hiển thị — KHÔNG teleport tới,
+// KHÔNG đổi loot/gameplay (loot theo POI là bước riêng sau). Dấu
+// chỉ hiện ở quận hiện tại (tính lại mỗi frame từ map hiện tại),
+// cùng cơ chế projectDots như chấm fuel. Map [M] là overlay DOM
+// 2D nên không thêm draw call 3D nào.
+const MAX_POI_DOTS = POI_MAP_MAX_DOTS;
+let poiDotsEl = document.getElementById('poi-dots');
+if (!poiDotsEl) {
+  poiDotsEl = document.createElement('div');
+  poiDotsEl.id = 'poi-dots';
+  poiDotsEl.style.cssText = 'position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:11';
+  document.body.appendChild(poiDotsEl);
+}
+const poiDotEls: HTMLDivElement[] = [];
+for (let i = 0; i < MAX_POI_DOTS; i++) {
+  const el = document.createElement('div');
+  el.className = 'poi-dot';
+  el.style.cssText = 'position:absolute;font-size:14px;line-height:1;margin:-7px 0 0 -7px;text-shadow:0 0 3px rgba(0,0,0,0.8);display:none';
+  poiDotsEl.appendChild(el);
+  poiDotEls.push(el);
 }
 // Đợt 6 — map marks: chấm marker do người chơi đặt trên map [M] —
 // tối đa 8 = MAPMARK3D.maxMarks, 1 chấm tròn màu theo loại (emoji
@@ -14916,6 +14942,22 @@ function animate(): void {
       el.style.left = `${d.sx.toFixed(0)}px`;
       el.style.top = `${d.sy.toFixed(0)}px`;
     }
+    // Đợt 19 — dấu POI: poisForMap chọn tối đa cap/kind từ map
+    // quận hiện tại (map y -> world z như fuelStationsForZone);
+    // icon + tên lấy từ def kind, title để hover thấy tên POI.
+    const poiSources = currentMap ? poisForMap(currentMap.pois) : [];
+    const poiDots = projectDots(poiSources.map((p) => ({ x: p.x, z: p.z, alive: true })), MAX_POI_DOTS, camera, w, h);
+    for (let i = 0; i < MAX_POI_DOTS; i++) {
+      const el = poiDotEls[i];
+      const d = poiDots[i];
+      const p = poiSources[i];
+      if (!d.visible || !p) { if (el.style.display !== 'none') el.style.display = 'none'; continue; }
+      el.style.display = 'block';
+      el.style.left = `${d.sx.toFixed(0)}px`;
+      el.style.top = `${d.sy.toFixed(0)}px`;
+      el.textContent = p.icon;
+      el.title = p.name;
+    }
     // Đợt 6 — map marks: chấm marker do người chơi đặt — chỉ quận
     // hiện tại (marksInZone3D), chấm tròn màu theo loại + emoji ở
     // giữa, tên hiện khi zoom gần (cam.dist ≤ labelZoomDist) để
@@ -14963,6 +15005,7 @@ function animate(): void {
     for (const el of survivorDotEls) el.style.display = 'none';
     for (const el of marketDotEls) el.style.display = 'none';
     for (const el of blackMarketDotEls) el.style.display = 'none';
+    for (const el of poiDotEls) el.style.display = 'none';
     for (const el of markDotEls) el.style.display = 'none';
     for (const el of markLabelEls) el.style.display = 'none';
     if (mapOverlayShown) {
