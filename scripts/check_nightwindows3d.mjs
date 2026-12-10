@@ -21,6 +21,7 @@ import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
 import { readFileSync } from 'node:fs';
 import { getCachedPlan } from './check-plan-cache.mjs';
+import { getRunPlansForBuild } from './check-plan-cache-run.mjs';
 
 const ZONES = ['hoang-cau', 'pho-co', 'ga-hanoi', 'bach-mai'];
 let fail = 0;
@@ -114,10 +115,10 @@ for (const zone of ZONES) {
 // ---------- 2. Build: lit mesh duy nhất, đủ đỉnh, quầng đúng hình học ----
 {
   const map = loadZone('hoang-cau');
-  // Đợt 2 tốc độ: plan đọc từ cache dùng chung; buildCity3D bên dưới
-  // vẫn gọi live như cũ.
+  // Tầng 1: buildCity3D nhận plans run-cache (check-plan-cache-run.mjs);
+  // mesh vẫn build live (bản powerOut plan live như cũ).
   const plan = getCachedPlan('city', 'hoang-cau');
-  const res = buildCity3D(map);
+  const res = buildCity3D(map, undefined, getRunPlansForBuild('hoang-cau'));
   let litMesh = null;
   let litMeshCount = 0;
   res.group.traverse((o) => {

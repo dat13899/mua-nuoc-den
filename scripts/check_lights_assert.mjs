@@ -5,7 +5,7 @@
 // trong pool song song; plan đọc từ cache dùng chung
 // (scripts/check-plan-cache.mjs) thay vì plan live — y hệt gọi live
 // (JSON round-trip, đã đối chiếu). Determinism vẫn 2 lần live (rẻ).
-// Mesh buildCity3D vẫn live.
+// Mesh buildCity3D nhận plans run-cache (tầng 1), mesh vẫn build live.
 // MAP-AGNOSTIC như file gốc: mọi ngưỡng suy từ dữ liệu map lúc chạy.
 import { buildSync } from 'esbuild';
 import { join } from 'node:path';
@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
 import { readFileSync } from 'node:fs';
 import { getCachedPlan } from './check-plan-cache.mjs';
+import { getRunPlansForBuild } from './check-plan-cache-run.mjs';
 
 const ZONES = ['hoang-cau', 'pho-co', 'ga-hanoi', 'bach-mai'];
 let failures = 0;
@@ -125,7 +126,7 @@ for (const zone of ZONES) {
   const street = getCachedPlan('street', 'hoang-cau');
   const puddles = getCachedPlan('puddles', 'hoang-cau');
   const lamps = street.props.filter((p) => p.kind === 'lamp').length;
-  const res = buildCity3D(map);
+  const res = buildCity3D(map, undefined, getRunPlansForBuild('hoang-cau'));
   // HARD BUDGET: loop12-lights must add ZERO draw calls (base is 21).
   assert(res.stats.drawCallsEst === 23, `hoang-cau drawCallsEst ${res.stats.drawCallsEst} !== 23 (loop12-lights must add 0 draw calls; đợt 16 streetlife +2: bóng đèn + dây điện)`);
   // Trần tris HC 450k (đợt 21: đo thật 410335 sau shopsigns + nightrain; xem check_3d_city_assert).

@@ -503,7 +503,7 @@ check('wiring: main3d có state treeFires + visual cây cháy refresh ở loadZo
   && main3d.split('refreshTreeFireVisuals();').length - 1 >= 3,
   String(main3d.split('refreshTreeFireVisuals();').length - 1));
 check('wiring: syncHud hiện cảnh báo cây cháy', main3d.includes('treeFireHudText(treeFires, state.zoneSlug)'), '');
-check('wiring: cityMesh buildCity3D trả trees', citySrc.includes('trees: CityTreeSpot[]') && citySrc.includes('trees: details.trees'), '');
+check('wiring: cityMesh buildCity3D trả trees', citySrc.includes('trees: CityTreeSpot[]') && citySrc.includes('    trees,\n    windows: details.windows,'), '');
 check('wiring: weather3d hook onLightningStrike + sét gần', weatherSrc.includes('onLightningStrike?(x: number, z: number)') && weatherSrc.includes('lightningIsCloseStrike(day, curHr)'), '');
 check('wiring: clock3d HourlyCtx có treefire host', clockSrc.includes('treefire?: TreeFireHourlyHost'), '');
 check('wiring: save3d SaveCtx có treeFires host', saveSrc.includes('treeFires?: TreeFireSaveHost'), '');

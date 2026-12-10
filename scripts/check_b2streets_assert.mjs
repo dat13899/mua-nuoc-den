@@ -5,7 +5,8 @@
 // plan đọc từ cache dùng chung (scripts/check-plan-cache.mjs) thay vì
 // plan live — y hệt gọi live (JSON round-trip, đã đối chiếu).
 // Determinism ở đây là cache-vs-live (vừa kiểm determinism vừa kiểm
-// cache đúng). Mesh buildCity3D vẫn live.
+// cache đúng). Mesh buildCity3D nhận plans run-cache (tầng 1), mesh vẫn
+// build live từ code hiện tại.
 // MAP-AGNOSTIC như file gốc: mọi ngưỡng suy từ dữ liệu map lúc chạy.
 import { buildSync } from 'esbuild';
 import { join } from 'node:path';
@@ -13,6 +14,7 @@ import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
 import { readFileSync } from 'node:fs';
 import { getCachedPlan } from './check-plan-cache.mjs';
+import { getRunPlansForBuild } from './check-plan-cache-run.mjs';
 
 const ZONES = ['hoang-cau', 'pho-co', 'ga-hanoi', 'bach-mai'];
 let failures = 0;
@@ -310,7 +312,7 @@ for (const zone of ZONES) {
 // ---------- mesh-level: buildCity3D consumes the plan ----------
 {
   const map = loadZone('hoang-cau');
-  const res = buildCity3D(map);
+  const res = buildCity3D(map, undefined, getRunPlansForBuild('hoang-cau'));
   const plan = res.street;
   assert(!!plan && plan.curbs.length > 0, 'buildCity3D must return the B2 street plan (res.street)');
   assert(res.stats.drawCallsEst <= 23, `hoang-cau drawCallsEst ${res.stats.drawCallsEst} > 23 (B2 adds at most 1; đợt 16 streetlife +2: bóng đèn + dây điện)`);

@@ -28,9 +28,11 @@
 //   assert lit window là 1 window trong plan bằng Set identity — file
 //   đó tự nối lại litWindows với windows theo key (bIdx|x|y|z) sau khi
 //   đọc cache (xem ghi chú trong file), nên vẫn đúng.
-//   buildCity3D KHÔNG qua cache (trả về THREE.Group + closure — không
-//   serialize được; build vẫn gọi live như cũ, kể cả việc nó tự plan
-//   lại bên trong).
+//   buildCity3D KHÔNG cache MESH qua lần chạy (trả về THREE.Group +
+//   closure — không serialize được). Tầng 1 (check-plan-cache-run.mjs):
+//   buildCity3D nhận plan đã tính trong cùng lần chạy qua tham số plans
+//   (plan là plain data) — mesh vẫn build live mỗi lần từ code hiện tại,
+//   chỉ bỏ phần plan lại.
 // - Ghi file bằng tmp + rename nguyên tử; meta.json ghi CUỐI CÙNG
 //   (chỉ khi meta có thì cache mới được coi là xong). Lock bằng mkdir
 //   nguyên tử; lock quá 300s coi là stale (builder crash) thì dỡ.
@@ -44,7 +46,7 @@
 // import.meta trong chuỗi plan — đã kiểm tra).
 import { buildSync } from 'esbuild';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
@@ -72,6 +74,28 @@ const writeAtomic = (path, data) => {
   writeFileSync(tmp, data);
   renameSync(tmp, path);
 };
+
+/**
+ * Dọn các key cũ: mỗi key ~70MB, /tmp chỉ 512MB tmpfs — không dọn thì
+ * vài lần đổi code là đầy ổ (đã đầy thật, ENOSPC làm đỏ full run).
+ * Giữ 2 key mới nhất (kể cả key vừa build); key bị dọn thì lần chạy
+ * sau tự build lại (self-healing, đúng theo key), không sai kết quả.
+ * Best-effort: không được làm fail check.
+ */
+function pruneOldKeys(currentKey) {
+  try {
+    const entries = readdirSync(CACHE_ROOT)
+      .filter((name) => /^[0-9a-f]{16}$/.test(name) && name !== currentKey)
+      .map((name) => {
+        try { return { name, mtime: statSync(join(CACHE_ROOT, name)).mtimeMs }; } catch { return null; }
+      })
+      .filter(Boolean)
+      .sort((a, b) => b.mtime - a.mtime);
+    for (const { name } of entries.slice(1)) {
+      try { rmSync(join(CACHE_ROOT, name), { recursive: true, force: true }); } catch { /* bỏ qua */ }
+    }
+  } catch { /* bỏ qua */ }
+}
 
 const sleepSync = (ms) => {
   // Ngủ sync không spawn process: Atomics.wait trên SharedArrayBuffer.
@@ -159,6 +183,7 @@ function buildAll(dir, key) {
   }
   // Meta ghi cuối: chỉ khi meta có thì cache mới được coi là xong.
   writeAtomic(join(dir, 'meta.json'), JSON.stringify({ key, builtAt: Date.now() }));
+  pruneOldKeys(key);
   try { rmSync(tmpOut); } catch { /* bỏ qua */ }
 }
 

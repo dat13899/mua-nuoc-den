@@ -2015,24 +2015,45 @@ function makeWaterShader(
   });
 }
 
-export function buildCity3D(map: GameMap, power?: CityPowerOpts): City3DBuildResult {
+/**
+ * Plan đã tính sẵn để buildCity3D dùng lại (Tầng 1 tốc độ check_all).
+ * Chỉ dùng khi KHÔNG có power opts — plan có power (powerOut /
+ * poweredBuildings) không nằm trong cache, phải tính live như cũ.
+ * buildCity3D không mutate plans (xem trees bên dưới) nên caller dùng
+ * chung object cho nhiều lần build cũng an toàn.
+ */
+export interface CityBuildPlans {
+  city: CityDetails;
+  street: StreetDetails;
+  puddles: CityPuddle[];
+}
+
+export function buildCity3D(map: GameMap, power?: CityPowerOpts, plans?: CityBuildPlans): City3DBuildResult {
   const group = new THREE.Group();
   const landmarks: City3DBuildResult['landmarks'] = [];
   let totalTris = 0;
 
   // Windows / doors / trees, planned once and deterministically.
-  const details = planCityDetails(map, power);
+  // Tầng 1: check có thể truyền plans đã tính sẵn trong lần chạy
+  // (run-scoped, scripts/check-plan-cache-run.mjs) thay vì plan lại
+  // ~3s/quận cho mỗi lần build. Game gọi không plans -> live như cũ.
+  // Plans thiếu 1 phần -> bỏ qua hết, plan live như cũ (không crash).
+  const usePlans = !power && !!plans && !!plans.city && !!plans.street && !!plans.puddles;
+  const details = usePlans ? plans!.city : planCityDetails(map, power);
   // B2 — đường phố / bờ hồ, plan thuần (curb, vạch, lan can, đồ).
-  const street = planStreetDetails(map);
+  const street = usePlans ? plans!.street : planStreetDetails(map);
   // Đợt 21 shopsigns — props mặt phố quanh chân biển cửa hàng
   // (xe máy / sạp / chậu / thùng), plan thuần + deterministic.
   const shopFront = planShopFrontProps(details.signs, map);
   // Đợt 15 streetprops — gộp cây vỉa hè vào cây của quận: cây mới phải
   // cách mọi cây park/hồ/scatter >= 6m (dedup trong mergeStreetTrees),
   // dùng chung 2 InstancedMesh cây ở mục 7 (+0 draw call).
-  details.trees.push(...mergeStreetTrees(details.trees, street.streetTrees));
+  // KHÔNG push vào details.trees nữa: plans có thể là object dùng chung
+  // của caller (cache), mutate sẽ làm bẩn lần build sau. Gộp vào mảng
+  // mới — giá trị y hệt như cũ (details trước đây luôn là object tươi).
+  const trees = [...details.trees, ...mergeStreetTrees(details.trees, street.streetTrees)];
   // loop12-lights — vũng nước mưa, plan thuần (trên đường/vỉa hè).
-  const puddles = planPuddles(map);
+  const puddles = usePlans ? plans!.puddles : planPuddles(map);
 
   // 1) Base ground plane (clean F4map light warm stone-grey ground)
   let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
@@ -3046,7 +3067,7 @@ export function buildCity3D(map: GameMap, power?: CityPowerOpts): City3DBuildRes
   // scatter (planCityDetails — same rules as the 2D scatterTrees, so
   // trees spread along streets instead of hiding only inside parks).
   // 2 draw calls total; canopy colour varies per instance.
-  const treeSpots = details.trees;
+  const treeSpots = trees;
   if (treeSpots.length > 0) {
     const trunkGeo = new THREE.CylinderGeometry(0.22, 0.34, 2.6, 5);
     const trunkMat = new THREE.MeshLambertMaterial({ color: 0x6b513c });
@@ -3391,7 +3412,7 @@ export function buildCity3D(map: GameMap, power?: CityPowerOpts): City3DBuildRes
       bins: shopFront.bins.length,
     },
     street,
-    trees: details.trees,
+    trees,
     windows: details.windows,
   };
 }
