@@ -2411,13 +2411,25 @@ let lastBackWeaponId: string | null | undefined = undefined;
   neck.position.y = 0.7; neck.castShadow = true;
   const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 10), skin);
   head.position.y = 0.92; head.castShadow = true;
-  // Mắt: 2 chấm tối hơi lồi trước mặt, đọc được ở zoom chơi.
+  // Mắt v2 (tròng trắng + con ngươi): mắt đen đơn thuần r 0,028
+  // chìm gần hết trong đầu (tâm z 0,215, mặt đầu ở z ~0,222 nên
+  // chỉ lồi ~0,02) nên ở zoom chơi chỉ thấy lờ mờ; tròng trắng
+  // r 0,046 lồi ~0,024 + con ngươi r 0,028 lồi thêm ~0,009 mới
+  // đọc rõ 2 mắt ở cỡ thật. Con ngươi dẹt theo z (scale 0,7) để
+  // ngồi trên mặt tròng trắng thay vì lồi hẳn ra như hạt.
+  const eyeWhiteMat = new THREE.MeshLambertMaterial({ color: 0xf5f0e6 });
   const eyeMat = new THREE.MeshLambertMaterial({ color: 0x1a1a1a });
+  const eyeWhiteL = tag(new THREE.Mesh(new THREE.SphereGeometry(0.046, 8, 6), eyeWhiteMat), 'eyeWhite');
+  eyeWhiteL.position.set(-0.085, 0.03, 0.2);
+  const eyeWhiteR = tag(new THREE.Mesh(new THREE.SphereGeometry(0.046, 8, 6), eyeWhiteMat), 'eyeWhite');
+  eyeWhiteR.position.set(0.085, 0.03, 0.2);
   const eyeL = tag(new THREE.Mesh(new THREE.SphereGeometry(0.028, 6, 6), eyeMat), 'eye');
-  eyeL.position.set(-0.085, 0.03, 0.215);
+  eyeL.position.set(-0.085, 0.03, 0.235);
+  eyeL.scale.set(1, 1, 0.7);
   const eyeR = tag(new THREE.Mesh(new THREE.SphereGeometry(0.028, 6, 6), eyeMat), 'eye');
-  eyeR.position.set(0.085, 0.03, 0.215);
-  head.add(eyeL, eyeR);
+  eyeR.position.set(0.085, 0.03, 0.235);
+  eyeR.scale.set(1, 1, 0.7);
+  head.add(eyeWhiteL, eyeWhiteR, eyeL, eyeR);
   // Tóc bo tròn ôm đầu (đợt playerrig): mũ tóc nửa cầu r 0,26 che
   // kín đỉnh (đầu r 0,24) + gáy bo tròn phía sau — bỏ hộp nắp cũ
   // vốn rộng hơn đầu và để đỉnh cầu lòi ra như đốm hói.
@@ -2442,16 +2454,25 @@ let lastBackWeaponId: string | null | undefined = undefined;
   const legL = mkLimb(-0.16, 0, 0.22, 0.88, 0.24, pants);
   const legR = mkLimb(0.16, 0, 0.22, 0.88, 0.24, pants);
   // Tay da + giày tách màu khỏi quần (đợt playerrig): bàn tay hộp
-  // da cuối pivot tay, giày nâu sẫm cuối pivot chân.
+  // da cuối pivot tay, giày da nâu sáng cuối pivot chân. Giày v1
+  // nâu sẫm 0x2a2320 quá gần quần 0x3a3f4a (cả hai đều tối) nên ở
+  // zoom chơi vẫn lẫn; nâu sáng 0x8a6b46 sáng + ấm hẳn so với quần
+  // tối lạnh, đọc rõ ngay ở cỡ thật.
   const handL = tag(new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.12, 0.18), skin), 'hand');
   handL.position.set(0, -0.74, 0); handL.castShadow = true;
   const handR = tag(new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.12, 0.18), skin), 'hand');
   handR.position.set(0, -0.74, 0); handR.castShadow = true;
   armL.add(handL); armR.add(handR);
-  const shoeMat = new THREE.MeshLambertMaterial({ color: 0x2a2320 });
-  const shoeL = tag(new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.1, 0.32), shoeMat), 'shoe');
+  // Giày v2: chỉ đổi màu vẫn chưa đủ — camera nhìn từ trên cao
+  // nên mặt trên giày bị chân che gần hết, mũi giày chỉ thò 0,04
+  // trước chân; ở zoom chơi phần nâu sáng còn lại quá nhỏ, lại
+  // nằm trong vùng tối nên vẫn lẫn với quần. Giày to hơn (0,28 ×
+  // 0,38, mũi thò 0,10 trước chân) + nâu sáng hơn 0xa67c52 thì
+  // mũi giày nâu đọc rõ ngay ở zoom chơi, vẫn là giày da thường.
+  const shoeMat = new THREE.MeshLambertMaterial({ color: 0xa67c52 });
+  const shoeL = tag(new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.1, 0.38), shoeMat), 'shoe');
   shoeL.position.set(0, -0.86, 0.03); shoeL.castShadow = true;
-  const shoeR = tag(new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.1, 0.32), shoeMat), 'shoe');
+  const shoeR = tag(new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.1, 0.38), shoeMat), 'shoe');
   shoeR.position.set(0, -0.86, 0.03); shoeR.castShadow = true;
   legL.add(shoeL); legR.add(shoeR);
   const weapon = new THREE.Group();

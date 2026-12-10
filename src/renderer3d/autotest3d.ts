@@ -3278,9 +3278,11 @@ export class Autotest3D {
     if (cap.position.y + capGeo.parameters.radius <= headGeo.parameters.radius) return fail('mũ tóc không phủ hết đỉnh đầu');
     if (Math.abs(rig.hair.position.y - rig.head.position.y) > 0.001) return fail('nhóm tóc lệch y so với đầu');
     if (!part(rig.hair, 'hairNape')) return fail('thiếu gáy hairNape');
-    // 2) Mắt: đúng 2 chấm tối, con của đầu.
+    // 2) Mắt v2: đúng 2 tròng trắng + 2 con ngươi, con của đầu.
     const eyes = parts(rig.head, 'eye');
     if (eyes.length !== 2) return fail(`mắt phải đúng 2, got ${eyes.length}`);
+    const whites = parts(rig.head, 'eyeWhite');
+    if (whites.length !== 2) return fail(`tròng trắng phải đúng 2, got ${whites.length}`);
     // 3) Cổ + ba lô: trụ cổ, 2 quai, nắp, túi.
     if (!part(rig.hips, 'neck')) return fail('thiếu cổ neck');
     if (parts(rig.hips, 'strap').length !== 2) return fail('quai ba lô phải đúng 2');

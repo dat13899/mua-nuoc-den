@@ -61,11 +61,14 @@ check('đầu: cầu da r 0.24 ở y 0.92 (nhỏ lại cho bớt chibi)',
 check('cổ: trụ da (0.09, 0.11, 0.16) ở y 0.7 giữa thân và đầu',
   main3d.includes('CylinderGeometry(0.09, 0.11, 0.16, 8), skin')
   && main3d.includes('neck.position.y = 0.7'), '');
-check('mắt: 2 chấm tối r 0.028 màu 0x1a1a1a ở (±0.085, 0.03, 0.215), con của đầu',
-  main3d.includes('SphereGeometry(0.028, 6, 6)')
-  && main3d.includes('eyeL.position.set(-0.085, 0.03, 0.215)')
-  && main3d.includes('eyeR.position.set(0.085, 0.03, 0.215)')
-  && main3d.includes('head.add(eyeL, eyeR)'), '');
+check('mắt v2: tròng trắng r 0.046 màu 0xf5f0e6 ở (±0.085, 0.03, 0.2) + con ngươi r 0.028 màu 0x1a1a1a ở (±0.085, 0.03, 0.235) dẹt z 0.7, con của đầu',
+  main3d.includes('SphereGeometry(0.046, 8, 6)')
+  && main3d.includes('eyeWhiteL.position.set(-0.085, 0.03, 0.2)')
+  && main3d.includes('eyeWhiteR.position.set(0.085, 0.03, 0.2)')
+  && main3d.includes('SphereGeometry(0.028, 6, 6)')
+  && main3d.includes('eyeL.position.set(-0.085, 0.03, 0.235)')
+  && main3d.includes('eyeR.position.set(0.085, 0.03, 0.235)')
+  && main3d.includes('head.add(eyeWhiteL, eyeWhiteR, eyeL, eyeR)'), '');
 
 // --- 3. Tay da + giày ---------------------------------------------------------
 check('tay: 2 bàn tay hộp da (0.16, 0.12, 0.18) cuối pivot tay y -0.74',
@@ -73,8 +76,8 @@ check('tay: 2 bàn tay hộp da (0.16, 0.12, 0.18) cuối pivot tay y -0.74',
   && main3d.includes('handL.position.set(0, -0.74, 0)')
   && main3d.includes('handR.position.set(0, -0.74, 0)')
   && main3d.includes('armL.add(handL); armR.add(handR);'), '');
-check('giày: 2 giày nâu sẫm (0.24, 0.1, 0.32) 0x2a2320 cuối pivot chân (0, -0.86, 0.03)',
-  main3d.includes('BoxGeometry(0.24, 0.1, 0.32), shoeMat')
+check('giày v2: 2 giày da nâu sáng hơn (0.28, 0.1, 0.38) 0xa67c52, mũi thò 0.10 trước chân, cuối pivot chân (0, -0.86, 0.03)',
+  main3d.includes('BoxGeometry(0.28, 0.1, 0.38), shoeMat')
   && main3d.includes('shoeL.position.set(0, -0.86, 0.03)')
   && main3d.includes('shoeR.position.set(0, -0.86, 0.03)')
   && main3d.includes('legL.add(shoeL); legR.add(shoeR);'), '');
@@ -117,10 +120,10 @@ check('charlook: playerBaseMats vẫn 4 vật liệu, applyAppearance setHex c�
 check('animation: updatePlayerRig vẫn dùng hips y 0.92 + walkPhase (không đổi luật)',
   main3d.includes('r.hips.position.y = 0.92 - crouch * 0.16')
   && main3d.includes('walkPhase += dt * (2.2 + speed * 0.85)'), '');
-check('rig: mọi bộ phận mới đều gắn nhãn userData.playerrig để check/autotest tìm đúng mesh (13 tag() + tsuba)',
-  (main3d.match(/tag\(new THREE\.Mesh\(/g) || []).length === 13
+check('rig: mọi bộ phận mới đều gắn nhãn userData.playerrig để check/autotest tìm đúng mesh (15 tag() + tsuba)',
+  (main3d.match(/tag\(new THREE\.Mesh\(/g) || []).length === 15
   && main3d.includes("tsuba.userData.playerrig = 'tsuba'")
-  && ['hairCap', 'hairNape', 'eye', 'neck', 'hand', 'shoe', 'strap', 'packFlap', 'packPocket'].every((p) => main3d.includes(`'${p}')`)), '');
+  && ['hairCap', 'hairNape', 'eye', 'eyeWhite', 'neck', 'hand', 'shoe', 'strap', 'packFlap', 'packPocket'].every((p) => main3d.includes(`'${p}')`)), '');
 
 // --- 8. Autotest + wiring ---------------------------------------------------------
 check('autotest: có test playerrig (NAMES + dispatch + method)',
