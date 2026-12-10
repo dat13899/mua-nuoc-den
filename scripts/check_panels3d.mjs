@@ -53,8 +53,8 @@ check('skills: renderSkillsModal đọc nghề từ state.occupation',
   main3d.includes("OCCUPATIONS.find((o) => o.id === state.occupation)"), '');
 check('skills: renderSkillsModal liệt kê trait từ state.traits (tốt/xấu + điểm)',
   main3d.includes('state.traits.map((tid) =>') && main3d.includes("good ? 'tốt' : 'xấu'"), '');
-check('skills: hàng kỹ năng hiện XP số dạng xp/need + MAX ở Lv.10',
-  main3d.includes("`${s.xp}/${need} XP`") && main3d.includes("s.level >= 10 ? 'MAX'"), '');
+check('skills: hàng kỹ năng hiện XP số dạng xp/need + MAX ở Lv.10 (xp làm tròn tới đơn vị)',
+  main3d.includes("`${Math.round(s.xp)}/${need} XP`") && main3d.includes("s.level >= 10 ? 'MAX'"), '');
 check('skills: hàng kỹ năng hiện mô tả ngắn (SKILL_DESCS[k])',
   main3d.includes('SKILL_DESCS[k]'), '');
 check('skills: section nhân vật render vào #skills-char',

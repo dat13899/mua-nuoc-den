@@ -30,9 +30,11 @@ export function isXpFloatSkill(key: string): key is XpFloatSkill {
   return key === 'melee' || key === 'aiming';
 }
 
-/** Text hiển thị của 1 dòng floating: `+14 XP Cận chiến`. */
+/** Text hiển thị của 1 dòng floating: `+14 XP Cận chiến`.
+ *  Chỉ hiển thị làm tròn tới phần đơn vị (XP lưu trong save vẫn giữ
+ *  số thập phân sau khi nhân hệ số Buồn bã — xem addXp). */
 export function xpFloatText(entry: Pick<XpFloatState, 'amount' | 'label'>): string {
-  return `+${entry.amount} XP ${entry.label}`;
+  return `+${Math.round(entry.amount)} XP ${entry.label}`;
 }
 
 /** Opacity + độ bay lên (px) của 1 dòng floating theo tuổi (ms):

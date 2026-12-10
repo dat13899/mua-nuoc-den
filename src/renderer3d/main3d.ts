@@ -7501,7 +7501,7 @@ function renderSkillsModal(): void {
     const s = deep.skills[k];
     const need = xpForNextLevel(s.level);
     const pct = s.level >= 10 ? 100 : Math.min(100, Math.round((s.xp / need) * 100));
-    const xpText = s.level >= 10 ? 'MAX' : `${s.xp}/${need} XP`;
+    const xpText = s.level >= 10 ? 'MAX' : `${Math.round(s.xp)}/${need} XP`;
     return `<div class="skill-row"><span class="skill-name">${s.name}</span><span class="skill-lv">Lv.${s.level}</span><div class="bar-bg"><div class="bar-fill" style="width:${pct}%;background:#f7d37a"></div></div><span class="skill-xp">${xpText}</span></div>` +
       `<div class="skill-desc">${SKILL_DESCS[k]}</div>`;
   }).join('');

@@ -67,6 +67,10 @@ check('hằng: gộp 1000ms, lifetime 1500ms',
 check('text: +14 XP Cận chiến / +16 XP Bắn súng (đúng tên kỹ năng trong game)',
   m.xpFloatText({ amount: 14, label: 'Cận chiến' }) === '+14 XP Cận chiến'
   && m.xpFloatText({ amount: 16, label: 'Bắn súng' }) === '+16 XP Bắn súng', '');
+check('text: XP hiển thị làm tròn tới phần đơn vị (11.9568 → +12, 11.4 → +11)',
+  m.xpFloatText({ amount: 11.9568, label: 'Cận chiến' }) === '+12 XP Cận chiến'
+  && m.xpFloatText({ amount: 11.4, label: 'Cận chiến' }) === '+11 XP Cận chiến'
+  && m.xpFloatText({ amount: 28.5, label: 'Bắn súng' }) === '+29 XP Bắn súng', '');
 check('guard: chỉ melee/aiming mới có float, crafting/survival không',
   m.isXpFloatSkill('melee') && m.isXpFloatSkill('aiming')
   && !m.isXpFloatSkill('crafting') && !m.isXpFloatSkill('survival')
