@@ -142,7 +142,7 @@ check('autotest: có test moodles (NAMES + dispatch + method)',
 check('autotest: bicycle đọc tốc độ từ car-dash (moodle xe đã bỏ, đợt 7)',
   autoSrc.slice(autoSrc.indexOf('async autotestBicycle'), autoSrc.indexOf('async autotestBarter')).includes("getElementById('car-dash-kmh')"), '');
 check('wiring: check_all đăng ký check_moodles3d.mjs', checkAll.includes('check_moodles3d.mjs'), 'not registered');
-check('wiring: check_autotest3d pin 98 test (moodles là test thứ 39)',
-  checkAutotest.includes('length === 98') && checkAutotest.includes("'moodles'"), '');check('README: có mục moodles kiểu Zomboid',  readme.includes('Moodles kiểu Zomboid') && readme.includes('check_moodles3d.mjs'), 'README not updated');
+check('wiring: check_autotest3d pin 99 test (moodles là test thứ 39)',
+  checkAutotest.includes('length === 99') && checkAutotest.includes("'moodles'"), '');check('README: có mục moodles kiểu Zomboid',  readme.includes('Moodles kiểu Zomboid') && readme.includes('check_moodles3d.mjs'), 'README not updated');
 console.log(`\nmoodles3d: ${total - fail}/${total} checks passed, ${fail} failed`);
 if (fail > 0) process.exit(1);

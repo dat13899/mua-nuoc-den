@@ -117,8 +117,8 @@ check('autotest: lowhp kiểm biên 25, HP 20 đủ 3 dấu hiệu, duy trì qua
   && autoSrc.slice(autoSrc.indexOf('async autotestLowhp')).includes('autotestFrames(')
   && autoSrc.slice(autoSrc.indexOf('async autotestLowhp')).includes('lowHpVignetteOpacity(20)')
   && autoSrc.slice(autoSrc.indexOf('async autotestLowhp')).includes('debugFlags.god = false'), '');
-check('wiring: check_autotest3d pin 98 test (lowhp là test thứ 61)',
-  checkAutotest.includes('length === 98') && checkAutotest.includes("'lowhp'"), '');
+check('wiring: check_autotest3d pin 99 test (lowhp là test thứ 61)',
+  checkAutotest.includes('length === 99') && checkAutotest.includes("'lowhp'"), '');
 check('wiring: check_all đăng ký check_lowhp3d.mjs', checkAll.includes('check_lowhp3d.mjs'), 'not registered');
 check('README: có mục cảnh báo HP thấp', readme.includes('HP thấp') && readme.includes('check_lowhp3d.mjs'), 'README not updated');
 

@@ -203,8 +203,8 @@ check('3d.html byte-identical với index.html', indexHtml === html3d, 'khác nh
 check('autotest: có test craftfilter (NAMES + dispatch + method)',
   autoSrc.includes("'craftfilter'") && autoSrc.includes('craftfilter: () => this.autotestCraftfilter()')
   && autoSrc.includes('async autotestCraftfilter()'), '');
-check('wiring: check_autotest3d pin 98 test (craftfilter là test thứ 62)',
-  checkAutotest.includes('length === 98') && autoSrc.includes("'craftfilter'"), '');
+check('wiring: check_autotest3d pin 99 test (craftfilter là test thứ 62)',
+  checkAutotest.includes('length === 99') && autoSrc.includes("'craftfilter'"), '');
 
 // --- 7. Đăng ký check_all + pin save ---------------------------------------
 check('check_all: đăng ký check_craftfilter3d sau check_craftsearch3d',
