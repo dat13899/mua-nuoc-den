@@ -216,6 +216,7 @@ export const AUTOTEST_NAMES = [
   'farmyield',
   'interiorloot',
   'hudbotfix',
+  'botbtns',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -6719,6 +6720,77 @@ export class Autotest3D {
     return atOk(`viewport ${vw}×${vh} không thuộc lớp màn ngắn rộng nên chỉ kiểm rule fix (transform none + left calc(50% - 170px) + compact fixed top 12px) và display dòng thu gọn đúng vùng; hình học thật kiểm ở 844×390`);
   }
 
+  /** Đợt 24 — botbtns: hàng 10 nút .bot-btns rộng ~992px, bị cắt 2 đầu
+   *  ở cửa sổ 901–~992px (đo thật trên master d346f6e9: 901 cắt
+   *  39px/bên, 960 cắt 10px/bên, 1015 vừa — #hud-bot căn giữa, nút
+   *  flex-shrink: 0 nên không co được). Fix: ở (min-width: 901px) and
+   *  (max-width: 1020px) thu padding 5px 9px → 5px 5px, font 11.5 →
+   *  11px, gap 5 → 4px → hàng nút ~871px < 901px. Giữ 1 hàng, không
+   *  động prompt [E] / hint-compact; desktop ≥1021px vẫn rule gốc
+   *  (padding 5px 9px, font 11.5px). Chạy ở 960×600 (driver chuẩn)
+   *  và 901×600 để đo hình học thật. */
+  async autotestBotbtns(): Promise<AutotestOutcome> {
+    const h = this.h;
+    const fail = (msg: string): AutotestOutcome => atFail(msg);
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    h.syncHud();
+    await this.autotestFrames(2);
+    // 1) Rule CSS fix có thật trong stylesheet (mọi viewport): gom rule
+    // theo từng property trong @media (min-width: 901px) and
+    // (max-width: 1020px) — cùng mẫu autotestHudoverlap (browser gộp
+    // cascade theo property, block sau chỉ thắng đúng property nó set).
+    // Lưu ý: CSSOM liệt kê LONGHAND (padding-top/… chứ không có
+    // shorthand "padding", gap → row-gap/column-gap) nên phải đọc
+    // longhand, không đọc shorthand.
+    const decls = new Map<string, Map<string, string>>();
+    const putDecl = (sel: string, style: CSSStyleDeclaration): void => {
+      let m = decls.get(sel);
+      if (!m) { m = new Map(); decls.set(sel, m); }
+      for (let i = 0; i < style.length; i++) {
+        const p = style[i];
+        m.set(p, style.getPropertyValue(p));
+      }
+    };
+    for (const sheet of document.styleSheets) {
+      let rules: CSSRuleList | null = null;
+      try { rules = sheet.cssRules; } catch { continue; }
+      if (!rules) continue;
+      for (const r of rules) {
+        if (!(r instanceof CSSMediaRule) || !r.conditionText.includes('min-width: 901px') || !r.conditionText.includes('max-width: 1020px')) continue;
+        for (const inner of r.cssRules) {
+          if (inner instanceof CSSStyleRule) putDecl(inner.selectorText, inner.style);
+        }
+      }
+    }
+    const btnPadL = decls.get('.hud-btn')?.get('padding-left') ?? '';
+    const btnPadR = decls.get('.hud-btn')?.get('padding-right') ?? '';
+    if (btnPadL !== '5px' || btnPadR !== '5px') return fail(`thiếu/chưa đúng rule fix: .hud-btn padding 5px 5px ở 901–1020px (đọc được trái "${btnPadL}" phải "${btnPadR}")`);
+    const btnFont = decls.get('.hud-btn')?.get('font-size') ?? '';
+    if (btnFont !== '11px') return fail(`thiếu/chưa đúng rule fix: .hud-btn font-size 11px ở 901–1020px (đọc được "${btnFont}")`);
+    const rowGap = decls.get('.bot-btns')?.get('row-gap') ?? '';
+    const colGap = decls.get('.bot-btns')?.get('column-gap') ?? '';
+    if (rowGap !== '4px' || colGap !== '4px') return fail(`thiếu/chưa đúng rule fix: .bot-btns gap 4px ở 901–1020px (đọc được row "${rowGap}" col "${colGap}")`);
+    const btns = [...document.querySelectorAll<HTMLElement>('.bot-btns .hud-btn')];
+    if (btns.length !== 10) return fail(`chỉ có ${btns.length}/10 nút .hud-btn trong .bot-btns`);
+    // 2) Hình học thật ở 901–1020px: nút đầu/cuối không cắt khỏi viewport.
+    if (vw >= 901 && vw <= 1020) {
+      const first = btns[0].getBoundingClientRect();
+      const last = btns[btns.length - 1].getBoundingClientRect();
+      if (first.left < -1) return fail(`nút đầu "🎒 Túi [I]" bị cắt trái ${(-first.left).toFixed(0)}px (${vw}×${vh})`);
+      if (last.right > vw + 1) return fail(`nút cuối "⏸ Menu [Esc]" bị cắt phải ${(last.right - vw).toFixed(0)}px (${vw}×${vh})`);
+      const row = document.querySelector('.bot-btns') as HTMLElement;
+      return atOk(`cửa sổ ${vw}×${vh}: hàng 10 nút rộng ${row.scrollWidth}px, nút đầu x ${first.left.toFixed(0)}, nút cuối x ${last.right.toFixed(0)} — không cắt 2 đầu; rule fix đủ (padding 5px 5px, font 11px, gap 4px)`);
+    }
+    // 3) Desktop ≥1021px: rule gốc còn hiệu lực (padding 5px 9px, font 11.5px).
+    if (vw >= 1021) {
+      const cs = getComputedStyle(btns[0]);
+      if (cs.paddingLeft !== '9px' || cs.paddingRight !== '9px' || cs.fontSize !== '11.5px') return fail(`desktop ${vw}×${vh} mà nút đổi dạng (padding ${cs.padding}, font ${cs.fontSize} — mong 5px 9px / 11.5px)`);
+      return atOk(`desktop ${vw}×${vh}: rule gốc còn nguyên (padding 5px 9px, font 11.5px), 10 nút vừa khung; rule fix đủ (chỉ áp 901–1020px)`);
+    }
+    return atOk(`viewport ${vw}×${vh} ngoài vùng 901–1020px nên chỉ kiểm rule CSS fix; hình học thật kiểm ở 960×600 và 901×600`);
+  }
+
   /** UI đợt 18 — modalfilter: chip lọc nhật ký đài theo loại, chip
    *  lọc tab Thông báo theo mức độ, dropdown Sắp xếp modal Chế tạo
    *  [C] / Nấu ăn [K], prompt TV hiện số phút còn lại + toast bắt
@@ -12902,6 +12974,7 @@ export class Autotest3D {
     farmyield: () => this.autotestFarmyield(),
     interiorloot: () => this.autotestInteriorloot(),
     hudbotfix: () => this.autotestHudbotfix(),
+    botbtns: () => this.autotestBotbtns(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);

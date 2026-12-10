@@ -423,6 +423,14 @@
     @media (min-width: 901px) and (max-width: 1020px) {
       .hint-line:not(.hint-compact) { display: none; }
       .hint-compact { display: block; }
+      /* Đợt 24 — botbtns: hàng 10 nút rộng ~992px (đo thật: 901 cắt
+         39px/bên, 960 cắt 10px/bên, 1015 vừa) bị cắt 2 đầu ở cửa sổ
+         901–~992px — #hud-bot căn giữa, nút flex-shrink: 0 nên không
+         co được. Thu padding/font/gap để hàng nút còn ~871px < 901px.
+         Giữ 1 hàng, không động prompt [E] / hint-compact; desktop
+         ≥1021px vẫn rule gốc (padding 5px 9px, font 11.5px). */
+      .bot-btns { gap: 4px; padding: 5px 6px; }
+      .hud-btn { padding: 5px 5px; font-size: 11px; }
     }
     @media (max-width: 640px) {
       #hud-tl { width: min(200px, 47vw); }
