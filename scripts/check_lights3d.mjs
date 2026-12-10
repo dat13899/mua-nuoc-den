@@ -39,7 +39,7 @@ const { planStreetDetails, planPuddles, updatePuddleWetness } = m;
 
 // ---------- constants (số liệu pin trong code) ----------
 assert(m.LAMP_POOL_RADIUS === 3.2, `LAMP_POOL_RADIUS must be 3.2m (got ${m.LAMP_POOL_RADIUS})`);
-assert(m.LAMP_GLOW_VERTS === 42, `LAMP_GLOW_VERTS must be 42 (cone 12 + pool 24 + head 6, got ${m.LAMP_GLOW_VERTS})`);
+assert(m.LAMP_GLOW_VERTS === 30, `LAMP_GLOW_VERTS must be 30 (pool 24 + head 6, got ${m.LAMP_GLOW_VERTS})`);
 assert(m.LAMP_GLOW_HEAD_Y === 4.85, `LAMP_GLOW_HEAD_Y must be 4.85 (got ${m.LAMP_GLOW_HEAD_Y})`);
 assert(m.LAMP_POOL_Y === 0.17, `LAMP_POOL_Y must be 0.17 (got ${m.LAMP_POOL_Y})`);
 assert(m.PUDDLE_MAX_PER_ZONE === 24, `PUDDLE_MAX_PER_ZONE must be 24 (got ${m.PUDDLE_MAX_PER_ZONE})`);

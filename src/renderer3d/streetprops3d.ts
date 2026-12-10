@@ -94,9 +94,9 @@ export const PARKED_CAR_DIMS = {
   headlightAlong: 2.06, headlightAcross: 0.62, headlightYBot: 0.75, headlightYTop: 0.93,
 } as const;
 
-/** Xe đỗ ven đường — chỉ trang trí, KHÔNG loot được cốp, KHÔNG lái
- *  được (đợt sau quyết có cho loot/lái không thì mới nối vào
- *  Vehicle3DManager). Không va chạm, không tương tác. */
+/** Xe đỗ ven đường — loot được cốp (đợt 22 trunkloot, entry [E]
+ *  priority 71), KHÔNG lái được (đợt sau quyết có cho lái không
+ *  thì mới nối vào Vehicle3DManager). Không va chạm. */
 export interface ParkedCar {
   x: number; z: number;
   /** Hướng đầu xe (đơn vị, song song lề đường). */

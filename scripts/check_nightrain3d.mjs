@@ -198,7 +198,7 @@ for (const zone of ZONES) {
     if (mesh.isMesh && mesh.name === 'lit-windows') litMesh = mesh;
   });
   const expectVerts = plan.litWindows.length * m.LIT_WINDOW_VERTS + lamps * m.LAMP_GLOW_VERTS;
-  check('build: lit mesh đủ đỉnh (cửa 12 + đèn 42, vũng to không thêm đỉnh)',
+  check(`build: lit mesh đủ đỉnh (cửa 12 + đèn ${m.LAMP_GLOW_VERTS}, vũng to không thêm đỉnh)`,
     !!litMesh && litMesh.geometry.attributes.position.count === expectVerts,
     litMesh ? `${litMesh.geometry.attributes.position.count} vs ${expectVerts}` : 'không có lit mesh');
   check('build: drawCallsEst <= 23 (không thêm draw call)', res.stats.drawCallsEst <= 23, String(res.stats.drawCallsEst));

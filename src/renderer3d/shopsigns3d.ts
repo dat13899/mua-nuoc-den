@@ -69,6 +69,21 @@ export function shopKindFor(bIdx: number): number {
   return Math.floor(shopHash01(bIdx * 53 + 7) * SHOP_TYPES.length);
 }
 
+/** Loại cửa hàng theo LOẠI NHÀ (đợt 24 streetpolish) — 1 hàm duy
+ *  nhất cho cả chữ atlas lẫn plan props, không lệch nhau:
+ *  bệnh viện -> THUỐC TÂY, trường -> TẠP HÓA (không có loại
+ *  "SÁCH" trong atlas); còn lại giữ hash như cũ (kể cả
+ *  religious/government — không xáo trộn). cat undefined (input
+ *  cũ không có cat) -> hash như cũ. */
+const CAT_SHOP_KIND: Record<string, number> = {
+  hospital: 4, // THUỐC TÂY
+  school: 3, // TẠP HÓA
+};
+export function shopKindForCat(cat: string | undefined, bIdx: number): number {
+  const k = cat === undefined ? undefined : CAT_SHOP_KIND[cat];
+  return k === undefined ? shopKindFor(bIdx) : k;
+}
+
 /** Màu chữ theo nền biển (nền biển lấy từ SIGN_COLORS của cityMesh):
  *  nền tối (đỏ/xanh dương) -> chữ trắng; nền sáng (vàng/trắng) -> chữ
  *  đỏ sẫm (kiểu biển vàng chữ đỏ ngoài phố thật). Trả [r, g, b] 0..1
@@ -143,6 +158,8 @@ export interface ShopSignInput {
   w: number; h: number;
   /** màu nền biển (SIGN_COLORS) — quyết định màu chữ */
   color: [number, number, number];
+  /** loại nhà (mapData cat) — đợt 24: biển theo loại nhà */
+  cat: string;
 }
 
 /**
@@ -162,7 +179,7 @@ export function buildShopSignTextMesh(signs: readonly ShopSignInput[]): {
   const col: number[] = [];
   const uv: number[] = [];
   for (const s of signs) {
-    const kind = shopKindFor(s.bIdx);
+    const kind = shopKindForCat(s.cat, s.bIdx);
     // Atlas flipY=true: mặt k (canvas y k*128..(k+1)*128) map v
     // [1-(k+1)/8, 1-k/8]; v0 = mép dưới mặt, v1 = mép trên mặt.
     const v0 = 1 - (kind + 1) / SHOP_TYPES.length;
@@ -281,7 +298,7 @@ export function planShopFrontProps(
   const pots: ShopPot[] = [];
   const bins: ShopBin[] = [];
   for (const s of signs) {
-    const kind = shopKindFor(s.bIdx);
+    const kind = shopKindForCat(s.cat, s.bIdx);
     const h = (salt: number): number => shopHash01(s.bIdx * 1000 + salt);
     const at = (out: number, along: number): [number, number] => [
       s.x + s.nx * out + s.ux * along,

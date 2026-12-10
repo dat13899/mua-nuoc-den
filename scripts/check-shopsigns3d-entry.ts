@@ -17,6 +17,7 @@ export {
   STALL_CANOPY_COLORS,
   shopHash01,
   shopKindFor,
+  shopKindForCat,
   shopSignTextColor,
   drawShopSignFace,
   makeShopSignAtlas,

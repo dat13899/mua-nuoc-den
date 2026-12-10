@@ -35,7 +35,7 @@ const {
   SHOP_MOTORBIKE_MAX, SHOP_STALL_MAX, SHOP_POT_MAX, SHOP_BIN_MAX,
   SHOP_MOTORBIKE_OFFSET, SHOP_STALL_OFFSET, SHOP_POT_OFFSET,
   MOTORBIKE_COLORS, STALL_CANOPY_COLORS,
-  shopHash01, shopKindFor, shopSignTextColor,
+  shopHash01, shopKindFor, shopKindForCat, shopSignTextColor,
   drawShopSignFace, buildShopSignTextMesh, planShopFrontProps,
   planCityDetails, buildCity3D, hash01, AWNING_COLORS, AWNING_STRIPES, SIGN_COLORS,
   pointInPoly, polyBBox, insideAnyWater,
@@ -86,6 +86,20 @@ for (let b = 0; b < 3000; b++) {
 for (let k = 0; k < 8; k++) {
   assert(kindCount[k] >= 240 && kindCount[k] <= 540, `kind ${SHOP_TYPES[k].key} share ${kindCount[k]}/3000 outside [8%, 18%] (must be ~1/8)`);
 }
+// ---------- 3b) shopKindForCat (đợt 24 streetpolish): biển theo loại nhà ----------
+// Bệnh viện -> THUỐC TÂY (kind 4), trường -> TẠP HÓA (kind 3); còn
+// lại + cat undefined giữ hash như cũ (không xáo trộn).
+assert(typeof shopKindForCat === 'function', 'shopKindForCat must exist (one function for text mesh + props planning)');
+assert(shopKindForCat('hospital', 0) === 4, `hospital must map to THUỐC TÂY (kind 4, got ${shopKindForCat('hospital', 0)})`);
+assert(shopKindForCat('hospital', 1234) === 4, 'hospital must map to THUỐC TÂY for any bIdx');
+assert(shopKindForCat('school', 0) === 3, `school must map to TẠP HÓA (kind 3, got ${shopKindForCat('school', 0)})`);
+assert(shopKindForCat('school', 1234) === 3, 'school must map to TẠP HÓA for any bIdx');
+for (const cat of ['house', 'apartments', 'commercial', 'industrial', 'religious', 'government']) {
+  assert(shopKindForCat(cat, 5) === shopKindFor(5), `${cat} must keep the hash kind (got ${shopKindForCat(cat, 5)} vs hash ${shopKindFor(5)})`);
+}
+assert(shopKindForCat(undefined, 5) === shopKindFor(5), 'cat undefined must fall back to the hash kind');
+assert(SHOP_TYPES[shopKindForCat('hospital', 0)].key === 'thuoc', 'hospital kind key must be thuoc');
+assert(SHOP_TYPES[shopKindForCat('school', 0)].key === 'taphoa', 'school kind key must be taphoa');
 // ---------- 4) shopSignTextColor: nền tối -> trắng, nền sáng -> đỏ sẫm ----------
 assert(JSON.stringify(shopSignTextColor([0.78, 0.16, 0.12])) === JSON.stringify([1, 1, 1]), 'red backing -> white text');
 assert(JSON.stringify(shopSignTextColor([0.12, 0.32, 0.62])) === JSON.stringify([1, 1, 1]), 'blue backing -> white text');
@@ -143,7 +157,7 @@ assert(city.awnings.length >= 0.03 * n, `hoang-cau awnings ${city.awnings.length
   const seenKinds = new Set();
   for (let i = 0; i < city.signs.length; i++) {
     const s = city.signs[i];
-    const kind = shopKindFor(s.bIdx);
+    const kind = shopKindForCat(s.cat, s.bIdx);
     seenKinds.add(kind);
     // 6 verts / quad: UV u trong [0,1], v trong đúng dải mặt atlas.
     const vLo = 1 - (kind + 1) / 8, vHi = 1 - kind / 8;
@@ -219,7 +233,7 @@ assert(city.awnings.length >= 0.03 * n, `hoang-cau awnings ${city.awnings.length
   const stallCanopySet = new Set(STALL_CANOPY_COLORS.map((c) => c.join(',')));
   for (const st of p1.stalls) {
     const s = signByB.get(st.bIdx);
-    const kind = shopKindFor(st.bIdx);
+    const kind = shopKindForCat(s?.cat, st.bIdx);
     const foodKind = kind === 0 || kind === 2 || kind === 3 || kind === 6;
     assert(foodKind, `stall of building ${st.bIdx} (kind ${SHOP_TYPES[kind].key}) must be in front of a food shop`);
     assert(stallCanopySet.has(st.canopy.join(',')), `stall canopy color ${st.canopy} not in STALL_CANOPY_COLORS`);

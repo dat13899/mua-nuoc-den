@@ -35,9 +35,9 @@ import type { Corpse3D } from './pillar2_3d';
 import { closestBoundaryPoint, houseHasAlarm, ringingAlarmForHouse } from './pillar2_3d';
 import type { SupplyDropCrate } from './supplydrop3d';
 import type { City3DBuildResult } from './cityMesh';
-import { buildingColors3D, CURB_H, hash01, LIT_COLORS_3D, LIT_WINDOW_VERTS, PHOENIX_RED, planCityDetails, planPuddles, planStreetDetails, ROAD_DROP, updatePuddleWetness } from './cityMesh';
+import { buildingColors3D, CITY_BAND_H, CITY_BAND_OFF, CURB_H, hash01, LAMP_GLOW_VERTS, LIT_COLORS_3D, LIT_WINDOW_VERTS, PHOENIX_RED, planCityDetails, planPuddles, planStreetDetails, ROAD_DROP, updatePuddleWetness } from './cityMesh';
 import { PARKED_CAR_OFFSET } from './streetprops3d';
-import { SHOP_TYPES, planShopFrontProps, shopKindFor } from './shopsigns3d';
+import { SHOP_TYPES, planShopFrontProps, shopKindForCat } from './shopsigns3d';
 import { MOON_DIR, NPC_PATROL_RADIUS, TRAFFIC_LAMP_DIM, TRAFFIC_LAMP_LIT, trafficLightPhase } from './streetlife3d';
 import type { Campfire3D } from './cooking3d';
 import type { InvStack } from './inventory3d';
@@ -219,6 +219,7 @@ export const AUTOTEST_NAMES = [
   'botbtns',
   'propband',
   'smallfixes',
+  'streetpolish',
 ] as const;
 export type AutotestName = (typeof AUTOTEST_NAMES)[number];
 
@@ -11397,6 +11398,164 @@ export class Autotest3D {
     return atOk(`nón sáng additive + depthWrite false, đỉnh nón DIM, đĩa vũng r=${poolMax.toFixed(1)}m lọt khung đêm 4 hướng: ${poolsIn} vũng, drawCalls ${this.h.cityResult.stats.drawCallsEst}`);
   }
 
+  /** Đợt 24 streetpolish (việc 1/4): dải tầng trệt + bỏ nón sáng +
+   *  biển theo loại nhà. Test: dải 1/biển trong mesh nhà (đo góc
+   *  geometry thật 3 biển gần người chơi); biển hospital -> THUỐC
+   *  TÂY / school -> TẠP HÓA trên map thật; đêm: lit mesh additive,
+   *  KHÔNG còn đỉnh nón y≈4,85, đĩa vũng r=3,2m; dải + biển lọt
+   *  khung ở góc phố ngày; drawCalls không tăng. */
+  async autotestStreetpolish(): Promise<AutotestOutcome> {
+    const map = this.sim.currentMap;
+    if (!map) return atFail('không có map đang load');
+    if (!this.h.cityResult) return atFail('không có cityResult (chưa buildCity3D)');
+    const city = planCityDetails(map);
+    if (city.signs.length === 0) return atFail('map không có biển nào');
+    // 1) Dải: 1/biển, gộp vào mesh nhà.
+    const sf = this.h.cityResult.shopFront;
+    if (sf.bands !== sf.signs) return atFail(`bands ${sf.bands} != signs ${sf.signs} (dải phải 1/biển)`);
+    if (sf.bands < 1) return atFail('không có dải tầng trệt nào');
+    // 2) Biển theo loại nhà trên map thật (bệnh viện không treo BIA HƠI).
+    for (const s of city.signs) {
+      if (s.cat === 'hospital' && shopKindForCat(s.cat, s.bIdx) !== 4) {
+        return atFail(`biển bệnh viện bIdx ${s.bIdx} kind ${shopKindForCat(s.cat, s.bIdx)} (mong đợi 4 THUỐC TÂY)`);
+      }
+      if (s.cat === 'school' && shopKindForCat(s.cat, s.bIdx) !== 3) {
+        return atFail(`biển trường bIdx ${s.bIdx} kind ${shopKindForCat(s.cat, s.bIdx)} (mong đợi 3 TẠP HÓA)`);
+      }
+    }
+    // 3) Ra trước biển gần spawn nhất, camera góc phố nhìn thẳng dải.
+    const px = this.sim.player.x, pz = this.sim.player.z;
+    const near = [...city.signs].sort((a, b) =>
+      Math.hypot(a.x - px, a.z - pz) - Math.hypot(b.x - px, b.z - pz))[0];
+    const spot = this.h.debug.debugFindWalkable(map, near.x + near.nx * 7, near.z + near.nz * 7)
+      ?? { x: near.x + near.nx * 7, z: near.z + near.nz * 7 };
+    this.sim.player.x = spot.x; this.sim.player.z = spot.z;
+    this.h.playerGroup.position.set(this.sim.player.x, 0, this.sim.player.z);
+    this.h.applySkyLighting(this.h.debug.debugModeForHour(12));
+    this.h.cam.dist = 16;
+    this.h.cam.phi = 1.15;
+    this.h.cam.theta = Math.atan2(near.nx, near.nz);
+    this.h.cam.targetX = near.x;
+    this.h.cam.targetZ = near.z;
+    await this.autotestFrames(3);
+    // 4) Đo geometry dải thật: 3 biển gần người chơi, 4 góc mỗi biển
+    // (y=0 và y=2,9, offset 0,01) phải có đỉnh trong mesh nhà.
+    let bldMesh: THREE.Mesh | null = null;
+    this.h.cityResult.group.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (mesh.isMesh && mesh.geometry?.attributes?.position) {
+        if (!bldMesh || mesh.geometry.attributes.position.count > bldMesh.geometry.attributes.position.count) bldMesh = mesh;
+      }
+    });
+    if (!bldMesh) return atFail('không tìm thấy mesh nhà trong group');
+    const bm: THREE.Mesh = bldMesh;
+    const pos = bm.geometry.attributes.position.array as Float32Array;
+    const nearVert = (x: number, y: number, z: number): boolean => {
+      for (let i = 0; i < pos.length / 3; i++) {
+        if (Math.abs(pos[i * 3] - x) < 0.02 && Math.abs(pos[i * 3 + 1] - y) < 0.02 && Math.abs(pos[i * 3 + 2] - z) < 0.02) return true;
+      }
+      return false;
+    };
+    const closeSigns = [...city.signs].sort((a, b) =>
+      Math.hypot(a.x - this.sim.player.x, a.z - this.sim.player.z)
+      - Math.hypot(b.x - this.sim.player.x, b.z - this.sim.player.z)).slice(0, 3);
+    let bandProbes = 0, bandHits = 0;
+    for (const s of closeSigns) {
+      const bandW = Math.min(s.edgeLen, Math.max(s.w + 1.0, 3.0));
+      for (const side of [-1, 1]) {
+        const cx = s.x + s.ux * (side * bandW / 2) + s.nx * CITY_BAND_OFF;
+        const cz = s.z + s.uz * (side * bandW / 2) + s.nz * CITY_BAND_OFF;
+        bandProbes += 2;
+        if (nearVert(cx, 0, cz)) bandHits++;
+        if (nearVert(cx, CITY_BAND_H, cz)) bandHits++;
+      }
+    }
+    if (bandHits !== bandProbes) {
+      return atFail(`góc dải trong mesh nhà ${bandHits}/${bandProbes} (3 biển gần nhất x 4 góc)`);
+    }
+    // 5) Dải + biển lọt khung ở góc phố ngày (đọc được ở góc chơi).
+    const W = window.innerWidth, H = window.innerHeight;
+    const cam = new THREE.PerspectiveCamera(46, W / H, 3.0, 1600);
+    const setCam = () => {
+      const d = this.h.cam.dist, ph = this.h.cam.phi, th = this.h.cam.theta;
+      cam.position.set(
+        this.h.cam.targetX + d * Math.sin(ph) * Math.sin(th),
+        Math.max(5, d * Math.cos(ph)),
+        this.h.cam.targetZ + d * Math.sin(ph) * Math.cos(th),
+      );
+      cam.lookAt(this.h.cam.targetX, 1.5, this.h.cam.targetZ);
+      cam.updateMatrixWorld(true);
+      cam.updateProjectionMatrix();
+    };
+    const v = new THREE.Vector3();
+    const inFrame = (x: number, y: number, z: number): boolean => {
+      v.set(x, y, z).project(cam);
+      return v.z <= 1 && v.z >= -1 && Math.abs(v.x) <= 1 && Math.abs(v.y) <= 1;
+    };
+    setCam();
+    const bandIn = inFrame(near.x + near.nx * CITY_BAND_OFF, CITY_BAND_H / 2, near.z + near.nz * CITY_BAND_OFF);
+    const signIn = inFrame(near.x, near.y, near.z);
+    if (!bandIn || !signIn) {
+      return atFail(`dải/biển gần nhất không lọt khung ngày (dải=${bandIn}, biển=${signIn})`);
+    }
+    // 6) Đêm: lit mesh additive, KHÔNG còn đỉnh nón, đĩa vũng r=3,2m.
+    this.h.applySkyLighting('night');
+    await this.autotestFrames(3);
+    let litMesh: THREE.Mesh | null = null;
+    this.h.cityResult.group.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (mesh.isMesh && mesh.name === 'lit-windows') litMesh = mesh;
+    });
+    if (!litMesh) return atFail('không tìm thấy lit mesh (lit-windows) trong scene');
+    const lm: THREE.Mesh = litMesh;
+    const mat = lm.material as THREE.MeshBasicMaterial;
+    if (!lm.visible || mat.opacity < 0.9) {
+      return atFail(`ban đêm mà lit mesh không sáng (visible=${lm.visible}, opacity=${mat.opacity})`);
+    }
+    if (mat.blending !== THREE.AdditiveBlending) {
+      return atFail(`lit material không additive (blending=${mat.blending}) — nón sáng vẫn là vật thể đặc`);
+    }
+    if (mat.depthWrite !== false) return atFail('lit material còn depthWrite=true');
+    if (LAMP_GLOW_VERTS !== 30) return atFail(`LAMP_GLOW_VERTS=${LAMP_GLOW_VERTS} (mong đợi 30 — nón chưa bỏ)`);
+    const street = planStreetDetails(map);
+    const lamps = street.props.filter((p) => p.kind === 'lamp');
+    const heads = lamps
+      .map((p) => ({ x: p.x + p.ux * 1.3, z: p.z + p.uz * 1.3 }))
+      .map((h) => ({ ...h, d: Math.hypot(h.x - this.sim.player.x, h.z - this.sim.player.z) }))
+      .sort((a, b) => a.d - b.d)
+      .slice(0, 3);
+    if (heads.length < 1) return atFail('không tìm thấy cột đèn nào gần người chơi');
+    const lpos = lm.geometry.attributes.position.array as Float32Array;
+    let apexTotal = 0, poolMax = 0;
+    for (let i = 0; i < lpos.length / 3; i++) {
+      const x = lpos[i * 3], y = lpos[i * 3 + 1], z = lpos[i * 3 + 2];
+      for (const h of heads) {
+        const dd = Math.hypot(x - h.x, z - h.z);
+        if (y > 4.84 && y < 4.86 && dd < 0.3) apexTotal++;
+        if (y > 0.16 && y < 0.18 && dd < 6 && dd > poolMax) poolMax = dd;
+      }
+    }
+    if (apexTotal !== 0) {
+      return atFail(`vẫn còn ${apexTotal} đỉnh nón ở y≈4,85 gần 3 đèn gần nhất (nón chưa bỏ)`);
+    }
+    if (poolMax < 3.0 || poolMax > 3.4) {
+      return atFail(`đĩa vũng r=${poolMax.toFixed(2)}m (mong đợi 3.0–3.4m)`);
+    }
+    // 7) Ngân sách draw call không tăng (HC 23).
+    if (this.h.cityResult.stats.drawCallsEst > 23) {
+      return atFail(`drawCallsEst ${this.h.cityResult.stats.drawCallsEst} > 23`);
+    }
+    // Khôi phục ánh sáng theo giờ hiện tại; GIỮ camera ở góc phố
+    // (nhìn thẳng dải + biển) để driver chụp đối chiếu sau test.
+    this.h.cam.targetX = near.x;
+    this.h.cam.targetZ = near.z;
+    this.h.cam.dist = 16;
+    this.h.cam.phi = 1.15;
+    this.h.cam.theta = Math.atan2(near.nx, near.nz);
+    this.h.applySkyLighting(this.h.debug.debugModeForHour(Math.floor(this.h.state.gameMinutes / 60)));
+    return atOk(`dải ${sf.bands}/${sf.signs} biển trong mesh nhà (góc đo ${bandHits}/${bandProbes}), biển hospital/school theo loại nhà, đêm không nón (đĩa vũng r=${poolMax.toFixed(1)}m), drawCalls ${this.h.cityResult.stats.drawCallsEst}`);
+  }
+
   /** Đợt 23 farmyield (việc 4/4): farm (90) thắng hố gai (92) /
    *  rào điện (93) / xác zombie (96) trên đất đào được — farm find()
    *  phải nhường [E] khi (a) cầm hố/rào, (b) có xác còn đồ trong tầm
@@ -12916,7 +13075,7 @@ export class Autotest3D {
     const front = planShopFrontProps(city.signs, map);
     // 1) Số lượng: biển >= 5% nhà (pin B1), đủ 8 loại, props chạm cap.
     if (city.signs.length < 0.05 * map.buildings.length) return atFail(`chỉ có ${city.signs.length} biển cửa hàng (< 5% của ${map.buildings.length} nhà)`);
-    const kinds = new Set(city.signs.map((s) => shopKindFor(s.bIdx)));
+    const kinds = new Set(city.signs.map((s) => shopKindForCat(s.cat, s.bIdx)));
     if (kinds.size !== SHOP_TYPES.length) return atFail(`chỉ có ${kinds.size}/8 loại cửa hàng`);
     if (front.motorbikes.length < 100) return atFail(`chỉ có ${front.motorbikes.length} xe máy mặt phố (< 100)`);
     if (front.stalls.length < 30) return atFail(`chỉ có ${front.stalls.length} sạp hàng rong (< 30)`);
@@ -13310,6 +13469,7 @@ export class Autotest3D {
     hudbotfix: () => this.autotestHudbotfix(),
     botbtns: () => this.autotestBotbtns(),
     smallfixes: () => this.autotestSmallfixes(),
+    streetpolish: () => this.autotestStreetpolish(),
   };
   async runAutotest(param: string): Promise<void> {
     const names = parseAutotestParam(`?autotest=${param}`);
